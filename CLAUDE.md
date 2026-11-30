@@ -316,7 +316,7 @@ npm start          # serveur de prod (sert client/dist)
     pures : conteneurs, obstacles, bases, `arenaBoxes()`), lu par le client
     (décor + collisions) ET le serveur. `server/src/arena.js` : matchs
     autoritatifs dès qu'un joueur est à x ≈ 20000 — modes `ffa`, `tdm`,
-    `ctf`, `zone`, `sniper`, `couteau` (manche chronométrée + score limite, 12 s
+    `ctf`, `zone`, `course`, `sniper`, `couteau` (manche chronométrée + score limite, 12 s
     d'entracte, enchaînement `rotation` ou `meme`), 1 à 10 bots, 4
     difficultés (`DIFFS`). Les bots sont simulés au tick de ws.js (A* sur
     grille 1 m, ligne de tir par boîtes) et diffusés comme des JOUEURS
@@ -370,6 +370,24 @@ npm start          # serveur de prod (sert client/dist)
     50 s après chaque ramassage ; le joueur qui passe dessus reçoit le
     minigun jusqu'à sa mort (`special` dans arenaMatch.js → `setLoadout`,
     ses autres armes restent). Pas en snipers / couteaux, pas pour les bots.
+  - FÛTS EXPLOSIFS (`FUTS`, `FUT` dans arena-layout.js) : 10 fûts rouges
+    « Beaujolais nouveau ». Une balle de joueur (`onBullet` de weapon.js →
+    test rayon / boîte EXACT dans main.js, la marche de rayon de `worldHit`
+    passe à travers un objet si mince → message `fut` `{ i }`) ou le
+    souffle d'une explosion voisine (`futQueue`, 0,2 s) les fait sauter :
+    `blowFut` (serveur) → `boom` `k: 'b'`, dégâts de zone crédités au tireur
+    (arme 102 🛢️), fût neuf 30 s après. État : champ `x` de l'instantané
+    `arena` → `ctx.arenaFuts` (arena.js : 2 InstancedMesh intacts / carcasses,
+    `count` réduit ; la carcasse garde la boîte de collision). Les bots
+    « difficile » et plus tirent dans le fût à côté de leur cible (`futNear`).
+    Mode `course` (course à l'armement, `GUN_LADDER`) : l'arme suit le
+    nombre d'éliminations (client : `applyLoadout`, bots : `botWeapon`),
+    gagnant = première élimination au couteau ; `imposed(mode)` = modes sans
+    grenades ni caisse. Lames des bots : `isBlade` (couteau, dagues).
+    Décor : enseignes néon (atlas `makeNeonAtlas`, quads additifs fusionnés,
+    1 draw call, fond sombre cuit) et flaques de lumière au sol sous mâts,
+    lampadaires et néons (`pools`, disques additifs fusionnés, 1 draw call).
+    Dans l'arène `env.night` ≤ 0,25 : multiplier par 4 pour doser un effet.
   - ARSENAL DE L'ARÈNE ET CLASSES : `mp5`, `m16`, `m4`, `famas`, `kar98k`,
     `epee`, `dagues`, `lance` (lance et bouclier) ajoutés en FIN de
     `WEAPON_IDS` (codes 10 à 17 ; grenade et quenelle du fil des

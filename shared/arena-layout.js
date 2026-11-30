@@ -44,6 +44,19 @@ export const HAZARDS = mirror([[-17, 6, 0], [-55, -17, 1], [-33, -8, 1]]);
 export const BARRELS = mirror([
   [-24.5, -12.2, 0x2f5f8a], [-25.2, -11.4, 0xa03a2c], [-43, 20, 0x2f5f8a], [-8.6, 20.6, 0xc49a2c],
 ]);
+// FÛTS EXPLOSIFS (rouges, « Beaujolais nouveau — inflammable ») : [x, z].
+// Une balle dessus et ça saute (dégâts de zone, réaction en chaîne entre
+// fûts voisins) ; un fût neuf revient 30 s plus tard. L'épave garde la même
+// boîte de collision : rien ne bouge côté navigation. Arbitrés par le serveur.
+export const FUTS = mirror([[-26, -1], [-44, -13], [-8, 16.5], [-56, 9], [-15, -18]]);
+export const FUT = { radius: 6.5, damage: 110, back: 30, chain: 5, r: 0.32, h: 1.0 };
+// COURSE À L'ARMEMENT : chaque élimination fait passer à l'arme suivante ;
+// le premier qui en fait une avec la dernière (le couteau) gagne la manche.
+// [identifiant client, code réseau de l'arme]
+export const GUN_LADDER = [
+  ['mp5', 10], ['famas', 13], ['m4', 12], ['m16', 11], ['ak', 1], ['pompe', 3],
+  ['akimbo', 6], ['kar98k', 14], ['sniper', 8], ['dagues', 16], ['couteau', 9],
+];
 export const PALLETS = mirror([[-16, 21], [-45, -9.5]]);
 export const CONES = mirror([
   [-18, 0.5], [-19.2, 9], [-26, -4], [-33.5, -13], [-9, -19], [-42, 4.5], [-56, 14], [-6.5, 6.4], [-12.5, 18], [-48, -14],
@@ -125,6 +138,11 @@ export function arenaBoxes() {
     add(x - hx, x + hx, z - hz, z + hz, 0, 1.15);
   }
   for (const [x, z] of BARRELS) add(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 0, 0.95);
+  FUTS.forEach(([x, z], i) => {
+    add(x - FUT.r, x + FUT.r, z - FUT.r, z + FUT.r, 0, FUT.h);
+    out[out.length - 1].metal = true;
+    out[out.length - 1].fut = i; // (une balle dessus le fait sauter)
+  });
   for (const [x, z] of FORKLIFTS) add(x - 1.1, x + 1.1, z - 1.1, z + 1.1, 0, 2.3);
   for (const [x, z] of MASTS) add(x - 0.55, x + 0.55, z - 0.55, z + 0.55, 0, 13);
   for (const [x, z] of TREES) add(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 0, 3.4);

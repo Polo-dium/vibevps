@@ -1,4 +1,4 @@
-import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE } from '../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
@@ -16,12 +16,14 @@ import { NADE, stepNade } from '../../shared/arena-nade.js';
 // précision qui dépendent de la difficulté.
 
 const OX = ARENA.OFFSET;
-export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'sniper', 'couteau'];
+export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'course', 'sniper', 'couteau'];
 const MODE_INFO = {
   ffa: { teams: false, dur: 240, lim: 20 },
   tdm: { teams: true, dur: 300, lim: 25 },
   ctf: { teams: true, dur: 360, lim: 3 },
   zone: { teams: true, dur: 300, lim: 80 }, // zone à tenir : 1 point par seconde de contrôle
+  // course à l'armement : une élimination = l'arme suivante (GUN_LADDER)
+  course: { teams: false, dur: 330, lim: GUN_LADDER.length },
   sniper: { teams: false, dur: 240, lim: 15 },
   couteau: { teams: false, dur: 180, lim: 12 },
 };
@@ -29,7 +31,10 @@ const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
 // (10 à 17 = armes de la 2e fournée ; grenade et quenelle hors de la plage des armes tenues)
-const WPN = { ak: 1, sniper: 8, couteau: 9, lance: 17, grenade: 100, quenelle: 101 };
+const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102 };
+const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
+// Modes à arme imposée : ni grenades ni caisse du Gros Caillou
+const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
 
 // Difficulté : facile → réaliste
 const DIFFS = [
@@ -350,6 +355,8 @@ export function createArena({ players, broadcast, q }) {
     cfg.mode = m;
     nextMode = null;
     crate.at = now + 25000;
+    for (const f of futs) f.at = 0;
+    futQueue.length = 0;
     round = {
       mode: m, st: 'play', endAt: now + MODE_INFO[m].dur * 1000, sc: [0, 0], win: null,
       flags: m === 'ctf' ? BASES.map((b) => ({ st: 0, x: b.x, z: b.z, by: null, dropAt: 0 })) : null,
@@ -418,6 +425,7 @@ export function createArena({ players, broadcast, q }) {
       z: round.zone ? [Math.round(round.zone.x * 10) / 10, Math.round(round.zone.z * 10) / 10, ZONE_R, round.zone.owner, Math.max(0, Math.ceil((round.zone.moveAt - now) / 1000))] : null,
       m: meds.map((m) => (now >= m.at ? 1 : 0)),
       c: crateOn(now) ? 1 : 0,
+      x: futs.map((f) => (now >= f.at ? 1 : 0)),
       cfg: { ...cfg, next: nextMode },
     });
   }
@@ -454,7 +462,7 @@ export function createArena({ players, broadcast, q }) {
   // reçoit le minigun pour sa vie en cours (côté client : `aevt` `crate`).
   // Pas en modes snipers / couteaux. Champ `c` de l'instantané `arena`.
   const crate = { at: Infinity };
-  const crateOn = (now) => round?.st === 'play' && round.mode !== 'sniper' && round.mode !== 'couteau' && now >= crate.at;
+  const crateOn = (now) => round?.st === 'play' && !imposed(round.mode) && now >= crate.at;
   function tickCrate(now) {
     if (!crateOn(now)) return;
     for (const p of parts.values()) {
@@ -616,8 +624,15 @@ export function createArena({ players, broadcast, q }) {
 
   // Explosion : dégâts qui décroissent avec la distance, arrêtés par les
   // obstacles — amis, ennemis et lanceur compris (tir ami oblige)
-  function explode(x, y, z, byId, weapon, now) {
+  function explode(x, y, z, byId, weapon, now, R = NADE.radius, DMG = NADE.damage, src = -1) {
     const thrower = parts.get(byId) ?? null;
+    // les fûts explosifs pris dans le souffle sautent à leur tour (0,2 s après)
+    futs.forEach((f, i) => {
+      if (i === src || now < f.at || f.queued) return;
+      if (Math.hypot(f.x - x, f.z - z) > FUT.chain || !clearShot(x, y + 0.35, z, f.x, FUT.h + 0.25, f.z)) return;
+      f.queued = true;
+      futQueue.push({ at: now + 200, i, by: byId });
+    });
     for (const t of [...parts.values()]) {
       if (t.bot && !t.alive) continue;
       if (now < (t.shieldUntil ?? 0)) continue;
@@ -625,14 +640,48 @@ export function createArena({ players, broadcast, q }) {
       if (!tp) continue;
       const ty = (tp.y ?? 0) + 1.0;
       const d = Math.hypot(tp.x - x, ty - y, tp.z - z);
-      if (d > NADE.radius) continue;
+      if (d > R) continue;
       if (!clearShot(x, y + 0.35, z, tp.x, ty, tp.z)) continue;
-      const dmg = Math.round(NADE.damage * (1 - d / NADE.radius));
+      const dmg = Math.round(DMG * (1 - d / R));
       if (dmg <= 0) continue;
       if (t.bot) damageBot(thrower, t, dmg, now, weapon);
       else damageHumanBy(thrower, t, dmg, now, weapon);
     }
   }
+  // --- Fûts explosifs ---------------------------------------------------------------
+  // État dans l'instantané `arena` (champ `x` : 1 = intact). Explosion
+  // annoncée par `boom` (`k: 'b'`, `i` = numéro du fût).
+  const futs = FUTS.map(([x, z]) => ({ x, z, at: 0, queued: false }));
+  const futQueue = []; // réactions en chaîne : { at, i, by }
+  function blowFut(i, byId, now) {
+    const f = futs[i];
+    if (!f || now < f.at) return;
+    f.at = now + FUT.back * 1000;
+    f.queued = false;
+    sendArena({ t: 'boom', k: 'b', i, p: [f.x + OX, 0.6, f.z] });
+    // (origine juste au-dessus du fût : sa propre boîte ne masque pas le souffle)
+    explode(f.x, FUT.h - 0.1, f.z, byId, WPN.fut, now, FUT.radius, FUT.damage, i);
+    snapshot(now, true);
+  }
+  function tickFuts(now) {
+    for (let k = futQueue.length - 1; k >= 0; k--) {
+      if (now < futQueue[k].at) continue;
+      const e = futQueue.splice(k, 1)[0];
+      futs[e.i].queued = false;
+      blowFut(e.i, e.by, now);
+    }
+  }
+  // Fût intact près de (x, z) que l'on voit depuis (fx, fz) — pour les bots
+  function futNear(x, z, fx, fz, now) {
+    for (let i = 0; i < futs.length; i++) {
+      const f = futs[i];
+      if (now < f.at || Math.hypot(f.x - x, f.z - z) > 4.2) continue;
+      if (Math.hypot(f.x - fx, f.z - fz) < FUT.radius + 1.5) continue; // pas dans ses propres pieds
+      if (clearShot(fx, 1.5, fz, f.x, FUT.h + 0.2, f.z)) return i;
+    }
+    return -1;
+  }
+
   function tickNades(now) {
     for (let i = nades.length - 1; i >= 0; i--) {
       const n = nades[i];
@@ -750,7 +799,7 @@ export function createArena({ players, broadcast, q }) {
     // Balle de bot dans le bouclier : arrêtée net ; couteau : 40 %
     const e = players.get(part.id);
     if (shieldBlocks(e, [bot.x + OX, 0, bot.z])) {
-      if (bot.wpn !== WPN.couteau) { sendArena({ t: 'blk', id: part.id, by: bot.id }); return; }
+      if (!isBlade(bot.wpn)) { sendArena({ t: 'blk', id: part.id, by: bot.id }); return; }
       dmg = Math.ceil(dmg * 0.4);
     }
     damageHumanBy(bot, part, dmg, now, bot.wpn);
@@ -773,7 +822,7 @@ export function createArena({ players, broadcast, q }) {
     const sp = registerKill(self ? null : by, part, now, weapon);
     sendTo(part.id, {
       t: 'death', id: part.id, by: self ? null : by?.id ?? null,
-      byName: self ? 'ta propre grenade' : by?.name ?? 'une explosion', victimName: part.name,
+      byName: self ? (weapon === WPN.fut ? 'un fût explosif' : 'ta propre grenade') : by?.name ?? 'une explosion', victimName: part.name,
       kills: by?.k ?? 0, sp,
     });
     if (by && !by.bot && !self) {
@@ -814,6 +863,7 @@ export function createArena({ players, broadcast, q }) {
   function botWeapon(b) {
     if (round.mode === 'sniper') return WPN.sniper;
     if (round.mode === 'couteau') return WPN.couteau;
+    if (round.mode === 'course') return GUN_LADDER[Math.min(b?.k ?? 0, GUN_LADDER.length - 1)][1];
     return BOT_GUNS[Math.floor((b?.seed ?? 0) * 997) % BOT_GUNS.length];
   }
   function chooseGoal(b, D, now) {
@@ -843,7 +893,7 @@ export function createArena({ players, broadcast, q }) {
       return [BASES[b.team].x + rnd(-14, 14) * (b.team ? -1 : 1) + (b.team ? -6 : 6), rnd(-16, 16)];
     }
     // Chasse : vers l'ennemi le plus proche (les bons bots « entendent » le combat)
-    if (round.mode === 'couteau' || Math.random() < D.hunt) {
+    if (isBlade(b.wpn) || Math.random() < D.hunt) {
       let best = null, bd = 1e9;
       for (const o of parts.values()) {
         if (!enemies(b, o) || (o.bot && !o.alive)) continue;
@@ -895,7 +945,7 @@ export function createArena({ players, broadcast, q }) {
     }
     const tgt = b.target ? parts.get(b.target) : null;
     const tp = tgt ? posOf(tgt) : null;
-    const melee = b.wpn === WPN.couteau;
+    const melee = isBlade(b.wpn);
     const sniper = b.wpn === WPN.sniper;
 
     let moving = true;
@@ -934,7 +984,7 @@ export function createArena({ players, broadcast, q }) {
         }
         // Grenade : à partir de « normal », quand la cible est à bonne portée
         // et plutôt immobile (planquée) — de plus en plus souvent avec la difficulté
-        if (think && !sniper && cfg.diff >= 1 && b.nf > 0 && now >= b.nadeAt && now >= b.reactAt &&
+        if (think && !sniper && !imposed(round.mode) && cfg.diff >= 1 && b.nf > 0 && now >= b.nadeAt && now >= b.reactAt &&
             d > 9 && d < 30 && (tgt.speed ?? 0) < 3) {
           b.nadeAt = now + [0, 40000, 24000, 15000][cfg.diff] * rnd(0.8, 1.4);
           const dir = aimNade(b, { x: tp.x, z: tp.z });
@@ -956,17 +1006,24 @@ export function createArena({ players, broadcast, q }) {
             b.burst = 3 + Math.floor(Math.random() * 4);
             b.nextFireAt = now + rnd(D.pause[0], D.pause[1]);
           }
-          const hit = Math.random() < p;
-          const ty = (tp.y ?? 0) + 1.2;
-          const miss = hit ? 0.12 : rnd(0.5, 1.7);
-          const a = Math.random() * Math.PI * 2;
-          sendArena({
-            t: 'shot', id: b.id, a: [b.x + OX, 1.5, b.z],
-            b: [tp.x + OX + Math.cos(a) * miss, ty + Math.sin(a) * miss * 0.6, tp.z + Math.sin(a) * miss],
-          });
-          if (hit) {
-            const head = cfg.diff === 3 && Math.random() < 0.18;
-            hurt(b, tgt, sniper ? 100 : Math.round(D.dmg * (head ? 1.5 : 1)), now);
+          // Les bons bots font sauter le fût à côté duquel tu t'abrites
+          const fi = cfg.diff >= 2 && !sniper && b.burst === 0 && Math.random() < 0.5 ? futNear(tp.x, tp.z, b.x, b.z, now) : -1;
+          if (fi >= 0) {
+            sendArena({ t: 'shot', id: b.id, a: [b.x + OX, 1.5, b.z], b: [futs[fi].x + OX, 0.7, futs[fi].z] });
+            blowFut(fi, b.id, now);
+          } else {
+            const hit = Math.random() < p;
+            const ty = (tp.y ?? 0) + 1.2;
+            const miss = hit ? 0.12 : rnd(0.5, 1.7);
+            const a = Math.random() * Math.PI * 2;
+            sendArena({
+              t: 'shot', id: b.id, a: [b.x + OX, 1.5, b.z],
+              b: [tp.x + OX + Math.cos(a) * miss, ty + Math.sin(a) * miss * 0.6, tp.z + Math.sin(a) * miss],
+            });
+            if (hit) {
+              const head = cfg.diff === 3 && Math.random() < 0.18;
+              hurt(b, tgt, sniper ? 100 : Math.round(D.dmg * (head ? 1.5 : 1)), now);
+            }
           }
         }
       }
@@ -1051,6 +1108,7 @@ export function createArena({ players, broadcast, q }) {
         if (round.flags) tickFlags(now);
         if (round.zone) tickZone(now);
         tickNades(now);
+        tickFuts(now);
         tickMeds(now);
         tickCrate(now);
         const top = info().teams ? Math.max(round.sc[0], round.sc[1])
@@ -1129,13 +1187,27 @@ export function createArena({ players, broadcast, q }) {
     throwNade(id, msg, now) {
       const part = parts.get(id);
       if (!part || !round || round.st !== 'play') return;
-      if (round.mode === 'couteau' || round.mode === 'sniper') return; // modes à arme imposée
+      if (imposed(round.mode)) return; // modes à arme imposée
       if (now - (part.lastNadeAt ?? 0) < 700) return;
       const k = msg.k === 's' ? 's' : 'f';
       if (!((k === 's' ? part.ns : part.nf) > 0)) return;
       const d = Array.isArray(msg.d) ? msg.d.map(Number) : null;
       if (!d || d.length !== 3 || d.some((v) => !Number.isFinite(v))) return;
       launch(part, k, d, now);
+    },
+    // Balle d'un joueur dans un fût explosif : { i } — il doit le voir
+    shootFut(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      const i = Math.floor(Number(msg.i));
+      const f = futs[i];
+      if (!part || !e || !f || !round || round.st !== 'play' || round.mode === 'couteau') return;
+      if (e.hp <= 0 || now < f.at || now - (part.lastFutAt ?? 0) < 150) return;
+      part.lastFutAt = now;
+      const pp = posOf(part);
+      if (!pp) return;
+      const near = Math.hypot(pp.x - f.x, pp.z - f.z) < 4;
+      if (!near && !clearShot(pp.x, (pp.y ?? 0) + 1.5, pp.z, f.x, FUT.h + 0.2, f.z)) return;
+      blowFut(i, id, now);
     },
     // Dégâts d'un humain sur un humain (ws.js) : l'armure de canut encaisse d'abord
     absorb(targetId, dmg) { return absorb(parts.get(targetId), dmg); },

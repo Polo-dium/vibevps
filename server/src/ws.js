@@ -392,6 +392,12 @@ export function setupWs(httpServer) {
         return;
       }
 
+      // Balle dans un fût explosif de l'arène
+      if (msg.t === 'fut') {
+        arena.shootFut(id, msg, Date.now());
+        return;
+      }
+
       // Grenade ou fumigène lancé dans l'arène
       if (msg.t === 'nade') {
         arena.throwNade(id, msg, Date.now());

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { WEAPONS } from '../player/weapon.js';
-import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL } from '../../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS } from '../../../shared/arena-layout.js';
 
 // MATCHS DE L'ARÈNE — côté client. Le serveur (server/src/arena.js) simule
 // les bots et arbitre tout ; ici on ne fait qu'AFFICHER et RÉGLER :
@@ -19,19 +19,20 @@ export const MODE_LABELS = {
   tdm: 'Match à mort par équipes',
   ctf: 'Capture du drapeau',
   zone: 'Zone à tenir',
+  course: 'Course à l’armement',
   sniper: 'Snipers',
   couteau: 'Couteaux',
 };
 const MODE_GOALS = {
   ffa: 'Chacun pour soi', tdm: 'Rouges contre Bleus', ctf: 'Ramène leur drapeau à ta base', zone: 'Reste dans le cercle',
-  sniper: 'Une balle, un gone', couteau: 'Au corps à corps',
+  sniper: 'Une balle, un gone', couteau: 'Au corps à corps', course: 'Une élimination = l’arme suivante',
 };
 const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // Couleurs RELATIVES : le rouge, c'est toujours l'adversaire ; le bleu, ton
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
 // mêlée générale, tout le monde est rouge.
 const FOE_CSS = '#ff5a4d', ALLY_CSS = '#5b9bff';
-const WPN_ICON = { 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖' };
+const WPN_ICON = { 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
 // CLASSES : les armes proposées dans l'arène (2 par classe, voir `classPick`)
 const CLASS_WEAPONS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo', 'epee', 'dagues', 'lance', 'marteau'];
 
@@ -110,7 +111,12 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       const lead = ranked[0];
       const rank = me ? ranked.indexOf(me) + 1 : 0;
       scoreEl.innerHTML = `<span><b>${me ? me[3] : 0}</b> TOI</span><i>${snap.lim}</i><span>${esc(lead?.[1] ?? '—')} <b>${lead?.[3] ?? 0}</b></span>`;
-      subEl.textContent = rank ? `${rank}${rank === 1 ? 'er' : 'e'} sur ${ranked.length} · ${MODE_GOALS[snap.mode]}` : '';
+      if (snap.mode === 'course' && me) {
+        // course à l'armement : où j'en suis sur l'échelle, et ce qui vient
+        const r = Math.min(me[3], GUN_LADDER.length - 1), nx = GUN_LADDER[r + 1];
+        subEl.innerHTML = `Arme <b>${r + 1}/${GUN_LADDER.length}</b> · ${WEAPONS[GUN_LADDER[r][0]]?.emoji ?? ''} ${esc(WEAPONS[GUN_LADDER[r][0]]?.nom ?? '')}` +
+          (nx ? ` → ${esc(WEAPONS[nx[0]]?.nom ?? '')}` : ' · <b style="color:#f0b648">dernière arme !</b>');
+      } else subEl.textContent = rank ? `${rank}${rank === 1 ? 'er' : 'e'} sur ${ranked.length} · ${MODE_GOALS[snap.mode]}` : '';
     }
   }
 
@@ -179,13 +185,25 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   let classActive = [...classPick]; // ce que le joueur a en main cette vie
   function applyLoadout() {
     const mode = ctx.inHiFi && snap ? snap.mode : null;
-    if (mode === 'sniper' || mode === 'couteau' || !mode) special = false;
-    const want = !mode ? null : `${mode}|${mode === 'sniper' || mode === 'couteau' ? '' : classActive.join('+')}|${special ? 'm' : ''}`;
+    const fixed = mode === 'sniper' || mode === 'couteau' || mode === 'course';
+    if (fixed || !mode) special = false;
+    // course à l'armement : l'arme suit mon nombre d'éliminations
+    const rung = mode === 'course' ? Math.min(snap.b.find((r) => r[0] === getMyId())?.[3] ?? 0, GUN_LADDER.length - 1) : 0;
+    const want = !mode ? null : `${mode}|${fixed ? rung : classActive.join('+')}|${special ? 'm' : ''}`;
     if (want === loadoutMode) return;
+    const stepUp = mode === 'course' && loadoutMode?.startsWith('course|') && rung > 0;
     loadoutMode = want;
     weapon.setLoadout(null); // repart toujours de l'arsenal du joueur
     if (!mode) return;
-    if (mode === 'sniper') weapon.setLoadout(['sniper']);
+    if (mode === 'course') {
+      const id = GUN_LADDER[rung][0];
+      weapon.setLoadout([id]);
+      if (stepUp) {
+        const last = rung === GUN_LADDER.length - 1;
+        banner(`<small>arme ${rung + 1}/${GUN_LADDER.length}</small>${WEAPONS[id]?.emoji ?? ''} ${esc(WEAPONS[id]?.nom ?? id)}<small>${last ? 'une élimination au couteau et la manche est à toi' : 'élimine pour passer à la suivante'}</small>`, 1900);
+        audio?.reward?.();
+      }
+    } else if (mode === 'sniper') weapon.setLoadout(['sniper']);
     else if (mode === 'couteau') weapon.setLoadout(['couteau']);
     else weapon.setLoadout(special ? ['minigun', ...classActive] : classActive);
     weapon.toggle?.(true);
@@ -386,6 +404,14 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         if (snap.m[i] !== 1) return;
         const [px, py] = put(OX + x, z);
         rg.fillRect(px - 7, py - 2.5, 14, 5); rg.fillRect(px - 2.5, py - 7, 5, 14);
+      });
+    }
+    if (snap.x) {
+      rg.fillStyle = '#ff6a3d';
+      FUTS.forEach(([x, z], i) => {
+        if (snap.x[i] !== 1) return;
+        const [px, py, out] = put(OX + x, z);
+        if (!out) { rg.beginPath(); rg.arc(px, py, 3.5, 0, Math.PI * 2); rg.fill(); }
       });
     }
     if (snap.c === 1) {
@@ -660,6 +686,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     const first = !snap || snap.mode !== msg.mode || (snap.st === 'inter' && msg.st === 'play');
     const ended = snap?.st === 'play' && msg.st === 'inter';
     snap = msg;
+    if (msg.x) ctx.arenaFuts?.sync(msg.x);
     applyTeams();
     applyLoadout();
     renderHud();

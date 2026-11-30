@@ -936,6 +936,23 @@ async function boot() {
     // Recul : la visée monte à chaque coup (weapon.js dose, controls applique)
     onKick: (dp, dy) => controls.kick(dp, dy),
     surfaceAt,
+    // Arène : la balle croise un fût explosif (test rayon / boîte exact : la
+    // marche de rayon de `worldHit`, par pas de 1,5 m, passe à travers un
+    // objet aussi mince) → le serveur décide s'il saute
+    onBullet: (o, d, dist) => {
+      if (!ctx.inHiFi || !ctx.arenaFuts) return;
+      for (const b of ctx.arenaFuts.boxes) {
+        let t0 = 0, t1 = dist + 0.3, ok = true;
+        for (const [p, v, lo, hi] of [[o.x, d.x, b.minX, b.maxX], [o.y, d.y, b.minY, b.maxY], [o.z, d.z, b.minZ, b.maxZ]]) {
+          if (Math.abs(v) < 1e-6) { if (p < lo || p > hi) { ok = false; break; } continue; }
+          let a = (lo - p) / v, c = (hi - p) / v;
+          if (a > c) [a, c] = [c, a];
+          t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+          if (t0 > t1) { ok = false; break; }
+        }
+        if (ok && ctx.arenaFuts.live(b.fut)) { net.send({ t: 'fut', i: b.fut }); return; }
+      }
+    },
     // Lunette du fusil de précision : overlay + réticule masqué en visée
     onScope: (zoom) => {
       ui.setScope(zoom);

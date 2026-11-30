@@ -11,7 +11,7 @@ import { enhanceScene } from '../render/enhance.js';
 import { detail } from '../render/detail.js';
 import {
   ARENA, CANS, CRATES, WALKS, STAIRS, WALK_W, WALK_T, STEP_D, STEP_H, STEP_W, JERSEYS, HAZARDS, BARRELS, PALLETS, CONES, FORKLIFTS, MASTS, TREES,
-  CONSOLE, arenaBoxes,
+  CONSOLE, FUTS, FUT, arenaBoxes,
 } from '../../../shared/arena-layout.js';
 
 // L'ARÈNE DE BELLECOUR ⛈️ (carte haute fidélité de world/hifi.js)
@@ -54,11 +54,12 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   };
   const box = (w, h, d, color) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color));
   const cyl = (rt, rb, h, seg, color) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), lam(color));
-  const collide = (x0, x1, z0, z1, y0, y1, metal = false) => ctx.colliders.push({
+  const collide = (x0, x1, z0, z1, y0, y1, metal = false, fut = undefined) => ctx.colliders.push({
     minX: OFFSET + Math.min(x0, x1), maxX: OFFSET + Math.max(x0, x1),
     minY: y0, maxY: y1,
     minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1),
     metal, // tôle : étincelles sous les balles (render/impacts.js)
+    fut,   // numéro du fût explosif (une balle dessus → message `fut`, main.js)
   });
   const shadow = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; return m; };
 
@@ -451,7 +452,7 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   put(box(1.0, 0.06, 0.7, 0xe2b01f), CONSOLE.x, 1.12, CONSOLE.z);
 
   // Toutes les collisions des obstacles, d'un coup (mêmes boîtes côté serveur)
-  for (const b of arenaBoxes()) collide(b.x0, b.x1, b.z0, b.z1, b.y0, b.y1, Boolean(b.metal));
+  for (const b of arenaBoxes()) collide(b.x0, b.x1, b.z0, b.z1, b.y0, b.y1, Boolean(b.metal), b.fut);
 
   // --- Mâts d'éclairage du dépôt -------------------------------------------
   const lampHeads = [];
@@ -527,6 +528,182 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   veil.userData.noShadow = true;
   group.add(veil);
 
+  // --- FÛTS EXPLOSIFS ---------------------------------------------------------
+  // Rouges, étiquetés « Beaujolais nouveau — inflammable ». Intacts : UN
+  // InstancedMesh ; éventrés : un autre (carcasse noircie, même emprise que
+  // la boîte de collision). Le serveur dit lesquels sont intacts (champ `x`
+  // de l'instantané `arena`, `boom` `k: 'b'`) → `ctx.arenaFuts`. On range les
+  // instances utiles en tête et on réduit `count` (jamais d'échelle zéro).
+  {
+    const live = FUTS.map(() => true);
+    const sideGeo = new THREE.CylinderGeometry(FUT.r, FUT.r, FUT.h, 16);
+    {
+      // couvercles : un aplat pris dans le bas de la texture (cerclage sombre)
+      const uv = sideGeo.attributes.uv, idx = sideGeo.index;
+      for (const gr of sideGeo.groups.slice(1)) {
+        for (let k = gr.start; k < gr.start + gr.count; k++) uv.setXY(idx.getX(k), 0.5, 0.015);
+      }
+      sideGeo.clearGroups();
+    }
+    const intact = shadow(new THREE.InstancedMesh(sideGeo, new THREE.MeshLambertMaterial({ map: makeFutTexture() }), FUTS.length));
+    // carcasse : tôle déchirée (bord haut en dents de scie), ouverte, noircie
+    const wreckGeo = new THREE.CylinderGeometry(FUT.r * 1.12, FUT.r * 0.96, FUT.h * 0.8, 12, 1, true);
+    {
+      const pos = wreckGeo.attributes.position;
+      for (let k = 0; k < pos.count; k++) {
+        if (pos.getY(k) < 0) continue;
+        const a = Math.atan2(pos.getZ(k), pos.getX(k));
+        pos.setY(k, pos.getY(k) - 0.22 * (0.5 + 0.5 * Math.sin(a * 5 + 1)) - 0.1 * (0.5 + 0.5 * Math.sin(a * 11)));
+        pos.setX(k, pos.getX(k) * (1.12 + 0.1 * Math.sin(a * 3)));
+        pos.setZ(k, pos.getZ(k) * (1.12 + 0.1 * Math.cos(a * 4)));
+      }
+      wreckGeo.computeVertexNormals();
+    }
+    const wreck = shadow(new THREE.InstancedMesh(wreckGeo, new THREE.MeshLambertMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }), FUTS.length), false);
+    const embers = FUTS.map(([x, z]) => {
+      const sp = makeGlowSprite(0xff7a2a, 3, 0);
+      sp.position.set(x, 1.15, z); // au-dessus de la carcasse (au centre, elle le masquerait)
+      sp.visible = false;
+      group.add(sp);
+      return { sp, at: -1e9 };
+    });
+    const refresh = () => {
+      let a = 0, b = 0;
+      FUTS.forEach(([x, z], i) => {
+        q4.setFromAxisAngle(UP, i * 2.4);
+        if (live[i]) intact.setMatrixAt(a++, m4.compose(v3.set(x, 0.05 + FUT.h / 2, z), q4, one));
+        else wreck.setMatrixAt(b++, m4.compose(v3.set(x, 0.05 + FUT.h * 0.4, z), q4, one));
+      });
+      intact.count = a; wreck.count = b;
+      for (const im of [intact, wreck]) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); }
+    };
+    refresh();
+    group.add(intact, wreck);
+    ctx.arenaFuts = {
+      // boîtes de collision des fûts (test de tir exact, main.js) et leur état
+      boxes: FUTS.map(([x, z], i) => ({
+        fut: i, minX: OFFSET + x - FUT.r, maxX: OFFSET + x + FUT.r, minY: 0, maxY: FUT.h + 0.05, minZ: z - FUT.r, maxZ: z + FUT.r,
+      })),
+      live: (i) => live[i],
+      // états reçus du serveur : 1 = intact
+      sync(states) {
+        let changed = false;
+        FUTS.forEach((_, i) => { const v = states[i] !== 0; if (v !== live[i]) { live[i] = v; changed = true; } });
+        if (changed) refresh();
+      },
+      blow(i) {
+        if (!(i >= 0 && i < FUTS.length)) return;
+        embers[i].at = performance.now();
+        if (live[i]) { live[i] = false; refresh(); }
+      },
+    };
+    ctx.updatables.push(() => {
+      if (!ctx.inHiFi) return;
+      const now = performance.now();
+      for (const e of embers) {
+        const t = (now - e.at) / 7000; // braises : 7 s
+        e.sp.visible = t < 1;
+        if (t < 1) e.sp.material.opacity = 0.75 * (1 - t) * (0.8 + 0.2 * Math.sin(now / 60 + e.sp.position.x));
+      }
+    });
+  }
+
+  // --- ENSEIGNES NÉON ----------------------------------------------------------
+  // Six commerces au pied des façades et deux enseignes de toit sur les
+  // piles de trois conteneurs : tubes peints dans UN atlas, quads additifs
+  // fusionnés (1 draw call), fond sombre cuit avec le décor. Chacune pose une
+  // flaque de couleur au sol (maillage des flaques de lumière, plus bas).
+  const pools = []; // flaques de lumière au sol : [x, z, rayon, r, g, b]
+  let neonMat = null;
+  {
+    const SIGNS = [
+      // [x, y, z, nx, nz, largeur, hauteur, couleur de la flaque]
+      [-45, 4.3, -fz, 0, 1, 8.8, 2.2, 0xffb347],  // 0 Chez Gnafron
+      [22, 4.3, -fz, 0, 1, 8.8, 2.2, 0xff4a3d],   // 1 Tabac
+      [-30, 4.3, fz, 0, -1, 8.8, 2.2, 0x3fe0ff],  // 2 Café des Gones
+      [42, 4.3, fz, 0, -1, 8.8, 2.2, 0x45f08a],   // 3 Pharmacie
+      [-fx, 4.3, 12, 1, 0, 8.8, 2.2, 0xff4fd8],   // 4 Arcade
+      [fx, 4.3, -12, -1, 0, 8.8, 2.2, 0xffe14a],  // 5 Quenelles 24/24
+    ];
+    const quads = [];
+    const tmpC = new THREE.Color();
+    const quad = (x, y, z, nx, nz, w, h, cell) => {
+      const g = new THREE.PlaneGeometry(w, h);
+      const uv = g.attributes.uv, col = cell % 2, rw = Math.floor(cell / 2);
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (col + uv.getX(k)) * 0.5, 1 - (rw + 1 - uv.getY(k)) * 0.25);
+      g.deleteAttribute('normal');
+      g.rotateY(Math.atan2(nx, nz));
+      g.translate(x, y, z);
+      quads.push(g);
+    };
+    SIGNS.forEach(([x, y, z, nx, nz, w, h, color], i) => {
+      const ry = Math.atan2(nx, nz);
+      put(box(w + 0.5, h + 0.4, 0.16, 0x101216), x + nx * 0.1, y, z + nz * 0.1, ry);
+      quad(x + nx * 0.2, y, z + nz * 0.2, nx, nz, w, h, i);
+      tmpC.set(color);
+      pools.push([x + nx * 4.5, z + nz * 4.5, 8, tmpC.r * 0.55, tmpC.g * 0.55, tmpC.b * 0.55]);
+    });
+    // Enseignes de toit, lisibles des deux côtés
+    const roofY = ARENA.GROUND + 3 * CH;
+    [[-62, -7, 6, 0xff4fd8], [62, 7, 7, 0xffb347]].forEach(([x, z, cell, color]) => {
+      const w = 5.6, h = 1.4, y = roofY + 0.5 + h / 2;
+      put(box(w + 0.3, h + 0.25, 0.12, 0x101216), x, y, z);
+      for (const dx of [-2.2, 2.2]) put(box(0.1, 0.5, 0.1, 0x2b2e33), x + dx, roofY + 0.25, z);
+      quad(x, y, z + 0.08, 0, 1, w, h, cell);
+      quad(x, y, z - 0.08, 0, -1, w, h, cell);
+      tmpC.set(color);
+      for (const s2 of [-1, 1]) pools.push([x, z + s2 * 4.5, 5.5, tmpC.r * 0.4, tmpC.g * 0.4, tmpC.b * 0.4]);
+    });
+    neonMat = new THREE.MeshBasicMaterial({
+      map: makeNeonAtlas(), transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, fog: false,
+    });
+    const neon = new THREE.Mesh(mergeGeometries(quads), neonMat);
+    neon.userData.noShadow = true;
+    neon.name = 'neons';
+    group.add(neon);
+  }
+
+  // --- FLAQUES DE LUMIÈRE au sol : sous les mâts, les lampadaires et les
+  // néons. Disques additifs fondus, fusionnés (1 draw call, aucune vraie
+  // lumière) : la dalle détrempée se lit enfin la nuit.
+  let poolMat = null;
+  {
+    for (const [mx, mz] of MASTS) {
+      const toward = Math.atan2(-mx, -mz);
+      pools.push([mx + Math.sin(toward) * 4.2, mz + Math.cos(toward) * 4.2, 11, 1, 0.9, 0.7]);
+    }
+    for (const sz of [-halfD + 9.5, halfD - 9.5]) {
+      for (let x = -halfW + 14; x <= halfW - 14; x += 22) pools.push([x, sz, 5, 0.6, 0.5, 0.34]);
+    }
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const geos = pools.map(([x, z, r, cr, cg, cb]) => {
+      const pg = new THREE.PlaneGeometry(r * 2, r * 2);
+      pg.rotateX(-Math.PI / 2);
+      pg.translate(x, 0.078, z);
+      pg.deleteAttribute('normal');
+      pg.setAttribute('color', new THREE.Float32BufferAttribute([cr, cg, cb, cr, cg, cb, cr, cg, cb, cr, cg, cb], 3));
+      return pg;
+    });
+    poolMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, opacity: 0.3,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const mesh = new THREE.Mesh(mergeGeometries(geos), poolMat);
+    mesh.userData.noShadow = true;
+    mesh.name = 'flaques-lumiere';
+    group.add(mesh);
+  }
+
   // Cuisson du décor fixe : un millier de pièces → un seul draw call
   const baked = flattenColored(statics);
   if (baked) group.add(shadow(baked));
@@ -548,6 +725,15 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     globeMat.color.setRGB(v, v * 0.92, v * 0.72);
     for (const g of glows) g.material.opacity = 0.28 + 0.5 * n;
     if (beamMat) beamMat.opacity = 0.05 + 0.09 * n; // faisceaux plus francs la nuit
+    // (dans l'arène, la nuit ne dépasse jamais 0,25 : jour couvert au plus sombre)
+    const nn = Math.min(1, n * 4);
+    if (poolMat) poolMat.opacity = 0.3 + 0.25 * nn;
+    // néons : un grésillement de temps en temps (même instant chez tous)
+    if (neonMat) {
+      const t = Date.now() % 9000;
+      const buzz = t < 420 && Math.floor(t / 70) % 2 ? 0.45 : 1;
+      neonMat.opacity = (0.8 + 0.2 * nn) * buzz;
+    }
     ring.material.opacity = 0.7 + 0.3 * Math.abs(Math.sin(Date.now() / 700));
   });
 
@@ -741,5 +927,119 @@ function makeAsphaltTexture(rand) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Fût explosif : rouge, bandeau « Beaujolais nouveau », losange « flamme »
+function makeFutTexture() {
+  const Wt = 512, Ht = 256;
+  const c = document.createElement('canvas');
+  c.width = Wt; c.height = Ht;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b3261d';
+  g.fillRect(0, 0, Wt, Ht);
+  // cerclages et reflets verticaux de la tôle
+  for (const y of [0, 78, 170, Ht - 10]) { g.fillStyle = '#5e1611'; g.fillRect(0, y, Wt, 10); }
+  for (let x = 0; x < Wt; x += 64) {
+    const gr = g.createLinearGradient(x, 0, x + 64, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0.10)');
+    gr.addColorStop(0.5, 'rgba(0,0,0,0.10)');
+    gr.addColorStop(1, 'rgba(255,255,255,0.10)');
+    g.fillStyle = gr;
+    g.fillRect(x, 0, 64, Ht);
+  }
+  // deux étiquettes opposées
+  for (const x0 of [0, Wt / 2]) {
+    g.fillStyle = '#f3ead2';
+    g.fillRect(x0 + 18, 96, 220, 66);
+    g.fillStyle = '#7a1712';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '900 26px "Arial Narrow", Arial, sans-serif';
+    g.fillText('BEAUJOLAIS', x0 + 160, 116);
+    g.font = '700 17px "Arial Narrow", Arial, sans-serif';
+    g.fillText('NOUVEAU · 69°', x0 + 160, 142);
+    // losange de danger avec flamme
+    g.save();
+    g.translate(x0 + 56, 129);
+    g.rotate(Math.PI / 4);
+    g.fillStyle = '#e8601c';
+    g.fillRect(-21, -21, 42, 42);
+    g.strokeStyle = '#1b1c1f'; g.lineWidth = 3;
+    g.strokeRect(-21, -21, 42, 42);
+    g.restore();
+    g.fillStyle = '#1b1c1f';
+    g.beginPath();
+    g.moveTo(x0 + 56, 112);
+    g.quadraticCurveTo(x0 + 72, 132, x0 + 62, 144);
+    g.quadraticCurveTo(x0 + 56, 150, x0 + 50, 144);
+    g.quadraticCurveTo(x0 + 40, 132, x0 + 56, 112);
+    g.fill();
+  }
+  g.fillStyle = '#5e1611'; // aplat des couvercles (v ≈ 0)
+  g.fillRect(0, Ht - 10, Wt, 10);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Atlas des enseignes néon : 2 colonnes × 4 lignes de 512 × 128 px, tubes
+// tracés au contour (halo par ombre portée du canvas), sur fond noir
+// (mélange additif : le noir ne dessine rien)
+function makeNeonAtlas() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 1024, 512);
+  g.lineJoin = g.lineCap = 'round';
+  g.textBaseline = 'middle';
+  const tube = (draw, color, blur = 14) => {
+    // halo large, puis tube coloré, puis cœur presque blanc
+    g.shadowColor = color; g.shadowBlur = blur;
+    g.strokeStyle = color; g.lineWidth = 3.4; draw();
+    g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1.2; draw();
+  };
+  const text = (str, x, y, px, color, align = 'center', max = 440) => {
+    g.font = `${px > 40 ? '700' : '700 italic'} ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
+    g.textAlign = align;
+    if (px > 40) {
+      // grandes lettres : tube au contour, lettres bien espacées
+      try { g.letterSpacing = '5px'; } catch { /* vieux navigateur */ }
+      tube(() => g.strokeText(str, x, y, max), color, 10);
+      try { g.letterSpacing = '0px'; } catch { /* idem */ }
+    } else {
+      // petite ligne : lettres pleines (un contour s'empâterait de loin)
+      g.shadowColor = color; g.shadowBlur = 7; g.fillStyle = color;
+      g.fillText(str, x, y, max);
+      g.shadowBlur = 0;
+    }
+  };
+  const cell = (i, fn) => {
+    g.save();
+    g.beginPath();
+    g.rect((i % 2) * 512, Math.floor(i / 2) * 128, 512, 128);
+    g.clip();
+    g.translate((i % 2) * 512, Math.floor(i / 2) * 128);
+    fn();
+    g.restore();
+  };
+  cell(0, () => { text('CHEZ GNAFRON', 256, 50, 56, '#ffb347'); text('bouchon lyonnais', 256, 102, 30, '#ff5fa2'); });
+  cell(1, () => {
+    tube(() => { g.beginPath(); g.moveTo(70, 22); g.lineTo(104, 64); g.lineTo(70, 106); g.lineTo(36, 64); g.closePath(); g.stroke(); }, '#ff4a3d');
+    text('TABAC', 300, 64, 84, '#ff4a3d', 'center', 340);
+  });
+  cell(2, () => { text('CAFÉ DES GONES', 256, 48, 52, '#3fe0ff'); text('ouvert même sous l’orage', 256, 102, 30, '#ff5fa2'); });
+  cell(3, () => {
+    tube(() => { g.beginPath(); for (const [x, y] of [[52, 46], [72, 46], [72, 26], [100, 26], [100, 46], [120, 46], [120, 78], [100, 78], [100, 100], [72, 100], [72, 78], [52, 78]]) g.lineTo(x, y); g.closePath(); g.stroke(); }, '#45f08a');
+    text('PHARMACIE', 318, 64, 54, '#45f08a', 'center', 350);
+  });
+  cell(4, () => { text('ARCADE', 256, 48, 78, '#ff4fd8'); text('← bornes & flippers', 256, 104, 30, '#3fe0ff'); });
+  cell(5, () => { text('QUENELLES 24/24', 256, 48, 48, '#ffe14a'); text('sauce Nantua à volonté', 256, 102, 30, '#3fe0ff'); });
+  cell(6, () => { text('LYON', 130, 64, 84, '#ff4fd8', 'center', 210); text('ARCADE', 362, 64, 84, '#3fe0ff', 'center', 270); });
+  cell(7, () => { text('ICI C’EST LYON', 256, 64, 58, '#ffb347'); });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }

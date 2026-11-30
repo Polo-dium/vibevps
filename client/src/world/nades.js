@@ -181,6 +181,11 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
       ring.userData.noShadow = true;
       ctx.scene.add(ring);
       strikes.push({ ring, at: performance.now() + (msg.in ?? 900), p: msg.p });
+    } else if (msg.k === 'b') {
+      // Fût explosif : la carcasse apparaît, boule de feu plus haute qu'une grenade
+      ctx.arenaFuts?.blow(msg.i);
+      boom(msg.p);
+      blast([msg.p[0], msg.p[1] + 1.6, msg.p[2]]);
     } else {
       boom(msg.p);
     }

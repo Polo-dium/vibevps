@@ -218,7 +218,7 @@ GRIPS.kar98ks = GRIPS.kar98k;
 
 export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
-  onScope, onKick, surfaceAt,
+  onScope, onKick, surfaceAt, onBullet,
 }) {
   const impacts = createImpacts(scene);
   // Porte-arme : un seul modèle visible à la fois, construits à la demande
@@ -717,6 +717,8 @@ export function createWeapon(camera, scene, shootables, {
       } else {
         end = raycaster.ray.at(spec.range, new THREE.Vector3());
       }
+      // (arène : la balle croise-t-elle un fût explosif avant de s'arrêter ?)
+      onBullet?.(raycaster.ray.origin, raycaster.ray.direction, raycaster.ray.origin.distanceTo(end));
       if (k === 0) mainEnd = end;
       if (spec.rocket) fireRocket(muzzle, end, rocketImpact);
       else spawnTracer(muzzle.toArray(), end.toArray());
