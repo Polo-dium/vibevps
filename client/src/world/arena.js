@@ -97,6 +97,87 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     for (const sz of [-1, 1]) put(box(0.16, 0.02, 9, 0xd8d6cf), x, 0.062, sz * (PAD_D / 2 - 6));
   }
 
+  // MARQUAGES PEINTS du dépôt : UNE texture transparente sur toute la dalle
+  // (lettres de zone, flèches de circulation, passages zébrés, cercles de
+  // danger autour des fûts explosifs, raison sociale) — peinture usée,
+  // éclairée comme le sol. 1 draw call.
+  {
+    const PX = 14; // pixels par mètre
+    const c = document.createElement('canvas');
+    c.width = PAD_W * PX; c.height = PAD_D * PX;
+    const g = c.getContext('2d');
+    // repère de la dalle : (x, z) en mètres, origine au centre
+    g.translate(c.width / 2, c.height / 2);
+    g.scale(PX, PX);
+    g.lineCap = 'butt';
+    const WHITE = 'rgba(228, 226, 216, 0.82)', YELLOW = 'rgba(226, 176, 40, 0.88)';
+    // voies de circulation : pointillés le long des deux grandes allées
+    g.strokeStyle = WHITE; g.lineWidth = 0.16; g.setLineDash([2.2, 2.2]);
+    for (const z of [-22.6, 22.6]) { g.beginPath(); g.moveTo(-64, z); g.lineTo(64, z); g.stroke(); }
+    g.setLineDash([]);
+    // flèches de sens (ouest → est au nord, est → ouest au sud)
+    const arrow = (x, z, dir) => {
+      g.save(); g.translate(x, z); g.scale(dir, 1); g.fillStyle = WHITE;
+      g.beginPath();
+      g.moveTo(-2.2, -0.3); g.lineTo(0.6, -0.3); g.lineTo(0.6, -0.95); g.lineTo(2.4, 0); g.lineTo(0.6, 0.95); g.lineTo(0.6, 0.3); g.lineTo(-2.2, 0.3);
+      g.closePath(); g.fill(); g.restore();
+    };
+    for (const x of [-48, -16, 16, 48]) { arrow(x, -26.6, 1); arrow(x, 26.6, -1); }
+    // lettres de zone, lisibles depuis le portail (sud)
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const letter = (txt, x, z, h, color = WHITE) => {
+      g.font = `900 ${h}px "Arial Narrow", Arial, sans-serif`;
+      g.fillStyle = color; g.fillText(txt, x, z);
+    };
+    letter('A', -52, -1, 9); letter('B', 52, 1, 9); letter('C', -22, 27.2, 4.2); letter('D', 22, -27.2, 4.2);
+    letter('DÉPÔT QUENELLE LINE · PORT ÉDOUARD-HERRIOT', 0, 29.6, 1.25, YELLOW);
+    letter('ROULEZ AU PAS · GONES EN LIBERTÉ', 0, -29.6, 1.25, YELLOW);
+    // passages zébrés aux deux bouts de l'allée du portail et devant les bases
+    const zebra = (x, z, w, d, alongX) => {
+      g.fillStyle = WHITE;
+      const n = Math.floor((alongX ? w : d) / 1);
+      for (let i = 0; i < n; i += 2) {
+        if (alongX) g.fillRect(x - w / 2 + i, z - d / 2, 0.55, d); else g.fillRect(x - w / 2, z - d / 2 + i, w, 0.55);
+      }
+    };
+    zebra(0, 25.2, 9, 3, true); zebra(0, -25.2, 9, 3, true);
+    zebra(-64.5, 0, 3, 11, false); zebra(64.5, 0, 3, 11, false);
+    // cercles de danger autour des fûts explosifs (rayon de l'explosion… en plus petit)
+    for (const [x, z] of FUTS) {
+      g.strokeStyle = YELLOW; g.lineWidth = 0.28; g.setLineDash([0.9, 0.6]);
+      g.beginPath(); g.arc(x, z, 1.5, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+    }
+    // cases hachurées « stationnement interdit » au pied de la statue
+    g.strokeStyle = YELLOW; g.lineWidth = 0.2;
+    for (const sx of [-1, 1]) {
+      g.save(); g.beginPath(); g.rect(sx * 9.5 - 3, -4, 6, 8); g.clip();
+      for (let k = -14; k < 14; k += 1.4) { g.beginPath(); g.moveTo(sx * 9.5 - 3 + k, -4); g.lineTo(sx * 9.5 - 3 + k + 8, 4); g.stroke(); }
+      g.restore();
+      g.strokeRect(sx * 9.5 - 3, -4, 6, 8);
+    }
+    // usure : la peinture s'écaille par plaques (gomme)
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(0,0,0,${0.25 + rand() * 0.5})`;
+      const w = 0.2 + rand() * 1.6;
+      g.fillRect((rand() - 0.5) * PAD_W, (rand() - 0.5) * PAD_D, w, 0.1 + rand() * 0.5);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(PAD_W, PAD_D), new THREE.MeshLambertMaterial({
+      map: tex, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    }));
+    m.rotation.x = -Math.PI / 2; // (le haut du canvas = le nord, z négatif)
+    m.position.y = 0.058;
+    m.receiveShadow = true;
+    m.userData.noShadow = true;
+    m.name = 'marquages';
+    group.add(m);
+  }
+
   // Bordure de pierre de la place
   for (const [sx, sz, bw, bd] of [
     [0, -halfD, W, 1.6], [0, halfD, W, 1.6],
@@ -301,7 +382,8 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     q4.setFromAxisAngle(UP, q * Math.PI / 2 + skew + (i % 2 ? Math.PI : 0));
     m4.compose(v3.set(x, 0.05 + lv * CH + CH / 2, z), q4, one);
     canMesh.setMatrixAt(i, m4);
-    tint.set(CAN_TINTS[Math.floor(rand() * CAN_TINTS.length)]).offsetHSL(0, 0, (rand() - 0.5) * 0.06);
+    // (×1,4 : l'atlas est assombri pour que le marquage blanc ressorte sur la couleur)
+    tint.set(CAN_TINTS[Math.floor(rand() * CAN_TINTS.length)]).offsetHSL(0, 0, (rand() - 0.5) * 0.06).multiplyScalar(1.4);
     canMesh.setColorAt(i, tint);
   });
   canMesh.instanceMatrix.needsUpdate = true;
@@ -800,8 +882,12 @@ function makeContainerTexture(rand) {
     g.fillRect(x0, Ht - 17, x1 - x0, 3);
   };
   frame(0, 512); frame(512, 768);
+  // La tôle est assombrie d'un tiers AVANT le marquage (la teinte d'instance
+  // est remontée d'autant) : les lettres blanches ressortent sur la couleur
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.fillRect(0, 0, 768, Ht);
   // Marquage d'armateur (blanc cassé, pochoir) + matricule
-  g.fillStyle = 'rgba(255,255,255,0.92)';
+  g.fillStyle = 'rgba(255,255,255,0.96)';
   g.font = '900 64px "Arial Narrow", Arial, sans-serif';
   g.textBaseline = 'middle';
   g.fillText('QUENELLE', 34, 92);
@@ -831,7 +917,9 @@ function makeContainerTexture(rand) {
     g.fillRect(bx - 3, 20, 12, 7);
     g.fillRect(bx - 3, Ht - 30, 12, 7);
   }
-  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.fillRect(dx0, 0, dx1 - dx0, Ht);
+  g.fillStyle = 'rgba(255,255,255,0.95)';
   g.font = '700 13px monospace';
   g.fillText('MAX GROSS 30 480 KG', dx1 - 118, 70);
   g.fillText('TARE     2 200 KG', dx1 - 118, 88);
@@ -888,7 +976,7 @@ function makeAsphaltTexture(rand) {
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
-  g.fillStyle = '#4b4d50';
+  g.fillStyle = '#63666b'; // (plus clair : mouillé, l'ancien enrobé virait au noir)
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 14; i++) {
     const x = rand() * S, y = rand() * S, r = 50 + rand() * 120;

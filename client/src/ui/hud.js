@@ -34,7 +34,9 @@ export function createUi() {
     <div id="chatfeed"></div>
     <div id="chatbox" class="hidden"><input type="text" id="chatinput" maxlength="120" placeholder="Message de proximité… (Entrée pour envoyer)"></div>
     <div id="killbanner" class="hidden"></div>
-    <div id="hitmarker" class="hidden">✕</div>
+    <div id="hitmarker" class="hidden"></div>
+    <div id="scorepop"></div>
+    <div id="lowhp"></div>
     <div id="deathscreen" class="hidden">
       <div id="death-title"></div>
       <div id="death-sub">Retour à Bellecour…</div>
@@ -169,18 +171,28 @@ export function createUi() {
   // Hitmarker : croix furtive au centre quand un tir touche
   const hitmarkerEl = hud.querySelector('#hitmarker');
   let hitmarkerTimer = null;
-  function hitmarker(headshot = false) {
-    hitmarkerEl.classList.remove('hidden');
+  // Quatre traits en croix ouverte au centre (le point visé reste visible) ;
+  // `kill` = élimination confirmée : rouge, plus grande, plus longue
+  const TICKS = '<i></i><i></i><i></i><i></i>';
+  let killUntil = 0;
+  function hitmarker(headshot = false, kill = false) {
+    const now = performance.now();
+    if (!kill && now < killUntil) return; // une touche ne recouvre pas la croix d'élimination
+    if (kill) killUntil = now + 380;
+    hitmarkerEl.classList.remove('hidden', 'blocked');
     hitmarkerEl.classList.toggle('headshot', headshot);
-    hitmarkerEl.classList.remove('blocked');
-    hitmarkerEl.textContent = '✕';
+    hitmarkerEl.classList.toggle('kill', kill);
+    hitmarkerEl.innerHTML = TICKS;
+    hitmarkerEl.style.animation = 'none';
+    void hitmarkerEl.offsetWidth;
+    hitmarkerEl.style.animation = '';
     clearTimeout(hitmarkerTimer);
-    hitmarkerTimer = setTimeout(() => hitmarkerEl.classList.add('hidden'), headshot ? 220 : 110);
+    hitmarkerTimer = setTimeout(() => hitmarkerEl.classList.add('hidden'), kill ? 380 : headshot ? 220 : 130);
   }
 
   // Balle arrêtée par un bouclier : écu gris à la place de la croix
   function blocked() {
-    hitmarkerEl.classList.remove('hidden', 'headshot');
+    hitmarkerEl.classList.remove('hidden', 'headshot', 'kill');
     hitmarkerEl.classList.add('blocked');
     hitmarkerEl.textContent = '🛡';
     clearTimeout(hitmarkerTimer);
@@ -256,12 +268,33 @@ export function createUi() {
   }
 
   const hpNumEl = hud.querySelector('#hp-num');
+  const lowHpEl = hud.querySelector('#lowhp');
   const hpFillEl = hud.querySelector('#hp-bar i');
   function setHp(hp) {
     const v = Math.max(0, Math.round(hp));
     hpNumEl.textContent = v;
     hpFillEl.style.width = `${Math.min(100, v)}%`;
     hpEl.classList.toggle('low', v <= 35);
+    // Vie basse : l'écran rougit par les bords, de plus en plus sous 60 PV,
+    // et bat comme un cœur sous 35 ; ça s'efface avec la régénération
+    lowHpEl.style.opacity = v > 0 && v < 60 ? String(Math.min(1, (60 - v) / 45)) : '0';
+    lowHpEl.classList.toggle('pulse', v > 0 && v <= 35);
+  }
+  // POINTS façon « +100 Élimination » sous le réticule (arène) : les lignes
+  // s'empilent, le total grossit, tout s'efface 1,6 s après la dernière
+  const scoreEl = hud.querySelector('#scorepop');
+  let scoreTotal = 0, scoreTimer = null;
+  function scorePop(label, pts) {
+    if (!scoreTimer) { scoreTotal = 0; scoreEl.innerHTML = '<b></b>'; }
+    scoreTotal += pts;
+    scoreEl.firstChild.textContent = `+${scoreTotal}`;
+    const line = document.createElement('span');
+    line.textContent = `${label} +${pts}`;
+    scoreEl.appendChild(line);
+    while (scoreEl.children.length > 5) scoreEl.children[1].remove();
+    scoreEl.classList.add('on');
+    clearTimeout(scoreTimer);
+    scoreTimer = setTimeout(() => { scoreEl.classList.remove('on'); scoreTimer = null; }, 1600);
   }
 
   // BOUSSOLE : ruban gradué en haut de l'écran. Trois tours de cadran bout
@@ -854,7 +887,7 @@ export function createUi() {
 
   return {
     ensureAuth, invite, toast, setPrompt, onPromptTap, setInfo, setQuest, setRange, setBanner, setAmmo,
-    setHp, setCompass, contact, setSpread, get diagOn() { return diagOn; }, damageFlash, killBanner, setTagMode, hitmarker, blocked, deathScreen, showCrosshair, setScope,
+    setHp, setCompass, contact, setSpread, get diagOn() { return diagOn; }, damageFlash, killBanner, setTagMode, hitmarker, scorePop, blocked, deathScreen, showCrosshair, setScope,
     setXp, spawnConfetti, achievementUnlocked, bindProgress, setDaily,
     toggleLeaderboards, leaderboardsOpen, openCreator, toggleAdmin, closeTopOverlay,
     openChat, onChatSend, addChatLine, setMicState,

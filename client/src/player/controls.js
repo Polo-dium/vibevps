@@ -607,7 +607,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     if (wantCrouch) crouched = true;
     else if (crouched && canStandUp()) crouched = false;
     bodyH = crouched ? CROUCH_H : HEIGHT;
-    const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1);
+    // On court moins vite à reculons (×0,8) ou en crabe (×0,85) que droit devant
+    const dirScale = fwd < -0.3 ? 0.8 : Math.abs(fwd) < 0.3 && Math.abs(strafe) > 0.3 ? 0.85 : 1;
+    const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1) * dirScale;
 
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     let dx = (-sin * fwd + cos * strafe);
@@ -617,7 +619,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
 
     // Accélération horizontale exponentielle (nerveuse mais fluide).
     // En glissade, le cap est verrouillé et l'élan bonus s'éteint tout seul.
-    const k = 1 - Math.exp(-ACCEL * dt);
+    // En l'air, on garde son élan : le saut s'engage, il ne se pilote presque plus
+    const k = 1 - Math.exp(-ACCEL * (onGround ? 1 : 0.3) * dt);
     if (slide > 0) {
       slide -= dt;
       // Fin de glissade à 1,0× (jamais sous la vitesse de course) : on se
@@ -700,7 +703,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     const side = s1 * 0.022 * bobAmt;
     camera.position.set(pos.x + Math.cos(yaw) * side, eyeY + up, pos.z - Math.sin(yaw) * side);
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(pitch, yaw, -s1 * 0.006 * bobAmt);
+    // (state.viewRoll : petit roulis de la caméra à chaque coup de feu, weapon.js)
+    camera.rotation.set(pitch, yaw, -s1 * 0.006 * bobAmt + (state.viewRoll ?? 0));
   }
 
   return {

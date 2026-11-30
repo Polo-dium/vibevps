@@ -38,10 +38,10 @@ const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'c
 
 // Difficulté : facile → réaliste
 const DIFFS = [
-  { nom: 'facile', acc: 0.16, react: 950, speed: 3.4, view: 45, dmg: 12, pause: [900, 1700], strafe: false, hunt: 0.25, xp: 8, fov: 0.2 },
-  { nom: 'normal', acc: 0.3, react: 560, speed: 4.0, view: 62, dmg: 16, pause: [600, 1200], strafe: false, hunt: 0.45, xp: 12, fov: 0.0 },
-  { nom: 'difficile', acc: 0.46, react: 330, speed: 4.6, view: 85, dmg: 20, pause: [400, 900], strafe: true, hunt: 0.65, xp: 18, fov: -0.2 },
-  { nom: 'réaliste', acc: 0.6, react: 220, speed: 5.0, view: 110, dmg: 20, pause: [300, 700], strafe: true, hunt: 0.8, xp: 25, fov: -0.35 },
+  { nom: 'facile', acc: 0.16, react: 950, speed: 3.4, view: 45, dmg: 14, pause: [900, 1700], strafe: false, hunt: 0.25, xp: 8, fov: 0.2 },
+  { nom: 'normal', acc: 0.3, react: 560, speed: 4.0, view: 62, dmg: 19, pause: [600, 1200], strafe: false, hunt: 0.45, xp: 12, fov: 0.0 },
+  { nom: 'difficile', acc: 0.46, react: 330, speed: 4.6, view: 85, dmg: 23, pause: [400, 900], strafe: true, hunt: 0.65, xp: 18, fov: -0.2 },
+  { nom: 'réaliste', acc: 0.6, react: 220, speed: 5.0, view: 110, dmg: 25, pause: [300, 700], strafe: true, hunt: 0.8, xp: 25, fov: -0.35 },
 ];
 
 const BOT_NAMES = [
@@ -915,7 +915,7 @@ export function createArena({ players, broadcast, q }) {
       if (now >= b.respawnAt) respawnBot(b, now);
       return;
     }
-    if (b.hp < 100 && now - (b.lastDamagedAt ?? 0) > 6000) b.hp = Math.min(100, b.hp + 8 * dt);
+    if (b.hp < 100 && now - (b.lastDamagedAt ?? 0) > 5000) b.hp = Math.min(100, b.hp + 20 * dt);
 
     // Perception (un tick sur trois, décalé d'un bot à l'autre)
     if (think) {

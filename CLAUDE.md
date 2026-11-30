@@ -388,6 +388,26 @@ npm start          # serveur de prod (sert client/dist)
     1 draw call, fond sombre cuit) et flaques de lumière au sol sous mâts,
     lampadaires et néons (`pools`, disques additifs fusionnés, 1 draw call).
     Dans l'arène `env.night` ≤ 0,25 : multiplier par 4 pour doser un effet.
+  - MANIEMENT « MW » (30/11/2026, demande de Polo : viser MW 2019) —
+    `HANDLING` (weapon.js) porte aussi `adsT` (temps de mise à l'épaule),
+    `so` (course → tir), `mob` (vitesse arme en main), `rh` / `drift` (recul
+    latéral À MOTIF : 3 premières balles fortes, puis dérive fixe par arme ;
+    un quart de hasard seulement), `fall` (perte de dégâts avec la distance,
+    `weapon.damageAt(d)`). À l'épaule la dispersion tombe à 7 %. POSE DE
+    COURSE : `sprintT` monte en pleine course sans tirer (`moveState.sprint`,
+    main.js) et bloque le tir tant qu'elle n'est pas redescendue sous 0,12.
+    Rechargement tactique (chargeur non vide) : ×0,8 (`reloadTotal`).
+    `state.moveScale` = mobilité × visée × 0,86 en tirant ; `state.viewRoll`
+    = roulis de caméra au tir (lu par controls.js). controls.js : ×0,8 à
+    reculons, ×0,85 en crabe, 30 % de contrôle en l'air. Dégâts : 4 à 5
+    balles au corps (AK 30, M4 25, M16 28, FAMAS 21, MP5 22), bots 14 à 25.
+    Serveur : `HIT_MIN_INTERVAL_MS` 45 (à 75 le FAMAS perdait des balles),
+    régénération +20 PV/s après 5 s. HUD : croix de touche à 4 traits
+    (`ui.hitmarker(tête, élimination)`), points sous le réticule
+    (`ui.scorePop`, arenaMatch.js — cosmétique), bords rouges sous 60 PV
+    (`#lowhp`). Flash de bouche : texture peinte (`flashTex`). Arène :
+    marquages peints au sol (`marquages`, 1 texture sur la dalle), atlas des
+    conteneurs assombri de 30 % et teintes × 1,4 (marquage blanc lisible).
   - ARSENAL DE L'ARÈNE ET CLASSES : `mp5`, `m16`, `m4`, `famas`, `kar98k`,
     `epee`, `dagues`, `lance` (lance et bouclier) ajoutés en FIN de
     `WEAPON_IDS` (codes 10 à 17 ; grenade et quenelle du fil des

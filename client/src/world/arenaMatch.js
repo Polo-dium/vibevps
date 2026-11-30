@@ -168,6 +168,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     ['Triplé lyonnais !', 'le bouchon est servi'],
     ['Quadruplette !', 'même Guignol applaudit'],
     ['Mâchon complet !', 'personne ne t\'arrête']];
+  let lastKiller = null; // qui m'a tué en dernier (points « Vengeance »)
   let lastVictim = null; // dernier adversaire éliminé par le joueur (doigt d'honneur au doublé)
   let special = false; // minigun de la caisse du Gros Caillou (pour cette vie)
   // CLASSE : deux armes choisies dans l'arsenal de l'arène. On peut rouvrir
@@ -708,7 +709,17 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   net.on('akill', (msg) => {
     if (!ctx.inHiFi) return;
     // Deux fois d'affilée le MÊME adversaire : doigt d'honneur
+    if (msg.v === getMyId() && msg.by) lastKiller = msg.by;
     if (msg.by === getMyId() && !msg.tk && msg.v !== getMyId()) {
+      // POINTS sous le réticule (pour le plaisir : le score reste le nombre d'éliminations)
+      const hs = ctx.lastHit?.id === msg.v && ctx.lastHit.headshot && performance.now() - ctx.lastHit.at < 700;
+      const vp = remotes.getPos(msg.v);
+      ui.scorePop(msg.w === 102 ? 'Fût explosif' : msg.w === 100 ? 'Grenade' : msg.w === 101 ? 'Frappe de quenelles' : 'Élimination', 100);
+      if (hs) ui.scorePop('Tir à la tête', 50);
+      if (vp && Math.hypot(vp.x - controls.position.x, vp.z - controls.position.z) > 45) ui.scorePop('Longue distance', 50);
+      if (msg.v === lastKiller) { ui.scorePop('Vengeance', 50); lastKiller = null; }
+      if (!controls.onGround) ui.scorePop('En plein saut', 25);
+      else if (controls.sliding) ui.scorePop('En glissade', 25);
       // MULTI-ÉLIMINATIONS : chaque élimination à moins de 4 s de la précédente
       const now = performance.now();
       multiN = now - multiAt < 4000 ? multiN + 1 : 1;

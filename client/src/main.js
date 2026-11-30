@@ -976,6 +976,7 @@ async function boot() {
     getListenerPos: () => controls.position, // enceintes des autres joueurs
     onHitRemote: (id, hit, headshot) => {
       lastHit = { id, headshot, at: performance.now() };
+      ctx.lastHit = lastHit;
       audio.hitmarker(headshot);
       ui.hitmarker(headshot);
       navigator.vibrate?.(headshot ? 30 : 18);
@@ -983,7 +984,7 @@ async function boot() {
       // personnage. Le Mirage frappe un peu plus fort que le coucou.
       let dmg = hit?.jetpack ? 9
         : hit?.aircraft ? (hit.jet ? 32 : 25)
-          : weapon.damage;
+          : weapon.damageAt(hit?.distance ?? 0); // (les dégâts baissent avec la distance)
       // Tir à la tête : ×1,5, borné au plafond serveur des armes légères
       // (55) — le fusil de précision (100) n'en a pas besoin.
       if (headshot && dmg < 55) dmg = Math.min(55, Math.round(dmg * 1.5));
@@ -2075,6 +2076,7 @@ async function boot() {
       const idx = Math.min(killTimes.length, STREAK_LABELS.length) - 1;
       // son d'élimination — différent si le coup fatal était à la tête
       audio.kill(lastHit.id === msg.id && lastHit.headshot && performance.now() - lastHit.at < 600);
+      ui.hitmarker(lastHit.id === msg.id && lastHit.headshot, true); // croix rouge : élimination confirmée
       ui.killBanner(STREAK_LABELS[idx]);
       audio.announce(STREAK_VOICE[idx]);
       if (!hifi.active) ui.toast(`🎯 Tu as abattu ${msg.victimName} ! +${msg.xp ?? 50} XP (${msg.kills} kill${msg.kills > 1 ? 's' : ''} cette session)`);
@@ -2298,6 +2300,8 @@ async function boot() {
     }
     weapon.update(dt, controls.isMoving(), {
       moving: controls.speed() > 2.5, air: !controls.onGround, crouched: controls.crouched,
+      // pleine course droit devant (à reculons ou en crabe on reste sous ce seuil)
+      sprint: controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround && !controls.crouched && !controls.sliding,
     });
     ui.setSpread(state.weaponEquipped ? weapon.spread * window.innerHeight * 0.5 : 0);
     // Bras en vue subjective : masqués au volant/aux commandes (caméra

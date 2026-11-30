@@ -20,7 +20,7 @@ const MAX_ROCKETS = 10;
 export const WEAPONS = {
   ak: {
     nom: 'AK-47', emoji: '🔫',
-    fire: 0.1, mag: 30, reload: 1.6, range: 120, dmg: 20,
+    fire: 0.1, mag: 30, reload: 1.9, range: 120, dmg: 30,
   },
   marteau: {
     nom: 'Marteau', emoji: '🔨',
@@ -65,10 +65,10 @@ export const WEAPONS = {
     fire: 1.5, mag: 5, reload: 3.0, range: 420, dmg: 100, sniper: true,
   },
   // --- Arsenal de l'arène (classes) ---------------------------------------
-  mp5: { nom: 'MP5', emoji: '🔫', fire: 0.075, mag: 30, reload: 1.4, range: 60, dmg: 14 },        // mitraillette : cadence, courte portée
-  m16: { nom: 'M16', emoji: '🔫', fire: 0.115, mag: 30, reload: 1.7, range: 150, dmg: 22 },       // précis, posé
-  m4: { nom: 'M4', emoji: '🔫', fire: 0.085, mag: 30, reload: 1.5, range: 110, dmg: 17 },         // polyvalent
-  famas: { nom: 'FAMAS', emoji: '🔫', fire: 0.065, mag: 25, reload: 1.6, range: 100, dmg: 16 },   // le clairon : très rapide, petit chargeur
+  mp5: { nom: 'MP5', emoji: '🔫', fire: 0.075, mag: 30, reload: 1.5, range: 60, dmg: 22 },        // mitraillette : cadence, courte portée
+  m16: { nom: 'M16', emoji: '🔫', fire: 0.115, mag: 30, reload: 1.8, range: 150, dmg: 28 },       // précis, posé
+  m4: { nom: 'M4', emoji: '🔫', fire: 0.085, mag: 30, reload: 1.6, range: 110, dmg: 25 },         // polyvalent
+  famas: { nom: 'FAMAS', emoji: '🔫', fire: 0.065, mag: 25, reload: 1.7, range: 100, dmg: 21 },   // le clairon : très rapide, petit chargeur
   // Kar98k : plus vif que le gros fusil de précision. DEUX balles au corps,
   // UNE à la tête (`headKill`). Sans lunette : les 5 cartouches d'un coup
   // (lame-chargeur). Avec lunette ×2,5 / ×6 (`kar98ks`) : la lunette barre la
@@ -89,18 +89,23 @@ export const WEAPONS = {
 // La dispersion grossit en rafale (échauffement), en courant, en l'air ;
 // elle se resserre accroupi et à l'épaule. Le premier coup, posé, part droit.
 const HANDLING = {
-  ak: { spread: 0.011, kick: 0.0105, ads: 1.35 },
-  pompe: { spread: 0.0, kick: 0.05, ads: 1.2 },
-  minigun: { spread: 0.024, kick: 0.0055 },
-  bazooka: { spread: 0.0, kick: 0.06, ads: 1.3 },
-  akimbo: { spread: 0.022, kick: 0.006 },
-  sniper: { spread: 0.0, kick: 0.07 },
-  mp5: { spread: 0.018, kick: 0.006, ads: 1.25 },
-  m16: { spread: 0.006, kick: 0.012, ads: 1.5 },
-  m4: { spread: 0.01, kick: 0.009, ads: 1.4 },
-  famas: { spread: 0.013, kick: 0.0085, ads: 1.35 },
-  kar98k: { spread: 0.0, kick: 0.06, ads: 1.9 },
-  kar98ks: { spread: 0.0, kick: 0.06 },
+  // MANIEMENT « MW » (30/11/2026) — en plus de spread / kick / ads :
+  //  adsT  = temps de mise à l'épaule (s)        so  = sortie de course → tir (s)
+  //  mob   = vitesse de déplacement arme en main  rh  = part latérale du recul
+  //  drift = côté vers lequel l'arme tire (−1 gauche … 1 droite), APPRENABLE
+  //  fall  = [début, fin, plancher] de la perte de dégâts avec la distance (m)
+  ak: { spread: 0.012, kick: 0.0115, ads: 1.35, adsT: 0.27, so: 0.2, mob: 0.95, rh: 0.55, drift: 0.28, fall: [30, 70, 0.75] },
+  pompe: { spread: 0.0, kick: 0.05, ads: 1.2, adsT: 0.25, so: 0.2, mob: 0.97, rh: 0.3, drift: 0, fall: [8, 24, 0.35] },
+  minigun: { spread: 0.024, kick: 0.0055, so: 0.3, mob: 0.82, rh: 0.8, drift: 0 },
+  bazooka: { spread: 0.0, kick: 0.06, ads: 1.3, adsT: 0.35, so: 0.3, mob: 0.85 },
+  akimbo: { spread: 0.022, kick: 0.006, so: 0.1, mob: 1.04, rh: 0.9, drift: 0, fall: [12, 35, 0.6] },
+  sniper: { spread: 0.0, kick: 0.07, so: 0.3, mob: 0.88 },
+  mp5: { spread: 0.016, kick: 0.0062, ads: 1.25, adsT: 0.19, so: 0.11, mob: 1.05, rh: 0.7, drift: -0.18, fall: [14, 38, 0.6] },
+  m16: { spread: 0.007, kick: 0.0105, ads: 1.5, adsT: 0.28, so: 0.2, mob: 0.95, rh: 0.3, drift: 0.1, fall: [45, 100, 0.8] },
+  m4: { spread: 0.01, kick: 0.0085, ads: 1.4, adsT: 0.24, so: 0.17, mob: 0.98, rh: 0.4, drift: -0.22, fall: [32, 75, 0.72] },
+  famas: { spread: 0.013, kick: 0.0078, ads: 1.35, adsT: 0.23, so: 0.16, mob: 1.0, rh: 0.6, drift: 0.2, fall: [28, 65, 0.7] },
+  kar98k: { spread: 0.0, kick: 0.06, ads: 1.9, adsT: 0.3, so: 0.24, mob: 0.94 },
+  kar98ks: { spread: 0.0, kick: 0.06, so: 0.26, mob: 0.92 },
 };
 
 // LIGNE DE MIRE par arme : [u, v] de la hausse puis [u, v] du guidon, relevés
@@ -268,13 +273,51 @@ export function createWeapon(camera, scene, shootables, {
   let bobTime = 0;
 
   // Flash de bouche
+  // (texture peinte : cœur blanc, langues de feu inégales, halo doux — un
+  // carré uni se voyait comme un carré)
+  const flashTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.translate(64, 64);
+    const halo = g.createRadialGradient(0, 0, 0, 0, 0, 64);
+    halo.addColorStop(0, 'rgba(255, 190, 90, 0.55)');
+    halo.addColorStop(0.5, 'rgba(255, 130, 40, 0.14)');
+    halo.addColorStop(1, 'rgba(255, 110, 30, 0)');
+    g.fillStyle = halo;
+    g.fillRect(-64, -64, 128, 128);
+    const LEN = [50, 26, 40, 22, 46, 30, 36]; // langues de longueurs inégales
+    for (let i = 0; i < LEN.length; i++) {
+      const a = (i / LEN.length) * Math.PI * 2 + 0.3, l = LEN[i];
+      const gr = g.createLinearGradient(0, 0, Math.cos(a) * l, Math.sin(a) * l);
+      gr.addColorStop(0, 'rgba(255, 244, 200, 1)');
+      gr.addColorStop(0.45, 'rgba(255, 196, 96, 0.85)');
+      gr.addColorStop(1, 'rgba(255, 120, 30, 0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(Math.cos(a + 1.57) * 7, Math.sin(a + 1.57) * 7);
+      g.lineTo(Math.cos(a) * l, Math.sin(a) * l);
+      g.lineTo(Math.cos(a - 1.57) * 7, Math.sin(a - 1.57) * 7);
+      g.closePath();
+      g.fill();
+    }
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, 20);
+    core.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    core.addColorStop(1, 'rgba(255, 230, 160, 0)');
+    g.fillStyle = core;
+    g.fillRect(-20, -20, 40, 40);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
   const flash = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.16, 0.16),
+    new THREE.PlaneGeometry(0.3, 0.3),
     new THREE.MeshBasicMaterial({
-      color: 0xffd27a, transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false,
+      map: flashTex, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false,
     })
   );
+  flash.renderOrder = 5;
   const FLASH_HOME = new THREE.Vector3(0.02, 0.013, -0.62);
   flash.position.copy(FLASH_HOME);
   holder.add(flash);
@@ -289,11 +332,16 @@ export function createWeapon(camera, scene, shootables, {
   // Fusil de précision : la mise en joue zoome la caméra et remplace
   // l'arme par la lunette (overlay via onScope).
   // Visée à l'épaule (toutes les armes à `ads`) : 0 → 1 lissé
-  let adsDown = false, adsToggle = false, ads = 0;
+  let adsDown = false, adsToggle = false, ads = 0, adsLin = 0;
+  // COURSE : l'arme se couche en travers du corps quand on court sans tirer
+  // (0 → 1) ; il faut `so` secondes pour la ramener avant de pouvoir tirer
+  let sprintT = 0, sinceShot = 9, shotIdx = 0, reloadTotal = 1;
+  let hBack = 0;      // dérive latérale du recul, rendue peu à peu elle aussi
+  let punch = 0;      // roulis de caméra à chaque coup (state.viewRoll, lu par controls.js)
   let heat = 0;       // échauffement de la rafale (0..1)
   let kickBack = 0;   // recul vertical cumulé, rendu peu à peu à la visée
   let spreadNow = 0;  // dispersion courante (lue par le réticule)
-  const moveState = { moving: false, air: false, crouched: false };
+  const moveState = { moving: false, air: false, crouched: false, sprint: false };
   let aiming = false;
   let scopeZoom = 6; // ×6 ou ×12
   function setAiming(on) {
@@ -536,7 +584,10 @@ export function createWeapon(camera, scene, shootables, {
   function reload() {
     if (state.weaponEquipped && !spec.melee && reloading <= 0 && ammo < spec.mag) {
       // balle par balle : la durée dépend de ce qui manque
-      reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
+      // RECHARGEMENT TACTIQUE : chargeur pas encore vide (une balle reste
+      // chambrée, pas de culasse à ramener) → 20 % plus court qu'à sec
+      reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload * (ammo > 0 ? 0.8 : 1);
+      reloadTotal = reloading;
       if (!spec.roundReload) audio.reload();
       onAmmoChange(ammo, true, spec);
     }
@@ -623,11 +674,21 @@ export function createWeapon(camera, scene, shootables, {
     // Recul : la visée monte et dévie un peu ; la moitié revient toute seule
     const hd = HANDLING[curId];
     if (hd?.kick && onKick) {
-      const k = hd.kick * (1 - 0.4 * ads) * (moveState.crouched ? 0.75 : 1) * (IS_TOUCH ? 0.45 : 1);
-      const up = k * (0.85 + Math.random() * 0.3);
-      onKick(up, (Math.random() - 0.5) * k * 0.7);
-      kickBack += up * 0.55;
+      // RECUL À MOTIF : les 3 premières balles montent fort, puis l'arme
+      // se stabilise et part de son côté (`drift`) en serpentant — toujours
+      // pareil d'une rafale à l'autre, donc ça se compense à la main. Un
+      // quart seulement est tiré au hasard.
+      const k = hd.kick * (1 - 0.35 * ads) * (moveState.crouched ? 0.75 : 1) * (IS_TOUCH ? 0.45 : 1);
+      const n = shotIdx++;
+      const up = k * (n < 3 ? 1.3 : 0.82) * (0.92 + Math.random() * 0.16);
+      const rh = hd.rh ?? 0.5;
+      const side = k * rh * ((hd.drift ?? 0) * Math.min(1, n / 4) + Math.sin(n * 0.85 + curId.length) * 0.55 + (Math.random() - 0.5) * 0.5);
+      onKick(up, side);
+      kickBack += up * 0.6;
+      hBack += side * 0.6;
+      punch = (n % 2 ? 1 : -1) * Math.min(0.012, k * 0.55) * (1 - 0.5 * ads);
     }
+    sinceShot = 0;
     navigator.vibrate?.(8); // retour haptique sur mobile
     if (state.rangeSession) state.rangeSession.shots += 1;
 
@@ -670,7 +731,8 @@ export function createWeapon(camera, scene, shootables, {
       ammo -= 1;
     }
     flash.material.opacity = 1;
-    flash.rotation.z = Math.random() * Math.PI;
+    flash.rotation.z = Math.random() * Math.PI * 2;
+    flash.scale.setScalar((0.75 + Math.random() * 0.5) * (spec.pellets || spec.sniper || spec.headKill ? 1.5 : 1) * (1 - 0.3 * ads));
     if (spec.rocket) audio.rocket();
     else if (spec.pellets) audio.shotgun();
     else if (!audio.shotOf?.(curId)) audio.gunshot();
@@ -729,6 +791,7 @@ export function createWeapon(camera, scene, shootables, {
     if (ammo <= 0) {
       // balle par balle : la durée dépend de ce qui manque
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
+      reloadTotal = reloading;
       if (!spec.roundReload) audio.reload();
       onAmmoChange(0, true, spec);
     }
@@ -751,25 +814,44 @@ export function createWeapon(camera, scene, shootables, {
       !state.overlayOpen && !state.tagMode && !state.driving;
     if (!canAds) adsToggle = false;
     const adsTarget = canAds && (adsDown || adsToggle) ? 1 : 0;
-    if (ads !== adsTarget) {
-      ads += (adsTarget - ads) * (1 - Math.exp(-16 * dt));
-      if (Math.abs(ads - adsTarget) < 0.01) ads = adsTarget;
+    if (adsLin !== adsTarget) {
+      // mise à l'épaule en `adsT` secondes (propre à l'arme), départ et
+      // arrivée adoucis ; on la quitte un peu plus vite qu'on n'y vient
+      const rate = dt / ((hd?.adsT ?? 0.25) * (adsTarget ? 1 : 0.8) * (IS_TOUCH ? 0.8 : 1));
+      adsLin = adsTarget ? Math.min(1, adsLin + rate) : Math.max(0, adsLin - rate);
+      ads = adsLin * adsLin * (3 - 2 * adsLin);
       if (!aiming) {
         camera.zoom = 1 + ((hd?.ads ?? 1) - 1) * ads;
         camera.updateProjectionMatrix();
       }
     }
-    state.moveScale = 1 - 0.4 * ads; // on avance moins vite l'arme à l'épaule
+    // COURSE → TIR : en pleine course sans tirer ni viser, l'arme se couche ;
+    // la détente (ou la visée) la ramène en `so` secondes
+    sinceShot += dt;
+    if (sinceShot > 0.32) shotIdx = 0;
+    const wantsGun = triggerDown || triggerLeftDown || adsTarget > 0 || sinceShot < 0.35;
+    const sprinting = state.weaponEquipped && moveState.sprint && !wantsGun && reloading <= 0 &&
+      !spec.melee && drawT <= 0 && !aiming && !state.driving;
+    sprintT = sprinting
+      ? Math.min(1, sprintT + dt / 0.24)
+      : Math.max(0, sprintT - dt / ((hd?.so ?? 0.18) * (IS_TOUCH ? 0.6 : 1)));
+    // Vitesse : mobilité de l'arme, visée à l'épaule, et on ralentit en tirant
+    state.moveScale = (state.weaponEquipped ? hd?.mob ?? 1 : 1.04) * (1 - 0.42 * ads) * (sinceShot < 0.25 && !spec.melee ? 0.86 : 1);
     heat = Math.max(0, heat - dt * 2.6);
-    if (kickBack > 0 && onKick) {
-      const back = Math.min(kickBack, kickBack * (1 - Math.exp(-7 * dt)) + 0.0004);
-      kickBack -= back;
-      onKick(-back, 0);
+    if (onKick && (kickBack > 0 || hBack !== 0)) {
+      const f = 1 - Math.exp(-7 * dt);
+      const back = Math.min(kickBack, kickBack * f + 0.0004);
+      const side = Math.abs(hBack) < 0.0003 ? hBack : hBack * f;
+      kickBack -= back; hBack -= side;
+      onKick(-back, -side);
     }
+    punch *= Math.exp(-18 * dt);
+    state.viewRoll = Math.abs(punch) > 0.0002 ? punch : 0;
+    // À l'épaule, la balle part là où pointe la mire : il ne reste que le recul
     spreadNow = (hd?.spread ?? 0) * (1 + heat * 1.7) *
       (moveState.air ? 2.6 : moveState.moving ? 1.7 : 1) *
-      (moveState.crouched ? 0.6 : 1) * (1 - 0.72 * ads);
-    flash.material.opacity = Math.max(0, flash.material.opacity - dt * 14);
+      (moveState.crouched ? 0.6 : 1) * (1 - 0.93 * ads);
+    flash.material.opacity = Math.max(0, flash.material.opacity - dt * 20); // un éclair : 50 ms
     recoil = Math.max(0, recoil - dt * 9);
     swing = Math.max(0, swing - dt * 3.2); // grand moulinet lisible
 
@@ -896,23 +978,23 @@ export function createWeapon(camera, scene, shootables, {
       // = lunette, clic gauche / gâchette droite = tir (lunette ou non).
       const want = adsDown && freeToAct && reloading <= 0;
       if (want !== aiming) setAiming(want);
-      if (triggerDown && !sniperHeld && freeToAct && cooldown <= 0 && reloading <= 0 && ammo > 0) shoot();
+      if (triggerDown && !sniperHeld && freeToAct && cooldown <= 0 && sprintT < 0.12 && reloading <= 0 && ammo > 0) shoot();
       sniperHeld = triggerDown;
     } else if (spec.sniper && state.weaponEquipped) {
       // Fusil de précision au tactile : MAINTENIR met en joue, RELÂCHER tire.
       if (triggerDown && !aiming && freeToAct &&
-          cooldown <= 0 && reloading <= 0 && ammo > 0) {
+          cooldown <= 0 && sprintT < 0.12 && reloading <= 0 && ammo > 0) {
         setAiming(true);
       }
       if (aiming && !triggerDown) {
         setAiming(false);
-        if (freeToAct && cooldown <= 0 && reloading <= 0 && ammo > 0) shoot();
+        if (freeToAct && cooldown <= 0 && sprintT < 0.12 && reloading <= 0 && ammo > 0) shoot();
       }
       if (aiming && (!freeToAct || reloading > 0)) setAiming(false);
     } else if (spec.akimbo && state.weaponEquipped) {
       // Deux détentes indépendantes : chaque bouton vide SON pistolet.
       // Les deux maintenues ensemble : tir alterné droite/gauche.
-      if (freeToAct && cooldown <= 0 && reloading <= 0) {
+      if (freeToAct && cooldown <= 0 && sprintT < 0.12 && reloading <= 0) {
         let side = 0;
         if (triggerDown && triggerLeftDown) side = -akimboSide;
         else if (triggerDown) side = 1;
@@ -925,7 +1007,7 @@ export function createWeapon(camera, scene, shootables, {
       }
     } else {
       const canShoot = freeToAct &&
-        triggerDown && cooldown <= 0 && reloading <= 0 && (spec.melee || ammo > 0);
+        triggerDown && cooldown <= 0 && sprintT < 0.12 && reloading <= 0 && (spec.melee || ammo > 0);
       if (canShoot) shoot();
     }
 
@@ -933,7 +1015,7 @@ export function createWeapon(camera, scene, shootables, {
     bobTime += dt * (isMoving ? 10 : 2);
     const bobX = Math.sin(bobTime) * (isMoving ? 0.01 : 0.002);
     const bobY = Math.abs(Math.cos(bobTime)) * (isMoving ? 0.008 : 0.002);
-    const reloadDip = reloading > 0 ? Math.sin((reloading / (spec.reload || RELOAD_TIME)) * Math.PI) * 0.16 : 0;
+    const reloadDip = reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0;
     const swingArc = Math.sin(swing * Math.PI); // lève puis abat
     // Marteau : le bras remonte jusqu'EN HAUT de l'écran (grand moulinet)
     // avant de s'abattre. Akimbo : porte-arme centré, un pistolet par côté.
@@ -1001,11 +1083,20 @@ export function createWeapon(camera, scene, shootables, {
     drawT = Math.max(0, drawT - dt * 3.4);
     const dr = drawT * drawT * (3 - 2 * drawT);
     py -= dr * 0.32; rz -= dr * 0.5; ry += dr * 0.25;
+    // Pose de course : canon couché vers la gauche, arme ramenée au corps,
+    // balancement plus ample (une arme par main : elles s'abaissent seulement)
+    const sp = sprintT * sprintT * (3 - 2 * sprintT);
+    let spPitch = 0;
+    if (sp > 0) {
+      const runX = Math.sin(bobTime) * 0.022 * sp, runY = Math.abs(Math.cos(bobTime)) * 0.02 * sp;
+      if (spec.akimbo || spec.dual) { py -= 0.07 * sp + runY; spPitch = -0.3 * sp; }
+      else { ry += 0.62 * sp; rz += 0.3 * sp; px -= 0.1 * sp - runX; py -= 0.06 * sp + runY; pz += 0.05 * sp; spPitch = -0.16 * sp; }
+    }
     // Phase du rechargement pour arms.js (main gauche au chargeur)
     holder.userData.reload = reloading > 0 && !spec.melee
       ? (spec.roundReload
         ? 1 - (reloading % spec.roundReload) / spec.roundReload
-        : 1 - reloading / (spec.reload || RELOAD_TIME))
+        : 1 - reloading / (reloadTotal || spec.reload || RELOAD_TIME))
       : -1;
     holder.position.set(
       (spec.akimbo || spec.dual ? 0 : 0.26 * (1 - ads)) + bobX * calm + px,
@@ -1013,7 +1104,7 @@ export function createWeapon(camera, scene, shootables, {
       -0.45 + (adsZ + 0.45) * ads + recoil * 0.06 * (1 - 0.4 * ads) + pz
     ).multiplyScalar(sc);
     holder.scale.setScalar(sc);
-    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 - swingTilt + swayPitch * sw - dr * 0.9, ry, rz);
+    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
   }
 
   return {
@@ -1059,6 +1150,14 @@ export function createWeapon(camera, scene, shootables, {
       return owned.map((id) => ({ id, ...WEAPONS[id], equipped: id === curId && state.weaponEquipped }));
     },
     get damage() { return spec.dmg; },
+    // Dégâts à cette distance : pleins jusqu'à `fall[0]` m, puis en baisse
+    // régulière jusqu'au plancher `fall[2]` à `fall[1]` m
+    damageAt(dist) {
+      const f = HANDLING[curId]?.fall;
+      if (!f || !(dist > f[0])) return spec.dmg;
+      return Math.max(1, Math.round(spec.dmg * (1 - (1 - f[2]) * Math.min(1, (dist - f[0]) / (f[1] - f[0])))));
+    },
+    get sprintPose() { return sprintT; },
     get headKill() { return Boolean(spec.headKill); }, // une balle dans la tête suffit
     // Le porte-arme lui-même : les bras (arms.js) lisent sa position/rotation
     // en direct chaque frame pour rester parfaitement calés sur le recul,

@@ -907,21 +907,32 @@ button.ghost {
 /* Hitmarker : croix furtive au centre */
 #hitmarker {
   position: absolute; left: 50%; top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 26px; font-weight: 900;
-  color: #fff;
-  text-shadow: 0 0 8px rgba(255, 80, 80, 0.9), 0 1px 2px #000;
+  width: 0; height: 0;
   pointer-events: none;
+  animation: hit-pop 0.13s ease-out;
 }
-/* Tir à la tête : croix plus grosse, rouge vif */
-#hitmarker.headshot {
-  font-size: 36px;
-  color: #ff3b3b;
-  text-shadow: 0 0 12px rgba(255, 210, 60, 0.95), 0 1px 2px #000;
+/* quatre traits en diagonale, écartés du centre */
+#hitmarker i {
+  position: absolute; left: -1.5px; top: -6px;
+  width: 3px; height: 12px; border-radius: 1px;
+  background: #fff;
+  box-shadow: 0 0 2px #000, 0 0 6px rgba(0, 0, 0, 0.6);
 }
+#hitmarker i:nth-child(1) { transform: rotate(45deg) translateY(-13px); }
+#hitmarker i:nth-child(2) { transform: rotate(135deg) translateY(-13px); }
+#hitmarker i:nth-child(3) { transform: rotate(225deg) translateY(-13px); }
+#hitmarker i:nth-child(4) { transform: rotate(315deg) translateY(-13px); }
+/* Tir à la tête : traits dorés ; élimination : croix rouge plus grande */
+#hitmarker.headshot i { background: #ffd23c; height: 14px; }
+#hitmarker.kill i { background: #ff3b30; height: 16px; width: 3.5px; box-shadow: 0 0 2px #000, 0 0 10px rgba(255, 40, 30, 0.8); }
+#hitmarker.kill { animation: hit-pop-kill 0.38s ease-out; }
+#hitmarker.kill.headshot i { background: #ffb020; }
+@keyframes hit-pop { from { transform: scale(1.5); } to { transform: scale(1); } }
+@keyframes hit-pop-kill { 0% { transform: scale(1.9); } 35% { transform: scale(1.1); } 100% { transform: scale(1.25); opacity: 0.2; } }
 
 /* Balle dans un bouclier : écu gris, rien n'est passé */
 #hitmarker.blocked {
+  width: auto; height: auto; transform: translate(-50%, -50%); animation: none;
   font-size: 24px; filter: grayscale(1);
   text-shadow: 0 0 8px rgba(200, 220, 255, 0.8), 0 1px 2px #000;
 }
@@ -1715,3 +1726,24 @@ body:has(#killcam:not(.hidden)) #hud, body:has(#killcam:not(.hidden)) #touch-ui 
 }
 
 body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
+
+/* --- Retours de combat façon « MW » --------------------------------------- */
+/* Points sous le réticule : total en gros, détail en petites lignes */
+#scorepop {
+  position: absolute; left: 50%; top: calc(50% + 74px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font: 700 13px/1.25 "Arial Narrow", Arial, sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #eef1ee; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, 0.7);
+  opacity: 0; transition: opacity 0.35s; pointer-events: none; white-space: nowrap;
+}
+#scorepop.on { opacity: 1; transition: opacity 0.06s; }
+#scorepop b { font-size: 26px; font-weight: 900; color: #f0b648; letter-spacing: 0.02em; }
+#scorepop span { animation: score-in 0.18s ease-out; }
+@keyframes score-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Vie basse : bords de l'écran rougis, battement sous 35 PV */
+#lowhp {
+  position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s;
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(120, 8, 6, 0.28) 84%, rgba(90, 0, 0, 0.7) 100%);
+}
+#lowhp.pulse { animation: lowhp-beat 0.85s ease-in-out infinite; }
+@keyframes lowhp-beat { 0%, 100% { filter: brightness(1); } 18% { filter: brightness(1.7); } 36% { filter: brightness(1.05); } 50% { filter: brightness(1.5); } }

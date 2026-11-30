@@ -12,7 +12,7 @@ const SILURE_SWIM_MS = 38 * 1000; // fenêtre où il est attaquable
 const SILURE_HP = 700; // relevé avec le barème de dégâts (AK 20)
 const SILURE_XP = 120;
 const HIT_DAMAGE = 25;
-const HIT_MIN_INTERVAL_MS = 75; // cadence max de l'AK côté serveur
+const HIT_MIN_INTERVAL_MS = 45; // cadence max côté serveur (FAMAS 65 ms, akimbo/minigun 50 ms : à 75 ms des balles se perdaient)
 const SHOT_MIN_INTERVAL_MS = 60;
 const TAG_HITS_TO_BREAK = 4;
 const TAG_HIT_MIN_INTERVAL_MS = 45;
@@ -580,19 +580,19 @@ export function setupWs(httpServer) {
     if (states.length > 0) broadcast({ t: 'states', s: states });
   }, TICK_MS);
 
-  // Régénération de vie hors combat : +8 pv/s après 6 s sans dégâts.
+  // Régénération de vie hors combat : +20 pv/s après 5 s sans dégâts.
   // Envoyé uniquement au joueur concerné (pas de flash chez les autres).
   setInterval(() => {
     const now = Date.now();
     for (const [pid, entry] of players) {
       if (entry.hp >= 100 || entry.hp <= 0) continue;
-      if (now - entry.lastDamagedAt < 6000) continue;
-      entry.hp = Math.min(100, entry.hp + 8);
+      if (now - entry.lastDamagedAt < 5000) continue;
+      entry.hp = Math.min(100, entry.hp + 5);
       if (entry.ws.readyState === entry.ws.OPEN) {
         entry.ws.send(JSON.stringify({ t: 'hp', id: pid, hp: entry.hp, regen: true }));
       }
     }
-  }, 1000);
+  }, 250);
 }
 
 export function broadcast(obj, exceptId = null) {
