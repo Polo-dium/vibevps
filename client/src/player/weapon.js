@@ -115,7 +115,9 @@ const HANDLING = {
 // La ligne passe 2 mm au-dessus de la pointe du guidon (il affleure sous le
 // point visé sans le cacher) et par le haut du cran / le centre de l'œilleton.
 const SIGHTS = {
-  ak: [0.3635, 0.064, 0.6, 0.070, 0.30],
+  // (œil à 42 cm de la hausse : joue sur la crosse, DERRIÈRE le couvercle de
+  // culasse — à 30 cm il le surplombait de 1,5 cm et n'en voyait qu'une plaque)
+  ak: [0.3635, 0.064, 0.6, 0.070, 0.42],
   m16: [0.07, 0.091, 0.682, 0.091, 0.09],
   m4: [0.09, 0.073, 0.2, 0.073, 0.22],     // axe du point rouge
   mp5: [0.045, 0.072, 0.5, 0.072, 0.11],

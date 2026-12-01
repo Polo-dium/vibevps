@@ -104,45 +104,70 @@ export function buildM16Model() {
   return k.bake();
 }
 
-// --- M4 : crosse télescopique, rails, poignée avant, viseur point rouge -------
+// --- M4A1 : carcasses haute et basse distinctes, puits de chargeur évasé,
+// commandes côté gauche, bague delta, garde-main ROND à rails et couvre-rails
+// nervurés, tour de guidon en A, canon à gorge, crosse télescopique ajourée,
+// viseur point rouge (axe 0,073 : voir SIGHTS) ----------------------------------
 export function buildM4Model() {
   const k = kit();
-  const black = PBR.gunmetal(0x1b1c1f), dark = PBR.gunmetal(0x101113), tan = PBR.polymer(0x74694f), poly = PBR.polymer(0x1c1d20);
-  k.prof([[0, -0.032], [0.2, -0.032], [0.215, -0.044], [0.27, -0.044], [0.27, -0.02], [0.3, -0.02], [0.3, 0.026], [0, 0.026]], 0.04, black, 0, { bevel: 0.003 });
-  k.box(0.13, 0.2, 0.0, 0.016, 0.042, dark);
-  rail(k, black, 0.01, 0.3, 0.026);
-  // garde-main à quatre rails
-  k.prof(roundedRect(0.3, -0.03, 0.5, 0.03, 0.008), 0.046, tan, 0, { bevel: 0.006, segments: 3 });
-  rail(k, black, 0.3, 0.5, 0.03);
-  k.box(0.31, 0.49, -0.036, -0.03, 0.02, black);
-  for (const x of [-0.025, 0.025]) k.box(0.31, 0.49, -0.006, 0.006, 0.006, black, x);
-  // poignée avant verticale
-  k.prof([[0.37, -0.036], [0.41, -0.036], [0.405, -0.125], [0.375, -0.125]], 0.028, tan, 0, { bevel: 0.006, segments: 3 });
-  // viseur point rouge : embase, tube, lentille
+  const black = PBR.gunmetal(0x1e2023), dark = PBR.gunmetal(0x101113), tan = PBR.polymer(0x74694f), poly = PBR.polymer(0x1c1d20);
+  // carcasse basse : tour du tube tampon, logement de détente, puits évasé
+  k.prof([[0, 0.014], [0, -0.03], [0.2, -0.032], [0.206, -0.05], [0.277, -0.052], [0.283, -0.022], [0.3, -0.02], [0.3, 0.002], [0.022, 0.002]],
+    0.038, black, 0, { bevel: 0.003 });
+  // carcasse haute, dessus arrondi, rail continu
+  k.prof([[0.004, 0.002], [0.3, 0.002], [0.3, 0.019], [0.29, 0.026], [0.02, 0.026], [0.004, 0.018]], 0.036, black, 0, { bevel: 0.003, thick: 0.008, inset: 0.005 });
+  rail(k, black, 0.012, 0.3, 0.026);
+  // flanc droit : fenêtre d'éjection et son volet, déflecteur, assistance de culasse
+  k.box(0.13, 0.2, 0.003, 0.018, 0.004, dark, 0.0186);
+  k.prof([[0.1, -0.004], [0.128, -0.004], [0.128, 0.02], [0.112, 0.02]], 0.01, black, 0.019, { bevel: 0.002 });
+  k.place(new THREE.CylinderGeometry(0.0065, 0.0065, 0.03, 10), black, 0.024, 0.012, -0.05, 0, 0.9, Math.PI / 2);
+  // flanc gauche (celui que voit le tireur) : arrêtoir de culasse, sélecteur
+  k.prof(roundedRect(0.194, -0.014, 0.212, 0.008, 0.004), 0.004, dark, -0.0195, { bevel: 0.0012, round: 0 });
+  k.place(new THREE.CylinderGeometry(0.0065, 0.0065, 0.005, 12), dark, -0.0205, -0.014, -0.085, 0, 0, Math.PI / 2);
+  k.box(0.083, 0.106, -0.0168, -0.0112, 0.003, dark, -0.0225);
+  // goupilles de démontage, poignée d'armement en T
+  for (const [u, v] of [[0.032, -0.014], [0.284, -0.01]]) k.place(new THREE.CylinderGeometry(0.004, 0.004, 0.041, 8), dark, 0, v, -u, 0, 0, Math.PI / 2);
+  k.prof(roundedRect(-0.012, 0.017, 0.012, 0.0245, 0.003), 0.03, dark, 0, { bevel: 0.0015 });
+  // bague delta (tronconique) et garde-main rond, couvre-rails nervurés
+  k.tube(0.0245, 0.298, 0.318, 0, black, 0, 18, 0.031);
+  const round = { bevel: 0.004, thick: 0.02, inset: 0.012 };
+  k.prof(roundedRect(0.316, -0.026, 0.494, 0.026, 0.01), 0.05, tan, 0, round);
+  for (let u = 0.332; u < 0.485; u += 0.019) k.prof(roundedRect(u, -0.0262, u + 0.004, 0.0262, 0.002), 0.0504, dark, 0, round);
+  rail(k, black, 0.318, 0.492, 0.03);
+  k.box(0.32, 0.49, -0.036, -0.03, 0.02, black);
+  k.tube(0.0265, 0.494, 0.503, 0, black, 0, 16);
+  // poignée avant verticale (main gauche)
+  k.prof([[0.372, -0.036], [0.41, -0.036], [0.406, -0.118], [0.376, -0.118]], 0.03, tan, 0, { bevel: 0.004, thick: 0.0125, inset: 0.008 });
+  k.prof(roundedRect(0.374, -0.126, 0.408, -0.12, 0.002), 0.032, dark, 0, { bevel: 0.002 });
+  // viseur point rouge : embase, tube CREUX (on vise au travers), lentille, point
   k.box(0.1, 0.19, 0.037, 0.05, 0.03, dark);
-  // tube CREUX (ouvert aux deux bouts, paroi visible dedans) : on vise au
-  // travers ; lentille presque invisible et point rouge au centre
   k.place(new THREE.CylinderGeometry(0.021, 0.021, 0.11, 18, 1, true), TUBE, 0, 0.073, -0.145, Math.PI / 2);
   for (const u of [0.09, 0.2]) k.place(new THREE.TorusGeometry(0.021, 0.0025, 6, 18), black, 0, 0.073, -u);
   k.place(new THREE.CircleGeometry(0.0195, 18), LENS, 0, 0.073, -0.196);
   k.place(new THREE.CircleGeometry(0.0011, 8), DOT, 0, 0.073, -0.195);
   k.place(new THREE.CylinderGeometry(0.008, 0.008, 0.016, 8), dark, 0, 0.1, -0.145);
-  // canon court, guidon rabattable, cache-flamme
-  k.tube(0.0095, 0.3, 0.68, 0, dark);
-  k.prof([[0.535, -0.012], [0.565, -0.012], [0.56, 0.045], [0.542, 0.045]], 0.018, black, 0, { bevel: 0.002 }); // guidon rabattu
+  k.place(new THREE.CylinderGeometry(0.007, 0.007, 0.014, 8), dark, 0.027, 0.073, -0.145, 0, 0, Math.PI / 2);
+  // canon : sous le garde-main, tour de guidon en A, gorge du M203, cache-flamme
+  k.tube(0.0095, 0.3, 0.53, 0, dark, 0, 14);
+  k.prof([[0.522, -0.014], [0.57, -0.014], [0.563, 0.03], [0.557, 0.052], [0.541, 0.052], [0.535, 0.03]], 0.016, black, 0,
+    { bevel: 0.002, holes: [[[0.537, 0.014], [0.559, 0.014], [0.554, 0.032], [0.542, 0.032]]] });
+  k.box(0.5475, 0.5505, 0.052, 0.059, 0.003, SIGHT);
+  ears(k, black, 0.542, 0.556, 0.052, 0.061, 0.006);
+  k.box(0.553, 0.568, -0.025, -0.014, 0.01, black); // tenon de baïonnette
+  k.tube(0.0082, 0.57, 0.602, 0, dark, 0, 12);
+  k.tube(0.0066, 0.6, 0.634, 0, dark, 0, 12);
+  k.tube(0.0082, 0.632, 0.675, 0, dark, 0, 12);
   flashHider(k, black, dark, 0.67);
   magazine(k, PBR.gunmetal(0x26282b), { u: 0.24, len: 0.15, curve: 0.022, top: -0.044, half: 0.026 });
   grip(k, tan, dark, 0.045, -0.032);
   triggerGuard(k, 0.092, 0.2, -0.032, black);
-  // tube tampon + crosse télescopique ajourée
-  k.tube(0.013, -0.2, 0, 0.004, dark);
+  // tube tampon, écrou crénelé, crosse télescopique ajourée
+  k.tube(0.0135, -0.2, 0, 0.006, dark, 0, 16);
+  k.tube(0.0175, -0.012, 0.0, 0.006, black, 0, 12);
   // (fourreau autour du tube, jambe oblique vers le talon, fenêtre triangulaire entre les deux)
   k.prof([[-0.085, 0.03], [-0.085, -0.02], [-0.12, -0.03], [-0.21, -0.085], [-0.225, -0.085], [-0.225, 0.03]], 0.036, tan, 0,
     { bevel: 0.006, segments: 3, holes: [[[-0.135, -0.018], [-0.205, -0.018], [-0.205, -0.062]]] });
-  // poignée d'armement en T à l'arrière de la carcasse, bossage déflecteur, ergot de la poignée
-  k.box(-0.012, 0.03, 0.02, 0.028, 0.03, dark);
-  k.prof([[0.1, -0.006], [0.128, -0.006], [0.128, 0.02], [0.112, 0.02]], 0.01, black, 0.019, { bevel: 0.002 });
-  k.box(-0.232, -0.224, -0.084, 0.029, 0.038, dark);
+  k.prof(roundedRect(-0.233, -0.084, -0.224, 0.029, 0.003), 0.038, dark, 0, { bevel: 0.003, thick: 0.01, inset: 0.005 });
   k.box(-0.14, -0.1, -0.03, -0.024, 0.012, black); // levier de réglage
   return k.bake();
 }

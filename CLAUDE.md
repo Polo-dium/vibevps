@@ -442,6 +442,13 @@ npm start          # serveur de prod (sert client/dist)
     à l'épaule l'œil rase le dessus de l'arme, qui virait au miroir blanc.
     Banc d'essai : rendre `buildWeaponModel(id)` de profil dans une page
     vide du serveur Vite (import dynamique de `/src/player/weaponModels.js`).
+    AK et M4 REDESSINÉS (01/12/2026) : AKM à couvercle de culasse bombé
+    (`prof` avec `thick` / `inset` imposés), garde-main à renflement, bloc de
+    prise de gaz, frein en sifflet, chargeur nervuré ; M4A1 à carcasses haute
+    et basse, commandes côté gauche, bague delta, garde-main rond à
+    couvre-rails, tour de guidon en A (sous l'axe du point rouge). Mires et
+    prises inchangées. `SIGHTS.ak[4]` = 0,42 : l'œil est DERRIÈRE le
+    couvercle ; à 0,30 il le surplombait et n'en voyait qu'une plaque.
   - ARSENAL DE L'ARÈNE ET CLASSES : `mp5`, `m16`, `m4`, `famas`, `kar98k`,
     `epee`, `dagues`, `lance` (lance et bouclier) ajoutés en FIN de
     `WEAPON_IDS` (codes 10 à 17 ; grenade et quenelle du fil des

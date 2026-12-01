@@ -57,7 +57,10 @@ export function kit() {
       const bevel = opts.bevel ?? 0.004;
       let o = opts;
       const k = opts.round ?? 1;
-      if (bevel > 0 && k > 0) {
+      if (opts.thick != null) {
+        // arrondi imposé (pièce bombée : couvercle de culasse, garde-main rond)
+        o = { ...opts, inset: opts.inset ?? opts.thick, segments: Math.max(opts.segments ?? 2, 6) };
+      } else if (bevel > 0 && k > 0) {
         const { size, sharp } = profileRoundness(points);
         const metal = mat.metalness > 0.5;
         const keen = Math.max(0.3, Math.min(1, Math.sin(sharp / 2) / 0.7)); // angle aigu : on rentre moins
@@ -170,8 +173,10 @@ export function triggerGuard(k, u0, u1, v0, mat, t = 0.006) {
   k.prof([[um - 0.004, v0], [um + 0.005, v0], [um, v0 - 0.024], [um - 0.007, v0 - 0.021]], 0.008, mat, 0, { bevel: 0.0015 });
 }
 
-// AK-47 : boîtier embouti, couvercle de culasse bombé, bois verni,
-// chargeur « banane » en bakélite, frein de bouche, guidon à oreilles.
+// AKM : boîtier embouti à flancs plats, couvercle de culasse BOMBÉ et nervuré,
+// garde-main à renflement, bloc de prise de gaz, frein de bouche en sifflet,
+// chargeur « banane » nervuré, bois verni. Hausse (0,3635 ; 0,064) et guidon
+// (0,6 ; 0,070) inchangés : voir SIGHTS dans weapon.js.
 function buildAkModel() {
   const k = kit();
   const steel = PBR.gunmetal(0x2a2b2f);
@@ -179,58 +184,67 @@ function buildAkModel() {
   const wood = PBR.wood(0xa8642c);
   const bakelite = PBR.polymer(0x7a3a1c);
 
-  // Boîtier + couvercle de culasse
-  k.prof([[0, -0.034], [0.34, -0.034], [0.34, 0.02], [0.02, 0.022], [0, 0.016]], 0.046, steel, 0, { bevel: 0.003 });
-  k.prof(roundedRect(0.015, 0.012, 0.31, 0.044, 0.013), 0.042, steel, 0, { bevel: 0.005, segments: 3 });
-  k.box(0.04, 0.29, 0.043, 0.047, 0.006, black); // nervure du couvercle
-  // Bloc de hausse + feuille de hausse
+  // Boîtier : tôle emboutie, flancs plats, empreinte ovale au-dessus du puits
+  k.prof([[0, -0.034], [0.34, -0.034], [0.34, 0.016], [0.02, 0.016], [0, 0.012]], 0.044, steel, 0, { bevel: 0.003 });
+  for (const s of [-1, 1]) k.prof(roundedRect(0.168, -0.024, 0.222, -0.006, 0.008), 0.0016, black, s * 0.0226, { bevel: 0.0006, round: 0 });
+  // Couvercle de culasse bombé (demi-rond vu de derrière) + trois nervures
+  const dome = { bevel: 0.004, thick: 0.017, inset: 0.011 };
+  k.prof(roundedRect(0.015, 0.014, 0.312, 0.04, 0.012), 0.042, steel, 0, dome);
+  for (const u of [0.075, 0.15, 0.225]) k.prof(roundedRect(u, 0.014, u + 0.009, 0.0408, 0.004), 0.0432, steel, 0, dome);
+  // Bloc de hausse + feuille de hausse à cran en U (3 mm)
   k.prof([[0.33, -0.02], [0.4, -0.02], [0.4, 0.034], [0.37, 0.05], [0.33, 0.05]], 0.038, steel, 0, { bevel: 0.003 });
-  // feuille de hausse à cran en U (3 mm) : on pose la pointe du guidon dedans
   k.box(0.355, 0.372, 0.05, 0.059, 0.03, black);
   for (const s of [-1, 1]) k.box(0.355, 0.372, 0.059, 0.064, 0.0135, black, s * 0.00825);
-  // Garde-mains bois (bas + haut autour du tube emprunt de gaz)
-  k.prof(roundedRect(0.4, -0.042, 0.545, 0.012, 0.013), 0.054, wood, 0, { bevel: 0.008, segments: 3 });
-  k.prof(roundedRect(0.4, 0.02, 0.525, 0.05, 0.013), 0.04, wood, 0, { bevel: 0.006, segments: 3 });
-  for (const v of [-0.026, -0.01]) k.box(0.415, 0.53, v, v + 0.004, 0.0565, black); // rainures
-  k.tube(0.011, 0.4, 0.6, 0.035, steel);
-  // Canon, bloc de guidon, frein de bouche
-  k.tube(0.0095, 0.34, 0.66, 0, black);
-  k.prof([[0.575, -0.013], [0.615, -0.013], [0.615, 0.046], [0.6, 0.06], [0.59, 0.06], [0.58, 0.046], [0.575, 0.046]],
+  // Garde-main bas à renflement (la paume s'y cale) + garde-main haut
+  k.prof([[0.403, -0.03], [0.425, -0.04], [0.47, -0.045], [0.515, -0.04], [0.54, -0.03], [0.543, 0.006], [0.402, 0.006]],
+    0.056, wood, 0, { bevel: 0.006, thick: 0.022, inset: 0.014 });
+  k.prof(roundedRect(0.402, 0.02, 0.523, 0.046, 0.012), 0.04, wood, 0, { bevel: 0.005, thick: 0.016, inset: 0.01 });
+  for (const u of [0.398, 0.541]) k.prof(roundedRect(u, -0.036, u + 0.007, 0.05, 0.006), 0.05, steel, 0, { bevel: 0.002 }); // frettes
+  // Tube d'emprunt de gaz, bloc de prise de gaz, canon
+  k.tube(0.011, 0.4, 0.57, 0.035, steel, 0, 16);
+  k.prof([[0.548, -0.014], [0.574, -0.014], [0.574, 0.03], [0.566, 0.047], [0.552, 0.047], [0.548, 0.03]], 0.028, steel, 0, { bevel: 0.003 });
+  k.tube(0.0095, 0.34, 0.66, 0, black, 0, 16);
+  k.box(0.556, 0.57, -0.026, -0.014, 0.012, black); // tenon de baïonnette
+  // Bloc de guidon, oreilles, guidon
+  k.prof([[0.578, -0.013], [0.615, -0.013], [0.615, 0.046], [0.6, 0.06], [0.59, 0.06], [0.582, 0.046], [0.578, 0.03]],
     0.026, steel, 0, { bevel: 0.003 });
   for (const x of [-0.011, 0.011]) k.box(0.594, 0.606, 0.046, 0.074, 0.004, black, x); // oreilles
   k.box(0.597, 0.603, 0.046, 0.068, 0.003, black); // guidon
-  k.tube(0.014, 0.655, 0.71, 0, black, 0, 14);
-  // Chargeur courbe : axe incurvé échantillonné
+  // Frein de bouche en sifflet (AKM)
+  k.tube(0.0125, 0.655, 0.688, 0, black, 0, 14);
+  k.prof([[0.688, -0.0085], [0.716, -0.0085], [0.703, 0.0085], [0.688, 0.0085]], 0.025, black, 0, { bevel: 0.004, thick: 0.011, inset: 0.006 });
+  // Baguette de nettoyage sous le canon, anneau de bretelle
+  k.tube(0.003, 0.4, 0.668, -0.019, steel, 0, 8);
+  k.place(new THREE.TorusGeometry(0.009, 0.0022, 6, 14), steel, -0.027, -0.03, -0.402, 0, Math.PI / 2);
+  // Chargeur courbe nervuré : axe incurvé échantillonné
+  const axis = (t) => [0.165 + 0.1 * Math.pow(t, 1.5), -0.03 - 0.19 * t];
   const back = [], front = [];
   for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
-    const cu = 0.165 + 0.1 * Math.pow(t, 1.5), cv = -0.03 - 0.19 * t;
+    const [cu, cv] = axis(i / 10);
     back.push([cu - 0.038, cv]);
-    front.unshift([cu + 0.038 + 0.004 * t, cv]);
+    front.unshift([cu + 0.038 + 0.004 * (i / 10), cv]);
   }
-  k.prof([...back, ...front], 0.032, bakelite, 0, { bevel: 0.004 });
+  k.prof([...back, ...front], 0.03, bakelite, 0, { bevel: 0.004, round: 0.5 });
+  for (const du of [-0.016, 0.014]) { // nervures de renfort, le long de la courbure
+    const pts = [];
+    for (let i = 1; i <= 9; i++) { const [cu, cv] = axis(i / 10); pts.push([cu + du, cv]); }
+    k.prof([...pts.map(([a, c]) => [a - 0.004, c]), ...pts.slice().reverse().map(([a, c]) => [a + 0.004, c])], 0.0318, bakelite, 0, { bevel: 0.0014, round: 0 });
+  }
   k.box(0.17, 0.205, -0.05, -0.034, 0.034, black); // lèvres du chargeur
-  // baguette de nettoyage sous le canon, levier d'arrêtoir de chargeur, anneau de bretelle
-  k.tube(0.003, 0.4, 0.665, -0.019, steel, 0, 8);
-  k.prof([[0.212, -0.034], [0.228, -0.034], [0.236, -0.062], [0.226, -0.066]], 0.014, black, 0, { bevel: 0.002 });
-  k.place(new THREE.TorusGeometry(0.009, 0.0022, 6, 14), steel, -0.024, -0.022, -0.395, 0, Math.PI / 2);
-  // nervures transversales du couvercle de culasse
-  // (une seule, à l'avant : à l'épaule l'œil est à 3 cm au-dessus du couvercle,
-  // une nervure plus proche barrait le bas de la visée)
-  k.prof(roundedRect(0.25, 0.03, 0.26, 0.0475, 0.003), 0.043, steel, 0, { bevel: 0.002 });
+  k.prof([[0.212, -0.034], [0.228, -0.034], [0.236, -0.062], [0.226, -0.066]], 0.014, black, 0, { bevel: 0.002 }); // arrêtoir
   // Poignée pistolet + pontet + détente
   k.prof([[0.055, -0.034], [0.105, -0.034], [0.085, -0.148], [0.05, -0.153], [0.033, -0.142]], 0.034, bakelite, 0, { bevel: 0.007, segments: 3 });
   triggerGuard(k, 0.098, 0.168, -0.034, black);
-  // Crosse bois + plaque de couche
-  k.prof([[0, 0.026], [0, -0.034], [-0.04, -0.05], [-0.2, -0.1], [-0.214, -0.1], [-0.214, 0.012], [-0.2, 0.016], [-0.05, 0.019]],
-    0.04, wood, 0, { bevel: 0.008, segments: 3 });
-  k.box(-0.222, -0.213, -0.099, 0.011, 0.042, black);
-  // Levier d'armement + sélecteur (flanc droit)
-  k.place(new THREE.CylinderGeometry(0.006, 0.007, 0.03, 8), steel, 0.036, 0.012, -0.28, 0, 0, Math.PI / 2);
-  k.box(0.05, 0.22, -0.006, 0.001, 0.004, steel, 0.025);
-  // Rivets du boîtier
+  // Crosse bois (dos droit, dessous qui remonte) + plaque de couche + anneau
+  k.prof([[0, 0.02], [0, -0.034], [-0.035, -0.048], [-0.19, -0.098], [-0.214, -0.1], [-0.214, 0.004], [-0.2, 0.01], [-0.05, 0.018]],
+    0.042, wood, 0, { bevel: 0.006, thick: 0.017, inset: 0.012 });
+  k.prof(roundedRect(-0.222, -0.099, -0.213, 0.008, 0.003), 0.04, black, 0, { bevel: 0.003, thick: 0.012, inset: 0.006 });
+  k.place(new THREE.TorusGeometry(0.008, 0.002, 6, 14), steel, 0, -0.092, 0.15);
+  // Levier d'armement, sélecteur (flanc droit), rivets
+  k.place(new THREE.CylinderGeometry(0.006, 0.007, 0.03, 10), steel, 0.036, 0.012, -0.28, 0, 0, Math.PI / 2);
+  k.prof([[0.05, -0.014], [0.2, -0.004], [0.214, -0.01], [0.2, -0.017], [0.06, -0.021]], 0.003, steel, 0.0236, { bevel: 0.001, round: 0 });
   for (const u of [0.05, 0.12, 0.26, 0.31]) {
-    k.place(new THREE.CylinderGeometry(0.004, 0.004, 0.05, 6), black, 0, -0.022, -u, 0, 0, Math.PI / 2);
+    k.place(new THREE.CylinderGeometry(0.004, 0.004, 0.046, 8), black, 0, -0.022, -u, 0, 0, Math.PI / 2);
   }
   return k.bake();
 }
