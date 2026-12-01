@@ -408,6 +408,21 @@ npm start          # serveur de prod (sert client/dist)
     (`#lowhp`). Flash de bouche : texture peinte (`flashTex`). Arène :
     marquages peints au sol (`marquages`, 1 texture sur la dalle), atlas des
     conteneurs assombri de 30 % et teintes × 1,4 (marquage blanc lisible).
+    SPRINT TACTIQUE (01/12/2026) : double impulsion vers l'avant (touche,
+    stick ou joystick tactile, 320 ms) → ×1,28 pendant 3,5 s au plus, la
+    réserve se refait à moitié vitesse (`tac`, `tacCharge` dans
+    controls.js) ; coupé par `state.tacBlock` (tir, visée, rechargement),
+    l'accroupi, la glissade. Pose `tacT` (weapon.js) : arme à la verticale
+    dans la seule main droite (`holder.userData.oneHand` → arms.js escamote
+    la gauche), champ élargi de 6 %, retour au tir en `so` × 1,5 ; le tir
+    attend `gunDown` (max de `sprintT` et `tacT`) < 0,12.
+    RECHARGEMENT EN VISANT : la visée n'est plus coupée par le rechargement
+    (bascule de l'arme réduite de 65 % à l'épaule).
+    APPUI : `findMount` (main.js, 8×/s) cherche, à l'épaule et à l'arrêt, un
+    rebord devant soi de 7 à 50 cm sous l'œil (`ledge`) ou un angle de mur
+    contre l'épaule (`wall-l` / `wall-r`) dans `ctx.colliders` → `mountT` :
+    recul −60 %, dispersion −50 %, inertie −80 %, étiquette « APPUYÉ »
+    (`ui.setMounted`). Automatique, se défait dès qu'on bouge.
   - ARSENAL DE L'ARÈNE ET CLASSES : `mp5`, `m16`, `m4`, `famas`, `kar98k`,
     `epee`, `dagues`, `lance` (lance et bouclier) ajoutés en FIN de
     `WEAPON_IDS` (codes 10 à 17 ; grenade et quenelle du fil des

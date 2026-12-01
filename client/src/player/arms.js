@@ -422,6 +422,13 @@ export function createArms(camera) {
         }
         _fist.set(0, 0, HAND_LOCAL_Z).applyEuler(arm.rotation);
         arm.position.set(gp[0] - _fist.x, gp[1] - _fist.y, gp[2] - _fist.z);
+        // Sprint tactique : la main gauche lâche l'arme (elle glisse vers
+        // le bas puis sort du champ), l'arme ne tient plus que par la droite
+        const one = weaponHolder.userData.oneHand ?? 0;
+        if (arm === left && one > 0 && !pv && !grip.cam) {
+          arm.position.y -= one * 0.22; arm.position.z += one * 0.3;
+          arm.visible = arm.visible && one < 0.55;
+        }
         if (pv) {
           arm.position.sub(pv.userData.home);
           // En plein geste, l'avant-bras ne tourne pas avec la lame : il

@@ -36,6 +36,7 @@ export function createUi() {
     <div id="killbanner" class="hidden"></div>
     <div id="hitmarker" class="hidden"></div>
     <div id="scorepop"></div>
+    <div id="mount-tag" class="hidden">▂ APPUYÉ</div>
     <div id="lowhp"></div>
     <div id="deathscreen" class="hidden">
       <div id="death-title"></div>
@@ -43,7 +44,7 @@ export function createUi() {
     </div>
     <div id="tagmode-hint" class="hidden"></div>
     <div id="help">
-      ZQSD bouger (sprint auto) · Espace saut · Maj s'accroupir (en course : glissade) · E interagir<br>
+      ZQSD bouger (sprint auto, deux coups vers l'avant : sprint tactique) · Espace saut · Maj s'accroupir (en course : glissade) · E interagir<br>
       clic tirer · clic droit viser à l'épaule · Tab scores (arène) · <b>N commandes (touches, manette)</b><br>
       Arène : A grenade · W fumigène (touches physiques Q et Z d'un clavier anglais)<br>
       F bombe de peinture (clic = graffiti, molette = couleur) · G poser ton tag<br>
@@ -218,6 +219,14 @@ export function createUi() {
 
   // Réticule dynamique : les repères s'écartent avec la dispersion de l'arme
   let lastGap = -1;
+  // Arme appuyée sur un rebord / contre un angle de mur (visée stabilisée)
+  const mountEl = hud.querySelector('#mount-tag');
+  let mountOn = false;
+  function setMounted(on) {
+    if (on === mountOn) return;
+    mountOn = on;
+    mountEl.classList.toggle('hidden', !on);
+  }
   function setSpread(px) {
     const gap = Math.round(Math.min(60, px));
     if (gap === lastGap) return;
@@ -887,7 +896,7 @@ export function createUi() {
 
   return {
     ensureAuth, invite, toast, setPrompt, onPromptTap, setInfo, setQuest, setRange, setBanner, setAmmo,
-    setHp, setCompass, contact, setSpread, get diagOn() { return diagOn; }, damageFlash, killBanner, setTagMode, hitmarker, scorePop, blocked, deathScreen, showCrosshair, setScope,
+    setHp, setCompass, contact, setSpread, get diagOn() { return diagOn; }, damageFlash, killBanner, setTagMode, hitmarker, scorePop, setMounted, blocked, deathScreen, showCrosshair, setScope,
     setXp, spawnConfetti, achievementUnlocked, bindProgress, setDaily,
     toggleLeaderboards, leaderboardsOpen, openCreator, toggleAdmin, closeTopOverlay,
     openChat, onChatSend, addChatLine, setMicState,

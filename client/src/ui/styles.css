@@ -1747,3 +1747,10 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 }
 #lowhp.pulse { animation: lowhp-beat 0.85s ease-in-out infinite; }
 @keyframes lowhp-beat { 0%, 100% { filter: brightness(1); } 18% { filter: brightness(1.7); } 36% { filter: brightness(1.05); } 50% { filter: brightness(1.5); } }
+/* Arme appuyée : petite étiquette sous le point visé */
+#mount-tag {
+  position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%);
+  font: 700 11px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: 0.22em;
+  color: #9fe8c8; text-shadow: 0 1px 3px #000; pointer-events: none;
+}
+#mount-tag.hidden { display: none; }

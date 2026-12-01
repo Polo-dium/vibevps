@@ -72,6 +72,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // Glissade : déclenchée à l'atterrissage d'un vrai saut si on pousse
   // encore vers l'avant — élan bonus, caméra qui s'abaisse, cap verrouillé.
   let slide = 0;
+  // SPRINT TACTIQUE : double impulsion vers l'avant (touche, stick ou
+  // joystick tactile) → ×1,28 pendant TAC_MAX secondes au plus, l'arme à la
+  // verticale dans une main (weapon.js). La réserve se refait deux fois
+  // moins vite qu'elle ne se vide. Coupé par le tir, la visée, le
+  // rechargement (state.tacBlock), l'accroupi et la glissade.
+  const TAC_MAX = 3.5, TAC_BOOST = 1.28;
+  let tac = false, tacCharge = TAC_MAX, fwdWas = false, lastFwdTap = -1e9;
   const slideDir = new THREE.Vector3();
   let slideCrouch = 0; // abaissement de caméra lissé
   // ACCROUPI : Maj maintenue (ou bouton BAS en tactile). Corps plus bas
@@ -609,7 +616,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     bodyH = crouched ? CROUCH_H : HEIGHT;
     // On court moins vite à reculons (×0,8) ou en crabe (×0,85) que droit devant
     const dirScale = fwd < -0.3 ? 0.8 : Math.abs(fwd) < 0.3 && Math.abs(strafe) > 0.3 ? 0.85 : 1;
-    const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1) * dirScale;
+    const fwdOn = active && fwd > 0.85;
+    if (fwdOn && !fwdWas) {
+      const t = performance.now();
+      if (t - lastFwdTap < 320 && tacCharge > 0.8 && !crouched && !state.tacBlock) tac = true;
+      lastFwdTap = t;
+    }
+    fwdWas = fwdOn;
+    if (tac && (fwd < 0.6 || crouched || slide > 0 || state.tacBlock || tacCharge <= 0)) tac = false;
+    tacCharge = tac ? tacCharge - dt : Math.min(TAC_MAX, tacCharge + dt * 0.5);
+    const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1) * dirScale * (tac ? TAC_BOOST : 1);
 
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     let dx = (-sin * fwd + cos * strafe);
@@ -717,6 +733,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     get onGround() { return onGround; },
     get crouched() { return crouched && !vehicle && !flying; },
     get sliding() { return slide > 0; },
+    get tacSprint() { return tac && !vehicle && !flying; },
+    get tacCharge() { return tacCharge / TAC_MAX; },
     // Bouton BAS (tactile) : bascule accroupi / debout
     toggleCrouch() { crouchTouch = !crouchTouch; return crouchTouch; },
     // Recul de l'arme : la visée monte (et dévie) — au joueur de compenser

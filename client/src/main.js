@@ -920,6 +920,36 @@ async function boot() {
     }
     return kind ? { normal: _sn, kind } : null;
   };
+  // APPUI de l'arme : à l'épaule et à l'arrêt, y a-t-il de quoi la caler ?
+  //  'ledge'  = un rebord devant soi, un peu sous l'œil (glissière, caisse,
+  //             muret — debout ou accroupi selon sa hauteur)
+  //  'wall-l' / 'wall-r' = un angle de mur contre l'épaule, la vue dégagée
+  // Cherché 8 fois par seconde dans les boîtes de collision proches.
+  let mountKind = null, mountAt = 0;
+  function findMount() {
+    const now = performance.now();
+    if (now < mountAt) return mountKind;
+    mountAt = now + 125;
+    mountKind = null;
+    if (!state.weaponEquipped || weapon.adsAmount < 0.5 || !controls.onGround || controls.speed() > 1.3 ||
+        controls.vehicle || controls.flying) return null;
+    const p = controls.position, ey = camera.position.y, yaw = controls.yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const near = ctx.colliders.nearby(p.x, p.z, 1.6);
+    const at = (x, z, test) => near.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && test(b));
+    const solidAtEye = (x, z) => at(x, z, (b) => b.minY < ey && b.maxY > ey);
+    for (const d of [0.5, 0.8]) {
+      const x = p.x + fx * d, z = p.z + fz * d;
+      if (solidAtEye(x, z)) break;
+      if (at(x, z, (b) => b.maxY > ey - 0.5 && b.maxY < ey - 0.07 && b.minY < b.maxY - 0.3)) { mountKind = 'ledge'; return mountKind; }
+    }
+    if (solidAtEye(p.x + fx * 0.9, p.z + fz * 0.9)) return null; // nez au mur : rien à viser
+    for (const side of [-1, 1]) {
+      const x = p.x + rx * side * 0.55 + fx * 0.2, z = p.z + rz * side * 0.55 + fz * 0.2;
+      if (at(x, z, (b) => b.minY < ey - 0.3 && b.maxY > ey + 0.05)) { mountKind = side < 0 ? 'wall-l' : 'wall-r'; return mountKind; }
+    }
+    return null;
+  }
   const weapon = createWeapon(camera, scene, ctx.shootables, {
     onAmmoChange: (ammo, reloading, spec) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec),
     onShot: (a, b) => {
@@ -2302,7 +2332,9 @@ async function boot() {
       moving: controls.speed() > 2.5, air: !controls.onGround, crouched: controls.crouched,
       // pleine course droit devant (à reculons ou en crabe on reste sous ce seuil)
       sprint: controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround && !controls.crouched && !controls.sliding,
+      tac: controls.tacSprint, mount: findMount(),
     });
+    ui.setMounted(weapon.mounted);
     ui.setSpread(state.weaponEquipped ? weapon.spread * window.innerHeight * 0.5 : 0);
     // Bras en vue subjective : masqués au volant/aux commandes (caméra
     // externe ou poste de pilotage), sinon la pose suit ce qui est en main.
