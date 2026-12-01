@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // MATÉRIAUX PBR PROCÉDURAUX, partagés (créés une fois, à la demande).
 // Zéro image : chaque texture est peinte dans un canvas (bruit déterministe)
@@ -202,7 +203,8 @@ function grainMaps() {
     const size = 128, rand = makeRand(5);
     const c = canvas(size), g = c.getContext('2d');
     paintNoise(g, size, rand, { base: 128, amp: 90, cell: 8, octaves: 2 });
-    return { normal: tex(heightToNormal(c, 1.5), { repeat: 6 }), rough: tex(c, { repeat: 6 }) };
+    // (répété 28 fois : à 6, le grain faisait des bosses d'un centimètre sur les crosses)
+    return { normal: tex(heightToNormal(c, 1.5), { repeat: 28 }), rough: tex(c, { repeat: 28 }) };
   });
 }
 
@@ -271,7 +273,7 @@ export const PBR = {
     const m = grainMaps();
     return new THREE.MeshStandardMaterial({
       color, metalness: 0.05, roughness: 0.68, envMapIntensity: 0.9,
-      normalMap: m.normal, normalScale: new THREE.Vector2(0.45, 0.45),
+      normalMap: m.normal, normalScale: new THREE.Vector2(0.3, 0.3),
     });
   }),
   // Peinture militaire / laquée (bazooka, minigun)
@@ -305,18 +307,42 @@ export const PBR = {
 // Silhouette de profil (u = vers l'avant/le canon, v = vers le haut)
 // extrudée sur `width` (axe x) et biseautée. Le résultat pointe vers -z,
 // comme tout ce qui est tenu en vue subjective, centré en x.
-export function profileGeo(points, width, { bevel = 0.004, segments = 2, holes = [] } = {}) {
+export function profileGeo(points, width, { bevel = 0.004, segments = 2, holes = [], thick = bevel, inset = bevel, smooth = true } = {}) {
   const shape = new THREE.Shape(points.map(([u, v]) => new THREE.Vector2(u, v)));
   for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v))));
-  const depth = Math.max(0.001, width - bevel * 2);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel,
+  // SECTION ARRONDIE : `thick` = part de l'épaisseur prise par l'arrondi (de
+  // chaque côté), `inset` = retrait du flanc plat par rapport à la silhouette.
+  // La silhouette, elle, ne bouge pas : le contour dessiné + `bevel`, comme
+  // avant (les mires et les prises de mains ont été relevées dessus).
+  const t = Math.min(thick, width * 0.47);
+  const depth = Math.max(0.001, width - t * 2);
+  let geo = new THREE.ExtrudeGeometry(shape, {
+    depth, bevelEnabled: bevel > 0, bevelThickness: t, bevelSize: inset, bevelOffset: bevel - inset,
     bevelSegments: segments, curveSegments: 8,
   });
   geo.translate(0, 0, -depth / 2);
   geo.rotateY(Math.PI / 2); // u → -z, épaisseur → x
   geo.computeVertexNormals();
+  // normales lissées par-dessus l'arrondi (les vraies arêtes, > 38°, restent vives)
+  if (smooth && bevel > 0) geo = toCreasedNormals(geo, 0.66);
   return geo;
+}
+
+// Jusqu'où arrondir un profil sans le déformer : « épaisseur » du contour
+// (2 × aire / périmètre ≈ petit côté d'une pièce allongée) et angle le plus
+// aigu (un onglet trop rentré se retourne)
+export function profileRoundness(points) {
+  let area = 0, per = 0, sharp = Math.PI;
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = points[i], [x1, y1] = points[(i + 1) % n], [x2, y2] = points[(i + 2) % n];
+    area += x0 * y1 - x1 * y0;
+    const ax = x0 - x1, ay = y0 - y1, bx = x2 - x1, by = y2 - y1;
+    const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    per += la;
+    if (la > 0.006 && lb > 0.006) sharp = Math.min(sharp, Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))));
+  }
+  return { size: Math.abs(area) / (per || 1), sharp };
 }
 
 // Rectangle aux coins arrondis, en points de profil (u, v)

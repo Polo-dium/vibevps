@@ -431,6 +431,17 @@ npm start          # serveur de prod (sert client/dist)
     métaux portent une carte de teinte linéaire (`metalMaps().tint`, moyenne
     0,45, rayures à 1) et leur couleur est remontée par `worn()` ; bois en
     512 px à cernes fins. Pas de `roughnessMap` sur le polymère (taches).
+    FORMES ARRONDIES (01/12/2026) : `kit().prof` extrude à SECTION ARRONDIE
+    (`profileGeo` : `thick` = part d'épaisseur arrondie, `inset` = retrait du
+    flanc, normales lissées par `toCreasedNormals`) — bois et polymère ovales
+    (jusqu'à 42 % de l'épaisseur), acier aux arêtes adoucies ; dosage par
+    `opts.round` (0 = arêtes vives). La SILHOUETTE ne change pas (contour +
+    `bevel`) : `SIGHTS` et `GRIPS` restent valables. `kit().box` s'adoucit à
+    partir de 8 mm (sauf matériau `userData.sharp` : organes de visée).
+    `patina()` éteint aussi les reflets en incidence rasante (`gunGraze`) :
+    à l'épaule l'œil rase le dessus de l'arme, qui virait au miroir blanc.
+    Banc d'essai : rendre `buildWeaponModel(id)` de profil dans une page
+    vide du serveur Vite (import dynamique de `/src/player/weaponModels.js`).
   - ARSENAL DE L'ARÈNE ET CLASSES : `mp5`, `m16`, `m4`, `famas`, `kar98k`,
     `epee`, `dagues`, `lance` (lance et bouclier) ajoutés en FIN de
     `WEAPON_IDS` (codes 10 à 17 ; grenade et quenelle du fil des

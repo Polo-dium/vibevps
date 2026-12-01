@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PBR, profileGeo, roundedRect } from '../render/materials.js';
+import { PBR, profileGeo, profileRoundness, roundedRect } from '../render/materials.js';
 
 // --- Modèles d'armes détaillés -------------------------------------------
 // Silhouettes en PROFILS EXTRUDÉS biseautés (crosse, carcasse, chargeur
@@ -49,8 +49,24 @@ export function kit() {
   };
   return {
     place,
-    prof(points, width, mat, x = 0, opts) {
-      place(profileGeo(points, width, opts), mat, x);
+    // Pièce profilée à SECTION ARRONDIE : le bois et le polymère (crosses,
+    // garde-mains, poignées) deviennent ovales — l'arrondi prend jusqu'à 42 %
+    // de l'épaisseur ; l'acier garde des flancs plats aux arêtes adoucies.
+    // `opts.round` dose (0 = arêtes d'origine, 1 = défaut, > 1 = plus rond).
+    prof(points, width, mat, x = 0, opts = {}) {
+      const bevel = opts.bevel ?? 0.004;
+      let o = opts;
+      const k = opts.round ?? 1;
+      if (bevel > 0 && k > 0) {
+        const { size, sharp } = profileRoundness(points);
+        const metal = mat.metalness > 0.5;
+        const keen = Math.max(0.3, Math.min(1, Math.sin(sharp / 2) / 0.7)); // angle aigu : on rentre moins
+        const thick = Math.max(bevel, Math.min(width * 0.42, metal ? 0.0065 : 1) * Math.min(1, k) + (metal ? 0 : 0));
+        // (pièce ajourée : retrait limité à 4 mm, le trou se referme sinon)
+        const inset = Math.max(bevel, Math.min(thick, size * (metal ? 0.2 : 0.3) * keen, opts.holes?.length ? 0.004 : 1) * k);
+        o = { ...opts, thick, inset, segments: Math.max(opts.segments ?? 2, inset > 0.008 ? 6 : 4) };
+      } else if (bevel > 0) o = { ...opts, segments: Math.max(opts.segments ?? 2, 3) };
+      place(profileGeo(points, width, o), mat, x);
       parts[parts.length - 1].edge = true; // pièce à chanfreins : les arêtes s'usent
     },
     // Cylindre couché le long du canon, de u0 à u1, à la hauteur v ;
@@ -58,7 +74,17 @@ export function kit() {
     tube(r, u0, u1, v, mat, x = 0, seg = 14, r2 = r) {
       place(new THREE.CylinderGeometry(r2, r, u1 - u0, seg), mat, x, v, -(u0 + u1) / 2, Math.PI / 2);
     },
+    // Bloc : arêtes adoucies dès qu'il fait 8 mm dans toutes ses dimensions
+    // (mêmes cotes hors tout) ; les petites pièces — stries, crans de mire —
+    // restent à angles vifs
     box(u0, u1, v0, v1, w, mat, x = 0) {
+      const m = Math.min(u1 - u0, v1 - v0, w);
+      if (m >= 0.008 && !mat.userData.sharp) {
+        const b = Math.min(m * 0.22, 0.0035);
+        place(profileGeo(roundedRect(u0 + b, v0 + b, u1 - b, v1 - b, b * 0.6, 2), w, { bevel: b, segments: 3 }), mat, x);
+        parts[parts.length - 1].edge = true;
+        return;
+      }
       place(new THREE.BoxGeometry(w, v1 - v0, u1 - u0), mat, x, (v0 + v1) / 2, -(u0 + u1) / 2);
     },
     bake() {
@@ -113,6 +139,20 @@ function patina(mat) {
   if (!patinaOf.has(mat)) {
     const m = mat.clone();
     m.vertexColors = true;
+    // Acier moins miroir : à l'épaule, l'œil rase le dessus de l'arme, et un
+    // métal lisse y renvoyait tout le ciel (une plaque blanche en bas de la
+    // visée de l'AK)
+    if (m.metalness > 0.5) { m.roughness = Math.min(1, m.roughness * 1.3); m.envMapIntensity *= 0.8; }
+    // … et surtout : les reflets s'éteignent en incidence RASANTE (le
+    // Fresnel y vaut 1 quel que soit le matériau — juste, mais à 3 cm de
+    // l'œil ça fait un miroir). Reflets inchangés de face.
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        float gunGraze = 0.12 + 0.88 * smoothstep(0.03, 0.4, saturate(dot(geometryNormal, geometryViewDir)));
+        reflectedLight.indirectSpecular *= gunGraze;
+        reflectedLight.directSpecular *= gunGraze;`);
+    };
+    m.customProgramCacheKey = () => 'gunGraze';
     m.userData = { ...mat.userData };
     patinaOf.set(mat, m);
   }
@@ -170,6 +210,14 @@ function buildAkModel() {
   }
   k.prof([...back, ...front], 0.032, bakelite, 0, { bevel: 0.004 });
   k.box(0.17, 0.205, -0.05, -0.034, 0.034, black); // lèvres du chargeur
+  // baguette de nettoyage sous le canon, levier d'arrêtoir de chargeur, anneau de bretelle
+  k.tube(0.003, 0.4, 0.665, -0.019, steel, 0, 8);
+  k.prof([[0.212, -0.034], [0.228, -0.034], [0.236, -0.062], [0.226, -0.066]], 0.014, black, 0, { bevel: 0.002 });
+  k.place(new THREE.TorusGeometry(0.009, 0.0022, 6, 14), steel, -0.024, -0.022, -0.395, 0, Math.PI / 2);
+  // nervures transversales du couvercle de culasse
+  // (une seule, à l'avant : à l'épaule l'œil est à 3 cm au-dessus du couvercle,
+  // une nervure plus proche barrait le bas de la visée)
+  k.prof(roundedRect(0.25, 0.03, 0.26, 0.0475, 0.003), 0.043, steel, 0, { bevel: 0.002 });
   // Poignée pistolet + pontet + détente
   k.prof([[0.055, -0.034], [0.105, -0.034], [0.085, -0.148], [0.05, -0.153], [0.033, -0.142]], 0.034, bakelite, 0, { bevel: 0.007, segments: 3 });
   triggerGuard(k, 0.098, 0.168, -0.034, black);

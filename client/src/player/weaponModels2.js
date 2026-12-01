@@ -20,6 +20,7 @@ const APERTURE = new THREE.MeshStandardMaterial({ color: 0x0d0e10, metalness: 0.
 // organes de visée : noir MAT (un métal brillant renvoyait le ciel en blanc
 // juste devant l'œil)
 const SIGHT = new THREE.MeshStandardMaterial({ color: 0x141518, metalness: 0.3, roughness: 0.78 });
+SIGHT.userData.sharp = true; // organes de visée : arêtes vives (cotes au dixième)
 function aperture(k, mat, u, v, r, hole = 0.0022) {
   k.place(new THREE.RingGeometry(hole, r, 32), APERTURE, 0, v, -u);
   k.place(new THREE.TorusGeometry(r, 0.0016, 6, 32), SIGHT, 0, v, -u);
@@ -40,6 +41,13 @@ function magazine(k, mat, { u = 0.2, w = 0.03, len = 0.16, curve = 0.02, top = -
     front.unshift([cu + half, cv]);
   }
   k.prof([...back, ...front], w, mat, 0, { bevel: 0.003 });
+  // nervures verticales embouties sur les flancs + talon
+  for (const du of [-0.4, 0.3]) {
+    const pts = [];
+    for (let i = 1; i <= 7; i++) { const t = i / 8; pts.push([u + curve * Math.pow(t, 1.6) + half * du, top - len * t]); }
+    k.prof([...pts.map(([a, c]) => [a - 0.003, c]), ...pts.reverse().map(([a, c]) => [a + 0.003, c])], w + 0.0016, mat, 0, { bevel: 0.0012, round: 0 });
+  }
+  k.box(u + curve - half - 0.002, u + curve + half + 0.002, top - len - 0.006, top - len + 0.002, w + 0.003, mat);
 }
 // Poignée pistolet inclinée, striée
 function grip(k, mat, dark, u = 0.06, v = -0.03) {
@@ -128,7 +136,12 @@ export function buildM4Model() {
   triggerGuard(k, 0.092, 0.2, -0.032, black);
   // tube tampon + crosse télescopique ajourée
   k.tube(0.013, -0.2, 0, 0.004, dark);
-  k.prof([[-0.09, 0.03], [-0.09, -0.02], [-0.12, -0.03], [-0.21, -0.085], [-0.225, -0.085], [-0.225, 0.03]], 0.036, tan, 0, { bevel: 0.006, segments: 3 });
+  // (fourreau autour du tube, jambe oblique vers le talon, fenêtre triangulaire entre les deux)
+  k.prof([[-0.085, 0.03], [-0.085, -0.02], [-0.12, -0.03], [-0.21, -0.085], [-0.225, -0.085], [-0.225, 0.03]], 0.036, tan, 0,
+    { bevel: 0.006, segments: 3, holes: [[[-0.135, -0.018], [-0.205, -0.018], [-0.205, -0.062]]] });
+  // poignée d'armement en T à l'arrière de la carcasse, bossage déflecteur, ergot de la poignée
+  k.box(-0.012, 0.03, 0.02, 0.028, 0.03, dark);
+  k.prof([[0.1, -0.006], [0.128, -0.006], [0.128, 0.02], [0.112, 0.02]], 0.01, black, 0.019, { bevel: 0.002 });
   k.box(-0.232, -0.224, -0.084, 0.029, 0.038, dark);
   k.box(-0.14, -0.1, -0.03, -0.024, 0.012, black); // levier de réglage
   return k.bake();
