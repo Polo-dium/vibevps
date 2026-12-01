@@ -423,6 +423,14 @@ npm start          # serveur de prod (sert client/dist)
     contre l'épaule (`wall-l` / `wall-r`) dans `ctx.colliders` → `mountT` :
     recul −60 %, dispersion −50 %, inertie −80 %, étiquette « APPUYÉ »
     (`ui.setMounted`). Automatique, se défait dès qu'on bouge.
+    PATINE DES ARMES (01/12/2026) : `kit().bake()` cuit des COULEURS DE
+    SOMMETS — nuance par pièce, faces du dessous assombries, chanfreins des
+    pièces profilées (`prof`) éclaircis par plaques (usure) — et rend chaque
+    matériau par sa variante `patina()` (clone `vertexColors`, l'original
+    reste pour les maillages sans attribut de couleur). materials.js : les
+    métaux portent une carte de teinte linéaire (`metalMaps().tint`, moyenne
+    0,45, rayures à 1) et leur couleur est remontée par `worn()` ; bois en
+    512 px à cernes fins. Pas de `roughnessMap` sur le polymère (taches).
   - ARSENAL DE L'ARÈNE ET CLASSES : `mp5`, `m16`, `m4`, `famas`, `kar98k`,
     `epee`, `dagues`, `lance` (lance et bouclier) ajoutés en FIN de
     `WEAPON_IDS` (codes 10 à 17 ; grenade et quenelle du fil des

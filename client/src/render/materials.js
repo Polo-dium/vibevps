@@ -119,40 +119,80 @@ function metalMaps() {
       g.stroke();
     }
     g.globalAlpha = 1;
-    return { rough: tex(c, { repeat: 2 }), normal: tex(heightToNormal(c, 1.2), { repeat: 2 }) };
+    // TEINTE (données linéaires, multipliée à la couleur — elle-même
+    // remontée d'autant, voir `worn`) : bronzage marbré autour de 0,45,
+    // plages polies par le frottement, rayures qui mettent l'acier à nu
+    // (jusqu'à 1,0), piqûres sombres
+    const a = canvas(size), ga = a.getContext('2d');
+    paintNoise(ga, size, rand, { base: 112, amp: 26, cell: 48 });
+    for (let i = 0; i < 9; i++) {
+      const x = rand() * size, y = rand() * size, r = 18 + rand() * 46;
+      const gr = ga.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(190,190,188,${0.16 + rand() * 0.2})`);
+      gr.addColorStop(1, 'rgba(190,190,188,0)');
+      ga.fillStyle = gr;
+      ga.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 150; i++) {
+      // rayures fines, plutôt dans le sens de la longueur de l'arme
+      const x = rand() * size, y = rand() * size, l = 3 + rand() * 26, an = (rand() - 0.5) * (rand() < 0.75 ? 0.5 : 3);
+      ga.strokeStyle = `rgba(${225 + rand() * 30 | 0},${225 + rand() * 30 | 0},${220 + rand() * 30 | 0},${0.25 + rand() * 0.55})`;
+      ga.lineWidth = 0.4 + rand() * 0.7;
+      ga.beginPath(); ga.moveTo(x, y); ga.lineTo(x + Math.cos(an) * l, y + Math.sin(an) * l); ga.stroke();
+    }
+    for (let i = 0; i < 500; i++) {
+      ga.fillStyle = `rgba(30,28,26,${0.2 + rand() * 0.4})`;
+      ga.fillRect(rand() * size, rand() * size, 1, 1);
+    }
+    return { rough: tex(c, { repeat: 2 }), normal: tex(heightToNormal(c, 1.2), { repeat: 2 }), tint: tex(a, { repeat: 2 }) };
   });
 }
+// Couleur d'un métal dont la carte de teinte vaut 0,45 en moyenne
+// (÷ 0,34 et non 0,45 : le bronzage était si sombre qu'on n'y lisait aucun détail)
+const worn = (color) => new THREE.Color(color).multiplyScalar(1 / 0.34);
 
-// Bois verni : veines étirées + pores
+// Bois verni : cernes serrés et ondulés, fil fin dans le sens de la
+// longueur, fibres sombres, pores — 512 px (à 256 il était flou de près)
 function woodMaps(hue) {
   return once(`wood${hue}`, () => {
-    const size = 256, rand = makeRand(29);
+    const size = 512, rand = makeRand(29);
     const col = canvas(size), g = col.getContext('2d');
     const h = canvas(size), gh = h.getContext('2d');
     const img = g.createImageData(size, size), ih = gh.createImageData(size, size);
     const base = new THREE.Color(hue);
     const phase = Array.from({ length: 8 }, () => rand() * 6.28);
+    // fil : une valeur par ligne (constante le long de x), lissée
+    const fil = new Float32Array(size);
+    for (let y = 0; y < size; y++) fil[y] = rand();
+    for (let k = 0; k < 2; k++) for (let y = 0; y < size; y++) fil[y] = (fil[y] + fil[(y + 1) % size]) / 2;
+    const streak = new Float32Array(size); // fibres sombres : quelques lignes
+    for (let i = 0; i < 16; i++) { const y = rand() * size | 0, w = 1 + rand() * 2 | 0, v = 0.1 + rand() * 0.2; for (let d = 0; d < w; d++) streak[(y + d) % size] = v; }
+    const TAU = Math.PI * 2;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        // veines le long de x, ondulées
-        const w = y / size * 40 + Math.sin(x / size * 6.28 + phase[0]) * 2.2 +
-          Math.sin(x / size * 12.56 * 2 + phase[1] + y * 0.03) * 0.6;
-        const ring = 0.5 + 0.5 * Math.sin(w * 2.1);
-        const grain = Math.pow(ring, 3);
-        const pore = rand() < 0.02 ? 0.25 : 0;
-        const k = 0.78 + grain * 0.32 - pore;
+        const u = x / size, v = y / size;
+        // (toutes les ondulations bouclent en x et en y : la texture se répète)
+        const wob = Math.sin(u * TAU + phase[0]) * 1.6 + Math.sin(u * TAU * 3 + phase[1] + Math.sin(v * TAU * 2) * 0.8) * 0.5;
+        const ring = 0.5 + 0.5 * Math.sin((v * 46 + wob) * TAU / 2);
+        const grain = Math.pow(ring, 2.2);
+        const pore = rand() < 0.035 ? 0.2 + rand() * 0.15 : 0;
+        const fine = (fil[y] - 0.5) * 0.3 + (rand() - 0.5) * 0.06;
+        const k = Math.max(0.3, 0.84 + grain * 0.17 + fine * 0.7 - streak[y] * 0.6 - pore);
         const i = (y * size + x) * 4;
-        img.data[i] = Math.min(255, base.r * 255 * k);
+        // le fond des cernes tire vers le brun sombre, les crêtes vers le miel
+        img.data[i] = Math.min(255, base.r * 255 * k * (0.98 + grain * 0.04));
         img.data[i + 1] = Math.min(255, base.g * 255 * k);
-        img.data[i + 2] = Math.min(255, base.b * 255 * k);
+        img.data[i + 2] = Math.min(255, base.b * 255 * k * (0.94 - grain * 0.06));
         img.data[i + 3] = 255;
-        ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = (grain * 0.6 + 0.4 - pore) * 255;
+        ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = Math.max(0, grain * 0.5 + 0.45 + fine - pore * 1.6 - streak[y]) * 255;
         ih.data[i + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
     gh.putImageData(ih, 0, 0);
-    return { map: tex(col, { srgb: true, repeat: 3 }), normal: tex(heightToNormal(h, 0.8), { repeat: 3 }) };
+    const map = tex(col, { srgb: true, repeat: 3 });
+    map.anisotropy = 8;
+    return { map, normal: tex(heightToNormal(h, 1.1), { repeat: 3 }) };
   });
 }
 
@@ -208,38 +248,38 @@ export const PBR = {
   gunmetal: (color = 0x2e3034) => once(`gm${color}`, () => {
     const m = metalMaps();
     return new THREE.MeshStandardMaterial({
-      color, metalness: 0.7, roughness: 0.45, envMapIntensity: 1,
-      roughnessMap: m.rough, normalMap: m.normal, normalScale: new THREE.Vector2(0.35, 0.35),
+      color: worn(color), map: m.tint, metalness: 0.72, roughness: 0.5, envMapIntensity: 1.25,
+      roughnessMap: m.rough, normalMap: m.normal, normalScale: new THREE.Vector2(0.5, 0.5),
     });
   }),
   // Métal brut, plus clair et plus brillant (pièces usinées, marteau)
   steel: (color = 0x8a9099) => once(`st${color}`, () => {
     const m = metalMaps();
     return new THREE.MeshStandardMaterial({
-      color, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.2,
-      roughnessMap: m.rough, normalMap: m.normal, normalScale: new THREE.Vector2(0.25, 0.25),
+      color: worn(color).multiplyScalar(0.8), map: m.tint, metalness: 0.9, roughness: 0.32, envMapIntensity: 1.3,
+      roughnessMap: m.rough, normalMap: m.normal, normalScale: new THREE.Vector2(0.3, 0.3),
     });
   }),
   wood: (color = 0x8a4f26) => once(`wd${color}`, () => {
     const m = woodMaps(color);
     return new THREE.MeshStandardMaterial({
-      map: m.map, normalMap: m.normal, normalScale: new THREE.Vector2(0.5, 0.5),
-      metalness: 0, roughness: 0.5, envMapIntensity: 0.8,
+      map: m.map, normalMap: m.normal, normalScale: new THREE.Vector2(0.7, 0.7),
+      metalness: 0, roughness: 0.42, envMapIntensity: 1, // verni : il accroche la lumière
     });
   }),
   polymer: (color = 0x1e1f22) => once(`py${color}`, () => {
     const m = grainMaps();
     return new THREE.MeshStandardMaterial({
-      color, metalness: 0.05, roughness: 0.7, envMapIntensity: 0.8,
-      normalMap: m.normal, normalScale: new THREE.Vector2(0.4, 0.4),
+      color, metalness: 0.05, roughness: 0.68, envMapIntensity: 0.9,
+      normalMap: m.normal, normalScale: new THREE.Vector2(0.45, 0.45),
     });
   }),
   // Peinture militaire / laquée (bazooka, minigun)
   paint: (color) => once(`pt${color}`, () => {
     const m = metalMaps();
     return new THREE.MeshStandardMaterial({
-      color, metalness: 0.3, roughness: 0.5, envMapIntensity: 0.9,
-      roughnessMap: m.rough, normalMap: m.normal, normalScale: new THREE.Vector2(0.2, 0.2),
+      color: worn(color).multiplyScalar(0.85), map: m.tint, metalness: 0.3, roughness: 0.55, envMapIntensity: 1,
+      roughnessMap: m.rough, normalMap: m.normal, normalScale: new THREE.Vector2(0.3, 0.3),
     });
   }),
   glass: (color = 0x2a5570) => once(`gl${color}`, () => new THREE.MeshStandardMaterial({

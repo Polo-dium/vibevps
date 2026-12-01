@@ -49,7 +49,10 @@ export function kit() {
   };
   return {
     place,
-    prof(points, width, mat, x = 0, opts) { place(profileGeo(points, width, opts), mat, x); },
+    prof(points, width, mat, x = 0, opts) {
+      place(profileGeo(points, width, opts), mat, x);
+      parts[parts.length - 1].edge = true; // pièce à chanfreins : les arêtes s'usent
+    },
     // Cylindre couché le long du canon, de u0 à u1, à la hauteur v ;
     // r = rayon côté bouche (u1), r2 = rayon côté crosse (u0)
     tube(r, u0, u1, v, mat, x = 0, seg = 14, r2 = r) {
@@ -59,23 +62,61 @@ export function kit() {
       place(new THREE.BoxGeometry(w, v1 - v0, u1 - u0), mat, x, (v0 + v1) / 2, -(u0 + u1) / 2);
     },
     bake() {
+      // PATINE cuite en couleurs de sommets (aucun coût au rendu) :
+      //  · chaque pièce a sa nuance (±4 %) — plus un bloc d'une seule teinte
+      //  · les faces tournées vers le bas sont plus sombres (ombre propre)
+      //  · les CHANFREINS des pièces profilées s'éclaircissent par plaques :
+      //    bronzage usé sur l'acier, vernis parti sur le bois, plastique lustré
       const byMat = new Map();
-      for (const { geo, mat } of parts) {
+      parts.forEach(({ geo, mat, edge }, pi) => {
         const g = geo.index ? geo.toNonIndexed() : geo;
         for (const name of Object.keys(g.attributes)) {
           if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
         }
+        const pos = g.attributes.position, nor = g.attributes.normal;
+        const col = new Float32Array(pos.count * 3);
+        const kind = mat.metalness > 0.5 ? 2.1 : mat.map && mat.metalness === 0 ? 0.3 : mat.metalness > 0.2 ? 0.8 : 0.5;
+        const shade = 0.96 + 0.08 * (Math.sin(pi * 12.9898) * 43758.5453 % 1 + 1) % 1;
+        for (let i = 0; i < pos.count; i++) {
+          let f = shade * (0.87 + 0.13 * (nor ? nor.getY(i) : 1));
+          if (edge && nor) {
+            const nx = Math.abs(nor.getX(i));
+            if (nx > 0.2 && nx < 0.97) {
+              // usure par plaques : bruit lisse le long de l'arme (même valeur
+              // pour des sommets voisins → pas de damier)
+              const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+              const n = 0.5 + 0.25 * Math.sin(z * 71 + y * 37) + 0.25 * Math.sin(z * 173 - y * 91 + x * 55);
+              f *= 1 + kind * Math.max(0, n - 0.25) * 1.3;
+            }
+          }
+          col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = f;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         if (!byMat.has(mat)) byMat.set(mat, []);
         byMat.get(mat).push(g);
-      }
+      });
       const group = new THREE.Group();
       for (const [mat, geos] of byMat) {
-        const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+        const mesh = new THREE.Mesh(mergeGeometries(geos), patina(mat));
         group.add(mesh);
       }
       return group;
     },
   };
+}
+
+// Variante « couleurs de sommets » d'un matériau, partagée entre les armes
+// (l'original reste intact pour les maillages sans attribut de couleur)
+const patinaOf = new WeakMap();
+function patina(mat) {
+  if (mat.isMeshBasicMaterial || mat.transparent) return mat;
+  if (!patinaOf.has(mat)) {
+    const m = mat.clone();
+    m.vertexColors = true;
+    m.userData = { ...mat.userData };
+    patinaOf.set(mat, m);
+  }
+  return patinaOf.get(mat);
 }
 
 // Pontet en U (profil) entre u0 et u1, sous la carcasse à v0
