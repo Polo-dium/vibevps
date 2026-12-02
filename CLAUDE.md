@@ -631,6 +631,11 @@ npm start          # serveur de prod (sert client/dist)
     sandbox (`builtin/`), pont clavier par postMessage (`shell.js`).
   - `src/tags/` — bombe de peinture, décals réseau, éditeur de tags.
   - `src/progress.js` — niveaux (`levelOf`) et définitions des succès.
+  - `src/tournage.js` — MODE TOURNAGE (`?tournage`, chargé à la demande) :
+    plans de caméra écrits (`PLANS` : durée, temps d'installation, `vue(t)`),
+    palier Élevé imposé le temps de la prise, canvas enregistré par
+    MediaRecorder (le HUD HTML n'est pas dans l'image), vidéo proposée au
+    téléchargement. La pose de caméra s'applique dans `freezer.update`.
 - `server/` — Express + ws + better-sqlite3. `env.js` charge `.env` (racine)
   au démarrage. `ai.js` : client Anthropic partagé + bornes (Sonnet).
   `npcTalk.js` : dialogues libres des PNJ (Claude Haiku, personas `patron`,

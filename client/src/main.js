@@ -1517,6 +1517,10 @@ async function boot() {
     : createBlobShadows(scene, { groups: avatarStats.groups, getViewer: () => controls.position });
   ctx.stopKillcam = () => killcam.stop();
   if (window.__game) window.__game.killcam = killcam;
+  // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
+  if (new URLSearchParams(location.search).has('tournage')) {
+    import('./tournage.js').then((m) => m.startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam }));
+  }
   // Entrée PERMANENTE de l'arène : un portail doré au pied de Louis XIV
   // (la zone du Roi de la colline n'y mène qu'un tour sur trois)
   {
