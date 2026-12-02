@@ -52,7 +52,7 @@ async function planArsenal(o) {
   await o.tenir(4, vue);
   o.weapon.setLoadout([...WEAPON_IDS]);
   await o.tenir(0.6, vue);
-  const pas = 0.5; // secondes par arme : le temps qu'elle sorte du bas de l'écran
+  const pas = 0.6; // secondes par arme : le temps qu'elle sorte du bas de l'écran
   await o.filmer(WEAPON_IDS.length * pas, (t) => {
     const id = WEAPON_IDS[Math.min(WEAPON_IDS.length - 1, Math.floor(t * WEAPON_IDS.length))];
     if (o.weapon.id !== id) o.weapon.equip(id);
@@ -73,6 +73,17 @@ function botPres(o, de) {
   return best;
 }
 
+// Direction de marche d'un bot (unitaire, lissée), d'après ses positions successives.
+const marches = new Map();
+function avant(o, id, g) {
+  const m = marches.get(id) ?? { x: g.position.x, z: g.position.z, d: [-Math.sin(g.rotation.y), -Math.cos(g.rotation.y)] };
+  const dx = g.position.x - m.x, dz = g.position.z - m.z, l = Math.hypot(dx, dz);
+  if (l > 0.25) { m.d = [lerp(m.d[0], dx / l, 0.5), lerp(m.d[1], dz / l, 0.5)]; m.x = g.position.x; m.z = g.position.z; }
+  marches.set(id, m);
+  const n = Math.hypot(m.d[0], m.d[1]) || 1;
+  return [m.d[0] / n, m.d[1] / n];
+}
+
 // Caméra à l'épaule derrière un bot qui court dans l'arène.
 async function planPoursuite(o) {
   const b = botPres(o, [20000, 0, 0]);
@@ -82,10 +93,11 @@ async function planPoursuite(o) {
     const g = o.remotes.getGroup(b.id);
     if (!g) return { pos: c, look: [20000, 1.5, 0], fov: 68, phase: 0.25 };
     // derrière lui, dans l'axe de son regard, avec un peu de retard (caméra portée)
-    const ry = g.rotation.y, p = g.position;
-    const but = [p.x - Math.sin(ry) * 3.4 + Math.cos(ry) * 0.8, p.y + 2.1, p.z - Math.cos(ry) * 3.4 - Math.sin(ry) * 0.8];
+    const p = g.position;
+    const av = avant(o, b.id, g); // sens de marche mesuré, pas déduit de la rotation (les avatars sont tournés de π)
+    const but = [p.x - av[0] * 3.4 + av[1] * 0.8, p.y + 2.1, p.z - av[1] * 3.4 - av[0] * 0.8];
     for (let i = 0; i < 3; i++) c[i] += (but[i] - c[i]) * 0.07;
-    return { pos: [...c], look: [p.x + Math.sin(ry) * 4, p.y + 1.4, p.z + Math.cos(ry) * 4], fov: 68, phase: 0.25 };
+    return { pos: [...c], look: [p.x + av[0] * 4, p.y + 1.4, p.z + av[1] * 4], fov: 68, phase: 0.25 };
   });
 }
 
@@ -102,59 +114,143 @@ function coupe(colliders, a, b) {
   return false;
 }
 
-// On suit une balle jusqu'à un bot, puis on reste sur sa chute (ragdoll).
+// Lunette dessinée DANS l'image (celle du jeu est en HTML, donc hors enregistrement) :
+// un cache noir percé d'un rond, avec un réticule fin, porté par la caméra.
+function creerLunette(camera) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const g = c.getContext('2d'), r = 0.47 * 1024 / Math.max(1, camera.aspect); // rond calé sur la hauteur de l'image
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 1024, 1024);
+  g.globalCompositeOperation = 'destination-out';
+  const trou = g.createRadialGradient(512, 512, r * 0.9, 512, 512, r);
+  trou.addColorStop(0, 'rgba(0,0,0,1)');
+  trou.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = trou;
+  g.beginPath(); g.arc(512, 512, r, 0, Math.PI * 2); g.fill();
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = 'rgba(0,0,0,0.9)';
+  g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(512 - r, 512); g.lineTo(512 - 14, 512); g.moveTo(512 + 14, 512); g.lineTo(512 + r, 512);
+  g.moveTo(512, 512 - r); g.lineTo(512, 512 - 14); g.moveTo(512, 512 + 14); g.lineTo(512, 512 + r); g.stroke();
+  g.lineWidth = 5;
+  g.beginPath(); g.moveTo(512 - r, 512); g.lineTo(512 - r * 0.45, 512); g.moveTo(512 + r * 0.45, 512); g.lineTo(512 + r, 512);
+  g.moveTo(512, 512 + r * 0.45); g.lineTo(512, 512 + r); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+  m.renderOrder = 9999;
+  m.frustumCulled = false;
+  m.userData.tournage = true; // (ne pas l'escamoter avec les bras)
+  m.visible = false;
+  camera.add(m);
+  // à 0,3 m devant l'œil, un carré qui couvre toute la largeur de l'image quel que soit le champ
+  m.userData.caler = () => { const l = 2 * 0.3 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.02; m.position.set(0, 0, -0.3); m.scale.set(l, l, 1); };
+  m.userData.jeter = () => { camera.remove(m); tex.dispose(); m.geometry.dispose(); m.material.dispose(); };
+  return m;
+}
+
+// Le tireur épaule son Kar98k à lunette, vise, tire ; on suit la balle AU RALENTI
+// jusqu'en pleine tête, puis on reste sur la chute. Dès qu'elle est choisie, la
+// cible est pilotée ici (sa vraie course continue côté serveur) : elle avance
+// dans sa direction à 12 % de sa vitesse pendant la visée, 7 % pendant le vol —
+// la ligne de tir contrôlée au départ reste donc dégagée.
 async function planBalle(o) {
-  // un bot et un point de départ à ~24 m d'où la ligne de tir est dégagée
+  const HAUT = 1.63; // hauteur de la tête
+  // 1. vitesse de chaque bot, mesurée sur une demi-seconde
+  const lire = () => new Map(o.remotes.ids().map((id) => { const p = o.remotes.getPos(id); return [id, p ? [p.x, p.y, p.z] : null]; }));
+  const p0 = lire(), t0 = performance.now();
+  await o.tenir(0.5, () => ({}));
+  const p1 = lire(), dt = Math.max(0.05, (performance.now() - t0) / 1000);
+  // 2. un bot et un poste de tir à ~30 m d'où la ligne est dégagée
   let choix = null;
-  for (const id of o.remotes.ids()) {
-    const p = o.remotes.getPos(id);
-    if (!p || Math.abs(p.x - 20000) > 90) continue;
-    for (let k = 0; k < 12 && !choix; k++) {
-      const a = (k / 12) * Math.PI * 2, d = [p.x + Math.sin(a) * 24, 1.45, p.z + Math.cos(a) * 24];
-      if (Math.abs(d[0] - 20000) < 60 && Math.abs(d[2]) < 45 && !coupe(o.ctx.colliders, d, [p.x, 1.45, p.z])) choix = { id, d };
+  for (const [id, p] of p1) {
+    if (!p || Math.abs(p[0] - 20000) > 90) continue;
+    for (let k = 0; k < 16 && !choix; k++) {
+      const a = (k / 16) * Math.PI * 2, d = [p[0] + Math.sin(a) * 30, EYE, p[2] + Math.cos(a) * 30];
+      if (Math.abs(d[0] - 20000) < 62 && Math.abs(d[2]) < 46 && !coupe(o.ctx.colliders, d, [p[0], 1.45, p[2]])) choix = { id, d, p };
     }
     if (choix) break;
   }
-  if (!choix) { const b = botPres(o, [20000, 0, 0]); if (!b) return; choix = { id: b.id, d: [b.p.x + 20, 1.45, b.p.z + 8] }; }
+  if (!choix) { const b = botPres(o, [20000, 0, 0]); if (!b) return; choix = { id: b.id, d: [b.p.x + 24, EYE, b.p.z + 10], p: [b.p.x, b.p.y, b.p.z] }; }
+  const q = p0.get(choix.id) ?? choix.p;
+  let vit = [(choix.p[0] - q[0]) / dt, (choix.p[2] - q[2]) / dt];
+  const v = Math.hypot(vit[0], vit[1]);
+  if (v > 4) vit = [vit[0] * 4 / v, vit[1] * 4 / v]; // (une réapparition entre les deux mesures fausserait tout)
+
+  // 3. la cible est à nous : `avance` = secondes de sa course déjà jouées, au ralenti
+  let avance = 0, lent = 0.12, dernier = performance.now(), touche = false;
+  const tete = () => [choix.p[0] + vit[0] * avance, choix.p[1] + HAUT, choix.p[2] + vit[1] * avance];
+  o.avantRendu(() => { // après l'animation du jeu, avant le rendu
+    const t = performance.now();
+    avance += Math.min(0.1, (t - dernier) / 1000) * lent;
+    dernier = t;
+    const g = o.remotes.getGroup(choix.id);
+    if (g && !touche) g.position.set(choix.p[0] + vit[0] * avance, choix.p[1], choix.p[2] + vit[1] * avance);
+  });
 
   const balle = new THREE.Group();
-  const ogive = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.017, 0.085, 10), new THREE.MeshBasicMaterial({ color: 0xffc46a }));
+  const ogive = new THREE.Mesh(new THREE.CylinderGeometry(0.0015, 0.007, 0.05, 10), new THREE.MeshBasicMaterial({ color: 0xc9953a }));
   ogive.rotation.x = Math.PI / 2; // la pointe vers +z
-  const sillage = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.011, 1.6, 6, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const sillage = new THREE.Mesh(new THREE.CylinderGeometry(0.0005, 0.004, 0.6, 6, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false }));
   sillage.rotation.x = Math.PI / 2;
-  sillage.position.z = -0.85;
+  sillage.position.z = -0.33;
   balle.add(ogive, sillage);
+  balle.visible = false;
   o.scene.add(balle);
+  const lunette = creerLunette(o.camera);
 
-  const cible = () => { const g = o.remotes.getGroup(choix.id); return g ? [g.position.x, g.position.y + 1.3, g.position.z] : null; };
-  let fin = cible() ?? [20000, 1.3, 0], touche = false, pb = [...choix.d];
-  const vol = 3.2, reste = 3.4; // secondes : le vol au ralenti, puis la chute
-  await o.filmer(vol + reste, (t) => {
-    const s = t * (vol + reste);
-    if (s < vol) {
-      fin = cible() ?? fin; // le bot bouge : la balle le suit
-      const k = (s / vol) ** 1.6; // elle part lentement, puis file
-      pb = lerp3(choix.d, fin, k);
+  o.placer([...choix.d]); // le joueur est au poste de tir
+  const epaule = () => ({ pos: choix.d, look: tete(), fov: 70, phase: 0.25, bras: true });
+  await o.tenir(0.3, epaule); // les bras reviennent à l'image…
+  o.weapon.setLoadout(['kar98ks']); // …puis l'arme sort
+  await o.tenir(1.1, epaule);
+
+  const A = 1.0, B = 0.45, C = 1.2, VOL = 3.0, CHUTE = 2.6, TIR = A + B + C;
+  let depart = null, fin = tete();
+  await o.filmer(TIR + VOL + CHUTE, (t) => {
+    const s = t * (TIR + VOL + CHUTE);
+    if (s < TIR) { // à l'épaule, puis l'œil vient à la lunette, puis visée tenue sur la tête
+      const u = s < A ? 0 : Math.min(1, (s - A) / B), dans = u > 0.55, c = tete();
+      lunette.visible = dans;
+      const souffle = dans ? Math.sin(s * 2.1) * 0.04 : 0; // la visée respire
+      const recul = s > TIR - 0.07 ? 0.5 : 0; // le coup part
+      return { pos: choix.d, look: [c[0], c[1] + souffle + recul, c[2]], fov: dans ? 13 : lerp(70, 34, u / 0.55), phase: 0.25, bras: !dans };
+    }
+    if (!depart) { // le coup est parti : tout ralentit, la balle sort du canon
+      lent = 0.07;
+      const c = tete(), dx = c[0] - choix.d[0], dy = c[1] - choix.d[1], dz = c[2] - choix.d[2], l = Math.hypot(dx, dy, dz) || 1;
+      depart = [choix.d[0] + (dx / l) * 0.9, choix.d[1] + (dy / l) * 0.9, choix.d[2] + (dz / l) * 0.9];
+      lunette.visible = false;
+      balle.visible = true;
+    }
+    if (s < TIR + VOL) { // on suit la balle
+      fin = tete();
+      const k = ((s - TIR) / VOL) ** 1.7; // elle sort lentement du canon, puis file
+      const pb = lerp3(depart, fin, k);
       balle.position.set(pb[0], pb[1], pb[2]);
       balle.lookAt(fin[0], fin[1], fin[2]);
       const dx = fin[0] - pb[0], dz = fin[2] - pb[2], l = Math.hypot(dx, dz) || 1;
-      // caméra juste derrière la balle, un peu au-dessus et sur le côté
-      return { pos: [pb[0] - (dx / l) * 0.55 + (dz / l) * 0.1, pb[1] + 0.09, pb[2] - (dz / l) * 0.55 - (dx / l) * 0.1],
-        look: fin, fov: lerp(46, 58, k), phase: 0.25 };
+      return { pos: [pb[0] - (dx / l) * 0.3 + (dz / l) * 0.045, pb[1] + 0.035, pb[2] - (dz / l) * 0.3 - (dx / l) * 0.045],
+        look: fin, fov: lerp(44, 60, k), phase: 0.25 };
     }
-    if (!touche) {
+    if (!touche) { // en pleine tête
       touche = true;
       balle.visible = false;
       o.remotes.fall(choix.id); // la chute tout de suite à l'image…
       o.net.send({ t: 'hit', target: choix.id, dmg: 100 }); // …et la vraie élimination côté serveur
     }
-    // on s'arrête à 3 m et on tourne lentement autour du corps
-    const u = (s - vol) / reste, dx = fin[0] - choix.d[0], dz = fin[2] - choix.d[2], l = Math.hypot(dx, dz) || 1;
-    const a = Math.atan2(-dx / l, -dz / l) + u * 0.9, g = o.remotes.getGroup(choix.id);
-    const c = g ? [g.position.x, g.position.y + 0.6, g.position.z] : fin;
-    return { pos: [fin[0] + Math.sin(a) * 3.2, lerp(1.5, 1.1, u), fin[2] + Math.cos(a) * 3.2], look: c, fov: 56, phase: 0.25 };
+    // arrêt à 3 m, lent tour autour de l'endroit où il tombe (le corps réapparaît ailleurs ensuite)
+    const u = (s - TIR - VOL) / CHUTE, dx = fin[0] - choix.d[0], dz = fin[2] - choix.d[2], l = Math.hypot(dx, dz) || 1;
+    const a = Math.atan2(-dx / l, -dz / l) + u * 0.9;
+    return { pos: [fin[0] + Math.sin(a) * 3.4, lerp(1.6, 1.25, u), fin[2] + Math.cos(a) * 3.4],
+      look: [fin[0], lerp(1.0, 0.45, Math.min(1, u * 3)), fin[2]], fov: 56, phase: 0.25 };
   });
+  o.avantRendu(null);
+  o.weapon.setLoadout(null);
+  lunette.userData.jeter();
   o.scene.remove(balle);
   ogive.geometry.dispose(); ogive.material.dispose(); sillage.geometry.dispose(); sillage.material.dispose();
 }
@@ -163,6 +259,8 @@ async function planBalle(o) {
 export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, figerDefinition }) {
   const cam = { pos: [0, 30, 0], look: [0, 0, -100], fov: 60, yaw: 0, pitch: 0, joueur: null, bras: false };
   let actif = false;
+  const seul = Number(new URLSearchParams(location.search).get('tournage')) || 0;
+  let crochet = null; // plan écrit : retouche de la scène juste avant le rendu
   let visibles = null; // ce que la caméra portait de visible avant la prise (arme, bras… pas la bombe ni le volant)
   const montrerBras = () => { if (visibles) camera.children.forEach((e) => { e.visible = visibles.get(e) ?? e.visible; }); };
 
@@ -183,7 +281,9 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     camera.rotation.order = 'YXZ';
     camera.rotation.set(cam.pitch, cam.yaw, 0);
     if (Math.abs(camera.fov - cam.fov) > 1e-3) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
-    if (!cam.bras) for (const enfant of camera.children) enfant.visible = false; // bras et arme hors champ
+    if (!cam.bras) for (const enfant of camera.children) if (!enfant.userData.tournage) enfant.visible = false; // bras et arme hors champ
+    for (const enfant of camera.children) enfant.userData.caler?.();
+    crochet?.();
     camera.updateMatrixWorld(true);
   };
   const majFreezer = freezer.update.bind(freezer);
@@ -251,10 +351,12 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
       e.rec.stop();
       prises.push({ blob: await e.fin, ext: e.ext, plan: numero });
     };
-    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene };
+    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera,
+      placer: (p) => { cam.joueur = p; }, avantRendu: (fn) => { crochet = fn; } };
 
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
+      if (seul && seul !== i + 1) continue; // ?tournage=9 : ce plan-là seulement
       numero = i + 1;
       dire(`Plan ${i + 1}/${PLANS.length} : ${p.nom}`);
       try {
@@ -269,6 +371,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
         else { await tenir(p.pose, () => p.vue(0)); await filmer(p.d, p.vue); }
       } catch (err) {
         console.error('tournage, plan', i + 1, err); // un plan raté n'arrête pas les autres
+        crochet = null;
       }
     }
     if (hifi.active) { cam.joueur = null; hifi.exit(); }
@@ -302,7 +405,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     bouton.onclick = () => { liens.remove(); tourner(); };
   }
 
-  dire(`Mode tournage : ${PLANS.length} plans, environ 2 minutes. Téléphone plié, en paysage ; ne touche à rien pendant la prise.`);
+  dire(seul ? `Mode tournage : plan ${seul} seul (${PLANS[seul - 1]?.nom ?? 'inconnu'}).` : `Mode tournage : ${PLANS.length} plans, environ 3 minutes. Téléphone plié, en paysage ; ne touche à rien pendant la prise.`);
   bouton.textContent = 'Lancer le tournage';
   bouton.onclick = tourner;
 }
