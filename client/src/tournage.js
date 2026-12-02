@@ -48,18 +48,34 @@ const PLANS = [
 // --- Plans écrits -----------------------------------------------------------
 // Défilé de tout l'arsenal, à la première personne, sur la place Bellecour.
 async function planArsenal(o) {
-  const x = 34, z = 46, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + EYE;
-  const vue = (t) => ({ pos: [x, y, z], look: [lerp(2, -6, t), y + 2.5, 0], fov: 72, phase: 0.3, bras: true });
+  // debout sur l'esplanade (pas dans un massif), face à la statue et à la grande roue
+  const x = 24.5, z = 33, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + EYE;
+  let champ = 70; // champ vertical de la caméra (élargi quand le cadre est décalé, voir plus bas)
+  const vue = (t) => ({ pos: [x, y, z], look: [lerp(2, -6, t), y + 1.2, 0], fov: champ, phase: 0.3, bras: true });
   await o.tenir(4, vue);
+  // Cadre décalé vers le bas : l'arme, tenue en bas à droite comme dans tout jeu de
+  // tir, remonte vers le milieu de l'image. On rend une image plus haute (même
+  // grossissement : le champ est élargi d'autant) et on n'en filme que les 74 % du bas.
+  // (et, de même, que les 88 % de droite d'une image plus large : l'arme se recentre)
+  const PART = 0.68, COTE = 0.88, c = o.camera, L = o.renderer.domElement.width, H = o.renderer.domElement.height;
+  const LL = Math.round(L / COTE), HH = Math.round(H / PART), aspect = c.aspect;
+  champ = (2 * Math.atan(Math.tan((70 * Math.PI) / 360) / PART) * 180) / Math.PI;
+  c.aspect = LL / HH; // l'aspect décrit l'image entière, pas la fenêtre filmée
+  c.setViewOffset(LL, HH, LL - L, HH - H, L, H);
   o.weapon.setLoadout([...WEAPON_IDS]);
   await o.tenir(0.6, vue);
-  const pas = 0.6; // secondes par arme : le temps qu'elle sorte du bas de l'écran
-  await o.filmer(WEAPON_IDS.length * pas, (t) => {
-    const id = WEAPON_IDS[Math.min(WEAPON_IDS.length - 1, Math.floor(t * WEAPON_IDS.length))];
-    if (o.weapon.id !== id) o.weapon.equip(id);
-    return vue(t);
-  });
-  o.weapon.setLoadout(null);
+  const pas = 0.7; // secondes par arme : elle sort du bas de l'écran, puis on la voit posée
+  try {
+    await o.filmer(WEAPON_IDS.length * pas, (t) => {
+      const id = WEAPON_IDS[Math.min(WEAPON_IDS.length - 1, Math.floor(t * WEAPON_IDS.length))];
+      if (o.weapon.id !== id) o.weapon.equip(id);
+      return vue(t);
+    });
+  } finally {
+    c.aspect = aspect;
+    c.clearViewOffset();
+    o.weapon.setLoadout(null);
+  }
 }
 
 // --- Saynète du tag --------------------------------------------------------------
@@ -271,20 +287,53 @@ function avant(o, id, g) {
   return [m.d[0] / n, m.d[1] / n];
 }
 
-// Caméra à l'épaule derrière un bot qui court dans l'arène.
+// Caméra à l'épaule derrière un bot QUI COURT. On mesure d'abord qui bouge ; si le
+// bot suivi s'arrête ou meurt, on passe au coureur le plus proche (la coupe se fera au montage).
 async function planPoursuite(o) {
-  const b = botPres(o, [20000, 0, 0]);
-  if (!b) return;
-  const c = [b.p.x, b.p.y + 2.2, b.p.z + 4];
-  await o.filmer(8, () => {
-    const g = o.remotes.getGroup(b.id);
-    if (!g) return { pos: c, look: [20000, 1.5, 0], fov: 68, phase: 0.25 };
-    // derrière lui, dans l'axe de son regard, avec un peu de retard (caméra portée)
-    const p = g.position;
-    const av = avant(o, b.id, g); // sens de marche mesuré, pas déduit de la rotation (les avatars sont tournés de π)
-    const but = [p.x - av[0] * 3.4 + av[1] * 0.8, p.y + 2.1, p.z - av[1] * 3.4 - av[0] * 0.8];
-    for (let i = 0; i < 3; i++) c[i] += (but[i] - c[i]) * 0.07;
-    return { pos: [...c], look: [p.x + av[0] * 4, p.y + 1.4, p.z + av[1] * 4], fov: 68, phase: 0.25 };
+  const etat = new Map(); // id → { x, z, t, v } : vitesse lissée de chaque bot
+  const mesurer = () => {
+    const t = performance.now() / 1000;
+    for (const id of o.remotes.ids()) {
+      const p = o.remotes.getPos(id);
+      if (!p || Math.abs(p.x - 20000) > 90) continue;
+      const e = etat.get(id);
+      if (e && t - e.t > 0.2) {
+        const v = Math.hypot(p.x - e.x, p.z - e.z) / (t - e.t);
+        e.v = v > 12 ? 0 : lerp(e.v, v, 0.5); // (un saut = réapparition, pas une course)
+        e.x = p.x; e.z = p.z; e.t = t;
+      } else if (!e) etat.set(id, { x: p.x, z: p.z, t, v: 0 });
+    }
+  };
+  const coureur = (pres) => { // le bot qui court le plus près d'un point
+    let best = null;
+    for (const [id, e] of etat) {
+      if (e.v < 2) continue;
+      const d = Math.hypot(e.x - pres[0], e.z - pres[2]);
+      if (!best || d < best.d) best = { id, d };
+    }
+    return best?.id ?? null;
+  };
+  const boites = [...o.ctx.colliders].filter((c) => Math.abs(c.minX - 20000) < 120);
+  const large = { pos: [20000 + 30, 15, 24], look: [20000, 2, 0], fov: 66, phase: 0.25 };
+  await o.tenir(1.2, () => { mesurer(); return large; });
+  let suivi = coureur([20000, 0, 0]), arret = 0, c = null;
+  await o.filmer(9, () => {
+    mesurer();
+    const e = suivi ? etat.get(suivi) : null, g = suivi ? o.remotes.getGroup(suivi) : null;
+    if (!g || !e || e.v < 1) arret += 1; else arret = 0;
+    if (!g || arret > 25) { // à l'arrêt depuis près d'une seconde : un autre
+      const autre = coureur(c ?? [20000, 0, 0]);
+      if (autre && autre !== suivi) { suivi = autre; arret = 0; c = null; }
+    }
+    const g2 = suivi ? o.remotes.getGroup(suivi) : null;
+    if (!g2) return large; // personne ne court : vue d'ensemble en attendant
+    const p = g2.position, av = avant(o, suivi, g2);
+    const but = [p.x - av[0] * 3.2 + av[1] * 0.7, p.y + 2.0, p.z - av[1] * 3.2 - av[0] * 0.7];
+    // jamais dans un conteneur : on passe au-dessus
+    for (const k of boites) if (but[0] > k.minX - 0.3 && but[0] < k.maxX + 0.3 && but[2] > k.minZ - 0.3 && but[2] < k.maxZ + 0.3 && (k.maxY ?? 3) > but[1] - 0.4) but[1] = (k.maxY ?? 3) + 0.9;
+    if (!c) c = [...but];
+    for (let i = 0; i < 3; i++) c[i] += (but[i] - c[i]) * 0.12;
+    return { pos: [...c], look: [p.x + av[0] * 3, p.y + 1.3, p.z + av[1] * 3], fov: 68, phase: 0.25 };
   });
 }
 
@@ -538,7 +587,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
       e.rec.stop();
       prises.push({ blob: await e.fin, ext: e.ext, plan: numero });
     };
-    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera,
+    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera, renderer,
       placer: (p) => { cam.joueur = p; }, avantRendu: (fn) => { crochet = fn; } };
 
     for (let i = 0; i < PLANS.length; i++) {
