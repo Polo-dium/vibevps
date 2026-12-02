@@ -48,10 +48,10 @@ const PLANS = [
 // --- Plans écrits -----------------------------------------------------------
 // Défilé de tout l'arsenal, à la première personne, sur la place Bellecour.
 async function planArsenal(o) {
-  // debout sur l'esplanade (pas dans un massif), face à la statue et à la grande roue
-  const x = 24.5, z = 33, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + EYE;
+  // Au-dessus du Rhône, face aux quais : rien ne vient dans le champ (sur la place,
+  // la zone dorée du Roi de la colline et les passants s'invitaient dans le plan).
   let champ = 70; // champ vertical de la caméra (élargi quand le cadre est décalé, voir plus bas)
-  const vue = (t) => ({ pos: [x, y, z], look: [lerp(2, -6, t), y + 1.2, 0], fov: champ, phase: 0.3, bras: true });
+  const vue = (t) => ({ pos: lerp3([262, 7, 14], [264, 6.6, 6], t), look: [300, 9, -120], fov: champ, phase: 0.41, bras: true });
   await o.tenir(4, vue);
   // Cadre décalé vers le bas : l'arme, tenue en bas à droite comme dans tout jeu de
   // tir, remonte vers le milieu de l'image. On rend une image plus haute (même
@@ -64,19 +64,63 @@ async function planArsenal(o) {
   c.setViewOffset(LL, HH, LL - L, HH - H, L, H);
   o.weapon.setLoadout([...WEAPON_IDS]);
   await o.tenir(0.6, vue);
-  const pas = 0.7; // secondes par arme : elle sort du bas de l'écran, puis on la voit posée
+  // Déroulé : chaque arme 0,7 s ; trois d'entre elles ont droit à une PAUSE —
+  // le Kar98k et le M4 sont inspectés (retournés devant l'œil, un flanc puis
+  // l'autre), l'épée est présentée lame haute puis enchaîne quatre coups.
+  const etapes = [];
+  for (const id of WEAPON_IDS) {
+    etapes.push({ id, d: 0.7 });
+    if (id === 'kar98k' || id === 'm4') etapes.push({ id, d: 2.4, inspecte: true });
+    if (id === 'epee') etapes.push({ id, d: 3.0, epee: true });
+  }
+  const tenue = o.weapon.holder, verrou = o.state.pointerLocked;
+  o.state.pointerLocked = true; // (sans écran tactile, le jeu n'écoute la détente que souris capturée)
+  // deux fichiers d'une dizaine de secondes plutôt qu'un seul trop lourd
+  const moitie = etapes.reduce((s, e) => s + e.d, 0) / 2;
+  const lots = [[], []];
+  let cumul = 0;
+  for (const e of etapes) { lots[cumul < moitie ? 0 : 1].push(e); cumul += e.d; }
   try {
-    await o.filmer(WEAPON_IDS.length * pas, (t) => {
-      const id = WEAPON_IDS[Math.min(WEAPON_IDS.length - 1, Math.floor(t * WEAPON_IDS.length))];
-      if (o.weapon.id !== id) o.weapon.equip(id);
-      return vue(t);
-    });
+    for (const lot of lots) {
+      const duree = lot.reduce((s, e) => s + e.d, 0);
+      await o.filmer(duree, (t) => {
+        let s = t * duree, e = lot[lot.length - 1];
+        for (const x of lot) { if (s < x.d) { e = x; break; } s -= x.d; }
+        if (o.weapon.id !== e.id) o.weapon.equip(e.id);
+        tenue.userData.inspect = e.inspecte ? poseInspection(s) : e.epee ? poseEpee(s) : null;
+        o.weapon.setTrigger(Boolean(e.epee) && s > 1.0 && s < 2.8); // détente tenue : les coups s'enchaînent
+        return vue(t);
+      });
+    }
   } finally {
+    o.weapon.setTrigger(false);
+    tenue.userData.inspect = null;
+    o.state.pointerLocked = verrou;
     c.aspect = aspect;
     c.clearViewOffset();
     o.weapon.setLoadout(null);
   }
 }
+
+// Pose d'inspection [x, y, z, rx, ry, rz] à l'instant s : l'arme monte devant
+// l'œil, montre un flanc, se retourne, montre l'autre, puis revient en main.
+const CLES = [
+  [0, [0, 0, 0, 0, 0, 0]],
+  [0.35, [-0.08, 0.1, 0.06, 0.1, 1.15, 0.3]],
+  [1.0, [-0.08, 0.11, 0.06, 0.15, 1.25, 0.36]],
+  [1.35, [-0.3, 0.1, 0.08, -0.15, -0.75, -0.45]],
+  [1.95, [-0.3, 0.11, 0.08, -0.1, -0.85, -0.5]],
+  [2.3, [0, 0, 0, 0, 0, 0]],
+];
+function entre(cles, s) {
+  for (let i = 1; i < cles.length; i++) {
+    if (s <= cles[i][0]) { const k = ease((s - cles[i - 1][0]) / (cles[i][0] - cles[i - 1][0])); return cles[i][1].map((v, j) => lerp(cles[i - 1][1][j], v, k)); }
+  }
+  return cles[cles.length - 1][1];
+}
+const poseInspection = (s) => entre(CLES, s);
+// l'épée : lame dressée devant le visage (salut), puis elle repart en garde pour frapper
+const poseEpee = (s) => entre([[0, [0, 0, 0, 0, 0, 0]], [0.35, [-0.16, 0.12, 0.06, 0.55, 0.25, 0.5]], [0.8, [-0.16, 0.13, 0.06, 0.6, 0.3, 0.55]], [1.0, [0, 0, 0, 0, 0, 0]]], s);
 
 // --- Saynète du tag --------------------------------------------------------------
 // Un gone peint « VIVE LA FRANCE » sur une palissade ; un autre efface le tag à
@@ -492,7 +536,7 @@ async function planBalle(o) {
 }
 
 // --- Moteur ------------------------------------------------------------------
-export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, figerDefinition }) {
+export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, state, figerDefinition }) {
   const cam = { pos: [0, 30, 0], look: [0, 0, -100], fov: 60, yaw: 0, pitch: 0, joueur: null, bras: false };
   let actif = false;
   const seul = Number(new URLSearchParams(location.search).get('tournage')) || 0;
@@ -585,9 +629,10 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
       e.rec.start(1000);
       await tenir(secondes, vue);
       e.rec.stop();
-      prises.push({ blob: await e.fin, ext: e.ext, plan: numero });
+      const rang = prises.filter((x) => x.plan === numero).length;
+      prises.push({ blob: await e.fin, ext: e.ext, plan: numero, nom: `${numero}${rang ? String.fromCharCode(97 + rang) : ''}` });
     };
-    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera, renderer,
+    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera, renderer, state,
       placer: (p) => { cam.joueur = p; }, avantRendu: (fn) => { crochet = fn; } };
 
     for (let i = 0; i < PLANS.length; i++) {
@@ -629,8 +674,8 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     for (const pr of prises) {
       const lien = document.createElement('a');
       lien.href = URL.createObjectURL(pr.blob);
-      lien.download = `lyon-vibe-plan${pr.plan}.${pr.ext}`;
-      lien.textContent = `Plan ${pr.plan} (${(pr.blob.size / 1e6).toFixed(1)} Mo)`;
+      lien.download = `lyon-vibe-plan${pr.nom}.${pr.ext}`;
+      lien.textContent = `Plan ${pr.nom} (${(pr.blob.size / 1e6).toFixed(1)} Mo)`;
       lien.style.cssText = 'padding:10px 14px;border-radius:999px;background:#e0324b;color:#fff;text-decoration:none';
       liens.appendChild(lien);
     }

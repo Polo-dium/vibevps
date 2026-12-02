@@ -1139,6 +1139,13 @@ export function createWeapon(camera, scene, shootables, {
     ).multiplyScalar(sc);
     holder.scale.setScalar(sc);
     holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
+    // INSPECTION D'ARME (mode tournage) : décalage de pose [x, y, z, rx, ry, rz]
+    // ajouté ICI, avant arms.update, pour que les mains suivent l'arme
+    const ins = holder.userData.inspect;
+    if (ins) {
+      holder.position.x += ins[0]; holder.position.y += ins[1]; holder.position.z += ins[2];
+      holder.rotation.x += ins[3]; holder.rotation.y += ins[4]; holder.rotation.z += ins[5];
+    }
   }
 
   return {

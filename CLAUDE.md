@@ -643,7 +643,10 @@ npm start          # serveur de prod (sert client/dist)
     MediaRecorder (le HUD HTML n'est pas dans l'image), UNE VIDÉO PAR PLAN
     proposée au téléchargement. La pose de caméra s'applique dans
     `freezer.update`. Plans écrits (`jouer(o)`) : défilé de l'arsenal à la
-    1re personne, caméra derrière un bot (sens de marche MESURÉ : les
+    1re personne (cadre décalé par `setViewOffset` pour recentrer l'arme ;
+    PAUSES : inspection du Kar98k et du M4, salut puis enchaînement à l'épée —
+    `holder.userData.inspect` = [x, y, z, rx, ry, rz] ajouté à la pose dans
+    weapon.js AVANT arms.update, donc les mains suivent), caméra derrière un bot (sens de marche MESURÉ : les
     avatars sont tournés de π), tir au Kar98k à lunette puis balle suivie au
     ralenti jusqu'à la tête et ragdoll (`remotes.fall` + vrai `hit` de 100 ;
     la cible est pilotée par `avantRendu`, la lunette est un maillage porté

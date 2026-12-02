@@ -1520,7 +1520,7 @@ async function boot() {
   // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
   if (new URLSearchParams(location.search).has('tournage')) {
     import('./tournage.js').then((m) => m.startTournage({
-      controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene,
+      controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, state,
       // définition figée pendant la prise (un changement de taille en cours d'enregistrement abîme la vidéo)
       figerDefinition: (k) => { state.tournage = k != null; if (k != null) { renderScale = k; applyRenderScale(); } },
     }));
