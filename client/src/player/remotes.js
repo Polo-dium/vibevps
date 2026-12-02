@@ -484,7 +484,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, fall, ids };
+  const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, fall, ids, keepDown };
 }
 
 // Avion fantôme des pilotes distants (veh: 2), teinté à leur couleur

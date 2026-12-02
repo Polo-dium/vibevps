@@ -641,8 +641,11 @@ npm start          # serveur de prod (sert client/dist)
     avatars sont tournés de π), tir au Kar98k à lunette puis balle suivie au
     ralenti jusqu'à la tête et ragdoll (`remotes.fall` + vrai `hit` de 100 ;
     la cible est pilotée par `avantRendu`, la lunette est un maillage porté
-    par la caméra car celle du jeu est en HTML). `?tournage=9` ne tourne
-    que le plan 9. Définition figée pendant
+    par la caméra car celle du jeu est en HTML). Saynète du tag (`planTag`) :
+    palissade et tag posés sur la place, deux ACTEURS = faux joueurs distants
+    pilotés par `net.inject` (`pjoin`, `states`, `shot`), rien ne part au
+    serveur ; `remotes.keepDown` garde le corps au sol. `?tournage=N` ne
+    tourne que le plan N. Définition figée pendant
     la prise (`state.tournage`, `figerDefinition` dans main.js) : un
     changement de taille du canvas en cours d'enregistrement abîme le fichier.
 - `server/` — Express + ws + better-sqlite3. `env.js` charge `.env` (racine)

@@ -29,6 +29,7 @@ const PLANS = [
   { nom: 'Quais du Rhône', d: 5, pose: 4, vue: (t) => ({
     pos: lerp3([262, 7, 14], [270, 5, -22], t), look: [300, 3, -120], fov: 60, phase: 0.41 }) },
   { nom: 'Arsenal', jouer: planArsenal },
+  { nom: 'Le tag', jouer: planTag },
   { nom: 'Concert au théâtre de Fourvière', d: 9, pose: 10, vue: (t) => {
     // demi-cercle côté gradins autour du centre du théâtre (-476, -99)
     const a = lerp(-0.5, 0.25, ease(t)), r = lerp(27, 21, t), fx = 0.837, fz = 0.547;
@@ -59,6 +60,127 @@ async function planArsenal(o) {
     return vue(t);
   });
   o.weapon.setLoadout(null);
+}
+
+// --- Saynète du tag --------------------------------------------------------------
+// Un gone peint « VIVE LA FRANCE » sur une palissade ; un autre efface le tag à
+// l'AK ; le premier se retourne, l'abat, court jusqu'au corps et s'accroupit dessus.
+// Tout est joué ici : les deux acteurs sont de faux joueurs distants (messages
+// `pjoin` / `states` / `shot` injectés, rien ne part au serveur), la palissade
+// et le tag sont des accessoires posés sur la place puis retirés.
+function peindreTag(c, part) { // `part` de 0 à 1 : le tag se peint de gauche à droite
+  const g = c.getContext('2d'), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.beginPath(); g.rect(0, 0, W * part, H); g.clip();
+  g.font = 'italic 900 150px "Arial Black", Impact, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  const mots = [['VIVE', '#1f4fd8'], ['LA', '#f4f4f0'], ['FRANCE', '#e0283c']];
+  const larg = mots.map(([m]) => g.measureText(m).width), esp = 46, tot = larg.reduce((a, b) => a + b, 0) + esp * 2;
+  let x = (W - tot) / 2;
+  mots.forEach(([m, col], i) => {
+    const cx = x + larg[i] / 2, cy = H / 2 + (i === 1 ? -14 : 8);
+    g.lineWidth = 26; g.strokeStyle = '#0b0b10'; g.strokeText(m, cx, cy);
+    g.fillStyle = col; g.fillText(m, cx, cy);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.strokeText(m, cx - 3, cy - 4);
+    g.fillStyle = col; // coulures
+    for (let k = 0; k < 3; k++) g.fillRect(x + larg[i] * (0.2 + 0.3 * k), cy + 50, 7, 26 + ((i * 7 + k * 13) % 40));
+    x += larg[i] + esp;
+  });
+  g.restore();
+}
+
+async function planTag(o) {
+  // un coin dégagé de la place : rien dans un rayon de 13 m
+  const boites = [...o.ctx.colliders].filter((c) => Math.abs(c.minX) < 120 && Math.abs(c.minZ) < 120);
+  let O = null;
+  for (let r = 18; r <= 70 && !O; r += 6) for (let k = 0; k < 12 && !O; k++) {
+    const x = Math.sin(k * 0.55 + r) * r, z = Math.cos(k * 0.55 + r) * r;
+    if (!boites.some((c) => c.maxX > x - 13 && c.minX < x + 13 && c.maxZ > z - 13 && c.minZ < z + 13)) O = [x, o.ctx.terrainHeight?.(x, z) ?? 0, z];
+  }
+  if (!O) return;
+  const M = (x, y, z) => [O[0] + x, O[1] + y, O[2] + z]; // repère du décor : palissade le long de x, face peinte vers +z
+
+  const mur = new THREE.Mesh(new THREE.BoxGeometry(7.4, 3, 0.24), new THREE.MeshLambertMaterial({ color: 0xb9b4a8 }));
+  mur.position.set(...M(0, 1.5, 0));
+  mur.castShadow = true; mur.receiveShadow = true;
+  const toile = document.createElement('canvas');
+  toile.width = 1536; toile.height = 420;
+  const tex = new THREE.CanvasTexture(toile);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.53),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  tag.position.set(...M(0, 1.75, 0.13));
+  o.scene.add(mur, tag);
+
+  // les deux acteurs
+  const cap = (dx, dz) => Math.atan2(-dx, -dz); // lacet d'un joueur qui regarde vers (dx, dz)
+  const A = { id: 'tournage-a', p: [0, 0, 1.25], ry: cap(0, -1), wpn: 0, cr: 0 };
+  const B = { id: 'tournage-b', p: [5.5, 0, 9.5], ry: cap(-5.5, -9.5), wpn: 1, cr: 0 }; // 1 = AK
+  o.net.inject({ t: 'pjoin', id: A.id, name: 'Gone', p: M(...A.p), ry: A.ry, bot: 1 });
+  o.net.inject({ t: 'pjoin', id: B.id, name: 'Canut', p: M(...B.p), ry: B.ry, bot: 1 });
+  let envoi = 0;
+  const jouerActeurs = () => { // positions des acteurs, 15 fois par seconde comme le vrai réseau
+    for (const a of [A, B]) for (const e of o.remotes.getGroup(a.id)?.children ?? []) if (e.isSprite) e.visible = false; // pas d'étiquette de nom à l'image
+    const t = performance.now();
+    if (t - envoi < 60) return;
+    envoi = t;
+    o.net.inject({ t: 'states', s: [A, B].map((a) => { const w = M(...a.p); return [a.id, w[0], w[1], w[2], a.ry, 0, 0, 0, 0, 0, 0, 0, a.wpn, a.cr]; }) });
+  };
+  const tir = (de, vers) => o.net.inject({ t: 'shot', id: de.id, a: M(de.p[0], 1.45, de.p[2]), b: M(...vers) });
+
+  // découpage : [durée, action(u de 0 à 1, première image ?) → caméra]
+  const yeux = (a, h = 1.5) => [a.p[0], h, a.p[2]];
+  let tirs = 0, tombe = false, sA = null;
+  const scenes = [
+    [3.0, (u) => { // 1. il peint
+      peindreTag(toile, Math.min(1, u * 1.15)); tex.needsUpdate = true;
+      return { pos: M(lerp(-3.6, -2.6, u), 1.75, lerp(5.2, 4.4, u)), look: M(0.4, 1.6, 0), fov: 58 };
+    }],
+    [1.9, (u) => { // 2. l'autre arrive dans son dos et vide un chargeur sur le tag
+      const n = Math.floor((u - 0.3) / 0.11);
+      if (u > 0.3 && n >= tirs && tirs < 5) { tirs++; tir(B, [-1.6 + tirs * 0.7, 1.5 + (tirs % 2) * 0.4, 0.14]); }
+      if (tirs >= 4) tag.visible = false;
+      return { pos: M(B.p[0] + 1.3, 1.75, B.p[2] + 2.3), look: M(0, 1.5, 0), fov: 52 };
+    }],
+    [1.7, (u) => { // 3. il se retourne, arme en main, et tire
+      const r1 = cap(B.p[0] - A.p[0], B.p[2] - A.p[2]), tour = ((r1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI; // demi-tour par le plus court
+      A.ry = tour * ease(Math.min(1, u / 0.35));
+      if (u > 0.2) A.wpn = 1;
+      if (u > 0.55 && !tombe) {
+        tir(A, yeux(B, 1.4));
+        if (u > 0.75) { tombe = true; o.net.inject({ t: 'hp', id: B.id, by: A.id }); o.remotes.fall(B.id, A.id); o.remotes.keepDown(B.id, 12); }
+      }
+      return { pos: M(-2.4, 1.35, 3.6), look: M(lerp(0.2, 1.6, u), 1.45, lerp(1.2, 3.2, u)), fov: 56 };
+    }],
+    [2.1, (u) => { // 4. il court jusqu'au corps
+      if (!sA) sA = [...A.p];
+      const but = [B.p[0] - 0.25, 0, B.p[2] - 0.55];
+      A.p = lerp3(sA, but, ease(u));
+      A.ry = cap(but[0] - sA[0], but[2] - sA[2]);
+      return { pos: M(9.5, 2.2, 3.2), look: M(lerp(1.5, 4.8, u), 1.1, lerp(3, 8.2, u)), fov: 54 };
+    }],
+    [2.6, (u) => { // 5. et il s'accroupit dessus, encore et encore
+      A.cr = Math.floor(u * 2.6 / 0.3) % 2;
+      return { pos: M(B.p[0] + lerp(2.6, 2.0, u), 0.75, B.p[2] + lerp(2.4, 2.9, u)), look: M(B.p[0] - 0.2, 0.85, B.p[2] - 0.4), fov: 50 };
+    }],
+  ];
+  const total = scenes.reduce((s, sc) => s + sc[0], 0);
+  const vue = (t) => {
+    let s = t * total, v = null;
+    for (const [d, f] of scenes) { if (s <= d || f === scenes[scenes.length - 1][1]) { v = f(Math.min(1, s / d)); break; } s -= d; }
+    jouerActeurs();
+    return { ...v, phase: 0.3 };
+  };
+  peindreTag(toile, 0); tex.needsUpdate = true;
+  await o.tenir(4, () => { jouerActeurs(); return { pos: M(-3.6, 1.75, 5.2), look: M(0.4, 1.6, 0), fov: 58, phase: 0.3 }; }); // les acteurs se chargent
+  await o.filmer(total, vue);
+
+  o.net.inject({ t: 'pleave', id: A.id });
+  o.net.inject({ t: 'pleave', id: B.id });
+  o.scene.remove(mur, tag);
+  mur.geometry.dispose(); mur.material.dispose(); tag.geometry.dispose(); tag.material.dispose(); tex.dispose();
 }
 
 // Bot vivant le plus proche d'un point, avec sa position ; null s'il n'y en a pas.
