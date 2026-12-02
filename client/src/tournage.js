@@ -95,9 +95,9 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
   }
 
   async function tourner() {
-    const e = enregistreur();
-    if (!e) { dire('Ce navigateur ne sait pas enregistrer le canvas.'); return; }
+    if (!enregistreur()) { dire('Ce navigateur ne sait pas enregistrer le canvas.'); return; }
     bouton.hidden = true;
+    const prises = []; // une vidéo par plan : fichiers légers, faciles à envoyer et à monter
     // Palier Élevé le temps du tournage, sans que la garde de fluidité le redescende
     const avant = { fov: camera.fov, niveau: quality.level, manuel: localStorage.getItem('lyon_quality_manual') };
     localStorage.setItem('lyon_quality_manual', '1');
@@ -109,8 +109,6 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     let verrou = null;
     try { verrou = await navigator.wakeLock?.request('screen'); } catch { /* écran non verrouillable : tant pis */ }
 
-    e.rec.start(1000);
-    e.rec.pause();
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
       dire(`Plan ${i + 1}/${PLANS.length} : ${p.nom} (installation)`);
@@ -122,14 +120,13 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
       }
       await tenir(p.pose, () => p.vue(0));
       dire(`● Plan ${i + 1}/${PLANS.length} : ${p.nom}`);
-      e.rec.resume();
+      const e = enregistreur();
+      e.rec.start(1000);
       await tenir(p.d, p.vue);
-      e.rec.pause();
+      e.rec.stop();
+      prises.push({ blob: await e.fin, ext: e.ext });
       if (p.arene && hifi.active) { cam.joueur = null; hifi.exit(); }
     }
-    e.rec.stop();
-    const blob = await e.fin;
-
     actif = false;
     controls.setRideFollow(null);
     killcam.start = kcStart;
@@ -140,16 +137,21 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     if (avant.manuel == null) localStorage.removeItem('lyon_quality_manual'); else localStorage.setItem('lyon_quality_manual', avant.manuel);
     try { await verrou?.release(); } catch { /* déjà relâché */ }
 
-    const lien = document.createElement('a');
-    lien.href = URL.createObjectURL(blob);
-    lien.download = `lyon-vibe-tournage.${e.ext}`;
-    lien.textContent = `Enregistrer la vidéo (${(blob.size / 1e6).toFixed(0)} Mo)`;
-    lien.style.cssText = 'padding:10px 16px;border-radius:999px;background:#e0324b;color:#fff;text-decoration:none';
-    dire('Tournage terminé.');
-    panneau.appendChild(lien);
+    const liens = document.createElement('div');
+    liens.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%';
+    prises.forEach((pr, i) => {
+      const lien = document.createElement('a');
+      lien.href = URL.createObjectURL(pr.blob);
+      lien.download = `lyon-vibe-plan${i + 1}.${pr.ext}`;
+      lien.textContent = `Plan ${i + 1} (${(pr.blob.size / 1e6).toFixed(0)} Mo)`;
+      lien.style.cssText = 'padding:10px 14px;border-radius:999px;background:#e0324b;color:#fff;text-decoration:none';
+      liens.appendChild(lien);
+    });
+    dire('Tournage terminé. Touche chaque plan pour l’enregistrer.');
+    panneau.appendChild(liens);
     bouton.hidden = false;
     bouton.textContent = 'Refaire';
-    bouton.onclick = () => { lien.remove(); tourner(); };
+    bouton.onclick = () => { liens.remove(); tourner(); };
   }
 
   const duree = PLANS.reduce((s, p) => s + p.d + p.pose, 0);
