@@ -135,7 +135,7 @@ const ADS_SCALE = 2;
 // le flanc droit de la poignée : roulis ≈ −π/2) ; main GAUCHE sous le
 // garde-main / la pompe, DEVANT la droite, paume vers le haut (roulis ≈ π).
 // pos = point visé par le poing, rot = orientation du bras (voir arms.js).
-const GRIPS = {
+export const GRIPS = {
   ak: {
     r: { pos: [0.032, -0.095, -0.075], rot: [0.7, 0.25, -1.5] },
     l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1] },

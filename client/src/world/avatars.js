@@ -234,7 +234,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const armR = new THREE.Group();
   armR.position.set(0.16, 1.25, -0.3);
   group.add(armR);
-  let armed = false, kick = 0, armKind = 'fusil';
+  let armed = false, kick = 0, armKind = 'fusil', armGrips = null;
+  const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3();
   const bands = [];
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
   const _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qg = new THREE.Quaternion();
@@ -385,15 +386,35 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       armR.position.set(r.x - 0.1, r.y, r.z);
       return;
     }
-    aimBone(arm.r[0], arm.r[1], 0.12, -0.72, -0.68 + k * 0.25);
-    aimBone(arm.r[1], arm.r[2], -0.42, 0.18 + k * 0.5, -0.89);
-    aimBone(arm.l[0], arm.l[1], 0.1, -0.5, -0.86 + k * 0.2);
-    aimBone(arm.l[1], arm.l[2], 0.62, 0.22 + k * 0.5, -0.75);
-    // support de l'arme : calé sur la main droite (poignée ≈ origine du modèle)
-    arm.r[2].updateWorldMatrix(true, false);
-    arm.r[2].getWorldPosition(_a);
-    group.worldToLocal(_a);
-    armR.position.set(_a.x - 0.03, _a.y + 0.1, _a.z + 0.16);
+    // FUSIL ÉPAULÉ : l'arme est posée d'abord (crosse au creux de l'épaule
+    // droite, canon devant), puis chaque bras va chercher SA prise par
+    // cinématique inverse — poing droit sur la poignée pistolet, main gauche
+    // sous le garde-main (prises `GRIPS` de l'arme, relevées sur le modèle).
+    const gr = armGrips?.r?.pos && armGrips?.l?.pos && !armGrips.r.on && !armGrips.l.cam ? armGrips : FUSIL_GRIPS;
+    const ep = hand(arm.r[0]);
+    armR.position.set(ep.x - 0.07, ep.y - 0.05, ep.z - 0.1 + k * 0.035);
+    const o = armR.position;
+    // (le poignet arrive derrière et sous la prise : la paume l'enveloppe)
+    reach(arm.r, o.x + gr.r.pos[0] + 0.015, o.y + gr.r.pos[1] - 0.035, o.z + gr.r.pos[2] + 0.06, 0.55, -1, 0.25);
+    // (main gauche : jamais plus de 40 cm devant la poignée, sinon le bras est tendu comme un piquet)
+    reach(arm.l, o.x + gr.l.pos[0] + 0.01, o.y + gr.l.pos[1] + 0.04, o.z + Math.max(gr.l.pos[2], gr.r.pos[2] - 0.31) + 0.04, -0.6, -1, 0.1);
+  }
+  const FUSIL_GRIPS = { r: { pos: [0.032, -0.095, -0.075] }, l: { pos: [0, -0.085, -0.46] } };
+  // Bras à deux os amené sur une cible (repère du groupe) : le coude part du
+  // côté du « pôle » (px, py, pz). Si la cible est hors de portée, le bras se tend vers elle.
+  function reach(ch, tx, ty, tz, px, py, pz) {
+    const loc = (b, out) => { b.updateWorldMatrix(true, false); b.getWorldPosition(out); return group.worldToLocal(out); };
+    loc(ch[0], _s); loc(ch[1], _e); loc(ch[2], _h);
+    const la = _e.distanceTo(_s), lb = _h.distanceTo(_e);
+    _t.set(tx, ty, tz).sub(_s);
+    const d = Math.min(la + lb - 0.004, Math.max(Math.abs(la - lb) + 0.004, _t.length()));
+    _t.normalize();
+    const ca = Math.min(1, Math.max(-1, (la * la + d * d - lb * lb) / (2 * la * d)));
+    _p.set(px, py, pz).addScaledVector(_t, -_t.dot(_p.set(px, py, pz))).normalize(); // pôle rendu perpendiculaire à l'axe épaule → cible
+    _e.copy(_t).multiplyScalar(la * ca).addScaledVector(_p, la * Math.sqrt(1 - ca * ca)); // coude, depuis l'épaule
+    aimBone(ch[0], ch[1], _e.x, _e.y, _e.z);
+    _h.copy(_t).multiplyScalar(d).sub(_e); // coude → poignet
+    aimBone(ch[1], ch[2], _h.x, _h.y, _h.z);
   }
   // DOIGT D'HONNEUR (deux éliminations d'affilée sur le même adversaire) :
   // le bras gauche se lève, avant-bras dressé, et un poing au majeur tendu
@@ -446,7 +467,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     ragdollStop() { rag.on = false; },
     // hauteur monde de la poitrine (sang, cris)
     chestY() { return rag.ok ? RAG_BONES[1].getWorldPosition(_a).y : group.position.y + 1.3; },
-    setArmed(on, kind = 'fusil') { armed = Boolean(on); armKind = kind; },
+    setArmed(on, kind = 'fusil', grips = null) { armed = Boolean(on); armKind = kind; armGrips = grips; },
     // BRASSARD D'ÉQUIPE : un anneau de couleur franche autour de chaque bras
     // (null = retiré). Posé sur l'os du bras, orienté le long du segment
     // bras → avant-bras, dimensionné d'après l'échelle monde de l'os.

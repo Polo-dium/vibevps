@@ -5,7 +5,7 @@ import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { buildVelovModel } from '../world/velov.js';
 import { createMusicSource, gainForDistance } from '../music.js';
-import { buildWeaponModel, WEAPON_IDS } from './weapon.js';
+import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
@@ -446,7 +446,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.human.setArmed(Boolean(r.weapon) && !dead,
           wk === 'akimbo' || wk === 'dagues' ? 'double'
             : wk === 'lance' ? 'lance'
-              : wk === 'epee' || wk === 'couteau' || wk === 'marteau' || wk === 'baton' ? 'melee' : 'fusil');
+              : wk === 'epee' || wk === 'couteau' || wk === 'marteau' || wk === 'baton' ? 'melee' : 'fusil',
+          GRIPS[wk] ?? null);
         const lp = getListenerPos?.();
         g.userData.far = lp ? g.position.distanceToSquared(lp) > 1600 : false;
         r.human.animate(r.animTime, veh || dead ? 0 : speed * 2.6);

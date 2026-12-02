@@ -68,27 +68,65 @@ async function planArsenal(o) {
 // Tout est joué ici : les deux acteurs sont de faux joueurs distants (messages
 // `pjoin` / `states` / `shot` injectés, rien ne part au serveur), la palissade
 // et le tag sont des accessoires posés sur la place puis retirés.
-function peindreTag(c, part) { // `part` de 0 à 1 : le tag se peint de gauche à droite
+// Lettres tracées À LA BOMBE, comme les tags du jeu : gros traits ronds aux bords
+// vaporeux, main qui tremble un peu. Chaque lettre = des traits dans un carré unité.
+const TRAITS = {
+  V: [0.7, [[0, 0], [0.35, 1], [0.7, 0]]],
+  I: [0.2, [[0.1, 0], [0.1, 1]]],
+  E: [0.6, [[0.6, 0], [0, 0], [0, 1], [0.6, 1]], [[0, 0.5], [0.45, 0.5]]],
+  L: [0.55, [[0, 0], [0, 1], [0.55, 1]]],
+  A: [0.7, [[0, 1], [0.35, 0], [0.7, 1]], [[0.16, 0.62], [0.54, 0.62]]],
+  F: [0.6, [[0.6, 0], [0, 0], [0, 1]], [[0, 0.5], [0.42, 0.5]]],
+  R: [0.6, [[0, 1], [0, 0], [0.45, 0.04], [0.56, 0.27], [0.42, 0.48], [0, 0.52]], [[0.26, 0.52], [0.6, 1]]],
+  N: [0.6, [[0, 1], [0, 0], [0.6, 1], [0.6, 0]]],
+  C: [0.6, [[0.6, 0.16], [0.36, 0], [0.1, 0.14], [0, 0.5], [0.1, 0.86], [0.36, 1], [0.6, 0.84]]],
+};
+function peindreTag(c, part) { // `part` de 0 à 1 : la peinture avance trait après trait
   const g = c.getContext('2d'), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
-  g.save();
-  g.beginPath(); g.rect(0, 0, W * part, H); g.clip();
-  g.font = 'italic 900 150px "Arial Black", Impact, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round';
-  const mots = [['VIVE', '#1f4fd8'], ['LA', '#f4f4f0'], ['FRANCE', '#e0283c']];
-  const larg = mots.map(([m]) => g.measureText(m).width), esp = 46, tot = larg.reduce((a, b) => a + b, 0) + esp * 2;
-  let x = (W - tot) / 2;
-  mots.forEach(([m, col], i) => {
-    const cx = x + larg[i] / 2, cy = H / 2 + (i === 1 ? -14 : 8);
-    g.lineWidth = 26; g.strokeStyle = '#0b0b10'; g.strokeText(m, cx, cy);
-    g.fillStyle = col; g.fillText(m, cx, cy);
-    g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.strokeText(m, cx - 3, cy - 4);
-    g.fillStyle = col; // coulures
-    for (let k = 0; k < 3; k++) g.fillRect(x + larg[i] * (0.2 + 0.3 * k), cy + 50, 7, 26 + ((i * 7 + k * 13) % 40));
-    x += larg[i] + esp;
-  });
-  g.restore();
+  const mots = [['VIVE', '#2f6bff'], ['LA', '#f6f6f2'], ['FRANCE', '#ff3247']];
+  const esp = 0.24, blanc = 0.62;
+  const unites = mots.reduce((s, [m]) => s + [...m].reduce((a, l) => a + TRAITS[l][0], 0) + esp * (m.length - 1), 0) + blanc * (mots.length - 1);
+  const e = Math.min((W - 90) / unites, H - 110), y0 = (H - e) / 2;
+  // tous les traits, dans l'ordre où la main les fait
+  const traits = [];
+  let x = (W - unites * e) / 2, n = 0;
+  for (const [m, col] of mots) {
+    for (const l of m) {
+      const [larg, ...ts] = TRAITS[l];
+      for (const t of ts) {
+        traits.push({ col, pts: t.map(([u, v], i) => { // la main tremble : chaque point bouge d'un rien, toujours pareil
+          const k = Math.sin((n + 1) * 12.9898 + i * 78.233) * 43758.5453, r = k - Math.floor(k);
+          return [x + (u + (r - 0.5) * 0.07) * e, y0 + (v + (((r * 7) % 1) - 0.5) * 0.06) * e];
+        }) });
+        n++;
+      }
+      x += (larg + esp) * e;
+    }
+    x += (blanc - esp) * e;
+  }
+  const long = (p) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
+  let reste = traits.reduce((s, t) => s + long(t.pts), 0) * part;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const t of traits) {
+    if (reste <= 0) break;
+    const L = long(t.pts), k = Math.min(1, reste / L);
+    reste -= L;
+    const chemin = () => { // le trait, coupé à la fraction k de sa longueur
+      let r = L * k;
+      g.beginPath(); g.moveTo(t.pts[0][0], t.pts[0][1]);
+      for (let i = 1; i < t.pts.length && r > 0; i++) {
+        const a = t.pts[i - 1], b = t.pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), f = Math.min(1, r / d);
+        g.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+        r -= d;
+      }
+    };
+    // nuage de peinture autour, puis le cœur du trait, aux bords encore flous
+    g.strokeStyle = t.col; g.shadowColor = t.col;
+    g.globalAlpha = 0.5; g.shadowBlur = 34; g.lineWidth = e * 0.27; chemin(); g.stroke();
+    g.globalAlpha = 0.95; g.shadowBlur = 12; g.lineWidth = e * 0.2; chemin(); g.stroke();
+  }
+  g.globalAlpha = 1; g.shadowBlur = 0;
 }
 
 async function planTag(o) {
@@ -106,10 +144,10 @@ async function planTag(o) {
   mur.position.set(...M(0, 1.5, 0));
   mur.castShadow = true; mur.receiveShadow = true;
   const toile = document.createElement('canvas');
-  toile.width = 1536; toile.height = 420;
+  toile.width = 1792; toile.height = 330;
   const tex = new THREE.CanvasTexture(toile);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const tag = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.53),
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.18),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   tag.position.set(...M(0, 1.75, 0.13));
   o.scene.add(mur, tag);

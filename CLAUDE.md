@@ -497,7 +497,13 @@ npm start          # serveur de prod (sert client/dist)
     (`CylinderGeometry` ouvert, matériau `TUBE` double face), lentille
     `LENS` quasi transparente, point `DOT` — jamais de cylindre plein.
     POSES DES AVATARS ARMÉS (`poseArmed`, avatars.js) par famille, choisie
-    dans remotes.js : `fusil`, `double` (akimbo, dagues : une arme par main,
+    dans remotes.js. FUSIL (02/12/2026, demande de Polo) : l'arme est posée
+    d'abord, crosse au creux de l'épaule droite, puis chaque bras va chercher
+    sa prise par cinématique inverse (`reach`, deux os + pôle du coude) —
+    poing droit sur la poignée pistolet, main gauche sous le garde-main,
+    d'après les `GRIPS` de l'arme (exportés par weapon.js, passés à
+    `setArmed(on, famille, prises)`). Banc d'essai : mannequin `net.inject`
+    photographié de côté, de face et de trois quarts. Familles : `fusil`, `double` (akimbo, dagues : une arme par main,
     support au milieu des mains), `melee` (épée, couteau, marteau, bâton),
     `lance` (bouclier remonté devant le bras gauche). Réglage : mannequin
     immobile par `net.inject` (?debug) — `pjoin` puis `states` répétés.
@@ -644,7 +650,9 @@ npm start          # serveur de prod (sert client/dist)
     par la caméra car celle du jeu est en HTML). Saynète du tag (`planTag`) :
     palissade et tag posés sur la place, deux ACTEURS = faux joueurs distants
     pilotés par `net.inject` (`pjoin`, `states`, `shot`), rien ne part au
-    serveur ; `remotes.keepDown` garde le corps au sol. `?tournage=N` ne
+    serveur ; `remotes.keepDown` garde le corps au sol ; le tag est tracé
+    À LA BOMBE (`TRAITS` : lettres en traits ronds aux bords vaporeux, peintes
+    trait après trait). `?tournage=N` ne
     tourne que le plan N. Définition figée pendant
     la prise (`state.tournage`, `figerDefinition` dans main.js) : un
     changement de taille du canvas en cours d'enregistrement abîme le fichier.
