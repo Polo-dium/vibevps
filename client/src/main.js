@@ -1519,7 +1519,11 @@ async function boot() {
   if (window.__game) window.__game.killcam = killcam;
   // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
   if (new URLSearchParams(location.search).has('tournage')) {
-    import('./tournage.js').then((m) => m.startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam }));
+    import('./tournage.js').then((m) => m.startTournage({
+      controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene,
+      // définition figée pendant la prise (un changement de taille en cours d'enregistrement abîme la vidéo)
+      figerDefinition: (k) => { state.tournage = k != null; if (k != null) { renderScale = k; applyRenderScale(); } },
+    }));
   }
   // Entrée PERMANENTE de l'arène : un portail doré au pied de Louis XIV
   // (la zone du Roi de la colline n'y mène qu'un tour sur trois)
@@ -2478,7 +2482,7 @@ async function boot() {
       // par petits crans (jusqu'à 0,6×) ; quand ça respire, on remonte
       // doucement. Invisible sur une machine à l'aise, salvateur ailleurs.
       dynCooldown -= 1;
-      if (dynCooldown <= 0 && !document.hidden) {
+      if (dynCooldown <= 0 && !document.hidden && !state.tournage) {
         if (fpsValue < 45 && aoOn && post.enabled) {
           // L'occlusion ambiante part la première (coût purement en pixels).
           // Après deux coupures, elle reste éteinte : pas de va-et-vient.

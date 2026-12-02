@@ -634,8 +634,13 @@ npm start          # serveur de prod (sert client/dist)
   - `src/tournage.js` — MODE TOURNAGE (`?tournage`, chargé à la demande) :
     plans de caméra écrits (`PLANS` : durée, temps d'installation, `vue(t)`),
     palier Élevé imposé le temps de la prise, canvas enregistré par
-    MediaRecorder (le HUD HTML n'est pas dans l'image), vidéo proposée au
-    téléchargement. La pose de caméra s'applique dans `freezer.update`.
+    MediaRecorder (le HUD HTML n'est pas dans l'image), UNE VIDÉO PAR PLAN
+    proposée au téléchargement. La pose de caméra s'applique dans
+    `freezer.update`. Plans écrits (`jouer(o)`) : défilé de l'arsenal à la
+    1re personne, caméra derrière un bot, balle suivie jusqu'à un bot puis
+    ragdoll (`remotes.fall` + vrai `hit` de 100). Définition figée pendant
+    la prise (`state.tournage`, `figerDefinition` dans main.js) : un
+    changement de taille du canvas en cours d'enregistrement abîme le fichier.
 - `server/` — Express + ws + better-sqlite3. `env.js` charge `.env` (racine)
   au démarrage. `ai.js` : client Anthropic partagé + bornes (Sonnet).
   `npcTalk.js` : dialogues libres des PNJ (Claude Haiku, personas `patron`,
