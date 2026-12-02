@@ -648,7 +648,8 @@ npm start          # serveur de prod (sert client/dist)
     ralenti jusqu'à la tête et ragdoll (`remotes.fall` + vrai `hit` de 100 ;
     la cible est pilotée par `avantRendu`, la lunette est un maillage porté
     par la caméra car celle du jeu est en HTML). Saynète du tag (`planTag`) :
-    palissade et tag posés sur la place, deux ACTEURS = faux joueurs distants
+    tag posé sur une VRAIE façade dégagée près de Bellecour (`ctx.wallFlat` +
+    terrain libre devant, palissade en repli), deux ACTEURS = faux joueurs distants
     pilotés par `net.inject` (`pjoin`, `states`, `shot`), rien ne part au
     serveur ; `remotes.keepDown` garde le corps au sol ; le tag est tracé
     À LA BOMBE (`TRAITS` : lettres en traits ronds aux bords vaporeux, peintes

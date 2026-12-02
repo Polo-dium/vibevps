@@ -130,30 +130,55 @@ function peindreTag(c, part) { // `part` de 0 à 1 : la peinture avance trait ap
 }
 
 async function planTag(o) {
-  // un coin dégagé de la place : rien dans un rayon de 13 m
-  const boites = [...o.ctx.colliders].filter((c) => Math.abs(c.minX) < 120 && Math.abs(c.minZ) < 120);
-  let O = null;
-  for (let r = 18; r <= 70 && !O; r += 6) for (let k = 0; k < 12 && !O; k++) {
-    const x = Math.sin(k * 0.55 + r) * r, z = Math.cos(k * 0.55 + r) * r;
-    if (!boites.some((c) => c.maxX > x - 13 && c.minX < x + 13 && c.maxZ > z - 13 && c.minZ < z + 13)) O = [x, o.ctx.terrainHeight?.(x, z) ?? 0, z];
+  // UN VRAI MUR de la ville : une façade d'au moins 9 m près de Bellecour, avec
+  // 12 m de terrain libre devant elle (ni immeuble, ni arbre, ni mobilier).
+  // Repère du décor : x le long du mur, z vers l'extérieur, origine au pied du mur.
+  const boites = [...o.ctx.colliders].filter((c) => Math.abs(c.minX) < 260 && Math.abs(c.minZ) < 260);
+  const libre = (x, z) => !boites.some((c) => x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ);
+  const W = o.ctx.wallFlat ?? [];
+  let mur = null;
+  for (let i = 0; i + 5 < W.length; i += 6) {
+    const x1 = W[i], z1 = W[i + 1], x2 = W[i + 2], z2 = W[i + 3], L = Math.hypot(x2 - x1, z2 - z1);
+    if (L < 9 || W[i + 5] - W[i + 4] < 5) continue;
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, d = Math.hypot(mx, mz);
+    if (d > 230 || (mur && d >= mur.d)) continue;
+    for (const sens of [1, -1]) { // de quel côté est la rue ?
+      const n = [(-(z2 - z1) / L) * sens, ((x2 - x1) / L) * sens], t = [n[1], -n[0]];
+      let ok = true;
+      for (let lx = -5; lx <= 10 && ok; lx += 2.5) for (let lz = 2.5; lz <= 12 && ok; lz += 1.9) ok = libre(mx + t[0] * lx + n[0] * lz, mz + t[1] * lx + n[1] * lz);
+      if (ok && !libre(mx - n[0] * 3, mz - n[1] * 3)) { mur = { d, mx, mz, n, t }; break; } // (derrière, c'est bien l'immeuble)
+    }
   }
-  if (!O) return;
-  const M = (x, y, z) => [O[0] + x, O[1] + y, O[2] + z]; // repère du décor : palissade le long de x, face peinte vers +z
-
-  const mur = new THREE.Mesh(new THREE.BoxGeometry(7.4, 3, 0.24), new THREE.MeshLambertMaterial({ color: 0xb9b4a8 }));
-  mur.position.set(...M(0, 1.5, 0));
-  mur.castShadow = true; mur.receiveShadow = true;
+  const accessoires = [];
+  if (!mur) { // pas de façade dégagée (ville procédurale…) : une palissade sur un coin libre de la place
+    for (let r = 18; r <= 70 && !mur; r += 6) for (let k = 0; k < 12 && !mur; k++) {
+      const x = Math.sin(k * 0.55 + r) * r, z = Math.cos(k * 0.55 + r) * r;
+      if (!boites.some((c) => c.maxX > x - 13 && c.minX < x + 13 && c.maxZ > z - 13 && c.minZ < z + 13)) mur = { mx: x, mz: z, n: [0, 1], t: [1, 0], pose: true };
+    }
+    if (!mur) return;
+  }
+  const sol = o.ctx.terrainHeight?.(mur.mx + mur.n[0] * 2, mur.mz + mur.n[1] * 2) ?? 0;
+  const M = (x, y, z) => [mur.mx + mur.t[0] * x + mur.n[0] * z, sol + y, mur.mz + mur.t[1] * x + mur.n[1] * z];
+  if (mur.pose) {
+    const pal = new THREE.Mesh(new THREE.BoxGeometry(7.4, 3, 0.24), new THREE.MeshLambertMaterial({ color: 0xb9b4a8 }));
+    pal.position.set(...M(0, 1.5, -0.13));
+    pal.castShadow = true; pal.receiveShadow = true;
+    accessoires.push(pal);
+  }
   const toile = document.createElement('canvas');
   toile.width = 1792; toile.height = 330;
   const tex = new THREE.CanvasTexture(toile);
   tex.colorSpace = THREE.SRGBColorSpace;
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.18),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  tag.position.set(...M(0, 1.75, 0.13));
-  o.scene.add(mur, tag);
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  tag.position.set(...M(0, 1.75, 0.05));
+  tag.rotation.y = Math.atan2(mur.n[0], mur.n[1]); // face peinte vers la rue
+  accessoires.push(tag);
+  o.scene.add(...accessoires);
 
   // les deux acteurs
-  const cap = (dx, dz) => Math.atan2(-dx, -dz); // lacet d'un joueur qui regarde vers (dx, dz)
+  // lacet d'un joueur qui regarde vers (dx, dz), donnés dans le repère du décor
+  const cap = (dx, dz) => Math.atan2(-(mur.t[0] * dx + mur.n[0] * dz), -(mur.t[1] * dx + mur.n[1] * dz));
   const A = { id: 'tournage-a', p: [0, 0, 1.25], ry: cap(0, -1), wpn: 0, cr: 0 };
   const B = { id: 'tournage-b', p: [5.5, 0, 9.5], ry: cap(-5.5, -9.5), wpn: 1, cr: 0 }; // 1 = AK
   o.net.inject({ t: 'pjoin', id: A.id, name: 'Gone', p: M(...A.p), ry: A.ry, bot: 1 });
@@ -183,8 +208,9 @@ async function planTag(o) {
       return { pos: M(B.p[0] + 1.3, 1.75, B.p[2] + 2.3), look: M(0, 1.5, 0), fov: 52 };
     }],
     [1.7, (u) => { // 3. il se retourne, arme en main, et tire
-      const r1 = cap(B.p[0] - A.p[0], B.p[2] - A.p[2]), tour = ((r1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI; // demi-tour par le plus court
-      A.ry = tour * ease(Math.min(1, u / 0.35));
+      const r0 = cap(0, -1), r1 = cap(B.p[0] - A.p[0], B.p[2] - A.p[2]);
+      const tour = ((((r1 - r0 + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI; // demi-tour par le plus court
+      A.ry = r0 + tour * ease(Math.min(1, u / 0.35));
       if (u > 0.2) A.wpn = 1;
       if (u > 0.55 && !tombe) {
         tir(A, yeux(B, 1.4));
@@ -217,8 +243,9 @@ async function planTag(o) {
 
   o.net.inject({ t: 'pleave', id: A.id });
   o.net.inject({ t: 'pleave', id: B.id });
-  o.scene.remove(mur, tag);
-  mur.geometry.dispose(); mur.material.dispose(); tag.geometry.dispose(); tag.material.dispose(); tex.dispose();
+  o.scene.remove(...accessoires);
+  for (const m of accessoires) { m.geometry.dispose(); m.material.dispose(); }
+  tex.dispose();
 }
 
 // Bot vivant le plus proche d'un point, avec sa position ; null s'il n'y en a pas.
