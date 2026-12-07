@@ -97,6 +97,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     scene.add(g);
     r.human = av;
     if (r.team >= 0) av.setBand(TEAM_COLORS[r.team].getHex());
+    av.setRim?.(r.team === 0 ? RIM_FOE : null, RIM_K);
     if (r.zombie) av.setZombie?.(true);
     r.glow = -1; // lueur (nuit, équipe) à reposer sur les nouveaux matériaux
   }
@@ -106,6 +107,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   // de lueur sur le corps. L'étiquette de nom se voit à travers tout :
   // on la cache aux adversaires (hideName) pour ne pas offrir un radar.
   const TEAM_COLORS = [new THREE.Color(0xe23a2e), new THREE.Color(0x2f76f0)];
+  // liseré des ADVERSAIRES (équipe relative 0 = rouge) : silhouette néon
+  // lisible dans la brume de l'arène (avatars seulement)
+  const RIM_FOE = 0xff3322, RIM_K = 0.8;
   function setTeam(id, team, hideName = false) {
     const r = remotes.get(id);
     if (!r) return;
@@ -114,6 +118,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     r.team = team;
     r.glow = -1; // force le recalcul de la lueur (voir update)
     r.human.setBand?.(team >= 0 ? TEAM_COLORS[team].getHex() : null);
+    r.human.setRim?.(team === 0 ? RIM_FOE : null, RIM_K);
     if (team >= 0 && !r.teamMark) {
       r.teamMark = new THREE.Sprite(new THREE.SpriteMaterial({ rotation: Math.PI / 4 }));
       r.teamMark.scale.setScalar(0.2);
@@ -196,6 +201,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   function flash(id) {
     const r = remotes.get(id);
     if (!r) return;
+    // avatars : éclair BLANC qui retombe en ~0,15 s (lisible de loin) ;
+    // humains sculptés : l'ancienne teinte rouge
+    if (r.human.setHitFx) { r.hitFx = 1; return; }
     r.human.shirtMat.color.set(0xff2222);
     r.flashUntil = performance.now() / 1000 + 0.25;
   }
@@ -226,7 +234,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry));
   net.on('pleave', (msg) => remove(msg.id));
   net.on('hp', (msg) => {
-    flash(msg.id);
+    if (!msg.regen) flash(msg.id); // (pas d'éclair pour un soin)
     // touché : petite gerbe de sang (pas pour un soin)
     const r = msg.regen ? null : remotes.get(msg.id);
     if (r && gore) {
@@ -280,6 +288,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         // lueur de nuit : seulement les personnages sculptés hors équipe
         // (ni halo d'équipe, ni halo sur les avatars réalistes)
         r.human.shirtMat.emissive.copy(r.baseColor).multiplyScalar(r.team >= 0 || r.human.isAvatar ? 0 : glow);
+      }
+      if (r.hitFx > 0) {
+        r.hitFx = Math.max(0, r.hitFx - frameDt * 7);
+        r.human.setHitFx?.(r.hitFx * r.hitFx * 1.4);
       }
       if (r.flashUntil && nowSec > r.flashUntil) {
         r.human.clearTint();

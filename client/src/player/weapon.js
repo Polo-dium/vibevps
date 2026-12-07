@@ -440,6 +440,41 @@ export function createWeapon(camera, scene, shootables, {
     }
   }
 
+  // FLASH DU TIR AU SOL (07/12/2026) : un disque additif chaud, devant les
+  // pieds, le temps d'une image ou deux — le sol « s'éclaire » au coup de
+  // feu sans vraie lumière (1 maillage réutilisé)
+  const gfMat = new THREE.MeshBasicMaterial({
+    map: (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })(),
+    color: 0xffb35c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const gf = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), gfMat);
+  gf.rotation.x = -Math.PI / 2;
+  gf.userData.noShadow = true;
+  gf.frustumCulled = false;
+  gf.visible = false;
+  scene.add(gf);
+  let gfT = 0;
+  const _gfd = new THREE.Vector3();
+  function groundFlash(muzzle) {
+    if (spec.melee || sil()) return;
+    camera.getWorldDirection(_gfd);
+    _gfd.y = 0;
+    _gfd.normalize();
+    const gy = getGroundY ? getGroundY() : muzzle.y - 1.5;
+    if (muzzle.y - gy > 3) return; // (en l'air : rien au sol)
+    gf.position.set(muzzle.x + _gfd.x * 1.1, gy + 0.04, muzzle.z + _gfd.z * 1.1);
+    gf.scale.setScalar((spec.pellets || spec.sniper || spec.headKill ? 5.2 : 3.8) * (0.85 + Math.random() * 0.3));
+    gfT = 0.07;
+  }
+
   // CANON QUI CHAUFFE (barrelHeat.js) : `barrelT` monte à chaque tir,
   // retombe seul ; le bout du canon rougit puis fume quand on lâche
   const heatFx = createBarrelHeat(scene);
@@ -935,6 +970,7 @@ export function createWeapon(camera, scene, shootables, {
     raycaster.far = spec.range;
     const muzzle = new THREE.Vector3();
     flash.getWorldPosition(muzzle);
+    groundFlash(muzzle);
 
     // --- Marteau : un grand coup devant soi, pas de munitions ---
     if (spec.melee) {
@@ -1180,6 +1216,7 @@ export function createWeapon(camera, scene, shootables, {
     }
 
     impacts.update(dt);
+    if (gfT > 0) { gfT -= dt; gf.visible = gfT > 0; gfMat.opacity = Math.max(0, gfT / 0.07) * (0.3 + 0.25 * (state.night ?? 0)); }
     // canon : refroidit (~10 s pour retomber), rougit, fume quand on a lâché
     barrelT = globalThis.__barrelT ?? Math.max(0, barrelT - dt * 0.1); // (?debug : chauffe imposée)
     heatFx.update(dt, state.weaponEquipped && !sil() ? barrelT : 0, sinceShot > 0.15, camera);

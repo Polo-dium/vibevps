@@ -326,6 +326,14 @@ export const audio = {
     tone(1100, 0.04, { type: 'square', gain: 0.12, at: d * 0.88 });
     noise(0.06, { type: 'highpass', freq: 1500, gain: 0.12, at: d * 0.9 });
   },
+  // Néon cassé : claquement de verre, grésillement électrique qui meurt
+  neonPop(vol = 1) {
+    if (!ctx) return;
+    noise(0.05, { type: 'highpass', freq: 3500, gain: 0.22 * vol });
+    noise(0.12, { type: 'bandpass', freq: 2400, q: 4, gain: 0.1 * vol, at: 0.03 });
+    tone(118, 0.35, { type: 'square', gain: 0.045 * vol, at: 0.02, slideTo: 60 });
+    tone(240, 0.12, { type: 'sawtooth', gain: 0.03 * vol, at: 0.12 });
+  },
   // Chargeur vide qui tombe au sol : choc sourd de tôle + petit rebond
   magDrop() {
     if (!ctx) return;

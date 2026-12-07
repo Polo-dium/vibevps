@@ -8,9 +8,14 @@ import { rainAmount } from '../world/weather.js';
 // paliers, elles restent des zones sombres. Aucun coût hors du shader.
 
 const wet = { value: 0 };
+// RONDS DE PLUIE dans les flaques (07/12/2026) : heure et force de l'averse
+const rippleT = { value: 0 }, rippleRain = { value: 0 };
+export const roadWetness = () => wet.value; // (gerbes d'eau des impacts : impacts.js)
 
 // Séchage : monte en ~30 s sous la pluie, sèche en ~4 min
 export function tickRoadWetness(dt) {
+  rippleT.value = (performance.now() / 1000) % 1000;
+  rippleRain.value = Math.min(1, rainAmount() * 1.4);
   if (globalThis.__forceWet != null) { wet.value = globalThis.__forceWet; return; } // (débogage)
   const target = rainAmount() > 0.05 ? 1 : 0;
   const rate = target > wet.value ? 1 / 30 : 1 / 240;
@@ -26,7 +31,8 @@ export function setRoadWetness(v) {
 }
 
 const NOISE = /* glsl */ `
-uniform float roadWet;
+uniform float roadWet, roadTime, roadRain;
+varying vec2 vRoadW;
 float roadHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float roadNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -39,6 +45,11 @@ float roadNoise(vec2 p) {
 export function roadShaderPatch(gutter) {
   return (shader) => {
     shader.uniforms.roadWet = wet;
+    shader.uniforms.roadTime = rippleT;
+    shader.uniforms.roadRain = rippleRain;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoadW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -52,8 +63,26 @@ float roadPuddle = 0.0;
   roadPuddle = smoothstep(th, th + 0.05, n);
   diffuseColor.rgb *= mix(1.0, 0.6, max(roadWet * 0.75, roadPuddle * 0.9));
 }
-#endif`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, roadPuddle));')
+#endif
+// Ronds de pluie : une goutte par cellule de ~45 cm, un anneau qui s'élargit
+float roadRipple = 0.0;
+vec2 roadRipDir = vec2(0.0);
+if (roadRain > 0.02 && roadPuddle > 0.02) {
+  vec2 rp = vRoadW * 2.2;
+  vec2 ci = floor(rp), cf = fract(rp) - 0.5;
+  float h = roadHash(ci);
+  float ph = fract(roadTime * (0.8 + 0.6 * h) + h * 7.0);
+  vec2 c = vec2(roadHash(ci + 1.3), roadHash(ci + 2.7)) * 0.36 - 0.18;
+  vec2 dv = cf - c;
+  float d = length(dv);
+  float ring = smoothstep(0.045, 0.0, abs(d - ph * 0.4)) * (1.0 - ph) * step(h, 0.15 + 0.8 * roadRain);
+  roadRipple = ring * roadPuddle;
+  roadRipDir = dv / max(d, 1e-3);
+  diffuseColor.rgb += roadRipple * 0.07;
+}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+normal = normalize(mix(normal, nonPerturbedNormal, roadPuddle));
+if (roadRipple > 0.0) normal = normalize(normal + (viewMatrix * vec4(roadRipDir.x, 0.0, roadRipDir.y, 0.0)).xyz * roadRipple * 0.5);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.26, roadWet * 0.8);
 roughnessFactor = mix(roughnessFactor, 0.03, roadPuddle);`)

@@ -1087,7 +1087,15 @@ async function boot() {
     // marche de rayon de `worldHit`, par pas de 1,5 m, passe à travers un
     // objet aussi mince) → le serveur décide s'il saute
     onBullet: (o, d, dist) => {
-      if (!ctx.inHiFi || !ctx.arenaFuts) return;
+      if (!ctx.inHiFi) return;
+      // néon frôlé : il grésille et s'éteint quelques secondes (arenaNeon.js)
+      const np = ctx.neonHit?.(o, d, dist);
+      if (np) {
+        weapon.fx.spawnImpact(np);
+        const dd = np.distanceTo(controls.position);
+        audio.neonPop?.(Math.max(0.15, 1 - dd / 60));
+      }
+      if (!ctx.arenaFuts) return;
       for (const b of ctx.arenaFuts.boxes) {
         let t0 = 0, t1 = dist + 0.3, ok = true;
         for (const [p, v, lo, hi] of [[o.x, d.x, b.minX, b.maxX], [o.y, d.y, b.minY, b.maxY], [o.z, d.z, b.minZ, b.maxZ]]) {
@@ -2436,6 +2444,17 @@ async function boot() {
   let wetToastAt = 0;
 
   let dropsAmt = 0; // gouttes sur l'objectif (voir la boucle)
+  // ONDE DE CHOC (post.js, rendu ciné) : explosion visible à l'écran et
+  // assez proche → l'image ondule autour d'elle (nades.js blast)
+  const _shk = new THREE.Vector3();
+  ctx.shockAt = (x, y, z) => {
+    _shk.set(x, y, z);
+    const d = _shk.distanceTo(camera.position);
+    if (d > 45) return;
+    _shk.project(camera);
+    if (_shk.z > 1 || Math.abs(_shk.x) > 1.3 || Math.abs(_shk.y) > 1.3) return;
+    post.shock(_shk.x * 0.5 + 0.5, _shk.y * 0.5 + 0.5, 1 - d / 45);
+  };
   let shadowFrame = false;
   // Temps PROCESSEUR d'une frame (JS + envoi des commandes au GPU), lissé :
   // affiché à côté des fps. 30 fps avec peu de ms = plafond du navigateur

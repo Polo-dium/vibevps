@@ -131,7 +131,12 @@ npm start          # serveur de prod (sert client/dist)
     `material.userData.shaderPatch` au palier Élevé.
   - `src/render/road.js` : chaussée et pavés qui se mouillent après l'averse
     partagée (`rainAmount`), flaques le long des caniveaux (miroirs au palier
-    Élevé, reflets rasants assombris = façades d'en face).
+    Élevé, reflets rasants assombris = façades d'en face). RONDS DE PLUIE
+    dans les flaques (`roadRipple` : une goutte par cellule de ~45 cm en
+    coordonnées MONDE `vRoadW`, anneau + normale inclinée), tant qu'il pleut
+    (`roadTime` / `roadRain` mis à jour par `tickRoadWetness`). `roadWetness()`
+    → impacts.js : balle sur un sol mouillé = GERBE D'EAU (gouttes claires
+    dans la réserve d'étincelles + bruine) au lieu des étincelles.
   - `src/world/pigeons.js` : pigeons sculptés en InstancedMesh (corps + 2
     ailes = 3 draw calls), deux volées recyclées vers les coins proches du
     joueur (places, terrasses), envol si on approche (`ctx.scareBirds`).
@@ -248,6 +253,13 @@ npm start          # serveur de prod (sert client/dist)
     l'invasion, public du concert (bras animés os par os, perf).
     Équipes : losange au-dessus de la tête + brassard aux deux bras
     (`setBand`, anneau posé sur l'os du bras) — plus aucune lueur sur le corps.
+    FLASH DE TOUCHE ET LISERÉ (07/12/2026) : chaque avatar a un patch de
+    shader d'instance (`|avfx`, uniforms `uHitFx` / `uRimFx`, termes émissifs
+    après `emissivemap_fragment`) : `setHitFx(k)` = éclair BLANC à chaque
+    `hp` reçu (remotes.js `r.hitFx`, retombe en ~0,15 s, rien sur un soin ;
+    les humains sculptés gardent la teinte rouge), `setRim(hex, k)` = liseré
+    de silhouette, posé par `setTeam` sur les ADVERSAIRES (équipe relative 0,
+    `RIM_FOE`, `RIM_K` 0,8) et repris au `swapIn`.
     Arène : couleurs RELATIVES (rouge = ennemi, bleu = allié, tout le monde
     rouge en mêlée), tir ami autorisé — un coéquipier tué coûte 1 élimination,
     1 point et la « quenelle du karma » (−50 PV, `aevt` `tk`).
@@ -406,6 +418,16 @@ npm start          # serveur de prod (sert client/dist)
     1 draw call, fond sombre cuit) et flaques de lumière au sol sous mâts,
     lampadaires et néons (`pools`, disques additifs fusionnés, 1 draw call).
     Dans l'arène `env.night` ≤ 0,25 : multiplier par 4 pour doser un effet.
+    NÉONS CASSABLES (07/12/2026, arenaNeon.js) : les tubes (`segs`) sont
+    testés contre chaque balle (`ctx.neonHit(o, d, dist)` appelé par
+    `onBullet` de main.js, distance segment ↔ segment < 20 cm) → point de
+    casse (`uBreak`, 8 au plus, horloge `U.uTime`) : cœurs (`coreMat`, patch
+    `neonBreak`) et halos (`additiveMaterial(…, breakable)`) grésillent,
+    s'éteignent ~6 s sur 1,5 m puis repartent en clignotant ; étincelles +
+    `audio.neonPop`. Local, rien sur le réseau. VAPEUR DES GRILLES : 8 bouches
+    d'égout placées loin des obstacles (`arenaBoxes`), grilles cuites en 1
+    maillage, volutes en UN nuage de points animé dans le shader (7 ou 14
+    par bouche selon le palier).
   - MANIEMENT « MW » (30/11/2026, demande de Polo : viser MW 2019) —
     `HANDLING` (weapon.js) porte aussi `adsT` (temps de mise à l'épaule),
     `so` (course → tir), `mob` (vitesse arme en main), `rh` / `drift` (recul
@@ -589,6 +611,9 @@ npm start          # serveur de prod (sert client/dist)
     on lâche la détente des volutes montent (UN nuage de 32 points en
     ShaderMaterial). Pas sur armes blanches, akimbo, bazooka, ni silencieux.
     `globalThis.__barrelT = 0.9` impose la chauffe (banc d'essai).
+    FLASH DU TIR AU SOL : `groundFlash` (weapon.js) — disque additif chaud
+    1,1 m devant, 0,07 s, plus grand pour pompe et fusils de précision, pas
+    au silencieux ni en l'air (1 maillage réutilisé).
     REFLET SUR L'OR : `goldSheen` (weapon.js) ajoute au camo `or` (métal) un
     éclat émissif qui balaie l'arme toutes les ~5 s (`GOLD_T`, coordonnées
     du modèle, patch `gunGraze` d'origine conservé).
@@ -856,6 +881,9 @@ npm start          # serveur de prod (sert client/dist)
     naissent, glissent, sèchent ; l'image est lue à travers = réfraction),
     `post.setDrops` piloté dans la boucle de main.js (`dropsAmt` : arène ou
     orage, s'accumule lentement, chassé au sprint, sec en voiture/traboule).
+    ONDE DE CHOC (même passe, Élevé) : `post.shock(u, v, k)` ← `ctx.shockAt
+    (x, y, z)` (main.js : projection écran, < 45 m) ← `blast` de nades.js
+    (grenades, mortier, fûts) — anneau qui s'élargit en 0,55 s.
     HUD « tactique » : bloc en fin de
     `ui/styles.css` ; `ui.setCompass(yaw)`, `ui.contact(dx, dz, yaw)`
     (direction du tireur, champ `by` du message `hp`).

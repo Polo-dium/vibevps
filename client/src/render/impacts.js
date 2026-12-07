@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roadWetness } from './road.js';
 
 // IMPACTS DE BALLES — tout le spectacle d'un tir qui touche le décor, en
 // TROIS draw calls quel que soit le nombre de balles :
@@ -123,6 +124,18 @@ export function createImpacts(scene) {
   function spawn(point, normal = null, kind = 'mur') {
     const n = normal ?? _n.set(0, 1, 0);
     const metal = kind === 'metal';
+    // SOL MOUILLÉ : gerbe d'eau (gouttes claires qui retombent + bruine)
+    // au lieu des étincelles et de la poussière ; le trou reste
+    if (normal && !metal && n.y > 0.75 && roadWetness() > 0.4) {
+      for (let i = 0; i < 9; i++) {
+        const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.2;
+        emit(sparks, point.x, point.y + 0.02, point.z, Math.cos(a) * r, 2.6 + Math.random() * 2.2, Math.sin(a) * r,
+          0.3 + Math.random() * 0.25, 0.42, 0.52, 0.6);
+      }
+      emit(dust, point.x, point.y + 0.08, point.z, 0, 0.5, 0, 0.45, 0.78, 0.83, 0.88);
+      addHole(point, n, false);
+      return;
+    }
     const count = normal ? (metal ? 11 : 5) : 4;
     for (let i = 0; i < count; i++) {
       // gerbe dans le demi-espace de la normale
@@ -145,7 +158,10 @@ export function createImpacts(scene) {
           0.55 + Math.random() * 0.35, tone, tone * 0.96, tone * 0.9);
       }
     }
-    // Trou plaqué sur la surface (roulis et taille au hasard)
+    addHole(point, n, metal);
+  }
+  // Trou plaqué sur la surface (roulis et taille au hasard)
+  function addHole(point, n, metal) {
     const size = (metal ? 0.11 : 0.17) * (0.8 + Math.random() * 0.5);
     _q.setFromUnitVectors(Z, n);
     _q2.setFromAxisAngle(Z, Math.random() * Math.PI * 2);

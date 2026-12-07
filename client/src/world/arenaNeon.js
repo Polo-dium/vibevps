@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ARENA, CANS, WALKS, MASTS } from '../../../shared/arena-layout.js';
+import { ARENA, CANS, WALKS, MASTS, arenaBoxes } from '../../../shared/arena-layout.js';
 import { makeRand } from './layout.js';
 import { detail } from '../render/detail.js';
 
@@ -42,6 +42,32 @@ const U = {
 
 const FOG_GLSL = /* glsl */`
   float arenaFog(float d) { float k = uFog * d; return exp(-k * k); }
+`;
+
+// NÉONS CASSABLES (07/12/2026) : une balle qui frôle un tube y laisse un
+// « point de casse » (8 au plus, recyclés) — le tube grésille, s'éteint sur
+// ~1,5 m pendant 6 s puis se rallume en clignotant. Tout se joue dans le
+// shader des cœurs et des halos (positions MONDE), rien ne passe au réseau.
+const BREAKS = 8;
+const uBreak = { value: Array.from({ length: BREAKS }, () => new THREE.Vector4(0, -999, 0, -99)) };
+const BREAK_GLSL = /* glsl */`
+  uniform vec4 uBreak[${BREAKS}];
+  float neonAlive(vec3 p, float now) {
+    float k = 1.0;
+    for (int i = 0; i < ${BREAKS}; i++) {
+      vec4 b = uBreak[i];
+      float dt = now - b.w;
+      if (dt < 0.0 || dt > 7.0) continue;
+      float r = distance(p, b.xyz);
+      if (r > 1.7) continue;
+      float f;
+      if (dt < 0.45) f = step(0.45, fract(sin(floor(dt * 40.0) * 12.9898) * 43758.5)); // grésille
+      else if (dt < 6.2) f = 0.03;                                                     // éteint
+      else f = step(0.4, fract(sin(floor(dt * 30.0) * 78.233) * 43758.5));             // repart
+      k = min(k, mix(f, 1.0, smoothstep(1.2, 1.7, r)));
+    }
+    return k;
+  }
 `;
 
 // --- Textures ---------------------------------------------------------------
@@ -111,25 +137,28 @@ function noiseTexture(seed) {
 // --- Matériaux ----------------------------------------------------------------
 // Additif simple (halos, lavis sur les murs, flaques) : couleur de sommet ×
 // texture, fondu dans la brume de l'arène
-function additiveMaterial(map, gain = 1) {
+function additiveMaterial(map, gain = 1, breakable = false) {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, uTime: U.uTime, uFog: U.uFog, uGain: U.uGain, uLocal: { value: gain } },
+    uniforms: { map: { value: map }, uTime: U.uTime, uFog: U.uFog, uGain: U.uGain, uLocal: { value: gain }, uBreak },
     vertexShader: /* glsl */`
       attribute vec3 color;
-      varying vec2 vUv; varying vec3 vCol; varying float vDist;
+      varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
       void main() {
         vUv = uv; vCol = color;
         vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWp = wp.xyz;
         vDist = distance(wp.xyz, cameraPosition);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D map; uniform float uGain, uLocal, uFog;
-      varying vec2 vUv; varying vec3 vCol; varying float vDist;
+      uniform sampler2D map; uniform float uGain, uLocal, uFog, uTime;
+      varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
       ${FOG_GLSL}
+      ${breakable ? BREAK_GLSL : ''}
       void main() {
         float a = texture2D(map, vUv).r;
         a *= smoothstep(0.6, 5.0, vDist); // (de tout près, un halo n'est qu'un aplat)
+        ${breakable ? 'a *= neonAlive(vWp, uTime);' : ''}
         gl_FragColor = vec4(vCol * a * uGain * uLocal * arenaFog(vDist), 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -223,7 +252,9 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
   };
 
   // Tube de A à B (épaisseur th), cœur HDR d'intensité k
+  const segs = []; // tubes [ax, ay, az, bx, by, bz] (repère du groupe) : néons cassables
   const tube = (ax, ay, az, bx, by, bz, col, k = 3.2, th = 0.07) => {
+    segs.push([ax, ay, az, bx, by, bz]);
     _a.set(ax, ay, az); _b.set(bx, by, bz);
     _d.subVectors(_b, _a);
     const len = _d.length();
@@ -420,8 +451,56 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
 
   // Cœurs des tubes : opaques, couleurs HDR, pris dans la brume du jeu
   const coreMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  coreMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uBreak = uBreak;
+    sh.uniforms.uTime = U.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vNeonW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNeonW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vNeonW;\nuniform float uTime;\n${BREAK_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= max(0.06, neonAlive(vNeonW, uTime));');
+  };
+  coreMat.customProgramCacheKey = () => 'neonBreak';
   add(new THREE.Mesh(mergeGeometries(cores), coreMat), 'neon-tubes').renderOrder = 0;
-  add(new THREE.Mesh(mergeGeometries(halos), additiveMaterial(halo, 1)), 'neon-halos');
+  add(new THREE.Mesh(mergeGeometries(halos), additiveMaterial(halo, 1, true)), 'neon-halos');
+  // Balle qui frôle un tube (main.js onBullet) : point de casse, renvoie le
+  // point touché (monde) ou null. Distance segment de tir ↔ segment de tube.
+  let segW = null, nextBreak = 0;
+  const _p = new THREE.Vector3(), _q2 = new THREE.Vector3();
+  ctx.neonHit = (o, d, dist) => {
+    if (!segW) {
+      group.updateWorldMatrix(true, false);
+      segW = segs.map(([ax, ay, az, bx, by, bz]) => {
+        const a = new THREE.Vector3(ax, ay, az).applyMatrix4(group.matrixWorld);
+        const b = new THREE.Vector3(bx, by, bz).applyMatrix4(group.matrixWorld);
+        return [a, b.sub(a)]; // origine, vecteur
+      });
+    }
+    let best = null, bestT = Infinity;
+    for (const [a, v] of segW) {
+      // plus courte distance entre o + d·s (0..dist) et a + v·t (0..1)
+      const w0x = o.x - a.x, w0y = o.y - a.y, w0z = o.z - a.z;
+      const bb = d.x * v.x + d.y * v.y + d.z * v.z, cc = v.x * v.x + v.y * v.y + v.z * v.z;
+      const dd = d.x * w0x + d.y * w0y + d.z * w0z, ee = v.x * w0x + v.y * w0y + v.z * w0z;
+      const den = cc - bb * bb;
+      let sN = den > 1e-6 ? (bb * ee - cc * dd) / den : 0;
+      sN = Math.max(0, Math.min(dist, sN));
+      let t = (ee + bb * sN) / cc;
+      t = Math.max(0, Math.min(1, t));
+      sN = Math.max(0, Math.min(dist, -(dd - bb * t)));
+      _p.set(o.x + d.x * sN, o.y + d.y * sN, o.z + d.z * sN);
+      _q2.set(a.x + v.x * t, a.y + v.y * t, a.z + v.z * t);
+      if (_p.distanceToSquared(_q2) < 0.2 * 0.2 && sN < bestT) { bestT = sN; best = _q2.clone(); }
+    }
+    if (!best) return null;
+    // (un point déjà cassé tout près : on ne relance pas le compte à rebours)
+    const now = U.uTime.value;
+    if (uBreak.value.some((b) => now - b.w < 6 && b.distanceTo(new THREE.Vector4(best.x, best.y, best.z, b.w)) < 1)) return null;
+    uBreak.value[nextBreak].set(best.x, best.y, best.z, now);
+    nextBreak = (nextBreak + 1) % BREAKS;
+    return best;
+  };
   // (palier Bas : pas de faisceaux — grandes surfaces additives à l'écran)
   if (detail.level !== 'bas') add(new THREE.Mesh(mergeGeometries(shafts), shaftMaterial()), 'faisceaux');
 
@@ -566,6 +645,87 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
       // demi-hauteur d'écran en pixels / tan(fov/2)
       const fov = (cam?.fov ?? 75) * Math.PI / 360;
       mat.uniforms.uPx.value = (H / 2) / Math.tan(fov);
+    });
+  }
+
+  // VAPEUR DES GRILLES (07/12/2026) : bouches d'égout fumantes au sol de
+  // la dalle — grilles cuites en 1 maillage, volutes en UN nuage de points
+  // animé tout entier dans le shader (aucun calcul par image côté JS)
+  {
+    const vr = makeRand(1312);
+    const obst = arenaBoxes().filter((b) => b.y0 < 2);
+    const vents = [];
+    for (let tries = 0; tries < 400 && vents.length < 8; tries++) {
+      const x = (vr() - 0.5) * (ARENA.PAD_W - 12), z = (vr() - 0.5) * (ARENA.PAD_D - 8);
+      const clear = obst.every((b) => x < b.x0 - 2.5 || x > b.x1 + 2.5 || z < b.z0 - 2.5 || z > b.z1 + 2.5);
+      if (clear && vents.every(([vx, vz]) => Math.hypot(vx - x, vz - z) > 14)) vents.push([x, z]);
+    }
+    // grilles : fonte sombre à barreaux (texture canvas)
+    const gc = document.createElement('canvas');
+    gc.width = 64; gc.height = 48;
+    const gg = gc.getContext('2d');
+    gg.fillStyle = '#060708'; gg.fillRect(0, 0, 64, 48);
+    gg.fillStyle = '#3a3d40';
+    gg.fillRect(0, 0, 64, 4); gg.fillRect(0, 44, 64, 4); gg.fillRect(0, 0, 4, 48); gg.fillRect(60, 0, 4, 48);
+    for (let x = 9; x < 60; x += 7) gg.fillRect(x, 4, 3, 40);
+    const gt = new THREE.CanvasTexture(gc);
+    gt.colorSpace = THREE.SRGBColorSpace;
+    const grates = vents.map(([x, z]) => {
+      const g = new THREE.PlaneGeometry(1.3, 0.95);
+      g.rotateX(-Math.PI / 2);
+      g.translate(x, GROUND + 0.1, z);
+      return g;
+    });
+    if (grates.length) add(new THREE.Mesh(mergeGeometries(grates), new THREE.MeshLambertMaterial({ map: gt })), 'grilles').renderOrder = 0;
+    const per = detail.level === 'bas' ? 7 : 14;
+    const n = vents.length * per;
+    const pos = new Float32Array(n * 3), seed = new Float32Array(n * 2);
+    vents.forEach(([x, z], v) => {
+      for (let i = 0; i < per; i++) {
+        const k = v * per + i;
+        pos[k * 3] = x; pos[k * 3 + 1] = GROUND + 0.1; pos[k * 3 + 2] = z;
+        seed[k * 2] = i / per + vr() * 0.05; seed[k * 2 + 1] = vr() * 6.28;
+      }
+    });
+    const vg = new THREE.BufferGeometry();
+    vg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    vg.setAttribute('aSeed', new THREE.BufferAttribute(seed, 2));
+    const uPx = { value: 800 };
+    const vm = new THREE.ShaderMaterial({
+      uniforms: { uTime: U.uTime, uFog: U.uFog, uGain: U.uGain, uPx },
+      vertexShader: /* glsl */`
+        attribute vec2 aSeed; uniform float uTime, uPx; varying float vA; varying float vDist;
+        void main() {
+          float ph = fract(uTime * 0.22 + aSeed.x);
+          vec3 p = position;
+          p.y += ph * 3.4;
+          p.x += sin(aSeed.y + ph * 3.0) * ph * 0.7 + ph * 0.5; // dérive (vent d'orage)
+          p.z += cos(aSeed.y * 1.7 + ph * 2.0) * ph * 0.6;
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vDist = distance(wp.xyz, cameraPosition);
+          vA = sin(ph * 3.14159) * (1.0 - ph * 0.6);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+          gl_PointSize = clamp((0.5 + 1.9 * ph) * uPx / max(0.5, vDist), 1.0, 220.0);
+        }`,
+      fragmentShader: /* glsl */`
+        uniform float uFog, uGain; varying float vA; varying float vDist;
+        ${FOG_GLSL}
+        void main() {
+          vec2 c = gl_PointCoord - 0.5;
+          float d = clamp(1.0 - dot(c, c) * 4.0, 0.0, 1.0);
+          float a = d * d * vA * 0.16 * smoothstep(0.8, 3.0, vDist) * arenaFog(vDist) * min(uGain, 1.6);
+          if (a < 0.003) discard;
+          gl_FragColor = vec4(vec3(0.62, 0.74, 0.8), a);
+        }`,
+      transparent: true, depthWrite: false,
+    });
+    const vp = new THREE.Points(vg, vm);
+    vp.frustumCulled = false;
+    if (n) add(vp, 'vapeur');
+    ctx.updatables.push(() => {
+      if (!ctx.inHiFi) return;
+      const H = ctx.renderer?.domElement?.height ?? window.innerHeight;
+      uPx.value = (H / 2) / Math.tan(((ctx.camera?.fov ?? 75) * Math.PI) / 360);
     });
   }
 

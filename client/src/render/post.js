@@ -40,6 +40,9 @@ const GradeShader = {
     fringe: { value: 0.003 },
     barrel: { value: 0.03 },
     drops: { value: 0 },
+    shockC: { value: new THREE.Vector2(0.5, 0.5) },
+    shockT: { value: 1 },
+    shockK: { value: 0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -50,7 +53,8 @@ const GradeShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     uniform float contrast, saturation, vignette, night, sharpness;
-    uniform float time, storm, arena, grain, fringe, barrel, drops;
+    uniform float time, storm, arena, grain, fringe, barrel, drops, shockT, shockK;
+    uniform vec2 shockC;
     uniform vec2 texel;
     varying vec2 vUv;
     float filmHash(vec2 p) {
@@ -93,6 +97,14 @@ const GradeShader = {
       vec2 dc = vUv - 0.5;
       float r2 = dot(dc, dc);
       vec2 vUv = 0.5 + dc * (1.0 - barrel * (0.5 - r2) * 2.0) - drop.xy * 0.035;
+      // ONDE DE CHOC d'une explosion proche : un anneau qui s'élargit et
+      // déplace l'image vers l'extérieur
+      if (shockK > 0.0 && shockT < 1.0) {
+        vec2 sv = (vUv0 - shockC) * vec2(texel.y / texel.x, 1.0);
+        float sr = length(sv);
+        float sb = clamp((sr - shockT * 0.75) / 0.045, -5.0, 5.0);
+        vUv -= normalize(sv + 1e-5) / vec2(texel.y / texel.x, 1.0) * exp(-sb * sb) * (1.0 - shockT) * shockK * 0.03;
+      }
       // Netteté adaptative : le poids négatif des voisins est modulé par
       // le contraste local (fort dans les zones plates, faible sur les
       // arêtes déjà dures — pas de liseré blanc autour des silhouettes)
@@ -165,6 +177,7 @@ export function createPost(renderer, scene, camera) {
 
   let enabled = false;
   let arenaOn = false;
+  let shockAt = -1e9;
   const api = {
     get enabled() { return enabled; },
     setEnabled(on) { enabled = on; },
@@ -203,8 +216,16 @@ export function createPost(renderer, scene, camera) {
       grade.uniforms.night.value = 0.6;
       grade.uniforms.vignette.value = 0.36;
     },
+    // Onde de choc : centre à l'écran (0..1), force 0..1 (selon la distance)
+    shock(u, v, k) {
+      if (!enabled || k <= 0.02) return;
+      grade.uniforms.shockC.value.set(u, v);
+      grade.uniforms.shockK.value = Math.min(1, k);
+      shockAt = performance.now();
+    },
     render() {
       grade.uniforms.time.value = (performance.now() / 1000) % 600;
+      grade.uniforms.shockT.value = Math.min(1, (performance.now() - shockAt) / 550);
       if (enabled) composer.render();
       else renderer.render(scene, camera);
     },

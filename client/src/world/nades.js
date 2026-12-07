@@ -136,6 +136,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
   function blast(p) {
     const [x, y, z] = p;
     const gy = Math.max(0.3, y);
+    ctx.shockAt?.(x, gy + 0.6, z); // onde de choc à l'écran (rendu ciné)
     addPart(sprite(0xfff1c4, true), x, gy + 0.6, z, 0.22, 'flash', { s0: 3, s1: 15, op: 1 });
     for (let i = 0; i < 6; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * 1.3;

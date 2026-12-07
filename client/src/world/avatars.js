@@ -173,6 +173,26 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     tintable.push(...[].concat(o.material));
     meshes.push(o);
   });
+  // FLASH DE TOUCHE (blanc, bref) et LISERÉ de silhouette (ennemis de
+  // l'arène, néon rouge dans la brume) : termes émissifs ajoutés au shader
+  // de l'instance, pilotés par uniforms — aucune recompilation en jeu
+  const fxHit = { value: 0 }, fxRim = { value: new THREE.Color(0, 0, 0) };
+  for (const m of tintable) {
+    const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+    m.onBeforeCompile = (sh, r) => {
+      prev?.call(m, sh, r);
+      sh.uniforms.uHitFx = fxHit;
+      sh.uniforms.uRimFx = fxRim;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uHitFx;\nuniform vec3 uRimFx;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            float fxr = clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
+            totalEmissiveRadiance += vec3(uHitFx) + uRimFx * fxr * fxr * fxr;
+          }`);
+    };
+    m.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|avfx`;
+  }
   const mixer = new THREE.AnimationMixer(model);
   const act = {};
   for (const c of clips) act[c.name] = mixer.clipAction(c);
@@ -652,6 +672,10 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       },
     },
     clearTint() { for (const m of tintable) m.color.setHex(0xffffff); },
+    // flash blanc de touche (0..1, remotes.js le fait retomber)
+    setHitFx(k) { fxHit.value = k; },
+    // liseré de silhouette (null = aucun)
+    setRim(hex, k = 1) { if (hex == null) fxRim.value.setRGB(0, 0, 0); else fxRim.value.setHex(hex).multiplyScalar(k); },
     isAvatar: true,
   };
 }
