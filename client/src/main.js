@@ -219,6 +219,13 @@ async function boot() {
     horizon: new THREE.Color(0xd2bc98), fog: new THREE.Color(0x8a9199),
     hemiSky: new THREE.Color(0x9aa6b4), sun: new THREE.Color(0xffd9a8),
   };
+  // NUIT NÉON de l'arène (voir updateEnvironment) : nuit bleu pétrole
+  const ARENA_NIGHT = {
+    top: new THREE.Color(0x03060c), mid: new THREE.Color(0x0a1724),
+    horizon: new THREE.Color(0x173244), fog: new THREE.Color(0x10212d),
+    hemiSky: new THREE.Color(0x6f9ccc), hemiGround: new THREE.Color(0x4a3e36),
+    key: new THREE.Color(0x9fd2ff),
+  };
   const _stormColor = new THREE.Color();
   let storm = 0;
   let lastBoltSlot = -1;
@@ -531,6 +538,7 @@ async function boot() {
   // selon la phase du cycle. Appelée à chaque frame : uniquement des lerps.
   const _envColor = new THREE.Color();
   const _lightDir = new THREE.Vector3(0, 1, 0);
+  const ARENA_KEY_DIR = new THREE.Vector3(-0.42, 0.86, -0.3).normalize();
   function updateEnvironment() {
     const ang = envPhase() * Math.PI * 2; // 0 = aube, π/2 = midi
     const elev = Math.sin(ang);
@@ -636,12 +644,38 @@ async function boot() {
     // ARÈNE : projecteurs de stade. La nuit sous l'orage, on n'y voyait plus
     // ni les conteneurs ni les adversaires — plancher de lumière (ciel froid
     // + direction), sans vraie lampe ajoutée ; le ciel, lui, reste nocturne.
+    // NUIT NÉON (07/12/2026, demande de Polo : le rendu des shooters
+    // « Unreal » de la référence) : quelle que soit l'heure en ville, l'arène
+    // vit de nuit — ciel et brume bleu pétrole, lumière froide venue d'en
+    // haut (les projecteurs de toit), rebond assez fort pour garder les
+    // adversaires lisibles. Tubes, faisceaux, brume et braises :
+    // world/arenaNeon.js. env.night/daylight NE changent PAS (ils pilotent la
+    // ville, les invasions, les marchés…) : seules les couleurs sont forcées.
     if (ctx.inHiFi) {
-      const k = 1 - daylight;
-      hemi.intensity = Math.max(hemi.intensity, HEMI_DAY * 0.95);
-      hemi.color.lerp(_stormColor.set(0xb4c2dc), 0.75 * k);
-      sun.intensity = Math.max(sun.intensity, SUN_MAX * 0.55);
-      sun.color.lerp(_stormColor.set(0xdfe8ff), 0.6 * k);
+      const f = env.flash ?? 0;
+      u.topColor.value.copy(ARENA_NIGHT.top);
+      u.midColor.value.copy(ARENA_NIGHT.mid);
+      u.horizonColor.value.copy(ARENA_NIGHT.horizon);
+      u.starAmount.value = 0;
+      u.dayAmount.value = 0;
+      scene.fog.color.copy(ARENA_NIGHT.fog);
+      if (f > 0.01) {
+        _stormColor.setRGB(0.62, 0.78, 1);
+        u.topColor.value.lerp(_stormColor, f * 0.5);
+        u.midColor.value.lerp(_stormColor, f * 0.6);
+        scene.fog.color.lerp(_stormColor, f * 0.35);
+      }
+      scene.background.copy(scene.fog.color);
+      hemi.color.copy(ARENA_NIGHT.hemiSky);
+      hemi.groundColor.copy(ARENA_NIGHT.hemiGround);
+      hemi.intensity = HEMI_DAY * 0.62 + 2.4 * f;
+      sun.color.copy(ARENA_NIGHT.key);
+      sun.intensity = SUN_MAX * 0.62;
+      renderer.toneMappingExposure = 1.2;
+      // (monde procédural : brume linéaire — resserrée de même)
+      if (scene.fog.isFog) { scene.fog.near = 6; scene.fog.far = 170; }
+    } else if (scene.fog.isFog && scene.fog.far === 170) {
+      scene.fog.near = 130; scene.fog.far = 540;
     }
     if (shadowsEnabled) sun.castShadow = daylight > 0.04 || Boolean(ctx.inHiFi);
     fill.intensity = FILL_MAX * daylight + 0.1 * env.night;
@@ -649,15 +683,17 @@ async function boot() {
 
     // La lumière vient du soleil le jour, de la lune la nuit. La lune suit
     // exactement l'orbite opposée au lieu d'utiliser une direction fixe.
-    if (elev >= 0.02) _lightDir.copy(env.sunDir);
+    if (ctx.inHiFi) _lightDir.copy(ARENA_KEY_DIR); // projecteurs de toit (nord-ouest, haut)
+    else if (elev >= 0.02) _lightDir.copy(env.sunDir);
     else _lightDir.copy(env.sunDir).multiplyScalar(-1);
     env.lightDir = _lightDir;
-    envMap.update(u.topColor.value, u.horizonColor.value, _lightDir, daylight);
+    envMap.update(u.topColor.value, u.horizonColor.value, _lightDir, ctx.inHiFi ? 0.15 : daylight);
     // Halo du soleil dans la brume, plus marqué au ras de l'horizon (aube,
     // crépuscule) où l'on regarde à travers le plus d'air
-    setAtmosphere(env.sunDir, u.sunTint.value, daylight * (0.75 + 0.5 * dusk));
+    setAtmosphere(env.sunDir, u.sunTint.value, ctx.inHiFi ? 0 : daylight * (0.75 + 0.5 * dusk));
     post.setNight(env.night);
     post.setStorm(storm);
+    post.setArena(ctx.inHiFi ? 1 : 0);
 
     // Astres visibles : orbite centrée sur Lyon et assez large pour que les
     // levers/couchers aient lieu AU-DELÀ des limites jouables. Avant, les
@@ -674,14 +710,14 @@ async function boot() {
     const eye = ctx.playerPos();
     sunMesh.position.copy(eye).addScaledVector(env.sunDir, astroRadius);
     sunMesh.scale.setScalar(astroScale);
-    sunMesh.visible = elev > -0.12;
+    sunMesh.visible = elev > -0.12 && !ctx.inHiFi;
     halo.position.copy(sunMesh.position);
     halo.scale.setScalar(220 * astroScale);
     halo.material.opacity = Math.max(0, Math.min(1, elev * 3 + 0.25));
     halo.visible = sunMesh.visible;
     moonMesh.position.copy(eye).addScaledVector(env.sunDir, -astroRadius);
     moonMesh.scale.setScalar(astroScale * 1.5);
-    moonMesh.visible = elev < 0.1;
+    moonMesh.visible = elev < 0.1 && !ctx.inHiFi;
     moonHalo.position.copy(moonMesh.position);
     moonHalo.scale.setScalar(120 * astroScale);
     moonHalo.material.opacity = THREE.MathUtils.clamp(-elev * 2 + 0.25, 0.18, 0.48);

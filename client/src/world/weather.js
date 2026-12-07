@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ARENA_FOG } from './arenaNeon.js';
 import { currentSeason } from './seasons.js';
 
 // Pluie lyonnaise partagée 🌧 : les averses sont calées sur Date.now(),
@@ -141,7 +142,8 @@ export function createWeather(ctx, { audio, camera } = {}) {
     // toutes, sinon la pluie verrouille la brume d'un ancien palier.
     if (ctx.scene.fog?.isFogExp2) {
       const base = ctx.fogBaseDensity ?? (baseFog ??= ctx.scene.fog.density);
-      ctx.scene.fog.density = base * (1 + amount * 1.4);
+      // arène : brume épaisse de la nuit néon (world/arenaNeon.js)
+      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG : base * (1 + amount * 1.4);
     }
     for (const c of clouds) {
       c.sp.material.opacity = amount * 0.6;

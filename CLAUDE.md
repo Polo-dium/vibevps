@@ -355,8 +355,23 @@ npm start          # serveur de prod (sert client/dist)
     l'instantané `arena`, `aevt` `med`, message `hp` avec `regen`) ; les bots
     sous 45 PV vont en chercher une (sauf en facile). Bases peintes au sol en
     modes par équipes (bleu = la sienne). Lumière : dans l'arène
-    (`ctx.inHiFi`), `daylight` ne descend jamais sous 0,75 (jour couvert) +
-    plancher « projecteurs » dans `updateEnvironment`.
+    (`ctx.inHiFi`), `daylight` ne descend jamais sous 0,75 (env.night ≤ 0,25,
+    ce qui pilote la ville, les invasions…) MAIS les couleurs sont forcées en
+    NUIT NÉON (07/12/2026, demande de Polo : viser le rendu d'un shooter
+    Unreal vu sur X) : `ARENA_NIGHT` + `ARENA_KEY_DIR` dans `updateEnvironment`
+    (ciel/brume bleu pétrole, clé froide venue d'en haut, astres masqués),
+    brume `ARENA_FOG` (FogExp2 0,0105, posée par weather.js), `post.setArena`
+    (bloom large seuil 0,82, étalonnage sarcelle/ambre). Décor lumineux :
+    `world/arenaNeon.js` (`dressArenaNeon`, appelé à la fin de
+    `buildBellecourArena` avec les façades `runs`) — tubes cyan en couleurs
+    HDR (bandeaux de rez-de-chaussée, corniches, mitoyens, arêtes hautes des
+    piles de conteneurs, dessous des passerelles), halos additifs (lueur sans
+    bloom), faisceaux « volumiques » (projecteurs de toit + mâts au sodium,
+    cônes ouverts, `along` 0 → 1 : TOUJOURS clamper avant un `pow`, un NaN
+    dans la cible HDR noircit tout l'écran via le bloom), bancs de brume
+    instanciés, braises/poussières en Points animés dans le shader : ~6 draw
+    calls. Palier Bas : ni brume ni la moitié des braises ; hors Élevé les
+    additifs sont × 1,4 (pas de bloom).
     Passerelles et escaliers (`WALKS`, `STAIRS` dans arena-layout.js) :
     dalles minces à hauteur de toit de conteneur + marches de 53 cm
     (≤ `STEP_UP`), dans `arenaBoxes()` — la grille des bots ignore les boîtes

@@ -9,6 +9,7 @@ import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch } from '../render/road.js';
 import { enhanceScene } from '../render/enhance.js';
 import { detail } from '../render/detail.js';
+import { dressArenaNeon } from './arenaNeon.js';
 import {
   ARENA, CANS, CRATES, WALKS, STAIRS, WALK_W, WALK_T, STEP_D, STEP_H, STEP_W, JERSEYS, HAZARDS, BARRELS, PALLETS, CONES, FORKLIFTS, MASTS, TREES,
   CONSOLE, FUTS, FUT, arenaBoxes,
@@ -204,6 +205,7 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   const TINTS = [0xefe4cf, 0xe6d6ba, 0xdccbb0, 0xeddccb, 0xd8c6a6, 0xe9d7c1, 0xe2cfb6];
   const ZINC = [0x5d6875, 0x66717d, 0x56616e];
   const roofQuads = []; // pans de zinc : [a, b, c, d, couleur]
+  const runs = [];      // façades (bandeaux néon : arenaNeon.js)
 
   // Une rangée d'immeubles le long d'un côté. (ox, oz) = départ de la ligne
   // de façade, (dx, dz) = sens de marche, (nx, nz) = normale vers la place.
@@ -220,6 +222,7 @@ export function buildBellecourArena(ctx, group, OFFSET) {
       const bx = ox + dx * (t + w), bz = oz + dz * (t + w);
       const cols = Math.max(1, Math.round(w / FLOOR_M));
       wallQuad(ax, az, bx, bz, 0, h, nx, nz, 0, cols, 0, floors);
+      runs.push({ ax, az, bx, bz, h, nx, nz });
       // Pignons (murs mitoyens aveugles) : visibles au-dessus du voisin
       const yTop = h + ROOF_RISE;
       for (const [px, pz, sgn] of [[ax, az, -1], [bx, bz, 1]]) {
@@ -297,10 +300,10 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     wallMat.userData.shaderPatchKey = 'facade';
     wallMat.onBeforeCompile = facadeShaderPatch;
     wallMat.customProgramCacheKey = () => 'facade';
-    // Sous l'orage, des fenêtres s'allument même en plein jour
+    // Nuit néon (arenaNeon.js) : les fenêtres sont allumées en permanence
     ctx.updatables.push(() => {
       if (!ctx.inHiFi) return;
-      wallMat.emissiveIntensity = Math.max(0.22, Math.max(0, (ctx.env?.night ?? 0) * 1.1 - 0.1) * 0.8);
+      wallMat.emissiveIntensity = 0.85;
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(wall.p, 3));
@@ -343,7 +346,6 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   }
   const glows = [];
   const globes = [];
-  let beamMat = null;
   for (const sz of [-halfD + 9.5, halfD - 9.5]) {
     for (let x = -halfW + 14; x <= halfW - 14; x += 22) {
       put(cyl(0.5, 0.62, 0.5, 8, 0x30353c), x, 0.25, sz);
@@ -550,44 +552,18 @@ export function buildBellecourArena(ctx, group, OFFSET) {
         .applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.35, toward, 0, 'YXZ')))
         .translate(hx + Math.sin(toward) * 0.16, 13.02, hz + Math.cos(toward) * 0.16));
     }
-    const glow = makeGlowSprite(0xffe2b4, 9, 0.5);
+    const glow = makeGlowSprite(0xffa04a, 10, 0.75); // sodium
     glow.position.set(mx + Math.sin(toward) * 0.5, 13, mz + Math.cos(toward) * 0.5);
     glow.userData.noShadow = true;
     group.add(glow);
     glows.push(glow);
   }
 
-  // Faisceaux des mâts dans la pluie : un cône additif par mât, fondu vers
-  // le bas (couleurs de sommets), tous fusionnés → 1 draw call
-  {
-    const cones = MASTS.map(([mx, mz]) => {
-      const toward = Math.atan2(-mx, -mz);
-      const g = new THREE.CylinderGeometry(0.35, 6.2, 12.6, 14, 1, true);
-      const col = new Float32Array(g.attributes.position.count * 3);
-      for (let i = 0; i < g.attributes.position.count; i++) {
-        const k = (g.attributes.position.getY(i) + 6.3) / 12.6; // 0 en bas, 1 en haut
-        col[i * 3] = k * k; col[i * 3 + 1] = k * k * 0.93; col[i * 3 + 2] = k * k * 0.78;
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.deleteAttribute('normal'); g.deleteAttribute('uv');
-      // légèrement penché vers le centre du dépôt
-      g.rotateX(0.22);
-      g.rotateY(toward);
-      g.translate(mx + Math.sin(toward) * 1.8, 6.6, mz + Math.cos(toward) * 1.8);
-      return g;
-    });
-    const beams = new THREE.Mesh(mergeGeometries(cones), new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.085, blending: THREE.AdditiveBlending,
-      depthWrite: false, side: THREE.DoubleSide, fog: false,
-    }));
-    beams.userData.noShadow = true;
-    group.add(beams);
-    beamMat = beams.material;
-  }
+  // (faisceaux des mâts : cônes « volumiques » au sodium, world/arenaNeon.js)
 
   // Globes et projecteurs : émissifs (hors cuisson), fusionnés → 2 draw calls
-  const globeMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0 });
-  for (const [geos, mat] of [[globes, globeMat], [lampHeads, new THREE.MeshBasicMaterial({ color: 0xfff1d6 })]]) {
+  const globeMat = new THREE.MeshBasicMaterial({ color: 0xffb060 });
+  for (const [geos, mat] of [[globes, globeMat], [lampHeads, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.7, 0.6) })]]) {
     const m = new THREE.Mesh(mergeGeometries(geos), mat);
     m.userData.noShadow = true;
     group.add(m);
@@ -753,10 +729,10 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   {
     for (const [mx, mz] of MASTS) {
       const toward = Math.atan2(-mx, -mz);
-      pools.push([mx + Math.sin(toward) * 4.2, mz + Math.cos(toward) * 4.2, 11, 1, 0.9, 0.7]);
+      pools.push([mx + Math.sin(toward) * 4.2, mz + Math.cos(toward) * 4.2, 11, 1, 0.58, 0.24]);
     }
     for (const sz of [-halfD + 9.5, halfD - 9.5]) {
-      for (let x = -halfW + 14; x <= halfW - 14; x += 22) pools.push([x, sz, 5, 0.6, 0.5, 0.34]);
+      for (let x = -halfW + 14; x <= halfW - 14; x += 22) pools.push([x, sz, 5, 0.7, 0.42, 0.18]);
     }
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -799,22 +775,21 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     canMesh.material.envMapIntensity = 0.9;
   }
 
-  // Les lumières vivent avec l'heure ; sous l'orage, les mâts restent allumés
+  // Nuit néon : tubes, faisceaux, brume, braises (world/arenaNeon.js)
+  dressArenaNeon(ctx, group, { runs, halfW, halfD });
+
+  // NUIT NÉON permanente (main.js `updateEnvironment`) : lampes au sodium
+  // franches, flaques de lumière pleines, néons qui grésillent parfois
   ctx.updatables.push(() => {
     if (!ctx.inHiFi) return;
-    const n = ctx.env?.night ?? 0;
-    const v = 0.5 + 0.5 * n;
-    globeMat.color.setRGB(v, v * 0.92, v * 0.72);
-    for (const g of glows) g.material.opacity = 0.28 + 0.5 * n;
-    if (beamMat) beamMat.opacity = 0.05 + 0.09 * n; // faisceaux plus francs la nuit
-    // (dans l'arène, la nuit ne dépasse jamais 0,25 : jour couvert au plus sombre)
-    const nn = Math.min(1, n * 4);
-    if (poolMat) poolMat.opacity = 0.3 + 0.25 * nn;
+    globeMat.color.setRGB(2.4, 1.3, 0.5);
+    for (const g of glows) g.material.opacity = 0.8;
+    if (poolMat) poolMat.opacity = 0.62;
     // néons : un grésillement de temps en temps (même instant chez tous)
     if (neonMat) {
       const t = Date.now() % 9000;
       const buzz = t < 420 && Math.floor(t / 70) % 2 ? 0.45 : 1;
-      neonMat.opacity = (0.8 + 0.2 * nn) * buzz;
+      neonMat.opacity = buzz;
     }
     ring.material.opacity = 0.7 + 0.3 * Math.abs(Math.sin(Date.now() / 700));
   });

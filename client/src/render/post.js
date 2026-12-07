@@ -35,6 +35,7 @@ const GradeShader = {
     sharpness: { value: 0.55 },
     time: { value: 0 },
     storm: { value: 0 },
+    arena: { value: 0 },
     grain: { value: 0.045 },
     fringe: { value: 0.003 },
     barrel: { value: 0.03 },
@@ -48,7 +49,7 @@ const GradeShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     uniform float contrast, saturation, vignette, night, sharpness;
-    uniform float time, storm, grain, fringe, barrel;
+    uniform float time, storm, arena, grain, fringe, barrel;
     uniform vec2 texel;
     varying vec2 vUv;
     float filmHash(vec2 p) {
@@ -83,19 +84,24 @@ const GradeShader = {
       c.b = mix(c.b, texture2D(tDiffuse, vUv - ca).b, fr);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // Saturation puis contraste en S autour du gris moyen
-      c = mix(vec3(l), c, saturation * (1.0 - 0.24 * storm));
-      c = clamp((c - 0.5) * (contrast + 0.06 * storm) + 0.5, 0.0, 1.0);
+      // (nuit néon de l'arène : on garde la couleur, plus de contraste)
+      float st = storm * (1.0 - arena);
+      c = mix(vec3(l), c, saturation * (1.0 - 0.24 * st) + 0.12 * arena);
+      c = clamp((c - 0.5) * (contrast + 0.06 * st + 0.1 * arena) + 0.5, 0.0, 1.0);
       c = c * c * (3.0 - 2.0 * c) * 0.18 + c * 0.82;
       // Virage : ombres bleutées, hautes lumières chaudes (moins la nuit)
       // Sous l'orage, le virage s'accentue (ombres sarcelle, lueurs ambrées)
-      vec3 shadowTint = mix(vec3(0.95, 1.0, 1.07), vec3(0.86, 1.0, 1.1), storm);
-      vec3 highTint = mix(mix(vec3(1.04, 1.0, 0.94), vec3(1.09, 1.0, 0.88), storm), vec3(1.0), night);
+      vec3 shadowTint = mix(vec3(0.95, 1.0, 1.07), vec3(0.86, 1.0, 1.1), st);
+      vec3 highTint = mix(mix(vec3(1.04, 1.0, 0.94), vec3(1.09, 1.0, 0.88), st), vec3(1.0), night);
+      // arène : ombres sarcelle profondes, hautes lumières ambrées (teal & orange)
+      shadowTint = mix(shadowTint, vec3(0.8, 1.0, 1.14), arena);
+      highTint = mix(highTint, vec3(1.1, 1.0, 0.86), arena);
       c *= mix(shadowTint, highTint, smoothstep(0.15, 0.85, l));
       // Noirs de pellicule : jamais tout à fait bouchés, tirant sur le bleu-vert
       c = c * (1.0 - 0.022) + vec3(0.012, 0.02, 0.026) * (1.0 - l);
       // Vignette douce
       vec2 d = vUv - 0.5;
-      c *= 1.0 - (vignette + 0.1 * storm) * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+      c *= 1.0 - (vignette + 0.1 * st + 0.14 * arena) * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
       // Grain de film : fin, animé, plus présent dans les tons moyens et sombres
       float g = filmHash(gl_FragCoord.xy + fract(time * 7.13) * vec2(311.0, 173.0)) - 0.5;
       c += g * grain * (1.0 - 0.6 * l);
@@ -123,6 +129,7 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(grade);
 
   let enabled = false;
+  let arenaOn = false;
   const api = {
     get enabled() { return enabled; },
     setEnabled(on) { enabled = on; },
@@ -138,6 +145,7 @@ export function createPost(renderer, scene, camera) {
     // halos additifs des lampadaires dépassent déjà 1 en HDR : seuil haut,
     // sinon toute la place baigne dans un brouillard lumineux.
     setNight(night) {
+      if (arenaOn) return; // (réglages de l'arène : setArena)
       bloom.threshold = 1.0 - 0.05 * night;
       bloom.strength = 0.26 + 0.1 * night;
       bloom.radius = 0.4;
@@ -146,6 +154,18 @@ export function createPost(renderer, scene, camera) {
     },
     // Orage 0..1 : étalonnage plus froid et désaturé (voir main.js)
     setStorm(v) { grade.uniforms.storm.value = v; },
+    // NUIT NÉON de l'arène (world/arenaNeon.js) : bloom large et généreux
+    // (les tubes HDR bavent dans la brume), étalonnage sarcelle / ambre
+    setArena(on) {
+      arenaOn = Boolean(on);
+      grade.uniforms.arena.value = arenaOn ? 1 : 0;
+      if (!arenaOn) return;
+      bloom.threshold = 0.82;
+      bloom.strength = 0.62;
+      bloom.radius = 0.72;
+      grade.uniforms.night.value = 0.6;
+      grade.uniforms.vignette.value = 0.36;
+    },
     render() {
       grade.uniforms.time.value = (performance.now() / 1000) % 600;
       if (enabled) composer.render();
