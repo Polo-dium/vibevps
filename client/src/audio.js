@@ -314,14 +314,23 @@ export const audio = {
   },
 
 
-  reload() {
+  // `d` = durée du rechargement : les bruits tombent sur les gestes de
+  // reloadPath.js (arrêtoir 0,14, chargeur arraché, enfoncé 0,72, claque, culasse)
+  reload(d = 1.45) {
     if (!ctx) return;
-    // chargeur retiré → inséré → culasse
-    tone(900, 0.04, { type: 'square', gain: 0.1 });
-    noise(0.08, { freq: 500, gain: 0.1, at: 0.05 });
-    tone(700, 0.05, { type: 'square', gain: 0.12, at: 0.9 });
-    tone(1100, 0.04, { type: 'square', gain: 0.12, at: 1.25 });
-    noise(0.06, { type: 'highpass', freq: 1500, gain: 0.12, at: 1.3 });
+    tone(900, 0.04, { type: 'square', gain: 0.1, at: d * 0.13 });
+    noise(0.08, { freq: 500, gain: 0.1, at: d * 0.18 });
+    noise(0.05, { type: 'bandpass', freq: 900, gain: 0.08, at: d * 0.6 });
+    tone(700, 0.05, { type: 'square', gain: 0.12, at: d * 0.71 });
+    noise(0.04, { type: 'highpass', freq: 1200, gain: 0.1, at: d * 0.76 });
+    tone(1100, 0.04, { type: 'square', gain: 0.12, at: d * 0.88 });
+    noise(0.06, { type: 'highpass', freq: 1500, gain: 0.12, at: d * 0.9 });
+  },
+  // Chargeur vide qui tombe au sol : choc sourd de tôle + petit rebond
+  magDrop() {
+    if (!ctx) return;
+    noise(0.05, { type: 'bandpass', freq: 1800, q: 3, gain: 0.07 });
+    tone(420, 0.06, { type: 'triangle', gain: 0.05, slideTo: 300 });
   },
 
   // Touche au corps : « tk » mat et sec. À la tête : le casque sonne

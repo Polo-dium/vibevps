@@ -568,6 +568,20 @@ npm start          # serveur de prod (sert client/dist)
     Rechargement : `holder.userData.reload` (phase 0 → 1) + `reloadKind`
     (`RELOAD_KIND` : mag / bullpup FAMAS / top Kar98k / tube pompe) →
     `reloadHand` d'arms.js promène la main gauche (puits, arraché, claqué).
+    CHARGEUR AMOVIBLE (07/12/2026, demande de Polo) : les pièces modelées
+    entre `k.magOn()` / `k.magOff()` (helper `magazine()` de weaponModels2.js,
+    chargeur de l'AK) sont cuites à part (`bakeMag` : sous-groupe
+    `userData.mag` + axe de sortie et prise relevés sur la géométrie).
+    `player/reloadPath.js` = trajet COMMUN main gauche / chargeur (saisi,
+    arraché le long de son axe, lâché à 0,3 → copie qui tombe au sol et y
+    reste 6 s, `dropMag` de weapon.js ; puits vide ; plein enfoncé à 0,72 ;
+    claque). weapon.js bouge le chargeur, arms.js y colle la main
+    (`holder.userData.magPath`, repère du porte-arme). L'arme ne plonge plus
+    hors champ : elle se couche sur le flanc et monte (`magPose` ; FAMAS :
+    monte et s'éloigne, son puits est derrière la poignée). Kar98k et pompe :
+    cartouche tenue dans la main gauche (`heldRound` / `heldShell`).
+    `audio.reload(durée)` cale ses bruits sur ces phases. Banc d'essai :
+    `globalThis.__reloadT = 0.2` fige le geste (null pour rendre la main).
     Montre tactique au poignet gauche (cadran `DIAL`). Multi-éliminations
     (arenaMatch.js, < 4 s) : doublé de gone, triplé lyonnais, quadruplette,
     mâchon complet (bandeau + annonce). Banc d'essai : `state.pointerLocked =
@@ -634,8 +648,22 @@ npm start          # serveur de prod (sert client/dist)
     interactions (`ctx.interactables` accepte désormais `y0`/`y1` = étage et
     `when()`), table = console de match, établi = classe/armurier
     (`match.openClass('smith')`), mur = classe, Kar98k doré en haut de la
-    tour (`match.giveSpecial('goldkar')` : `kar98ks` + camo `or` jusqu'à la
-    mort, pas en snipers/couteaux/course/gunfight), MORTIER : carte de tir
+    tour (`match.giveSpecial('goldkar')` : `kar98ks` jusqu'à la mort, pas en
+    snipers/couteaux/course/gunfight ; il RESTE sur son chevalet ; une fois
+    pris dans la session — `sessionStorage lyon_goldkar` — tout `kar98ks` en
+    main est en or, imposé dans `applyKit` : l'ancien `setKit` de
+    `applyLoadout` sautait au début de manche → Kar98k « normal » en main).
+    MUR D'ARMES (07/12/2026) : le panneau regarde +x, sa gauche est côté z1 :
+    les armes sont rangées de z1 vers z0 comme les étiquettes (elles étaient
+    inversées). L'OR : toute arme compte ses éliminations (`lyon_wk`) ; sous
+    chaque arme, `rackBoard` (fond peint une fois, étiquettes repeintes par
+    `ctx.arenaFob.rackProgress(match.goldInfo)`) affiche « OR : encore N
+    élim. » (`CAMO_UNLOCK.or`). Une fois atteint, on la RÉCUPÈRE au mur :
+    `rackAim` (fobUi.js, rayon caméra → plan du panneau) donne l'arme visée,
+    E → `match.claimGold(id)` (`lyon_gold`, camo `or` posé dans `lyon_kit` ;
+    le camo or du menu reste verrouillé tant qu'il n'est pas récupéré).
+    7 points d'interaction (un par colonne) ; table et établi s'effacent
+    quand on vise le mur. MORTIER : carte de tir
     (canvas, alliés + ennemis repérés `match.isRevealed`), message `mortar`
     `{ i: camp, p: [x, z] }` → serveur `fireMortar` (à 3,4 m du tube, son
     camp seulement sauf mêlée/zombies, ≥ 12 m, rechargement 25 s / 15 s

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PBR } from '../render/materials.js';
 import { sculpt, paint } from '../render/sculpt.js';
+import { magHand } from './reloadPath.js';
 
 // Avant-bras low-poly en vue subjective : purement cosmétique. Les deux bras
 // sont de VRAIS miroirs l'un de l'autre (une seule pose canonique « droite »,
@@ -322,6 +323,26 @@ export function createArms(camera) {
   const right = rightParts.group;
   const left = leftParts.group;
   camera.add(right, left);
+  // Cartouche tenue entre les doigts de la main gauche (Kar98k : poussée par
+  // le dessus ; pompe : glissée sous le boîtier) pendant le rechargement
+  const roundGeo = (() => {
+    const etui = new THREE.CylinderGeometry(0.0062, 0.0066, 0.056, 10);
+    const balle = new THREE.ConeGeometry(0.0058, 0.024, 10);
+    balle.translate(0, 0.04, 0);
+    return mergeGeometries([etui, balle]);
+  })();
+  const shellGeo = new THREE.CylinderGeometry(0.0105, 0.0105, 0.062, 12); // cartouche de chasse
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a043, metalness: 0.9, roughness: 0.35 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xa32a22, metalness: 0.1, roughness: 0.55 });
+  const heldRound = new THREE.Mesh(roundGeo, brass);
+  const heldShell = new THREE.Mesh(shellGeo, red);
+  for (const m of [heldRound, heldShell]) {
+    m.visible = false;
+    m.position.set(0.012, 0.022, HAND_LOCAL_Z - 0.012); // pincée devant le poing
+    m.rotation.set(Math.PI / 2, 0, 0.5);
+    m.userData.noShadow = true;
+    left.add(m);
+  }
   let attachedTo = camera; // camera (poses lerpées), holder d'arme ou solRig
   let viewVisible = true;
 
@@ -438,6 +459,7 @@ export function createArms(camera) {
     const boomboxActive = mode === 'boombox';
     const rcActive = mode === 'radiocommande';
     rcRadio.visible = rcActive;
+    heldRound.visible = heldShell.visible = false; // (le mode arme les rallume)
     // La radio se porte d'une seule main : le bras droit reste totalement
     // hors champ, le gauche est tendu vers l'extérieur.
     right.visible = viewVisible && !boomboxActive;
@@ -498,8 +520,15 @@ export function createArms(camera) {
         // de la culasse à chaque cartouche)
         let gp = grip.pos;
         const rl = weaponHolder.userData.reload ?? -1;
-        if (arm === left && rl >= 0 && !pv && !grip.cam && weaponHolder.userData.reloadKind) {
-          gp = reloadHand(grip.pos, (custom?.r ?? GRIP_R).pos, rl, weaponHolder.userData.reloadKind);
+        const rk = weaponHolder.userData.reloadKind;
+        if (arm === left && rl >= 0 && !pv && !grip.cam && rk) {
+          // chargeur modélisé : la main suit le VRAI chargeur (reloadPath.js)
+          const mp = (rk === 'mag' || rk === 'bullpup') && weaponHolder.userData.magPath;
+          gp = mp ? magHand(grip.pos, mp, rl, _rh) : reloadHand(grip.pos, (custom?.r ?? GRIP_R).pos, rl, rk);
+        }
+        if (arm === left) {
+          heldRound.visible = rl >= 0 && rk === 'top' && rl > 0.06 && rl < 0.56;
+          heldShell.visible = rl >= 0 && rk === 'tube' && rl > 0.04 && rl < 0.5;
         }
         _fist.set(0, 0, HAND_LOCAL_Z).applyEuler(arm.rotation);
         arm.position.set(gp[0] - _fist.x, gp[1] - _fist.y, gp[2] - _fist.z);
