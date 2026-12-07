@@ -918,6 +918,50 @@ npm start          # serveur de prod (sert client/dist)
     tourne que le plan N. Définition figée pendant
     la prise (`state.tournage`, `figerDefinition` dans main.js) : un
     changement de taille du canvas en cours d'enregistrement abîme le fichier.
+- GUERRE DES QUARTIERS (07/12/2026, demande de Polo) : `shared/quartiers.js`
+  (20 quartiers réels — Vieux Lyon, Croix-Rousse, Guillotière… — centres
+  GPS, `quartierAt(x, z)` = centre le plus proche SUR SA RIVE ; rives par le
+  côté du segment le plus proche des lignes médianes Saône / Rhône relevées
+  sur les polygones d'eau, la Saône fait un S à Saint-Paul). Serveur
+  `server/src/territory.js` : `players.crew` (choix 1×/semaine, `POST
+  /me/crew`), `tags.quartier` / `tags.crew` (rangés à la pose, anciens tags
+  rangés au démarrage), poids d'un tag 0,5^(âge / 3 j), plafond 4 par joueur
+  et par quartier (le NOMBRE de joueurs compte), natif × 1,5, propriété à
+  1,5 point et 10 % d'avance (le tenant garde la main s'il reste dans les
+  deux premiers) ; recalcul 3 s après un tag / toutes les 60 s → message
+  `qz { o, s, m, k }` (propriétaires, 3 meilleurs scores, membres, Roi de
+  Lyon) + `GET /api/quartiers`. Avantages dans un quartier de son crew : XP
+  × 1,5 (tags 22 au lieu de 15, éliminations PvP 75), tags défendus à 7
+  balles (`tagHitsToBreak`). Rien ne bloque personne. Client
+  `world/quartiersWar.js` : bandeau d'entrée de quartier, calques de carte
+  (`ctx.mapUnderlays` / `ctx.mapOverlays` dans map.js, bouton 🏴 QUARTIERS),
+  panneau (choix du crew, qui tient quoi, classement), menu ☰ → Quartiers.
+- RÉSEAU PAR ZONE (07/12/2026) : ws.js `sendStatesByZone` — états à 15 Hz
+  pour les joueurs à moins de 220 m, toutes les 2 s au-delà ; tirs relayés
+  à 300 m (`broadcastNear`). Une seule ville partagée, plus de diffusion
+  n² à pleine cadence. `?ami=` amène toujours à côté de son ami.
+- MÉTÉO DU JOUR (07/12/2026) : weather.js `dayWeather(now)` — un temps par
+  jour tiré du numéro du jour et de la saison (hiver : neige ~1 jour sur 4,
+  pluie, brume, clair ; été : orages), les fenêtres d'averse du cycle de
+  40 min allongées / effacées / changées en neige ; `rainAmount` (pluie
+  seule : chaussée mouillée, orage) et `snowAmount`. NEIGE AU SOL :
+  `snowCover` (monte en ~4 min de chute, fond en ~15 min, intégrée sur les
+  40 dernières minutes : la même chez tous) → `setSnowCover` → patch GLOBAL
+  du morceau `fog_fragment` (atmosphere.js) : blanchit tout ce qui regarde
+  le ciel (normale tirée des dérivées de la position, garde-fou anti-NaN),
+  matériaux Lambert / Standard / Phong seulement, rien à moins de 1,6 m de
+  l'œil (armes), `defines.NO_SNOW` sur les humains et avatars. Brume du
+  jour : brouillard × 1,45 au plus. `?meteo=neige|pluie|orage|brume|clair`
+  impose un temps (chute continue).
+- CALENDRIER (07/12/2026) : `world/calendar.js` — fêtes selon la vraie date
+  (`EVENTS` : id, nom, emoji, début / fin 'MM-JJ', lieu, constructeur),
+  posées par cityReal.js (`buildCalendarEvents`), annoncées à l'arrivée
+  (« Aujourd'hui à Lyon », `todayLine`, avec la météo). `?fete=<id>` force
+  une fête. MARCHÉ DE NOËL place Carnot (20/11 → 27/12, `world/noel.js`) :
+  chalets en 4 rangées (1 InstancedMesh, évitent le bâti), sapin, ampoules
+  et boules en UN nuage de points additif qui scintille (allumé la nuit),
+  vin chaud (E). Vogue des marrons et Fête des Lumières : inscrites, décor
+  à bâtir.
 - MODÉRATION (07/12/2026, demande de Polo, pour Steam et le DSA) :
   `server/src/moderation.js` (tables `mod_reports`, `mod_tag_verdicts`,
   `npc_log`, `ip_bans` ; colonnes joueurs `muted_until`, `banned_until`,

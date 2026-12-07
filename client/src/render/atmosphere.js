@@ -15,9 +15,12 @@ import * as THREE from 'three';
 const sunState = { x: 0, y: 1, z: 0, w: 0 }; // direction monde + intensité
 const sunColor = { r: 1, g: 0.88, b: 0.69 };
 
+// NEIGE AU SOL (07/12/2026) : x = couverture 0..1, y = lumière du jour
+const snowState = { x: 0, y: 1 };
 const extra = {
   fogSun: { value: sunState },
   fogSunColor: { value: sunColor },
+  fogSnow: { value: snowState },
 };
 Object.assign(THREE.UniformsLib.fog, extra);
 for (const lib of Object.values(THREE.ShaderLib)) {
@@ -38,8 +41,24 @@ C.fog_vertex = C.fog_vertex.replace(
 );
 C.fog_pars_fragment = C.fog_pars_fragment.replace(
   'varying float vFogDepth;',
-  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;'
+  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;'
 );
+// Neige sur tout ce qui regarde le ciel : normale de la face tirée des
+// dérivées de la position (aucun attribut requis), matériaux éclairés
+// seulement (ni sprites, ni points, ni tags, ni eau), rien à moins de 1,6 m
+// de l'œil (armes et bras), rien sur un matériau marqué NO_SNOW (humains).
+C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
+	#if ( defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG ) ) && !defined( NO_SNOW )
+	if ( fogSnow.x > 0.001 && vFogDepth > 1.6 ) {
+		vec3 sC = cross( dFdx( vFogDir ), dFdy( vFogDir ) );
+		float sLen = length( sC );
+		// garde-fou : pas de NaN (dérivées nulles) — un NaN noircit l'image via le bloom
+		float sUp = sLen > 1e-10 ? smoothstep( 0.5, 0.88, sC.y / sLen ) * fogSnow.x : 0.0;
+		float sL = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+		vec3 sCol = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( sL * 2.6, 0.0, 1.0 ) );
+		gl_FragColor.rgb = mix( gl_FragColor.rgb, sCol, sUp );
+	}
+	#endif`);
 // Même loi que le voile du dôme (pow 6, ×0,65) + un cœur plus serré :
 // au ras de l'horizon, brume et ciel ont la même teinte.
 C.fog_fragment = C.fog_fragment.replace(
@@ -48,6 +67,12 @@ C.fog_fragment = C.fog_fragment.replace(
 	float fogGlow = ( pow( fogSd, 6.0 ) * 0.65 + pow( fogSd, 48.0 ) * 0.5 ) * fogSun.w;
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, fogSunColor, min( fogGlow, 1.0 ) ), fogFactor );`
 );
+
+// Neige au sol : couverture 0..1 et lumière (0,3 la nuit → 1 en plein jour)
+export function setSnowCover(cover, light) {
+  snowState.x = cover;
+  snowState.y = light;
+}
 
 // dir : direction du soleil (monde) ; tint : teinte du voile (THREE.Color) ;
 // amount ∈ [0,1] : 1 en plein jour, 0 la nuit (la lune ne fait pas de halo).

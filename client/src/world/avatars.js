@@ -178,6 +178,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   // de l'instance, pilotés par uniforms — aucune recompilation en jeu
   const fxHit = { value: 0 }, fxRim = { value: new THREE.Color(0, 0, 0) };
   for (const m of tintable) {
+    m.defines = { ...(m.defines ?? {}), NO_SNOW: '' }; // pas de neige sur les épaules (atmosphere.js)
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
     m.onBeforeCompile = (sh, r) => {
       prev?.call(m, sh, r);

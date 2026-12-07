@@ -6,6 +6,7 @@ import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCa
 import { ttsAvailable, ttsFile } from './tts.js';
 import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
+import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
 import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
@@ -132,7 +133,20 @@ api.get('/me', auth, (req, res) => {
     inventory: playerInventory(req.player),
     arsenalQuest: req.player.arsenal_quest ?? 0,
     age16: Boolean(req.player.age16),
+    crew: crewOf(req.player.id),
   });
+});
+
+// --- Guerre des quartiers ---------------------------------------------------
+api.get('/quartiers', (req, res) => {
+  res.json(quartiersState());
+});
+api.post('/me/crew', auth, (req, res) => {
+  try {
+    res.json(setCrew(req.player.id, String(req.body?.crew ?? '')));
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
 });
 
 // Dialogues IA réservés aux 16 ans et plus (déclaration du joueur)
@@ -255,6 +269,7 @@ api.delete('/tags/:id', auth, adminOnly, (req, res) => {
   const info = q.deleteTag.run(req.params.id);
   if (info.changes === 0) return res.status(404).json({ error: 'Tag introuvable.' });
   broadcast({ t: 'tagDel', id: req.params.id });
+  onTagRemoved();
   res.json({ ok: true });
 });
 
@@ -394,16 +409,21 @@ api.post('/tags', auth, (req, res) => {
   };
   broadcast({ t: 'tag', tag });
 
+  // Guerre des quartiers : le tag pèse pour le crew de son auteur ; XP × 1,5
+  // dans un quartier que son crew tient déjà
+  const turf = onTagPlaced(id, req.player.id, pos[0], pos[2]);
+  const xpGain = turf.bonus ? 22 : 15;
+
   // Progression : +15 XP par tag, et la guerre de tags « ROI DU GRAFF »
   // réutilise le circuit des scores (score = total de tags posés)
-  q.addXp.run(15, req.player.id);
+  q.addXp.run(xpGain, req.player.id);
   q.bumpTagsPosted.run(req.player.id);
   const progress = q.playerProgress.get(req.player.id);
   q.addScore.run(req.player.id, 'graff', progress.tags_posted, null, Date.now());
   broadcast({ t: 'leaderboard', gameId: 'graff', rows: q.leaderboard.all('graff') });
   const daily = bumpDaily(req.player.id, 'tag');
 
-  res.json({ tag, xp: progress.xp, xpGain: 15, daily });
+  res.json({ tag, xp: progress.xp, xpGain, daily, quartier: turf.quartier, crew: turf.crew, bonus: turf.bonus });
 
   // MODÉRATION : le tag est déjà visible de tous ; Claude Haiku le regarde
   // juste après. Refusé → retiré partout, motif au joueur, et la police
@@ -414,6 +434,7 @@ api.post('/tags', auth, (req, res) => {
     const info = q.deleteTag.run(id);
     if (!info.changes) return;
     broadcast({ t: 'tagDel', id });
+    onTagRemoved();
     const { notag } = recordTagRefusal({ ...tag, created_at: Date.now() }, author, v);
     const raison = `${motifLabel(v.motif)}${v.raison ? ` (${v.raison})` : ''}`;
     sendToPlayer(author.id, {

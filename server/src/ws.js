@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { q } from './db.js';
 import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
+import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf } from './territory.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
@@ -41,6 +42,7 @@ let arena = null;
 export function setupWs(httpServer) {
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
   arena = createArena({ players, broadcast, q });
+  initTerritory(broadcast);
 
   wss.on('connection', (ws, req) => {
     let id = null;
@@ -168,7 +170,8 @@ export function setupWs(httpServer) {
         me.lastShotAt = now;
         const aircraft = me.veh === 2 && msg.aircraft ? 1 : 0;
         // `s` : tir silencieux (silencieux monté : pas de point rouge au radar)
-        broadcast({ t: 'shot', id, a, b, aircraft, s: msg.s ? 1 : undefined }, id);
+        // relayé aux joueurs à moins de 300 m (traceurs, sons : 120 m)
+        broadcastNear(me.p, 300, { t: 'shot', id, a, b, aircraft, s: msg.s ? 1 : undefined }, id);
         return;
       }
 
@@ -187,13 +190,14 @@ export function setupWs(httpServer) {
           return;
         }
         const hits = (tagDamage.get(tagId) ?? 0) + 1;
-        if (hits < TAG_HITS_TO_BREAK) {
+        // guerre des quartiers : un tag défendu par son crew tient 7 balles
+        if (hits < (tagHitsToBreak(tagId, me.playerId) ?? TAG_HITS_TO_BREAK)) {
           tagDamage.set(tagId, hits);
           return;
         }
         tagDamage.delete(tagId);
         const info = q.deleteTag.run(tagId);
-        if (info.changes) broadcast({ t: 'tagDel', id: tagId });
+        if (info.changes) { broadcast({ t: 'tagDel', id: tagId }); onTagRemoved(); }
         return;
       }
 
@@ -351,7 +355,8 @@ export function setupWs(httpServer) {
           me.kills += 1;
           try {
             q.addScore.run(me.playerId, 'pvp', me.kills, null, Date.now());
-            q.addXp.run(50, me.playerId);
+            // guerre des quartiers : XP × 1,5 sur le territoire de son crew
+            q.addXp.run(homeTurf(me.playerId, me.p[0], me.p[2]) ? 75 : 50, me.playerId);
             q.bumpKills.run(me.playerId);
             broadcast({ t: 'leaderboard', gameId: 'pvp', rows: q.leaderboard.all('pvp') });
             // Défi quotidien « duels » : notifié seulement au tueur (les
@@ -599,10 +604,19 @@ export function setupWs(httpServer) {
     ws.on('error', () => {});
   });
 
+  // RÉSEAU PAR ZONE (07/12/2026) : chacun reçoit les joueurs à moins de
+  // NEAR m à chaque tick (15 Hz) et les autres toutes les 2 s seulement —
+  // une seule ville partagée, mais le trafic ne croît plus en n² à pleine
+  // cadence. Les lointains restent à jour pour la carte et les arrivées.
+  let tickN = 0;
   setInterval(() => {
+    tickN++;
+    const farTurn = tickN % 30 === 0;
     const states = [];
+    const fresh = []; // en parallèle de `states` : bougé depuis le tick précédent ?
     for (const [pid, entry] of players) {
-      if (!entry.dirty) continue;
+      if (!entry.dirty && !farTurn) continue;
+      fresh.push(entry.dirty);
       entry.dirty = false;
       states.push([
         pid, ...entry.p.map((v) => Math.round(v * 100) / 100),
@@ -621,11 +635,11 @@ export function setupWs(httpServer) {
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
       arena.tick(Date.now());
-      states.push(...arena.states());
+      for (const r of arena.states()) { states.push(r); fresh.push(true); }
     } catch (err) {
       console.error('Arène :', err);
     }
-    if (states.length > 0) broadcast({ t: 'states', s: states });
+    if (states.length > 0) sendStatesByZone(states, fresh, farTurn);
   }, TICK_MS);
 
   // Régénération de vie hors combat : +20 pv/s après 5 s sans dégâts.
@@ -641,6 +655,32 @@ export function setupWs(httpServer) {
       }
     }
   }, 250);
+}
+
+const NEAR = 220;
+function sendStatesByZone(states, fresh, farTurn) {
+  if (!wss) return;
+  for (const [, e] of players) {
+    if (e.ws.readyState !== e.ws.OPEN) continue;
+    const [x, , z] = e.p;
+    const out = [];
+    for (let i = 0; i < states.length; i++) {
+      const r = states[i];
+      const near = (r[1] - x) ** 2 + (r[3] - z) ** 2 < NEAR * NEAR;
+      if (near ? fresh[i] || farTurn : farTurn) out.push(r);
+    }
+    if (out.length) e.ws.send(JSON.stringify({ t: 'states', s: out }));
+  }
+}
+
+// Diffusion aux seuls joueurs à moins de `range` m d'un point
+function broadcastNear(p, range, obj, exceptId = null) {
+  const data = JSON.stringify(obj);
+  for (const [pid, e] of players) {
+    if (pid === exceptId || e.ws.readyState !== e.ws.OPEN) continue;
+    if ((e.p[0] - p[0]) ** 2 + (e.p[2] - p[2]) ** 2 > range * range) continue;
+    e.ws.send(data);
+  }
 }
 
 function sendTo(entry, obj) {

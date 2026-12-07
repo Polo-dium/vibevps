@@ -26,7 +26,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   overlay.innerHTML = `
     <div id="map-frame">
       <div id="map-title">🗺️ CARTE DE LYON <span id="map-count"></span>
-        <span id="map-zoom-btns"><button id="map-zo">−</button><button id="map-zi">+</button></span>
+        <span id="map-zoom-btns"><button id="map-qz" title="Guerre des quartiers">🏴 QUARTIERS</button><button id="map-zo">−</button><button id="map-zi">+</button></span>
       </div>
       <canvas id="map-canvas"></canvas>
       <div id="map-hint">Explore la ville pour révéler les points d'intérêt · touche la carte pour donner rendez-vous · molette ou +/− pour zoomer · M ou Échap pour fermer</div>
@@ -57,6 +57,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     setZoom(zoom * (e.deltaY < 0 ? 1.3 : 1 / 1.3));
   }, { passive: false });
   overlay.querySelector('#map-zi').addEventListener('click', () => setZoom(zoom * 1.5));
+  overlay.querySelector('#map-qz').addEventListener('click', () => { toggle(false); ctx.quartiers?.open(); });
   overlay.querySelector('#map-zo').addEventListener('click', () => setZoom(zoom / 1.5));
   let pinchDist = 0;
   canvas.addEventListener('touchstart', (e) => {
@@ -81,6 +82,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
 
   let buildings = null; // emprises au sol, calculées au premier affichage
   let open = false;
+  ctx.closeMap = () => toggle(false);
   function toggle(force) {
     const show = force ?? !open;
     if (show === open) return;
@@ -131,6 +133,9 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       g.beginPath(); g.moveTo(0, (size / 8) * i); g.lineTo(size, (size / 8) * i); g.stroke();
     }
 
+    // Calques sous le bâti (territoires de la guerre des quartiers…)
+    for (const f of ctx.mapUnderlays ?? []) f(g, sx, sz, view);
+
     // Bâti : emprise des colliders assez hauts pour être des immeubles
     // (filtrés une fois — le décor est figé). Dessine les rues en creux.
     if (!buildings) {
@@ -165,6 +170,9 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       g.closePath();
       g.fill();
     }
+
+    // Calques au-dessus des fleuves (noms des quartiers…)
+    for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view);
 
     // Rose des vents minimaliste
     g.fillStyle = 'rgba(220, 235, 245, 0.75)';

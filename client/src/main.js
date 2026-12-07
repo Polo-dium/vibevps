@@ -26,7 +26,7 @@ import { createNpcs } from './world/npcs.js';
 import { createQuenelle } from './world/quenelle.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
-import { createWeather, rainAmount } from './world/weather.js';
+import { createWeather, rainAmount, snowAmount } from './world/weather.js';
 import { buildVelovStations } from './world/velov.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
@@ -78,6 +78,8 @@ import { createLoadingScreen, nextPaint } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
 import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
+import { createQuartiersWar } from './world/quartiersWar.js';
+import { todayLine } from './world/calendar.js';
 
 async function boot() {
   const loading = createLoadingScreen();
@@ -411,6 +413,8 @@ async function boot() {
     shootables: [],
     updatables: [], // animations du monde (eau, péniches, grande roue…)
     pois: [], // points d'intérêt (remplis par le décor, révélés sur la carte M)
+    env, // jour/nuit (lu par la météo, le marché de Noël…)
+    toast: (m) => ui.toast(m),
     worldBound: null,
     waterBands: null,
     env, // cycle jour/nuit lisible par le décor (halos de lampadaires…)
@@ -580,7 +584,8 @@ async function boot() {
     u.sunTint.value.set(0xffe0b0).lerp(DUSK_TINT, dusk * 0.8);
     // Orage : le ciel se plombe en ~8 s quand l'averse arrive (et d'un coup
     // en changeant de lieu). La nuit, les teintes d'orage sont assombries.
-    const stormTarget = Math.min(1, rainAmount() * 1.25);
+    // ciel bas aussi sous la neige (plus clair qu'un orage)
+    const stormTarget = Math.min(1, Math.max(rainAmount() * 1.25, snowAmount() * 0.7));
     storm = Math.abs(stormTarget - storm) > 0.5 ? stormTarget
       : storm + Math.sign(stormTarget - storm) * Math.min(Math.abs(stormTarget - storm), 0.002);
     env.storm = storm;
@@ -1314,6 +1319,7 @@ async function boot() {
       }
       progress.refresh();
       applyDaily(res.daily);
+      ctx.quartiers?.onTagSaved(res);
     },
   });
   spray.loadExisting(state.tags);
@@ -2275,6 +2281,10 @@ async function boot() {
   const police = createPolice(ctx, { scene, controls, remotes, ui, spray, getMyId: () => myNetId });
   ctx.report = report;
   ctx.police = police;
+  const quartiers = createQuartiersWar(ctx, { net, ui, controls });
+  ctx.quartiers = quartiers;
+  // « Aujourd'hui à Lyon » : fêtes du jour et météo, une fois à l'arrivée
+  setTimeout(() => { const l = todayLine(ctx); if (l) ui.toast(l); }, 9000);
   net.on('modo', (msg) => ui.toast(String(msg.text ?? '')));
   net.on('police', (msg) => police.start(msg));
 
@@ -2329,6 +2339,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
       if (report.isOpen()) report.close();
+      if (quartiers.isOpen()) quartiers.close();
       if (talk.isOpen()) talk.close();
       else if (shell.isOpen()) shell.close();
       else if (tagEditor.isOpen()) tagEditor.close();
@@ -2401,6 +2412,7 @@ async function boot() {
       placeBoombox: () => toggleBoomboxPlacement(),
       admin: () => ui.toggleAdmin(),
       report: () => ctx.report?.open(),
+      quartiers: () => ctx.quartiers?.open(),
       invite: () => ui.invite(),
       quality,
     });
@@ -2589,6 +2601,7 @@ async function boot() {
     spray.update(dt);
     remotes.update();
     police.update(dt);
+    quartiers.update(dt);
     voice.update();
     range.update(dt);
     npcs.update(dt);

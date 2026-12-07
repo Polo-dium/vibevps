@@ -294,6 +294,7 @@ export function buildHuman({ shirt = 0x6b7a8f, pants = 0x39404e, skin = 0xe8c39e
   const bodyMat = detail.high
     ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 })
     : new THREE.MeshLambertMaterial({ vertexColors: true });
+  bodyMat.defines = { NO_SNOW: '' }; // pas de neige sur les épaules (atmosphere.js)
   const C = (hex) => new THREE.Color(hex);
   const palette = [];
   palette[SHIRT] = C(shirt);

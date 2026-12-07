@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_FOG } from './arenaNeon.js';
 import { currentSeason } from './seasons.js';
+import { setSnowCover } from '../render/atmosphere.js';
 
 // Pluie lyonnaise partagée 🌧 : les averses sont calées sur Date.now(),
 // comme le cycle jour/nuit et le silure — même météo chez tous les joueurs,
@@ -15,11 +16,70 @@ const CYCLE_MS = 40 * 60 * 1000;
 let rainFloor = 0;
 export function setRainFloor(v) { rainFloor = Math.max(0, Math.min(1, v || 0)); }
 
+// MÉTÉO DU JOUR (07/12/2026) : chaque jour a son temps, tiré du numéro du
+// jour (même ciel chez tous, aucun trafic) et de la saison : clair, brume,
+// pluie, orage (été), NEIGE (hiver, pas tous les jours). Les fenêtres
+// d'averse du cycle de 40 min restent ; le type du jour les allonge, les
+// efface ou les change en neige. `?meteo=neige|pluie|orage|brume|clair`
+// impose un temps (essais, captures).
+const DAY_MS = 86_400_000;
+const FORCED = (() => {
+  try { return new URLSearchParams(location.search).get('meteo'); } catch { return null; }
+})();
+export function dayWeather(now = Date.now()) {
+  if (FORCED) return FORCED;
+  const d = Math.floor((now + 3_600_000) / DAY_MS); // jour de Paris (à l'heure d'hiver)
+  const h = (((d * 2654435761) >>> 0) % 1000) / 1000;
+  const season = currentSeason(new Date(now));
+  if (season === 'hiver') return h < 0.24 ? 'neige' : h < 0.48 ? 'pluie' : h < 0.66 ? 'brume' : 'clair';
+  if (season === 'automne') return h < 0.34 ? 'pluie' : h < 0.56 ? 'brume' : 'clair';
+  if (season === 'printemps') return h < 0.3 ? 'pluie' : h < 0.4 ? 'brume' : 'clair';
+  return h < 0.14 ? 'orage' : h < 0.24 ? 'pluie' : 'clair';
+}
+const DAY_LABEL = { clair: '☀️ grand beau', brume: '🌫️ brume', pluie: '🌧️ averses', orage: '⛈️ orages', neige: '❄️ neige' };
+export const dayWeatherLabel = (now) => DAY_LABEL[dayWeather(now)] ?? '';
+
+// Précipitations du moment (0..1), pluie ou neige selon le jour
+function precip(now) {
+  const type = dayWeather(now);
+  if (type === 'clair') return 0;
+  if (FORCED) return type === 'brume' ? 0 : 0.8; // ?meteo= : chute continue
+  const k = type === 'brume' ? 0.5 : type === 'orage' ? 1.6 : 2.2; // longueur des averses
+  return sharedRain(now, k);
+}
 export function rainAmount(now = Date.now()) {
-  return Math.max(rainFloor, sharedRain(now));
+  return Math.max(rainFloor, dayWeather(now) === 'neige' ? 0 : precip(now));
+}
+export function snowAmount(now = Date.now()) {
+  return rainFloor > 0 || dayWeather(now) !== 'neige' ? 0 : precip(now);
+}
+// Brume du jour : la vue reste dégagée (× 1,45 au plus)
+export function mistFactor(now = Date.now()) {
+  return dayWeather(now) === 'brume' ? 1.45 : 1;
+}
+// Couverture de neige au sol (0..0,85) : monte en ~4 min de chute, fond en
+// ~15 min. Intégrée sur les 40 dernières minutes au premier appel, puis au
+// fil des images : la même chez tous.
+let cover = null, coverAt = 0;
+export function snowCover(now = Date.now()) {
+  const step = (from, to) => {
+    for (let t = from; t < to; t += 5000) {
+      const s = snowAmount(t);
+      cover = s > 0.15 ? Math.min(0.85, cover + (0.85 / 240) * 5 * s) : Math.max(0, cover - (0.85 / 900) * 5);
+    }
+  };
+  if (cover === null || now - coverAt > 120_000) {
+    cover = 0;
+    step(now - 40 * 60_000, now);
+    coverAt = now;
+  } else if (now - coverAt >= 5000) {
+    step(coverAt, now);
+    coverAt = now - ((now - coverAt) % 5000);
+  }
+  return cover;
 }
 
-function sharedRain(now) {
+function sharedRain(now, k = 1) {
   const cycle = Math.floor(now / CYCLE_MS);
   const t = (now % CYCLE_MS) / CYCLE_MS;
   const h1 = ((cycle * 2654435761) >>> 16 & 1023) / 1023;
@@ -31,7 +91,7 @@ function sharedRain(now) {
     const u = (t - t0) / len;
     return Math.min(1, Math.min(u, 1 - u) * 6); // fondu d'entrée/sortie
   };
-  return Math.max(win(a, 0.13), win(b, 0.08));
+  return Math.max(win(a, 0.13 * k), win(b, 0.08 * k));
 }
 
 const DROPS = 460; // gouttes simultanées (boîte locale autour de la caméra)
@@ -39,9 +99,9 @@ const BOX = 38; // demi-largeur de la boîte de pluie
 const H = 26; // hauteur balayée
 
 export function createWeather(ctx, { audio, camera } = {}) {
-  // En HIVER, l'averse partagée devient NEIGE : flocons blancs qui tombent
-  // lentement, sans bruit de pluie. Même horloge, même fenêtres.
-  const snow = currentSeason() === 'hiver';
+  // Les jours de NEIGE (dayWeather), l'averse devient flocons blancs qui
+  // tombent lentement, sans bruit ; le type du jour est relu à chaque image.
+  let snow = dayWeather() === 'neige';
   const positions = new Float32Array(DROPS * 2 * 3);
   const drops = [];
   for (let i = 0; i < DROPS; i++) {
@@ -49,7 +109,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
       x: (Math.random() * 2 - 1) * BOX,
       y: Math.random() * H,
       z: (Math.random() * 2 - 1) * BOX,
-      v: snow ? 6 + Math.random() * 4 : 34 + Math.random() * 14,
+      r: Math.random(),
       sway: Math.random() * Math.PI * 2,
     });
   }
@@ -133,7 +193,13 @@ export function createWeather(ctx, { audio, camera } = {}) {
   let baseFog = null;
 
   ctx.updatables.push((dt) => {
-    const amount = rainAmount();
+    const now = Date.now();
+    snow = !ctx.inHiFi && dayWeather(now) === 'neige';
+    const amount = snow ? snowAmount(now) : rainAmount(now);
+    mat.color.setHex(snow ? 0xeef4fb : 0xaec4d4);
+    // neige au sol (patch global de la brume, render/atmosphere.js)
+    const day = ctx.env?.daylight ?? 1;
+    setSnowCover(ctx.inHiFi || ctx.inPocket?.(camera.position.x, camera.position.z) ? 0 : snowCover(now), 0.22 + 0.78 * day);
     audio?.rain?.(snow ? 0 : amount); // la neige tombe en silence
 
     // La pluie épaissit la brume PAR-DESSUS la densité du palier de qualité.
@@ -143,11 +209,13 @@ export function createWeather(ctx, { audio, camera } = {}) {
     if (ctx.scene.fog?.isFogExp2) {
       const base = ctx.fogBaseDensity ?? (baseFog ??= ctx.scene.fog.density);
       // arène : brume épaisse de la nuit néon (world/arenaNeon.js)
-      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG : base * (1 + amount * 1.4);
+      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG : base * mistFactor(now) * (1 + amount * (snow ? 0.8 : 1.4));
     }
     for (const c of clouds) {
-      c.sp.material.opacity = amount * 0.6;
-      c.sp.visible = amount > 0.01;
+      // jours couverts : quelques nuages restent même entre deux averses
+      const over = ctx.inHiFi ? 0 : ({ pluie: 0.25, orage: 0.3, neige: 0.3, brume: 0.15 }[dayWeather(now)] ?? 0);
+      c.sp.material.opacity = Math.max(amount, over) * 0.6;
+      c.sp.visible = c.sp.material.opacity > 0.006;
       if (c.sp.visible) {
         c.sp.position.x += c.drift * dt;
         if (c.sp.position.x > bound * 1.1) c.sp.position.x = -bound * 1.1;
@@ -159,7 +227,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
       return;
     }
     rain.visible = true;
-    mat.opacity = 0.36 * amount;
+    mat.opacity = (snow ? 0.55 : 0.36) * amount;
     // Éclaboussures : les gouttes éclatent au sol autour du joueur
     splash.visible = !snow;
     if (!snow) {
@@ -182,7 +250,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
     rain.position.set(cam.x, cam.y - H * 0.45, cam.z);
     for (let i = 0; i < DROPS; i++) {
       const d = drops[i];
-      d.y -= d.v * dt;
+      d.y -= (snow ? 6 + d.r * 4 : 34 + d.r * 14) * dt;
       if (d.y < 0) {
         d.y += H;
         d.x = (Math.random() * 2 - 1) * BOX;

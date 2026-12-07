@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
 import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial } from './trees.js';
@@ -1340,6 +1341,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildFuniculaire(ctx, ctx.ficelle.A, ctx.ficelle.B);
     // Grandes places dallées (Terreaux, Jacobins…), fontaines, tour métallique
     buildPlacesLyon(ctx, data.scale ?? 0.5);
+    // Fêtes de la ville selon la vraie date (marché de Noël place Carnot…)
+    buildCalendarEvents(ctx, data.scale ?? 0.5);
     // Passerelles piétonnes de la Saône (Palais de Justice, Saint-Georges,
     // Saint-Vincent) — absentes des rues OSM du jeu
     buildPasserelles(ctx, data);
