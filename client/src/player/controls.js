@@ -72,13 +72,22 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // Glissade : déclenchée à l'atterrissage d'un vrai saut si on pousse
   // encore vers l'avant — élan bonus, caméra qui s'abaisse, cap verrouillé.
   let slide = 0;
-  // SPRINT TACTIQUE : double impulsion vers l'avant (touche, stick ou
-  // joystick tactile) → ×1,28 pendant TAC_MAX secondes au plus, l'arme à la
-  // verticale dans une main (weapon.js). La réserve se refait deux fois
-  // moins vite qu'elle ne se vide. Coupé par le tir, la visée, le
-  // rechargement (state.tacBlock), l'accroupi et la glissade.
-  const TAC_MAX = 3.5, TAC_BOOST = 1.28;
-  let tac = false, tacCharge = TAC_MAX, fwdWas = false, lastFwdTap = -1e9;
+  // SPRINT TACTIQUE AUTOMATIQUE (07/12/2026, demande de Polo — avant :
+  // double impulsion) : pleine course droit devant au sol pendant TAC_ARM s
+  // → ×1,28 pendant TAC_MAX secondes au plus, l'arme à la verticale dans une
+  // main (weapon.js). La réserve se refait deux fois moins vite qu'elle ne se
+  // vide, et REDEVIENT PLEINE à chaque saut et à chaque glissade (comme dans
+  // MW). Coupé par le tir, la visée, le rechargement (state.tacBlock),
+  // l'accroupi et la glissade ; repart tout seul ensuite.
+  const TAC_MAX = 3.5, TAC_BOOST = 1.28, TAC_ARM = 0.2;
+  let tac = false, tacCharge = TAC_MAX, fwdHeld = 0;
+  // EN L'AIR, le cap des touches reste celui du décollage : tourner la
+  // caméra pendant un saut ne dévie plus la trajectoire (demande de Polo).
+  let airYaw = 0;
+  // Annulation de glissade : nouvel appui sur glissade / accroupi (ou le
+  // bouton BAS en tactile) — on se relève, l'accroupi ne reprend qu'au
+  // relâchement de la touche. Tirer et viser NE l'annulent PAS.
+  let crouchTouchWas = false, noCrouchUntilRelease = false;
   const slideDir = new THREE.Vector3();
   let slideCrouch = 0; // abaissement de caméra lissé
   // ACCROUPI : Maj maintenue (ou bouton BAS en tactile). Corps plus bas
@@ -598,36 +607,49 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     }
 
     // Accroupi ? (au sol seulement ; on ne se relève pas sous un obstacle)
-    const wantCrouch = active && onGround && (keys.has('ShiftLeft') || keys.has('ShiftRight') || crouchTouch);
+    const shiftKey = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    if (!shiftKey) noCrouchUntilRelease = false;
+    const wantCrouch = active && onGround && ((shiftKey && !noCrouchUntilRelease) || crouchTouch);
+    const touchToggled = crouchTouch !== crouchTouchWas;
+    crouchTouchWas = crouchTouch;
     // Touche de GLISSADE dédiée (Alt gauche par défaut, reconfigurable —
     // clavier ou bouton latéral de la souris) : glisse dès qu'on court, sans
     // passer par l'accroupi.
     const slideKey = active && onGround && keys.has('AltLeft');
     const slideNow = slideKey && !slideWas;
     slideWas = slideKey;
-    if (((wantCrouch && !crouchWas) || slideNow) && fwd > 0.4 && slide <= 0 && Math.hypot(vel.x, vel.z) > MOVE_SPEED * (slideNow ? 0.45 : 0.7)) {
-      // en pleine course : glissade
+    const shiftNow = shiftKey && !crouchWas && !noCrouchUntilRelease;
+    let cancelled = false;
+    if (slide > 0 && (slideNow || shiftNow || touchToggled)) {
+      // ANNULATION : on se relève tout de suite, l'élan de course reste
+      slide = 0;
+      cancelled = true;
+      crouchTouch = false; crouchTouchWas = false;
+      if (shiftKey) noCrouchUntilRelease = true;
+      if (canStandUp()) crouched = false;
+    }
+    const wantCrouchNow = !cancelled && wantCrouch;
+    if (!cancelled && ((wantCrouchNow && !crouchWas) || slideNow) && fwd > 0.4 && slide <= 0 && Math.hypot(vel.x, vel.z) > MOVE_SPEED * (slideNow ? 0.45 : 0.7)) {
+      // en pleine course : glissade (la réserve de sprint tactique se refait)
       slide = SLIDE_TIME;
       slideDir.set(vel.x, 0, vel.z).normalize();
+      tacCharge = TAC_MAX;
     }
-    crouchWas = wantCrouch;
-    if (wantCrouch) crouched = true;
+    crouchWas = shiftKey || crouchTouch;
+    if (wantCrouchNow) crouched = true;
     else if (crouched && canStandUp()) crouched = false;
     bodyH = crouched ? CROUCH_H : HEIGHT;
     // On court moins vite à reculons (×0,8) ou en crabe (×0,85) que droit devant
     const dirScale = fwd < -0.3 ? 0.8 : Math.abs(fwd) < 0.3 && Math.abs(strafe) > 0.3 ? 0.85 : 1;
-    const fwdOn = active && fwd > 0.85;
-    if (fwdOn && !fwdWas) {
-      const t = performance.now();
-      if (t - lastFwdTap < 320 && tacCharge > 0.8 && !crouched && !state.tacBlock) tac = true;
-      lastFwdTap = t;
-    }
-    fwdWas = fwdOn;
+    const fwdOn = active && fwd > 0.85 && onGround && !crouched && slide <= 0;
+    fwdHeld = fwdOn ? fwdHeld + dt : 0;
+    if (!tac && fwdHeld > TAC_ARM && tacCharge > 0.8 && !state.tacBlock) tac = true;
     if (tac && (fwd < 0.6 || crouched || slide > 0 || state.tacBlock || tacCharge <= 0)) tac = false;
     tacCharge = tac ? tacCharge - dt : Math.min(TAC_MAX, tacCharge + dt * 0.5);
     const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1) * dirScale * (tac ? TAC_BOOST : 1);
 
-    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    if (onGround) airYaw = yaw; // (en l'air : cap figé au décollage)
+    const sin = Math.sin(airYaw), cos = Math.cos(airYaw);
     let dx = (-sin * fwd + cos * strafe);
     let dz = (-cos * fwd - sin * strafe);
     const len = Math.hypot(dx, dz);
@@ -657,6 +679,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       vel.y = JUMP_SPEED;
       onGround = false;
       slide = 0;
+      tacCharge = TAC_MAX; // le saut recharge le sprint tactique
     }
     wantJump = false;
     vel.y -= GRAVITY * dt;
@@ -676,6 +699,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           Math.hypot(vel.x, vel.z) > 6) {
         slide = SLIDE_TIME;
         slideDir.set(vel.x, 0, vel.z).normalize();
+        tacCharge = TAC_MAX;
       }
       // Amorti d'atterrissage, selon la vitesse de chute
       if (!wasGrounded && airTime > 0.15) landDip = Math.min(0.24, -vyBefore * 0.016);

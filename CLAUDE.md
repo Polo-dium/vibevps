@@ -426,11 +426,16 @@ npm start          # serveur de prod (sert client/dist)
     (`#lowhp`). Flash de bouche : texture peinte (`flashTex`). Arène :
     marquages peints au sol (`marquages`, 1 texture sur la dalle), atlas des
     conteneurs assombri de 30 % et teintes × 1,4 (marquage blanc lisible).
-    SPRINT TACTIQUE (01/12/2026) : double impulsion vers l'avant (touche,
-    stick ou joystick tactile, 320 ms) → ×1,28 pendant 3,5 s au plus, la
-    réserve se refait à moitié vitesse (`tac`, `tacCharge` dans
+    SPRINT TACTIQUE (01/12/2026, AUTOMATIQUE depuis le 07/12/2026) : pleine
+    course droit devant au sol pendant 0,2 s (`TAC_ARM`, `fwdHeld`) → ×1,28
+    pendant 3,5 s au plus, la réserve se refait à moitié vitesse et
+    redevient PLEINE à chaque saut et glissade (`tac`, `tacCharge` dans
     controls.js) ; coupé par `state.tacBlock` (tir, visée, rechargement),
-    l'accroupi, la glissade. Pose `tacT` (weapon.js) : arme à la verticale
+    l'accroupi, la glissade, et repart seul ensuite. GLISSADE ANNULABLE :
+    nouvel appui sur glissade / accroupi (bouton BAS en tactile) → debout,
+    l'accroupi ne reprend qu'au relâchement de Maj (`noCrouchUntilRelease`) ;
+    tirer et viser ne l'annulent pas. EN L'AIR : les touches suivent le cap
+    du décollage (`airYaw`), tourner la caméra ne dévie plus le saut. Pose `tacT` (weapon.js) : arme à la verticale
     dans la seule main droite (`holder.userData.oneHand` → arms.js escamote
     la gauche), champ élargi de 6 %, retour au tir en `so` × 1,5 ; le tir
     attend `gunDown` (max de `sprintT` et `tacT`) < 0,12.
@@ -483,8 +488,9 @@ npm start          # serveur de prod (sert client/dist)
     MAIN SCULPTÉE (07/12/2026) : `handGeometry(côté, pose)` dans arms.js —
     paume, jointures, phalanges et pouce en volumes `sculpt.js` fondus (UNE
     géométrie en cache par côté et pose `grip` / `bird` / `fist`, couleurs
-    de sommets : gant, coque, peau, ongle). Le geste se fait main NUE, dos de
-    la main vers l'œil, avant-bras en biais depuis le bas à gauche
+    de sommets : gant, coque, peau, ongle). Le geste se fait main NUE, PAUME
+    vers l'œil (pouce replié visible, roulis `_froll` de 180°), avant-bras
+    en biais depuis le bas à gauche
     (`updateFinger`). Lumière d'appoint des bras : `ARM_FILL` (terme émissif
     tourné vers l'œil, seuls les matériaux des bras, `withFill`) piloté par
     `arms.setFill` dans main.js (arène 0,2 ; ville 0,04 + 0,18 × nuit).
@@ -492,14 +498,14 @@ npm start          # serveur de prod (sert client/dist)
     index droit tendu vers la détente, pouce en 2 phalanges, manchette de
     gant, manche aplatie à plis — toutes les pièces fusionnées par matériau
     (`add` + `mergeGeometries`), ne plus ajouter de Mesh isolé au bras.
-    Doigt d'honneur : deux éliminations d'affilée sur le même adversaire
-    (`lastVictim` dans arenaMatch.js, message `akill`) → `ctx.flipOff()` →
+    Doigt d'honneur : deux éliminations d'affilée sur le même adversaire,
+    ou deux en moins de 45 s (`lastVictim`, `victimAt` dans arenaMatch.js,
+    message `akill`) → `ctx.flipOff()` →
     `arms.flipOff()` (bras gauche à part, `buildArm(-1, { finger: true })`).
     Vu par TOUS sans message réseau : remotes.js suit `lastVictimOf` sur les
     `akill` et appelle `human.flipOff()` (avatars.js `poseFlip` : bras gauche
     levé par `aimBone` + poing au majeur tendu rapporté sur la main).
-    1re personne : majeur NU (mitaine, peau sur gant noir, +30 %, ongle),
-    bras au centre de l'écran, deux coups de poing secs.
+    1re personne : voir MAIN SCULPTÉE ci-dessus, deux coups de poignet secs.
     Tirs des autres : `net.on('shot')` (main.js) joue `audio.shotOf(arme,
     vol)` atténué par la distance (120 m, 1 son / 70 ms au plus), l'arme
     venant de `remotes.weaponIdOf(id)`. Bots : arme AFFICHÉE variée

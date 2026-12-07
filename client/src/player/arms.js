@@ -130,10 +130,16 @@ function handGeometry(side, pose) {
   // ou replié sur les doigts du poing (geste)
   const th = pose === 'grip'
     ? [[-0.026, -0.008, HZ + 0.026], [-0.043, -0.014, HZ - 0.004], [-0.041, -0.022, HZ - 0.034], [-0.026, -0.027, HZ - 0.058]]
-    : [[-0.026, -0.008, HZ + 0.026], [-0.04, -0.016, HZ - 0.004], [-0.03, -0.03, HZ - 0.03], [-0.006, -0.036, HZ - 0.044]];
-  const thR = [0.015, 0.0125, 0.0112, 0.0098];
+    : [[-0.026, -0.01, HZ + 0.026], [-0.044, -0.024, HZ + 0.002], [-0.036, -0.043, HZ - 0.02], [-0.013, -0.05, HZ - 0.03]];
+  const thR = [0.015, 0.0128, 0.0116, 0.0102];
   for (let j = 0; j < 3; j++) {
     prims.push({ t: 'cone', a: th[j].map((v, n) => (n === 0 ? X(v) : v)), b: th[j + 1].map((v, n) => (n === 0 ? X(v) : v)), r1: thR[j], r2: thR[j + 1], k: 0.006, slot: G });
+  }
+  if (bare) {
+    // ongle du pouce : tourné vers l'œil quand la paume nous fait face
+    const [a3, b3] = [th[2], th[3]];
+    const c = [0, 1, 2].map((n) => a3[n] + (b3[n] - a3[n]) * 0.62);
+    prims.push({ t: 'ell', c: [X(c[0]), c[1] - thR[3] * 0.86, c[2]], r: [thR[3] * 0.78, thR[3] * 0.3, thR[3] * 0.9], k: 0.0015, slot: 3 });
   }
   if (!bare) {
     // gant : coque rigide sur les jointures et pulpe renforcée du pouce
@@ -334,11 +340,12 @@ export function createArms(camera) {
   fingerArm.visible = false;
   camera.add(fingerArm);
   let fingerT = 0;
-  // Pose du geste (07/12/2026) : main nue, doigts vers le haut, DOS DE LA MAIN
-  // VERS SOI (on lit le majeur et son ongle), avant-bras qui arrive en biais
-  // du bas à gauche de l'écran — plus le « poteau » vertical d'avant.
+  // Pose du geste (07/12/2026) : main nue, doigts vers le haut, PAUME VERS
+  // SOI (pouce replié sur les doigts, bien visible ; le dos de la main est
+  // pour l'adversaire), avant-bras qui arrive en biais du bas à gauche.
   const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fe = new THREE.Euler();
   const _fv = new THREE.Vector3(), _hand = new THREE.Vector3();
+  const _froll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
   function updateFinger(dt) {
     if (fingerT <= 0) return;
     fingerT -= dt;
@@ -351,9 +358,11 @@ export function createArms(camera) {
     const pump = t > 0.18 && t < 0.78 ? Math.max(0, Math.sin((t - 0.18) * Math.PI * 5)) : 0;
     // Rx ≈ 90° : -z local (doigts) → haut, +y local (dos) → vers l'œil ;
     // Rz : penché, avant-bras vers le bas à gauche
+    // + roulis de 180° autour du bras : la PAUME vers soi, pouce visible
+    // (le dos de la main est pour l'adversaire — demande de Polo)
     _fq.setFromEuler(_fe.set(1.32 - 0.16 * pump, 0, 0));
     _fq2.setFromEuler(_fe.set(0, 0, -0.42 + 0.05 * pump));
-    fingerArm.quaternion.copy(_fq2).multiply(_fq);
+    fingerArm.quaternion.copy(_fq2).multiply(_fq).multiply(_froll);
     // paume posée à gauche du centre, à 40 cm de l'œil ; monte du bas
     _hand.set(-0.075, -0.075 - 0.42 * (1 - e), -0.4 - 0.045 * pump);
     _fv.set(0, 0, HAND_LOCAL_Z).applyQuaternion(fingerArm.quaternion);

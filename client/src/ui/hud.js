@@ -44,7 +44,7 @@ export function createUi() {
     </div>
     <div id="tagmode-hint" class="hidden"></div>
     <div id="help">
-      ZQSD bouger (sprint auto, deux coups vers l'avant : sprint tactique) · Espace saut · Maj s'accroupir (en course : glissade) · E interagir<br>
+      ZQSD bouger (sprint et sprint tactique automatiques, rechargés par un saut ou une glissade) · Espace saut · Maj s'accroupir (en course : glissade, réappuyer pour l'annuler) · E interagir<br>
       clic tirer · clic droit viser à l'épaule · Tab scores (arène) · <b>N commandes (touches, manette)</b><br>
       Arène : A grenade · W fumigène (touches physiques Q et Z d'un clavier anglais)<br>
       F bombe de peinture (clic = graffiti, molette = couleur) · G poser ton tag<br>

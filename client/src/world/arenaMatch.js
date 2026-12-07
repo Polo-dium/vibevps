@@ -170,6 +170,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     ['Mâchon complet !', 'personne ne t\'arrête']];
   let lastKiller = null; // qui m'a tué en dernier (points « Vengeance »)
   let lastVictim = null; // dernier adversaire éliminé par le joueur (doigt d'honneur au doublé)
+  const victimAt = new Map(); // adversaire → instant de sa dernière élimination par le joueur
   let special = false; // minigun de la caisse du Gros Caillou (pour cette vie)
   // CLASSE : deux armes choisies dans l'arsenal de l'arène. On peut rouvrir
   // le menu à tout moment (touche K, bouton CLASSE), mais le changement ne
@@ -729,10 +730,15 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         banner(`<small>${multiN} éliminations en 4 s</small>${multi[0]}<small>${multi[1]}</small>`, 1800);
         audio?.announce?.(multi[0].replace(/[^\p{L}\s'!-]/gu, '').trim());
       }
-      if (msg.v === lastVictim) {
+      // Doigt d'honneur : le MÊME adversaire deux fois d'affilée, ou deux fois
+      // en moins de 45 s (avec 5 bots, retomber sur le même juste après
+      // était trop rare : Polo ne l'a jamais vu en jeu)
+      const prevAt = victimAt.get(msg.v) ?? -1e9;
+      if (msg.v === lastVictim || now - prevAt < 45000) {
         ctx.flipOff?.();
         feed(`🖕 ${esc(msg.byName ?? 'Toi')} remet ça sur ${esc(msg.vName ?? '')}`);
-      }
+        victimAt.delete(msg.v);
+      } else victimAt.set(msg.v, now);
       lastVictim = msg.v;
     }
     if (msg.tk) {
