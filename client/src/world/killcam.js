@@ -38,6 +38,49 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
     }
   });
   net.on('pleave', (msg) => tracks.delete(msg.id));
+  // SIGNATURE DU TUEUR (07/12/2026) : la victime voit le dernier TAG posé en
+  // ville par celui qui l'a eue (state.tags + tags reçus en direct) ; à
+  // défaut (bots, joueurs sans tag), son pseudo bombé à la volée
+  const tagOf = new Map(); // pseudo → image du dernier tag
+  let tagsRead = false;
+  const plain = (n) => String(n ?? '').replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
+  net.on('tag', (msg) => { if (msg.tag?.author) tagOf.set(plain(msg.tag.author), msg.tag.image); });
+  const sprayed = new Map();
+  function sprayName(name) {
+    const key = plain(name) || '?';
+    if (sprayed.has(key)) return sprayed.get(key);
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 256;
+    const g = c.getContext('2d');
+    let h = 0;
+    for (const ch of key) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    const hue = h % 360, txt = String(name ?? '?').replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 12) || '?';
+    g.font = `900 ${txt.length > 8 ? 74 : 96}px Impact, "Arial Black", sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.translate(256, 120); g.rotate(-0.08);
+    g.lineWidth = 22; g.strokeStyle = '#101014'; g.strokeText(txt, 0, 0);       // contour noir
+    g.lineWidth = 10; g.strokeStyle = `hsl(${(hue + 180) % 360} 90% 60%)`; g.strokeText(txt, 0, 0);
+    g.fillStyle = `hsl(${hue} 95% 58%)`; g.fillText(txt, 0, 0);
+    // coulures de peinture
+    const w = g.measureText(txt).width;
+    g.fillStyle = `hsl(${hue} 95% 52%)`;
+    for (let i = 0; i < 6; i++) {
+      const x = -w / 2 + ((h >> (i * 3)) % 97) / 97 * w, len = 20 + ((h >> i) % 50);
+      g.fillRect(x, 28, 5, len);
+      g.beginPath(); g.arc(x + 2.5, 28 + len, 4.5, 0, Math.PI * 2); g.fill();
+    }
+    const url = c.toDataURL('image/png');
+    sprayed.set(key, url);
+    return url;
+  }
+  function signatureOf(name) {
+    if (!tagsRead) {
+      tagsRead = true;
+      for (const t of state.tags ?? []) if (t.author) tagOf.set(plain(t.author), t.image);
+    }
+    return tagOf.get(plain(name)) ?? sprayName(name);
+  }
   net.on('shot', (msg) => {
     if (msg.melee || !Array.isArray(msg.a) || !Array.isArray(msg.b)) return;
     const t = nowS();
@@ -86,7 +129,7 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
   const overlay = document.createElement('div');
   overlay.id = 'killcam';
   overlay.className = 'hidden';
-  overlay.innerHTML = '<div class="kc-bar"></div><div class="kc-label"><b>KILLCAM</b><span id="kc-name"></span><i id="kc-skip"></i></div><div class="kc-bar"></div>';
+  overlay.innerHTML = '<div class="kc-bar"></div><div class="kc-label"><b>KILLCAM</b><span id="kc-name"></span><i id="kc-skip"></i></div><div class="kc-tag"><img alt=""><small>signé</small></div><div class="kc-bar"></div>';
   document.body.appendChild(overlay);
 
   const hidden = [];
@@ -104,6 +147,10 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
     hidden.length = 0;
     for (const c of camera.children) if (c.visible) { hidden.push(c); c.visible = false; }
     overlay.querySelector('#kc-name').textContent = killerName ?? '';
+    // la signature arrive au coup fatal (classe .stamp posée dans update)
+    const sig = overlay.querySelector('.kc-tag');
+    sig.classList.remove('stamp');
+    sig.querySelector('img').src = signatureOf(killerName);
     overlay.querySelector('#kc-skip').textContent = 'ontouchstart' in window ? 'toucher pour passer' : 'Espace pour passer';
     overlay.classList.remove('hidden');
     return true;
@@ -159,6 +206,7 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
     // sens du tir ; à défaut d'avatar, l'ancienne bascule en arrière.
     if (sim >= active.t0 && !active.rag && !active.ragTried) {
       active.ragTried = true;
+      overlay.querySelector('.kc-tag').classList.add('stamp');
       gh.position.set(_m.x, _m.y, _m.z);
       gh.rotation.set(0, _m.ry, 0);
       let dx = Math.sin(_m.ry), dz = Math.cos(_m.ry);

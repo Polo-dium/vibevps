@@ -135,6 +135,36 @@ export function createFobUi(ctx, { net, ui, controls, match, remotes, audio, get
     return RACK_IDS[row * 7 + col] ?? null;
   }
 
+  // --- ALERTE INTRUS : un ennemi dans un poste avancé → ses néons virent au
+  // rouge (arenaFob.js setAlarm) ; si c'est le mien, un avertissement -----------------
+  const fobBox = [0, 1].map((team) => {
+    const [ax, az] = W(team, FOB.x0, FOB.z0), [bx, bz] = W(team, FOB.x1, FOB.z1);
+    return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) };
+  });
+  const alarmOn = [false, false];
+  let alarmToastAt = 0;
+  setInterval(() => {
+    const sn = snap();
+    const zomb = sn?.mode === 'zombie';
+    for (const team of [0, 1]) {
+      let on = false;
+      if (ctx.inHiFi && sn && (sn.teams || zomb)) {
+        const B = fobBox[team], me = getMyId();
+        for (const r of sn.b ?? []) {
+          if (zomb ? r[2] !== 1 : r[2] === team) continue; // (zombies : équipe 1, seuls intrus)
+          const p = r[0] === me ? controls.position : remotes.getPos(r[0]);
+          if (p && p.y > -20 && p.x > B.x0 && p.x < B.x1 && p.z > B.z0 && p.z < B.z1) { on = true; break; }
+        }
+      }
+      if (on && !alarmOn[team] && (zomb || team === myTeam()) && performance.now() - alarmToastAt > 10000) {
+        alarmToastAt = performance.now();
+        ui.toast(zomb ? '🧟 Des zombies dans le poste avancé !' : '🚨 Intrus dans ton poste avancé !');
+      }
+      alarmOn[team] = on;
+      ctx.arenaFob?.setAlarm(team, on);
+    }
+  }, 250);
+
   // --- Carte de tir du mortier ----------------------------------------------------------
   const el = document.createElement('div');
   el.className = 'overlay hidden';

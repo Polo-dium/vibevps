@@ -17,7 +17,7 @@ export const ACTIONS = [
     ['AltLeft', 'Glissade'],
   ]],
   ['Combat', [
-    ['Digit1', 'Sortir / ranger l\'arme'], ['Digit2', 'Arme suivante'], ['KeyR', 'Recharger'],
+    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène)'], ['KeyZ', 'Équipement tactique (arène)'], ['KeyK', 'Classe d\'armes (arène)'],
     ['KeyH', 'Marquer un ennemi / un endroit (arène)'],
     ['KeyX', 'Construire (zombies)'], ['KeyY', 'Singe à cymbales (zombies)'],

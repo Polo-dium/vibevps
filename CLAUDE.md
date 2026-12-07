@@ -592,6 +592,16 @@ npm start          # serveur de prod (sert client/dist)
     REFLET SUR L'OR : `goldSheen` (weapon.js) ajoute au camo `or` (métal) un
     éclat émissif qui balaie l'arme toutes les ~5 s (`GOLD_T`, coordonnées
     du modèle, patch `gunGraze` d'origine conservé).
+    CHANGEMENT D'ARME (07/12/2026, demande de Polo) : dans l'arène (classe
+    imposée, `ownedBackup`), 1 = arme 1, 2 = arme 2 (re-2 = retour à la 1) ;
+    en ville 1 = sortir/ranger, 2 = suivante. MOLETTE = arme suivante /
+    précédente (`weapon.wheelSwitch`, 170 ms entre deux crans), appelée par
+    le `wheel` de main.js SAUF bombe de peinture, mode photo, construction
+    (`state.buildPlan`, posé par zbuild.js), voiture, et lunette ÉPAULÉE
+    (là elle change le grossissement). Une molette assignée dans le menu
+    Commandes garde la priorité (bindings.js l'intercepte en capture).
+    INSPECTION (touche I) : `inspectT` / `inspW` dans la pose de weapon.js —
+    flanc puis dessus en 2,8 s, coupée par tir, visée, rechargement, course.
     Montre tactique au poignet gauche (cadran `DIAL`). Multi-éliminations
     (arenaMatch.js, < 4 s) : doublé de gone, triplé lyonnais, quadruplette,
     mâchon complet (bandeau + annonce). Banc d'essai : `state.pointerLocked =
@@ -673,7 +683,10 @@ npm start          # serveur de prod (sert client/dist)
     E → `match.claimGold(id)` (`lyon_gold`, camo `or` posé dans `lyon_kit` ;
     le camo or du menu reste verrouillé tant qu'il n'est pas récupéré).
     7 points d'interaction (un par colonne) ; table et établi s'effacent
-    quand on vise le mur.
+    quand on vise le mur. ALERTE INTRUS (fobUi.js, 4×/s) : un ennemi dans
+    l'enceinte d'un poste (zombies : n'importe quel zombie) → ses néons virent
+    au rouge et battent, deux gyrophares s'allument (`ctx.arenaFob.setAlarm`,
+    `handles.alarm` dans arenaFob.js) ; toast pour son propre poste (10 s).
     CONTRATS DU JOUR (07/12/2026) : `world/contracts.js` — 3 contrats tirés
     au sort par jour UTC (mêmes pour tous, aucun réseau) : toujours « N élim.
     au <arme> », + 2 parmi tête, +45 m, saut/glissade, lame, grenade/fût,
@@ -756,7 +769,15 @@ npm start          # serveur de prod (sert client/dist)
     la bascule) et par killcam.js pour son propre corps. Pas de collision
     avec les murs. `render/gore.js` : gerbes de
     sang (Points recyclés) à chaque touche, flaque sous le corps (2 draw
-    calls ; `localStorage lyon_gore = '0'` coupe). `audio.scream(vol,
+    calls ; `localStorage lyon_gore = '0'` coupe). CASQUE QUI SAUTE :
+    `world/helmetPop.js` — élimination d'un tir à la tête (`hs` dans le
+    `akill` d'arenaMatch.js, côté tireur seulement) : casque kaki éjecté
+    dans le sens du tir, rebonds, 6 s au sol, 4 au plus.
+    SIGNATURE DANS LA KILLCAM (killcam.js) : au coup fatal, le dernier TAG
+    posé en ville par le tueur (`state.tags` + messages `tag`, comparés sur
+    le pseudo sans emoji) est tamponné en bas à droite (`.kc-tag.stamp`) ;
+    bots et joueurs sans tag : pseudo bombé à la volée (`sprayName`, canvas,
+    couleur tirée du pseudo). `globalThis.__kcHold` fige le rejeu. `audio.scream(vol,
     variante)` : cri synthétisé (dents de scie + 3 formants), 5 variantes.
   - DÉTENTES (`weapon.js`) : sources `mouse0/mouse2` + `ext` (manette,
     tactile) recombinées à chaque `update`. Arme normale : clic gauche /
@@ -830,7 +851,12 @@ npm start          # serveur de prod (sert client/dist)
   - Orage (`env.storm`, main.js) : sous l'averse, ciel/brume/lumières virent
     vers `ENV_STORM`, `post.setStorm` refroidit l'étalonnage. Look caméra
     (grain, aberration chromatique, barillet) dans la passe d'étalonnage de
-    `post.js` — aucune passe ajoutée. HUD « tactique » : bloc en fin de
+    `post.js` — aucune passe ajoutée. GOUTTES SUR L'OBJECTIF (07/12/2026,
+    palier Élevé, même passe) : `dropLayer` (deux grilles de gouttes qui
+    naissent, glissent, sèchent ; l'image est lue à travers = réfraction),
+    `post.setDrops` piloté dans la boucle de main.js (`dropsAmt` : arène ou
+    orage, s'accumule lentement, chassé au sprint, sec en voiture/traboule).
+    HUD « tactique » : bloc en fin de
     `ui/styles.css` ; `ui.setCompass(yaw)`, `ui.contact(dx, dz, yaw)`
     (direction du tireur, champ `by` du message `hp`).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise

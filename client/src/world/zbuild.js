@@ -233,6 +233,7 @@ export function createZBuild(ctx, { net, ui, controls, match, weapon, nades, aud
   }
   function setPlan(p) {
     plan = p;
+    state.buildPlan = p; // (la molette tourne alors l'échelle, elle ne change pas d'arme)
     side = -1;
     if (plan) {
       weapon.toggle?.(false);

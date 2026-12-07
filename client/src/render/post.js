@@ -39,6 +39,7 @@ const GradeShader = {
     grain: { value: 0.045 },
     fringe: { value: 0.003 },
     barrel: { value: 0.03 },
+    drops: { value: 0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -49,7 +50,7 @@ const GradeShader = {
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
     uniform float contrast, saturation, vignette, night, sharpness;
-    uniform float time, storm, arena, grain, fringe, barrel;
+    uniform float time, storm, arena, grain, fringe, barrel, drops;
     uniform vec2 texel;
     varying vec2 vUv;
     float filmHash(vec2 p) {
@@ -57,12 +58,41 @@ const GradeShader = {
       p3 += dot(p3, p3.yzx + 33.33);
       return fract((p3.x + p3.y) * p3.z);
     }
+    // GOUTTES SUR L'OBJECTIF (07/12/2026) : une goutte par cellule d'une
+    // grille, qui naît, grossit, glisse parfois, puis sèche ; xy = pente
+    // de la goutte (sert à réfracter l'image), z = présence
+    float dropHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    vec3 dropLayer(vec2 uv, float cells, float t, float amt) {
+      vec2 p = uv * cells;
+      vec2 id = floor(p), f = fract(p) - 0.5;
+      float h = dropHash(id);
+      if (h > amt) return vec3(0.0);
+      float period = 3.5 + 4.0 * dropHash(id + 1.7);
+      float ph = fract(t / period + h * 7.3);
+      vec2 c = vec2(dropHash(id + 3.1), dropHash(id + 5.3)) * 0.6 - 0.3;
+      c.y -= step(0.55, dropHash(id + 9.9)) * ph * ph * 0.45; // certaines glissent
+      float r = (0.09 + 0.13 * dropHash(id + 7.7)) * smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.72, 1.0, ph));
+      vec2 d = f - c;
+      d.y *= 1.0 + 0.35 * step(0.55, dropHash(id + 9.9)) * ph; // (étirée en glissant)
+      float dist = length(d);
+      float m = smoothstep(r, r * 0.7, dist);
+      return vec3(d / max(r, 1e-3) * m, m);
+    }
     void main() {
+      // Gouttes : l'image est lue à travers elles (lentilles inversées)
+      vec2 vUv0 = vUv;
+      vec3 drop = vec3(0.0);
+      if (drops > 0.01) {
+        vec2 asp = vec2(texel.y / texel.x, 1.0);
+        drop = dropLayer(vUv0 * asp, 7.0, time, 0.55 * drops);
+        vec3 d2 = dropLayer(vUv0 * asp + 0.37, 13.0, time * 1.3, 0.45 * drops);
+        if (d2.z > drop.z) drop = d2;
+      }
       // Objectif : barillet discret (le centre grossit de 3 %, les coins
       // ne bougent pas : jamais de lecture hors de l'image)
       vec2 dc = vUv - 0.5;
       float r2 = dot(dc, dc);
-      vec2 vUv = 0.5 + dc * (1.0 - barrel * (0.5 - r2) * 2.0);
+      vec2 vUv = 0.5 + dc * (1.0 - barrel * (0.5 - r2) * 2.0) - drop.xy * 0.035;
       // Netteté adaptative : le poids négatif des voisins est modulé par
       // le contraste local (fort dans les zones plates, faible sur les
       // arêtes déjà dures — pas de liseré blanc autour des silhouettes)
@@ -102,6 +132,11 @@ const GradeShader = {
       // Vignette douce
       vec2 d = vUv - 0.5;
       c *= 1.0 - (vignette + 0.1 * st + 0.14 * arena) * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+      // Gouttes : reflet en haut à gauche, bord un peu sombre
+      if (drop.z > 0.0) {
+        float hl = pow(clamp(dot(drop.xy, vec2(-0.6, 0.75)), 0.0, 1.0), 4.0);
+        c = c * (1.0 - 0.18 * drop.z * smoothstep(0.55, 1.0, length(drop.xy))) + hl * drop.z * 0.22;
+      }
       // Grain de film : fin, animé, plus présent dans les tons moyens et sombres
       float g = filmHash(gl_FragCoord.xy + fract(time * 7.13) * vec2(311.0, 173.0)) - 0.5;
       c += g * grain * (1.0 - 0.6 * l);
@@ -154,6 +189,8 @@ export function createPost(renderer, scene, camera) {
     },
     // Orage 0..1 : étalonnage plus froid et désaturé (voir main.js)
     setStorm(v) { grade.uniforms.storm.value = v; },
+    // Gouttes sur l'objectif 0..1 (main.js : pluie, chassées au sprint)
+    setDrops(v) { grade.uniforms.drops.value = v; },
     // NUIT NÉON de l'arène (world/arenaNeon.js) : bloom large et généreux
     // (les tubes HDR bavent dans la brume), étalonnage sarcelle / ambre
     setArena(on) {

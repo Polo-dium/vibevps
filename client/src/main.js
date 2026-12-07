@@ -2030,10 +2030,13 @@ async function boot() {
   window.addEventListener('wheel', (e) => {
     if (state.tagMode && !state.overlayOpen) {
       spray.cycleColor(e.deltaY > 0 ? 1 : -1);
-    } else if (!state.overlayOpen && state.weaponEquipped && weapon.spec?.sniper) {
-      // Molette avec le fusil de précision : bascule la lunette ×6 ↔ ×12
+    } else if (!state.overlayOpen && state.weaponEquipped && (weapon.spec?.sniper || weapon.spec?.scope) && weapon.aiming) {
+      // Molette dans la lunette : bascule le grossissement
       const z = weapon.toggleScopeZoom();
       ui.toast(`🔭 Lunette ×${z}`);
+    } else if (!state.overlayOpen && !state.photoMode && !state.buildPlan && !state.driving && state.pointerLocked) {
+      // Molette : arme suivante / précédente (comme 1 et 2)
+      weapon.wheelSwitch(e.deltaY > 0 ? 1 : -1);
     }
   });
 
@@ -2432,6 +2435,7 @@ async function boot() {
   let stepTimer = 0;
   let wetToastAt = 0;
 
+  let dropsAmt = 0; // gouttes sur l'objectif (voir la boucle)
   let shadowFrame = false;
   // Temps PROCESSEUR d'une frame (JS + envoi des commandes au GPU), lissé :
   // affiché à côté des fps. 30 fps avec peu de ms = plafond du navigateur
@@ -2474,6 +2478,18 @@ async function boot() {
       tac: controls.tacSprint, mount: findMount(),
     });
     controls.setLean(findPeek());
+    // GOUTTES SUR L'OBJECTIF (rendu ciné, post.js) : sous la pluie elles
+    // s'accumulent lentement ; le sprint les chasse ; à l'abri ou en voiture
+    // elles sèchent
+    {
+      const p = controls.position;
+      const dry = state.driving || (ctx.inPocket?.(p.x, p.z) ?? false);
+      const rain = dry ? 0 : ctx.inHiFi ? 1 : Math.max(0, Math.min(1, (env.storm ?? 0) * 1.3));
+      const sprinting = controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround;
+      const goal = sprinting ? rain * 0.15 : rain;
+      dropsAmt += (goal - dropsAmt) * Math.min(1, dt * (goal < dropsAmt ? (sprinting ? 2.5 : 0.5) : 0.12));
+      post.setDrops(dropsAmt);
+    }
     aimAssist(dt);
     opticEl.classList.toggle('on', Boolean(state.weaponEquipped && weapon.optic && weapon.adsAmount > 0.8 && !weapon.aiming));
     ui.setMounted(weapon.mounted);

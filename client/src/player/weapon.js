@@ -464,6 +464,9 @@ export function createWeapon(camera, scene, shootables, {
   const ext = { r: false, l: false, ads: false };
   let sniperHeld = false;
   let boltT = 0, swingSide = 1; // verrou du Kar98k en cours, main des dagues
+  // INSPECTION (touche I) : l'arme tourne dans les mains — flanc, puis dessus
+  const INSPECT = 2.8;
+  let inspectT = 0, inspW = 0;
   let recoil = 0;
   let swing = 0; // coup de marteau en cours (1 → 0)
   // INERTIE de l'arme (elle traîne derrière les mouvements de la tête),
@@ -779,10 +782,32 @@ export function createWeapon(camera, scene, shootables, {
   });
   window.addEventListener('keydown', (e) => {
     if (state.overlayOpen) return;
-    if (e.code === 'Digit1') toggle();
-    if (e.code === 'Digit2') cycle();
+    // 1 / 2 : arme 1 / arme 2 dans l'arène (classe imposée) ; en ville,
+    // sortir-ranger et arme suivante (inventaire ramassé). Molette : main.js
+    if (e.code === 'Digit1') {
+      if (ownedBackup && owned.length) { if (!state.weaponEquipped) toggle(true); select(owned[0]); } else toggle();
+    }
+    if (e.code === 'Digit2') {
+      if (ownedBackup && owned.length > 1) {
+        if (!state.weaponEquipped) toggle(true);
+        select(curId === owned[1] ? owned[0] : owned[1]);
+      } else cycle();
+    }
     if (e.code === 'KeyR') reload();
+    if (e.code === 'KeyI' && state.weaponEquipped && !spec.melee && reloading <= 0 && !aiming) inspectT = INSPECT;
   });
+  // Molette : arme suivante / précédente (main.js décide quand la molette
+  // sert à autre chose : bombe de peinture, photo, construction, lunette)
+  let wheelAt = 0;
+  function wheelSwitch(dir) {
+    const now = performance.now();
+    if (now - wheelAt < 170 || owned.length < 2) return false; // (pavés tactiles : rafales d'événements)
+    wheelAt = now;
+    if (!state.weaponEquipped) { toggle(true); return true; }
+    const i = owned.indexOf(curId);
+    select(owned[(i + (dir > 0 ? 1 : owned.length - 1)) % owned.length]);
+    return true;
+  }
 
   function reload() {
     if (state.weaponEquipped && !spec.melee && reloading <= 0 && ammo < spec.mag) {
@@ -1274,6 +1299,20 @@ export function createWeapon(camera, scene, shootables, {
       lift = 0; swingTilt = 0;
       pz = -lunge * 0.035; ry = -lunge * 0.04;
     }
+    // INSPECTION : coupée par le tir, la visée, le rechargement, la course
+    if (inspectT > 0) {
+      inspectT -= dt;
+      if (triggerDown || adsTarget > 0 || reloading > 0 || moveState.sprint || !state.weaponEquipped) inspectT = 0;
+    }
+    inspW += ((inspectT > 0 ? 1 : 0) - inspW) * Math.min(1, dt * 7);
+    if (inspW > 0.002) {
+      const u = 1 - Math.max(0, inspectT) / INSPECT;
+      const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+      const flip = sm(0.38, 0.62, u); // 1re moitié : le flanc ; 2e : le dessus
+      ry += inspW * (0.95 - 1.45 * flip);
+      rz += inspW * (-0.3 + 1.15 * flip);
+      px -= inspW * 0.13; py += inspW * (0.05 + 0.02 * Math.sin(u * Math.PI * 2)); pz += inspW * 0.1;
+    }
     if (boltT > 0) {
       boltT = Math.max(0, boltT - dt / 0.85);
       const b = Math.sin(Math.min(1, (1 - boltT) * 1.25) * Math.PI); // lève – tire – repousse
@@ -1386,6 +1425,7 @@ export function createWeapon(camera, scene, shootables, {
       else ext.r = Boolean(down);
     },
     // Lunette du fusil de précision : bascule ×6 ↔ ×12 (molette ou bouton)
+    wheelSwitch,
     toggleScopeZoom() {
       const sc = spec.scope ?? [6, 12];
       scopeZoom = scopeZoom === sc[0] ? sc[1] : sc[0];

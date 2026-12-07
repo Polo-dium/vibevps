@@ -1694,6 +1694,12 @@ body.diag-open #arena-contracts { top: 336px; }
 #killcam .kc-label span { display: block; font-size: 26px; font-weight: 700; letter-spacing: 3px; color: var(--hud-ink); }
 #killcam .kc-label i { display: block; margin-top: 3px; font-style: normal; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--hud-dim); }
 body:has(#killcam:not(.hidden)) #hud, body:has(#killcam:not(.hidden)) #touch-ui { opacity: 0; }
+/* Signature du tueur (killcam.js) : son tag bombé, tamponné au coup fatal */
+#killcam .kc-tag { position: absolute; right: 5vw; bottom: 12vh; width: min(30vw, 260px); opacity: 0; transform: rotate(-7deg) scale(1.7); pointer-events: none; text-align: right; }
+#killcam .kc-tag img { width: 100%; display: block; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.8)); }
+#killcam .kc-tag small { font: 600 10px var(--hud-font); letter-spacing: 3px; text-transform: uppercase; color: var(--hud-dim); }
+#killcam .kc-tag.stamp { animation: kc-stamp 0.32s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
+@keyframes kc-stamp { to { opacity: 1; transform: rotate(-7deg) scale(1); } }
 
 /* Menu des commandes (touches reconfigurables, manette) */
 #keys-panel { width: min(980px, 96vw); max-height: 94vh; overflow-y: auto; font-family: var(--hud-font); }

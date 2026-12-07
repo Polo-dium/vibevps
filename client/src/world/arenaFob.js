@@ -305,7 +305,8 @@ export function buildFobs(ctx, group) {
   const hescoGeos = [], netGeos = [];
   const roots = [], weaponRoots = [];
   const rack = rackBoard(RACK_IDS); // panneau partagé par les deux camps
-  const handles = { tubes: [], kars: [], screens: [] };
+  const handles = { tubes: [], kars: [], screens: [], alarm: [{ mats: [], glows: [], k: 0, goal: 0 }, { mats: [], glows: [], k: 0, goal: 0 }] };
+  const NEON = new THREE.Color(0.3, 2.2, 2.4), ALARM = new THREE.Color(2.8, 0.22, 0.16);
   const rand = makeRand(6969);
   const _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 
@@ -493,9 +494,18 @@ export function buildFobs(ctx, group) {
     }
     // néon cyan le long du haut de l'enceinte (ambiance de l'arène)
     for (const [z0, z1] of [[F.z0 + 1, -F.door], [F.door, F.z1 - 1]]) {
-      const tube = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, z1 - z0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 2.2, 2.4), toneMapped: false }));
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, z1 - z0), new THREE.MeshBasicMaterial({ color: NEON.clone(), toneMapped: false }));
       put(tube, F.x1 + 0.03, 2.05, (z0 + z1) / 2);
       tube.userData.noShadow = true;
+      handles.alarm[team].mats.push(tube.material);
+    }
+    // ALERTE (intrus dans le poste : fobUi.js → ctx.arenaFob.setAlarm) :
+    // les néons virent au rouge et deux gyrophares s'allument à l'entrée
+    for (const z of [-F.door - 0.2, F.door + 0.2]) {
+      const gl = makeGlowSprite(0xff2a1a, 3.4, 1);
+      put(gl, F.x1 - 0.2, 2.45, z);
+      gl.visible = false;
+      handles.alarm[team].glows.push(gl);
     }
 
     // --- Tour de guet --------------------------------------------------------------
@@ -653,6 +663,18 @@ export function buildFobs(ctx, group) {
       k.kar.position.y = k.base + Math.sin(t * 1.7) * 0.04;
       k.gl.material.opacity = 0.35 + 0.2 * Math.sin(t * 3);
     }
+    // alerte : fondu vers le rouge, pulsation, gyrophares
+    for (const a of handles.alarm) {
+      a.k += (a.goal - a.k) * Math.min(1, dt * 6);
+      // (teinte d'abord, puis intensité : un mélange direct des deux couleurs
+      // HDR passait par le blanc)
+      const beat = 1 - a.k * 0.6 * (1 - Math.abs(Math.sin(t * 6)));
+      for (const m of a.mats) m.color.copy(NEON).lerp(ALARM, a.k).multiplyScalar(beat);
+      for (const [i, gl] of a.glows.entries()) {
+        gl.visible = a.k > 0.05;
+        gl.material.opacity = a.k * (0.35 + 0.6 * Math.max(0, Math.sin(t * 9 + i * Math.PI)));
+      }
+    }
     for (const m of handles.tubes) {
       if (m.kick <= 0) continue;
       m.kick = Math.max(0, m.kick - dt * 3);
@@ -664,6 +686,7 @@ export function buildFobs(ctx, group) {
     fire(team) { const m = handles.tubes.find((x) => x.team === team); if (m) m.kick = 1; },
     // étiquettes du mur d'armes : progression vers l'or de chaque arme
     rackProgress(progress) { rack.draw(progress); },
+    setAlarm(team, on) { if (handles.alarm[team]) handles.alarm[team].goal = on ? 1 : 0; },
   };
   return handles;
 }

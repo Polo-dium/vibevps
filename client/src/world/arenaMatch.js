@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { state } from '../state.js';
 import { WEAPONS, WEAPON_IDS, ATTACHMENTS, CAMOS, GUNSMITH_IDS } from '../player/weapon.js';
 import { createContracts, GOLD_BONUS } from './contracts.js';
+import { createHelmetPop } from './helmetPop.js';
 import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS, DOM_R } from '../../../shared/arena-layout.js';
 
 // MATCHS DE L'ARÈNE — côté client. Le serveur (server/src/arena.js) simule
@@ -307,6 +308,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   }
   // CONTRATS DU JOUR (world/contracts.js) : encart sous le radar
   const contracts = createContracts({ nom: (id) => WEAPONS[id]?.nom ?? id });
+  const helmetPop = createHelmetPop(ctx); // tir à la tête : le casque saute
   const contractsEl = root.querySelector('#arena-contracts');
   function renderContracts() {
     const zomb = snap?.mode === 'zombie';
@@ -1143,6 +1145,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       }
       ui.scorePop(msg.w === 102 ? 'Fût explosif' : msg.w === 100 ? 'Grenade' : msg.w === 101 ? 'Frappe de quenelles' : 'Élimination', 100);
       if (hs) ui.scorePop('Tir à la tête', 50);
+      if (hs && vp) helmetPop(vp, controls.position);
       if (vp && Math.hypot(vp.x - controls.position.x, vp.z - controls.position.z) > 45) ui.scorePop('Longue distance', 50);
       if (msg.v === lastKiller) { ui.scorePop('Vengeance', 50); lastKiller = null; }
       if (controls.diving) ui.scorePop('En plein plongeon', 50);
