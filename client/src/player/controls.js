@@ -828,6 +828,12 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     get diving() { return diving; },
     get position() { return pos; },
     get yaw() { return yaw; },
+    get pitch() { return pitch; },
+    // cap imposé (descente de police : on se retourne vers les agents)
+    setLook(y, p) {
+      yaw = y;
+      if (p !== undefined) pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p));
+    },
     isMoving() { return Math.hypot(vel.x, vel.z) > 0.5; },
     speed() { return Math.hypot(vel.x, vel.z); },
     get onGround() { return onGround; },

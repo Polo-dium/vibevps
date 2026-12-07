@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { q } from './db.js';
 import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
+import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
 const QUENELLE_ROUND_MS = 5 * 60 * 1000; // rotation de la Quenelle dorée
@@ -41,8 +42,9 @@ export function setupWs(httpServer) {
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
   arena = createArena({ players, broadcast, q });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     let id = null;
+    const ipH = ipHash(clientIp(req));
 
     ws.on('message', (raw) => {
       let msg;
@@ -59,6 +61,13 @@ export function setupWs(httpServer) {
           ws.close();
           return;
         }
+        const ban = banOf(player, ipH);
+        if (ban) {
+          ws.send(JSON.stringify({ t: 'error', error: ban, banned: true }));
+          ws.close();
+          return;
+        }
+        rememberIp(player.id, ipH);
         id = crypto.randomUUID().slice(0, 8);
         const entry = {
           ws,
@@ -541,6 +550,23 @@ export function setupWs(httpServer) {
         let text = String(msg.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
         if (!text) return;
         me.lastChatAt = now;
+        // MODÉRATION : silence en cours, propos haineux bloqués, insultes et
+        // coordonnées masquées (moderation.js) ; 3 blocages en 1 h = 1 h de silence
+        const mute = muteOf({ id: me.playerId });
+        if (mute) { sendTo(me, { t: 'modo', text: mute }); return; }
+        const f = filterChat(text);
+        if (f.blocked) {
+          me.blocks = (me.blocks ?? []).filter((t) => now - t < 3600_000);
+          me.blocks.push(now);
+          sendTo(me, { t: 'modo', text: '⛔ Message bloqué : propos haineux ou interdits. Ça ne passe pas ici, gone.' });
+          if (me.blocks.length >= 3) {
+            sanctionHook?.(me.playerId, 'mute', 1, 'propos haineux répétés');
+            sendTo(me, { t: 'modo', text: '🔇 Silence pour 1 h : trop de messages bloqués.' });
+          }
+          return;
+        }
+        text = f.text;
+        noteChat(me.playerId, text);
         const payload = JSON.stringify({ t: 'chat', id, name: me.name, text });
         for (const [pid, other] of players) {
           if (pid === id) continue;
@@ -615,6 +641,45 @@ export function setupWs(httpServer) {
       }
     }
   }, 250);
+}
+
+function sendTo(entry, obj) {
+  if (entry?.ws.readyState === entry.ws.OPEN) entry.ws.send(JSON.stringify(obj));
+}
+
+// Sanction posée depuis ws.js (silence automatique) : fournie par api.js
+let sanctionHook = null;
+export function setSanctionHook(fn) { sanctionHook = fn; }
+
+// Message à toutes les connexions d'un COMPTE (playerId)
+export function sendToPlayer(playerId, obj) {
+  for (const e of players.values()) if (e.playerId === playerId) sendTo(e, obj);
+}
+
+// Compte banni : coupé tout de suite
+export function kickPlayer(playerId, reason) {
+  for (const e of players.values()) {
+    if (e.playerId !== playerId) continue;
+    sendTo(e, { t: 'error', error: reason, banned: true });
+    try { e.ws.close(); } catch { /* déjà fermé */ }
+  }
+}
+
+// DESCENTE DE POLICE (tag refusé par la modération) : chaque client joue la
+// scène (police.js : sirène, agents derrière le joueur, il se retourne, ils
+// tirent) ; le serveur décide de la mort 3,8 s plus tard. Pas dans l'arène.
+const POLICE_KILL_MS = 3800;
+export function policeRaid(playerId, raison) {
+  for (const [wid, e] of players) {
+    if (e.playerId !== playerId) continue;
+    if (e.p[0] > 15000) { sendTo(e, { t: 'modo', text: `🚨 Tag retiré : ${raison}.` }); continue; }
+    broadcast({ t: 'police', id: wid, p: e.p, r: raison });
+    setTimeout(() => {
+      if (players.get(wid) !== e) return;
+      e.hp = 100;
+      broadcast({ t: 'death', id: wid, by: null, byName: '👮 la police municipale', victimName: e.name, kills: 0 });
+    }, POLICE_KILL_MS);
+  }
 }
 
 export function broadcast(obj, exceptId = null) {

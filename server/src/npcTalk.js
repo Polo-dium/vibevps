@@ -3,6 +3,16 @@
 // PNJ, oublié après 15 min), quotas par joueur et plafond global par jour.
 import { aiAvailable, anthropic } from './ai.js';
 import { registerLine, ttsFile } from './tts.js';
+import { blocked, filterChat, logNpc } from './moderation.js';
+import { q as dbq } from './db.js';
+
+// Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
+const DODGE = [
+  'Oh là, on cause pas comme ça chez nous, gone. Parle-moi plutôt de Lyon !',
+  'Ça fait pas, ces mots-là. Allez, on reparle de quenelles ?',
+  'Je fais comme si j’avais rien entendu, hein. Autre chose ?',
+];
+const dodge = () => DODGE[Math.floor(Math.random() * DODGE.length)];
 
 const MODEL = process.env.AI_MODEL_PNJ || 'claude-haiku-5-5';
 const DAILY_CAP = Number(process.env.NPC_DAILY_CAP ?? 3000); // répliques / jour, tous joueurs
@@ -133,6 +143,14 @@ export async function npcTalk(player, npc, message, scene = {}) {
   if (!aiAvailable()) throw httpError(503, 'Dialogues IA désactivés (ANTHROPIC_API_KEY absente).');
   const text = String(message ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
   if (!text) throw httpError(400, 'Message vide.');
+  // Dialogues IA réservés aux 16 ans et plus (déclaration, moderation.js)
+  if (!dbq.playerById.get(player.id)?.age16) throw Object.assign(httpError(403, 'Confirme d’abord que tu as 16 ans ou plus.'), { age: true });
+  // Entrée haineuse : on ne l'envoie même pas au modèle
+  if (blocked(text)) {
+    const reply = dodge();
+    logNpc(player.id, npc, text, `[bloqué] ${reply}`);
+    return { reply, voice: persona.voice, tts: registerLine(reply, persona.voice), filtered: true };
+  }
 
   const now = Date.now();
   const qd = gate(player);
@@ -172,6 +190,13 @@ export async function npcTalk(player, npc, message, scene = {}) {
   if (res.stop_reason === 'refusal' || !reply) {
     reply = 'Oh là, ça c’est pas une question pour un bouchon, mon gone. Parle-moi plutôt de Lyon !';
   }
+  // Sortie filtrée AVANT l'affichage et la voix : haine bloquée, insultes et
+  // coordonnées masquées (un jailbreak « en personnage » ne passe pas)
+  const f = filterChat(reply);
+  const filtered = f.blocked || f.masked;
+  if (f.blocked) reply = dodge();
+  else reply = f.text;
+  logNpc(player.id, npc, text, filtered ? `[filtré] ${reply}` : reply);
   msgs.push({ role: 'assistant', content: reply });
   convo.msgs = msgs.slice(-MAX_TURNS);
   convo.t = now;
@@ -255,7 +280,7 @@ export async function npcQuest(player, npc, placesIn) {
   gate(player);
 
   let q = null;
-  if (aiAvailable()) {
+  if (aiAvailable() && dbq.playerById.get(player.id)?.age16) {
     try {
       const list = places.map((p) => `- ${p.id} : ${p.nom}`).join('\n');
       const res = await anthropic().messages.create({
@@ -268,7 +293,8 @@ export async function npcQuest(player, npc, placesIn) {
       });
       const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-      if (places.some((p) => p.id === json.placeId) && json.objet && json.demande) q = json;
+      if (places.some((p) => p.id === json.placeId) && json.objet && json.demande &&
+          !blocked(`${json.objet} ${json.demande} ${json.merci ?? ''}`)) q = json;
     } catch (err) {
       console.error('Mission PNJ : repli sur le modèle', err?.message ?? err);
     }

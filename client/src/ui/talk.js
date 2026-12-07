@@ -34,8 +34,13 @@ export function createTalk(ctx) {
   el.id = 'talk';
   el.className = 'hidden';
   el.innerHTML = `
-    <div class="talk-head"><span class="talk-who"></span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
+    <div class="talk-head"><span class="talk-who"></span><span class="talk-ai" title="Les réponses de ce personnage sont générées par une IA (Claude, d’Anthropic). ⚑ sous une réplique pour la signaler.">🤖 IA</span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
     <div class="talk-log"></div>
+    <div class="talk-gate hidden">
+      <p>🤖 Ce personnage te répond grâce à une <b>intelligence artificielle</b> (Claude, d’Anthropic) : ce n’est pas un humain, et il peut se tromper.</p>
+      <p>Les dialogues IA sont réservés aux <b>16 ans et plus</b>. Sinon, il te répondra avec ses phrases toutes faites.</p>
+      <div class="talk-gate-btns"><button class="talk-gate-yes">J’ai 16 ans ou plus</button><button class="ghost talk-gate-no">Non</button></div>
+    </div>
     <form class="talk-form">
       <input type="text" maxlength="240" autocomplete="off" placeholder="Dis-lui quelque chose… (Entrée)">
       <button type="button" class="talk-mic hidden" title="Parler au micro (Tab)">🎤</button>
@@ -50,6 +55,44 @@ export function createTalk(ctx) {
   const questBtn = el.querySelector('.talk-quest');
 
   let npc = null, busy = false, source = null;
+  const gate = el.querySelector('.talk-gate');
+  let ageNo = false;
+  try { ageNo = localStorage.getItem('lyon_age16') === '0'; } catch { /* */ }
+  function showGate(on) {
+    gate.classList.toggle('hidden', !on);
+    form.classList.toggle('hidden', on);
+  }
+  el.querySelector('.talk-gate-yes').onclick = async () => {
+    try {
+      await apiFetch('/me/age16', { method: 'POST', body: '{}' });
+      state.age16 = true;
+      try { localStorage.setItem('lyon_age16', '1'); } catch { /* */ }
+      showGate(false);
+      setTimeout(() => input.focus(), 30);
+    } catch (err) { line('sys', err.message); }
+  };
+  el.querySelector('.talk-gate-no').onclick = () => {
+    ageNo = true;
+    try { localStorage.setItem('lyon_age16', '0'); } catch { /* */ }
+    close(); // il répondra avec ses répliques fixes au prochain E
+  };
+
+  // ⚑ sous chaque réplique générée : signalement de la réplique (journal serveur)
+  function flagLine(d, cur, text) {
+    const b = document.createElement('button');
+    b.className = 'talk-flag';
+    b.title = 'Signaler cette réplique';
+    b.textContent = '⚑';
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const out = await apiFetch('/report', { method: 'POST', body: JSON.stringify({ kind: 'pnj', target: cur.id, reply: text, reason: 'autre' }) });
+        b.textContent = '✓';
+        line('sys', out.message);
+      } catch (err) { b.disabled = false; line('sys', err.message); }
+    };
+    d.appendChild(b);
+  }
 
   function line(cls, text) {
     const d = document.createElement('div');
@@ -302,11 +345,13 @@ export function createTalk(ctx) {
     if (back) giveBack(npc, back);
     else if (opts.greet) line('npc', opts.greet);
     questState();
+    showGate(available && !state.age16);
     el.classList.remove('hidden');
     state.overlayOpen = true;
     document.exitPointerLock?.();
     micState();
     // mode conversation : on écoute tout de suite (pas de clavier sur mobile)
+    if (!state.age16 && available) return; // la case d'âge d'abord
     if (handsFree) setTimeout(listenNative, 250);
     else setTimeout(() => input.focus(), 30);
   }
@@ -342,7 +387,7 @@ export function createTalk(ctx) {
       });
       wait.remove();
       if (npc !== cur) return;
-      line('npc', out.reply);
+      flagLine(line('npc', out.reply), cur, out.reply);
       sayAloud(out.reply, out.tts).then(() => {
         if (handsFree && npc === cur) listenNative(); // à toi de répondre
       });
@@ -351,6 +396,7 @@ export function createTalk(ctx) {
       if (npc !== cur) return;
       // IA coupée côté serveur : on retombe sur les répliques fixes
       if (/désactivés/.test(err.message)) available = false;
+      if (/16 ans/.test(err.message)) { state.age16 = false; showGate(true); }
       line('sys', err.message);
       if (cur.fallback) line('npc', cur.fallback());
     } finally {
@@ -373,6 +419,8 @@ export function createTalk(ctx) {
     // sans IA, le panneau ne s'ouvre que pour rendre une mission
     const m = ctx.missions?.current();
     if (!available && !(m && m.stage === 'back' && m.mission.npc === id)) return false;
+    // a répondu « moins de 16 ans » : répliques fixes (sauf remise de mission)
+    if (ageNo && !state.age16 && !(m && m.stage === 'back' && m.mission.npc === id)) return false;
     open(id, opts);
     return true;
   };

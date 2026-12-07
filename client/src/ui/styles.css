@@ -1850,3 +1850,43 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 
 /* Version de bureau (Steam, desktop/) : « Quitter » en haut à droite de l'accueil */
 #home-quit { position: fixed; top: 16px; right: 16px; width: auto; margin: 0; padding: 8px 14px; z-index: 5; }
+
+/* --- MODÉRATION (07/12/2026) : signaler (U), panneau admin, dialogue IA --- */
+.report-panel { width: min(520px, 94vw); max-height: 88vh; overflow-y: auto; text-align: left; }
+.report-l { display: block; margin: 8px 0; font-size: 13px; color: #b9c3d6; }
+.report-l select, .report-l textarea, .report-box textarea { width: 100%; margin-top: 4px; box-sizing: border-box; }
+.report-box { margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(0,255,213,0.18); border-radius: 8px; font-size: 13px; }
+.report-box summary { cursor: pointer; }
+.report-box button { margin-top: 6px; }
+.report-list { margin-top: 4px; }
+.report-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.report-row i { color: #8892a6; font-size: 11px; }
+.report-row button, .report-tag button { margin: 0 0 0 auto; width: auto; padding: 4px 10px; font-size: 12px; }
+.report-tag { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.report-tag img { width: 64px; height: 64px; object-fit: contain; background: #2a2f3a; border-radius: 6px; }
+.report-legal { font-size: 11px; color: #8892a6; margin: 10px 0 6px; }
+.report-legal a { color: var(--neon); }
+.admin-panel { width: min(680px, 95vw); max-height: 90vh; overflow-y: auto; }
+.mod { margin-top: 16px; text-align: left; }
+.mod-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.mod-head button { width: auto; margin: 0; padding: 4px 12px; }
+.mod details { margin-top: 10px; }
+.mod summary { cursor: pointer; color: #b9c3d6; }
+.mod-card { border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 12.5px; }
+.mod-card > button { width: auto; padding: 3px 10px; margin: 0 0 0 8px; }
+.mod-meta { color: #b9c3d6; }
+.mod-note { margin-top: 4px; color: #ffd56b; }
+.mod-x { margin-top: 4px; color: #dfe6f2; font-size: 12px; }
+.mod-img { display: block; margin-top: 6px; width: 120px; height: 120px; object-fit: contain; background: #2a2f3a; border-radius: 6px; }
+.mod-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mod-btns button { width: auto; margin: 0; padding: 4px 10px; font-size: 12px; }
+.mod-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.mod-form button { grid-column: span 2; margin: 0; }
+.talk-ai { margin-left: 8px; padding: 1px 6px; border-radius: 6px; font-size: 11px; background: rgba(77,166,255,0.18); color: #9cc8ff; cursor: help; }
+.talk-flag { margin-left: 6px; padding: 0 5px; width: auto; min-width: 0; font-size: 11px; background: transparent; border: 1px solid rgba(255,255,255,0.2); color: #8892a6; border-radius: 5px; cursor: pointer; vertical-align: middle; }
+.talk-flag:hover { color: #ff7a7a; border-color: #ff7a7a; }
+.talk-gate { padding: 10px 12px; font-size: 13.5px; line-height: 1.45; }
+.talk-gate p { margin: 0 0 8px; }
+.talk-gate-btns { display: flex; gap: 8px; }
+.talk-gate-btns button { flex: 1; margin: 0; }
+.report-l select { background: #0c111b; color: #e8eef8; border: 1px solid rgba(0,255,213,0.3); border-radius: 6px; padding: 6px; }

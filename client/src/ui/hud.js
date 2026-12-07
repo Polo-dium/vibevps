@@ -512,6 +512,7 @@ export function createUi() {
         state.isAdmin = Boolean(me.admin);
         state.inventory = Array.isArray(me.inventory) ? me.inventory : [];
         state.arsenalQuest = Number(me.arsenalQuest) || 0;
+        state.age16 = Boolean(me.age16);
       } catch {
         state.auth = null;
         localStorage.removeItem('vibevps_auth');
@@ -819,7 +820,7 @@ export function createUi() {
   const adminOverlay = document.createElement('div');
   adminOverlay.className = 'overlay hidden';
   adminOverlay.innerHTML = `
-    <div class="panel" style="width:480px;">
+    <div class="panel admin-panel">
       <h2>ADMINISTRATION</h2>
       <div id="admin-login">
         <p class="sub">Entre la clé admin du serveur (variable ADMIN_KEY).</p>
@@ -834,6 +835,21 @@ export function createUi() {
         <button id="admin-clear" style="background:linear-gradient(135deg,#ff5252,#b0413e);color:#fff;">
           🗑 SUPPRIMER TOUS LES TAGS
         </button>
+        <div class="mod">
+          <div class="mod-head"><b>⚑ MODÉRATION</b><button class="ghost" id="mod-refresh">Actualiser</button></div>
+          <div id="mod-open"></div>
+          <details><summary>Décisions automatiques (tags refusés par l’IA)</summary><div id="mod-auto"></div></details>
+          <details><summary>Joueurs sanctionnés</summary><div id="mod-sanctions"></div></details>
+          <details><summary>Sanction manuelle</summary>
+            <div class="mod-form">
+              <input id="mod-name" placeholder="Pseudo">
+              <select id="mod-kind"><option value="mute">Silence</option><option value="notag">Bombe confisquée</option><option value="ban">Bannir</option><option value="lever">Lever tout</option></select>
+              <input id="mod-hours" type="number" min="1" value="24" title="Durée (heures)">
+              <input id="mod-why" placeholder="Motif (envoyé au joueur)">
+              <button id="mod-apply">Appliquer</button>
+            </div>
+          </details>
+        </div>
       </div>
       <div style="margin-top:14px; text-align:right;">
         <button class="ghost" id="admin-close">Fermer (Échap)</button>
@@ -872,7 +888,101 @@ export function createUi() {
   function refreshAdminPanel() {
     adminOverlay.querySelector('#admin-login').classList.toggle('hidden', state.isAdmin);
     adminOverlay.querySelector('#admin-tools').classList.toggle('hidden', !state.isAdmin);
+    if (state.isAdmin) loadModeration();
   }
+
+  // --- Modération : dossiers ouverts, décisions de l'IA, sanctions ---
+  const KIND = { tag: '🎨 Tag', joueur: '👤 Joueur', pnj: '🤖 Réplique PNJ', appel: '⚖️ Contestation', 'tag-ia': '🚨 Tag refusé (IA)' };
+  const when = (t) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  async function modAct(id, action, extra = {}) {
+    const errEl = adminOverlay.querySelector('#admin-err2');
+    errEl.textContent = '';
+    try {
+      await apiFetch(`/admin/moderation/${id}`, { method: 'POST', body: JSON.stringify({ action, ...extra }) });
+      toast('✅ Décision appliquée.');
+      loadModeration();
+    } catch (err) { errEl.textContent = err.message; }
+  }
+  function excerptHtml(r) {
+    const x = r.excerpt;
+    if (r.image) return `<img class="mod-img" alt="" src="${escapeHtml(r.image)}">`;
+    if (Array.isArray(x)) return x.length ? `<div class="mod-x">${x.map((m) => `« ${escapeHtml(m.text)} »`).join('<br>')}</div>` : '<i>aucun message récent</i>';
+    if (x?.replique !== undefined) {
+      const j = (x.journal ?? []).map((l) => `<br>— ${escapeHtml(l.question ?? '')}<br>→ ${escapeHtml(l.reply ?? '')}`).join('');
+      return `<div class="mod-x">Réplique : « ${escapeHtml(x.replique)} »${j}</div>`;
+    }
+    return '';
+  }
+  function card(r, auto = false, reasons = {}) {
+    const d = document.createElement('div');
+    d.className = 'mod-card';
+    const tagLike = r.kind === 'tag' || r.kind === 'tag-ia';
+    d.innerHTML = `<div class="mod-meta"><b>${KIND[r.kind] ?? r.kind}</b> · ${when(r.created_at)}
+      ${r.target_name ? ` · visé : <b>${escapeHtml(r.target_name)}</b>` : r.target ? ` · ${escapeHtml(r.target)}` : ''}
+      · par ${escapeHtml(r.reporter_name ?? 'IA')} · <i>${escapeHtml(reasons[r.reason] ?? r.reason ?? '')}</i></div>
+      ${r.note ? `<div class="mod-note">${escapeHtml(r.note)}</div>` : ''}
+      ${excerptHtml(r)}
+      <div class="mod-btns">
+        ${auto ? '' : '<button data-a="classer" class="ghost">Classer</button>'}
+        ${tagLike && !auto ? '<button data-a="supprimer">Supprimer le tag</button>' : ''}
+        ${tagLike ? '<button data-a="retablir" class="ghost">Rétablir le tag</button>' : ''}
+        ${r.target_player ? '<button data-a="mute" data-h="24">Silence 24 h</button><button data-a="notag" data-h="168">Bombe 7 j</button><button data-a="ban" data-h="168">Bannir…</button>' : ''}
+      </div>`;
+    d.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const a = b.dataset.a;
+        let hours = Number(b.dataset.h) || 24, reason = '';
+        if (a === 'ban') {
+          const h = prompt('Durée du bannissement (heures) ?', '168');
+          if (!h) return;
+          hours = Number(h) || 168;
+          reason = prompt('Motif (envoyé au joueur) ?', reasons[r.reason] ?? '') ?? '';
+        }
+        modAct(r.id, a, { hours, reason });
+      };
+    });
+    return d;
+  }
+  async function loadModeration() {
+    let data;
+    try { data = await apiFetch('/admin/moderation'); } catch (err) {
+      adminOverlay.querySelector('#admin-err2').textContent = err.message;
+      return;
+    }
+    const open = adminOverlay.querySelector('#mod-open');
+    open.innerHTML = data.open.length ? '' : '<p class="sub">Aucun signalement en attente. 🎉</p>';
+    for (const r of data.open) open.appendChild(card(r, false, data.reasons));
+    const auto = adminOverlay.querySelector('#mod-auto');
+    auto.innerHTML = data.auto.length ? '' : '<p class="sub">Aucun tag refusé.</p>';
+    for (const r of data.auto) auto.appendChild(card(r, true, data.reasons));
+    const sanc = adminOverlay.querySelector('#mod-sanctions');
+    sanc.innerHTML = data.sanctions.length ? '' : '<p class="sub">Personne.</p>';
+    for (const p of data.sanctions) {
+      const d = document.createElement('div');
+      d.className = 'mod-card';
+      const parts = [p.ban && `banni → ${when(p.ban)}`, p.mute && `silence → ${when(p.mute)}`, p.notag && `bombe → ${when(p.notag)}`].filter(Boolean);
+      d.innerHTML = `<b>${escapeHtml(p.name)}</b> · ${parts.join(' · ')} ${p.reason ? `· <i>${escapeHtml(p.reason)}</i>` : ''} <button class="ghost">Lever</button>`;
+      d.querySelector('button').onclick = () => manualSanction(p.name, 'lever', 1, '');
+      sanc.appendChild(d);
+    }
+  }
+  async function manualSanction(name, kind, hours, reason) {
+    const errEl = adminOverlay.querySelector('#admin-err2');
+    errEl.textContent = '';
+    try {
+      await apiFetch('/admin/sanction', { method: 'POST', body: JSON.stringify({ name, kind, hours, reason }) });
+      toast('✅ Sanction appliquée.');
+      loadModeration();
+    } catch (err) { errEl.textContent = err.message; }
+  }
+  adminOverlay.querySelector('#mod-refresh').onclick = loadModeration;
+  adminOverlay.querySelector('#mod-apply').onclick = () => manualSanction(
+    adminOverlay.querySelector('#mod-name').value.trim(),
+    adminOverlay.querySelector('#mod-kind').value,
+    Number(adminOverlay.querySelector('#mod-hours').value) || 24,
+    adminOverlay.querySelector('#mod-why').value.trim(),
+  );
+  adminOverlay.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
 
   function toggleAdmin(force) {
     const show = force ?? adminOverlay.classList.contains('hidden');

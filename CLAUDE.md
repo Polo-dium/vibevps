@@ -918,6 +918,44 @@ npm start          # serveur de prod (sert client/dist)
     tourne que le plan N. Définition figée pendant
     la prise (`state.tournage`, `figerDefinition` dans main.js) : un
     changement de taille du canvas en cours d'enregistrement abîme le fichier.
+- MODÉRATION (07/12/2026, demande de Polo, pour Steam et le DSA) :
+  `server/src/moderation.js` (tables `mod_reports`, `mod_tag_verdicts`,
+  `npc_log`, `ip_bans` ; colonnes joueurs `muted_until`, `banned_until`,
+  `notag_until`, `sanction_reason`, `age16`, `ip_hash` ; `tags.hidden`).
+  TAGS : visibles TOUT DE SUITE (exigence de Polo), puis `checkTagImage`
+  (Claude Haiku en vision, `AI_MODEL_MODO`, verdict mis en cache par empreinte
+  de l'image) ; refusé → `tagDel` chez tous, dossier automatique `tag-ia`
+  (image gardée 30 j pour pouvoir le rétablir), motif envoyé au joueur
+  (`modo`), et DESCENTE DE POLICE : `policeRaid` (ws.js) diffuse `police
+  { id, p, r }`, tue le joueur 3,8 s après (`death`, « 👮 la police
+  municipale »), pas dans l'arène. Client `world/police.js` : voiture
+  POLICE + gyrophares (sprites), 2 agents sculptés (marine, MP5) qui arrivent
+  DERRIÈRE la cible, sirène deux-tons `audio.siren`, sommation (synthèse
+  vocale), caméra retournée de force (`controls.setLook`, `state.policeHold`
+  + `overlayOpen`), rafale ; horloge réelle (pas le dt plafonné de la
+  boucle) ; humains sculptés : regard −z, bras en joue = armR.rotation.x
+  POSITIF. Banc : `MODO_FAKE_REFUSE=1` (serveur) refuse tout tag sans clé
+  API ; `globalThis.__policeT` fige la scène, `ctx.police.start(msg)`.
+  3 refus en 7 jours → bombe confisquée 24 h. Cadence : 3 s entre deux tags,
+  40 / h, 25 tags vivants par joueur (le plus ancien s'efface).
+  FILTRE (`blocked`, `filterChat`, `badName`) : texte « compact » (sans
+  accents, leet, lettres répétées fusionnées) contre une liste haine / nazisme
+  / sexualisation des mineurs (message NON relayé, 3 en 1 h = silence 1 h) ;
+  insultes masquées `***`, coordonnées (téléphone, courriel, Snap / Insta /
+  Discord…) masquées dans le chat (anti-approche des mineurs) ; pseudos
+  refusés à l'inscription. PNJ : entrée bloquée = pas d'appel au modèle,
+  sortie filtrée AVANT affichage et voix, missions IA filtrées, journal
+  `npc_log` 30 jours ; dialogues IA réservés aux 16 ans et plus (case dans
+  le dialogue, `POST /me/age16`, refus serveur 403 sinon ; « Non » =
+  répliques fixes, `localStorage lyon_age16`), badge 🤖 IA, ⚑ sous chaque
+  réplique. SIGNALER : touche U / menu ☰ (`ui/report.js`) : tag visé
+  (`spray.aimedTag`), joueurs à moins de 80 m (chat récent joint au dossier),
+  contestation ; `POST /api/report` (12 / h) ; 3 signaleurs distincts →
+  tag masqué (`hidden`) / joueur réduit au silence 1 h en attendant.
+  ADMIN (touche P) : dossiers ouverts, décisions de l'IA, sanctions (classer,
+  supprimer, rétablir, silence, bombe, bannir = compte + adresse IP hachée,
+  déconnexion immédiate) ; motif toujours envoyé au joueur (DSA art. 17).
+  Lien Pharos dans le panneau Signaler.
 - `desktop/` — VERSION STEAM (07/12/2026) : coquille Electron (PAS un
   workspace npm : le `npm install` du VPS ne télécharge pas Electron) qui
   charge le jeu DU VPS (`config.json` `server`, surcharge `--server=` /

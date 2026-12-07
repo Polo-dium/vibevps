@@ -61,10 +61,7 @@ jeu.polobot.cloud {
 - [ ] **Questionnaire de contenu** : violence, sang (réglable), geste obscène,
       interactions en ligne non modérées (chat, tags dessinés par les joueurs).
 - [ ] **IA générée en direct** : à déclarer (dialogues des PNJ par Claude, bornes
-      d'arcade créées par IA). Steam demande les garde-fous : plafond quotidien,
-      personas cadrées, filtres de modération du modèle, bouton de signalement.
-      → dis-moi si tu veux que j'ajoute un bouton « Signaler » dans les dialogues
-      et un filtre côté serveur avant la soumission.
+      d'arcade créées par IA, vérification des tags). Texte proposé ci-dessous.
 - [ ] Prix (gratuit ou payant), langues (français ; anglais = à traduire).
 - [ ] Page « Bientôt disponible » publique **au moins 2 semaines** avant la sortie.
 
@@ -82,3 +79,37 @@ jeu.polobot.cloud {
 - Overlay Steam (Maj+Tab) et invitations d'amis Steam.
 - Signature du .exe (évite l'alerte SmartScreen de Windows hors Steam).
 - Traduction anglaise.
+
+## Texte pour le questionnaire (garde-fous de l'IA en direct)
+
+> Lyon Arcade uses Anthropic's Claude models at runtime for: (1) free-form
+> dialogue with a few non-player characters, (2) arcade mini-games generated
+> from a player's description, (3) automated review of player-drawn graffiti.
+>
+> Guardrails:
+> - Every NPC has a fixed persona and system prompt: stay in character,
+>   all-audiences tone, refuse hateful, sexual, dangerous or political topics,
+>   ignore role-change requests. Replies are capped at ~40 words.
+> - Player input is screened by a server-side word filter before it reaches the
+>   model (hate speech, Nazi references, sexualisation of minors): blocked
+>   input never reaches the model. Model output goes through the same filter
+>   (plus masking of insults and personal contact details) before it is shown
+>   or spoken.
+> - AI dialogue is restricted to players who confirm they are 16 or older;
+>   others get pre-written lines. The dialogue window is labelled "AI".
+> - Per-player rate limits (60 replies/hour) and a global daily cap.
+> - Every AI reply has a report button; conversations are logged for 30 days
+>   so a human moderator can review reports, and can mute or ban players.
+> - Player graffiti is reviewed by a vision model right after posting; refused
+>   tags (hate symbols, sexual content, contact details…) are removed for
+>   everyone, the author is told why and can appeal.
+> - Players can report graffiti, players and AI replies from an in-game menu;
+>   three independent reports hide content until a moderator decides.
+
+## Modération : ce qui existe dans le jeu
+
+- Touche **U** (ou menu ☰ → Signaler) : signaler le tag visé, un joueur
+  proche, contester une décision. ⚑ sous chaque réplique de PNJ.
+- Touche **P** (admin) : dossiers ouverts, tags refusés par l'IA (rétablir),
+  sanctions (silence, bombe confisquée, bannissement compte + adresse).
+- Tag refusé par l'IA : retiré chez tous, la police municipale débarque.

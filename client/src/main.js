@@ -76,6 +76,8 @@ import { enhanceScene } from './render/enhance.js';
 import { detail } from './render/detail.js';
 import { createLoadingScreen, nextPaint } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
+import { createReport } from './ui/report.js';
+import { createPolice } from './world/police.js';
 
 async function boot() {
   const loading = createLoadingScreen();
@@ -2268,6 +2270,14 @@ async function boot() {
   ui.onChatSend((text) => net.send({ t: 'chat', text }));
   net.on('chat', (msg) => ui.addChatLine(msg.name, msg.text));
 
+  // --- MODÉRATION : signalements (U), messages du serveur, descente de police ---
+  const report = createReport({ ui, spray, remotes, controls });
+  const police = createPolice(ctx, { scene, controls, remotes, ui, spray, getMyId: () => myNetId });
+  ctx.report = report;
+  ctx.police = police;
+  net.on('modo', (msg) => ui.toast(String(msg.text ?? '')));
+  net.on('police', (msg) => police.start(msg));
+
   // --- Chat vocal de proximité (WebRTC) ---
   const voice = createVoice({
     getMyId: () => myNetId,
@@ -2298,6 +2308,17 @@ async function boot() {
     state.leaderboards[msg.gameId] = msg.rows;
   });
   net.on('error', (msg) => {
+    // Compte suspendu : écran d'explication (motif et date, DSA art. 17)
+    if (msg.banned) {
+      const d = document.createElement('div');
+      d.className = 'overlay';
+      d.innerHTML = '<div class="panel" style="width:440px"><h2>⛔ ACCÈS SUSPENDU</h2><p class="sub"></p><p class="sub">Tu penses que c’est une erreur ? Écris à la modération du jeu.</p></div>';
+      d.querySelector('.sub').textContent = msg.error;
+      document.body.appendChild(d);
+      state.overlayOpen = true;
+      document.exitPointerLock?.();
+      return;
+    }
     // Token rejeté par le serveur (base réinitialisée ?) : on repart de zéro.
     localStorage.removeItem('vibevps_auth');
     ui.toast(msg.error + ' Recharge la page pour choisir un pseudo.');
@@ -2307,6 +2328,7 @@ async function boot() {
   let nearestInteractable = null;
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (report.isOpen()) report.close();
       if (talk.isOpen()) talk.close();
       else if (shell.isOpen()) shell.close();
       else if (tagEditor.isOpen()) tagEditor.close();
@@ -2351,6 +2373,7 @@ async function boot() {
     if (e.code === 'KeyT') tagEditor.open();
     if (e.code === 'KeyL') ui.toggleLeaderboards();
     if (e.code === 'KeyP') ui.toggleAdmin();
+    if (e.code === 'KeyU') report.open();
     if (e.code === 'KeyV') voice.toggleMic();
     if (e.code === 'KeyO') {
       const lvl = quality.cycle();
@@ -2377,6 +2400,7 @@ async function boot() {
       radio: () => cycleBoombox(),
       placeBoombox: () => toggleBoomboxPlacement(),
       admin: () => ui.toggleAdmin(),
+      report: () => ctx.report?.open(),
       invite: () => ui.invite(),
       quality,
     });
@@ -2564,6 +2588,7 @@ async function boot() {
       (boomMode !== 'held' || (!controls.flying && !controls.vehicle)));
     spray.update(dt);
     remotes.update();
+    police.update(dt);
     voice.update();
     range.update(dt);
     npcs.update(dt);

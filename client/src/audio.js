@@ -199,6 +199,18 @@ export const audio = {
     noise(0.12, { type: 'lowpass', freq: 500, gain: 0.45 * vol });
     noise(0.9, { type: 'lowpass', freq: 220, gain: 0.25 * vol, at: 0.05 });
   },
+  // SIRÈNE « deux-tons » de la police française (la 435 Hz / si 488 Hz,
+  // une note toutes les 0,45 s) — descente de police, world/police.js
+  siren(vol = 1, dur = 4) {
+    ensure();
+    const n = Math.floor(dur / 0.45);
+    for (let i = 0; i < n; i++) {
+      const f = i % 2 ? 488 : 435;
+      const fade = 1 - (i / n) * 0.5;
+      tone(f, 0.43, { type: 'sawtooth', gain: 0.045 * vol * fade, at: i * 0.45 });
+      tone(f * 2, 0.43, { type: 'square', gain: 0.012 * vol * fade, at: i * 0.45 });
+    }
+  },
   // Sifflement d'un obus qui tombe (≈ 0,9 s)
   whistle(vol = 1) {
     ensure();

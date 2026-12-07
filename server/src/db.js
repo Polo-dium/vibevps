@@ -113,6 +113,9 @@ for (const col of [
   } catch { /* colonne déjà présente */ }
 }
 
+// tags masqués par la modération (3 signalements) : voir moderation.js
+try { db.exec(`ALTER TABLE tags ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`); } catch { /* déjà là */ }
+
 const MAX_TAGS = 600;
 
 export const q = {
@@ -173,6 +176,7 @@ export const q = {
   listTags: db.prepare(
     `SELECT t.id, t.image, t.px, t.py, t.pz, t.qx, t.qy, t.qz, t.qw, t.size, p.name AS author
      FROM tags t JOIN players p ON p.id = t.player_id
+     WHERE t.hidden = 0
      ORDER BY t.created_at ASC`
   ),
   countTags: db.prepare(`SELECT COUNT(*) AS n FROM tags`),

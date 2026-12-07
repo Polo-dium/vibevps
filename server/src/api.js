@@ -6,7 +6,13 @@ import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCa
 import { ttsAvailable, ttsFile } from './tts.js';
 import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
-import { broadcast } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook } from './ws.js';
+import {
+  badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
+  report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
+} from './moderation.js';
+
+setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
 
 export const api = Router();
@@ -45,6 +51,8 @@ function auth(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   const player = token ? q.playerByToken.get(token) : null;
   if (!player) return res.status(401).json({ error: 'Non authentifié.' });
+  const ban = banOf(player, null);
+  if (ban) return res.status(403).json({ error: ban, banned: true });
   req.player = player;
   next();
 }
@@ -77,6 +85,8 @@ api.post('/register', (req, res) => {
   if (pin && !validPin(pin)) {
     return res.status(400).json({ error: 'Code secret : 4 à 24 caractères.' });
   }
+  const ipBan = banOf(null, ipHash(clientIp(req)));
+  if (ipBan) return res.status(403).json({ error: ipBan, banned: true });
   const existing = q.playerByName.get(name);
   if (existing) {
     // Pseudo protégé + bon code secret → c'est une CONNEXION
@@ -92,6 +102,9 @@ api.post('/register', (req, res) => {
         ? 'Ce pseudo est protégé — entre son code secret pour le récupérer.'
         : 'Ce pseudo est déjà pris.',
     });
+  }
+  if (badName(name)) {
+    return res.status(400).json({ error: 'Ce pseudo n’est pas accepté ici, choisis-en un autre.' });
   }
   const id = crypto.randomUUID();
   const token = crypto.randomBytes(24).toString('hex');
@@ -118,7 +131,14 @@ api.get('/me', auth, (req, res) => {
     protected: Boolean(req.player.pin_hash),
     inventory: playerInventory(req.player),
     arsenalQuest: req.player.arsenal_quest ?? 0,
+    age16: Boolean(req.player.age16),
   });
+});
+
+// Dialogues IA réservés aux 16 ans et plus (déclaration du joueur)
+api.post('/me/age16', auth, (req, res) => {
+  setAge16(req.player.id);
+  res.json({ ok: true });
 });
 
 // Un objet est ajouté une seule fois. Le serveur garde la source de vérité
@@ -186,6 +206,50 @@ api.post('/admin/login', auth, (req, res) => {
   q.setAdmin.run(req.player.id);
   res.json({ ok: true });
 });
+
+// --- Modération (panneau admin, touche P) ---------------------------------
+api.get('/admin/moderation', auth, adminOnly, (req, res) => {
+  res.json(adminListing());
+});
+
+const SANCTION_TEXT = {
+  mute: (u) => `🔇 Un modérateur t'a réduit au silence jusqu'au ${u}`,
+  notag: (u) => `🎨 Un modérateur a confisqué ta bombe jusqu'au ${u}`,
+};
+const frDate = (t) => new Date(t).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
+
+api.post('/admin/moderation/:id', auth, adminOnly, (req, res) => {
+  try {
+    const out = adminDecide(req.params.id, String(req.body?.action ?? ''), {
+      hours: req.body?.hours, reason: String(req.body?.reason ?? '').slice(0, 160),
+    });
+    if (out.broadcast) broadcast(out.broadcast);
+    if (out.sanction) notifySanction(out.sanction.player, out.sanction.kind, out.sanction.until, out.sanction.reason);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
+});
+
+api.post('/admin/sanction', auth, adminOnly, (req, res) => {
+  try {
+    const kind = String(req.body?.kind ?? '');
+    const reason = String(req.body?.reason ?? '').slice(0, 160);
+    const out = adminSanction(req.body?.name, kind, req.body?.hours, reason);
+    notifySanction(out.playerId, kind, out.until, reason);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
+});
+
+// Motif communiqué au joueur (DSA, art. 17) ; ban = déconnexion immédiate
+function notifySanction(playerId, kind, until, reason) {
+  const why = reason ? ` (${reason})` : '';
+  if (kind === 'ban') kickPlayer(playerId, `Compte suspendu jusqu'au ${frDate(until)}${why}.`);
+  else if (kind === 'lever') sendToPlayer(playerId, { t: 'modo', text: '✅ Tes sanctions ont été levées.' });
+  else if (SANCTION_TEXT[kind]) sendToPlayer(playerId, { t: 'modo', text: `${SANCTION_TEXT[kind](frDate(until))}${why}.` });
+}
 
 api.delete('/tags/:id', auth, adminOnly, (req, res) => {
   const info = q.deleteTag.run(req.params.id);
@@ -286,8 +350,21 @@ api.get('/tag-images', auth, (req, res) => {
   res.json({ images: q.tagImagesByPlayer.all(req.player.id) });
 });
 
+// Cadence des tags par compte (en plus du plafond global de 600)
+const TAG_MIN_GAP_MS = 3000;
+const TAG_PER_HOUR = 40;
+const TAGS_PER_PLAYER = 25; // au-delà, son plus ancien tag s'efface
+const tagRate = new Map(); // playerId → { last, hour, n }
+
 api.post('/tags', auth, (req, res) => {
   const { image, p, quat, size } = req.body ?? {};
+  const noTag = noTagOf(req.player);
+  if (noTag) return res.status(403).json({ error: noTag });
+  const now0 = Date.now();
+  const rate = tagRate.get(req.player.id) ?? { last: 0, hour: now0, n: 0 };
+  if (now0 - rate.last < TAG_MIN_GAP_MS) return res.status(429).json({ error: 'Doucement avec la bombe, gone !' });
+  if (now0 - rate.hour > 3600_000) { rate.hour = now0; rate.n = 0; }
+  if (rate.n >= TAG_PER_HOUR) return res.status(429).json({ error: 'Assez de tags pour cette heure, la bombe est vide !' });
   if (!validImageDataUrl(image)) {
     return res.status(400).json({ error: 'Image de tag invalide.' });
   }
@@ -303,8 +380,11 @@ api.post('/tags', auth, (req, res) => {
     return res.status(400).json({ error: 'Placement de tag invalide.' });
   }
 
+  rate.last = now0; rate.n++;
+  tagRate.set(req.player.id, rate);
   const id = crypto.randomUUID();
   insertTagWithLimit([id, req.player.id, image, ...pos, ...rot, sz, Date.now()]);
+  for (const old of trimPlayerTags(req.player.id, TAGS_PER_PLAYER)) broadcast({ t: 'tagDel', id: old });
   const tag = {
     id, image,
     px: pos[0], py: pos[1], pz: pos[2],
@@ -324,6 +404,36 @@ api.post('/tags', auth, (req, res) => {
   const daily = bumpDaily(req.player.id, 'tag');
 
   res.json({ tag, xp: progress.xp, xpGain: 15, daily });
+
+  // MODÉRATION : le tag est déjà visible de tous ; Claude Haiku le regarde
+  // juste après. Refusé → retiré partout, motif au joueur, et la police
+  // municipale débarque (ws.js policeRaid).
+  const author = req.player;
+  checkTagImage(image).then((v) => {
+    if (v.ok) return;
+    const info = q.deleteTag.run(id);
+    if (!info.changes) return;
+    broadcast({ t: 'tagDel', id });
+    const { notag } = recordTagRefusal({ ...tag, created_at: Date.now() }, author, v);
+    const raison = `${motifLabel(v.motif)}${v.raison ? ` (${v.raison})` : ''}`;
+    sendToPlayer(author.id, {
+      t: 'modo',
+      text: `🚨 Ton tag a été retiré : ${raison}. Tu peux contester (⚑ Signaler → Contester).${notag ? ' Bombe confisquée 24 h (3 refus cette semaine).' : ''}`,
+    });
+    policeRaid(author.id, motifLabel(v.motif));
+  }).catch((err) => console.error('Modération du tag :', err?.message ?? err));
+});
+
+// --- Signalements (DSA : mécanisme de notification) -------------------------
+api.post('/report', auth, (req, res) => {
+  try {
+    const out = report(req.player, req.body ?? {});
+    if (out.hideTag) broadcast({ t: 'tagDel', id: out.hideTag });
+    if (out.mute) sendToPlayer(out.mute, { t: 'modo', text: '🔇 Plusieurs joueurs t’ont signalé : silence pour 1 h, le temps qu’un modérateur regarde.' });
+    res.json({ ok: true, message: out.message });
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
 });
 
 // --- Défis quotidiens ------------------------------------------------------
@@ -391,7 +501,7 @@ api.post('/npc/talk', auth, async (req, res) => {
     });
     res.json(out);
   } catch (err) {
-    res.status(err.status ?? 500).json({ error: err.message });
+    res.status(err.status ?? 500).json({ error: err.message, age: err.age || undefined });
   }
 });
 

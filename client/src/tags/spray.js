@@ -130,6 +130,7 @@ export function createSpray(scene, camera, taggables, {
     );
     mesh.position.set(tag.px, tag.py, tag.pz);
     mesh.quaternion.set(tag.qx, tag.qy, tag.qz, tag.qw);
+    mesh.userData.tag = { id, author: tag.author ?? '', image: tag.image }; // (signalement)
     scene.add(mesh);
     registerDecal(id, mesh);
   }
@@ -147,19 +148,19 @@ export function createSpray(scene, camera, taggables, {
     for (const [id, mesh] of [...decals]) unregisterDecal(id, mesh);
   });
 
+  // Tag visé au centre de l'écran (≤ 18 m) : { id, author, image } ou null
+  function aimedTag(far = 18) {
+    raycaster.far = far;
+    raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+    const hits = raycaster.intersectObjects([...decals.values()], false);
+    raycaster.far = SPRAY_RANGE;
+    return hits[0]?.object.userData.tag ?? null;
+  }
+
   // Admin : supprimer le tag visé (raycast sur les décals)
   async function deleteAimedTag() {
-    raycaster.far = 18;
-    raycaster.setFromCamera({ x: 0, y: 0 }, camera);
-    const meshes = [...decals.values()];
-    const hits = raycaster.intersectObjects(meshes, false);
-    raycaster.far = SPRAY_RANGE;
-    if (hits.length === 0) return { ok: false, error: 'Aucun tag visé (vise un graffiti à moins de 18 m).' };
-    let tagId = null;
-    for (const [id, mesh] of decals) {
-      if (mesh === hits[0].object) { tagId = id; break; }
-    }
-    if (!tagId) return { ok: false, error: 'Tag introuvable.' };
+    const tagId = aimedTag()?.id;
+    if (!tagId) return { ok: false, error: 'Aucun tag visé (vise un graffiti à moins de 18 m).' };
     try {
       await apiFetch(`/tags/${tagId}`, { method: 'DELETE' });
       return { ok: true }; // le décal disparaît via le broadcast tagDel
@@ -442,7 +443,7 @@ export function createSpray(scene, camera, taggables, {
   }
 
   return {
-    loadExisting, addDecal, deleteAimedTag,
+    loadExisting, addDecal, deleteAimedTag, aimedTag,
     setMode, toggleMode, cycleColor, setColor, setPaint, stampTag, update,
     finishSession,
     get color() { return color(); },
