@@ -1,0 +1,34 @@
+"AppBuild"
+{
+	// Remplace 0000000 par l'App ID donné par Steamworks, et les deux
+	// numéros de dépôts (« Depots ») par ceux créés dans Steamworks
+	// (en général App ID + 1 pour Windows, App ID + 2 pour Linux).
+	"AppID" "0000000"
+	"Desc" "Lyon Arcade — build desktop"
+	// chemins relatifs à CE fichier : les dossiers extraits des artefacts
+	// GitHub (LyonArcade-win, LyonArcade-linux) vont dans ..\builds\
+	"ContentRoot" "..\builds\"
+	"BuildOutput" "..\builds\steam-sortie\"
+	// "SetLive" "default"   // décommente pour publier directement (sinon : à la main dans Steamworks)
+	"Depots"
+	{
+		"0000001"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "LyonArcade-win\*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+		}
+		"0000002"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "LyonArcade-linux\*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+		}
+	}
+}

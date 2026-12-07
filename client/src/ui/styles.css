@@ -1847,3 +1847,6 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 #zbuild-hud .zb-place { background: #2f9a52; font-size: 14px; padding: 0 12px; }
 #zbuild-hud .zb-cancel { background: #8a2c25; }
 @media (pointer: fine) { #zbuild-hud .zb-btns { opacity: 0.85; } }
+
+/* Version de bureau (Steam, desktop/) : « Quitter » en haut à droite de l'accueil */
+#home-quit { position: fixed; top: 16px; right: 16px; width: auto; margin: 0; padding: 8px 14px; z-index: 5; }

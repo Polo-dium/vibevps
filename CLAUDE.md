@@ -918,6 +918,20 @@ npm start          # serveur de prod (sert client/dist)
     tourne que le plan N. Définition figée pendant
     la prise (`state.tournage`, `figerDefinition` dans main.js) : un
     changement de taille du canvas en cours d'enregistrement abîme le fichier.
+- `desktop/` — VERSION STEAM (07/12/2026) : coquille Electron (PAS un
+  workspace npm : le `npm install` du VPS ne télécharge pas Electron) qui
+  charge le jeu DU VPS (`config.json` `server`, surcharge `--server=` /
+  `LYON_SERVER`) avec `?steam=1` — client et serveur restent ceux du web, un
+  push en prod met aussi Steam à jour. `preload.js` expose
+  `window.lyonDesktop` (quit, toggleFullscreen, retry, info) : bouton
+  Quitter de l'accueil (hud.js) et du menu Commandes (bindings.js), textes
+  « navigateur » adaptés. Plein écran par défaut (F11 / Alt+Entrée), page
+  `pages/hors-ligne.html` si le serveur ne répond pas, permissions (souris,
+  micro, plein écran) pour l'origine du jeu seulement. Builds Windows/Linux
+  par `.github/workflows/desktop.yml` (artefacts `LyonArcade-win/linux`),
+  envoi SteamPipe : `desktop/steam/` ; guide et liste des démarches de Polo :
+  `desktop/STEAM.md`. Test local : `electron --no-sandbox . --server=http://localhost:3000`
+  (xvfb-run en headless).
 - `server/` — Express + ws + better-sqlite3. `env.js` charge `.env` (racine)
   au démarrage. `ai.js` : client Anthropic partagé + bornes (Sonnet).
   `npcTalk.js` : dialogues libres des PNJ (Claude Haiku, personas `patron`,

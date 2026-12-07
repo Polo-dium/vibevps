@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Lyon Arcade — hors ligne</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070a; color: #e8f4f2; font-family: system-ui, "Segoe UI", sans-serif; }
+  body { display: grid; place-items: center; }
+  .card { max-width: 520px; padding: 34px 38px; border: 1px solid #1fd6b4; border-radius: 14px; text-align: center;
+    background: linear-gradient(180deg, #0b1418, #06090c); box-shadow: 0 0 40px rgba(31, 214, 180, 0.18); }
+  h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: 3px; }
+  h1 .a { color: #1fe3c0; text-shadow: 0 0 12px #1fe3c0; } h1 .b { color: #ff4fd8; text-shadow: 0 0 12px #ff4fd8; }
+  p { opacity: 0.85; line-height: 1.5; }
+  code { color: #8fd8ff; font-size: 12px; word-break: break-all; }
+  .err { font-size: 12px; opacity: 0.55; }
+  button { margin: 14px 6px 0; padding: 11px 22px; font-size: 15px; font-weight: 700; border-radius: 8px; cursor: pointer; border: 0;
+    background: linear-gradient(90deg, #1fd6b4, #1aa7ff); color: #041014; }
+  button.ghost { background: transparent; color: #e8f4f2; border: 1px solid #44606a; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1><span class="a">LYON</span> <span class="b">ARCADE</span></h1>
+    <p>Impossible de joindre le serveur de Lyon Arcade.<br>Vérifie ta connexion internet, puis réessaie.</p>
+    <p><code id="srv"></code></p>
+    <p class="err" id="err"></p>
+    <button id="retry">Réessayer</button>
+    <button class="ghost" id="quit">Quitter</button>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById('srv').textContent = q.get('server') || '';
+  document.getElementById('err').textContent = q.get('raison') || '';
+  document.getElementById('retry').onclick = () => window.lyonDesktop?.retry();
+  document.getElementById('quit').onclick = () => window.lyonDesktop?.quit();
+  // nouvel essai tout seul toutes les 15 s
+  setInterval(() => window.lyonDesktop?.retry(), 15000);
+</script>
+</body>
+</html>

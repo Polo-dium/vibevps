@@ -532,12 +532,12 @@ export function createUi() {
             <div class="home-player">▲</div>
           </div>
           <div class="home-title">LYON <span>ARCADE</span></div>
-          <p class="sub">Lyon en low-poly, direct dans ton navigateur : tague Bellecour,
+          <p class="sub">Lyon en low-poly, ${window.lyonDesktop ? "en multijoueur" : "direct dans ton navigateur"} : tague Bellecour,
           pilote un avion, joue aux bornes et défie les gones.</p>
           <div class="home-features" aria-label="Fonctionnalités du jeu">
             <span>🏙️ Lyon ouvert</span><span>👥 Multijoueur</span><span>🎨 Graffiti</span><span>🕹️ Mini-jeux</span>
           </div>
-          <p class="home-meta">GRATUIT · PC ET MOBILE · AUCUN TÉLÉCHARGEMENT</p>
+          <p class="home-meta">${window.lyonDesktop ? 'MULTIJOUEUR · LE MÊME LYON QUE SUR PC ET MOBILE' : 'GRATUIT · PC ET MOBILE · AUCUN TÉLÉCHARGEMENT'}</p>
           <div id="home-resume" class="hidden">
             <button id="home-play">▶ JOUER</button>
             <div class="home-links">
@@ -559,8 +559,11 @@ export function createUi() {
             <button id="name-go">ENTRER DANS LA VILLE</button>
           </div>
           <button class="ghost" id="home-invite">🔗 Inviter des gones à jouer</button>
+          ${window.lyonDesktop ? '<button class="ghost" id="home-quit" title="Quitter le jeu">🚪 Quitter</button>' : ''}
         </div>`;
       document.body.appendChild(overlay);
+      // version de bureau (Steam, desktop/) : on peut quitter dès l'accueil
+      overlay.querySelector('#home-quit')?.addEventListener('click', () => window.lyonDesktop?.quit());
 
       const resumeEl = overlay.querySelector('#home-resume');
       const formEl = overlay.querySelector('#home-form');

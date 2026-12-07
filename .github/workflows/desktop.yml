@@ -1,0 +1,42 @@
+# Version de bureau (Steam) : compile la coquille Electron de desktop/ pour
+# Windows et Linux sur les serveurs de GitHub, et dépose les dossiers prêts à
+# envoyer sur Steam dans les « artefacts » du run (onglet Actions → le run →
+# Artifacts). Ne touche ni à la prod ni au VPS.
+name: Version Steam (bureau)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/3d-arcade-map-vps-5v3opg]
+    paths: [desktop/**, .github/workflows/desktop.yml]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win
+            out: win-unpacked
+          - os: ubuntu-latest
+            target: linux
+            out: linux-unpacked
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dépendances
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Compilation
+        working-directory: desktop
+        run: npm run build:${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LyonArcade-${{ matrix.target }}
+          path: desktop/dist/${{ matrix.out }}
+          retention-days: 30

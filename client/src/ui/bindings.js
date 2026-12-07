@@ -185,6 +185,8 @@ export function createBindings({ toast } = {}) {
         </div>
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
+          ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
+          <button type="button" class="ghost" id="keys-quit">🚪 Quitter le jeu</button>` : ''}
           <button type="button" id="keys-close">Fermer</button>
         </div>
       </div>`;
@@ -193,6 +195,9 @@ export function createBindings({ toast } = {}) {
     });
     overlay.querySelector('#keys-reset').onclick = () => { user = {}; save(); render(); toast?.('⌨️ Touches remises par défaut.'); };
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
+    // version de bureau (Steam) : plein écran et sortie du jeu
+    overlay.querySelector('#keys-full')?.addEventListener('click', () => window.lyonDesktop?.toggleFullscreen());
+    overlay.querySelector('#keys-quit')?.addEventListener('click', () => window.lyonDesktop?.quit());
     overlay.querySelector('#pad-sens').oninput = (e) => {
       pad.sens = Number(e.target.value);
       overlay.querySelector('#pad-sens-v').textContent = pad.sens.toFixed(1);

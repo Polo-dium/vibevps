@@ -1,0 +1,30 @@
+{
+  "name": "lyon-arcade-desktop",
+  "productName": "Lyon Arcade",
+  "version": "0.1.0",
+  "description": "Lyon Arcade — version de bureau (Steam)",
+  "author": "Butterflygov",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build:win": "electron-builder --win dir",
+    "build:linux": "electron-builder --linux dir",
+    "build": "electron-builder --win dir --linux dir"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "fr.butterflygov.lyonarcade",
+    "productName": "Lyon Arcade",
+    "executableName": "LyonArcade",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "config.json", "pages/**", "build/icon.png"],
+    "asar": true,
+    "win": { "icon": "build/icon.png", "signAndEditExecutable": false },
+    "linux": { "icon": "build/icon.png", "category": "Game", "executableName": "lyonarcade" }
+  }
+}
