@@ -31,6 +31,7 @@ export function createFobUi(ctx, { net, ui, controls, match, remotes, audio, get
       y0: 0, y1: T.h, nx: -sx, nz: 0, // on regarde vers la tour pour grimper
     };
   });
+  ctx.staticLadders = ladders; // (zbuild.js y ajoute celles des échafaudages)
   controls.setLadders(ladders);
 
   // --- Interactions ------------------------------------------------------------------

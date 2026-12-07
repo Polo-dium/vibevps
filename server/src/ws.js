@@ -422,6 +422,7 @@ export function setupWs(httpServer) {
       if (msg.t === 'mortar') { arena.mortar(id, msg, Date.now()); return; }
       if (msg.t === 'zrep') { arena.zrep(id, msg, Date.now()); return; }
       if (msg.t === 'zbox') { arena.zbox(id, Date.now()); return; }
+      if (msg.t === 'zbuild') { arena.zbuild(id, msg, Date.now()); return; }
 
       // Console de match de l'arène (mode, bots, difficulté, enchaînement)
       if (msg.t === 'arenaCfg') {

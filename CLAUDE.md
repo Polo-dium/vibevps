@@ -674,6 +674,33 @@ npm start          # serveur de prod (sert client/dist)
     coureurs, dos voûté, tête penchée ; `zombieSwipe` au coup de griffe ;
     marche ralentie ×0,72) ; les zombies portent des avatars CIVILS
     (`avatarFor('🧟 …')`), teinte verdâtre pour l'humain sculpté (Bas).
+  - CONSTRUCTIONS DES ZOMBIES (07/12/2026, demande de Polo) : règles
+    communes dans `shared/arena-build.js` (`BUILDS` coûts/limites,
+    `canPlace`, `scafBoxes`, `scafLadder`, `MONKEY`, `TRAP`, `CLAY`).
+    MATÉRIAUX 🪵 par joueur (`p.mat`, colonne 11 des lignes `b`) : +1 par
+    zombie, +4 (+ vague / 2) par vague tenue. Message `zbuild { k, x, z, r }`
+    → serveur (à 8 m, matériaux, `canPlace`) → `round.builds`, instantané
+    `zb` [id, k, x, z, r, étages, état trappe 0 armée / 1 ouverte / 2 réarme].
+    ÉCHAFAUDAGE `echaf` (10) : colonne de 2,4 m, étages calés sur les
+    conteneurs (2,64 / 5,23 / 7,82 m, 3 au plus en reposant dessus), échelle
+    face `r` ; les ZOMBIES Y MONTENT (`scafUnder`, états `climb` / `top` /
+    `down`, y diffusé dans `states`) et un zombie au sol ne griffe pas
+    quelqu'un perché dessus ; pas de pigeons sur un échafaudage. TRAPPE
+    `trappe` (12) : s'ouvre sous les zombies (état `fall`, ils s'enfoncent
+    puis meurent, arme 108), réarmée 15 s. CLAYMORE `clay` (6, `r` = cap) :
+    cône de 70° sur 4,5 m, saute (arme 109). SINGE À CYMBALES : un tous les
+    15 zombies (`p.nm`, colonne 12, 2 au plus, `aevt` `singe`), lancé comme
+    une grenade `k` (fusée 10 s, `NADE.fuse.k`) ; tant qu'il joue
+    `round.lure` attire TOUS les zombies (ils descendent même des
+    échafaudages), puis explosion 7,5 m / 600 (arme 107). Client
+    `world/zbuild.js` : X (ou 🔨) fait défiler échafaudage → trappe →
+    claymore → rien, fantôme vert/rouge, clic ou E pour poser (la touche E
+    est captée), molette = côté de l'échelle ; décor par objet (géométrie
+    fusionnée en couleurs de sommets), colliders ajoutés/retirés de
+    `ctx.colliders`, échelles = `ctx.staticLadders` (tours, fobUi.js) +
+    échafaudages ; Y (ou 🐒) = singe (`nades.throwKind('k')`, modèle au fez
+    dans nades.js, `audio.cymbal`). En zombies : ni doigt d'honneur, ni
+    bandeau « double kill », points affichés = ceux du serveur.
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

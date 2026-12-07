@@ -6,7 +6,7 @@
 export const NADE = {
   speed: 17, lift: 3.6,        // lancer : vitesse le long du regard + coup de poignet vers le haut
   // f = grenade, s = fumigène, x = semtex (collante), l = étourdissante (flash)
-  fuse: { f: 2.3, s: 1.5, x: 1.7, l: 1.4 }, // secondes avant l'explosion / l'ouverture du fumigène
+  fuse: { f: 2.3, s: 1.5, x: 1.7, l: 1.4, k: 10 }, // (k = singe à cymbales des zombies) // secondes avant l'explosion / l'ouverture du fumigène
   semtexR: 6.2,                // semtex : souffle un peu plus serré
   flashR: 16, flashDur: 3.2,   // étourdissante : portée (ligne de vue), éblouissement max (s)
   radius: 7.5, damage: 115,    // grenade : dégâts au centre, nuls au bord

@@ -1,5 +1,6 @@
 import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
+import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
 //
@@ -50,7 +51,7 @@ const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
 // (10 à 17 = armes de la 2e fournée ; grenade et quenelle hors de la plage des armes tenues)
-const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106 };
+const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109 };
 const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
 // Modes à arme imposée : ni grenades ni caisse du Gros Caillou
 const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
@@ -408,6 +409,7 @@ export function createArena({ players, broadcast, q }) {
       zw: m === 'zombie' ? { n: 0, toSpawn: 0, pauseUntil: now + 7000, spawnAt: 0, hp: 70, x2: 0, insta: 0, lastPow: 0 } : null,
       doors: m === 'zombie' ? ZDOORS.map(() => ({ planks: ZPLANKS })) : null,
       pows: m === 'zombie' ? [] : null,
+      builds: m === 'zombie' ? [] : null, lure: null,
       lastKill: null, potg: null,
     };
     mortarAt[0] = mortarAt[1] = 0;
@@ -415,6 +417,7 @@ export function createArena({ players, broadcast, q }) {
     for (const p of parts.values()) {
       p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; p.out = false;
       p.pts = 0; p.best = 0; p.kt = []; p.mk = 0; p.conf = 0;
+      p.mat = 0; p.nm = 0; p.zk = 0; // (zombies : matériaux, singes, zombies éliminés)
       giveNades(p); sendInv(p);
     }
     nades.length = smokes.length = pending.length = 0;
@@ -646,7 +649,11 @@ export function createArena({ players, broadcast, q }) {
     }
     if (zw.toSpawn <= 0 && alive === 0 && round.st === 'play') {
       zw.pauseUntil = now + 9000;
-      for (const h of humans()) if (!h.out) zpts(h, 50 + zw.n * 10, now);
+      for (const h of humans()) {
+        if (h.out) continue;
+        zpts(h, 50 + zw.n * 10, now);
+        h.mat = (h.mat ?? 0) + 4 + Math.floor(zw.n / 2); // matériaux de fin de vague
+      }
       sendArena({ t: 'aevt', k: 'zclear', n: zw.n });
       snapshot(now, true);
       return;
@@ -670,7 +677,8 @@ export function createArena({ players, broadcast, q }) {
     for (const p of humans()) {
       const q = posOf(p);
       if (!q || p.out) { p.highSince = 0; continue; }
-      if (q.y < 3.2) { p.highSince = 0; p.pigeonWarned = false; continue; }
+      // (sur un échafaudage, les zombies peuvent monter : pas de pigeons)
+      if (q.y < 3.2 || scafUnder(q)) { p.highSince = 0; p.pigeonWarned = false; continue; }
       if (!p.highSince) p.highSince = now;
       if (now - p.highSince < 12000 || now < (p.pigeonAt ?? 0)) continue;
       if (!p.pigeonWarned) sendTo(p.id, { t: 'aevt', k: 'pigeons', id: p.id });
@@ -678,9 +686,51 @@ export function createArena({ players, broadcast, q }) {
       p.pigeonAt = now + 1700;
       damageHumanBy(null, p, 12, now, WPN.pigeon);
     }
+    tickBuilds(now);
     // plus aucun vivant : la partie est finie
     const hs = humans();
     if (hs.length && hs.every((p) => p.out)) endRound(now);
+  }
+  // Le haut de quel échafaudage ce point occupe-t-il ? (null : aucun)
+  function scafUnder(q) {
+    if (!round?.builds) return null;
+    for (const b of round.builds) {
+      if (b.k !== 'echaf') continue;
+      if (Math.abs(q.x - b.x) < 1.35 && Math.abs(q.z - b.z) < 1.35 && Math.abs((q.y ?? 0) - scafTop(b.lv)) < 0.8) return b;
+    }
+    return null;
+  }
+  // PIÈGES : trappes qui s'ouvrent sous les zombies, claymores qui sautent
+  function tickBuilds(now) {
+    const list = round.builds;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const t = list[i];
+      if (t.k === 'trappe') {
+        const open = now < t.openUntil;
+        if (!open && now < t.armedAt) continue; // se réarme
+        let fired = false;
+        for (const b of bots.values()) {
+          if (!b.alive || b.zs === 'fall' || b.zs === 'door' || (b.y ?? 0) > 0.3) continue;
+          if (Math.abs(b.x - t.x) > TRAP.s / 2 || Math.abs(b.z - t.z) > TRAP.s / 2) continue;
+          if (!open && !fired) { t.openUntil = now + TRAP.open; t.armedAt = now + TRAP.rearm; fired = true; }
+          b.zs = 'fall'; b.fallAt = now; b.trapBy = t.by; b.path = null;
+        }
+        if (fired) { sendArena({ t: 'aevt', k: 'trap', id: t.id }); snapshot(now, true); }
+      } else if (t.k === 'clay') {
+        if (now < t.armedAt) continue;
+        const fx = -Math.sin(t.r), fz = -Math.cos(t.r);
+        for (const b of bots.values()) {
+          if (!b.alive || (b.y ?? 0) > 1 || b.zs === 'door') continue;
+          const dx = b.x - t.x, dz = b.z - t.z, d = Math.hypot(dx, dz);
+          if (d > CLAY.range || d < 0.05 || (dx * fx + dz * fz) / d < CLAY.cos) continue;
+          list.splice(i, 1);
+          sendArena({ t: 'boom', k: 'f', p: [Math.round((t.x + OX) * 100) / 100, 0.4, Math.round(t.z * 100) / 100] });
+          explode(t.x + fx * 0.6, 0.6, t.z + fz * 0.6, t.by, WPN.claymore, now, CLAY.radius, CLAY.damage);
+          snapshot(now, true);
+          break;
+        }
+      }
+    }
   }
   // Un zombie : porte → barricade → entrée → chasse au vivant le plus proche
   function tickZombie(b, dt, now) {
@@ -716,6 +766,47 @@ export function createArena({ players, broadcast, q }) {
       if (toward(ix, iz, spd) < 0.3) { b.zs = 'hunt'; b.repathAt = 0; }
       return;
     }
+    // TRAPPE ouverte sous ses pieds : il tombe, puis c'est fini pour lui
+    if (b.zs === 'fall') {
+      b.y = (b.y ?? 0) - 7 * dt;
+      b.moved = true;
+      if (now - b.fallAt > 450) registerKill(parts.get(b.trapBy) ?? null, b, now, WPN.trappe);
+      return;
+    }
+    // ÉCHAFAUDAGE : il grimpe à l'échelle (ou en redescend)
+    if (b.zs === 'climb' || b.zs === 'down') {
+      const sc = round.builds.find((x) => x.id === b.sc);
+      if (!sc) { b.zs = 'hunt'; b.y = 0; b.sc = null; return; }
+      const L = scafLadder(sc);
+      b.x = L.x; b.z = L.z; b.ry = yawTo(L.nx, L.nz); b.moved = true;
+      if (b.zs === 'climb') {
+        b.y = Math.min(L.top, (b.y ?? 0) + 1.5 * dt);
+        if (b.y >= L.top) { b.zs = 'top'; b.x = L.x + L.nx * 0.9; b.z = L.z + L.nz * 0.9; }
+      } else {
+        b.y = Math.max(0, (b.y ?? 0) - 2.2 * dt);
+        if (b.y <= 0) { b.zs = 'hunt'; b.sc = null; }
+      }
+      return;
+    }
+    // aller quelque part au sol : ligne droite si rien ne gêne, sinon A*
+    const goTo = (gx, gz) => {
+      if (walkable(b.x, b.z, gx, gz)) { b.path = null; toward(gx, gz, spd); return; }
+      if (!b.path || b.pathI >= b.path.length || now >= b.repathAt) {
+        b.path = findPath(b.x, b.z, gx, gz); b.pathI = 0; b.repathAt = now + 700;
+      }
+      if (b.path && b.pathI < b.path.length) {
+        const [wx, wz] = b.path[b.pathI];
+        if (toward(wx, wz, spd) < 0.05) b.pathI++;
+      }
+    };
+    // SINGE À CYMBALES : plus rien d'autre ne compte
+    const lure = round.lure && now < round.lure.until ? round.lure : null;
+    if (lure) {
+      if (b.zs === 'top') { b.zs = 'down'; return; }
+      if (Math.hypot(lure.x - b.x, lure.z - b.z) > 1.2) goTo(lure.x, lure.z);
+      else b.ry = yawTo(lure.x - b.x, lure.z - b.z);
+      return;
+    }
     // chasse : le vivant le plus proche (re-choisi toutes les 0,5 s)
     if (now >= (b.pickAt ?? 0)) {
       b.pickAt = now + 500;
@@ -725,38 +816,52 @@ export function createArena({ players, broadcast, q }) {
         if (p.out || !e || e.hp <= 0) continue;
         const q = posOf(p);
         if (!q) continue;
-        const d = Math.hypot(q.x - b.x, q.z - b.z) + Math.max(0, q.y - 2) * 4;
+        const d = Math.hypot(q.x - b.x, q.z - b.z) + Math.max(0, q.y - 2) * (scafUnder(q) ? 1 : 4);
         if (d < bd) { bd = d; best = p; }
       }
       b.target = best?.id ?? null;
     }
     const tgt = b.target ? parts.get(b.target) : null;
     const tp = tgt ? posOf(tgt) : null;
+    const claw = (dx, dz) => {
+      b.ry = yawTo(dx, dz);
+      if (now < b.nextFireAt) return;
+      b.nextFireAt = now + 1150;
+      sendArena({ t: 'shot', id: b.id, a: [b.x + OX, (b.y ?? 0) + 1.3, b.z], b: [tp.x + OX, (tp.y ?? 0) + 1.2, tp.z], melee: 1, z: 1 });
+      damageHumanBy(b, tgt, ZDMG[cfg.diff] + Math.min(15, round.zw.n), now, WPN.zombie);
+    };
+    // en haut d'un échafaudage : on y poursuit sa proie, sinon on redescend
+    if (b.zs === 'top') {
+      const sc = round.builds.find((x) => x.id === b.sc);
+      if (!sc) { b.zs = 'hunt'; b.y = 0; return; }
+      b.y = scafTop(sc.lv);
+      if (!tp || scafUnder(tp) !== sc) {
+        const L = scafLadder(sc);
+        if (toward(L.x + L.nx * 0.9, L.z + L.nz * 0.9, spd) < 0.1) b.zs = 'down';
+        return;
+      }
+      const dx = tp.x - b.x, dz = tp.z - b.z;
+      if (Math.hypot(dx, dz) < 1.45) { claw(dx, dz); return; }
+      const h = SCAF.s / 2 - 0.25;
+      toward(Math.max(sc.x - h, Math.min(sc.x + h, tp.x)), Math.max(sc.z - h, Math.min(sc.z + h, tp.z)), spd);
+      return;
+    }
     if (!tp) { toward(0, 0, spd * 0.6); return; }
     const dx = tp.x - b.x, dz = tp.z - b.z, d = Math.hypot(dx, dz), dy = (tp.y ?? 0) - (b.y ?? 0);
     // à portée de griffes (jusqu'au toit d'un conteneur, en se hissant)
-    if (d < 1.45 && dy < 2.9) {
-      b.ry = yawTo(dx, dz);
-      if (now >= b.nextFireAt) {
-        b.nextFireAt = now + 1150;
-        sendArena({ t: 'shot', id: b.id, a: [b.x + OX, 1.3, b.z], b: [tp.x + OX, (tp.y ?? 0) + 1.2, tp.z], melee: 1, z: 1 });
-        damageHumanBy(b, tgt, ZDMG[cfg.diff] + Math.min(15, round.zw.n), now, WPN.zombie);
-      }
-      return;
-    }
-    // ligne droite si rien ne gêne, sinon A*
-    if (walkable(b.x, b.z, tp.x, tp.z)) {
-      b.path = null;
-      toward(tp.x, tp.z, spd);
-    } else {
-      if (!b.path || b.pathI >= b.path.length || now >= b.repathAt) {
-        b.path = findPath(b.x, b.z, tp.x, tp.z); b.pathI = 0; b.repathAt = now + 700;
-      }
-      if (b.path && b.pathI < b.path.length) {
-        const [wx, wz] = b.path[b.pathI];
-        if (toward(wx, wz, spd) < 0.05) b.pathI++;
+    const perch = (tp.y ?? 0) > 1.2 ? scafUnder(tp) : null;
+    if (d < 1.45 && dy < 2.9 && !perch) { claw(dx, dz); return; }
+    // sa proie est montée sur un échafaudage : il prend l'échelle
+    if (perch) {
+      const sc = perch;
+      {
+        const L = scafLadder(sc);
+        if (Math.hypot(L.x - b.x, L.z - b.z) < 0.6) { b.zs = 'climb'; b.sc = sc.id; b.path = null; return; }
+        goTo(L.x, L.z);
+        return;
       }
     }
+    goTo(tp.x, tp.z);
     // ils ne se fondent pas les uns dans les autres
     for (const o of bots.values()) {
       if (o === b || !o.alive) continue;
@@ -853,7 +958,7 @@ export function createArena({ players, broadcast, q }) {
     sendArena({
       t: 'arena', mode: round.mode, st: round.st, left: Math.max(0, Math.ceil((round.endAt - now) / 1000)),
       lim: info().lim, teams: info().teams ? 1 : 0, sc: round.sc, win: round.win, next: round.next ?? null,
-      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0]),
+      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0, p.mat ?? 0, p.nm ?? 0]),
       f: round.flags?.map((f) => [f.st, Math.round(f.x * 10) / 10, Math.round(f.z * 10) / 10, f.by]) ?? null,
       z: round.zone ? [Math.round(round.zone.x * 10) / 10, Math.round(round.zone.z * 10) / 10, ZONE_R, round.zone.owner, Math.max(0, Math.ceil((round.zone.moveAt - now) / 1000))] : null,
       m: meds.map((m) => (now >= m.at ? 1 : 0)),
@@ -874,6 +979,8 @@ export function createArena({ players, broadcast, q }) {
         in: Math.max(0, Math.ceil((round.zw.insta - now) / 1000)),
       } : null,
       zd: round.doors?.map((d) => d.planks) ?? null,
+      zb: round.builds?.map((b) => [b.id, b.k, b.x, b.z, b.r, b.lv ?? 0, b.k === 'trappe' ? (now < b.openUntil ? 1 : now < b.armedAt ? 2 : 0) : 0]) ?? null,
+      lure: round.lure && now < round.lure.until ? [Math.round(round.lure.x * 10) / 10, Math.round(round.lure.z * 10) / 10] : null,
       zp: round.pows?.map((w) => [w.id, w.k, Math.round(w.x * 10) / 10, Math.round(w.z * 10) / 10]) ?? null,
     });
   }
@@ -1044,7 +1151,7 @@ export function createArena({ players, broadcast, q }) {
     const pp = posOf(part);
     if (!pp) return;
     part.lastNadeAt = now;
-    if (TACTICAL.has(k)) part.ns--; else part.nf--;
+    if (k === 'k') part.nm--; else if (TACTICAL.has(k)) part.ns--; else part.nf--;
     sendInv(part);
     const n = { id: `n${(nadeSeq++).toString(36)}`, k, by: part.id, ...nadeStart(pp, d), at: now + NADE.fuse[k] * 1000, stick: k === 'x' };
     sendArena({
@@ -1152,10 +1259,18 @@ export function createArena({ players, broadcast, q }) {
     for (let i = nades.length - 1; i >= 0; i--) {
       const n = nades[i];
       stepNade(n, 0.066, BOXES);
+      // le singe à cymbales attire tous les zombies tant qu'il joue
+      if (n.k === 'k' && round?.zw) round.lure = { id: n.id, x: n.x, z: n.z, until: n.at };
       if (now < n.at) continue;
       nades.splice(i, 1);
       const p = [Math.round((n.x + OX) * 100) / 100, Math.round(n.y * 100) / 100, Math.round(n.z * 100) / 100];
       sendArena({ t: 'boom', id: n.id, k: n.k, p });
+      if (n.k === 'k') {
+        // le singe saute : tout ce qui se pressait autour de lui
+        if (round?.lure?.id === n.id) round.lure = null;
+        explode(n.x, Math.max(0.2, n.y), n.z, n.by, WPN.singe, now, MONKEY.radius, MONKEY.damage);
+        continue;
+      }
       if (n.k === 's') smokes.push({ x: n.x, z: n.z, until: now + NADE.smokeDur * 1000 });
       else if (n.k === 'l') flashBang(n.x, n.y, n.z, now);
       else if (n.k === 'x') explode(n.x, n.y, n.z, n.by, WPN.grenade, now, NADE.semtexR, 125);
@@ -1262,7 +1377,17 @@ export function createArena({ players, broadcast, q }) {
       if (victim.bot) {
         // zombie à terre : il reviendra par une porte (quota de la vague)
         victim.alive = false; victim.respawnAt = Infinity; victim.target = null; victim.deadAt = now;
-        if (killer && !killer.bot) dropPow(victim.x, victim.z, now);
+        victim.y = 0; victim.zs = null;
+        if (killer && !killer.bot) {
+          dropPow(victim.x, victim.z, now);
+          killer.mat = (killer.mat ?? 0) + 1;
+          killer.zk = (killer.zk ?? 0) + 1;
+          // SINGE À CYMBALES : un tous les 15 zombies
+          if (killer.zk % MONKEY.every === 0 && (killer.nm ?? 0) < MONKEY.max) {
+            killer.nm = (killer.nm ?? 0) + 1;
+            sendTo(killer.id, { t: 'aevt', k: 'singe', id: killer.id, n: killer.nm });
+          }
+        }
         return null;
       }
       // vivant tombé : il regarde la fin de la vague depuis les toits
@@ -1681,7 +1806,7 @@ export function createArena({ players, broadcast, q }) {
         if (!b.moved && b.alive && !b.dirtyOnce) { /* immobile : on envoie quand même le cap */ }
         b.moved = false;
         out.push([
-          b.id, Math.round((b.x + OX) * 100) / 100, b.alive ? 0 : -60, Math.round(b.z * 100) / 100,
+          b.id, Math.round((b.x + OX) * 100) / 100, b.alive ? Math.round((b.y ?? 0) * 100) / 100 : -60, Math.round(b.z * 100) / 100,
           Math.round(b.ry * 1000) / 1000, 0, 0, 0, 0, 0, 0, 0, b.wpn ?? 0, 0,
         ]);
       }
@@ -1745,8 +1870,8 @@ export function createArena({ players, broadcast, q }) {
       if (!part || !round || round.st !== 'play') return;
       if (imposed(round.mode) || part.out || round.gf?.pauseUntil) return; // modes à arme imposée, éliminé
       if (now - (part.lastNadeAt ?? 0) < 700) return;
-      const k = ['f', 's', 'x', 'l'].includes(msg.k) ? msg.k : 'f';
-      if (!((TACTICAL.has(k) ? part.ns : part.nf) > 0)) return;
+      const k = ['f', 's', 'x', 'l', 'k'].includes(msg.k) ? msg.k : 'f';
+      if (k === 'k' ? !(round.zw && part.nm > 0) : !((TACTICAL.has(k) ? part.ns : part.nf) > 0)) return;
       const d = Array.isArray(msg.d) ? msg.d.map(Number) : null;
       if (!d || d.length !== 3 || d.some((v) => !Number.isFinite(v))) return;
       launch(part, k, d, now);
@@ -1814,6 +1939,31 @@ export function createArena({ players, broadcast, q }) {
       if ((part.repWave ?? -1) !== round.zw.n) { part.repWave = round.zw.n; part.repPts = 0; }
       if (part.repPts < 200) { part.repPts += 10; zpts(part, 10, now); }
       sendArena({ t: 'aevt', k: 'plank', i, n: door.planks, rep: id });
+    },
+    // ZOMBIES — construire : { k: echaf|trappe|clay, x, z (local), r }
+    zbuild(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      if (!part || !e || e.hp <= 0 || part.out || !round?.builds || round.st !== 'play') return;
+      if (now - (part.buildAt ?? 0) < 350) return;
+      const k = String(msg.k ?? ''), def = BUILDS[k];
+      const x = snapBuild(Number(msg.x)), z = snapBuild(Number(msg.z));
+      if (!def || !Number.isFinite(x) || !Number.isFinite(z)) return;
+      const r = k === 'clay' ? Math.round((Number(msg.r) || 0) * 100) / 100 : (Math.floor(Number(msg.r) || 0) & 3);
+      const pp = posOf(part);
+      if (!pp || Math.hypot(pp.x - x, pp.z - z) > 8) return;
+      part.buildAt = now;
+      if ((part.mat ?? 0) < def.cost) { sendTo(id, { t: 'aevt', k: 'buildko', why: `il faut ${def.cost} 🪵` }); return; }
+      const res = canPlace(k, x, z, r, round.builds);
+      if (!res.ok) { sendTo(id, { t: 'aevt', k: 'buildko', why: res.why }); return; }
+      part.mat -= def.cost;
+      if (res.stack) {
+        res.stack.lv++;
+        for (const b of bots.values()) if (b.sc === res.stack.id && b.zs === 'top') b.zs = 'down';
+      } else {
+        round.builds.push({ id: `c${(powSeq++).toString(36)}`, k, x, z, r, lv: k === 'echaf' ? 1 : 0, by: id, armedAt: now + 1200, openUntil: 0 });
+      }
+      sendArena({ t: 'aevt', k: 'build', b: k, id, name: part.name, lv: res.stack?.lv ?? 1 });
+      snapshot(now, true);
     },
     // ZOMBIES — caisse mystère au pied du Roi : une arme spéciale pour la vie
     zbox(id, now) {

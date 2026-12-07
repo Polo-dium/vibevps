@@ -185,6 +185,13 @@ export const audio = {
     src.connect(f).connect(ng).connect(out);
     src.start(t, Math.random() * 0.5); src.stop(t + d);
   },
+  // Cymbales du singe (claquement métallique bref)
+  cymbal(vol = 1) {
+    ensure();
+    noise(0.16, { type: 'highpass', freq: 5200, gain: 0.22 * vol });
+    noise(0.07, { type: 'bandpass', freq: 3100, q: 3, gain: 0.25 * vol });
+    tone(1870, 0.09, { type: 'square', gain: 0.025 * vol });
+  },
   // MORTIER : coup sourd au départ (le « bloump » de l'obus dans le tube)
   mortarThump(vol = 1) {
     ensure();

@@ -1811,3 +1811,15 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
   letter-spacing: 0.05em; transform: skewX(-6deg);
 }
 #arena-score .zw-n b { color: #e0252f; font-size: 1.25em; }
+
+/* --- Zombies : matériaux, singes, construction --- */
+#zbuild-hud { position: fixed; right: 18px; bottom: 168px; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+#zbuild-hud .zb-res { display: flex; gap: 12px; align-items: center; font: 700 15px/1 system-ui, sans-serif; color: #eef1ee; text-shadow: 0 1px 3px #000; }
+#zbuild-hud .zb-res b { font-size: 18px; }
+#zbuild-hud .zb-res .empty { opacity: 0.4; }
+#zbuild-hud .zb-res em { font-style: normal; font-size: 12px; color: #c9d6cf; letter-spacing: 0.04em; }
+#zbuild-hud .zb-btns { display: flex; gap: 6px; pointer-events: auto; }
+#zbuild-hud button { min-width: 46px; height: 42px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: rgba(12,18,20,0.7); color: #fff; font: 700 18px/1 system-ui, sans-serif; }
+#zbuild-hud .zb-place { background: #2f9a52; font-size: 14px; padding: 0 12px; }
+#zbuild-hud .zb-cancel { background: #8a2c25; }
+@media (pointer: fine) { #zbuild-hud .zb-btns { opacity: 0.85; } }

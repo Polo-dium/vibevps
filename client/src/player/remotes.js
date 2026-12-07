@@ -244,7 +244,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('akill', (msg) => {
     fall(msg.v, msg.by);
     if (msg.by == null || msg.tk || msg.by === msg.v) return;
-    if (lastVictimOf.get(msg.by) === msg.v) remotes.get(msg.by)?.human.flipOff?.();
+    if (lastVictimOf.get(msg.by) === msg.v && !remotes.get(msg.v)?.zombie) remotes.get(msg.by)?.human.flipOff?.();
     lastVictimOf.set(msg.by, msg.v);
   });
   net.on('chat', (msg) => showChat(msg.id, msg.text));

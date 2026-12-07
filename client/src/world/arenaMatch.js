@@ -54,7 +54,7 @@ const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
 // mêlée générale, tout le monde est rouge.
 const FOE_CSS = '#ff5a4d', ALLY_CSS = '#5b9bff';
-const WPN_ICON = { 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
+const WPN_ICON = { 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
 // CLASSES : les armes proposées dans l'arène (2 par classe, voir `classPick`)
 const CLASS_WEAPONS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo', 'epee', 'dagues', 'lance', 'marteau'];
 
@@ -1072,6 +1072,13 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       // POINTS sous le réticule (pour le plaisir : le score reste le nombre d'éliminations)
       const hs = ctx.lastHit?.id === msg.v && ctx.lastHit.headshot && performance.now() - ctx.lastHit.at < 700;
       const vp = remotes.getPos(msg.v);
+      if (snap?.mode === 'zombie') {
+        // zombies : les vrais points du serveur (60, doublés sous Double gratin)
+        const x2 = (snap.zw?.x2 ?? 0) > 0 ? 2 : 1;
+        const lbl = { 107: 'Singe à cymbales', 108: 'Trappe', 109: 'Claymore', 100: 'Grenade', 104: 'Mortier' }[msg.w] ?? 'Zombie';
+        ui.scorePop(lbl, 60 * x2);
+        return;
+      }
       ui.scorePop(msg.w === 102 ? 'Fût explosif' : msg.w === 100 ? 'Grenade' : msg.w === 101 ? 'Frappe de quenelles' : 'Élimination', 100);
       if (hs) ui.scorePop('Tir à la tête', 50);
       if (vp && Math.hypot(vp.x - controls.position.x, vp.z - controls.position.z) > 45) ui.scorePop('Longue distance', 50);
@@ -1104,7 +1111,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       // en moins de 45 s (avec 5 bots, retomber sur le même juste après
       // était trop rare : Polo ne l'a jamais vu en jeu)
       const prevAt = victimAt.get(msg.v) ?? -1e9;
-      if (msg.v === lastVictim || now - prevAt < 45000) {
+      if (snap?.mode !== 'zombie' && (msg.v === lastVictim || now - prevAt < 45000)) { // (pas sur les zombies, recyclés)
         ctx.flipOff?.();
         feed(`🖕 ${esc(msg.byName ?? 'Toi')} remet ça sur ${esc(msg.vName ?? '')}`);
         victimAt.delete(msg.v);

@@ -72,9 +72,37 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
   }
 
   // --- Réseau -------------------------------------------------------------------
+  // SINGE À CYMBALES (mode zombies) : petit singe au fez, cymbales dorées
+  // qui claquent, lumière rouge qui clignote — il attire les zombies 10 s
+  function buildMonkey() {
+    const g = new THREE.Group();
+    const fur = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
+    const face = new THREE.MeshLambertMaterial({ color: 0xd9b48a });
+    const gold = new THREE.MeshLambertMaterial({ color: 0xffc83a, emissive: 0x4a3000 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), fur); body.scale.set(1, 1.25, 0.9); body.position.y = 0.13;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), fur); head.position.y = 0.3;
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), face); muzzle.position.set(0, 0.285, -0.055); muzzle.scale.set(1.2, 0.8, 0.7);
+    const fez = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.06, 10), new THREE.MeshLambertMaterial({ color: 0xc81e24 })); fez.position.y = 0.39;
+    const ears = [-1, 1].map((s2) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), face); e.position.set(s2 * 0.075, 0.31, 0); return e; });
+    const cymbals = [-1, 1].map((s2) => {
+      const arm = new THREE.Group();
+      arm.position.set(s2 * 0.09, 0.2, 0);
+      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 6), fur); limb.rotation.z = s2 * Math.PI / 2; limb.position.x = s2 * 0.05;
+      const cy = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.008, 16), gold); cy.rotation.z = Math.PI / 2; cy.position.x = s2 * 0.11;
+      arm.add(limb, cy);
+      g.add(arm);
+      return { arm, s: s2 };
+    });
+    const light = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: 0xff2020, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    light.scale.setScalar(0.5); light.position.y = 0.44;
+    g.add(body, head, muzzle, fez, ...ears, light);
+    g.traverse((o) => { o.userData.noShadow = true; });
+    g.userData = { cymbals, light, clapAt: 0 };
+    return g;
+  }
   net.on('nade', (msg) => {
     if (!ctx.inHiFi) return;
-    const mesh = new THREE.Mesh(geo, mats[msg.k] ?? mats.f);
+    const mesh = msg.k === 'k' ? buildMonkey() : new THREE.Mesh(geo, mats[msg.k] ?? mats.f);
     mesh.userData.noShadow = true;
     ctx.scene.add(mesh);
     flying.set(msg.id, {
@@ -213,7 +241,20 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     if (Boolean(ctx.inHiFi) !== wasIn) { wasIn = Boolean(ctx.inHiFi); renderHud(); }
     for (const [id, fl] of flying) {
       stepNade(fl.n, dt, boxes);
-      fl.mesh.position.set(fl.n.x + OX, fl.n.y, fl.n.z);
+      fl.mesh.position.set(fl.n.x + OX, fl.n.y - (fl.mesh.userData.cymbals ? 0.07 : 0), fl.n.z);
+      if (fl.mesh.userData.cymbals) {
+        // les cymbales claquent ~4 fois par seconde, la lumière clignote
+        const t = now / 1000, u = fl.mesh.userData;
+        const clap = Math.abs(Math.sin(t * Math.PI * 4));
+        for (const c of u.cymbals) c.arm.rotation.y = c.s * (0.15 + 0.9 * clap);
+        u.light.material.opacity = Math.sin(t * 12) > 0 ? 1 : 0.15;
+        fl.mesh.rotation.y = t * 0.6;
+        if (now > u.clapAt) {
+          u.clapAt = now + 250;
+          const d = camera.position.distanceTo(fl.mesh.position);
+          if (d < 45) audio.cymbal?.(Math.max(0.1, 1 - d / 45));
+        }
+      }
       if (now > fl.until) { ctx.scene.remove(fl.mesh); flying.delete(id); }
     }
     for (let i = clouds.length - 1; i >= 0; i--) {
@@ -267,6 +308,12 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
 
   return {
     throwNade, get inv() { return inv; },
+    // lancer d'un objet hors classe (singe à cymbales des zombies : 'k')
+    throwKind(k) {
+      if (!ctx.inHiFi || state.overlayOpen || state.killcam || state.arenaOut) return;
+      camera.getWorldDirection(_d);
+      net.send({ t: 'nade', k, d: [_d.x, _d.y, _d.z].map((v) => Math.round(v * 1000) / 1000) });
+    },
     setKit(k) { if (['f', 'x'].includes(k?.lt)) kit.lt = k.lt; if (['s', 'l'].includes(k?.tc)) kit.tc = k.tc; renderHud(); },
   };
 }

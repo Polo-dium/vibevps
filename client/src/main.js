@@ -49,6 +49,7 @@ import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
 import { createFobUi } from './world/fobUi.js';
 import { createZombies } from './world/zombies.js';
+import { createZBuild } from './world/zbuild.js';
 import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
@@ -1610,7 +1611,7 @@ async function boot() {
   const arenaMatch = createArenaMatch(ctx, {
     ui, net, remotes, weapon, controls, audio, getMyId: () => myNetId,
   });
-  if (window.__game) window.__game.arenaMatch = arenaMatch;
+  if (window.__game) { window.__game.arenaMatch = arenaMatch; window.__game.myId = () => myNetId; }
   // Killcam : rejeu des 2 s avant / 1 s après la mort (arène)
   // Grenades et fumigènes de l'arène (A / W sur un clavier français)
   const nades = createNades(ctx, { net, camera, controls, fx: weapon.fx, audio, ui });
@@ -1619,6 +1620,7 @@ async function boot() {
   // Postes avancés (console, classe, Kar98k doré, mortier, échelles) et mode zombies
   createFobUi(ctx, { net, ui, controls, match: arenaMatch, remotes, audio, getMyId: () => myNetId });
   createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, getMyId: () => myNetId });
+  createZBuild(ctx, { net, ui, controls, match: arenaMatch, weapon, nades, audio, getMyId: () => myNetId });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;
     if (e.code === 'KeyQ') nades.throwNade('f');
@@ -2239,8 +2241,11 @@ async function boot() {
       // son d'élimination — différent si le coup fatal était à la tête
       audio.kill(lastHit.id === msg.id && lastHit.headshot && performance.now() - lastHit.at < 600);
       ui.hitmarker(lastHit.id === msg.id && lastHit.headshot, true); // croix rouge : élimination confirmée
-      ui.killBanner(STREAK_LABELS[idx]);
-      audio.announce(STREAK_VOICE[idx]);
+      // (contre les zombies : ni bandeau ni annonce à chaque mort-vivant)
+      if (arenaMatch.snap?.mode !== 'zombie' || !hifi.active) {
+        ui.killBanner(STREAK_LABELS[idx]);
+        audio.announce(STREAK_VOICE[idx]);
+      }
       if (!hifi.active) ui.toast(`🎯 Tu as abattu ${msg.victimName} ! +${msg.xp ?? 50} XP (${msg.kills} kill${msg.kills > 1 ? 's' : ''} cette session)`);
       progress.refresh();
     } else if (!hifi.active) {
