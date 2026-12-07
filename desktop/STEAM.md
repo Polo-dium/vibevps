@@ -28,7 +28,7 @@ Tester sur ton PC : `cd desktop`, `npm install`, puis `npm start`
 ## Ce que tu dois faire (je ne peux pas le faire à ta place)
 
 ### 1. Le serveur (avant tout envoi sur Steam)
-- [ ] Un **nom de domaine en HTTPS** pour le jeu (ex. `jeu.polobot.cloud`) :
+- [ ] Un **nom de domaine en HTTPS** pour le jeu (ex. `polobot.cloud`, déjà en place) :
       enregistrement DNS A vers le VPS + certificat (Caddy le fait tout seul,
       exemple ci-dessous). Puis mets cette adresse dans `desktop/config.json`.
       En http + adresse IP, ça marche, mais c'est fragile (micro, confiance,

@@ -1,4 +1,4 @@
 {
-  "server": "http://76.13.41.40:3000",
-  "comment": "Adresse du serveur de jeu. Remplace-la par l'adresse HTTPS définitive (ex. https://jeu.polobot.cloud) avant d'envoyer un build sur Steam. Surcharge possible au lancement : --server=https://... ou variable LYON_SERVER."
+  "server": "https://polobot.cloud",
+  "comment": "Adresse du jeu chargée par la version Steam (surcharge : --server=… ou LYON_SERVER)."
 }
