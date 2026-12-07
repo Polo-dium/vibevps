@@ -366,9 +366,12 @@ npm start          # serveur de prod (sert client/dist)
     `buildBellecourArena` avec les façades `runs`) — tubes cyan en couleurs
     HDR (bandeaux de rez-de-chaussée, corniches, mitoyens, arêtes hautes des
     piles de conteneurs, dessous des passerelles), halos additifs (lueur sans
-    bloom), faisceaux « volumiques » (projecteurs de toit + mâts au sodium,
-    cônes ouverts, `along` 0 → 1 : TOUJOURS clamper avant un `pow`, un NaN
-    dans la cible HDR noircit tout l'écran via le bloom), bancs de brume
+    bloom), faisceaux ANALYTIQUES (projecteurs de toit + mâts au sodium :
+    le cône n'est qu'une enveloppe en faces arrière, la lumière = gaussienne
+    de la plus courte distance rayon de vue ↔ axe, rapportée au rayon local
+    — l'ancien shader de facettes laissait des traits et virait à l'aplat
+    blanc dans l'axe ; TOUJOURS clamper avant un `pow`, un NaN dans la cible
+    HDR noircit tout l'écran via le bloom ; absents au palier Bas), bancs de brume
     instanciés, braises/poussières en Points animés dans le shader : ~6 draw
     calls. Palier Bas : ni brume ni la moitié des braises ; hors Élevé les
     additifs sont × 1,4 (pas de bloom).
@@ -477,6 +480,14 @@ npm start          # serveur de prod (sert client/dist)
     Prises des mains (`GRIPS` dans weapon.js) relevées sur chaque modèle :
     poignée pistolet à droite, garde-main / poignée avant du M4 / fût du
     Kar98k / énarme du bouclier à gauche — à recaler si un modèle change.
+    MAIN SCULPTÉE (07/12/2026) : `handGeometry(côté, pose)` dans arms.js —
+    paume, jointures, phalanges et pouce en volumes `sculpt.js` fondus (UNE
+    géométrie en cache par côté et pose `grip` / `bird` / `fist`, couleurs
+    de sommets : gant, coque, peau, ongle). Le geste se fait main NUE, dos de
+    la main vers l'œil, avant-bras en biais depuis le bas à gauche
+    (`updateFinger`). Lumière d'appoint des bras : `ARM_FILL` (terme émissif
+    tourné vers l'œil, seuls les matériaux des bras, `withFill`) piloté par
+    `arms.setFill` dans main.js (arène 0,2 ; ville 0,04 + 0,18 × nuit).
     Mains (`buildArm` dans arms.js) : doigts à 3 phalanges enroulés,
     index droit tendu vers la détente, pouce en 2 phalanges, manchette de
     gant, manche aplatie à plis — toutes les pièces fusionnées par matériau
@@ -580,6 +591,12 @@ npm start          # serveur de prod (sert client/dist)
     `AltLeft` (bindings.js), boutons de souris assignables (`Mouse1/3/4`).
   - Ombres : les maillages de moins de 45 cm de rayon ne portent pas
     d'ombre (traversée de main.js).
+  - PALIER BAS (07/12/2026, PC à 36-40 images/s) : budget de pixels réduit
+    (`PIXEL_BUDGET_LOW` ~1,5 Mpx PC), résolution dynamique qui vise 50 au lieu
+    de 45, descend jusqu'à 0,5× par crans de ~3 s sur PC, et saute l'étape
+    « portée de vue » dans l'arène (inutile : décor minuscule). Mesuré en Bas
+    (headless) : arène ~40 draw calls / 60 k triangles, Bellecour OSM ~440 /
+    1 M — ces machines sont limitées par les pixels, pas la géométrie.
   - PALIER AUTOMATIQUE (`quality.js`) : puce intégrée (Intel UHD/HD/Iris,
     rendu logiciel — `weakGpu`) → Moyen d'office sur PC. Garde de fluidité
     (main.js) : moins de 26 images/s pendant ~8 s → un palier plus bas, sauf

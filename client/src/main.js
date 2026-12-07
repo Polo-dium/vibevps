@@ -175,9 +175,16 @@ async function boot() {
   // pixels par image pour une différence invisible à cette distance ; le
   // téléphone chauffait et bridait le GPU. Mobile : ~2,1 Mpx, PC : ~3,7 Mpx.
   const PIXEL_BUDGET = IS_TOUCH ? 2.1e6 : 3.7e6;
+  // Palier Bas sur PC (07/12/2026, Polo : 36-40 images/s, viser 50-60) : ces
+  // machines (puces intégrées) sont limitées par le nombre de PIXELS à
+  // ombrer, pas par la géométrie (arène en Bas : ~40 draw calls, 60 k
+  // triangles). Budget ramené à ~1,5 Mpx : 1080p rendu en ~1620×910 puis
+  // étiré par le navigateur — à peine plus doux, ~25 % de pixels en moins.
+  const PIXEL_BUDGET_LOW = IS_TOUCH ? 1.6e6 : 1.5e6;
   function basePixelRatio(preset = quality.preset) {
     const { w, h } = viewSize();
-    const fit = Math.sqrt(PIXEL_BUDGET / Math.max(1, w * h));
+    const budget = preset.postfx === false && preset.shadows === false ? PIXEL_BUDGET_LOW : PIXEL_BUDGET;
+    const fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.75, Math.min(window.devicePixelRatio, preset.pixelRatio, fit));
   }
   renderer.setPixelRatio(basePixelRatio());
@@ -2401,6 +2408,8 @@ async function boot() {
       : controls.flying ? 'jetpack'
         : state.weaponEquipped ? 'weapon'
           : (state.boombox && boomMode === 'held') ? 'boombox' : 'idle';
+    // bras lisibles la nuit et dans l'arène (lumière d'appoint, arms.js)
+    arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
     arms.update(dt, armMode, controls.isMoving(), weapon.holder);
     jetpackGuns.update(dt);
     // Enceinte : posée au sol, dans le panier du Vélo'v, ou tenue en main
@@ -2519,31 +2528,39 @@ async function boot() {
       // doucement. Invisible sur une machine à l'aise, salvateur ailleurs.
       dynCooldown -= 1;
       if (dynCooldown <= 0 && !document.hidden && !state.tournage) {
-        if (fpsValue < 45 && aoOn && post.enabled) {
+        // Palier Bas : on vise 55-60 (seuil de baisse à 50) et la définition
+        // peut descendre jusqu'à 0,5× ; sur PC, les crans s'enchaînent plus
+        // vite (l'à-coup de réallocation ne se voit pas comme sur tablette).
+        const low = quality.level === 'bas';
+        const slowFps = low ? 50 : 45;
+        const minScale = low ? 0.5 : 0.6;
+        if (fpsValue < slowFps && aoOn && post.enabled) {
           // L'occlusion ambiante part la première (coût purement en pixels).
           // Après deux coupures, elle reste éteinte : pas de va-et-vient.
           aoOn = false;
           aoCuts += 1;
           post.setAO(false);
           dynCooldown = 4;
-        } else if (fpsValue < 45) {
+        } else if (fpsValue < slowFps) {
           // On rogne d'abord la PORTÉE DE VUE : c'est elle qui commande le
           // nombre de draw calls (~700 des ~950 mesurés au centre-ville
           // viennent du petit décor lointain). La définition d'image ne baisse
           // qu'ensuite, quand il n'y a plus de portée à gagner — une image
           // nette dans une ville plus brumeuse vaut mieux que l'inverse.
           const floor = quality.preset.viewFloor ?? 0.45;
-          if (viewScale > floor) {
+          // (dans l'arène la portée ne change rien : décor minuscule, brume
+          // fixe — on passe directement à la définition)
+          if (viewScale > floor && !ctx.inHiFi) {
             viewScale = Math.max(floor, viewScale - 0.12);
             applyViewDistance(quality.preset);
             dynCooldown = 4;
-          } else if (renderScale > 0.6) {
-            renderScale = Math.max(0.6, renderScale - 0.1);
+          } else if (renderScale > minScale) {
+            renderScale = Math.max(minScale, renderScale - 0.1);
             applyRenderScale();
             // Changer la définition réalloue canvas + tampons du composeur
             // (un à-coup visible sur tablette) : jamais plus d'une fois
-            // toutes les ~10 s.
-            dynCooldown = 20;
+            // toutes les ~10 s (~3 s sur PC au palier Bas).
+            dynCooldown = low && !IS_TOUCH ? 6 : 20;
           }
         } else if (fpsValue > 56) {
           // On rend d'abord la netteté, puis la distance de vue

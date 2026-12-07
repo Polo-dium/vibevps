@@ -136,39 +136,63 @@ function additiveMaterial(map, gain = 1) {
   });
 }
 
-// Faisceau « volumique » sur un cône ouvert. `along` : 0 à la source, 1 au
-// bout. Plus franc quand on regarde à travers le cône (face au regard), fondu
-// en bout de course et quand l'œil est dedans, poussière qui défile.
-function shaftMaterial(noise) {
+// Faisceau « volumique » ANALYTIQUE (07/12/2026 : l'ancien shader de
+// facettes laissait des traits le long des rayons et virait à l'aplat blanc
+// quand on regardait dans l'axe). Le cône n'est plus qu'une enveloppe (faces
+// ARRIÈRE seulement : chaque pixel une fois, et ça marche l'œil dedans) ; la
+// lumière se calcule par pixel : plus courte distance entre le rayon de vue
+// (œil → pixel) et l'axe du faisceau, gaussienne rapportée au rayon local du
+// cône à cet endroit. Aucune facette, aucun trait, bord parfaitement doux.
+// Attributs par sommet (constants sur un faisceau) : aSrc, aAx (unitaire),
+// aGeo = (longueur, rayon source, rayon bout).
+function shaftMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { noise: { value: noise }, uTime: U.uTime, uFog: U.uFog, uGain: U.uGain },
+    uniforms: { uFog: U.uFog, uGain: U.uGain },
     vertexShader: /* glsl */`
-      attribute vec3 color; attribute float along;
-      varying vec3 vCol; varying float vAlong; varying vec3 vN; varying vec3 vV; varying float vDist; varying vec2 vUv;
+      attribute vec3 color; attribute vec3 aSrc; attribute vec3 aAx; attribute vec3 aGeo;
+      varying vec3 vCol; varying vec3 vW; varying vec3 vSrc; varying vec3 vAx; varying vec3 vGeo;
       void main() {
-        vCol = color; vAlong = along; vUv = uv;
+        vCol = color; vGeo = aGeo;
+        vSrc = (modelMatrix * vec4(aSrc, 1.0)).xyz;
+        vAx = normalize(mat3(modelMatrix) * aAx);
         vec4 wp = modelMatrix * vec4(position, 1.0);
-        vN = normalize(mat3(modelMatrix) * normal);
-        vV = cameraPosition - wp.xyz;
-        vDist = length(vV);
+        vW = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D noise; uniform float uTime, uGain, uFog;
-      varying vec3 vCol; varying float vAlong; varying vec3 vN; varying vec3 vV; varying float vDist; varying vec2 vUv;
+      uniform float uGain, uFog;
+      varying vec3 vCol; varying vec3 vW; varying vec3 vSrc; varying vec3 vAx; varying vec3 vGeo;
       ${FOG_GLSL}
       void main() {
-        float facing = abs(dot(normalize(vN), normalize(vV)));
-        float core = pow(clamp(facing, 0.0, 1.0), 2.4);
-        float a = clamp(vAlong, 0.0, 1.0);
-        float fall = pow(1.0 - a, 1.35) * smoothstep(0.0, 0.05, a); // (pow d'un négatif = NaN : le bloom noircirait tout l'écran)
-        float dust = texture2D(noise, vec2(vUv.x * 3.0, vAlong * 1.6 - uTime * 0.035)).r;
-        dust = 0.55 + 0.9 * dust;
-        float near = smoothstep(1.5, 7.0, vDist);
-        float fog = mix(1.0, arenaFog(vDist), 0.7);
-        gl_FragColor = vec4(vCol * core * fall * dust * near * fog * uGain, 1.0);
+        vec3 ro = cameraPosition;
+        vec3 rd = vW - ro;
+        float rl = max(length(rd), 1e-3);
+        rd /= rl;
+        vec3 ax = normalize(vAx);
+        float L = vGeo.x;
+        // plus courte distance entre le segment de vue et l'axe
+        vec3 w0 = ro - vSrc;
+        float b = dot(rd, ax), d = dot(rd, w0), e = dot(ax, w0);
+        float den = max(1.0 - b * b, 1e-4);
+        float s = clamp((b * e - d) / den, 0.0, rl);
+        float t = clamp(dot(ro + rd * s - vSrc, ax), 0.0, L);
+        s = clamp(dot(vSrc + ax * t - ro, rd), 0.0, rl);
+        float dist = length(ro + rd * s - (vSrc + ax * t));
+        float u = clamp(t / L, 0.0, 1.0);
+        float r = mix(vGeo.y, vGeo.z, u);
+        float q = dist / r;
+        float beam = exp(-q * q * 2.4);
+        // fondu vers le bout, naissance douce à la lentille (pas de pow sur
+        // un négatif : u est clampé — un NaN noircirait l'écran via le bloom)
+        float fall = pow(1.0 - u, 1.05) * smoothstep(0.0, 0.06, u);
+        // le point le plus lumineux tout contre l'œil : on l'éteint (sinon
+        // aplat blanc plein écran quand on se tient dans le faisceau)
+        float near = smoothstep(2.0, 14.0, s);
+        float fog = mix(1.0, arenaFog(s), 0.75);
+        vec3 c = vCol * beam * fall * near * fog * uGain;
+        gl_FragColor = vec4(min(c, vec3(1.5)), 1.0);
       }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
   });
 }
 
@@ -297,11 +321,11 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
       if (alongX) {
         tube(x - hx + 0.3, y, z + s * (hz + 0.05), x + hx - 0.3, y, z + s * (hz + 0.05), col, 3.0, 0.06);
         haloQuad(x - hx + 0.3, y + 0.25, z + s * (hz + 0.06), x + hx - 0.3, y + 0.25, z + s * (hz + 0.06), 0, 0, s, 0.8, col, 0.32, 0.0, 0.62);
-        pools.push([x, z + s * (hz + 1.4), 3.4, col, 0.38]);
+        pools.push([x, z + s * (hz + 1.4), 3.4, col, col === PINK ? 0.22 : 0.32]);
       } else {
         tube(x + s * (hx + 0.05), y, z - hz + 0.3, x + s * (hx + 0.05), y, z + hz - 0.3, col, 3.0, 0.06);
         haloQuad(x + s * (hx + 0.06), y + 0.25, z - hz + 0.3, x + s * (hx + 0.06), y + 0.25, z + hz - 0.3, s, 0, 0, 0.8, col, 0.32, 0.0, 0.62);
-        pools.push([x + s * (hx + 1.4), z, 3.4, col, 0.38]);
+        pools.push([x + s * (hx + 1.4), z, 3.4, col, col === PINK ? 0.22 : 0.32]);
       }
     }
   });
@@ -325,15 +349,23 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
   const shaftGeo = (sx, sy, sz, tx, ty, tz, r0, r1, col, k) => {
     _a.set(sx, sy, sz); _b.set(tx, ty, tz);
     const L = _a.distanceTo(_b);
-    const g = new THREE.CylinderGeometry(r0, r1, L, 20, 1, true);
-    const pos = g.attributes.position;
-    const along = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) along[i] = (L / 2 - pos.getY(i)) / L;
-    g.setAttribute('along', new THREE.BufferAttribute(along, 1));
+    // enveloppe 40 % plus large que le rayon « utile » : la gaussienne
+    // s'éteint avant le bord, jamais de liseré
+    const g = new THREE.CylinderGeometry(r0 * 1.6, r1 * 1.4, L, 24, 1, true);
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    const n = g.attributes.position.count;
+    const ax = new THREE.Vector3().subVectors(_b, _a).normalize();
+    const src = new Float32Array(n * 3), axa = new Float32Array(n * 3), geo = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      src.set([sx, sy, sz], i * 3); axa.set([ax.x, ax.y, ax.z], i * 3); geo.set([L, r0, r1], i * 3);
+    }
     // axe Y du cylindre (haut = source) → direction source → cible
-    _d.subVectors(_a, _b).normalize();
+    _d.copy(ax).negate();
     _q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _d);
     g.applyMatrix4(_m.compose(_a.clone().add(_b).multiplyScalar(0.5), _q, _s));
+    g.setAttribute('aSrc', new THREE.BufferAttribute(src, 3));
+    g.setAttribute('aAx', new THREE.BufferAttribute(axa, 3));
+    g.setAttribute('aGeo', new THREE.BufferAttribute(geo, 3));
     shafts.push(colorize(g, col, k));
   };
   const PROJ = [
@@ -346,7 +378,7 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
     [[halfW + 4.6, 20.5, 6], [44, -2]],
   ];
   for (const [[sx, sy, sz], [tx, tz]] of PROJ) {
-    shaftGeo(sx, sy, sz, tx, 0, tz, 0.5, 6.5, ICE, 1.1);
+    shaftGeo(sx, sy, sz, tx, 0, tz, 0.45, 4.2, ICE, 1.3);
     // boîtier + lentille HDR
     tube(sx - 0.45, sy, sz, sx + 0.45, sy, sz, ICE, 6.0, 0.5);
     hazes.push([sx + (tx - sx) * 0.55, sy * 0.45, sz + (tz - sz) * 0.55, 18, ICE, 0.22]);
@@ -355,7 +387,7 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
   for (const [mx, mz] of MASTS) {
     const toward = Math.atan2(-mx, -mz);
     const sx = mx + Math.sin(toward) * 0.6, sz = mz + Math.cos(toward) * 0.6;
-    shaftGeo(sx, 12.9, sz, mx + Math.sin(toward) * 4.6, 0, mz + Math.cos(toward) * 4.6, 0.4, 6.4, AMBER, 0.6);
+    shaftGeo(sx, 12.9, sz, mx + Math.sin(toward) * 4.6, 0, mz + Math.cos(toward) * 4.6, 0.3, 3.6, AMBER, 1.2);
     hazes.push([mx + Math.sin(toward) * 4, 4.5, mz + Math.cos(toward) * 4, 13, AMBER, 0.15]);
   }
 
@@ -390,7 +422,8 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
   const coreMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   add(new THREE.Mesh(mergeGeometries(cores), coreMat), 'neon-tubes').renderOrder = 0;
   add(new THREE.Mesh(mergeGeometries(halos), additiveMaterial(halo, 1)), 'neon-halos');
-  add(new THREE.Mesh(mergeGeometries(shafts), shaftMaterial(noise)), 'faisceaux');
+  // (palier Bas : pas de faisceaux — grandes surfaces additives à l'écran)
+  if (detail.level !== 'bas') add(new THREE.Mesh(mergeGeometries(shafts), shaftMaterial()), 'faisceaux');
 
   // Flaques colorées au sol
   {

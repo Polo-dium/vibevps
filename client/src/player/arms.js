@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PBR } from '../render/materials.js';
+import { sculpt, paint } from '../render/sculpt.js';
 
 // Avant-bras low-poly en vue subjective : purement cosmétique. Les deux bras
 // sont de VRAIS miroirs l'un de l'autre (une seule pose canonique « droite »,
@@ -50,14 +51,109 @@ const HAND_LOCAL_Z = -0.35;
 // cadran de montre : vert phosphorescent, lisible la nuit
 const DIAL = new THREE.MeshBasicMaterial({ color: 0x1f4d3a });
 
+
+// LUMIÈRE D'APPOINT DES BRAS (07/12/2026) : dans l'arène de nuit, bras et
+// mains en vue subjective n'étaient plus que des silhouettes noires. Comme
+// dans les vrais FPS, la « vue arme » reçoit son propre éclairage — ici sans
+// aucune lampe : un terme émissif ajouté au shader des seuls matériaux des
+// bras, plus fort sur les faces tournées vers l'œil (normale de vue z).
+// Intensité pilotée par main.js (`arms.setFill`) selon la nuit et l'arène.
+const ARM_FILL = { value: 0.06 };
+function withFill(src) {
+  const m = src.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uArmFill = ARM_FILL;
+    sh.fragmentShader = 'uniform float uArmFill;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uArmFill * (0.3 + 0.7 * max(normal.z, 0.0));');
+  };
+  m.customProgramCacheKey = () => 'armfill-' + src.type + (src.vertexColors ? '-vc' : '');
+  return m;
+}
+
+// MAIN SCULPTÉE (render/sculpt.js) : paume, phalanges et pouce fondus les uns
+// dans les autres comme de l'argile, au lieu d'un empilement de capsules et
+// de sphères — articulations lisses, dos de main bombé, jointures marquées.
+// Repère du bras : -z vers le bout des doigts, +y = dos de la main, le pouce
+// côté -x pour la main droite (x reflété pour la gauche). Une seule géométrie
+// par (côté, pose), en cache. Teintes (slots) : 0 gant, 1 coque, 2 peau,
+// 3 ongle.
+const HAND_CACHE = new Map();
+const HAND_PALETTE = [0x2b2d31, 0x16171a, 0xdcab86, 0xf4d3cb].map((c) => new THREE.Color(c));
+function handGeometry(side, pose) {
+  const key = side + pose;
+  if (HAND_CACHE.has(key)) return HAND_CACHE.get(key);
+  const HZ = HAND_LOCAL_Z;
+  const bare = pose === 'bird';               // main nue pour le geste (gant retiré)
+  const G = bare ? 2 : 0;                     // teinte de la peau de la main
+  const X = (x) => x * side;
+  const prims = [];
+  // paume : bloc arrondi un peu plus large aux jointures, talon de la main
+  prims.push({ t: 'box', c: [0, 0.0, HZ + 0.004], h: [0.04, 0.0135, 0.043], round: 0.012, k: 0.012, slot: G });
+  prims.push({ t: 'ell', c: [X(0.012), -0.006, HZ + 0.034], r: [0.03, 0.014, 0.022], k: 0.012, slot: G });   // talon (côté auriculaire)
+  prims.push({ t: 'ell', c: [X(-0.024), -0.01, HZ + 0.022], r: [0.02, 0.016, 0.028], k: 0.012, slot: G });   // éminence du pouce
+  prims.push({ t: 'ell', c: [0, 0.008, HZ + 0.004], r: [0.036, 0.009, 0.04], k: 0.01, slot: G });           // dos bombé
+  // poignet
+  prims.push({ t: 'cone', a: [0, 0, HZ + 0.03], b: [0, 0, HZ + 0.075], r1: 0.026, r2: 0.028, k: 0.014, slot: G });
+  // DOIGTS : index, majeur, annulaire, auriculaire (index côté pouce)
+  const xs = [-0.0285, -0.0095, 0.0095, 0.0275];
+  const LEN = [[0.041, 0.024, 0.019], [0.046, 0.028, 0.021], [0.043, 0.026, 0.02], [0.034, 0.019, 0.017]];
+  const RAD = [0.0091, 0.0095, 0.009, 0.008];
+  const kz = [HZ - 0.041, HZ - 0.044, HZ - 0.042, HZ - 0.037]; // ligne des jointures (en arc)
+  for (let i = 0; i < 4; i++) {
+    const bird = pose === 'bird' && i === 1;
+    const trigger = pose === 'grip' && side > 0 && i === 0;
+    // angles ABSOLUS sous l'horizontale de chaque phalange (0 = droit devant)
+    const curl = pose === 'bird' ? (bird ? [-0.06, -0.04, -0.02] : [1.5, 2.75, 3.55])
+      : pose === 'fist' ? [1.45, 2.7, 3.5]
+        : trigger ? [0.2, 0.75, 1.25] : [0.55 + i * 0.05, 1.6 + i * 0.04, 2.55];
+    const fan = (i - 1.5) * (pose === 'bird' && !bird ? 0.0 : 0.035); // léger éventail
+    let x = X(xs[i]), y = 0.003, z = kz[i];
+    const slot = bird ? 2 : G;
+    // jointure saillante (dos de la main)
+    prims.push({ t: 'sphere', c: [x, 0.0075, z + 0.003], r: RAD[i] * 1.2, k: 0.005, slot: G });
+    for (let j = 0; j < 3; j++) {
+      const a = curl[j], len = LEN[i][j] * (bird ? 1.08 : 1);
+      const r0 = RAD[i] * (1 - j * 0.09), r1 = RAD[i] * (1 - (j + 1) * 0.09) * (j === 2 ? 0.92 : 1);
+      const dx = Math.sin(fan) * side * Math.cos(a), dy = -Math.sin(a), dz = -Math.cos(a) * Math.cos(fan);
+      const nx = x + dx * len, ny = y + dy * len, nz = z + dz * len;
+      prims.push({ t: 'cone', a: [x, y, z], b: [nx, ny, nz], r1: r0, r2: r1, k: j === 0 ? 0.004 : 0.0022, slot });
+      // ongle sur la dernière phalange (dos du doigt = normale « haut » locale)
+      if (j === 2 && (bare || bird)) {
+        const ux = -dx * 0 , uy = Math.cos(a), uz = -Math.sin(a); // perpendiculaire, côté dos
+        const cx = x + dx * len * 0.6, cy = y + dy * len * 0.6 + uy * r1 * 0.86, cz = z + dz * len * 0.6 + uz * r1 * 0.86;
+        prims.push({ t: 'ell', c: [cx, cy, cz], r: [r1 * 0.74, r1 * 0.3, len * 0.42], rot: [-a, 0, 0], k: 0.0015, slot: 3 });
+      }
+      x = nx; y = ny; z = nz;
+    }
+  }
+  // POUCE : métacarpien + deux phalanges, rabattu le long de l'index (prise)
+  // ou replié sur les doigts du poing (geste)
+  const th = pose === 'grip'
+    ? [[-0.026, -0.008, HZ + 0.026], [-0.043, -0.014, HZ - 0.004], [-0.041, -0.022, HZ - 0.034], [-0.026, -0.027, HZ - 0.058]]
+    : [[-0.026, -0.008, HZ + 0.026], [-0.04, -0.016, HZ - 0.004], [-0.03, -0.03, HZ - 0.03], [-0.006, -0.036, HZ - 0.044]];
+  const thR = [0.015, 0.0125, 0.0112, 0.0098];
+  for (let j = 0; j < 3; j++) {
+    prims.push({ t: 'cone', a: th[j].map((v, n) => (n === 0 ? X(v) : v)), b: th[j + 1].map((v, n) => (n === 0 ? X(v) : v)), r1: thR[j], r2: thR[j + 1], k: 0.006, slot: G });
+  }
+  if (!bare) {
+    // gant : coque rigide sur les jointures et pulpe renforcée du pouce
+    prims.push({ t: 'box', c: [0, 0.0175, HZ - 0.033], h: [0.038, 0.004, 0.011], round: 0.004, k: 0.003, slot: 1 });
+  }
+  const geo = paint(sculpt(prims, { cell: 0.0022 }), HAND_PALETTE);
+  HAND_CACHE.set(key, geo);
+  return geo;
+}
+
 function buildArm(side, { finger = false } = {}) {
   const group = new THREE.Group();
-  const sleeveMat = PBR.fabric(SLEEVE);
-  const cuffMat = PBR.fabric(0x2a3444);
-  const gloveMat = PBR.glove(0x2b2d31);
-  const padMat = PBR.polymer(0x17181b);
-  const skinMat = PBR.skin(SKIN);
-  const nailMat = finger ? PBR.skin(0xf3c9c0) : null;
+  const sleeveMat = withFill(PBR.fabric(SLEEVE));
+  const cuffMat = withFill(PBR.fabric(0x2a3444));
+  const gloveMat = withFill(PBR.glove(0x2b2d31));
+  const padMat = withFill(PBR.polymer(0x17181b));
+  const skinMat = withFill(PBR.skin(SKIN));
+  // main sculptée : couleurs de sommets (gant / coque / peau / ongle)
+  const handMat = withFill(PBR.skin(0xffffff));
+  handMat.vertexColors = true;
   // Toutes les pièces du bras sont FUSIONNÉES par matériau à la fin (5 draw
   // calls par bras, quel que soit le nombre de phalanges).
   const parts = new Map(); // matériau → géométries déjà placées
@@ -83,53 +179,18 @@ function buildArm(side, { finger = false } = {}) {
   limb(0.036, 0.034, zWrist + 0.01, zWrist - 0.012, skinMat, 12, 1.15, 0.85);
   // GANT : manchette resserrée par une patte, dos de main bombé, paume,
   // coque de protection sur les phalanges
-  limb(0.041, 0.039, zWrist - 0.008, zWrist - 0.034, gloveMat, 14, 1.18, 0.88);
-  add(new THREE.BoxGeometry(0.05, 0.006, 0.016), padMat, 0, 0.036, zWrist - 0.022);          // patte de serrage
+  if (!finger) { // (geste : main nue, pas de manchette de gant)
+    limb(0.041, 0.039, zWrist - 0.008, zWrist - 0.034, gloveMat, 14, 1.18, 0.88);
+    add(new THREE.BoxGeometry(0.05, 0.006, 0.016), padMat, 0, 0.036, zWrist - 0.022);        // patte de serrage
+  }
   if (side < 0 && !finger) { // montre tactique au poignet gauche, cadran phosphorescent
     add(new THREE.TorusGeometry(0.047, 0.006, 5, 20), padMat, 0, 0, zWrist + 0.018, 0, 0, 0, 1.1, 0.9, 2.2);
     add(new THREE.CylinderGeometry(0.017, 0.018, 0.011, 16), padMat, 0, 0.046, zWrist + 0.018);
     add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.002, 16), DIAL, 0, 0.0525, zWrist + 0.018);
   }
-  add(new THREE.CapsuleGeometry(0.036, 0.04, 4, 12), gloveMat, 0, 0, HZ, Math.PI / 2, 0, 0, 1.3, 1, 0.9); // paume + dos
-  add(new THREE.SphereGeometry(0.03, 10, 8), gloveMat, side * -0.026, -0.012, HZ + 0.006, 0, 0, 0, 1, 0.8, 1.25); // éminence du pouce
-  add(new THREE.BoxGeometry(0.078, 0.014, 0.03), padMat, 0, 0.034, HZ - 0.026);               // coque des phalanges
-  // DOIGTS : trois phalanges chacun, enroulés autour de la poignée ; longueurs
-  // vraies (majeur > index ≈ annulaire > auriculaire), léger éventail.
-  // L'INDEX de la main droite reste tendu vers la détente.
-  const seg = (r, len, mat, x, y, z, a) => { // phalange dans le plan (y, z), a = angle sous l'horizontale
-    const dy = -Math.sin(a), dz = -Math.cos(a);
-    add(new THREE.CapsuleGeometry(r, len, 3, 8), mat, x, y + dy * len / 2, z + dz * len / 2, Math.atan2(dz, dy));
-    return [y + dy * len, z + dz * len];
-  };
-  for (let i = 0; i < 4; i++) {
-    const k = side > 0 ? i : 3 - i;           // 0 = index (côté pouce) … 3 = auriculaire
-    const x = -0.033 + i * 0.022 + (i - 1.5) * 0.0015;
-    const L = [1, 1.09, 1, 0.8][k], R = [0.0115, 0.012, 0.0112, 0.0098][k];
-    const trigger = side > 0 && k === 0;
-    // (variante « doigt d'honneur » : majeur dressé dans l'axe du bras, les
-    // autres serrés dans le poing)
-    // Le majeur dressé sort NU d'un gant coupé (mitaine) : peau claire sur
-    // gant noir, 30 % plus long, ongle — il se lit au premier coup d'œil.
-    const bird = finger && k === 1;
-    const curl = finger ? (bird ? [-0.04, -0.02, 0] : [1.25, 2.25, 2.9])
-      : trigger ? [0.2, 0.75, 1.25] : [0.55 + k * 0.05, 1.6 + k * 0.04, 2.55];
-    const fm = bird ? skinMat : gloveMat, Lb = bird ? L * 1.32 : L, Rb = bird ? R * 1.14 : R;
-    add(new THREE.SphereGeometry(R * 1.18, 8, 6), gloveMat, x, 0.014, HZ - 0.04);              // articulation
-    let [y, z] = seg(Rb, 0.03 * Lb, bird ? gloveMat : fm, x, 0.012, HZ - 0.04, curl[0]);
-    if (bird) add(new THREE.TorusGeometry(Rb * 1.05, 0.003, 5, 12), padMat, x, y, z, Math.PI / 2); // bord de la mitaine
-    add(new THREE.SphereGeometry(Rb * 1.05, 8, 6), fm, x, y, z);
-    [y, z] = seg(Rb * 0.95, 0.021 * Lb, fm, x, y, z, curl[1]);
-    add(new THREE.SphereGeometry(Rb * 0.97, 8, 6), fm, x, y, z);
-    [y, z] = seg(Rb * 0.9, 0.016 * Lb, fm, x, y, z, curl[2]);
-    if (bird) { // bout du doigt + ongle (dos de la main = +y)
-      add(new THREE.SphereGeometry(Rb * 0.9, 8, 6), skinMat, x, y, z);
-      add(new THREE.SphereGeometry(Rb * 0.78, 8, 6), nailMat, x, y + Rb * 0.42, z + 0.008, 0, 0, 0, 1, 0.35, 1.5);
-    } else add(new THREE.SphereGeometry(R * 0.86, 6, 5), padMat, x, y, z);                   // pulpe renforcée
-  }
-  // POUCE en deux phalanges, rabattu le long de l'index
-  add(new THREE.CapsuleGeometry(0.0135, 0.034, 3, 8), gloveMat, side * -0.041, -0.004, HZ - 0.03, Math.PI / 2 + 0.45, 0, side * 0.85);
-  add(new THREE.CapsuleGeometry(0.0122, 0.024, 3, 8), gloveMat, side * -0.026, -0.016, HZ - 0.062, Math.PI / 2 + 0.75, 0, side * 0.35);
-  add(new THREE.SphereGeometry(0.0115, 6, 5), padMat, side * -0.02, -0.024, HZ - 0.078);
+  // Main : UNE géométrie sculptée (paume, doigts, pouce fondus), 1 draw call
+  const hand = new THREE.Mesh(handGeometry(side, finger ? 'bird' : 'grip'), handMat);
+  group.add(hand);
   for (const [mat, geos] of parts) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
 
   // Équipement propre au jetpack : une petite manette serrée dans la main
@@ -273,6 +334,11 @@ export function createArms(camera) {
   fingerArm.visible = false;
   camera.add(fingerArm);
   let fingerT = 0;
+  // Pose du geste (07/12/2026) : main nue, doigts vers le haut, DOS DE LA MAIN
+  // VERS SOI (on lit le majeur et son ongle), avant-bras qui arrive en biais
+  // du bas à gauche de l'écran — plus le « poteau » vertical d'avant.
+  const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fe = new THREE.Euler();
+  const _fv = new THREE.Vector3(), _hand = new THREE.Vector3();
   function updateFinger(dt) {
     if (fingerT <= 0) return;
     fingerT -= dt;
@@ -281,11 +347,17 @@ export function createArms(camera) {
     const e = up * up * (3 - 2 * up);
     fingerArm.visible = fingerT > 0 && viewVisible;
     left.visible = false;
-    // avant-bras dressé (poing en haut), dos de la main vers soi, PLEIN
-    // CENTRE de l'écran, deux coups de poing secs vers l'adversaire
+    // deux coups de poignet secs vers l'adversaire pendant la tenue
     const pump = t > 0.18 && t < 0.78 ? Math.max(0, Math.sin((t - 0.18) * Math.PI * 5)) : 0;
-    fingerArm.position.set(-0.12, -0.62 + 0.38 * e, -0.4 - 0.05 * pump);
-    fingerArm.rotation.set(1.3 + 0.12 * pump, 0.1, Math.PI);
+    // Rx ≈ 90° : -z local (doigts) → haut, +y local (dos) → vers l'œil ;
+    // Rz : penché, avant-bras vers le bas à gauche
+    _fq.setFromEuler(_fe.set(1.32 - 0.16 * pump, 0, 0));
+    _fq2.setFromEuler(_fe.set(0, 0, -0.42 + 0.05 * pump));
+    fingerArm.quaternion.copy(_fq2).multiply(_fq);
+    // paume posée à gauche du centre, à 40 cm de l'œil ; monte du bas
+    _hand.set(-0.075, -0.075 - 0.42 * (1 - e), -0.4 - 0.045 * pump);
+    _fv.set(0, 0, HAND_LOCAL_Z).applyQuaternion(fingerArm.quaternion);
+    fingerArm.position.copy(_hand).sub(_fv);
     if (fingerT <= 0) { fingerArm.visible = false; left.visible = viewVisible; }
   }
 
@@ -484,6 +556,8 @@ export function createArms(camera) {
   return {
     update(...args) { update(...args); updateFinger(args[0]); },
     flipOff() { fingerT = 1.7; },
+    // lumière d'appoint des bras (voir ARM_FILL)
+    setFill(v) { ARM_FILL.value = v; },
     setVisible(v) {
       viewVisible = Boolean(v);
       right.visible = viewVisible;
