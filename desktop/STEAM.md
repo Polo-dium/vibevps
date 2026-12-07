@@ -75,10 +75,9 @@ jeu.polobot.cloud {
 - [ ] Soumettre la page et le build à la revue de Valve (quelques jours).
 
 ### 5. Plus tard (je peux le faire quand tu veux)
-- Succès Steam (les trophées du jeu existent déjà : on les relie à Steam).
-- Overlay Steam (Maj+Tab) et invitations d'amis Steam.
+- Invitations d'amis Steam.
 - Signature du .exe (évite l'alerte SmartScreen de Windows hors Steam).
-- Traduction anglaise.
+- Traduction du reste du jeu (bornes, contenus longs).
 
 ## Texte pour le questionnaire (garde-fous de l'IA en direct)
 
@@ -113,3 +112,57 @@ jeu.polobot.cloud {
 - Touche **P** (admin) : dossiers ouverts, tags refusés par l'IA (rétablir),
   sanctions (silence, bombe confisquée, bannissement compte + adresse).
 - Tag refusé par l'IA : retiré chez tous, la police municipale débarque.
+
+## Succès Steam (déjà branchés dans le jeu)
+
+Dans `desktop/config.json`, mets ton App ID : `"steamAppId": 1234560`, puis
+relance le workflow pour reconstruire. Dans Steamworks → Statistiques et succès,
+crée ces succès avec EXACTEMENT ces noms d'API (les icônes 256×256 sont à faire,
+couleur + version grisée) :
+
+| Nom d'API | Nom (FR) | Name (EN) | Condition |
+|---|---|---|---|
+| ACH_TAG1 | Premier graff | First Tag | Poser son premier tag |
+| ACH_TAG25 | Graffeur des pentes | Slope Sprayer | 25 tags posés |
+| ACH_TAG100 | Roi du graff | King of Graffiti | 100 tags posés |
+| ACH_KILL1 | Premier duel | First Duel | Abattre un joueur |
+| ACH_KILL10 | Terreur de la Presqu'île | Terror of the Presqu'île | 10 joueurs abattus |
+| ACH_KILL50 | Roi de Bellecour | King of Bellecour | 50 joueurs abattus |
+| ACH_TETRIS1K | Gone du Tetris | Tetris Gone | 1 000 pts au Tetris |
+| ACH_PAC2K | Pacman des traboules | Traboule Pac-Man | 2 000 pts au Pacman |
+| ACH_RANGE400 | Fine gâchette | Sharpshooter | 400 pts au stand de tir |
+| ACH_LVL5 | Gone confirmé | Seasoned Gone | Niveau 5 |
+| ACH_LVL10 | Légende de Lyon | Legend of Lyon | Niveau 10 |
+
+Les succès déjà gagnés sur un compte sont envoyés à Steam au premier
+lancement. L'overlay Steam (Maj+Tab) s'active avec l'App ID.
+
+## Steam Deck
+
+- Build Linux natif (pas besoin de Proton) ; manette déjà gérée par le jeu.
+- Champ de texte → le clavier virtuel de Steam s'ouvre tout seul.
+- Dans Steamworks → Steam Input : choisir le modèle « Manette » par défaut.
+- Pour le label « Vérifié », Valve teste aussi la lisibilité en 1280×800 : on
+  ajustera après leur retour.
+
+## Page du magasin en anglais (proposition)
+
+**Short description** — Tag the walls of a low-poly Lyon, fight for your
+neighbourhood, chat with AI-powered locals and duel in a neon arena. Free-roam
+multiplayer, made in Lyon.
+
+**About this game** — Lyon Arcade is a playful open city built from the real
+streets of Lyon, France: Bellecour, Fourvière, the Croix-Rousse slopes, the
+Saône and the Rhône. Spray your tags anywhere — your crew's tags claim the
+district they're painted in, and the crew holding the most districts is crowned
+King of Lyon. Talk to the locals (Guignol, a tour guide, a die-hard football
+fan…), who answer with AI and send you on little quests. Jump into the
+Bellecour arena for neon-lit shootouts: team deathmatch, capture the flag,
+gunfight, zombies and more. The weather follows the seasons, snow falls some
+winter days, and the Christmas market opens on place Carnot.
+
+## Clips (F8)
+
+Le jeu garde en mémoire la dernière minute de jeu (vidéo MP4, son compris si
+le navigateur sait l'encoder) : F8 → 15 s, 30 s ou 1 min. Pratique pour les
+captures de la page Steam et la bande-annonce.

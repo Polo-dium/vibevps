@@ -962,6 +962,38 @@ npm start          # serveur de prod (sert client/dist)
   et boules en UN nuage de points additif qui scintille (allumé la nuit),
   vin chaud (E). Vogue des marrons et Fête des Lumières : inscrites, décor
   à bâtir.
+- VERSION ANGLAISE (07/12/2026, interface + PNJ d'abord) : le code reste en
+  français ; `client/src/i18n.js` réécrit le DOM à la volée (MutationObserver
+  sur textes et attributs placeholder / title / aria-label) avec un
+  dictionnaire partagé : `GET /api/i18n/en` au démarrage, textes inconnus
+  envoyés par lots à `POST /api/i18n/en` (`server/src/i18n.js` : Claude Haiku,
+  table `i18n`, traduits UNE fois pour tous ; 40 textes / requête, 30 req /
+  min / adresse, `I18N_DAILY_CAP`). Nombres → `{0}`, `{1}` (une entrée pour
+  « 3 élim. » et « 12 élim. »). JAMAIS traduits : `[data-noi18n]`, chat,
+  champs de saisie, canvas (sauf via `tr(texte)` : bulles des passants, noms
+  des lieux de la carte), répliques PNJ et texte du joueur (talk.js), ligne
+  d'infos du HUD (pseudo + diagnostic). Langue : `localStorage lyon_lang`,
+  sinon `?lang=` (version Steam : langue du système), sinon navigateur
+  (fr… → français, tout le reste → anglais). Bascule : bouton 🇬🇧 / 🇫🇷 de
+  l'accueil et du menu Commandes (N). PNJ en anglais : `lang: 'en'` →
+  consigne de réponse en anglais (missions comprises), pas de voix Piper
+  (françaises) : synthèse du navigateur en-GB, micro natif en-US.
+  Pré-traduction sur le VPS : `node tools/i18n-warm.mjs` (~1 000 textes
+  extraits du client). Règles de traduction dans `SYSTEM` (touches AZERTY →
+  QWERTY, noms lyonnais gardés).
+- CLIPS (07/12/2026) : `client/src/clips.js` — l'image rendue est encodée en
+  continu (WebCodecs H.264, matériel puis logiciel, 1280×720 au palier Élevé
+  sinon 960×540, 30 i/s, image clé chaque seconde de jeu) après
+  `post.render()` ; morceaux des 62 dernières secondes gardés en mémoire ;
+  F8 / menu ☰ → 🎬 : 15 s, 30 s ou 1 min rangés en MP4 par `mp4-muxer` sans
+  réencodage, son du bus maître (MediaStreamTrackProcessor → AudioEncoder
+  AAC, sinon Opus). Le HUD HTML n'est pas dans l'image. Actif par défaut sur
+  PC hors palier Bas (`localStorage lyon_clips`).
+- STEAM (desktop/) : `steamworks.js` si `config.json` `steamAppId` > 0 et
+  Steam lancé — succès (`lyon:achievement` → `ACH_<ID>` ; progress.js les
+  envoie tous au 1er chargement), overlay, Steam Deck (`lyon:steam` → `deck`,
+  clavier virtuel Steam à chaque champ de texte, main.js). Liste des succès,
+  page magasin en anglais : `desktop/STEAM.md`.
 - MODÉRATION (07/12/2026, demande de Polo, pour Steam et le DSA) :
   `server/src/moderation.js` (tables `mod_reports`, `mod_tag_verdicts`,
   `npc_log`, `ip_bans` ; colonnes joueurs `muted_until`, `banned_until`,

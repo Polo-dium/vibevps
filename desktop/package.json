@@ -21,10 +21,33 @@
     "appId": "fr.butterflygov.lyonarcade",
     "productName": "Lyon Arcade",
     "executableName": "LyonArcade",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "config.json", "pages/**", "build/icon.png"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.json",
+      "pages/**",
+      "build/icon.png",
+      "node_modules/steamworks.js/**"
+    ],
     "asar": true,
-    "win": { "icon": "build/icon.png", "signAndEditExecutable": false },
-    "linux": { "icon": "build/icon.png", "category": "Game", "executableName": "lyonarcade" }
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Game",
+      "executableName": "lyonarcade"
+    },
+    "asarUnpack": [
+      "node_modules/steamworks.js/dist/**"
+    ]
+  },
+  "dependencies": {
+    "steamworks.js": "^0.4.0"
   }
 }

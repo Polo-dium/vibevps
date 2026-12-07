@@ -6,7 +6,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emote,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, placeBoombox,
-  admin, report, quartiers, invite, quality, throwNade, inArena,
+  admin, report, quartiers, clip, invite, quality, throwNade, inArena,
 }) {
   const root = document.createElement('div');
   root.id = 'touch-ui';
@@ -64,6 +64,7 @@ export function createTouchControls({
                 <button id="tb-arme"><b>🔁</b><span>Arme suivante</span></button>
                 <button id="tb-lb"><b>🏆</b><span>Classements</span></button>
                 <button id="tb-qz"><b>🏴</b><span>Quartiers</span></button>
+                <button id="tb-clip"><b>🎬</b><span>Clip</span></button>
                 <button id="tb-report"><b>⚑</b><span>Signaler</span></button>
                 <button id="tb-admin"><b>🛡️</b><span>Administration</span></button>
               </div>
@@ -659,6 +660,7 @@ export function createTouchControls({
   bind('#tb-admin', closeThen(() => admin?.()));
   bind('#tb-report', closeThen(() => report?.()));
   bind('#tb-qz', closeThen(() => quartiers?.()));
+  bind('#tb-clip', closeThen(() => clip?.()));
   bind('#tb-mic', () => {
     Promise.resolve(voice?.toggleMic()).finally(() => setTimeout(renderSettings, 50));
   });

@@ -4,7 +4,7 @@
 let ctx = null;
 let master = null;
 let noiseBuffer = null;
-let frVoice = null;
+let frVoice = null, enVoice = null;
 
 function ensure() {
   if (ctx) return ctx;
@@ -31,6 +31,7 @@ window.addEventListener('keydown', unlock, { once: false });
 function pickVoice() {
   const voices = speechSynthesis.getVoices();
   frVoice = voices.find((v) => v.lang?.toLowerCase().startsWith('fr')) ?? null;
+  enVoice = voices.find((v) => v.lang?.toLowerCase().startsWith('en-gb')) ?? voices.find((v) => v.lang?.toLowerCase().startsWith('en')) ?? null;
 }
 if ('speechSynthesis' in window) {
   speechSynthesis.onvoiceschanged = pickVoice;
@@ -723,11 +724,12 @@ export const audio = {
     else tone(660, 0.05, { type: 'square', gain: 0.09, slideTo: 420 });
   },
 
-  speak(text, { pitch = 1, rate = 1, volume = 1 } = {}) {
+  speak(text, { pitch = 1, rate = 1, volume = 1, lang = 'fr' } = {}) {
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'fr-FR';
-    if (frVoice) u.voice = frVoice;
+    u.lang = lang === 'en' ? 'en-GB' : 'fr-FR';
+    const vo = lang === 'en' ? enVoice : frVoice;
+    if (vo) u.voice = vo;
     u.pitch = pitch;
     u.rate = rate;
     u.volume = volume;

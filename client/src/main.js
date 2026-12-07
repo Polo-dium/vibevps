@@ -80,8 +80,21 @@ import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
 import { createQuartiersWar } from './world/quartiersWar.js';
 import { todayLine } from './world/calendar.js';
+import { startI18n } from './i18n.js';
+import { createClips } from './clips.js';
 
 async function boot() {
+  startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
+  // STEAM DECK : clavier virtuel de Steam à chaque champ de texte (desktop/)
+  window.lyonDesktop?.steamInfo?.().then((info) => {
+    if (!info?.deck) return;
+    document.addEventListener('focusin', (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.type === 'checkbox') return;
+      const r = el.getBoundingClientRect();
+      window.lyonDesktop.showKeyboard({ x: r.left * devicePixelRatio, y: r.top * devicePixelRatio, w: r.width * devicePixelRatio, h: r.height * devicePixelRatio });
+    });
+  }).catch(() => {});
   const loading = createLoadingScreen();
   // Les deux ressources les plus lourdes partent ensemble pendant que le
   // joueur choisit son pseudo. L'OSM reste optionnel et ne bloque jamais.
@@ -2281,6 +2294,9 @@ async function boot() {
   const police = createPolice(ctx, { scene, controls, remotes, ui, spray, getMyId: () => myNetId });
   ctx.report = report;
   ctx.police = police;
+  // Clips des dernières secondes (F8, menu ☰ → 🎬) : clips.js
+  const clips = createClips({ renderer, ui, quality, isTouch: IS_TOUCH });
+  ctx.clips = clips;
   const quartiers = createQuartiersWar(ctx, { net, ui, controls });
   ctx.quartiers = quartiers;
   // « Aujourd'hui à Lyon » : fêtes du jour et météo, une fois à l'arrivée
@@ -2339,6 +2355,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
       if (report.isOpen()) report.close();
+      if (clips.isOpen()) clips.close();
       if (quartiers.isOpen()) quartiers.close();
       if (talk.isOpen()) talk.close();
       else if (shell.isOpen()) shell.close();
@@ -2385,6 +2402,7 @@ async function boot() {
     if (e.code === 'KeyL') ui.toggleLeaderboards();
     if (e.code === 'KeyP') ui.toggleAdmin();
     if (e.code === 'KeyU') report.open();
+    if (e.code === 'F8') { e.preventDefault(); clips.isOpen() ? clips.close() : clips.open(); }
     if (e.code === 'KeyV') voice.toggleMic();
     if (e.code === 'KeyO') {
       const lvl = quality.cycle();
@@ -2413,6 +2431,7 @@ async function boot() {
       admin: () => ui.toggleAdmin(),
       report: () => ctx.report?.open(),
       quartiers: () => ctx.quartiers?.open(),
+      clip: () => ctx.clips?.open(),
       invite: () => ui.invite(),
       quality,
     });
@@ -2777,6 +2796,7 @@ async function boot() {
     camera.updateMatrixWorld();
     cullAvatars(camera, 130, quality.level === 'eleve' ? 5 : 1.6);
     post.render();
+    clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {
       // (moyenne sur la fenêtre d'affichage : la carte d'ombre n'est
       // redessinée qu'une image sur deux, une seule image ne dit rien)

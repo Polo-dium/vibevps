@@ -1,4 +1,5 @@
 import { state } from '../state.js';
+import { EN, setLang } from '../i18n.js';
 
 // COMMANDES RECONFIGURABLES (clavier) + réglages de la manette.
 //
@@ -185,6 +186,7 @@ export function createBindings({ toast } = {}) {
         </div>
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
+          <button type="button" class="ghost lang-toggle" id="keys-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
           ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
           <button type="button" class="ghost" id="keys-quit">🚪 Quitter le jeu</button>` : ''}
           <button type="button" id="keys-close">Fermer</button>
@@ -196,6 +198,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-reset').onclick = () => { user = {}; save(); render(); toast?.('⌨️ Touches remises par défaut.'); };
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
     // version de bureau (Steam) : plein écran et sortie du jeu
+    overlay.querySelector('#keys-lang')?.addEventListener('click', () => setLang(EN ? 'fr' : 'en'));
     overlay.querySelector('#keys-full')?.addEventListener('click', () => window.lyonDesktop?.toggleFullscreen());
     overlay.querySelector('#keys-quit')?.addEventListener('click', () => window.lyonDesktop?.quit());
     overlay.querySelector('#pad-sens').oninput = (e) => {

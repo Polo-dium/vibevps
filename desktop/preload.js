@@ -9,4 +9,8 @@ contextBridge.exposeInMainWorld('lyonDesktop', {
   isFullscreen: () => ipcRenderer.invoke('lyon:is-fullscreen'),
   retry: () => ipcRenderer.invoke('lyon:retry'),
   info: () => ipcRenderer.invoke('lyon:info'),
+  // Steam (null hors Steam) : succès, nom et Steam Deck, clavier virtuel
+  achievement: (id) => ipcRenderer.invoke('lyon:achievement', id),
+  steamInfo: () => ipcRenderer.invoke('lyon:steam'),
+  showKeyboard: (rect) => ipcRenderer.invoke('lyon:keyboard', rect),
 });

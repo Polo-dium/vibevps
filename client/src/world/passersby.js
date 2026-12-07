@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tr } from '../i18n.js';
 import { roadHalf } from './roadfit.js';
 import { buildHuman } from './human.js';
 import { detail } from '../render/detail.js';
@@ -150,6 +151,7 @@ export function createPassersby(ctx, data) {
   ctx.scene.add(bubble);
   let barkT = 4, barkOwner = null, barkLeft = 0;
   function say(p, text) {
+    text = tr(text); // version anglaise (i18n.js)
     const g = bc.getContext('2d');
     g.clearRect(0, 0, 512, 96);
     g.font = '600 30px system-ui, sans-serif';

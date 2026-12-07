@@ -1908,3 +1908,10 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 .qz-row button { width: auto; margin: 0; padding: 4px 10px; font-size: 12px; }
 .qz-tag { font-size: 10.5px; color: var(--neon); letter-spacing: 0.06em; }
 #map-zoom-btns button#map-qz { width: auto; padding: 0 10px; margin-right: 4px; font-size: 12px; font-weight: 700; color: #ffd56b; border-color: rgba(255,213,107,0.5); background: rgba(255,213,107,0.12); }
+/* Langue (i18n.js) : bouton en haut à gauche de l'accueil */
+#home-lang { position: fixed; top: 16px; left: 16px; width: auto; margin: 0; padding: 8px 14px; z-index: 5; }
+/* Clips (F8, clips.js) */
+.clips-panel { width: min(440px, 94vw); text-align: left; }
+.clips-btns { display: flex; gap: 10px; margin: 12px 0; }
+.clips-btns button { flex: 1; margin: 0; font-size: 18px; }
+.clips-opt { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #b9c3d6; margin-bottom: 10px; }

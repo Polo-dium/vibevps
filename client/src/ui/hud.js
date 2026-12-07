@@ -1,4 +1,5 @@
 import { state, apiFetch } from '../state.js';
+import { EN, setLang } from '../i18n.js';
 import { IS_TOUCH } from '../player/controls.js';
 import { ACHIEVEMENTS, levelOf, xpForLevel } from '../progress.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
@@ -402,10 +403,11 @@ export function createUi() {
   infoEl.style.pointerEvents = 'auto';
   infoEl.addEventListener('touchstart', toggleDiag, { passive: false });
   infoEl.addEventListener('mousedown', toggleDiag);
+  infoEl.dataset.noi18n = ''; // pseudo + compteurs : jamais envoyés à la traduction
   function setInfo({ fps, players, pos, cpu, diag }) {
     infoEl.textContent =
       `LYON ARCADE — ${state.auth?.name ?? ''}\n` +
-      `${players + 1} joueur(s) en ligne · ${fps} fps` + (cpu != null ? ` · ${cpu} ms` : '') + '\n' +
+      `${players + 1} ${EN ? 'player(s) online' : 'joueur(s) en ligne'} · ${fps} fps` + (cpu != null ? ` · ${cpu} ms` : '') + '\n' +
       `x ${pos.x.toFixed(0)}  z ${pos.z.toFixed(0)}` + (diagOn && diag ? '\n' + diag : '');
     infoEl.style.whiteSpace = 'pre';
   }
@@ -561,10 +563,12 @@ export function createUi() {
           </div>
           <button class="ghost" id="home-invite">🔗 Inviter des gones à jouer</button>
           ${window.lyonDesktop ? '<button class="ghost" id="home-quit" title="Quitter le jeu">🚪 Quitter</button>' : ''}
+          <button class="ghost lang-toggle" id="home-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
         </div>`;
       document.body.appendChild(overlay);
       // version de bureau (Steam, desktop/) : on peut quitter dès l'accueil
       overlay.querySelector('#home-quit')?.addEventListener('click', () => window.lyonDesktop?.quit());
+      overlay.querySelector('#home-lang')?.addEventListener('click', () => setLang(EN ? 'fr' : 'en'));
 
       const resumeEl = overlay.querySelector('#home-resume');
       const formEl = overlay.querySelector('#home-form');

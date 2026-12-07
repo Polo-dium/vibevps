@@ -1,4 +1,5 @@
 import { state } from '../state.js';
+import { tr } from '../i18n.js';
 import { riverCx, riverHalf } from '../world/layout.js';
 import { audio } from '../audio.js';
 
@@ -201,7 +202,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       g.fillText(poi.emoji, px, pz + 4.5);
       g.font = '600 10px system-ui, sans-serif';
       g.fillStyle = '#cfe3f2';
-      g.fillText(poi.nom, px, pz + (flip ? 22 : -16));
+      g.fillText(tr(poi.nom), px, pz + (flip ? 22 : -16));
     }
     countEl.textContent = `· ${n} / ${(ctx.pois ?? []).length} lieux découverts`;
 

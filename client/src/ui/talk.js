@@ -3,6 +3,7 @@
 // navigateur. Sans clé API côté serveur, ctx.talkTo renvoie false et les PNJ
 // gardent leurs répliques fixes.
 import { state, apiFetch } from '../state.js';
+import { EN } from '../i18n.js';
 import { audio, getAudioGraph } from '../audio.js';
 import { rainAmount } from '../world/weather.js';
 
@@ -98,6 +99,7 @@ export function createTalk(ctx) {
     const d = document.createElement('div');
     d.className = 'talk-line ' + cls;
     d.textContent = text;
+    if (cls.startsWith('npc') || cls === 'me') d.dataset.noi18n = ''; // déjà dans la langue du joueur
     log.appendChild(d);
     while (log.children.length > 30) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
@@ -113,7 +115,7 @@ export function createTalk(ctx) {
   // Résolue quand le PNJ a fini de parler (le micro peut alors se rouvrir)
   async function sayAloud(text, ttsId) {
     stopVoice();
-    if (ttsId) {
+    if (ttsId && !EN) { // voix Piper : françaises seulement
       try {
         const res = await fetch(`/api/tts/${ttsId}`);
         if (res.ok) {
@@ -134,7 +136,7 @@ export function createTalk(ctx) {
         }
       } catch { /* repli navigateur */ }
     }
-    audio.speak(text, { pitch: PITCH[npc?.id] ?? 1, rate: 1.02, volume: 1 });
+    audio.speak(text, { pitch: PITCH[npc?.id] ?? 1, rate: 1.02, volume: 1, lang: EN ? 'en' : 'fr' });
     // synthèse du navigateur : on attend qu'elle se taise
     await new Promise((r) => setTimeout(r, 300));
     while ('speechSynthesis' in window && speechSynthesis.speaking) await new Promise((r) => setTimeout(r, 200));
@@ -148,7 +150,7 @@ export function createTalk(ctx) {
     stopVoice();
     const r = new SR();
     recog = r;
-    r.lang = 'fr-FR';
+    r.lang = EN ? 'en-US' : 'fr-FR';
     r.interimResults = true;
     r.continuous = false;
     let finalText = '';
@@ -381,7 +383,7 @@ export function createTalk(ctx) {
       const out = await apiFetch('/npc/talk', {
         method: 'POST',
         body: JSON.stringify({
-          npc: cur.id, message: text,
+          npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3 },
         }),
       });

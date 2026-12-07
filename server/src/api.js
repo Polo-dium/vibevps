@@ -6,6 +6,7 @@ import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCa
 import { ttsAvailable, ttsFile } from './tts.js';
 import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
+import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
 import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook } from './ws.js';
 import {
@@ -135,6 +136,20 @@ api.get('/me', auth, (req, res) => {
     age16: Boolean(req.player.age16),
     crew: crewOf(req.player.id),
   });
+});
+
+// --- Traductions de l'interface (version anglaise, i18n.js) ---------------
+api.get('/i18n/:lang', (req, res) => {
+  const d = i18nDict(req.params.lang);
+  if (!d) return res.status(404).json({ error: 'Langue inconnue.' });
+  res.set('Cache-Control', 'no-cache').json({ dict: d });
+});
+api.post('/i18n/:lang', express.json({ limit: '64kb' }), async (req, res) => {
+  try {
+    res.json({ dict: await i18nTranslate(req.params.lang, req.body?.texts, ipHash(clientIp(req))) });
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
 });
 
 // --- Guerre des quartiers ---------------------------------------------------
@@ -518,7 +533,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   const scene = req.body?.scene ?? {};
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
-      nuit: scene.nuit === true, pluie: scene.pluie === true,
+      nuit: scene.nuit === true, pluie: scene.pluie === true, lang: req.body?.lang === 'en' ? 'en' : 'fr',
     });
     res.json(out);
   } catch (err) {
@@ -529,7 +544,7 @@ api.post('/npc/talk', auth, async (req, res) => {
 // Missions confiées par les PNJ (lieux réels envoyés par le client)
 api.post('/npc/quest', auth, async (req, res) => {
   try {
-    res.json(await npcQuest(req.player, String(req.body?.npc ?? ''), req.body?.places));
+    res.json(await npcQuest(req.player, String(req.body?.npc ?? ''), req.body?.places, req.body?.lang === 'en' ? 'en' : 'fr'));
   } catch (err) {
     res.status(err.status ?? 500).json({ error: err.message });
   }

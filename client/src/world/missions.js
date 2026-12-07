@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EN } from '../i18n.js';
 import { state, apiFetch } from '../state.js';
 import { buildHuman } from './human.js';
 import { buildAvatar, avatarsEnabled } from './avatars.js';
@@ -139,7 +140,7 @@ export function createMissions(ctx, { ui, audio, onXp }) {
 
   // Demande d'une mission (bouton 📜 du panneau de dialogue)
   async function ask(npc) {
-    const out = await apiFetch('/npc/quest', { method: 'POST', body: JSON.stringify({ npc, places: places() }) });
+    const out = await apiFetch('/npc/quest', { method: 'POST', body: JSON.stringify({ npc, places: places(), lang: EN ? 'en' : 'fr' }) });
     if (!poiOf(out.placeId)) throw new Error('Ce lieu n’existe pas dans ta ville…');
     if (!cur || cur.mission.npc !== npc || cur.mission.placeId !== out.placeId) start(out, npcPos.get(npc) ?? lastOut);
     return out;

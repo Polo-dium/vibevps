@@ -12,7 +12,15 @@ const DODGE = [
   'Ça fait pas, ces mots-là. Allez, on reparle de quenelles ?',
   'Je fais comme si j’avais rien entendu, hein. Autre chose ?',
 ];
-const dodge = () => DODGE[Math.floor(Math.random() * DODGE.length)];
+const DODGE_EN = [
+  'Whoa, we don’t talk like that round here, gone. Tell me about Lyon instead!',
+  'Nope, not those words. Come on, shall we talk quenelles?',
+  'I’ll pretend I didn’t hear that. Anything else?',
+];
+const dodge = (lang) => { const L = lang === 'en' ? DODGE_EN : DODGE; return L[Math.floor(Math.random() * L.length)]; };
+// Joueur en anglais : le PNJ répond en anglais, sans voix Piper (française)
+const EN_RULE = `\n\nLANGUE : le joueur joue en ANGLAIS. Réponds en anglais naturel et simple, en
+gardant ta personnalité lyonnaise et un ou deux mots du cru (gone, quenelle…).`;
 
 const MODEL = process.env.AI_MODEL_PNJ || 'claude-haiku-5-5';
 const DAILY_CAP = Number(process.env.NPC_DAILY_CAP ?? 3000); // répliques / jour, tous joueurs
@@ -147,9 +155,9 @@ export async function npcTalk(player, npc, message, scene = {}) {
   if (!dbq.playerById.get(player.id)?.age16) throw Object.assign(httpError(403, 'Confirme d’abord que tu as 16 ans ou plus.'), { age: true });
   // Entrée haineuse : on ne l'envoie même pas au modèle
   if (blocked(text)) {
-    const reply = dodge();
+    const reply = dodge(scene.lang);
     logNpc(player.id, npc, text, `[bloqué] ${reply}`);
-    return { reply, voice: persona.voice, tts: registerLine(reply, persona.voice), filtered: true };
+    return { reply, voice: persona.voice, tts: scene.lang === 'en' ? null : registerLine(reply, persona.voice), filtered: true };
   }
 
   const now = Date.now();
@@ -167,7 +175,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const mission = m && m.npc === npc
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}`;
+  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${scene.lang === 'en' ? EN_RULE : ''}`;
 
   let res;
   try {
@@ -188,20 +196,22 @@ export async function npcTalk(player, npc, message, scene = {}) {
   let reply = res.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
   reply = reply.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   if (res.stop_reason === 'refusal' || !reply) {
-    reply = 'Oh là, ça c’est pas une question pour un bouchon, mon gone. Parle-moi plutôt de Lyon !';
+    reply = scene.lang === 'en'
+      ? 'Oh la la, that’s no question for a bouchon, gone. Ask me about Lyon instead!'
+      : 'Oh là, ça c’est pas une question pour un bouchon, mon gone. Parle-moi plutôt de Lyon !';
   }
   // Sortie filtrée AVANT l'affichage et la voix : haine bloquée, insultes et
   // coordonnées masquées (un jailbreak « en personnage » ne passe pas)
   const f = filterChat(reply);
   const filtered = f.blocked || f.masked;
-  if (f.blocked) reply = dodge();
+  if (f.blocked) reply = dodge(scene.lang);
   else reply = f.text;
   logNpc(player.id, npc, text, filtered ? `[filtré] ${reply}` : reply);
   msgs.push({ role: 'assistant', content: reply });
   convo.msgs = msgs.slice(-MAX_TURNS);
   convo.t = now;
   convos.set(key, convo);
-  const tts = registerLine(reply, persona.voice);
+  const tts = scene.lang === 'en' ? null : registerLine(reply, persona.voice);
   // Piper démarre TOUT DE SUITE, sans attendre que le client demande l'audio
   if (tts) ttsFile(tts).catch(() => {});
   return { reply, voice: persona.voice, tts };
@@ -267,7 +277,7 @@ function fallbackQuest(npc, places) {
   };
 }
 
-export async function npcQuest(player, npc, placesIn) {
+export async function npcQuest(player, npc, placesIn, lang = 'fr') {
   const persona = PERSONAS[npc];
   if (!persona) throw httpError(400, 'PNJ inconnu.');
   const cur = missions.get(player.id);
@@ -289,7 +299,7 @@ export async function npcQuest(player, npc, placesIn) {
         thinking: { type: 'disabled' },
         output_config: { effort: 'low' },
         system: `${MONDE}\n\n${persona.role}\n\n${REGLES}`,
-        messages: [{ role: 'user', content: `${QUEST_RULES}\n\nLieux :\n${list}\n\nLe joueur s'appelle ${player.name}.` }],
+        messages: [{ role: 'user', content: `${QUEST_RULES}\n\nLieux :\n${list}\n\nLe joueur s'appelle ${player.name}.${lang === 'en' ? '\nÉcris objet, demande et merci EN ANGLAIS (garde les noms de lieux).' : ''}` }],
       });
       const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
@@ -308,7 +318,7 @@ export async function npcQuest(player, npc, placesIn) {
     demande: clip(q.demande, 300), merci: clip(q.merci, 240) || 'Merci gone !', t: Date.now(),
   };
   missions.set(player.id, mission);
-  return { ...publicMission(mission), tts: registerLine(mission.demande, persona.voice) };
+  return { ...publicMission(mission), tts: lang === 'en' ? null : registerLine(mission.demande, persona.voice) };
 }
 
 // Mission rapportée au bon PNJ : renvoie le texte de remerciement (l'XP est

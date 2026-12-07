@@ -1,4 +1,5 @@
 {
   "server": "https://polobot.cloud",
-  "comment": "Adresse du jeu chargée par la version Steam (surcharge : --server=… ou LYON_SERVER)."
+  "comment": "Adresse du jeu chargée par la version Steam (surcharge : --server=… ou LYON_SERVER). steamAppId : numéro donné par Steamworks (0 = sans Steam : ni succès ni overlay).",
+  "steamAppId": 0
 }

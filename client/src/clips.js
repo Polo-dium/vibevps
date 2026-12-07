@@ -1,0 +1,250 @@
+// CLIPS (07/12/2026, demande de Polo) : « garder les 15 / 30 / 60 dernières
+// secondes ». L'image du jeu est encodée EN CONTINU par l'encodeur vidéo du
+// navigateur (WebCodecs, H.264 matériel si possible, 1280×720 ou 960×540,
+// 30 i/s, une image clé par seconde) ; les morceaux encodés des 62 dernières
+// secondes restent en mémoire (~30 Mo). F8 (ou menu ☰ → 🎬) : on choisit la
+// durée, les morceaux depuis l'image clé voulue sont rangés dans un MP4
+// (mp4-muxer, sans réencodage) et téléchargés. Le son du jeu (bus maître
+// WebAudio) suit en AAC, ou Opus si l'AAC n'est pas encodable ici.
+// Pas sur mobile ni au palier Bas par défaut (batterie, pixels) : réglage
+// `lyon_clips` = '1' / '0' (bouton du panneau).
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
+import { getAudioGraph } from './audio.js';
+import { state } from './state.js';
+
+const KEEP_S = 62;
+const FPS = 30;
+const LS = 'lyon_clips';
+
+export function createClips({ renderer, ui, quality, isTouch }) {
+  const supported = typeof window.VideoEncoder === 'function' && typeof window.VideoFrame === 'function';
+  let wanted = (() => {
+    try { const v = localStorage.getItem(LS); if (v === '1' || v === '0') return v === '1'; } catch { /* */ }
+    return !isTouch && quality.level !== 'bas';
+  })();
+
+  let enc = null, aenc = null, W = 0, H = 0, off = null, g = null;
+  let vChunks = [], aChunks = [], vMeta = null, aMeta = null, audioCfg = null;
+  let frameN = 0, t0 = 0, lastCap = -1, lastKey = -1e9, failed = false, audioStop = null;
+
+  const pushV = (chunk, meta) => {
+    if (meta?.decoderConfig) vMeta = meta;
+    const data = new Uint8Array(chunk.byteLength);
+    chunk.copyTo(data);
+    vChunks.push({ data, type: chunk.type, ts: chunk.timestamp, dur: chunk.duration ?? 1e6 / FPS });
+    // on ne garde que les 62 dernières secondes, en coupant sur une image clé
+    const limit = chunk.timestamp - KEEP_S * 1e6;
+    let i = 0;
+    while (i < vChunks.length && vChunks[i].ts < limit) i++;
+    while (i > 0 && vChunks[i]?.type !== 'key') i--;
+    if (i > 0) vChunks.splice(0, i);
+    while (aChunks.length && aChunks[0].ts < (vChunks[0]?.ts ?? 0) - 1e6) aChunks.shift();
+  };
+
+  let starting = false;
+  async function start() {
+    if (enc || starting || !supported || failed) return;
+    starting = true;
+    const big = quality.level === 'eleve';
+    const sizes = [big ? [1280, 720, 'avc1.4d0028'] : [960, 540, 'avc1.4d0020'], [960, 540, 'avc1.42001f'], [640, 360, 'avc1.42001f']];
+    // matériel d'abord, logiciel ensuite (machines sans encodeur H.264 matériel)
+    const tries = [];
+    for (const z of sizes) for (const accel of ['prefer-hardware', 'no-preference']) tries.push([...z, accel]);
+    for (const [w, h, codec, accel] of tries) {
+      const cfg = { codec, width: w, height: h, bitrate: w > 1000 ? 4_500_000 : 2_800_000, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration: accel };
+      try {
+        const ok = await VideoEncoder.isConfigSupported(cfg);
+        if (!ok.supported) continue;
+        enc = new VideoEncoder({ output: pushV, error: (e) => { console.warn('Clips :', e); stop(); failed = true; } });
+        enc.configure(cfg);
+        W = w; H = h;
+        break;
+      } catch { /* configuration suivante */ }
+    }
+    starting = false;
+    if (!enc) { failed = true; return; }
+    off = document.createElement('canvas');
+    off.width = W; off.height = H;
+    g = off.getContext('2d', { alpha: false });
+    t0 = performance.now();
+    frameN = 0;
+    startAudio();
+  }
+
+  // Son : bus maître du jeu → piste → AudioData → AudioEncoder
+  async function startAudio() {
+    try {
+      if (typeof window.MediaStreamTrackProcessor !== 'function' || typeof window.AudioEncoder !== 'function') return;
+      const { ctx, master } = getAudioGraph();
+      const dest = ctx.createMediaStreamDestination();
+      master.connect(dest);
+      const track = dest.stream.getAudioTracks()[0];
+      const base = { sampleRate: ctx.sampleRate, numberOfChannels: 2, bitrate: 128_000 };
+      for (const codec of ['mp4a.40.2', 'opus']) {
+        const cfg = { ...base, codec };
+        if ((await AudioEncoder.isConfigSupported(cfg)).supported) { audioCfg = { ...cfg, mux: codec === 'opus' ? 'opus' : 'aac' }; break; }
+      }
+      if (!audioCfg) return;
+      aenc = new AudioEncoder({
+        output: (chunk, meta) => {
+          if (meta?.decoderConfig) aMeta = meta;
+          const data = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(data);
+          aChunks.push({ data, ts: chunk.timestamp, dur: chunk.duration ?? 0 });
+        },
+        error: () => { aenc = null; },
+      });
+      aenc.configure(audioCfg);
+      const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+      let live = true;
+      audioStop = () => { live = false; try { master.disconnect(dest); } catch { /* */ } track.stop(); };
+      (async () => {
+        while (live) {
+          const { value, done } = await reader.read();
+          if (done || !live) { value?.close(); break; }
+          // horodatage recalé sur l'horloge de l'image (même origine t0)
+          const ts = Math.round((performance.now() - t0) * 1000);
+          try {
+            const copy = new AudioData({
+              format: 'f32-planar', sampleRate: value.sampleRate, numberOfFrames: value.numberOfFrames,
+              numberOfChannels: value.numberOfChannels, timestamp: ts, data: (() => {
+                const buf = new Float32Array(value.numberOfFrames * value.numberOfChannels);
+                for (let c = 0; c < value.numberOfChannels; c++) {
+                  value.copyTo(buf.subarray(c * value.numberOfFrames, (c + 1) * value.numberOfFrames), { planeIndex: c, format: 'f32-planar' });
+                }
+                return buf;
+              })(),
+            });
+            if (aenc?.state === 'configured') aenc.encode(copy);
+            copy.close();
+          } catch { /* format exotique : on saute ce bloc */ }
+          value.close();
+        }
+      })();
+    } catch { aenc = null; }
+  }
+
+  function stop() {
+    try { enc?.close(); } catch { /* */ }
+    try { aenc?.close(); } catch { /* */ }
+    audioStop?.();
+    enc = aenc = null; audioStop = null;
+    vChunks = []; aChunks = []; vMeta = aMeta = null; audioCfg = null;
+  }
+
+  // Appelé après chaque rendu (main.js) : 30 images/s au plus
+  function capture() {
+    if (!wanted || !supported || failed || state.tournage) return;
+    if (!enc) { start(); return; }
+    if (enc.state !== 'configured' || enc.encodeQueueSize > 4) return;
+    const now = performance.now();
+    if (lastCap >= 0 && now - lastCap < 1000 / FPS - 2) return;
+    lastCap = now;
+    try {
+      g.drawImage(renderer.domElement, 0, 0, W, H);
+      const frame = new VideoFrame(off, { timestamp: Math.round((now - t0) * 1000), duration: Math.round(1e6 / FPS) });
+      // une image clé par seconde de JEU (pas toutes les 30 images : à faible
+      // cadence, les clips commençaient bien trop tôt)
+      const key = now - lastKey >= 1000;
+      if (key) lastKey = now;
+      enc.encode(frame, { keyFrame: key });
+      frame.close();
+      frameN++;
+    } catch (err) { console.warn('Clips :', err); failed = true; stop(); }
+  }
+
+  async function save(seconds) {
+    if (!enc || vChunks.length < 2) { ui.toast('🎬 Rien à enregistrer pour l’instant (réessaie dans quelques secondes).'); return; }
+    try { await enc.flush(); } catch { /* */ }
+    try { await aenc?.flush(); } catch { /* */ }
+    const last = vChunks[vChunks.length - 1].ts;
+    let i = vChunks.length - 1;
+    while (i > 0 && !(vChunks[i].type === 'key' && vChunks[i].ts <= last - seconds * 1e6)) i--;
+    while (i > 0 && vChunks[i].type !== 'key') i--;
+    const from = vChunks[i].ts;
+    const withAudio = Boolean(audioCfg && aMeta && aChunks.length);
+    const muxer = new Muxer({
+      target: new ArrayBufferTarget(),
+      video: { codec: 'avc', width: W, height: H, frameRate: FPS },
+      audio: withAudio ? { codec: audioCfg.mux, sampleRate: audioCfg.sampleRate, numberOfChannels: 2 } : undefined,
+      fastStart: 'in-memory',
+      firstTimestampBehavior: 'offset',
+    });
+    let first = true;
+    for (const c of vChunks.slice(i)) {
+      muxer.addVideoChunkRaw(c.data, c.type, c.ts - from, c.dur, first ? vMeta : undefined);
+      first = false;
+    }
+    if (withAudio) {
+      let af = true;
+      for (const c of aChunks) {
+        if (c.ts < from) continue;
+        muxer.addAudioChunkRaw(c.data, 'key', c.ts - from, c.dur, af ? aMeta : undefined);
+        af = false;
+      }
+    }
+    muxer.finalize();
+    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `lyon-arcade-clip-${stamp}.mp4`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+    const dur = Math.round((last - from) / 1e6);
+    ui.toast(`🎬 Clip de ${dur} s enregistré (${(blob.size / 1e6).toFixed(1)} Mo)${withAudio ? '' : ' — sans le son'}.`);
+  }
+
+  // --- Panneau F8 ---------------------------------------------------------------
+  const el = document.createElement('div');
+  el.className = 'overlay hidden';
+  el.id = 'clips';
+  el.innerHTML = `<div class="panel clips-panel">
+    <h2>🎬 CLIP</h2>
+    <p class="sub" id="clips-sub"></p>
+    <div class="clips-btns"><button data-s="15">15 s</button><button data-s="30">30 s</button><button data-s="60">1 min</button></div>
+    <label class="clips-opt"><input type="checkbox" id="clips-on"> Enregistrement continu (garde la dernière minute en mémoire)</label>
+    <div style="text-align:right"><button class="ghost" id="clips-close">Fermer (Échap)</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  const $ = (s) => el.querySelector(s);
+  function refresh() {
+    const have = vChunks.length ? Math.round((vChunks[vChunks.length - 1].ts - vChunks[0].ts) / 1e6) : 0;
+    $('#clips-sub').textContent = !supported
+      ? 'Ton navigateur ne sait pas encoder de vidéo (essaie Chrome, Edge ou la version Steam).'
+      : failed ? 'L’encodeur vidéo a refusé de démarrer sur cette machine.'
+        : wanted ? `Garde les dernières secondes de jeu en vidéo MP4 (${have} s en mémoire).`
+          : 'Active l’enregistrement continu pour pouvoir garder tes meilleurs moments.';
+    $('#clips-on').checked = wanted;
+    el.querySelectorAll('[data-s]').forEach((b) => { b.disabled = !wanted || !enc || Number(b.dataset.s) > have + 2 && b.dataset.s !== '15'; });
+  }
+  el.querySelectorAll('[data-s]').forEach((b) => {
+    b.onclick = async () => { close(); await save(Number(b.dataset.s)); };
+  });
+  $('#clips-on').onchange = (e) => {
+    wanted = e.target.checked;
+    try { localStorage.setItem(LS, wanted ? '1' : '0'); } catch { /* */ }
+    failed = false;
+    if (!wanted) stop();
+    refresh();
+  };
+  $('#clips-close').onclick = () => close();
+  function open() {
+    if (state.overlayOpen && el.classList.contains('hidden')) return;
+    el.classList.remove('hidden');
+    state.overlayOpen = true;
+    document.exitPointerLock?.();
+    refresh();
+  }
+  function close() {
+    if (el.classList.contains('hidden')) return;
+    el.classList.add('hidden');
+    state.overlayOpen = false;
+  }
+  el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); });
+
+  return { capture, open, close, save, isOpen: () => !el.classList.contains('hidden'), get recording() { return Boolean(enc); }, get debug() { return { wanted, supported, failed, n: vChunks.length, W, H, audio: audioCfg?.mux }; } };
+}

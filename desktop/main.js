@@ -30,6 +30,22 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 // le son démarre sans attendre un clic (musique du concert, ambiance)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+// STEAM (steamworks.js) : succès, overlay (Maj+Tab), clavier du Steam Deck.
+// Seulement si config.json donne l'App ID ET que Steam tourne ; sinon le jeu
+// marche pareil, sans rien de Steam.
+let steam = null;
+const STEAM_APP = Number(process.env.LYON_STEAM_APPID || config.steamAppId || 0);
+if (STEAM_APP > 0) {
+  try {
+    const sw = require('steamworks.js');
+    steam = sw.init(STEAM_APP);
+    sw.electronEnableSteamOverlay();
+  } catch (err) {
+    console.warn('Steam indisponible :', err?.message ?? err);
+    steam = null;
+  }
+}
+
 if (!app.requestSingleInstanceLock()) app.quit();
 
 // Préférences de fenêtre (plein écran, taille) gardées entre deux parties
@@ -42,6 +58,8 @@ let win = null;
 function gameUrl() {
   const u = new URL(SERVER + '/');
   u.searchParams.set('steam', '1');
+  // langue du système (le joueur peut changer dans le jeu : bouton 🇬🇧 / 🇫🇷)
+  u.searchParams.set('lang', /^fr/i.test(app.getLocale()) ? 'fr' : 'en');
   return u.toString();
 }
 
@@ -140,6 +158,24 @@ app.whenReady().then(() => {
   ipcMain.handle('lyon:fullscreen', () => toggleFullscreen());
   ipcMain.handle('lyon:is-fullscreen', () => win?.isFullScreen() ?? false);
   ipcMain.handle('lyon:retry', () => win?.loadURL(gameUrl()));
+  // Succès du jeu → succès Steam « ACH_<ID> » (à créer dans Steamworks)
+  ipcMain.handle('lyon:achievement', (_e, id) => {
+    if (!steam || !/^[a-z0-9_]{1,40}$/i.test(String(id))) return false;
+    try { return steam.achievement.activate(`ACH_${String(id).toUpperCase()}`); } catch { return false; }
+  });
+  ipcMain.handle('lyon:steam', () => {
+    if (!steam) return null;
+    try {
+      return { name: steam.localplayer.getName(), deck: steam.utils.isSteamRunningOnSteamDeck() };
+    } catch { return null; }
+  });
+  // Steam Deck : clavier virtuel de Steam pour les champs de texte
+  ipcMain.handle('lyon:keyboard', async (_e, r) => {
+    if (!steam) return false;
+    try {
+      return await steam.utils.showFloatingGamepadTextInput(0, Math.round(r?.x ?? 0), Math.round(r?.y ?? 0), Math.round(r?.w ?? 600), Math.round(r?.h ?? 60));
+    } catch { return false; }
+  });
   ipcMain.handle('lyon:info', () => ({ version: app.getVersion(), server: SERVER, electron: process.versions.electron }));
 
   createWindow();

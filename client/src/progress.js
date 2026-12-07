@@ -25,6 +25,7 @@ export const ACHIEVEMENTS = [
 ];
 
 const UNLOCK_KEY = 'vibevps_achievements';
+const steamSent = new Set();
 
 function loadUnlocked() {
   try {
@@ -51,6 +52,11 @@ export function createProgress({ onXp, onUnlock }) {
       if (!firstLoad) onUnlock?.(a);
     }
     if (dirty) localStorage.setItem(UNLOCK_KEY, JSON.stringify([...unlocked]));
+    // Version Steam : chaque succès devient le succès Steam ACH_<ID>
+    // (desktop/main.js) — tous renvoyés au 1er chargement, Steam ignore les doublons
+    if (window.lyonDesktop?.achievement && (dirty || firstLoad)) {
+      for (const id of unlocked) if (!steamSent.has(id)) { steamSent.add(id); window.lyonDesktop.achievement(id); }
+    }
     firstLoad = false;
   }
 
