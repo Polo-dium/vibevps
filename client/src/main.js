@@ -865,6 +865,7 @@ async function boot() {
     }
     return false;
   };
+  ctx.worldHit = (o, d, m) => worldHitDistance(o, d, m); // (marquage de l'arène)
   const worldHitDistance = (origin, dir, maxDist) => {
     for (let d = 1; d < maxDist; d += 1.5) {
       if (!solidAt(origin.x + dir.x * d, origin.y + dir.y * d, origin.z + dir.z * d)) continue;
@@ -993,10 +994,80 @@ async function boot() {
     }
     return null;
   }
+  // SE PENCHER (07/12/2026) : à l'épaule, à l'arrêt, le nez contre un mur
+  // mais un côté libre tout près → l'œil sort de ce côté (controls.setLean).
+  // Le tir part de l'œil : se pencher, c'est vraiment tirer depuis l'angle.
+  let peekAt = 0, peekSide = 0;
+  function findPeek() {
+    const now = performance.now();
+    if (now < peekAt) return peekSide;
+    peekAt = now + 120;
+    peekSide = 0;
+    if (!state.weaponEquipped || weapon.adsAmount < 0.6 || !controls.onGround || controls.speed() > 2 ||
+        controls.vehicle || controls.flying) return 0;
+    const p = controls.position, ey = camera.position.y, yaw = controls.yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const near = ctx.colliders.nearby(p.x, p.z, 1.8);
+    const solid = (x, z) => near.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && b.minY < ey && b.maxY > ey);
+    if (!solid(p.x + fx * 0.75, p.z + fz * 0.75)) return 0; // rien devant les yeux
+    const open = [-1, 1].filter((side) => !solid(p.x + rx * side * 0.6 + fx * 0.9, p.z + rz * side * 0.6 + fz * 0.9) &&
+      !solid(p.x + rx * side * 0.5, p.z + rz * side * 0.5));
+    if (open.length === 1) peekSide = open[0];
+    return peekSide;
+  }
+  // AIDE À LA VISÉE « ROTATION » (tactile et manette seulement, façon CoD) :
+  // quand on bouge ou qu'on vise et qu'un ennemi passe près du réticule, la
+  // visée le suit un peu (jamais à la souris, jamais au fusil de précision).
+  // La friction et l'aimantation des balles existent déjà (weapon.js).
+  const _aaP = new THREE.Vector3(), _aaC = new THREE.Vector3(), _aaF = new THREE.Vector3();
+  let aaTarget = null, aaScan = 0;
+  function aimAssist(dt) {
+    if (!(IS_TOUCH || state.gamepadActive) || !state.weaponEquipped || weapon.spec?.sniper || weapon.spec?.melee ||
+        controls.vehicle || state.killcam || state.overlayOpen) { aaTarget = null; return; }
+    const active = controls.isMoving() || performance.now() - (state.lookAt ?? 0) < 350 || weapon.adsAmount > 0.3;
+    if (!active) return;
+    camera.getWorldPosition(_aaC);
+    camera.getWorldDirection(_aaF);
+    aaScan -= dt;
+    if (aaScan <= 0) {
+      aaScan = 0.1;
+      aaTarget = null;
+      let best = weapon.adsAmount > 0.5 ? 0.13 : 0.09;
+      for (const id of remotes.ids()) {
+        if (ctx.inHiFi && !remotes.isFoe?.(id)) continue;
+        const p = remotes.getPos(id);
+        if (!p || p.y < -10) continue;
+        _aaP.set(p.x, p.y + 1.15, p.z).sub(_aaC);
+        const d = _aaP.length();
+        if (d < 1 || d > 70) continue;
+        const ang = Math.acos(Math.min(1, _aaP.dot(_aaF) / d));
+        if (ang > best) continue;
+        if (worldHitDistance(_aaC, _aaP.clone().normalize(), d) < d - 0.5) continue;
+        best = ang; aaTarget = id;
+      }
+    }
+    if (!aaTarget) return;
+    const p = remotes.getPos(aaTarget);
+    if (!p) { aaTarget = null; return; }
+    _aaP.set(p.x, p.y + 1.15, p.z).sub(_aaC);
+    const wantYaw = Math.atan2(-_aaP.x, -_aaP.z);
+    const wantPitch = Math.atan2(_aaP.y, Math.hypot(_aaP.x, _aaP.z));
+    let dy = wantYaw - controls.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    const dp = wantPitch - camera.rotation.x;
+    const k = Math.min(1, dt * (weapon.adsAmount > 0.5 ? 5 : 2.6));
+    controls.nudgeLook(dy * k, dp * k * 0.6);
+  }
+  // point rouge holographique (accessoire « optique », armurier de l'arène)
+  const opticEl = document.createElement('div');
+  opticEl.id = 'optic-dot';
+  document.body.appendChild(opticEl);
+
   const weapon = createWeapon(camera, scene, ctx.shootables, {
     onAmmoChange: (ammo, reloading, spec) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec),
-    onShot: (a, b) => {
-      net.send({ t: 'shot', a, b });
+    onShot: (a, b, silenced) => {
+      net.send(silenced ? { t: 'shot', a, b, s: 1 } : { t: 'shot', a, b });
       // la détonation fait s'envoler les pigeons du coin
       ctx.scareBirds?.(a[0] ?? a.x, a[2] ?? a.z, 30);
     },
@@ -1047,6 +1118,7 @@ async function boot() {
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
+    getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière
     onHitRemote: (id, hit, headshot) => {
       lastHit = { id, headshot, at: performance.now() };
       ctx.lastHit = lastHit;
@@ -1540,6 +1612,7 @@ async function boot() {
   // Killcam : rejeu des 2 s avant / 1 s après la mort (arène)
   // Grenades et fumigènes de l'arène (A / W sur un clavier français)
   const nades = createNades(ctx, { net, camera, controls, fx: weapon.fx, audio, ui });
+  ctx.setNadeKit = (k) => nades.setKit(k); // équipement choisi dans la classe (arenaMatch.js)
   ctx.throwNade = (k) => nades.throwNade(k);
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;
@@ -1551,6 +1624,9 @@ async function boot() {
   const gamepad = createGamepad({ controls, weapon, bindings });
   ctx.openBindings = () => bindings.toggle(true);
   const killcam = createKillcam(ctx, { camera, remotes, controls, net, fx: weapon.fx, getName: () => state.auth?.name ?? '' });
+  // KILLCAM FINALE de l'arène (fin de manche sur une élimination) : rejoue
+  // la dernière élimination depuis l'épaule du tueur, sans réapparition
+  ctx.finalKillcam = (by, name) => killcam.start(by, name, () => {});
   // Ton propre corps (même personnage que chez les autres), vu en baissant les yeux
   const selfBody = createSelfBody(ctx, { controls, getName: () => state.auth?.name ?? '' });
   // Avatars : cadence d'animation selon la distance ; hors palier Élevé ils
@@ -2385,6 +2461,9 @@ async function boot() {
       sprint: controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround && !controls.crouched && !controls.sliding,
       tac: controls.tacSprint, mount: findMount(),
     });
+    controls.setLean(findPeek());
+    aimAssist(dt);
+    opticEl.classList.toggle('on', Boolean(state.weaponEquipped && weapon.optic && weapon.adsAmount > 0.8 && !weapon.aiming));
     ui.setMounted(weapon.mounted);
     ui.setSpread(state.weaponEquipped ? weapon.spread * window.innerHeight * 0.5 : 0);
     // Bras en vue subjective : masqués au volant/aux commandes (caméra
@@ -2476,7 +2555,7 @@ async function boot() {
     if (controls.onGround && speed > 1.2 && !state.driving) {
       stepTimer -= dt;
       if (stepTimer <= 0) {
-        audio.footstep(Math.min(1, speed / 10));
+        audio.footstep(Math.min(1, speed / 10) * (ctx.inHiFi && state.perkBits & 1 ? 0.35 : 1)); // (pied léger)
         stepTimer = Math.max(0.27, Math.min(0.7, 3.3 / speed));
       }
     } else {

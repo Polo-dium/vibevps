@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
-import { WEAPONS } from '../player/weapon.js';
-import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS } from '../../../shared/arena-layout.js';
+import { WEAPONS, WEAPON_IDS, ATTACHMENTS, CAMOS, GUNSMITH_IDS } from '../player/weapon.js';
+import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS, DOM_R } from '../../../shared/arena-layout.js';
 
 // MATCHS DE L'ARÈNE — côté client. Le serveur (server/src/arena.js) simule
 // les bots et arbitre tout ; ici on ne fait qu'AFFICHER et RÉGLER :
@@ -22,11 +22,31 @@ export const MODE_LABELS = {
   course: 'Course à l’armement',
   sniper: 'Snipers',
   couteau: 'Couteaux',
+  confirme: 'Élimination confirmée',
+  domination: 'Domination',
+  gunfight: 'Gunfight 2c2',
 };
 const MODE_GOALS = {
   ffa: 'Chacun pour soi', tdm: 'Rouges contre Bleus', ctf: 'Ramène leur drapeau à ta base', zone: 'Reste dans le cercle',
   sniper: 'Une balle, un gone', couteau: 'Au corps à corps', course: 'Une élimination = l’arme suivante',
+  confirme: 'Ramasse les quenelles des vaincus', domination: 'Prends et tiens A, B et C', gunfight: 'Sans réapparition · arme tirée au sort',
 };
+// ATOUTS, ÉQUIPEMENT, SÉRIES (menu de classe) — voir server/src/arena.js
+const PERKS = {
+  mains: ['🖐️', 'Mains rapides', 'rechargement −30 %, mise à l’épaule −25 %'],
+  pied: ['🥿', 'Pied léger', 'tes pas ne s’entendent plus'],
+  fantome: ['👻', 'Fantôme', 'invisible au drone-pigeon et au marquage'],
+};
+const LETHALS = { f: ['💣', 'Grenade', 'rebondit, 2,3 s'], x: ['🧲', 'Semtex', 'colle au premier contact, 1,7 s'] };
+const TACTICALS = { s: ['💨', 'Fumigène', 'coupe les lignes de vue'], l: ['⚡', 'Étourdissante', 'éblouit ceux qui la voient'] };
+const STREAK_OPTS = [
+  { drone: ['🕊️', 'Drone-pigeon', 'ennemis révélés 12 s'], rosette: ['🥓', 'Rosette de Lyon', 'vie pleine + 25 d’armure'] },
+  { frappe: ['🥖', 'Frappe de quenelles', '6 impacts sur les adversaires'], drone2: ['🦅', 'Grand drone', 'ennemis révélés 25 s'] },
+  { armure: ['🛡', 'Armure de canut', '100 points d’armure'], minigun: ['🔫', 'Minigun du Gros Caillou', 'jusqu’à ta mort'] },
+];
+// DÉBLOCAGES de l'armurier : éliminations faites avec l'arme (localStorage lyon_wk)
+const ATT_UNLOCK = { optique: 3, poignee: 8, chargeur: 15, silencieux: 25 };
+const CAMO_UNLOCK = { kaki: 10, gnafron: 25, neon: 50, or: 100 };
 const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // Couleurs RELATIVES : le rouge, c'est toujours l'adversaire ; le bleu, ton
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
@@ -98,7 +118,19 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         `<span style="color:${ALLY_CSS}">TON ÉQUIPE${flag(mine)} <b>${snap.sc[mine]}</b></span>` +
         `<i>${snap.lim}</i>` +
         `<span style="color:${FOE_CSS}"><b>${snap.sc[theirs]}</b> ADVERSAIRES${flag(theirs)}</span>`;
-      if (snap.z) {
+      if (snap.dom) {
+        const pts = snap.dom.map((d, i) => {
+          const c = d[2] < 0 ? '#d9dcd9' : isAlly(d[2]) ? ALLY_CSS : FOE_CSS;
+          return `<b style="color:${c}">${'ABC'[i]}</b>`;
+        }).join(' ');
+        subEl.innerHTML = `Points : ${pts} · tiens-les pour marquer`;
+      } else if (snap.gf) {
+        const out = me?.[9] === 1;
+        subEl.innerHTML = snap.gf.p ? `Manche ${snap.gf.n} terminée…`
+          : `Manche <b>${snap.gf.n}</b> · ${WEAPONS[snap.gf.w]?.emoji ?? ''} ${esc(WEAPONS[snap.gf.w]?.nom ?? '')} · ${snap.gf.left} s${out ? ' · <b style="color:#f0b648">éliminé</b>' : ''}`;
+      } else if (snap.q) {
+        subEl.innerHTML = `Quenelles <b style="color:#f0b648">dorées</b> = point · <b style="color:${ALLY_CSS}">bleues</b> = les tiennes à refuser`;
+      } else if (snap.z) {
         const o = snap.z[3];
         const who = o === 2 ? '<b style="color:#f0b648">contestée</b>'
           : o < 0 ? 'libre' : isAlly(o) ? `<b style="color:${ALLY_CSS}">à ton équipe</b>` : `<b style="color:${FOE_CSS}">aux adversaires</b>`;
@@ -121,14 +153,16 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   }
 
   function renderBoard() {
-    const show = snap && (boardHeld || snap.st === 'inter');
+    const show = snap && (boardHeld || snap.st === 'inter') && !state.killcam;
     boardEl.classList.toggle('hidden', !show);
     if (!show) return;
     const myId = getMyId();
-    const rows = [...snap.b].sort((a, b) => (b[3] + b[6] * 3) - (a[3] + a[6] * 3) || a[4] - b[4]);
-    const line = (r) => `<tr class="${r[0] === myId ? 'me' : ''}">
-      <td>${esc(r[1])}</td><td>${r[3]}</td><td>${r[4]}</td>${snap.mode === 'ctf' ? `<td>${r[6]}</td>` : ''}</tr>`;
-    const head = `<tr><th>Gone</th><th>Élim.</th><th>Morts</th>${snap.mode === 'ctf' ? '<th>⚑</th>' : ''}</tr>`;
+    const rows = [...snap.b].sort((a, b) => (b[7] ?? 0) - (a[7] ?? 0) || b[3] - a[3] || a[4] - b[4]);
+    const extra = snap.mode === 'ctf' ? 6 : snap.mode === 'confirme' ? 10 : -1;
+    const kd = (r) => (r[4] ? (r[3] / r[4]).toFixed(2) : r[3].toFixed(2));
+    const line = (r) => `<tr class="${r[0] === myId ? 'me' : ''}${r[9] ? ' out' : ''}">
+      <td>${esc(r[1])}</td><td>${r[7] ?? 0}</td><td>${r[3]}</td><td>${r[4]}</td><td>${kd(r)}</td><td>${r[8] ?? 0}</td>${extra >= 0 ? `<td>${r[extra] ?? 0}</td>` : ''}</tr>`;
+    const head = `<tr><th>Gone</th><th>Points</th><th>Élim.</th><th>Morts</th><th>Ratio</th><th>Série</th>${snap.mode === 'ctf' ? '<th>⚑</th>' : snap.mode === 'confirme' ? '<th>🥖</th>' : ''}</tr>`;
     let body;
     if (snap.teams) {
       const mine = Math.max(0, myTeam);
@@ -147,7 +181,18 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
           : `${esc(w.name)} remporte la manche`;
       foot = `Prochaine manche : <b>${MODE_LABELS[snap.next] ?? ''}</b> dans ${snap.left} s`;
     }
-    boardEl.innerHTML = `<h3>${title}</h3><div class="arena-tables">${body}</div><p>${foot}</p>`;
+    // FIN DE MANCHE : meilleur joueur (points) et action de la partie
+    let extraHtml = '';
+    if (snap.st === 'inter') {
+      const mvp = rows[0];
+      const mine = rows.find((r) => r[0] === myId);
+      extraHtml = `<div class="arena-awards">
+        ${mvp ? `<div><small>MEILLEUR GONE</small><b>${esc(mvp[1])}</b><span>${mvp[7] ?? 0} pts</span></div>` : ''}
+        ${snap.potg ? `<div><small>ACTION DE LA PARTIE</small><b>${esc(snap.potg.name)}</b><span>${snap.potg.n} élim. en 5 s</span></div>` : ''}
+        ${mine ? `<div><small>TA MANCHE</small><b>${mine[7] ?? 0} pts</b><span>${mine[3]} élim. · série de ${mine[8] ?? 0}</span></div>` : ''}
+      </div>`;
+    }
+    boardEl.innerHTML = `<h3>${title}</h3>${extraHtml}<div class="arena-tables">${body}</div><p>${foot}</p>`;
   }
 
   // --- Équipes, noms, arme imposée -------------------------------------------------
@@ -159,7 +204,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       const foe = !snap.teams || team !== myTeam;
       // drone-pigeon (série de 3) : les noms des ennemis s'affichent — et on
       // les voit à travers les murs — pendant 12 s
-      remotes.setTeam(id, foe ? 0 : 1, foe && performance.now() > revealUntil); // 0 = rouge (ennemi), 1 = bleu (allié)
+      const ghost = (remotes.perksOf?.(id) ?? 0) & 2; // atout fantôme : pas révélé par le drone
+      remotes.setTeam(id, foe ? 0 : 1, foe && (performance.now() > revealUntil || ghost)); // 0 = rouge (ennemi), 1 = bleu (allié)
     }
   }
   let multiN = 0, multiAt = 0;
@@ -185,13 +231,51 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   };
   let classPick = readClass();   // choix du menu (appliqué à la prochaine mort)
   let classActive = [...classPick]; // ce que le joueur a en main cette vie
+  // KIT : atout, équipement, séries, accessoires et camouflages (lyon_kit)
+  const readKit = () => {
+    let k = {};
+    try { k = JSON.parse(localStorage.getItem('lyon_kit') || '{}') || {}; } catch { /* défaut */ }
+    return {
+      perk: PERKS[k.perk] ? k.perk : 'mains',
+      lt: LETHALS[k.lt] ? k.lt : 'f', tc: TACTICALS[k.tc] ? k.tc : 's',
+      st: STREAK_OPTS.map((o, i) => (o[k.st?.[i]] ? k.st[i] : Object.keys(o)[0])),
+      att: k.att && typeof k.att === 'object' ? k.att : {},
+      camo: k.camo && typeof k.camo === 'object' ? k.camo : {},
+    };
+  };
+  let kitPick = readKit();
+  const saveKit = () => { try { localStorage.setItem('lyon_kit', JSON.stringify(kitPick)); } catch { /* plein */ } };
+  const wkills = (() => { try { return JSON.parse(localStorage.getItem('lyon_wk') || '{}') || {}; } catch { return {}; } })();
+  const killsWith = (id) => wkills[id] ?? 0;
+  // Applique le kit (à la mort, en début de manche, en entrant) ; le camouflage
+  // est cosmétique : il passe tout de suite
+  function applyKit(all = true) {
+    const inside = Boolean(ctx.inHiFi);
+    const k = kitPick;
+    // accessoires réellement débloqués seulement
+    const att = {};
+    for (const [id, a] of Object.entries(k.att)) {
+      att[id] = {};
+      for (const key of Object.keys(ATT_UNLOCK)) if (a?.[key] && killsWith(id) >= ATT_UNLOCK[key]) att[id][key] = 1;
+    }
+    const camo = {};
+    for (const [id, c] of Object.entries(k.camo)) if (CAMO_UNLOCK[c] && killsWith(id) >= CAMO_UNLOCK[c]) camo[id] = c;
+    if (!all) { weapon.setKit({ ...(weapon._kit ?? {}), camo }); return; }
+    const kit = inside ? { perk: k.perk, att, camo } : { perk: null, att: {}, camo };
+    weapon._kit = kit;
+    weapon.setKit(kit);
+    ctx.setNadeKit?.({ lt: k.lt, tc: k.tc });
+    state.perkBits = inside ? (k.perk === 'pied' ? 1 : 0) | (k.perk === 'fantome' ? 2 : 0) : 0;
+    if (inside) net.send({ t: 'akit', pk: k.perk, st: k.st });
+  }
   function applyLoadout() {
     const mode = ctx.inHiFi && snap ? snap.mode : null;
-    const fixed = mode === 'sniper' || mode === 'couteau' || mode === 'course';
+    const fixed = mode === 'sniper' || mode === 'couteau' || mode === 'course' || mode === 'gunfight';
     if (fixed || !mode) special = false;
     // course à l'armement : l'arme suit mon nombre d'éliminations
     const rung = mode === 'course' ? Math.min(snap.b.find((r) => r[0] === getMyId())?.[3] ?? 0, GUN_LADDER.length - 1) : 0;
-    const want = !mode ? null : `${mode}|${fixed ? rung : classActive.join('+')}|${special ? 'm' : ''}`;
+    const gfw = mode === 'gunfight' ? snap.gf?.w ?? 'ak' : null;
+    const want = !mode ? null : `${mode}|${fixed ? `${rung}${gfw ?? ''}${snap.gf?.n ?? ''}` : classActive.join('+')}|${special ? 'm' : ''}`;
     if (want === loadoutMode) return;
     const stepUp = mode === 'course' && loadoutMode?.startsWith('course|') && rung > 0;
     loadoutMode = want;
@@ -205,7 +289,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         banner(`<small>arme ${rung + 1}/${GUN_LADDER.length}</small>${WEAPONS[id]?.emoji ?? ''} ${esc(WEAPONS[id]?.nom ?? id)}<small>${last ? 'une élimination au couteau et la manche est à toi' : 'élimine pour passer à la suivante'}</small>`, 1900);
         audio?.reward?.();
       }
-    } else if (mode === 'sniper') weapon.setLoadout(['sniper']);
+    } else if (mode === 'gunfight') weapon.setLoadout([gfw]);
+    else if (mode === 'sniper') weapon.setLoadout(['sniper']);
     else if (mode === 'couteau') weapon.setLoadout(['couteau']);
     else weapon.setLoadout(special ? ['minigun', ...classActive] : classActive);
     weapon.toggle?.(true);
@@ -214,7 +299,11 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     if (msg.id !== getMyId()) return;
     special = false;
     classActive = [...classPick]; // la nouvelle classe arrive avec la réapparition
+    applyKit();
     applyLoadout();
+    if (msg.sp?.out && ctx.inHiFi) {
+      banner('<small>gunfight</small>Éliminé<small>tu regardes la fin de la manche depuis les toits</small>', 3200);
+    }
   });
 
   // --- Menu des classes ---------------------------------------------------------
@@ -232,17 +321,72 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       const w = WEAPONS[id];
       const taken = classPick[1 - slot] === id;
       return `<button type="button" data-slot="${slot}" data-id="${id}" class="${classPick[slot] === id ? 'on' : ''}" ${taken ? 'disabled' : ''}>
-        <b>${w.emoji} ${esc(w.nom)}</b><small>${w.melee ? `mêlée · ${w.dmg} dégâts · allonge ${w.range} m` : `${w.dmg} dégâts · ${Math.round(60 / w.fire)} coups/min · ${w.mag} balles`}</small></button>`;
+        <b>${w.emoji} ${esc(w.nom)}</b><small>${w.melee ? `mêlée · ${w.dmg} dégâts · allonge ${w.range} m` : `${w.dmg} dégâts · ${Math.round(60 / w.fire)} coups/min · ${w.mag} balles`}${GUNSMITH_IDS.includes(id) ? ` · ${killsWith(id)} élim.` : ''}</small></button>`;
     }).join('')}</div>`;
+    // choix « une carte parmi » : atout, équipement, séries
+    const pick = (group, value, [emoji, nom, desc], on) =>
+      `<button type="button" class="${on ? 'on' : ''}" data-g="${group}" data-v="${value}"><b>${emoji} ${esc(nom)}</b><small>${esc(desc)}</small></button>`;
+    const perks = Object.entries(PERKS).map(([k, v]) => pick('perk', k, v, kitPick.perk === k)).join('');
+    const lethal = Object.entries(LETHALS).map(([k, v]) => pick('lt', k, v, kitPick.lt === k)).join('');
+    const tact = Object.entries(TACTICALS).map(([k, v]) => pick('tc', k, v, kitPick.tc === k)).join('');
+    const streaks = STREAK_OPTS.map((o, i) => `<div class="cls-tier"><i>${[3, 5, 7][i]}</i>${Object.entries(o).map(([k, v]) => pick(`st${i}`, k, v, kitPick.st[i] === k)).join('')}</div>`).join('');
+    // ARMURIER : pour chacune des deux armes de la classe
+    const smith = classPick.filter((id) => GUNSMITH_IDS.includes(id)).map((id) => {
+      const n = killsWith(id);
+      const a = kitPick.att[id] ?? {};
+      const atts = Object.entries(ATTACHMENTS).map(([k, v]) => {
+        const need = ATT_UNLOCK[k], ok = n >= need;
+        return `<button type="button" class="${a[k] && ok ? 'on' : ''}" data-att="${k}" data-w="${id}" ${ok ? '' : 'disabled'}>
+          <b>${v.emoji} ${esc(v.nom)}</b><small>${ok ? (a[k] ? 'monté' : 'disponible') : `🔒 ${need} élim. (${n})`}</small></button>`;
+      }).join('');
+      const camos = [['', { nom: 'D’origine' }], ...Object.entries(CAMOS)].map(([k, v]) => {
+        const need = CAMO_UNLOCK[k] ?? 0, ok = n >= need;
+        const cur = (kitPick.camo[id] ?? '') === k;
+        const sw = k ? `<span class="sw" style="background:#${new THREE.Color(v.color).getHexString()}"></span>` : '';
+        return `<button type="button" class="camo ${cur ? 'on' : ''}" data-camo="${k}" data-w="${id}" ${ok ? '' : 'disabled'}>${sw}${esc(v.nom)}<small>${ok ? '' : `🔒 ${need}`}</small></button>`;
+      }).join('');
+      return `<div class="cls-smith"><h4>${WEAPONS[id].emoji} ${esc(WEAPONS[id].nom)} <small>${n} élimination${n > 1 ? 's' : ''}</small></h4>
+        <div class="cls-row">${atts}</div><div class="cls-row camos">${camos}</div></div>`;
+    }).join('') || '<p class="cls-note">Choisis un fusil ou une mitraillette pour l’équiper.</p>';
     const pending = classPick.join() !== classActive.join();
     classEl.innerHTML = `<div class="panel cls-panel"><h2>Ta classe</h2>
-      <p class="cls-note">${pending ? '⏳ Changement pris en compte à ta <b>prochaine mort</b>.' : 'Deux armes, une dans chaque colonne. Tu ne changes de classe qu’en mourant.'}</p>
+      <p class="cls-note">${pending ? '⏳ Changement pris en compte à ta <b>prochaine mort</b>.' : 'Armes, atout, équipement et séries : appliqués à ta prochaine apparition.'}</p>
       <div class="cls-cols">${col(0, 'Arme principale')}${col(1, 'Arme secondaire')}</div>
+      <h3 class="cls-h">Atout</h3><div class="cls-row">${perks}</div>
+      <h3 class="cls-h">Équipement</h3><div class="cls-row">${lethal}${tact}</div>
+      <h3 class="cls-h">Séries d’éliminations</h3><div class="cls-streaks">${streaks}</div>
+      <h3 class="cls-h">Armurier</h3>${smith}
       <button type="button" id="cls-close">Fermer</button></div>`;
     classEl.querySelectorAll('button[data-id]').forEach((b) => {
       b.onclick = () => {
         classPick[Number(b.dataset.slot)] = b.dataset.id;
         try { localStorage.setItem('lyon_class', JSON.stringify(classPick)); } catch { /* plein */ }
+        renderClass();
+      };
+    });
+    classEl.querySelectorAll('button[data-g]').forEach((b) => {
+      b.onclick = () => {
+        const g = b.dataset.g;
+        if (g.startsWith('st')) kitPick.st[Number(g.slice(2))] = b.dataset.v;
+        else kitPick[g] = b.dataset.v;
+        saveKit();
+        renderClass();
+      };
+    });
+    classEl.querySelectorAll('button[data-att]').forEach((b) => {
+      b.onclick = () => {
+        const w = b.dataset.w;
+        kitPick.att[w] = { ...(kitPick.att[w] ?? {}) };
+        kitPick.att[w][b.dataset.att] = kitPick.att[w][b.dataset.att] ? 0 : 1;
+        saveKit();
+        renderClass();
+      };
+    });
+    classEl.querySelectorAll('button[data-camo]').forEach((b) => {
+      b.onclick = () => {
+        kitPick.camo[b.dataset.w] = b.dataset.camo || undefined;
+        saveKit();
+        applyKit(false); // le camouflage passe tout de suite
         renderClass();
       };
     });
@@ -351,7 +495,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   const RADAR_M = 48; // portée en mètres
   const firedAt = new Map(); // id → instant du dernier tir
   net.on('shot', (msg) => {
-    if (!ctx.inHiFi || !snap || !msg.a) return;
+    if (!ctx.inHiFi || !snap || !msg.a || msg.s) return; // (silencieux : pas de point rouge)
     // le tireur = le combattant le plus proche de l'origine du tir
     let best = null, bd = 9;
     for (const r of snap.b) {
@@ -400,6 +544,23 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       rg.beginPath(); rg.arc(zx, zy, snap.z[2] * k, 0, Math.PI * 2);
       rg.strokeStyle = '#f0b648'; rg.lineWidth = 3; rg.stroke();
     }
+    if (snap.dom) {
+      rg.font = '900 15px Arial'; rg.textAlign = 'center'; rg.textBaseline = 'middle';
+      snap.dom.forEach((d, i) => {
+        const [px, py] = put(OX + d[0], d[1]);
+        rg.fillStyle = d[2] < 0 ? 'rgba(220,224,220,0.85)' : isAlly(d[2]) ? ALLY_CSS : FOE_CSS;
+        rg.beginPath(); rg.arc(px, py, 10, 0, Math.PI * 2); rg.fill();
+        rg.fillStyle = '#0c0e11'; rg.fillText('ABC'[i], px, py + 1);
+      });
+    }
+    if (snap.q) {
+      for (const [, x, z, vt] of snap.q) {
+        const [px, py, out] = put(OX + x, z);
+        if (out) continue;
+        rg.fillStyle = isAlly(vt) ? ALLY_CSS : '#f0b648';
+        rg.beginPath(); rg.arc(px, py, 4, 0, Math.PI * 2); rg.fill();
+      }
+    }
     if (snap.m) {
       rg.fillStyle = '#35d06a';
       MEDS.forEach(([x, z], i) => {
@@ -435,9 +596,11 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       if (!p) continue;
       const ally = isAlly(r[2]);
       const shot = now - (firedAt.get(r[0]) ?? -1e9);
-      if (!ally && !reveal && shot > 2500) continue;
+      const ghost = (remotes.perksOf?.(r[0]) ?? 0) & 2;
+      const pinged = (pingedUntil.get(r[0]) ?? 0) > now;
+      if (!ally && !(reveal && !ghost) && !pinged && shot > 2500) continue;
       const [px, py, out] = put(p.x, p.z);
-      rg.globalAlpha = ally ? 1 : reveal ? 1 : Math.max(0.25, 1 - shot / 2500);
+      rg.globalAlpha = ally || pinged || (reveal && !ghost) ? 1 : Math.max(0.25, 1 - shot / 2500);
       rg.fillStyle = ally ? ALLY_CSS : FOE_CSS;
       rg.beginPath(); rg.arc(px, py, out ? 4.5 : 7, 0, Math.PI * 2); rg.fill();
       rg.globalAlpha = 1;
@@ -446,6 +609,165 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     // toi : flèche vers le haut
     rg.fillStyle = '#eef1ee';
     rg.beginPath(); rg.moveTo(C, C - 11); rg.lineTo(C + 8, C + 8); rg.lineTo(C, C + 3); rg.lineTo(C - 8, C + 8); rg.closePath(); rg.fill();
+  }
+
+  // --- ÉLIMINATION CONFIRMÉE : quenelles lâchées par les vaincus -------------------
+  // dorée = celle d'un adversaire (point pour ton équipe), bleue = celle d'un
+  // allié (la ramasser prive l'adversaire du point). Réserve de maillages.
+  const tagGeo = new THREE.CapsuleGeometry(0.12, 0.32, 4, 10);
+  tagGeo.rotateZ(Math.PI / 2);
+  const tagMats = [
+    new THREE.MeshBasicMaterial({ color: 0xf0b648 }),
+    new THREE.MeshBasicMaterial({ color: 0x5b9bff }),
+  ];
+  const tagHaloMat = [0xf0b648, 0x5b9bff].map((c) => new THREE.MeshBasicMaterial({
+    color: c, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  const tagRingGeo = new THREE.RingGeometry(0.45, 0.6, 20);
+  tagRingGeo.rotateX(-Math.PI / 2);
+  const tagPool = [];
+  function updateTags(now) {
+    const list = ctx.inHiFi && snap?.q && snap.st === 'play' ? snap.q : [];
+    while (tagPool.length < list.length) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(tagGeo, tagMats[0]);
+      const ring = new THREE.Mesh(tagRingGeo, tagHaloMat[0]);
+      ring.position.y = -0.62;
+      g.add(body, ring);
+      g.userData = { body, ring };
+      g.traverse((o) => { o.userData.noShadow = true; });
+      ctx.scene.add(g);
+      tagPool.push(g);
+    }
+    tagPool.forEach((g, i) => {
+      const t = list[i];
+      g.visible = Boolean(t);
+      if (!t) return;
+      const mine = isAlly(t[3]) ? 1 : 0;
+      g.userData.body.material = tagMats[mine];
+      g.userData.ring.material = tagHaloMat[mine];
+      g.position.set(OX + t[1], 0.75 + 0.1 * Math.sin(now / 300 + i), t[2]);
+      g.rotation.y = now / 600 + i;
+    });
+  }
+
+  // --- DOMINATION : trois anneaux A, B, C à la couleur de qui les tient --------------
+  const letterTex = (L) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.font = '900 96px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(L, 64, 70);
+    g.fillStyle = '#ffffff'; g.fillText(L, 64, 70);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const domFx = ['A', 'B', 'C'].map((L) => {
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(DOM_R - 0.25, DOM_R, 48), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(DOM_R - 0.25, 48), fillMat);
+    fill.rotation.x = -Math.PI / 2;
+    const wallMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(DOM_R, DOM_R, 2.4, 48, 1, true), wallMat);
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(L), depthTest: false, transparent: true }));
+    sign.scale.setScalar(1.6);
+    sign.renderOrder = 6;
+    for (const o of [ring, fill, wall, sign]) { o.visible = false; o.userData.noShadow = true; ctx.scene.add(o); }
+    return { ring, fill, wall, sign, ringMat, fillMat, wallMat };
+  });
+  function updateDom(now) {
+    const on = Boolean(ctx.inHiFi && snap?.dom && snap.st === 'play');
+    domFx.forEach((f, i) => {
+      for (const o of [f.ring, f.fill, f.wall, f.sign]) o.visible = on;
+      if (!on) return;
+      const [x, z, owner, prog] = snap.dom[i];
+      const hex = owner < 0 ? 0xdfe3df : isAlly(owner) ? 0x2f76f0 : 0xe23a2e;
+      f.ring.position.set(OX + x, 0.11, z);
+      f.fill.position.set(OX + x, 0.1, z);
+      f.wall.position.set(OX + x, 1.2, z);
+      f.sign.position.set(OX + x, 4.2 + 0.15 * Math.sin(now / 400 + i), z);
+      f.ringMat.color.setHex(hex);
+      f.wallMat.color.setHex(hex);
+      // jauge de prise : le disque se remplit à la couleur de l'équipe qui prend
+      const p = Math.abs(prog) / 100;
+      const taker = prog < 0 ? 0 : 1;
+      f.fillMat.color.setHex(p > 0.02 ? (isAlly(taker) ? 0x2f76f0 : 0xe23a2e) : hex);
+      f.fill.scale.setScalar(Math.max(0.02, owner >= 0 ? 1 : p));
+      f.wallMat.opacity = 0.1 + 0.05 * Math.sin(now / 300 + i);
+    });
+  }
+
+  // --- MARQUAGE (ping) : touche H / bouton 📍 — un ennemi visé ou un endroit ----------
+  const pingedUntil = new Map(); // id ennemi → marqué jusqu'à (radar compris)
+  const pings = []; // { el, p: Vector3, tid, until, enemy }
+  const pingLayer = document.createElement('div');
+  pingLayer.id = 'arena-pings';
+  root.appendChild(pingLayer);
+  const _pv = new THREE.Vector3(), _pd = new THREE.Vector3(), _pc = new THREE.Vector3();
+  function sendPing() {
+    if (!ctx.inHiFi || !snap || state.overlayOpen || state.killcam) return;
+    const cam = ctx.camera;
+    cam.getWorldPosition(_pc);
+    cam.getWorldDirection(_pd);
+    // ennemi le plus proche du réticule (moins de 4°), visible
+    let tid = null, best = 0.07;
+    for (const r of snap.b) {
+      if (r[0] === getMyId() || isAlly(r[2])) continue;
+      if ((remotes.perksOf?.(r[0]) ?? 0) & 2) continue; // fantôme : impossible à marquer
+      const p = remotes.getPos(r[0]);
+      if (!p) continue;
+      _pv.set(p.x, p.y + 1.2, p.z).sub(_pc);
+      const d = _pv.length();
+      const ang = Math.acos(Math.min(1, _pv.dot(_pd) / d));
+      if (ang > best || d > 120) continue;
+      if (ctx.worldHit && ctx.worldHit(_pc, _pv.clone().normalize(), d) < d - 0.5) continue;
+      best = ang; tid = r[0];
+    }
+    let pt;
+    if (tid) {
+      const p = remotes.getPos(tid);
+      pt = [p.x, p.y + 1.2, p.z];
+    } else {
+      const d = ctx.worldHit ? Math.min(80, ctx.worldHit(_pc, _pd, 80)) : 30;
+      _pv.copy(_pc).addScaledVector(_pd, d);
+      pt = [_pv.x, Math.max(0.3, _pv.y), _pv.z];
+    }
+    net.send({ t: 'ping', p: pt.map((v) => Math.round(v * 10) / 10), tid });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyH' && ctx.inHiFi && !e.repeat) sendPing();
+  });
+  net.on('apin', (msg) => {
+    if (!ctx.inHiFi) return;
+    const enemy = Boolean(msg.tid);
+    const el = document.createElement('div');
+    el.className = `ping ${enemy ? 'enemy' : ''}`;
+    el.innerHTML = `<i></i><b>${enemy ? 'ENNEMI' : 'ICI'}</b><small></small>`;
+    pingLayer.appendChild(el);
+    const until = performance.now() + (enemy ? 5000 : 7000);
+    if (enemy) pingedUntil.set(msg.tid, until);
+    pings.push({ el, p: new THREE.Vector3(...msg.p), tid: msg.tid, until });
+    while (pings.length > 6) pings.shift().el.remove();
+    audio?.ping?.(enemy);
+    if (msg.by !== getMyId()) feed(`📍 ${esc(msg.name)} a marqué ${enemy ? 'un ennemi' : 'un endroit'}`);
+  });
+  function updatePings(now) {
+    const cam = ctx.camera;
+    for (let i = pings.length - 1; i >= 0; i--) {
+      const pg = pings[i];
+      if (now > pg.until || !ctx.inHiFi) { pg.el.remove(); pings.splice(i, 1); continue; }
+      if (pg.tid) { const p = remotes.getPos(pg.tid); if (p) pg.p.set(p.x, p.y + 2.1, p.z); }
+      _pv.copy(pg.p).project(cam);
+      const behind = _pv.z > 1;
+      const x = Math.max(0.03, Math.min(0.97, (behind ? -_pv.x : _pv.x) * 0.5 + 0.5));
+      const y = behind ? 0.9 : Math.max(0.05, Math.min(0.92, -_pv.y * 0.5 + 0.5));
+      pg.el.style.transform = `translate(${(x * 100).toFixed(2)}vw, ${(y * 100).toFixed(2)}vh)`;
+      pg.el.style.opacity = Math.min(1, (pg.until - now) / 600).toFixed(2);
+      pg.el.querySelector('small').textContent = `${Math.round(pg.p.distanceTo(controls.position))} m`;
+    }
   }
 
   // --- Rosettes de soin : caisse blanche à croix verte qui tourne, halo additif ---
@@ -688,12 +1010,17 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     const first = !snap || snap.mode !== msg.mode || (snap.st === 'inter' && msg.st === 'play');
     const ended = snap?.st === 'play' && msg.st === 'inter';
     snap = msg;
+    state.arenaOut = msg.b.find((r) => r[0] === getMyId())?.[9] === 1;
+    // KILLCAM FINALE : la manche s'est jouée sur une élimination à l'instant
+    if (ended && msg.fk && msg.fk.by !== getMyId() && ctx.inHiFi) {
+      if (ctx.finalKillcam?.(msg.fk.by, msg.fk.byName)) banner('<small>la manche se termine sur</small>Killcam finale', 2200);
+    }
     if (msg.x) ctx.arenaFuts?.sync(msg.x);
     applyTeams();
     applyLoadout();
     renderHud();
     renderBoard();
-    if (first && msg.st === 'play') { classActive = [...classPick]; applyLoadout(); } // nouvelle manche : nouvelle classe
+    if (first && msg.st === 'play') { classActive = [...classPick]; applyKit(); applyLoadout(); } // nouvelle manche : nouvelle classe
     if (first && msg.st === 'play' && ctx.inHiFi) {
       banner(`<small>${esc(MODE_GOALS[msg.mode])}</small>${esc(MODE_LABELS[msg.mode])}<small>premier à ${msg.lim}</small>`, 3200);
       audio?.announce?.(MODE_LABELS[msg.mode]);
@@ -719,8 +1046,21 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       if (hs) ui.scorePop('Tir à la tête', 50);
       if (vp && Math.hypot(vp.x - controls.position.x, vp.z - controls.position.z) > 45) ui.scorePop('Longue distance', 50);
       if (msg.v === lastKiller) { ui.scorePop('Vengeance', 50); lastKiller = null; }
-      if (!controls.onGround) ui.scorePop('En plein saut', 25);
+      if (controls.diving) ui.scorePop('En plein plongeon', 50);
+      else if (!controls.onGround) ui.scorePop('En plein saut', 25);
       else if (controls.sliding) ui.scorePop('En glissade', 25);
+      // ARMURIER : élimination comptée pour l'arme en main → déblocages
+      const wid = WEAPON_IDS[(msg.w ?? 0) - 1];
+      if (wid && GUNSMITH_IDS.includes(wid)) {
+        const n = (wkills[wid] = killsWith(wid) + 1);
+        try { localStorage.setItem('lyon_wk', JSON.stringify(wkills)); } catch { /* plein */ }
+        for (const [k, need] of Object.entries(ATT_UNLOCK)) {
+          if (n === need) ui.toast(`🔓 ${WEAPONS[wid].nom} : ${ATTACHMENTS[k].emoji} ${ATTACHMENTS[k].nom} débloqué (menu CLASSE)`);
+        }
+        for (const [k, need] of Object.entries(CAMO_UNLOCK)) {
+          if (n === need) ui.toast(`🎨 ${WEAPONS[wid].nom} : camouflage « ${CAMOS[k].nom} » débloqué`);
+        }
+      }
       // MULTI-ÉLIMINATIONS : chaque élimination à moins de 4 s de la précédente
       const now = performance.now();
       multiN = now - multiAt < 4000 ? multiN + 1 : 1;
@@ -762,8 +1102,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     } else if (msg.k === 'zone') {
       feed('◎ La zone se déplace !');
     } else if (msg.k === 'crate') {
-      crateGone = performance.now() + 1500;
-      feed(`🔫 ${esc(msg.name)} a pris le minigun du Gros Caillou`);
+      if (!msg.streak) crateGone = performance.now() + 1500;
+      if (!msg.streak) feed(`🔫 ${esc(msg.name)} a pris le minigun du Gros Caillou`);
       if (msg.id === getMyId()) {
         special = true;
         applyLoadout();
@@ -777,22 +1117,41 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         audio?.reward?.();
       }
     } else if (msg.k === 'streak') {
-      // SÉRIES D'ÉLIMINATIONS : 3 = drone-pigeon, 5 = frappe de quenelles, 7 = armure de canut
+      // SÉRIES D'ÉLIMINATIONS (au choix dans la classe) : 3, 5 et 7 d'affilée
       const mine = msg.id === getMyId();
-      const what = { 3: ['🕊️', 'Drone-pigeon', 'ennemis repérés pendant 12 s'], 5: ['🥖', 'Frappe de quenelles', 'ça tombe sur les adversaires'], 7: ['🛡', 'Armure de canut', '100 points d\'armure'] }[msg.n];
+      const kind = msg.s ?? { 3: 'drone', 5: 'frappe', 7: 'armure' }[msg.n];
+      const what = STREAK_OPTS.reduce((acc, o) => acc ?? o[kind], null);
       if (!what) return;
       feed(`${what[0]} ${esc(msg.name)} : ${what[1].toLowerCase()} (${msg.n} d'affilée)`);
       if (mine) {
         banner(`<small>${msg.n} éliminations d'affilée</small>${what[0]} ${what[1]}<small>${what[2]}</small>`, 3200);
         audio?.announce?.(what[1]);
-        if (msg.n === 3) {
-          revealUntil = performance.now() + 12000;
+        if (kind === 'drone' || kind === 'drone2') {
+          const dur = kind === 'drone2' ? 25000 : 12000;
+          revealUntil = performance.now() + dur;
           if (snap) applyTeams();
-          setTimeout(() => { if (snap) applyTeams(); }, 12100);
+          setTimeout(() => { if (snap) applyTeams(); }, dur + 100);
         }
-      } else if (msg.n === 5) {
+      } else if (kind === 'frappe') {
         banner('<small>frappe de quenelles en approche</small>À couvert !<small>fuis les cercles rouges</small>', 2600);
       }
+    } else if (msg.k === 'conf' || msg.k === 'deny') {
+      if (msg.id === getMyId()) {
+        ui.scorePop(msg.k === 'conf' ? 'Élimination confirmée' : 'Élimination refusée', msg.k === 'conf' ? 50 : 25);
+        audio?.reward?.();
+      }
+    } else if (msg.k === 'dom') {
+      feed(`◼ ${esc(msg.name)} a pris <b style="color:${css(msg.team)}">${msg.l}</b>`);
+      banner(`<small>${isAlly(msg.team) ? 'pour ton équipe' : 'par les adversaires'}</small>${msg.l} ${isAlly(msg.team) ? 'pris' : 'perdu'}<small>${esc(msg.name)}</small>`, 1600);
+      audio?.announce?.(`${msg.l} ${isAlly(msg.team) ? 'sécurisé' : 'perdu'}`);
+    } else if (msg.k === 'gfsub') {
+      state.arenaOut = false;
+      banner(`<small>manche ${msg.n}</small>${WEAPONS[msg.w]?.emoji ?? ''} ${esc(WEAPONS[msg.w]?.nom ?? '')}<small>sans réapparition</small>`, 2400);
+      audio?.announce?.(`Manche ${msg.n}`);
+    } else if (msg.k === 'gfwin') {
+      const t = msg.team;
+      banner(t < 0 ? '<small>manche nulle</small>Égalité' : `<small>manche ${msg.n}</small>${isAlly(t) ? 'Manche gagnée' : 'Manche perdue'}<small>${isAlly(t) ? 'bien joué, les gones' : 'on se refait'}</small>`, 2600);
+      if (t >= 0 && isAlly(t)) audio?.reward?.();
     } else if (msg.k === 'tk') {
       // tir ami : la quenelle du karma s'abat sur le traître
       if (msg.id === getMyId()) {
@@ -820,8 +1179,13 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         toggleClass(false);
         remotes.resetTeams();
         applyLoadout();
+        applyKit();
+        state.arenaOut = false;
+        for (const pg of pings) pg.el.remove();
+        pings.length = 0;
       } else {
         classActive = [...classPick]; // en entrant, la classe choisie est en main tout de suite
+        applyKit();
         modeEl.textContent = 'Arène de Bellecour';
         scoreEl.textContent = '';
         subEl.textContent = 'la partie démarre…';
@@ -833,6 +1197,9 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     drawRadar(performance.now());
     updateCrate(performance.now());
     updateBases();
+    updateTags(performance.now());
+    updateDom(performance.now());
+    updatePings(performance.now());
   });
 
   return { get snap() { return snap; }, openConsole: () => toggleConsole(true) };

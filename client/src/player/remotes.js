@@ -15,7 +15,7 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, gore = null } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null } = {}) {
   const remotes = new Map();
 
   function spawn(id, name, p, ry) {
@@ -229,13 +229,14 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
+      r.perks = pk ?? 0; // 1 = pied léger, 2 = fantôme (arène)
       r.buffer.push({
         t: now, p: [x, y, z], ry,
         veh: veh ?? 0, vry: vry ?? 0, mus: mus ?? 0,
-        vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, wpn: wpn ?? 0, cr: cr ?? 0,
+        vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, wpn: wpn ?? 0, cr: cr ?? 0, ln: ln ?? 0,
       });
       if (r.buffer.length > 30) r.buffer.shift();
     }
@@ -436,6 +437,30 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       // Animation de marche selon la vitesse réelle observée (figée en voiture)
       const speed = frameDt > 0 ? g.position.distanceTo(r.prevPos) / frameDt : 0;
       r.prevPos.copy(g.position);
+      // BRUITS DE PAS spatialisés : un pas toutes les ~1,6 m en course,
+      // 1,2 m en marche ; muets accroupi, en véhicule, mort, ou avec l'atout
+      // « pied léger ». Audibles à 34 m en course, 16 m en marche.
+      if (!veh && !dead && !crouching && !(r.perks & 1) && speed > 1.2 && speed < 11) {
+        r.stepAcc = (r.stepAcc ?? 0) + speed * frameDt;
+        const run = speed > 4.2;
+        if (r.stepAcc > (run ? 1.6 : 1.2)) {
+          r.stepAcc = 0;
+          const lp = getListenerPos?.();
+          if (lp) {
+            const dx = g.position.x - lp.x, dz = g.position.z - lp.z, dy = g.position.y - lp.y;
+            const d = Math.hypot(dx, dz, dy * 1.5);
+            const range = run ? 34 : 16;
+            if (d < range && d > 0.6) {
+              const yaw = getListenerYaw?.() ?? 0;
+              const rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+              const pan = (dx * rx + dz * rz) / d, front = (dx * fx + dz * fz) / d;
+              const k = 1 - d / range;
+              // sur un toit de conteneur : pas métalliques
+              audio.stepAt?.(k * k * (run ? 1 : 0.55), pan * 0.85, Math.max(0, -front), g.position.y > 2.2);
+            }
+          }
+        }
+      }
       r.animTime += frameDt * (3 + Math.min(speed, 12) * 0.9);
       r.human.group.userData.baseY = g.position.y;
       if (r.human.isAvatar) {
@@ -461,6 +486,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   function getPos(id) { return remotes.get(id)?.human.group.position ?? null; }
   function getGroup(id) { return remotes.get(id)?.human.group ?? null; } // (killcam)
   function getHuman(id) { return remotes.get(id)?.human ?? null; } // (hook de debug : ragdoll)
+  function perksOf(id) { return remotes.get(id)?.perks ?? 0; }
+  // arène : équipe relative posée par arenaMatch (0 = adversaire, 1 = allié)
+  function isFoe(id) { const r = remotes.get(id); return Boolean(r) && r.team !== 1 && !((r.deadUntil ?? 0) > performance.now() / 1000); }
   function weaponIdOf(id) { return WEAPON_IDS[(remotes.get(id)?.weaponCode ?? 0) - 1] ?? null; } // arme en main (son des tirs)
   // Joueur distant le plus proche (défi en duel : E près de quelqu'un)
   function nearest(pos, maxD = 4) {
@@ -486,7 +514,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, fall, ids, keepDown };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, fall, ids, keepDown };
 }
 
 // Avion fantôme des pilotes distants (veh: 2), teinté à leur couleur

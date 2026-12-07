@@ -1,4 +1,4 @@
-import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER } from '../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
@@ -16,7 +16,7 @@ import { NADE, stepNade } from '../../shared/arena-nade.js';
 // précision qui dépendent de la difficulté.
 
 const OX = ARENA.OFFSET;
-export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'course', 'sniper', 'couteau'];
+export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gunfight', 'course', 'sniper', 'couteau'];
 const MODE_INFO = {
   ffa: { teams: false, dur: 240, lim: 20 },
   tdm: { teams: true, dur: 300, lim: 25 },
@@ -26,7 +26,20 @@ const MODE_INFO = {
   course: { teams: false, dur: 330, lim: GUN_LADDER.length },
   sniper: { teams: false, dur: 240, lim: 15 },
   couteau: { teams: false, dur: 180, lim: 12 },
+  // ÉLIMINATION CONFIRMÉE : chaque victime lâche une quenelle ; le point ne
+  // compte que si l'équipe du tueur la ramasse (la sienne la « refuse »)
+  confirme: { teams: true, dur: 300, lim: 30 },
+  // DOMINATION : trois points (A, B, C) ; chaque point tenu rapporte
+  domination: { teams: true, dur: 360, lim: 200 },
+  // GUNFIGHT 2c2 : sans réapparition, arme tirée au sort à chaque manche,
+  // la première équipe à 6 manches gagne
+  gunfight: { teams: true, dur: 720, lim: 6 },
 };
+// Modes où l'élimination seule ne marque pas pour l'équipe
+const OBJECTIVE = new Set(['ctf', 'zone', 'confirme', 'domination', 'gunfight']);
+// SÉRIES AU CHOIX (classe du joueur) : une par palier de 3, 5 et 7
+const STREAKS = [['drone', 'rosette'], ['frappe', 'drone2'], ['armure', 'minigun']];
+const GF_SUB_MS = 75000, GF_PAUSE_MS = 3500;
 const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
@@ -35,6 +48,8 @@ const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100,
 const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
 // Modes à arme imposée : ni grenades ni caisse du Gros Caillou
 const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
+// Pas de caisse du Gros Caillou non plus en gunfight (arme imposée, grenades permises)
+const noCrate = (mode) => imposed(mode) || mode === 'gunfight';
 
 // Difficulté : facile → réaliste
 const DIFFS = [
@@ -251,7 +266,7 @@ export function createArena({ players, broadcast, q }) {
     // (accroupi : la silhouette visée est 45 cm plus basse)
     return e ? { x: e.p[0] - OX, y: e.p[1] - (e.cr ? 0.45 : 0), z: e.p[2], low: e.cr ? 1 : 0 } : null;
   };
-  const enemies = (a, b) => a !== b && (!info().teams || a.team !== b.team);
+  const enemies = (a, b) => a !== b && !b.out && !a.out && (!info().teams || a.team !== b.team);
 
   // --- Équipes ---------------------------------------------------------------
   function teamCounts(onlyHumans = false) {
@@ -324,7 +339,8 @@ export function createArena({ players, broadcast, q }) {
 
   // --- Effectif : un joueur qui entre prend la place d'un bot ----------------
   function syncBots(now) {
-    const want = round ? Math.max(0, Math.min(10, cfg.bots + 1 - humans().length)) : 0;
+    const total = round?.mode === 'gunfight' ? 4 : cfg.bots + 1;
+    const want = round ? Math.max(0, Math.min(10, total - humans().length)) : 0;
     while (bots.size > want) {
       const b = [...bots.values()].sort((a, c) => a.k - c.k)[0];
       dropFlagOf(b.id, now);
@@ -361,9 +377,18 @@ export function createArena({ players, broadcast, q }) {
       mode: m, st: 'play', endAt: now + MODE_INFO[m].dur * 1000, sc: [0, 0], win: null,
       flags: m === 'ctf' ? BASES.map((b) => ({ st: 0, x: b.x, z: b.z, by: null, dropAt: 0 })) : null,
       zone: m === 'zone' ? { i: -1, x: 0, z: 0, owner: -1, moveAt: 0, acc: 0 } : null,
+      tags: m === 'confirme' ? [] : null,
+      dom: m === 'domination' ? DOM_POINTS.map(([x, z]) => { const [fx, fz] = freeNear(x, z); return { x: fx, z: fz, owner: -1, prog: 0 }; }) : null,
+      domAcc: [0, 0],
+      gf: m === 'gunfight' ? { sub: 0, w: GF_POOL[0], pauseUntil: 0, subEnd: 0 } : null,
+      lastKill: null, potg: null,
     };
     if (round.zone) moveZone(now);
-    for (const p of parts.values()) { p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; giveNades(p); sendInv(p); }
+    for (const p of parts.values()) {
+      p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; p.out = false;
+      p.pts = 0; p.best = 0; p.kt = []; p.mk = 0; p.conf = 0;
+      giveNades(p); sendInv(p);
+    }
     nades.length = smokes.length = pending.length = 0;
     dealTeams();
     syncBots(now);
@@ -375,9 +400,124 @@ export function createArena({ players, broadcast, q }) {
       const sp = spawnFor(p);
       sendTo(p.id, { t: 'arenaSpawn', p: [sp.x + OX, 0.2, sp.z], ry: sp.ry, start: 1 });
     }
+    if (round.gf) startSub(now, true);
     sendTop();
     snapshot(now, true);
   }
+
+  // --- GUNFIGHT : petites manches sans réapparition ------------------------------
+  function startSub(now, first = false) {
+    const g = round.gf;
+    g.sub++;
+    g.w = GF_POOL[Math.floor(Math.random() * GF_POOL.length)];
+    g.pauseUntil = 0;
+    g.subEnd = now + GF_SUB_MS;
+    for (const p of parts.values()) {
+      p.out = false;
+      if (p.bot) { respawnBot(p, now); continue; }
+      const e = players.get(p.id);
+      if (e) e.hp = 100;
+      p.shieldUntil = now + SPAWN_SHIELD_MS;
+      giveNades(p); sendInv(p);
+      if (!first) {
+        const sp = spawnFor(p);
+        sendTo(p.id, { t: 'arenaSpawn', p: [sp.x + OX, 0.2, sp.z], ry: sp.ry, start: 1 });
+      }
+    }
+    sendArena({ t: 'aevt', k: 'gfsub', n: g.sub, w: g.w[0] });
+    snapshot(now, true);
+  }
+  // Une équipe vient-elle d'être rayée de la carte ? (ou fin du temps de manche)
+  function checkSub(now) {
+    const g = round.gf;
+    if (!g || g.pauseUntil || round.st !== 'play') return;
+    const alive = [0, 0], hp = [0, 0];
+    for (const p of parts.values()) {
+      if (p.team < 0 || p.out || (p.bot && !p.alive)) continue;
+      alive[p.team]++;
+      hp[p.team] += p.bot ? p.hp : (players.get(p.id)?.hp ?? 0);
+    }
+    let win = -1;
+    if (!alive[0] && alive[1]) win = 1;
+    else if (!alive[1] && alive[0]) win = 0;
+    else if (!alive[0] && !alive[1]) win = 2; // double élimination : nul
+    else if (now >= g.subEnd) win = hp[0] === hp[1] ? 2 : hp[0] > hp[1] ? 0 : 1;
+    if (win < 0) return;
+    if (win < 2) {
+      round.sc[win]++;
+      for (const p of parts.values()) if (p.team === win) p.pts = (p.pts ?? 0) + 100;
+    }
+    sendArena({ t: 'aevt', k: 'gfwin', team: win === 2 ? -1 : win, n: g.sub });
+    if (win < 2 && round.sc[win] >= info().lim) { endRound(now); return; }
+    g.pauseUntil = now + GF_PAUSE_MS;
+    snapshot(now, true);
+  }
+
+  // --- ÉLIMINATION CONFIRMÉE : quenelles lâchées par les victimes ---------------
+  let tagSeq = 0;
+  function tickTags(now) {
+    const tags = round.tags;
+    for (let i = tags.length - 1; i >= 0; i--) {
+      const t = tags[i];
+      if (now > t.until) { tags.splice(i, 1); continue; }
+      for (const c of parts.values()) {
+        if (c.team < 0 || (c.bot && !c.alive)) continue;
+        const cp = posOf(c);
+        if (!cp || (cp.y ?? 0) > 1.6 || Math.hypot(cp.x - t.x, cp.z - t.z) > 1.5) continue;
+        tags.splice(i, 1);
+        if (c.team !== t.vt) {
+          round.sc[c.team]++;
+          c.pts = (c.pts ?? 0) + 50;
+          c.conf = (c.conf ?? 0) + 1;
+          sendArena({ t: 'aevt', k: 'conf', id: c.id, name: c.name, team: c.team });
+        } else {
+          c.pts = (c.pts ?? 0) + 25;
+          sendArena({ t: 'aevt', k: 'deny', id: c.id, name: c.name, team: c.team });
+        }
+        snapshot(now, true);
+        break;
+      }
+    }
+  }
+
+  // --- DOMINATION : trois points à prendre et à tenir ----------------------------
+  const DOM_LETTERS = ['A', 'B', 'C'];
+  function tickDom(now, dt) {
+    for (let i = 0; i < round.dom.length; i++) {
+      const d = round.dom[i];
+      const inside = [0, 0];
+      const who = [];
+      for (const c of parts.values()) {
+        if (c.team < 0 || (c.bot && !c.alive)) continue;
+        const cp = posOf(c);
+        if (!cp || (cp.y ?? 0) > 1.6 || Math.hypot(cp.x - d.x, cp.z - d.z) > DOM_R) continue;
+        inside[c.team]++;
+        who.push(c);
+      }
+      if (inside[0] && inside[1]) continue; // contesté : rien ne bouge
+      const t = inside[0] ? 0 : inside[1] ? 1 : -1;
+      const dir = t === 0 ? -1 : 1;
+      if (t >= 0 && d.owner !== t) {
+        d.prog += dir * dt / 5 * Math.min(2, 0.7 + 0.3 * (inside[t])) * (d.owner === -1 ? 1 : 0.8);
+        if (Math.abs(d.prog) >= 1) {
+          d.prog = dir;
+          d.owner = t;
+          for (const c of who) c.pts = (c.pts ?? 0) + 150;
+          sendArena({ t: 'aevt', k: 'dom', i, l: DOM_LETTERS[i], team: t, name: who[0]?.name ?? '' });
+          snapshot(now, true);
+        }
+      } else if (t < 0 && d.owner < 0) {
+        d.prog -= Math.sign(d.prog) * Math.min(Math.abs(d.prog), dt / 8); // personne : la jauge retombe
+      } else if (t === d.owner) {
+        d.prog = d.owner === 0 ? -1 : 1;
+      }
+    }
+    for (const d of round.dom) if (d.owner >= 0) round.domAcc[d.owner] += dt / 1.5;
+    for (let t = 0; t < 2; t++) {
+      while (round.domAcc[t] >= 1) { round.domAcc[t] -= 1; round.sc[t]++; }
+    }
+  }
+
   function endRound(now) {
     const m = round.mode;
     round.st = 'inter';
@@ -401,6 +541,15 @@ export function createArena({ players, broadcast, q }) {
         console.error('Score d\'arène non enregistré :', err);
       }
     }
+    // ACTION DE LA PARTIE : la plus belle rafale d'éliminations (en 5 s)
+    let potg = null;
+    for (const p of parts.values()) {
+      if ((p.mk ?? 0) >= 2 && (!potg || p.mk > potg.n)) potg = { id: p.id, name: p.name, n: p.mk };
+    }
+    round.potg = potg;
+    // dernière élimination juste avant la fin (killcam finale côté client)
+    round.fk = round.lastKill && now - round.lastKill.at < 1600 ? round.lastKill : null;
+    for (const p of parts.values()) p.out = false;
     const order = cfg.chain === 'meme' ? m : MODES[(MODES.indexOf(m) + 1) % MODES.length];
     round.next = nextMode ?? order;
     sendTop();
@@ -420,13 +569,18 @@ export function createArena({ players, broadcast, q }) {
     sendArena({
       t: 'arena', mode: round.mode, st: round.st, left: Math.max(0, Math.ceil((round.endAt - now) / 1000)),
       lim: info().lim, teams: info().teams ? 1 : 0, sc: round.sc, win: round.win, next: round.next ?? null,
-      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps]),
+      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0]),
       f: round.flags?.map((f) => [f.st, Math.round(f.x * 10) / 10, Math.round(f.z * 10) / 10, f.by]) ?? null,
       z: round.zone ? [Math.round(round.zone.x * 10) / 10, Math.round(round.zone.z * 10) / 10, ZONE_R, round.zone.owner, Math.max(0, Math.ceil((round.zone.moveAt - now) / 1000))] : null,
       m: meds.map((m) => (now >= m.at ? 1 : 0)),
       c: crateOn(now) ? 1 : 0,
       x: futs.map((f) => (now >= f.at ? 1 : 0)),
       cfg: { ...cfg, next: nextMode },
+      q: round.tags?.map((t) => [t.id, Math.round(t.x * 10) / 10, Math.round(t.z * 10) / 10, t.vt]) ?? null,
+      dom: round.dom?.map((d) => [Math.round(d.x * 10) / 10, Math.round(d.z * 10) / 10, d.owner, Math.round(d.prog * 100)]) ?? null,
+      gf: round.gf ? { n: round.gf.sub, w: round.gf.w[0], p: round.gf.pauseUntil ? 1 : 0, left: Math.max(0, Math.ceil((round.gf.subEnd - now) / 1000)) } : null,
+      potg: round.st === 'inter' ? round.potg : null,
+      fk: round.st === 'inter' ? round.fk : null,
     });
   }
 
@@ -462,7 +616,7 @@ export function createArena({ players, broadcast, q }) {
   // reçoit le minigun pour sa vie en cours (côté client : `aevt` `crate`).
   // Pas en modes snipers / couteaux. Champ `c` de l'instantané `arena`.
   const crate = { at: Infinity };
-  const crateOn = (now) => round?.st === 'play' && !imposed(round.mode) && now >= crate.at;
+  const crateOn = (now) => round?.st === 'play' && !noCrate(round.mode) && now >= crate.at;
   function tickCrate(now) {
     if (!crateOn(now)) return;
     for (const p of parts.values()) {
@@ -571,6 +725,7 @@ export function createArena({ players, broadcast, q }) {
   const pending = []; // explosions programmées (frappe de quenelles) : { at, x, y, z, by, w }
   let nadeSeq = 0;
   const giveNades = (p) => { p.nf = NADE.perLife.f; p.ns = NADE.perLife.s; };
+  const LETHAL = new Set(['f', 'x']), TACTICAL = new Set(['s', 'l']);
   const sendInv = (p) => { if (!p.bot) sendTo(p.id, { t: 'nadeInv', f: p.nf ?? 0, s: p.ns ?? 0, armor: p.armor ?? 0 }); };
   // Le segment a→b traverse-t-il un nuage ? (distance point-segment, en plan)
   function smokeBlocks(ax, az, bx, bz, now) {
@@ -594,9 +749,9 @@ export function createArena({ players, broadcast, q }) {
     const pp = posOf(part);
     if (!pp) return;
     part.lastNadeAt = now;
-    if (k === 's') part.ns--; else part.nf--;
+    if (TACTICAL.has(k)) part.ns--; else part.nf--;
     sendInv(part);
-    const n = { id: `n${(nadeSeq++).toString(36)}`, k, by: part.id, ...nadeStart(pp, d), at: now + NADE.fuse[k] * 1000 };
+    const n = { id: `n${(nadeSeq++).toString(36)}`, k, by: part.id, ...nadeStart(pp, d), at: now + NADE.fuse[k] * 1000, stick: k === 'x' };
     sendArena({
       t: 'nade', id: n.id, k, by: part.id,
       p: [Math.round((n.x + OX) * 100) / 100, Math.round(n.y * 100) / 100, Math.round(n.z * 100) / 100],
@@ -634,7 +789,7 @@ export function createArena({ players, broadcast, q }) {
       futQueue.push({ at: now + 200, i, by: byId });
     });
     for (const t of [...parts.values()]) {
-      if (t.bot && !t.alive) continue;
+      if ((t.bot && !t.alive) || t.out) continue;
       if (now < (t.shieldUntil ?? 0)) continue;
       const tp = posOf(t);
       if (!tp) continue;
@@ -646,6 +801,21 @@ export function createArena({ players, broadcast, q }) {
       if (dmg <= 0) continue;
       if (t.bot) damageBot(thrower, t, dmg, now, weapon);
       else damageHumanBy(thrower, t, dmg, now, weapon);
+    }
+  }
+  // ÉTOURDISSANTE : éblouit tous ceux qui la VOIENT (ligne de vue, portée
+  // `flashR`), plus fort de près. Joueurs : message `flash` (écran blanc côté
+  // client) ; bots : sonnés, ils ne tirent plus et marchent au ralenti.
+  function flashBang(x, y, z, now) {
+    for (const t of parts.values()) {
+      if (t.out || (t.bot && !t.alive)) continue;
+      const tp = posOf(t);
+      if (!tp) continue;
+      const ty = (tp.y ?? 0) + 1.6;
+      const d = Math.hypot(tp.x - x, ty - y, tp.z - z);
+      if (d > NADE.flashR || !clearShot(x, y + 0.3, z, tp.x, ty, tp.z)) continue;
+      const s = Math.max(0.35, 1 - d / NADE.flashR);
+      if (t.bot) { t.stunUntil = now + NADE.flashDur * 1000 * s; t.target = null; } else sendTo(t.id, { t: 'flash', s: Math.round(s * 100) / 100 });
     }
   }
   // --- Fûts explosifs ---------------------------------------------------------------
@@ -691,6 +861,8 @@ export function createArena({ players, broadcast, q }) {
       const p = [Math.round((n.x + OX) * 100) / 100, Math.round(n.y * 100) / 100, Math.round(n.z * 100) / 100];
       sendArena({ t: 'boom', id: n.id, k: n.k, p });
       if (n.k === 's') smokes.push({ x: n.x, z: n.z, until: now + NADE.smokeDur * 1000 });
+      else if (n.k === 'l') flashBang(n.x, n.y, n.z, now);
+      else if (n.k === 'x') explode(n.x, n.y, n.z, n.by, WPN.grenade, now, NADE.semtexR, 125);
       else explode(n.x, n.y, n.z, n.by, WPN.grenade, now);
     }
     for (let i = pending.length - 1; i >= 0; i--) {
@@ -707,9 +879,24 @@ export function createArena({ players, broadcast, q }) {
   // 7 : armure de canut (100 points qui encaissent avant la vie).
   function onStreak(k, now) {
     k.streak = (k.streak ?? 0) + 1;
+    k.best = Math.max(k.best ?? 0, k.streak);
     if (k.streak !== 3 && k.streak !== 5 && k.streak !== 7) return;
-    sendArena({ t: 'aevt', k: 'streak', n: k.streak, id: k.id, name: k.name });
-    if (k.streak === 5) {
+    const tier = k.streak === 3 ? 0 : k.streak === 5 ? 1 : 2;
+    const kind = STREAKS[tier].includes(k.kit?.st?.[tier]) ? k.kit.st[tier] : STREAKS[tier][0];
+    sendArena({ t: 'aevt', k: 'streak', n: k.streak, s: kind, id: k.id, name: k.name });
+    if (kind === 'rosette') {
+      // ROSETTE DE LYON : plein de vie + 25 points d'armure
+      const e = players.get(k.id);
+      if (e) { e.hp = 100; sendArena({ t: 'hp', id: k.id, hp: 100, regen: 1 }); }
+      k.armor = Math.min(100, (k.armor ?? 0) + 25);
+      sendInv(k);
+    } else if (kind === 'minigun') {
+      sendArena({ t: 'aevt', k: 'crate', id: k.id, name: k.name, streak: 1 });
+    } else if (kind === 'armure') {
+      k.armor = 100;
+      sendInv(k);
+    }
+    if (kind === 'frappe') {
       const foes = [...parts.values()].filter((o) => enemies(k, o) && !(o.bot && !o.alive));
       for (let i = 0; i < 6 && foes.length; i++) {
         const tp = posOf(foes[i % foes.length]);
@@ -719,9 +906,6 @@ export function createArena({ players, broadcast, q }) {
         sendArena({ t: 'boom', k: 'q', p: [Math.round((x + OX) * 100) / 100, 0.1, Math.round(z * 100) / 100], in: delay });
         pending.push({ at: now + delay, x, y: 0.1, z, by: k.id, w: WPN.quenelle });
       }
-    } else if (k.streak === 7) {
-      k.armor = 100;
-      sendInv(k);
     }
   }
   // L'armure encaisse d'abord ; rend les dégâts qui passent à la vie
@@ -746,9 +930,22 @@ export function createArena({ players, broadcast, q }) {
       if (round.mode !== 'ctf' && round.mode !== 'zone') round.sc[killer.team] = Math.max(0, round.sc[killer.team] - 1);
     } else if (counted) {
       killer.k++;
+      killer.pts = (killer.pts ?? 0) + 100;
+      // rafales (action de la partie) : éliminations dans les 5 dernières secondes
+      killer.kt = (killer.kt ?? []).filter((t) => now - t < 5000);
+      killer.kt.push(now);
+      killer.mk = Math.max(killer.mk ?? 0, killer.kt.length);
       if (!killer.bot) onStreak(killer, now);
-      if (info().teams && round.mode !== 'ctf' && round.mode !== 'zone' && killer.team >= 0) round.sc[killer.team]++;
+      else killer.best = Math.max(killer.best ?? 0, (killer.streak = (killer.streak ?? 0) + 1));
+      if (info().teams && !OBJECTIVE.has(round.mode) && killer.team >= 0) round.sc[killer.team]++;
+      // élimination confirmée : la victime lâche sa quenelle
+      if (round.tags) {
+        const vp = posOf(victim);
+        if (vp) round.tags.push({ id: `q${(tagSeq++).toString(36)}`, x: vp.x, z: vp.z, vt: victim.team, until: now + 30000 });
+      }
+      round.lastKill = { by: killer.id, byName: killer.name, v: victim.id, at: now };
     }
+    victim.streak = 0;
     sendArena({
       t: 'akill', by: killer?.id ?? null, byName: killer?.name ?? null,
       v: victim.id, vName: victim.name, w: weapon ?? 0,
@@ -757,6 +954,14 @@ export function createArena({ players, broadcast, q }) {
     // … et la QUENELLE DU KARMA s'abat sur le traître (50 points de vie)
     if (tk && !killer.bot) karma(killer, now);
     snapshot(now, true);
+    if (round?.gf && round.st === 'play') {
+      // GUNFIGHT : pas de réapparition avant la manche suivante
+      victim.out = true;
+      if (victim.bot) { victim.alive = false; victim.target = null; victim.respawnAt = Infinity; }
+      checkSub(now);
+      if (victim.bot) return null;
+      return { p: [PERCH.x + OX + (Math.random() - 0.5) * 30, PERCH.y, PERCH.z], ry: 0, out: 1 };
+    }
     if (victim.bot) {
       victim.alive = false;
       victim.respawnAt = now + RESPAWN_MS;
@@ -864,6 +1069,7 @@ export function createArena({ players, broadcast, q }) {
     if (round.mode === 'sniper') return WPN.sniper;
     if (round.mode === 'couteau') return WPN.couteau;
     if (round.mode === 'course') return GUN_LADDER[Math.min(b?.k ?? 0, GUN_LADDER.length - 1)][1];
+    if (round.gf) return round.gf.w[1];
     return BOT_GUNS[Math.floor((b?.seed ?? 0) * 997) % BOT_GUNS.length];
   }
   function chooseGoal(b, D, now) {
@@ -875,6 +1081,27 @@ export function createArena({ players, broadcast, q }) {
         if (now >= m.at && d < bd) { bd = d; best = m; }
       }
       if (best) return [best.x, best.z];
+    }
+    if (round.tags?.length && b.seed < 0.7) {
+      // élimination confirmée : la quenelle la plus proche (moins de 30 m)
+      let best = null, bd = 30;
+      for (const t of round.tags) {
+        const d = Math.hypot(t.x - b.x, t.z - b.z);
+        if (d < bd) { bd = d; best = t; }
+      }
+      if (best) return [best.x, best.z];
+    }
+    if (round.dom) {
+      // domination : le point le plus proche qui n'est pas à nous (sinon on garde le nôtre)
+      let best = null, bd = 1e9;
+      round.dom.forEach((d, i) => {
+        if (d.owner === b.team) return;
+        const dist = Math.hypot(d.x - b.x, d.z - b.z) + ((b.seed * 3 + i) % 3) * 12;
+        if (dist < bd) { bd = dist; best = d; }
+      });
+      if (!best) best = round.dom[Math.floor(b.seed * 3) % 3];
+      const a = b.seed * 9.1;
+      return [best.x + Math.cos(a) * DOM_R * 0.5, best.z + Math.sin(a) * DOM_R * 0.5];
     }
     if (round.zone) {
       // chacun vise un point à lui dans le cercle (pas tous au centre)
@@ -912,13 +1139,17 @@ export function createArena({ players, broadcast, q }) {
     const D = DIFFS[cfg.diff];
     b.wpn = botWeapon(b);
     if (!b.alive) {
+      if (round.gf) return; // gunfight : il attend la manche suivante
       if (now >= b.respawnAt) respawnBot(b, now);
       return;
     }
+    // sonné par une étourdissante : ni cible ni tir, il titube au ralenti
+    const stunned = now < (b.stunUntil ?? 0);
     if (b.hp < 100 && now - (b.lastDamagedAt ?? 0) > 5000) b.hp = Math.min(100, b.hp + 20 * dt);
 
     // Perception (un tick sur trois, décalé d'un bot à l'autre)
-    if (think) {
+    if (stunned) b.target = null;
+    if (think && !stunned) {
       let best = null, bd = 1e9;
       const fx = -Math.sin(b.ry), fz = -Math.cos(b.ry);
       for (const o of parts.values()) {
@@ -967,7 +1198,8 @@ export function createArena({ players, broadcast, q }) {
         // porteur continuent d'avancer en tirant, seuls les défenseurs tiennent
         const objective = (round.flags && (b.seed < 0.65 || round.flags.some((f) => f.by === b.id))) ||
           // zone à tenir : on y va d'abord, on se bat une fois dedans
-          (round.zone && Math.hypot(b.x - round.zone.x, b.z - round.zone.z) > 5);
+          (round.zone && Math.hypot(b.x - round.zone.x, b.z - round.zone.z) > 5) ||
+          (round.dom && b.seed < 0.6 && !round.dom.some((dp) => dp.owner !== b.team && Math.hypot(b.x - dp.x, b.z - dp.z) < DOM_R));
         if (d < keep && !objective) {
           // en position : on s'arrête (ou on mitraille en pas de côté)
           moving = false;
@@ -984,13 +1216,13 @@ export function createArena({ players, broadcast, q }) {
         }
         // Grenade : à partir de « normal », quand la cible est à bonne portée
         // et plutôt immobile (planquée) — de plus en plus souvent avec la difficulté
-        if (think && !sniper && !imposed(round.mode) && cfg.diff >= 1 && b.nf > 0 && now >= b.nadeAt && now >= b.reactAt &&
+        if (think && !stunned && !sniper && !imposed(round.mode) && cfg.diff >= 1 && b.nf > 0 && now >= b.nadeAt && now >= b.reactAt &&
             d > 9 && d < 30 && (tgt.speed ?? 0) < 3) {
           b.nadeAt = now + [0, 40000, 24000, 15000][cfg.diff] * rnd(0.8, 1.4);
           const dir = aimNade(b, { x: tp.x, z: tp.z });
           if (dir) launch(b, 'f', dir, now);
         }
-        if (now >= b.reactAt && now >= b.nextFireAt) {
+        if (!stunned && now >= b.reactAt && now >= b.nextFireAt) {
           const tSpeed = tgt.speed ?? 0;
           let p = D.acc * Math.max(0.25, Math.min(1, 1 - d / (sniper ? 260 : 95)));
           if (tSpeed > 2.5) p *= 0.7;
@@ -1034,7 +1266,7 @@ export function createArena({ players, broadcast, q }) {
         b.pathI = 0;
         b.repathAt = now + (round.flags || round.zone ? 1500 : 1200);
       }
-    } else if ((round.flags || round.zone) && now >= b.repathAt) {
+    } else if ((round.flags || round.zone || round.dom || round.tags?.length) && now >= b.repathAt) {
       // les objectifs bougent : on recalcule régulièrement
       const g = chooseGoal(b, D, now);
       b.path = findPath(b.x, b.z, g[0], g[1]);
@@ -1048,7 +1280,7 @@ export function createArena({ players, broadcast, q }) {
       const [wx, wz] = b.path[b.pathI];
       const dx = wx - b.x, dz = wz - b.z;
       const d = Math.hypot(dx, dz);
-      const speed = D.speed * (melee ? 1.12 : 1) * (round.flags?.some((f) => f.by === b.id) ? 0.9 : 1);
+      const speed = D.speed * (melee ? 1.12 : 1) * (round.flags?.some((f) => f.by === b.id) ? 0.9 : 1) * (stunned ? 0.35 : 1);
       const step = speed * dt;
       if (d <= step) { b.x = wx; b.z = wz; b.pathI++; } else {
         b.x += (dx / d) * step; b.z += (dz / d) * step;
@@ -1079,7 +1311,7 @@ export function createArena({ players, broadcast, q }) {
         const inside = e.p[0] > OX - 400 && e.p[0] < OX + 400;
         const part = parts.get(id);
         if (inside && !part) {
-          const p = { id, bot: false, name: e.name, team: -1, k: 0, d: 0, caps: 0, shieldUntil: now + SPAWN_SHIELD_MS };
+          const p = { id, bot: false, name: e.name, team: -1, k: 0, d: 0, caps: 0, pts: 0, best: 0, kt: [], mk: 0, kit: e.kit ?? null, shieldUntil: now + SPAWN_SHIELD_MS };
           giveNades(p);
           parts.set(id, p);
           sendInv(p);
@@ -1087,7 +1319,9 @@ export function createArena({ players, broadcast, q }) {
           else {
             if (info().teams) p.team = smallerTeam(true);
             syncBots(now);
-            const sp = spawnFor(p);
+            if (round.gf && round.st === 'play') p.out = true; // gunfight : il entre à la manche suivante
+            const sp = p.out ? { x: PERCH.x, z: PERCH.z, ry: 0, y: PERCH.y } : spawnFor(p);
+            if (p.out) { sendTo(id, { t: 'arenaSpawn', p: [sp.x + OX, PERCH.y, sp.z], ry: 0, start: 0, out: 1 }); sendTop(id); snapshot(now, true); continue; }
             sendTo(id, { t: 'arenaSpawn', p: [sp.x + OX, 0.2, sp.z], ry: sp.ry, start: 0 });
             sendTop(id);
             snapshot(now, true);
@@ -1107,13 +1341,19 @@ export function createArena({ players, broadcast, q }) {
         for (const b of bots.values()) tickBot(b, dt, now, (tickN + i++) % 3 === 0);
         if (round.flags) tickFlags(now);
         if (round.zone) tickZone(now);
+        if (round.tags) tickTags(now);
+        if (round.dom) tickDom(now, dt);
+        if (round.gf) {
+          if (round.gf.pauseUntil && now >= round.gf.pauseUntil) startSub(now);
+          else checkSub(now);
+        }
         tickNades(now);
         tickFuts(now);
         tickMeds(now);
         tickCrate(now);
         const top = info().teams ? Math.max(round.sc[0], round.sc[1])
           : Math.max(0, ...[...parts.values()].map((p) => p.k));
-        if (now >= round.endAt || top >= info().lim) endRound(now);
+        if (round.st === 'play' && (now >= round.endAt || top >= info().lim)) endRound(now);
       } else if (now >= round.endAt) {
         startRound(round.next ?? cfg.mode, now);
       }
@@ -1157,6 +1397,7 @@ export function createArena({ players, broadcast, q }) {
       if (!a && !t) return true; // rien à voir avec l'arène
       if (!a || !t || !round || round.st !== 'play') return false;
       if (a === t) return false; // (tir ami autorisé : voir la quenelle du karma)
+      if (a.out || t.out || round.gf?.pauseUntil) return false;
       if (now < (t.shieldUntil ?? 0)) return false;
       const e = players.get(attackerId);
       if (round.mode === 'sniper' && e?.wpn !== WPN.sniper) return false;
@@ -1187,10 +1428,10 @@ export function createArena({ players, broadcast, q }) {
     throwNade(id, msg, now) {
       const part = parts.get(id);
       if (!part || !round || round.st !== 'play') return;
-      if (imposed(round.mode)) return; // modes à arme imposée
+      if (imposed(round.mode) || part.out || round.gf?.pauseUntil) return; // modes à arme imposée, éliminé
       if (now - (part.lastNadeAt ?? 0) < 700) return;
-      const k = msg.k === 's' ? 's' : 'f';
-      if (!((k === 's' ? part.ns : part.nf) > 0)) return;
+      const k = ['f', 's', 'x', 'l'].includes(msg.k) ? msg.k : 'f';
+      if (!((TACTICAL.has(k) ? part.ns : part.nf) > 0)) return;
       const d = Array.isArray(msg.d) ? msg.d.map(Number) : null;
       if (!d || d.length !== 3 || d.some((v) => !Number.isFinite(v))) return;
       launch(part, k, d, now);
@@ -1211,6 +1452,31 @@ export function createArena({ players, broadcast, q }) {
     },
     // Dégâts d'un humain sur un humain (ws.js) : l'armure de canut encaisse d'abord
     absorb(targetId, dmg) { return absorb(parts.get(targetId), dmg); },
+
+    // CLASSE (atout, équipement, séries) : { pk, st: [3 séries] }
+    setKit(id, msg) {
+      const part = parts.get(id);
+      const st = Array.isArray(msg.st) ? msg.st.map(String).slice(0, 3) : [];
+      const kit = { pk: String(msg.pk ?? '').slice(0, 16), st: STREAKS.map((tier, i) => (tier.includes(st[i]) ? st[i] : tier[0])) };
+      const e = players.get(id);
+      if (e) e.kit = kit; // gardé même hors de l'arène (réutilisé à l'entrée)
+      if (part) part.kit = kit;
+    },
+    // MARQUAGE (ping) : relayé aux coéquipiers humains — { p: [x,y,z], tid? }
+    ping(id, msg, now) {
+      const part = parts.get(id);
+      const e = players.get(id);
+      if (!part || !e || !round || now - (part.lastPingAt ?? 0) < 900) return;
+      part.lastPingAt = now;
+      const p = Array.isArray(msg.p) ? msg.p.map(Number) : null;
+      if (!p || p.length !== 3 || p.some((v) => !Number.isFinite(v) || Math.abs(v) > 30000)) return;
+      const tid = msg.tid ? String(msg.tid).slice(0, 24) : null;
+      const out = { t: 'apin', by: id, name: part.name, p: p.map((v) => Math.round(v * 10) / 10), tid };
+      for (const o of parts.values()) {
+        if (o.bot || (info().teams ? o.team !== part.team : o.id !== id)) continue;
+        sendTo(o.id, out);
+      }
+    },
 
     // Console de match : { mode, bots, diff, chain, go }
     configure(id, msg, now) {

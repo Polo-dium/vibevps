@@ -579,6 +579,46 @@ npm start          # serveur de prod (sert client/dist)
     lyon_class` ; `classPick` (menu) ne devient `classActive` (en main)
     qu'à la mort, au début d'une manche ou en entrant. Molette assignable :
     codes `WheelUp` / `WheelDown` dans bindings.js.
+  - « COD » (07/12/2026, demande de Polo, tout validé d'un « go ») :
+    MODES `confirme` (élimination confirmée : la victime lâche une quenelle,
+    ramassée à 1,5 m = +1 pour l'équipe / refusée par la sienne, `tickTags`,
+    champ `q`), `domination` (points A/B/C `DOM_POINTS`, rayon `DOM_R`,
+    capture ~5 s, contesté = gelé, 1 pt / 1,5 s par point tenu, `tickDom`,
+    champ `dom`), `gunfight` (2 c. 2, sans réapparition, arme tirée au sort
+    dans `GF_POOL` pour tous, premier à 6 sous-manches de 75 s au plus puis
+    PV restants ; morts envoyés au perchoir `PERCH` en spectateurs, `out`,
+    `state.arenaOut` ; champ `gf`). Tableau : Points (`pts`), séries, ⚑/🥖.
+    KIT DU JOUEUR (`lyon_kit`, menu de classe touche K) : atout (`pied` léger
+    = pas silencieux ; `fantome` = invisible au drone, au radar, au marquage ;
+    `mains` rapides = rechargement ×0,7, épaule ×0,75), létal `f` grenade /
+    `x` semtex (colle : `n.stick` → `n.stuck` dans `stepNade`), tactique
+    `s` fumigène / `l` flash (`flashBang` : message `flash { s }` aux
+    humains, `stunUntil` des bots), 3 paliers de séries (`STREAKS` :
+    3 drone|rosette, 5 frappe|drone2, 7 armure|minigun). Envoyé au serveur
+    par `akit` (appliqué à la mort / début de manche / entrée). Bits d'atout
+    diffusés dans `states` (`pk`, après `cr`) ; `ln` = penché −10..10.
+    ARMURERIE : `ATTACHMENTS` / `CAMOS` (weapon.js), débloqués par
+    éliminations PAR ARME (`lyon_wk`, `ATT_UNLOCK` / `CAMO_UNLOCK` dans
+    arenaMatch.js) : optique (point rouge HUD `#optic-dot`, zoom ×1,15),
+    poignée (recul ×0,72), chargeur (×1,5, rechargement ×1,12), silencieux
+    (un tube porté par le porte-arme à `FLASH_HOME`, tir discret `s: 1`
+    absent du radar adverse) ; camos kaki → gnafron → néon → « Gone d'or »
+    (la teinte REMPLACE la couleur des matériaux, patine conservée).
+    `effSpec(id)` = spec + accessoires + atout.
+    SON : pas des autres joueurs spatialisés (`audio.stepAt`, panoramique +
+    étouffé derrière, métal sur les conteneurs) dans remotes.js
+    (`getListenerYaw`), muets accroupi ou en pied léger.
+    MARQUAGE (touche H / bouton 📍) : `ping` → `apin` aux coéquipiers
+    (ennemi visé ou point du sol), marqueurs projetés `#arena-pings`.
+    PENCHÉ automatique (`findPeek` : à l'épaule, immobile, mur devant et un
+    côté libre → `controls.setLean`, caméra décalée de 38 cm + roulis).
+    PLONGEON : glissade/accroupi en l'air en pleine vitesse → élan puis
+    glissade ×1,25 à l'atterrissage. AIDE À LA VISÉE tactile / manette
+    seulement (`aimAssist` dans main.js : rotation douce vers l'ennemi visible
+    le plus proche du réticule, plus forte à l'épaule ; jamais à la souris).
+    FIN DE MANCHE : killcam finale (`fk` : dernière élimination < 1,6 s avant
+    la fin → `ctx.finalKillcam`), « action de la manche » (`potg` : plus
+    d'éliminations en 5 s), MVP et ta ligne dans `.arena-awards`.
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

@@ -107,6 +107,7 @@ export function createTouchControls({
       </div>
     </div>
     <div class="touch-actions" id="touch-actions">
+      <button class="tbtn tbtn-nade" id="tb-ping">📍</button>
       <button class="tbtn tbtn-nade" id="tb-smoke">💨</button>
       <button class="tbtn tbtn-nade" id="tb-nade">💣</button>
       <button class="tbtn" id="tb-aim">VISER</button>
@@ -319,7 +320,7 @@ export function createTouchControls({
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
     use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'],
-    nade: ['#tb-nade'], smoke: ['#tb-smoke'],
+    nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'],
   };
   let layout = null;
   try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch { /* défaut */ }
@@ -637,6 +638,8 @@ export function createTouchControls({
   bind('#tb-layout', () => openLayoutEditor());
   bind('#tb-nade', () => throwNade?.('f'));
   bind('#tb-smoke', () => throwNade?.('s'));
+  // marquage d'équipe (arène) : même chemin que la touche H
+  bind('#tb-ping', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', key: 'h' })));
   bind('#tb-aim', () => weapon.toggleAds());
   bind('#tb-crouch', () => controls.toggleCrouch());
   bind('#tb-spray', () => spray.toggleMode()); // mode bombe de peinture

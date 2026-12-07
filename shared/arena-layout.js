@@ -110,6 +110,13 @@ export const MEDS = [[-36, 27], [36, -27], [-18, 16], [18, -16]];
 // Caisse du Gros Caillou : l'arme spéciale (minigun pour une vie), au pied
 // de Louis XIV — point chaud au centre de la carte
 export const CRATE = { x: 0, z: 6.5 };
+// DOMINATION : trois points à tenir (A ouest, B au nord de la statue, C est)
+export const DOM_POINTS = [[-46, 0], [0, -21], [46, 0]];
+export const DOM_R = 5;
+// GUNFIGHT 2c2 : arme imposée tirée au sort à chaque manche [id client, code]
+export const GF_POOL = [['ak', 1], ['m4', 12], ['m16', 11], ['famas', 13], ['mp5', 10], ['pompe', 3], ['kar98k', 14], ['akimbo', 6]];
+// Gunfight : les éliminés regardent la fin de la manche depuis les toits sud
+export const PERCH = { x: 0, y: 40.2, z: 64 };
 // Console de match et tableau des meilleurs (près du portail, au sud)
 export const CONSOLE = { x: 6.5, z: 38.5 };
 export const PORTAL = { x: 0, z: ARENA.D / 2 - 12 };

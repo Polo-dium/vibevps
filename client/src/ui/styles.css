@@ -1598,7 +1598,7 @@ body.aircraft-touch-mode #hud-compass { display: none; }
 .cls-col h3 { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.7; margin: 0 0 6px; }
 .cls-col button { display: block; width: 100%; text-align: left; margin: 0 0 5px; padding: 7px 10px; }
 .cls-col button small { display: block; font-size: 11px; opacity: 0.7; font-weight: 400; }
-.cls-col button.on { outline: 2px solid #1fd6b4; background: rgba(31, 214, 180, 0.16); }
+.cls-col button.on { outline: 2px solid #1fd6b4; background: rgba(31, 214, 180, 0.22); color: #eafff9; }
 .cls-col button:disabled { opacity: 0.3; }
 #cls-close { margin-top: 10px; }
 body.diag-open #arena-radar { top: 196px; }
@@ -1754,3 +1754,41 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
   color: #9fe8c8; text-shadow: 0 1px 3px #000; pointer-events: none;
 }
 #mount-tag.hidden { display: none; }
+
+/* --- ARÈNE « CoD » (07/12/2026) : classe étendue, marquages, étourdissante, fin de manche --- */
+.cls-h { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.7; margin: 14px 0 6px; }
+.cls-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cls-row button, .cls-tier button { flex: 1 1 150px; text-align: left; padding: 7px 10px; }
+.cls-row button small, .cls-tier button small { display: block; font-size: 11px; opacity: 0.7; font-weight: 400; }
+.cls-row button.on, .cls-tier button.on { outline: 2px solid #1fd6b4; background: rgba(31, 214, 180, 0.22); color: #eafff9; }
+.cls-row button:disabled { opacity: 0.38; }
+.cls-streaks { display: flex; flex-direction: column; gap: 6px; }
+.cls-tier { display: flex; gap: 6px; align-items: stretch; }
+.cls-tier i { font-style: normal; font: 700 18px var(--hud-font, inherit); color: #f0b648; width: 26px; display: flex; align-items: center; justify-content: center; }
+.cls-smith { border-top: 1px solid rgba(238, 241, 238, 0.1); padding-top: 8px; margin-top: 6px; }
+.cls-smith h4 { margin: 0 0 6px; font-size: 14px; }
+.cls-smith h4 small { font-weight: 400; opacity: 0.6; font-size: 11px; margin-left: 6px; }
+.cls-row.camos { margin-top: 6px; }
+.cls-row button.camo { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.cls-row button.camo small { display: inline; }
+.cls-row .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid rgba(255,255,255,0.4); }
+
+#flash-overlay { position: fixed; inset: 0; background: #fffdf4; pointer-events: none; z-index: 60; display: none; opacity: 0; }
+#optic-dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+  background: #ff2a3a; box-shadow: 0 0 6px 2px rgba(255, 40, 60, 0.7); pointer-events: none; z-index: 30; display: none; }
+#optic-dot.on { display: block; }
+#arena-pings { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+#arena-pings .ping { position: absolute; left: 0; top: 0; margin: -14px 0 0 -40px; width: 80px; text-align: center;
+  font: 700 10px var(--hud-font, inherit); letter-spacing: 2px; color: #ffd257; text-shadow: 0 1px 3px #000; }
+#arena-pings .ping i { display: block; width: 14px; height: 14px; margin: 0 auto 2px; transform: rotate(45deg);
+  border: 2px solid currentColor; background: rgba(255, 210, 87, 0.25); }
+#arena-pings .ping small { display: block; font-size: 9px; opacity: 0.85; letter-spacing: 1px; }
+#arena-pings .ping.enemy { color: #ff5a4d; }
+#arena-pings .ping.enemy i { background: rgba(255, 90, 77, 0.3); }
+.arena-awards { display: flex; gap: 12px; justify-content: center; margin: 4px 0 12px; flex-wrap: wrap; }
+.arena-awards div { background: rgba(240, 182, 72, 0.08); border: 1px solid rgba(240, 182, 72, 0.35); padding: 6px 14px; min-width: 150px; text-align: center; }
+.arena-awards small { display: block; font-size: 9px; letter-spacing: 2px; color: var(--hud-dim); }
+.arena-awards b { display: block; font-size: 16px; color: #f0b648; letter-spacing: 1px; }
+.arena-awards span { font-size: 11px; opacity: 0.8; }
+.arena-tables tr.out td { opacity: 0.45; text-decoration: line-through; }
+#touch-ui.armed-mode.arena-mode #tb-ping { display: block; }

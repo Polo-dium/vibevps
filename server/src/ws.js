@@ -139,6 +139,10 @@ export function setupWs(httpServer) {
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
         me.cr = msg.cr ? 1 : 0; // accroupi (optionnel)
+        // atouts visibles des autres (bits : 1 = pied léger, 2 = fantôme) et
+        // penché (−1..1 → −10..10), champs optionnels
+        me.pk = Math.min(7, Math.max(0, Math.floor(Number(msg.pk) || 0)));
+        me.ln = Math.min(10, Math.max(-10, Math.round(Number(msg.ln) || 0)));
         me.wpn = Math.min(30, Math.max(0, Math.floor(Number(msg.wpn) || 0)));
         me.dirty = true;
         return;
@@ -154,7 +158,8 @@ export function setupWs(httpServer) {
         if ([...a, ...b].some((v) => !Number.isFinite(v) || Math.abs(v) > 2000)) return;
         me.lastShotAt = now;
         const aircraft = me.veh === 2 && msg.aircraft ? 1 : 0;
-        broadcast({ t: 'shot', id, a, b, aircraft }, id);
+        // `s` : tir silencieux (silencieux monté : pas de point rouge au radar)
+        broadcast({ t: 'shot', id, a, b, aircraft, s: msg.s ? 1 : undefined }, id);
         return;
       }
 
@@ -404,6 +409,16 @@ export function setupWs(httpServer) {
         return;
       }
 
+      // Classe de l'arène (atout, séries choisies) et marquage d'équipe
+      if (msg.t === 'akit') {
+        arena.setKit(id, msg);
+        return;
+      }
+      if (msg.t === 'ping') {
+        arena.ping(id, msg, Date.now());
+        return;
+      }
+
       // Console de match de l'arène (mode, bots, difficulté, enchaînement)
       if (msg.t === 'arenaCfg') {
         arena.configure(id, msg, Date.now());
@@ -568,6 +583,8 @@ export function setupWs(httpServer) {
         entry.vjet ?? 0,
         entry.wpn ?? 0, // arme en main (les vieux clients l'ignorent)
         entry.cr ?? 0, // accroupi (les vieux clients l'ignorent)
+        entry.pk ?? 0, // atouts (pied léger, fantôme)
+        entry.ln ?? 0, // penché
       ]);
     }
     // Arène : simulation des bots au même rythme, états joints au même message

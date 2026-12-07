@@ -16,11 +16,17 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
   const clouds = [];        // { group, born }
   const strikes = [];       // { ring, at, p }
   const inv = { f: 0, s: 0, armor: 0 };
+  // ÉQUIPEMENT choisi dans la classe : mortelle (grenade 'f' ou semtex 'x')
+  // et tactique (fumigène 's' ou étourdissante 'l')
+  const kit = { lt: 'f', tc: 's' };
+  const ICON = { f: '💣', x: '🧲', s: '💨', l: '⚡' };
 
   const geo = new THREE.SphereGeometry(0.075, 10, 8);
   const mats = {
     f: new THREE.MeshLambertMaterial({ color: 0x3f4a2c }),
     s: new THREE.MeshLambertMaterial({ color: 0xb9bdc2 }),
+    x: new THREE.MeshLambertMaterial({ color: 0xd0702a, emissive: 0x401000 }),
+    l: new THREE.MeshLambertMaterial({ color: 0x2a3550 }),
   };
   const puffTex = (() => {
     const c = document.createElement('canvas');
@@ -46,19 +52,21 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     hud.classList.toggle('hidden', !ctx.inHiFi);
     hud.innerHTML =
       (inv.armor > 0 ? `<span class="armor">🛡 ${inv.armor}</span>` : '') +
-      `<span class="${inv.f ? '' : 'empty'}">💣 ${inv.f}</span><span class="${inv.s ? '' : 'empty'}">💨 ${inv.s}</span>`;
-    for (const [id, n] of [['tb-nade', inv.f], ['tb-smoke', inv.s]]) {
+      `<span class="${inv.f ? '' : 'empty'}">${ICON[kit.lt]} ${inv.f}</span><span class="${inv.s ? '' : 'empty'}">${ICON[kit.tc]} ${inv.s}</span>`;
+    for (const [id, n, k] of [['tb-nade', inv.f, kit.lt], ['tb-smoke', inv.s, kit.tc]]) {
       const b = document.getElementById(id);
-      if (b) { b.dataset.n = n; b.classList.toggle('empty', !n); }
+      if (b) { b.dataset.n = n; b.classList.toggle('empty', !n); b.textContent = ICON[k]; }
     }
   }
   net.on('nadeInv', (msg) => { inv.f = msg.f; inv.s = msg.s; inv.armor = msg.armor ?? 0; renderHud(); });
 
   // --- Lancer -------------------------------------------------------------------
   const _d = new THREE.Vector3();
-  function throwNade(k) {
-    if (!ctx.inHiFi || state.overlayOpen || state.killcam) return;
-    if (!(k === 's' ? inv.s : inv.f)) { ui.toast(k === 's' ? '💨 Plus de fumigène (un par vie).' : '💣 Plus de grenade (deux par vie).'); return; }
+  function throwNade(slot) {
+    if (!ctx.inHiFi || state.overlayOpen || state.killcam || state.arenaOut) return;
+    const tactical = slot === 's';
+    const k = tactical ? kit.tc : kit.lt;
+    if (!(tactical ? inv.s : inv.f)) { ui.toast(tactical ? `${ICON[k]} Plus d'équipement tactique (un par vie).` : `${ICON[k]} Plus d'équipement mortel (deux par vie).`); return; }
     camera.getWorldDirection(_d);
     net.send({ t: 'nade', k, d: [_d.x, _d.y, _d.z].map((v) => Math.round(v * 1000) / 1000) });
   }
@@ -71,7 +79,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     ctx.scene.add(mesh);
     flying.set(msg.id, {
       mesh,
-      n: { x: msg.p[0] - OX, y: msg.p[1], z: msg.p[2], vx: msg.v[0], vy: msg.v[1], vz: msg.v[2] },
+      n: { x: msg.p[0] - OX, y: msg.p[1], z: msg.p[2], vx: msg.v[0], vy: msg.v[1], vz: msg.v[2], stick: msg.k === 'x' },
       until: performance.now() + ((NADE.fuse[msg.k] ?? 2.3) + 1.2) * 1000,
     });
   });
@@ -156,7 +164,13 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     const fl = flying.get(msg.id);
     if (fl) { ctx.scene.remove(fl.mesh); flying.delete(msg.id); }
     if (!ctx.inHiFi) return;
-    if (msg.k === 's') {
+    if (msg.k === 'l') {
+      // Étourdissante : éclair blanc, petit claquement (l'éblouissement des
+      // joueurs pris dans la ligne de vue arrive par le message `flash`)
+      addPart(sprite(0xffffff, true), msg.p[0], msg.p[1] + 0.4, msg.p[2], 0.35, 'flash', { s0: 2, s1: 11, op: 1 });
+      const d = camera.position.distanceTo(new THREE.Vector3(...msg.p));
+      if (d < 60) audio.explosion();
+    } else if (msg.k === 's') {
       // Fumigène : une dizaine de bouffées qui gonflent puis se dissipent
       const group = new THREE.Group();
       for (let i = 0; i < 10; i++) {
@@ -226,5 +240,27 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     }
   });
 
-  return { throwNade, get inv() { return inv; } };
+  // ÉBLOUI par une étourdissante : écran blanc qui s'efface, oreilles qui sifflent
+  const flashEl = document.createElement('div');
+  flashEl.id = 'flash-overlay';
+  document.body.appendChild(flashEl);
+  let flashUntil = 0, flashLen = 1;
+  net.on('flash', (msg) => {
+    if (!ctx.inHiFi) return;
+    const s = Math.max(0.2, Math.min(1, Number(msg.s) || 0.5));
+    flashLen = NADE.flashDur * 1000 * s;
+    flashUntil = performance.now() + flashLen;
+    audio.tinnitus?.(s);
+  });
+  ctx.updatables.push(() => {
+    const left = flashUntil - performance.now();
+    const o = left > 0 ? Math.min(1, (left / flashLen) * 1.6) : 0;
+    flashEl.style.opacity = o.toFixed(3);
+    flashEl.style.display = o > 0.01 ? 'block' : 'none';
+  });
+
+  return {
+    throwNade, get inv() { return inv; },
+    setKit(k) { if (['f', 'x'].includes(k?.lt)) kit.lt = k.lt; if (['s', 'l'].includes(k?.tc)) kit.tc = k.tc; renderHud(); },
+  };
 }

@@ -223,6 +223,28 @@ Object.assign(GRIPS, {
 });
 GRIPS.kar98ks = GRIPS.kar98k;
 
+// ARMURIER DE L'ARÈNE (07/12/2026) : accessoires débloqués aux éliminations
+// (world/arenaMatch.js), camouflages, atout « mains rapides ».
+//  optique : zoom ×1,15 à l'épaule + point rouge holographique (HUD)
+//  poignee : −28 % de recul       chargeur : +50 % de balles, rechargement +12 %
+//  silencieux : tir discret (pas de point rouge sur le radar adverse), −10 % portée
+export const ATTACHMENTS = {
+  optique: { nom: 'Optique point rouge', emoji: '🔴' },
+  poignee: { nom: 'Poignée avant', emoji: '✊' },
+  chargeur: { nom: 'Chargeur grande capacité', emoji: '📦' },
+  silencieux: { nom: 'Silencieux', emoji: '🤫' },
+};
+// armes qui acceptent les accessoires (fusils d'assaut, mitraillette, pompe)
+export const GUNSMITH_IDS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'akimbo'];
+const SILENCEABLE = new Set(['ak', 'm4', 'm16', 'famas', 'mp5']);
+export const CAMOS = {
+  kaki: { nom: 'Kaki Croix-Rousse', color: 0x8f9a6a },
+  gnafron: { nom: 'Rouge Gnafron', color: 0xc24a3a },
+  neon: { nom: 'Néon Arcade', color: 0x3a4a5a, emissive: 0x18c8e0 },
+  or: { nom: 'Gone d’or', color: 0xe6b04a, metal: true },
+};
+let KIT = { perk: null, att: {}, camo: {} };
+
 export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
   onScope, onKick, surfaceAt, onBullet,
@@ -248,6 +270,63 @@ export function createWeapon(camera, scene, shootables, {
   modelFor('ak').visible = true;
   holder.userData.grips = GRIPS.ak; // l'AK de départ n'appelle pas select()
   holder.userData.reloadKind = 'mag';
+
+  // Caractéristiques EFFECTIVES de l'arme en main (accessoires, atout)
+  const attOf = (id) => (GUNSMITH_IDS.includes(id) ? KIT.att?.[id] ?? {} : {});
+  function effSpec(id) {
+    const base = WEAPONS[id];
+    const a = attOf(id);
+    const out = { ...base };
+    if (a.chargeur && base.mag && !base.melee && !base.roundReload) {
+      out.mag = Math.round(base.mag * 1.5);
+      if (base.magSide) out.magSide = Math.round(base.magSide * 1.5);
+      out.reload = base.reload * 1.12;
+    }
+    if (a.silencieux && SILENCEABLE.has(id)) out.range = base.range * 0.9;
+    if (KIT.perk === 'mains') {
+      out.reload = out.reload * 0.7;
+      if (out.roundReload) out.roundReload *= 0.7;
+    }
+    return out;
+  }
+  const sil = () => Boolean(attOf(curId).silencieux && SILENCEABLE.has(curId));
+  // Silencieux (tube mat au bout du canon) et camouflage sur le modèle
+  const silGeo = new THREE.CylinderGeometry(0.021, 0.021, 0.17, 14);
+  silGeo.rotateX(Math.PI / 2);
+  const silMat = new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.55, roughness: 0.55 });
+  let silMesh = null;
+  function dressModel(id) {
+    const m = models[id];
+    if (!m) return;
+    // silencieux : un seul tube, porté par le porte-arme (même repère que l'éclair)
+    if (!silMesh) {
+      silMesh = new THREE.Mesh(silGeo, silMat);
+      silMesh.position.set(FLASH_HOME.x, FLASH_HOME.y, FLASH_HOME.z - 0.06);
+      holder.add(silMesh);
+    }
+    if (id === curId) silMesh.visible = sil();
+    const camo = CAMOS[KIT.camo?.[id]] ?? null;
+    if ((m.userData.camoKey ?? null) === (KIT.camo?.[id] ?? null)) return;
+    m.userData.camoKey = KIT.camo?.[id] ?? null;
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      o.material = mats.map((mat) => {
+        const orig = mat.userData.camoOrig ?? mat;
+        if (!camo || orig.transparent || !orig.color || orig.isMeshBasicMaterial || orig.userData.sharp) return orig;
+        const c = orig.clone();
+        c.userData = { ...orig.userData, camoOrig: orig };
+        // la teinte REMPLACE la couleur (bois et acier compris) ; la patine
+        // cuite en couleurs de sommets et les textures restent dessous
+        c.color.set(camo.color).multiplyScalar(camo.metal ? 1.25 : 1.1);
+        if (c.map && !camo.metal) c.color.multiplyScalar(1.3);
+        if (camo.metal && c.isMeshStandardMaterial) { c.metalness = 1; c.roughness = Math.min(c.roughness, 0.3); }
+        if (camo.emissive && c.emissive) { c.emissive = new THREE.Color(camo.emissive); c.emissiveIntensity = 0.35; }
+        return c;
+      });
+      if (o.material.length === 1) o.material = o.material[0];
+    });
+  }
 
   const raycaster = new THREE.Raycaster();
   raycaster.far = spec.range;
@@ -613,14 +692,16 @@ export function createWeapon(camera, scene, shootables, {
     setAiming(false);
     modelFor(curId).visible = false;
     curId = id;
-    spec = WEAPONS[id];
+    spec = effSpec(id);
     modelFor(id).visible = true;
+    dressModel(id);
     ammo = spec.mag;
     scopeZoom = (spec.scope ?? [6, 12])[0];
     refillAkimbo();
     reloading = 0;
     cooldown = 0;
     flash.position.copy(FLASH_HOME);
+    if (sil()) flash.position.z -= 0.17; // bouche du silencieux
     // Akimbo : chaque main sur SON pistolet (arms.js lit ces prises à la
     // place de ses prises fusil par défaut).
     holder.userData.grips = GRIPS[id] ?? null;
@@ -684,7 +765,7 @@ export function createWeapon(camera, scene, shootables, {
       // pareil d'une rafale à l'autre, donc ça se compense à la main. Un
       // quart seulement est tiré au hasard.
       // (arme APPUYÉE : le support encaisse 60 % du recul)
-      const k = hd.kick * (1 - 0.35 * ads) * (moveState.crouched ? 0.75 : 1) * (IS_TOUCH ? 0.45 : 1) * (1 - 0.6 * mountT);
+      const k = hd.kick * (1 - 0.35 * ads) * (moveState.crouched ? 0.75 : 1) * (IS_TOUCH ? 0.45 : 1) * (1 - 0.6 * mountT) * (attOf(curId).poignee ? 0.72 : 1);
       const n = shotIdx++;
       const up = k * (n < 3 ? 1.3 : 0.82) * (0.92 + Math.random() * 0.16);
       const rh = hd.rh ?? 0.5;
@@ -738,10 +819,10 @@ export function createWeapon(camera, scene, shootables, {
     }
     flash.material.opacity = 1;
     flash.rotation.z = Math.random() * Math.PI * 2;
-    flash.scale.setScalar((0.75 + Math.random() * 0.5) * (spec.pellets || spec.sniper || spec.headKill ? 1.5 : 1) * (1 - 0.3 * ads));
+    flash.scale.setScalar((0.75 + Math.random() * 0.5) * (spec.pellets || spec.sniper || spec.headKill ? 1.5 : 1) * (1 - 0.3 * ads) * (sil() ? 0.35 : 1));
     if (spec.rocket) audio.rocket();
     else if (spec.pellets) audio.shotgun();
-    else if (!audio.shotOf?.(curId)) audio.gunshot();
+    else if (!audio.shotOf?.(curId, sil() ? 0.38 : 1)) audio.gunshot();
     if (curId === 'kar98k' || curId === 'kar98ks') boltT = 1; // manœuvre du verrou après chaque coup
     if (!spec.rocket) spawnShell();
     onAmmoChange(ammo, false, spec);
@@ -791,7 +872,7 @@ export function createWeapon(camera, scene, shootables, {
       if (spec.rocket) fireRocket(muzzle, end, rocketImpact);
       else spawnTracer(muzzle.toArray(), end.toArray());
     }
-    onShot?.(muzzle.toArray(), mainEnd.toArray());
+    onShot?.(muzzle.toArray(), mainEnd.toArray(), sil());
     heat = Math.min(1, heat + (spec.fire < 0.2 ? 0.2 : 0.5));
 
     if (ammo <= 0) {
@@ -824,7 +905,7 @@ export function createWeapon(camera, scene, shootables, {
     if (adsLin !== adsTarget) {
       // mise à l'épaule en `adsT` secondes (propre à l'arme), départ et
       // arrivée adoucis ; on la quitte un peu plus vite qu'on n'y vient
-      const rate = dt / ((hd?.adsT ?? 0.25) * (adsTarget ? 1 : 0.8) * (IS_TOUCH ? 0.8 : 1));
+      const rate = dt / ((hd?.adsT ?? 0.25) * (adsTarget ? 1 : 0.8) * (IS_TOUCH ? 0.8 : 1) * (KIT.perk === 'mains' ? 0.75 : 1));
       adsLin = adsTarget ? Math.min(1, adsLin + rate) : Math.max(0, adsLin - rate);
       ads = adsLin * adsLin * (3 - 2 * adsLin);
     }
@@ -849,7 +930,7 @@ export function createWeapon(camera, scene, shootables, {
       ? Math.min(1, mountT + dt / 0.16)
       : Math.max(0, mountT - dt / 0.12);
     // Champ : zoom de la visée, léger élargissement en sprint tactique
-    const zoomNow = (1 + ((hd?.ads ?? 1) - 1) * ads) * (1 - 0.06 * tacT * tacT * (3 - 2 * tacT));
+    const zoomNow = (1 + ((hd?.ads ?? 1) * (attOf(curId).optique ? 1.15 : 1) - 1) * ads) * (1 - 0.06 * tacT * tacT * (3 - 2 * tacT));
     if (zoomNow !== lastZoom) {
       lastZoom = zoomNow;
       if (!aiming) { camera.zoom = zoomNow; camera.updateProjectionMatrix(); }
@@ -1194,6 +1275,17 @@ export function createWeapon(camera, scene, shootables, {
     get sprintPose() { return sprintT; },
     get tacPose() { return tacT; },
     get adsAmount() { return ads; },
+    // ARMURIER : accessoires / camouflages / atout (appliqué tout de suite à l'arme en main)
+    setKit(kit) {
+      KIT = { perk: kit?.perk ?? null, att: kit?.att ?? {}, camo: kit?.camo ?? {} };
+      spec = effSpec(curId);
+      ammo = Math.min(ammo, spec.mag);
+      refillAkimbo();
+      for (const id of Object.keys(models)) dressModel(id);
+      onAmmoChange(ammo, reloading > 0, spec);
+    },
+    get optic() { return Boolean(attOf(curId).optique) && !spec.melee; },
+    get silenced() { return sil(); },
     get mounted() { return mountT > 0.5; },
     get headKill() { return Boolean(spec.headKill); }, // une balle dans la tête suffit
     // Le porte-arme lui-même : les bras (arms.js) lisent sa position/rotation

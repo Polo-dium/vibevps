@@ -109,6 +109,44 @@ export const audio = {
     if (!ctx) return;
     noise(0.07, { freq: 320 + Math.random() * 180, gain: 0.07 + 0.09 * intensity });
   },
+  // PAS D'UN AUTRE COMBATTANT, spatialisés (07/12/2026) : `vol` 0..1 (déjà
+  // atténué par la distance), `pan` −1 (gauche) … 1 (droite), `behind` 0..1
+  // (derrière soi : plus sourd — on sait d'où ça vient, devant ou derrière).
+  // Deux couches : talon (bruit grave) + frottement de semelle (aigu bref).
+  stepAt(vol, pan = 0, behind = 0, metal = false) {
+    if (!ctx || vol < 0.01) return;
+    const t = ctx.currentTime;
+    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    if (out.pan) out.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(master);
+    const layer = (dur, type, freq, gain, at = 0) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.playbackRate.value = 0.8 + Math.random() * 0.4;
+      const f = ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = freq * (1 - 0.55 * behind); f.Q.value = 0.9;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gain * vol, t + at);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + at + dur);
+      src.connect(f).connect(g).connect(out);
+      src.start(t + at, Math.random() * 0.5);
+      src.stop(t + at + dur + 0.03);
+    };
+    layer(0.09, 'lowpass', 260 + Math.random() * 80, 0.55);
+    layer(0.05, 'bandpass', metal ? 3200 : 1700 + Math.random() * 500, metal ? 0.3 : 0.22, 0.012);
+  },
+  // ÉTOURDISSANTE : sifflement d'oreille qui s'éteint (force 0..1)
+  tinnitus(s = 1) {
+    if (!ctx) return;
+    tone(3900, 2.4 * s + 0.4, { type: 'sine', gain: 0.06 * s });
+    noise(0.25, { type: 'lowpass', freq: 500, gain: 0.35 * s });
+  },
+  // Marquage d'équipe : petit « bip » à deux notes
+  ping(enemy = false) {
+    if (!ctx) return;
+    tone(enemy ? 1480 : 1180, 0.07, { type: 'triangle', gain: 0.09 });
+    tone(enemy ? 1975 : 1570, 0.09, { type: 'triangle', gain: 0.08, at: 0.075 });
+  },
 
   // VOIX DES ARMES de l'arène : chaque arme a son claquement (aigu sec),
   // son corps (grave) et sa queue (résonance). true = son joué.

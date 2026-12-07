@@ -18,7 +18,8 @@ export const ACTIONS = [
   ]],
   ['Combat', [
     ['Digit1', 'Sortir / ranger l\'arme'], ['Digit2', 'Arme suivante'], ['KeyR', 'Recharger'],
-    ['KeyQ', 'Grenade (arène)'], ['KeyZ', 'Fumigène (arène)'], ['KeyK', 'Classe d\'armes (arène)'],
+    ['KeyQ', 'Équipement mortel (arène)'], ['KeyZ', 'Équipement tactique (arène)'], ['KeyK', 'Classe d\'armes (arène)'],
+    ['KeyH', 'Marquer un ennemi / un endroit (arène)'],
     ['Tab', 'Tableau des scores (arène)'],
   ]],
   ['Ville', [

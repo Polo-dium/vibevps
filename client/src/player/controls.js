@@ -88,6 +88,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // bouton BAS en tactile) — on se relève, l'accroupi ne reprend qu'au
   // relâchement de la touche. Tirer et viser NE l'annulent PAS.
   let crouchTouchWas = false, noCrouchUntilRelease = false;
+  // SE PENCHER (07/12/2026) : à l'épaule, collé à un angle de mur, l'œil
+  // sort de 38 cm du côté libre et la caméra s'incline (main.js `findPeek`
+  // → setLean). −1 = à gauche, 1 = à droite. Relayé aux autres (`ln`).
+  let leanTarget = 0, lean = 0;
+  // PLONGEON (façon MW) : glissade / accroupi EN L'AIR pendant une course →
+  // on plonge en avant, on touche le sol en glissade allongée
+  let diving = false;
   const slideDir = new THREE.Vector3();
   let slideCrouch = 0; // abaissement de caméra lissé
   // ACCROUPI : Maj maintenue (ou bouton BAS en tactile). Corps plus bas
@@ -150,6 +157,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       return;
     }
     // aimFriction < 1 quand le réticule frôle une cible (voir weapon.js)
+    if (dx || dy) state.lookAt = performance.now(); // (aide à la visée « rotation »)
     const k = 0.0023 * (state.aimFriction ?? 1);
     yaw -= dx * k;
     pitch -= dy * k;
@@ -615,6 +623,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Touche de GLISSADE dédiée (Alt gauche par défaut, reconfigurable —
     // clavier ou bouton latéral de la souris) : glisse dès qu'on court, sans
     // passer par l'accroupi.
+    const slideKeyRaw = active && keys.has('AltLeft');
+    if (!onGround && active && !diving && !vehicle && !flying && airTime > 0.06 &&
+        ((slideKeyRaw && !slideWas) || (shiftKey && !crouchWas)) && Math.hypot(vel.x, vel.z) > MOVE_SPEED * 0.8) {
+      diving = true;
+      const hsp = Math.hypot(vel.x, vel.z);
+      const boost = Math.min(MOVE_SPEED * 1.75, hsp * 1.3) / hsp;
+      vel.x *= boost; vel.z *= boost;
+      vel.y = Math.min(vel.y, 1.5);
+      state.diveAt = performance.now();
+    }
     const slideKey = active && onGround && keys.has('AltLeft');
     const slideNow = slideKey && !slideWas;
     slideWas = slideKey;
@@ -694,8 +712,15 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     if (!onGround) {
       airTime += dt;
     } else {
+      // Plongeon : on touche le sol en glissade allongée, quoi qu'on pousse
+      if (!wasGrounded && diving) {
+        diving = false;
+        slide = SLIDE_TIME * 1.25;
+        slideDir.set(vel.x, 0, vel.z).normalize();
+        tacCharge = TAC_MAX;
+        landDip = 0.2;
       // Atterrissage d'un vrai saut, ZQSD encore vers l'avant → glissade
-      if (!wasGrounded && airTime > 0.22 && fwd > 0.4 &&
+      } else if (!wasGrounded && airTime > 0.22 && fwd > 0.4 &&
           Math.hypot(vel.x, vel.z) > 6) {
         slide = SLIDE_TIME;
         slideDir.set(vel.x, 0, vel.z).normalize();
@@ -741,15 +766,26 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     const s1 = Math.sin(bobPhase);
     const up = (Math.abs(s1) - 0.6) * 0.05 * bobAmt - landDip;
     const side = s1 * 0.022 * bobAmt;
-    camera.position.set(pos.x + Math.cos(yaw) * side, eyeY + up, pos.z - Math.sin(yaw) * side);
+    lean += (leanTarget - lean) * (1 - Math.exp(-10 * dt));
+    if (Math.abs(lean) < 1e-3 && !leanTarget) lean = 0;
+    const lx = side + lean * 0.38;
+    camera.position.set(pos.x + Math.cos(yaw) * lx, eyeY + up - Math.abs(lean) * 0.05, pos.z - Math.sin(yaw) * lx);
     camera.rotation.order = 'YXZ';
     // (state.viewRoll : petit roulis de la caméra à chaque coup de feu, weapon.js)
-    camera.rotation.set(pitch, yaw, -s1 * 0.006 * bobAmt + (state.viewRoll ?? 0));
+    camera.rotation.set(pitch, yaw, -s1 * 0.006 * bobAmt + (state.viewRoll ?? 0) - lean * 0.14);
   }
 
   return {
     update,
     addLook,
+    // AIDE À LA VISÉE « rotation » (main.js) : petit pas de visée vers la cible
+    nudgeLook(dYaw, dPitch) {
+      yaw += dYaw;
+      pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch + dPitch));
+    },
+    setLean(v) { leanTarget = vehicle || flying ? 0 : Math.max(-1, Math.min(1, v)); },
+    get lean() { return lean; },
+    get diving() { return diving; },
     get position() { return pos; },
     get yaw() { return yaw; },
     isMoving() { return Math.hypot(vel.x, vel.z) > 0.5; },
@@ -883,6 +919,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (ry !== undefined) yaw = ry;
       skydive = false;
       parachute = false;
+      diving = false; slide = 0; leanTarget = 0; lean = 0;
     },
     netState() {
       const s = {
@@ -891,6 +928,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         m: this.isMoving() ? 1 : 0,
       };
       if (crouched && !vehicle && !flying) s.cr = 1; // accroupi (champ optionnel)
+      if (Math.abs(lean) > 0.05) s.ln = Math.round(lean * 10); // penché (champ optionnel)
+      if (state.perkBits) s.pk = state.perkBits; // atouts visibles des autres (arène)
       // Au volant : les autres joueurs voient la voiture (champs optionnels,
       // ignorés par les anciens clients/serveurs). 2 = avion.
       if (vehicle && !vehicle.remoteControl) {
