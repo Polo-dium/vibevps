@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { WEAPONS, WEAPON_IDS, ATTACHMENTS, CAMOS, GUNSMITH_IDS } from '../player/weapon.js';
+import { createContracts, GOLD_BONUS } from './contracts.js';
 import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS, DOM_R } from '../../../shared/arena-layout.js';
 
 // MATCHS DE L'ARÈNE — côté client. Le serveur (server/src/arena.js) simule
@@ -80,6 +81,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       <div id="arena-sub"></div>
     </div>
     <canvas id="arena-radar" width="264" height="264"></canvas>
+    <div id="arena-contracts"></div>
     <div id="arena-feed"></div>
     <div id="arena-banner" class="hidden"></div>
     <div id="arena-board" class="hidden"></div>`;
@@ -283,6 +285,36 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   let goldKarSession = (() => { try { return sessionStorage.getItem('lyon_goldkar') === '1'; } catch { return false; } })();
   const goldInfo = (id) => ({ n: Math.min(killsWith(id), CAMO_UNLOCK.or), need: CAMO_UNLOCK.or, claimed: goldClaimed.has(id) });
   const refreshRack = () => ctx.arenaFob?.rackProgress?.(goldInfo);
+  // Éliminations comptées pour une arme (1 par élimination, GOLD_BONUS par
+  // contrat du jour rempli) → déblocages d'accessoires, de camos et de l'or
+  function addKills(wid, k = 1) {
+    if (!wid || !WEAPONS[wid]) return;
+    const prev = killsWith(wid), n = (wkills[wid] = prev + k);
+    try { localStorage.setItem('lyon_wk', JSON.stringify(wkills)); } catch { /* plein */ }
+    const smith = GUNSMITH_IDS.includes(wid);
+    const crossed = (need) => prev < need && n >= need;
+    for (const [a, need] of Object.entries(ATT_UNLOCK)) {
+      if (smith && crossed(need)) ui.toast(`🔓 ${WEAPONS[wid].nom} : ${ATTACHMENTS[a].emoji} ${ATTACHMENTS[a].nom} débloqué (menu CLASSE)`);
+    }
+    for (const [c, need] of Object.entries(CAMO_UNLOCK)) {
+      if (!crossed(need)) continue;
+      if (c === 'or') {
+        banner(`<small>${esc(WEAPONS[wid].nom)} · ${need} éliminations</small>🏆 L’or est à toi<small>va le chercher au mur d’armes du poste avancé</small>`, 3200);
+        audio?.reward?.();
+      } else if (smith) ui.toast(`🎨 ${WEAPONS[wid].nom} : camouflage « ${CAMOS[c].nom} » débloqué`);
+    }
+    refreshRack();
+  }
+  // CONTRATS DU JOUR (world/contracts.js) : encart sous le radar
+  const contracts = createContracts({ nom: (id) => WEAPONS[id]?.nom ?? id });
+  const contractsEl = root.querySelector('#arena-contracts');
+  function renderContracts() {
+    const zomb = snap?.mode === 'zombie';
+    contractsEl.classList.toggle('hidden', zomb);
+    if (zomb) return;
+    contractsEl.innerHTML = '<b>📜 Contrats du jour</b>' + contracts.list().map((c) =>
+      `<div class="${c.done ? 'done' : ''}"><i>${c.done ? '✓' : c.icon}</i>${esc(c.label)}<em>${c.p}/${c.n}</em></div>`).join('');
+  }
   function claimGold(id) {
     if (goldClaimed.has(id) || killsWith(id) < CAMO_UNLOCK.or) return false;
     goldClaimed.add(id);
@@ -404,6 +436,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     const pending = classPick.join() !== classActive.join();
     classEl.innerHTML = `<div class="panel cls-panel"><h2>Ta classe</h2>
       <p class="cls-note">${pending ? '⏳ Changement pris en compte à ta <b>prochaine mort</b>.' : 'Armes, atout, équipement et séries : appliqués à ta prochaine apparition.'}</p>
+      <h3 class="cls-h">📜 Contrats du jour <small>(+${GOLD_BONUS} élim. vers l’or chacun)</small></h3>
+      <div class="cls-contracts">${contracts.list().map((c) => `<div class="${c.done ? 'done' : ''}">${c.done ? '✅' : c.icon} ${esc(c.label)} <b>${c.p}/${c.n}</b></div>`).join('')}</div>
       <div class="cls-cols">${col(0, 'Arme principale')}${col(1, 'Arme secondaire')}</div>
       <h3 class="cls-h">Atout</h3><div class="cls-row">${perks}</div>
       <h3 class="cls-h">Équipement</h3><div class="cls-row">${lethal}${tact}</div>
@@ -1076,6 +1110,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     renderHud();
     renderBoard();
     if (first && msg.st === 'play') { classActive = [...classPick]; applyKit(); applyLoadout(); } // nouvelle manche : nouvelle classe
+    if (first) renderContracts(); // (cachés en zombies)
     if (first && msg.st === 'play' && ctx.inHiFi) {
       banner(`<small>${esc(MODE_GOALS[msg.mode])}</small>${esc(MODE_LABELS[msg.mode])}<small>${msg.mode === 'zombie' ? 'jusqu’au dernier gone debout' : `premier à ${msg.lim}`}</small>`, 3200);
       audio?.announce?.(MODE_LABELS[msg.mode]);
@@ -1097,6 +1132,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       // POINTS sous le réticule (pour le plaisir : le score reste le nombre d'éliminations)
       const hs = ctx.lastHit?.id === msg.v && ctx.lastHit.headshot && performance.now() - ctx.lastHit.at < 700;
       const vp = remotes.getPos(msg.v);
+      const far = Boolean(vp && Math.hypot(vp.x - controls.position.x, vp.z - controls.position.z) > 45);
+      const revenge = msg.v === lastKiller;
       if (snap?.mode === 'zombie') {
         // zombies : les vrais points du serveur (60, doublés sous Double gratin)
         const x2 = (snap.zw?.x2 ?? 0) > 0 ? 2 : 1;
@@ -1114,22 +1151,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       // ARMURIER : élimination comptée pour l'arme en main → déblocages
       // (toutes les armes comptent : chacune peut passer en or)
       const wid = WEAPON_IDS[(msg.w ?? 0) - 1];
-      if (wid && WEAPONS[wid]) {
-        const n = (wkills[wid] = killsWith(wid) + 1);
-        try { localStorage.setItem('lyon_wk', JSON.stringify(wkills)); } catch { /* plein */ }
-        const smith = GUNSMITH_IDS.includes(wid);
-        for (const [k, need] of Object.entries(ATT_UNLOCK)) {
-          if (smith && n === need) ui.toast(`🔓 ${WEAPONS[wid].nom} : ${ATTACHMENTS[k].emoji} ${ATTACHMENTS[k].nom} débloqué (menu CLASSE)`);
-        }
-        for (const [k, need] of Object.entries(CAMO_UNLOCK)) {
-          if (n !== need) continue;
-          if (k === 'or') {
-            banner(`<small>${esc(WEAPONS[wid].nom)} · ${need} éliminations</small>🏆 L’or est à toi<small>va le chercher au mur d’armes du poste avancé</small>`, 3200);
-            audio?.reward?.();
-          } else if (smith) ui.toast(`🎨 ${WEAPONS[wid].nom} : camouflage « ${CAMOS[k].nom} » débloqué`);
-        }
-        refreshRack();
-      }
+      addKills(wid);
       // MULTI-ÉLIMINATIONS : chaque élimination à moins de 4 s de la précédente
       const now = performance.now();
       multiN = now - multiAt < 4000 ? multiN + 1 : 1;
@@ -1139,6 +1161,20 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         banner(`<small>${multiN} éliminations en 4 s</small>${multi[0]}<small>${multi[1]}</small>`, 1800);
         audio?.announce?.(multi[0].replace(/[^\p{L}\s'!-]/gu, '').trim());
       }
+      // CONTRATS DU JOUR
+      const filled = contracts.record({
+        wid, code: msg.w, hs, far, revenge, multi: multiN,
+        air: controls.diving || !controls.onGround || controls.sliding,
+      });
+      filled.forEach((c, i) => {
+        const w = c.w ?? (WEAPONS[classActive[0]] ? classActive[0] : 'ak');
+        setTimeout(() => {
+          banner(`<small>contrat du jour rempli</small>📜 ${esc(c.label)}<small>+${GOLD_BONUS} élim. vers l’or : ${esc(WEAPONS[w]?.nom ?? w)}</small>`, 2800);
+          audio?.reward?.();
+          addKills(w, GOLD_BONUS);
+        }, (multi ? 1900 : 0) + i * 3000);
+      });
+      renderContracts();
       // Doigt d'honneur : le MÊME adversaire deux fois d'affilée, ou deux fois
       // en moins de 45 s (avec 5 bots, retomber sur le même juste après
       // était trop rare : Polo ne l'a jamais vu en jeu)
@@ -1256,6 +1292,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         classActive = [...classPick]; // en entrant, la classe choisie est en main tout de suite
         applyKit();
         refreshRack();
+        renderContracts();
         modeEl.textContent = 'Arène de Bellecour';
         scoreEl.textContent = '';
         subEl.textContent = 'la partie démarre…';

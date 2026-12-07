@@ -1603,6 +1603,24 @@ body.aircraft-touch-mode #hud-compass { display: none; }
 #cls-close { margin-top: 10px; }
 body.diag-open #arena-radar { top: 196px; }
 @media (max-height: 520px) { #arena-radar { width: 96px; height: 96px; top: 74px; } }
+/* Contrats du jour (arenaMatch.js) : sous le radar, discrets */
+#arena-contracts {
+  position: absolute; left: calc(14px + env(safe-area-inset-left)); top: 232px; width: 214px;
+  font: 500 10px var(--hud-font); letter-spacing: 0.4px; color: var(--hud-dim); pointer-events: none;
+  background: rgba(8, 12, 16, 0.38); border-left: 2px solid rgba(226, 194, 90, 0.7); padding: 4px 7px;
+}
+#arena-contracts.hidden { display: none; }
+#arena-contracts b { display: block; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #e2c25a; margin-bottom: 2px; }
+#arena-contracts div { display: flex; gap: 5px; line-height: 1.45; }
+#arena-contracts i { font-style: normal; width: 14px; text-align: center; }
+#arena-contracts em { font-style: normal; margin-left: auto; color: #eef1ee; }
+#arena-contracts div.done { opacity: 0.55; text-decoration: line-through; }
+body.diag-open #arena-contracts { top: 336px; }
+@media (max-height: 520px) { #arena-contracts { top: 176px; width: 170px; font-size: 9px; } }
+.cls-contracts { display: grid; gap: 4px; margin-bottom: 10px; font-size: 13px; }
+.cls-contracts div { padding: 5px 9px; background: rgba(226, 194, 90, 0.1); border-left: 3px solid #e2c25a; }
+.cls-contracts div.done { opacity: 0.55; }
+.cls-contracts b { float: right; }
 #arena-feed {
   position: absolute; right: 16px; top: 34%;
   display: flex; flex-direction: column; align-items: flex-end; gap: 4px;

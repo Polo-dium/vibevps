@@ -582,6 +582,16 @@ npm start          # serveur de prod (sert client/dist)
     cartouche tenue dans la main gauche (`heldRound` / `heldShell`).
     `audio.reload(durée)` cale ses bruits sur ces phases. Banc d'essai :
     `globalThis.__reloadT = 0.2` fige le geste (null pour rendre la main).
+    CANON QUI CHAUFFE (07/12/2026) : `player/barrelHeat.js` — `barrelT`
+    (weapon.js) monte à chaque tir (+0,018 à +0,1 selon la cadence), retombe
+    de 0,1/s ; au-delà de 0,38 un manchon additif rougit la bouche (position
+    relevée sur le modèle : `muzzleOf`, sommets les plus en avant), et quand
+    on lâche la détente des volutes montent (UN nuage de 32 points en
+    ShaderMaterial). Pas sur armes blanches, akimbo, bazooka, ni silencieux.
+    `globalThis.__barrelT = 0.9` impose la chauffe (banc d'essai).
+    REFLET SUR L'OR : `goldSheen` (weapon.js) ajoute au camo `or` (métal) un
+    éclat émissif qui balaie l'arme toutes les ~5 s (`GOLD_T`, coordonnées
+    du modèle, patch `gunGraze` d'origine conservé).
     Montre tactique au poignet gauche (cadran `DIAL`). Multi-éliminations
     (arenaMatch.js, < 4 s) : doublé de gone, triplé lyonnais, quadruplette,
     mâchon complet (bandeau + annonce). Banc d'essai : `state.pointerLocked =
@@ -663,7 +673,16 @@ npm start          # serveur de prod (sert client/dist)
     E → `match.claimGold(id)` (`lyon_gold`, camo `or` posé dans `lyon_kit` ;
     le camo or du menu reste verrouillé tant qu'il n'est pas récupéré).
     7 points d'interaction (un par colonne) ; table et établi s'effacent
-    quand on vise le mur. MORTIER : carte de tir
+    quand on vise le mur.
+    CONTRATS DU JOUR (07/12/2026) : `world/contracts.js` — 3 contrats tirés
+    au sort par jour UTC (mêmes pour tous, aucun réseau) : toujours « N élim.
+    au <arme> », + 2 parmi tête, +45 m, saut/glissade, lame, grenade/fût,
+    doublé, vengeance. Suivis côté client (`lyon_contrats`), encart sous le
+    radar (`#arena-contracts`, caché en zombies) et en tête du menu de
+    classe ; un contrat rempli = +`GOLD_BONUS` (10) élim. vers l'or de son
+    arme (sinon l'arme principale) via `addKills` (arenaMatch.js, qui gère
+    aussi les seuils franchis). À ne pas confondre avec les « Défis du jour »
+    du serveur (`daily.js` : tag, PvP, arcade, XP et série). MORTIER : carte de tir
     (canvas, alliés + ennemis repérés `match.isRevealed`), message `mortar`
     `{ i: camp, p: [x, z] }` → serveur `fireMortar` (à 3,4 m du tube, son
     camp seulement sauf mêlée/zombies, ≥ 12 m, rechargement 25 s / 15 s

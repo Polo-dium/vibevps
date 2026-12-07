@@ -6,6 +6,7 @@ import { audio } from '../audio.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { createImpacts } from '../render/impacts.js';
 import { magHand, magState, MAG_DROP } from './reloadPath.js';
+import { createBarrelHeat } from './barrelHeat.js';
 
 const RELOAD_TIME = 1.6;
 const TRACER_SPEED = 260; // m/s (visuel)
@@ -246,6 +247,32 @@ export const CAMOS = {
 };
 let KIT = { perk: null, att: {}, camo: {} };
 
+// REFLET QUI COURT SUR L'OR (07/12/2026) : un éclat chaud balaie l'arme
+// de la crosse vers la bouche toutes les ~5 s (terme émissif ajouté au
+// shader, en coordonnées du modèle ; l'heure est partagée par toutes les
+// armes en or). Le patch d'origine (`gunGraze` de patina) est conservé.
+const GOLD_T = { value: 0 };
+function goldSheen(mat, orig) {
+  const base = orig.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    base?.call(orig, shader, renderer);
+    shader.uniforms.uGoldT = GOLD_T;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGoldP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGoldP = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGoldP;\nuniform float uGoldT;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          float gs = -vGoldP.z + vGoldP.y * 0.7;          // le long de l'arme, un peu en biais
+          float gx = mod(uGoldT * 0.5, 2.6) - 0.55;        // passage, puis pause
+          float gb = clamp((gs - gx) / 0.035, -6.0, 6.0);  // (borné : pas de NaN dans le bloom)
+          totalEmissiveRadiance += vec3(1.0, 0.8, 0.42) * exp(-gb * gb) * 0.55;
+        }`);
+  };
+  mat.customProgramCacheKey = () => `${orig.customProgramCacheKey?.() ?? ''}|gunGold`;
+}
+
 export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
   onScope, onKick, surfaceAt, onBullet,
@@ -323,6 +350,7 @@ export function createWeapon(camera, scene, shootables, {
         c.color.set(camo.color).multiplyScalar(camo.metal ? 1.25 : 1.1);
         if (c.map && !camo.metal) c.color.multiplyScalar(1.3);
         if (camo.metal && c.isMeshStandardMaterial) { c.metalness = 1; c.roughness = Math.min(c.roughness, 0.3); }
+        if (camo.metal) goldSheen(c, orig);
         if (camo.emissive && c.emissive) { c.emissive = new THREE.Color(camo.emissive); c.emissiveIntensity = 0.35; }
         return c;
       });
@@ -411,6 +439,13 @@ export function createWeapon(camera, scene, shootables, {
       }
     }
   }
+
+  // CANON QUI CHAUFFE (barrelHeat.js) : `barrelT` monte à chaque tir,
+  // retombe seul ; le bout du canon rougit puis fume quand on lâche
+  const heatFx = createBarrelHeat(scene);
+  let barrelT = 0;
+  const heats = (id) => !WEAPONS[id]?.melee && !WEAPONS[id]?.akimbo && !WEAPONS[id]?.dual && !WEAPONS[id]?.rocket;
+  heatFx.attach(models.ak); // (l'AK de départ n'appelle pas select())
 
   const raycaster = new THREE.Raycaster();
   raycaster.far = spec.range;
@@ -794,6 +829,8 @@ export function createWeapon(camera, scene, shootables, {
     holder.userData.reloadKind = RELOAD_KIND[id] ?? null; // geste de la main gauche (arms.js)
     holder.userData.magPath = magPathOf(id); // chargeur modélisé : il sort vraiment du puits
     magPrevT = -1;
+    barrelT *= 0.3; // (l'arme qu'on sort est plus froide)
+    heatFx.attach(heats(id) ? models[id] : null);
     toggle(true);
     drawT = 1; // changement d'arme : la nouvelle sort du bas de l'écran
     cooldown = Math.max(cooldown, 0.22);
@@ -961,6 +998,7 @@ export function createWeapon(camera, scene, shootables, {
     }
     onShot?.(muzzle.toArray(), mainEnd.toArray(), sil());
     heat = Math.min(1, heat + (spec.fire < 0.2 ? 0.2 : 0.5));
+    barrelT = Math.min(1, barrelT + (spec.fire < 0.06 ? 0.018 : spec.fire < 0.2 ? 0.03 : 0.1));
 
     if (ammo <= 0) {
       // balle par balle : la durée dépend de ce qui manque
@@ -1117,6 +1155,10 @@ export function createWeapon(camera, scene, shootables, {
     }
 
     impacts.update(dt);
+    // canon : refroidit (~10 s pour retomber), rougit, fume quand on a lâché
+    barrelT = globalThis.__barrelT ?? Math.max(0, barrelT - dt * 0.1); // (?debug : chauffe imposée)
+    heatFx.update(dt, state.weaponEquipped && !sil() ? barrelT : 0, sinceShot > 0.15, camera);
+    GOLD_T.value = performance.now() / 1000;
     // Fumée et explosions (fondu par échelle : matériaux partagés)
     for (let i = particles.length - 1; i >= 0; i--) {
       const s = particles[i];
