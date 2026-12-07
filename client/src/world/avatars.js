@@ -36,6 +36,11 @@ const PLAYER_CAST = ['military_male_02', 'military_male_04', 'military_female_01
 export function avatarFor(pseudo) {
   let h = 0;
   for (const ch of String(pseudo)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  // les ZOMBIES de l'arène (« 🧟 Nom ») : des passants en civil, pas des soldats
+  if (String(pseudo).startsWith('🧟')) {
+    const civ = [...CROWD.m.slice(0, 4), ...CROWD.f.slice(0, 3)];
+    return civ[h % civ.length];
+  }
   return PLAYER_CAST[h % PLAYER_CAST.length];
 }
 
@@ -201,7 +206,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       act.run.timeScale = Math.max(0.8, Math.min(1.7, v / 3.8));
     } else if (v > 0.3) {
       to(act.walk, 0.25);
-      if (act.walk) act.walk.timeScale = Math.max(0.6, Math.min(2.0, v / 1.35));
+      // (zombie : foulée traînante, plus lente que la vitesse réelle)
+      if (act.walk) act.walk.timeScale = Math.max(0.6, Math.min(2.0, v / 1.35)) * (zombie ? 0.72 : 1);
     } else to(talking ? act.talk : act.idle);
     // Loin du joueur, l'animation ralentit sa cadence : une image sur trois
     // au-delà de 30 m, une sur huit au-delà de 70 m (le temps écoulé est
@@ -454,6 +460,126 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     flipProp.position.set(_a.x, _a.y + 0.05, _a.z);
     flipProp.visible = flipT > 0 && up > 0.5;
   }
+  // MORT-VIVANT (mode zombies de l'arène) : peau verdâtre et vêtements
+  // délavés, crasse et taches de sang (patch du shader des matériaux de
+  // l'instance, piloté par un uniform : aucune recompilation au passage),
+  // yeux luisants, bras tendus en avant (marcheurs) ou griffes basses qui
+  // battent (coureurs), tronc voûté, tête penchée, coup de griffe.
+  let zombie = false, zSwipe = 0, zLast = performance.now(), zPhase = Math.random() * 10, zRun = false;
+  const zU = { value: 0 };
+  let zPatched = false, zEyes = null;
+  const zBones = { spine: bone('Bip01_Spine1') ?? bone('Bip01_Spine'), head: bone('Bip01_Head') };
+  function patchZombie() {
+    if (zPatched) return;
+    zPatched = true;
+    for (const mesh of meshes) {
+      mesh.geometry.computeBoundingBox();
+      const bb = mesh.geometry.boundingBox;
+      const k = 1.8 / Math.max(1e-3, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+      for (const m of [].concat(mesh.material)) {
+        const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+        m.onBeforeCompile = (sh, r) => {
+          prev?.call(m, sh, r);
+          sh.uniforms.uZombie = zU;
+          sh.uniforms.uZs = { value: k };
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uZs;\nvarying vec3 vZp;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZp = position * uZs;');
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>
+              uniform float uZombie;
+              varying vec3 vZp;
+              float zh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+              // bruit de valeur lissé (taches aux bords doux, pas des pavés)
+              float zn3(vec3 p) {
+                vec3 i = floor(p), f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(mix(zh(i), zh(i + vec3(1, 0, 0)), f.x), mix(zh(i + vec3(0, 1, 0)), zh(i + vec3(1, 1, 0)), f.x), f.y),
+                           mix(mix(zh(i + vec3(0, 0, 1)), zh(i + vec3(1, 0, 1)), f.x), mix(zh(i + vec3(0, 1, 1)), zh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+              }`)
+            .replace('#include <map_fragment>', `#include <map_fragment>
+              if (uZombie > 0.5) {
+                vec3 zc = diffuseColor.rgb;
+                float zl = dot(zc, vec3(0.299, 0.587, 0.114));
+                // peau = tons chauds (rouge > vert > bleu) : vert-de-gris cadavérique
+                float zskin = smoothstep(0.02, 0.09, zc.r - zc.b) * smoothstep(0.01, 0.06, zc.r - zc.g) * step(zl, 0.8);
+                vec3 zdead = vec3(0.33, 0.42, 0.27) * (0.5 + 1.1 * zl);
+                vec3 zgrim = mix(vec3(zl) * vec3(0.74, 0.76, 0.68), zc * 0.55, 0.35);
+                zc = mix(zgrim, zdead, zskin);
+                float zn = zn3(vZp * 6.0) * 0.6 + zn3(vZp * 17.0) * 0.4;
+                zc *= 0.68 + 0.4 * zn; // crasse
+                // sang séché : grandes taches aux bords irréguliers, plus sombres au centre
+                float zb = zn3(vZp * 4.5 + 3.7) * 0.7 + zn3(vZp * 13.0) * 0.3;
+                float zbl = smoothstep(0.6, 0.68, zb);
+                zc = mix(zc, mix(vec3(0.3, 0.035, 0.02), vec3(0.14, 0.01, 0.01), smoothstep(0.68, 0.8, zb)), zbl * 0.9);
+                diffuseColor.rgb = zc;
+              }`);
+        };
+        m.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|zombie`;
+        m.needsUpdate = true;
+      }
+    }
+  }
+  const _ez = new THREE.Vector3();
+  function poseZombie() {
+    if (!zombie || !canPose || rag.on) { if (zEyes) zEyes.visible = false; return; }
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - zLast) / 1000);
+    zLast = now;
+    zPhase += dt * (zRun ? 9 : 3);
+    group.getWorldQuaternion(_qg);
+    const s = Math.sin(zPhase), c = Math.cos(zPhase * 0.7);
+    // voûté, tête lourde penchée sur l'épaule
+    if (zBones.spine) turnBone(zBones.spine, 1, 0, 0, zRun ? -0.42 : -0.26);
+    if (zBones.head) { turnBone(zBones.head, 0, 0, 1, 0.38 + 0.1 * s); turnBone(zBones.head, 1, 0, 0, -0.22); }
+    if (zRun) {
+      aimBone(arm.r[0], arm.r[1], 0.2, -0.5 + 0.35 * s, -0.8);
+      aimBone(arm.r[1], arm.r[2], 0.06, -0.15 + 0.3 * s, -1);
+      aimBone(arm.l[0], arm.l[1], -0.2, -0.5 - 0.35 * s, -0.8);
+      aimBone(arm.l[1], arm.l[2], -0.06, -0.15 - 0.3 * s, -1);
+    } else {
+      aimBone(arm.r[0], arm.r[1], 0.16 + 0.06 * s, -0.1 + 0.07 * c, -1);
+      aimBone(arm.r[1], arm.r[2], 0.04, -0.04 + 0.1 * s, -1);
+      aimBone(arm.l[0], arm.l[1], -0.16 + 0.06 * c, -0.06 - 0.07 * s, -1);
+      aimBone(arm.l[1], arm.l[2], -0.04, 0.03 - 0.1 * c, -1);
+    }
+    if (zSwipe > 0) {
+      // coup de griffe : le bras droit monte, puis s'abat en diagonale
+      zSwipe = Math.max(0, zSwipe - dt);
+      const t = 1 - zSwipe / 0.5;
+      const up = t < 0.4 ? t / 0.4 : 1 - (t - 0.4) / 0.6;
+      aimBone(arm.r[0], arm.r[1], 0.35 - 0.5 * (1 - up), -0.6 + 1.3 * up, -0.7);
+      aimBone(arm.r[1], arm.r[2], 0.1 - 0.4 * (1 - up), -0.3 + 1.1 * up, -0.9);
+    }
+    // yeux luisants (deux points additifs devant la tête)
+    if (!zEyes) {
+      zEyes = new THREE.Group();
+      for (const sx of [-1, 1]) {
+        const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: eyeTex(), color: 0xffa11a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        e.scale.setScalar(0.07);
+        e.position.x = sx * 0.034;
+        e.userData.noShadow = true;
+        zEyes.add(e);
+      }
+      group.add(zEyes);
+    }
+    if (zBones.head) {
+      zBones.head.updateWorldMatrix(true, false);
+      zBones.head.getWorldPosition(_ez);
+      group.worldToLocal(_ez);
+      zEyes.position.set(_ez.x + 0.03, _ez.y + 0.075, _ez.z - 0.095);
+    }
+    zEyes.visible = model.visible;
+  }
+  // Rotation d'un os autour d'un axe exprimé dans le repère du groupe
+  function turnBone(b, ax, ay, az, ang) {
+    b.updateWorldMatrix(true, false);
+    _d.set(ax, ay, az).applyQuaternion(_qg);
+    _q.setFromAxisAngle(_d, ang);
+    b.getWorldQuaternion(_qw).premultiply(_q);
+    b.parent.getWorldQuaternion(_qp).invert();
+    b.quaternion.copy(_qp.multiply(_qw));
+  }
   const animate0 = animate;
   const emi = new THREE.Color(0);
   const red = new THREE.Color(0xffffff);
@@ -495,7 +621,20 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     },
     kickShot() { kick = 1; },
     model, bone,
-    animateArmed(phase, speed) { animate0(phase, speed); poseArmed(); poseFlip(); },
+    animateArmed(phase, speed) {
+      animate0(phase, speed);
+      if (zombie) { zRun = speed / 2.6 > 2.7; poseZombie(); return; }
+      poseArmed(); poseFlip();
+    },
+    setZombie(on) {
+      on = Boolean(on);
+      if (on === zombie) return;
+      zombie = on;
+      if (on) patchZombie();
+      zU.value = on ? 1 : 0;
+      if (!on && zEyes) zEyes.visible = false;
+    },
+    zombieSwipe() { zSwipe = 0.5; },
     // doigt d'honneur (1,7 s) : vu par tous les joueurs, voir remotes.js
     flipOff() { if (canPose) { flipT = 1.7; flipLast = performance.now(); } },
     group,
@@ -515,6 +654,21 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     clearTint() { for (const m of tintable) m.color.setHex(0xffffff); },
     isAvatar: true,
   };
+}
+
+let _eyeTex = null;
+function eyeTex() {
+  if (_eyeTex) return _eyeTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,220,1)');
+  grad.addColorStop(0.3, 'rgba(255,200,80,0.9)');
+  grad.addColorStop(1, 'rgba(255,120,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
+  _eyeTex = new THREE.CanvasTexture(c);
+  return _eyeTex;
 }
 
 // Avatars activés ? Pas au palier Bas (téléphones modestes) ni sans WebGL2

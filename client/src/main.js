@@ -47,6 +47,8 @@ import { createKillcam } from './world/killcam.js';
 import { createSelfBody } from './world/selfBody.js';
 import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
+import { createFobUi } from './world/fobUi.js';
+import { createZombies } from './world/zombies.js';
 import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
@@ -1614,6 +1616,9 @@ async function boot() {
   const nades = createNades(ctx, { net, camera, controls, fx: weapon.fx, audio, ui });
   ctx.setNadeKit = (k) => nades.setKit(k); // équipement choisi dans la classe (arenaMatch.js)
   ctx.throwNade = (k) => nades.throwNade(k);
+  // Postes avancés (console, classe, Kar98k doré, mortier, échelles) et mode zombies
+  createFobUi(ctx, { net, ui, controls, match: arenaMatch, remotes, audio, getMyId: () => myNetId });
+  createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, getMyId: () => myNetId });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;
     if (e.code === 'KeyQ') nades.throwNade('f');
@@ -2408,6 +2413,8 @@ async function boot() {
     const p = controls.position;
     let best = null, bestDist = Infinity;
     for (const it of ctx.interactables) {
+      // (options : `y0`/`y1` = étage où l'objet est à portée, `when()` = actif ?)
+      if ((it.y0 != null && p.y < it.y0) || (it.y1 != null && p.y > it.y1) || (it.when && !it.when())) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z);
       if (d < it.r && d < bestDist) {
         best = it;

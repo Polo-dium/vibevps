@@ -10,6 +10,7 @@ import { roadShaderPatch } from '../render/road.js';
 import { enhanceScene } from '../render/enhance.js';
 import { detail } from '../render/detail.js';
 import { dressArenaNeon } from './arenaNeon.js';
+import { buildFobs } from './arenaFob.js';
 import {
   ARENA, CANS, CRATES, WALKS, STAIRS, WALK_W, WALK_T, STEP_D, STEP_H, STEP_W, JERSEYS, HAZARDS, BARRELS, PALLETS, CONES, FORKLIFTS, MASTS, TREES,
   CONSOLE, FUTS, FUT, arenaBoxes,
@@ -774,6 +775,9 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     canMesh.material.roughness = 0.7;
     canMesh.material.envMapIntensity = 0.9;
   }
+
+  // Postes de combat avancés des deux camps (world/arenaFob.js)
+  buildFobs(ctx, group);
 
   // Nuit néon : tubes, faisceaux, brume, braises (world/arenaNeon.js)
   dressArenaNeon(ctx, group, { runs, halfW, halfD });

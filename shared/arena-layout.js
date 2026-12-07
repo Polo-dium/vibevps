@@ -84,8 +84,8 @@ export const TREES = (() => {
 // Bases et drapeaux (équipe 0 = rouge à l'ouest, 1 = bleue à l'est)
 export const BASES = [{ x: -70, z: 0 }, { x: 70, z: 0 }];
 export const TEAM_SPAWNS = [
-  [[-72, -12], [-72, 12], [-66, 14], [-70, -22], [-68, 26], [-74, 4]],
-  [[72, 12], [72, -12], [66, -14], [70, 22], [68, -26], [74, -4]],
+  [[-72, -12], [-72, 12], [-66, 14], [-70, -22], [-68, 26], [-77, 1.5]],
+  [[72, 12], [72, -12], [66, -14], [70, 22], [68, -26], [77, -1.5]],
 ];
 export const FFA_SPAWNS = [
   [-72, -24], [72, 24], [-72, 26], [72, -26], [0, 28], [0, -28], [-36, 27], [36, -27],
@@ -120,6 +120,36 @@ export const PERCH = { x: 0, y: 40.2, z: 64 };
 // Console de match et tableau des meilleurs (près du portail, au sud)
 export const CONSOLE = { x: 6.5, z: 38.5 };
 export const PORTAL = { x: 0, z: ARENA.D / 2 - 12 };
+
+// POSTES DE COMBAT AVANCÉS — un par camp, adossé à la façade derrière sa
+// base. Décrit pour le camp OUEST (équipe 0, rouge) ; celui de l'est est son
+// image par demi-tour autour du Roi : (x, z) → (−x, −z) — voir `fobXZ`.
+// Enceinte de bastions HESCO ouverte vers la place, filet de camouflage,
+// mur d'armes au fond, table de commandement (console de match), établi de
+// l'armurier (classe), tour de guet à échelle (Kar98k doré en haut) et
+// mortier dans son nid de sacs de sable.
+export const FOB = {
+  x0: -82.4, x1: -73.2, z0: -7.5, z1: 7.5, // enceinte (murs compris)
+  wallT: 1.0, wallH: 2.2, door: 3.2,      // épaisseur, hauteur, demi-entrée
+  rack: { x: -82.5, z0: -5.4, z1: 5.4 },  // mur d'armes (face à +x)
+  table: { x: -80.4, z: -4.2 },           // console de match
+  bench: { x: -80.4, z: 4.2 },            // armurier / classe
+  tower: { x: -79, z: -11.8, s: 3.4, h: 8, roof: 10.7 },
+  ladder: { x: -76.85, z: -11.8, w: 0.9 }, // pied de l'échelle, face est
+  mortar: { x: -78.6, z: 11.6, r: 1.7 },
+};
+export const fobXZ = (team, x, z) => (team ? [-x, -z] : [x, z]);
+// MODE ZOMBIES : portes barricadées des immeubles de la place — [x, z, nx,
+// nz] = seuil sur la façade et normale vers la place. Les zombies sortent de
+// la porte, arrachent les planches (ZPLANKS) puis entrent ; on recloue.
+export const ZDOORS = [
+  [-43.5, -58, 0, 1], [19.5, -58, 0, 1], [46.5, 58, 0, -1], [-25.5, 58, 0, -1],
+  [-83, -31, 1, 0], [-83, 31, 1, 0], [83, 31, -1, 0], [83, -31, -1, 0],
+];
+export const ZPLANKS = 6;
+export const ZBAR = 1.4; // la barricade est posée à 1,4 m devant la porte
+// Caisse mystère des zombies (au pied du Roi, à la place de celle du Gros Caillou)
+export const ZBOX = { x: 0, z: 6.5, cost: 950 };
 
 // Tous les obstacles pleins, en boîtes alignées sur les axes (repère local)
 export function arenaBoxes() {
@@ -175,6 +205,40 @@ export function arenaBoxes() {
   add(-4.3, 4.3, -3.3, 3.3, 0.5, 1.0);
   add(-3.95, 3.95, -2.95, 2.95, 1.0, 4.3);
   add(-2.6, 2.6, -0.9, 0.9, 4.3, 8.6);
+  // Postes de combat avancés (les deux camps)
+  for (const t of [0, 1]) {
+    const box = (xa, xb, za, zb, y0, y1, metal = false) => {
+      const [ax, az] = fobXZ(t, xa, za), [bx, bz] = fobXZ(t, xb, zb);
+      add(Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz), y0, y1);
+      if (metal) out[out.length - 1].metal = true;
+    };
+    const F = FOB, H = F.wallH;
+    box(F.x0, F.x1, F.z0, F.z0 + F.wallT, 0, H);          // mur nord
+    box(F.x0, F.x1, F.z1 - F.wallT, F.z1, 0, H);          // mur sud
+    box(F.x1 - F.wallT, F.x1, F.z0 + F.wallT, -F.door, 0, H); // front, de part et d'autre de l'entrée
+    box(F.x1 - F.wallT, F.x1, F.door, F.z1 - F.wallT, 0, H);
+    box(F.rack.x - 0.4, F.rack.x + 0.15, F.rack.z0, F.rack.z1, 0, 2.9); // mur d'armes
+    box(F.table.x - 0.45, F.table.x + 0.45, F.table.z - 0.9, F.table.z + 0.9, 0, 0.82);
+    box(F.bench.x - 0.45, F.bench.x + 0.45, F.bench.z - 0.9, F.bench.z + 0.9, 0, 0.82);
+    // tour de guet : 4 pieds, plancher, garde-corps (ouvert côté échelle), toit
+    const T = F.tower, h = T.s / 2;
+    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      box(T.x + sx * h - 0.16, T.x + sx * h + 0.16, T.z + sz * h - 0.16, T.z + sz * h + 0.16, 0, T.roof, true);
+    }
+    box(T.x - h, T.x + h, T.z - h, T.z + h, T.h - 0.25, T.h, true);
+    box(T.x - h, T.x + h, T.z - h, T.z - h + 0.35, T.h, T.h + 1.05);
+    box(T.x - h, T.x + h, T.z + h - 0.35, T.z + h, T.h, T.h + 1.05);
+    box(T.x - h, T.x - h + 0.35, T.z - h, T.z + h, T.h, T.h + 1.05);
+    box(T.x + h - 0.35, T.x + h, T.z - h, F.ladder.z - 0.6, T.h, T.h + 1.05);
+    box(T.x + h - 0.35, T.x + h, F.ladder.z + 0.6, T.z + h, T.h, T.h + 1.05);
+    box(T.x - h - 0.3, T.x + h + 0.3, T.z - h - 0.3, T.z + h + 0.3, T.roof, T.roof + 0.15, true);
+    // nid du mortier : sacs de sable en fer à cheval, ouvert vers la place
+    const M = F.mortar;
+    box(M.x - M.r - 0.4, M.x + M.r * 0.4, M.z - M.r - 0.4, M.z - M.r + 0.2, 0, 0.75);
+    box(M.x - M.r - 0.4, M.x + M.r * 0.4, M.z + M.r - 0.2, M.z + M.r + 0.4, 0, 0.75);
+    box(M.x - M.r - 0.4, M.x - M.r + 0.2, M.z - M.r + 0.2, M.z + M.r - 0.2, 0, 0.75);
+    box(M.x - 0.3, M.x + 0.3, M.z - 0.3, M.z + 0.3, 0, 0.9, true); // le tube et sa plaque
+  }
   // Console de match
   add(CONSOLE.x - 0.45, CONSOLE.x + 0.45, CONSOLE.z - 0.3, CONSOLE.z + 0.3, 0, 1.5);
   return out;

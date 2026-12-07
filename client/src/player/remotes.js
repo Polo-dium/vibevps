@@ -97,6 +97,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     scene.add(g);
     r.human = av;
     if (r.team >= 0) av.setBand(TEAM_COLORS[r.team].getHex());
+    if (r.zombie) av.setZombie?.(true);
     r.glow = -1; // lueur (nuit, équipe) à reposer sur les nouveaux matériaux
   }
 
@@ -123,6 +124,17 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       r.teamMark.visible = team >= 0;
       if (team >= 0) r.teamMark.material.color.copy(TEAM_COLORS[team]);
     }
+  }
+  // MODE ZOMBIES (arène) : ce bot est un mort-vivant — avatar retouché
+  // (avatars.js `setZombie`), ou teinte verdâtre pour l'humain sculpté
+  const ZOMBIE_TINT = 0x7e9a68;
+  function setZombie(id, on) {
+    const r = remotes.get(id);
+    if (!r || Boolean(r.zombie) === Boolean(on)) return;
+    r.zombie = Boolean(on);
+    r.nextGroan = performance.now() / 1000 + 1 + Math.random() * 4;
+    if (r.human.isAvatar) r.human.setZombie?.(r.zombie);
+    else if (r.zombie) r.human.shirtMat.color.setHex(ZOMBIE_TINT); else r.human.clearTint();
   }
   function resetTeams() {
     for (const id of remotes.keys()) setTeam(id, -1, false);
@@ -197,7 +209,16 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     r.muzzleUntil = performance.now() / 1000 + 0.06;
     r.human.kickShot?.(); // secousse de recul dans les bras
   }
-  net.on('shot', (msg) => { if (!msg.melee) muzzleFlash(msg.id); });
+  net.on('shot', (msg) => {
+    if (!msg.melee) { muzzleFlash(msg.id); return; }
+    // coup de griffe d'un zombie : le bras s'abat, râle de près
+    const r = remotes.get(msg.id);
+    if (r?.zombie) {
+      r.human.zombieSwipe?.();
+      const lp = getListenerPos?.(), gp = r.human.group.position;
+      if (lp && Math.hypot(gp.x - lp.x, gp.z - lp.z) < 10) audio.zombieGroan?.(0.9, 0, 4);
+    }
+  });
 
   net.on('hello', (msg) => {
     for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry);
@@ -262,7 +283,20 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       }
       if (r.flashUntil && nowSec > r.flashUntil) {
         r.human.clearTint();
+        if (r.zombie && !r.human.isAvatar) r.human.shirtMat.color.setHex(ZOMBIE_TINT);
         r.flashUntil = 0;
+      }
+      // grognements des zombies (spatialisés, toutes les 3 à 8 s)
+      if (r.zombie && nowSec > (r.nextGroan ?? 0) && !((r.deadUntil ?? 0) > nowSec)) {
+        r.nextGroan = nowSec + 3 + Math.random() * 5;
+        const lp = getListenerPos?.(), gp = r.human.group.position;
+        if (lp && gp.y > -20) {
+          const dx = gp.x - lp.x, dz = gp.z - lp.z, d = Math.hypot(dx, dz);
+          if (d < 32) {
+            const yaw = getListenerYaw?.() ?? 0;
+            audio.zombieGroan?.(Math.pow(1 - d / 32, 1.5), (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / (d || 1) * 0.8, (r.name.length % 4));
+          }
+        }
       }
       if (r.bubbleUntil && nowSec > r.bubbleUntil) {
         r.bubble.visible = false;
@@ -486,6 +520,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   function getPos(id) { return remotes.get(id)?.human.group.position ?? null; }
   function getGroup(id) { return remotes.get(id)?.human.group ?? null; } // (killcam)
   function getHuman(id) { return remotes.get(id)?.human ?? null; } // (hook de debug : ragdoll)
+  function isZombie(id) { return Boolean(remotes.get(id)?.zombie); }
   function perksOf(id) { return remotes.get(id)?.perks ?? 0; }
   // arène : équipe relative posée par arenaMatch (0 = adversaire, 1 = allié)
   function isFoe(id) { const r = remotes.get(id); return Boolean(r) && r.team !== 1 && !((r.deadUntil ?? 0) > performance.now() / 1000); }
@@ -514,7 +549,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, fall, ids, keepDown };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, fall, ids, keepDown };
 }
 
 // Avion fantôme des pilotes distants (veh: 2), teinté à leur couleur

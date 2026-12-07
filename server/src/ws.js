@@ -418,6 +418,10 @@ export function setupWs(httpServer) {
         arena.ping(id, msg, Date.now());
         return;
       }
+      // Mortier d'un poste avancé, barricades et caisse mystère (zombies)
+      if (msg.t === 'mortar') { arena.mortar(id, msg, Date.now()); return; }
+      if (msg.t === 'zrep') { arena.zrep(id, msg, Date.now()); return; }
+      if (msg.t === 'zbox') { arena.zbox(id, Date.now()); return; }
 
       // Console de match de l'arène (mode, bots, difficulté, enchaînement)
       if (msg.t === 'arenaCfg') {

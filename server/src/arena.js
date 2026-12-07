@@ -1,4 +1,4 @@
-import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH } from '../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
@@ -16,7 +16,9 @@ import { NADE, stepNade } from '../../shared/arena-nade.js';
 // précision qui dépendent de la difficulté.
 
 const OX = ARENA.OFFSET;
-export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gunfight', 'course', 'sniper', 'couteau'];
+export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gunfight', 'course', 'sniper', 'couteau', 'zombie'];
+// (le mode zombies, coopératif, n'entre pas dans l'enchaînement automatique)
+const ROTATION = MODES.filter((m) => m !== 'zombie');
 const MODE_INFO = {
   ffa: { teams: false, dur: 240, lim: 20 },
   tdm: { teams: true, dur: 300, lim: 25 },
@@ -34,9 +36,13 @@ const MODE_INFO = {
   // GUNFIGHT 2c2 : sans réapparition, arme tirée au sort à chaque manche,
   // la première équipe à 6 manches gagne
   gunfight: { teams: true, dur: 720, lim: 6 },
+  // ZOMBIES : coopératif, les joueurs (équipe 0) contre des vagues de bots
+  // zombies (équipe 1) qui n'ont que leurs griffes. Pas de chrono : la
+  // partie s'arrête quand tous les joueurs sont tombés (sc[0] = vague atteinte)
+  zombie: { teams: true, dur: 3 * 3600, lim: 1e9 },
 };
 // Modes où l'élimination seule ne marque pas pour l'équipe
-const OBJECTIVE = new Set(['ctf', 'zone', 'confirme', 'domination', 'gunfight']);
+const OBJECTIVE = new Set(['ctf', 'zone', 'confirme', 'domination', 'gunfight', 'zombie']);
 // SÉRIES AU CHOIX (classe du joueur) : une par palier de 3, 5 et 7
 const STREAKS = [['drone', 'rosette'], ['frappe', 'drone2'], ['armure', 'minigun']];
 const GF_SUB_MS = 75000, GF_PAUSE_MS = 3500;
@@ -44,12 +50,14 @@ const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
 // (10 à 17 = armes de la 2e fournée ; grenade et quenelle hors de la plage des armes tenues)
-const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102 };
+const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106 };
 const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
 // Modes à arme imposée : ni grenades ni caisse du Gros Caillou
 const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
 // Pas de caisse du Gros Caillou non plus en gunfight (arme imposée, grenades permises)
-const noCrate = (mode) => imposed(mode) || mode === 'gunfight';
+const noCrate = (mode) => imposed(mode) || mode === 'gunfight' || mode === 'zombie';
+// Mortier du poste avancé : pas en modes à arme imposée ni en gunfight
+const noMortar = (mode) => imposed(mode) || mode === 'gunfight';
 
 // Difficulté : facile → réaliste
 const DIFFS = [
@@ -275,6 +283,7 @@ export function createArena({ players, broadcast, q }) {
     return c;
   }
   function smallerTeam(forHuman) {
+    if (round?.mode === 'zombie') return forHuman ? 0 : 1; // les vivants contre les zombies
     const h = teamCounts(true), t = teamCounts(false);
     if (forHuman && h[0] !== h[1]) return h[0] < h[1] ? 0 : 1;
     if (t[0] !== t[1]) return t[0] < t[1] ? 0 : 1;
@@ -288,13 +297,17 @@ export function createArena({ players, broadcast, q }) {
       return;
     }
     for (const p of parts.values()) p.team = -1;
+    if (round?.mode === 'zombie') {
+      for (const p of parts.values()) p.team = p.bot ? 1 : 0;
+      return;
+    }
     const hs = humans().sort((a, b) => (b.lastK ?? 0) - (a.lastK ?? 0) || Math.random() - 0.5);
     const first = Math.random() < 0.5 ? 0 : 1;
     hs.forEach((p, i) => { p.team = (i % 4 === 0 || i % 4 === 3) ? first : 1 - first; });
     for (const b of bots.values()) b.team = smallerTeam(false);
   }
   function rebalanceBots() {
-    if (!info().teams) return;
+    if (!info().teams || round?.mode === 'zombie') return;
     for (let guard = 0; guard < 12; guard++) {
       const t = teamCounts(false);
       if (Math.abs(t[0] - t[1]) < 2) break;
@@ -339,8 +352,18 @@ export function createArena({ players, broadcast, q }) {
 
   // --- Effectif : un joueur qui entre prend la place d'un bot ----------------
   function syncBots(now) {
+    const zmode = round?.mode === 'zombie';
+    // passage au mode zombies (ou retour) : les bots changent de nature
+    for (const b of [...bots.values()]) {
+      if (Boolean(b.zombie) === zmode) continue;
+      bots.delete(b.id);
+      parts.delete(b.id);
+      broadcast({ t: 'pleave', id: b.id });
+    }
     const total = round?.mode === 'gunfight' ? 4 : cfg.bots + 1;
-    const want = round ? Math.max(0, Math.min(10, total - humans().length)) : 0;
+    // zombies : une réserve fixe de corps recyclés (vivants en même temps),
+    // qui ne dépend pas du nombre de joueurs
+    const want = !round ? 0 : zmode ? Math.min(10, 6 + 2 * humans().length) : Math.max(0, Math.min(10, total - humans().length));
     while (bots.size > want) {
       const b = [...bots.values()].sort((a, c) => a.k - c.k)[0];
       dropFlagOf(b.id, now);
@@ -352,15 +375,15 @@ export function createArena({ players, broadcast, q }) {
       const used = new Set([...bots.values()].map((b) => b.base));
       const base = BOT_NAMES.find((n) => !used.has(n)) ?? `Gone ${botSeq}`;
       const b = {
-        id: `bot${(botSeq++).toString(36)}`, bot: true, base, name: `🤖 ${base}`,
+        id: `bot${(botSeq++).toString(36)}`, bot: true, base, name: zmode ? `🧟 ${base}` : `🤖 ${base}`,
         team: -1, k: 0, d: 0, caps: 0, x: 0, y: 0, z: 0, ry: 0, hp: 100, alive: true,
-        seed: Math.random(),
+        seed: Math.random(), zombie: zmode,
       };
       b.team = info().teams ? smallerTeam(false) : -1;
       bots.set(b.id, b);
       parts.set(b.id, b);
-      respawnBot(b, now);
-      broadcast({ t: 'pjoin', id: b.id, name: b.name, p: [b.x + OX, 0, b.z], ry: b.ry, bot: 1 });
+      if (zmode) { b.alive = false; b.respawnAt = Infinity; } else respawnBot(b, now);
+      broadcast({ t: 'pjoin', id: b.id, name: b.name, p: [b.x + OX, b.alive ? 0 : -60, b.z], ry: b.ry, bot: 1 });
     }
     rebalanceBots();
   }
@@ -381,8 +404,13 @@ export function createArena({ players, broadcast, q }) {
       dom: m === 'domination' ? DOM_POINTS.map(([x, z]) => { const [fx, fz] = freeNear(x, z); return { x: fx, z: fz, owner: -1, prog: 0 }; }) : null,
       domAcc: [0, 0],
       gf: m === 'gunfight' ? { sub: 0, w: GF_POOL[0], pauseUntil: 0, subEnd: 0 } : null,
+      // ZOMBIES : vague en cours, barricades, bonus au sol
+      zw: m === 'zombie' ? { n: 0, toSpawn: 0, pauseUntil: now + 7000, spawnAt: 0, hp: 70, x2: 0, insta: 0, lastPow: 0 } : null,
+      doors: m === 'zombie' ? ZDOORS.map(() => ({ planks: ZPLANKS })) : null,
+      pows: m === 'zombie' ? [] : null,
       lastKill: null, potg: null,
     };
+    mortarAt[0] = mortarAt[1] = 0;
     if (round.zone) moveZone(now);
     for (const p of parts.values()) {
       p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; p.out = false;
@@ -392,7 +420,9 @@ export function createArena({ players, broadcast, q }) {
     nades.length = smokes.length = pending.length = 0;
     dealTeams();
     syncBots(now);
-    for (const b of bots.values()) respawnBot(b, now);
+    for (const b of bots.values()) {
+      if (b.zombie) { b.alive = false; b.respawnAt = Infinity; b.target = null; } else respawnBot(b, now);
+    }
     for (const p of humans()) {
       const e = players.get(p.id);
       if (e) e.hp = 100;
@@ -518,12 +548,266 @@ export function createArena({ players, broadcast, q }) {
     }
   }
 
+  // --- ZOMBIES : vagues, barricades, bonus, caisse mystère ---------------------
+  // Les bots deviennent des zombies : ils sortent des portes des immeubles
+  // (ZDOORS), arrachent les planches de la barricade, puis foncent sur le
+  // vivant le plus proche et frappent au corps à corps. Une vague = un quota
+  // de zombies ; vague nettoyée → 9 s de répit, les tombés reviennent.
+  const ZDMG = [24, 30, 38, 45];      // dégâts d'un coup de griffe selon la difficulté
+  const ZSPD = [0.9, 1, 1.1, 1.2];
+  const POW_KINDS = ['max', 'insta', 'x2', 'bouchon', 'charpentier'];
+  let powSeq = 0;
+  const zmult = (now) => (now < round.zw.x2 ? 2 : 1);
+  const zpts = (p, n, now) => { if (p && !p.bot) p.pts = (p.pts ?? 0) + n * zmult(now); };
+  const doorOut = (i, k) => { const [x, z, nx, nz] = ZDOORS[i]; return [x + nx * k, z + nz * k]; };
+  function zSpawn(b, now) {
+    // une des trois portes les plus proches d'un vivant (au hasard)
+    const alive = humans().filter((p) => !p.out).map(posOf).filter(Boolean);
+    const order = ZDOORS.map((d, i) => {
+      let best = 1e9;
+      for (const q of alive) best = Math.min(best, Math.hypot(q.x - d[0], q.z - d[1]));
+      return [best, i];
+    }).sort((a, c) => a[0] - c[0]);
+    const i = order[Math.floor(Math.random() * Math.min(3, order.length))][1];
+    const [x, z] = doorOut(i, 0.4);
+    const n = round.zw.n;
+    // coureurs à partir de la 3e vague, de plus en plus nombreux
+    const runner = Math.random() < Math.min(0.85, Math.max(0, (n - 2) * 0.22));
+    Object.assign(b, {
+      x, z, y: 0, ry: yawTo(ZDOORS[i][2], ZDOORS[i][3]), hp: round.zw.hp, alive: true, path: null, target: null,
+      zs: 'door', door: i, nextFireAt: now + 900 + Math.random() * 600, repathAt: 0,
+      zspd: (runner ? 4.3 + Math.min(0.9, n * 0.05) : 1.35 + Math.random() * 0.45) * ZSPD[cfg.diff],
+      shieldUntil: 0, stunUntil: 0,
+    });
+  }
+  function startWave(now) {
+    const zw = round.zw;
+    zw.pauseUntil = 0;
+    zw.n++;
+    round.sc[0] = zw.n;
+    const hn = Math.max(1, humans().length);
+    zw.toSpawn = 4 + zw.n * 3 + (hn - 1) * (2 + zw.n);
+    zw.hp = Math.min(1100, 70 + (zw.n - 1) * 40 + Math.max(0, zw.n - 8) * 40);
+    zw.spawnAt = now + 1500;
+    // les tombés de la vague précédente reviennent, vie et grenades pleines
+    for (const p of humans()) {
+      const e = players.get(p.id);
+      if (!p.out || !e) continue;
+      p.out = false;
+      e.hp = 100;
+      p.shieldUntil = now + SPAWN_SHIELD_MS;
+      giveNades(p); sendInv(p);
+      const sp = spawnFor(p);
+      sendTo(p.id, { t: 'arenaSpawn', p: [sp.x + OX, 0.2, sp.z], ry: sp.ry, start: 1 });
+    }
+    sendArena({ t: 'aevt', k: 'zwave', n: zw.n });
+    snapshot(now, true);
+  }
+  function dropPow(x, z, now) {
+    const zw = round.zw;
+    if (round.pows.length >= 3 || now - zw.lastPow < 12000 || Math.random() > 0.075) return;
+    zw.lastPow = now;
+    const [fx, fz] = freeNear(x, z);
+    round.pows.push({ id: `w${(powSeq++).toString(36)}`, k: pick(POW_KINDS), x: fx, z: fz, until: now + 28000 });
+    snapshot(now, true);
+  }
+  function takePow(w, p, now) {
+    const zw = round.zw;
+    if (w.k === 'max') {
+      for (const h of humans()) { giveNades(h); sendInv(h); }
+    } else if (w.k === 'insta') zw.insta = now + 25000;
+    else if (w.k === 'x2') zw.x2 = now + 25000;
+    else if (w.k === 'charpentier') {
+      for (const d of round.doors) d.planks = ZPLANKS;
+      zpts(p, 200, now);
+    } else if (w.k === 'bouchon') {
+      // BOUCHON ATOMIQUE : tous les zombies debout tombent d'un coup
+      for (const b of bots.values()) if (b.alive) registerKill(null, b, now, WPN.bouchon);
+      for (const h of humans()) zpts(h, 400, now);
+    }
+    sendArena({ t: 'aevt', k: 'zpow', w: w.k, id: p.id, name: p.name });
+    snapshot(now, true);
+  }
+  function tickZombies(now) {
+    const zw = round.zw;
+    if (zw.pauseUntil) {
+      if (now >= zw.pauseUntil) startWave(now);
+      return;
+    }
+    let alive = 0;
+    for (const b of bots.values()) if (b.alive) alive++;
+    if (zw.toSpawn > 0 && now >= zw.spawnAt && alive < bots.size) {
+      const b = [...bots.values()].find((x) => !x.alive && now >= (x.deadAt ?? 0) + 1500);
+      if (b) {
+        zSpawn(b, now);
+        zw.toSpawn--;
+        zw.spawnAt = now + Math.max(450, 2000 - zw.n * 110);
+      }
+    }
+    if (zw.toSpawn <= 0 && alive === 0 && round.st === 'play') {
+      zw.pauseUntil = now + 9000;
+      for (const h of humans()) if (!h.out) zpts(h, 50 + zw.n * 10, now);
+      sendArena({ t: 'aevt', k: 'zclear', n: zw.n });
+      snapshot(now, true);
+      return;
+    }
+    // bonus au sol : ramassés par le premier vivant qui passe dessus
+    for (let i = round.pows.length - 1; i >= 0; i--) {
+      const w = round.pows[i];
+      if (now > w.until) { round.pows.splice(i, 1); snapshot(now, true); continue; }
+      for (const p of humans()) {
+        const e = players.get(p.id);
+        if (p.out || !e || e.hp <= 0) continue;
+        const q = posOf(p);
+        if (!q || q.y > 3 || Math.hypot(q.x - w.x, q.z - w.z) > 1.6) continue;
+        round.pows.splice(i, 1);
+        takePow(w, p, now);
+        break;
+      }
+    }
+    // PIGEONS ZOMBIES : qui se perche hors d'atteinte (tour, piles de
+    // conteneurs) plus de 12 s se fait piquer dessus
+    for (const p of humans()) {
+      const q = posOf(p);
+      if (!q || p.out) { p.highSince = 0; continue; }
+      if (q.y < 3.2) { p.highSince = 0; p.pigeonWarned = false; continue; }
+      if (!p.highSince) p.highSince = now;
+      if (now - p.highSince < 12000 || now < (p.pigeonAt ?? 0)) continue;
+      if (!p.pigeonWarned) sendTo(p.id, { t: 'aevt', k: 'pigeons', id: p.id });
+      p.pigeonWarned = true;
+      p.pigeonAt = now + 1700;
+      damageHumanBy(null, p, 12, now, WPN.pigeon);
+    }
+    // plus aucun vivant : la partie est finie
+    const hs = humans();
+    if (hs.length && hs.every((p) => p.out)) endRound(now);
+  }
+  // Un zombie : porte → barricade → entrée → chasse au vivant le plus proche
+  function tickZombie(b, dt, now) {
+    if (!b.alive) return;
+    b.wpn = 0;
+    const D = ZDOORS[b.door];
+    const spd = b.zspd * (now < (b.stunUntil ?? 0) ? 0.35 : 1);
+    const toward = (tx, tz, sp) => {
+      const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
+      const st = sp * dt;
+      if (d <= st) { b.x = tx; b.z = tz; } else { b.x += (dx / d) * st; b.z += (dz / d) * st; }
+      if (d > 0.05) b.ry = yawTo(dx, dz);
+      b.moved = true;
+      return d;
+    };
+    if (b.zs === 'door') {
+      const [bx, bz] = doorOut(b.door, ZBAR - 0.7);
+      if (toward(bx, bz, Math.min(spd, 1.6)) > 0.05) return;
+      const door = round.doors[b.door];
+      b.ry = yawTo(D[2], D[3]);
+      if (door.planks > 0) {
+        if (now >= b.nextFireAt) {
+          b.nextFireAt = now + 1500 / ZSPD[cfg.diff];
+          door.planks--;
+          sendArena({ t: 'aevt', k: 'plank', i: b.door, n: door.planks, z: b.id });
+        }
+        return;
+      }
+      b.zs = 'in';
+    }
+    if (b.zs === 'in') {
+      const [ix, iz] = doorOut(b.door, 6.5);
+      if (toward(ix, iz, spd) < 0.3) { b.zs = 'hunt'; b.repathAt = 0; }
+      return;
+    }
+    // chasse : le vivant le plus proche (re-choisi toutes les 0,5 s)
+    if (now >= (b.pickAt ?? 0)) {
+      b.pickAt = now + 500;
+      let best = null, bd = 1e9;
+      for (const p of humans()) {
+        const e = players.get(p.id);
+        if (p.out || !e || e.hp <= 0) continue;
+        const q = posOf(p);
+        if (!q) continue;
+        const d = Math.hypot(q.x - b.x, q.z - b.z) + Math.max(0, q.y - 2) * 4;
+        if (d < bd) { bd = d; best = p; }
+      }
+      b.target = best?.id ?? null;
+    }
+    const tgt = b.target ? parts.get(b.target) : null;
+    const tp = tgt ? posOf(tgt) : null;
+    if (!tp) { toward(0, 0, spd * 0.6); return; }
+    const dx = tp.x - b.x, dz = tp.z - b.z, d = Math.hypot(dx, dz), dy = (tp.y ?? 0) - (b.y ?? 0);
+    // à portée de griffes (jusqu'au toit d'un conteneur, en se hissant)
+    if (d < 1.45 && dy < 2.9) {
+      b.ry = yawTo(dx, dz);
+      if (now >= b.nextFireAt) {
+        b.nextFireAt = now + 1150;
+        sendArena({ t: 'shot', id: b.id, a: [b.x + OX, 1.3, b.z], b: [tp.x + OX, (tp.y ?? 0) + 1.2, tp.z], melee: 1, z: 1 });
+        damageHumanBy(b, tgt, ZDMG[cfg.diff] + Math.min(15, round.zw.n), now, WPN.zombie);
+      }
+      return;
+    }
+    // ligne droite si rien ne gêne, sinon A*
+    if (walkable(b.x, b.z, tp.x, tp.z)) {
+      b.path = null;
+      toward(tp.x, tp.z, spd);
+    } else {
+      if (!b.path || b.pathI >= b.path.length || now >= b.repathAt) {
+        b.path = findPath(b.x, b.z, tp.x, tp.z); b.pathI = 0; b.repathAt = now + 700;
+      }
+      if (b.path && b.pathI < b.path.length) {
+        const [wx, wz] = b.path[b.pathI];
+        if (toward(wx, wz, spd) < 0.05) b.pathI++;
+      }
+    }
+    // ils ne se fondent pas les uns dans les autres
+    for (const o of bots.values()) {
+      if (o === b || !o.alive) continue;
+      const ox = b.x - o.x, oz = b.z - o.z, od = Math.hypot(ox, oz);
+      if (od > 0.01 && od < 0.75) {
+        const nx = b.x + (ox / od) * (0.75 - od) * 0.5, nz = b.z + (oz / od) * (0.75 - od) * 0.5;
+        if (!isBlocked(nx, nz)) { b.x = nx; b.z = nz; }
+      }
+    }
+  }
+
+  // --- MORTIER DES POSTES AVANCÉS ---------------------------------------------------
+  // Un tir = trois obus dispersés autour du point visé sur la carte, 2,4 s de
+  // vol. Le mortier d'un camp ne sert qu'à son équipe (sauf mêlée et zombies),
+  // puis se recharge (25 s, 15 s contre les zombies).
+  const mortarAt = [0, 0];
+  function fireMortar(part, msg, now) {
+    const e = players.get(part.id);
+    if (!e || e.hp <= 0 || part.out || !round || round.st !== 'play' || noMortar(round.mode) || round.gf?.pauseUntil) return;
+    const i = Number(msg.i) === 1 ? 1 : 0;
+    if (info().teams && round.mode !== 'zombie' && part.team !== i) return;
+    if (now < mortarAt[i]) return;
+    const [mx, mz] = fobXZ(i, FOB.mortar.x, FOB.mortar.z);
+    const pp = posOf(part);
+    if (!pp || Math.hypot(pp.x - mx, pp.z - mz) > 3.4) return;
+    const p = Array.isArray(msg.p) ? msg.p.map(Number) : null;
+    if (!p || p.length !== 2 || p.some((v) => !Number.isFinite(v))) return;
+    const tx = Math.max(-ARENA.W / 2 + 2, Math.min(ARENA.W / 2 - 2, p[0]));
+    const tz = Math.max(-ARENA.D / 2 + 2, Math.min(ARENA.D / 2 - 2, p[1]));
+    if (Math.hypot(tx - mx, tz - mz) < 12) return; // trop près : on se tirerait dessus
+    mortarAt[i] = now + (round.mode === 'zombie' ? 15000 : 25000);
+    sendArena({ t: 'aevt', k: 'mortar', i, id: part.id, name: part.name });
+    for (let s = 0; s < 3; s++) {
+      const a = Math.random() * Math.PI * 2, r = s ? 1.5 + Math.random() * 2.2 : Math.random() * 0.8;
+      const x = tx + Math.cos(a) * r, z = tz + Math.sin(a) * r;
+      const delay = 2400 + s * 420;
+      sendArena({ t: 'boom', k: 'm', p: [Math.round((x + OX) * 100) / 100, 0.1, Math.round(z * 100) / 100], in: delay });
+      pending.push({ at: now + delay, x, y: 0.1, z, by: part.id, w: WPN.mortier, R: 6.2, D: 115 });
+    }
+    snapshot(now, true);
+  }
+
   function endRound(now) {
     const m = round.mode;
     round.st = 'inter';
     round.endAt = now + INTER_MS;
     const ranked = [...parts.values()].sort((a, b) => b.k - a.k || a.d - b.d);
-    if (info().teams) {
+    if (m === 'zombie') {
+      round.win = { zw: round.zw.n };
+      for (const b of bots.values()) { b.alive = false; b.respawnAt = Infinity; b.target = null; }
+    } else if (info().teams) {
       round.win = round.sc[0] === round.sc[1] ? { draw: 1 } : { team: round.sc[0] > round.sc[1] ? 0 : 1 };
     } else {
       round.win = ranked[0] ? { id: ranked[0].id, name: ranked[0].name } : { draw: 1 };
@@ -531,11 +815,11 @@ export function createArena({ players, broadcast, q }) {
     // Classement du mode : meilleur score d'une manche (kills + 3 par drapeau)
     for (const p of humans()) {
       const e = players.get(p.id);
-      const score = p.k + p.caps * 3;
+      const score = m === 'zombie' ? round.zw.n : p.k + p.caps * 3;
       if (!e || score <= 0) continue;
       try {
         q.addScore.run(e.playerId, `arena_${m}`, score, null, now);
-        const won = info().teams ? round.win.team === p.team : round.win.id === p.id;
+        const won = m === 'zombie' ? round.zw.n >= 10 : info().teams ? round.win.team === p.team : round.win.id === p.id;
         q.addXp.run(won ? 60 : 20, e.playerId);
       } catch (err) {
         console.error('Score d\'arène non enregistré :', err);
@@ -550,7 +834,7 @@ export function createArena({ players, broadcast, q }) {
     // dernière élimination juste avant la fin (killcam finale côté client)
     round.fk = round.lastKill && now - round.lastKill.at < 1600 ? round.lastKill : null;
     for (const p of parts.values()) p.out = false;
-    const order = cfg.chain === 'meme' ? m : MODES[(MODES.indexOf(m) + 1) % MODES.length];
+    const order = cfg.chain === 'meme' ? m : ROTATION[(ROTATION.indexOf(m) + 1) % ROTATION.length];
     round.next = nextMode ?? order;
     sendTop();
     snapshot(now, true);
@@ -581,6 +865,16 @@ export function createArena({ players, broadcast, q }) {
       gf: round.gf ? { n: round.gf.sub, w: round.gf.w[0], p: round.gf.pauseUntil ? 1 : 0, left: Math.max(0, Math.ceil((round.gf.subEnd - now) / 1000)) } : null,
       potg: round.st === 'inter' ? round.potg : null,
       fk: round.st === 'inter' ? round.fk : null,
+      mo: mortarAt.map((t) => Math.max(0, Math.ceil((t - now) / 1000))),
+      zw: round.zw ? {
+        n: round.zw.n,
+        left: round.zw.toSpawn + [...bots.values()].filter((b) => b.alive).length,
+        p: round.zw.pauseUntil ? Math.max(0, Math.ceil((round.zw.pauseUntil - now) / 1000)) : 0,
+        x2: Math.max(0, Math.ceil((round.zw.x2 - now) / 1000)),
+        in: Math.max(0, Math.ceil((round.zw.insta - now) / 1000)),
+      } : null,
+      zd: round.doors?.map((d) => d.planks) ?? null,
+      zp: round.pows?.map((w) => [w.id, w.k, Math.round(w.x * 10) / 10, Math.round(w.z * 10) / 10]) ?? null,
     });
   }
 
@@ -596,6 +890,7 @@ export function createArena({ players, broadcast, q }) {
       if (now < m.at) continue;
       for (const p of parts.values()) {
         const e = p.bot ? null : players.get(p.id);
+        if (p.zombie || p.out) continue;
         const hp = p.bot ? (p.alive ? p.hp : 0) : (e?.hp ?? 0);
         if (hp <= 0 || hp >= 100) continue;
         const q = posOf(p);
@@ -791,6 +1086,7 @@ export function createArena({ players, broadcast, q }) {
     for (const t of [...parts.values()]) {
       if ((t.bot && !t.alive) || t.out) continue;
       if (now < (t.shieldUntil ?? 0)) continue;
+      if (round?.mode === 'zombie' && !t.bot) continue; // contre les zombies, pas de dégâts entre vivants
       const tp = posOf(t);
       if (!tp) continue;
       const ty = (tp.y ?? 0) + 1.0;
@@ -868,7 +1164,7 @@ export function createArena({ players, broadcast, q }) {
     for (let i = pending.length - 1; i >= 0; i--) {
       if (now < pending[i].at) continue;
       const e = pending.splice(i, 1)[0];
-      explode(e.x, e.y, e.z, e.by, e.w, now);
+      explode(e.x, e.y, e.z, e.by, e.w, now, e.R, e.D);
     }
     for (let i = smokes.length - 1; i >= 0; i--) if (now > smokes[i].until) smokes.splice(i, 1);
   }
@@ -930,12 +1226,12 @@ export function createArena({ players, broadcast, q }) {
       if (round.mode !== 'ctf' && round.mode !== 'zone') round.sc[killer.team] = Math.max(0, round.sc[killer.team] - 1);
     } else if (counted) {
       killer.k++;
-      killer.pts = (killer.pts ?? 0) + 100;
+      if (round.zw) zpts(killer, 60, now); else killer.pts = (killer.pts ?? 0) + 100;
       // rafales (action de la partie) : éliminations dans les 5 dernières secondes
       killer.kt = (killer.kt ?? []).filter((t) => now - t < 5000);
       killer.kt.push(now);
       killer.mk = Math.max(killer.mk ?? 0, killer.kt.length);
-      if (!killer.bot) onStreak(killer, now);
+      if (!killer.bot && !round.zw) onStreak(killer, now);
       else killer.best = Math.max(killer.best ?? 0, (killer.streak = (killer.streak ?? 0) + 1));
       if (info().teams && !OBJECTIVE.has(round.mode) && killer.team >= 0) round.sc[killer.team]++;
       // élimination confirmée : la victime lâche sa quenelle
@@ -960,6 +1256,18 @@ export function createArena({ players, broadcast, q }) {
       if (victim.bot) { victim.alive = false; victim.target = null; victim.respawnAt = Infinity; }
       checkSub(now);
       if (victim.bot) return null;
+      return { p: [PERCH.x + OX + (Math.random() - 0.5) * 30, PERCH.y, PERCH.z], ry: 0, out: 1 };
+    }
+    if (round?.zw && round.st === 'play') {
+      if (victim.bot) {
+        // zombie à terre : il reviendra par une porte (quota de la vague)
+        victim.alive = false; victim.respawnAt = Infinity; victim.target = null; victim.deadAt = now;
+        if (killer && !killer.bot) dropPow(victim.x, victim.z, now);
+        return null;
+      }
+      // vivant tombé : il regarde la fin de la vague depuis les toits
+      victim.out = true;
+      victim.streak = 0; victim.armor = 0;
       return { p: [PERCH.x + OX + (Math.random() - 0.5) * 30, PERCH.y, PERCH.z], ry: 0, out: 1 };
     }
     if (victim.bot) {
@@ -1027,7 +1335,7 @@ export function createArena({ players, broadcast, q }) {
     const sp = registerKill(self ? null : by, part, now, weapon);
     sendTo(part.id, {
       t: 'death', id: part.id, by: self ? null : by?.id ?? null,
-      byName: self ? (weapon === WPN.fut ? 'un fût explosif' : 'ta propre grenade') : by?.name ?? 'une explosion', victimName: part.name,
+      byName: self ? (weapon === WPN.fut ? 'un fût explosif' : 'ta propre grenade') : by?.name ?? (weapon === WPN.pigeon ? 'les pigeons zombies' : 'une explosion'), victimName: part.name,
       kills: by?.k ?? 0, sp,
     });
     if (by && !by.bot && !self) {
@@ -1040,6 +1348,10 @@ export function createArena({ players, broadcast, q }) {
     if (killer && !killer.bot && info().teams && killer.team === b.team && now - (b.lastOuchAt ?? 0) > 2500) {
       b.lastOuchAt = now;
       sendArena({ t: 'chat', id: b.id, name: b.name, text: pick(OUCH) });
+    }
+    if (b.zombie && round?.zw) {
+      if (now < round.zw.insta) dmg = b.hp; // QUENELLE FATALE : un coup, un zombie
+      if (killer && !killer.bot) zpts(killer, 10, now);
     }
     b.hp -= dmg;
     b.lastDamagedAt = now;
@@ -1136,6 +1448,7 @@ export function createArena({ players, broadcast, q }) {
   }
 
   function tickBot(b, dt, now, think) {
+    if (b.zombie) { tickZombie(b, dt, now); return; }
     const D = DIFFS[cfg.diff];
     b.wpn = botWeapon(b);
     if (!b.alive) {
@@ -1343,6 +1656,7 @@ export function createArena({ players, broadcast, q }) {
         if (round.zone) tickZone(now);
         if (round.tags) tickTags(now);
         if (round.dom) tickDom(now, dt);
+        if (round.zw) tickZombies(now);
         if (round.gf) {
           if (round.gf.pauseUntil && now >= round.gf.pauseUntil) startSub(now);
           else checkSub(now);
@@ -1398,6 +1712,7 @@ export function createArena({ players, broadcast, q }) {
       if (!a || !t || !round || round.st !== 'play') return false;
       if (a === t) return false; // (tir ami autorisé : voir la quenelle du karma)
       if (a.out || t.out || round.gf?.pauseUntil) return false;
+      if (round.mode === 'zombie' && !t.bot) return false; // on ne tire pas sur les vivants
       if (now < (t.shieldUntil ?? 0)) return false;
       const e = players.get(attackerId);
       if (round.mode === 'sniper' && e?.wpn !== WPN.sniper) return false;
@@ -1476,6 +1791,42 @@ export function createArena({ players, broadcast, q }) {
         if (o.bot || (info().teams ? o.team !== part.team : o.id !== id)) continue;
         sendTo(o.id, out);
       }
+    },
+
+    // MORTIER d'un poste avancé : { i: camp, p: [x, z] local }
+    mortar(id, msg, now) {
+      const part = parts.get(id);
+      if (part) fireMortar(part, msg, now);
+    },
+    // ZOMBIES — reclouer une planche de la barricade { i } (+10 points)
+    zrep(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      const i = Math.floor(Number(msg.i));
+      if (!part || !e || e.hp <= 0 || part.out || !round?.doors || round.st !== 'play' || !ZDOORS[i]) return;
+      if (now - (part.repAt ?? 0) < 650) return;
+      const door = round.doors[i];
+      if (door.planks >= ZPLANKS) return;
+      const pp = posOf(part), [bx, bz] = doorOut(i, ZBAR);
+      if (!pp || Math.hypot(pp.x - bx, pp.z - bz) > 3 || (pp.y ?? 0) > 1.5) return;
+      part.repAt = now;
+      door.planks++;
+      // (points de réparation plafonnés à 200 par vague)
+      if ((part.repWave ?? -1) !== round.zw.n) { part.repWave = round.zw.n; part.repPts = 0; }
+      if (part.repPts < 200) { part.repPts += 10; zpts(part, 10, now); }
+      sendArena({ t: 'aevt', k: 'plank', i, n: door.planks, rep: id });
+    },
+    // ZOMBIES — caisse mystère au pied du Roi : une arme spéciale pour la vie
+    zbox(id, now) {
+      const part = parts.get(id), e = players.get(id);
+      if (!part || !e || e.hp <= 0 || part.out || !round?.zw || round.st !== 'play') return;
+      if (now - (part.boxAt ?? 0) < 2000 || (part.pts ?? 0) < ZBOX.cost) return;
+      const pp = posOf(part);
+      if (!pp || Math.hypot(pp.x - ZBOX.x, pp.z - ZBOX.z) > 3.2) return;
+      part.boxAt = now;
+      part.pts -= ZBOX.cost;
+      const w = pick(['minigun', 'bazooka', 'kar98ks', 'pompe', 'akimbo', 'marteau', 'minigun']);
+      sendArena({ t: 'aevt', k: 'zbox', id, name: part.name, w });
+      snapshot(now, true);
     },
 
     // Console de match : { mode, bots, diff, chain, go }

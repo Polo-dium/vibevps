@@ -1792,3 +1792,22 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 .arena-awards span { font-size: 11px; opacity: 0.8; }
 .arena-tables tr.out td { opacity: 0.45; text-decoration: line-through; }
 #touch-ui.armed-mode.arena-mode #tb-ping { display: block; }
+
+/* --- Postes avancés : carte de tir du mortier --- */
+#mortar-map .mortar-panel { max-width: min(860px, 96vw); }
+#mortar-map canvas {
+  display: block; width: 100%; height: auto; margin: 10px 0;
+  border: 2px solid rgba(226, 194, 90, 0.55); border-radius: 6px;
+  cursor: crosshair; touch-action: none; background: #10161a;
+}
+.mortar-actions { display: flex; gap: 10px; justify-content: center; }
+#mortar-fire { background: #c8362a; color: #fff; font-weight: 900; letter-spacing: 0.08em; min-width: 180px; }
+#mortar-fire:disabled { background: #4a2a26; color: #b9a8a4; }
+
+/* --- Mode zombies : chiffre de vague façon craie rouge --- */
+#arena-banner .zwave-n {
+  display: block; font: 900 96px/1 Georgia, 'Times New Roman', serif;
+  color: #b3121b; text-shadow: 0 0 18px rgba(255, 30, 30, 0.6), 2px 3px 0 #2a0204;
+  letter-spacing: 0.05em; transform: skewX(-6deg);
+}
+#arena-score .zw-n b { color: #e0252f; font-size: 1.25em; }

@@ -619,6 +619,61 @@ npm start          # serveur de prod (sert client/dist)
     FIN DE MANCHE : killcam finale (`fk` : dernière élimination < 1,6 s avant
     la fin → `ctx.finalKillcam`), « action de la manche » (`potg` : plus
     d'éliminations en 5 s), MVP et ta ligne dans `.arena-awards`.
+  - POSTES DE COMBAT AVANCÉS (07/12/2026, demande de Polo) : un par camp,
+    adossé à la façade derrière sa base (`FOB` dans arena-layout.js, décrit
+    pour l'OUEST ; l'est = demi-tour `fobXZ(team, x, z)`), collisions dans
+    `arenaBoxes()` (bots compris). Décor `world/arenaFob.js` (`buildFobs`,
+    appelé par `buildBellecourArena`) : bastions HESCO texturés, filet de
+    camouflage (alphaTest), plancher à 11 cm (il couvre les flaques de néon
+    du trottoir, posées à 8 cm), MUR D'ARMES = vrais modèles `RACK_IDS`
+    fusionnés par matériau (`bakeByMaterial`, matériaux clonés + émissif,
+    absents au palier Bas), sacs de sable en UN InstancedMesh, tour de guet
+    (plate-forme à 8 m, garde-corps ouvert sur l'échelle), Kar98k doré qui
+    tourne sur son chevalet, mortier (tube qui recule : `ctx.arenaFob.fire`).
+    Le reste uni est cuit (`flattenColored`). Jeu : `world/fobUi.js` —
+    interactions (`ctx.interactables` accepte désormais `y0`/`y1` = étage et
+    `when()`), table = console de match, établi = classe/armurier
+    (`match.openClass('smith')`), mur = classe, Kar98k doré en haut de la
+    tour (`match.giveSpecial('goldkar')` : `kar98ks` + camo `or` jusqu'à la
+    mort, pas en snipers/couteaux/course/gunfight), MORTIER : carte de tir
+    (canvas, alliés + ennemis repérés `match.isRevealed`), message `mortar`
+    `{ i: camp, p: [x, z] }` → serveur `fireMortar` (à 3,4 m du tube, son
+    camp seulement sauf mêlée/zombies, ≥ 12 m, rechargement 25 s / 15 s
+    contre les zombies, champ `mo` de l'instantané) → 3 × `boom` `k: 'm'`
+    (cercle rouge + sifflement `audio.whistle`, nades.js), `aevt` `mortar`.
+    ÉCHELLES : `controls.setLadders([{ x0, x1, z0, z1, y0, y1, nx, nz }])`
+    — face à l'échelle, avancer = monter, reculer (ou avancer dos à elle) =
+    descendre, saut = la lâcher ; au dernier barreau la marche automatique
+    pose sur la plate-forme.
+  - MODE ZOMBIES (07/12/2026) : `zombie` (hors de l'enchaînement
+    automatique `ROTATION`), coopératif — humains équipe 0, bots équipe 1
+    nommés « 🧟 … » (recréés au changement de nature, `b.zombie`), réserve
+    fixe de corps (6 + 2 par joueur, 10 max) recyclés par vagues
+    (`startWave` : quota 4 + 3n…, PV 70 + 40 par vague, coureurs dès la 3e).
+    `tickZombie` : porte (`ZDOORS`, façades) → barricade (`ZBAR`, arrache
+    une planche / 1,5 s, `aevt` `plank`) → entrée → chasse (ligne droite si
+    `walkable`, sinon A*), griffes à 1,45 m (jusqu'au toit d'un conteneur),
+    `shot` `melee: 1, z: 1`, arme 105. Vivant tombé = `out` au perchoir
+    jusqu'à la vague suivante ; tous tombés → fin de partie (score =
+    vague, `arena_zombie`). Points : touche +10, élimination +60, vague
+    nettoyée, réparation +10 (200 max par vague) ; × 2 sous Double gratin.
+    Bonus au sol (`dropPow`, 7,5 %, 3 max, champ `zp`) : max, insta, x2,
+    bouchon (tous à terre), charpentier. Caisse mystère `ZBOX` (950 pts,
+    message `zbox` → `aevt` `zbox` `w` → `match.giveSpecial(w)`). Campeurs
+    à plus de 3,2 m pendant 12 s : PIGEONS ZOMBIES (12 PV / 1,7 s, arme
+    103). Pas de dégâts entre vivants (tir, grenades, mortier). Instantané :
+    `zw { n, left, p, x2, in }`, `zd` (planches par porte), `zp`. Client
+    `world/zombies.js` : portes et barricades (planches = UN InstancedMesh,
+    arrachées rangées sous le sol), E maintenu = reclouer, bonus flottants,
+    caisse au rayon bleu, bandeau de vague (chiffre rouge `.zwave-n`),
+    sons (`audio.zombieGroan`, `plank`, `powerUp`, `zWave`). ALLURE :
+    `remotes.setZombie(id)` → avatars.js `setZombie` (patch du shader des
+    matériaux de l'instance piloté par uniform : peau vert-de-gris, crasse
+    et sang en bruit lissé `zn3` sur la position objet ; yeux luisants ;
+    `poseZombie` : bras tendus des marcheurs, griffes basses qui battent des
+    coureurs, dos voûté, tête penchée ; `zombieSwipe` au coup de griffe ;
+    marche ralentie ×0,72) ; les zombies portent des avatars CIVILS
+    (`avatarFor('🧟 …')`), teinte verdâtre pour l'humain sculpté (Bas).
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

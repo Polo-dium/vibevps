@@ -186,7 +186,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
       group.position.set(msg.p[0], msg.p[1], msg.p[2]);
       ctx.scene.add(group);
       clouds.push({ group, born: performance.now() });
-    } else if (msg.k === 'q') {
+    } else if (msg.k === 'q' || msg.k === 'm') {
       // Frappe de quenelles : cercle rouge au sol, puis ça tombe
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
         color: 0xff4a3d, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide,
@@ -194,7 +194,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
       ring.position.set(msg.p[0], 0.12, msg.p[2]);
       ring.userData.noShadow = true;
       ctx.scene.add(ring);
-      strikes.push({ ring, at: performance.now() + (msg.in ?? 900), p: msg.p });
+      strikes.push({ ring, at: performance.now() + (msg.in ?? 900), p: msg.p, whistle: msg.k === 'm' });
     } else if (msg.k === 'b') {
       // Fût explosif : la carcasse apparaît, boule de feu plus haute qu'une grenade
       ctx.arenaFuts?.blow(msg.i);
@@ -232,6 +232,12 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
       const s = strikes[i];
       const left = (s.at - now) / 1000;
       s.ring.scale.setScalar(Math.max(0.3, left)); // le cercle se resserre
+      // obus de mortier : il siffle dans la dernière seconde
+      if (s.whistle && left < 0.95) {
+        s.whistle = false;
+        const d = camera.position.distanceTo(new THREE.Vector3(...s.p));
+        if (d < 60) audio.whistle?.(Math.max(0.2, 1 - d / 60));
+      }
       if (left <= 0) {
         ctx.scene.remove(s.ring);
         strikes.splice(i, 1);

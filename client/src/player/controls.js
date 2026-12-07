@@ -111,6 +111,10 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   let bobPhase = 0, bobAmt = 0, landDip = 0, eyeY = null;
   let bobOn = true;
   let waterGuard = null;
+  // ÉCHELLES : volumes { x0, x1, z0, z1, y0, y1, nx, nz } (n = sens « vers
+  // l'échelle », celui où l'on regarde pour grimper) — tour de guet du poste avancé
+  let ladders = [];
+  let onLadder = null;
   let rideFollow = null; // () => {x, y, z} pendant un trajet (setRideFollow)
   try { bobOn = localStorage.getItem('lyon_bob') !== '0'; } catch { /* stockage indisponible */ }
 
@@ -700,7 +704,43 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       tacCharge = TAC_MAX; // le saut recharge le sprint tactique
     }
     wantJump = false;
-    vel.y -= GRAVITY * dt;
+    // ÉCHELLE : dans son volume, on grimpe face à elle en avançant (on
+    // descend en reculant, ou en avançant dos à elle) ; ni gravité ni saut.
+    // Arrivé en haut, l'élan vers l'avant pose sur la plate-forme.
+    onLadder = null;
+    if (ladders.length && !vehicle && !flying) {
+      for (const L of ladders) {
+        if (pos.x < L.x0 || pos.x > L.x1 || pos.z < L.z0 || pos.z > L.z1 || pos.y < L.y0 - 0.05 || pos.y > L.y1 + 0.1) continue;
+        onLadder = L;
+        break;
+      }
+    }
+    if (onLadder) {
+      const L = onLadder;
+      const face = -Math.sin(yaw) * L.nx - Math.cos(yaw) * L.nz;
+      const climb = active ? fwd * (face > -0.25 ? 1 : -1) : 0;
+      if (climb < -0.1 && pos.y <= L.y0 + 0.05) {
+        onLadder = null; // au pied : on repart à pied
+      } else if (active && (keys.has('Space') || wantJump)) {
+        vel.x = -L.nx * 3; vel.z = -L.nz * 3; vel.y = 3.5; onLadder = null; // on saute de l'échelle
+      } else {
+        vel.y = climb * 3.6;
+        crouched = false; slide = 0; diving = false;
+        // collé à l'échelle tant qu'on n'est pas arrivé en haut
+        if (pos.y < L.y1 - 0.5 || climb < 0) {
+          vel.x *= 0.3; vel.z *= 0.3;
+          if (pos.y > L.y0 + 0.3) {
+            const cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
+            vel.x += (cx - pos.x) * 6; vel.z += (cz - pos.z) * 6;
+          }
+        } else if (climb > 0) {
+          // dernier barreau : on passe sur la plate-forme (marche automatique)
+          vel.x = L.nx * 2.6; vel.z = L.nz * 2.6;
+        }
+        airTime = 0;
+      }
+    }
+    if (!onLadder) vel.y -= GRAVITY * dt;
 
     const wasGrounded = onGround;
     const vyBefore = vel.y;
@@ -804,6 +844,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     },
     // (x, z) → true si c'est le lit d'un fleuve (posé par la ville OSM)
     setWaterGuard(fn) { waterGuard = fn; },
+    // échelles praticables (voir `ladders` plus haut)
+    setLadders(list) { ladders = list ?? []; },
+    get onLadder() { return Boolean(onLadder); },
     // fn() → position des pieds à chaque image (null pour descendre)
     setRideFollow(fn) { rideFollow = fn; },
     setTouchMove(fwd, strafe) {

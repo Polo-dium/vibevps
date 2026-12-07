@@ -135,6 +135,94 @@ export const audio = {
     layer(0.09, 'lowpass', 260 + Math.random() * 80, 0.55);
     layer(0.05, 'bandpass', metal ? 3200 : 1700 + Math.random() * 500, metal ? 0.3 : 0.22, 0.012);
   },
+  // ZOMBIES : râle guttural (dents de scie grave + formants qui bougent,
+  // souffle), spatialisé en panoramique ; variante 4 = cri d'attaque
+  zombieGroan(vol = 1, pan = 0, variant = 0) {
+    if (!ctx || vol < 0.02) return;
+    const t = ctx.currentTime;
+    const attack = variant === 4;
+    const d = attack ? 0.55 : 0.9 + (variant % 3) * 0.35;
+    const f0 = attack ? 120 : [68, 82, 58, 95][variant % 4];
+    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    if (out.pan) out.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(master);
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.linearRampToValueAtTime(f0 * (attack ? 1.6 : 1.25), t + d * 0.3);
+    osc.frequency.linearRampToValueAtTime(f0 * 0.8, t + d);
+    // gorge qui accroche : modulation lente et irrégulière
+    const lfo = ctx.createOscillator(), lg = ctx.createGain();
+    lfo.type = 'square';
+    lfo.frequency.value = 13 + variant * 3;
+    lg.gain.value = f0 * 0.18;
+    lfo.connect(lg).connect(osc.frequency);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime((attack ? 0.5 : 0.32) * vol, t + 0.08);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    [[420, 6, 1], [950, 5, 0.6], [2200, 4, 0.25]].forEach(([fq, q, gn]) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(fq * 0.8, t);
+      bp.frequency.linearRampToValueAtTime(fq * 1.15, t + d * 0.5);
+      bp.frequency.linearRampToValueAtTime(fq * 0.7, t + d);
+      bp.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = gn;
+      osc.connect(bp).connect(g).connect(env);
+    });
+    env.connect(out);
+    osc.start(t); lfo.start(t);
+    osc.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.7;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.12 * vol, t);
+    ng.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    src.connect(f).connect(ng).connect(out);
+    src.start(t, Math.random() * 0.5); src.stop(t + d);
+  },
+  // MORTIER : coup sourd au départ (le « bloump » de l'obus dans le tube)
+  mortarThump(vol = 1) {
+    ensure();
+    tone(70, 0.35, { type: 'sine', gain: 0.5 * vol, slideTo: 38 });
+    noise(0.12, { type: 'lowpass', freq: 500, gain: 0.45 * vol });
+    noise(0.9, { type: 'lowpass', freq: 220, gain: 0.25 * vol, at: 0.05 });
+  },
+  // Sifflement d'un obus qui tombe (≈ 0,9 s)
+  whistle(vol = 1) {
+    ensure();
+    tone(1900, 0.9, { type: 'sine', gain: 0.07 * vol, slideTo: 620 });
+    tone(1940, 0.9, { type: 'sine', gain: 0.04 * vol, slideTo: 650 });
+  },
+  // Planche arrachée (craquement de bois) ou reclouée (coup de marteau)
+  plank(nail = false, vol = 1) {
+    ensure();
+    if (nail) {
+      tone(1200, 0.05, { type: 'square', gain: 0.12 * vol, slideTo: 700 });
+      noise(0.06, { type: 'bandpass', freq: 2600, q: 2, gain: 0.25 * vol });
+      noise(0.12, { type: 'lowpass', freq: 400, gain: 0.25 * vol, at: 0.01 });
+    } else {
+      noise(0.18, { type: 'bandpass', freq: 900, q: 1.5, gain: 0.4 * vol });
+      noise(0.1, { type: 'highpass', freq: 2500, gain: 0.18 * vol, at: 0.05 });
+      tone(160, 0.2, { type: 'sawtooth', gain: 0.08 * vol, slideTo: 90 });
+    }
+  },
+  // BONUS ramassé (zombies) : arpège cuivré
+  powerUp() {
+    ensure();
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { type: 'square', gain: 0.07, at: i * 0.07 }));
+  },
+  // NOUVELLE VAGUE : glas grave et accord mineur qui s'étire
+  zWave() {
+    ensure();
+    tone(55, 2.4, { type: 'sawtooth', gain: 0.12, slideTo: 52 });
+    [220, 261.6, 329.6].forEach((f, i) => tone(f, 2, { type: 'triangle', gain: 0.06, at: 0.15 + i * 0.05, slideTo: f * 0.98 }));
+    noise(1.8, { type: 'lowpass', freq: 180, gain: 0.2 });
+  },
   // ÉTOURDISSANTE : sifflement d'oreille qui s'éteint (force 0..1)
   tinnitus(s = 1) {
     if (!ctx) return;

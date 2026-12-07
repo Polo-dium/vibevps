@@ -25,11 +25,13 @@ export const MODE_LABELS = {
   confirme: 'Élimination confirmée',
   domination: 'Domination',
   gunfight: 'Gunfight 2c2',
+  zombie: '🧟 Zombies (coop)',
 };
 const MODE_GOALS = {
   ffa: 'Chacun pour soi', tdm: 'Rouges contre Bleus', ctf: 'Ramène leur drapeau à ta base', zone: 'Reste dans le cercle',
   sniper: 'Une balle, un gone', couteau: 'Au corps à corps', course: 'Une élimination = l’arme suivante',
   confirme: 'Ramasse les quenelles des vaincus', domination: 'Prends et tiens A, B et C', gunfight: 'Sans réapparition · arme tirée au sort',
+  zombie: 'Tenez la place, reclouez les barricades',
 };
 // ATOUTS, ÉQUIPEMENT, SÉRIES (menu de classe) — voir server/src/arena.js
 const PERKS = {
@@ -52,7 +54,7 @@ const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
 // mêlée générale, tout le monde est rouge.
 const FOE_CSS = '#ff5a4d', ALLY_CSS = '#5b9bff';
-const WPN_ICON = { 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
+const WPN_ICON = { 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
 // CLASSES : les armes proposées dans l'arène (2 par classe, voir `classPick`)
 const CLASS_WEAPONS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo', 'epee', 'dagues', 'lance', 'marteau'];
 
@@ -111,6 +113,15 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     if (!snap) return;
     const me = snap.b.find((r) => r[0] === getMyId());
     modeEl.textContent = `${MODE_LABELS[snap.mode] ?? snap.mode} · ${snap.st === 'play' ? mmss(snap.left) : 'manche terminée'}`;
+    if (snap.mode === 'zombie' && snap.zw) {
+      const z = snap.zw;
+      modeEl.textContent = `${MODE_LABELS.zombie} · ${snap.st === 'play' ? 'partie en cours' : 'partie terminée'}`;
+      scoreEl.innerHTML = `<span class="zw-n">VAGUE <b>${z.n || '—'}</b></span><i>${me ? `${me[7] ?? 0} pts` : ''}</i><span>🧟 <b>${z.left}</b></span>`;
+      const bonus = [z.x2 ? `🥘 points doubles ${z.x2} s` : '', z.in ? `🥖 quenelle fatale ${z.in} s` : ''].filter(Boolean).join(' · ');
+      subEl.innerHTML = z.p ? `Répit : vague suivante dans <b>${z.p} s</b> — recloue les barricades !`
+        : `${me?.[9] ? '<b style="color:#f0b648">tombé — retour à la prochaine vague</b> · ' : ''}${bonus || 'E près d’une barricade : reclouer (+10) · caisse mystère au pied du Roi'}`;
+      return;
+    }
     if (snap.teams) {
       const flag = (t) => (snap.f ? ['', ' ⚑', ' ⚐'][snap.f[t][0]] : '');
       const mine = Math.max(0, myTeam), theirs = 1 - mine;
@@ -164,7 +175,9 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       <td>${esc(r[1])}</td><td>${r[7] ?? 0}</td><td>${r[3]}</td><td>${r[4]}</td><td>${kd(r)}</td><td>${r[8] ?? 0}</td>${extra >= 0 ? `<td>${r[extra] ?? 0}</td>` : ''}</tr>`;
     const head = `<tr><th>Gone</th><th>Points</th><th>Élim.</th><th>Morts</th><th>Ratio</th><th>Série</th>${snap.mode === 'ctf' ? '<th>⚑</th>' : snap.mode === 'confirme' ? '<th>🥖</th>' : ''}</tr>`;
     let body;
-    if (snap.teams) {
+    if (snap.mode === 'zombie') {
+      body = `<table>${head}${rows.filter((r) => !r[5]).map(line).join('')}</table>`;
+    } else if (snap.teams) {
       const mine = Math.max(0, myTeam);
       body = [mine, 1 - mine].map((t) => `
         <table class="t${t}"><caption style="color:${css(t)}">${isAlly(t) ? 'TON ÉQUIPE' : 'ADVERSAIRES'} — ${snap.sc[t]}</caption>
@@ -174,7 +187,10 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     }
     let title = MODE_LABELS[snap.mode];
     let foot = 'Tab : tableau des scores';
-    if (snap.st === 'inter') {
+    if (snap.st === 'inter' && snap.mode === 'zombie') {
+      title = `<span style="color:#8fe36a">Les zombies ont envahi la place</span> — vague ${snap.win?.zw ?? snap.zw?.n ?? 0}`;
+      foot = `Prochaine partie : <b>${MODE_LABELS[snap.next] ?? ''}</b> dans ${snap.left} s`;
+    } else if (snap.st === 'inter') {
       const w = snap.win;
       title = !w || w.draw ? 'Égalité !'
         : w.team != null ? (isAlly(w.team) ? `<span style="color:${ALLY_CSS}">Victoire de ton équipe !</span>` : `<span style="color:${FOE_CSS}">Les adversaires l'emportent</span>`)
@@ -199,8 +215,12 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   function applyTeams() {
     const myId = getMyId();
     myTeam = snap.b.find((r) => r[0] === myId)?.[2] ?? -1;
-    for (const [id, , team] of snap.b) {
+    for (const [id, , team, , , bot] of snap.b) {
       if (id === myId) continue;
+      // MODE ZOMBIES : les bots sont des morts-vivants (ni losange ni nom)
+      const zomb = snap.mode === 'zombie' && bot === 1;
+      remotes.setZombie?.(id, zomb);
+      if (zomb) { remotes.setTeam(id, -1, true); continue; }
       const foe = !snap.teams || team !== myTeam;
       // drone-pigeon (série de 3) : les noms des ennemis s'affichent — et on
       // les voit à travers les murs — pendant 12 s
@@ -217,7 +237,11 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   let lastKiller = null; // qui m'a tué en dernier (points « Vengeance »)
   let lastVictim = null; // dernier adversaire éliminé par le joueur (doigt d'honneur au doublé)
   const victimAt = new Map(); // adversaire → instant de sa dernière élimination par le joueur
-  let special = false; // minigun de la caisse du Gros Caillou (pour cette vie)
+  // ARME SPÉCIALE pour cette vie : 'minigun' (caisse du Gros Caillou, série),
+  // 'goldkar' (Kar98k doré de la tour du poste avancé), ou l'arme sortie de
+  // la caisse mystère des zombies
+  let special = false;
+  const specialWeapon = () => (special === 'goldkar' ? 'kar98ks' : special || null);
   // CLASSE : deux armes choisies dans l'arsenal de l'arène. On peut rouvrir
   // le menu à tout moment (touche K, bouton CLASSE), mais le changement ne
   // prend effet qu'à la PROCHAINE MORT (ou au début d'une manche) : pas de
@@ -275,7 +299,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     // course à l'armement : l'arme suit mon nombre d'éliminations
     const rung = mode === 'course' ? Math.min(snap.b.find((r) => r[0] === getMyId())?.[3] ?? 0, GUN_LADDER.length - 1) : 0;
     const gfw = mode === 'gunfight' ? snap.gf?.w ?? 'ak' : null;
-    const want = !mode ? null : `${mode}|${fixed ? `${rung}${gfw ?? ''}${snap.gf?.n ?? ''}` : classActive.join('+')}|${special ? 'm' : ''}`;
+    const want = !mode ? null : `${mode}|${fixed ? `${rung}${gfw ?? ''}${snap.gf?.n ?? ''}` : classActive.join('+')}|${special || ''}`;
     if (want === loadoutMode) return;
     const stepUp = mode === 'course' && loadoutMode?.startsWith('course|') && rung > 0;
     loadoutMode = want;
@@ -292,17 +316,21 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     } else if (mode === 'gunfight') weapon.setLoadout([gfw]);
     else if (mode === 'sniper') weapon.setLoadout(['sniper']);
     else if (mode === 'couteau') weapon.setLoadout(['couteau']);
-    else weapon.setLoadout(special ? ['minigun', ...classActive] : classActive);
+    else weapon.setLoadout(special ? [specialWeapon(), ...classActive.filter((id) => id !== specialWeapon())] : classActive);
+    // Kar98k DORÉ : camouflage or imposé tant qu'on l'a en main
+    if (special === 'goldkar') weapon.setKit({ ...(weapon._kit ?? {}), camo: { ...(weapon._kit?.camo ?? {}), kar98ks: 'or' } });
     weapon.toggle?.(true);
   }
   net.on('death', (msg) => {
     if (msg.id !== getMyId()) return;
+    if (special === 'goldkar') weapon.setKit(weapon._kit ?? {});
     special = false;
     classActive = [...classPick]; // la nouvelle classe arrive avec la réapparition
     applyKit();
     applyLoadout();
     if (msg.sp?.out && ctx.inHiFi) {
-      banner('<small>gunfight</small>Éliminé<small>tu regardes la fin de la manche depuis les toits</small>', 3200);
+      if (snap?.mode === 'zombie') banner('<small>les zombies t’ont eu</small>À terre<small>tu reviens à la prochaine vague — si tes potes tiennent</small>', 3200);
+      else banner('<small>gunfight</small>Éliminé<small>tu regardes la fin de la manche depuis les toits</small>', 3200);
     }
   });
 
@@ -598,10 +626,12 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       const shot = now - (firedAt.get(r[0]) ?? -1e9);
       const ghost = (remotes.perksOf?.(r[0]) ?? 0) & 2;
       const pinged = (pingedUntil.get(r[0]) ?? 0) > now;
-      if (!ally && !(reveal && !ghost) && !pinged && shot > 2500) continue;
+      const zomb = snap.mode === 'zombie' && r[5] === 1;
+      if (zomb && p.y < -20) continue; // (pas encore sorti de sa porte)
+      if (!ally && !zomb && !(reveal && !ghost) && !pinged && shot > 2500) continue;
       const [px, py, out] = put(p.x, p.z);
-      rg.globalAlpha = ally || pinged || (reveal && !ghost) ? 1 : Math.max(0.25, 1 - shot / 2500);
-      rg.fillStyle = ally ? ALLY_CSS : FOE_CSS;
+      rg.globalAlpha = ally || zomb || pinged || (reveal && !ghost) ? 1 : Math.max(0.25, 1 - shot / 2500);
+      rg.fillStyle = zomb ? '#8fe36a' : ally ? ALLY_CSS : FOE_CSS;
       rg.beginPath(); rg.arc(px, py, out ? 4.5 : 7, 0, Math.PI * 2); rg.fill();
       rg.globalAlpha = 1;
     }
@@ -1022,7 +1052,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     renderBoard();
     if (first && msg.st === 'play') { classActive = [...classPick]; applyKit(); applyLoadout(); } // nouvelle manche : nouvelle classe
     if (first && msg.st === 'play' && ctx.inHiFi) {
-      banner(`<small>${esc(MODE_GOALS[msg.mode])}</small>${esc(MODE_LABELS[msg.mode])}<small>premier à ${msg.lim}</small>`, 3200);
+      banner(`<small>${esc(MODE_GOALS[msg.mode])}</small>${esc(MODE_LABELS[msg.mode])}<small>${msg.mode === 'zombie' ? 'jusqu’au dernier gone debout' : `premier à ${msg.lim}`}</small>`, 3200);
       audio?.announce?.(MODE_LABELS[msg.mode]);
     }
     if (ended) audio?.reward?.();
@@ -1105,7 +1135,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       if (!msg.streak) crateGone = performance.now() + 1500;
       if (!msg.streak) feed(`🔫 ${esc(msg.name)} a pris le minigun du Gros Caillou`);
       if (msg.id === getMyId()) {
-        special = true;
+        special = 'minigun';
         applyLoadout();
         banner('<small>caisse du Gros Caillou</small>🔫 Minigun<small>à toi jusqu’à ta prochaine mort</small>', 2800);
         audio?.reward?.();
@@ -1202,5 +1232,23 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     updatePings(performance.now());
   });
 
-  return { get snap() { return snap; }, openConsole: () => toggleConsole(true) };
+  return {
+    get snap() { return snap; },
+    openConsole: () => toggleConsole(true),
+    // menu de classe (`smith` : défile jusqu'à l'armurier)
+    openClass(section) {
+      toggleClass(true);
+      if (section === 'smith') classEl.querySelector('.cls-smith, .cls-note:last-of-type')?.scrollIntoView({ block: 'start' });
+    },
+    get special() { return special; },
+    giveSpecial(kind) { special = kind; applyLoadout(); },
+    get myTeam() { return myTeam; },
+    // adversaire repéré (tir récent, drone, marquage) : comme sur le radar
+    isRevealed(id) {
+      const now = performance.now();
+      const ghost = (remotes.perksOf?.(id) ?? 0) & 2;
+      return (now < revealUntil && !ghost) || (pingedUntil.get(id) ?? 0) > now || now - (firedAt.get(id) ?? -1e9) < 2500 || snap?.mode === 'zombie';
+    },
+    banner, feed,
+  };
 }
