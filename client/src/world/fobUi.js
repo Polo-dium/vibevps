@@ -1,5 +1,8 @@
+import * as THREE from 'three';
 import { state } from '../state.js';
 import { ARENA, FOB, fobXZ, arenaBoxes, ZDOORS } from '../../../shared/arena-layout.js';
+import { RACK_IDS, RACK_ROWS } from './arenaFob.js';
+import { WEAPONS } from '../player/weapon.js';
 
 // POSTES AVANCÉS — côté jeu : interactions (console de match, classe et
 // armurier, mur d'armes, Kar98k doré de la tour, mortier), échelles des
@@ -35,24 +38,51 @@ export function createFobUi(ctx, { net, ui, controls, match, remotes, audio, get
 
   // --- Interactions ------------------------------------------------------------------
   for (const team of [0, 1]) {
+    // (table et établi s'effacent quand on vise une arme du mur derrière eux)
     const [tx, tz] = W(team, FOB.table.x + 0.9, FOB.table.z);
     ctx.interactables.push({
-      x: tx, z: tz, r: 1.9, y1: 1.5, when: () => Boolean(ctx.inHiFi),
+      x: tx, z: tz, r: 1.9, y1: 1.5, when: () => Boolean(ctx.inHiFi) && !rackAim(team),
       label: '🎮 E — Console de match (mode, bots, difficulté)',
       action: () => match.openConsole(),
     });
     const [bx, bz] = W(team, FOB.bench.x + 0.9, FOB.bench.z);
     ctx.interactables.push({
-      x: bx, z: bz, r: 1.9, y1: 1.5, when: () => Boolean(ctx.inHiFi),
+      x: bx, z: bz, r: 1.9, y1: 1.5, when: () => Boolean(ctx.inHiFi) && !rackAim(team),
       label: '🎖 E — Classe et armurier (accessoires, camos)',
       action: () => match.openClass('smith'),
     });
-    const [rx, rz] = W(team, FOB.rack.x + 1.3, 0);
-    ctx.interactables.push({
-      x: rx, z: rz, r: 1.6, y1: 1.5, when: () => Boolean(ctx.inHiFi),
-      label: '🔫 E — Mur d’armes : composer ta classe',
-      action: () => match.openClass(),
-    });
+    // MUR D'ARMES : on vise une arme → sa progression vers l'or, et E la
+    // récupère EN OR une fois le compte atteint (sinon : menu de classe)
+    // (un point d'interaction par colonne : le mur fait 10,8 m de large)
+    const R = FOB.rack;
+    const wall = {
+      get label() {
+        const id = rackAim(team);
+        if (!id) return '🔫 E — Mur d’armes : composer ta classe (vise une arme pour son or)';
+        const nom = WEAPONS[id]?.nom ?? id, g = match.goldInfo?.(id);
+        if (!g) return `🔫 ${nom} — E : composer ta classe`;
+        if (g.claimed) return `🏆 ${nom} en or — E : composer ta classe`;
+        if (g.n >= g.need) return `🏆 E — Récupérer ton ${nom} EN OR`;
+        return `🔫 ${nom} — encore ${g.need - g.n} élim. pour l’or · E : classe`;
+      },
+      action: () => {
+        const id = rackAim(team);
+        if (id && match.claimGold?.(id)) {
+          audio.reward?.();
+          ui.toast(`🏆 ${WEAPONS[id]?.nom ?? id} en or ! Camouflage « Gone d’or » monté.`);
+          return;
+        }
+        match.openClass();
+      },
+    };
+    for (let col = 0; col < 7; col++) {
+      const [rx, rz] = W(team, R.x + 1.4, R.z1 - (col + 0.5) * ((R.z1 - R.z0) / 7));
+      ctx.interactables.push({
+        x: rx, z: rz, r: 2.4, y1: 1.5, when: () => Boolean(ctx.inHiFi),
+        get label() { return wall.label; },
+        action: () => wall.action(),
+      });
+    }
     // Kar98k doré, en haut de la tour : une vie avec lui
     const [kx, kz] = W(team, FOB.tower.x - 0.4, FOB.tower.z);
     ctx.interactables.push({
@@ -84,8 +114,25 @@ export function createFobUi(ctx, { net, ui, controls, match, remotes, audio, get
       },
     });
   }
-  // (le Kar98k du chevalet disparaît pour celui qui l'a en main)
-  ctx.goldKarTaken = () => match.special === 'goldkar';
+  // Quelle arme du mur est sous le réticule ? (rayon de la caméra → plan du
+  // panneau ; les deux camps sont l'un l'image de l'autre par demi-tour)
+  const _o = new THREE.Vector3(), _d = new THREE.Vector3();
+  function rackAim(team) {
+    const cam = ctx.camera;
+    if (!cam) return null;
+    cam.getWorldPosition(_o);
+    cam.getWorldDirection(_d);
+    const R = FOB.rack;
+    const [wx] = W(team, R.x, 0);
+    if (Math.abs(_d.x) < 1e-3) return null;
+    const t = (wx - _o.x) / _d.x;
+    if (t <= 0 || t > 7) return null;
+    const y = _o.y + _d.y * t, lz = (team ? -1 : 1) * (_o.z + _d.z * t);
+    if (lz < R.z0 || lz > R.z1 || y < 0.2 || y > 2.5) return null;
+    const col = Math.min(6, Math.floor((R.z1 - lz) / ((R.z1 - R.z0) / 7))); // (rangées de z1 vers z0 : arenaFob.js)
+    const row = y > RACK_ROWS[1] + 0.38 ? 0 : 1; // (les étiquettes du haut sont sous leurs armes)
+    return RACK_IDS[row * 7 + col] ?? null;
+  }
 
   // --- Carte de tir du mortier ----------------------------------------------------------
   const el = document.createElement('div');

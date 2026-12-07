@@ -271,6 +271,28 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
   const saveKit = () => { try { localStorage.setItem('lyon_kit', JSON.stringify(kitPick)); } catch { /* plein */ } };
   const wkills = (() => { try { return JSON.parse(localStorage.getItem('lyon_wk') || '{}') || {}; } catch { return {}; } })();
   const killsWith = (id) => wkills[id] ?? 0;
+  // L'OR (07/12/2026, demande de Polo) : CHAQUE arme du mur d'armes passe en
+  // or après CAMO_UNLOCK.or éliminations faites avec elle — le compte à
+  // rebours s'affiche sous l'arme au mur, et on revient la RÉCUPÉRER au poste
+  // avancé (fobUi.js : viser l'arme + E). Récupérées : localStorage lyon_gold.
+  const goldClaimed = (() => {
+    try { const a = JSON.parse(localStorage.getItem('lyon_gold') || '[]'); return new Set(Array.isArray(a) ? a : []); } catch { return new Set(); }
+  })();
+  // Kar98k doré de la tour : une fois pris dans la session (onglet), tout
+  // Kar98k à lunette qu'on a en main reste en or
+  let goldKarSession = (() => { try { return sessionStorage.getItem('lyon_goldkar') === '1'; } catch { return false; } })();
+  const goldInfo = (id) => ({ n: Math.min(killsWith(id), CAMO_UNLOCK.or), need: CAMO_UNLOCK.or, claimed: goldClaimed.has(id) });
+  const refreshRack = () => ctx.arenaFob?.rackProgress?.(goldInfo);
+  function claimGold(id) {
+    if (goldClaimed.has(id) || killsWith(id) < CAMO_UNLOCK.or) return false;
+    goldClaimed.add(id);
+    try { localStorage.setItem('lyon_gold', JSON.stringify([...goldClaimed])); } catch { /* plein */ }
+    kitPick.camo[id] = 'or';
+    saveKit();
+    applyKit(false); // le camouflage passe tout de suite
+    refreshRack();
+    return true;
+  }
   // Applique le kit (à la mort, en début de manche, en entrant) ; le camouflage
   // est cosmétique : il passe tout de suite
   function applyKit(all = true) {
@@ -283,7 +305,10 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       for (const key of Object.keys(ATT_UNLOCK)) if (a?.[key] && killsWith(id) >= ATT_UNLOCK[key]) att[id][key] = 1;
     }
     const camo = {};
-    for (const [id, c] of Object.entries(k.camo)) if (CAMO_UNLOCK[c] && killsWith(id) >= CAMO_UNLOCK[c]) camo[id] = c;
+    for (const [id, c] of Object.entries(k.camo)) {
+      if (CAMO_UNLOCK[c] && killsWith(id) >= CAMO_UNLOCK[c] && (c !== 'or' || goldClaimed.has(id))) camo[id] = c;
+    }
+    if (goldKarSession) camo.kar98ks = 'or'; // (et plus jamais perdu à une nouvelle manche)
     if (!all) { weapon.setKit({ ...(weapon._kit ?? {}), camo }); return; }
     const kit = inside ? { perk: k.perk, att, camo } : { perk: null, att: {}, camo };
     weapon._kit = kit;
@@ -317,13 +342,10 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     else if (mode === 'sniper') weapon.setLoadout(['sniper']);
     else if (mode === 'couteau') weapon.setLoadout(['couteau']);
     else weapon.setLoadout(special ? [specialWeapon(), ...classActive.filter((id) => id !== specialWeapon())] : classActive);
-    // Kar98k DORÉ : camouflage or imposé tant qu'on l'a en main
-    if (special === 'goldkar') weapon.setKit({ ...(weapon._kit ?? {}), camo: { ...(weapon._kit?.camo ?? {}), kar98ks: 'or' } });
     weapon.toggle?.(true);
   }
   net.on('death', (msg) => {
     if (msg.id !== getMyId()) return;
-    if (special === 'goldkar') weapon.setKit(weapon._kit ?? {});
     special = false;
     classActive = [...classPick]; // la nouvelle classe arrive avec la réapparition
     applyKit();
@@ -349,7 +371,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       const w = WEAPONS[id];
       const taken = classPick[1 - slot] === id;
       return `<button type="button" data-slot="${slot}" data-id="${id}" class="${classPick[slot] === id ? 'on' : ''}" ${taken ? 'disabled' : ''}>
-        <b>${w.emoji} ${esc(w.nom)}</b><small>${w.melee ? `mêlée · ${w.dmg} dégâts · allonge ${w.range} m` : `${w.dmg} dégâts · ${Math.round(60 / w.fire)} coups/min · ${w.mag} balles`}${GUNSMITH_IDS.includes(id) ? ` · ${killsWith(id)} élim.` : ''}</small></button>`;
+        <b>${w.emoji} ${esc(w.nom)}</b><small>${w.melee ? `mêlée · ${w.dmg} dégâts · allonge ${w.range} m` : `${w.dmg} dégâts · ${Math.round(60 / w.fire)} coups/min · ${w.mag} balles`} · ${killsWith(id)} élim.${goldClaimed.has(id) ? ' · 🏆' : ''}</small></button>`;
     }).join('')}</div>`;
     // choix « une carte parmi » : atout, équipement, séries
     const pick = (group, value, [emoji, nom, desc], on) =>
@@ -368,10 +390,13 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
           <b>${v.emoji} ${esc(v.nom)}</b><small>${ok ? (a[k] ? 'monté' : 'disponible') : `🔒 ${need} élim. (${n})`}</small></button>`;
       }).join('');
       const camos = [['', { nom: 'D’origine' }], ...Object.entries(CAMOS)].map(([k, v]) => {
-        const need = CAMO_UNLOCK[k] ?? 0, ok = n >= need;
+        const need = CAMO_UNLOCK[k] ?? 0, reached = n >= need;
+        // l'or se RÉCUPÈRE au mur d'armes du poste avancé
+        const ok = reached && (k !== 'or' || goldClaimed.has(id));
         const cur = (kitPick.camo[id] ?? '') === k;
         const sw = k ? `<span class="sw" style="background:#${new THREE.Color(v.color).getHexString()}"></span>` : '';
-        return `<button type="button" class="camo ${cur ? 'on' : ''}" data-camo="${k}" data-w="${id}" ${ok ? '' : 'disabled'}>${sw}${esc(v.nom)}<small>${ok ? '' : `🔒 ${need}`}</small></button>`;
+        const lock = !reached ? `🔒 ${need}` : !ok ? '🏆 au poste avancé' : '';
+        return `<button type="button" class="camo ${cur ? 'on' : ''}" data-camo="${k}" data-w="${id}" ${ok ? '' : 'disabled'}>${sw}${esc(v.nom)}<small>${lock}</small></button>`;
       }).join('');
       return `<div class="cls-smith"><h4>${WEAPONS[id].emoji} ${esc(WEAPONS[id].nom)} <small>${n} élimination${n > 1 ? 's' : ''}</small></h4>
         <div class="cls-row">${atts}</div><div class="cls-row camos">${camos}</div></div>`;
@@ -1080,16 +1105,23 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       else if (!controls.onGround) ui.scorePop('En plein saut', 25);
       else if (controls.sliding) ui.scorePop('En glissade', 25);
       // ARMURIER : élimination comptée pour l'arme en main → déblocages
+      // (toutes les armes comptent : chacune peut passer en or)
       const wid = WEAPON_IDS[(msg.w ?? 0) - 1];
-      if (wid && GUNSMITH_IDS.includes(wid)) {
+      if (wid && WEAPONS[wid]) {
         const n = (wkills[wid] = killsWith(wid) + 1);
         try { localStorage.setItem('lyon_wk', JSON.stringify(wkills)); } catch { /* plein */ }
+        const smith = GUNSMITH_IDS.includes(wid);
         for (const [k, need] of Object.entries(ATT_UNLOCK)) {
-          if (n === need) ui.toast(`🔓 ${WEAPONS[wid].nom} : ${ATTACHMENTS[k].emoji} ${ATTACHMENTS[k].nom} débloqué (menu CLASSE)`);
+          if (smith && n === need) ui.toast(`🔓 ${WEAPONS[wid].nom} : ${ATTACHMENTS[k].emoji} ${ATTACHMENTS[k].nom} débloqué (menu CLASSE)`);
         }
         for (const [k, need] of Object.entries(CAMO_UNLOCK)) {
-          if (n === need) ui.toast(`🎨 ${WEAPONS[wid].nom} : camouflage « ${CAMOS[k].nom} » débloqué`);
+          if (n !== need) continue;
+          if (k === 'or') {
+            banner(`<small>${esc(WEAPONS[wid].nom)} · ${need} éliminations</small>🏆 L’or est à toi<small>va le chercher au mur d’armes du poste avancé</small>`, 3200);
+            audio?.reward?.();
+          } else if (smith) ui.toast(`🎨 ${WEAPONS[wid].nom} : camouflage « ${CAMOS[k].nom} » débloqué`);
         }
+        refreshRack();
       }
       // MULTI-ÉLIMINATIONS : chaque élimination à moins de 4 s de la précédente
       const now = performance.now();
@@ -1216,6 +1248,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       } else {
         classActive = [...classPick]; // en entrant, la classe choisie est en main tout de suite
         applyKit();
+        refreshRack();
         modeEl.textContent = 'Arène de Bellecour';
         scoreEl.textContent = '';
         subEl.textContent = 'la partie démarre…';
@@ -1241,7 +1274,17 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       if (section === 'smith') classEl.querySelector('.cls-smith, .cls-note:last-of-type')?.scrollIntoView({ block: 'start' });
     },
     get special() { return special; },
-    giveSpecial(kind) { special = kind; applyLoadout(); },
+    giveSpecial(kind) {
+      if (kind === 'goldkar' && !goldKarSession) {
+        goldKarSession = true;
+        try { sessionStorage.setItem('lyon_goldkar', '1'); } catch { /* privé */ }
+        applyKit(false);
+      }
+      special = kind;
+      applyLoadout();
+    },
+    // l'or des armes du mur (fobUi.js)
+    goldInfo, claimGold,
     get myTeam() { return myTeam; },
     // adversaire repéré (tir récent, drone, marquage) : comme sur le radar
     isRevealed(id) {

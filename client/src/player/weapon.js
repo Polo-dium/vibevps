@@ -5,6 +5,7 @@ import { IS_TOUCH } from './controls.js';
 import { audio } from '../audio.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { createImpacts } from '../render/impacts.js';
+import { magHand, magState, MAG_DROP } from './reloadPath.js';
 
 const RELOAD_TIME = 1.6;
 const TRACER_SPEED = 260; // m/s (visuel)
@@ -241,7 +242,7 @@ export const CAMOS = {
   kaki: { nom: 'Kaki Croix-Rousse', color: 0x8f9a6a },
   gnafron: { nom: 'Rouge Gnafron', color: 0xc24a3a },
   neon: { nom: 'Néon Arcade', color: 0x3a4a5a, emissive: 0x18c8e0 },
-  or: { nom: 'Gone d’or', color: 0xe6b04a, metal: true },
+  or: { nom: 'Gone d’or', color: 0xe6b04a, metal: true, emissive: 0x7a4c00 },
 };
 let KIT = { perk: null, att: {}, camo: {} };
 
@@ -270,6 +271,7 @@ export function createWeapon(camera, scene, shootables, {
   modelFor('ak').visible = true;
   holder.userData.grips = GRIPS.ak; // l'AK de départ n'appelle pas select()
   holder.userData.reloadKind = 'mag';
+  holder.userData.magPath = magPathOf('ak');
 
   // Caractéristiques EFFECTIVES de l'arme en main (accessoires, atout)
   const attOf = (id) => (GUNSMITH_IDS.includes(id) ? KIT.att?.[id] ?? {} : {});
@@ -326,6 +328,88 @@ export function createWeapon(camera, scene, shootables, {
       });
       if (o.material.length === 1) o.material = o.material[0];
     });
+  }
+
+  // CHARGEUR AMOVIBLE (weaponModels.js `bakeMag`) : au rechargement il sort
+  // du puits dans la main gauche, tombe au sol, et le plein remonte s'y
+  // enfoncer (trajet commun avec arms.js : reloadPath.js). Relevé ramené
+  // dans le repère du porte-arme, que lisent les bras.
+  const _mv = new THREE.Vector3(), _mi = new THREE.Matrix4(), _m3 = new THREE.Matrix3(), _mh = [0, 0, 0];
+  function magPathOf(id) {
+    const m = models[id], mag = m?.userData.mag;
+    if (!mag || !(RELOAD_KIND[id] === 'mag' || RELOAD_KIND[id] === 'bullpup')) return null;
+    if (!mag.holderPath) {
+      m.updateMatrix();
+      mag.holderPath = {
+        grab: mag.grab.clone().applyMatrix4(m.matrix).toArray(),
+        axis: mag.axis.clone().transformDirection(m.matrix).toArray(),
+      };
+    }
+    return mag.holderPath;
+  }
+  function seatMag(id) {
+    const mag = models[id]?.userData.mag;
+    if (mag) { mag.group.position.set(0, 0, 0); mag.group.visible = true; }
+  }
+  let magPrevT = -1;
+  function updateMag(rl) {
+    const m = models[curId], mag = m?.userData.mag, path = holder.userData.magPath;
+    if (!mag || !path) { magPrevT = -1; return; }
+    // l'ancien chargeur est lâché : il part au sol (copie dans le monde)
+    if (magPrevT >= 0 && magPrevT < MAG_DROP && rl >= MAG_DROP) dropMag(mag.group, path);
+    magPrevT = rl;
+    const st = rl >= 0 ? magState(rl) : 'in';
+    if (st === 'in') { mag.group.position.set(0, 0, 0); mag.group.visible = true; return; }
+    if (st === 'none') { mag.group.visible = false; return; }
+    magHand(path.grab, path, rl, _mh);
+    _mv.set(_mh[0] - path.grab[0], _mh[1] - path.grab[1], _mh[2] - path.grab[2]);
+    m.updateMatrix();
+    _m3.setFromMatrix4(_mi.copy(m.matrix).invert());
+    mag.group.position.copy(_mv.applyMatrix3(_m3));
+    mag.group.visible = true;
+  }
+  // Chargeurs vides au sol : ils tombent, rebondissent, restent 6 s
+  const droppedMags = []; // { obj, vel, spin, life, rest, flat }
+  const MAX_DROPPED = 4;
+  function dropMag(grp, path) {
+    if (droppedMags.length >= MAX_DROPPED) scene.remove(droppedMags.shift().obj);
+    holder.updateWorldMatrix(true, true);
+    const obj = new THREE.Group();
+    for (const c of grp.children) {
+      const mm = new THREE.Mesh(c.geometry, c.material);
+      mm.userData.noShadow = true;
+      obj.add(mm);
+    }
+    grp.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale);
+    obj.scale.divideScalar(holder.scale.x || 1); // (à l'épaule le porte-arme est agrandi : ADS_SCALE)
+    scene.add(obj);
+    const vel = new THREE.Vector3(...path.axis).transformDirection(holder.matrixWorld).multiplyScalar(1.3);
+    vel.y -= 0.6;
+    const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * Math.PI * 2, Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1)));
+    droppedMags.push({
+      obj, vel, flat, life: 6, rest: false,
+      spin: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 4 - 2, Math.random() * 6 - 3),
+    });
+  }
+  function updateDroppedMags(dt, groundY) {
+    for (let i = droppedMags.length - 1; i >= 0; i--) {
+      const d = droppedMags[i];
+      d.life -= dt;
+      if (d.life <= 0) { scene.remove(d.obj); droppedMags.splice(i, 1); continue; }
+      if (d.rest) { d.obj.quaternion.slerp(d.flat, Math.min(1, dt * 10)); continue; }
+      d.vel.y -= 17 * dt;
+      d.obj.position.addScaledVector(d.vel, dt);
+      d.obj.rotation.x += d.spin.x * dt;
+      d.obj.rotation.y += d.spin.y * dt;
+      d.obj.rotation.z += d.spin.z * dt;
+      if (d.obj.position.y < groundY + 0.03 && d.vel.y < 0) {
+        d.obj.position.y = groundY + 0.03;
+        if (d.vel.y > -1.2) { d.rest = true; continue; } // il se couche sur le flanc
+        d.vel.y *= -0.25; d.vel.x *= 0.4; d.vel.z *= 0.4;
+        d.spin.multiplyScalar(0.4);
+        audio.magDrop?.();
+      }
+    }
   }
 
   const raycaster = new THREE.Raycaster();
@@ -672,7 +756,7 @@ export function createWeapon(camera, scene, shootables, {
       // chambrée, pas de culasse à ramener) → 20 % plus court qu'à sec
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload * (ammo > 0 ? 0.8 : 1);
       reloadTotal = reloading;
-      if (!spec.roundReload) audio.reload();
+      if (!spec.roundReload) audio.reload(reloading);
       onAmmoChange(ammo, true, spec);
     }
   }
@@ -690,6 +774,7 @@ export function createWeapon(camera, scene, shootables, {
   function select(id) {
     if (!WEAPONS[id] || id === curId) return;
     setAiming(false);
+    seatMag(curId); // rechargement interrompu : le chargeur reprend sa place
     modelFor(curId).visible = false;
     curId = id;
     spec = effSpec(id);
@@ -707,6 +792,8 @@ export function createWeapon(camera, scene, shootables, {
     holder.userData.grips = GRIPS[id] ?? null;
     holder.userData.pivots = models[id].userData.pivots ?? null; // lames (melee.js)
     holder.userData.reloadKind = RELOAD_KIND[id] ?? null; // geste de la main gauche (arms.js)
+    holder.userData.magPath = magPathOf(id); // chargeur modélisé : il sort vraiment du puits
+    magPrevT = -1;
     toggle(true);
     drawT = 1; // changement d'arme : la nouvelle sort du bas de l'écran
     cooldown = Math.max(cooldown, 0.22);
@@ -879,7 +966,7 @@ export function createWeapon(camera, scene, shootables, {
       // balle par balle : la durée dépend de ce qui manque
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
       reloadTotal = reloading;
-      if (!spec.roundReload) audio.reload();
+      if (!spec.roundReload) audio.reload(reloading);
       onAmmoChange(0, true, spec);
     }
   }
@@ -1005,6 +1092,7 @@ export function createWeapon(camera, scene, shootables, {
     }
     // Douilles : chute, rebond métallique, disparition
     const groundY = getGroundY ? getGroundY() : 0;
+    updateDroppedMags(dt, groundY);
     for (let i = shells.length - 1; i >= 0; i--) {
       const s = shells[i];
       s.life -= dt;
@@ -1115,7 +1203,18 @@ export function createWeapon(camera, scene, shootables, {
     bobTime += dt * (isMoving ? 10 : 2);
     const bobX = Math.sin(bobTime) * (isMoving ? 0.01 : 0.002);
     const bobY = Math.abs(Math.cos(bobTime)) * (isMoving ? 0.008 : 0.002);
-    const reloadDip = (1 - 0.65 * ads) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
+    // Chargeur modélisé : l'arme ne plonge plus hors champ, elle se COUCHE
+    // sur le flanc (puits tourné vers l'œil) et vient vers le centre, le temps
+    // que la main gauche arrache le chargeur et en enfonce un plein
+    const rlFreeze = globalThis.__reloadT; // ?debug : rechargement figé à cette phase (banc d'essai)
+    const magPose = (reloading > 0 || rlFreeze != null) && !spec.roundReload && !spec.melee && holder.userData.magPath
+      ? (() => {
+        const p = rlFreeze ?? 1 - reloading / (reloadTotal || 1);
+        const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+        return sm(0, 0.12, p) * (1 - sm(0.8, 1, p)) * (1 - 0.55 * ads);
+      })()
+      : 0;
+    const reloadDip = magPose ? 0.025 * magPose : (1 - 0.65 * ads) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
     const swingArc = Math.sin(swing * Math.PI); // lève puis abat
     // Marteau : le bras remonte jusqu'EN HAUT de l'écran (grand moulinet)
     // avant de s'abattre. Akimbo : porte-arme centré, un pistolet par côté.
@@ -1138,7 +1237,13 @@ export function createWeapon(camera, scene, shootables, {
       const b = Math.sin(Math.min(1, (1 - boltT) * 1.25) * Math.PI); // lève – tire – repousse
       rz += b * 0.42; pz += b * 0.07; py -= b * 0.03;
     }
-    if (reloadDip > 0 && !spec.melee) { rz += reloadDip * 2.6; ry -= reloadDip * 1.4; }
+    let reloadPitch = 0;
+    if (magPose > 0 && holder.userData.reloadKind === 'bullpup') {
+      // FAMAS : le puits est DERRIÈRE la poignée — l'arme monte et s'éloigne
+      // pour que la crosse (et le chargeur) entre dans le champ
+      rz -= magPose * 0.6; ry += magPose * 0.45; px -= magPose * 0.12; py += magPose * 0.17; pz -= magPose * 0.14; reloadPitch = magPose * 0.22;
+    } else if (magPose > 0) { rz -= magPose * 0.75; ry += magPose * 0.3; px -= magPose * 0.08; py += magPose * 0.07; pz += magPose * 0.04; reloadPitch = magPose * 0.1; }
+    else if (reloadDip > 0 && !spec.melee) { rz += reloadDip * 2.6; ry -= reloadDip * 1.4; }
     // À l'épaule : l'arme vient dans l'axe de l'œil, le balancement se calme
     const calm = 1 - 0.95 * ads;
     // VISÉE ALIGNÉE : à l'épaule, la ligne de mire (hausse → guidon) passe
@@ -1213,13 +1318,15 @@ export function createWeapon(camera, scene, shootables, {
         ? 1 - (reloading % spec.roundReload) / spec.roundReload
         : 1 - reloading / (reloadTotal || spec.reload || RELOAD_TIME))
       : -1;
+    if (rlFreeze != null && !spec.melee) holder.userData.reload = rlFreeze;
+    updateMag(holder.userData.reload);
     holder.position.set(
       (spec.akimbo || spec.dual ? 0 : 0.26 * (1 - ads)) + bobX * calm + px,
       -0.24 + (adsY + 0.24) * ads - bobY * calm - reloadDip + lift + py,
       -0.45 + (adsZ + 0.45) * ads + recoil * 0.06 * (1 - 0.4 * ads) + pz
     ).multiplyScalar(sc);
     holder.scale.setScalar(sc);
-    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
+    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
   }
 
   return {

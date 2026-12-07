@@ -107,8 +107,20 @@ function burlapTexture() {
   }, { repeat: true });
 }
 // Panneau du mur d'armes : contreplaqué perforé, en-tête et noms au pochoir
-function rackTexture(ids) {
-  return canvasTex(2048, 512, (g, w, h) => {
+// Panneau du mur d'armes : fond (bois perforé, en-tête) peint une fois, puis
+// les ÉTIQUETTES repeintes par-dessus quand la progression change — sous
+// chaque arme, son nom et les éliminations qui restent avant l'OR (le joueur
+// revient ensuite le chercher au mur : voir fobUi.js).
+// (le plan est tourné face à +x : la gauche de l'image est côté z1 — les
+// armes sont rangées dans le même sens, de z1 vers z0)
+export const RACK_ROWS = [1.78, 0.74]; // hauteur des deux rangées d'armes (m)
+const RACK_LABEL_Y = [292, 482];      // centre des étiquettes (px, image de 512)
+function rackBoard(ids) {
+  const w = 2048, h = 512;
+  const base = document.createElement('canvas');
+  base.width = w; base.height = h;
+  {
+    const g = base.getContext('2d');
     g.fillStyle = '#7a6748'; g.fillRect(0, 0, w, h);
     noise(g, w, h, 9000, 0.25, ['#5d4d34', '#93805c']);
     // veines du bois
@@ -126,21 +138,59 @@ function rackTexture(ids) {
     // bandeau d'en-tête
     g.fillStyle = '#2f3524'; g.fillRect(0, 0, w, 60);
     g.fillStyle = '#e2c25a'; g.fillRect(0, 56, w, 4);
-    g.font = '900 40px "Courier New", monospace';
+    g.font = '900 36px "Courier New", monospace';
     g.fillStyle = '#e8e2c8'; g.textBaseline = 'middle'; g.textAlign = 'center';
-    g.fillText('★  ARMURERIE DU POSTE AVANCÉ — TOUT CE QUI EST AU MUR SE CHOISIT DANS TA CLASSE  ★', w / 2, 30);
-    // noms au pochoir sous chaque arme (2 rangées de 7)
-    g.font = '900 24px "Courier New", monospace';
+    g.fillText('★  ARMURERIE DU POSTE AVANCÉ — ÉLIMINE AVEC UNE ARME POUR LA PASSER EN OR  ★', w / 2, 30);
+  }
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  let last = '';
+  // progress(id) → { n, need, claimed } (ou null : étiquette seule)
+  function draw(progress) {
+    const info = ids.map((id) => progress?.(id) ?? null);
+    const key = JSON.stringify(info);
+    if (key === last) return;
+    last = key;
+    g.drawImage(base, 0, 0);
+    g.textBaseline = 'middle'; g.textAlign = 'center';
     ids.forEach((id, i) => {
       const col = i % 7, row = Math.floor(i / 7);
-      const x = ((col + 0.5) / 7) * w, y = row ? h - 22 : h / 2 + 24;
-      const nom = (WEAPONS[id]?.nom ?? id).toUpperCase();
-      g.fillStyle = 'rgba(20,18,12,0.85)';
-      g.fillRect(x - 120, y - 15, 240, 30);
-      g.fillStyle = '#f0e6c0';
-      g.fillText(nom.slice(0, 18), x, y + 1);
+      const x = ((col + 0.5) / 7) * w, y = RACK_LABEL_Y[row];
+      const p = info[i];
+      const nom = (WEAPONS[id]?.nom ?? id).toUpperCase().slice(0, 18);
+      const gold = p && (p.claimed || p.n >= p.need);
+      // plaque : nom + ligne de progression vers l'or
+      g.fillStyle = gold ? 'rgba(58,40,6,0.92)' : 'rgba(20,18,12,0.88)';
+      g.fillRect(x - 128, y - 26, 256, 52);
+      if (gold) { g.strokeStyle = '#ffcf5a'; g.lineWidth = 3; g.strokeRect(x - 127, y - 25, 254, 50); }
+      g.font = '900 23px "Courier New", monospace';
+      g.fillStyle = gold ? '#ffd76a' : '#f0e6c0';
+      g.fillText(nom, x, y - 11);
+      if (!p) return;
+      g.font = '900 17px "Courier New", monospace';
+      if (p.claimed) {
+        g.fillStyle = '#ffd76a';
+        g.fillText('★ EN OR ★', x, y + 13);
+      } else if (p.n >= p.need) {
+        g.fillStyle = '#fff1a8';
+        g.fillText('★ OR PRÊT — VISE + E', x, y + 13);
+      } else {
+        // jauge + reste à faire
+        const left = p.need - p.n;
+        g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x - 110, y + 5, 220, 16);
+        g.fillStyle = '#c9952e'; g.fillRect(x - 110, y + 5, 220 * Math.min(1, p.n / p.need), 16);
+        g.fillStyle = '#fff4d0';
+        g.fillText(`OR : encore ${left} élim.`, x, y + 13);
+      }
     });
-  });
+    tex.needsUpdate = true;
+  }
+  draw(null);
+  return { tex, draw };
 }
 // Écran de terminal (laptop durci) : texte vert sur fond sombre
 function screenTexture(title, lines) {
@@ -254,6 +304,7 @@ export function buildFobs(ctx, group) {
   const bags = []; // matrices des sacs (repère monde)
   const hescoGeos = [], netGeos = [];
   const roots = [], weaponRoots = [];
+  const rack = rackBoard(RACK_IDS); // panneau partagé par les deux camps
   const handles = { tubes: [], kars: [], screens: [] };
   const rand = makeRand(6969);
   const _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
@@ -340,7 +391,7 @@ export function buildFobs(ctx, group) {
     box(0.12, 2.9, rw + 0.3, 0x3a2f22, R.x - 0.14, 1.45, 0); // cadre
     for (const z of [R.z0 - 0.1, R.z1 + 0.1]) box(0.16, 3.0, 0.16, 0x2b2419, R.x - 0.05, 1.5, z);
     {
-      const rt = rackTexture(RACK_IDS);
+      const rt = rack.tex;
       // (éclairé par les projecteurs d'atelier : émissif tiré de sa propre texture)
       const board = new THREE.Mesh(new THREE.PlaneGeometry(rw, 2.7), new THREE.MeshLambertMaterial({ map: rt, emissive: 0xffe6c0, emissiveMap: rt, emissiveIntensity: 0.45 }));
       put(board, R.x - 0.07, 1.45, 0, 0, Math.PI / 2, 0); // (plan tourné : face vers +x)
@@ -370,13 +421,16 @@ export function buildFobs(ctx, group) {
         const k = Math.min(1.25 / Math.max(0.01, size.z), 0.62 / Math.max(0.01, size.y), 1.4);
         m.scale.setScalar(k);
         const c = bb.getCenter(new THREE.Vector3()).multiplyScalar(k);
-        const z = R.z0 + (col + 0.5) * (rw / 7);
+        // MÊME SENS que les étiquettes : le panneau regarde +x, sa gauche est
+        // côté z1 (l'arme n°0 était à l'autre bout : noms et armes inversés)
+        const z = R.z1 - (col + 0.5) * (rw / 7);
         // (panneau : rangée du haut au-dessus du milieu, celle du bas en dessous)
-        m.position.set(R.x + 0.02 + size.x * k / 2 - c.x, (row ? 0.68 : 1.72) - c.y, z - c.z);
+        const y = RACK_ROWS[row];
+        m.position.set(R.x + 0.02 + size.x * k / 2 - c.x, y - c.y, z - c.z);
         wroot.add(m);
         // patère sous chaque arme
-        box(0.12, 0.05, 0.05, 0x1d1f22, R.x + 0.04, (row ? 0.68 : 1.72) - size.y * k / 2 - 0.02, z - 0.25);
-        box(0.12, 0.05, 0.05, 0x1d1f22, R.x + 0.04, (row ? 0.68 : 1.72) - size.y * k / 2 - 0.02, z + 0.25);
+        box(0.12, 0.05, 0.05, 0x1d1f22, R.x + 0.04, y - size.y * k / 2 - 0.02, z - 0.25);
+        box(0.12, 0.05, 0.05, 0x1d1f22, R.x + 0.04, y - size.y * k / 2 - 0.02, z + 0.25);
       });
       weaponRoots.push(wroot);
     }
@@ -594,8 +648,7 @@ export function buildFobs(ctx, group) {
     if (!ctx.inHiFi) return;
     const t = performance.now() / 1000;
     for (const k of handles.kars) {
-      k.kar.visible = !(ctx.goldKarTaken?.(k.team));
-      k.gl.visible = k.kar.visible;
+      // (il reste sur son chevalet : on peut revenir le prendre à chaque vie)
       k.kar.rotation.y = t * 0.8;
       k.kar.position.y = k.base + Math.sin(t * 1.7) * 0.04;
       k.gl.material.opacity = 0.35 + 0.2 * Math.sin(t * 3);
@@ -609,6 +662,8 @@ export function buildFobs(ctx, group) {
   });
   ctx.arenaFob = {
     fire(team) { const m = handles.tubes.find((x) => x.team === team); if (m) m.kick = 1; },
+    // étiquettes du mur d'armes : progression vers l'or de chaque arme
+    rackProgress(progress) { rack.draw(progress); },
   };
   return handles;
 }

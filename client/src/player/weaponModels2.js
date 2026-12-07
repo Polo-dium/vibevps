@@ -33,6 +33,7 @@ function ears(k, mat, u0, u1, v0, v1, gap, t = 0.0025) {
 
 // Chargeur droit ou courbe : axe échantillonné, comme celui de l'AK
 function magazine(k, mat, { u = 0.2, w = 0.03, len = 0.16, curve = 0.02, top = -0.03, half = 0.028 }) {
+  k.magOn(); // amovible : sort du puits au rechargement (voir bakeMag)
   const back = [], front = [];
   for (let i = 0; i <= 8; i++) {
     const t = i / 8;
@@ -48,6 +49,7 @@ function magazine(k, mat, { u = 0.2, w = 0.03, len = 0.16, curve = 0.02, top = -
     k.prof([...pts.map(([a, c]) => [a - 0.003, c]), ...pts.reverse().map(([a, c]) => [a + 0.003, c])], w + 0.0016, mat, 0, { bevel: 0.0012, round: 0 });
   }
   k.box(u + curve - half - 0.002, u + curve + half + 0.002, top - len - 0.006, top - len + 0.002, w + 0.003, mat);
+  k.magOff();
 }
 // Poignée pistolet inclinée, striée
 function grip(k, mat, dark, u = 0.06, v = -0.03) {
