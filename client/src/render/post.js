@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -156,18 +157,59 @@ const GradeShader = {
     }`,
 };
 
+// PASSE DE SCÈNE MULTIÉCHANTILLONNÉE À PART (ticket #16). Avant, les DEUX
+// tampons du composeur étaient en MSAA ×4 demi-flottant avec profondeur :
+// chaque passe plein écran (composition de l'AO, fondu du bloom, sortie)
+// écrivait 4 échantillons par pixel puis les « résolvait » — trois écritures
+// et trois résolutions inutiles par image, seule la scène a des arêtes à
+// lisser. La scène est maintenant rendue dans SA cible MSAA (+ profondeur
+// pour l'AO) et le composeur travaille sur des tampons simples. L'AO lit
+// directement cette cible (aucune copie) ; AO coupée, une copie la remplace.
+class ScenePass extends Pass {
+  constructor(scene, camera, w, h) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.needsSwap = false;
+    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    this.target.depthTexture = new THREE.DepthTexture(w, h);
+    this.copy = new FullScreenQuad(new THREE.ShaderMaterial({
+      ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms), depthTest: false, depthWrite: false,
+    }));
+    this.handoff = null; // passe suivante qui sait lire this.target elle-même (AO)
+  }
+  setSize(w, h) { this.target.setSize(w, h); }
+  render(renderer, writeBuffer, readBuffer) {
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false; // (un seul effacement, comme RenderPass)
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+    renderer.autoClear = autoClear;
+    if (this.handoff?.enabled) { this.handoff.source = this.target; return; }
+    this.copy.material.uniforms.tDiffuse.value = this.target.texture;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    this.copy.render(renderer);
+  }
+  dispose() {
+    this.target.depthTexture.dispose();
+    this.target.dispose();
+    this.copy.dispose();
+  }
+}
+
 export function createPost(renderer, scene, camera) {
   const size = renderer.getSize(new THREE.Vector2());
+  // tampons du composeur : HDR simples (ni MSAA ni profondeur, voir ScenePass)
   const target = new THREE.WebGLRenderTarget(size.x, size.y, {
     type: THREE.HalfFloatType,
-    samples: 4,
+    depthBuffer: false,
   });
-  // Profondeur résolue dans une texture : l'occlusion ambiante la relit
-  // (le composeur la duplique pour son second tampon)
-  target.depthTexture = new THREE.DepthTexture(size.x, size.y);
   const composer = new EffectComposer(renderer, target);
-  composer.addPass(new RenderPass(scene, camera));
+  const scenePass = new ScenePass(scene, camera, size.x, size.y);
+  composer.addPass(scenePass);
   const ao = new AOPass(camera);
+  scenePass.handoff = ao;
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.55, 1.0);
   composer.addPass(bloom);

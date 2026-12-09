@@ -189,7 +189,19 @@ export async function buildAvatar(name0, { seated = false } = {}) {
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           {
             float fxr = clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
-            totalEmissiveRadiance += vec3(uHitFx) + uRimFx * fxr * fxr * fxr;
+            // LISERÉ LISIBLE DE LOIN (ticket #16) : au-delà de ~12 m le
+            // personnage ne fait plus que quelques pixels de large et le
+            // liseré en fxr³ tombait sous le pixel ; il s'élargit avec la
+            // distance (fxr^3 → fxr^1,6) et compense la brume exponentielle
+            // de l'arène (sinon un adversaire à 40 m se fondait dans la brume
+            // et le halo des néons). Plafonné à ×1,8, jamais un aplat.
+            float fxd = length(vViewPosition);
+            float fxw = 3.0 - 1.4 * smoothstep(12.0, 45.0, fxd);
+            float fxk = 1.0;
+            #if defined(USE_FOG) && defined(FOG_EXP2)
+              fxk = 1.0 / max(0.55, exp(-fogDensity * fogDensity * fxd * fxd));
+            #endif
+            totalEmissiveRadiance += vec3(uHitFx) + uRimFx * (pow(fxr, fxw) * fxk);
           }`);
     };
     m.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|avfx`;
