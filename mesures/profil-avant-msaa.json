@@ -1,0 +1,48 @@
+{
+ "env": {
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "buffer": [
+   1280,
+   720
+  ],
+  "pixelRatio": 1,
+  "palier": "eleve",
+  "postfx": true,
+  "cores": 2,
+  "ua": "Chrome/158.0.0.0"
+ },
+ "res": {
+  "reference": {
+   "frames": 7,
+   "median": 1172.3,
+   "p95": 1266.2,
+   "fps": 0.8,
+   "calls": 184,
+   "trisK": 459
+  },
+  "sans MSAA": {
+   "frames": 10,
+   "median": 805,
+   "p95": 1248.6,
+   "fps": 1.2,
+   "calls": 183,
+   "trisK": 451
+  },
+  "MSAA x2": {
+   "frames": 7,
+   "median": 1294.7,
+   "p95": 1571.6,
+   "fps": 0.8,
+   "calls": 184,
+   "trisK": 459
+  },
+  "reference (fin)": {
+   "frames": 7,
+   "median": 1264.9,
+   "p95": 1455.1,
+   "fps": 0.8,
+   "calls": 184,
+   "trisK": 459
+  }
+ }
+}

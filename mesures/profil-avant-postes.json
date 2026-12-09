@@ -1,0 +1,72 @@
+{
+ "env": {
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "buffer": [
+   1280,
+   720
+  ],
+  "pixelRatio": 1,
+  "palier": "eleve",
+  "postfx": true,
+  "cores": 2,
+  "ua": "Chrome/158.0.0.0"
+ },
+ "res": {
+  "reference": {
+   "frames": 7,
+   "median": 1233.4,
+   "p95": 1492.7,
+   "fps": 0.8,
+   "calls": 184,
+   "trisK": 459
+  },
+  "sans MSAA": {
+   "frames": 11,
+   "median": 728.5,
+   "p95": 1004.5,
+   "fps": 1.4,
+   "calls": 184,
+   "trisK": 459
+  },
+  "sans transparents": {
+   "frames": 8,
+   "median": 1116,
+   "p95": 1191.5,
+   "fps": 0.9,
+   "calls": 151,
+   "trisK": 466
+  },
+  "sans gouttes": {
+   "frames": 7,
+   "median": 1176.7,
+   "p95": 1312.1,
+   "fps": 0.8,
+   "calls": 184,
+   "trisK": 459
+  },
+  "sans ombres": {
+   "frames": 8,
+   "median": 1140.6,
+   "p95": 1216.7,
+   "fps": 0.9,
+   "calls": 173,
+   "trisK": 369
+  },
+  "sans post (direct)": {
+   "frames": 9,
+   "median": 900.9,
+   "p95": 1146.7,
+   "fps": 1.1,
+   "calls": 167,
+   "trisK": 459
+  },
+  "reference (fin)": {
+   "frames": 7,
+   "median": 1229,
+   "p95": 1440.4,
+   "fps": 0.8,
+   "calls": 184,
+   "trisK": 459
+  }
+ }
+}
