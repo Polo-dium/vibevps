@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { spawnPoint } from '../world/layout.js';
+import { stepCar, impactCar } from './carPhysics.js';
 
 const MOVE_SPEED = 6.5; // sprint automatique (−35 % : 10 m/s était injouable, demande de Polo 13/11/2026)
 const ACCEL = 12; // réactivité des déplacements (adoucie avec la vitesse)
@@ -38,6 +39,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   let hover = false; // HOLD : maintien d'altitude (glissière tactile)
   let flyThrust = false; // poussée active cette frame (pour les particules)
   let touchThrust = false; // bouton de poussée tactile
+  let touchHandbrake = false; // bouton SAUT tactile au volant = frein à main
   // Objets temporaires réutilisés par la physique de vol (zéro allocation
   // par frame, important sur mobile).
   const planeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -251,6 +253,83 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // Collision latérale du véhicule pendant la frame en cours
   let hitWall = false;
 
+  // CARROSSERIE contre le décor (voitures, Vélo'v) : trois carrés alignés sur
+  // l'axe de la voiture (avant, milieu, arrière) au lieu du carré du joueur —
+  // l'avant ne rentre plus d'un mètre dans les façades. Pas sous-découpés
+  // (≤ 35 cm) ; on sort chaque carré par l'axe le moins enfoncé, la vitesse
+  // perd sa composante entrante (impactCar : rebond, frottement, un peu de
+  // rotation si le choc est décentré). Les bordures basses (< 35 cm) ne
+  // bloquent pas : la résolution verticale fait monter dessus.
+  let crashCd = 0;
+  function moveCar(v, dt) {
+    const hl = v.halfL ?? (v.bike ? 0.9 : 2.15), hw = v.halfW ?? (v.bike ? 0.35 : 0.9);
+    const a = Math.max(0, hl - hw);
+    const offs = a > 0.25 ? [-a, 0, a] : [0];
+    const steps = Math.max(1, Math.ceil((Math.hypot(v.vx, v.vz) * dt) / 0.35));
+    const sdt = dt / steps;
+    let impact = 0;
+    for (let k = 0; k < steps; k++) {
+      pos.x += v.vx * sdt;
+      pos.z += v.vz * sdt;
+      const fx = -Math.sin(v.heading), fz = -Math.cos(v.heading);
+      for (const o of offs) {
+        for (const b of activeColliders) {
+          if (b.maxY <= pos.y + 0.35 || b.minY >= pos.y + 1.6) continue;
+          const cx = pos.x + fx * o, cz = pos.z + fz * o;
+          const px = Math.min(cx + hw - b.minX, b.maxX - (cx - hw));
+          const pz = Math.min(cz + hw - b.minZ, b.maxZ - (cz - hw));
+          if (px <= 0 || pz <= 0) continue;
+          let nx = 0, nz = 0;
+          if (px < pz) { nx = cx < (b.minX + b.maxX) / 2 ? -1 : 1; pos.x += nx * px; }
+          else { nz = cz < (b.minZ + b.maxZ) / 2 ? -1 : 1; pos.z += nz * pz; }
+          // bras de levier du choc (rotation de la caisse)
+          const lever = fx * o * nz - fz * o * nx;
+          impact = Math.max(impact, impactCar(v, nx, nz, { offset: lever }));
+          hitWall = true;
+        }
+      }
+    }
+    crashCd -= dt;
+    if (impact > 3.5 && crashCd <= 0) {
+      crashCd = 0.3;
+      v.onCrash?.(impact);
+    }
+    v.impact = Math.max(v.impact ?? 0, impact);
+  }
+
+  // Caméra de poursuite : derrière la voiture, un peu tournée vers la
+  // trajectoire en glisse (on voit où l'on va), recul et champ qui
+  // s'ouvrent avec la vitesse, secousse au choc, et jamais dans un mur
+  // (rabattue devant le premier obstacle entre la voiture et elle).
+  function chaseCam(v, dt) {
+    camera.up.set(0, 1, 0);
+    const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0);
+    const target = v.heading + (v.speed >= 0 ? (v.slip ?? 0) * 0.5 : 0);
+    if (v.camYaw == null) v.camYaw = target;
+    let d = target - v.camYaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    v.camYaw += d * (1 - Math.exp(-5.5 * dt));
+    let dist = (v.camBack ?? 5.8) + Math.min(1.5, spd * 0.05);
+    const up = (v.camUp ?? 2.1) + Math.min(0.5, spd * 0.015);
+    const sx = Math.sin(v.camYaw), sz = Math.cos(v.camYaw);
+    for (let t = 1.6; t <= dist; t += 0.5) {
+      const x = pos.x + sx * t, z = pos.z + sz * t, y = pos.y + up * (t / dist);
+      const inside = (colliders.nearby?.(x, z, 0.5) ?? []).some((b) =>
+        x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3 && y > b.minY && y < b.maxY + 0.3 && !b.car);
+      if (inside) { dist = Math.max(1.6, t - 0.6); break; }
+    }
+    v.shake = Math.max((v.shake ?? 0) * Math.exp(-7 * dt), Math.min(0.35, (v.impact ?? 0) * 0.018));
+    v.impact = 0;
+    const tt = performance.now() * 0.05;
+    const jx = Math.sin(tt * 1.7) * v.shake, jy = Math.sin(tt * 2.3 + 1) * v.shake * 0.6;
+    camera.position.set(pos.x + sx * dist + jx, pos.y + up * Math.min(1, dist / 5) + 0.4 + jy, pos.z + sz * dist);
+    camera.rotation.order = 'YXZ';
+    camera.lookAt(pos.x - sx * 3.5, pos.y + 1.0, pos.z - sz * 3.5);
+    if (v._fov0 == null) v._fov0 = camera.fov;
+    const fov = v._fov0 + Math.min(6, spd * 0.2);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  }
+
   function update(dt) {
     // Transporté (ficelle…) : la position vient du véhicule À CET INSTANT,
     // ni gravité, ni collisions, ni lissage de l'œil — sinon la caméra
@@ -271,7 +350,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     }
     const active = inputActive();
     if (colliders.nearby) {
-      activeColliders = colliders.nearby(pos.x, pos.z, 4);
+      activeColliders = colliders.nearby(pos.x, pos.z, vehicle && !vehicle.plane ? 6.5 : 4);
     }
 
     // Direction souhaitée dans le plan horizontal
@@ -382,20 +461,12 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         }
         wantJump = false;
       } else {
-        // --- Voiture : W/S accélère et freine, A/D braque, Espace klaxonne
-        // (un Vélo'v est une « voiture » lente : accélération et plafond
-        // propres au véhicule, mêmes commandes)
-        const braking = fwd < 0 && v.speed > 0.5;
-        v.speed += fwd * (braking ? 32 : (v.acceleration ?? 18)) * dt;
-        v.speed *= 1 - 1.1 * dt; // frottements
-        const capF = v.maxSpeed ?? 38;
-        v.speed = Math.max(-(v.maxReverse ?? 14), Math.min(capF, v.speed));
-        if (Math.abs(v.speed) < 0.04 && fwd === 0) v.speed = 0;
-        // Braquage proportionnel à la vitesse (pas de rotation à l'arrêt)
-        const grip = Math.min(1, Math.abs(v.speed) / 5);
-        v.heading -= strafe * 1.9 * grip * Math.sign(v.speed || 1) * dt;
-
-        if (active && (keys.has('Space') || wantJump)) {
+        // --- Voiture / Vélo'v : Z/S gaz et frein, Q/D volant, ESPACE frein à
+        // main (dérapage ; simple frein sur un Vélo'v), H klaxon. Physique à
+        // vitesse vectorielle et glisse : player/carPhysics.js
+        const handbrake = active && (keys.has('Space') || touchHandbrake);
+        stepCar(v, dt, { fwd: active ? fwd : 0, steer: active ? strafe : 0, handbrake });
+        if (active && keys.has('KeyH')) {
           if (!v._hornAt || performance.now() - v._hornAt > 350) {
             v._hornAt = performance.now();
             v.onHorn?.();
@@ -406,8 +477,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       }
 
       if (!v.plane) {
-        vel.x = -Math.sin(v.heading) * v.speed;
-        vel.z = -Math.cos(v.heading) * v.speed;
+        vel.x = v.vx;
+        vel.z = v.vz;
       }
 
       onGround = false;
@@ -453,13 +524,17 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         if (pos.y <= gLevel) { pos.y = gLevel; vel.y = 0; onGround = true; }
         const ceiling = v.ceiling ?? 520;
         if (v.plane && pos.y > ceiling) { pos.y = ceiling; vel.y = Math.min(vel.y, 0); }
-        resolveAxis('x', vel.x * dt);
-        resolveAxis('z', vel.z * dt);
-        if (hitWall && Math.abs(v.speed) > 2.5) {
-          v.speed *= v.plane ? 0.15 : -0.28; // rebond de tôle
-          v.onCrash?.();
-        } else if (hitWall) {
-          v.speed = 0;
+        if (v.plane) {
+          resolveAxis('x', vel.x * dt);
+          resolveAxis('z', vel.z * dt);
+          if (hitWall && Math.abs(v.speed) > 2.5) {
+            v.speed *= 0.15; // rebond de tôle
+            v.onCrash?.();
+          } else if (hitWall) {
+            v.speed = 0;
+          }
+        } else {
+          moveCar(v, dt);
         }
       }
 
@@ -494,14 +569,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
             .addScaledVector(planeUp, 1.1);
           camera.lookAt(planeCamTarget);
         } else {
-          camera.up.set(0, 1, 0);
-          camera.position.set(
-            pos.x + Math.sin(v.heading) * back,
-            pos.y + up,
-            pos.z + Math.cos(v.heading) * back
-          );
-          camera.rotation.order = 'YXZ';
-          camera.lookAt(pos.x, pos.y + 1.3, pos.z);
+          chaseCam(v, dt);
         }
       } else if (v.plane && v.orientation) {
         // Vue embarquée : assis DANS le cockpit (siège défini par l'avion,
@@ -516,12 +584,15 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         camera.up.copy(planeUp);
       } else {
         // Assis au volant (décapotables) : caméra relevée, côté conducteur.
-        // Sur un Vélo'v on est au centre, en selle, un peu plus haut.
+        // Sur un Vélo'v on est au centre, en selle, un peu plus haut. Le
+        // regard SUIT la voiture (la souris reste libre autour du cap).
         clearRcZoom();
-        const seatSide = v.bike ? 0 : 0.45;
+        if (v._lastH != null) yaw += v.heading - v._lastH;
+        v._lastH = v.heading;
+        const seatSide = v.bike ? 0 : 0.42;
         camera.position.set(
           pos.x - Math.cos(v.heading) * seatSide,
-          pos.y + (v.bike ? 1.55 : 1.42),
+          pos.y + (v.bike ? 1.55 : 1.24), // (décapotable : l'œil passe à travers le pare-brise)
           pos.z + Math.sin(v.heading) * seatSide
         );
         camera.rotation.order = 'YXZ';
@@ -897,8 +968,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;
+      if (vehicle?._fov0 != null) { camera.fov = vehicle._fov0; camera.updateProjectionMatrix(); }
+      if (vehicle && !vehicle.plane) {
+        // garée : plus de vitesse ni de glisse résiduelle au prochain départ
+        vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle._lastH = null; vehicle._fov0 = null;
+      }
+      touchHandbrake = false;
       vehicle = v;
-      bodyHalf = v ? 1.05 : HALF_W;
+      // (voiture : carré de la résolution VERTICALE plus petit que la caisse,
+      // sinon un mur frôlé par moveCar se lisait comme un sol → toit)
+      bodyHalf = !v ? HALF_W : v.plane ? 1.05 : Math.min(0.8, (v.halfW ?? (v.bike ? 0.35 : 0.9)) - 0.1);
       camera.up.set(0, 1, 0);
       clearRcZoom();
       lookYaw = 0;
@@ -943,6 +1022,18 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     get flying() { return flying; },
     get flyThrust() { return flyThrust; },
     setTouchThrust(on) { touchThrust = on; },
+    setHandbrake(on) { touchHandbrake = Boolean(on); },
+    horn() { vehicle?.onHorn?.(); },
+    // Accrochage venu d'ailleurs (trafic) : poussée + choc sur la voiture
+    bumpVehicle(nx, nz, depth, other = 0) {
+      const v = vehicle;
+      if (!v || v.plane || v.vx == null) return;
+      pos.x += nx * depth;
+      pos.z += nz * depth;
+      const hit = impactCar(v, nx, nz, { restitution: 0.35 }) + other * 0.3;
+      if (hit > 2.5 && crashCd <= 0) { crashCd = 0.3; v.onCrash?.(hit); }
+      v.impact = Math.max(v.impact ?? 0, hit);
+    },
     // Saut d'un avion en plein vol : on hérite d'une partie de sa vitesse.
     startSkydive(vx = 0, vy = 0, vz = 0) {
       skydive = true;

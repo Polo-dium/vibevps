@@ -1,62 +1,22 @@
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detail } from '../render/detail.js';
+import { carGeometry, carSpec, makeCarMaterial } from './carModels.js';
+import { lodInstances } from '../render/instlod.js';
 
 // VOITURES GARÉES (ville OSM) : en créneau le long des rues qui ont un
 // trottoir, d'un côté sur les rues moyennes, des deux sur les larges. Jamais
-// dans un carrefour, sur un pont, dans l'eau ni sur une place. Modèle de
-// citadine extrudé depuis son profil (capot, pare-brise incliné, coffre),
-// vitres sombres, roues, optiques — teinte par instance. InstancedMesh par
-// quartier de 120 m, masqué au loin. Placement déterministe (hash).
+// dans un carrefour, sur un pont, dans l'eau ni sur une place. Modèles de
+// l'atelier commun (carModels.js : citadines, berlines, quelques fourgons et
+// coupés), teinte de carrosserie par instance. UN InstancedMesh par modèle et
+// par finesse pour toute la ville, trié par distance (lodInstances) : version
+// allégée à moins de NEAR m, version lointaine jusqu'à SHOW m — 8 draw calls
+// au plus, quel que soit le nombre de voitures. Placement déterministe (hash).
 
-const TILE = 120;
+const NEAR = 110;
 const SHOW = 230;
-
-function colored(geo, hex) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-  if (!g.attributes.normal) g.computeVertexNormals();
-  const c = new THREE.Color(hex);
-  const arr = new Float32Array(g.attributes.position.count * 3);
-  for (let i = 0; i < arr.length; i += 3) { arr[i] = c.r; arr[i + 1] = c.g; arr[i + 2] = c.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return g;
-}
-
-// Profil latéral (longueur, hauteur) extrudé sur la largeur ; après rotation
-// la longueur suit z et l'AVANT est en +z (phares), l'arrière en -z (feux)
-function extrudeProfile(pts, width, color) {
-  const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 1 });
-  g.translate(0, 0, -width / 2);
-  g.rotateY(Math.PI / 2); // largeur → x, longueur → z (avant du profil en +z)
-  return colored(g, color);
-}
-
-function carGeometry() {
-  const BODY = 0xffffff, GLASS = 0x1a2028, TYRE = 0x18191c;
-  const body = extrudeProfile([
-    [2.0, 0.3], [-2.0, 0.3], [-2.05, 0.62], [-1.92, 0.8], [-0.85, 0.9],
-    [-0.38, 1.36], [0.78, 1.38], [1.45, 0.98], [1.98, 0.9], [2.05, 0.62],
-  ], 1.66, BODY);
-  const glass = extrudeProfile([
-    [-0.8, 0.93], [-0.37, 1.31], [0.74, 1.32], [1.38, 0.99],
-  ], 1.7, GLASS);
-  const parts = [body, glass];
-  for (const [x, z] of [[-0.8, -1.3], [0.8, -1.3], [-0.8, 1.32], [0.8, 1.32]]) {
-    const w = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 10);
-    w.rotateZ(Math.PI / 2);
-    w.translate(x, 0.31, z);
-    parts.push(colored(w, TYRE));
-  }
-  // phares (avant, +z) et feux (arrière)
-  for (const x of [-0.6, 0.6]) {
-    const h = new THREE.BoxGeometry(0.34, 0.12, 0.05); h.translate(x, 0.7, 2.06); parts.push(colored(h, 0xd8dde0));
-    const f = new THREE.BoxGeometry(0.3, 0.12, 0.05); f.translate(x, 0.72, -2.08); parts.push(colored(f, 0xb3241c));
-  }
-  return mergeGeometries(parts);
-}
+// modèle tiré au hash : surtout des citadines, comme dans les rues de Lyon
+const MIX = ['citadine', 'citadine', 'berline', 'citadine', 'berline', 'fourgon', 'citadine', 'coupe', 'berline', 'citadine'];
 
 const PAINTS = [0xf2f2ef, 0xf2f2ef, 0x1d1f22, 0x7d8288, 0xb9bdc1, 0x23344f, 0x8e1f1c, 0xcfc3a5, 0x3e4f3c, 0x5a2f4a];
 
@@ -65,6 +25,15 @@ const hash = (n) => {
   h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13;
   return h >>> 0;
 };
+
+// Côtés stationnés d'une rue (+1 / -1 le long de la normale gauche du tracé,
+// ri = rang de la rue dans data.roads compté à partir de 1). Lu aussi par
+// traffic.js : les voies de circulation se rangent À CÔTÉ des voitures garées.
+export const PARK_W = 2.2; // largeur réservée au stationnement, bordure comprise
+export function parkingSides(r, ri) {
+  if (detail.level === 'bas' || r.w < 7 || roadHalf(r) < 3.2) return [];
+  return r.w >= 10 ? [-1, 1] : [hash(ri) % 2 ? 1 : -1];
+}
 
 export function createParkedCars(ctx, roads) {
   if (detail.level === 'bas') return null;
@@ -84,12 +53,39 @@ export function createParkedCars(ctx, roads) {
       const B = ctx.bellecourRect;
       return x > B.minX - 30 && x < B.maxX + 30 && z > B.minZ - 30 && z < B.maxZ + 30 && insideBelle(ctx, x, z);
     })());
-  const tiles = new Map();
+  // Chaussées des AUTRES rues (index de tronçons à 20 m) : une voiture garée
+  // ne doit pas déborder sur la voie d'une rue voisine (rues doublées en deux
+  // sens uniques parallèles, fourches) — c'était 3 % des points de voie.
+  const SEG = 20, segIdx = new Map();
+  const sk = (i, j) => i * 100003 + j;
+  roads.forEach((r, k) => {
+    if (r.w < 5) return;
+    for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const s = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], roadHalf(r), k + 1];
+      const i0 = Math.floor(Math.min(s[0], s[2]) / SEG), i1 = Math.floor(Math.max(s[0], s[2]) / SEG);
+      const j0 = Math.floor(Math.min(s[1], s[3]) / SEG), j1 = Math.floor(Math.max(s[1], s[3]) / SEG);
+      for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) {
+        if (!segIdx.has(sk(a, b))) segIdx.set(sk(a, b), []);
+        segIdx.get(sk(a, b)).push(s);
+      }
+    }
+  });
+  const onOtherRoad = (x, z, own) => {
+    for (const s of segIdx.get(sk(Math.floor(x / SEG), Math.floor(z / SEG))) ?? []) {
+      if (s[5] === own) continue;
+      const dx = s[2] - s[0], dz = s[3] - s[1], l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / l2));
+      if (Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < s[4] - 0.3) return true;
+    }
+    return false;
+  };
+  const lists = new Map();
+  const placed = (ctx.parkedCars = []); // (lu par les contrôles de concordance des voies)
   let total = 0, ri = 0;
   for (const r of roads) {
     ri++;
-    if (r.w < 7 || roadHalf(r) < 3.2) continue; // chaussée resserrée : pas la place de se garer
-    const sides = r.w >= 10 ? [-1, 1] : [hash(ri) % 2 ? 1 : -1];
+    const sides = parkingSides(r, ri);
+    if (!sides.length) continue; // chaussée resserrée : pas la place de se garer
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x1 = r.p[i], z1 = r.p[i + 1], x2 = r.p[i + 2], z2 = r.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);
@@ -104,52 +100,44 @@ export function createParkedCars(ctx, roads) {
           if (hh % 100 < 28) continue; // places libres
           const x = x1 + ux * s - uz * off * sd, z = z1 + uz * s + ux * off * sd;
           if (blocked(x, z) || blocked(x + ux * 2, z + uz * 2) || blocked(x - ux * 2, z - uz * 2)) continue;
-          const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) + 0.06;
-          // le long de la rue, dans le sens de circulation du côté
-          const yaw = Math.atan2(ux, uz) + (sd > 0 ? 0 : Math.PI) + ((hh >>> 8) % 7 - 3) * 0.012;
-          const tk = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
-          if (!tiles.has(tk)) tiles.set(tk, { cx: (Math.floor(x / TILE) + 0.5) * TILE, cz: (Math.floor(z / TILE) + 0.5) * TILE, list: [] });
-          tiles.get(tk).list.push([x, y, z, yaw, PAINTS[(hh >>> 12) % PAINTS.length]]);
+          if (onOtherRoad(x, z, ri) || onOtherRoad(x + ux * 2.1, z + uz * 2.1, ri) || onOtherRoad(x - ux * 2.1, z - uz * 2.1, ri)) continue;
+          const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) + 0.03;
+          // le long de la rue, dans le sens de circulation du côté (l'avant
+          // des modèles est en -z, d'où le demi-tour)
+          const yaw = Math.atan2(ux, uz) + (sd > 0 ? Math.PI : 0) + ((hh >>> 8) % 7 - 3) * 0.012;
+          const type = MIX[(hh >>> 20) % MIX.length];
+          if (!lists.has(type)) lists.set(type, []);
+          lists.get(type).push([x, y, z, yaw, PAINTS[(hh >>> 12) % PAINTS.length]]);
+          placed.push({ x, z, yaw, type, ri });
           // solide : boîte englobante de la voiture tournée
-          const ex = Math.abs(Math.sin(yaw)) * 2.05 + Math.abs(Math.cos(yaw)) * 0.85;
-          const ez = Math.abs(Math.cos(yaw)) * 2.05 + Math.abs(Math.sin(yaw)) * 0.85;
+          const S = carSpec(type), hl = S.L / 2 + 0.07, hw = S.W / 2;
+          const ex = Math.abs(Math.sin(yaw)) * hl + Math.abs(Math.cos(yaw)) * hw;
+          const ez = Math.abs(Math.cos(yaw)) * hl + Math.abs(Math.sin(yaw)) * hw;
           ctx.colliders.push({ minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, minY: y, maxY: y + 1.35, car: true });
           total++;
         }
       }
     }
   }
-  const geo = carGeometry();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = makeCarMaterial({ lights: 'off' }); // garées : phares éteints
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
-  const groups = [];
-  for (const T of tiles.values()) {
-    const im = new THREE.InstancedMesh(geo, mat, T.list.length);
-    T.list.forEach(([x, y, z, yaw, paint], i) => {
-      im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one));
-      im.setColorAt(i, col.setHex(paint));
-    });
-    im.instanceMatrix.needsUpdate = true;
-    im.computeBoundingSphere();
-    im.castShadow = true;
-    im.receiveShadow = true;
-    ctx.scene.add(im);
-    groups.push({ cx: T.cx, cz: T.cz, im, shown: true });
-  }
-  let timer = 0;
-  ctx.updatables.push((dt) => {
-    timer -= dt;
-    if (timer > 0) return;
-    timer = 0.5;
-    const p = ctx.playerPos?.();
-    if (!p) return;
-    for (const g of groups) {
-      const d2 = (g.cx - p.x) ** 2 + (g.cz - p.z) ** 2;
-      const vis = g.shown ? d2 < (SHOW + 60) ** 2 : d2 < SHOW ** 2;
-      if (vis !== g.shown) { g.shown = vis; g.im.visible = vis; }
+  for (const [type, list] of lists) {
+    for (const lod of [1, 2]) {
+      const im = new THREE.InstancedMesh(carGeometry(type, lod), mat, list.length);
+      list.forEach(([x, y, z, yaw, paint], i) => {
+        im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one));
+        im.setColorAt(i, col.setHex(paint));
+      });
+      im.instanceMatrix.needsUpdate = true;
+      im.frustumCulled = false; // tri par distance (lodInstances), pas de sphère sur toute la ville
+      im.castShadow = lod === 1;
+      im.receiveShadow = lod === 1;
+      im.userData.noShadow = lod !== 1;
+      ctx.scene.add(im);
+      lodInstances(im, lod === 1 ? { maxD: NEAR } : { minD: NEAR, maxD: SHOW });
     }
-  });
+  }
   console.log(`🚗 Voitures garées : ${total}`);
   return { total };
 }

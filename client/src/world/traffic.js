@@ -4,11 +4,15 @@ import { audio } from '../audio.js';
 import { createMusicSource } from '../music.js';
 import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
+import { carGeometry, carSpec, makeCarMaterial, createCarRig } from './carModels.js';
+import { parkingSides, PARK_W } from './parked.js';
 
 // Circulation des quais : avenues le long des berges — qui SUIVENT le tracé
-// courbe des fleuves —, trafic de voitures low-poly (tout en InstancedMesh :
-// 3 draw calls pour l'ensemble), voitures garées déterministes, et des
-// décapotables qu'on peut vraiment conduire.
+// courbe des fleuves —, trafic de voitures (modèles de carModels.js, UN
+// InstancedMesh par modèle), voitures garées déterministes, et des berlines
+// et décapotables qu'on peut vraiment conduire (voiture « en pièces » de
+// createCarRig : roues qui tournent et braquent, caisse qui prend du roulis,
+// animée par driveFx.js).
 //
 // La conduite passe par ctx.startDrive / ctx.stopDrive (branchés dans
 // main.js sur controls.setVehicle). Les voitures ne sont pas synchronisées
@@ -26,6 +30,8 @@ const AVENUE_W = 7;
 export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   const rand = makeRand(4242);
   const net = roads ? buildRoadNet(ctx, roads) : null;
+  ctx.trafficNet = net; // (réseau de voies, lu par les contrôles de concordance)
+  ctx.trafficRoads = roads;
   const L = Math.min((ctx.worldBound ?? 134) - 6, maxHalf);
 
   // --- Avenues : une chaussée de chaque côté de chaque fleuve. Si les
@@ -143,21 +149,26 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     parked.push(...net.parkSpots);
   }
 
-  const n = moving.length + parked.length;
-  const bodyGeo = new THREE.BoxGeometry(1.9, 0.6, 4.2);
-  bodyGeo.translate(0, 0.62, 0);
-  const bodies = new THREE.InstancedMesh(
-    bodyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), n
-  );
-  const cabinGeo = new THREE.BoxGeometry(1.7, 0.55, 2.1);
-  cabinGeo.translate(0, 1.18, -0.25);
-  const cabins = new THREE.InstancedMesh(
-    cabinGeo, new THREE.MeshLambertMaterial({ color: 0x2a3340 }), n
-  );
-  const axleGeo = new THREE.BoxGeometry(2.0, 0.5, 0.62);
-  axleGeo.translate(0, 0.26, 0);
-  const axleMat = new THREE.MeshLambertMaterial({ color: 0x1c1e24 });
-  const axles = new THREE.InstancedMesh(axleGeo, axleMat, n * 2);
+  // Modèles tirés au sort (jamais la décapotable : elles ont leurs places)
+  const FLEET = ['citadine', 'citadine', 'berline', 'citadine', 'fourgon', 'berline', 'coupe'];
+  const slots = new Map(); // type → nombre d'instances
+  const assign = (car) => {
+    car.type = FLEET[Math.floor(rand() * FLEET.length)];
+    car.slot = slots.get(car.type) ?? 0;
+    slots.set(car.type, car.slot + 1);
+  };
+  moving.forEach(assign);
+  parked.forEach(assign);
+  const mat = makeCarMaterial();
+  const meshes = new Map();
+  for (const [type, count] of slots) {
+    const im = new THREE.InstancedMesh(carGeometry(type, 1), mat, count);
+    // les voitures bougent : pas de sphère englobante figée (elle mentirait)
+    im.frustumCulled = false;
+    im.castShadow = true;
+    im.receiveShadow = true;
+    meshes.set(type, im);
+  }
 
   const _m = new THREE.Matrix4();
   const _q = new THREE.Quaternion();
@@ -166,18 +177,12 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   const _s = new THREE.Vector3(1, 1, 1);
   const _c = new THREE.Color();
 
-  function setCar(i, x, z, ry, y = 0) {
+  // (l'avant des modèles est en -z : ry = cap, comme les contrôles)
+  function setCar(car, x, z, ry, y = 0) {
     _e.set(0, ry, 0);
     _q.setFromEuler(_e);
     _m.compose(_p.set(x, y, z), _q, _s);
-    bodies.setMatrixAt(i, _m);
-    cabins.setMatrixAt(i, _m);
-    // Essieux avant/arrière, décalés dans le repère de la voiture
-    for (const [k, off] of [[0, 1.35], [1, -1.35]]) {
-      _p.set(x - Math.sin(ry) * off, y, z - Math.cos(ry) * off);
-      _m.compose(_p, _q, _s);
-      axles.setMatrixAt(i * 2 + k, _m);
-    }
+    meshes.get(car.type).setMatrixAt(car.slot, _m);
   }
 
   // Position/orientation d'une voiture de trafic sur son avenue courbe :
@@ -191,29 +196,42 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
 
   moving.forEach((car, idx) => {
     car.i = idx;
+    car.cruise = car.speed;
     placeCar(car);
-    _c.setHex(CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]);
-    bodies.setColorAt(idx, _c);
-    setCar(idx, car.x, car.z, car.ry, car.y ?? 0);
+    car.paint = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)];
+    meshes.get(car.type).setColorAt(car.slot, _c.setHex(car.paint));
+    setCar(car, car.x, car.z, car.ry, car.y ?? 0);
   });
-  parked.forEach((car, k) => {
-    const idx = moving.length + k;
-    _c.setHex(CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]);
-    bodies.setColorAt(idx, _c);
-    setCar(idx, car.x, car.z, car.ry, car.y ?? 0);
-    // TOUTES les berlines garées sont conduisibles (caméra de poursuite)
-    makeBerline(ctx, car, idx, setCar);
+  parked.forEach((car) => {
+    car.paint = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)];
+    meshes.get(car.type).setColorAt(car.slot, _c.setHex(car.paint));
+    setCar(car, car.x, car.z, car.ry, car.y ?? 0);
+    // TOUTES les voitures garées de la flotte sont conduisibles (poursuite)
+    makeBerline(ctx, car, setCar);
   });
-  bodies.instanceColor.needsUpdate = true;
-  ctx.scene.add(bodies, cabins, axles);
+  for (const im of meshes.values()) {
+    im.instanceColor.needsUpdate = true;
+    ctx.scene.add(im);
+  }
+  const touched = () => { for (const im of meshes.values()) im.instanceMatrix.needsUpdate = true; };
 
   // --- Trafic roulant + gare au piéton ------------------------------------
   let runOverCd = 0;
   let tick = 0;
+  const bySeg = new Map();
   ctx.updatables.push((dt) => {
     runOverCd -= dt;
     tick++;
     const p = ctx.playerPos?.();
+    const drive = ctx.isDriving?.() ? ctx.drivenCar?.() : null; // { x, z, heading, vx, vz }
+    // qui roule sur quel tronçon (espacement entre voitures)
+    if (net) {
+      bySeg.clear();
+      for (const car of moving) if (car.net && car.seg) {
+        if (!bySeg.has(car.seg)) bySeg.set(car.seg, []);
+        bySeg.get(car.seg).push(car);
+      }
+    }
     for (const car of moving) {
       if (car.net) {
         if (!p) continue;
@@ -221,20 +239,23 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
           car.wait -= dt;
           if (car.wait > 0) continue;
           car.wait = 1; // nouvel essai dans 1 s si aucune rue libre
-          if (!net.spawn(car, p, tick < 3, rand)) { setCar(car.i, 0, 0, 0, -60); continue; }
+          if (!net.spawn(car, p, tick < 3, rand)) { setCar(car, 0, 0, 0, -60); continue; }
+          car.speed = car.cruise;
         }
-        net.advance(car, dt, rand);
         const far = Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 140;
+        if (!far) car.speed = followSpeed(car, dt, p, drive);
+        net.advance(car, dt, rand);
         if (far && (tick + car.i) % 6 !== 0) continue;
         net.place(car, far ? 1 : dt);
-        setCar(car.i, car.x, car.z, car.ry, car.y);
-        if (!far && runOverCd <= 0 && !ctx.isDriving?.() &&
+        setCar(car, car.x, car.z, car.ry, car.y);
+        if (!far && runOverCd <= 0 && !drive &&
           Math.hypot(p.x - car.x, p.z - car.z) < 1.8 && Math.abs(p.y - car.y) < 1.6) {
           runOverCd = 1.6;
           audio.horn();
           audio.crash();
           ctx.onRunOver?.();
         }
+        if (drive && !far) bumpPlayer(car, p, drive);
         continue;
       }
       car.z += car.dir * car.speed * dt;
@@ -246,10 +267,11 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       const far = p && Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 160;
       if (far && (tick + car.i) % 10 !== 0) continue;
       placeCar(car);
-      setCar(car.i, car.x, car.z, car.ry);
+      setCar(car, car.x, car.z, car.ry);
+      if (drive && !far) bumpPlayer(car, p, drive);
 
       // Écrasé par un chauffard : dégâts (validés côté serveur) + klaxon
-      if (p && !far && runOverCd <= 0 && !ctx.isDriving?.()) {
+      if (p && !far && runOverCd <= 0 && !drive) {
         if (Math.abs(p.x - car.x) < 1.5 && Math.abs(p.z - car.z) < 2.5 && p.y < 1.6) {
           runOverCd = 1.6;
           audio.horn();
@@ -258,10 +280,56 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
         }
       }
     }
-    bodies.instanceMatrix.needsUpdate = true;
-    cabins.instanceMatrix.needsUpdate = true;
-    axles.instanceMatrix.needsUpdate = true;
+    touched();
   });
+
+  // Vitesse d'une voiture du trafic : garde ses distances avec la voiture de
+  // devant (même tronçon, ou début du suivant) et freine derrière la voiture
+  // du JOUEUR (plus de trafic qui passe à travers). Bloquée longtemps derrière
+  // lui : un coup de klaxon. Après un accrochage elle reste plantée (stun).
+  function followSpeed(car, dt, p, drive) {
+    if (car.stun > 0) { car.stun -= dt; return Math.max(0, car.speed - 20 * dt); }
+    let gap = Infinity;
+    for (const o of bySeg.get(car.seg) ?? []) if (o !== car && o.t > car.t) gap = Math.min(gap, o.t - car.t);
+    if (gap === Infinity) {
+      for (const nx of net.outs(car.seg)) for (const o of bySeg.get(nx) ?? []) {
+        gap = Math.min(gap, car.seg.len - car.t + o.t);
+      }
+    }
+    if (drive) {
+      // la voiture du joueur dans le couloir de la voie, devant
+      const fx = -Math.sin(car.ry), fz = -Math.cos(car.ry);
+      const dx = drive.x - car.x, dz = drive.z - car.z;
+      const ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+      if (ahead > 0 && ahead < 16 && side < 2.2) {
+        gap = Math.min(gap, ahead - 2.5);
+        car.blocked = (car.blocked ?? 0) + dt;
+        if (car.blocked > 2.5 && ahead < 9) {
+          car.blocked = -4; // pas plus d'un klaxon toutes les ~6 s
+          if (Math.hypot(dx, dz) < 30) audio.horn();
+        }
+      } else if ((car.blocked ?? 0) > 0) car.blocked = 0;
+    }
+    const want = car.cruise * THREE.MathUtils.clamp((gap - 5.5) / 7, 0, 1);
+    return car.speed + THREE.MathUtils.clamp(want - car.speed, -14 * dt, 3.5 * dt);
+  }
+
+  // Accrochage avec la voiture du joueur : deux cercles par voiture (avant /
+  // arrière), on repousse le joueur (contrôles) et la voiture du trafic pile.
+  function bumpPlayer(car, p, drive) {
+    if (Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 9 || Math.abs((p.y ?? 0) - (car.y ?? 0)) > 1.8) return;
+    const ca = [-Math.sin(car.ry), -Math.cos(car.ry)], pa = [-Math.sin(drive.heading), -Math.cos(drive.heading)];
+    let best = null;
+    for (const a of [1.15, -1.15]) for (const b of [1.15, -1.15]) {
+      const tx = car.x + ca[0] * a, tz = car.z + ca[1] * a;
+      const px = drive.x + pa[0] * b, pz = drive.z + pa[1] * b;
+      const d = Math.hypot(px - tx, pz - tz);
+      if (d < 1.9 && (!best || d < best.d)) best = { d, nx: (px - tx) / (d || 1), nz: (pz - tz) / (d || 1) };
+    }
+    if (!best) return;
+    ctx.bumpVehicle?.(best.nx, best.nz, 1.9 - best.d, car.speed);
+    car.stun = 2.5;
+  }
 
   // --- Décapotables conduisibles ------------------------------------------
   // Garées le long des accotements côté quai (jamais dans un bâtiment) :
@@ -282,20 +350,38 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   });
 }
 
-// Berline garée conduisible : on réutilise l'instance des InstancedMesh
-// (zéro géométrie en plus) et on retire/repose son collider quand on
-// entre/sort. Caméra de poursuite (thirdPerson) — en décapotable on reste
-// en 1re personne, cheveux au vent.
-function makeBerline(ctx, p, idx, setCar) {
-  const car = { heading: p.ry, speed: 0, thirdPerson: true };
+// Voiture garée conduisible (berline, citadine, coupé, fourgon) : garée,
+// c'est une instance du trafic (zéro géométrie en plus). Au volant, l'instance
+// disparaît et une voiture « en pièces » du même modèle et de la même teinte
+// prend sa place (createCarRig : roues, roulis, feux stop — une seule à la
+// fois, réutilisée). Caméra de poursuite.
+let sharedRig = null;
+function rigFor(ctx, type, paint) {
+  if (sharedRig?.type !== type) {
+    if (sharedRig) ctx.scene.remove(sharedRig.group);
+    sharedRig = createCarRig(type, paint);
+  } else sharedRig.setPaint(paint);
+  ctx.scene.add(sharedRig.group);
+  return sharedRig;
+}
+
+function makeBerline(ctx, p, setCar) {
+  const S = carSpec(p.type);
+  const car = {
+    heading: p.ry, speed: 0, thirdPerson: true, kind: p.type,
+    maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
+    halfL: S.L / 2 + 0.07, halfW: S.W / 2, rig: null,
+  };
+  const name = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', fourgon: 'le fourgon' }[p.type] ?? 'la voiture';
   // Pseudo-groupe : startDrive/stopDrive ne lisent que .position
   const anchor = { position: new THREE.Vector3(p.x, p.y ?? 0, p.z) };
   let driving = false;
+  const hl = car.halfL, hw = car.halfW;
 
   // Repose la voiture là où elle s'est arrêtée (collider approché par le cap)
   function park() {
     driving = false;
-    gate.label = 'E — Conduire la berline';
+    gate.label = `E — Conduire ${name}`;
     p.x = anchor.position.x;
     p.z = anchor.position.z;
     p.y = anchor.position.y;
@@ -303,26 +389,31 @@ function makeBerline(ctx, p, idx, setCar) {
     gate.z = p.z;
     const s = Math.abs(Math.sin(car.heading)), c = Math.abs(Math.cos(car.heading));
     p.box = {
-      minX: p.x - (1.1 * c + 2.1 * s), maxX: p.x + (1.1 * c + 2.1 * s),
+      minX: p.x - (hw * c + hl * s), maxX: p.x + (hw * c + hl * s),
       minY: anchor.position.y, maxY: anchor.position.y + 1.4,
-      minZ: p.z - (2.1 * c + 1.1 * s), maxZ: p.z + (2.1 * c + 1.1 * s),
+      minZ: p.z - (hl * c + hw * s), maxZ: p.z + (hl * c + hw * s),
     };
     p.box.car = true;
     ctx.colliders.push(p.box);
-    setCar(idx, p.x, p.z, car.heading, anchor.position.y);
+    if (car.rig) { ctx.scene.remove(car.rig.group); car.rig = null; }
+    setCar(p, p.x, p.z, car.heading, anchor.position.y);
   }
 
   const gate = {
-    x: p.x, z: p.z, r: 2.8,
-    label: 'E — Conduire la berline',
+    x: p.x, z: p.z, r: 2.9,
+    label: `E — Conduire ${name}`,
     action: () => {
       if (!driving) {
         driving = true;
         ctx.colliders.remove?.(p.box); // plus un obstacle : c'est NOTRE voiture
         gate.label = 'E — Couper le moteur et sortir';
         anchor.position.set(p.x, p.y ?? 0, p.z);
+        setCar(p, 0, 0, 0, -60); // l'instance s'efface, la voiture en pièces la remplace
+        car.rig = rigFor(ctx, p.type, p.paint);
+        car.rig.group.position.copy(anchor.position);
+        car.rig.group.rotation.y = car.heading;
         ctx.startDrive?.(car, anchor);
-        ctx.notify?.('🚗 Berline empruntée ! ZQSD pour conduire, Espace pour klaxonner.');
+        ctx.notify?.(`🚗 ${name[0].toUpperCase()}${name.slice(1)} est à toi ! ZQSD pour conduire, ESPACE = frein à main (drift), H = klaxon.`);
       } else {
         park();
         ctx.stopDrive?.(car, anchor);
@@ -331,93 +422,80 @@ function makeBerline(ctx, p, idx, setCar) {
   };
   ctx.interactables.push(gate);
 
-  // Mort au volant : la berline reste sur place, moteur coupé
+  // Mort au volant : la voiture reste sur place, moteur coupé
   ctx.abortRides?.push(() => {
     if (driving) park();
   });
 
-  // Tant qu'on conduit : l'instance et l'interactable suivent le joueur
+  // Tant qu'on conduit : l'interactable suit (la voiture, c'est driveFx.js)
   ctx.updatables.push(() => {
     if (!driving) return;
     const q = ctx.playerPos?.();
     if (!q) return;
     anchor.position.set(q.x, q.y, q.z);
-    setCar(idx, q.x, q.z, car.heading, q.y);
     gate.x = q.x;
     gate.z = q.z;
   });
 }
 
 function buildCabrio(ctx, spot, color) {
-  const group = new THREE.Group();
-  const bodyMat = new THREE.MeshLambertMaterial({ color });
-  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1c1e24 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 4.1), bodyMat);
-  body.position.y = 0.62;
-  group.add(body);
-  // Capot légèrement plongeant + coffre
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.18, 1.2), bodyMat);
-  hood.position.set(0, 0.95, -1.35);
-  group.add(hood);
-  // Pare-brise
-  const windshield = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.6, 0.6),
-    new THREE.MeshLambertMaterial({
-      color: 0x9fc4d8, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
-    })
-  );
-  windshield.position.set(0, 1.25, -0.7);
-  windshield.rotation.x = -0.35;
-  group.add(windshield);
-  // Banquette + volant (c'est une décapotable : on voit l'intérieur)
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 0.3), darkMat);
-  seat.position.set(0, 1.05, 0.6);
-  group.add(seat);
-  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 6, 12), darkMat);
-  wheelRim.position.set(-0.45, 1.05, -0.35);
-  wheelRim.rotation.x = -0.9;
-  group.add(wheelRim);
-  // Essieux
-  for (const off of [1.3, -1.3]) {
-    const axle = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.6), darkMat);
-    axle.position.set(0, 0.26, off);
-    group.add(axle);
-  }
+  const rig = createCarRig('cabrio', color);
+  const group = rig.group;
   group.position.set(spot.x, spot.y ?? 0, spot.z);
   group.rotation.y = spot.ry;
   ctx.scene.add(group);
+  const S = carSpec('cabrio');
+  // garée, elle est solide comme les autres
+  const solid = () => {
+    const s = Math.abs(Math.sin(car.heading)), c = Math.abs(Math.cos(car.heading));
+    const hl = S.L / 2 + 0.07, hw = S.W / 2, x = group.position.x, z = group.position.z;
+    const b = { minX: x - (hw * c + hl * s), maxX: x + (hw * c + hl * s), minY: group.position.y, maxY: group.position.y + 1.2,
+      minZ: z - (hl * c + hw * s), maxZ: z + (hl * c + hw * s), car: true };
+    ctx.colliders.push(b);
+    return b;
+  };
 
   // 1re personne assumée : en décapotable on veut le vent dans les cheveux
-  const car = { heading: spot.ry, speed: 0, thirdPerson: false };
+  const car = {
+    heading: spot.ry, speed: 0, thirdPerson: false, kind: 'cabrio', rig,
+    maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
+    halfL: S.L / 2 + 0.07, halfW: S.W / 2,
+  };
+  let box = solid();
   let driving = false;
 
   // Autoradio : chaque décapotable a sa station (boucle procédurale, voir
   // music.js) — allumée au volant, coupée à la descente. Coût quasi nul.
   let radio = null;
 
+  const stop = () => {
+    driving = false;
+    gate.label = 'E — Conduire la décapotable';
+    radio?.stop();
+    gate.x = group.position.x;
+    gate.z = group.position.z;
+    box = solid();
+  };
   const gate = {
     x: spot.x, z: spot.z, r: 3,
     label: 'E — Conduire la décapotable',
     action: () => {
       if (!driving) {
         driving = true;
+        ctx.colliders.remove?.(box);
         gate.label = 'E — Couper le moteur et sortir';
         ctx.startDrive?.(car, group);
         if (spot.radio) {
           radio ??= createMusicSource();
           radio.setVolume(0.26);
           radio.start(spot.radio);
-          ctx.notify?.('🚗📻 Vroum ! Autoradio à fond, ZQSD pour conduire, Espace pour klaxonner.');
+          ctx.notify?.('🚗📻 Vroum ! Autoradio à fond. ZQSD pour conduire, ESPACE = frein à main (drift), H = klaxon.');
         } else {
-          ctx.notify?.('🚗 Vroum ! ZQSD pour conduire, Espace pour klaxonner.');
+          ctx.notify?.('🚗 Vroum ! ZQSD pour conduire, ESPACE = frein à main (drift), H = klaxon.');
         }
       } else {
-        driving = false;
-        gate.label = 'E — Conduire la décapotable';
-        radio?.stop();
         ctx.stopDrive?.(car, group);
-        gate.x = group.position.x;
-        gate.z = group.position.z;
+        stop();
       }
     },
   };
@@ -425,21 +503,14 @@ function buildCabrio(ctx, spot, color) {
 
   // Mort au volant (ou autre interruption) : la voiture reste sur place
   ctx.abortRides?.push(() => {
-    if (!driving) return;
-    driving = false;
-    gate.label = 'E — Conduire la décapotable';
-    radio?.stop();
-    gate.x = group.position.x;
-    gate.z = group.position.z;
+    if (driving) stop();
   });
 
-  // Tant qu'on conduit : la carrosserie et l'interactable suivent le joueur
+  // Tant qu'on conduit : l'interactable suit (la carrosserie : driveFx.js)
   ctx.updatables.push(() => {
     if (!driving) return;
     const p = ctx.playerPos?.();
     if (!p) return;
-    group.position.set(p.x, p.y, p.z);
-    group.rotation.y = car.heading;
     gate.x = p.x;
     gate.z = p.z;
   });
@@ -481,18 +552,35 @@ function buildRoadNet(ctx, roads) {
   const key = (cx, cz) => cx * 100003 + cz;
   const nk = (x, z) => `${Math.round(x)},${Math.round(z)}`;
   const wet = (x, z) => ctx.waterMask?.isWater(x, z) && !ctx.onBridge?.(x, z);
-  for (const road of roads) {
-    if (road.w < 7) continue; // rues carrossables à deux voies
-    const lane = Math.min(1.45, roadHalf(road) * 0.45); // chaussée ajustée aux façades
+  // VOIES (ticket voitures) : la chaussée libre est ce qui reste entre les
+  // files de STATIONNEMENT (parked.js, mêmes côtés : parkingSides) — avant,
+  // la voie à 1,45 m de l'axe passait à travers les voitures garées des rues
+  // moyennes (12 % des points de voie). Repère : coordonnée le long de la
+  // normale gauche du tracé (p1 → p2) ; un sens = la voie de sa moitié.
+  roads.forEach((road, roadIdx) => {
+    if (road.w < 7) return; // rues carrossables à deux voies
+    const h = roadHalf(road); // chaussée ajustée aux façades
+    const sides = parkingSides(road, roadIdx + 1);
+    const lo = -h + (sides.includes(-1) ? PARK_W : 0.4);
+    const hi = h - (sides.includes(1) ? PARK_W : 0.4);
+    let ways;
+    if (road.o) {
+      // sens unique : deux files de front si la place le permet, sinon une
+      const q = hi - lo >= 3.8 ? [lo + (hi - lo) * 0.25, lo + (hi - lo) * 0.75] : [(lo + hi) / 2];
+      ways = q.map((c) => [road.o, c * road.o]);
+    } else {
+      if (hi - lo < 3.2) return; // trop étroit pour se croiser entre les voitures garées
+      const m = (lo + hi) / 2;
+      ways = [[1, (m + hi) / 2], [-1, -(lo + m) / 2]];
+    }
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.5 || wet((x1 + x2) / 2, (z1 + z2) / 2)) continue;
-      const ways = road.o ? [[road.o, lane], [road.o, -lane]] : [[1, lane], [-1, lane]];
       for (const [dir, ln] of ways) {
         const a = dir > 0 ? [x1, z1] : [x2, z2], b = dir > 0 ? [x2, z2] : [x1, z1];
         const sg = {
-          a, b, len, lane: ln, ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len,
+          a, b, len, lane: ln, ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len, w: road.w, oneway: Boolean(road.o), ri: roadIdx + 1,
           ka: nk(a[0], a[1]), kb: nk(b[0], b[1]),
         };
         const idx = segs.push(sg) - 1;
@@ -503,7 +591,7 @@ function buildRoadNet(ctx, roads) {
         ends.get(sg.ka).push(sg);
       }
     }
-  }
+  });
 
   function near(px, pz, rMin, rMax) {
     const out = [], R = Math.ceil(rMax / CELL);
@@ -558,7 +646,8 @@ function buildRoadNet(ctx, roads) {
   }
 
   return {
-    parkSpots, cabrioSpots,
+    segs, parkSpots, cabrioSpots,
+    outs(sg) { return (ends.get(sg.kb) ?? []).filter((o) => o.kb !== sg.ka); },
     spawn(car, p, first, rand) {
       const list = near(p.x, p.z, first ? 12 : 60, 170);
       if (!list.length) { car.seg = null; return false; }

@@ -608,8 +608,10 @@ export function createTouchControls({
   jumpBtn.addEventListener('touchstart', (e) => {
     e.preventDefault();
     const t = e.changedTouches[0];
-    jumpTouch = { id: t.identifier, y: t.clientY, held: false };
+    jumpTouch = { id: t.identifier, y: t.clientY, held: false, at: performance.now() };
     if (controls.flying || controls.vehicle?.plane) controls.setTouchThrust(true);
+    // au volant : maintenu = frein à main (drift), touché bref = klaxon
+    else if (controls.vehicle) controls.setHandbrake(true);
     else controls.jump();
   }, { passive: false });
   jumpBtn.addEventListener('touchmove', (e) => {
@@ -631,6 +633,10 @@ export function createTouchControls({
     for (const t of e.changedTouches) {
       if (t.identifier !== jumpTouch.id) continue;
       if (!jumpTouch.held) controls.setTouchThrust(false);
+      if (controls.vehicle && !controls.vehicle.plane) {
+        controls.setHandbrake(false);
+        if (performance.now() - jumpTouch.at < 180) controls.horn();
+      }
       jumpTouch = null;
     }
   };

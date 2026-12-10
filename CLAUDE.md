@@ -313,6 +313,57 @@ npm start          # serveur de prod (sert client/dist)
     des rues de 5,5 m ; les avenues de berge inventées ne servent plus qu'à
     la ville procédurale. Parapet des quais : `ctx.waterGuard` →
     `controls.setWaterGuard` empêche de descendre à pied dans le lit.
+    VOIES (10/12/2026) : la chaussée libre est ce qui reste entre les files
+    de stationnement (`parkingSides` / `PARK_W` exportés par parked.js) ; un
+    double sens = la voie de sa moitié, trop étroit (< 3,2 m) = pas de
+    trafic ; parked.js ne gare plus sur la chaussée d'une AUTRE rue
+    (`onOtherRoad`). Mesuré : points de voie qui traversent une voiture garée
+    14,8 % → 0,02 %. Le trafic garde ses distances (`followSpeed` : voiture
+    de devant, même tronçon ou suivant via `net.outs`), freine et klaxonne
+    derrière la voiture du joueur, et s'accroche avec elle (`bumpPlayer` →
+    `ctx.bumpVehicle` → `controls.bumpVehicle`, 2 cercles par voiture).
+    Restent ~5 % de points de voie qui frôlent un collider haut : coins de
+    façade coupés aux carrefours et boîtes AABB des murs en biais.
+  - VOITURES (10/12/2026, demande de Polo) : `world/carModels.js` = atelier
+    commun, ZÉRO fichier (citadine, berline, coupé, fourgon, cabriolet) —
+    profil extrudé à arêtes arrondies avec passages de roue en arc, bocal
+    vitré, pavillon, montants, boucliers, calandre, optiques, plaques. Avant
+    en -z (comme le cap). Attribut `carFx` par pièce (0 garniture, 1
+    carrosserie, 2 phare, 3 feu, 4 vitre, 5 chrome) : `makeCarMaterial` ne
+    teinte QUE la carrosserie par la couleur d'instance, allume phares/feux
+    (`carLights`, nuit ; `lights: 'off'` pour les garées, `'own'` pour la
+    voiture conduite), reflets par pièce au palier Élevé. Finesses :
+    `carGeometry(type, 1)` ~700 triangles (trafic, garées < 110 m),
+    `carGeometry(type, 2)` ~200 (garées 110–230 m) ; parked.js = UN
+    InstancedMesh par modèle et finesse pour toute la ville (`lodInstances`),
+    8 draw calls au plus. `createCarRig(type, teinte)` = voiture « en
+    pièces » (caisse sur pivot de suspension, roues sur pivots, feux stop,
+    vraie vitre transparente du cabriolet) : voiture conduite (une seule,
+    partagée), décapotables. Joueurs distants : cabriolet de l'atelier.
+    Banc : rendre les 5 modèles dans une page vide du serveur Vite.
+  - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
+    VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
+    vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
+    MAIN = Espace, ou en « power slide » plein gaz + plein braquage tenus
+    0,55 s au-delà de 62 % de la vitesse max) ; le volant vise un lacet, un
+    couple de rappel aligne le nez sur la trajectoire (contre-braquer tient
+    l'angle, lâcher redresse) ; en glisse les gaz rendent de l'élan, angle
+    plafonné ~70°. Réglages par modèle (`SPECS` : maxSpeed, accel, grip,
+    driftGrip, turn). Vélo'v : même module, Espace = frein, pas de glisse.
+    Klaxon = H (tactile : SAUT maintenu = frein à main, touché bref =
+    klaxon). Collisions : `moveCar` (controls.js) = 3 carrés le long de la
+    caisse, pas ≤ 35 cm, `impactCar` (rebond, frottement, rotation si
+    décentré) ; le carré de la résolution VERTICALE est plus petit que la
+    caisse (sinon un mur frôlé = sol → toit). Caméra de poursuite `chaseCam`
+    : tournée vers la trajectoire en glisse, recul et champ avec la
+    vitesse, secousse au choc, rabattue devant un mur. Décapotable / vélo :
+    le regard suit le cap. `world/driveFx.js` : roues qui tournent et
+    braquent, suspension (tangage / roulis), traces de pneus (UN
+    InstancedMesh en anneau de 600), fumée (UN nuage de points),
+    `audio.skid`, score de drift (×1 à ×5, record `lyon_drift_best`, un
+    choc > 7 m/s fait tout perdre). Moteur : boîte à 6 rapports simulée dans
+    `audio.engineUpdate` (le régime retombe au passage du rapport).
+    Banc : essais Node scriptés de `stepCar` (entrée, tenue, sortie de glisse).
   - `src/world/missions.js` : PNJ causeurs de plein air (`createTalkers` :
     Lucie la guide à Fourvière, Guignol au castelet, Marcel à la ficelle,
     Kévin supporter de l'OL à Bellecour — posés à la 1re frame près de leur

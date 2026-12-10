@@ -612,7 +612,25 @@ export const audio = {
       }
       return;
     }
-    const f = this._engine.kind === 'prop' ? 38 + k * 220 : 45 + k * 130;
+    let f = this._engine.kind === 'prop' ? 38 + k * 220 : 45 + k * 130;
+    if (this._engine.kind === 'car') {
+      // BOÎTE DE VITESSES simulée : le régime monte dans chaque rapport puis
+      // retombe au passage du suivant (le « vroum… vroum » qui fait plaisir) ;
+      // les gaz ouvrent le filtre, le pied levé le referme (borborygmes).
+      const GEARS = [0, 0.13, 0.26, 0.42, 0.6, 0.82, 1.3];
+      let g = 1;
+      while (g < GEARS.length - 1 && k > GEARS[g]) g++;
+      const lo = GEARS[g - 1], hi = GEARS[g];
+      const rpm = 0.22 + 0.78 * Math.min(1, (k - lo) / (hi - lo));
+      const thr = Math.max(0, Math.min(1, Number(throttle) || 0));
+      f = 42 + rpm * 118 + g * 4;
+      this._engine.filter.frequency.setTargetAtTime(260 + rpm * 700 + thr * 900, ctx.currentTime, 0.06);
+      this._engine.osc.frequency.setTargetAtTime(f, ctx.currentTime, g !== this._engine.gear ? 0.03 : 0.07);
+      this._engine.osc2.frequency.setTargetAtTime(f / 2, ctx.currentTime, 0.07);
+      this._engine.g.gain.setTargetAtTime(0.045 + rpm * 0.035 + thr * 0.03, ctx.currentTime, 0.08);
+      this._engine.gear = g;
+      return;
+    }
     this._engine.osc.frequency.setTargetAtTime(f, ctx.currentTime, 0.08);
     this._engine.osc2.frequency.setTargetAtTime(f / 2, ctx.currentTime, 0.08);
     this._engine.g.gain.setTargetAtTime(
@@ -622,6 +640,7 @@ export const audio = {
     );
   },
   engineStop() {
+    this.skid(0);
     if (!this._engine || !ctx) return;
     const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain } = this._engine;
     this._engine = null;
@@ -664,6 +683,32 @@ export const audio = {
     this._jet = null;
     g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
     src.stop(ctx.currentTime + 0.3);
+  },
+
+  // Crissement de pneus (dérapage, freinage appuyé) : bruit filtré en bande
+  // étroite qui ondule légèrement ; k = 0 coupe (le nœud reste, gain nul).
+  _skid: null,
+  skid(k) {
+    if (!ctx) return;
+    k = Math.max(0, Math.min(1, Number(k) || 0));
+    if (!this._skid) {
+      if (k <= 0) return;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1500;
+      bp.Q.value = 3.2;
+      const g = ctx.createGain();
+      g.gain.value = 0.0001;
+      src.connect(bp).connect(g).connect(master);
+      src.start();
+      this._skid = { src, bp, g };
+    }
+    const t = ctx.currentTime;
+    this._skid.g.gain.setTargetAtTime(k * 0.085, t, 0.05);
+    this._skid.bp.frequency.setTargetAtTime(1250 + k * 650 + Math.sin(t * 37) * 90, t, 0.04);
   },
 
   // Klaxon deux tons, très français
