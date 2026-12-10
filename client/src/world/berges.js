@@ -4,7 +4,7 @@ import { WATER_Y } from './city.js';
 import { riverCx, makeRand } from './layout.js';
 import { edgeDist, insidePoly } from './passerelles.js';
 import { MAP } from './mapScale.js';
-import { bareCrownGeometry } from './trees.js';
+import { bareCrownGeometry, planeBarkTexture } from './trees.js';
 import { currentSeason } from './seasons.js';
 
 // LES BERGES DU RHÔNE (ville OSM) : la rive gauche, quai Victor-Augagneur,
@@ -150,10 +150,10 @@ function buildBasPorts(ctx, rhone, polys) {
   mk(face, 0x9a917f, 'bas-port-parement');
   // platanes du bas-port (troncs + houppiers instanciés)
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 3, 6).translate(0, 1.5, 0),
-    new THREE.MeshLambertMaterial({ color: 0x6b5a48 }), trees.length);
+    new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), trees.length);
   // hiver : platanes dépouillés (branches nues, trees.js)
   const bare = currentSeason() === 'hiver';
-  const crownMat = new THREE.MeshLambertMaterial({ color: bare ? 0xffffff : 0x5f8a3e, flatShading: !bare });
+  const crownMat = new THREE.MeshLambertMaterial({ color: bare ? 0xffffff : 0x5f8a3e, flatShading: !bare, vertexColors: bare });
   if (bare) crownMat.userData.noSeason = true;
   const crown = new THREE.InstancedMesh(bare ? bareCrownGeometry().clone().scale(1.15, 1.15, 1.15).translate(0, 4.1, 0)
     : new THREE.IcosahedronGeometry(1.9, 1).translate(0, 4.2, 0), crownMat, trees.length);
@@ -162,7 +162,7 @@ function buildBasPorts(ctx, rhone, polys) {
     m.makeTranslation(x, BASPORT_Y, z);
     trunk.setMatrixAt(i, m);
     crown.setMatrixAt(i, m);
-    if (bare) c.setHSL(0.08, 0.12, 0.27 + ((i * 13) % 7) * 0.012);
+    if (bare) c.setHSL(0.1, 0.06, 0.82 + ((i * 13) % 7) * 0.02);
     else c.setHSL(0.27 + ((i * 37) % 10) * 0.006, 0.4, 0.3 + ((i * 13) % 7) * 0.015);
     crown.setColorAt(i, c);
   });

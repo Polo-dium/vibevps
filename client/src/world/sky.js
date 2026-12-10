@@ -12,6 +12,11 @@ export function buildSky(scene, radius = 470) {
     starAmount: { value: 0 },
     dayAmount: { value: 1 },
     moonDir: { value: new THREE.Vector3(0.5, 0.4, -0.3).normalize() },
+    // COUCHE NUAGEUSE (plafond projeté sur un plan, bruit fractal qui dérive
+    // sur Date.now() : même ciel chez tous) — voile léger par beau temps,
+    // plafond bas et bosselé du « gris lyonnais », de la pluie et de l'orage
+    cloudCover: { value: 0.2 },
+    cloudTime: { value: 0 },
   };
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(radius, 24, 12),
@@ -36,6 +41,19 @@ export function buildSky(scene, radius = 470) {
         uniform float starAmount;
         uniform float dayAmount;
         uniform vec3 moonDir;
+        uniform float cloudCover;
+        uniform float cloudTime;
+        float vh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(vh(i), vh(i + vec2(1.0, 0.0)), f.x), mix(vh(i + vec2(0.0, 1.0)), vh(i + 1.0), f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float a = 0.5, v = 0.0;
+          for (int k = 0; k < 4; k++) { v += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+          return v;
+        }
         // Bruit de hachage bon marché pour les étoiles
         float hash(vec3 p) {
           p = fract(p * 0.3183099 + 0.1);
@@ -77,6 +95,21 @@ export function buildSky(scene, radius = 470) {
             // Sur-densité d'étoiles dans l'écharpe
             float stMw = step(0.985, hash(floor(dir * 300.0))) * band;
             col += vec3(0.9) * stMw * starAmount * smoothstep(0.05, 0.3, h);
+          }
+          // COUCHE NUAGEUSE : plan à « altitude 1 », coordonnées dir.xz / dir.y
+          if (dir.y > 0.02) {
+            vec2 uv = dir.xz / (dir.y + 0.12) * 1.6 + vec2(cloudTime * 0.012, cloudTime * 0.004);
+            float n = fbm(uv) * 0.75 + fbm(uv * 2.7 + 3.1) * 0.25;
+            float cov = cloudCover;
+            float dens = smoothstep(1.0 - cov - 0.08, 1.0 - cov + 0.22, n);
+            // ventre des nuages : plus sombre où c'est épais (pommelé du ciel couvert)
+            float thick = smoothstep(0.35, 0.9, n);
+            vec3 lit = horizonColor * 1.04 + sunTint * 0.08 * pow(max(dot(dir, sunDir), 0.0), 3.0) * dayAmount;
+            vec3 under = mix(topColor, horizonColor, 0.55) * (0.78 + 0.1 * dayAmount);
+            vec3 cc = mix(lit, under, thick * (0.35 + 0.45 * cov));
+            // estompe vers l'horizon (le plan s'y écrase en motif serré)
+            float fade = smoothstep(0.02, 0.22, dir.y);
+            col = mix(col, cc, dens * fade * (0.55 + 0.4 * cov));
           }
           gl_FragColor = vec4(col, 1.0);
         }`,
@@ -170,7 +203,11 @@ export function buildSky(scene, radius = 470) {
       c.im.setMatrixAt(c.k, _m);
     }
     for (const im of packs) im.instanceMatrix.needsUpdate = true;
-    cloudU.uFade.value = (0.2 + 0.8 * daylight) * (1 + 0.25 * overcast);
+    uniforms.cloudTime.value = (Date.now() / 1000) % 86400;
+    // voile léger par beau temps, plafond presque plein par temps gris
+    uniforms.cloudCover.value = 0.32 + 0.52 * overcast;
+    // les cumulus peints s'effacent sous le plafond gris (couche du dôme)
+    cloudU.uFade.value = (0.2 + 0.8 * daylight) * (1 - 0.8 * overcast);
     cloudU.uBright.value = (0.28 + 0.72 * daylight) * (1 - 0.55 * overcast);
   }
 
