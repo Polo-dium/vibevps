@@ -231,3 +231,41 @@ export function plantTrees(ctx, spots, { leaf = 0x4f7d3a, seed = 7 } = {}) {
   ctx.scene.add(trunks, crowns);
   return { trunks, crowns };
 }
+
+// Platane d'hiver : couronne de branches nues (tronc → 5 charpentières →
+// 2 rameaux chacune), en cylindres à 4 pans. Origine = centre de l'ancien
+// houppier (3,6 m × échelle), le tronc s'arrête ~1,2 m plus bas. ~180
+// triangles, une géométrie partagée par toutes les instances.
+let bareGeo = null;
+export function bareCrownGeometry() {
+  if (bareGeo) return bareGeo;
+  const parts = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const limb = (a, b, r0, r1) => {
+    const d = new THREE.Vector3().subVectors(b, a), L = d.length();
+    const g = new THREE.CylinderGeometry(r1, r0, L, 4, 1, true);
+    g.translate(0, L / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
+    g.translate(a.x, a.y, a.z);
+    parts.push(g);
+  };
+  let seed = 77;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const base = new THREE.Vector3(0, -1.25, 0), fork = new THREE.Vector3(0, -0.4, 0);
+  limb(base, fork, 0.16, 0.14);
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + rnd() * 0.5;
+    const out = 0.9 + rnd() * 0.5, rise = 1.1 + rnd() * 0.7;
+    const tip = new THREE.Vector3(Math.cos(a) * out, fork.y + rise, Math.sin(a) * out);
+    limb(fork, tip, 0.1, 0.06);
+    for (let j = 0; j < 2; j++) {
+      const b = a + (j ? 0.5 : -0.5) + (rnd() - 0.5) * 0.3;
+      const t2 = new THREE.Vector3(tip.x + Math.cos(b) * (0.6 + rnd() * 0.4), tip.y + 0.5 + rnd() * 0.6, tip.z + Math.sin(b) * (0.6 + rnd() * 0.4));
+      limb(tip, t2, 0.05, 0.018);
+    }
+  }
+  const g = mergeGeometries(parts);
+  g.computeVertexNormals();
+  return (bareGeo = g);
+}
+

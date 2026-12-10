@@ -1,4 +1,4 @@
-import { rainAmount } from '../world/weather.js';
+import { dampFloor, rainAmount } from '../world/weather.js';
 
 // CHAUSSÉE MOUILLÉE ET FLAQUES : patch de shader des sols de rue (asphalte,
 // pavés). Après une averse (horloge partagée de world/weather.js), la
@@ -17,7 +17,7 @@ export function tickRoadWetness(dt) {
   rippleT.value = (performance.now() / 1000) % 1000;
   rippleRain.value = Math.min(1, rainAmount() * 1.4);
   if (globalThis.__forceWet != null) { wet.value = globalThis.__forceWet; return; } // (débogage)
-  const target = rainAmount() > 0.05 ? 1 : 0;
+  const target = rainAmount() > 0.05 ? 1 : dampFloor(); // couvert lyonnais : humide
   const rate = target > wet.value ? 1 / 30 : 1 / 240;
   wet.value += Math.sign(target - wet.value) * Math.min(Math.abs(target - wet.value), dt * rate);
 }

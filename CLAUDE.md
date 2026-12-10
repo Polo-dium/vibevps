@@ -1020,6 +1020,23 @@ npm start          # serveur de prod (sert client/dist)
     HUD « tactique » : bloc en fin de
     `ui/styles.css` ; `ui.setCompass(yaw)`, `ui.contact(dx, dz, yaw)`
     (direction du tireur, champ `by` du message `hp`).
+  - CARREFOURS ET TEMPS GRIS (10/12/2026, d'après une photo de Polo prise
+    au-dessus de la fosse aux ours) : `world/carrefours.js`
+    (`buildCarrefours`, ville OSM complète) — nœuds du réseau où au moins 3
+    branches de rues ≥ 5,5 m se croisent VRAIMENT (|cos| < 0,8 entre deux
+    branches) : feux tricolores sur chaque branche (corps instanciés,
+    optiques en ShaderMaterial, phase = `instanceColor.r`, cycle de 40 s
+    calé sur `Date.now()` : même feu chez tous, aucun réseau), potelets le
+    long des bordures, panneaux directionnels verts vers les grands lieux
+    (atlas canvas, ≥ 160 m entre deux), mâts d'éclairage de 22 m aux
+    grands carrefours. 7 maillages en tout, `lodInstances` partout.
+    `ctx.carrefours` = compteurs, `ctx.feuxSpots` (bancs d'essai).
+    Météo `gris` (weather.js, « gris lyonnais ») : couvert SANS pluie,
+    `overcastAmount()` → `env.overcast` (main.js, palette `ENV_GRIS`, soleil
+    adouci, nuages grisés par `sky.update(…, overcast)`), chaussée humide
+    (`dampFloor()` → road.js). HIVER : platanes dépouillés
+    (`bareCrownGeometry` de trees.js) dans `buildGreenery` et au bas-port
+    (berges.js), imposteurs lointains en branches nues.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`
