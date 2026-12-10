@@ -440,7 +440,7 @@ async function boot() {
     // voiture conduite (trafic : distances, accrochages) — controls existe au moment de l'appel
     drivenCar: () => {
       const v = controls.vehicle;
-      return v && !v.plane && !v.bike ? { x: controls.position.x, z: controls.position.z, heading: v.heading } : null;
+      return v && !v.plane && !v.bike ? { x: controls.position.x, y: controls.position.y, z: controls.position.z, heading: v.heading, vx: v.vx ?? 0, vz: v.vz ?? 0, hl: v.halfL ?? 2.15, hw: v.halfW ?? 0.9 } : null;
     },
     bumpVehicle: (nx, nz, depth, other) => controls.bumpVehicle(nx, nz, depth, other),
     hasInventoryItem: (id) => state.inventory.includes(id),
@@ -1354,6 +1354,7 @@ async function boot() {
     },
     // Coup de la Garde Royale : dégâts validés (bornés) par le serveur
     onNpcAttack: () => {
+      if (ctx.drivenCar?.()) return; // bien à l'abri dans sa voiture
       net.send({ t: 'ouch', dmg: 12, by: 'la Garde Royale' });
     },
   });
@@ -1632,6 +1633,7 @@ async function boot() {
     audio,
     getDamage: () => weapon.damage,
     onAttack: () => {
+      if (ctx.drivenCar?.()) return; // portières verrouillées
       net.send({ t: 'ouch', dmg: 8, by: 'un gone zombie' });
       ui.damageFlash();
       navigator.vibrate?.(35);

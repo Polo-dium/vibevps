@@ -385,7 +385,22 @@ npm start          # serveur de prod (sert client/dist)
     klaxon → `controls.setPedals(gaz, frein)` ; au volant le joystick ne
     donne QUE la direction (la manette garde son stick complet) ; les autres
     boutons d'action sont masqués (`#touch-ui.car-mode`). Aide affichée :
-    `DRIVE_HELP` (carModels.js, tactile ou clavier). Caméra de poursuite `chaseCam`
+    `DRIVE_HELP` (carModels.js, tactile ou clavier). V3 (10/12/2026) :
+    réticule masqué au volant (`body.car-drive`) ; PARAPET DES QUAIS aussi
+    en voiture (`moveCar` : avant / milieu / arrière testés contre
+    `waterGuard`, choc vers le côté sec) — avant, la voiture tombait dans le
+    lit ; réglage « nerveux » de `stepCar` (accélération ×1,22 à courbe
+    cubique, volant 13/s, lacet 14/s, braquage ×1,18, pivot dès 3,5 m/s,
+    freins 44 m/s²) ; zombies de l'invasion (`invasion.js`) : pas de
+    morsure en voiture, fauchés au-delà de 3 m/s (repère de la caisse,
+    `ctx.drivenCar()` donne aussi vx, vz, hl, hw), Garde Royale idem.
+    Ponts coupés en plusieurs ways OSM : `chainWays` (realBridges.js)
+    raboute les ways de même nature et même nom bout à bout (Kitchener-
+    Marchand n'avait plus que ses trottoirs, bâtis en passerelles) ;
+    `fitToWater` recale chaque bout de tablier sur le MASQUE d'eau (il
+    finissait 10 m avant le quai) ; garde-corps des ponts = `seg` réels, et
+    aucun garde-corps posé sur la chaussée d'un autre tablier (Université).
+    Banc : `bridges.mjs` (obstacles sur l'axe de chaque tablier). Caméra de poursuite `chaseCam`
     : tournée vers la trajectoire en glisse (cap − glisse : glisse > 0 =
     la voiture part à DROITE de son nez), recul et champ avec la
     vitesse, secousse au choc, rabattue devant un mur. Décapotable / vélo :

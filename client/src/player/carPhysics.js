@@ -26,11 +26,13 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   const bike = Boolean(v.bike);
   const maxF = v.maxSpeed ?? 38;
-  const accel = v.acceleration ?? 18;
+  // réglage « nerveux » (10/12/2026, retour de Polo : conduite pataude) :
+  // reprises, volant et lacet plus vifs, pivot dès les basses vitesses
+  const accel = (v.acceleration ?? 18) * 1.22;
   const maxR = v.maxReverse ?? 11;
-  const grip = v.grip ?? (bike ? 14 : 8.5);
+  const grip = (v.grip ?? (bike ? 14 : 8.5)) * 1.12;
   const driftGrip = bike ? grip : (v.driftGrip ?? 1.5);
-  const turn = v.turn ?? (bike ? 1.9 : 2.1);
+  const turn = (v.turn ?? (bike ? 1.9 : 2.1)) * 1.18;
   if (v.vx == null || !Number.isFinite(v.vx)) {
     // première image au volant : vitesse héritée de v.speed le long du cap
     v.vx = -Math.sin(v.heading) * (v.speed ?? 0);
@@ -45,15 +47,15 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 
   // volant : progressif au clavier, retour plus rapide que l'aller
   const st = clamp(steer, -1, 1);
-  v.steer += (st - v.steer) * (1 - Math.exp(-(st === 0 ? 11 : 6.5) * dt));
+  v.steer += (st - v.steer) * (1 - Math.exp(-(st === 0 ? 16 : 13) * dt));
 
   // 2. moteur, freins, frottements
   let braking = false;
   if (fwd > 0) {
-    if (vF < -0.6) { vF = Math.min(0, vF + 34 * dt); braking = true; }
-    else vF += accel * fwd * Math.max(0, 1 - (vF / maxF) ** 2) * (v.drifting ? 0.85 : 1) * dt;
+    if (vF < -0.6) { vF = Math.min(0, vF + 44 * dt); braking = true; }
+    else vF += accel * fwd * Math.max(0, 1 - Math.max(0, vF / maxF) ** 3) * (v.drifting ? 0.85 : 1) * dt;
   } else if (fwd < 0) {
-    if (vF > 0.6) { vF = Math.max(0, vF - 34 * dt); braking = true; }
+    if (vF > 0.6) { vF = Math.max(0, vF - 44 * dt); braking = true; }
     else vF = Math.max(-maxR, vF + accel * 0.6 * fwd * dt);
   }
   const drag = (0.55 + 0.008 * vF * vF) * dt; // roulement + air
@@ -86,14 +88,14 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 
   // 4. lacet : volant + rappel vers la trajectoire
   const speedK = clamp(spd / maxF, 0, 1);
-  const steerMax = 1 - 0.5 * speedK; // moins de braquage à haute vitesse
+  const steerMax = 1 - 0.42 * speedK; // moins de braquage à haute vitesse
   const dir = vF >= -0.3 ? 1 : -1;     // marche arrière : volant inversé
-  const lowK = clamp(Math.abs(vF) / 6, 0, 1); // pas de rotation à l'arrêt
+  const lowK = clamp(Math.abs(vF) / 3.5, 0, 1); // pas de rotation à l'arrêt
   let yawTarget = -v.steer * steerMax * turn * lowK * dir;
   if (v.drifting) yawTarget *= 1.55;
   yawTarget -= slip * (v.drifting ? 0.9 : 2.4) * clamp(spd / 8, 0, 1);
   if (handbrake && v.drifting) yawTarget -= v.steer * 0.9 * lowK; // frein à main : l'arrière décroche
-  const resp = v.drifting ? 4.2 : 9;
+  const resp = v.drifting ? 5.5 : 14;
   v.yawRate += (yawTarget - v.yawRate) * (1 - Math.exp(-resp * dt));
 
   // 5. vecteur reconstruit dans l'ancien repère, puis le cap tourne

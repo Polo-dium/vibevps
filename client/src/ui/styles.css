@@ -1968,3 +1968,5 @@ body.car-drive #prompt b { font-size: 11px; }
   body.car-drive #prompt b { display: none; }
   body.car-drive #prompt { border-color: var(--neon); }
 }
+/* Au volant : pas de réticule (on ne tire pas depuis la voiture) */
+body.car-drive #crosshair, body.car-drive #optic-dot { display: none !important; }
