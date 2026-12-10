@@ -1,0 +1,69 @@
+
+== A. plein gaz en ligne droite
+ 0.02s  v=  0.3 m/s  glisse=   0°  cap=    0°  
+ 1.00s  v= 15.6 m/s  glisse=   0°  cap=    0°  
+ 2.02s  v= 24.4 m/s  glisse=   0°  cap=    0°  
+ 3.02s  v= 27.6 m/s  glisse=   0°  cap=    0°  
+ 4.02s  v= 28.7 m/s  glisse=   0°  cap=    0°  
+ 5.02s  v= 29.0 m/s  glisse=   0°  cap=    0°  
+
+== B. virage serré à 25 m/s sans frein à main
+ 0.02s  v= 25.0 m/s  glisse=   0°  cap=    0°  
+ 0.27s  v= 25.1 m/s  glisse=  -3°  cap=   -6°  
+ 0.52s  v= 24.7 m/s  glisse=  -7°  cap=  -20°  
+ 0.75s  v= 24.2 m/s  glisse=  -8°  cap=  -34°  
+ 1.00s  v= 23.7 m/s  glisse=  -8°  cap=  -50°  
+ 1.25s  v= 23.3 m/s  glisse=  -8°  cap=  -66°  
+ 1.52s  v= 22.9 m/s  glisse=  -8°  cap=  -83°  
+ 1.77s  v= 22.6 m/s  glisse=  -8°  cap=  -99°  
+ 2.02s  v= 22.4 m/s  glisse=  -8°  cap= -115°  
+ 2.27s  v= 22.6 m/s  glisse=  -4°  cap= -123°  
+ 2.52s  v= 23.1 m/s  glisse=   0°  cap= -123°  
+ 2.77s  v= 23.6 m/s  glisse=   0°  cap= -123°  
+
+== C. drift : frein à main + volant, puis contre-braquage aux gaz, puis volant lâché
+ 0.02s  v= 23.9 m/s  glisse=   0°  cap=    0°  DRIFT
+ 0.27s  v= 22.6 m/s  glisse=  -7°  cap=   -9°  DRIFT
+ 0.52s  v= 20.1 m/s  glisse= -27°  cap=  -35°  DRIFT
+ 0.75s  v= 20.0 m/s  glisse= -33°  cap=  -54°  DRIFT
+ 1.00s  v= 23.4 m/s  glisse= -22°  cap=  -55°  DRIFT
+ 1.25s  v= 26.2 m/s  glisse=  -7°  cap=  -46°  DRIFT
+ 1.52s  v= 27.1 m/s  glisse=   3°  cap=  -37°  
+ 1.77s  v= 27.5 m/s  glisse=   3°  cap=  -31°  
+ 2.02s  v= 27.8 m/s  glisse=   3°  cap=  -26°  
+ 2.27s  v= 28.1 m/s  glisse=   3°  cap=  -21°  
+ 2.52s  v= 28.2 m/s  glisse=   3°  cap=  -16°  
+ 2.77s  v= 27.7 m/s  glisse=   1°  cap=  -14°  
+ 3.02s  v= 27.3 m/s  glisse=   0°  cap=  -14°  
+ 3.27s  v= 27.0 m/s  glisse=   0°  cap=  -14°  
+ 3.52s  v= 26.8 m/s  glisse=   0°  cap=  -14°  
+ 3.77s  v= 26.6 m/s  glisse=   0°  cap=  -14°  
+ 4.02s  v= 26.4 m/s  glisse=   0°  cap=  -14°  
+ 4.27s  v= 26.3 m/s  glisse=   0°  cap=  -14°  
+
+== D. drift tenu en rond (gaz + volant à fond après le frein à main)
+ 0.02s  v= 21.9 m/s  glisse=   0°  cap=    0°  DRIFT
+ 0.52s  v= 19.9 m/s  glisse= -25°  cap=  -35°  DRIFT
+ 1.00s  v= 20.5 m/s  glisse= -34°  cap=  -71°  DRIFT
+ 1.52s  v= 23.0 m/s  glisse= -30°  cap=  -97°  DRIFT
+ 2.02s  v= 25.0 m/s  glisse= -28°  cap= -120°  DRIFT
+ 2.52s  v= 26.4 m/s  glisse= -28°  cap= -142°  DRIFT
+ 3.02s  v= 27.4 m/s  glisse= -27°  cap= -164°  DRIFT
+
+== E. marche arrière + braquage
+ 0.02s  v= -0.2 m/s  glisse=   0°  cap=    0°  
+ 0.52s  v= -5.3 m/s  glisse=   0°  cap=    0°  
+ 1.00s  v=-10.0 m/s  glisse=   0°  cap=    0°  
+ 1.52s  v=-11.0 m/s  glisse=   0°  cap=    0°  
+ 2.02s  v=-11.0 m/s  glisse=   0°  cap=    0°  
+ 2.52s  v=-11.0 m/s  glisse= -12°  cap=   33°  
+ 3.02s  v=-11.0 m/s  glisse= -17°  cap=   99°  
+
+== F. Vélo'v : frein à main = freinage, pas de glisse
+ 0.02s  v=  9.7 m/s  glisse=   0°  cap=    0°  
+ 0.27s  v=  6.0 m/s  glisse=  -3°  cap=   -6°  
+ 0.52s  v=  3.1 m/s  glisse=  -5°  cap=  -18°  
+ 0.75s  v=  0.8 m/s  glisse=  -6°  cap=  -27°  
+ 1.00s  v=  0.0 m/s  glisse=   0°  cap=  -29°  
+
+== G. choc frontal à 20 m/s : impact 20.2 m/s → vitesse après 0.0 m/s, lacet -2.50 rad/s
