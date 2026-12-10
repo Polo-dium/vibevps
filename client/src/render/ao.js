@@ -142,8 +142,12 @@ export class AOPass extends Pass {
   }
 
   render(renderer, writeBuffer, readBuffer) {
+    // cible de la scène confiée par la passe de scène (post.js : couleur +
+    // profondeur résolues), sinon le tampon courant
+    const src = this.source ?? readBuffer;
+    this.source = null;
     const u = this.aoMat.uniforms;
-    u.tDepth.value = readBuffer.depthTexture;
+    u.tDepth.value = src.depthTexture;
     u.projInv.value.copy(this.camera.projectionMatrixInverse);
     u.proj11.value = this.camera.projectionMatrix.elements[5];
     renderer.setRenderTarget(this.aoTarget);
@@ -151,7 +155,7 @@ export class AOPass extends Pass {
     this.quad.render(renderer);
 
     const c = this.compMat.uniforms;
-    c.tDiffuse.value = readBuffer.texture;
+    c.tDiffuse.value = src.texture;
     c.tAO.value = this.aoTarget.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.material = this.compMat;

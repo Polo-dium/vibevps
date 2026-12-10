@@ -101,6 +101,12 @@ npm start          # serveur de prod (sert client/dist)
     décor (`enhance.js` : normal/rugosité dérivées des textures + texture de
     détail en coordonnées monde, palier Élevé). `detail.js` : finesse du
     décor (persos PBR, houppiers, corniches) réservée au palier Élevé.
+    MSAA : SEULE la scène est rendue en ×4, dans la cible de `ScenePass`
+    (post.js : couleur + profondeur, lue directement par l'AO, copiée quand
+    l'AO est coupée) ; les tampons du composeur sont simples, sans MSAA ni
+    profondeur — avant, chaque passe plein écran écrivait puis résolvait 4
+    échantillons (ticket #16). Une passe qui a besoin de la profondeur la
+    prend sur `ScenePass.target`.
     `ao.js` : occlusion ambiante écran à demi-résolution (rendu ciné,
     coupée en premier par la résolution dynamique). `atmosphere.js` : halo
     du soleil dans la brume (patch global des chunks fog, tous paliers).
@@ -259,7 +265,10 @@ npm start          # serveur de prod (sert client/dist)
     `hp` reçu (remotes.js `r.hitFx`, retombe en ~0,15 s, rien sur un soin ;
     les humains sculptés gardent la teinte rouge), `setRim(hex, k)` = liseré
     de silhouette, posé par `setTeam` sur les ADVERSAIRES (équipe relative 0,
-    `RIM_FOE`, `RIM_K` 0,8) et repris au `swapIn`.
+    `RIM_FOE`, `RIM_K` 0,8) et repris au `swapIn`. Le liseré s'ÉLARGIT avec
+    la distance (fxr³ → fxr^1,6 entre 12 et 45 m) et compense la brume
+    `FogExp2` (× 1/brume, plafond × 1,8) : un adversaire à 40 m reste lisible
+    dans la brume et le halo des néons (ticket #16).
     Arène : couleurs RELATIVES (rouge = ennemi, bleu = allié, tout le monde
     rouge en mêlée), tir ami autorisé — un coéquipier tué coûte 1 élimination,
     1 point et la « quenelle du karma » (−50 PV, `aevt` `tk`).
