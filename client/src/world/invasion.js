@@ -7,6 +7,9 @@ import { buildHuman } from './human.js';
 // partout — et marchent sur le joueur. 30 HP pièce, dégâts au contact
 // arbitrés par le serveur (canal « ouch » borné). Compteur de kills de la
 // nuit envoyé au classement 'invasion' quand le jour se lève.
+// EN VOITURE (10/12/2026) : les zombies ne mordent pas à travers la tôle, et
+// une voiture lancée à plus de 3 m/s les fauche (élimination comptée, corps
+// projeté dans le sens de la voiture).
 const DAY_MS = 600000;
 const MAX_ZOMBIES = 9;
 const ZOMBIE_HP = 30;
@@ -18,6 +21,7 @@ const SHIRTS = [0x4a6b3a, 0x5d5a34, 0x3f5d46, 0x6b5a3a];
 
 export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDamage, audio }) {
   const zombies = [];
+  ctx.invasionZombies = zombies; // (bancs d'essai)
   let active = false;
   let kills = 0;
   let spawnCooldown = 0;
@@ -95,14 +99,51 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
     }
 
     const p = ctx.playerPos();
+    const car = ctx.drivenCar?.();
+    const carSpd = car ? Math.hypot(car.vx, car.vz) : 0;
     for (let i = zombies.length - 1; i >= 0; i--) {
       const zb = zombies[i];
       if (zb.dead) {
-        // il s'effondre, puis la traboule le reprend
         zb.dead += dt;
-        zb.g.rotation.x = Math.min(Math.PI / 2, zb.dead * 4);
-        if (zb.dead > 2) despawn(zb);
+        if (zb.fly) {
+          // fauché : projeté, tournoie, retombe
+          const f = zb.fly;
+          f.vy -= 17 * dt;
+          zb.g.position.x += f.vx * dt; zb.g.position.z += f.vz * dt;
+          const gy = Math.max(0, ctx.terrainHeight?.(zb.g.position.x, zb.g.position.z) ?? 0);
+          zb.g.position.y = Math.max(gy, zb.g.position.y + f.vy * dt);
+          if (zb.g.position.y <= gy) { f.vx *= 0.85; f.vz *= 0.85; f.vy = Math.max(0, -f.vy * 0.25); }
+          zb.g.rotation.x = Math.min(Math.PI / 2, zb.g.rotation.x + dt * 9);
+          zb.g.rotation.z += f.spin * dt;
+          f.spin *= 0.94;
+        } else {
+          // il s'effondre, puis la traboule le reprend
+          zb.g.rotation.x = Math.min(Math.PI / 2, zb.dead * 4);
+        }
+        if (zb.dead > 2.4) despawn(zb);
         continue;
+      }
+      if (car && carSpd > 3) {
+        // dans le repère de la voiture : avant (−sin, −cos), droite (cos, −sin)
+        const rx = zb.g.position.x - car.x, rz = zb.g.position.z - car.z;
+        const lon = -rx * Math.sin(car.heading) - rz * Math.cos(car.heading);
+        const lat = rx * Math.cos(car.heading) - rz * Math.sin(car.heading);
+        if (Math.abs(lon) < car.hl + 0.35 && Math.abs(lat) < car.hw + 0.3 && Math.abs(zb.g.position.y - car.y) < 1.5) {
+          zb.dead = 0.001;
+          const k = Math.min(1.4, carSpd / 12);
+          const side = Math.sign(lat || 1);
+          zb.fly = {
+            vx: car.vx * 0.9 * k + Math.cos(car.heading) * side * 2.5,
+            vz: car.vz * 0.9 * k - Math.sin(car.heading) * side * 2.5,
+            vy: 3 + carSpd * 0.22, spin: side * (4 + carSpd * 0.3),
+          };
+          kills++;
+          audio?.hitmarker?.();
+          audio?.thud?.(Math.min(1, carSpd / 20));
+          navigator.vibrate?.(30);
+          setBanner(`🧟 ${kills} gone${kills > 1 ? 's' : ''} zombie${kills > 1 ? 's' : ''} dégommé${kills > 1 ? 's' : ''} cette nuit`);
+          continue;
+        }
       }
       const dx = p.x - zb.g.position.x, dz = p.z - zb.g.position.z;
       const dist = Math.hypot(dx, dz);
@@ -116,7 +157,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
         zb.g.position.set(nx, Math.max(0, ctx.terrainHeight?.(nx, nz) ?? 0), nz);
         zb.t += dt * 6;
         zb.human.animate(zb.t, SPEED);
-      } else if (Math.abs(p.y - zb.g.position.y) <= 1.2) {
+      } else if (!car && Math.abs(p.y - zb.g.position.y) <= 1.2) {
         // Morsure seulement à portée de bras EN 3D : un joueur en jetpack,
         // en parachute ou sur un toit au-dessus du zombie est hors d'atteinte.
         zb.attackIn -= dt;

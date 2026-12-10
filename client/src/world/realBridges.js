@@ -82,6 +82,80 @@ function merge(spans) {
   return out;
 }
 
+// OSM coupe souvent un pont en plusieurs ways (une par travée, ou à chaque
+// changement de tag) : prises une à une, aucune ne couvre tout le
+// franchissement et le pont routier disparaissait — seuls restaient ses
+// trottoirs, bâtis en passerelles à escaliers (Kitchener-Marchand). On
+// raboute donc les ways de même nature et même nom qui se touchent par un
+// bout et se prolongent (< 45° de cassure).
+function chainWays(ways) {
+  const used = new Set();
+  const endKey = (x, z) => Math.round(x) + ',' + Math.round(z);
+  const ends = new Map();
+  const ptsOf = (w) => w.p;
+  ways.forEach((w, i) => {
+    const p = ptsOf(w), n = p.length;
+    for (const [x, z] of [[p[0], p[1]], [p[n - 2], p[n - 1]]]) {
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const k = endKey(x + dx, z + dz);
+        let l = ends.get(k);
+        if (!l) ends.set(k, (l = []));
+        l.push(i);
+      }
+    }
+  });
+  const same = (a, b) => a.kind === b.kind && key(a.n) === key(b.n);
+  const dirAt = (p, atEnd) => {
+    const n = p.length;
+    const [ax, az, bx, bz] = atEnd ? [p[n - 4], p[n - 3], p[n - 2], p[n - 1]] : [p[2], p[3], p[0], p[1]];
+    const l = Math.hypot(bx - ax, bz - az) || 1;
+    return [(bx - ax) / l, (bz - az) / l]; // vers l'extérieur
+  };
+  const out = [];
+  ways.forEach((w0, i0) => {
+    if (used.has(i0)) return;
+    used.add(i0);
+    let p = w0.p.slice();
+    for (let pass = 0; pass < 2; pass++) {
+      // pass 0 : on prolonge par la fin ; pass 1 : par le début
+      for (let guard = 0; guard < 12; guard++) {
+        const n = p.length;
+        const [ex, ez] = pass === 0 ? [p[n - 2], p[n - 1]] : [p[0], p[1]];
+        const [dx, dz] = dirAt(p, pass === 0);
+        const cand = (ends.get(endKey(ex, ez)) ?? []).find((j) => {
+          if (used.has(j) || !same(w0, ways[j])) return false;
+          const q = ways[j].p, m = q.length;
+          const startHit = Math.hypot(q[0] - ex, q[1] - ez) < 1.5;
+          const endHit = Math.hypot(q[m - 2] - ex, q[m - 1] - ez) < 1.5;
+          if (!startHit && !endHit) return false;
+          // la way suivante doit repartir dans le prolongement
+          const [qx, qz] = startHit ? dirAt(q, false) : dirAt(q, true);
+          return -(qx * dx + qz * dz) > 0.7;
+        });
+        if (cand == null) break;
+        used.add(cand);
+        let q = ways[cand].p.slice();
+        const m = q.length;
+        const startHit = Math.hypot(q[0] - ex, q[1] - ez) < 1.5;
+        if (pass === 0) {
+          if (!startHit) q = reversePts(q);
+          p = p.concat(q.slice(2));
+        } else {
+          if (startHit) q = reversePts(q);
+          p = q.slice(0, m - 2).concat(p);
+        }
+      }
+    }
+    out.push({ ...w0, p });
+  });
+  return out;
+}
+function reversePts(p) {
+  const r = [];
+  for (let i = p.length - 2; i >= 0; i -= 2) r.push(p[i], p[i + 1]);
+  return r;
+}
+
 export function collectBridgeSpans(ctx, data) {
   const mask = ctx.waterMask, polys = data.waterPolys;
   if (!mask || !polys?.length) return [];
@@ -90,7 +164,7 @@ export function collectBridgeSpans(ctx, data) {
   // rues qui franchissent l'eau : rattrape un pont mal tagué, et c'est la
   // seule source des anciens JSON. merge() dédoublonne (le premier garde
   // son nom).
-  for (const b of data.bridges ?? []) spans.push(...spansOf(b.p, b.w, { kind: b.kind, n: b.n, s: b.s }, mask, polys));
+  for (const b of chainWays(data.bridges ?? [])) spans.push(...spansOf(b.p, b.w, { kind: b.kind, n: b.n, s: b.s }, mask, polys));
   for (const r of data.roads) spans.push(...spansOf(r.p, r.w, { kind: 'road' }, mask, polys));
   const merged = merge(spans);
   // Trottoirs d'un pont routier tracés à part dans OSM (footway bridge=yes
@@ -124,6 +198,7 @@ export function buildRealBridges(ctx, spans) {
   ctx.bridgeLamps = ctx.bridgeLamps ?? [];
   const seen = new Set();
   for (const s of roads) {
+    fitToWater(ctx.waterMask, s);
     const L2 = s.half + OVER;
     const halfW = Math.max(4.75, s.wide + 1.6);
     const hump = Math.min(1.6, Math.max(0.6, 0.4 + s.half * 0.024));
@@ -135,7 +210,18 @@ export function buildRealBridges(ctx, spans) {
     }));
     const deck = { ...s, L2, halfW, hump, top };
     decks.push(deck);
-    // garde-corps (1,1 m) en tronçons de 4 m de part et d'autre
+  }
+  // Garde-corps (1,1 m) en tronçons de 4 m de part et d'autre — sauf là où
+  // ils couperaient la chaussée d'un AUTRE tablier (ponts qui se croisent ou
+  // se chevauchent : la voiture butait sur un mur invisible au milieu du
+  // pont de l'Université)
+  const onOtherDeck = (self, x, z) => decks.some((d) => {
+    if (d === self) return false;
+    const [u, v] = local(d, x, z);
+    return Math.abs(u) <= d.L2 && Math.abs(v) <= d.halfW - 0.4;
+  });
+  for (const deck of decks) {
+    const s = deck, { L2, halfW, top } = deck;
     for (let u = -L2; u < L2; u += 4) {
       const u1 = Math.min(L2, u + 4);
       const y = top + Math.max(deckHump(deck, u), deckHump(deck, u1));
@@ -145,7 +231,12 @@ export function buildRealBridges(ctx, spans) {
           const x = s.cx + s.ax * uu - s.az * vv, z = s.cz + s.az * uu + s.ax * vv;
           minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
         }
-        ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: y - 0.5, maxY: y + 1.1 });
+        const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
+        if (onOtherDeck(deck, mx, mz)) continue;
+        const vm = sv * (halfW - 0.15);
+        ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: y - 0.5, maxY: y + 1.1,
+          // tracé réel du parapet (ponts en biais : la boîte droite mordait sur la chaussée)
+          seg: [s.cx + s.ax * u - s.az * vm, s.cz + s.az * u + s.ax * vm, s.cx + s.ax * u1 - s.az * vm, s.cz + s.az * u1 + s.ax * vm] });
       }
     }
     const k = key(s.n);
@@ -168,6 +259,26 @@ export function buildRealBridges(ctx, spans) {
     return Math.abs(u) <= d.L2 + 1 && Math.abs(v) <= d.halfW + 2;
   });
   ctx.realBridges = decks;
+}
+
+// Le franchissement mesuré sur les polygones d'eau peut s'arrêter sur une
+// arête intérieure (polygones qui se chevauchent, îlot) : le tablier finissait
+// alors au-dessus de l'eau, 10 m avant le quai (Kitchener-Marchand, rive
+// droite). On recale chaque bout sur le MASQUE d'eau (celui du sol et du
+// parapet) : on avance tant qu'il y a de l'eau, 25 m de plus au maximum.
+function fitToWater(mask, s) {
+  const reach = (sign) => {
+    let u = 0, lastWater = 0;
+    for (; u <= s.half + 25; u += 1) {
+      if (mask.isWater(s.cx + s.ax * sign * u, s.cz + s.az * sign * u)) lastWater = u;
+      else if (u - lastWater > 6 && u > s.half - 4) break;
+    }
+    return Math.max(lastWater + 1, s.half);
+  };
+  const up = reach(1), un = reach(-1);
+  const shift = (up - un) / 2;
+  s.cx += s.ax * shift; s.cz += s.az * shift;
+  s.half = (up + un) / 2;
 }
 
 function deckHump(d, u) {
