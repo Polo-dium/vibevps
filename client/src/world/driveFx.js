@@ -1,0 +1,218 @@
+import * as THREE from 'three';
+import { audio } from '../audio.js';
+import { carLights, wheelSlots } from './carModels.js';
+
+// LA VOITURE QU'ON CONDUIT, VUE ET ENTENDUE (lit controls.vehicle, ne touche
+// pas à la physique — player/carPhysics.js) :
+//   · la voiture « en pièces » (createCarRig) suit le joueur : roues qui
+//     tournent et braquent, caisse qui plonge au freinage, s'assied à
+//     l'accélération et prend du roulis en virage / en glisse, feux stop ;
+//   · TRACES DE PNEUS au sol (UN InstancedMesh en anneau, 600 bandes) et
+//     FUMÉE des pneus (UN nuage de points) quand ça glisse ou freine fort ;
+//   · crissement (audio.skid) dosé par la glisse ;
+//   · SCORE DE DRIFT : la glisse tenue rapporte des points (angle × vitesse),
+//     le multiplicateur monte toutes les 1,5 s, un choc fait tout perdre ;
+//     record perso dans localStorage lyon_drift_best.
+// Phares et feux de toutes les voitures : carLights, d'après la nuit.
+
+const SKIDS = 600;
+const SMOKE = 90;
+
+export function createDriveFx(ctx, controls, ui) {
+  // --- traces de pneus ------------------------------------------------------
+  const skidGeo = new THREE.PlaneGeometry(0.22, 1);
+  skidGeo.rotateX(-Math.PI / 2);
+  const skidMat = new THREE.MeshBasicMaterial({
+    color: 0x0c0c0d, transparent: true, opacity: 0.55, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const skids = new THREE.InstancedMesh(skidGeo, skidMat, SKIDS);
+  skids.count = 0;
+  skids.frustumCulled = false;
+  skids.userData.noShadow = true;
+  skids.renderOrder = 1;
+  ctx.scene.add(skids);
+  let skidHead = 0;
+  const lastMark = [null, null, null, null];
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+  function mark(k, x, y, z) {
+    const prev = lastMark[k];
+    lastMark[k] = { x, y, z };
+    if (!prev) return;
+    const dx = x - prev.x, dz = z - prev.z, len = Math.hypot(dx, dz);
+    if (len < 0.05 || len > 3) return;
+    _e.set(0, Math.atan2(dx, dz), 0);
+    _m.compose(_p.set((x + prev.x) / 2, Math.max(y, prev.y), (z + prev.z) / 2), _q.setFromEuler(_e), _s.set(1, 1, len + 0.04));
+    skids.setMatrixAt(skidHead, _m);
+    skidHead = (skidHead + 1) % SKIDS;
+    skids.count = Math.min(SKIDS, skids.count + 1);
+    skids.instanceMatrix.needsUpdate = true;
+  }
+
+  // --- fumée des pneus -----------------------------------------------------
+  const sPos = new Float32Array(SMOKE * 3), sAge = new Float32Array(SMOKE).fill(1);
+  const sVel = new Float32Array(SMOKE * 3);
+  const smokeGeo = new THREE.BufferGeometry();
+  smokeGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+  smokeGeo.setAttribute('aAge', new THREE.BufferAttribute(sAge, 1));
+  const smokeMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uScale: { value: 400 }, uLight: { value: 1 } },
+    vertexShader: `
+      attribute float aAge; varying float vAge; uniform float uScale;
+      void main() {
+        vAge = aAge;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aAge >= 1.0 ? 0.0 : uScale * (0.7 + aAge * 3.2) / max(0.5, -mv.z);
+      }`,
+    fragmentShader: `
+      varying float vAge; uniform float uLight;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float r = clamp(1.0 - length(c) * 2.0, 0.0, 1.0);
+        float a = r * r * (1.0 - vAge) * 0.62;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(vec3(0.82, 0.83, 0.86) * uLight, a);
+      }`,
+  });
+  const smoke = new THREE.Points(smokeGeo, smokeMat);
+  smoke.frustumCulled = false;
+  smoke.userData.noShadow = true;
+  ctx.scene.add(smoke);
+  let smokeHead = 0;
+  function puff(x, y, z, vx, vz) {
+    const i = smokeHead;
+    smokeHead = (smokeHead + 1) % SMOKE;
+    sPos[i * 3] = x; sPos[i * 3 + 1] = y + 0.25; sPos[i * 3 + 2] = z;
+    sVel[i * 3] = vx * 0.25 + (Math.random() - 0.5) * 1.2;
+    sVel[i * 3 + 1] = 0.6 + Math.random() * 0.5;
+    sVel[i * 3 + 2] = vz * 0.25 + (Math.random() - 0.5) * 1.2;
+    sAge[i] = 0;
+  }
+
+  // --- score de drift ------------------------------------------------------
+  const hud = document.createElement('div');
+  hud.className = 'drift-hud';
+  hud.style.cssText = 'position:fixed;left:50%;top:27%;transform:translateX(-50%);pointer-events:none;'
+    + 'font:900 30px/1.1 system-ui,sans-serif;color:#fff;text-align:center;letter-spacing:.04em;'
+    + 'text-shadow:0 0 14px #ff2fa0,0 2px 0 #000;opacity:0;transition:opacity .2s;z-index:30';
+  document.body.appendChild(hud);
+  let chain = null;
+  let best = Number(localStorage.getItem('lyon_drift_best') || 0);
+  const verdict = (pts) => pts < 300 ? 'Petit dérapage de gone'
+    : pts < 1500 ? 'Joli drift !' : pts < 4000 ? 'Drift lyonnais !' : 'Dérapage de légende — même Gnafron applaudit';
+  function bank() {
+    const pts = Math.round(chain.points);
+    chain = null;
+    hud.style.opacity = '0';
+    if (pts < 60) return;
+    const rec = pts > best;
+    if (rec) { best = pts; try { localStorage.setItem('lyon_drift_best', String(best)); } catch { /* stockage plein ou bloqué */ } }
+    ui.toast?.(`🏎️ ${verdict(pts)} +${pts.toLocaleString('fr-FR')} pts${rec ? ' — 🏆 record perso !' : ''}`);
+    audio.reward?.();
+  }
+
+  // --- suspension (ressort amorti) -----------------------------------------
+  const susp = { pitch: 0, pv: 0, roll: 0, rv: 0, lastVF: 0 };
+  let wasDriving = null;
+  const wp = new THREE.Vector3();
+
+  ctx.updatables.push((dt) => {
+    carLights.value = 0.15 + 0.85 * Math.min(1, (ctx.env?.night ?? 0) * 1.3);
+    smokeMat.uniforms.uScale.value = (innerHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(40));
+    smokeMat.uniforms.uLight.value = 0.35 + 0.65 * (ctx.env?.daylight ?? 1);
+
+    // fumée : vieillit même quand on a quitté la voiture
+    let live = false;
+    for (let i = 0; i < SMOKE; i++) {
+      if (sAge[i] >= 1) continue;
+      live = true;
+      sAge[i] = Math.min(1, sAge[i] + dt / 1.6);
+      sPos[i * 3] += sVel[i * 3] * dt; sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt; sPos[i * 3 + 2] += sVel[i * 3 + 2] * dt;
+      sVel[i * 3] *= 1 - 1.5 * dt; sVel[i * 3 + 2] *= 1 - 1.5 * dt;
+    }
+    if (live) { smokeGeo.attributes.position.needsUpdate = true; smokeGeo.attributes.aAge.needsUpdate = true; }
+
+    const v = controls.vehicle;
+    const rig = v && !v.plane ? v.rig : null;
+    if (wasDriving && wasDriving !== v) {
+      // on vient de descendre : silence, chaîne de drift encaissée
+      audio.skid?.(0);
+      if (chain) bank();
+      wasDriving.rig?.setBrake(0);
+      wasDriving.rig?.setLights(0);
+      lastMark.fill(null);
+    }
+    wasDriving = v && !v.plane ? v : null;
+    if (!rig) return;
+
+    const p = controls.position;
+    const g = rig.group;
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = v.heading;
+    const vF = v.speed ?? 0, vR = v.sideSpeed ?? 0, spd = Math.hypot(vF, vR);
+
+    // roues : rotation au sol, braquage des roues avant
+    const r = rig.spec.r;
+    for (const w of rig.wheels) {
+      w.roll.rotation.x -= (vF / r) * dt;
+      if (w.front) w.pivot.rotation.y = -(v.steer ?? 0) * 0.55;
+    }
+    // suspension : tangage d'après l'accélération, roulis d'après le virage
+    const acc = THREE.MathUtils.clamp((vF - susp.lastVF) / Math.max(dt, 1e-3), -40, 40);
+    susp.lastVF = vF;
+    const pitchT = THREE.MathUtils.clamp(acc * 0.0045, -0.07, 0.05);
+    const rollT = THREE.MathUtils.clamp(-(v.yawRate ?? 0) * vF * 0.0035 - vR * 0.004, -0.085, 0.085);
+    for (const [k, t] of [['pitch', pitchT], ['roll', rollT]]) {
+      const vk = k === 'pitch' ? 'pv' : 'rv';
+      susp[vk] += ((t - susp[k]) * 110 - susp[vk] * 13) * dt;
+      susp[k] += susp[vk] * dt;
+    }
+    rig.sway.rotation.set(susp.pitch, 0, susp.roll);
+    rig.setBrake(v.braking ? 1 : 0);
+    rig.setLights(carLights.value);
+
+    // glisse : traces, fumée, crissement
+    const slipK = THREE.MathUtils.clamp((Math.abs(vR) - 1.8) / 6, 0, 1);
+    const brakeK = v.braking && Math.abs(vF) > 9 ? 0.6 : 0;
+    const hbK = v.handbrake && spd > 4 ? 0.8 : 0;
+    const k = v.bike ? 0 : Math.max(slipK, brakeK, hbK);
+    audio.skid?.(k * Math.min(1, spd / 10));
+    const slots = wheelSlots(rig.type);
+    const ground = (x, z) => (ctx.terrainHeight?.(x, z) ?? 0) + 0.04;
+    slots.forEach(([x, , z], i) => {
+      const rear = i >= 2;
+      if (k > 0.12 && (rear || brakeK > 0)) {
+        wp.set(x, 0, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, v.heading).add(p);
+        mark(i, wp.x, Math.max(p.y, ground(wp.x, wp.z)), wp.z);
+        if (rear && Math.random() < k * dt * 30) puff(wp.x, p.y, wp.z, v.vx ?? 0, v.vz ?? 0);
+      } else lastMark[i] = null;
+    });
+
+    // score
+    if (!v.bike && v.drifting && spd > 7) {
+      chain ??= { points: 0, time: 0, idle: 0 };
+      chain.time += dt;
+      chain.idle = 0;
+      const mult = Math.min(5, 1 + Math.floor(chain.time / 1.5));
+      chain.points += Math.abs(v.slip ?? 0) * spd * dt * 14 * mult;
+      hud.textContent = `DRIFT ×${mult} · ${Math.round(chain.points).toLocaleString('fr-FR')} pts`;
+      hud.style.opacity = '1';
+    } else if (chain) {
+      chain.idle += dt;
+      if (chain.idle > 1.1) bank();
+    }
+    if (chain && (v.lastImpact ?? 0) > 7) {
+      chain = null;
+      hud.style.opacity = '0';
+      ui.toast?.('💥 Tôle froissée — dérapage perdu !');
+    }
+    v.lastImpact = 0;
+  });
+
+  return {
+    // choc signalé par main.js (onCrash) : brise la chaîne de drift
+    impact(k) { const v = controls.vehicle; if (v) v.lastImpact = Math.max(v.lastImpact ?? 0, k ?? 0); },
+  };
+}

@@ -82,6 +82,7 @@ import { createQuartiersWar } from './world/quartiersWar.js';
 import { todayLine } from './world/calendar.js';
 import { startI18n } from './i18n.js';
 import { createClips } from './clips.js';
+import { createDriveFx } from './world/driveFx.js';
 
 async function boot() {
   startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
@@ -436,6 +437,12 @@ async function boot() {
     abortRides: [], // les manèges (Grande Roue, ficelle…) s'y inscrivent
     playerPos: () => controls.position, // lu par le trafic (voitures)
     isDriving: () => state.driving,
+    // voiture conduite (trafic : distances, accrochages) — controls existe au moment de l'appel
+    drivenCar: () => {
+      const v = controls.vehicle;
+      return v && !v.plane && !v.bike ? { x: controls.position.x, z: controls.position.z, heading: v.heading } : null;
+    },
+    bumpVehicle: (nx, nz, depth, other) => controls.bumpVehicle(nx, nz, depth, other),
     hasInventoryItem: (id) => state.inventory.includes(id),
     // Écrasé par une voiture du trafic : dégâts validés côté serveur
     onRunOver: () => {
@@ -493,9 +500,10 @@ async function boot() {
         ui.toast('📻 Radio de bord : B (ou le bouton Radio du menu) pour l’allumer en roulant !');
       }
       car.onHorn = () => audio.horn();
-      car.onCrash = () => {
+      car.onCrash = (k = 6) => {
         audio.crash();
-        navigator.vibrate?.(35);
+        driveFx.impact(k);
+        navigator.vibrate?.(Math.min(80, 20 + k * 3));
       };
       controls.setVehicle(car);
       state.driving = true;
@@ -2292,6 +2300,8 @@ async function boot() {
   // --- MODÉRATION : signalements (U), messages du serveur, descente de police ---
   const report = createReport({ ui, spray, remotes, controls });
   const police = createPolice(ctx, { scene, controls, remotes, ui, spray, getMyId: () => myNetId });
+  // Voiture conduite : roues, suspension, traces, fumée, crissement, score de drift
+  const driveFx = createDriveFx(ctx, controls, ui);
   ctx.report = report;
   ctx.police = police;
   // Clips des dernières secondes (F8, menu ☰ → 🎬) : clips.js
@@ -2388,6 +2398,10 @@ async function boot() {
         cockpit: '📷 Caméra embarquée',
       };
       if (camMode) ui.toast(camLabels[camMode] ?? `📷 ${camMode}`);
+    } else if (e.code === 'KeyH' && controls.vehicle) {
+      // voiture : poursuite ↔ intérieur (le regard suit la glisse)
+      const m = controls.toggleCarCamera();
+      if (m) ui.toast(m === 'poursuite' ? '📷 Caméra poursuite' : '📷 Vue intérieure — le regard suit le drift');
     }
     if (e.code === 'KeyB') {
       if (e.shiftKey) toggleBoomboxPlacement(); // Maj+B : poser/reprendre

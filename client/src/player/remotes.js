@@ -4,6 +4,7 @@ import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { buildVelovModel } from '../world/velov.js';
+import { carGeometry, makeCarMaterial } from '../world/carModels.js';
 import { createMusicSource, gainForDistance } from '../music.js';
 import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import * as net from '../net.js';
@@ -573,29 +574,15 @@ function makeGhostMirage(tint) {
   return buildMirageModel(tint.clone().multiplyScalar(0.85).getHex());
 }
 
-// Cabriolet fantôme affiché sous les joueurs distants qui conduisent —
-// teinté à la couleur du joueur, géométrie minimale.
-const GHOST_DARK = new THREE.MeshLambertMaterial({ color: 0x1c1e24 });
+// Cabriolet affiché sous les joueurs distants qui conduisent — le modèle des
+// décapotables de la ville (carModels.js), carrosserie à la couleur du joueur.
 function makeGhostCabrio(tint) {
   const car = new THREE.Group();
-  const bodyMat = new THREE.MeshLambertMaterial({ color: tint.clone().multiplyScalar(0.85) });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 4.1), bodyMat);
-  body.position.y = 0.62;
-  car.add(body);
-  const windshield = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.6, 0.6),
-    new THREE.MeshLambertMaterial({
-      color: 0x9fc4d8, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
-    })
-  );
-  windshield.position.set(0, 1.25, -0.7);
-  windshield.rotation.x = -0.35;
-  car.add(windshield);
-  for (const off of [1.3, -1.3]) {
-    const axle = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.6), GHOST_DARK);
-    axle.position.set(0, 0.26, off);
-    car.add(axle);
-  }
+  const im = new THREE.InstancedMesh(carGeometry('cabrio', 1), makeCarMaterial(), 1);
+  im.setMatrixAt(0, new THREE.Matrix4());
+  im.setColorAt(0, tint.clone().multiplyScalar(0.85));
+  im.castShadow = true;
+  car.add(im);
   car.visible = false;
   return car;
 }

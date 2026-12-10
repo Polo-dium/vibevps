@@ -279,6 +279,8 @@ export function createTouchControls({
     const isJet = Boolean(controls.vehicle?.jet);
     const isRc = Boolean(controls.vehicle?.rcPlane);
     root.classList.toggle('plane-mode', isPlane);
+    // au volant d'une voiture : le bouton CAM bascule poursuite / intérieur
+    root.classList.toggle('car-mode', Boolean(controls.vehicle && !controls.vehicle.plane && !controls.vehicle.bike));
     root.classList.toggle('jet-mode', isJet);
     root.classList.toggle('rc-mode', isRc);
     // Le grand prompt HUD est remplacé par le petit bouton SAUTER du cockpit.
@@ -608,8 +610,10 @@ export function createTouchControls({
   jumpBtn.addEventListener('touchstart', (e) => {
     e.preventDefault();
     const t = e.changedTouches[0];
-    jumpTouch = { id: t.identifier, y: t.clientY, held: false };
+    jumpTouch = { id: t.identifier, y: t.clientY, held: false, at: performance.now() };
     if (controls.flying || controls.vehicle?.plane) controls.setTouchThrust(true);
+    // au volant : maintenu = frein à main (drift), touché bref = klaxon
+    else if (controls.vehicle) controls.setHandbrake(true);
     else controls.jump();
   }, { passive: false });
   jumpBtn.addEventListener('touchmove', (e) => {
@@ -631,6 +635,10 @@ export function createTouchControls({
     for (const t of e.changedTouches) {
       if (t.identifier !== jumpTouch.id) continue;
       if (!jumpTouch.held) controls.setTouchThrust(false);
+      if (controls.vehicle && !controls.vehicle.plane) {
+        controls.setHandbrake(false);
+        if (performance.now() - jumpTouch.at < 180) controls.horn();
+      }
       jumpTouch = null;
     }
   };
@@ -769,6 +777,11 @@ export function createTouchControls({
   lookZone.addEventListener('touchcancel', endLook, { passive: true });
 
   bind('#tb-camera', () => {
+    if (controls.vehicle && !controls.vehicle.plane) {
+      const m = controls.toggleCarCamera();
+      if (m) ui.toast(m === 'poursuite' ? '📷 Caméra poursuite' : '📷 Vue intérieure');
+      return;
+    }
     const mode = controls.togglePlaneCamera();
     const labels = {
       sol: '📷 Vue du pilote au sol',
