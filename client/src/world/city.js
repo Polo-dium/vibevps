@@ -14,6 +14,7 @@ import {
   makeRand, riverCx, riverHalf,
 } from './layout.js';
 import { MAP } from './mapScale.js';
+import { roadWetness } from '../render/road.js';
 
 // Teintes réalistes des façades lyonnaises : ocres, crèmes, roses, saumons
 const PALETTE = [
@@ -2690,6 +2691,29 @@ export function buildLamps(ctx, spots) {
   const pools = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), poolMat, n
   );
+  // CHAUSSÉE MOUILLÉE (10/12/2026) : sous la pluie, la flaque de lumière
+  // s'étire en traînée vers l'œil, comme le reflet d'un lampadaire sur un sol
+  // trempé (allongée ×3,2, amincie, avancée vers la caméra) — même maillage,
+  // calcul dans le vertex shader, aucune passe en plus
+  const poolWet = { value: 0 };
+  poolMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = poolWet;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWet;')
+      .replace('#include <project_vertex>', `
+        vec4 pwW = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        vec3 pcW = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        vec2 pRel = pwW.xz - pcW.xz;
+        vec2 pV = cameraPosition.xz - pcW.xz;
+        pV = length(pV) > 0.01 ? normalize(pV) : vec2(0.0, 1.0);
+        float pA = dot(pRel, pV);
+        vec2 pPerp = pRel - pA * pV;
+        pRel = pV * (pA * (1.0 + 2.2 * uWet) + 3.5 * uWet) + pPerp * (1.0 - 0.5 * uWet);
+        pwW.xz = pcW.xz + pRel;
+        vec4 mvPosition = viewMatrix * pwW;
+        gl_Position = projectionMatrix * mvPosition;`);
+  };
+  poolMat.customProgramCacheKey = () => 'flaques-lampadaires-mouillees';
   // posées DANS la pente (normale du terrain) : sur les collines, une
   // flaque horizontale se coupait dans le sol ou flottait
   const H = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
@@ -2709,7 +2733,8 @@ export function buildLamps(ctx, spots) {
   ctx.updatables.push(() => {
     haloMat.opacity = Math.max(0, (ctx.env?.night ?? 0) * 1.2 - 0.2) * 0.6;
     halos.visible = haloMat.opacity > 0.01;
-    poolMat.opacity = haloMat.opacity * 1.1; // flaques franches : on voit où on marche
+    poolWet.value = roadWetness();
+    poolMat.opacity = haloMat.opacity * (1.1 + 0.5 * poolWet.value); // flaques franches : on voit où on marche
     pools.visible = halos.visible;
   });
 

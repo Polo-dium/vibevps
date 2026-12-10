@@ -21,6 +21,8 @@ export function rescaleOsm(d, scale = 1, hScale = 1) {
   for (const r of d.roads ?? []) r.p = flat(r.p);
   for (const b of d.bridges ?? []) b.p = flat(b.p);
   for (const st of d.steps ?? []) { st.p = flat(st.p); if (st.w != null) st.w = r1(st.w * k); }
+  for (const t of d.trams ?? []) t.p = flat(t.p);
+  for (const st of [...(d.tramStops ?? []), ...(d.busStops ?? [])]) { st[0] = r1(st[0] * k); st[1] = r1(st[1] * k); }
   for (const w of d.water ?? []) {
     for (const f of ['minX', 'maxX', 'w', 'baseCx', 'half']) if (w[f] != null) w[f] = r1(w[f] * k);
     if (w.center) w.center = w.center.map(([z, x]) => [r1(z * k), r1(x * k)]);
