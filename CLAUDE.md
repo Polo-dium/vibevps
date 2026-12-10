@@ -1076,6 +1076,28 @@ npm start          # serveur de prod (sert client/dist)
     repli si horizon.json manque). PLUIE / NEIGE ANCRÉES DANS LE MONDE
     (weather.js) : particules en coordonnées monde + vent, seul l'affichage
     est replié (modulo) dans la boîte autour de l'œil — parallaxe juste.
+  - TRAM ET MOBILIER (10/12/2026, demande de Polo) : tools/fetch-osm.mjs
+    exporte `trams` (ways railway=tram : p, b pont, t tunnel), `tramStops`
+    [x, z, nom] et `busStops` [x, z, abri 0/1, nom] (rescaleOsm les met à
+    l'échelle). `world/tram.js` `buildTram` : plateforme (gazon hors
+    chaussée, béton sur la rue, tablier béton au-dessus de l'eau sans pont —
+    `railProfile` tend la voie d'une berge à l'autre), rails à gorge
+    (ornière sombre + champignon clair, `noTile`), ligne aérienne (fils en
+    UN LineSegments, poteaux à console instanciés tous les ~32 m, côté libre
+    de la voie), quais à bande podotactile jaune aux vrais arrêts ;
+    `chainTracks` raboute les ways en lignes, rames Citadis de 4 caisses
+    (cabines aux deux bouts, pantographe) dont l'horaire (accélération,
+    arrêt 14 s par station, demi-tour au terminus) est calé sur `Date.now()`
+    — 4 draw calls pour toutes les rames, vitres allumées la nuit, le piéton
+    est repoussé hors de la caisse. `makeTramTest` → `ctx.onTram` : aucune
+    voiture garée sur la plateforme (parked.js). `world/abribus.js`
+    `buildAbribusMorris` : abribus TCL (vitres, banc, caisson à affiche
+    lyonnaise inventée, atlas canvas, une affiche par instance via la
+    couleur d'instance, éclairé la nuit) aux arrêts de bus (shelter=yes + un
+    sur trois) et sur les quais de tram (`ctx.shelterSpots`), colonnes
+    Morris près d'un carrefour à feux sur ~5 au centre. Lampadaires
+    (city.js) : sur chaussée mouillée, la flaque de lumière s'étire en
+    traînée vers l'œil (vertex shader, `roadWetness()`).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

@@ -50,6 +50,8 @@ import { fitRoadsToFacades, roadHalf, sidewalkDefault } from './roadfit.js';
 import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
+import { buildTram, makeTramTest } from './tram.js';
+import { buildAbribusMorris } from './abribus.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -1326,6 +1328,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Plaques de rue émaillées aux carrefours des grandes rues reconnues
     buildStreetSigns(ctx, data.roads, data.scale ?? 0.5);
     // Voitures garées en créneau le long des rues à trottoir
+    ctx.onTram = makeTramTest(data.trams); // pas de voiture garée sur les voies du tram
     createParkedCars(ctx, data.roads);
     // Bars à terrasse sur les quais du fleuve le plus large (le Rhône) :
     // musique, parasols et PNJ installés — chacun son ambiance
@@ -1422,6 +1425,13 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Collines au-delà de la portée de vue (Fourvière, Croix-Rousse) : la
   // silhouette de Lyon reste visible au palier Moyen
   if (full && data.relief) ctx.skyline = buildSkyline(ctx, data);
+  // Tram (vraies voies OSM), quais, abribus TCL, colonnes Morris
+  if (full) {
+    const t0 = performance.now();
+    ctx.tram = buildTram(ctx, data, { onRoad: makeRoadTest(data.roads ?? []) });
+    ctx.mobilier = buildAbribusMorris(ctx, data);
+    console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
+  }
   buildLamps(ctx, lampSpotsOsm(ctx, data, full, zConf));
 
   for (const [x, z, w, d] of [
@@ -2328,7 +2338,7 @@ function footprintMinWidth(pts) {
 }
 
 // Index des chaussées OSM : (x, z) est-il sur une rue ?
-function makeRoadTest(roads, margin = 0) {
+export function makeRoadTest(roads, margin = 0) {
   const C = 20, grid = new Map();
   for (const r of roads) {
     for (let i = 0; i + 3 < r.p.length; i += 2) {

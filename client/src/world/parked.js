@@ -55,7 +55,7 @@ export function createParkedCars(ctx, roads) {
       nodes.set(k, o);
     }
   }
-  const blocked = (x, z) => ctx.waterMask?.isWater(x, z) || ctx.theatre?.covers(x, z) ||
+  const blocked = (x, z) => ctx.waterMask?.isWater(x, z) || ctx.theatre?.covers(x, z) || ctx.onTram?.(x, z) ||
     (ctx.parkRects ?? []).some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) ||
     (ctx.bellecourRect && ctx.belleRot && (() => {
       const B = ctx.bellecourRect;
