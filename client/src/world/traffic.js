@@ -4,8 +4,9 @@ import { audio } from '../audio.js';
 import { createMusicSource } from '../music.js';
 import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
-import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig } from './carModels.js';
+import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { parkingSides, PARK_W } from './parked.js';
+
 
 // Circulation des quais : avenues le long des berges — qui SUIVENT le tracé
 // courbe des fleuves —, trafic de voitures (modèles de carModels.js, UN
@@ -387,6 +388,7 @@ function makeBerline(ctx, p, setCar) {
       minZ: p.z - (hl * c + hw * s), maxZ: p.z + (hl * c + hw * s),
     };
     p.box.car = true;
+    p.box.obb = [p.x, p.z, car.heading, hl, hw];
     ctx.colliders.push(p.box);
     if (car.rig) { ctx.scene.remove(car.rig.group); car.rig = null; }
     setCar(p, p.x, p.z, car.heading, anchor.position.y);
@@ -406,7 +408,7 @@ function makeBerline(ctx, p, setCar) {
         car.rig.group.position.copy(anchor.position);
         car.rig.group.rotation.y = car.heading;
         ctx.startDrive?.(car, anchor);
-        ctx.notify?.(`🚗 ${name[0].toUpperCase()}${name.slice(1)} est à toi ! ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.`);
+        ctx.notify?.(`🚗 ${name[0].toUpperCase()}${name.slice(1)} est à toi ! ${DRIVE_HELP}`);
       } else {
         park();
         ctx.stopDrive?.(car, anchor);
@@ -443,7 +445,7 @@ function buildCabrio(ctx, spot, color) {
     const s = Math.abs(Math.sin(car.heading)), c = Math.abs(Math.cos(car.heading));
     const hl = S.L / 2 + 0.07, hw = S.W / 2, x = group.position.x, z = group.position.z;
     const b = { minX: x - (hw * c + hl * s), maxX: x + (hw * c + hl * s), minY: group.position.y, maxY: group.position.y + 1.2,
-      minZ: z - (hl * c + hw * s), maxZ: z + (hl * c + hw * s), car: true };
+      minZ: z - (hl * c + hw * s), maxZ: z + (hl * c + hw * s), car: true, obb: [x, z, car.heading, hl, hw] };
     ctx.colliders.push(b);
     return b;
   };
@@ -482,9 +484,9 @@ function buildCabrio(ctx, spot, color) {
           radio ??= createMusicSource();
           radio.setVolume(0.26);
           radio.start(spot.radio);
-          ctx.notify?.('🚗📻 Vroum ! Autoradio à fond. ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.');
+          ctx.notify?.(`🚗📻 Vroum ! Autoradio à fond. ${DRIVE_HELP}`);
         } else {
-          ctx.notify?.('🚗 Vroum ! ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.');
+          ctx.notify?.(`🚗 Vroum ! ${DRIVE_HELP}`);
         }
       } else {
         ctx.stopDrive?.(car, group);
@@ -634,6 +636,7 @@ function buildRoadNet(ctx, roads) {
       minZ: c.z - (2.1 * co + 1.1 * s), maxZ: c.z + (2.1 * co + 1.1 * s),
     };
     c.box.car = true;
+    c.box.obb = [c.x, c.z, c.ry, 2.1, 1.1];
     ctx.colliders.push(c.box);
     parkSpots.push(c);
   }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
 import { detail } from '../render/detail.js';
-import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig } from './carModels.js';
+import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { lodInstances } from '../render/instlod.js';
 
 // VOITURES GARÉES (ville OSM) : en créneau le long des rues qui ont un
@@ -84,7 +84,8 @@ export function createParkedCars(ctx, roads) {
     const S = carSpec(c.type), hl = S.L / 2 + 0.07, hw = S.W / 2;
     const ex = Math.abs(Math.sin(c.yaw)) * hl + Math.abs(Math.cos(c.yaw)) * hw;
     const ez = Math.abs(Math.cos(c.yaw)) * hl + Math.abs(Math.sin(c.yaw)) * hw;
-    return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + 1.35, car: true };
+    return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + 1.35, car: true,
+      obb: [c.x, c.z, c.yaw, hl, hw] }; // forme tournée (moveCar)
   };
   let total = 0, ri = 0;
   for (const r of roads) {
@@ -200,7 +201,7 @@ function driveAnyParked(ctx, placed, lods, carBox) {
     anchor.position.set(cur.x, cur.y, cur.z);
     gate.label = 'E — Couper le moteur et sortir';
     ctx.startDrive?.(car, anchor);
-    ctx.notify?.(`🚗 ${NAME[cur.type] ?? 'la voiture'} — Z/S gaz-frein, Q/D volant, ESPACE frein à main, H caméra, K klaxon.`);
+    ctx.notify?.(`🚗 ${NAME[cur.type] ?? 'la voiture'} — ${DRIVE_HELP}`);
   }
   function park(byPlayer) {
     const p = ctx.playerPos?.();

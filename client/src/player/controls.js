@@ -25,6 +25,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   const keys = new Set();
   // Entrées tactiles (mobile)
   const touchMove = { fwd: 0, strafe: 0 };
+  const pedals = { gas: 0, brake: 0 }; // pédales tactiles de la voiture
   // Avion : manche gauche = gaz/lacet, manche droit = tangage/roulis.
   // Les gaz sont une commande de variation : le régime reste là où on l'a
   // réglé lorsque le pouce revient au centre.
@@ -208,7 +209,12 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   function resolveAxis(axis, delta) {
     if (delta === 0) return;
     pos[axis] += delta;
+    const inCar = vehicle && !vehicle.plane;
     for (const box of activeColliders) {
+      // en voiture, seuls les rebords bas (trottoirs…) se montent : les murs
+      // et voitures garées sont l'affaire de moveCar (formes réelles) — leur
+      // boîte droite, plus large qu'eux, ne doit jamais devenir un « sol »
+      if (inCar && axis === 'y' && box.maxY > pos.y - delta + 0.6) continue;
       if (!overlaps(box)) continue;
       if (axis === 'y') {
         if (delta < 0) {
@@ -262,17 +268,40 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // Collision latérale du véhicule pendant la frame en cours
   let hitWall = false;
 
-  // CARROSSERIE contre le décor (voitures, Vélo'v) : trois carrés alignés sur
-  // l'axe de la voiture (avant, milieu, arrière) au lieu du carré du joueur —
-  // l'avant ne rentre plus d'un mètre dans les façades. Pas sous-découpés
-  // (≤ 35 cm) ; on sort chaque carré par l'axe le moins enfoncé, la vitesse
-  // perd sa composante entrante (impactCar : rebond, frottement, un peu de
-  // rotation si le choc est décentré). Les bordures basses (< 35 cm) ne
-  // bloquent pas : la résolution verticale fait monter dessus.
+  // CARROSSERIE contre le décor (voitures, Vélo'v) : trois CERCLES alignés
+  // sur l'axe de la caisse (avant, milieu, arrière) — insensibles au cap,
+  // contrairement aux carrés d'avant qui débordaient de 37 cm dans les rues
+  // en biais. Et contre la VRAIE forme de l'obstacle quand elle est connue :
+  // `seg` (tronçon de façade, cityReal.js : la boîte droite d'un mur en biais
+  // dépassait d'un mètre et plus devant la façade), `obb` (voiture garée
+  // tournée : [cx, cz, cap, demi-longueur, demi-largeur]) ; sinon la boîte.
+  // Pas sous-découpés (≤ 35 cm), sortie le long de la normale, la vitesse
+  // perd sa composante entrante (impactCar : rebond, frottement, rotation si
+  // le choc est décentré). Les bordures basses (< 35 cm) ne bloquent pas : la
+  // résolution verticale fait monter dessus.
   let crashCd = 0;
+  const WALL_R = 0.25; // demi-épaisseur des tronçons de façade
+  // point le plus proche de (x, z) sur l'obstacle b → [px, pz, rayon ajouté]
+  function closestOn(b, x, z) {
+    if (b.seg) {
+      const [ax, az, bx, bz] = b.seg;
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      return [ax + dx * t, az + dz * t, WALL_R];
+    }
+    if (b.obb) {
+      const [cx, cz, yaw, hl, hw] = b.obb;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const lx = (x - cx) * rx + (z - cz) * rz, lz = (x - cx) * fx + (z - cz) * fz;
+      const qx = Math.max(-hw, Math.min(hw, lx)), qz = Math.max(-hl, Math.min(hl, lz));
+      return [cx + rx * qx + fx * qz, cz + rz * qx + fz * qz, 0];
+    }
+    return [Math.max(b.minX, Math.min(b.maxX, x)), Math.max(b.minZ, Math.min(b.maxZ, z)), 0];
+  }
   function moveCar(v, dt) {
     const hl = v.halfL ?? (v.bike ? 0.9 : 2.15), hw = v.halfW ?? (v.bike ? 0.35 : 0.9);
-    const a = Math.max(0, hl - hw);
+    const r = hw * 0.97;
+    const a = Math.max(0, hl - r);
     const offs = a > 0.25 ? [-a, 0, a] : [0];
     const steps = Math.max(1, Math.ceil((Math.hypot(v.vx, v.vz) * dt) / 0.35));
     const sdt = dt / steps;
@@ -285,12 +314,21 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         for (const b of activeColliders) {
           if (b.maxY <= pos.y + 0.35 || b.minY >= pos.y + 1.6) continue;
           const cx = pos.x + fx * o, cz = pos.z + fz * o;
-          const px = Math.min(cx + hw - b.minX, b.maxX - (cx - hw));
-          const pz = Math.min(cz + hw - b.minZ, b.maxZ - (cz - hw));
-          if (px <= 0 || pz <= 0) continue;
-          let nx = 0, nz = 0;
-          if (px < pz) { nx = cx < (b.minX + b.maxX) / 2 ? -1 : 1; pos.x += nx * px; }
-          else { nz = cz < (b.minZ + b.maxZ) / 2 ? -1 : 1; pos.z += nz * pz; }
+          if (cx + r + 1.5 < b.minX || cx - r - 1.5 > b.maxX || cz + r + 1.5 < b.minZ || cz - r - 1.5 > b.maxZ) continue;
+          const [px, pz, extra] = closestOn(b, cx, cz);
+          let nx = cx - px, nz = cz - pz;
+          const d = Math.hypot(nx, nz), lim = r + extra;
+          if (d >= lim) continue;
+          if (d < 1e-4) {
+            // centre DANS une boîte : sortie par l'axe le moins enfoncé
+            const ex = Math.min(cx - b.minX, b.maxX - cx), ez = Math.min(cz - b.minZ, b.maxZ - cz);
+            if (ex < ez) { nx = cx < (b.minX + b.maxX) / 2 ? -1 : 1; nz = 0; pos.x += nx * (ex + r); }
+            else { nz = cz < (b.minZ + b.maxZ) / 2 ? -1 : 1; nx = 0; pos.z += nz * (ez + r); }
+          } else {
+            nx /= d; nz /= d;
+            pos.x += nx * (lim - d);
+            pos.z += nz * (lim - d);
+          }
           // bras de levier du choc (rotation de la caisse)
           const lever = fx * o * nz - fz * o * nx;
           impact = Math.max(impact, impactCar(v, nx, nz, { offset: lever }));
@@ -312,6 +350,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // drift on voit où l'on va, pas le capot — puis revient face à la route
   // quand la glisse retombe. La souris tourne la tête (lookYaw / lookPitch),
   // qui se recentre seule 1,2 s après le dernier mouvement.
+  const NEAR0 = camera.near, SEAT_NEAR = 0.03;
   function carSeatCam(v, dt) {
     camera.up.set(0, 1, 0);
     const e = v.eye ?? (v.bike ? { x: 0, y: 1.55, z: 0.1 } : { x: -0.38, y: 1.24, z: 0 });
@@ -330,8 +369,12 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.rotation.order = 'YXZ';
     camera.rotation.set(lookPitch - 0.05, v.heading + lookYaw - v.lookSlip, roll);
     if (v._fov0 == null) v._fov0 = camera.fov;
-    const fov = v._fov0 + Math.min(5, spd * 0.15);
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
+    // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus
+    const fov = v._fov0 + 6 + Math.min(5, spd * 0.15);
+    if (Math.abs(camera.fov - fov) > 0.05 || camera.near !== SEAT_NEAR) {
+      camera.fov = fov; camera.near = SEAT_NEAR; camera.updateProjectionMatrix();
+    }
   }
 
   // Caméra de poursuite : derrière la voiture, un peu tournée vers la
@@ -364,6 +407,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.rotation.order = 'YXZ';
     camera.lookAt(pos.x - sx * 3.5, pos.y + 1.0, pos.z - sz * 3.5);
     if (v._fov0 == null) v._fov0 = camera.fov;
+    if (camera.near !== NEAR0) { camera.near = NEAR0; camera.updateProjectionMatrix(); }
     const fov = v._fov0 + Math.min(6, spd * 0.2);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
@@ -400,6 +444,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (keys.has('KeyA') || (!vehicle?.plane && keys.has('ArrowLeft'))) strafe -= 1;
       fwd += touchMove.fwd;
       strafe += touchMove.strafe;
+      if (vehicle && !vehicle.plane) fwd += pedals.gas - pedals.brake;
     }
 
     if (vehicle) {
@@ -503,7 +548,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         // main (dérapage ; simple frein sur un Vélo'v), K klaxon. Physique à
         // vitesse vectorielle et glisse : player/carPhysics.js
         const handbrake = active && (keys.has('Space') || touchHandbrake);
-        stepCar(v, dt, { fwd: active ? fwd : 0, steer: active ? strafe : 0, handbrake });
+        stepCar(v, dt, { fwd: active ? Math.max(-1, Math.min(1, fwd)) : 0, steer: active ? Math.max(-1, Math.min(1, strafe)) : 0, handbrake });
         if (active && keys.has('KeyK')) {
           if (!v._hornAt || performance.now() - v._hornAt > 350) {
             v._hornAt = performance.now();
@@ -952,6 +997,10 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     get onLadder() { return Boolean(onLadder); },
     // fn() → position des pieds à chaque image (null pour descendre)
     setRideFollow(fn) { rideFollow = fn; },
+    setPedals(gas, brake) {
+      pedals.gas = gas;
+      pedals.brake = brake;
+    },
     setTouchMove(fwd, strafe) {
       touchMove.fwd = fwd;
       touchMove.strafe = strafe;
@@ -994,7 +1043,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;
-      if (vehicle?._fov0 != null) { camera.fov = vehicle._fov0; camera.updateProjectionMatrix(); }
+      if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = vehicle._fov0; camera.near = NEAR0; camera.updateProjectionMatrix(); }
       if (vehicle && !vehicle.plane) {
         // garée : plus de vitesse ni de glisse résiduelle au prochain départ
         vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;

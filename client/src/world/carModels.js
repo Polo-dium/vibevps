@@ -111,21 +111,21 @@ const SPECS = {
   citadine: {
     L: 3.95, W: 1.74, r: 0.31, wf: -1.28, wr: 1.22, gc: 0.2, frontRake: 0.28,
     nose: 0.66, hood: 0.86, cowl: -0.82, belt: 0.95, deckZ: 1.72, deck: 0.98, tail: 0.98,
-    roof: [-0.2, 1.42, 1.44], wsBase: -0.82, rearGlassBase: [1.88, 1.0], hatch: true,
+    roof: [0.18, 1.42, 1.53], wsBase: -0.82, rearGlassBase: [1.88, 1.0], hatch: true,
     maxSpeed: 34, accel: 17, grip: 9.5, driftGrip: 1.7, turn: 2.25,
   },
   // berline tricorps
   berline: {
     L: 4.55, W: 1.82, r: 0.33, wf: -1.45, wr: 1.38, gc: 0.2, frontRake: 0.34,
     nose: 0.68, hood: 0.88, cowl: -0.72, belt: 0.98, deckZ: 1.55, deck: 1.0, tail: 1.0,
-    roof: [-0.05, 1.0, 1.43], wsBase: -0.72, rearGlassBase: [1.55, 1.0],
+    roof: [0.3, 1.0, 1.52], wsBase: -0.72, rearGlassBase: [1.55, 1.0],
     maxSpeed: 38, accel: 18, grip: 8.5, driftGrip: 1.45, turn: 2.1,
   },
   // coupé sportif : long capot, pavillon bas, becquet
   coupe: {
     L: 4.4, W: 1.88, r: 0.34, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
     nose: 0.56, hood: 0.78, cowl: -0.42, belt: 0.88, deckZ: 1.6, deck: 0.94, tail: 0.92,
-    roof: [0.22, 0.9, 1.24], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true,
+    roof: [0.55, 0.98, 1.38], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
   // décapotable : pare-brise seul, habitacle ouvert
@@ -231,12 +231,12 @@ function interior(parts, S, cw, gz) {
   // de l'œil, œil sous le pavillon.
   parts.push(box(cw - 0.02, 0.02, len, 0, belt + 0.012, zc, 0x1b1c1f, FX.TRIM));               // tapis
   parts.push(box(cw - 0.08, 0.16, 0.55, 0, belt + 0.05, S.wsBase + 0.42, IN, FX.TRIM));         // planche de bord
-  parts.push(box(0.3, 0.07, 0.04, e.x, belt + 0.09, S.wsBase + 0.71, 0x5a3c22, FX.HEAD));      // compteurs
-  parts.push(box(0.4, 0.04, 0.14, e.x, belt + 0.14, S.wsBase + 0.67, IN, FX.TRIM));           // visière des compteurs
+  parts.push(box(0.3, 0.07, 0.04, e.x, belt + 0.06, S.wsBase + 0.71, 0x5a3c22, FX.HEAD));      // compteurs
+  parts.push(box(0.4, 0.04, 0.14, e.x, belt + 0.11, S.wsBase + 0.67, IN, FX.TRIM));           // visière des compteurs
   const wheel = new THREE.TorusGeometry(0.17, 0.022, 6, 20);
-  wheel.rotateX(-0.42); wheel.translate(e.x, belt + 0.1, S.wsBase + 0.86);
+  wheel.rotateX(-0.42); wheel.translate(e.x, belt + 0.05, S.wsBase + 0.86);
   parts.push(finish(wheel, 0x141518, FX.TRIM));
-  parts.push(box(0.05, 0.05, 0.3, e.x, belt + 0.04, S.wsBase + 0.76, 0x141518, FX.TRIM, -0.42)); // colonne
+  parts.push(box(0.05, 0.05, 0.3, e.x, belt + 0.0, S.wsBase + 0.76, 0x141518, FX.TRIM, -0.42)); // colonne
   parts.push(box(0.22, 0.12, 0.7, 0, belt + 0.06, zc - 0.1, IN, FX.TRIM));                    // console
   for (const x of [e.x, -e.x]) {
     parts.push(box(0.5, 0.62, 0.12, x, belt + 0.3, e.z + 0.32, SEAT, FX.TRIM, -0.12));        // dossiers
@@ -251,7 +251,7 @@ function interior(parts, S, cw, gz) {
 function carEyeOf(S) {
   return S.open
     ? { x: -0.42, y: S.belt + 0.32, z: S.cowl + 0.95 }
-    : { x: -0.38, y: Math.min(S.belt + 0.34, S.roof[2] - 0.13), z: S.wsBase + 1.3 };
+    : { x: -0.38, y: Math.min(S.belt + 0.32, S.roof[2] - 0.24), z: S.wsBase + 1.3 };
 }
 export const carEye = (type) => carEyeOf(carSpec(type));
 
@@ -436,3 +436,8 @@ export function takeSharedRig(scene, type, paint) {
   scene.add(shared.group);
   return shared;
 }
+
+// Aide de conduite : au tactile, joystick = volant seulement + pédales
+export const DRIVE_HELP = (window.matchMedia?.('(pointer: coarse)').matches)
+  ? 'Joystick = volant, GAZ / FREIN à droite (frein maintenu à l’arrêt = marche arrière), DRIFT = frein à main, CAM = vue.'
+  : 'ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.';
