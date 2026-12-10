@@ -1056,6 +1056,26 @@ npm start          # serveur de prod (sert client/dist)
     les ponts larges, lignes de rive. Troncs : écorce de platane tachetée
     (`planeBarkTexture`, trees.js) ; platane d'hiver en 3 ordres de branches,
     couleurs de sommets, pointes sur un dôme. `ctx.treeSpots` (bancs).
+  - HORIZON RÉEL (10/12/2026, demande de Polo) : `tools/horizon.mjs` lance
+    2048 rayons depuis Bellecour sur les tuiles Terrarium (zoom 11 jusqu'à
+    30 km, zoom 9 jusqu'à 260 km, courbure + réfraction k = 0,13) et garde,
+    par azimut et par couche de distance (4-12, 12-35, 35-95, 95-260 km),
+    l'angle apparent, l'altitude et la distance du point le plus haut →
+    `client/public/horizon.json` (RGBA8 base64, versionné ; contrôle : Mont
+    Blanc plein est à ~158 km, sinon échec). Calculé par la GitHub Action
+    `horizon.yml` (branche `horizon-data`), cette session n'ayant pas accès
+    à AWS. Client `world/horizon.js` : UN cylindre qui suit l'œil, shader
+    qui empile les couches, couleur d'après l'altitude du pixel (plaine,
+    bois, roche, neige sous/au-dessus de la limite de la saison, forêts
+    sombres sous 1 900 m), faces tournées vers Lyon éclairées quand le
+    soleil est à l'ouest (couchant rosé), brume selon la VRAIE distance et
+    la météo (`uVis` 70 → 9 km au gris), air plus pur en altitude, plaine
+    (< 300 m) noyée pour se raccorder au blanc de la limite de carte,
+    correction de hauteur d'œil (Fourvière). Plans lointains rehaussés
+    (`EXAG` 2,2 ; `?alpes=N` pour essayer). Remplace `buildAlps` (gardé en
+    repli si horizon.json manque). PLUIE / NEIGE ANCRÉES DANS LE MONDE
+    (weather.js) : particules en coordonnées monde + vent, seul l'affichage
+    est replié (modulo) dans la boîte autour de l'œil — parallaxe juste.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

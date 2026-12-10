@@ -259,21 +259,34 @@ export function createWeather(ctx, { audio, camera } = {}) {
       }
       splashGeo.attributes.position.needsUpdate = true;
     }
+    // Gouttes et flocons ANCRÉS DANS LE MONDE (10/12/2026, remarque de Polo :
+    // ils suivaient la caméra, sans parallaxe quand on se déplace) : chaque
+    // particule vit en coordonnées monde (d.x, d.y, d.z) et tombe dans un
+    // vent commun ; seul l'AFFICHAGE est replié dans une boîte de 2·BOX
+    // autour de l'œil (modulo), si bien qu'en marchant on les traverse.
     const cam = camera.position;
-    rain.position.set(cam.x, cam.y - H * 0.45, cam.z);
+    const y0 = cam.y - H * 0.45;
+    rain.position.set(cam.x, y0, cam.z);
+    const wrap = (v, n) => ((v % n) + n) % n;
+    const tw = Date.now() / 1000;
+    // vent : la neige dérive et ondule, la pluie tombe un peu en biais
+    const wx = snow ? 0.9 + 0.5 * Math.sin(tw * 0.13) : 2.4, wz = snow ? 0.4 * Math.cos(tw * 0.11) : 0.8;
     for (let i = 0; i < DROPS; i++) {
       const d = drops[i];
-      d.y -= (snow ? 6 + d.r * 4 : 34 + d.r * 14) * dt;
-      if (d.y < 0) {
-        d.y += H;
-        d.x = (Math.random() * 2 - 1) * BOX;
-        d.z = (Math.random() * 2 - 1) * BOX;
-      }
-      if (snow) d.sway += dt * 1.3;
-      const sx = snow ? d.x + Math.sin(d.sway) * 0.5 : d.x;
+      const vy = snow ? 1.1 + d.r * 0.8 : 34 + d.r * 14;
+      d.y -= vy * dt;
+      d.x += wx * dt;
+      d.z += wz * dt;
+      if (snow) { d.sway += dt * 1.3; d.x += Math.cos(d.sway) * 0.35 * dt; d.z += Math.sin(d.sway * 0.7) * 0.25 * dt; }
+      // repli autour de l'œil (une particule qui sort par un côté rentre par l'autre)
+      const lx = wrap(d.x - cam.x + BOX, 2 * BOX) - BOX;
+      const lz = wrap(d.z - cam.z + BOX, 2 * BOX) - BOX;
+      const ly = wrap(d.y - y0, H);
+      // trait orienté selon la vitesse (pluie : 0,7 m ; flocon : point court)
+      const k = snow ? 0.12 / vy : 0.7 / vy;
       const o = i * 6;
-      positions[o] = sx; positions[o + 1] = d.y; positions[o + 2] = d.z;
-      positions[o + 3] = sx; positions[o + 4] = d.y + (snow ? 0.14 : 0.7); positions[o + 5] = d.z;
+      positions[o] = lx; positions[o + 1] = ly; positions[o + 2] = lz;
+      positions[o + 3] = lx - wx * k; positions[o + 4] = ly + vy * k; positions[o + 5] = lz - wz * k;
     }
     geo.attributes.position.needsUpdate = true;
   });

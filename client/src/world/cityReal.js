@@ -49,6 +49,7 @@ import { buildCarrefours } from './carrefours.js';
 import { fitRoadsToFacades, roadHalf, sidewalkDefault } from './roadfit.js';
 import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
+import { buildHorizon, loadHorizon } from './horizon.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -1235,6 +1236,14 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // le placement aval (arbres, teintes…) se décale d'une version à l'autre
     buildCountryside(ctx, bound, makeRand(4217));
     buildAlps(ctx, bound, makeRand(74));
+    // Horizon RÉEL (relief des Monts d'Or au Mont Blanc, tools/horizon.mjs) :
+    // remplace les Alpes inventées dès qu'il est chargé ; repli = buildAlps
+    loadHorizon().then((hz) => {
+      if (!hz) return;
+      const alps = ctx.scene.getObjectByName('alpes');
+      if (alps) alps.visible = false;
+      ctx.horizon = buildHorizon(ctx, hz, { season: currentSeason() });
+    });
     // Les VRAIS ponts, à leur place (data.bridges ou rues qui franchissent
     // l'eau) : APRÈS le maillage du sol, le tablier devient le terrain
     ctx.bridgeSpans = collectBridgeSpans(ctx, data);
@@ -1767,6 +1776,7 @@ function buildAlps(ctx, bound, rand) {
   const arc = 3.45;
   const geo = new THREE.CylinderGeometry(R, R, HGT, 48, 1, true, Math.PI / 2 - arc / 2, arc);
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'alpes';
   mesh.position.y = HGT / 2 + 8;
   mesh.userData.noShadow = true;
   mesh.userData.noCull = true;
