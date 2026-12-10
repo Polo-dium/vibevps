@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Kit } from './monuments.js';
 import { lyonXZ } from './squares.js';
+import { MAP } from './mapScale.js';
 
 // PASSERELLES PIÉTONNES DE LA SAÔNE (ville OSM) — les données OSM du jeu
 // n'ont que les rues carrossables : les passerelles manquaient. Chacune est
@@ -68,7 +69,7 @@ function crossing(mask, polys, x0, z0) {
   }
   const reach = (dx, dz) => {
     let s = 0;
-    while (s < 220 && mask.isWater(sx + dx * s, sz + dz * s)) s += 1;
+    while (s < 220 * MAP.k && mask.isWater(sx + dx * s, sz + dz * s)) s += 1;
     return s;
   };
   let best = null;
@@ -78,7 +79,7 @@ function crossing(mask, polys, x0, z0) {
     const r1 = reach(dx, dz), r2 = reach(-dx, -dz);
     if (!best || r1 + r2 < best.w) best = { w: r1 + r2, dx, dz, r1, r2 };
   }
-  if (!best || best.w < 10 || best.w > 200) return null;
+  if (!best || best.w < 10 || best.w > 200 * MAP.k) return null;
   let { dx, dz } = best;
   // Bords exacts sur les polygones : le masque ne donne que la direction
   // (il est consolidé le long du lit et déborde par endroits sous la
@@ -351,7 +352,7 @@ export function buildPasserelles(ctx, data) {
       // dans l'axe du Palais de Justice : on file vers l'est jusqu'à l'eau
       const pj = ctx.pois?.find((p) => p.id === 'palais-justice');
       [x, z] = pj ? [pj.x, pj.z] : lyonXZ(45.76172, 4.82814, scale);
-      for (let s = 0; s < 120 && !mask.isWater(x, z); s += 2) x += 2;
+      for (let s = 0; s < 120 * MAP.k && !mask.isWater(x, z); s += 2) x += 2;
       x += 10;
     } else {
       [x, z] = lyonXZ(lat, lon, scale);

@@ -6,6 +6,7 @@ import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { parkingSides, PARK_W } from './parked.js';
+import { MAP } from './mapScale.js';
 
 
 // Circulation des quais : avenues le long des berges — qui SUIVENT le tracé
@@ -553,7 +554,9 @@ function buildRoadNet(ctx, roads) {
   // moyennes (12 % des points de voie). Repère : coordonnée le long de la
   // normale gauche du tracé (p1 → p2) ; un sens = la voie de sa moitié.
   roads.forEach((road, roadIdx) => {
-    if (road.w < 7) return; // rues carrossables à deux voies
+    // rues carrossables : grands axes (et, à l'échelle réelle, rues de
+    // quartier dont la chaussée laisse passer — voir les seuils de voie)
+    if (road.w < (MAP.k > 1 ? 5.5 : 7)) return;
     const h = roadHalf(road); // chaussée ajustée aux façades
     const sides = parkingSides(road, roadIdx + 1);
     const lo = -h + (sides.includes(-1) ? PARK_W : 0.4);
@@ -610,7 +613,7 @@ function buildRoadNet(ctx, roads) {
       x + 2.4 > b.minX && x - 2.4 < b.maxX && z + 2.4 > b.minZ && z - 2.4 < b.maxZ && b.maxY - b.minY > 0.5);
   const cands = [];
   roads.forEach((road, ri) => {
-    if (road.w < 5 || road.w >= 7) return;
+    if (road.w < 5 || road.w >= 7 || (MAP.k > 1 && roadHalf(road) >= 3.6)) return; // (à 1:1 : rues sans trafic seulement)
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);

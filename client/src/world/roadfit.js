@@ -12,15 +12,19 @@
 // Le tracé n'est pas déplacé : carrefours et réseau restent connectés.
 // Déterministe (même ville chez tout le monde, les tags restent en place).
 
-const CELL = 8;
-const REACH = 22; // au-delà, pas de façade « en vis-à-vis »
-const SIDEWALK = 1.6; // trottoir par défaut (buildOsmRoads)
+import { MAP, roadWidthOf } from './mapScale.js';
 
-export const roadHalf = (r) => (r.rw ?? r.w) / 2;
+const CELL = 8;
+const REACH0 = 22; // au-delà, pas de façade « en vis-à-vis » (× MAP.k)
+const SIDEWALK0 = 1.6; // trottoir par défaut (buildOsmRoads)
+export const sidewalkDefault = () => SIDEWALK0 * (MAP.k > 1 ? 1.25 : 1);
+
+export const roadHalf = (r) => (r.rw ?? roadWidthOf(r.w)) / 2;
 
 export function fitRoadsToFacades(data, opts = {}) {
   const roads = data.roads ?? [], buildings = data.buildings ?? [];
   if (!roads.length || !buildings.length) return { roads: 0 };
+  const REACH = REACH0 * MAP.k, SIDEWALK = sidewalkDefault(), K = MAP.k;
   // Index des arêtes de façade
   const ex = [], grid = new Map();
   const key = (cx, cz) => cx * 100003 + cz;
@@ -75,7 +79,7 @@ export function fitRoadsToFacades(data, opts = {}) {
   for (const road of roads) {
     const p = road.p, nseg = (p.length >> 1) - 1;
     if (nseg < 1) continue;
-    const half0 = road.w / 2;
+    const half0 = roadWidthOf(road.w) / 2;
     const L = [], R = [];
     const allL = [], allR = [];
     for (let i = 0; i < nseg; i++) {
@@ -106,7 +110,7 @@ export function fitRoadsToFacades(data, opts = {}) {
     if (road.w >= 5.5 && both.length) {
       const tight = [...both].sort((a, b) => a - b)[Math.floor(both.length * 0.25)];
       if (tight < half0 + 0.9) half = Math.max(2.0, tight - 0.9); // mord sur les murs → resserrée
-      else if (road.w >= 7) half = Math.min(half0 * 1.5, Math.max(half0, tight - 3.5)); // grand axe
+      else if (road.w >= 7) half = Math.min(half0 * 1.5, Math.max(half0, tight - 3.5 * K)); // grand axe
     }
     // Trottoirs (ou pavés de mur à mur) par tronçon et par côté
     const pave = road.w < 5.5;
@@ -116,8 +120,8 @@ export function fitRoadsToFacades(data, opts = {}) {
     const fill = (d) => {
       if (!Number.isFinite(d)) return dflt;
       const room = d - half;
-      if (pave) return room <= 3.5 ? Math.max(0.2, room) : dflt;
-      return room <= 4.5 ? Math.max(0.6, room) : dflt;
+      if (pave) return room <= 3.5 * K ? Math.max(0.2, room) : dflt;
+      return room <= 4.5 * K ? Math.max(0.6, room) : dflt;
     };
     if (opts.debug) road._d = L.map((d, i) => [d, R[i]]); // distances aux façades (tests)
     road.rw = half * 2;

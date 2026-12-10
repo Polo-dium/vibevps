@@ -50,7 +50,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   // --- Zoom : molette, boutons +/− et pincement tactile — centré joueur ---
   let zoom = 1; // 1 = toute la ville → 8 = quartier
   function setZoom(z) {
-    zoom = Math.max(1, Math.min(8, z));
+    zoom = Math.max(1, Math.min(8 * (ctx.map?.k ?? 1), z)); // ville à 1:1 : on zoome deux fois plus
     if (open) draw();
   }
   canvas.addEventListener('wheel', (e) => {

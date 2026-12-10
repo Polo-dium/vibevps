@@ -21,12 +21,16 @@ export function createFishing(ctx, { notify, onCatch, audio }) {
   // a (points médians de chaînes), sinon repli fixe côté Bellecour.
   const spots = [];
   const contours = ctx.quayContours ?? [];
-  for (const chain of contours.slice(0, 3)) {
+  // les 3 berges les plus proches du cœur de la ville (Bellecour, origine)
+  const mids = [];
+  for (const chain of contours) {
     const pts = chain.pts ?? chain;
     if (!pts?.length) continue;
     const mid = pts[Math.floor(pts.length / 2)];
-    if (mid) spots.push({ x: mid[0] ?? mid.x, z: mid[1] ?? mid.z });
+    if (mid) mids.push({ x: mid[0] ?? mid.x, z: mid[1] ?? mid.z });
   }
+  mids.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  spots.push(...mids.slice(0, 3));
   if (!spots.length) {
     const band = (ctx.waterBands ?? [])[0];
     if (band) {

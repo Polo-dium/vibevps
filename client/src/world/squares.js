@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRand } from './layout.js';
 import { landmarkFog } from '../render/atmosphere.js';
+import { MAP } from './mapScale.js';
 
 // PLACES ET REPÈRES DU VRAI LYON (ville OSM) : les données OSM n'ont que
 // les bâtiments et les rues — les grandes places restaient en sol nu (en
@@ -264,5 +265,5 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
   const [tx, tz] = lyonXZ(45.76250, 4.82190, scale);
   const [bx, bz] = lyonXZ(45.76220, 4.82250, scale);
   const bas = ctx.pois?.find((p) => p.id === 'basilique');
-  tourMetallique(ctx, (bas?.x ?? bx) + (tx - bx), (bas?.z ?? bz) + (tz - bz), 86 * 0.6);
+  tourMetallique(ctx, (bas?.x ?? bx) + (tx - bx), (bas?.z ?? bz) + (tz - bz), 86 * MAP.hScale); // 86 m réels
 }

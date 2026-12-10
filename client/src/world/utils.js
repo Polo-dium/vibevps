@@ -245,3 +245,37 @@ export function makeGlowSprite(color, size, opacity = 1) {
   s.userData.noShadow = true;
   return s;
 }
+
+// CONTEXTE À L'ÉCHELLE (passage de la carte à l'échelle 1:1) : un
+// constructeur de monument écrit pour l'ancienne carte (sol × 0,5, hauteurs
+// × 0,6) bâtit tel quel, et tout est agrandi de k au sol et kh en hauteur
+// autour de son point d'ancrage (ox, oy, oz) : maillages (groupe mis à
+// l'échelle), colliders, interactions, POI ; playerPos est ramené dans le
+// repère d'origine (zones testées par le constructeur).
+export function scaledCtx(ctx, ox, oy, oz, k, kh) {
+  if (Math.abs(k - 1) < 1e-6 && Math.abs(kh - 1) < 1e-6) return ctx;
+  const fx = (x) => ox + (x - ox) * k, fy = (y) => oy + (y - oy) * kh, fz = (z) => oz + (z - oz) * k;
+  const group = new THREE.Group();
+  group.position.set(ox * (1 - k), oy * (1 - kh), oz * (1 - k));
+  group.scale.set(k, kh, k);
+  ctx.scene.add(group);
+  const inv = new THREE.Vector3();
+  return {
+    ...ctx,
+    scene: group,
+    scaled: { k, kh, group, fx, fy, fz },
+    colliders: {
+      push(b) {
+        ctx.colliders.push({ ...b, minX: fx(b.minX), maxX: fx(b.maxX), minY: fy(b.minY), maxY: fy(b.maxY), minZ: fz(b.minZ), maxZ: fz(b.maxZ) });
+      },
+      nearby: (...a) => ctx.colliders.nearby(...a),
+    },
+    interactables: { push(it) { ctx.interactables.push(Object.assign(it, { x: fx(it.x), z: fz(it.z) })); } },
+    pois: { push(p) { ctx.pois.push({ ...p, x: fx(p.x), z: fz(p.z) }); } },
+    playerPos: () => {
+      const p = ctx.playerPos?.();
+      if (!p) return p;
+      return inv.set(ox + (p.x - ox) / k, oy + (p.y - oy) / kh, oz + (p.z - oz) / k);
+    },
+  };
+}

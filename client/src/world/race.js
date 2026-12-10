@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BELLECOUR } from './layout.js';
+import { MAP } from './mapScale.js';
 
 // Le Grand Prix de Lyon 🏁 : course chrono à checkpoints, en solo contre le
 // classement. Départ à Bellecour, boucle « Les Deux Fleuves » : quai de
@@ -38,10 +39,11 @@ function buildCourse(ctx) {
     add(B.maxX - 16, B.minZ + 20); // retour sur la place
   } else {
     // Monde minimal (tests) : petite boucle autour de Bellecour
-    add(B.minX + 10, B.minZ + 10);
-    add(B.maxX - 10, B.minZ + 10);
-    add(B.maxX - 10, B.maxZ - 10);
-    add(B.minX + 10, B.maxZ - 10);
+    const m = 10 * MAP.k;
+    add(B.minX + m, B.minZ + m);
+    add(B.maxX - m, B.minZ + m);
+    add(B.maxX - m, B.maxZ - m);
+    add(B.minX + m, B.maxZ - m);
   }
   add(-2, 14); // arrivée : la statue de Louis XIV
   return pts;
@@ -75,7 +77,7 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
 
   // Portique de départ à Bellecour
   const B = ctx.bellecourRect ?? BELLECOUR;
-  const startX = B.minX + 26, startZ = B.minZ + 26;
+  const startX = B.minX + 26 * MAP.k, startZ = B.minZ + 26 * MAP.k;
   const gate = new THREE.Mesh(
     new THREE.TorusGeometry(3.4, 0.3, 8, 24),
     new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })

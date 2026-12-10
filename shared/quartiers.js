@@ -3,10 +3,17 @@
 // Un point appartient au quartier le plus proche SUR SA RIVE : les fleuves
 // font frontière (Saint-Georges ne mord pas sur Ainay). Les rives sont
 // tranchées par les lignes médianes de la Saône et du Rhône relevées dans
-// lyon-osm.json (repère du jeu : x vers l'est, z vers le sud, 1 unité = 2 m).
+// lyon-osm.json (repère du jeu : x vers l'est, z vers le sud).
+
+// ÉCHELLE DE LA CARTE : doit suivre le champ `scale` de lyon-osm.json
+// (1 = 1 unité pour 1 m, ville à l'échelle réelle depuis le 10/12/2026 ;
+// tools/rescale-osm.mjs). Les lignes ci-dessous ont été relevées à 0,5.
+export const MAP_SCALE = 1;
+export const MAP_HSCALE = 1; // champ `hScale` (hauteurs)
+const K = MAP_SCALE / 0.5;
 
 const LAT0 = 45.7578, LON0 = 4.8320;
-export function lyonXZ(lat, lon, scale = 0.5) {
+export function lyonXZ(lat, lon, scale = MAP_SCALE) {
   return [
     (lon - LON0) * 111320 * Math.cos((LAT0 * Math.PI) / 180) * scale,
     (LAT0 - lat) * 111132 * scale,
@@ -25,6 +32,7 @@ const RHONE = [[388, -1100], [354, -1000], [320, -900], [294, -800], [288, -700]
   [300, -400], [298, -300], [290, -200], [276, -100], [260, 0], [224, 100], [170, 200], [122, 300], [70, 400],
   [20, 500], [-40, 600], [-102, 700], [-166, 800], [-224, 900], [-284, 1000], [-344, 1100], [-394, 1200],
   [-436, 1300], [-458, 1400], [-472, 1500], [-560, 1560]];
+for (const line of [SAONE, RHONE]) for (const p of line) { p[0] *= K; p[1] *= K; }
 
 // > 0 : le point est à DROITE du courant (rive droite = ouest ici)
 function side(line, x, z) {
@@ -79,7 +87,7 @@ export const QUARTIER = Object.fromEntries(QUARTIERS.map((q) => [q.id, q]));
 
 // Quartier d'un point du monde (id), ou null hors de la ville (arène, poches)
 export function quartierAt(x, z) {
-  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 3000 || Math.abs(z) > 3000) return null;
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 3000 * K || Math.abs(z) > 3000 * K) return null;
   const r = rive(x, z);
   let best = null, bd = Infinity;
   for (const q of QUARTIERS) {

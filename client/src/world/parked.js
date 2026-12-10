@@ -3,6 +3,7 @@ import { roadHalf } from './roadfit.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { lodInstances } from '../render/instlod.js';
+import { MAP } from './mapScale.js';
 
 // VOITURES GARÉES (ville OSM) : en créneau le long des rues qui ont un
 // trottoir, d'un côté sur les rues moyennes, des deux sur les larges. Jamais
@@ -30,7 +31,15 @@ const hash = (n) => {
 // traffic.js : les voies de circulation se rangent À CÔTÉ des voitures garées.
 export const PARK_W = 2.2; // largeur réservée au stationnement, bordure comprise
 export function parkingSides(r, ri) {
-  if (detail.level === 'bas' || r.w < 7 || roadHalf(r) < 3.2) return [];
+  if (detail.level === 'bas') return [];
+  if (MAP.k > 1) {
+    // ville à l'échelle réelle : rues de quartier stationnées aussi, des deux
+    // côtés quand la chaussée (ajustée aux façades) dépasse 10 m
+    const h = roadHalf(r);
+    if (r.w < 5.5 || h < 3.6) return [];
+    return h >= 5 ? [-1, 1] : [hash(ri) % 2 ? 1 : -1];
+  }
+  if (r.w < 7 || roadHalf(r) < 3.2) return [];
   return r.w >= 10 ? [-1, 1] : [hash(ri) % 2 ? 1 : -1];
 }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { riverCx, makeRand } from './layout.js';
 import { edgeDist, insidePoly } from './passerelles.js';
+import { MAP } from './mapScale.js';
 
 // LES BOUQUINISTES DU QUAI DE LA PÊCHERIE (ville OSM) : sur la rive
 // Presqu'île de la Saône, face au Vieux Lyon, une file de boîtes vertes
@@ -52,7 +53,7 @@ export function buildBouquinistes(ctx, data) {
   const ground = (x, z) => Math.max(0, ctx.terrainHeight(x, z));
   const rand = makeRand(8821);
   // Quai de la Pêcherie : du pont de la Feuillée vers le sud (Presqu'île)
-  const Z0 = -480, Z1 = -315, STEP = BW + 0.9;
+  const Z0 = -480 * MAP.k, Z1 = -315 * MAP.k, STEP = BW + 0.9;
   const spots = [];
   for (let z = Z0; z < Z1; z += STEP) {
     const cx = riverCx(saone, z);

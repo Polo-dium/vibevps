@@ -25,7 +25,8 @@ export function createPetanque(ctx, { camera, notify, onScore, audio }) {
   // coin sud-est, droit.
   const R = ctx.belleRot;
   const yaw = R?.yaw ?? 0;
-  const [tx, tz] = R ? R.apply(-10, B.maxZ - 16) : [B.maxX - 24, B.maxZ - 12];
+  const K = ctx.map?.k ?? 1;
+  const [tx, tz] = R ? R.apply(-10 * K, B.maxZ - 16 * K) : [B.maxX - 24, B.maxZ - 12];
   const ty = Math.max(0, ctx.terrainHeight?.(tx, tz) ?? 0);
   const c = Math.cos(yaw), s = Math.sin(yaw);
   // repère local du clos (x = grand axe) → monde

@@ -8,13 +8,15 @@ export const WORLD_BOUND = 134;
 // cercle autour d'elle, face au Roi.
 export const STATUE = { x: -2, z: 6 };
 export const SPAWN = { x: 0, y: 0, z: 34, ry: 0 }; // secours (ancien spawn)
-export function spawnPoint() {
+export function spawnPoint(k = 1) {
+  // k : échelle de la carte (mapScale.js) — la statue suit la place
   const a = Math.random() * Math.PI * 2;
   const r = 9;
-  const x = STATUE.x + Math.sin(a) * r;
-  const z = STATUE.z + Math.cos(a) * r;
+  const sx = STATUE.x * k, sz = STATUE.z * k;
+  const x = sx + Math.sin(a) * r;
+  const z = sz + Math.cos(a) * r;
   // Orientation face à la statue (yaw 0 = regard vers -z)
-  const ry = Math.atan2(x - STATUE.x, z - STATUE.z);
+  const ry = Math.atan2(x - sx, z - sz);
   return { x, y: 0, z, ry };
 }
 

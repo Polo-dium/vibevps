@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAP } from './mapScale.js';
 
 // ROI DE LA COLLINE 👑 : toutes les 10 minutes, une zone dorée s'allume à
 // un endroit connu de la ville (tirage déterministe sur Date.now — même
@@ -17,7 +18,7 @@ export function createKoth(ctx, { setBanner, notify, onScore, onEnterHiFi, onLea
     const p = ctx.pois?.find((q) => q.id === id);
     if (p) spots.push({ id, x: p.x, z: p.z, nom: p.nom });
   }
-  if (!spots.length) spots.push({ id: 'roi', x: 0, z: 14, nom: 'la statue' });
+  if (!spots.length) spots.push({ id: 'roi', x: 0, z: 14 * MAP.k, nom: 'la statue' });
 
   const zone = new THREE.Mesh(
     new THREE.CylinderGeometry(ZONE_R, ZONE_R, 2.4, 24, 1, true),

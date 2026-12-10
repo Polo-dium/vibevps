@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(__dirname, '..', 'data');
@@ -115,6 +116,26 @@ for (const col of [
 
 // tags masqués par la modération (3 signalements) : voir moderation.js
 try { db.exec(`ALTER TABLE tags ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`); } catch { /* déjà là */ }
+
+// ÉCHELLE DE LA CARTE (10/12/2026 : ville à l'échelle 1:1, demande de Polo).
+// Les tags posés sur l'ancienne carte (sol × 0,5, hauteurs × 0,6) suivent
+// leurs murs : x, z × (nouvelle / ancienne échelle), y × idem en hauteur.
+// Une seule fois (table meta), dans une transaction ; quartier recalculé
+// au démarrage de territory.js (tags.quartier remis à NULL).
+db.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+{
+  const row = db.prepare(`SELECT v FROM meta WHERE k = 'map_scale'`).get();
+  const [s0, h0] = (row?.v ?? '0.5,0.6').split(',').map(Number);
+  if (s0 !== MAP_SCALE || h0 !== MAP_HSCALE) {
+    const k = MAP_SCALE / s0, kh = MAP_HSCALE / h0;
+    db.transaction(() => {
+      db.prepare(`UPDATE tags SET px = px * ?, pz = pz * ?, py = py * ?`).run(k, k, kh);
+      try { db.exec(`UPDATE tags SET quartier = NULL`); } catch { /* colonne pas encore créée */ }
+      db.prepare(`INSERT OR REPLACE INTO meta (k, v) VALUES ('map_scale', ?)`).run(`${MAP_SCALE},${MAP_HSCALE}`);
+    })();
+    console.log(`🗺️ Tags remis à l'échelle de la carte : sol ×${k}, hauteurs ×${kh.toFixed(3)}`);
+  }
+}
 
 const MAX_TAGS = 600;
 

@@ -83,6 +83,8 @@ import { todayLine } from './world/calendar.js';
 import { startI18n } from './i18n.js';
 import { createClips } from './clips.js';
 import { createDriveFx } from './world/driveFx.js';
+import { rescaleOsm } from '../../shared/osmScale.js';
+import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 
 async function boot() {
   startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
@@ -125,6 +127,10 @@ async function boot() {
       return data;
     })
     .then((data) => {
+      // Ville à l'échelle réelle (10/12/2026) : une carte encore à l'ancienne
+      // échelle (cache du navigateur, VPS pas encore régénéré) est remise à
+      // l'échelle ici — les tags du serveur et les quartiers sont à MAP_SCALE
+      if (data?.buildings) rescaleOsm(data, MAP_SCALE, MAP_HSCALE);
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
       return data;
     })
@@ -2174,7 +2180,7 @@ async function boot() {
   });
   net.on('duel-start', (msg) => {
     const B = ctx.bellecourRect ?? { minX: -60, maxX: 60, minZ: -40, maxZ: 56 };
-    const dcx = (B.minX + B.maxX) / 2, dcz = (B.minZ + B.maxZ) / 2 + 14;
+    const dcx = (B.minX + B.maxX) / 2, dcz = (B.minZ + B.maxZ) / 2 + 14 * (ctx.map?.k ?? 1);
     duelAt = msg.at;
     state.duelLockUntil = msg.at; // détentes gelées jusqu'au « DÉGAINE ! »
     const mine = msg.a === myNetId ? 'a' : msg.b === myNetId ? 'b' : null;
@@ -2247,7 +2253,7 @@ async function boot() {
       if (!msg.sp && hifi.active) hifi.exit();
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
-        : spawnPoint();
+        : spawnPoint(ctx.map?.k ?? 1);
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {

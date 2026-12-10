@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sculpt, paint } from '../render/sculpt.js';
 import { detail } from '../render/detail.js';
+import { MAP } from './mapScale.js';
 
 // PIGEONS DE LYON 🐦 : deux volées recyclées autour du joueur, posées sur
 // les places (Bellecour, la grande roue, le bouchon) et devant les
@@ -50,7 +51,7 @@ function pigeonSpots(ctx) {
   const spots = [];
   const B = ctx.bellecourRect;
   if (B) spots.push({ x: (B.minX + B.maxX) / 2 - 20, z: (B.minZ + B.maxZ) / 2 + 8 });
-  else spots.push({ x: -14, z: 18 });
+  else spots.push({ x: -14 * MAP.k, z: 18 * MAP.k });
   const roue = ctx.pois?.find((p) => p.id === 'roue');
   if (roue) spots.push({ x: roue.x - 10, z: roue.z - 8 });
   const bouchon = ctx.pois?.find((p) => p.id === 'bouchon');

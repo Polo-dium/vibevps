@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { audio } from '../audio.js';
 import { buildHuman } from './human.js';
 import { CROWD, upgradeInPlace } from './avatars.js';
+import { scaledSpot } from './mapScale.js';
 
 export const QUEST_HAMMER_SPOT = { x: 28, z: 18 };
 const NPC_SPOT = { x: 31.5, z: 19 };
@@ -27,6 +28,7 @@ const CLUE_LANDMARKS = new Set([
 export function buildWeaponQuest(ctx, {
   getStatus, hasItem, getItemTarget, startQuest, completeQuest, onProgress, onReward,
 }) {
+  scaledSpot(NPC_SPOT); scaledSpot(QUEST_HAMMER_SPOT);
   const y = Math.max(0, ctx.terrainHeight?.(NPC_SPOT.x, NPC_SPOT.z) ?? 0);
   const human = buildHuman({
     shirt: 0xd89a2b, pants: 0x273244, hair: 0x24201c, skin: 0xd8aa7f,

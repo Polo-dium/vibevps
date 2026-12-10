@@ -18,7 +18,8 @@ const OUT = path.join(__dirname, '..', 'client', 'public', 'lyon-osm.json');
 // Centre du monde = place Bellecour
 const LAT0 = 45.7578;
 const LON0 = 4.8320;
-const SCALE = 0.5; // ville réduite de moitié pour des trajets de jeu agréables
+const SCALE = 0.5; // échelle de GÉNÉRATION (réglages du script éprouvés à 0,5) : le
+// jeu remet la carte à son échelle au chargement (MAP_SCALE, shared/osmScale.js)
 const M_PER_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
 const M_PER_LAT = 111132;
 const H_SCALE = 0.6;
@@ -554,6 +555,7 @@ const out = {
   // 3 = vrai relief (relief) + ponts (bridges).
   version: relief ? 3 : 2,
   scale: SCALE,
+  hScale: H_SCALE,
   bound: Math.ceil(bound + 10),
   water: cleanWater(),
   waterPolys,

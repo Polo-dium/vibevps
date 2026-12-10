@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeRand, RANGE } from './layout.js';
 import { WEAPONS, buildWeaponModel } from '../player/weapon.js';
 import { QUEST_HAMMER_SPOT } from './weaponQuest.js';
+import { scaledSpot } from './mapScale.js';
 
 // Armes à ramasser sur la map, du marteau au bazooka : spots DÉTERMINISTES
 // (même seed pour tous les joueurs, comme le décor), arme qui flotte et
@@ -80,6 +81,7 @@ export function buildLoot(ctx, { onPickup }) {
 
   // Premier objectif de la quête : un marteau toujours au pied de la Grande
   // Roue, juste à côté de Momo. Les autres armes restent dispersées dans Lyon.
+  scaledSpot(QUEST_HAMMER_SPOT);
   addSpot('marteau', QUEST_HAMMER_SPOT.x, QUEST_HAMMER_SPOT.z, rand() * Math.PI * 2);
   // Une minigun est toujours disponible en espace ouvert à côté du stand de
   // tir. Les exemplaires aléatoires restent présents, mais la quête ne peut
