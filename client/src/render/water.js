@@ -71,6 +71,18 @@ export function setShoreMap(tex, bound, size = bound * 2) {
   shoreInfo.value.set(bound, size, 1, 0);
 }
 
+// REFLET DE LA VILLE (10/12/2026) : le cube photographié par
+// world/farCity.js (ville lointaine aux paliers Moyen / Bas, quais et
+// façades proches au palier Élevé quand on est près de l'eau) est relu dans
+// la direction du rayon réfléchi — les façades d'en face se mirent dans le
+// Rhône et la Saône, brisées par les rides.
+const refl = { tex: { value: null }, p: { value: new THREE.Vector3() }, on: { value: 0 } };
+export function setWaterReflection(tex, p, on) {
+  refl.tex.value = tex;
+  if (p) refl.p.value.copy(p);
+  refl.on.value = on && tex ? 1 : 0;
+}
+
 export function riverWaterMaterial() {
   if (shared) return shared;
   const waveMap = waveNormalTexture();
@@ -88,6 +100,9 @@ export function riverWaterMaterial() {
     shader.uniforms.waterNight = night;
     shader.uniforms.shoreMap = shore;
     shader.uniforms.shoreInfo = shoreInfo;
+    shader.uniforms.uRefl = refl.tex;
+    shader.uniforms.uReflP = refl.p;
+    shader.uniforms.uReflOn = refl.on;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -100,6 +115,9 @@ export function riverWaterMaterial() {
         uniform float waterNight;
         uniform sampler2D shoreMap;
         uniform vec4 shoreInfo;
+        uniform samplerCube uRefl;
+        uniform vec3 uReflP;
+        uniform float uReflOn;
         vec3 wWaterN = vec3(0.0, 1.0, 0.0);
         // distance normalisée à la rive (0 = berge/pile, 1 = ≥ 16 m)
         float shoreD(vec2 p) {
@@ -137,6 +155,21 @@ export function riverWaterMaterial() {
         float sky = smoothstep(0.03, 0.2, rdir.y);
         vec3 bank = vec3(0.16, 0.15, 0.12) * dot(reflectedLight.indirectSpecular, vec3(0.33)) * 2.2;
         reflectedLight.indirectSpecular = mix(bank, reflectedLight.indirectSpecular, sky);
+        // façades et quais d'en face : le cube relu depuis son point de prise,
+        // le rayon réfléchi supposé rencontrer le décor à ~250 m
+        if (uReflOn > 0.5) {
+          vec3 rq = normalize(vWaterPos + rdir * 250.0 - uReflP);
+          // flou : trois relevés décalés par les rides (le reflet tremble)
+          vec3 jt = vec3(wWaterN.x, 0.0, wWaterN.z) * 0.6;
+          vec4 rc = (textureCube(uRefl, rq) + textureCube(uRefl, normalize(rq + jt * 0.05)) + textureCube(uRefl, normalize(rq - jt * 0.05))) / 3.0;
+          float fr = 0.04 + 0.96 * pow(1.0 - max(dot(-vdir, wWaterN), 0.0), 5.0);
+          vec3 rcol = rc.rgb / max(rc.a, 1e-3);
+          // seulement les reflets RASANTS sur l'eau éloignée (quais d'en face) :
+          // sous les pieds, le rayon réfléchi plonge vers des objets proches
+          // que le cube ne place pas au bon endroit
+          float graze = smoothstep(0.16, 0.03, rdir.y) * smoothstep(25.0, 90.0, wDist);
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, rcol * fr * 1.6, clamp(rc.a, 0.0, 1.0) * 0.85 * graze);
+        }
         // ÉCUME : liseré au pied des quais et sillage en aval des piles de
         // ponts (échantillons décalés vers l'amont = traîne vers le sud)
         if (shoreInfo.z > 0.5) {

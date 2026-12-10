@@ -5,6 +5,7 @@
 // dans le paquet principal.
 import * as THREE from 'three';
 import { WEAPON_IDS } from './player/weapon.js';
+import { MAP } from './world/mapScale.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -28,6 +29,7 @@ const PLANS = [
     pos: lerp3([-238, 10, -202], [-226, 17, -194], t), look: [-176, lerp(20, 24, t), -162], fov: 65, phase: 0.23 }) },
   { nom: 'Quais du Rhône', d: 5, pose: 4, vue: (t) => ({
     pos: lerp3([262, 7, 14], [270, 5, -22], t), look: [300, 3, -120], fov: 60, phase: 0.41 }) },
+  { nom: 'Les Alpes au couchant', jouer: planAlpes },
   { nom: 'Arsenal', jouer: planArsenal },
   { nom: 'Le tag', jouer: planTag },
   { nom: 'Concert au théâtre de Fourvière', d: 9, pose: 10, vue: (t) => {
@@ -44,6 +46,26 @@ const PLANS = [
   { nom: 'Arène : dans les pas d’un bot', arene: true, jouer: planPoursuite },
   { nom: 'Arène : la balle', arene: true, jouer: planBalle },
 ];
+
+// Plan de l'ancienne carte → carte à l'échelle réelle
+function echelle(v) {
+  const k = MAP.k, kh = MAP.kh, f = (q) => (q ? [q[0] * k, q[1] * kh, q[2] * k] : q);
+  return { ...v, pos: f(v.pos), look: f(v.look) };
+}
+
+// LES ALPES AU COUCHANT (10/12/2026) : depuis l'esplanade de Fourvière, au
+// téléobjectif (comme les photos des Lyonnais), le Mont Blanc et Belledonne
+// rosissent pendant que la ville s'allume en contrebas (world/horizon.js)
+async function planAlpes(o) {
+  const b = o.ctx.pois.find((q) => q.id === 'basilique');
+  if (!b) return;
+  const x = b.x + 75, z = b.z + 10, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + 4;
+  const dir = (az, el) => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return [x + Math.sin(a) * 1000, y + Math.tan(e) * 1000, z - Math.cos(a) * 1000]; };
+  // 1) grand angle sur la ville, 2) lent zoom vers le Mont Blanc qui rosit
+  await o.tenir(5, () => ({ pos: [x, y, z], look: dir(100, -3), fov: 62, phase: 0.455 }));
+  await o.filmer(5, (t) => ({ pos: [x, y, z], look: dir(lerp(100, 92, t), lerp(-3, 0.6, t)), fov: lerp(62, 30, ease(t)), phase: lerp(0.455, 0.47, t) }));
+  await o.filmer(6, (t) => ({ pos: [x, y, z], look: dir(lerp(92, 88, t), lerp(0.6, 1.1, t)), fov: lerp(30, 9, ease(t)), phase: lerp(0.47, 0.495, t) }));
+}
 
 // --- Plans écrits -----------------------------------------------------------
 // Défilé de tout l'arsenal, à la première personne, sur la place Bellecour.
@@ -555,7 +577,12 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
         } else if (!p.arene && hifi.active) { cam.joueur = null; hifi.exit(); }
         if (!p.arene) cam.joueur = null;
         if (p.jouer) await p.jouer(outils);
-        else { await tenir(p.pose, () => p.vue(0)); await filmer(p.d, p.vue); }
+        else {
+          // plans écrits sur l'ancienne carte (échelle 0,5 / 0,6) : remis à
+          // l'échelle de la carte réelle (world/mapScale.js) — sauf l'arène
+          const vue = p.arene ? p.vue : (t) => echelle(p.vue(t));
+          await tenir(p.pose, () => vue(0)); await filmer(p.d, vue);
+        }
       } catch (err) {
         console.error('tournage, plan', i + 1, err); // un plan raté n'arrête pas les autres
         crochet = null;

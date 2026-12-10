@@ -1098,6 +1098,31 @@ npm start          # serveur de prod (sert client/dist)
     Morris près d'un carrefour à feux sur ~5 au centre. Lampadaires
     (city.js) : sur chaussée mouillée, la flaque de lumière s'étire en
     traînée vers l'œil (vertex shader, `roadWetness()`).
+  - VILLE LOINTAINE EN RENDU PLAT + REFLETS (10/12/2026, demande de Polo) :
+    `world/farCity.js` `createFarCity` (main.js, après le culler) — paliers
+    Moyen / Bas (portée < 1 500 m) : photo à 360° de ce qui est au-delà de
+    0,8 × portée (CubeCamera de three, plan proche = coupure), 4 faces
+    horizontales (±Y restent transparentes), chaque face en 4 PASSAGES (sol
+    + monuments + ¼ des tuiles d'immeubles, puis ¼ par passage SANS effacer
+    la profondeur : ~375 draw calls par image au lieu de ~1 050), sans ciel,
+    astres, nuages, horizon (renderOrder ≤ −4), ni décor instancié, points,
+    traits, sprites, avatars ; fond transparent (`scene.background` coupé le
+    temps du rendu), pas de passe d'ombre. Affichée sur une sphère de 2,6 km
+    (renderOrder −4, BackSide, relue depuis SON point de prise), refaite à
+    100 m / 40 s avec fondu de 0,6 s entre deux cubes. La brume de ces
+    paliers devient celle d'une portée de `FAR_FOG_VIEW` (2 000 m) ; skyline
+    masquée (`ctx.farCityOn`). Crochets : `revealTiles(keep)` (tiles.js,
+    seul le sol `tileOf === ctx.terrainMesh`), `ctx.revealBuildingTiles(part,
+    parts)` / `ctx.buildingTileMeshes` (cityReal.js). `?noloin` pour
+    comparer ; `farCity.stats` (pire passage). MUR INVISIBLE : à pied (y < 60,
+    hors arène) le joueur reste à 40 m du bord de la carte. REFLETS DES
+    FLEUVES : le même cube, relu dans le rayon réfléchi (`setWaterReflection`,
+    render/water.js), sur l'eau éloignée et en rasant seulement, flou de 3
+    relevés ; au palier Élevé le cube n'est pris qu'à moins de ~350 m de
+    l'eau, plan proche à 40 m, sans sphère (`setReflectHigh`, `?noreflet`).
+    TOURNAGE : plan « Les Alpes au couchant » (esplanade de Fourvière,
+    zoom jusqu'à 9° de champ) ; les plans écrits sur l'ancienne carte sont
+    remis à l'échelle (`echelle`, sauf l'arène).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

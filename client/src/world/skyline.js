@@ -105,7 +105,7 @@ export function buildSkyline(ctx, data) {
   ctx.updatables.push(() => {
     const v = ctx.viewDistance ?? 800;
     U.uSkyNear.value = v;
-    mesh.visible = !ctx.inHiFi;
+    mesh.visible = !ctx.inHiFi && !ctx.farCityOn; // la ville lointaine en rendu plat la remplace
   });
   return { tris: idx.length / 3 };
 }

@@ -110,3 +110,11 @@ export function cullTiles(p, viewDistance) {
     if (m.visible !== on) m.visible = on;
   }
 }
+
+// Capture de la ville lointaine (world/farCity.js) : toutes les tuiles
+// visibles le temps d'un rendu, puis retour à l'état d'avant
+export function revealTiles(keep = null) {
+  const hidden = [];
+  for (const m of allTiles) if (!m.visible && (!keep || keep(m))) { m.visible = true; hidden.push(m); }
+  return () => { for (const m of hidden) m.visible = false; };
+}

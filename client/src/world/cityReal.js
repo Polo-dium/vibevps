@@ -2929,6 +2929,19 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
   // centaines de draw calls économisés.
   // NB : les tuiles masquées restent taguables et gardent leurs colliders —
   // seul le RENDU est coupé, jamais la physique ni le gameplay.
+  // capture de la ville lointaine (world/farCity.js) : tuiles de bâtiments
+  // affichées le temps d'un rendu (sans lucarnes ni cheminées)
+  // part / parts : la prise est étalée sur plusieurs images (une tuile sur
+  // `parts` à chaque passage), les autres tuiles masquées le temps du rendu
+  ctx.revealBuildingTiles = (part = 0, parts = 1) => {
+    const changed = [];
+    tileCulling.forEach((t, i) => {
+      const on = i % parts === part;
+      for (const m of t.meshes) if (m.visible !== on) { changed.push([m, m.visible]); m.visible = on; }
+    });
+    return () => { for (const [m, v] of changed) m.visible = v; };
+  };
+  ctx.buildingTileMeshes = new Set(tileCulling.flatMap((t) => t.meshes));
   const HYST = TILE;
   const PROPS_VIEW = 450;
   let cullTimer = 0;

@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import { setWaterReflection } from '../render/water.js';
+
+// VILLE LOINTAINE EN RENDU PLAT (10/12/2026, demande de Polo) — paliers Moyen
+// et Bas. Au-delà de la portée de vue, la ville n'est plus dessinée en 3D :
+// on la PHOTOGRAPHIE à 360° depuis la position du joueur (cube de 6 vues,
+// plan proche à 0,8 × portée : rien de ce qui est près n'y entre), une face
+// par image pour étaler le coût, et on l'affiche sur une grande sphère
+// derrière tout le reste. La photo est refaite quand on s'est éloigné de
+// ~70 m du point de prise (ou toutes les 25 s : lumière, météo), avec un
+// fondu de 0,6 s entre l'ancienne et la nouvelle — la jonction avec la 3D
+// ne saute pas. Comme ce qui est loin est désormais net, la brume des
+// paliers Moyen/Bas peut s'alléger (main.js : densité d'une portée de
+// FAR_FOG_VIEW au lieu de la portée réelle). Le joueur à pied reste dans
+// les limites de la carte (mur invisible à 40 m du bord).
+export const FAR_FOG_VIEW = 2000;
+const SIZE = 512;
+const MOVE = 100; // m avant une nouvelle photo
+const EVERY = 40; // s
+const FADE = 0.6; // s
+const FACES = [0, 1, 4, 5]; // ±X, ±Z (les faces ±Y restent transparentes)
+const PARTS = 4; // passages par face
+
+export function createFarCity(ctx, { renderer, scene, revealTiles }) {
+  const make = () => new THREE.WebGLCubeRenderTarget(SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
+  const rts = [make(), make()];
+  // les 6 caméras de CubeCamera (même convention que le reste de three.js)
+  const cube = new THREE.CubeCamera(500, 4500, rts[0]);
+  cube.coordinateSystem = renderer.coordinateSystem;
+  cube.updateCoordinateSystem();
+  const cams = cube.children;
+  // faces vides au départ (les faces ±Y ne seront jamais photographiées)
+  {
+    const prev = renderer.getRenderTarget(), c = new THREE.Color(), a = renderer.getClearAlpha();
+    renderer.getClearColor(c);
+    renderer.setClearColor(0x000000, 0);
+    for (const rt of rts) for (let f = 0; f < 6; f++) { renderer.setRenderTarget(rt, f); renderer.clear(true, true, false); }
+    renderer.setRenderTarget(prev);
+    renderer.setClearColor(c, a);
+  }
+  const U = {
+    uA: { value: rts[0].texture }, uB: { value: rts[1].texture },
+    uMix: { value: 0 }, uPA: { value: new THREE.Vector3() }, uPB: { value: new THREE.Vector3() },
+    uOn: { value: 0 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U,
+    transparent: true, depthWrite: false, depthTest: true, fog: false, side: THREE.BackSide,
+    vertexShader: /* glsl */`
+      varying vec3 vW;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform samplerCube uA, uB;
+      uniform float uMix, uOn;
+      uniform vec3 uPA, uPB;
+      varying vec3 vW;
+      void main() {
+        // chaque photo est relue depuis SON point de prise
+        vec4 a = textureCube(uA, normalize(vW - uPA));
+        vec4 b = textureCube(uB, normalize(vW - uPB));
+        vec4 c = mix(a, b, uMix);
+        if (c.a < 0.01) discard;
+        gl_FragColor = vec4(c.rgb / max(c.a, 1e-3), c.a * uOn);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const R = 2600;
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 16), mat);
+  sphere.name = 'ville-lointaine';
+  sphere.frustumCulled = false;
+  sphere.renderOrder = -4; // après le ciel et l'horizon, avant la ville
+  sphere.userData.noCull = true;
+  sphere.userData.noShadow = true;
+  sphere.userData.noTile = true;
+  sphere.visible = false;
+  scene.add(sphere);
+
+  let enabled = false;
+  const stats = { calls: 0, tris: 0, shots: 0 }; // pire face (diagnostic, bancs)
+  let front = 0; // photo affichée (indice dans rts)
+  let job = null; // prise en cours : { face, p }
+  let fading = -1;
+  let lastP = null, lastT = -1e9;
+  let lastMode = null, waterT = 0, nearWater = false, reflectHigh = false;
+  // de l'eau à moins de ~350 m ? (masque d'eau, 3 anneaux × 8 directions)
+  const waterNear = (p) => {
+    const m = ctx.waterMask;
+    if (!m) return false;
+    for (const r of [60, 180, 350]) for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      if (m.isWater(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r)) return true;
+    }
+    return false;
+  };
+  const clear = new THREE.Color();
+
+  // Une face en PARTS passages : le sol, les monuments et un quart des
+  // tuiles d'immeubles au 1er (avec effacement), puis un autre quart à chaque
+  // passage SANS effacer (la profondeur est gardée) — le coût d'une face
+  // (~1 000 draw calls) est étalé sur 4 images
+  function shootFace(rt, face, p, near, part) {
+    const cam = cams[face];
+    cube.position.copy(p);
+    cube.updateMatrixWorld(true);
+    cam.near = near;
+    cam.updateProjectionMatrix();
+    const restore = [ctx.revealBuildingTiles?.(part, PARTS)];
+    if (part === 0) restore.push(revealTiles?.((m) => m.userData.tileOf === ctx.terrainMesh));
+    const tilesSet = ctx.buildingTileMeshes;
+    const hidden = [];
+    for (const o of scene.children) {
+      if (!o.visible) continue;
+      const skip = part > 0
+        ? !tilesSet?.has(o)
+        : o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
+          o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite || o.isSkinnedMesh;
+      if (skip) { o.visible = false; hidden.push(o); }
+    }
+    const prevRT = renderer.getRenderTarget(), prevAuto = renderer.autoClear;
+    const prevSh = renderer.shadowMap.needsUpdate, prevShA = renderer.shadowMap.autoUpdate;
+    renderer.getClearColor(clear);
+    const prevAlpha = renderer.getClearAlpha();
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = false;
+    const bg = scene.background;
+    scene.background = null; // fond transparent : seul ce qui est bâti compte
+    renderer.setRenderTarget(rt, face);
+    renderer.setClearColor(0x000000, 0);
+    renderer.autoClear = part === 0;
+    renderer.render(scene, cam);
+    stats.calls = Math.max(stats.calls, renderer.info.render.calls);
+    stats.tris = Math.max(stats.tris, renderer.info.render.triangles);
+    stats.shots++;
+    renderer.setRenderTarget(prevRT);
+    scene.background = bg;
+    renderer.setClearColor(clear, prevAlpha);
+    renderer.autoClear = prevAuto;
+    renderer.shadowMap.autoUpdate = prevShA;
+    renderer.shadowMap.needsUpdate = prevSh;
+    for (const o of hidden) o.visible = true;
+    for (const r of restore.reverse()) r?.();
+  }
+
+  function update(dt) {
+    const p = ctx.camera?.position;
+    if (!p) return;
+    // mur invisible : à pied (pas en vol), à 40 m du bord de la carte
+    const B = ctx.worldBound, pp = ctx.playerPos?.();
+    if (B && pp && (pp.y ?? 0) < 60 && !ctx.inHiFi) {
+      const lim = B - 40;
+      if (pp.x > lim) pp.x = lim; else if (pp.x < -lim) pp.x = -lim;
+      if (pp.z > lim) pp.z = lim; else if (pp.z < -lim) pp.z = -lim;
+    }
+    // palier Élevé : pas de ville en rendu plat, mais près de l'eau le même
+    // cube (plan proche à 40 m) sert de REFLET aux fleuves (render/water.js)
+    if ((waterT -= dt) <= 0) { waterT = 1; nearWater = waterNear(p); }
+    const reflOnly = !enabled && reflectHigh && nearWater;
+    const on = (enabled || reflOnly) && !ctx.inHiFi && !ctx.inPocket?.(p.x, p.z);
+    sphere.visible = enabled && on && U.uOn.value > 0;
+    if (!on) { if (lastMode) setWaterReflection(null, null, 0); lastMode = null; return; }
+    const mode = enabled ? 'loin' : 'reflet';
+    if (mode !== lastMode) { lastMode = mode; lastP = null; job = null; U.uOn.value = 0; setWaterReflection(null, null, 0); }
+    sphere.position.copy(p);
+    const now = performance.now() / 1000;
+    if (fading >= 0) {
+      fading += dt;
+      U.uMix.value = Math.min(1, fading / FADE);
+      if (fading >= FADE) {
+        // la nouvelle photo passe devant : elle devient « A »
+        fading = -1;
+        front = 1 - front;
+        U.uA.value = rts[front].texture; U.uPA.value.copy(U.uPB.value);
+        U.uB.value = rts[1 - front].texture;
+        U.uMix.value = 0;
+        setWaterReflection(rts[front].texture, U.uPA.value, 1);
+      }
+      return;
+    }
+    if (!job) {
+      const moved = lastP ? Math.hypot(p.x - lastP.x, p.z - lastP.z, (p.y - lastP.y) * 0.5) : Infinity;
+      if (moved > (enabled ? MOVE : 45) || now - lastT > EVERY) job = { face: 0, part: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
+      return;
+    }
+    // un quart de face par image ; ni ciel (+Y) ni sol (−Y) : vides
+    shootFace(rts[1 - front], FACES[job.face], job.p, job.near, job.part);
+    if (++job.part === PARTS) { job.part = 0; job.face++; }
+    if (job.face === FACES.length) {
+      lastP = job.p; lastT = now;
+      U.uPB.value.copy(job.p);
+      U.uB.value = rts[1 - front].texture;
+      if (U.uOn.value === 0) {
+        // première photo : affichée tout de suite
+        front = 1 - front;
+        U.uA.value = rts[front].texture; U.uPA.value.copy(job.p);
+        U.uOn.value = 1;
+        setWaterReflection(rts[front].texture, job.p, 1);
+      } else fading = 0;
+      job = null;
+    }
+  }
+  ctx.updatables.push(update);
+  return {
+    // reflets des fleuves au palier Élevé (sans ville en rendu plat)
+    setReflectHigh(v) { reflectHigh = !!v; },
+    setEnabled(v) {
+      enabled = !!v;
+      ctx.farCityOn = enabled;
+      if (!enabled) { U.uOn.value = 0; lastP = null; job = null; fading = -1; }
+    },
+    get enabled() { return enabled; },
+    stats,
+    sphere,
+  };
+}

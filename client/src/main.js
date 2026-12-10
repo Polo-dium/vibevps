@@ -53,7 +53,8 @@ import { createZBuild } from './world/zbuild.js';
 import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
-import { tileBigMeshes, cullTiles } from './render/tiles.js';
+import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
+import { createFarCity, FAR_FOG_VIEW } from './world/farCity.js';
 import { buildGuignol } from './world/guignol.js';
 import { createNeons } from './world/neons.js';
 import { createSkylife } from './world/skylife.js';
@@ -361,13 +362,20 @@ async function boot() {
   // fps (voir la boucle principale) : une machine qui peine voit moins loin
   // au lieu de ramer, et retrouve sa distance dès qu'elle respire.
   let viewScale = 1;
+  let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
     if (!ctx.worldBound) return; // monde procédural : rien à borner
     const view = Math.min(preset.viewDistance * viewScale, ctx.worldBound * 2);
     ctx.viewDistance = view;
+    // Rendu plat au-delà de la portée (paliers sans grande portée) : ce qui
+    // est loin est net, la brume peut donc être celle d'une portée bien plus
+    // longue (world/farCity.js)
+    const farOn = !!farCity && preset.viewDistance < 1500 && !new URLSearchParams(location.search).has('noloin');
+    farCity?.setEnabled(farOn);
+    farCity?.setReflectHigh(preset.viewDistance >= 1500 && !new URLSearchParams(location.search).has('noreflet'));
     // Densité de RÉFÉRENCE du palier : la pluie la multiplie sans l'écraser
     // (voir world/weather.js), d'où le passage par ctx.
-    const density = fogDensityFor(view);
+    const density = fogDensityFor(farOn ? Math.max(view, FAR_FOG_VIEW) : view);
     ctx.fogBaseDensity = density;
     if (scene.fog instanceof THREE.FogExp2) scene.fog.density = density;
     else scene.fog = new THREE.FogExp2(scene.fog?.color ?? skyColor, density);
@@ -1626,6 +1634,12 @@ async function boot() {
   // arbres, stores, enseignes… : seules les instances à portée partent au GPU
   ctx.updatables.push((dt) => updateInstanceLods(dt, controls.position));
   if (window.__game) window.__game.culler = culler; // hook de debug (?debug)
+  // Ville lointaine : photo à 360° de ce qui est au-delà de la portée de vue
+  if (ctx.worldBound) {
+    farCity = createFarCity(ctx, { renderer, scene, revealTiles });
+    applyViewDistance(quality.preset);
+    if (window.__game) window.__game.farCity = farCity;
+  }
   // Décor immobile : matrices figées, recalculées seulement si l'objet bouge
   const freezer = new URLSearchParams(location.search).has('nofreeze')
     ? { update() {}, count: 0 } // comparaison de perf (debug)
