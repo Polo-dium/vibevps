@@ -2398,6 +2398,10 @@ async function boot() {
         cockpit: '📷 Caméra embarquée',
       };
       if (camMode) ui.toast(camLabels[camMode] ?? `📷 ${camMode}`);
+    } else if (e.code === 'KeyH' && controls.vehicle) {
+      // voiture : poursuite ↔ intérieur (le regard suit la glisse)
+      const m = controls.toggleCarCamera();
+      if (m) ui.toast(m === 'poursuite' ? '📷 Caméra poursuite' : '📷 Vue intérieure — le regard suit le drift');
     }
     if (e.code === 'KeyB') {
       if (e.shiftKey) toggleBoomboxPlacement(); // Maj+B : poser/reprendre

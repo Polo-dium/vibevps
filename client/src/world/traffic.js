@@ -4,7 +4,7 @@ import { audio } from '../audio.js';
 import { createMusicSource } from '../music.js';
 import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
-import { carGeometry, carSpec, makeCarMaterial, createCarRig } from './carModels.js';
+import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig } from './carModels.js';
 import { parkingSides, PARK_W } from './parked.js';
 
 // Circulation des quais : avenues le long des berges — qui SUIVENT le tracé
@@ -150,24 +150,27 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   }
 
   // Modèles tirés au sort (jamais la décapotable : elles ont leurs places)
-  const FLEET = ['citadine', 'citadine', 'berline', 'citadine', 'fourgon', 'berline', 'coupe'];
-  const slots = new Map(); // type → nombre d'instances
-  const assign = (car) => {
+  const FLEET = ['citadine', 'citadine', 'berline', 'citadine', 'coupe', 'berline', 'citadine'];
+  // (deux jeux de maillages : roulantes = phares la nuit, garées = éteintes)
+  const slots = new Map(); // clé « modèle|m » ou « modèle|p » → nombre d'instances
+  const assign = (rolling) => (car) => {
     car.type = FLEET[Math.floor(rand() * FLEET.length)];
-    car.slot = slots.get(car.type) ?? 0;
-    slots.set(car.type, car.slot + 1);
+    car.mkey = `${car.type}|${rolling ? 'm' : 'p'}`;
+    car.slot = slots.get(car.mkey) ?? 0;
+    slots.set(car.mkey, car.slot + 1);
   };
-  moving.forEach(assign);
-  parked.forEach(assign);
-  const mat = makeCarMaterial();
+  moving.forEach(assign(true));
+  parked.forEach(assign(false));
+  const matOn = makeCarMaterial(), matOff = makeCarMaterial({ lights: 'off' });
   const meshes = new Map();
-  for (const [type, count] of slots) {
-    const im = new THREE.InstancedMesh(carGeometry(type, 1), mat, count);
+  for (const [key, count] of slots) {
+    const [type, k] = key.split('|');
+    const im = new THREE.InstancedMesh(carGeometry(type, 1), k === 'm' ? matOn : matOff, count);
     // les voitures bougent : pas de sphère englobante figée (elle mentirait)
     im.frustumCulled = false;
     im.castShadow = true;
     im.receiveShadow = true;
-    meshes.set(type, im);
+    meshes.set(key, im);
   }
 
   const _m = new THREE.Matrix4();
@@ -182,7 +185,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     _e.set(0, ry, 0);
     _q.setFromEuler(_e);
     _m.compose(_p.set(x, y, z), _q, _s);
-    meshes.get(car.type).setMatrixAt(car.slot, _m);
+    meshes.get(car.mkey).setMatrixAt(car.slot, _m);
   }
 
   // Position/orientation d'une voiture de trafic sur son avenue courbe :
@@ -199,12 +202,12 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     car.cruise = car.speed;
     placeCar(car);
     car.paint = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)];
-    meshes.get(car.type).setColorAt(car.slot, _c.setHex(car.paint));
+    meshes.get(car.mkey).setColorAt(car.slot, _c.setHex(car.paint));
     setCar(car, car.x, car.z, car.ry, car.y ?? 0);
   });
   parked.forEach((car) => {
     car.paint = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)];
-    meshes.get(car.type).setColorAt(car.slot, _c.setHex(car.paint));
+    meshes.get(car.mkey).setColorAt(car.slot, _c.setHex(car.paint));
     setCar(car, car.x, car.z, car.ry, car.y ?? 0);
     // TOUTES les voitures garées de la flotte sont conduisibles (poursuite)
     makeBerline(ctx, car, setCar);
@@ -350,29 +353,19 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   });
 }
 
-// Voiture garée conduisible (berline, citadine, coupé, fourgon) : garée,
+// Voiture garée conduisible (berline, citadine, coupé) : garée,
 // c'est une instance du trafic (zéro géométrie en plus). Au volant, l'instance
 // disparaît et une voiture « en pièces » du même modèle et de la même teinte
 // prend sa place (createCarRig : roues, roulis, feux stop — une seule à la
 // fois, réutilisée). Caméra de poursuite.
-let sharedRig = null;
-function rigFor(ctx, type, paint) {
-  if (sharedRig?.type !== type) {
-    if (sharedRig) ctx.scene.remove(sharedRig.group);
-    sharedRig = createCarRig(type, paint);
-  } else sharedRig.setPaint(paint);
-  ctx.scene.add(sharedRig.group);
-  return sharedRig;
-}
-
 function makeBerline(ctx, p, setCar) {
   const S = carSpec(p.type);
   const car = {
     heading: p.ry, speed: 0, thirdPerson: true, kind: p.type,
     maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
-    halfL: S.L / 2 + 0.07, halfW: S.W / 2, rig: null,
+    halfL: S.L / 2 + 0.07, halfW: S.W / 2, rig: null, eye: carEye(p.type),
   };
-  const name = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', fourgon: 'le fourgon' }[p.type] ?? 'la voiture';
+  const name = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé' }[p.type] ?? 'la voiture';
   // Pseudo-groupe : startDrive/stopDrive ne lisent que .position
   const anchor = { position: new THREE.Vector3(p.x, p.y ?? 0, p.z) };
   let driving = false;
@@ -409,11 +402,11 @@ function makeBerline(ctx, p, setCar) {
         gate.label = 'E — Couper le moteur et sortir';
         anchor.position.set(p.x, p.y ?? 0, p.z);
         setCar(p, 0, 0, 0, -60); // l'instance s'efface, la voiture en pièces la remplace
-        car.rig = rigFor(ctx, p.type, p.paint);
+        car.rig = takeSharedRig(ctx.scene, p.type, p.paint);
         car.rig.group.position.copy(anchor.position);
         car.rig.group.rotation.y = car.heading;
         ctx.startDrive?.(car, anchor);
-        ctx.notify?.(`🚗 ${name[0].toUpperCase()}${name.slice(1)} est à toi ! ZQSD pour conduire, ESPACE = frein à main (drift), H = klaxon.`);
+        ctx.notify?.(`🚗 ${name[0].toUpperCase()}${name.slice(1)} est à toi ! ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.`);
       } else {
         park();
         ctx.stopDrive?.(car, anchor);
@@ -457,7 +450,7 @@ function buildCabrio(ctx, spot, color) {
 
   // 1re personne assumée : en décapotable on veut le vent dans les cheveux
   const car = {
-    heading: spot.ry, speed: 0, thirdPerson: false, kind: 'cabrio', rig,
+    heading: spot.ry, speed: 0, thirdPerson: false, kind: 'cabrio', rig, eye: carEye('cabrio'),
     maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
     halfL: S.L / 2 + 0.07, halfW: S.W / 2,
   };
@@ -489,9 +482,9 @@ function buildCabrio(ctx, spot, color) {
           radio ??= createMusicSource();
           radio.setVolume(0.26);
           radio.start(spot.radio);
-          ctx.notify?.('🚗📻 Vroum ! Autoradio à fond. ZQSD pour conduire, ESPACE = frein à main (drift), H = klaxon.');
+          ctx.notify?.('🚗📻 Vroum ! Autoradio à fond. ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.');
         } else {
-          ctx.notify?.('🚗 Vroum ! ZQSD pour conduire, ESPACE = frein à main (drift), H = klaxon.');
+          ctx.notify?.('🚗 Vroum ! ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.');
         }
       } else {
         ctx.stopDrive?.(car, group);

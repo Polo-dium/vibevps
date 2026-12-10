@@ -128,13 +128,6 @@ const SPECS = {
     roof: [0.22, 0.9, 1.24], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
-  // utilitaire (fourgonnette des artisans et des livreurs)
-  fourgon: {
-    L: 4.3, W: 1.84, r: 0.32, wf: -1.42, wr: 1.4, gc: 0.22, frontRake: 0.3,
-    nose: 0.72, hood: 0.98, cowl: -1.25, belt: 1.05, deckZ: 1.9, deck: 1.05, tail: 1.05,
-    roof: [-0.62, 2.1, 1.88], wsBase: -1.25, van: true,
-    maxSpeed: 30, accel: 13, grip: 8, driftGrip: 1.9, turn: 1.85,
-  },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
     L: 4.15, W: 1.8, r: 0.32, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
@@ -161,7 +154,7 @@ function bodyParts(S) {
   const bz = roof ? roof[0] + (roof[1] - roof[0]) * (S.hatch ? 0.52 : 0.58) : 0;
   if (S.open) {
     // habitacle ouvert : plancher sombre, deux baquets, tableau de bord, volant
-    parts.push(box(cw - 0.1, 0.03, 1.7, 0, belt + 0.005, 0.25, 0x1a1b1f, FX.TRIM));
+    parts.push(box(cw - 0.1, 0.03, 1.7, 0, belt + 0.075, 0.25, 0x1a1b1f, FX.TRIM)); // (au-dessus du biseau)
     for (const x of [-0.42, 0.42]) {
       parts.push(box(0.52, 0.42, 0.14, x, belt + 0.24, 0.62, 0x2a2224, FX.TRIM, -0.18));
       parts.push(box(0.52, 0.12, 0.5, x, belt + 0.06, 0.4, 0x2a2224, FX.TRIM));
@@ -176,21 +169,6 @@ function bodyParts(S) {
     parts.push(box(cw, 0.05, 0.06, 0, belt + 0.45, S.cowl + 0.35, 0xffffff, FX.PAINT));
     // arceaux chromés derrière les sièges
     for (const x of [-0.42, 0.42]) parts.push(box(0.05, 0.3, 0.05, x, belt + 0.3, 0.86, RIM, FX.CHROME));
-  } else if (S.van) {
-    // fourgon : cabine vitrée à l'avant, caisse peinte derrière
-    const [rz0, rz1, ry] = roof;
-    const cab = poly([[S.wsBase, belt], [rz0, ry - 0.04], [-0.1, ry - 0.04], [-0.1, belt]]);
-    parts.push(profile(cab, cw, GLASS, FX.GLASS, 0.03));
-    const back = poly([[-0.14, belt], [-0.14, ry], [rz1, ry], [rz1 + 0.05, ry - 0.08], [rz1 + 0.05, belt]]);
-    parts.push(profile(back, W - 0.06, 0xffffff, FX.PAINT, 0.06));
-    parts.push(profile(poly([[rz0 + 0.04, ry - 0.06], [-0.1, ry - 0.06], [-0.1, ry + 0.02], [rz0 + 0.02, ry + 0.02]]), cw + 0.02, 0xffffff, FX.PAINT, 0.025));
-    pillars(parts, S.wsBase, belt, rz0, ry - 0.02, cw / 2 + 0.005, 0xffffff);
-    // petites vitres arrière et bandeau de porte latérale
-    parts.push(box(1.0, 0.32, 0.04, 0, ry - 0.3, rz1 + 0.06, GLASS, FX.GLASS));
-    for (const s of [-1, 1]) parts.push(box(0.02, 0.9, 0.02, s * (W / 2 - 0.02), (belt + ry) / 2, 0.55, GRILLE, FX.TRIM));
-    // galerie de toit
-    for (const s of [-1, 1]) parts.push(box(0.04, 0.05, 2.3, s * (W / 2 - 0.2), ry + 0.06, 0.95, 0x2b2e33, FX.TRIM));
-    for (const z of [0.1, 0.95, 1.8]) parts.push(box(W - 0.4, 0.03, 0.05, 0, ry + 0.08, z, 0x2b2e33, FX.TRIM));
   } else {
     // bocal vitré (pare-brise, vitres latérales, lunette) + pavillon peint
     const [rz0, rz1, ry] = roof;
@@ -210,10 +188,11 @@ function bodyParts(S) {
     }
     // rétroviseurs
     for (const s of [-1, 1]) parts.push(box(0.16, 0.1, 0.12, s * (W / 2 + 0.04), belt + 0.1, S.wsBase + 0.18, 0xffffff, FX.PAINT));
+    if (!LITE) interior(parts, S, cw, gz);
   }
   // portières : joints sombres verticaux (pas sur la version allégée)
   if (!LITE) {
-  const doors = S.van ? [S.cowl + 0.05, -0.12] : S.open ? [S.cowl + 0.05, 0.75] : S.hatch ? [S.cowl + 0.05, bz - 0.02] : [S.cowl + 0.05, bz - 0.02, (bz + S.rearGlassBase[0]) / 2 + 0.1];
+  const doors = S.open ? [S.cowl + 0.05, 0.75] : S.hatch ? [S.cowl + 0.05, bz - 0.02] : [S.cowl + 0.05, bz - 0.02, (bz + S.rearGlassBase[0]) / 2 + 0.1];
   for (const z of doors) for (const s of [-1, 1]) {
     parts.push(box(0.012, belt - S.gc - 0.2, 0.018, s * (W / 2 + 0.003), (belt + S.gc) / 2 + 0.05, z, GRILLE, FX.TRIM));
   }
@@ -228,7 +207,7 @@ function bodyParts(S) {
   parts.push(box(W * 0.42, 0.025, 0.06, 0, S.nose - 0.08, fz - 0.02, RIM, FX.CHROME));
   for (const s of [-1, 1]) {
     parts.push(box(0.36, 0.12, 0.06, s * (W / 2 - 0.3), S.nose - 0.06, fz + 0.01, 0xf4f1e6, FX.HEAD));
-    parts.push(box(S.van ? 0.2 : 0.4, S.van ? 0.34 : 0.13, 0.06, s * (W / 2 - (S.van ? 0.14 : 0.26)), S.van ? S.belt + 0.2 : S.tail - 0.08, rz + 0.01, 0xd9261c, FX.TAIL));
+    parts.push(box(0.4, 0.13, 0.06, s * (W / 2 - 0.26), S.tail - 0.08, rz + 0.01, 0xd9261c, FX.TAIL));
   }
   for (const z of [fz - 0.06, rz + 0.06]) {
     parts.push(box(0.52, 0.12, 0.02, 0, S.gc + 0.13, z, 0xf2f2ee, FX.TRIM));
@@ -236,6 +215,45 @@ function bodyParts(S) {
   }
   return parts;
 }
+
+// HABITACLE (voiture conduite seulement, invisible derrière les vitres
+// sombres) : vu de l'intérieur, la caisse extrudée n'a que des faces
+// tournées vers l'extérieur — sans ces panneaux on voyait la route à travers
+// les portières. Tableau de bord, compteurs (allumés la nuit, carFx phare),
+// volant, sièges, contre-portes, plancher, plage arrière.
+function interior(parts, S, cw, gz) {
+  const belt = S.belt + 0.07; // dessus réel de la caisse (biseau de 7 cm)
+  const IN = 0x26282c, SEAT = 0x33292b;
+  const z0 = S.wsBase + 0.15, z1 = gz - 0.1, zc = (z0 + z1) / 2, len = z1 - z0;
+  const e = carEyeOf(S);
+  // La caisse est un volume plein jusqu'à la ligne de caisse : l'habitacle
+  // est posé DESSUS (tapis sombre qui cache le dessus peint), volant à ~45 cm
+  // de l'œil, œil sous le pavillon.
+  parts.push(box(cw - 0.02, 0.02, len, 0, belt + 0.012, zc, 0x1b1c1f, FX.TRIM));               // tapis
+  parts.push(box(cw - 0.08, 0.16, 0.55, 0, belt + 0.05, S.wsBase + 0.42, IN, FX.TRIM));         // planche de bord
+  parts.push(box(0.3, 0.07, 0.04, e.x, belt + 0.09, S.wsBase + 0.71, 0x5a3c22, FX.HEAD));      // compteurs
+  parts.push(box(0.4, 0.04, 0.14, e.x, belt + 0.14, S.wsBase + 0.67, IN, FX.TRIM));           // visière des compteurs
+  const wheel = new THREE.TorusGeometry(0.17, 0.022, 6, 20);
+  wheel.rotateX(-0.42); wheel.translate(e.x, belt + 0.1, S.wsBase + 0.86);
+  parts.push(finish(wheel, 0x141518, FX.TRIM));
+  parts.push(box(0.05, 0.05, 0.3, e.x, belt + 0.04, S.wsBase + 0.76, 0x141518, FX.TRIM, -0.42)); // colonne
+  parts.push(box(0.22, 0.12, 0.7, 0, belt + 0.06, zc - 0.1, IN, FX.TRIM));                    // console
+  for (const x of [e.x, -e.x]) {
+    parts.push(box(0.5, 0.62, 0.12, x, belt + 0.3, e.z + 0.32, SEAT, FX.TRIM, -0.12));        // dossiers
+    parts.push(box(0.5, 0.12, 0.5, x, belt + 0.07, e.z + 0.05, SEAT, FX.TRIM));               // assises
+  }
+  if (len > 1.6) parts.push(box(cw - 0.2, 0.45, 0.14, 0, belt + 0.23, z1 - 0.12, SEAT, FX.TRIM)); // banquette
+  for (const s of [-1, 1]) parts.push(box(0.04, 0.12, len, s * (cw / 2 - 0.02), belt + 0.06, zc, IN, FX.TRIM)); // contre-portes
+  parts.push(box(cw - 0.1, 0.03, 0.4, 0, belt + 0.03, gz - 0.25, IN, FX.TRIM));              // plage arrière
+}
+
+// Œil du conducteur (siège de gauche), dans le repère de la voiture
+function carEyeOf(S) {
+  return S.open
+    ? { x: -0.42, y: S.belt + 0.32, z: S.cowl + 0.95 }
+    : { x: -0.38, y: Math.min(S.belt + 0.34, S.roof[2] - 0.13), z: S.wsBase + 1.3 };
+}
+export const carEye = (type) => carEyeOf(carSpec(type));
 
 // Roue centrée à l'origine (axe x) : pneu + jante + moyeu
 function wheelParts(r) {
@@ -404,4 +422,17 @@ export function createCarRig(type, paint) {
     setBrake(k) { mat.userData.uBrake.value = k; },
     setLights(k) { mat.userData.uLights.value = k; },
   };
+}
+
+// UNE voiture en pièces partagée pour la voiture qu'on conduit (berlines
+// du trafic, voitures garées de parked.js) : recréée seulement si le modèle
+// change, sinon repeinte. Les décapotables ont chacune la leur.
+let shared = null;
+export function takeSharedRig(scene, type, paint) {
+  if (shared?.type !== type) {
+    if (shared) scene.remove(shared.group);
+    shared = createCarRig(type, paint);
+  } else shared.setPaint(paint);
+  scene.add(shared.group);
+  return shared;
 }

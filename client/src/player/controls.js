@@ -149,7 +149,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     if (e.button === 0 && vehicle?.plane) vehicle.trigger = false;
   });
 
+  let carLookAt = 0;
   function addLook(dx, dy) {
+    if (vehicle && !vehicle.plane && !vehicle.thirdPerson) {
+      // Au volant, vue intérieure : la souris tourne la TÊTE (relative à la
+      // voiture) ; elle revient d'elle-même face à la route (voir carSeatCam)
+      lookYaw = THREE.MathUtils.clamp(lookYaw - dx * 0.0023, -2.3, 2.3);
+      lookPitch = THREE.MathUtils.clamp(lookPitch - dy * 0.0023, -0.7, 0.6);
+      if (dx || dy) carLookAt = performance.now();
+      return;
+    }
     if (vehicle?.plane) {
       // En vue embarquée, la souris tourne la TÊTE du pilote dans le cockpit
       // (limites d'un cou humain) ; dans les autres vues elle ne fait rien.
@@ -297,6 +306,34 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     v.impact = Math.max(v.impact ?? 0, impact);
   }
 
+  // VUE INTÉRIEURE (H, ou d'office en décapotable / Vélo'v) : œil du
+  // conducteur (siège de gauche, `v.eye` donné par le modèle), la tête suit
+  // la voiture, prend un peu de son roulis et REGARDE DANS LA GLISSE — en
+  // drift on voit où l'on va, pas le capot — puis revient face à la route
+  // quand la glisse retombe. La souris tourne la tête (lookYaw / lookPitch),
+  // qui se recentre seule 1,2 s après le dernier mouvement.
+  function carSeatCam(v, dt) {
+    camera.up.set(0, 1, 0);
+    const e = v.eye ?? (v.bike ? { x: 0, y: 1.55, z: 0.1 } : { x: -0.38, y: 1.24, z: 0 });
+    const c = Math.cos(v.heading), sn = Math.sin(v.heading);
+    camera.position.set(pos.x + e.x * c + e.z * sn, pos.y + e.y, pos.z - e.x * sn + e.z * c);
+    const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0);
+    const slip = v.speed >= 0 && spd > 3 ? (v.slip ?? 0) : 0;
+    const want = THREE.MathUtils.clamp(slip * (v.drifting ? 0.85 : 0.45), -1.1, 1.1);
+    v.lookSlip = (v.lookSlip ?? 0) + (want - (v.lookSlip ?? 0)) * (1 - Math.exp(-(Math.abs(want) > Math.abs(v.lookSlip ?? 0) ? 7 : 3) * dt));
+    if (performance.now() - carLookAt > 1200) {
+      const k = 1 - Math.exp(-2.5 * dt);
+      lookYaw -= lookYaw * k;
+      lookPitch -= lookPitch * k;
+    }
+    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6;
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(lookPitch - 0.05, v.heading + lookYaw - v.lookSlip, roll);
+    if (v._fov0 == null) v._fov0 = camera.fov;
+    const fov = v._fov0 + Math.min(5, spd * 0.15);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  }
+
   // Caméra de poursuite : derrière la voiture, un peu tournée vers la
   // trajectoire en glisse (on voit où l'on va), recul et champ qui
   // s'ouvrent avec la vitesse, secousse au choc, et jamais dans un mur
@@ -304,7 +341,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   function chaseCam(v, dt) {
     camera.up.set(0, 1, 0);
     const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0);
-    const target = v.heading + (v.speed >= 0 ? (v.slip ?? 0) * 0.5 : 0);
+    // (glisse > 0 = la voiture part à DROITE de son nez : trajectoire au cap − glisse)
+    const target = v.heading - (v.speed >= 0 ? (v.slip ?? 0) * 0.5 : 0);
     if (v.camYaw == null) v.camYaw = target;
     let d = target - v.camYaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -462,11 +500,11 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         wantJump = false;
       } else {
         // --- Voiture / Vélo'v : Z/S gaz et frein, Q/D volant, ESPACE frein à
-        // main (dérapage ; simple frein sur un Vélo'v), H klaxon. Physique à
+        // main (dérapage ; simple frein sur un Vélo'v), K klaxon. Physique à
         // vitesse vectorielle et glisse : player/carPhysics.js
         const handbrake = active && (keys.has('Space') || touchHandbrake);
         stepCar(v, dt, { fwd: active ? fwd : 0, steer: active ? strafe : 0, handbrake });
-        if (active && keys.has('KeyH')) {
+        if (active && keys.has('KeyK')) {
           if (!v._hornAt || performance.now() - v._hornAt > 350) {
             v._hornAt = performance.now();
             v.onHorn?.();
@@ -583,20 +621,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         camera.quaternion.copy(v.orientation).multiply(headQuat);
         camera.up.copy(planeUp);
       } else {
-        // Assis au volant (décapotables) : caméra relevée, côté conducteur.
-        // Sur un Vélo'v on est au centre, en selle, un peu plus haut. Le
-        // regard SUIT la voiture (la souris reste libre autour du cap).
         clearRcZoom();
-        if (v._lastH != null) yaw += v.heading - v._lastH;
-        v._lastH = v.heading;
-        const seatSide = v.bike ? 0 : 0.42;
-        camera.position.set(
-          pos.x - Math.cos(v.heading) * seatSide,
-          pos.y + (v.bike ? 1.55 : 1.24), // (décapotable : l'œil passe à travers le pare-brise)
-          pos.z + Math.sin(v.heading) * seatSide
-        );
-        camera.rotation.order = 'YXZ';
-        camera.rotation.set(pitch, yaw, 0);
+        carSeatCam(v, dt);
       }
       return;
     }
@@ -971,7 +997,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (vehicle?._fov0 != null) { camera.fov = vehicle._fov0; camera.updateProjectionMatrix(); }
       if (vehicle && !vehicle.plane) {
         // garée : plus de vitesse ni de glisse résiduelle au prochain départ
-        vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle._lastH = null; vehicle._fov0 = null;
+        vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;
       }
       touchHandbrake = false;
       vehicle = v;
@@ -1024,6 +1050,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     setTouchThrust(on) { touchThrust = on; },
     setHandbrake(on) { touchHandbrake = Boolean(on); },
     horn() { vehicle?.onHorn?.(); },
+    // Voitures : H bascule poursuite ↔ intérieur (comme la vue des avions)
+    toggleCarCamera() {
+      const v = vehicle;
+      if (!v || v.plane || v.bike) return null;
+      v.thirdPerson = !v.thirdPerson;
+      v.camYaw = null;
+      lookYaw = 0;
+      lookPitch = 0;
+      return v.thirdPerson ? 'poursuite' : 'interieur';
+    },
     // Accrochage venu d'ailleurs (trafic) : poussée + choc sur la voiture
     bumpVehicle(nx, nz, depth, other = 0) {
       const v = vehicle;

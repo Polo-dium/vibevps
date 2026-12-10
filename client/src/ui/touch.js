@@ -279,6 +279,8 @@ export function createTouchControls({
     const isJet = Boolean(controls.vehicle?.jet);
     const isRc = Boolean(controls.vehicle?.rcPlane);
     root.classList.toggle('plane-mode', isPlane);
+    // au volant d'une voiture : le bouton CAM bascule poursuite / intérieur
+    root.classList.toggle('car-mode', Boolean(controls.vehicle && !controls.vehicle.plane && !controls.vehicle.bike));
     root.classList.toggle('jet-mode', isJet);
     root.classList.toggle('rc-mode', isRc);
     // Le grand prompt HUD est remplacé par le petit bouton SAUTER du cockpit.
@@ -775,6 +777,11 @@ export function createTouchControls({
   lookZone.addEventListener('touchcancel', endLook, { passive: true });
 
   bind('#tb-camera', () => {
+    if (controls.vehicle && !controls.vehicle.plane) {
+      const m = controls.toggleCarCamera();
+      if (m) ui.toast(m === 'poursuite' ? '📷 Caméra poursuite' : '📷 Vue intérieure');
+      return;
+    }
     const mode = controls.togglePlaneCamera();
     const labels = {
       sol: '📷 Vue du pilote au sol',

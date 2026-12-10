@@ -325,7 +325,7 @@ npm start          # serveur de prod (sert client/dist)
     Restent ~5 % de points de voie qui frôlent un collider haut : coins de
     façade coupés aux carrefours et boîtes AABB des murs en biais.
   - VOITURES (10/12/2026, demande de Polo) : `world/carModels.js` = atelier
-    commun, ZÉRO fichier (citadine, berline, coupé, fourgon, cabriolet) —
+    commun, ZÉRO fichier (citadine, berline, coupé, cabriolet) —
     profil extrudé à arêtes arrondies avec passages de roue en arc, bocal
     vitré, pavillon, montants, boucliers, calandre, optiques, plaques. Avant
     en -z (comme le cap). Attribut `carFx` par pièce (0 garniture, 1
@@ -338,8 +338,17 @@ npm start          # serveur de prod (sert client/dist)
     InstancedMesh par modèle et finesse pour toute la ville (`lodInstances`),
     8 draw calls au plus. `createCarRig(type, teinte)` = voiture « en
     pièces » (caisse sur pivot de suspension, roues sur pivots, feux stop,
-    vraie vitre transparente du cabriolet) : voiture conduite (une seule,
-    partagée), décapotables. Joueurs distants : cabriolet de l'atelier.
+    vraie vitre transparente du cabriolet, HABITACLE : tapis, planche de
+    bord, compteurs allumés la nuit, volant, sièges, contre-portes — posé
+    SUR la caisse pleine, dont le dessus est à belt + 7 cm à cause du
+    biseau) : voiture conduite (UNE seule, `takeSharedRig`), décapotables.
+    Joueurs distants : cabriolet de l'atelier. TOUTES les voitures garées se
+    conduisent : parked.js `driveAnyParked` = UNE interaction posée 4×/s
+    sur la voiture garée la plus proche (index à 20 m) ; au volant
+    l'instance est rangée sous le sol dans ses deux finesses (copie de
+    référence de lodInstances + re-tri forcé), reposée là où l'on descend.
+    Phares : trafic roulant oui, voitures garées (parked.js et berlines du
+    trafic, maillages `|p`) non.
     Banc : rendre les 5 modèles dans une page vide du serveur Vite.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
@@ -350,12 +359,17 @@ npm start          # serveur de prod (sert client/dist)
     l'angle, lâcher redresse) ; en glisse les gaz rendent de l'élan, angle
     plafonné ~70°. Réglages par modèle (`SPECS` : maxSpeed, accel, grip,
     driftGrip, turn). Vélo'v : même module, Espace = frein, pas de glisse.
-    Klaxon = H (tactile : SAUT maintenu = frein à main, touché bref =
-    klaxon). Collisions : `moveCar` (controls.js) = 3 carrés le long de la
+    Klaxon = K, H = caméra poursuite ↔ INTÉRIEURE (comme les avions ;
+    bouton CAM en tactile ; SAUT maintenu = frein à main, touché bref =
+    klaxon). Vue intérieure `carSeatCam` : œil du conducteur (`carEye`),
+    la tête suit la voiture et son roulis et REGARDE DANS LA GLISSE
+    (cap − glisse × 0,85 en drift), se replace seule quand la glisse
+    retombe ; souris = tête (`lookYaw`), recentrée 1,2 s après. Collisions : `moveCar` (controls.js) = 3 carrés le long de la
     caisse, pas ≤ 35 cm, `impactCar` (rebond, frottement, rotation si
     décentré) ; le carré de la résolution VERTICALE est plus petit que la
     caisse (sinon un mur frôlé = sol → toit). Caméra de poursuite `chaseCam`
-    : tournée vers la trajectoire en glisse, recul et champ avec la
+    : tournée vers la trajectoire en glisse (cap − glisse : glisse > 0 =
+    la voiture part à DROITE de son nez), recul et champ avec la
     vitesse, secousse au choc, rabattue devant un mur. Décapotable / vélo :
     le regard suit le cap. `world/driveFx.js` : roues qui tournent et
     braquent, suspension (tangage / roulis), traces de pneus (UN

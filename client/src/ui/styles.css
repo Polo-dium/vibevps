@@ -555,7 +555,8 @@ button.ghost {
   touch-action: none; pointer-events: auto;
 }
 /* Changement de vue disponible dans TOUS les avions (RC, hélice, Mirage) */
-#touch-ui.plane-mode #tb-camera {
+#touch-ui.plane-mode #tb-camera,
+#touch-ui.car-mode #tb-camera {
   display: block; position: fixed; z-index: 23;
   left: 50%; top: calc(52px + env(safe-area-inset-top));
   transform: translateX(-50%); width: 58px; height: 46px;

@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
 import { detail } from '../render/detail.js';
-import { carGeometry, carSpec, makeCarMaterial } from './carModels.js';
+import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig } from './carModels.js';
 import { lodInstances } from '../render/instlod.js';
 
 // VOITURES GARÉES (ville OSM) : en créneau le long des rues qui ont un
 // trottoir, d'un côté sur les rues moyennes, des deux sur les larges. Jamais
 // dans un carrefour, sur un pont, dans l'eau ni sur une place. Modèles de
-// l'atelier commun (carModels.js : citadines, berlines, quelques fourgons et
-// coupés), teinte de carrosserie par instance. UN InstancedMesh par modèle et
+// l'atelier commun (carModels.js : citadines, berlines, quelques coupés), teinte de carrosserie par instance. UN InstancedMesh par modèle et
 // par finesse pour toute la ville, trié par distance (lodInstances) : version
 // allégée à moins de NEAR m, version lointaine jusqu'à SHOW m — 8 draw calls
 // au plus, quel que soit le nombre de voitures. Placement déterministe (hash).
@@ -16,7 +15,7 @@ import { lodInstances } from '../render/instlod.js';
 const NEAR = 110;
 const SHOW = 230;
 // modèle tiré au hash : surtout des citadines, comme dans les rues de Lyon
-const MIX = ['citadine', 'citadine', 'berline', 'citadine', 'berline', 'fourgon', 'citadine', 'coupe', 'berline', 'citadine'];
+const MIX = ['citadine', 'citadine', 'berline', 'citadine', 'berline', 'citadine', 'citadine', 'coupe', 'berline', 'citadine'];
 
 const PAINTS = [0xf2f2ef, 0xf2f2ef, 0x1d1f22, 0x7d8288, 0xb9bdc1, 0x23344f, 0x8e1f1c, 0xcfc3a5, 0x3e4f3c, 0x5a2f4a];
 
@@ -80,7 +79,13 @@ export function createParkedCars(ctx, roads) {
     return false;
   };
   const lists = new Map();
-  const placed = (ctx.parkedCars = []); // (lu par les contrôles de concordance des voies)
+  const placed = (ctx.parkedCars = []); // (lu aussi par les contrôles de concordance des voies)
+  const carBox = (c) => {
+    const S = carSpec(c.type), hl = S.L / 2 + 0.07, hw = S.W / 2;
+    const ex = Math.abs(Math.sin(c.yaw)) * hl + Math.abs(Math.cos(c.yaw)) * hw;
+    const ez = Math.abs(Math.cos(c.yaw)) * hl + Math.abs(Math.sin(c.yaw)) * hw;
+    return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + 1.35, car: true };
+  };
   let total = 0, ri = 0;
   for (const r of roads) {
     ri++;
@@ -108,12 +113,10 @@ export function createParkedCars(ctx, roads) {
           const type = MIX[(hh >>> 20) % MIX.length];
           if (!lists.has(type)) lists.set(type, []);
           lists.get(type).push([x, y, z, yaw, PAINTS[(hh >>> 12) % PAINTS.length]]);
-          placed.push({ x, z, yaw, type, ri });
-          // solide : boîte englobante de la voiture tournée
-          const S = carSpec(type), hl = S.L / 2 + 0.07, hw = S.W / 2;
-          const ex = Math.abs(Math.sin(yaw)) * hl + Math.abs(Math.cos(yaw)) * hw;
-          const ez = Math.abs(Math.cos(yaw)) * hl + Math.abs(Math.sin(yaw)) * hw;
-          ctx.colliders.push({ minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, minY: y, maxY: y + 1.35, car: true });
+          const pc = { x, y, z, yaw, type, ri, i: lists.get(type).length - 1, paint: PAINTS[(hh >>> 12) % PAINTS.length] };
+          pc.box = carBox(pc); // solide : boîte englobante de la voiture tournée
+          ctx.colliders.push(pc.box);
+          placed.push(pc);
           total++;
         }
       }
@@ -122,7 +125,9 @@ export function createParkedCars(ctx, roads) {
   const mat = makeCarMaterial({ lights: 'off' }); // garées : phares éteints
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const lods = new Map(); // modèle → [entrée lodInstances finesse 1, finesse 2]
   for (const [type, list] of lists) {
+    lods.set(type, []);
     for (const lod of [1, 2]) {
       const im = new THREE.InstancedMesh(carGeometry(type, lod), mat, list.length);
       list.forEach(([x, y, z, yaw, paint], i) => {
@@ -135,11 +140,109 @@ export function createParkedCars(ctx, roads) {
       im.receiveShadow = lod === 1;
       im.userData.noShadow = lod !== 1;
       ctx.scene.add(im);
-      lodInstances(im, lod === 1 ? { maxD: NEAR } : { minD: NEAR, maxD: SHOW });
+      lods.get(type).push(lodInstances(im, lod === 1 ? { maxD: NEAR } : { minD: NEAR, maxD: SHOW }));
     }
   }
   console.log(`🚗 Voitures garées : ${total}`);
+  driveAnyParked(ctx, placed, lods, carBox);
   return { total };
+}
+
+// TOUTES LES VOITURES GARÉES SE CONDUISENT : UNE seule interaction qui se
+// pose 4×/s sur la voiture garée la plus proche du joueur à pied (index à
+// 20 m) — pas 1 200 entrées dans ctx.interactables. Au volant, l'instance est
+// rangée sous le sol dans ses deux finesses (copie de référence de
+// lodInstances, re-tri forcé) et la voiture en pièces partagée prend le
+// relais ; à la descente, la MÊME instance est reposée là où l'on s'arrête.
+function driveAnyParked(ctx, placed, lods, carBox) {
+  const CELL = 20, grid = new Map(), gk = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
+  const file = (c) => { const k = gk(c.x, c.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); };
+  const unfile = (c) => { const a = grid.get(gk(c.x, c.z)); const j = a?.indexOf(c) ?? -1; if (j >= 0) a.splice(j, 1); };
+  placed.forEach(file);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+  // réécrit la matrice de référence d'une voiture (les deux finesses)
+  function setRef(c, x, y, z, yaw) {
+    m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one);
+    for (const e of lods.get(c.type)) {
+      if (e.mats) {
+        m4.toArray(e.mats, c.i * 16);
+        e.xs[c.i] = x; e.zs[c.i] = z;
+      } else {
+        e.im.setMatrixAt(c.i, m4); // pas encore triée : la copie se fera dessus
+      }
+      e.px = Infinity; // re-tri au prochain passage
+    }
+  }
+  const NAME = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé' };
+  let near = null, cur = null, car = null;
+  const anchor = { position: new THREE.Vector3() };
+  const gate = {
+    x: 1e9, z: 1e9, r: 3.1, label: '',
+    action: () => (cur ? park(true) : take()),
+  };
+  ctx.interactables.push(gate);
+
+  function take() {
+    if (!near || ctx.isDriving?.()) return;
+    cur = near;
+    unfile(cur);
+    ctx.colliders.remove?.(cur.box);
+    setRef(cur, 0, -60, 0, 0);
+    const S = carSpec(cur.type);
+    car = {
+      heading: cur.yaw, speed: 0, thirdPerson: true, kind: cur.type,
+      maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
+      halfL: S.L / 2 + 0.07, halfW: S.W / 2, eye: carEye(cur.type),
+      rig: takeSharedRig(ctx.scene, cur.type, cur.paint),
+    };
+    car.rig.group.position.set(cur.x, cur.y, cur.z);
+    car.rig.group.rotation.y = cur.yaw;
+    anchor.position.set(cur.x, cur.y, cur.z);
+    gate.label = 'E — Couper le moteur et sortir';
+    ctx.startDrive?.(car, anchor);
+    ctx.notify?.(`🚗 ${NAME[cur.type] ?? 'la voiture'} — Z/S gaz-frein, Q/D volant, ESPACE frein à main, H caméra, K klaxon.`);
+  }
+  function park(byPlayer) {
+    const p = ctx.playerPos?.();
+    if (p) { cur.x = p.x; cur.y = p.y; cur.z = p.z; }
+    cur.yaw = car.heading;
+    ctx.scene.remove(car.rig.group);
+    setRef(cur, cur.x, cur.y, cur.z, cur.yaw);
+    cur.box = carBox(cur);
+    ctx.colliders.push(cur.box);
+    file(cur);
+    if (byPlayer) ctx.stopDrive?.(car, anchor);
+    cur = null; car = null;
+  }
+  ctx.abortRides?.push(() => { if (cur) park(false); });
+
+  let timer = 0;
+  ctx.updatables.push((dt) => {
+    const p = ctx.playerPos?.();
+    if (!p) return;
+    if (cur) { // au volant : l'interaction suit la voiture
+      anchor.position.set(p.x, p.y, p.z);
+      gate.x = p.x; gate.z = p.z;
+      return;
+    }
+    timer -= dt;
+    if (timer > 0) return;
+    timer = 0.25;
+    near = null;
+    if (!ctx.isDriving?.()) {
+      let best = 9;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        for (const c of grid.get(gk(p.x + i * CELL, p.z + j * CELL)) ?? []) {
+          const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2;
+          if (d < best && Math.abs(c.y - p.y) < 2) { best = d; near = c; }
+        }
+      }
+    }
+    if (near) {
+      gate.x = near.x; gate.z = near.z;
+      gate.label = `E — Prendre ${NAME[near.type] ?? 'la voiture'}`;
+    } else { gate.x = 1e9; gate.z = 1e9; }
+  });
 }
 
 // Bellecour (place tournée) : pas de stationnement sur la place elle-même
