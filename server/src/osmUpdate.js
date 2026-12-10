@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { rescaleOsm } from '../../shared/osmScale.js';
+import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 
 // MISE À JOUR AUTOMATIQUE DE LA CARTE OSM
 //
@@ -14,6 +16,17 @@ const DEFAULT_URL = 'https://raw.githubusercontent.com/Polo-dium/vibevps/osm-dat
 const EVERY_MS = 6 * 60 * 60 * 1000;
 
 export function startOsmAutoUpdate(target) {
+  // la carte locale aussi, dès le démarrage (VPS encore à l'ancienne échelle)
+  try {
+    if (fs.existsSync(target)) {
+      const d = JSON.parse(fs.readFileSync(target, 'utf8'));
+      if (rescaleOsm(d, MAP_SCALE, MAP_HSCALE)) {
+        fs.writeFileSync(`${target}.tmp`, JSON.stringify(d));
+        fs.renameSync(`${target}.tmp`, target);
+        console.log(`Carte OSM locale remise à l'échelle ${MAP_SCALE}.`);
+      }
+    }
+  } catch (err) { console.warn(`Remise à l'échelle de la carte locale ignorée : ${err.message}`); }
   if (process.env.OSM_AUTO_UPDATE === '0') return;
   const url = process.env.OSM_DATA_URL || DEFAULT_URL;
   const run = async () => {
@@ -26,10 +39,13 @@ export function startOsmAutoUpdate(target) {
       if (!Array.isArray(data.buildings) || data.buildings.length < 1000 || !Array.isArray(data.roads)) {
         throw new Error('fichier incomplet');
       }
+      // carte publiée à une autre échelle que celle du jeu : remise à
+      // l'échelle avant écriture (shared/osmScale.js)
+      const out = rescaleOsm(data, MAP_SCALE, MAP_HSCALE) ? JSON.stringify(data) : text;
       const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
-      if (current === text) return;
+      if (current === out) return;
       const tmp = `${target}.tmp`;
-      fs.writeFileSync(tmp, text);
+      fs.writeFileSync(tmp, out);
       fs.renameSync(tmp, target); // atomique : jamais de fichier à moitié écrit servi
       console.log(`Carte OSM mise à jour depuis GitHub (${data.buildings.length} bâtiments).`);
     } catch (err) {

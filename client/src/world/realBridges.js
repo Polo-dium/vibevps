@@ -1,6 +1,7 @@
 import { buildStoneBridge } from './bridge.js';
 import { WATER_Y, BED_Y } from './city.js';
 import { edgeDist, insidePoly } from './passerelles.js';
+import { MAP, roadWidthOf } from './mapScale.js';
 
 // LES VRAIS PONTS (ville OSM). Les rues OSM qui franchissent la Saône et le
 // Rhône n'étaient que des rubans d'asphalte posés sur l'eau (on passait au
@@ -18,7 +19,8 @@ import { edgeDist, insidePoly } from './passerelles.js';
 //   - les passerelles piétonnes partent vers world/passerelles.js.
 
 const OVER = 6;          // le pont mord sur chaque quai
-const MIN_WATER = 10;    // franchissement minimal (m jeu)
+const MIN_WATER = 10;    // franchissement minimal (m)
+const MAXLEN = 320;      // longueur maxi d'un tronçon (× MAP.k)
 
 function key(n) {
   return String(n ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -34,7 +36,7 @@ function spansOf(p, w, meta, mask, polys) {
     const ax0 = p[i0 * 2], az0 = p[i0 * 2 + 1], bx = p[i1 * 2], bz = p[i1 * 2 + 1];
     i0 = -1;
     const len = Math.hypot(bx - ax0, bz - az0);
-    if (len < MIN_WATER || len > 320) return;
+    if (len < MIN_WATER || len > MAXLEN * MAP.k) return;
     const ax = (bx - ax0) / len, az = (bz - az0) / len;
     // milieu de l'eau le long de l'axe : bords exacts sur les polygones
     const mx = (ax0 + bx) / 2, mz = (az0 + bz) / 2;
@@ -44,7 +46,7 @@ function spansOf(p, w, meta, mask, polys) {
     const water = e1 + e2;
     // une rue de quai qui longe le fleuve n'est pas un pont : le
     // franchissement doit tenir dans le tronçon
-    if (water < MIN_WATER || water > len + 12) return;
+    if (water < MIN_WATER || water > len + 12 * MAP.k) return;
     out.push({
       cx: mx + (ax * (e1 - e2)) / 2, cz: mz + (az * (e1 - e2)) / 2,
       ax, az, half: water / 2, w, ...meta,
@@ -67,14 +69,14 @@ function merge(spans) {
     // une voie piétonne marquée pont ET franchie par une passerelle : la
     // passerelle l'emporte (même endroit, même axe)
     const foot = out.find((t) => t.kind === 'foot' && s.kind === 'road' && s.w <= 4.5 &&
-      Math.abs(t.ax * s.ax + t.az * s.az) > 0.94 && Math.hypot(t.cx - s.cx, t.cz - s.cz) < 12);
+      Math.abs(t.ax * s.ax + t.az * s.az) > 0.94 && Math.hypot(t.cx - s.cx, t.cz - s.cz) < 12 * MAP.k);
     if (foot) continue;
     const o = out.find((t) => t.kind === s.kind &&
       Math.abs(t.ax * s.ax + t.az * s.az) > 0.94 &&
-      Math.hypot(t.cx - s.cx, t.cz - s.cz) < 18);
-    if (!o) { out.push({ ...s, wide: s.w / 2 }); continue; }
+      Math.hypot(t.cx - s.cx, t.cz - s.cz) < 18 * MAP.k);
+    if (!o) { out.push({ ...s, wide: roadWidthOf(s.w) / 2 }); continue; }
     const d = Math.abs(-(s.cx - o.cx) * o.az + (s.cz - o.cz) * o.ax); // écart en travers
-    o.wide = Math.max(o.wide, d / 2 + Math.max(o.w, s.w) / 2);
+    o.wide = Math.max(o.wide, d / 2 + roadWidthOf(Math.max(o.w, s.w)) / 2);
     o.cx = (o.cx + s.cx) / 2; o.cz = (o.cz + s.cz) / 2;
     o.half = Math.max(o.half, s.half);
     o.n = o.n ?? s.n; o.s = o.s ?? s.s;
@@ -172,8 +174,8 @@ export function collectBridgeSpans(ctx, data) {
   const roadSpans = merged.filter((s) => s.kind === 'road');
   return merged.filter((s) => s.kind !== 'foot' || !roadSpans.some((r) =>
     Math.abs(r.ax * s.ax + r.az * s.az) > 0.9 &&
-    Math.abs(-(s.cx - r.cx) * r.az + (s.cz - r.cz) * r.ax) < r.wide + 8 &&
-    Math.abs((s.cx - r.cx) * r.ax + (s.cz - r.cz) * r.az) < r.half + 10));
+    Math.abs(-(s.cx - r.cx) * r.az + (s.cz - r.cz) * r.ax) < r.wide + 8 * MAP.k &&
+    Math.abs((s.cx - r.cx) * r.ax + (s.cz - r.cz) * r.az) < r.half + 10 * MAP.k));
 }
 
 // Ponts routiers : pierre en dos d'âne + chaussée praticable
@@ -200,7 +202,7 @@ export function buildRealBridges(ctx, spans) {
   for (const s of roads) {
     fitToWater(ctx.waterMask, s);
     const L2 = s.half + OVER;
-    const halfW = Math.max(4.75, s.wide + 1.6);
+    const halfW = Math.max(4.75 * MAP.road, s.wide + 1.6 * MAP.k); // chaussée + trottoirs
     const hump = Math.min(1.6, Math.max(0.6, 0.4 + s.half * 0.024));
     const base = Math.max(ground(s.cx - s.ax * L2, s.cz - s.az * L2), ground(s.cx + s.ax * L2, s.cz + s.az * L2)) + 0.04;
     const top = base;
@@ -269,7 +271,7 @@ export function buildRealBridges(ctx, spans) {
 function fitToWater(mask, s) {
   const reach = (sign) => {
     let u = 0, lastWater = 0;
-    for (; u <= s.half + 25; u += 1) {
+    for (; u <= s.half + 25 * MAP.k; u += 1) {
       if (mask.isWater(s.cx + s.ax * sign * u, s.cz + s.az * sign * u)) lastWater = u;
       else if (u - lastWater > 6 && u > s.half - 4) break;
     }

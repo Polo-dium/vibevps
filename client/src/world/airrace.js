@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAP } from './mapScale.js';
 
 // Le Grand Prix du CIEL ✈️ : course chrono à anneaux GÉANTS au-dessus de
 // Lyon, réservée aux pilotes. Pas de touche à presser : on lance le chrono
@@ -15,23 +16,24 @@ function buildCourse(ctx) {
   const pts = [];
   const add = (x, z, alt) => pts.push([x, g(x, z) + alt, z]);
 
-  add(ap.x, ap.z - 110, 55); // montée dans l'axe de la piste
+  const K = MAP.k, KH = MAP.kh;
+  add(ap.x, ap.z - 110 * K, 55); // montée dans l'axe de la piste
   const crayon = poi('crayon');
-  if (crayon) add(crayon.x, crayon.z, 125); // au ras de la pointe du Crayon
+  if (crayon) add(crayon.x, crayon.z, 125 * KH); // au ras de la pointe du Crayon
   const roue = poi('roue');
   if (roue) add(roue.x, roue.z, 55); // rase-mottes sur la Grande Roue
   const basilique = poi('basilique');
-  if (basilique) add(basilique.x, basilique.z, 85); // par-dessus Fourvière
+  if (basilique) add(basilique.x, basilique.z, 85 * KH); // par-dessus Fourvière
   // Grand virage sud au-dessus du fleuve, si les fleuves existent
   const bands = ctx.waterBands ?? [];
   if (bands.length) {
     const b = bands[bands.length - 1];
-    const z = Math.min(380, b.zMax ?? 300);
+    const z = Math.min(380 * K, b.zMax ?? 300 * K);
     add(b.cx ? b.cx(z) : 0, z, 70);
   }
-  add(ap.x - 80, ap.z + 170, 80); // retour plein est
-  add(ap.x, ap.z + 70, 32); // longue finale dans l'axe
-  add(ap.x, ap.z - 30, 22); // ligne d'arrivée au-dessus de la piste
+  add(ap.x - 80 * K, ap.z + 170 * K, 80); // retour plein est
+  add(ap.x, ap.z + 70 * K, 32); // longue finale dans l'axe
+  add(ap.x, ap.z - 30 * K, 22); // ligne d'arrivée au-dessus de la piste
   return pts;
 }
 

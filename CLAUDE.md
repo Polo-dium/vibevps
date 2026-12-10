@@ -28,6 +28,32 @@ npm run build      # compile le client dans client/dist
 npm start          # serveur de prod (sert client/dist)
 ```
 
+## Échelle de la carte — IMPORTANT (10/12/2026, demande de Polo)
+
+- La ville est à l'ÉCHELLE RÉELLE (1 unité = 1 m, hauteurs réelles) :
+  `MAP_SCALE` / `MAP_HSCALE` = 1 dans `shared/quartiers.js`. Le fichier
+  lyon-osm.json reste GÉNÉRÉ à 0,5 / 0,6 (réglages éprouvés de
+  fetch-osm.mjs) et porte `scale` / `hScale` ; `shared/osmScale.js`
+  `rescaleOsm` le remet à l'échelle au chargement (client), au démarrage et
+  à chaque mise à jour (serveur, osmUpdate.js) — `tools/rescale-osm.mjs` fait
+  pareil sur un fichier. Migration unique des tags en base (db.js, table
+  `meta`, `map_scale`) : x, z × 2, y × 5/3, quartier recalculé.
+- Client : `world/mapScale.js` — `MAP.k` (sol) et `MAP.kh` (hauteurs) par
+  rapport aux anciens réglages (0,5 / 0,6), posés par `buildRealCity`. Toute
+  grandeur DE CARTE réglée à l'époque (emprise, distance entre lieux,
+  tolérance de détection, gabarit de place, position codée en dur près de
+  Bellecour) se multiplie par `MAP.k` / `MAP.kh` ; les OBJETS RÉELS
+  (voitures, gens, arbres, mobilier, armes) ne changent jamais de taille.
+  `road.w` reste une CLASSE (3 / 4,5 / 5,5 / 7 / 8) : largeur physique =
+  `roadWidthOf(w)` (× `MAP.road` = 1,5 à 1:1), puis ajustée aux façades
+  (roadfit.js). `scaledSpot(o)` : repère codé en dur mis à l'échelle une
+  fois. Monuments dessinés pour l'ancienne carte : `new Kit(…, { k, kh })`
+  (monuments.js, repère réduit puis agrandi) ou `scaledCtx(ctx, x, y, z, k,
+  kh)` (utils.js : maillages, colliders, interactions, POI, playerPos —
+  basilique). Théâtre ×1,5, rues de quartier stationnées et circulées à 1:1.
+  Bancs : `dump.mjs` (positions des POI à comparer entre échelles),
+  `scale-shots.mjs` (captures + compteurs), `bridges.mjs`.
+
 ## Architecture
 
 - `client/` — Three.js 0.172 + Vite, **zéro asset externe** : géométrie en

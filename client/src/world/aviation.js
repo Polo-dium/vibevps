@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
+import { MAP } from './mapScale.js';
 
 // L'aviation lyonnaise ✈️
 // - L'avion-banderole qui tourne au-dessus de la ville, calé sur Date.now()
@@ -308,8 +309,8 @@ export function buildBannerPlane(ctx) {
 export function buildAirport(ctx) {
   const bound = ctx.worldBound ?? 140;
   const big = bound > 600;
-  const ax = big ? bound - 280 : 132; // bien à l'EST de la ville
-  const az = big ? 280 : 60;
+  const ax = big ? bound - 280 * MAP.k : 132; // bien à l'EST de la ville
+  const az = big ? 280 * MAP.k : 60;
   const L = big ? 230 : 130; // longueur de piste (nord-sud)
 
   ctx.pois?.push({ id: 'aeroport', nom: "Aérodrome de l'Est", emoji: '✈️', x: ax, z: az });

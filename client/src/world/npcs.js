@@ -4,6 +4,7 @@ import { SAONE, RHONE } from './layout.js';
 import { buildHuman } from './human.js';
 import { CROWD, upgradeInPlace } from './avatars.js';
 import { rainAmount } from './weather.js';
+import { MAP } from './mapScale.js';
 
 // Parapluie de gone : un manche + une calotte colorée, sorti dès que
 // l'averse partagée (weather.js) se lève — la ville réagit à la météo.
@@ -103,11 +104,11 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
 
   function freeSpot() {
     for (let i = 0; i < 60; i++) {
-      const x = (Math.random() - 0.5) * 220;
-      const z = (Math.random() - 0.5) * 220;
+      const x = (Math.random() - 0.5) * 220 * MAP.k;
+      const z = (Math.random() - 0.5) * 220 * MAP.k;
       if (!blocked(x, z)) return [x, z];
     }
-    return [0, 40];
+    return [0, 40 * MAP.k];
   }
 
   for (let i = 0; i < NPC_COUNT; i++) {

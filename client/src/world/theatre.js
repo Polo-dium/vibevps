@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeRand } from './layout.js';
+import { MAP } from './mapScale.js';
 
 // LE GRAND THÉÂTRE GALLO-ROMAIN DE FOURVIÈRE (Lugdunum, 15 av. J.-C.), à sa
 // vraie place sur la colline : cavea en hémicycle de gradins de pierre,
@@ -31,6 +32,7 @@ export function theatreCenter(scale = 0.5) {
 // à la pente et à raccorder l'esplanade au terrain alentour.
 export function planTheatre(base, scale = 0.5) {
   const { x: cx, z: cz } = theatreCenter(scale);
+  const KT = MAP.k > 1 ? 1.5 : 1; // ville à 1:1 : théâtre ×1,5 (~53 m de rayon, comme le vrai)
   // L'axe suit la pente : la scène en contrebas (vers la ville), les
   // gradins adossés à la colline
   const e = 2;
@@ -44,15 +46,15 @@ export function planTheatre(base, scale = 0.5) {
     cx, cz, fx, fz, sx, sz,
     // Orchestre creusé de 4 m sous le terrain naturel
     y0: base(cx, cz) - 4,
-    R0: 9.5, // rayon de l'orchestre
-    N: 28, // rangs de gradins
+    R0: 9.5 * KT, // rayon de l'orchestre
+    N: Math.round(28 * KT), // rangs de gradins
     depth: 0.92, // profondeur d'un rang
     rise: 0.42, // hauteur d'un rang (une marche franchissable)
     A_END: 1.2, // les gradins s'arrêtent un peu au-delà du diamètre
-    A_STAGE: 9, // fond de la scène (pulpitum)
-    BW: 13, // demi-largeur de la scène
-    A_T: 14, // fond de l'esplanade derrière la scène
-    RAMP: 10, // longueur des rampes qui rejoignent le terrain
+    A_STAGE: 9 * KT, // fond de la scène (pulpitum)
+    BW: 13 * KT, // demi-largeur de la scène
+    A_T: 14 * KT, // fond de l'esplanade derrière la scène
+    RAMP: 10 * KT, // longueur des rampes qui rejoignent le terrain
   };
   P.R = P.R0 + P.N * P.depth;
   P.top = P.y0 + 0.5 + (P.N - 1) * P.rise; // dernier rang

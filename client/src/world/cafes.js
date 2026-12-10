@@ -4,6 +4,7 @@ import { makePocket } from './traboules.js';
 import { buildHuman } from './human.js';
 import { CROWD, swapForAvatar } from './avatars.js';
 import { makeGlowSprite, makeTextTexture } from './utils.js';
+import { MAP } from './mapScale.js';
 
 // L'INTÉRIEUR DES CAFÉS (ville OSM) : une poignée de devantures « café » /
 // « bouchon » de la ville s'ouvrent (E sur le pas de porte) sur une même
@@ -180,13 +181,13 @@ function buildSalle(ctx) {
 export function buildCafes(ctx, spots) {
   if (!spots?.length) return 0;
   // une poignée de portes, réparties (les plus proches des grands lieux)
-  const anchors = [[0, 0], [125, -545], [-175, -270], [60, -400], [40, -800]];
+  const anchors = [[0, 0], [125, -545], [-175, -270], [60, -400], [40, -800]].map(([x, z]) => [x * MAP.k, z * MAP.k]);
   const doors = [];
   for (const [ax, az] of anchors) {
     let best = null;
     for (const s of spots) {
       const d = Math.hypot(s.x - ax, s.z - az);
-      if (d < 160 && (!best || d < best.d) && doors.every((o) => Math.hypot(o.x - s.x, o.z - s.z) > 40)) best = { ...s, d };
+      if (d < 160 * MAP.k && (!best || d < best.d) && doors.every((o) => Math.hypot(o.x - s.x, o.z - s.z) > 40 * MAP.k)) best = { ...s, d };
     }
     if (best) doors.push(best);
   }

@@ -5,6 +5,7 @@ import { riverCx, makeRand } from './layout.js';
 import { edgeDist, insidePoly } from './passerelles.js';
 import { buildHuman } from './human.js';
 import { CROWD, swapForAvatar } from './avatars.js';
+import { MAP } from './mapScale.js';
 
 // LES MARCHÉS (ville OSM) : le marché du quai Saint-Antoine, le long de la
 // Saône face à Saint-Jean, et celui du boulevard de la Croix-Rousse. Étals
@@ -30,7 +31,7 @@ function quaiSaintAntoine(ctx, data) {
   const saone = [...data.water].sort((a, b) => a.minX - b.minX)[0];
   if (!saone?.cx || !polys?.length) return [];
   const out = [];
-  for (let z = -296; z < -232; z += SW + 0.8) {
+  for (let z = -296 * MAP.k; z < -232 * MAP.k; z += SW + 0.8) {
     const cx = riverCx(saone, z);
     if (!polys.some((r) => insidePoly(r, cx, z))) continue;
     const e = edgeDist(polys, cx, z, 1, 0);
@@ -46,10 +47,10 @@ function quaiSaintAntoine(ctx, data) {
 function boulevardCroixRousse(ctx, data) {
   const out = [];
   for (const r of data.roads) {
-    if (r.w < 7) continue;
+    if (r.w < 7) continue; // (classe de voie)
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x1 = r.p[i], z1 = r.p[i + 1], x2 = r.p[i + 2], z2 = r.p[i + 3];
-      if (z1 < -965 || z1 > -885 || x1 < -190 || x1 > 230) continue;
+      if (z1 < -965 * MAP.k || z1 > -885 * MAP.k || x1 < -190 * MAP.k || x1 > 230 * MAP.k) continue;
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 2 || Math.abs(x2 - x1) < Math.abs(z2 - z1) * 2) continue; // tronçons est-ouest
       const ax = (x2 - x1) / len, az = (z2 - z1) / len;

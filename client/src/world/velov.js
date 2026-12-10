@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MAP } from './mapScale.js';
 
 // Vélo'v 🚲 : les vélos rouges en libre-service, comme les vrais. Des
 // stations aux points connus de la ville, chaque vélo s'emprunte (E), se
@@ -126,8 +127,8 @@ export function buildVelovStations(ctx) {
   if (ficelle) spots.push([ficelle.x + 10, ficelle.z + 12]);
   const aero = ctx.airport;
   if (aero) spots.push([aero.x - 40, aero.z - 60]);
-  if (!spots.length) spots.push([24, 30]);
-  spots.push([-18, 34]); // et toujours une station à Bellecour, côté sud
+  if (!spots.length) spots.push([24 * MAP.k, 30 * MAP.k]);
+  spots.push([-18 * MAP.k, 34 * MAP.k]); // et toujours une station à Bellecour, côté sud
 
   const borneMat = new THREE.MeshLambertMaterial({ color: 0x8a2430 });
   for (const [sx, sz] of spots) {

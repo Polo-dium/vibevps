@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
 import { buildHuman } from './human.js';
 import { CROWD, swapForAvatar } from './avatars.js';
+import { MAP } from './mapScale.js';
 
 // Le Bouchon des Gones 🍷 : une guinguette de quai au pied du Vieux Lyon —
 // nappes vichy, PNJ à l'apéro, lanternes chaudes, et un patron qui cause
@@ -38,7 +39,7 @@ export function buildBouchon(ctx, { notify, speak } = {}) {
   const saone = bands.length ? bands[0] : null;
   let bx, bz, faceEast;
   if (saone) {
-    bz = -55;
+    bz = -55 * MAP.k;
     const bank = (saone.cx ? saone.cx(bz) : 0) - (saone.w ?? 50) / 2;
     bx = bank - 4.5; // au bord de la promenade, côté terre
     faceEast = true; // le fleuve est à l'est (+x)

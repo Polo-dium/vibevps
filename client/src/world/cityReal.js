@@ -43,7 +43,9 @@ import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
-import { fitRoadsToFacades, roadHalf } from './roadfit.js';
+import { scaledCtx } from './utils.js';
+import { fitRoadsToFacades, roadHalf, sidewalkDefault } from './roadfit.js';
+import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -92,7 +94,7 @@ function nearRiver(bands, x, z, margin = 0) {
     // Sans cette borne, le tracé clampé se prolonge en « fleuve fantôme »
     // (bande vide de bâtiments à travers la Croix-Rousse, au nord du vrai
     // bout de la Saône).
-    if (b.zMin != null && (z < b.zMin - 30 || z > b.zMax + 30)) continue;
+    if (b.zMin != null && (z < b.zMin - 30 * MAP.k || z > b.zMax + 30 * MAP.k)) continue;
     if (Math.abs(x - riverCx(b, z)) < riverHalf(b) + margin) return true;
   }
   return false;
@@ -316,7 +318,8 @@ function detectRivers(data, bound) {
 // qu'on relie en chaînes = fleuves. Même format de sortie que detectRivers.
 function riversFromPolys(polys, bound) {
   if (!Array.isArray(polys) || !polys.length) return [];
-  const ZB = 24; // tranches fines : virages serrés mieux suivis
+  const K = MAP.k;
+  const ZB = 24 * K; // tranches fines : virages serrés mieux suivis
   const nz = Math.max(1, Math.ceil((2 * bound) / ZB));
   const active = [], done = [];
   for (let s = 0; s < nz; s++) {
@@ -337,17 +340,17 @@ function riversFromPolys(polys, bound) {
       }
       xs.sort((p, q) => p - q);
       for (let i = 0; i + 1 < xs.length; i += 2) {
-        if (xs[i + 1] - xs[i] >= 6) ivs.push([xs[i], xs[i + 1]]);
+        if (xs[i + 1] - xs[i] >= 6 * K) ivs.push([xs[i], xs[i + 1]]);
       }
     }
     ivs.sort((p, q) => p[0] - q[0]);
     const merged = [];
     for (const iv of ivs) {
       const last = merged[merged.length - 1];
-      if (last && iv[0] <= last[1] + 20) last[1] = Math.max(last[1], iv[1]);
+      if (last && iv[0] <= last[1] + 20 * K) last[1] = Math.max(last[1], iv[1]);
       else merged.push([iv[0], iv[1]]);
     }
-    const cur = merged.filter((m) => m[1] - m[0] >= 14)
+    const cur = merged.filter((m) => m[1] - m[0] >= 14 * K)
       .map((m) => ({ x: (m[0] + m[1]) / 2, w: m[1] - m[0], lo: m[0], hi: m[1] }));
     // Chaînage nord→sud par PROXIMITÉ D'INTERVALLES : un fleuve continu se
     // recouvre (ou presque) d'une tranche à l'autre, même dans un virage très
@@ -363,8 +366,8 @@ function riversFromPolys(polys, bound) {
         const iv = cur[k];
         const gapX = Math.max(iv.lo - c.hi, c.lo - iv.hi, 0); // 0 = chevauchement
         const d = Math.abs(iv.x - pred);
-        if (gapX < 70) cand.push({ ci, k, score: 10000 - gapX });
-        else if (d < 150) cand.push({ ci, k, score: 150 - d });
+        if (gapX < 70 * K) cand.push({ ci, k, score: 10000 - gapX });
+        else if (d < 150 * K) cand.push({ ci, k, score: 150 * K - d });
       }
     }
     cand.sort((a, b) => b.score - a.score);
@@ -461,13 +464,14 @@ function reinforceRiverWater(mask, bands, rhone, zConf, bound) {
     paint((z) => riverCx(band, z), riverHalf(band) + 1.5, z0, z1);
   }
 
-  const zStart = Math.max(-bound, zConf - 24);
-  const zEnd = bound + 120;
+  const K = MAP.k;
+  const zStart = Math.max(-bound, zConf - 24 * K);
+  const zEnd = bound + 120 * K;
   const anchorZ = Math.min(zStart, rhone.zMax ?? zStart);
   const anchorX = riverCx(rhone, anchorZ);
-  const beforeX = riverCx(rhone, anchorZ - 80);
-  const slope = THREE.MathUtils.clamp((anchorX - beforeX) / 80, -0.35, 0.35);
-  const half = Math.max(30, riverHalf(rhone));
+  const beforeX = riverCx(rhone, anchorZ - 80 * K);
+  const slope = THREE.MathUtils.clamp((anchorX - beforeX) / (80 * K), -0.35, 0.35);
+  const half = Math.max(30 * K, riverHalf(rhone));
   const continuation = {
     zStart, zEnd, half,
     cx: (z) => anchorX + slope * (z - anchorZ),
@@ -883,11 +887,11 @@ function buildBasilica(ctx, bx, bz, by) {
 function buildParcRosaire(ctx, x0, z0, x1, z1) {
   // Ruban continu de 3,5 m qui ÉPOUSE la pente (un sommet tous les ~1,5 m)
   // au lieu de dalles plates posées en escalier sur le flanc
-  const N = 140;
+  const N = Math.round(140 * MAP.k);
   const pts = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N;
-    pts.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t + Math.sin(t * Math.PI * 3) * 26]); // lacets
+    pts.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t + Math.sin(t * Math.PI * 3) * 26 * MAP.k]); // lacets
   }
   const pos = [], idx = [];
   for (let i = 0; i <= N; i++) {
@@ -916,6 +920,9 @@ function buildParcRosaire(ctx, x0, z0, x1, z1) {
 }
 
 export function buildRealCity(ctx, data) {
+  setMapScale(data.scale ?? 0.5, data.hScale ?? 0.6);
+  const K = MAP.k, KH = MAP.kh; // grandeurs de carte réglées à l'échelle 0,5 / 0,6
+  ctx.map = MAP;
   const bound = data.bound;
   ctx.worldBound = bound;
   ctx.waterBands = data.water;
@@ -931,7 +938,7 @@ export function buildRealCity(ctx, data) {
   // couloirs vides plus larges qu'une avenue qui traversent la carte → ce sont
   // la Saône (ouest) et le Rhône (est). On les colle sur ces couloirs, à toute
   // profondeur, courbes comprises. (Voir detectRivers.)
-  const HALF_CAP = 82;
+  const HALF_CAP = 82 * K;
   // Priorité à la VRAIE forme d'eau OSM si le JSON la fournit (data.waterPolys),
   // sinon repli sur la détection par couloirs entre bâtiments.
   const polyRivers = riversFromPolys(data.waterPolys, bound);
@@ -950,7 +957,7 @@ export function buildRealCity(ctx, data) {
     });
     band.cx = makeCenterline(pts);
     const ws = src.map((p) => p[2]).sort((a, b) => a - b);
-    band.w = Math.min(Math.max(ws[ws.length >> 1] - 14, 24), HALF_CAP * 2);
+    band.w = Math.min(Math.max(ws[ws.length >> 1] - 14 * K, 24 * K), HALF_CAP * 2);
     let lo = Infinity, hi = -Infinity;
     for (const [, x] of pts) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
     band.minX = lo - band.w / 2;
@@ -984,25 +991,25 @@ export function buildRealCity(ctx, data) {
 
   // Confluence (les deux régimes) : la Presqu'île finit en pointe entre les
   // deux fleuves, qui fusionnent au sud en un seul fleuve.
-  const zConf = full ? (data.confluenceZ ?? bound - 90) : bound - 70;
+  const zConf = full ? (data.confluenceZ ?? bound - 90 * K) : bound - 70;
   const CONF = {
     xL: west.minX, xR: east.maxX,
     x0: west.maxX, x1: east.minX,
     zStart: zConf,
-    zTip: zConf + Math.min(130, (east.minX - west.maxX) * 0.7),
-    zEnd: bound + 120,
+    zTip: zConf + Math.min(130 * K, (east.minX - west.maxX) * 0.7),
+    zEnd: bound + 120 * K,
   };
   // Le musée réel se trouve juste au nord de la pointe, entre les deux rives.
-  const museumZ = zConf - 58;
+  const museumZ = zConf - 58 * K;
   const museumWest = riverCx(west, museumZ) + riverHalf(west);
   const museumEast = riverCx(east, museumZ) - riverHalf(east);
   const museumX = (museumWest + museumEast) / 2;
   const MUSEUM_RECT = {
-    minX: museumX - 42, maxX: museumX + 42,
-    minZ: museumZ - 28, maxZ: museumZ + 28,
+    minX: museumX - 42 * K, maxX: museumX + 42 * K,
+    minZ: museumZ - 28 * K, maxZ: museumZ + 28 * K,
   };
   // Réserve bâtiments : toute la zone de confluence (eau + pointe + musée)
-  const CONF_RECT = { minX: west.minX, maxX: east.maxX, minZ: zConf - 30, maxZ: bound + 300 };
+  const CONF_RECT = { minX: west.minX, maxX: east.maxX, minZ: zConf - 30 * K, maxZ: bound + 300 * K };
 
   if (full) {
     // --- VILLE COMPLÈTE : le vrai Lyon OSM tel quel. L'eau est rendue
@@ -1016,6 +1023,11 @@ export function buildRealCity(ctx, data) {
     // La salle d'arcade devient le pavillon central de la place (comme les
     // vrais pavillons de Bellecour) — déplacée AVANT toute construction pour
     // que zones réservées, portes et bornes suivent.
+    // gabarit réglé à l'échelle 0,5 : × K (une seule fois : il est mutable)
+    if (!BELLECOUR_REAL.k) {
+      for (const f of ['minX', 'maxX', 'minZ', 'maxZ']) BELLECOUR_REAL[f] *= K;
+      BELLECOUR_REAL.k = K;
+    }
     BELLE_RECT = BELLECOUR_REAL;
     ctx.bellecourRect = BELLECOUR_REAL;
 
@@ -1023,7 +1035,7 @@ export function buildRealCity(ctx, data) {
     // nord-sud, elle est PERPENDICULAIRE aux fleuves (et aux avenues qui
     // les suivent). On mesure la pente moyenne des deux tracés au niveau
     // de la place et on tourne toute la place de cet angle (voir belleCtx).
-    const slopeOf = (b) => (b?.cx ? (b.cx(150) - b.cx(-150)) / 300 : 0); // fenêtre large : l'axe des avenues, pas le méandre local
+    const slopeOf = (b) => (b?.cx ? (b.cx(150 * K) - b.cx(-150 * K)) / (300 * K) : 0); // fenêtre large : l'axe des avenues, pas le méandre local
     const mAvg = (slopeOf(west) + slopeOf(east)) / 2;
     const bcx0 = (BELLECOUR_REAL.minX + BELLECOUR_REAL.maxX) / 2;
     const bcz0 = (BELLECOUR_REAL.minZ + BELLECOUR_REAL.maxZ) / 2;
@@ -1045,7 +1057,7 @@ export function buildRealCity(ctx, data) {
         if (r.w < 5) continue;
         const p = r.p;
         for (let i = 0; i + 3 < p.length; i += 2) {
-          if (Math.abs(p[i] - bcx0) < 260 && Math.abs(p[i + 1] - bcz0) < 260) segs.push([p[i], p[i + 1], p[i + 2], p[i + 3], r.w]);
+          if (Math.abs(p[i] - bcx0) < 260 * K && Math.abs(p[i + 1] - bcz0) < 260 * K) segs.push([p[i], p[i + 1], p[i + 2], p[i + 3], r.w]);
         }
       }
       const edge = (dx, dz, px, pz, span) => {
@@ -1058,9 +1070,9 @@ export function buildRealCity(ctx, data) {
             if (Math.abs(den) < 1e-9) continue;
             const t = ((x1 - ox) * ez - (z1 - oz) * ex) / den;
             const u = ((x1 - ox) * dz - (z1 - oz) * dx) / den;
-            if (t > 20 && u >= 0 && u <= 1 && t < bt) { bt = t; bw = w; }
+            if (t > 20 * K && u >= 0 && u <= 1 && t < bt) { bt = t; bw = w; }
           }
-          if (bt < 150) ds.push(bt - bw / 2 - 1.5); // bord de chaussée + trottoir
+          if (bt < 150 * K) ds.push(bt - roadWidthOf(bw) / 2 - sidewalkDefault()); // bord de chaussée + trottoir
         }
         ds.sort((a, b) => a - b);
         return ds.length >= 5 ? ds[ds.length >> 1] : null;
@@ -1070,9 +1082,9 @@ export function buildRealCity(ctx, data) {
       const B0 = BELLECOUR_REAL;
       BELLE_X0 = B0.minX;
       const fit = (found, old, lo) => (found == null ? old : Math.max(lo, Math.min(old, found)));
-      const west = fit(edge(-ux, -uz, vx, vz, 34), bcx0 - B0.minX, 40);
-      const north = fit(edge(-vx, -vz, ux, uz, 52), bcz0 - B0.minZ, 34);
-      const south = fit(edge(vx, vz, ux, uz, 52), B0.maxZ - bcz0, 34);
+      const west = fit(edge(-ux, -uz, vx, vz, 34 * K), bcx0 - B0.minX, 40 * K);
+      const north = fit(edge(-vx, -vz, ux, uz, 52 * K), bcz0 - B0.minZ, 34 * K);
+      const south = fit(edge(vx, vz, ux, uz, 52 * K), B0.maxZ - bcz0, 34 * K);
       B0.minX = bcx0 - west;
       B0.minZ = bcz0 - north;
       B0.maxZ = bcz0 + south;
@@ -1090,7 +1102,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Pavillon au centre-OUEST : à bonne distance de la grande roue (20,20)
     // et de la prairie qui occupe l'est de la place. Position tournée avec
     // la place (portes/bornes/zones réservées suivent).
-    [ARCADE.x, ARCADE.z] = ctx.belleRot.apply(-48, 3);
+    [ARCADE.x, ARCADE.z] = ctx.belleRot.apply(-48 * K, 3 * K);
     // Fresque des Lyonnais : peinte sur la VRAIE façade (angle quai
     // Saint-Vincent / rue de la Martinière, 45,7672 N 4,8274 E), choisie
     // parmi les murs OSM à la construction des bâtiments — plus de mur
@@ -1109,7 +1121,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // pleine rue au sud, et sa zone réservée rasait des îlots entiers dont
     // il ne restait que les rues.
     {
-      const [rx, rz] = ctx.belleRot.apply(15, -22);
+      const [rx, rz] = ctx.belleRot.apply(15 * K, -22 * K);
       RANGE.x = rx;
       RANGE.targetsZ = rz - 8;
       RANGE.backZ = RANGE.targetsZ - 6;
@@ -1124,10 +1136,10 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Basilique RECULÉE de 18 m vers le cœur de la colline (elle débordait
     // dans le vide au bord de la pente) ; esplanade dégagée autour, et parc
     // du Rosaire qui descend vers Saint-Jean (sans bâtiments, planté d'arbres).
-    const basPos = data.poi?.basilica ?? [-369, -244.5];
-    const basX = basPos[0] - 18, basZ = basPos[1];
-    const ESPL = { minX: basX - 44, maxX: basX + 40, minZ: basZ - 32, maxZ: basZ + 32 };
-    const PARC = { minX: basX + 40, maxX: -212, minZ: -292, maxZ: -142 };
+    const basPos = data.poi?.basilica ?? [-369 * K, -244.5 * K];
+    const basX = basPos[0] - 18 * K, basZ = basPos[1];
+    const ESPL = { minX: basX - 44 * K, maxX: basX + 40 * K, minZ: basZ - 32 * K, maxZ: basZ + 32 * K };
+    const PARC = { minX: basX + 40 * K, maxX: -212 * K, minZ: -292 * K, maxZ: -142 * K };
     // On remplace l'empreinte OSM générique du musée par le grand modèle en
     // verre : sa zone doit être réservée avant la construction des bâtiments.
     EXTRA_RECTS = [ESPL, PARC, MUSEUM_RECT];
@@ -1139,7 +1151,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.parkRects = [PARC];
     // Tracé de la ficelle à travers le parc (gare Saint-Jean → esplanade,
     // au sud-est de la basilique) : réservé AVANT la plantation des arbres
-    ctx.ficelle = { A: { x: -222, z: -150 }, B: { x: basX + 34, z: basZ + 22 } };
+    ctx.ficelle = { A: { x: -222 * K, z: -150 * K }, B: { x: basX + 34 * K, z: basZ + 22 * K } };
     const mask = buildWaterMask(data.waterPolys, bound);
     // Les polygones Overpass peuvent finir quelques dizaines de mètres avant
     // le bord sud. On renforce les deux lits réels et prolonge le Rhône après
@@ -1165,7 +1177,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       const out = Math.max(Math.abs(x), Math.abs(z)) - bound;
       const h = hillsAll(x, z);
       if (out <= 0) return h;
-      const t = Math.min(1, out / 110);
+      const t = Math.min(1, out / (110 * K));
       return h * (1 - t * t * (3 - 2 * t));
     } : hillsAll;
     ctx.hasRelief = !!relief;
@@ -1190,7 +1202,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       // faisaient des marches verticales sur le flanc de Fourvière)
       const waterDist = waterDistanceFn(mask);
       ctx.waterDistance = waterDist;
-      const shoreMax = (x, z) => Math.max(0.5, waterDist(x, z) - 12);
+      const shoreMax = (x, z) => Math.max(0.5, waterDist(x, z) - 12 * K);
       ctx.terrainHeight = (x, z) => {
         if (mask.isWater(x, z)) return BED_Y;
         const h = ground(x, z);
@@ -1257,7 +1269,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildJardins(ctx, data);
   }
   buildGreenery(ctx, data, rand, full);
-  if (full) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 });
+  if (full) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
 
   // Lieux de gameplay (zones déjà déblayées des bâtiments OSM)
   const BELLE = BELLE_RECT ?? BELLECOUR;
@@ -1265,7 +1277,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Jetpack sur la place, côté sud-ouest près du jardin (à l'écart du
   // cercle de spawn et du pavillon arcade) — position tournée avec la place
   const [jpX, jpZ] = ctx.belleRot
-    ? ctx.belleRot.apply(BELLE.minX + 10, BELLE.maxZ - 10)
+    ? ctx.belleRot.apply(BELLE.minX + 10 * K, BELLE.maxZ - 10 * K)
     : [full ? BELLE.minX + 10 : BELLE.maxX - 8, BELLE.maxZ - 10];
   buildJetpackPad(ctx, jpX, jpZ);
   buildMurPeint(ctx);
@@ -1307,35 +1319,38 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // musique, parasols et PNJ installés — chacun son ambiance
     if (widest?.cx) {
       const bars = [
-        { z: 92, nom: 'CHEZ GNAFRON', track: 1 },
-        { z: -168, nom: 'LE QUAI DES GONES', track: 2 },
-        { z: 268, nom: 'LA PÉNICHE ARCADE', track: 3 },
+        { z: 92 * K, nom: 'CHEZ GNAFRON', track: 1 },
+        { z: -168 * K, nom: 'LE QUAI DES GONES', track: 2 },
+        { z: 268 * K, nom: 'LA PÉNICHE ARCADE', track: 3 },
       ];
       const halfW = riverHalf(widest);
       for (const b of bars) {
         // En retrait de l'avenue du quai (voitures garées comprises)
-        const bx = riverCx(widest, b.z) - halfW - 27;
+        const bx = riverCx(widest, b.z) - halfW - 27 * K;
         if (ctx.waterMask?.isWater(bx, b.z)) continue; // jamais les pieds dans l'eau
         buildTerrasse(ctx, bx, b.z, Math.PI / 2, b.nom, b.track);
       }
     }
-    const basP = data.poi?.basilica ?? [-369, -244.5];
-    const bX = basP[0] - 18, bZ = basP[1];
+    const basP = data.poi?.basilica ?? [-369 * K, -244.5 * K];
+    const bX = basP[0] - 18 * K, bZ = basP[1];
     const basY = Math.max(0, ctx.terrainHeight(bX, bZ));
     {
       // La basilique domine la ville : ses grands volumes (nef, tours,
       // parvis, Vierge dorée) prennent la perspective aérienne des repères
       // et ne disparaissent plus avec la portée de vue
-      const before = ctx.scene.children.length;
-      buildBasilica(ctx, bX, bZ, basY);
+      // bâtie à l'échelle de l'ancienne carte puis agrandie (K, KH)
+      const bctx = scaledCtx(ctx, bX, basY, bZ, K, KH);
+      const before = bctx.scene.children.length;
+      buildBasilica(bctx, bX, bZ, basY);
+      bctx.scene.updateMatrixWorld(true);
       const box = new THREE.Box3(), sph = new THREE.Sphere();
-      for (const o of ctx.scene.children.slice(before)) {
+      for (const o of bctx.scene.children.slice(before)) {
         if (!o.isMesh) continue;
         box.setFromObject(o).getBoundingSphere(sph);
-        if (sph.radius > 4 || o.position.y > basY + 15) landmarkFog(o, 0.4);
+        if (sph.radius > 4 * K || o.position.y > basY + 15) landmarkFog(o, 0.4);
       }
     }
-    buildParcRosaire(ctx, bX + 42, bZ, -215, -152);
+    buildParcRosaire(ctx, bX + 42 * K, bZ, -215 * K, -152 * K);
     // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
     // → esplanade de la basilique
     buildFuniculaire(ctx, ctx.ficelle.A, ctx.ficelle.B);
@@ -1351,27 +1366,27 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildConcert(ctx, ctx.theatre);
     // Le Crayon : repéré par nom dans les données OSM, sinon position
     // approximative (calculée avec la même projection que fetch-osm.mjs)
-    let [crX, crZ, crH] = data.poi?.crayon ?? [1045, -150, 99];
+    let [crX, crZ, crH] = data.poi?.crayon ?? [1045 * K, -150 * K, 99 * KH];
     // Les anciens JSON repéraient « part-dieu » dans N'IMPORTE QUEL nom : ils
     // ont pu retenir le centre commercial (14 m) à ~250 m de la tour. Si la
     // hauteur ne colle pas, on prend la vraie : la tour arrondie (contour
     // détaillé) de plus de 70 m la plus proche
-    if (!(crH > 50)) {
+    if (!(crH > 50 * KH)) {
       let best = null;
       for (const b of data.buildings) {
-        if (b.h < 70 || b.p.length < 40) continue;
+        if (b.h < 70 * KH || b.p.length < 40) continue;
         let x = 0, z = 0;
         for (let i = 0; i < b.p.length; i += 2) { x += b.p[i]; z += b.p[i + 1]; }
         x /= b.p.length / 2; z /= b.p.length / 2;
         const d = Math.hypot(x - crX, z - crZ);
-        if (d < 400 && (!best || d < best.d)) best = { d, x, z };
+        if (d < 400 * K && (!best || d < best.d)) best = { d, x, z };
       }
       if (best) {
         let top = 0;
         for (const b of data.buildings) {
-          if (Math.hypot(b.p[0] - best.x, b.p[1] - best.z) < 25) top = Math.max(top, b.h);
+          if (Math.hypot(b.p[0] - best.x, b.p[1] - best.z) < 25 * K) top = Math.max(top, b.h);
         }
-        [crX, crZ, crH] = [best.x, best.z, Math.max(top, 90)];
+        [crX, crZ, crH] = [best.x, best.z, Math.max(top, 90 * KH)];
       }
     }
     buildCrayonLandmark(ctx, crX, crZ, crH, Math.max(0, ctx.terrainHeight(crX, crZ)));
@@ -1448,7 +1463,7 @@ function buildTerrainMesh(ctx, bound, data) {
   const size = bound * 2 + 240;
   // Maille < 11 m sur le Grand Lyon : assez fine pour qu'aucun triangle de
   // colline ne puisse ponter les 24–60 m d'un fleuve étroit comme la Saône.
-  const seg = 320;
+  const seg = Math.round(320 * Math.min(1.5, MAP.k)); // ~13 m entre sommets à 1:1
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -1588,7 +1603,7 @@ function buildCountryside(ctx, bound, rand) {
     const a = (i / N) * Math.PI * 2 + (rand() - 0.5) * 0.12;
     const r = bound * (ring + (rand() - 0.5) * 0.12);
     const w = bound * (0.22 + rand() * 0.2);
-    const h = 30 + rand() * 55;
+    const h = (30 + rand() * 55) * MAP.kh;
     q.setFromAxisAngle(up, rand() * Math.PI);
     const wz = w * (0.7 + rand() * 0.5);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -1971,6 +1986,8 @@ function makeSidewalkTexture() {
 // Lampadaires du mode OSM : quais des deux fleuves (le long du tracé courbe
 // réel), tour de Bellecour, et un échantillon des grands axes routiers.
 function lampSpotsOsm(ctx, data, full = false, zConf = null) {
+  // espacement : 26 m à l'ancienne échelle (52 m réels) → ~37 m à 1:1
+  const LSP = Math.sqrt(MAP.k);
   const spots = [];
   // Vraie berge disponible (contours lissés du masque d'eau) : lampadaires
   // posés LE LONG DU CONTOUR, à 3,5 m côté terre — fini les lampadaires
@@ -1980,7 +1997,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
       let acc = 0;
       for (let i = 1; i < pts.length; i++) {
         acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-        if (acc < 24) continue;
+        if (acc < 24 * LSP) continue;
         acc = 0;
         const x = pts[i][0] + perps[i][0] * sgn * 3.5;
         const z = pts[i][1] + perps[i][1] * sgn * 3.5;
@@ -1993,7 +2010,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
     const zLo = Math.max(band.zMin ?? (-ctx.worldBound + 12), -ctx.worldBound + 12);
     const zHi = Math.min(band.zMax ?? (zConf != null ? zConf - 6 : ctx.worldBound - 12), ctx.worldBound - 12);
     for (const side of [-1, 1]) {
-      for (let z = zLo + 6; z < zHi; z += 24) {
+      for (let z = zLo + 6; z < zHi; z += 24 * LSP) {
         if (Math.abs(z) < 6) continue;
         spots.push([riverCx(band, z) + side * (half + 6.5), z]);
       }
@@ -2002,7 +2019,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
   {
     // Tour de Bellecour (petit rect en legacy, place à l'échelle en full)
     const B = ctx.bellecourRect ?? BELLECOUR;
-    const n = ctx.bellecourRect ? 11 : 8;
+    const n = ctx.bellecourRect ? Math.round(11 * MAP.k) : 8;
     const rot = ctx.belleRot ? ctx.belleRot.apply : (x, z) => [x, z];
     for (let i = 0; i < n; i++) {
       const x = B.minX + 6 + i * ((B.maxX - B.minX - 12) / (n - 1));
@@ -2016,7 +2033,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
   // Plafond (perf) appliqué APRÈS la collecte : avant, il tombait dans
   // l'ordre du fichier OSM et des quartiers entiers restaient dans le noir.
   // On garde un lampadaire sur k, réparti sur toute la ville.
-  const cap = full ? 3000 : 220;
+  const cap = full ? Math.round(3000 * Math.sqrt(MAP.k)) : 220;
   const streetSpots = [];
   const inBuilding = (x, z) => {
     for (const b of ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 1) : []) {
@@ -2028,13 +2045,13 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
   for (const road of data.roads) {
     if (done) break;
     if (road.w < 5.5) continue; // rues carrossables
-    let acc = 13, side = 1;
+    let acc = 13 * LSP, side = 1;
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.01) continue;
       const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
-      for (let t = 26 - acc; t < len; t += 26) {
+      for (let t = 26 * LSP - acc; t < len; t += 26 * LSP) {
         const off = roadHalf(road) + 1.3;
         const x = x1 + ux * t - uz * off * side, z = z1 + uz * t + ux * off * side;
         side = -side;
@@ -2043,7 +2060,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
         const gy = full ? Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) : 0;
         streetSpots.push([x, z, gy]);
       }
-      acc = (acc + len) % 26;
+      acc = (acc + len) % (26 * LSP);
       if (done) break;
     }
   }
@@ -2218,7 +2235,7 @@ function reservedRects() {
   const B = BELLE_RECT ?? BELLECOUR;
   // Place à l'échelle : marge élargie — la place est TOURNÉE de l'angle de
   // la Presqu'île, ses coins débordent du rect axial d'environ sin(yaw)·D/2
-  const pB = BELLE_RECT ? 24 : 2;
+  const pB = BELLE_RECT ? 24 * MAP.k : 2;
   const placeRect = { minX: B.minX - pB, maxX: B.maxX + pB, minZ: B.minZ - pB, maxZ: B.maxZ + pB };
   if (BELLE_RECT && BELLE_YAW != null) {
     // Place tournée : test EXACT dans son repère (marge 4 m) au lieu de la
@@ -2313,6 +2330,7 @@ function makeRoadTest(roads, margin = 0) {
 }
 
 function buildOsmBuildings(ctx, data, rand, full = false) {
+  const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
   const facadeTex = makeFacadeTexture();
@@ -2378,10 +2396,10 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
   const rhoneBand = [...data.water].sort((a, b) => a.minX - b.minX).at(-1);
   const districtTints = (x, z) => {
     if (!full) return WALL_TINTS;
-    const xs = saone?.cx ? saone.cx(z) : -500, xr = rhoneBand?.cx ? rhoneBand.cx(z) : 300;
+    const xs = saone?.cx ? saone.cx(z) : -500 * K, xr = rhoneBand?.cx ? rhoneBand.cx(z) : 300 * K;
     const hy = ctx.terrainHeight?.(x, z) ?? 0;
-    if (x > xr + 20) return RIVE_GAUCHE_TINTS;
-    if (x > xs && x < xr) return hy > 5 ? PENTES_TINTS : (z < -560 ? PENTES_TINTS : PRESQU_ILE_TINTS);
+    if (x > xr + 20 * K) return RIVE_GAUCHE_TINTS;
+    if (x > xs && x < xr) return hy > 5 * KH ? PENTES_TINTS : (z < -560 * K ? PENTES_TINTS : PRESQU_ILE_TINTS);
     return WALL_TINTS;
   };
   for (let bi = 0; bi < data.buildings.length; bi++) {
@@ -2483,7 +2501,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     // chaussée. Même règle : sautés après les rand().
     {
       const w = footprintMinWidth(pts);
-      if (w < 1.6 || (w < 3 && onRoadAt(cx, cz))) continue;
+      if (w < 1.6 * K || (w < 3 * K && onRoadAt(cx, cz))) continue;
     }
 
     // Sur la ville complète, le bâtiment est posé sur le terrain (pentes de
@@ -2512,7 +2530,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       const vBot = -(yBase - y0) / ((y1 - yBase) / vTop);
       // Mur trop étroit pour une fenêtre, ou tout petit édicule : pierre
       // pleine (u < 0 = « mur aveugle » pour le shader)
-      const blind = len < 2.2 || (maxX - minX) * (maxZ - minZ) < 20;
+      const blind = len < 2.2 * K || (maxX - minX) * (maxZ - minZ) < 20 * K2;
       const u0 = blind ? -0.9 : 0;
       const u = blind ? -0.6 : Math.max(1, Math.round(len / FLOOR_M));
       tile.wp.push(
@@ -2526,14 +2544,14 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       // balles se recalent dessus (main.js `snapToWall`)
       (ctx.wallFlat ??= []).push(x1, z1, x2, z2, y0, y1);
       // Murs extérieurs : supports des plaques de rue (streetsigns.js)
-      if (ring === pts && len > 2.5 && h > 5) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, yBase, cx, cz]);
+      if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, yBase, cx, cz]);
 
       // Façade candidate pour la Fresque des Lyonnais (voir buildMurPeint)
       const FT = ctx.fresqueTarget;
-      if (FT && ring === pts && len >= 8 && h > 7) {
+      if (FT && ring === pts && len >= 8 * K && h > 7 * KH) {
         const dist = Math.hypot((x1 + x2) / 2 - FT.x, (z1 + z2) / 2 - FT.z);
         const score = len - dist * 0.35;
-        if (dist < 30 && (!ctx.fresqueWall || score > ctx.fresqueWall.score)) {
+        if (dist < 30 * K && (!ctx.fresqueWall || score > ctx.fresqueWall.score)) {
           ctx.fresqueWall = { x1, z1, x2, z2, len, yBase, h, score };
         }
       }
@@ -2541,10 +2559,10 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       // Rez-de-chaussée actif sur une partie déterministe des façades : baie,
       // porte, enseigne et store. Le polygonOffset du matériau évite tout
       // scintillement avec le mur existant.
-      if (ring === pts && full && h > 7 && len > 4 && hash2(bi * 37 + i * 11) % 100 < 48) {
+      if (ring === pts && full && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48) {
         const ys0 = yBase + 0.08;
         const ys1 = Math.min(yBase + 3.15, y1 - 0.15);
-        const units = Math.max(1, Math.round(len / 4.5));
+        const units = Math.max(1, Math.round(len / (4.5 * Math.sqrt(K)))); // ~6,4 m par boutique à 1:1
         // Un quad par module : chacun son commerce (case de l'atlas)
         for (let k = 0; k < units; k++) {
           const ta = k / units, tb = (k + 1) / units;
@@ -2593,19 +2611,19 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = (h > 34 || h < 5 || footA < 30 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
+    const roofKind = (h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
     const roof = holes.length
       ? flatRoofWithHoles(tile, pts, holes, y1, roofColor)
       : addRoof(tile, pts.map(([x, z]) => [x, z]), y1, {
         kind: roofKind, roofColor, stoneColor: acroCol,
-        cornice: withCornice && h > 7 && footA > 40,
+        cornice: withCornice && h > 7 * KH && footA > 40 * K2,
         dormers: withCornice ? tile.dm : null, // lucarnes en volume (Élevé)
       });
 
     // Acrotère (rebord de toit en pierre) sur les toits-terrasses : rendu
     // dans le mesh de toit (couleur unie). Réaliste + repère de bord.
-    if (!roof.inset && footA > 50 && h > 7) {
+    if (!roof.inset && footA > 50 * K2 && h > 7 * KH) {
       const ah = 0.75;
       for (const ring of rings) for (let i = 0; i < ring.length; i++) {
         const [x1, z1] = ring[i];
@@ -2674,7 +2692,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
 
     // Souches de cheminée sur les toits en pente, aux angles du terrasson
     // (murs mitoyens) — choisies par hash, aucun rand() consommé
-    if (roof.inset && h > 7) {
+    if (roof.inset && h > 7 * KH) {
       const ins = roof.inset;
       let icx = 0, icz = 0;
       for (const [x, z] of ins) { icx += x; icz += z; }
@@ -2696,7 +2714,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
 
     // Superstructures : cheminées / édicules d'ascenseur sur les grands toits
     const foot = (maxX - minX) * (maxZ - minZ);
-    if (foot > 55 && rand() < 0.75) {
+    if (foot > 55 * K2 && rand() < 0.75) {
       const s = Math.min(3.2, 1.1 + foot / 500);
       roofProps.push({
         x: cx + (rand() - 0.5) * (maxX - minX) * 0.4,
@@ -2710,7 +2728,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
 
     // Candidat rooftop bar : grand toit plat, accessible et assez rectangulaire
     const realA = Math.abs(area) / 2;
-    if (!roof.inset && !holes.length && foot > 210 && h >= 12 && h <= 46 && realA / foot > 0.72) {
+    if (!roof.inset && !holes.length && foot > 210 * K2 && h >= 12 * KH && h <= 46 * KH && realA / foot > 0.72) {
       rooftopCandidates.push({ cx, cz, y1, w: maxX - minX, d: maxZ - minZ });
     }
     kept += 1;
@@ -2721,7 +2739,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
   const chosen = [];
   for (const c of rooftopCandidates) {
     if (chosen.length >= 8) break;
-    if (chosen.every((o) => Math.hypot(o.cx - c.cx, o.cz - c.cz) > 90)) chosen.push(c);
+    if (chosen.every((o) => Math.hypot(o.cx - c.cx, o.cz - c.cz) > 90 * K)) chosen.push(c);
   }
   ctx.rooftopBars = chosen.map((c) => ({ x: c.cx, z: c.cz, y: c.y1 }));
   for (const c of chosen) {
@@ -3048,7 +3066,7 @@ function buildOsmRoads(ctx, data, full = false) {
   data.roads.forEach((road) => {
     for (let i = 0; i + 1 < road.p.length; i += 2) {
       const k = nodeKey(road.p[i], road.p[i + 1]);
-      nodeW.set(k, Math.max(nodeW.get(k) ?? 0, road.w));
+      nodeW.set(k, Math.max(nodeW.get(k) ?? 0, roadWidthOf(road.w)));
     }
   });
   const curb = [], gutter = [];
@@ -3134,7 +3152,7 @@ function buildOsmRoads(ctx, data, full = false) {
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1];
       const x2 = road.p[i + 2], z2 = road.p[i + 3];
-      const [swL, swR] = road0.sw?.[org[i >> 1]] ?? (road.w < 5.5 ? [1.0, 1.0] : [1.6, 1.6]);
+      const [swL, swR] = road0.sw?.[org[i >> 1]] ?? (road.w < 5.5 ? [1.0, 1.0] : [sidewalkDefault(), sidewalkDefault()]);
       // Allées du site antique : le théâtre a ses propres dallages
       if (ctx.theatre?.covers(x1, z1) || ctx.theatre?.covers(x2, z2)) continue;
       // Sur l'eau d'un vrai pont (ou d'une passerelle) : il a sa propre
@@ -3205,7 +3223,7 @@ function buildOsmRoads(ctx, data, full = false) {
         const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
         const off = half + 1.5; // dégage le carrefour lui-même
         // u en travers de la chaussée (une bande blanche tous les 1,1 m)
-        const W = road.w / 1.1;
+        const W = (half * 2) / 1.1;
         const zebraUvs = () => zebraUv.push(0, 0, W, 1, 0, 1, 0, 0, W, 0, W, 1);
         if (isCrossing(x1, z1) && !onOtherRoad(x1 + ux * (off + 1.3), z1 + uz * (off + 1.3), roadIdx, -0.5)) {
           ribbon(zebra, x1 + ux * off, z1 + uz * off, x1 + ux * (off + 2.6), z1 + uz * (off + 2.6), half, 0.02);
@@ -3348,7 +3366,7 @@ function buildFarLandmarks(ctx, bound) {
 // bâtiment OSM en dessous continue de fournir un collider correct.
 function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0) {
   ctx.pois?.push({ id: 'crayon', nom: 'Le Crayon (Part-Dieu)', emoji: '✏️', x, z });
-  const R = 15;
+  const R = 15 * MAP.k;
   const towerTex = makeSkylineTexture();
   towerTex.wrapS = towerTex.wrapT = THREE.RepeatWrapping;
   towerTex.repeat.set(12, Math.max(4, Math.round(h / 10)));
@@ -3385,6 +3403,7 @@ function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0) {
 // Verdure : parcs, alignements le long des quais et de Bellecour. Tout le
 // feuillage en un seul InstancedMesh, les troncs en un autre → 2 draw calls.
 function buildGreenery(ctx, data, rand, full = false) {
+  const K = MAP.k, KH = MAP.kh;
   const spots = [];
   const reserved = reservedRects();
   const inReserved = (x, z) => reserved.some(
@@ -3413,7 +3432,7 @@ function buildGreenery(ctx, data, rand, full = false) {
     }
   }
   // Arbres épars dans les rues (et sur les collines en ville complète)
-  const scatter = full ? 700 : 140;
+  const scatter = full ? Math.round(700 * K) : 140;
   for (let i = 0; i < scatter; i++) {
     spots.push([(rand() - 0.5) * ctx.worldBound * 1.9, (rand() - 0.5) * ctx.worldBound * 1.9]);
   }
@@ -3422,7 +3441,7 @@ function buildGreenery(ctx, data, rand, full = false) {
   if (Array.isArray(data.roads)) {
     let planted = 0;
     for (const road of data.roads) {
-      if (planted > 900) break;
+      if (planted > 900 * K) break;
       if (road.w < 6.5) continue;
       for (let i = 0; i + 1 < road.p.length; i += 16) {
         const x = road.p[i], z = road.p[i + 1];
@@ -3491,7 +3510,7 @@ function buildGreenery(ctx, data, rand, full = false) {
         const sa = 0.85 + rand() * 0.4, sb = 0.85 + rand() * 0.4;
         if (x < B.minX + 5) continue;
         // pas d'arbre dans le stand de tir (x local 2 → 28, côté nord)
-        if (!(RANGE.rot && x > 0 && x < 30)) valid.push([xa, za, sa, 0]);
+        if (!(RANGE.rot && x > 0 && x < 30 * K)) valid.push([xa, za, sa, 0]);
         valid.push([xb, zb, sb, 0]);
       }
     }
@@ -3507,7 +3526,7 @@ function buildGreenery(ctx, data, rand, full = false) {
   // ne bouge pas. Allées en lacets et ficelle épargnées.
   for (const r of ctx.parkRects ?? []) {
     const prand = makeRand(7717);
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < Math.round(420 * K); i++) {
       const x = r.minX + prand() * (r.maxX - r.minX);
       const z = r.minZ + prand() * (r.maxZ - r.minZ);
       const sc = 0.8 + prand() * 0.6;
@@ -3548,7 +3567,7 @@ function buildGreenery(ctx, data, rand, full = false) {
         const x = gx + (frand() - 0.5) * STEP, z = gz + (frand() - 0.5) * STEP;
         const pick = frand();
         const h = H(x, z);
-        if (h < 2.5) continue;
+        if (h < 2.5 * KH) continue;
         const slope = Math.hypot(H(x + 4, z) - H(x - 4, z), H(x, z + 4) - H(x, z - 4)) / 8;
         // dense sur les balmes et dans les jardins clos, épars ailleurs
         const inGarden = slope <= 0.25 && ctx.gardenAt?.(x, z);
@@ -3566,7 +3585,7 @@ function buildGreenery(ctx, data, rand, full = false) {
     // plafond (perf mobile) : tirage sur toute la carte, pas dans l'ordre du
     // balayage (tout finissait au nord) ; le cœur de la ville (Fourvière,
     // Croix-Rousse, là où l'on joue) passe avant la périphérie
-    const core = (t) => Math.hypot(t[0] + 250, t[1] + 200) < 800;
+    const core = (t) => Math.hypot(t[0] + 250 * K, t[1] + 200 * K) < 800 * K;
     const nCore = cand.filter(core).length;
     const kCore = Math.min(1, (CAP * 0.65) / Math.max(1, nCore));
     const kOut = Math.min(1, (CAP - Math.min(nCore, CAP * 0.65)) / Math.max(1, cand.length - nCore));

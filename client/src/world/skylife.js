@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
+import { MAP } from './mapScale.js';
 
 // La vie dans le ciel 🕊 : mouettes qui tournoient le long des fleuves,
 // avions de ligne très haut avec leur traînée de condensation, fumées de
@@ -39,7 +40,7 @@ export function createSkylife(ctx) {
       anchors.push([x, z]);
     }
   }
-  if (!anchors.length) anchors.push([30, 20], [-40, -30], [60, -60]);
+  if (!anchors.length) anchors.push([30 * MAP.k, 20 * MAP.k], [-40 * MAP.k, -30 * MAP.k], [60 * MAP.k, -60 * MAP.k]);
 
   const flocks = [];
   for (let f = 0; f < Math.min(3, anchors.length); f++) {

@@ -3,6 +3,7 @@ import { EN } from '../i18n.js';
 import { state, apiFetch } from '../state.js';
 import { buildHuman } from './human.js';
 import { buildAvatar, avatarsEnabled } from './avatars.js';
+import { MAP } from './mapScale.js';
 
 // MISSIONS DES PNJ : un PNJ (patron du bouchon, guide de Fourvière,
 // Guignol…) confie une petite course. Le serveur (Claude) choisit UN lieu
@@ -129,7 +130,7 @@ export function createMissions(ctx, { ui, audio, onXp }) {
       seen.add(poi.nom);
       all.push({ id: poi.id, nom: poi.nom, d: Math.hypot(poi.x - p.x, poi.z - p.z) });
     }
-    let pool = all.filter((o) => o.d > 70 && o.d < 900);
+    let pool = all.filter((o) => o.d > 70 * MAP.k && o.d < 900 * MAP.k);
     if (pool.length < 4) pool = all.filter((o) => o.d > 30);
     for (let i = pool.length - 1; i > 0; i--) { // mélange (pas du décor : Math.random ok)
       const j = Math.floor(Math.random() * (i + 1));

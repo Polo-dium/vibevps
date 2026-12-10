@@ -360,6 +360,7 @@ export function buildPentes(ctx, data) {
 // en haut de la montée, entre la montée pavée et la rue transversale
 export function planGrandeCote(scale = 0.5) {
   const [x, z] = lyonXZ(45.77245, 4.83246, scale); // milieu du jardin
-  const rect = [x - 15, x + 15, z - 24, z + 26];
+  const K = scale / 0.5; // gabarit réglé à l'échelle 0,5
+  const rect = [x - 15 * K, x + 15 * K, z - 24 * K, z + 26 * K];
   return { rect, reserve: { minX: rect[0] - 1, maxX: rect[1] + 1, minZ: rect[2] - 1, maxZ: rect[3] + 1 } };
 }

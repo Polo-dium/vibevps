@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRand } from './layout.js';
 import { ashlarTexture } from './monuments.js';
 import { lodInstances } from '../render/instlod.js';
+import { MAP } from './mapScale.js';
 
 // JARDINS DES COLLINES (ville OSM, vrai relief) : sur les plateaux de
 // Saint-Just, Saint-Irénée, Fourvière, Sainte-Foy ou la Croix-Rousse, les
@@ -207,7 +208,7 @@ export function buildJardins(ctx, data) {
   // plafonds (perf mobile), le cœur de la ville d'abord : Saint-Just,
   // Fourvière et la Croix-Rousse avant les confins de la carte
   const CAP_SHRUB = 8000, CAP_CYP = 1400;
-  const core = (t) => Math.hypot(t[0] + 250, t[1] + 200) < 800;
+  const core = (t) => Math.hypot(t[0] + 250 * MAP.k, t[1] + 200 * MAP.k) < 800 * MAP.k;
   const keepOf = (arr, cap) => {
     const nc = arr.filter(core).length;
     const kc = Math.min(1, (cap * 0.8) / Math.max(1, nc));

@@ -313,18 +313,23 @@ function roofGeo(len, wid, h, hip = 0) {
 // découpés en cellules (AABB monde serrées même quand le bâtiment est en
 // biais). Partagé avec les passerelles (world/passerelles.js).
 export class Kit {
-  constructor(ctx, x, z, y0, ax, az) {
+  // sc = { k, kh } : monument écrit pour l'ancienne carte (sol × 0,5,
+  // hauteurs × 0,6), agrandi à la construction (ville à l'échelle 1:1)
+  constructor(ctx, x, z, y0, ax, az, sc = null) {
     this.ctx = ctx;
     this.o = [x, y0, z];
     this.a = [ax, az];
+    this.k = sc?.k ?? 1;
+    this.kh = sc?.kh ?? 1;
     this.basis = new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(ax, 0, az), UP, new THREE.Vector3(-az, 0, ax)
+      new THREE.Vector3(ax * this.k, 0, az * this.k), new THREE.Vector3(0, this.kh, 0), new THREE.Vector3(-az * this.k, 0, ax * this.k)
     ).setPosition(x, y0, z);
     this.parts = new Map();
   }
 
   world(u, v) {
     const [ax, az] = this.a;
+    u *= this.k; v *= this.k;
     return [this.o[0] + ax * u - az * v, this.o[2] + az * u + ax * v];
   }
 
@@ -390,7 +395,7 @@ export class Kit {
           minX = Math.min(minX, x); maxX = Math.max(maxX, x);
           minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
         }
-        this.ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: this.o[1] + y0, maxY: this.o[1] + y1 });
+        this.ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: this.o[1] + y0 * this.kh, maxY: this.o[1] + y1 * this.kh });
       }
     }
   }
@@ -822,8 +827,8 @@ function buildOpera(k, fr, mats, ctx, name) {
     const [x, z] = k.world(u0 + 0.2, v);
     const mtx = new THREE.Matrix4()
       .makeRotationY(Math.atan2(-k.a[0], -k.a[1]))
-      .scale(new THREE.Vector3(1.25, 1.25, 1.25))
-      .setPosition(x, k.o[1] + HB, z);
+      .scale(new THREE.Vector3(1.25 * k.k, 1.25 * k.kh, 1.25 * k.k))
+      .setPosition(x, k.o[1] + HB * k.kh, z);
     const c = g.clone();
     c.applyMatrix4(mtx);
     geos.push(c);
@@ -962,6 +967,9 @@ const DEFS = [
 // monuments. À appeler AVANT buildOsmBuildings (qui saute b.monument).
 export function buildMonuments(ctx, data) {
   const scale = data.scale ?? 0.5;
+  const K = scale / 0.5, KH = (data.hScale ?? 0.6) / 0.6, SC = { k: K, kh: KH };
+  // repère réduit à l'ancienne échelle : le Kit l'agrandit (SC)
+  const small = (fr) => ({ ...fr, L: fr.L / K, W: fr.W / K });
   const found = [];
   for (const [id, nom, lat, lon, minArea] of DEFS) {
     const [px, pz] = lyonXZ(lat, lon, scale);
@@ -969,7 +977,7 @@ export function buildMonuments(ctx, data) {
     for (const b of data.buildings) {
       if (b.p.length < 6 || !insideRing(b.p, px, pz)) continue;
       const a = ringArea(b.p);
-      if (a >= minArea && (!best || a > best.a)) best = { b, a };
+      if (a >= minArea * K * K && (!best || a > best.a)) best = { b, a };
     }
     if (best) found.push({ id, nom, b: best.b });
   }
@@ -998,8 +1006,8 @@ export function buildMonuments(ctx, data) {
       if (!Number.isFinite(t)) t = fr.W / 2;
       const mx = fr.x + sx * t, mz = fr.z + sz * t;
       const y0 = Math.max(0, ctx.terrainHeight?.(mx, mz) ?? 0);
-      const k = new Kit(ctx, mx, mz, y0, ax, az);
-      buildHotelDieuDome(k, Math.max(12, b.h));
+      const k = new Kit(ctx, mx, mz, y0, ax, az, SC);
+      buildHotelDieuDome(k, Math.max(12, b.h / KH));
       k.build(mats, nom);
       ctx.pois?.push({ id, nom, emoji: '🏛️', x: mx, z: mz });
       continue;
@@ -1014,9 +1022,10 @@ export function buildMonuments(ctx, data) {
       if (insideRing(b.p, cx, cz)) o.monument = true;
     }
     // u vers l'est : façade à l'ouest (églises orientées, Terreaux, Comédie)
-    const fr = orient(f, 1, 0);
-    const y0 = groundUnder(ctx, fr);
-    const k = new Kit(ctx, fr.x, fr.z, y0, fr.ax, fr.az);
+    const frReal = orient(f, 1, 0);
+    const y0 = groundUnder(ctx, frReal);
+    const k = new Kit(ctx, frReal.x, frReal.z, y0, frReal.ax, frReal.az, SC);
+    const fr = small(frReal);
     // dallage sur toute l'emprise OSM : plus de terre nue entre le
     // monument et les rues voisines
     k.box('stone', -fr.L / 2 - 1, fr.L / 2 + 1, -0.4, 0.03, -fr.W / 2 - 1, fr.W / 2 + 1, 0xa39b8c);
@@ -1030,8 +1039,8 @@ export function buildMonuments(ctx, data) {
     ctx.pois?.push({ id, nom, emoji, x: fr.x, z: fr.z });
     if (id === 'saint-jean') {
       // La place Saint-Jean et sa fontaine s'étendent devant la façade
-      const L = Math.min(fr.L, 48);
-      const d = L / 2 + 12;
+      const L = Math.min(frReal.L, 48 * K);
+      const d = L / 2 + 12 * K;
       ctx.placeOverrides = ctx.placeOverrides ?? {};
       ctx.placeOverrides['Place Saint-Jean'] = [fr.x - fr.ax * d, fr.z - fr.az * d, Math.atan2(-fr.az, fr.ax)];
     }

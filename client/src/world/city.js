@@ -13,6 +13,7 @@ import {
   WORLD_BOUND, BELLECOUR, ARCADE, RANGE, SAONE, RHONE, BRIDGE, MUR_PEINT,
   makeRand, riverCx, riverHalf,
 } from './layout.js';
+import { MAP } from './mapScale.js';
 
 // Teintes réalistes des façades lyonnaises : ocres, crèmes, roses, saumons
 const PALETTE = [
@@ -1074,7 +1075,7 @@ export function buildSilure(ctx, band) {
 
 // Grande roue de Bellecour
 export function buildGrandeRoue(ctx) {
-  const x = 20, z = 20;
+  const x = 20 * MAP.k, z = 20 * MAP.k;
   ctx.pois?.push({ id: 'roue', nom: 'La Grande Roue', emoji: '🎡', x, z });
   const R = 7.5;
   const hubY = R + 2;
@@ -1172,7 +1173,7 @@ export function buildGrandeRoue(ctx) {
 
 // Fontaine (clin d'œil à Bartholdi)
 export function buildFountain(ctx) {
-  const x = -22, z = 12;
+  const x = -22 * MAP.k, z = 12 * MAP.k;
   const basin = new THREE.Mesh(
     new THREE.CylinderGeometry(2.6, 2.8, 0.7, 14),
     new THREE.MeshLambertMaterial({ color: 0xbab2a2 })
@@ -1520,7 +1521,8 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
   ctx.scene.add(plaza);
 
   // Statue équestre de Louis XIV (le « Roi de bronze » de Bellecour)
-  buildLouisXIV(ctx, -2, 6);
+  const K = MAP.k; // gabarit de la place réglé à l'échelle 0,5
+  buildLouisXIV(ctx, -2 * K, 6 * K);
   if (!real) return;
 
   // --- Version à l'échelle (vrai Lyon) : allées, jardin ouest, bancs -----
@@ -1549,9 +1551,9 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
   const lawnMats = [evergreen(0x55803f), evergreen(0x4c7538)];
   const lawnD = d - 10, bandes = Math.max(6, Math.round(lawnD / 5));
   for (let i = 0; i < bandes; i++) {
-    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(30, lawnD / bandes), lawnMats[i % 2]);
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(30 * K, lawnD / bandes), lawnMats[i % 2]);
     lawn.rotation.x = -Math.PI / 2;
-    lawn.position.set(rect.maxX - 17, 0.03, cz - lawnD / 2 + (i + 0.5) * (lawnD / bandes));
+    lawn.position.set(rect.maxX - 17 * K, 0.03, cz - lawnD / 2 + (i + 0.5) * (lawnD / bandes));
     ctx.scene.add(lawn);
   }
   // Parterres à la française : bordure de buis, terre, et massifs de fleurs
@@ -1561,8 +1563,8 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
   const fleurMats = [0xd94f6b, 0xe8c33a, 0xf2efe6, 0xc23bb0].map((c) => new THREE.MeshLambertMaterial({ color: c }));
   const fleurGeo = new THREE.IcosahedronGeometry(0.3, 0);
   const feuilleGeo = new THREE.IcosahedronGeometry(0.34, 0);
-  for (const bz of [cz - 17, cz + 17]) {
-    const bx = rect.maxX - 17;
+  for (const bz of [cz - 17 * K, cz + 17 * K]) {
+    const bx = rect.maxX - 17 * K;
     const terre = new THREE.Mesh(new THREE.BoxGeometry(21, 0.3, 11), terreMat);
     terre.position.set(bx, 0.15, bz);
     ctx.scene.add(terre);
@@ -1588,7 +1590,7 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
     }
   }
   // Colonne Saint-Exupéry et son Petit Prince (vraie statue à Bellecour)
-  const sx = rect.maxX - 17, sz = cz;
+  const sx = rect.maxX - 17 * K, sz = cz;
   addBox(ctx, { x: sx, y: 0, z: sz, w: 1.6, h: 0.6, d: 1.6, color: 0xb0a896 });
   const colonne = new THREE.Mesh(
     new THREE.CylinderGeometry(0.45, 0.55, 5.2, 10),
@@ -1612,7 +1614,7 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
 
   // Bancs le long de la grande allée
   for (let i = 0; i < 8; i++) {
-    const bxp = rect.minX + 20 + i * ((w - 40) / 7);
+    const bxp = rect.minX + 20 * K + i * ((w - 40 * K) / 7);
     for (const s of [-1, 1]) {
       addBox(ctx, { x: bxp, y: 0, z: cz + s * 6.4, w: 2.4, h: 0.55, d: 0.7, color: 0x7a5c3d });
     }

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_Y } from './city.js';
 import { riverCx, makeRand } from './layout.js';
 import { edgeDist, insidePoly } from './passerelles.js';
+import { MAP } from './mapScale.js';
 
 // LES BERGES DU RHÔNE (ville OSM) : la rive gauche, quai Victor-Augagneur,
 // c'est la file des péniches amarrées — bars, restaurants, salles de
@@ -100,7 +101,7 @@ function bargeGeometry(kind) {
 const BASPORT_W = 7;
 const BASPORT_Y = -0.45; // ~1,15 m au-dessus de l'eau, marche de 45 cm depuis le quai
 function buildBasPorts(ctx, rhone, polys) {
-  const Z0 = -420, Z1 = 300, ST = 2;
+  const Z0 = -420 * MAP.k, Z1 = 300 * MAP.k, ST = 2;
   const edge = new Map(); // tranche de z → abscisse du bord de l'eau (rive gauche)
   const top = [], lawn = [], face = [];
   const trees = [];
@@ -183,7 +184,7 @@ export function buildBerges(ctx, data) {
   // s'amarrent contre leur bord
   const BW = buildBasPorts(ctx, rhone, polys);
   // Rive gauche, du pont Lafayette au sud de la Guillotière (quai Augagneur)
-  const Z0 = -300, Z1 = 230, STEP = L + 9;
+  const Z0 = -300 * MAP.k, Z1 = 230 * MAP.k, STEP = L + 9;
   const spots = [];
   for (let z = Z0; z < Z1; z += STEP) {
     const zc = z + (rand() - 0.5) * 4;
