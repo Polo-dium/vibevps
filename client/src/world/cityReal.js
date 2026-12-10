@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
-import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial } from './trees.js';
+import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import {
@@ -44,6 +44,8 @@ import { buildCafes } from './cafes.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
 import { scaledCtx } from './utils.js';
+import { currentSeason } from './seasons.js';
+import { buildCarrefours } from './carrefours.js';
 import { fitRoadsToFacades, roadHalf, sidewalkDefault } from './roadfit.js';
 import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 
@@ -1399,6 +1401,13 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildTraffic(ctx, data.water, zConf - 12);
     // Crayon décoratif hors carte (dans la ville complète, le vrai y est)
     buildFarLandmarks(ctx, bound);
+  }
+  // Mobilier de carrefour : feux, potelets, panneaux, grands mâts (POI connus)
+  if (full) {
+    const t0 = performance.now();
+    const c = buildCarrefours(ctx, data);
+    ctx.carrefours = c;
+    console.info(`🚦 Carrefours : ${c.feux} feux, ${c.potelets} potelets, ${c.panneaux} lames, ${c.mats} mâts en ${Math.round(performance.now() - t0)} ms`);
   }
   buildLamps(ctx, lampSpotsOsm(ctx, data, full, zConf));
 
@@ -3597,8 +3606,15 @@ function buildGreenery(ctx, data, rand, full = false) {
   const trunkGeo = treeTrunkGeometry(); // tronc + charpentières (world/trees.js)
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
 
-  const foliageGeo = treeCrownGeometry(); // houppier en grappe, ombrage cuit
-  const foliageMat = treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
+  // HIVER (décembre → février) : platanes DÉPOUILLÉS, comme sur les quais en
+  // vrai — couronne de branches nues au lieu du houppier (photo de Polo)
+  const bare = currentSeason() === 'hiver';
+  const foliageGeo = bare ? bareCrownGeometry() : treeCrownGeometry(); // houppier en grappe, ombrage cuit
+  const foliageMat = bare ? (() => {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    m.userData.noSeason = true; // brun-gris : rien à recolorer
+    return m;
+  })() : treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
   const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, valid.length);
 
   // LOD lointain : au-delà de ~150 m du joueur, troncs+feuillage (12+12
@@ -3606,7 +3622,7 @@ function buildGreenery(ctx, data, rand, full = false) {
   // texturés, 4 triangles) — l'essentiel du poids d'un arbre lointain à
   // l'écran est de toute façon dans son silhouette, pas son volume.
   const LOD_DIST = 150;
-  const billTex = makeTreeBillboardTexture();
+  const billTex = bare ? makeBareBillboardTexture() : makeTreeBillboardTexture();
   const billGeo = mergeGeometries([
     (() => { const p = new THREE.PlaneGeometry(3.2, 5.6); p.translate(0, 2.8, 0); return p; })(),
     (() => { const p = new THREE.PlaneGeometry(3.2, 5.6); p.rotateY(Math.PI / 2); p.translate(0, 2.8, 0); return p; })(),
@@ -3638,9 +3654,11 @@ function buildGreenery(ctx, data, rand, full = false) {
     billboards.setMatrixAt(i, m);
     const rr = i < nBase ? rand : frand;
     col.setHSL(0.28 + rr() * 0.06, 0.45, 0.32 + rr() * 0.12);
+    // (le hasard est tiré dans les deux saisons : le placement aval ne bouge pas)
+    if (bare) col.setHSL(0.07 + (col.g * 7 % 1) * 0.03, 0.12, 0.26 + (col.r * 13 % 1) * 0.08); // écorce brun-gris
     foliage.setColorAt(i, col);
     // un ton sous le houppier 3D : celui-ci a une occlusion cuite
-    billboards.setColorAt(i, col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
+    billboards.setColorAt(i, col.clone().multiplyScalar(bare ? 0.75 : 0.5)); // matériau non éclairé : plus sombre
   });
   ctx.scene.add(trunks, foliage, billboards);
   // Arbres en volume jusqu'à LOD_DIST, imposteurs au-delà (jusqu'à la portée
@@ -3648,6 +3666,31 @@ function buildGreenery(ctx, data, rand, full = false) {
   lodInstances(trunks, { maxD: LOD_DIST });
   lodInstances(foliage, { maxD: LOD_DIST });
   lodInstances(billboards, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
+}
+
+// Imposteur lointain du platane d'hiver : silhouette de branches nues
+function makeBareBillboardTexture() {
+  const S = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#ffffff';
+  g.lineCap = 'round';
+  let seed = 19;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const branch = (x, y, a, len, w, depth) => {
+    const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+    if (depth > 0) {
+      branch(x2, y2, a + 0.35 + rnd() * 0.3, len * 0.72, w * 0.62, depth - 1);
+      branch(x2, y2, a - 0.35 - rnd() * 0.3, len * 0.72, w * 0.62, depth - 1);
+    }
+  };
+  branch(S / 2, S, Math.PI / 2, S * 0.36, 4.5, 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 // Silhouette basse résolution d'un arbre (houppier + tronc), vue de côté :

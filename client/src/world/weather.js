@@ -31,18 +31,20 @@ export function dayWeather(now = Date.now()) {
   const d = Math.floor((now + 3_600_000) / DAY_MS); // jour de Paris (à l'heure d'hiver)
   const h = (((d * 2654435761) >>> 0) % 1000) / 1000;
   const season = currentSeason(new Date(now));
-  if (season === 'hiver') return h < 0.24 ? 'neige' : h < 0.48 ? 'pluie' : h < 0.66 ? 'brume' : 'clair';
-  if (season === 'automne') return h < 0.34 ? 'pluie' : h < 0.56 ? 'brume' : 'clair';
-  if (season === 'printemps') return h < 0.3 ? 'pluie' : h < 0.4 ? 'brume' : 'clair';
+  // « gris » = le ciel bas lyonnais : couvert, sans pluie, collines dans la
+  // brume, chaussée humide (10/12/2026, d'après la photo de Polo)
+  if (season === 'hiver') return h < 0.2 ? 'neige' : h < 0.4 ? 'pluie' : h < 0.66 ? 'gris' : h < 0.78 ? 'brume' : 'clair';
+  if (season === 'automne') return h < 0.3 ? 'pluie' : h < 0.52 ? 'gris' : h < 0.64 ? 'brume' : 'clair';
+  if (season === 'printemps') return h < 0.3 ? 'pluie' : h < 0.38 ? 'gris' : h < 0.45 ? 'brume' : 'clair';
   return h < 0.14 ? 'orage' : h < 0.24 ? 'pluie' : 'clair';
 }
-const DAY_LABEL = { clair: '☀️ grand beau', brume: '🌫️ brume', pluie: '🌧️ averses', orage: '⛈️ orages', neige: '❄️ neige' };
+const DAY_LABEL = { clair: '☀️ grand beau', brume: '🌫️ brume', pluie: '🌧️ averses', orage: '⛈️ orages', neige: '❄️ neige', gris: '☁️ gris lyonnais' };
 export const dayWeatherLabel = (now) => DAY_LABEL[dayWeather(now)] ?? '';
 
 // Précipitations du moment (0..1), pluie ou neige selon le jour
 function precip(now) {
   const type = dayWeather(now);
-  if (type === 'clair') return 0;
+  if (type === 'clair' || type === 'gris') return 0;
   if (FORCED) return type === 'brume' ? 0 : 0.8; // ?meteo= : chute continue
   const k = type === 'brume' ? 0.5 : type === 'orage' ? 1.6 : 2.2; // longueur des averses
   return sharedRain(now, k);
@@ -55,7 +57,18 @@ export function snowAmount(now = Date.now()) {
 }
 // Brume du jour : la vue reste dégagée (× 1,45 au plus)
 export function mistFactor(now = Date.now()) {
-  return dayWeather(now) === 'brume' ? 1.45 : 1;
+  const t = dayWeather(now);
+  return t === 'brume' ? 1.45 : t === 'gris' ? 1.3 : 1;
+}
+// Ciel couvert du jour (0..1) : plafond gris clair, lumière diffuse, sans
+// averse (main.js updateEnvironment). Les averses ont leur propre ciel d'orage.
+export function overcastAmount(now = Date.now()) {
+  const t = dayWeather(now);
+  return t === 'gris' ? 1 : t === 'brume' ? 0.5 : t === 'neige' ? 0.55 : t === 'pluie' ? 0.45 : 0;
+}
+// Chaussée humide sans pluie (couvert lyonnais) : plancher de mouillé
+export function dampFloor(now = Date.now()) {
+  return dayWeather(now) === 'gris' ? 0.45 : 0;
 }
 // Couverture de neige au sol (0..0,85) : monte en ~4 min de chute, fond en
 // ~15 min. Intégrée sur les 40 dernières minutes au premier appel, puis au

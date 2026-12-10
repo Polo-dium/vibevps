@@ -26,7 +26,7 @@ import { createNpcs } from './world/npcs.js';
 import { createQuenelle } from './world/quenelle.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
-import { createWeather, rainAmount, snowAmount } from './world/weather.js';
+import { createWeather, rainAmount, snowAmount, overcastAmount } from './world/weather.js';
 import { buildVelovStations } from './world/velov.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
@@ -253,6 +253,15 @@ async function boot() {
     horizon: new THREE.Color(0xd2bc98), fog: new THREE.Color(0x8a9199),
     hemiSky: new THREE.Color(0x9aa6b4), sun: new THREE.Color(0xffd9a8),
   };
+  // CIEL COUVERT LYONNAIS (« gris », sans averse) : plafond gris perle,
+  // lumière diffuse et douce, ombres légères — la photo de Polo au-dessus de
+  // la fosse aux ours. Plus clair et plus neutre que le ciel d'orage.
+  const ENV_GRIS = {
+    top: new THREE.Color(0x8e959c), mid: new THREE.Color(0xb3b8bd),
+    horizon: new THREE.Color(0xc8cacb), fog: new THREE.Color(0xb6babd),
+    hemiSky: new THREE.Color(0xc4c9ce), sun: new THREE.Color(0xe9e7e1),
+  };
+  let overcast = 0;
   // NUIT NÉON de l'arène (voir updateEnvironment) : nuit bleu pétrole
   const ARENA_NIGHT = {
     top: new THREE.Color(0x03060c), mid: new THREE.Color(0x0a1724),
@@ -575,7 +584,7 @@ async function boot() {
   buildAirport(ctx);
 
   const sky = buildSky(scene, ctx.worldBound ? ctx.worldBound * 1.7 : 470);
-  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos()));
+  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0)));
 
   // Interpolation de toute l'ambiance (ciel, brume, lumières, soleil/lune)
   // selon la phase du cycle. Appelée à chaque frame : uniquement des lerps.
@@ -622,8 +631,20 @@ async function boot() {
       u.midColor.value.lerp(_stormColor.copy(ENV_STORM.mid).multiplyScalar(sLum), sk);
       u.horizonColor.value.lerp(_stormColor.copy(ENV_STORM.horizon).multiplyScalar(sLum), sk * 0.75);
     }
+    // couvert du jour (lent : ~40 s pour se poser), sous le ciel d'orage
+    {
+      const t = overcastAmount();
+      overcast += Math.sign(t - overcast) * Math.min(Math.abs(t - overcast), Math.abs(t - overcast) > 0.6 ? 1 : 0.0004);
+      env.overcast = overcast;
+    }
+    const ok = overcast * 0.85 * (1 - sk);
+    if (ok > 0.001) {
+      u.topColor.value.lerp(_stormColor.copy(ENV_GRIS.top).multiplyScalar(sLum), ok);
+      u.midColor.value.lerp(_stormColor.copy(ENV_GRIS.mid).multiplyScalar(sLum), ok);
+      u.horizonColor.value.lerp(_stormColor.copy(ENV_GRIS.horizon).multiplyScalar(sLum), ok * 0.8);
+    }
     u.sunDir.value.copy(env.sunDir);
-    u.starAmount.value = THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1);
+    u.starAmount.value = THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - overcast * 0.9);
     // Cœur HDR du soleil + lune du dôme : mêmes directions que les astres 3D
     // (la lune orbite exactement à l'opposé du soleil).
     u.dayAmount.value = daylight;
@@ -632,6 +653,7 @@ async function boot() {
     // Brume + fond raccordés à l'horizon
     _envColor.copy(ENV_NIGHT.fog).lerp(ENV_DAY.fog, daylight).lerp(DUSK_TINT, dusk * 0.18);
     if (sk > 0.001) _envColor.lerp(_stormColor.copy(ENV_STORM.fog).multiplyScalar(sLum), sk * 0.8);
+    if (ok > 0.001) _envColor.lerp(_stormColor.copy(ENV_GRIS.fog).multiplyScalar(sLum), ok);
     scene.fog.color.copy(_envColor);
     scene.background.copy(_envColor);
 
@@ -684,6 +706,12 @@ async function boot() {
       hemi.color.lerp(_stormColor.copy(ENV_STORM.hemiSky).multiplyScalar(sLum), sk * 0.8);
       sun.intensity *= 1 - 0.55 * sk;
       sun.color.lerp(ENV_STORM.sun, sk * 0.5 * daylight);
+    }
+    if (ok > 0.001) {
+      // couvert : soleil voilé (ombres pâles), ciel qui éclaire tout
+      hemi.color.lerp(_stormColor.copy(ENV_GRIS.hemiSky).multiplyScalar(sLum), ok * 0.85);
+      sun.intensity *= 1 - 0.62 * ok;
+      sun.color.lerp(ENV_GRIS.sun, ok * 0.7 * daylight);
     }
     // ARÈNE : projecteurs de stade. La nuit sous l'orage, on n'y voyait plus
     // ni les conteneurs ni les adversaires — plancher de lumière (ciel froid

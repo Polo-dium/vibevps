@@ -158,7 +158,8 @@ export function buildSky(scene, radius = 470) {
   // daylight ∈ [0,1] : les nuages s'estompent et s'assombrissent la nuit.
   // pos : le dôme suit le joueur (horizontalement) pour que son disque
   // solaire coïncide toujours avec le soleil 3D, sans parallaxe.
-  function update(dt, daylight = 1, pos = null) {
+  // overcast ∈ [0,1] : ciel couvert lyonnais — nuages gris, plus opaques
+  function update(dt, daylight = 1, pos = null, overcast = 0) {
     if (pos) dome.position.set(pos.x, 0, pos.z);
     const t = Date.now() / 1000;
     const span = 4 * R;
@@ -169,8 +170,8 @@ export function buildSky(scene, radius = 470) {
       c.im.setMatrixAt(c.k, _m);
     }
     for (const im of packs) im.instanceMatrix.needsUpdate = true;
-    cloudU.uFade.value = 0.2 + 0.8 * daylight;
-    cloudU.uBright.value = 0.28 + 0.72 * daylight;
+    cloudU.uFade.value = (0.2 + 0.8 * daylight) * (1 + 0.25 * overcast);
+    cloudU.uBright.value = (0.28 + 0.72 * daylight) * (1 - 0.55 * overcast);
   }
 
   return { update, uniforms };
