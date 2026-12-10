@@ -37,7 +37,13 @@ C.fog_pars_vertex = C.fog_pars_vertex.replace(
 // calculer, la transposée d'une rotation suffit).
 C.fog_vertex = C.fog_vertex.replace(
   'vFogDepth = - mvPosition.z;',
-  'vFogDepth = - mvPosition.z;\n\tvFogDir = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;'
+  'vFogDepth = - mvPosition.z;\n\tvFogDir = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;' +
+  // BRUME DE VALLÉE (10/12/2026) : la brume est une couche posée sur la
+  // ville — tout ce qui s'élève au-dessus (pentes de Fourvière et de la
+  // Croix-Rousse, haut des tours) en traverse moins : profondeur × 0,5 à
+  // 120 m d'altitude. Le sol plat garde sa brume (elle masque la coupure de
+  // la portée de vue), les collines se lisent enfin dans le temps gris.
+  '\n\tvFogDepth *= mix( 1.0, 0.5, smoothstep( 15.0, 120.0, cameraPosition.y + vFogDir.y ) );'
 );
 C.fog_pars_fragment = C.fog_pars_fragment.replace(
   'varying float vFogDepth;',
@@ -109,7 +115,9 @@ export function landmarkFog(mesh, k = 0.35) {
         prev?.(shader);
         shader.vertexShader = shader.vertexShader.replace(
           '#include <fog_vertex>',
-          `#include <fog_vertex>\n#ifdef USE_FOG\n\tvFogDepth *= ${k.toFixed(3)};\n#endif`
+          // en plus de la brume de vallée (×0,5 en altitude, plus haut) : un
+          // repère en hauteur (basilique, haut du Crayon) descend à ×0,16
+          `#include <fog_vertex>\n#ifdef USE_FOG\n\tvec4 lmW = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n\tlmW = instanceMatrix * lmW;\n#endif\n\tlmW = modelMatrix * lmW;\n\tvFogDepth *= min(${k.toFixed(3)}, mix(1.0, 0.32, smoothstep(15.0, 120.0, lmW.y)));\n#endif`
         );
       };
       const key = (m.userData.shaderPatchKey ?? '') + '|repere' + k;

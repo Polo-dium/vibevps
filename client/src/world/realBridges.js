@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildStoneBridge } from './bridge.js';
 import { WATER_Y, BED_Y } from './city.js';
 import { edgeDist, insidePoly } from './passerelles.js';
@@ -198,6 +200,7 @@ export function buildRealBridges(ctx, spans) {
   const ground = (x, z) => Math.max(0, natural(x, z));
   const decks = [];
   ctx.bridgeLamps = ctx.bridgeLamps ?? [];
+  ctx.bridgeMarks = [];
   const seen = new Set();
   for (const s of roads) {
     fitToWater(ctx.waterMask, s);
@@ -261,6 +264,18 @@ export function buildRealBridges(ctx, spans) {
     return Math.abs(u) <= d.L2 + 1 && Math.abs(v) <= d.halfW + 2;
   });
   ctx.realBridges = decks;
+  // marquage au sol de tous les tabliers : UN maillage
+  if (ctx.bridgeMarks.length) {
+    const mat = new THREE.MeshLambertMaterial({
+      color: 0xdcdcd2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const m = new THREE.Mesh(mergeGeometries(ctx.bridgeMarks), mat);
+    m.name = 'marquage-ponts';
+    m.receiveShadow = true;
+    m.userData.noShadow = true;
+    ctx.scene.add(m);
+  }
+  ctx.bridgeMarks = null;
 }
 
 // Le franchissement mesuré sur les polygones d'eau peut s'arrêter sur une

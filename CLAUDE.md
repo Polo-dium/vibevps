@@ -1037,6 +1037,25 @@ npm start          # serveur de prod (sert client/dist)
     (`dampFloor()` → road.js). HIVER : platanes dépouillés
     (`bareCrownGeometry` de trees.js) dans `buildGreenery` et au bas-port
     (berges.js), imposteurs lointains en branches nues.
+  - CIEL, BRUME DE VALLÉE ET HORIZON (10/12/2026, suite de la photo de
+    Polo) : `sky.js` — COUCHE NUAGEUSE dans le dôme (plan projeté dir.xz /
+    dir.y, fbm 4 octaves × 2, dérive sur `Date.now()`), `cloudCover` = 0,32
+    par beau temps (voile léger) → 0,84 en gris / pluie, teintée depuis les
+    couleurs du ciel ; les cumulus peints s'effacent sous le plafond
+    (`sky.update(…, overcast)`). `atmosphere.js` : BRUME DE VALLÉE globale
+    (fog_vertex) — profondeur de brume × 0,5 vers 120 m d'altitude
+    (`cameraPosition.y + vFogDir.y`), le sol plat garde la sienne ;
+    `landmarkFog` descend à × 0,16 en hauteur. `world/skyline.js` : collines
+    (relief + bâti moyen, mailles de ~45 m, ~13 k triangles, 1 draw call)
+    dessinées SEULEMENT au-delà de la portée de vue (`discard` sous 0,92 ×
+    `ctx.viewDistance`), brume raccordée à la portée puis allégée en
+    altitude — Fourvière et la Croix-Rousse restent lisibles au palier Moyen.
+    Ponts (`bridge.js` → `ctx.bridgeMarks`, fusionnés en UN maillage dans
+    realBridges.js) : ligne d'axe continue, 2 voies de 3,3 m par sens au
+    plus en pointillés, couloir bus/vélos fermé par une ligne continue sur
+    les ponts larges, lignes de rive. Troncs : écorce de platane tachetée
+    (`planeBarkTexture`, trees.js) ; platane d'hiver en 3 ordres de branches,
+    couleurs de sommets, pointes sur un dôme. `ctx.treeSpots` (bancs).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

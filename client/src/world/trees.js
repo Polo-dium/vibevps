@@ -232,18 +232,29 @@ export function plantTrees(ctx, spots, { leaf = 0x4f7d3a, seed = 7 } = {}) {
   return { trunks, crowns };
 }
 
-// Platane d'hiver : couronne de branches nues (tronc → 5 charpentières →
-// 2 rameaux chacune), en cylindres à 4 pans. Origine = centre de l'ancien
-// houppier (3,6 m × échelle), le tronc s'arrête ~1,2 m plus bas. ~180
-// triangles, une géométrie partagée par toutes les instances.
+// Platane d'hiver : couronne de branches nues en TROIS ordres — 5
+// charpentières qui s'ouvrent en coupe, 3 branches chacune qui se courbent
+// vers l'extérieur, 2 à 3 rameaux fins dont les pointes dessinent un dôme
+// arrondi (la silhouette des platanes des quais). Couleurs de sommets :
+// écorce claire tachetée olive/beige sur le gros bois, rameaux bruns. Origine
+// = centre de l'ancien houppier, le tronc s'arrête ~1,2 m plus bas.
+// ~520 triangles, une géométrie partagée par toutes les instances.
 let bareGeo = null;
 export function bareCrownGeometry() {
   if (bareGeo) return bareGeo;
   const parts = [];
   const up = new THREE.Vector3(0, 1, 0);
-  const limb = (a, b, r0, r1) => {
+  const cA = new THREE.Color(0xc9c2a8), cB = new THREE.Color(0x8f8a72), cT = new THREE.Color(0x5a4a3c);
+  const limb = (a, b, r0, r1, sides, c0, c1) => {
     const d = new THREE.Vector3().subVectors(b, a), L = d.length();
-    const g = new THREE.CylinderGeometry(r1, r0, L, 4, 1, true);
+    const g = new THREE.CylinderGeometry(r1, r0, L, sides, 1, true);
+    // couleur : bas → haut du segment
+    const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      c.copy(c0).lerp(c1, pos.getY(i) / L + 0.5);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.translate(0, L / 2, 0);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
     g.translate(a.x, a.y, a.z);
@@ -251,17 +262,32 @@ export function bareCrownGeometry() {
   };
   let seed = 77;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const base = new THREE.Vector3(0, -1.25, 0), fork = new THREE.Vector3(0, -0.4, 0);
-  limb(base, fork, 0.16, 0.14);
+  // taches de l'écorce : chaque charpentière tire sa nuance
+  const bark = () => cA.clone().lerp(cB, rnd() * 0.8);
+  const base = new THREE.Vector3(0, -1.25, 0), fork = new THREE.Vector3(0, -0.45, 0);
+  limb(base, fork, 0.17, 0.15, 6, cB, cA);
+  // dôme des pointes : ellipsoïde de 2,3 m de rayon, 2 m de haut au-dessus du centre
+  const dome = (x, z) => 0.2 + 1.9 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / (2.4 * 2.4)));
   for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + rnd() * 0.5;
-    const out = 0.9 + rnd() * 0.5, rise = 1.1 + rnd() * 0.7;
-    const tip = new THREE.Vector3(Math.cos(a) * out, fork.y + rise, Math.sin(a) * out);
-    limb(fork, tip, 0.1, 0.06);
-    for (let j = 0; j < 2; j++) {
-      const b = a + (j ? 0.5 : -0.5) + (rnd() - 0.5) * 0.3;
-      const t2 = new THREE.Vector3(tip.x + Math.cos(b) * (0.6 + rnd() * 0.4), tip.y + 0.5 + rnd() * 0.6, tip.z + Math.sin(b) * (0.6 + rnd() * 0.4));
-      limb(tip, t2, 0.05, 0.018);
+    const a = (k / 5) * Math.PI * 2 + rnd() * 0.6;
+    const out = 0.7 + rnd() * 0.35, rise = 0.8 + rnd() * 0.4;
+    const t1 = new THREE.Vector3(Math.cos(a) * out, fork.y + rise, Math.sin(a) * out);
+    const c1 = bark();
+    limb(fork, t1, 0.11, 0.075, 5, cA, c1);
+    for (let j = 0; j < 3; j++) {
+      const b = a + (j - 1) * 0.55 + (rnd() - 0.5) * 0.3;
+      const reach = 0.65 + rnd() * 0.45;
+      const t2 = new THREE.Vector3(t1.x + Math.cos(b) * reach, t1.y + 0.55 + rnd() * 0.5, t1.z + Math.sin(b) * reach);
+      limb(t1, t2, 0.06, 0.035, 4, c1, cB);
+      const nt = 2 + (rnd() < 0.5 ? 1 : 0);
+      for (let m = 0; m < nt; m++) {
+        const e = b + (m - (nt - 1) / 2) * 0.6 + (rnd() - 0.5) * 0.4;
+        const tx = t2.x + Math.cos(e) * (0.45 + rnd() * 0.4);
+        const tz = t2.z + Math.sin(e) * (0.45 + rnd() * 0.4);
+        // pointe ramenée sur le dôme : couronne arrondie, pas en balai
+        const ty = Math.max(t2.y + 0.25, dome(tx, tz) - rnd() * 0.25);
+        limb(t2, new THREE.Vector3(tx, ty, tz), 0.03, 0.01, 3, cB, cT);
+      }
     }
   }
   const g = mergeGeometries(parts);
@@ -269,3 +295,31 @@ export function bareCrownGeometry() {
   return (bareGeo = g);
 }
 
+// Écorce de platane : plaques qui s'écaillent (beige, olive, gris clair) —
+// canvas procédural partagé par les troncs de la ville
+let barkTex = null;
+export function planeBarkTexture() {
+  if (barkTex) return barkTex;
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#958f78';
+  g.fillRect(0, 0, 64, 128);
+  let seed = 4242;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const tones = ['#afa88d', '#a09a7e', '#868068', '#b8b298', '#7c7762', '#9b9578'];
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = tones[(rnd() * tones.length) | 0];
+    const x = rnd() * 64, y = rnd() * 128, w = 6 + rnd() * 14, h = 8 + rnd() * 20;
+    g.beginPath();
+    g.ellipse(x, y, w / 2, h / 2, rnd() * 0.6 - 0.3, 0, Math.PI * 2);
+    g.fill();
+    // raccord horizontal (texture enroulée autour du tronc)
+    if (x < 12) { g.beginPath(); g.ellipse(x + 64, y, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
+    if (x > 52) { g.beginPath(); g.ellipse(x - 64, y, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
+  }
+  barkTex = new THREE.CanvasTexture(cv);
+  barkTex.colorSpace = THREE.SRGBColorSpace;
+  barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping;
+  return barkTex;
+}

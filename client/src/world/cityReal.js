@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
-import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry } from './trees.js';
+import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, planeBarkTexture } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import {
@@ -48,6 +48,7 @@ import { currentSeason } from './seasons.js';
 import { buildCarrefours } from './carrefours.js';
 import { fitRoadsToFacades, roadHalf, sidewalkDefault } from './roadfit.js';
 import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
+import { buildSkyline } from './skyline.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -1409,6 +1410,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.carrefours = c;
     console.info(`🚦 Carrefours : ${c.feux} feux, ${c.potelets} potelets, ${c.panneaux} lames, ${c.mats} mâts en ${Math.round(performance.now() - t0)} ms`);
   }
+  // Collines au-delà de la portée de vue (Fourvière, Croix-Rousse) : la
+  // silhouette de Lyon reste visible au palier Moyen
+  if (full && data.relief) ctx.skyline = buildSkyline(ctx, data);
   buildLamps(ctx, lampSpotsOsm(ctx, data, full, zConf));
 
   for (const [x, z, w, d] of [
@@ -3602,7 +3606,8 @@ function buildGreenery(ctx, data, rand, full = false) {
   }
   if (valid.length === 0) return;
 
-  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5d4632 });
+  // écorce de platane tachetée (trees.js) plutôt qu'un brun uni
+  const trunkMat = new THREE.MeshLambertMaterial({ map: planeBarkTexture() });
   const trunkGeo = treeTrunkGeometry(); // tronc + charpentières (world/trees.js)
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
 
@@ -3611,8 +3616,8 @@ function buildGreenery(ctx, data, rand, full = false) {
   const bare = currentSeason() === 'hiver';
   const foliageGeo = bare ? bareCrownGeometry() : treeCrownGeometry(); // houppier en grappe, ombrage cuit
   const foliageMat = bare ? (() => {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    m.userData.noSeason = true; // brun-gris : rien à recolorer
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    m.userData.noSeason = true; // écorce et rameaux : rien à recolorer
     return m;
   })() : treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
   const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, valid.length);
@@ -3655,12 +3660,14 @@ function buildGreenery(ctx, data, rand, full = false) {
     const rr = i < nBase ? rand : frand;
     col.setHSL(0.28 + rr() * 0.06, 0.45, 0.32 + rr() * 0.12);
     // (le hasard est tiré dans les deux saisons : le placement aval ne bouge pas)
-    if (bare) col.setHSL(0.07 + (col.g * 7 % 1) * 0.03, 0.12, 0.26 + (col.r * 13 % 1) * 0.08); // écorce brun-gris
+    if (bare) col.setHSL(0.1, 0.06, 0.82 + (col.r * 13 % 1) * 0.14); // la teinte est dans les sommets (écorce, rameaux)
     foliage.setColorAt(i, col);
     // un ton sous le houppier 3D : celui-ci a une occlusion cuite
-    billboards.setColorAt(i, col.clone().multiplyScalar(bare ? 0.75 : 0.5)); // matériau non éclairé : plus sombre
+    // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair)
+    billboards.setColorAt(i, bare ? col.clone().setRGB(0.25, 0.21, 0.2) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
   });
   ctx.scene.add(trunks, foliage, billboards);
+  ctx.treeSpots = valid; // (bancs d'essai)
   // Arbres en volume jusqu'à LOD_DIST, imposteurs au-delà (jusqu'à la portée
   // de vue) : seules les instances à portée partent au GPU (render/instlod.js)
   lodInstances(trunks, { maxD: LOD_DIST });

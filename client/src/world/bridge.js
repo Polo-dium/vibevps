@@ -246,6 +246,48 @@ export function buildStoneBridge(ctx, { cx0, cz0, yaw, len, over, deckY, bedY, w
     roadGeo.computeVertexNormals();
   }
   const road = new THREE.Mesh(roadGeo, roadMat);
+  // Marquage au sol (lignes de rive continues, séparateurs de voies en
+  // pointillés 3 m / 3,5 m) : géométrie versée dans ctx.bridgeMarks, fusionnée
+  // en UN maillage pour tous les ponts (realBridges.js)
+  if (ctx.bridgeMarks) {
+    const W = Math.max(3, HALF_W * 2 - 3.3);
+    // au plus 2 voies de 3,3 m par sens depuis l'axe ; le reste (pont très
+    // large : Guillotière, Université…) devient couloir bus / vélos, fermé
+    // par une ligne continue
+    const nDir = Math.max(1, Math.min(2, Math.floor((W / 2 - 0.4) / 3.3)));
+    const q = [];
+    const quad = (x0, x1, v, w) => {
+      const g = new THREE.PlaneGeometry(x1 - x0, w);
+      g.rotateX(-Math.PI / 2);
+      const pz = g.attributes.position;
+      for (let i = 0; i < pz.count; i++) {
+        const x = pz.getX(i) + (x0 + x1) / 2;
+        pz.setX(i, x);
+        pz.setY(i, top + 0.03 + humpAt(x));
+        pz.setZ(i, pz.getZ(i) + v);
+      }
+      g.deleteAttribute('uv');
+      q.push(g);
+    };
+    const e = W / 2 - 0.35;
+    for (const v of [-e, e]) for (let x = -L2 + 0.5; x < L2 - 0.5; x += 2) quad(x, Math.min(L2 - 0.5, x + 2), v, 0.15);
+    const solid = (v, w) => { for (let x = -L2 + 0.5; x < L2 - 0.5; x += 2) quad(x, Math.min(L2 - 0.5, x + 2), v, w); };
+    solid(0, 0.15); // axe continu
+    for (const sg of [-1, 1]) {
+      for (let k = 1; k < nDir; k++) {
+        const v = sg * 3.3 * k;
+        for (let x = -L2 + 1; x + 3 < L2 - 1; x += 6.5) quad(x, x + 3, v, 0.13);
+      }
+      const vb = sg * 3.3 * nDir;
+      if (Math.abs(vb) < e - 2.5) solid(vb, 0.25); // couloir bus / vélos
+    }
+    if (q.length) {
+      const g = mergeGeometries(q);
+      g.rotateY(yaw);
+      g.translate(cx0, 0, cz0);
+      ctx.bridgeMarks.push(g);
+    }
+  }
   const roadG = new THREE.Group();
   roadG.add(road);
   roadG.position.set(cx0, 0, cz0);
