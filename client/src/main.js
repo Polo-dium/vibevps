@@ -2699,7 +2699,13 @@ async function boot() {
       .multiplyScalar(100).add(controls.position);
     fill.target.position.copy(controls.position);
 
-    nearestInteractable = state.overlayOpen ? null : findNearestInteractable();
+    // AU VOLANT (voiture, Vélo'v) : aucune invite tant que l'on roule — le
+    // « Couper le moteur et sortir » n'apparaît qu'à l'arrêt, petit, sur le
+    // côté (body.car-drive, styles.css), au lieu de barrer l'écran en route
+    const rideV = controls.vehicle && !controls.vehicle.plane ? controls.vehicle : null;
+    document.body.classList.toggle('car-drive', Boolean(rideV));
+    const rolling = rideV && Math.hypot(rideV.vx ?? 0, rideV.vz ?? 0) > 1.5;
+    nearestInteractable = state.overlayOpen || rolling ? null : findNearestInteractable();
     ui.setPrompt(nearestInteractable?.label ?? null);
     ui.setRange(state.rangeSession);
 

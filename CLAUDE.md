@@ -364,10 +364,28 @@ npm start          # serveur de prod (sert client/dist)
     klaxon). Vue intérieure `carSeatCam` : œil du conducteur (`carEye`),
     la tête suit la voiture et son roulis et REGARDE DANS LA GLISSE
     (cap − glisse × 0,85 en drift), se replace seule quand la glisse
-    retombe ; souris = tête (`lookYaw`), recentrée 1,2 s après. Collisions : `moveCar` (controls.js) = 3 carrés le long de la
-    caisse, pas ≤ 35 cm, `impactCar` (rebond, frottement, rotation si
-    décentré) ; le carré de la résolution VERTICALE est plus petit que la
-    caisse (sinon un mur frôlé = sol → toit). Caméra de poursuite `chaseCam`
+    retombe ; souris = tête (`lookYaw`), recentrée 1,2 s après. Collisions (10/12/2026, v2) : `moveCar` (controls.js) = 3 CERCLES
+    le long de la caisse (indépendants du cap), pas ≤ 35 cm, contre la VRAIE
+    forme de l'obstacle quand le collider la porte : `seg` [ax, az, bx, bz]
+    (tronçons de façade, cityReal.js — la boîte droite d'un mur en biais
+    dépasse d'un mètre devant lui) ou `obb` [cx, cz, cap, demi-long., demi-larg.]
+    (voitures garées, parked.js / traffic.js) ; sinon la boîte. `impactCar`
+    (rebond, frottement, rotation si décentré). En voiture, la résolution
+    VERTICALE ignore les boîtes de plus de 60 cm au-dessus des roues (un mur
+    frôlé n'est plus un « sol » → toit). Tout nouveau collider de mur en
+    biais ou de véhicule tourné doit porter `seg` / `obb`.
+    VUE INTÉRIEURE v2 : pavillons relevés et reculés (pare-brise plus grand :
+    `roof` citadine [0.18, 1.42, 1.53], berline [0.3, 1.0, 1.52], coupé
+    [0.55, 0.98, 1.38]), œil à 24 cm au moins sous le pavillon (`carEyeOf`),
+    champ +6° et plan proche à 3 cm en vue intérieure (`SEAT_NEAR`, remis à
+    la valeur d'origine en poursuite et à la sortie). INVITE DE SORTIE : aucune
+    invite en roulant (> 1,5 m/s, boucle de main.js) ; à l'arrêt elle est
+    petite, à droite (`body.car-drive #prompt`). TACTILE : `.car-pedals`
+    (touch.js) GAZ / FREIN (arrière à l'arrêt) / DRIFT (frein à main) /
+    klaxon → `controls.setPedals(gaz, frein)` ; au volant le joystick ne
+    donne QUE la direction (la manette garde son stick complet) ; les autres
+    boutons d'action sont masqués (`#touch-ui.car-mode`). Aide affichée :
+    `DRIVE_HELP` (carModels.js, tactile ou clavier). Caméra de poursuite `chaseCam`
     : tournée vers la trajectoire en glisse (cap − glisse : glisse > 0 =
     la voiture part à DROITE de son nez), recul et champ avec la
     vitesse, secousse au choc, rabattue devant un mur. Décapotable / vélo :

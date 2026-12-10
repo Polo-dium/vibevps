@@ -32,6 +32,12 @@ export function createTouchControls({
     <button class="tbtn plane-bomb" id="tb-bomb">BOMBE</button>
     <button class="tbtn plane-exit" id="tb-exit-plane">SAUTER</button>
     <button class="tbtn plane-camera" id="tb-camera">CAM</button>
+    <div class="car-pedals" id="car-pedals">
+      <button class="tbtn car-pedal" id="tb-horn">📯</button>
+      <button class="tbtn car-pedal" id="tb-hbrake">DRIFT</button>
+      <button class="tbtn car-pedal" id="tb-brake">FREIN<small>arrière</small></button>
+      <button class="tbtn car-pedal" id="tb-gas">GAZ</button>
+    </div>
     <div class="touch-top" id="touch-top">
       <button class="tbtn tbtn-small" id="tb-menu">☰</button>
       <div id="touch-menu" class="hidden">
@@ -236,7 +242,10 @@ export function createTouchControls({
           dy = (dy / len) * JOY_R;
         }
         joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-        controls.setTouchMove(-dy / JOY_R, dx / JOY_R);
+        // au volant (pédales tactiles) le joystick ne fait que DIRIGER : les
+        // demi-tours serrés ne partent plus en marche arrière par mégarde
+        if (carMode()) controls.setTouchMove(0, dx / JOY_R);
+        else controls.setTouchMove(-dy / JOY_R, dx / JOY_R);
       } else if (t.identifier === lookTouchId && lookLast) {
         controls.addLook((t.clientX - lookLast.x) * 2.4, (t.clientY - lookLast.y) * 2.4);
         lookLast = { x: t.clientX, y: t.clientY };
@@ -274,13 +283,43 @@ export function createTouchControls({
   // masqués pour libérer les deux pouces.
   let wasPlane = false;
   let editing = false, selected = null; // éditeur de disposition des boutons (plus bas)
+  const carMode = () => Boolean(controls.vehicle && !controls.vehicle.plane && !controls.vehicle.bike);
+  // PÉDALES (voiture) : GAZ, FREIN / marche arrière, DRIFT = frein à main,
+  // klaxon. Plusieurs doigts à la fois : chaque bouton suit son propre appui.
+  const pedalDown = { gas: false, brake: false };
+  const pushPedals = () => controls.setPedals(pedalDown.gas ? 1 : 0, pedalDown.brake ? 1 : 0);
+  for (const [id, k] of [['#tb-gas', 'gas'], ['#tb-brake', 'brake']]) {
+    const el = root.querySelector(id);
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); pedalDown[k] = true; el.classList.add('on'); pushPedals(); }, { passive: false });
+    const up = (e) => { e.preventDefault?.(); pedalDown[k] = false; el.classList.remove('on'); pushPedals(); };
+    el.addEventListener('touchend', up, { passive: false });
+    el.addEventListener('touchcancel', up, { passive: true });
+  }
+  {
+    const hb = root.querySelector('#tb-hbrake');
+    hb.addEventListener('touchstart', (e) => { e.preventDefault(); hb.classList.add('on'); controls.setHandbrake(true); }, { passive: false });
+    const up = (e) => { e.preventDefault?.(); hb.classList.remove('on'); controls.setHandbrake(false); };
+    hb.addEventListener('touchend', up, { passive: false });
+    hb.addEventListener('touchcancel', up, { passive: true });
+    root.querySelector('#tb-horn').addEventListener('touchstart', (e) => { e.preventDefault(); controls.horn(); }, { passive: false });
+  }
+  let wasCar = false;
   function syncPlaneUi() {
     const isPlane = planeMode();
     const isJet = Boolean(controls.vehicle?.jet);
     const isRc = Boolean(controls.vehicle?.rcPlane);
     root.classList.toggle('plane-mode', isPlane);
     // au volant d'une voiture : le bouton CAM bascule poursuite / intérieur
-    root.classList.toggle('car-mode', Boolean(controls.vehicle && !controls.vehicle.plane && !controls.vehicle.bike));
+    const isCar = carMode();
+    root.classList.toggle('car-mode', isCar);
+    if (wasCar && !isCar) {
+      // sortie de voiture : pédales relâchées
+      pedalDown.gas = pedalDown.brake = false;
+      root.querySelectorAll('.car-pedal.on').forEach((el) => el.classList.remove('on'));
+      controls.setPedals(0, 0);
+      controls.setHandbrake(false);
+    }
+    wasCar = isCar;
     root.classList.toggle('jet-mode', isJet);
     root.classList.toggle('rc-mode', isRc);
     // Le grand prompt HUD est remplacé par le petit bouton SAUTER du cockpit.

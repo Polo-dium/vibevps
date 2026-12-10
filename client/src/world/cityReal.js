@@ -2637,6 +2637,9 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
           minX: Math.min(ax, bx) - 0.25, maxX: Math.max(ax, bx) + 0.25,
           minY: y0, maxY: y1,
           minZ: Math.min(az, bz) - 0.25, maxZ: Math.max(az, bz) + 0.25,
+          // tracé réel du tronçon : les voitures s'y cognent (controls.js
+          // moveCar) au lieu de la boîte droite, large devant un mur en biais
+          seg: [ax, az, bx, bz],
         });
       }
     }

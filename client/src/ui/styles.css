@@ -1916,3 +1916,55 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 .clips-btns { display: flex; gap: 10px; margin: 12px 0; }
 .clips-btns button { flex: 1; margin: 0; font-size: 18px; }
 .clips-opt { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #b9c3d6; margin-bottom: 10px; }
+
+/* AU VOLANT : l'invite de sortie (seulement à l'arrêt, main.js) se fait
+   petite, sur le côté droit, au-dessus des pédales */
+body.car-drive #prompt {
+  left: auto; right: calc(14px + env(safe-area-inset-right));
+  bottom: auto; top: 30%; transform: none;
+  padding: 6px 11px; font-size: 13px; border-radius: 8px;
+  animation: none; box-shadow: none; opacity: 0.92;
+}
+body.car-drive #prompt:active { transform: scale(0.95); }
+body.car-drive #prompt b { font-size: 11px; }
+
+/* PÉDALES TACTILES (voiture) : le joystick gauche dirige seulement, le
+   pouce droit accélère / freine. Tout le reste des boutons d'action se cache. */
+.car-pedals { display: none; }
+#touch-ui.car-mode .touch-actions { display: none; }
+#touch-ui.car-mode .car-pedals {
+  display: block; position: fixed; z-index: 23; pointer-events: none;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  width: 236px; height: 214px;
+}
+.car-pedal { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.car-pedal small { font-size: 9px; font-weight: 600; opacity: 0.75; margin-top: 3px; }
+.car-pedal.on { background: rgba(0, 255, 213, 0.32); }
+#tb-gas {
+  right: 0; bottom: 0; width: 104px; height: 128px; border-radius: 22px;
+  border-color: #5dff8a; color: #5dff8a; font-size: 20px;
+}
+#tb-gas.on { background: rgba(93, 255, 138, 0.33); }
+#tb-brake {
+  right: 116px; bottom: 0; width: 92px; height: 84px; border-radius: 18px;
+  border-color: #ff5252; color: #ff7b7b; font-size: 15px;
+}
+#tb-brake.on { background: rgba(255, 82, 82, 0.33); }
+#tb-hbrake {
+  right: 14px; bottom: 140px; width: 76px; height: 64px; border-radius: 16px;
+  border-color: #f0b648; color: #f0b648; font-size: 13px;
+}
+#tb-hbrake.on { background: rgba(240, 182, 72, 0.36); }
+#tb-horn { right: 136px; bottom: 96px; width: 56px; height: 56px; font-size: 22px; }
+@media (max-height: 500px) {
+  #touch-ui.car-mode .car-pedals { height: 180px; }
+  #tb-gas { height: 112px; }
+  #tb-hbrake { bottom: 122px; height: 54px; }
+  #tb-horn { bottom: 90px; width: 50px; height: 50px; }
+}
+@media (pointer: coarse) {
+  /* « ▶ JOUER » n'a pas de sens pour sortir de voiture : texte seul */
+  body.car-drive #prompt b { display: none; }
+  body.car-drive #prompt { border-color: var(--neon); }
+}
