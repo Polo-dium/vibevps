@@ -38,6 +38,9 @@ const QUERY = `
   way["highway"~"^(primary|secondary|tertiary|residential|pedestrian|living_street|unclassified|service)$"](${BBOX});
   way["highway"~"^(footway|path|cycleway|steps)$"]["bridge"](${BBOX});
   way["highway"="steps"](${BBOX});
+  way["railway"="tram"](${BBOX});
+  node["railway"="tram_stop"](${BBOX});
+  node["highway"="bus_stop"](${BBOX});
   way["waterway"="river"](${BBOX});
   way["natural"="water"](${BBOX});
   way["waterway"="riverbank"](${BBOX});
@@ -376,6 +379,19 @@ const bridges = [];
 // du Vieux Lyon (Grande-Côte, Garillan, Saint-Barthélemy…). n = nom,
 // inc = incline (up/down : sens de la montée par rapport au tracé)
 const steps = [];
+// TRAM (railway=tram) : voies du T1 / T2… tracées par le client (rails,
+// caténaires, rames). Arrêts de tram et de bus : quais, abribus TCL.
+const trams = [];
+const tramStops = [];
+const busStops = [];
+for (const el of data.elements) {
+  if (el.type !== 'node' || !el.tags) continue;
+  if (el.tags.railway === 'tram_stop' || el.tags.highway === 'bus_stop') {
+    const [x, z] = toXZ(el.lat, el.lon);
+    if (el.tags.railway === 'tram_stop') tramStops.push([r1(x), r1(z), el.tags.name ?? '']);
+    else busStops.push([r1(x), r1(z), el.tags.shelter === 'yes' ? 1 : 0, el.tags.name ?? '']);
+  }
+}
 const FOOT_RE = /^(footway|path|cycleway|steps|pedestrian)$/;
 const FOOT_ONLY_RE = /^(footway|path|cycleway|steps)$/; // pas des rues du jeu
 let bound = 200;
@@ -472,6 +488,11 @@ for (const el of data.elements) {
       crayonPoi = [r1(cx), r1(cz), h];
       console.log(`  Tour repérée pour « Le Crayon » : ${el.tags.name} (h=${h})`);
     }
+  } else if (el.tags?.railway === 'tram') {
+    const t = { p: pts.flat() };
+    if (el.tags.bridge && el.tags.bridge !== 'no') t.b = 1;
+    if (el.tags.tunnel && el.tags.tunnel !== 'no') t.t = 1;
+    trams.push(t);
   } else if (el.tags?.highway === 'steps' && !(el.tags.bridge && el.tags.bridge !== 'no')) {
     const st = { w: el.tags.width ? Math.min(8, parseFloat(el.tags.width) * SCALE || 2) : 2, p: pts.flat() };
     if (el.tags.name) st.n = el.tags.name;
@@ -567,11 +588,14 @@ const out = {
   roads,
   bridges,
   steps,
+  trams,
+  tramStops,
+  busStops,
 };
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(out));
 const sizeMb = (fs.statSync(OUT).size / 1e6).toFixed(1);
-console.log(`OK : ${buildings.length} bâtiments, ${roads.length} rues, ${bridges.length} ponts, ${steps.length} escaliers → ${OUT} (${sizeMb} Mo)`);
+console.log(`OK : ${buildings.length} bâtiments, ${roads.length} rues, ${bridges.length} ponts, ${steps.length} escaliers, ${trams.length} voies de tram, ${tramStops.length} arrêts de tram, ${busStops.length} arrêts de bus → ${OUT} (${sizeMb} Mo)`);
 console.log('Relance un build pour l’intégrer : npm run build && systemctl restart vibevps');
 console.log('(ou attends simplement le prochain déploiement automatique)');
