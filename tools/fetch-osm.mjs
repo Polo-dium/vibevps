@@ -28,7 +28,10 @@ const H_SCALE = 0.6;
 // de la Croix-Rousse (nord), de Fourvière (ouest) à Part-Dieu (est).
 // ~2,3 × 2,8 km en jeu (échelle 0,5). Le JSON pèse plusieurs Mo : il est
 // servi une fois puis mis en cache par le navigateur.
-const BBOX = '45.7310,4.8080,45.7790,4.8600'; // S, O, N, E
+// Nord repoussé de 45,7790 à 45,7880 et est de 4,8600 à 4,8620 (11/12/2026) :
+// le parc de la Tête d'Or était coupé en deux (lac compris) par le bord de
+// la carte ; il y entre maintenant en entier, avec la Cité internationale.
+const BBOX = '45.7310,4.8080,45.7880,4.8620'; // S, O, N, E
 
 const QUERY = `
 [out:json][timeout:300];
