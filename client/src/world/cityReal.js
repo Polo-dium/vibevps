@@ -943,10 +943,15 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const basPos = data.poi?.basilica ?? [-369 * K, -244.5 * K];
     const basX = basPos[0] - 18 * K, basZ = basPos[1];
     const ESPL = { minX: basX - 44 * K, maxX: basX + 40 * K, minZ: basZ - 32 * K, maxZ: basZ + 32 * K };
-    const PARC = { minX: basX + 40 * K, maxX: -212 * K, minZ: -292 * K, maxZ: -142 * K };
+    // (11/12/2026) bord est du parc ramené à la gare de la ficelle
+    // (avenue Adolphe-Max) : il arrivait jusqu'à la place Saint-Jean et
+    // rasait les maisons de la rue Saint-Jean devant la cathédrale
+    const PARC = { minX: basX + 40 * K, maxX: -228 * K, minZ: -292 * K, maxZ: -142 * K };
     // On remplace l'empreinte OSM générique du musée par le grand modèle en
     // verre : sa zone doit être réservée avant la construction des bâtiments.
-    EXTRA_RECTS = [ESPL, PARC, MUSEUM_RECT];
+    // gare basse de la ficelle (hors du parc depuis le 11/12/2026) : réservée
+    const GARE = { minX: -222 * K - 16, maxX: -222 * K + 14, minZ: -150 * K - 14, maxZ: -150 * K + 14 };
+    EXTRA_RECTS = [ESPL, PARC, MUSEUM_RECT, GARE];
     // Jardin en terrasses de la montée de la Grande-Côte (world/pentes.js)
     if (data.relief) {
       ctx.grandeCote = planGrandeCote(data.scale ?? 0.5);
@@ -1159,7 +1164,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
     // fusionné par matériau, perspective aérienne des repères
     buildBasilique(ctx, bX, bZ, basY);
-    buildParcRosaire(ctx, bX + 42 * K, bZ, -215 * K, -152 * K);
+    buildParcRosaire(ctx, bX + 42 * K, bZ, -230 * K, -152 * K);
     // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
     // → esplanade de la basilique
     buildFuniculaire(ctx, ctx.ficelle.A, ctx.ficelle.B);

@@ -1257,7 +1257,18 @@ npm start          # serveur de prod (sert client/dist)
     contreforts à pinacles et niches vides entre les portails. SAINT-NIZIER :
     deux flèches à lucarnes, la nord en brique rose (`spireTint`), grand
     portail Renaissance en cul-de-four (`niche`). `ctx.monumentFrames`
-    (bancs). `Kit.build(mats, nom, fogK)`.
+    (bancs). `Kit.build(mats, nom, fogK)`. ÉGLISES À CLOCHER-PORCHE
+    (`porchChurch`, monuments.js) : SAINT-PAUL (clocher-porche gothique à
+    flèche d'ardoise de 1875, tour-lanterne romane octogonale à deux étages
+    et lanternon), SAINT-GEORGES (néogothique de Bossan, clocher de 67 m,
+    façade tournée vers la Saône : `orient(f, -1, 0)`), AINAY (clocher-porche
+    roman à pyramide et quatre pyramidions, décor de briques, lanterne
+    carrée ; emprise presque carrée → axe imposé est-ouest par `frameOf(…,
+    [1, 0])`) — points GPS publiés dans `DEFS`. Portails de Saint-Jean et
+    Saint-Nizier : vantaux de chêne au lieu d'un vide noir. PARC DU ROSAIRE :
+    bord est ramené à −228·K (gare de la ficelle, réservée par `GARE`) — il
+    arrivait sur la place Saint-Jean et rasait les maisons de la rue
+    Saint-Jean.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

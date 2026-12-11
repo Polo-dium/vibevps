@@ -705,7 +705,10 @@ function gothicChurch(k, L, W, o) {
         u: uf - r * 0.22, y: 0, v, ry: -Math.PI / 2, color: r % 2 ? 0xd2c6ac : stone,
       });
     }
-    k.add('plain', new THREE.ShapeGeometry(pointedShape(w - 0.25, h - 0.2), 6), { u: uf - 0.68, y: 0, v, ry: -Math.PI / 2, color: DARK });
+    // vantaux de chêne cloutés (au lieu d'un vide noir)
+    k.add('plain', new THREE.ShapeGeometry(pointedShape(w - 0.25, h - 0.2), 6), { u: uf - 0.68, y: 0, v, ry: -Math.PI / 2, color: 0x4a3524 });
+    k.box('plain', uf - 0.72, uf - 0.66, 0, h - 0.9, v - 0.05, v + 0.05, 0x241a12);
+    k.box('plain', uf - 0.72, uf - 0.66, h * 0.32, h * 0.32 + 0.1, v - (w - 0.4) / 2, v + (w - 0.4) / 2, 0x241a12);
     if (!niche) k.add('stone', gableGeo(w + 1.4, 2, 0.5), { u: uf - 0.3, y: h + 0.5, v, ry: -Math.PI / 2, color: stone });
   });
   // tours de façade : carrées et tronquées à balustrade (Saint-Jean) ou
@@ -775,6 +778,183 @@ function buildSaintNizier(k, fr) {
 
 // Hôtel de Ville : quadrilatère à cour d'honneur, beffroi face aux Terreaux
 // (u négatif = ouest), façade de Mansart côté Comédie
+// ÉGLISE À CLOCHER-PORCHE (11/12/2026) : Saint-Paul et Ainay (romanes),
+// Saint-Georges (néogothique de Bossan). Nef et bas-côtés, baies en plein
+// cintre (ou brisées), abside en hémicycle, clocher-porche au milieu de la
+// façade, tour-lanterne à la croisée. Repère réduit (Kit agrandit ×K, ×KH).
+const BRICK = 0xb8735a;
+function porchChurch(k, L, W, o) {
+  const {
+    stone = 0xe6d8bf, nave = 11, aisle = 6.5, roof = TILE_ROOF, gothic = false,
+    tower = 14, tw = 3.2, spire = 'pyramide', spireH = 6, spireTint = null,
+    lantern = null, brick = false,
+  } = o;
+  const arch = gothic ? pointedShape : roundShape;
+  const uF = -L / 2 + 1.5;                   // nu de la façade
+  const uA = L / 2 - Math.min(W * 0.4, 6);   // départ de l'abside
+  const nw = Math.min(W * 0.46, 7.5), ow = W / 2 - 0.8;
+  // bas-côtés + appentis
+  k.box('stone', uF, uA, -3, aisle, -ow, ow, stone, { collide: true });
+  const pw = ow - nw / 2 + 0.6;
+  for (const s of [-1, 1]) {
+    k.add('slate', new THREE.BoxGeometry(uA - uF, 0.3, pw / Math.cos(0.3)), {
+      u: (uF + uA) / 2, y: aisle + Math.tan(0.3) * pw / 2, v: s * (nw / 2 + pw / 2 - 0.3), rx: s * 0.3, color: roof,
+    });
+  }
+  // nef haute, toit, corniche à modillons
+  k.box('stone', uF, uA + 0.4, aisle - 1, nave, -nw / 2, nw / 2, stone, { collide: true });
+  k.add('slate', roofGeo(uA - uF, nw + 0.8, 2.8, 0), { u: (uF + uA) / 2, y: nave, color: roof });
+  k.box('stone', uF, uA + 0.4, nave - 0.35, nave, -nw / 2 - 0.25, nw / 2 + 0.25, stone);
+  // travées : lésènes, baies (claire-voie et bas-côtés)
+  const bay = 4;
+  const nb = Math.max(2, Math.floor((uA - uF - 2) / bay));
+  for (let i = 0; i <= nb; i++) {
+    const u = uF + 1 + i * ((uA - uF - 2) / nb);
+    for (const s of [-1, 1]) {
+      k.box('stone', u - 0.3, u + 0.3, -1, aisle - 0.2, s * ow - 0.2, s * ow + 0.25, stone);
+      if (i < nb) {
+        const um = u + (uA - uF - 2) / nb / 2;
+        const g1 = gothic ? lancet(1.3, 3.6) : roundLancet(1.2, 3.0);
+        const g2 = gothic ? lancet(1.4, 3.4) : roundLancet(1.2, 2.6);
+        k.add('glass', g1, { u: um, y: aisle + 0.6, v: s * (nw / 2 + 0.05), ry: s > 0 ? 0 : Math.PI, keepUV: true });
+        k.add('glass', g2, { u: um, y: 2, v: s * (ow + 0.05), ry: s > 0 ? 0 : Math.PI, keepUV: true });
+      }
+    }
+  }
+  // chevet : abside en hémicycle + absidioles
+  const ra = nw / 2 + 0.2;
+  k.add('stone', new THREE.CylinderGeometry(ra, ra, nave + 2.5, 14, 1, false, 0, Math.PI), { u: uA, y: (nave - 3) / 2 + 0.25, color: stone });
+  k.add('slate', new THREE.ConeGeometry(ra + 0.4, 2.6, 14, 1, false, 0, Math.PI), { u: uA, y: nave - 0.5 + 1.3, color: roof });
+  for (const s of [-1, 1]) {
+    k.add('stone', new THREE.CylinderGeometry(1.8, 1.8, aisle + 2, 10, 1, false, 0, Math.PI), { u: uA, y: (aisle - 3) / 2 + 0.5, v: s * (ow - 1.8), color: stone });
+    k.add('slate', new THREE.ConeGeometry(2.1, 1.6, 10, 1, false, 0, Math.PI), { u: uA, y: aisle - 1 + 0.8, v: s * (ow - 1.8), color: roof });
+  }
+  k.solid(uA, uA + ra, -3, nave, -ra * 0.8, ra * 0.8);
+  for (let i = 0; i < 3; i++) {
+    const t = ((i + 1) * Math.PI) / 4;
+    const g = gothic ? lancet(1.1, 3.6) : roundLancet(1.0, 3.0);
+    k.add('glass', g, { u: uA + Math.sin(t) * (ra + 0.05), y: 3.5, v: Math.cos(t) * (ra + 0.05), ry: t, keepUV: true });
+  }
+
+  // façade : mur, pignon, portails latéraux
+  k.box('stone', uF - 0.6, uF + 0.4, -3, nave + 0.4, -ow, ow, stone, { collide: true });
+  k.add('stone', gableGeo(W - 1.2, 3.4, 0.8), { u: uF - 0.2, y: nave + 0.4, ry: -Math.PI / 2, color: stone });
+  for (const s of [-1, 1]) {
+    const v = s * (tw + (ow - tw) / 2);
+    k.add('stone', new THREE.ExtrudeGeometry(arch(2.6, 3.8), { depth: 0.3, bevelEnabled: false, curveSegments: 6 }), { u: uF - 0.6, y: 0, v, ry: -Math.PI / 2, color: 0xd2c6ac });
+    k.add('plain', new THREE.ShapeGeometry(arch(2.0, 3.4), 6), { u: uF - 0.92, y: 0, v, ry: -Math.PI / 2, color: 0x4a3a2a });
+    k.add('glass', gothic ? lancet(1.1, 2.6) : roundLancet(1.0, 2.2), { u: uF - 0.62, y: 5.2, v, ry: -Math.PI / 2, keepUV: true });
+  }
+
+  // clocher-porche
+  const tu0 = uF - 2.6, tu1 = uF + 2.2, tc = (tu0 + tu1) / 2;
+  k.box('stone', tu0, tu1, -3, tower, -tw, tw, stone, { collide: true });
+  // porche ouvert : arc + vantaux au fond
+  for (let r = 0; r < 3; r++) {
+    k.add('stone', new THREE.ExtrudeGeometry(arch(3.4 - r * 0.45, 5.2 - r * 0.3), { depth: 0.25, bevelEnabled: false, curveSegments: 8 }), {
+      u: tu0 - 0.25 + r * 0.25, y: 0, ry: -Math.PI / 2, color: r % 2 ? 0xd2c6ac : stone,
+    });
+  }
+  k.add('plain', new THREE.ShapeGeometry(arch(2.2, 4.4), 8), { u: tu0 - 0.27 + 0.75, y: 0, ry: -Math.PI / 2, color: 0x3f2f22 });
+  // étages : cordons, baies géminées sur les trois faces libres
+  const levels = gothic ? [0.42, 0.66] : [0.45, 0.7];
+  for (const f of levels) {
+    const y = tower * f;
+    k.box('stone', tu0 - 0.15, tu1 + 0.15, y - 0.25, y, -tw - 0.15, tw + 0.15, stone);
+    if (brick) k.box('plain', tu0 - 0.06, tu1 + 0.06, y + 0.25, y + 0.55, -tw - 0.06, tw + 0.06, BRICK);
+    for (const d of [-0.75, 0.75]) {
+      const g = new THREE.ShapeGeometry(arch(0.85, 2.4), 6);
+      k.add('plain', g, { u: tu0 - 0.02, y: y + 0.7, v: d, ry: -Math.PI / 2, color: DARK });
+      for (const s of [-1, 1]) k.add('plain', g, { u: tc + d, y: y + 0.7, v: s * (tw + 0.02), ry: s > 0 ? 0 : Math.PI, color: DARK });
+    }
+  }
+  if (brick) {
+    // décor de briques en losanges et damier (clocher d'Ainay)
+    for (const yy of [tower * 0.32, tower * 0.88]) {
+      for (let q = -2; q <= 2; q++) {
+        k.add('plain', new THREE.BoxGeometry(0.5, 0.5, 0.06), { u: tu0 - 0.04, y: yy, v: q * 1.1, rx: Math.PI / 4, ry: -Math.PI / 2, color: BRICK });
+      }
+    }
+  }
+  const top = tower;
+  k.box('stone', tu0 - 0.25, tu1 + 0.25, top - 0.3, top + 0.2, -tw - 0.25, tw + 0.25, stone);
+  const sc = spireTint ?? stone;
+  if (spire === 'pyramide') {
+    // pyramide de pierre et ses quatre pyramidions d'angle (Ainay)
+    k.add('stone', new THREE.ConeGeometry(tw * 1.25, spireH, 4), { u: tc, y: top + spireH / 2, ry: Math.PI / 4, color: sc });
+    for (const [du, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      k.add('stone', new THREE.ConeGeometry(0.75, 2.4, 4), { u: tc + du * (tw - 0.5), y: top + 1.2, v: dv * (tw - 0.5), ry: Math.PI / 4, color: sc });
+    }
+  } else {
+    // flèche octogonale (Saint-Paul : bois et ardoise, 1875 ; Saint-Georges :
+    // pierre ajourée de Bossan) et clochetons
+    k.add(spireTint ? 'slate' : 'stone', new THREE.ConeGeometry(tw * 0.85, spireH, 8), { u: tc, y: top + spireH / 2, ry: Math.PI / 8, color: sc });
+    for (const [du, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      k.add('stone', new THREE.ConeGeometry(0.4, 2.8, 4), { u: tc + du * (tw - 0.3), y: top + 1.4, v: dv * (tw - 0.3), color: stone });
+    }
+    for (let q = 0; q < 4; q++) {
+      const a = (q * Math.PI) / 2;
+      k.add('stone', gableGeo(tw * 0.6, 2.2, 0.35), { u: tc + Math.sin(a) * tw * 0.72, y: top + 0.2, v: Math.cos(a) * tw * 0.72, ry: a, color: stone });
+    }
+    k.add('gold', new THREE.BoxGeometry(0.14, 1.3, 0.14), { u: tc, y: top + spireH + 0.5 });
+    k.add('gold', new THREE.BoxGeometry(0.14, 0.14, 0.8), { u: tc, y: top + spireH + 0.7 });
+  }
+
+  // tour-lanterne de la croisée
+  if (lantern) {
+    const lu = uA - 3.2, lr = Math.min(nw / 2 + 0.6, 4);
+    if (lantern === 'octo') {
+      // Saint-Paul : deux étages octogonaux en retrait + lanternon (1833)
+      k.add('stone', new THREE.CylinderGeometry(lr, lr, 4, 8).rotateY(Math.PI / 8), { u: lu, y: nave + 2, color: stone });
+      k.add('stone', new THREE.CylinderGeometry(lr - 0.7, lr - 0.7, 3.2, 8).rotateY(Math.PI / 8), { u: lu, y: nave + 5.6, color: stone });
+      for (const [y, r, h] of [[nave + 1.6, lr, 2.2], [nave + 5.2, lr - 0.7, 1.9]]) {
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4, ap = r * Math.cos(Math.PI / 8) + 0.03;
+          k.add('plain', new THREE.ShapeGeometry(roundShape(0.7, h), 6), { u: lu + Math.sin(a) * ap, y, v: Math.cos(a) * ap, ry: a, color: DARK });
+        }
+      }
+      k.add('slate', new THREE.ConeGeometry(lr - 0.4, 1.6, 8).rotateY(Math.PI / 8), { u: lu, y: nave + 8.0, color: roof });
+      k.add('stone', new THREE.CylinderGeometry(0.6, 0.7, 1.6, 8), { u: lu, y: nave + 9.4, color: stone });
+      k.add('slate', new THREE.ConeGeometry(0.85, 1.4, 8), { u: lu, y: nave + 10.9, color: roof });
+    } else {
+      // Ainay : lanterne carrée, arcatures, toit en pavillon bas
+      k.box('stone', lu - lr * 0.8, lu + lr * 0.8, nave - 1, nave + 3.6, -lr * 0.8, lr * 0.8, stone);
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        for (const d of [-0.9, 0.9]) {
+          const tx = Math.cos(a), tz = -Math.sin(a);
+          k.add('plain', new THREE.ShapeGeometry(roundShape(0.7, 1.8), 6), {
+            u: lu + Math.sin(a) * (lr * 0.8 + 0.02) + tx * d, y: nave + 1.0, v: Math.cos(a) * (lr * 0.8 + 0.02) + tz * d, ry: a, color: DARK,
+          });
+        }
+      }
+      if (brick) k.box('plain', lu - lr * 0.8 - 0.05, lu + lr * 0.8 + 0.05, nave + 3.0, nave + 3.3, -lr * 0.8 - 0.05, lr * 0.8 + 0.05, BRICK);
+      k.add('slate', new THREE.ConeGeometry(lr * 1.2, 2.2, 4), { u: lu, y: nave + 3.6 + 1.1, ry: Math.PI / 4, color: roof });
+    }
+  }
+}
+
+function buildSaintPaul(k, fr) {
+  porchChurch(k, Math.min(fr.L, 32), Math.min(fr.W, 15), {
+    stone: 0xe2d4b8, nave: 11, aisle: 6.5, tower: 15, tw: 2.6, spire: 'fleche', spireH: 9, spireTint: SLATE,
+    lantern: 'octo',
+  });
+}
+
+function buildSaintGeorges(k, fr) {
+  porchChurch(k, Math.min(fr.L, 30), Math.min(fr.W, 13), {
+    stone: 0xd9ccb4, nave: 12, aisle: 7, gothic: true, tower: 18, tw: 2.4, spire: 'fleche', spireH: 22,
+    roof: SLATE,
+  });
+}
+
+function buildAinay(k, fr) {
+  porchChurch(k, Math.min(fr.L, 32), Math.min(fr.W, 17), {
+    stone: 0xd8c7a8, nave: 9.5, aisle: 6, tower: 13.2, tw: 2.8, spire: 'pyramide', spireH: 5.7,
+    lantern: 'carre', brick: true,
+  });
+}
+
 function buildHotelDeVille(k, fr) {
   const L = Math.min(fr.L, 66), W = Math.min(fr.W, 34);
   const H = 13, WING = 8;
@@ -1038,6 +1218,10 @@ const DEFS = [
   ['opera', 'Opéra de Lyon', 45.76781, 4.83651, 300],
   ['hotel-dieu', 'Grand Hôtel-Dieu', 45.75874, 4.83643, 3000],
   ['palais-justice', 'Palais de Justice (les 24 colonnes)', 45.76172, 4.82814, 800],
+  // (11/12/2026) coordonnées publiées des édifices
+  ['saint-paul', 'Église Saint-Paul', 45.766645, 4.827077, 300],
+  ['saint-georges', 'Église Saint-Georges', 45.757672, 4.825471, 200],
+  ['ainay', "Basilique Saint-Martin d'Ainay", 45.753713, 4.827259, 350],
 ];
 
 // Repère les empreintes, les retire de la ville extrudée et bâtit les
@@ -1064,7 +1248,7 @@ export function buildMonuments(ctx, data) {
 
   for (const { id, nom, b } of found) {
     // le péristyle des 24 colonnes regarde la Saône, à l'est
-    const f = frameOf(b.p, id === 'palais-justice' ? [1, 0] : null);
+    const f = frameOf(b.p, id === 'palais-justice' || id === 'ainay' ? [1, 0] : null); // Ainay : emprise presque carrée, nef est-ouest
     if (id === 'hotel-dieu') {
       // u le long de l'immeuble, v (perpendiculaire) tourné vers le Rhône
       let { ax, az } = f;
@@ -1100,12 +1284,13 @@ export function buildMonuments(ctx, data) {
       if (insideRing(b.p, cx, cz)) o.monument = true;
     }
     // u vers l'est : façade à l'ouest (églises orientées, Terreaux, Comédie)
-    const frReal = orient(f, 1, 0);
+    // Saint-Georges : façade et clocher sur le quai, côté Saône (est)
+    const frReal = orient(f, id === 'saint-georges' ? -1 : 1, 0);
     // Tours de façade décrites À PART dans OSM (Saint-Jean : deux carrés de
     // 20 m posés devant la façade, hors du contour principal) : elles
     // sortaient en immeubles à fenêtres devant la cathédrale (11/12/2026)
     let towerHalf = 0;
-    if (id === 'saint-jean' || id === 'saint-nizier') {
+    if (['saint-jean', 'saint-nizier', 'saint-paul', 'saint-georges', 'ainay'].includes(id)) {
       for (const o of data.buildings) {
         if (o === b || o.p.length > 12) continue; // (déjà retirées : on les mesure quand même)
         let cx = 0, cz = 0;
@@ -1149,6 +1334,9 @@ export function buildMonuments(ctx, data) {
     let emoji = '⛪';
     if (id === 'saint-jean') buildSaintJean(k, fr);
     else if (id === 'saint-nizier') buildSaintNizier(k, fr);
+    else if (id === 'saint-paul') buildSaintPaul(k, fr);
+    else if (id === 'saint-georges') buildSaintGeorges(k, fr);
+    else if (id === 'ainay') buildAinay(k, fr);
     else if (id === 'hotel-de-ville') { buildHotelDeVille(k, fr); emoji = '🏛️'; }
     else if (id === 'opera') { buildOpera(k, fr, mats, ctx, nom); emoji = '🎭'; }
     else if (id === 'palais-justice') { buildPalaisJustice(k, fr); emoji = '⚖️'; }
