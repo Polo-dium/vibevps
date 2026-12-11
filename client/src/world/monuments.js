@@ -787,8 +787,12 @@ function porchChurch(k, L, W, o) {
   const {
     stone = 0xe6d8bf, nave = 11, aisle = 6.5, roof = TILE_ROOF, gothic = false,
     tower = 14, tw = 3.2, spire = 'pyramide', spireH = 6, spireTint = null,
-    lantern = null, brick = false,
+    lantern = null, brick = false, towerAt = 'porche',
   } = o;
+  // towerAt 'chevet' : clocher dressé sur le chœur, juste avant l'abside
+  // (Saint-Georges : abside, chœur et clocher bâtis d'abord, 1844-1859 ; la
+  // nef et la façade sans tour viennent en 1869)
+  const chevetTower = towerAt === 'chevet';
   const arch = gothic ? pointedShape : roundShape;
   const uF = -L / 2 + 1.5;                   // nu de la façade
   const uA = L / 2 - Math.min(W * 0.4, 6);   // départ de l'abside
@@ -846,18 +850,30 @@ function porchChurch(k, L, W, o) {
     k.add('glass', gothic ? lancet(1.1, 2.6) : roundLancet(1.0, 2.2), { u: uF - 0.62, y: 5.2, v, ry: -Math.PI / 2, keepUV: true });
   }
 
-  // clocher-porche
-  const tu0 = uF - 2.6, tu1 = uF + 2.2, tc = (tu0 + tu1) / 2;
-  k.box('stone', tu0, tu1, -3, tower, -tw, tw, stone, { collide: true });
+  // clocher-porche (ou clocher du chœur)
+  const tu0 = chevetTower ? uA - 0.6 - 2 * tw : uF - 2.6;
+  const tu1 = chevetTower ? uA - 0.6 : uF + 2.2, tc = (tu0 + tu1) / 2;
+  k.box('stone', tu0, tu1, chevetTower ? nave - 2 : -3, tower, -tw, tw, stone, { collide: !chevetTower });
+  if (chevetTower) {
+    // façade sans tour : grand portail au milieu, rose au-dessus
+    for (let r = 0; r < 3; r++) {
+      k.add('stone', new THREE.ExtrudeGeometry(arch(3.6 - r * 0.45, 5.6 - r * 0.3), { depth: 0.25, bevelEnabled: false, curveSegments: 8 }), {
+        u: uF - 0.85 + r * 0.25, y: 0, ry: -Math.PI / 2, color: r % 2 ? 0xd2c6ac : stone,
+      });
+    }
+    k.add('plain', new THREE.ShapeGeometry(arch(2.4, 4.6), 8), { u: uF - 0.62, y: 0, ry: -Math.PI / 2, color: 0x4a3524 });
+    k.add('glass', new THREE.CircleGeometry(Math.min(2.2, nw * 0.3), 20), { u: uF - 0.62, y: nave - 3.2, ry: -Math.PI / 2 });
+    k.add('stone', new THREE.RingGeometry(Math.min(2.2, nw * 0.3), Math.min(2.2, nw * 0.3) + 0.35, 20), { u: uF - 0.64, y: nave - 3.2, ry: -Math.PI / 2, color: 0xd2c6ac });
+  }
   // porche ouvert : arc + vantaux au fond
-  for (let r = 0; r < 3; r++) {
+  for (let r = 0; r < (chevetTower ? 0 : 3); r++) {
     k.add('stone', new THREE.ExtrudeGeometry(arch(3.4 - r * 0.45, 5.2 - r * 0.3), { depth: 0.25, bevelEnabled: false, curveSegments: 8 }), {
       u: tu0 - 0.25 + r * 0.25, y: 0, ry: -Math.PI / 2, color: r % 2 ? 0xd2c6ac : stone,
     });
   }
-  k.add('plain', new THREE.ShapeGeometry(arch(2.2, 4.4), 8), { u: tu0 - 0.27 + 0.75, y: 0, ry: -Math.PI / 2, color: 0x3f2f22 });
+  if (!chevetTower) k.add('plain', new THREE.ShapeGeometry(arch(2.2, 4.4), 8), { u: tu0 - 0.27 + 0.75, y: 0, ry: -Math.PI / 2, color: 0x3f2f22 });
   // étages : cordons, baies géminées sur les trois faces libres
-  const levels = gothic ? [0.42, 0.66] : [0.45, 0.7];
+  const levels = chevetTower ? [(nave + 1.4) / tower, 0.8] : gothic ? [0.42, 0.66] : [0.45, 0.7];
   for (const f of levels) {
     const y = tower * f;
     k.box('stone', tu0 - 0.15, tu1 + 0.15, y - 0.25, y, -tw - 0.15, tw + 0.15, stone);
@@ -865,6 +881,7 @@ function porchChurch(k, L, W, o) {
     for (const d of [-0.75, 0.75]) {
       const g = new THREE.ShapeGeometry(arch(0.85, 2.4), 6);
       k.add('plain', g, { u: tu0 - 0.02, y: y + 0.7, v: d, ry: -Math.PI / 2, color: DARK });
+      if (chevetTower) k.add('plain', g, { u: tu1 + 0.02, y: y + 0.7, v: d, ry: Math.PI / 2, color: DARK });
       for (const s of [-1, 1]) k.add('plain', g, { u: tc + d, y: y + 0.7, v: s * (tw + 0.02), ry: s > 0 ? 0 : Math.PI, color: DARK });
     }
   }
@@ -943,8 +960,9 @@ function buildSaintPaul(k, fr) {
 
 function buildSaintGeorges(k, fr) {
   porchChurch(k, Math.min(fr.L, 30), Math.min(fr.W, 13), {
-    stone: 0xe4ddd0, nave: 12, aisle: 7, gothic: true, tower: 18, tw: 2.4, spire: 'fleche', spireH: 22,
+    stone: 0xe4ddd0, nave: 12, aisle: 7, gothic: true, tower: 22, tw: 2.4, spire: 'fleche', spireH: 18,
     roof: SLATE, spireTint: 0x5f6672, // pierre claire, flèche gris ardoise
+    towerAt: 'chevet', // clocher au bord de l'eau, sur le chœur (vu par Polo)
   });
 }
 
@@ -1284,8 +1302,8 @@ export function buildMonuments(ctx, data) {
       if (insideRing(b.p, cx, cz)) o.monument = true;
     }
     // u vers l'est : façade à l'ouest (églises orientées, Terreaux, Comédie)
-    // (Saint-Georges aussi : façade et clocher à l'ouest, chevet sur le quai
-    // Fulchiron — corrigé d'après une vue 3D de Polo, 11/12/2026)
+    // (Saint-Georges aussi : entrée rue Saint-Georges à l'ouest, abside et
+    // clocher sur le quai Fulchiron — d'après Polo, 11/12/2026)
     const frReal = orient(f, 1, 0);
     // Tours de façade décrites À PART dans OSM (Saint-Jean : deux carrés de
     // 20 m posés devant la façade, hors du contour principal) : elles

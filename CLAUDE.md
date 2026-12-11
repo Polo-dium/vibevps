@@ -1261,7 +1261,9 @@ npm start          # serveur de prod (sert client/dist)
     (`porchChurch`, monuments.js) : SAINT-PAUL (clocher-porche gothique à
     flèche d'ardoise de 1875, tour-lanterne romane octogonale à deux étages
     et lanternon), SAINT-GEORGES (néogothique de Bossan, clocher de 67 m,
-    façade à l'ouest, chevet sur le quai Fulchiron — corrigé d'après une vue 3D de Polo ; flèche gris ardoise), AINAY (clocher-porche
+    entrée sans tour rue Saint-Georges à l'ouest ; abside ronde ET clocher
+    sur le chœur au bord du quai Fulchiron, `towerAt: 'chevet'` — confirmé
+    par Polo ; flèche gris ardoise), AINAY (clocher-porche
     roman à pyramide et quatre pyramidions, décor de briques, lanterne
     carrée ; emprise presque carrée → axe imposé est-ouest par `frameOf(…,
     [1, 0])`) — points GPS publiés dans `DEFS`. Portails de Saint-Jean et
