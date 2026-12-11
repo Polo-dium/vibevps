@@ -1367,7 +1367,14 @@ npm start          # serveur de prod (sert client/dist)
     long de la normale des DEUX côtés contre `ctx.wallFlat`, il faut une rue
     à moins de 35 m et 16 m dégagés (le 1er choix donnait sur une cour de
     18 m, invisible de la rue). Pour un nouveau mur : une entrée `MURS` + un
-    peintre dans `PAINTERS`. La Fresque des Lyonnais reste dans city.js.
+    peintre dans `PAINTERS`. FRESQUE DES LYONNAIS (city.js,
+    `makeFresqueTexture`, quai de la Saône) : refaite en 2048 × 1024 (1024 ×
+    512 en tactile) à graine fixe 1978 (l'ancienne, 512 × 256, tirait
+    Math.random) — 3 étages × 7 fenêtres à balcon, 14 figures lyonnaises
+    naïves à attributs (Guignol, Gnafron, Bocuse, frères Lumière,
+    Saint-Ex et le Petit Prince, Ampère, Jacquard, la Mère Brazier…, pas de
+    portraits), nom en cartouche sous le balcon, boutiques peintes au
+    rez-de-chaussée ; plus d'enseigne « MUR DES LYONNAIS » plaquée dessus.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

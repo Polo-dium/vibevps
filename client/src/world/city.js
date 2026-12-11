@@ -2151,16 +2151,6 @@ export function buildMurPeint(ctx) {
     fresque.userData.taggable = true;
     ctx.taggables.push(fresque);
     ctx.scene.add(fresque);
-    // Enseigne à la largeur du mur (proportions gardées) : plus large, ses
-    // bords disparaissaient derrière les toits voisins
-    const sw = Math.min(14, w);
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(sw, 2.4 * (sw / 14)),
-      new THREE.MeshBasicMaterial({ map: makeTextTexture('MUR DES LYONNAIS', { color: '#ffb347' }), transparent: true })
-    );
-    sign.position.set(mx + ox * 0.3, fw.yBase + 0.3 + h - 1.4 * (sw / 14), mz + oz * 0.3);
-    sign.rotation.y = ry;
-    ctx.scene.add(sign);
     ctx.pois?.push({ id: 'fresque', nom: 'Fresque des Lyonnais', emoji: '🎨', x: mx + ox * 6, z: mz + oz * 6 });
     return;
   }
@@ -2283,116 +2273,256 @@ export function buildFunicular(ctx, A, B) {
 
 // Fresque des Lyonnais version low-poly : mur crème, fenêtres en trompe-l'œil,
 // et personnages naïfs peints aux balcons avec leur nom.
+// Fresque des Lyonnais (12/12/2026) : façade en trompe-l'œil peinte en
+// 2048 × 1024 (1024 × 512 en tactile), hasard à GRAINE FIXE (la même chez
+// tous — l'ancienne version en 512 × 256 tirait Math.random) : 3 étages de
+// fenêtres à balcon où se penchent des figures lyonnaises naïves (silhouettes
+// à attributs, pas des portraits), rez-de-chaussée à boutiques peintes.
 function makeFresqueTexture() {
-  const W = 512, H = 256;
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const S = touch ? 0.5 : 1;
+  const W = 2048 * S, H = 1024 * S;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const g = canvas.getContext('2d');
+  g.scale(S, S);
+  const rnd = makeRand(1978); // année de la 1re fresque de CitéCréation
+  const R = (a, b) => a + (b - a) * rnd();
 
-  // Mur crème + grain
-  g.fillStyle = '#e6dcc4';
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 900; i++) {
-    const a = 0.03 + Math.random() * 0.05;
-    g.fillStyle = Math.random() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(90,75,55,${a})`;
-    g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+  // ciel peint au-dessus de la corniche et toit de tuiles
+  const sky = g.createLinearGradient(0, 0, 0, 120);
+  sky.addColorStop(0, '#8db4d6');
+  sky.addColorStop(1, '#cfe0ea');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 2048, 120);
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 7; i++) {
+    const x = R(0, 2048), y = R(20, 70);
+    for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(x + k * 28, y + R(-6, 6), R(26, 44), R(10, 16), 0, 0, Math.PI * 2); g.fill(); }
   }
-  // Bandeau titre peint en haut
-  g.fillStyle = '#a8543c';
-  g.fillRect(0, 0, W, 30);
-  g.font = 'bold 20px Georgia, serif';
-  g.textAlign = 'center';
-  g.fillStyle = '#f5ecd8';
-  g.fillText('★ LA FRESQUE DES LYONNAIS ★', W / 2, 21);
+  g.fillStyle = '#a9553e';
+  g.fillRect(0, 84, 2048, 36);
+  g.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let x = 0; x < 2048; x += 22) g.fillRect(x, 84, 2, 36);
+  // lucarnes
+  for (let c = 0; c < 7; c++) {
+    const x = 146 + c * 293;
+    g.fillStyle = '#e9dcc3'; g.fillRect(x - 34, 46, 68, 74);
+    g.fillStyle = '#7d8a96'; g.beginPath(); g.moveTo(x - 44, 50); g.lineTo(x, 18); g.lineTo(x + 44, 50); g.fill();
+    g.fillStyle = '#2f3a45'; g.fillRect(x - 20, 64, 40, 50);
+  }
 
-  const FIGURES = [
-    { name: 'GUIGNOL', body: '#c0392b', hat: '#3a2c1e', special: 'guignol' },
-    { name: 'BOCUSE', body: '#f4f4f4', hat: '#ffffff', special: 'toque' },
-    { name: 'LUMIÈRE', body: '#4a5568', hat: '#2b2b2e', special: 'camera' },
-    { name: 'SAINT-EX', body: '#8a6d3b', hat: '#5d4632', special: 'aviateur' },
-    { name: 'AMPÈRE', body: '#3d5a80', hat: null, special: null },
-    { name: 'FENOTTE', body: '#9b5d8f', hat: null, special: null },
+  // façade : enduit crème + grain + chaînages
+  g.fillStyle = '#ecdcbf';
+  g.fillRect(0, 120, 2048, 904);
+  for (let i = 0; i < 26000; i++) {
+    const a = R(0.02, 0.07);
+    g.fillStyle = rnd() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(110,85,60,${a})`;
+    g.fillRect(R(0, 2048), R(120, 1024), 2, 2);
+  }
+  // corniche et cordons
+  const cordon = (y, h) => {
+    g.fillStyle = '#d9c6a2'; g.fillRect(0, y, 2048, h);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, y, 2048, 3);
+    g.fillStyle = 'rgba(60,40,20,0.25)'; g.fillRect(0, y + h, 2048, 6);
+  };
+  cordon(120, 26);
+
+  // FIGURES (attributs naïfs, pas de portraits) : nom, habit, peau, cheveux,
+  // attribut
+  const FIG = [
+    { n: 'GUIGNOL', b: '#b53a2b', hair: '#3a2617', a: 'guignol' },
+    { n: 'GNAFRON', b: '#5b3f2a', hair: '#cfcfcf', a: 'gnafron' },
+    { n: 'BOCUSE', b: '#f7f5ef', hair: '#bdbdbd', a: 'toque' },
+    { n: 'LOUIS LUMIÈRE', b: '#40495a', hair: '#2a2420', a: 'camera' },
+    { n: 'AUGUSTE LUMIÈRE', b: '#4b4038', hair: '#2a2420', a: 'barbe' },
+    { n: 'SAINT-EXUPÉRY', b: '#7d6440', hair: '#3a2c1e', a: 'aviateur' },
+    { n: 'AMPÈRE', b: '#34507a', hair: '#e0e0e0', a: 'pile' },
+    { n: 'JACQUARD', b: '#6a3d5c', hair: '#d8d8d8', a: 'metier' },
+    { n: 'LA MÈRE BRAZIER', b: '#2e2e33', hair: '#6b6b6b', a: 'tablier' },
+    { n: 'L\'ABBÉ PIERRE', b: '#3b3b3b', hair: '#e6e6e6', a: 'beret' },
+    { n: 'PUVIS DE CHAVANNES', b: '#6e5a3c', hair: '#cfcfcf', a: 'palette' },
+    { n: 'UNE FENOTTE', b: '#a0528f', hair: '#7a3a1d', a: 'fleurs' },
+    { n: 'UN CANUT', b: '#8a6a3a', hair: '#4a3020', a: 'soie' },
+    { n: 'LE GONE', b: '#2f6e4f', hair: '#c48a3a', a: 'ballon' },
   ];
-  const cols = FIGURES.length;
-  const cw = W / cols;
-  FIGURES.forEach((f, i) => {
-    const cx0 = i * cw + cw / 2;
-    const wy = 52, wh = 150, ww = cw * 0.62;
-    // Fenêtre trompe-l'œil : encadrement + fond sombre
-    g.fillStyle = '#c9b896';
-    g.fillRect(cx0 - ww / 2 - 6, wy - 6, ww + 12, wh + 12);
-    const gl = g.createLinearGradient(0, wy, 0, wy + wh);
-    gl.addColorStop(0, '#5a4a3a');
-    gl.addColorStop(1, '#332a20');
-    g.fillStyle = gl;
-    g.fillRect(cx0 - ww / 2, wy, ww, wh);
-    // Balcon
-    g.fillStyle = '#8a7a62';
-    g.fillRect(cx0 - ww / 2 - 8, wy + wh - 8, ww + 16, 8);
-    g.strokeStyle = 'rgba(30,30,34,0.85)';
-    g.lineWidth = 2;
-    for (let bx = cx0 - ww / 2 - 6; bx <= cx0 + ww / 2 + 6; bx += 7) {
-      g.beginPath();
-      g.moveTo(bx, wy + wh - 30);
-      g.lineTo(bx, wy + wh - 8);
-      g.stroke();
-    }
-    g.beginPath();
-    g.moveTo(cx0 - ww / 2 - 8, wy + wh - 30);
-    g.lineTo(cx0 + ww / 2 + 8, wy + wh - 30);
-    g.stroke();
+  const skin = ['#efcfae', '#e6bf98', '#d9a77e', '#c88f66'];
+  const slots = [];
+  for (let f = 0; f < 3; f++) for (let c = 0; c < 7; c++) slots.push([f, c]);
+  // 14 figures sur 21 fenêtres : tirage déterministe
+  for (let i = slots.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [slots[i], slots[k]] = [slots[k], slots[i]]; }
+  const who = new Map();
+  FIG.forEach((fg, i) => who.set(slots[i].join(','), fg));
 
-    // Personnage naïf au balcon : buste + tête + attribut
-    const py = wy + wh - 34;
-    g.fillStyle = f.body;
-    g.beginPath();
-    g.roundRect(cx0 - 16, py - 40, 32, 42, 8);
-    g.fill();
-    g.fillStyle = '#e8c39e';
-    g.beginPath();
-    g.arc(cx0, py - 52, 13, 0, Math.PI * 2);
-    g.fill();
-    if (f.special === 'toque') {
-      g.fillStyle = '#ffffff';
-      g.fillRect(cx0 - 10, py - 82, 20, 20);
-      g.beginPath();
-      g.arc(cx0, py - 82, 11, Math.PI, 0);
-      g.fill();
-    } else if (f.special === 'guignol') {
-      g.fillStyle = f.hat;
-      g.beginPath();
-      g.moveTo(cx0 - 15, py - 60);
-      g.quadraticCurveTo(cx0, py - 84, cx0 + 15, py - 60);
-      g.fill(); // bicorne de Guignol
-    } else if (f.special === 'camera') {
-      g.fillStyle = '#2b2b2e';
-      g.fillRect(cx0 + 12, py - 46, 16, 12); // caméra des frères Lumière
-      g.beginPath();
-      g.arc(cx0 + 30, py - 40, 5, 0, Math.PI * 2);
-      g.fill();
-    } else if (f.special === 'aviateur') {
-      g.fillStyle = f.hat;
-      g.beginPath();
-      g.arc(cx0, py - 56, 13, Math.PI, 0);
-      g.fill(); // casque d'aviateur
-      g.fillStyle = '#d9b44a';
-      g.beginPath();
-      g.arc(cx0 - 20, py - 30, 6, 0, Math.PI * 2); // Petit Prince
-      g.fill();
-    } else if (f.hat) {
-      g.fillStyle = f.hat;
-      g.fillRect(cx0 - 12, py - 66, 24, 6);
+  const figure = (fg, cx, by) => {
+    const sk = skin[Math.floor(rnd() * skin.length)];
+    // bras accoudés au garde-corps
+    g.fillStyle = fg.b;
+    g.beginPath(); g.roundRect(cx - 50, by - 22, 100, 26, 12); g.fill();
+    // buste
+    g.beginPath(); g.roundRect(cx - 36, by - 92, 72, 80, 20); g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(cx + 10, by - 90, 26, 76);
+    // mains
+    g.fillStyle = sk;
+    g.beginPath(); g.arc(cx - 46, by - 9, 9, 0, Math.PI * 2); g.arc(cx + 46, by - 9, 9, 0, Math.PI * 2); g.fill();
+    // cou + tête
+    g.fillRect(cx - 9, by - 104, 18, 16);
+    g.beginPath(); g.ellipse(cx, by - 126, 24, 28, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(120,60,40,0.18)'; g.beginPath(); g.ellipse(cx + 9, by - 124, 12, 24, 0, 0, Math.PI * 2); g.fill();
+    // cheveux
+    g.fillStyle = fg.hair;
+    g.beginPath(); g.ellipse(cx, by - 144, 25, 13, 0, Math.PI, 0); g.fill();
+    // yeux, sourire
+    g.fillStyle = '#2a211b';
+    g.fillRect(cx - 10, by - 130, 5, 5); g.fillRect(cx + 5, by - 130, 5, 5);
+    g.strokeStyle = '#7a3b2a'; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(cx, by - 118, 8, 0.2, Math.PI - 0.2); g.stroke();
+    const A = fg.a;
+    if (A === 'guignol') {
+      g.fillStyle = '#2b2118'; g.beginPath(); g.moveTo(cx - 34, by - 146); g.quadraticCurveTo(cx, by - 186, cx + 34, by - 146); g.fill();
+      g.fillStyle = '#3a2617'; g.fillRect(cx - 6, by - 150, 30, 8); // natte
+    } else if (A === 'gnafron') {
+      g.fillStyle = '#c0392b'; g.beginPath(); g.arc(cx, by - 118, 6, 0, Math.PI * 2); g.fill(); // nez rouge
+      g.fillStyle = '#4a2b1a'; g.fillRect(cx - 28, by - 160, 56, 12);
+      g.fillStyle = '#7a1e3a'; g.fillRect(cx + 38, by - 60, 14, 36); // pot de beaujolais
+    } else if (A === 'toque') {
+      g.fillStyle = '#ffffff'; g.fillRect(cx - 20, by - 186, 40, 36);
+      g.beginPath(); g.arc(cx - 12, by - 186, 14, 0, Math.PI * 2); g.arc(cx + 12, by - 186, 14, 0, Math.PI * 2); g.arc(cx, by - 196, 15, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#2b5fa8'; g.fillRect(cx - 36, by - 92, 72, 10); // col bleu-blanc-rouge
+      g.fillStyle = '#c0392b'; g.fillRect(cx + 12, by - 92, 24, 10);
+    } else if (A === 'camera') {
+      g.fillStyle = '#5b3a22'; g.fillRect(cx + 30, by - 72, 40, 30);
+      g.fillStyle = '#1e1e22'; g.beginPath(); g.arc(cx + 76, by - 57, 9, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(cx + 40, by - 80, 10, 0, Math.PI * 2); g.arc(cx + 62, by - 80, 10, 0, Math.PI * 2); g.fill();
+    } else if (A === 'barbe') {
+      g.fillStyle = fg.hair; g.beginPath(); g.moveTo(cx - 18, by - 118); g.quadraticCurveTo(cx, by - 86, cx + 18, by - 118); g.fill();
+    } else if (A === 'aviateur') {
+      g.fillStyle = '#5d4632'; g.beginPath(); g.arc(cx, by - 134, 26, Math.PI, 0); g.fill();
+      g.fillStyle = '#9ecbe0'; g.fillRect(cx - 20, by - 146, 16, 9); g.fillRect(cx + 4, by - 146, 16, 9);
+      g.fillStyle = '#e9e2d0'; g.fillRect(cx - 36, by - 94, 72, 8); // écharpe
+      // le Petit Prince sur l'épaule (silhouette)
+      g.fillStyle = '#5a8f4f'; g.beginPath(); g.roundRect(cx - 74, by - 64, 22, 30, 6); g.fill();
+      g.fillStyle = '#e8c33a'; g.beginPath(); g.arc(cx - 63, by - 72, 9, 0, Math.PI * 2); g.fill();
+    } else if (A === 'pile') {
+      g.fillStyle = '#b08d57'; for (let k = 0; k < 4; k++) g.fillRect(cx + 34, by - 30 - k * 12, 22, 9);
+      g.strokeStyle = '#e0b23a'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx + 45, by - 78); g.lineTo(cx + 38, by - 92); g.lineTo(cx + 50, by - 96); g.lineTo(cx + 42, by - 110); g.stroke();
+    } else if (A === 'metier') {
+      g.fillStyle = '#7a5a36'; g.fillRect(cx + 34, by - 80, 6, 60); g.fillRect(cx + 66, by - 80, 6, 60); g.fillRect(cx + 34, by - 80, 38, 6);
+      g.strokeStyle = '#e9d9a8'; g.lineWidth = 1.5; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(cx + 42 + k * 4, by - 74); g.lineTo(cx + 42 + k * 4, by - 22); g.stroke(); }
+    } else if (A === 'tablier') {
+      g.fillStyle = '#ffffff'; g.fillRect(cx - 24, by - 76, 48, 58);
+      g.fillStyle = '#d9b07a'; g.beginPath(); g.ellipse(cx + 54, by - 30, 20, 10, 0, 0, Math.PI * 2); g.fill(); // volaille demi-deuil
+    } else if (A === 'beret') {
+      g.fillStyle = '#1f1f22'; g.beginPath(); g.ellipse(cx, by - 152, 30, 10, -0.15, 0, Math.PI * 2); g.fill();
+      g.fillStyle = fg.hair; g.beginPath(); g.moveTo(cx - 20, by - 116); g.quadraticCurveTo(cx, by - 78, cx + 20, by - 116); g.fill();
+      g.fillStyle = '#4a4a4a'; g.fillRect(cx - 40, by - 96, 80, 14); // pèlerine
+    } else if (A === 'palette') {
+      g.fillStyle = '#c9a36a'; g.beginPath(); g.ellipse(cx + 54, by - 50, 24, 16, 0.4, 0, Math.PI * 2); g.fill();
+      for (const [dx, dy, col] of [[-8, -6, '#c0392b'], [4, -10, '#2c6e8f'], [12, 2, '#e0b23a'], [-2, 6, '#3e7d4f']]) { g.fillStyle = col; g.beginPath(); g.arc(cx + 54 + dx, by - 50 + dy, 4, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#1f1f22'; g.beginPath(); g.ellipse(cx, by - 152, 28, 9, 0, 0, Math.PI * 2); g.fill();
+    } else if (A === 'fleurs') {
+      g.fillStyle = '#7a3a1d'; g.beginPath(); g.ellipse(cx, by - 140, 32, 22, 0, Math.PI, 0); g.fill();
+      for (let k = 0; k < 6; k++) { g.fillStyle = ['#e74c3c', '#f1c40f', '#ecf0f1', '#e67e22'][k % 4]; g.beginPath(); g.arc(cx + 40 + (k % 3) * 10, by - 34 - Math.floor(k / 3) * 10, 6, 0, Math.PI * 2); g.fill(); }
+    } else if (A === 'soie') {
+      g.fillStyle = '#c0392b'; g.beginPath(); g.moveTo(cx - 60, by - 10); g.bezierCurveTo(cx - 70, by + 40, cx - 40, by + 70, cx - 52, by + 110); g.lineTo(cx - 38, by + 110); g.bezierCurveTo(cx - 26, by + 70, cx - 56, by + 40, cx - 44, by - 10); g.fill();
+      g.fillStyle = '#1f1f22'; g.fillRect(cx - 28, by - 160, 56, 10);
+    } else if (A === 'ballon') {
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + 56, by - 36, 15, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#2b5fa8'; g.beginPath(); g.arc(cx + 56, by - 36, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#c0392b'; g.fillRect(cx - 36, by - 72, 72, 10);
     }
-    // Nom sous la fenêtre
-    g.font = 'bold 13px Georgia, serif';
-    g.fillStyle = '#6b4a32';
-    g.fillText(f.name, cx0, wy + wh + 24);
+  };
+
+  // 3 étages de 7 fenêtres à balcon
+  const cw = 2048 / 7;
+  const floorY = [160, 382, 604];
+  for (let f = 0; f < 3; f++) {
+    for (let c = 0; c < 7; c++) {
+      const cx = c * cw + cw / 2, y0 = floorY[f] + 18, ww = 132, wh = 160;
+      // encadrement mouluré + clef
+      g.fillStyle = '#dccba7'; g.fillRect(cx - ww / 2 - 16, y0 - 16, ww + 32, wh + 22);
+      g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(cx - ww / 2 - 16, y0 - 16, 6, wh + 22);
+      g.fillStyle = '#cdb98f'; g.beginPath(); g.moveTo(cx - 14, y0 - 16); g.lineTo(cx + 14, y0 - 16); g.lineTo(cx + 9, y0 + 8); g.lineTo(cx - 9, y0 + 8); g.fill();
+      // vide de la fenêtre : intérieur sombre + rideau
+      const fg = who.get(f + ',' + c);
+      const gl = g.createLinearGradient(0, y0, 0, y0 + wh);
+      gl.addColorStop(0, fg ? '#5c4632' : '#3d4a56');
+      gl.addColorStop(1, fg ? '#2c2219' : '#25303a');
+      g.fillStyle = gl; g.fillRect(cx - ww / 2, y0, ww, wh);
+      // ébrasement à l'ombre (lumière de gauche)
+      g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(cx + ww / 2 - 12, y0, 12, wh); g.fillRect(cx - ww / 2, y0, ww, 10);
+      if (fg) {
+        g.fillStyle = '#c9b48a'; g.fillRect(cx - ww / 2, y0, 22, wh - 30); g.fillRect(cx + ww / 2 - 22, y0, 22, wh - 30);
+        g.save();
+        g.translate(cx, y0 + wh - 20);
+        g.scale(0.86, 0.86);
+        figure(fg, 0, 0);
+        g.restore();
+      } else {
+        // fenêtre fermée : croisée + reflet de ciel, volets à demi tirés
+        g.fillStyle = 'rgba(170,200,220,0.35)'; g.beginPath(); g.moveTo(cx - ww / 2, y0 + wh); g.lineTo(cx - ww / 2 + 50, y0); g.lineTo(cx - ww / 2 + 80, y0); g.lineTo(cx - ww / 2 + 30, y0 + wh); g.fill();
+        g.fillStyle = '#e8dcc6'; g.fillRect(cx - 3, y0, 6, wh); g.fillRect(cx - ww / 2, y0 + wh * 0.42, ww, 5);
+        const vo = R(0.3, 0.9);
+        g.fillStyle = '#5f7f6a';
+        g.fillRect(cx - ww / 2 - 4, y0, 34 * vo, wh); g.fillRect(cx + ww / 2 + 4 - 34 * vo, y0, 34 * vo, wh);
+        g.fillStyle = 'rgba(0,0,0,0.18)'; for (let ly = y0 + 6; ly < y0 + wh; ly += 9) { g.fillRect(cx - ww / 2 - 4, ly, 34 * vo, 2); g.fillRect(cx + ww / 2 + 4 - 34 * vo, ly, 34 * vo, 2); }
+      }
+      // balcon en fer forgé
+      const by = y0 + wh - 4;
+      g.fillStyle = '#c4b08a'; g.fillRect(cx - ww / 2 - 26, by, ww + 52, 12);
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(cx - ww / 2 - 26, by + 12, ww + 52, 6);
+      g.strokeStyle = '#26272b'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(cx - ww / 2 - 22, by - 42); g.lineTo(cx + ww / 2 + 22, by - 42); g.stroke();
+      g.lineWidth = 2;
+      for (let bx = cx - ww / 2 - 18; bx <= cx + ww / 2 + 18; bx += 12) { g.beginPath(); g.moveTo(bx, by - 42); g.lineTo(bx, by); g.stroke(); }
+      for (let bx = cx - ww / 2 - 6; bx < cx + ww / 2 + 6; bx += 36) { g.beginPath(); g.arc(bx + 12, by - 22, 9, 0, Math.PI * 2); g.stroke(); }
+      // pot de géraniums sur un balcon sur trois
+      if (rnd() < 0.35) {
+        g.fillStyle = '#b4573a'; g.fillRect(cx - ww / 2 - 20, by - 60, 30, 18);
+        for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#3e7d4f' : '#e74c3c'; g.beginPath(); g.arc(cx - ww / 2 - 18 + k * 7, by - 64 - (k % 2) * 6, 6, 0, Math.PI * 2); g.fill(); }
+      }
+      // nom peint sous le balcon
+      if (fg) {
+        // cartouche sous le balcon (avant : caché par l'étage suivant)
+        g.font = 'bold 19px Georgia, serif';
+        g.textAlign = 'center';
+        const tw = g.measureText(fg.n).width + 18;
+        g.fillStyle = 'rgba(245,236,216,0.9)';
+        g.fillRect(cx - tw / 2, by + 18, tw, 22);
+        g.fillStyle = '#6b4a32';
+        g.fillText(fg.n, cx, by + 35);
+      }
+    }
+    cordon(floorY[f] + 214, 8);
+  }
+
+  // rez-de-chaussée : boutiques peintes
+  const gy = 830;
+  cordon(gy - 4, 14);
+  const shops = [
+    ['LIBRAIRIE', '#2f5d47'], ['BOUCHON', '#7a2230'], ['SOIERIES', '#3b4f7a'],
+    ['CAFÉ DES GONES', '#5a3a22'], ['GUIGNOL', '#a8543c'], ['PÂTISSERIE', '#6a3d5c'], ['QUENELLES', '#2f6e6e'],
+  ];
+  shops.forEach(([nom, col], c) => {
+    const cx = c * cw + cw / 2, x0 = cx - cw / 2 + 18, x1 = cx + cw / 2 - 18;
+    g.fillStyle = col; g.fillRect(x0, gy + 14, x1 - x0, 46);
+    g.font = 'bold 26px Georgia, serif'; g.textAlign = 'center'; g.fillStyle = '#f2e3bf';
+    g.fillText(nom, cx, gy + 47);
+    // vitrine + store rayé
+    g.fillStyle = '#2a3440'; g.fillRect(x0 + 10, gy + 74, x1 - x0 - 20, 150);
+    g.fillStyle = 'rgba(200,220,235,0.25)'; g.fillRect(x0 + 18, gy + 80, 30, 140);
+    for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#f2e3bf' : col; g.fillRect(x0 + k * (x1 - x0) / 8, gy + 60, (x1 - x0) / 8, 22); }
+    // étalage
+    for (let k = 0; k < 6; k++) { g.fillStyle = ['#e0b23a', '#c0392b', '#ecf0f1', '#8e44ad', '#27ae60'][Math.floor(rnd() * 5)]; g.fillRect(x0 + 24 + k * 30, gy + 186 - R(0, 30), 22, 30); }
   });
+  // soubassement
+  g.fillStyle = '#b8a587'; g.fillRect(0, 1004, 2048, 20);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+  tex.generateMipmaps = true;
   return tex;
 }
 
