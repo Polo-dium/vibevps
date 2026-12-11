@@ -1142,6 +1142,22 @@ npm start          # serveur de prod (sert client/dist)
     relance dans les 0,6 s ; volant/lacet hors glisse adoucis. Banc :
     script Node (entrée au frein à main, bascule, slalom clavier). CARTE —
     noms des lieux placés sans chevauchement (sinon masqués jusqu'au zoom).
+  - BANC PHOTO DE LA VRAIE VILLE (11/12/2026) : `git fetch origin osm-data
+    && git show FETCH_HEAD:lyon-osm.json > client/public/lyon-osm.json`
+    (branche publiée par l'action osm-data.yml), `npm run dev`, puis
+    `node tools/banc-photos.mjs [--palier=eleve] [--heures=jour,nuit]
+    [--lieux=…]` : lieux fixes (POI du jeu + décalage), HUD masqué, heure
+    imposée par `page.clock`, compteurs d'une image complète dans
+    `stats.json`. SwiftShader en headless : ~70 s de chargement, ~15 s par
+    lieu. C'est ce banc qui a montré l'écran noir du palier Élevé (brume en
+    d³ sans borne → NaN) : le passer avant tout changement de rendu.
+    OMBRES (11/12/2026) : cadre par palier (`shadowDist` dans quality.js,
+    `applyShadowFrame` dans main.js) — Élevé PC 150 m dans 4 096 px (7 cm
+    par texel, comme avant), tactile 100 m dans 2 048 ; Moyen inchangé
+    (58 m). Mesuré à Carnot : passe d'ombre 140 → 161 draw calls, triangles
+    inchangés (les tuiles de 200 m y entraient déjà). Centre du cadre calé
+    sur la grille des texels dans le repère de la lumière (plus de
+    grésillement des bords d'ombre en marchant), soleil reculé à 260 m.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

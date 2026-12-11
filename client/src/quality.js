@@ -23,9 +23,13 @@ const PRESETS = {
 // viewFloor : plancher de la portée adaptative (main.js la rogne quand le
 // fps baisse). En Élevé elle ne descend plus sous 0,75 × 2 400 m : c'est le
 // palier « on voit loin » (le Crayon depuis Fourvière, les Alpes).
-  bas: { pixelRatio: 1, shadows: false, shadowMapSize: 1024, viewDistance: 420, viewFloor: 0.45, postfx: false },
-  moyen: { pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, viewDistance: 850, viewFloor: 0.6, postfx: false },
-  eleve: { pixelRatio: 2, shadows: true, shadowMapSize: 2048, viewDistance: 2400, viewFloor: 0.75, postfx: true },
+// shadowDist : demi-côté (m) du cadre d'ombre qui suit le joueur. Élevé
+// (11/12/2026) : 150 m dans une carte de 4 096 (7 cm par texel, comme les
+// 58 m en 2 048 d'avant) — les immeubles ombrent enfin les places et le bout
+// des rues ; en tactile 2 048 et 100 m (main.js, shadowCfg).
+  bas: { pixelRatio: 1, shadows: false, shadowMapSize: 1024, shadowDist: 58, viewDistance: 420, viewFloor: 0.45, postfx: false },
+  moyen: { pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowDist: 58, viewDistance: 850, viewFloor: 0.6, postfx: false },
+  eleve: { pixelRatio: 2, shadows: true, shadowMapSize: 4096, shadowDist: 150, viewDistance: 2400, viewFloor: 0.75, postfx: true },
 };
 
 // Densité de brume qui rend une tuile ~95 % grise à la distance de coupure.

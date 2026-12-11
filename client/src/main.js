@@ -325,19 +325,34 @@ async function boot() {
   // Toujours configurée (même si les ombres démarrent désactivées) pour que
   // la touche O puisse les rallumer plus tard sans réglage à moitié fait.
   sun.castShadow = SHADOWS;
-  sun.shadow.mapSize.set(quality.preset.shadowMapSize, quality.preset.shadowMapSize);
-  // Cadre d'ombre RESSERRÉ autour du joueur (la caméra d'ombre le suit,
-  // voir la boucle) : à surface de shadow map égale, des ombres nettement
-  // plus fines ET moins de géométrie à rendre dans la passe d'ombre.
-  const SHADOW_D = 58;
-  sun.shadow.camera.left = -SHADOW_D;
-  sun.shadow.camera.right = SHADOW_D;
-  sun.shadow.camera.top = SHADOW_D;
-  sun.shadow.camera.bottom = -SHADOW_D;
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 320;
+  // Cadre d'ombre autour du joueur (la caméra d'ombre le suit, voir la
+  // boucle) : taille de carte et demi-côté par palier (quality.js
+  // shadowDist) ; en tactile, Élevé plafonné à 2 048 px et 100 m.
+  const shadowCfg = (preset) => {
+    const touchCap = IS_TOUCH && preset.shadowMapSize > 2048;
+    return { size: touchCap ? 2048 : preset.shadowMapSize, d: touchCap ? 100 : preset.shadowDist ?? 58 };
+  };
+  let SHADOW_D = 58;
+  const applyShadowFrame = (preset) => {
+    const c = shadowCfg(preset);
+    SHADOW_D = c.d;
+    if (sun.shadow.mapSize.width !== c.size) {
+      sun.shadow.mapSize.set(c.size, c.size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    const cam = sun.shadow.camera;
+    cam.left = -SHADOW_D; cam.right = SHADOW_D; cam.top = SHADOW_D; cam.bottom = -SHADOW_D;
+    // soleil reculé de 260 m : les tours (le Crayon) restent dans le cadre
+    cam.near = 10;
+    cam.far = 520;
+    cam.updateProjectionMatrix();
+    // décalage normal à l'échelle du texel (7 cm en Élevé PC, 10 cm tactile)
+    sun.shadow.normalBias = 0.03 * Math.max(1, (2 * SHADOW_D / c.size) / 0.057);
+  };
+  applyShadowFrame(quality.preset);
   sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.03; // pas d'acné d'ombre sur les surfaces courbes (persos)
+  // normalBias (pas d'acné d'ombre sur les surfaces courbes) : applyShadowFrame
 
   // Applique un changement de palier en direct : résolution interne, ombres
   // on/off, et régénération de la shadow map si sa résolution a changé.
@@ -394,11 +409,7 @@ async function boot() {
     renderer.shadowMap.enabled = preset.shadows;
     shadowsEnabled = preset.shadows;
     sun.castShadow = preset.shadows;
-    if (preset.shadows && sun.shadow.mapSize.width !== preset.shadowMapSize) {
-      sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-    }
+    if (preset.shadows) applyShadowFrame(preset);
     applyViewDistance(preset);
   });
 
@@ -2579,6 +2590,7 @@ async function boot() {
     post.shock(_shk.x * 0.5 + 0.5, _shk.y * 0.5 + 0.5, 1 - d / 45);
   };
   let shadowFrame = false;
+  const _shR = new THREE.Vector3(), _shU = new THREE.Vector3(), _shC = new THREE.Vector3();
   // Temps PROCESSEUR d'une frame (JS + envoi des commandes au GPU), lissé :
   // affiché à côté des fps. 30 fps avec peu de ms = plafond du navigateur
   // (mode économie d'énergie) ou carte graphique saturée, pas le jeu.
@@ -2745,8 +2757,20 @@ async function boot() {
     renderer.shadowMap.autoUpdate = false;
     if (shadowNow) {
       renderer.shadowMap.needsUpdate = true;
-      sun.position.copy(controls.position).addScaledVector(env.lightDir, 165);
-      sun.target.position.copy(controls.position);
+      // centre CALÉ SUR LA GRILLE DES TEXELS dans le repère de la lumière :
+      // en marchant, les bords d'ombre ne grésillent plus (le cadre avance
+      // par texels entiers au lieu de glisser sous les murs)
+      const tex = (2 * SHADOW_D) / sun.shadow.mapSize.width;
+      _shU.set(0, 1, 0);
+      if (Math.abs(env.lightDir.y) > 0.98) _shU.set(0, 0, 1);
+      _shR.crossVectors(_shU, env.lightDir).normalize();
+      _shU.crossVectors(env.lightDir, _shR).normalize();
+      const p = controls.position;
+      const a = Math.round(p.dot(_shR) / tex) * tex - p.dot(_shR);
+      const b = Math.round(p.dot(_shU) / tex) * tex - p.dot(_shU);
+      _shC.copy(p).addScaledVector(_shR, a).addScaledVector(_shU, b);
+      sun.position.copy(_shC).addScaledVector(env.lightDir, 260);
+      sun.target.position.copy(_shC);
     }
     // Rebond : à l'opposé du soleil (ou de la lune), presque à l'horizontale
     fill.position.set(-env.lightDir.x, 0.35, -env.lightDir.z).normalize()
