@@ -1206,6 +1206,22 @@ npm start          # serveur de prod (sert client/dist)
     tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres
     CONTINUE (u = 4096 + projection sur l'axe du mur / FLOOR_M) ; retours de
     pilastre < 1,8 m toujours aveugles.
+  - CONCORDANCE AVEC LYON (11/12/2026, banc photo depuis la passerelle du
+    Palais de Justice et le pont Bonaparte) : PALETTES de façades adoucies
+    (`VIEUX_LYON_TINTS`, `PENTES_TINTS`, `PRESQU_ILE_TINTS`) — l'ACES et la
+    lumière chaude saturent fort, les ocres/roses sortaient en brique ;
+    enduits à la chaux pastel. BOIS DES COLLINES (`buildGreenery`) : arbres
+    plantés sur les pentes (index ≥ `nBase`, sol > 4 m) × 1,75 ; ~45 %
+    PERSISTANTS (chênes verts, cèdres : `isEver`, hachage de position, aucun
+    rand() de plus) dans `everFoliage` / `everBill` (`noSeason`) ; parc du
+    Rosaire 700 × K arbres ; ramure plus dense des imposteurs d'hiver ; sol des
+    parcs et balmes en sous-bois (litière l'hiver). Ville lointaine (Moyen /
+    Bas) : `ctx.farCityExtras` = copies COMPLÈTES des imposteurs (invisibles,
+    montrées le temps du 1er passage de la photo, farCity.js) — sinon la
+    colline sortait chauve. BASILIQUE : tours à terrasse crénelée (plus de
+    cônes), 26 × KH ; clocher de la Vierge dorée relevé (statue vers 54 m).
+    TOUR MÉTALLIQUE : fût plein effilé `tourLoin` (fragments jetés à moins de
+    170 m) — le treillis disparaissait sous le pixel au-delà.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

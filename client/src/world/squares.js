@@ -253,6 +253,37 @@ function tourMetallique(ctx, x, z, H) {
   mesh.position.set(x, y0, z);
   mesh.castShadow = true;
   ctx.scene.add(landmarkFog(mesh, 0.3)); // repère : visible de loin (render/atmosphere.js)
+  // SILHOUETTE LOINTAINE (11/12/2026) : au-delà de ~170 m les poutrelles du
+  // treillis (7 à 16 cm) tombent sous le pixel et la tour disparaissait du
+  // panorama (vue de Bellecour, des quais de Saône). Fût plein effilé, plus
+  // mince que le treillis (il est à moitié vide), sombre ; ses fragments à
+  // moins de 170 m de l'œil sont jetés : de près, seul le treillis se voit.
+  {
+    const segs = [];
+    const S = 8;
+    for (let i = 0; i < S; i++) {
+      const h0 = (H * 0.86 * i) / S, h1 = (H * 0.86 * (i + 1)) / S;
+      const r0 = half(h0) * 0.62 * Math.SQRT2, r1 = half(h1) * 0.62 * Math.SQRT2;
+      const g = new THREE.CylinderGeometry(r1, r0, h1 - h0, 4, 1, false);
+      g.rotateY(Math.PI / 4);
+      g.translate(0, (h0 + h1) / 2, 0);
+      segs.push(g.toNonIndexed());
+    }
+    const ant = new THREE.CylinderGeometry(0.35, 0.45, H * 0.14, 4, 1, false);
+    ant.translate(0, H * 0.93, 0);
+    segs.push(ant.toNonIndexed());
+    for (const g of segs) for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const farMat = new THREE.MeshLambertMaterial({ color: 0x5e5246 });
+    // patch repris par landmarkFog (qui chaîne userData.shaderPatch)
+    farMat.userData.shaderPatch = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'void main() {\n  if (length(vViewPosition) < 170.0) discard;');
+    };
+    farMat.userData.shaderPatchKey = 'tourLoin';
+    const far = new THREE.Mesh(mergeGeometries(segs), farMat);
+    far.position.set(x, y0, z);
+    far.userData.noShadow = true;
+    ctx.scene.add(landmarkFog(far, 0.3));
+  }
   // feu rouge de balisage au sommet
   const light = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
   light.position.set(x, y0 + H + 0.3, z);

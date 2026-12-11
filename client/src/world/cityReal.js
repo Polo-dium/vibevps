@@ -70,15 +70,17 @@ const WALL_TINTS = ['#e8ddc8', '#e3d4ba', '#d9c6a8', '#e6d9c4', '#dccab0', '#d5c
 const ROOF_TINTS = ['#a8543c', '#b05a40', '#9c4e38', '#b46248', '#7e8696', '#6d7585', '#a8543c', '#b05a40'];
 // Façades Renaissance du Vieux Lyon, rive droite de la Saône : ocres, roses,
 // safran — les couleurs de la carte postale
-const VIEUX_LYON_TINTS = ['#d99a5b', '#c96f4a', '#e2b04a', '#d4826a', '#c98d3f', '#b85c48', '#e0a26b', '#cc7a52'];
+// (11/12/2026) adoucies : les rouges brique (#b85c48…) n'existent pas sur les
+// quais — enduits à la chaux ocre jaune, orangé, rose saumon, terre de Sienne
+const VIEUX_LYON_TINTS = ['#d4b696', '#cea491', '#d8be8c', '#d9b6ab', '#c6a67a', '#ca9e90', '#dfc1a7', '#d1ac99', '#e4d4b8', '#d8bbb0'];
 // Palettes par quartier (ville complète) : le « plan couleur » lyonnais.
 // Presqu'île : crèmes mêlés d'ocre jaune, de rose saumon et d'orangé ;
 // pentes de la Croix-Rousse : les teintes chaudes des immeubles canuts ;
 // rive gauche (Brotteaux, Guillotière) : pierre blanche et grise, quelques
 // façades de brique. Tirées par hash : la séquence rand() est inchangée.
-const PRESQU_ILE_TINTS = ['#e8ddc8', '#e3d4ba', '#e8c48a', '#e0a98c', '#ebd3a8', '#d9b07a', '#efe6d4', '#e2b896', '#d8c2a0', '#e9cf9a'];
-const PENTES_TINTS = ['#e0a066', '#d98a5e', '#e8bf78', '#d6966f', '#e4b07a', '#c97f58', '#ecc98f', '#d8a47e'];
-const RIVE_GAUCHE_TINTS = ['#ece7dc', '#e4dfd4', '#dad5cb', '#efe9dd', '#d2ccc0', '#e8e1d2', '#b7684f', '#e1dbcf'];
+const PRESQU_ILE_TINTS = ['#e6e0d4', '#dfd7c8', '#d9c4a3', '#d3b4a3', '#e1d4bc', '#cab293', '#eee9e0', '#d7bfab', '#d1c5b1', '#ddceb0'];
+const PENTES_TINTS = ['#dabc9d', '#d8b4a3', '#e3d1af', '#dabeb1', '#e0c8ab', '#d3aea1', '#ebdec7', '#dbc5b6', '#e5d6c7'];
+const RIVE_GAUCHE_TINTS = ['#ece7dc', '#e4dfd4', '#dad5cb', '#efe9dd', '#d2ccc0', '#e8e1d2', '#c08a72', '#e1dbcf'];
 
 // Zones fixées par buildRealCity, consommées par reservedRects()
 let HILL_RECT = null;
@@ -755,27 +757,41 @@ function buildBasilica(ctx, bx, bz, by) {
   addBox(ctx, { x: bx, y: by + H + 1, z: bz, w: W - 6, h: 2.2, d: D - 9, color: 0xa9b2bc, collider: false });
   addBox(ctx, { x: bx - W / 2 + 3, y: by + H + 3.2, z: bz, w: 0.5, h: 4, d: 0.5, color: 0xd9c98a, collider: false });
   addBox(ctx, { x: bx - W / 2 + 3, y: by + H + 5.6, z: bz, w: 2.2, h: 0.5, d: 0.5, color: 0xd9c98a, collider: false });
-  // Quatre tours octogonales d'angle, coiffées en pointe
+  // Quatre tours octogonales d'angle (48 m réels) à TERRASSE CRÉNELÉE — pas
+  // de flèche : c'est la silhouette de « l'éléphant renversé » (11/12/2026,
+  // elles étaient coiffées de cônes)
   const towerMat = new THREE.MeshLambertMaterial({ color: stone });
-  const capMat = new THREE.MeshLambertMaterial({ color: 0x8d96a2 });
+  const crenMat = new THREE.MeshLambertMaterial({ color: 0xe6dcc4 });
   for (const [tx, tz] of [
     [bx - W / 2, bz - D / 2], [bx + W / 2, bz - D / 2],
     [bx - W / 2, bz + D / 2], [bx + W / 2, bz + D / 2],
   ]) {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 22, 8), towerMat);
-    tower.position.set(tx, by + 11, tz);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 26, 8), towerMat);
+    tower.position.set(tx, by + 13, tz);
     ctx.scene.add(tower);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.9, 5.5, 8), capMat);
-    cap.position.set(tx, by + 24.7, tz);
-    ctx.scene.add(cap);
-    ctx.colliders.push({ minX: tx - 2.9, maxX: tx + 2.9, minY: by, maxY: by + 22, minZ: tz - 2.9, maxZ: tz + 2.9 });
+    // corniche en encorbellement + merlons
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 2.7, 1.1, 8), crenMat);
+    ring.position.set(tx, by + 26.4, tz);
+    ctx.scene.add(ring);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.5), crenMat);
+      merlon.position.set(tx + Math.cos(a) * 2.95, by + 27.4, tz + Math.sin(a) * 2.95);
+      merlon.rotation.y = -a + Math.PI / 2;
+      ctx.scene.add(merlon);
+    }
+    ctx.colliders.push({ minX: tx - 2.9, maxX: tx + 2.9, minY: by, maxY: by + 26, minZ: tz - 2.9, maxZ: tz + 2.9 });
   }
   // Tour de la Vierge dorée (chapelle Saint-Thomas, au sud-est)
   const vx = bx + W / 2 + 9, vz = bz + D / 2 + 6;
-  addBox(ctx, { x: vx, y: by, z: vz, w: 6, h: 16, d: 6, color: 0xe8dfc9 });
+  // clocher de la chapelle : la Vierge (5,5 m) se dresse à 56 m du sol
+  addBox(ctx, { x: vx, y: by, z: vz, w: 6, h: 26, d: 6, color: 0xe8dfc9 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d96a2 }));
+  dome.position.set(vx, by + 26, vz);
+  ctx.scene.add(dome);
   const gold = new THREE.MeshLambertMaterial({ color: 0xd4af37, emissive: 0x6b520f });
-  const vierge = new THREE.Mesh(new THREE.CapsuleGeometry(1, 3.4, 4, 8), gold);
-  vierge.position.set(vx, by + 18.6, vz);
+  const vierge = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 2.4, 4, 8), gold);
+  vierge.position.set(vx, by + 30.4, vz);
   ctx.scene.add(vierge);
   // Intérieur : sol, colonnes, abside dorée, autel, vitraux émissifs
   addBox(ctx, { x: bx, y: by, z: bz, w: W - 2, h: 0.12, d: D - 2, color: 0xded5c0, collider: false });
@@ -1512,6 +1528,8 @@ function buildTerrainMesh(ctx, bound, data) {
   const asphalt = new THREE.Color(0x83817a);
   const grass = new THREE.Color(0x4d6b43);
   const forest = new THREE.Color(0x36512e);
+  const litter = new THREE.Color(0x4b4434); // feuilles mortes des sous-bois
+  const winterGround = currentSeason() === 'hiver' ? 1 : currentSeason() === 'automne' ? 0.5 : 0;
   const bedC = new THREE.Color(0x27352b);
   const meadow = new THREE.Color(0x5d7a4a);
   const parks = ctx.parkRects ?? [];
@@ -1539,7 +1557,9 @@ function buildTerrainMesh(ctx, bound, data) {
     pos.setY(i, h);
     const inPark = parks.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
     if (h < -0.5) c.copy(bedC);
-    else if (inPark) c.copy(grass).lerp(forest, 0.25); // parcs toujours en herbe
+    // parcs boisés (Rosaire…) : sol de sous-bois, feuilles mortes l'hiver
+    // (11/12/2026 : vus des quais, ils sortaient en pelouse vert vif)
+    else if (inPark) c.copy(grass).lerp(forest, 0.55).lerp(litter, winterGround * 0.5);
     else if (h < 1.4) {
       // Campagne : patchwork de champs, puis transition progressive vers le
       // socle urbain. Plus aucun cadre de cellule visible.
@@ -1555,6 +1575,7 @@ function buildTerrainMesh(ctx, bound, data) {
       const gx = H(x + 6, z) - H(x - 6, z), gz = H(x, z + 6) - H(x, z - 6);
       const slope = Math.hypot(gx, gz) / 12;
       c.copy(grass).lerp(forest, Math.min(1, (h - 1.4) / 32 + slope * 0.9));
+      c.lerp(litter, winterGround * Math.min(0.5, slope * 1.2)); // balmes : litière l'hiver
       // jardins et cours : le bâti des collines ne grise qu'à moitié le sol
       c.lerp(asphalt, urban(x, z) * 0.5 * (1 - Math.min(0.8, slope)));
     }
@@ -3602,7 +3623,7 @@ function buildGreenery(ctx, data, rand, full = false) {
   // ne bouge pas. Allées en lacets et ficelle épargnées.
   for (const r of ctx.parkRects ?? []) {
     const prand = makeRand(7717);
-    for (let i = 0; i < Math.round(420 * K); i++) {
+    for (let i = 0; i < Math.round(700 * K); i++) {
       const x = r.minX + prand() * (r.maxX - r.minX);
       const z = r.minZ + prand() * (r.maxZ - r.minZ);
       const sc = 0.8 + prand() * 0.6;
@@ -3686,7 +3707,22 @@ function buildGreenery(ctx, data, rand, full = false) {
     m.userData.noSeason = true; // écorce et rameaux : rien à recolorer
     return m;
   })() : treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
-  const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, valid.length);
+  // PERSISTANTS DES COLLINES (11/12/2026) : les bois de Fourvière et des
+  // balmes mêlent chênes verts, pins et cèdres aux feuillus. Sans eux, en
+  // hiver la colline vue des quais n'était qu'une pelouse (rameaux nus,
+  // imposteurs presque transparents). Choix par hachage de la position (la
+  // séquence rand() ne bouge pas) : ~45 % des arbres plantés sur les pentes.
+  const isEver = (t, i) => {
+    if (i < nBase || !(t[3] > 4 * KH)) return false;
+    const hh = Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453;
+    return hh - Math.floor(hh) < 0.45;
+  };
+  const ever = valid.map(isEver);
+  const nEver = ever.filter(Boolean).length, nDec = valid.length - nEver;
+  const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, Math.max(1, nDec));
+  const everMat = treeFoliageMaterial(0x3f5f34);
+  everMat.userData.noSeason = true; // persistants : ni roux ni nus
+  const everFoliage = new THREE.InstancedMesh(treeCrownGeometry(), everMat, Math.max(1, nEver));
 
   // LOD lointain : au-delà de ~150 m du joueur, troncs+feuillage (12+12
   // triangles chacun) cèdent la place à un impostor en croix (2 plans
@@ -3703,8 +3739,14 @@ function buildGreenery(ctx, data, rand, full = false) {
     // imposteurs sortaient NOIRS) ; la teinte vient des couleurs d'instance.
     map: billTex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
   });
-  const billboards = new THREE.InstancedMesh(billGeo, billMat, valid.length);
+  const billboards = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
   billboards.userData.noShadow = true;
+  const everBill = new THREE.InstancedMesh(billGeo, new THREE.MeshBasicMaterial({
+    map: makeTreeBillboardTexture(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
+  }), Math.max(1, nEver));
+  everBill.userData.noShadow = true;
+  everBill.material.userData.noSeason = true;
+  everBill.frustumCulled = false;
   // Pas de culling global : la sphère englobante de l'InstancedMesh est
   // calculée au premier rendu, quand toutes ses instances sont encore à
   // zéro (sphère nulle sur Bellecour) — les arbres lointains disparaissaient
@@ -3713,26 +3755,64 @@ function buildGreenery(ctx, data, rand, full = false) {
 
   const m = new THREE.Matrix4();
   const col = new THREE.Color();
+  // Copies COMPLÈTES des imposteurs pour la photo de la ville lointaine
+  // (farCity.js, paliers Moyen / Bas) : lodInstances ne garde dans le tampon
+  // que les arbres à portée, et la colline boisée y sortait chauve
+  const farBare = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
+  const farEver = new THREE.InstancedMesh(billGeo, everBill.material, Math.max(1, nEver));
+  for (const f of [farBare, farEver]) { f.visible = false; f.frustumCulled = false; f.userData.noShadow = true; f.userData.noCull = true; f.name = 'arbres-lointains'; }
+  let jd = 0, je = 0;
   valid.forEach(([x, z, s, ty = 0], i) => {
+    // BOIS DES COLLINES (11/12/2026) : chênes, platanes et cèdres de 15 à
+    // 20 m qui ferment la canopée (Rosaire, balmes) — à l'échelle d'un arbre
+    // d'alignement, la colline vue des quais sortait en pelouse piquetée
+    if (i >= nBase && ty > 4 * KH) s *= 1.75;
     m.makeScale(s, s, s);
     m.setPosition(x, ty + 1.2 * s, z);
     trunks.setMatrixAt(i, m);
-    m.makeScale(s, s * 0.95, s);
-    m.setPosition(x, ty + 3.6 * s, z);
-    foliage.setMatrixAt(i, m);
-    m.makeScale(s, s, s);
-    m.setPosition(x, ty, z);
-    billboards.setMatrixAt(i, m);
     const rr = i < nBase ? rand : frand;
     col.setHSL(0.28 + rr() * 0.06, 0.45, 0.32 + rr() * 0.12);
+    if (ever[i]) {
+      // chêne vert / pin : houppier plus haut et plus sombre, tout l'hiver
+      const k = 0.55 + (col.r * 7 % 1) * 0.25;
+      col.setRGB(0.2 * k + 0.08, 0.3 * k + 0.1, 0.16 * k + 0.06);
+      m.makeScale(s * 1.05, s * 1.1, s * 1.05);
+      m.setPosition(x, ty + 3.7 * s, z);
+      everFoliage.setMatrixAt(je, m);
+      everFoliage.setColorAt(je, col);
+      m.makeScale(s * 1.1, s * 1.1, s * 1.1);
+      m.setPosition(x, ty, z);
+      everBill.setMatrixAt(je, m);
+      everBill.setColorAt(je, col.clone().multiplyScalar(0.55));
+      farEver.setMatrixAt(je, m);
+      farEver.setColorAt(je, col.clone().multiplyScalar(0.55));
+      je++;
+      return;
+    }
+    m.makeScale(s, s * 0.95, s);
+    m.setPosition(x, ty + 3.6 * s, z);
+    foliage.setMatrixAt(jd, m);
+    m.makeScale(s, s, s);
+    m.setPosition(x, ty, z);
+    billboards.setMatrixAt(jd, m);
+    farBare.setMatrixAt(jd, m);
     // (le hasard est tiré dans les deux saisons : le placement aval ne bouge pas)
     if (bare) col.setHSL(0.1, 0.06, 0.82 + (col.r * 13 % 1) * 0.14); // la teinte est dans les sommets (écorce, rameaux)
-    foliage.setColorAt(i, col);
+    foliage.setColorAt(jd, col);
     // un ton sous le houppier 3D : celui-ci a une occlusion cuite
     // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair)
-    billboards.setColorAt(i, bare ? col.clone().setRGB(0.25, 0.21, 0.2) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
+    billboards.setColorAt(jd, bare ? col.clone().setRGB(0.25, 0.21, 0.2) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
+    farBare.setColorAt(jd, bare ? col.clone().setRGB(0.25, 0.21, 0.2) : col.clone().multiplyScalar(0.5));
+    jd++;
   });
-  ctx.scene.add(trunks, foliage, billboards);
+  ctx.scene.add(trunks, foliage, billboards, farBare);
+  (ctx.farCityExtras ??= []).push(farBare);
+  if (nEver) { ctx.scene.add(farEver); ctx.farCityExtras.push(farEver); }
+  if (nEver) {
+    ctx.scene.add(everFoliage, everBill);
+    lodInstances(everFoliage, { maxD: LOD_DIST });
+    lodInstances(everBill, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
+  }
   ctx.treeSpots = valid; // (bancs d'essai)
   // Arbres en volume jusqu'à LOD_DIST, imposteurs au-delà (jusqu'à la portée
   // de vue) : seules les instances à portée partent au GPU (render/instlod.js)
@@ -3761,6 +3841,13 @@ function makeBareBillboardTexture() {
     }
   };
   branch(S / 2, S, Math.PI / 2, S * 0.36, 4.5, 4);
+  // ramure fine : vu de loin, un bois nu se lit comme une masse brune
+  // (avant : quelques traits, la colline paraissait chauve)
+  g.globalAlpha = 0.9;
+  branch(S / 2, S * 0.62, Math.PI / 2 + 0.5, S * 0.2, 2, 5);
+  branch(S / 2, S * 0.62, Math.PI / 2 - 0.5, S * 0.2, 2, 5);
+  branch(S / 2, S * 0.5, Math.PI / 2, S * 0.18, 1.6, 5);
+  g.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

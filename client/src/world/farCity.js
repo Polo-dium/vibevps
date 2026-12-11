@@ -113,8 +113,11 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     if (part === 0) restore.push(revealTiles?.((m) => m.userData.tileOf === ctx.terrainMesh));
     const tilesSet = ctx.buildingTileMeshes;
     const hidden = [];
+    // imposteurs complets des bois (cityReal.js buildGreenery) : 1er passage
+    const extras = part === 0 ? (ctx.farCityExtras ?? []) : [];
+    for (const o of extras) o.visible = true;
     for (const o of scene.children) {
-      if (!o.visible) continue;
+      if (!o.visible || extras.includes(o)) continue;
       const skip = part > 0
         ? !tilesSet?.has(o)
         : o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
@@ -143,6 +146,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     renderer.shadowMap.autoUpdate = prevShA;
     renderer.shadowMap.needsUpdate = prevSh;
     for (const o of hidden) o.visible = true;
+    for (const o of extras) o.visible = false;
     for (const r of restore.reverse()) r?.();
   }
 
