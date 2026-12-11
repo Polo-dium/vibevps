@@ -20,6 +20,7 @@ float facadeShut = 0.0;
 vec3 facadeWinLight = vec3(0.0); // lumière de la pièce derrière la vitre (la nuit)
 float facadeFlat = 0.0; // 1 = surface peinte ici : ni relief ni brillance d'origine
 float facadeEmi = 1.0;  // 0 = embrasure : pas de lumière de fenêtre la nuit
+float facadeGlass = 0.0; // 1 = vitrage moderne : lisse (reflets au palier Élevé)
 #if defined( USE_MAP ) && defined( USE_COLOR )
 // (dérivées hors de tout branchement)
 vec2 facadeDx = dFdx(vMapUv), facadeDy = dFdy(vMapUv);
@@ -40,6 +41,66 @@ if (vMapUv.x < -0.05) {
   diffuseColor.rgb = diffuse * vColor.rgb * textureGrad(map, vec2(0.04, vMapUv.y), facadeDx, facadeDy).rgb;
   facadeFlat = 1.0;
   facadeEmi = 0.0;
+} else if (vMapUv.x > 2000.0 && vMapUv.x < 4000.0) {
+  // --- IMMEUBLE MODERNE (u décalé de 2048, 11/12/2026) : mur-rideau,
+  // bandeaux vitrés filants ou baies carrées dans un bardage à joints ;
+  // rez-de-chaussée en vitrine. Le verre renvoie le ciel en incidence
+  // rasante (Fresnel approché) ; la nuit, bureaux éclairés par plateaux.
+  vec2 wc = floor(vMapUv);
+  vec2 f = fract(vMapUv);
+  vec3 c8 = floor(vColor.rgb * 255.0 + 0.5);
+  float bseed = mod(dot(c8, vec3(1.0, 7.31, 53.17)), 997.0) * 0.731;
+  float hb = fract(sin(bseed) * 43758.5453);
+  float hb2 = fract(sin(bseed * 1.37 + 4.1) * 24634.6345);
+  float hw = fract(sin(dot(mod(wc, 97.0), vec2(12.71, 31.17)) + bseed) * 43758.5453);
+  float hw2 = fract(sin(dot(mod(wc, 97.0), vec2(26.95, 18.33)) + bseed * 1.7) * 24634.6345);
+  float style = hb < 0.25 ? 0.0 : hb < 0.6 ? 1.0 : 2.0;
+  bool rdc = wc.y == 0.0;
+  bool skirt = wc.y < 0.0;
+  vec3 panel = diffuse * vColor.rgb * (0.94 + 0.08 * hb2);
+  // joints de bardage (trois panneaux par travée) et nez de dalle
+  float jx = smoothstep(0.015, 0.0, abs(fract(f.x * 3.0) - 0.5) * 2.0 - 0.97);
+  float jy = smoothstep(0.02, 0.0, abs(f.y - 0.5) * 2.0 - 0.965);
+  vec3 col = panel * (1.0 - (jx + jy) * 0.16);
+  bool glass = false;
+  float nM = 2.0;
+  if (skirt) col = panel * 0.8;
+  else if (rdc) { glass = f.y > 0.05 && f.y < 0.84; nM = 1.0; }
+  else if (style == 0.0) { glass = f.y > 0.14; nM = 2.0; }
+  else if (style == 1.0) { glass = f.y > 0.36 && f.y < 0.88; nM = 3.0; }
+  else { glass = f.x > 0.2 && f.x < 0.8 && f.y > 0.3 && f.y < 0.86; nM = 1.0; }
+  facadeFlat = 1.0;
+  if (glass) {
+    // vitre en léger retrait (affleurante en mur-rideau)
+    vec2 h = f + facadeOff * (style == 0.0 && !rdc ? 0.08 : 0.4);
+    float mx = abs(fract(h.x * nM) - 0.5) * 2.0;
+    float mull = smoothstep(0.93, 0.965, mx) + (style == 0.0 && !rdc ? smoothstep(0.02, 0.0, abs(h.y - 0.6) - 0.012) : 0.0);
+    mull = clamp(mull, 0.0, 1.0);
+    vec3 Vv = normalize(-vViewPosition);
+    float ndv = abs(dot(Vv, normalize(vNormal)));
+    float fres = pow(1.0 - ndv, 4.0);
+    vec3 tint = hb2 < 0.4 ? vec3(0.15, 0.2, 0.24) : hb2 < 0.75 ? vec3(0.15, 0.2, 0.19) : vec3(0.2, 0.18, 0.15);
+    vec3 sky = mix(vec3(0.3, 0.34, 0.38), vec3(0.62, 0.7, 0.8), clamp(fres * 1.4 + 0.15, 0.0, 1.0));
+    vec3 g = mix(tint, sky, 0.3 + 0.55 * fres);
+    // stores intérieurs à moitié baissés sur une partie des vitres
+    if (!rdc && hw2 > 0.62 && h.y > 0.86 - (hw2 - 0.62) * 1.4) g = mix(g, vec3(0.62, 0.62, 0.58), 0.55);
+    vec3 frameC = hb < 0.5 ? vec3(0.1, 0.105, 0.11) : vec3(0.55, 0.56, 0.57);
+    col = mix(g, frameC, mull);
+    facadeGlass = 1.0 - mull;
+    // la nuit : bureaux éclairés par plateau entier (ou presque), vitrines chaudes
+    float nn = clamp((facadeWin.x - 0.5) * 2.0, 0.0, 1.0);
+    float occ = rdc ? mix(0.7, 0.25, smoothstep(0.2, 0.6, nn)) : mix(0.42, 0.07, smoothstep(0.1, 0.45, nn));
+    float hf = fract(sin(wc.y * 17.13 + bseed * 3.7) * 43758.5453); // plateau
+    float hl = fract(sin(dot(mod(wc, 97.0), vec2(41.3, 7.71)) + bseed * 2.3) * 43758.5453);
+    if (hf < occ && hl < 0.85) {
+      vec3 lc = rdc ? vec3(1.0, 0.78, 0.52) : (hb2 < 0.7 ? vec3(0.85, 0.92, 1.0) : vec3(1.0, 0.86, 0.66));
+      float room = mix(0.55, 1.1, smoothstep(0.2, 0.9, h.y));
+      facadeWinLight = lc * (0.6 + 0.5 * hl) * room * (1.0 - mull);
+    }
+  } else {
+    facadeEmi = 0.0;
+  }
+  diffuseColor.rgb = col;
 } else {
   vec2 wc = floor(vMapUv);
   vec2 f = fract(vMapUv);
@@ -265,6 +326,6 @@ export function facadeShaderPatch(shader) {
     .replace('#include <common>', '#include <common>\nuniform vec2 facadeWin;')
     .replace('#include <color_fragment>', '#include <color_fragment>\n' + GLSL)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, facadeFlat));')
-    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, facadeFlat);')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.85, facadeFlat), 0.1, facadeGlass);')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = emissive * facadeWinLight * facadeEmi;');
 }

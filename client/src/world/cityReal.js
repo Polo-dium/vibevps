@@ -29,7 +29,8 @@ import { riverWaterMaterial, setShoreMap } from '../render/water.js';
 import { createPassersby } from './passersby.js';
 import { createCyclistes } from './cyclistes.js';
 import { createTerraces } from './terraces.js';
-import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments } from './squares.js';
+import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './squares.js';
+import { buildGreens } from './greens.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildFuniculaire } from './funicular.js';
@@ -80,6 +81,12 @@ const VIEUX_LYON_TINTS = ['#d4b696', '#cea491', '#d8be8c', '#d9b6ab', '#c6a67a',
 // façades de brique. Tirées par hash : la séquence rand() est inchangée.
 const PRESQU_ILE_TINTS = ['#e6e0d4', '#dfd7c8', '#d9c4a3', '#d3b4a3', '#e1d4bc', '#cab293', '#eee9e0', '#d7bfab', '#d1c5b1', '#ddceb0'];
 const PENTES_TINTS = ['#dabc9d', '#d8b4a3', '#e3d1af', '#dabeb1', '#e0c8ab', '#d3aea1', '#ebdec7', '#dbc5b6', '#e5d6c7'];
+// IMMEUBLES MODERNES (11/12/2026) : enduits clairs, bardages gris, béton, et
+// quelques panneaux de couleur comme à la Confluence (Cube orange, Euronews)
+const MODERN_TINTS = ['#e8e7e2', '#dcdcd8', '#c4c7c6', '#a9adae', '#8a8f91', '#6b6f72', '#efe9dd', '#cdbfa6', '#b9b2a6', '#d6d2c8'];
+const MODERN_ACCENTS = ['#d9772e', '#86b04b', '#3f6f9f', '#c4473a', '#e0b23a'];
+// Toits-terrasses : gravier, membrane, végétalisés (gris, pas des tuiles)
+const FLAT_TINTS = ['#8e8b85', '#9b978f', '#7f7d79', '#a39e94', '#878c8f', '#93918a', '#77796f'];
 const RIVE_GAUCHE_TINTS = ['#ece7dc', '#e4dfd4', '#dad5cb', '#efe9dd', '#d2ccc0', '#e8e1d2', '#c08a72', '#e1dbcf'];
 
 // Zones fixées par buildRealCity, consommées par reservedRects()
@@ -1094,6 +1101,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
   // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots
   if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
+  // Espaces verts OSM (parcs, bois, terrains, allées) : leurs arbres passent
+  // aussi par ctx.extraTreeSpots, donc AVANT buildGreenery
+  if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
   buildGreenery(ctx, data, rand, full);
   if (full) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
 
@@ -2224,6 +2234,33 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     if (x > xs && x < xr) return hy > 5 * KH ? PENTES_TINTS : (z < -560 * K ? PENTES_TINTS : PRESQU_ILE_TINTS);
     return WALL_TINTS;
   };
+  // IMMEUBLES MODERNES (11/12/2026, banc photo : le centre commercial de la
+  // Part-Dieu sortait en toit de tuiles, la Confluence en façades
+  // haussmanniennes). Moderne = classe OSM commerce / bureaux / industrie
+  // (`k: 'c'`) hors du centre ancien, grand équipement (`k: 'e'`), année de
+  // construction ≥ 1955, tour de plus de 45 m, ou tout immeuble de la
+  // Confluence et les grands volumes de la Part-Dieu. Façade de verre et de
+  // panneaux (render/facade.js, u décalé de 2048), toit-terrasse gris.
+  const RM = K / 2, RH = KH * 0.6; // unités par mètre réel (plan, hauteur)
+  const sc0 = data.scale ?? 0.5;
+  const [pdX0, pdZ0] = lyonXZ(45.7652, 4.8502, sc0), [pdX1, pdZ1] = lyonXZ(45.7568, 4.8628, sc0);
+  const confZ = lyonXZ(45.7418, 4.82, sc0)[1];
+  const oldCoreZ = lyonXZ(45.7492, 4.83, sc0)[1]; // Presqu'île au nord de Perrache
+  const modernOf = (b, x, z, h, fa) => {
+    if (!full) return false;
+    const xs = saone?.cx ? saone.cx(z) : -500 * K, xr = rhoneBand?.cx ? rhoneBand.cx(z) : 300 * K;
+    const between = x > xs && x < xr;
+    const realH = h / RH, realA = fa / (RM * RM);
+    if (b.y >= 1955 || realH > 45) return true;
+    if (between && z > confZ) return realA > 120;                // la Confluence
+    if (x > pdX0 && x < pdX1 && z > pdZ0 && z < pdZ1 && (realA > 500 || realH > 22)) return true; // Part-Dieu
+    const oldCore = (between && z < oldCoreZ) || inVieuxLyon(x, z) || (ctx.terrainHeight?.(x, z) ?? 0) > 5 * KH;
+    if (oldCore) return false;
+    if (b.k === 'c') return realA > 150;
+    if (b.k === 'e') return realA > 1500;
+    return false;
+  };
+  ctx.modernCount = 0;
   for (let bi = 0; bi < data.buildings.length; bi++) {
     const b = data.buildings[bi];
     let h = Math.max(3, b.h);
@@ -2325,6 +2362,13 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       const w = footprintMinWidth(pts);
       if (w < 1.6 * K || (w < 3 * K && onRoadAt(cx, cz))) continue;
     }
+    // Moderne : teintes choisies par hachage (aucun rand() consommé)
+    const modern = !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
+    if (modern) {
+      ctx.modernCount++;
+      const hm = hash2(bi * 19 + 7);
+      wallColor.set(hm % 100 < 12 ? MODERN_ACCENTS[hm % MODERN_ACCENTS.length] : MODERN_TINTS[hm % MODERN_TINTS.length]);
+    }
 
     // Sur la ville complète, le bâtiment est posé sur le terrain (pentes de
     // la Croix-Rousse, flanc de Fourvière) avec une jupe enterrée de 2 m
@@ -2363,10 +2407,10 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       // de la position sur l'axe du mur, décalée pour rester positive) : des
       // tronçons alignés se raccordent fenêtre à fenêtre. Les retours de
       // pilastre (< 0,9 m) restent en pierre pleine.
-      const proj = !small && len < 2.2 * K && len >= 0.9 * K && ring.length > 16;
-      const blind = !proj && (len < 2.2 * K || small);
-      let u0 = blind ? -0.9 : 0;
-      let u = blind ? -0.6 : Math.max(1, Math.round(len / FLOOR_M));
+      const proj = !modern && !small && len < 2.2 * K && len >= 0.9 * K && ring.length > 16;
+      const blind = !proj && (len < (modern ? 1.6 : 2.2) * K || small);
+      let u0 = blind ? -0.9 : modern ? 2048 : 0;
+      let u = blind ? -0.6 : u0 + Math.max(1, Math.round(len / FLOOR_M));
       if (proj) {
         const ax = (x2 - x1) / len, az = (z2 - z1) / len;
         u0 = 4096 + (x1 * ax + z1 * az) / FLOOR_M;
@@ -2450,13 +2494,17 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = (h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
+    const roofKind = (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
+    // Toit-terrasse : gravier ou membrane GRIS (il reprenait la teinte des
+    // tuiles : grands aplats rouges sur la Part-Dieu, les gares, les écoles).
+    // Les îlots anciens à cours (holes) gardent leur couverture de tuiles vue de haut.
+    if (roofKind === 'plat' && (!holes.length || modern)) roofColor.set(FLAT_TINTS[hash2(bi * 23 + 11) % FLAT_TINTS.length]);
     const roof = holes.length
       ? flatRoofWithHoles(tile, pts, holes, y1, roofColor)
       : addRoof(tile, pts.map(([x, z]) => [x, z]), y1, {
         kind: roofKind, roofColor, stoneColor: acroCol,
-        cornice: withCornice && h > 7 * KH && footA > 40 * K2,
+        cornice: withCornice && !modern && h > 7 * KH && footA > 40 * K2,
         dormers: withCornice ? tile.dm : null, // lucarnes en volume (Élevé)
       });
 
@@ -2563,14 +2611,24 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     const foot = (maxX - minX) * (maxZ - minZ);
     if (foot > 55 * K2 && rand() < 0.75) {
       const s = Math.min(3.2, 1.1 + foot / 500);
-      roofProps.push({
-        x: cx + (rand() - 0.5) * (maxX - minX) * 0.4,
-        z: cz + (rand() - 0.5) * (maxZ - minZ) * 0.4,
-        y: roof.yTop, s, red: rand() < 0.35,
-        // toit en pente : l'édicule traversait le brisis ; on n'y garde que
-        // la souche de cheminée (aucun rand() de plus consommé)
-        sloped: !!roof.inset,
-      });
+      const px = cx + (rand() - 0.5) * (maxX - minX) * 0.4;
+      const pz = cz + (rand() - 0.5) * (maxZ - minZ) * 0.4;
+      const red = rand() < 0.35;
+      // emprise en L ou en U : le point tiré peut tomber HORS du toit — la
+      // cage d'escalier flottait au-dessus de la rue (Part-Dieu, 11/12/2026)
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
+      }
+      if (inside) {
+        roofProps.push({
+          x: px, z: pz, y: roof.yTop, s, red,
+          // toit en pente : l'édicule traversait le brisis ; on n'y garde que
+          // la souche de cheminée (aucun rand() de plus consommé)
+          sloped: !!roof.inset,
+        });
+      }
     }
 
     // Candidat rooftop bar : grand toit plat, accessible et assez rectangulaire

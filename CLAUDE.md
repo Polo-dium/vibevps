@@ -1271,6 +1271,45 @@ npm start          # serveur de prod (sert client/dist)
     bord est ramené à −228·K (gare de la ficelle, réservée par `GARE`) — il
     arrivait sur la place Saint-Jean et rasait les maisons de la rue
     Saint-Jean.
+  - ESPACES VERTS ET IMMEUBLES MODERNES (11/12/2026, « poursuivre
+    l'amélioration de la map » ; banc photo : Tête d'Or, berges, Confluence
+    en aplats de béton, centre commercial de la Part-Dieu en toit de tuiles).
+    DONNÉES : `tools/fetch-osm.mjs` exporte `greens` [{ k, p, s }] (k : 'g'
+    parc / pelouse / jardin, 'w' bois, 'p' terrain de sport — s 'herbe' |
+    'sable' | 'dur' —, 'c' cimetière, 'a' jardins ouvriers, 'j' aire de
+    jeux), `paths` [{ w, p }] (allées et pistes cyclables dont la moitié des
+    points est dans un espace vert) et, par bâtiment, `k` ('c' commerce /
+    bureaux / industrie / gare, 'e' équipement), `y` (année), `rf` (toit
+    plat déclaré) — champs facultatifs, rescaleOsm les met à l'échelle.
+    `world/greens.js` `buildGreens` (cityReal.js, APRÈS planPlacesLyon,
+    AVANT buildGreenery) : CARTE D'OCCUPATION DU SOL (canvas 2048, 1024 en
+    tactile, R pelouse / G sous-bois / B stabilisé) lue dans le shader du
+    terrain en coordonnées monde (patch chaîné à `userData.shaderPatch`,
+    aucun triangle), teintes de la saison, grain propre (le grain du sol
+    est un dallage) ; ALLÉES en rubans drapés sur le maillage EXACT du sol
+    (`meshHeightFn` : triangles du PlaneGeometry, pas la fonction de
+    hauteur) ; ARBRES des parcs (1 / 520 m²), bois (1 / 130 m², moitié moins
+    sur les collines), cimetières, jardins ouvriers via
+    `ctx.extraTreeSpots` (générateur dédié 9093, plafond 4 600 éclairci
+    uniformément), jamais sur allées, terrains, rues, tram, places
+    habillées, Bellecour, ni devant le belvédère de Fourvière (`inView`).
+    `ctx.greensStats`. Mesuré au palier Moyen : Bellecour inchangé (614
+    draw calls), Tête d'Or +15 draw calls / +0,2 M triangles.
+    IMMEUBLES MODERNES (`modernOf` dans buildOsmBuildings) : année ≥ 1955,
+    tour de plus de 45 m, tout immeuble de la Confluence (au sud de
+    45,7418 entre les fleuves), grands volumes de la Part-Dieu, et hors du
+    centre ancien (Presqu'île au nord de Perrache, Vieux Lyon, collines)
+    les `k: 'c'` > 150 m² et `k: 'e'` > 1 500 m². Teintes `MODERN_TINTS`
+    (12 % de couleurs vives `MODERN_ACCENTS`, par hachage : aucun rand()),
+    toit-terrasse, pas de corniche. Façade : u décalé de 2048 (u ∈ [2000 ;
+    4000[ dans render/facade.js) → mur-rideau, bandeaux vitrés ou baies
+    dans un bardage à joints, vitrine au rez-de-chaussée, verre à Fresnel
+    approché (`facadeGlass` → rugosité 0,1 au palier Élevé), stores, la nuit
+    bureaux éclairés par plateaux. TOITS-TERRASSES GRIS (`FLAT_TINTS`) pour
+    tout toit plat sans cour (et les modernes à cour) — ils reprenaient la
+    teinte des tuiles. Superstructures de toit : écartées si le point tiré
+    tombe hors d'une emprise en L (une cage d'escalier flottait au-dessus de
+    la rue).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`
