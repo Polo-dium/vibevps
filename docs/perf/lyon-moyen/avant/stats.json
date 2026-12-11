@@ -1,0 +1,50 @@
+{
+ "bellecour-jour": {
+  "calls": 642,
+  "tris": 1680779,
+  "y": 0.05,
+  "view": 850
+ },
+ "carnot-jour": {
+  "calls": 671,
+  "tris": 1916270,
+  "y": 0.05,
+  "view": 850
+ },
+ "tetedor-jour": {
+  "calls": 222,
+  "tris": 910222,
+  "y": 0.05,
+  "view": 850
+ },
+ "partdieu-jour": {
+  "calls": 299,
+  "tris": 1181808,
+  "y": 0.05,
+  "view": 850
+ },
+ "bellecour-nuit": {
+  "calls": 612,
+  "tris": 1278442,
+  "y": 0.05,
+  "view": 850
+ },
+ "carnot-nuit": {
+  "calls": 651,
+  "tris": 1520377,
+  "y": 0.05,
+  "view": 850
+ },
+ "tetedor-nuit": {
+  "calls": 204,
+  "tris": 691427,
+  "y": 0.05,
+  "view": 850
+ },
+ "partdieu-nuit": {
+  "calls": 227,
+  "tris": 899404,
+  "y": 0.05,
+  "view": 850
+ }
+}
