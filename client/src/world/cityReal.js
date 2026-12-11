@@ -29,7 +29,7 @@ import { riverWaterMaterial, setShoreMap } from '../render/water.js';
 import { createPassersby } from './passersby.js';
 import { createCyclistes } from './cyclistes.js';
 import { createTerraces } from './terraces.js';
-import { buildPlacesLyon } from './squares.js';
+import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments } from './squares.js';
 import { buildMonuments } from './monuments.js';
 import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
@@ -1271,6 +1271,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Cathédrale Saint-Jean, Hôtel de Ville, Opéra… : leur empreinte OSM est
   // marquée b.monument (sautée ci-dessous) et le vrai profil bâti à la place
   if (full) buildMonuments(ctx, data);
+  // monuments des places cartographiés en bâtiments (Carnot) : squares.js
+  if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
@@ -1282,6 +1284,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.reservedAt = (x, z) => reserved.some((r) => (r.contains ? r.contains(x, z) : x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ));
     buildJardins(ctx, data);
   }
+  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
+  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots
+  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   buildGreenery(ctx, data, rand, full);
   if (full) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
 
@@ -2563,9 +2568,26 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       const vBot = -(yBase - y0) / ((y1 - yBase) / vTop);
       // Mur trop étroit pour une fenêtre, ou tout petit édicule : pierre
       // pleine (u < 0 = « mur aveugle » pour le shader)
-      const blind = len < 2.2 * K || (maxX - minX) * (maxZ - minZ) < 20 * K2;
-      const u0 = blind ? -0.9 : 0;
-      const u = blind ? -0.6 : Math.max(1, Math.round(len / FLOOR_M));
+      // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
+      // façades étaient des murs aveugles — OSM les découpe en bandes minces
+      // dont l'emprise passait sous les 20 m² ; un mur long garde ses fenêtres)
+      const small = (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
+      // Contour DÉTAILLÉ (Palais Saint-Pierre : 163 sommets, un par pilastre
+      // ou ressaut, 11/12/2026) : ses tronçons courts étaient tous aveugles —
+      // une façade de 100 m sans une fenêtre. Ils prennent maintenant une
+      // grille de fenêtres CONTINUE le long de leur direction (u = projection
+      // de la position sur l'axe du mur, décalée pour rester positive) : des
+      // tronçons alignés se raccordent fenêtre à fenêtre. Les retours de
+      // pilastre (< 0,9 m) restent en pierre pleine.
+      const proj = !small && len < 2.2 * K && len >= 0.9 * K && ring.length > 16;
+      const blind = !proj && (len < 2.2 * K || small);
+      let u0 = blind ? -0.9 : 0;
+      let u = blind ? -0.6 : Math.max(1, Math.round(len / FLOOR_M));
+      if (proj) {
+        const ax = (x2 - x1) / len, az = (z2 - z1) / len;
+        u0 = 4096 + (x1 * ax + z1 * az) / FLOOR_M;
+        u = u0 + len / FLOOR_M;
+      }
       tile.wp.push(
         x1, y0, z1, x2, y0, z2, x2, y1, z2,
         x1, y0, z1, x2, y1, z2, x1, y1, z1
@@ -3645,6 +3667,9 @@ function buildGreenery(ctx, data, rand, full = false) {
     const kOut = Math.min(1, (CAP - Math.min(nCore, CAP * 0.65)) / Math.max(1, cand.length - nCore));
     for (const t of cand) if (frand() < (core(t) ? kCore : kOut)) valid.push(t);
   }
+  // Platanes des squares (squares.js planPlacesLyon) : positions calculées,
+  // ajoutés EN DERNIER (les tirages de rand() des arbres d'avant ne bougent pas)
+  for (const t of ctx.extraTreeSpots ?? []) valid.push(t);
   if (valid.length === 0) return;
 
   // écorce de platane tachetée (trees.js) plutôt qu'un brun uni

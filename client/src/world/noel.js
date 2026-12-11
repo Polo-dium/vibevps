@@ -60,16 +60,44 @@ export function buildMarcheNoel(ctx, scale = 0.5) {
   const blocked = (x, z, r) => near0(x, z, r).some((b) =>
     b.maxY - b.minY > 1.2 && x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ);
 
-  // Quatre rangées (dos à dos deux par deux) le long du grand côté, une
-  // allée transversale au milieu pour le sapin
+  // Square réel (squares.js planPlacesLyon, 11/12/2026) : les chalets
+  // bordent les deux allées en croix, comptoirs face à l'allée, entre les
+  // pelouses ; le sapin au bout de la grande allée (le monument tient le
+  // centre). Sinon, ancien gabarit : quatre rangées sur le rectangle GPS.
   const spots = [];
-  const rows = [[-0.36, 1], [-0.14, -1], [0.14, 1], [0.36, -1]]; // [lz relatif, sens du comptoir]
-  for (const [fz, dir] of rows) {
-    for (let lx = -W / 2 + 4; lx <= W / 2 - 4; lx += 3.7) {
-      if (Math.abs(lx) < 7) continue; // allée du sapin
-      const [x, z] = toWorld(lx, fz * D);
-      if (ctx.waterMask?.isWater(x, z) || blocked(x, z, 1.9)) continue;
-      spots.push({ x, z, ry: yaw + (dir > 0 ? 0 : Math.PI) });
+  const plan = ctx.placePlans?.['Place Carnot'];
+  let treeAt = null;
+  if (plan?.lawns) {
+    const { ua, ub, va, vb } = plan.lawns;
+    const st = Math.sin(plan.th), ct = Math.cos(plan.th);
+    const faceV = (sv) => Math.atan2(-sv * -st, -sv * ct); // regard vers v = 0
+    const faceU = (su) => Math.atan2(-su * ct, -su * st); // regard vers u = 0
+    for (const su of [-1, 1]) {
+      for (let u = ua + 2; u <= ub - 9; u += 3.7) {
+        for (const sv of [-1, 1]) {
+          const [x, z] = plan.toWorld(su * u, sv * 3.6);
+          if (!blocked(x, z, 1.9)) spots.push({ x, z, ry: faceV(sv) });
+        }
+      }
+    }
+    for (const sv of [-1, 1]) {
+      for (let v = va + 2; v <= vb - 3; v += 3.7) {
+        for (const su of [-1, 1]) {
+          const [x, z] = plan.toWorld(su * 3.6, sv * v);
+          if (!blocked(x, z, 1.9)) spots.push({ x, z, ry: faceU(su) });
+        }
+      }
+    }
+    treeAt = plan.toWorld(ub - 4, 0);
+  } else {
+    const rows = [[-0.36, 1], [-0.14, -1], [0.14, 1], [0.36, -1]]; // [lz relatif, sens du comptoir]
+    for (const [fz, dir] of rows) {
+      for (let lx = -W / 2 + 4; lx <= W / 2 - 4; lx += 3.7) {
+        if (Math.abs(lx) < 7) continue; // allée du sapin
+        const [x, z] = toWorld(lx, fz * D);
+        if (ctx.waterMask?.isWater(x, z) || blocked(x, z, 1.9)) continue;
+        spots.push({ x, z, ry: yaw + (dir > 0 ? 0 : Math.PI) });
+      }
     }
   }
   if (!spots.length) return;
@@ -105,8 +133,9 @@ export function buildMarcheNoel(ctx, scale = 0.5) {
   chalets.receiveShadow = true;
   ctx.scene.add(chalets);
 
-  // Le grand sapin, au centre de l'allée transversale
-  const [tx, tz] = toWorld(0, 0);
+  // Le grand sapin, au centre de l'allée transversale (square : au bout de
+  // la grande allée)
+  const [tx, tz] = treeAt ?? toWorld(0, 0);
   const ty = ground(tx, tz);
   const tree = new THREE.Mesh(treeGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
   tree.name = 'noel-sapin';

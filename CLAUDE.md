@@ -1158,6 +1158,28 @@ npm start          # serveur de prod (sert client/dist)
     inchangés (les tuiles de 200 m y entraient déjà). Centre du cadre calé
     sur la grille des texels dans le repère de la lumière (plus de
     grésillement des bords d'ombre en marchant), soleil reculé à 260 m.
+  - PLACES HABILLÉES (11/12/2026, banc photo : Carnot était un aplat gris
+    de 200 m) : `squares.js` `planPlacesLyon` (appelé AVANT les arbres) trouve
+    l'ÎLOT LIBRE réel autour du point GPS (grille de 1 m : bâti + rues
+    carrossables + tram, remplissage borné, repère = orientation des rues
+    voisines, étendue = centiles 2-98 %) → `ctx.placePlans[nom]` (`toWorld(u,
+    v)`, `has`, `edgeDist`, `A`, `B`). Styles (`STYLE`) : `jardin` (Carnot :
+    stabilisé, 4 pelouses bordées autour d'une croisée d'allées, promenade
+    plantée en double rangée, bosquets dans les pelouses, bancs), `arbres`
+    (Sathonay), `buren` (Terreaux : 69 jets au ras du dallage, UN
+    InstancedMesh animé à moins de 220 m), défaut dallage. Platanes des
+    places via `ctx.extraTreeSpots` (ajoutés en DERNIER dans buildGreenery :
+    aucun rand() décalé). `markPlaceMonuments` (avant buildOsmBuildings) :
+    le monument de la République est un « bâtiment » OSM de 17 m → marqué
+    `b.monument`, rebâti en statue à sa vraie place. Marché de Noël (noel.js)
+    : chalets le long des allées en croix (`plan.lawns`). `floorY` : le sol
+    des places est relevé dans les creux du maillage de terrain (sommets à
+    ~13 m : il perçait le dallage en pente).
+    FAÇADES À CONTOUR DÉTAILLÉ (cityReal.js) : un contour de plus de 16
+    sommets (Palais Saint-Pierre : 163, un par pilastre) avait tous ses
+    tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres
+    CONTINUE (u = 4096 + projection sur l'axe du mur / FLOOR_M) ; retours de
+    pilastre < 1,8 m toujours aveugles.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

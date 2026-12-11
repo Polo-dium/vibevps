@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRand } from './layout.js';
 import { landmarkFog } from '../render/atmosphere.js';
 import { MAP } from './mapScale.js';
+import { roadHalf } from './roadfit.js';
 
 // PLACES ET REPÈRES DU VRAI LYON (ville OSM) : les données OSM n'ont que
 // les bâtiments et les rues — les grandes places restaient en sol nu (en
@@ -32,6 +33,13 @@ const PLACES = [
   ['Place Sathonay', 45.76965, 4.83020, 48, 52, 0, null],
   ['Place Carnot', 45.75065, 4.82755, 150, 105, 20, null],
 ];
+
+// Habillage par place (11/12/2026, banc photo : Carnot était un aplat gris
+// de 200 m) : 'jardin' = square à la française (pelouses bordées, allées de
+// stabilisé, platanes en double rangée sur la promenade, monument central),
+// 'arbres' = stabilisé planté (Sathonay), 'buren' = dallage + la grille des
+// 69 jets au ras du sol des Terreaux ; par défaut, dallage de granit.
+const STYLE = { 'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren' };
 
 function slabTexture() {
   const S = 256;
@@ -63,6 +71,16 @@ function slabTexture() {
   return tex;
 }
 
+// Sol d'une place : le maillage du terrain (sommets tous les ~13 m) passe
+// AU-DESSUS de la vraie hauteur dans les creux (Terreaux, en pente : 6 cm,
+// le sol vert perçait le dallage) — on relève d'autant (banc photo, 11/12)
+function floorY(ctx, x, z) {
+  const H = (a, b) => Math.max(0, ctx.terrainHeight?.(a, b) ?? 0);
+  const h = H(x, z), s = 6.5;
+  const m = (H(x + s, z) + H(x - s, z) + H(x, z + s) + H(x, z - s)) / 4;
+  return h + Math.min(0.4, Math.max(0, m - h));
+}
+
 // Dallage : grille de 2 m qui épouse le terrain, UV en coordonnées monde
 function paving(ctx, cx, cz, w, d, yaw) {
   const STEP = 2;
@@ -73,7 +91,7 @@ function paving(ctx, cx, cz, w, d, yaw) {
     for (let i = 0; i <= nx; i++) {
       const lx = -w / 2 + (w * i) / nx, lz = -d / 2 + (d * j) / nz;
       const x = cx + lx * c + lz * s, z = cz - lx * s + lz * c;
-      const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) + 0.035;
+      const y = floorY(ctx, x, z) + 0.035;
       pos.push(x, y, z);
       uv.push(x / 3, z / 3);
     }
@@ -235,24 +253,70 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
   };
   const geos = [];
   const jets = [];
+  const plans = ctx.placePlans ?? {};
   for (const [nom, lat, lon, w, d, rot, kind] of PLACES) {
     // Place recalée sur son monument (Saint-Jean : devant la façade de la
     // cathédrale, voir world/monuments.js) : [x, z, angle]
     const ov = ctx.placeOverrides?.[nom];
     const [x, z] = ov ?? lyonXZ(lat, lon, scale);
     if (ctx.waterMask?.isWater(x, z)) continue;
-    geos.push(paving(ctx, x, z, w * scale, d * scale, ov ? ov[2] : (rot * Math.PI) / 180));
+    const plan = plans[nom];
+    // emprise réelle trouvée (planPlacesLyon) : habillée par dressPlans
+    // dallage GPS gardé sous les places dallées (il bouche les liserés entre
+    // l'îlot et les voies piétonnes) ; les squares n'en ont pas besoin
+    if (!plan || plan.style === 'dalle' || plan.style === 'buren') geos.push(paving(ctx, x, z, w * scale, d * scale, ov ? ov[2] : (rot * Math.PI) / 180));
     if (kind) {
       // Bartholdi : côté nord de la place, face à l'Hôtel de Ville
       const fz = kind === 'bartholdi' ? z - d * scale * 0.18 : z;
       jets.push(...fountain(ctx, x, fz, kind, waterMat));
+      if (plan) plan.fountainAt = [x, fz];
     }
     ctx.pois?.push({ id: nom.toLowerCase().replace(/\W+/g, '-'), nom, emoji: '⛲', x, z });
   }
-  const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
-  mesh.receiveShadow = true;
-  mesh.name = 'places';
-  ctx.scene.add(mesh);
+  if (geos.length) {
+    const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+    mesh.receiveShadow = true;
+    mesh.name = 'places';
+    ctx.scene.add(mesh);
+  }
+  const lawnMat = new THREE.MeshLambertMaterial({ map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  lawnMat.userData.noSeason = true; // gazon tondu et arrosé, comme à Bellecour
+  const buren = dressPlans(ctx, {
+    slab: mat,
+    gravel: new THREE.MeshLambertMaterial({ map: gravelTexture(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    lawn: lawnMat,
+    stone: new THREE.MeshLambertMaterial({ color: 0xd8d1c2 }),
+    bronze: new THREE.MeshStandardMaterial({ color: 0x47402f, metalness: 0.65, roughness: 0.5 }),
+    tile: new THREE.MeshLambertMaterial({ color: 0x4a4b4e, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    bench: new THREE.MeshLambertMaterial({ color: 0x2f5a3a }),
+  });
+  // Jets de Buren : UN InstancedMesh de cônes, animés seulement de près
+  if (buren.length) {
+    const im = new THREE.InstancedMesh(new THREE.ConeGeometry(0.07, 1, 6, 1, true).translate(0, 0.5, 0), waterMat.jet, buren.length);
+    im.name = 'places-jets-buren';
+    im.castShadow = false;
+    const m4 = new THREE.Matrix4();
+    const pose = (tt) => {
+      buren.forEach(([x, y, z], i) => {
+        // chaque jet monte et retombe à son rythme (vague qui traverse la place)
+        const h = 0.25 + 0.75 * Math.max(0, Math.sin(tt * 0.9 + i * 0.37));
+        im.setMatrixAt(i, m4.makeScale(1, h, 1).setPosition(x, y + 0.05, z));
+      });
+      im.instanceMatrix.needsUpdate = true;
+    };
+    pose(0);
+    im.computeBoundingSphere();
+    ctx.scene.add(im);
+    let tb = 0, acc = 0;
+    const c0 = buren[0];
+    ctx.updatables.push((dt) => {
+      tb += dt; acc += dt;
+      if (acc < 1 / 20) return; // 20 i/s suffisent
+      acc = 0;
+      const p = ctx.camera?.position;
+      if (p && Math.hypot(p.x - c0[0], p.z - c0[2]) < 220) pose(tb);
+    });
+  }
   // Jets d'eau qui pulsent doucement
   let t = 0;
   ctx.updatables.push((dt) => {
@@ -266,4 +330,559 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
   const [bx, bz] = lyonXZ(45.76220, 4.82250, scale);
   const bas = ctx.pois?.find((p) => p.id === 'basilique');
   tourMetallique(ctx, (bas?.x ?? bx) + (tx - bx), (bas?.z ?? bz) + (tz - bz), 86 * MAP.hScale); // 86 m réels
+}
+
+// ---------------------------------------------------------------------------
+// EMPRISE RÉELLE DES PLACES (11/12/2026). Le rectangle GPS ne collait pas aux
+// vraies places : à Carnot il couvrait la moitié de l'îlot, en biais, et
+// laissait autour un grand sol nu. On cherche maintenant l'ÎLOT LIBRE autour
+// du centre : grille de 1 m (bâti + 0,6 m, rues carrossables avec leurs
+// trottoirs ; les voies piétonnes ne coupent pas une place), remplissage
+// depuis le centre borné au rectangle attendu × 1,5. Repère de la place =
+// axes principaux de l'îlot (ACP), étendue = centiles 2-98 %. Calculé AVANT
+// les arbres (planPlacesLyon, cityReal.js) : les platanes des squares
+// passent par ctx.extraTreeSpots dans buildGreenery (aucun rand() partagé).
+const RES = 1;
+function regionOf(ctx, data, cx, cz, w, d, rot) {
+  const R = Math.ceil(Math.max(w, d) * 1.0) + 10;
+  const n = 2 * R;
+  const g = new Uint8Array(n * n); // 0 libre, 1 occupé, 2 place
+  const x0 = cx - R, z0 = cz - R;
+  const ci = (x) => Math.floor((x - x0) / RES), ri = (z) => Math.floor((z - z0) / RES);
+  for (const b of data.buildings ?? []) {
+    if (b.monument) {
+      // monument d'une place (markPlaceMonuments) : il est DANS la place
+      const m = Object.values(ctx.placeMonuments ?? {}).some((q) => Math.hypot(q.x - cx, q.z - cz) < Math.max(w, d) * 1.5);
+      if (m) continue;
+    }
+    const p = b.p;
+    let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) {
+      if (p[i] < bx0) bx0 = p[i]; if (p[i] > bx1) bx1 = p[i];
+      if (p[i + 1] < bz0) bz0 = p[i + 1]; if (p[i + 1] > bz1) bz1 = p[i + 1];
+    }
+    if (bx1 < x0 || bx0 > x0 + n || bz1 < z0 || bz0 > z0 + n) continue;
+    for (let r = Math.max(0, ri(bz0) - 1); r <= Math.min(n - 1, ri(bz1) + 1); r++) {
+      const z = z0 + (r + 0.5) * RES;
+      const xs = [];
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const za = p[j + 1], zb = p[i + 1];
+        if ((za <= z && zb > z) || (zb <= z && za > z)) xs.push(p[j] + ((p[i] - p[j]) * (z - za)) / (zb - za));
+      }
+      xs.sort((a, c) => a - c);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        for (let c = Math.max(0, ci(xs[k] - 0.6)); c <= Math.min(n - 1, ci(xs[k + 1] + 0.6)); c++) g[r * n + c] = 1;
+      }
+    }
+  }
+  // orientation des rues qui bordent la place (histogramme des angles
+  // modulo 90°, pondéré par la longueur) : les côtés de l'îlot les suivent
+  const hist = new Float32Array(90);
+  for (const road of data.roads ?? []) {
+    if (road.w < 5.5) continue; // voies piétonnes : elles traversent les places
+    const rr = roadHalf(road) + 1.6;
+    for (let i = 0; i + 3 < road.p.length; i += 2) {
+      const xa = road.p[i], za = road.p[i + 1], xb = road.p[i + 2], zb = road.p[i + 3];
+      if (Math.max(xa, xb) + rr < x0 || Math.min(xa, xb) - rr > x0 + n || Math.max(za, zb) + rr < z0 || Math.min(za, zb) - rr > z0 + n) continue;
+      const len = Math.hypot(xb - xa, zb - za), k = Math.max(1, Math.ceil(len / 0.8));
+      const deg = ((Math.atan2(zb - za, xb - xa) * 180) / Math.PI % 90 + 90) % 90;
+      hist[Math.floor(deg) % 90] += len;
+      for (let t = 0; t <= k; t++) {
+        const x = xa + ((xb - xa) * t) / k, z = za + ((zb - za) * t) / k;
+        for (let r = Math.max(0, ri(z - rr)); r <= Math.min(n - 1, ri(z + rr)); r++) {
+          for (let c = Math.max(0, ci(x - rr)); c <= Math.min(n - 1, ci(x + rr)); c++) {
+            const dx = x0 + (c + 0.5) * RES - x, dz = z0 + (r + 0.5) * RES - z;
+            if (dx * dx + dz * dz <= rr * rr) g[r * n + c] = 1;
+          }
+        }
+      }
+    }
+  }
+  // voies du tram (Perrache longe Carnot) : jamais de pelouse dessus
+  for (const t of data.trams ?? []) {
+    const p = t.p ?? t;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const xa = p[i], za = p[i + 1], xb = p[i + 2], zb = p[i + 3];
+      const len = Math.hypot(xb - xa, zb - za), k = Math.max(1, Math.ceil(len / 0.8));
+      for (let s2 = 0; s2 <= k; s2++) {
+        const x = xa + ((xb - xa) * s2) / k, z = za + ((zb - za) * s2) / k;
+        for (let r = Math.max(0, ri(z - 4)); r <= Math.min(n - 1, ri(z + 4)); r++) {
+          for (let c = Math.max(0, ci(x - 4)); c <= Math.min(n - 1, ci(x + 4)); c++) g[r * n + c] = 1;
+        }
+      }
+    }
+  }
+  // remplissage borné au rectangle attendu × 2 (repère GPS de la place)
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+  const inRect = (x, z) => {
+    const dx = x - cx, dz = z - cz;
+    return Math.abs(dx * cr - dz * sr) < w && Math.abs(dx * sr + dz * cr) < d;
+  };
+  let start = -1;
+  for (let rad = 0; rad < 20 && start < 0; rad++) {
+    for (let r = ri(cz) - rad; r <= ri(cz) + rad && start < 0; r++) {
+      for (let c = ci(cx) - rad; c <= ci(cx) + rad; c++) {
+        if (r >= 0 && c >= 0 && r < n && c < n && g[r * n + c] === 0) { start = r * n + c; break; }
+      }
+    }
+  }
+  if (start < 0) return null;
+  const stack = [start];
+  g[start] = 2;
+  let count = 0;
+  while (stack.length) {
+    const k = stack.pop();
+    count++;
+    const r = Math.floor(k / n), c = k % n;
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const r2 = r + dr, c2 = c + dc;
+      if (r2 < 0 || c2 < 0 || r2 >= n || c2 >= n) continue;
+      const k2 = r2 * n + c2;
+      if (g[k2] !== 0) continue;
+      const x = x0 + (c2 + 0.5) * RES, z = z0 + (r2 + 0.5) * RES;
+      if (!inRect(x, z) || ctx.waterMask?.isWater(x, z)) continue;
+      g[k2] = 2;
+      stack.push(k2);
+    }
+  }
+  if (count < w * d * 0.3) return null; // îlot introuvable : rectangle GPS
+  // axes principaux
+  let mx = 0, mz = 0;
+  for (let k = 0; k < n * n; k++) if (g[k] === 2) { mx += k % n; mz += Math.floor(k / n); }
+  mx /= count; mz /= count;
+  // pic de l'histogramme lissé (fenêtre de ±4°, circulaire sur 90°)
+  let best = 0, bestV = -1;
+  for (let a = 0; a < 90; a++) {
+    let v = 0;
+    for (let k = -4; k <= 4; k++) v += hist[(a + k + 90) % 90] * (5 - Math.abs(k));
+    if (v > bestV) { bestV = v; best = a; }
+  }
+  let th = (best + 0.5) * Math.PI / 180;
+  // grand axe = la plus grande étendue des deux directions
+  const spread = (t) => {
+    const c = Math.cos(t), s2 = Math.sin(t);
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < n * n; k += 3) {
+      if (g[k] !== 2) continue;
+      const u = ((k % n) - mx) * c + (Math.floor(k / n) - mz) * s2;
+      if (u < lo) lo = u; if (u > hi) hi = u;
+    }
+    return hi - lo;
+  };
+  if (spread(th + Math.PI / 2) > spread(th)) th += Math.PI / 2;
+  const ct = Math.cos(th), st = Math.sin(th);
+  const us = [], vs = [];
+  for (let k = 0; k < n * n; k++) {
+    if (g[k] !== 2) continue;
+    const dx = (k % n) - mx, dz = Math.floor(k / n) - mz;
+    us.push(dx * ct + dz * st); vs.push(-dx * st + dz * ct);
+  }
+  us.sort((a, b) => a - b); vs.sort((a, b) => a - b);
+  const q = (arr, f) => arr[Math.min(arr.length - 1, Math.floor(arr.length * f))];
+  const u0 = q(us, 0.02), u1 = q(us, 0.98), v0 = q(vs, 0.02), v1 = q(vs, 0.98);
+  const ox = x0 + (mx + 0.5) * RES, oz = z0 + (mz + 0.5) * RES;
+  const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
+  const fcx = ox + uc * ct - vc * st, fcz = oz + uc * st + vc * ct;
+  const has = (x, z) => {
+    const c = ci(x), r = ri(z);
+    return c >= 0 && r >= 0 && c < n && r < n && g[r * n + c] === 2;
+  };
+  // distance (en cellules, bornée) au bord de l'îlot
+  const edgeDist = (x, z, max = 6) => {
+    for (let d2 = 0; d2 <= max; d2++) {
+      for (const [ax, az] of [[d2, 0], [-d2, 0], [0, d2], [0, -d2], [d2, d2], [-d2, d2], [d2, -d2], [-d2, -d2]]) {
+        if (!has(x + ax, z + az)) return d2;
+      }
+    }
+    return max + 1;
+  };
+  return {
+    g, n, x0, z0, count, has, edgeDist,
+    cx: fcx, cz: fcz, th, A: (u1 - u0) / 2, B: (v1 - v0) / 2,
+    // repère local de la place : u le long du grand axe, v en travers
+    toWorld: (u, v) => [fcx + u * ct - v * st, fcz + u * st + v * ct],
+  };
+}
+
+function plantRows(plan, spots, rand) {
+  // promenade plantée : deux rangées à 4 m et 10 m du bord, tous les 8 m
+  const { A, B } = plan;
+  for (const inset of [4, 10]) {
+    const a = A - inset, b = B - inset;
+    if (a < 6 || b < 6) continue;
+    const edges = [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b]];
+    for (const [ua, va, ub, vb] of edges) {
+      const len = Math.hypot(ub - ua, vb - va), k = Math.floor(len / 8);
+      for (let i = 0; i < k; i++) {
+        const t = (i + 0.5) / k;
+        const [x, z] = plan.toWorld(ua + (ub - ua) * t, va + (vb - va) * t);
+        if (!plan.has(x, z) || plan.edgeDist(x, z, 3) < 3) continue;
+        spots.push([x, z, 0.95 + rand() * 0.3]);
+      }
+    }
+  }
+}
+
+// MONUMENTS DES PLACES dans OSM (11/12/2026, banc photo) : le monument de
+// la République de Carnot est cartographié comme un BÂTIMENT (17 m, 7 m de
+// large) — il sortait en tour de briques au milieu des pelouses. Repéré ici
+// AVANT buildOsmBuildings (cityReal.js), marqué b.monument (sauté après ses
+// rand() : la séquence des immeubles ne bouge pas) et rebâti en statue par
+// dressPlans, à sa vraie place.
+const MONUMENTS = { 'Place Carnot': 'republique' };
+export function markPlaceMonuments(ctx, data, scale = 0.5) {
+  const found = {};
+  for (const [nom, lat, lon, w, d] of PLACES) {
+    if (!MONUMENTS[nom]) continue;
+    const [cx, cz] = lyonXZ(lat, lon, scale);
+    const R = Math.max(w, d) * scale * 0.6;
+    let best = null;
+    for (const b of data.buildings ?? []) {
+      const p = b.p;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < p.length; i += 2) {
+        x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
+        z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]);
+      }
+      const size = Math.max(x1 - x0, z1 - z0);
+      const x = (x0 + x1) / 2, z = (z0 + z1) / 2, dist = Math.hypot(x - cx, z - cz);
+      if (dist > R || size > 14 || (b.h ?? 0) < 6) continue;
+      if (!best || dist < best.dist) best = { b, x, z, dist, size };
+    }
+    if (!best) continue;
+    best.b.monument = true;
+    found[nom] = { x: best.x, z: best.z, h: best.b.h, r: best.size / 2 };
+  }
+  ctx.placeMonuments = found;
+  return found;
+}
+
+// Pelouses d'un square : quatre autour d'une croisée d'allées de 10 m, la
+// promenade plantée fait le tour (14 m) ; un îlot pas tout à fait rectangle
+// rogne le côté extérieur jusqu'à ce que tout le pourtour soit dans la place
+function lawnRects(plan) {
+  const { A, B } = plan;
+  const band = 14, gap = 5;
+  const ua = gap, ub = A - band, va = gap, vb = B - band;
+  plan.lawns = { ua, ub, va, vb, gap, band }; // repères du marché de Noël (noel.js)
+  const out = [];
+  if (ub - ua <= 8 || vb - va <= 6) return out;
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+    let u0 = su > 0 ? ua : -ub, u1 = su > 0 ? ub : -ua;
+    let v0 = sv > 0 ? va : -vb, v1 = sv > 0 ? vb : -va;
+    const inside = () => {
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8;
+        for (const [u, v] of [[u0 + (u1 - u0) * t, v0], [u0 + (u1 - u0) * t, v1], [u0, v0 + (v1 - v0) * t], [u1, v0 + (v1 - v0) * t]]) {
+          const [x, z] = plan.toWorld(u, v);
+          if (!plan.has(x, z) || plan.edgeDist(x, z, 2) < 2) return false;
+        }
+      }
+      return true;
+    };
+    for (let it = 0; it < 60 && !inside(); it++) {
+      if (su > 0) u1 -= 1; else u0 += 1;
+      if (sv > 0) v1 -= 1; else v0 += 1;
+    }
+    if (u1 - u0 < 8 || v1 - v0 < 6) continue;
+    out.push([u0, u1, v0, v1]);
+  }
+  return out;
+}
+
+// Plan de chaque place (avant les arbres) : emprise, repère, arbres, chalets
+export function planPlacesLyon(ctx, data, scale = 0.5) {
+  const plans = {};
+  const rand = makeRand(6113);
+  const trees = [];
+  for (const [nom, lat, lon, w, d, rot] of PLACES) {
+    if (ctx.placeOverrides?.[nom]) continue; // place recalée sur un monument
+    const [x, z] = lyonXZ(lat, lon, scale);
+    if (ctx.waterMask?.isWater(x, z)) continue;
+    const plan = regionOf(ctx, data, x, z, w * scale, d * scale, (rot * Math.PI) / 180);
+    if (!plan) continue;
+    plan.style = STYLE[nom] ?? 'dalle';
+    plans[nom] = plan;
+    const spots = [];
+    if (plan.style === 'jardin' || plan.style === 'arbres') plantRows(plan, spots, rand);
+    if (plan.style === 'jardin') {
+      plan.lawnRects = lawnRects(plan);
+      // bosquets dans les pelouses (Carnot est un square arboré, pas un
+      // terrain de foot) : grille lâche de 17 m, jamais près du monument
+      const mo = ctx.placeMonuments?.[nom];
+      for (const [u0, u1, v0, v1] of plan.lawnRects) {
+        for (let u = u0 + 6; u <= u1 - 6; u += 17) {
+          for (let v = v0 + 6; v <= v1 - 6; v += 17) {
+            const [tx, tz] = plan.toWorld(u + (rand() - 0.5) * 5, v + (rand() - 0.5) * 5);
+            if (mo && Math.hypot(tx - mo.x, tz - mo.z) < 16) continue;
+            spots.push([tx, tz, 0.85 + rand() * 0.35]);
+          }
+        }
+      }
+    }
+    for (const [tx, tz, sc] of spots) trees.push([tx, tz, sc, Math.max(0, ctx.terrainHeight?.(tx, tz) ?? 0)]);
+  }
+  ctx.placePlans = plans;
+  ctx.extraTreeSpots = [...(ctx.extraTreeSpots ?? []), ...trees];
+  return plans;
+}
+
+// --- textures du square
+function lawnTexture() {
+  const S = 256, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rand = makeRand(4409);
+  // bandes de tonte (deux tons) + touffes
+  for (let k = 0; k < 4; k++) {
+    g.fillStyle = k % 2 ? '#47693a' : '#4f7341'; // gazon d'hiver, moins vif (le bloom le saturait)
+    g.fillRect(0, (k * S) / 4, S, S / 4);
+  }
+  for (let i = 0; i < 2600; i++) {
+    const v = rand();
+    g.fillStyle = `rgba(${40 + v * 60},${90 + v * 70},${30 + v * 30},0.45)`;
+    g.fillRect(rand() * S, rand() * S, 1.2, 2.4);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+function gravelTexture() {
+  const S = 256, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rand = makeRand(5521);
+  g.fillStyle = '#c9bc9f'; // stabilisé clair des squares lyonnais
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(${150 + rand() * 40},${135 + rand() * 30},${105 + rand() * 25},0.18)`;
+    g.beginPath(); g.arc(rand() * S, rand() * S, 12 + rand() * 30, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 5200; i++) {
+    const v = rand();
+    g.fillStyle = `rgba(${150 + v * 95},${135 + v * 90},${110 + v * 80},0.55)`;
+    g.fillRect(rand() * S, rand() * S, 1.3, 1.3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// Sol de l'îlot : runs de cellules par rangée (bords dilatés d'une maille,
+// glissés sous les trottoirs), drapés sur le relief tous les 6 m
+function regionGeometry(ctx, plan, uvScale) {
+  const { g, n, x0, z0 } = plan;
+  const pos = [], uv = [], idx = [];
+  const H = (x, z) => floorY(ctx, x, z) + 0.035;
+  const on = (r, c) => r >= 0 && c >= 0 && r < n && c < n && g[r * n + c] === 2;
+  for (let r = 0; r < n; r++) {
+    let c = 0;
+    while (c < n) {
+      const inside = (cc) => on(r, cc) || on(r - 1, cc) || on(r + 1, cc) || on(r, cc - 1) || on(r, cc + 1);
+      if (!inside(c)) { c++; continue; }
+      let e = c;
+      while (e + 1 < n && inside(e + 1) && e - c < 5) e++;
+      const xa = x0 + c * RES, xb = x0 + (e + 1) * RES, za = z0 + r * RES, zb = za + RES;
+      const base = pos.length / 3;
+      for (const [x, z] of [[xa, za], [xb, za], [xa, zb], [xb, zb]]) {
+        pos.push(x, H(x, z), z);
+        uv.push(x / uvScale, z / uvScale);
+      }
+      idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+      c = e + 1;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Rectangle du repère local (u0..u1, v0..v1) drapé, posé à `lift` du sol ;
+// UV en mètres locaux (les bandes de tonte suivent l'allée)
+function localRect(ctx, plan, u0, u1, v0, v1, lift, uvScale) {
+  const STEP = 4;
+  const nu = Math.max(1, Math.ceil((u1 - u0) / STEP)), nv = Math.max(1, Math.ceil((v1 - v0) / STEP));
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= nv; j++) {
+    for (let i = 0; i <= nu; i++) {
+      const u = u0 + ((u1 - u0) * i) / nu, v = v0 + ((v1 - v0) * j) / nv;
+      const [x, z] = plan.toWorld(u, v);
+      pos.push(x, floorY(ctx, x, z) + lift, z);
+      uv.push(u / uvScale, v / uvScale);
+    }
+  }
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) {
+      const a = j * (nu + 1) + i, b = a + 1, e = a + nu + 1, f = e + 1;
+      idx.push(a, e, b, b, e, f);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Bordure de pierre d'une pelouse : 4 boîtes fines dans le repère local
+function curbGeos(ctx, plan, u0, u1, v0, v1) {
+  const out = [];
+  const W = 0.22, Hh = 0.14;
+  const seg = (ua, va, ub, vb) => {
+    const [xa, za] = plan.toWorld(ua, va), [xb, zb] = plan.toWorld(ub, vb);
+    const len = Math.hypot(xb - xa, zb - za);
+    const geo = new THREE.BoxGeometry(len + W, Hh, W);
+    geo.rotateY(-Math.atan2(zb - za, xb - xa));
+    const mx = (xa + xb) / 2, mz = (za + zb) / 2;
+    geo.translate(mx, floorY(ctx, mx, mz) + Hh / 2, mz);
+    out.push(geo);
+  };
+  seg(u0, v0, u1, v0); seg(u1, v0, u1, v1); seg(u1, v1, u0, v1); seg(u0, v1, u0, v0);
+  return out;
+}
+
+// Monument central de Carnot (monument de la République, 1889) : socle à
+// degrés, piédestal, groupe de bronze stylisé
+function monumentRepublique(ctx, x, z, stone, bronze) {
+  const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
+  const parts = [];
+  const g = new THREE.Group();
+  const add = (geo, mat, py) => { const m = new THREE.Mesh(geo, mat); m.position.y = py; m.castShadow = true; m.receiveShadow = true; g.add(m); };
+  add(new THREE.BoxGeometry(9, 0.5, 9), stone, 0.25);
+  add(new THREE.BoxGeometry(7, 0.5, 7), stone, 0.75);
+  add(new THREE.BoxGeometry(4.2, 4.5, 4.2), stone, 3.25);
+  add(new THREE.BoxGeometry(5, 0.5, 5), stone, 5.75);
+  add(new THREE.CylinderGeometry(1.1, 1.4, 5, 12), stone, 8.5);
+  add(new THREE.CapsuleGeometry(0.7, 2.6, 4, 10), bronze, 13);
+  add(new THREE.SphereGeometry(0.5, 10, 8), bronze, 15.2);
+  // bras levé tenant le rameau
+  const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.6, 4, 6), bronze);
+  arm.position.set(0.55, 15.4, 0); arm.rotation.z = -0.35; arm.castShadow = true;
+  g.add(arm);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    const fig = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.5, 4, 8), bronze);
+    fig.position.set(Math.cos(a) * 2.6, 2.1, Math.sin(a) * 2.6);
+    fig.castShadow = true;
+    g.add(fig);
+  }
+  g.position.set(x, y, z);
+  g.name = 'monument-republique';
+  ctx.scene.add(g);
+  ctx.colliders.push({ minX: x - 4.5, maxX: x + 4.5, minZ: z - 4.5, maxZ: z + 4.5, minY: y, maxY: y + 1 });
+  ctx.colliders.push({ minX: x - 2.1, maxX: x + 2.1, minZ: z - 2.1, maxZ: z + 2.1, minY: y + 1, maxY: y + 16 });
+  return parts;
+}
+
+function benchGeometry() {
+  const parts = [];
+  const box = (w, h, d, x, y, z) => parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+  box(1.8, 0.06, 0.45, 0, 0.45, 0);
+  box(1.8, 0.4, 0.05, 0, 0.72, -0.22);
+  for (const sx of [-0.8, 0.8]) box(0.06, 0.45, 0.45, sx, 0.22, 0);
+  return mergeGeometries(parts);
+}
+
+// Habille les places planifiées ; renvoie les jets animés (Buren)
+function dressPlans(ctx, mats) {
+  const plans = ctx.placePlans ?? {};
+  const slab = [], gravel = [], lawn = [], curb = [], tiles = [];
+  const benches = [], burenJets = [];
+  for (const [nom, plan] of Object.entries(plans)) {
+    const { A, B } = plan;
+    if (plan.style === 'jardin') {
+      gravel.push(regionGeometry(ctx, plan, 2));
+      // quatre pelouses autour d'une croisée d'allées de 10 m et d'un rond
+      // central ; la promenade plantée fait le tour (14 m)
+      const band = 14, gap = 5;
+      const ua = gap, ub = A - band, va = gap, vb = B - band;
+      if (ub - ua > 8 && vb - va > 6) {
+        for (const [u0, u1, v0, v1] of plan.lawnRects ?? []) {
+          // coin rogné par le rond du monument : la pelouse reste carrée,
+          // le rond est tracé par-dessus en stabilisé
+          lawn.push(localRect(ctx, plan, u0, u1, v0, v1, 0.075, 6));
+          curb.push(...curbGeos(ctx, plan, u0, u1, v0, v1));
+        }
+        // bancs sur la promenade, dos aux platanes, face aux pelouses
+        const st = Math.sin(plan.th), ct = Math.cos(plan.th);
+        for (let u = -ub + 3; u <= ub - 3; u += 9) {
+          if (Math.abs(u) < gap + 2) continue;
+          for (const sv of [-1, 1]) {
+            const [x, z] = plan.toWorld(u, sv * (vb + 1.4));
+            benches.push([x, z, Math.atan2(sv * st, -sv * ct)]);
+          }
+        }
+      }
+      // rond en stabilisé au-dessus des pelouses + monument, à la VRAIE
+      // place du monument quand OSM l'a (markPlaceMonuments), sinon au centre
+      const mo = ctx.placeMonuments?.[nom];
+      const ring = new THREE.CircleGeometry(mo ? 10 : 12, 40).rotateX(-Math.PI / 2);
+      const [mx, mz] = mo ? [mo.x, mo.z] : plan.toWorld(0, 0);
+      ring.translate(mx, floorY(ctx, mx, mz) + 0.09, mz);
+      const p = ring.attributes.position, uvA = ring.attributes.uv;
+      for (let i = 0; i < p.count; i++) uvA.setXY(i, p.getX(i) / 2, p.getZ(i) / 2);
+      gravel.push(ring);
+      monumentRepublique(ctx, mx, mz, mats.stone, mats.bronze);
+    } else if (plan.style === 'arbres') {
+      gravel.push(regionGeometry(ctx, plan, 2));
+    } else {
+      slab.push(regionGeometry(ctx, plan, 3));
+    }
+    if (plan.style === 'buren') {
+      // Les 69 jets au ras du sol (Daniel Buren, 1994) : grille régulière
+      // de dalles sombres, à l'écart de la fontaine Bartholdi
+      const fb = plan.fountainAt;
+      const STEP = 5.9;
+      for (let u = -A + 6; u <= A - 6 && burenJets.length < 69; u += STEP) {
+        for (let v = -B + 6; v <= B - 6 && burenJets.length < 69; v += STEP) {
+          const [x, z] = plan.toWorld(u, v);
+          if (!plan.has(x, z) || plan.edgeDist(x, z, 3) < 3) continue;
+          if (fb && Math.hypot(x - fb[0], z - fb[1]) < 14) continue;
+          const y = floorY(ctx, x, z);
+          const t = new THREE.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2);
+          t.rotateY(-plan.th);
+          t.translate(x, y + 0.045, z);
+          tiles.push(t);
+          burenJets.push([x, y, z]);
+        }
+      }
+    }
+  }
+  const addMesh = (geos, mat, name) => {
+    if (!geos.length) return null;
+    const m = new THREE.Mesh(mergeGeometries(geos), mat);
+    m.receiveShadow = true;
+    m.name = name;
+    ctx.scene.add(m);
+    return m;
+  };
+  addMesh(slab, mats.slab, 'places');
+  addMesh(gravel, mats.gravel, 'places-stabilise');
+  addMesh(lawn, mats.lawn, 'places-pelouses');
+  const c = addMesh(curb, mats.stone, 'places-bordures');
+  if (c) c.castShadow = false;
+  addMesh(tiles, mats.tile, 'places-buren');
+  if (benches.length) {
+    const im = new THREE.InstancedMesh(benchGeometry(), mats.bench, benches.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    benches.forEach(([x, z, ry], i) => {
+      const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
+      im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, ry), one));
+      ctx.colliders.push({ minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.9, maxZ: z + 0.9, minY: y, maxY: y + 0.5 });
+    });
+    im.name = 'places-bancs';
+    im.castShadow = true;
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    ctx.scene.add(im);
+  }
+  return burenJets;
 }
