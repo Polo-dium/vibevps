@@ -1183,7 +1183,9 @@ npm start          # serveur de prod (sert client/dist)
     remplissage) — points GPS corrigés (Célestins : Wikipédia ; République :
     ~100 m plus au sud qu'avant). République : grand bassin rectangulaire
     (34 × 9 m, 24 jets, collider bas), mail le long du GRAND côté. Les
-    fontaines se posent sur `floorY`. Styles ajoutés :
+    fontaines se posent sur `floorY`. Jacobins : point = la fontaine
+    (coordonnées publiées), les bandes de calepinage s'arrêtent au cercle
+    extérieur de la rosace (`localStrip(…, skip)`). Styles ajoutés :
     `mail` (alignements sur grilles de fonte + bancs), `rosace` (anneaux et
     rayons de granit autour de la fontaine, seulement si elle est DANS
     l'îlot), `square` (pelouse centrale bordée) ; dallages `dalle` / `mail`

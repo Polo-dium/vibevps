@@ -26,7 +26,7 @@ export function lyonXZ(lat, lon, scale = 0.5) {
 const PLACES = [
   ['Place des Terreaux', 45.76742, 4.83345, 105, 82, 0, 'bartholdi'],
   ['Place de la Comédie', 45.76765, 4.83585, 50, 38, 0, null],
-  ['Place des Jacobins', 45.76075, 4.83340, 64, 56, 0, 'jacobins'],
+  ['Place des Jacobins', 45.760513, 4.833536, 64, 56, 0, 'jacobins'], // point de la fontaine (11/12)
   // République et Célestins : points corrigés le 11/12/2026 (Célestins :
   // coordonnées Wikipédia ; République : élargissement de la rue de la
   // République relevé sur le bâti OSM, ~100 m plus au sud que l'ancien point)
@@ -815,7 +815,7 @@ function localRect(ctx, plan, u0, u1, v0, v1, lift, uvScale) {
 // Bande de calepinage en travers de la place (à u fixe), découpée aux
 // seuls tronçons DANS l'îlot (à plus d'1 m du bord) : rien ne déborde sur
 // les rues autour d'un îlot irrégulier
-function localStrip(ctx, plan, u, width, lift) {
+function localStrip(ctx, plan, u, width, lift, skip = null) {
   const out = [];
   let run = null;
   const flush = () => {
@@ -827,7 +827,7 @@ function localStrip(ctx, plan, u, width, lift) {
   };
   for (let v = -plan.B - 4; v <= plan.B + 4; v += 1) {
     const [x, z] = plan.toWorld(u, v);
-    const ok = plan.has(x, z) && plan.edgeDist(x, z, 1) >= 1;
+    const ok = plan.has(x, z) && plan.edgeDist(x, z, 1) >= 1 && !(skip && skip(x, z));
     if (ok) run = run ? [run[0], v] : [v, v];
     else flush();
   }
@@ -965,7 +965,10 @@ function dressPlans(ctx, mats) {
       // CALEPINAGE : bandes de granit sombre tous les 7 m en travers de la
       // place (le dallage n'est plus un aplat uniforme vu de loin)
       if (plan.style !== 'buren') {
-        for (let u = -A + 3.5; u <= A - 3.5; u += 7) bands.push(...localStrip(ctx, plan, u, 0.45, 0.05));
+        // rosace : les bandes s'arrêtent au cercle extérieur (13,8 m)
+        const fa = plan.style === 'rosace' && plan.fountainAt && plan.has(...plan.fountainAt) ? plan.fountainAt : null;
+        const skip = fa ? (x, z) => Math.hypot(x - fa[0], z - fa[1]) < 14.6 : null;
+        for (let u = -A + 3.5; u <= A - 3.5; u += 7) bands.push(...localStrip(ctx, plan, u, 0.45, 0.05, skip));
       }
     }
     if (plan.style === 'mail') {
