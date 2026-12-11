@@ -70,6 +70,7 @@ import { createProgress } from './progress.js';
 import { createCapture } from './capture.js';
 import { createQuality, fogDensityFor } from './quality.js';
 import { touchesXZ } from './player/colShape.js';
+import { setWindowClock } from './render/facade.js';
 import { createGore } from './render/gore.js';
 import { createPost } from './render/post.js';
 import { createEnvMap } from './render/envmap.js';
@@ -612,7 +613,9 @@ async function boot() {
   const _lightDir = new THREE.Vector3(0, 1, 0);
   const ARENA_KEY_DIR = new THREE.Vector3(-0.42, 0.86, -0.3).normalize();
   function updateEnvironment() {
-    const ang = envPhase() * Math.PI * 2; // 0 = aube, π/2 = midi
+    const phase = envPhase();
+    setWindowClock(phase, performance.now() / 1000); // fenêtres allumées selon l'heure (render/facade.js)
+    const ang = phase * Math.PI * 2; // 0 = aube, π/2 = midi
     const elev = Math.sin(ang);
     // (arène : jamais moins qu'un jour couvert — de nuit on n'y voyait rien,
     // même avec les projecteurs ; fenêtres et lampes y restent à demi allumées)

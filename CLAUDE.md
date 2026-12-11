@@ -1174,7 +1174,25 @@ npm start          # serveur de prod (sert client/dist)
     `b.monument`, rebâti en statue à sa vraie place. Marché de Noël (noel.js)
     : chalets le long des allées en croix (`plan.lawns`). `floorY` : le sol
     des places est relevé dans les creux du maillage de terrain (sommets à
-    ~13 m : il perçait le dallage en pente).
+    ~13 m : il perçait le dallage en pente). Graines multiples (centre + 8
+    points du rectangle), plus grande composante gardée ; îlot rejeté (retour
+    au rectangle GPS) s'il remplit moins de 45 % de son cadre — République et
+    Célestins tombaient sur un réseau de rues piétonnes. Styles ajoutés :
+    `mail` (alignements sur grilles de fonte + bancs), `rosace` (anneaux et
+    rayons de granit autour de la fontaine, seulement si elle est DANS
+    l'îlot), `square` (pelouse centrale bordée) ; dallages `dalle` / `mail`
+    / `rosace` : CALEPINAGE (bandes de granit un ton sous le dallage tous
+    les 7 m, `localStrip` découpé aux tronçons dans l'îlot, matériau `band`).
+    FENÊTRES LA NUIT (11/12/2026, render/facade.js) : `facadeWinLight` par
+    fenêtre — allumée selon l'heure de la nuit (`setWindowClock(envPhase)`
+    depuis main.js, objet uniforme partagé `facadeWin` : ~55 % à la tombée
+    du jour → ~12 % au cœur de la nuit → lève-tôt avant l'aube), teinte de
+    l'ampoule (chaude / blanc chaud / LED froide / télé qui papillote),
+    puissance propre, pièce vue dans la vitre en retrait (plafond éclairé,
+    bas sombre, croisée), voilage tamisé, filet de lumière entre les lames
+    des persiennes fermées. `totalEmissiveRadiance = emissive ×
+    facadeWinLight` : la texture `makeFacadeEmissive` (Math.random, pas la
+    même chez tous) n'est plus lue.
     FAÇADES À CONTOUR DÉTAILLÉ (cityReal.js) : un contour de plus de 16
     sommets (Palais Saint-Pierre : 163, un par pilastre) avait tous ses
     tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres

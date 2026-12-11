@@ -17,6 +17,7 @@
 
 const GLSL = /* glsl */ `
 float facadeShut = 0.0;
+vec3 facadeWinLight = vec3(0.0); // lumière de la pièce derrière la vitre (la nuit)
 float facadeFlat = 0.0; // 1 = surface peinte ici : ni relief ni brillance d'origine
 float facadeEmi = 1.0;  // 0 = embrasure : pas de lumière de fenêtre la nuit
 #if defined( USE_MAP ) && defined( USE_COLOR )
@@ -174,10 +175,45 @@ if (vMapUv.x < -0.05) {
     }
   }
 
+  // --- LUMIÈRES DES LOGEMENTS LA NUIT (11/12/2026, demande de Polo : « fais
+  // en sorte que ce soit réaliste »). Avant : 60 % des fenêtres allumées,
+  // toutes du même orange, toute la nuit (et tirées par Math.random : pas
+  // les mêmes chez tous). Maintenant, par fenêtre (graine = cellule +
+  // immeuble, la même chez tous) : allumée selon l'HEURE de la nuit (cycle
+  // partagé facadeWin.x : ~55 % à la tombée du jour, ~12 % au cœur de la
+  // nuit, quelques lève-tôt avant l'aube), teinte de l'ampoule (chaude
+  // 2 700 K, blanc chaud, LED froide, télé bleutée qui papillote), puissance
+  // propre, et la PIÈCE vue à travers la vitre en retrait : plafond éclairé,
+  // bas plus sombre (meubles), croisée en ombre chinoise, voilage diffus.
+  // Persiennes fermées : un filet de lumière entre les lames.
+  if (glassZ && !door && !skirt) {
+    vec2 h = f + facadeOff;
+    float nn = clamp((facadeWin.x - 0.5) * 2.0, 0.0, 1.0);
+    float occ = mix(0.55, 0.12, smoothstep(0.15, 0.55, nn)) + 0.1 * smoothstep(0.75, 0.97, nn);
+    if (rdc) occ *= 0.35;
+    float hl = fract(sin(dot(mod(wc, 97.0), vec2(41.3, 7.71)) + bseed * 2.3) * 43758.5453);
+    float hc = fract(sin(dot(mod(wc, 97.0), vec2(5.17, 63.9)) + bseed * 0.91) * 24634.6345);
+    if (hl < occ) {
+      vec3 col = hc < 0.55 ? vec3(1.0, 0.66, 0.36)   // ampoule chaude
+               : hc < 0.85 ? vec3(1.0, 0.8, 0.58)    // blanc chaud
+               : hc < 0.96 ? vec3(0.78, 0.86, 1.0)   // LED froide
+               : vec3(0.45, 0.6, 1.0);               // télé
+      float k = 0.5 + 0.7 * fract(hl * 13.7 + hc * 3.1);
+      if (hc >= 0.96) k *= 0.5 + 0.5 * fract(sin(floor(facadeWin.y * 6.0) + hl * 91.0) * 437.5);
+      if (h.x > 0.27 && h.x < 0.73 && h.y > 0.28 && h.y < 0.88) {
+        float room = mix(0.4, 1.15, smoothstep(0.3, 0.86, h.y));
+        float crossW = max(smoothstep(0.014, 0.004, abs(h.x - 0.5)), smoothstep(0.014, 0.004, abs(h.y - 0.63)));
+        if (hw > 0.55 && upper) room = mix(room, 0.9, 0.75); // voilage : lumière tamisée, uniforme
+        facadeWinLight = col * k * room * (1.0 - crossW * 0.85);
+      }
+    }
+  }
+
   // Fenêtres basses : barreaux de fer forgé devant la vitre
   if (rdc && !door && glassZ) {
     float bars = smoothstep(0.012, 0.004, abs(fract((f.x - 0.27) / 0.065) - 0.5) * 0.065);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.065, 0.07), bars * 0.9);
+    facadeWinLight *= 1.0 - bars * 0.9;
   }
 
   // --- Persiennes (70 % des immeubles, jamais au rez-de-chaussée)
@@ -195,6 +231,8 @@ if (vMapUv.x < -0.05) {
         diffuseColor.rgb = sc * slat * (1.0 - joint * 0.5);
         facadeShut = 1.0;
         facadeFlat = 1.0;
+        // un filet de lumière entre les lames si la pièce est éclairée
+        facadeWinLight *= 0.14 * smoothstep(0.86, 0.96, fract(f.y * 36.0)) * (1.0 - joint);
       }
     } else if (hw < 0.82) {
       // ouvertes, rabattues contre le mur de chaque côté
@@ -212,10 +250,21 @@ if (vMapUv.x < -0.05) {
 #endif
 `;
 
+// Horloge des fenêtres, PARTAGÉE par tous les programmes (objet passé par
+// référence, comme atmosphere.js) : x = phase du cycle jour/nuit (main.js
+// envPhase : nuit de 0,5 à 1), y = secondes (télés)
+const winState = { x: 0, y: 0 };
+export function setWindowClock(phase, t) {
+  winState.x = phase;
+  winState.y = t % 3600;
+}
+
 export function facadeShaderPatch(shader) {
+  shader.uniforms.facadeWin = { value: winState };
   shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec2 facadeWin;')
     .replace('#include <color_fragment>', '#include <color_fragment>\n' + GLSL)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, facadeFlat));')
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, facadeFlat);')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1.0 - facadeShut) * facadeEmi;');
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = emissive * facadeWinLight * facadeEmi;');
 }

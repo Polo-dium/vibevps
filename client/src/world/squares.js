@@ -39,7 +39,15 @@ const PLACES = [
 // stabilisé, platanes en double rangée sur la promenade, monument central),
 // 'arbres' = stabilisé planté (Sathonay), 'buren' = dallage + la grille des
 // 69 jets au ras du sol des Terreaux ; par défaut, dallage de granit.
-const STYLE = { 'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren' };
+// 11/12/2026 (suite) : 'mail' = dallage à calepinage + deux alignements
+// d'arbres sur grilles de fonte le long des grands côtés (République),
+// 'rosace' = cercles de granit sombre autour de la fontaine + bancs en rond
+// (Jacobins), 'square' = petit jardin clos : pelouse centrale bordée,
+// stabilisé, arbres au pourtour (Célestins) ; 'dalle' a aussi son calepinage.
+const STYLE = {
+  'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren',
+  'Place de la République': 'mail', 'Place des Jacobins': 'rosace', 'Place des Célestins': 'square',
+};
 
 function slabTexture() {
   const S = 256;
@@ -288,6 +296,8 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
     stone: new THREE.MeshLambertMaterial({ color: 0xd8d1c2 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x47402f, metalness: 0.65, roughness: 0.5 }),
     tile: new THREE.MeshLambertMaterial({ color: 0x4a4b4e, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    // granit un ton sous le dallage (bandes de calepinage, rosace)
+    band: new THREE.MeshLambertMaterial({ map: mat.map, color: 0x9b958b, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     bench: new THREE.MeshLambertMaterial({ color: 0x2f5a3a }),
   });
   // Jets de Buren : UN InstancedMesh de cônes, animés seulement de près
@@ -418,34 +428,51 @@ function regionOf(ctx, data, cx, cz, w, d, rot) {
     const dx = x - cx, dz = z - cz;
     return Math.abs(dx * cr - dz * sr) < w && Math.abs(dx * sr + dz * cr) < d;
   };
-  let start = -1;
-  for (let rad = 0; rad < 20 && start < 0; rad++) {
-    for (let r = ri(cz) - rad; r <= ri(cz) + rad && start < 0; r++) {
-      for (let c = ci(cx) - rad; c <= ci(cx) + rad; c++) {
-        if (r >= 0 && c >= 0 && r < n && c < n && g[r * n + c] === 0) { start = r * n + c; break; }
+  // Plusieurs graines (centre + 8 points du rectangle attendu) : le point GPS
+  // tombe parfois dans une poche voisine (Célestins : 70 m² entre deux
+  // immeubles) — on garde la plus grande composante libre (11/12/2026)
+  const flood = (seed, mark) => {
+    const stack = [seed];
+    g[seed] = mark;
+    let cnt = 0;
+    while (stack.length) {
+      const k = stack.pop();
+      cnt++;
+      const r = Math.floor(k / n), c = k % n;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const r2 = r + dr, c2 = c + dc;
+        if (r2 < 0 || c2 < 0 || r2 >= n || c2 >= n) continue;
+        const k2 = r2 * n + c2;
+        if (g[k2] !== 0) continue;
+        const x = x0 + (c2 + 0.5) * RES, z = z0 + (r2 + 0.5) * RES;
+        if (!inRect(x, z) || ctx.waterMask?.isWater(x, z)) continue;
+        g[k2] = mark;
+        stack.push(k2);
       }
     }
-  }
-  if (start < 0) return null;
-  const stack = [start];
-  g[start] = 2;
-  let count = 0;
-  while (stack.length) {
-    const k = stack.pop();
-    count++;
-    const r = Math.floor(k / n), c = k % n;
-    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const r2 = r + dr, c2 = c + dc;
-      if (r2 < 0 || c2 < 0 || r2 >= n || c2 >= n) continue;
-      const k2 = r2 * n + c2;
-      if (g[k2] !== 0) continue;
-      const x = x0 + (c2 + 0.5) * RES, z = z0 + (r2 + 0.5) * RES;
-      if (!inRect(x, z) || ctx.waterMask?.isWater(x, z)) continue;
-      g[k2] = 2;
-      stack.push(k2);
+    return cnt;
+  };
+  const seeds = [[0, 0]];
+  for (const fu of [-0.3, 0, 0.3]) for (const fv of [-0.3, 0, 0.3]) if (fu || fv) seeds.push([fu * w, fv * d]);
+  let bestMark = 0, count = 0, mark = 3;
+  for (const [lu, lv] of seeds) {
+    const sx = cx + lu * cr + lv * sr, sz = cz - lu * sr + lv * cr;
+    let seed = -1;
+    for (let rad = 0; rad < 8 && seed < 0; rad++) {
+      for (let r = ri(sz) - rad; r <= ri(sz) + rad && seed < 0; r++) {
+        for (let c = ci(sx) - rad; c <= ci(sx) + rad; c++) {
+          if (r >= 0 && c >= 0 && r < n && c < n && g[r * n + c] === 0) { seed = r * n + c; break; }
+        }
+      }
     }
+    if (seed < 0) continue;
+    const cnt = flood(seed, mark);
+    if (cnt > count) { count = cnt; bestMark = mark; }
+    mark++;
   }
-  if (count < w * d * 0.3) return null; // îlot introuvable : rectangle GPS
+  if (!bestMark) return null;
+  for (let k = 0; k < n * n; k++) if (g[k] >= 3) g[k] = g[k] === bestMark ? 2 : 0;
+  if (count < w * d * 0.2) return null; // îlot introuvable : rectangle GPS
   // axes principaux
   let mx = 0, mz = 0;
   for (let k = 0; k < n * n; k++) if (g[k] === 2) { mx += k % n; mz += Math.floor(k / n); }
@@ -480,6 +507,10 @@ function regionOf(ctx, data, cx, cz, w, d, rot) {
   us.sort((a, b) => a - b); vs.sort((a, b) => a - b);
   const q = (arr, f) => arr[Math.min(arr.length - 1, Math.floor(arr.length * f))];
   const u0 = q(us, 0.02), u1 = q(us, 0.98), v0 = q(vs, 0.02), v1 = q(vs, 0.98);
+  // îlot trop découpé (réseau de rues piétonnes plutôt qu'une place :
+  // République, Célestins au banc photo, remplissage 0,38-0,41) → on garde
+  // le rectangle GPS ; les vraies places remplissent ≥ 0,54 de leur cadre
+  if (count / Math.max(1, (u1 - u0) * (v1 - v0)) < 0.45) return null;
   const ox = x0 + (mx + 0.5) * RES, oz = z0 + (mz + 0.5) * RES;
   const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
   const fcx = ox + uc * ct - vc * st, fcz = oz + uc * st + vc * ct;
@@ -504,10 +535,10 @@ function regionOf(ctx, data, cx, cz, w, d, rot) {
   };
 }
 
-function plantRows(plan, spots, rand) {
+function plantRows(plan, spots, rand, insets = [4, 10]) {
   // promenade plantée : deux rangées à 4 m et 10 m du bord, tous les 8 m
   const { A, B } = plan;
-  for (const inset of [4, 10]) {
+  for (const inset of insets) {
     const a = A - inset, b = B - inset;
     if (a < 6 || b < 6) continue;
     const edges = [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b]];
@@ -605,6 +636,19 @@ export function planPlacesLyon(ctx, data, scale = 0.5) {
     plans[nom] = plan;
     const spots = [];
     if (plan.style === 'jardin' || plan.style === 'arbres') plantRows(plan, spots, rand);
+    if (plan.style === 'square') plantRows(plan, spots, rand, [3]);
+    if (plan.style === 'mail') {
+      // deux alignements le long des grands côtés, à 6 m du bord, tous les 9 m
+      plan.mailTrees = [];
+      for (const sv of [-1, 1]) {
+        for (let u = -plan.A + 6; u <= plan.A - 6; u += 9) {
+          const [tx, tz] = plan.toWorld(u, sv * (plan.B - 6));
+          if (!plan.has(tx, tz) || plan.edgeDist(tx, tz, 3) < 3) continue;
+          spots.push([tx, tz, 0.9 + rand() * 0.25]);
+          plan.mailTrees.push([tx, tz]);
+        }
+      }
+    }
     if (plan.style === 'jardin') {
       plan.lawnRects = lawnRects(plan);
       // bosquets dans les pelouses (Carnot est un square arboré, pas un
@@ -732,6 +776,29 @@ function localRect(ctx, plan, u0, u1, v0, v1, lift, uvScale) {
   return geo;
 }
 
+// Bande de calepinage en travers de la place (à u fixe), découpée aux
+// seuls tronçons DANS l'îlot (à plus d'1 m du bord) : rien ne déborde sur
+// les rues autour d'un îlot irrégulier
+function localStrip(ctx, plan, u, width, lift) {
+  const out = [];
+  let run = null;
+  const flush = () => {
+    if (run && run[1] - run[0] >= 1.5) {
+      const g = localRect(ctx, plan, u - width / 2, u + width / 2, run[0], run[1], lift, 1);
+      out.push(g);
+    }
+    run = null;
+  };
+  for (let v = -plan.B - 4; v <= plan.B + 4; v += 1) {
+    const [x, z] = plan.toWorld(u, v);
+    const ok = plan.has(x, z) && plan.edgeDist(x, z, 1) >= 1;
+    if (ok) run = run ? [run[0], v] : [v, v];
+    else flush();
+  }
+  flush();
+  return out;
+}
+
 // Bordure de pierre d'une pelouse : 4 boîtes fines dans le repère local
 function curbGeos(ctx, plan, u0, u1, v0, v1) {
   const out = [];
@@ -794,7 +861,7 @@ function benchGeometry() {
 // Habille les places planifiées ; renvoie les jets animés (Buren)
 function dressPlans(ctx, mats) {
   const plans = ctx.placePlans ?? {};
-  const slab = [], gravel = [], lawn = [], curb = [], tiles = [];
+  const slab = [], gravel = [], lawn = [], curb = [], tiles = [], bands = [];
   const benches = [], burenJets = [];
   for (const [nom, plan] of Object.entries(plans)) {
     const { A, B } = plan;
@@ -833,8 +900,83 @@ function dressPlans(ctx, mats) {
       monumentRepublique(ctx, mx, mz, mats.stone, mats.bronze);
     } else if (plan.style === 'arbres') {
       gravel.push(regionGeometry(ctx, plan, 2));
+    } else if (plan.style === 'square') {
+      gravel.push(regionGeometry(ctx, plan, 2));
+      // pelouse centrale bordée, rognée jusqu'à tenir dans l'îlot (3 m)
+      let a = A - 7, b = B - 7;
+      const fits = () => {
+        for (let k = 0; k <= 8; k++) {
+          const t = k / 8;
+          for (const [u, v] of [[-a + 2 * a * t, -b], [-a + 2 * a * t, b], [-a, -b + 2 * b * t], [a, -b + 2 * b * t]]) {
+            const [x, z] = plan.toWorld(u, v);
+            if (!plan.has(x, z) || plan.edgeDist(x, z, 3) < 3) return false;
+          }
+        }
+        return true;
+      };
+      for (let it = 0; it < 40 && !fits(); it++) { a -= 0.7; b -= 0.7; }
+      if (a > 3 && b > 3) {
+        lawn.push(localRect(ctx, plan, -a, a, -b, b, 0.075, 6));
+        curb.push(...curbGeos(ctx, plan, -a, a, -b, b));
+        const st = Math.sin(plan.th), ct = Math.cos(plan.th);
+        for (const sv of [-1, 1]) {
+          const [x, z] = plan.toWorld(0, sv * (b + 1.6));
+          benches.push([x, z, Math.atan2(sv * st, -sv * ct)]);
+        }
+      }
     } else {
       slab.push(regionGeometry(ctx, plan, 3));
+      // CALEPINAGE : bandes de granit sombre tous les 7 m en travers de la
+      // place (le dallage n'est plus un aplat uniforme vu de loin)
+      if (plan.style !== 'buren') {
+        for (let u = -A + 3.5; u <= A - 3.5; u += 7) bands.push(...localStrip(ctx, plan, u, 0.45, 0.05));
+      }
+    }
+    if (plan.style === 'mail') {
+      // grilles d'arbres en fonte (carré sombre de 1,6 m au pied de chaque
+      // arbre) et bancs entre deux arbres, face au milieu de la place
+      const st = Math.sin(plan.th), ct = Math.cos(plan.th);
+      for (const [x, z] of plan.mailTrees ?? []) {
+        const t = new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2);
+        t.rotateY(-plan.th);
+        t.translate(x, floorY(ctx, x, z) + 0.055, z);
+        tiles.push(t);
+      }
+      for (const sv of [-1, 1]) {
+        for (let u = -A + 10.5; u <= A - 10.5; u += 18) {
+          const [x, z] = plan.toWorld(u, sv * (B - 6));
+          if (!plan.has(x, z) || plan.edgeDist(x, z, 3) < 3) continue;
+          benches.push([x, z, Math.atan2(sv * st, -sv * ct)]);
+        }
+      }
+    }
+    // (la fontaine doit être DANS l'îlot : aux Jacobins du jeu, des rues
+    // tournent autour — on ne peint pas une rosace sur la chaussée)
+    if (plan.style === 'rosace' && plan.fountainAt && plan.has(...plan.fountainAt)) {
+      // rosace : deux anneaux de granit sombre et huit rayons autour de la
+      // fontaine des Jacobins, bancs de pierre en cercle face à elle
+      const [fx, fz] = plan.fountainAt;
+      const fy = floorY(ctx, fx, fz) + 0.05;
+      for (const [r0, r1] of [[8.2, 8.7], [13.2, 13.8]]) {
+        const ring = new THREE.RingGeometry(r0, r1, 56).rotateX(-Math.PI / 2);
+        ring.translate(fx, fy, fz);
+        bands.push(ring);
+      }
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + plan.th;
+        const ray = new THREE.PlaneGeometry(4.5, 0.35).rotateX(-Math.PI / 2);
+        ray.translate(11, 0, 0);
+        ray.rotateY(-a);
+        ray.translate(fx, fy, fz);
+        bands.push(ray);
+      }
+      for (let k = 0; k < 8; k++) {
+        const a = ((k + 0.5) / 8) * Math.PI * 2 + plan.th;
+        const x = fx + Math.cos(a) * 15.5, z = fz + Math.sin(a) * 15.5;
+        if (!plan.has(x, z) || plan.edgeDist(x, z, 2) < 2) continue;
+        // dos à l'extérieur : regard vers la fontaine
+        benches.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]);
+      }
     }
     if (plan.style === 'buren') {
       // Les 69 jets au ras du sol (Daniel Buren, 1994) : grille régulière
@@ -870,6 +1012,7 @@ function dressPlans(ctx, mats) {
   const c = addMesh(curb, mats.stone, 'places-bordures');
   if (c) c.castShadow = false;
   addMesh(tiles, mats.tile, 'places-buren');
+  addMesh(bands, mats.band, 'places-calepinage');
   if (benches.length) {
     const im = new THREE.InstancedMesh(benchGeometry(), mats.bench, benches.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
