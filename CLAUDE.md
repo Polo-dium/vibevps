@@ -1177,7 +1177,13 @@ npm start          # serveur de prod (sert client/dist)
     ~13 m : il perçait le dallage en pente). Graines multiples (centre + 8
     points du rectangle), plus grande composante gardée ; îlot rejeté (retour
     au rectangle GPS) s'il remplit moins de 45 % de son cadre — République et
-    Célestins tombaient sur un réseau de rues piétonnes. Styles ajoutés :
+    Célestins tombaient sur un réseau de rues piétonnes. CONTOURS À LA MAIN
+    (`HAND_RECT`) : République et Célestins prennent leur rectangle tel quel
+    (`regionOf(…, { rect: true })` : cases libres du rectangle, pas de
+    remplissage) — points GPS corrigés (Célestins : Wikipédia ; République :
+    ~100 m plus au sud qu'avant). République : grand bassin rectangulaire
+    (34 × 9 m, 24 jets, collider bas), mail le long du GRAND côté. Les
+    fontaines se posent sur `floorY`. Styles ajoutés :
     `mail` (alignements sur grilles de fonte + bancs), `rosace` (anneaux et
     rayons de granit autour de la fontaine, seulement si elle est DANS
     l'îlot), `square` (pelouse centrale bordée) ; dallages `dalle` / `mail`

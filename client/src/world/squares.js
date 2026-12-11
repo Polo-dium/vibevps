@@ -27,9 +27,12 @@ const PLACES = [
   ['Place des Terreaux', 45.76742, 4.83345, 105, 82, 0, 'bartholdi'],
   ['Place de la Comédie', 45.76765, 4.83585, 50, 38, 0, null],
   ['Place des Jacobins', 45.76075, 4.83340, 64, 56, 0, 'jacobins'],
-  ['Place de la République', 45.76175, 4.83585, 46, 110, 14, 'jets'],
+  // République et Célestins : points corrigés le 11/12/2026 (Célestins :
+  // coordonnées Wikipédia ; République : élargissement de la rue de la
+  // République relevé sur le bâti OSM, ~100 m plus au sud que l'ancien point)
+  ['Place de la République', 45.76074, 4.83571, 56, 92, 0, 'jets'],
   ['Place Saint-Jean', 45.76075, 4.82810, 44, 36, 0, 'saintjean'],
-  ['Place des Célestins', 45.76005, 4.83270, 42, 38, 0, null],
+  ['Place des Célestins', 45.759791, 4.831837, 52, 52, 45, null],
   ['Place Sathonay', 45.76965, 4.83020, 48, 52, 0, null],
   ['Place Carnot', 45.75065, 4.82755, 150, 105, 20, null],
 ];
@@ -44,6 +47,8 @@ const PLACES = [
 // 'rosace' = cercles de granit sombre autour de la fontaine + bancs en rond
 // (Jacobins), 'square' = petit jardin clos : pelouse centrale bordée,
 // stabilisé, arbres au pourtour (Célestins) ; 'dalle' a aussi son calepinage.
+// Places au contour posé à la main (rectangle de PLACES, cellules libres)
+const HAND_RECT = new Set(['Place de la République', 'Place des Célestins']);
 const STYLE = {
   'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren',
   'Place de la République': 'mail', 'Place des Jacobins': 'rosace', 'Place des Célestins': 'square',
@@ -120,7 +125,7 @@ function paving(ctx, cx, cz, w, d, yaw) {
 
 const STONE = 0xc9c0ae;
 function fountain(ctx, x, z, kind, waterMat) {
-  const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
+  const y = Math.max(0, floorY(ctx, x, z));
   const stone = new THREE.MeshLambertMaterial({ color: STONE });
   const bronze = new THREE.MeshStandardMaterial({ color: 0x3e3a33, metalness: 0.7, roughness: 0.45 });
   const lead = new THREE.MeshStandardMaterial({ color: 0x8f969c, metalness: 0.6, roughness: 0.4 });
@@ -185,16 +190,22 @@ function fountain(ctx, x, z, kind, waterMat) {
       }
     }
   } else if (kind === 'jets') {
-    // jets d'eau au ras du dallage (place de la République)
-    for (let k = 0; k < 10; k++) {
-      const pz = -18 + k * 4;
-      add(new THREE.CircleGeometry(0.35, 10).rotateX(-Math.PI / 2), waterMat.pool, 0, 0.045, pz).castShadow = false;
-      jet(0, 0.04, pz, 1.1 + (k % 3) * 0.4, 0.14);
+    // GRAND BASSIN RECTANGULAIRE de la place de la République (si grand
+    // qu'on ne traverse pas la place en diagonale) : margelle de pierre,
+    // plan d'eau, deux rangées de jets — 11/12/2026, d'après Wikipédia
+    const L = 34, W = 9;
+    add(new THREE.BoxGeometry(W + 0.8, 0.45, L + 0.8), stone, 0, 0.22, 0);
+    add(new THREE.PlaneGeometry(W - 0.2, L - 0.2).rotateX(-Math.PI / 2), waterMat.pool, 0, 0.4, 0).castShadow = false;
+    for (let k = 0; k < 12; k++) {
+      const pz = -L / 2 + 2 + (k * (L - 4)) / 11;
+      for (const px of [-2.2, 2.2]) jet(px, 0.4, pz, 1.2 + ((k + (px > 0 ? 1 : 0)) % 3) * 0.45, 0.13);
     }
   }
   g.position.set(x, y, z);
   ctx.scene.add(g);
-  if (kind !== 'jets') {
+  if (kind === 'jets') {
+    ctx.colliders.push({ minX: x - 5.2, maxX: x + 5.2, minZ: z - 17.4, maxZ: z + 17.4, minY: y, maxY: y + 0.45 });
+  } else {
     const r = kind === 'bartholdi' ? 8.3 : kind === 'jacobins' ? 5.3 : 3.5;
     ctx.colliders.push({ minX: x - r * 0.75, maxX: x + r * 0.75, minZ: z - r * 0.75, maxZ: z + r * 0.75, minY: y, maxY: y + 0.7 });
   }
@@ -353,7 +364,7 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
 // les arbres (planPlacesLyon, cityReal.js) : les platanes des squares
 // passent par ctx.extraTreeSpots dans buildGreenery (aucun rand() partagé).
 const RES = 1;
-function regionOf(ctx, data, cx, cz, w, d, rot) {
+function regionOf(ctx, data, cx, cz, w, d, rot, opts = {}) {
   const R = Math.ceil(Math.max(w, d) * 1.0) + 10;
   const n = 2 * R;
   const g = new Uint8Array(n * n); // 0 libre, 1 occupé, 2 place
@@ -428,6 +439,24 @@ function regionOf(ctx, data, cx, cz, w, d, rot) {
     const dx = x - cx, dz = z - cz;
     return Math.abs(dx * cr - dz * sr) < w && Math.abs(dx * sr + dz * cr) < d;
   };
+  // CONTOUR POSÉ À LA MAIN (opts.rect, 11/12/2026) : la place = les cellules
+  // libres du rectangle relevé (repère GPS de PLACES), sans remplissage —
+  // pour les places que le remplissage ne sait pas isoler (République,
+  // Célestins : elles débouchent sur des rues piétonnes)
+  if (opts.rect) {
+    let cnt = 0;
+    for (let k = 0; k < n * n; k++) {
+      if (g[k] !== 0) continue;
+      const x = x0 + ((k % n) + 0.5) * RES, z = z0 + (Math.floor(k / n) + 0.5) * RES;
+      const dx = x - cx, dz = z - cz;
+      if (Math.abs(dx * cr - dz * sr) < w / 2 && Math.abs(dx * sr + dz * cr) < d / 2 && !ctx.waterMask?.isWater(x, z)) {
+        g[k] = 2;
+        cnt++;
+      }
+    }
+    if (cnt < w * d * 0.25) return null;
+    return finish(cx, cz, -rot, w / 2, d / 2, cnt);
+  }
   // Plusieurs graines (centre + 8 points du rectangle attendu) : le point GPS
   // tombe parfois dans une poche voisine (Célestins : 70 m² entre deux
   // immeubles) — on garde la plus grande composante libre (11/12/2026)
@@ -514,25 +543,30 @@ function regionOf(ctx, data, cx, cz, w, d, rot) {
   const ox = x0 + (mx + 0.5) * RES, oz = z0 + (mz + 0.5) * RES;
   const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
   const fcx = ox + uc * ct - vc * st, fcz = oz + uc * st + vc * ct;
-  const has = (x, z) => {
-    const c = ci(x), r = ri(z);
-    return c >= 0 && r >= 0 && c < n && r < n && g[r * n + c] === 2;
-  };
-  // distance (en cellules, bornée) au bord de l'îlot
-  const edgeDist = (x, z, max = 6) => {
-    for (let d2 = 0; d2 <= max; d2++) {
-      for (const [ax, az] of [[d2, 0], [-d2, 0], [0, d2], [0, -d2], [d2, d2], [-d2, d2], [d2, -d2], [-d2, -d2]]) {
-        if (!has(x + ax, z + az)) return d2;
+  return finish(fcx, fcz, th, (u1 - u0) / 2, (v1 - v0) / 2, count);
+
+  function finish(fcx, fcz, th, A, B, count) {
+    const ct = Math.cos(th), st = Math.sin(th);
+    const has = (x, z) => {
+      const c = ci(x), r = ri(z);
+      return c >= 0 && r >= 0 && c < n && r < n && g[r * n + c] === 2;
+    };
+    // distance (en cellules, bornée) au bord de l'îlot
+    const edgeDist = (x, z, max = 6) => {
+      for (let d2 = 0; d2 <= max; d2++) {
+        for (const [ax, az] of [[d2, 0], [-d2, 0], [0, d2], [0, -d2], [d2, d2], [-d2, d2], [d2, -d2], [-d2, -d2]]) {
+          if (!has(x + ax, z + az)) return d2;
+        }
       }
-    }
-    return max + 1;
-  };
-  return {
-    g, n, x0, z0, count, has, edgeDist,
-    cx: fcx, cz: fcz, th, A: (u1 - u0) / 2, B: (v1 - v0) / 2,
-    // repère local de la place : u le long du grand axe, v en travers
-    toWorld: (u, v) => [fcx + u * ct - v * st, fcz + u * st + v * ct],
-  };
+      return max + 1;
+    };
+    return {
+      g, n, x0, z0, count, has, edgeDist,
+      cx: fcx, cz: fcz, th, A, B,
+      // repère local de la place : u le long du grand axe, v en travers
+      toWorld: (u, v) => [fcx + u * ct - v * st, fcz + u * st + v * ct],
+    };
+  }
 }
 
 function plantRows(plan, spots, rand, insets = [4, 10]) {
@@ -630,7 +664,7 @@ export function planPlacesLyon(ctx, data, scale = 0.5) {
     if (ctx.placeOverrides?.[nom]) continue; // place recalée sur un monument
     const [x, z] = lyonXZ(lat, lon, scale);
     if (ctx.waterMask?.isWater(x, z)) continue;
-    const plan = regionOf(ctx, data, x, z, w * scale, d * scale, (rot * Math.PI) / 180);
+    const plan = regionOf(ctx, data, x, z, w * scale, d * scale, (rot * Math.PI) / 180, { rect: HAND_RECT.has(nom) });
     if (!plan) continue;
     plan.style = STYLE[nom] ?? 'dalle';
     plans[nom] = plan;
@@ -640,9 +674,11 @@ export function planPlacesLyon(ctx, data, scale = 0.5) {
     if (plan.style === 'mail') {
       // deux alignements le long des grands côtés, à 6 m du bord, tous les 9 m
       plan.mailTrees = [];
+      // le long du GRAND côté (République : nord-sud, v)
+      const long = plan.B > plan.A;
       for (const sv of [-1, 1]) {
-        for (let u = -plan.A + 6; u <= plan.A - 6; u += 9) {
-          const [tx, tz] = plan.toWorld(u, sv * (plan.B - 6));
+        for (let t = -(long ? plan.B : plan.A) + 6; t <= (long ? plan.B : plan.A) - 6; t += 9) {
+          const [tx, tz] = long ? plan.toWorld(sv * (plan.A - 6), t) : plan.toWorld(t, sv * (plan.B - 6));
           if (!plan.has(tx, tz) || plan.edgeDist(tx, tz, 3) < 3) continue;
           spots.push([tx, tz, 0.9 + rand() * 0.25]);
           plan.mailTrees.push([tx, tz]);
@@ -942,11 +978,13 @@ function dressPlans(ctx, mats) {
         t.translate(x, floorY(ctx, x, z) + 0.055, z);
         tiles.push(t);
       }
+      const long = B > A;
       for (const sv of [-1, 1]) {
-        for (let u = -A + 10.5; u <= A - 10.5; u += 18) {
-          const [x, z] = plan.toWorld(u, sv * (B - 6));
+        for (let t = -(long ? B : A) + 10.5; t <= (long ? B : A) - 10.5; t += 18) {
+          const [x, z] = long ? plan.toWorld(sv * (A - 6), t) : plan.toWorld(t, sv * (B - 6));
           if (!plan.has(x, z) || plan.edgeDist(x, z, 3) < 3) continue;
-          benches.push([x, z, Math.atan2(sv * st, -sv * ct)]);
+          // face au milieu de la place
+          benches.push([x, z, long ? Math.atan2(-sv * ct, -sv * st) : Math.atan2(sv * st, -sv * ct)]);
         }
       }
     }
