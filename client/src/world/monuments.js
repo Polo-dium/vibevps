@@ -227,7 +227,7 @@ function louverTexture() {
 // -------------------------------------------------------------- géométrie
 
 // Profil d'arc brisé (gothique) de largeur w, hauteur h, base à y = 0
-function pointedShape(w, h) {
+export function pointedShape(w, h) {
   const s = new THREE.Shape();
   const hs = Math.max(0, h - w * 0.8); // naissance de l'arc
   s.moveTo(-w / 2, 0);
@@ -240,7 +240,7 @@ function pointedShape(w, h) {
 }
 
 // Plein cintre (arcades de l'Opéra, porte cochère)
-function roundShape(w, h) {
+export function roundShape(w, h) {
   const s = new THREE.Shape();
   const r = w / 2, hs = Math.max(0, h - r);
   s.moveTo(-r, 0);
@@ -253,7 +253,7 @@ function roundShape(w, h) {
 
 // Fronton / gâble : prisme triangulaire (base w, hauteur h, épaisseur d),
 // face avant vers +z, base à y = 0
-function gableGeo(w, h, d) {
+export function gableGeo(w, h, d) {
   const s = new THREE.Shape();
   s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath();
   return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
@@ -271,9 +271,21 @@ function lancet(w, h) {
   return g;
 }
 
+// Verrière en plein cintre (basilique de Fourvière, néo-byzantine) : même
+// moitié de texture que les lancettes
+export function roundLancet(w, h) {
+  const g = new THREE.ShapeGeometry(roundShape(w, h), 8);
+  const p = g.attributes.position.array, uv = g.attributes.uv.array;
+  for (let i = 0; i < uv.length / 2; i++) {
+    uv[i * 2] = 0.5 + (p[i * 3] / w + 0.5) * 0.5;
+    uv[i * 2 + 1] = p[i * 3 + 1] / h;
+  }
+  return g;
+}
+
 // Prisme de toit à deux pans (faîtage le long de x), base y = 0. `hip` > 0 :
 // croupes aux deux bouts (toit en pavillon).
-function roofGeo(len, wid, h, hip = 0) {
+export function roofGeo(len, wid, h, hip = 0) {
   const hw = wid / 2, hl = len / 2;
   const r = Math.max(0, hl - hip);
   const P = [
@@ -400,7 +412,7 @@ export class Kit {
     }
   }
 
-  build(mats, name) {
+  build(mats, name, fogK = 0.5) {
     const group = new THREE.Group();
     group.name = name;
     // Repère de la ville : visible de loin, jamais masqué par le culler du
@@ -416,7 +428,7 @@ export class Kit {
       group.add(mesh);
     }
     // perspective aérienne des repères : on les devine encore au loin
-    this.ctx.scene.add(landmarkFog(group, 0.5));
+    this.ctx.scene.add(landmarkFog(group, fogK));
     return group;
   }
 }
@@ -512,12 +524,23 @@ function groundUnder(ctx, fr) {
 
 // ------------------------------------------------------------- matériaux
 
+// Matériaux partagés des monuments (une seule fois par partie)
+export function monumentMaterials(ctx) {
+  return (ctx.__monumentMats ??= makeMaterials(ctx));
+}
+
 function makeMaterials(ctx) {
   const ashlar = ashlarTexture();
   const { tex, emi } = classicTextures();
   const vit = vitrailTexture();
   const mats = {
-    stone: new THREE.MeshLambertMaterial({ map: ashlar, vertexColors: true }),
+    // MISE EN LUMIÈRE (plan lumière lyonnais) : la nuit, la pierre des
+    // monuments s'éclaire d'un projecteur chaud (émissif lu dans la texture
+    // de l'appareil, pour garder les joints)
+    stone: new THREE.MeshLambertMaterial({
+      map: ashlar, vertexColors: true, emissive: 0xffd9a8, emissiveMap: ashlar, emissiveIntensity: 0,
+    }),
+    paving: new THREE.MeshLambertMaterial({ map: ashlar, vertexColors: true }),
     facade: new THREE.MeshLambertMaterial({
       map: tex, vertexColors: true, emissive: 0xffffff, emissiveMap: emi, emissiveIntensity: 0,
     }),
@@ -537,6 +560,7 @@ function makeMaterials(ctx) {
   ctx.updatables.push(() => {
     const night = ctx.env?.night ?? 0;
     mats.facade.emissiveIntensity = Math.max(0, night * 1.1 - 0.1) * 0.75;
+    mats.stone.emissiveIntensity = Math.max(0, night - 0.2) * 0.42;
     mats.glass.emissiveIntensity = 0.08 + night * 0.9;
     // la voûte de Nouvel s'embrase en rouge à la tombée du jour
     mats.vault.emissiveIntensity = night * 1.6;
@@ -554,7 +578,7 @@ const DARK = 0x2a2420;
 // Église gothique (Saint-Jean, Saint-Nizier). u = 0 au centre, façade à
 // l'ouest (u négatif), chevet à l'est.
 function gothicChurch(k, L, W, o) {
-  const { stone = STONE_SJ, nave = 18, aisle = 9, tower = 24, spire = 0, roof = TILE_ROOF, roofH = 3.2, portals = 3 } = o;
+  const { stone = STONE_SJ, nave = 18, aisle = 9, tower = 24, spire = 0, roof = TILE_ROOF, roofH = 3.2, portals = 3, spireTint = null, niche = false } = o;
   const uF = -L / 2 + 2.2;                  // nu de la façade
   const uA = L / 2 - Math.min(W * 0.45, 7); // départ de l'abside
   const nw = Math.min(W * 0.48, 9);         // largeur de la nef haute
@@ -621,7 +645,9 @@ function gothicChurch(k, L, W, o) {
   }
 
   // ---- façade occidentale : écran plat, portails, rosace, galerie, tours
-  const fw = Math.min(W, 22) / 2;
+  // largeur de façade bornée par l'emprise RÉELLE au droit de la façade
+  // (o.frontHalf) : à Saint-Jean elle débordait sur la Manécanterie voisine
+  const fw = Math.min(Math.min(W, 22) / 2, o.frontHalf ?? Infinity);
   const fh = nave + 1.5;
   const uf = uF - 1.2; // plan de la façade
   k.box('stone', uf, uF + 1.4, -3, fh, -fw, fw, stone, { collide: true });
@@ -634,7 +660,7 @@ function gothicChurch(k, L, W, o) {
   k.box('stone', uf - 0.4, uf, fh - 1.2, fh - 0.8, -fw, fw, stone);
   k.box('stone', uf - 0.4, uf, fh - 4, fh - 3.6, -fw, fw, stone);
   // rosace dans son cercle de pierre
-  const rr = Math.min(3.2, nw * 0.38);
+  const rr = Math.min(3.2, nw * 0.38, Math.max(1.8, (fw - 2 * Math.min(2.6, fw * 0.27)) * 0.9));
   const ry = fh - 4.6 - rr;
   const rose = new THREE.CircleGeometry(rr, 28);
   const ruv = rose.attributes.uv.array;
@@ -644,6 +670,32 @@ function gothicChurch(k, L, W, o) {
   // portails : voussures emboîtées (la plus grande contre le mur), vantaux
   // sombres, gâble pointu au-dessus
   const pv = portals === 1 ? [0] : [-fw * 0.56, 0, fw * 0.56];
+  // contreforts de façade entre les portails, à pinacles (11/12/2026)
+  if (portals === 3) {
+    for (const bv of [-fw * 0.28, fw * 0.28]) {
+      k.box('stone', uf - 0.9, uf, -1, fh - 4.2, bv - 0.55, bv + 0.55, stone);
+      k.add('stone', new THREE.ConeGeometry(0.62, 3.2, 4), { u: uf - 0.45, y: fh - 4.2 + 1.6, v: bv, ry: Math.PI / 4, color: stone });
+      // niches vides (statues brisées par les huguenots en 1562)
+      k.add('plain', new THREE.ShapeGeometry(pointedShape(0.7, 1.9), 6), { u: uf - 0.92, y: 4.6, v: bv, ry: -Math.PI / 2, color: 0x6c6253 });
+    }
+  }
+  // Saint-Nizier : grand portail Renaissance en cul-de-four (Philibert
+  // Delorme) — arc en plein cintre profond, caissons, voûte en quart de sphère
+  if (niche) {
+    const nw2 = 4.6, nh = 8.2;
+    k.add('plain', new THREE.ShapeGeometry(roundShape(nw2 * 2, nh), 10), { u: uf - 0.05, y: 0, ry: -Math.PI / 2, color: 0x8c8070 });
+    // coquille du cul-de-four : demi-disque clair à nervures rayonnantes
+    k.add('plain', new THREE.CircleGeometry(nw2 - 0.1, 16, 0, Math.PI), { u: uf - 0.07, y: nh - nw2, ry: -Math.PI / 2, color: 0xcdbfa6 });
+    for (let r = 1; r < 8; r++) {
+      const a = (r / 8) * Math.PI;
+      k.add('stone', new THREE.BoxGeometry(0.2, nw2 - 0.4, 0.18), {
+        u: uf - 0.12, y: nh - nw2 + Math.sin(a) * (nw2 - 0.4) / 2, v: -Math.cos(a) * (nw2 - 0.4) / 2, rx: -(Math.PI / 2 - a), color: 0xbfb197,
+      });
+    }
+    for (const d of [-nw2 - 0.5, nw2 + 0.5]) {
+      k.add('stone', new THREE.CylinderGeometry(0.35, 0.4, nh - nw2, 10), { u: uf - 0.6, y: (nh - nw2) / 2, v: d, color: stone });
+    }
+  }
   pv.forEach((v, i) => {
     const w = portals === 1 || i === 1 ? 3.8 : 3;
     const h = w * 1.6;
@@ -654,48 +706,70 @@ function gothicChurch(k, L, W, o) {
       });
     }
     k.add('plain', new THREE.ShapeGeometry(pointedShape(w - 0.25, h - 0.2), 6), { u: uf - 0.68, y: 0, v, ry: -Math.PI / 2, color: DARK });
-    k.add('stone', gableGeo(w + 1.4, 2, 0.5), { u: uf - 0.3, y: h + 0.5, v, ry: -Math.PI / 2, color: stone });
+    if (!niche) k.add('stone', gableGeo(w + 1.4, 2, 0.5), { u: uf - 0.3, y: h + 0.5, v, ry: -Math.PI / 2, color: stone });
   });
   // tours de façade : carrées et tronquées à balustrade (Saint-Jean) ou
-  // coiffées d'une flèche à clochetons (Saint-Nizier)
+  // coiffées d'une flèche à clochetons (Saint-Nizier). Demi-côté `th`
+  // proportionné à la façade (Saint-Jean : tours de ~8 m, façade de 30 m)
+  const th = Math.min(2.6, fw * 0.27);
   for (const s of [-1, 1]) {
-    const tv = s * (fw - 2.6);
-    k.box('stone', uf - 0.2, uF + 4, -3, tower, tv - 2.6, tv + 2.6, stone, { collide: true });
-    k.box('stone', uf - 0.4, uF + 4.2, tower - 5.2, tower - 4.8, tv - 2.8, tv + 2.8, stone);
+    const tv = s * (fw - th);
+    k.box('stone', uf - 0.2, uF + 4, -3, tower, tv - th, tv + th, stone, { collide: true });
+    k.box('stone', uf - 0.4, uF + 4.2, tower - 5.2, tower - 4.8, tv - th - 0.2, tv + th + 0.2, stone);
+    k.box('stone', uf - 0.4, uF + 4.2, tower * 0.45 - 0.2, tower * 0.45 + 0.2, tv - th - 0.2, tv + th + 0.2, stone);
     for (const d of [-1, 1]) {
-      k.add('plain', new THREE.ShapeGeometry(pointedShape(1.1, 3.2), 6), {
-        u: uf - 0.23, y: tower - 4.5, v: tv + d * 1.2, ry: -Math.PI / 2, color: DARK,
+      k.add('plain', new THREE.ShapeGeometry(pointedShape(th * 0.42, 3.2), 6), {
+        u: uf - 0.23, y: tower - 4.5, v: tv + d * th * 0.46, ry: -Math.PI / 2, color: DARK,
+      });
+      k.add('plain', new THREE.ShapeGeometry(pointedShape(th * 0.34, 2.4), 6), {
+        u: uf - 0.23, y: tower * 0.45 + 1.2, v: tv + d * th * 0.46, ry: -Math.PI / 2, color: 0x4a4339,
       });
     }
     const tc = (uf - 0.2 + uF + 4) / 2;
     if (spire) {
-      k.add('stone', new THREE.ConeGeometry(2.1, spire, 8), { u: tc, y: tower + spire / 2, v: tv, ry: Math.PI / 8, color: stone });
+      // flèche nord de Saint-Nizier en BRIQUE ROSE (XVe s.), sud en pierre (1856)
+      const sc = spireTint && s < 0 ? spireTint : stone;
+      k.add('stone', new THREE.ConeGeometry(th * 0.8, spire, 8), { u: tc, y: tower + spire / 2, v: tv, ry: Math.PI / 8, color: sc });
+      // lucarnes de flèche et galerie à la base
+      for (let q = 0; q < 4; q++) {
+        const a = (q * Math.PI) / 2;
+        k.add('stone', gableGeo(th * 0.5, 1.8, 0.4), { u: tc + Math.sin(a) * th * 0.67, y: tower + 2.4, v: tv + Math.cos(a) * th * 0.67, ry: a, color: sc });
+      }
+      k.box('stone', tc - th - 0.15, tc + th + 0.15, tower - 0.2, tower + 0.5, tv - th - 0.15, tv + th + 0.15, stone);
       for (const [du, dvv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        k.add('stone', new THREE.ConeGeometry(0.45, 2.6, 4), { u: tc + du * 2.2, y: tower + 1.3, v: tv + dvv * 2.2, color: stone });
+        k.add('stone', new THREE.ConeGeometry(0.45, 2.6, 4), { u: tc + du * th * 0.85, y: tower + 1.3, v: tv + dvv * th * 0.85, color: stone });
       }
       k.add('gold', new THREE.BoxGeometry(0.16, 1.5, 0.16), { u: tc, y: tower + spire + 0.6, v: tv });
       k.add('gold', new THREE.BoxGeometry(0.16, 0.16, 0.9), { u: tc, y: tower + spire + 0.8, v: tv });
     } else {
-      k.box('stone', uf - 0.4, uF + 4.2, tower, tower + 0.35, tv - 2.8, tv + 2.8, stone);
-      for (let q = -2; q <= 2; q++) {
-        for (const a of [uf - 0.3, uF + 4.1]) {
-          k.box('stone', a - 0.15, a + 0.15, tower + 0.35, tower + 1.2, tv + q * 1.1 - 0.15, tv + q * 1.1 + 0.15, stone);
+      // terrasse à balustrade ajourée (Saint-Jean)
+      k.box('stone', uf - 0.4, uF + 4.2, tower, tower + 0.35, tv - th - 0.2, tv + th + 0.2, stone);
+      const n = Math.max(3, Math.round((2 * th) / 0.55));
+      for (let q = 0; q <= n; q++) {
+        const off = -th - 0.05 + ((2 * th + 0.1) * q) / n;
+        for (const a2 of [uf - 0.3, uF + 4.1]) {
+          k.box('stone', a2 - 0.12, a2 + 0.12, tower + 0.35, tower + 1.2, tv + off - 0.12, tv + off + 0.12, stone);
         }
-        const b = tc + q * 1.1;
-        for (const sv of [-1, 1]) k.box('stone', b - 0.15, b + 0.15, tower + 0.35, tower + 1.2, tv + sv * 2.7 - 0.15, tv + sv * 2.7 + 0.15, stone);
       }
-      k.box('slate', tc - 1.8, tc + 1.8, tower, tower + 0.9, tv - 1.8, tv + 1.8, SLATE);
+      const nu = Math.max(3, Math.round((uF + 4.4 - uf) / 0.55));
+      for (let q = 0; q <= nu; q++) {
+        const bb = uf - 0.3 + ((uF + 4.4 - uf) * q) / nu;
+        for (const sv of [-1, 1]) k.box('stone', bb - 0.12, bb + 0.12, tower + 0.35, tower + 1.2, tv + sv * (th + 0.1) - 0.12, tv + sv * (th + 0.1) + 0.12, stone);
+      }
+      k.box('stone', uf - 0.4, uF + 4.2, tower + 1.2, tower + 1.45, tv - th - 0.2, tv + th + 0.2, stone);
+      k.box('slate', tc - th * 0.7, tc + th * 0.7, tower, tower + 0.9, tv - th * 0.7, tv + th * 0.7, SLATE);
     }
   }
 }
 
 function buildSaintJean(k, fr) {
-  gothicChurch(k, Math.min(fr.L, 48), Math.min(fr.W, 22), { transept: true, nave: 18, aisle: 9.5, tower: 23.5 });
+  gothicChurch(k, Math.min(fr.L, 48), Math.min(fr.W, 22), { transept: true, nave: 18, aisle: 9.5, tower: 23.5, frontHalf: fr.frontHalf });
 }
 
 function buildSaintNizier(k, fr) {
   gothicChurch(k, Math.min(fr.L, 44), Math.min(fr.W, 19), {
-    stone: 0xe0cdb4, nave: 16, aisle: 8.5, tower: 22, spire: 15, roof: SLATE, roofH: 5.5, portals: 1,
+    stone: 0xe0cdb4, nave: 16, aisle: 8.5, tower: 22, spire: 17, roof: SLATE, roofH: 5.5, portals: 1,
+    spireTint: 0xc98f7a, niche: true,
   });
 }
 
@@ -759,11 +833,13 @@ function buildHotelDeVille(k, fr) {
 }
 
 // Une Muse drapée (statue de l'attique de l'Opéra), sculptée une fois
-let museGeo = null;
-function museGeometry() {
-  if (museGeo) return museGeo;
-  const cell = detail.high ? 0.035 : 0.05;
-  museGeo = paint(sculpt([
+const museCache = new Map();
+// cellLow : finesse imposée (statues vues de loin : basilique), sinon selon
+// le palier
+export function museGeometry(cellLow = null) {
+  const cell = cellLow ?? (detail.high ? 0.035 : 0.05);
+  if (museCache.has(cell)) return museCache.get(cell);
+  const museGeo = paint(sculpt([
     // socle + robe tombante évasée
     { t: 'box', c: [0, 0.08, 0], h: [0.32, 0.08, 0.32], round: 0.02, k: 0.02 },
     { t: 'cone', a: [0, 0.16, 0], b: [0, 1.05, 0], r1: 0.3, r2: 0.17, k: 0.08 },
@@ -778,6 +854,7 @@ function museGeometry() {
     { t: 'ell', c: [0.34, 2.0, 0.02], r: [0.06, 0.1, 0.04], k: 0.02 },
     { t: 'cone', a: [-0.17, 1.38, 0], b: [-0.21, 1.02, 0.06], r1: 0.055, r2: 0.045, k: 0.04 },
   ], { cell }), [new THREE.Color(0xe9e2d2)]);
+  museCache.set(cell, museGeo);
   return museGeo;
 }
 
@@ -982,7 +1059,8 @@ export function buildMonuments(ctx, data) {
     if (best) found.push({ id, nom, b: best.b });
   }
   if (!found.length) return;
-  const mats = makeMaterials(ctx);
+  const mats = monumentMaterials(ctx);
+  ctx.monumentFrames = {};
 
   for (const { id, nom, b } of found) {
     // le péristyle des 24 colonnes regarde la Saône, à l'est
@@ -1023,12 +1101,51 @@ export function buildMonuments(ctx, data) {
     }
     // u vers l'est : façade à l'ouest (églises orientées, Terreaux, Comédie)
     const frReal = orient(f, 1, 0);
+    // Tours de façade décrites À PART dans OSM (Saint-Jean : deux carrés de
+    // 20 m posés devant la façade, hors du contour principal) : elles
+    // sortaient en immeubles à fenêtres devant la cathédrale (11/12/2026)
+    let towerHalf = 0;
+    if (id === 'saint-jean' || id === 'saint-nizier') {
+      for (const o of data.buildings) {
+        if (o === b || o.p.length > 12) continue; // (déjà retirées : on les mesure quand même)
+        let cx = 0, cz = 0;
+        for (let i = 0; i < o.p.length; i += 2) { cx += o.p[i]; cz += o.p[i + 1]; }
+        cx /= o.p.length / 2; cz /= o.p.length / 2;
+        const dx = cx - frReal.x, dz = cz - frReal.z;
+        const u = dx * frReal.ax + dz * frReal.az, v = -dx * frReal.az + dz * frReal.ax;
+        if (u > -frReal.L / 2 - 4 * K && u < -frReal.L / 2 + 12 * K && Math.abs(v) < frReal.W / 2) {
+          o.monument = true;
+          // la façade s'arrête au nu extérieur de ces tours (Saint-Jean :
+          // ~30 m, elle en faisait 44 et mordait sur la Manécanterie)
+          for (let i = 0; i < o.p.length; i += 2) {
+            const ddx = o.p[i] - frReal.x, ddz = o.p[i + 1] - frReal.z;
+            towerHalf = Math.max(towerHalf, Math.abs(-ddx * frReal.az + ddz * frReal.ax));
+          }
+        }
+      }
+    }
     const y0 = groundUnder(ctx, frReal);
     const k = new Kit(ctx, frReal.x, frReal.z, y0, frReal.ax, frReal.az, SC);
     const fr = small(frReal);
+    // demi-largeur de l'emprise dans les 10 premiers mètres (façade)
+    {
+      let half = 0;
+      const P = b.p;
+      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+        for (let t = 0; t <= 8; t++) {
+          const x = P[j] + ((P[i] - P[j]) * t) / 8, z = P[j + 1] + ((P[i + 1] - P[j + 1]) * t) / 8;
+          const dx = x - frReal.x, dz = z - frReal.z;
+          const u = dx * frReal.ax + dz * frReal.az, v = -dx * frReal.az + dz * frReal.ax;
+          if (u < -frReal.L / 2 + 10 * K) half = Math.max(half, Math.abs(v));
+        }
+      }
+      if (half > 4 * K) fr.frontHalf = half / K;
+      if (towerHalf > 6 * K) fr.frontHalf = towerHalf / K;
+    }
+    ctx.monumentFrames[id] = { L: fr.L, W: fr.W, frontHalf: fr.frontHalf, x: fr.x, z: fr.z, ax: fr.ax, az: fr.az }; // (bancs)
     // dallage sur toute l'emprise OSM : plus de terre nue entre le
     // monument et les rues voisines
-    k.box('stone', -fr.L / 2 - 1, fr.L / 2 + 1, -0.4, 0.03, -fr.W / 2 - 1, fr.W / 2 + 1, 0xa39b8c);
+    k.box('paving', -fr.L / 2 - 1, fr.L / 2 + 1, -0.4, 0.03, -fr.W / 2 - 1, fr.W / 2 + 1, 0xa39b8c);
     let emoji = '⛪';
     if (id === 'saint-jean') buildSaintJean(k, fr);
     else if (id === 'saint-nizier') buildSaintNizier(k, fr);

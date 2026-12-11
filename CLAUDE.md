@@ -1231,6 +1231,33 @@ npm start          # serveur de prod (sert client/dist)
     la collision. `landmarkFog` : le PIED d'un repère (< 6 m) garde la brume
     de la ville, le gain ne vient qu'en hauteur (70 m) — fini le Crayon
     flottant au-dessus de la brume.
+  - ÉGLISES (11/12/2026, demande de Polo : « le rendu le plus joli
+    possible ») : `world/basilique.js` `buildBasilique` remplace l'ancienne
+    basilique (boîtes séparées, agrandies ×K) — à l'ÉCHELLE RÉELLE en mètres,
+    `Kit` de monuments.js (7 draw calls, ~57 k triangles) : 86 × 35 m,
+    quatre tours octogonales de 48 m à terrasse crénelée (pilastres
+    d'angle, cordons, baies en plein cintre), portique ouest à quatre
+    colonnes de granit rose et fronton sculpté (statues `museGeometry(0.1)`),
+    loggia des huit anges cariatides (`museGeometry(0.075)`), pignon à oculus,
+    flancs à contreforts / verrières (`roundLancet`, doublées côté intérieur
+    car le mur est plein) / arcatures aveugles, toit de plomb, abside en
+    hémicycle (mosaïque dorée intérieure `shellInward`, matériau `mosaic`)
+    couronnée de saint Michel sculpté (`saintMichel`), chapelle au sud et
+    clocher de la Vierge dorée (~54 m). Toujours visitable : porte ouverte,
+    colonnes de marbre, voûte bleue à médaillons d'or, autel, sanctuaire,
+    visite 360°. Repère : u = est, v = sud. `monumentMaterials(ctx)` (cache
+    `ctx.__monumentMats`) partage les matériaux ; `paving` = dallage sans
+    émissif. MISE EN LUMIÈRE : le matériau `stone` des monuments a un émissif
+    chaud lu dans la texture d'appareil, allumé la nuit (`night − 0,2` ×
+    0,42) — cathédrale, Saint-Nizier, basilique, Palais de Justice dorés la
+    nuit comme en vrai. SAINT-JEAN : ses deux tours de façade sont des
+    volumes OSM À PART (hors contour) — retirés et MESURÉS (`towerHalf`) :
+    la façade fait ~30 m (`frontHalf`), elle en faisait 44 et mordait sur la
+    Manécanterie ; tours proportionnées (`th`), balustrade ajourée,
+    contreforts à pinacles et niches vides entre les portails. SAINT-NIZIER :
+    deux flèches à lucarnes, la nord en brique rose (`spireTint`), grand
+    portail Renaissance en cul-de-four (`niche`). `ctx.monumentFrames`
+    (bancs). `Kit.build(mats, nom, fogK)`.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

@@ -31,6 +31,7 @@ import { createCyclistes } from './cyclistes.js';
 import { createTerraces } from './terraces.js';
 import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments } from './squares.js';
 import { buildMonuments } from './monuments.js';
+import { buildBasilique } from './basilique.js';
 import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
@@ -43,7 +44,6 @@ import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
-import { scaledCtx } from './utils.js';
 import { currentSeason } from './seasons.js';
 import { buildCarrefours } from './carrefours.js';
 import { fitRoadsToFacades, roadHalf, sidewalkDefault } from './roadfit.js';
@@ -685,224 +685,6 @@ function buildRiverContinuation(ctx, continuation) {
   ctx.scene.add(water);
 }
 
-// Basilique Notre-Dame de Fourvière : à sa vraie place sur la colline, à
-// l'échelle, et VISITABLE. Entrée par la GRANDE PORTE EN BOIS côté ouest
-// (place de Fourvière), comme en vrai ; l'abside regarde la ville à l'est.
-// À l'intérieur : sanctuaire (ni tag ni tir) + visite immersive 360°
-// (photo réelle chargée à la demande depuis /pano/fourviere.jpg).
-function buildBasilica(ctx, bx, bz, by) {
-  ctx.pois?.push({ id: 'basilique', nom: 'Basilique de Fourvière', emoji: '⛪', x: bx, z: bz });
-  const W = 46, D = 22, H = 14, T = 1.2; // nef est-ouest, portail à l'OUEST
-  const stone = 0xf2ead8;
-  // Parvis : plateforme qui rattrape la pente de la colline
-  addBox(ctx, { x: bx, y: by - 8, z: bz, w: W + 22, h: 8, d: D + 20, color: 0xcfc7b2 });
-  // Murs (portail sur la façade ouest, mur plein côté ville à l'est)
-  addBox(ctx, { x: bx, y: by, z: bz - D / 2, w: W, h: H, d: T, color: stone });
-  addBox(ctx, { x: bx, y: by, z: bz + D / 2, w: W, h: H, d: T, color: stone });
-  addBox(ctx, { x: bx + W / 2, y: by, z: bz, w: T, h: H, d: D, color: stone });
-  const DOOR = 6;
-  for (const s of [-1, 1]) {
-    addBox(ctx, {
-      x: bx - W / 2, y: by, z: bz + s * (DOOR / 2 + (D - DOOR) / 4),
-      w: T, h: H, d: (D - DOOR) / 2, color: stone,
-    });
-  }
-  addBox(ctx, { x: bx - W / 2, y: by + 4.6, z: bz, w: T, h: H - 4.6, d: DOOR + 0.4, color: stone });
-  // Grande porte en bois à double battant (entrouverte vers l'intérieur)
-  const woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
-  for (const s of [-1, 1]) {
-    const battant = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.5, 2.9), woodMat);
-    battant.position.set(bx - W / 2 + 1.3, by + 2.25, bz + s * (DOOR / 2 - 1.2));
-    battant.rotation.y = s * 0.55;
-    ctx.scene.add(battant);
-  }
-  // Marches du parvis devant le portail + rosace + fronton triangulaire
-  for (let i = 0; i < 3; i++) {
-    addBox(ctx, {
-      x: bx - W / 2 - 1.2 - i * 1.1, y: by - 0.3 * (i + 1), z: bz,
-      w: 1.2, h: 0.3 * (i + 1), d: DOOR + 4 + i * 1.6, color: 0xd8d0bc,
-    });
-  }
-  const rosace = new THREE.Mesh(
-    new THREE.CircleGeometry(1.9, 20),
-    new THREE.MeshLambertMaterial({ color: 0x2c4a9e, emissive: 0x1b2f6e, emissiveIntensity: 0.5 })
-  );
-  rosace.position.set(bx - W / 2 - 0.66, by + 9.6, bz);
-  rosace.rotation.y = -Math.PI / 2;
-  ctx.scene.add(rosace);
-  const fronton = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.6, 5.6, 1.4, 3),
-    new THREE.MeshLambertMaterial({ color: stone })
-  );
-  fronton.rotation.z = Math.PI / 2; // axe le long de x (prisme triangulaire)
-  fronton.position.set(bx - W / 2, by + H + 1.8, bz);
-  ctx.scene.add(fronton);
-  // Pilastres, corniche et fenêtres hautes sur les longs murs (décor extérieur)
-  const winMat = new THREE.MeshLambertMaterial({ color: 0x39435a });
-  for (const s of [-1, 1]) {
-    addBox(ctx, { x: bx, y: by + H - 0.7, z: bz + s * (D / 2 + 0.25), w: W + 1.4, h: 0.7, d: 0.5, color: 0xe0d7c2, collider: false });
-    for (let i = 0; i < 7; i++) {
-      const px = bx - W / 2 + 3 + i * ((W - 6) / 6);
-      addBox(ctx, { x: px, y: by, z: bz + s * (D / 2 + 0.15), w: 0.9, h: H - 0.4, d: 0.4, color: 0xe8dfca, collider: false });
-      if (i < 6) {
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3.8), winMat);
-        win.position.set(px + (W - 6) / 12, by + 8.4, bz + s * (D / 2 + 0.65));
-        if (s < 0) win.rotation.y = Math.PI;
-        ctx.scene.add(win);
-      }
-    }
-  }
-  // Toit à faîtage + croix
-  addBox(ctx, { x: bx, y: by + H, z: bz, w: W + 1.6, h: 1, d: D + 1.6, color: 0x9aa3ad, collider: false });
-  addBox(ctx, { x: bx, y: by + H + 1, z: bz, w: W - 6, h: 2.2, d: D - 9, color: 0xa9b2bc, collider: false });
-  addBox(ctx, { x: bx - W / 2 + 3, y: by + H + 3.2, z: bz, w: 0.5, h: 4, d: 0.5, color: 0xd9c98a, collider: false });
-  addBox(ctx, { x: bx - W / 2 + 3, y: by + H + 5.6, z: bz, w: 2.2, h: 0.5, d: 0.5, color: 0xd9c98a, collider: false });
-  // Quatre tours octogonales d'angle (48 m réels) à TERRASSE CRÉNELÉE — pas
-  // de flèche : c'est la silhouette de « l'éléphant renversé » (11/12/2026,
-  // elles étaient coiffées de cônes)
-  const towerMat = new THREE.MeshLambertMaterial({ color: stone });
-  const crenMat = new THREE.MeshLambertMaterial({ color: 0xe6dcc4 });
-  for (const [tx, tz] of [
-    [bx - W / 2, bz - D / 2], [bx + W / 2, bz - D / 2],
-    [bx - W / 2, bz + D / 2], [bx + W / 2, bz + D / 2],
-  ]) {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 26, 8), towerMat);
-    tower.position.set(tx, by + 13, tz);
-    ctx.scene.add(tower);
-    // corniche en encorbellement + merlons
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 2.7, 1.1, 8), crenMat);
-    ring.position.set(tx, by + 26.4, tz);
-    ctx.scene.add(ring);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-      const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.5), crenMat);
-      merlon.position.set(tx + Math.cos(a) * 2.95, by + 27.4, tz + Math.sin(a) * 2.95);
-      merlon.rotation.y = -a + Math.PI / 2;
-      ctx.scene.add(merlon);
-    }
-    ctx.colliders.push({ minX: tx - 2.9, maxX: tx + 2.9, minY: by, maxY: by + 26, minZ: tz - 2.9, maxZ: tz + 2.9 });
-  }
-  // Tour de la Vierge dorée (chapelle Saint-Thomas, au sud-est)
-  const vx = bx + W / 2 + 9, vz = bz + D / 2 + 6;
-  // clocher de la chapelle : la Vierge (5,5 m) se dresse à 56 m du sol
-  addBox(ctx, { x: vx, y: by, z: vz, w: 6, h: 26, d: 6, color: 0xe8dfc9 });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d96a2 }));
-  dome.position.set(vx, by + 26, vz);
-  ctx.scene.add(dome);
-  const gold = new THREE.MeshLambertMaterial({ color: 0xd4af37, emissive: 0x6b520f });
-  const vierge = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 2.4, 4, 8), gold);
-  vierge.position.set(vx, by + 30.4, vz);
-  ctx.scene.add(vierge);
-  // Intérieur : sol, colonnes, abside dorée, autel, vitraux émissifs
-  addBox(ctx, { x: bx, y: by, z: bz, w: W - 2, h: 0.12, d: D - 2, color: 0xded5c0, collider: false });
-  const colMat = new THREE.MeshLambertMaterial({ color: 0xe9e0cc });
-  for (let i = 0; i < 5; i++) {
-    const cxp = bx - W / 2 + 8 + i * ((W - 14) / 4);
-    for (const s of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, H - 1.2, 8), colMat);
-      col.position.set(cxp, by + (H - 1.2) / 2, bz + s * 4.6);
-      ctx.scene.add(col);
-      ctx.colliders.push({ minX: cxp - 0.8, maxX: cxp + 0.8, minY: by, maxY: by + H, minZ: bz + s * 4.6 - 0.8, maxZ: bz + s * 4.6 + 0.8 });
-    }
-  }
-  // Abside dorée et autel à l'EST (vers la ville), face au portail
-  const apse = new THREE.Mesh(
-    new THREE.SphereGeometry(6.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: 0xc9a227, emissive: 0x8a6d1a })
-  );
-  apse.position.set(bx + W / 2 - 2, by + 3, bz);
-  apse.rotation.z = Math.PI / 2;
-  ctx.scene.add(apse);
-  addBox(ctx, { x: bx + W / 2 - 5, y: by + 0.1, z: bz, w: 3, h: 1.1, d: 1.6, color: 0xf5f0e4 });
-  // Vitraux : panneaux colorés émissifs le long des murs
-  const VITRAIL_COLORS = [0x3d6fd4, 0xc23b4e, 0xd4a017, 0x3d9970];
-  for (let i = 0; i < 6; i++) {
-    const wx = bx - W / 2 + 6 + i * ((W - 12) / 5);
-    for (const s of [-1, 1]) {
-      const v = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.2, 5),
-        new THREE.MeshLambertMaterial({
-          color: VITRAIL_COLORS[(i + (s > 0 ? 2 : 0)) % 4],
-          emissive: VITRAIL_COLORS[(i + (s > 0 ? 2 : 0)) % 4],
-          emissiveIntensity: 0.55, side: THREE.DoubleSide,
-        })
-      );
-      v.position.set(wx, by + 7.5, bz + s * (D / 2 - T / 2 - 0.05));
-      ctx.scene.add(v);
-    }
-  }
-  // Lumière chaude intérieure
-  // (halo additif : une PointLight éclairait chaque pixel de la ville)
-  const holy = makeGlowSprite(0xffe2b0, 18, 0.45);
-  holy.position.set(bx, by + H - 3, bz);
-  ctx.scene.add(holy);
-
-  // VISITE IMMERSIVE 360° : une vraie photo panoramique de l'intérieur,
-  // chargée uniquement à la demande (micro-chargement, zéro impact au boot).
-  // Le fichier est servi depuis client/public/pano/fourviere.jpg — s'il
-  // manque, on reste dans la nef stylisée avec un message explicite.
-  let pano = null, panoOn = false, panoLoading = false;
-  const panoGate = {
-    x: bx, z: bz, r: 7,
-    label: 'E — Visite immersive 360° (photo réelle)',
-    action: () => {
-      if (panoOn) {
-        pano.visible = false; panoOn = false;
-        panoGate.label = 'E — Visite immersive 360° (photo réelle)';
-        return;
-      }
-      if (pano) {
-        pano.visible = true; panoOn = true;
-        panoGate.label = 'E — Quitter la visite 360°';
-        return;
-      }
-      if (panoLoading) return;
-      panoLoading = true;
-      ctx.notify?.('📷 Chargement du panorama…');
-      new THREE.TextureLoader().load('/pano/fourviere.jpg', (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const sphere = new THREE.Mesh(
-          new THREE.SphereGeometry(20, 48, 32),
-          new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthTest: false, depthWrite: false })
-        );
-        sphere.renderOrder = 9990; // dessiné par-dessus tout : immersion totale
-        sphere.rotation.y = Math.PI;
-        sphere.position.set(bx, by + 1.7, bz);
-        ctx.scene.add(sphere);
-        pano = sphere; panoOn = true; panoLoading = false;
-        panoGate.label = 'E — Quitter la visite 360°';
-        ctx.notify?.('🌐 Bienvenue dans la vraie basilique — regarde autour de toi ! (E pour sortir)');
-      }, undefined, () => {
-        panoLoading = false;
-        ctx.notify?.('📷 Panorama pas encore installé (client/public/pano/fourviere.jpg sur le serveur).');
-      });
-    },
-  };
-  ctx.interactables.push(panoGate);
-
-  // Sanctuaire : ni tag ni tir à l'intérieur (consommé par weapon/spray).
-  // Sortir de la nef referme aussi la visite 360°.
-  const zone = { minX: bx - W / 2, maxX: bx + W / 2, minY: by - 1, maxY: by + H, minZ: bz - D / 2, maxZ: bz + D / 2 };
-  let wasIn = false;
-  ctx.updatables.push(() => {
-    const p = ctx.playerPos?.();
-    if (!p) return;
-    const inside = p.x > zone.minX && p.x < zone.maxX && p.z > zone.minZ && p.z < zone.maxZ &&
-      p.y > zone.minY && p.y < zone.maxY;
-    if (inside !== wasIn) {
-      wasIn = inside;
-      state.sanctuary = inside;
-      if (inside) ctx.notify?.('⛪ Basilique de Fourvière — ici on ne tague pas et on ne tire pas, gone.');
-      else if (panoOn) { pano.visible = false; panoOn = false; panoGate.label = 'E — Visite immersive 360° (photo réelle)'; }
-    }
-  });
-  ctx.interactables.push({
-    x: bx - W / 2 - 4, z: bz, r: 6,
-    label: 'E — Pousser la grande porte',
-    action: () => ctx.notify?.('🙏 La basilique veille sur Lyon depuis 1872. Admire les vitraux, gone.'),
-  });
-}
-
 // Parc du Rosaire : le jardin qui descend de la basilique vers Saint-Jean —
 // chemin en lacets posé sur la pente. (Les arbres viennent de buildGreenery,
 // via ctx.parkRects ; le terrain y est coloré en herbe.)
@@ -1374,22 +1156,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const basP = data.poi?.basilica ?? [-369 * K, -244.5 * K];
     const bX = basP[0] - 18 * K, bZ = basP[1];
     const basY = Math.max(0, ctx.terrainHeight(bX, bZ));
-    {
-      // La basilique domine la ville : ses grands volumes (nef, tours,
-      // parvis, Vierge dorée) prennent la perspective aérienne des repères
-      // et ne disparaissent plus avec la portée de vue
-      // bâtie à l'échelle de l'ancienne carte puis agrandie (K, KH)
-      const bctx = scaledCtx(ctx, bX, basY, bZ, K, KH);
-      const before = bctx.scene.children.length;
-      buildBasilica(bctx, bX, bZ, basY);
-      bctx.scene.updateMatrixWorld(true);
-      const box = new THREE.Box3(), sph = new THREE.Sphere();
-      for (const o of bctx.scene.children.slice(before)) {
-        if (!o.isMesh) continue;
-        box.setFromObject(o).getBoundingSphere(sph);
-        if (sph.radius > 4 * K || o.position.y > basY + 15) landmarkFog(o, 0.4);
-      }
-    }
+    // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
+    // fusionné par matériau, perspective aérienne des repères
+    buildBasilique(ctx, bX, bZ, basY);
     buildParcRosaire(ctx, bX + 42 * K, bZ, -215 * K, -152 * K);
     // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
     // → esplanade de la basilique
