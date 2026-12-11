@@ -138,8 +138,10 @@ export function landmarkFog(mesh, k = 0.35) {
         shader.vertexShader = shader.vertexShader.replace(
           '#include <fog_vertex>',
           // en plus de la brume de vallée (×0,5 en altitude, plus haut) : un
-          // repère en hauteur (basilique, haut du Crayon) descend à ×0,16
-          `#include <fog_vertex>\n#ifdef USE_FOG\n\tvec4 lmW = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n\tlmW = instanceMatrix * lmW;\n#endif\n\tlmW = modelMatrix * lmW;\n\tvFogDepth *= min(${k.toFixed(3)}, mix(1.0, 0.32, smoothstep(15.0, 120.0, lmW.y)));\n#endif`
+          // repère en hauteur (basilique, haut du Crayon) descend à ×0,16 ;
+          // son PIED reste dans la brume de la ville (11/12/2026 : le Crayon
+          // flottait au-dessus de la brume, sans base)
+          `#include <fog_vertex>\n#ifdef USE_FOG\n\tvec4 lmW = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n\tlmW = instanceMatrix * lmW;\n#endif\n\tlmW = modelMatrix * lmW;\n\tvFogDepth *= mix(1.0, min(${k.toFixed(3)}, mix(1.0, 0.32, smoothstep(15.0, 120.0, lmW.y))), smoothstep(6.0, 70.0, lmW.y));\n#endif`
         );
       };
       const key = (m.userData.shaderPatchKey ?? '') + '|repere' + k;

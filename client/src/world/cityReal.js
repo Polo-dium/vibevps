@@ -1171,6 +1171,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       EXTRA_RECTS.push(ctx.grandeCote.reserve);
     }
     ctx.parkRects = [PARC];
+    // bord du belvédère (esplanade) : les arbres de la pente juste en
+    // dessous ne doivent pas boucher le panorama (buildGreenery)
+    ctx.belvedere = { x: ESPL.maxX, z0: ESPL.minZ - 30 * K, z1: ESPL.maxZ + 30 * K };
     // Tracé de la ficelle à travers le parc (gare Saint-Jean → esplanade,
     // au sud-est de la basilique) : réservé AVANT la plantation des arbres
     ctx.ficelle = { A: { x: -222 * K, z: -150 * K }, B: { x: basX + 34 * K, z: basZ + 22 * K } };
@@ -1289,6 +1292,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) buildMonuments(ctx, data);
   // monuments des places cartographiés en bâtiments (Carnot) : squares.js
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
+  if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
@@ -1402,30 +1406,15 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildConcert(ctx, ctx.theatre);
     // Le Crayon : repéré par nom dans les données OSM, sinon position
     // approximative (calculée avec la même projection que fetch-osm.mjs)
-    let [crX, crZ, crH] = data.poi?.crayon ?? [1045 * K, -150 * K, 99 * KH];
-    // Les anciens JSON repéraient « part-dieu » dans N'IMPORTE QUEL nom : ils
-    // ont pu retenir le centre commercial (14 m) à ~250 m de la tour. Si la
-    // hauteur ne colle pas, on prend la vraie : la tour arrondie (contour
-    // détaillé) de plus de 70 m la plus proche
-    if (!(crH > 50 * KH)) {
-      let best = null;
-      for (const b of data.buildings) {
-        if (b.h < 70 * KH || b.p.length < 40) continue;
-        let x = 0, z = 0;
-        for (let i = 0; i < b.p.length; i += 2) { x += b.p[i]; z += b.p[i + 1]; }
-        x /= b.p.length / 2; z /= b.p.length / 2;
-        const d = Math.hypot(x - crX, z - crZ);
-        if (d < 400 * K && (!best || d < best.d)) best = { d, x, z };
-      }
-      if (best) {
-        let top = 0;
-        for (const b of data.buildings) {
-          if (Math.hypot(b.p[0] - best.x, b.p[1] - best.z) < 25 * K) top = Math.max(top, b.h);
-        }
-        [crX, crZ, crH] = [best.x, best.z, Math.max(top, 90 * KH)];
-      }
+    let [crX, crZ, crH] = data.poi?.crayon ?? [845 * K, -181 * K, 99 * KH];
+    let crayonShape = null;
+    // repéré AVANT les bâtiments (findCrayon) : ses volumes OSM y sont sautés
+    const CR = ctx.crayonFound;
+    if (CR && !(crH > 50 * KH)) {
+      crayonShape = CR;
+      [crX, crZ, crH] = [CR.x, CR.z, CR.top];
     }
-    buildCrayonLandmark(ctx, crX, crZ, crH, Math.max(0, ctx.terrainHeight(crX, crZ)));
+    buildCrayonLandmark(ctx, crX, crZ, crH, Math.max(0, ctx.terrainHeight(crX, crZ)), crayonShape);
   } else {
     buildFourviere(ctx, legacyHill);
     // Pointe de terre = sol, le reste (fleuves + confluence) = eau
@@ -3461,9 +3450,56 @@ function buildFarLandmarks(ctx, bound) {
 // pose donc un habillage cylindrique par-dessus, à sa vraie hauteur : la
 // silhouette ronde, la teinte cuivrée et la pointe reviennent, et le
 // bâtiment OSM en dessous continue de fournir un collider correct.
-function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0) {
+// Le Crayon dans les données OSM : la tour arrondie (contour détaillé) de
+// plus de 70 m la plus proche du point attendu. OSM la décrit en DEUX
+// volumes — le fût (142 m, 43 sommets) et un carré de 165 m pour la
+// pointe, qui perçait le cône du repère en colonne carrée. Les deux sont
+// marqués `monument` (sautés par buildOsmBuildings APRÈS leurs rand()) et
+// le repère reprend leur forme : fût, pointe jusqu'au vrai sommet, rayon.
+function findCrayon(data) {
+  const K = MAP.k, KH = MAP.kh;
+  // (11/12/2026) l'ancien point (1045, −150)·K tombait à 405 m du vrai, plus
+  // près d'une autre tour de 129 m : le repère se dressait au mauvais endroit
+  const [gx, gz] = data.poi?.crayon ?? [845 * K, -181 * K];
+  const cen = (b) => {
+    let x = 0, z = 0;
+    for (let i = 0; i < b.p.length; i += 2) { x += b.p[i]; z += b.p[i + 1]; }
+    return [x / (b.p.length / 2), z / (b.p.length / 2)];
+  };
+  let best = null;
+  for (const b of data.buildings) {
+    if (b.h < 70 * KH || b.p.length < 60) continue; // contour ROND (≥ 30 sommets)
+    const [x, z] = cen(b);
+    const d = Math.hypot(x - gx, z - gz);
+    if (d < 400 * K && (!best || d < best.d)) best = { d, x, z, b };
+  }
+  if (!best) return null;
+  const parts = [];
+  for (const b of data.buildings) {
+    if (b.h < 70 * KH) continue;
+    const [x, z] = cen(b);
+    if (Math.hypot(x - best.x, z - best.z) < 12 * K) parts.push(b);
+  }
+  const hs = parts.map((b) => b.h);
+  const top = Math.max(90 * KH, ...hs);
+  const body = best.b.h < top * 0.95 ? best.b.h : top * 0.86;
+  let area = 0;
+  const P = best.b.p;
+  for (let i = 0; i < P.length; i += 2) {
+    const j = (i + 2) % P.length;
+    area += P[i] * P[j + 1] - P[j] * P[i + 1];
+  }
+  for (const b of parts) b.monument = true;
+  return { x: best.x, z: best.z, top, body, R: Math.sqrt(Math.abs(area) / 2 / Math.PI) };
+}
+
+function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0, shape = null) {
   ctx.pois?.push({ id: 'crayon', nom: 'Le Crayon (Part-Dieu)', emoji: '✏️', x, z });
-  const R = 15 * MAP.k;
+  // forme relevée sur l'empreinte OSM : fût jusqu'à `body`, pointe jusqu'au
+  // sommet réel (165 m) — sinon l'ancien gabarit
+  const R = shape ? Math.min(30, Math.max(12, shape.R * 1.03)) : 15 * MAP.k;
+  const tipH = shape ? Math.max(8, shape.top - shape.body) : h * 0.24;
+  if (shape) h = shape.body;
   const towerTex = makeSkylineTexture();
   towerTex.wrapS = towerTex.wrapT = THREE.RepeatWrapping;
   towerTex.repeat.set(12, Math.max(4, Math.round(h / 10)));
@@ -3482,18 +3518,24 @@ function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0) {
   );
   crown.position.set(x, groundY + h + h * 0.018, z);
   const tip = new THREE.Mesh(
-    new THREE.ConeGeometry(R, h * 0.24, 20),
+    new THREE.ConeGeometry(R, tipH, 20),
     new THREE.MeshLambertMaterial({ color: 0x8d4538 })
   );
-  tip.position.set(x, groundY + h + h * 0.036 + (h * 0.24) / 2, z);
+  tip.position.set(x, groundY + h + h * 0.036 + tipH / 2, z);
   // feu de balisage rouge au sommet (sprite additif, clignote la nuit)
   const beacon = makeGlowSprite(0xff3322, 9, 0.9);
-  beacon.position.set(x, groundY + h * 1.28 + 1, z);
+  beacon.position.set(x, groundY + h * 1.036 + tipH + 1, z);
   ctx.updatables.push(() => {
     const night = ctx.env?.night ?? 0;
     beacon.visible = night > 0.2 && Math.floor(Date.now() / 900) % 2 === 0;
   });
   group.add(crayon, crown, tip, beacon);
+  // volumes OSM sautés : le repère porte la collision (octogone en 2 boîtes)
+  if (shape) {
+    const a = R * 0.92, b = R * 0.38;
+    ctx.colliders.push({ minX: x - a, maxX: x + a, minZ: z - b, maxZ: z + b, minY: groundY, maxY: groundY + h });
+    ctx.colliders.push({ minX: x - b, maxX: x + b, minZ: z - a, maxZ: z + a, minY: groundY, maxY: groundY + h });
+  }
   ctx.scene.add(landmarkFog(group, 0.3));
 }
 
@@ -3767,6 +3809,12 @@ function buildGreenery(ctx, data, rand, full = false) {
     // 20 m qui ferment la canopée (Rosaire, balmes) — à l'échelle d'un arbre
     // d'alignement, la colline vue des quais sortait en pelouse piquetée
     if (i >= nBase && ty > 4 * KH) s *= 1.75;
+    // sous le belvédère de Fourvière : la cime reste sous le parapet
+    const BV = ctx.belvedere;
+    if (BV && x > BV.x - 6 && x < BV.x + 110 && z > BV.z0 && z < BV.z1) {
+      BV.y ??= Math.max(0, ctx.terrainHeight?.(BV.x - 8, (BV.z0 + BV.z1) / 2) ?? 0);
+      s = Math.max(0.35, Math.min(s, (BV.y - 1.5 - ty) / 7));
+    }
     m.makeScale(s, s, s);
     m.setPosition(x, ty + 1.2 * s, z);
     trunks.setMatrixAt(i, m);

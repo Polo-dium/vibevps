@@ -1221,7 +1221,16 @@ npm start          # serveur de prod (sert client/dist)
     colline sortait chauve. BASILIQUE : tours à terrasse crénelée (plus de
     cônes), 26 × KH ; clocher de la Vierge dorée relevé (statue vers 54 m).
     TOUR MÉTALLIQUE : fût plein effilé `tourLoin` (fragments jetés à moins de
-    170 m) — le treillis disparaissait sous le pixel au-delà.
+    170 m) — le treillis disparaissait sous le pixel au-delà. BELVÉDÈRE :
+    `ctx.belvedere` (bord est de l'esplanade) — sous lui, la cime des arbres
+    reste sous le parapet (le panorama était bouché). CRAYON : `findCrayon`
+    (avant buildOsmBuildings) = tour à contour ROND (≥ 30 sommets) la plus
+    proche de (845, −181)·K — l'ancien point désignait une autre tour de
+    129 m ; ses deux volumes OSM (fût 142 m, carré de 165 m) sont marqués
+    `monument`, le repère reprend fût, rayon et pointe jusqu'à 165 m et porte
+    la collision. `landmarkFog` : le PIED d'un repère (< 6 m) garde la brume
+    de la ville, le gain ne vient qu'en hauteur (70 m) — fini le Crayon
+    flottant au-dessus de la brume.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`
