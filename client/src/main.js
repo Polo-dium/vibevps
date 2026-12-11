@@ -53,6 +53,7 @@ import { createZBuild } from './world/zbuild.js';
 import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
+import { batchCityTiles } from './render/tileBatches.js';
 import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
 import { createFarCity, FAR_FOG_VIEW } from './world/farCity.js';
 import { buildGuignol } from './world/guignol.js';
@@ -2595,6 +2596,7 @@ async function boot() {
     if (_shk.z > 1 || Math.abs(_shk.x) > 1.3 || Math.abs(_shk.y) > 1.3) return;
     post.shock(_shk.x * 0.5 + 0.5, _shk.y * 0.5 + 0.5, 1 - d / 45);
   };
+  batchCityTiles(ctx, renderer, quality);
   let shadowFrame = false;
   const _shR = new THREE.Vector3(), _shU = new THREE.Vector3(), _shC = new THREE.Vector3();
   // Temps PROCESSEUR d'une frame (JS + envoi des commandes au GPU), lissé :

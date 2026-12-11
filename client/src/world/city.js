@@ -1101,6 +1101,7 @@ export function buildGrandeRoue(ctx) {
   for (let i = 0; i < 6; i++) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.1, R * 2, 0.1), spokeMat);
     spoke.rotation.z = (i / 6) * Math.PI;
+    spoke.userData.cityPart = true;
     wheel.add(spoke);
   }
   const cabinMat = new THREE.MeshLambertMaterial({ color: 0xd9534f });
@@ -1108,6 +1109,7 @@ export function buildGrandeRoue(ctx) {
     const a = (i / 10) * Math.PI * 2;
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1, 0.9), cabinMat);
     cabin.position.set(Math.cos(a) * R, Math.sin(a) * R, 0);
+    cabin.userData.cityPart = true;
     wheel.add(cabin);
   }
   const holder = new THREE.Group();
@@ -1232,6 +1234,7 @@ export function buildStreetFurniture(ctx) {
     back.position.set(bx, 0.78, bz - 0.24);
     const legs = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.45, 0.4), ironMat);
     legs.position.set(bx, 0.24, bz);
+    seat.userData.cityPart = back.userData.cityPart = legs.userData.cityPart = true;
     ctx.scene.add(seat, back, legs);
     ctx.colliders.push({
       minX: bx - 0.95, maxX: bx + 0.95, minY: 0, maxY: 0.85, minZ: bz - 0.3, maxZ: bz + 0.3,
@@ -1244,16 +1247,19 @@ export function buildStreetFurniture(ctx) {
     for (let i = 0; i < 5; i++) {
       const bike = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 1.4), veloMat);
       bike.position.set(sx + i * 0.65, 0.55, sz);
+      bike.userData.cityPart = true;
       ctx.scene.add(bike);
       const wheelF = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 10), ironMat);
       wheelF.rotation.y = Math.PI / 2;
       wheelF.position.set(sx + i * 0.65, 0.3, sz + 0.5);
+      wheelF.userData.cityPart = true;
       ctx.scene.add(wheelF);
     }
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.06), veloMat);
     sign.position.set(sx + 1.3, 2.2, sz - 0.8);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), ironMat);
     pole.position.set(sx + 1.3, 1.1, sz - 0.8);
+    sign.userData.cityPart = pole.userData.cityPart = true;
     ctx.scene.add(sign, pole);
     ctx.colliders.push({
       minX: sx - 0.4, maxX: sx + 3.4, minY: 0, maxY: 0.9, minZ: sz - 0.4, maxZ: sz + 0.4,

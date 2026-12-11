@@ -135,6 +135,7 @@ function fountain(ctx, x, z, kind, waterMat) {
   const jet = (px, py, pz, h, r) => {
     const m = add(new THREE.ConeGeometry(r, h, 8, 1, true), waterMat.jet, px, py + h / 2, pz);
     m.castShadow = false;
+    m.userData.cityPart = 'jet';
     jets.push(m);
   };
   if (kind === 'bartholdi') {
