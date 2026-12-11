@@ -60,7 +60,10 @@ C.fog_pars_fragment = C.fog_pars_fragment.replace(
 );
 C.fog_fragment = C.fog_fragment.replace(
   'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
-  `float fogDd = fogDensity * vFogDepth;
+  // borné à [0 ; 6] : une profondeur NÉGATIVE (sommet derrière l'œil,
+  // interpolé) donnait exp(+∞) en d³ → NaN, et un NaN dans la cible HDR
+  // noircit tout l'écran via le bloom (palier Élevé)
+  `float fogDd = clamp( fogDensity * vFogDepth, 0.0, 6.0 );
 		float fogFactor = 1.0 - exp( - fogDd * fogDd * mix( 1.0, fogDd, fogShape.x ) );`
 );
 // Neige sur tout ce qui regarde le ciel : normale de la face tirée des
