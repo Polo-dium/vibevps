@@ -199,7 +199,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
             float fxw = 3.0 - 1.4 * smoothstep(12.0, 45.0, fxd);
             float fxk = 1.0;
             #if defined(USE_FOG) && defined(FOG_EXP2)
-              fxk = 1.0 / max(0.55, exp(-fogDensity * fogDensity * fxd * fxd));
+              float fxdd = fogDensity * fxd;
+              fxk = 1.0 / max(0.55, exp(-fxdd * fxdd * mix(1.0, fxdd, fogShape.x)));
             #endif
             totalEmissiveRadiance += vec3(uHitFx) + uRimFx * (pow(fxr, fxw) * fxk);
           }`);

@@ -43,15 +43,33 @@ export function buildSky(scene, radius = 470) {
         uniform vec3 moonDir;
         uniform float cloudCover;
         uniform float cloudTime;
-        float vh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float vnoise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(vh(i), vh(i + vec2(1.0, 0.0)), f.x), mix(vh(i + vec2(0.0, 1.0)), vh(i + 1.0), f.x), f.y);
+        // Bruit de GRADIENT à hachage sans sinus (11/12/2026) : l'ancien bruit
+        // de VALEUR, octaves alignées sur la même grille et hachage
+        // fract(sin(x)·43758), dessinait des CARRÉS flous dans la couche
+        // (vue de dessous ou depuis l'avion : capture de Polo), pire sur
+        // mobile où le sin perd sa précision. Octaves tournées (≈ 37°) : plus
+        // aucune direction privilégiée.
+        vec2 h22(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.xx + p3.yz) * p3.zy) * 2.0 - 1.0;
         }
-        float fbm(vec2 p) {
+        float gnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          float a = dot(h22(i), f);
+          float b = dot(h22(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+          float c = dot(h22(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+          float d = dot(h22(i + 1.0), f - 1.0);
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+        const mat2 ROT = mat2(1.6, -1.2, 1.2, 1.6);
+        float fbm(vec2 p, int oct) {
           float a = 0.5, v = 0.0;
-          for (int k = 0; k < 4; k++) { v += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+          for (int k = 0; k < 4; k++) {
+            if (k >= oct) break;
+            v += a * gnoise(p); p = ROT * p + vec2(1.7, 9.2); a *= 0.5;
+          }
           return v;
         }
         // Bruit de hachage bon marché pour les étoiles
@@ -99,7 +117,9 @@ export function buildSky(scene, radius = 470) {
           // COUCHE NUAGEUSE : plan à « altitude 1 », coordonnées dir.xz / dir.y
           if (dir.y > 0.02) {
             vec2 uv = dir.xz / (dir.y + 0.12) * 1.6 + vec2(cloudTime * 0.012, cloudTime * 0.004);
-            float n = fbm(uv) * 0.75 + fbm(uv * 2.7 + 3.1) * 0.25;
+            // même répartition que l'ancien bruit (moyenne 0,47, écart 0,098) :
+            // les seuils de couverture restent valables
+            float n = 0.469 + 1.215 * (fbm(uv, 4) * 0.75 + fbm(uv * 2.7 + 3.1, 3) * 0.25);
             float cov = cloudCover;
             float dens = smoothstep(1.0 - cov - 0.08, 1.0 - cov + 0.22, n);
             // ventre des nuages : plus sombre où c'est épais (pommelé du ciel couvert)
@@ -147,7 +167,17 @@ export function buildSky(scene, radius = 470) {
           vec3 p = c + vec3(rt.x, 0.0, rt.y) * position.x * sx + vec3(0.0, position.y * sy, 0.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
           vUv = uv;
-          vA = instanceColor.r; // opacité propre au nuage
+          // Un panneau ne se regarde que de côté (11/12/2026, captures de
+          // Polo) : vu d'en dessous ou d'au-dessus (avion au-dessus de la
+          // couche, à l'échelle 1:1), il devenait une DALLE à bord net (la
+          // base plate du cumulus) — il s'efface au-delà de ~25° de hauteur
+          // apparente, et quand on le traverse.
+          vec3 toC = c - cameraPosition;
+          float dC = length(toC);
+          float elev = abs(toC.y) / max(dC, 1.0);
+          float side = 1.0 - smoothstep(0.42, 0.7, elev);
+          float inside = smoothstep(0.35, 0.8, dC / max(sx, 1.0));
+          vA = instanceColor.r * side * inside; // opacité propre au nuage
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D map;

@@ -1123,6 +1123,25 @@ npm start          # serveur de prod (sert client/dist)
     TOURNAGE : plan « Les Alpes au couchant » (esplanade de Fourvière,
     zoom jusqu'à 9° de champ) ; les plans écrits sur l'ancienne carte sont
     remis à l'échelle (`echelle`, sauf l'arène).
+  - RETOURS DU 11/12/2026 (captures de Polo) : NUAGES — la couche du dôme
+    (sky.js) est un bruit de GRADIENT à hachage sans sinus, octaves tournées
+    (l'ancien bruit de valeur + `fract(sin)` dessinait des carrés flous,
+    surtout sur mobile) ; les cumulus peints s'effacent vus de plus de ~25°
+    au-dessus / au-dessous (dalles à bord net depuis l'avion). BRUME — loi en
+    d³ en ville (`fogShape`, render/atmosphere.js : 0 = arène, loi d²
+    d'origine ; `setFogShape` posé par weather.js), `fogDensityFor` = 1,5 /
+    portée, brume du jour ×1,35 / gris ×1,2. MURS INVISIBLES —
+    `player/colShape.js` (`closestOn`, `touchesXZ`) : la marche, l'appui, le
+    penché et la caméra de poursuite testent la VRAIE forme (`seg`, `obb`,
+    `poly`) ; clôtures des jardins avec `seg` ; plateforme de toit d'un
+    immeuble en biais / en L (remplissage < 90 %) avec `poly` (ne sert qu'à
+    se poser, jamais un mur). Les tirs gardent la boîte (marche de rayon par
+    1,5 m). DRIFT — `stepCar` : sortie seulement après ~0,3 s d'angle quasi
+    nul (×4 tant que gaz + volant : bascule gauche ↔ droite sans reprendre
+    l'adhérence), gaz = glisse tenue (×0,85), pied levé = refermée (×1,7),
+    relance dans les 0,6 s ; volant/lacet hors glisse adoucis. Banc :
+    script Node (entrée au frein à main, bascule, slalom clavier). CARTE —
+    noms des lieux placés sans chevauchement (sinon masqués jusqu'au zoom).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

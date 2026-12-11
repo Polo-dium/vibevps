@@ -28,11 +28,12 @@ const PRESETS = {
   eleve: { pixelRatio: 2, shadows: true, shadowMapSize: 2048, viewDistance: 2400, viewFloor: 0.75, postfx: true },
 };
 
-// Densité de brume qui rend une tuile ~90 % grise à la distance de coupure :
-// exp(-(d·x)²) ≈ 0,12 pour d·x = 1,45. On vise un peu avant la coupure pour
-// que le dernier rang de bâtiments soit déjà fondu quand il disparaît.
+// Densité de brume qui rend une tuile ~95 % grise à la distance de coupure.
+// En ville la loi est en d³ (render/atmosphere.js, 11/12/2026) :
+// exp(-(1,5)³) ≈ 0,03 à la coupure, mais 34 % seulement à mi-portée (47 %
+// avec l'ancienne loi d² à 1,6) — la rue est nette, le lointain voilé.
 export function fogDensityFor(viewDistance) {
-  return 1.6 / Math.max(120, viewDistance);
+  return 1.5 / Math.max(120, viewDistance);
 }
 
 const STORAGE_KEY = 'lyon_quality';

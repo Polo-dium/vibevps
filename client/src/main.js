@@ -69,6 +69,7 @@ import { createTalk } from './ui/talk.js';
 import { createProgress } from './progress.js';
 import { createCapture } from './capture.js';
 import { createQuality, fogDensityFor } from './quality.js';
+import { touchesXZ } from './player/colShape.js';
 import { createGore } from './render/gore.js';
 import { createPost } from './render/post.js';
 import { createEnvMap } from './render/envmap.js';
@@ -933,6 +934,9 @@ async function boot() {
   const solidAt = (x, y, z) => {
     if (y <= (ctx.terrainHeight?.(x, z) ?? 0)) return true;
     for (const b of ctx.colliders.nearby(x, z, 1)) {
+      // boîte droite exprès (pas colShape.js) : la marche de rayon avance
+      // par 1,5 m et traverserait un tronçon de 50 cm ; snapToWall recale
+      // ensuite l'impact sur la vraie façade
       if (x > b.minX && x < b.maxX && y > b.minY && y < b.maxY &&
           z > b.minZ && z < b.maxZ) return true;
     }
@@ -1053,7 +1057,7 @@ async function boot() {
     const p = controls.position, ey = camera.position.y, yaw = controls.yaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const near = ctx.colliders.nearby(p.x, p.z, 1.6);
-    const at = (x, z, test) => near.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && test(b));
+    const at = (x, z, test) => near.some((b) => touchesXZ(b, x, z) && test(b));
     const solidAtEye = (x, z) => at(x, z, (b) => b.minY < ey && b.maxY > ey);
     for (const d of [0.5, 0.8]) {
       const x = p.x + fx * d, z = p.z + fz * d;
@@ -1081,7 +1085,7 @@ async function boot() {
     const p = controls.position, ey = camera.position.y, yaw = controls.yaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const near = ctx.colliders.nearby(p.x, p.z, 1.8);
-    const solid = (x, z) => near.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && b.minY < ey && b.maxY > ey);
+    const solid = (x, z) => near.some((b) => b.minY < ey && b.maxY > ey && touchesXZ(b, x, z));
     if (!solid(p.x + fx * 0.75, p.z + fz * 0.75)) return 0; // rien devant les yeux
     const open = [-1, 1].filter((side) => !solid(p.x + rx * side * 0.6 + fx * 0.9, p.z + rz * side * 0.6 + fz * 0.9) &&
       !solid(p.x + rx * side * 0.5, p.z + rz * side * 0.5));

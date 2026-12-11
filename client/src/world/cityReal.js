@@ -2708,9 +2708,17 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
         });
       }
     } else {
+      // Immeuble en biais ou en L : sa boîte englobante déborde sur la rue
+      // voisine — sur les pentes, le toit d'un immeuble d'en bas arrive à
+      // hauteur de la rue d'en haut et devenait un MUR INVISIBLE. La vraie
+      // emprise (`poly`, player/colShape.js) ne sert alors qu'à se poser.
+      let area = 0;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) area += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
+      const fill = Math.abs(area / 2) / Math.max(1e-6, (maxX - minX) * (maxZ - minZ));
       ctx.colliders.push({
         minX, maxX, minZ, maxZ,
         minY: y1 - 0.7, maxY: y1,
+        ...(fill < 0.9 ? { poly: pts } : {}),
       });
     }
     // Toit en pente : on se pose aussi sur le terrasson

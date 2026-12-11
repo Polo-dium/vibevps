@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { closestOn, touchesXZ, WALL_R } from './colShape.js';
 import { state } from '../state.js';
 import { spawnPoint } from '../world/layout.js';
 import { stepCar, impactCar } from './carPhysics.js';
@@ -187,21 +188,17 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // Liste de colliders proches, rafraîchie à chaque frame (grille spatiale)
   let activeColliders = colliders;
 
+  // Boîte droite, puis VRAIE forme au sol si le collider la porte (seg,
+  // obb, poly : voir colShape.js) — un mur en biais ne déborde plus d'un
+  // mètre et demi sur le trottoir (« murs invisibles », 11/12/2026)
   function overlaps(box) {
-    return (
-      pos.x + bodyHalf > box.minX && pos.x - bodyHalf < box.maxX &&
-      pos.y + bodyH > box.minY && pos.y < box.maxY &&
-      pos.z + bodyHalf > box.minZ && pos.z - bodyHalf < box.maxZ
-    );
+    return pos.y + bodyH > box.minY && pos.y < box.maxY && touchesXZ(box, pos.x, pos.z, bodyHalf);
   }
   // Assez de place pour se relever ? (rien entre la tête accroupie et debout)
   function canStandUp() {
     for (const box of activeColliders) {
-      if (
-        pos.x + bodyHalf > box.minX && pos.x - bodyHalf < box.maxX &&
-        pos.y + HEIGHT > box.minY && pos.y + CROUCH_H < box.maxY &&
-        pos.z + bodyHalf > box.minZ && pos.z - bodyHalf < box.maxZ
-      ) return false;
+      if (pos.y + HEIGHT > box.minY && pos.y + CROUCH_H < box.maxY &&
+        touchesXZ(box, pos.x, pos.z, bodyHalf)) return false;
     }
     return true;
   }
@@ -242,6 +239,20 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           vel.y = Math.max(vel.y, Math.sqrt(2 * GRAVITY * (stepH + 0.3)));
           lastMantle = performance.now();
         }
+        // plateforme de toit (poly) : jamais un mur, les façades s'en chargent
+        if (box.poly) continue;
+        // tronçon de façade / voiture tournée : sortie le long de la normale
+        // de la vraie forme (on glisse le long d'un mur en biais)
+        if (box.seg || box.obb) {
+          const [px, pz, extra] = closestOn(box, pos.x, pos.z);
+          const nx = pos.x - px, nz = pos.z - pz, d = Math.hypot(nx, nz), lim = bodyHalf + extra;
+          if (d > 1e-4) {
+            pos.x += (nx / d) * (lim - d);
+            pos.z += (nz / d) * (lim - d);
+            if (vehicle) hitWall = true;
+            continue;
+          }
+        }
         const half = bodyHalf;
         if (axis === 'x') {
           pos.x = delta > 0 ? box.minX - half : box.maxX + half;
@@ -256,11 +267,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   function canStandAt(x, y, z, ignore) {
     for (const box of activeColliders) {
       if (box === ignore) continue;
-      if (
-        x + bodyHalf > box.minX && x - bodyHalf < box.maxX &&
-        y + HEIGHT > box.minY && y < box.maxY &&
-        z + bodyHalf > box.minZ && z - bodyHalf < box.maxZ
-      ) return false;
+      if (y + HEIGHT > box.minY && y < box.maxY && touchesXZ(box, x, z, bodyHalf)) return false;
     }
     return true;
   }
@@ -280,24 +287,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // le choc est décentré). Les bordures basses (< 35 cm) ne bloquent pas : la
   // résolution verticale fait monter dessus.
   let crashCd = 0;
-  const WALL_R = 0.25; // demi-épaisseur des tronçons de façade
-  // point le plus proche de (x, z) sur l'obstacle b → [px, pz, rayon ajouté]
-  function closestOn(b, x, z) {
-    if (b.seg) {
-      const [ax, az, bx, bz] = b.seg;
-      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-      return [ax + dx * t, az + dz * t, WALL_R];
-    }
-    if (b.obb) {
-      const [cx, cz, yaw, hl, hw] = b.obb;
-      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-      const lx = (x - cx) * rx + (z - cz) * rz, lz = (x - cx) * fx + (z - cz) * fz;
-      const qx = Math.max(-hw, Math.min(hw, lx)), qz = Math.max(-hl, Math.min(hl, lz));
-      return [cx + rx * qx + fx * qz, cz + rz * qx + fz * qz, 0];
-    }
-    return [Math.max(b.minX, Math.min(b.maxX, x)), Math.max(b.minZ, Math.min(b.maxZ, z)), 0];
-  }
+  // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
     const hl = v.halfL ?? (v.bike ? 0.9 : 2.15), hw = v.halfW ?? (v.bike ? 0.35 : 0.9);
     const r = hw * 0.97;
@@ -333,7 +323,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       }
       for (const o of offs) {
         for (const b of activeColliders) {
-          if (b.maxY <= pos.y + 0.35 || b.minY >= pos.y + 1.6) continue;
+          if (b.poly || b.maxY <= pos.y + 0.35 || b.minY >= pos.y + 1.6) continue;
           const cx = pos.x + fx * o, cz = pos.z + fz * o;
           if (cx + r + 1.5 < b.minX || cx - r - 1.5 > b.maxX || cz + r + 1.5 < b.minZ || cz - r - 1.5 > b.maxZ) continue;
           const [px, pz, extra] = closestOn(b, cx, cz);
@@ -417,7 +407,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     for (let t = 1.6; t <= dist; t += 0.5) {
       const x = pos.x + sx * t, z = pos.z + sz * t, y = pos.y + up * (t / dist);
       const inside = (colliders.nearby?.(x, z, 0.5) ?? []).some((b) =>
-        x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3 && y > b.minY && y < b.maxY + 0.3 && !b.car);
+        !b.car && !b.poly && y > b.minY && y < b.maxY + 0.3 && touchesXZ(b, x, z, 0.3));
       if (inside) { dist = Math.max(1.6, t - 0.6); break; }
     }
     v.shake = Math.max((v.shake ?? 0) * Math.exp(-7 * dt), Math.min(0.35, (v.impact ?? 0) * 0.018));

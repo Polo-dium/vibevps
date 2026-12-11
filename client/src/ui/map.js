@@ -30,7 +30,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
         <span id="map-zoom-btns"><button id="map-qz" title="Guerre des quartiers">🏴 QUARTIERS</button><button id="map-zo">−</button><button id="map-zi">+</button></span>
       </div>
       <canvas id="map-canvas"></canvas>
-      <div id="map-hint">Explore la ville pour révéler les points d'intérêt · touche la carte pour donner rendez-vous · molette ou +/− pour zoomer · M ou Échap pour fermer</div>
+      <div id="map-hint">Explore la ville pour révéler les points d'intérêt · touche la carte pour donner rendez-vous · molette ou +/− pour zoomer (et lire tous les noms) · M ou Échap pour fermer</div>
     </div>`;
   document.body.appendChild(overlay);
   const canvas = overlay.querySelector('#map-canvas');
@@ -185,25 +185,52 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     g.closePath();
     g.fill();
 
-    // POI découverts : pastille + emoji + nom (étiquette alternée haut/bas
-    // pour limiter les chevauchements entre lieux voisins)
+    // POI découverts : pastille + emoji, puis les NOMS placés sans se
+    // chevaucher (11/12/2026 : à zoom 1 le centre-ville était illisible).
+    // Chaque nom essaie dessus, dessous, à droite, à gauche de sa pastille ;
+    // s'il ne tient nulle part il attend qu'on zoome (molette ou +/−).
     let n = 0;
-    let flip = false;
+    const placed = []; // rectangles occupés [x0, y0, x1, y1]
+    const free = (r) => r[0] >= 2 && r[1] >= 2 && r[2] <= size - 2 && r[3] <= size - 2 &&
+      !placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+    const shown = [];
+    g.textAlign = 'center';
     for (const poi of ctx.pois ?? []) {
       if (!found.has(poi.id)) continue;
       n++;
-      flip = !flip;
       const px = sx(poi.x), pz = sz(poi.z);
+      if (px < -12 || pz < -12 || px > size + 12 || pz > size + 12) continue;
       g.fillStyle = 'rgba(10, 16, 22, 0.72)';
       g.beginPath();
       g.arc(px, pz, 11, 0, Math.PI * 2);
       g.fill();
       g.font = '13px system-ui, sans-serif';
       g.fillText(poi.emoji, px, pz + 4.5);
-      g.font = '600 10px system-ui, sans-serif';
-      g.fillStyle = '#cfe3f2';
-      g.fillText(tr(poi.nom), px, pz + (flip ? 22 : -16));
+      placed.push([px - 10, pz - 10, px + 10, pz + 10]);
+      shown.push([poi, px, pz]);
     }
+    g.font = '600 10px system-ui, sans-serif';
+    g.lineWidth = 3;
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(10, 16, 22, 0.9)';
+    g.fillStyle = '#cfe3f2';
+    for (const [poi, px, pz] of shown) {
+      const name = tr(poi.nom);
+      const w = g.measureText(name).width;
+      const spots = [
+        ['center', px, pz - 15, [px - w / 2 - 2, pz - 25, px + w / 2 + 2, pz - 12]],
+        ['center', px, pz + 23, [px - w / 2 - 2, pz + 13, px + w / 2 + 2, pz + 26]],
+        ['left', px + 14, pz + 4, [px + 12, pz - 6, px + 16 + w, pz + 7]],
+        ['right', px - 14, pz + 4, [px - 16 - w, pz - 6, px - 12, pz + 7]],
+      ];
+      const spot = spots.find((sp) => free(sp[3]));
+      if (!spot) continue;
+      placed.push(spot[3]);
+      g.textAlign = spot[0];
+      g.strokeText(name, spot[1], spot[2]);
+      g.fillText(name, spot[1], spot[2]);
+    }
+    g.textAlign = 'center';
     countEl.textContent = `· ${n} / ${(ctx.pois ?? []).length} lieux découverts`;
 
     // Repères dynamiques (mission en cours, rendez-vous des joueurs…) :

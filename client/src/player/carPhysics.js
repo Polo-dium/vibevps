@@ -16,6 +16,17 @@
 // Coup de pouce arcade : en glisse, les gaz récupèrent une partie de la
 // vitesse latérale en vitesse avant (un beau drift ne tue pas l'élan) et
 // l'angle est plafonné à ~70° (pas de toupie involontaire).
+// ENCHAÎNEMENTS (11/12/2026, demande de Polo : « les transitions du drift
+// vers la gauche, vers la droite doivent rester en drift ») : la glisse ne
+// s'arrête plus au moment où l'angle repasse par zéro. Elle ne finit
+// qu'après ~0,3 s d'angle quasi nul — et ce délai s'étire (×4) tant qu'on
+// tient gaz + volant : un contre-braquage franc fait basculer la voiture de
+// l'autre côté SANS reprendre l'adhérence (le « pendule »). Gaz = la glisse
+// se tient (adhérence de glisse ×0,85), lever le pied = elle se referme
+// (×1,7). Et dans les 0,6 s qui suivent une glisse, gaz + braquage franc à
+// bonne vitesse la relancent tout de suite (sans les 0,55 s de charge).
+// Un peu moins nerveux qu'au 10/12 : volant et lacet hors glisse adoucis,
+// la voiture a du poids sans devenir pataude.
 //
 // Commandes : fwd (-1..1, Z/S), steer (-1..1, D = droite), handbrake (Espace).
 // Champs lus sur le véhicule (tous facultatifs) : maxSpeed, acceleration,
@@ -28,7 +39,7 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   const maxF = v.maxSpeed ?? 38;
   // réglage « nerveux » (10/12/2026, retour de Polo : conduite pataude) :
   // reprises, volant et lacet plus vifs, pivot dès les basses vitesses
-  const accel = (v.acceleration ?? 18) * 1.22;
+  const accel = (v.acceleration ?? 18) * 1.16;
   const maxR = v.maxReverse ?? 11;
   const grip = (v.grip ?? (bike ? 14 : 8.5)) * 1.12;
   const driftGrip = bike ? grip : (v.driftGrip ?? 1.5);
@@ -47,7 +58,7 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 
   // volant : progressif au clavier, retour plus rapide que l'aller
   const st = clamp(steer, -1, 1);
-  v.steer += (st - v.steer) * (1 - Math.exp(-(st === 0 ? 16 : 13) * dt));
+  v.steer += (st - v.steer) * (1 - Math.exp(-(st === 0 ? 13 : 10) * dt));
 
   // 2. moteur, freins, frottements
   let braking = false;
@@ -68,16 +79,26 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   const spd = Math.hypot(vF, vR);
   const slip = Math.atan2(vR, Math.max(Math.abs(vF), 0.5));
   if (!bike) {
+    v.sinceDrift = v.drifting ? 0 : (v.sinceDrift ?? 9) + dt;
     if (handbrake && spd > 6) v.drifting = true;
     // « power slide » : plein gaz + plein braquage à bonne vitesse, tenus
     if (!v.drifting && fwd > 0.95 && Math.abs(v.steer) > 0.85 && vF > 0.62 * maxF) {
       v.driftCharge += dt;
       if (v.driftCharge > 0.55) v.drifting = true;
     } else v.driftCharge = 0;
-    if (v.drifting && !handbrake && (Math.abs(slip) < 0.09 || spd < 3)) v.drifting = false;
+    // relance juste après une glisse (enchaînement raté d'un poil)
+    if (!v.drifting && v.sinceDrift < 0.6 && fwd > 0.5 && Math.abs(v.steer) > 0.7 && vF > 0.4 * maxF) v.drifting = true;
+    if (v.drifting && !handbrake) {
+      // sortie : angle quasi nul DURABLEMENT, pas au passage par zéro
+      const committed = fwd > 0.3 && Math.abs(v.steer) > 0.45;
+      v.calmT = Math.abs(slip) < 0.12 ? (v.calmT ?? 0) + dt * (committed ? 0.25 : 1) : 0;
+      if (v.calmT > 0.3 || spd < 3) v.drifting = false;
+    } else v.calmT = 0;
   }
   // l'adhérence revient en douceur (pas de « coup de raquette » en sortie)
-  v.gripNow = (v.gripNow ?? grip) + ((v.drifting ? driftGrip : grip) - (v.gripNow ?? grip)) * (1 - Math.exp(-(v.drifting ? 12 : 3.5) * dt));
+  // en glisse, les gaz la tiennent, lever le pied la referme
+  const slideGrip = driftGrip * (fwd > 0.3 ? 0.85 : 1.7);
+  v.gripNow = (v.gripNow ?? grip) + ((v.drifting ? slideGrip : grip) - (v.gripNow ?? grip)) * (1 - Math.exp(-(v.drifting ? 12 : 3.5) * dt));
   const lost = vR * (1 - Math.exp(-v.gripNow * dt));
   vR -= lost;
   // coup de pouce arcade : en glisse, les gaz rendent de l'élan vers l'avant
@@ -95,7 +116,7 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   if (v.drifting) yawTarget *= 1.55;
   yawTarget -= slip * (v.drifting ? 0.9 : 2.4) * clamp(spd / 8, 0, 1);
   if (handbrake && v.drifting) yawTarget -= v.steer * 0.9 * lowK; // frein à main : l'arrière décroche
-  const resp = v.drifting ? 5.5 : 14;
+  const resp = v.drifting ? 5.5 : 11;
   v.yawRate += (yawTarget - v.yawRate) * (1 - Math.exp(-resp * dt));
 
   // 5. vecteur reconstruit dans l'ancien repère, puis le cap tourne

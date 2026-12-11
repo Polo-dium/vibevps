@@ -172,7 +172,11 @@ export function buildJardins(ctx, data) {
           }
           // collider (comme les murs de la ville)
           const hx = Math.abs(ax) * L / 2 + Math.abs(az) * 0.4, hz = Math.abs(az) * L / 2 + Math.abs(ax) * 0.4;
-          ctx.colliders.push({ minX: ex - hx, maxX: ex + hx, minZ: ez - hz, maxZ: ez + hz, minY: y0, maxY: y + 1.8 });
+          // `seg` = vrai tracé du mur (player/colShape.js) : la boîte droite
+          // d'une clôture le long d'une rue en biais couvrait la rue entière
+          // (« murs invisibles » sur les pentes, 11/12/2026)
+          ctx.colliders.push({ minX: ex - hx, maxX: ex + hx, minZ: ez - hz, maxZ: ez + hz, minY: y0, maxY: y + 1.8,
+            seg: [ex - ax * L / 2, ez - az * L / 2, ex + ax * L / 2, ez + az * L / 2] });
           nWalls++;
         }
       }

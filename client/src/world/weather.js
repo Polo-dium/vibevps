@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_FOG } from './arenaNeon.js';
 import { currentSeason } from './seasons.js';
-import { setSnowCover } from '../render/atmosphere.js';
+import { setSnowCover, setFogShape } from '../render/atmosphere.js';
 
 // Pluie lyonnaise partagée 🌧 : les averses sont calées sur Date.now(),
 // comme le cycle jour/nuit et le silure — même météo chez tous les joueurs,
@@ -58,7 +58,7 @@ export function snowAmount(now = Date.now()) {
 // Brume du jour : la vue reste dégagée (× 1,45 au plus)
 export function mistFactor(now = Date.now()) {
   const t = dayWeather(now);
-  return t === 'brume' ? 1.45 : t === 'gris' ? 1.3 : 1;
+  return t === 'brume' ? 1.35 : t === 'gris' ? 1.2 : 1;
 }
 // Ciel couvert du jour (0..1) : plafond gris clair, lumière diffuse, sans
 // averse (main.js updateEnvironment). Les averses ont leur propre ciel d'orage.
@@ -223,6 +223,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
       const base = ctx.fogBaseDensity ?? (baseFog ??= ctx.scene.fog.density);
       // arène : brume épaisse de la nuit néon (world/arenaNeon.js)
       ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG : base * mistFactor(now) * (1 + amount * (snow ? 0.8 : 1.4));
+      setFogShape(ctx.inHiFi ? 0 : 1); // ville : brume en d³ (render/atmosphere.js)
     }
     for (const c of clouds) {
       // jours couverts : quelques nuages restent même entre deux averses

@@ -17,10 +17,19 @@ const sunColor = { r: 1, g: 0.88, b: 0.69 };
 
 // NEIGE AU SOL (07/12/2026) : x = couverture 0..1, y = lumière du jour
 const snowState = { x: 0, y: 1 };
+// FORME DE LA BRUME (11/12/2026, demande de Polo : « la brume est un peu
+// trop importante pour la ville ») : x ∈ [0;1] fait passer la loi de
+// FogExp2 de exp(−(d·ρ)²) à exp(−(d·ρ)³). À la portée de vue (d·ρ ≈ 1,5)
+// la coupure reste noyée (97 %), mais à mi-portée la brume tombe de 47 % à
+// 34 % et presque plus rien dans la rue : la ville se lit, le lointain
+// garde son voile. L'arène garde la loi d'origine (x = 0 : nuit néon
+// réglée dessus, liseré des avatars compensé avec la même loi).
+const fogShapeState = { x: 1, y: 0 };
 const extra = {
   fogSun: { value: sunState },
   fogSunColor: { value: sunColor },
   fogSnow: { value: snowState },
+  fogShape: { value: fogShapeState },
 };
 Object.assign(THREE.UniformsLib.fog, extra);
 for (const lib of Object.values(THREE.ShaderLib)) {
@@ -47,7 +56,12 @@ C.fog_vertex = C.fog_vertex.replace(
 );
 C.fog_pars_fragment = C.fog_pars_fragment.replace(
   'varying float vFogDepth;',
-  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;'
+  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;\n\tuniform vec2 fogShape;'
+);
+C.fog_fragment = C.fog_fragment.replace(
+  'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
+  `float fogDd = fogDensity * vFogDepth;
+		float fogFactor = 1.0 - exp( - fogDd * fogDd * mix( 1.0, fogDd, fogShape.x ) );`
 );
 // Neige sur tout ce qui regarde le ciel : normale de la face tirée des
 // dérivées de la position (aucun attribut requis), matériaux éclairés
@@ -73,6 +87,11 @@ C.fog_fragment = C.fog_fragment.replace(
 	float fogGlow = ( pow( fogSd, 6.0 ) * 0.65 + pow( fogSd, 48.0 ) * 0.5 ) * fogSun.w;
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, fogSunColor, min( fogGlow, 1.0 ) ), fogFactor );`
 );
+
+// Loi de la brume : 1 = ville (d³, rue dégagée), 0 = arène (d², d'origine)
+export function setFogShape(k) {
+  fogShapeState.x = k;
+}
 
 // Neige au sol : couverture 0..1 et lumière (0,3 la nuit → 1 en plein jour)
 export function setSnowCover(cover, light) {
