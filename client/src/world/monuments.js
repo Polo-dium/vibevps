@@ -943,8 +943,8 @@ function buildSaintPaul(k, fr) {
 
 function buildSaintGeorges(k, fr) {
   porchChurch(k, Math.min(fr.L, 30), Math.min(fr.W, 13), {
-    stone: 0xd9ccb4, nave: 12, aisle: 7, gothic: true, tower: 18, tw: 2.4, spire: 'fleche', spireH: 22,
-    roof: SLATE,
+    stone: 0xe4ddd0, nave: 12, aisle: 7, gothic: true, tower: 18, tw: 2.4, spire: 'fleche', spireH: 22,
+    roof: SLATE, spireTint: 0x5f6672, // pierre claire, flèche gris ardoise
   });
 }
 
@@ -1284,8 +1284,9 @@ export function buildMonuments(ctx, data) {
       if (insideRing(b.p, cx, cz)) o.monument = true;
     }
     // u vers l'est : façade à l'ouest (églises orientées, Terreaux, Comédie)
-    // Saint-Georges : façade et clocher sur le quai, côté Saône (est)
-    const frReal = orient(f, id === 'saint-georges' ? -1 : 1, 0);
+    // (Saint-Georges aussi : façade et clocher à l'ouest, chevet sur le quai
+    // Fulchiron — corrigé d'après une vue 3D de Polo, 11/12/2026)
+    const frReal = orient(f, 1, 0);
     // Tours de façade décrites À PART dans OSM (Saint-Jean : deux carrés de
     // 20 m posés devant la façade, hors du contour principal) : elles
     // sortaient en immeubles à fenêtres devant la cathédrale (11/12/2026)
