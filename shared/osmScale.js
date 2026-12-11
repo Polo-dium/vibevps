@@ -25,6 +25,9 @@ export function rescaleOsm(d, scale = 1, hScale = 1) {
   // espaces verts et allées des parcs (11/12/2026)
   for (const g of d.greens ?? []) g.p = flat(g.p);
   for (const a of d.paths ?? []) { a.p = flat(a.p); if (a.w != null) a.w = r1(a.w * k); }
+  // voies ferrées et quais de gare (11/12/2026)
+  for (const r of d.rails ?? []) r.p = flat(r.p);
+  for (const q of d.platforms ?? []) q.p = flat(q.p);
   for (const st of [...(d.tramStops ?? []), ...(d.busStops ?? [])]) { st[0] = r1(st[0] * k); st[1] = r1(st[1] * k); }
   for (const w of d.water ?? []) {
     for (const f of ['minX', 'maxX', 'w', 'baseCx', 'half']) if (w[f] != null) w[f] = r1(w[f] * k);

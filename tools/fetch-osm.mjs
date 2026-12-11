@@ -38,7 +38,9 @@ const QUERY = `
 (
   way["building"](${BBOX});
   relation["building"](${BBOX});
-  way["highway"~"^(primary|secondary|tertiary|residential|pedestrian|living_street|unclassified|service)$"](${BBOX});
+  way["highway"~"^(motorway|trunk|motorway_link|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|residential|pedestrian|living_street|unclassified|service)$"](${BBOX});
+  way["railway"~"^(rail|light_rail|narrow_gauge)$"](${BBOX});
+  way["railway"="platform"](${BBOX});
   way["highway"~"^(footway|path|cycleway|steps)$"]["bridge"](${BBOX});
   way["highway"="steps"](${BBOX});
   way["railway"="tram"](${BBOX});
@@ -128,6 +130,9 @@ function buildingMeta(tags, b) {
 
 function roadWidth(tags) {
   const t = tags.highway;
+  // autoroutes et voies rapides (A6/A7, quais rapides, 11/12/2026)
+  if (t === 'motorway' || t === 'trunk') return 8;
+  if (/_link$/.test(t)) return 5.5;
   if (t === 'primary') return 8 * 1;
   if (t === 'secondary') return 7;
   if (t === 'tertiary' || t === 'residential' || t === 'unclassified') return 5.5;
@@ -412,6 +417,11 @@ const steps = [];
 // TRAM (railway=tram) : voies du T1 / T2… tracées par le client (rails,
 // caténaires, rames). Arrêts de tram et de bus : quais, abribus TCL.
 const trams = [];
+// TRAINS (11/12/2026) : voies ferrées (railway=rail | light_rail |
+// narrow_gauge) — b pont, t tunnel, y voie de service (triage, garage),
+// e électrifiée ; quais de gare (railway=platform) en polygones.
+const rails = [];
+const platforms = [];
 const tramStops = [];
 const busStops = [];
 for (const el of data.elements) {
@@ -518,6 +528,19 @@ for (const el of data.elements) {
       crayonPoi = [r1(cx), r1(cz), h];
       console.log(`  Tour repérée pour « Le Crayon » : ${el.tags.name} (h=${h})`);
     }
+  } else if (/^(rail|light_rail|narrow_gauge)$/.test(el.tags?.railway ?? '')) {
+    if (/^(disused|abandoned|razed)/.test(el.tags.usage ?? '') ) continue;
+    const r = { p: pts.flat() };
+    if (el.tags.bridge && el.tags.bridge !== 'no') r.b = 1;
+    if ((el.tags.tunnel && el.tags.tunnel !== 'no') || el.tags.covered === 'yes') r.t = 1;
+    if (el.tags.service) r.y = 1;
+    if (/contact_line|yes/.test(el.tags.electrified ?? '')) r.e = 1;
+    rails.push(r);
+  } else if (el.tags?.railway === 'platform') {
+    if (pts.length >= 4 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) {
+      pts.pop();
+      platforms.push({ p: pts.flat() });
+    } else if (pts.length >= 2) platforms.push({ p: pts.flat(), l: 1 }); // quai en ligne (axe)
   } else if (el.tags?.railway === 'tram') {
     const t = { p: pts.flat() };
     if (el.tags.bridge && el.tags.bridge !== 'no') t.b = 1;
@@ -530,8 +553,9 @@ for (const el of data.elements) {
     steps.push(st);
   } else if (el.tags?.highway) {
     const isBridge = el.tags.bridge && el.tags.bridge !== 'no';
+    const isTunnel = (el.tags.tunnel && el.tags.tunnel !== 'no') || el.tags.covered === 'yes';
     const foot = FOOT_RE.test(el.tags.highway);
-    if (isBridge) {
+    if (isBridge && !isTunnel) {
       const b = { kind: foot ? 'foot' : 'road', w: roadWidth(el.tags), p: pts.flat() };
       const n = el.tags['bridge:name'] || el.tags.name;
       if (n) b.n = n;
@@ -546,8 +570,12 @@ for (const el of data.elements) {
       // Sens unique (champ facultatif) : o = 1 dans le sens du tracé, -1 à
       // rebours. Lu par la circulation (world/traffic.js).
       const ow = el.tags.oneway;
-      if (ow === 'yes' || ow === '1' || ow === 'true' || (el.tags.junction === 'roundabout' && ow !== 'no')) r.o = 1;
+      if (ow === 'yes' || ow === '1' || ow === 'true' || ((el.tags.junction === 'roundabout' || el.tags.highway === 'motorway') && ow !== 'no')) r.o = 1;
       else if (ow === '-1' || ow === 'reverse') r.o = -1;
+      // Tunnel (champ facultatif t: 1) : le client ne le pose pas en surface
+      // (tunnels de la Croix-Rousse, de Fourvière, trémies)
+      if (isTunnel) r.t = 1;
+      if (/^(motorway|trunk)/.test(el.tags.highway)) r.m = 1; // voie rapide
       roads.push(r);
     }
   }
@@ -713,6 +741,8 @@ const out = {
   busStops,
   greens,
   paths,
+  rails,
+  platforms,
 };
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
