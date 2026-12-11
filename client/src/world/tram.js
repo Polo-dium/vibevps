@@ -77,7 +77,7 @@ function carGeometries() {
 
 // ---------------------------------------------------------------- voies
 // Chaîne les ways bout à bout (extrémités à moins de 1,5 m, cap continu)
-function chainTracks(ways) {
+export function chainTracks(ways) {
   const segs = ways.map((w) => {
     const pts = [];
     for (let i = 0; i + 1 < w.p.length; i += 2) pts.push([w.p[i], w.p[i + 1]]);
@@ -114,7 +114,7 @@ function chainTracks(ways) {
 }
 
 // Abscisse curviligne d'une polyligne + échantillonnage
-function arc(pts) {
+export function arc(pts) {
   const s = [0];
   for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const L = s[s.length - 1];
@@ -142,7 +142,7 @@ function arc(pts) {
 // Hauteur de voie le long d'une polyligne : le sol, sauf au-dessus de l'eau
 // sans tablier (pont Raymond-Barre, pont du tram seul) où l'on tend la voie
 // en ligne droite d'une berge à l'autre
-function railProfile(a, th, wet) {
+export function railProfile(a, th, wet) {
   const STEP = 2, n = Math.max(2, Math.ceil(a.L / STEP) + 1);
   const h = new Float32Array(n), w = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -232,10 +232,12 @@ export function buildTram(ctx, data, { onRoad = () => false } = {}) {
   // ------------------------------------------------ plateforme + rails
   const plat = [], rails = [], grooves = [];
   const GA = 1.435 / 2 + 0.035;
+  // sens trigo vu du dessus (11/12/2026) : les faces regardaient le SOL —
+  // plateforme, ornières et rails du tram étaient invisibles d'en haut
   const quad = (arr, ax, az, bx, bz, w0, w1, ya, yb, nx, nz) => {
     arr.push(
-      ax + nx * w0, ya, az + nz * w0, bx + nx * w0, yb, bz + nz * w0, bx + nx * w1, yb, bz + nz * w1,
-      ax + nx * w0, ya, az + nz * w0, bx + nx * w1, yb, bz + nz * w1, ax + nx * w1, ya, az + nz * w1,
+      ax + nx * w0, ya, az + nz * w0, bx + nx * w1, yb, bz + nz * w1, bx + nx * w0, yb, bz + nz * w0,
+      ax + nx * w0, ya, az + nz * w0, ax + nx * w1, ya, az + nz * w1, bx + nx * w1, yb, bz + nz * w1,
     );
   };
   const grassCol = new THREE.Color(0x4e6a3c), concCol = new THREE.Color(0x9a968c);
@@ -300,7 +302,7 @@ export function buildTram(ctx, data, { onRoad = () => false } = {}) {
     scene.add(m);
     return m;
   };
-  const platMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5 });
+  const platMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5 });
   platMat.userData.noSeason = true;
   mkMesh(plat, platMat, platCols).name = 'tram-plateforme';
   mkMesh(grooves, new THREE.MeshLambertMaterial({ color: 0x34363a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })).name = 'tram-ornieres';

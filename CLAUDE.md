@@ -1315,6 +1315,32 @@ npm start          # serveur de prod (sert client/dist)
     Origine inchangée (Bellecour) : positions et tags ne bougent pas ;
     `bound` 3 112 → 3 470 m, 20 207 bâtiments, 5 Mo ; Bellecour au palier
     Moyen 614 → 639 draw calls, rechargement ~33 s en headless.
+  - CHEMIN DE FER, AUTOROUTES ET TUNNELS (11/12/2026, « poursuivre
+    l'amélioration de la carte ») : fetch-osm exporte `rails` [{ p, b, t,
+    y, e }] (railway=rail | light_rail | narrow_gauge ; b pont, t tunnel ou
+    couvert, y voie de service, e électrifiée), `platforms` [{ p, l }]
+    (quais de gare, l = simple ligne), les autoroutes / voies rapides et
+    leurs bretelles (`road.m` = 1, classe 8, bretelles 5,5, sens unique par
+    défaut) et marque les TUNNELS routiers (`road.t` = 1) — main.js les
+    retire de `data.roads` juste après rescaleOsm : plus jamais de chaussée
+    en surface au-dessus des tunnels de la Croix-Rousse ou de Fourvière.
+    `world/rail.js` `buildRail` (après le tram) : ballast à traverses (UNE
+    texture canvas, crête 3,4 m + talus), rails (champignon + âme), passage
+    à niveau en béton là où la voie coupe une rue, tablier au-dessus de
+    l'eau (`railProfile` de tram.js, exporté avec `arc` et `chainTracks`),
+    caténaire sur les voies électrifiées (mâts en H tous les ~55 m, jamais
+    entre deux voies serrées ni sur une rue, `lodInstances` 420 m ; fils en
+    UN LineSegments), quais extrudés à 55 cm, TER Régiolis de 3 voitures sur
+    les lignes de plus de 900 m (voies de service exclues), arrêt de 45 s
+    aux quais, horaire calé sur `Date.now()`, 4 draw calls, le piéton est
+    repoussé. `ctx.onTram` = voies du tram ET du train (posé AVANT
+    buildGreens : pas d'arbre ni de voiture garée sur les voies). Mesuré au
+    palier Moyen : Bellecour 639 → 643 draw calls, triangles inchangés (les
+    rails passent par tiles.js ; en `noTile` ils coûtaient 0,35 M partout).
+    Limites : voies posées au sol (Perrache et la Part-Dieu sont en
+    réalité sur viaduc / remblai), quais sans marquise. TRAM : les quads de
+    `buildTram` regardaient le SOL (plateforme, ornières, rails invisibles
+    d'en haut) — sens corrigé, plateforme en double face (flancs du tablier).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

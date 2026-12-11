@@ -134,6 +134,9 @@ async function boot() {
       // échelle (cache du navigateur, VPS pas encore régénéré) est remise à
       // l'échelle ici — les tags du serveur et les quartiers sont à MAP_SCALE
       if (data?.buildings) rescaleOsm(data, MAP_SCALE, MAP_HSCALE);
+      // Tunnels routiers (Croix-Rousse, Fourvière, trémies) : jamais en
+      // surface — ni chaussée, ni circulation, ni voitures garées (11/12/2026)
+      if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
       return data;
     })

@@ -52,6 +52,7 @@ import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
+import { buildRail } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1103,6 +1104,12 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Espaces verts OSM (parcs, bois, terrains, allées) : leurs arbres passent
   // aussi par ctx.extraTreeSpots, donc AVANT buildGreenery
+  // emprise des voies de tram ET de chemin de fer (pas d'arbre, pas de
+  // voiture garée dessus) : posée avant les espaces verts
+  {
+    const tramT = makeTramTest(data.trams), railT = makeTramTest(data.rails, 2.8);
+    ctx.onTram = tramT && railT ? (x, z) => tramT(x, z) || railT(x, z) : tramT ?? railT;
+  }
   if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
   buildGreenery(ctx, data, rand, full);
   if (full) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
@@ -1150,7 +1157,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Plaques de rue émaillées aux carrefours des grandes rues reconnues
     buildStreetSigns(ctx, data.roads, data.scale ?? 0.5);
     // Voitures garées en créneau le long des rues à trottoir
-    ctx.onTram = makeTramTest(data.trams); // pas de voiture garée sur les voies du tram
+    // (ctx.onTram : voies du tram et du train, posé avant les espaces verts)
     createParkedCars(ctx, data.roads);
     // Bars à terrasse sur les quais du fleuve le plus large (le Rhône) :
     // musique, parasols et PNJ installés — chacun son ambiance
@@ -1222,7 +1229,11 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Tram (vraies voies OSM), quais, abribus TCL, colonnes Morris
   if (full) {
     const t0 = performance.now();
-    ctx.tram = buildTram(ctx, data, { onRoad: makeRoadTest(data.roads ?? []) });
+    const onRoadT = makeRoadTest(data.roads ?? []);
+    ctx.tram = buildTram(ctx, data, { onRoad: onRoadT });
+    // Chemin de fer : voies, caténaire, quais, TER (world/rail.js)
+    ctx.rail = buildRail(ctx, data, { onRoad: onRoadT });
+    console.info('🚆 Train', JSON.stringify(ctx.rail));
     ctx.mobilier = buildAbribusMorris(ctx, data);
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
   }
