@@ -52,6 +52,33 @@ function ballastTexture() {
   return t;
 }
 
+// Mur de remblai en pierre de taille (Perrache, Part-Dieu) : assises
+// décalées, joints clairs, une arcature aveugle tous les 4 motifs
+function stoneTexture() {
+  const W = 128, H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#cfc6b4';
+  g.fillRect(0, 0, W, H);
+  let s = 11;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const rows = 8, rh = H / rows;
+  for (let r = 0; r < rows; r++) {
+    const off = r % 2 ? 0 : 16;
+    for (let x = -off; x < W; x += 32) {
+      const v = 175 + rnd() * 35;
+      g.fillStyle = `rgb(${v},${v - 8},${v - 22})`;
+      g.fillRect(x + 1, r * rh + 1, 30, rh - 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
 // TER (Régiolis aux couleurs régionales) : voiture de tête / voiture centrale
 function trainGeometries() {
   const col = (g, hex) => {
@@ -110,21 +137,86 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   const scene = ctx.scene;
   const wet = (x, z) => !!ctx.waterMask?.isWater(x, z) && !ctx.onBridge?.(x, z);
 
+  // ------------------------------------------------ voies surélevées
+  // Perrache, la Part-Dieu, la ligne de Saint-Clair… : les grandes lignes
+  // traversent Lyon sur viaduc et remblai, les rues passent DESSOUS (voûtes
+  // de Perrache). OSM marque `bridge` chaque franchissement : autour de ces
+  // ponts la voie monte à RAIL_H, tenue à plat sur FLAT m (deux ponts à
+  // moins de 2 × FLAT m l'un de l'autre restent reliés par le remblai) puis
+  // redescend en rampe de ~2 % sur RAMP m. Champ de distance aux ponts
+  // calculé une fois (transformée de distance en chanfrein, mailles de 10 m).
+  const RAIL_H = 6.5, FLAT = 230, RAMP = 320;
+  const elevAt = (() => {
+    const pts = [];
+    for (const w of ways) {
+      if (!w.b) continue;
+      for (let i = 0; i + 3 < w.p.length; i += 2) {
+        const x1 = w.p[i], z1 = w.p[i + 1], x2 = w.p[i + 2], z2 = w.p[i + 3];
+        const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 8));
+        for (let k = 0; k <= n; k++) pts.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
+      }
+    }
+    if (!pts.length) return () => 0;
+    const CELL = 10, R = FLAT + RAMP;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    x0 -= R + CELL; z0 -= R + CELL; x1 += R + CELL; z1 += R + CELL;
+    const W = Math.ceil((x1 - x0) / CELL) + 1, Hh = Math.ceil((z1 - z0) / CELL) + 1;
+    const d = new Float32Array(W * Hh).fill(1e9);
+    for (const [x, z] of pts) d[Math.round((z - z0) / CELL) * W + Math.round((x - x0) / CELL)] = 0;
+    const D1 = CELL, D2 = CELL * Math.SQRT2;
+    for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i;
+      let v = d[k];
+      if (i > 0) v = Math.min(v, d[k - 1] + D1);
+      if (j > 0) {
+        v = Math.min(v, d[k - W] + D1);
+        if (i > 0) v = Math.min(v, d[k - W - 1] + D2);
+        if (i < W - 1) v = Math.min(v, d[k - W + 1] + D2);
+      }
+      d[k] = v;
+    }
+    for (let j = Hh - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) {
+      const k = j * W + i;
+      let v = d[k];
+      if (i < W - 1) v = Math.min(v, d[k + 1] + D1);
+      if (j < Hh - 1) {
+        v = Math.min(v, d[k + W] + D1);
+        if (i < W - 1) v = Math.min(v, d[k + W + 1] + D2);
+        if (i > 0) v = Math.min(v, d[k + W - 1] + D2);
+      }
+      d[k] = v;
+    }
+    const f = (dd) => (dd <= FLAT ? 1 : dd >= R ? 0 : 1 - ((dd - FLAT) / RAMP) ** 2 * (3 - 2 * (dd - FLAT) / RAMP));
+    return (x, z) => {
+      const fx = (x - x0) / CELL, fz = (z - z0) / CELL;
+      if (fx < 0 || fz < 0 || fx >= W - 1 || fz >= Hh - 1) return 0;
+      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * W + i;
+      const dd = (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + W] * (1 - u) + d[k + W + 1] * u) * v;
+      return RAIL_H * f(dd);
+    };
+  })();
+  const thR = (x, z) => th(x, z) + elevAt(x, z); // hauteur du dessus de plateforme
+
   // ------------------------------------------------ ballast, rails, tablier
-  const bal = [], balUv = [], balCol = [], rail = [], deck = [];
+  const bal = [], balUv = [], balCol = [], rail = [], deck = [], via = [], viaCol = [], viaUv = [];
+  // coins dans l'ordre de pushQuad ; uv en mètres (motif de 2,4 × 2,4 m)
+  const pushUv = (uv) => viaUv.push(...uv[0], ...uv[2], ...uv[1], ...uv[0], ...uv[3], ...uv[2]);
+  const stoneC = new THREE.Color(0xffffff), concreteC = new THREE.Color(0xa49d92);
   const GA = 1.435 / 2 + 0.035;
   const C = 8, tgrid = new Map();
   const white = [1, 1, 1], level = [1.25, 1.22, 1.15]; // passage à niveau : traverses noyées, béton clair
   // sens trigo vu du dessus (faces tournées vers le ciel)
   const pushQuad = (arr, p) => arr.push(...p[0], ...p[2], ...p[1], ...p[0], ...p[3], ...p[2]);
   const arcs = [];
-  for (const w of ways) {
+  for (let wi = 0; wi < ways.length; wi++) {
+    const w = ways[wi];
     const pts = [];
     for (let i = 0; i + 1 < w.p.length; i += 2) pts.push([w.p[i], w.p[i + 1]]);
     const a = arc(pts);
     if (a.L < 1) continue;
-    const prof = railProfile(a, th, wet);
-    arcs.push({ a, prof, e: !!w.e, y: !!w.y });
+    const prof = railProfile(a, thR, wet);
+    arcs.push({ a, prof, e: !!w.e, y: !!w.y, wi });
     const n = Math.ceil(a.L / 3);
     for (let k = 0; k < n; k++) {
       const d0 = (k / n) * a.L, d1 = ((k + 1) / n) * a.L;
@@ -135,9 +227,10 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       const key = Math.floor(mx / C) + ',' + Math.floor(mz / C);
       if (!tgrid.has(key)) tgrid.set(key, []);
-      tgrid.get(key).push([mx, mz]);
+      tgrid.get(key).push([mx, mz, wi]);
       const over = prof.over((d0 + d1) / 2);
-      const lvl = !over && onRoad(mx, mz);
+      const eM = elevAt(mx, mz);
+      const lvl = !over && eM < 0.5 && onRoad(mx, mz);
       const hTop = lvl ? 0.1 : 0.3, hRail = hTop + 0.16;
       const P = (o, y, d, x, z) => [x + nx * o, y, z + nz * o];
       // plateforme : crête 3,4 m, talus jusqu'à 2,5 m de l'axe
@@ -157,6 +250,44 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
         pushQuad(rail, [P(o - 0.036, y0 + hRail, d0, x0, z0), P(o - 0.036, y1 + hRail, d1, x1, z1), P(o + 0.036, y1 + hRail, d1, x1, z1), P(o + 0.036, y0 + hRail, d0, x0, z0)]);
         const oo = o + sg * 0.036;
         pushQuad(rail, [P(oo, y0 + hTop, d0, x0, z0), P(oo, y1 + hTop, d1, x1, z1), P(oo, y1 + hRail, d1, x1, z1), P(oo, y0 + hRail, d0, x0, z0)]);
+      }
+      if (!over && eM > 0.5) {
+        // VIADUC : la rue passe dessous (tablier de 1,3 m, sous-face à
+        // RAIL_H − 1,3) ; ailleurs REMBLAI à murs de pierre jusqu'au sol
+        const under = onRoad(mx, mz) || onRoad(x0, z0) || onRoad(x1, z1);
+        for (const sg of [-1, 1]) {
+          const o = sg * 2.6;
+          const g0 = under ? y0 - 1.3 : th(x0 + nx * o, z0 + nz * o) - 0.6;
+          const g1 = under ? y1 - 1.3 : th(x1 + nx * o, z1 + nz * o) - 0.6;
+          pushQuad(via, [P(o, y0 + 0.35, d0, x0, z0), P(o, y1 + 0.35, d1, x1, z1), P(o, g1, d1, x1, z1), P(o, g0, d0, x0, z0)]);
+          pushUv([[d0 / 2.4, (y0 + 0.35) / 2.4], [d1 / 2.4, (y1 + 0.35) / 2.4], [d1 / 2.4, g1 / 2.4], [d0 / 2.4, g0 / 2.4]]);
+          const c = under ? concreteC : stoneC;
+          for (let q = 0; q < 6; q++) viaCol.push(c.r, c.g, c.b);
+        }
+        if (under) {
+          pushQuad(via, [P(2.6, y0 - 1.3, d0, x0, z0), P(2.6, y1 - 1.3, d1, x1, z1), P(-2.6, y1 - 1.3, d1, x1, z1), P(-2.6, y0 - 1.3, d0, x0, z0)]);
+          pushUv([[0, 0], [0, 0], [0, 0], [0, 0]]);
+          for (let q = 0; q < 6; q++) viaCol.push(concreteC.r * 0.7, concreteC.g * 0.7, concreteC.b * 0.7);
+        }
+        // couronnement du remblai (entre ballast et mur)
+        for (const [oa, ob] of [[-2.6, -2.5], [2.5, 2.6]]) {
+          pushQuad(via, [P(oa, y0 + 0.35, d0, x0, z0), P(oa, y1 + 0.35, d1, x1, z1), P(ob, y1 + 0.35, d1, x1, z1), P(ob, y0 + 0.35, d0, x0, z0)]);
+          pushUv([[0, 0], [0, 0], [0, 0], [0, 0]]);
+          for (let q = 0; q < 6; q++) viaCol.push(stoneC.r * 1.1, stoneC.g * 1.1, stoneC.b * 1.1);
+        }
+        // murs : on ne traverse pas le remblai à pied (un tronçon sur 4)
+        if (!under && k % 4 === 0) {
+          const xe = a.at(Math.min(a.L, d0 + 12)), ye = prof.y(Math.min(a.L, d0 + 12));
+          for (const sg of [-1, 1]) {
+            const o = sg * 2.6;
+            const ax = x0 + nx * o, az = z0 + nz * o, bx = xe[0] + nx * o, bz = xe[1] + nz * o;
+            ctx.colliders.push({
+              minX: Math.min(ax, bx) - 0.25, maxX: Math.max(ax, bx) + 0.25,
+              minZ: Math.min(az, bz) - 0.25, maxZ: Math.max(az, bz) + 0.25,
+              minY: th(ax, az) - 1, maxY: Math.min(y0, ye) + 0.3, seg: [ax, az, bx, bz],
+            });
+          }
+        }
       }
       if (over) {
         // tablier béton du pont ferroviaire, flancs de 1,1 m
@@ -192,20 +323,28 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   // triangles dessinés partout, mesuré au palier Moyen le 11/12/2026)
   mk(rail, new THREE.MeshLambertMaterial({ color: 0xaeb3b8, side: THREE.DoubleSide }), 'rail-rails');
   mk(deck, new THREE.MeshLambertMaterial({ color: 0x8d887f, side: THREE.DoubleSide }), 'rail-tablier');
+  const viaMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: stoneTexture(), side: THREE.DoubleSide });
+  viaMat.userData.noSeason = true;
+  const viaM = mk(via, viaMat, 'rail-viaduc', (g) => {
+    g.setAttribute('color', new THREE.Float32BufferAttribute(viaCol, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(viaUv, 2));
+  });
+  if (viaM) viaM.castShadow = true;
 
   // ------------------------------------------------ caténaire
+  // une AUTRE voie (way différente) passe-t-elle à moins de r m ?
   const nearOther = (x, z, self, r = 2.3) => {
     for (let gx = Math.floor(x / C) - 1; gx <= Math.floor(x / C) + 1; gx++) {
       for (let gz = Math.floor(z / C) - 1; gz <= Math.floor(z / C) + 1; gz++) {
-        for (const [px, pz] of tgrid.get(gx + ',' + gz) ?? []) {
-          if (Math.hypot(px - x, pz - z) < r && Math.hypot(px - self[0], pz - self[1]) > 0.5) return true;
+        for (const [px, pz, wj] of tgrid.get(gx + ',' + gz) ?? []) {
+          if (wj !== self && Math.hypot(px - x, pz - z) < r) return true;
         }
       }
     }
     return false;
   };
   const masts = [], wire = [];
-  for (const { a, prof, e } of arcs) {
+  for (const { a, prof, e, wi } of arcs) {
     if (!e || a.L < 10) continue;
     let prev = null;
     for (let d = 0; d <= a.L + 0.01; d += Math.min(10, a.L)) {
@@ -217,11 +356,12 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       if (prof.over(d)) continue;
       const [x, z] = a.at(d), [x2, z2] = a.at(d + 1);
       const l = Math.hypot(x2 - x, z2 - z) || 1, nx = -(z2 - z) / l, nz = (x2 - x) / l;
-      let side = 1, px = x + nx * 2.8, pz = z + nz * 2.8;
-      if (nearOther(px, pz, [x, z])) { side = -1; px = x - nx * 2.8; pz = z - nz * 2.8; }
-      if (nearOther(px, pz, [x, z])) continue; // faisceau serré : pas de mât entre les voies
-      if (onRoad(px, pz)) continue;
-      masts.push([px, th(px, pz), pz, Math.atan2(-side * nx, -side * nz)]);
+      let side = 1, px = x + nx * 2.3, pz = z + nz * 2.3;
+      if (nearOther(px, pz, wi)) { side = -1; px = x - nx * 2.3; pz = z - nz * 2.3; }
+      if (nearOther(px, pz, wi)) continue; // faisceau serré : pas de mât entre les voies
+      const ev = elevAt(px, pz);
+      if (ev < 0.5 && onRoad(px, pz)) continue;
+      masts.push([px, ev > 0.5 ? prof.y(d) + 0.3 : th(px, pz), pz, Math.atan2(-side * nx, -side * nz)]);
     }
   }
   if (wire.length) {
@@ -258,7 +398,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     const pts = [];
     for (let i = 0; i + 1 < q.p.length; i += 2) pts.push(new THREE.Vector2(q.p[i], -q.p[i + 1]));
     let cx = 0, cz = 0, y = -Infinity;
-    for (const p of pts) { cx += p.x; cz += -p.y; y = Math.max(y, th(p.x, -p.y)); }
+    for (const p of pts) { cx += p.x; cz += -p.y; y = Math.max(y, thR(p.x, -p.y)); }
     cx /= pts.length; cz /= pts.length;
     if (!Number.isFinite(y) || y < -0.4) continue;
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.55, bevelEnabled: false });
@@ -281,7 +421,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   const lines = chainTracks(main).map((pts) => ({ pts, a: arc(pts) })).filter((l) => l.a.L > 900);
   const runs = [];
   for (const ln of lines) {
-    ln.prof = railProfile(ln.a, th, wet);
+    ln.prof = railProfile(ln.a, thR, wet);
     const st = [];
     for (const [x, z] of stations) {
       const [s, d] = ln.a.project(x, z);
@@ -389,5 +529,6 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       }
     }
   });
+  ctx.railElevAt = elevAt;
   return { voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
 }

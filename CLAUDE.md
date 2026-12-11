@@ -1337,8 +1337,19 @@ npm start          # serveur de prod (sert client/dist)
     buildGreens : pas d'arbre ni de voiture garée sur les voies). Mesuré au
     palier Moyen : Bellecour 639 → 643 draw calls, triangles inchangés (les
     rails passent par tiles.js ; en `noTile` ils coûtaient 0,35 M partout).
-    Limites : voies posées au sol (Perrache et la Part-Dieu sont en
-    réalité sur viaduc / remblai), quais sans marquise. TRAM : les quads de
+    VOIES SURÉLEVÉES (11/12/2026) : autour de chaque way ferroviaire
+    `b` (franchissement), la voie monte à `RAIL_H` 6,5 m, tenue à plat sur
+    `FLAT` 230 m puis rampe de ~2 % sur `RAMP` 320 m — champ de distance
+    aux ponts (transformée en chanfrein, mailles de 10 m) → `elevAt` /
+    `ctx.railElevAt`, `thR` = sol + surélévation pour `railProfile`, quais,
+    mâts (sur le remblai, à 2,3 m de l'axe) et trains. Sur une rue :
+    VIADUC (tablier de 1,3 m, la rue passe dessous) ; ailleurs REMBLAI à
+    murs de pierre de taille (`stoneTexture`, uv en mètres) jusqu'au sol,
+    colliders `seg` un tronçon sur 4. `chainTracks` (tram.js) prolonge
+    aussi les chaînes par leur DÉBUT (une chaîne commencée au milieu d'une
+    ligne n'en couvrait que la moitié, selon l'ordre des ways). Mâts :
+    écartés si une AUTRE way passe à moins de 2,3 m. Limites : quais sans
+    marquise, murs intérieurs visibles entre voies parallèles écartées. TRAM : les quads de
     `buildTram` regardaient le SOL (plateforme, ornières, rails invisibles
     d'en haut) — sens corrigé, plateforme en double face (flancs du tablier).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise

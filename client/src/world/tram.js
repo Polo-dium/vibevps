@@ -91,6 +91,11 @@ export function chainTracks(ways) {
     if (used[i]) continue;
     used[i] = true;
     let c = segs[i].slice();
+    // on prolonge par la fin, puis par le DÉBUT (11/12/2026 : une chaîne
+    // commencée au milieu d'une ligne n'en couvrait que la moitié, selon
+    // l'ordre des ways dans le fichier OSM)
+    for (let pass = 0; pass < 2; pass++) {
+    if (pass === 1) c.reverse();
     for (let grow = true; grow;) {
       grow = false;
       const end = c[c.length - 1], d0 = dir(c[c.length - 2], end);
@@ -107,6 +112,7 @@ export function chainTracks(ways) {
         c = c.concat(s.slice(1));
         grow = true;
       }
+    }
     }
     chains.push(c);
   }
