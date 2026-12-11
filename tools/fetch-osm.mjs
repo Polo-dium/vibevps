@@ -46,6 +46,13 @@ const QUERY = `
   way["waterway"="riverbank"](${BBOX});
   relation["natural"="water"](${BBOX});
   relation["waterway"="riverbank"](${BBOX});
+  way["leisure"~"^(park|garden|pitch|playground|recreation_ground|dog_park)$"](${BBOX});
+  relation["leisure"~"^(park|garden|pitch|recreation_ground)$"](${BBOX});
+  way["landuse"~"^(grass|recreation_ground|meadow|forest|cemetery|village_green|allotments|flowerbed)$"](${BBOX});
+  relation["landuse"~"^(grass|recreation_ground|meadow|forest|cemetery)$"](${BBOX});
+  way["natural"~"^(wood|scrub|grassland)$"](${BBOX});
+  relation["natural"~"^(wood|scrub|grassland)$"](${BBOX});
+  way["highway"~"^(footway|path|cycleway)$"](${BBOX});
 );
 out body;
 >;
@@ -94,6 +101,26 @@ function buildingHeight(tags, id) {
   }
   // Haussmannien par défaut, varié de façon déterministe
   return (15 + (hashCode(id) % 9)) * H_SCALE;
+}
+
+// CLASSE D'UN BÂTIMENT (champ facultatif `k`, 11/12/2026) : le client
+// habille en immeuble moderne (toit-terrasse gris, façade de verre et de
+// panneaux) ce qui n'est pas un immeuble ancien — sinon le centre commercial
+// de la Part-Dieu sortait en toit de tuiles et façades haussmanniennes.
+// 'c' commerce / bureaux / industrie / gare ; 'e' équipement (école,
+// université, hôpital, gymnase…). `y` = année de construction si connue,
+// `rf` = 1 si toit plat déclaré (roof:shape=flat).
+const BUILD_C = /^(commercial|retail|office|industrial|warehouse|supermarket|train_station|transportation|parking|hangar|service|depot|manufacture)$/;
+const BUILD_E = /^(university|school|college|kindergarten|hospital|public|civic|government|sports_hall|stadium|sports_centre|fire_station|grandstand)$/;
+function buildingMeta(tags, b) {
+  if (!tags) return b;
+  const t = tags.building;
+  if (BUILD_C.test(t) || tags.shop === 'mall' || tags.amenity === 'parking') b.k = 'c';
+  else if (BUILD_E.test(t) || /^(school|university|college|hospital)$/.test(tags.amenity ?? '')) b.k = 'e';
+  const yr = String(tags.start_date ?? tags['construction_date'] ?? '').match(/(1[5-9]|20)\d\d/);
+  if (yr) b.y = parseInt(yr[0], 10);
+  if (tags['roof:shape'] === 'flat') b.rf = 1;
+  return b;
 }
 
 function roadWidth(tags) {
@@ -480,7 +507,7 @@ for (const el of data.elements) {
     // de bâtiments sur toute la carte (la bande couvre tout le méandre). Le
     // client écarte lui-même, précisément, ceux qui tombent sur l'eau réelle.
     const h = r1(buildingHeight(el.tags, el.id));
-    buildings.push({ h, p: pts.flat() });
+    buildings.push(buildingMeta(el.tags, { h, p: pts.flat() }));
     for (const [x, z] of pts) bound = Math.max(bound, Math.abs(x), Math.abs(z));
     if (!crayonPoi && el.tags?.name && CRAYON_NAME_RE.test(el.tags.name)) {
       const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
@@ -548,7 +575,7 @@ for (const el of data.elements) {
       const area = Math.abs(polyArea(outer));
       if (area < 8) continue;
       const holes = inners.filter((h) => pointInPoly(h[0], outer) && Math.abs(polyArea(h)) > 4);
-      const b = { h: r1(buildingHeight(el.tags, el.id)), p: outer.flat() };
+      const b = buildingMeta(el.tags, { h: r1(buildingHeight(el.tags, el.id)), p: outer.flat() });
       if (holes.length) b.holes = holes.map((h) => h.flat());
       buildings.push(b);
       for (const [x, z] of outer) bound = Math.max(bound, Math.abs(x), Math.abs(z));
@@ -556,6 +583,96 @@ for (const el of data.elements) {
     }
   }
   console.log(`  ${nRel} bâtiment(s) issus de relations (cours intérieures comprises).`);
+}
+
+// ESPACES VERTS (11/12/2026) : parcs, jardins, pelouses, bois, terrains de
+// sport, cimetières, jardins ouvriers. Sans eux, le parc de la Tête d'Or, les
+// berges du Rhône ou la Confluence sortaient en grands aplats de béton.
+// greens = [{ k, p }] — k : 'g' pelouse/parc, 'w' bois, 'p' terrain de sport
+// (s : 'herbe' | 'sable' | 'dur'), 'c' cimetière, 'a' jardins ouvriers,
+// 'j' aire de jeux. paths = allées des parcs [{ w, p }] (sentiers et pistes
+// cyclables dont la moitié au moins des points est dans un espace vert).
+const greens = [];
+const paths = [];
+{
+  const greenKind = (t) => {
+    if (!t) return null;
+    if (t.leisure === 'pitch') return 'p';
+    if (t.leisure === 'playground') return 'j';
+    if (t.landuse === 'forest' || t.natural === 'wood' || t.natural === 'scrub') return 'w';
+    if (t.landuse === 'cemetery') return 'c';
+    if (t.landuse === 'allotments') return 'a';
+    if (/^(park|garden|recreation_ground|dog_park)$/.test(t.leisure ?? '') ||
+        /^(grass|recreation_ground|meadow|village_green|flowerbed)$/.test(t.landuse ?? '') ||
+        t.natural === 'grassland') return 'g';
+    return null;
+  };
+  const pitchSurface = (t) => {
+    const s = t.surface ?? '';
+    if (/grass|turf/.test(s)) return 'herbe';
+    if (/sand|clay|gravel|dirt|fine_gravel|compacted/.test(s)) return 'sable';
+    if (s) return 'dur';
+    return /soccer|rugby|football/.test(t.sport ?? '') ? 'herbe' : /tennis|boules|petanque/.test(t.sport ?? '') ? 'sable' : 'dur';
+  };
+  const wayById = new Map();
+  for (const el of data.elements) if (el.type === 'way' && el.nodes) wayById.set(el.id, el);
+  const pushGreen = (k, t, pts) => {
+    if (pts.length < 3) return;
+    let poly = clipPolyToBox(pts, CLIP);
+    if (poly.length < 3) return;
+    poly = simplifyPoly(poly, 1.2);
+    if (poly.length < 3 || Math.abs(polyArea(poly)) < 30) return; // ~120 m² réels
+    const g = { k, p: poly.map(([x, z]) => [r1(x), r1(z)]).flat() };
+    if (k === 'p') g.s = pitchSurface(t);
+    greens.push(g);
+  };
+  for (const el of data.elements) {
+    if (el.type !== 'way' || !el.nodes || el.tags?.building) continue;
+    const k = greenKind(el.tags);
+    if (!k || el.nodes[0] !== el.nodes[el.nodes.length - 1]) continue;
+    pushGreen(k, el.tags, ringToPts(el.nodes));
+  }
+  for (const el of data.elements) {
+    if (el.type !== 'relation' || !el.members) continue;
+    const k = greenKind(el.tags);
+    if (!k) continue;
+    const outer = el.members.filter((m) => m.type === 'way' && (m.role === 'outer' || m.role === '') && wayById.has(m.ref))
+      .map((m) => wayById.get(m.ref).nodes);
+    for (const ring of assembleRings(outer)) pushGreen(k, el.tags, ringToPts(ring));
+  }
+  // Allées : index des espaces verts par cellules de 50 m
+  const CELL = 50, grid = new Map();
+  greens.forEach((g, gi) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < g.p.length; i += 2) {
+      x0 = Math.min(x0, g.p[i]); x1 = Math.max(x1, g.p[i]);
+      z0 = Math.min(z0, g.p[i + 1]); z1 = Math.max(z1, g.p[i + 1]);
+    }
+    g._poly = []; for (let i = 0; i < g.p.length; i += 2) g._poly.push([g.p[i], g.p[i + 1]]);
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
+      for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+        const key = cx + ',' + cz;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(gi);
+      }
+    }
+  });
+  const inGreen = (x, z) => (grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) ?? [])
+    .some((gi) => greens[gi].k !== 'p' && pointInPoly([x, z], greens[gi]._poly));
+  for (const el of data.elements) {
+    const t = el.tags;
+    if (el.type !== 'way' || !el.nodes || !t || !/^(footway|path|cycleway)$/.test(t.highway ?? '')) continue;
+    if ((t.bridge && t.bridge !== 'no') || (t.tunnel && t.tunnel !== 'no') || /sidewalk|crossing/.test(t.footway ?? '')) continue;
+    const pts = ringToPts(el.nodes);
+    if (pts.length < 2) continue;
+    let n = 0;
+    for (const q of pts) if (inGreen(q[0], q[1])) n++;
+    if (n * 2 < pts.length) continue;
+    const w = t.highway === 'cycleway' ? 1.2 : t.highway === 'path' ? 0.8 : 1.1; // largeur : 2,4 / 1,6 / 2,2 m réels (échelle 0,5)
+    paths.push({ w, p: simplifyPoly(pts, 0.8).flat() });
+  }
+  for (const g of greens) delete g._poly;
+  console.log(`  ${greens.length} espace(s) vert(s), ${paths.length} allée(s) de parc.`);
 }
 
 // Vrai relief (tuiles d'altitude Terrarium, voir tools/relief.mjs). En cas
@@ -591,6 +708,8 @@ const out = {
   trams,
   tramStops,
   busStops,
+  greens,
+  paths,
 };
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
