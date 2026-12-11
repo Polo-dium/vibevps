@@ -1310,6 +1310,11 @@ npm start          # serveur de prod (sert client/dist)
     teinte des tuiles. Superstructures de toit : écartées si le point tiré
     tombe hors d'une emprise en L (une cage d'escalier flottait au-dessus de
     la rue).
+    EMPRISE (11/12/2026) : BBOX de fetch-osm repoussée au nord (45,788) et à
+    l'est (4,862) — le parc de la Tête d'Or entre en entier (lac compris).
+    Origine inchangée (Bellecour) : positions et tags ne bougent pas ;
+    `bound` 3 112 → 3 470 m, 20 207 bâtiments, 5 Mo ; Bellecour au palier
+    Moyen 614 → 639 draw calls, rechargement ~33 s en headless.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`
