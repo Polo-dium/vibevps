@@ -31,6 +31,7 @@ import { createCyclistes } from './cyclistes.js';
 import { createTerraces } from './terraces.js';
 import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './squares.js';
 import { buildGreens } from './greens.js';
+import { MURS, buildMursPeints } from './mursPeints.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildFuniculaire } from './funicular.js';
@@ -926,6 +927,12 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         z: (45.7578 - 45.76716) * 111132 * sc,
       };
       MUR_PEINT.onFacade = true;
+      // Autres murs peints (Mur des Canuts…) : même choix de façade réelle
+      ctx.murTargets = MURS.map((m) => ({
+        id: m.id,
+        x: (m.lon - 4.8320) * 111320 * Math.cos((45.7578 * Math.PI) / 180) * sc,
+        z: (45.7578 - m.lat) * 111132 * sc,
+      }));
     }
     // Stand de tir SUR la place, au nord-est entre la statue et la pelouse
     // (x local 2→28 ; pelouse et parterres à partir de 34, rangées d'arbres
@@ -1124,6 +1131,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     : [full ? BELLE.minX + 10 : BELLE.maxX - 8, BELLE.maxZ - 10];
   buildJetpackPad(ctx, jpX, jpZ);
   buildMurPeint(ctx);
+  if (full) console.info('🖼️ Murs peints', JSON.stringify(buildMursPeints(ctx, makeRoadTest(data.roads ?? []))));
   buildGrandeRoue(ctx);
   buildFountain(ctx);
   buildStreetFurniture(ctx);
@@ -2448,6 +2456,14 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
         if (dist < 30 * K && (!ctx.fresqueWall || score > ctx.fresqueWall.score)) {
           ctx.fresqueWall = { x1, z1, x2, z2, len, yBase, h, score };
         }
+      }
+
+      for (const T of ctx.murTargets ?? []) {
+        if (ring !== pts || len < 10 * K || h < 8 * KH) continue;
+        const dist = Math.hypot((x1 + x2) / 2 - T.x, (z1 + z2) / 2 - T.z);
+        // candidats : le choix final (façade dégagée sur une rue) se fait
+        // dans buildMursPeints, quand toutes les façades sont connues
+        if (dist < 45 * K) ((ctx.murCands ??= {})[T.id] ??= []).push({ x1, z1, x2, z2, len, yBase, h, dist });
       }
 
       // Rez-de-chaussée actif sur une partie déterministe des façades : baie,

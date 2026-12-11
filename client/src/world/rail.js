@@ -391,7 +391,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   }
 
   // ------------------------------------------------ quais de gare
-  const quai = [];
+  const quai = [], roofs = [], posts = [];
   const stations = []; // centres des quais (arrêts des trains)
   for (const q of data.platforms ?? []) {
     if (q.l || q.p.length < 6) continue;
@@ -407,6 +407,42 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     g.deleteAttribute('uv');
     quai.push(g);
     stations.push([cx, cz]);
+    // MARQUISE (12/12/2026) : toit plat sur poteaux au-dessus des quais de
+    // plus de 40 m — axe principal par l'ACP des sommets, poteaux sur l'axe
+    let sxx = 0, szz = 0, sxz = 0;
+    for (const p of pts) { const dx = p.x - cx, dz = -p.y - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(ang), uz = Math.sin(ang);
+    let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (const p of pts) {
+      const dx = p.x - cx, dz = -p.y - cz, u = dx * ux + dz * uz, w = -dx * uz + dz * ux;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w);
+    }
+    if (u1 - u0 > 40 && w1 - w0 > 2.5) {
+      const r = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.2, bevelEnabled: false });
+      r.rotateX(-Math.PI / 2);
+      r.translate(0, y + 0.55 + 3.8, 0);
+      r.deleteAttribute('uv');
+      roofs.push(r);
+      const wm = (w0 + w1) / 2;
+      for (let u = u0 + 6; u < u1 - 4; u += 12) posts.push([cx + ux * u - uz * wm, y + 0.55, cz + uz * u + ux * wm]);
+    }
+  }
+  if (roofs.length) {
+    const rm = new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshLambertMaterial({ color: 0x6d7680, side: THREE.DoubleSide }));
+    rm.name = 'rail-marquises';
+    rm.castShadow = true;
+    rm.receiveShadow = true;
+    scene.add(rm);
+    const pg = new THREE.CylinderGeometry(0.11, 0.13, 3.8, 6);
+    pg.translate(0, 1.9, 0);
+    const pim = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0x3e4a57 }), posts.length);
+    const pm = new THREE.Matrix4();
+    posts.forEach(([x, y, z], i) => { pm.makeTranslation(x, y, z); pim.setMatrixAt(i, pm); });
+    pim.frustumCulled = false;
+    pim.name = 'rail-poteaux-quais';
+    scene.add(pim);
+    lodInstances(pim, { maxD: 350 });
+    for (const [x, y, z] of posts) ctx.colliders.push({ minX: x - 0.15, maxX: x + 0.15, minZ: z - 0.15, maxZ: z + 0.15, minY: y, maxY: y + 3.8 });
   }
   if (quai.length) {
     const mesh = new THREE.Mesh(mergeGeometries(quai), new THREE.MeshLambertMaterial({ color: 0xa9a49a }));
@@ -530,5 +566,5 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     }
   });
   ctx.railElevAt = elevAt;
-  return { voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
+  return { marquises: roofs.length, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
 }

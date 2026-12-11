@@ -1348,10 +1348,26 @@ npm start          # serveur de prod (sert client/dist)
     colliders `seg` un tronçon sur 4. `chainTracks` (tram.js) prolonge
     aussi les chaînes par leur DÉBUT (une chaîne commencée au milieu d'une
     ligne n'en couvrait que la moitié, selon l'ordre des ways). Mâts :
-    écartés si une AUTRE way passe à moins de 2,3 m. Limites : quais sans
-    marquise, murs intérieurs visibles entre voies parallèles écartées. TRAM : les quads de
+    écartés si une AUTRE way passe à moins de 2,3 m. MARQUISES (12/12/2026) : quai de plus de 40 m × 2,5 m → toit
+    extrudé à 3,8 m le long de son axe principal (ACP des sommets), poteaux
+    tous les 12 m (InstancedMesh, `lodInstances` 350 m, colliders) —
+    `rail-marquises` / `rail-poteaux-quais`. Limite : murs intérieurs
+    visibles entre voies parallèles écartées. Le nombre de lignes, de trains
+    et de mâts VARIE d'une exécution de l'action osm-data à l'autre (données
+    Overpass), pas du code : vérifié sur l'ancien fichier. TRAM : les quads de
     `buildTram` regardaient le SOL (plateforme, ornières, rails invisibles
     d'en haut) — sens corrigé, plateforme en double face (flancs du tablier).
+  - MURS PEINTS (12/12/2026) : `world/mursPeints.js` — MUR DES CANUTS
+    (bd des Canuts / rue Denfert-Rochereau, `MURS`) : trompe-l'œil INVENTÉ
+    (pas une copie de l'œuvre) peint dans un canvas 1024 × 768 à graine
+    fixe (rues des pentes en perspective, fenêtres de canuts, escalier
+    central, habitants), plan taggable + POI 🖼️. Candidats relevés dans
+    buildOsmBuildings (`ctx.murTargets` → `ctx.murCands`, façades ≥ 10 m ×
+    8 m à moins de 45·K m), choix final `pickWall` APRÈS le bâti : rayon le
+    long de la normale des DEUX côtés contre `ctx.wallFlat`, il faut une rue
+    à moins de 35 m et 16 m dégagés (le 1er choix donnait sur une cour de
+    18 m, invisible de la rue). Pour un nouveau mur : une entrée `MURS` + un
+    peintre dans `PAINTERS`. La Fresque des Lyonnais reste dans city.js.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`
