@@ -1410,6 +1410,21 @@ npm start          # serveur de prod (sert client/dist)
     matériau sous `cityPart`. Mesuré (banc maison, Bellecour) : ~445 → ~370
     draw calls, temps de soumission en baisse ; banc de la PR (vue à 850 m) :
     642 → 403. `tools/test-tile-batches.mjs` (node --test).
+    PR #29 (Codex) : groupes séparés par format de géométrie (`layout`),
+    un groupe que three refuse est abandonné seul (`try/catch`, rendu
+    individuel), tampons GPU libérés au changement de palier (lots en
+    quittant Moyen, sources en y revenant). BANC SUR TÉLÉPHONE
+    (`?banc=lots`, `bancLots.js`, chargé à la demande) : caméra fixe à
+    Bellecour, plein jour, définition / portée / palier figés
+    (`state.tournage`, la baisse automatique de palier l'écoute aussi),
+    préchauffage des deux modes puis 6 passages de 8 s A B B A A B, passage
+    rejoué si l'onglet perd le focus ; temps d'image médian / p95 / p99,
+    i/s, appels par image (`state.benchCalls` : renderer.info cumulé et lu
+    à chaque image), GPU, `WEBGL_multi_draw`, résolution ; bouton Copier,
+    rien n'est envoyé. Appareil sans l'extension ou ville construite hors
+    Moyen : message, pas de mesure. Sur rendu logiciel (llvmpipe) les lots
+    sont ~7 % PLUS LENTS (393 contre 660 appels) : seul un vrai téléphone
+    tranche.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

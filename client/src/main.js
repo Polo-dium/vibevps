@@ -1764,6 +1764,22 @@ async function boot() {
       figerDefinition: (k) => { state.tournage = k != null; if (k != null) { renderScale = k; applyRenderScale(); } },
     }));
   }
+  // BANC DES LOTS (?banc=lots) : lots du palier Moyen activés / désactivés
+  // en alternance sur l'appareil, temps d'image médian / p95 / p99 (bancLots.js)
+  if (new URLSearchParams(location.search).get('banc') === 'lots') {
+    import('./bancLots.js').then((m) => m.startBancLots({
+      controls, camera, renderer, quality, freezer, ctx, scene, gpuName: (() => {
+        try {
+          const gl = renderer.getContext();
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).replace(/^ANGLE \(|\)$/g, '').slice(0, 60);
+        } catch { return '?'; }
+      })(),
+      // définition, portée de vue et palier figés pendant la mesure
+      figer: (on) => { state.tournage = on; },
+      countCalls: (on) => { state.benchCalls = on; },
+    }));
+  }
   // Entrée PERMANENTE de l'arène : un portail doré au pied de Louis XIV
   // (la zone du Roi de la colline n'y mène qu'un tour sur trois)
   {
@@ -2621,7 +2637,7 @@ async function boot() {
   function loop() {
     requestAnimationFrame(loop);
     const frameStart = performance.now();
-    renderer.info.autoReset = !ui.diagOn;
+    renderer.info.autoReset = !ui.diagOn && !state.benchCalls;
     if (ui.diagOn) renderer.info.reset();
     const dt = Math.min(clock.getDelta(), 0.05);
 
@@ -2811,7 +2827,7 @@ async function boot() {
       // au bon palier (matériaux et décor allégés compris).
       if (!document.hidden && performance.now() > 25000 && fpsValue < 26) slowTicks += 1;
       else slowTicks = Math.max(0, slowTicks - 2);
-      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual) {
+      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage) {
         slowTicks = 0;
         quality.set(quality.lower());
         ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`);
