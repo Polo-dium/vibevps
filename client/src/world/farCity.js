@@ -113,8 +113,11 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     if (part === 0) restore.push(revealTiles?.((m) => m.userData.tileOf === ctx.terrainMesh));
     const tilesSet = ctx.buildingTileMeshes;
     const hidden = [];
-    // imposteurs complets des bois (cityReal.js buildGreenery) : 1er passage
-    const extras = part === 0 ? (ctx.farCityExtras ?? []) : [];
+    // Premier passage : bois et repères masqués par la distance. Seuls les
+    // groupes initialement invisibles sont à masquer de nouveau après capture.
+    const extras = part === 0
+      ? [...(ctx.farCityExtras ?? []), ...(ctx.groupesConfluence ?? []).filter(g => !g.visible)]
+      : [];
     for (const o of extras) o.visible = true;
     for (const o of scene.children) {
       if (!o.visible || extras.includes(o)) continue;

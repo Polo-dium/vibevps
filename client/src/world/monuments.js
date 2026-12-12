@@ -435,7 +435,7 @@ export class Kit {
 
 // ----------------------------------------------------------- empreintes
 
-function insideRing(p, x, z) {
+export function insideRing(p, x, z) {
   let c = false;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
     const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];

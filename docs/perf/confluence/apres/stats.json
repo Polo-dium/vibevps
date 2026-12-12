@@ -1,0 +1,130 @@
+{
+ "barre-jour": {
+  "calls": 179,
+  "tris": 899247,
+  "monuments": 6,
+  "trianglesMonuments": 34224,
+  "y": 7,
+  "view": 850
+ },
+ "pasteur-jour": {
+  "calls": 192,
+  "tris": 999848,
+  "monuments": 3,
+  "trianglesMonuments": 11604,
+  "y": 11,
+  "view": 850
+ },
+ "orange-jour": {
+  "calls": 202,
+  "tris": 1065544,
+  "monuments": 9,
+  "trianglesMonuments": 35286,
+  "y": 5,
+  "view": 850
+ },
+ "vert-jour": {
+  "calls": 163,
+  "tris": 927772,
+  "monuments": 7,
+  "trianglesMonuments": 35124,
+  "y": 5,
+  "view": 850
+ },
+ "darse-jour": {
+  "calls": 159,
+  "tris": 1040415,
+  "monuments": 4,
+  "trianglesMonuments": 12192,
+  "y": 9,
+  "view": 850
+ },
+ "bellecour-jour": {
+  "calls": 365,
+  "tris": 1560701,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 0.05,
+  "view": 850
+ },
+ "tetedor-jour": {
+  "calls": 115,
+  "tris": 877468,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 0.05,
+  "view": 850
+ },
+ "partdieu-jour": {
+  "calls": 161,
+  "tris": 1149673,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 0.05,
+  "view": 850
+ },
+ "barre-nuit": {
+  "calls": 135,
+  "tris": 716987,
+  "monuments": 5,
+  "trianglesMonuments": 23364,
+  "y": 7,
+  "view": 850
+ },
+ "pasteur-nuit": {
+  "calls": 151,
+  "tris": 771991,
+  "monuments": 3,
+  "trianglesMonuments": 11604,
+  "y": 11,
+  "view": 850
+ },
+ "orange-nuit": {
+  "calls": 173,
+  "tris": 879666,
+  "monuments": 7,
+  "trianglesMonuments": 29325,
+  "y": 5,
+  "view": 850
+ },
+ "vert-nuit": {
+  "calls": 151,
+  "tris": 773260,
+  "monuments": 5,
+  "trianglesMonuments": 23364,
+  "y": 5,
+  "view": 850
+ },
+ "darse-nuit": {
+  "calls": 113,
+  "tris": 825728,
+  "monuments": 4,
+  "trianglesMonuments": 12192,
+  "y": 9,
+  "view": 850
+ },
+ "bellecour-nuit": {
+  "calls": 349,
+  "tris": 1169404,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 0.05,
+  "view": 850
+ },
+ "tetedor-nuit": {
+  "calls": 90,
+  "tris": 638401,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 0.05,
+  "view": 850
+ },
+ "partdieu-nuit": {
+  "calls": 105,
+  "tris": 875029,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 0.05,
+  "view": 850
+ }
+}

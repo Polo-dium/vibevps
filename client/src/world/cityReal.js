@@ -32,6 +32,7 @@ import { createTerraces } from './terraces.js';
 import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './squares.js';
 import { buildGreens } from './greens.js';
 import { MURS, buildMursPeints } from './mursPeints.js';
+import { marquerConfluence, batirConfluence } from './confluence.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildFuniculaire } from './funicular.js';
@@ -812,7 +813,9 @@ export function buildRealCity(ctx, data) {
     zTip: zConf + Math.min(130 * K, (east.minX - west.maxX) * 0.7),
     zEnd: bound + 120 * K,
   };
-  // Le musée réel se trouve juste au nord de la pointe, entre les deux rives.
+  // Conserver l'ancienne réserve et ses exclusions AVANT les rand() :
+  // la déplacer décalerait le décor partagé. Le musée OSM suit désormais
+  // son emprise réelle, ces coordonnées ne servent qu'au modèle de secours.
   const museumZ = zConf - 58 * K;
   const museumWest = riverCx(west, museumZ) + riverHalf(west);
   const museumEast = riverCx(east, museumZ) - riverHalf(east);
@@ -962,8 +965,6 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // (avenue Adolphe-Max) : il arrivait jusqu'à la place Saint-Jean et
     // rasait les maisons de la rue Saint-Jean devant la cathédrale
     const PARC = { minX: basX + 40 * K, maxX: -228 * K, minZ: -292 * K, maxZ: -142 * K };
-    // On remplace l'empreinte OSM générique du musée par le grand modèle en
-    // verre : sa zone doit être réservée avant la construction des bâtiments.
     // gare basse de la ficelle (hors du parc depuis le 11/12/2026) : réservée
     const GARE = { minX: -222 * K - 16, maxX: -222 * K + 14, minZ: -150 * K - 14, maxZ: -150 * K + 14 };
     EXTRA_RECTS = [ESPL, PARC, MUSEUM_RECT, GARE];
@@ -1095,6 +1096,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // monuments des places cartographiés en bâtiments (Carnot) : squares.js
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
+  const confluence = full ? marquerConfluence(data) : null;
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
@@ -1119,7 +1121,10 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   }
   if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
   buildGreenery(ctx, data, rand, full);
-  if (full) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
+  if (full) {
+    batirConfluence(ctx, data, confluence, WATER_Y);
+    if (!confluence.has('musee')) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
+  }
 
   // Lieux de gameplay (zones déjà déblayées des bâtiments OSM)
   const BELLE = BELLE_RECT ?? BELLECOUR;
@@ -2372,7 +2377,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     }
     // Monument bâti à part (world/monuments.js) : sauté APRÈS les rand() de
     // teinte, la séquence des immeubles suivants reste identique
-    if (b.monument) continue;
+    if (b.monument && !b.confluence) continue;
     // Lames absurdes : murs, auvents ou abris tagués « building » dans OSM —
     // moins de 1,6 m de large (3 m réels), ou moins de 3 m posés sur une
     // rue. Ils sortaient en tours aveugles d'un mètre plantées sur la
@@ -2380,6 +2385,18 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     {
       const w = footprintMinWidth(pts);
       if (w < 1.6 * K || (w < 3 * K && onRoadAt(cx, cz))) continue;
+    }
+    // Les immeubles remplacés sur les quais consommaient aussi les
+    // tirages des édicules de toit. Les faire ici pour les deux chemins.
+    const foot = (maxX - minX) * (maxZ - minZ);
+    const prop = foot > 55 * K2 && rand() < 0.75;
+    const px = prop ? cx + (rand() - 0.5) * (maxX - minX) * 0.4 : 0;
+    const pz = prop ? cz + (rand() - 0.5) * (maxZ - minZ) * 0.4 : 0;
+    const red = prop && rand() < 0.35;
+    if (b.confluence) {
+      // Même exclusion pour les arbres avant le tirage de leur taille.
+      (ctx.emprisesConfluence ??= []).push({ minX, maxX, minZ, maxZ });
+      continue;
     }
     // Moderne : teintes choisies par hachage (aucun rand() consommé)
     const modern = !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
@@ -2635,12 +2652,8 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     }
 
     // Superstructures : cheminées / édicules d'ascenseur sur les grands toits
-    const foot = (maxX - minX) * (maxZ - minZ);
-    if (foot > 55 * K2 && rand() < 0.75) {
+    if (prop) {
       const s = Math.min(3.2, 1.1 + foot / 500);
-      const px = cx + (rand() - 0.5) * (maxX - minX) * 0.4;
-      const pz = cz + (rand() - 0.5) * (maxZ - minZ) * 0.4;
-      const red = rand() < 0.35;
       // emprise en L ou en U : le point tiré peut tomber HORS du toit — la
       // cage d'escalier flottait au-dessus de la rue (Part-Dieu, 11/12/2026)
       let inside = false;
@@ -3470,7 +3483,8 @@ function buildGreenery(ctx, data, rand, full = false) {
     for (const b of near) {
       if (x > b.minX - 1 && x < b.maxX + 1 && z > b.minZ - 1 && z < b.maxZ + 1) { hit = true; break; }
     }
-    if (hit) continue;
+    if (hit || ctx.emprisesConfluence?.some(b =>
+      x > b.minX - 1 && x < b.maxX + 1 && z > b.minZ - 1 && z < b.maxZ + 1)) continue;
     const sc = 0.85 + rand() * 0.5;
     if (!onRoad(x, z)) valid.push([x, z, sc, Math.max(0, ty)]);
   }
