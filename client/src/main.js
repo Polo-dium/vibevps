@@ -1766,7 +1766,7 @@ async function boot() {
   }
   // BANC DES LOTS (?banc=lots) : lots du palier Moyen activés / désactivés
   // en alternance sur l'appareil, temps d'image médian / p95 / p99 (bancLots.js)
-  if (new URLSearchParams(location.search).get('banc') === 'lots') {
+  if (/^lots/.test(new URLSearchParams(location.search).get('banc') ?? '')) { // tolère « lots. » (ponctuation collée au lien)
     import('./bancLots.js').then((m) => m.startBancLots({
       controls, camera, renderer, quality, freezer, ctx, scene, gpuName: (() => {
         try {
