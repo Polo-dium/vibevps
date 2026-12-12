@@ -546,6 +546,12 @@ export function createTouchControls({
         action: '',
       },
       {
+        id: 'carte-gone', emoji: '🎴', title: 'Carte dédicacée de Guignol',
+        found: state.inventory.includes('carte-gone'), active: false,
+        hint: 'Monsieur Gaspard, le bouquiniste, a une drôle d’histoire de cartes postales',
+        action: '',
+      },
+      {
         id: 'brevet-avion', emoji: '🛩️', title: 'Brevet de pilote',
         found: state.inventory.includes('brevet-avion'), active: false,
         hint: 'Décolle un avion à hélice (il ouvre le Mirage)',

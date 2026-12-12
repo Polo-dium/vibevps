@@ -5,6 +5,7 @@ import { aiAvailable, anthropic } from './ai.js';
 import { registerLine, ttsFile } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
+import { goneContext } from './quests.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
 const DODGE = [
@@ -175,7 +176,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const mission = m && m.npc === npc
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${scene.lang === 'en' ? EN_RULE : ''}`;
+  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${scene.lang === 'en' ? EN_RULE : ''}`;
 
   let res;
   try {

@@ -89,8 +89,28 @@ function canutsTexture() {
             g.moveTo(X(ua), Y(ua, v0)); g.lineTo(X(ub), Y(ub, v0)); g.lineTo(X(ub), Y(ub, v1)); g.lineTo(X(ua), Y(ua, v1));
             g.fill();
           }
+          // LE GONE (quête « Le Gone de trop ») : le même qu'à la Fresque des
+          // Lyonnais — maillot vert à col rouge, cheveux roux, ballon —, à
+          // une fenêtre fixe de l'immeuble de devant, côté gauche
+          const theGone = side < 0 && b === 0 && f === 2 && c === 0;
+          if (theGone) {
+            const cx = X((u0 + u1) / 2), cy = Y((u0 + u1) / 2, v1);
+            const s = Math.abs(X(u1) - X(u0)) * 0.34;
+            g.fillStyle = '#2f6e4f';
+            g.fillRect(cx - s * 0.62, cy - s * 1.35, s * 1.24, s * 1.35);
+            g.fillStyle = '#c0392b';
+            g.fillRect(cx - s * 0.62, cy - s * 1.35, s * 1.24, s * 0.18);
+            g.fillStyle = '#e9c3a0';
+            g.beginPath(); g.arc(cx, cy - s * 1.72, s * 0.44, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#c48a3a';
+            g.beginPath(); g.ellipse(cx, cy - s * 1.98, s * 0.46, s * 0.22, 0, Math.PI, 0); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.arc(cx + s * 0.95, cy - s * 0.45, s * 0.36, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#2b5fa8';
+            g.beginPath(); g.arc(cx + s * 0.95, cy - s * 0.45, s * 0.14, 0, Math.PI * 2); g.fill();
+          }
           // un habitant à la fenêtre une fois sur quatre
-          if (f < floors - 1 && rnd() < 0.27) {
+          if (f < floors - 1 && rnd() < 0.27 && !theGone) {
             const cx = X((u0 + u1) / 2), cy = Y((u0 + u1) / 2, v1);
             const s = Math.abs(X(u1) - X(u0)) * 0.32;
             g.fillStyle = ['#c0392b', '#2c6e8f', '#e0b23a', '#6b4f8a', '#3e7d4f'][Math.floor(rnd() * 5)];

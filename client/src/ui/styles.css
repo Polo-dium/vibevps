@@ -1360,6 +1360,10 @@ html, body {
 #talk .talk-line.npc { background: rgba(255, 255, 255, 0.07); align-self: flex-start; }
 #talk .talk-line.me { background: rgba(0, 255, 213, 0.16); align-self: flex-end; }
 #talk .talk-line.sys { color: #ffb86b; font-size: 13px; align-self: center; }
+#talk .talk-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 6px 10px 2px; }
+#talk .talk-acts.hidden { display: none; }
+#talk .talk-acts button { background: rgba(255, 211, 77, 0.16); border: 1px solid rgba(255, 211, 77, 0.6); color: #ffe9a8; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
+#talk .talk-acts button:disabled { opacity: 0.5; }
 #talk .talk-line.wait { opacity: 0.6; animation: talkPulse 1s infinite alternate; }
 @keyframes talkPulse { to { opacity: 0.25; } }
 #talk .talk-form { display: flex; gap: 6px; padding: 8px 10px 10px; }

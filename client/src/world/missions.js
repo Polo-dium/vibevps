@@ -333,7 +333,7 @@ export function createTalkers(ctx) {
         n.h.armR.rotation.x = -Math.max(0, Math.sin(n.phase * 1.7)) * g;
         n.h.armL.rotation.x = -Math.max(0, Math.sin(n.phase * 1.3 + 1)) * g * 0.6;
       }
-      const icon = m && m.mission.npc === n.T.id ? (m.stage === 'back' ? '❗' : '⏳') : '💬';
+      const icon = m && m.mission.npc === n.T.id ? (m.stage === 'back' ? '❗' : '⏳') : (ctx.goneQuest?.icon(n.T.id) ?? '💬');
       if (icon !== n.icon) { n.icon = icon; setLabel(n.bubble, icon); }
       if (m?.stage === 'back' && m.mission.npc === n.T.id && !m.npcPos) {
         m.npcPos = { x: n.spot.x, z: n.spot.z };

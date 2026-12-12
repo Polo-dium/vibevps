@@ -14,6 +14,7 @@ import { buildBannerPlane, buildAirport } from './world/aviation.js';
 import { createMusicSource, TRACKS, gainForDistance } from './music.js';
 import { createPoiMap } from './ui/map.js';
 import { createMissions, createTalkers } from './world/missions.js';
+import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
@@ -1490,6 +1491,9 @@ async function boot() {
     ui, audio,
     onXp: (xp) => { ui.setXp(xp); progress.refresh(); },
   });
+  // Quête « Le Gone de trop » (bouquiniste → deux murs peints → Guignol →
+  // Café des Gones), étapes validées par le serveur
+  createGoneQuest(ctx, { onXp: (xp) => { ui.setXp(xp); progress.refresh(); } });
 
   // Rendez-vous posés sur la carte, vus par tous les joueurs
   const rdv = createRdv(ctx, { send: (m) => net.send(m), notify: ui.toast, myName: () => state.auth?.name });

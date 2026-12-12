@@ -1375,6 +1375,41 @@ npm start          # serveur de prod (sert client/dist)
     Saint-Ex et le Petit Prince, Ampère, Jacquard, la Mère Brazier…, pas de
     portraits), nom en cartouche sous le balcon, boutiques peintes au
     rez-de-chaussée ; plus d'enseigne « MUR DES LYONNAIS » plaquée dessus.
+  - QUÊTES À ÉTAPES (12/12/2026, ticket #27) : `server/src/quests.js` —
+    table générique `quests` (player_id, quest, step, flags, choice,
+    ready_at), chaque passage d'étape par UPDATE conditionnel (… AND step =
+    n : pas de saut ni de récompense en double, même en requêtes
+    simultanées), `GET /api/quests`, `POST /api/quests/gone { action }`.
+    « LE GONE DE TROP » : cards (Monsieur Gaspard, bouquiniste) → half
+    fresque|canuts (comparer la carte devant chaque mur, drapeaux 1|2) →
+    choose secret|parle (Guignol, +40 XP, `ready_at` = + GONE_DELAY_MIN,
+    120 par défaut) → finish (Mère Fanchon au Café des Gones, +80 XP, secret
+    → objet `carte-gone`, objet de quête REFUSÉ par /me/inventory).
+    `goneContext(player, npc)` ajoute à la consigne de l'IA SEULEMENT ce que
+    le PNJ sait à l'étape en cours. Client `world/goneQuest.js` : répliques
+    FIXES FR/EN (2 variantes, jamais la même d'affilée — les répliques des
+    PNJ ne passent pas par i18n.js), boutons de choix dans le panneau de
+    dialogue (`.talk-acts`, talk.js `showBeat`), panneau ouvert même sans IA
+    ou pour les moins de 16 ans quand `goneQuest.has(npc)` (saisie masquée),
+    repères 🃏 sur la carte, bulle ❗/❔ au-dessus de Guignol. Le gone est
+    peint à une fenêtre fixe du Mur des Canuts (`theGone`, mursPeints.js) et
+    fait partie des 14 figures de la Fresque. Banc : le harnais fige
+    `Date.now()` → recharger l'état (`goneQuest.load()`) après le délai.
+  - REGROUPEMENT DU RENDU AU PALIER MOYEN (12/12/2026, PR #28 de Codex,
+    relue) : `render/tileBatches.js` `batchCityTiles` — un `BatchedMesh` par
+    parent / matériau / ordre / ombres pour les tuiles de ville
+    (`userData.cityTile`, `tileOf`) et le petit mobilier `userData.cityPart`
+    (bancs, Vélo'v, rayons et cabines de la grande roue, jets des fontaines
+    — matrice recopiée à chaque rendu pour `'jet'`) ; les originaux restent
+    dans la scène (collisions, raycasts, tags) et sont masqués le temps de
+    `scene.onBeforeRender` → `onAfterRender` (visibilité lue à chaque rendu,
+    farCity compris). Seulement si la ville est construite en Moyen avec
+    `WEBGL_multi_draw` ; hors Moyen, dans l'arène ou `ctx.noBatches` : rendu
+    d'origine. Un groupe dont les géométries n'ont pas les mêmes attributs
+    ferait planter `addGeometry` : garder des géométries homogènes par
+    matériau sous `cityPart`. Mesuré (banc maison, Bellecour) : ~445 → ~370
+    draw calls, temps de soumission en baisse ; banc de la PR (vue à 850 m) :
+    642 → 403. `tools/test-tile-batches.mjs` (node --test).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

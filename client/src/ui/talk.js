@@ -37,6 +37,7 @@ export function createTalk(ctx) {
   el.innerHTML = `
     <div class="talk-head"><span class="talk-who"></span><span class="talk-ai" title="Les réponses de ce personnage sont générées par une IA (Claude, d’Anthropic). ⚑ sous une réplique pour la signaler.">🤖 IA</span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
     <div class="talk-log"></div>
+    <div class="talk-acts hidden"></div>
     <div class="talk-gate hidden">
       <p>🤖 Ce personnage te répond grâce à une <b>intelligence artificielle</b> (Claude, d’Anthropic) : ce n’est pas un humain, et il peut se tromper.</p>
       <p>Les dialogues IA sont réservés aux <b>16 ans et plus</b>. Sinon, il te répondra avec ses phrases toutes faites.</p>
@@ -54,6 +55,7 @@ export function createTalk(ctx) {
   const input = form.querySelector('input');
   const mic = form.querySelector('.talk-mic');
   const questBtn = el.querySelector('.talk-quest');
+  const acts = el.querySelector('.talk-acts');
 
   let npc = null, busy = false, source = null;
   const gate = el.querySelector('.talk-gate');
@@ -338,16 +340,53 @@ export function createTalk(ctx) {
     }
   }
 
+  // Étapes de quête à répliques fixes (world/goneQuest.js) : répliques du PNJ
+  // + boutons de choix, jouables sans IA
+  function showBeat(cur, b) {
+    acts.innerHTML = '';
+    for (const l of b.lines ?? []) line('npc', l);
+    acts.classList.toggle('hidden', !b.acts?.length);
+    for (const a of b.acts ?? []) {
+      const btn = document.createElement('button');
+      btn.textContent = a.label;
+      btn.onclick = async () => {
+        if (busy || npc !== cur) return;
+        busy = true;
+        acts.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        try {
+          const out = await a.run();
+          if (npc !== cur) return;
+          acts.innerHTML = '';
+          acts.classList.add('hidden');
+          for (const l of out ?? []) {
+            if (typeof l === 'string') { line('npc', l); sayAloud(l); } else line('sys', l.sys);
+          }
+        } catch (err) {
+          if (npc === cur) { line('sys', err.message); acts.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+        } finally {
+          busy = false;
+        }
+      };
+      acts.appendChild(btn);
+    }
+  }
+
   function open(id, opts) {
     npc = { id, ...opts };
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     log.innerHTML = '';
     ctx.missions?.noteNpc(id);
     const back = ctx.missions?.handIn(id);
+    const beat = !back && ctx.goneQuest?.beat(id);
+    acts.innerHTML = '';
+    acts.classList.add('hidden');
     if (back) giveBack(npc, back);
+    else if (beat) showBeat(npc, beat);
     else if (opts.greet) line('npc', opts.greet);
     questState();
     showGate(available && !state.age16);
+    // sans IA (ou moins de 16 ans), le panneau ne sert qu'à la quête : pas de saisie
+    if (!available || (ageNo && !state.age16)) { form.classList.add('hidden'); gate.classList.add('hidden'); }
     el.classList.remove('hidden');
     state.overlayOpen = true;
     document.exitPointerLock?.();
@@ -418,11 +457,13 @@ export function createTalk(ctx) {
   // ctx.talkTo('patron', { title, emoji, greet, fallback }) → true si ouvert
   ctx.talkTo = (id, opts) => {
     if (!state.auth || state.overlayOpen) return false;
-    // sans IA, le panneau ne s'ouvre que pour rendre une mission
+    // sans IA, le panneau ne s'ouvre que pour rendre une mission ou jouer
+    // une étape de quête à répliques fixes
     const m = ctx.missions?.current();
-    if (!available && !(m && m.stage === 'back' && m.mission.npc === id)) return false;
-    // a répondu « moins de 16 ans » : répliques fixes (sauf remise de mission)
-    if (ageNo && !state.age16 && !(m && m.stage === 'back' && m.mission.npc === id)) return false;
+    const fixed = (m && m.stage === 'back' && m.mission.npc === id) || !!ctx.goneQuest?.has(id);
+    if (!available && !fixed) return false;
+    // a répondu « moins de 16 ans » : répliques fixes (sauf mission / quête)
+    if (ageNo && !state.age16 && !fixed) return false;
     open(id, opts);
     return true;
   };

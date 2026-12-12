@@ -16,6 +16,7 @@ import {
 
 setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
+import { goneState, goneAction, GONE_ITEM } from './quests.js';
 
 export const api = Router();
 
@@ -31,7 +32,10 @@ const INVENTORY_ITEMS = new Set([
   // École de pilotage : brevets délivrés côté client (progression douce,
   // pas d'enjeu compétitif), conservés avec le compte.
   'brevet-rc', 'brevet-avion',
+  GONE_ITEM, // carte dédicacée de Guignol (quête « Le Gone de trop »)
 ]);
+// Objets de quête : versés par le serveur seulement, jamais par /me/inventory
+const QUEST_ITEMS = new Set([GONE_ITEM]);
 const ARSENAL_ITEMS = [
   'weapon:marteau', 'weapon:pompe', 'weapon:minigun', 'weapon:bazooka', 'radio',
 ];
@@ -174,7 +178,7 @@ api.post('/me/age16', auth, (req, res) => {
 // afin que l'inventaire suive un pseudo protégé sur un nouvel appareil.
 api.post('/me/inventory', auth, (req, res) => {
   const id = String(req.body?.id ?? '');
-  if (!INVENTORY_ITEMS.has(id)) {
+  if (!INVENTORY_ITEMS.has(id) || QUEST_ITEMS.has(id)) {
     return res.status(400).json({ error: 'Objet inconnu.' });
   }
   const inventory = playerInventory(req.player);
@@ -215,6 +219,27 @@ api.post('/quests/arsenal', auth, (req, res) => {
     xp: player.xp,
     xpGain,
   });
+});
+
+// Quêtes à étapes (quests.js) : état, puis passages d'étape validés par le
+// serveur. « Le Gone de trop » : cards → half (fresque|canuts) → choose
+// (secret|parle) → finish (après le délai).
+api.get('/quests', auth, (req, res) => {
+  res.json({ gone: goneState(req.player.id) });
+});
+api.post('/quests/gone', auth, (req, res) => {
+  try {
+    const out = goneAction(req.player.id, String(req.body?.action ?? ''), req.body ?? {}, (item) => {
+      const inventory = playerInventory(q.playerById.get(req.player.id));
+      if (!inventory.includes(item)) {
+        inventory.push(item);
+        q.setInventory.run(JSON.stringify(inventory), req.player.id);
+      }
+    });
+    res.json({ ok: true, ...out, xp: q.playerById.get(req.player.id).xp });
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
 });
 
 // --- Administration -------------------------------------------------------
