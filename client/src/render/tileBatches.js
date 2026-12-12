@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 
+// Three valide les attributs du premier maillage, mais ignore les attributs
+// supplémentaires des suivants. Séparer aussi les formats de stockage pour
+// que les vues locales des sommets conservent leur type.
+function layout(geo) {
+  const attrs = geo.attributes;
+  return JSON.stringify([!!geo.index, ...Object.keys(attrs).sort().map((name) => {
+    const a = attrs[name];
+    return [name, a.itemSize, a.normalized, a.array.constructor.name];
+  })]);
+}
+
 // Regrouper par matériau sans rendre une tuile de plus. Les sources restent
 // dans la scène pour la physique, les tags et les masquages par distance.
 // BatchedMesh refait le test de sphère pour chaque caméra, ombres comprises.
@@ -9,9 +20,11 @@ export function batchCityTiles(ctx, renderer, quality) {
   const groups = new Map();
   scene.traverse((o) => {
     if (!(o.userData.tileOf || o.userData.cityTile || o.userData.cityPart) ||
-        !o.isMesh || o.isInstancedMesh || o.children.length || o.customDepthMaterial ||
+        !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) ||
+        !o.geometry.attributes.position || Object.values(o.geometry.attributes).some(a => !a.isBufferAttribute || !a.array) ||
+        Object.keys(o.geometry.morphAttributes).length || o.children.length || o.customDepthMaterial ||
         o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return;
-    const key = [o.parent.id, o.material.id, o.renderOrder, o.castShadow, o.receiveShadow, o.userData.tileOf?.id].join('/');
+    const key = [o.parent.id, o.material.id, o.renderOrder, o.castShadow, o.receiveShadow, o.userData.tileOf?.id, layout(o.geometry)].join('/');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(o);
   });
@@ -28,12 +41,21 @@ export function batchCityTiles(ctx, renderer, quality) {
     batch.userData.noCull = true;
     batch.frustumCulled = false; // chaque pièce est testée séparément
     batch.visible = false;
+    // Construire le lot en entier avant de toucher aux tableaux des sources.
+    try {
+      for (const o of tiles) {
+        const id = batch.addInstance(batch.addGeometry(o.geometry));
+        o.updateMatrix();
+        batch.setMatrixAt(id, o.matrix);
+      }
+    } catch (error) {
+      batch.dispose();
+      console.warn('Lot de ville incompatible, rendu individuel conservé', first.name, error);
+      continue;
+    }
     let offset = 0;
     for (const o of tiles) {
       const geo = o.geometry;
-      const id = batch.addInstance(batch.addGeometry(geo));
-      o.updateMatrix();
-      batch.setMatrixAt(id, o.matrix);
       // Géométries dédiées : garder une vue locale des sommets pour les
       // raycasts, au lieu de conserver deux copies en mémoire CPU.
       if (o.userData.cityTile || o.userData.tileOf) {
@@ -47,6 +69,23 @@ export function batchCityTiles(ctx, renderer, quality) {
     first.parent.add(batch);
     batches.push({ tiles, batch });
   }
+
+  // Libérer uniquement les tampons de géométrie devenus inutiles. Three
+  // les recrée à la demande à partir des tableaux CPU. batch.dispose()
+  // détruirait aussi les textures nécessaires au retour en Moyen.
+  let grouped = quality.level === 'moyen';
+  quality.onChange((_, level) => {
+    const next = level === 'moyen';
+    if (next === grouped) return;
+    grouped = next;
+    for (const { tiles, batch } of batches) {
+      if (next) {
+        for (const o of tiles) o.geometry.dispose();
+      } else {
+        batch.geometry.dispose();
+      }
+    }
+  });
 
   // farCity masque les originaux par tranches avant chaque capture. Lire
   // leur visibilité à cet instant, puis la restituer avant son propre retour.
