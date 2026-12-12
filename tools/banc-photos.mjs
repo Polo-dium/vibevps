@@ -10,6 +10,8 @@
 //      [--out=banc] [--palier=eleve|moyen|bas] [--heures=jour,nuit]
 //      [--lieux=bellecour,saintjean] [--size=1280x720] [--compare] [--frames=40]`
 //
+// --fixe : neutraliser les ajustements automatiques de portée et de résolution.
+// --pas-fixe : inclut --fixe, graine commune et étapes de 50 ms sous Vite.
 // --compare : portée fixe et deux rendus de la même pose. Le rendu sans
 // regroupement est enregistré dans <out>/avant. CHROME_BIN force le navigateur.
 // Playwright + Chrome (rendu logiciel SwiftShader en headless : lent, ~1 à
@@ -40,6 +42,12 @@ async function loadPlaywright() {
 // POI `to`, ou cap `yaw` (rad, 0 = nord −z, sens trigo) ; tangage `pitch`.
 // Ids : voir <out>/pois.json.
 const LIEUX = {
+  // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
+  barre: { x: -915, z: 2780, hauteur: 7, yaw: 1.68, pitch: 0.045 },
+  pasteur: { x: -1001, z: 2672, hauteur: 11, yaw: 2.56, pitch: 0.10 },
+  darse: { x: -1226, z: 1686, hauteur: 9, yaw: -2.13, pitch: -0.105 },
+  orange: { x: -1412, z: 2042, hauteur: 5, yaw: -2.04, pitch: 0.045 },
+  vert: { x: -1340, z: 2563, hauteur: 5, yaw: -1.84, pitch: 0.035 },
   bellecour: { from: 'roi', dx: -150, dz: 70, to: 'roi', pitch: 0.03 },
   saintjean: { from: 'place-saint-jean', dx: -30, dz: 0, to: 'saint-jean', pitch: 0.16 },
   fourviere: { from: 'basilique', dx: 70, dz: 10, to: 'hotel-dieu', pitch: -0.07 },
@@ -64,6 +72,8 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined),
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
+const pasFixe = process.argv.includes('--pas-fixe');
+const fixe = pasFixe || process.argv.includes('--fixe');
 const pair = process.argv.includes('--compare');
 const stats = {}, before = {};
 if (pair) fs.mkdirSync(path.join(OUT, 'avant'), { recursive: true });
@@ -81,13 +91,28 @@ for (const heure of HEURES) {
     localStorage.setItem('lyon_lang', 'fr');
     localStorage.setItem('lyon_tuto_done', '1');
   }, [PALIER]);
+  // Option de mesure en développement. Avancer uniquement la boucle de jeu,
+  // au même rythme sur les deux versions, indépendamment du débit de SwiftShader.
+  if (pasFixe) await page.addInitScript(() => {
+    let seed = 1234567;
+    Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const raf = window.requestAnimationFrame.bind(window);
+    let time = 60000;
+    window.requestAnimationFrame = (cb) => {
+      if (cb.name !== 'loop' || !window.__game?.hifi) return raf(cb);
+      performance.now = () => time;
+      window.bancStep = () => cb(time += 50);
+      return 0;
+    };
+  });
   const start = Date.now();
   await page.goto(`${URL}/?debug&meteo=clair`);
   await page.fill('input[placeholder="Ton pseudo"]', `Banc${Date.now() % 1e6}`);
   await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
   await page.waitForFunction(() => window.__game?.ctx?.pois?.length > 5 && window.__game.ctx.worldBound, null, { timeout: 600000 });
   console.log(heure, 'monde prêt en', Date.now() - start, 'ms');
-  if (pair) await page.evaluate(() => { window.__game.state.tournage = true; });
+  if (pair || fixe) await page.evaluate(() => { window.__game.state.tournage = true; });
+  if (pasFixe) await page.waitForFunction(() => !!window.bancStep, null, { timeout: 120000 });
   await page.waitForTimeout(8000);
   if (pair && !(await page.evaluate(() => window.__game.ctx.scene.children.some(o => o.isBatchedMesh)))) throw new Error('Regroupement indisponible');
   const pois = await page.evaluate(() => window.__game.ctx.pois.map((p) => ({ id: p.id, nom: p.nom, x: p.x, z: p.z })));
@@ -96,16 +121,25 @@ for (const heure of HEURES) {
     const L = LIEUX[nom];
     if (!L) continue;
     const from = pois.find((p) => p.id === L.from), to = L.to && pois.find((p) => p.id === L.to);
-    if (!from || (L.to && !to)) { console.log(`· ${nom} : POI introuvable (voir ${OUT}/pois.json)`); continue; }
-    const x = from.x + L.dx, z = from.z + L.dz;
+    if ((L.from && !from) || (L.to && !to)) { console.log(`· ${nom} : POI introuvable (voir ${OUT}/pois.json)`); continue; }
+    const x = L.x ?? (from.x + L.dx), z = L.z ?? (from.z + L.dz);
     const yaw = to ? Math.atan2(-(to.x - x), -(to.z - z)) : L.yaw ?? 0;
-    const r = await page.evaluate(async ([x, z, yaw, pitch, pair, frames]) => {
+    const r = await page.evaluate(async ([x, z, yaw, pitch, pair, frames, hauteur]) => {
       const g = window.__game;
-      const y = (g.ctx.terrainHeight?.(x, z) ?? 0) + 0.05;
+      const y = hauteur ?? ((g.ctx.terrainHeight?.(x, z) ?? 0) + 0.05);
+      g.controls.setRideFollow(hauteur == null ? null : () => ({ x, y, z }));
       g.controls.teleport(x, y, z, yaw);
       g.controls.setLook(yaw, pitch);
       // quelques images pour la portée de vue, les tuiles, les avatars
-      await new Promise((ok) => { let n = 0; const f = () => (++n > frames ? ok() : requestAnimationFrame(f)); f(); });
+      if (window.bancStep) {
+        // Les étapes intermédiaires mettent à jour la scène sans composer l'image.
+        const render = g.post.render;
+        try {
+          g.post.render = () => {};
+          for (let i = 1; i < frames; i++) window.bancStep();
+        } finally { g.post.render = render; }
+        window.bancStep();
+      } else await new Promise((ok) => { let n = 0; const f = () => (++n > frames ? ok() : requestAnimationFrame(f)); f(); });
       // une image complète comptée (passe d'ombre + composeur), puis l'info
       // de three rendue à son fonctionnement normal
       const r = g.renderer;
@@ -114,10 +148,23 @@ for (const heure of HEURES) {
       const capture = (off) => {
         g.ctx.noBatches = off;
         r.info.autoReset = false; r.info.reset(); r.shadowMap.needsUpdate = true;
-        g.post.render();
+        // Coût propre aux nouveaux repères, ombres comprises, sans le trafic variable.
+        const render = r.renderBufferDirect;
+        let monuments = 0, trianglesMonuments = 0;
+        r.renderBufferDirect = function (cam, scene, geo, mat, obj) {
+          const info = r.info.render;
+          const c = info.calls, t = info.triangles;
+          const result = render.apply(this, arguments);
+          if (obj.parent?.userData.confluence) {
+            monuments += info.calls - c;
+            trianglesMonuments += info.triangles - t;
+          }
+          return result;
+        };
+        try { g.post.render(); } finally { r.renderBufferDirect = render; }
         const { calls, triangles: tris } = r.info.render;
         const photo = r.domElement.toDataURL('image/jpeg', 0.9).split(',')[1];
-        return { calls, tris, y, view: g.ctx.viewDistance, photo };
+        return { calls, tris, monuments, trianglesMonuments, y, view: g.ctx.viewDistance, photo };
       };
       try {
         const original = pair ? capture(true) : null;
@@ -126,7 +173,7 @@ for (const heure of HEURES) {
         r.info.autoReset = true;
         g.ctx.noBatches = false;
       }
-    }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES]);
+    }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES, L.hauteur]);
     const file = path.join(OUT, `${nom}-${heure}.jpg`);
     const save = (dest, { photo, ...metrics }) => {
       fs.writeFileSync(dest, Buffer.from(photo, 'base64'));
