@@ -49,6 +49,15 @@ function spansOf(p, w, meta, mask, polys) {
     // une rue de quai qui longe le fleuve n'est pas un pont : le
     // franchissement doit tenir dans le tronçon
     if (water < MIN_WATER || water > len + 12 * MAP.k) return;
+    // Rue NON taguée pont qui court DANS la longueur d'un bassin étroit (la
+    // darse de la Confluence, 12/12/2026 : tablier de 210 m posé en long sur
+    // l'eau) : un vrai franchissement a de l'eau loin de part et d'autre de
+    // l'axe, ici on retrouve la rive à ~20 m. Mesure en travers au milieu.
+    if (meta.untagged) {
+      const p1 = edgeDist(polys, mx, mz, -az, ax), p2 = edgeDist(polys, mx, mz, az, -ax);
+      const across = (Number.isFinite(p1) ? p1 : 1e9) + (Number.isFinite(p2) ? p2 : 1e9);
+      if (across < water * 0.5) return;
+    }
     out.push({
       cx: mx + (ax * (e1 - e2)) / 2, cz: mz + (az * (e1 - e2)) / 2,
       ax, az, half: water / 2, w, ...meta,
@@ -169,7 +178,7 @@ export function collectBridgeSpans(ctx, data) {
   // seule source des anciens JSON. merge() dédoublonne (le premier garde
   // son nom).
   for (const b of chainWays(data.bridges ?? [])) spans.push(...spansOf(b.p, b.w, { kind: b.kind, n: b.n, s: b.s }, mask, polys));
-  for (const r of data.roads) spans.push(...spansOf(r.p, r.w, { kind: 'road' }, mask, polys));
+  for (const r of data.roads) spans.push(...spansOf(r.p, r.w, { kind: 'road', untagged: true }, mask, polys));
   const merged = merge(spans);
   // Trottoirs d'un pont routier tracés à part dans OSM (footway bridge=yes
   // nommée « Pont Wilson ») : ce ne sont pas des passerelles
