@@ -85,6 +85,17 @@ function materials() {
     map: stoneTexture(), emissiveMap: lumierePierre(), emissive: 0xff9842, emissiveIntensity: 0,
   });
   stoneMat.name = 'pierre-pont';
+  // La mise en lumière ÉCLAIRE la pierre au lieu de s'y ajouter : l'émissif
+  // est multiplié par la couleur de la pierre (texture comprise). Sans ça,
+  // les arches sortaient la nuit en bande orange uniforme, sans appareil.
+  // shaderPatch : repris par enhance.js au palier Élevé.
+  const eclaire = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb * 1.5;');
+  };
+  stoneMat.onBeforeCompile = stoneMat.userData.shaderPatch = eclaire;
+  stoneMat.userData.shaderPatchKey = 'pierre-eclairee';
+  stoneMat.customProgramCacheKey = () => 'pierre-eclairee';
   // Balustres : même pierre SANS la lumière des arches. Leur géométrie n'a pas
   // de uv1 : avec stoneMat, le masque était lu en (0, 0), à pleine intensité,
   // et tous les garde-corps s'allumaient en orange la nuit (palier Élevé).
