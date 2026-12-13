@@ -14,7 +14,7 @@ import { setFarCut, getFarCut } from '../render/atmosphere.js';
 // paliers Moyen/Bas peut s'alléger (main.js : densité d'une portée de
 // FAR_FOG_VIEW au lieu de la portée réelle). Le joueur à pied reste dans
 // les limites de la carte (mur invisible à 40 m du bord).
-export const FAR_FOG_VIEW = 2000;
+export const FAR_FOG_VIEW = 4000;
 const SIZE = 512;
 const MOVE = 100; // m avant une nouvelle photo
 const EVERY = 40; // s
@@ -123,7 +123,9 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     for (const o of extras) o.visible = true;
     for (const o of scene.children) {
       if (!o.visible || extras.includes(o)) continue;
-      const skip = part > 0
+      // les LUMIÈRES restent allumées à tous les passages : masquées après
+      // le 1er, les 3/4 des immeubles de la photo sortaient noirs
+      const skip = o.isLight ? false : part > 0
         ? !tilesSet?.has(o)
         : o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
           o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite || o.isSkinnedMesh;
@@ -147,7 +149,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     stats.tris = Math.max(stats.tris, renderer.info.render.triangles);
     stats.shots++;
     renderer.setRenderTarget(prevRT);
-    if (cut > 0) setFarCut(U.uPA.value, cut);
+    if (cut > 0) setFarCut(U.uPA.value, cut, p);
     scene.background = bg;
     renderer.setClearColor(clear, prevAlpha);
     renderer.autoClear = prevAuto;
@@ -179,7 +181,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // (pas après une téléportation : loin du point de prise, la coupure
     // effacerait la ville le temps de la nouvelle photo)
     const pa = U.uPA.value, far = Math.hypot(p.x - pa.x, p.z - pa.z) > MOVE * 1.5;
-    if (sphere.visible && !far) setFarCut(pa, fading >= 0 ? Math.max(nears[front], nears[1 - front]) + 2 : nears[front] + 2);
+    if (sphere.visible && !far) setFarCut(pa, fading >= 0 ? Math.max(nears[front], nears[1 - front]) + 2 : nears[front] + 2, p);
     else setFarCut(null);
     if (!on) { if (lastMode) setWaterReflection(null, null, 0); lastMode = null; return; }
     const mode = enabled ? 'loin' : 'reflet';

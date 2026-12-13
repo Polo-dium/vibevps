@@ -37,8 +37,13 @@ const fogShapeState = { x: 1, y: 0 };
 // tuiles, render/tiles.js) ont ce discard : ailleurs il priverait les GPU
 // mobiles du rejet précoce des pixels cachés.
 const farCutState = { x: 0, y: 0, z: 0, w: 0 };
+// position de la caméra, passée à part : three.js ne met PAS à jour
+// `cameraPosition` pour les matériaux Lambert sans envMap (WebGLRenderer
+// .setProgram) — la coupure y calculait une distance fausse
+const farCutCam = { x: 0, y: 0, z: 0 };
 const extra = {
   fogCut: { value: farCutState },
+  fogCutCam: { value: farCutCam },
   fogSun: { value: sunState },
   fogSunColor: { value: sunColor },
   fogSnow: { value: snowState },
@@ -69,7 +74,7 @@ C.fog_vertex = C.fog_vertex.replace(
 );
 C.fog_pars_fragment = C.fog_pars_fragment.replace(
   'varying float vFogDepth;',
-  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;\n\tuniform vec2 fogShape;\n\tuniform vec4 fogCut;'
+  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;\n\tuniform vec2 fogShape;\n\tuniform vec4 fogCut;\n\tuniform vec3 fogCutCam;'
 );
 C.fog_fragment = C.fog_fragment.replace(
   'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
@@ -86,7 +91,7 @@ C.fog_fragment = C.fog_fragment.replace(
 C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 	#ifdef FAR_CUT
 	if ( fogCut.w > 0.0 ) {
-		vec3 fcD = cameraPosition + vFogDir - fogCut.xyz;
+		vec3 fcD = fogCutCam + vFogDir - fogCut.xyz;
 		float fcA = max( abs( fcD.x ), abs( fcD.z ) );
 		if ( fcA > fogCut.w && fcA > abs( fcD.y ) ) discard;
 	}
@@ -112,7 +117,8 @@ C.fog_fragment = C.fog_fragment.replace(
 );
 
 // Coupure de la ville lointaine : p = point de prise (null = aucune)
-export function setFarCut(p, near = 0) {
+export function setFarCut(p, near = 0, cam = null) {
+  if (cam) { farCutCam.x = cam.x; farCutCam.y = cam.y; farCutCam.z = cam.z; }
   if (!p || !(near > 0)) { farCutState.w = 0; return; }
   farCutState.x = p.x; farCutState.y = p.y; farCutState.z = p.z; farCutState.w = near;
 }

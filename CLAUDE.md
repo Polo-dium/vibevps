@@ -1165,7 +1165,16 @@ npm start          # serveur de prod (sert client/dist)
     (`setFarCut`, render/atmosphere.js) ; coupure levée pendant la prise et à
     plus de 150 m du point de prise (téléportation). Jamais ailleurs : un
     discard dans tous les matériaux priverait les GPU mobiles du rejet
-    précoce des pixels cachés.
+    précoce des pixels cachés. La prairie de campagne (`buildCountryside`)
+    porte aussi `FAR_CUT`. Position de la caméra passée par l'uniforme
+    partagé `fogCutCam` : three.js ne met PAS à jour `cameraPosition` pour
+    les matériaux Lambert sans envMap (WebGLRenderer.setProgram) — attention
+    à tout patch de shader qui la lit (la brume de vallée de fog_vertex la
+    lit : sur les Lambert elle vaut 0). LUMIÈRES : les passages 2 à 4 de la
+    photo gardent les lumières allumées (elles étaient masquées avec le
+    reste : les 3/4 des immeubles lointains sortaient noirs). Brume de la
+    ville lointaine : `FAR_FOG_VIEW` = 4 000 m (était 2 000 : tout était
+    laiteux au-delà de ~1,3 km, la Part-Dieu à peine lisible de Fourvière).
     TOURNAGE : plan « Les Alpes au couchant » (esplanade de Fourvière,
     zoom jusqu'à 9° de champ) ; les plans écrits sur l'ancienne carte sont
     remis à l'échelle (`echelle`, sauf l'arène).
