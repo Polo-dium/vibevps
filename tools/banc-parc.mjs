@@ -82,8 +82,8 @@ try {
           city.buildOsmRoads(ctx, data, true);
           buildGreens(ctx, data, { onRoad: city.makeRoadTest(data.roads, 1) });
           ctx.extraTreeSpots = ctx.extraTreeSpots?.filter(([x, z]) => near({ p: [x, z] }));
-          city.buildGreenery(ctx, data, rand, true);
           if (presents) batirParc(ctx, data, presents, -1.6);
+          city.buildGreenery(ctx, data, rand, true);
           if (detail === 'eleve') enhanceScene(scene, r.capabilities.getMaxAnisotropy());
           // Limiter la grille du sol aux deux secteurs photographiés.
           const terrain = ctx.terrainMesh.geometry,

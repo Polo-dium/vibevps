@@ -36,6 +36,8 @@ import { marquerConfluence, batirConfluence } from './confluence.js';
 import { marquerSerres, batirParc } from './teteDor.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
+import { buildEsplanade } from './esplanade.js';
+import { buildCityGlow } from './nappe.js';
 import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
@@ -55,7 +57,7 @@ import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
-import { buildRail } from './rail.js';
+import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1099,20 +1101,24 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   const confluence = full ? marquerConfluence(data) : null;
   const serres = full ? marquerSerres(data) : null;
+  // marquises de gare cartographiées comme des immeubles (rail.js)
+  if (full) ctx.railCanopies = markRailCanopies(data);
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
   if (full) buildPentes(ctx, data);
+  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
+  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots.
+  // Et AVANT les jardins des collines : une place publique n'est pas un
+  // jardin clos (place de la Croix-Rousse, esplanade du Gros Caillou).
+  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Jardins clos des collines (Saint-Just, Fourvière, Croix-Rousse…)
   if (full) {
     const reserved = reservedRects();
     ctx.reservedAt = (x, z) => reserved.some((r) => (r.contains ? r.contains(x, z) : x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ));
     buildJardins(ctx, data);
   }
-  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
-  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots
-  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Espaces verts OSM (parcs, bois, terrains, allées) : leurs arbres passent
   // aussi par ctx.extraTreeSpots, donc AVANT buildGreenery
   // emprise des voies de tram ET de chemin de fer (pas d'arbre, pas de
@@ -1122,10 +1128,10 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.onTram = tramT && railT ? (x, z) => tramT(x, z) || railT(x, z) : tramT ?? railT;
   }
   if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
+  if (full) batirParc(ctx, data, serres, WATER_Y);
   buildGreenery(ctx, data, rand, full);
   if (full) {
     batirConfluence(ctx, data, confluence, WATER_Y);
-    batirParc(ctx, data, serres, WATER_Y);
     if (!confluence.has('musee')) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
   }
 
@@ -1197,6 +1203,17 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
     // fusionné par matériau, perspective aérienne des repères
     buildBasilique(ctx, bX, bZ, basY);
+    // Esplanade de Fourvière (13/12/2026) : terrasse dallée plane du chevet
+    // au bord du belvédère, mur de soutènement, balustrade, table
+    // d'orientation (world/esplanade.js)
+    {
+      const bas = ctx.scene.getObjectByName('Basilique de Fourvière');
+      const bb = bas ? new THREE.Box3().setFromObject(bas) : null;
+      if (bb && ctx.belvedere) {
+        const x0 = bb.max.x + 0.5, x1 = ctx.belvedere.x;
+        buildEsplanade(ctx, { x0, x1, z0: bZ - 30, z1: bZ + 30, y: Math.max(0, ctx.terrainHeight(x0 + 1, bZ)) });
+      }
+    }
     buildParcRosaire(ctx, bX + 42 * K, bZ, -230 * K, -152 * K);
     // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
     // → esplanade de la basilique
@@ -1254,6 +1271,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
   }
   buildLamps(ctx, lampSpotsOsm(ctx, data, full, zConf));
+  // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
+  if (full) buildCityGlow(ctx, data.roads);
 
   for (const [x, z, w, d] of [
     [(WEST + EAST) / 2, -bound - 2, EAST - WEST + 8, 4],
@@ -1442,6 +1461,10 @@ function buildCountryside(ctx, bound, rand) {
   // de profondeur devant TOUTES les surfaces d'eau — fleuves invisibles.
   meadow.position.y = BED_Y - 0.6;
   meadow.userData.noShadow = true;
+  // effacée derrière la photo de la ville lointaine comme le sol en tuiles
+  // (render/atmosphere.js) : sinon, le sol réel coupé, c'est elle qui
+  // recouvrait la photo
+  meadow.material.defines = { FAR_CUT: '' };
   ctx.scene.add(meadow);
 
   const N = 42;
@@ -2212,7 +2235,10 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
   });
   const roofMat = makeFlatRoofMaterial();
   // Pans de toit (zinc à lucarnes / tuiles canal) : voir world/roofs.js
-  const slopeMat = makeRoofSlopeMaterial(ctx.detail === 'eleve');
+  // relief des tuiles canal par parallaxe (pas au palier Bas : PC limités
+  // par les pixels) ; ?noparallaxe pour comparer
+  const slopeMat = makeRoofSlopeMaterial(ctx.detail === 'eleve',
+    ctx.detail !== 'bas' && !/[?&]noparallaxe/.test(location.search));
   // Corniches : de la géométrie en plus par façade, palier Élevé seulement
   const withCornice = ctx.detail === 'eleve';
   // Devantures séparées, fusionnées dans un unique mesh : la ville prend vie
@@ -2396,13 +2422,14 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     const px = prop ? cx + (rand() - 0.5) * (maxX - minX) * 0.4 : 0;
     const pz = prop ? cz + (rand() - 0.5) * (maxZ - minZ) * 0.4 : 0;
     const red = prop && rand() < 0.35;
-    if (b.confluence || b.serre) {
+    if (b.confluence || b.serre || b.verriere) {
       // Même exclusion pour les arbres avant le tirage de leur taille.
       (ctx.emprisesConfluence ??= []).push({ minX, maxX, minZ, maxZ });
       continue;
     }
     // Moderne : teintes choisies par hachage (aucun rand() consommé)
-    const modern = !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
+    if (b.parc) { h = Math.min(h, 4.8 * RH); wallColor.set(0xeadcc1); }
+    const modern = !b.parc && !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
     if (modern) {
       ctx.modernCount++;
       const hm = hash2(bi * 19 + 7);
@@ -2438,7 +2465,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
       // façades étaient des murs aveugles — OSM les découpe en bandes minces
       // dont l'emprise passait sous les 20 m² ; un mur long garde ses fenêtres)
-      const small = (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
+      const small = b.parc || (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
       // Contour DÉTAILLÉ (Palais Saint-Pierre : 163 sommets, un par pilastre
       // ou ressaut, 11/12/2026) : ses tronçons courts étaient tous aveugles —
       // une façade de 100 m sans une fenêtre. Ils prennent maintenant une
@@ -2541,7 +2568,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
+    const roofKind = (b.parc || modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
     // Toit-terrasse : gravier ou membrane GRIS (il reprenait la teinte des
     // tuiles : grands aplats rouges sur la Part-Dieu, les gares, les écoles).
@@ -2655,7 +2682,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     }
 
     // Superstructures : cheminées / édicules d'ascenseur sur les grands toits
-    if (prop) {
+    if (prop && !b.parc) {
       const s = Math.min(3.2, 1.1 + foot / 500);
       // emprise en L ou en U : le point tiré peut tomber HORS du toit — la
       // cage d'escalier flottait au-dessus de la rue (Part-Dieu, 11/12/2026)
@@ -3631,6 +3658,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // imposteurs presque transparents). Choix par hachage de la position (la
   // séquence rand() ne bouge pas) : ~45 % des arbres plantés sur les pentes.
   const isEver = (t, i) => {
+    if (t[4] === true) return true; // persistants explicitement plantés sur l’île
     if (i < nBase || !(t[3] > 4 * KH)) return false;
     const hh = Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453;
     return hh - Math.floor(hh) < 0.45;

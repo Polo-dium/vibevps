@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
-import { arc, chainTracks, railProfile } from './tram.js';
+import { arc, chainTracks, railProfile, wireMaterial } from './tram.js';
 
 // CHEMIN DE FER (11/12/2026, « poursuivre l'amélioration de la carte ») :
 // les VRAIES voies ferrées d'OSM (data.rails : Perrache, Part-Dieu, la ligne
@@ -367,7 +367,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   if (wire.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2b2d30 }));
+    const lines = new THREE.LineSegments(g, wireMaterial(0x2b2d30));
     lines.name = 'rail-fils';
     lines.userData.noShadow = true;
     scene.add(lines);
@@ -567,4 +567,70 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   });
   ctx.railElevAt = elevAt;
   return { marquises: roofs.length, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
+}
+
+// MARQUISES DE GARE CARTOGRAPHIÉES COMME DES BÂTIMENTS (13/12/2026) : à la
+// Part-Dieu, Perrache, Saint-Paul, Jean-Macé…, les toits des quais sont des
+// `building` OSM de 80 à 400 m de long et 15 à 23 m de « haut » — ils
+// sortaient en murs d'immeubles géants plantés sur les voies, les trains
+// roulaient dedans. Repérés AVANT buildOsmBuildings (cityReal.js) : emprise
+// allongée (≥ 80 m, ≤ 32 m de large, rapport ≥ 5) dont l'axe a au moins 60 %
+// de ses points au-dessus d'une voie ferrée → `b.monument` (l'immeuble
+// consomme ses rand() puis est sauté : les tags ne bougent pas). Les vraies
+// marquises basses viennent des quais OSM (buildRail, `rail-marquises`).
+export function markRailCanopies(data) {
+  const segs = [];
+  for (const r of data.rails ?? []) for (let i = 0; i + 3 < r.p.length; i += 2) segs.push([r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]]);
+  if (!segs.length) return 0;
+  const G = 50, grid = new Map();
+  const key = (x, z) => Math.floor(x / G) + ',' + Math.floor(z / G);
+  segs.forEach((s, i) => {
+    const n = Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 20) + 1;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, kk = key(s[0] + (s[2] - s[0]) * t, s[1] + (s[3] - s[1]) * t);
+      let set = grid.get(kk);
+      if (!set) grid.set(kk, (set = new Set()));
+      set.add(i);
+    }
+  });
+  const distRail = (x, z) => {
+    let best = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const set = grid.get((Math.floor(x / G) + dx) + ',' + (Math.floor(z / G) + dz));
+      if (!set) continue;
+      for (const i of set) {
+        const [ax, az, bx, bz] = segs[i];
+        const vx = bx - ax, vz = bz - az, L = vx * vx + vz * vz;
+        const t = L ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L)) : 0;
+        best = Math.min(best, Math.hypot(x - ax - vx * t, z - az - vz * t));
+      }
+    }
+    return best;
+  };
+  let n = 0;
+  for (const b of data.buildings ?? []) {
+    const p = b.p, m = p.length / 2;
+    if (m < 3 || b.monument) continue;
+    let cx = 0, cz = 0;
+    for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; }
+    cx /= m; cz /= m;
+    let sxx = 0, szz = 0, sxz = 0;
+    for (let i = 0; i < p.length; i += 2) { const dx = p[i] - cx, dz = p[i + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+    const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) {
+      const dx = p[i] - cx, dz = p[i + 1] - cz, u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const L = u1 - u0, W = v1 - v0;
+    if (L < 80 || W > 32 || L / W < 5) continue;
+    let over = 0;
+    const K = 12;
+    for (let j = 0; j <= K; j++) {
+      const u = u0 + (L * j) / K;
+      if (distRail(cx + ux * u, cz + uz * u) < W / 2 + 2) over++;
+    }
+    if (over / (K + 1) >= 0.6) { b.monument = true; b.railCanopy = true; n++; }
+  }
+  return n;
 }

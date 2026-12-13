@@ -51,10 +51,12 @@ test('Serres OSM, passages, éclairage, visibilité et budget', { skip: !data },
   };
   batirParc(ctx, data, presents, -1.6);
   assert.equal(ctx.pois.length, 3);
-  assert.equal(ctx.colliders.filter((c) => c.seg).length, 6);
+  assert.equal(ctx.colliders.filter((c) => c.seg).length, 10);
   const [porte, , ile] = ctx.pois;
   const flotte = ctx.scene.getObjectByName('Barques de la Tête d’Or');
   assert.ok(flotte.isInstancedMesh);
+  assert.equal(flotte.count, 0);
+  ctx.updatables.forEach((f) => f());
   assert.equal(flotte.count, 6);
   assert.equal(ctx.terrainHeight(ile.x, ile.z + 60), -4);
   assert.ok(
@@ -78,4 +80,21 @@ test('Serres OSM, passages, éclairage, visibilité et budget', { skip: !data },
   ctx.updatables.forEach((f) => f());
   assert.ok(glass.material.emissiveIntensity > day);
   assert.ok(ctx.scene.children.every((g) => !g.visible));
+});
+
+test('Construction sans controls avant le premier déplacement', () => {
+  const ctx = {
+    scene: new Scene(),
+    detail: 'moyen',
+    terrainHeight: () => 0,
+    waterMask: { isWater: () => true },
+    colliders: [],
+    updatables: [],
+    playerPos() {
+      throw new Error('Contrôles non initialisés');
+    },
+  };
+  batirParc(ctx, { scale: 1, hScale: 0.8, buildings: [] }, [], -1.6);
+  assert.ok(ctx.extraTreeSpots.length > 30);
+  assert.equal(ctx.scene.getObjectByName('Barques de la Tête d’Or').count, 0);
 });

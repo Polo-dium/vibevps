@@ -255,6 +255,16 @@ npm start          # serveur de prod (sert client/dist)
     recyclés autour du joueur — `buildHuman({ seated: true })` ajoute des
     genoux). `roofs.js` : lucarnes et souches de cheminée en volume
     (InstancedMesh par tuile de ville).
+    TUILES CANAL EN RELIEF (13/12/2026, demande de Polo) : parallaxe à
+    occlusion dans un relief ANALYTIQUE (`TUILE_GLSL`, roofs.js : couverts
+    arrondis tous les 40 cm, rangs de 32 cm à ressaut) — aucune lecture de
+    texture, 8 à 32 pas selon l'incidence + 5 de dichotomie, normale
+    analytique. Actif seulement sous ~5 cm par pixel, au-delà l'image de
+    l'atlas, CUITE depuis la même forme (`tuileShade`) : les deux doivent
+    rester identiques. Paliers Moyen et Élevé (`TUILE_RELIEF`), `?noparallaxe`
+    pour comparer. Mesuré en rendu logiciel : +9 % debout sur un toit, rien
+    depuis la rue. Le dessus plat des toits de tuiles est aussi en tuiles
+    (rangs parallèles au plus long côté), plus en gravier teinté.
   - `src/world/avatars.js` : avatars Rocketbox (passants, Lucie, Marcel,
     Kévin) — `buildAvatar(nom)` a l'interface de `buildHuman` (group,
     hitMeshes, animate(phase, vitesse×2,6), clearTint, shirtMat) + talk(on) ;
@@ -1156,6 +1166,29 @@ npm start          # serveur de prod (sert client/dist)
     render/water.js), sur l'eau éloignée et en rasant seulement, flou de 3
     relevés ; au palier Élevé le cube n'est pris qu'à moins de ~350 m de
     l'eau, plan proche à 40 m, sans sphère (`setReflectHigh`, `?noreflet`).
+    COUPURE (13/12/2026) : les tuiles de sol et de rues (520 m, masquées
+    bien après les immeubles) recouvraient la photo — depuis Fourvière, la
+    Presqu'île n'était qu'une plaine brumeuse sans immeubles. Les matériaux
+    des maillages découpés par tiles.js reçoivent `FAR_CUT` : au-delà du
+    plan proche de la photo affichée (profondeur de face = max(|dx|, |dz|)
+    depuis le point de prise), `discard` dans le morceau de brume
+    (`setFarCut`, render/atmosphere.js) ; coupure levée pendant la prise et à
+    plus de 150 m du point de prise (téléportation). Jamais ailleurs : un
+    discard dans tous les matériaux priverait les GPU mobiles du rejet
+    précoce des pixels cachés. La prairie de campagne (`buildCountryside`)
+    porte aussi `FAR_CUT`. Position de la caméra passée par l'uniforme
+    partagé `fogCutCam` : three.js ne met PAS à jour `cameraPosition` pour
+    les matériaux Lambert sans envMap (WebGLRenderer.setProgram) — attention
+    à tout patch de shader qui la lit (la brume de vallée de fog_vertex la
+    lit : sur les Lambert elle vaut 0). LUMIÈRES : les passages 2 à 4 de la
+    photo gardent les lumières allumées (elles étaient masquées avec le
+    reste : les 3/4 des immeubles lointains sortaient noirs). Brume de la
+    ville lointaine : `FAR_FOG_VIEW` = 4 000 m (était 2 000 : tout était
+    laiteux au-delà de ~1,3 km, la Part-Dieu à peine lisible de Fourvière).
+    Pendant un fondu entre deux photos, la coupure suit la NOUVELLE (B).
+    FILS AÉRIENS (tram, caténaire) : `wireMaterial` (tram.js) — une ligne
+    fait 1 px à toute distance, la ville était zébrée de traits noirs vue
+    de Fourvière ; le fil s'efface entre 90 et 200 m.
     TOURNAGE : plan « Les Alpes au couchant » (esplanade de Fourvière,
     zoom jusqu'à 9° de champ) ; les plans écrits sur l'ancienne carte sont
     remis à l'échelle (`echelle`, sauf l'arène).
@@ -1242,6 +1275,34 @@ npm start          # serveur de prod (sert client/dist)
     tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres
     CONTINUE (u = 4096 + projection sur l'axe du mur / FLOOR_M) ; retours de
     pilastre < 1,8 m toujours aveugles.
+  - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
+    (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
+    regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,
+    bloc de quartzite sculpté à méplats sur socle, au point publié) entrent
+    dans `PLACES`. `planPlacesLyon` passe AVANT `buildJardins` et les jardins
+    des collines ignorent les places planifiées (`inPlace` dans jardins.js) :
+    avant, le plateau était emmuré comme des jardins privés (murs de pierre et
+    haies au milieu de la place). POI 🧵 / 🪨 (`EMOJI` de squares.js).
+  - PARVIS DE LA PART-DIEU (13/12/2026) : place Charles-Béraudier dans
+    `PLACES` (style `mail`, POI 🚉) — c'était une plaine dallée vide.
+  - ESPLANADE DE FOURVIÈRE (13/12/2026) : `world/esplanade.js`
+    `buildEsplanade` (cityReal.js, juste après la basilique) — terrasse
+    dallée PLANE au niveau du parvis, du chevet (boîte de la basilique) au
+    bord du belvédère (`ctx.belvedere.x`), ±30 m autour de son axe ; mur de
+    soutènement, balustrade de pierre (bahut, dés tous les 3 m, balustres
+    tournés fusionnés, colliders `seg`), table d'orientation, POI 🔭.
+    `ctx.terrainHeight` réécrit dans l'emprise. Avant : pente brune jusqu'au
+    vide, sans garde-corps. Le panorama se voit À LA BALUSTRADE (de 20 m en
+    arrière, le bord de la terrasse cache la ville, comme en vrai).
+  - NAPPE DE LUMIÈRE (13/12/2026) : `world/nappe.js` `buildCityGlow`
+    (cityReal.js, après buildLamps) — la nuit, vue d'en haut, la ville
+    restait bleu sombre (lampadaires plafonnés à ~4 200, halos de 3 px pâles
+    à 1 km). UN nuage de points le long de toutes les rues ≥ 4,5 m (26 m sur
+    les grands axes, 34 m ailleurs, en quinconce, à 5,2 m), teintes sodium /
+    chaud / LED (hachage de position), ShaderMaterial additif : rien avant
+    120 m (les vrais lampadaires y suffisent), taille d'écran ≥ 1,6 px,
+    extinction vers 5 km ; invisible de jour, dans l'arène et les poches.
+    ~14 600 points, 1 draw call la nuit seulement.
   - CONCORDANCE AVEC LYON (11/12/2026, banc photo depuis la passerelle du
     Palais de Justice et le pont Bonaparte) : PALETTES de façades adoucies
     (`VIEUX_LYON_TINTS`, `PENTES_TINTS`, `PRESQU_ILE_TINTS`) — l'ACES et la
@@ -1387,7 +1448,14 @@ npm start          # serveur de prod (sert client/dist)
     écartés si une AUTRE way passe à moins de 2,3 m. MARQUISES (12/12/2026) : quai de plus de 40 m × 2,5 m → toit
     extrudé à 3,8 m le long de son axe principal (ACP des sommets), poteaux
     tous les 12 m (InstancedMesh, `lodInstances` 350 m, colliders) —
-    `rail-marquises` / `rail-poteaux-quais`. Limite : murs intérieurs
+    `rail-marquises` / `rail-poteaux-quais`. FAUSSES MARQUISES (13/12/2026) :
+    les toits de quais de la Part-Dieu (6 × 400 m), Perrache, Saint-Paul,
+    Jean-Macé… sont des `building` OSM de 15 à 23 m — ils sortaient en murs
+    d'immeubles plantés sur les voies, les trains roulaient dedans.
+    `markRailCanopies` (rail.js, AVANT buildOsmBuildings) : emprise allongée
+    (≥ 80 m, ≤ 32 m, rapport ≥ 5) dont 60 % de l'axe passe au-dessus d'une
+    voie → `b.monument` (rand() consommés puis sauté). 13 sur la carte
+    (`ctx.railCanopies`) ; les marquises basses des quais OSM restent. Limite : murs intérieurs
     visibles entre voies parallèles écartées. Le nombre de lignes, de trains
     et de mâts VARIE d'une exécution de l'action osm-data à l'autre (données
     Overpass), pas du code : vérifié sur l'ancien fichier. TRAM : les quads de
@@ -1688,3 +1756,9 @@ npm start          # serveur de prod (sert client/dist)
   rétro-compatible, préférer des champs optionnels aux changements de format.
 - Identité du jeu : « Lyon délirant en low-poly » — humour lyonnais (gones,
   fenottes, Guignol, quenelle), couleurs néon arcade, easter eggs bienvenus.
+
+### Parc de la Tête d’Or — ville complète
+
+- Emprise du parc via le polygone vert contenant les Grandes Serres. Remplacer les verrières après les tirages de toit. Les autres bâtiments deviennent des pavillons bas. Les anciennes cartes gardent un contour de secours pour le chemin OSM 8134041 et des points intérieurs pour les petites serres.
+- Dimensions des serres par `frameOf`, hauteur par `hScale`. Le dégradé émissif utilise les UV des vitres exclusivement. L’île alimente `extraTreeSpots` avant la végétation, le cinquième champ peut imposer un persistant.
+- Aucun appel à `playerPos` pendant la construction. Les six barques attendent le premier tick. Vérifier la vraie ville avec `tools/banc-photos.mjs --pas-fixe --serie --lieux=porte,aerien,serre,ile,lac,bellecour,leclerc,recul` et les deux paliers. Le banc sectoriel reste un contrôle complémentaire.

@@ -120,6 +120,7 @@ const BUILD_E = /^(university|school|college|kindergarten|hospital|public|civic|
 function buildingMeta(tags, b) {
   if (!tags) return b;
   const t = tags.building;
+  if (t === 'greenhouse') b.vitre = true;
   if (BUILD_C.test(t) || tags.shop === 'mall' || tags.amenity === 'parking') b.k = 'c';
   else if (BUILD_E.test(t) || /^(school|university|college|hospital)$/.test(tags.amenity ?? '')) b.k = 'e';
   const yr = String(tags.start_date ?? tags['construction_date'] ?? '').match(/(1[5-9]|20)\d\d/);
@@ -728,6 +729,8 @@ const out = {
   bound: Math.ceil(bound + 10),
   water: cleanWater(),
   waterPolys,
+  // Coordonnées géographiques conservées, indépendantes de l'échelle de jeu.
+  ileSouvenir: data.elements.find(e => e.type === 'way' && e.id === 8134041)?.nodes.slice(0,-1).map(id => nodes.get(id)),
   hills: HILLS,
   relief,
   confluenceZ: CONFLUENCE_Z,

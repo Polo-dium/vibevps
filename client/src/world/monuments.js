@@ -453,7 +453,7 @@ function ringArea(p) {
 // Repère orienté d'une empreinte : direction des murs, puis étendue
 // [u0,u1] × [v0,v1] le long de cet axe (u = la plus grande dimension, ou
 // l'axe le plus proche de `prefer` quand la façade est connue).
-function frameOf(p, prefer = null) {
+export function frameOf(p, prefer = null) {
   let cx = 0, cz = 0, L = 0;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
     const l = Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]);
@@ -498,7 +498,7 @@ function frameOf(p, prefer = null) {
 }
 
 // Recentre un repère sur le milieu de son étendue et oriente u vers (dx, dz)
-function orient(f, dx, dz) {
+export function orient(f, dx, dz) {
   let { ax, az } = f;
   let { u0, u1, v0, v1 } = f;
   if (ax * dx + az * dz < 0) { ax = -ax; az = -az; [u0, u1] = [-u1, -u0]; [v0, v1] = [-v1, -v0]; }
