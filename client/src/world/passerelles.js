@@ -1,3 +1,4 @@
+import { ajouterFeu } from '../render/reflets.js';
 import * as THREE from 'three';
 import { Kit } from './monuments.js';
 import { lyonXZ } from './squares.js';
@@ -141,6 +142,8 @@ function deck(k, ends, yA, yB, { plank, steel, lanterns }) {
     if (lanterns && i % 5 === 2) {
       for (const s of [-1, 1]) {
         k.add('steel', new THREE.BoxGeometry(0.08, 1.6, 0.08), { u: um, y: ym + 0.8, v: s * (DW + 0.12), color: steel });
+        const [x, z] = k.world(um, s * (DW + 0.12));
+        ajouterFeu(k.ctx, x, ym + 1.8, z, 1.55, 0.25, 0.43, 0.61);
         k.add('lamp', new THREE.BoxGeometry(0.28, 0.4, 0.28), { u: um, y: ym + 1.8, v: s * (DW + 0.12) });
       }
     }
@@ -324,13 +327,19 @@ export function buildPasserelles(ctx, data) {
   const scale = data.scale ?? 0.5;
   const mask = ctx.waterMask;
   if (!mask) return;
+  const bleu = new THREE.Color(0xadddff);
   const mats = {
     plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
     stone: new THREE.MeshLambertMaterial({ vertexColors: true }),
     steel: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.45 }),
     lamp: new THREE.MeshLambertMaterial({ color: 0x3a3428, emissive: 0xffd28a, emissiveIntensity: 0 }),
   };
-  ctx.updatables.push(() => { mats.lamp.emissiveIntensity = 0.15 + (ctx.env?.night ?? 0) * 1.4; });
+  ctx.updatables.push(() => {
+    const nuit = ctx.env?.night ?? 0;
+    mats.lamp.emissive.setHex(0xffd28a).lerp(bleu, nuit);
+    mats.lamp.emissiveIntensity = 0.15 + nuit * 1.4;
+    mats.steel.emissive.copy(bleu).multiplyScalar(nuit * 0.075);
+  });
 
   // Vraies passerelles OSM (data.bridges, world/realBridges.js) : à leur
   // place exacte, style d'après leur nom ou leur structure

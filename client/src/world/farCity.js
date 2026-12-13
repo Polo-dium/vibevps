@@ -123,7 +123,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       if (!o.visible || extras.includes(o)) continue;
       const skip = part > 0
         ? !tilesSet?.has(o)
-        : o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
+        : o.userData.horsPanorama || o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
           o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite || o.isSkinnedMesh;
       if (skip) { o.visible = false; hidden.push(o); }
     }

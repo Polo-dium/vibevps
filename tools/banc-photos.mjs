@@ -42,6 +42,12 @@ async function loadPlaywright() {
 // POI `to`, ou cap `yaw` (rad, 0 = nord −z, sens trigo) ; tangage `pitch`.
 // Ids : voir <out>/pois.json.
 const LIEUX = {
+  arches: { x: -229, z: -224, hauteur: 0.1, yaw: 2.56, pitch: -0.035 },
+  justice: { x: -135, z: -402, hauteur: 3.6, yaw: 1.80, pitch: -0.07 },
+  bonaparte: { x: -241, z: -185, hauteur: 4.8, yaw: 0.13, pitch: -0.105 },
+  guillotiere: { x: 439, z: -102, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
+  marche2: { x: 438.5, z: -100.064, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
+  marche4: { x: 438, z: -98.128, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
   // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
   barre: { x: -915, z: 2780, hauteur: 7, yaw: 1.68, pitch: 0.045 },
   pasteur: { x: -1001, z: 2672, hauteur: 11, yaw: 2.56, pitch: 0.10 },
@@ -118,6 +124,7 @@ for (const heure of HEURES) {
   const pois = await page.evaluate(() => window.__game.ctx.pois.map((p) => ({ id: p.id, nom: p.nom, x: p.x, z: p.z })));
   fs.writeFileSync(path.join(OUT, 'pois.json'), JSON.stringify(pois, null, 1));
   for (const nom of choisis) {
+    if (nom.startsWith('marche') && heure !== 'nuit') continue;
     const L = LIEUX[nom];
     if (!L) continue;
     const from = pois.find((p) => p.id === L.from), to = L.to && pois.find((p) => p.id === L.to);
@@ -150,11 +157,21 @@ for (const heure of HEURES) {
         r.info.autoReset = false; r.info.reset(); r.shadowMap.needsUpdate = true;
         // Coût propre aux nouveaux repères, ombres comprises, sans le trafic variable.
         const render = r.renderBufferDirect;
-        let monuments = 0, trianglesMonuments = 0;
+        let monuments = 0, trianglesMonuments = 0, reflets = 0, trianglesReflets = 0;
+        const postes = {};
         r.renderBufferDirect = function (cam, scene, geo, mat, obj) {
           const info = r.info.render;
           const c = info.calls, t = info.triangles;
           const result = render.apply(this, arguments);
+          const poste = obj.isSkinnedMesh ? 'squelettes' : obj.isBatchedMesh ? 'lots'
+            : obj.isInstancedMesh ? 'instances' : obj.isPoints ? 'points' : 'autres';
+          const mesure = postes[poste] ??= { appels: 0, triangles: 0 };
+          mesure.appels += info.calls - c;
+          mesure.triangles += info.triangles - t;
+          if (obj.name === 'reflets-des-quais') {
+            reflets += info.calls - c;
+            trianglesReflets += info.triangles - t;
+          }
           if (obj.parent?.userData.confluence) {
             monuments += info.calls - c;
             trianglesMonuments += info.triangles - t;
@@ -164,7 +181,7 @@ for (const heure of HEURES) {
         try { g.post.render(); } finally { r.renderBufferDirect = render; }
         const { calls, triangles: tris } = r.info.render;
         const photo = r.domElement.toDataURL('image/jpeg', 0.9).split(',')[1];
-        return { calls, tris, monuments, trianglesMonuments, y, view: g.ctx.viewDistance, photo };
+        return { calls, tris, monuments, trianglesMonuments, reflets, trianglesReflets, postes, y, view: g.ctx.viewDistance, photo };
       };
       try {
         const original = pair ? capture(true) : null;
