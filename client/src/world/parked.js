@@ -16,7 +16,9 @@ import { MAP } from './mapScale.js';
 const NEAR = 110;
 const SHOW = 230;
 // modèle tiré au hash : surtout des citadines, comme dans les rues de Lyon
-const MIX = ['citadine', 'citadine', 'berline', 'citadine', 'berline', 'citadine', 'citadine', 'coupe', 'berline', 'citadine'];
+// (SUV et utilitaires : un sur cinq et un sur treize environ, comme en ville)
+const MIX = ['citadine', 'citadine', 'berline', 'citadine', 'suv', 'berline', 'citadine', 'citadine', 'coupe',
+  'suv', 'berline', 'citadine', 'utilitaire', 'suv'];
 
 const PAINTS = [0xf2f2ef, 0xf2f2ef, 0x1d1f22, 0x7d8288, 0xb9bdc1, 0x23344f, 0x8e1f1c, 0xcfc3a5, 0x3e4f3c, 0x5a2f4a];
 
@@ -93,7 +95,7 @@ export function createParkedCars(ctx, roads) {
     const S = carSpec(c.type), hl = S.L / 2 + 0.07, hw = S.W / 2;
     const ex = Math.abs(Math.sin(c.yaw)) * hl + Math.abs(Math.cos(c.yaw)) * hw;
     const ez = Math.abs(Math.cos(c.yaw)) * hl + Math.abs(Math.sin(c.yaw)) * hw;
-    return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + 1.35, car: true,
+    return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + (S.roof ? S.roof[2] : 1.35), car: true,
       obb: [c.x, c.z, c.yaw, hl, hw] }; // forme tournée (moveCar)
   };
   let total = 0, ri = 0;

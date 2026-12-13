@@ -152,7 +152,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   }
 
   // Modèles tirés au sort (jamais la décapotable : elles ont leurs places)
-  const FLEET = ['citadine', 'citadine', 'berline', 'citadine', 'coupe', 'berline', 'citadine'];
+  const FLEET = ['citadine', 'citadine', 'berline', 'suv', 'citadine', 'coupe', 'berline', 'citadine', 'utilitaire', 'suv'];
   // (deux jeux de maillages : roulantes = phares la nuit, garées = éteintes)
   const slots = new Map(); // clé « modèle|m » ou « modèle|p » → nombre d'instances
   const assign = (rolling) => (car) => {

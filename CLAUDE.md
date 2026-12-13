@@ -435,6 +435,21 @@ npm start          # serveur de prod (sert client/dist)
     passe à ~20 cm de l'œil). Triangles : finesse 1 ~1 070. `SPECS`, `carEye`, roues et collisions
     inchangés. L'habitacle reste SOUS le bocal (planche de bord sous le
     pare-brise, dossiers sous le pavillon : `ceil`).
+    V5 (13/12/2026, « poursuis l'amélioration des voitures ») : DEUX MODÈLES
+    DE PLUS dans `SPECS` — `suv` (SUV compact : garde au sol haute, `clad` =
+    premier segment de la section monté à 15 cm et peint en plastique noir,
+    ce qui borde aussi les passages de roue ; `rails` = barres de toit sur
+    pieds) et `utilitaire` (fourgonnette : `van` = cote au-delà de laquelle
+    les vitres latérales deviennent des panneaux peints et où se pose le
+    montant B ; `doors` = joints de portière imposés, porte coulissante ;
+    arrière presque vertical). Dans les rues : `MIX` de parked.js (~3 SUV et
+    1 utilitaire sur 14) et `FLEET` du trafic ; collider des voitures garées à
+    la hauteur du pavillon (`S.roof[2]`, l'utilitaire fait 1,88 m). +4 draw
+    calls au plus côté garées (2 modèles × 2 finesses). REFLET DU CIEL SUR LES
+    VITRES hors Élevé (`CAR_PBR` absent) : terme émissif sur `carFx` 4 —
+    plus clair face au ciel (normale · haut de la vue) et en incidence rasante,
+    éteint la nuit (`uCarNight` = `carLights` global) ; les vitres n'étaient que
+    des trous noirs au Moyen.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
