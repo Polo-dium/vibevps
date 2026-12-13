@@ -20,6 +20,12 @@ const OX = ARENA.OFFSET;
 export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gunfight', 'course', 'sniper', 'couteau', 'zombie'];
 // (le mode zombies, coopératif, n'entre pas dans l'enchaînement automatique)
 const ROTATION = MODES.filter((m) => m !== 'zombie');
+// Zombies vivants en même temps au plus (corps recyclés) : 12 seul, +3 par
+// joueur — il en faut assez pour que ça déborde, pas trop pour les tablettes
+const ZBODIES_MAX = 18;
+// Bancs d'essai (variables d'environnement, jamais en prod) : vague de départ
+// et joueurs immortels.
+const ZOMBIE_GOD = process.env.ZOMBIE_GOD === '1';
 const MODE_INFO = {
   ffa: { teams: false, dur: 240, lim: 20 },
   tdm: { teams: true, dur: 300, lim: 25 },
@@ -51,7 +57,7 @@ const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
 // (10 à 17 = armes de la 2e fournée ; grenade et quenelle hors de la plage des armes tenues)
-const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109 };
+const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109, acide: 110, gnafron: 111, kamikaze: 112 };
 const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
 // Modes à arme imposée : ni grenades ni caisse du Gros Caillou
 const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
@@ -364,7 +370,7 @@ export function createArena({ players, broadcast, q }) {
     const total = round?.mode === 'gunfight' ? 4 : cfg.bots + 1;
     // zombies : une réserve fixe de corps recyclés (vivants en même temps),
     // qui ne dépend pas du nombre de joueurs
-    const want = !round ? 0 : zmode ? Math.min(10, 6 + 2 * humans().length) : Math.max(0, Math.min(10, total - humans().length));
+    const want = !round ? 0 : zmode ? Math.min(ZBODIES_MAX, 9 + 3 * humans().length) : Math.max(0, Math.min(10, total - humans().length));
     while (bots.size > want) {
       const b = [...bots.values()].sort((a, c) => a.k - c.k)[0];
       dropFlagOf(b.id, now);
@@ -406,7 +412,9 @@ export function createArena({ players, broadcast, q }) {
       domAcc: [0, 0],
       gf: m === 'gunfight' ? { sub: 0, w: GF_POOL[0], pauseUntil: 0, subEnd: 0 } : null,
       // ZOMBIES : vague en cours, barricades, bonus au sol
-      zw: m === 'zombie' ? { n: 0, toSpawn: 0, pauseUntil: now + 7000, spawnAt: 0, hp: 70, x2: 0, insta: 0, lastPow: 0 } : null,
+      // (ZOMBIE_START_WAVE : banc d'essai, commencer directement à la vague N)
+      zw: m === 'zombie' ? { n: Math.max(0, (Number(process.env.ZOMBIE_START_WAVE) || 1) - 1), toSpawn: 0, pauseUntil: now + 7000, spawnAt: 0, hp: 70, x2: 0, insta: 0, lastPow: 0, boss: 0, bossId: null } : null,
+      acid: m === 'zombie' ? [] : null, zhits: m === 'zombie' ? [] : null,
       doors: m === 'zombie' ? ZDOORS.map(() => ({ planks: ZPLANKS })) : null,
       pows: m === 'zombie' ? [] : null,
       builds: m === 'zombie' ? [] : null, lure: null,
@@ -563,7 +571,86 @@ export function createArena({ players, broadcast, q }) {
   const zmult = (now) => (now < round.zw.x2 ? 2 : 1);
   const zpts = (p, n, now) => { if (p && !p.bot) p.pts = (p.pts ?? 0) + n * zmult(now); };
   const doorOut = (i, k) => { const [x, z, nx, nz] = ZDOORS[i]; return [x + nx * k, z + nz * k]; };
-  function zSpawn(b, now) {
+  // TYPES DE ZOMBIES (13/12/2026, « arène zombies v2 » demandée par Polo) :
+  // les vagues mélangent marcheurs et coureurs, puis des spécialistes —
+  //   bouchon : le Gros Bouchon, lent et costaud, qui CHARGE quand il voit sa proie
+  //   cracheur : garde ses distances et crache des flaques d'acide (6 s)
+  //   fut     : kamikaze qui porte un fût de Beaujolais — explose au contact,
+  //             ou quand on l'abat (la horde autour y passe aussi)
+  //   boss    : toutes les 5 vagues, « le Grand Gnafron » (voir tickBoss)
+  // Code envoyé aux clients (instantané, champ `zk`) : allure et taille.
+  const ZCODE = { marcheur: 0, coureur: 1, bouchon: 2, cracheur: 3, fut: 4, boss: 9 };
+  const ZKIND = {
+    bouchon: { hp: 4.5, spd: 0.95, dmg: 1.6, from: 4, w: (n) => Math.min(0.16, 0.05 + (n - 4) * 0.015), max: (n) => 2 + Math.floor(n / 8) },
+    fut: { hp: 0.5, spd: 3.1, dmg: 0, from: 5, w: (n) => Math.min(0.14, 0.06 + (n - 5) * 0.012), max: () => 3 },
+    cracheur: { hp: 0.8, spd: 1.5, dmg: 0.7, from: 6, w: (n) => Math.min(0.15, 0.06 + (n - 6) * 0.012), max: () => 3 },
+  };
+  const BOSS_EVERY = 5;
+  // (ZBODIES_MAX : réserve de corps, en tête de fichier)
+  const ACID = { r: 1.9, dur: 6000, dmg: 7, every: 500, flight: 750, cool: 3400 };
+  const zAlive = (kind) => { let n = 0; for (const o of bots.values()) if (o.alive && o.zkind === kind) n++; return n; };
+  function pickKind(n) {
+    let r = Math.random();
+    for (const [k, d] of Object.entries(ZKIND)) {
+      if (n < d.from) continue;
+      const w = d.w(n);
+      if (r < w && zAlive(k) < d.max(n)) return k;
+      r -= w;
+    }
+    return Math.random() < Math.min(0.85, Math.max(0, (n - 2) * 0.22)) ? 'coureur' : 'marcheur';
+  }
+  // Explosion VENUE DES ZOMBIES (kamikaze, poings du boss) : elle blesse les
+  // vivants — contrairement aux grenades des joueurs en mode zombies — et,
+  // pour le fût, les zombies autour (crédités à celui qui l'a fait sauter).
+  // quiet : frappe déjà annoncée par un cercle (poing, bouteilles) — le client
+  // joue lui-même l'impact à l'échéance, pas de 2e explosion
+  function zBlast(x, z, R, dmgHumans, dmgZombies, src, killer, weapon, now, quiet = false) {
+    if (!quiet) sendArena({ t: 'boom', k: 'z', p: [Math.round((x + OX) * 100) / 100, 0.6, Math.round(z * 100) / 100], r: R });
+    if (dmgHumans > 0) {
+      for (const p of humans()) {
+        const e = players.get(p.id);
+        if (p.out || !e || e.hp <= 0) continue;
+        const q = posOf(p);
+        if (!q) continue;
+        const d = Math.hypot(q.x - x, q.z - z) + Math.max(0, (q.y ?? 0) - 1.5) * 0.8;
+        if (d > R || !clearShot(x, 0.8, z, q.x, (q.y ?? 0) + 1, q.z)) continue;
+        damageHumanBy(src, p, Math.round(dmgHumans * (1 - 0.6 * d / R)), now, weapon);
+      }
+    }
+    if (dmgZombies > 0) {
+      for (const o of [...bots.values()]) {
+        if (!o.alive || o === src || o.zkind === 'boss') continue;
+        const d = Math.hypot(o.x - x, o.z - z);
+        if (d <= R) damageBot(killer, o, Math.round(dmgZombies * (1 - 0.5 * d / R)), now, WPN.kamikaze);
+      }
+    }
+  }
+  // flaques d'acide du cracheur (instantané `za`) : 7 PV toutes les 0,5 s
+  function tickAcid(now) {
+    const list = round.acid;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = list[i];
+      if (now > a.until) { list.splice(i, 1); continue; }
+      if (now < a.at || now < (a.next ?? 0)) continue;
+      a.next = now + ACID.every;
+      for (const p of humans()) {
+        const e = players.get(p.id);
+        if (p.out || !e || e.hp <= 0) continue;
+        const q = posOf(p);
+        if (!q || (q.y ?? 0) > 1.2) continue;
+        if (Math.hypot(q.x - a.x, q.z - a.z) < ACID.r) damageHumanBy(parts.get(a.by) ?? null, p, ACID.dmg, now, WPN.acide);
+      }
+    }
+    // frappes programmées des zombies (poings du boss, bouteilles) : { at, x, z, R, D, by, w }
+    for (let i = round.zhits.length - 1; i >= 0; i--) {
+      const h = round.zhits[i];
+      if (now < h.at) continue;
+      round.zhits.splice(i, 1);
+      const by = bots.get(h.by);
+      zBlast(h.x, h.z, h.R, h.D, 0, by?.alive ? by : null, null, h.w, now, true);
+    }
+  }
+  function zSpawn(b, now, boss = false) {
     // une des trois portes les plus proches d'un vivant (au hasard)
     const alive = humans().filter((p) => !p.out).map(posOf).filter(Boolean);
     const order = ZDOORS.map((d, i) => {
@@ -574,14 +661,29 @@ export function createArena({ players, broadcast, q }) {
     const i = order[Math.floor(Math.random() * Math.min(3, order.length))][1];
     const [x, z] = doorOut(i, 0.4);
     const n = round.zw.n;
-    // coureurs à partir de la 3e vague, de plus en plus nombreux
-    const runner = Math.random() < Math.min(0.85, Math.max(0, (n - 2) * 0.22));
+    // coureurs à partir de la 3e vague, puis les spécialistes (ZKIND)
+    const kind = boss ? 'boss' : pickKind(n);
+    const K = ZKIND[kind];
+    const hn = Math.max(1, humans().length);
+    const hp = kind === 'boss'
+      ? Math.round((2200 + 800 * (n / BOSS_EVERY - 1)) * (1 + 0.65 * (hn - 1)) * [0.75, 1, 1.15, 1.3][cfg.diff])
+      : Math.round(round.zw.hp * (K?.hp ?? 1));
+    const spd = kind === 'boss' ? 1.6 : kind === 'coureur' ? 4.3 + Math.min(0.9, n * 0.05)
+      : K ? K.spd * (kind === 'fut' ? 1 + Math.min(0.25, n * 0.01) : 1) : 1.35 + Math.random() * 0.45;
     Object.assign(b, {
-      x, z, y: 0, ry: yawTo(ZDOORS[i][2], ZDOORS[i][3]), hp: round.zw.hp, alive: true, path: null, target: null,
+      x, z, y: 0, ry: yawTo(ZDOORS[i][2], ZDOORS[i][3]), hp, hpMax: hp, alive: true, path: null, target: null,
       zs: 'door', door: i, nextFireAt: now + 900 + Math.random() * 600, repathAt: 0,
-      zspd: (runner ? 4.3 + Math.min(0.9, n * 0.05) : 1.35 + Math.random() * 0.45) * ZSPD[cfg.diff],
-      shieldUntil: 0, stunUntil: 0,
+      zspd: spd * ZSPD[cfg.diff], zkind: kind,
+      shieldUntil: 0, stunUntil: 0, chargeAt: now + 2500, chargeUntil: 0, spitAt: now + 2000,
+      slamAt: now + 2500, bottlesAt: now + 6000, summoned: 0,
     });
+    if (kind === 'boss') {
+      round.zw.bossId = b.id;
+      // il défonce la barricade d'un coup
+      round.doors[i].planks = 0;
+      sendArena({ t: 'aevt', k: 'plank', i, n: 0, z: b.id });
+      sendArena({ t: 'aevt', k: 'zboss', id: b.id, n });
+    }
   }
   function startWave(now) {
     const zw = round.zw;
@@ -592,6 +694,11 @@ export function createArena({ players, broadcast, q }) {
     zw.toSpawn = 4 + zw.n * 3 + (hn - 1) * (2 + zw.n);
     zw.hp = Math.min(1100, 70 + (zw.n - 1) * 40 + Math.max(0, zw.n - 8) * 40);
     zw.spawnAt = now + 1500;
+    // BOSS toutes les 5 vagues : il arrive 4 s après le début, la horde est
+    // réduite de moitié (il en rappelle en cours de combat)
+    zw.boss = zw.n % BOSS_EVERY === 0 ? now + 4000 : 0;
+    zw.bossId = null;
+    if (zw.boss) zw.toSpawn = Math.ceil(zw.toSpawn / 2);
     // les tombés de la vague précédente reviennent, vie et grenades pleines
     for (const p of humans()) {
       const e = players.get(p.id);
@@ -625,7 +732,11 @@ export function createArena({ players, broadcast, q }) {
       zpts(p, 200, now);
     } else if (w.k === 'bouchon') {
       // BOUCHON ATOMIQUE : tous les zombies debout tombent d'un coup
-      for (const b of bots.values()) if (b.alive) registerKill(null, b, now, WPN.bouchon);
+      for (const b of bots.values()) {
+        if (!b.alive) continue;
+        if (b.zkind === 'boss') damageBot(p, b, Math.round(b.hpMax * 0.2), now, WPN.bouchon); // le géant encaisse 20 %
+        else { b.blown = true; registerKill(null, b, now, WPN.bouchon); } // (les fûts ne sautent pas)
+      }
       for (const h of humans()) zpts(h, 400, now);
     }
     sendArena({ t: 'aevt', k: 'zpow', w: w.k, id: p.id, name: p.name });
@@ -639,6 +750,13 @@ export function createArena({ players, broadcast, q }) {
     }
     let alive = 0;
     for (const b of bots.values()) if (b.alive) alive++;
+    tickAcid(now);
+    if (zw.boss && now >= zw.boss) {
+      // le boss prend un corps libre (ou celui du zombie le plus loin)
+      let b = [...bots.values()].find((x) => !x.alive);
+      if (!b) b = [...bots.values()].sort((a, c) => (c.zs === 'door') - (a.zs === 'door'))[0];
+      if (b) { if (!b.alive) alive++; zSpawn(b, now, true); zw.boss = 0; }
+    }
     if (zw.toSpawn > 0 && now >= zw.spawnAt && alive < bots.size) {
       const b = [...bots.values()].find((x) => !x.alive && now >= (x.deadAt ?? 0) + 1500);
       if (b) {
@@ -647,7 +765,7 @@ export function createArena({ players, broadcast, q }) {
         zw.spawnAt = now + Math.max(450, 2000 - zw.n * 110);
       }
     }
-    if (zw.toSpawn <= 0 && alive === 0 && round.st === 'play') {
+    if (zw.toSpawn <= 0 && alive === 0 && !zw.boss && round.st === 'play') {
       zw.pauseUntil = now + 9000;
       for (const h of humans()) {
         if (h.out) continue;
@@ -710,7 +828,7 @@ export function createArena({ players, broadcast, q }) {
         if (!open && now < t.armedAt) continue; // se réarme
         let fired = false;
         for (const b of bots.values()) {
-          if (!b.alive || b.zs === 'fall' || b.zs === 'door' || (b.y ?? 0) > 0.3) continue;
+          if (!b.alive || b.zs === 'fall' || b.zs === 'door' || (b.y ?? 0) > 0.3 || b.zkind === 'boss') continue;
           if (Math.abs(b.x - t.x) > TRAP.s / 2 || Math.abs(b.z - t.z) > TRAP.s / 2) continue;
           if (!open && !fired) { t.openUntil = now + TRAP.open; t.armedAt = now + TRAP.rearm; fired = true; }
           b.zs = 'fall'; b.fallAt = now; b.trapBy = t.by; b.path = null;
@@ -732,6 +850,110 @@ export function createArena({ players, broadcast, q }) {
       }
     }
   }
+  // Comportements propres aux spécialistes ; true = il a joué son tour
+  function zSpecial(b, tgt, tp, now, dt) {
+    const dx = tp.x - b.x, dz = tp.z - b.z, d = Math.hypot(dx, dz);
+    const ground = (tp.y ?? 0) < 1.3;
+    if (b.zkind === 'fut') {
+      // au contact : il saute (et lui avec)
+      if (d < 1.9 && ground) {
+        zBlast(b.x, b.z, 4.2, 70, 60, b, null, WPN.kamikaze, now);
+        b.blown = true;
+        registerKill(null, b, now, WPN.kamikaze);
+        return true;
+      }
+      return false;
+    }
+    if (b.zkind === 'bouchon') {
+      // CHARGE : en ligne droite, ×3,4, quand la proie est à 4–11 m et à vue
+      if (now < b.chargeUntil) {
+        const st = b.zspd * 3.4 * dt;
+        const nx = b.x + b.cdx * st, nz = b.z + b.cdz * st;
+        if (isBlocked(nx, nz)) { b.chargeUntil = 0; b.stunUntil = now + 900; return true; } // dans le mur : sonné
+        b.x = nx; b.z = nz; b.moved = true;
+        if (d < 1.7 && !b.chargeHit) {
+          b.chargeHit = true;
+          sendArena({ t: 'shot', id: b.id, a: [b.x + OX, 1.3, b.z], b: [tp.x + OX, (tp.y ?? 0) + 1.2, tp.z], melee: 1, z: 1 });
+          damageHumanBy(b, tgt, 38 + Math.min(20, round.zw.n), now, WPN.zombie);
+        }
+        return true;
+      }
+      if (now >= b.chargeAt && d > 4 && d < 11 && ground && walkable(b.x, b.z, tp.x, tp.z)) {
+        b.chargeAt = now + 6500; b.chargeUntil = now + 1150; b.chargeHit = false;
+        b.cdx = dx / d; b.cdz = dz / d; b.ry = yawTo(dx, dz);
+        sendArena({ t: 'aevt', k: 'zcharge', id: b.id });
+        return true;
+      }
+      return false;
+    }
+    if (b.zkind === 'cracheur') {
+      // à 6–13 m et à vue : il s'arrête et crache (la flaque tombe 0,75 s après)
+      if (d < 13 && d > 3 && clearShot(b.x, 1.6, b.z, tp.x, (tp.y ?? 0) + 1, tp.z)) {
+        b.ry = yawTo(dx, dz);
+        if (now >= b.spitAt) {
+          b.spitAt = now + ACID.cool;
+          const lead = Math.min(2.5, d * 0.12);
+          const ax = tp.x + (tgt.vx ?? 0) * 0 + (Math.random() - 0.5) * lead, az = tp.z + (Math.random() - 0.5) * lead;
+          round.acid.push({ x: ax, z: az, at: now + ACID.flight, until: now + ACID.flight + ACID.dur, by: b.id });
+          sendArena({ t: 'boom', k: 'a', p: [Math.round((ax + OX) * 100) / 100, 0.05, Math.round(az * 100) / 100], from: [Math.round((b.x + OX) * 100) / 100, 1.6, Math.round(b.z * 100) / 100], in: ACID.flight, dur: ACID.dur, r: ACID.r });
+          snapshot(now, true);
+        }
+        if (d > 6) return true; // il reste à distance
+      }
+      return false;
+    }
+    if (b.zkind === 'boss') return tickBoss(b, tgt, tp, d, dx, dz, now);
+    return false;
+  }
+  // LE GRAND GNAFRON (boss) : poings qui écrasent le sol devant lui (cercle
+  // rouge 0,9 s avant), salves de bouteilles sur qui se tient loin, rappel de
+  // la horde aux deux tiers et au tiers de sa vie, enragé sous 30 %.
+  function tickBoss(b, tgt, tp, d, dx, dz, now) {
+    const frac = b.hp / b.hpMax;
+    const rage = frac < 0.3;
+    if (rage && !b.raged) { b.raged = true; b.zspd *= 1.45; sendArena({ t: 'aevt', k: 'zrage', id: b.id }); }
+    for (const [lvl, bit] of [[0.66, 1], [0.33, 2]]) {
+      if (frac < lvl && !(b.summoned & bit)) {
+        b.summoned |= bit;
+        const extra = 3 + humans().length * 2;
+        round.zw.toSpawn += extra;
+        round.zw.spawnAt = Math.min(round.zw.spawnAt, now + 600);
+        sendArena({ t: 'aevt', k: 'zsum', id: b.id, n: extra });
+      }
+    }
+    // poings : au corps à corps, frappe programmée devant lui
+    if (d < 4.2 && now >= b.slamAt) {
+      b.slamAt = now + (rage ? 1900 : 2700);
+      b.ry = yawTo(dx, dz);
+      const sx = b.x + (dx / (d || 1)) * Math.min(2.2, d), sz = b.z + (dz / (d || 1)) * Math.min(2.2, d);
+      const delay = rage ? 700 : 900;
+      sendArena({ t: 'boom', k: 'm', p: [Math.round((sx + OX) * 100) / 100, 0.1, Math.round(sz * 100) / 100], in: delay, r: 3.6 });
+      sendArena({ t: 'aevt', k: 'zslam', id: b.id });
+      round.zhits.push({ at: now + delay, x: sx, z: sz, R: 3.6, D: rage ? 70 : 55, by: b.id, w: WPN.gnafron });
+      return true;
+    }
+    if (d < 2.4) { b.ry = yawTo(dx, dz); return true; } // il attend son coup
+    // bouteilles de Beaujolais sur le vivant le plus éloigné
+    if (now >= b.bottlesAt) {
+      b.bottlesAt = now + (rage ? 5000 : 7000);
+      let far = null, fd = 9;
+      for (const p of humans()) {
+        const q = posOf(p);
+        if (p.out || !q) continue;
+        const dd = Math.hypot(q.x - b.x, q.z - b.z);
+        if (dd > fd) { fd = dd; far = q; }
+      }
+      if (far) {
+        for (let i = 0; i < 3; i++) {
+          const x = far.x + rnd(-2.4, 2.4), z = far.z + rnd(-2.4, 2.4), delay = 1200 + i * 320;
+          sendArena({ t: 'boom', k: 'q', p: [Math.round((x + OX) * 100) / 100, 0.1, Math.round(z * 100) / 100], in: delay, r: 2.6 });
+          round.zhits.push({ at: now + delay, x, z, R: 2.6, D: 32, by: b.id, w: WPN.gnafron });
+        }
+        sendArena({ t: 'aevt', k: 'zbottles', id: b.id });
+      }
+    }
+    return false;
+  }
   // Un zombie : porte → barricade → entrée → chasse au vivant le plus proche
   function tickZombie(b, dt, now) {
     if (!b.alive) return;
@@ -746,6 +968,7 @@ export function createArena({ players, broadcast, q }) {
       b.moved = true;
       return d;
     };
+    if (b.zs === 'door' && b.zkind === 'boss') b.zs = 'in';
     if (b.zs === 'door') {
       const [bx, bz] = doorOut(b.door, ZBAR - 0.7);
       if (toward(bx, bz, Math.min(spd, 1.6)) > 0.05) return;
@@ -826,10 +1049,11 @@ export function createArena({ players, broadcast, q }) {
     const claw = (dx, dz) => {
       b.ry = yawTo(dx, dz);
       if (now < b.nextFireAt) return;
-      b.nextFireAt = now + 1150;
+      b.nextFireAt = now + (b.zkind === 'bouchon' ? 1500 : 1150);
       sendArena({ t: 'shot', id: b.id, a: [b.x + OX, (b.y ?? 0) + 1.3, b.z], b: [tp.x + OX, (tp.y ?? 0) + 1.2, tp.z], melee: 1, z: 1 });
-      damageHumanBy(b, tgt, ZDMG[cfg.diff] + Math.min(15, round.zw.n), now, WPN.zombie);
+      damageHumanBy(b, tgt, Math.round((ZDMG[cfg.diff] + Math.min(15, round.zw.n)) * (ZKIND[b.zkind]?.dmg ?? 1)), now, WPN.zombie);
     };
+    if (tp && b.zs === 'hunt' && zSpecial(b, tgt, tp, now, dt)) return;
     // en haut d'un échafaudage : on y poursuit sa proie, sinon on redescend
     if (b.zs === 'top') {
       const sc = round.builds.find((x) => x.id === b.sc);
@@ -849,7 +1073,7 @@ export function createArena({ players, broadcast, q }) {
     if (!tp) { toward(0, 0, spd * 0.6); return; }
     const dx = tp.x - b.x, dz = tp.z - b.z, d = Math.hypot(dx, dz), dy = (tp.y ?? 0) - (b.y ?? 0);
     // à portée de griffes (jusqu'au toit d'un conteneur, en se hissant)
-    const perch = (tp.y ?? 0) > 1.2 ? scafUnder(tp) : null;
+    const perch = (tp.y ?? 0) > 1.2 && b.zkind !== 'boss' ? scafUnder(tp) : null;
     if (d < 1.45 && dy < 2.9 && !perch) { claw(dx, dz); return; }
     // sa proie est montée sur un échafaudage : il prend l'échelle
     if (perch) {
@@ -982,6 +1206,9 @@ export function createArena({ players, broadcast, q }) {
       zb: round.builds?.map((b) => [b.id, b.k, b.x, b.z, b.r, b.lv ?? 0, b.k === 'trappe' ? (now < b.openUntil ? 1 : now < b.armedAt ? 2 : 0) : 0]) ?? null,
       lure: round.lure && now < round.lure.until ? [Math.round(round.lure.x * 10) / 10, Math.round(round.lure.z * 10) / 10] : null,
       zp: round.pows?.map((w) => [w.id, w.k, Math.round(w.x * 10) / 10, Math.round(w.z * 10) / 10]) ?? null,
+      // types des zombies debout (hors marcheurs) et boss [id, pv, pv max]
+      zk: round.zw ? [...bots.values()].filter((b) => b.alive && b.zkind && b.zkind !== 'marcheur').map((b) => [b.id, ZCODE[b.zkind] ?? 0]) : null,
+      zbo: round.zw?.bossId && bots.get(round.zw.bossId)?.alive ? (() => { const b = bots.get(round.zw.bossId); return [b.id, Math.max(0, Math.round(b.hp)), b.hpMax]; })() : null,
     });
   }
 
@@ -1378,6 +1605,24 @@ export function createArena({ players, broadcast, q }) {
         // zombie à terre : il reviendra par une porte (quota de la vague)
         victim.alive = false; victim.respawnAt = Infinity; victim.target = null; victim.deadAt = now;
         victim.y = 0; victim.zs = null;
+        const kind = victim.zkind;
+        victim.zkind = null;
+        // kamikaze abattu : son fût saute là où il tombe (la horde autour aussi)
+        if (kind === 'fut' && !victim.blown) zBlast(victim.x, victim.z, 4.2, 45, 90, victim, killer && !killer.bot ? killer : null, WPN.kamikaze, now);
+        victim.blown = false;
+        if (kind === 'boss') {
+          round.zw.bossId = null;
+          for (const h of humans()) {
+            if (h.out) continue;
+            zpts(h, 400 + round.zw.n * 20, now);
+            h.mat = (h.mat ?? 0) + 8;
+          }
+          // munitions max garanties au pied du géant
+          const [fx, fz] = freeNear(victim.x, victim.z);
+          round.pows.push({ id: `w${(powSeq++).toString(36)}`, k: 'max', x: fx, z: fz, until: now + 30000 });
+          sendArena({ t: 'aevt', k: 'zbossdown', id: victim.id, by: killer?.name ?? null, n: round.zw.n });
+          snapshot(now, true);
+        }
         if (killer && !killer.bot) {
           dropPow(victim.x, victim.z, now);
           killer.mat = (killer.mat ?? 0) + 1;
@@ -1450,6 +1695,7 @@ export function createArena({ players, broadcast, q }) {
     const dmg = absorb(part, dmg0);
     if (dmg <= 0) return;
     e.hp -= dmg;
+    if (ZOMBIE_GOD && e.hp < 1) e.hp = 1; // banc d'essai : on ne meurt pas
     e.lastDamagedAt = now;
     if (e.hp > 0) {
       sendArena({ t: 'hp', id: part.id, hp: e.hp, by: by?.id ?? null });
@@ -1475,7 +1721,7 @@ export function createArena({ players, broadcast, q }) {
       sendArena({ t: 'chat', id: b.id, name: b.name, text: pick(OUCH) });
     }
     if (b.zombie && round?.zw) {
-      if (now < round.zw.insta) dmg = b.hp; // QUENELLE FATALE : un coup, un zombie
+      if (now < round.zw.insta) dmg = b.zkind === 'boss' ? dmg * 3 : b.hp; // QUENELLE FATALE : un coup, un zombie (le boss : ×3)
       if (killer && !killer.bot) zpts(killer, 10, now);
     }
     b.hp -= dmg;

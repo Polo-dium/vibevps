@@ -1739,7 +1739,7 @@ async function boot() {
   ctx.throwNade = (k) => nades.throwNade(k);
   // Postes avancés (console, classe, Kar98k doré, mortier, échelles) et mode zombies
   createFobUi(ctx, { net, ui, controls, match: arenaMatch, remotes, audio, getMyId: () => myNetId });
-  createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, getMyId: () => myNetId });
+  createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZBuild(ctx, { net, ui, controls, match: arenaMatch, weapon, nades, audio, getMyId: () => myNetId });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;

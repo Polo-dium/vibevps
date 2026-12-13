@@ -189,6 +189,23 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     // souffle : la visée tressaute si c'est tombé près
     if (d < 14) controls.kick((Math.random() - 0.3) * 0.05 * (1 - d / 14), (Math.random() - 0.5) * 0.05 * (1 - d / 14));
   }
+  // Poing du boss zombie : pas de boule de feu, une onde et de la poussière
+  function slam(p, r = 3.6) {
+    const [x, , z] = p;
+    const wave = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({
+      color: 0xc9a27a, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    }));
+    wave.userData.noShadow = true;
+    addPart(wave, x, 0.14, z, 0.4, 'wave', { s0: 0.5, s1: r * 2.2, op: 0.7 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.random(), d = r * (0.3 + Math.random() * 0.5);
+      addPart(sprite(i % 2 ? 0x6b5a48 : 0x8a7660, false), x + Math.cos(a) * d, 0.5 + Math.random() * 0.5, z + Math.sin(a) * d,
+        1.1 + Math.random() * 0.5, 'smoke', { s0: 1.2, s1: 3.6 + Math.random() * 1.5, op: 0.55, vy: 0.9, vx: Math.cos(a) * 1.6, vz: Math.sin(a) * 1.6 });
+    }
+    const d = camera.position.distanceTo(new THREE.Vector3(...p));
+    if (d < 40) audio.thud();
+    if (d < 12) controls.kick((Math.random() - 0.5) * 0.04 * (1 - d / 12), 0.03 * (1 - d / 12));
+  }
   net.on('boom', (msg) => {
     const fl = flying.get(msg.id);
     if (fl) { ctx.scene.remove(fl.mesh); flying.delete(msg.id); }
@@ -223,7 +240,8 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
       ring.position.set(msg.p[0], 0.12, msg.p[2]);
       ring.userData.noShadow = true;
       ctx.scene.add(ring);
-      strikes.push({ ring, at: performance.now() + (msg.in ?? 900), p: msg.p, whistle: msg.k === 'm' });
+      // r (zombies de l'arène : poings du boss, bouteilles) = rayon réel du danger
+      strikes.push({ ring, at: performance.now() + (msg.in ?? 900), p: msg.p, whistle: msg.k === 'm' && !msg.r, k: msg.r ? msg.r / 2.1 : 0, slam: msg.k === 'm' && Boolean(msg.r) });
     } else if (msg.k === 'b') {
       // Fût explosif : la carcasse apparaît, boule de feu plus haute qu'une grenade
       ctx.arenaFuts?.blow(msg.i);
@@ -273,7 +291,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     for (let i = strikes.length - 1; i >= 0; i--) {
       const s = strikes[i];
       const left = (s.at - now) / 1000;
-      s.ring.scale.setScalar(Math.max(0.3, left)); // le cercle se resserre
+      s.ring.scale.setScalar(s.k ? s.k * Math.max(0.35, Math.min(1, left)) : Math.max(0.3, left)); // le cercle se resserre
       // obus de mortier : il siffle dans la dernière seconde
       if (s.whistle && left < 0.95) {
         s.whistle = false;
@@ -283,7 +301,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
       if (left <= 0) {
         ctx.scene.remove(s.ring);
         strikes.splice(i, 1);
-        if (ctx.inHiFi) boom([s.p[0], 0.4, s.p[2]]);
+        if (ctx.inHiFi) (s.slam ? slam : boom)([s.p[0], 0.4, s.p[2]], s.k * 2.1);
       }
     }
   });

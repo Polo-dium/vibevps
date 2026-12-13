@@ -401,8 +401,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       // Accroupi : vraie posture pour les avatars, silhouette tassée sinon
       const crouching = !veh && !dead && Boolean(b.cr ?? 0);
       g.userData.crouch = crouching;
-      const squat = crouching && !r.human.isAvatar ? 0.7 : 1;
+      // taille propre (zombies de l'arène : Gros Bouchon, boss — setSize)
+      const sz = r.size ?? ONE3;
+      const squat = (crouching && !r.human.isAvatar ? 0.7 : 1) * sz[1];
       if (Math.abs(g.scale.y - squat) > 0.005) g.scale.y += (squat - g.scale.y) * 0.3;
+      g.scale.x = sz[0]; g.scale.z = sz[2];
       const wpnCode = veh ? 0 : (b.wpn ?? a.wpn ?? 0);
       if (wpnCode !== (r.weaponCode ?? 0)) {
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
@@ -534,6 +537,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   function getGroup(id) { return remotes.get(id)?.human.group ?? null; } // (killcam)
   function getHuman(id) { return remotes.get(id)?.human ?? null; } // (hook de debug : ragdoll)
   function isZombie(id) { return Boolean(remotes.get(id)?.zombie); }
+  // taille d'un joueur distant / bot (x, y, z) — null = normale
+  function setSize(id, size) { const r = remotes.get(id); if (r) r.size = size; }
   function perksOf(id) { return remotes.get(id)?.perks ?? 0; }
   // arène : équipe relative posée par arenaMatch (0 = adversaire, 1 = allié)
   function isFoe(id) { const r = remotes.get(id); return Boolean(r) && r.team !== 1 && !((r.deadUntil ?? 0) > performance.now() / 1000); }
@@ -562,8 +567,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, fall, ids, keepDown };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, fall, ids, keepDown };
 }
+
+const ONE3 = [1, 1, 1];
 
 // Avion fantôme des pilotes distants (veh: 2), teinté à leur couleur
 function makeGhostPlane(tint) {

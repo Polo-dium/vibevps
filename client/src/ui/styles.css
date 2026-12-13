@@ -2002,3 +2002,18 @@ body.car-drive #prompt b { font-size: 11px; }
 }
 /* Au volant : pas de réticule (on ne tire pas depuis la voiture) */
 body.car-drive #crosshair, body.car-drive #optic-dot { display: none !important; }
+/* ZOMBIES v2 : barre de vie du boss (le Grand Gnafron), en haut au centre */
+#zboss-bar {
+  position: fixed; top: 92px; left: 50%; transform: translateX(-50%); z-index: 22;
+  width: min(460px, 70vw); text-align: center; pointer-events: none;
+  font: 800 12px/1 'Courier New', monospace; letter-spacing: 2px; color: #ffd9d0;
+  text-shadow: 0 0 10px rgba(255,40,40,.7);
+}
+#zboss-bar .zb-track {
+  margin-top: 5px; height: 10px; border-radius: 6px; overflow: hidden;
+  border: 1px solid rgba(255,90,80,.75); background: rgba(30,4,8,.7);
+}
+#zboss-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #7a0d1c, #e8302a); transition: width .15s; }
+#zboss-bar.rage i { background: linear-gradient(90deg, #b0101a, #ff8a1a); animation: zbRage .5s steps(2) infinite; }
+@keyframes zbRage { 50% { filter: brightness(1.6); } }
+body:has(#killcam:not(.hidden)) #zboss-bar { opacity: 0; }

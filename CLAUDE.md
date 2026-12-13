@@ -1028,6 +1028,34 @@ npm start          # serveur de prod (sert client/dist)
     échafaudages ; Y (ou 🐒) = singe (`nades.throwKind('k')`, modèle au fez
     dans nades.js, `audio.cymbal`). En zombies : ni doigt d'honneur, ni
     bandeau « double kill », points affichés = ceux du serveur.
+  - ZOMBIES V2 (13/12/2026, demande de Polo : « défouraillage pur, de plus
+    en plus durs et nombreux, avec des boss ») : jusqu'à `ZBODIES_MAX` 18
+    corps (9 + 3 par humain). TYPES (`ZKIND`, code dans l'instantané `zk`
+    [id, code], les marcheurs n'y sont pas) : 1 coureur, 2 GROS BOUCHON
+    (vague 4+, 4,5 × PV, charge ×3,4 vers un vivant à 4-11 m, `aevt`
+    `zcharge`, étourdi s'il percute un mur ; serviette à carreaux au cou),
+    3 CRACHEUR (vague 6+, crache à 13 m en ligne de vue : `boom` `k: 'a'`
+    { from, in, dur, r } → flaque d'acide 7 PV / 0,5 s au sol, `tickAcid`,
+    garde ses distances), 4 KAMIKAZE au fût de Beaujolais (vague 5+,
+    rapide et fragile, saute au contact ou quand on le tire : `zBlast` →
+    `boom` `k: 'z'`, blesse aussi les zombies autour, crédité au tireur),
+    9 BOSS « le Grand Gnafron » toutes les `BOSS_EVERY` 5 vagues (×2,5,
+    PV selon vague, joueurs et difficulté, `zbo` [id, pv, max] → barre
+    `#zboss-bar`) : poing au sol (`boom` `k: 'm'` avec `r` : le client
+    joue `slam`, onde + poussière, pas de boule de feu), bouteilles sur le
+    vivant le plus loin (3 × `k: 'q'` avec `r`), renforts à 66 % et 33 %,
+    rage sous 30 %, ignore les barricades et les trappes ; mort = +400
+    points pour tous, matériaux, bonus `max` garanti. Les frappes
+    annoncées par un cercle (`round.zhits`) passent par `zBlast(…, quiet)` :
+    le client joue l'impact à l'échéance du cercle, jamais deux explosions.
+    Client (zombies.js) : `remotes.setSize(id, [x, y, z])` (taille par
+    type), accessoires portés par le groupe (fût et mèche, bave verte, nez
+    rouge et aura du boss), liseré orange du boss (`setRim`).
+    Banc serveur : `node --test tools/test-zombies.mjs` (partie simulée
+    jusqu'à la vague 10, deux boss abattus). Bancs en jeu :
+    `ZOMBIE_START_WAVE=N` (vague de départ) et `ZOMBIE_GOD=1` (humains
+    immortels) dans l'environnement du serveur — jamais en prod.
+    Mesuré (Moyen, 12 corps, vague 10) : ~190 draw calls, ~0,31 M triangles.
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

@@ -25,7 +25,7 @@ const POWS = {
   charpentier: ['🔨', 'Charpentier', 'toutes les barricades reclouées'],
 };
 
-export function createZombies(ctx, { net, ui, controls, match, weapon, audio, getMyId }) {
+export function createZombies(ctx, { net, ui, controls, match, weapon, audio, remotes, getMyId }) {
   const snap = () => match.snap;
   const on = () => Boolean(ctx.inHiFi && snap()?.mode === 'zombie');
   const root = new THREE.Group();
@@ -244,8 +244,198 @@ export function createZombies(ctx, { net, ui, controls, match, weapon, audio, ge
     }
   });
 
+  // --- TYPES DE ZOMBIES (v2) : allure, accessoires, boss ------------------------------
+  // Codes du serveur (instantané `zk`) : 1 coureur, 2 Gros Bouchon, 3 cracheur,
+  // 4 kamikaze au fût, 9 boss (le Grand Gnafron). Les accessoires sont posés
+  // sur le groupe du personnage et suivent l'échange sculpté → avatar.
+  const SIZES = { 2: [1.62, 1.1, 1.62], 3: [0.95, 1.02, 0.95], 9: [2.5, 2.5, 2.5] };
+  const barrelGeo = (() => {
+    const body = new THREE.CylinderGeometry(0.27, 0.27, 0.62, 12);
+    return body;
+  })();
+  const barrelMat = new THREE.MeshLambertMaterial({ color: 0x8e1d1a });
+  const hoopMat = new THREE.MeshLambertMaterial({ color: 0x2a2a2c });
+  const hoopGeo = new THREE.TorusGeometry(0.275, 0.022, 4, 14);
+  // serviette du Gros Bouchon : vichy rouge et blanc peint une fois (canvas)
+  const bibMat = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2eee6';
+    x.fillRect(0, 0, 64, 64);
+    x.fillStyle = 'rgba(196,28,36,0.62)';
+    for (let i = 0; i < 64; i += 16) { x.fillRect(i, 0, 8, 64); x.fillRect(0, i, 64, 8); }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2.5, 3);
+    return new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+  })();
+  const bibGeo = (() => {
+    // trapèze : étroit au cou, large sur la bedaine
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.1, 0.3); sh.lineTo(0.1, 0.3); sh.lineTo(0.24, -0.24); sh.quadraticCurveTo(0, -0.32, -0.24, -0.24); sh.closePath();
+    const g = new THREE.ShapeGeometry(sh, 4);
+    g.rotateY(Math.PI); // face vers -z (avant des avatars)
+    return g;
+  })();
+  function makeProp(code) {
+    const g = new THREE.Group();
+    g.userData.noShadow = true;
+    if (code === 4) {
+      // fût de Beaujolais sur le dos, mèche qui clignote
+      const b = new THREE.Mesh(barrelGeo, barrelMat);
+      b.position.set(0, 1.22, 0.3);
+      b.rotation.x = 0.18;
+      g.add(b);
+      for (const y of [-0.2, 0.2]) {
+        const h = new THREE.Mesh(hoopGeo, hoopMat);
+        h.rotation.x = Math.PI / 2 + 0.18;
+        h.position.set(0, 1.22 + y, 0.3 - y * 0.18);
+        g.add(h);
+      }
+      const fuse = makeGlowSprite(0xff3a1a, 0.55, 0.95);
+      fuse.position.set(0, 1.6, 0.36);
+      g.add(fuse);
+      g.userData.blink = fuse;
+    } else if (code === 3) {
+      // bave d'acide qui luit au menton
+      const glow = makeGlowSprite(0x7dff3a, 0.6, 0.9);
+      glow.position.set(0, 1.55, -0.16);
+      g.add(glow);
+      g.userData.pulse = glow;
+    } else if (code === 9) {
+      // le Grand Gnafron : nez rouge de pochard et aura de vin
+      const nose = makeGlowSprite(0xff2a2a, 0.22, 1);
+      nose.position.set(0, 1.62, -0.13);
+      const aura = makeGlowSprite(0x9a1030, 2.6, 0.45);
+      aura.position.set(0, 1.1, 0);
+      g.add(aura, nose);
+      g.userData.pulse = aura;
+    } else if (code === 2) {
+      // Gros Bouchon : serviette à carreaux rouges nouée au cou (nappe de bouchon)
+      const bib = new THREE.Mesh(bibGeo, bibMat);
+      bib.position.set(0, 1.12, -0.2);
+      bib.rotation.x = 0.12;
+      g.add(bib);
+    }
+    return g;
+  }
+  const kinds = new Map(); // id → { code, prop, group }
+  function syncKinds(t) {
+    const list = on() ? snap().zk ?? [] : [];
+    const seen = new Set();
+    for (const [id, code] of list) {
+      seen.add(id);
+      let k = kinds.get(id);
+      if (!k || k.code !== code) {
+        if (k?.prop) k.prop.removeFromParent();
+        remotes?.setSize(id, SIZES[code] ?? null);
+        k = { code, prop: code === 1 ? null : makeProp(code), group: null };
+        kinds.set(id, k);
+      }
+      const g = remotes?.getGroup(id);
+      if (k.prop && g && k.group !== g) { g.add(k.prop); k.group = g; }
+      // le boss se détache du décor : liseré doré, plus fort que celui des autres
+      if (code === 9) remotes?.getHuman(id)?.setRim?.(0xff7a2e, 0.9);
+      if (k.prop?.userData.blink) k.prop.userData.blink.material.opacity = Math.sin(t * 14) > 0 ? 1 : 0.2;
+      if (k.prop?.userData.pulse) k.prop.userData.pulse.material.opacity = 0.55 + 0.35 * Math.sin(t * 5);
+    }
+    for (const [id, k] of kinds) {
+      if (seen.has(id)) continue;
+      k.prop?.removeFromParent();
+      remotes?.setSize(id, null);
+      if (k.code === 9) remotes?.getHuman(id)?.setRim?.(0xff3322, 0.8); // liseré d'adversaire ordinaire
+      kinds.delete(id);
+    }
+  }
+
+  // --- Acide du cracheur ----------------------------------------------------------------
+  const acidMat = new THREE.MeshBasicMaterial({ color: 0x6dff2a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });
+  const acidGeo = (() => { const g = new THREE.CircleGeometry(1, 20); g.rotateX(-Math.PI / 2); return g; })();
+  const blobMat = new THREE.SpriteMaterial({ color: 0x8dff4a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const acids = []; // { pool, blob, from, to, land, until, r }
+  net.on('boom', (msg) => {
+    if (!ctx.inHiFi || msg.k !== 'a') return;
+    const now = performance.now();
+    const pool = new THREE.Mesh(acidGeo, acidMat.clone());
+    pool.position.set(msg.p[0], 0.07, msg.p[2]);
+    pool.visible = false;
+    pool.userData.noShadow = true;
+    const blob = new THREE.Sprite(blobMat);
+    blob.scale.setScalar(0.45);
+    blob.userData.noShadow = true;
+    ctx.scene.add(pool, blob);
+    acids.push({ pool, blob, from: msg.from ?? msg.p, to: msg.p, t0: now, land: now + (msg.in ?? 700), until: now + (msg.in ?? 700) + (msg.dur ?? 6000), r: msg.r ?? 1.9 });
+    const d = Math.hypot(controls.position.x - msg.p[0], controls.position.z - msg.p[2]);
+    if (d < 30) audio.zombieGroan?.(Math.max(0.2, 1 - d / 30) * 0.8, 0, 3);
+  });
+  function tickAcids(now) {
+    for (let i = acids.length - 1; i >= 0; i--) {
+      const a = acids[i];
+      if (now > a.until || !ctx.inHiFi) { a.pool.removeFromParent(); a.blob.removeFromParent(); a.pool.material.dispose(); acids.splice(i, 1); continue; }
+      if (now < a.land) {
+        const u = (now - a.t0) / (a.land - a.t0);
+        a.blob.position.set(a.from[0] + (a.to[0] - a.from[0]) * u, a.from[1] + (0.2 - a.from[1]) * u + Math.sin(u * Math.PI) * 2.2, a.from[2] + (a.to[2] - a.from[2]) * u);
+        continue;
+      }
+      a.blob.visible = false;
+      a.pool.visible = true;
+      const age = (now - a.land) / 1000, left = (a.until - now) / 1000;
+      const grow = Math.min(1, age / 0.25);
+      a.pool.scale.setScalar(a.r * grow * (1 + 0.04 * Math.sin(now / 130)));
+      a.pool.material.opacity = 0.5 * Math.min(1, left / 1.2) * (0.85 + 0.15 * Math.sin(now / 90));
+    }
+  }
+
+  // --- Boss : bandeau et barre de vie -------------------------------------------------------
+  const bossEl = document.createElement('div');
+  bossEl.id = 'zboss-bar';
+  bossEl.className = 'hidden';
+  bossEl.innerHTML = '<b>👑 LE GRAND GNAFRON</b><div class="zb-track"><i></i></div>';
+  document.body.appendChild(bossEl);
+  const bossFill = bossEl.querySelector('i');
+  let boss = null; // [id, pv, pv max]
+  net.on('hp', (msg) => { if (boss && msg.id === boss[0]) boss[1] = msg.hp; });
+  function syncBoss() {
+    const z = on() && snap().st === 'play' ? snap().zbo : null;
+    if (z && (!boss || boss[0] !== z[0])) boss = [...z];
+    else if (z && boss) boss[2] = z[2];
+    if (!z) boss = null;
+    bossEl.classList.toggle('hidden', !boss);
+    if (boss) {
+      const f = Math.max(0, boss[1] / boss[2]);
+      bossFill.style.width = `${(f * 100).toFixed(1)}%`;
+      bossEl.classList.toggle('rage', f < 0.3);
+    }
+  }
+  net.on('aevt', (msg) => {
+    if (!ctx.inHiFi) return;
+    const near = (id, r) => { const p = remotes?.getPos(id); return p ? Math.hypot(p.x - controls.position.x, p.z - controls.position.z) < r : false; };
+    if (msg.k === 'zboss') {
+      match.banner('<small>vague ' + msg.n + '</small>👑 Le Grand Gnafron<small>il défonce la barricade… et il a soif</small>', 4200);
+      audio.zWave?.(); audio.announce?.('Le Grand Gnafron arrive');
+      audio.zombieGroan?.(1, 0, 2);
+    } else if (msg.k === 'zbossdown') {
+      match.banner(`<small>${msg.by ? esc(msg.by) + ' achève' : 'à terre'}</small>👑 Gnafron est cuit<small>+${400 + (msg.n ?? 5) * 20} points pour tous</small>`, 3600);
+      audio.reward?.(); audio.announce?.('Le Grand Gnafron est tombé');
+    } else if (msg.k === 'zrage') {
+      match.feed('👑 Gnafron enrage : il frappe plus vite !');
+      audio.zombieGroan?.(1, 0, 1);
+    } else if (msg.k === 'zsum') {
+      match.feed(`👑 Gnafron appelle la horde (+${msg.n})`);
+    } else if (msg.k === 'zcharge') {
+      if (near(msg.id, 35)) audio.zombieGroan?.(1, 0, 1);
+    } else if (msg.k === 'zslam') {
+      if (near(msg.id, 25)) controls.kick?.((Math.random() - 0.5) * 0.04, -0.03);
+    }
+  });
+
   ctx.updatables.push(() => {
     const t = performance.now() / 1000;
+    syncKinds(t);
+    tickAcids(performance.now());
+    syncBoss();
     syncPlanks();
     syncPows(t);
     doors.visible = Boolean(ctx.inHiFi);

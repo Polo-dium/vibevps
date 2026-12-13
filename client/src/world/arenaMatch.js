@@ -56,7 +56,7 @@ const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
 // mêlée générale, tout le monde est rouge.
 const FOE_CSS = '#ff5a4d', ALLY_CSS = '#5b9bff';
-const WPN_ICON = { 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
+const WPN_ICON = { 110: '🧪', 111: '👑', 112: '🛢️', 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
 // CLASSES : les armes proposées dans l'arène (2 par classe, voir `classPick`)
 const CLASS_WEAPONS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo', 'epee', 'dagues', 'lance', 'marteau'];
 
@@ -1139,7 +1139,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       if (snap?.mode === 'zombie') {
         // zombies : les vrais points du serveur (60, doublés sous Double gratin)
         const x2 = (snap.zw?.x2 ?? 0) > 0 ? 2 : 1;
-        const lbl = { 107: 'Singe à cymbales', 108: 'Trappe', 109: 'Claymore', 100: 'Grenade', 104: 'Mortier' }[msg.w] ?? 'Zombie';
+        const lbl = { 107: 'Singe à cymbales', 108: 'Trappe', 109: 'Claymore', 100: 'Grenade', 104: 'Mortier', 112: 'Fût de Beaujolais' }[msg.w] ?? 'Zombie';
         ui.scorePop(lbl, 60 * x2);
         return;
       }
