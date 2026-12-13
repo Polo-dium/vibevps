@@ -240,9 +240,10 @@ function buildAkModel() {
   k.box(0.355, 0.372, 0.05, 0.059, 0.03, black);
   for (const s of [-1, 1]) k.box(0.355, 0.372, 0.059, 0.064, 0.0135, black, s * 0.00825);
   // Garde-main bas à renflement (la paume s'y cale) + garde-main haut
-  k.prof([[0.403, -0.03], [0.425, -0.04], [0.47, -0.045], [0.515, -0.04], [0.54, -0.03], [0.543, 0.006], [0.402, 0.006]],
+  k.prof([[0.403, -0.024], [0.423, -0.032], [0.45, -0.033], [0.478, -0.029],
+    [0.525, -0.03], [0.543, -0.02], [0.543, 0.006], [0.402, 0.006]],
     0.056, wood, 0, { bevel: 0.006, thick: 0.022, inset: 0.014 });
-  k.prof(roundedRect(0.402, 0.02, 0.523, 0.046, 0.012), 0.04, wood, 0, { bevel: 0.005, thick: 0.016, inset: 0.01 });
+  k.prof(roundedRect(0.402, 0.02, 0.541, 0.041, 0.009), 0.04, wood, 0, { bevel: 0.004, thick: 0.016, inset: 0.008 });
   for (const u of [0.398, 0.541]) k.prof(roundedRect(u, -0.036, u + 0.007, 0.05, 0.006), 0.05, steel, 0, { bevel: 0.002 }); // frettes
   // Tube d'emprunt de gaz, bloc de prise de gaz, canon
   k.tube(0.011, 0.4, 0.57, 0.035, steel, 0, 16);
@@ -262,12 +263,12 @@ function buildAkModel() {
   k.place(new THREE.TorusGeometry(0.009, 0.0022, 6, 14), steel, -0.027, -0.03, -0.402, 0, Math.PI / 2);
   // Chargeur courbe nervuré : axe incurvé échantillonné
   k.magOn();
-  const axis = (t) => [0.165 + 0.1 * Math.pow(t, 1.5), -0.03 - 0.19 * t];
+  const axis = (t) => [0.165 + 0.077 * t * t, -0.03 - 0.169 * t];
   const back = [], front = [];
   for (let i = 0; i <= 10; i++) {
     const [cu, cv] = axis(i / 10);
-    back.push([cu - 0.038, cv]);
-    front.unshift([cu + 0.038 + 0.004 * (i / 10), cv]);
+    back.push([cu - 0.033, cv - 0.014 * i / 10]);
+    front.unshift([cu + 0.034, cv + 0.012 * i / 10]);
   }
   k.prof([...back, ...front], 0.03, bakelite, 0, { bevel: 0.004, round: 0.5 });
   for (const du of [-0.016, 0.014]) { // nervures de renfort, le long de la courbure
@@ -279,13 +280,16 @@ function buildAkModel() {
   k.magOff();
   k.prof([[0.212, -0.034], [0.228, -0.034], [0.236, -0.062], [0.226, -0.066]], 0.014, black, 0, { bevel: 0.002 }); // arrêtoir
   // Poignée pistolet + pontet + détente
-  k.prof([[0.055, -0.034], [0.105, -0.034], [0.085, -0.148], [0.05, -0.153], [0.033, -0.142]], 0.034, bakelite, 0, { bevel: 0.007, segments: 3 });
+  k.prof([[0.05, -0.033], [0.103, -0.033], [0.096, -0.056], [0.066, -0.14],
+    [0.025, -0.132], [0.021, -0.119], [0.044, -0.063]], 0.034, bakelite, 0, { bevel: 0.006, segments: 3 });
   triggerGuard(k, 0.098, 0.168, -0.034, black);
-  // Crosse bois (dos droit, dessous qui remonte) + plaque de couche + anneau
-  k.prof([[0, 0.02], [0, -0.034], [-0.035, -0.048], [-0.19, -0.098], [-0.214, -0.1], [-0.214, 0.004], [-0.2, 0.01], [-0.05, 0.018]],
+  // Bois en deux pentes avec un décroché au col et un chant sombre.
+  k.prof([[0, 0.02], [0, -0.034], [-0.047, -0.039], [-0.076, -0.05],
+    [-0.23, -0.099], [-0.273, -0.104], [-0.273, -0.003], [-0.256, 0.003],
+    [-0.095, 0.004], [-0.069, 0.018]],
     0.042, wood, 0, { bevel: 0.006, thick: 0.017, inset: 0.012 });
-  k.prof(roundedRect(-0.222, -0.099, -0.213, 0.008, 0.003), 0.04, black, 0, { bevel: 0.003, thick: 0.012, inset: 0.006 });
-  k.place(new THREE.TorusGeometry(0.008, 0.002, 6, 14), steel, 0, -0.092, 0.15);
+  k.prof(roundedRect(-0.283, -0.104, -0.272, -0.002, 0.003), 0.04, black, 0, { bevel: 0.003, thick: 0.012, inset: 0.006 });
+  k.place(new THREE.TorusGeometry(0.008, 0.002, 6, 14), steel, 0, -0.089, 0.194);
   // Levier d'armement, sélecteur (flanc droit), rivets
   k.place(new THREE.CylinderGeometry(0.006, 0.007, 0.03, 10), steel, 0.036, 0.012, -0.28, 0, 0, Math.PI / 2);
   k.prof([[0.05, -0.014], [0.2, -0.004], [0.214, -0.01], [0.2, -0.017], [0.06, -0.021]], 0.003, steel, 0.0236, { bevel: 0.001, round: 0 });
@@ -310,13 +314,20 @@ function buildPompeModel() {
   k.tube(0.0145, 0.585, 0.605, -0.022, black); // bouchon de magasin
   k.place(new THREE.SphereGeometry(0.004, 8, 6), PBR.steel(0xd8d0b0), 0, 0.028, -0.67); // guidon bille
   // Pompe striée
-  k.prof(roundedRect(0.33, -0.05, 0.5, 0.004, 0.018), 0.056, poly, 0, { bevel: 0.006, segments: 3 });
-  for (let u = 0.345; u < 0.49; u += 0.018) k.box(u, u + 0.007, -0.048, 0.002, 0.0585, black);
-  // Poignée, pontet, crosse
-  k.prof([[0.0, -0.035], [0.05, -0.035], [0.035, -0.12], [0.0, -0.13], [-0.02, -0.11]], 0.034, wood, 0, { bevel: 0.007, segments: 3 });
+  k.prof(roundedRect(0.297, -0.045, 0.536, 0.001, 0.014), 0.052, poly, 0, { bevel: 0.006, segments: 3 });
+  for (let i = 0; i < 12; i++) {
+    const u = 0.314 + i * 0.018;
+    k.box(u, u + 0.006, -0.044, -0.004, 0.054, black);
+  }
+  // Ligne continue du bois, du col cintré au talon.
+  k.prof([[0.048, -0.033], [0.028, -0.067], [0.006, -0.091], [-0.026, -0.085],
+    [-0.049, -0.067], [-0.084, -0.066], [-0.265, -0.123], [-0.296, -0.125],
+    [-0.296, -0.017], [-0.277, -0.01], [-0.124, -0.006], [-0.083, -0.021],
+    [-0.057, -0.018], [-0.01, 0.019], [0.005, 0.017]], 0.042, wood, 0, { bevel: 0.006, segments: 4 });
   triggerGuard(k, 0.05, 0.12, -0.038, black);
-  k.prof([[-0.01, 0.02], [-0.01, -0.06], [-0.22, -0.11], [-0.235, -0.11], [-0.235, 0.012], [-0.22, 0.016]], 0.042, wood, 0, { bevel: 0.009, segments: 3 });
-  k.box(-0.245, -0.234, -0.11, 0.012, 0.044, poly); // talon caoutchouc
+  for (const s of [-1, 1]) k.prof([[-0.258, -0.032], [-0.136, -0.025], [-0.109, -0.039],
+    [-0.252, -0.078]], 0.003, wood, s * 0.021, { bevel: 0.001 });
+  k.prof(roundedRect(-0.309, -0.125, -0.295, -0.017, 0.003), 0.044, poly, 0, { bevel: 0.003 });
   return k.bake();
 }
 
@@ -330,10 +341,14 @@ function buildSniperModel() {
   const lens = PBR.glass(0x3d7fa6);
 
   // Châssis : crosse évidée (trou de pouce) jusqu'au fût
-  k.prof([[-0.2, -0.11], [-0.2, 0.026], [0.0, 0.03], [0.4, 0.03], [0.43, 0.005], [0.43, -0.03], [0.12, -0.035],
-    [0.085, -0.14], [0.045, -0.14], [0.03, -0.06], [-0.07, -0.07], [-0.19, -0.11]], 0.05, olive, 0,
-  { bevel: 0.007, segments: 3, holes: [[[-0.1, -0.045], [-0.02, -0.035], [0.01, -0.02], [-0.1, -0.025]]] });
-  k.box(-0.21, -0.198, -0.11, 0.026, 0.052, PBR.polymer(0x1a1a1a)); // talon
+  k.prof([[-0.278, -0.105], [-0.278, 0.018], [-0.245, 0.025], [-0.094, 0.025],
+    [-0.055, 0.012], [0.008, 0.03], [0.402, 0.03], [0.51, 0.01], [0.51, -0.022],
+    [0.239, -0.033], [0.121, -0.035],
+    [0.085, -0.14], [0.045, -0.14], [0.027, -0.063], [-0.025, -0.047],
+    [-0.088, -0.047], [-0.247, -0.106]], 0.05, olive, 0,
+    { bevel: 0.006, segments: 3, holes: [[[-0.22, -0.064], [-0.112, -0.034], [-0.09, -0.012], [-0.22, -0.012]]] });
+  k.box(-0.29, -0.277, -0.106, 0.018, 0.052, PBR.polymer(0x1a1a1a));
+  k.prof(roundedRect(-0.24, 0.018, -0.091, 0.043, 0.009), 0.048, black, 0, { bevel: 0.005 });
   // Boîtier + verrou
   k.tube(0.022, 0.0, 0.3, 0.04, steel);
   k.place(new THREE.CylinderGeometry(0.005, 0.005, 0.06, 8), steel, 0.04, 0.04, -0.06, 0, 0, Math.PI / 2);

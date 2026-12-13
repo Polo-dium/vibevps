@@ -1,0 +1,38 @@
+{
+  "ak": {
+    "triangles": 7624,
+    "appels": 6
+  },
+  "m4": {
+    "triangles": 9762,
+    "appels": 8
+  },
+  "m16": {
+    "triangles": 5656,
+    "appels": 6
+  },
+  "famas": {
+    "triangles": 4752,
+    "appels": 7
+  },
+  "mp5": {
+    "triangles": 5068,
+    "appels": 6
+  },
+  "pompe": {
+    "triangles": 1824,
+    "appels": 5
+  },
+  "kar98k": {
+    "triangles": 2732,
+    "appels": 5
+  },
+  "kar98ks": {
+    "triangles": 3668,
+    "appels": 7
+  },
+  "sniper": {
+    "triangles": 2316,
+    "appels": 5
+  }
+}
