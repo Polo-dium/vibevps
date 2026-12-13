@@ -599,7 +599,7 @@ button.ghost {
   box-shadow: 0 20px 70px rgba(0,0,0,.55), inset 0 0 60px rgba(0,160,255,.04);
   pointer-events: auto;
 }
-.touch-menu-shell button { touch-action: none; -webkit-tap-highlight-color: transparent; }
+.touch-menu-shell button { touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
 .touch-menu-head {
   min-height: 52px; padding: 9px 14px 7px 18px;
   display: flex; align-items: center; justify-content: space-between;
@@ -617,7 +617,7 @@ button.ghost {
   color: #dcecff; font-size: 25px; line-height: 1;
 }
 .touch-menu-tabs {
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   padding: 0 14px; border-bottom: 1px solid rgba(127,216,255,.14);
 }
 .menu-tab {
@@ -625,7 +625,30 @@ button.ghost {
   background: transparent; color: #7f9caf; font: 800 11px/1 monospace; letter-spacing: 1px;
 }
 .menu-tab.active { color: #fff; border-bottom-color: var(--neon); filter: none; }
-.touch-menu-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 13px 16px 16px; }
+.menu-tab b { font-size: 14px; margin-right: 6px; vertical-align: -1px; }
+.touch-menu-content {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 13px 16px 16px;
+  touch-action: pan-y; -webkit-overflow-scrolling: touch;
+}
+/* sections du menu : un titre discret, des tuiles */
+.menu-group { margin-bottom: 14px; }
+.menu-group:last-child { margin-bottom: 4px; }
+.menu-group h4 {
+  margin: 0 0 7px 2px; color: #6f8ea3; font: 800 10px/1 monospace; letter-spacing: 1.6px;
+}
+/* carte du crew (Guerre des quartiers), en tête de la page Social */
+.crew-card {
+  width: 100%; margin: 0 0 14px; padding: 11px 14px;
+  display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--crew); color: #eaf8ff;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--crew) 22%, transparent), rgba(17,31,49,.6));
+}
+.crew-card b { font-size: 24px; }
+.crew-card span { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 700; }
+.crew-card small { color: #9fb7c8; font: 800 9px/1 monospace; letter-spacing: 1.2px; }
+.crew-card i { font-style: normal; font: 800 10px/1 monospace; color: var(--crew); letter-spacing: .5px; }
+.crew-card.none { animation: crewPulse 1.8s ease-in-out infinite; }
+@keyframes crewPulse { 50% { box-shadow: 0 0 18px color-mix(in srgb, var(--crew) 55%, transparent); } }
 .menu-page-title { display: flex; align-items: baseline; gap: 12px; margin-bottom: 11px; }
 .menu-page-title strong { color: #dffbff; font: 800 13px/1 monospace; letter-spacing: 1px; }
 .menu-page-title span { color: #7691a5; font-size: 11px; }
@@ -649,9 +672,13 @@ button.ghost {
 .inventory-card button { color: #041719; background: linear-gradient(135deg, #35ebca, #4aaeff); }
 .inventory-card.active button { background: rgba(255,255,255,.09); color: #b9d4df; border: 1px solid rgba(255,255,255,.16); }
 .inventory-locked { color: #738491; border: 1px solid rgba(255,255,255,.12); }
-.menu-action-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.menu-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 9px; }
+/* la carte de mission du tutoriel passait PAR-DESSUS le menu et les panneaux
+   (elle masquait les onglets SOCIAL et SAC sur téléphone) */
+body:has(#touch-menu:not(.hidden)) #intro-mission,
+body:has(.overlay:not(.hidden)) #intro-mission { display: none; }
 .menu-action-grid button {
-  min-height: 72px; padding: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 66px; padding: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   background: rgba(20,37,57,.68); border: 1px solid rgba(127,216,255,.24); color: #dff6ff;
 }
 .menu-action-grid button b { font-size: 24px; line-height: 1; }
@@ -1902,7 +1929,8 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
   color: #e8eef8; font-size: 14px; letter-spacing: 0.02em; transition: opacity .35s, transform .35s; z-index: 30; white-space: nowrap; }
 #qz-banner.on { opacity: 1; transform: translate(-50%, 0); }
 .qz-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 0; box-shadow: 0 0 8px currentColor; }
-.qz-panel { width: min(640px, 95vw); max-height: 90vh; overflow-y: auto; text-align: left; }
+.qz-panel { width: min(640px, 95vw); max-height: 90vh; overflow-y: auto; text-align: left; touch-action: pan-y; overscroll-behavior: contain; }
+.qz-help summary { cursor: pointer; color: var(--neon); font-size: 12.5px; margin: 4px 0; }
 .qz-rules { font-size: 12.5px; color: #b9c3d6; line-height: 1.45; }
 .qz-rank { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 4px; font-size: 13px; }
 .qz-rive { margin: 14px 0 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #8892a6; }

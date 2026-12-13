@@ -1112,6 +1112,18 @@ npm start          # serveur de prod (sert client/dist)
     chaque image (sticks → `controls.setTouchMove` / `addLook`, gâchettes →
     `weapon.setTrigger` / `setAds`, boutons → `bindings.press`),
     `state.gamepadActive` débloque les entrées sans capture de souris.
+    MENU ☰ TACTILE (13/12/2026, retour de Polo : « on ne peut pas descendre
+    dans Actions », « je ne voyais pas comment rejoindre un clan ») : 4 onglets
+    JOUER (Explorer / Armes / Tag & bombe / Musique), SOCIAL (carte du crew en
+    tête — pulse tant qu'on n'en a pas, ouvre la Guerre des quartiers —, puis
+    Parler / Compétition / Sécurité), SAC (inventaire), RÉGLAGES (qualité,
+    disposition, plein écran, administration). Le menu rouvre sur la dernière
+    page vue. Ses boutons répondent au CLIC (`tap`) et portent `touch-action:
+    pan-y` : avec touchstart + preventDefault, un doigt posé sur un bouton ne
+    faisait plus défiler la page (les deux dernières actions étaient hors
+    d'atteinte). La carte de mission du tutoriel est masquée quand le menu ou
+    un panneau est ouvert (elle couvrait les onglets). Banc :
+    `bench/menu.mjs 915x412` (téléphone tactile émulé, glisser sur un bouton).
     Tactile : éditeur de disposition des boutons dans `ui/touch.js` (menu ☰
     → Réglages → Modifier ; glisser, taille ± ; centre en fraction d'écran
     par emplacement, `localStorage lyon_touch_layout`).

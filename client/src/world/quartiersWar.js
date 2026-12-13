@@ -12,6 +12,9 @@ import { state, apiFetch } from '../state.js';
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const RIVES = { o: 'Rive droite de la Saône', p: 'Presqu’île et Croix-Rousse', e: 'Rive gauche du Rhône' };
 
+// où se trouve le panneau : menu ☰ en tactile, carte M au clavier
+const WHERE = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'menu ☰ → SOCIAL' : 'carte M → QUARTIERS';
+
 export function createQuartiersWar(ctx, { net, ui, controls }) {
   let qs = { o: {}, s: {}, m: {}, k: null };
   let myCrew = null;
@@ -117,10 +120,10 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
   el.innerHTML = `<div class="panel qz-panel">
     <h2>🏴 GUERRE DES QUARTIERS</h2>
     <p class="sub" id="qz-me"></p>
-    <p class="qz-rules">Tes tags pèsent pour ton quartier là où tu les poses. Un quartier appartient au crew qui y pèse le plus :
+    <details class="qz-help"><summary>Comment ça marche ?</summary><p class="qz-rules">Tes tags pèsent pour ton quartier là où tu les poses. Un quartier appartient au crew qui y pèse le plus :
       chaque joueur compte (4 points max par joueur et par quartier), les tags s’effacent de moitié tous les 3 jours,
       et ton quartier d’origine compte × 1,5 quand tu le défends. Dans un quartier tenu par ton crew : XP × 1,5 et tes tags
-      résistent à 7 balles au lieu de 4. Le crew qui tient le plus de quartiers est 👑 Roi de Lyon.</p>
+      résistent à 7 balles au lieu de 4. Le crew qui tient le plus de quartiers est 👑 Roi de Lyon.</p></details>
     <div id="qz-rank"></div>
     <div id="qz-list"></div>
     <div class="err" id="qz-err"></div>
@@ -133,7 +136,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
     if (el.classList.contains('hidden')) return;
     $('#qz-me').innerHTML = myCrew
       ? `Ton crew : <b style="color:${QUARTIER[myCrew].couleur}">${esc(QUARTIER[myCrew].nom)}</b>`
-      : '<b>Choisis ton quartier</b> pour que tes tags comptent.';
+      : '<b>Rejoins un crew</b> : touche « Rejoindre » à côté de ton quartier (ou de celui que tu veux défendre). Tes tags compteront pour lui. Un changement par semaine.';
     // classement : quartiers tenus par crew
     const held = {};
     for (const c of Object.values(qs.o ?? {})) held[c] = (held[c] ?? 0) + 1;
@@ -191,16 +194,19 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
   function maybeNudge() {
     if (myCrew) return;
     setTimeout(() => {
-      if (!myCrew) ui.toast('🏴 Guerre des quartiers : choisis ton crew (carte M → QUARTIERS) pour que tes tags comptent !');
+      if (!myCrew) ui.toast(`🏴 Guerre des quartiers : choisis ton crew (${WHERE}) pour que tes tags comptent !`);
     }, 45_000);
   }
 
   // Réponse du serveur à un tag posé
   function onTagSaved(res) {
     if (!res?.quartier || !QUARTIER[res.quartier]) return;
-    if (!res.crew) ui.toast(`🎨 Tag à ${QUARTIER[res.quartier].nom} — rejoins un crew (carte M → QUARTIERS) pour qu’il compte !`);
+    if (!res.crew) ui.toast(`🎨 Tag à ${QUARTIER[res.quartier].nom} — rejoins un crew (${WHERE}) pour qu’il compte !`);
     else if (res.bonus) ui.toast(`🏴 +XP × 1,5 : ${QUARTIER[res.quartier].nom} est à ton crew`);
   }
 
-  return { update, open, close, isOpen: () => !el.classList.contains('hidden'), onTagSaved, get crew() { return myCrew; } };
+  return {
+    update, open, close, isOpen: () => !el.classList.contains('hidden'), onTagSaved, get crew() { return myCrew; },
+    crewInfo: () => (myCrew ? QUARTIER[myCrew] : null), // menu ☰ → Social
+  };
 }

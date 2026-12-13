@@ -6,7 +6,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emote,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, placeBoombox,
-  admin, report, quartiers, clip, invite, quality, throwNade, inArena,
+  admin, report, quartiers, crewInfo, clip, invite, quality, throwNade, inArena,
 }) {
   const root = document.createElement('div');
   root.id = 'touch-ui';
@@ -47,54 +47,82 @@ export function createTouchControls({
             <button id="tb-menu-close" aria-label="Fermer le menu">×</button>
           </header>
           <nav class="touch-menu-tabs" aria-label="Pages du menu">
-            <button class="menu-tab active" data-menu-tab="inventory">INVENTAIRE</button>
-            <button class="menu-tab" data-menu-tab="actions">ACTIONS</button>
-            <button class="menu-tab" data-menu-tab="settings">RÉGLAGES</button>
+            <button class="menu-tab active" data-menu-tab="play"><b>🎮</b>JOUER</button>
+            <button class="menu-tab" data-menu-tab="social"><b>👥</b>SOCIAL</button>
+            <button class="menu-tab" data-menu-tab="inventory"><b>🎒</b>SAC</button>
+            <button class="menu-tab" data-menu-tab="settings"><b>⚙️</b>RÉGLAGES</button>
           </nav>
           <div class="touch-menu-content">
-            <section class="menu-page" data-menu-page="inventory">
+            <section class="menu-page" data-menu-page="play">
+              <div class="menu-group">
+                <h4>EXPLORER</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-map"><b>🗺️</b><span>Carte</span></button>
+                  <button id="tb-photo"><b>📸</b><span>Photo</span></button>
+                  <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>ARMES</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-gun"><b>🔫</b><span>Sortir / ranger</span></button>
+                  <button id="tb-arme"><b>🔁</b><span>Arme suivante</span></button>
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>TAG &amp; BOMBE</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-tag"><b>🎨</b><span>Créer un tag</span></button>
+                  <button id="tb-color" aria-expanded="false" aria-controls="spray-palette"><b>🌈</b><span>Couleur du spray</span></button>
+                </div>
+                <div id="spray-palette" class="spray-palette hidden">
+                  <div class="spray-palette-head">
+                    <strong>COULEUR DU SPRAY</strong>
+                    <span>Touche une teinte pour l’équiper</span>
+                  </div>
+                  <div id="spray-color-grid" class="spray-color-grid" role="listbox" aria-label="Couleurs du spray"></div>
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>MUSIQUE</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-radio"><b>📻</b><span>Radio</span></button>
+                  <button id="tb-boombox-pose"><b>🔊</b><span>Poser l’enceinte</span></button>
+                </div>
+              </div>
+            </section>
+            <section class="menu-page hidden" data-menu-page="social">
+              <button id="tb-crew" class="crew-card"></button>
+              <div class="menu-group">
+                <h4>PARLER</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-chat"><b>💬</b><span>Chat</span></button>
+                  <button id="tb-mic"><b>🎤</b><span>Micro de proximité</span></button>
+                  <button id="tb-invite"><b>📨</b><span>Inviter des amis</span></button>
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>COMPÉTITION</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-qz"><b>🏴</b><span>Guerre des quartiers</span></button>
+                  <button id="tb-lb"><b>🏆</b><span>Classements</span></button>
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>SÉCURITÉ</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-report"><b>⚑</b><span>Signaler</span></button>
+                </div>
+              </div>
+            </section>
+            <section class="menu-page hidden" data-menu-page="inventory">
               <div class="menu-page-title"><strong>ÉQUIPEMENT TROUVÉ</strong><span>Choisis un objet pour l’utiliser</span></div>
               <div id="menu-inventory" class="inventory-grid"></div>
             </section>
-            <section class="menu-page hidden" data-menu-page="actions">
-              <div class="menu-page-title"><strong>ACTIONS RAPIDES</strong><span>Les outils de ton téléphone</span></div>
-              <div class="menu-action-grid">
-                <button id="tb-map"><b>🗺️</b><span>Carte</span></button>
-                <button id="tb-chat"><b>💬</b><span>Chat</span></button>
-                <button id="tb-photo"><b>📸</b><span>Photo</span></button>
-                <button id="tb-tag"><b>🎨</b><span>Créer un tag</span></button>
-                <button id="tb-color" aria-expanded="false" aria-controls="spray-palette"><b>🌈</b><span>Couleur spray</span></button>
-                <button id="tb-radio"><b>📻</b><span>Radio</span></button>
-                <button id="tb-boombox-pose"><b>🔊</b><span>Poser l’enceinte</span></button>
-                <button id="tb-gun"><b>🔫</b><span>Arme en main</span></button>
-                <button id="tb-arme"><b>🔁</b><span>Arme suivante</span></button>
-                <button id="tb-lb"><b>🏆</b><span>Classements</span></button>
-                <button id="tb-qz"><b>🏴</b><span>Quartiers</span></button>
-                <button id="tb-clip"><b>🎬</b><span>Clip</span></button>
-                <button id="tb-report"><b>⚑</b><span>Signaler</span></button>
-                <button id="tb-admin"><b>🛡️</b><span>Administration</span></button>
-              </div>
-              <div id="spray-palette" class="spray-palette hidden">
-                <div class="spray-palette-head">
-                  <strong>COULEUR DU SPRAY</strong>
-                  <span>Touche une teinte pour l’équiper</span>
-                </div>
-                <div id="spray-color-grid" class="spray-color-grid" role="listbox" aria-label="Couleurs du spray"></div>
-              </div>
-            </section>
             <section class="menu-page hidden" data-menu-page="settings">
-              <div class="menu-page-title"><strong>RÉGLAGES</strong><span>Son, amis et affichage</span></div>
               <div class="settings-list">
-                <div class="setting-row">
-                  <div><b>🎤 Micro de proximité</b><small>Les joueurs proches peuvent t’entendre</small></div>
-                  <button id="tb-mic">ACTIVER</button>
-                </div>
-                <div class="setting-row">
-                  <div><b>👥 Inviter des amis</b><small>Partage un lien qui les fait apparaître près de toi</small></div>
-                  <button id="tb-invite">PARTAGER</button>
-                </div>
                 <div class="setting-row setting-resolution">
-                  <div><b>🖥️ Résolution</b><small>Plus bas = plus fluide, plus haut = plus net</small></div>
+                  <div><b>🖥️ Qualité d’image</b><small>Plus bas = plus fluide, plus haut = plus beau</small></div>
                   <div class="quality-choices">
                     <button data-quality="bas">BAS</button>
                     <button data-quality="moyen">MOYEN</button>
@@ -108,6 +136,10 @@ export function createTouchControls({
                 <div class="setting-row">
                   <div><b>⛶ Plein écran</b><small>Verrouille aussi l’affichage en paysage</small></div>
                   <button id="tb-fs">BASCULER</button>
+                </div>
+                <div class="setting-row">
+                  <div><b>🛡️ Administration</b><small>Réservé aux modérateurs</small></div>
+                  <button id="tb-admin">OUVRIR</button>
                 </div>
               </div>
             </section>
@@ -476,6 +508,10 @@ export function createTouchControls({
   applyLayout();
 
   // Boutons
+  // Boutons du menu ☰ : au CLIC (un toucher qui ne glisse pas). Avec
+  // touchstart + preventDefault, un doigt posé sur un bouton ne pouvait plus
+  // faire défiler la page : les dernières actions restaient hors d'atteinte.
+  const tap = (id, fn) => root.querySelector(id)?.addEventListener('click', (e) => { e.preventDefault(); fn(); });
   const bind = (id, onDown, onUp) => {
     const el = root.querySelector(id);
     if (!el) return;
@@ -582,14 +618,24 @@ export function createTouchControls({
     root.querySelector('#menu-player').textContent = state.auth?.name ? `JOUEUR · ${state.auth.name}` : '';
     const mic = root.querySelector('#tb-mic');
     const micOn = Boolean(voice?.isOn?.());
-    mic.textContent = micOn ? 'COUPER' : 'ACTIVER';
+    mic.querySelector('span').textContent = micOn ? 'Micro : ACTIF' : 'Micro de proximité';
     mic.classList.toggle('active', micOn);
     for (const btn of root.querySelectorAll('[data-quality]')) {
       btn.classList.toggle('active', btn.dataset.quality === quality?.level);
     }
+    // carte du crew (Guerre des quartiers) : bien visible tant qu'on n'en a pas
+    const crew = crewInfo?.();
+    const card = root.querySelector('#tb-crew');
+    card.classList.toggle('none', !crew);
+    card.style.setProperty('--crew', crew?.couleur ?? 'var(--neon)');
+    card.innerHTML = crew
+      ? `<b>🏴</b><span><small>MON CREW</small>${crew.nom}</span><i>VOIR LA GUERRE ›</i>`
+      : '<b>🏴</b><span><small>GUERRE DES QUARTIERS</small>Rejoins un crew : tes tags feront gagner ton quartier</span><i>CHOISIR ›</i>';
   }
 
+  let lastPage = 'play'; // le menu rouvre sur la dernière page vue
   function showMenuPage(name) {
+    lastPage = name;
     for (const tab of root.querySelectorAll('[data-menu-tab]')) {
       tab.classList.toggle('active', tab.dataset.menuTab === name);
     }
@@ -597,8 +643,9 @@ export function createTouchControls({
       page.classList.toggle('hidden', page.dataset.menuPage !== name);
     }
     if (name === 'inventory') renderInventory();
-    if (name === 'settings') renderSettings();
-    if (name !== 'actions') setSprayPaletteOpen(false);
+    renderSettings();
+    if (name !== 'play') setSprayPaletteOpen(false);
+    root.querySelector('.touch-menu-content').scrollTop = 0;
   }
 
   function setMenuOpen(open) {
@@ -608,25 +655,21 @@ export function createTouchControls({
     if (open) {
       document.exitPointerLock?.();
       setSprayPaletteOpen(false);
-      showMenuPage('inventory');
-      renderSettings();
+      showMenuPage(lastPage);
     }
   }
   const closeMenu = () => setMenuOpen(false);
   const closeThen = (fn) => () => { closeMenu(); fn?.(); };
 
   bind('#tb-menu', () => setMenuOpen(true));
-  bind('#tb-menu-close', closeMenu);
+  tap('#tb-menu-close', closeMenu);
   menu.addEventListener('touchstart', (e) => {
     if (e.target === menu) { e.preventDefault(); closeMenu(); }
   }, { passive: false });
   for (const tab of root.querySelectorAll('[data-menu-tab]')) {
-    tab.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      showMenuPage(tab.dataset.menuTab);
-    }, { passive: false });
+    tab.addEventListener('click', () => showMenuPage(tab.dataset.menuTab));
   }
-  inventoryGrid.addEventListener('touchstart', (e) => {
+  inventoryGrid.addEventListener('click', (e) => {
     const button = e.target.closest?.('[data-inventory-action]');
     if (!button) return;
     e.preventDefault();
@@ -636,7 +679,7 @@ export function createTouchControls({
     else if (id === 'rc-plane') rcPlane?.();
     else if (id === 'radio') radio?.();
     else if (id.startsWith('weapon:')) weapon.equip(id.slice(7));
-  }, { passive: false });
+  });
   sprayColorGrid.addEventListener('click', (e) => {
     const button = e.target.closest?.('[data-spray-color]');
     if (!button || button.disabled) return;
@@ -691,7 +734,7 @@ export function createTouchControls({
   jumpBtn.addEventListener('touchcancel', jumpEnd, { passive: true });
   bind('#tb-hold', () => controls.setHover(!controls.hovering));
   bind('#tb-use', () => interact());
-  bind('#tb-layout', () => openLayoutEditor());
+  tap('#tb-layout', () => openLayoutEditor());
   bind('#tb-nade', () => throwNade?.('f'));
   bind('#tb-smoke', () => throwNade?.('s'));
   // marquage d'équipe (arène) : même chemin que la touche H
@@ -700,33 +743,34 @@ export function createTouchControls({
   bind('#tb-crouch', () => controls.toggleCrouch());
   bind('#tb-spray', () => spray.toggleMode()); // mode bombe de peinture
   bind('#tb-stamp', () => spray.stampTag());
-  bind('#tb-color', () => setSprayPaletteOpen(sprayPalette.classList.contains('hidden')));
-  bind('#tb-gun', closeThen(() => weapon.toggle()));
-  bind('#tb-map', closeThen(() => map?.()));
-  bind('#tb-arme', closeThen(() => weapon.cycle())); // change d'arme (celles ramassées)
-  bind('#tb-radio', closeThen(() => radio?.())); // enceinte portable (morceau suivant)
-  bind('#tb-boombox-pose', closeThen(() => placeBoombox?.())); // poser/reprendre au sol
-  bind('#tb-tag', closeThen(() => tagEditor.open()));
-  bind('#tb-chat', closeThen(() => ui.openChat()));
-  bind('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
-  bind('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
-  bind('#tb-admin', closeThen(() => admin?.()));
-  bind('#tb-report', closeThen(() => report?.()));
-  bind('#tb-qz', closeThen(() => quartiers?.()));
-  bind('#tb-clip', closeThen(() => clip?.()));
-  bind('#tb-mic', () => {
+  tap('#tb-color', () => setSprayPaletteOpen(sprayPalette.classList.contains('hidden')));
+  tap('#tb-gun', closeThen(() => weapon.toggle()));
+  tap('#tb-map', closeThen(() => map?.()));
+  tap('#tb-arme', closeThen(() => weapon.cycle())); // change d'arme (celles ramassées)
+  tap('#tb-radio', closeThen(() => radio?.())); // enceinte portable (morceau suivant)
+  tap('#tb-boombox-pose', closeThen(() => placeBoombox?.())); // poser/reprendre au sol
+  tap('#tb-tag', closeThen(() => tagEditor.open()));
+  tap('#tb-chat', closeThen(() => ui.openChat()));
+  tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
+  tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
+  tap('#tb-admin', closeThen(() => admin?.()));
+  tap('#tb-report', closeThen(() => report?.()));
+  tap('#tb-qz', closeThen(() => quartiers?.()));
+  tap('#tb-crew', closeThen(() => quartiers?.()));
+  tap('#tb-clip', closeThen(() => clip?.()));
+  tap('#tb-mic', () => {
     Promise.resolve(voice?.toggleMic()).finally(() => setTimeout(renderSettings, 50));
   });
-  bind('#tb-invite', () => invite?.());
+  tap('#tb-invite', () => invite?.());
   for (const button of root.querySelectorAll('[data-quality]')) {
-    button.addEventListener('touchstart', (e) => {
+    button.addEventListener('click', (e) => {
       e.preventDefault();
       quality?.set(button.dataset.quality);
       renderSettings();
-      ui.toast(`🖥️ Résolution : ${quality?.label}`);
-    }, { passive: false });
+      ui.toast(`🖥️ Qualité d’image : ${quality?.label}`);
+    });
   }
-  bind('#tb-fs', () => {
+  tap('#tb-fs', () => {
     const el = document.documentElement;
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);

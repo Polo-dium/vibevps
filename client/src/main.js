@@ -2545,6 +2545,7 @@ async function boot() {
       admin: () => ui.toggleAdmin(),
       report: () => ctx.report?.open(),
       quartiers: () => ctx.quartiers?.open(),
+      crewInfo: () => ctx.quartiers?.crewInfo?.(),
       clip: () => ctx.clips?.open(),
       invite: () => ui.invite(),
       quality,
