@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
-import { arc, chainTracks, railProfile } from './tram.js';
+import { arc, chainTracks, railProfile, wireMaterial } from './tram.js';
 
 // CHEMIN DE FER (11/12/2026, « poursuivre l'amélioration de la carte ») :
 // les VRAIES voies ferrées d'OSM (data.rails : Perrache, Part-Dieu, la ligne
@@ -367,7 +367,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   if (wire.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2b2d30 }));
+    const lines = new THREE.LineSegments(g, wireMaterial(0x2b2d30));
     lines.name = 'rail-fils';
     lines.userData.noShadow = true;
     scene.add(lines);

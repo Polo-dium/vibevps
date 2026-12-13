@@ -180,8 +180,10 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // fondu : la plus lointaine des deux, rien ne disparaît trop tôt)
     // (pas après une téléportation : loin du point de prise, la coupure
     // effacerait la ville le temps de la nouvelle photo)
-    const pa = U.uPA.value, far = Math.hypot(p.x - pa.x, p.z - pa.z) > MOVE * 1.5;
-    if (sphere.visible && !far) setFarCut(pa, fading >= 0 ? Math.max(nears[front], nears[1 - front]) + 2 : nears[front] + 2, p);
+    // pendant un fondu, la nouvelle photo (B, prise près du joueur) fait foi
+    const pa = fading >= 0 ? U.uPB.value : U.uPA.value;
+    const far = Math.hypot(p.x - pa.x, p.z - pa.z) > MOVE * 1.5;
+    if (sphere.visible && !far) setFarCut(pa, (fading >= 0 ? nears[1 - front] : nears[front]) + 2, p);
     else setFarCut(null);
     if (!on) { if (lastMode) setWaterReflection(null, null, 0); lastMode = null; return; }
     const mode = enabled ? 'loin' : 'reflet';

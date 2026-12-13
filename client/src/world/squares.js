@@ -46,6 +46,9 @@ const PLACES = [
   // 4,835005 et 45,774745 / 4,834765).
   ['Place de la Croix-Rousse', 45.774852, 4.832064, 80, 120, 0, null],
   ['Esplanade du Gros Caillou', 45.77465, 4.834885, 70, 70, 0, null],
+  // Parvis ouest de la gare Part-Dieu (13/12/2026) : une plaine dallée vide
+  // de 250 m entre la gare et le boulevard Vivier-Merle
+  ['Place Charles-Béraudier', 45.7605, 4.8588, 60, 200, 0, null],
 ];
 // Repère exact des monuments de ces places (pas le centre de l'îlot)
 const CAILLOU = [45.77465, 4.834885];
@@ -66,8 +69,9 @@ const STYLE = {
   'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren',
   'Place de la République': 'mail', 'Place des Jacobins': 'rosace', 'Place des Célestins': 'square',
   'Place de la Croix-Rousse': 'arbres', 'Esplanade du Gros Caillou': 'square',
+  'Place Charles-Béraudier': 'mail',
 };
-const EMOJI = { 'Place de la Croix-Rousse': '🧵', 'Esplanade du Gros Caillou': '🪨' };
+const EMOJI = { 'Place de la Croix-Rousse': '🧵', 'Esplanade du Gros Caillou': '🪨', 'Place Charles-Béraudier': '🚉' };
 
 function slabTexture() {
   const S = 256;

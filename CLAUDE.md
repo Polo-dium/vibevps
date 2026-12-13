@@ -1175,6 +1175,10 @@ npm start          # serveur de prod (sert client/dist)
     reste : les 3/4 des immeubles lointains sortaient noirs). Brume de la
     ville lointaine : `FAR_FOG_VIEW` = 4 000 m (était 2 000 : tout était
     laiteux au-delà de ~1,3 km, la Part-Dieu à peine lisible de Fourvière).
+    Pendant un fondu entre deux photos, la coupure suit la NOUVELLE (B).
+    FILS AÉRIENS (tram, caténaire) : `wireMaterial` (tram.js) — une ligne
+    fait 1 px à toute distance, la ville était zébrée de traits noirs vue
+    de Fourvière ; le fil s'efface entre 90 et 200 m.
     TOURNAGE : plan « Les Alpes au couchant » (esplanade de Fourvière,
     zoom jusqu'à 9° de champ) ; les plans écrits sur l'ancienne carte sont
     remis à l'échelle (`echelle`, sauf l'arène).
@@ -1269,6 +1273,8 @@ npm start          # serveur de prod (sert client/dist)
     des collines ignorent les places planifiées (`inPlace` dans jardins.js) :
     avant, le plateau était emmuré comme des jardins privés (murs de pierre et
     haies au milieu de la place). POI 🧵 / 🪨 (`EMOJI` de squares.js).
+  - PARVIS DE LA PART-DIEU (13/12/2026) : place Charles-Béraudier dans
+    `PLACES` (style `mail`, POI 🚉) — c'était une plaine dallée vide.
   - ESPLANADE DE FOURVIÈRE (13/12/2026) : `world/esplanade.js`
     `buildEsplanade` (cityReal.js, juste après la basilique) — terrasse
     dallée PLANE au niveau du parvis, du chevet (boîte de la basilique) au
