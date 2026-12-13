@@ -50,7 +50,7 @@ const LIEUX = {
   vert: { x: -1340, z: 2563, hauteur: 5, yaw: -1.84, pitch: 0.035 },
   bellecour: { from: 'roi', dx: -150, dz: 70, to: 'roi', pitch: 0.03 },
   saintjean: { from: 'place-saint-jean', dx: -30, dz: 0, to: 'saint-jean', pitch: 0.16 },
-  fourviere: { from: 'basilique', dx: 70, dz: 10, to: 'hotel-dieu', pitch: -0.07 },
+  fourviere: { from: 'basilique', dx: 76, dz: 10, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
   terreaux: { from: 'place-des-terreaux', dx: -45, dz: 0, to: 'opera', pitch: 0.06 },
   saintnizier: { from: 'saint-nizier', dx: 10, dz: 90, to: 'saint-nizier', pitch: 0.1 },
   pentes: { from: 'escalier-montee-de-la-grande-cote', dx: 0, dz: 0, to: 'place-des-terreaux', pitch: -0.05 },

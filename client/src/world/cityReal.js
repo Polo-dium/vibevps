@@ -35,6 +35,7 @@ import { MURS, buildMursPeints } from './mursPeints.js';
 import { marquerConfluence, batirConfluence } from './confluence.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
+import { buildEsplanade } from './esplanade.js';
 import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
@@ -1196,6 +1197,17 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
     // fusionné par matériau, perspective aérienne des repères
     buildBasilique(ctx, bX, bZ, basY);
+    // Esplanade de Fourvière (13/12/2026) : terrasse dallée plane du chevet
+    // au bord du belvédère, mur de soutènement, balustrade, table
+    // d'orientation (world/esplanade.js)
+    {
+      const bas = ctx.scene.getObjectByName('Basilique de Fourvière');
+      const bb = bas ? new THREE.Box3().setFromObject(bas) : null;
+      if (bb && ctx.belvedere) {
+        const x0 = bb.max.x + 0.5, x1 = ctx.belvedere.x;
+        buildEsplanade(ctx, { x0, x1, z0: bZ - 30, z1: bZ + 30, y: Math.max(0, ctx.terrainHeight(x0 + 1, bZ)) });
+      }
+    }
     buildParcRosaire(ctx, bX + 42 * K, bZ, -230 * K, -152 * K);
     // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
     // → esplanade de la basilique
@@ -1441,6 +1453,10 @@ function buildCountryside(ctx, bound, rand) {
   // de profondeur devant TOUTES les surfaces d'eau — fleuves invisibles.
   meadow.position.y = BED_Y - 0.6;
   meadow.userData.noShadow = true;
+  // effacée derrière la photo de la ville lointaine comme le sol en tuiles
+  // (render/atmosphere.js) : sinon, le sol réel coupé, c'est elle qui
+  // recouvrait la photo
+  meadow.material.defines = { FAR_CUT: '' };
   ctx.scene.add(meadow);
 
   const N = 42;

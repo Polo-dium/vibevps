@@ -1260,6 +1260,15 @@ npm start          # serveur de prod (sert client/dist)
     des collines ignorent les places planifiées (`inPlace` dans jardins.js) :
     avant, le plateau était emmuré comme des jardins privés (murs de pierre et
     haies au milieu de la place). POI 🧵 / 🪨 (`EMOJI` de squares.js).
+  - ESPLANADE DE FOURVIÈRE (13/12/2026) : `world/esplanade.js`
+    `buildEsplanade` (cityReal.js, juste après la basilique) — terrasse
+    dallée PLANE au niveau du parvis, du chevet (boîte de la basilique) au
+    bord du belvédère (`ctx.belvedere.x`), ±30 m autour de son axe ; mur de
+    soutènement, balustrade de pierre (bahut, dés tous les 3 m, balustres
+    tournés fusionnés, colliders `seg`), table d'orientation, POI 🔭.
+    `ctx.terrainHeight` réécrit dans l'emprise. Avant : pente brune jusqu'au
+    vide, sans garde-corps. Le panorama se voit À LA BALUSTRADE (de 20 m en
+    arrière, le bord de la terrasse cache la ville, comme en vrai).
   - CONCORDANCE AVEC LYON (11/12/2026, banc photo depuis la passerelle du
     Palais de Justice et le pont Bonaparte) : PALETTES de façades adoucies
     (`VIEUX_LYON_TINTS`, `PENTES_TINTS`, `PRESQU_ILE_TINTS`) — l'ACES et la
