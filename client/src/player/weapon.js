@@ -116,7 +116,7 @@ const HANDLING = {
 // 5e valeur : distance RÉELLE de l'œil à la hausse (joue posée sur la crosse).
 // La ligne passe 2 mm au-dessus de la pointe du guidon (il affleure sous le
 // point visé sans le cacher) et par le haut du cran / le centre de l'œilleton.
-const SIGHTS = {
+export const SIGHTS = {
   // (œil à 42 cm de la hausse : joue sur la crosse, DERRIÈRE le couvercle de
   // culasse — à 30 cm il le surplombait de 1,5 cm et n'en voyait qu'une plaque)
   ak: [0.3635, 0.064, 0.6, 0.070, 0.42],
@@ -143,7 +143,7 @@ export const GRIPS = {
     l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1] },
   },
   pompe: {
-    r: { pos: [0.032, -0.09, -0.015], rot: [0.7, 0.25, -1.5] },
+    r: { pos: [0.026, -0.072, -0.015], rot: [0.7, 0.25, -1.5] },
     l: { pos: [0, -0.09, -0.42], rot: [0.2, -0.3, 3.1] },
   },
   sniper: {
@@ -216,9 +216,9 @@ export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akim
 // fût en bois du Kar98k, derrière le bouclier pour la lance.
 const R_GRIP = [0.7, 0.25, -1.5], L_UNDER = [0.2, -0.3, 3.1], L_VERT = [0.6, -0.3, 1.5];
 Object.assign(GRIPS, {
-  m16: { r: { pos: [0.032, -0.09, -0.068], rot: R_GRIP }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
-  m4: { r: { pos: [0.032, -0.09, -0.068], rot: R_GRIP }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
-  mp5: { r: { pos: [0.031, -0.092, -0.066], rot: R_GRIP }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
+  m16: { r: { pos: [0.029, -0.09, -0.047], rot: R_GRIP }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
+  m4: { r: { pos: [0.029, -0.09, -0.047], rot: R_GRIP }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
+  mp5: { r: { pos: [0.025, -0.092, -0.059], rot: R_GRIP }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
   famas: { r: { pos: [0.033, -0.105, -0.066], rot: R_GRIP }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER } },
   // crosse droite : le poing enserre le col de crosse, poignet moins cassé
   kar98k: { r: { pos: [0.03, -0.062, 0.0], rot: [0.55, 0.25, -1.5] }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
