@@ -221,8 +221,8 @@ function shellOf(S) {
   const H = S.L / 2 + 0.07, HW = S.W / 2;
   const top = roundedLine([
     [-H, S.nose + 0.09], [-H + S.frontRake + 0.07, S.hood + 0.07], [S.cowl, S.belt + 0.07],
-    [S.deckZ, S.deck + 0.07], [H - 0.12, S.tail + 0.07], [H, S.tail - 0.02],
-  ], [0.09, 0.2, 0.16, 0.12], LITE ? 3 : 6);
+    [S.deckZ, S.deck + 0.07], [H - 0.1, S.tail + 0.1], [H, S.tail - 0.01],
+  ], [0.09, 0.2, 0.16, 0.08], LITE ? 3 : 6);
   const wheels = [S.wf, S.wr].map((wc) => ({ wc, ra: S.r + 0.08, cy: S.r * 0.95 }));
   const yb0 = S.gc - 0.03;
   const cabin0 = S.cowl - 0.05, cabin1 = S.open ? S.cowl + 1.75 : S.rearGlassBase[0] + 0.02;
@@ -271,7 +271,7 @@ function shellRing(C, z, yb) {
   return { ring, nHalf: half.length };
 }
 
-function lowerShell(S, C, seams) {
+function lowerShell(S, C, seams, topSeams = []) {
   const parts = [];
   // cotes des sections : régulières, coins du profil, nez / poupe, joints
   const step = LOD === 2 ? 1.2 : LITE ? 0.65 : 0.24;
@@ -282,6 +282,7 @@ function lowerShell(S, C, seams) {
   for (const d of endD) { zs.add(-C.H + d); zs.add(C.H - d); }
   if (LOD !== 2) for (const z of (LITE ? C.top.knots : C.top.corners)) if (Math.abs(z) < C.H - 0.01) zs.add(z);
   for (const z of seams) { zs.add(z - 0.006); zs.add(z + 0.006); }
+  for (const z of topSeams) { zs.add(z - 0.005); zs.add(z + 0.005); }
   const archSeg = LOD === 2 ? 2 : LITE ? 3 : 8;
   const stations = [];
   for (const z of zs) {
@@ -327,13 +328,14 @@ function lowerShell(S, C, seams) {
       if (LOD !== 2 && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
       if (!LITE && (k === 1 || k === 2) && d < 0.02) return [GRILLE, FX.TRIM]; // prise d'air basse
     }
-    if (zm > 0 && d < 0.2) {
+    if (zm > 0 && d < 0.3) {
       // arrière : bandeau de feux sur toute la largeur, diffuseur sombre
-      if (k === kLight && d > 0.003) return [0xd0241a, FX.TAIL];
-      if (k === kLens && d > 0.003 && d < 0.16) return [0x7c1610, FX.TAIL];
+      if (k === kLight && d > 0.003 && d < 0.27) return [0xd0241a, FX.TAIL];
+      if (k === kLens && d > 0.003 && d < 0.24) return [0x7c1610, FX.TAIL];
       if (LOD !== 2 && k === 0 && d < 0.12) return [GRILLE, FX.TRIM];
     }
     if (!LITE && k <= 4 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
+    if (!LITE && k >= 5 && topSeams.some((s) => Math.abs(zm - s) < 0.005)) return [GRILLE, FX.TRIM];
     if (LOD !== 2 && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
     return [0xffffff, FX.PAINT];
   }));
@@ -400,28 +402,28 @@ const SPECS = {
   // citadine à hayon (la petite voiture de tous les jours)
   citadine: {
     L: 3.95, W: 1.74, r: 0.31, wf: -1.28, wr: 1.22, gc: 0.2, frontRake: 0.28,
-    nose: 0.66, hood: 0.86, cowl: -0.82, belt: 0.95, deckZ: 1.72, deck: 0.98, tail: 0.98,
-    roof: [0.18, 1.42, 1.53], wsBase: -0.82, rearGlassBase: [1.88, 1.0], hatch: true,
+    nose: 0.66, hood: 0.86, cowl: -1.0, belt: 0.95, deckZ: 1.8, deck: 1.0, tail: 1.0,
+    roof: [0.0, 1.45, 1.53], wsBase: -1.0, rearGlassBase: [1.9, 1.02], hatch: true,
     maxSpeed: 34, accel: 17, grip: 9.5, driftGrip: 1.7, turn: 2.25,
   },
   // berline tricorps
   berline: {
     L: 4.55, W: 1.82, r: 0.33, wf: -1.45, wr: 1.38, gc: 0.2, frontRake: 0.34,
-    nose: 0.68, hood: 0.88, cowl: -0.72, belt: 0.98, deckZ: 1.55, deck: 1.0, tail: 1.0,
-    roof: [0.3, 1.0, 1.52], wsBase: -0.72, rearGlassBase: [1.55, 1.0],
+    nose: 0.68, hood: 0.88, cowl: -0.98, belt: 0.98, deckZ: 1.66, deck: 1.04, tail: 1.02,
+    roof: [0.08, 1.08, 1.52], wsBase: -0.98, rearGlassBase: [1.64, 1.02],
     maxSpeed: 38, accel: 18, grip: 8.5, driftGrip: 1.45, turn: 2.1,
   },
   // coupé sportif : long capot, pavillon bas, becquet
   coupe: {
     L: 4.4, W: 1.88, r: 0.34, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
-    nose: 0.56, hood: 0.78, cowl: -0.42, belt: 0.88, deckZ: 1.6, deck: 0.94, tail: 0.92,
-    roof: [0.55, 0.98, 1.38], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true, crown: 0.055,
+    nose: 0.56, hood: 0.78, cowl: -0.62, belt: 0.88, deckZ: 1.76, deck: 0.96, tail: 0.94,
+    roof: [0.36, 1.02, 1.38], wsBase: -0.62, rearGlassBase: [1.74, 0.96], spoiler: true, crown: 0.055,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
     L: 4.15, W: 1.8, r: 0.32, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
-    nose: 0.62, hood: 0.84, cowl: -0.55, belt: 0.92, deckZ: 1.7, deck: 0.94, tail: 0.94,
+    nose: 0.62, hood: 0.84, cowl: -0.72, belt: 0.92, deckZ: 1.74, deck: 0.96, tail: 0.96,
     open: true,
     maxSpeed: 40, accel: 19, grip: 9, driftGrip: 1.4, turn: 2.2,
   },
@@ -438,7 +440,9 @@ function bodyParts(S) {
   const bz = roof ? roof[0] + (roof[1] - roof[0]) * (S.hatch ? 0.52 : 0.58) : 0;
   // joints de portière (bandes sombres dans la peau, pas en version allégée)
   const doors = S.open ? [S.cowl + 0.05, 0.75] : S.hatch ? [S.cowl + 0.05, bz - 0.02] : [S.cowl + 0.05, bz - 0.02, (bz + S.rearGlassBase[0]) / 2 + 0.1];
-  parts.push(...lowerShell(S, C, LITE ? [] : doors));
+  // malle (berline, coupé) : ligne d'ouverture juste derrière la lunette
+  const trunk = !LITE && !S.open && !S.hatch ? [S.rearGlassBase[0] + 0.05] : [];
+  parts.push(...lowerShell(S, C, LITE ? [] : doors, trunk));
   if (S.open) {
     // habitacle ouvert : plancher sombre, deux baquets, tableau de bord, volant
     parts.push(box(cw - 0.1, 0.03, 1.7, 0, belt + 0.075, 0.25, 0x1a1b1f, FX.TRIM)); // (au-dessus du biseau)
@@ -468,7 +472,7 @@ function bodyParts(S) {
       for (const s of [-1, 1]) {
         // (collés à la vitre, juste sous l'arête du pavillon)
         const at = (z, k) => new THREE.Vector3(s * (C.hw(z) - 0.11 - 0.09 * k - 0.06), C.yt(z) - 0.02 + (yAt(z) - C.yt(z) + 0.02) * k - 0.08 * k, z);
-        parts.push(beam(at(S.wsBase + 0.06, 0), at(rz0, 1), 0.05, TRIM));
+        parts.push(beam(at(S.wsBase + 0.06, 0), at(rz0, 1), 0.03, TRIM)); // fin : il passe tout près de l’œil
         parts.push(beam(at(bz, 0), at(bz, 1), 0.06, TRIM));
         parts.push(beam(at(rz1, 1), at(gz - 0.03, 0.15), 0.07, TRIM));
       }
@@ -497,6 +501,16 @@ function bodyParts(S) {
       const zz = z + 0.32, yt = C.yt(zz);
       parts.push(box(0.025, 0.028, 0.15, s * (C.hw(zz) - 0.004), yt - 0.24 * (yt - C.yb0(zz)) - 0.02, zz, RIM, FX.CHROME));
     }
+  }
+  if (S.hatch && !S.open) {
+    // becquet de pavillon au-dessus de la lunette, avec le 3e feu stop
+    const [, rz1, ry] = roof;
+    parts.push(box(2 * (C.hw(rz1) - 0.36), 0.035, 0.2, 0, ry - 0.008, rz1 + 0.06, 0xffffff, FX.PAINT, 0.12));
+    if (!LITE) parts.push(box(0.36, 0.02, 0.03, 0, ry - 0.008, rz1 + 0.15, 0xd0241a, FX.TAIL));
+  }
+  if (!LITE) {
+    // catadioptres dans la jupe arrière
+    for (const sx of [-1, 1]) parts.push(box(0.12, 0.03, 0.012, sx * HW * 0.55, C.yb0(H) + 0.09, H - 0.004, 0x9a1a12, FX.TAIL));
   }
   // FACES AVANT / ARRIÈRE : les optiques, la calandre et les lèvres sont des
   // bandes de la peau (lowerShell) ; restent les plaques et une barre chromée

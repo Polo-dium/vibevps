@@ -400,7 +400,16 @@ npm start          # serveur de prod (sert client/dist)
     pied ajouté à l'anneau allégé), bossage de capot par modèle (`S.crown`,
     coupé 0,055), sortie d'échappement. Triangles : ~6,6 k (conduite et
     décapotables), 1 040 (finesse 1, avant 750), 284 (finesse 2, avant 316).
-    Mesuré à Bellecour (Moyen) : 188 voitures dessinées, ~100 k triangles. `SPECS`, `carEye`, roues et collisions
+    Mesuré à Bellecour (Moyen) : 188 voitures dessinées, ~100 k triangles.
+    V4 (13/12/2026, « habitacles courts, arrière pas assez développé ») :
+    HABITACLE AVANCÉ ET ALLONGÉ — pare-brise reculé de 18 à 26 cm vers
+    l'avant (`cowl` / `wsBase` : citadine −1,0, berline −0,98, coupé −0,62,
+    cabriolet −0,72), pavillon plus long, coffre plus plein (`deckZ`) ; l'œil
+    suit (`carEye` = wsBase + 1,3). POUPE : petit becquet de malle (le dessus
+    relève avant de plonger), feux plus grands qui tournent sur l'aile,
+    ligne d'ouverture de malle (`topSeams`), catadioptres, becquet de pavillon
+    + 3e feu stop sur la citadine. Montant A intérieur aminci (3 cm : il
+    passe à ~20 cm de l'œil). Triangles : finesse 1 ~1 070. `SPECS`, `carEye`, roues et collisions
     inchangés. L'habitacle reste SOUS le bocal (planche de bord sous le
     pare-brise, dossiers sous le pavillon : `ceil`).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
@@ -428,8 +437,8 @@ npm start          # serveur de prod (sert client/dist)
     frôlé n'est plus un « sol » → toit). Tout nouveau collider de mur en
     biais ou de véhicule tourné doit porter `seg` / `obb`.
     VUE INTÉRIEURE v2 : pavillons relevés et reculés (pare-brise plus grand :
-    `roof` citadine [0.18, 1.42, 1.53], berline [0.3, 1.0, 1.52], coupé
-    [0.55, 0.98, 1.38]), œil à 24 cm au moins sous le pavillon (`carEyeOf`),
+    `roof` citadine [0, 1.45, 1.53], berline [0.08, 1.08, 1.52], coupé
+    [0.36, 1.02, 1.38] depuis la V4 des carrosseries), œil à 24 cm au moins sous le pavillon (`carEyeOf`),
     champ +6° et plan proche à 3 cm en vue intérieure (`SEAT_NEAR`, remis à
     la valeur d'origine en poursuite et à la sortie). INVITE DE SORTIE : aucune
     invite en roulant (> 1,5 m/s, boucle de main.js) ; à l'arrêt elle est
