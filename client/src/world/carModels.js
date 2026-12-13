@@ -23,7 +23,7 @@ import { detail } from '../render/detail.js';
 export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5 };
 export const carLights = { value: 0.15 }; // 0,15 de jour (feux de jour) → 1 la nuit
 
-const TYRE = 0x15161a, RIM = 0xc3c8ce, GLASS = 0x1b2530, TRIM = 0x24272c, GRILLE = 0x111316;
+const TYRE = 0x15161a, RIM = 0xc3c8ce, GLASS = 0x2a3846, TRIM = 0x24272c, GRILLE = 0x111316;
 
 function finish(geo, hex, fx) {
   let g = geo.index ? geo.toNonIndexed() : geo;
@@ -108,7 +108,7 @@ function lowerShape(S) {
 // mais un LOFT : des sections transversales le long de la voiture, reliées en
 // bande. Chaque section : bas de caisse rentré, flanc bombé jusqu'à l'épaule,
 // arrondi vers le dessus, dessus galbé (capot, coffre). En plan, l'avant et
-// l'arrière s'arrondissent (rayon PLAN_R) ; en élévation, les arêtes du nez et
+// l'arrière s'arrondissent (super-ellipse NOSE / TAIL) ; en élévation, les arêtes du nez et
 // de la poupe aussi. Les passages de roue sont des arcs dans le bas de la
 // section (tunnel sombre au-dessus de la roue), les joints de portière des
 // bandes sombres dans la peau. Le bocal vitré est un second loft, rentré vers
@@ -116,7 +116,15 @@ function lowerShape(S) {
 // pavillon peint, pare-brise et lunette.
 // Normales lissées sur la grille, couleur et carFx par quadrilatère.
 
-const PLAN_R = 0.26; // arrondi des coins en plan
+// NEZ ET POUPE EN PLAN : quart de super-ellipse — la face n'est plus un mur
+// plat à coins ronds mais un arc continu (le nez recule de ~5 cm à mi-
+// largeur, ~20 cm au coin). bx : rentrée au bout, AZ : profondeur.
+const NOSE = { AZ: 0.38, bx: 0.8, n: 2.2 }, TAIL = { AZ: 0.3, bx: 0.68, n: 2.6 };
+const planIn = (E, HW, d) => {
+  if (d >= E.AZ) return 0;
+  const t = 1 - d / E.AZ;
+  return E.bx * HW * (1 - Math.pow(Math.max(0, 1 - Math.pow(t, E.n)), 1 / E.n));
+};
 const NOSE_RV = 0.07, FOOT_RV = 0.1; // arrondis en élévation (haut / bas des faces)
 
 // Polyligne (z, y) dont les angles sont arrondis (Bézier quadratique de rayon
@@ -221,10 +229,10 @@ function shellOf(S) {
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const end = (z) => H - Math.abs(z);
   return {
-    H, HW, wheels, top, cabin0, cabin1,
+    H, HW, wheels, top, cabin0, cabin1, end,
     // demi-largeur en plan (coins arrondis + léger évasement des ailes)
     hw(z) {
-      let w = HW - roundIn(PLAN_R, end(z));
+      let w = HW - planIn(z < 0 ? NOSE : TAIL, HW, end(z));
       for (const wh of wheels) {
         const d = Math.abs(z - wh.wc) / (wh.ra + 0.12);
         if (d < 1) w += 0.022 * (1 - d * d);
@@ -250,11 +258,12 @@ function shellOf(S) {
 // (5 milieu du galbe), dernier = axe.
 function shellRing(C, z, yb) {
   const hw = C.hw(z), yt = C.yt(z), cr = C.crown(z);
-  const ys = yt - 0.24 * (yt - C.yb0(z));
+  const e = C.end(z), eAZ = z < 0 ? NOSE.AZ : TAIL.AZ;
+  const ys = yt - (0.24 + 0.14 * Math.max(0, 1 - e / (eAZ + 0.15))) * (yt - C.yb0(z));
   let half;
   if (LOD === 2) half = [[hw - 0.05, yb], [hw, ys], [hw - 0.1, yt]];
   else if (LITE) half = [[hw - 0.05, yb], [hw, ys], [hw - 0.075, yt - 0.008], [0, yt + cr]];
-  else half = [[hw - 0.05, yb], [hw - 0.012, yb + 0.05], [hw, ys], [hw - 0.028, yt - 0.034], [hw - 0.1, yt - 0.004], [hw * 0.5, yt + cr * 0.78], [0, yt + cr]];
+  else half = [[hw - 0.05, yb], [hw - 0.03, yb + 0.05], [hw - 0.006, yb + 0.55 * (ys - yb)], [hw, ys], [hw - 0.028, yt - 0.034], [hw - 0.1, yt - 0.004], [hw * 0.5, yt + cr * 0.78], [0, yt + cr]];
   for (let k = 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
   const ring = [];
   for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
@@ -269,7 +278,7 @@ function lowerShell(S, C, seams) {
   const zs = new Set();
   const n0 = Math.ceil((2 * C.H) / step);
   for (let k = 0; k <= n0; k++) zs.add(-C.H + (2 * C.H * k) / n0);
-  const endD = LOD === 2 ? [0.12] : LITE ? [0.05, 0.14, PLAN_R] : [0.012, 0.035, 0.07, 0.12, 0.18, PLAN_R];
+  const endD = LOD === 2 ? [0.05, 0.2] : LITE ? [0.012, 0.05, 0.12, 0.22, 0.34] : [0.004, 0.014, 0.03, 0.055, 0.09, 0.135, 0.19, 0.25, 0.32, 0.38];
   for (const d of endD) { zs.add(-C.H + d); zs.add(C.H - d); }
   if (LOD !== 2) for (const z of (LITE ? C.top.knots : C.top.corners)) if (Math.abs(z) < C.H - 0.01) zs.add(z);
   for (const z of seams) { zs.add(z - 0.006); zs.add(z + 0.006); }
@@ -305,9 +314,23 @@ function lowerShell(S, C, seams) {
   const nH = nh[0], nR = rings[0].length;
   const sideSeg = (j) => (j < nH - 1 ? j : nR - 2 - j); // indice dans le demi-profil
   const arch0 = C.wheels[0].wc + C.wheels[0].ra, arch1 = C.wheels[1].wc - C.wheels[1].ra;
+  // segment de la bande d'optiques (épaule → arrondi du dessus)
+  const kLight = LOD === 2 || LITE ? 1 : 3;
   parts.push(gridMesh(rings, (i, j) => {
     const zm = (st[i].z + st[i + 1].z) / 2, k = sideSeg(j);
-    if (!LITE && k <= 2 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
+    const d = C.H - Math.abs(zm);
+    if (zm < 0 && d < 0.24) {
+      // avant : calandre au centre, phares qui tournent dans le coin
+      if (k === kLight) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.17 ? [0xf2f0e6, FX.HEAD] : [0xffffff, FX.PAINT];
+      if (!LITE && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
+      if (!LITE && (k === 1 || k === 2) && d < 0.02) return [GRILLE, FX.TRIM]; // prise d'air basse
+    }
+    if (zm > 0 && d < 0.2) {
+      // arrière : bandeau de feux sur toute la largeur, diffuseur sombre
+      if (k === kLight && d > 0.003) return [0xd0241a, FX.TAIL];
+      if (!LITE && k === 0 && d < 0.12) return [GRILLE, FX.TRIM];
+    }
+    if (!LITE && k <= 3 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
     if (!LITE && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
     return [0xffffff, FX.PAINT];
   }));
@@ -315,7 +338,8 @@ function lowerShell(S, C, seams) {
   const under = rings.map((r) => [r[0], r[nR - 1]]);
   parts.push(gridMesh(under.map((u) => [u[1], u[0]]), () => [GRILLE, FX.TRIM]));
   // faces avant et arrière
-  for (const [i, nz] of [[0, -1], [rings.length - 1, 1]]) parts.push(capMesh(rings[i], nz, 0xffffff, FX.PAINT));
+  parts.push(capMesh(rings[0], -1, GRILLE, FX.TRIM)); // avant : fond de calandre
+  parts.push(capMesh(rings[rings.length - 1], 1, 0xffffff, FX.PAINT));
   // passages de roue : caisson sombre derrière la roue (entre les deux roues)
   if (LOD !== 2) {
     for (const wh of C.wheels) {
@@ -359,7 +383,8 @@ function greenhouseShell(S, C) {
     const last = nH - 2; // segment du dessus
     if (k === last) return zm > rz0 && zm < rz1 ? [0xffffff, FX.PAINT] : [GLASS, FX.GLASS];
     if (k === last - 1) return [0xffffff, FX.PAINT]; // arête : montants, gouttières
-    if ((LOD !== 2 && Math.abs(zm - bz) < 0.045) || zm > cPillar) return [0xffffff, FX.PAINT]; // montants B, C
+    if (LOD !== 2 && Math.abs(zm - bz) < 0.045) return [GRILLE, FX.TRIM]; // montant B laqué noir
+    if (zm > cPillar) return [0xffffff, FX.PAINT]; // montant C
     return [GLASS, FX.GLASS];
   }), bz, crest, roofBow };
 }
@@ -470,33 +495,20 @@ function bodyParts(S) {
       parts.push(box(0.025, 0.028, 0.15, s * (C.hw(zz) - 0.004), yt - 0.24 * (yt - C.yb0(zz)) - 0.02, zz, RIM, FX.CHROME));
     }
   }
-  // FACES AVANT / ARRIÈRE : lèvre de bouclier, calandre, optiques qui
-  // tournent dans le coin arrondi, plaques
-  const flat = HW - PLAN_R; // demi-largeur de la face plane
+  // FACES AVANT / ARRIÈRE : les optiques, la calandre et les lèvres sont des
+  // bandes de la peau (lowerShell) ; restent les plaques et une barre chromée
   const lipY = C.yb0(0) + FOOT_RV * 0.55;
-  for (const sgn of [-1, 1]) {
-    const zf = sgn * H, out = sgn; // la face regarde vers `out` (z)
-    parts.push(box(2 * flat + 0.1, 0.075, 0.07, 0, lipY, zf - out * 0.015, TRIM, FX.TRIM));
-    const lightY = sgn < 0 ? S.nose - 0.04 : S.tail - 0.1;
-    const lw = Math.min(0.34, flat - 0.2);
-    for (const s of [-1, 1]) {
-      // optique sur la face plane…
-      parts.push(slab(lw, 0.11, 0.04, s * (flat - lw / 2 - 0.01), lightY, zf - out * 0.01, sgn < 0 ? Math.PI : 0, sgn < 0 ? 0xf4f1e6 : 0xd9261c, sgn < 0 ? FX.HEAD : FX.TAIL));
-      // … et son retour dans le coin arrondi (plan du coin à 50°)
-      if (LOD === 2) continue;
-      const phi = 0.87;
-      const cx = s * (HW - PLAN_R + PLAN_R * Math.cos(phi)), cz = sgn * (H - PLAN_R + PLAN_R * Math.sin(phi));
-      parts.push(slab(0.12, 0.11, 0.035, cx - s * 0.008 * Math.cos(phi), lightY, cz - out * 0.008 * Math.sin(phi), (sgn < 0 ? Math.PI : 0) + s * sgn * (Math.PI / 2 - phi), sgn < 0 ? 0xf4f1e6 : 0xd9261c, sgn < 0 ? FX.HEAD : FX.TAIL));
-    }
+  {
+    // bandeau de feux qui traverse la poupe (la face centrale est plate)
+    const yt = C.yt(H), y0 = yt - 0.38 * (yt - C.yb0(H)), y1 = yt - 0.034;
+    parts.push(slab(2 * HW * (1 - TAIL.bx) + 0.08, Math.max(0.04, y1 - y0), 0.02, 0, (y0 + y1) / 2, H + 0.004, 0, 0xd0241a, FX.TAIL));
   }
-  // calandre (entre les phares) et prise d'air basse
-  const fz = -H;
-  const gw = 2 * (flat - Math.min(0.34, flat - 0.2) - 0.04);
-  parts.push(slab(gw, 0.12, 0.03, 0, S.nose - 0.03, fz - 0.006, Math.PI, GRILLE, FX.TRIM));
-  if (!LITE) parts.push(box(gw, 0.018, 0.035, 0, S.nose + 0.035, fz - 0.008, RIM, FX.CHROME));
-  parts.push(slab(2 * flat - 0.3, 0.1, 0.03, 0, lipY + 0.1, fz - 0.006, Math.PI, GRILLE, FX.TRIM));
-  for (const z of [-H - 0.03, H + 0.03]) {
-    const y = z < 0 ? lipY + 0.1 : lipY + 0.16;
+  if (!LITE) {
+    const yb = C.yt(-H) - 0.07;
+    parts.push(box(2 * HW * 0.2 - 0.02, 0.016, 0.02, 0, yb, -H - 0.004, RIM, FX.CHROME));
+  }
+  for (const z of [-H - 0.012, H + 0.012]) {
+    const y = z < 0 ? lipY + 0.08 : lipY + 0.16;
     if (LOD !== 2) parts.push(slab(0.52, 0.12, 0.02, 0, y, z, z < 0 ? Math.PI : 0, 0xf2f2ee, FX.TRIM));
     if (!LITE) parts.push(box(0.06, 0.12, 0.022, -0.23, y, z, 0x2442a6, FX.TRIM)); // bande bleue européenne
   }
@@ -587,22 +599,40 @@ export const carEye = (type) => carEyeOf(carSpec(type));
 
 // Roue centrée à l'origine (axe x) : pneu + jante + moyeu
 function wheelParts(r) {
-  const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : LITE ? 8 : 16);
-  tyre.rotateZ(Math.PI / 2);
-  const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.256, LITE ? 8 : 10);
-  rim.rotateZ(Math.PI / 2);
-  if (LOD === 2) return [finish(tyre, TYRE, FX.TRIM)];
-  if (LITE) return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIM, FX.CHROME)];
-  const hub = new THREE.CylinderGeometry(r * 0.18, r * 0.18, 0.27, 6);
-  hub.rotateZ(Math.PI / 2);
-  // rayons : 5 barres en étoile (lisibles quand la roue tourne)
+  const RIMC = 0x9aa0a7;
+  if (LITE) {
+    const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : 10);
+    tyre.rotateZ(Math.PI / 2);
+    if (LOD === 2) return [finish(tyre, TYRE, FX.TRIM)];
+    const rim = new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.25, 8);
+    rim.rotateZ(Math.PI / 2);
+    return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIMC, FX.CHROME)];
+  }
+  // pneu : profil tourné (flancs bombés, épaulement arrondi, bande de roulement)
+  const w = 0.24, hw = w / 2;
+  const prof = [[r * 0.64, hw - 0.004], [r * 0.8, hw + 0.004], [r * 0.93, hw - 0.004], [r * 0.985, hw - 0.025],
+    [r, hw - 0.055], [r, -hw + 0.055], [r * 0.985, -hw + 0.025], [r * 0.93, -hw + 0.004], [r * 0.8, -hw - 0.004], [r * 0.64, -hw + 0.004]];
+  const tyre = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 14);
+  tyre.rotateZ(-Math.PI / 2); // axe y → axe x
+  // jante : cuvette sombre en retrait + voile extérieur à 5 doubles branches
+  const dish = new THREE.CylinderGeometry(r * 0.64, r * 0.58, 0.2, 16);
+  dish.rotateZ(Math.PI / 2);
+  const lip = new THREE.TorusGeometry(r * 0.62, 0.012, 3, 16);
+  lip.rotateY(Math.PI / 2); lip.translate(hw - 0.012, 0, 0);
+  const hub = new THREE.CylinderGeometry(r * 0.16, r * 0.19, 0.04, 10);
+  hub.rotateZ(Math.PI / 2); hub.translate(hw - 0.02, 0, 0);
   const spokes = [];
   for (let k = 0; k < 5; k++) {
-    const b = new THREE.BoxGeometry(0.262, r * 1.1, 0.045);
-    b.rotateX((k / 5) * Math.PI * 2);
-    spokes.push(finish(b, 0x8d939a, FX.CHROME));
+    for (const off of [-0.05, 0.05]) {
+      const b = new THREE.BoxGeometry(0.03, r * 0.46, 0.032);
+      b.translate(0, r * 0.4, 0);
+      b.rotateX((k / 5) * Math.PI * 2 + off);
+      b.translate(hw - 0.03, 0, 0);
+      spokes.push(finish(b, RIMC, FX.CHROME));
+    }
   }
-  return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIM, FX.CHROME), finish(hub, 0x55595f, FX.CHROME), ...spokes];
+  return [finish(tyre, TYRE, FX.TRIM), finish(dish, 0x2c2f34, FX.TRIM), finish(lip, RIMC, FX.CHROME),
+    finish(hub, 0x55595f, FX.CHROME), ...spokes];
 }
 export function wheelSlots(type) {
   const S = carSpec(type);

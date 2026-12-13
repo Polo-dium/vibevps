@@ -386,8 +386,16 @@ npm start          # serveur de prod (sert client/dist)
     pavillon peints, montants B/C). Optiques qui tournent dans le coin
     (`slab` : boîte en finesse 0, panneau 2 triangles sinon). Vus de
     l'intérieur : montants (`beam`) et ciel de toit, cachés dehors derrière
-    les vitres. Triangles : 4,2 k (conduite), 880 (finesse 1, avant 750),
-    274 (finesse 2, avant 316). `SPECS`, `carEye`, roues et collisions
+    les vitres. V2 (13/12/2026, « encore primitif ») : nez et poupe en
+    QUART DE SUPER-ELLIPSE en plan (`NOSE` / `TAIL` : la face avant est un
+    arc, plus un mur plat), optiques = BANDES DE LA PEAU (segment épaule →
+    arrondi, `kLight` : phares qui tournent dans le coin, calandre noire au
+    centre et fond de calandre = face avant, bandeau de feux sur toute la
+    poupe), lèvre / diffuseur sombres, flanc rentré vers le bas de caisse,
+    montant B laqué noir, vitres moins noires, roues de la voiture conduite
+    tournées (`LatheGeometry` : flancs bombés) avec cuvette sombre et 5
+    doubles branches. Triangles : ~6 k (conduite et décapotables), 910
+    (finesse 1, avant 750), 284 (finesse 2, avant 316). `SPECS`, `carEye`, roues et collisions
     inchangés. L'habitacle reste SOUS le bocal (planche de bord sous le
     pare-brise, dossiers sous le pavillon : `ceil`).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
