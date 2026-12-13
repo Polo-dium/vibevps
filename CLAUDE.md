@@ -1425,6 +1425,22 @@ npm start          # serveur de prod (sert client/dist)
     Moyen : message, pas de mesure. Sur rendu logiciel (llvmpipe) les lots
     sont ~7 % PLUS LENTS (393 contre 660 appels) : seul un vrai téléphone
     tranche.
+  - CONFLUENCE (13/12/2026, PR #30 de Codex, relue) : `world/confluence.js`
+    — `marquerConfluence(data)` (AVANT buildOsmBuildings) repère par points
+    GPS les emprises OSM du musée des Confluences, du Cube Orange et du Cube
+    Vert (`b.monument` + `b.confluence` : l'immeuble consomme ses `rand()`
+    — y compris ceux des édicules de toit, remontés avant la teinte — puis
+    est sauté ; `ctx.emprisesConfluence` écarte les arbres), `batirConfluence`
+    les rebâtit (`Kit`, nuage inox, cristal, piliers, cubes percés, pontons et
+    voiliers de la darse, mise en lumière émissive, POI 🏛️), groupes
+    montrés à la ville lointaine (`ctx.groupesConfluence`, farCity.js). Ancien
+    musée de secours si l'emprise manque. Tests : `tools/test-confluence.mjs`.
+    Preuves : `docs/perf/confluence/` (8 vues jour / nuit, palier Moyen).
+    PONTS EN LONG (13/12/2026) : une rue NON taguée pont qui court dans la
+    longueur d'un bassin étroit (darse) donnait un tablier de 210 m sur l'eau
+    — `spansOf` (realBridges.js) mesure l'eau EN TRAVERS au milieu du tronçon
+    et écarte si elle fait moins de la moitié de la traversée (`untagged`).
+    Seul ce tronçon tombe sur la carte actuelle (19 ponts gardés).
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`
