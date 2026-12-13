@@ -417,9 +417,10 @@ export function createArms(camera) {
   const _F = new THREE.Vector3(), _S = new THREE.Vector3(), _D = new THREE.Vector3();
   const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qp = new THREE.Quaternion();
   const _Z = new THREE.Vector3(0, 0, -1), _er = new THREE.Euler();
-  function ikArm(arm, pv, grip, side, w) {
+  function ikArm(arm, pv, grip, side, w, point = grip.pos) {
     pv.updateWorldMatrix(true, false);
-    _F.fromArray(grip.pos).sub(pv.userData.home);
+    _F.fromArray(point);
+    if (pv.userData.home) _F.sub(pv.userData.home);
     pv.localToWorld(_F);                                              // poing
     _S.set(side * 0.24, -0.46, 0.12);
     camera.localToWorld(_S);                                          // épaule
@@ -430,7 +431,8 @@ export function createArms(camera) {
     _qa.multiply(_qr.setFromEuler(_er.set(0, 0, grip.rot[2])));
     arm.quaternion.slerp(_qa, w);
     // replace l'origine pour garder le poing sur la prise
-    _F.fromArray(grip.pos).sub(pv.userData.home);
+    _F.fromArray(point);
+    if (pv.userData.home) _F.sub(pv.userData.home);
     _D.set(0, 0, HAND_LOCAL_Z).applyQuaternion(arm.quaternion);
     arm.position.copy(_F).sub(_D);
   }
@@ -532,6 +534,12 @@ export function createArms(camera) {
         }
         _fist.set(0, 0, HAND_LOCAL_Z).applyEuler(arm.rotation);
         arm.position.set(gp[0] - _fist.x, gp[1] - _fist.y, gp[2] - _fist.z);
+        // Les avant-bras suivent le déplacement animé sans déplacer le point de contact.
+        if (rl >= 0 && !pv && !grip.cam) {
+          const weight = Math.sin(Math.PI * rl) ** 2;
+          ikArm(arm, weaponHolder, grip, arm === left ? -1 : 1,
+            weight * (arm === left ? 0.58 : 0.32), gp);
+        }
         // Sprint tactique : la main gauche lâche l'arme (elle glisse vers
         // le bas puis sort du champ), l'arme ne tient plus que par la droite
         const one = weaponHolder.userData.oneHand ?? 0;
