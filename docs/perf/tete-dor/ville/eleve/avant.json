@@ -1,0 +1,118 @@
+{
+  "porte-jour": {
+    "calls": 485,
+    "tris": 2157914,
+    "y": 2,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "aerien-jour": {
+    "calls": 376,
+    "tris": 2018245,
+    "y": 158,
+    "view": 2400,
+    "vitrage": 0,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "serre-jour": {
+    "calls": 611,
+    "tris": 1814165,
+    "y": 4,
+    "view": 2400,
+    "vitrage": 0,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "ile-jour": {
+    "calls": 412,
+    "tris": 1195527,
+    "y": 6,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "lac-jour": {
+    "calls": 408,
+    "tris": 1146580,
+    "y": 358,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "bellecour-jour": {
+    "calls": 1300,
+    "tris": 3074547,
+    "y": 0.05,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "leclerc-jour": {
+    "calls": 583,
+    "tris": 1825894,
+    "y": 2,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "porte-nuit": {
+    "calls": 465,
+    "tris": 1253250,
+    "y": 2,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "aerien-nuit": {
+    "calls": 241,
+    "tris": 960960,
+    "y": 158,
+    "view": 2400,
+    "vitrage": 0,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "serre-nuit": {
+    "calls": 428,
+    "tris": 1226585,
+    "y": 4,
+    "view": 2400,
+    "vitrage": 0,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "ile-nuit": {
+    "calls": 372,
+    "tris": 984927,
+    "y": 6,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "lac-nuit": {
+    "calls": 367,
+    "tris": 874723,
+    "y": 358,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "bellecour-nuit": {
+    "calls": 1186,
+    "tris": 2535321,
+    "y": 0.05,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "leclerc-nuit": {
+    "calls": 490,
+    "tris": 1304141,
+    "y": 2,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  }
+}

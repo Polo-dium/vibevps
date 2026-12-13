@@ -1,0 +1,114 @@
+{
+  "porte-jour": {
+    "calls": 477,
+    "tris": 2141195,
+    "y": 2,
+    "view": 2400,
+    "parc": 6,
+    "trianglesParc": 112101
+  },
+  "aerien-jour": {
+    "calls": 331,
+    "tris": 1421253,
+    "y": 158,
+    "view": 2400,
+    "parc": 4,
+    "trianglesParc": 116496
+  },
+  "serre-jour": {
+    "calls": 604,
+    "tris": 1902696,
+    "y": 4,
+    "view": 2400,
+    "parc": 3,
+    "trianglesParc": 115272
+  },
+  "ile-jour": {
+    "calls": 406,
+    "tris": 1278505,
+    "y": 6,
+    "view": 2400,
+    "parc": 5,
+    "trianglesParc": 73554
+  },
+  "lac-jour": {
+    "calls": 402,
+    "tris": 1136966,
+    "y": 358,
+    "view": 2400,
+    "parc": 2,
+    "trianglesParc": 7645
+  },
+  "bellecour-jour": {
+    "calls": 1288,
+    "tris": 3048437,
+    "y": 0.05,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "leclerc-jour": {
+    "calls": 558,
+    "tris": 1891905,
+    "y": 2,
+    "view": 2400,
+    "parc": 6,
+    "trianglesParc": 112101
+  },
+  "porte-nuit": {
+    "calls": 457,
+    "tris": 1335195,
+    "y": 2,
+    "view": 2400,
+    "parc": 5,
+    "trianglesParc": 89617
+  },
+  "aerien-nuit": {
+    "calls": 244,
+    "tris": 1001000,
+    "y": 158,
+    "view": 2400,
+    "parc": 3,
+    "trianglesParc": 60712
+  },
+  "serre-nuit": {
+    "calls": 424,
+    "tris": 1273264,
+    "y": 4,
+    "view": 2400,
+    "parc": 2,
+    "trianglesParc": 59488
+  },
+  "ile-nuit": {
+    "calls": 365,
+    "tris": 1054744,
+    "y": 6,
+    "view": 2400,
+    "parc": 4,
+    "trianglesParc": 67133
+  },
+  "lac-nuit": {
+    "calls": 361,
+    "tris": 871109,
+    "y": 358,
+    "view": 2400,
+    "parc": 2,
+    "trianglesParc": 7645
+  },
+  "bellecour-nuit": {
+    "calls": 1180,
+    "tris": 2528459,
+    "y": 0.05,
+    "view": 2400,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "leclerc-nuit": {
+    "calls": 482,
+    "tris": 1384932,
+    "y": 2,
+    "view": 2400,
+    "parc": 5,
+    "trianglesParc": 89617
+  }
+}
