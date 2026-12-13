@@ -169,6 +169,19 @@ npm start          # serveur de prod (sert client/dist)
     (`roadTime` / `roadRain` mis à jour par `tickRoadWetness`). `roadWetness()`
     → impacts.js : balle sur un sol mouillé = GERBE D'EAU (gouttes claires
     dans la réserve d'étincelles + bruine) au lieu des étincelles.
+    PAVÉS EN RELIEF (13/12/2026, demande de Polo) : `render/paves.js` —
+    même principe que les tuiles canal : forme ANALYTIQUE (rangs de 15 cm,
+    pierres de ~20 cm à joints irréguliers, dessus plat à chanfrein arrondi,
+    chaque pierre un peu penchée, joints de sable), image de la chaussée
+    CUITE depuis la même forme (`makePavesTexture`, 512 px pour 2,4 m), patch
+    `pavesReliefPatch(full)` enchaîné APRÈS celui de la chaussée mouillée
+    (la flaque aplatit la normale). Élevé : marche du rayon (6 à 16 pas + 4
+    de dichotomie) ; Moyen : UN décalage borné + normale du relief (~4
+    évaluations) ; Bas : image seule. Relief sous ~3 cm par pixel. Hachage
+    SANS sinus (`pvHash`, miroir JS en f32). Mesuré en rendu logiciel, vue
+    rasante sur un quai pavé : Moyen dans le bruit, Élevé +4 à 5 %.
+    `?noparallaxe` coupe ; `material.userData.sansRelief` = patch sans relief
+    (banc A/B à chaud).
   - `src/world/pigeons.js` : pigeons sculptés en InstancedMesh (corps + 2
     ailes = 3 draw calls), deux volées recyclées vers les coins proches du
     joueur (places, terrasses), envol si on approche (`ctx.scareBirds`).

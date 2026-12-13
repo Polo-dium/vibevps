@@ -19,6 +19,7 @@ import {
 } from './city.js';
 import { buildTraffic } from './traffic.js';
 import { buildRooftopBar } from './rooftops.js';
+import { makePavesTexture, pavesReliefPatch } from '../render/paves.js';
 import { addRoof, makeRoofSlopeMaterial, dormerGeometry, chimneyGeometry } from './roofs.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { landmarkFog } from '../render/atmosphere.js';
@@ -1792,47 +1793,6 @@ function makeGroundDetailTexture() {
 // Béton de trottoir distinct de la chaussée : petites plaques décalées,
 // joints fins et teintes chaudes. Les bords opposés utilisent la même base,
 // donc le raccord de tuile reste discret.
-// PAVÉS lyonnais : rangées de pierres arrondies (granit gris-beige, teintes
-// variées), joints sombres et un peu de mousse. Au palier Élevé, la passe
-// matière (render/enhance.js) en tire le relief et la brillance des joints.
-function makeCobbleTexture() {
-  const S = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
-  const g = canvas.getContext('2d');
-  const rand = makeRand(1977);
-  g.fillStyle = '#3d3a35'; // joints
-  g.fillRect(0, 0, S, S);
-  const rows = 8, h = S / rows;
-  for (let r = 0; r < rows; r++) {
-    let x = r % 2 ? -h * 0.5 : 0;
-    while (x < S) {
-      const w = h * (0.8 + rand() * 0.45);
-      const v = 92 + rand() * 52, warm = rand() * 8;
-      const cx = x + w / 2, cy = r * h + h / 2;
-      // pierre bombée : centre plus clair que les bords
-      const grad = g.createRadialGradient(cx - w * 0.12, cy - h * 0.15, 1, cx, cy, Math.max(w, h) * 0.62);
-      grad.addColorStop(0, `rgb(${v + 20 + warm},${v + 19},${v + 15})`);
-      grad.addColorStop(1, `rgb(${v - 16 + warm},${v - 17},${v - 20})`);
-      g.fillStyle = grad;
-      g.beginPath();
-      g.roundRect(x + 1.8, r * h + 1.8, w - 3.6, h - 3.6, 6);
-      g.fill();
-      // Dans le joint de quelques pavés, un peu de mousse
-      if (rand() < 0.08) {
-        g.fillStyle = 'rgba(70,90,45,0.5)';
-        g.fillRect(x, r * h + h - 3, w * 0.6, 2);
-      }
-      x += w;
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
-  return tex;
-}
-
 function makeSidewalkTexture() {
   const S = 128;
   const canvas = document.createElement('canvas');
@@ -3276,10 +3236,20 @@ function buildOsmRoads(ctx, data, full = false) {
   addMesh(walk, new THREE.MeshLambertMaterial({ map: sidewalkTex }), walkUv);
   if (cobble.length) {
     for (let i = 0; i < cobble.length; i += 3) cobbleUv.push(cobble[i] / 2.4, cobble[i + 2] / 2.4);
-    const pv = addMesh(cobble, wetable(new THREE.MeshLambertMaterial({
-      map: makeCobbleTexture(),
+    // Pavés en relief (render/paves.js) : la forme analytique et son image
+    // cuite ; parallaxe aux paliers Moyen et Élevé (?noparallaxe la coupe)
+    const relief = ctx.detail !== 'bas' && !/[?&]noparallaxe/.test(location.search);
+    const pvMat = wetable(new THREE.MeshLambertMaterial({
+      map: makePavesTexture(),
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    }), false, 'paves'), cobbleUv);
+    }), false, relief ? (ctx.detail === 'eleve' ? 'paves|relief' : 'paves|leger') : 'paves');
+    if (relief) {
+      const wetPatch = pvMat.userData.shaderPatch;
+      const relPatch = pavesReliefPatch(ctx.detail === 'eleve');
+      pvMat.userData.shaderPatch = pvMat.onBeforeCompile = (sh) => { wetPatch(sh); relPatch(sh); };
+      pvMat.userData.sansRelief = wetPatch; // (bancs d'essai A/B)
+    }
+    const pv = addMesh(cobble, pvMat, cobbleUv);
     pv.name = 'pavés';
   }
   const asphaltTex = makeAsphaltTexture();
