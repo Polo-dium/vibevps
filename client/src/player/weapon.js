@@ -1,3 +1,5 @@
+import { createInterlude } from './entractes.js';
+import { interludeView } from '../ui/entractes.js';
 import * as THREE from 'three';
 import { pivotize, createMeleeAnimator } from './melee.js';
 import { state } from '../state.js';
@@ -116,7 +118,7 @@ const HANDLING = {
 // 5e valeur : distance RÉELLE de l'œil à la hausse (joue posée sur la crosse).
 // La ligne passe 2 mm au-dessus de la pointe du guidon (il affleure sous le
 // point visé sans le cacher) et par le haut du cran / le centre de l'œilleton.
-const SIGHTS = {
+export const SIGHTS = {
   // (œil à 42 cm de la hausse : joue sur la crosse, DERRIÈRE le couvercle de
   // culasse — à 30 cm il le surplombait de 1,5 cm et n'en voyait qu'une plaque)
   ak: [0.3635, 0.064, 0.6, 0.070, 0.42],
@@ -143,7 +145,7 @@ export const GRIPS = {
     l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1] },
   },
   pompe: {
-    r: { pos: [0.032, -0.09, -0.015], rot: [0.7, 0.25, -1.5] },
+    r: { pos: [0.026, -0.072, -0.015], rot: [0.7, 0.25, -1.5] },
     l: { pos: [0, -0.09, -0.42], rot: [0.2, -0.3, 3.1] },
   },
   sniper: {
@@ -216,9 +218,9 @@ export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akim
 // fût en bois du Kar98k, derrière le bouclier pour la lance.
 const R_GRIP = [0.7, 0.25, -1.5], L_UNDER = [0.2, -0.3, 3.1], L_VERT = [0.6, -0.3, 1.5];
 Object.assign(GRIPS, {
-  m16: { r: { pos: [0.032, -0.09, -0.068], rot: R_GRIP }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
-  m4: { r: { pos: [0.032, -0.09, -0.068], rot: R_GRIP }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
-  mp5: { r: { pos: [0.031, -0.092, -0.066], rot: R_GRIP }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
+  m16: { r: { pos: [0.029, -0.09, -0.047], rot: R_GRIP }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
+  m4: { r: { pos: [0.029, -0.09, -0.047], rot: R_GRIP }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
+  mp5: { r: { pos: [0.025, -0.092, -0.059], rot: R_GRIP }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
   famas: { r: { pos: [0.033, -0.105, -0.066], rot: R_GRIP }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER } },
   // crosse droite : le poing enserre le col de crosse, poignet moins cassé
   kar98k: { r: { pos: [0.03, -0.062, 0.0], rot: [0.55, 0.25, -1.5] }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
@@ -275,8 +277,10 @@ function goldSheen(mat, orig) {
 
 export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
-  onScope, onKick, surfaceAt, onBullet,
+  onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom, interludeJam,
 }) {
+  const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom, interludeJam);
+  let waitRelease = false;
   const impacts = createImpacts(scene);
   // Porte-arme : un seul modèle visible à la fois, construits à la demande
   const holder = new THREE.Group();
@@ -844,13 +848,24 @@ export function createWeapon(camera, scene, shootables, {
     return true;
   }
 
+  function cancelReload() {
+    interlude.cancel();
+    if (reloading > 0) {
+      reloading = 0;
+      seatMag(curId);
+      onAmmoChange(ammo, false, spec);
+    }
+  }
+
   function reload() {
+    if (interlude.blocked) return;
     if (state.weaponEquipped && !spec.melee && reloading <= 0 && ammo < spec.mag) {
       // balle par balle : la durée dépend de ce qui manque
       // RECHARGEMENT TACTIQUE : chargeur pas encore vide (une balle reste
       // chambrée, pas de culasse à ramener) → 20 % plus court qu'à sec
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload * (ammo > 0 ? 0.8 : 1);
       reloadTotal = reloading;
+      interlude.start(curId);
       if (!spec.roundReload) audio.reload(reloading);
       onAmmoChange(ammo, true, spec);
     }
@@ -861,6 +876,7 @@ export function createWeapon(camera, scene, shootables, {
     const was = state.weaponEquipped;
     state.weaponEquipped = force ?? !state.weaponEquipped;
     holder.visible = state.weaponEquipped;
+    interlude.pause(!holder.visible);
     if (state.weaponEquipped && !was) drawT = 1; // l'arme remonte du bas de l'écran
     onAmmoChange(ammo, reloading > 0, spec);
   }
@@ -869,6 +885,7 @@ export function createWeapon(camera, scene, shootables, {
   function select(id) {
     if (!WEAPONS[id] || id === curId) return;
     setAiming(false);
+    interlude.hide();
     seatMag(curId); // rechargement interrompu : le chargeur reprend sa place
     modelFor(curId).visible = false;
     curId = id;
@@ -1065,6 +1082,7 @@ export function createWeapon(camera, scene, shootables, {
       // balle par balle : la durée dépend de ce qui manque
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
       reloadTotal = reloading;
+      interlude.start(curId);
       if (!spec.roundReload) audio.reload(reloading);
       onAmmoChange(0, true, spec);
     }
@@ -1081,6 +1099,11 @@ export function createWeapon(camera, scene, shootables, {
       triggerLeftDown = ext.l;
       adsDown = mouse2 || ext.ads;
     }
+    const blocked = interlude.blocked;
+    if (blocked) waitRelease = true;
+    else if (!triggerDown && !triggerLeftDown && !adsDown) waitRelease = false;
+    if (waitRelease) triggerDown = triggerLeftDown = adsDown = adsToggle = false;
+    interlude.tick(dt);
     // Visée à l'épaule, échauffement, recul rendu, dispersion courante
     const hd = HANDLING[curId];
     // (on peut recharger SANS quitter la visée : l'arme bascule à peine)
@@ -1236,6 +1259,7 @@ export function createWeapon(camera, scene, shootables, {
 
     if (!state.weaponEquipped) return;
 
+    const wasReloading = reloading > 0;
     if (reloading > 0 && spec.roundReload) {
       // BALLE PAR BALLE : une cartouche de plus à chaque tranche de temps ;
       // tirer interrompt le rechargement s'il reste de quoi tirer
@@ -1252,6 +1276,11 @@ export function createWeapon(camera, scene, shootables, {
       }
     }
 
+    if (wasReloading && reloading <= 0) {
+      interlude.finish(ammo === spec.mag);
+      if (interlude.blocked) waitRelease = true;
+    }
+
     // Friction de visée : réticule sur (ou tout près d') une cible → la
     // caméra tourne moins vite, le temps de la suivre.
     state.aimFriction = (state.weaponEquipped && !aiming && !state.driving &&
@@ -1262,7 +1291,7 @@ export function createWeapon(camera, scene, shootables, {
     cooldown -= dt;
     const inputOk = IS_TOUCH || state.pointerLocked || state.gamepadActive;
     const freeToAct =
-      inputOk && !state.overlayOpen && !state.tagMode && !state.sanctuary &&
+      !blocked && !interlude.blocked && inputOk && !state.overlayOpen && !state.tagMode && !state.sanctuary &&
       !state.photoMode && // en mode photo, le clic déclenche l'appareil
       Date.now() >= (state.duelLockUntil ?? 0); // gelé pendant le décompte de duel
     if (spec.sniper && state.weaponEquipped && (!IS_TOUCH || state.gamepadActive)) {
@@ -1445,11 +1474,13 @@ export function createWeapon(camera, scene, shootables, {
     ).multiplyScalar(sc);
     holder.scale.setScalar(sc);
     holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
+    if (reloading > 0) interlude.animate(holder, 1 - reloading / reloadTotal, sc);
   }
 
   return {
     update,
     toggle,
+    cancelReload,
     reload,
     give,
     equip,

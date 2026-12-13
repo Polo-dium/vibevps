@@ -23,7 +23,7 @@ import { detail } from '../render/detail.js';
 export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5 };
 export const carLights = { value: 0.15 }; // 0,15 de jour (feux de jour) → 1 la nuit
 
-const TYRE = 0x15161a, RIM = 0xc3c8ce, GLASS = 0x1b2530, TRIM = 0x24272c, GRILLE = 0x111316;
+const TYRE = 0x15161a, RIM = 0xc3c8ce, GLASS = 0x2a3846, TRIM = 0x24272c, GRILLE = 0x111316;
 
 function finish(geo, hex, fx) {
   let g = geo.index ? geo.toNonIndexed() : geo;
@@ -102,6 +102,298 @@ function lowerShape(S) {
   return s;
 }
 
+// --- COQUE LISSÉE (13/12/2026, demande de Polo : des voitures modernes,
+// arrondies comme les modèles Quaternius) --------------------------------------
+// La caisse n'est plus un profil extrudé (flancs plats, plan rectangulaire)
+// mais un LOFT : des sections transversales le long de la voiture, reliées en
+// bande. Chaque section : bas de caisse rentré, flanc bombé jusqu'à l'épaule,
+// arrondi vers le dessus, dessus galbé (capot, coffre). En plan, l'avant et
+// l'arrière s'arrondissent (super-ellipse NOSE / TAIL) ; en élévation, les arêtes du nez et
+// de la poupe aussi. Les passages de roue sont des arcs dans le bas de la
+// section (tunnel sombre au-dessus de la roue), les joints de portière des
+// bandes sombres dans la peau. Le bocal vitré est un second loft, rentré vers
+// le haut (« tumblehome ») : vitres latérales, montants peints sur l'arête,
+// pavillon peint, pare-brise et lunette.
+// Normales lissées sur la grille, couleur et carFx par quadrilatère.
+
+// NEZ ET POUPE EN PLAN : quart de super-ellipse — la face n'est plus un mur
+// plat à coins ronds mais un arc continu (le nez recule de ~5 cm à mi-
+// largeur, ~20 cm au coin). bx : rentrée au bout, AZ : profondeur.
+const NOSE = { AZ: 0.38, bx: 0.8, n: 2.2 }, TAIL = { AZ: 0.3, bx: 0.68, n: 2.6 };
+const planIn = (E, HW, d) => {
+  if (d >= E.AZ) return 0;
+  const t = 1 - d / E.AZ;
+  return E.bx * HW * (1 - Math.pow(Math.max(0, 1 - Math.pow(t, E.n)), 1 / E.n));
+};
+const NOSE_RV = 0.07, FOOT_RV = 0.1; // arrondis en élévation (haut / bas des faces)
+
+// Polyligne (z, y) dont les angles sont arrondis (Bézier quadratique de rayon
+// radii[i] à l'angle i), rendue comme une fonction y(z) (z croissant).
+function roundedLine(pts, radii, seg = 6) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
+    const l0 = Math.hypot(c[0] - p[0], c[1] - p[1]), l1 = Math.hypot(n[0] - c[0], n[1] - c[1]);
+    const rr = Math.min(radii[i - 1] ?? 0, l0 * 0.45, l1 * 0.45);
+    if (rr <= 0) { out.push(c); continue; }
+    const a = [c[0] + (p[0] - c[0]) * rr / l0, c[1] + (p[1] - c[1]) * rr / l0];
+    const b = [c[0] + (n[0] - c[0]) * rr / l1, c[1] + (n[1] - c[1]) * rr / l1];
+    for (let k = 0; k <= seg; k++) {
+      const t = k / seg, u = 1 - t;
+      out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  const fn = (z) => {
+    if (z <= out[0][0]) return out[0][1];
+    for (let i = 1; i < out.length; i++) {
+      if (z <= out[i][0]) {
+        const [z0, y0] = out[i - 1], [z1, y1] = out[i];
+        return z1 - z0 < 1e-6 ? y1 : y0 + (y1 - y0) * (z - z0) / (z1 - z0);
+      }
+    }
+    return out[out.length - 1][1];
+  };
+  fn.corners = out.map((p) => p[0]);
+  fn.knots = pts.map((p) => p[0]);
+  return fn;
+}
+// rentrée d'un arrondi de rayon R à la distance d du bord (0 au-delà de R)
+const roundIn = (R, d) => (d >= R ? 0 : R - Math.sqrt(Math.max(0, R * R - (R - d) * (R - d))));
+
+// Grille de sections → géométrie non indexée (position, normale lissée,
+// couleur, carFx). rings[i] = tableau de Vector3 de même longueur ;
+// style(i, j) = [couleur, fx] du quadrilatère entre sections i, i+1 et
+// points j, j+1 (null = pas de face).
+function gridMesh(rings, style) {
+  const n = rings[0].length, pos = [];
+  for (const r of rings) for (const p of r) pos.push(p.x, p.y, p.z);
+  const idx = [];
+  const quads = [];
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let j = 0; j < n - 1; j++) {
+      const st = style(i, j);
+      if (!st) continue;
+      const a = i * n + j, b = (i + 1) * n + j, c = (i + 1) * n + j + 1, d = i * n + j + 1;
+      idx.push(a, b, d, b, c, d);
+      quads.push(st);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const ng = g.toNonIndexed();
+  const m = ng.attributes.position.count;
+  const col = new Float32Array(m * 3), f = new Float32Array(m), c = new THREE.Color();
+  for (let q = 0; q < quads.length; q++) {
+    c.set(quads[q][0]);
+    for (let v = q * 6; v < q * 6 + 6; v++) {
+      col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b; f[v] = quads[q][1];
+    }
+  }
+  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  ng.setAttribute('carFx', new THREE.BufferAttribute(f, 1));
+  return ng;
+}
+
+// Polygone plan (fan) dans le plan z = cste, normale vers `nz` (±1)
+function capMesh(loop, nz, hex, fx) {
+  let cx = 0, cy = 0;
+  for (const p of loop) { cx += p.x; cy += p.y; }
+  cx /= loop.length; cy /= loop.length;
+  const z = loop[0].z, pos = [];
+  for (let k = 0; k < loop.length; k++) {
+    const a = loop[k], b = loop[(k + 1) % loop.length];
+    // l'ordre des sommets donne le sens de la face : on le règle sur nz
+    const cross = (a.x - cx) * (b.y - cy) - (a.y - cy) * (b.x - cx);
+    const flip = (cross > 0) !== (nz > 0);
+    if (flip) pos.push(cx, cy, z, b.x, b.y, z, a.x, a.y, z);
+    else pos.push(cx, cy, z, a.x, a.y, z, b.x, b.y, z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return finish(g, hex, fx);
+}
+
+// Gabarit de coque commun à la caisse, au bocal et aux accessoires
+function shellOf(S) {
+  const H = S.L / 2 + 0.07, HW = S.W / 2;
+  const top = roundedLine([
+    [-H, S.nose + 0.09], [-H + S.frontRake + 0.07, S.hood + 0.07], [S.cowl, S.belt + 0.07],
+    [S.deckZ, S.deck + 0.07], [H - 0.1, S.tail + 0.1], [H, S.tail - 0.01],
+  ], [0.09, 0.2, 0.16, 0.08], LITE ? 3 : 6);
+  const wheels = [S.wf, S.wr].map((wc) => ({ wc, ra: S.r + 0.08, cy: S.r * 0.95 }));
+  const yb0 = S.gc - 0.03;
+  const cabin0 = S.cowl - 0.05, cabin1 = S.open ? S.cowl + 1.75 : S.rearGlassBase[0] + 0.02;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const end = (z) => H - Math.abs(z);
+  return {
+    H, HW, wheels, top, cabin0, cabin1, end,
+    // demi-largeur en plan (coins arrondis + léger évasement des ailes)
+    hw(z) {
+      let w = HW - planIn(z < 0 ? NOSE : TAIL, HW, end(z));
+      for (const wh of wheels) {
+        const d = Math.abs(z - wh.wc) / (wh.ra + 0.12);
+        if (d < 1) w += 0.022 * (1 - d * d);
+      }
+      return w;
+    },
+    // dessus de la caisse (arête du nez / de la poupe arrondie)
+    yt(z) { return top(z) - roundIn(NOSE_RV, end(z)); },
+    // bas de la section (hors passage de roue)
+    yb0(z) { return yb0 + roundIn(FOOT_RV, end(z)); },
+    // galbe du dessus (capot, coffre) : nul au-dessus de l'habitacle
+    crown(z) { return (S.crown ?? 0.032) * (1 - sm(cabin0 - 0.25, cabin0, z) + sm(cabin1, cabin1 + 0.25, z)); },
+    inArch(z) {
+      for (const wh of wheels) if (Math.abs(z - wh.wc) < wh.ra) return wh;
+      return null;
+    },
+  };
+}
+
+// Section de la caisse à la cote z, bas à yb (du bas de caisse gauche au
+// bas de caisse droit, par le dessus). Indices des points du demi-profil :
+// 0 bas de caisse, 1 pied du flanc, 2 épaule, 3 arrondi, 4 bord du dessus,
+// (5 milieu du galbe), dernier = axe.
+function shellRing(C, z, yb) {
+  const hw = C.hw(z), yt = C.yt(z), cr = C.crown(z);
+  const e = C.end(z), eAZ = z < 0 ? NOSE.AZ : TAIL.AZ;
+  const ys = yt - (0.24 + 0.14 * Math.max(0, 1 - e / (eAZ + 0.15))) * (yt - C.yb0(z));
+  let half;
+  if (LOD === 2) half = [[hw - 0.05, yb], [hw, ys], [hw - 0.1, yt]];
+  else if (LITE) half = [[hw - 0.05, yb], [hw - 0.025, yb + 0.06], [hw, ys], [hw - 0.075, yt - 0.008], [0, yt + cr]];
+  else half = [[hw - 0.05, yb], [hw - 0.03, yb + 0.05], [hw - 0.006, yb + 0.55 * (ys - yb)], [hw, ys], [hw - 0.006, ys + 0.5 * (yt - 0.034 - ys)], [hw - 0.028, yt - 0.034], [hw - 0.1, yt - 0.004], [hw * 0.5, yt + cr * 0.78], [0, yt + cr]];
+  for (let k = 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
+  const ring = [];
+  for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
+  for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
+  return { ring, nHalf: half.length };
+}
+
+function lowerShell(S, C, seams, topSeams = []) {
+  const parts = [];
+  // cotes des sections : régulières, coins du profil, nez / poupe, joints
+  const step = LOD === 2 ? 1.2 : LITE ? 0.65 : 0.24;
+  const zs = new Set();
+  const n0 = Math.ceil((2 * C.H) / step);
+  for (let k = 0; k <= n0; k++) zs.add(-C.H + (2 * C.H * k) / n0);
+  const endD = LOD === 2 ? [0.05, 0.2] : LITE ? [0.012, 0.05, 0.12, 0.22, 0.34] : [0.004, 0.014, 0.03, 0.055, 0.09, 0.135, 0.19, 0.25, 0.32, 0.38];
+  for (const d of endD) { zs.add(-C.H + d); zs.add(C.H - d); }
+  if (LOD !== 2) for (const z of (LITE ? C.top.knots : C.top.corners)) if (Math.abs(z) < C.H - 0.01) zs.add(z);
+  for (const z of seams) { zs.add(z - 0.006); zs.add(z + 0.006); }
+  for (const z of topSeams) { zs.add(z - 0.005); zs.add(z + 0.005); }
+  const archSeg = LOD === 2 ? 2 : LITE ? 3 : 8;
+  const stations = [];
+  for (const z of zs) {
+    if (C.wheels.some((wh) => Math.abs(Math.abs(z - wh.wc) - wh.ra) < 0.004)) continue;
+    const wh = C.inArch(z);
+    const yb = wh ? Math.max(C.yb0(z), wh.cy + Math.sqrt(wh.ra * wh.ra - (z - wh.wc) ** 2)) : C.yb0(z);
+    stations.push({ z, yb, o: 0 });
+  }
+  for (const wh of C.wheels) {
+    for (let k = 0; k <= archSeg; k++) {
+      const a = Math.PI * (1 - k / archSeg);
+      const z = wh.wc + wh.ra * Math.cos(a);
+      stations.push({ z, yb: wh.cy + wh.ra * Math.sin(a), o: 1 });
+    }
+    // jambes de l'arche : deux sections à la même cote (bas de caisse → arche)
+    if (LOD === 2) continue;
+    stations.push({ z: wh.wc - wh.ra, yb: C.yb0(wh.wc - wh.ra), o: 0 });
+    stations.push({ z: wh.wc + wh.ra, yb: C.yb0(wh.wc + wh.ra), o: 2 });
+  }
+  stations.sort((a, b) => a.z - b.z || a.o - b.o);
+  // nettoie les doublons trop proches (sauf jambes d'arche)
+  const st = [];
+  for (const s of stations) {
+    const p = st[st.length - 1];
+    if (p && Math.abs(s.z - p.z) < 0.0035 && Math.abs(s.yb - p.yb) < 0.005) continue;
+    st.push(s);
+  }
+  const rings = [], nh = [];
+  for (const s of st) { const r = shellRing(C, s.z, s.yb); rings.push(r.ring); nh.push(r.nHalf); }
+  const nH = nh[0], nR = rings[0].length;
+  const sideSeg = (j) => (j < nH - 1 ? j : nR - 2 - j); // indice dans le demi-profil
+  const arch0 = C.wheels[0].wc + C.wheels[0].ra, arch1 = C.wheels[1].wc - C.wheels[1].ra;
+  // segment de la bande d'optiques (épaule → arrondi du dessus)
+  // (finesse complète : deux segments, verre en bas, feu de jour en haut)
+  const kLight = LOD === 2 ? 1 : LITE ? 2 : 4, kLens = LOD === 2 || LITE ? -1 : 3;
+  parts.push(gridMesh(rings, (i, j) => {
+    const zm = (st[i].z + st[i + 1].z) / 2, k = sideSeg(j);
+    const d = C.H - Math.abs(zm);
+    if (zm < 0 && d < 0.24) {
+      // avant : calandre au centre, phares qui tournent dans le coin
+      if (k === kLight) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.17 ? [0xf2f0e6, FX.HEAD] : [0xffffff, FX.PAINT];
+      if (k === kLens) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.15 ? [0x50565e, FX.CHROME] : [0xffffff, FX.PAINT];
+      if (LOD !== 2 && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
+      if (!LITE && (k === 1 || k === 2) && d < 0.02) return [GRILLE, FX.TRIM]; // prise d'air basse
+    }
+    if (zm > 0 && d < 0.3) {
+      // arrière : bandeau de feux sur toute la largeur, diffuseur sombre
+      if (k === kLight && d > 0.003 && d < 0.27) return [0xd0241a, FX.TAIL];
+      if (k === kLens && d > 0.003 && d < 0.24) return [0x7c1610, FX.TAIL];
+      if (LOD !== 2 && k === 0 && d < 0.12) return [GRILLE, FX.TRIM];
+    }
+    if (!LITE && k <= 4 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
+    if (!LITE && k >= 5 && topSeams.some((s) => Math.abs(zm - s) < 0.005)) return [GRILLE, FX.TRIM];
+    if (LOD !== 2 && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
+    return [0xffffff, FX.PAINT];
+  }));
+  // dessous (et plafond des passages de roue) : bande sombre d'un bas de caisse à l'autre
+  const under = rings.map((r) => [r[0], r[nR - 1]]);
+  parts.push(gridMesh(under.map((u) => [u[1], u[0]]), () => [GRILLE, FX.TRIM]));
+  // faces avant et arrière
+  parts.push(capMesh(rings[0], -1, GRILLE, FX.TRIM)); // avant : fond de calandre
+  parts.push(capMesh(rings[rings.length - 1], 1, 0xffffff, FX.PAINT));
+  // passages de roue : caisson sombre derrière la roue (entre les deux roues)
+  if (LOD !== 2) {
+    for (const wh of C.wheels) {
+      const hgt = wh.cy + wh.ra - 0.05 - S.gc;
+      parts.push(box(S.W - 0.62, hgt, wh.ra * 1.6, 0, S.gc + hgt / 2 + 0.02, wh.wc, GRILLE, FX.TRIM));
+    }
+  }
+  return parts;
+}
+
+// Bocal vitré lofté (voitures fermées)
+function greenhouseShell(S, C) {
+  const [rz0, rz1, ry] = S.roof;
+  const [gz, gy] = S.rearGlassBase;
+  const z0 = S.wsBase;
+  const base = (z) => C.yt(z) - 0.02;
+  const crest = roundedLine([[z0, base(z0)], [rz0, ry], [rz1, ry], [gz, Math.min(gy, base(gz))]], [0.16, 0.22], LITE ? 3 : 6);
+  const roofBow = (z) => (z > rz0 && z < rz1 ? 0.02 * Math.sin(Math.PI * (z - rz0) / (rz1 - rz0)) : 0);
+  const bz = rz0 + (rz1 - rz0) * (S.hatch ? 0.52 : 0.58);
+  const cPillar = rz1 + (S.hatch ? 0.1 : 0.03);
+  const zs = new Set([z0, rz0, rz1, gz]);
+  const n = LOD === 2 ? 1 : LITE ? 2 : 5;
+  for (let k = 1; k < n; k++) { zs.add(z0 + (rz0 - z0) * k / n); zs.add(rz0 + (rz1 - rz0) * k / n); zs.add(rz1 + (gz - rz1) * k / n); }
+  if (!LITE) for (const z of crest.corners) if (z > z0 && z < gz) zs.add(z);
+  if (LOD !== 2) { zs.add(bz - 0.045); zs.add(bz + 0.045); zs.add(cPillar); }
+  const list = [...zs].sort((a, b) => a - b).filter((z, i, a) => i === 0 || z - a[i - 1] > 0.004);
+  const rings = list.map((z) => {
+    const yb = base(z), yt = Math.max(yb, crest(z) + roofBow(z)), h = yt - yb;
+    const gb = C.hw(z) - 0.11, gt = gb - 0.11 * Math.min(1, h / 0.5);
+    const half = LITE
+      ? [[gb, yb], [gt, yt - 0.02], [gt - 0.06, yt], [0, yt + 0.02]]
+      : [[gb, yb], [gb - 0.04, yb + 0.5 * h], [gt + 0.012, yt - 0.045], [gt - 0.07, yt - 0.002], [0, yt + 0.025 * Math.min(1, h / 0.3)]];
+    const ring = [];
+    for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
+    for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
+    return ring;
+  });
+  const nH = LITE ? 4 : 5, nR = 2 * nH - 1;
+  return { geo: gridMesh(rings, (i, j) => {
+    const zm = (list[i] + list[i + 1]) / 2, k = j < nH - 1 ? j : nR - 2 - j;
+    const last = nH - 2; // segment du dessus
+    if (k === last) return zm > rz0 && zm < rz1 ? [0xffffff, FX.PAINT] : [GLASS, FX.GLASS];
+    if (k === last - 1) return [0xffffff, FX.PAINT]; // arête : montants, gouttières
+    if (LOD !== 2 && Math.abs(zm - bz) < 0.045) return [GRILLE, FX.TRIM]; // montant B laqué noir
+    if (zm > cPillar) return [0xffffff, FX.PAINT]; // montant C
+    return [GLASS, FX.GLASS];
+  }), bz, crest, roofBow };
+}
+
 // --- Gabarits ----------------------------------------------------------------
 // L longueur, W largeur, r rayon de roue, wf / wr centres des roues (z),
 // nose/hood/belt/deck/tail : hauteurs ; cowl : base du pare-brise (z) ;
@@ -110,28 +402,28 @@ const SPECS = {
   // citadine à hayon (la petite voiture de tous les jours)
   citadine: {
     L: 3.95, W: 1.74, r: 0.31, wf: -1.28, wr: 1.22, gc: 0.2, frontRake: 0.28,
-    nose: 0.66, hood: 0.86, cowl: -0.82, belt: 0.95, deckZ: 1.72, deck: 0.98, tail: 0.98,
-    roof: [0.18, 1.42, 1.53], wsBase: -0.82, rearGlassBase: [1.88, 1.0], hatch: true,
+    nose: 0.66, hood: 0.86, cowl: -1.0, belt: 0.95, deckZ: 1.8, deck: 1.0, tail: 1.0,
+    roof: [0.0, 1.45, 1.53], wsBase: -1.0, rearGlassBase: [1.9, 1.02], hatch: true,
     maxSpeed: 34, accel: 17, grip: 9.5, driftGrip: 1.7, turn: 2.25,
   },
   // berline tricorps
   berline: {
     L: 4.55, W: 1.82, r: 0.33, wf: -1.45, wr: 1.38, gc: 0.2, frontRake: 0.34,
-    nose: 0.68, hood: 0.88, cowl: -0.72, belt: 0.98, deckZ: 1.55, deck: 1.0, tail: 1.0,
-    roof: [0.3, 1.0, 1.52], wsBase: -0.72, rearGlassBase: [1.55, 1.0],
+    nose: 0.68, hood: 0.88, cowl: -0.98, belt: 0.98, deckZ: 1.66, deck: 1.04, tail: 1.02,
+    roof: [0.08, 1.08, 1.52], wsBase: -0.98, rearGlassBase: [1.64, 1.02],
     maxSpeed: 38, accel: 18, grip: 8.5, driftGrip: 1.45, turn: 2.1,
   },
   // coupé sportif : long capot, pavillon bas, becquet
   coupe: {
     L: 4.4, W: 1.88, r: 0.34, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
-    nose: 0.56, hood: 0.78, cowl: -0.42, belt: 0.88, deckZ: 1.6, deck: 0.94, tail: 0.92,
-    roof: [0.55, 0.98, 1.38], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true,
+    nose: 0.56, hood: 0.78, cowl: -0.62, belt: 0.88, deckZ: 1.76, deck: 0.96, tail: 0.94,
+    roof: [0.36, 1.02, 1.38], wsBase: -0.62, rearGlassBase: [1.74, 0.96], spoiler: true, crown: 0.055,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
     L: 4.15, W: 1.8, r: 0.32, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
-    nose: 0.62, hood: 0.84, cowl: -0.55, belt: 0.92, deckZ: 1.7, deck: 0.94, tail: 0.94,
+    nose: 0.62, hood: 0.84, cowl: -0.72, belt: 0.92, deckZ: 1.74, deck: 0.96, tail: 0.96,
     open: true,
     maxSpeed: 40, accel: 19, grip: 9, driftGrip: 1.4, turn: 2.2,
   },
@@ -141,17 +433,16 @@ export const carSpec = (type) => SPECS[type] ?? SPECS.berline;
 
 function bodyParts(S) {
   const parts = [];
-  const { L, W, r, belt, roof } = S;
-  const h = L / 2;
-  // caisse
-  parts.push(profile(lowerShape(S), W, 0xffffff, FX.PAINT, 0.07));
-  // bas de caisse et passages de roue soulignés (plastique sombre)
-  parts.push(box(0.04, 0.1, (S.wr - S.wf) - 2 * (r + 0.1), W / 2 - 0.005, S.gc + 0.06, (S.wf + S.wr) / 2, TRIM, FX.TRIM));
-  parts.push(box(0.04, 0.1, (S.wr - S.wf) - 2 * (r + 0.1), -W / 2 + 0.005, S.gc + 0.06, (S.wf + S.wr) / 2, TRIM, FX.TRIM));
-
+  const { W, belt, roof } = S;
+  const C = shellOf(S);
+  const { H, HW } = C;
   const cw = W - 0.2; // rentrée de caisse (bocal plus étroit)
-  // (le biseau de la caisse la grandit de 7 cm : faces avant / arrière à ±(h + 0.07))
   const bz = roof ? roof[0] + (roof[1] - roof[0]) * (S.hatch ? 0.52 : 0.58) : 0;
+  // joints de portière (bandes sombres dans la peau, pas en version allégée)
+  const doors = S.open ? [S.cowl + 0.05, 0.75] : S.hatch ? [S.cowl + 0.05, bz - 0.02] : [S.cowl + 0.05, bz - 0.02, (bz + S.rearGlassBase[0]) / 2 + 0.1];
+  // malle (berline, coupé) : ligne d'ouverture juste derrière la lunette
+  const trunk = !LITE && !S.open && !S.hatch ? [S.rearGlassBase[0] + 0.05] : [];
+  parts.push(...lowerShell(S, C, LITE ? [] : doors, trunk));
   if (S.open) {
     // habitacle ouvert : plancher sombre, deux baquets, tableau de bord, volant
     parts.push(box(cw - 0.1, 0.03, 1.7, 0, belt + 0.075, 0.25, 0x1a1b1f, FX.TRIM)); // (au-dessus du biseau)
@@ -170,50 +461,108 @@ function bodyParts(S) {
     // arceaux chromés derrière les sièges
     for (const x of [-0.42, 0.42]) parts.push(box(0.05, 0.3, 0.05, x, belt + 0.3, 0.86, RIM, FX.CHROME));
   } else {
-    // bocal vitré (pare-brise, vitres latérales, lunette) + pavillon peint
     const [rz0, rz1, ry] = roof;
     const [gz, gy] = S.rearGlassBase;
-    const greenhouse = poly([[S.wsBase, belt], [rz0, ry], [rz1, ry], [gz, gy]]);
-    parts.push(profile(greenhouse, cw, GLASS, FX.GLASS, 0.04));
-    parts.push(profile(poly([[rz0 + 0.03, ry - 0.05], [rz1 - 0.03, ry - 0.05], [rz1 - 0.06, ry + 0.025], [rz0 + 0.06, ry + 0.025]]), cw + 0.03, 0xffffff, FX.PAINT, 0.03));
-    // montants A, B (et C sur la berline et le coupé)
-    pillars(parts, S.wsBase, belt, rz0, ry, cw / 2 + 0.005, 0xffffff);
-    if (!LITE) pillars(parts, bz, belt, bz, ry, cw / 2 + 0.005, 0xffffff, 0.09);
-    pillars(parts, rz1, ry, gz, gy, cw / 2 + 0.005, 0xffffff, S.hatch ? 0.16 : 0.1);
-    // jonc chromé sous les vitres
-    if (!LITE) for (const s of [-1, 1]) parts.push(box(0.02, 0.025, gz - S.wsBase - 0.2, s * (cw / 2 + 0.01), belt + 0.02, (gz + S.wsBase) / 2, RIM, FX.CHROME));
-    if (S.spoiler) {
-      parts.push(box(W - 0.3, 0.04, 0.26, 0, S.deck + 0.22, h - 0.2, 0xffffff, FX.PAINT));
-      for (const s of [-1, 1]) parts.push(box(0.05, 0.14, 0.08, s * (W / 2 - 0.35), S.deck + 0.13, h - 0.18, TRIM, FX.TRIM));
+    const gh = greenhouseShell(S, C);
+    parts.push(gh.geo);
+    if (!LITE) {
+      // vus de l'INTÉRIEUR (la peau n'a que des faces extérieures) : montants
+      // et ciel de toit, cachés dehors derrière les vitres sombres
+      const yAt = (z) => gh.crest(z) + gh.roofBow(z);
+      for (const s of [-1, 1]) {
+        // (collés à la vitre, juste sous l'arête du pavillon)
+        const at = (z, k) => new THREE.Vector3(s * (C.hw(z) - 0.11 - 0.09 * k - 0.06), C.yt(z) - 0.02 + (yAt(z) - C.yt(z) + 0.02) * k - 0.08 * k, z);
+        parts.push(beam(at(S.wsBase + 0.06, 0), at(rz0, 1), 0.03, TRIM)); // fin : il passe tout près de l’œil
+        parts.push(beam(at(bz, 0), at(bz, 1), 0.06, TRIM));
+        parts.push(beam(at(rz1, 1), at(gz - 0.03, 0.15), 0.07, TRIM));
+      }
+      const liner = new THREE.PlaneGeometry(2 * (C.hw((rz0 + rz1) / 2) - 0.32), rz1 - rz0);
+      liner.rotateX(Math.PI / 2); // face vers le bas
+      liner.translate(0, ry - 0.04, (rz0 + rz1) / 2);
+      parts.push(finish(liner, 0x3a3b3f, FX.TRIM));
+      // jonc chromé sous les vitres
+      for (const s of [-1, 1]) parts.push(box(0.02, 0.022, gz - S.wsBase - 0.25, s * (C.hw((gz + S.wsBase) / 2) - 0.105), C.yt((gz + S.wsBase) / 2) - 0.005, (gz + S.wsBase) / 2, RIM, FX.CHROME));
     }
-    // rétroviseurs
-    for (const s of [-1, 1]) parts.push(box(0.16, 0.1, 0.12, s * (W / 2 + 0.04), belt + 0.1, S.wsBase + 0.18, 0xffffff, FX.PAINT));
+    if (S.spoiler) {
+      parts.push(box(W - 0.4, 0.04, 0.24, 0, C.yt(H - 0.2) + 0.15, H - 0.24, 0xffffff, FX.PAINT));
+      for (const s of [-1, 1]) parts.push(box(0.05, 0.14, 0.08, s * (HW - 0.38), C.yt(H - 0.2) + 0.07, H - 0.22, TRIM, FX.TRIM));
+    }
+    // rétroviseurs (coque peinte + pied)
+    for (const s of [-1, 1]) {
+      const z = S.wsBase + 0.2;
+      parts.push(boxYaw(0.15, 0.09, 0.1, s * (C.hw(z) + 0.05), C.yt(z) + 0.09, z, s * 0.18, 0xffffff, FX.PAINT));
+      if (!LITE) parts.push(box(0.08, 0.03, 0.04, s * (C.hw(z) - 0.02), C.yt(z) + 0.04, z + 0.02, TRIM, FX.TRIM));
+    }
     if (!LITE) interior(parts, S, cw, gz);
   }
-  // portières : joints sombres verticaux (pas sur la version allégée)
+  // poignées (dans le creux du flanc, sous l'épaule)
   if (!LITE) {
-  const doors = S.open ? [S.cowl + 0.05, 0.75] : S.hatch ? [S.cowl + 0.05, bz - 0.02] : [S.cowl + 0.05, bz - 0.02, (bz + S.rearGlassBase[0]) / 2 + 0.1];
-  for (const z of doors) for (const s of [-1, 1]) {
-    parts.push(box(0.012, belt - S.gc - 0.2, 0.018, s * (W / 2 + 0.003), (belt + S.gc) / 2 + 0.05, z, GRILLE, FX.TRIM));
+    for (const z of doors.slice(0, 2)) for (const s of [-1, 1]) {
+      const zz = z + 0.32, yt = C.yt(zz);
+      parts.push(box(0.025, 0.028, 0.15, s * (C.hw(zz) - 0.004), yt - 0.24 * (yt - C.yb0(zz)) - 0.02, zz, RIM, FX.CHROME));
+    }
   }
-  // poignées
-  for (const z of doors.slice(0, 2)) for (const s of [-1, 1]) parts.push(box(0.03, 0.03, 0.16, s * (W / 2 + 0.005), belt - 0.1, z + 0.32, RIM, FX.CHROME));
+  if (S.hatch && !S.open) {
+    // becquet de pavillon au-dessus de la lunette, avec le 3e feu stop
+    const [, rz1, ry] = roof;
+    parts.push(box(2 * (C.hw(rz1) - 0.36), 0.035, 0.2, 0, ry - 0.008, rz1 + 0.06, 0xffffff, FX.PAINT, 0.12));
+    if (!LITE) parts.push(box(0.36, 0.02, 0.03, 0, ry - 0.008, rz1 + 0.15, 0xd0241a, FX.TAIL));
   }
-  // boucliers, calandre, optiques, plaques
-  const fz = -h - 0.07, rz = h + 0.07; // faces avant / arrière réelles
-  parts.push(box(W + 0.02, 0.22, 0.22, 0, S.gc + 0.12, fz + 0.06, TRIM, FX.TRIM));
-  parts.push(box(W + 0.02, 0.22, 0.22, 0, S.gc + 0.12, rz - 0.06, TRIM, FX.TRIM));
-  parts.push(box(W * 0.42, Math.max(0.08, S.nose - S.gc - 0.3), 0.05, 0, (S.nose + S.gc + 0.26) / 2, fz - 0.01, GRILLE, FX.TRIM));
-  parts.push(box(W * 0.42, 0.025, 0.06, 0, S.nose - 0.08, fz - 0.02, RIM, FX.CHROME));
-  for (const s of [-1, 1]) {
-    parts.push(box(0.36, 0.12, 0.06, s * (W / 2 - 0.3), S.nose - 0.06, fz + 0.01, 0xf4f1e6, FX.HEAD));
-    parts.push(box(0.4, 0.13, 0.06, s * (W / 2 - 0.26), S.tail - 0.08, rz + 0.01, 0xd9261c, FX.TAIL));
+  if (!LITE) {
+    // catadioptres dans la jupe arrière
+    for (const sx of [-1, 1]) parts.push(box(0.12, 0.03, 0.012, sx * HW * 0.55, C.yb0(H) + 0.09, H - 0.004, 0x9a1a12, FX.TAIL));
   }
-  for (const z of [fz - 0.06, rz + 0.06]) {
-    parts.push(box(0.52, 0.12, 0.02, 0, S.gc + 0.13, z, 0xf2f2ee, FX.TRIM));
-    if (!LITE) parts.push(box(0.06, 0.12, 0.022, -0.23, S.gc + 0.13, z, 0x2442a6, FX.TRIM)); // bande bleue européenne
+  // FACES AVANT / ARRIÈRE : les optiques, la calandre et les lèvres sont des
+  // bandes de la peau (lowerShell) ; restent les plaques et une barre chromée
+  const lipY = C.yb0(0) + FOOT_RV * 0.55;
+  {
+    // bandeau de feux qui traverse la poupe (la face centrale est plate)
+    const yt = C.yt(H), y0 = yt - 0.38 * (yt - C.yb0(H)), y1 = yt - 0.034;
+    parts.push(slab(2 * HW * (1 - TAIL.bx) + 0.08, Math.max(0.04, y1 - y0), 0.02, 0, (y0 + y1) / 2, H + 0.004, 0, 0xd0241a, FX.TAIL));
+  }
+  if (!LITE) {
+    const yb = C.yt(-H) - 0.07;
+    parts.push(box(2 * HW * 0.2 - 0.02, 0.016, 0.02, 0, yb, -H - 0.004, RIM, FX.CHROME));
+  }
+  if (!LITE) {
+    // sortie d'échappement sous le diffuseur, côté gauche
+    const ex = new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10);
+    ex.rotateX(Math.PI / 2); ex.translate(-HW * 0.45, C.yb0(H) + 0.02, H - 0.04);
+    parts.push(finish(ex, RIM, FX.CHROME));
+  }
+  for (const z of [-H - 0.012, H + 0.012]) {
+    const y = z < 0 ? lipY + 0.08 : lipY + 0.16;
+    if (LOD !== 2) parts.push(slab(0.52, 0.12, 0.02, 0, y, z, z < 0 ? Math.PI : 0, 0xf2f2ee, FX.TRIM));
+    if (!LITE) parts.push(box(0.06, 0.12, 0.022, -0.23, y, z, 0x2442a6, FX.TRIM)); // bande bleue européenne
   }
   return parts;
+}
+
+// Pièce plaquée sur une face (optique, calandre, plaque) : boîte pleine en
+// finesse complète, simple panneau (2 triangles) tourné vers l'extérieur en
+// version allégée. yaw : orientation de la normale (0 = +z, π = -z).
+function slab(w, h, d, x, y, z, yaw, hex, fx) {
+  if (!LITE) return boxYaw(w, h, d, x, y, z, yaw, hex, fx);
+  const g = new THREE.PlaneGeometry(w, h);
+  g.rotateY(yaw);
+  g.translate(x + Math.sin(yaw) * d / 2, y, z + Math.cos(yaw) * d / 2);
+  return finish(g, hex, fx);
+}
+// Boîte tournée autour de la verticale
+function boxYaw(w, h, d, x, y, z, yaw, hex, fx) {
+  if (LOD === 2 && fx !== FX.HEAD && fx !== FX.TAIL && w * h * d < 0.06) return box(w, h, d, x, y, z, hex, fx);
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.rotateY(yaw);
+  g.translate(x, y, z);
+  return finish(g, hex, fx);
+}
+// Poutre de section t entre deux points
+function beam(a, b, t, hex) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const g = new THREE.BoxGeometry(t, t, len);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()));
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  return finish(g, hex, FX.TRIM);
 }
 
 // HABITACLE (voiture conduite seulement, invisible derrière les vitres
@@ -229,8 +578,14 @@ function interior(parts, S, cw, gz) {
   // La caisse est un volume plein jusqu'à la ligne de caisse : l'habitacle
   // est posé DESSUS (tapis sombre qui cache le dessus peint), volant à ~45 cm
   // de l'œil, œil sous le pavillon.
-  parts.push(box(cw - 0.02, 0.02, len, 0, belt + 0.012, zc, 0x1b1c1f, FX.TRIM));               // tapis
-  parts.push(box(cw - 0.08, 0.16, 0.55, 0, belt + 0.05, S.wsBase + 0.42, IN, FX.TRIM));         // planche de bord
+  // (largeurs rentrées : le bocal penche vers l'intérieur, les panneaux trop
+  // larges perçaient le bas des vitres en un trait noir vu de dehors)
+  parts.push(box(cw - 0.14, 0.02, len, 0, belt + 0.012, zc, 0x1b1c1f, FX.TRIM));               // tapis
+  // planche de bord : son arête avant reste SOUS le pare-brise (elle le
+  // traversait et dessinait une barre noire à sa base, vue de dehors)
+  const ws = (z) => belt - 0.03 + (S.roof[2] - belt) * (z - S.wsBase) / (S.roof[0] - S.wsBase);
+  const dz0 = S.wsBase + 0.3, dTop = Math.min(belt + 0.13, ws(dz0) - 0.04);
+  parts.push(box(cw - 0.2, dTop - belt + 0.03, 0.42, 0, (dTop + belt - 0.03) / 2, dz0 + 0.21, IN, FX.TRIM)); // planche de bord
   parts.push(box(0.3, 0.07, 0.04, e.x, belt + 0.06, S.wsBase + 0.71, 0x5a3c22, FX.HEAD));      // compteurs
   parts.push(box(0.4, 0.04, 0.14, e.x, belt + 0.11, S.wsBase + 0.67, IN, FX.TRIM));           // visière des compteurs
   const wheel = new THREE.TorusGeometry(0.17, 0.022, 6, 20);
@@ -238,13 +593,23 @@ function interior(parts, S, cw, gz) {
   parts.push(finish(wheel, 0x141518, FX.TRIM));
   parts.push(box(0.05, 0.05, 0.3, e.x, belt + 0.0, S.wsBase + 0.76, 0x141518, FX.TRIM, -0.42)); // colonne
   parts.push(box(0.22, 0.12, 0.7, 0, belt + 0.06, zc - 0.1, IN, FX.TRIM));                    // console
+  // Plafond du bocal à la cote z (pavillon puis lunette en pente) : les
+  // dossiers de 62 cm dépassaient du toit de 15 à 25 cm (vus de dehors).
+  const [, rz1, ry] = S.roof, [gz2, gy] = S.rearGlassBase;
+  const ceil = (z) => (z <= rz1 ? ry : ry + (gy - ry) * Math.min(1, (z - rz1) / (gz2 - rz1)));
+  const upTo = (w, top, z, d, tilt = 0) => {
+    const y0 = belt - 0.01, y1 = Math.min(top, ceil(z + 0.06) - 0.06);
+    if (y1 - y0 > 0.12) parts.push(box(w, y1 - y0, d, 0, (y0 + y1) / 2, z, SEAT, FX.TRIM, tilt));
+  };
   for (const x of [e.x, -e.x]) {
-    parts.push(box(0.5, 0.62, 0.12, x, belt + 0.3, e.z + 0.32, SEAT, FX.TRIM, -0.12));        // dossiers
+    const n = parts.length;
+    upTo(0.5, belt + 0.61, e.z + 0.32, 0.12, -0.12);                                            // dossiers
+    if (parts.length > n) parts[n].translate(x, 0, 0);
     parts.push(box(0.5, 0.12, 0.5, x, belt + 0.07, e.z + 0.05, SEAT, FX.TRIM));               // assises
   }
-  if (len > 1.6) parts.push(box(cw - 0.2, 0.45, 0.14, 0, belt + 0.23, z1 - 0.12, SEAT, FX.TRIM)); // banquette
-  for (const s of [-1, 1]) parts.push(box(0.04, 0.12, len, s * (cw / 2 - 0.02), belt + 0.06, zc, IN, FX.TRIM)); // contre-portes
-  parts.push(box(cw - 0.1, 0.03, 0.4, 0, belt + 0.03, gz - 0.25, IN, FX.TRIM));              // plage arrière
+  if (len > 1.6) upTo(cw - 0.2, belt + 0.455, z1 - 0.12, 0.14);                              // banquette
+  for (const s of [-1, 1]) parts.push(box(0.04, 0.1, len, s * (cw / 2 - 0.1), belt + 0.05, zc, IN, FX.TRIM)); // contre-portes
+  parts.push(box(cw - 0.22, 0.03, 0.4, 0, belt + 0.03, gz - 0.25, IN, FX.TRIM));              // plage arrière
 }
 
 // Œil du conducteur (siège de gauche), dans le repère de la voiture
@@ -257,22 +622,40 @@ export const carEye = (type) => carEyeOf(carSpec(type));
 
 // Roue centrée à l'origine (axe x) : pneu + jante + moyeu
 function wheelParts(r) {
-  const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : LITE ? 8 : 16);
-  tyre.rotateZ(Math.PI / 2);
-  const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.256, LITE ? 6 : 10);
-  rim.rotateZ(Math.PI / 2);
-  if (LOD === 2) return [finish(tyre, TYRE, FX.TRIM)];
-  if (LITE) return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIM, FX.CHROME)];
-  const hub = new THREE.CylinderGeometry(r * 0.18, r * 0.18, 0.27, 6);
-  hub.rotateZ(Math.PI / 2);
-  // rayons : 5 barres en étoile (lisibles quand la roue tourne)
+  const RIMC = 0x9aa0a7;
+  if (LITE) {
+    const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : 10);
+    tyre.rotateZ(Math.PI / 2);
+    if (LOD === 2) return [finish(tyre, TYRE, FX.TRIM)];
+    const rim = new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.25, 8);
+    rim.rotateZ(Math.PI / 2);
+    return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIMC, FX.CHROME)];
+  }
+  // pneu : profil tourné (flancs bombés, épaulement arrondi, bande de roulement)
+  const w = 0.24, hw = w / 2;
+  const prof = [[r * 0.64, hw - 0.004], [r * 0.8, hw + 0.004], [r * 0.93, hw - 0.004], [r * 0.985, hw - 0.025],
+    [r, hw - 0.055], [r, -hw + 0.055], [r * 0.985, -hw + 0.025], [r * 0.93, -hw + 0.004], [r * 0.8, -hw - 0.004], [r * 0.64, -hw + 0.004]];
+  const tyre = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 14);
+  tyre.rotateZ(-Math.PI / 2); // axe y → axe x
+  // jante : cuvette sombre en retrait + voile extérieur à 5 doubles branches
+  const dish = new THREE.CylinderGeometry(r * 0.64, r * 0.58, 0.2, 16);
+  dish.rotateZ(Math.PI / 2);
+  const lip = new THREE.TorusGeometry(r * 0.62, 0.012, 3, 16);
+  lip.rotateY(Math.PI / 2); lip.translate(hw - 0.012, 0, 0);
+  const hub = new THREE.CylinderGeometry(r * 0.16, r * 0.19, 0.04, 10);
+  hub.rotateZ(Math.PI / 2); hub.translate(hw - 0.02, 0, 0);
   const spokes = [];
   for (let k = 0; k < 5; k++) {
-    const b = new THREE.BoxGeometry(0.262, r * 1.1, 0.045);
-    b.rotateX((k / 5) * Math.PI * 2);
-    spokes.push(finish(b, 0x8d939a, FX.CHROME));
+    for (const off of [-0.05, 0.05]) {
+      const b = new THREE.BoxGeometry(0.03, r * 0.46, 0.032);
+      b.translate(0, r * 0.4, 0);
+      b.rotateX((k / 5) * Math.PI * 2 + off);
+      b.translate(hw - 0.03, 0, 0);
+      spokes.push(finish(b, RIMC, FX.CHROME));
+    }
   }
-  return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIM, FX.CHROME), finish(hub, 0x55595f, FX.CHROME), ...spokes];
+  return [finish(tyre, TYRE, FX.TRIM), finish(dish, 0x2c2f34, FX.TRIM), finish(lip, RIMC, FX.CHROME),
+    finish(hub, 0x55595f, FX.CHROME), ...spokes];
 }
 export function wheelSlots(type) {
   const S = carSpec(type);

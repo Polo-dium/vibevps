@@ -58,8 +58,9 @@ export function sourcesQuais(ctx, lampes) {
 // tache le long de la visée, puis la fragmenter dans le repère du courant.
 const sommet = `
   attribute vec4 foyer;
+  attribute vec2 intervalle;
   attribute vec3 energie;
-  uniform float niveau, agitation;
+  uniform float niveau, agitation, finesse;
   varying vec2 sol, bande;
   varying vec3 flux;
   void main() {
@@ -68,17 +69,17 @@ const sommet = `
     axe /= d;
     float oeil = max(cameraPosition.y - niveau, 0.1);
     float miroir = oeil / (oeil + max(foyer.y - niveau, 0.4));
-    float t = position.y + 0.5;
+    float t = mix(intervalle.x, intervalle.y, position.y + 0.5);
     float debut = max(0.025, miroir * (0.17 + 0.57 * agitation));
     float fin = mix(0.99, miroir, agitation * 0.56);
     float u = mix(debut, fin, t);
-    float largeur = (foyer.w + d * 0.009) * (0.65 + 0.55 * u);
+    float largeur = finesse * (foyer.w + d * 0.009) * (0.65 + 0.55 * u);
     sol = cameraPosition.xz + axe * (d * u) + vec2(-axe.y, axe.x) * position.x * 2.0 * largeur;
     bande = vec2(position.x * 2.0, t);
     // Les feux proches dominent. Seuls les grands monuments portent
     // jusqu’à la colline, sans reflet des quais du Rhône dans la Saône.
     float portee = foyer.w > 5.0 ? 850.0 : 440.0;
-    flux = energie * smoothstep(2.0, 10.0, d) * (1.0 - smoothstep(portee * 0.48, portee, d));
+    flux = energie * min(2.4, 1.0 / finesse) * smoothstep(2.0, 10.0, d) * (1.0 - smoothstep(portee * 0.48, portee, d));
     gl_Position = projectionMatrix * viewMatrix * vec4(sol.x, niveau, sol.y, 1.0);
     if (d >= portee || d < 2.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   }`;
@@ -111,12 +112,17 @@ export function installerReflets(ctx, lampes, niveau, uniformes) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setIndex(plan.index);
   geo.setAttribute('position', plan.attributes.position);
-  const donnees = new THREE.InstancedInterleavedBuffer(valeurs, 7);
+  // Source immuable et tampon compact. Les bornes sont dans le repère
+  // du ruban original : les rides et le dégradé restent à leur place.
+  const donnees = new THREE.InstancedInterleavedBuffer(valeurs.slice(), 7).setUsage(THREE.DynamicDrawUsage);
+  const limites = new THREE.InstancedBufferAttribute(new Float32Array(donnees.count*2),2).setUsage(THREE.DynamicDrawUsage);
+  for (let i=0;i<donnees.count;i++) limites.setXY(i,0,1);
+  geo.setAttribute('intervalle',limites);
   geo.setAttribute('foyer', new THREE.InterleavedBufferAttribute(donnees, 4, 0));
   geo.setAttribute('energie', new THREE.InterleavedBufferAttribute(donnees, 3, 4));
   geo.instanceCount = donnees.count;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...uniformes, niveau: { value: niveau + 0.055 }, nuit: { value: 0 }, agitation: { value: 0 } },
+    uniforms: { ...uniformes, finesse: { value: 1 }, niveau: { value: niveau + 0.055 }, nuit: { value: 0 }, agitation: { value: 0 } },
     vertexShader: sommet, fragmentShader: fragment,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   });
@@ -129,11 +135,91 @@ export function installerReflets(ctx, lampes, niveau, uniformes) {
   mesh.userData.noCull = true; // le plan unitaire est déplacé dans le shader
   mesh.userData.horsPanorama = true;
   ctx.scene.add(mesh);
+  const direction = new THREE.Vector3(), precedente = new THREE.Vector3(), origine = new THREE.Vector3();
+  const projection = new THREE.Matrix4();
+  // Aire du trapèze projeté, en fraction de l’écran. Écrêter ses coins
+  // au cadre évite de payer pour les lumières hors champ. Le compteur
+  // GPU indépendant du banc vérifie l’estimation lors des revues.
+  function surface(dx,dz,d,w,u0,u1,oeil) {
+    const m=projection.elements;
+    let x0=0,y0=0,xp=0,yp=0,aire=0;
+    for (let j=0;j<4;j++) {
+      const u=j<2 ? u0 : u1;
+      const l=(w+d*0.009)*(0.65+0.55*u)*(j===0||j===3 ? -1 : 1)/d;
+      const x=dx*u-dz*l,z=dz*u+dx*l;
+      const inv=1/Math.max(0.01,m[3]*x-m[7]*oeil+m[11]*z);
+      const X=Math.max(-1,Math.min(1,(m[0]*x-m[4]*oeil+m[8]*z)*inv));
+      const Y=Math.max(-1,Math.min(1,(m[1]*x-m[5]*oeil+m[9]*z)*inv));
+      if(!j){ x0=X;y0=Y; }
+      else aire+=xp*Y-yp*X;
+      xp=X;yp=Y;
+    }
+    return Math.abs(aire+xp*y0-yp*x0)/8;
+  }
+  let dernier = -Infinity;
+  function selection(camera, agitation) {
+    const p = camera.position, maintenant = performance.now();
+    camera.getWorldDirection(direction);
+    if (maintenant-dernier < 250 && origine.distanceToSquared(p)<9 && direction.dot(precedente)>0.98) return;
+    dernier=maintenant;
+    precedente.copy(direction);
+    origine.copy(p);
+    const niveauEau = mat.uniforms.niveau.value;
+    const oeil = Math.max(p.y-niveauEau,0.1);
+    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const offres=[];
+    const angle = Math.atan(camera.aspect*Math.tan(camera.fov*Math.PI/360));
+    const seuil = Math.cos(angle+0.18)*Math.hypot(direction.x,direction.z);
+    for(let i=0;i<valeurs.length;i+=7) {
+      const dx=valeurs[i]-p.x,dz=valeurs[i+2]-p.z;
+      const d=Math.hypot(dx,dz), largeur=valeurs[i+3];
+      if(d<2 || d>=(largeur>5?850:440)) continue;
+      if(dx*direction.x+dz*direction.z < d*seuil-largeur) continue;
+      const miroir=oeil/(oeil+Math.max(valeurs[i+1]-niveauEau,0.4));
+      const debut=Math.max(0.025,miroir*(0.17+0.57*agitation));
+      const fin=0.99+(miroir-0.99)*agitation*0.56;
+      // Chercher aussi les traînées dont le point idéal tombe sur la rive.
+      // Le pied sous la caméra est le plus cher et disparaît sous le quai.
+      // Varier la longueur selon la source sans déplacer son point miroir.
+      const seuilSource=0.25+0.29*((i*0.61803398875)%1);
+      const minimum=Math.max(oeil*1.72/d,miroir*seuilSource);
+      let a=1,b=0;
+      for(let j=0;j<=16;j++) {
+        const t=j/16,u=debut+(fin-debut)*t;
+        if(u<minimum || !ctx.waterMask.isWater(p.x+dx*u,p.z+dz*u)) continue;
+        a=Math.min(a,t); b=t;
+      }
+      if(b<a) continue;
+      a=Math.max(0,(minimum-debut)/(fin-debut),a-1/16);
+      b=Math.min(1,b+1/16);
+      if(b>a) {
+        const cout=surface(dx,dz,d,largeur,debut+(fin-debut)*a,debut+(fin-debut)*b,oeil);
+        offres.push({i,d,a,b,cout});
+      }
+    }
+    offres.sort((a,b)=>a.d-b.d);
+    geo.instanceCount=Math.min(offres.length,ctx.detail==='eleve'?900:400);
+    let charge=0;
+    for(let j=0;j<geo.instanceCount;j++) {
+      const {i,a,b}=offres[j];
+      donnees.array.set(valeurs.subarray(i,i+7),j*7);
+      charge+=offres[j].cout;
+      limites.setXY(j,a,b);
+    }
+    // Affiner les traits quand ils se recouvrent, plutôt que tronquer
+    // tout le premier plan au même endroit. Compenser le flux au sommet.
+    mat.uniforms.finesse.value=Math.min(1,0.84/Math.max(charge,0.001));
+    for(const [attr,stride] of [[donnees,7],[limites,2]]) {
+      attr.clearUpdateRanges();
+      if(geo.instanceCount) { attr.addUpdateRange(0,geo.instanceCount*stride); attr.needsUpdate=true; }
+    }
+  }
   ctx.updatables.push(() => {
     const nuit = ctx.env?.night ?? 0;
     mesh.visible = nuit > 0.02 && ctx.palier?.() !== 'bas';
     mat.uniforms.nuit.value = nuit * nuit;
     mat.uniforms.agitation.value = Math.min(1, Math.max(ctx.env?.storm ?? 0, ctx.env?.vent ?? 0));
+    if (mesh.visible && ctx.camera) selection(ctx.camera,mat.uniforms.agitation.value);
   });
   return mesh;
 }

@@ -36,6 +36,8 @@ import { MURS, buildMursPeints } from './mursPeints.js';
 import { marquerConfluence, batirConfluence } from './confluence.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
+import { buildEsplanade } from './esplanade.js';
+import { buildCityGlow } from './nappe.js';
 import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
@@ -55,7 +57,7 @@ import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
-import { buildRail } from './rail.js';
+import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1098,20 +1100,24 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   const confluence = full ? marquerConfluence(data) : null;
+  // marquises de gare cartographiées comme des immeubles (rail.js)
+  if (full) ctx.railCanopies = markRailCanopies(data);
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
   if (full) buildPentes(ctx, data);
+  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
+  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots.
+  // Et AVANT les jardins des collines : une place publique n'est pas un
+  // jardin clos (place de la Croix-Rousse, esplanade du Gros Caillou).
+  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Jardins clos des collines (Saint-Just, Fourvière, Croix-Rousse…)
   if (full) {
     const reserved = reservedRects();
     ctx.reservedAt = (x, z) => reserved.some((r) => (r.contains ? r.contains(x, z) : x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ));
     buildJardins(ctx, data);
   }
-  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
-  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots
-  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Espaces verts OSM (parcs, bois, terrains, allées) : leurs arbres passent
   // aussi par ctx.extraTreeSpots, donc AVANT buildGreenery
   // emprise des voies de tram ET de chemin de fer (pas d'arbre, pas de
@@ -1195,6 +1201,17 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
     // fusionné par matériau, perspective aérienne des repères
     buildBasilique(ctx, bX, bZ, basY);
+    // Esplanade de Fourvière (13/12/2026) : terrasse dallée plane du chevet
+    // au bord du belvédère, mur de soutènement, balustrade, table
+    // d'orientation (world/esplanade.js)
+    {
+      const bas = ctx.scene.getObjectByName('Basilique de Fourvière');
+      const bb = bas ? new THREE.Box3().setFromObject(bas) : null;
+      if (bb && ctx.belvedere) {
+        const x0 = bb.max.x + 0.5, x1 = ctx.belvedere.x;
+        buildEsplanade(ctx, { x0, x1, z0: bZ - 30, z1: bZ + 30, y: Math.max(0, ctx.terrainHeight(x0 + 1, bZ)) });
+      }
+    }
     buildParcRosaire(ctx, bX + 42 * K, bZ, -230 * K, -152 * K);
     // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
     // → esplanade de la basilique
@@ -1254,6 +1271,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   const lampes = lampSpotsOsm(ctx, data, full, zConf);
   buildLamps(ctx, lampes);
   if (full && ctx.waterMask) installerReflets(ctx, lampes, WATER_Y, riverWaterMaterial().userData.reflets);
+  // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
+  if (full) buildCityGlow(ctx, data.roads);
 
   for (const [x, z, w, d] of [
     [(WEST + EAST) / 2, -bound - 2, EAST - WEST + 8, 4],
@@ -1442,6 +1461,10 @@ function buildCountryside(ctx, bound, rand) {
   // de profondeur devant TOUTES les surfaces d'eau — fleuves invisibles.
   meadow.position.y = BED_Y - 0.6;
   meadow.userData.noShadow = true;
+  // effacée derrière la photo de la ville lointaine comme le sol en tuiles
+  // (render/atmosphere.js) : sinon, le sol réel coupé, c'est elle qui
+  // recouvrait la photo
+  meadow.material.defines = { FAR_CUT: '' };
   ctx.scene.add(meadow);
 
   const N = 42;
@@ -2212,7 +2235,10 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
   });
   const roofMat = makeFlatRoofMaterial();
   // Pans de toit (zinc à lucarnes / tuiles canal) : voir world/roofs.js
-  const slopeMat = makeRoofSlopeMaterial(ctx.detail === 'eleve');
+  // relief des tuiles canal par parallaxe (pas au palier Bas : PC limités
+  // par les pixels) ; ?noparallaxe pour comparer
+  const slopeMat = makeRoofSlopeMaterial(ctx.detail === 'eleve',
+    ctx.detail !== 'bas' && !/[?&]noparallaxe/.test(location.search));
   // Corniches : de la géométrie en plus par façade, palier Élevé seulement
   const withCornice = ctx.detail === 'eleve';
   // Devantures séparées, fusionnées dans un unique mesh : la ville prend vie

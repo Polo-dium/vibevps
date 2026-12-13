@@ -58,6 +58,53 @@ export function insetPolygon(pts, d) {
   return out;
 }
 
+// --- Tuiles canal : UNE forme, deux usages ------------------------------
+// Relief en mètres au-dessus du voligeage (x le long de l'égout, y vers le
+// faîtage) : couverts arrondis tous les 40 cm (colonnes alignées, comme les
+// toits de Lyon) et rangs de 32 cm dont le bas repose sur le rang du dessous
+// (ressaut de 2,8 cm). TUILE_GLSL (shader, de près) et tuileShade (JS, image
+// cuite pour le loin) DOIVENT rester identiques.
+const RP = 0.4, RL = 0.32, RA = 0.065, RB = 0.028, RJ = 0.006;
+const fract = (x) => x - Math.floor(x);
+const hash2 = (a, b) => fract(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453);
+function tuileH(x, y) {
+  const w = 0.5 + 0.5 * Math.cos(6.2831853 * fract(x / RP));
+  const j = hash2(Math.floor(x / RP + 0.5) % 5, Math.floor(y / RL) % 5);
+  return RA * w * (2 - w) + RB * (1 - fract(y / RL)) + RJ * j;
+}
+function tuileShade(x, y) {
+  const e = 0.004;
+  const h = tuileH(x, y);
+  const dx = (tuileH(x + e, y) - tuileH(x - e, y)) / (2 * e);
+  const dy = -RB / RL;
+  let nx = -dx, ny = -dy, nz = 1;
+  const nl = Math.hypot(nx, ny, nz);
+  nx /= nl; ny /= nl; nz /= nl;
+  // lumière moyenne d'un pan vu du ciel (bien plus d'en haut que de côté)
+  const L = [0.3, 0.4, 0.866];
+  const shade = Math.min(1.25, Math.max(0.35, (nx * L[0] + ny * L[1] + nz * L[2]) / L[2]));
+  const c = tuileAlbedo(Math.floor(x / RP + 0.5) % 5, Math.floor(y / RL) % 5, h, fract(y / RL));
+  return c.map((v) => v * shade);
+}
+function tuileAlbedo(cx, cy, h, t) {
+  const j = hash2(cx, cy), j2 = hash2(cy + 7, cx + 3);
+  const ao = (0.6 + 0.4 * Math.min(1, h / 0.1)) * (1 - 0.4 * Math.max(0, Math.min(1, (t - 0.8) / 0.2)));
+  const b = 0.62 * (0.9 + 0.2 * j) * ao;
+  return [b * (1 + 0.1 * (j2 - 0.5)), b, b * (1 - 0.14 * (j2 - 0.5))];
+}
+
+// Mêmes formules en GLSL. Parallaxe à OCCLUSION par marche de rayon dans ce
+// relief analytique : aucune lecture de texture, 8 à 37 évaluations d'un cosinus
+// selon l'incidence, seulement sur les pixels de tuiles proches (≤ ~5 cm par pixel).
+const TUILE_GLSL = /* glsl */ `
+float tuileHash(vec2 c) { return fract(sin(c.x * 12.9898 + c.y * 78.233) * 43758.5453); }
+vec2 tuileCell(vec2 m) { return mod(floor(vec2(m.x / ${RP} + 0.5, m.y / ${RL})), 5.0); }
+float tuileH(vec2 m) {
+  float w = 0.5 + 0.5 * cos(6.2831853 * fract(m.x / ${RP}));
+  return ${RA} * w * (2.0 - w) + ${RB} * (1.0 - fract(m.y / ${RL})) + ${RJ} * tuileHash(tuileCell(m));
+}
+`;
+
 // Atlas 3 cases (u ∈ [0;1/3[ zinc + lucarne peinte, [1/3;2/3[ tuiles canal,
 // [2/3;1[ zinc nu — sous les lucarnes 3D du palier Élevé), en
 // niveaux de gris clairs : la couleur de sommet (zinc bleuté, terre cuite)
@@ -100,27 +147,20 @@ function makeRoofAtlas() {
   g.fillRect(lx + 12, ly + 50, lw - 24, 4);
   g.fillStyle = '#b9b2a4';
   g.fillRect(lx - 4, ly + lh - 14, lw + 8, 10); // appui
-  // --- Tuiles canal : rangées horizontales de tuiles rondes
-  const ox = 256;
-  g.fillStyle = '#e4d6cc';
-  g.fillRect(ox, 0, 256, 256);
-  for (let row = 0; row < 8; row++) {
-    const y = row * 32;
-    g.fillStyle = 'rgba(60,30,20,0.55)';
-    g.fillRect(ox, y + 26, 256, 6); // ombre du recouvrement
-    for (let k = 0; k < 9; k++) {
-      const x = ox + k * 32 + (row % 2 ? 16 : 0) - 16;
-      const grad = g.createLinearGradient(x, 0, x + 28, 0);
-      grad.addColorStop(0, 'rgba(120,70,50,0.6)');
-      grad.addColorStop(0.45, 'rgba(255,240,228,0.35)');
-      grad.addColorStop(1, 'rgba(110,60,40,0.6)');
-      g.fillStyle = grad;
-      g.fillRect(x + 2, y, 26, 27);
-      // variations de cuisson d'une tuile à l'autre
-      g.fillStyle = `rgba(${150 + ((k * 37 + row * 11) % 60)},${90 + ((k * 13) % 40)},70,0.18)`;
-      g.fillRect(x + 2, y, 26, 27);
+  // --- Tuiles canal : cuites depuis la MÊME forme que le relief du shader
+  // (tuileShade) — au loin l'image prend le relais du relief sans saut.
+  // Une case = 2 m × 1,6 m = 5 colonnes de couverts × 5 rangs.
+  const img = g.createImageData(256, 256);
+  for (let py = 0; py < 256; py++) {
+    for (let px = 0; px < 256; px++) {
+      // flipY de three : le haut du canvas = v = 1 (haut du pan)
+      const lin = tuileShade((px + 0.5) / 256 * 2, (1 - (py + 0.5) / 256) * 1.6);
+      const o = (py * 256 + px) * 4;
+      for (let k = 0; k < 3; k++) img.data[o + k] = Math.round(255 * Math.pow(Math.min(1, lin[k]), 1 / 2.2));
+      img.data[o + 3] = 255;
     }
   }
+  g.putImageData(img, 256, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -130,26 +170,98 @@ function makeRoofAtlas() {
 // Matériau des pans de toit : la case d'atlas est choisie par sommet
 // (attribut `atlas`), la répétition se fait dans le fragment (fract) avec
 // des dérivées explicites pour éviter les liserés de mip aux raccords.
-export function makeRoofSlopeMaterial(pbr) {
+// relief : parallaxe des tuiles canal (paliers Moyen et Élevé). `?noparallaxe`
+// la coupe pour comparer.
+export function makeRoofSlopeMaterial(pbr, relief = true) {
   const params = { vertexColors: true, map: makeRoofAtlas() };
   const mat = pbr
     ? new THREE.MeshStandardMaterial({ ...params, roughness: 0.78, metalness: 0.05, envMapIntensity: 0.5 })
     : new THREE.MeshLambertMaterial(params);
+  if (relief) mat.defines = { TUILE_RELIEF: '' };
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float atlas;\nvarying float vAtlas;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvAtlas = atlas;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vAtlas;')
+      .replace('#include <common>', `#include <common>\nvarying float vAtlas;\n${TUILE_GLSL}`)
       .replace('#include <map_fragment>', `
+        float tuileK = 0.0;
+        vec3 tuileN = vec3(0.0);
         #ifdef USE_MAP
+          vec2 tuDx = dFdx(vMapUv), tuDy = dFdy(vMapUv);
           vec2 auv = vec2(fract(vMapUv.x) / 3.0 + vAtlas, fract(vMapUv.y));
           vec4 sampledDiffuseColor = textureGrad(map, auv,
-            dFdx(vMapUv) * vec2(1.0 / 3.0, 1.0), dFdy(vMapUv) * vec2(1.0 / 3.0, 1.0));
+            tuDx * vec2(1.0 / 3.0, 1.0), tuDy * vec2(1.0 / 3.0, 1.0));
+          #ifdef TUILE_RELIEF
+          {
+            // mètres sur le pan : u = 2 m, v = 1,6 m (addRoof)
+            vec2 m = vMapUv * vec2(2.0, 1.6);
+            vec2 s0 = tuDx * vec2(2.0, 1.6), s1 = tuDy * vec2(2.0, 1.6);
+            // repère tangent tiré des dérivées écran (hors branchement)
+            vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+            vec3 Nv = normalize(vNormal);
+            vec3 q1p = cross(q1, Nv), q0p = cross(Nv, q0);
+            vec3 Tv = q1p * s0.x + q0p * s1.x;
+            vec3 Bv = q1p * s0.y + q0p * s1.y;
+            // pas de pixel en mètres : le relief s'efface au profit de
+            // l'image cuite entre 2 et 5 cm par pixel (rangs de 32 cm)
+            float fp = max(length(s0), length(s1));
+            tuileK = abs(vAtlas - 0.3333) < 0.01 ? 1.0 - smoothstep(0.02, 0.05, fp) : 0.0;
+            if (tuileK > 0.0) {
+              Tv = normalize(Tv);
+              Bv = normalize(Bv);
+              vec3 Vv = normalize(vViewPosition) * -1.0;
+              vec3 Vt = vec3(dot(Vv, Tv), dot(Vv, Bv), max(dot(Vv, Nv), 0.18));
+              // la surface géométrique = le haut des couverts ; on descend
+              // le long du rayon jusqu'à rencontrer la tuile
+              const float RH = ${RA + RB + RJ};
+              // pas adaptés à l'incidence : 8 de face, 32 en rasant
+              int steps = int(mix(32.0, 8.0, Vt.z));
+              vec2 dm = -Vt.xy / Vt.z * (RH / float(steps));
+              float dz = RH / float(steps);
+              vec2 p = m;
+              float z = 0.0;
+              for (int i = 0; i < 32; i++) {
+                if (i >= steps || z >= RH - tuileH(p)) break;
+                p += dm; z += dz;
+              }
+              // affinage par dichotomie entre les deux derniers pas : le
+              // ressaut des rangs est une marche (l'interpolation linéaire
+              // y dessinait des dents de scie)
+              vec2 st = -dm;
+              float sz = -dz;
+              for (int i = 0; i < 5; i++) {
+                st *= 0.5; sz *= 0.5;
+                p += st; z += sz;
+                if (z >= RH - tuileH(p)) { st = -abs(st) * sign(dm); sz = -abs(sz); }
+                else { st = abs(st) * sign(dm); sz = abs(sz); }
+              }
+              float h = tuileH(p);
+              // normale analytique : courbure du couvert + pente du rang
+              float sx = fract(p.x / ${RP});
+              float w = 0.5 + 0.5 * cos(6.2831853 * sx);
+              float dhx = ${RA} * (2.0 - 2.0 * w) * (-3.14159265 * sin(6.2831853 * sx) / ${RP});
+              vec3 nt = normalize(vec3(-dhx, ${RB / RL}, 1.0));
+              tuileN = normalize(Tv * nt.x + Bv * nt.y + Nv * nt.z);
+              // couleur de la tuile (mêmes formules que tuileAlbedo)
+              vec2 cell = tuileCell(p);
+              float j = tuileHash(cell), j2 = tuileHash(vec2(cell.y + 7.0, cell.x + 3.0));
+              float t = fract(p.y / ${RL});
+              float ao = (0.6 + 0.4 * min(1.0, h / 0.1)) * (1.0 - 0.4 * clamp((t - 0.8) / 0.2, 0.0, 1.0));
+              float br = 0.62 * (0.9 + 0.2 * j) * ao;
+              vec3 alb = vec3(br * (1.0 + 0.1 * (j2 - 0.5)), br, br * (1.0 - 0.14 * (j2 - 0.5)));
+              sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, alb, tuileK);
+            }
+          }
+          #endif
           diffuseColor *= sampledDiffuseColor;
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef TUILE_RELIEF
+          if (tuileK > 0.0) normal = normalize(mix(normal, tuileN, tuileK));
         #endif`);
   };
-  mat.customProgramCacheKey = () => 'roofAtlas';
+  mat.customProgramCacheKey = () => 'roofAtlas' + (relief ? '|tuile' : '');
   return mat;
 }
 
@@ -260,7 +372,32 @@ export function addRoof(tile, pts, y1, { kind, roofColor, stoneColor, cornice, d
   }
   // Terrasson : zinc plus sombre, ou faîtage de tuiles
   const topC = roofColor.clone().multiplyScalar(zinc ? 0.82 : 0.9);
-  flat(inset, yTop, topC);
+  if (zinc) flat(inset, yTop, topC);
+  else {
+    // Tuiles : le dessus reste couvert de tuiles (le gravier des
+    // toits-terrasses, teinté terre cuite, faisait un aplat granuleux),
+    // rangs parallèles au plus long côté, en mètres monde comme les pans
+    let ex = 1, ez = 0, best = 0;
+    for (let i = 0; i < inset.length; i++) {
+      const q = inset[(i + 1) % inset.length];
+      const l = Math.hypot(q[0] - inset[i][0], q[1] - inset[i][1]);
+      if (l > best) { best = l; ex = (q[0] - inset[i][0]) / l; ez = (q[1] - inset[i][1]) / l; }
+    }
+    const uvOf = (x, z) => [(x * ex + z * ez) / 2, (-x * ez + z * ex) / 1.6];
+    try {
+      const tris = THREE.ShapeUtils.triangulateShape(inset.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      for (const [a, b, dd] of tris) {
+        let A = inset[a], B = inset[b], D = inset[dd];
+        if ((B[1] - A[1]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[1] - A[1]) < 0) [B, D] = [D, B];
+        for (const q of [A, B, D]) {
+          tile.sp.push(q[0], yTop, q[1]);
+          tile.sc.push(topC.r, topC.g, topC.b);
+          tile.suv.push(...uvOf(q[0], q[1]));
+          tile.sa.push(atlas);
+        }
+      }
+    } catch { /* empreinte dégénérée */ }
+  }
   return { yTop, inset, poly: p };
 }
 

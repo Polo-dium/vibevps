@@ -62,3 +62,67 @@ test('Extinction de jour et en Bas, raccourcissement sous la pluie et le vent', 
     assert.equal(mesh.visible, false);
   }
 });
+
+test('Le tri ignore la rive sèche et suit un demi-tour sans attendre le délai', () => {
+  const ctx=quartier();
+  ctx.camera=new THREE.PerspectiveCamera(60,1.6,0.1,900);
+  ctx.camera.position.set(0,3,0);
+  ctx.env.night=1;
+  ajouterFeu(ctx,0,6,60,2,1,1,1);
+  const mesh=installerReflets(ctx,[],-1.6,{});
+  const update=()=>ctx.updatables.forEach(f=>f());
+  update();
+  assert.equal(mesh.geometry.instanceCount,0);
+  ctx.camera.lookAt(0,2,60);
+  update();
+  assert.equal(mesh.geometry.instanceCount,1);
+  const t=mesh.geometry.attributes.intervalle;
+  assert.ok(t.getX(0)>0 && t.getY(0)<1 && t.getX(0)<t.getY(0));
+  ctx.waterMask.isWater=()=>false;
+  ctx.camera.position.x=4;
+  update();
+  assert.equal(mesh.geometry.instanceCount,0);
+});
+
+test('Plafond par palier, sélection stable sans altérer la liste des foyers', () => {
+  for (const [detail, limite] of [['moyen', 400], ['eleve', 900]]) {
+    const ctx = quartier(detail);
+    ctx.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+    ctx.camera.position.set(0, 3, 0);
+    ctx.env.night = 1;
+    for (let i=0; i<1000; i++) ajouterFeu(ctx, i/100, 6, 60, 2, 1, 1, 1);
+    const mesh = installerReflets(ctx, [], -1.6, {});
+    const update = () => ctx.updatables.forEach(f=>f());
+    for (let i=0;i<2;i++) {
+      ctx.camera.lookAt(0, 2, 60);
+      update();
+      assert.equal(mesh.geometry.instanceCount, limite);
+      const attr = mesh.geometry.attributes.foyer;
+      assert.equal(attr.getX(0),0);
+      assert.ok(Math.abs(attr.getX(limite-1)-(limite-1)/100)<0.001);
+      ctx.camera.lookAt(0, 2, -60);
+      update();
+      assert.equal(mesh.geometry.instanceCount, 0);
+    }
+  }
+});
+
+test('Le budget de surface réduit la largeur en vue dense, les bornes restent finies', () => {
+  const ctx=quartier();
+  ctx.camera=new THREE.PerspectiveCamera(75,16/9,0.1,1000);
+  ctx.camera.position.set(0,4,0);
+  ctx.camera.lookAt(0,1,55);
+  ctx.env.night=1;
+  for(let i=0;i<220;i++) ajouterFeu(ctx,i/20-5.5,6,55,2,1,1,1);
+  const mesh=installerReflets(ctx,[],-1.6,{});
+  ctx.updatables.forEach(f=>f());
+  const {finesse}=mesh.material.uniforms;
+  assert.ok(finesse.value>0 && finesse.value<1);
+  const t=mesh.geometry.attributes.intervalle;
+  for(let j=0;j<mesh.geometry.instanceCount;j++) {
+    assert.ok(t.getX(j)>=0 && t.getX(j)<t.getY(j) && t.getY(j)<=1);
+  }
+  ctx.camera.lookAt(0,1,-55);
+  ctx.updatables.forEach(f=>f());
+  assert.equal(finesse.value,1);
+});

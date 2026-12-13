@@ -386,11 +386,13 @@ export function setupWs(httpServer) {
       // Borné et limité en cadence : au pire un tricheur se suicide.
       if (msg.t === 'ouch') {
         const now = Date.now();
-        if (now - (me.lastOuchAt ?? 0) < 350) return;
-        me.lastOuchAt = now;
-        // Une chute mortelle (saut d'avion sans parachute) tue net : seul ce
-        // motif autorise 100 points, les autres restent bornés à 25.
-        const cap = msg.cause === 'chute' ? 100 : 25;
+        // Le gag ne cible que l'expéditeur et ne doit pas être absorbé
+        // par les dégâts ordinaires reçus juste avant le carton PAN.
+        const gag = msg.cause === 'curiosite';
+        const clock = gag ? 'lastGagAt' : 'lastOuchAt';
+        if (now - (me[clock] ?? 0) < (gag ? 1500 : 350)) return;
+        me[clock] = now;
+        const cap = gag || msg.cause === 'chute' ? 100 : 25;
         const dmg = Math.min(cap, Math.max(1, Math.floor(Number(msg.dmg) || 0)));
         me.hp -= dmg;
         me.lastDamagedAt = now;
@@ -402,7 +404,8 @@ export function setupWs(httpServer) {
             t: 'death',
             id,
             by: null,
-            byName: String(msg.by ?? 'la ville de Lyon').slice(0, 32),
+            cause: gag ? 'curiosite' : undefined,
+            byName: gag ? 'ta curiosité' : String(msg.by ?? 'la ville de Lyon').slice(0, 32),
             victimName: me.name,
             kills: 0,
             sp: arena.playerDied(id, null, now) ?? undefined,

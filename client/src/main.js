@@ -1,3 +1,4 @@
+import './ui/entractes.css';
 import './ui/styles.css';
 import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
@@ -1165,6 +1166,8 @@ async function boot() {
   document.body.appendChild(opticEl);
 
   const weapon = createWeapon(camera, scene, ctx.shootables, {
+    onGagDeath: () => net.send({ t: 'ouch', cause: 'curiosite', dmg: 100 }),
+    interludeJam: () => !ctx.inHiFi && !state.driving, // pas de panne en match
     onAmmoChange: (ammo, reloading, spec) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec),
     onShot: (a, b, silenced) => {
       net.send(silenced ? { t: 'shot', a, b, s: 1 } : { t: 'shot', a, b });
@@ -2336,6 +2339,7 @@ async function boot() {
 
   net.on('death', (msg) => {
     if (msg.id === myNetId) {
+      weapon.cancelReload();
       // Mort dans l'arène : le serveur donne le point de réapparition (champ
       // optionnel `sp`) ; sinon retour en ville, comme toujours
       if (!msg.sp && hifi.active) hifi.exit();
@@ -2367,7 +2371,7 @@ async function boot() {
       // d'apparition côté serveur), réapparition ensuite
       if (!(msg.sp && msg.by && killcam.start(msg.by, msg.byName, respawn))) {
         respawn();
-        ui.deathScreen(msg.byName);
+        ui.deathScreen(msg.byName, msg.cause);
       }
     } else if (msg.by === myNetId) {
       const now = Date.now();

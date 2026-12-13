@@ -33,6 +33,12 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
     const names = Object.keys(g.attributes);
     if (names.some((n) => g.attributes[n].isInterleavedBufferAttribute)) continue;
 
+    // Les tuiles débordent loin derrière la photo de la ville lointaine
+    // (world/farCity.js) : leur matériau s'efface au-delà (render/atmosphere.js)
+    if (!o.material.defines?.FAR_CUT && o.material.fog !== false) {
+      o.material.defines = { ...(o.material.defines ?? {}), FAR_CUT: '' };
+      o.material.needsUpdate = true;
+    }
     // Triangles rangés par tuile (d'après leur centre, en x/z)
     const P = pos.array, st = pos.itemSize;
     const buckets = new Map();

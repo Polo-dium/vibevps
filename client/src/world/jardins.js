@@ -98,7 +98,12 @@ export function buildJardins(ctx, data) {
   const bound = ctx.worldBound;
   const H = (x, z) => Math.max(0, ctx.terrainHeight(x, z));
   const occ = occupancy(data, bound + 20);
-  const blocked = (x, z) => ctx.waterMask?.isWater(x, z) || ctx.theatre?.covers(x, z) ||
+  // Places publiques (squares.js, planifiées juste avant) : ni murs ni haies
+  // dedans ni le long — avant, le plateau de la Croix-Rousse était emmuré.
+  const plans = Object.values(ctx.placePlans ?? {}).map((p) => ({ p, r: Math.hypot(p.A, p.B) + 6 }));
+  const inPlace = (x, z) => plans.some(({ p, r }) => Math.abs(x - p.cx) < r && Math.abs(z - p.cz) < r &&
+    (p.has(x, z) || p.has(x + 3, z) || p.has(x - 3, z) || p.has(x, z + 3) || p.has(x, z - 3)));
+  const blocked = (x, z) => ctx.waterMask?.isWater(x, z) || ctx.theatre?.covers(x, z) || inPlace(x, z) ||
     ctx.pentesCovers?.(x, z) ||
     (ctx.parkRects ?? []).some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) ||
     (ctx.reservedAt?.(x, z) ?? false);

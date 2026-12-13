@@ -12,7 +12,7 @@ const N = 32;
 
 // Bouche du canon d'un modèle : point le plus en avant (−z) du modèle, au
 // centre des sommets situés dans les 2 premiers centimètres (mis en cache)
-function muzzleOf(model) {
+export function muzzleOf(model) {
   if (model.userData.muzzle !== undefined) return model.userData.muzzle;
   model.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();

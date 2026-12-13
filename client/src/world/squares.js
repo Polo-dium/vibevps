@@ -4,6 +4,8 @@ import { makeRand } from './layout.js';
 import { landmarkFog } from '../render/atmosphere.js';
 import { MAP } from './mapScale.js';
 import { roadHalf } from './roadfit.js';
+import { sculpt, paint } from '../render/sculpt.js';
+import { detail } from '../render/detail.js';
 
 // PLACES ET REPÈRES DU VRAI LYON (ville OSM) : les données OSM n'ont que
 // les bâtiments et les rues — les grandes places restaient en sol nu (en
@@ -35,7 +37,21 @@ const PLACES = [
   ['Place des Célestins', 45.759791, 4.831837, 52, 52, 45, null],
   ['Place Sathonay', 45.76965, 4.83020, 48, 52, 0, null],
   ['Place Carnot', 45.75065, 4.82755, 150, 105, 20, null],
+  // PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place (10 500 m², deux
+  // parties, statue de Jacquard au centre) et l'esplanade du Gros Caillou au
+  // bout du boulevard. Sans plan, les jardins des collines (jardins.js) les
+  // fermaient de murs comme des jardins privés. Points : place = partie sud
+  // relevée sur le bâti OSM (au nord du boulevard, à l'ouest de la Grande
+  // Rue) ; Gros Caillou = moyenne de deux relevés publiés (45,774554 /
+  // 4,835005 et 45,774745 / 4,834765).
+  ['Place de la Croix-Rousse', 45.774852, 4.832064, 80, 120, 0, null],
+  ['Esplanade du Gros Caillou', 45.77465, 4.834885, 70, 70, 0, null],
+  // Parvis ouest de la gare Part-Dieu (13/12/2026) : une plaine dallée vide
+  // de 250 m entre la gare et le boulevard Vivier-Merle
+  ['Place Charles-Béraudier', 45.7605, 4.8588, 60, 200, 0, null],
 ];
+// Repère exact des monuments de ces places (pas le centre de l'îlot)
+const CAILLOU = [45.77465, 4.834885];
 
 // Habillage par place (11/12/2026, banc photo : Carnot était un aplat gris
 // de 200 m) : 'jardin' = square à la française (pelouses bordées, allées de
@@ -52,7 +68,10 @@ const HAND_RECT = new Set(['Place de la République', 'Place des Célestins']);
 const STYLE = {
   'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren',
   'Place de la République': 'mail', 'Place des Jacobins': 'rosace', 'Place des Célestins': 'square',
+  'Place de la Croix-Rousse': 'arbres', 'Esplanade du Gros Caillou': 'square',
+  'Place Charles-Béraudier': 'mail',
 };
+const EMOJI = { 'Place de la Croix-Rousse': '🧵', 'Esplanade du Gros Caillou': '🪨', 'Place Charles-Béraudier': '🚉' };
 
 function slabTexture() {
   const S = 256;
@@ -322,7 +341,7 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
       jets.push(...fountain(ctx, x, fz, kind, waterMat));
       if (plan) plan.fountainAt = [x, fz];
     }
-    ctx.pois?.push({ id: nom.toLowerCase().replace(/\W+/g, '-'), nom, emoji: '⛲', x, z });
+    ctx.pois?.push({ id: nom.toLowerCase().replace(/\W+/g, '-'), nom, emoji: EMOJI[nom] ?? '⛲', x, z });
   }
   if (geos.length) {
     const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
@@ -700,6 +719,7 @@ export function planPlacesLyon(ctx, data, scale = 0.5) {
     if (!plan) continue;
     plan.style = STYLE[nom] ?? 'dalle';
     plans[nom] = plan;
+    if (nom === 'Esplanade du Gros Caillou') plan.caillou = lyonXZ(CAILLOU[0], CAILLOU[1], scale);
     const spots = [];
     if (plan.style === 'jardin' || plan.style === 'arbres') plantRows(plan, spots, rand);
     if (plan.style === 'square') plantRows(plan, spots, rand, [3]);
@@ -917,6 +937,130 @@ function monumentRepublique(ctx, x, z, stone, bronze) {
   return parts;
 }
 
+// STATUE DE JACQUARD (place de la Croix-Rousse) : pierre (1947, 2,80 m),
+// debout en redingote, la main gauche posée sur la mécanique de son métier,
+// un rouleau de cartons perforés dans la droite ; haut piédestal à corniche.
+// Regard vers le boulevard (sud, +z) : les figures sculptées regardent -z.
+let jacquardGeo = null;
+function jacquardFigure() {
+  if (jacquardGeo) return jacquardGeo;
+  const S = 2.8; // hauteur de la statue
+  const P = (x, y, z) => [x * S, y * S, z * S];
+  const prims = [
+    // jambes (pantalon), souliers
+    { t: 'cone', a: P(-0.055, 0.03, 0), b: P(-0.05, 0.47, 0), r1: 0.042 * S, r2: 0.055 * S, k: 0.04 },
+    { t: 'cone', a: P(0.06, 0.03, -0.01), b: P(0.05, 0.47, 0), r1: 0.042 * S, r2: 0.055 * S, k: 0.04 },
+    { t: 'ell', c: P(-0.055, 0.02, -0.03), r: [0.04 * S, 0.025 * S, 0.075 * S], k: 0.03 },
+    { t: 'ell', c: P(0.065, 0.02, -0.045), r: [0.04 * S, 0.025 * S, 0.075 * S], k: 0.03 },
+    // redingote : basques évasées jusqu'aux genoux, buste, col
+    { t: 'cone', a: P(0, 0.74, 0), b: P(0, 0.3, 0.015), r1: 0.115 * S, r2: 0.15 * S, k: 0.06 },
+    { t: 'ell', c: P(0, 0.72, 0), r: [0.135 * S, 0.12 * S, 0.095 * S], k: 0.08 },
+    { t: 'ell', c: P(0, 0.79, 0.005), r: [0.15 * S, 0.06 * S, 0.09 * S], k: 0.06 },
+    { t: 'cone', a: P(0, 0.82, 0.01), b: P(0, 0.875, 0), r1: 0.06 * S, r2: 0.045 * S, k: 0.03 },
+    // tête, cheveux en arrière
+    { t: 'ell', c: P(0, 0.925, -0.005), r: [0.052 * S, 0.064 * S, 0.058 * S], k: 0.03 },
+    { t: 'ell', c: P(0, 0.945, 0.012), r: [0.055 * S, 0.05 * S, 0.055 * S], k: 0.02 },
+    { t: 'ell', c: P(0, 0.915, -0.058), r: [0.012 * S, 0.016 * S, 0.012 * S], k: 0.01 },
+    // bras droit : rouleau de cartons tenu contre la hanche
+    { t: 'cone', a: P(-0.15, 0.78, 0.005), b: P(-0.17, 0.6, -0.02), r1: 0.042 * S, r2: 0.036 * S, k: 0.04 },
+    { t: 'cone', a: P(-0.17, 0.6, -0.02), b: P(-0.1, 0.5, -0.09), r1: 0.035 * S, r2: 0.03 * S, k: 0.03 },
+    { t: 'cone', a: P(-0.13, 0.49, -0.07), b: P(-0.05, 0.55, -0.12), r1: 0.026 * S, r2: 0.026 * S, k: 0.01 },
+    // bras gauche : main posée sur la mécanique, à côté de lui
+    { t: 'cone', a: P(0.15, 0.78, 0.005), b: P(0.21, 0.6, -0.03), r1: 0.042 * S, r2: 0.036 * S, k: 0.04 },
+    { t: 'cone', a: P(0.21, 0.6, -0.03), b: P(0.26, 0.47, -0.06), r1: 0.035 * S, r2: 0.03 * S, k: 0.03 },
+    { t: 'ell', c: P(0.27, 0.45, -0.065), r: [0.03 * S, 0.018 * S, 0.035 * S], k: 0.02 },
+    // la mécanique Jacquard : caisson sur un pied, cartons qui pendent
+    { t: 'box', c: P(0.31, 0.39, -0.05), h: [0.075 * S, 0.05 * S, 0.07 * S], round: 0.02, k: 0.01 },
+    { t: 'cone', a: P(0.31, 0.0, -0.05), b: P(0.31, 0.34, -0.05), r1: 0.05 * S, r2: 0.035 * S, k: 0.02 },
+    { t: 'box', c: P(0.39, 0.27, -0.05), h: [0.012 * S, 0.12 * S, 0.06 * S], rot: [0, 0, 0.12], k: 0.005 },
+  ];
+  jacquardGeo = paint(sculpt(prims, { cell: detail.high ? 0.035 : 0.055 }), [new THREE.Color(0xd3cab8)]);
+  return jacquardGeo;
+}
+
+function statueJacquard(ctx, x, z, stone) {
+  const y = floorY(ctx, x, z);
+  const g = new THREE.Group();
+  const add = (geo, mat, py) => { const m = new THREE.Mesh(geo, mat); m.position.y = py; m.castShadow = m.receiveShadow = true; g.add(m); };
+  add(new THREE.BoxGeometry(6.4, 0.35, 6.4), stone, 0.175);
+  add(new THREE.BoxGeometry(5.2, 0.35, 5.2), stone, 0.525);
+  add(new THREE.BoxGeometry(3.4, 0.5, 3.4), stone, 0.95);
+  add(new THREE.BoxGeometry(2.6, 3.2, 2.6), stone, 2.8);
+  add(new THREE.BoxGeometry(3.0, 0.32, 3.0), stone, 4.56);
+  add(new THREE.BoxGeometry(2.8, 0.25, 2.8), stone, 4.85);
+  const fig = new THREE.Mesh(jacquardFigure(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  fig.position.y = 4.975;
+  fig.rotation.y = Math.PI; // regard vers le boulevard (+z)
+  fig.castShadow = fig.receiveShadow = true;
+  g.add(fig);
+  g.position.set(x, y, z);
+  g.name = 'statue-jacquard';
+  ctx.scene.add(g);
+  ctx.colliders.push({ minX: x - 3.2, maxX: x + 3.2, minZ: z - 3.2, maxZ: z + 3.2, minY: y, maxY: y + 0.7 });
+  ctx.colliders.push({ minX: x - 1.7, maxX: x + 1.7, minZ: z - 1.7, maxZ: z + 1.7, minY: y + 0.7, maxY: y + 7.8 });
+}
+
+// LE GROS CAILLOU (esplanade, bout du boulevard de la Croix-Rousse) : bloc
+// erratique de quartzite (~24 t, donc ~9 m³ : 3,3 × 1,9 × 2,9 m), arrondi
+// et bosselé, beige rosé veiné de gris, posé sur un socle bas de pierre.
+let caillouGeo = null;
+function caillouGeometry() {
+  if (caillouGeo) return caillouGeo;
+  const rnd = makeRand(1862); // année de sa découverte (percement de la ficelle)
+  const prims = [
+    { t: 'ell', c: [0, 0.95, 0], r: [1.62, 0.92, 1.42], k: 0.3 },
+    { t: 'ell', c: [0.55, 1.15, -0.35], r: [0.95, 0.75, 0.9], rot: [0.2, 0.4, 0.1], k: 0.45 },
+    { t: 'ell', c: [-0.7, 0.8, 0.45], r: [0.9, 0.7, 0.85], rot: [0, -0.3, 0.15], k: 0.45 },
+    // aplat de pose (il ne roule pas)
+    { t: 'box', c: [0, -0.4, 0], h: [3, 0.42, 3], sub: true, k: 0.12 },
+  ];
+  // bosses et méplats : petits volumes fondus ou creusés à la surface
+  for (let i = 0; i < 16; i++) {
+    const a = rnd() * Math.PI * 2, h = 0.35 + rnd() * 1.3;
+    const rr = 1 - Math.pow((h - 0.95) / 0.95, 2);
+    const cx = Math.cos(a) * 1.55 * Math.sqrt(Math.max(0.05, rr)), cz = Math.sin(a) * 1.35 * Math.sqrt(Math.max(0.05, rr));
+    const r = 0.25 + rnd() * 0.35;
+    prims.push({ t: 'sphere', c: [cx, h, cz], r, sub: i % 3 === 0, k: 0.25, slot: i % 2 });
+  }
+  // cassures franches : demi-espaces tournés qui taillent des méplats
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + rnd() * 0.5, tilt = 0.5 + rnd() * 0.6;
+    const d = 1.25 + rnd() * 0.25;
+    prims.push({
+      t: 'box', c: [Math.cos(a) * (d + 1.2), 1.1 + rnd() * 0.5, Math.sin(a) * (d + 1.2) * 0.9],
+      h: [1.2, 1.6, 1.6], rot: [0, -a, tilt * (i % 2 ? 1 : -1) * 0.5], sub: true, k: 0.06, slot: 1,
+    });
+  }
+  const geo = sculpt(prims, { cell: detail.high ? 0.05 : 0.08 });
+  caillouGeo = paint(geo, [new THREE.Color(0xc7b6a2), new THREE.Color(0xa9a39a)]);
+  return caillouGeo;
+}
+
+function grosCaillou(ctx, x, z, stone) {
+  const y = floorY(ctx, x, z);
+  const g = new THREE.Group();
+  const socle = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.5, 0.55, 28), stone);
+  socle.position.y = 0.275;
+  socle.receiveShadow = socle.castShadow = true;
+  const dalle = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 0.12, 48), stone);
+  dalle.position.y = 0.03;
+  dalle.receiveShadow = true;
+  const rock = new THREE.Mesh(caillouGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  rock.position.y = 0.5;
+  rock.rotation.y = 0.6;
+  rock.castShadow = rock.receiveShadow = true;
+  // plaque de bronze sur le socle, côté boulevard (ouest)
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.5), new THREE.MeshLambertMaterial({ color: 0x5b4a2e }));
+  plaque.position.set(-2.38, 0.3, 0);
+  plaque.rotation.z = -0.07;
+  g.add(dalle, socle, rock, plaque);
+  g.position.set(x, y, z);
+  g.name = 'gros-caillou';
+  ctx.scene.add(g);
+  ctx.colliders.push({ minX: x - 2.2, maxX: x + 2.2, minZ: z - 2.2, maxZ: z + 2.2, minY: y, maxY: y + 0.55 });
+  ctx.colliders.push({ minX: x - 1.5, maxX: x + 1.5, minZ: z - 1.5, maxZ: z + 1.5, minY: y + 0.55, maxY: y + 2.4 });
+}
+
 function benchGeometry() {
   const parts = [];
   const box = (w, h, d, x, y, z) => parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
@@ -1079,6 +1223,17 @@ function dressPlans(ctx, mats) {
     ctx.scene.add(m);
     return m;
   };
+  // Monuments du plateau de la Croix-Rousse
+  const cr = plans['Place de la Croix-Rousse'];
+  if (cr) {
+    const [x, z] = cr.toWorld(0, 0);
+    if (cr.has(x, z)) statueJacquard(ctx, x, z, mats.stone);
+  }
+  const gc = plans['Esplanade du Gros Caillou'];
+  if (gc) {
+    const [x, z] = gc.caillou && gc.has(...gc.caillou) ? gc.caillou : gc.toWorld(0, 0);
+    grosCaillou(ctx, x, z, mats.stone);
+  }
   addMesh(slab, mats.slab, 'places');
   addMesh(gravel, mats.gravel, 'places-stabilise');
   addMesh(lawn, mats.lawn, 'places-pelouses');

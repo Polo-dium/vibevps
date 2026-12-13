@@ -53,8 +53,12 @@ function magazine(k, mat, { u = 0.2, w = 0.03, len = 0.16, curve = 0.02, top = -
 }
 // Poignée pistolet inclinée, striée
 function grip(k, mat, dark, u = 0.06, v = -0.03) {
-  k.prof([[u, v], [u + 0.048, v], [u + 0.03, v - 0.105], [u - 0.004, v - 0.11], [u - 0.02, v - 0.1]], 0.032, mat, 0, { bevel: 0.006, segments: 3 });
-  for (let i = 0; i < 4; i++) k.box(u - 0.012 + i * 0.004, u + 0.036 - i * 0.004, v - 0.03 - i * 0.018, v - 0.026 - i * 0.018, 0.0335, dark);
+  k.prof([[u, v], [u + 0.049, v], [u + 0.045, v - 0.023], [u + 0.006, v - 0.107],
+    [u - 0.036, v - 0.095], [u - 0.033, v - 0.08], [u - 0.004, v - 0.022]], 0.032, mat, 0, { bevel: 0.005, segments: 3 });
+  for (let i = 0; i < 4; i++) {
+    const a = u - i * 0.008, b = v - 0.034 - i * 0.017;
+    k.box(a - 0.007, a + 0.029, b, b + 0.004, 0.0335, dark);
+  }
 }
 // Rail Picatinny (créneaux) de u0 à u1 à la hauteur v
 function rail(k, mat, u0, u1, v, w = 0.02) {
@@ -85,8 +89,12 @@ export function buildM16Model() {
   ears(k, dark, 0.06, 0.08, 0.084, 0.0985, 0.0085);
   aperture(k, dark, 0.07, 0.091, 0.0072, 0.0019);                     // petit œilleton (A1)
   // garde-main triangulaire nervuré
-  k.prof([[0.3, -0.04], [0.6, -0.034], [0.6, 0.028], [0.3, 0.03]], 0.05, poly, 0, { bevel: 0.01, segments: 3 });
-  for (let u = 0.32; u < 0.59; u += 0.03) k.box(u, u + 0.012, -0.038, 0.027, 0.0525, dark);
+  k.prof([[0.3, -0.037], [0.34, -0.037], [0.6, -0.026], [0.6, 0.021],
+    [0.34, 0.031], [0.3, 0.031]], 0.05, poly, 0, { bevel: 0.008, segments: 3 });
+  for (let i = 0; i < 10; i++) {
+    const u = 0.325 + i * 0.028;
+    k.box(u, u + 0.009, -0.035 + i * 0.001, 0.029 - i * 0.001, 0.051, dark);
+  }
   k.tube(0.027, 0.6, 0.612, 0, black, 0, 12); // bague avant
   // canon, tour de guidon, tenon de baïonnette, cache-flamme
   k.tube(0.0095, 0.3, 0.86, 0, dark);
@@ -101,8 +109,10 @@ export function buildM16Model() {
   triggerGuard(k, 0.092, 0.2, -0.032, black);
   // tube tampon + crosse fixe + plaque de couche
   k.tube(0.014, -0.06, 0, 0.004, dark);
-  k.prof([[0, 0.022], [0, -0.03], [-0.05, -0.036], [-0.25, -0.085], [-0.262, -0.085], [-0.262, 0.03], [-0.05, 0.03]], 0.038, poly, 0, { bevel: 0.007, segments: 3 });
-  k.box(-0.27, -0.261, -0.084, 0.029, 0.04, dark);
+  k.prof([[0, 0.019], [0, -0.022], [-0.085, -0.025], [-0.259, -0.082],
+    [-0.299, -0.087], [-0.299, 0.023], [-0.066, 0.025], [-0.04, 0.019]],
+    0.038, poly, 0, { bevel: 0.006, segments: 3 });
+  k.box(-0.31, -0.298, -0.087, 0.023, 0.04, dark);
   return k.bake();
 }
 
@@ -167,9 +177,10 @@ export function buildM4Model() {
   k.tube(0.0135, -0.2, 0, 0.006, dark, 0, 16);
   k.tube(0.0175, -0.012, 0.0, 0.006, black, 0, 12);
   // (fourreau autour du tube, jambe oblique vers le talon, fenêtre triangulaire entre les deux)
-  k.prof([[-0.085, 0.03], [-0.085, -0.02], [-0.12, -0.03], [-0.21, -0.085], [-0.225, -0.085], [-0.225, 0.03]], 0.036, tan, 0,
-    { bevel: 0.006, segments: 3, holes: [[[-0.135, -0.018], [-0.205, -0.018], [-0.205, -0.062]]] });
-  k.prof(roundedRect(-0.233, -0.084, -0.224, 0.029, 0.003), 0.038, dark, 0, { bevel: 0.003, thick: 0.01, inset: 0.005 });
+  k.prof([[-0.058, 0.023], [-0.058, -0.014], [-0.102, -0.02], [-0.139, -0.049],
+    [-0.226, -0.09], [-0.254, -0.09], [-0.254, 0.019], [-0.236, 0.027], [-0.085, 0.027]], 0.036, tan, 0,
+    { bevel: 0.004, segments: 3, holes: [[[-0.137, -0.014], [-0.229, -0.014], [-0.229, -0.065]]] });
+  k.prof(roundedRect(-0.265, -0.09, -0.253, 0.021, 0.003), 0.038, dark, 0, { bevel: 0.003, thick: 0.01, inset: 0.005 });
   k.box(-0.14, -0.1, -0.03, -0.024, 0.012, black); // levier de réglage
   return k.bake();
 }
@@ -207,8 +218,12 @@ export function buildMp5Model() {
   k.place(new THREE.TorusGeometry(0.0125, 0.003, 8, 24), black, 0, 0.072, -0.5); // anneau, face à l'œil
   k.box(0.4985, 0.5015, 0.058, 0.070, 0.003, SIGHT);                    // guidon : pointe 2 mm sous le centre
   // garde-main « tropical » : large, galbé, strié
-  k.prof([[0.31, -0.018], [0.33, -0.042], [0.47, -0.046], [0.49, -0.03], [0.49, 0.026], [0.31, 0.026]], 0.05, poly, 0, { bevel: 0.011, segments: 3 });
-  for (let u = 0.34; u < 0.47; u += 0.022) k.box(u, u + 0.007, -0.045, -0.01, 0.0515, dark);
+  k.prof([[0.31, -0.018], [0.333, -0.048], [0.362, -0.051], [0.475, -0.032],
+    [0.5, -0.016], [0.49, 0.019], [0.31, 0.026]], 0.05, poly, 0, { bevel: 0.009, segments: 3 });
+  for (let i = 0; i < 6; i++) {
+    const u = 0.348 + i * 0.022;
+    k.box(u, u + 0.007, -0.046 + i * 0.003, -0.008, 0.0515, dark);
+  }
   // canon court qui dépasse, trois tenons
   k.tube(0.0085, 0.31, 0.575, 0.004, dark);
   k.tube(0.0115, 0.545, 0.556, 0.004, black, 0, 10);
@@ -222,8 +237,10 @@ export function buildMp5Model() {
   // chargeur courbe de 30 (étroit, nervuré)
   magazine(k, PBR.gunmetal(0x202124), { u: 0.257, len: 0.2, curve: 0.062, top: -0.05, half: 0.019, w: 0.024 });
   // crosse fixe pleine (A2) : col, corps, plaque de couche
-  k.prof([[-0.012, 0.03], [-0.012, -0.024], [-0.07, -0.03], [-0.25, -0.078], [-0.268, -0.078], [-0.268, 0.034], [-0.07, 0.032]], 0.036, poly, 0, { bevel: 0.008, segments: 3 });
-  k.box(-0.277, -0.267, -0.077, 0.033, 0.038, dark);
+  k.prof([[-0.012, 0.03], [-0.012, -0.024], [-0.058, -0.023], [-0.096, -0.031],
+    [-0.224, -0.088], [-0.25, -0.089], [-0.25, 0.021], [-0.208, 0.027],
+    [-0.081, 0.017], [-0.048, 0.031]], 0.036, poly, 0, { bevel: 0.006, segments: 3 });
+  k.box(-0.262, -0.249, -0.089, 0.022, 0.038, dark);
   k.box(-0.2, -0.09, -0.01, 0.004, 0.0375, dark);                      // évidement de la crosse
   return k.bake();
 }
@@ -236,14 +253,22 @@ export function buildFamasModel() {
   const k = kit();
   const body = PBR.polymer(0x2b2d2e), dark = PBR.gunmetal(0x101113), steel = PBR.gunmetal(0x1d1e21), rubber = PBR.polymer(0x0f0f10);
   // crosse et boîtier d'un seul bloc, dessus droit, dessous qui remonte vers l'avant
-  k.prof([[-0.33, -0.085], [-0.31, -0.092], [-0.06, -0.066], [-0.02, -0.046], [0.3, -0.046], [0.4, -0.034], [0.4, 0.03], [-0.33, 0.03]],
+  k.prof([[-0.33, -0.087], [-0.302, -0.094], [-0.233, -0.087], [-0.17, -0.069],
+    [-0.074, -0.065], [-0.042, -0.049], [0.30, -0.046], [0.38, -0.021],
+    [0.393, 0.019], [0.337, 0.03], [-0.268, 0.03], [-0.33, 0.018]],
     0.05, body, 0, { bevel: 0.009, segments: 3 });
   k.prof(roundedRect(-0.345, -0.09, -0.328, 0.03, 0.006), 0.052, rubber, 0, { bevel: 0.004 }); // plaque de couche caoutchouc
   k.prof(roundedRect(-0.28, 0.02, -0.14, 0.046, 0.01), 0.04, body, 0, { bevel: 0.008, segments: 3 }); // appui-joue
   k.box(-0.13, -0.055, 0.0, 0.02, 0.0515, dark);                       // fenêtre d'éjection
   for (const u of [-0.3, -0.03, 0.2]) k.place(new THREE.CylinderGeometry(0.005, 0.005, 0.054, 8), dark, 0, -0.012, -u, 0, 0, Math.PI / 2); // goupilles
   // garde-main arrondi sous le pont
-  k.prof(roundedRect(0.16, -0.05, 0.4, 0.03, 0.014), 0.054, body, 0, { bevel: 0.012, segments: 3 });
+  k.prof([[0.162, -0.032], [0.205, -0.059], [0.341, -0.047], [0.398, -0.023],
+    [0.4, 0.011], [0.374, 0.027], [0.166, 0.03]], 0.054, body, 0, { bevel: 0.008, segments: 4 });
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const u = 0.214 + i * 0.024;
+    k.prof([[u, -0.026], [u + 0.011, -0.026], [u + 0.022, 0.009], [u + 0.011, 0.009]],
+      0.002, dark, s * 0.027, { bevel: 0 });
+  }
   // POIGNÉE DE TRANSPORT en pont : deux montants + arche bombée
   // (montants en DEUX joues : le canal de visée reste ouvert entre elles)
   k.prof([[-0.1, 0.03], [-0.06, 0.03], [-0.03, 0.084], [-0.062, 0.084]], 0.024, body, 0, { bevel: 0.003 });
@@ -281,9 +306,13 @@ export function buildKar98kModel(scoped = false) {
   const k = kit();
   const wood = PBR.wood(0x7d4a22), steel = PBR.gunmetal(0x24262a), bright = PBR.steel(0x9aa0a8), dark = PBR.gunmetal(0x111214);
   // crosse à poignée pistolet esquissée + fût long jusqu'à la grenadière
-  k.prof([[-0.33, -0.1], [-0.31, -0.105], [-0.08, -0.06], [-0.03, -0.075], [0.03, -0.06], [0.08, -0.034], [0.62, -0.03], [0.62, -0.006],
-    [0.12, -0.004], [0.02, 0.004], [-0.06, 0.004], [-0.1, -0.006], [-0.31, 0.012], [-0.33, 0.008]], 0.044, wood, 0, { bevel: 0.009, segments: 3 });
-  k.box(-0.338, -0.329, -0.1, 0.008, 0.046, steel); // plaque de couche
+  k.prof([[-0.367, -0.114], [-0.345, -0.118], [-0.121, -0.061], [-0.085, -0.058],
+    [-0.049, -0.077], [-0.014, -0.074], [0.045, -0.043], [0.094, -0.035],
+    [0.455, -0.029], [0.618, -0.023], [0.62, -0.006],
+    [0.12, -0.004], [0.022, 0.006], [-0.02, 0.001], [-0.078, -0.024],
+    [-0.111, -0.022], [-0.143, -0.005], [-0.344, 0.002], [-0.367, -0.004]],
+    0.044, wood, 0, { bevel: 0.006, segments: 4 });
+  k.box(-0.377, -0.366, -0.114, -0.004, 0.046, steel);
   k.prof(roundedRect(0.3, -0.006, 0.52, 0.02, 0.008), 0.036, wood, 0, { bevel: 0.006, segments: 3 }); // garde-main supérieur
   // grenadières (deux bagues) + embouchoir
   for (const u of [0.42, 0.6]) k.prof(roundedRect(u, -0.034, u + 0.018, 0.024, 0.005), 0.05, steel, 0, { bevel: 0.002 });
@@ -316,7 +345,10 @@ export function buildKar98kModel(scoped = false) {
     k.place(new THREE.CylinderGeometry(0.008, 0.008, 0.016, 10), black, 0.02, 0.062, -0.13, 0, 0, Math.PI / 2);
   }
   // bretelle en cuir, du fût à la crosse
-  k.prof([[0.42, -0.036], [0.425, -0.04], [-0.2, -0.085], [-0.2, -0.079]], 0.022, PBR.fabric(0x4a3220), 0);
+  // Une courbe légère détache le cuir du bois sur le profil.
+  const ruban = [[0.432, -0.026], [0.306, -0.059], [0.084, -0.09], [-0.098, -0.1], [-0.215, -0.081]];
+  k.prof([...ruban, ...ruban.slice().reverse().map(([u, v]) => [u, v - 0.005])],
+    0.022, PBR.fabric(0x4a3220), 0, { bevel: 0.001, round: 0.25 });
   return k.bake();
 }
 

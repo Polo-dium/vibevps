@@ -42,13 +42,13 @@ async function loadPlaywright() {
 // POI `to`, ou cap `yaw` (rad, 0 = nord −z, sens trigo) ; tangage `pitch`.
 // Ids : voir <out>/pois.json.
 const LIEUX = {
+  // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
   arches: { x: -229, z: -224, hauteur: 0.1, yaw: 2.56, pitch: -0.035 },
   justice: { x: -135, z: -402, hauteur: 3.6, yaw: 1.80, pitch: -0.07 },
   bonaparte: { x: -241, z: -185, hauteur: 4.8, yaw: 0.13, pitch: -0.105 },
   guillotiere: { x: 439, z: -102, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
   marche2: { x: 438.5, z: -100.064, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
   marche4: { x: 438, z: -98.128, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
-  // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
   barre: { x: -915, z: 2780, hauteur: 7, yaw: 1.68, pitch: 0.045 },
   pasteur: { x: -1001, z: 2672, hauteur: 11, yaw: 2.56, pitch: 0.10 },
   darse: { x: -1226, z: 1686, hauteur: 9, yaw: -2.13, pitch: -0.105 },
@@ -56,7 +56,7 @@ const LIEUX = {
   vert: { x: -1340, z: 2563, hauteur: 5, yaw: -1.84, pitch: 0.035 },
   bellecour: { from: 'roi', dx: -150, dz: 70, to: 'roi', pitch: 0.03 },
   saintjean: { from: 'place-saint-jean', dx: -30, dz: 0, to: 'saint-jean', pitch: 0.16 },
-  fourviere: { from: 'basilique', dx: 70, dz: 10, to: 'hotel-dieu', pitch: -0.07 },
+  fourviere: { from: 'basilique', dx: 76, dz: 10, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
   terreaux: { from: 'place-des-terreaux', dx: -45, dz: 0, to: 'opera', pitch: 0.06 },
   saintnizier: { from: 'saint-nizier', dx: 10, dz: 90, to: 'saint-nizier', pitch: 0.1 },
   pentes: { from: 'escalier-montee-de-la-grande-cote', dx: 0, dz: 0, to: 'place-des-terreaux', pitch: -0.05 },
@@ -81,6 +81,8 @@ const browser = await chromium.launch({
 const pasFixe = process.argv.includes('--pas-fixe');
 const fixe = pasFixe || process.argv.includes('--fixe');
 const pair = process.argv.includes('--compare');
+const mesurer = process.argv.includes('--reflets');
+if (mesurer) fs.mkdirSync(path.join(OUT,'avant'),{recursive:true});
 const stats = {}, before = {};
 if (pair) fs.mkdirSync(path.join(OUT, 'avant'), { recursive: true });
 for (const heure of HEURES) {
@@ -111,6 +113,15 @@ for (const heure of HEURES) {
       return 0;
     };
   });
+  if (mesurer) {
+    // Conserver les sources initiales uniquement sur le banc. Ainsi chaque
+    // paire est prise à la même pose et avec les mêmes rides et passants.
+    await page.route(/render\/reflets\.js(\?|$)/, async route=>{
+      const response=await route.fetch();
+      const body=(await response.text()).replace('delete ctx.feuxRives;', 'window.sourcesBanc=valeurs; delete ctx.feuxRives;');
+      await route.fulfill({response,body});
+    });
+  }
   const start = Date.now();
   await page.goto(`${URL}/?debug&meteo=clair`);
   await page.fill('input[placeholder="Ton pseudo"]', `Banc${Date.now() % 1e6}`);
@@ -152,17 +163,23 @@ for (const heure of HEURES) {
       const r = g.renderer;
       if (Math.hypot(g.camera.position.x - x, g.camera.position.z - z) > 10)
         throw new Error('Caméra éloignée du lieu demandé');
+      const compteurs = [];
       const capture = (off) => {
+        let reflets = 0, trianglesReflets = 0;
+        const postes = {};
         g.ctx.noBatches = off;
         r.info.autoReset = false; r.info.reset(); r.shadowMap.needsUpdate = true;
         // Coût propre aux nouveaux repères, ombres comprises, sans le trafic variable.
         const render = r.renderBufferDirect;
-        let monuments = 0, trianglesMonuments = 0, reflets = 0, trianglesReflets = 0;
-        const postes = {};
+        let monuments = 0, trianglesMonuments = 0;
         r.renderBufferDirect = function (cam, scene, geo, mat, obj) {
           const info = r.info.render;
           const c = info.calls, t = info.triangles;
           const result = render.apply(this, arguments);
+          if (obj.parent?.userData.confluence) {
+            monuments += info.calls - c;
+            trianglesMonuments += info.triangles - t;
+          }
           const poste = obj.isSkinnedMesh ? 'squelettes' : obj.isBatchedMesh ? 'lots'
             : obj.isInstancedMesh ? 'instances' : obj.isPoints ? 'points' : 'autres';
           const mesure = postes[poste] ??= { appels: 0, triangles: 0 };
@@ -172,26 +189,33 @@ for (const heure of HEURES) {
             reflets += info.calls - c;
             trianglesReflets += info.triangles - t;
           }
-          if (obj.parent?.userData.confluence) {
-            monuments += info.calls - c;
-            trianglesMonuments += info.triangles - t;
-          }
           return result;
         };
         try { g.post.render(); } finally { r.renderBufferDirect = render; }
+        compteurs.push({reflets,trianglesReflets,postes});
         const { calls, triangles: tris } = r.info.render;
         const photo = r.domElement.toDataURL('image/jpeg', 0.9).split(',')[1];
-        return { calls, tris, monuments, trianglesMonuments, reflets, trianglesReflets, postes, y, view: g.ctx.viewDistance, photo };
+        return { calls, tris, monuments, trianglesMonuments, y, view: g.ctx.viewDistance, photo };
       };
       try {
         const original = pair ? capture(true) : null;
-        return { original, current: capture(false) };
+        const current = capture(false);
+        if (original) Object.assign(original, compteurs[0]);
+        return { original, current: Object.assign(current, compteurs.at(-1)) };
       } finally {
         r.info.autoReset = true;
         g.ctx.noBatches = false;
       }
     }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES, L.hauteur]);
     const file = path.join(OUT, `${nom}-${heure}.jpg`);
+    if (mesurer) {
+      const { mesurerReflets } = await import('./mesure-reflets.mjs');
+      const mesure = await page.evaluate(mesurerReflets,nom==='bonaparte');
+      const {photo,...mesures}=mesure;
+      fs.writeFileSync(path.join(OUT,'avant',nom+'-'+heure+'.jpg'),Buffer.from(photo,'base64'));
+      Object.assign(r.current,mesures);
+      console.log(nom,mesures);
+    }
     const save = (dest, { photo, ...metrics }) => {
       fs.writeFileSync(dest, Buffer.from(photo, 'base64'));
       return metrics;

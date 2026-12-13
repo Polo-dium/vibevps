@@ -238,8 +238,10 @@ export function createUi() {
   // Écran de mort : voile rouge sombre + nom du tueur, disparaît tout seul
   const deathEl = hud.querySelector('#deathscreen');
   let deathTimer = null;
-  function deathScreen(byName) {
-    deathEl.querySelector('#death-title').textContent = `💀 Abattu par ${byName}`;
+  function deathScreen(byName, cause) {
+    deathEl.querySelector('#death-title').textContent = cause === 'curiosite'
+      ? '💀 Victime de ta curiosité — la prochaine fois : TAP RACK !'
+      : `💀 Abattu par ${byName}`;
     deathEl.classList.remove('hidden');
     deathEl.style.opacity = '1';
     clearTimeout(deathTimer);

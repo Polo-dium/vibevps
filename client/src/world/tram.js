@@ -351,7 +351,7 @@ export function buildTram(ctx, data, { onRoad = () => false } = {}) {
   if (wire.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2b2d30 }));
+    const lines = new THREE.LineSegments(g, wireMaterial(0x2b2d30));
     lines.name = 'tram-fils';
     lines.userData.noShadow = true;
     scene.add(lines);
@@ -500,4 +500,23 @@ export function buildTram(ctx, data, { onRoad = () => false } = {}) {
     }
   });
   return { ways: ways.length, lines: lines.length, rames: runs.length, poteaux: poles.length, stops: lines.reduce((n, l) => n + l.stops.length, 0) };
+}
+
+// FILS AÉRIENS (tram, caténaire) : une ligne fait toujours 1 pixel, même à
+// 2 km — vue de Fourvière, la ville était zébrée de traits noirs. Le fil
+// s'efface entre 90 et 200 m (comme en vrai : invisible au loin).
+export function wireMaterial(color) {
+  const m = new THREE.LineBasicMaterial({ color, transparent: true, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vWireD;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWireD = -mvPosition.z;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWireD;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        gl_FragColor.a *= 1.0 - smoothstep(90.0, 200.0, vWireD);
+        if (gl_FragColor.a < 0.01) discard;`);
+  };
+  m.customProgramCacheKey = () => 'fils-aeriens';
+  return m;
 }
