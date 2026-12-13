@@ -1775,3 +1775,9 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   rétro-compatible, préférer des champs optionnels aux changements de format.
 - Identité du jeu : « Lyon délirant en low-poly » — humour lyonnais (gones,
   fenottes, Guignol, quenelle), couleurs néon arcade, easter eggs bienvenus.
+
+### Parc de la Tête d’Or — ville complète
+
+- Emprise du parc via le polygone vert contenant les Grandes Serres. Remplacer les verrières après les tirages de toit. Les autres bâtiments deviennent des pavillons bas. Les anciennes cartes gardent un contour de secours pour le chemin OSM 8134041 et des points intérieurs pour les petites serres.
+- Dimensions des serres par `frameOf`, hauteur par `hScale`. Le dégradé émissif utilise les UV des vitres exclusivement. L’île alimente `extraTreeSpots` avant la végétation, le cinquième champ peut imposer un persistant.
+- Aucun appel à `playerPos` pendant la construction. Les six barques attendent le premier tick. Vérifier la vraie ville avec `tools/banc-photos.mjs --pas-fixe --serie --lieux=porte,aerien,serre,ile,lac,bellecour,leclerc,recul` et les deux paliers. Le banc sectoriel reste un contrôle complémentaire.

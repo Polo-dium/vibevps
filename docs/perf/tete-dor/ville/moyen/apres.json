@@ -1,0 +1,136 @@
+{
+  "porte-jour": {
+    "calls": 139,
+    "tris": 1044739,
+    "y": 2,
+    "view": 850,
+    "parc": 6,
+    "trianglesParc": 49229
+  },
+  "aerien-jour": {
+    "calls": 152,
+    "tris": 1237625,
+    "y": 158,
+    "view": 850,
+    "vitrage": 0.05907407407407408,
+    "parc": 4,
+    "trianglesParc": 47728
+  },
+  "serre-jour": {
+    "calls": 175,
+    "tris": 1234224,
+    "y": 4,
+    "view": 850,
+    "vitrage": 0.24830246913580248,
+    "parc": 3,
+    "trianglesParc": 46504
+  },
+  "ile-jour": {
+    "calls": 153,
+    "tris": 1140072,
+    "y": 6,
+    "view": 850,
+    "parc": 4,
+    "trianglesParc": 29109
+  },
+  "lac-jour": {
+    "calls": 108,
+    "tris": 902148,
+    "y": 358,
+    "view": 850,
+    "parc": 2,
+    "trianglesParc": 5221
+  },
+  "bellecour-jour": {
+    "calls": 359,
+    "tris": 1623497,
+    "y": 0.05,
+    "view": 850,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "leclerc-jour": {
+    "calls": 150,
+    "tris": 1168786,
+    "y": 2,
+    "view": 850,
+    "parc": 6,
+    "trianglesParc": 49229
+  },
+  "recul-jour": {
+    "calls": 136,
+    "tris": 1023750,
+    "y": 29,
+    "view": 850,
+    "vitrage": 0.012600308641975309,
+    "parc": 3,
+    "trianglesParc": 46504
+  },
+  "porte-nuit": {
+    "calls": 100,
+    "tris": 857954,
+    "y": 2,
+    "view": 850,
+    "parc": 5,
+    "trianglesParc": 39169
+  },
+  "aerien-nuit": {
+    "calls": 116,
+    "tris": 886354,
+    "y": 158,
+    "view": 850,
+    "vitrage": 0.05907407407407408,
+    "parc": 2,
+    "trianglesParc": 23888
+  },
+  "serre-nuit": {
+    "calls": 110,
+    "tris": 878869,
+    "y": 4,
+    "view": 850,
+    "vitrage": 0.24830246913580248,
+    "parc": 2,
+    "trianglesParc": 23888
+  },
+  "ile-nuit": {
+    "calls": 94,
+    "tris": 848776,
+    "y": 6,
+    "view": 850,
+    "parc": 4,
+    "trianglesParc": 29109
+  },
+  "lac-nuit": {
+    "calls": 80,
+    "tris": 650837,
+    "y": 358,
+    "view": 850,
+    "parc": 2,
+    "trianglesParc": 5221
+  },
+  "bellecour-nuit": {
+    "calls": 340,
+    "tris": 1200548,
+    "y": 0.05,
+    "view": 850,
+    "parc": 0,
+    "trianglesParc": 0
+  },
+  "leclerc-nuit": {
+    "calls": 95,
+    "tris": 724364,
+    "y": 2,
+    "view": 850,
+    "parc": 5,
+    "trianglesParc": 39169
+  },
+  "recul-nuit": {
+    "calls": 93,
+    "tris": 798176,
+    "y": 29,
+    "view": 850,
+    "vitrage": 0.012600308641975309,
+    "parc": 2,
+    "trianglesParc": 23888
+  }
+}

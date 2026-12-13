@@ -10,6 +10,8 @@
 //      [--out=banc] [--palier=eleve|moyen|bas] [--heures=jour,nuit]
 //      [--lieux=bellecour,saintjean] [--size=1280x720] [--compare] [--frames=40]`
 //
+// --serie : en pas fixe, réutilise la même ville et les mêmes tirages pour
+// les heures jour, nuit, gris. Le changement de météo est local au banc.
 // --fixe : neutraliser les ajustements automatiques de portée et de résolution.
 // --pas-fixe : inclut --fixe, graine commune et étapes de 50 ms sous Vite.
 // --compare : portée fixe et deux rendus de la même pose. Le rendu sans
@@ -42,6 +44,13 @@ async function loadPlaywright() {
 // POI `to`, ou cap `yaw` (rad, 0 = nord −z, sens trigo) ; tangage `pitch`.
 // Ids : voir <out>/pois.json.
 const LIEUX = {
+  aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
+  leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },
+  porte: { x: 1045, z: -2156, hauteur: 2, yaw: -1.67, pitch: 0.06 },
+  serre: { x: 1735, z: -1728, hauteur: 4, yaw: -2.25, pitch: 0.08 },
+  recul: { x: 1612, z: -1818, hauteur: 29, yaw: -2.214, pitch: -0.1 },
+  ile: { x: 1301, z: -2482, hauteur: 6, yaw: -1.7, pitch: -0.011 },
+  lac: { x: 1410, z: -2150, hauteur: 358, yaw: -0.2, pitch: -0.74 },
   // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
   arches: { x: -229, z: -224, hauteur: 0.1, yaw: 2.56, pitch: -0.035 },
   justice: { x: -135, z: -402, hauteur: 3.6, yaw: 1.80, pitch: -0.07 },
@@ -85,12 +94,22 @@ const mesurer = process.argv.includes('--reflets');
 if (mesurer) fs.mkdirSync(path.join(OUT,'avant'),{recursive:true});
 const stats = {}, before = {};
 if (pair) fs.mkdirSync(path.join(OUT, 'avant'), { recursive: true });
-for (const heure of HEURES) {
+const serie = process.argv.includes('--serie');
+if (serie && !pasFixe) throw Error('Série réservée au pas fixe');
+for (const depart of serie ? [HEURES[0]] : HEURES) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   const errs = [];
+  if (serie) await page.route(/world\/weather\.js(\?|$)/, async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const body = source.replace('if (FORCED) return FORCED;', 'if (window.meteoBanc) return window.meteoBanc; if (FORCED) return FORCED;');
+    if (source === body) throw Error('Météo du banc indisponible');
+    await route.fulfill({response,body});
+  });
+  page.on('crash', () => { throw Error('Arrêt du moteur de rendu'); });
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) errs.push(m.text()); });
-  const base = Math.floor(Date.now() / CYCLE) * CYCLE + (HEURE[heure] ?? 0.3) * CYCLE;
+  const base = Math.floor(Date.now() / CYCLE) * CYCLE + (HEURE[depart] ?? 0.3) * CYCLE;
   // Fixer le soleil sans remplacer requestAnimationFrame (caméra figée sous certaines versions de Playwright).
   await page.addInitScript((t) => { Date.now = () => t; }, base);
   await page.addInitScript(([p]) => {
@@ -123,17 +142,22 @@ for (const heure of HEURES) {
     });
   }
   const start = Date.now();
-  await page.goto(`${URL}/?debug&meteo=clair`);
+  await page.goto(`${URL}/?debug&meteo=${depart === "gris" ? "gris" : "clair"}`);
   await page.fill('input[placeholder="Ton pseudo"]', `Banc${Date.now() % 1e6}`);
   await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
   await page.waitForFunction(() => window.__game?.ctx?.pois?.length > 5 && window.__game.ctx.worldBound, null, { timeout: 600000 });
-  console.log(heure, 'monde prêt en', Date.now() - start, 'ms');
+  console.log(depart, 'monde prêt en', Date.now() - start, 'ms');
   if (pair || fixe) await page.evaluate(() => { window.__game.state.tournage = true; });
   if (pasFixe) await page.waitForFunction(() => !!window.bancStep, null, { timeout: 120000 });
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(serie ? 500 : 8000);
   if (pair && !(await page.evaluate(() => window.__game.ctx.scene.children.some(o => o.isBatchedMesh)))) throw new Error('Regroupement indisponible');
   const pois = await page.evaluate(() => window.__game.ctx.pois.map((p) => ({ id: p.id, nom: p.nom, x: p.x, z: p.z })));
   fs.writeFileSync(path.join(OUT, 'pois.json'), JSON.stringify(pois, null, 1));
+  for (const heure of serie ? HEURES : [depart]) {
+    if (serie) await page.evaluate(([t, meteo]) => {
+      Date.now = () => t;
+      window.meteoBanc = meteo;
+    }, [base + ((HEURE[heure] ?? 0.3) - (HEURE[depart] ?? 0.3)) * CYCLE, heure === 'gris' ? 'gris' : 'clair']);
   for (const nom of choisis) {
     if (nom.startsWith('marche') && heure !== 'nuit') continue;
     const L = LIEUX[nom];
@@ -142,7 +166,7 @@ for (const heure of HEURES) {
     if ((L.from && !from) || (L.to && !to)) { console.log(`· ${nom} : POI introuvable (voir ${OUT}/pois.json)`); continue; }
     const x = L.x ?? (from.x + L.dx), z = L.z ?? (from.z + L.dz);
     const yaw = to ? Math.atan2(-(to.x - x), -(to.z - z)) : L.yaw ?? 0;
-    const r = await page.evaluate(async ([x, z, yaw, pitch, pair, frames, hauteur]) => {
+    const r = await page.evaluate(async ([x, z, yaw, pitch, pair, frames, hauteur, serie]) => {
       const g = window.__game;
       const y = hauteur ?? ((g.ctx.terrainHeight?.(x, z) ?? 0) + 0.05);
       g.controls.setRideFollow(hauteur == null ? null : () => ({ x, y, z }));
@@ -154,9 +178,9 @@ for (const heure of HEURES) {
         const render = g.post.render;
         try {
           g.post.render = () => {};
-          for (let i = 1; i < frames; i++) window.bancStep();
+          for (let i = 1; i < frames + (serie ? 1 : 0); i++) window.bancStep();
         } finally { g.post.render = render; }
-        window.bancStep();
+        if (!serie) window.bancStep();
       } else await new Promise((ok) => { let n = 0; const f = () => (++n > frames ? ok() : requestAnimationFrame(f)); f(); });
       // une image complète comptée (passe d'ombre + composeur), puis l'info
       // de three rendue à son fonctionnement normal
@@ -171,11 +195,15 @@ for (const heure of HEURES) {
         r.info.autoReset = false; r.info.reset(); r.shadowMap.needsUpdate = true;
         // Coût propre aux nouveaux repères, ombres comprises, sans le trafic variable.
         const render = r.renderBufferDirect;
-        let monuments = 0, trianglesMonuments = 0;
+        let monuments = 0, trianglesMonuments = 0, parc = 0, trianglesParc = 0;
         r.renderBufferDirect = function (cam, scene, geo, mat, obj) {
           const info = r.info.render;
           const c = info.calls, t = info.triangles;
           const result = render.apply(this, arguments);
+          if (obj.parent?.userData.teteDor || obj.userData.teteDor) {
+            parc += info.calls - c;
+            trianglesParc += info.triangles - t;
+          }
           if (obj.parent?.userData.confluence) {
             monuments += info.calls - c;
             trianglesMonuments += info.triangles - t;
@@ -195,7 +223,7 @@ for (const heure of HEURES) {
         compteurs.push({reflets,trianglesReflets,postes});
         const { calls, triangles: tris } = r.info.render;
         const photo = r.domElement.toDataURL('image/jpeg', 0.9).split(',')[1];
-        return { calls, tris, monuments, trianglesMonuments, y, view: g.ctx.viewDistance, photo };
+        return { calls, tris, monuments, trianglesMonuments, parc, trianglesParc, y, view: g.ctx.viewDistance, photo };
       };
       try {
         const original = pair ? capture(true) : null;
@@ -206,7 +234,11 @@ for (const heure of HEURES) {
         r.info.autoReset = true;
         g.ctx.noBatches = false;
       }
-    }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES, L.hauteur]);
+    }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES, L.hauteur, serie]);
+    if (['serre','aerien','recul'].includes(nom)) {
+      const { compterVitrage } = await import('./vitrage-parc.mjs');
+      r.current.vitrage = await page.evaluate(compterVitrage);
+    }
     const file = path.join(OUT, `${nom}-${heure}.jpg`);
     if (mesurer) {
       const { mesurerReflets } = await import('./mesure-reflets.mjs');
@@ -227,6 +259,7 @@ for (const heure of HEURES) {
     console.log(`✔ ${file}  ${prefix}${metrics.calls} draw calls, ${(metrics.tris / 1e6).toFixed(2)} M triangles`);
     if (pair) fs.writeFileSync(path.join(OUT, 'avant', 'stats.json'), JSON.stringify(before, null, 1));
     fs.writeFileSync(path.join(OUT, 'stats.json'), JSON.stringify(stats, null, 1));
+  }
   }
   if (errs.length) { console.error('Erreurs :', errs.slice(0, 8).join('\n')); process.exitCode = 1; }
   await page.close();

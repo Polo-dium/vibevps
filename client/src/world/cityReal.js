@@ -35,6 +35,7 @@ import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './s
 import { buildGreens } from './greens.js';
 import { MURS, buildMursPeints } from './mursPeints.js';
 import { marquerConfluence, batirConfluence } from './confluence.js';
+import { marquerSerres, batirParc } from './teteDor.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildEsplanade } from './esplanade.js';
@@ -430,7 +431,7 @@ function riversFromPolys(polys, bound) {
 // c'est de l'eau » (lit du terrain, exclusion des bâtiments/arbres, PNJ) —
 // contrairement au tracé centerline cx(z), il gère les bras est-ouest du
 // fleuve (quai Saint-Vincent) que le balayage nord-sud représente mal.
-function buildWaterMask(polys, bound, res = 4) {
+export function buildWaterMask(polys, bound, res = 4) {
   if (!Array.isArray(polys) || !polys.length) return null;
   const n = Math.ceil((2 * bound) / res);
   const grid = new Uint8Array(n * n);
@@ -638,7 +639,7 @@ function buildQuayEdges(ctx, mask) {
 
 // Rend l'eau DIRECTEMENT depuis les polygones OSM (forme exacte, virages et
 // bras est-ouest compris) — plus aucune approximation par ruban.
-function buildWaterSurfaces(ctx, polys) {
+export function buildWaterSurfaces(ctx, polys) {
   // Dédoublonnage : natural=water et riverbank décrivent souvent le même plan
   const seen = new Set(), uniq = [];
   for (const p of polys) {
@@ -1101,6 +1102,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   const confluence = full ? marquerConfluence(data) : null;
+  const serres = full ? marquerSerres(data) : null;
   // marquises de gare cartographiées comme des immeubles (rail.js)
   if (full) ctx.railCanopies = markRailCanopies(data);
   buildOsmBuildings(ctx, data, rand, full);
@@ -1128,6 +1130,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.onTram = tramT && railT ? (x, z) => tramT(x, z) || railT(x, z) : tramT ?? railT;
   }
   if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
+  if (full) batirParc(ctx, data, serres, WATER_Y);
   buildGreenery(ctx, data, rand, full);
   if (full) {
     batirConfluence(ctx, data, confluence, WATER_Y);
@@ -1332,7 +1335,7 @@ function buildUrbanField(data, bound) {
 
 // Terrain continu de la ville complète : un seul maillage déplacé par la
 // fonction de hauteur (collines, lits des fleuves), coloré par altitude.
-function buildTerrainMesh(ctx, bound, data) {
+export function buildTerrainMesh(ctx, bound, data) {
   const size = bound * 2 + 240;
   // Maille < 11 m sur le Grand Lyon : assez fine pour qu'aucun triangle de
   // colline ne puisse ponter les 24–60 m d'un fleuve étroit comme la Saône.
@@ -2171,7 +2174,7 @@ export function makeRoadTest(roads, margin = 0) {
   };
 }
 
-function buildOsmBuildings(ctx, data, rand, full = false) {
+export function buildOsmBuildings(ctx, data, rand, full = false) {
   const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
@@ -2366,7 +2369,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     }
     // Monument bâti à part (world/monuments.js) : sauté APRÈS les rand() de
     // teinte, la séquence des immeubles suivants reste identique
-    if (b.monument && !b.confluence) continue;
+    if (b.monument && !b.confluence && !b.serre) continue;
     // Lames absurdes : murs, auvents ou abris tagués « building » dans OSM —
     // moins de 1,6 m de large (3 m réels), ou moins de 3 m posés sur une
     // rue. Ils sortaient en tours aveugles d'un mètre plantées sur la
@@ -2382,13 +2385,14 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     const px = prop ? cx + (rand() - 0.5) * (maxX - minX) * 0.4 : 0;
     const pz = prop ? cz + (rand() - 0.5) * (maxZ - minZ) * 0.4 : 0;
     const red = prop && rand() < 0.35;
-    if (b.confluence) {
+    if (b.confluence || b.serre || b.verriere) {
       // Même exclusion pour les arbres avant le tirage de leur taille.
       (ctx.emprisesConfluence ??= []).push({ minX, maxX, minZ, maxZ });
       continue;
     }
     // Moderne : teintes choisies par hachage (aucun rand() consommé)
-    const modern = !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
+    if (b.parc) { h = Math.min(h, 4.8 * RH); wallColor.set(0xeadcc1); }
+    const modern = !b.parc && !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
     if (modern) {
       ctx.modernCount++;
       const hm = hash2(bi * 19 + 7);
@@ -2424,7 +2428,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
       // façades étaient des murs aveugles — OSM les découpe en bandes minces
       // dont l'emprise passait sous les 20 m² ; un mur long garde ses fenêtres)
-      const small = (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
+      const small = b.parc || (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
       // Contour DÉTAILLÉ (Palais Saint-Pierre : 163 sommets, un par pilastre
       // ou ressaut, 11/12/2026) : ses tronçons courts étaient tous aveugles —
       // une façade de 100 m sans une fenêtre. Ils prennent maintenant une
@@ -2529,7 +2533,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
+    const roofKind = (b.parc || modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
     // Toit-terrasse : gravier ou membrane GRIS (il reprenait la teinte des
     // tuiles : grands aplats rouges sur la Part-Dieu, les gares, les écoles).
@@ -2643,7 +2647,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     }
 
     // Superstructures : cheminées / édicules d'ascenseur sur les grands toits
-    if (prop) {
+    if (prop && !b.parc) {
       const s = Math.min(3.2, 1.1 + foot / 500);
       // emprise en L ou en U : le point tiré peut tomber HORS du toit — la
       // cage d'escalier flottait au-dessus de la rue (Part-Dieu, 11/12/2026)
@@ -2916,7 +2920,7 @@ function wetable(mat, gutter, key) {
   return mat;
 }
 
-function buildOsmRoads(ctx, data, full = false) {
+export function buildOsmRoads(ctx, data, full = false) {
   const pos = [];        // chaussée
   const walk = [];       // trottoirs (rubans élargis clairs, sous la chaussée)
   const zebra = [];      // passages piétons (quads rayés)
@@ -3414,7 +3418,7 @@ function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0, shape = null) {
 
 // Verdure : parcs, alignements le long des quais et de Bellecour. Tout le
 // feuillage en un seul InstancedMesh, les troncs en un autre → 2 draw calls.
-function buildGreenery(ctx, data, rand, full = false) {
+export function buildGreenery(ctx, data, rand, full = false) {
   const K = MAP.k, KH = MAP.kh;
   const spots = [];
   const reserved = reservedRects();
@@ -3629,6 +3633,7 @@ function buildGreenery(ctx, data, rand, full = false) {
   // imposteurs presque transparents). Choix par hachage de la position (la
   // séquence rand() ne bouge pas) : ~45 % des arbres plantés sur les pentes.
   const isEver = (t, i) => {
+    if (t[4] === true) return true; // persistants explicitement plantés sur l’île
     if (i < nBase || !(t[3] > 4 * KH)) return false;
     const hh = Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453;
     return hh - Math.floor(hh) < 0.45;
