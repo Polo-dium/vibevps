@@ -1056,6 +1056,30 @@ npm start          # serveur de prod (sert client/dist)
     `ZOMBIE_START_WAVE=N` (vague de départ) et `ZOMBIE_GOD=1` (humains
     immortels) dans l'environnement du serveur — jamais en prod.
     Mesuré (Moyen, 12 corps, vague 10) : ~190 draw calls, ~0,31 M triangles.
+    HORDE (13/12/2026, « augmenter le nombre de zombies en même temps ») :
+    réserve de 20 + 5 corps par joueur, 40 au plus (`ZBODIES_MAX`) ; quota
+    de vague + 2 par vague au-delà de la 4e, cadence d'apparition ÷ √joueurs
+    (280 ms au plus vite). `arena.states(far)` : un corps couché sous le sol
+    n'est renvoyé qu'au tour lent de ws.js (2 s). Client `world/horde.js` :
+    seuls les `hordeBudget()` zombies les plus proches de la caméra (Élevé
+    14, Moyen 8, Bas 4 ; le boss toujours ; classement 4×/s, marge de 3 m)
+    gardent leur corps complet ; les autres → `remotes.setCrowd(id, true)`
+    (modèle masqué via `group.userData.crowd` lu par `cullAvatars`, plus
+    d'animation ni de ragdoll) et sont dessinés par UNE FOULE INSTANCIÉE :
+    3 InstancedMesh (3 silhouettes `buildHumanCoarse` de human.js, ~1 300
+    triangles contre ~7 000), démarche calculée dans le vertex shader à
+    partir de `skinIndex` (rotations autour de x aux pivots du squelette :
+    hanches, épaules, coudes, tronc), attribut `aAnim` (phase, amplitude,
+    éclair de touche, course). Le groupe reste : position, accessoires du
+    type, cibles de tir (pose figée), ombre de contact. Chute à la renverse
+    sans ragdoll. Mesuré (Moyen, 25 zombies) : `remotes.update` 3,6 → 0,9
+    ms ; tous en foule : 0,1 ms ; Bas : ~58 draw calls pour toute la scène.
+    `globalThis.__hordeBudget` impose le budget (banc). VOLUMES DE TIR DES
+    AVATARS (avatars.js) : boîte et sphère FIXES prises au repos à la
+    construction, élargies de 0,5 m — three.js les calculait au premier tir
+    dans la pose du moment (souvent pendant un ragdoll) et ne les refaisait
+    jamais : la moitié des zombies recyclés (et des bots) laissaient passer
+    les balles (banc : 13 / 25 touchables → 25 / 25).
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state } from '../state.js';
 import { makeGlowSprite } from './utils.js';
 import { WEAPONS } from '../player/weapon.js';
+import { createHorde, hordeBudget } from './horde.js';
 import { ARENA, ZDOORS, ZPLANKS, ZBAR, ZBOX } from '../../../shared/arena-layout.js';
 
 // MODE ZOMBIES DE L'ARÈNE — côté client. Le serveur (server/src/arena.js)
@@ -345,7 +346,7 @@ export function createZombies(ctx, { net, ui, controls, match, weapon, audio, re
       if (seen.has(id)) continue;
       k.prop?.removeFromParent();
       remotes?.setSize(id, null);
-      if (k.code === 9) remotes?.getHuman(id)?.setRim?.(0xff3322, 0.8); // liseré d'adversaire ordinaire
+      if (k.code === 9) remotes?.getHuman(id)?.setRim?.(null); // les zombies n'ont pas de liseré
       kinds.delete(id);
     }
   }
@@ -431,8 +432,12 @@ export function createZombies(ctx, { net, ui, controls, match, weapon, audio, re
     }
   });
 
-  ctx.updatables.push(() => {
+  // foule instanciée au-delà du budget de corps complets (world/horde.js)
+  const horde = remotes && ctx.camera ? createHorde(ctx, { remotes, camera: ctx.camera, budget: hordeBudget }) : null;
+  ctx.horde = horde;
+  ctx.updatables.push((dt) => {
     const t = performance.now() / 1000;
+    horde?.update(on(), dt);
     syncKinds(t);
     tickAcids(performance.now());
     syncBoss();

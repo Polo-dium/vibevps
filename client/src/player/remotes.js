@@ -100,6 +100,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.team >= 0) av.setBand(TEAM_COLORS[r.team].getHex());
     av.setRim?.(r.team === 0 ? RIM_FOE : null, RIM_K);
     if (r.zombie) av.setZombie?.(true);
+    if (r.crowd) { r.crowd = false; setCrowd(id, true); } // reste dans la horde
     r.glow = -1; // lueur (nuit, équipe) à reposer sur les nouveaux matériaux
   }
 
@@ -188,7 +189,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     let dx = Math.sin(r.deadRy), dz = Math.cos(r.deadRy); // à défaut : à la renverse
     if (from) { dx = g.position.x - from.x; dz = g.position.z - from.z; }
     const l = Math.hypot(dx, dz) || 1;
-    r.rag = Boolean(r.human.ragdollStart?.(dx / l, dz / l));
+    r.rag = !r.crowd && Boolean(r.human.ragdollStart?.(dx / l, dz / l));
     r.ragLast = t;
     const cy = r.human.chestY?.() ?? g.position.y + 1.3;
     gore?.burst(g.position.x, cy, g.position.z, dx / l, dz / l, 26);
@@ -511,6 +512,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
           }
         }
       }
+      r.speed = speed;
+      if (r.crowd) continue; // dessiné par la horde instanciée (world/horde.js) : pas d'animation
       r.animTime += frameDt * (3 + Math.min(speed, 12) * 0.9);
       r.human.group.userData.baseY = g.position.y;
       if (r.human.isAvatar) {
@@ -532,6 +535,21 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     }
   }
 
+  // HORDE (world/horde.js) : le modèle du zombie est masqué et n'est plus
+  // animé, la foule instanciée le dessine à sa place. Le groupe reste
+  // (position, accessoires, cibles de tir, ombre de contact).
+  function setCrowd(id, on) {
+    const r = remotes.get(id);
+    if (!r || Boolean(r.crowd) === Boolean(on)) return;
+    r.crowd = Boolean(on);
+    r.human.group.userData.crowd = r.crowd; // cullAvatars masque le modèle
+    if (!r.human.isAvatar) r.human.mesh.visible = !r.crowd;
+  }
+  function zombies() {
+    const out = [];
+    for (const [id, r] of remotes) if (r.zombie) out.push({ id, r });
+    return out;
+  }
   function count() { return remotes.size; }
   function getPos(id) { return remotes.get(id)?.human.group.position ?? null; }
   function getGroup(id) { return remotes.get(id)?.human.group ?? null; } // (killcam)
@@ -567,7 +585,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, fall, ids, keepDown };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown };
 }
 
 const ONE3 = [1, 1, 1];

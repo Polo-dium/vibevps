@@ -61,6 +61,11 @@ function run() {
   }
   console.log('vague max', seen.maxWave, 'types', [...seen.kinds].sort().join(','), 'aevt', JSON.stringify(seen.aevt), 'boom', JSON.stringify(seen.boom), 'pv boss', seen.bossHp, 'coups reçus', seen.hpHits);
   assert.ok(seen.maxWave >= 10, 'les vagues doivent monter');
+  // réserve de 25 corps en solo ; les corps couchés sous le sol ne partent
+  // qu'au tour lent (toutes les 2 s)
+  const rows = arena.states(true), fast = arena.states(false);
+  assert.equal(rows.length, 25, 'réserve de corps en solo');
+  assert.ok(fast.every((r) => r[2] > -50), 'tour rapide : seulement les zombies debout');
   for (const c of [1, 2, 3, 4, 9]) assert.ok(seen.kinds.has(c), `type ${c} jamais vu`);
   assert.ok(seen.aevt.zboss >= 2 && seen.aevt.zbossdown >= 2, 'le boss doit apparaître et tomber (vagues 5 et 10)');
   assert.ok((seen.boom.a ?? 0) > 0, 'le cracheur doit cracher');

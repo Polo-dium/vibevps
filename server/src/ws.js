@@ -638,7 +638,7 @@ export function setupWs(httpServer) {
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
       arena.tick(Date.now());
-      for (const r of arena.states()) { states.push(r); fresh.push(true); }
+      for (const r of arena.states(farTurn)) { states.push(r); fresh.push(true); }
     } catch (err) {
       console.error('Arène :', err);
     }

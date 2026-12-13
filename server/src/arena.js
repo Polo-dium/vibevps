@@ -22,7 +22,9 @@ export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gu
 const ROTATION = MODES.filter((m) => m !== 'zombie');
 // Zombies vivants en même temps au plus (corps recyclés) : 12 seul, +3 par
 // joueur — il en faut assez pour que ça déborde, pas trop pour les tablettes
-const ZBODIES_MAX = 18;
+// Réserve de corps zombies : 20 + 5 par joueur, 40 au plus (au-delà d'un
+// budget par palier, le client les dessine en foule instanciée : horde.js)
+const ZBODIES_MAX = 40;
 // Bancs d'essai (variables d'environnement, jamais en prod) : vague de départ
 // et joueurs immortels.
 const ZOMBIE_GOD = process.env.ZOMBIE_GOD === '1';
@@ -370,7 +372,7 @@ export function createArena({ players, broadcast, q }) {
     const total = round?.mode === 'gunfight' ? 4 : cfg.bots + 1;
     // zombies : une réserve fixe de corps recyclés (vivants en même temps),
     // qui ne dépend pas du nombre de joueurs
-    const want = !round ? 0 : zmode ? Math.min(ZBODIES_MAX, 9 + 3 * humans().length) : Math.max(0, Math.min(10, total - humans().length));
+    const want = !round ? 0 : zmode ? Math.min(ZBODIES_MAX, 20 + 5 * humans().length) : Math.max(0, Math.min(10, total - humans().length));
     while (bots.size > want) {
       const b = [...bots.values()].sort((a, c) => a.k - c.k)[0];
       dropFlagOf(b.id, now);
@@ -691,7 +693,7 @@ export function createArena({ players, broadcast, q }) {
     zw.n++;
     round.sc[0] = zw.n;
     const hn = Math.max(1, humans().length);
-    zw.toSpawn = 4 + zw.n * 3 + (hn - 1) * (2 + zw.n);
+    zw.toSpawn = 4 + zw.n * 3 + Math.max(0, zw.n - 4) * 2 + (hn - 1) * (2 + zw.n); // la horde gonfle après la vague 4
     zw.hp = Math.min(1100, 70 + (zw.n - 1) * 40 + Math.max(0, zw.n - 8) * 40);
     zw.spawnAt = now + 1500;
     // BOSS toutes les 5 vagues : il arrive 4 s après le début, la horde est
@@ -762,7 +764,7 @@ export function createArena({ players, broadcast, q }) {
       if (b) {
         zSpawn(b, now);
         zw.toSpawn--;
-        zw.spawnAt = now + Math.max(450, 2000 - zw.n * 110);
+        zw.spawnAt = now + Math.max(280, 2000 - zw.n * 120) / Math.sqrt(Math.max(1, humans().length));
       }
     }
     if (zw.toSpawn <= 0 && alive === 0 && !zw.boss && round.st === 'play') {
@@ -2046,11 +2048,13 @@ export function createArena({ players, broadcast, q }) {
     },
 
     // États des bots à joindre au message `states`
-    states() {
+    // far = tour lent (toutes les 2 s) : les corps en réserve sous le sol
+    // ne sont renvoyés qu'à ce moment-là (la horde en compte jusqu'à 40)
+    states(far = true) {
       const out = [];
       for (const b of bots.values()) {
-        if (!b.moved && b.alive && !b.dirtyOnce) { /* immobile : on envoie quand même le cap */ }
         b.moved = false;
+        if (!b.alive) { if (b.sentDead && !far) continue; b.sentDead = true; } else b.sentDead = false;
         out.push([
           b.id, Math.round((b.x + OX) * 100) / 100, b.alive ? Math.round((b.y ?? 0) * 100) / 100 : -60, Math.round(b.z * 100) / 100,
           Math.round(b.ry * 1000) / 1000, 0, 0, 0, 0, 0, 0, 0, b.wpn ?? 0, 0,

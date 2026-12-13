@@ -91,7 +91,7 @@ export function cullAvatars(camera, maxDist = 130, radius = 1.6) {
     if (!m.parent) { list.splice(i, 1); continue; }
     const e = m.matrixWorld.elements;
     const dx = e[12] - cp.x, dy = e[13] - cp.y, dz = e[14] - cp.z;
-    let on = dx * dx + dy * dy + dz * dz < max2;
+    let on = dx * dx + dy * dy + dz * dz < max2 && !m.parent.userData.crowd; // (horde instanciée)
     if (on) {
       _sp.center.set(e[12], e[13] + 0.95, e[14]);
       _sp.radius = radius;
@@ -215,6 +215,20 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   let cur = rest, talking = false;
   // décale chaque instance dans ses boucles (pas de foule synchronisée)
   mixer.setTime(Math.random() * 5);
+  // VOLUMES DE TIR FIXES, pris debout au repos et élargis de 0,5 m (bras
+  // tendus, course, accroupi). three.js les calculait au PREMIER tir reçu,
+  // dans la pose du moment, puis ne les refaisait jamais : un corps visé
+  // pour la première fois pendant sa chute (ragdoll : squelette décalé du
+  // groupe) gardait une boîte à côté de lui, et les balles le traversaient
+  // ensuite à chaque vie — la moitié des zombies recyclés de l'arène.
+  group.updateMatrixWorld(true);
+  for (const m of meshes) {
+    if (!m.isSkinnedMesh) continue;
+    m.computeBoundingBox();
+    const k = 0.5 / Math.max(1e-6, m.matrixWorld.getMaxScaleOnAxis());
+    m.boundingBox.expandByScalar(k);
+    m.boundingSphere = m.boundingBox.getBoundingSphere(new THREE.Sphere());
+  }
   const to = (a, fade = 0.35) => {
     if (!a || a === cur) return;
     a.reset().play();

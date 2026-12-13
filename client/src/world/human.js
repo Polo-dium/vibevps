@@ -27,11 +27,14 @@ function cached(key, build) {
   if (!cache.has(key)) cache.set(key, build());
   return cache.get(key);
 }
-const cellSize = () => (detail.high ? 0.023 : 0.038);
+// Grille grossière (foule de zombies lointains, world/horde.js) : posée le
+// temps de `buildHumanCoarse`, elle entre dans les clés du cache
+let coarse = false;
+const cellSize = () => (coarse ? 0.075 : detail.high ? 0.023 : 0.038);
 // La TÊTE a sa propre grille, bien plus fine (petit volume : quelques
 // milliers de triangles, partagés par tous les humains du même modèle) :
 // nez, arcades, mâchoire et oreilles se lisent enfin hors palier Élevé
-const headCell = () => (detail.high ? 0.0135 : 0.017);
+const headCell = () => (coarse ? 0.045 : detail.high ? 0.0135 : 0.017);
 // Pièce de la tête : tout ce qui est au-dessus du cou
 const isHeadPrim = (q) => (q.t === 'cone' ? Math.min(q.a[1], q.b[1]) : q.c?.[1] ?? 0) >= 1.55;
 
@@ -265,7 +268,7 @@ const bodyGeo = (look, v) => cached(`corps|${look}|${v.fem}|${v.veste}|${v.jupe}
     ...prims.filter(isHeadPrim),
   ];
   const headGeo = sculpt(head, { cell: headCell() });
-  return withDetails(sculpt(torso, { cell: cellSize() }), [{ geometry: headGeo }, ...faceDetails()]);
+  return withDetails(sculpt(torso, { cell: cellSize() }), [{ geometry: headGeo }, ...(coarse ? [] : faceDetails())]);
 });
 
 // Vestes et jupes (teintes de la garde-robe lyonnaise)
@@ -421,4 +424,11 @@ export function buildHuman({ shirt = 0x6b7a8f, pants = 0x39404e, skin = 0xe8c39e
     foreL, foreR, // pivots des coudes
     legL, legR, kneeL, kneeR, // hanches ; genoux (variante assise seulement)
   };
+}
+
+// Humain allégé (~1/5 des triangles, sans détails du visage) : seule sa
+// géométrie sert, à la foule instanciée de la horde (world/horde.js)
+export function buildHumanCoarse(opts) {
+  coarse = true;
+  try { return buildHuman(opts); } finally { coarse = false; }
 }
