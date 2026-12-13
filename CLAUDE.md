@@ -376,6 +376,20 @@ npm start          # serveur de prod (sert client/dist)
     Phares : trafic roulant oui, voitures garées (parked.js et berlines du
     trafic, maillages `|p`) non.
     Banc : rendre les 5 modèles dans une page vide du serveur Vite.
+    COQUE LISSÉE (13/12/2026, demande de Polo : silhouettes modernes comme
+    les modèles Quaternius CC0) : la caisse n'est plus un profil extrudé mais
+    un LOFT de sections (`lowerShell` / `shellRing`) — bas de caisse rentré,
+    flanc bombé jusqu'à l'épaule, dessus galbé hors habitacle, coins arrondis
+    en plan (`PLAN_R`) et en élévation, passages de roue en arcs dans le bas
+    des sections (+ caisson sombre), joints de portière = bandes de la peau.
+    Bocal lofté rentré vers le haut (`greenhouseShell` : vitres, arêtes et
+    pavillon peints, montants B/C). Optiques qui tournent dans le coin
+    (`slab` : boîte en finesse 0, panneau 2 triangles sinon). Vus de
+    l'intérieur : montants (`beam`) et ciel de toit, cachés dehors derrière
+    les vitres. Triangles : 4,2 k (conduite), 880 (finesse 1, avant 750),
+    274 (finesse 2, avant 316). `SPECS`, `carEye`, roues et collisions
+    inchangés. L'habitacle reste SOUS le bocal (planche de bord sous le
+    pare-brise, dossiers sous le pavillon : `ceil`).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
