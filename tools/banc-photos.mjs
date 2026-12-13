@@ -42,6 +42,11 @@ async function loadPlaywright() {
 // POI `to`, ou cap `yaw` (rad, 0 = nord −z, sens trigo) ; tangage `pitch`.
 // Ids : voir <out>/pois.json.
 const LIEUX = {
+  porte: { x: 1045, z: -2156, hauteur: 2, yaw: -1.67, pitch: 0.06 },
+  serre: { x: 1735, z: -1728, hauteur: 4, yaw: -2.25, pitch: 0.08 },
+  recul: { x: 1612, z: -1818, hauteur: 29, yaw: -2.214, pitch: -0.1 },
+  ile: { x: 1301, z: -2482, hauteur: 6, yaw: -1.7, pitch: -0.011 },
+  lac: { x: 1410, z: -2150, hauteur: 358, yaw: -0.2, pitch: -0.74 },
   // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
   barre: { x: -915, z: 2780, hauteur: 7, yaw: 1.68, pitch: 0.045 },
   pasteur: { x: -1001, z: 2672, hauteur: 11, yaw: 2.56, pitch: 0.10 },

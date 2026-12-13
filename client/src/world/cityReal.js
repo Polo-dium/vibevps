@@ -33,6 +33,7 @@ import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './s
 import { buildGreens } from './greens.js';
 import { MURS, buildMursPeints } from './mursPeints.js';
 import { marquerConfluence, batirConfluence } from './confluence.js';
+import { marquerSerres, batirParc } from './teteDor.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildFuniculaire } from './funicular.js';
@@ -426,7 +427,7 @@ function riversFromPolys(polys, bound) {
 // c'est de l'eau » (lit du terrain, exclusion des bâtiments/arbres, PNJ) —
 // contrairement au tracé centerline cx(z), il gère les bras est-ouest du
 // fleuve (quai Saint-Vincent) que le balayage nord-sud représente mal.
-function buildWaterMask(polys, bound, res = 4) {
+export function buildWaterMask(polys, bound, res = 4) {
   if (!Array.isArray(polys) || !polys.length) return null;
   const n = Math.ceil((2 * bound) / res);
   const grid = new Uint8Array(n * n);
@@ -634,7 +635,7 @@ function buildQuayEdges(ctx, mask) {
 
 // Rend l'eau DIRECTEMENT depuis les polygones OSM (forme exacte, virages et
 // bras est-ouest compris) — plus aucune approximation par ruban.
-function buildWaterSurfaces(ctx, polys) {
+export function buildWaterSurfaces(ctx, polys) {
   // Dédoublonnage : natural=water et riverbank décrivent souvent le même plan
   const seen = new Set(), uniq = [];
   for (const p of polys) {
@@ -1097,6 +1098,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   const confluence = full ? marquerConfluence(data) : null;
+  const serres = full ? marquerSerres(data) : null;
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
@@ -1123,6 +1125,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   buildGreenery(ctx, data, rand, full);
   if (full) {
     batirConfluence(ctx, data, confluence, WATER_Y);
+    batirParc(ctx, data, serres, WATER_Y);
     if (!confluence.has('musee')) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });
   }
 
@@ -1309,7 +1312,7 @@ function buildUrbanField(data, bound) {
 
 // Terrain continu de la ville complète : un seul maillage déplacé par la
 // fonction de hauteur (collines, lits des fleuves), coloré par altitude.
-function buildTerrainMesh(ctx, bound, data) {
+export function buildTerrainMesh(ctx, bound, data) {
   const size = bound * 2 + 240;
   // Maille < 11 m sur le Grand Lyon : assez fine pour qu'aucun triangle de
   // colline ne puisse ponter les 24–60 m d'un fleuve étroit comme la Saône.
@@ -2185,7 +2188,7 @@ export function makeRoadTest(roads, margin = 0) {
   };
 }
 
-function buildOsmBuildings(ctx, data, rand, full = false) {
+export function buildOsmBuildings(ctx, data, rand, full = false) {
   const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
@@ -2377,7 +2380,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     }
     // Monument bâti à part (world/monuments.js) : sauté APRÈS les rand() de
     // teinte, la séquence des immeubles suivants reste identique
-    if (b.monument && !b.confluence) continue;
+    if (b.monument && !b.confluence && !b.serre) continue;
     // Lames absurdes : murs, auvents ou abris tagués « building » dans OSM —
     // moins de 1,6 m de large (3 m réels), ou moins de 3 m posés sur une
     // rue. Ils sortaient en tours aveugles d'un mètre plantées sur la
@@ -2393,7 +2396,7 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
     const px = prop ? cx + (rand() - 0.5) * (maxX - minX) * 0.4 : 0;
     const pz = prop ? cz + (rand() - 0.5) * (maxZ - minZ) * 0.4 : 0;
     const red = prop && rand() < 0.35;
-    if (b.confluence) {
+    if (b.confluence || b.serre) {
       // Même exclusion pour les arbres avant le tirage de leur taille.
       (ctx.emprisesConfluence ??= []).push({ minX, maxX, minZ, maxZ });
       continue;
@@ -2925,7 +2928,7 @@ function wetable(mat, gutter, key) {
   return mat;
 }
 
-function buildOsmRoads(ctx, data, full = false) {
+export function buildOsmRoads(ctx, data, full = false) {
   const pos = [];        // chaussée
   const walk = [];       // trottoirs (rubans élargis clairs, sous la chaussée)
   const zebra = [];      // passages piétons (quads rayés)
@@ -3413,7 +3416,7 @@ function buildCrayonLandmark(ctx, x, z, h = 100, groundY = 0, shape = null) {
 
 // Verdure : parcs, alignements le long des quais et de Bellecour. Tout le
 // feuillage en un seul InstancedMesh, les troncs en un autre → 2 draw calls.
-function buildGreenery(ctx, data, rand, full = false) {
+export function buildGreenery(ctx, data, rand, full = false) {
   const K = MAP.k, KH = MAP.kh;
   const spots = [];
   const reserved = reservedRects();
