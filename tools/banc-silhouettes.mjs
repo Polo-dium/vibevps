@@ -91,7 +91,9 @@ try {
     state.overlayOpen = false;
     state.pointerLocked = true;
     let zoom = null;
-    const vue = createWeapon(camera, scene, [], {
+    // Les objets de décor transitoires des animations restent hors du studio.
+    const effets = new T.Scene();
+    const vue = createWeapon(camera, effets, [], {
       onAmmoChange() {}, onWeaponChange() {}, onScope(v) { zoom = v; },
     });
     const bras = createArms(camera);

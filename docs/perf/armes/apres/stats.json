@@ -1,0 +1,44 @@
+{
+  "ak": {
+    "triangles": 7764,
+    "appels": 6,
+    "ecartPixels": 0.12394284487082247
+  },
+  "m4": {
+    "triangles": 9878,
+    "appels": 8,
+    "ecartPixels": 0.2453817938856911
+  },
+  "m16": {
+    "triangles": 5984,
+    "appels": 6,
+    "ecartPixels": 0.6426666030339725
+  },
+  "famas": {
+    "triangles": 4756,
+    "appels": 7,
+    "ecartPixels": 0.34703996563835543
+  },
+  "mp5": {
+    "triangles": 5180,
+    "appels": 6,
+    "ecartPixels": 0.4381817747959352
+  },
+  "pompe": {
+    "triangles": 2256,
+    "appels": 5
+  },
+  "kar98k": {
+    "triangles": 2992,
+    "appels": 5,
+    "ecartPixels": 0.24421330915290168
+  },
+  "kar98ks": {
+    "triangles": 3928,
+    "appels": 7
+  },
+  "sniper": {
+    "triangles": 2732,
+    "appels": 5
+  }
+}
