@@ -13,7 +13,7 @@ import { makeRand } from './layout.js';
 // Par pont : UN maillage de pierre fusionné (+ chaussée + balustres
 // instanciés) ; UV en mètres projetés selon la face, comme le reste du décor.
 
-let stoneMat = null, roadMat = null, balusterGeo = null;
+let stoneMat = null, balusterMat = null, roadMat = null, balusterGeo = null;
 
 function stoneTexture() {
   const S = 256; // 256 px = 3 m
@@ -85,6 +85,11 @@ function materials() {
     map: stoneTexture(), emissiveMap: lumierePierre(), emissive: 0xff9842, emissiveIntensity: 0,
   });
   stoneMat.name = 'pierre-pont';
+  // Balustres : même pierre SANS la lumière des arches. Leur géométrie n'a pas
+  // de uv1 : avec stoneMat, le masque était lu en (0, 0), à pleine intensité,
+  // et tous les garde-corps s'allumaient en orange la nuit (palier Élevé).
+  balusterMat = new THREE.MeshLambertMaterial({ map: stoneMat.map });
+  balusterMat.name = 'pierre-balustre';
   roadMat = new THREE.MeshLambertMaterial({
     color: 0x3c3e43, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -338,7 +343,7 @@ export function buildStoneBridge(ctx, { cx0, cz0, yaw, len, over, deckY, bedY, w
   if (eleve) {
     const STEP = 0.3;
     const count = Math.floor((len - 1) / STEP) * 2;
-    const inst = new THREE.InstancedMesh(balusterGeo, stoneMat, count);
+    const inst = new THREE.InstancedMesh(balusterGeo, balusterMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     const v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     let i = 0;
