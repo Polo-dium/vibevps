@@ -1242,6 +1242,14 @@ npm start          # serveur de prod (sert client/dist)
     tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres
     CONTINUE (u = 4096 + projection sur l'axe du mur / FLOOR_M) ; retours de
     pilastre < 1,8 m toujours aveugles.
+  - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
+    (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
+    regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,
+    bloc de quartzite sculpté à méplats sur socle, au point publié) entrent
+    dans `PLACES`. `planPlacesLyon` passe AVANT `buildJardins` et les jardins
+    des collines ignorent les places planifiées (`inPlace` dans jardins.js) :
+    avant, le plateau était emmuré comme des jardins privés (murs de pierre et
+    haies au milieu de la place). POI 🧵 / 🪨 (`EMOJI` de squares.js).
   - CONCORDANCE AVEC LYON (11/12/2026, banc photo depuis la passerelle du
     Palais de Justice et le pont Bonaparte) : PALETTES de façades adoucies
     (`VIEUX_LYON_TINTS`, `PENTES_TINTS`, `PRESQU_ILE_TINTS`) — l'ACES et la

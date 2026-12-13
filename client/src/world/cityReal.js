@@ -1102,15 +1102,17 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
   if (full) buildPentes(ctx, data);
+  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
+  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots.
+  // Et AVANT les jardins des collines : une place publique n'est pas un
+  // jardin clos (place de la Croix-Rousse, esplanade du Gros Caillou).
+  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Jardins clos des collines (Saint-Just, Fourvière, Croix-Rousse…)
   if (full) {
     const reserved = reservedRects();
     ctx.reservedAt = (x, z) => reserved.some((r) => (r.contains ? r.contains(x, z) : x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ));
     buildJardins(ctx, data);
   }
-  // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
-  // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots
-  if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Espaces verts OSM (parcs, bois, terrains, allées) : leurs arbres passent
   // aussi par ctx.extraTreeSpots, donc AVANT buildGreenery
   // emprise des voies de tram ET de chemin de fer (pas d'arbre, pas de
