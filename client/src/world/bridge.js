@@ -1,3 +1,4 @@
+import { ajouterFeu } from '../render/reflets.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detail } from '../render/detail.js';
@@ -12,7 +13,7 @@ import { makeRand } from './layout.js';
 // Par pont : UN maillage de pierre fusionné (+ chaussée + balustres
 // instanciés) ; UV en mètres projetés selon la face, comme le reste du décor.
 
-let stoneMat = null, roadMat = null, balusterGeo = null;
+let stoneMat = null, balusterMat = null, roadMat = null, balusterGeo = null;
 
 function stoneTexture() {
   const S = 256; // 256 px = 3 m
@@ -58,10 +59,48 @@ function stoneTexture() {
   return tex;
 }
 
+// Un second jeu d’UV pour la pierre : le dégradé suit le pas des piles
+// et s’éteint avant le tablier. La texture est linéaire (masque d’intensité).
+function lumierePierre() {
+  const n = 128, pixels = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = Math.min(i, n - 1 - i) / n, y = j / (n - 1);
+    const pied = Math.exp(-x * x * 64 / (0.36 + y));
+    const arc = Math.exp(-((y - 0.52) ** 2) * 14);
+    const intensite = (0.87 * pied + 0.35 * arc) * (1 - THREE.MathUtils.smoothstep(y, 0.57, 0.98));
+    const v = Math.round(Math.min(1, intensite) * 255);
+    pixels.set([v, v, v, 255], 4 * (j * n + i));
+  }
+  const tex = new THREE.DataTexture(pixels, n, n);
+  tex.channel = 1;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function materials() {
   if (stoneMat) return;
-  stoneMat = new THREE.MeshLambertMaterial({ map: stoneTexture() });
+  stoneMat = new THREE.MeshLambertMaterial({
+    map: stoneTexture(), emissiveMap: lumierePierre(), emissive: 0xff9842, emissiveIntensity: 0,
+  });
   stoneMat.name = 'pierre-pont';
+  // La mise en lumière ÉCLAIRE la pierre au lieu de s'y ajouter : l'émissif
+  // est multiplié par la couleur de la pierre (texture comprise). Sans ça,
+  // les arches sortaient la nuit en bande orange uniforme, sans appareil.
+  // shaderPatch : repris par enhance.js au palier Élevé.
+  const eclaire = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb * 1.5;');
+  };
+  stoneMat.onBeforeCompile = stoneMat.userData.shaderPatch = eclaire;
+  stoneMat.userData.shaderPatchKey = 'pierre-eclairee';
+  stoneMat.customProgramCacheKey = () => 'pierre-eclairee';
+  // Balustres : même pierre SANS la lumière des arches. Leur géométrie n'a pas
+  // de uv1 : avec stoneMat, le masque était lu en (0, 0), à pleine intensité,
+  // et tous les garde-corps s'allumaient en orange la nuit (palier Élevé).
+  balusterMat = new THREE.MeshLambertMaterial({ map: stoneMat.map });
+  balusterMat.name = 'pierre-balustre';
   roadMat = new THREE.MeshLambertMaterial({
     color: 0x3c3e43, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -191,6 +230,9 @@ export function buildStoneBridge(ctx, { cx0, cz0, yaw, len, over, deckY, bedY, w
     }
     const hb = ySpring + 0.9 - yBot;
     for (const zs of [-1, 1]) {
+      const bord = zs * (HALF_W + 1.3);
+      ajouterFeu(ctx, cx0 + px * cy + bord * sy, waterY + 1.3, cz0 - px * sy + bord * cy,
+        3.2, 1.45, 0.54, 0.12);
       const d = PIER / Math.SQRT2;
       parts.push(prep(box(d, hb, d, px, yBot + hb / 2, zs * HALF_W, Math.PI / 4)));
       const cap = new THREE.ConeGeometry(PIER / 2 + 0.05, 1.1, 4, 1);
@@ -231,6 +273,19 @@ export function buildStoneBridge(ctx, { cx0, cz0, yaw, len, over, deckY, bedY, w
     merged.computeVertexNormals();
   }
   const geo = metricUv(merged);
+  const pos = geo.attributes.position, uv1 = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    uv1[2 * i] = (x + wSpan / 2 + inset + PIER / 2) / (span + PIER);
+    uv1[2 * i + 1] = (pos.getY(i) - waterY) / Math.max(0.1, top + humpAt(x) - waterY);
+  }
+  geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+  if (!ctx.eclairagePierre) {
+    ctx.eclairagePierre = true;
+    ctx.updatables.push(() => {
+      stoneMat.emissiveIntensity = ctx.palier?.() === 'bas' ? 0 : (ctx.env?.night ?? 0) * 0.78;
+    });
+  }
   const mesh = new THREE.Mesh(geo, stoneMat);
   mesh.position.set(cx0, 0, cz0);
   mesh.rotation.y = yaw;
@@ -299,7 +354,7 @@ export function buildStoneBridge(ctx, { cx0, cz0, yaw, len, over, deckY, bedY, w
   if (eleve) {
     const STEP = 0.3;
     const count = Math.floor((len - 1) / STEP) * 2;
-    const inst = new THREE.InstancedMesh(balusterGeo, stoneMat, count);
+    const inst = new THREE.InstancedMesh(balusterGeo, balusterMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     const v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     let i = 0;

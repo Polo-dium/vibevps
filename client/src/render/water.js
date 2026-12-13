@@ -162,12 +162,12 @@ export function riverWaterMaterial() {
           // flou : trois relevés décalés par les rides (le reflet tremble)
           vec3 jt = vec3(wWaterN.x, 0.0, wWaterN.z) * 0.6;
           vec4 rc = (textureCube(uRefl, rq) + textureCube(uRefl, normalize(rq + jt * 0.05)) + textureCube(uRefl, normalize(rq - jt * 0.05))) / 3.0;
-          float fr = 0.04 + 0.96 * pow(1.0 - max(dot(-vdir, wWaterN), 0.0), 5.0);
+          float fr = 0.04 + 0.96 * pow(clamp(1.0 - dot(-vdir, wWaterN), 0.0, 1.0), 5.0);
           vec3 rcol = rc.rgb / max(rc.a, 1e-3);
           // seulement les reflets RASANTS sur l'eau éloignée (quais d'en face) :
           // sous les pieds, le rayon réfléchi plonge vers des objets proches
           // que le cube ne place pas au bon endroit
-          float graze = smoothstep(0.16, 0.03, rdir.y) * smoothstep(25.0, 90.0, wDist);
+          float graze = (1.0 - smoothstep(0.03, 0.16, rdir.y)) * smoothstep(25.0, 90.0, wDist);
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, rcol * fr * 1.6, clamp(rc.a, 0.0, 1.0) * 0.85 * graze);
         }
         // ÉCUME : liseré au pied des quais et sillage en aval des piles de
@@ -184,29 +184,14 @@ export function riverWaterMaterial() {
           foam *= 1.0 - smoothstep(60.0, 260.0, wDist);
           reflectedLight.indirectDiffuse += vec3(0.85, 0.9, 0.88) * foam * (1.0 - 0.75 * waterNight);
         }
-        // NUIT : fenêtres éclairées et lampadaires des quais se reflètent en
-        // colonnes dorées, étirées et brisées par les rides (le rayon
-        // réfléchi tremble avec la normale). Colonnes indexées par l'azimut
-        // du reflet : une silhouette de ville lointaine, sans rendu en plus.
-        if (waterNight > 0.01) {
-          float az = atan(rdir.z, rdir.x);
-          float band = smoothstep(-0.01, 0.025, rdir.y) * smoothstep(0.17, 0.06, rdir.y);
-          float c1 = az * 160.0;
-          float h1 = fract(sin(floor(c1) * 91.7) * 43758.5453);
-          float win = step(0.58, h1) * (0.4 + 0.6 * fract(h1 * 13.1)) * smoothstep(0.5, 0.15, abs(fract(c1) - 0.5));
-          float c2 = az * 34.0;
-          float h2 = fract(sin(floor(c2) * 47.3) * 24634.6345);
-          float lamp = step(0.55, h2) * smoothstep(0.5, 0.08, abs(fract(c2) - 0.5))
-            * smoothstep(-0.01, 0.02, rdir.y) * smoothstep(0.32, 0.08, rdir.y);
-          // seulement sur l'eau éloignée (on y voit vraiment les quais en
-          // reflet), atténué par l'angle : pas de zébrures sous les pieds
-          float far = smoothstep(4.0, 26.0, wDist) * (1.0 - sky * 0.7);
-          reflectedLight.indirectSpecular += (vec3(1.0, 0.66, 0.32) * win * band * 0.4 + vec3(1.0, 0.78, 0.5) * lamp * 1.1) * waterNight * far;
-        }
+        // Contenir les éclats du ciel pour garder lisibles les feux des rives.
+        reflectedLight.indirectSpecular *= 1.0 - 0.56 * waterNight;
+        reflectedLight.directSpecular *= 1.0 - 0.66 * waterNight;
       }`);
   };
   mat.customProgramCacheKey = () => 'eau-fleuve';
   mat.userData.tick = (dt, n = 0) => { time.value += dt; night.value = globalThis.__forceNight ?? n; }; // (__forceNight : débogage)
+  mat.userData.reflets = { rides: { value: waveMap }, temps: time, rive: shore, grille: shoreInfo };
   shared = mat;
   return mat;
 }

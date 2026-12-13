@@ -26,6 +26,7 @@ import { landmarkFog } from '../render/atmosphere.js';
 import { lodInstances } from '../render/instlod.js';
 import { planTheatre, buildTheatre } from './theatre.js';
 import { buildConcert } from './concert.js';
+import { installerReflets, fenetresQuai } from '../render/reflets.js';
 import { riverWaterMaterial, setShoreMap } from '../render/water.js';
 import { createPassersby } from './passersby.js';
 import { createCyclistes } from './cyclistes.js';
@@ -1268,7 +1269,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.mobilier = buildAbribusMorris(ctx, data);
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
   }
-  buildLamps(ctx, lampSpotsOsm(ctx, data, full, zConf));
+  const lampes = lampSpotsOsm(ctx, data, full, zConf);
+  buildLamps(ctx, lampes);
+  if (full && ctx.waterMask) installerReflets(ctx, lampes, WATER_Y, riverWaterMaterial().userData.reflets);
   // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
   if (full) buildCityGlow(ctx, data.roads);
 
@@ -2438,6 +2441,8 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
         u0 = 4096 + (x1 * ax + z1 * az) / FLOOR_M;
         u = u0 + len / FLOOR_M;
       }
+      if (full && !blind && ring === pts)
+        fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, yBase, h, u0, u - u0, vTop, wallColor);
       tile.wp.push(
         x1, y0, z1, x2, y0, z2, x2, y1, z2,
         x1, y0, z1, x2, y1, z2, x1, y1, z1

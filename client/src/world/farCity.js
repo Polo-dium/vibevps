@@ -127,7 +127,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       // le 1er, les 3/4 des immeubles de la photo sortaient noirs
       const skip = o.isLight ? false : part > 0
         ? !tilesSet?.has(o)
-        : o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
+        : o.userData.horsPanorama || o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline' ||
           o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite || o.isSkinnedMesh;
       if (skip) { o.visible = false; hidden.push(o); }
     }

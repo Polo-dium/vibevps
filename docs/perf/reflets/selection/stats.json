@@ -1,0 +1,209 @@
+{
+ "pasteur-nuit": {
+  "calls": 124,
+  "tris": 707594,
+  "monuments": 3,
+  "trianglesMonuments": 11604,
+  "y": 11,
+  "view": 850,
+  "reflets": 1,
+  "trianglesReflets": 134,
+  "postes": {
+   "autres": {
+    "appels": 49,
+    "triangles": 306864
+   },
+   "lots": {
+    "appels": 6,
+    "triangles": 3557
+   },
+   "instances": {
+    "appels": 54,
+    "triangles": 338026
+   },
+   "squelettes": {
+    "appels": 9,
+    "triangles": 59147
+   },
+   "points": {
+    "appels": 6,
+    "triangles": 0
+   }
+  },
+  "avant": {
+   "instances": 5891,
+   "fragmentsParPixel": 1.1902314814814814,
+   "max": 42
+  },
+  "apres": {
+   "instances": 67,
+   "fragmentsParPixel": 0.018155864197530864,
+   "max": 18,
+   "finesse": 1
+  },
+  "passages": []
+ },
+ "guillotiere-nuit": {
+  "calls": 127,
+  "tris": 902182,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 4.5,
+  "view": 850,
+  "reflets": 1,
+  "trianglesReflets": 800,
+  "postes": {
+   "autres": {
+    "appels": 54,
+    "triangles": 347019
+   },
+   "lots": {
+    "appels": 13,
+    "triangles": 156080
+   },
+   "instances": {
+    "appels": 51,
+    "triangles": 390852
+   },
+   "squelettes": {
+    "appels": 2,
+    "triangles": 8231
+   },
+   "points": {
+    "appels": 7,
+    "triangles": 0
+   }
+  },
+  "avant": {
+   "instances": 5891,
+   "fragmentsParPixel": 6.3544984567901235,
+   "max": 135
+  },
+  "apres": {
+   "instances": 400,
+   "fragmentsParPixel": 0.8412191358024691,
+   "max": 30,
+   "finesse": 0.8212901705606847
+  },
+  "passages": []
+ },
+ "justice-nuit": {
+  "calls": 299,
+  "tris": 1070311,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 3.6,
+  "view": 850,
+  "reflets": 1,
+  "trianglesReflets": 380,
+  "postes": {
+   "autres": {
+    "appels": 226,
+    "triangles": 461868
+   },
+   "lots": {
+    "appels": 18,
+    "triangles": 253534
+   },
+   "instances": {
+    "appels": 47,
+    "triangles": 339626
+   },
+   "squelettes": {
+    "appels": 3,
+    "triangles": 15283
+   },
+   "points": {
+    "appels": 5,
+    "triangles": 0
+   }
+  },
+  "avant": {
+   "instances": 5891,
+   "fragmentsParPixel": 4.764158950617284,
+   "max": 44
+  },
+  "apres": {
+   "instances": 190,
+   "fragmentsParPixel": 0.8104243827160493,
+   "max": 22,
+   "finesse": 0.5512607788326971
+  },
+  "passages": []
+ },
+ "bonaparte-nuit": {
+  "calls": 268,
+  "tris": 1304780,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "y": 4.8,
+  "view": 850,
+  "reflets": 1,
+  "trianglesReflets": 298,
+  "postes": {
+   "autres": {
+    "appels": 181,
+    "triangles": 562460
+   },
+   "lots": {
+    "appels": 20,
+    "triangles": 321057
+   },
+   "instances": {
+    "appels": 53,
+    "triangles": 405592
+   },
+   "squelettes": {
+    "appels": 5,
+    "triangles": 15671
+   },
+   "points": {
+    "appels": 9,
+    "triangles": 0
+   }
+  },
+  "avant": {
+   "instances": 5891,
+   "fragmentsParPixel": 4.035262345679012,
+   "max": 39
+  },
+  "apres": {
+   "instances": 149,
+   "fragmentsParPixel": 0.9302546296296297,
+   "max": 19,
+   "finesse": 0.546407511995918
+  },
+  "passages": [
+   {
+    "actif": false,
+    "images": 10,
+    "ms": 1029.1799999999814
+   },
+   {
+    "actif": true,
+    "images": 10,
+    "ms": 1053.7
+   },
+   {
+    "actif": true,
+    "images": 10,
+    "ms": 1054
+   },
+   {
+    "actif": false,
+    "images": 11,
+    "ms": 991.2818181817843
+   },
+   {
+    "actif": false,
+    "images": 10,
+    "ms": 1027.1400000000372
+   },
+   {
+    "actif": true,
+    "images": 11,
+    "ms": 996.1181818181649
+   }
+  ]
+ }
+}

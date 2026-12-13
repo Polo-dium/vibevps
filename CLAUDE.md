@@ -1752,6 +1752,12 @@ npm start          # serveur de prod (sert client/dist)
   (register, tags, scores, progression, génération de bornes par IA si
   `ANTHROPIC_API_KEY`).
 
+### Reflets des quais — contrôle du remplissage
+
+Sur les paliers Moyen et Élevé, le tampon des foyers reste intact. Le tampon envoyé au GPU contient seulement les rubans qui passent devant la caméra et rencontrent le masque d’eau. Une estimation de la surface projetée adapte la largeur et le flux. Les deux bornes dans l’attribut `intervalle` découpent les rubans sans déplacer leurs rides. La sélection est recalculée toutes les 250 ms, ou immédiatement si le joueur se déplace de 3 m ou tourne brusquement. Bas et jour gardent les reflets éteints.
+
+Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size=640x360 --frames=8 --palier=moyen --heures=nuit --lieux=pasteur,guillotiere,justice,bonaparte` compare le tampon entier et la sélection. Ne pas imposer 5 855 instances dans le compteur, ce nombre dépend des données. Mesurer à pose fixe et sans autre charge concurrente.
+
 ## Règles du projet
 
 - **Perf mobile d'abord** : pas de vraie lumière dynamique ajoutée (utiliser

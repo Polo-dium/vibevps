@@ -586,6 +586,7 @@ async function boot() {
   const osmData = await osmPromise;
 
   if (osmData?.buildings?.length > 50) {
+    ctx.palier = () => quality.level;
     ctx.detail = quality.level; // finesse du bâti (corniches, matériaux)
     buildRealCity(ctx, osmData);
     // camera.far reste large : le dôme de ciel, les Alpes et les collines
@@ -654,6 +655,9 @@ async function boot() {
     storm = Math.abs(stormTarget - storm) > 0.5 ? stormTarget
       : storm + Math.sign(stormTarget - storm) * Math.min(Math.abs(stormTarget - storm), 0.002);
     env.storm = storm;
+    // Force du vent sur le fleuve, commune à tous les joueurs. Les rafales
+    // suivent le couvert du jour, même entre deux averses.
+    env.vent = overcast * (0.65 + 0.35 * Math.sin(Date.now() / 17000));
     const sk = storm * 0.9, sLum = 0.12 + 0.88 * daylight;
     if (sk > 0.001) {
       u.topColor.value.lerp(_stormColor.copy(ENV_STORM.top).multiplyScalar(sLum), sk);

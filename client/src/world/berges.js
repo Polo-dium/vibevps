@@ -1,3 +1,4 @@
+import { ajouterFeu } from '../render/reflets.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_Y } from './city.js';
@@ -251,6 +252,8 @@ export function buildBerges(ctx, data) {
         bulbs.push(...P(sx * (W / 2 - 0.15), deckY + 2.3 - sag, lz));
         const c = new THREE.Color(C[(k + (sx > 0 ? 1 : 0)) % C.length]);
         bulbCol.push(c.r, c.g, c.b);
+        const j = bulbs.length - 3;
+        ajouterFeu(ctx, bulbs[j], bulbs[j + 1], bulbs[j + 2], 0.95, c.r * 0.37, c.g * 0.37, c.b * 0.37);
       }
     }
     // passerelle du pont au quai + deux bollards
