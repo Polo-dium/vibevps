@@ -651,6 +651,25 @@ npm start          # serveur de prod (sert client/dist)
     d'égout placées loin des obstacles (`arenaBoxes`), grilles cuites en 1
     maillage, volutes en UN nuage de points animé dans le shader (7 ou 14
     par bouche selon le palier).
+    FLAQUES-MIROIRS (13/12/2026, d'après une vidéo de référence de Polo, un
+    stand de tir Unreal au béton détrempé) : `render/mirror.js`
+    `createFloorMirror` — le sol de l'arène (plan y = 0,045) est rendu une 2e
+    fois par une caméra symétrique (méthode du Reflector de three, SANS plan
+    de coupe oblique : il bascule le plan du fond et laissait passer la ville
+    à 20 km, 480 appels), portée 450 m, dans une petite cible en demi-
+    flottants (½ de l'image en Élevé, ⅓ en Moyen, refaite 1 image sur 3 en
+    Moyen ; rien en Bas), bras/arme masqués, pas de passe d'ombre. Le patch
+    `mirror.patch` (chaîné APRÈS `roadShaderPatch`, qui fournit roadPuddle /
+    roadRipple / roadRipDir) relit la cible en projection : net dans les
+    flaques (textureLod 0 : en rasant, le mip choisi floutait tout), flou
+    (mip 3,5) sur l'enrobé mouillé, déformé par les ronds de pluie, borné à
+    0,9 (la lampe au sodium faisait flamber le bloom), Fresnel ; l'eau
+    assombrit le sol dessous. Appelé dans la boucle de main.js juste avant
+    `post.render()`. RIEN ne doit être sous le sol de l'arène vu d'en bas :
+    la dalle de pierre n'a plus de face du dessous. `roadShaderPatch(gutter,
+    flood)` : flaques plus nombreuses (dalle 0,24, gravier 0,1). Mesuré en
+    rendu logiciel : reflet = ~175 appels / 280 k triangles (autant que la
+    vue). `mirrorGain` (uniform) pour le banc.
   - MANIEMENT « MW » (30/11/2026, demande de Polo : viser MW 2019) —
     `HANDLING` (weapon.js) porte aussi `adsT` (temps de mise à l'épaule),
     `so` (course → tir), `mob` (vitesse arme en main), `rh` / `drift` (recul
@@ -1329,6 +1348,17 @@ npm start          # serveur de prod (sert client/dist)
     haies au milieu de la place). POI 🧵 / 🪨 (`EMOJI` de squares.js).
   - PARVIS DE LA PART-DIEU (13/12/2026) : place Charles-Béraudier dans
     `PLACES` (style `mail`, POI 🚉) — c'était une plaine dallée vide.
+  - TOURS PRATICABLES (13/12/2026, Polo : « se poser en haut de la tour ») :
+    basilique — le fût portait à 42 m, on atterrissait DANS le couronnement ;
+    terrasse octogonale à TH + 3,95 (`poly`, sert à se poser) et merlons
+    pleins (basilique.js). Tour métallique : plateformes à 30 % et 62 % et
+    sommet à 86 % (garde-corps) praticables (squares.js).
+  - THÉÂTRE (13/12/2026) : les grands triangles du relief (mailles de 15 m)
+    interpolent le cône des gradins et ressortaient en aplat vert sur les
+    premiers rangs et l'orchestre. `P.fitMesh` (theatre.js, appelé par
+    `buildTerrainMesh` avant les normales) échantillonne chaque triangle de
+    l'emprise couverte par la pierre et abaisse ses sommets jusqu'à 25 cm
+    sous la surface (rampes non touchées). `P.meshLowered` = triangles repris.
   - ESPLANADE DE FOURVIÈRE (13/12/2026) : `world/esplanade.js`
     `buildEsplanade` (cityReal.js, juste après la basilique) — terrasse
     dallée PLANE au niveau du parvis, du chevet (boîte de la basilique) au
