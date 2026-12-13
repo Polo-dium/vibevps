@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { setWaterReflection } from '../render/water.js';
+import { setFarCut, getFarCut } from '../render/atmosphere.js';
 
 // VILLE LOINTAINE EN RENDU PLAT (10/12/2026, demande de Polo) — paliers Moyen
 // et Bas. Au-delà de la portée de vue, la ville n'est plus dessinée en 3D :
@@ -81,6 +82,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
   scene.add(sphere);
 
   let enabled = false;
+  const nears = [0, 0]; // plan proche de chaque photo (coupure, atmosphere.js)
   const stats = { calls: 0, tris: 0, shots: 0 }; // pire face (diagnostic, bancs)
   let front = 0; // photo affichée (indice dans rts)
   let job = null; // prise en cours : { face, p }
@@ -135,6 +137,8 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     renderer.shadowMap.needsUpdate = false;
     const bg = scene.background;
     scene.background = null; // fond transparent : seul ce qui est bâti compte
+    const cut = getFarCut();
+    setFarCut(null); // la photo elle-même ne doit rien couper
     renderer.setRenderTarget(rt, face);
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = part === 0;
@@ -143,6 +147,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     stats.tris = Math.max(stats.tris, renderer.info.render.triangles);
     stats.shots++;
     renderer.setRenderTarget(prevRT);
+    if (cut > 0) setFarCut(U.uPA.value, cut);
     scene.background = bg;
     renderer.setClearColor(clear, prevAlpha);
     renderer.autoClear = prevAuto;
@@ -169,6 +174,13 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     const reflOnly = !enabled && reflectHigh && nearWater;
     const on = (enabled || reflOnly) && !ctx.inHiFi && !ctx.inPocket?.(p.x, p.z);
     sphere.visible = enabled && on && U.uOn.value > 0;
+    // coupure de la géométrie réelle derrière la photo affichée (pendant le
+    // fondu : la plus lointaine des deux, rien ne disparaît trop tôt)
+    // (pas après une téléportation : loin du point de prise, la coupure
+    // effacerait la ville le temps de la nouvelle photo)
+    const pa = U.uPA.value, far = Math.hypot(p.x - pa.x, p.z - pa.z) > MOVE * 1.5;
+    if (sphere.visible && !far) setFarCut(pa, fading >= 0 ? Math.max(nears[front], nears[1 - front]) + 2 : nears[front] + 2);
+    else setFarCut(null);
     if (!on) { if (lastMode) setWaterReflection(null, null, 0); lastMode = null; return; }
     const mode = enabled ? 'loin' : 'reflet';
     if (mode !== lastMode) { lastMode = mode; lastP = null; job = null; U.uOn.value = 0; setWaterReflection(null, null, 0); }
@@ -198,6 +210,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     if (++job.part === PARTS) { job.part = 0; job.face++; }
     if (job.face === FACES.length) {
       lastP = job.p; lastT = now;
+      nears[1 - front] = job.near;
       U.uPB.value.copy(job.p);
       U.uB.value = rts[1 - front].texture;
       if (U.uOn.value === 0) {

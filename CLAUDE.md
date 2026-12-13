@@ -1156,6 +1156,16 @@ npm start          # serveur de prod (sert client/dist)
     render/water.js), sur l'eau éloignée et en rasant seulement, flou de 3
     relevés ; au palier Élevé le cube n'est pris qu'à moins de ~350 m de
     l'eau, plan proche à 40 m, sans sphère (`setReflectHigh`, `?noreflet`).
+    COUPURE (13/12/2026) : les tuiles de sol et de rues (520 m, masquées
+    bien après les immeubles) recouvraient la photo — depuis Fourvière, la
+    Presqu'île n'était qu'une plaine brumeuse sans immeubles. Les matériaux
+    des maillages découpés par tiles.js reçoivent `FAR_CUT` : au-delà du
+    plan proche de la photo affichée (profondeur de face = max(|dx|, |dz|)
+    depuis le point de prise), `discard` dans le morceau de brume
+    (`setFarCut`, render/atmosphere.js) ; coupure levée pendant la prise et à
+    plus de 150 m du point de prise (téléportation). Jamais ailleurs : un
+    discard dans tous les matériaux priverait les GPU mobiles du rejet
+    précoce des pixels cachés.
     TOURNAGE : plan « Les Alpes au couchant » (esplanade de Fourvière,
     zoom jusqu'à 9° de champ) ; les plans écrits sur l'ancienne carte sont
     remis à l'échelle (`echelle`, sauf l'arène).

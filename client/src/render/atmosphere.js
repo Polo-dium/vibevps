@@ -25,7 +25,20 @@ const snowState = { x: 0, y: 1 };
 // garde son voile. L'arène garde la loi d'origine (x = 0 : nuit néon
 // réglée dessus, liseré des avatars compensé avec la même loi).
 const fogShapeState = { x: 1, y: 0 };
+// COUPURE DE LA VILLE LOINTAINE (13/12/2026) : au-delà du plan proche de la
+// photo à 360° (world/farCity.js, paliers Moyen / Bas), la géométrie réelle
+// s'efface et laisse voir la photo. Sans ça, les tuiles de sol et de rues
+// (520 m, masquées bien après les immeubles) recouvraient la photo : depuis
+// Fourvière, la Presqu'île n'était qu'une plaine brumeuse sans immeubles.
+// xyz = point de prise, w = plan proche (0 = pas de coupure). La photo est
+// une CubeCamera : la profondeur d'un point est sa plus grande composante
+// (axe de la face), d'où le max(|dx|, |dz|) — les faces ±Y sont vides.
+// Seuls les matériaux marqués FAR_CUT (maillages de ville découpés en
+// tuiles, render/tiles.js) ont ce discard : ailleurs il priverait les GPU
+// mobiles du rejet précoce des pixels cachés.
+const farCutState = { x: 0, y: 0, z: 0, w: 0 };
 const extra = {
+  fogCut: { value: farCutState },
   fogSun: { value: sunState },
   fogSunColor: { value: sunColor },
   fogSnow: { value: snowState },
@@ -56,7 +69,7 @@ C.fog_vertex = C.fog_vertex.replace(
 );
 C.fog_pars_fragment = C.fog_pars_fragment.replace(
   'varying float vFogDepth;',
-  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;\n\tuniform vec2 fogShape;'
+  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunColor;\n\tuniform vec2 fogSnow;\n\tuniform vec2 fogShape;\n\tuniform vec4 fogCut;'
 );
 C.fog_fragment = C.fog_fragment.replace(
   'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
@@ -71,6 +84,13 @@ C.fog_fragment = C.fog_fragment.replace(
 // seulement (ni sprites, ni points, ni tags, ni eau), rien à moins de 1,6 m
 // de l'œil (armes et bras), rien sur un matériau marqué NO_SNOW (humains).
 C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
+	#ifdef FAR_CUT
+	if ( fogCut.w > 0.0 ) {
+		vec3 fcD = cameraPosition + vFogDir - fogCut.xyz;
+		float fcA = max( abs( fcD.x ), abs( fcD.z ) );
+		if ( fcA > fogCut.w && fcA > abs( fcD.y ) ) discard;
+	}
+	#endif
 	#if ( defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG ) ) && !defined( NO_SNOW )
 	if ( fogSnow.x > 0.001 && vFogDepth > 1.6 ) {
 		vec3 sC = cross( dFdx( vFogDir ), dFdy( vFogDir ) );
@@ -90,6 +110,13 @@ C.fog_fragment = C.fog_fragment.replace(
 	float fogGlow = ( pow( fogSd, 6.0 ) * 0.65 + pow( fogSd, 48.0 ) * 0.5 ) * fogSun.w;
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, fogSunColor, min( fogGlow, 1.0 ) ), fogFactor );`
 );
+
+// Coupure de la ville lointaine : p = point de prise (null = aucune)
+export function setFarCut(p, near = 0) {
+  if (!p || !(near > 0)) { farCutState.w = 0; return; }
+  farCutState.x = p.x; farCutState.y = p.y; farCutState.z = p.z; farCutState.w = near;
+}
+export function getFarCut() { return farCutState.w; }
 
 // Loi de la brume : 1 = ville (d³, rue dégagée), 0 = arène (d², d'origine)
 export function setFogShape(k) {
