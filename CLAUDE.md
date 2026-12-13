@@ -394,8 +394,13 @@ npm start          # serveur de prod (sert client/dist)
     poupe), lèvre / diffuseur sombres, flanc rentré vers le bas de caisse,
     montant B laqué noir, vitres moins noires, roues de la voiture conduite
     tournées (`LatheGeometry` : flancs bombés) avec cuvette sombre et 5
-    doubles branches. Triangles : ~6 k (conduite et décapotables), 910
-    (finesse 1, avant 750), 284 (finesse 2, avant 316). `SPECS`, `carEye`, roues et collisions
+    doubles branches. V3 : optiques en DEUX segments (verre sombre
+    `kLens` en bas, feu de jour `kLight` en haut — un trait de LED la nuit),
+    bas de caisse / lèvre / diffuseur sombres aussi en finesse 1 (point de
+    pied ajouté à l'anneau allégé), bossage de capot par modèle (`S.crown`,
+    coupé 0,055), sortie d'échappement. Triangles : ~6,6 k (conduite et
+    décapotables), 1 040 (finesse 1, avant 750), 284 (finesse 2, avant 316).
+    Mesuré à Bellecour (Moyen) : 188 voitures dessinées, ~100 k triangles. `SPECS`, `carEye`, roues et collisions
     inchangés. L'habitacle reste SOUS le bocal (planche de bord sous le
     pare-brise, dossiers sous le pavillon : `ceil`).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse

@@ -244,7 +244,7 @@ function shellOf(S) {
     // bas de la section (hors passage de roue)
     yb0(z) { return yb0 + roundIn(FOOT_RV, end(z)); },
     // galbe du dessus (capot, coffre) : nul au-dessus de l'habitacle
-    crown(z) { return 0.032 * (1 - sm(cabin0 - 0.25, cabin0, z) + sm(cabin1, cabin1 + 0.25, z)); },
+    crown(z) { return (S.crown ?? 0.032) * (1 - sm(cabin0 - 0.25, cabin0, z) + sm(cabin1, cabin1 + 0.25, z)); },
     inArch(z) {
       for (const wh of wheels) if (Math.abs(z - wh.wc) < wh.ra) return wh;
       return null;
@@ -262,8 +262,8 @@ function shellRing(C, z, yb) {
   const ys = yt - (0.24 + 0.14 * Math.max(0, 1 - e / (eAZ + 0.15))) * (yt - C.yb0(z));
   let half;
   if (LOD === 2) half = [[hw - 0.05, yb], [hw, ys], [hw - 0.1, yt]];
-  else if (LITE) half = [[hw - 0.05, yb], [hw, ys], [hw - 0.075, yt - 0.008], [0, yt + cr]];
-  else half = [[hw - 0.05, yb], [hw - 0.03, yb + 0.05], [hw - 0.006, yb + 0.55 * (ys - yb)], [hw, ys], [hw - 0.028, yt - 0.034], [hw - 0.1, yt - 0.004], [hw * 0.5, yt + cr * 0.78], [0, yt + cr]];
+  else if (LITE) half = [[hw - 0.05, yb], [hw - 0.025, yb + 0.06], [hw, ys], [hw - 0.075, yt - 0.008], [0, yt + cr]];
+  else half = [[hw - 0.05, yb], [hw - 0.03, yb + 0.05], [hw - 0.006, yb + 0.55 * (ys - yb)], [hw, ys], [hw - 0.006, ys + 0.5 * (yt - 0.034 - ys)], [hw - 0.028, yt - 0.034], [hw - 0.1, yt - 0.004], [hw * 0.5, yt + cr * 0.78], [0, yt + cr]];
   for (let k = 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
   const ring = [];
   for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
@@ -315,23 +315,26 @@ function lowerShell(S, C, seams) {
   const sideSeg = (j) => (j < nH - 1 ? j : nR - 2 - j); // indice dans le demi-profil
   const arch0 = C.wheels[0].wc + C.wheels[0].ra, arch1 = C.wheels[1].wc - C.wheels[1].ra;
   // segment de la bande d'optiques (épaule → arrondi du dessus)
-  const kLight = LOD === 2 || LITE ? 1 : 3;
+  // (finesse complète : deux segments, verre en bas, feu de jour en haut)
+  const kLight = LOD === 2 ? 1 : LITE ? 2 : 4, kLens = LOD === 2 || LITE ? -1 : 3;
   parts.push(gridMesh(rings, (i, j) => {
     const zm = (st[i].z + st[i + 1].z) / 2, k = sideSeg(j);
     const d = C.H - Math.abs(zm);
     if (zm < 0 && d < 0.24) {
       // avant : calandre au centre, phares qui tournent dans le coin
       if (k === kLight) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.17 ? [0xf2f0e6, FX.HEAD] : [0xffffff, FX.PAINT];
-      if (!LITE && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
+      if (k === kLens) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.15 ? [0x50565e, FX.CHROME] : [0xffffff, FX.PAINT];
+      if (LOD !== 2 && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
       if (!LITE && (k === 1 || k === 2) && d < 0.02) return [GRILLE, FX.TRIM]; // prise d'air basse
     }
     if (zm > 0 && d < 0.2) {
       // arrière : bandeau de feux sur toute la largeur, diffuseur sombre
       if (k === kLight && d > 0.003) return [0xd0241a, FX.TAIL];
-      if (!LITE && k === 0 && d < 0.12) return [GRILLE, FX.TRIM];
+      if (k === kLens && d > 0.003 && d < 0.16) return [0x7c1610, FX.TAIL];
+      if (LOD !== 2 && k === 0 && d < 0.12) return [GRILLE, FX.TRIM];
     }
-    if (!LITE && k <= 3 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
-    if (!LITE && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
+    if (!LITE && k <= 4 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
+    if (LOD !== 2 && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
     return [0xffffff, FX.PAINT];
   }));
   // dessous (et plafond des passages de roue) : bande sombre d'un bas de caisse à l'autre
@@ -412,7 +415,7 @@ const SPECS = {
   coupe: {
     L: 4.4, W: 1.88, r: 0.34, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
     nose: 0.56, hood: 0.78, cowl: -0.42, belt: 0.88, deckZ: 1.6, deck: 0.94, tail: 0.92,
-    roof: [0.55, 0.98, 1.38], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true,
+    roof: [0.55, 0.98, 1.38], wsBase: -0.42, rearGlassBase: [1.62, 0.94], spoiler: true, crown: 0.055,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
   // décapotable : pare-brise seul, habitacle ouvert
@@ -506,6 +509,12 @@ function bodyParts(S) {
   if (!LITE) {
     const yb = C.yt(-H) - 0.07;
     parts.push(box(2 * HW * 0.2 - 0.02, 0.016, 0.02, 0, yb, -H - 0.004, RIM, FX.CHROME));
+  }
+  if (!LITE) {
+    // sortie d'échappement sous le diffuseur, côté gauche
+    const ex = new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10);
+    ex.rotateX(Math.PI / 2); ex.translate(-HW * 0.45, C.yb0(H) + 0.02, H - 0.04);
+    parts.push(finish(ex, RIM, FX.CHROME));
   }
   for (const z of [-H - 0.012, H + 0.012]) {
     const y = z < 0 ? lipY + 0.08 : lipY + 0.16;
