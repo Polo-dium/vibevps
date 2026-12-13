@@ -1432,7 +1432,14 @@ npm start          # serveur de prod (sert client/dist)
     écartés si une AUTRE way passe à moins de 2,3 m. MARQUISES (12/12/2026) : quai de plus de 40 m × 2,5 m → toit
     extrudé à 3,8 m le long de son axe principal (ACP des sommets), poteaux
     tous les 12 m (InstancedMesh, `lodInstances` 350 m, colliders) —
-    `rail-marquises` / `rail-poteaux-quais`. Limite : murs intérieurs
+    `rail-marquises` / `rail-poteaux-quais`. FAUSSES MARQUISES (13/12/2026) :
+    les toits de quais de la Part-Dieu (6 × 400 m), Perrache, Saint-Paul,
+    Jean-Macé… sont des `building` OSM de 15 à 23 m — ils sortaient en murs
+    d'immeubles plantés sur les voies, les trains roulaient dedans.
+    `markRailCanopies` (rail.js, AVANT buildOsmBuildings) : emprise allongée
+    (≥ 80 m, ≤ 32 m, rapport ≥ 5) dont 60 % de l'axe passe au-dessus d'une
+    voie → `b.monument` (rand() consommés puis sauté). 13 sur la carte
+    (`ctx.railCanopies`) ; les marquises basses des quais OSM restent. Limite : murs intérieurs
     visibles entre voies parallèles écartées. Le nombre de lignes, de trains
     et de mâts VARIE d'une exécution de l'action osm-data à l'autre (données
     Overpass), pas du code : vérifié sur l'ancien fichier. TRAM : les quads de

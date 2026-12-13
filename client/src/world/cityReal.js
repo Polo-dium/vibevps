@@ -56,7 +56,7 @@ import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
-import { buildRail } from './rail.js';
+import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1099,6 +1099,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   const confluence = full ? marquerConfluence(data) : null;
+  // marquises de gare cartographiées comme des immeubles (rail.js)
+  if (full) ctx.railCanopies = markRailCanopies(data);
   buildOsmBuildings(ctx, data, rand, full);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
