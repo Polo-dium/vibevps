@@ -221,9 +221,23 @@ export function buildBasilique(ctx, bx, bz, by) {
     k.add('slate', oct(TR + 0.3, TR + 0.3, 0.2), { u: tu, y: TH + 3.85, v: tv, color: LEAD });
     for (let i = 0; i < 16; i++) {
       const a = ((i + 0.5) / 16) * Math.PI * 2;
-      k.add('stone', new THREE.BoxGeometry(1.15, 1.6, 0.6), {
-        u: tu + Math.sin(a) * (TR + 0.5), y: TH + 4.6, v: tv + Math.cos(a) * (TR + 0.5), ry: a, color: ST,
-      });
+      const mu = tu + Math.sin(a) * (TR + 0.5), mv = tv + Math.cos(a) * (TR + 0.5);
+      k.add('stone', new THREE.BoxGeometry(1.15, 1.6, 0.6), { u: mu, y: TH + 4.6, v: mv, ry: a, color: ST });
+      k.solid(mu - 0.5, mu + 0.5, TH + 3.95, TH + 5.4, mv - 0.5, mv + 0.5); // merlon : on ne glisse pas dans le vide
+    }
+    // TERRASSE praticable (13/12/2026, Polo : « se poser en haut de la tour ») :
+    // le fût ne portait qu'à 42 m, on atterrissait DANS le couronnement, sous
+    // la dalle. Octogone exact (poly : il sert à se poser, jamais de mur).
+    {
+      const R8 = TR + 0.75, pts = [];
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        const a = Math.PI / 8 + (i * Math.PI) / 4;
+        const [x, z] = k.world(tu + Math.sin(a) * R8, tv + Math.cos(a) * R8);
+        pts.push([x, z]);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+      }
+      ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: k.o[1] + TH * k.kh, maxY: k.o[1] + (TH + 3.95) * k.kh, poly: pts });
     }
     // arêtes en pilastres
     for (let i = 0; i < 8; i++) {

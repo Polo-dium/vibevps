@@ -7,6 +7,7 @@ import { makeFacadeTexture, makeFacadeEmissive } from './cityReal.js';
 import { buildRoyalStatue } from './statue.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch } from '../render/road.js';
+import { createFloorMirror } from '../render/mirror.js';
 import { enhanceScene } from '../render/enhance.js';
 import { detail } from '../render/detail.js';
 import { dressArenaNeon } from './arenaNeon.js';
@@ -69,12 +70,19 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   // Trottoir de pierre sous toute l'emprise, gravier rouge de Bellecour,
   // puis la dalle d'enrobé du dépôt. Gravier et enrobé se mouillent
   // (render/road.js) : flaques-miroirs au palier Élevé.
+  // FLAQUES-MIROIRS (render/mirror.js) : le sol reflète vraiment l'arène
+  // (conteneurs, néons, façades) — paliers Moyen et Élevé
+  const mirror = detail.level !== 'bas' && ctx.renderer && ctx.camera
+    ? (ctx.floorMirror ??= createFloorMirror(ctx, { y: 0.045, scale: detail.high ? 0.5 : 0.33, every: detail.high ? 1 : 3 }))
+    : null;
   const groundPlane = (w, d, tex, tile, y, key) => {
     const g = new THREE.PlaneGeometry(w, d);
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / tile), uv.getY(i) * (d / tile));
     const mat = new THREE.MeshLambertMaterial({ map: tex });
-    const patch = roadShaderPatch(false);
+    const road = roadShaderPatch(false, key === 'arenaPad' ? 0.24 : 0.1);
+    const patch = mirror ? (sh) => { road(sh); mirror.patch(sh); } : road;
+    if (mirror) key += '|miroir';
     mat.userData.shaderPatch = patch;
     mat.userData.shaderPatchKey = key;
     mat.onBeforeCompile = patch;
@@ -86,7 +94,15 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     group.add(m);
     return m;
   };
-  put(box(W + FACADE_GAP * 2 + 2, 0.3, D + FACADE_GAP * 2 + 2, 0xb9b3a6), 0, -0.14, 0);
+  {
+    // dalle SANS face du dessous : vue d'en bas par la caméra des
+    // flaques-miroirs (render/mirror.js), elle masquait tout le reflet
+    const slab = box(W + FACADE_GAP * 2 + 2, 0.3, D + FACADE_GAP * 2 + 2, 0xb9b3a6);
+    const gs = slab.geometry, bottom = gs.groups[3]; // faces : +x −x +y −y +z −z
+    const idx = [...gs.index.array].filter((_, i) => i < bottom.start || i >= bottom.start + bottom.count);
+    gs.setIndex(idx); gs.clearGroups();
+    put(slab, 0, -0.14, 0);
+  }
   groundPlane(W, D, makeGravelTexture(rand), 6, 0.02, 'arenaGravel');
   const PAD_W = 138, PAD_D = 62;
   groundPlane(PAD_W, PAD_D, makeAsphaltTexture(rand), 5, 0.045, 'arenaPad');

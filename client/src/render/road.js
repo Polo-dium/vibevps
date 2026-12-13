@@ -42,7 +42,8 @@ float roadNoise(vec2 p) {
 }`;
 
 // gutter : u de la texture = travers de la chaussée (0..1) → flaques au bord
-export function roadShaderPatch(gutter) {
+// flood : flaques plus nombreuses (arène détrempée : 0,15)
+export function roadShaderPatch(gutter, flood = 0) {
   return (shader) => {
     shader.uniforms.roadWet = wet;
     shader.uniforms.roadTime = rippleT;
@@ -59,7 +60,7 @@ float roadPuddle = 0.0;
   vec2 q = vMapUv * ${gutter ? 'vec2(2.6, 2.4)' : 'vec2(0.7)'};
   float n = roadNoise(q) * 0.62 + roadNoise(q * 3.7 + 11.0) * 0.38;
   ${gutter ? 'float edge = max(smoothstep(0.16, 0.0, vMapUv.x), smoothstep(0.84, 1.0, vMapUv.x));' : 'float edge = 0.0;'}
-  float th = mix(0.88, 0.7, roadWet) - edge * 0.22;
+  float th = mix(0.88, 0.7, roadWet) - edge * 0.22 - ${flood.toFixed(3)} * roadWet;
   roadPuddle = smoothstep(th, th + 0.05, n);
   diffuseColor.rgb *= mix(1.0, 0.6, max(roadWet * 0.75, roadPuddle * 0.9));
 }

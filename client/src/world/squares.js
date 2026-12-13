@@ -264,6 +264,11 @@ function tourMetallique(ctx, x, z, H) {
   const plat = (h, w) => { const g = new THREE.BoxGeometry(w * 2 + 1, 0.25, w * 2 + 1); g.translate(0, h, 0); parts.push(g); };
   plat(H * 0.3, half(H * 0.3));
   plat(H * 0.62, half(H * 0.62));
+  plat(H * 0.86, half(H * 0.86) + 0.6); // sommet, au pied de l'antenne
+  // garde-corps du sommet (4 lisses)
+  { const w = half(H * 0.86) + 1.05, y = H * 0.86 + 1.05;
+    for (const [ax, az, bx, bz] of [[-w, -w, w, -w], [w, -w, w, w], [w, w, -w, w], [-w, w, -w, -w]]) beam(ax, y, az, bx, y, bz, 0.04);
+    for (const [cx, cz] of [[-w, -w], [w, -w], [w, w], [-w, w]]) beam(cx, H * 0.86, cz, cx, y, cz, 0.04); }
   beam(0, H * 0.86, 0, 0, H, 0, 0.18); // antenne
   const geo = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)).map((p) => {
     for (const k of Object.keys(p.attributes)) if (k !== 'position' && k !== 'normal') p.deleteAttribute(k);
@@ -310,6 +315,10 @@ function tourMetallique(ctx, x, z, H) {
   light.userData.noShadow = true;
   ctx.scene.add(light);
   ctx.colliders.push({ minX: x - 3.8, maxX: x + 3.8, minZ: z - 3.8, maxZ: z + 3.8, minY: y0, maxY: y0 + 2 });
+  // plateformes et sommet praticables (on s'y pose en volant)
+  for (const [h, w] of [[H * 0.3, half(H * 0.3) + 0.5], [H * 0.62, half(H * 0.62) + 0.5], [H * 0.86, half(H * 0.86) + 1.1]]) {
+    ctx.colliders.push({ minX: x - w, maxX: x + w, minZ: z - w, maxZ: z + w, minY: y0 + h - 0.6, maxY: y0 + h + 0.125 });
+  }
   ctx.pois?.push({ id: 'tour-metallique', nom: 'Tour métallique de Fourvière', emoji: '🗼', x, z });
 }
 

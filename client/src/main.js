@@ -2929,6 +2929,7 @@ async function boot() {
     // au palier Élevé, où ils portent une ombre qui peut entrer dans l'image)
     camera.updateMatrixWorld();
     cullAvatars(camera, 130, quality.level === 'eleve' ? 5 : 1.6);
+    ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     post.render();
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {

@@ -1407,6 +1407,7 @@ export function buildTerrainMesh(ctx, bound, data) {
     colors[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  ctx.theatre?.fitMesh?.(pos, size, seg); // aucun grand triangle au-dessus de la pierre
   geo.computeVertexNormals();
   // UV planaires + grain procédural répété : les places et esplanades ont un
   // vrai sol dallé au lieu d'un aplat uni (multiplié par la couleur au sommet)

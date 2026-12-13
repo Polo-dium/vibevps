@@ -113,6 +113,52 @@ export function planTheatre(base, scale = 0.5) {
     return h;
   };
 
+  // Le maillage du relief (mailles de ~15 m) INTERPOLE entre ses sommets :
+  // même si chaque sommet est sous les gradins, l'intérieur d'un grand
+  // triangle qui enjambe le pied de la cavea (cône convexe) ressortait au-
+  // dessus des premiers rangs et du bord de l'orchestre (un aplat vert sur
+  // la pierre, 13/12/2026). On échantillonne chaque triangle de l'emprise
+  // couverte par la pierre et on abaisse ses sommets jusqu'à ce que le plan
+  // reste partout 25 cm sous la surface. Les rampes (relief = sol visible)
+  // ne sont pas touchées.
+  P.fitMesh = (pos, size, seg) => {
+    const step = size / seg, n1 = seg + 1, half = size / 2;
+    const covered = (x, z) => {
+      const [a, b] = P.local(x, z);
+      if (a <= P.A_END) return Math.hypot(a, b) <= P.R;
+      return a <= P.A_T && Math.abs(b) <= P.R;
+    };
+    const ix0 = Math.max(0, Math.floor((P.rect.minX + half) / step) - 1), ix1 = Math.min(seg - 1, Math.ceil((P.rect.maxX + half) / step) + 1);
+    const iy0 = Math.max(0, Math.floor((P.rect.minZ + half) / step) - 1), iy1 = Math.min(seg - 1, Math.ceil((P.rect.maxZ + half) / step) + 1);
+    const S = 7, MARGIN = 0.25;
+    let lowered = 0;
+    for (let pass = 0; pass < 12; pass++) {
+      let changed = false;
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
+        const a = ix + n1 * iy, b = ix + n1 * (iy + 1), c = ix + 1 + n1 * (iy + 1), d = ix + 1 + n1 * iy;
+        for (const tri of [[a, b, d], [b, c, d]]) {
+          let worst = 0;
+          for (let u = 0; u <= S; u++) for (let v = 0; v <= S - u; v++) {
+            const w0 = u / S, w1 = v / S, w2 = 1 - w0 - w1;
+            const x = w0 * pos.getX(tri[0]) + w1 * pos.getX(tri[1]) + w2 * pos.getX(tri[2]);
+            const z = w0 * pos.getZ(tri[0]) + w1 * pos.getZ(tri[1]) + w2 * pos.getZ(tri[2]);
+            if (!covered(x, z)) continue;
+            const g = P.ground(x, z);
+            if (g == null) continue;
+            const y = w0 * pos.getY(tri[0]) + w1 * pos.getY(tri[1]) + w2 * pos.getY(tri[2]);
+            worst = Math.max(worst, y - (g - MARGIN));
+          }
+          if (worst > 0.001) {
+            for (const k of tri) pos.setY(k, pos.getY(k) - worst);
+            changed = true; lowered++;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+    P.meshLowered = lowered;
+  };
+
   // Emprise à garder libre (bâtiments, arbres, rues, lampadaires)
   P.covers = (x, z) => {
     const [a, b] = P.local(x, z);
