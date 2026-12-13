@@ -238,11 +238,21 @@ function interior(parts, S, cw, gz) {
   parts.push(finish(wheel, 0x141518, FX.TRIM));
   parts.push(box(0.05, 0.05, 0.3, e.x, belt + 0.0, S.wsBase + 0.76, 0x141518, FX.TRIM, -0.42)); // colonne
   parts.push(box(0.22, 0.12, 0.7, 0, belt + 0.06, zc - 0.1, IN, FX.TRIM));                    // console
+  // Plafond du bocal à la cote z (pavillon puis lunette en pente) : les
+  // dossiers de 62 cm dépassaient du toit de 15 à 25 cm (vus de dehors).
+  const [, rz1, ry] = S.roof, [gz2, gy] = S.rearGlassBase;
+  const ceil = (z) => (z <= rz1 ? ry : ry + (gy - ry) * Math.min(1, (z - rz1) / (gz2 - rz1)));
+  const upTo = (w, top, z, d, tilt = 0) => {
+    const y0 = belt - 0.01, y1 = Math.min(top, ceil(z + 0.06) - 0.06);
+    if (y1 - y0 > 0.12) parts.push(box(w, y1 - y0, d, 0, (y0 + y1) / 2, z, SEAT, FX.TRIM, tilt));
+  };
   for (const x of [e.x, -e.x]) {
-    parts.push(box(0.5, 0.62, 0.12, x, belt + 0.3, e.z + 0.32, SEAT, FX.TRIM, -0.12));        // dossiers
+    const n = parts.length;
+    upTo(0.5, belt + 0.61, e.z + 0.32, 0.12, -0.12);                                            // dossiers
+    if (parts.length > n) parts[n].translate(x, 0, 0);
     parts.push(box(0.5, 0.12, 0.5, x, belt + 0.07, e.z + 0.05, SEAT, FX.TRIM));               // assises
   }
-  if (len > 1.6) parts.push(box(cw - 0.2, 0.45, 0.14, 0, belt + 0.23, z1 - 0.12, SEAT, FX.TRIM)); // banquette
+  if (len > 1.6) upTo(cw - 0.2, belt + 0.455, z1 - 0.12, 0.14);                              // banquette
   for (const s of [-1, 1]) parts.push(box(0.04, 0.12, len, s * (cw / 2 - 0.02), belt + 0.06, zc, IN, FX.TRIM)); // contre-portes
   parts.push(box(cw - 0.1, 0.03, 0.4, 0, belt + 0.03, gz - 0.25, IN, FX.TRIM));              // plage arrière
 }
