@@ -36,6 +36,7 @@ import { marquerConfluence, batirConfluence } from './confluence.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildEsplanade } from './esplanade.js';
+import { buildCityGlow } from './nappe.js';
 import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
@@ -1265,6 +1266,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
   }
   buildLamps(ctx, lampSpotsOsm(ctx, data, full, zConf));
+  // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
+  if (full) buildCityGlow(ctx, data.roads);
 
   for (const [x, z, w, d] of [
     [(WEST + EAST) / 2, -bound - 2, EAST - WEST + 8, 4],

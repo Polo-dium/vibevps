@@ -1269,6 +1269,15 @@ npm start          # serveur de prod (sert client/dist)
     `ctx.terrainHeight` réécrit dans l'emprise. Avant : pente brune jusqu'au
     vide, sans garde-corps. Le panorama se voit À LA BALUSTRADE (de 20 m en
     arrière, le bord de la terrasse cache la ville, comme en vrai).
+  - NAPPE DE LUMIÈRE (13/12/2026) : `world/nappe.js` `buildCityGlow`
+    (cityReal.js, après buildLamps) — la nuit, vue d'en haut, la ville
+    restait bleu sombre (lampadaires plafonnés à ~4 200, halos de 3 px pâles
+    à 1 km). UN nuage de points le long de toutes les rues ≥ 4,5 m (26 m sur
+    les grands axes, 34 m ailleurs, en quinconce, à 5,2 m), teintes sodium /
+    chaud / LED (hachage de position), ShaderMaterial additif : rien avant
+    120 m (les vrais lampadaires y suffisent), taille d'écran ≥ 1,6 px,
+    extinction vers 5 km ; invisible de jour, dans l'arène et les poches.
+    ~14 600 points, 1 draw call la nuit seulement.
   - CONCORDANCE AVEC LYON (11/12/2026, banc photo depuis la passerelle du
     Palais de Justice et le pont Bonaparte) : PALETTES de façades adoucies
     (`VIEUX_LYON_TINTS`, `PENTES_TINTS`, `PRESQU_ILE_TINTS`) — l'ACES et la
