@@ -22,6 +22,8 @@ import { detail } from '../render/detail.js';
 
 export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5 };
 export const carLights = { value: 0.15 }; // 0,15 de jour (feux de jour) → 1 la nuit
+// vernis des carrosseries hors Élevé (`?novernis` pour comparer)
+export const carVarnish = { value: /[?&]novernis/.test(globalThis.location?.search ?? '') ? 0 : 1 };
 
 const TYRE = 0x15161a, RIM = 0xc3c8ce, GLASS = 0x2a3846, TRIM = 0x24272c, GRILLE = 0x111316;
 
@@ -375,6 +377,12 @@ function greenhouseShell(S, C) {
   if (!LITE) for (const z of crest.corners) if (z > z0 && z < gz) zs.add(z);
   if (LOD !== 2) { zs.add(bz - 0.045); zs.add(bz + 0.045); zs.add(cPillar); }
   const list = [...zs].sort((a, b) => a - b).filter((z, i, a) => i === 0 || z - a[i - 1] > 0.004);
+  // demi-section pleine finesse (habillage intérieur de l'utilitaire)
+  const fullHalf = (z) => {
+    const yb = base(z), yt = Math.max(yb, crest(z) + roofBow(z)), h = yt - yb;
+    const gb = C.hw(z) - 0.11, gt = gb - 0.11 * Math.min(1, h / 0.5);
+    return [[gb, yb], [gb - 0.04, yb + 0.5 * h], [gt + 0.012, yt - 0.045], [gt - 0.07, yt - 0.002], [0, yt + 0.025 * Math.min(1, h / 0.3)]];
+  };
   const rings = list.map((z) => {
     const yb = base(z), yt = Math.max(yb, crest(z) + roofBow(z)), h = yt - yb;
     const gb = C.hw(z) - 0.11, gt = gb - 0.11 * Math.min(1, h / 0.5);
@@ -396,7 +404,7 @@ function greenhouseShell(S, C) {
     if (zm > cPillar) return [0xffffff, FX.PAINT]; // montant C
     if (S.van && zm > S.van) return [0xffffff, FX.PAINT]; // utilitaire : panneaux pleins
     return [GLASS, FX.GLASS];
-  }), bz, crest, roofBow };
+  }), bz, crest, roofBow, fullHalf };
 }
 
 // --- Gabarits ----------------------------------------------------------------
@@ -441,7 +449,7 @@ const SPECS = {
     L: 4.35, W: 1.84, r: 0.32, wf: -1.42, wr: 1.42, gc: 0.2, frontRake: 0.36,
     nose: 0.74, hood: 1.0, cowl: -1.04, belt: 1.08, deckZ: 2.06, deck: 1.1, tail: 1.08,
     roof: [-0.22, 2.02, 1.88], wsBase: -1.04, rearGlassBase: [2.15, 1.12], hatch: true,
-    van: 0.28, doors: [-0.99, 0.26, 1.42], crown: 0.02,
+    van: 0.5, doors: [-0.99, 0.48, 1.42], crown: 0.02,
     maxSpeed: 30, accel: 12.5, grip: 8, driftGrip: 1.6, turn: 1.9,
   },
   // décapotable : pare-brise seul, habitacle ouvert
@@ -506,6 +514,7 @@ function bodyParts(S) {
       liner.rotateX(Math.PI / 2); // face vers le bas
       liner.translate(0, ry - 0.04, (rz0 + rz1) / 2);
       parts.push(finish(liner, 0x3a3b3f, FX.TRIM));
+      if (S.van) vanCargo(parts, S, gh.fullHalf);
       // jonc chromé sous les vitres
       for (const s of [-1, 1]) parts.push(box(0.02, 0.022, gz - S.wsBase - 0.25, s * (C.hw((gz + S.wsBase) / 2) - 0.105), C.yt((gz + S.wsBase) / 2) - 0.005, (gz + S.wsBase) / 2, RIM, FX.CHROME));
     }
@@ -518,6 +527,12 @@ function bodyParts(S) {
       const z = S.wsBase + 0.2;
       parts.push(boxYaw(0.15, 0.09, 0.1, s * (C.hw(z) + 0.05), C.yt(z) + 0.09, z, s * 0.18, 0xffffff, FX.PAINT));
       if (!LITE) parts.push(box(0.08, 0.03, 0.04, s * (C.hw(z) - 0.02), C.yt(z) + 0.04, z + 0.02, TRIM, FX.TRIM));
+    }
+    // essuie-glaces au repos au pied du pare-brise (vus aussi du volant)
+    if (LOD !== 2) {
+      const y0 = C.yt(S.wsBase) - 0.02, k = (S.roof[2] - y0) / (S.roof[0] - S.wsBase);
+      const on = (x, dz) => new THREE.Vector3(x, y0 + k * dz + 0.016, S.wsBase + dz);
+      for (const x0 of [-0.66, -0.04]) parts.push(beam(on(x0, 0.035), on(x0 + 0.56, 0.085), 0.014, 0x16171a));
     }
     if (!LITE) interior(parts, S, cw, gz);
   }
@@ -621,11 +636,45 @@ function interior(parts, S, cw, gz) {
   const ws = (z) => belt - 0.03 + (S.roof[2] - belt) * (z - S.wsBase) / (S.roof[0] - S.wsBase);
   const dz0 = S.wsBase + 0.3, dTop = Math.min(belt + 0.13, ws(dz0) - 0.04);
   parts.push(box(cw - 0.2, dTop - belt + 0.03, 0.42, 0, (dTop + belt - 0.03) / 2, dz0 + 0.21, IN, FX.TRIM)); // planche de bord
-  parts.push(box(0.3, 0.07, 0.04, e.x, belt + 0.06, S.wsBase + 0.71, 0x5a3c22, FX.HEAD));      // compteurs
+  // bloc compteurs : fond noir, deux cadrans cerclés de chrome (rétroéclairés
+  // la nuit, carFx phare), aiguilles rouges (feux)
+  parts.push(box(0.3, 0.09, 0.02, e.x, belt + 0.068, S.wsBase + 0.72, 0x0d0e10, FX.TRIM));
+  for (const dx of [-0.072, 0.072]) {
+    const dial = new THREE.CircleGeometry(0.05, 14);
+    dial.translate(e.x + dx, belt + 0.072, S.wsBase + 0.732);
+    parts.push(finish(dial, 0x6f7c88, FX.HEAD));
+    const ring = new THREE.TorusGeometry(0.052, 0.005, 3, 14);
+    ring.translate(e.x + dx, belt + 0.072, S.wsBase + 0.734);
+    parts.push(finish(ring, RIM, FX.CHROME));
+    const needle = new THREE.BoxGeometry(0.004, 0.04, 0.002);
+    needle.translate(0, 0.018, 0); needle.rotateZ(dx < 0 ? 0.9 : -0.5);
+    needle.translate(e.x + dx, belt + 0.072, S.wsBase + 0.737);
+    parts.push(finish(needle, 0xd0241a, FX.TAIL));
+  }
   parts.push(box(0.4, 0.04, 0.14, e.x, belt + 0.11, S.wsBase + 0.67, IN, FX.TRIM));           // visière des compteurs
-  const wheel = new THREE.TorusGeometry(0.17, 0.022, 6, 20);
-  wheel.rotateX(-0.42); wheel.translate(e.x, belt + 0.05, S.wsBase + 0.86);
-  parts.push(finish(wheel, 0x141518, FX.TRIM));
+  // écran central (éteint : vitre sombre ; bleuté la nuit) et aérateurs
+  {
+    const z = S.wsBase + 0.66, top = Math.min(dTop + 0.11, ws(z) - 0.03), y0 = dTop - 0.03;
+    if (top - y0 > 0.06) {
+      parts.push(box(0.27, top - y0, 0.03, 0, (top + y0) / 2, z, 0x111316, FX.TRIM, 0.18));
+      parts.push(box(0.24, top - y0 - 0.025, 0.004, 0, (top + y0) / 2, z + 0.017, 0x1d3346, FX.HEAD, 0.18));
+    }
+    for (const x of [-0.09, 0.09, -(cw / 2 - 0.24), cw / 2 - 0.24]) {
+      parts.push(box(0.1, 0.04, 0.012, x, dTop - 0.07, dz0 + 0.42, 0x0b0c0e, FX.TRIM));
+      parts.push(box(0.11, 0.006, 0.014, x, dTop - 0.047, dz0 + 0.42, RIM, FX.CHROME));
+    }
+  }
+  // volant : jante, moyeu (coussin) et trois branches, incliné vers le conducteur
+  const wheelAt = (g) => { g.rotateX(-0.42); g.translate(e.x, belt + 0.05, S.wsBase + 0.86); return g; };
+  parts.push(finish(wheelAt(new THREE.TorusGeometry(0.17, 0.022, 6, 20)), 0x141518, FX.TRIM));
+  const hub = new THREE.CylinderGeometry(0.055, 0.06, 0.04, 12);
+  hub.rotateX(Math.PI / 2);
+  parts.push(finish(wheelAt(hub), 0x1c1d21, FX.TRIM));
+  for (const [w, h, x, y] of [[0.11, 0.03, -0.1, 0], [0.11, 0.03, 0.1, 0], [0.03, 0.1, 0, -0.1]]) {
+    const sp = new THREE.BoxGeometry(w, h, 0.014); sp.translate(x, y, 0);
+    parts.push(finish(wheelAt(sp), 0x141518, FX.TRIM));
+  }
+  parts.push(finish(wheelAt(new THREE.CircleGeometry(0.018, 8).translate(0, 0, 0.021)), RIM, FX.CHROME)); // logo
   parts.push(box(0.05, 0.05, 0.3, e.x, belt + 0.0, S.wsBase + 0.76, 0x141518, FX.TRIM, -0.42)); // colonne
   parts.push(box(0.22, 0.12, 0.7, 0, belt + 0.06, zc - 0.1, IN, FX.TRIM));                    // console
   // Plafond du bocal à la cote z (pavillon puis lunette en pente) : les
@@ -644,7 +693,59 @@ function interior(parts, S, cw, gz) {
   }
   if (len > 1.6) upTo(cw - 0.2, belt + 0.455, z1 - 0.12, 0.14);                              // banquette
   for (const s of [-1, 1]) parts.push(box(0.04, 0.1, len, s * (cw / 2 - 0.1), belt + 0.05, zc, IN, FX.TRIM)); // contre-portes
+  if (!S.open) {
+    // rétroviseur intérieur, pendu en haut du pare-brise
+    const [rz0, , ryy] = S.roof;
+    parts.push(box(0.025, 0.06, 0.025, 0.02, ryy - 0.06, rz0 + 0.05, 0x1b1c1f, FX.TRIM));
+    parts.push(box(0.21, 0.06, 0.03, 0.02, ryy - 0.115, rz0 + 0.06, 0x1b1c1f, FX.TRIM));
+    parts.push(box(0.19, 0.045, 0.004, 0.02, ryy - 0.115, rz0 + 0.077, 0x8a96a2, FX.CHROME));
+  }
   parts.push(box(cw - 0.22, 0.03, 0.4, 0, belt + 0.03, gz - 0.25, IN, FX.TRIM));              // plage arrière
+}
+
+// UTILITAIRE : les panneaux pleins du bocal n'ont que des faces extérieures —
+// vu du siège, on voyait la rue à travers. Cloison de cabine derrière les
+// sièges (avec sa petite vitre) et garnissage des flancs jusqu'à elle.
+function vanCargo(parts, S, half) {
+  const e = carEyeOf(S), zb = e.z + 0.52, IN = 0x34363a;
+  const inset = (z) => half(z).map(([x, y]) => [Math.max(0, x - 0.03), y - 0.025]);
+  // garnissage des flancs, du montant B à la cloison (faces vers l'intérieur)
+  for (const s of [-1, 1]) {
+    const zs = [S.van - 0.05, (S.van + zb) / 2, zb];
+    const pos = [];
+    for (let i = 0; i < zs.length - 1; i++) {
+      const a = inset(zs[i]), b = inset(zs[i + 1]);
+      for (let k = 0; k < 3; k++) {
+        const p = [[a[k], zs[i]], [b[k], zs[i + 1]], [b[k + 1], zs[i + 1]], [a[k + 1], zs[i]]]
+          .map(([[x, y], z]) => [s * x, y, z]);
+        const tri = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+        for (const t of tri) pos.push(...p[t]);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    parts.push(finish(g, IN, FX.TRIM));
+  }
+  // cloison : la section du bocal à zb, du dessus de caisse au pavillon
+  const h = inset(zb), sh = new THREE.Shape();
+  const belt = S.belt + 0.05;
+  sh.moveTo(-h[0][0], belt);
+  for (let k = 0; k < h.length; k++) sh.lineTo(-h[k][0], Math.max(belt, h[k][1]));
+  for (let k = h.length - 2; k >= 0; k--) sh.lineTo(h[k][0], Math.max(belt, h[k][1]));
+  sh.lineTo(h[0][0], belt);
+  const yw = (belt + h[2][1]) / 2 + 0.05;
+  const wall = new THREE.ShapeGeometry(sh);
+  wall.rotateY(Math.PI); // face vers l'avant (le conducteur)
+  wall.translate(0, 0, zb);
+  parts.push(finish(wall, IN, FX.TRIM));
+  // petite vitre de cloison (posée devant, comme un hublot) dans son cadre
+  const frame = new THREE.PlaneGeometry(0.7, 0.3);
+  frame.rotateY(Math.PI); frame.translate(0, yw, zb - 0.006);
+  parts.push(finish(frame, 0x1b1c1f, FX.TRIM));
+  const pane = new THREE.PlaneGeometry(0.64, 0.24);
+  pane.rotateY(Math.PI); pane.translate(0, yw, zb - 0.012);
+  parts.push(finish(pane, GLASS, FX.GLASS));
 }
 
 // Œil du conducteur (siège de gauche), dans le repère de la voiture
@@ -659,12 +760,17 @@ export const carEye = (type) => carEyeOf(carSpec(type));
 function wheelParts(r) {
   const RIMC = 0x9aa0a7;
   if (LITE) {
-    const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : 10);
+    const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : 12);
     tyre.rotateZ(Math.PI / 2);
     if (LOD === 2) return [finish(tyre, TYRE, FX.TRIM)];
     const rim = new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.25, 8);
     rim.rotateZ(Math.PI / 2);
-    return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIMC, FX.CHROME)];
+    // face extérieure (+x ; les roues de gauche sont tournées d'un demi-tour) :
+    // cuvette sombre entre les branches et moyeu — la jante n'est plus un
+    // disque gris uni
+    const disc = (rr, seg, dx) => { const c = new THREE.CircleGeometry(rr, seg); c.rotateY(Math.PI / 2); c.translate(0.125 + dx, 0, 0); return c; };
+    return [finish(tyre, TYRE, FX.TRIM), finish(rim, RIMC, FX.CHROME),
+      finish(disc(r * 0.5, 8, 0.003), 0x3b3e44, FX.TRIM), finish(disc(r * 0.17, 6, 0.006), 0x8d939a, FX.CHROME)];
   }
   // pneu : profil tourné (flancs bombés, épaulement arrondi, bande de roulement)
   const w = 0.24, hw = w / 2;
@@ -709,7 +815,11 @@ export function carGeometry(type, lod = 1) {
   LOD = lod; LITE = lod > 0;
   const parts = bodyParts(S);
   for (const [x, y, z] of wheelSlots(type)) {
-    for (const w of wheelParts(S.r)) parts.push(w.clone().translate(x, y, z));
+    for (const w of wheelParts(S.r)) {
+      const g = w.clone();
+      if (x < 0) g.rotateY(Math.PI); // jante vers l'extérieur
+      parts.push(g.translate(x, y, z));
+    }
   }
   LOD = 0; LITE = false;
   const g = mergeGeometries(parts);
@@ -750,6 +860,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
     sh.uniforms.uCarLights = uLights;
     sh.uniforms.uCarBrake = uBrake;
     sh.uniforms.uCarNight = carLights;
+    sh.uniforms.uCarVarnish = carVarnish;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarFx = carFx;')
@@ -765,7 +876,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           vColor = mix( vColor, vColor * instanceColor.xyz, 1.0 - step( 0.5, abs( carFx - 1.0 ) ) );
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCarFx;\nuniform float uCarLights;\nuniform float uCarBrake;\nuniform float uCarNight;')
+      .replace('#include <common>', '#include <common>\nvarying float vCarFx;\nuniform float uCarLights;\nuniform float uCarBrake;\nuniform float uCarNight;\nuniform float uCarVarnish;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           float cHead = 1.0 - step( 0.5, abs( vCarFx - 2.0 ) );
@@ -788,6 +899,40 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             float day = clamp( ( 1.0 - uCarNight ) / 0.85, 0.0, 1.0 );
             vec3 refl = mix( vec3( 0.42, 0.47, 0.52 ), vec3( 0.5, 0.62, 0.78 ), sky );
             totalEmissiveRadiance += refl * ( 0.03 + 0.11 * sky + 0.24 * fres ) * day;
+          }
+          // VERNIS de la carrosserie et chromes (hors Élevé) : le Lambert
+          // rendait des voitures en plastique mat. Reflet du ciel (couleur de
+          // la brume : suit la météo et la nuit) dans le rayon réfléchi, coupé
+          // net à l'horizon — la ligne claire / sombre qui court sur les flancs
+          // bombés —, fort en incidence rasante (Fresnel).
+          float cPaintR = 1.0 - step( 0.5, abs( vCarFx - 1.0 ) );
+          float cChromeR = 1.0 - step( 0.5, abs( vCarFx - 5.0 ) );
+          float cGlassS = 1.0 - step( 0.5, abs( vCarFx - 4.0 ) );
+          if ( cPaintR + cChromeR + cGlassS > 0.0 ) {
+            vec3 eyeV = normalize( vViewPosition );
+            vec3 upW = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+            vec3 refV = reflect( -eyeV, normal );
+            float elev = dot( refV, upW );
+            float f5 = 1.0 - clamp( dot( normal, eyeV ), 0.0, 1.0 );
+            f5 = f5 * f5 * f5 * f5 * f5;
+            #ifdef USE_FOG
+              vec3 skyC = fogColor;
+            #else
+              vec3 skyC = vec3( 0.55, 0.62, 0.72 );
+            #endif
+            // horizon clair, zénith plus profond
+            vec3 skyR = mix( skyC * 1.1, skyC * 0.55 + vec3( 0.0, 0.03, 0.09 ) * ( 1.0 - uCarNight ), clamp( elev * 1.4, 0.0, 1.0 ) );
+            float above = smoothstep( -0.02, 0.03, elev );
+            float k = cPaintR * ( 0.015 + 0.6 * f5 ) + cChromeR * ( 0.1 + 0.45 * f5 );
+            totalEmissiveRadiance += skyR * k * above * uCarVarnish;
+            // sous l'horizon : la chaussée se reflète, le bas des flancs fonce
+            diffuseColor.rgb *= 1.0 - ( cPaintR + cChromeR ) * 0.35 * f5 * ( 1.0 - above ) * uCarVarnish;
+            // éclat du soleil (petit, net) sur la tôle, les chromes et les vitres
+            #if NUM_DIR_LIGHTS > 0
+              float glint = max( dot( refV, directionalLights[ 0 ].direction ), 0.0 );
+              glint = glint * glint; glint *= glint; glint *= glint; glint *= glint; glint *= glint; glint *= glint; // ^64
+              totalEmissiveRadiance += directionalLights[ 0 ].color * glint * ( 0.35 * cPaintR + 0.6 * ( cChromeR + cGlassS ) ) * uCarVarnish;
+            #endif
           }
         }
         #endif`);

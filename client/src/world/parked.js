@@ -185,7 +185,7 @@ function driveAnyParked(ctx, placed, lods, carBox) {
       e.px = Infinity; // re-tri au prochain passage
     }
   }
-  const NAME = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé' };
+  const NAME = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', suv: 'le SUV', utilitaire: 'l’utilitaire' };
   let near = null, cur = null, car = null;
   const anchor = { position: new THREE.Vector3() };
   const gate = {

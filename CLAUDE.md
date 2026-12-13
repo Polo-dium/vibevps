@@ -450,6 +450,22 @@ npm start          # serveur de prod (sert client/dist)
     plus clair face au ciel (normale · haut de la vue) et en incidence rasante,
     éteint la nuit (`uCarNight` = `carLights` global) ; les vitres n'étaient que
     des trous noirs au Moyen.
+    V6 (13/12/2026) : VERNIS hors Élevé (`makeCarMaterial`, sous `#ifndef
+    CAR_PBR`) — reflet de la couleur de la brume dans le rayon réfléchi, coupé
+    net à l'horizon (ligne claire / sombre des flancs bombés), Fresnel ; bas
+    des flancs assombri (la chaussée se reflète) ; petit éclat du soleil
+    (`directionalLights[0]`, ^64) sur tôle, chromes et vitres. Les voitures
+    sortaient en plastique mat. `?novernis` coupe (`carVarnish`). Roues de
+    finesse 1 : cuvette sombre + moyeu sur la face extérieure (roues de gauche
+    tournées d'un demi-tour dans `carGeometry`), pneu à 12 pans. Essuie-glaces
+    au pied du pare-brise (finesses 0 et 1). HABITACLE : deux cadrans cerclés
+    de chrome (rétroéclairés la nuit) à aiguilles rouges, écran central,
+    aérateurs, volant à moyeu et trois branches, rétroviseur intérieur.
+    UTILITAIRE : cloison de cabine derrière les sièges (petite vitre) et
+    garnissage des flancs (`vanCargo`) — on voyait la rue à travers les
+    panneaux pleins ; montant B reculé derrière la tête (`van` 0,5). Banc :
+    `window.seat(type, yaw)` de la page cmp (vue du conducteur entourée de
+    murs de couleur : tout ce qui passe à travers la caisse se voit).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
