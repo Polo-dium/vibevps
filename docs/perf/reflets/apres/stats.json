@@ -1,0 +1,414 @@
+{
+  "justice-nuit": {
+    "calls": 293,
+    "tris": 1062891,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 222,
+        "triangles": 455888
+      },
+      "lots": {
+        "appels": 18,
+        "triangles": 260552
+      },
+      "instances": {
+        "appels": 47,
+        "triangles": 331168
+      },
+      "squelettes": {
+        "appels": 3,
+        "triangles": 15283
+      },
+      "points": {
+        "appels": 3,
+        "triangles": 0
+      }
+    },
+    "y": 3.6,
+    "view": 850
+  },
+  "bonaparte-nuit": {
+    "calls": 256,
+    "tris": 1223036,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 178,
+        "triangles": 540632
+      },
+      "lots": {
+        "appels": 20,
+        "triangles": 282991
+      },
+      "instances": {
+        "appels": 53,
+        "triangles": 391182
+      },
+      "squelettes": {
+        "appels": 2,
+        "triangles": 8231
+      },
+      "points": {
+        "appels": 3,
+        "triangles": 0
+      }
+    },
+    "y": 4.8,
+    "view": 850
+  },
+  "guillotiere-nuit": {
+    "calls": 125,
+    "tris": 873075,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 52,
+        "triangles": 336079
+      },
+      "lots": {
+        "appels": 13,
+        "triangles": 156109
+      },
+      "instances": {
+        "appels": 55,
+        "triangles": 372656
+      },
+      "squelettes": {
+        "appels": 2,
+        "triangles": 8231
+      },
+      "points": {
+        "appels": 3,
+        "triangles": 0
+      }
+    },
+    "y": 4.5,
+    "view": 850
+  },
+  "marche2-nuit": {
+    "calls": 123,
+    "tris": 872499,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 52,
+        "triangles": 336079
+      },
+      "lots": {
+        "appels": 13,
+        "triangles": 156109
+      },
+      "instances": {
+        "appels": 54,
+        "triangles": 372080
+      },
+      "squelettes": {
+        "appels": 2,
+        "triangles": 8231
+      },
+      "points": {
+        "appels": 2,
+        "triangles": 0
+      }
+    },
+    "y": 4.5,
+    "view": 850
+  },
+  "marche4-nuit": {
+    "calls": 124,
+    "tris": 879979,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 52,
+        "triangles": 336079
+      },
+      "lots": {
+        "appels": 13,
+        "triangles": 156109
+      },
+      "instances": {
+        "appels": 54,
+        "triangles": 372080
+      },
+      "squelettes": {
+        "appels": 3,
+        "triangles": 15711
+      },
+      "points": {
+        "appels": 2,
+        "triangles": 0
+      }
+    },
+    "y": 4.5,
+    "view": 850
+  },
+  "bellecour-nuit": {
+    "calls": 362,
+    "tris": 1243416,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 253,
+        "triangles": 498675
+      },
+      "lots": {
+        "appels": 18,
+        "triangles": 212804
+      },
+      "instances": {
+        "appels": 57,
+        "triangles": 445902
+      },
+      "squelettes": {
+        "appels": 32,
+        "triangles": 86035
+      },
+      "points": {
+        "appels": 2,
+        "triangles": 0
+      }
+    },
+    "y": 0.05,
+    "view": 850
+  },
+  "pasteur-nuit": {
+    "calls": 142,
+    "tris": 778357,
+    "monuments": 3,
+    "trianglesMonuments": 11604,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 53,
+        "triangles": 320084
+      },
+      "lots": {
+        "appels": 19,
+        "triangles": 86578
+      },
+      "instances": {
+        "appels": 48,
+        "triangles": 315872
+      },
+      "squelettes": {
+        "appels": 20,
+        "triangles": 55823
+      },
+      "points": {
+        "appels": 2,
+        "triangles": 0
+      }
+    },
+    "y": 11,
+    "view": 850
+  },
+  "justice-jour": {
+    "calls": 331,
+    "tris": 1465018,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 0,
+    "trianglesReflets": 0,
+    "postes": {
+      "autres": {
+        "appels": 215,
+        "triangles": 545972
+      },
+      "instances": {
+        "appels": 82,
+        "triangles": 567102
+      },
+      "lots": {
+        "appels": 22,
+        "triangles": 277873
+      },
+      "squelettes": {
+        "appels": 11,
+        "triangles": 74071
+      },
+      "points": {
+        "appels": 1,
+        "triangles": 0
+      }
+    },
+    "y": 3.6,
+    "view": 850
+  },
+  "bonaparte-jour": {
+    "calls": 314,
+    "tris": 1585663,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 0,
+    "trianglesReflets": 0,
+    "postes": {
+      "autres": {
+        "appels": 193,
+        "triangles": 620398
+      },
+      "instances": {
+        "appels": 91,
+        "triangles": 649306
+      },
+      "lots": {
+        "appels": 27,
+        "triangles": 307728
+      },
+      "squelettes": {
+        "appels": 2,
+        "triangles": 8231
+      },
+      "points": {
+        "appels": 1,
+        "triangles": 0
+      }
+    },
+    "y": 4.8,
+    "view": 850
+  },
+  "guillotiere-jour": {
+    "calls": 187,
+    "tris": 1200345,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 0,
+    "trianglesReflets": 0,
+    "postes": {
+      "autres": {
+        "appels": 74,
+        "triangles": 392149
+      },
+      "instances": {
+        "appels": 94,
+        "triangles": 632802
+      },
+      "lots": {
+        "appels": 16,
+        "triangles": 167163
+      },
+      "squelettes": {
+        "appels": 2,
+        "triangles": 8231
+      },
+      "points": {
+        "appels": 1,
+        "triangles": 0
+      }
+    },
+    "y": 4.5,
+    "view": 850
+  },
+  "bellecour-jour": {
+    "calls": 364,
+    "tris": 1578307,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 0,
+    "trianglesReflets": 0,
+    "postes": {
+      "autres": {
+        "appels": 237,
+        "triangles": 569199
+      },
+      "instances": {
+        "appels": 93,
+        "triangles": 742858
+      },
+      "lots": {
+        "appels": 22,
+        "triangles": 234695
+      },
+      "squelettes": {
+        "appels": 11,
+        "triangles": 31555
+      },
+      "points": {
+        "appels": 1,
+        "triangles": 0
+      }
+    },
+    "y": 0.05,
+    "view": 850
+  },
+  "pasteur-jour": {
+    "calls": 181,
+    "tris": 949576,
+    "monuments": 3,
+    "trianglesMonuments": 11604,
+    "reflets": 0,
+    "trianglesReflets": 0,
+    "postes": {
+      "autres": {
+        "appels": 69,
+        "triangles": 358498
+      },
+      "instances": {
+        "appels": 88,
+        "triangles": 481516
+      },
+      "lots": {
+        "appels": 22,
+        "triangles": 101331
+      },
+      "squelettes": {
+        "appels": 2,
+        "triangles": 8231
+      }
+    },
+    "y": 11,
+    "view": 850
+  },
+  "arches-nuit": {
+    "calls": 232,
+    "tris": 1174218,
+    "monuments": 0,
+    "trianglesMonuments": 0,
+    "reflets": 1,
+    "trianglesReflets": 11710,
+    "postes": {
+      "autres": {
+        "appels": 145,
+        "triangles": 433516
+      },
+      "lots": {
+        "appels": 18,
+        "triangles": 312543
+      },
+      "instances": {
+        "appels": 54,
+        "triangles": 390796
+      },
+      "squelettes": {
+        "appels": 12,
+        "triangles": 37363
+      },
+      "points": {
+        "appels": 3,
+        "triangles": 0
+      }
+    },
+    "y": 0.1,
+    "view": 850
+  }
+}
