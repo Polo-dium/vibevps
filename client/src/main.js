@@ -1163,6 +1163,7 @@ async function boot() {
 
   const weapon = createWeapon(camera, scene, ctx.shootables, {
     onGagDeath: () => net.send({ t: 'ouch', cause: 'curiosite', dmg: 100 }),
+    interludeJam: () => !ctx.inHiFi && !state.driving, // pas de panne en match
     onAmmoChange: (ammo, reloading, spec) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec),
     onShot: (a, b, silenced) => {
       net.send(silenced ? { t: 'shot', a, b, s: 1 } : { t: 'shot', a, b });

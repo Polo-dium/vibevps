@@ -1477,6 +1477,18 @@ npm start          # serveur de prod (sert client/dist)
     — `spansOf` (realBridges.js) mesure l'eau EN TRAVERS au milieu du tronçon
     et écarte si elle fait moins de la moitié de la traversée (`untagged`).
     Seul ce tronçon tombe sur la carte actuelle (19 ponts gardés).
+  - ENTRACTES DE RECHARGEMENT (13/12/2026, PR #33 + #34 de Codex, relues et
+    corrigées) : silhouettes des armes retouchées (crosses AK / M4 affinées,
+    vraie crosse du pompe, garde-main du FAMAS ; `SIGHTS` revérifiés,
+    `tools/test-silhouettes.mjs`, `docs/perf/armes/`). `player/entractes.js`
+    + `ui/entractes.js` : avant-bras qui suivent l'arme pendant le
+    rechargement (IK pondérée dans arms.js) ; 1 rechargement sur 15 = gag
+    propre à l'arme (`gags` : emoji + bandeau en haut d'écran, 17 %) ; 1
+    rechargement complet sur 100 = PANNE « ENRAYÉ ! » avec deux choix dès la
+    première fois (« Regarder dans le canon » → carton PAN + mort
+    `ouch` `cause: 'curiosite'`, ou « TAP RACK » → reprise), JAMAIS en match
+    ni en voiture (`interludeJam` passé par main.js : `!ctx.inHiFi &&
+    !state.driving`). `tools/test-entractes.mjs`, banc `banc-entractes.mjs`.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
     vue par tous 90 s (WS `t: 'rdv'`, relayé par le serveur, 1 / 8 s).
   - Définition d'image plafonnée par un budget de pixels (`basePixelRatio`

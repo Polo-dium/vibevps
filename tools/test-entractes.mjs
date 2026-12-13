@@ -35,7 +35,7 @@ test('Interruption, changement et mort externe annulent les événements en atte
 test('Un seul K.O., puis choix persistant pendant la session et variante arcade', () => {
   const { controller: c, events, click } = setup(1, 0, 1, 0, 1, 0);
   c.start('mp5'); c.finish(true);
-  click(true); click(false); click(false); c.hide();
+  click(false); click(true); c.hide();
   assert.ok(c.blocked);
   c.tick(0.7); c.tick(1);
   for (const id of ['m16', 'famas']) {
@@ -43,4 +43,19 @@ test('Un seul K.O., puis choix persistant pendant la session et variante arcade'
     assert.ok(!c.blocked);
   }
   assert.deepEqual(events, ['one', 'pan', 'death', 'two', 'paf', 'two', 'clic']);
+});
+test('TAP RACK possible dès la première panne, sans mort', () => {
+  const { controller: c, events, click } = setup(1, 0);
+  c.start('ak'); c.finish(true);
+  click(true); c.tick(1);
+  assert.deepEqual(events, ['one', 'clic']);
+  assert.ok(!c.blocked);
+});
+test('Pas de panne en match (canJam faux)', () => {
+  const events = [];
+  const c = createInterlude({ show() {}, clear() {}, prompt() { events.push('prompt'); }, card() {} },
+    () => events.push('death'), () => 0, () => false);
+  c.start('ak'); c.finish(true);
+  assert.deepEqual(events, []);
+  assert.ok(!c.blocked);
 });

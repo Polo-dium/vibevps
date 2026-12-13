@@ -15,7 +15,9 @@ export const gags = {
 };
 
 const key = 'lyon_entracte_v1';
-export function createInterlude(view, onDeath, random = Math.random) {
+// canJam() : la panne n'arrive que hors match (jamais dans l'arène : une
+// mort imposée au hasard en pleine manche).
+export function createInterlude(view, onDeath, random = Math.random, canJam = () => true) {
   let learned = false, phase = 'idle', special = false, id, timer = 0;
   try { learned = localStorage.getItem(key) === '1'; } catch { /* session seule */ }
 
@@ -25,7 +27,7 @@ export function createInterlude(view, onDeath, random = Math.random) {
     special = false;
   }
   function choose(retry) {
-    if (phase !== 'choice' || (retry && !learned)) return;
+    if (phase !== 'choice') return;
     if (!retry) {
       learned = true;
       try { localStorage.setItem(key, '1'); } catch { /* navigation privée */ }
@@ -53,7 +55,7 @@ export function createInterlude(view, onDeath, random = Math.random) {
     finish(complete) {
       if (phase !== 'playing') return;
       cancel();
-      if (complete && random() < 0.01) {
+      if (complete && canJam() && random() < 0.01) {
         phase = 'choice';
         view.prompt(learned, choose);
       }

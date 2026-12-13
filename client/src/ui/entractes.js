@@ -49,7 +49,8 @@ export function interludeView() {
         return b;
       };
       const first = button('1 · Regarder dans le canon', false);
-      const second = learned && button('2 · TAP RACK', true);
+      // les deux choix dès la première fois (avant : seule la mauvaise réponse)
+      const second = button('2 · TAP RACK', true);
       for (const type of ['mousedown', 'pointerdown', 'touchstart']) {
         el.addEventListener(type, e => e.stopPropagation(), options);
       }

@@ -1,5 +1,5 @@
 .entracte {
-  position: fixed; z-index: 90; left: 50%; top: 33%;
+  position: fixed; z-index: 90; left: 50%; top: 17%; /* au-dessus de la zone de visée */
   transform: translate(-50%, -50%); pointer-events: none;
   color: #fff3bd; background: #19152d; padding: 8px 16px;
   font: italic 900 clamp(15px, 2.4vw, 23px)/1.2 system-ui;

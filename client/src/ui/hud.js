@@ -240,7 +240,7 @@ export function createUi() {
   let deathTimer = null;
   function deathScreen(byName, cause) {
     deathEl.querySelector('#death-title').textContent = cause === 'curiosite'
-      ? 'T’es trop con… TAP RACK débloqué !'
+      ? '💀 Victime de ta curiosité — la prochaine fois : TAP RACK !'
       : `💀 Abattu par ${byName}`;
     deathEl.classList.remove('hidden');
     deathEl.style.opacity = '1';

@@ -277,9 +277,9 @@ function goldSheen(mat, orig) {
 
 export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
-  onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom,
+  onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom, interludeJam,
 }) {
-  const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom);
+  const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom, interludeJam);
   let waitRelease = false;
   const impacts = createImpacts(scene);
   // Porte-arme : un seul modèle visible à la fois, construits à la demande
