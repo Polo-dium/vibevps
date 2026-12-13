@@ -2232,7 +2232,10 @@ function buildOsmBuildings(ctx, data, rand, full = false) {
   });
   const roofMat = makeFlatRoofMaterial();
   // Pans de toit (zinc à lucarnes / tuiles canal) : voir world/roofs.js
-  const slopeMat = makeRoofSlopeMaterial(ctx.detail === 'eleve');
+  // relief des tuiles canal par parallaxe (pas au palier Bas : PC limités
+  // par les pixels) ; ?noparallaxe pour comparer
+  const slopeMat = makeRoofSlopeMaterial(ctx.detail === 'eleve',
+    ctx.detail !== 'bas' && !/[?&]noparallaxe/.test(location.search));
   // Corniches : de la géométrie en plus par façade, palier Élevé seulement
   const withCornice = ctx.detail === 'eleve';
   // Devantures séparées, fusionnées dans un unique mesh : la ville prend vie

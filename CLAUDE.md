@@ -255,6 +255,16 @@ npm start          # serveur de prod (sert client/dist)
     recyclés autour du joueur — `buildHuman({ seated: true })` ajoute des
     genoux). `roofs.js` : lucarnes et souches de cheminée en volume
     (InstancedMesh par tuile de ville).
+    TUILES CANAL EN RELIEF (13/12/2026, demande de Polo) : parallaxe à
+    occlusion dans un relief ANALYTIQUE (`TUILE_GLSL`, roofs.js : couverts
+    arrondis tous les 40 cm, rangs de 32 cm à ressaut) — aucune lecture de
+    texture, 8 à 32 pas selon l'incidence + 5 de dichotomie, normale
+    analytique. Actif seulement sous ~5 cm par pixel, au-delà l'image de
+    l'atlas, CUITE depuis la même forme (`tuileShade`) : les deux doivent
+    rester identiques. Paliers Moyen et Élevé (`TUILE_RELIEF`), `?noparallaxe`
+    pour comparer. Mesuré en rendu logiciel : +9 % debout sur un toit, rien
+    depuis la rue. Le dessus plat des toits de tuiles est aussi en tuiles
+    (rangs parallèles au plus long côté), plus en gravier teinté.
   - `src/world/avatars.js` : avatars Rocketbox (passants, Lucie, Marcel,
     Kévin) — `buildAvatar(nom)` a l'interface de `buildHuman` (group,
     hitMeshes, animate(phase, vitesse×2,6), clearTint, shirtMat) + talk(on) ;
