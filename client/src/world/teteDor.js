@@ -384,7 +384,7 @@ function flotte(ctx, scale, niveau) {
     mesh.computeBoundingSphere();
   };
   ctx.scene.add(mesh);
-  update();
+  mesh.count = 0;
   ctx.updatables.push(update);
 }
 
