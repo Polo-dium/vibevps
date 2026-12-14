@@ -12,10 +12,56 @@
 // moyenné quand un pixel couvre plus qu'un lot (fwidth) — rien ne grésille.
 // Repère : x = est, z = sud, origine Bellecour.
 import * as THREE from 'three';
+import { lyonXZ } from './squares.js';
+import { MAP } from './mapScale.js';
+
+// LES FLEUVES AU-DELÀ DE LA CARTE (14/12/2026) : la Saône vers le nord (Île
+// Barbe, Collonges, Neuville, Trévoux), le Rhône amont vers l'est (Croix-
+// Luizet, Miribel, Jons) et aval vers le sud (Pierre-Bénite, Vernaison,
+// Givors, Vienne). Points GPS approchés [lat, lon, demi-largeur m], départ
+// juste en dedans du bord des données OSM (le vrai fleuve y est déjà) ;
+// demi-largeur 0 = coupure entre deux fleuves.
+const RIVERS = [
+  [45.7860, 4.8176, 75], [45.7955, 4.8300, 75], [45.8170, 4.8420, 80], [45.8350, 4.8480, 80],
+  [45.8750, 4.8420, 85], [45.9400, 4.7750, 85], [46.0000, 4.7400, 85], [0, 0, 0],
+  [45.7866, 4.8580, 100], [45.7860, 4.8900, 100], [45.7900, 4.9200, 105], [45.7970, 4.9600, 105],
+  [45.8050, 5.0200, 110], [45.8100, 5.0800, 110], [45.8300, 5.1500, 110], [45.8500, 5.2500, 110], [0, 0, 0],
+  [45.7330, 4.8185, 140], [45.7030, 4.8250, 140], [45.6720, 4.8130, 145], [45.6480, 4.8120, 145],
+  [45.6100, 4.7820, 150], [45.5850, 4.7700, 150], [45.5600, 4.8000, 150], [45.5200, 4.8700, 155],
+];
+const RIV_N = 28;
+let rivU = null;
+function riverUniform() {
+  if (rivU) return rivU;
+  const arr = [];
+  for (let i = 0; i < RIV_N; i++) {
+    const r = RIVERS[i];
+    if (!r || !r[2]) { arr.push(new THREE.Vector3(0, 0, 0)); continue; }
+    const [x, z] = lyonXZ(r[0], r[1], MAP.scale);
+    arr.push(new THREE.Vector3(x, z, r[2]));
+  }
+  return (rivU = { value: arr });
+}
 
 const GLSL = /* glsl */`
 varying vec2 vBanW;
 uniform float uBanNight;
+uniform vec3 uRiv[${RIV_N}];
+// distance signée (m) au plus proche fleuve peint (< 0 dans l'eau)
+float bnRiver(vec2 p) {
+  float best = 1e9;
+  for (int i = 0; i < ${RIV_N - 1}; i++) {
+    vec3 a = uRiv[i], b = uRiv[i + 1];
+    if (a.z <= 0.0 || b.z <= 0.0) continue;
+    vec2 ab = b.xy - a.xy;
+    float t = clamp(dot(p - a.xy, ab) / dot(ab, ab), 0.0, 1.0);
+    // méandres : la ligne d'eau ondule doucement autour du tracé
+    vec2 q = p + vec2(sin(p.y / 900.0), cos(p.x / 1100.0)) * a.z * 0.9;
+    float d = length(q - a.xy - ab * t) - mix(a.z, b.z, t);
+    best = min(best, d);
+  }
+  return best;
+}
 float bnH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float bnN(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -93,7 +139,7 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
   champ = mix(champ, vec3(0.42, 0.42, 0.3), smoothstep(40.0, 160.0, fw));
   float haie = bnBand(fract(fq), 3.0 / 230.0, fw / 230.0);
   champ = mix(champ, BN_ARBRE * 1.2, haie * 0.7);
-  float bois = smoothstep(0.55, 0.62, bnF(p / 1300.0 + 11.0) + 0.12 * (1.0 - east));
+  float bois = smoothstep(0.6, 0.66, bnF(p / 1300.0 + 11.0) + 0.1 * (1.0 - east));
   champ = mix(champ, BN_ARBRE * (0.9 + 0.3 * bnN(p / 40.0)), bois);
   // éclairage : lampadaires tous les ~30 m le long des rues, moyennés au loin
   vec2 lp = fract(q / 30.0) - 0.5;
@@ -102,7 +148,15 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
   // trop fort, la banlieue sortait en désert éclairé)
   float lampes = mix(spot * street * 1.6, street * 0.14, smoothstep(4.0, 14.0, fw));
   lum = lampes * urb * (typ == 2.0 ? 1.4 : 1.0);
-  return mix(champ, ville, urb);
+  vec3 sol = mix(champ, ville, urb);
+  // fleuves : eau sombre, berges plantées (ripisylve) au bord
+  float rv = bnRiver(p);
+  float berge = smoothstep(70.0 + fw, 8.0, rv) * (1.0 - smoothstep(-fw, fw, -rv));
+  sol = mix(sol, BN_ARBRE * 1.15, berge * 0.75);
+  float eau = smoothstep(fw * 0.7, -fw * 0.7, rv);
+  sol = mix(sol, vec3(0.16, 0.22, 0.25), eau);
+  lum *= 1.0 - eau;
+  return sol;
 }
 `;
 
@@ -111,7 +165,7 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
 // n'efface le disque QUE là-dessous (où la photo montre le vrai sol) ; au-delà
 // la banlieue est toujours dessinée (la photo n'a rien à cette distance).
 export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
-  const U = { uBanNight: { value: 0 }, uBanCut: { value: cut } };
+  const U = { uBanNight: { value: 0 }, uBanCut: { value: cut }, uRiv: riverUniform() };
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -155,7 +209,7 @@ export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
 // ne trompe personne (on y garde la prairie). Chaîné sur userData.shaderPatch
 // (matières de près, carte des espaces verts : voir greens.js / matieres.js).
 export function banlieueTerrain(mat, ctx) {
-  const U = { uBanNight: { value: 0 } };
+  const U = { uBanNight: { value: 0 }, uRiv: riverUniform() };
   const prev = mat.userData.shaderPatch;
   const patch = (sh) => {
     prev?.(sh);

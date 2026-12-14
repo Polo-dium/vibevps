@@ -1619,9 +1619,13 @@ npm start          # serveur de prod (sert client/dist)
     Bas). Horizon (horizon.js) : la plaine (< 330 m) n'est plus dessinée là
     où le disque de campagne est devant (`uGround`, `uGroundE`), et sa brume
     suit celle du sol au bout du disque (`uEdge`) — fini le bandeau blanc
-    sous l'horizon. Banc : lieux `panorama` (balustrade de Fourvière) et
-    `avion` (500 m, vers l'est) ; `--masquer=nom` rend invisible un objet
-    nommé (diagnostic).
+    sous l'horizon. FLEUVES AU-DELÀ DE LA CARTE : `RIVERS` (banlieue.js,
+    points GPS approchés : Saône vers Trévoux, Rhône amont vers Jons, aval
+    vers Vienne), uniforme `uRiv` (28 points, demi-largeur 0 = coupure),
+    distance signée par pixel (`bnRiver`, méandres par sinus), eau sombre +
+    ripisylve. Banc : lieux `panorama` (balustrade de Fourvière), `avion`
+    (500 m, vers l'est) et `avionsud` (le Rhône vers Pierre-Bénite) ;
+    `--masquer=nom` rend invisible un objet nommé (diagnostic).
   - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
     (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
     regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,
