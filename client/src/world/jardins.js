@@ -80,6 +80,69 @@ function slab(len, w, y0, y1, cx, cz, ax, az) {
   return g;
 }
 
+// Mur de moellons de pierre dorée : pierres irrégulières arrondies, joints
+// de mortier clair, teintes ocre / miel / gris (tuile de 3 m, UV en m / 3)
+let rubbleTex = null;
+function rubbleTexture() {
+  if (rubbleTex) return rubbleTex;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  let seed = 1789;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#bfae92'; // mortier
+  g.fillRect(0, 0, S, S);
+  const tones = [[214, 172, 104], [204, 160, 92], [222, 184, 124], [196, 166, 122], [186, 154, 110], [228, 194, 138]];
+  let y = 0;
+  while (y < S) {
+    const h = 12 + rnd() * 16;
+    let x = -rnd() * 20;
+    while (x < S) {
+      const w = 14 + rnd() * 26;
+      const t = tones[(rnd() * tones.length) | 0], k = 0.93 + rnd() * 0.14;
+      g.fillStyle = `rgb(${t[0] * k | 0},${t[1] * k | 0},${t[2] * k | 0})`;
+      // pierres équarries grossièrement : rectangles aux coins arrondis
+      const bx = x + 1 + rnd() * 1.2, by = y + 1 + rnd() * 1.2;
+      const bw = w - 2.2 - rnd() * 1.2, bh = h - 2.2 - rnd() * 1.2, br = Math.min(bw, bh) * (0.25 + rnd() * 0.2);
+      for (const ox of [0, -S, S]) for (const oy of [0, -S]) {
+        g.beginPath();
+        g.roundRect(bx + ox, by + oy, bw, bh, br);
+        g.fill();
+      }
+      x += w;
+    }
+    y += h;
+  }
+  // grain et salissures
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(60,45,30,0.12)' : 'rgba(255,245,225,0.12)';
+    g.fillRect(rnd() * S, rnd() * S, 2, 2);
+  }
+  rubbleTex = new THREE.CanvasTexture(c);
+  rubbleTex.colorSpace = THREE.SRGBColorSpace;
+  rubbleTex.wrapS = rubbleTex.wrapT = THREE.RepeatWrapping;
+  rubbleTex.anisotropy = 8;
+  return rubbleTex;
+}
+
+// Grille de portail : barreaux tous les ~12 cm, lisse tous les 1,5 m
+let grilleTex = null;
+function grilleTexture() {
+  if (grilleTex) return grilleTex;
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  for (let i = 0; i < 25; i++) g.fillRect(Math.round(i * S / 25), 0, 2, S);
+  g.fillRect(0, 2, S, 4);
+  g.fillRect(0, S / 2 + 2, S, 4);
+  grilleTex = new THREE.CanvasTexture(c);
+  grilleTex.wrapS = grilleTex.wrapT = THREE.RepeatWrapping;
+  return grilleTex;
+}
+
 function hash(a, b) {
   return (((Math.floor(a) * 73856093) ^ (Math.floor(b) * 19349663)) >>> 0) % 1000 / 1000;
 }
@@ -281,12 +344,14 @@ export function buildJardins(ctx, data) {
   for (const mat of [shrubMat, cypMat]) mat.userData.noSeason = true;
 
   // --- Clôtures : un maillage par matériau
-  const stoneTex = ashlarTexture();
   const mats = {
-    wall: new THREE.MeshLambertMaterial({ color: 0xe0b77a, map: stoneTex }), // pierre dorée
-    cap: new THREE.MeshLambertMaterial({ color: 0xd8cbb0 }),
+    // pierre dorée en MOELLONS (14/12/2026) : l'appareil réglé de la pierre de
+    // taille, teint en ocre, se lisait comme des planches de bois
+    wall: new THREE.MeshLambertMaterial({ color: 0xf2dcb8, map: rubbleTexture() }),
+    cap: new THREE.MeshLambertMaterial({ color: 0xd8cbb0, map: ashlarTexture() }),
     hedge: new THREE.MeshLambertMaterial({ color: 0x3f6a34 }),
-    gate: new THREE.MeshStandardMaterial({ color: 0x24302a, metalness: 0.6, roughness: 0.5 }),
+    // portail en fer forgé ajouré (c'était une plaque noire pleine)
+    gate: new THREE.MeshStandardMaterial({ color: 0x2c3a31, metalness: 0.55, roughness: 0.55, map: grilleTexture(), alphaTest: 0.5, side: THREE.DoubleSide }),
   };
   mats.hedge.userData.noSeason = true;
   for (const [key, geos] of Object.entries(parts)) {

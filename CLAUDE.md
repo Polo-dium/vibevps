@@ -1489,6 +1489,24 @@ npm start          # serveur de prod (sert client/dist)
     tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres
     CONTINUE (u = 4096 + projection sur l'axe du mur / FLOOR_M) ; retours de
     pilastre < 1,8 m toujours aveugles.
+  - VISUEL DU 14/12/2026 (banc photo, palier Moyen) : CIEL DE JOUR moins
+    saturé (`ENV_DAY` top 0x5a84bc / mid 0xa6c1e0, main.js — le bleu roi
+    faisait dessin animé). PLATANES D'HIVER : `bareCrownGeometry` (trees.js)
+    a des rameaux plus fins et plus nombreux + 6 panneaux verticaux de
+    BRINDILLES (atlas `bareCrownMaterial` : moitié gauche opaque pour le bois,
+    moitié droite = ramure en dôme, alphaTest, double face), partagé par la
+    ville et le bas-port — le houppier nu se lit comme un voile, plus comme
+    quelques bâtons. PLACE SAINT-JEAN : son rectangle recalé (`placeOverrides`)
+    passe AU-DESSUS des rues pavées qui la traversent (+8,5 cm, polygonOffset
+    −4, pierre beige 0xd2c8b8) avec une bordure de granit de 50 cm
+    (`places-recalees`, `places-bordures`) — il n'apparaissait qu'entre les
+    rubans de rue, en tache blanche à dents de scie. Bord des îlots des places
+    (`regionGeometry`) en carrés marchants (pans à 45°, plus d'escalier d'un
+    mètre). JARDINS DES COLLINES : murs en MOELLONS de pierre dorée
+    (`rubbleTexture`, l'appareil réglé teint en ocre se lisait comme des
+    planches) et portails en fer forgé ajouré (`grilleTexture`, alphaTest — une
+    plaque noire pleine avant). Persistants des collines 0x52703f (taches
+    presque noires au palier Moyen).
   - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
     (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
     regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,

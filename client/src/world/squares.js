@@ -114,7 +114,7 @@ function floorY(ctx, x, z) {
 }
 
 // Dallage : grille de 2 m qui épouse le terrain, UV en coordonnées monde
-function paving(ctx, cx, cz, w, d, yaw) {
+function paving(ctx, cx, cz, w, d, yaw, lift = 0.035) {
   const STEP = 2;
   const nx = Math.max(1, Math.ceil(w / STEP)), nz = Math.max(1, Math.ceil(d / STEP));
   const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -123,7 +123,7 @@ function paving(ctx, cx, cz, w, d, yaw) {
     for (let i = 0; i <= nx; i++) {
       const lx = -w / 2 + (w * i) / nx, lz = -d / 2 + (d * j) / nz;
       const x = cx + lx * c + lz * s, z = cz - lx * s + lz * c;
-      const y = floorY(ctx, x, z) + 0.035;
+      const y = floorY(ctx, x, z) + lift;
       pos.push(x, y, z);
       uv.push(x / 3, z / 3);
     }
@@ -331,6 +331,7 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
     jet: new THREE.MeshLambertMaterial({ color: 0xe8f4f8, emissive: 0x4a6870, transparent: true, opacity: 0.55, depthWrite: false }),
   };
   const geos = [];
+  const over = []; // places recalées sur leur monument : dallage AU-DESSUS des rues
   const jets = [];
   const plans = ctx.placePlans ?? {};
   for (const [nom, lat, lon, w, d, rot, kind] of PLACES) {
@@ -343,7 +344,18 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
     // emprise réelle trouvée (planPlacesLyon) : habillée par dressPlans
     // dallage GPS gardé sous les places dallées (il bouche les liserés entre
     // l'îlot et les voies piétonnes) ; les squares n'en ont pas besoin
-    if (!plan || plan.style === 'dalle' || plan.style === 'buren') geos.push(paving(ctx, x, z, w * scale, d * scale, ov ? ov[2] : (rot * Math.PI) / 180));
+    // PLACE SAINT-JEAN (14/12/2026, banc photo) : posé sous les rues pavées
+    // qui la traversent, le rectangle n'apparaissait qu'entre leurs rubans —
+    // une tache blanche en dents de scie. Il passe au-dessus, bordé de granit.
+    if (ov) {
+      const yaw = ov[2], W = w * scale, D = d * scale;
+      over.push(paving(ctx, x, z, W, D, yaw, 0.085));
+      const c = Math.cos(yaw), sn = Math.sin(yaw);
+      for (const [lx, lz, bw, bd] of [[0, -D / 2, W + 0.5, 0.5], [0, D / 2, W + 0.5, 0.5], [-W / 2, 0, 0.5, D + 0.5], [W / 2, 0, 0.5, D + 0.5]]) {
+        over.push(paving(ctx, x + lx * c + lz * sn, z - lx * sn + lz * c, bw, bd, yaw, 0.095));
+        over[over.length - 1].userData = { band: true };
+      }
+    } else if (!plan || plan.style === 'dalle' || plan.style === 'buren') geos.push(paving(ctx, x, z, w * scale, d * scale, (rot * Math.PI) / 180));
     if (kind) {
       // Bartholdi : côté nord de la place, face à l'Hôtel de Ville
       const fz = kind === 'bartholdi' ? z - d * scale * 0.18 : z;
@@ -351,6 +363,20 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
       if (plan) plan.fountainAt = [x, fz];
     }
     ctx.pois?.push({ id: nom.toLowerCase().replace(/\W+/g, '-'), nom, emoji: EMOJI[nom] ?? '⛲', x, z });
+  }
+  if (over.length) {
+    const slabs = over.filter((g) => !g.userData.band), bands = over.filter((g) => g.userData.band);
+    const m2 = mat.clone();
+    m2.polygonOffsetFactor = m2.polygonOffsetUnits = -4;
+    m2.color.set(0xd2c8b8); // pierre beige de la place, pas le blanc éclatant du dallage
+    const mesh = new THREE.Mesh(mergeGeometries(slabs), m2);
+    mesh.receiveShadow = true;
+    mesh.name = 'places-recalees';
+    ctx.scene.add(mesh);
+    const bm = new THREE.Mesh(mergeGeometries(bands), new THREE.MeshLambertMaterial({ map: mat.map, color: 0x8f8a80, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+    bm.receiveShadow = true;
+    bm.name = 'places-bordures';
+    ctx.scene.add(bm);
   }
   if (geos.length) {
     const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
@@ -813,28 +839,57 @@ function gravelTexture() {
   return tex;
 }
 
-// Sol de l'îlot : runs de cellules par rangée (bords dilatés d'une maille,
-// glissés sous les trottoirs), drapés sur le relief tous les 6 m
+// Sol de l'îlot (bords dilatés d'une maille, glissés sous les trottoirs),
+// drapé sur le relief. Intérieur : runs de cellules pleines par rangée ;
+// BORD en carrés marchants (14/12/2026) : chaque maille du bord garde la
+// part de carré du côté intérieur, coupée par les milieux d'arêtes — le bord
+// suit des pans à 45° au lieu de l'escalier de cases d'un mètre (la place
+// Saint-Jean finissait en dents de scie sur les pavés).
 function regionGeometry(ctx, plan, uvScale) {
   const { g, n, x0, z0 } = plan;
   const pos = [], uv = [], idx = [];
   const H = (x, z) => floorY(ctx, x, z) + 0.035;
   const on = (r, c) => r >= 0 && c >= 0 && r < n && c < n && g[r * n + c] === 2;
-  for (let r = 0; r < n; r++) {
+  const cellIn = (r, c) => on(r, c) || on(r - 1, c) || on(r + 1, c) || on(r, c - 1) || on(r, c + 1);
+  // sommet (r, c) = coin haut-gauche de la maille (r, c) : dedans si une des
+  // 4 mailles qui le touchent l'est
+  const cornerIn = (r, c) => cellIn(r, c) || cellIn(r - 1, c) || cellIn(r, c - 1) || cellIn(r - 1, c - 1);
+  const vert = (x, z) => {
+    pos.push(x, H(x, z), z);
+    uv.push(x / uvScale, z / uvScale);
+    return pos.length / 3 - 1;
+  };
+  for (let r = 0; r <= n; r++) {
     let c = 0;
-    while (c < n) {
-      const inside = (cc) => on(r, cc) || on(r - 1, cc) || on(r + 1, cc) || on(r, cc - 1) || on(r, cc + 1);
-      if (!inside(c)) { c++; continue; }
-      let e = c;
-      while (e + 1 < n && inside(e + 1) && e - c < 5) e++;
-      const xa = x0 + c * RES, xb = x0 + (e + 1) * RES, za = z0 + r * RES, zb = za + RES;
-      const base = pos.length / 3;
-      for (const [x, z] of [[xa, za], [xb, za], [xa, zb], [xb, zb]]) {
-        pos.push(x, H(x, z), z);
-        uv.push(x / uvScale, z / uvScale);
+    while (c <= n) {
+      const k = [cornerIn(r, c), cornerIn(r, c + 1), cornerIn(r + 1, c + 1), cornerIn(r + 1, c)];
+      if (k[0] && k[1] && k[2] && k[3]) {
+        // run de mailles pleines
+        let e = c;
+        while (e + 1 <= n && e - c < 5 && cornerIn(r, e + 2) && cornerIn(r + 1, e + 2)) e++;
+        const xa = x0 + c * RES, xb = x0 + (e + 1) * RES, za = z0 + r * RES, zb = za + RES;
+        const a = vert(xa, za), b = vert(xb, za), cc = vert(xa, zb), d = vert(xb, zb);
+        idx.push(a, cc, b, b, cc, d);
+        c = e + 1;
+        continue;
       }
-      idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
-      c = e + 1;
+      if (k[0] || k[1] || k[2] || k[3]) {
+        // maille du bord : polygone découpé (coins dedans + milieux d'arêtes)
+        const xa = x0 + c * RES, za = z0 + r * RES;
+        const P = [[xa, za], [xa + RES, za], [xa + RES, za + RES], [xa, za + RES]];
+        const poly = [];
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          if (k[i]) poly.push(P[i]);
+          if (k[i] !== k[j]) poly.push([(P[i][0] + P[j][0]) / 2, (P[i][1] + P[j][1]) / 2]);
+        }
+        if (poly.length >= 3) {
+          const ids = poly.map(([x, z]) => vert(x, z));
+          // éventail (ordre des sommets : sens horaire vu du dessus, comme les runs)
+          for (let i = 1; i + 1 < ids.length; i++) idx.push(ids[0], ids[i + 1], ids[i]);
+        }
+      }
+      c++;
     }
   }
   const geo = new THREE.BufferGeometry();

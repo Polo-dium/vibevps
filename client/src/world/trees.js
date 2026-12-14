@@ -255,6 +255,10 @@ export function bareCrownGeometry() {
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    // bois plein : toutes les coordonnées de texture dans la moitié OPAQUE
+    // de l'atlas des rameaux (bareCrownMaterial)
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.12, 0.5);
     g.translate(0, L / 2, 0);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
     g.translate(a.x, a.y, a.z);
@@ -273,26 +277,93 @@ export function bareCrownGeometry() {
     const out = 0.7 + rnd() * 0.35, rise = 0.8 + rnd() * 0.4;
     const t1 = new THREE.Vector3(Math.cos(a) * out, fork.y + rise, Math.sin(a) * out);
     const c1 = bark();
-    limb(fork, t1, 0.11, 0.075, 5, cA, c1);
+    limb(fork, t1, 0.1, 0.065, 5, cA, c1);
     for (let j = 0; j < 3; j++) {
       const b = a + (j - 1) * 0.55 + (rnd() - 0.5) * 0.3;
       const reach = 0.65 + rnd() * 0.45;
       const t2 = new THREE.Vector3(t1.x + Math.cos(b) * reach, t1.y + 0.55 + rnd() * 0.5, t1.z + Math.sin(b) * reach);
-      limb(t1, t2, 0.06, 0.035, 4, c1, cB);
-      const nt = 2 + (rnd() < 0.5 ? 1 : 0);
+      limb(t1, t2, 0.05, 0.028, 4, c1, cB);
+      const nt = 3 + (rnd() < 0.5 ? 1 : 0);
       for (let m = 0; m < nt; m++) {
-        const e = b + (m - (nt - 1) / 2) * 0.6 + (rnd() - 0.5) * 0.4;
+        const e = b + (m - (nt - 1) / 2) * 0.48 + (rnd() - 0.5) * 0.4;
         const tx = t2.x + Math.cos(e) * (0.45 + rnd() * 0.4);
         const tz = t2.z + Math.sin(e) * (0.45 + rnd() * 0.4);
         // pointe ramenée sur le dôme : couronne arrondie, pas en balai
         const ty = Math.max(t2.y + 0.25, dome(tx, tz) - rnd() * 0.25);
-        limb(t2, new THREE.Vector3(tx, ty, tz), 0.03, 0.01, 3, cB, cT);
+        limb(t2, new THREE.Vector3(tx, ty, tz), 0.022, 0.008, 3, cB, cT);
       }
     }
   }
+  // RAMURE FINE (14/12/2026) : un platane d'hiver se lit comme un VOILE de
+  // rameaux (des milliers de brindilles), pas comme quelques bâtons. Six
+  // panneaux verticaux en étoile + deux inclinés, texturés par l'atlas des
+  // rameaux (moitié droite, alphaTest), posés dans le dôme des pointes ;
+  // couleur de sommets brun-gris, plus claire en haut (le ciel passe).
+  const twigC0 = new THREE.Color(0x7d6f60), twigC1 = new THREE.Color(0xa89c8c);
+  const panel = (w, h, yaw, tilt, y0) => {
+    const p = new THREE.PlaneGeometry(w, h, 1, 1);
+    const uv = p.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + uv.getX(i) * 0.5);
+    const pos = p.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      c.copy(twigC0).lerp(twigC1, pos.getY(i) / h + 0.5);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    p.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    p.rotateX(tilt);
+    p.rotateY(yaw);
+    p.translate(0, y0 + h / 2, 0);
+    parts.push(p);
+  };
+  for (let k = 0; k < 6; k++) panel(5.0, 2.9, (k / 6) * Math.PI + 0.13, (k % 2 ? 1 : -1) * 0.12, -0.75);
   const g = mergeGeometries(parts);
   g.computeVertexNormals();
   return (bareGeo = g);
+}
+
+// Matériau partagé des platanes d'hiver : atlas 512 × 256 — moitié gauche
+// opaque (gros bois, teinté par les couleurs de sommets), moitié droite =
+// brindilles ramifiées sur fond transparent (le voile de la couronne).
+let bareMat = null;
+export function bareCrownMaterial() {
+  if (bareMat) return bareMat;
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W / 2, H);
+  g.strokeStyle = '#fff';
+  g.lineCap = 'round';
+  let seed = 2611;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const x0 = W / 2;
+  const branch = (x, y, a, len, w, depth) => {
+    const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
+    // la ramure reste dans sa moitié d'atlas (pas de bavure sur le bois plein)
+    if (x2 < x0 + 2 || x2 > W - 2 || y2 < 2) return;
+    // silhouette en DÔME : rien hors de la demi-ellipse du houppier
+    const ex = (x2 - (x0 + W / 4)) / (W / 4 - 4), ey = (H - y2) / (H - 6);
+    if (ex * ex + ey * ey > 1) return;
+    g.lineWidth = Math.max(1.3, w);
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + x2) / 2 + (rnd() - 0.5) * len * 0.3, (y + y2) / 2, x2, y2); g.stroke();
+    if (depth <= 0) return;
+    const n = depth > 3 ? 2 : 2 + (rnd() < 0.5 ? 1 : 0);
+    for (let i = 0; i < n; i++) branch(x2, y2, a + (i - (n - 1) / 2) * (0.45 + rnd() * 0.25), len * (0.68 + rnd() * 0.12), w * 0.7, depth - 1);
+  };
+  // plusieurs départs en éventail depuis le bas du panneau (les branches
+  // du modèle 3D portent le gros du dessin, le panneau ajoute le menu bois)
+  for (let k = 0; k < 9; k++) {
+    const x = x0 + 30 + (k / 8) * (W / 2 - 60) + (rnd() - 0.5) * 16;
+    const a = Math.PI / 2 + (x - (x0 + W / 4)) / (W / 4) * -0.55 + (rnd() - 0.5) * 0.3;
+    branch(x, H - 4 - rnd() * 40, a, 34 + rnd() * 16, 2.4, 6);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  bareMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
+  bareMat.userData.noSeason = true; // écorce et rameaux : rien à recolorer
+  return bareMat;
 }
 
 // Écorce de platane : plaques qui s'écaillent (beige, olive, gris clair) —

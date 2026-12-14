@@ -243,8 +243,11 @@ async function boot() {
   // sans aucune synchro serveur. Cycle exact de 10 min : 8 min de jour,
   // puis 2 min de nuit, transitions comprises.
   const DAY_CYCLE_MS = 10 * 60 * 1000;
+  // CIEL DE JOUR (14/12/2026, banc photo) : le bleu roi d'avant (0x2e63b8 /
+  // 0x7fa8dd) sortait saturé comme un ciel de dessin animé ; le ciel de Lyon,
+  // même dégagé, est un bleu clair voilé par la brume de la vallée
   const ENV_DAY = {
-    top: new THREE.Color(0x2e63b8), mid: new THREE.Color(0x7fa8dd),
+    top: new THREE.Color(0x5a84bc), mid: new THREE.Color(0xa6c1e0),
     horizon: new THREE.Color(0xdce6ee), fog: new THREE.Color(0xdce6ee),
     hemiSky: new THREE.Color(0xaac8f0), hemiGround: new THREE.Color(0x7d6a52),
     sun: new THREE.Color(0xffe7bd),

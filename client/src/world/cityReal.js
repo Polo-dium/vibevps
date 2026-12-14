@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
-import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, planeBarkTexture } from './trees.js';
+import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, planeBarkTexture } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import {
@@ -3624,11 +3624,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // vrai — couronne de branches nues au lieu du houppier (photo de Polo)
   const bare = currentSeason() === 'hiver';
   const foliageGeo = bare ? bareCrownGeometry() : treeCrownGeometry(); // houppier en grappe, ombrage cuit
-  const foliageMat = bare ? (() => {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-    m.userData.noSeason = true; // écorce et rameaux : rien à recolorer
-    return m;
-  })() : treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
+  const foliageMat = bare ? bareCrownMaterial() : treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
   // PERSISTANTS DES COLLINES (11/12/2026) : les bois de Fourvière et des
   // balmes mêlent chênes verts, pins et cèdres aux feuillus. Sans eux, en
   // hiver la colline vue des quais n'était qu'une pelouse (rameaux nus,
@@ -3643,7 +3639,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const ever = valid.map(isEver);
   const nEver = ever.filter(Boolean).length, nDec = valid.length - nEver;
   const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, Math.max(1, nDec));
-  const everMat = treeFoliageMaterial(0x3f5f34);
+  const everMat = treeFoliageMaterial(0x52703f); // (0x3f5f34 sortait en tache presque noire au palier Moyen)
   everMat.userData.noSeason = true; // persistants : ni roux ni nus
   const everFoliage = new THREE.InstancedMesh(treeCrownGeometry(), everMat, Math.max(1, nEver));
 
