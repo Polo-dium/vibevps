@@ -1,3 +1,4 @@
+import { swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -347,7 +348,9 @@ export function buildJardins(ctx, data) {
   const mats = {
     // pierre dorée en MOELLONS (14/12/2026) : l'appareil réglé de la pierre de
     // taille, teint en ocre, se lisait comme des planches de bois
-    wall: new THREE.MeshLambertMaterial({ color: 0xf2dcb8, map: rubbleTexture() }),
+    // photo de moellons (Poly Haven CC0) dès qu'elle est chargée, paliers
+    // Moyen et Élevé (render/matieres.js) ; UV en m / 3 = une photo par 3 m
+    wall: swapMap(new THREE.MeshLambertMaterial({ color: 0xf2dcb8, map: rubbleTexture() }), 'moellons', { color: 0xfff0d8 }),
     cap: new THREE.MeshLambertMaterial({ color: 0xd8cbb0, map: ashlarTexture() }),
     hedge: new THREE.MeshLambertMaterial({ color: 0x3f6a34 }),
     // portail en fer forgé ajouré (c'était une plaque noire pleine)

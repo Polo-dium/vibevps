@@ -107,6 +107,7 @@ function upgrade(mat) {
     });
     next.name = mat.name;
     next.userData = mat.userData;
+    mat.userData.enhanced = next; // (matieres.js swapMap : la photo suit la copie)
     addDetail(next);
     // Le code du monde garde une référence vers l'ANCIEN matériau et
     // l'anime (fenêtres allumées la nuit, devantures, flash…) : couleurs

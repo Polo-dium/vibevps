@@ -102,9 +102,15 @@ npm start          # serveur de prod (sert client/dist)
   lumière des fenêtres (émissif) n'est pas touchée. Monuments : `pierre`
   (sandstone_cracks, chroma 0, 70 m) sur `stone`, `paving` et `muse` de
   `makeMaterials` (monuments.js) — l'appareil dessiné garde ses joints.
+  `swapMap(mat, nom, { color })` : pour un matériau dont les UV sont DÉJÀ en
+  mètres, la photo REMPLACE sa texture peinte au chargement (+ normalMap,
+  une recompilation) — murs des jardins des collines en `moellons`
+  (medieval_blocks_02). Au palier Élevé, enhance.js remplace le matériau par
+  une copie PBR : `mat.userData.enhanced` la désigne, swapMap la met à jour
+  aussi (roughnessMap cuite sur l'ancienne image retirée).
   Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
   gravelly_sand, forrest_ground_01, brown_mud_leaves_01, yellow_plaster,
-  sandstone_cracks ; `public/matieres/SOURCES.md`, ~5,8 Mo en tout), récupérés
+  sandstone_cracks, medieval_blocks_02 ; `public/matieres/SOURCES.md`, ~6,3 Mo en tout), récupérés
   sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).

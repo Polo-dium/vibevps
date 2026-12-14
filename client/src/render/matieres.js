@@ -53,6 +53,7 @@ export function startMatieres(renderer) {
       s.mean.value.copy(meanColor(c.image));
       s.c.value = c;
       s.n.value = n;
+      for (const f of s.onLoad ?? []) f(c, n);
       // fondu d'apparition (une seconde)
       const t0 = performance.now();
       const fade = () => {
@@ -204,5 +205,27 @@ ${normTerms}
   mat.userData.shaderPatchKey = key;
   mat.onBeforeCompile = patch;
   mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+// Remplace la texture d'un matériau dont les UV sont DÉJÀ en mètres (murs des
+// jardins : m / 3) par la photo `name` et ses normales, dès qu'elles sont
+// chargées (une recompilation de ce seul matériau). La texture peinte reste
+// en attendant, et pour toujours au palier Bas.
+export function swapMap(mat, name, { color = 0xffffff, normalScale = 1 } = {}) {
+  if (!matieresOn()) return mat;
+  const s = setOf(name);
+  s.wanted = true;
+  (s.onLoad ??= []).push((c, n) => {
+    // au palier Élevé, enhance.js a remplacé le matériau par une copie PBR
+    for (const m of new Set([mat, mat.userData.enhanced].filter(Boolean))) {
+      m.map = c;
+      m.normalMap = n;
+      m.normalScale.set(normalScale, normalScale);
+      m.color.set(color);
+      if (m.isMeshStandardMaterial) { m.roughnessMap = null; m.roughness = 0.92; }
+      m.needsUpdate = true;
+    }
+  });
   return mat;
 }
