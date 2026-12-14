@@ -4,6 +4,7 @@ import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
 import { banlieuePatch, banlieueTerrain } from './banlieue.js';
+import { buildBanlieue3D } from './banlieue3d.js';
 import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips, everCrownGeometry, everFoliageMaterial } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
@@ -1066,6 +1067,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // rand DÉDIÉ : ne pas consommer le générateur partagé ici, sinon tout
     // le placement aval (arbres, teintes…) se décale d'une version à l'autre
     buildCountryside(ctx, bound, makeRand(4217));
+    // barres et zones d'activité EN VOLUME autour de la carte (banlieue3d.js)
+    buildBanlieue3D(ctx, data, bound);
     buildAlps(ctx, bound, makeRand(74));
     // Horizon RÉEL (relief des Monts d'Or au Mont Blanc, tools/horizon.mjs) :
     // remplace les Alpes inventées dès qu'il est chargé ; repli = buildAlps
@@ -1519,11 +1522,14 @@ function buildCountryside(ctx, bound, rand) {
     const r = bound * (ring + (rand() - 0.5) * 0.12);
     const w = bound * (0.22 + rand() * 0.2);
     const h = (30 + rand() * 55) * MAP.kh;
-    q.setFromAxisAngle(up, rand() * Math.PI);
+    const ang = rand() * Math.PI;
+    q.setFromAxisAngle(up, ang);
     const wz = w * (0.7 + rand() * 0.5);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     // Le cercle englobant reste sûr malgré la rotation aléatoire de l'ellipse.
     if (hillTouchesWater(ctx, x, z, Math.max(w, wz), bound)) continue;
+    // (relevées pour poser les immeubles de banlieue dessus, banlieue3d.js)
+    (ctx.countryHills ??= []).push({ x, z, w, h, wz, ang, y0: BED_Y - 0.6 });
     s.set(w, h, wz);
     m.compose(new THREE.Vector3(x, BED_Y - 0.6, z), q, s);
     matrices.push(m.clone());
@@ -3661,6 +3667,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // tronc + charpentières (world/trees.js) ; l'hiver, tronc seul : la couronne nue porte les siennes
   const trunkGeo = currentSeason() === 'hiver' ? bareTrunkGeometry() : treeTrunkGeometry();
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
+  trunkMat.userData.noSeason = true;
+  const trunkWhite = new THREE.Color(1, 1, 1), trunkEver = new THREE.Color(0.2, 0.12, 0.09);
 
   // HIVER (décembre → février) : platanes DÉPOUILLÉS, comme sur les quais en
   // vrai — couronne de branches nues au lieu du houppier (photo de Polo)
@@ -3738,6 +3746,9 @@ export function buildGreenery(ctx, data, rand, full = false) {
     m.makeScale(s, s, s);
     m.setPosition(x, ty + 1.2 * s, z);
     trunks.setMatrixAt(i, m);
+    // écorce : celle du platane pour les feuillus, brun-rouge sombre et
+    // sans plaques claires pour les cèdres (couleur d'instance)
+    trunks.setColorAt(i, ever[i] ? trunkEver : trunkWhite);
     const rr = i < nBase ? rand : frand;
     col.setHSL(0.28 + rr() * 0.06, 0.45, 0.32 + rr() * 0.12);
     if (ever[i]) {

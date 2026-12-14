@@ -22,15 +22,29 @@ import { MAP } from './mapScale.js';
 // juste en dedans du bord des données OSM (le vrai fleuve y est déjà) ;
 // demi-largeur 0 = coupure entre deux fleuves.
 const RIVERS = [
-  [45.7860, 4.8176, 75], [45.7955, 4.8300, 75], [45.8170, 4.8420, 80], [45.8350, 4.8480, 80],
+  [45.7860, 4.8176, 100], [45.7955, 4.8300, 85], [45.8170, 4.8420, 80], [45.8350, 4.8480, 80],
   [45.8750, 4.8420, 85], [45.9400, 4.7750, 85], [46.0000, 4.7400, 85], [0, 0, 0],
   [45.7866, 4.8580, 100], [45.7860, 4.8900, 100], [45.7900, 4.9200, 105], [45.7970, 4.9600, 105],
   [45.8050, 5.0200, 110], [45.8100, 5.0800, 110], [45.8300, 5.1500, 110], [45.8500, 5.2500, 110], [0, 0, 0],
-  [45.7330, 4.8185, 140], [45.7030, 4.8250, 140], [45.6720, 4.8130, 145], [45.6480, 4.8120, 145],
+  [45.7330, 4.8185, 195], [45.7030, 4.8250, 160], [45.6720, 4.8130, 145], [45.6480, 4.8120, 145],
   [45.6100, 4.7820, 150], [45.5850, 4.7700, 150], [45.5600, 4.8000, 150], [45.5200, 4.8700, 155],
 ];
 const RIV_N = 28;
 let rivU = null;
+// distance signée (m) au fleuve peint le plus proche — miroir JS de bnRiver
+export function riverSD(x, z) {
+  const pts = riverUniform().value;
+  let best = 1e9;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (a.z <= 0 || b.z <= 0) continue;
+    const abx = b.x - a.x, abz = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.y) * abz) / (abx * abx + abz * abz)));
+    const qx = x + Math.sin(z / 900) * a.z * 0.9, qz = z + Math.cos(x / 1100) * a.z * 0.9;
+    best = Math.min(best, Math.hypot(qx - a.x - abx * t, qz - a.y - abz * t) - (a.z + (b.z - a.z) * t));
+  }
+  return best;
+}
 function riverUniform() {
   if (rivU) return rivU;
   const arr = [];
@@ -100,7 +114,10 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
   float ca = cos(an), sa = sin(an);
   vec2 q = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
   // 0 pavillons, 1 grands ensembles, 2 zones d'activité (plus au sud-est)
-  float typ = ht < 0.58 ? 0.0 : (ht < 0.82 + 0.1 * east ? 1.0 : 2.0);
+  // première couronne de l'Est (Villeurbanne, Bron, Vénissieux) : surtout
+  // des immeubles, peu de pavillons (miroir dans banlieue3d.js)
+  float dense = east * (1.0 - smoothstep(4200.0, 6800.0, r));
+  float typ = ht < 0.58 - 0.45 * dense ? 0.0 : (ht < 0.82 + 0.1 * east ? 1.0 : 2.0);
   float block = typ == 0.0 ? mix(70.0, 110.0, hq) : mix(120.0, 190.0, hq);
   vec2 bq = q / block, bi = floor(bq), bf = fract(bq);
   float street = bnBand(bf, 6.0 / block, fw / block);
@@ -146,7 +163,7 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
   float spot = smoothstep(0.18, 0.05, length(lp)) ;
   // (au loin, la moyenne d'un semis de points : un fin quadrillage orangé ;
   // trop fort, la banlieue sortait en désert éclairé)
-  float lampes = mix(spot * street * 1.6, street * 0.14, smoothstep(4.0, 14.0, fw));
+  float lampes = mix(spot * street * 1.6, street * 0.05, smoothstep(4.0, 14.0, fw));
   lum = lampes * urb * (typ == 2.0 ? 1.4 : 1.0);
   vec3 sol = mix(champ, ville, urb);
   // fleuves : eau sombre, berges plantées (ripisylve) au bord
@@ -154,7 +171,7 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
   float berge = smoothstep(70.0 + fw, 8.0, rv) * (1.0 - smoothstep(-fw, fw, -rv));
   sol = mix(sol, BN_ARBRE * 1.15, berge * 0.75);
   float eau = smoothstep(fw * 0.7, -fw * 0.7, rv);
-  sol = mix(sol, vec3(0.16, 0.22, 0.25), eau);
+  sol = mix(sol, vec3(0.22, 0.30, 0.32), eau); // teinte proche du vrai fleuve (render/water.js)
   lum *= 1.0 - eau;
   return sol;
 }
@@ -187,7 +204,7 @@ export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
       float banFw = max(length(vec2(dFdx(vBanW.x), dFdy(vBanW.x))), length(vec2(dFdx(vBanW.y), dFdy(vBanW.y))));
       // la nuit le sol s'éteint plus que la ville (pas d'enduits clairs ni
       // de toits sombres pour équilibrer) : sinon un désert gris sous la lune
-      diffuseColor.rgb = banlieue(vBanW, banFw, banLum) * mix(1.0, 0.4, uBanNight);`)
+      diffuseColor.rgb = banlieue(vBanW, banFw, banLum) * mix(1.0, 0.3, uBanNight);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += vec3(1.0, 0.62, 0.3) * banLum * uBanNight * 1.6;`);
   };
@@ -231,7 +248,7 @@ export function banlieueTerrain(mat, ctx) {
       if (vBanK > 0.004) {
         float banFw = max(length(vec2(dFdx(vBanW.x), dFdy(vBanW.x))), length(vec2(dFdx(vBanW.y), dFdy(vBanW.y))));
         vec3 banC = banlieue(vBanW, banFw, banLum);
-        diffuseColor.rgb = mix(diffuseColor.rgb, banC * mix(1.0, 0.4, uBanNight), vBanK);
+        diffuseColor.rgb = mix(diffuseColor.rgb, banC * mix(1.0, 0.3, uBanNight), vBanK);
         banLum *= vBanK;
       }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

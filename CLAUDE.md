@@ -1634,6 +1634,27 @@ npm start          # serveur de prod (sert client/dist)
     ripisylve. Banc : lieux `panorama` (balustrade de Fourvière), `avion`
     (500 m, vers l'est) et `avionsud` (le Rhône vers Pierre-Bénite) ;
     `--masquer=nom` rend invisible un objet nommé (diagnostic).
+    BANLIEUE EN VOLUME (14/12/2026, raccord ville 3D ↔ ville peinte vu
+    d'avion) : `world/banlieue3d.js` `buildBanlieue3D` (cityReal.js, juste
+    après buildCountryside) — miroir JS en float32 (`Math.fround`) du hachage
+    et du bruit du shader (`bnH`, `bnN`, `bnF`, `lotAt`) : les barres (typ 1)
+    et les halles (typ 2) PEINTES de la bande de 80 à 2 600 m hors de
+    l'emprise OSM sortent en boîtes posées exactement sur leur toit peint
+    (pas de 18 m, contrôle rue + centre du lot), UN InstancedMesh
+    `banlieue-3d` sans fond, façades dans le shader (enduits variés, rez-de-
+    chaussée sombre, grille de fenêtres moyennée de loin, quelques fenêtres
+    allumées la nuit). Jamais dans la zone praticable (`bound + 20` : de près
+    les boîtes faisaient carton), ni près des fleuves (`riverSD`, miroir de
+    `bnRiver`), ni hors urbain. Sol : `ctx.terrainHeight` dans le carré du
+    terrain, sinon prairie + cônes de collines (`ctx.countryHills`, relevés
+    dans le même ordre de rand()). Banlieue : anneau DENSE à l'est jusqu'à
+    ~6 km (`dense`, plus de barres), fleuves plus larges au départ (Saône
+    100 → 85 m, Rhône aval 195 → 160 m) pour raccorder le vrai lit, eau
+    vec3(0,22 ; 0,30 ; 0,32), nuit × 0,3 (lampadaires moyennés × 0,05).
+    CÈDRES : tronc brun sombre par couleur d'instance (`trunkEver`,
+    `trunkMat.userData.noSeason`) — ils gardaient l'écorce de platane.
+    Banc : lieux `banlieue` (vue plongeante sur la bande 3D) et `bordest`
+    (au sol, au bord est de la carte).
   - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
     (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
     regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,

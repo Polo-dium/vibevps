@@ -69,6 +69,8 @@ const LIEUX = {
   fourviere: { from: 'basilique', dx: 76, dz: 10, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
   panorama: { from: 'basilique', dx: 75, dz: 10, to: 'hotel-dieu', pitch: -0.16 }, // la Presqu'île sous la balustrade
   avion: { x: -600, z: 300, hauteur: 520, yaw: -1.25, pitch: -0.3 }, // l'agglomération vers l'est, d'avion
+  banlieue: { x: 2950, z: -900, hauteur: 260, yaw: -1.57, pitch: -1.2 }, // barres et hangars en volume à l'est, d'avion
+  bordest: { x: 2700, z: -900, hauteur: 1.8, yaw: -1.57, pitch: 0.02 }, // au sol, au bord est de la carte
   avionsud: { x: -900, z: 1200, hauteur: 650, yaw: 3.14, pitch: -0.28 }, // le Rhône vers Pierre-Bénite, d'avion
   terreaux: { from: 'place-des-terreaux', dx: -45, dz: 0, to: 'opera', pitch: 0.06 },
   saintnizier: { from: 'saint-nizier', dx: 10, dz: 90, to: 'saint-nizier', pitch: 0.1 },
