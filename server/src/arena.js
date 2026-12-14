@@ -410,7 +410,7 @@ export function createArena({ players, broadcast, q }) {
     for (const f of futs) f.at = 0;
     futQueue.length = 0;
     round = {
-      mode: m, st: 'play', endAt: now + MODE_INFO[m].dur * 1000, sc: [0, 0], win: null,
+      mode: m, st: 'play', startAt: now, endAt: now + MODE_INFO[m].dur * 1000, sc: [0, 0], win: null,
       flags: m === 'ctf' ? BASES.map((b) => ({ st: 0, x: b.x, z: b.z, by: null, dropAt: 0 })) : null,
       zone: m === 'zone' ? { i: -1, x: 0, z: 0, owner: -1, moveAt: 0, acc: 0 } : null,
       tags: m === 'confirme' ? [] : null,
@@ -438,6 +438,7 @@ export function createArena({ players, broadcast, q }) {
       p.best = 0; p.kt = []; p.mk = 0; p.conf = 0;
       p.mat = 0; p.nm = 0; p.zk = 0; // (zombies : matériaux, singes, zombies éliminés)
       p.zperks = []; p.zwpn = null; p.down = null; p.zpap = []; // (zombies : pots, arme du mur, à terre, armes gratinées)
+      p.zst = { pts: 0, rev: 0, boss: 0, down: 0 }; // bilan de la partie de zombies (gagnés, relèves, boss, à terre)
       { const e = players.get(p.id); if (e) e.downed = false; }
       giveNades(p); sendInv(p);
     }
@@ -582,7 +583,13 @@ export function createArena({ players, broadcast, q }) {
   const POW_KINDS = ['max', 'insta', 'x2', 'bouchon', 'charpentier'];
   let powSeq = 0;
   const zmult = (now) => (now < round.zw.x2 ? 2 : 1);
-  const zpts = (p, n, now) => { if (p && !p.bot) p.pts = (p.pts ?? 0) + Math.round(n * zmult(now) * (round.zmod === 'brouillard' ? 1.25 : 1)); };
+  const zst = (p) => (p.zst ??= { pts: 0, rev: 0, boss: 0, down: 0 });
+  const zpts = (p, n, now) => {
+    if (!p || p.bot) return;
+    const g = Math.round(n * zmult(now) * (round.zmod === 'brouillard' ? 1.25 : 1));
+    p.pts = (p.pts ?? 0) + g;
+    if (g > 0) zst(p).pts += g;
+  };
   const doorOut = (i, k) => { const [x, z, nx, nz] = ZDOORS[i]; return [x + nx * k, z + nz * k]; };
   // TYPES DE ZOMBIES (13/12/2026, « arène zombies v2 » demandée par Polo) :
   // les vagues mélangent marcheurs et coureurs, puis des spécialistes —
@@ -1157,7 +1164,12 @@ export function createArena({ players, broadcast, q }) {
     round.endAt = now + INTER_MS;
     const ranked = [...parts.values()].sort((a, b) => b.k - a.k || a.d - b.d);
     if (m === 'zombie') {
-      round.win = { zw: round.zw.n };
+      // BILAN : vague atteinte, durée, et par vivant [id, élim., points gagnés,
+      // relèves, boss abattus, fois à terre] ; Roi réveillé ou non
+      round.win = {
+        zw: round.zw.n, dur: Math.round((now - round.startAt) / 1000), roi: round.egg?.st === 2 ? 1 : 0, mod: round.zmod,
+        st: humans().map((p) => [p.id, p.k, p.zst?.pts ?? 0, p.zst?.rev ?? 0, p.zst?.boss ?? 0, p.zst?.down ?? 0]),
+      };
       for (const b of bots.values()) { b.alive = false; b.respawnAt = Infinity; b.target = null; }
     } else if (info().teams) {
       round.win = round.sc[0] === round.sc[1] ? { draw: 1 } : { team: round.sc[0] > round.sc[1] ? 0 : 1 };
@@ -1648,6 +1660,7 @@ export function createArena({ players, broadcast, q }) {
           // munitions max garanties au pied du géant
           const [fx, fz] = freeNear(victim.x, victim.z);
           round.pows.push({ id: `w${(powSeq++).toString(36)}`, k: 'max', x: fx, z: fz, until: now + 30000 });
+          if (killer && !killer.bot) zst(killer).boss++;
           sendArena({ t: 'aevt', k: 'zbossdown', id: victim.id, by: killer?.name ?? null, n: round.zw.n });
           snapshot(now, true);
         }
@@ -1758,6 +1771,7 @@ export function createArena({ players, broadcast, q }) {
     part.down = { until: now + ZDOWN.bleed, prog: 0, lastRev: 0, by: null, self: selfRev ? now + ZDOWN.self : 0 };
     part.zperks = []; // (le Saint-Joseph du solo part dans la relève)
     part.streak = 0;
+    zst(part).down++;
     e.hp = 1;
     e.downed = true;
     e.lastDamagedAt = now;
@@ -1770,7 +1784,7 @@ export function createArena({ players, broadcast, q }) {
     part.down = null;
     if (e) { e.downed = false; e.hp = 50; e.lastDamagedAt = now; }
     part.shieldUntil = now + 1500;
-    if (by) zpts(by, 100, now);
+    if (by) { zpts(by, 100, now); zst(by).rev++; }
     sendArena({ t: 'aevt', k: 'zup', id: part.id, name: part.name, by: by?.id ?? null, byName: by?.name ?? null });
     if (e) sendArena({ t: 'hp', id: part.id, hp: e.hp });
     snapshot(now, true);

@@ -3,7 +3,7 @@ import { state } from '../state.js';
 import { WEAPONS, WEAPON_IDS, ATTACHMENTS, CAMOS, GUNSMITH_IDS } from '../player/weapon.js';
 import { createContracts, GOLD_BONUS } from './contracts.js';
 import { createHelmetPop } from './helmetPop.js';
-import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS, DOM_R } from '../../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, CONSOLE, CRATE, MEDS, PORTAL, GUN_LADDER, FUTS, DOM_R, ZMODS } from '../../../shared/arena-layout.js';
 
 // MATCHS DE L'ARÈNE — côté client. Le serveur (server/src/arena.js) simule
 // les bots et arbitre tout ; ici on ne fait qu'AFFICHER et RÉGLER :
@@ -202,7 +202,9 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     }
     // FIN DE MANCHE : meilleur joueur (points) et action de la partie
     let extraHtml = '';
-    if (snap.st === 'inter') {
+    if (snap.st === 'inter' && snap.mode === 'zombie' && snap.win?.st) {
+      extraHtml = zombieSummary(snap.win, myId);
+    } else if (snap.st === 'inter') {
       const mvp = rows[0];
       const mine = rows.find((r) => r[0] === myId);
       extraHtml = `<div class="arena-awards">
@@ -212,6 +214,64 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       </div>`;
     }
     boardEl.innerHTML = `<h3>${title}</h3>${extraHtml}<div class="arena-tables">${body}</div><p>${foot}</p>`;
+  }
+
+  // --- BILAN D'UNE PARTIE DE ZOMBIES ---------------------------------------------
+  // Le serveur envoie dans `win` : vague, durée, Roi réveillé, soirée et, par
+  // vivant, [id, élim., points gagnés, relèves, boss, fois à terre]. Les records
+  // personnels restent dans le navigateur (`lyon_zrec`) ; le classement des
+  // vagues reste celui du serveur (`arena_zombie`, tableau du portail).
+  const ZTITLES = [[0, 'Bouchon raté', 'la horde a eu ta peau'], [3, 'Gone du dimanche', 'on t’a vu courir'],
+    [6, 'Gone courageux', 'Gnafron lève son verre'], [10, 'Canut d’acier', 'la place te doit une fière chandelle'],
+    [15, 'Gardien de Bellecour', 'Louis XIV te salue'], [20, 'Roi de la Presqu’île', 'on parlera de toi aux Terreaux'],
+    [30, 'Légende des traboules', 'les zombies racontent ton nom']];
+  const zTitle = (n) => ZTITLES.reduce((t, x) => (n >= x[0] ? x : t), ZTITLES[0]);
+  let zrecPrev = null, zrecBeat = {}, zrecWin = null;
+  function readZRec() { try { return JSON.parse(localStorage.getItem('lyon_zrec') || '{}') || {}; } catch { return {}; } }
+  function saveZombieRecords(win) {
+    if (!win?.st || zrecWin === win) return;
+    zrecWin = win;
+    const me = win.st.find((r) => r[0] === getMyId());
+    if (!me) return;
+    const cur = { wave: win.zw, kills: me[1], pts: me[2], rev: me[3], boss: me[4], games: 1, roi: win.roi };
+    const old = readZRec();
+    zrecPrev = old;
+    zrecBeat = {};
+    const next = { ...old, games: (old.games ?? 0) + 1, roi: (old.roi ?? 0) + (win.roi ? 1 : 0) };
+    for (const k of ['wave', 'kills', 'pts', 'rev', 'boss']) {
+      if (cur[k] > (old[k] ?? 0)) { next[k] = cur[k]; if ((old.games ?? 0) > 0 && cur[k] > 0) zrecBeat[k] = 1; }
+    }
+    try { localStorage.setItem('lyon_zrec', JSON.stringify(next)); } catch { /* navigation privée */ }
+    if (Object.keys(zrecBeat).length) {
+      const names = { wave: 'vague', kills: 'éliminations', pts: 'points', rev: 'relèves', boss: 'boss' };
+      ui.toast(`🏆 Nouveau record : ${Object.keys(zrecBeat).map((k) => names[k]).join(', ')} !`);
+      audio.reward?.();
+    }
+  }
+  function zombieSummary(win, myId) {
+    const [, name, sub] = zTitle(win.zw);
+    const me = win.st.find((r) => r[0] === myId);
+    const dur = win.dur < 60 ? `${win.dur} s` : `${Math.floor(win.dur / 60)} min ${String(win.dur % 60).padStart(2, '0')}`;
+    const mod = ZMODS.find((z) => z.k === win.mod) ?? ZMODS[0];
+    const rec = zrecWin === win ? zrecPrev ?? {} : readZRec();
+    const badge = (k) => (zrecWin === win && zrecBeat[k] ? ' <i class="zrec">RECORD</i>' : '');
+    const best = (k) => (rec[k] && !(zrecWin === win && zrecBeat[k]) ? `<em>record ${rec[k]}</em>` : '');
+    // meilleurs de la partie (à plusieurs seulement)
+    const top = (i) => win.st.reduce((a, r) => (r[i] > (a?.[i] ?? 0) ? r : a), null);
+    const nameOf = (id) => snap.b.find((r) => r[0] === id)?.[1] ?? '?';
+    const many = win.st.length > 1;
+    const mvpK = many && top(1), mvpR = many && top(3);
+    return `<div class="zsum">
+      <div class="zsum-t"><small>tenu ${dur} · ${mod.emoji} ${esc(mod.nom)}</small><b>${esc(name)}</b><span>${esc(sub)}</span></div>
+      ${me ? `<div class="arena-awards">
+        <div><small>VAGUE</small><b>${win.zw}${badge('wave')}</b><span>${best('wave')}</span></div>
+        <div><small>ÉLIMINATIONS</small><b>${me[1]}${badge('kills')}</b><span>${best('kills')}</span></div>
+        <div><small>POINTS GAGNÉS</small><b>${me[2]}${badge('pts')}</b><span>${best('pts')}</span></div>
+        <div><small>RELÈVES · BOSS</small><b>${me[3]} · ${me[4]}${badge('rev') || badge('boss')}</b><span>${me[5] ? `à terre ${me[5]} fois` : 'jamais à terre'}</span></div>
+      </div>` : ''}
+      ${win.roi ? '<div class="zsum-roi">👑 Le Roi s’est réveillé pendant cette partie</div>' : ''}
+      ${mvpK || mvpR ? `<div class="zsum-mvp">${mvpK?.[1] ? `🔫 Plus d’élim. : <b>${esc(nameOf(mvpK[0]))}</b> (${mvpK[1]})` : ''}${mvpR?.[3] ? ` · 🩹 Ange gardien : <b>${esc(nameOf(mvpR[0]))}</b> (${mvpR[3]} relèves)` : ''}</div>` : ''}
+    </div>`;
   }
 
   // --- Équipes, noms, arme imposée -------------------------------------------------
@@ -385,7 +445,11 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     applyKit();
     applyLoadout();
     if (msg.sp?.out && ctx.inHiFi) {
-      if (snap?.mode === 'zombie') banner('<small>les zombies t’ont eu</small>À terre<small>tu reviens à la prochaine vague — si tes potes tiennent</small>', 3200);
+      if (snap?.mode === 'zombie') {
+        const mates = snap.b.some((r) => !r[5] && r[0] !== getMyId() && !r[9]);
+        banner(mates ? '<small>les zombies t’ont eu</small>À terre<small>tu reviens à la prochaine vague — si tes potes tiennent</small>'
+          : '<small>les zombies t’ont eu</small>Fin de partie<small>la horde garde la place</small>', 3200);
+      }
       else banner('<small>gunfight</small>Éliminé<small>tu regardes la fin de la manche depuis les toits</small>', 3200);
     }
   });
@@ -1106,6 +1170,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     if (ended && msg.fk && msg.fk.by !== getMyId() && ctx.inHiFi) {
       if (ctx.finalKillcam?.(msg.fk.by, msg.fk.byName)) banner('<small>la manche se termine sur</small>Killcam finale', 2200);
     }
+    // fin d'une partie de zombies : pas de killcam par-dessus le bilan (l'entracte ne dure que 12 s)
+    if (ended && msg.mode === 'zombie') { saveZombieRecords(msg.win); ctx.stopKillcam?.(); }
     if (msg.x) ctx.arenaFuts?.sync(msg.x);
     applyTeams();
     applyLoadout();

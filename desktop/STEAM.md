@@ -131,6 +131,8 @@ couleur + version grisée) :
 | ACH_TETRIS1K | Gone du Tetris | Tetris Gone | 1 000 pts au Tetris |
 | ACH_PAC2K | Pacman des traboules | Traboule Pac-Man | 2 000 pts au Pacman |
 | ACH_RANGE400 | Fine gâchette | Sharpshooter | 400 pts au stand de tir |
+| ACH_ZW10 | Canut d'acier | Silk Steel | Tenir 10 vagues de zombies |
+| ACH_ZROI | Le Réveil du Roi | The King Awakens | Réveiller Louis XIV en mode zombies |
 | ACH_LVL5 | Gone confirmé | Seasoned Gone | Niveau 5 |
 | ACH_LVL10 | Légende de Lyon | Legend of Lyon | Niveau 10 |
 

@@ -1133,6 +1133,17 @@ npm start          # serveur de prod (sert client/dist)
     [bits, étape 0/1/2, veille %]. Indice au fil à la vague 2, le Guignol
     ricane à moins de 25 m. Client `world/zegg.js` (Guignols en couleurs de
     sommets, anneau + colonne de lumière, HUD `#zking`).
+  - BILAN DES ZOMBIES (14/12/2026) : `round.win` d'une partie de zombies =
+    { zw, dur, roi, mod, st: [[id, élim., points gagnés, relèves, boss, à
+    terre]] } (`p.zst`, compté par `zpts` / `zUp` / `goDown` / mort du boss) ;
+    client `zombieSummary` (arenaMatch.js) : titre selon la vague (`ZTITLES`,
+    Bouchon raté → Légende des traboules), soirée, durée tenue, cartes
+    personnelles, meilleurs de la partie à plusieurs. Records PERSONNELS dans
+    le navigateur (`lyon_zrec` : vague, élim., points, relèves, boss, parties,
+    réveils du Roi) — badge RECORD + toast ; le classement des vagues reste
+    `arena_zombie`. La killcam est coupée à la fin de partie
+    (`ctx.stopKillcam`), sinon elle mangeait l'entracte de 12 s. Succès
+    `zw10` (10 vagues) et `zroi` (progress.js, ACH_ZW10 / ACH_ZROI).
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

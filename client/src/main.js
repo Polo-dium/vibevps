@@ -1746,6 +1746,14 @@ async function boot() {
   createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZPots(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZEgg(ctx, { net, ui, controls, match: arenaMatch, audio, getMyId: () => myNetId });
+  // succès des zombies (vague 10, Réveil du Roi) : scores posés par le serveur en fin de partie
+  let zInter = false;
+  net.on('arena', (m) => {
+    const inter = m.mode === 'zombie' && m.st === 'inter';
+    if (inter && !zInter) setTimeout(() => progress.refresh(), 800);
+    zInter = inter;
+  });
+  net.on('aevt', (m) => { if (m.k === 'zking' && m.st === 2) setTimeout(() => progress.refresh(), 800); });
   createZBuild(ctx, { net, ui, controls, match: arenaMatch, weapon, nades, audio, getMyId: () => myNetId });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;
@@ -1760,6 +1768,7 @@ async function boot() {
   // KILLCAM FINALE de l'arène (fin de manche sur une élimination) : rejoue
   // la dernière élimination depuis l'épaule du tueur, sans réapparition
   ctx.finalKillcam = (by, name) => killcam.start(by, name, () => {});
+  ctx.stopKillcam = () => killcam.stop();
   // Ton propre corps (même personnage que chez les autres), vu en baissant les yeux
   const selfBody = createSelfBody(ctx, { controls, getName: () => state.auth?.name ?? '' });
   // Avatars : cadence d'animation selon la distance ; hors palier Élevé ils

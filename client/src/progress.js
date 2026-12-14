@@ -20,6 +20,8 @@ export const ACHIEVEMENTS = [
   { id: 'tetris1k', icon: '🧱', name: 'Gone du Tetris', desc: '1 000 pts au Tetris', test: (p) => (p.best?.tetris ?? 0) >= 1000 },
   { id: 'pac2k', icon: '🟡', name: 'Pacman des traboules', desc: '2 000 pts au Pacman', test: (p) => (p.best?.pacman ?? 0) >= 2000 },
   { id: 'range400', icon: '🎯', name: 'Fine gâchette', desc: '400 pts au stand de tir', test: (p) => (p.best?.['shooting-range'] ?? 0) >= 400 },
+  { id: 'zw10', icon: '🧟', name: 'Canut d’acier', desc: 'Tenir 10 vagues de zombies', test: (p) => (p.best?.arena_zombie ?? 0) >= 10 },
+  { id: 'zroi', icon: '👑', name: 'Le Réveil du Roi', desc: 'Réveiller Louis XIV en mode zombies', test: (p) => (p.best?.zroi ?? 0) >= 1 },
   { id: 'lvl5', icon: '⭐', name: 'Gone confirmé', desc: 'Atteindre le niveau 5', test: (p) => levelOf(p.xp) >= 5 },
   { id: 'lvl10', icon: '🌟', name: 'Légende de Lyon', desc: 'Atteindre le niveau 10', test: (p) => levelOf(p.xp) >= 10 },
 ];

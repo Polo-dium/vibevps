@@ -2037,3 +2037,12 @@ body:has(#killcam:not(.hidden)) #zboss-bar { opacity: 0; }
 #zking .zk-t { font: 900 26px/1 Impact, 'Arial Black', sans-serif; color: #ffd34a; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 0 8px #ff9a1a; }
 #zking .zk-s { margin-top: 6px; font: 600 13px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 4px #000; }
 #zking .zd-bar i { background: linear-gradient(90deg, #ffb21a, #fff2a8); }
+/* Bilan d'une partie de zombies (arenaMatch.js zombieSummary) */
+.zsum { margin: 2px 0 10px; text-align: center; }
+.zsum-t small { display: block; font-size: 10px; letter-spacing: 2px; color: var(--hud-dim); text-transform: uppercase; }
+.zsum-t b { display: block; font: 900 30px/1.1 Impact, 'Arial Black', sans-serif; color: #8fe36a; letter-spacing: 2px; text-shadow: 0 0 12px rgba(143, 227, 106, 0.45); }
+.zsum-t span { display: block; font-size: 12px; opacity: 0.8; margin-bottom: 8px; font-style: italic; }
+.zsum .arena-awards em { font-style: normal; font-size: 10px; opacity: 0.7; }
+.zsum .zrec { font-style: normal; font-size: 9px; letter-spacing: 1px; background: #f0b648; color: #1a1206; padding: 1px 4px; margin-left: 6px; vertical-align: middle; animation: zdpulse 1s ease-in-out infinite; }
+.zsum-roi { color: #ffd34a; font-weight: 700; margin: 2px 0 6px; text-shadow: 0 0 8px rgba(255, 160, 30, 0.6); }
+.zsum-mvp { font-size: 12px; opacity: 0.9; }

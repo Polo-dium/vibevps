@@ -88,7 +88,7 @@ test('zombies : achats au mur, pots, à terre et relève', async () => {
     const ev = [];
     const mk = (id, x, z) => ({
       p: [OX + x, 0, z], ry: 0, name: id, hp: 100, wpn: 1,
-      ws: { OPEN: 1, readyState: 1, send(d) { const m = JSON.parse(d); if (m.t === 'aevt' || m.t === 'death') ev.push([id, m]); } },
+      ws: { OPEN: 1, readyState: 1, send(d) { const m = JSON.parse(d); if (m.t === 'aevt' || m.t === 'death' || m.t === 'arena') ev.push([id, m]); } },
     });
     const a = mk('a', ZWALL[0][0], ZWALL[0][1]), b = mk('b', ZWALL[0][0] + 1, ZWALL[0][1]);
     const players = new Map([['a', a], ['b', b]]);
@@ -146,6 +146,18 @@ test('zombies : achats au mur, pots, à terre et relève', async () => {
     assert.ok(down2, 'retombé');
     for (let i = 0; i < (ZDOWN.bleed + 2000) / 66; i++) { now += 66; a.hp = 100; arena.tick(now); }
     assert.ok(ev.some(([id, m]) => id === 'b' && m.t === 'death' && m.sp?.out), 'vidé : mort, au perchoir');
+    // bilan : on laisse a mourir, la partie se termine
+    let end = null;
+    for (let i = 0; i < 20000 && !end; i++) {
+      now += 66; arena.tick(now);
+      end = ev.find(([id, m]) => id === 'a' && m.t === 'arena' && m.st === 'inter')?.[1];
+    }
+    assert.ok(end?.win?.st, 'bilan de fin de partie');
+    const ra = end.win.st.find((r) => r[0] === 'a'), rb = end.win.st.find((r) => r[0] === 'b');
+    assert.ok(ra[1] > 0 && ra[2] > 0, `élim. et points gagnés de a : ${ra}`);
+    assert.equal(ra[3], 1, 'une relève pour a');
+    assert.ok(rb[5] >= 2, `b à terre ${rb[5]} fois`);
+    assert.ok(end.win.dur > 30 && end.win.zw >= 1, `durée ${end.win.dur} s, vague ${end.win.zw}`);
     console.log('pot acheté :', gotPot, '· relève en', ev.length, 'événements');
   } finally { Math.random = realRandom; }
 });
@@ -279,3 +291,4 @@ test('zombies : quête du Réveil du Roi (Guignols puis veille)', async () => {
     if (env.ZOMBIE_GOD === undefined) delete process.env.ZOMBIE_GOD; else process.env.ZOMBIE_GOD = env.ZOMBIE_GOD;
   }
 });
+
