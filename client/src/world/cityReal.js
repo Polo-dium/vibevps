@@ -1,3 +1,4 @@
+import { buildLanternes } from './lanternes.js';
 import { buildCharite } from './charite.js';
 import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
@@ -1138,6 +1139,39 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.onTram = tramT && railT ? (x, z) => tramT(x, z) || railT(x, z) : tramT ?? railT;
   }
   if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
+  // PLATANES DES QUAIS (14/12/2026, « la ville au ras du sol ») : les
+  // alignements des rives de buildGreenery suivent une largeur de fleuve
+  // théorique et tombaient dans l'eau ou sur la chaussée — quai Saint-Antoine
+  // nu. Plantés ici sur la VRAIE berge (ctx.quayContours, comme les
+  // lampadaires), sur la promenade à 2,4 m du parapet, tous les 10 m, par
+  // ctx.extraTreeSpots (aucun rand() décalé).
+  if (full && ctx.quayContours?.length) {
+    const onRoad = makeRoadTest(data.roads ?? [], 1.2);
+    const quai = [];
+    for (const { pts, perps, sgn } of ctx.quayContours) {
+      let acc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (acc < 10) continue;
+        acc = 0;
+        const x = pts[i][0] + perps[i][0] * sgn * 2.4, z = pts[i][1] + perps[i][1] * sgn * 2.4;
+        if (Math.abs(x) > bound - 8 || Math.abs(z) > bound - 8) continue;
+        if (ctx.waterMask?.isWater(x, z) || onRoad(x, z) || ctx.onTram?.(x, z) || ctx.theatre?.covers(x, z)) continue;
+        if (ctx.basPortAt?.(x, z)) continue;
+        const ty = ctx.terrainHeight?.(x, z) ?? 0;
+        if (ty < -0.5) continue;
+        let hit = false;
+        for (const b of ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 2) : []) {
+          if (x > b.minX - 1.5 && x < b.maxX + 1.5 && z > b.minZ - 1.5 && z < b.maxZ + 1.5) { hit = true; break; }
+        }
+        if (hit) continue;
+        const hsh = ((Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(z * 10), 19349663)) >>> 0) / 4294967296;
+        quai.push([x, z, 0.95 + hsh * 0.3, Math.max(0, ty)]);
+      }
+    }
+    ctx.extraTreeSpots = [...(ctx.extraTreeSpots ?? []), ...quai];
+    ctx.quaiTrees = quai.length;
+  }
   if (full) batirParc(ctx, data, serres, WATER_Y);
   buildGreenery(ctx, data, rand, full);
   if (full) {
@@ -1283,6 +1317,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   }
   const lampes = lampSpotsOsm(ctx, data, full, zConf);
   buildLamps(ctx, lampes);
+  if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)
   if (full && ctx.waterMask) installerReflets(ctx, lampes, WATER_Y, riverWaterMaterial().userData.reflets);
   // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
   if (full) buildCityGlow(ctx, data.roads);
@@ -2492,7 +2527,10 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
       let u = blind ? -0.6 : u0 + Math.max(1, Math.round(len / FLOOR_M));
       if (proj) {
         const ax = (x2 - x1) / len, az = (z2 - z1) / len;
-        u0 = 4096 + (x1 * ax + z1 * az) / FLOOR_M;
+        // 8192 (et pas 4096) : la projection est NÉGATIVE à l'ouest et au nord
+        // de Bellecour ; 4096 − 120 tombait dans ]2000 ; 4000[ = façade MODERNE
+        // de render/facade.js (verre bleu et bardage rue Saint-Jean, 14/12/2026)
+        u0 = 8192 + (x1 * ax + z1 * az) / FLOOR_M;
         u = u0 + len / FLOOR_M;
       }
       if (full && !blind && ring === pts)

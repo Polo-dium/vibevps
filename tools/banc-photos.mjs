@@ -87,6 +87,11 @@ const LIEUX = {
   poncet: { from: 'roi', dx: 55, dz: 40, to: 'charite', pitch: 0.1 },
   poncethaut: { from: 'charite', dx: -95, dz: -45, hauteur: 28, to: 'charite', pitch: -0.12 },
   poncetsol: { from: 'charite', dx: 45, dz: 12, to: 'charite', pitch: 0.18 },
+  // la ville au ras du sol (14/12/2026) : rue Saint-Jean (pavée, piétonne,
+  // vers le nord depuis la place) et quai Saint-Antoine
+  stjean: { x: -383, z: -376, yaw: -0.283, pitch: 0.04 },
+  stjean2: { x: -357, z: -462, yaw: -0.27, pitch: 0.03 },
+  antoine: { from: 'marche-18', dx: 4, dz: 45, yaw: 0, pitch: 0.03 },
 };
 const choisis = (arg('lieux', '') || Object.keys(LIEUX).join(',')).split(',');
 

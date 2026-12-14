@@ -126,6 +126,7 @@ export function fitRoadsToFacades(data, opts = {}) {
     if (opts.debug) road._d = L.map((d, i) => [d, R[i]]); // distances aux façades (tests)
     road.rw = half * 2;
     road.sw = L.map((d, i) => [fill(d), fill(R[i])]);
+    road.fd = L.map((d, i) => [d, R[i]]); // distance brute aux façades (Infinity = aucune) : lanternes.js
     if (half !== half0 || road.sw.some(([a, b]) => a !== dflt || b !== dflt)) fitted++;
   }
   return { roads: fitted };

@@ -1559,7 +1559,9 @@ npm start          # serveur de prod (sert client/dist)
     FAÇADES À CONTOUR DÉTAILLÉ (cityReal.js) : un contour de plus de 16
     sommets (Palais Saint-Pierre : 163, un par pilastre) avait tous ses
     tronçons < 4,4 m en mur aveugle ; ils prennent une grille de fenêtres
-    CONTINUE (u = 4096 + projection sur l'axe du mur / FLOOR_M) ; retours de
+    CONTINUE (u = 8192 + projection sur l'axe du mur / FLOOR_M — à 4096, la
+    projection négative à l'ouest tombait dans la plage MODERNE ]2000 ; 4000[ :
+    verre bleu rue Saint-Jean, corrigé le 14/12/2026) ; retours de
     pilastre < 1,8 m toujours aveugles.
   - VISUEL DU 14/12/2026 (banc photo, palier Moyen) : CIEL DE JOUR moins
     saturé (`ENV_DAY` top 0x5a84bc / mid 0xa6c1e0, main.js — le bleu roi
@@ -1677,6 +1679,22 @@ npm start          # serveur de prod (sert client/dist)
     poteaux au milieu de la place. Banc : lieux `poncet` (point du banc des
     lots), `poncethaut`, `poncetsol` ; `--eval=fichier.js` évalue une
     expression dans la page (monde prêt) ; `--query=a=b` garde la valeur.
+  - LA VILLE AU RAS DU SOL (14/12/2026, idée validée par Polo) :
+    LANTERNES DES RUELLES — `world/lanternes.js` `buildLanternes` (cityReal.js,
+    après buildLamps) : les rues de classe < 5,5 (piétonnes, Vieux Lyon,
+    pentes, Mercière…) n'avaient aucun lampadaire et restaient noires la
+    nuit. Lanternes à console sur les FAÇADES (distance brute aux façades
+    mesurée par roadfit.js : `road.fd[i] = [gauche, droite]`, Infinity =
+    aucune), quinconce tous les 19 m, à 4,3 m ; fer (UN InstancedMesh),
+    vitres grises le jour / ambre la nuit, flaque ambrée sur les pavés, halo
+    sur le mur, halo de la vitre en Points — 5 draw calls, ~4 000 lanternes
+    (`MAX`), `lodInstances` 140 à 260 m, rien dans l'arène. PLATANES DES QUAIS
+    (cityReal.js, avant buildGreenery) : sur la VRAIE berge
+    (`ctx.quayContours`), à 2,4 m du parapet, tous les 10 m, hors chaussée /
+    tram / bas-ports / obstacles, via `ctx.extraTreeSpots` (aucun rand()
+    décalé ; échelle par hachage entier) — ~2 500 arbres, quai
+    Saint-Antoine n'en avait aucun. Mesuré (Moyen) : +0,1 M triangles sur un
+    quai, draw calls inchangés. Banc : lieux `stjean`, `stjean2`, `antoine`.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°
