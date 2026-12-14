@@ -1,4 +1,4 @@
-import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf } from '../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf, ZEGG } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
@@ -421,6 +421,8 @@ export function createArena({ players, broadcast, q }) {
       // (ZOMBIE_START_WAVE : banc d'essai, commencer directement à la vague N)
       zw: m === 'zombie' ? { n: Math.max(0, (Number(process.env.ZOMBIE_START_WAVE) || 1) - 1), toSpawn: 0, pauseUntil: now + 7000, spawnAt: 0, hp: 70, x2: 0, insta: 0, lastPow: 0, boss: 0, bossId: null } : null,
       acid: m === 'zombie' ? [] : null, zhits: m === 'zombie' ? [] : null,
+      // quête du Réveil du Roi : st 0 = Guignols à trouver, 1 = rituel, 2 = fait
+      egg: m === 'zombie' ? { found: ZEGG.gones.map(() => 0), st: 0, prog: 0, last: 0 } : null,
       // soirée du jour (ZOMBIE_MOD : banc d'essai, impose une soirée)
       zmod: m === 'zombie' ? (ZMODS.find((z) => z.k === process.env.ZOMBIE_MOD) ?? zmodOf(Date.now())).k : null,
       doors: m === 'zombie' ? ZDOORS.map(() => ({ planks: ZPLANKS })) : null,
@@ -760,6 +762,9 @@ export function createArena({ players, broadcast, q }) {
   function tickZombies(now) {
     const zw = round.zw;
     tickDown(now);
+    // rituel du Roi : sans personne au pied de la statue, la veille retombe
+    const egg = round.egg;
+    if (egg?.st === 1 && egg.prog > 0 && !zw.pauseUntil && now - egg.last > 1500) egg.prog = Math.max(0, egg.prog - 66 * 0.5);
     if (zw.pauseUntil) {
       if (now >= zw.pauseUntil) startWave(now);
       return;
@@ -1228,6 +1233,8 @@ export function createArena({ players, broadcast, q }) {
       zk: round.zw ? [...bots.values()].filter((b) => b.alive && b.zkind && b.zkind !== 'marcheur').map((b) => [b.id, ZCODE[b.zkind] ?? 0]) : null,
       // vivants à terre [id, ms avant de se vider, progression de la relève 0-100]
       zm: round.zmod,
+      // quête cachée : [Guignols trouvés (bits), étape, rituel 0-100]
+      ze: round.egg ? [round.egg.found.reduce((m, f, i) => m | (f << i), 0), round.egg.st, Math.round(Math.min(1, round.egg.prog / ZEGG.hold) * 100)] : null,
       zdn: round.zw ? humans().filter((p) => p.down).map((p) => [p.id, Math.max(0, p.down.until - now), Math.round(Math.min(1, p.down.prog / ZDOWN.revive) * 100)]) : null,
       zbo: round.zw?.bossId && bots.get(round.zw.bossId)?.alive ? (() => { const b = bots.get(round.zw.bossId); return [b.id, Math.max(0, Math.round(b.hp)), b.hpMax]; })() : null,
     });
@@ -2325,6 +2332,60 @@ export function createArena({ players, broadcast, q }) {
         part.zpap.push(c);
         sendArena({ t: 'aevt', k: 'zfour', id, name: part.name, w: c });
       } else return;
+      snapshot(now, true);
+    },
+    // ZOMBIES — quête cachée : un Guignol touché d'une balle { i }
+    zegg(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      const egg = round?.egg;
+      if (!part || !e || e.hp <= 0 || gone(part) || !egg || egg.st !== 0 || round.st !== 'play') return;
+      const i = Math.floor(Number(msg?.i));
+      const g = ZEGG.gones[i];
+      const pp = posOf(part);
+      if (!g || egg.found[i] || !pp || Math.hypot(pp.x - g[0], pp.z - g[2]) > 90) return;
+      egg.found[i] = 1;
+      const n = egg.found.reduce((a, b) => a + b, 0);
+      zpts(part, 150, now);
+      sendArena({ t: 'aevt', k: 'zegg', i, n, name: part.name });
+      if (n === ZEGG.gones.length) { egg.st = 1; sendArena({ t: 'aevt', k: 'zking', st: 1 }); }
+      snapshot(now, true);
+    },
+    // ZOMBIES — veille au pied de Louis XIV (envoyé ~4×/s par qui s'y tient)
+    zking(id, now) {
+      const part = parts.get(id), e = players.get(id);
+      const egg = round?.egg;
+      if (!part || !e || e.hp <= 0 || gone(part) || egg?.st !== 1 || round.st !== 'play' || round.zw.pauseUntil) return;
+      const pp = posOf(part);
+      if (!pp || Math.hypot(pp.x - ZEGG.king.x, pp.z - ZEGG.king.z) > ZEGG.king.r || (pp.y ?? 0) > 1.6) return;
+      const dt = egg.last ? Math.min(400, now - egg.last) : 250;
+      if (!egg.prog) {
+        // le Roi s'agite : sa garde sort de toutes les portes
+        round.zw.toSpawn += ZEGG.guards + 3 * (humans().length - 1);
+        sendArena({ t: 'aevt', k: 'zking', st: 'garde' });
+      }
+      // (à plusieurs on veille plus vite, mais chacun ne compte qu'une fois par message)
+      if (now - (part.kingAt ?? 0) < 200) return;
+      part.kingAt = now;
+      egg.last = now;
+      egg.prog += dt;
+      if (egg.prog < ZEGG.hold) return;
+      // LE ROI SE RÉVEILLE : la horde tombe, l'épée pour tous
+      egg.st = 2;
+      for (const b of bots.values()) {
+        if (!b.alive || !b.zombie || b.zkind === 'boss') continue;
+        b.blown = true;
+        registerKill(null, b, now, WPN.bouchon);
+      }
+      const sword = 15; // code de l'épée (rang dans WEAPON_IDS + 1)
+      for (const h of humans()) {
+        if (h.out) continue;
+        zpts(h, ZEGG.reward, now);
+        h.zpap ??= [];
+        if (!h.zpap.includes(sword)) h.zpap.push(sword);
+        const eh = players.get(h.id);
+        if (eh) try { q.addScore.run(eh.playerId, 'zroi', 1, null, now); } catch { /* invité */ }
+      }
+      sendArena({ t: 'aevt', k: 'zking', st: 2, by: part.name });
       snapshot(now, true);
     },
     // ZOMBIES — relever un coéquipier à terre (envoyé ~4×/s tant qu'on le fait)

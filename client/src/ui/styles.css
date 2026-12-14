@@ -2032,3 +2032,8 @@ body:has(#killcam:not(.hidden)) #zboss-bar { opacity: 0; }
 #zrevive .zr-t { font: 800 16px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 4px #000; }
 #zrevive .zd-bar i { background: linear-gradient(90deg, #3ad0ff, #8affc2); }
 @keyframes zdpulse { 50% { background-color: rgba(120, 0, 0, 0.12); } }
+/* Quête du Réveil du Roi (zegg.js) */
+#zking { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); z-index: 39; pointer-events: none; text-align: center; }
+#zking .zk-t { font: 900 26px/1 Impact, 'Arial Black', sans-serif; color: #ffd34a; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 0 8px #ff9a1a; }
+#zking .zk-s { margin-top: 6px; font: 600 13px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 4px #000; }
+#zking .zd-bar i { background: linear-gradient(90deg, #ffb21a, #fff2a8); }

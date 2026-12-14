@@ -52,6 +52,7 @@ import { createNades } from './world/nades.js';
 import { createFobUi } from './world/fobUi.js';
 import { createZombies } from './world/zombies.js';
 import { createZPots } from './world/zpots.js';
+import { createZEgg } from './world/zegg.js';
 import { createZBuild } from './world/zbuild.js';
 import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
@@ -1189,6 +1190,8 @@ async function boot() {
     // objet aussi mince) → le serveur décide s'il saute
     onBullet: (o, d, dist) => {
       if (!ctx.inHiFi) return;
+      // autres cibles de l'arène (Guignols cachés du mode zombies, zegg.js…)
+      if (ctx.bulletHooks) for (const f of ctx.bulletHooks) f(o, d, dist);
       // néon frôlé : il grésille et s'éteint quelques secondes (arenaNeon.js)
       const np = ctx.neonHit?.(o, d, dist);
       if (np) {
@@ -1742,6 +1745,7 @@ async function boot() {
   createFobUi(ctx, { net, ui, controls, match: arenaMatch, remotes, audio, getMyId: () => myNetId });
   createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZPots(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
+  createZEgg(ctx, { net, ui, controls, match: arenaMatch, audio, getMyId: () => myNetId });
   createZBuild(ctx, { net, ui, controls, match: arenaMatch, weapon, nades, audio, getMyId: () => myNetId });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;

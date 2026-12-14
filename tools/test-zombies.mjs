@@ -227,3 +227,55 @@ test('zombies : four de la Mère Brazier et soirées du jour', async () => {
     for (const k of ['ZOMBIE_PTS', 'ZOMBIE_MOD']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
   }
 });
+
+test('zombies : quête du Réveil du Roi (Guignols puis veille)', async () => {
+  const { ZEGG } = await import('../shared/arena-layout.js');
+  let seed = 11;
+  const realRandom = Math.random;
+  Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const env = { ...process.env };
+  process.env.ZOMBIE_GOD = '1';
+  try {
+    const OX = ARENA.OFFSET, ev = [];
+    let now = 6_000_000;
+    let scored = 0;
+    const a = { p: [OX + 2, 0, 1], ry: 0, name: 'a', hp: 100, wpn: 1, playerId: 1,
+      ws: { OPEN: 1, readyState: 1, send(d) { const m = JSON.parse(d); if (m.t === 'aevt' || m.t === 'arena') ev.push(m); } } };
+    const arena = createArena({ players: new Map([['a', a]]), broadcast: () => {}, q: { addXp: { run() {} }, addScore: { run(_, g) { if (g === 'zroi') scored++; } }, leaderboard: { all: () => [] } } });
+    arena.tick(now);
+    arena.configure('a', { mode: 'zombie', go: 1 }, now + 500);
+    for (let i = 0; i < 150; i++) { now += 66; arena.tick(now); }
+    // veiller avant d'avoir trouvé les Guignols ne fait rien
+    arena.zking('a', now);
+    const snap = () => [...ev].reverse().find((m) => m.t === 'arena');
+    assert.equal(snap().ze[1], 0);
+    // un Guignol trop loin du tireur est refusé, puis les trois
+    a.p = [OX + 200, 0, 0];
+    arena.zegg('a', { i: 0 }, now);
+    assert.equal(snap().ze[0], 0, 'tir de trop loin refusé');
+    a.p = [OX + 2, 0, 1];
+    ZEGG.gones.forEach((_, i) => arena.zegg('a', { i }, now));
+    arena.zegg('a', { i: 0 }, now); // en double : rien
+    assert.equal(ev.filter((m) => m.k === 'zegg').length, 3);
+    assert.deepEqual(snap().ze.slice(0, 2), [7, 1], 'rituel ouvert');
+    // veille : la garde sort, la jauge monte, quitter la statue la fait redescendre
+    for (let t = 0; t < 10000; t += 250) { now += 250; arena.zking('a', now); arena.tick(now); }
+    assert.ok(ev.some((m) => m.k === 'zking' && m.st === 'garde'), 'garde du Roi lâchée');
+    arena.tick(now); arena.tick(now += 66);
+    const mid = snap().ze[2];
+    assert.ok(mid >= 25 && mid < 100, `veille en cours (${mid} %)`);
+    for (let t = 0; t < 4000; t += 66) { now += 66; arena.tick(now); }
+    arena.tick(now += 66);
+    assert.ok(snap().ze[2] < mid, 'sans personne, la veille retombe');
+    for (let t = 0; t < 40000 && !ev.some((m) => m.k === 'zking' && m.st === 2); t += 250) { now += 250; arena.zking('a', now); arena.tick(now); }
+    assert.ok(ev.some((m) => m.k === 'zking' && m.st === 2), 'le Roi se réveille');
+    arena.tick(now += 66);
+    const row = snap().b.find((r) => r[0] === 'a');
+    assert.equal(row[14] & (1 << 15), 1 << 15, 'épée du Roi gratinée (code 15)');
+    assert.equal(snap().ze[1], 2);
+    assert.equal(scored, 1, 'succès enregistré');
+  } finally {
+    Math.random = realRandom;
+    if (env.ZOMBIE_GOD === undefined) delete process.env.ZOMBIE_GOD; else process.env.ZOMBIE_GOD = env.ZOMBIE_GOD;
+  }
+});

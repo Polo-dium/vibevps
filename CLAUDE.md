@@ -1121,6 +1121,18 @@ npm start          # serveur de prod (sert client/dist)
     quota × 1,3), gnafron (boss toutes les 3 vagues, `bossEvery()`),
     quenelles (bonus ×2). Banc : `ZOMBIE_MOD=<clé>` impose une soirée ;
     tools/test-zombies.mjs fige `classique` sauf pour son 4e test.
+  - QUÊTE CACHÉE « LE RÉVEIL DU ROI » (14/12/2026, mode zombies) : `ZEGG`
+    (arena-layout.js) — 3 petits Guignols posés en haut des piles de
+    conteneurs (une balle chacun : `ctx.bulletHooks`, appelés par `onBullet`
+    de main.js, test rayon / sphère → `zegg { i }`, refusé à plus de 90 m du
+    tireur), puis veille au pied de Louis XIV (rayon 7,5 m, au sol ou sur les
+    marches ; `zking` ~4×/s, cumulée, elle retombe sans personne, gelée entre
+    deux vagues) : le début lâche la garde du Roi (+10 zombies), au bout de
+    30 s la horde tombe (sauf le boss), +2 000 pts, ÉPÉE gratinée pour tous
+    (`zpap` code 15, `giveSpecial('epee')`), score `zroi`. Instantané `ze`
+    [bits, étape 0/1/2, veille %]. Indice au fil à la vague 2, le Guignol
+    ricane à moins de 25 m. Client `world/zegg.js` (Guignols en couleurs de
+    sommets, anneau + colonne de lumière, HUD `#zking`).
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

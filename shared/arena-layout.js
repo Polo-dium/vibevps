@@ -279,3 +279,14 @@ export const ZMODS = [
   { k: 'quenelles', nom: 'Quenelles à volonté', emoji: '🥖', fx: 'deux fois plus de bonus au sol' },
 ];
 export const zmodOf = (now) => ZMODS[Math.floor(now / 86400000) % ZMODS.length];
+// QUÊTE CACHÉE « LE RÉVEIL DU ROI » (mode zombies) : trois petits Guignols
+// planqués sur les plus hautes piles de conteneurs — une balle chacun — puis
+// tenir 30 s au pied de Louis XIV pendant que la horde se jette sur vous.
+// Récompense : l'épée du Roi (gratinée) pour tous, 2 000 pts, un succès.
+export const ZEGG = {
+  gones: [[-62, 7.82, -7], [51.3, 5.23, -11], [14, 5.23, 9]], // [x, y du dessus, z]
+  king: { x: 0, z: 0, r: 7.5 }, // tout autour du socle (9,4 × 7,4 m), au sol ou sur ses marches
+  hold: 30000,  // durée de veille au pied de la statue (cumulée, à plusieurs ça va plus vite)
+  guards: 10,   // zombies de plus lâchés au début du rituel
+  reward: 2000,
+};

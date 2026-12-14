@@ -441,6 +441,8 @@ export function setupWs(httpServer) {
       if (msg.t === 'zbox') { arena.zbox(id, Date.now()); return; }
       if (msg.t === 'zbuy') { arena.zbuy(id, msg, Date.now()); return; }
       if (msg.t === 'zrevive') { arena.zrevive(id, msg, Date.now()); return; }
+      if (msg.t === 'zegg') { arena.zegg(id, msg, Date.now()); return; }
+      if (msg.t === 'zking') { arena.zking(id, Date.now()); return; }
       if (msg.t === 'zbuild') { arena.zbuild(id, msg, Date.now()); return; }
 
       // Console de match de l'arène (mode, bots, difficulté, enchaînement)
