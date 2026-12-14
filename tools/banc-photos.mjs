@@ -92,6 +92,9 @@ const LIEUX = {
   stjean: { x: -383, z: -376, yaw: -0.283, pitch: 0.04 },
   stjean2: { x: -357, z: -462, yaw: -0.27, pitch: 0.03 },
   antoine: { from: 'marche-18', dx: 4, dz: 45, yaw: 0, pitch: 0.03 },
+  // une boulangerie rue Saint-Jean vue en biais des deux côtés (vitrines.js)
+  vitrine: { x: -353.8, z: -486.4, yaw: 2.087, pitch: -0.06 },
+  vitrine2: { x: -358.3, z: -488.5, yaw: -2.953, pitch: -0.06 },
 };
 const choisis = (arg('lieux', '') || Object.keys(LIEUX).join(',')).split(',');
 

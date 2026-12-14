@@ -1695,6 +1695,20 @@ npm start          # serveur de prod (sert client/dist)
     décalé ; échelle par hachage entier) — ~2 500 arbres, quai
     Saint-Antoine n'en avait aucun. Mesuré (Moyen) : +0,1 M triangles sur un
     quai, draw calls inchangés. Banc : lieux `stjean`, `stjean2`, `antoine`.
+    VITRINES — `world/vitrines.js` : atlas des devantures 1024 × 1024 (8
+    commerces en cases de 512 × 256, ~80 px/m, proportions du quad de
+    ~6,4 × 3 m ; avant 192 × 128 étirés) : pilastres, bandeau à lettres
+    dorées, vitrine dont l'INTÉRIEUR est peint sans reflet selon `kind`
+    (`PAINT` : pain, boîtes, presse, livres, salle, fleurs, café, mode), porte
+    vitrée à imposte, soubassement. `vitrinePatch` (map_fragment +
+    emissivemap_fragment, Lambert ET copie PBR d'enhance.js via
+    `userData.shaderPatch`) : dans le rectangle `VIT`, l'intérieur est relu
+    DÉCALÉ comme à 0,9 m derrière la vitre (déplacement sur le plan → ΔUV par
+    les dérivées écran de la position vue et des UV ; seulement à moins de
+    ~45 m), hors du fond = embrasure assombrie, reflet de la couleur de la
+    brume selon l'incidence + deux traits de lumière (le jour). Nuit :
+    carte émissive relue au même décalage. Aucun draw call de plus. Banc :
+    lieux `vitrine`, `vitrine2` (boulangerie rue Saint-Jean, en biais).
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°
