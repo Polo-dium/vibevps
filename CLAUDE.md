@@ -1469,7 +1469,7 @@ npm start          # serveur de prod (sert client/dist)
     lit : sur les Lambert elle vaut 0). LUMIÈRES : les passages 2 à 4 de la
     photo gardent les lumières allumées (elles étaient masquées avec le
     reste : les 3/4 des immeubles lointains sortaient noirs). Brume de la
-    ville lointaine : `FAR_FOG_VIEW` = 4 000 m (était 2 000 : tout était
+    ville lointaine : `FAR_FOG_VIEW` = 8 000 m depuis le 14/12 (4 000 avant, 2 000 à l'origine : tout était
     laiteux au-delà de ~1,3 km, la Part-Dieu à peine lisible de Fourvière).
     Pendant un fondu entre deux photos, la coupure suit la NOUVELLE (B).
     FILS AÉRIENS (tram, caténaire) : `wireMaterial` (tram.js) — une ligne
@@ -1595,6 +1595,33 @@ npm start          # serveur de prod (sert client/dist)
     dans l'autre sens) — c'était un dallage blanc uni. BUREAUX MODERNES
     (render/facade.js) : reflet du ciel qui monte du bas vers le haut de la
     vitre et varie d'une vitre à l'autre, dormant autour des baies du bardage.
+  - BANLIEUE ET BRUME EN HAUTEUR (14/12/2026, « effet waouh » : d'avion ou
+    du belvédère, Lyon finissait dans un mur blanc). `world/banlieue.js` :
+    `banlieuePatch(mat, ctx, { cut })` peint DANS LE SHADER, en coordonnées
+    monde, le tissu de l'agglomération sur le disque de campagne
+    (`buildCountryside`, nommé `campagne`, rayon 30 km) et les collines-cônes :
+    quartiers de 650 m orientés au hasard, îlots et rues, pavillons à toits
+    de tuiles, barres, zones d'activité, plus dense à l'est, champs / haies /
+    bois au-delà, lampadaires la nuit (sol éteint × 0,4) ; tout se moyenne
+    quand un pixel couvre plus qu'un lot (fwidth) — aucun triangle, aucune
+    texture. `banlieueTerrain(mat, ctx)` : même tissu sur le bord du terrain
+    de la ville HORS de l'emprise des bâtiments OSM (attribut `aBan`, posé par
+    buildTerrainMesh), effacé à moins de ~250 m de l'œil. FAR_CUT du disque
+    limité au carré du terrain (`cut` = bound + 120) : au-delà, la photo de
+    la ville lointaine n'a rien, le vrai sol se dessine. `camera.far` = 30 km
+    (le plan proche reste à 0,1 m). BRUME EN HAUTEUR (atmosphere.js,
+    fog_vertex) : densité moyenne de la couche traversée, exp(−h / 110 m),
+    plancher 0,08, min avec l'ancienne brume de vallée — rien ne change à
+    hauteur d'homme, ×0,6 depuis Fourvière, ×0,27 d'avion à 500 m ; œil
+    passé par l'uniforme partagé `fogCam` (`setFogCamera`, main.js juste
+    avant `post.render`) — cameraPosition vaut 0 sur les Lambert. Miroir JS :
+    `heightFogFactor`, `groundFogAt`. `FAR_FOG_VIEW` 4 000 → 8 000 (Moyen /
+    Bas). Horizon (horizon.js) : la plaine (< 330 m) n'est plus dessinée là
+    où le disque de campagne est devant (`uGround`, `uGroundE`), et sa brume
+    suit celle du sol au bout du disque (`uEdge`) — fini le bandeau blanc
+    sous l'horizon. Banc : lieux `panorama` (balustrade de Fourvière) et
+    `avion` (500 m, vers l'est) ; `--masquer=nom` rend invisible un objet
+    nommé (diagnostic).
   - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
     (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
     regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,

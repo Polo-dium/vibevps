@@ -14,7 +14,10 @@ import { setFarCut, getFarCut } from '../render/atmosphere.js';
 // paliers Moyen/Bas peut s'alléger (main.js : densité d'une portée de
 // FAR_FOG_VIEW au lieu de la portée réelle). Le joueur à pied reste dans
 // les limites de la carte (mur invisible à 40 m du bord).
-export const FAR_FOG_VIEW = 4000;
+// (14/12/2026) 8 000 : au-delà de la photo, c'est la banlieue peinte
+// (banlieue.js) jusqu'à 30 km, plus de bord de carte à noyer — à 4 000 la
+// plaine était blanche à 6 km du belvédère de Fourvière
+export const FAR_FOG_VIEW = 8000;
 const SIZE = 512;
 const MOVE = 100; // m avant une nouvelle photo
 const EVERY = 40; // s

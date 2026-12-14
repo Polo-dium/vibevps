@@ -41,7 +41,12 @@ const farCutState = { x: 0, y: 0, z: 0, w: 0 };
 // `cameraPosition` pour les matériaux Lambert sans envMap (WebGLRenderer
 // .setProgram) — la coupure y calculait une distance fausse
 const farCutCam = { x: 0, y: 0, z: 0 };
+// position de l'œil pour la BRUME EN HAUTEUR (fog_vertex), mise à jour à
+// chaque image par main.js (même raison que farCutCam : cameraPosition vaut 0
+// sur les Lambert)
+const fogCamState = { x: 0, y: 0, z: 0 }; // objet simple : partagé par référence (un Vector3 serait cloné par chaque matériau)
 const extra = {
+  fogCam: { value: fogCamState },
   fogCut: { value: farCutState },
   fogCutCam: { value: farCutCam },
   fogSun: { value: sunState },
@@ -57,7 +62,7 @@ for (const lib of Object.values(THREE.ShaderLib)) {
 const C = THREE.ShaderChunk;
 C.fog_pars_vertex = C.fog_pars_vertex.replace(
   'varying float vFogDepth;',
-  'varying float vFogDepth;\n\tvarying vec3 vFogDir;'
+  'varying float vFogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec3 fogCam;'
 );
 // Direction monde du fragment vue depuis la caméra : rotation inverse de
 // la matrice de vue appliquée au vecteur caméra → sommet (pas d'inverse à
@@ -70,7 +75,21 @@ C.fog_vertex = C.fog_vertex.replace(
   // Croix-Rousse, haut des tours) en traverse moins : profondeur × 0,5 à
   // 120 m d'altitude. Le sol plat garde sa brume (elle masque la coupure de
   // la portée de vue), les collines se lisent enfin dans le temps gris.
-  '\n\tvFogDepth *= mix( 1.0, 0.5, smoothstep( 15.0, 120.0, cameraPosition.y + vFogDir.y ) );'
+  //
+  // BRUME EN HAUTEUR (14/12/2026, « effet waouh ») : la brume est une couche
+  // dont la densité décroît en exp(−h / 110 m). Le long du rayon œil → point,
+  // on prend la densité MOYENNE de la couche traversée : à hauteur d'homme
+  // rien ne change (≈ 1), depuis le belvédère de Fourvière la Presqu'île est
+  // nette (×0,65), d'avion on voit l'agglomération jusqu'à l'horizon (×0,3 à
+  // 500 m) — avant, cameraPosition valant 0 sur les Lambert, un avion à 500 m
+  // regardait le sol à travers toute la brume de la rue (tout blanc au-delà
+  // de 2 km). Plancher 0,08 : le lointain garde un voile. On garde le minimum
+  // avec l'ancienne loi (collines vues d'en bas : ×0,5 vers 120 m).
+  '\n\tfloat fgHF = fogCam.y + vFogDir.y;' +
+  '\n\tfloat fgH0 = max( min( fogCam.y, fgHF ), 0.0 ), fgH1 = max( max( fogCam.y, fgHF ), 0.0 );' +
+  '\n\tfloat fgDH = fgH1 - fgH0;' +
+  '\n\tfloat fgAvg = fgDH > 1.0 ? 110.0 * ( exp( - fgH0 / 110.0 ) - exp( - fgH1 / 110.0 ) ) / fgDH : exp( - fgH0 / 110.0 );' +
+  '\n\tvFogDepth *= min( mix( 1.0, 0.5, smoothstep( 15.0, 120.0, fgHF ) ), mix( 0.08, 1.0, fgAvg ) );'
 );
 C.fog_pars_fragment = C.fog_pars_fragment.replace(
   'varying float vFogDepth;',
@@ -123,6 +142,25 @@ export function setFarCut(p, near = 0, cam = null) {
   farCutState.x = p.x; farCutState.y = p.y; farCutState.z = p.z; farCutState.w = near;
 }
 export function getFarCut() { return farCutState.w; }
+
+// Miroir JS de la brume en hauteur (fog_vertex) : facteur de profondeur
+// pour un rayon de l'altitude hc à l'altitude hf
+export function heightFogFactor(hc, hf) {
+  const h0 = Math.max(Math.min(hc, hf), 0), h1 = Math.max(Math.max(hc, hf), 0), dh = h1 - h0;
+  const avg = dh > 1 ? 110 * (Math.exp(-h0 / 110) - Math.exp(-h1 / 110)) / dh : Math.exp(-h0 / 110);
+  const old = hf <= 15 ? 1 : hf >= 120 ? 0.5 : 1 - 0.5 * ((t) => t * t * (3 - 2 * t))((hf - 15) / 105);
+  return Math.min(old, 0.08 + 0.92 * avg);
+}
+// Brume (0..1) d'un point au SOL à la distance d de l'œil (même loi que fog_fragment)
+export function groundFogAt(d, camY, density) {
+  const dd = Math.min(6, Math.max(0, density * d * heightFogFactor(camY, 0)));
+  return 1 - Math.exp(-dd * dd * (1 + (dd - 1) * fogShapeState.x));
+}
+
+// Œil pour la brume en hauteur (appelé à chaque image avant le rendu)
+export function setFogCamera(p) {
+  fogCamState.x = p.x; fogCamState.y = p.y; fogCamState.z = p.z;
+}
 
 // Loi de la brume : 1 = ville (d³, rue dégagée), 0 = arène (d², d'origine)
 export function setFogShape(k) {

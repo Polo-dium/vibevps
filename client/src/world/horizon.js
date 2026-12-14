@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundFogAt } from '../render/atmosphere.js';
 
 // HORIZON RÉEL DE LYON (10/12/2026, demande de Polo) : un « rendu plat » à
 // 360° de ce qu'on voit vraiment depuis la ville — Monts d'Or au nord, Monts
@@ -38,6 +39,9 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uDay: { value: 1 },
     uVis: { value: 70 },
+    uEdge: { value: 1 },
+    uGround: { value: 0 },
+    uGroundE: { value: -90 },
     uSnowLine: { value: SNOWLINE[season] ?? 2000 },
     // ?alpes=3 : rehausse des plans lointains au choix (essais en jeu)
     uExag: { value: Number(new URLSearchParams(location.search).get('alpes')) || EXAG },
@@ -61,7 +65,7 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
       uniform sampler2D uHz;
       uniform float uLayers;
       uniform vec3 uHorizon, uSunCol, uSunDir;
-      uniform float uDay, uVis, uSnowLine, uExag, uEyeDrop;
+      uniform float uDay, uVis, uSnowLine, uExag, uEyeDrop, uEdge, uGround, uGroundE;
       varying vec3 vW;
       float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
       float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
@@ -95,6 +99,11 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
           float ridgeAlt = t.g * 4900.0;
           float below = max(0.0, top - e) / ex;
           float altHere = ridgeAlt - radians(below) * distKm * 1000.0;
+          // plaine à portée du disque de campagne (banlieue.js, jusqu'au plan
+          // lointain) : c'est lui, en vrai sol, qui la montre
+          // … et toute couche (même lointaine : sa silhouette « descend » sous
+          // l'horizon) sous l'angle où le disque finit : le sol est devant
+          if (altHere < 330.0 && (distKm < uGround || e < uGroundE)) continue;
           // matière : plaine / bois → roche → neige (couloirs irréguliers)
           float rough = n1(u * 900.0 + float(i) * 17.0) * 0.6 + n1(u * 3100.0) * 0.4;
           // couleurs en espace LINÉAIRE (le shader convertit en sRGB à la fin)
@@ -116,7 +125,11 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
           // BRUME DE PLAINE : la ville est fondue dans le blanc à la limite de
           // la carte ; la plaine (< 300 m) y reste noyée, seuls les reliefs
           // en émergent (Monts d'Or, Lyonnais, Pilat, Alpes) — pas de mur gris
-          haze = max(haze, 1.0 - smoothstep(260.0, 720.0, altHere));
+          // (14/12/2026) noyée AUTANT que le sol au bout de la carte (uEdge :
+          // même brume en hauteur que la ville) — d'en bas c'est tout blanc
+          // comme avant ; d'avion la plaine garde sa couleur, plus de bandeau
+          // blanc au-dessus de la banlieue
+          haze = max(haze, (1.0 - smoothstep(260.0, 720.0, altHere)) * uEdge);
           // pied des montagnes plus noyé que les crêtes (brume de vallée)
           haze = max(haze, (1.0 - smoothstep(0.0, 0.6, top - e + 0.15)) * 0.55 * smoothstep(20.0, 80.0, distKm));
           c = mix(c, uHorizon, clamp(haze, 0.0, 0.97));
@@ -157,6 +170,12 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
     // visibilité (km) : 70 par beau temps, quelques km dans le gris / la pluie
     const oc = ctx.env?.overcast ?? 0, st = ctx.env?.storm ?? 0;
     U.uVis.value = THREE.MathUtils.lerp(70, 9, Math.max(oc * 0.85, st));
+    // brume du sol au bout du disque de campagne (plan lointain de la caméra)
+    const far = ctx.camera?.far ?? 10000;
+    U.uGround.value = far * 0.95 / 1000;
+    // angle (degrés) sous lequel on voit le bord du disque de campagne (~BED_Y)
+    U.uGroundE.value = -THREE.MathUtils.radToDeg(Math.atan2(Math.max(0.5, (cam?.y ?? 0) + 8), far * 0.95));
+    U.uEdge.value = fog?.density ? groundFogAt(far * 0.97, cam?.y ?? 0, fog.density) : 1;
   });
   return mesh;
 }

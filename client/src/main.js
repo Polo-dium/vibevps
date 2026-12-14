@@ -79,7 +79,8 @@ import { setWindowClock } from './render/facade.js';
 import { createGore } from './render/gore.js';
 import { createPost } from './render/post.js';
 import { createEnvMap } from './render/envmap.js';
-import { setAtmosphere } from './render/atmosphere.js';
+import { setAtmosphere, setFogCamera } from './render/atmosphere.js';
+const _fogCamPos = new THREE.Vector3();
 import { enhanceScene } from './render/enhance.js';
 import { detail } from './render/detail.js';
 import { startMatieres } from './render/matieres.js';
@@ -600,7 +601,10 @@ async function boot() {
     // camera.far reste large : le dôme de ciel, les Alpes et les collines
     // sont des décors lointains qu'il ne faut jamais tronquer. Ce qui borne
     // le coût, c'est la portée de vue (ci-dessous), pas le plan lointain.
-    camera.far = Math.max(1400, ctx.worldBound * 3);
+    // (14/12/2026) 30 km : la campagne et la banlieue (banlieue.js) vont
+    // jusqu'à l'horizon vu d'avion ; le plan proche reste à 0,1 m, la
+    // précision de profondeur de la ville ne bouge pas
+    camera.far = Math.max(1400, ctx.worldBound * 3, 30000);
     camera.updateProjectionMatrix();
     // Portée de vue + brume assortie, pilotées par le palier de qualité :
     // sur petite config on voit moins loin (et la brume le justifie), ce qui
@@ -2972,6 +2976,7 @@ async function boot() {
     camera.updateMatrixWorld();
     cullAvatars(camera, 130, quality.level === 'eleve' ? 5 : 1.6);
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
+    setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     post.render();
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {

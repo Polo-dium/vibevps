@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
+import { banlieuePatch, banlieueTerrain } from './banlieue.js';
 import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
@@ -1374,6 +1375,15 @@ export function buildTerrainMesh(ctx, bound, data) {
     }
     return best * 0.82;
   };
+  // emprise des données OSM (bâtiments) : au-delà, le bord du terrain prend
+  // le tissu de la banlieue (banlieue.js) au lieu d'une couronne de prairie
+  let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+  for (const b of data.buildings ?? []) {
+    const x = b.p[0], z = b.p[1];
+    if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+    if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
+  }
+  const banW = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     // Hauteur d'affichage : peut passer sous une géométrie qui fait office
@@ -1407,8 +1417,14 @@ export function buildTerrainMesh(ctx, bound, data) {
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;
+    if (h >= -0.5 && !inPark && Number.isFinite(bx0)) {
+      const out = Math.max(bx0 - x, x - bx1, bz0 - z, z - bz1);
+      const t = THREE.MathUtils.clamp((out - 20) / 220, 0, 1);
+      banW[i] = t * t * (3 - 2 * t) * (1 - urban(x, z));
+    }
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aBan', new THREE.BufferAttribute(banW, 1));
   ctx.theatre?.fitMesh?.(pos, size, seg); // aucun grand triangle au-dessus de la pierre
   geo.computeVertexNormals();
   // UV planaires + grain procédural répété : les places et esplanades ont un
@@ -1422,7 +1438,7 @@ export function buildTerrainMesh(ctx, bound, data) {
   const mesh = new THREE.Mesh(
     geo,
     // matière de près (render/matieres.js) : stabilisé, gravier, poussière
-    withMatiere(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), 'sol', {
+    withMatiere(banlieueTerrain(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), ctx), 'sol', {
       size: 3.5, bump: 0.5, mix: 0.75, chroma: 0.3,
       // pelouses (carte de greens.js, ou sommets verts : prairies, jardins) et sous-bois
       layers: [
@@ -1464,8 +1480,9 @@ function hillTouchesWater(ctx, x, z, radius, bound) {
 // vallées de la Saône, du Rhône et de leur prolongement restent ouvertes.
 function buildCountryside(ctx, bound, rand) {
   const meadow = new THREE.Mesh(
-    new THREE.CircleGeometry(bound * 3, 40),
-    new THREE.MeshLambertMaterial({ color: 0x687f62 })
+    new THREE.CircleGeometry(Math.max(bound * 3, 30000), 96), // jusqu'au plan lointain de la caméra (main.js)
+    // tissu de l'agglomération puis champs, peints dans le shader (banlieue.js)
+    banlieuePatch(new THREE.MeshLambertMaterial({ color: 0x687f62 }), ctx, { cut: bound + 120 })
   );
   // Prairies et monts restent verts en toute saison (seasons.js rousissait
   // tout ce qui est vert : à l'automne, Lyon finissait au milieu d'un désert)
@@ -1475,6 +1492,7 @@ function buildCountryside(ctx, bound, rand) {
   // plein centré sur la carte placé au-dessus de WATER_Y passerait le test
   // de profondeur devant TOUTES les surfaces d'eau — fleuves invisibles.
   meadow.position.y = BED_Y - 0.6;
+  meadow.name = 'campagne';
   meadow.userData.noShadow = true;
   // effacée derrière la photo de la ville lointaine comme le sol en tuiles
   // (render/atmosphere.js) : sinon, le sol réel coupé, c'est elle qui
@@ -1487,8 +1505,9 @@ function buildCountryside(ctx, bound, rand) {
   geo.translate(0, 0.5, 0); // base du cône au sol
   // Bleutées, pas vertes : à 2 km la perspective aérienne efface le vert
   // (la couronne verte faisait un « fond vert » derrière la ville)
-  const mat = new THREE.MeshLambertMaterial({ color: 0x627786 });
-  mat.userData.noSeason = true;
+  // (14/12/2026) habillées comme la plaine : champs, bois et lotissements
+  // (banlieue.js) — vues d'avion, des cônes bleus unis sortaient du décor
+  const mat = banlieuePatch(new THREE.MeshLambertMaterial({ color: 0x627786 }), ctx);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const matrices = [];
