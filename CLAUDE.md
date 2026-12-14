@@ -79,11 +79,13 @@ npm start          # serveur de prod (sert client/dist)
   textures d'1 pixel : `startMatieres(renderer)` (main.js, 2,5 s après
   l'entrée) charge les images une à une et les fait apparaître en fondu,
   sans recompiler. Paliers Moyen et Élevé ; `?nomatieres` coupe. Posées
-  sur : chaussée (`asphalte`, 4 m), trottoirs (`trottoir`, 4 m), sol
-  (`sol`, 6 m : stabilisé — les pelouses de greens.js repeignent par-dessus).
-  Images fabriquées par `tools/matieres/gen.py` (graine fixe, 1024 px,
-  ~2,9 Mo en tout) en attendant de vrais scans CC0 (ambientCG / Poly Haven,
-  hôtes à autoriser) : même nom de fichier, rien d'autre à changer.
+  sur : chaussée (`asphalte`, 3 m), trottoirs (`trottoir`, 2,5 m), sol
+  (`sol`, 3,5 m : stabilisé — les pelouses de greens.js repeignent par-dessus).
+  Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
+  gravelly_sand ; `public/matieres/SOURCES.md`, ~2,5 Mo en tout), récupérés
+  sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
+  bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
+  0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).
   `banc-photos.mjs --query=nomatieres` pour le A/B.
   - `src/world/` — ville procédurale (`city.js`), vrai Lyon OSM optionnel
     (`cityReal.js`, activé si `client/public/lyon-osm.json` existe, généré par

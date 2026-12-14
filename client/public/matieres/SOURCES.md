@@ -1,0 +1,12 @@
+# Matières de près — provenance
+
+Scans Poly Haven, licence CC0 (https://polyhaven.com/license), 1K, couleur
+(`_diff`) et normales OpenGL (`_nor_gl`), réencodés en JPEG :
+
+| fichier    | texture Poly Haven |
+|------------|--------------------|
+| asphalte_* | asphalt_02         |
+| trottoir_* | asphalt_pit_lane   |
+| sol_*      | gravelly_sand      |
+
+Repli maison (même nom de fichier) : `python3 tools/matieres/gen.py`.

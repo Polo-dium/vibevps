@@ -83,8 +83,9 @@ function meanColor(img) {
 // Pose la matière `name` sur un matériau de SOL (faces vers le haut), en
 // chaînant le patch de shader existant (userData.shaderPatch : chaussée
 // mouillée, pavés…) — enhance.js le reprendra tel quel au palier Élevé.
-// size = mètres par tuile ; bump = force du relief ; mix = part du détail.
-export function withMatiere(mat, name, { size = 4, bump = 0.6, mix = 1, far = 60 } = {}) {
+// size = mètres par tuile ; bump = force du relief ; mix = part du détail ;
+// chroma = part de la teinte de l'image (0 = sa seule lumière).
+export function withMatiere(mat, name, { size = 4, bump = 0.6, mix = 1, far = 60, chroma = 1 } = {}) {
   if (!matieresOn()) return mat;
   const s = setOf(name);
   s.wanted = true;
@@ -123,6 +124,8 @@ float matFade() { return matOn * (1.0 - smoothstep(${(far * 0.45).toFixed(1)}, $
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 mc = matColor(vMatW / ${size.toFixed(2)}) / max(matMean, vec3(0.01));
+  // chroma < 1 : on garde surtout la lumière de l'image, pas sa teinte
+  mc = mix(vec3(dot(mc, vec3(0.3, 0.59, 0.11))), mc, ${chroma.toFixed(2)});
   diffuseColor.rgb *= mix(vec3(1.0), clamp(mc, 0.0, 2.5), matFade() * ${mix.toFixed(2)});
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
