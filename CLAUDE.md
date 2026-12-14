@@ -1104,6 +1104,23 @@ npm start          # serveur de prod (sert client/dist)
     controls.js, ×0,35, ni saut ni glissade, œil plus bas ; on peut tirer),
     `#zrevive`, marqueurs 🆘. Banc serveur : 3 tests dans
     tools/test-zombies.mjs ; en jeu `ZOMBIE_PTS=N` (points de départ).
+  - FOUR ET SOIRÉES (14/12/2026) : FOUR DE LA MÈRE BRAZIER (`ZFOUR`, à côté
+    du socle de Louis XIV, 5 000 pts) — `zbuy { k: 'f' }` gratine l'arme EN
+    MAIN (`e.wpn`, code = rang dans `WEAPON_IDS` + 1, 0 = rien) : `part.zpap`
+    (perdu à la mort), colonne 14 des lignes `b` = bits `1 << code`, `aevt`
+    `zfour` ; dégâts ×2 sur les zombies comptés par le SERVEUR (`hitBot`),
+    chargeur ×1,5 et camo `gratine` (hors menu, `menu: false`) côté client
+    (`weapon.setZUpgrades(ids)`). Décor : four à pain de briques, gueule et
+    braises dans le matériau lumineux des pots (`uGlowK` : il flamboie quand il
+    gratine). Le four et les comptoirs ont des colliders (joueur seulement,
+    posés en mode zombies). SOIRÉE DU JOUR (`ZMODS`, `zmodOf(now)` : une par
+    jour UTC, la même pour tous, `round.zmod`, champ `zm` de l'instantané,
+    annoncée à la 1re vague) : classique, brouillard (brume d'arène × 2,6
+    via `ctx.arenaFogMul` lu par weather.js, points × 1,25), beaujolais
+    (kamikazes dès la vague 2, jusqu'à 9), traboules (cadence ÷ 2, PV × 0,7,
+    quota × 1,3), gnafron (boss toutes les 3 vagues, `bossEvery()`),
+    quenelles (bonus ×2). Banc : `ZOMBIE_MOD=<clé>` impose une soirée ;
+    tools/test-zombies.mjs fige `classique` sauf pour son 4e test.
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

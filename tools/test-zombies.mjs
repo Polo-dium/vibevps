@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import { createArena } from '../server/src/arena.js';
 import { ARENA } from '../shared/arena-layout.js';
 
+// soirée du jour figée (sinon les parties simulées changeraient avec la date)
+process.env.ZOMBIE_MOD ??= 'classique';
+
 test('zombies v2 : vagues, spécialistes et boss', () => {
   // hasard du serveur rendu reproductible (portes, types, bonus)
   let seed = 20261213;
@@ -173,5 +176,54 @@ test('zombies : seul avec un Saint-Joseph, on se relève une fois', async () => 
   } finally {
     Math.random = realRandom;
     if (prevPts === undefined) delete process.env.ZOMBIE_PTS; else process.env.ZOMBIE_PTS = prevPts;
+  }
+});
+
+test('zombies : four de la Mère Brazier et soirées du jour', async () => {
+  const { ZFOUR } = await import('../shared/arena-layout.js');
+  let seed = 7;
+  const realRandom = Math.random;
+  Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const env = { ...process.env };
+  process.env.ZOMBIE_PTS = '9000';
+  process.env.ZOMBIE_MOD = 'gnafron';
+  try {
+    const OX = ARENA.OFFSET, ev = [];
+    let now = 4_000_000;
+    const a = { p: [OX + ZFOUR.x + 1, 0, ZFOUR.z], ry: 0, name: 'a', hp: 100, wpn: 10 /* mp5 (code = rang + 1) */,
+      ws: { OPEN: 1, readyState: 1, send(d) { const m = JSON.parse(d); if (m.t === 'aevt' || m.t === 'arena') ev.push(m); } } };
+    const arena = createArena({ players: new Map([['a', a]]), broadcast: () => {}, q: { addXp: { run() {} }, addScore: { run() {} }, leaderboard: { all: () => [] } } });
+    arena.tick(now);
+    arena.configure('a', { mode: 'zombie', go: 1 }, now + 500);
+    for (let i = 0; i < 150; i++) { now += 66; a.hp = 100; arena.tick(now); }
+    arena.zbuy('a', { k: 'f' }, now);
+    assert.ok(ev.some((m) => m.k === 'zfour' && m.w === 10), 'MP5 gratiné');
+    const row = [...ev].reverse().find((m) => m.t === 'arena').b.find((r) => r[0] === 'a');
+    assert.equal(row[14] & (1 << 10), 1 << 10, 'colonne 14 : armes gratinées');
+    assert.equal([...ev].reverse().find((m) => m.t === 'arena').zm, 'gnafron', 'soirée imposée');
+    // dégâts doublés : un zombie de 70 PV tombe en un coup de 40
+    let killed = 0;
+    for (let i = 0; i < 400 && !killed; i++) {
+      now += 66; a.hp = 100; arena.tick(now);
+      const up = arena.states().filter((r) => r[2] > -50);
+      if (up.length) {
+        const before = ev.length;
+        arena.hitBot('a', up[0][0], 40, now);
+        killed = ev.slice(before).length >= 0 && !arena.states().some((r) => r[0] === up[0][0] && r[2] > -50) ? 1 : 0;
+      }
+    }
+    assert.ok(killed, 'un coup gratiné de 40 suffit à la vague 1 (70 PV)');
+    // Jour du Gnafron : boss à la vague 3
+    for (let i = 0; i < 40000 && !ev.some((m) => m.k === 'zboss'); i++) {
+      now += 66; a.hp = 100; arena.tick(now);
+      const up = arena.states().filter((r) => r[2] > -50);
+      if (i % 3 === 0 && up.length) arena.hitBot('a', up[0][0], 400, now);
+    }
+    const boss = ev.find((m) => m.k === 'zboss');
+    const waveAtBoss = [...ev].filter((m) => m.k === 'zwave').pop()?.n;
+    assert.ok(boss && waveAtBoss === 3, `boss à la vague 3 (vu à ${waveAtBoss})`);
+  } finally {
+    Math.random = realRandom;
+    for (const k of ['ZOMBIE_PTS', 'ZOMBIE_MOD']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
   }
 });

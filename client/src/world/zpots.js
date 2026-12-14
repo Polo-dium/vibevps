@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state } from '../state.js';
-import { WEAPONS } from '../player/weapon.js';
+import { WEAPONS, WEAPON_IDS } from '../player/weapon.js';
 import { buildWeaponModel } from '../player/weaponModels.js';
 import { bakeByMaterial } from './arenaFob.js';
 import { detail } from '../render/detail.js';
-import { ARENA, arenaBoxes, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN } from '../../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS } from '../../../shared/arena-layout.js';
 
 // MODE ZOMBIES — ÉCONOMIE ET RELÈVE (côté client ; règles : server/src/arena.js)
 //  - ARMES AU MUR : panneau de bois adossé à un obstacle, la vraie arme posée
@@ -100,6 +100,7 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
   const labels = [
     ...ZWALL.map(([, , id, cost]) => ({ title: `${WEAPONS[id]?.nom ?? id}`, price: `${cost} pts`, color: '#7fe8ff' })),
     ...ZPOTS.map((p) => ({ title: `${p.emoji} ${p.nom}`, price: `${p.cost} pts`, color: hex(p.color) })),
+    { title: '🔥 Four de la Mère Brazier', price: `${ZFOUR.cost} pts`, color: '#ff8a3a' },
   ];
   const atlas = labelAtlas(labels);
   const labelGeos = [];
@@ -176,14 +177,35 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
     addLabel(ZWALL.length + i, f, 0, 0.55, 0.36, 0.9, 0.45);
   });
 
+  // --- Le four de la Mère Brazier (four à pain de briques, gueule qui rougeoie) ---
+  const fourFrame = frameOf(ZFOUR.x, ZFOUR.z);
+  {
+    const f = fourFrame;
+    put(new THREE.BoxGeometry(2.4, 0.9, 2.0), 0x6e5a48, f, 0, 0.45, -0.3); // socle de pierre
+    const dome = new THREE.SphereGeometry(1.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.scale(1.1, 0.9, 0.95);
+    put(dome, 0x9c4a2e, f, 0, 0.9, -0.35);
+    put(new THREE.BoxGeometry(0.34, 1.3, 0.34), 0x7d3a24, f, 0.55, 1.95, -0.75); // cheminée
+    put(new THREE.BoxGeometry(1.3, 0.1, 0.12), 0x3a2a20, f, 0, 0.95, 0.66); // linteau de la gueule
+    // gueule et braises : pièces lumineuses
+    put(new THREE.CircleGeometry(0.42, 16, 0, Math.PI), 0xff6a1a, f, 0, 0.92, 0.67, 0, glowGeos);
+    for (let k = 0; k < 7; k++) put(new THREE.SphereGeometry(0.07, 6, 4), k % 2 ? 0xffb03a : 0xff3a10, f, -0.3 + k * 0.1, 0.95, 0.55 - (k % 3) * 0.06, 0, glowGeos);
+    addLabel(ZWALL.length + ZPOTS.length, f, 0, 0.5, 0.71, 0.9, 0.45);
+  }
+
   const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const decor = new THREE.Mesh(mergeGeometries(geos), vmat);
   decor.castShadow = true; decor.receiveShadow = true;
   decor.name = 'zombies-economie';
   const glassMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x222222 });
+  const glowK = { value: 1 };
   glassMat.onBeforeCompile = (sh) => {
-    // le verre luit de sa propre couleur la nuit (néon de l'arène)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = diffuseColor.rgb * 0.9;');
+    // le verre luit de sa propre couleur la nuit (néon de l'arène) ; le four
+    // flamboie quand il gratine une arme (glowK)
+    sh.uniforms.uGlowK = glowK;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uGlowK;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = diffuseColor.rgb * 0.9 * uGlowK;');
   };
   const pots = new THREE.Mesh(mergeGeometries([...potGlassGeos, ...glowGeos]), glassMat);
   pots.name = 'zombies-pots';
@@ -238,6 +260,22 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
     });
   });
 
+  const myPap = () => {
+    const bits = myRow()?.[14] ?? 0;
+    return WEAPON_IDS.filter((id, c) => bits & (1 << (c + 1))); // (codes d'arme : rang + 1, 0 = rien)
+  };
+  ctx.interactables.push({
+    x: fourFrame[0] + fourFrame[4] * 1.1, z: fourFrame[1] + fourFrame[5] * 1.1, r: ZDOWN.reach2 + 0.4, y1: 1.5,
+    when: alive,
+    get label() {
+      const id = weapon.id, w = WEAPONS[id];
+      if (!id || !w || w.melee) return '🔥 Four de la Mère Brazier — sors une arme à feu pour la gratiner';
+      if (myPap().includes(id)) return `🔥 Ton ${w.nom} est déjà gratiné`;
+      return myPts() >= ZFOUR.cost ? `🔥 E — Gratiner ton ${w.nom} (${ZFOUR.cost} pts) : dégâts ×2, chargeur ×1,5` : `🔥 Four de la Mère Brazier — ${ZFOUR.cost} pts (tu en as ${myPts()})`;
+    },
+    action: () => { if (weapon.id && !WEAPONS[weapon.id]?.melee) buy('f', 0); },
+  });
+
   // --- Relève d'un coéquipier à terre ------------------------------------------------
   const downs = () => (on() ? snap()?.zdn ?? [] : []);
   let reviving = null; // { id, until, last, t0 }
@@ -284,7 +322,14 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
   revEl.id = 'zrevive';
   revEl.innerHTML = '<div class="zr-t">Relève…</div><div class="zd-bar"><i></i></div>';
   document.body.appendChild(revEl);
-  let downUntil = 0, downAt = 0, downSelf = false, lastBits = -1;
+  let downUntil = 0, downAt = 0, downSelf = false, lastBits = -1, lastPap = '', fourBurst = 0, modShown = null;
+  // SOIRÉE DU JOUR : annoncée à la 1re vague (et à l'entrée en cours de partie)
+  const modDef = () => ZMODS.find((m) => m.k === snap()?.zm) ?? null;
+  function showMod() {
+    const m = modDef();
+    if (!m || m.k === 'classique') return;
+    match.banner(`<small>soirée du jour</small>${m.emoji} ${esc(m.nom)}<small>${esc(m.fx)}</small>`, 3600);
+  }
 
   // marqueurs 🆘 au-dessus des coéquipiers à terre (sprites recyclés)
   const sosTex = (() => {
@@ -339,6 +384,16 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
         match.banner(`<small>${esc(pot?.fx ?? '')}</small>${pot?.emoji ?? '🍷'} ${esc(pot?.nom ?? msg.p)}<small>à la tienne, gone</small>`, 2200);
         audio.powerUp?.();
       } else match.feed(`${pot?.emoji ?? '🍷'} ${esc(msg.name)} s'enfile un ${esc(pot?.nom ?? msg.p)}`);
+    } else if (msg.k === 'zfour') {
+      const w = WEAPONS[WEAPON_IDS[msg.w - 1]];
+      fourBurst = performance.now();
+      if (me) {
+        match.banner(`<small>four de la Mère Brazier</small>🔥 ${esc(w?.nom ?? '')} gratiné<small>dégâts ×2, chargeur ×1,5 — jusqu’à ta mort</small>`, 2400);
+        audio.explosion?.();
+        audio.reward?.();
+      } else match.feed(`🔥 ${esc(msg.name)} gratine son ${esc(w?.nom ?? 'arme')}`);
+    } else if (msg.k === 'zwave' && msg.n === 1) {
+      showMod();
     } else if (msg.k === 'zdown') {
       if (me) {
         state.zDown = true;
@@ -362,10 +417,22 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
   });
   net.on('death', (msg) => { if (msg.id === getMyId()) { state.zDown = false; reviving = null; } });
 
+  // collisions du décor (joueur seulement, montées en mode zombies) : socle
+  // du four, comptoirs des pots
+  const solid = [];
+  const box = (cx, cz, hw, hd, h) => solid.push({ minX: cx - hw, maxX: cx + hw, minY: 0, maxY: h, minZ: cz - hd, maxZ: cz + hd });
+  { const [x, z, , , nx, nz] = fourFrame; box(x - nx * 0.3, z - nz * 0.3, 1.15, 1.15, 1.9); }
+  for (const [x, z] of potFrames) box(x, z, 0.65, 0.65, 1.1);
+  let solidOn = false;
   ctx.updatables.push(() => {
     const t = performance.now() / 1000, now = performance.now();
     const active = on();
     root.visible = active;
+    if (active !== solidOn) {
+      solidOn = active;
+      if (active) ctx.colliders.push(...solid);
+      else for (const c of solid) { const i = ctx.colliders.indexOf(c); if (i >= 0) ctx.colliders.splice(i, 1); }
+    }
     if (!active && state.zDown) state.zDown = false;
     // pots → arme en main (Beaujolais : rechargement, Mâcon : cadence)
     const bits = active ? myBits() : 0;
@@ -375,6 +442,12 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
       perkEl.innerHTML = ZPOTS.filter((p) => bits & ZPERK_BIT[p.k]).map((p) => `<span style="--c:${hex(p.color)}" title="${esc(p.nom)}">${p.emoji}</span>`).join('');
     }
     perkEl.style.display = active && bits ? '' : 'none';
+    const pap = active ? myPap() : [];
+    if (pap.join() !== lastPap) { lastPap = pap.join(); weapon.setZUpgrades?.(pap); }
+    ctx.arenaFogMul = active && snap()?.zm === 'brouillard' ? 2.6 : 1;
+    if (active && snap()?.zm && modShown !== snap().zm) { modShown = snap().zm; if (snap().st === 'play' && (snap().zw?.n ?? 0) > 1) showMod(); }
+    if (!active) modShown = null;
+    glowK.value = 1 + Math.max(0, 1 - (now - fourBurst) / 1200) * 2;
     // à terre : compte à rebours
     downEl.style.display = active && state.zDown ? '' : 'none';
     if (active && state.zDown) {

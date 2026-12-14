@@ -423,7 +423,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         return `<button type="button" class="${a[k] && ok ? 'on' : ''}" data-att="${k}" data-w="${id}" ${ok ? '' : 'disabled'}>
           <b>${v.emoji} ${esc(v.nom)}</b><small>${ok ? (a[k] ? 'monté' : 'disponible') : `🔒 ${need} élim. (${n})`}</small></button>`;
       }).join('');
-      const camos = [['', { nom: 'D’origine' }], ...Object.entries(CAMOS)].map(([k, v]) => {
+      const camos = [['', { nom: 'D’origine' }], ...Object.entries(CAMOS).filter(([, v]) => v.menu !== false)].map(([k, v]) => {
         const need = CAMO_UNLOCK[k] ?? 0, reached = n >= need;
         // l'or se RÉCUPÈRE au mur d'armes du poste avancé
         const ok = reached && (k !== 'or' || goldClaimed.has(id));

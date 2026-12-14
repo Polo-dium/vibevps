@@ -246,6 +246,8 @@ export const CAMOS = {
   gnafron: { nom: 'Rouge Gnafron', color: 0xc24a3a },
   neon: { nom: 'Néon Arcade', color: 0x3a4a5a, emissive: 0x18c8e0 },
   or: { nom: 'Gone d’or', color: 0xe6b04a, metal: true, emissive: 0x7a4c00 },
+  // (mode zombies) sortie du four de la Mère Brazier — pas au menu
+  gratine: { nom: 'Gratiné', color: 0xc8742e, emissive: 0xff5a14, menu: false },
 };
 let KIT = { perk: null, att: {}, camo: {} };
 
@@ -306,6 +308,8 @@ export function createWeapon(camera, scene, shootables, {
 
   // Caractéristiques EFFECTIVES de l'arme en main (accessoires, atout)
   let ZPERK = { reload: 1, fire: 1 };
+  let ZPAP = new Set(); // armes gratinées (four des zombies)
+  const camoKeyOf = (id) => (ZPAP.has(id) ? 'gratine' : KIT.camo?.[id] ?? null);
   const attOf = (id) => (GUNSMITH_IDS.includes(id) ? KIT.att?.[id] ?? {} : {});
   function effSpec(id) {
     const base = WEAPONS[id];
@@ -327,6 +331,11 @@ export function createWeapon(camera, scene, shootables, {
       if (out.roundReload) out.roundReload *= ZPERK.reload;
     }
     if (ZPERK.fire !== 1 && !base.melee && out.fire) out.fire *= ZPERK.fire;
+    // gratinée : chargeur ×1,5 (les dégâts doublés sont comptés par le serveur)
+    if (ZPAP.has(id) && base.mag && !base.melee) {
+      out.mag = Math.round(out.mag * 1.5);
+      if (out.magSide) out.magSide = Math.round(out.magSide * 1.5);
+    }
     return out;
   }
   const sil = () => Boolean(attOf(curId).silencieux && SILENCEABLE.has(curId));
@@ -345,9 +354,9 @@ export function createWeapon(camera, scene, shootables, {
       holder.add(silMesh);
     }
     if (id === curId) silMesh.visible = sil();
-    const camo = CAMOS[KIT.camo?.[id]] ?? null;
-    if ((m.userData.camoKey ?? null) === (KIT.camo?.[id] ?? null)) return;
-    m.userData.camoKey = KIT.camo?.[id] ?? null;
+    const camo = CAMOS[camoKeyOf(id)] ?? null;
+    if ((m.userData.camoKey ?? null) === camoKeyOf(id)) return;
+    m.userData.camoKey = camoKeyOf(id);
     m.traverse((o) => {
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -1546,6 +1555,18 @@ export function createWeapon(camera, scene, shootables, {
       ammo = Math.min(ammo, spec.mag);
       refillAkimbo();
       for (const id of Object.keys(models)) dressModel(id);
+      onAmmoChange(ammo, reloading > 0, spec);
+    },
+    // armes gratinées au four des zombies (liste d'ids)
+    setZUpgrades(ids) {
+      const n = new Set(ids ?? []);
+      if (n.size === ZPAP.size && [...n].every((x) => ZPAP.has(x))) return;
+      const added = [...n].filter((x) => !ZPAP.has(x));
+      ZPAP = n;
+      for (const id of Object.keys(models)) dressModel(id);
+      spec = effSpec(curId);
+      if (added.includes(curId)) ammo = spec.mag; // ressort du four chargée
+      ammo = Math.min(ammo, spec.mag);
       onAmmoChange(ammo, reloading > 0, spec);
     },
     // pots du mode zombies : { reload, fire } (multiplicateurs, 1 = rien)

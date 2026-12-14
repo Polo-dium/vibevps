@@ -266,3 +266,16 @@ export const ZPERK_BIT = { brouilly: 1, beaujo: 2, macon: 4, stjo: 8 };
 // À TERRE : un vivant à zéro tombe (25 s pour être relevé par un coéquipier,
 // 3,5 s à moins de 1,9 m) ; seul avec un Saint-Joseph, il se relève en 6 s
 export const ZDOWN = { bleed: 25000, revive: 3500, reach: 1.9, self: 6000, reach2: 2.4 };
+// LE FOUR DE LA MÈRE BRAZIER : l'arme en main passe au four, elle ressort
+// « gratinée » (dégâts ×2 contre les zombies, chargeur ×1,5) jusqu'à la mort
+export const ZFOUR = { x: -6, z: -4, cost: 5000 };
+// SOIRÉE DU JOUR (une par jour UTC, la même pour tous) : variante des règles
+export const ZMODS = [
+  { k: 'classique', nom: 'Soirée classique', emoji: '🌙', fx: 'les règles de la maison' },
+  { k: 'brouillard', nom: 'Brouillard de Saône', emoji: '🌫️', fx: 'on n’y voit pas à dix mètres — points ×1,25' },
+  { k: 'beaujolais', nom: 'Nuit du Beaujolais nouveau', emoji: '🍷', fx: 'des kamikazes dès la vague 2, et trois fois plus' },
+  { k: 'traboules', nom: 'Soirée traboules', emoji: '🚪', fx: 'ils sortent deux fois plus vite, mais plus fragiles' },
+  { k: 'gnafron', nom: 'Jour du Gnafron', emoji: '👑', fx: 'un boss toutes les 3 vagues' },
+  { k: 'quenelles', nom: 'Quenelles à volonté', emoji: '🥖', fx: 'deux fois plus de bonus au sol' },
+];
+export const zmodOf = (now) => ZMODS[Math.floor(now / 86400000) % ZMODS.length];

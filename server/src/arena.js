@@ -1,4 +1,4 @@
-import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN } from '../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
@@ -421,6 +421,8 @@ export function createArena({ players, broadcast, q }) {
       // (ZOMBIE_START_WAVE : banc d'essai, commencer directement à la vague N)
       zw: m === 'zombie' ? { n: Math.max(0, (Number(process.env.ZOMBIE_START_WAVE) || 1) - 1), toSpawn: 0, pauseUntil: now + 7000, spawnAt: 0, hp: 70, x2: 0, insta: 0, lastPow: 0, boss: 0, bossId: null } : null,
       acid: m === 'zombie' ? [] : null, zhits: m === 'zombie' ? [] : null,
+      // soirée du jour (ZOMBIE_MOD : banc d'essai, impose une soirée)
+      zmod: m === 'zombie' ? (ZMODS.find((z) => z.k === process.env.ZOMBIE_MOD) ?? zmodOf(Date.now())).k : null,
       doors: m === 'zombie' ? ZDOORS.map(() => ({ planks: ZPLANKS })) : null,
       pows: m === 'zombie' ? [] : null,
       builds: m === 'zombie' ? [] : null, lure: null,
@@ -433,7 +435,7 @@ export function createArena({ players, broadcast, q }) {
       p.pts = m === 'zombie' ? Number(process.env.ZOMBIE_PTS) || 0 : 0; // (ZOMBIE_PTS : banc d'essai)
       p.best = 0; p.kt = []; p.mk = 0; p.conf = 0;
       p.mat = 0; p.nm = 0; p.zk = 0; // (zombies : matériaux, singes, zombies éliminés)
-      p.zperks = []; p.zwpn = null; p.down = null; // (zombies : pots, arme du mur, à terre)
+      p.zperks = []; p.zwpn = null; p.down = null; p.zpap = []; // (zombies : pots, arme du mur, à terre, armes gratinées)
       { const e = players.get(p.id); if (e) e.downed = false; }
       giveNades(p); sendInv(p);
     }
@@ -578,7 +580,7 @@ export function createArena({ players, broadcast, q }) {
   const POW_KINDS = ['max', 'insta', 'x2', 'bouchon', 'charpentier'];
   let powSeq = 0;
   const zmult = (now) => (now < round.zw.x2 ? 2 : 1);
-  const zpts = (p, n, now) => { if (p && !p.bot) p.pts = (p.pts ?? 0) + n * zmult(now); };
+  const zpts = (p, n, now) => { if (p && !p.bot) p.pts = (p.pts ?? 0) + Math.round(n * zmult(now) * (round.zmod === 'brouillard' ? 1.25 : 1)); };
   const doorOut = (i, k) => { const [x, z, nx, nz] = ZDOORS[i]; return [x + nx * k, z + nz * k]; };
   // TYPES DE ZOMBIES (13/12/2026, « arène zombies v2 » demandée par Polo) :
   // les vagues mélangent marcheurs et coureurs, puis des spécialistes —
@@ -595,15 +597,17 @@ export function createArena({ players, broadcast, q }) {
     cracheur: { hp: 0.8, spd: 1.5, dmg: 0.7, from: 6, w: (n) => Math.min(0.15, 0.06 + (n - 6) * 0.012), max: () => 3 },
   };
   const BOSS_EVERY = 5;
+  const bossEvery = () => (round?.zmod === 'gnafron' ? 3 : BOSS_EVERY); // Jour du Gnafron
   // (ZBODIES_MAX : réserve de corps, en tête de fichier)
   const ACID = { r: 1.9, dur: 6000, dmg: 7, every: 500, flight: 750, cool: 3400 };
   const zAlive = (kind) => { let n = 0; for (const o of bots.values()) if (o.alive && o.zkind === kind) n++; return n; };
   function pickKind(n) {
     let r = Math.random();
     for (const [k, d] of Object.entries(ZKIND)) {
-      if (n < d.from) continue;
-      const w = d.w(n);
-      if (r < w && zAlive(k) < d.max(n)) return k;
+      const beau = round.zmod === 'beaujolais' && k === 'fut'; // Nuit du Beaujolais nouveau
+      if (n < (beau ? 2 : d.from)) continue;
+      const w = beau ? Math.min(0.32, d.w(Math.max(n, 5)) * 2.5) : d.w(n);
+      if (r < w && zAlive(k) < (beau ? 9 : d.max(n))) return k;
       r -= w;
     }
     return Math.random() < Math.min(0.85, Math.max(0, (n - 2) * 0.22)) ? 'coureur' : 'marcheur';
@@ -675,7 +679,7 @@ export function createArena({ players, broadcast, q }) {
     const K = ZKIND[kind];
     const hn = Math.max(1, humans().length);
     const hp = kind === 'boss'
-      ? Math.round((2200 + 800 * (n / BOSS_EVERY - 1)) * (1 + 0.65 * (hn - 1)) * [0.75, 1, 1.15, 1.3][cfg.diff])
+      ? Math.round((2200 + 800 * (n / bossEvery() - 1)) * (1 + 0.65 * (hn - 1)) * [0.75, 1, 1.15, 1.3][cfg.diff])
       : Math.round(round.zw.hp * (K?.hp ?? 1));
     const spd = kind === 'boss' ? 1.6 : kind === 'coureur' ? 4.3 + Math.min(0.9, n * 0.05)
       : K ? K.spd * (kind === 'fut' ? 1 + Math.min(0.25, n * 0.01) : 1) : 1.35 + Math.random() * 0.45;
@@ -702,10 +706,11 @@ export function createArena({ players, broadcast, q }) {
     const hn = Math.max(1, humans().length);
     zw.toSpawn = 4 + zw.n * 3 + Math.max(0, zw.n - 4) * 2 + (hn - 1) * (2 + zw.n); // la horde gonfle après la vague 4
     zw.hp = Math.min(1100, 70 + (zw.n - 1) * 40 + Math.max(0, zw.n - 8) * 40);
+    if (round.zmod === 'traboules') { zw.hp = Math.round(zw.hp * 0.7); zw.toSpawn = Math.round(zw.toSpawn * 1.3); } // Soirée traboules
     zw.spawnAt = now + 1500;
     // BOSS toutes les 5 vagues : il arrive 4 s après le début, la horde est
     // réduite de moitié (il en rappelle en cours de combat)
-    zw.boss = zw.n % BOSS_EVERY === 0 ? now + 4000 : 0;
+    zw.boss = zw.n % bossEvery() === 0 ? now + 4000 : 0;
     zw.bossId = null;
     if (zw.boss) zw.toSpawn = Math.ceil(zw.toSpawn / 2);
     // les tombés de la vague précédente reviennent, vie et grenades pleines
@@ -724,7 +729,8 @@ export function createArena({ players, broadcast, q }) {
   }
   function dropPow(x, z, now) {
     const zw = round.zw;
-    if (round.pows.length >= 3 || now - zw.lastPow < 12000 || Math.random() > 0.075) return;
+    const q = round.zmod === 'quenelles'; // Quenelles à volonté
+    if (round.pows.length >= (q ? 5 : 3) || now - zw.lastPow < (q ? 6000 : 12000) || Math.random() > (q ? 0.15 : 0.075)) return;
     zw.lastPow = now;
     const [fx, fz] = freeNear(x, z);
     round.pows.push({ id: `w${(powSeq++).toString(36)}`, k: pick(POW_KINDS), x: fx, z: fz, until: now + 28000 });
@@ -772,7 +778,7 @@ export function createArena({ players, broadcast, q }) {
       if (b) {
         zSpawn(b, now);
         zw.toSpawn--;
-        zw.spawnAt = now + Math.max(280, 2000 - zw.n * 120) / Math.sqrt(Math.max(1, humans().length));
+        zw.spawnAt = now + Math.max(280, 2000 - zw.n * 120) / Math.sqrt(Math.max(1, humans().length)) * (round.zmod === 'traboules' ? 0.5 : 1);
       }
     }
     if (zw.toSpawn <= 0 && alive === 0 && !zw.boss && round.st === 'play') {
@@ -1194,7 +1200,7 @@ export function createArena({ players, broadcast, q }) {
     sendArena({
       t: 'arena', mode: round.mode, st: round.st, left: Math.max(0, Math.ceil((round.endAt - now) / 1000)),
       lim: info().lim, teams: info().teams ? 1 : 0, sc: round.sc, win: round.win, next: round.next ?? null,
-      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0, p.mat ?? 0, p.nm ?? 0, zperkBits(p)]),
+      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0, p.mat ?? 0, p.nm ?? 0, zperkBits(p), (p.zpap ?? []).reduce((m, c) => m | (1 << c), 0)]),
       f: round.flags?.map((f) => [f.st, Math.round(f.x * 10) / 10, Math.round(f.z * 10) / 10, f.by]) ?? null,
       z: round.zone ? [Math.round(round.zone.x * 10) / 10, Math.round(round.zone.z * 10) / 10, ZONE_R, round.zone.owner, Math.max(0, Math.ceil((round.zone.moveAt - now) / 1000))] : null,
       m: meds.map((m) => (now >= m.at ? 1 : 0)),
@@ -1221,6 +1227,7 @@ export function createArena({ players, broadcast, q }) {
       // types des zombies debout (hors marcheurs) et boss [id, pv, pv max]
       zk: round.zw ? [...bots.values()].filter((b) => b.alive && b.zkind && b.zkind !== 'marcheur').map((b) => [b.id, ZCODE[b.zkind] ?? 0]) : null,
       // vivants à terre [id, ms avant de se vider, progression de la relève 0-100]
+      zm: round.zmod,
       zdn: round.zw ? humans().filter((p) => p.down).map((p) => [p.id, Math.max(0, p.down.until - now), Math.round(Math.min(1, p.down.prog / ZDOWN.revive) * 100)]) : null,
       zbo: round.zw?.bossId && bots.get(round.zw.bossId)?.alive ? (() => { const b = bots.get(round.zw.bossId); return [b.id, Math.max(0, Math.round(b.hp)), b.hpMax]; })() : null,
     });
@@ -1652,7 +1659,7 @@ export function createArena({ players, broadcast, q }) {
       // vivant tombé : il regarde la fin de la vague depuis les toits
       victim.out = true;
       victim.streak = 0; victim.armor = 0;
-      victim.zperks = []; victim.zwpn = null; victim.down = null;
+      victim.zperks = []; victim.zwpn = null; victim.down = null; victim.zpap = [];
       { const ev = players.get(victim.id); if (ev) ev.downed = false; }
       return { p: [PERCH.x + OX + (Math.random() - 0.5) * 30, PERCH.y, PERCH.z], ry: 0, out: 1 };
     }
@@ -2165,6 +2172,8 @@ export function createArena({ players, broadcast, q }) {
       const a = parts.get(attackerId), b = bots.get(botId);
       if (!a || !b) return;
       const e = players.get(attackerId);
+      // arme gratinée au four de la Mère Brazier : dégâts ×2 sur les zombies
+      if (round?.zw && b.zombie && a.zpap?.includes(e?.wpn ?? -1)) dmg *= 2;
       damageBot(a, b, dmg, now, e?.wpn ?? 0);
     },
     // Un humain de l'arène vient de mourir (tué par un autre humain ou tout
@@ -2305,6 +2314,16 @@ export function createArena({ players, broadcast, q }) {
         part.pts -= pot.cost;
         part.zperks.push(pot.k);
         sendArena({ t: 'aevt', k: 'zpot', id, name: part.name, p: pot.k });
+      } else if (msg?.k === 'f') {
+        // LE FOUR DE LA MÈRE BRAZIER : l'arme en main ressort gratinée
+        const c = e.wpn ?? -1;
+        if (Math.hypot(pp.x - ZFOUR.x, pp.z - ZFOUR.z) > ZDOWN.reach2 + 0.6) return;
+        part.zpap ??= [];
+        if (c < 1 || c > 30 || part.zpap.includes(c) || (part.pts ?? 0) < ZFOUR.cost) return;
+        part.buyAt = now;
+        part.pts -= ZFOUR.cost;
+        part.zpap.push(c);
+        sendArena({ t: 'aevt', k: 'zfour', id, name: part.name, w: c });
       } else return;
       snapshot(now, true);
     },

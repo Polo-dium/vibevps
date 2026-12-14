@@ -222,7 +222,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
     if (ctx.scene.fog?.isFogExp2) {
       const base = ctx.fogBaseDensity ?? (baseFog ??= ctx.scene.fog.density);
       // arène : brume épaisse de la nuit néon (world/arenaNeon.js)
-      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG : base * mistFactor(now) * (1 + amount * (snow ? 0.8 : 1.4));
+      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG * (ctx.arenaFogMul ?? 1) : base * mistFactor(now) * (1 + amount * (snow ? 0.8 : 1.4));
       setFogShape(ctx.inHiFi ? 0 : 1); // ville : brume en d³ (render/atmosphere.js)
     }
     for (const c of clouds) {
