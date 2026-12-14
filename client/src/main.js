@@ -1716,10 +1716,11 @@ async function boot() {
     notify: ui.toast,
     setBanner: ui.setBanner,
     audio,
+    gore,
     getDamage: () => weapon.damage,
-    onAttack: () => {
+    onAttack: (dmg = 8) => {
       if (ctx.drivenCar?.()) return; // portières verrouillées
-      net.send({ t: 'ouch', dmg: 8, by: 'un gone zombie' });
+      net.send({ t: 'ouch', dmg, by: 'un gone zombie' });
       ui.damageFlash();
       navigator.vibrate?.(35);
     },

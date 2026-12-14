@@ -1170,6 +1170,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildTraffic(ctx, data.water, bound - 8, data.roads);
     // Passants sur les trottoirs, recyclés autour du joueur
     const t0 = performance.now();
+    ctx.streetRoads = data.roads; // (trottoirs de sortie des zombies de l'invasion)
     createPassersby(ctx, data);
     // Cyclistes à Vélo'v sur les vraies rues, autour du joueur
     createCyclistes(ctx, data);

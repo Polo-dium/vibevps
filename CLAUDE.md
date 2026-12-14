@@ -527,6 +527,23 @@ npm start          # serveur de prod (sert client/dist)
     choc > 7 m/s fait tout perdre). Moteur : boîte à 6 rapports simulée dans
     `audio.engineUpdate` (le régime retombe au passage du rapport).
     Banc : essais Node scriptés de `stepCar` (entrée, tenue, sortie de glisse).
+  - INVASION DES GONES ZOMBIES V2 (14/12/2026, ville, `world/invasion.js`) :
+    une nuit sur trois, côté client seul (morsures par `ouch`, plafond 25).
+    VAGUES toutes les 75 s de nuit (temps de jeu) : 5 + 2 par vague à la fois
+    (réserve fixe : Élevé 16, Moyen 12, Bas 8 corps recyclés, aucune création
+    pendant la nuit), plus rapides et plus solides ; COUREURS dès la 2e, GROS
+    BOUCHONS (160 PV, morsure 16) dès la 3e ; tête = ×2, gerbes et flaques de
+    `render/gore.js`. Avatars Rocketbox en peau de zombie (`setZombie`, pose par
+    `animateArmed`, vitesse × 2,6) hors palier Bas. Sortie sur les TROTTOIRS
+    (`ctx.streetRoads`, posé par cityReal.js), hors du champ si possible.
+    CHAMP DE FLUX : grille de 2 m sur ±72 m autour du joueur, cases bloquées
+    mises en cache (`colliders.nearby` + `touchesXZ`, boîtes de 0,9 à 1,6 m
+    au-dessus du sol, toits `poly` ignorés), parcours en largeur refait quand
+    le joueur change de case ou toutes les 0,8 s ; chaque zombie descend la
+    pente (diagonales sans couper les coins), droit sur le joueur à moins de
+    6 m, sondes de glissement le long des murs. Sans progrès depuis 8 s :
+    recyclé ailleurs. Banc : `globalThis.__invasion = true` force la nuit
+    d'invasion, `__invasionT = 230` saute à la vague 4.
   - `src/world/missions.js` : PNJ causeurs de plein air (`createTalkers` :
     Lucie la guide à Fourvière, Guignol au castelet, Marcel à la ficelle,
     Kévin supporter de l'OL à Bellecour — posés à la 1re frame près de leur
