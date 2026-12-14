@@ -114,7 +114,7 @@ npm start          # serveur de prod (sert client/dist)
   Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
   gravelly_sand, forrest_ground_01, brown_mud_leaves_01, yellow_plaster,
   sandstone_cracks, medieval_blocks_02, bark_platanus ; `public/matieres/SOURCES.md`,
-  ~6,9 Mo en tout), récupérés
+  ~7,2 Mo en tout), récupérés
   sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).
