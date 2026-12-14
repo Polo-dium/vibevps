@@ -85,56 +85,87 @@ function meanColor(img) {
 // mouillée, pavés…) — enhance.js le reprendra tel quel au palier Élevé.
 // size = mètres par tuile ; bump = force du relief ; mix = part du détail ;
 // chroma = part de la teinte de l'image (0 = sa seule lumière).
-export function withMatiere(mat, name, { size = 4, bump = 0.6, mix = 1, far = 60, chroma = 1 } = {}) {
+// layers = autres matières mêlées à celle-ci : [{ name, w, size, bump, mix,
+// chroma }], `w` = expression GLSL du poids (0 à 1), évaluée après
+// color_fragment : `LAND_W` (carte d'occupation du sol de greens.js : x
+// pelouse, y sous-bois, z stabilisé ; vec3(0) sans elle) et `MAT_GREEN`
+// (verdeur de la couleur de sommet) y sont disponibles. La matière de base
+// prend le reste (1 − somme).
+export function withMatiere(mat, name, opts = {}) {
   if (!matieresOn()) return mat;
-  const s = setOf(name);
-  s.wanted = true;
+  const L = [{ name, ...opts, w: null }, ...(opts.layers ?? [])].map((l) => ({
+    name: l.name, w: l.w, size: l.size ?? 4, bump: l.bump ?? 0.6, mix: l.mix ?? 1,
+    chroma: l.chroma ?? 1, s: setOf(l.name),
+  }));
+  for (const l of L) l.s.wanted = true;
+  const far = opts.far ?? 60;
+  const f = (v) => Number(v).toFixed(3);
   const prev = mat.userData.shaderPatch;
-  const key = (mat.userData.shaderPatchKey ?? 'm') + '|mat-' + name;
+  const key = (mat.userData.shaderPatchKey ?? 'm') + '|mat-' + L.map((l) => l.name).join('+');
   const patch = (sh) => {
     prev?.(sh);
-    sh.uniforms.matC = s.c;
-    sh.uniforms.matN = s.n;
-    sh.uniforms.matMean = s.mean;
-    sh.uniforms.matOn = s.on;
+    L.forEach((l, i) => {
+      sh.uniforms['matC' + i] = l.s.c;
+      sh.uniforms['matN' + i] = l.s.n;
+      sh.uniforms['matM' + i] = l.s.mean;
+      sh.uniforms['matO' + i] = l.s.on;
+    });
+    const decl = L.map((_, i) => `uniform sampler2D matC${i}, matN${i};\nuniform vec3 matM${i};\nuniform float matO${i};\nfloat matW${i};`).join('\n');
+    // poids : couches explicites, puis la base prend le reste
+    const weights = L.slice(1).map((l, j) => `matW${j + 1} = clamp(${l.w}, 0.0, 1.0);`).join('\n  ')
+      + `\n  { float t = ${L.slice(1).map((_, j) => `matW${j + 1}`).join(' + ') || '0.0'};`
+      + (L.length > 1 ? ` if (t > 1.0) { ${L.slice(1).map((_, j) => `matW${j + 1} /= t;`).join(' ')} t = 1.0; }` : '')
+      + ` matW0 = 1.0 - t; }`;
+    const colorTerms = L.map((l, i) => `  if (matW${i} > 0.004) {
+    vec3 mc = matColor(matC${i}, matM${i}, vMatW / ${f(l.size)}) / max(matM${i}, vec3(0.01));
+    mc = mix(vec3(dot(mc, vec3(0.3, 0.59, 0.11))), mc, ${f(l.chroma)});
+    mmod += matW${i} * mix(vec3(1.0), clamp(mc, 0.0, 2.5), matO${i} * ${f(l.mix)});
+  } else mmod += matW${i} * vec3(1.0);`).join('\n');
+    const normTerms = L.map((l, i) => `  if (matW${i} > 0.004) mslope += matW${i} * matO${i} * ${f(l.bump)} * matNormal(matN${i}, matC${i}, matM${i}, vMatW / ${f(l.size)}).xy;`).join('\n');
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vMatW;\nvarying float vMatD;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMatW = (modelMatrix * vec4(transformed, 1.0)).xz;\nvMatD = -mvPosition.z;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D matC, matN;
-uniform vec3 matMean;
-uniform float matOn;
+#ifndef LAND_W
+#define LAND_W vec3(0.0)
+#endif
 varying vec2 vMatW;
 varying float vMatD;
+${decl}
 // anti-répétition : deux relevés (le 2e tourné de ~37° et décalé), mêlés
-// selon une tache très basse fréquence lue dans l'image elle-même
+// selon une tache très basse fréquence lue dans l'image elle-même (biais de mip)
 const mat2 matR = mat2(0.8, -0.6, 0.6, 0.8);
-// tache très basse fréquence : l'image elle-même, relue très floue (biais de mip)
-float matMixW(vec2 uv) { return smoothstep(0.45, 0.55, texture2D(matC, uv * 0.031 + 0.17, 6.0).g / max(matMean.g, 0.01) * 0.5); }
+float matMixW(sampler2D c, vec3 m, vec2 uv) { return smoothstep(0.45, 0.55, texture2D(c, uv * 0.031 + 0.17, 6.0).g / max(m.g, 0.01) * 0.5); }
 vec2 matUv2(vec2 uv) { return matR * uv * 0.83 + vec2(0.37, 0.61); }
-vec3 matColor(vec2 uv) { return mix(texture2D(matC, uv).rgb, texture2D(matC, matUv2(uv)).rgb, matMixW(uv)); }
-vec3 matNormal(vec2 uv) {
-  vec3 a = texture2D(matN, uv).xyz * 2.0 - 1.0;
-  vec3 b = texture2D(matN, matUv2(uv)).xyz * 2.0 - 1.0;
+vec3 matColor(sampler2D c, vec3 m, vec2 uv) { return mix(texture2D(c, uv).rgb, texture2D(c, matUv2(uv)).rgb, matMixW(c, m, uv)); }
+vec3 matNormal(sampler2D n, sampler2D c, vec3 m, vec2 uv) {
+  vec3 a = texture2D(n, uv).xyz * 2.0 - 1.0;
+  vec3 b = texture2D(n, matUv2(uv)).xyz * 2.0 - 1.0;
   b.xy = b.xy * matR; // pente ramenée dans le repère du monde (transposée)
-  return mix(a, b, matMixW(uv));
+  return mix(a, b, matMixW(c, m, uv));
 }
-float matFade() { return matOn * (1.0 - smoothstep(${(far * 0.45).toFixed(1)}, ${far.toFixed(1)}, vMatD)); }`)
+float matFade() { return 1.0 - smoothstep(${f(far * 0.45)}, ${f(far)}, vMatD); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 mc = matColor(vMatW / ${size.toFixed(2)}) / max(matMean, vec3(0.01));
-  // chroma < 1 : on garde surtout la lumière de l'image, pas sa teinte
-  mc = mix(vec3(dot(mc, vec3(0.3, 0.59, 0.11))), mc, ${chroma.toFixed(2)});
-  diffuseColor.rgb *= mix(vec3(1.0), clamp(mc, 0.0, 2.5), matFade() * ${mix.toFixed(2)});
+  #ifdef USE_COLOR
+    float MAT_GREEN = smoothstep(0.01, 0.06, vColor.g - max(vColor.r, vColor.b));
+  #else
+    float MAT_GREEN = 0.0;
+  #endif
+  ${weights}
+  vec3 mmod = vec3(0.0);
+${colorTerms}
+  diffuseColor.rgb *= mix(vec3(1.0), mmod, matFade());
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   // relief des granulats : plan du sol (x, z du monde) ramené dans la vue
-  vec3 mtn = matNormal(vMatW / ${size.toFixed(2)});
+  vec2 mslope = vec2(0.0);
+${normTerms}
   vec3 mT = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
   vec3 mB = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
-  normal = normalize(normal + (mtn.x * mT + mtn.y * mB) * ${bump.toFixed(2)} * matFade());
+  normal = normalize(normal + (mslope.x * mT + mslope.y * mB) * matFade());
 }`);
   };
   mat.userData.shaderPatch = patch;

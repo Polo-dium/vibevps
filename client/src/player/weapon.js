@@ -8,7 +8,7 @@ import { audio } from '../audio.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { createImpacts } from '../render/impacts.js';
 import { magHand, magState, MAG_DROP } from './reloadPath.js';
-import { createBarrelHeat } from './barrelHeat.js';
+import { createBarrelHeat, muzzleOf } from './barrelHeat.js';
 
 const RELOAD_TIME = 1.6;
 const TRACER_SPEED = 260; // m/s (visuel)
@@ -281,7 +281,7 @@ export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
   onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom, interludeJam,
 }) {
-  const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom, interludeJam);
+  const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom, interludeJam, () => bangInFace());
   let waitRelease = false;
   const impacts = createImpacts(scene);
   // Porte-arme : un seul modèle visible à la fois, construits à la demande
@@ -577,6 +577,7 @@ export function createWeapon(camera, scene, shootables, {
   );
   flash.renderOrder = 5;
   const FLASH_HOME = new THREE.Vector3(0.02, 0.013, -0.62);
+  const _mzh = new THREE.Vector3();
   flash.position.copy(FLASH_HOME);
   holder.add(flash);
   let akimboSide = 1; // double pistolets : dernier canon parti (1 = droit)
@@ -1491,6 +1492,43 @@ export function createWeapon(camera, scene, shootables, {
     holder.scale.setScalar(sc);
     holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
     if (reloading > 0) interlude.animate(holder, 1 - reloading / reloadTotal, sc);
+    if (interlude.cutting) interlude.cutPose(holder, sc, muzzleInHolder());
+    // le regard plonge dans le canon : champ resserré, rendu à la fin
+    if (interlude.cutting) {
+      cutZoom ??= camera.zoom;
+      camera.zoom = cutZoom * (1 + 1.6 * interlude.cutPeer);
+      camera.updateProjectionMatrix();
+    } else if (cutZoom != null) {
+      camera.zoom = cutZoom;
+      cutZoom = null;
+      camera.updateProjectionMatrix();
+    }
+  }
+  let cutZoom = null;
+
+  // Bouche de l'arme en main dans le repère du porte-arme (coupure « regarder
+  // dans le canon » : c'est elle qu'on amène devant l'œil)
+  function muzzleInHolder() {
+    const m = models[curId];
+    const mz = m && muzzleOf(m);
+    if (!mz) return null;
+    m.updateMatrix();
+    return _mzh.copy(mz).applyMatrix4(m.matrix);
+  }
+  // Le coup part dans la figure : éclair face à l'œil, détonation, secousse
+  function bangInFace() {
+    const mz = muzzleInHolder();
+    if (mz) flash.position.copy(mz);
+    flash.rotation.set(0, Math.PI, Math.random() * Math.PI * 2); // le plan regarde la caméra
+    flash.material.opacity = 1;
+    flash.scale.setScalar(2.6);
+    if (!audio.shotOf?.(curId, 1)) audio.gunshot();
+    onKick?.(0.12, 0); // la tête part en arrière
+    setTimeout(() => {
+      flash.rotation.set(0, 0, 0);
+      flash.position.copy(FLASH_HOME);
+      if (sil()) flash.position.z -= 0.17;
+    }, 400);
   }
 
   return {

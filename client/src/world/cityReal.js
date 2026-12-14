@@ -1422,7 +1422,14 @@ export function buildTerrainMesh(ctx, bound, data) {
   const mesh = new THREE.Mesh(
     geo,
     // matière de près (render/matieres.js) : stabilisé, gravier, poussière
-    withMatiere(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), 'sol', { size: 3.5, bump: 0.5, mix: 0.75, chroma: 0.3 })
+    withMatiere(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), 'sol', {
+      size: 3.5, bump: 0.5, mix: 0.75, chroma: 0.3,
+      // pelouses (carte de greens.js, ou sommets verts : prairies, jardins) et sous-bois
+      layers: [
+        { name: 'herbe', w: 'max(LAND_W.x, MAT_GREEN * (1.0 - LAND_W.y - LAND_W.z))', size: 2.5, bump: 0.45, mix: 0.85, chroma: 0.2 },
+        { name: 'sousbois', w: 'LAND_W.y', size: 3, bump: 0.5, mix: 0.8, chroma: 0.25 },
+      ],
+    })
   );
   ctx.scene.add(mesh);
   ctx.terrainMesh = mesh; // world/jardins.js repeint les jardins des collines

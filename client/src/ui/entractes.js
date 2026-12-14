@@ -62,6 +62,7 @@ export function interludeView() {
       }, options);
     },
     card(retry, deluxe) {
+      if (!el) panel('pan'); // « regarder dans le canon » : le panneau du choix est déjà parti
       el.replaceChildren();
       el.className = 'entracte ' + (retry ? 'reset' : 'pan');
       const word = document.createElement('strong');

@@ -8,5 +8,7 @@ Scans Poly Haven, licence CC0 (https://polyhaven.com/license), 1K, couleur
 | asphalte_* | asphalt_02         |
 | trottoir_* | asphalt_pit_lane   |
 | sol_*      | gravelly_sand      |
+| herbe_*    | forrest_ground_01  |
+| sousbois_* | brown_mud_leaves_01 |
 
 Repli maison (même nom de fichier) : `python3 tools/matieres/gen.py`.

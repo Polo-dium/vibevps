@@ -1,3 +1,4 @@
+import { withMatiere } from '../render/matieres.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ashlarTexture } from './monuments.js';
@@ -23,7 +24,8 @@ export function buildEsplanade(ctx, { x0, x1, z0, z1, y }) {
   const tex = ashlarTexture();
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  const pavingMat = new THREE.MeshLambertMaterial({ map: tex, color: 0xd6ccba });
+  // grain de pierre photo de près (render/matieres.js)
+  const pavingMat = withMatiere(new THREE.MeshLambertMaterial({ map: tex, color: 0xd6ccba }), 'trottoir', { size: 2.2, bump: 0.35, mix: 0.6, chroma: 0 });
   const stoneMat = new THREE.MeshLambertMaterial({ map: tex, color: 0xd9cdb6 });
   for (const m of [pavingMat, stoneMat]) m.userData.noSeason = true;
 

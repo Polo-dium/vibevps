@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { withMatiere } from '../render/matieres.js';
 import { lodInstances } from '../render/instlod.js';
 import { plantTrees } from './trees.js';
 import { addBox, addInvisibleWall, makeTextTexture } from './utils.js';
@@ -1521,7 +1523,8 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
   gravelTex.repeat.set(Math.max(6, Math.round(w / 6.4)), Math.max(5, Math.round(d / 6.3)));
   const plaza = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
-    new THREE.MeshLambertMaterial({ map: gravelTex })
+    // grain photo de près (render/matieres.js) sur le gravier peint
+    withMatiere(new THREE.MeshLambertMaterial({ map: gravelTex }), 'sol', { size: 3.5, bump: 0.55, mix: 0.8, chroma: 0.2 })
   );
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(cx, 0.02, cz);
@@ -1533,9 +1536,10 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
   if (!real) return;
 
   // --- Version à l'échelle (vrai Lyon) : allées, jardin ouest, bancs -----
-  const pathMat = new THREE.MeshLambertMaterial({ color: 0xd8cfba });
+  const pathMat = withMatiere(new THREE.MeshLambertMaterial({ color: 0xd8cfba }), 'sol', { size: 3, bump: 0.5, mix: 0.8, chroma: 0.1 });
   const mkPath = (px, pz, pw, pd) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), pathMat);
+    p.name = 'allee-bellecour'; // gardée hors de bakeSmallDecor (matière de près)
     p.rotation.x = -Math.PI / 2;
     p.position.set(px, 0.035, pz);
     ctx.scene.add(p);
@@ -1555,14 +1559,25 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
     m.userData.noSeason = true;
     return m;
   };
-  const lawnMats = [evergreen(0x55803f), evergreen(0x4c7538)];
+  // grain d'herbe photo de près (render/matieres.js) : les bandes sont
+  // fusionnées en 2 maillages nommés, que bakeSmallDecor laisse tels quels
+  const lawnMats = [evergreen(0x55803f), evergreen(0x4c7538)]
+    .map((m) => withMatiere(m, 'herbe', { size: 2.5, bump: 0.45, mix: 0.85, chroma: 0.2 }));
   const lawnD = d - 10, bandes = Math.max(6, Math.round(lawnD / 5));
+  const bandGeos = [[], []];
   for (let i = 0; i < bandes; i++) {
-    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(30 * K, lawnD / bandes), lawnMats[i % 2]);
-    lawn.rotation.x = -Math.PI / 2;
-    lawn.position.set(rect.maxX - 17 * K, 0.03, cz - lawnD / 2 + (i + 0.5) * (lawnD / bandes));
-    ctx.scene.add(lawn);
+    const g = new THREE.PlaneGeometry(30 * K, lawnD / bandes);
+    g.rotateX(-Math.PI / 2);
+    g.translate(rect.maxX - 17 * K, 0.03, cz - lawnD / 2 + (i + 0.5) * (lawnD / bandes));
+    bandGeos[i % 2].push(g);
   }
+  bandGeos.forEach((list, k) => {
+    if (!list.length) return;
+    const lawn = new THREE.Mesh(mergeGeometries(list), lawnMats[k]);
+    lawn.name = 'pelouse-bellecour';
+    lawn.receiveShadow = true;
+    ctx.scene.add(lawn);
+  });
   // Parterres à la française : bordure de buis, terre, et massifs de fleurs
   // en anneaux de couleur (petits dômes à 20 triangles, matériaux partagés)
   const buisMat = evergreen(0x3d6431);

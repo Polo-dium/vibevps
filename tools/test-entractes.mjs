@@ -37,7 +37,7 @@ test('Un seul K.O., puis choix persistant pendant la session et variante arcade'
   c.start('mp5'); c.finish(true);
   click(false); click(true); c.hide();
   assert.ok(c.blocked);
-  c.tick(0.7); c.tick(1);
+  c.tick(1); c.tick(1); c.tick(1); // retournement, regard, BANG (CUT.bang), mort (CUT.end)
   for (const id of ['m16', 'famas']) {
     c.start(id); c.finish(true); click(true); c.tick(1);
     assert.ok(!c.blocked);
@@ -57,5 +57,31 @@ test('Pas de panne en match (canJam faux)', () => {
     () => events.push('death'), () => 0, () => false);
   c.start('ak'); c.finish(true);
   assert.deepEqual(events, []);
+  assert.ok(!c.blocked);
+});
+test('Regarder dans le canon : BANG à CUT.bang, mort à CUT.end, pose appliquée', async () => {
+  const THREE = await import('three');
+  const { CUT } = await import('../client/src/player/entractes.js');
+  const events = [];
+  let choose;
+  const c = createInterlude({ show() {}, clear() {}, prompt(k, ch) { choose = ch; }, card: () => events.push('pan') },
+    () => events.push('death'), () => 0, () => true, () => events.push('bang'));
+  c.start('ak'); c.finish(true); choose(false);
+  assert.ok(c.cutting);
+  const h = new THREE.Group();
+  const muzzle = new THREE.Vector3(0.02, 0.01, -0.62);
+  c.tick(CUT.bang - 0.05);
+  assert.deepEqual(events, []);
+  c.cutPose(h, 1, muzzle);
+  // la bouche est devant l'œil, le canon tourné vers lui
+  h.updateMatrix();
+  const p = muzzle.clone().applyMatrix4(h.matrix);
+  assert.ok(Math.abs(p.x) < 0.03 && p.z < -0.12 && p.z > -0.3, `bouche en ${p.toArray()}`);
+  const axis = new THREE.Vector3(0, 0, -1).applyQuaternion(h.quaternion);
+  assert.ok(axis.z > 0.9, 'le canon regarde la caméra');
+  c.tick(0.1);
+  assert.deepEqual(events, ['bang', 'pan']);
+  c.tick(CUT.end);
+  assert.deepEqual(events, ['bang', 'pan', 'death']);
   assert.ok(!c.blocked);
 });

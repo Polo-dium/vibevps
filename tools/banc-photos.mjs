@@ -73,6 +73,8 @@ const LIEUX = {
   croixrousse: { from: 'marche-25', dx: 0, dz: 0, to: 'escalier-montee-du-boulevard', pitch: 0.02 },
   quais: { from: 'peniches', dx: -25, dz: 60, yaw: 0, pitch: 0.0 },
   carnot: { from: 'place-carnot', dx: 0, dz: -70, to: 'roi', pitch: 0.04 },
+  prairie: { from: 'saintex', dx: -14, dz: -12, to: 'saintex', pitch: -0.28 }, // pelouse de Bellecour, de près
+  herbecarnot: { from: 'place-carnot', dx: 0, dz: -40, to: 'place-carnot', pitch: -0.3 },
   tetedor: { from: 'roi', dx: 1309, dz: -2115, yaw: -0.65, pitch: 0.02 },
   partdieu: { from: 'crayon', dx: -110, dz: 85, to: 'crayon', pitch: 0.23 },
 };

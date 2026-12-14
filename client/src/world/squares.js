@@ -1,3 +1,4 @@
+import { withMatiere } from '../render/matieres.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRand } from './layout.js';
@@ -322,10 +323,14 @@ function tourMetallique(ctx, x, z, H) {
   ctx.pois?.push({ id: 'tour-metallique', nom: 'Tour métallique de Fourvière', emoji: '🗼', x, z });
 }
 
+// Grain de pierre photo de près sur les dallages (render/matieres.js) — un
+// clone de matériau perd le patch : le reposer sur chaque clone
+const stone = (m) => withMatiere(m, 'trottoir', { size: 2.2, bump: 0.35, mix: 0.6, chroma: 0 });
+
 export function buildPlacesLyon(ctx, scale = 0.5) {
-  const mat = new THREE.MeshLambertMaterial({
+  const mat = stone(new THREE.MeshLambertMaterial({
     map: slabTexture(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  });
+  }));
   const waterMat = {
     pool: new THREE.MeshStandardMaterial({ color: 0x24494f, roughness: 0.08, metalness: 0, envMapIntensity: 1 }),
     jet: new THREE.MeshLambertMaterial({ color: 0xe8f4f8, emissive: 0x4a6870, transparent: true, opacity: 0.55, depthWrite: false }),
@@ -367,20 +372,20 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
   }
   if (over.length) {
     const slabs = over.filter((g) => !g.userData.band), bands = over.filter((g) => g.userData.band);
-    const m2 = mat.clone();
+    const m2 = stone(mat.clone());
     m2.polygonOffsetFactor = m2.polygonOffsetUnits = -4;
     m2.color.set(0xd2c8b8); // pierre beige de la place, pas le blanc éclatant du dallage
     const mesh = new THREE.Mesh(mergeGeometries(slabs), m2);
     mesh.receiveShadow = true;
     mesh.name = 'places-recalees';
     ctx.scene.add(mesh);
-    const bm = new THREE.Mesh(mergeGeometries(bands), new THREE.MeshLambertMaterial({ map: mat.map, color: 0x8f8a80, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+    const bm = new THREE.Mesh(mergeGeometries(bands), stone(new THREE.MeshLambertMaterial({ map: mat.map, color: 0x8f8a80, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })));
     bm.receiveShadow = true;
     bm.name = 'places-bordures';
     ctx.scene.add(bm);
   }
   if (geosGrey.length) {
-    const gm = mat.clone();
+    const gm = stone(mat.clone());
     gm.color.set(0xb4b1ab);
     const mesh = new THREE.Mesh(mergeGeometries(geosGrey), gm);
     mesh.receiveShadow = true;
@@ -395,15 +400,16 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
   }
   const lawnMat = new THREE.MeshLambertMaterial({ map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   lawnMat.userData.noSeason = true; // gazon tondu et arrosé, comme à Bellecour
+  withMatiere(lawnMat, 'herbe', { size: 2.5, bump: 0.45, mix: 0.85, chroma: 0.2 });
   const buren = dressPlans(ctx, {
     slab: mat,
-    gravel: new THREE.MeshLambertMaterial({ map: gravelTexture(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    gravel: withMatiere(new THREE.MeshLambertMaterial({ map: gravelTexture(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'sol', { size: 3, bump: 0.55, mix: 0.8, chroma: 0.15 }),
     lawn: lawnMat,
     stone: new THREE.MeshLambertMaterial({ color: 0xd8d1c2 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x47402f, metalness: 0.65, roughness: 0.5 }),
     tile: new THREE.MeshLambertMaterial({ color: 0x4a4b4e, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     // granit un ton sous le dallage (bandes de calepinage, rosace)
-    band: new THREE.MeshLambertMaterial({ map: mat.map, color: 0x9b958b, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    band: stone(new THREE.MeshLambertMaterial({ map: mat.map, color: 0x9b958b, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
     bench: new THREE.MeshLambertMaterial({ color: 0x2f5a3a }),
   });
   // Jets de Buren : UN InstancedMesh de cônes, animés seulement de près
@@ -1315,7 +1321,7 @@ function dressPlans(ctx, mats) {
   }
   addMesh(slab, mats.slab, 'places');
   if (slabGrey.length) {
-    const grey = mats.slab.clone();
+    const grey = stone(mats.slab.clone());
     grey.color.set(0xb4b1ab);
     addMesh(slabGrey, grey, 'places-granit');
   }

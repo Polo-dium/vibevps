@@ -113,6 +113,9 @@ uniform sampler2D uLand;
 uniform vec3 uLandBox;
 uniform vec3 uLawn, uWood, uSand;
 varying vec2 vLandXZ;
+// part pelouse / sous-bois / stabilisé du pixel, relue par render/matieres.js
+vec3 landW = vec3(0.0);
+#define LAND_W landW
 float landHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float landNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -134,6 +137,7 @@ float landNoise(vec2 p) {
     vec3 sand = uSand * (0.88 + landNoise(vLandXZ * 2.7) * 0.18);
     vec3 mixC = (lawn * lc.r + wood * lc.g + sand * lc.b) / max(tot, 1e-3);
     diffuseColor.rgb = mix(diffuseColor.rgb, mixC, clamp(tot, 0.0, 1.0));
+    landW = lc / max(tot, 1e-3) * clamp(tot, 0.0, 1.0);
   }
 }`);
   };

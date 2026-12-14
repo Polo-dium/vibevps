@@ -81,8 +81,21 @@ npm start          # serveur de prod (sert client/dist)
   sans recompiler. Paliers Moyen et Élevé ; `?nomatieres` coupe. Posées
   sur : chaussée (`asphalte`, 3 m), trottoirs (`trottoir`, 2,5 m), sol
   (`sol`, 3,5 m : stabilisé — les pelouses de greens.js repeignent par-dessus).
+  Pelouses et dallages aussi (14/12/2026) : `herbe` (pelouses de
+  Bellecour — bandes fusionnées en 2 maillages nommés `pelouse-bellecour`,
+  hors bakeSmallDecor — des places, et du terrain), `sousbois`, grain de
+  pierre `trottoir` à chroma 0 sur les dallages des places (`stone()` de
+  squares.js : un `material.clone()` PERD le patch, le reposer) et de
+  l'esplanade de Fourvière, `sol` sur le stabilisé de Bellecour, ses allées
+  et le gravier des places. COUCHES : `layers: [{ name, w, … }]` mêle
+  plusieurs matières sur un matériau, `w` = expression GLSL du poids lue
+  après color_fragment — `LAND_W` (carte d'occupation de greens.js, qui
+  publie `landW` : x pelouse, y sous-bois, z stabilisé) et `MAT_GREEN`
+  (verdeur de la couleur de sommet : prairies et jardins hors carte) ; la
+  base prend le reste. Le terrain = sol + herbe + sousbois.
   Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
-  gravelly_sand ; `public/matieres/SOURCES.md`, ~2,5 Mo en tout), récupérés
+  gravelly_sand, forrest_ground_01, brown_mud_leaves_01 ;
+  `public/matieres/SOURCES.md`, ~4,5 Mo en tout), récupérés
   sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).
@@ -1822,8 +1835,14 @@ npm start          # serveur de prod (sert client/dist)
     rechargement (IK pondérée dans arms.js) ; 1 rechargement sur 15 = gag
     propre à l'arme (`gags` : emoji + bandeau en haut d'écran, 17 %) ; 1
     rechargement complet sur 100 = PANNE « ENRAYÉ ! » avec deux choix dès la
-    première fois (« Regarder dans le canon » → carton PAN + mort
-    `ouch` `cause: 'curiosite'`, ou « TAP RACK » → reprise), JAMAIS en match
+    première fois (« Regarder dans le canon » → l'arme se retourne et vient
+    devant l'œil, bouche à 13 cm, on se penche dessus en resserrant le champ
+    — `CUT` : retournement 0,85 s, BANG à 1,85 s (éclair `bangInFace` face à
+    la caméra, détonation, tête rejetée, carton PAN sur fond blanc qui vire
+    au noir), mort `ouch` `cause: 'curiosite'` à 2,45 s puis réapparition
+    habituelle ; `cutPose` est appliquée APRÈS la pose normale, bouche
+    relevée par `muzzleOf` ; banc : `globalThis.__jamNow` force la panne,
+    `__jamCutT` fige la coupure, `tools/banc-canon.mjs` ; ou « TAP RACK » → reprise), JAMAIS en match
     ni en voiture (`interludeJam` passé par main.js : `!ctx.inHiFi &&
     !state.driving`). `tools/test-entractes.mjs`, banc `banc-entractes.mjs`.
   - `src/world/rdv.js` : rendez-vous — toucher la carte (M) pose une balise
