@@ -10,5 +10,7 @@ Scans Poly Haven, licence CC0 (https://polyhaven.com/license), 1K, couleur
 | sol_*      | gravelly_sand      |
 | herbe_*    | forrest_ground_01  |
 | sousbois_* | brown_mud_leaves_01 |
+| enduit_*   | yellow_plaster     |
+| pierre_*   | sandstone_cracks   |
 
 Repli maison (même nom de fichier) : `python3 tools/matieres/gen.py`.

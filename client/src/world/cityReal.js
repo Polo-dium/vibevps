@@ -2204,6 +2204,16 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
   wallMat.userData.shaderPatchKey = 'facade';
   wallMat.onBeforeCompile = facadeShaderPatch;
   wallMat.customProgramCacheKey = () => 'facade';
+  // ENDUIT DE PRÈS (render/matieres.js, 14/12/2026) : grain et coulures d'un
+  // enduit à la chaux photographié, projeté sur le plan de chaque mur ; ni
+  // sur les vitres classiques (cellule u 0,27–0,73 / v 0,28–0,88) ni sur le
+  // verre des immeubles modernes (facadeGlass, posé par facade.js)
+  withMatiere(wallMat, 'enduit', {
+    wall: true, size: 3, bump: 0.5, mix: 0.75, chroma: 0.1, far: 55,
+    mask: `(1.0 - facadeGlass) * ((vMapUv.x > -0.05 && (vMapUv.x < 2000.0 || vMapUv.x > 4000.0))
+      ? 1.0 - 0.9 * step(0.27, fract(vMapUv.x)) * step(fract(vMapUv.x), 0.73) * step(0.28, fract(vMapUv.y)) * step(fract(vMapUv.y), 0.88)
+      : 1.0)`,
+  });
   ctx.updatables.push(() => {
     wallMat.emissiveIntensity = Math.max(0, (ctx.env?.night ?? 0) * 1.1 - 0.1) * 0.8;
   });

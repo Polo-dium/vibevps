@@ -1,3 +1,4 @@
+import { withMatiere } from '../render/matieres.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lyonXZ } from './squares.js';
@@ -557,6 +558,10 @@ function makeMaterials(ctx) {
     muse: new THREE.MeshLambertMaterial({ vertexColors: true }),
     inscription: new THREE.MeshLambertMaterial({ map: inscriptionTexture('PALAIS DE JUSTICE') }),
   };
+  // GRAIN DE PIERRE DE PRÈS (render/matieres.js, 14/12/2026) : surface de grès
+  // photographiée (sa seule lumière) sur l'appareil dessiné, projetée sur le
+  // plan de chaque face (le dessus des corniches et le dallage comme un sol)
+  for (const k of ['stone', 'paving', 'muse']) withMatiere(mats[k], 'pierre', { wall: true, size: 2.4, bump: 0.55, mix: 0.7, chroma: 0, far: 70 });
   ctx.updatables.push(() => {
     const night = ctx.env?.night ?? 0;
     mats.facade.emissiveIntensity = Math.max(0, night * 1.1 - 0.1) * 0.75;

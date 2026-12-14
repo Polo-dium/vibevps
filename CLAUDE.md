@@ -93,9 +93,18 @@ npm start          # serveur de prod (sert client/dist)
   publie `landW` : x pelouse, y sous-bois, z stabilisé) et `MAT_GREEN`
   (verdeur de la couleur de sommet : prairies et jardins hors carte) ; la
   base prend le reste. Le terrain = sol + herbe + sousbois.
+  MURS (`wall: true`) : projection sur le plan de chaque face (le long du
+  mur × hauteur ; dessus et dessous des corniches comme un sol), bloc couleur
+  posé juste avant `alphamap_fragment` (APRÈS facade.js, qui réécrit
+  diffuseColor), `mask` = expression GLSL qui dose tout. Façades OSM :
+  `enduit` (yellow_plaster, chroma 0,1, 55 m) hors vitres classiques (cellule
+  u 0,27–0,73 / v 0,28–0,88) et hors verre moderne (`facadeGlass`) ; la
+  lumière des fenêtres (émissif) n'est pas touchée. Monuments : `pierre`
+  (sandstone_cracks, chroma 0, 70 m) sur `stone`, `paving` et `muse` de
+  `makeMaterials` (monuments.js) — l'appareil dessiné garde ses joints.
   Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
-  gravelly_sand, forrest_ground_01, brown_mud_leaves_01 ;
-  `public/matieres/SOURCES.md`, ~4,5 Mo en tout), récupérés
+  gravelly_sand, forrest_ground_01, brown_mud_leaves_01, yellow_plaster,
+  sandstone_cracks ; `public/matieres/SOURCES.md`, ~5,8 Mo en tout), récupérés
   sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).

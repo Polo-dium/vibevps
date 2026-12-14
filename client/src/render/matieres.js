@@ -91,6 +91,11 @@ function meanColor(img) {
 // pelouse, y sous-bois, z stabilisé ; vec3(0) sans elle) et `MAT_GREEN`
 // (verdeur de la couleur de sommet) y sont disponibles. La matière de base
 // prend le reste (1 − somme).
+// wall = true : matériau de MUR — projection sur le plan de la face (le long
+// du mur × hauteur, normale monde par sommet), relief dans ce plan ; `mask`
+// = expression GLSL (0 à 1) qui dose le tout (ex. façades : pas sur les
+// vitres) ; le bloc couleur se pose juste avant alphamap_fragment, APRÈS les
+// patchs qui réécrivent diffuseColor (facade.js).
 export function withMatiere(mat, name, opts = {}) {
   if (!matieresOn()) return mat;
   const L = [{ name, ...opts, w: null }, ...(opts.layers ?? [])].map((l) => ({
@@ -99,9 +104,11 @@ export function withMatiere(mat, name, opts = {}) {
   }));
   for (const l of L) l.s.wanted = true;
   const far = opts.far ?? 60;
+  const wall = !!opts.wall;
+  const mask = opts.mask ?? '1.0';
   const f = (v) => Number(v).toFixed(3);
   const prev = mat.userData.shaderPatch;
-  const key = (mat.userData.shaderPatchKey ?? 'm') + '|mat-' + L.map((l) => l.name).join('+');
+  const key = (mat.userData.shaderPatchKey ?? 'm') + '|mat-' + L.map((l) => l.name).join('+') + (wall ? '|mur' : '');
   const patch = (sh) => {
     prev?.(sh);
     L.forEach((l, i) => {
@@ -117,21 +124,34 @@ export function withMatiere(mat, name, opts = {}) {
       + (L.length > 1 ? ` if (t > 1.0) { ${L.slice(1).map((_, j) => `matW${j + 1} /= t;`).join(' ')} t = 1.0; }` : '')
       + ` matW0 = 1.0 - t; }`;
     const colorTerms = L.map((l, i) => `  if (matW${i} > 0.004) {
-    vec3 mc = matColor(matC${i}, matM${i}, vMatW / ${f(l.size)}) / max(matM${i}, vec3(0.01));
+    vec3 mc = matColor(matC${i}, matM${i}, matUV / ${f(l.size)}) / max(matM${i}, vec3(0.01));
     mc = mix(vec3(dot(mc, vec3(0.3, 0.59, 0.11))), mc, ${f(l.chroma)});
     mmod += matW${i} * mix(vec3(1.0), clamp(mc, 0.0, 2.5), matO${i} * ${f(l.mix)});
   } else mmod += matW${i} * vec3(1.0);`).join('\n');
-    const normTerms = L.map((l, i) => `  if (matW${i} > 0.004) mslope += matW${i} * matO${i} * ${f(l.bump)} * matNormal(matN${i}, matC${i}, matM${i}, vMatW / ${f(l.size)}).xy;`).join('\n');
+    const normTerms = L.map((l, i) => `  if (matW${i} > 0.004) mslope += matW${i} * matO${i} * ${f(l.bump)} * matNormal(matN${i}, matC${i}, matM${i}, matUV / ${f(l.size)}).xy;`).join('\n');
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vMatW;\nvarying float vMatD;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvMatW = (modelMatrix * vec4(transformed, 1.0)).xz;\nvMatD = -mvPosition.z;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMatP;\nvarying vec3 vMatN;\nvarying float vMatD;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+{
+  vec4 mwp = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    mwp = instanceMatrix * mwp;
+  #endif
+  vMatP = (modelMatrix * mwp).xyz;
+  vMatN = mat3(modelMatrix) * objectNormal;
+  vMatD = -mvPosition.z;
+}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 #ifndef LAND_W
 #define LAND_W vec3(0.0)
 #endif
-varying vec2 vMatW;
+varying vec3 vMatP;
+varying vec3 vMatN;
 varying float vMatD;
+float matMask;
+vec2 matUV;
+vec3 matTw, matTb; // directions monde des deux axes de la projection (sol : x, z ; mur : le long, vertical)
 ${decl}
 // anti-répétition : deux relevés (le 2e tourné de ~37° et décalé), mêlés
 // selon une tache très basse fréquence lue dans l'image elle-même (biais de mip)
@@ -146,26 +166,38 @@ vec3 matNormal(sampler2D n, sampler2D c, vec3 m, vec2 uv) {
   return mix(a, b, matMixW(c, m, uv));
 }
 float matFade() { return 1.0 - smoothstep(${f(far * 0.45)}, ${f(far)}, vMatD); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace(wall ? '#include <alphamap_fragment>' : '#include <color_fragment>', `${wall ? '' : '#include <color_fragment>'}
 {
+  ${wall ? `vec2 mh = vMatN.xz; float ml = length(mh);
+  if (ml > 0.7 * length(vMatN)) { // face verticale : le long du mur × hauteur
+    matTw = vec3(-mh.y, 0.0, mh.x) / ml; matTb = vec3(0.0, 1.0, 0.0);
+    matUV = vec2(dot(vMatP, matTw), vMatP.y);
+  } else { // dessus / dessous (corniche, appui, chaperon) : comme un sol
+    matTw = vec3(1.0, 0.0, 0.0); matTb = vec3(0.0, 0.0, 1.0);
+    matUV = vMatP.xz;
+  }` : `matTw = vec3(1.0, 0.0, 0.0); matTb = vec3(0.0, 0.0, 1.0);
+  matUV = vMatP.xz;`}
+  matMask = clamp(${mask}, 0.0, 1.0);
   #ifdef USE_COLOR
     float MAT_GREEN = smoothstep(0.01, 0.06, vColor.g - max(vColor.r, vColor.b));
   #else
     float MAT_GREEN = 0.0;
   #endif
   ${weights}
+  if (matFade() * matMask <= 0.0) { ${L.map((_, i) => `matW${i} = 0.0;`).join(' ')} } // loin : aucune lecture
   vec3 mmod = vec3(0.0);
 ${colorTerms}
-  diffuseColor.rgb *= mix(vec3(1.0), mmod, matFade());
-}`)
+  diffuseColor.rgb *= mix(vec3(1.0), mmod, matFade() * matMask);
+}
+${wall ? '#include <alphamap_fragment>' : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   // relief des granulats : plan du sol (x, z du monde) ramené dans la vue
   vec2 mslope = vec2(0.0);
 ${normTerms}
-  vec3 mT = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-  vec3 mB = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
-  normal = normalize(normal + (mslope.x * mT + mslope.y * mB) * matFade());
+  vec3 mT = normalize((viewMatrix * vec4(matTw, 0.0)).xyz);
+  vec3 mB = normalize((viewMatrix * vec4(matTb, 0.0)).xyz);
+  normal = normalize(normal + (mslope.x * mT + mslope.y * mB) * matFade() * matMask);
 }`);
   };
   mat.userData.shaderPatch = patch;
