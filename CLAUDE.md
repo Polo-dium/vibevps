@@ -120,6 +120,24 @@ npm start          # serveur de prod (sert client/dist)
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).
   `banc-photos.mjs --query=nomatieres` pour le A/B.
+  HERBE DE PRÈS (14/12/2026) : `world/grass.js` `buildGrass` (main.js, juste
+  AVANT tileBigMeshes : il relève en coordonnées monde les triangles des
+  pelouses-maillages `pelouse-bellecour` / `places-pelouses`, et ceux des
+  allées posées par-dessus, `allee-bellecour`, à exclure) — touffes de 6
+  brins en TRIANGLES pleins (pas d'alphaTest : aucun surcoût de
+  remplissage), double face mais normale NON retournée (`normal = vNormal`,
+  sinon brins noirs), normales mi-ciel mi-face (fondues dans le gazon), pied
+  sombre / pointe paille. UN InstancedMesh autour de la caméra (Élevé 22 m,
+  pas 0,30 m ; Moyen 14 m, pas 0,36 ; rien en Bas ; `?noherbe`), replacé
+  tous les 2,5 m ; décision, matrice et teinte calculées UNE fois par case
+  (cache) puis recopiées : un pas coûte ~2 ms (10 ms sans cache, Élevé).
+  Parcs : carte de greens.js (`ctx.greenLand`, pelouse pure), hors allées
+  (`ctx.greenPaths`), rues (`ctx.greenOnRoad`), tram, eau, colliders de plus
+  de 25 cm ; hauteur = maillage exact (`ctx.greenHeight`), teinte
+  `ctx.greenLawnHex`. Bord du champ : les brins rapetissent (vertex shader),
+  vent en rafales sur la pointe. Masquée à plus de 12 m du sol, dans l'arène
+  et les poches. Banc : `banc-photos.mjs` relève `herbe` (touffes, ms d'un
+  pas) dans stats.json, lieux `prairie` et `herbecarnot`.
   - `src/world/` — ville procédurale (`city.js`), vrai Lyon OSM optionnel
     (`cityReal.js`, activé si `client/public/lyon-osm.json` existe, généré par
     `tools/fetch-osm.mjs`), ciel (`sky.js`), PNJ (`npcs.js`).

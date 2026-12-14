@@ -83,6 +83,8 @@ import { setAtmosphere } from './render/atmosphere.js';
 import { enhanceScene } from './render/enhance.js';
 import { detail } from './render/detail.js';
 import { startMatieres } from './render/matieres.js';
+import { buildGrass } from './world/grass.js';
+const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
 import { createReport } from './ui/report.js';
@@ -1654,6 +1656,21 @@ async function boot() {
   // Maillages fusionnés à l'échelle de la ville (pavés, trottoirs, murs des
   // jardins, sol…) redistribués en tuiles : seuls ceux du champ de vision
   // partent au GPU — voir render/tiles.js
+  // Herbe de près (world/grass.js) : relève les pelouses-maillages AVANT le
+  // découpage en tuiles
+  {
+    const lawnMeshes = [], skipMeshes = [];
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.name === 'pelouse-bellecour' || o.name === 'places-pelouses') lawnMeshes.push(o);
+      else if (o.name === 'allee-bellecour') skipMeshes.push(o);
+    });
+    const grass = buildGrass(ctx, scene, { detail: quality.level, lawnMeshes, skipMeshes });
+    if (grass) {
+      ctx.updatables.push(() => grass.update(camera.getWorldPosition(_grassPos)));
+      if (window.__game) window.__game.grass = grass;
+    }
+  }
   {
     const r = new URLSearchParams(location.search).has('notiles') ? { split: 0 } // (comparaison de perf)
       : tileBigMeshes(scene, { lists: [ctx.taggables, ctx.shootables] });

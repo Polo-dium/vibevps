@@ -242,6 +242,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
       const { compterVitrage } = await import('./vitrage-parc.mjs');
       r.current.vitrage = await page.evaluate(compterVitrage);
     }
+    // herbe de près (world/grass.js) : touffes posées et durée du replacement
+    r.current.herbe = await page.evaluate(() => { const g = window.__game.grass; if (!g) return null; const c = window.__game.camera.position; g.rebuild(c.x, c.z); const froid = g.ms; g.rebuild(c.x + 2.5, c.z); const chaud = g.ms; g.rebuild(c.x, c.z); return { touffes: g.count, froid: +froid.toFixed(2), pas: +chaud.toFixed(2) }; }).catch(() => null);
     const file = path.join(OUT, `${nom}-${heure}.jpg`);
     if (mesurer) {
       const { mesurerReflets } = await import('./mesure-reflets.mjs');

@@ -94,6 +94,7 @@ function patchTerrain(ctx, tex, bound) {
   const season = currentSeason();
   // teintes de la saison (pelouses et sous-bois)
   const lawnHex = { hiver: 0x5d7646, automne: 0x62783f, printemps: 0x5a8a42, ete: 0x5a8240 }[season];
+  ctx.greenLawnHex = lawnHex;
   const woodHex = season === 'hiver' ? 0x4a4434 : season === 'automne' ? 0x56492f : 0x35492b;
   const U = {
     uLand: { value: tex },
@@ -323,6 +324,11 @@ export function buildGreens(ctx, data, { onRoad } = {}) {
   const bound = ctx.worldBound;
   const tex = paintLandcover(ctx, greens, bound);
   patchTerrain(ctx, tex, bound);
+  // pour l'herbe de près (world/grass.js) : carte, allées, rues, sol exact
+  ctx.greenLand = { cv: tex.image, N: tex.image.width, bound };
+  ctx.greenPaths = paths;
+  ctx.greenOnRoad = onRoad;
+  ctx.greenHeight = meshHeightFn(ctx);
   ctx.__greensRoadTest = onRoad;
   const allees = buildPaths(ctx, paths);
   const arbres = planTrees(ctx, data, greens, paths);
