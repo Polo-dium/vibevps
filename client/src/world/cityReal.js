@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
-import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, planeBarkTexture } from './trees.js';
+import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import {
@@ -3639,7 +3639,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // écorce de platane tachetée (trees.js) plutôt qu'un brun uni
   // relief d'une écorce photographiée (Poly Haven CC0) sous les plaques peintes du platane
   const trunkMat = swapMap(new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), 'ecorce', { normalOnly: true, normalScale: 1.4 });
-  const trunkGeo = treeTrunkGeometry(); // tronc + charpentières (world/trees.js)
+  // tronc + charpentières (world/trees.js) ; l'hiver, tronc seul : la couronne nue porte les siennes
+  const trunkGeo = currentSeason() === 'hiver' ? bareTrunkGeometry() : treeTrunkGeometry();
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
 
   // HIVER (décembre → février) : platanes DÉPOUILLÉS, comme sur les quais en
@@ -3739,7 +3740,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
     m.makeScale(s, s * 0.95, s);
     m.setPosition(x, ty + 3.6 * s, z);
     foliage.setMatrixAt(jd, m);
-    m.makeScale(s, s, s);
+    // imposteur d'hiver élargi à la couronne nue (ovoïde de 4,4 × 6,5 m)
+    if (bare) m.makeScale(s * 1.4, s * 1.17, s * 1.4); else m.makeScale(s, s, s);
     m.setPosition(x, ty, z);
     billboards.setMatrixAt(jd, m);
     farBare.setMatrixAt(jd, m);
@@ -3748,8 +3750,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
     foliage.setColorAt(jd, col);
     // un ton sous le houppier 3D : celui-ci a une occlusion cuite
     // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair)
-    billboards.setColorAt(jd, bare ? col.clone().setRGB(0.25, 0.21, 0.2) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
-    farBare.setColorAt(jd, bare ? col.clone().setRGB(0.25, 0.21, 0.2) : col.clone().multiplyScalar(0.5));
+    billboards.setColorAt(jd, bare ? col.clone().setRGB(0.32, 0.28, 0.27) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
+    farBare.setColorAt(jd, bare ? col.clone().setRGB(0.32, 0.28, 0.27) : col.clone().multiplyScalar(0.5));
     jd++;
   });
   ctx.scene.add(trunks, foliage, billboards, farBare);
@@ -3787,16 +3789,21 @@ function makeBareBillboardTexture() {
       branch(x2, y2, a - 0.35 - rnd() * 0.3, len * 0.72, w * 0.62, depth - 1);
     }
   };
-  branch(S / 2, S, Math.PI / 2, S * 0.36, 4.5, 4);
-  // ramure fine : vu de loin, un bois nu se lit comme une masse brune
-  // (avant : quelques traits, la colline paraissait chauve)
-  g.globalAlpha = 0.9;
-  branch(S / 2, S * 0.62, Math.PI / 2 + 0.5, S * 0.2, 2, 5);
-  branch(S / 2, S * 0.62, Math.PI / 2 - 0.5, S * 0.2, 2, 5);
-  branch(S / 2, S * 0.5, Math.PI / 2, S * 0.18, 1.6, 5);
-  g.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // tronc, charpentières, puis la RAMURE en ovoïde (14/12/2026) : même
+  // gabarit que la couronne nue 3D (trees.js) — de loin un platane d'hiver
+  // est un voile brun arrondi jusqu'en haut, pas un balai
+  branch(S / 2, S, Math.PI / 2, S * 0.36, 4, 0);
+  const cy = S * 0.36, rx = S * 0.47, ry = S * 0.34;
+  const inOvo = (x, y) => ((x - S / 2) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  const twig = (x, y, a, len, w, depth) => {
+    const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
+    if (!inOvo(x2, y2)) return;
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+    if (depth > 0) for (const sp of [-0.45, 0, 0.45]) if (sp !== 0 || depth % 2) twig(x2, y2, a + sp + (rnd() - 0.5) * 0.3, len * 0.74, Math.max(0.8, w * 0.7), depth - 1);
+  };
+  for (let k = 0; k < 6; k++) twig(S / 2, S * 0.64, Math.PI / 2 + (k - 2.5) * 0.36, S * 0.13, 2, 6);
+  const tex = coverageMips(c, { minW: 8 });
   return tex;
 }
 

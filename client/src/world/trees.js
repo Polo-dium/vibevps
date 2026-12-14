@@ -198,6 +198,22 @@ export function treeTrunkGeometry() {
   return trunkGeo;
 }
 
+// Tronc d'hiver : sans les amorces de charpentières du tronc d'été (sans
+// feuillage, elles sortaient en moignons coupés net) — la couronne nue
+// (bareCrownGeometry) porte ses propres charpentières.
+let bareTrunkGeo = null;
+export function bareTrunkGeometry() {
+  if (bareTrunkGeo) return bareTrunkGeo;
+  const trunk = new THREE.CylinderGeometry(0.19, 0.32, 2.3, 8);
+  trunk.translate(0, 0.15, 0);
+  // collet évasé en douceur (pas un socle de colonne)
+  const flare = new THREE.CylinderGeometry(0.32, 0.44, 0.4, 8, 1, true);
+  flare.translate(0, -1.0, 0);
+  bareTrunkGeo = mergeGeometries([trunk, flare].map((g) => g.toNonIndexed()));
+  bareTrunkGeo.computeVertexNormals();
+  return bareTrunkGeo;
+}
+
 // Plantation instanciée : spots = [[x, z, échelle, sol]...]. Même gabarit
 // que l'arbre de la vraie ville (tronc centré à 1,2·s, houppier à 3,6·s).
 export function plantTrees(ctx, spots, { leaf = 0x4f7d3a, seed = 7 } = {}) {
@@ -258,7 +274,7 @@ export function bareCrownGeometry() {
     // bois plein : toutes les coordonnées de texture dans la moitié OPAQUE
     // de l'atlas des rameaux (bareCrownMaterial)
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.12, 0.5);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 / 6, 0.5);
     g.translate(0, L / 2, 0);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
     g.translate(a.x, a.y, a.z);
@@ -268,100 +284,243 @@ export function bareCrownGeometry() {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   // taches de l'écorce : chaque charpentière tire sa nuance
   const bark = () => cA.clone().lerp(cB, rnd() * 0.8);
-  const base = new THREE.Vector3(0, -1.25, 0), fork = new THREE.Vector3(0, -0.45, 0);
-  limb(base, fork, 0.17, 0.15, 6, cB, cA);
-  // dôme des pointes : ellipsoïde de 2,3 m de rayon, 2 m de haut au-dessus du centre
-  const dome = (x, z) => 0.2 + 1.9 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / (2.4 * 2.4)));
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + rnd() * 0.6;
-    const out = 0.7 + rnd() * 0.35, rise = 0.8 + rnd() * 0.4;
-    const t1 = new THREE.Vector3(Math.cos(a) * out, fork.y + rise, Math.sin(a) * out);
+  const twigs = []; // [départ, bout, largeur, hauteur, croisée] des cartes de rameaux
+  const tips = []; // pointes du dôme : cartes de menu bois
+  // Charpentières à DEUX étages (v3) : deux basses qui partent du fût et
+  // s'ouvrent presque à plat, quatre hautes depuis la fourche — la couronne
+  // est un ovoïde plein jusqu'en bas (avant : un V depuis un seul point, une
+  // ombrelle d'acacia vue de la pelouse).
+  const base = new THREE.Vector3(0, -1.25, 0), low = new THREE.Vector3(0, -0.75, 0), fork = new THREE.Vector3(0, -0.2, 0);
+  limb(base, low, 0.17, 0.16, 6, cB, cA);
+  limb(low, fork, 0.16, 0.14, 6, cA, cA);
+  // les pointes se posent sur un ovoïde (centre 0,6 m au-dessus du centre
+  // d'instance, 2,2 m de rayon à plat, 2,3 m en hauteur)
+  const C = new THREE.Vector3(0, 0.6, 0), RX = 2.2, RY = 2.3;
+  const onShell = (p, k) => {
+    const v = p.clone().sub(C);
+    const e = Math.hypot(Math.hypot(v.x, v.z) / RX, v.y / RY);
+    return C.clone().addScaledVector(v, k / Math.max(e, 1e-3));
+  };
+  const arms = [];
+  for (let k = 0; k < 2; k++) arms.push({ from: low, a: k * Math.PI + 0.7 + rnd() * 0.5, out: 1.0 + rnd() * 0.3, rise: 0.45 + rnd() * 0.25, nb: 2, r0: 0.085 });
+  for (let k = 0; k < 4; k++) arms.push({ from: fork, a: (k / 4) * Math.PI * 2 + 0.2 + rnd() * 0.5, out: 0.6 + rnd() * 0.35, rise: 1.05 + rnd() * 0.45, nb: 3, r0: 0.1 });
+  for (const A of arms) {
+    const t1 = new THREE.Vector3(A.from.x + Math.cos(A.a) * A.out, A.from.y + A.rise, A.from.z + Math.sin(A.a) * A.out);
     const c1 = bark();
-    limb(fork, t1, 0.1, 0.065, 5, cA, c1);
-    for (let j = 0; j < 3; j++) {
-      const b = a + (j - 1) * 0.55 + (rnd() - 0.5) * 0.3;
+    limb(A.from, t1, A.r0, A.r0 * 0.65, 5, cA, c1);
+    twigs.push([A.from, t1, 2.4, 2.4, true]);
+    for (let j = 0; j < A.nb; j++) {
+      const b = A.a + (j - (A.nb - 1) / 2) * 0.6 + (rnd() - 0.5) * 0.3;
       const reach = 0.65 + rnd() * 0.45;
-      const t2 = new THREE.Vector3(t1.x + Math.cos(b) * reach, t1.y + 0.55 + rnd() * 0.5, t1.z + Math.sin(b) * reach);
+      const lift = A.nb === 2 ? 0.35 + rnd() * 0.35 : 0.75 + rnd() * 0.55;
+      let t2 = new THREE.Vector3(t1.x + Math.cos(b) * reach, t1.y + lift, t1.z + Math.sin(b) * reach);
+      // la branche reste DANS la couronne
+      const sh = onShell(t2, 1);
+      if (t2.distanceTo(C) > sh.distanceTo(C) * 0.8) t2 = onShell(t2, 0.8);
       limb(t1, t2, 0.05, 0.028, 4, c1, cB);
+      twigs.push([t1, t2, 2.0, 2.2, false]);
       const nt = 3 + (rnd() < 0.5 ? 1 : 0);
       for (let m = 0; m < nt; m++) {
-        const e = b + (m - (nt - 1) / 2) * 0.48 + (rnd() - 0.5) * 0.4;
-        const tx = t2.x + Math.cos(e) * (0.45 + rnd() * 0.4);
-        const tz = t2.z + Math.sin(e) * (0.45 + rnd() * 0.4);
-        // pointe ramenée sur le dôme : couronne arrondie, pas en balai
-        const ty = Math.max(t2.y + 0.25, dome(tx, tz) - rnd() * 0.25);
-        limb(t2, new THREE.Vector3(tx, ty, tz), 0.022, 0.008, 3, cB, cT);
+        const e = b + (m - (nt - 1) / 2) * 0.5 + (rnd() - 0.5) * 0.4;
+        const guess = new THREE.Vector3(t2.x + Math.cos(e) * 0.8, t2.y + 0.4 + rnd() * 0.5, t2.z + Math.sin(e) * 0.8);
+        // pointe ramenée sur l'ovoïde : couronne arrondie, pas en balai
+        const tip = onShell(guess, 0.93 + rnd() * 0.07);
+        limb(t2, tip, 0.022, 0.008, 3, cB, cT);
+        tips.push(tip);
       }
     }
   }
-  // RAMURE FINE (14/12/2026) : un platane d'hiver se lit comme un VOILE de
-  // rameaux (des milliers de brindilles), pas comme quelques bâtons. Six
-  // panneaux verticaux en étoile + deux inclinés, texturés par l'atlas des
-  // rameaux (moitié droite, alphaTest), posés dans le dôme des pointes ;
-  // couleur de sommets brun-gris, plus claire en haut (le ciel passe).
-  const twigC0 = new THREE.Color(0x7d6f60), twigC1 = new THREE.Color(0xa89c8c);
-  const panel = (w, h, yaw, tilt, y0) => {
-    const p = new THREE.PlaneGeometry(w, h, 1, 1);
-    const uv = p.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + uv.getX(i) * 0.5);
-    const pos = p.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      c.copy(twigC0).lerp(twigC1, pos.getY(i) / h + 0.5);
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  // RAMURE FINE (14/12/2026, v2 — « la moitié des feuilles et rien en
+  // haut », Polo) : un platane d'hiver est une COQUILLE de menu bois au bout
+  // des branches. Deux sortes de cartes : des bouquets dressés le long des
+  // charpentières et des branches (ils montent du cœur vers le dôme) et un
+  // fouillis de rameaux à CHAQUE POINTE du dôme, à plat sur sa surface — la
+  // couronne se ferme jusqu'en haut, l'intérieur reste ajouré. Cartes
+  // doublées dos à dos (même normale, vers le ciel et l'extérieur) : le
+  // matériau est en FrontSide, un dos de carte ne sort plus noir. Atlas en
+  // trois bandes (bois plein | bouquet | fouillis) séparées par des
+  // gouttières : aucune bavure d'une bande sur l'autre, même en mip grossier
+  // (avant, une colonne opaque montait au bord de chaque panneau).
+  const twigC0 = new THREE.Color(0x544a47), twigC1 = new THREE.Color(0x786d6a);
+  const GUT = 1 / 3 / 8;
+  const BAND = { bouquet: [1 / 3 + GUT, 2 / 3 - GUT], fouillis: [2 / 3 + GUT, 1 - GUT] };
+  const card = (base, dir, w, h, roll, band, nrm) => {
+    const d = dir.clone().normalize();
+    // axe de largeur : horizontal perpendiculaire à la carte, tourné de `roll`
+    const side = new THREE.Vector3(-d.z, 0, d.x);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    side.normalize().applyAxisAngle(d, roll);
+    let n = nrm;
+    if (!n) {
+      const radial = new THREE.Vector3(base.x + d.x * h * 0.5, 0, base.z + d.z * h * 0.5);
+      n = radial.lengthSq() > 1e-4 ? radial.normalize().multiplyScalar(0.75) : radial.set(0, 0, 0);
+      n.y = 0.6; n.normalize();
     }
-    p.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    p.rotateX(tilt);
-    p.rotateY(yaw);
-    p.translate(0, y0 + h / 2, 0);
-    parts.push(p);
+    const [U0, U1] = BAND[band];
+    const pos = [], nor = [], uvs = [], col = [], c = new THREE.Color();
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const p = base.clone().addScaledVector(side, (u - 0.5) * w).addScaledVector(d, v * h);
+      pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z);
+      uvs.push(U0 + u * (U1 - U0), 0.01 + v * 0.98);
+      c.copy(twigC0).lerp(twigC1, band === 'bouquet' ? v : 0.35 + 0.65 * Math.min(1, (p.y + 0.5) / 2.8));
+      col.push(c.r, c.g, c.b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]); // recto + verso
+    parts.push(g);
   };
-  for (let k = 0; k < 6; k++) panel(5.0, 2.9, (k / 6) * Math.PI + 0.13, (k % 2 ? 1 : -1) * 0.12, -0.75);
+  for (const [from, to, w, h, crossed] of twigs) {
+    const d = new THREE.Vector3().subVectors(to, from).normalize();
+    d.y += 0.35; d.normalize(); // les rameaux montent plus que la branche
+    // la carte part du DÉBUT de la branche : le voile couvre toute sa longueur
+    const base = from.clone().lerp(to, 0.35);
+    const roll = rnd() * Math.PI;
+    card(base, d, w, h, roll, 'bouquet');
+    if (crossed) card(base, d, w * 0.9, h * 0.95, roll + Math.PI / 2, 'bouquet');
+  }
+  // fouillis des pointes : carte centrée sur la pointe, à peu près tangente
+  // au dôme (son « haut » suit la pente du dôme), un peu de travers
+  const ctr = new THREE.Vector3(0, 0.6, 0);
+  for (const tip of tips) {
+    const out = tip.clone().sub(ctr).normalize();
+    const d = up.clone().addScaledVector(out, -out.y);
+    if (d.lengthSq() < 0.02) d.set(1, 0, 0);
+    d.normalize().addScaledVector(out, (rnd() - 0.3) * 0.7).normalize();
+    const sz = 1.35 + rnd() * 0.45;
+    const n = out.clone().multiplyScalar(0.7); n.y += 0.55; n.normalize();
+    card(tip.clone().addScaledVector(d, -sz * 0.5), d, sz, sz, (rnd() - 0.5) * 0.8, 'fouillis', n);
+  }
+  // les cylindres ouverts et les cartes portent leurs propres normales
+  for (const p of parts) if (p.index === null) p.setIndex([...Array(p.attributes.position.count).keys()]);
   const g = mergeGeometries(parts);
-  g.computeVertexNormals();
   return (bareGeo = g);
 }
 
-// Matériau partagé des platanes d'hiver : atlas 512 × 256 — moitié gauche
-// opaque (gros bois, teinté par les couleurs de sommets), moitié droite =
-// brindilles ramifiées sur fond transparent (le voile de la couronne).
+// Mipmaps TRAMÉES pour une texture en alphaTest : chaque niveau est la
+// moyenne exacte de l'alpha du niveau 0 (continue, jamais seuillée en
+// cascade), puis tramée en tout-ou-rien (bruit fixe) — un pixel passe le
+// seuil avec la probabilité de la densité de rameaux. De loin, un bouquet
+// clairsemé devient un voile piqué, un bouquet dense un voile plus serré ;
+// sans ça, les rameaux fins s'évaporaient (moyenne sous le seuil) ou, à
+// couverture « conservée », se figeaient en pâtés à bord net (les ombrelles
+// de la Tête d'Or). `zones` : bandes [x0, x1[ en fraction de largeur,
+// réduites SÉPARÉMENT ; la chaîne s'arrête à `minW` pixels par zone.
+export function coverageMips(cv, { zones = [[0, 1]], minW = 16 } = {}) {
+  const W = cv.width, H = cv.height;
+  const src = cv.getContext('2d').getImageData(0, 0, W, H);
+  const d0 = src.data;
+  for (let i = 0; i < d0.length; i += 4) { d0[i] = d0[i + 1] = d0[i + 2] = 255; } // couleur portée par les sommets
+  const levels = [src];
+  let al = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) al[i] = d0[i * 4 + 3] / 255;
+  let w = W, h = H, seed = 9157;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  while (w > 1 && h > 1) {
+    const nw = w >> 1, nh = h >> 1;
+    if (zones.some(([a, b]) => (b - a) * nw < minW)) break;
+    const na = new Float32Array(nw * nh);
+    // moyenne 2 × 2, sans mélanger deux zones (colonnes paires/impaires du même côté)
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      const i0 = 2 * y * w + 2 * x;
+      na[y * nw + x] = (al[i0] + al[i0 + 1] + al[i0 + w] + al[i0 + w + 1]) / 4;
+    }
+    const out = new ImageData(nw, nh), od = out.data;
+    for (let i = 0; i < nw * nh; i++) {
+      od[i * 4] = od[i * 4 + 1] = od[i * 4 + 2] = 255;
+      // trame : alpha 1 avec la probabilité de la densité (un peu renforcée :
+      // le filtrage bilinéaire autour du seuil en reperd une part)
+      od[i * 4 + 3] = rnd() < Math.min(1, na[i] * 1.15) ? 255 : 0;
+    }
+    levels.push(out);
+    al = na; w = nw; h = nh;
+  }
+  const tex = new THREE.Texture(src);
+  tex.mipmaps = levels;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Matériau partagé des platanes d'hiver : atlas 768 × 256 en trois bandes
+// — bois plein (opaque, teinté par les couleurs de sommets) | bouquet de
+// rameaux qui part du bas de la carte et s'ouvre en dôme | fouillis de
+// rameaux sans direction (cartes des pointes) — et quelques boules de
+// platane (les fruits restent tout l'hiver).
 let bareMat = null;
 export function bareCrownMaterial() {
   if (bareMat) return bareMat;
-  const W = 512, H = 256;
+  const B = 256, W = 3 * B, H = 256;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   g.fillStyle = '#fff';
-  g.fillRect(0, 0, W / 2, H);
+  g.fillRect(0, 0, B, H);
   g.strokeStyle = '#fff';
   g.lineCap = 'round';
   let seed = 2611;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const x0 = W / 2;
-  const branch = (x, y, a, len, w, depth) => {
-    const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
-    // la ramure reste dans sa moitié d'atlas (pas de bavure sur le bois plein)
-    if (x2 < x0 + 2 || x2 > W - 2 || y2 < 2) return;
-    // silhouette en DÔME : rien hors de la demi-ellipse du houppier
-    const ex = (x2 - (x0 + W / 4)) / (W / 4 - 4), ey = (H - y2) / (H - 6);
-    if (ex * ex + ey * ey > 1) return;
-    g.lineWidth = Math.max(1.3, w);
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + x2) / 2 + (rnd() - 0.5) * len * 0.3, (y + y2) / 2, x2, y2); g.stroke();
-    if (depth <= 0) return;
-    const n = depth > 3 ? 2 : 2 + (rnd() < 0.5 ? 1 : 0);
-    for (let i = 0; i < n; i++) branch(x2, y2, a + (i - (n - 1) / 2) * (0.45 + rnd() * 0.25), len * (0.68 + rnd() * 0.12), w * 0.7, depth - 1);
+  const gut = B / 8;
+  const balls = [];
+  const stroke = (x, y, x2, y2, len, w) => {
+    g.lineWidth = Math.max(1.1, w);
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + x2) / 2 + (rnd() - 0.5) * len * 0.25, (y + y2) / 2 + (rnd() - 0.5) * len * 0.15, x2, y2); g.stroke();
   };
-  // plusieurs départs en éventail depuis le bas du panneau (les branches
-  // du modèle 3D portent le gros du dessin, le panneau ajoute le menu bois)
-  for (let k = 0; k < 9; k++) {
-    const x = x0 + 30 + (k / 8) * (W / 2 - 60) + (rnd() - 0.5) * 16;
-    const a = Math.PI / 2 + (x - (x0 + W / 4)) / (W / 4) * -0.55 + (rnd() - 0.5) * 0.3;
-    branch(x, H - 4 - rnd() * 40, a, 34 + rnd() * 16, 2.4, 6);
+  // bande 2 : bouquet dans une demi-ellipse posée sur le bas de la carte
+  {
+    const xa = B + gut, xb = 2 * B - gut, cx = (xa + xb) / 2, rx = (xb - xa) / 2 - 2;
+    const inside = (x, y) => { const ex = (x - cx) / rx, ey = (H - 2 - y) / (H - 8); return ey >= 0 && ex * ex + ey * ey <= 1; };
+    const branch = (x, y, a, len, w, depth) => {
+      const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
+      if (!inside(x2, y2)) { if (rnd() < 0.05) balls.push([x, y]); return; }
+      stroke(x, y, x2, y2, len, w);
+      if (depth <= 0) { if (rnd() < 0.05) balls.push([x2, y2]); return; }
+      const n = depth > 4 ? 2 : 2 + (rnd() < 0.3 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const sp = (i - (n - 1) / 2) * (0.42 + rnd() * 0.22);
+        branch(x2, y2, a + sp + (rnd() - 0.5) * 0.12, len * (0.72 + rnd() * 0.1), w * 0.72, depth - 1);
+      }
+    };
+    for (let k = 0; k < 3; k++) {
+      const a = Math.PI / 2 + (k - 1) * 0.5 + (rnd() - 0.5) * 0.15;
+      branch(cx + (rnd() - 0.5) * 6, H - 3, a, 50 + rnd() * 10, 2.6, 7);
+    }
   }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // bande 3 : fouillis dans un disque — des brindilles qui partent de
+  // quelques rameaux traversants, dans tous les sens (vu de face, le bout
+  // d'une branche de platane est un buisson de petits rameaux)
+  {
+    const xa = 2 * B + gut, xb = 3 * B - gut, cx = (xa + xb) / 2, cy = H / 2, R = (xb - xa) / 2 - 2;
+    const inside = (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= R * R;
+    const sprig = (x, y, a, len, w, depth) => {
+      const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
+      if (!inside(x2, y2)) return;
+      stroke(x, y, x2, y2, len, w);
+      if (depth <= 0) { if (rnd() < 0.04) balls.push([x2, y2]); return; }
+      for (let i = 0; i < 2; i++) sprig(x2, y2, a + (i ? 1 : -1) * (0.35 + rnd() * 0.35), len * (0.7 + rnd() * 0.12), w * 0.7, depth - 1);
+    };
+    for (let k = 0; k < 7; k++) {
+      const a = rnd() * Math.PI * 2, r0 = R * (0.75 + rnd() * 0.2);
+      // départ près du bord, vers l'intérieur : le disque se remplit sans cœur plein
+      sprig(cx + Math.cos(a) * r0, cy - Math.sin(a) * r0, a + Math.PI + (rnd() - 0.5) * 0.9, 34 + rnd() * 10, 1.9, 5);
+    }
+  }
+  // boules de platane pendues à un fil
+  g.fillStyle = '#fff';
+  g.lineWidth = 1;
+  for (const [x, y] of balls) {
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 6); g.stroke();
+    g.beginPath(); g.arc(x, y + 8, 2.6, 0, Math.PI * 2); g.fill();
+  }
+  const tex = coverageMips(cv, { zones: [[0, 1 / 3], [1 / 3, 2 / 3], [2 / 3, 1]], minW: 16 });
   tex.anisotropy = 4;
-  bareMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
+  bareMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: tex, alphaTest: 0.5 });
   bareMat.userData.noSeason = true; // écorce et rameaux : rien à recolorer
   return bareMat;
 }

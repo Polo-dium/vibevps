@@ -1563,12 +1563,23 @@ npm start          # serveur de prod (sert client/dist)
     pilastre < 1,8 m toujours aveugles.
   - VISUEL DU 14/12/2026 (banc photo, palier Moyen) : CIEL DE JOUR moins
     saturé (`ENV_DAY` top 0x5a84bc / mid 0xa6c1e0, main.js — le bleu roi
-    faisait dessin animé). PLATANES D'HIVER : `bareCrownGeometry` (trees.js)
-    a des rameaux plus fins et plus nombreux + 6 panneaux verticaux de
-    BRINDILLES (atlas `bareCrownMaterial` : moitié gauche opaque pour le bois,
-    moitié droite = ramure en dôme, alphaTest, double face), partagé par la
-    ville et le bas-port — le houppier nu se lit comme un voile, plus comme
-    quelques bâtons. PLACE SAINT-JEAN : son rectangle recalé (`placeOverrides`)
+    faisait dessin animé). PLATANES D'HIVER (v3, 14/12/2026 — retour de Polo :
+    « la moitié des feuilles et rien en haut ») : `bareCrownGeometry`
+    (trees.js) = charpentières sur DEUX étages (2 basses presque à plat, 4
+    depuis la fourche), pointes posées sur un OVOÏDE (centre +0,6, rayons 2,2
+    / 2,3) ; menu bois en cartes : bouquets dressés le long des branches +
+    un fouillis à chaque pointe, tangent à l'ovoïde. Cartes doublées dos à
+    dos, matériau FrontSide (un dos de carte ne sort plus noir). Atlas
+    768 × 256 en trois bandes à gouttières (bois plein | bouquet | fouillis)
+    : plus de colonne opaque au bord des cartes. MIPMAPS TRAMÉES
+    (`coverageMips`, exportée) : chaque niveau = moyenne EXACTE de l'alpha
+    du niveau 0, puis tout-ou-rien au hasard selon la densité — de loin la
+    ramure devient un voile piqué ; une mip ordinaire la faisait s'évaporer,
+    une couverture « conservée » la figeait en pâtés (ombrelles d'acacia).
+    Tronc d'hiver `bareTrunkGeometry` (sans les amorces de charpentières du
+    tronc d'été, qui sortaient en moignons). Imposteur d'hiver redessiné au
+    même gabarit (instance ×1,4 / ×1,17). Banc : page vide du serveur Vite
+    (allée de 25 platanes, vues loin / près / dessous). PLACE SAINT-JEAN : son rectangle recalé (`placeOverrides`)
     passe AU-DESSUS des rues pavées qui la traversent (+8,5 cm, polygonOffset
     −4, pierre beige 0xd2c8b8) avec une bordure de granit de 50 cm
     (`places-recalees`, `places-bordures`) — il n'apparaissait qu'entre les
