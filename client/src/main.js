@@ -1725,6 +1725,7 @@ async function boot() {
       navigator.vibrate?.(35);
     },
     onEnd: (kills) => submitScore('invasion', kills),
+    onBoss: () => weapon.give('bazooka'), // le Grand Gnafron lâche son bazooka
   });
 
   // Lieux en haute fidélité : la zone du Roi de la colline sert de porte

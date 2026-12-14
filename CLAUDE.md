@@ -542,8 +542,14 @@ npm start          # serveur de prod (sert client/dist)
     le joueur change de case ou toutes les 0,8 s ; chaque zombie descend la
     pente (diagonales sans couper les coins), droit sur le joueur à moins de
     6 m, sondes de glissement le long des murs. Sans progrès depuis 8 s :
-    recyclé ailleurs. Banc : `globalThis.__invasion = true` force la nuit
-    d'invasion, `__invasionT = 230` saute à la vague 4.
+    recyclé ailleurs. LE GRAND GNAFRON (une fois par nuit, dès la 4e vague,
+    case à part `boss`) : ×2,1, 1 100 PV (+150 par vague au-delà de la 4e),
+    morsure 24, liseré orange, barre `#inv-boss` ; encaisse le pare-chocs
+    (dégâts selon la vitesse, voiture repoussée, pas de vol plané) ; largué
+    vivant, il ressort ; abattu → `onBoss` (main.js : `weapon.give('bazooka')`).
+    Banc : `globalThis.__invasion = true` force la nuit d'invasion,
+    `__invasionT = 230` saute à la vague 4 (une nuit dure ~5 min 50 : vagues
+    1 à 5).
   - `src/world/missions.js` : PNJ causeurs de plein air (`createTalkers` :
     Lucie la guide à Fourvière, Guignol au castelet, Marcel à la ficelle,
     Kévin supporter de l'OL à Bellecour — posés à la 1re frame près de leur

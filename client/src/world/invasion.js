@@ -33,12 +33,15 @@ const KINDS = {
   marcheur: { hp: 30, speed: 2.5, dmg: 8, every: 1.3, scale: [1, 1, 1] },
   coureur: { hp: 22, speed: 4.6, dmg: 6, every: 0.9, scale: [0.95, 1, 0.95] },
   bouchon: { hp: 160, speed: 1.9, dmg: 16, every: 1.6, scale: [1.45, 1.18, 1.45] },
+  // LE GRAND GNAFRON : une fois par nuit, à la 4e vague
+  boss: { hp: 1100, speed: 2.1, dmg: 24, every: 1.7, scale: [2.1, 2.1, 2.1] },
 };
 
-export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDamage, audio, gore }) {
+export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss, getDamage, audio, gore }) {
   const zombies = []; // vivants et tombés (ceux qui sont dans la rue)
   ctx.invasionZombies = zombies; // (bancs d'essai)
-  let active = false, kills = 0, wave = 0, activeT = 0, spawnCooldown = 0, bouchonSeen = false;
+  let active = false, kills = 0, wave = 0, activeT = 0, spawnCooldown = 0, bouchonSeen = false, bossDone = false;
+  let boss = null; // case à part : jamais prise par les spawns ordinaires
   const poolSize = POOL[detail.level] ?? 12;
   const slots = [];
   const bannerKills = () => setBanner(`🧟 Vague ${wave} · ${kills} gone${kills > 1 ? 's' : ''} zombie${kills > 1 ? 's' : ''} dégommé${kills > 1 ? 's' : ''} cette nuit`);
@@ -185,8 +188,8 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
   }
 
   // --- Réserve de corps -------------------------------------------------------
-  function makeSlot(i) {
-    const human = buildHuman({ shirt: SHIRTS[i % SHIRTS.length], skin: 0x9fb886, hair: 0x2c331f });
+  function makeSlot(i, name = ZNAMES[i % ZNAMES.length]) {
+    const human = buildHuman({ shirt: name.includes('Gnafron') ? 0x6b1f2a : SHIRTS[i % SHIRTS.length], skin: 0x9fb886, hair: 0x2c331f });
     const g = new THREE.Group();
     g.add(human.group);
     g.visible = false;
@@ -210,12 +213,13 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
     arm(zb);
     // avatar réaliste en peau de zombie (chargé en fond)
     if (avatarsEnabled()) {
-      buildAvatar(avatarFor(ZNAMES[i % ZNAMES.length])).then((av) => {
+      buildAvatar(avatarFor(name)).then((av) => {
         const shot = zb.active;
         if (shot) unshoot(zb);
         g.remove(zb.human.group);
         g.add(av.group);
         av.setZombie?.(true);
+        if (zb.kind === 'boss' || name.includes('Gnafron')) av.setRim?.(0xff7a2e, 0.9);
         zb.human = av;
         arm(zb);
         if (shot) shoot(zb);
@@ -235,6 +239,19 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
     }
   }
 
+  // barre de vie du Grand Gnafron
+  let barEl = null;
+  function bossBar(on) {
+    if (on && !barEl) {
+      barEl = document.createElement('div');
+      barEl.id = 'inv-boss';
+      barEl.innerHTML = '<b>👑 LE GRAND GNAFRON</b><div><i></i></div>';
+      document.body.appendChild(barEl);
+    }
+    if (barEl) barEl.style.display = on ? '' : 'none';
+  }
+  function bossFill(k) { if (barEl) barEl.querySelector('i').style.width = `${Math.max(0, k) * 100}%`; }
+
   function kindFor() {
     const r = Math.random();
     const bouchons = zombies.filter((z) => z.active && !z.dead && z.kind === 'bouchon').length;
@@ -242,12 +259,11 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
     if (wave >= 2 && r < 0.13 + Math.min(0.4, 0.1 * wave)) return 'coureur';
     return 'marcheur';
   }
-  function spawn() {
-    const zb = slots.find((s) => !s.active);
-    if (!zb) return;
+  function spawn(zb = slots.find((s) => !s.active), kind = null) {
+    if (!zb) return false;
     const at = pickSpot(ctx.playerPos());
-    if (!at) return;
-    const K = KINDS[zb.kind = kindFor()];
+    if (!at) return false;
+    const K = KINDS[zb.kind = kind ?? kindFor()];
     zb.hp = K.hp + (zb.kind === 'marcheur' ? 6 * (wave - 1) : zb.kind === 'bouchon' ? 25 * (wave - 3) : 0);
     zb.speed = K.speed * Math.min(1.35, 1 + 0.05 * (wave - 1)) * (0.9 + Math.random() * 0.2);
     zb.g.position.set(at[0], at[1], at[2]);
@@ -263,9 +279,20 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
       audio?.zombieGroan?.(0.8, 0, 2);
       if (!bouchonSeen) { bouchonSeen = true; notify?.('🍷 Un GROS BOUCHON sort de sa traboule — vise la tête !'); }
     }
+    if (zb.kind === 'boss') {
+      zb.hp = K.hp + 150 * Math.max(0, wave - 4);
+      zb.maxHp = zb.hp;
+      zb.human.setRim?.(0xff7a2e, 0.9);
+      audio?.zombieGroan?.(1.4, 0, 4);
+      audio?.thud?.(1);
+      notify?.('👑 LE GRAND GNAFRON sort de sa cave, une bouteille dans chaque main — c’est lui ou toi, gone !');
+      bossBar(true);
+    }
+    return true;
   }
   function despawn(zb) {
     if (!zb.active) return;
+    if (zb === boss) { bossBar(false); if (!zb.dead) bossDone = false; } // largué vivant : il ressortira
     zb.active = false;
     zb.g.visible = false;
     unshoot(zb);
@@ -277,6 +304,14 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
     kills++;
     audio?.hitmarker?.(head);
     if (zb.kind === 'bouchon') audio?.thud?.(1);
+    if (zb.kind === 'boss') {
+      bossDone = true;
+      bossBar(false);
+      audio?.thud?.(1);
+      audio?.reward?.();
+      notify?.('🏆 Le Grand Gnafron est au tapis ! Il lâche son bazooka — la nuit est à toi.');
+      onBoss?.();
+    }
     if (gore) gore.pool(zb.g.position.x, zb.g.position.y, zb.g.position.z);
     bannerKills();
   }
@@ -332,8 +367,9 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
     const want = isInvasionNight();
     if (want && !active) {
       active = true;
-      kills = 0; wave = 1; activeT = 0; bouchonSeen = false;
+      kills = 0; wave = 1; activeT = 0; bouchonSeen = false; bossDone = false;
       if (!slots.length) for (let i = 0; i < poolSize; i++) slots.push(makeSlot(i));
+      boss ??= makeSlot(poolSize, '🧟 Gnafron');
       notify('🧟 INVASION ! Les gones zombies sortent des traboules — défends la Presqu’île, gone !');
       bannerKills();
     } else if (!want && active) {
@@ -370,6 +406,8 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
       spawnCooldown = Math.max(0.5, 1.6 - 0.15 * wave);
       spawn();
     }
+    if (wave >= 4 && !bossDone && boss && !boss.active) { if (spawn(boss, 'boss')) bossDone = true; }
+    if (boss?.active && !boss.dead) bossFill(boss.hp / boss.maxHp);
 
     const p = ctx.playerPos();
     const car = ctx.drivenCar?.();
@@ -403,8 +441,21 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, getDam
         const rx = zb.g.position.x - car.x, rz = zb.g.position.z - car.z;
         const lon = -rx * Math.sin(car.heading) - rz * Math.cos(car.heading);
         const lat = rx * Math.cos(car.heading) - rz * Math.sin(car.heading);
-        const wide = zb.kind === 'bouchon' ? 0.45 : 0.3;
-        if (Math.abs(lon) < car.hl + 0.35 && Math.abs(lat) < car.hw + wide && Math.abs(zb.g.position.y - car.y) < 1.5) {
+        const wide = zb.kind === 'boss' ? 0.8 : zb.kind === 'bouchon' ? 0.45 : 0.3;
+        const touch = Math.abs(lon) < car.hl + 0.35 + (zb.kind === 'boss' ? 0.6 : 0) && Math.abs(lat) < car.hw + wide && Math.abs(zb.g.position.y - car.y) < 1.5;
+        if (touch && zb.kind === 'boss') {
+          // le Gnafron encaisse le pare-chocs : gros dégâts, pas de vol plané
+          const now = performance.now();
+          if (now - (zb.ramAt ?? 0) > 900) {
+            zb.ramAt = now;
+            zb.hp -= carSpd * 14;
+            zb.hitFx = 1;
+            audio?.thud?.(1);
+            const l = Math.hypot(rx, rz) || 1;
+            ctx.bumpVehicle?.(-rx / l, -rz / l, 0.4, 4); // repoussée loin du géant
+            if (zb.hp <= 0) kill(zb, false);
+          }
+        } else if (touch) {
           zb.dead = 0.001;
           const k = Math.min(1.4, carSpd / 12) * (zb.kind === 'bouchon' ? 0.5 : 1);
           const side = Math.sign(lat || 1);

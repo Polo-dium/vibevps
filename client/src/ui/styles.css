@@ -2046,3 +2046,8 @@ body:has(#killcam:not(.hidden)) #zboss-bar { opacity: 0; }
 .zsum .zrec { font-style: normal; font-size: 9px; letter-spacing: 1px; background: #f0b648; color: #1a1206; padding: 1px 4px; margin-left: 6px; vertical-align: middle; animation: zdpulse 1s ease-in-out infinite; }
 .zsum-roi { color: #ffd34a; font-weight: 700; margin: 2px 0 6px; text-shadow: 0 0 8px rgba(255, 160, 30, 0.6); }
 .zsum-mvp { font-size: 12px; opacity: 0.9; }
+/* Grand Gnafron de l'invasion en ville (invasion.js) */
+#inv-boss { position: fixed; top: 128px; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; text-align: center; width: min(420px, 70vw); }
+#inv-boss b { font: 900 15px/1 Impact, 'Arial Black', sans-serif; letter-spacing: 2px; color: #ffb066; text-shadow: 0 0 8px #000, 0 0 6px #ff5a14; }
+#inv-boss div { margin-top: 5px; height: 9px; background: rgba(0, 0, 0, 0.6); box-shadow: 0 0 0 1px rgba(255, 160, 80, 0.5); }
+#inv-boss i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff3b2e, #ffb02e); transition: width 0.15s; }
