@@ -82,6 +82,7 @@ import { createEnvMap } from './render/envmap.js';
 import { setAtmosphere } from './render/atmosphere.js';
 import { enhanceScene } from './render/enhance.js';
 import { detail } from './render/detail.js';
+import { startMatieres } from './render/matieres.js';
 import { createLoadingScreen, nextPaint } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
 import { createReport } from './ui/report.js';
@@ -1658,6 +1659,9 @@ async function boot() {
       : tileBigMeshes(scene, { lists: [ctx.taggables, ctx.shootables] });
     if (r.split) console.log(`Tuiles : ${r.split} maillages de ville découpés en ${r.made} tuiles.`);
   }
+
+  // Matières de près (asphalte, trottoirs…) : chargées en fond, après l'entrée
+  setTimeout(() => startMatieres(renderer), 2500);
 
   // Le monde est bâti : on recense le petit décor pour ne dessiner que
   // celui à portée de vue. C'est de LOIN le premier poste de draw calls

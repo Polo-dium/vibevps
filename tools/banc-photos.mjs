@@ -25,6 +25,7 @@ import { execSync } from 'node:child_process';
 
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
 const URL = arg('url', 'http://localhost:5173');
+const QUERY = arg('query', ''); // paramètres en plus (ex. nomatieres)
 const OUT = arg('out', 'banc');
 const PALIER = arg('palier', 'eleve');
 const FRAMES = Number(arg('frames', '40'));
@@ -142,7 +143,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     });
   }
   const start = Date.now();
-  await page.goto(`${URL}/?debug&meteo=${depart === "gris" ? "gris" : "clair"}`);
+  await page.goto(`${URL}/?debug&meteo=${depart === "gris" ? "gris" : "clair"}${QUERY ? "&" + QUERY : ""}`);
   await page.fill('input[placeholder="Ton pseudo"]', `Banc${Date.now() % 1e6}`);
   await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
   await page.waitForFunction(() => window.__game?.ctx?.pois?.length > 5 && window.__game.ctx.worldBound, null, { timeout: 600000 });

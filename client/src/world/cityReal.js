@@ -1,3 +1,4 @@
+import { withMatiere } from '../render/matieres.js';
 import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
@@ -1420,7 +1421,8 @@ export function buildTerrainMesh(ctx, bound, data) {
   const detail = makeGroundDetailTexture();
   const mesh = new THREE.Mesh(
     geo,
-    new THREE.MeshLambertMaterial({ vertexColors: true, map: detail })
+    // matière de près (render/matieres.js) : stabilisé, gravier, poussière
+    withMatiere(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), 'sol', { size: 6, bump: 0.5, mix: 0.75 })
   );
   ctx.scene.add(mesh);
   ctx.terrainMesh = mesh; // world/jardins.js repeint les jardins des collines
@@ -3244,7 +3246,8 @@ export function buildOsmRoads(ctx, data, full = false) {
     return mesh;
   };
   const sidewalkTex = makeSidewalkTexture();
-  addMesh(walk, new THREE.MeshLambertMaterial({ map: sidewalkTex }), walkUv);
+  // matière de près (render/matieres.js) : asphalte coulé à gravillons
+  addMesh(walk, withMatiere(new THREE.MeshLambertMaterial({ map: sidewalkTex }), 'trottoir', { size: 4, bump: 0.45, mix: 0.9 }), walkUv);
   if (cobble.length) {
     for (let i = 0; i < cobble.length; i += 3) cobbleUv.push(cobble[i] / 2.4, cobble[i + 2] / 2.4);
     // Pavés en relief (render/paves.js) : la forme analytique et son image
@@ -3268,7 +3271,8 @@ export function buildOsmRoads(ctx, data, full = false) {
     map: asphaltTex,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
-  addMesh(pos, wetable(asphaltMat, true, 'asphalte'), roadUv);
+  // matière de près : enrobé à granulats (posée APRÈS le patch de la chaussée mouillée)
+  addMesh(pos, withMatiere(wetable(asphaltMat, true, 'asphalte'), 'asphalte', { size: 4, bump: 0.7, mix: 1 }), roadUv);
   ctx.updatables.push(tickRoadWetness);
   if (curb.length) {
     addMesh(curb, new THREE.MeshLambertMaterial({

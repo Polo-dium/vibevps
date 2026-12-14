@@ -66,6 +66,25 @@ npm start          # serveur de prod (sert client/dist)
   `public/clips`). EXCEPTION validée par Polo (30/10/2026) : avatars
   réalistes Microsoft Rocketbox (MIT) dans `public/avatars` (~650 Ko
   chacun + `anim_f`/`anim_m` partagés), préparés par `tools/rocketbox/`.
+  RÈGLE ASSOUPLIE (14/12/2026, Polo) : textures « photo » autorisées
+  (CC0 / maison) si le chargement reste rapide — l'objectif est l'effet
+  « waouh » en se déplaçant. MATIÈRES DE PRÈS : `render/matieres.js`
+  `withMatiere(mat, nom, { size, bump, mix, far })` pose
+  `public/matieres/<nom>_c.jpg` (couleur) + `_n.jpg` (normales) en
+  coordonnées MONDE xz sur un matériau de SOL, chaîné après son
+  `userData.shaderPatch` (chaussée mouillée…) ; la couleur est divisée par
+  sa moyenne (elle module sans teinter), relief des granulats, fondu au-delà
+  de `far` (60 m), anti-répétition (2e relevé tourné de 37°, mêlé par une
+  tache lue très floue dans l'image). Shaders compilés au départ avec des
+  textures d'1 pixel : `startMatieres(renderer)` (main.js, 2,5 s après
+  l'entrée) charge les images une à une et les fait apparaître en fondu,
+  sans recompiler. Paliers Moyen et Élevé ; `?nomatieres` coupe. Posées
+  sur : chaussée (`asphalte`, 4 m), trottoirs (`trottoir`, 4 m), sol
+  (`sol`, 6 m : stabilisé — les pelouses de greens.js repeignent par-dessus).
+  Images fabriquées par `tools/matieres/gen.py` (graine fixe, 1024 px,
+  ~2,9 Mo en tout) en attendant de vrais scans CC0 (ambientCG / Poly Haven,
+  hôtes à autoriser) : même nom de fichier, rien d'autre à changer.
+  `banc-photos.mjs --query=nomatieres` pour le A/B.
   - `src/world/` — ville procédurale (`city.js`), vrai Lyon OSM optionnel
     (`cityReal.js`, activé si `client/public/lyon-osm.json` existe, généré par
     `tools/fetch-osm.mjs`), ciel (`sky.js`), PNJ (`npcs.js`).
