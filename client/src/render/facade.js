@@ -75,13 +75,23 @@ if (vMapUv.x < -0.05) {
     vec2 h = f + facadeOff * (style == 0.0 && !rdc ? 0.08 : 0.4);
     float mx = abs(fract(h.x * nM) - 0.5) * 2.0;
     float mull = smoothstep(0.93, 0.965, mx) + (style == 0.0 && !rdc ? smoothstep(0.02, 0.0, abs(h.y - 0.6) - 0.012) : 0.0);
+    // baies du bardage : dormant de 2-3 cm tout autour (la vitre était un
+    // aplat sombre posé à même le panneau)
+    if (style == 2.0 && !rdc) {
+      float de = min(min(f.x - 0.2, 0.8 - f.x), min(f.y - 0.3, 0.86 - f.y));
+      mull = max(mull, smoothstep(0.032, 0.02, de));
+    }
     mull = clamp(mull, 0.0, 1.0);
     vec3 Vv = normalize(-vViewPosition);
     float ndv = abs(dot(Vv, normalize(vNormal)));
     float fres = pow(1.0 - ndv, 4.0);
     vec3 tint = hb2 < 0.4 ? vec3(0.15, 0.2, 0.24) : hb2 < 0.75 ? vec3(0.15, 0.2, 0.19) : vec3(0.2, 0.18, 0.15);
     vec3 sky = mix(vec3(0.3, 0.34, 0.38), vec3(0.62, 0.7, 0.8), clamp(fres * 1.4 + 0.15, 0.0, 1.0));
-    vec3 g = mix(tint, sky, 0.3 + 0.55 * fres);
+    // (14/12/2026) le reflet du ciel monte du bas vers le haut de la vitre et
+    // varie un peu d'une vitre à l'autre : de loin, les façades de bureaux
+    // sortaient en grilles de carrés noirs (banc photo de la Part-Dieu)
+    sky *= mix(0.82, 1.12, clamp(h.y, 0.0, 1.0));
+    vec3 g = mix(tint, sky, 0.42 + 0.5 * fres) * (0.9 + 0.2 * hw);
     // stores intérieurs à moitié baissés sur une partie des vitres
     if (!rdc && hw2 > 0.62 && h.y > 0.86 - (hw2 - 0.62) * 1.4) g = mix(g, vec3(0.62, 0.62, 0.58), 0.55);
     vec3 frameC = hb < 0.5 ? vec3(0.1, 0.105, 0.11) : vec3(0.55, 0.56, 0.57);

@@ -1506,7 +1506,12 @@ npm start          # serveur de prod (sert client/dist)
     (`rubbleTexture`, l'appareil réglé teint en ocre se lisait comme des
     planches) et portails en fer forgé ajouré (`grilleTexture`, alphaTest — une
     plaque noire pleine avant). Persistants des collines 0x52703f (taches
-    presque noires au palier Moyen).
+    presque noires au palier Moyen). TERREAUX : îlot et rectangle GPS en
+    granit gris (`places-granit`, 0xb4b1ab) quadrillé de bandes sombres qui
+    passent entre les jets de Buren (`localStrip(…, alongU)` pour les bandes
+    dans l'autre sens) — c'était un dallage blanc uni. BUREAUX MODERNES
+    (render/facade.js) : reflet du ciel qui monte du bas vers le haut de la
+    vitre et varie d'une vitre à l'autre, dormant autour des baies du bardage.
   - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
     (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
     regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,

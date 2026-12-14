@@ -331,6 +331,7 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
     jet: new THREE.MeshLambertMaterial({ color: 0xe8f4f8, emissive: 0x4a6870, transparent: true, opacity: 0.55, depthWrite: false }),
   };
   const geos = [];
+  const geosGrey = []; // Terreaux : granit gris (comme son îlot, sinon les deux se battent)
   const over = []; // places recalées sur leur monument : dallage AU-DESSUS des rues
   const jets = [];
   const plans = ctx.placePlans ?? {};
@@ -355,7 +356,7 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
         over.push(paving(ctx, x + lx * c + lz * sn, z - lx * sn + lz * c, bw, bd, yaw, 0.095));
         over[over.length - 1].userData = { band: true };
       }
-    } else if (!plan || plan.style === 'dalle' || plan.style === 'buren') geos.push(paving(ctx, x, z, w * scale, d * scale, (rot * Math.PI) / 180));
+    } else if (!plan || plan.style === 'dalle' || plan.style === 'buren') (plan?.style === 'buren' ? geosGrey : geos).push(paving(ctx, x, z, w * scale, d * scale, (rot * Math.PI) / 180));
     if (kind) {
       // Bartholdi : côté nord de la place, face à l'Hôtel de Ville
       const fz = kind === 'bartholdi' ? z - d * scale * 0.18 : z;
@@ -377,6 +378,14 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
     bm.receiveShadow = true;
     bm.name = 'places-bordures';
     ctx.scene.add(bm);
+  }
+  if (geosGrey.length) {
+    const gm = mat.clone();
+    gm.color.set(0xb4b1ab);
+    const mesh = new THREE.Mesh(mergeGeometries(geosGrey), gm);
+    mesh.receiveShadow = true;
+    mesh.name = 'places-granit-gps';
+    ctx.scene.add(mesh);
   }
   if (geos.length) {
     const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
@@ -931,18 +940,20 @@ function localRect(ctx, plan, u0, u1, v0, v1, lift, uvScale) {
 // Bande de calepinage en travers de la place (à u fixe), découpée aux
 // seuls tronçons DANS l'îlot (à plus d'1 m du bord) : rien ne déborde sur
 // les rues autour d'un îlot irrégulier
-function localStrip(ctx, plan, u, width, lift, skip = null) {
+function localStrip(ctx, plan, u, width, lift, skip = null, alongU = false) {
   const out = [];
   let run = null;
   const flush = () => {
     if (run && run[1] - run[0] >= 1.5) {
-      const g = localRect(ctx, plan, u - width / 2, u + width / 2, run[0], run[1], lift, 1);
+      const g = alongU ? localRect(ctx, plan, run[0], run[1], u - width / 2, u + width / 2, lift, 1)
+        : localRect(ctx, plan, u - width / 2, u + width / 2, run[0], run[1], lift, 1);
       out.push(g);
     }
     run = null;
   };
-  for (let v = -plan.B - 4; v <= plan.B + 4; v += 1) {
-    const [x, z] = plan.toWorld(u, v);
+  const span = alongU ? plan.A : plan.B;
+  for (let v = -span - 4; v <= span + 4; v += 1) {
+    const [x, z] = alongU ? plan.toWorld(v, u) : plan.toWorld(u, v);
     const ok = plan.has(x, z) && plan.edgeDist(x, z, 1) >= 1 && !(skip && skip(x, z));
     if (ok) run = run ? [run[0], v] : [v, v];
     else flush();
@@ -1137,7 +1148,7 @@ function benchGeometry() {
 // Habille les places planifiées ; renvoie les jets animés (Buren)
 function dressPlans(ctx, mats) {
   const plans = ctx.placePlans ?? {};
-  const slab = [], gravel = [], lawn = [], curb = [], tiles = [], bands = [];
+  const slab = [], slabGrey = [], gravel = [], lawn = [], curb = [], tiles = [], bands = [];
   const benches = [], burenJets = [];
   for (const [nom, plan] of Object.entries(plans)) {
     const { A, B } = plan;
@@ -1201,7 +1212,7 @@ function dressPlans(ctx, mats) {
         }
       }
     } else {
-      slab.push(regionGeometry(ctx, plan, 3));
+      (plan.style === 'buren' ? slabGrey : slab).push(regionGeometry(ctx, plan, 3));
       // CALEPINAGE : bandes de granit sombre tous les 7 m en travers de la
       // place (le dallage n'est plus un aplat uniforme vu de loin)
       if (plan.style !== 'buren') {
@@ -1277,6 +1288,10 @@ function dressPlans(ctx, mats) {
           burenJets.push([x, y, z]);
         }
       }
+      // TERREAUX (14/12/2026) : granit gris quadrillé de bandes sombres qui
+      // passent ENTRE les jets (la place sortait en dallage blanc uni)
+      for (let u = -A + 6 - STEP / 2; u <= A - 6 + STEP / 2; u += STEP) bands.push(...localStrip(ctx, plan, u, 0.35, 0.05));
+      for (let v = -B + 6 - STEP / 2; v <= B - 6 + STEP / 2; v += STEP) bands.push(...localStrip(ctx, plan, v, 0.35, 0.05, null, true));
     }
   }
   const addMesh = (geos, mat, name) => {
@@ -1299,6 +1314,11 @@ function dressPlans(ctx, mats) {
     grosCaillou(ctx, x, z, mats.stone);
   }
   addMesh(slab, mats.slab, 'places');
+  if (slabGrey.length) {
+    const grey = mats.slab.clone();
+    grey.color.set(0xb4b1ab);
+    addMesh(slabGrey, grey, 'places-granit');
+  }
   addMesh(gravel, mats.gravel, 'places-stabilise');
   addMesh(lawn, mats.lawn, 'places-pelouses');
   const c = addMesh(curb, mats.stone, 'places-bordures');
