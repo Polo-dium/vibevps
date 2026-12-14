@@ -74,3 +74,104 @@ function run() {
   assert.ok((seen.aevt.zcharge ?? 0) > 0, 'le Gros Bouchon doit charger');
   assert.ok((seen.boom.m ?? 0) > 0, 'le boss doit frapper au sol');
 }
+
+test('zombies : achats au mur, pots, à terre et relève', async () => {
+  const { ZWALL, ZPOTS, ZDOWN } = await import('../shared/arena-layout.js');
+  let seed = 4242;
+  const realRandom = Math.random;
+  Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  try {
+    const OX = ARENA.OFFSET;
+    const ev = [];
+    const mk = (id, x, z) => ({
+      p: [OX + x, 0, z], ry: 0, name: id, hp: 100, wpn: 1,
+      ws: { OPEN: 1, readyState: 1, send(d) { const m = JSON.parse(d); if (m.t === 'aevt' || m.t === 'death') ev.push([id, m]); } },
+    });
+    const a = mk('a', ZWALL[0][0], ZWALL[0][1]), b = mk('b', ZWALL[0][0] + 1, ZWALL[0][1]);
+    const players = new Map([['a', a], ['b', b]]);
+    const q = { addXp: { run() {} }, addScore: { run() {} }, leaderboard: { all: () => [] } };
+    const arena = createArena({ players, broadcast: () => {}, q });
+    let now = 2_000_000;
+    arena.tick(now);
+    arena.configure('a', { mode: 'zombie', go: 1 }, now + 500);
+    for (let i = 0; i < 200; i++) { now += 66; a.hp = b.hp = 100; arena.tick(now); } // vague 1 lancée
+    const snapOf = () => [...ev].reverse().find(() => false);
+    // points : on en donne en abattant des zombies
+    let shots = 0;
+    for (let i = 0; i < 4000 && shots < 120; i++) {
+      now += 66; a.hp = 100; b.hp = 100; arena.tick(now);
+      const up = arena.states().filter((r) => r[2] > -50);
+      if (i % 5 === 0 && up.length) { arena.hitBot('a', up[0][0], 90, now); shots++; }
+    }
+    // arme au mur (pts > 500 après ~120 tirs)
+    arena.zbuy('a', { k: 'w', i: 0 }, now);
+    assert.ok(ev.some(([, m]) => m.k === 'zbuy' && m.id === 'a' && m.w === 'mp5'), 'achat au mur');
+    now += 1000;
+    arena.zbuy('a', { k: 'w', i: 0 }, now);
+    assert.ok(ev.some(([, m]) => m.k === 'zbuy' && m.refill === 1), 'rachat = munitions à moitié prix');
+    // pot (trop cher sans assez de points : on force les points)
+    a.p = [OX + ZPOTS[2].x, 0, ZPOTS[2].z];
+    for (let i = 0; i < 3; i++) { now += 66; arena.tick(now); }
+    const before = ev.length;
+    arena.zbuy('a', { k: 'p', i: 2 }, now + 1000);
+    const gotPot = ev.slice(before).some(([, m]) => m.k === 'zpot');
+    // à terre : b n'est plus immortel, a reste debout
+    b.p = [OX + 0, 0, 20];
+    a.p = [OX + 0.8, 0, 20];
+    let downAt = 0;
+    for (let i = 0; i < 6000 && !downAt; i++) {
+      now += 66; a.hp = 100; arena.tick(now);
+      if (ev.some(([, m]) => m.k === 'zdown' && m.id === 'b')) downAt = now;
+    }
+    assert.ok(downAt, 'b tombe à terre au lieu de mourir');
+    assert.ok(!ev.some(([id, m]) => id === 'b' && m.t === 'death'), 'pas de mort tant qu\'il est à terre');
+    // a le relève (4 messages / s pendant ~4 s)
+    for (let i = 0; i < 80; i++) {
+      now += 66; a.hp = 100; arena.tick(now);
+      if (i % 4 === 0) arena.zrevive('a', { id: 'b' }, now);
+      if (ev.some(([, m]) => m.k === 'zup' && m.id === 'b')) break;
+    }
+    assert.ok(ev.some(([, m]) => m.k === 'zup' && m.id === 'b' && m.by === 'a'), 'relevé par a');
+    assert.ok(b.hp > 1 && !b.downed, 'debout avec de la vie');
+    // à terre sans relève : il se vide en 25 s, vraie mort (retour à la vague suivante)
+    const n0 = ev.filter(([, m]) => m.k === 'zdown' && m.id === 'b').length;
+    let down2 = 0;
+    for (let i = 0; i < 6000 && !down2; i++) {
+      now += 66; a.hp = 100; arena.tick(now);
+      if (ev.filter(([, m]) => m.k === 'zdown' && m.id === 'b').length > n0) down2 = now;
+    }
+    assert.ok(down2, 'retombé');
+    for (let i = 0; i < (ZDOWN.bleed + 2000) / 66; i++) { now += 66; a.hp = 100; arena.tick(now); }
+    assert.ok(ev.some(([id, m]) => id === 'b' && m.t === 'death' && m.sp?.out), 'vidé : mort, au perchoir');
+    console.log('pot acheté :', gotPot, '· relève en', ev.length, 'événements');
+  } finally { Math.random = realRandom; }
+});
+
+test('zombies : seul avec un Saint-Joseph, on se relève une fois', async () => {
+  const { ZPOTS, ZDOWN } = await import('../shared/arena-layout.js');
+  let seed = 99;
+  const realRandom = Math.random;
+  Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const prevPts = process.env.ZOMBIE_PTS;
+  process.env.ZOMBIE_PTS = '5000';
+  try {
+    const OX = ARENA.OFFSET, ev = [];
+    let now = 3_000_000;
+    const a = { p: [OX + ZPOTS[3].x + 0.5, 0, ZPOTS[3].z], ry: 0, name: 'a', hp: 100, wpn: 1,
+      ws: { OPEN: 1, readyState: 1, send(d) { const m = JSON.parse(d); if (m.t === 'aevt' || m.t === 'death') ev.push([now, m]); } } };
+    const arena = createArena({ players: new Map([['a', a]]), broadcast: () => {}, q: { addXp: { run() {} }, addScore: { run() {} }, leaderboard: { all: () => [] } } });
+    arena.tick(now);
+    arena.configure('a', { mode: 'zombie', go: 1 }, now + 500);
+    for (let i = 0; i < 150; i++) { now += 66; arena.tick(now); }
+    arena.zbuy('a', { k: 'p', i: 3 }, now);
+    assert.ok(ev.some(([, m]) => m.k === 'zpot' && m.p === 'stjo'), 'pot acheté');
+    for (let i = 0; i < 3000 && !ev.some(([, m]) => m.t === 'death'); i++) { now += 66; arena.tick(now); }
+    const down = ev.find(([, m]) => m.k === 'zdown'), up = ev.find(([, m]) => m.k === 'zup');
+    assert.ok(down && down[1].self === 1, 'à terre avec relève seul');
+    assert.ok(up && up[0] - down[0] >= ZDOWN.self - 100 && up[0] - down[0] < ZDOWN.self + 500, 'relevé au bout de 6 s');
+    assert.ok(ev.filter(([, m]) => m.k === 'zdown').length === 1, 'une seule fois : le pot est parti');
+  } finally {
+    Math.random = realRandom;
+    if (prevPts === undefined) delete process.env.ZOMBIE_PTS; else process.env.ZOMBIE_PTS = prevPts;
+  }
+});

@@ -257,7 +257,7 @@ function sandbagGeometry() {
 
 // Fusionne les maillages d'un ou plusieurs groupes PAR MATÉRIAU (repère
 // monde) — pour les armes du mur : quelques draw calls pour quatorze armes
-function bakeByMaterial(roots) {
+export function bakeByMaterial(roots) {
   const byMat = new Map();
   for (const root of roots) {
     root.updateMatrixWorld(true);

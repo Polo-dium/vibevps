@@ -1330,6 +1330,8 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       special = kind;
       applyLoadout();
     },
+    // arme spéciale en main (mur des zombies : la racheter = munitions)
+    ownsSpecial(id) { return specialWeapon() === id; },
     // l'or des armes du mur (fobUi.js)
     goldInfo, claimGold,
     get myTeam() { return myTeam; },

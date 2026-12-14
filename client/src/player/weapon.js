@@ -305,6 +305,7 @@ export function createWeapon(camera, scene, shootables, {
   holder.userData.magPath = magPathOf('ak');
 
   // Caractéristiques EFFECTIVES de l'arme en main (accessoires, atout)
+  let ZPERK = { reload: 1, fire: 1 };
   const attOf = (id) => (GUNSMITH_IDS.includes(id) ? KIT.att?.[id] ?? {} : {});
   function effSpec(id) {
     const base = WEAPONS[id];
@@ -320,6 +321,12 @@ export function createWeapon(camera, scene, shootables, {
       out.reload = out.reload * 0.7;
       if (out.roundReload) out.roundReload *= 0.7;
     }
+    // POTS du mode zombies (world/zpots.js) : rechargement, cadence
+    if (ZPERK.reload !== 1 && !base.melee) {
+      out.reload *= ZPERK.reload;
+      if (out.roundReload) out.roundReload *= ZPERK.reload;
+    }
+    if (ZPERK.fire !== 1 && !base.melee && out.fire) out.fire *= ZPERK.fire;
     return out;
   }
   const sil = () => Boolean(attOf(curId).silencieux && SILENCEABLE.has(curId));
@@ -1539,6 +1546,14 @@ export function createWeapon(camera, scene, shootables, {
       ammo = Math.min(ammo, spec.mag);
       refillAkimbo();
       for (const id of Object.keys(models)) dressModel(id);
+      onAmmoChange(ammo, reloading > 0, spec);
+    },
+    // pots du mode zombies : { reload, fire } (multiplicateurs, 1 = rien)
+    setZPerks(o) {
+      const n = { reload: o?.reload ?? 1, fire: o?.fire ?? 1 };
+      if (n.reload === ZPERK.reload && n.fire === ZPERK.fire) return;
+      ZPERK = n;
+      spec = effSpec(curId);
       onAmmoChange(ammo, reloading > 0, spec);
     },
     get optic() { return Boolean(attOf(curId).optique) && !spec.melee; },

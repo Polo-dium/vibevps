@@ -120,7 +120,7 @@ export function createZombies(ctx, { net, ui, controls, match, weapon, audio, re
   barPos.forEach(([x, z], i) => {
     ctx.interactables.push({
       x, z, r: 2.8, y1: 1.5,
-      when: () => on() && !state.arenaOut && (snap().zd?.[i] ?? ZPLANKS) < ZPLANKS,
+      when: () => on() && !state.arenaOut && !state.zDown && (snap().zd?.[i] ?? ZPLANKS) < ZPLANKS,
       get label() { return `🔨 E — Reclouer la barricade (${snap()?.zd?.[i] ?? 0}/${ZPLANKS}) · maintenir`; },
       action: () => repair(i),
     });
@@ -161,7 +161,7 @@ export function createZombies(ctx, { net, ui, controls, match, weapon, audio, re
   ctx.scene.add(box);
   ctx.interactables.push({
     x: OX + ZBOX.x, z: ZBOX.z, r: 2.6, y1: 1.5,
-    when: () => on() && !state.arenaOut,
+    when: () => on() && !state.arenaOut && !state.zDown,
     get label() {
       const pts = snap()?.b?.find((r) => r[0] === getMyId())?.[7] ?? 0;
       return pts >= ZBOX.cost ? `❓ E — Caisse mystère (${ZBOX.cost} pts)` : `❓ Caisse mystère — ${ZBOX.cost} pts (tu en as ${pts})`;
@@ -452,7 +452,7 @@ export function createZombies(ctx, { net, ui, controls, match, weapon, audio, re
       box.userData.beam.material.opacity = 0.16 + 0.06 * Math.sin(t * 2) + (open ? 0.2 : 0);
     }
     // réparation au doigt sur la touche maintenue
-    if (on() && eHeld && !state.overlayOpen && !state.arenaOut) {
+    if (on() && eHeld && !state.overlayOpen && !state.arenaOut && !state.zDown) {
       const i = nearBar();
       if (i >= 0 && (snap().zd?.[i] ?? ZPLANKS) < ZPLANKS) repair(i);
     }

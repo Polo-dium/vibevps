@@ -1080,6 +1080,30 @@ npm start          # serveur de prod (sert client/dist)
     dans la pose du moment (souvent pendant un ragdoll) et ne les refaisait
     jamais : la moitié des zombies recyclés (et des bots) laissaient passer
     les balles (banc : 13 / 25 touchables → 25 / 25).
+  - ÉCONOMIE ET RELÈVE DES ZOMBIES (14/12/2026) : `ZWALL`, `ZPOTS`,
+    `ZPERK_BIT`, `ZDOWN` dans arena-layout.js (lus par le serveur et le
+    client). ARMES AU MUR (8 panneaux, MP5 500, M16 900, pompe 1 200,
+    Kar98k à lunette 1 500) : `zbuy { k: 'w', i }` à 2,4 m → `aevt` `zbuy`
+    { w, refill, cost } → `match.giveSpecial(w)` (arme jusqu'à la mort) ;
+    la racheter (`part.zwpn`, aussi posé par la caisse mystère) = munitions à
+    moitié prix (`weapon.give`). POTS (`zbuy { k: 'p', i }`, perdus en tombant,
+    colonne 13 des lignes `b` = bits) : Brouilly (dégâts ÷ 2, serveur), Beaujolais
+    (rechargement × 0,6) et Mâcon (cadence × 0,77) appliqués par
+    `weapon.setZPerks`, Saint-Joseph (relève × 2 ; seul, relève automatique en
+    6 s, une fois). À TERRE : à zéro, `goDown` (s'il reste un coéquipier debout
+    ou un Saint-Joseph seul) — `p.down { until, prog, self }`, `e.downed`
+    (pas de régénération, ws.js), ignoré des zombies et de leurs dégâts
+    (`gone(p)` partout à la place de `p.out`), `aevt` `zdown` / `zup`,
+    instantané `zdn` [id, ms restantes, relève 0-100] ; `zrevive { id }` ~4×/s
+    à 1,9 m (3,5 s, +100 pts) ; vidé au bout de 25 s = vraie mort
+    (`tickDown`). Fin de partie : tous éliminés ou à terre, sauf un Saint-Joseph
+    en attente. Client `world/zpots.js` : panneaux (bois, cadre néon, vraie
+    arme fusionnée par `bakeByMaterial` d'arenaFob.js), comptoirs à pot
+    lyonnais géant (Lathe), étiquettes en UN atlas, ~8 draw calls, montrés en
+    mode zombies seulement ; HUD `#zperks`, `#zdown` (rampe : `state.zDown` →
+    controls.js, ×0,35, ni saut ni glissade, œil plus bas ; on peut tirer),
+    `#zrevive`, marqueurs 🆘. Banc serveur : 3 tests dans
+    tools/test-zombies.mjs ; en jeu `ZOMBIE_PTS=N` (points de départ).
   - MORT : RAGDOLL des avatars (`ragdollStart/Step/Stop` dans avatars.js) —
     15 points reliés par des tiges (Verlet, gravité, sol, frottement), tronc
     contreventé ; le groupe est tourné/déplacé pour suivre le tronc, chaque

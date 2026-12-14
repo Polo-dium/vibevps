@@ -51,6 +51,7 @@ import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
 import { createFobUi } from './world/fobUi.js';
 import { createZombies } from './world/zombies.js';
+import { createZPots } from './world/zpots.js';
 import { createZBuild } from './world/zbuild.js';
 import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
@@ -1740,6 +1741,7 @@ async function boot() {
   // Postes avancés (console, classe, Kar98k doré, mortier, échelles) et mode zombies
   createFobUi(ctx, { net, ui, controls, match: arenaMatch, remotes, audio, getMyId: () => myNetId });
   createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
+  createZPots(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZBuild(ctx, { net, ui, controls, match: arenaMatch, weapon, nades, audio, getMyId: () => myNetId });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || state.overlayOpen || e.target?.tagName === 'INPUT') return;

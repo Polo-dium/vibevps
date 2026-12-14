@@ -439,6 +439,8 @@ export function setupWs(httpServer) {
       if (msg.t === 'mortar') { arena.mortar(id, msg, Date.now()); return; }
       if (msg.t === 'zrep') { arena.zrep(id, msg, Date.now()); return; }
       if (msg.t === 'zbox') { arena.zbox(id, Date.now()); return; }
+      if (msg.t === 'zbuy') { arena.zbuy(id, msg, Date.now()); return; }
+      if (msg.t === 'zrevive') { arena.zrevive(id, msg, Date.now()); return; }
       if (msg.t === 'zbuild') { arena.zbuild(id, msg, Date.now()); return; }
 
       // Console de match de l'arène (mode, bots, difficulté, enchaînement)
@@ -650,7 +652,7 @@ export function setupWs(httpServer) {
   setInterval(() => {
     const now = Date.now();
     for (const [pid, entry] of players) {
-      if (entry.hp >= 100 || entry.hp <= 0) continue;
+      if (entry.hp >= 100 || entry.hp <= 0 || entry.downed) continue; // (à terre : pas de régénération)
       if (now - entry.lastDamagedAt < 5000) continue;
       entry.hp = Math.min(100, entry.hp + 5);
       if (entry.ws.readyState === entry.ws.OPEN) {

@@ -774,7 +774,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Accroupi ? (au sol seulement ; on ne se relève pas sous un obstacle)
     const shiftKey = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (!shiftKey) noCrouchUntilRelease = false;
-    const wantCrouch = active && onGround && ((shiftKey && !noCrouchUntilRelease) || crouchTouch);
+    // À TERRE (mode zombies, state.zDown) : on rampe, ni saut ni glissade
+    const downed = Boolean(state.zDown);
+    const wantCrouch = (active && onGround && ((shiftKey && !noCrouchUntilRelease) || crouchTouch)) || (downed && onGround);
     const touchToggled = crouchTouch !== crouchTouchWas;
     crouchTouchWas = crouchTouch;
     // Touche de GLISSADE dédiée (Alt gauche par défaut, reconfigurable —
@@ -790,7 +792,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       vel.y = Math.min(vel.y, 1.5);
       state.diveAt = performance.now();
     }
-    const slideKey = active && onGround && keys.has('AltLeft');
+    const slideKey = active && onGround && keys.has('AltLeft') && !downed;
+    if (downed) slide = 0;
     const slideNow = slideKey && !slideWas;
     slideWas = slideKey;
     const shiftNow = shiftKey && !crouchWas && !noCrouchUntilRelease;
@@ -821,7 +824,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     if (!tac && fwdHeld > TAC_ARM && tacCharge > 0.8 && !state.tacBlock) tac = true;
     if (tac && (fwd < 0.6 || crouched || slide > 0 || state.tacBlock || tacCharge <= 0)) tac = false;
     tacCharge = tac ? tacCharge - dt : Math.min(TAC_MAX, tacCharge + dt * 0.5);
-    const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1) * dirScale * (tac ? TAC_BOOST : 1);
+    const moveSpeed = MOVE_SPEED * (crouched && slide <= 0 ? 0.45 : 1) * (state.moveScale ?? 1) * dirScale * (tac ? TAC_BOOST : 1) * (downed ? 0.35 : 1);
 
     if (onGround) airYaw = yaw; // (en l'air : cap figé au décollage)
     const sin = Math.sin(airYaw), cos = Math.cos(airYaw);
@@ -847,7 +850,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       vel.z += (dz * moveSpeed - vel.z) * k;
     }
 
-    if (active && (keys.has('Space') || wantJump) && onGround && (!crouched || canStandUp())) {
+    if (active && (keys.has('Space') || wantJump) && onGround && (!crouched || canStandUp()) && !downed) {
       crouched = false;
       crouchTouch = false;
       bodyH = HEIGHT;
@@ -942,7 +945,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       (1 - Math.exp(-(slide > 0 ? 10 : 16) * dt));
     // Œil : suit en douceur les petites montées (marches, trottoirs,
     // gradins), immédiat sinon (sauts, chutes, téléportations)
-    crouchAmt += ((crouched ? CROUCH_DROP : 0) - crouchAmt) * (1 - Math.exp(-14 * dt));
+    crouchAmt += ((state.zDown ? CROUCH_DROP + 0.5 : crouched ? CROUCH_DROP : 0) - crouchAmt) * (1 - Math.exp(-14 * dt));
     const eyeTarget = pos.y + EYE_HEIGHT - Math.max(slideCrouch, crouchAmt);
     if (eyeY === null || !onGround || Math.abs(eyeTarget - eyeY) > 0.75) eyeY = eyeTarget;
     else {

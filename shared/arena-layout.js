@@ -243,3 +243,26 @@ export function arenaBoxes() {
   add(CONSOLE.x - 0.45, CONSOLE.x + 0.45, CONSOLE.z - 0.3, CONSOLE.z + 0.3, 0, 1.5);
   return out;
 }
+
+// ZOMBIES — ÉCONOMIE. Armes au mur (panneau adossé à un obstacle, l'arme à
+// vie jusqu'à la mort ; la racheter = munitions pleines à moitié prix) et
+// POTS (atouts, perdus quand on tombe). Positions relevées à 0,6-1,6 m d'un
+// obstacle, à l'écart des portes, des fûts et des rosettes ; symétriques par
+// demi-tour comme le reste du dépôt.
+export const ZWALL = [
+  [-18, -11, 'mp5', 500], [18, 11, 'mp5', 500],
+  [-36, 15, 'm16', 900], [36, -15, 'm16', 900],
+  [-39, -17, 'pompe', 1200], [39, 17, 'pompe', 1200],
+  [-1, 26, 'kar98ks', 1500], [1, -26, 'kar98ks', 1500],
+];
+// k : clé ; nom, emoji, couleur du néon, effet affiché
+export const ZPOTS = [
+  { k: 'brouilly', x: -23, z: 8, cost: 2500, nom: 'Pot de Brouilly', emoji: '🍷', color: 0xd0203a, fx: 'encaisse deux fois plus de coups' },
+  { k: 'beaujo', x: 23, z: -8, cost: 3000, nom: 'Pot de Beaujolais', emoji: '🍇', color: 0x8a3cff, fx: 'recharge 40 % plus vite' },
+  { k: 'macon', x: -48, z: -5, cost: 2000, nom: 'Pot de Mâcon', emoji: '🥂', color: 0xffc23a, fx: 'tire 30 % plus vite' },
+  { k: 'stjo', x: 48, z: 5, cost: 1500, nom: 'Pot de Saint-Joseph', emoji: '🍾', color: 0x2fd0ff, fx: 'relève deux fois plus vite — seul, il te relève une fois' },
+];
+export const ZPERK_BIT = { brouilly: 1, beaujo: 2, macon: 4, stjo: 8 };
+// À TERRE : un vivant à zéro tombe (25 s pour être relevé par un coéquipier,
+// 3,5 s à moins de 1,9 m) ; seul avec un Saint-Joseph, il se relève en 6 s
+export const ZDOWN = { bleed: 25000, revive: 3500, reach: 1.9, self: 6000, reach2: 2.4 };

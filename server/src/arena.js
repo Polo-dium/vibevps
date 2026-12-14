@@ -1,4 +1,4 @@
-import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX } from '../../shared/arena-layout.js';
+import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
@@ -263,6 +263,10 @@ export function createArena({ players, broadcast, q }) {
 
   const info = () => MODE_INFO[round?.mode ?? cfg.mode];
   const humans = () => [...parts.values()].filter((p) => !p.bot);
+  // (mode zombies) hors jeu pour les zombies : éliminé jusqu'à la vague, ou à terre
+  const gone = (p) => p.out || Boolean(p.down);
+  const hasPot = (p, k) => Boolean(p?.zperks?.includes(k));
+  const zperkBits = (p) => (p.zperks ?? []).reduce((m, k) => m | (ZPERK_BIT[k] ?? 0), 0);
   const sendTo = (id, obj) => {
     const e = players.get(id);
     if (e?.ws.readyState === e.ws.OPEN) e.ws.send(JSON.stringify(obj));
@@ -426,8 +430,11 @@ export function createArena({ players, broadcast, q }) {
     if (round.zone) moveZone(now);
     for (const p of parts.values()) {
       p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; p.out = false;
-      p.pts = 0; p.best = 0; p.kt = []; p.mk = 0; p.conf = 0;
+      p.pts = m === 'zombie' ? Number(process.env.ZOMBIE_PTS) || 0 : 0; // (ZOMBIE_PTS : banc d'essai)
+      p.best = 0; p.kt = []; p.mk = 0; p.conf = 0;
       p.mat = 0; p.nm = 0; p.zk = 0; // (zombies : matériaux, singes, zombies éliminés)
+      p.zperks = []; p.zwpn = null; p.down = null; // (zombies : pots, arme du mur, à terre)
+      { const e = players.get(p.id); if (e) e.downed = false; }
       giveNades(p); sendInv(p);
     }
     nades.length = smokes.length = pending.length = 0;
@@ -611,7 +618,7 @@ export function createArena({ players, broadcast, q }) {
     if (dmgHumans > 0) {
       for (const p of humans()) {
         const e = players.get(p.id);
-        if (p.out || !e || e.hp <= 0) continue;
+        if (gone(p) || !e || e.hp <= 0) continue;
         const q = posOf(p);
         if (!q) continue;
         const d = Math.hypot(q.x - x, q.z - z) + Math.max(0, (q.y ?? 0) - 1.5) * 0.8;
@@ -637,7 +644,7 @@ export function createArena({ players, broadcast, q }) {
       a.next = now + ACID.every;
       for (const p of humans()) {
         const e = players.get(p.id);
-        if (p.out || !e || e.hp <= 0) continue;
+        if (gone(p) || !e || e.hp <= 0) continue;
         const q = posOf(p);
         if (!q || (q.y ?? 0) > 1.2) continue;
         if (Math.hypot(q.x - a.x, q.z - a.z) < ACID.r) damageHumanBy(parts.get(a.by) ?? null, p, ACID.dmg, now, WPN.acide);
@@ -654,7 +661,7 @@ export function createArena({ players, broadcast, q }) {
   }
   function zSpawn(b, now, boss = false) {
     // une des trois portes les plus proches d'un vivant (au hasard)
-    const alive = humans().filter((p) => !p.out).map(posOf).filter(Boolean);
+    const alive = humans().filter((p) => !gone(p)).map(posOf).filter(Boolean);
     const order = ZDOORS.map((d, i) => {
       let best = 1e9;
       for (const q of alive) best = Math.min(best, Math.hypot(q.x - d[0], q.z - d[1]));
@@ -746,6 +753,7 @@ export function createArena({ players, broadcast, q }) {
   }
   function tickZombies(now) {
     const zw = round.zw;
+    tickDown(now);
     if (zw.pauseUntil) {
       if (now >= zw.pauseUntil) startWave(now);
       return;
@@ -796,7 +804,7 @@ export function createArena({ players, broadcast, q }) {
     // conteneurs) plus de 12 s se fait piquer dessus
     for (const p of humans()) {
       const q = posOf(p);
-      if (!q || p.out) { p.highSince = 0; continue; }
+      if (!q || gone(p)) { p.highSince = 0; continue; }
       // (sur un échafaudage, les zombies peuvent monter : pas de pigeons)
       if (q.y < 3.2 || scafUnder(q)) { p.highSince = 0; p.pigeonWarned = false; continue; }
       if (!p.highSince) p.highSince = now;
@@ -809,7 +817,8 @@ export function createArena({ players, broadcast, q }) {
     tickBuilds(now);
     // plus aucun vivant : la partie est finie
     const hs = humans();
-    if (hs.length && hs.every((p) => p.out)) endRound(now);
+    // (un Saint-Joseph qui doit encore relever son homme garde la partie en vie)
+    if (hs.length && hs.every((p) => gone(p) && !p.down?.self)) endRound(now);
   }
   // Le haut de quel échafaudage ce point occupe-t-il ? (null : aucun)
   function scafUnder(q) {
@@ -941,7 +950,7 @@ export function createArena({ players, broadcast, q }) {
       let far = null, fd = 9;
       for (const p of humans()) {
         const q = posOf(p);
-        if (p.out || !q) continue;
+        if (gone(p) || !q) continue;
         const dd = Math.hypot(q.x - b.x, q.z - b.z);
         if (dd > fd) { fd = dd; far = q; }
       }
@@ -1038,7 +1047,7 @@ export function createArena({ players, broadcast, q }) {
       let best = null, bd = 1e9;
       for (const p of humans()) {
         const e = players.get(p.id);
-        if (p.out || !e || e.hp <= 0) continue;
+        if (gone(p) || !e || e.hp <= 0) continue;
         const q = posOf(p);
         if (!q) continue;
         const d = Math.hypot(q.x - b.x, q.z - b.z) + Math.max(0, q.y - 2) * (scafUnder(q) ? 1 : 4);
@@ -1046,7 +1055,8 @@ export function createArena({ players, broadcast, q }) {
       }
       b.target = best?.id ?? null;
     }
-    const tgt = b.target ? parts.get(b.target) : null;
+    let tgt = b.target ? parts.get(b.target) : null;
+    if (tgt && gone(tgt)) { tgt = null; b.target = null; b.pickAt = 0; } // à terre : il cherche ailleurs
     const tp = tgt ? posOf(tgt) : null;
     const claw = (dx, dz) => {
       b.ry = yawTo(dx, dz);
@@ -1184,7 +1194,7 @@ export function createArena({ players, broadcast, q }) {
     sendArena({
       t: 'arena', mode: round.mode, st: round.st, left: Math.max(0, Math.ceil((round.endAt - now) / 1000)),
       lim: info().lim, teams: info().teams ? 1 : 0, sc: round.sc, win: round.win, next: round.next ?? null,
-      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0, p.mat ?? 0, p.nm ?? 0]),
+      b: [...parts.values()].map((p) => [p.id, p.name, p.team, p.k, p.d, p.bot ? 1 : 0, p.caps, p.pts ?? 0, p.best ?? 0, p.out ? 1 : 0, p.conf ?? 0, p.mat ?? 0, p.nm ?? 0, zperkBits(p)]),
       f: round.flags?.map((f) => [f.st, Math.round(f.x * 10) / 10, Math.round(f.z * 10) / 10, f.by]) ?? null,
       z: round.zone ? [Math.round(round.zone.x * 10) / 10, Math.round(round.zone.z * 10) / 10, ZONE_R, round.zone.owner, Math.max(0, Math.ceil((round.zone.moveAt - now) / 1000))] : null,
       m: meds.map((m) => (now >= m.at ? 1 : 0)),
@@ -1210,6 +1220,8 @@ export function createArena({ players, broadcast, q }) {
       zp: round.pows?.map((w) => [w.id, w.k, Math.round(w.x * 10) / 10, Math.round(w.z * 10) / 10]) ?? null,
       // types des zombies debout (hors marcheurs) et boss [id, pv, pv max]
       zk: round.zw ? [...bots.values()].filter((b) => b.alive && b.zkind && b.zkind !== 'marcheur').map((b) => [b.id, ZCODE[b.zkind] ?? 0]) : null,
+      // vivants à terre [id, ms avant de se vider, progression de la relève 0-100]
+      zdn: round.zw ? humans().filter((p) => p.down).map((p) => [p.id, Math.max(0, p.down.until - now), Math.round(Math.min(1, p.down.prog / ZDOWN.revive) * 100)]) : null,
       zbo: round.zw?.bossId && bots.get(round.zw.bossId)?.alive ? (() => { const b = bots.get(round.zw.bossId); return [b.id, Math.max(0, Math.round(b.hp)), b.hpMax]; })() : null,
     });
   }
@@ -1640,6 +1652,8 @@ export function createArena({ players, broadcast, q }) {
       // vivant tombé : il regarde la fin de la vague depuis les toits
       victim.out = true;
       victim.streak = 0; victim.armor = 0;
+      victim.zperks = []; victim.zwpn = null; victim.down = null;
+      { const ev = players.get(victim.id); if (ev) ev.downed = false; }
       return { p: [PERCH.x + OX + (Math.random() - 0.5) * 30, PERCH.y, PERCH.z], ry: 0, out: 1 };
     }
     if (victim.bot) {
@@ -1694,6 +1708,8 @@ export function createArena({ players, broadcast, q }) {
   function damageHumanBy(by, part, dmg0, now, weapon) {
     const e = players.get(part.id);
     if (!e) return;
+    if (round?.zw && part.down) return; // à terre : les zombies l'enjambent
+    if (round?.zw && hasPot(part, 'brouilly')) dmg0 *= 0.5; // Pot de Brouilly
     const dmg = absorb(part, dmg0);
     if (dmg <= 0) return;
     e.hp -= dmg;
@@ -1703,6 +1719,7 @@ export function createArena({ players, broadcast, q }) {
       sendArena({ t: 'hp', id: part.id, hp: e.hp, by: by?.id ?? null });
       return;
     }
+    if (goDown(part, e, now)) return;
     e.hp = 100;
     const self = by === part;
     const sp = registerKill(self ? null : by, part, now, weapon);
@@ -1713,6 +1730,52 @@ export function createArena({ players, broadcast, q }) {
     });
     if (by && !by.bot && !self) {
       sendTo(by.id, { t: 'death', id: part.id, by: by.id, byName: by.name, victimName: part.name, kills: by.k, xp: 0 });
+    }
+  }
+  // --- ZOMBIES : À TERRE ET RELÈVE ----------------------------------------------
+  // Un vivant à zéro ne meurt pas tout de suite s'il reste un coéquipier debout
+  // (ou s'il a un Saint-Joseph, seul) : il tombe à terre 25 s, les zombies ne
+  // le visent plus, un coéquipier le relève (zrevive). Ses pots sont perdus.
+  function goDown(part, e, now) {
+    if (!round?.zw || round.st !== 'play' || part.down || ZOMBIE_GOD) return false;
+    const mates = humans().some((p) => p !== part && !gone(p));
+    const selfRev = !mates && hasPot(part, 'stjo');
+    if (!mates && !selfRev) return false;
+    part.down = { until: now + ZDOWN.bleed, prog: 0, lastRev: 0, by: null, self: selfRev ? now + ZDOWN.self : 0 };
+    part.zperks = []; // (le Saint-Joseph du solo part dans la relève)
+    part.streak = 0;
+    e.hp = 1;
+    e.downed = true;
+    e.lastDamagedAt = now;
+    sendArena({ t: 'aevt', k: 'zdown', id: part.id, name: part.name, ms: ZDOWN.bleed, self: selfRev ? 1 : 0 });
+    snapshot(now, true);
+    return true;
+  }
+  function zUp(part, by, now) {
+    const e = players.get(part.id);
+    part.down = null;
+    if (e) { e.downed = false; e.hp = 50; e.lastDamagedAt = now; }
+    part.shieldUntil = now + 1500;
+    if (by) zpts(by, 100, now);
+    sendArena({ t: 'aevt', k: 'zup', id: part.id, name: part.name, by: by?.id ?? null, byName: by?.name ?? null });
+    if (e) sendArena({ t: 'hp', id: part.id, hp: e.hp });
+    snapshot(now, true);
+  }
+  function tickDown(now) {
+    for (const p of humans()) {
+      const d = p.down;
+      if (!d) continue;
+      if (d.lastRev && now - d.lastRev > 700) { d.prog = 0; d.lastRev = 0; } // le releveur a lâché
+      if (d.self && now >= d.self) { zUp(p, null, now); continue; }
+      if (now < d.until) continue;
+      // vidé de son sang : vraie mort, il revient à la vague suivante
+      const e = players.get(p.id);
+      p.down = null;
+      if (!e) continue;
+      e.downed = false;
+      e.hp = 100;
+      const sp = registerKill(null, p, now, WPN.zombie);
+      sendTo(p.id, { t: 'death', id: p.id, by: null, byName: 'les zombies', victimName: p.name, kills: 0, sp });
     }
   }
   function damageBot(killer, b, dmg, now, weapon) {
@@ -2177,7 +2240,7 @@ export function createArena({ players, broadcast, q }) {
     zrep(id, msg, now) {
       const part = parts.get(id), e = players.get(id);
       const i = Math.floor(Number(msg.i));
-      if (!part || !e || e.hp <= 0 || part.out || !round?.doors || round.st !== 'play' || !ZDOORS[i]) return;
+      if (!part || !e || e.hp <= 0 || gone(part) || !round?.doors || round.st !== 'play' || !ZDOORS[i]) return;
       if (now - (part.repAt ?? 0) < 650) return;
       const door = round.doors[i];
       if (door.planks >= ZPLANKS) return;
@@ -2193,7 +2256,7 @@ export function createArena({ players, broadcast, q }) {
     // ZOMBIES — construire : { k: echaf|trappe|clay, x, z (local), r }
     zbuild(id, msg, now) {
       const part = parts.get(id), e = players.get(id);
-      if (!part || !e || e.hp <= 0 || part.out || !round?.builds || round.st !== 'play') return;
+      if (!part || !e || e.hp <= 0 || gone(part) || !round?.builds || round.st !== 'play') return;
       if (now - (part.buildAt ?? 0) < 350) return;
       const k = String(msg.k ?? ''), def = BUILDS[k];
       const x = snapBuild(Number(msg.x)), z = snapBuild(Number(msg.z));
@@ -2215,16 +2278,62 @@ export function createArena({ players, broadcast, q }) {
       sendArena({ t: 'aevt', k: 'build', b: k, id, name: part.name, lv: res.stack?.lv ?? 1 });
       snapshot(now, true);
     },
+    // ZOMBIES — achats : arme au mur { k: 'w', i } ou pot { k: 'p', i }
+    zbuy(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      if (!part || !e || e.hp <= 0 || gone(part) || !round?.zw || round.st !== 'play') return;
+      if (now - (part.buyAt ?? 0) < 900) return;
+      const i = Math.floor(Number(msg?.i));
+      const pp = posOf(part);
+      if (!pp) return;
+      if (msg?.k === 'w') {
+        const w = ZWALL[i];
+        if (!w || Math.hypot(pp.x - w[0], pp.z - w[1]) > ZDOWN.reach2) return;
+        const refill = part.zwpn === w[2];
+        const cost = refill ? Math.round(w[3] / 2) : w[3];
+        if ((part.pts ?? 0) < cost) return;
+        part.buyAt = now;
+        part.pts -= cost;
+        part.zwpn = w[2];
+        sendArena({ t: 'aevt', k: 'zbuy', id, name: part.name, w: w[2], refill: refill ? 1 : 0, cost });
+      } else if (msg?.k === 'p') {
+        const pot = ZPOTS[i];
+        if (!pot || Math.hypot(pp.x - pot.x, pp.z - pot.z) > ZDOWN.reach2) return;
+        part.zperks ??= [];
+        if (part.zperks.includes(pot.k) || (part.pts ?? 0) < pot.cost) return;
+        part.buyAt = now;
+        part.pts -= pot.cost;
+        part.zperks.push(pot.k);
+        sendArena({ t: 'aevt', k: 'zpot', id, name: part.name, p: pot.k });
+      } else return;
+      snapshot(now, true);
+    },
+    // ZOMBIES — relever un coéquipier à terre (envoyé ~4×/s tant qu'on le fait)
+    zrevive(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      const t = parts.get(String(msg?.id ?? ''));
+      if (!part || !e || e.hp <= 0 || gone(part) || !t?.down || t === part || !round?.zw) return;
+      const a = posOf(part), b = posOf(t);
+      if (!a || !b || Math.hypot(a.x - b.x, a.z - b.z) > ZDOWN.reach || Math.abs((a.y ?? 0) - (b.y ?? 0)) > 1.5) return;
+      const d = t.down;
+      if (d.by && d.by !== id && d.lastRev && now - d.lastRev < 700) return; // un autre est déjà dessus
+      const dt = d.lastRev ? Math.min(400, now - d.lastRev) : 250;
+      d.lastRev = now;
+      d.by = id;
+      d.prog += dt * (hasPot(part, 'stjo') ? 2 : 1);
+      if (d.prog >= ZDOWN.revive) zUp(t, part, now);
+    },
     // ZOMBIES — caisse mystère au pied du Roi : une arme spéciale pour la vie
     zbox(id, now) {
       const part = parts.get(id), e = players.get(id);
-      if (!part || !e || e.hp <= 0 || part.out || !round?.zw || round.st !== 'play') return;
+      if (!part || !e || e.hp <= 0 || gone(part) || !round?.zw || round.st !== 'play') return;
       if (now - (part.boxAt ?? 0) < 2000 || (part.pts ?? 0) < ZBOX.cost) return;
       const pp = posOf(part);
       if (!pp || Math.hypot(pp.x - ZBOX.x, pp.z - ZBOX.z) > 3.2) return;
       part.boxAt = now;
       part.pts -= ZBOX.cost;
       const w = pick(['minigun', 'bazooka', 'kar98ks', 'pompe', 'akimbo', 'marteau', 'minigun']);
+      part.zwpn = w;
       sendArena({ t: 'aevt', k: 'zbox', id, name: part.name, w });
       snapshot(now, true);
     },
