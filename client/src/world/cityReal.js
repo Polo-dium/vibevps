@@ -4,7 +4,7 @@ import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
 import { banlieuePatch, banlieueTerrain } from './banlieue.js';
-import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips } from './trees.js';
+import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips, everCrownGeometry, everFoliageMaterial } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import {
@@ -3681,9 +3681,10 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const ever = valid.map(isEver);
   const nEver = ever.filter(Boolean).length, nDec = valid.length - nEver;
   const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, Math.max(1, nDec));
-  const everMat = treeFoliageMaterial(0x52703f); // (0x3f5f34 sortait en tache presque noire au palier Moyen)
+  // cèdres en étages (trees.js, 14/12/2026) : teinte = couleur d'instance
+  const everMat = everFoliageMaterial();
   everMat.userData.noSeason = true; // persistants : ni roux ni nus
-  const everFoliage = new THREE.InstancedMesh(treeCrownGeometry(), everMat, Math.max(1, nEver));
+  const everFoliage = new THREE.InstancedMesh(everCrownGeometry(), everMat, Math.max(1, nEver));
 
   // LOD lointain : au-delà de ~150 m du joueur, troncs+feuillage (12+12
   // triangles chacun) cèdent la place à un impostor en croix (2 plans
@@ -3703,7 +3704,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const billboards = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
   billboards.userData.noShadow = true;
   const everBill = new THREE.InstancedMesh(billGeo, new THREE.MeshBasicMaterial({
-    map: makeTreeBillboardTexture(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
+    map: makeConiferBillboardTexture(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
   }), Math.max(1, nEver));
   everBill.userData.noShadow = true;
   everBill.material.userData.noSeason = true;
@@ -3741,18 +3742,20 @@ export function buildGreenery(ctx, data, rand, full = false) {
     col.setHSL(0.28 + rr() * 0.06, 0.45, 0.32 + rr() * 0.12);
     if (ever[i]) {
       // chêne vert / pin : houppier plus haut et plus sombre, tout l'hiver
-      const k = 0.55 + (col.r * 7 % 1) * 0.25;
-      col.setRGB(0.2 * k + 0.08, 0.3 * k + 0.1, 0.16 * k + 0.06);
+      // cèdre bleu-vert (linéaire ; le matériau est blanc) — sans le
+      // double assombrissement d'avant, qui en faisait des boules noires
+      const k = 0.85 + (col.r * 7 % 1) * 0.3;
+      col.setRGB(0.17 * k, 0.27 * k, 0.19 * k);
       m.makeScale(s * 1.05, s * 1.1, s * 1.05);
       m.setPosition(x, ty + 3.7 * s, z);
       everFoliage.setMatrixAt(je, m);
       everFoliage.setColorAt(je, col);
-      m.makeScale(s * 1.1, s * 1.1, s * 1.1);
+      m.makeScale(s * 1.45, s * 1.25, s * 1.45); // imposteur au gabarit du cèdre 3D
       m.setPosition(x, ty, z);
       everBill.setMatrixAt(je, m);
-      everBill.setColorAt(je, col.clone().multiplyScalar(0.55));
+      everBill.setColorAt(je, col.clone().multiplyScalar(0.8));
       farEver.setMatrixAt(je, m);
-      farEver.setColorAt(je, col.clone().multiplyScalar(0.55));
+      farEver.setColorAt(je, col.clone().multiplyScalar(0.8));
       je++;
       return;
     }
@@ -3768,9 +3771,10 @@ export function buildGreenery(ctx, data, rand, full = false) {
     if (bare) col.setHSL(0.1, 0.06, 0.82 + (col.r * 13 % 1) * 0.14); // la teinte est dans les sommets (écorce, rameaux)
     foliage.setColorAt(jd, col);
     // un ton sous le houppier 3D : celui-ci a une occlusion cuite
-    // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair)
-    billboards.setColorAt(jd, bare ? col.clone().setRGB(0.32, 0.28, 0.27) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
-    farBare.setColorAt(jd, bare ? col.clone().setRGB(0.32, 0.28, 0.27) : col.clone().multiplyScalar(0.5));
+    // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair) —
+    // valeurs LINÉAIRES (0,25 sortait en blanc cassé : la colline de Fourvière semblait en fleurs)
+    billboards.setColorAt(jd, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
+    farBare.setColorAt(jd, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5));
     jd++;
   });
   ctx.scene.add(trunks, foliage, billboards, farBare);
@@ -3823,6 +3827,35 @@ function makeBareBillboardTexture() {
   };
   for (let k = 0; k < 6; k++) twig(S / 2, S * 0.64, Math.PI / 2 + (k - 2.5) * 0.36, S * 0.13, 2, 6);
   const tex = coverageMips(c, { minW: 8 });
+  return tex;
+}
+
+// Imposteur lointain du cèdre : étages en pagode sur une flèche (même
+// gabarit que everCrownGeometry, instance × 1,1 posée au sol)
+function makeConiferBillboardTexture() {
+  const S = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6b4a2f';
+  g.fillRect(S * 0.47, S * 0.72, S * 0.06, S * 0.28);
+  let seed = 61;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // 6 étages : bas à y ≈ 0,66 S, flèche en haut
+  for (let k = 0; k < 6; k++) {
+    const t = k / 5;
+    const y = S * (0.66 - t * 0.56), w = S * (0.08 + 0.36 * Math.pow(1 - t, 0.85));
+    for (let i = 0; i < 14; i++) {
+      const x = S / 2 + (rnd() * 2 - 1) * w, yy = y + (rnd() - 0.4) * S * 0.07;
+      const v = 200 + rnd() * 55;
+      g.fillStyle = `rgb(${v - 12},${v},${v - 8})`;
+      g.beginPath(); g.ellipse(x, yy, S * 0.06, S * 0.025, (rnd() - 0.5) * 0.4, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.fillStyle = 'rgb(160,170,155)';
+  g.beginPath(); g.moveTo(S / 2, S * 0.02); g.lineTo(S * 0.44, S * 0.2); g.lineTo(S * 0.56, S * 0.2); g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 

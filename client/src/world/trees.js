@@ -214,6 +214,134 @@ export function bareTrunkGeometry() {
   return bareTrunkGeo;
 }
 
+// PERSISTANTS DES COLLINES (14/12/2026) : un CÈDRE en étages au lieu du
+// houppier rond des feuillus teinté sombre (il sortait en boule noire à bord
+// dentelé sur les pentes de Fourvière, seul arbre vert de l'hiver). Six
+// étages de plateaux de rameaux presque horizontaux qui rétrécissent vers la
+// flèche (cône à facettes au seul palier Bas), couleurs de sommets :
+// dessus des plateaux éclairé, dessous dans l'ombre. Origine et gabarit de
+// l'ancien houppier persistant (matrices d'instance inchangées) ; ~130
+// triangles. Palier Bas : cône à facettes.
+let everGeo = null;
+export function everCrownGeometry() {
+  if (everGeo) return everGeo;
+  const rand = makeRand(5150);
+  const parts = [];
+  const coneCol = (g, v) => {
+    const n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(v), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2).fill(CORE_UV), 2));
+    return g;
+  };
+  // cœur : flèche conique (sert aussi de couronne au palier Bas)
+  const core = new THREE.ConeGeometry(0.75, 4.6, 8, 1, true).toNonIndexed();
+  core.translate(0, 1.0, 0);
+  core.computeVertexNormals();
+  // (le cœur ne sert qu'au palier Bas : sous les plateaux, ombré par eux, il
+  // sortait en cône noir au milieu de l'arbre)
+  if (!useCards()) parts.push(coneCol(core, 0.9));
+  if (useCards()) {
+    const pos = [], nor = [], uv = [], col = [];
+    const TIERS = 6;
+    for (let k = 0; k < TIERS; k++) {
+      const t = k / (TIERS - 1);
+      const y = -1.1 + t * 3.7 + (rand() - 0.5) * 0.15;
+      const R = 0.45 + 1.85 * Math.pow(1 - t, 0.85);
+      const nCards = Math.max(6, Math.round(12 - t * 6));
+      const a0 = rand() * Math.PI * 2;
+      for (let i = 0; i < nCards; i++) {
+        const a = a0 + (i / nCards) * Math.PI * 2 + (rand() - 0.5) * 0.4;
+        const L = R * (0.85 + rand() * 0.3), W = 1.1 + R * 0.45;
+        // plateau : du tronc vers l'extérieur, légèrement retombant au bout
+        const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+        const side = new THREE.Vector3(-out.z, 0, out.x);
+        // deux nappes par rayon : une à plat qui retombe, une plus relevée
+        // (le plateau a de l'épaisseur, vu de côté comme d'en dessous)
+        const droop = (i % 2 ? 0.12 : -0.22) - rand() * 0.12;
+        const base = new THREE.Vector3(out.x * 0.15, y, out.z * 0.15);
+        const tip = base.clone().addScaledVector(out, L); tip.y += droop * L;
+        const corners = [
+          base.clone().addScaledVector(side, -W * 0.3), base.clone().addScaledVector(side, W * 0.3),
+          tip.clone().addScaledVector(side, W * 0.5), tip.clone().addScaledVector(side, -W * 0.5),
+        ];
+        // normale : vers le ciel, un peu vers l'extérieur (le plateau prend la lumière)
+        const n = out.clone().multiplyScalar(0.35); n.y = 1; n.normalize();
+        const uvs = [[0.04, 0.03], [0.96, 0.03], [0.96, 0.97], [0.04, 0.97]];
+        const shade = [0.62, 0.62, 1.12, 1.12].map((v) => v * (0.82 + 0.32 * t) * (0.92 + rand() * 0.16));
+        for (const q of [0, 1, 2, 0, 2, 3]) { // une face : matériau double face, normale non retournée
+          const p = corners[q];
+          pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z);
+          uv.push(...uvs[q]);
+          col.push(shade[q], shade[q], shade[q]);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    parts.push(g);
+  }
+  everGeo = mergeGeometries(parts);
+  return everGeo;
+}
+
+// Rameaux de cèdre : une branchette en arête (axe + aiguilles en pinceaux),
+// élargie vers le bout, dans une carte qui part du tronc (u = travers,
+// v = du tronc vers la pointe).
+let needleTex = null;
+function needleTexture() {
+  if (needleTex) return needleTex;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rand = makeRand(818);
+  g.fillStyle = 'rgba(190,200,185,0)';
+  g.fillRect(0, 0, S, S);
+  g.lineCap = 'round';
+  // contour en éventail : étroit au tronc (bas), large au bout (haut)
+  const halfW = (v) => S * (0.12 + 0.36 * Math.pow(v, 0.7));
+  for (let b = 0; b < 9; b++) {
+    const x0 = S / 2 + (rand() - 0.5) * S * 0.2, a = (rand() - 0.5) * 0.9;
+    for (let i = 0; i < 70; i++) {
+      const v = Math.pow(rand(), 0.6);
+      const y = S - 4 - v * (S - 10);
+      const x = x0 + Math.sin(a) * v * S * 0.6 + (rand() - 0.5) * 2 * halfW(v) * 0.85;
+      if (Math.abs(x - S / 2) > halfW(v)) continue;
+      // pinceau d'aiguilles : petites touffes de traits
+      const lum = 150 + rand() * 90;
+      g.strokeStyle = `rgb(${lum - 18},${lum},${lum - 22})`;
+      g.lineWidth = 1.4;
+      const n = 6 + Math.floor(rand() * 5);
+      for (let k = 0; k < n; k++) {
+        const ang = rand() * Math.PI * 2, len = 5 + rand() * 7;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len * 0.6); g.stroke();
+      }
+    }
+  }
+  g.fillStyle = 'rgb(110,118,104)';
+  g.fillRect(0, S - 12, 12, 12); // coin opaque du cœur (CORE_UV)
+  needleTex = new THREE.CanvasTexture(c);
+  needleTex.colorSpace = THREE.SRGBColorSpace;
+  needleTex.anisotropy = 4;
+  return needleTex;
+}
+
+// Matériau des persistants : teinte portée par la couleur d'instance (le
+// matériau reste blanc — la double teinte d'avant noircissait tout)
+export function everFoliageMaterial() {
+  if (!useCards()) return new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true });
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: needleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace(/normal \*= faceDirection;/g, ''));
+  };
+  m.customProgramCacheKey = () => 'cedre-cartes';
+  return m;
+}
+
 // Plantation instanciée : spots = [[x, z, échelle, sol]...]. Même gabarit
 // que l'arbre de la vraie ville (tronc centré à 1,2·s, houppier à 3,6·s).
 export function plantTrees(ctx, spots, { leaf = 0x4f7d3a, seed = 7 } = {}) {

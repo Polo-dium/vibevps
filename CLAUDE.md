@@ -1578,8 +1578,16 @@ npm start          # serveur de prod (sert client/dist)
     une couverture « conservée » la figeait en pâtés (ombrelles d'acacia).
     Tronc d'hiver `bareTrunkGeometry` (sans les amorces de charpentières du
     tronc d'été, qui sortaient en moignons). Imposteur d'hiver redessiné au
-    même gabarit (instance ×1,4 / ×1,17). Banc : page vide du serveur Vite
-    (allée de 25 platanes, vues loin / près / dessous). PLACE SAINT-JEAN : son rectangle recalé (`placeOverrides`)
+    même gabarit (instance ×1,4 / ×1,17), teinte LINÉAIRE brun-violet
+    (0,09 / 0,075 / 0,07 : à 0,32 la colline de Fourvière semblait en fleurs).
+    PERSISTANTS EN CÈDRES (14/12/2026) : `everCrownGeometry` /
+    `everFoliageMaterial` (trees.js) — six étages de plateaux de rameaux
+    (texture d'aiguilles `needleTexture`, deux nappes par rayon), matériau
+    BLANC teinté par la couleur d'instance (l'ancienne double teinte faisait
+    des boules noires), cône à facettes au seul palier Bas ; imposteur en
+    pagode (`makeConiferBillboardTexture`, instance ×1,45 / ×1,25). Banc :
+    page vide du serveur Vite (allée de 25 platanes + cèdres, vues loin /
+    près / dessous). PLACE SAINT-JEAN : son rectangle recalé (`placeOverrides`)
     passe AU-DESSUS des rues pavées qui la traversent (+8,5 cm, polygonOffset
     −4, pierre beige 0xd2c8b8) avec une bordure de granit de 50 cm
     (`places-recalees`, `places-bordures`) — il n'apparaissait qu'entre les
