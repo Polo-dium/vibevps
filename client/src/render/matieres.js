@@ -43,7 +43,7 @@ export function startMatieres(renderer) {
     const item = queue.shift();
     if (!item) return;
     const [name, s] = item;
-    const get = (suf) => loader.loadAsync(`/matieres/${name}_${suf}.jpg`);
+    const get = (suf) => loader.loadAsync(`/matieres/${name}_${suf}.webp`);
     Promise.all([get('c'), get('n')]).then(([c, n]) => {
       for (const t of [c, n]) {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;

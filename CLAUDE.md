@@ -70,7 +70,8 @@ npm start          # serveur de prod (sert client/dist)
   (CC0 / maison) si le chargement reste rapide — l'objectif est l'effet
   « waouh » en se déplaçant. MATIÈRES DE PRÈS : `render/matieres.js`
   `withMatiere(mat, nom, { size, bump, mix, far })` pose
-  `public/matieres/<nom>_c.jpg` (couleur) + `_n.jpg` (normales) en
+  `public/matieres/<nom>_c.webp` (couleur, 1024 px) + `_n.webp` (normales,
+  512 px) en
   coordonnées MONDE xz sur un matériau de SOL, chaîné après son
   `userData.shaderPatch` (chaussée mouillée…) ; la couleur est divisée par
   sa moyenne (elle module sans teinter), relief des granulats, fondu au-delà
@@ -114,7 +115,7 @@ npm start          # serveur de prod (sert client/dist)
   Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
   gravelly_sand, forrest_ground_01, brown_mud_leaves_01, yellow_plaster,
   sandstone_cracks, medieval_blocks_02, bark_platanus ; `public/matieres/SOURCES.md`,
-  ~7,2 Mo en tout), récupérés
+  ~3,4 Mo en tout en WebP), récupérés
   sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).

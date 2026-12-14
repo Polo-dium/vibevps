@@ -185,11 +185,11 @@ def sol():
 def write(name, col, h, strength):
     os.makedirs(OUT, exist_ok=True)
     c = np.clip(col, 0, 255).astype(np.uint8)
-    cv2.imwrite(os.path.join(OUT, f'{name}_c.jpg'), c[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 86])
+    cv2.imwrite(os.path.join(OUT, f'{name}_c.webp'), c[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, 82])
     n = normals_from_height(wrap_blur(h, 0.7), strength)
-    cv2.imwrite(os.path.join(OUT, f'{name}_n.jpg'), n[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 88])
+    cv2.imwrite(os.path.join(OUT, f'{name}_n.webp'), cv2.resize(n[..., ::-1], (512, 512), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_WEBP_QUALITY, 90])
     for suf in ('c', 'n'):
-        print(name, suf, os.path.getsize(os.path.join(OUT, f'{name}_{suf}.jpg')) // 1024, 'Ko')
+        print(name, suf, os.path.getsize(os.path.join(OUT, f'{name}_{suf}.webp')) // 1024, 'Ko')
 
 
 ALL = {'asphalte': asphalte, 'trottoir': trottoir, 'sol': sol}

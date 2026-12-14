@@ -1,7 +1,7 @@
 # Matières de près — provenance
 
 Scans Poly Haven, licence CC0 (https://polyhaven.com/license), 1K, couleur
-(`_diff`) et normales OpenGL (`_nor_gl`), réencodés en JPEG :
+(`_diff`) et normales OpenGL (`_nor_gl`), réencodés en WebP (couleur 1024 px q82, normales réduites à 512 px q90) :
 
 | fichier    | texture Poly Haven |
 |------------|--------------------|
