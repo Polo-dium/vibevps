@@ -393,8 +393,32 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   // ------------------------------------------------ quais de gare
   const quai = [], roofs = [], posts = [];
   const stations = []; // centres des quais (arrêts des trains)
+  // Quai SANS voie de surface à côté = quai du MÉTRO (Bellecour, A et D, à
+  // −10 m sous la place) ou de gare souterraine : OSM le tague aussi
+  // railway=platform ; il sortait en quai + marquise sur poteaux au milieu
+  // de la place (vu par Polo, 14/12/2026). On garde les quais dont le centre
+  // est à moins de 15 m d'une voie hors tunnel.
+  const nearSurfaceTrack = (x, z) => {
+    for (const w of ways) {
+      const p = w.p;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az;
+        const l2 = ex * ex + ez * ez || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+        if (Math.hypot(ax + ex * t - x, az + ez * t - z) < 15) return true;
+      }
+    }
+    return false;
+  };
+  let quaisMetro = 0;
   for (const q of data.platforms ?? []) {
     if (q.l || q.p.length < 6) continue;
+    {
+      let mx = 0, mz = 0;
+      for (let i = 0; i + 1 < q.p.length; i += 2) { mx += q.p[i]; mz += q.p[i + 1]; }
+      mx /= q.p.length / 2; mz /= q.p.length / 2;
+      if (!nearSurfaceTrack(mx, mz)) { quaisMetro++; continue; }
+    }
     const pts = [];
     for (let i = 0; i + 1 < q.p.length; i += 2) pts.push(new THREE.Vector2(q.p[i], -q.p[i + 1]));
     let cx = 0, cz = 0, y = -Infinity;
@@ -566,7 +590,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     }
   });
   ctx.railElevAt = elevAt;
-  return { marquises: roofs.length, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
+  return { marquises: roofs.length, quaisMetro, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
 }
 
 // MARQUISES DE GARE CARTOGRAPHIÉES COMME DES BÂTIMENTS (13/12/2026) : à la

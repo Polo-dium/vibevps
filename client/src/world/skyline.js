@@ -22,7 +22,7 @@ export function buildSkyline(ctx, data) {
   };
   for (const b of data.buildings ?? []) {
     const p = b.p;
-    if (!p || p.length < 6) continue;
+    if (!p || p.length < 6 || b.sousSol) continue;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < p.length; i += 2) {
       minX = Math.min(minX, p[i]); maxX = Math.max(maxX, p[i]);

@@ -1,5 +1,6 @@
 import { state } from '../state.js';
 import { EN, setLang } from '../i18n.js';
+import { fovH, setFovH, fovDefaultH, FOV_MIN, FOV_MAX } from '../player/fov.js';
 
 // COMMANDES RECONFIGURABLES (clavier) + réglages de la manette.
 //
@@ -183,6 +184,11 @@ export function createBindings({ toast } = {}) {
               <input type="range" id="pad-sens" min="0.4" max="2.5" step="0.1" value="${pad.sens}"></label>
             <label class="pad-opt"><input type="checkbox" id="pad-inv" ${pad.invertY ? 'checked' : ''}> Inverser l'axe vertical</label>
           </section>
+          <section><h3>Affichage</h3>
+            <label class="pad-opt">Champ de vision <b id="fov-v" data-noi18n>${fovH()}°</b>
+              <input type="range" id="fov-r" min="${FOV_MIN}" max="${FOV_MAX}" step="1" value="${fovH()}"></label>
+            <p class="pad-state">Comme CoD : 60 à 120 (${fovDefaultH()} par défaut). Plus large = on voit plus sur les côtés ; l'arme garde sa taille.</p>
+          </section>
         </div>
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
@@ -205,6 +211,9 @@ export function createBindings({ toast } = {}) {
       pad.sens = Number(e.target.value);
       overlay.querySelector('#pad-sens-v').textContent = pad.sens.toFixed(1);
       savePad();
+    };
+    overlay.querySelector('#fov-r').oninput = (e) => {
+      overlay.querySelector('#fov-v').textContent = `${setFovH(Number(e.target.value))}°`;
     };
     overlay.querySelector('#pad-inv').onchange = (e) => { pad.invertY = e.target.checked; savePad(); };
   }

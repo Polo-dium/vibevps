@@ -117,6 +117,15 @@ function buildingHeight(tags, id) {
 // `rf` = 1 si toit plat déclaré (roof:shape=flat).
 const BUILD_C = /^(commercial|retail|office|industrial|warehouse|supermarket|train_station|transportation|parking|hangar|service|depot|manufacture)$/;
 const BUILD_E = /^(university|school|college|kindergarten|hospital|public|civic|government|sports_hall|stadium|sports_centre|fire_station|grandstand)$/;
+// SOUS-SOL (14/12/2026) : parkings enterrés et volumes sous une place
+// (layer < 0, location=underground, parking=underground) — le parking sous
+// la place Antonin-Poncet sortait en immeuble de 21 m autour du clocher.
+function isUnderground(tags) {
+  if (!tags) return false;
+  const layer = parseFloat(tags.layer);
+  return (Number.isFinite(layer) && layer < 0) || tags.location === 'underground' ||
+    tags.parking === 'underground' || tags.building === 'underground';
+}
 function buildingMeta(tags, b) {
   if (!tags) return b;
   const t = tags.building;
@@ -500,6 +509,7 @@ for (const el of data.elements) {
   }
   if (pts.length < 2) continue;
 
+  if (el.tags?.building && isUnderground(el.tags)) continue;
   if (el.tags?.building) {
     // Anneau fermé : on retire le doublon final
     if (pts.length > 3 &&
@@ -537,7 +547,7 @@ for (const el of data.elements) {
     if (el.tags.service) r.y = 1;
     if (/contact_line|yes/.test(el.tags.electrified ?? '')) r.e = 1;
     rails.push(r);
-  } else if (el.tags?.railway === 'platform') {
+  } else if (el.tags?.railway === 'platform' && !isUnderground(el.tags) && !(el.tags.tunnel && el.tags.tunnel !== 'no') && el.tags.subway !== 'yes') {
     if (pts.length >= 4 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) {
       pts.pop();
       platforms.push({ p: pts.flat() });
@@ -595,6 +605,7 @@ for (const el of data.elements) {
   let nRel = 0;
   for (const el of data.elements) {
     if (el.type !== 'relation' || !el.tags?.building || !el.members) continue;
+    if (isUnderground(el.tags)) continue;
     const ofRole = (role) => el.members
       .filter((m) => m.type === 'way' && m.role === role && wayById.has(m.ref))
       .map((m) => wayById.get(m.ref));

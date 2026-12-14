@@ -1655,6 +1655,40 @@ npm start          # serveur de prod (sert client/dist)
     `trunkMat.userData.noSeason`) — ils gardaient l'écorce de platane.
     Banc : lieux `banlieue` (vue plongeante sur la bande 3D) et `bordest`
     (au sol, au bord est de la carte).
+  - ANTONIN-PONCET ET SOUS-SOLS (14/12/2026, captures de Polo) :
+    `world/charite.js`. `markSousSol` (main.js, juste après rescaleOsm,
+    AVANT roadfit) : les parkings ENTERRÉS d'Antonin-Poncet et de Bellecour
+    sont des `building` OSM (21 m et 20 m de haut) — repérés par le centre de
+    leurs sommets (`SOUS_SOL`), marqués `sousSol` + `monument` (sautés APRÈS
+    leurs rand()) ; roadfit, regionOf (squares.js), skyline, jardins et deux
+    grilles de cityReal.js ignorent `sousSol`. tools/fetch-osm.mjs n'exporte
+    plus les volumes enterrés (`isUnderground` : layer < 0,
+    location/parking=underground) ni les quais de métro. `buildCharite`
+    (cityReal.js, après markPlaceMonuments, AVANT buildOsmBuildings) :
+    clocher de la Charité (1665, 45 m) en pierre, repère en mètres réels —
+    bossages, pilastres, baies, beffroi, horloge à quatre cadrans, dôme à
+    l'impériale (`domeImperial` : LatheGeometry à 4 côtés tournée de 45°),
+    lanterne ; POI `charite` 🔔 ; il devient le monument (`propre`) de la
+    place Antonin-Poncet (style `jardin`, sans statue de la République).
+    regionOf : la place Bellecour (`bellecourRect` tourné) est toujours
+    occupée pour les autres places. QUAIS DE MÉTRO (rail.js) : un quai dont le
+    centre est à plus de 15 m de toute voie hors tunnel est sauté
+    (`quaisMetro`, 18 sur la carte) — Bellecour avait un quai + marquise sur
+    poteaux au milieu de la place. Banc : lieux `poncet` (point du banc des
+    lots), `poncethaut`, `poncetsol` ; `--eval=fichier.js` évalue une
+    expression dans la page (monde prêt) ; `--query=a=b` garde la valeur.
+  - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
+    réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
+    4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°
+    verticaux), menu ☰ → Réglages (`#tb-fov`) et menu Commandes N
+    (`#fov-r`), `localStorage lyon_fov`, `?fov=N` sans enregistrer. Voiture
+    et avion partent de `baseFov()` et y reviennent. ARME ET BRAS au champ
+    d'origine : `updateViewmodelFov` (main.js, juste avant post.render) pose
+    sur chaque maillage porté par la caméra un crochet onBeforeRender /
+    onAfterRender qui écrase sa matrice monde en x, y dans le repère caméra
+    par tan(champ/2) / tan(champ d'origine/2), le temps du dessin seulement
+    (projection identique, visée et mires au centre). Mesuré (Moyen,
+    Bellecour) : 120 = +4 % de draw calls, triangles identiques.
   - PLATEAU DE LA CROIX-ROUSSE (13/12/2026) : la place de la Croix-Rousse
     (style `arbres`, statue de Jacquard en pierre sur piédestal, sculptée,
     regard vers le boulevard) et l'esplanade du Gros Caillou (style `square`,

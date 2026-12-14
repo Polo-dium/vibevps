@@ -30,7 +30,7 @@ export function fitRoadsToFacades(data, opts = {}) {
   const key = (cx, cz) => cx * 100003 + cz;
   for (const b of buildings) {
     const p = b.p, n = p.length >> 1;
-    if (n < 3) continue;
+    if (n < 3 || b.sousSol) continue;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[j * 2], z2 = p[j * 2 + 1];

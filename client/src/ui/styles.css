@@ -712,6 +712,8 @@ body:has(.overlay:not(.hidden)) #intro-mission { display: none; }
 .setting-row > div:first-child { display: flex; flex-direction: column; gap: 3px; }
 .setting-row b { color: #e6f8ff; font-size: 12px; }
 .setting-row small { color: #7893a8; font-size: 9px; }
+.setting-fov input[type=range] { width: 42%; min-width: 120px; height: 28px; accent-color: #35ebca; touch-action: pan-x; }
+.setting-fov b span { color: #35ebca; }
 .setting-row > button, .quality-choices button {
   min-width: 82px; padding: 8px 10px; border-radius: 8px;
   background: rgba(127,216,255,.1); border: 1px solid rgba(127,216,255,.28);

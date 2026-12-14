@@ -50,6 +50,10 @@ const PLACES = [
   // Parvis ouest de la gare Part-Dieu (13/12/2026) : une plaine dallée vide
   // de 250 m entre la gare et le boulevard Vivier-Merle
   ['Place Charles-Béraudier', 45.7605, 4.8588, 60, 200, 0, null],
+  // Place Antonin-Poncet (14/12/2026, Polo) : le jardin dans le
+  // prolongement de Bellecour, face à la Grande Poste, autour du clocher de la
+  // Charité (charite.js) — un parking enterré y sortait en immeuble
+  ['Place Antonin-Poncet', 45.75632, 4.83425, 150, 100, 0, null],
 ];
 // Repère exact des monuments de ces places (pas le centre de l'îlot)
 const CAILLOU = [45.77465, 4.834885];
@@ -70,9 +74,9 @@ const STYLE = {
   'Place Carnot': 'jardin', 'Place Sathonay': 'arbres', 'Place des Terreaux': 'buren',
   'Place de la République': 'mail', 'Place des Jacobins': 'rosace', 'Place des Célestins': 'square',
   'Place de la Croix-Rousse': 'arbres', 'Esplanade du Gros Caillou': 'square',
-  'Place Charles-Béraudier': 'mail',
+  'Place Charles-Béraudier': 'mail', 'Place Antonin-Poncet': 'jardin',
 };
-const EMOJI = { 'Place de la Croix-Rousse': '🧵', 'Esplanade du Gros Caillou': '🪨', 'Place Charles-Béraudier': '🚉' };
+const EMOJI = { 'Place de la Croix-Rousse': '🧵', 'Esplanade du Gros Caillou': '🪨', 'Place Charles-Béraudier': '🚉', 'Place Antonin-Poncet': '🌳' };
 
 function slabTexture() {
   const S = 256;
@@ -472,6 +476,7 @@ function regionOf(ctx, data, cx, cz, w, d, rot, opts = {}) {
   const x0 = cx - R, z0 = cz - R;
   const ci = (x) => Math.floor((x - x0) / RES), ri = (z) => Math.floor((z - z0) / RES);
   for (const b of data.buildings ?? []) {
+    if (b.sousSol) continue; // parking enterré (charite.js)
     if (b.monument) {
       // monument d'une place (markPlaceMonuments) : il est DANS la place
       const m = Object.values(ctx.placeMonuments ?? {}).some((q) => Math.hypot(q.x - cx, q.z - cz) < Math.max(w, d) * 1.5);
@@ -532,6 +537,20 @@ function regionOf(ctx, data, cx, cz, w, d, rot, opts = {}) {
           for (let c = Math.max(0, ci(x - 4)); c <= Math.min(n - 1, ci(x + 4)); c++) g[r * n + c] = 1;
         }
       }
+    }
+  }
+  // la place Bellecour a son propre sol (cityReal.js) : jamais dans une autre
+  // place — sans le parking enterré, Antonin-Poncet débordait sur son jardin
+  // est (14/12/2026)
+  const B = ctx.bellecourRect, BR = ctx.belleRot;
+  if (B && BR) {
+    const bcx = BR.cx ?? (B.minX + B.maxX) / 2, bcz = BR.cz ?? (B.minZ + B.maxZ) / 2;
+    const c = Math.cos(BR.yaw), sn = Math.sin(BR.yaw);
+    for (let k = 0; k < n * n; k++) {
+      if (g[k] !== 0) continue;
+      const dx = x0 + ((k % n) + 0.5) * RES - bcx, dz = z0 + (Math.floor(k / n) + 0.5) * RES - bcz;
+      const lx = bcx + dx * c - dz * sn, lz = bcz + dx * sn + dz * c;
+      if (lx > B.minX - 1 && lx < B.maxX + 1 && lz > B.minZ - 1 && lz < B.maxZ + 1) g[k] = 1;
     }
   }
   // remplissage borné au rectangle attendu × 2 (repère GPS de la place)
@@ -1190,7 +1209,7 @@ function dressPlans(ctx, mats) {
       const p = ring.attributes.position, uvA = ring.attributes.uv;
       for (let i = 0; i < p.count; i++) uvA.setXY(i, p.getX(i) / 2, p.getZ(i) / 2);
       gravel.push(ring);
-      monumentRepublique(ctx, mx, mz, mats.stone, mats.bronze);
+      if (!mo?.propre) monumentRepublique(ctx, mx, mz, mats.stone, mats.bronze);
     } else if (plan.style === 'arbres') {
       gravel.push(regionGeometry(ctx, plan, 2));
     } else if (plan.style === 'square') {

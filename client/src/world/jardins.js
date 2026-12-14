@@ -30,6 +30,7 @@ function occupancy(data, bound) {
   const g = new Uint8Array(n * n);
   const ci = (x) => Math.floor((x + bound) / RES);
   for (const b of data.buildings) {
+    if (b.sousSol) continue;
     const p = b.p;
     let z0 = Infinity, z1 = -Infinity;
     for (let i = 1; i < p.length; i += 2) { z0 = Math.min(z0, p[i]); z1 = Math.max(z1, p[i]); }

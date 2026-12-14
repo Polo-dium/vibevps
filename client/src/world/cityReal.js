@@ -1,3 +1,4 @@
+import { buildCharite } from './charite.js';
 import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
@@ -256,6 +257,7 @@ function detectRivers(data, bound) {
   const occ = Array.from({ length: nz }, () => new Uint8Array(nx));
   const sliceOf = (z) => Math.min(nz - 1, Math.max(0, Math.floor((z + bound) / ZB)));
   for (const b of data.buildings || []) {
+    if (b.sousSol) continue;
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (let i = 0; i < b.p.length; i += 2) {
       const x = b.p[i], z = b.p[i + 1];
@@ -1105,6 +1107,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) buildMonuments(ctx, data);
   // monuments des places cartographiés en bâtiments (Carnot) : squares.js
   if (full) markPlaceMonuments(ctx, data, data.scale ?? 0.5);
+  if (full) buildCharite(ctx, data); // clocher de la Charité (charite.js)
   if (full && !(data.poi?.crayon?.[2] > 50 * MAP.kh)) ctx.crayonFound = findCrayon(data);
   const confluence = full ? marquerConfluence(data) : null;
   const serres = full ? marquerSerres(data) : null;
@@ -1311,6 +1314,7 @@ function buildUrbanField(data, bound) {
     buckets.get(k).push([x, z]);
   };
   for (const b of data.buildings ?? []) {
+    if (b.sousSol) continue;
     let sx = 0, sz = 0, n = 0;
     for (let i = 0; i + 1 < b.p.length; i += 2) {
       sx += b.p[i]; sz += b.p[i + 1]; n++;

@@ -1,3 +1,4 @@
+import { baseFov } from './fov.js';
 import * as THREE from 'three';
 import { closestOn, touchesXZ, WALL_R } from './colShape.js';
 import { state } from '../state.js';
@@ -379,7 +380,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6;
     camera.rotation.order = 'YXZ';
     camera.rotation.set(lookPitch - 0.05, v.heading + lookYaw - v.lookSlip, roll);
-    if (v._fov0 == null) v._fov0 = camera.fov;
+    if (v._fov0 == null) v._fov0 = baseFov();
     // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
     // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus
     const fov = v._fov0 + 6 + Math.min(5, spd * 0.15);
@@ -417,7 +418,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.position.set(pos.x + sx * dist + jx, pos.y + up * Math.min(1, dist / 5) + 0.4 + jy, pos.z + sz * dist);
     camera.rotation.order = 'YXZ';
     camera.lookAt(pos.x - sx * 3.5, pos.y + 1.0, pos.z - sz * 3.5);
-    if (v._fov0 == null) v._fov0 = camera.fov;
+    if (v._fov0 == null) v._fov0 = baseFov();
     if (camera.near !== NEAR0) { camera.near = NEAR0; camera.updateProjectionMatrix(); }
     const fov = v._fov0 + Math.min(6, spd * 0.2);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -1057,7 +1058,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;
-      if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = vehicle._fov0; camera.near = NEAR0; camera.updateProjectionMatrix(); }
+      if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = baseFov(); camera.near = NEAR0; camera.updateProjectionMatrix(); }
       if (vehicle && !vehicle.plane) {
         // garée : plus de vitesse ni de glisse résiduelle au prochain départ
         vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;

@@ -1,4 +1,5 @@
 import { state } from '../state.js';
+import { fovH, setFovH } from '../player/fov.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 
 // Contrôles tactiles : joystick gauche (déplacement), glisser à droite (regard),
@@ -128,6 +129,10 @@ export function createTouchControls({
                     <button data-quality="moyen">MOYEN</button>
                     <button data-quality="eleve">ÉLEVÉ</button>
                   </div>
+                </div>
+                <div class="setting-row setting-fov">
+                  <div><b>🔭 Champ de vision <span id="tb-fov-v" data-noi18n></span></b><small>Plus large = on voit plus sur les côtés (comme CoD, 60 à 120)</small></div>
+                  <input type="range" id="tb-fov" min="60" max="120" step="1">
                 </div>
                 <div class="setting-row">
                   <div><b>🎛️ Disposition des boutons</b><small>Déplace et redimensionne TIR, SAUT, VISER…</small></div>
@@ -735,6 +740,13 @@ export function createTouchControls({
   bind('#tb-hold', () => controls.setHover(!controls.hovering));
   bind('#tb-use', () => interact());
   tap('#tb-layout', () => openLayoutEditor());
+  { // champ de vision (player/fov.js)
+    const r = root.querySelector('#tb-fov'), v = root.querySelector('#tb-fov-v');
+    const show = () => { r.value = fovH(); v.textContent = `${fovH()}°`; };
+    show();
+    r.addEventListener('input', () => { setFovH(Number(r.value)); show(); });
+    for (const ev of ['touchstart', 'touchmove']) r.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
   bind('#tb-nade', () => throwNade?.('f'));
   bind('#tb-smoke', () => throwNade?.('s'));
   // marquage d'équipe (arène) : même chemin que la touche H

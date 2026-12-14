@@ -97,6 +97,8 @@ import { createClips } from './clips.js';
 import { createDriveFx } from './world/driveFx.js';
 import { rescaleOsm } from '../../shared/osmScale.js';
 import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
+import { initFov, updateViewmodelFov } from './player/fov.js';
+import { markSousSol } from './world/charite.js';
 
 async function boot() {
   startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
@@ -146,6 +148,8 @@ async function boot() {
       // Tunnels routiers (Croix-Rousse, Fourvière, trémies) : jamais en
       // surface — ni chaussée, ni circulation, ni voitures garées (11/12/2026)
       if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
+      // volumes ENTERRÉS (parking sous Antonin-Poncet) : jamais en surface
+      if (data?.buildings) markSousSol(data);
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
       return data;
     })
@@ -306,6 +310,9 @@ async function boot() {
     IS_TOUCH ? 82 : 75, v0.w / v0.h, 0.1, 1000
   );
   scene.add(camera); // nécessaire pour l'arme en vue subjective
+  // champ de vision réglable (player/fov.js) : la voiture et l'avion gèrent
+  // le leur, le réglage s'applique à la descente
+  initFov(camera, IS_TOUCH ? 82 : 75, { applicable: () => !state.driving });
 
   // Rendu ciné (palier Élevé) + reflets d'environnement (tous paliers :
   // seuls les matériaux PBR les lisent — armes, carrosseries, vitres)
@@ -2977,6 +2984,7 @@ async function boot() {
     cullAvatars(camera, 130, quality.level === 'eleve' ? 5 : 1.6);
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
+    updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
     post.render();
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {

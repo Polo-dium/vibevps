@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
-const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
+const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d; // tout après le 1er « = » (--query=fov=120)
 const URL = arg('url', 'http://localhost:5173');
 const QUERY = arg('query', ''); // paramètres en plus (ex. nomatieres)
 const OUT = arg('out', 'banc');
@@ -82,6 +82,11 @@ const LIEUX = {
   herbecarnot: { from: 'place-carnot', dx: 0, dz: -40, to: 'place-carnot', pitch: -0.3 },
   tetedor: { from: 'roi', dx: 1309, dz: -2115, yaw: -0.65, pitch: 0.02 },
   partdieu: { from: 'crayon', dx: -110, dz: 85, to: 'crayon', pitch: 0.23 },
+  // place Antonin-Poncet et clocher de la Charité (14/12/2026) : depuis le
+  // point du banc des lots (?banc=lots), puis en hauteur
+  poncet: { from: 'roi', dx: 55, dz: 40, to: 'charite', pitch: 0.1 },
+  poncethaut: { from: 'charite', dx: -95, dz: -45, hauteur: 28, to: 'charite', pitch: -0.12 },
+  poncetsol: { from: 'charite', dx: 45, dz: 12, to: 'charite', pitch: 0.18 },
 };
 const choisis = (arg('lieux', '') || Object.keys(LIEUX).join(',')).split(',');
 
@@ -162,6 +167,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
   if (arg('masquer', '')) await page.evaluate((l) => { window.__masquer = l; }, arg('masquer', '').split(','));
   const pois = await page.evaluate(() => window.__game.ctx.pois.map((p) => ({ id: p.id, nom: p.nom, x: p.x, z: p.z })));
   fs.writeFileSync(path.join(OUT, 'pois.json'), JSON.stringify(pois, null, 1));
+  // --eval=fichier.js : expression évaluée dans la page, monde prêt (diagnostic)
+  if (arg('eval', '')) console.log('eval', JSON.stringify(await page.evaluate(fs.readFileSync(arg('eval', ''), 'utf8')), null, 1));
   for (const heure of serie ? HEURES : [depart]) {
     if (serie) await page.evaluate(([t, meteo]) => {
       Date.now = () => t;
