@@ -13,5 +13,6 @@ Scans Poly Haven, licence CC0 (https://polyhaven.com/license), 1K, couleur
 | enduit_*   | yellow_plaster     |
 | pierre_*   | sandstone_cracks   |
 | moellons_* | medieval_blocks_02 |
+| ecorce_*   | bark_platanus (relief seul) |
 
 Repli maison (même nom de fichier) : `python3 tools/matieres/gen.py`.

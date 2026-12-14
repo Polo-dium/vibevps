@@ -107,10 +107,14 @@ npm start          # serveur de prod (sert client/dist)
   une recompilation) — murs des jardins des collines en `moellons`
   (medieval_blocks_02). Au palier Élevé, enhance.js remplace le matériau par
   une copie PBR : `mat.userData.enhanced` la désigne, swapMap la met à jour
-  aussi (roughnessMap cuite sur l'ancienne image retirée).
+  aussi (roughnessMap cuite sur l'ancienne image retirée). `normalOnly` : garder
+  la texture peinte et ne prendre que le relief — troncs des platanes
+  (`ecorce` = bark_platanus : c'est l'écorce brune du pied, la photo en
+  couleur rendait les platanes bruns ; les plaques gris-vert peintes restent).
   Images = SCANS POLY HAVEN CC0 1K (asphalt_02, asphalt_pit_lane,
   gravelly_sand, forrest_ground_01, brown_mud_leaves_01, yellow_plaster,
-  sandstone_cracks, medieval_blocks_02 ; `public/matieres/SOURCES.md`, ~6,3 Mo en tout), récupérés
+  sandstone_cracks, medieval_blocks_02, bark_platanus ; `public/matieres/SOURCES.md`,
+  ~6,9 Mo en tout), récupérés
   sur dl.polyhaven.org (hôte autorisé ; ambientCG redirige vers un hôte
   bloqué). `chroma` (0 à 1) = part de la teinte de l'image gardée (sol :
   0,3). Repli maison : `tools/matieres/gen.py` (graine fixe, même nom).

@@ -212,17 +212,17 @@ ${normTerms}
 // jardins : m / 3) par la photo `name` et ses normales, dès qu'elles sont
 // chargées (une recompilation de ce seul matériau). La texture peinte reste
 // en attendant, et pour toujours au palier Bas.
-export function swapMap(mat, name, { color = 0xffffff, normalScale = 1 } = {}) {
+// normalOnly = garder la texture peinte, ne prendre de la photo que son relief.
+export function swapMap(mat, name, { color = 0xffffff, normalScale = 1, normalOnly = false } = {}) {
   if (!matieresOn()) return mat;
   const s = setOf(name);
   s.wanted = true;
   (s.onLoad ??= []).push((c, n) => {
     // au palier Élevé, enhance.js a remplacé le matériau par une copie PBR
     for (const m of new Set([mat, mat.userData.enhanced].filter(Boolean))) {
-      m.map = c;
+      if (!normalOnly) { m.map = c; m.color.set(color); }
       m.normalMap = n;
       m.normalScale.set(normalScale, normalScale);
-      m.color.set(color);
       if (m.isMeshStandardMaterial) { m.roughnessMap = null; m.roughness = 0.92; }
       m.needsUpdate = true;
     }

@@ -1,4 +1,4 @@
-import { withMatiere } from '../render/matieres.js';
+import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
 import { facadeShaderPatch } from '../render/facade.js';
@@ -3637,7 +3637,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
   if (valid.length === 0) return;
 
   // écorce de platane tachetée (trees.js) plutôt qu'un brun uni
-  const trunkMat = new THREE.MeshLambertMaterial({ map: planeBarkTexture() });
+  // relief d'une écorce photographiée (Poly Haven CC0) sous les plaques peintes du platane
+  const trunkMat = swapMap(new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), 'ecorce', { normalOnly: true, normalScale: 1.4 });
   const trunkGeo = treeTrunkGeometry(); // tronc + charpentières (world/trees.js)
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
 

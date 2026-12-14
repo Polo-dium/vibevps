@@ -1,3 +1,4 @@
+import { swapMap } from '../render/matieres.js';
 import { ajouterFeu } from '../render/reflets.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -151,7 +152,7 @@ function buildBasPorts(ctx, rhone, polys) {
   mk(face, 0x9a917f, 'bas-port-parement');
   // platanes du bas-port (troncs + houppiers instanciés)
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 3, 6).translate(0, 1.5, 0),
-    new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), trees.length);
+    swapMap(new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), 'ecorce', { normalOnly: true, normalScale: 1.4 }), trees.length);
   // hiver : platanes dépouillés (branches nues, trees.js)
   const bare = currentSeason() === 'hiver';
   const crownMat = bare ? bareCrownMaterial() : new THREE.MeshLambertMaterial({ color: 0x5f8a3e, flatShading: true });
