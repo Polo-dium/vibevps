@@ -158,7 +158,9 @@ export function gardenTint(color, x, z) {
   return color;
 }
 
-export function buildJardins(ctx, data) {
+// asynchrone (15/12/2026) : respire entre ses phases (cf. buildRealCity)
+export async function buildJardins(ctx, data) {
+  const pause = () => ctx.buildPause?.('Les jardins des collines…', 87);
   if (!ctx.hasRelief) return null;
   const bound = ctx.worldBound;
   const H = (x, z) => Math.max(0, ctx.terrainHeight(x, z));
@@ -253,6 +255,7 @@ export function buildJardins(ctx, data) {
     }
   }
 
+  await pause();
   // --- Massifs d'arbustes et cyprès dans les jardins (grille + jitter)
   const shrubs = [], cypress = [];
   const lim = bound - 10, STEP = 4;
@@ -266,7 +269,8 @@ export function buildJardins(ctx, data) {
       hill[j * nb + i] = [[0, 0], [B, 0], [0, B], [B, B], [B / 2, B / 2]].some(([dx, dz]) => H(x + dx, z + dz) > MIN_H - 3) ? 1 : 0;
     }
   }
-  for (let gz = -lim; gz < lim; gz += STEP) {
+  for (let gz = -lim, row = 0; gz < lim; gz += STEP, row++) {
+    if (row % 200 === 199) await pause();
     for (let gx = -lim; gx < lim; gx += STEP) {
       if (!hill[Math.floor((gz + lim) / B) * nb + Math.floor((gx + lim) / B)]) continue;
       const x = gx + (rand() - 0.5) * STEP, z = gz + (rand() - 0.5) * STEP;
@@ -345,6 +349,7 @@ export function buildJardins(ctx, data) {
   // persistants (buis, lauriers, cyprès) : seasons.js ne les rousit pas
   for (const mat of [shrubMat, cypMat]) mat.userData.noSeason = true;
 
+  await pause();
   // --- Clôtures : un maillage par matériau
   const mats = {
     // pierre dorée en MOELLONS (14/12/2026) : l'appareil réglé de la pierre de
@@ -379,6 +384,7 @@ export function buildJardins(ctx, data) {
     mesh.name = 'jardins-' + key;
     ctx.scene.add(mesh);
   }
+  await pause();
   // --- Sol des jardins : le terrain des collines (sommets tous les ~10 m)
   // passe en pelouses, parcelle par parcelle, là où il n'y a ni bâti ni rue
   let lawns = 0;

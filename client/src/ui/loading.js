@@ -57,6 +57,21 @@ export function createLoadingScreen() {
   return { set, done, fail };
 }
 
+// Rend la main au navigateur SANS attendre une image (requestAnimationFrame
+// ne vient jamais dans un onglet en arrière-plan) : saisies, réponse au
+// « la page ne répond pas » ; toutes les ~200 ms, un vrai délai laisse aussi
+// repeindre la barre de chargement.
+let lastBreath = 0;
+export function yieldTask() {
+  const now = performance.now();
+  if (now - lastBreath > 200) {
+    lastBreath = now;
+    return new Promise((r) => setTimeout(r, 16));
+  }
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
+  return new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
+}
+
 export function nextPaint() {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }

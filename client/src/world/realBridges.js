@@ -260,9 +260,14 @@ export function buildRealBridges(ctx, spans) {
     }
   }
   // Le tablier est le sol : on marche (et roule) sur la chaussée cintrée
+  // (15/12/2026) rejet par le cercle englobant et calcul sans tableau :
+  // appelé des millions de fois au chargement
+  for (const d of decks) d.R2 = d.L2 * d.L2 + d.halfW * d.halfW;
   ctx.terrainHeight = (x, z) => {
-    for (const d of decks) {
-      const [u, v] = local(d, x, z);
+    for (let i = 0; i < decks.length; i++) {
+      const d = decks[i], dx = x - d.cx, dz = z - d.cz;
+      if (dx * dx + dz * dz > d.R2) continue;
+      const u = dx * d.ax + dz * d.az, v = -dx * d.az + dz * d.ax;
       if (Math.abs(u) <= d.L2 && Math.abs(v) <= d.halfW) return d.top + deckHump(d, u);
     }
     return natural(x, z);

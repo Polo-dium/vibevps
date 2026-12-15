@@ -86,7 +86,7 @@ import { detail } from './render/detail.js';
 import { startMatieres } from './render/matieres.js';
 import { buildGrass } from './world/grass.js';
 const _grassPos = new THREE.Vector3();
-import { createLoadingScreen, nextPaint } from './ui/loading.js';
+import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
 import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
@@ -604,7 +604,16 @@ async function boot() {
   if (osmData?.buildings?.length > 50) {
     ctx.palier = () => quality.level;
     ctx.detail = quality.level; // finesse du bâti (corniches, matériaux)
-    buildRealCity(ctx, osmData);
+    // la construction rend la main entre ses étapes (cityReal.js) : l'onglet
+    // reste vivant sur les PC lents, la barre de chargement avance
+    ctx.buildPause = async (label, pct) => {
+      (window.__etapes ??= []).push([label, Math.round(performance.now())]); // banc-demarrage.mjs
+      loading.set(label, pct);
+      await yieldTask();
+    };
+    (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
+    await buildRealCity(ctx, osmData);
+    ctx.buildPause = null;
     // camera.far reste large : le dôme de ciel, les Alpes et les collines
     // sont des décors lointains qu'il ne faut jamais tronquer. Ce qui borne
     // le coût, c'est la portée de vue (ci-dessous), pas le plan lointain.
@@ -1664,6 +1673,9 @@ async function boot() {
   // sur tablette, ces 3 textures de plus par pixel coûtaient trop cher.
   if (quality.level === 'eleve') enhanceScene(scene, renderer.capabilities.getMaxAnisotropy());
 
+  loading.set('Les derniers pavés…', 97);
+  (window.__etapes ??= []).push(['Herbe et tuiles', Math.round(performance.now())]);
+  await yieldTask();
   // Maillages fusionnés à l'échelle de la ville (pavés, trottoirs, murs des
   // jardins, sol…) redistribués en tuiles : seuls ceux du champ de vision
   // partent au GPU — voir render/tiles.js
@@ -1682,11 +1694,15 @@ async function boot() {
       if (window.__game) window.__game.grass = grass;
     }
   }
+  (window.__etapes ??= []).push(['Découpage en tuiles', Math.round(performance.now())]);
+  await yieldTask();
   {
     const r = new URLSearchParams(location.search).has('notiles') ? { split: 0 } // (comparaison de perf)
       : tileBigMeshes(scene, { lists: [ctx.taggables, ctx.shootables] });
     if (r.split) console.log(`Tuiles : ${r.split} maillages de ville découpés en ${r.made} tuiles.`);
   }
+  (window.__etapes ??= []).push(['Après les tuiles', Math.round(performance.now())]);
+  await yieldTask();
 
   // Matières de près (asphalte, trottoirs…) : chargées en fond, après l'entrée
   setTimeout(() => startMatieres(renderer), 2500);
@@ -2999,6 +3015,9 @@ async function boot() {
     }
     cpuMs += (performance.now() - frameStart - cpuMs) * 0.05;
   }
+  loading.set('Préparation des couleurs (shaders)…', 98);
+  (window.__etapes ??= []).push(['Préparation des shaders', Math.round(performance.now())]);
+  await yieldTask();
   // Préchauffage : un rendu hors boucle avec TOUS les modèles d'armes
   // devant la caméra compile d'avance leurs shaders PBR (et ceux du décor,
   // via le vrai chemin de rendu — composeur compris). Sans ça, la première
@@ -3022,13 +3041,23 @@ async function boot() {
       if (o.frustumCulled) { unculled.push(o); o.frustumCulled = false; }
     });
     try {
-      renderer.compile(scene, camera);
-      post.render(); // passe réelle : compile aussi les variantes d'ombre
+      // compileAsync (KHR_parallel_shader_compile) : le pilote compile en
+      // parallèle sans geler l'onglet — sur une puce graphique intégrée, la
+      // compilation synchrone faisait un dernier bloc de plusieurs secondes
+      if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+      else renderer.compile(scene, camera);
+      (window.__etapes ??= []).push(['Rendu de préchauffage', Math.round(performance.now())]);
+      await yieldTask();
+      // passe réelle : compile aussi les variantes d'ombre et le composeur.
+      // Sans ombres ni rendu ciné (palier Bas) elle n'apporte rien et coûtait
+      // un bloc de ~5 s en rendu logiciel (toute la ville dessinée d'un coup)
+      if (quality.preset.shadows || quality.preset.postfx) post.render();
     } catch { /* le premier vrai rendu s'en chargera */ }
     for (const o of shown) o.visible = false;
     for (const o of unculled) o.frustumCulled = true;
     scene.remove(warm);
   }
+  (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);
   loop();
   loading.done();
   tutorial.start();
@@ -3045,9 +3074,14 @@ async function boot() {
 
 boot().catch((err) => {
   console.error(err);
+  // WebGL indisponible (PC sans pilote graphique, accélération coupée) : le
+  // dire clairement plutôt que d'accuser le serveur
+  const gl = /WebGL|context/i.test(err?.message ?? '');
   document.body.innerHTML =
-    `<div style="color:#ff6b81; font-family:monospace; padding:40px;">
-       Erreur au démarrage : ${err.message}<br>Le serveur est-il lancé ?
+    `<div style="color:#ff6b81; font-family:monospace; padding:40px; line-height:1.6">
+       Erreur au démarrage : ${err.message}<br>
+       ${gl ? 'Ton navigateur n’a pas pu ouvrir la 3D (WebGL). Active l’« accélération matérielle » dans ses paramètres (Chrome : Paramètres → Système), mets à jour le pilote graphique, ou essaie un autre navigateur.'
+            : 'Le serveur est-il lancé ?'}
      </div>`;
 });
 

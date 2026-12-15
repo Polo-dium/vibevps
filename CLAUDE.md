@@ -1925,6 +1925,32 @@ npm start          # serveur de prod (sert client/dist)
     le matin — passer par `balcons` ou relancer le serveur avant.
     Banc photo : `page.clock` fige l'horloge, les matières de près
     (startMatieres, 2,5 s + fondu) ne s'affichent pas sur ces captures.
+  - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
+    graphique : « la page ne répond pas ») : la ville se bâtissait en UN
+    bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce
+    n'était pas le palier Bas trop lourd. `buildRealCity`, `buildOsmBuildings`
+    et `buildJardins` sont ASYNC : `await pause(texte, %)` entre les étapes
+    (`ctx.buildPause`, posé par main.js : met à jour l'écran de chargement et
+    rend la main par `yieldTask()` de ui/loading.js — scheduler.yield ou
+    MessageChannel, un vrai setTimeout toutes les 200 ms pour que l'écran se
+    repeigne), tous les 1 500 immeubles, toutes les 200 rangées de la grille
+    des jardins. ORDRE INCHANGÉ (aucun rand() déplacé) : seulement des
+    pauses. Ce qui tourne en parallèle (réseau, boucle de rendu) démarre
+    APRÈS la construction. Clés numériques au lieu de chaînes dans
+    `world/grid.js` et l'index des escaliers (pentes.js), rejet par cercle
+    dans la hauteur des tabliers (realBridges.js) : mêmes résultats.
+    Préchauffage des shaders par `renderer.compileAsync` ; le rendu de
+    préchauffage de TOUTE la ville (`post.render`) n'est fait qu'avec ombres
+    ou rendu ciné (5 s de bloc en logiciel pour rien au palier Bas). Rendu
+    LOGICIEL détecté (`weakGpu` de quality.js : SwiftShader, llvmpipe,
+    « Basic Render Driver ») → palier Bas d'office (Intel intégré : Moyen).
+    WebGL refusé : l'écran d'erreur dit d'activer l'accélération matérielle.
+    Mesuré (2 cœurs, SwiftShader, palier Bas) : plus longue tâche 38 s →
+    2,6 s, monde prêt ~25 à 30 s selon la charge. Banc :
+    `node tools/banc-demarrage.mjs --palier=bas --url=http://localhost:5173/`
+    (tâches longues, durée de chaque étape d'après `window.__etapes`, profil
+    CPU par fonction ; se connecte tout seul). Toute nouvelle étape lourde
+    de la construction : une `await pause(…)` devant.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°

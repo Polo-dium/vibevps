@@ -21,18 +21,25 @@ const STONE = 0xd6cbb4;
 const STEP_STONE = 0xc4b9a2;
 
 // Index spatial des emprises praticables (segments épais à hauteur fixe)
+// (15/12/2026) clé NUMÉRIQUE et cadre englobant : `at` est appelé des
+// millions de fois au chargement (ctx.terrainHeight) — la clé texte
+// « i,j » coûtait ~2,5 s sur un PC moyen
 function makeIndex() {
   const C = 4, cells = new Map();
   const items = [];
+  const key = (i, j) => (i + 32768) * 65536 + (j + 32768);
+  let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
   return {
     add(it) {
       items.push(it);
       const r = it.half + 0.5;
       const x0 = Math.floor((Math.min(it.ax, it.bx) - r) / C), x1 = Math.floor((Math.max(it.ax, it.bx) + r) / C);
       const z0 = Math.floor((Math.min(it.az, it.bz) - r) / C), z1 = Math.floor((Math.max(it.az, it.bz) + r) / C);
+      bx0 = Math.min(bx0, x0 * C); bx1 = Math.max(bx1, (x1 + 1) * C);
+      bz0 = Math.min(bz0, z0 * C); bz1 = Math.max(bz1, (z1 + 1) * C);
       for (let i = x0; i <= x1; i++) {
         for (let j = z0; j <= z1; j++) {
-          const k = i + ',' + j;
+          const k = key(i, j);
           if (!cells.has(k)) cells.set(k, []);
           cells.get(k).push(it);
         }
@@ -40,7 +47,8 @@ function makeIndex() {
     },
     // hauteur du sol praticable en (x, z), ou null
     at(x, z) {
-      const list = cells.get(Math.floor(x / C) + ',' + Math.floor(z / C));
+      if (x < bx0 || x > bx1 || z < bz0 || z > bz1) return null;
+      const list = cells.get(key(Math.floor(x / C), Math.floor(z / C)));
       if (!list) return null;
       let best = null;
       for (const it of list) {

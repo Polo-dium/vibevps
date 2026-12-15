@@ -44,14 +44,18 @@ const STORAGE_KEY = 'lyon_quality';
 
 const MANUAL_KEY = 'lyon_quality_manual'; // palier choisi à la main (touche O / réglages)
 
+// 'logiciel' : pas de pilote graphique, le PROCESSEUR dessine tout
+// (SwiftShader, llvmpipe, « Microsoft Basic Render Driver » des PC de bureau
+// sans carte ni pilote) ; 'integre' : puce Intel ; false : vraie carte
 function weakGpu() {
   try {
     const gl = document.createElement('canvas').getContext('webgl');
     const ext = gl?.getExtension('WEBGL_debug_renderer_info');
     const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    if (/SwiftShader|llvmpipe|softpipe|Basic Render|Software/i.test(name)) return 'logiciel';
     if (/\bArc\b/i.test(name)) return false; // Intel Arc : vraie carte
-    return /Intel|SwiftShader|llvmpipe|Basic Render/i.test(name);
+    return /Intel/i.test(name) ? 'integre' : false;
   } catch { return false; }
 }
 
@@ -63,7 +67,12 @@ function autoDetect(isTouch) {
   // Puce graphique INTÉGRÉE (Intel UHD/HD/Iris des PC de bureau, rendu
   // logiciel) : le palier Élevé y tombait à 20 images/s — beaucoup de cœurs
   // ne dit rien de la carte graphique. Moyen d'office ; la touche O reste là.
-  if (weakGpu()) return 'moyen';
+  // Rendu LOGICIEL (15/12/2026, PC de bureau de Polo sans carte graphique) :
+  // Bas d'office — en Moyen (ombres, 850 m de portée) le processeur seul ne
+  // suivait pas et la page semblait gelée.
+  const gpu = weakGpu();
+  if (gpu === 'logiciel') return 'bas';
+  if (gpu) return 'moyen';
   return cores <= 4 ? 'moyen' : 'eleve';
 }
 

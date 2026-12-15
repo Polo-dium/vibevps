@@ -752,7 +752,14 @@ function buildParcRosaire(ctx, x0, z0, x1, z1) {
   ctx.scene.add(mesh);
 }
 
-export function buildRealCity(ctx, data) {
+// Construction ASYNCHRONE (15/12/2026) : un seul bloc de 30 à 40 s gelait
+// l'onglet (« la page ne répond pas » sur les PC de bureau sans carte
+// graphique). `pause` rend la main au navigateur entre les grandes étapes
+// (barre de chargement, saisies) ; l'ORDRE des étapes et des rand() ne
+// change pas, la ville reste la même chez tous. Rien du réseau ni de la
+// boucle de rendu ne tourne avant la fin (créés après dans main.js).
+export async function buildRealCity(ctx, data) {
+  const pause = ctx.buildPause ?? (async () => {});
   setMapScale(data.scale ?? 0.5, data.hScale ?? 0.6);
   const K = MAP.k, KH = MAP.kh; // grandeurs de carte réglées à l'échelle 0,5 / 0,6
   ctx.map = MAP;
@@ -1074,6 +1081,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.terrainMeshHeight = (x, z) => theatre.meshGround(x, z, ctx.terrainHeight(x, z));
     ctx.theatre = theatre;
     EXTRA_RECTS.push(theatre.rect);
+    await pause('Le relief des collines…', 75);
     buildTerrainMesh(ctx, bound, data);
     // rand DÉDIÉ : ne pas consommer le générateur partagé ici, sinon tout
     // le placement aval (arbres, teintes…) se décale d'une version à l'autre
@@ -1091,6 +1099,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     });
     // Les VRAIS ponts, à leur place (data.bridges ou rues qui franchissent
     // l'eau) : APRÈS le maillage du sol, le tablier devient le terrain
+    await pause('Les ponts du Rhône et de la Saône…', 77);
     ctx.bridgeSpans = collectBridgeSpans(ctx, data);
     buildRealBridges(ctx, ctx.bridgeSpans);
     // Distance à la rive (quais + piles des ponts) pour l'écume de l'eau
@@ -1110,6 +1119,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildGround(ctx, Math.max(bound, -WEST), data.water);
   }
 
+  await pause('Les fleuves…', 79);
   buildWater(ctx, data.water, bound, zConf);
   // Cathédrale Saint-Jean, Hôtel de Ville, Opéra… : leur empreinte OSM est
   // marquée b.monument (sautée ci-dessous) et le vrai profil bâti à la place
@@ -1122,11 +1132,14 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   const serres = full ? marquerSerres(data) : null;
   // marquises de gare cartographiées comme des immeubles (rail.js)
   if (full) ctx.railCanopies = markRailCanopies(data);
-  buildOsmBuildings(ctx, data, rand, full);
+  await pause('Les immeubles…', 80);
+  await buildOsmBuildings(ctx, data, rand, full);
+  await pause('Balcons, corniches et jardinières…', 83);
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
   if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
   ctx.murDecor = null;
+  await pause('Les rues et les trottoirs…', 85);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
@@ -1135,21 +1148,25 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots.
   // Et AVANT les jardins des collines : une place publique n'est pas un
   // jardin clos (place de la Croix-Rousse, esplanade du Gros Caillou).
+  await pause('Les places…', 86);
   if (full) planPlacesLyon(ctx, data, data.scale ?? 0.5);
   // Jardins clos des collines (Saint-Just, Fourvière, Croix-Rousse…)
   if (full) {
     const reserved = reservedRects();
     ctx.reservedAt = (x, z) => reserved.some((r) => (r.contains ? r.contains(x, z) : x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ));
-    buildJardins(ctx, data);
+    await pause('Les jardins des collines…', 87);
+    await buildJardins(ctx, data);
   }
   // Espaces verts OSM (parcs, bois, terrains, allées) : leurs arbres passent
   // aussi par ctx.extraTreeSpots, donc AVANT buildGreenery
+  await pause('Le tram et le train…', 88);
   // emprise des voies de tram ET de chemin de fer (pas d'arbre, pas de
   // voiture garée dessus) : posée avant les espaces verts
   {
     const tramT = makeTramTest(data.trams), railT = makeTramTest(data.rails, 2.8);
     ctx.onTram = tramT && railT ? (x, z) => tramT(x, z) || railT(x, z) : tramT ?? railT;
   }
+  await pause('Les parcs…', 89);
   if (full) buildGreens(ctx, data, { onRoad: makeRoadTest(data.roads ?? [], 1) });
   // PLATANES DES QUAIS (14/12/2026, « la ville au ras du sol ») : les
   // alignements des rives de buildGreenery suivent une largeur de fleuve
@@ -1186,6 +1203,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.quaiTreeSpots = quai; // grilles d'arbres (mobilier.js)
   }
   if (full) batirParc(ctx, data, serres, WATER_Y);
+  await pause('Les platanes…', 90);
   buildGreenery(ctx, data, rand, full);
   if (full) buildTreeGrates(ctx, data); // grilles de fonte au pied des arbres des trottoirs et des quais
   if (full) {
@@ -1195,6 +1213,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
 
   // Lieux de gameplay (zones déjà déblayées des bâtiments OSM)
   const BELLE = BELLE_RECT ?? BELLECOUR;
+  await pause('La place Bellecour…', 92);
   buildBellecour(belleCtx(ctx), BELLE, full);
   // Jetpack sur la place, côté sud-ouest près du jardin (à l'écart du
   // cercle de spawn et du pavillon arcade) — position tournée avec la place
@@ -1223,6 +1242,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) {
     // Trafic sur les vrais quais courbes ; basilique de Fourvière (reculée
     // sur la colline) + parc du Rosaire qui descend vers Saint-Jean.
+    await pause('La circulation…', 93);
     buildTraffic(ctx, data.water, bound - 8, data.roads);
     // Passants sur les trottoirs, recyclés autour du joueur
     const t0 = performance.now();
@@ -1261,6 +1281,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const basY = Math.max(0, ctx.terrainHeight(bX, bZ));
     // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
     // fusionné par matériau, perspective aérienne des repères
+    await pause('Fourvière…', 94);
     buildBasilique(ctx, bX, bZ, basY);
     // Esplanade de Fourvière (13/12/2026) : terrasse dallée plane du chevet
     // au bord du belvédère, mur de soutènement, balustrade, table
@@ -1311,6 +1332,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Mobilier de carrefour : feux, potelets, panneaux, grands mâts (POI connus)
   if (full) {
     const t0 = performance.now();
+    await pause('Les carrefours et le tram…', 95);
     const c = buildCarrefours(ctx, data);
     ctx.carrefours = c;
     console.info(`🚦 Carrefours : ${c.feux} feux, ${c.potelets} potelets, ${c.panneaux} lames, ${c.mats} mâts en ${Math.round(performance.now() - t0)} ms`);
@@ -1320,24 +1342,29 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full && data.relief) ctx.skyline = buildSkyline(ctx, data);
   // Tram (vraies voies OSM), quais, abribus TCL, colonnes Morris
   if (full) {
+    await pause('Le tram et le train…', 95);
     const t0 = performance.now();
     const onRoadT = makeRoadTest(data.roads ?? []);
     ctx.tram = buildTram(ctx, data, { onRoad: onRoadT });
     // Chemin de fer : voies, caténaire, quais, TER (world/rail.js)
+    await pause('Le train…', 95);
     ctx.rail = buildRail(ctx, data, { onRoad: onRoadT });
     console.info('🚆 Train', JSON.stringify(ctx.rail));
     ctx.mobilier = buildAbribusMorris(ctx, data);
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
   }
+  await pause('Les lampadaires…', 96);
   const lampes = lampSpotsOsm(ctx, data, full, zConf);
   buildLamps(ctx, lampes, { furniture: !full });
   if (full) {
+    await pause('Bancs et devantures…', 96);
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
     buildMobilier(ctx, lampes, { onRoad });
     if (ctx.shopFronts) ctx.shopFronts = ctx.shopFronts.filter(notOnPartyWall(ctx)); // pas devant un mur mitoyen
     buildVitrinesNuit(ctx, ctx.shopFronts); // la nuit, la lumière des vitrines sur le trottoir
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
   }
+  await pause('Les lanternes des ruelles…', 96);
   if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)
   if (full && ctx.waterMask) installerReflets(ctx, lampes, WATER_Y, riverWaterMaterial().userData.reflets);
   // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
@@ -2335,7 +2362,8 @@ export function makeRoadTest(roads, margin = 0) {
   };
 }
 
-export function buildOsmBuildings(ctx, data, rand, full = false) {
+// asynchrone (15/12/2026) : respire toutes les 1 500 empreintes (cf. buildRealCity)
+export async function buildOsmBuildings(ctx, data, rand, full = false) {
   const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
@@ -2454,6 +2482,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
   };
   ctx.modernCount = 0;
   for (let bi = 0; bi < data.buildings.length; bi++) {
+    if (bi && bi % 1500 === 0) await ctx.buildPause?.('Les immeubles… ' + Math.round((100 * bi) / data.buildings.length) + ' %', 80);
     const b = data.buildings[bi];
     let h = Math.max(3, b.h);
     const pts = [];

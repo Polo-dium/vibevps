@@ -2,6 +2,9 @@
 // réelle apporte des milliers de bâtiments. Compatible avec l'API tableau
 // (push + itération) utilisée par tous les modules.
 const CELL = 12;
+// clé NUMÉRIQUE de case (une clé texte « x,z » coûtait cher : appelée à
+// chaque collision et des centaines de milliers de fois au chargement)
+const gk = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 
 export class ColliderGrid {
   constructor() {
@@ -15,7 +18,7 @@ export class ColliderGrid {
     const z0 = Math.floor(box.minZ / CELL), z1 = Math.floor(box.maxZ / CELL);
     for (let cx = x0; cx <= x1; cx++) {
       for (let cz = z0; cz <= z1; cz++) {
-        const key = cx + ',' + cz;
+        const key = gk(cx, cz);
         let arr = this.cells.get(key);
         if (!arr) {
           arr = [];
@@ -33,7 +36,7 @@ export class ColliderGrid {
     const out = [];
     for (let cx = x0; cx <= x1; cx++) {
       for (let cz = z0; cz <= z1; cz++) {
-        const arr = this.cells.get(cx + ',' + cz);
+        const arr = this.cells.get(gk(cx, cz));
         if (arr) {
           for (const b of arr) {
             if (!out.includes(b)) out.push(b);
@@ -52,7 +55,7 @@ export class ColliderGrid {
     const z0 = Math.floor(box.minZ / CELL), z1 = Math.floor(box.maxZ / CELL);
     for (let cx = x0; cx <= x1; cx++) {
       for (let cz = z0; cz <= z1; cz++) {
-        const arr = this.cells.get(cx + ',' + cz);
+        const arr = this.cells.get(gk(cx, cz));
         if (!arr) continue;
         const j = arr.indexOf(box);
         if (j >= 0) arr.splice(j, 1);
