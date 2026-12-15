@@ -152,7 +152,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   }
 
   // Modèles tirés au sort (jamais la décapotable : elles ont leurs places)
-  const FLEET = ['citadine', 'citadine', 'berline', 'suv', 'citadine', 'coupe', 'berline', 'citadine', 'utilitaire', 'suv'];
+  const FLEET = ['citadine', 'citadine', 'berline', 'suv', 'citadine', 'coupe', 'berline', 'citadine', 'utilitaire', 'suv', 'sport'];
   // (deux jeux de maillages : roulantes = phares la nuit, garées = éteintes)
   const slots = new Map(); // clé « modèle|m » ou « modèle|p » → nombre d'instances
   const assign = (rolling) => (car) => {
@@ -175,6 +175,43 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     meshes.set(key, im);
   }
 
+  // FINESSE COMPLÈTE DE PRÈS (15/12/2026) : les voitures qui ROULENT à
+  // moins de NEAR_D m prennent la géométrie complète sans habitacle
+  // (carGeometry 0, comme les voitures garées de parked.js) dans une petite
+  // réserve par modèle (NEAR_CAP places, `count` = places prises) ; leur
+  // instance allégée est rangée sous le sol. Pas au palier Bas.
+  const NEAR_D = 22, NEAR_CAP = 4;
+  const nearPools = new Map();
+  if (detail.level !== 'bas') {
+    for (const key of meshes.keys()) {
+      if (!key.endsWith('|m')) continue;
+      const im = new THREE.InstancedMesh(carGeometry(key.split('|')[0], 0), matOn, NEAR_CAP);
+      im.frustumCulled = false;
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.count = 0;
+      im.setColorAt(0, new THREE.Color());
+      nearPools.set(key, { im, cars: [] });
+      ctx.scene.add(im);
+    }
+  }
+  ctx.trafficNear = nearPools; ctx.trafficMoving = moving; // (bancs d'essai)
+  let eye = null; // position du joueur, posée à chaque tour
+  const _hide = new THREE.Matrix4().makeTranslation(0, -60, 0), _tmp = new THREE.Matrix4(), _tc = new THREE.Color();
+  function nearRelease(car) {
+    const pool = nearPools.get(car.mkey), i = car.nearIdx;
+    const last = pool.cars.pop();
+    if (last !== car) {
+      pool.cars[i] = last;
+      last.nearIdx = i;
+      pool.im.getMatrixAt(pool.cars.length, _tmp); pool.im.setMatrixAt(i, _tmp);
+      pool.im.getColorAt(pool.cars.length, _tc); pool.im.setColorAt(i, _tc);
+    }
+    car.nearIdx = -1;
+    pool.im.count = pool.cars.length;
+    pool.im.instanceMatrix.needsUpdate = true;
+    pool.im.instanceColor.needsUpdate = true;
+  }
   const _m = new THREE.Matrix4();
   const _q = new THREE.Quaternion();
   const _e = new THREE.Euler();
@@ -187,6 +224,25 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     _e.set(0, ry, 0);
     _q.setFromEuler(_e);
     _m.compose(_p.set(x, y, z), _q, _s);
+    const pool = nearPools.get(car.mkey);
+    if (pool) {
+      const d = eye && y > -50 ? Math.hypot(eye.x - x, eye.z - z) : Infinity;
+      const isNear = car.nearIdx >= 0;
+      if (isNear && d > NEAR_D + 4) nearRelease(car);
+      else if (!isNear && d < NEAR_D && pool.cars.length < NEAR_CAP) {
+        car.nearIdx = pool.cars.length;
+        pool.cars.push(car);
+        pool.im.count = pool.cars.length;
+        pool.im.setColorAt(car.nearIdx, _tc.setHex(car.paint ?? 0xffffff));
+        pool.im.instanceColor.needsUpdate = true;
+      }
+      if (car.nearIdx >= 0) {
+        pool.im.setMatrixAt(car.nearIdx, _m);
+        pool.im.instanceMatrix.needsUpdate = true;
+        meshes.get(car.mkey).setMatrixAt(car.slot, _hide);
+        return;
+      }
+    }
     meshes.get(car.mkey).setMatrixAt(car.slot, _m);
   }
 
@@ -228,6 +284,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     runOverCd -= dt;
     tick++;
     const p = ctx.playerPos?.();
+    eye = p;
     const drive = ctx.isDriving?.() ? ctx.drivenCar?.() : null; // { x, z, heading, vx, vz }
     // qui roule sur quel tronçon (espacement entre voitures)
     if (net) {
@@ -367,7 +424,7 @@ function makeBerline(ctx, p, setCar) {
     maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
     halfL: S.L / 2 + 0.07, halfW: S.W / 2, rig: null, eye: carEye(p.type),
   };
-  const name = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé' }[p.type] ?? 'la voiture';
+  const name = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', sport: 'la sportive', suv: 'le SUV', utilitaire: 'l’utilitaire' }[p.type] ?? 'la voiture';
   // Pseudo-groupe : startDrive/stopDrive ne lisent que .position
   const anchor = { position: new THREE.Vector3(p.x, p.y ?? 0, p.z) };
   let driving = false;

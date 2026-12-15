@@ -21,7 +21,7 @@ const SHOW = 230;
 // modèle tiré au hash : surtout des citadines, comme dans les rues de Lyon
 // (SUV et utilitaires : un sur cinq et un sur treize environ, comme en ville)
 const MIX = ['citadine', 'citadine', 'berline', 'citadine', 'suv', 'berline', 'citadine', 'citadine', 'coupe',
-  'suv', 'berline', 'citadine', 'utilitaire', 'suv'];
+  'suv', 'berline', 'citadine', 'utilitaire', 'suv', 'citadine', 'berline', 'suv', 'citadine', 'sport'];
 
 const PAINTS = [0xf2f2ef, 0xf2f2ef, 0x1d1f22, 0x7d8288, 0xb9bdc1, 0x23344f, 0x8e1f1c, 0xcfc3a5, 0x3e4f3c, 0x5a2f4a];
 
@@ -188,7 +188,7 @@ function driveAnyParked(ctx, placed, lods, carBox) {
       e.px = Infinity; // re-tri au prochain passage
     }
   }
-  const NAME = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', suv: 'le SUV', utilitaire: 'l’utilitaire' };
+  const NAME = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', sport: 'la sportive', suv: 'le SUV', utilitaire: 'l’utilitaire' };
   let near = null, cur = null, car = null;
   const anchor = { position: new THREE.Vector3() };
   const gate = {

@@ -474,6 +474,15 @@ const SPECS = {
     van: 0.5, doors: [-0.99, 0.48, 1.42], crown: 0.02,
     maxSpeed: 30, accel: 12.5, grip: 8, driftGrip: 1.6, turn: 1.9,
   },
+  // sportive à moteur central (15/12/2026, dessin INVENTÉ, aucun modèle de
+  // marque) : nez très bas, habitacle avancé, pavillon court, capot moteur
+  // long et plat derrière les vitres, poupe haute coupée net, gros becquet
+  sport: {
+    L: 4.35, W: 1.96, r: 0.36, wf: -1.42, wr: 1.38, gc: 0.13, frontRake: 0.62,
+    nose: 0.46, hood: 0.62, cowl: -0.82, belt: 0.8, deckZ: 1.95, deck: 0.94, tail: 0.92,
+    roof: [-0.12, 0.62, 1.2], wsBase: -0.82, rearGlassBase: [1.25, 0.92], spoiler: true, crown: 0.06,
+    maxSpeed: 52, accel: 27, grip: 10, driftGrip: 1.3, turn: 2.3,
+  },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
     L: 4.15, W: 1.8, r: 0.34, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
