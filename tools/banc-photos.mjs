@@ -96,6 +96,8 @@ const LIEUX = {
   vitrinehaut: { x: -385, z: -486, hauteur: 38, yaw: -1.5708, pitch: -0.75 },
   palaisarr: { x: -358.5, z: -468, yaw: -1.85, pitch: 0.38 },
   palaisdiag: { x: -363.2, z: -450.6, yaw: -0.65, pitch: 0.22 },
+  banc: { x: -26.84, z: -86.25, yaw: 2.78, pitch: -0.25 },
+  bancquai: { x: -218.76, z: -490.88, yaw: -1.762, pitch: -0.15 },
   vitrine: { x: -353.8, z: -486.4, yaw: 2.087, pitch: -0.06 },
   vitrine2: { x: -358.3, z: -488.5, yaw: -2.953, pitch: -0.06 },
 };

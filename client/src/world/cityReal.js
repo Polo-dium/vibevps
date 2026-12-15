@@ -1,5 +1,6 @@
 import { makeShopfrontTexture, shopCellUv, vitrinePatch } from './vitrines.js';
 import { buildLanternes } from './lanternes.js';
+import { buildMobilier } from './mobilier.js';
 import { buildCharite } from './charite.js';
 import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
@@ -1317,7 +1318,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
   }
   const lampes = lampSpotsOsm(ctx, data, full, zConf);
-  buildLamps(ctx, lampes);
+  buildLamps(ctx, lampes, { furniture: !full });
+  if (full) buildMobilier(ctx, lampes, { onRoad: makeRoadTest(data.roads ?? [], 0.4) });
   if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)
   if (full && ctx.waterMask) installerReflets(ctx, lampes, WATER_Y, riverWaterMaterial().userData.reflets);
   // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
@@ -1978,7 +1980,13 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
         acc = 0;
         const x = pts[i][0] + perps[i][0] * sgn * 3.5;
         const z = pts[i][1] + perps[i][1] * sgn * 3.5;
-        if (!ctx.waterMask?.isWater(x, z)) spots.push([x, z]);
+        if (!ctx.waterMask?.isWater(x, z)) {
+          // sens du quai et côté terre (mobilier.js : bancs face à l'eau)
+          const tx = pts[i][0] - pts[i - 1][0], tz = pts[i][1] - pts[i - 1][1], tl = Math.hypot(tx, tz) || 1;
+          const sp = [x, z];
+          sp.f = { ux: tx / tl, uz: tz / tl, nx: perps[i][0] * sgn, nz: perps[i][1] * sgn, quai: true };
+          spots.push(sp);
+        }
       }
     }
   } else
@@ -2031,11 +2039,14 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
       for (let t = 26 * LSP - acc; t < len; t += 26 * LSP) {
         const off = roadHalf(road) + 1.3;
         const x = x1 + ux * t - uz * off * side, z = z1 + uz * t + ux * off * side;
+        const f = { ux, uz, nx: -uz * side, nz: ux * side }; // n : de la chaussée vers la façade
         side = -side;
         if (inWater(x, z) || Math.abs(x) > ctx.worldBound - 6 || Math.abs(z) > ctx.worldBound - 6) continue;
         if (ctx.theatre?.covers(x, z) || inBuilding(x, z)) continue;
         const gy = full ? Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) : 0;
-        streetSpots.push([x, z, gy]);
+        const sp = [x, z, gy];
+        sp.f = f;
+        streetSpots.push(sp);
       }
       acc = (acc + len) % (26 * LSP);
       if (done) break;

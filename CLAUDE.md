@@ -1744,6 +1744,22 @@ npm start          # serveur de prod (sert client/dist)
     banlieue peinte passent par-dessus. Aucun triangle de plus. Les données
     de l'action osm-data partent aussi en prod (le serveur relit la branche
     toutes les 6 h) : ne la relancer que pour un client prêt à les lire.
+    MOBILIER DES RUES (15/12/2026) : `world/mobilier.js` `buildMobilier`
+    (ville OSM, juste après buildLamps, qui ne pose plus son vieux mobilier
+    en `full`) — chaque lampadaire de rue ou de quai porte sa rue (`spot.f` :
+    sens u, côté façade / terre n, `quai`, posé par lampSpotsOsm). Bancs à
+    lattes sur flasques de fonte, dos à la façade (quais : face à l'eau),
+    un lampadaire sur trois en rue, deux sur trois sur les quais ; corbeilles
+    « Vigipirate » (cerceau, sac vert) un sur deux au bord du trottoir ; rien
+    sur une chaussée, dans un bâtiment ni dans l'eau. Couleurs de sommets, UN
+    InstancedMesh chacun (`bancs` 150 m, `corbeilles` 110 m, lodInstances),
+    `ctx.mobilierRue` (compteurs + listes, bancs d'essai). Avant : boîte de
+    bois tournée au hasard et cylindre vert à un décalage x / z fixe, souvent
+    sur la chaussée, dessinés dans toute la ville. CANDÉLABRES (buildLamps,
+    city.js, les deux villes) : fût de fonte tourné (`lampPoleGeometry`) et
+    lanterne à quatre pans sous chapeau (`lanternGlassGeometry`), vitres
+    grises le jour / ambre la nuit ; cylindre à 6 pans au-delà de 120 m
+    (`polesFar`). Lieux `banc`, `bancquai`.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°

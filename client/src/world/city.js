@@ -2779,17 +2779,24 @@ function buildDecor(ctx, rand) {
 // Lampadaires mutualisés (les deux modes de ville) : mâts et globes en
 // InstancedMesh, halos nocturnes en un unique nuage de Points additif
 // → 3 draw calls quel que soit le nombre de lampadaires.
-export function buildLamps(ctx, spots) {
+export function buildLamps(ctx, spots, { furniture = true } = {}) {
   const n = spots.length;
   if (n === 0) return;
-  const poles = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.09, 0.12, 4.4, 6),
-    new THREE.MeshLambertMaterial({ color: 0x2c2f36 }),
-    n
-  );
+  // CANDÉLABRE DE STYLE (15/12/2026) : fût de fonte tourné (pied mouluré,
+  // bague, collerette) et lanterne à quatre pans sous un chapeau — c'était un
+  // cylindre noir coiffé d'une boule blanche, allumée même en plein jour.
+  // Fonte vert sombre, vitres grises le jour, ambre la nuit (bulbMat).
+  const poleMat = new THREE.MeshLambertMaterial({ color: 0x1f2a25 });
+  const poles = new THREE.InstancedMesh(lampPoleGeometry(), poleMat, n);
+  // au-delà de 120 m, un fût de 15 cm fait un ou deux pixels : le cylindre
+  // à 6 pans d'avant suffit (~350 triangles par candélabre sinon)
+  const farPoleGeo = new THREE.CylinderGeometry(0.07, 0.15, 4.9, 6);
+  farPoleGeo.translate(0, 2.45, 0);
+  const polesFar = new THREE.InstancedMesh(farPoleGeo, poleMat, n);
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe3a0 });
+  const bulbDay = new THREE.Color(0x6a7478), bulbNight = new THREE.Color(0xffe3a0);
   const bulbs = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(0.28, 1), // 80 triangles, de près seulement
+    lanternGlassGeometry(), // lanterne à 4 pans, de près seulement
     bulbMat,
     n
   );
@@ -2800,20 +2807,23 @@ export function buildLamps(ctx, spots) {
   const haloPos = [];
   spots.forEach(([x, z, gy = 0], i) => {
     // gy = altitude du sol (lampadaires posés sur les collines)
-    m.makeTranslation(x, gy + 2.2, z);
+    m.makeTranslation(x, gy, z);
     poles.setMatrixAt(i, m);
+    polesFar.setMatrixAt(i, m);
     m.makeTranslation(x, gy + 4.5, z);
     bulbs.setMatrixAt(i, m);
     bulbsFar.setMatrixAt(i, m);
     haloPos.push(x, gy + 4.4, z);
   });
   poles.instanceMatrix.needsUpdate = true;
+  polesFar.instanceMatrix.needsUpdate = true;
   bulbs.instanceMatrix.needsUpdate = true;
   bulbsFar.instanceMatrix.needsUpdate = true;
-  ctx.scene.add(poles, bulbs, bulbsFar);
+  ctx.scene.add(poles, polesFar, bulbs, bulbsFar);
   // mâts : invisibles au loin ; globes : la nuit, les halos (Points) prennent
   // le relais au-delà
-  lodInstances(poles, { maxD: 500 });
+  lodInstances(poles, { maxD: 120 });
+  lodInstances(polesFar, { minD: 120, maxD: 500 });
   lodInstances(bulbs, { maxD: 70 });
   lodInstances(bulbsFar, { minD: 70, maxD: 700 });
 
@@ -2882,6 +2892,7 @@ export function buildLamps(ctx, spots) {
   ctx.scene.add(pools);
 
   ctx.updatables.push(() => {
+    bulbMat.color.lerpColors(bulbDay, bulbNight, Math.min(1, Math.max(0, (ctx.env?.night ?? 0) * 1.6 - 0.3)));
     haloMat.opacity = Math.max(0, (ctx.env?.night ?? 0) * 1.2 - 0.2) * 0.6;
     halos.visible = haloMat.opacity > 0.01;
     poolWet.value = roadWetness();
@@ -2889,7 +2900,47 @@ export function buildLamps(ctx, spots) {
     pools.visible = halos.visible;
   });
 
-  buildLampFurniture(ctx, spots);
+  if (furniture) buildLampFurniture(ctx, spots); // ville OSM : world/mobilier.js
+}
+
+// Fût du candélabre, pied au sol (y = 0) → chapeau de la lanterne (~4,9 m)
+function lampPoleGeometry() {
+  const prof = [
+    [0.0, 0], [0.21, 0], [0.21, 0.1], [0.17, 0.16], [0.15, 0.3], [0.13, 0.5], [0.165, 0.56],
+    [0.165, 0.62], [0.1, 0.7], [0.085, 0.78], [0.075, 2.4], [0.065, 3.7], [0.095, 3.76], [0.095, 3.86],
+    [0.055, 3.92], [0.05, 4.0], [0.13, 4.06], [0.13, 4.1], [0.0, 4.1],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const parts = [new THREE.LatheGeometry(prof, 8)];
+  // chapeau de la lanterne (pyramide à 4 pans) et pointe
+  const cap = new THREE.CylinderGeometry(0.03, 0.27, 0.2, 4, 1);
+  cap.rotateY(Math.PI / 4);
+  cap.translate(0, 4.88, 0);
+  const tip = new THREE.CylinderGeometry(0.0, 0.035, 0.16, 4);
+  tip.translate(0, 5.06, 0);
+  // montants de la lanterne aux quatre coins
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + (k * Math.PI) / 2;
+    const post = new THREE.BoxGeometry(0.025, 0.62, 0.025);
+    post.rotateZ(0.13);
+    post.rotateY(-a);
+    post.translate(Math.cos(a) * 0.17, 4.47, Math.sin(a) * 0.17);
+    parts.push(post);
+  }
+  parts.push(cap, tip);
+  return mergeGeometries(parts.map((g) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal') ng.deleteAttribute(k);
+    return ng;
+  }));
+}
+
+// Vitres de la lanterne : tronc de pyramide à 4 pans + fond (centrée sur
+// y = 0 → posée à 4,5 m, entre la collerette et le chapeau)
+function lanternGlassGeometry() {
+  const g = new THREE.CylinderGeometry(0.235, 0.13, 0.62, 4, 1);
+  g.rotateY(Math.PI / 4);
+  g.translate(0, -0.03, 0);
+  return g;
 }
 
 // Mobilier urbain le long des axes éclairés : une poubelle près d'un
