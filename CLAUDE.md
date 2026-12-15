@@ -1730,6 +1730,20 @@ npm start          # serveur de prod (sert client/dist)
     terrasse de plomb. `Kit.box('facade', …)` pose une dalle sur le dessus
     (la texture à fenêtres couvrait les toits). Lieux `palaisarr`,
     `palaisdiag`, `vitrinehaut`.
+    ZONES PIÉTONNES (15/12/2026) : fetch-osm exporte `plazas` [{ p }]
+    (way fermée highway=pedestrian|footway + area=yes, area:highway,
+    relations highway=pedestrian) — avant, une zone piétonne fermée partait en
+    RUE (ruban de pavés tout autour, milieu en terre nue). buildOsmRoads les
+    pave d'un bord à l'autre dans le maillage `pavés` (triangulées, redécoupées
+    sous 5 m, hors Bellecour / théâtre / ponts / eau), sauf au-delà de
+    2 500 m² (esplanades modernes). SOL URBAIN DALLÉ : `dallageSol`
+    (buildTerrainMesh) — là où la couleur de sommet du terrain est neutre et
+    claire (sol de ville : ni pelouse, ni pré, ni lit de fleuve), dalles de
+    granit en coordonnées monde (rangs de 55 cm, dalles de 80 cm, joints,
+    fondu de loin), écrites à map_fragment : pelouses de greens.js et
+    banlieue peinte passent par-dessus. Aucun triangle de plus. Les données
+    de l'action osm-data partent aussi en prod (le serveur relit la branche
+    toutes les 6 h) : ne la relancer que pour un client prêt à les lire.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°

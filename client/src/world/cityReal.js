@@ -1487,7 +1487,7 @@ export function buildTerrainMesh(ctx, bound, data) {
   const mesh = new THREE.Mesh(
     geo,
     // matière de près (render/matieres.js) : stabilisé, gravier, poussière
-    withMatiere(banlieueTerrain(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail }), ctx), 'sol', {
+    withMatiere(banlieueTerrain(dallageSol(new THREE.MeshLambertMaterial({ vertexColors: true, map: detail })), ctx), 'sol', {
       size: 3.5, bump: 0.5, mix: 0.75, chroma: 0.3,
       // pelouses (carte de greens.js, ou sommets verts : prairies, jardins) et sous-bois
       layers: [
@@ -1844,6 +1844,56 @@ function makeAsphaltTexture() {
 // dalles complète tous les 14 m, y compris sous l'herbe, ce qui révélait le
 // raccord du matériau. Ici le bruit est périodique et les détails restent
 // assez fins pour enrichir béton, terre et prairie sans motif lisible.
+// SOL URBAIN DALLÉ (15/12/2026) : là où le terrain est un sol de ville (couleur
+// de sommet neutre : ni pelouse, ni pré, ni jardin), il prend des dalles de
+// granit en coordonnées monde — rangs de 55 cm, dalles de 80 cm décalées,
+// joints, teinte par dalle, fondu au gris moyen quand une dalle passe sous
+// le pixel. Avant, les cours, élargissements de rue et parvis sans rue OSM
+// (rue Saint-Jean derrière le Palais de Justice…) sortaient en enrobé
+// bleuté. Écrit AVANT color_fragment (qui multiplie par la couleur de
+// sommet) : pelouses de greens.js et banlieue peinte passent par-dessus.
+function dallageSol(mat) {
+  const prev = mat.userData.shaderPatch;
+  const patch = (sh) => {
+    prev?.(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDalW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvDalW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vDalW;
+float dalH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float dallageSol(vec2 w) {
+  float r = w.y / 0.55;
+  float row = floor(r);
+  float u = w.x / 0.8 + dalH(vec2(row, 7.0));
+  float col = floor(u);
+  float h = dalH(vec2(col, row) + 0.37);
+  vec2 f = vec2(fract(u), fract(r));
+  vec2 fw = vec2(fwidth(u), fwidth(r));
+  float jx = smoothstep(0.0, fw.x * 1.5 + 0.025, min(f.x, 1.0 - f.x));
+  float jy = smoothstep(0.0, fw.y * 1.5 + 0.035, min(f.y, 1.0 - f.y));
+  float s = mix(0.62, 0.9 + 0.2 * h, jx * jy);
+  return mix(s, 0.94, clamp(max(fw.x, fw.y) * 2.5 - 0.35, 0.0, 1.0));
+}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_COLOR
+      {
+        float dSat = max(max(vColor.r, vColor.g), vColor.b) - min(min(vColor.r, vColor.g), vColor.b);
+        float dW = (1.0 - smoothstep(0.03, 0.08, dSat)) * smoothstep(0.08, 0.15, max(max(vColor.r, vColor.g), vColor.b)); // (pas le lit des fleuves, sombre)
+        if (dW > 0.0) {
+          vec3 dStone = vec3(0.36, 0.315, 0.25) * dallageSol(vDalW);
+          diffuseColor.rgb = mix(diffuseColor.rgb, dStone / max(vColor.rgb, vec3(0.04)), dW * 0.85);
+        }
+      }
+#endif`);
+  };
+  mat.userData.shaderPatch = patch;
+  mat.userData.shaderPatchKey = (mat.userData.shaderPatchKey ?? '') + '|dalle';
+  mat.onBeforeCompile = patch;
+  return mat;
+}
+
 function makeGroundDetailTexture() {
   const S = 256;
   const canvas = document.createElement('canvas');
@@ -3373,6 +3423,9 @@ export function buildOsmRoads(ctx, data, full = false) {
       const ring = [];
       for (let i = 0; i + 1 < pl.p.length; i += 2) ring.push(new THREE.Vector2(pl.p[i], pl.p[i + 1]));
       if (ring.length < 3) continue;
+      // les grandes esplanades (Part-Dieu, Confluence…) sont dallées, pas
+      // pavées : le sol urbain dallé du terrain (dallageSol) s'en charge
+      if (Math.abs(THREE.ShapeUtils.area(ring)) > 2500) continue;
       let faces;
       try { faces = THREE.ShapeUtils.triangulateShape(ring, []); } catch { continue; }
       for (const [a, b, c] of faces) tri(ring[a].x, ring[a].y, ring[b].x, ring[b].y, ring[c].x, ring[c].y, 0);
