@@ -6,7 +6,7 @@
 // BANC DES VOITURES (15/12/2026) : les modèles de carModels.js dans une
 // rue neutre, éclairés comme le jeu de jour (même ciel, mêmes lumières,
 // ACES 1,12). ?palier=eleve pour le PBR. window.vue(n) : 0 trois-quarts
-// avant, 1 trois-quarts arrière, 2 profil, 3 rangée de loin, 4 roue, 5 face avant.
+// avant, 1 trois-quarts arrière, 2 profil, 3 rangée de loin, 4 roue, 5 face avant, 6 capot vu d'en haut.
 import * as THREE from 'three';
 import { detail } from '/src/render/detail.js';
 const P = new URLSearchParams(location.search);
@@ -69,6 +69,7 @@ const VUES = [
   [[-4, 3.5, 22], [0, 0.6, 0]],
   [[-4.4, 0.55, 2.4], [-4.6, 0.35, 0.8]],
   [[-9.2, 1.25, 2.6], [-5, 0.6, 0]],
+  [[-7.6, 2.3, 2.6], [-4.2, 0.55, 0]],
 ];
 const carX = (i) => (i - (CAR_TYPES.length - 1) / 2) * 6;
 window.vue = (n, i = 1) => { const [p, t] = VUES[n]; const dx = n === 3 ? 0 : carX(i) + 3; cam.position.set(p[0] + dx, p[1], p[2]); cam.lookAt(t[0] + dx, t[1], t[2]); r.render(scene, cam); window.pret = true; };

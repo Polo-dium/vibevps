@@ -258,6 +258,23 @@ function shellOf(S) {
       for (const wh of wheels) if (Math.abs(z - wh.wc) < wh.ra) return wh;
       return null;
     },
+    // AILES GALBÉES (15/12/2026) : relèvement du bord du dessus au-dessus
+    // des roues. Le haut de l'arche passait AU-DESSUS du capot (sportive) :
+    // chaque section était forcée à plat à la hauteur de l'arche, un
+    // cylindre traversait tout le capot. L'aile monte au-dessus de l'arche
+    // (+ galbe voulu `S.fender`) et le capot reste bas au milieu.
+    fender(z) {
+      let f = 0;
+      for (const wh of wheels) {
+        const dz = z - wh.wc, R = wh.ra + 0.03;
+        const archY = dz * dz < R * R ? wh.cy + Math.sqrt(R * R - dz * dz) : -1;
+        const need = archY + 0.05 - (top(z) - roundIn(NOSE_RV, end(z)) - 0.034);
+        const L = wh.ra + 0.42, t = Math.abs(dz) / L;
+        const bump = t < 1 ? 0.5 + 0.5 * Math.cos(Math.PI * t) : 0;
+        f = Math.max(f, need, (S.fender ?? 0.02) * bump);
+      }
+      return Math.min(0.14, Math.max(0, f));
+    },
   };
 }
 
@@ -273,10 +290,19 @@ function shellRing(C, z, yb) {
   // (SUV : le premier segment, en plastique noir, monte à 15 cm — il borde
   // aussi les passages de roue d'un « sourcil » sombre)
   const kb = C.clad ? 0.15 : 0;
-  if (LOD === 2) half = [[hw - 0.05, yb], [hw, ys], [hw - 0.1, yt]];
-  else if (LITE) half = [[hw - 0.05, yb], [hw - 0.025, yb + Math.max(0.06, kb)], [hw, ys], [hw - 0.075, yt - 0.008], [0, yt + cr]];
-  else half = [[hw - 0.05, yb], [hw - 0.03, yb + Math.max(0.05, kb)], [hw - 0.006, yb + 0.55 * (ys - yb)], [hw, ys], [hw - 0.006, ys + 0.5 * (yt - 0.034 - ys)], [hw - 0.028, yt - 0.034], [hw - 0.1, yt - 0.004], [hw * 0.5, yt + cr * 0.78], [0, yt + cr]];
-  for (let k = 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
+  const F = C.fender(z), ysF = ys + F * 0.7; // l'épaule suit l'aile
+  let peak;
+  if (LOD === 2) { half = [[hw - 0.05, yb], [hw, ysF], [hw - 0.1, yt + F * 0.6]]; peak = 2; }
+  else if (LITE) {
+    half = [[hw - 0.05, yb], [hw - 0.025, yb + Math.max(0.06, kb)], [hw, ysF], [hw - 0.075, yt - 0.008 + F], [hw * 0.55, yt + cr * 0.7 + F * 0.15], [0, yt + cr]];
+    peak = 3;
+  } else {
+    half = [[hw - 0.05, yb], [hw - 0.03, yb + Math.max(0.05, kb)], [hw - 0.006, yb + 0.55 * (ysF - yb)], [hw, ysF], [hw - 0.006, ysF + 0.5 * (yt + F - 0.034 - ysF)], [hw - 0.028, yt - 0.034 + F], [hw - 0.1, yt - 0.004 + F], [hw * 0.68, yt + cr * 0.6 + F * 0.45], [hw * 0.5, yt + cr * 0.78 + F * 0.08], [0, yt + cr]];
+    peak = 6;
+  }
+  // sans inversion jusqu'au haut de l'aile ; au-delà le capot peut redescendre
+  for (let k = 1; k <= peak; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
+  for (let k = peak + 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], yb + 0.02);
   const ring = [];
   for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
   for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
@@ -452,7 +478,7 @@ const SPECS = {
   coupe: {
     L: 4.4, W: 1.88, r: 0.36, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
     nose: 0.56, hood: 0.78, cowl: -0.62, belt: 0.88, deckZ: 1.76, deck: 0.96, tail: 0.94,
-    roof: [0.36, 1.02, 1.38], wsBase: -0.62, rearGlassBase: [1.74, 0.96], spoiler: true, crown: 0.055,
+    roof: [0.36, 1.02, 1.38], wsBase: -0.62, rearGlassBase: [1.74, 0.96], spoiler: true, crown: 0.055, fender: 0.03,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
   // SUV compact (le plus vendu en France) : garde au sol haute, bas de caisse
@@ -479,8 +505,8 @@ const SPECS = {
   // long et plat derrière les vitres, poupe haute coupée net, gros becquet
   sport: {
     L: 4.35, W: 1.96, r: 0.36, wf: -1.42, wr: 1.38, gc: 0.13, frontRake: 0.62,
-    nose: 0.46, hood: 0.62, cowl: -0.82, belt: 0.8, deckZ: 1.95, deck: 0.94, tail: 0.92,
-    roof: [-0.12, 0.62, 1.2], wsBase: -0.82, rearGlassBase: [1.25, 0.92], spoiler: true, crown: 0.06,
+    nose: 0.47, hood: 0.66, cowl: -0.82, belt: 0.8, deckZ: 1.95, deck: 0.9, tail: 0.92,
+    roof: [-0.12, 0.62, 1.2], wsBase: -0.82, rearGlassBase: [1.25, 0.9], spoiler: true, crown: 0.03, fender: 0.075,
     maxSpeed: 52, accel: 27, grip: 10, driftGrip: 1.3, turn: 2.3,
   },
   // décapotable : pare-brise seul, habitacle ouvert

@@ -590,6 +590,17 @@ npm start          # serveur de prod (sert client/dist)
     INVENTÉ — nez très bas, habitacle avancé, pavillon court (1,2 m), capot
     moteur long et plat, poupe haute, becquet ; 1 sur 19 dans `MIX`
     (parked.js : le tirage des modèles garés a changé), 1 sur 11 dans `FLEET`.
+    V11 (15/12/2026, retour de Polo sur la sportive : « le cylindre des
+    passages de roue traverse tout le capot ») : AILES GALBÉES — `C.fender(z)`
+    (shellOf) relève le bord du dessus de la section au-dessus des roues :
+    assez pour passer l'arche (haut de l'arche + 5 cm) + un galbe voulu en
+    cloche autour de chaque roue (`S.fender`, 0,02 par défaut, coupé 0,03,
+    sportive 0,075), plafonné à 14 cm ; l'épaule suit (× 0,7), le milieu du
+    capot reste bas (point ajouté à 0,68 / 0,55 de la demi-largeur). La
+    contrainte « jamais d'inversion » de `shellRing` ne vaut plus que jusqu'au
+    haut de l'aile. Avant : l'arche de la sportive dépassait le capot et
+    chaque section était forcée à plat à sa hauteur. Sportive : capot 0,66,
+    nez 0,47. Banc : vue 6 = capot vu d'en haut.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
