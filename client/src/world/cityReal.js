@@ -1121,7 +1121,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) ctx.railCanopies = markRailCanopies(data);
   buildOsmBuildings(ctx, data, rand, full);
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
-  else ctx.balcons = null;
+  else ctx.balcons = ctx.corniches = null;
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
@@ -2655,6 +2655,14 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
           if (fl >= vTop - 0.5 || (fl === 5 && !(balF2 > 0.4))) continue;
           (ctx.balcons ??= []).push(x1, z1, x2, z2, wBase + (fl + 0.1) * fh, nx, nz, wallColor.r, wallColor.g, wallColor.b);
         }
+      }
+      // corniche moulurée et cordon du rez-de-chaussée en volume (balcons.js)
+      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 6) {
+        const fh = (y1 - wBase) / vTop;
+        const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
+        const C = ctx.corniches ??= [];
+        C.push(x1, z1, x2, z2, y1, nx, nz, wallColor.r, wallColor.g, wallColor.b, 0);
+        if (vTop >= 3) C.push(x1, z1, x2, z2, wBase + fh, nx, nz, wallColor.r, wallColor.g, wallColor.b, 1);
       }
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de

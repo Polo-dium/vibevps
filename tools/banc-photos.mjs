@@ -110,6 +110,7 @@ const LIEUX = {
   boulange: { x: -578.14, z: -178.58, yaw: -2.728, pitch: -0.22 },
   // balcons filants en volume (balcons.js), 15/12/2026
   balcons: { x: -176.5, z: 70.5, yaw: 2.044, pitch: 0.32 },
+  corniche: { x: -176.5, z: 70.5, yaw: 2.35, pitch: 0.62 },
   arceaux: { x: -178.33, z: 72.97, yaw: 2.044, pitch: -0.3 },
   avaloir: { x: 67.1, z: -47.1, yaw: 0.785, pitch: -0.45 },
   tampon: { x: 102.6, z: -42.5, yaw: 1.571, pitch: -0.4 },

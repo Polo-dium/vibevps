@@ -1822,6 +1822,21 @@ npm start          # serveur de prod (sert client/dist)
     l'arène. `ctx.balconsStats`. Mesuré (Moyen, lieu `balcons`) : +1 draw
     call, +0,09 M triangles. Le premier stockage (matrices complètes) faisait
     planter le banc Élevé en mémoire.
+    CORNICHES ET CORDONS EN VOLUME (15/12/2026) : même module (balcons.js,
+    `buildCorniches`, `?nobalcons` coupe aussi) — profil MOULURÉ tiré le long
+    de chaque mur extérieur classique (> 6 m) : corniche au sommet (talon,
+    denticules, larmier en saillie de 50 cm, doucine ; prolongée de 50 cm à
+    chaque bout pour fermer les angles) et cordon au-dessus du rez-de-
+    chaussée (13 cm). Denticules (tous les 16 cm) et modillons (60 cm) dans
+    le shader, moyennés au loin ; ombre portée. Enregistrements
+    `ctx.corniches` (11 valeurs, dernier = 0 corniche / 1 cordon) posés par
+    buildOsmBuildings à côté des balcons. Le placement de près est commun :
+    `nearInstancer` (cases de 64 m, recopie autour du joueur) ; mitoyens
+    écartés par `partyTest`. Corniches 190 m (11 000 au plus), cordons
+    140 m. ~160 000 tronçons chacun. Mesuré (Moyen, lieu `corniche`,
+    regard levé) : balcons + corniches + cordons = +0,29 M triangles, +1 à
+    +2 draw calls. Au palier Élevé la corniche simple de roofs.js reste
+    dessous, noyée dans la moulure. Lieu `corniche`.
     PAS DE PORTE DES COMMERCES (15/12/2026) : `world/devantures.js`
     `buildDevantures` (cityReal.js, juste après buildMobilier, même
     `onRoad` ; `?nodevant` coupe) — chaque devanture relevée par

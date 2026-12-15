@@ -109,74 +109,14 @@ else diffuseColor.rgb *= mix(vec3(1.05, 1.04, 1.0), vec3(0.62, 0.64, 0.7), vBalU
   };
 }
 
-export function buildBalcons(ctx) {
-  const L = ctx.balcons;
-  if (!L?.length) return 0;
-  // MURS MITOYENS : un mur dont un AUTRE mur passe à moins de 40 cm,
-  // parallèle, est collé au voisin — ses balcons seraient dans l'immeuble
-  // d'à côté. Index des murs à plat (ctx.wallFlat) en cases de 8 m.
-  const WF = ctx.wallFlat ?? [], G = 8, wg = new Map();
-  const wk = (x, z) => Math.floor(x / G) * 65536 + Math.floor(z / G);
-  for (let i = 0; i < WF.length; i += 6) {
-    const mx = (WF[i] + WF[i + 2]) / 2, mz = (WF[i + 1] + WF[i + 3]) / 2;
-    const k = wk(mx, mz);
-    let l = wg.get(k);
-    if (!l) wg.set(k, (l = []));
-    l.push(i);
-  }
-  const party = (x1, z1, x2, z2) => {
-    const len = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / len, uz = (z2 - z1) / len;
-    let cover = 0;
-    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
-    const gx = Math.floor(mx / G), gz = Math.floor(mz / G), rr = Math.ceil(len / 2 / G) + 1;
-    for (let a = gx - rr; a <= gx + rr; a++) for (let b = gz - rr; b <= gz + rr; b++) {
-      for (const i of wg.get(a * 65536 + b) ?? []) {
-        const ax = WF[i], az = WF[i + 1], bx = WF[i + 2], bz = WF[i + 3];
-        // le mur lui-même (mêmes bouts, dans un sens ou l'autre)
-        if ((Math.abs(ax - x1) + Math.abs(az - z1) + Math.abs(bx - x2) + Math.abs(bz - z2) < 1e-3) ||
-            (Math.abs(ax - x2) + Math.abs(az - z2) + Math.abs(bx - x1) + Math.abs(bz - z1) < 1e-3)) continue;
-        const l2 = Math.hypot(bx - ax, bz - az);
-        if (l2 < 0.3 || Math.abs(((bx - ax) * uz - (bz - az) * ux) / l2) > 0.1) continue; // pas parallèle
-        // écart en travers, puis recouvrement le long du mur
-        if (Math.abs((ax - x1) * uz - (az - z1) * ux) > 0.4) continue;
-        const ta = (ax - x1) * ux + (az - z1) * uz, tb = (bx - x1) * ux + (bz - z1) * uz;
-        cover += Math.max(0, Math.min(len, Math.max(ta, tb)) - Math.max(0, Math.min(ta, tb)));
-        if (cover > len * 0.5) return true;
-      }
-    }
-    return false;
-  };
-  // découpe en tronçons de ≤ CHUNK m ; stockage compact : x, y, z, dx, dz,
-  // nx, nz (Float32) + teinte sur 3 octets — la matrice se refait à la copie
-  const rec = [], rgb = [];
-  let party0 = 0;
-  for (let i = 0; i < L.length; i += 10) {
-    let x1 = L[i], z1 = L[i + 1], x2 = L[i + 2], z2 = L[i + 3];
-    const y = L[i + 4], nx = L[i + 5], nz = L[i + 6];
-    if (party(x1, z1, x2, z2)) { party0++; continue; }
-    let dx = x2 - x1, dz = z2 - z1;
-    const len = Math.hypot(dx, dz);
-    // repère direct : x × y = z doit sortir du mur, sinon on part de l'autre bout
-    if (-dz * nx + dx * nz < 0) { x1 = x2; z1 = z2; dx = -dx; dz = -dz; }
-    const n = Math.max(1, Math.ceil(len / CHUNK));
-    for (let k = 0; k < n; k++) {
-      rec.push(x1 + (dx * k) / n, y, z1 + (dz * k) / n, dx / n, dz / n, nx, nz);
-      rgb.push(L[i + 7] * 255, L[i + 8] * 255, L[i + 9] * 255);
-    }
-  }
-  const geo = balconGeometry();
-  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-  mat.onBeforeCompile = patch(false);
-  mat.customProgramCacheKey = () => 'balcons';
-  const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  depthMat.onBeforeCompile = patch(true);
-  depthMat.customProgramCacheKey = () => 'balcons-ombre';
-  // Portée : les tronçons sont rangés par cases de 64 m ; autour du joueur,
-  // seules les cases voisines sont relues et les tronçons à portée recopiés
-  // en tête du tampon affiché (CAP au plus). lodInstances parcourrait toute
-  // la ville à chaque pas.
-  const D = new Float32Array(rec), C = new Uint8Array(rgb);
-  const N = D.length / 7, CAP = 9000, CELL = 64, R = NEAR * 1.3;
+// INSTANCES DE PRÈS : enregistrements à plat (D : 7 Float32 par tronçon —
+// x, y, z de départ, dx, dz le long du mur, nx, nz vers la rue ; C : teinte
+// sur 3 octets), rangés par cases de 64 m. Autour du joueur, seules les cases
+// voisines sont relues et les tronçons à portée recopiés en tête du tampon
+// affiché (CAP au plus, les plus proches d'abord). lodInstances parcourrait
+// toute la ville à chaque pas.
+function nearInstancer(ctx, D, C, geo, mat, { R, CAP, name, depthMat = null, shadow = true }) {
+  const N = D.length / 7, CELL = 64;
   const cells = new Map();
   for (let i = 0; i < N; i++) {
     const mx = D[i * 7] + D[i * 7 + 3] / 2, mz = D[i * 7 + 2] + D[i * 7 + 4] / 2;
@@ -189,10 +129,10 @@ export function buildBalcons(ctx) {
   const im = new THREE.InstancedMesh(geo, mat, CAP);
   im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
   im.count = 0;
-  im.name = 'balcons-filants';
-  im.castShadow = true;
+  im.name = name;
+  im.castShadow = shadow;
   im.receiveShadow = true;
-  im.customDepthMaterial = depthMat;
+  if (depthMat) im.customDepthMaterial = depthMat;
   im.frustumCulled = false;
   ctx.scene.add(im);
   let px = Infinity, pz = Infinity, timer = 0;
@@ -232,13 +172,196 @@ export function buildBalcons(ctx) {
     timer = 0.3;
     const p = ctx.playerPos?.();
     if (!p) return;
-    // en avion, plus rien à voir de près : on vide (la peinture reprend au-delà
-    // de NEAR × 1,25 de l'œil)
+    // en avion, plus rien à voir de près : on vide
     if (ctx.inHiFi || p.y - Math.max(0, ctx.terrainHeight?.(p.x, p.z) ?? 0) > 70) { if (im.count) { im.count = 0; px = Infinity; } return; }
     if (Math.abs(p.x - px) + Math.abs(p.z - pz) > 6) refresh(p);
   });
-  facadeBal.value = NEAR;
-  ctx.balconsStats = { murs: L.length / 10, mitoyens: party0, instances: N, vus: () => im.count };
+  return { im, N, vus: () => im.count };
+}
+
+// MURS MITOYENS : un mur dont un AUTRE mur passe à moins de 40 cm,
+// parallèle, est collé au voisin — ses balcons et sa corniche seraient dans
+// l'immeuble d'à côté. Index des murs à plat (ctx.wallFlat) en cases de 8 m.
+function partyTest(ctx) {
+  const WF = ctx.wallFlat ?? [], G = 8, wg = new Map();
+  const wk = (x, z) => Math.floor(x / G) * 65536 + Math.floor(z / G);
+  for (let i = 0; i < WF.length; i += 6) {
+    const mx = (WF[i] + WF[i + 2]) / 2, mz = (WF[i + 1] + WF[i + 3]) / 2;
+    const k = wk(mx, mz);
+    let l = wg.get(k);
+    if (!l) wg.set(k, (l = []));
+    l.push(i);
+  }
+  const memo = new Map();
+  return (x1, z1, x2, z2) => {
+    const key = `${x1.toFixed(2)},${z1.toFixed(2)},${x2.toFixed(2)},${z2.toFixed(2)}`;
+    if (memo.has(key)) return memo.get(key);
+    const len = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / len, uz = (z2 - z1) / len;
+    let cover = 0, res = false;
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+    const gx = Math.floor(mx / G), gz = Math.floor(mz / G), rr = Math.ceil(len / 2 / G) + 1;
+    out: for (let a = gx - rr; a <= gx + rr; a++) for (let b = gz - rr; b <= gz + rr; b++) {
+      for (const i of wg.get(a * 65536 + b) ?? []) {
+        const ax = WF[i], az = WF[i + 1], bx = WF[i + 2], bz = WF[i + 3];
+        // le mur lui-même (mêmes bouts, dans un sens ou l'autre)
+        if ((Math.abs(ax - x1) + Math.abs(az - z1) + Math.abs(bx - x2) + Math.abs(bz - z2) < 1e-3) ||
+            (Math.abs(ax - x2) + Math.abs(az - z2) + Math.abs(bx - x1) + Math.abs(bz - z1) < 1e-3)) continue;
+        const l2 = Math.hypot(bx - ax, bz - az);
+        if (l2 < 0.3 || Math.abs(((bx - ax) * uz - (bz - az) * ux) / l2) > 0.1) continue; // pas parallèle
+        // écart en travers, puis recouvrement le long du mur
+        if (Math.abs((ax - x1) * uz - (az - z1) * ux) > 0.4) continue;
+        const ta = (ax - x1) * ux + (az - z1) * uz, tb = (bx - x1) * ux + (bz - z1) * uz;
+        cover += Math.max(0, Math.min(len, Math.max(ta, tb)) - Math.max(0, Math.min(ta, tb)));
+        if (cover > len * 0.5) { res = true; break out; }
+      }
+    }
+    memo.set(key, res);
+    return res;
+  };
+}
+
+// Liste de murs (10 valeurs : x1, z1, x2, z2, y, nx, nz, r, g, b) → tronçons
+// de ≤ CHUNK m, prolongés de `ext` m à chaque bout (corniches : les angles se
+// rejoignent), teinte × `tint`
+function chunkWalls(L, party, ext = 0, tint = 1) {
+  const rec = [], rgb = [];
+  let skipped = 0;
+  for (let i = 0; i < L.length; i += 10) {
+    let x1 = L[i], z1 = L[i + 1], x2 = L[i + 2], z2 = L[i + 3];
+    const y = L[i + 4], nx = L[i + 5], nz = L[i + 6];
+    if (party(x1, z1, x2, z2)) { skipped++; continue; }
+    let dx = x2 - x1, dz = z2 - z1;
+    let len = Math.hypot(dx, dz);
+    // repère direct : x × y = z doit sortir du mur, sinon on part de l'autre bout
+    if (-dz * nx + dx * nz < 0) { x1 = x2; z1 = z2; dx = -dx; dz = -dz; }
+    if (ext) {
+      const ux = dx / len, uz = dz / len;
+      x1 -= ux * ext; z1 -= uz * ext;
+      len += 2 * ext; dx = ux * len; dz = uz * len;
+    }
+    const n = Math.max(1, Math.ceil(len / CHUNK));
+    for (let k = 0; k < n; k++) {
+      rec.push(x1 + (dx * k) / n, y, z1 + (dz * k) / n, dx / n, dz / n, nx, nz);
+      rgb.push(Math.min(255, L[i + 7] * 255 * tint), Math.min(255, L[i + 8] * 255 * tint), Math.min(255, L[i + 9] * 255 * tint));
+    }
+  }
+  return { D: new Float32Array(rec), C: new Uint8Array(rgb), skipped };
+}
+
+export function buildBalcons(ctx) {
+  const party = partyTest(ctx);
+  const stats = {};
+  const L = ctx.balcons;
+  if (L?.length) {
+    const { D, C, skipped } = chunkWalls(L, party);
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    mat.onBeforeCompile = patch(false);
+    mat.customProgramCacheKey = () => 'balcons';
+    const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    depthMat.onBeforeCompile = patch(true);
+    depthMat.customProgramCacheKey = () => 'balcons-ombre';
+    const r = nearInstancer(ctx, D, C, balconGeometry(), mat, { R: NEAR * 1.3, CAP: 9000, name: 'balcons-filants', depthMat });
+    facadeBal.value = NEAR;
+    Object.assign(stats, { murs: L.length / 10, mitoyens: skipped, instances: r.N, vus: r.vus });
+  }
+  ctx.balconsStats = stats;
   ctx.balcons = null;
-  return N;
+  buildCorniches(ctx, party);
+  return stats.instances ?? 0;
+}
+
+// CORNICHES ET BANDEAUX MOULURÉS (15/12/2026) : le haut des murs et le
+// cordon au-dessus du rez-de-chaussée, en volume de près — profil tiré le
+// long du mur (talon, denticules, larmier, doucine) ; denticules et modillons
+// dessinés dans le shader (motif en mètres le long du mur), ombre portée sur
+// la façade. Au palier Élevé, la corniche simple des toits (roofs.js) est
+// noyée dedans.
+const PROFILES = {
+  // [z (sortie du mur), y (par rapport au haut du mur)], de bas en haut ;
+  // classe de face : 0 pierre, 1 denticules, 2 sous-face du larmier
+  corniche: [
+    [[0, -0.62], 0], [[0.06, -0.6], 0], [[0.07, -0.52], 0], [[0.12, -0.48], 0],
+    [[0.18, -0.46], 1], [[0.18, -0.32], 2], [[0.48, -0.3], 0], [[0.5, -0.28], 0],
+    [[0.5, -0.1], 0], [[0.44, -0.07], 0], [[0.4, 0.02], 0], [[0.3, 0.08], 0], [[-0.1, 0.08], 0],
+  ],
+  bandeau: [
+    [[0, -0.2], 0], [[0.05, -0.18], 0], [[0.1, -0.12], 0], [[0.13, -0.1], 0],
+    [[0.13, 0.02], 0], [[0.1, 0.05], 0], [[0, 0.07], 0],
+  ],
+};
+function profileGeometry(prof) {
+  const pos = [], nor = [], cls = [];
+  for (let i = 0; i + 1 < prof.length; i++) {
+    const [[z0, y0]] = prof[i], [[z1, y1], c] = prof[i + 1];
+    // normale du segment dans le plan (z, y), tournée vers l'extérieur
+    let nz = y1 - y0, ny = -(z1 - z0);
+    const l = Math.hypot(nz, ny) || 1;
+    nz /= l; ny /= l;
+    const quad = [[0, y0, z0], [1, y0, z0], [1, y1, z1], [0, y1, z1]];
+    // ordre anti-horaire vu de l'extérieur
+    const tri = (a, b, d) => { for (const p of [a, b, d]) { pos.push(...p); nor.push(0, ny, nz); cls.push(c, 1, 0); } };
+    tri(quad[0], quad[1], quad[2]); tri(quad[0], quad[2], quad[3]);
+  }
+  // bouts : polygone du profil fermé contre le mur, aux deux extrémités
+  const poly = prof.map(([p]) => new THREE.Vector2(p[0], p[1]));
+  const tris = THREE.ShapeUtils.triangulateShape(poly, []);
+  for (const x of [0, 1]) {
+    for (const [a, b, d] of tris) {
+      let P = [poly[a], poly[b], poly[d]].map((v) => [x, v.y, v.x]);
+      // sens du triangle : normale +x au bout 1, −x au bout 0
+      const nx = (P[1][1] - P[0][1]) * (P[2][2] - P[0][2]) - (P[1][2] - P[0][2]) * (P[2][1] - P[0][1]);
+      if ((nx > 0) !== (x === 1)) P = [P[0], P[2], P[1]];
+      for (const p of P) { pos.push(...p); nor.push(x ? 1 : -1, 0, 0); cls.push(0, 0, 0); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aCor', new THREE.Float32BufferAttribute(cls, 3));
+  return g;
+}
+function cornichePatch(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 aCor;\nvarying vec3 vCor;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+vCor = vec3(aCor.x, aCor.y > 0.5 ? position.x * length(instanceMatrix[0].xyz) : 0.0, position.y);`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vCor;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float u = vCor.y, fw = max(fwidth(u), 1e-4);
+  // denticules : un creux sombre tous les 16 cm (moyenné au loin)
+  float den = smoothstep(0.35 - fw * 6.0, 0.35 + fw * 6.0, abs(fract(u / 0.16) - 0.5));
+  den = mix(den, 0.3, clamp(fw * 12.0 - 0.4, 0.0, 1.0));
+  if (vCor.x > 0.5 && vCor.x < 1.5) diffuseColor.rgb *= 1.0 - 0.5 * den;
+  // sous-face du larmier : modillons tous les 60 cm, le reste dans l'ombre
+  if (vCor.x > 1.5) {
+    float mod = step(0.36, abs(fract(u / 0.6) - 0.5));
+    diffuseColor.rgb *= mix(0.55, 0.95, mix(mod, 0.4, clamp(fw * 4.0 - 0.4, 0.0, 1.0)));
+  }
+}`);
+}
+
+function buildCorniches(ctx, party) {
+  const L = ctx.corniches;
+  ctx.corniches = null;
+  if (!L?.length) return;
+  const split = { corniche: [], bandeau: [] };
+  for (let i = 0; i < L.length; i += 11) split[L[i + 10] ? 'bandeau' : 'corniche'].push(...L.slice(i, i + 10));
+  const stats = {};
+  for (const [kind, list] of Object.entries(split)) {
+    if (!list.length) continue;
+    const prof = PROFILES[kind];
+    const ext = kind === 'corniche' ? 0.5 : 0.14;
+    const { D, C } = chunkWalls(list, party, ext, 1.06);
+    const geo = profileGeometry(prof);
+    const mat = new THREE.MeshLambertMaterial();
+    mat.onBeforeCompile = cornichePatch;
+    mat.customProgramCacheKey = () => 'corniches';
+    const r = nearInstancer(ctx, D, C, geo, mat, {
+      R: kind === 'corniche' ? 190 : 140, CAP: kind === 'corniche' ? 11000 : 8000, name: kind === 'corniche' ? 'corniches' : 'bandeaux',
+    });
+    stats[kind] = { instances: r.N, vus: r.vus };
+  }
+  ctx.cornichesStats = stats;
 }
