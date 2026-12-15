@@ -21,7 +21,16 @@ import { detail } from '../render/detail.js';
 // (carLights, piloté par driveFx.js) et, au palier Élevé, donne au vernis et
 // aux vitres leurs reflets (rugosité / métal par pièce).
 
-export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5 };
+export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5, LAMP_H: 6, LAMP_T: 7 };
+// OPTIQUES EN BLOC (15/12/2026, Polo : « les phares font autocollant ») :
+// carFx 6 (phare) / 7 (feu) = bloc optique dessiné DANS LE SHADER sous une
+// glace : boîtier sombre, paraboles chromées et lentilles (phare), lames à LED
+// et feu de recul (feu), signature lumineuse en trait, reflet de la glace.
+// La couleur de sommet n'est pas une couleur mais le gabarit du bloc :
+// r = bas, g = haut (y, repère voiture), b = abscisse du projecteur extérieur
+// le long de la bande (s = |x| + profondeur depuis le bout) ; la partie
+// fractionnaire de carFx = demi-longueur H / 10.
+const lampFx = (code, H) => code + H / 10;
 export const carLights = { value: 0.15 }; // 0,15 de jour (feux de jour) → 1 la nuit
 // vernis des carrosseries hors Élevé (`?novernis` pour comparer)
 export const carVarnish = { value: /[?&]novernis/.test(globalThis.location?.search ?? '') ? 0 : 1 };
@@ -34,7 +43,8 @@ function finish(geo, hex, fx) {
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
   if (!g.attributes.normal) g.computeVertexNormals();
   const n = g.attributes.position.count;
-  const c = new THREE.Color(hex), col = new Float32Array(n * 3), f = new Float32Array(n);
+  const c = Array.isArray(hex) ? { r: hex[0], g: hex[1], b: hex[2] } : new THREE.Color(hex);
+  const col = new Float32Array(n * 3), f = new Float32Array(n);
   for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; f[i] = fx; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('carFx', new THREE.BufferAttribute(f, 1));
@@ -132,7 +142,7 @@ const planIn = (E, HW, d) => {
   const t = 1 - d / E.AZ;
   return E.bx * HW * (1 - Math.pow(Math.max(0, 1 - Math.pow(t, E.n)), 1 / E.n));
 };
-const NOSE_RV = 0.07, FOOT_RV = 0.1; // arrondis en élévation (haut / bas des faces)
+const NOSE_RV = 0.045, FOOT_RV = 0.1; // arrondis en élévation (haut / bas des faces)
 
 // Polyligne (z, y) dont les angles sont arrondis (Bézier quadratique de rayon
 // radii[i] à l'angle i), rendue comme une fonction y(z) (z croissant).
@@ -183,19 +193,47 @@ function gridMesh(rings, style) {
       if (!st) continue;
       const a = i * n + j, b = (i + 1) * n + j, c = (i + 1) * n + j + 1, d = i * n + j + 1;
       idx.push(a, b, d, b, c, d);
-      quads.push(st);
+      quads.push([st[0], st[1], i]);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  g.computeVertexNormals();
+  // Normales lissées SANS les faces planes d'une section (z constant) : les
+  // « jambes » des passages de roue (deux sections à la même cote) tiraient
+  // les normales du flanc vers ±z — bandes claires / sombres verticales
+  // au-dessus des arches. Ces faces gardent leur normale propre (plate).
+  const nrm = new Float32Array(pos.length), flat = [];
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), Cc = new THREE.Vector3();
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    A.fromArray(pos, a * 3); B.fromArray(pos, b * 3); Cc.fromArray(pos, c * 3);
+    const n = B.clone().sub(A).cross(Cc.clone().sub(A));
+    const len = n.length();
+    const plane = Math.abs(A.z - B.z) < 1e-5 && Math.abs(A.z - Cc.z) < 1e-5;
+    flat.push(plane ? n.clone().normalize() : null);
+    if (plane || len < 1e-12) continue;
+    for (const v of [a, b, c]) { nrm[v * 3] += n.x; nrm[v * 3 + 1] += n.y; nrm[v * 3 + 2] += n.z; }
+  }
+  for (let v = 0; v < nrm.length; v += 3) {
+    const l = Math.hypot(nrm[v], nrm[v + 1], nrm[v + 2]) || 1;
+    nrm[v] /= l; nrm[v + 1] /= l; nrm[v + 2] /= l;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   const ng = g.toNonIndexed();
+  const nn = ng.attributes.normal;
+  flat.forEach((f, t) => { if (f) for (let k = 0; k < 3; k++) nn.setXYZ(t * 3 + k, f.x, f.y, f.z); });
   const m = ng.attributes.position.count;
   const col = new Float32Array(m * 3), f = new Float32Array(m), c = new THREE.Color();
+  // section de chaque sommet du quadrilatère (ordre a, b, d, b, c, d)
+  const ST = [0, 1, 0, 1, 1, 0];
   for (let q = 0; q < quads.length; q++) {
-    c.set(quads[q][0]);
+    const h = quads[q][0];
     for (let v = q * 6; v < q * 6 + 6; v++) {
+      // gabarit brut (optiques) : tableau, ou fonction de la section (valeur
+      // propre à chaque sommet : les traits des optiques ne font pas d'escalier)
+      const hv = typeof h === 'function' ? h(quads[q][2] + ST[v - q * 6]) : h;
+      if (Array.isArray(hv)) { c.r = hv[0]; c.g = hv[1]; c.b = hv[2]; } else c.set(hv);
       col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b; f[v] = quads[q][1];
     }
   }
@@ -229,7 +267,7 @@ function shellOf(S) {
   const top = roundedLine([
     [-H, S.nose + 0.09], [-H + S.frontRake + 0.07, S.hood + 0.07], [S.cowl, S.belt + 0.07],
     [S.deckZ, S.deck + 0.07], [H - 0.1, S.tail + 0.1], [H, S.tail - 0.01],
-  ], [0.09, 0.2, 0.16, 0.08], LITE ? 3 : 6);
+  ], [0.06, 0.2, 0.16, 0.08], LITE ? 3 : 6); // (bord d'attaque du capot plus net)
   // (15/12/2026 : roues plus grandes et au ras des ailes, passage plus serré —
 // des roues petites et rentrées sous des arches larges faisaient « jouet »)
   const wheels = [S.wf, S.wr].map((wc) => ({ wc, ra: S.r + 0.065, cy: S.r * 0.96 }));
@@ -282,7 +320,12 @@ function shellOf(S) {
 // bas de caisse droit, par le dessus). Indices des points du demi-profil :
 // 0 bas de caisse, 1 pied du flanc, 2 épaule, 3 arrondi, 4 bord du dessus,
 // (5 milieu du galbe), dernier = axe.
-function shellRing(C, z, yb) {
+function shellRing(C, z, ybCut) {
+  // le profil est toujours tracé depuis le bas de caisse ; au-dessus d'un
+  // passage de roue il est COUPÉ à la hauteur de l'arche (sinon la rentrée
+  // du bas de caisse se tassait sur 10 cm au-dessus de la roue : une zone
+  // tournée vers le sol, sombre, au-dessus de chaque arche)
+  const yb = C.yb0(z);
   const hw = C.hw(z), yt = C.yt(z), cr = C.crown(z);
   const e = C.end(z), eAZ = z < 0 ? NOSE.AZ : TAIL.AZ;
   const ys = yt - (0.24 + 0.14 * Math.max(0, 1 - e / (eAZ + 0.15))) * (yt - C.yb0(z));
@@ -292,27 +335,48 @@ function shellRing(C, z, yb) {
   const kb = C.clad ? 0.15 : 0;
   const F = C.fender(z), ysF = ys + F * 0.7; // l'épaule suit l'aile
   let peak;
-  if (LOD === 2) { half = [[hw - 0.05, yb], [hw, ysF], [hw - 0.1, yt + F * 0.6]]; peak = 2; }
+  // (15/12/2026, « moins massives ») : bas de caisse RENTRÉ de 8 cm (la
+  // roue affleure l'aile, le flanc fuit vers le sol), ARÊTE DE CARACTÈRE nette
+  // à l'épaule (pli de 2 cm : la ligne claire qui court le long de la voiture)
+  // et flanc haut qui se couche vers le vitrage — le flanc était un mur droit
+  // de 60 cm d'une seule teinte, la voiture paraissait taillée dans un bloc.
+  if (LOD === 2) { half = [[hw - 0.07, yb], [hw, ysF], [hw - 0.12, yt + F * 0.6]]; peak = 2; }
   else if (LITE) {
-    half = [[hw - 0.05, yb], [hw - 0.025, yb + Math.max(0.06, kb)], [hw, ysF], [hw - 0.075, yt - 0.008 + F], [hw * 0.55, yt + cr * 0.7 + F * 0.15], [0, yt + cr]];
-    peak = 3;
+    half = [[hw - 0.075, yb], [hw - 0.04, yb + Math.max(0.06, kb)], [hw, ysF], [hw - 0.05, ysF + 0.6 * (yt + F - 0.03 - ysF)], [hw - 0.12, yt - 0.004 + F], [hw * 0.55, yt + cr * 0.7 + F * 0.15], [0, yt + cr]];
+    peak = 4;
   } else {
-    half = [[hw - 0.05, yb], [hw - 0.03, yb + Math.max(0.05, kb)], [hw - 0.006, yb + 0.55 * (ysF - yb)], [hw, ysF], [hw - 0.006, ysF + 0.5 * (yt + F - 0.034 - ysF)], [hw - 0.028, yt - 0.034 + F], [hw - 0.1, yt - 0.004 + F], [hw * 0.68, yt + cr * 0.6 + F * 0.45], [hw * 0.5, yt + cr * 0.78 + F * 0.08], [0, yt + cr]];
-    peak = 6;
+    half = [[hw - 0.085, yb], [hw - 0.055, yb + Math.max(0.05, kb)], [hw - 0.016, yb + 0.5 * (ysF - yb)], [hw, ysF],
+      [hw - 0.014, ysF + 0.022], [hw - 0.04, ysF + 0.6 * (yt + F - 0.03 - ysF)], [hw - 0.075, yt - 0.028 + F], [hw - 0.13, yt - 0.003 + F],
+      [hw * 0.66, yt + cr * 0.6 + F * 0.45], [hw * 0.5, yt + cr * 0.78 + F * 0.08], [0, yt + cr]];
+    peak = 7;
   }
   // sans inversion jusqu'au haut de l'aile ; au-delà le capot peut redescendre
   for (let k = 1; k <= peak; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
   for (let k = peak + 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], yb + 0.02);
+  if (ybCut > yb + 1e-6) {
+    let k = 0;
+    while (k < peak && half[k + 1][1] < ybCut) k++;
+    const [x0, y0] = half[k], [x1, y1] = half[Math.min(k + 1, peak)];
+    const t = y1 - y0 > 1e-6 ? Math.min(1, Math.max(0, (ybCut - y0) / (y1 - y0))) : 1;
+    const cut = [x0 + (x1 - x0) * t, Math.max(ybCut, y0)];
+    for (let q = 0; q <= k; q++) half[q] = cut.slice();
+  }
   const ring = [];
   for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
   for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
   return { ring, nHalf: half.length };
 }
 
+// Bande des optiques dans le demi-profil de la caisse : [premier point, dernier
+// point] (de l'épaule à l'arrondi du dessus)
+const lampBand = () => (LOD === 2 ? [1, 2] : LITE ? [2, 4] : [3, 6]);
+// segment du demi-profil à partir duquel on est sur le dessus (joints de malle)
+const topSeg = () => (LOD === 2 ? 2 : LITE ? 4 : 7);
+
 function lowerShell(S, C, seams, topSeams = []) {
   const parts = [];
   // cotes des sections : régulières, coins du profil, nez / poupe, joints
-  const step = LOD === 2 ? 1.2 : LITE ? 0.65 : 0.24;
+  const step = LOD === 2 ? 1.2 : LITE ? 0.65 : 0.12; // (finesse complète : 12 cm, sinon des bandes verticales dans les galbes)
   const zs = new Set();
   const n0 = Math.ceil((2 * C.H) / step);
   for (let k = 0; k <= n0; k++) zs.add(-C.H + (2 * C.H * k) / n0);
@@ -353,27 +417,32 @@ function lowerShell(S, C, seams, topSeams = []) {
   const nH = nh[0], nR = rings[0].length;
   const sideSeg = (j) => (j < nH - 1 ? j : nR - 2 - j); // indice dans le demi-profil
   const arch0 = C.wheels[0].wc + C.wheels[0].ra, arch1 = C.wheels[1].wc - C.wheels[1].ra;
-  // segment de la bande d'optiques (épaule → arrondi du dessus)
-  // (finesse complète : deux segments, verre en bas, feu de jour en haut)
-  const kLight = LOD === 2 ? 1 : LITE ? 2 : 4, kLens = LOD === 2 || LITE ? -1 : 3;
+  // BLOC OPTIQUE (15/12/2026) : toute la bande épaule → arrondi du dessus,
+  // dessinée par le shader (lampFx) — plus deux bandes peintes en aplat
+  const [b0, b1] = lampBand(), HL = lampFx(FX.LAMP_H, C.H), TL = lampFx(FX.LAMP_T, C.H);
+  const lampH = (ii) => [rings[ii][b0].y, rings[ii][b1].y, C.HW * 0.8];
+  const lampT = (ii) => [rings[ii][b0].y, rings[ii][b1].y, C.HW * 0.78];
   parts.push(gridMesh(rings, (i, j) => {
     const zm = (st[i].z + st[i + 1].z) / 2, k = sideSeg(j);
     const d = C.H - Math.abs(zm);
+    const inBand = k >= b0 && k < b1;
     if (zm < 0 && d < 0.24) {
-      // avant : calandre au centre, phares qui tournent dans le coin
-      if (k === kLight) return d < 0.032 ? [0xffffff, FX.PAINT] : d < 0.17 ? [0xf2f0e6, FX.HEAD] : [0xffffff, FX.PAINT];
-      if (k === kLens) return d < 0.032 ? [0xffffff, FX.PAINT] : d < 0.15 ? [0x50565e, FX.CHROME] : [0xffffff, FX.PAINT];
-      if (LOD !== 2 && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
-      if (!LITE && (k === 1 || k === 2) && d < 0.02) return [GRILLE, FX.TRIM]; // prise d'air basse
+      // avant : phares qui tournent dans le coin (la calandre est sur la face)
+      if (inBand && d >= 0.006 && d < 0.17) return [lampH, HL];
+      // lèvre de bouclier, au centre seulement (aux coins elle faisait des
+      // pavés noirs)
+      if (LOD !== 2 && k === 0 && d < 0.1 && Math.abs(rings[i][j].x) < C.HW * 0.62) return [GRILLE, FX.TRIM];
+      // prises d'air des coins, sous les phares (le bas du bouclier était un
+      // gros volume peint : la voiture avait l'air d'une savonnette)
+      if (!LITE && k === 1 && d >= 0.012 && d < 0.15) return [GRILLE, FX.TRIM];
     }
     if (zm > 0 && d < 0.3) {
-      // arrière : bandeau de feux sur toute la largeur, diffuseur sombre
-      if (k === kLight && d > 0.003 && d < 0.27) return [0xd0241a, FX.TAIL];
-      if (k === kLens && d > 0.003 && d < 0.24) return [0x7c1610, FX.TAIL];
-      if (LOD !== 2 && k === 0 && d < 0.12) return [GRILLE, FX.TRIM];
+      // arrière : feux qui tournent sur l'aile, diffuseur sombre
+      if (inBand && d > 0.003 && d < 0.26) return [lampT, TL];
+      if (LOD !== 2 && k === 0 && d < 0.12 && Math.abs(rings[i][j].x) < C.HW * 0.7) return [GRILLE, FX.TRIM];
     }
-    if (!LITE && k <= 4 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
-    if (!LITE && k >= 5 && topSeams.some((s) => Math.abs(zm - s) < 0.005)) return [GRILLE, FX.TRIM];
+    if (!LITE && k < topSeg() - 1 && seams.some((s) => Math.abs(zm - s) < 0.006)) return [GRILLE, FX.TRIM];
+    if (!LITE && k >= topSeg() - 1 && topSeams.some((s) => Math.abs(zm - s) < 0.005)) return [GRILLE, FX.TRIM];
     if (C.clad && LOD !== 2 && k === 0) return [0x2b2d31, FX.TRIM]; // SUV : plastique noir tout autour
     if (LOD !== 2 && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
     return [0xffffff, FX.PAINT];
@@ -463,30 +532,30 @@ const SPECS = {
   // citadine à hayon (la petite voiture de tous les jours)
   citadine: {
     L: 3.95, W: 1.74, r: 0.33, wf: -1.28, wr: 1.22, gc: 0.2, frontRake: 0.28,
-    nose: 0.66, hood: 0.86, cowl: -1.0, belt: 0.95, deckZ: 1.8, deck: 1.0, tail: 1.0,
-    roof: [0.0, 1.45, 1.53], wsBase: -1.0, rearGlassBase: [1.9, 1.02], hatch: true,
+    nose: 0.6, hood: 0.79, cowl: -1.0, belt: 0.92, deckZ: 1.8, deck: 0.97, tail: 0.97,
+    roof: [0.0, 1.45, 1.48], wsBase: -1.0, rearGlassBase: [1.9, 0.99], hatch: true,
     maxSpeed: 34, accel: 17, grip: 9.5, driftGrip: 1.7, turn: 2.25,
   },
   // berline tricorps
   berline: {
     L: 4.55, W: 1.82, r: 0.35, wf: -1.45, wr: 1.38, gc: 0.2, frontRake: 0.34,
-    nose: 0.68, hood: 0.88, cowl: -0.98, belt: 0.98, deckZ: 1.66, deck: 1.04, tail: 1.02,
-    roof: [0.08, 1.08, 1.52], wsBase: -0.98, rearGlassBase: [1.64, 1.02],
+    nose: 0.6, hood: 0.8, cowl: -0.98, belt: 0.95, deckZ: 1.66, deck: 1.0, tail: 0.98,
+    roof: [0.08, 1.08, 1.46], wsBase: -0.98, rearGlassBase: [1.64, 0.99],
     maxSpeed: 38, accel: 18, grip: 8.5, driftGrip: 1.45, turn: 2.1,
   },
   // coupé sportif : long capot, pavillon bas, becquet
   coupe: {
     L: 4.4, W: 1.88, r: 0.36, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
-    nose: 0.56, hood: 0.78, cowl: -0.62, belt: 0.88, deckZ: 1.76, deck: 0.96, tail: 0.94,
-    roof: [0.36, 1.02, 1.38], wsBase: -0.62, rearGlassBase: [1.74, 0.96], spoiler: true, crown: 0.055, fender: 0.03,
+    nose: 0.52, hood: 0.72, cowl: -0.62, belt: 0.86, deckZ: 1.76, deck: 0.93, tail: 0.91,
+    roof: [0.36, 1.02, 1.34], wsBase: -0.62, rearGlassBase: [1.74, 0.93], spoiler: true, crown: 0.055, fender: 0.03,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
   },
   // SUV compact (le plus vendu en France) : garde au sol haute, bas de caisse
   // et passages de roue en plastique noir (`clad`), barres de toit, hayon
   suv: {
     L: 4.45, W: 1.85, r: 0.38, wf: -1.4, wr: 1.32, gc: 0.26, frontRake: 0.3,
-    nose: 0.84, hood: 1.04, cowl: -0.86, belt: 1.12, deckZ: 1.98, deck: 1.15, tail: 1.14,
-    roof: [0.06, 1.5, 1.66], wsBase: -0.86, rearGlassBase: [2.02, 1.16], hatch: true,
+    nose: 0.78, hood: 0.97, cowl: -0.86, belt: 1.08, deckZ: 1.98, deck: 1.11, tail: 1.1,
+    roof: [0.06, 1.5, 1.62], wsBase: -0.86, rearGlassBase: [2.02, 1.12], hatch: true,
     clad: true, rails: true, crown: 0.04,
     maxSpeed: 35, accel: 15, grip: 8.2, driftGrip: 1.5, turn: 2.0,
   },
@@ -512,7 +581,7 @@ const SPECS = {
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
     L: 4.15, W: 1.8, r: 0.34, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
-    nose: 0.62, hood: 0.84, cowl: -0.72, belt: 0.92, deckZ: 1.74, deck: 0.96, tail: 0.96,
+    nose: 0.56, hood: 0.77, cowl: -0.72, belt: 0.88, deckZ: 1.74, deck: 0.92, tail: 0.92,
     open: true,
     maxSpeed: 40, accel: 19, grip: 9, driftGrip: 1.4, turn: 2.2,
   },
@@ -638,10 +707,16 @@ function bodyParts(S) {
   // FACES AVANT / ARRIÈRE : les optiques, la calandre et les lèvres sont des
   // bandes de la peau (lowerShell) ; restent les plaques et une barre chromée
   const lipY = C.yb0(0) + FOOT_RV * 0.55;
+  // hauteur de la bande des optiques au bout de la voiture (même gabarit que
+  // celui des coins : le bloc de la face prolonge celui de l'aile)
+  const bandAt = (z) => {
+    const r = shellRing(C, z, C.yb0(z)).ring, [b0, b1] = lampBand();
+    return [r[b0].y, r[b1].y];
+  };
   {
     // bandeau de feux qui traverse la poupe (la face centrale est plate)
-    const yt = C.yt(H), y0 = yt - 0.38 * (yt - C.yb0(H)), y1 = yt - 0.034;
-    parts.push(slab(2 * HW * (1 - TAIL.bx) + 0.08, Math.max(0.04, y1 - y0), 0.02, 0, (y0 + y1) / 2, H + 0.004, 0, 0xd0241a, FX.TAIL));
+    const [y0, y1] = bandAt(H - 0.01);
+    parts.push(slab(2 * HW * (1 - TAIL.bx) + 0.08, Math.max(0.04, y1 - y0), 0.02, 0, (y0 + y1) / 2, H + 0.004, 0, [y0, y1, HW * 0.78], lampFx(FX.LAMP_T, H)));
   }
   if (!LITE) {
     const yb = C.yt(-H) - 0.07;
@@ -668,16 +743,9 @@ function bodyParts(S) {
   {
     const z0 = -H + 0.0015, yt = C.yt(z0), yb = C.yb0(z0);
     const ys = yt - 0.38 * (yt - yb), fw = HW * (1 - NOSE.bx); // demi-largeur de la face plate
-    const gy0 = ys + 0.01, gy1 = yt - 0.045, gw = fw * 0.62;
+    const gy0 = ys + 0.01, gy1 = yt - 0.045, gw = fw * 0.9; // calandre large, jusqu'aux phares
     if (LOD !== 2) parts.push(slab(2 * gw + 0.03, gy1 - gy0 + 0.03, 0.02, 0, (gy0 + gy1) / 2, -H - 0.003, Math.PI, RIM, FX.CHROME));
     parts.push(slab(2 * gw, gy1 - gy0, 0.02, 0, (gy0 + gy1) / 2, -H - 0.005, Math.PI, GRILLE, FX.TRIM));
-    for (const sx of [-1, 1]) {
-      const x0 = gw + 0.04, x1 = fw + 0.02;
-      if (x1 - x0 > 0.05) {
-        parts.push(slab(x1 - x0, gy1 - gy0 - 0.02, 0.02, sx * (x0 + x1) / 2, (gy0 + gy1) / 2 + 0.01, -H - 0.004, Math.PI, 0x50565e, FX.CHROME));
-        parts.push(slab(x1 - x0, 0.035, 0.02, sx * (x0 + x1) / 2, gy1 - 0.025, -H - 0.006, Math.PI, 0xf2f0e6, FX.HEAD));
-      }
-    }
     const iy = lipY + 0.1;
     parts.push(slab(2 * fw * 0.86, 0.15, 0.02, 0, iy, -H - 0.004, Math.PI, GRILLE, FX.TRIM));
   }
@@ -977,8 +1045,8 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
     sh.uniforms.uCarNight = carLights;
     sh.uniforms.uCarVarnish = carVarnish;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarFx = carFx;\nvCarY = position.y;')
+      .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarFx = carFx;\nvCarY = position.y;\nvCarP = position;')
       .replace('#include <color_vertex>', `
         #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
           vColor = vec3( 1.0 );
@@ -991,7 +1059,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           vColor = mix( vColor, vColor * instanceColor.xyz, 1.0 - step( 0.5, abs( carFx - 1.0 ) ) );
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCarFx;\nvarying float vCarY;\nuniform float uCarLights;\nuniform float uCarBrake;\nuniform float uCarNight;\nuniform float uCarVarnish;')
+      .replace('#include <common>', '#include <common>\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;\nuniform float uCarLights;\nuniform float uCarBrake;\nuniform float uCarNight;\nuniform float uCarVarnish;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           // OCCLUSION AMBIANTE du bas de caisse (carrosserie et garnitures,
@@ -999,13 +1067,58 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           // sol, la voiture se pose sur la chaussée au lieu de flotter
           float cAo = 1.0 - step( 1.5, vCarFx );
           diffuseColor.rgb *= mix( 1.0, mix( 0.56, 1.0, smoothstep( 0.05, 0.62, vCarY ) ), cAo );
+        }
+        // BLOCS OPTIQUES (carFx 6 phare, 7 feu) : gabarit dans la couleur de
+        // sommet (bas, haut, abscisse du projecteur), H dans la fraction de carFx
+        float cLH = 1.0 - step( 0.5, abs( vCarFx - 6.0 ) );
+        float cLT = 1.0 - step( 0.5, abs( vCarFx - 7.0 ) );
+        vec3 cLampE = vec3( 0.0 );
+        if ( cLH + cLT > 0.5 ) {
+          float lH = fract( vCarFx ) * 10.0;
+          float y0 = vColor.r, y1 = vColor.g, sc = vColor.b;
+          float hgt = max( y1 - y0, 0.02 );
+          float dep = cLH > 0.5 ? vCarP.z + lH : lH - vCarP.z;
+          float s = abs( vCarP.x ) + max( dep, 0.0 );
+          float aa = 0.6 * ( fwidth( s ) + fwidth( vCarP.y ) ) + 1e-4;
+          if ( cLH > 0.5 ) {
+            // phare : boîtier sombre, deux paraboles chromées à lentille,
+            // signature lumineuse (trait à LED) le long du haut du bloc
+            vec3 col = vec3( 0.03, 0.033, 0.038 );
+            float ym = y0 + hgt * 0.4, R = min( 0.048, hgt * 0.3 ), lens = 0.0;
+            for ( int i = 0; i < 2; i++ ) {
+              float d = length( vec2( s - ( sc - float( i ) * R * 2.9 ), vCarP.y - ym ) );
+              float bowl = 1.0 - smoothstep( R * 1.3 - aa, R * 1.3 + aa, d );
+              float rim = 1.0 - smoothstep( 0.004 - aa, 0.004 + aa, abs( d - R * 0.66 ) );
+              float ln = 1.0 - smoothstep( R * 0.62 - aa, R * 0.62 + aa, d );
+              col = mix( col, vec3( 0.2, 0.215, 0.235 ) + 0.3 * smoothstep( 0.0, R * 1.3, d ), bowl );
+              col = mix( col, vec3( 0.07, 0.075, 0.08 ), rim );
+              col = mix( col, vec3( 0.5, 0.53, 0.56 ), ln );
+              lens = max( lens, ln );
+            }
+            float drl = 1.0 - smoothstep( 0.0075 - aa, 0.0075 + aa, abs( vCarP.y - ( y1 - max( 0.026, hgt * 0.16 ) ) ) );
+            col = mix( col, vec3( 0.86, 0.88, 0.9 ), drl );
+            diffuseColor.rgb = col;
+            cLampE = vec3( 1.0, 0.97, 0.9 ) * ( lens * uCarLights * 2.6 + drl * uCarLights * 2.2 );
+          } else {
+            // feu : glace rouge sombre, deux lames à LED, petit feu de recul
+            vec3 col = vec3( 0.2, 0.018, 0.016 ) * ( 0.85 + 0.15 * step( 0.5, fract( s * 18.0 ) ) );
+            float b1 = 1.0 - smoothstep( 0.008 - aa, 0.008 + aa, abs( vCarP.y - ( y1 - max( 0.024, hgt * 0.15 ) ) ) );
+            float b2 = 1.0 - smoothstep( 0.0055 - aa, 0.0055 + aa, abs( vCarP.y - ( y0 + hgt * 0.32 ) ) );
+            float rev = ( 1.0 - smoothstep( 0.045 - aa, 0.045 + aa, abs( s - sc ) ) )
+              * ( 1.0 - smoothstep( hgt * 0.14 - aa, hgt * 0.14 + aa, abs( vCarP.y - ( y0 + hgt * 0.58 ) ) ) );
+            float bar = max( b1, b2 * 0.85 );
+            col = mix( col, vec3( 0.78, 0.07, 0.05 ), bar );
+            col = mix( col, vec3( 0.58, 0.58, 0.6 ), rev );
+            diffuseColor.rgb = col;
+            cLampE = vec3( 1.0, 0.06, 0.04 ) * ( bar * ( 0.1 + uCarLights * 1.8 + uCarBrake * 2.0 ) + ( 1.0 - rev ) * uCarBrake * 0.9 );
+          }
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           float cHead = 1.0 - step( 0.5, abs( vCarFx - 2.0 ) );
           float cTail = 1.0 - step( 0.5, abs( vCarFx - 3.0 ) );
           totalEmissiveRadiance += diffuseColor.rgb * ( cHead * uCarLights * 2.4
-            + cTail * ( uCarLights * 1.3 + uCarBrake * 2.6 ) );
+            + cTail * ( uCarLights * 1.3 + uCarBrake * 2.6 ) ) + cLampE;
         }
         #ifndef CAR_PBR
         {
@@ -1013,7 +1126,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           // vitres n'étaient que des trous noirs. Plus clair sur les faces
           // tournées vers le ciel (pare-brise, lunette) et en incidence rasante,
           // éteint la nuit (uCarNight = feux de la ville, 0,15 de jour → 1).
-          float cGlassR = 1.0 - step( 0.5, abs( vCarFx - 4.0 ) );
+          float cGlassR = 1.0 - step( 0.5, abs( vCarFx - 4.0 ) ) + 0.8 * ( cLH + cLT );
           if ( cGlassR > 0.0 ) {
             vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
             float sky = clamp( dot( normal, upV ), 0.0, 1.0 );
@@ -1030,7 +1143,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           // bombés —, fort en incidence rasante (Fresnel).
           float cPaintR = 1.0 - step( 0.5, abs( vCarFx - 1.0 ) );
           float cChromeR = 1.0 - step( 0.5, abs( vCarFx - 5.0 ) );
-          float cGlassS = 1.0 - step( 0.5, abs( vCarFx - 4.0 ) );
+          float cGlassS = 1.0 - step( 0.5, abs( vCarFx - 4.0 ) ) + cLH + cLT; // glaces des optiques aussi
           if ( cPaintR + cChromeR + cGlassS > 0.0 ) {
             vec3 eyeV = normalize( vViewPosition );
             vec3 upW = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
@@ -1045,7 +1158,9 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             #endif
             // horizon clair, zénith plus profond
             vec3 skyR = mix( skyC * 1.1, skyC * 0.55 + vec3( 0.0, 0.03, 0.09 ) * ( 1.0 - uCarNight ), clamp( elev * 1.4, 0.0, 1.0 ) );
-            float above = smoothstep( -0.02, 0.03, elev );
+            // (transition douce : nette, elle suivait les triangles en dents de
+            // scie le long de l’arête de caractère)
+            float above = smoothstep( -0.09, 0.11, elev );
             float k = cPaintR * ( 0.045 + 0.6 * f5 ) + cChromeR * ( 0.1 + 0.45 * f5 );
             totalEmissiveRadiance += skyR * k * above * uCarVarnish;
             // sous l'horizon : la chaussée se reflète, le bas des flancs fonce
@@ -1074,6 +1189,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             roughnessFactor = mix( roughnessFactor, 0.26, cPaint );
             roughnessFactor = mix( roughnessFactor, 0.05, cGlass );
             roughnessFactor = mix( roughnessFactor, 0.22, cChrome );
+            roughnessFactor = mix( roughnessFactor, 0.08, cLH + cLT ); // glace des optiques
           }`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
           {

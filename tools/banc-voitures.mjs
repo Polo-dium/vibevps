@@ -15,13 +15,13 @@ const b = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await b.newPage({ viewport: { width: size[0], height: size[1] } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message));
-await page.goto(`${arg('url', 'http://localhost:5173')}/banc-voitures.html?palier=${palier}&lod=${lod}`);
+await page.goto(`${arg('url', 'http://localhost:5173')}/banc-voitures.html?palier=${palier}&lod=${lod}${process.argv.includes('--nuit') ? '&nuit' : ''}`);
 await page.waitForFunction(() => window.pret, null, { timeout: 120000 });
 const types = await page.evaluate(() => window.CAR_TYPES);
 const cars = arg('voitures', types.map((_, i) => i).join(',')).split(',').map(Number);
 for (const i of cars) for (const v of vues) {
   await page.evaluate(([v, i]) => window.vue(v, i), [v, i]);
-  const f = `${out}/${types[i]}-v${v}-l${lod}.jpg`;
+  const f = `${out}/${types[i]}-v${v}-l${lod}${process.argv.includes('--nuit') ? '-nuit' : ''}.jpg`;
   await page.screenshot({ path: f, type: 'jpeg', quality: 88 });
   console.log('✔', f);
 }

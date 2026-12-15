@@ -601,6 +601,34 @@ npm start          # serveur de prod (sert client/dist)
     haut de l'aile. Avant : l'arche de la sportive dépassait le capot et
     chaque section était forcée à plat à sa hauteur. Sportive : capot 0,66,
     nez 0,47. Banc : vue 6 = capot vu d'en haut.
+    V12 (15/12/2026, Polo : « moins massives, lignes plus fluides, les phares
+    font autocollant ») : BLOCS OPTIQUES DANS LE SHADER — carFx 6 (phare) /
+    7 (feu) : la couleur de sommet porte le GABARIT du bloc (r = bas, g = haut
+    en y voiture, b = abscisse du projecteur extérieur le long de la bande,
+    s = |x| + profondeur depuis le bout), la fraction de carFx = H / 10
+    (`lampFx`). Phare : boîtier sombre, deux paraboles chromées à lentille,
+    trait de LED en haut ; feu : glace rouge sombre, deux lames à LED, feu de
+    recul ; reflet de glace (comme les vitres). Valeurs PAR SOMMET (le style de
+    `gridMesh` peut rendre une fonction de la section) : sinon les traits
+    faisaient des escaliers. Toute la bande épaule → dessus (`lampBand`),
+    jusqu'à 6 mm du nez ; plus de pavés phares sur la face, calandre large
+    (gw = 0,9 fw), prises d'air noires sous les phares (k = 1), lèvre et
+    diffuseur au centre seulement. SECTION : bas de caisse rentré de 8,5 cm,
+    arête de caractère à l'épaule (pli de 2 cm), flanc haut couché vers le
+    vitrage (`topSeg`, 11 points en finesse complète). Au-dessus d'une arche
+    le profil est COUPÉ à la hauteur de l'arche (`shellRing(C, z, ybCut)`),
+    plus tassé (zone sombre au-dessus des roues) ; normales lissées sans les
+    faces planes d'une section (jambes d'arche : bandes verticales). Horizon
+    du vernis adouci (smoothstep −0,09 → 0,11 : dents de scie le long de
+    l'arête). Sections tous les 12 cm en finesse complète. PROPORTIONS :
+    nez, capot, ligne de caisse et pavillon abaissés (berline pavillon 1,46,
+    citadine 1,48, coupé 1,34, SUV 1,62 ; capots −6 à −8 cm), bord d'attaque
+    du capot plus net (`NOSE_RV` 0,045). Triangles : finesse 0 ~9 k (+13 %),
+    1 ~2,1 k (+6 %), 2 inchangée. Banc : vues 7 / 8 = coins avant / arrière
+    de près, `?nuit` (feux allumés), `window.camAt(i, [x, y, z], [x, y, z])`
+    (repère de la voiture), `window.siege(i)` (vue du conducteur). Le banc
+    photo au palier Moyen plante dans cette machine (aussi sur l'ancien code,
+    mémoire) : passer par le banc des voitures ou le palier Bas.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
