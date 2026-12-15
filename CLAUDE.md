@@ -538,6 +538,28 @@ npm start          # serveur de prod (sert client/dist)
     panneaux pleins ; montant B reculé derrière la tête (`van` 0,5). Banc :
     `window.seat(type, yaw)` de la page cmp (vue du conducteur entourée de
     murs de couleur : tout ce qui passe à travers la caisse se voit).
+    V7 (15/12/2026, « les voitures doivent rejoindre le niveau de la carte ») :
+    TROIS FINESSES pour les voitures garées (parked.js) — finesse 0 = la
+    voiture complète SANS habitacle (`NOINT` : vitres opaques) à moins de
+    `CLOSE` 20 m (jantes à branches, poignées, plaques, joints ; ~6 500
+    triangles), finesse 1 jusqu'à 110 m, 2 jusqu'à 230 m ; pas de finesse 0
+    au palier Bas. Finesse 1 : JANTE À 5 BRANCHES découpée dans un disque
+    (`ShapeGeometry` à 5 trous, cuvette sombre derrière, flanc de pneu en
+    anneau, pneu à 16 pans) — c'était un disque gris à moyeu. RÉTROVISEURS en
+    goutte (ellipsoïde peint + miroir sombre vers l'arrière + pied noir
+    jusqu'à la portière ; boîte au loin) — la boîte flottait au-dessus de
+    l'aile. OMBRE SOUS LA CAISSE : aplat noir sous le plancher, dans
+    l'empreinte (toutes finesses, 2 triangles). Shader : OCCLUSION du bas de
+    caisse (`vCarY` = hauteur dans le repère de la voiture, carrosserie et
+    garnitures × 0,56 au ras du sol → 1 à 62 cm) ; vernis plus présent hors
+    Élevé (reflet de base 0,045, bas des flancs assombri dès l'incidence
+    normale) + reflet large du soleil au demi-vecteur (^32). Pneu de la
+    finesse complète à 20 pans. Mesuré (Moyen, lieux `incendie`, `cochere`) :
+    +0,14 à +0,16 M triangles, +0 à +10 draw calls. Banc :
+    `client/banc-voitures.html` (rue neutre éclairée comme le jeu, `?palier`,
+    `?lod`) + `node tools/banc-voitures.mjs --lod=0|1|2 --vues=0..4
+    --voitures=i,j` (0/1 trois-quarts avant / arrière, 2 profil, 3 rangée,
+    4 roue).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

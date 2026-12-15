@@ -13,6 +13,9 @@ import { MAP } from './mapScale.js';
 // allégée à moins de NEAR m, version lointaine jusqu'à SHOW m — 8 draw calls
 // au plus, quel que soit le nombre de voitures. Placement déterministe (hash).
 
+// finesse 0 (complète sans habitacle, ~6 500 triangles, < 20 m) à hauteur de piéton ;
+// pas au palier Bas (rendu logiciel, vieux PC)
+const CLOSE = detail.level === 'bas' ? 0 : 20;
 const NEAR = 110;
 const SHOW = 230;
 // modèle tiré au hash : surtout des citadines, comme dans les rues de Lyon
@@ -137,10 +140,10 @@ export function createParkedCars(ctx, roads) {
   const mat = makeCarMaterial({ lights: 'off' }); // garées : phares éteints
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
-  const lods = new Map(); // modèle → [entrée lodInstances finesse 1, finesse 2]
+  const lods = new Map(); // modèle → [entrées lodInstances finesses 0, 1, 2]
   for (const [type, list] of lists) {
     lods.set(type, []);
-    for (const lod of [1, 2]) {
+    for (const lod of CLOSE ? [0, 1, 2] : [1, 2]) {
       const im = new THREE.InstancedMesh(carGeometry(type, lod), mat, list.length);
       list.forEach(([x, y, z, yaw, paint], i) => {
         im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one));
@@ -148,11 +151,11 @@ export function createParkedCars(ctx, roads) {
       });
       im.instanceMatrix.needsUpdate = true;
       im.frustumCulled = false; // tri par distance (lodInstances), pas de sphère sur toute la ville
-      im.castShadow = lod === 1;
-      im.receiveShadow = lod === 1;
-      im.userData.noShadow = lod !== 1;
+      im.castShadow = lod < 2;
+      im.receiveShadow = lod < 2;
+      im.userData.noShadow = lod === 2;
       ctx.scene.add(im);
-      lods.get(type).push(lodInstances(im, lod === 1 ? { maxD: NEAR } : { minD: NEAR, maxD: SHOW }));
+      lods.get(type).push(lodInstances(im, lod === 0 ? { maxD: CLOSE } : lod === 1 ? { minD: CLOSE, maxD: NEAR } : { minD: NEAR, maxD: SHOW }));
     }
   }
   console.log(`🚗 Voitures garées : ${total}`);

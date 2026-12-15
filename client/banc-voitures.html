@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Banc des voitures</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}</style></head>
+<body>
+<script type="module">
+// BANC DES VOITURES (15/12/2026) : les modèles de carModels.js dans une
+// rue neutre, éclairés comme le jeu de jour (même ciel, mêmes lumières,
+// ACES 1,12). ?palier=eleve pour le PBR. window.vue(n) : 0 trois-quarts
+// avant, 1 trois-quarts arrière, 2 profil, 3 rangée de loin, 4 roue.
+import * as THREE from 'three';
+import { detail } from '/src/render/detail.js';
+const P = new URLSearchParams(location.search);
+detail.level = P.get('palier') || 'moyen';
+const { carGeometry, makeCarMaterial, CAR_TYPES, createCarRig } = await import('/src/world/carModels.js');
+const W = innerWidth, H = innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.toneMappingExposure = 1.12;
+r.shadowMap.enabled = true;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa6c1e0);
+scene.fog = new THREE.FogExp2(0xdce6ee, 0.006);
+scene.add(new THREE.HemisphereLight(0xaac8f0, 0x766d60, 0.75));
+const sun = new THREE.DirectionalLight(0xffe7bd, 2.0);
+sun.position.set(-18, 26, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
+scene.add(sun);
+if (detail.high) {
+  const pm = new THREE.PMREMGenerator(r);
+  const env = new THREE.Scene();
+  env.background = new THREE.Color(0xa6c1e0);
+  env.add(new THREE.HemisphereLight(0xcfe0f5, 0x5a5248, 2));
+  scene.environment = pm.fromScene(env).texture;
+}
+// chaussée, trottoir, façade
+const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x4a4d52 }));
+asphalt.rotation.x = -Math.PI / 2; asphalt.receiveShadow = true; scene.add(asphalt);
+const walk = new THREE.Mesh(new THREE.BoxGeometry(200, 0.14, 4), new THREE.MeshLambertMaterial({ color: 0xb9b3a8 }));
+walk.position.set(0, 0.07, -4.2); walk.receiveShadow = true; scene.add(walk);
+const wall = new THREE.Mesh(new THREE.BoxGeometry(200, 18, 1), new THREE.MeshLambertMaterial({ color: 0xd8c7a6 }));
+wall.position.set(0, 9, -6.7); wall.receiveShadow = true; scene.add(wall);
+const TINTS = [0xb8bcc2, 0x8b1e22, 0x1d3557, 0xe8e6e1, 0x2b2d31, 0x4f6b5a];
+const lod = +(P.get('lod') ?? 1);
+const mat = makeCarMaterial({ lights: 'off' });
+CAR_TYPES.forEach((t, i) => {
+  const x = (i - (CAR_TYPES.length - 1) / 2) * 6;
+  if (lod === 0) {
+    const rig = createCarRig(t, TINTS[i % TINTS.length]);
+    rig.group.position.set(x, 0, 0);
+    rig.group.rotation.y = Math.PI / 2;
+    scene.add(rig.group);
+    return;
+  }
+  const im = new THREE.InstancedMesh(carGeometry(t, lod), mat, 1);
+  const m = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x, 0, 0);
+  im.setMatrixAt(0, m); im.setColorAt(0, new THREE.Color(TINTS[i % TINTS.length]));
+  im.castShadow = im.receiveShadow = true;
+  scene.add(im);
+});
+const cam = new THREE.PerspectiveCamera(50, W / H, 0.05, 500);
+const VUES = [
+  [[-4.5, 1.6, 5.2], [-1.5, 0.7, 0]],
+  [[2.5, 1.6, 5.2], [-0.8, 0.7, 0]],
+  [[-3, 1.0, 6.5], [-3, 0.8, 0]],
+  [[-4, 3.5, 22], [0, 0.6, 0]],
+  [[-4.4, 0.55, 2.4], [-4.6, 0.35, 0.8]],
+];
+const carX = (i) => (i - (CAR_TYPES.length - 1) / 2) * 6;
+window.vue = (n, i = 1) => { const [p, t] = VUES[n]; const dx = n === 3 ? 0 : carX(i) + 3; cam.position.set(p[0] + dx, p[1], p[2]); cam.lookAt(t[0] + dx, t[1], t[2]); r.render(scene, cam); window.pret = true; };
+window.CAR_TYPES = CAR_TYPES;
+window.vue(+(P.get('vue') ?? 0));
+</script>
+</body></html>
