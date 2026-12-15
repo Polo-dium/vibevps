@@ -1,6 +1,6 @@
 import { makeShopfrontTexture, shopCellUv, vitrinePatch } from './vitrines.js';
 import { buildLanternes } from './lanternes.js';
-import { buildMobilier } from './mobilier.js';
+import { buildMobilier, buildTreeGrates } from './mobilier.js';
 import { buildCharite } from './charite.js';
 import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
@@ -1173,9 +1173,11 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     }
     ctx.extraTreeSpots = [...(ctx.extraTreeSpots ?? []), ...quai];
     ctx.quaiTrees = quai.length;
+    ctx.quaiTreeSpots = quai; // grilles d'arbres (mobilier.js)
   }
   if (full) batirParc(ctx, data, serres, WATER_Y);
   buildGreenery(ctx, data, rand, full);
+  if (full) buildTreeGrates(ctx, data); // grilles de fonte au pied des arbres des trottoirs et des quais
   if (full) {
     batirConfluence(ctx, data, confluence, WATER_Y);
     if (!confluence.has('musee')) buildConfluenceMuseum(ctx, { x: museumX, z: museumZ, scale: 1.08 * K });

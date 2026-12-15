@@ -1759,7 +1759,25 @@ npm start          # serveur de prod (sert client/dist)
     city.js, les deux villes) : fût de fonte tourné (`lampPoleGeometry`) et
     lanterne à quatre pans sous chapeau (`lanternGlassGeometry`), vitres
     grises le jour / ambre la nuit ; cylindre à 6 pans au-delà de 120 m
-    (`polesFar`). Lieux `banc`, `bancquai`.
+    (`polesFar`). Lieux `banc`, `bancquai`, `bancrue`.
+    COLLISIONS ET S'ASSEOIR (15/12/2026, demande de Polo) : bancs = collider
+    à la hauteur de l'assise (0,5 m < `STEP_UP` : on bute, on peut monter
+    debout dessus) avec leur vraie forme tournée (`obb`), corbeilles = boîte
+    de 1 m. `sitOnBenches` (mobilier.js) : UNE interaction posée 4×/s sur le
+    banc le plus proche (< 1,9 m) — « E — S'asseoir » : `ctx.rideFollow`
+    renvoie la place (moitié du banc côté joueur) avec `eye: 1,15` (controls.js
+    lit `p.eye` pour l'œil des trajets), regard face à la rue / à l'eau
+    (`ctx.setLook`), libre ensuite ; E ou un déplacement (`ctx.moveIntent`,
+    clavier, joystick, manette) relève devant le banc. Rien sur le réseau.
+    Banc : lieu `assis` (champ `js` d'un lieu = code joué une fois la caméra
+    posée). GRILLES D'ARBRES : `buildTreeGrates` (après buildGreenery) —
+    grille de fonte carrée à fentes concentriques (canvas) au pied des arbres
+    à moins de 5 m du bord d'une rue ≥ 5,5 ou des platanes des quais
+    (`ctx.quaiTreeSpots`), hors pelouses / sous-bois / stabilisé (carte de
+    greens.js), places habillées et collines ; tournée sur la rue la plus
+    proche ; UN InstancedMesh à plat, 90 m (`ctx.grillesArbres`, ~2 500).
+    Banc photo : `page.clock` fige l'horloge, les matières de près
+    (startMatieres, 2,5 s + fondu) ne s'affichent pas sur ces captures.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°

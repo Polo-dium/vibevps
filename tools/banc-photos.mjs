@@ -98,6 +98,8 @@ const LIEUX = {
   palaisdiag: { x: -363.2, z: -450.6, yaw: -0.65, pitch: 0.22 },
   banc: { x: -26.84, z: -86.25, yaw: 2.78, pitch: -0.25 },
   bancrue: { x: 75.24, z: 141.94, yaw: 2.87, pitch: -0.2 },
+  // assis sur le banc de bancrue (interaction « S'asseoir » de mobilier.js)
+  assis: { x: 75.65, z: 144.95, yaw: 2.87, pitch: 0, js: "const gate = g.ctx.interactables.find((i) => /asseoir/i.test(i.label)); for (const u of g.ctx.updatables) { try { u(0.3); } catch {} } gate?.action();" },
   bancquai: { x: -218.76, z: -490.88, yaw: -1.762, pitch: -0.15 },
   vitrine: { x: -353.8, z: -486.4, yaw: 2.087, pitch: -0.06 },
   vitrine2: { x: -358.3, z: -488.5, yaw: -2.953, pitch: -0.06 },
@@ -196,7 +198,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     if ((L.from && !from) || (L.to && !to)) { console.log(`· ${nom} : POI introuvable (voir ${OUT}/pois.json)`); continue; }
     const x = L.x ?? (from.x + L.dx), z = L.z ?? (from.z + L.dz);
     const yaw = to ? Math.atan2(-(to.x - x), -(to.z - z)) : L.yaw ?? 0;
-    const r = await page.evaluate(async ([x, z, yaw, pitch, pair, frames, hauteur, serie]) => {
+    const r = await page.evaluate(async ([x, z, yaw, pitch, pair, frames, hauteur, serie, js]) => {
       const g = window.__game;
       // --masquer=nom1,nom2 : matériaux des objets de ce nom rendus invisibles (diagnostic)
       for (const nom of window.__masquer ?? []) g.ctx.scene.traverse((o) => { if (o.name === nom && o.material) o.material.visible = false; });
@@ -204,6 +206,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
       g.controls.setRideFollow(hauteur == null ? null : () => ({ x, y, z }));
       g.controls.teleport(x, y, z, yaw);
       g.controls.setLook(yaw, pitch);
+      // lieu.js : code joué une fois posé (ex. s'asseoir sur le banc voisin)
+      if (js) await new Function('g', js)(g);
       // quelques images pour la portée de vue, les tuiles, les avatars
       if (window.bancStep) {
         // Les étapes intermédiaires mettent à jour la scène sans composer l'image.
@@ -266,7 +270,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
         r.info.autoReset = true;
         g.ctx.noBatches = false;
       }
-    }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES, L.hauteur, serie]);
+    }, [x, z, yaw, L.pitch ?? 0, pair, FRAMES, L.hauteur, serie, L.js]);
     if (['serre','aerien','recul'].includes(nom)) {
       const { compterVitrage } = await import('./vitrage-parc.mjs');
       r.current.vitrage = await page.evaluate(compterVitrage);

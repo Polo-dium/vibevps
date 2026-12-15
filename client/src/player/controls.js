@@ -435,7 +435,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         vel.set(0, 0, 0);
         onGround = true;
         airTime = 0;
-        eyeY = pos.y + EYE_HEIGHT;
+        eyeY = pos.y + (p.eye ?? EYE_HEIGHT); // assis sur un banc : œil plus bas
         camera.position.set(pos.x, eyeY, pos.z);
         camera.rotation.order = 'YXZ';
         camera.rotation.set(pitch, yaw, 0);
@@ -992,6 +992,11 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (p !== undefined) pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p));
     },
     isMoving() { return Math.hypot(vel.x, vel.z) > 0.5; },
+    // le joueur pousse une touche / le joystick de déplacement (se lever d'un banc)
+    moveIntent() {
+      return keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') ||
+        keys.has('ArrowUp') || keys.has('ArrowDown') || Math.hypot(touchMove.fwd, touchMove.strafe) > 0.3;
+    },
     speed() { return Math.hypot(vel.x, vel.z); },
     get onGround() { return onGround; },
     get crouched() { return crouched && !vehicle && !flying; },
