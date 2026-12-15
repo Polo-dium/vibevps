@@ -69,8 +69,9 @@ import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
-import { balconSeeds, buildBalcons } from './balcons.js';
+import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
 import { buildFenetres } from './fenetres.js';
+import { buildEnseignes } from './enseignes.js';
 import { buildDevantures } from './devantures.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1332,6 +1333,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) {
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
     buildMobilier(ctx, lampes, { onRoad });
+    if (ctx.shopFronts) ctx.shopFronts = ctx.shopFronts.filter(notOnPartyWall(ctx)); // pas devant un mur mitoyen
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
   }
   if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)
@@ -2733,7 +2735,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
             const nl = Math.hypot(nx, nz) || 1;
             nx /= nl; nz /= nl;
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
-            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind });
+            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind, wall: [x1, z1, x2, z2] });
           }
           // Volumes de la devanture (world/devantures plus bas) : store
           // banne sur ~1 commerce sur 3, enseigne en drapeau sur ~1 sur 5.
@@ -2747,7 +2749,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
             (ctx.shopVolumes ??= []).push({
               x: mx, z: mz, nx, nz, y: wBase, w: Math.hypot(bx - ax, bz - az),
-              shop, awning: hh % 3 === 0, flag: hh % 5 === 0,
+              shop, awning: hh % 3 === 0, flag: hh % 5 === 0, wall: [x1, z1, x2, z2],
             });
           }
         }
@@ -4169,7 +4171,16 @@ function makeTreeBillboardTexture() {
 // du commerce, inclinée vers la rue, lambrequin festonné ; enseigne
 // perpendiculaire à la façade qui s'éclaire la nuit (croix verte des
 // pharmacies, carotte rouge des tabacs). Instancié : 3 draw calls.
+// Devanture posée sur un mur MITOYEN (collé au mur d'un voisin) : vitrine,
+// store, enseigne et pas de porte donneraient dans l'immeuble d'à côté
+function notOnPartyWall(ctx) {
+  const party = partyTest(ctx);
+  // les bouts EXACTS du mur : le test reconnaît le mur lui-même à ses bouts
+  return (s) => !s.wall || !party(...s.wall);
+}
+
 function buildShopVolumes(ctx, spots) {
+  spots = spots.filter(notOnPartyWall(ctx));
   const awn = spots.filter((s) => s.awning), flags = spots.filter((s) => s.flag);
   const night = { value: 0 };
   ctx.updatables.push(() => { night.value = Math.max(0, (ctx.env?.night ?? 0) - 0.15); });
@@ -4216,39 +4227,8 @@ function buildShopVolumes(ctx, spots) {
     ctx.scene.add(mesh);
     lodInstances(mesh, { maxD: 450 }); // seules les devantures proches partent au GPU
   }
-  if (flags.length) {
-    // enseigne : potence de fer + caisson lumineux
-    const arm = new THREE.BoxGeometry(0.05, 0.05, 0.75).translate(0, 0.5, 0.38).toNonIndexed();
-    const box = new THREE.BoxGeometry(0.12, 0.62, 0.62).translate(0, 0.1, 0.62).toNonIndexed();
-    const armMesh = new THREE.InstancedMesh(arm, new THREE.MeshLambertMaterial({ color: 0x23262b }), flags.length);
-    const signMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    signMat.onBeforeCompile = (sh) => {
-      sh.uniforms.signNight = night;
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float signNight;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          #ifdef USE_COLOR // (couleur d'instance : USE_COLOR côté fragment)
-            totalEmissiveRadiance += vColor * signNight * 1.6;
-          #endif`);
-    };
-    signMat.customProgramCacheKey = () => 'enseigne-drapeau';
-    const signMesh = new THREE.InstancedMesh(box, signMat, flags.length);
-    flags.forEach((s, i) => {
-      q.setFromAxisAngle(UP, Math.atan2(s.nx, s.nz));
-      // décalée vers un bord du commerce, au-dessus du store
-      m.compose(v.set(s.x, s.y + 3.35, s.z), q, sc.set(1, 1, 1));
-      armMesh.setMatrixAt(i, m);
-      signMesh.setMatrixAt(i, m);
-      const S = SHOPS[s.shop];
-      col.set(S.cross ? '#1fb85a' : S.carotte ? '#d8332b' : S.awn[0]);
-      signMesh.setColorAt(i, col);
-    });
-    armMesh.name = 'enseignes-potences';
-    signMesh.name = 'enseignes-drapeau';
-    ctx.scene.add(armMesh, signMesh);
-    lodInstances(armMesh, { maxD: 300 });
-    lodInstances(signMesh, { maxD: 650 }); // caissons lumineux : visibles de nuit un peu plus loin
-  }
+  // enseignes en drapeau : potence, croix, carotte, plaques à pictogramme
+  buildEnseignes(ctx, flags, night);
 }
 
 const SHOPS = [

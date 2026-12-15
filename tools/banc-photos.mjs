@@ -112,6 +112,10 @@ const LIEUX = {
   balcons: { x: -176.5, z: 70.5, yaw: 2.044, pitch: 0.32 },
   jardiniere: { x: -176.5, z: 70.5, yaw: 1.55, pitch: 0.5 },
   jardiniere2: { x: -176.5, z: 70.5, yaw: 2.75, pitch: 0.45 },
+  // enseignes en drapeau (enseignes.js), 15/12/2026
+  croix: { x: -226.3, z: 51.6, yaw: 2.184, pitch: 0.3 },
+  carotte: { x: -212, z: 97.7, yaw: 2.205, pitch: 0.3 },
+  plaque: { x: -178.7, z: 35, yaw: 2.185, pitch: 0.3 },
   corniche: { x: -176.5, z: 70.5, yaw: 2.35, pitch: 0.62 },
   arceaux: { x: -178.33, z: 72.97, yaw: 2.044, pitch: -0.3 },
   avaloir: { x: 67.1, z: -47.1, yaw: 0.785, pitch: -0.45 },

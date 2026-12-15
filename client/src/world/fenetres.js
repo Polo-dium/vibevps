@@ -232,7 +232,24 @@ export function buildFenetres(ctx) {
   const season = currentSeason();
   const pal = (PALETTES[season] ?? PALETTES.ete).map((h) => new THREE.Color(h));
   const J = [], JC = [], P = [], PC = [];
-  let murs = 0, mitoyens = 0;
+  let murs = 0, mitoyens = 0, devantures = 0;
+  // devantures (cityReal.js) : pas de descente d'eau devant une vitrine
+  const SG = 16, shops = new Map();
+  for (const f of ctx.shopFronts ?? []) {
+    const k = Math.floor(f.x / SG) * 65536 + Math.floor(f.z / SG);
+    if (!shops.has(k)) shops.set(k, []);
+    shops.get(k).push(f);
+  }
+  const onShop = (x, z) => {
+    const gx = Math.floor(x / SG), gz = Math.floor(z / SG);
+    for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) {
+      for (const f of shops.get(a * 65536 + b) ?? []) {
+        const dx = x - f.x, dz = z - f.z;
+        if (Math.abs(dx * f.nx + dz * f.nz) < 0.8 && Math.abs(-dx * f.nz + dz * f.nx) < f.w / 2 + 0.45) return true;
+      }
+    }
+    return false;
+  };
   const q8 = (v) => Math.floor(Math.fround(Math.fround(Math.fround(v) * 255) + 0.5));
   for (let i = 0; i < L.length; i += 15) {
     const x1 = L[i], z1 = L[i + 1], x2 = L[i + 2], z2 = L[i + 3];
@@ -282,6 +299,7 @@ export function buildFenetres(ctx) {
       const yb = Math.max(wBase, Math.min(g, wBase + 1.5));
       const top = y1 - (y1 - wBase > 6 ? 0.62 : 0.06);
       if (top - yb < 3) continue;
+      if (onShop(x1 + ux * t, z1 + uz * t)) { devantures++; continue; }
       P.push(x1 + ux * t, yb, z1 + uz * t, sx, sz, nx, nz, top - yb);
       // zinc gris, ou peint de la couleur de la façade
       const z = ih(ka, kb, 99, 3) < 0.6;
@@ -290,7 +308,7 @@ export function buildFenetres(ctx) {
     }
   }
 
-  const stats = { murs, mitoyens };
+  const stats = { murs, mitoyens, devantures };
   if (J.length) {
     const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     mat.onBeforeCompile = jarPatch(season);

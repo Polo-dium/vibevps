@@ -1863,6 +1863,28 @@ npm start          # serveur de prod (sert client/dist)
     triangles, +1 à 2 draw calls (le banc varie de ±0,08 M d'un passage à
     l'autre : comparer avec `--query=nofenetres`). Banc : lieux
     `jardiniere`, `jardiniere2` ; `stats.json` relève `fenetres`.
+    Les descentes évitent les devantures (`ctx.shopFronts`, ±w/2 + 45 cm).
+    ENSEIGNES EN DRAPEAU (15/12/2026) : `world/enseignes.js`
+    `buildEnseignes` (appelé par `buildShopVolumes`) — potence de fer
+    (platine, barre, jambe de force, crochets, volute), CROIX VERTE des
+    pharmacies (quadrillage de diodes, pulse la nuit), CAROTTE rouge des
+    tabacs (« TABAC » vertical), plaque ronde à pictogramme pour les autres
+    (baguette et épi, livre, cochon du bouchon, fleur, tasse, ciseaux) :
+    UN atlas canvas de 8 cases (rang dans `SHOPS`), lu dans le bon sens des
+    deux côtés, allumé la nuit (couleur au carré : la lueur garde sa teinte).
+    Posée vers un bout de la devanture. La CASE DE L'ATLAS est dans la couleur
+    d'instance (`instanceColor.r × 8`, `vColor` remis à 1 dans le shader) :
+    `lodInstances` ne déplace QUE les matrices et `instanceColor` quand il
+    trie — un attribut d'instance à part reste dans l'ancien ordre (les
+    enseignes se mélangeaient). Portées : plaques 250 m, croix et carottes
+    500 m, potences 120 m ; coût dans le bruit du banc. MURS MITOYENS :
+    stores, enseignes et pas de porte ne se posent plus sur un mur collé à un
+    voisin (`notOnPartyWall`, `partyTest` de balcons.js sur les bouts EXACTS
+    du mur, `wall` porté par `shopVolumes` / `shopFronts` — avec des bouts
+    recalculés le test reconnaissait le mur lui-même : 89 % écartés) ; 77
+    écartés. Lieux `croix`, `carotte`, `plaque` (choisis hors bâtiment : un
+    point de banc DANS une emprise voit à travers les murs, et les balcons de
+    l'immeuble y flottent en l'air).
     PAS DE PORTE DES COMMERCES (15/12/2026) : `world/devantures.js`
     `buildDevantures` (cityReal.js, juste après buildMobilier, même
     `onRoad` ; `?nodevant` coupe) — chaque devanture relevée par
