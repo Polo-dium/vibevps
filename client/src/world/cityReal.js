@@ -5,7 +5,7 @@ import { buildCharite } from './charite.js';
 import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
 import { buildCalendarEvents } from './calendar.js';
-import { facadeShaderPatch } from '../render/facade.js';
+import { facadeShaderPatch, facadeShaderPatchCity } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
 import { banlieuePatch, banlieueTerrain } from './banlieue.js';
 import { buildBanlieue3D } from './banlieue3d.js';
@@ -69,6 +69,7 @@ import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
+import { balconSeeds, buildBalcons } from './balcons.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -1118,6 +1119,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // marquises de gare cartographiées comme des immeubles (rail.js)
   if (full) ctx.railCanopies = markRailCanopies(data);
   buildOsmBuildings(ctx, data, rand, full);
+  if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
+  else ctx.balcons = null;
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
@@ -2335,9 +2338,9 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
   });
   // Chaque fenêtre décline la cellule répétée : persiennes, voilages,
   // balcons filants… (render/facade.js ; repris par enhance.js au palier Élevé)
-  wallMat.userData.shaderPatch = facadeShaderPatch;
+  wallMat.userData.shaderPatch = facadeShaderPatchCity;
   wallMat.userData.shaderPatchKey = 'facade';
-  wallMat.onBeforeCompile = facadeShaderPatch;
+  wallMat.onBeforeCompile = facadeShaderPatchCity;
   wallMat.customProgramCacheKey = () => 'facade';
   // ENDUIT DE PRÈS (render/matieres.js, 14/12/2026) : grain et coulures d'un
   // enduit à la chaux photographié, projeté sur le plan de chaque mur ; ni
@@ -2573,6 +2576,18 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     const y0 = full ? yLow - 2 : 0;
     const y1 = yBase + h;
 
+    // Balcons filants EN VOLUME (world/balcons.js) : sens du contour pour la
+    // normale extérieure, graine de la teinte comme render/facade.js
+    let balSide = 0, balF = 0, balF2 = 0;
+    if (full && !modern && !b.parc) {
+      let a2 = 0;
+      for (let k = 0; k < pts.length; k++) {
+        const [xa, za] = pts[k], [xb, zb] = pts[(k + 1) % pts.length];
+        a2 += xa * zb - xb * za;
+      }
+      balSide = a2 > 0 ? 1 : -1;
+      [balF, balF2] = balconSeeds(wallColor);
+    }
     // Murs (contour + cours)
     for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
       const ring = rings[ri];
@@ -2628,6 +2643,14 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
       );
       tile.wuv.push(u0, vBot, u, vBot, u, vTop, u0, vBot, u, vTop, u0, vTop);
       for (let k = 0; k < 6; k++) tile.wc.push(wallColor.r, wallColor.g, wallColor.b);
+      if (balSide && !blind && ring === pts && balF > 0.35 && len > 0.8) {
+        const fh = (y1 - wBase) / vTop;
+        const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
+        for (const fl of [2, 5]) {
+          if (fl >= vTop - 0.5 || (fl === 5 && !(balF2 > 0.4))) continue;
+          (ctx.balcons ??= []).push(x1, z1, x2, z2, wBase + (fl + 0.1) * fh, nx, nz, wallColor.r, wallColor.g, wallColor.b);
+        }
+      }
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de
       // balles se recalent dessus (main.js `snapToWall`)

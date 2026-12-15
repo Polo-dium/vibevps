@@ -129,7 +129,14 @@ if (vMapUv.x < -0.05) {
   // --- Balconnet : supprimé sur une partie des fenêtres (on recopie le mur
   // pris à côté, hors garde-corps), ou balcon FILANT sur tout l'étage
   bool railZ = f.y > 0.105 && f.y < 0.24;
-  bool filant = upper && hb > 0.35 && (wc.y == 2.0 || (wc.y == 5.0 && hb2 > 0.4));
+  // hachage ENTIER de la teinte (exact en flottants) : world/balcons.js le
+  // refait à l'identique pour poser les balcons en volume (15/12/2026)
+  float hbF = mod(c8.r * 7.0 + c8.g * 13.0 + c8.b * 29.0, 100.0) * 0.01;
+  float hbF2 = mod(c8.r * 11.0 + c8.g * 5.0 + c8.b * 17.0 + 37.0, 100.0) * 0.01;
+  bool filant = upper && hbF > 0.35 && (wc.y == 2.0 || (wc.y == 5.0 && hbF2 > 0.4));
+  // près de l'œil, le balcon filant est EN VOLUME (balcons.js) : la peinture
+  // s'efface (fondu entre facadeBalNear et × 1,25) ; 0 = toujours peint
+  float bal3 = facadeBalNear > 0.0 ? smoothstep(facadeBalNear, facadeBalNear * 1.25, length(vViewPosition)) : 1.0;
   bool rdc = wc.y == 0.0; // rez-de-chaussée
   bool skirt = wc.y < 0.0; // jupe enterrée (visible si le sol descend)
   if (skirt) {
@@ -198,23 +205,23 @@ if (vMapUv.x < -0.05) {
       }
     }
   }
-  if (railZ && !filant && !door && !skirt && (hw2 < 0.4 || rdc)) {
+  if (railZ && !door && !skirt && ((!filant && (hw2 < 0.4 || rdc)) || (filant && bal3 < 1.0))) {
     vec4 wall = texture2D(map, vec2(wc.x + 0.1, vMapUv.y));
     diffuseColor.rgb = diffuse * vColor.rgb * wall.rgb;
   }
-  if (filant) {
+  if (filant && bal3 > 0.0) {
     if (f.y > 0.113 && f.y < 0.233) {
       // fer forgé : lisses haute/basse + barreaux tous les ~4 cm de texture
       float bar = step(0.75, fract(f.x * 25.0));
       float lisse = step(f.y, 0.123) + step(0.222, f.y);
       float iron = clamp(bar + lisse, 0.0, 1.0);
       iron = mix(iron, 0.35 + lisse * 0.5, clamp(facadeBarW * 1.5 - 0.3, 0.0, 1.0)); // au loin : grisé moyen, pas de moiré
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.075, 0.08), iron * 0.92);
-      facadeFlat = 1.0;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.075, 0.08), iron * 0.92 * bal3);
+      if (bal3 > 0.5) facadeFlat = 1.0;
     } else if (f.y > 0.085 && f.y <= 0.113) {
-      diffuseColor.rgb = diffuse * vColor.rgb * vec3(0.95, 0.93, 0.88) * (0.8 + 0.2 * smoothstep(0.085, 0.113, f.y)); // dalle
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vColor.rgb * vec3(0.95, 0.93, 0.88) * (0.8 + 0.2 * smoothstep(0.085, 0.113, f.y)), bal3); // dalle
     } else if (f.y > 0.03 && f.y <= 0.085) {
-      diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.085, 0.03, f.y) * 0.6 + 0.4 * step(f.y, 0.03)); // ombre portée
+      diffuseColor.rgb *= mix(1.0, mix(0.55, 1.0, smoothstep(0.085, 0.03, f.y) * 0.6 + 0.4 * step(f.y, 0.03)), bal3); // ombre portée
     }
   }
 
@@ -330,10 +337,21 @@ export function setWindowClock(phase, t) {
   winState.y = t % 3600;
 }
 
+// Distance sous laquelle les balcons filants sont en volume (world/balcons.js)
+// pour les murs de la ville ; l'arène garde la peinture (0)
+export const facadeBal = { value: 0 };
+const noBal = { value: 0 };
+
+export function facadeShaderPatchCity(shader) {
+  facadeShaderPatch(shader);
+  shader.uniforms.facadeBalNear = facadeBal;
+}
+
 export function facadeShaderPatch(shader) {
   shader.uniforms.facadeWin = { value: winState };
+  shader.uniforms.facadeBalNear = noBal;
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform vec2 facadeWin;')
+    .replace('#include <common>', '#include <common>\nuniform vec2 facadeWin;\nuniform float facadeBalNear;')
     .replace('#include <color_fragment>', '#include <color_fragment>\n' + GLSL)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, facadeFlat));')
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.85, facadeFlat), 0.1, facadeGlass);')

@@ -1799,6 +1799,29 @@ npm start          # serveur de prod (sert client/dist)
     Lumière du sol (`hemiGround` du jour 0x766d60) moins orangée : les
     dessous de corniches et de balcons sortaient en ocre vif.
     Lieux `arceaux`, `avaloir`, `tampon`.
+    BALCONS FILANTS EN VOLUME (15/12/2026, « effet waouh » vu de la rue) :
+    `world/balcons.js` `buildBalcons` (cityReal.js, juste après
+    buildOsmBuildings ; `?nobalcons` coupe) — les balcons des 2e et 5e étages
+    n'étaient que peints. Dalle de pierre en saillie de 64 cm (dessous
+    assombri), garde-corps de fer forgé AJOURÉ dessiné dans le shader
+    (barreaux tous les 12 cm, lisses, frise d'anneaux ; `discard`, matériau
+    d'ombre `customDepthMaterial` au même motif), main courante, retours.
+    Au-delà de ~35 m les barreaux ne s'amincissent plus : bandeau plein
+    teinté du mur (`balFar`), pas de moiré. MÊME TIRAGE que la peinture : le
+    shader des façades tire `filant` d'un hachage ENTIER de la teinte (hbF /
+    hbF2, exacts en flottants) que `balconSeeds` refait en JS ; il efface sa
+    peinture sous `facadeBal.value` = 130 m (fondu jusqu'à × 1,25) —
+    uniforme posé par `facadeShaderPatchCity` (murs de la ville seulement,
+    l'arène garde `facadeShaderPatch`, peinture toujours). Murs : contour
+    extérieur seulement (pas les cours), ni modernes ni parcs, mitoyens
+    écartés (un autre mur parallèle à < 40 cm sur la moitié de la longueur,
+    `ctx.wallFlat`). ~148 000 tronçons de ≤ 12 m stockés à plat (7 Float32 +
+    teinte en octets, ~5 Mo), rangés par cases de 64 m et recopiés autour du
+    joueur (169 m, 9 000 au plus, tous les 6 m) — PAS lodInstances, qui
+    parcourrait toute la ville. Vidé en avion (> 70 m du sol) et dans
+    l'arène. `ctx.balconsStats`. Mesuré (Moyen, lieu `balcons`) : +1 draw
+    call, +0,09 M triangles. Le premier stockage (matrices complètes) faisait
+    planter le banc Élevé en mémoire.
     Banc photo : `page.clock` fige l'horloge, les matières de près
     (startMatieres, 2,5 s + fondu) ne s'affichent pas sur ces captures.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
