@@ -58,6 +58,8 @@ const QUERY = `
   way["natural"~"^(wood|scrub|grassland)$"](${BBOX});
   relation["natural"~"^(wood|scrub|grassland)$"](${BBOX});
   way["highway"~"^(footway|path|cycleway)$"](${BBOX});
+  way["area:highway"~"^(pedestrian|footway)$"](${BBOX});
+  relation["highway"~"^(pedestrian|footway)$"](${BBOX});
 );
 out body;
 >;
@@ -434,6 +436,19 @@ const rails = [];
 const platforms = [];
 const tramStops = [];
 const busStops = [];
+// ESPACES PIÉTONS (15/12/2026) : zones piétonnes en surface — way fermée
+// highway=pedestrian|footway + area=yes, area:highway=pedestrian|footway,
+// relations multipolygones highway=pedestrian. Avant, une zone piétonne
+// fermée partait en RUE : un ruban de pavés tout autour, le milieu en terre
+// nue (rue Saint-Jean derrière le Palais de Justice, parvis…).
+// plazas = [{ p }] (anneau extérieur, sans doublon final).
+const plazas = [];
+const pushPlaza = (pts) => {
+  if (pts.length < 3) return;
+  let poly = simplifyPoly(pts, 0.6);
+  if (poly.length < 3 || Math.abs(polyArea(poly)) < 6) return; // ~24 m² réels
+  plazas.push({ p: poly.map(([x, z]) => [r1(x), r1(z)]).flat() });
+};
 for (const el of data.elements) {
   if (el.type !== 'node' || !el.tags) continue;
   if (el.tags.railway === 'tram_stop' || el.tags.highway === 'bus_stop') {
@@ -444,6 +459,14 @@ for (const el of data.elements) {
 }
 const FOOT_RE = /^(footway|path|cycleway|steps|pedestrian)$/;
 const FOOT_ONLY_RE = /^(footway|path|cycleway|steps)$/; // pas des rues du jeu
+// Zone piétonne SURFACIQUE (et non une rue) : voir `plazas`
+function isPlazaWay(el) {
+  const t = el.tags;
+  if (!t || !el.nodes || el.nodes[0] !== el.nodes[el.nodes.length - 1]) return false;
+  if (isUnderground(t) || (t.bridge && t.bridge !== 'no') || (t.tunnel && t.tunnel !== 'no') || t.building) return false;
+  if (/^(pedestrian|footway)$/.test(t['area:highway'] ?? '')) return true;
+  return /^(pedestrian|footway)$/.test(t.highway ?? '') && t.area === 'yes';
+}
 let bound = 200;
 
 // Recolle bout à bout des ways membres d'une relation en anneaux fermés
@@ -562,6 +585,10 @@ for (const el of data.elements) {
     if (el.tags.name) st.n = el.tags.name;
     if (el.tags.incline === 'up' || el.tags.incline === 'down') st.inc = el.tags.incline;
     steps.push(st);
+  } else if (isPlazaWay(el)) {
+    const ring = pts.slice();
+    if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring.pop();
+    pushPlaza(ring);
   } else if (el.tags?.highway) {
     const isBridge = el.tags.bridge && el.tags.bridge !== 'no';
     const isTunnel = (el.tags.tunnel && el.tags.tunnel !== 'no') || el.tags.covered === 'yes';
@@ -715,6 +742,15 @@ const paths = [];
     paths.push({ w, p: simplifyPoly(pts, 0.8).flat() });
   }
   for (const g of greens) delete g._poly;
+  // zones piétonnes en multipolygone (anneaux extérieurs)
+  for (const el of data.elements) {
+    if (el.type !== 'relation' || !el.members || !/^(pedestrian|footway)$/.test(el.tags?.highway ?? '')) continue;
+    if (isUnderground(el.tags) || el.tags.building) continue;
+    const outer = el.members.filter((m) => m.type === 'way' && (m.role === 'outer' || m.role === '') && wayById.has(m.ref))
+      .map((m) => wayById.get(m.ref).nodes);
+    for (const ring of assembleRings(outer)) pushPlaza(clipPolyToBox(ringToPts(ring), CLIP));
+  }
+  console.log(`  ${plazas.length} zone(s) piétonne(s).`);
   console.log(`  ${greens.length} espace(s) vert(s), ${paths.length} allée(s) de parc.`);
 }
 
@@ -755,6 +791,7 @@ const out = {
   busStops,
   greens,
   paths,
+  plazas,
   rails,
   platforms,
 };

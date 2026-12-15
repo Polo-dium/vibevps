@@ -3348,6 +3348,38 @@ export function buildOsmRoads(ctx, data, full = false) {
       for (let i = before; i < pos.length; i += 3) roadUv.push(0.5, (pos[i] + pos[i + 2]) / 9);
     }
   }
+  // ZONES PIÉTONNES (15/12/2026, `data.plazas`, fetch-osm.mjs) : pavées
+  // d'un bord à l'autre, dans le même maillage que les ruelles (UV en
+  // coordonnées monde : aucun raccord avec les rubans qui les traversent).
+  // Triangulées puis redécoupées sous 5 m pour épouser le relief.
+  if (full && data.plazas?.length) {
+    let nPl = 0;
+    const tri = (ax, az, bx, bz, cx, cz, depth) => {
+      const ab = Math.hypot(bx - ax, bz - az), bc = Math.hypot(cx - bx, cz - bz), ca = Math.hypot(ax - cx, az - cz);
+      const m = Math.max(ab, bc, ca);
+      if (m > 5 && depth < 9) {
+        if (m === ab) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; tri(ax, az, mx, mz, cx, cz, depth + 1); tri(mx, mz, bx, bz, cx, cz, depth + 1); }
+        else if (m === bc) { const mx = (bx + cx) / 2, mz = (bz + cz) / 2; tri(ax, az, bx, bz, mx, mz, depth + 1); tri(ax, az, mx, mz, cx, cz, depth + 1); }
+        else { const mx = (cx + ax) / 2, mz = (cz + az) / 2; tri(ax, az, bx, bz, mx, mz, depth + 1); tri(mx, mz, bx, bz, cx, cz, depth + 1); }
+        return;
+      }
+      const gx = (ax + bx + cx) / 3, gz = (az + bz + cz) / 3;
+      if (inPlace(gx, gz) || ctx.theatre?.covers(gx, gz) || ctx.onBridge?.(gx, gz) || ctx.waterMask?.isWater(gx, gz)) return;
+      // face vers le ciel (sens anti-horaire vu d'en haut)
+      if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) [bx, bz, cx, cz] = [cx, cz, bx, bz];
+      cobble.push(ax, yAt(ax, az) - 0.016, az, bx, yAt(bx, bz) - 0.016, bz, cx, yAt(cx, cz) - 0.016, cz);
+    };
+    for (const pl of data.plazas) {
+      const ring = [];
+      for (let i = 0; i + 1 < pl.p.length; i += 2) ring.push(new THREE.Vector2(pl.p[i], pl.p[i + 1]));
+      if (ring.length < 3) continue;
+      let faces;
+      try { faces = THREE.ShapeUtils.triangulateShape(ring, []); } catch { continue; }
+      for (const [a, b, c] of faces) tri(ring[a].x, ring[a].y, ring[b].x, ring[b].y, ring[c].x, ring[c].y, 0);
+      nPl++;
+    }
+    ctx.plazaCount = nPl;
+  }
   if (pos.length === 0) return;
   const addMesh = (arr, mat, uvs = null) => {
     const geo = new THREE.BufferGeometry();

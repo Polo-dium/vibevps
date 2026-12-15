@@ -2,7 +2,7 @@
 // lu par le client, le serveur et tools/rescale-osm.mjs). Toutes les
 // grandeurs du fichier sont linéaires en SCALE (plan) et H_SCALE (hauteurs) :
 // plan × k = scale / ancien : bâtiments (p, holes), rues (p), ponts (p),
-// marches (p, w), espaces verts (p), allées (p, w), fleuves (minX, maxX, w, baseCx, half, center), polygones
+// marches (p, w), espaces verts (p), allées (p, w), zones piétonnes (p), fleuves (minX, maxX, w, baseCx, half, center), polygones
 // d'eau, collines (cx, cz, rx, rz), relief (res, half), bound, confluenceZ,
 // poi ; hauteurs × kh : bâtiments (h), collines (ry, cap), relief (seul le
 // diviseur `scale` change). road.w et bridge.w restent des CLASSES de voie.
@@ -25,6 +25,8 @@ export function rescaleOsm(d, scale = 1, hScale = 1) {
   // espaces verts et allées des parcs (11/12/2026)
   for (const g of d.greens ?? []) g.p = flat(g.p);
   for (const a of d.paths ?? []) { a.p = flat(a.p); if (a.w != null) a.w = r1(a.w * k); }
+  // zones piétonnes (15/12/2026)
+  for (const z of d.plazas ?? []) z.p = flat(z.p);
   // voies ferrées et quais de gare (11/12/2026)
   for (const r of d.rails ?? []) r.p = flat(r.p);
   for (const q of d.platforms ?? []) q.p = flat(q.p);
