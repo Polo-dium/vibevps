@@ -102,6 +102,12 @@ const LIEUX = {
   assis: { x: 75.65, z: 144.95, yaw: 2.87, pitch: 0, js: "const gate = g.ctx.interactables.find((i) => /asseoir/i.test(i.label)); for (const u of g.ctx.updatables) { try { u(0.3); } catch {} } gate?.action();" },
   bancquai: { x: -218.76, z: -490.88, yaw: -1.762, pitch: -0.15 },
   // plaques de fonte (regards.js) et arceaux à vélos (mobilier.js), 15/12/2026
+  // pas de porte des commerces (devantures.js), 15/12/2026
+  ardoise: { x: -117.75, z: -128.94, yaw: 0.098, pitch: -0.22 },
+  fleuriste: { x: 112.35, z: -350.01, yaw: -1.077, pitch: -0.22 },
+  presse: { x: 144.06, z: -66.56, yaw: 1.993, pitch: -0.22 },
+  livres: { x: 91.73, z: -343.83, yaw: 0.537, pitch: -0.22 },
+  boulange: { x: -578.14, z: -178.58, yaw: -2.728, pitch: -0.22 },
   // balcons filants en volume (balcons.js), 15/12/2026
   balcons: { x: -176.5, z: 70.5, yaw: 2.044, pitch: 0.32 },
   arceaux: { x: -178.33, z: 72.97, yaw: 2.044, pitch: -0.3 },

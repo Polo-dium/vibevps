@@ -70,6 +70,7 @@ import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons } from './balcons.js';
+import { buildDevantures } from './devantures.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -1325,7 +1326,11 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   }
   const lampes = lampSpotsOsm(ctx, data, full, zConf);
   buildLamps(ctx, lampes, { furniture: !full });
-  if (full) buildMobilier(ctx, lampes, { onRoad: makeRoadTest(data.roads ?? [], 0.4) });
+  if (full) {
+    const onRoad = makeRoadTest(data.roads ?? [], 0.4);
+    buildMobilier(ctx, lampes, { onRoad });
+    if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
+  }
   if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)
   if (full && ctx.waterMask) installerReflets(ctx, lampes, WATER_Y, riverWaterMaterial().userData.reflets);
   // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
@@ -2704,6 +2709,15 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
             (ctx.terraceSpots ??= []).push({ x: mx, z: mz, nx, nz });
           }
           shopUv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+          // pas de porte (world/devantures.js) : chaque commerce, sa normale
+          if (full) {
+            const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+            let nx = -(bz - az), nz = bx - ax;
+            const nl = Math.hypot(nx, nz) || 1;
+            nx /= nl; nz /= nl;
+            if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
+            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind });
+          }
           // Volumes de la devanture (world/devantures plus bas) : store
           // banne sur ~1 commerce sur 3, enseigne en drapeau sur ~1 sur 5.
           // Choix par hash : aucun rand() consommé

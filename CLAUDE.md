@@ -1822,6 +1822,24 @@ npm start          # serveur de prod (sert client/dist)
     l'arène. `ctx.balconsStats`. Mesuré (Moyen, lieu `balcons`) : +1 draw
     call, +0,09 M triangles. Le premier stockage (matrices complètes) faisait
     planter le banc Élevé en mémoire.
+    PAS DE PORTE DES COMMERCES (15/12/2026) : `world/devantures.js`
+    `buildDevantures` (cityReal.js, juste après buildMobilier, même
+    `onRoad` ; `?nodevant` coupe) — chaque devanture relevée par
+    buildOsmBuildings (`ctx.shopFronts` : milieu, normale vers la rue,
+    largeur, `kind` de SHOPS) sort ses objets sur le trottoir : ardoise sur
+    chevalet (menu du bouchon / café, pains de la boulangerie — craie peinte
+    dans un canvas, 2 textures), gradin de seaux du fleuriste, présentoir à
+    journaux du tabac-presse, table de livres d'occasion, bacs d'arbustes
+    taillés devant les autres (une devanture sur trois). Rien sur une
+    chaussée, dans l'eau ni sur un obstacle déjà posé (bancs, terrasses…),
+    passage de 1,2 m gardé devant ; collider `obb` chacun. Couleurs de
+    sommets, 7 InstancedMesh, `lodInstances` 80 m, `ctx.devantures`
+    (compteurs + listes) ; ~4 400 objets. Choix par hachage de l'index :
+    aucun rand(). Lieux `ardoise`, `fleuriste`, `presse`, `livres`,
+    `boulange`. BANC ÉLEVÉ : dans cette machine (8 Go, rendu logiciel), le
+    palier Élevé plante parfois aux lieux denses de la Presqu'île (`tampon`,
+    `ardoise`, `fleuriste`), y compris sur un commit plus ancien qui passait
+    le matin — passer par `balcons` ou relancer le serveur avant.
     Banc photo : `page.clock` fige l'horloge, les matières de près
     (startMatieres, 2,5 s + fondu) ne s'affichent pas sur ces captures.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
