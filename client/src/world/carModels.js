@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { detail } from '../render/detail.js';
 
 // ATELIER DES VOITURES : modèles procéduraux (zéro fichier), communs au
@@ -123,7 +124,9 @@ function lowerShape(S) {
 // NEZ ET POUPE EN PLAN : quart de super-ellipse — la face n'est plus un mur
 // plat à coins ronds mais un arc continu (le nez recule de ~5 cm à mi-
 // largeur, ~20 cm au coin). bx : rentrée au bout, AZ : profondeur.
-const NOSE = { AZ: 0.38, bx: 0.8, n: 2.2 }, TAIL = { AZ: 0.3, bx: 0.68, n: 2.6 };
+// (15/12/2026 : nez moins arrondi — à 0,8 la face ne gardait que 20 % de la
+// largeur, la voiture avait l'air d'un savon)
+const NOSE = { AZ: 0.34, bx: 0.56, n: 2.6 }, TAIL = { AZ: 0.28, bx: 0.5, n: 2.8 };
 const planIn = (E, HW, d) => {
   if (d >= E.AZ) return 0;
   const t = 1 - d / E.AZ;
@@ -377,7 +380,7 @@ function greenhouseShell(S, C) {
   const n = LOD === 2 ? 1 : LITE ? 2 : 5;
   for (let k = 1; k < n; k++) { zs.add(z0 + (rz0 - z0) * k / n); zs.add(rz0 + (rz1 - rz0) * k / n); zs.add(rz1 + (gz - rz1) * k / n); }
   if (!LITE) for (const z of crest.corners) if (z > z0 && z < gz) zs.add(z);
-  if (LOD !== 2) { zs.add(bz - 0.045); zs.add(bz + 0.045); zs.add(cPillar); }
+  if (LOD !== 2) { zs.add(bz - 0.045); zs.add(bz + 0.045); zs.add(cPillar); zs.add(cPillar - 0.035); zs.add(z0 + 0.13); }
   const list = [...zs].sort((a, b) => a - b).filter((z, i, a) => i === 0 || z - a[i - 1] > 0.004);
   // demi-section pleine finesse (habillage intérieur de l'utilitaire)
   const fullHalf = (z) => {
@@ -388,21 +391,34 @@ function greenhouseShell(S, C) {
   const rings = list.map((z) => {
     const yb = base(z), yt = Math.max(yb, crest(z) + roofBow(z)), h = yt - yb;
     const gb = C.hw(z) - 0.11, gt = gb - 0.11 * Math.min(1, h / 0.5);
-    const half = LITE
+    // ENCADREMENT DES VITRES (15/12/2026) : joint noir au pied de la vitre
+    // (lèche-vitre) et cadre noir sous la gouttière — sans eux la vitre
+    // collait à la tôle comme une décalcomanie. Points : pied, haut du
+    // joint, vitre, haut de la vitre, cadre, gouttière, axe du pavillon.
+    const seal = Math.min(0.035, h * 0.12), frame = Math.min(0.022, h * 0.08);
+    const half = LOD === 2
       ? [[gb, yb], [gt, yt - 0.02], [gt - 0.06, yt], [0, yt + 0.02]]
-      : [[gb, yb], [gb - 0.04, yb + 0.5 * h], [gt + 0.012, yt - 0.045], [gt - 0.07, yt - 0.002], [0, yt + 0.025 * Math.min(1, h / 0.3)]];
+      : LITE
+        ? [[gb, yb], [gb - 0.004, yb + seal], [gt + 0.004, yt - 0.02 - frame], [gt, yt - 0.02], [gt - 0.06, yt], [0, yt + 0.02]]
+        : [[gb, yb], [gb - 0.004, yb + seal], [gb - 0.04, yb + 0.5 * h], [gt + 0.016, yt - 0.045 - frame], [gt + 0.012, yt - 0.045], [gt - 0.07, yt - 0.002], [0, yt + 0.025 * Math.min(1, h / 0.3)]];
     const ring = [];
     for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
     for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
     return ring;
   });
-  const nH = LITE ? 4 : 5, nR = 2 * nH - 1;
+  const nH = LOD === 2 ? 4 : LITE ? 6 : 7, nR = 2 * nH - 1;
   return { geo: gridMesh(rings, (i, j) => {
     const zm = (list[i] + list[i + 1]) / 2, k = j < nH - 1 ? j : nR - 2 - j;
     const last = nH - 2; // segment du dessus
     if (k === last) return zm > rz0 && zm < rz1 ? [0xffffff, FX.PAINT] : [GLASS, FX.GLASS];
     if (k === last - 1) return [0xffffff, FX.PAINT]; // arête : montants, gouttières
+    const vitre = LOD !== 2 && !(S.van && zm > S.van) && zm <= cPillar;
+    // joint du pied et cadre du haut (vitres latérales seulement)
+    if (vitre && (k === 0 || k === last - 2)) return [GRILLE, FX.TRIM];
     if (LOD !== 2 && Math.abs(zm - bz) < 0.045) return [GRILLE, FX.TRIM]; // montant B laqué noir
+    // coin de rétroviseur (triangle noir au pied du montant A) et joint
+    // vertical devant le montant C
+    if (vitre && (zm < z0 + 0.13 || zm > cPillar - 0.035)) return [GRILLE, FX.TRIM];
     if (zm > cPillar) return [0xffffff, FX.PAINT]; // montant C
     if (S.van && zm > S.van) return [0xffffff, FX.PAINT]; // utilitaire : panneaux pleins
     return [GLASS, FX.GLASS];
@@ -533,13 +549,14 @@ function bodyParts(S) {
       const z = S.wsBase + 0.2, x = s * (C.hw(z) + 0.11), y = C.yt(z) + 0.075;
       if (LOD === 2) parts.push(boxYaw(0.15, 0.09, 0.1, x, y, z, s * 0.18, 0xffffff, FX.PAINT));
       else {
-        const sh = new THREE.SphereGeometry(1, LITE ? 7 : 12, LITE ? 4 : 7);
-        sh.scale(0.13, 0.064, 0.056);
-        sh.translate(0, 0, -0.012); // bombée vers l'avant
+        // coque en pavé arrondi (une sphère aplatie faisait une boule sur
+        // une tige), un peu plus large vers l'extérieur
+        const sh = new RoundedBoxGeometry(0.22, 0.12, 0.085, LITE ? 1 : 2, 0.035);
+        sh.translate(s * 0.012, 0, -0.008);
         sh.rotateY(s * 0.18); sh.translate(x, y, z);
         parts.push(finish(sh, 0xffffff, FX.PAINT));
-        const gl = new THREE.PlaneGeometry(0.2, 0.105);
-        gl.translate(0, 0, 0.05);
+        const gl = new THREE.PlaneGeometry(0.19, 0.095);
+        gl.translate(s * 0.012, 0, 0.036);
         gl.rotateY(s * 0.18); gl.translate(x, y, z);
         parts.push(finish(gl, 0x30363d, FX.GLASS));
       }

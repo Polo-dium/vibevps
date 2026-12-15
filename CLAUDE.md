@@ -560,6 +560,16 @@ npm start          # serveur de prod (sert client/dist)
     `?lod`) + `node tools/banc-voitures.mjs --lod=0|1|2 --vues=0..4
     --voitures=i,j` (0/1 trois-quarts avant / arrière, 2 profil, 3 rangée,
     4 roue).
+    V8 (15/12/2026, « carrosseries plus proches des voitures de la rue ») :
+    ENCADREMENT DES VITRES dans le bocal (`greenhouseShell`, finesses 0 et 1)
+    — joint noir au pied des vitres latérales, cadre noir sous la gouttière,
+    coin noir au pied du montant A (`z0 + 0,13`) et joint devant le montant C ;
+    la vitre ne colle plus à la tôle comme une décalcomanie. NEZ ET POUPE
+    moins arrondis en plan (`NOSE` bx 0,56 / AZ 0,34, `TAIL` bx 0,5 / AZ 0,28 :
+    à 0,8 la face ne gardait que 20 % de la largeur, effet savonnette).
+    Rétroviseurs en pavé arrondi (`RoundedBoxGeometry` des addons de three,
+    0,22 × 0,12 × 0,085). PAS de modèle de marque (Porsche & co.) : formes
+    génériques inventées seulement.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
