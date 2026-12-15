@@ -1925,6 +1925,21 @@ npm start          # serveur de prod (sert client/dist)
     le matin — passer par `balcons` ou relancer le serveur avant.
     Banc photo : `page.clock` fige l'horloge, les matières de près
     (startMatieres, 2,5 s + fondu) ne s'affichent pas sur ces captures.
+    SIGNALISATION ET BORNES (15/12/2026) : `world/signalisation.js`
+    `buildSignalisation` (cityReal.js, juste après buildDevantures, même
+    `onRoad`) — SENS INTERDIT des deux côtés à la sortie de chaque rue à
+    sens unique (`road.o`) qui débouche sur un carrefour (nœud à 3 branches
+    et plus), face au carrefour ; panneau bleu SENS UNIQUE à droite à
+    l'entrée ; pas sur les autoroutes ni les arcs de giratoire (corde
+    < 85 % de la longueur). POTEAUX D'INCENDIE rouges (~170 m) et BOÎTES AUX
+    LETTRES jaunes sur pied, sans logo (~420 m) au bord du trottoir des rues
+    ≥ 5,5, à l'abscisse curviligne, côté tiré par hachage entier. Panneaux :
+    UN atlas canvas (faces + blanc teinté par couleur de sommet pour mât et
+    dos) ; colliders pour tout (mât de 12 cm). 4 InstancedMesh,
+    `lodInstances` 90 à 160 m, `ctx.signalisation` (compteurs + listes) :
+    ~1 190 sens interdits, 730 sens uniques, 960 poteaux, 600 boîtes.
+    `inBelle` exporté par mobilier.js. Lieux `interdit`, `sensunique`,
+    `incendie`, `boite`.
   - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
     graphique : « la page ne répond pas ») : la ville se bâtissait en UN
     bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce

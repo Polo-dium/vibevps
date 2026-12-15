@@ -138,7 +138,7 @@ function parkedBikeGeometry() {
 }
 
 // Place Bellecour (rectangle tourné) : sol de la place, ni grilles ni arceaux
-function inBelle(ctx, x, z) {
+export function inBelle(ctx, x, z) {
   const B = ctx.bellecourRect, R = ctx.belleRot;
   if (!B || !R) return false;
   const bcx = R.cx ?? (B.minX + B.maxX) / 2, bcz = R.cz ?? (B.minZ + B.maxZ) / 2;

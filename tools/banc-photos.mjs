@@ -114,6 +114,10 @@ const LIEUX = {
   jardiniere2: { x: -176.5, z: 70.5, yaw: 2.75, pitch: 0.45 },
   // portes cochères en volume (portes.js), 15/12/2026
   cochere: { x: 6, z: -79.9, yaw: 0.093, pitch: 0.12 },
+  interdit: { x: -239.2, z: 32.1, yaw: 1.16, pitch: 0.1 },
+  sensunique: { x: 173.9, z: 421.7, yaw: 1.05, pitch: 0.1 },
+  incendie: { x: 419.6, z: -28.2, yaw: 1.32, pitch: -0.28 },
+  boite: { x: -412.6, z: -60.2, yaw: 0.96, pitch: -0.05 },
   // enseignes en drapeau (enseignes.js), 15/12/2026
   croix: { x: -226.3, z: 51.6, yaw: 2.184, pitch: 0.3 },
   carotte: { x: -212, z: 97.7, yaw: 2.205, pitch: 0.3 },
