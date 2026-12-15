@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { balconSeeds, nearInstancer, partyTest } from './balcons.js';
 import { currentSeason } from './seasons.js';
+import { buildPortes, isDoorCell } from './portes.js';
 
 // LA FAÇADE VUE DU TROTTOIR (15/12/2026, « effet waouh » au ras du sol) :
 //  - JARDINIÈRES aux appuis de fenêtre : bac (terre cuite, bois peint, zinc,
@@ -231,7 +232,7 @@ export function buildFenetres(ctx) {
   const party = partyTest(ctx);
   const season = currentSeason();
   const pal = (PALETTES[season] ?? PALETTES.ete).map((h) => new THREE.Color(h));
-  const J = [], JC = [], P = [], PC = [];
+  const J = [], JC = [], P = [], PC = [], PD = [], PDC = [];
   let murs = 0, mitoyens = 0, devantures = 0;
   // devantures (cityReal.js) : pas de descente d'eau devant une vitrine
   const SG = 16, shops = new Map();
@@ -277,6 +278,15 @@ export function buildFenetres(ctx) {
     } else {
       const u1 = projU0 + len / FLOOR_M;
       for (let k = Math.ceil(projU0); k + 1 <= u1; k++) cells.push([(k + 0.5 - projU0) * FLOOR_M, FLOOR_M, k]);
+    }
+    // --- portes cochères en volume (même tirage que render/facade.js),
+    // jamais derrière une devanture (son quad couvre le rez-de-chaussée)
+    for (const [t, cw, k] of cells) {
+      if (!isDoorCell(k, [r8, g8, b8], balF2)) continue;
+      const cx = x1 + ux * t, cz = z1 + uz * t;
+      if (onShop(cx, cz)) continue;
+      PD.push(cx - sx * cw / 2, wBase, cz - sz * cw / 2, sx * cw, sz * cw, nx, nz, fh);
+      PDC.push(col.r * 255, col.g * 255, col.b * 255);
     }
     for (let fl = 1; fl < vTop; fl++) {
       if (balF > 0.35 && (fl === 2 || (fl === 5 && balF2 > 0.4))) continue; // balcon filant
@@ -327,5 +337,7 @@ export function buildFenetres(ctx) {
     });
     stats.descentes = { instances: r.N, vus: r.vus };
   }
+  const portes = buildPortes(ctx, PD, PDC);
+  if (portes) stats.portes = { instances: portes.N, vus: portes.vus };
   ctx.fenetresStats = stats;
 }

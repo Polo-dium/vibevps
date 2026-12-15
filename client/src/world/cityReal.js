@@ -72,6 +72,7 @@ import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
 import { buildFenetres } from './fenetres.js';
 import { buildEnseignes } from './enseignes.js';
+import { buildVitrinesNuit } from './portes.js';
 import { buildDevantures } from './devantures.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1334,6 +1335,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
     buildMobilier(ctx, lampes, { onRoad });
     if (ctx.shopFronts) ctx.shopFronts = ctx.shopFronts.filter(notOnPartyWall(ctx)); // pas devant un mur mitoyen
+    buildVitrinesNuit(ctx, ctx.shopFronts); // la nuit, la lumière des vitrines sur le trottoir
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
   }
   if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)

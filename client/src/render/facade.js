@@ -146,7 +146,13 @@ if (vMapUv.x < -0.05) {
   }
   // Porte cochère : une travée de rez-de-chaussée sur quatre environ, plus
   // la 2e travée de certains murs (au moins une entrée par immeuble ou presque)
-  bool door = rdc && (hw < 0.22 || (wc.x == 1.0 && hb2 > 0.4));
+  // hachage ENTIER (exact en flottants) : world/fenetres.js le refait pour
+  // poser l'encadrement, le seuil et les chasse-roues en volume (15/12/2026)
+  // (jamais deux portes côte à côte : la travée précédente ne doit pas en être une)
+  float dm = mod(wc.x, 97.0), dp = mod(wc.x - 1.0, 97.0), dsd = c8.r * 7.0 + c8.g * 3.0 + c8.b * 11.0;
+  float hd = mod(dm * dm * 7.0 + dm * 53.0 + dsd, 100.0) * 0.01;
+  float hdp = mod(dp * dp * 7.0 + dp * 53.0 + dsd, 100.0) * 0.01;
+  bool door = rdc && hdp >= 0.22 && (hd < 0.22 || (wc.x == 1.0 && hbF2 > 0.4));
   if (rdc) {
     // soubassement : pierre à bossages (joints horizontaux creusés)
     vec3 plain = diffuse * vColor.rgb * textureGrad(map, vec2(0.04, vMapUv.y), facadeDx, facadeDy).rgb;

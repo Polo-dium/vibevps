@@ -1885,6 +1885,26 @@ npm start          # serveur de prod (sert client/dist)
     écartés. Lieux `croix`, `carotte`, `plaque` (choisis hors bâtiment : un
     point de banc DANS une emprise voit à travers les murs, et les balcons de
     l'immeuble y flottent en l'air).
+    PORTES COCHÈRES EN VOLUME (15/12/2026) : `world/portes.js`
+    `buildPortes` (appelé par buildFenetres, mêmes murs `ctx.murDecor`, hors
+    devantures et mitoyens) — la porte reste peinte par render/facade.js
+    (vantaux en retrait, imposte en éventail) ; autour, la pierre sort du
+    mur : jambages, impostes, archivolte, clé de voûte (repère de la travée,
+    déformés comme la peinture), seuil de granit et deux CHASSE-ROUES
+    (bornes coniques) modelés en MÈTRES (`aPorte.x` 1 / 2 : on défait
+    l'étirement de la travée dans le vertex shader, normales pré-étirées après
+    `beginnormal_vertex`, même correction dans le `customDepthMaterial`).
+    Tirage des portes : hachage ENTIER dans facade.js (`hd`, travée `wc.x`
+    mod 97 + teinte sur 8 bits) refait par `isDoorCell` — l'ancien `hw` en
+    `sin()` n'était pas reproductible ; jamais deux portes voisines sur un
+    même mur (`hdp` : la travée précédente). ~79 000 portes stockées, 90 m /
+    1 200 au plus, ~230 triangles chacune ; rue Saint-Jean ~230 affichées.
+    LUMIÈRE DES VITRINES LA NUIT : `buildVitrinesNuit` (portes.js, cityReal.js
+    juste après le filtre des mitoyens) — quad additif au sol devant chaque
+    devanture (dégradé de la vitrine vers la rue, teinte selon le commerce),
+    `lodInstances` 160 m, invisible de jour et dans l'arène. Mesuré (Moyen) :
+    +0,04 à +0,07 M triangles, draw calls inchangés. Lieu `cochere` (le lieu
+    `porte` est celui du parc de la Tête d'Or).
     PAS DE PORTE DES COMMERCES (15/12/2026) : `world/devantures.js`
     `buildDevantures` (cityReal.js, juste après buildMobilier, même
     `onRoad` ; `?nodevant` coupe) — chaque devanture relevée par
