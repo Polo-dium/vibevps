@@ -230,7 +230,9 @@ function shellOf(S) {
     [-H, S.nose + 0.09], [-H + S.frontRake + 0.07, S.hood + 0.07], [S.cowl, S.belt + 0.07],
     [S.deckZ, S.deck + 0.07], [H - 0.1, S.tail + 0.1], [H, S.tail - 0.01],
   ], [0.09, 0.2, 0.16, 0.08], LITE ? 3 : 6);
-  const wheels = [S.wf, S.wr].map((wc) => ({ wc, ra: S.r + 0.08, cy: S.r * 0.95 }));
+  // (15/12/2026 : roues plus grandes et au ras des ailes, passage plus serré —
+// des roues petites et rentrées sous des arches larges faisaient « jouet »)
+  const wheels = [S.wf, S.wr].map((wc) => ({ wc, ra: S.r + 0.065, cy: S.r * 0.96 }));
   const yb0 = S.gc - 0.03;
   const cabin0 = S.cowl - 0.05, cabin1 = S.open ? S.cowl + 1.75 : S.rearGlassBase[0] + 0.02;
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -333,8 +335,8 @@ function lowerShell(S, C, seams, topSeams = []) {
     const d = C.H - Math.abs(zm);
     if (zm < 0 && d < 0.24) {
       // avant : calandre au centre, phares qui tournent dans le coin
-      if (k === kLight) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.17 ? [0xf2f0e6, FX.HEAD] : [0xffffff, FX.PAINT];
-      if (k === kLens) return d < 0.032 ? [GRILLE, FX.TRIM] : d < 0.15 ? [0x50565e, FX.CHROME] : [0xffffff, FX.PAINT];
+      if (k === kLight) return d < 0.032 ? [0xffffff, FX.PAINT] : d < 0.17 ? [0xf2f0e6, FX.HEAD] : [0xffffff, FX.PAINT];
+      if (k === kLens) return d < 0.032 ? [0xffffff, FX.PAINT] : d < 0.15 ? [0x50565e, FX.CHROME] : [0xffffff, FX.PAINT];
       if (LOD !== 2 && k === 0 && d < 0.14) return [GRILLE, FX.TRIM]; // lèvre de bouclier
       if (!LITE && (k === 1 || k === 2) && d < 0.02) return [GRILLE, FX.TRIM]; // prise d'air basse
     }
@@ -354,7 +356,9 @@ function lowerShell(S, C, seams, topSeams = []) {
   const under = rings.map((r) => [r[0], r[nR - 1]]);
   parts.push(gridMesh(under.map((u) => [u[1], u[0]]), () => [GRILLE, FX.TRIM]));
   // faces avant et arrière
-  parts.push(capMesh(rings[0], -1, GRILLE, FX.TRIM)); // avant : fond de calandre
+  // avant : face peinte (bouclier) ; calandre, phares et prise d'air y sont
+  // posés à part (bodyParts) — en noir, toute la face faisait un masque
+  parts.push(capMesh(rings[0], -1, 0xffffff, FX.PAINT));
   parts.push(capMesh(rings[rings.length - 1], 1, 0xffffff, FX.PAINT));
   // passages de roue : caisson sombre derrière la roue (entre les deux roues)
   if (LOD !== 2) {
@@ -432,21 +436,21 @@ function greenhouseShell(S, C) {
 const SPECS = {
   // citadine à hayon (la petite voiture de tous les jours)
   citadine: {
-    L: 3.95, W: 1.74, r: 0.31, wf: -1.28, wr: 1.22, gc: 0.2, frontRake: 0.28,
+    L: 3.95, W: 1.74, r: 0.33, wf: -1.28, wr: 1.22, gc: 0.2, frontRake: 0.28,
     nose: 0.66, hood: 0.86, cowl: -1.0, belt: 0.95, deckZ: 1.8, deck: 1.0, tail: 1.0,
     roof: [0.0, 1.45, 1.53], wsBase: -1.0, rearGlassBase: [1.9, 1.02], hatch: true,
     maxSpeed: 34, accel: 17, grip: 9.5, driftGrip: 1.7, turn: 2.25,
   },
   // berline tricorps
   berline: {
-    L: 4.55, W: 1.82, r: 0.33, wf: -1.45, wr: 1.38, gc: 0.2, frontRake: 0.34,
+    L: 4.55, W: 1.82, r: 0.35, wf: -1.45, wr: 1.38, gc: 0.2, frontRake: 0.34,
     nose: 0.68, hood: 0.88, cowl: -0.98, belt: 0.98, deckZ: 1.66, deck: 1.04, tail: 1.02,
     roof: [0.08, 1.08, 1.52], wsBase: -0.98, rearGlassBase: [1.64, 1.02],
     maxSpeed: 38, accel: 18, grip: 8.5, driftGrip: 1.45, turn: 2.1,
   },
   // coupé sportif : long capot, pavillon bas, becquet
   coupe: {
-    L: 4.4, W: 1.88, r: 0.34, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
+    L: 4.4, W: 1.88, r: 0.36, wf: -1.42, wr: 1.33, gc: 0.16, frontRake: 0.42,
     nose: 0.56, hood: 0.78, cowl: -0.62, belt: 0.88, deckZ: 1.76, deck: 0.96, tail: 0.94,
     roof: [0.36, 1.02, 1.38], wsBase: -0.62, rearGlassBase: [1.74, 0.96], spoiler: true, crown: 0.055,
     maxSpeed: 46, accel: 23, grip: 9, driftGrip: 1.25, turn: 2.2,
@@ -454,7 +458,7 @@ const SPECS = {
   // SUV compact (le plus vendu en France) : garde au sol haute, bas de caisse
   // et passages de roue en plastique noir (`clad`), barres de toit, hayon
   suv: {
-    L: 4.45, W: 1.85, r: 0.36, wf: -1.4, wr: 1.32, gc: 0.26, frontRake: 0.3,
+    L: 4.45, W: 1.85, r: 0.38, wf: -1.4, wr: 1.32, gc: 0.26, frontRake: 0.3,
     nose: 0.84, hood: 1.04, cowl: -0.86, belt: 1.12, deckZ: 1.98, deck: 1.15, tail: 1.14,
     roof: [0.06, 1.5, 1.66], wsBase: -0.86, rearGlassBase: [2.02, 1.16], hatch: true,
     clad: true, rails: true, crown: 0.04,
@@ -464,7 +468,7 @@ const SPECS = {
   // (`van` : panneaux pleins derrière), porte latérale coulissante, arrière
   // presque vertical à deux battants
   utilitaire: {
-    L: 4.35, W: 1.84, r: 0.32, wf: -1.42, wr: 1.42, gc: 0.2, frontRake: 0.36,
+    L: 4.35, W: 1.84, r: 0.34, wf: -1.42, wr: 1.42, gc: 0.2, frontRake: 0.36,
     nose: 0.74, hood: 1.0, cowl: -1.04, belt: 1.08, deckZ: 2.06, deck: 1.1, tail: 1.08,
     roof: [-0.22, 2.02, 1.88], wsBase: -1.04, rearGlassBase: [2.15, 1.12], hatch: true,
     van: 0.5, doors: [-0.99, 0.48, 1.42], crown: 0.02,
@@ -472,7 +476,7 @@ const SPECS = {
   },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
-    L: 4.15, W: 1.8, r: 0.32, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
+    L: 4.15, W: 1.8, r: 0.34, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
     nose: 0.62, hood: 0.84, cowl: -0.72, belt: 0.92, deckZ: 1.74, deck: 0.96, tail: 0.96,
     open: true,
     maxSpeed: 40, accel: 19, grip: 9, driftGrip: 1.4, turn: 2.2,
@@ -622,6 +626,25 @@ function bodyParts(S) {
     g.rotateX(-Math.PI / 2);
     g.translate(0, 0.012, 0);
     parts.push(finish(g, 0x09090a, FX.TRIM));
+  }
+  // FACE AVANT (15/12/2026) : calandre au centre entre les phares, cadre
+  // chromé fin, phares qui prolongent ceux des coins, prise d'air basse
+  // sous la plaque — la face était un aplat noir sur toute la largeur
+  {
+    const z0 = -H + 0.0015, yt = C.yt(z0), yb = C.yb0(z0);
+    const ys = yt - 0.38 * (yt - yb), fw = HW * (1 - NOSE.bx); // demi-largeur de la face plate
+    const gy0 = ys + 0.01, gy1 = yt - 0.045, gw = fw * 0.62;
+    if (LOD !== 2) parts.push(slab(2 * gw + 0.03, gy1 - gy0 + 0.03, 0.02, 0, (gy0 + gy1) / 2, -H - 0.003, Math.PI, RIM, FX.CHROME));
+    parts.push(slab(2 * gw, gy1 - gy0, 0.02, 0, (gy0 + gy1) / 2, -H - 0.005, Math.PI, GRILLE, FX.TRIM));
+    for (const sx of [-1, 1]) {
+      const x0 = gw + 0.04, x1 = fw + 0.02;
+      if (x1 - x0 > 0.05) {
+        parts.push(slab(x1 - x0, gy1 - gy0 - 0.02, 0.02, sx * (x0 + x1) / 2, (gy0 + gy1) / 2 + 0.01, -H - 0.004, Math.PI, 0x50565e, FX.CHROME));
+        parts.push(slab(x1 - x0, 0.035, 0.02, sx * (x0 + x1) / 2, gy1 - 0.025, -H - 0.006, Math.PI, 0xf2f0e6, FX.HEAD));
+      }
+    }
+    const iy = lipY + 0.1;
+    parts.push(slab(2 * fw * 0.86, 0.15, 0.02, 0, iy, -H - 0.004, Math.PI, GRILLE, FX.TRIM));
   }
   for (const z of [-H - 0.012, H + 0.012]) {
     const y = z < 0 ? lipY + 0.08 : lipY + 0.16;
@@ -856,7 +879,7 @@ function wheelParts(r) {
 }
 export function wheelSlots(type) {
   const S = carSpec(type);
-  const x = S.W / 2 - 0.16;
+  const x = S.W / 2 - 0.135;
   return [[-x, S.r, S.wf], [x, S.r, S.wf], [-x, S.r, S.wr], [x, S.r, S.wr]];
 }
 

@@ -570,6 +570,16 @@ npm start          # serveur de prod (sert client/dist)
     Rétroviseurs en pavé arrondi (`RoundedBoxGeometry` des addons de three,
     0,22 × 0,12 × 0,085). PAS de modèle de marque (Porsche & co.) : formes
     génériques inventées seulement.
+    V9 (15/12/2026) : FACE AVANT PEINTE — le fond de la face (`capMesh` du
+    1er anneau) était noir sur toute la largeur depuis que le nez est moins
+    arrondi (un masque) ; il est peint, et `bodyParts` y pose une calandre
+    centrale à cadre chromé, des phares qui prolongent ceux des coins (verre
+    + trait de LED) et une prise d'air basse derrière la plaque ; les coins
+    des bandes d'optiques à moins de 3 cm du bout sont peints. PROPORTIONS :
+    roues plus grandes (+2 cm de rayon par modèle), voie élargie (`wheelSlots`
+    W/2 − 0,135, au ras des ailes), passages plus serrés (`ra` = r + 0,065) —
+    des petites roues rentrées sous de grandes arches faisaient « jouet ».
+    Banc : vue 5 = face avant.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
