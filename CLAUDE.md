@@ -1837,6 +1837,32 @@ npm start          # serveur de prod (sert client/dist)
     regard levé) : balcons + corniches + cordons = +0,29 M triangles, +1 à
     +2 draw calls. Au palier Élevé la corniche simple de roofs.js reste
     dessous, noyée dans la moulure. Lieu `corniche`.
+    JARDINIÈRES ET DESCENTES D'EAU (15/12/2026) : `world/fenetres.js`
+    `buildFenetres` (cityReal.js, juste après buildBalcons ; `?nofenetres`
+    coupe) — murs relevés dans `ctx.murDecor` (15 valeurs : bouts, pied,
+    haut, vTop, normale, sol aux deux bouts, u0 des contours détaillés ou −1,
+    teinte). Jardinières à l'appui (v = 0,28) des fenêtres d'étage, mêmes
+    travées que la peinture (n = round(len / 3), ou cellules entières des
+    contours détaillés), jamais aux étages des balcons filants
+    (`balconSeeds`) : ~30 % des immeubles « fleuris » (hachage entier de la
+    teinte) → 36 % de leurs fenêtres, ailleurs 2,5 %. Bac (terre cuite, bois
+    peint, plastique blanc, zinc) + nappe de feuillage qui déborde et
+    RETOMBE en traînes sur le devant (vu d'en bas, c'est ce qu'on voit),
+    fleurs = points d'une grille 3D dans le shader, moyennés au loin ;
+    palette et densité selon `currentSeason()` (hiver : cyclamens, bruyères,
+    1 bac sur 5 sans fleurs). Graine d'instance SANS sinus (`jarH` sur la
+    position arrondie) : `fract(sin(grand nombre))` donnait la même graine à
+    toutes les jardinières en rendu logiciel. Descente d'eau au début de
+    ~60 % des murs (+ au bout des façades de plus de 16 m) : cuvette sous la
+    corniche, zinc (ou teinte de la façade) à colliers tous les 2 m, dauphin
+    de fonte coudé au pied ; pièces ancrées en mètres en haut / en bas
+    (`aPipe.x`), le tube s'étire (8e valeur de `nearInstancer` = échelle
+    verticale, `stride: 8`). ~210 000 jardinières et 71 000 descentes
+    stockées, 65 m / 2 500 et 90 m / 1 500 au plus. Mesuré (Moyen, rue
+    Saint-Jean, lieu `vitrine`) : 358 jardinières + 260 descentes ≈ 45 k
+    triangles, +1 à 2 draw calls (le banc varie de ±0,08 M d'un passage à
+    l'autre : comparer avec `--query=nofenetres`). Banc : lieux
+    `jardiniere`, `jardiniere2` ; `stats.json` relève `fenetres`.
     PAS DE PORTE DES COMMERCES (15/12/2026) : `world/devantures.js`
     `buildDevantures` (cityReal.js, juste après buildMobilier, même
     `onRoad` ; `?nodevant` coupe) — chaque devanture relevée par

@@ -115,11 +115,12 @@ else diffuseColor.rgb *= mix(vec3(1.05, 1.04, 1.0), vec3(0.62, 0.64, 0.7), vBalU
 // voisines sont relues et les tronçons à portée recopiés en tête du tampon
 // affiché (CAP au plus, les plus proches d'abord). lodInstances parcourrait
 // toute la ville à chaque pas.
-function nearInstancer(ctx, D, C, geo, mat, { R, CAP, name, depthMat = null, shadow = true }) {
-  const N = D.length / 7, CELL = 64;
+// stride 8 : la 8e valeur est l'échelle verticale (descentes d'eau, fenetres.js)
+export function nearInstancer(ctx, D, C, geo, mat, { R, CAP, name, depthMat = null, shadow = true, stride: S = 7 }) {
+  const N = D.length / S, CELL = 64;
   const cells = new Map();
   for (let i = 0; i < N; i++) {
-    const mx = D[i * 7] + D[i * 7 + 3] / 2, mz = D[i * 7 + 2] + D[i * 7 + 4] / 2;
+    const mx = D[i * S] + D[i * S + 3] / 2, mz = D[i * S + 2] + D[i * S + 4] / 2;
     const k = Math.floor(mx / CELL) * 65536 + Math.floor(mz / CELL);
     let l = cells.get(k);
     if (!l) cells.set(k, (l = []));
@@ -144,7 +145,7 @@ function nearInstancer(ctx, D, C, geo, mat, { R, CAP, name, depthMat = null, sha
     const c0z = Math.floor((p.z - R) / CELL), c1z = Math.floor((p.z + R) / CELL);
     for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
       for (const i of cells.get(cx * 65536 + cz) ?? []) {
-        const mx = D[i * 7] + D[i * 7 + 3] / 2, mz = D[i * 7 + 2] + D[i * 7 + 4] / 2;
+        const mx = D[i * S] + D[i * S + 3] / 2, mz = D[i * S + 2] + D[i * S + 4] / 2;
         const d2 = (mx - p.x) ** 2 + (mz - p.z) ** 2;
         if (d2 < R * R) near.push(d2, i);
       }
@@ -154,10 +155,10 @@ function nearInstancer(ctx, D, C, geo, mat, { R, CAP, name, depthMat = null, sha
     if (idx.length > CAP) idx = idx.sort((a, b) => near[a] - near[b]).slice(0, CAP);
     const dst = im.instanceMatrix.array, cdst = im.instanceColor.array;
     idx.forEach((k, j) => {
-      const i = near[k + 1], o = i * 7, t = j * 16;
+      const i = near[k + 1], o = i * S, t = j * 16;
       // colonnes : (dx, 0, dz) le long du mur, (0, 1, 0), (nx, 0, nz) vers la rue
       dst[t] = D[o + 3]; dst[t + 1] = 0; dst[t + 2] = D[o + 4]; dst[t + 3] = 0;
-      dst[t + 4] = 0; dst[t + 5] = 1; dst[t + 6] = 0; dst[t + 7] = 0;
+      dst[t + 4] = 0; dst[t + 5] = S > 7 ? D[o + 7] : 1; dst[t + 6] = 0; dst[t + 7] = 0;
       dst[t + 8] = D[o + 5]; dst[t + 9] = 0; dst[t + 10] = D[o + 6]; dst[t + 11] = 0;
       dst[t + 12] = D[o]; dst[t + 13] = D[o + 1]; dst[t + 14] = D[o + 2]; dst[t + 15] = 1;
       cdst[j * 3] = C[i * 3] / 255; cdst[j * 3 + 1] = C[i * 3 + 1] / 255; cdst[j * 3 + 2] = C[i * 3 + 2] / 255;
@@ -182,7 +183,8 @@ function nearInstancer(ctx, D, C, geo, mat, { R, CAP, name, depthMat = null, sha
 // MURS MITOYENS : un mur dont un AUTRE mur passe à moins de 40 cm,
 // parallèle, est collé au voisin — ses balcons et sa corniche seraient dans
 // l'immeuble d'à côté. Index des murs à plat (ctx.wallFlat) en cases de 8 m.
-function partyTest(ctx) {
+export function partyTest(ctx) {
+  if (ctx.__partyTest) return ctx.__partyTest;
   const WF = ctx.wallFlat ?? [], G = 8, wg = new Map();
   const wk = (x, z) => Math.floor(x / G) * 65536 + Math.floor(z / G);
   for (let i = 0; i < WF.length; i += 6) {
@@ -193,7 +195,7 @@ function partyTest(ctx) {
     l.push(i);
   }
   const memo = new Map();
-  return (x1, z1, x2, z2) => {
+  const test = (x1, z1, x2, z2) => {
     const key = `${x1.toFixed(2)},${z1.toFixed(2)},${x2.toFixed(2)},${z2.toFixed(2)}`;
     if (memo.has(key)) return memo.get(key);
     const len = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / len, uz = (z2 - z1) / len;
@@ -218,6 +220,7 @@ function partyTest(ctx) {
     memo.set(key, res);
     return res;
   };
+  return (ctx.__partyTest = test);
 }
 
 // Liste de murs (10 valeurs : x1, z1, x2, z2, y, nx, nz, r, g, b) → tronçons

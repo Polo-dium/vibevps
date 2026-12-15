@@ -70,6 +70,7 @@ import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons } from './balcons.js';
+import { buildFenetres } from './fenetres.js';
 import { buildDevantures } from './devantures.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -1122,6 +1123,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   buildOsmBuildings(ctx, data, rand, full);
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
+  if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
+  ctx.murDecor = null;
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
@@ -2663,6 +2666,12 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
         const C = ctx.corniches ??= [];
         C.push(x1, z1, x2, z2, y1, nx, nz, wallColor.r, wallColor.g, wallColor.b, 0);
         if (vTop >= 3) C.push(x1, z1, x2, z2, wBase + fh, nx, nz, wallColor.r, wallColor.g, wallColor.b, 1);
+      }
+      // jardinières et descentes d'eau (fenetres.js) : 15 valeurs par mur
+      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5) {
+        const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
+        (ctx.murDecor ??= []).push(x1, z1, x2, z2, wBase, y1, vTop, nx, nz, ringH[ri][i], ringH[ri][(i + 1) % ring.length],
+          proj ? u0 : -1, wallColor.r, wallColor.g, wallColor.b);
       }
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de

@@ -110,6 +110,8 @@ const LIEUX = {
   boulange: { x: -578.14, z: -178.58, yaw: -2.728, pitch: -0.22 },
   // balcons filants en volume (balcons.js), 15/12/2026
   balcons: { x: -176.5, z: 70.5, yaw: 2.044, pitch: 0.32 },
+  jardiniere: { x: -176.5, z: 70.5, yaw: 1.55, pitch: 0.5 },
+  jardiniere2: { x: -176.5, z: 70.5, yaw: 2.75, pitch: 0.45 },
   corniche: { x: -176.5, z: 70.5, yaw: 2.35, pitch: 0.62 },
   arceaux: { x: -178.33, z: 72.97, yaw: 2.044, pitch: -0.3 },
   avaloir: { x: 67.1, z: -47.1, yaw: 0.785, pitch: -0.45 },
@@ -290,6 +292,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     }
     // herbe de près (world/grass.js) : touffes posées et durée du replacement
     r.current.herbe = await page.evaluate(() => { const g = window.__game.grass; if (!g) return null; const c = window.__game.camera.position; g.rebuild(c.x, c.z); const froid = g.ms; g.rebuild(c.x + 2.5, c.z); const chaud = g.ms; g.rebuild(c.x, c.z); return { touffes: g.count, froid: +froid.toFixed(2), pas: +chaud.toFixed(2) }; }).catch(() => null);
+    // jardinières et descentes d'eau affichées (world/fenetres.js)
+    r.current.fenetres = await page.evaluate(() => { const s = window.__game.ctx.fenetresStats; return s ? { jardinieres: s.jardinieres?.vus(), descentes: s.descentes?.vus() } : null; }).catch(() => null);
     const file = path.join(OUT, `${nom}-${heure}.jpg`);
     if (mesurer) {
       const { mesurerReflets } = await import('./mesure-reflets.mjs');
