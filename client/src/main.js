@@ -257,7 +257,7 @@ async function boot() {
   const ENV_DAY = {
     top: new THREE.Color(0x5a84bc), mid: new THREE.Color(0xa6c1e0),
     horizon: new THREE.Color(0xdce6ee), fog: new THREE.Color(0xdce6ee),
-    hemiSky: new THREE.Color(0xaac8f0), hemiGround: new THREE.Color(0x7d6a52),
+    hemiSky: new THREE.Color(0xaac8f0), hemiGround: new THREE.Color(0x766d60),
     sun: new THREE.Color(0xffe7bd),
   };
   const ENV_NIGHT = {

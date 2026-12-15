@@ -240,6 +240,56 @@ export function pointedShape(w, h) {
   return s;
 }
 
+// Vitre de fenêtre (UV 0..1 sur la baie) : reflet du ciel gris-bleu en haut,
+// verre sombre en bas, voilage clair sur les bords, trait de lumière en biais
+// — au lieu d'un trou noir. Graine fixe, aucun hasard.
+export function vitreTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#9aa9b4');
+  gr.addColorStop(0.28, '#5f6e79');
+  gr.addColorStop(0.62, '#2d363e');
+  gr.addColorStop(1, '#20262c');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 256);
+  // voilage tiré sur les côtés (on devine l'intérieur)
+  for (const [x0, x1] of [[0, 26], [102, 128]]) {
+    const v = g.createLinearGradient(x0, 0, x1, 0);
+    const fort = 'rgba(214,206,190,0.38)', doux = 'rgba(214,206,190,0.06)';
+    v.addColorStop(0, x0 ? doux : fort);
+    v.addColorStop(1, x0 ? fort : doux);
+    g.fillStyle = v;
+    g.fillRect(x0, 40, x1 - x0, 216);
+  }
+  // trait de lumière en biais
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = 'rgba(120,135,150,0.22)';
+  g.beginPath(); g.moveTo(30, 0); g.lineTo(62, 0); g.lineTo(18, 256); g.lineTo(-14, 256); g.fill();
+  g.fillStyle = 'rgba(120,135,150,0.12)';
+  g.beginPath(); g.moveTo(78, 0); g.lineTo(88, 0); g.lineTo(44, 256); g.lineTo(34, 256); g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// UV d'une géométrie ramenées à 0..1 sur sa boîte (x, y) : une baie de
+// n'importe quelle taille reçoit la vitre entière
+function normUV(g) {
+  g.computeBoundingBox();
+  const b = g.boundingBox, p = g.attributes.position;
+  const w = Math.max(1e-6, b.max.x - b.min.x), h = Math.max(1e-6, b.max.y - b.min.y);
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    uv[i * 2] = (p.getX(i) - b.min.x) / w;
+    uv[i * 2 + 1] = (p.getY(i) - b.min.y) / h;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
 // Plein cintre (arcades de l'Opéra, porte cochère)
 export function roundShape(w, h) {
   const s = new THREE.Shape();
@@ -561,6 +611,8 @@ function makeMaterials(ctx) {
       emissive: 0xffffff, emissiveMap: louverTexture(), emissiveIntensity: 0, side: THREE.DoubleSide,
     }),
     muse: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    // vitres des fenêtres (UV 0..1 par baie, normUV) : reflet du ciel
+    vitre: new THREE.MeshLambertMaterial({ map: vitreTexture(), vertexColors: true }),
     inscription: new THREE.MeshLambertMaterial({ map: inscriptionTexture('PALAIS DE JUSTICE') }),
   };
   // GRAIN DE PIERRE DE PRÈS (render/matieres.js, 14/12/2026) : surface de grès
@@ -1192,7 +1244,8 @@ function inscriptionTexture(text) {
 function palaisFacades(k, uBack, uEnd, W, top) {
   const KK = k.k, KH = k.kh;
   const Ht = top * KH;                         // hauteur réelle du corps
-  const STONE = 0xe9e1cf, RUST = 0xddd3bf, LIGHT = 0xf3ecdc, PANE = 0x1d2228;
+  const STONE = 0xe9e1cf, RUST = 0xddd3bf, LIGHT = 0xf3ecdc;
+  const FRAME = 0xdcd7cd, IRON = 0x24282c;
   // côté : 'back' (normale −u) ou ±1 (normale ±v). (t, n) réels → repère
   const faces = [
     { t0: -W / 2 * KK, t1: W / 2 * KK, back: true },
@@ -1212,6 +1265,40 @@ function palaisFacades(k, uBack, uEnd, W, top) {
       if (F.back) k.add(key, g, { u: (nu - n) / KK, y: y / KH, v: t / KK, ry: -Math.PI / 2, color });
       else k.add(key, g, { u: t / KK, y: y / KH, v: F.s * (nu + n) / KK, ry: F.s > 0 ? 0 : Math.PI, color });
     };
+    // géométrie plane écrite en mètres réels (x le long du mur, y vers le
+    // haut), UV gardées (vitres en normUV)
+    const planeG = (key, g, t, y, n, color = 0xffffff) => {
+      g.scale(1 / KK, 1 / KH, 1);
+      const o = F.back
+        ? { u: (nu - n) / KK, y: y / KH, v: t / KK, ry: -Math.PI / 2 }
+        : { u: t / KK, y: y / KH, v: F.s * (nu + n) / KK, ry: F.s > 0 ? 0 : Math.PI };
+      k.add(key, g, { ...o, color, keepUV: true });
+    };
+    // fenêtre à la française : vitre, dormant, meneau, traverse d'imposte,
+    // petits bois (au lieu d'une plaque noire)
+    const fenetre = (tc, y0, y1, w, n, rangs) => {
+      planeG('vitre', normUV(new THREE.PlaneGeometry(w, y1 - y0).translate(0, (y1 - y0) / 2, 0)), tc, y0, n);
+      const b = 0.07, m = n + 0.05, h0 = tc - w / 2, h1 = tc + w / 2;
+      pb('plain', h0, h1, y0, y0 + b, n, m, FRAME);
+      pb('plain', h0, h1, y1 - b, y1, n, m, FRAME);
+      pb('plain', h0, h0 + b, y0, y1, n, m, FRAME);
+      pb('plain', h1 - b, h1, y0, y1, n, m, FRAME);
+      const ht = y0 + (y1 - y0) * 0.78;
+      pb('plain', tc - 0.035, tc + 0.035, y0, rangs > 1 ? y1 : ht, n, m, FRAME);
+      if (rangs > 1) pb('plain', h0, h1, ht - 0.035, ht + 0.035, n, m, FRAME);
+      for (let r = 1; r < rangs; r++) {
+        const yy = y0 + ((ht - y0) * r) / rangs;
+        pb('plain', h0, h1, yy - 0.015, yy + 0.015, n, n + 0.03, FRAME);
+      }
+    };
+    // éventail de petits bois dans un demi-cercle (impostes cintrées)
+    const eventail = (tc, yc, r, n, nb) => {
+      for (let i = 1; i < nb; i++) {
+        const a = (Math.PI * i) / nb - Math.PI / 2;
+        const g = new THREE.BoxGeometry(0.045, r, 0.04).translate(0, r / 2, 0.02).rotateZ(a);
+        planeG('plain', g, tc, yc, n, FRAME);
+      }
+    };
     // rez-de-chaussée à refends : assises de 55 cm alternées en saillie
     for (let y = 0, i = 0; y < 6.2; y += 0.55, i++) {
       pb('stone', F.t0 - 0.3, F.t1 + (F.back ? 0.3 : 0), Math.max(-3 * KH, y - (i ? 0 : 3)), Math.min(6.2, y + 0.5), 0, i % 2 ? 0.22 : 0.28, RUST);
@@ -1230,11 +1317,30 @@ function palaisFacades(k, uBack, uEnd, W, top) {
       // pilastre entre deux travées (étage noble)
       if (i > 0) pb('stone', F.t0 + i * bay - 0.35, F.t0 + i * bay + 0.35, 6.75, Ht - 3.6, 0, 0.16, LIGHT);
       if (centre) continue;
-      // arcade du rez-de-chaussée : baie sombre, clé
-      plane('plain', roundShape(2.1, 4.3), tc, 0.9, 0.3, PANE);
-      pb('stone', tc - 0.28, tc + 0.28, 4.75, 5.35, 0, 0.36, LIGHT);
+      // arcade du rez-de-chaussée : archivolte en saillie (son intrados
+      // donne la profondeur de la baie), fenêtre cintrée à imposte en
+      // éventail, grille de fer sur le bas, appui, clé
+      const RI = 1.05, RO = 1.38, HS = 4.3 - RI;
+      const arc = new THREE.Shape();
+      arc.moveTo(-RO, 0); arc.lineTo(-RI, 0); arc.lineTo(-RI, HS);
+      arc.absarc(0, HS, RI, Math.PI, 0, true);
+      arc.lineTo(RI, 0); arc.lineTo(RO, 0); arc.lineTo(RO, HS);
+      arc.absarc(0, HS, RO, 0, Math.PI, false);
+      arc.closePath();
+      planeG('stone', new THREE.ExtrudeGeometry(arc, { depth: 0.16, bevelEnabled: false, curveSegments: 10 }), tc, 0.9, 0.28, LIGHT);
+      planeG('vitre', normUV(new THREE.ShapeGeometry(roundShape(2 * RI, 4.3), 10)), tc, 0.9, 0.29);
+      pb('plain', tc - RI, tc + RI, 0.9, 0.97, 0.29, 0.34, FRAME);
+      pb('plain', tc - RI, tc - RI + 0.07, 0.9, 0.9 + HS, 0.29, 0.34, FRAME);
+      pb('plain', tc + RI - 0.07, tc + RI, 0.9, 0.9 + HS, 0.29, 0.34, FRAME);
+      pb('plain', tc - 0.035, tc + 0.035, 0.9, 0.9 + HS, 0.29, 0.34, FRAME);
+      pb('plain', tc - RI, tc + RI, 0.9 + HS - 0.04, 0.9 + HS + 0.04, 0.29, 0.34, FRAME);
+      eventail(tc, 0.9 + HS, RI, 0.29, 4);
+      for (let gx = -RI + 0.13; gx < RI - 0.05; gx += 0.15) pb('plain', tc + gx - 0.013, tc + gx + 0.013, 0.9, 3.35, 0.38, 0.41, IRON);
+      for (const gy of [1.0, 2.2, 3.3]) pb('plain', tc - RI + 0.04, tc + RI - 0.04, gy, gy + 0.05, 0.375, 0.415, IRON);
+      pb('stone', tc - RO - 0.1, tc + RO + 0.1, 0.72, 0.9, 0, 0.44, LIGHT);
+      pb('stone', tc - 0.26, tc + 0.26, 0.9 + HS + RI - 0.2, 0.9 + HS + RO + 0.35, 0, 0.5, LIGHT);
       // étage noble : haute fenêtre, chambranle, appui, corniche sur consoles
-      pb('plain', tc - 0.85, tc + 0.85, 8.1, 12.6, -0.02, 0.05, PANE);
+      fenetre(tc, 8.1, 12.6, 1.7, 0.02, 4);
       pb('stone', tc - 1.1, tc - 0.85, 8.1, 12.6, 0, 0.14, LIGHT);
       pb('stone', tc + 0.85, tc + 1.1, 8.1, 12.6, 0, 0.14, LIGHT);
       pb('stone', tc - 1.1, tc + 1.1, 12.6, 12.85, 0, 0.14, LIGHT);
@@ -1242,13 +1348,13 @@ function palaisFacades(k, uBack, uEnd, W, top) {
       pb('stone', tc - 1.35, tc + 1.35, 13.15, 13.45, 0, 0.42, LIGHT);
       pb('stone', tc - 1.25, tc + 1.25, 12.85, 13.15, 0, 0.26, STONE);
       // second étage : fenêtre plus courte, chambranle et appui
-      pb('plain', tc - 0.75, tc + 0.75, 15.6, 19.0, -0.02, 0.05, PANE);
+      fenetre(tc, 15.6, 19.0, 1.5, 0.02, 3);
       pb('stone', tc - 0.95, tc - 0.75, 15.6, 19.0, 0, 0.12, LIGHT);
       pb('stone', tc + 0.75, tc + 0.95, 15.6, 19.0, 0, 0.12, LIGHT);
       pb('stone', tc - 0.95, tc + 0.95, 19.0, 19.3, 0, 0.16, LIGHT);
       pb('stone', tc - 1.1, tc + 1.1, 15.35, 15.6, 0, 0.26, LIGHT);
       // baie d'attique
-      pb('plain', tc - 0.7, tc + 0.7, Ht - 2.15, Ht - 0.9, -0.02, 0.05, PANE);
+      fenetre(tc, Ht - 2.15, Ht - 0.9, 1.4, 0.02, 1);
       pb('stone', tc - 0.9, tc + 0.9, Ht - 2.3, Ht - 2.15, 0, 0.12, LIGHT);
     }
     if (!F.back) continue;
@@ -1257,7 +1363,12 @@ function palaisFacades(k, uBack, uEnd, W, top) {
     const cw = bay * 1.6;
     pb('stone', -cw, cw, -3, Ht - 2.5, 0, 0.9, STONE);
     // grande porte : vantaux de chêne à panneaux sous une imposte vitrée
-    plane('plain', roundShape(3.6, 7.2), 0, 0, 0.92, 0x15181c);
+    plane('plain', roundShape(3.6, 7.2), 0, 0, 0.92, 0x2b2825);
+    // imposte vitrée en demi-lune, petits bois en éventail
+    const lune = new THREE.Shape();
+    lune.moveTo(-1.55, 0); lune.lineTo(1.55, 0); lune.absarc(0, 0, 1.55, 0, Math.PI, false); lune.closePath();
+    planeG('vitre', normUV(new THREE.ShapeGeometry(lune, 12)), 0, 5.6, 0.95);
+    eventail(0, 5.6, 1.55, 0.95, 6);
     pb('plain', -1.75, 1.75, 0, 5.3, 0.9, 1.0, 0x5a3e28);
     pb('plain', -0.05, 0.05, 0, 5.3, 1.0, 1.04, 0x2a1d12);
     for (const sx of [-1, 1]) for (const yy of [0.6, 2.9]) pb('plain', sx * 0.25, sx * 1.5, yy, yy + 1.9, 1.0, 1.05, 0x4a3220);

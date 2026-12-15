@@ -1776,6 +1776,29 @@ npm start          # serveur de prod (sert client/dist)
     (`ctx.quaiTreeSpots`), hors pelouses / sous-bois / stabilisé (carte de
     greens.js), places habillées et collines ; tournée sur la rue la plus
     proche ; UN InstancedMesh à plat, 90 m (`ctx.grillesArbres`, ~2 500).
+    PLAQUES ET ARCEAUX (15/12/2026) : `world/regards.js` `buildRegards`
+    (appelé à la fin de buildOsmRoads, remplace les disques gris unis) —
+    tampons ronds (chaussée, tous les ~44 m, axe ou milieu d'une voie),
+    AVALOIRS au fil d'eau (tous les ~24 m, un côté puis l'autre, barreaux en
+    travers), regards carrés au milieu des trottoirs ≥ 2,2 m (~37 m) ; UN
+    atlas canvas à graine fixe, 3 InstancedMesh couchés sur la pente locale
+    (`plaque` : surplus de drape du tronçon `segLift` + dérivées de `yAt`),
+    `lodInstances` 85 / 110 m, `ctx.plaquesRue`, positions par `plaqueHash`
+    (aucun rand()). ARCEAUX À VÉLOS (mobilier.js) : 1 lampadaire de rue sur
+    4, trois « U » perpendiculaires à la bordure (`obb` chacun), vélos garés
+    sur ~3 arceaux sur 8 (cadre teinté par couleur d'instance, `obb`) ;
+    `arceaux-velos` 100 m, `velos-gares` 90 m. Ni grilles d'arbres ni
+    arceaux sur la place Bellecour (`inBelle`). Attention : bancs, corbeilles
+    et arceaux évitent les colliders déjà posés, dont certains dépendent du
+    palier — leur liste varie un peu d'un palier à l'autre (banc : relever
+    les positions au palier du banc). PALAIS DE JUSTICE : fenêtres à
+    croisée (matériau `vitre` de monuments.js, `vitreTexture` : reflet du
+    ciel, voilages ; `normUV` ramène les UV d'une baie à 0..1), arcades du
+    rez-de-chaussée en archivolte saillante + fenêtre cintrée à imposte en
+    éventail + grille de fer, imposte en demi-lune sur la grande porte.
+    Lumière du sol (`hemiGround` du jour 0x766d60) moins orangée : les
+    dessous de corniches et de balcons sortaient en ocre vif.
+    Lieux `arceaux`, `avaloir`, `tampon`.
     Banc photo : `page.clock` fige l'horloge, les matières de près
     (startMatieres, 2,5 s + fondu) ne s'affichent pas sur ces captures.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —

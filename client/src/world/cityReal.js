@@ -68,6 +68,7 @@ import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
+import { buildRegards } from './regards.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -3101,6 +3102,14 @@ function wetable(mat, gutter, key) {
   return mat;
 }
 
+// hachage entier d'une position (décor sans rand() : l'ordre du tirage partagé
+// ne bouge pas)
+function plaqueHash(x, z) {
+  let h = (Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
 export function buildOsmRoads(ctx, data, full = false) {
   const pos = [];        // chaussée
   const walk = [];       // trottoirs (rubans élargis clairs, sous la chaussée)
@@ -3108,7 +3117,9 @@ export function buildOsmRoads(ctx, data, full = false) {
   const zebraUv = [];
   const lines = [];      // marquage central pointillé des grands axes
   const walkUv = [];
-  const streetDetails = []; // [x,z,y] : plaques au centre de la chaussée
+  // plaques de fonte posées à plat (world/regards.js) :
+  // [sorte 0 tampon | 1 avaloir | 2 regard, x, y, z, cap, pente x, pente z]
+  const plaques = [];
   // Sur la ville complète, les rubans de route épousent le terrain
   const yAt = full
     ? (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) + 0.06
@@ -3128,6 +3139,18 @@ export function buildOsmRoads(ctx, data, full = false) {
     const ys = [yAt(cx + nx, cz + nz), yAt(cx - nx, cz - nz), yAt((xa1 + xa2) / 2, (za1 + za2) / 2), yAt((xb1 + xb2) / 2, (zb1 + zb2) / 2)];
     const lift = Math.min(0.3, 0.06 * (Math.max(...ys) - Math.min(...ys)));
     return y.map((v) => v + dy + lift);
+  };
+  // Surplus de drape d'un tronçon (le même pour la chaussée, ses bordures et
+  // ses trottoirs : il ne dépend que du gabarit fixe autour du tronçon)
+  const segLift = (x1, z1, x2, z2) => {
+    if (!full) return 0;
+    const len = Math.hypot(x2 - x1, z2 - z1) || 1, px = -(z2 - z1) / len, pz = (x2 - x1) / len;
+    return drape(x1 - px, z1 - pz, x1 + px, z1 + pz, x2 - px, z2 - pz, x2 + px, z2 + pz, 0)[0] - yAt(x1 - px, z1 - pz);
+  };
+  // plaque de fonte à plat, couchée sur la pente locale du sol
+  const plaque = (kind, x, z, yaw, lift, dy) => {
+    const sx = yAt(x + 0.5, z) - yAt(x - 0.5, z), sz = yAt(x, z + 0.5) - yAt(x, z - 0.5);
+    plaques.push([kind, x, yAt(x, z) + lift + dy, z, yaw, sx, sz]);
   };
   // Disque (éventail de 10 triangles) posé au sol, face vers le haut
   const joint = (arr, x, z, r, dy) => {
@@ -3282,7 +3305,7 @@ export function buildOsmRoads(ctx, data, full = false) {
     }
     let uvAcc = 0;
     let dashAcc = 0;
-    let detailAcc = 0;
+    let detailAcc = 0, avAcc = 12, avSide = 1, rgAcc = 20;
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1];
       const x2 = road.p[i + 2], z2 = road.p[i + 3];
@@ -3314,6 +3337,17 @@ export function buildOsmRoads(ctx, data, full = false) {
       // Trottoir un peu plus large et 2 cm plus bas, chaussée par-dessus
       // trottoirs jusqu'aux façades, chaque côté le sien (roadfit.js)
       const wl = Math.hypot(x2 - x1, z2 - z1);
+      rgAcc += wl;
+      // regard carré au milieu d'un trottoir assez large, tous les ~37 m
+      if (full && rgAcc > 37 && wl > 2) {
+        const sd = plaqueHash(x2, z2) & 1 ? 1 : -1, sw = sd > 0 ? swL : swR;
+        if (sw >= 2.2) {
+          rgAcc = 0;
+          const ux = (x2 - x1) / wl, uz = (z2 - z1) / wl, off = sd * (half + 0.25 + Math.min(sw * 0.5, 1.6));
+          const rx = (x1 + x2) / 2 - uz * off, rz = (z1 + z2) / 2 + ux * off;
+          if (!onOtherRoad(rx, rz, roadIdx, -0.8)) plaque(2, rx, rz, Math.atan2(ux, uz), segLift(x1, z1, x2, z2), -0.012);
+        }
+      }
       if (wl > 0.1) {
         strip(walk, x1, z1, x2, z2, -(half + swR), half + swL, -0.02);
         const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (2 * half + swL + swR) / 8.7;
@@ -3328,8 +3362,16 @@ export function buildOsmRoads(ctx, data, full = false) {
         const kA = nodeKey(x1, z1), kB = nodeKey(x2, z2);
         const tA = isCrossing(x1, z1) ? (nodeW.get(kA) ?? 0) / 2 + 1.2 : 0;
         const tB = isCrossing(x2, z2) ? (nodeW.get(kB) ?? 0) / 2 + 1.2 : 0;
+        avAcc += len;
         if (len - tA - tB > 0.8) {
           const ax = x1 + ux * tA, az = z1 + uz * tA, bx = x2 - ux * tB, bz = z2 - uz * tB;
+          // AVALOIR (grille de caniveau) au fil d'eau, tous les ~24 m, un
+          // côté puis l'autre, jamais sur la chaussée d'une autre rue
+          if (full && avAcc > 24 && len - tA - tB > 5) {
+            avAcc = 0; avSide = -avSide;
+            const gx = (ax + bx) / 2 - uz * avSide * (half - 0.23), gz = (az + bz) / 2 + ux * avSide * (half - 0.23);
+            if (!onOtherRoad(gx, gz, roadIdx, 0.2)) plaque(1, gx, gz, Math.atan2(ux, uz), segLift(x1, z1, x2, z2), 0.012);
+          }
           // par morceaux de 2,5 m au plus : seuls ceux qui tombent sur une
           // autre chaussée sautent
           const cl = Math.hypot(bx - ax, bz - az), nc = Math.max(1, Math.ceil(cl / 2.5));
@@ -3377,13 +3419,16 @@ export function buildOsmRoads(ctx, data, full = false) {
         }
         dashAcc = (dashAcc + len) % 8;
       }
-      // Mobilier léger tous les ~48 m : assez dense au niveau de la rue,
-      // plafonné implicitement par l'espacement et rendu en deux draw calls.
+      // Tampon d'égout tous les ~44 m, au milieu d'une voie ou sur l'axe
+      // (hachage de la position : aucun rand() consommé)
       detailAcc += len;
-      if (full && road.w >= 6 && detailAcc > 48 && len > 0.1) {
+      if (full && detailAcc > 44 && len > 0.1) {
         detailAcc = 0;
+        const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
         const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
-        streetDetails.push([mx, mz, yAt(mx, mz) + 0.045]);
+        const o = ((plaqueHash(mx, mz) % 3) - 1) * half * 0.45;
+        const px = mx - uz * o, pz = mz + ux * o;
+        if (!onOtherRoad(px, pz, roadIdx, 0.6)) plaque(0, px, pz, Math.atan2(ux, uz), segLift(x1, z1, x2, z2), 0.008);
       }
     }
   }
@@ -3515,22 +3560,7 @@ export function buildOsmRoads(ctx, data, full = false) {
       color: 0xe9e4c8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     }));
   }
-  if (streetDetails.length) {
-    const manholeGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.035, 12);
-    const manholes = new THREE.InstancedMesh(
-      manholeGeo,
-      new THREE.MeshStandardMaterial({ color: 0x353b3d, metalness: 0.25, roughness: 0.72 }),
-      streetDetails.length
-    );
-    const m = new THREE.Matrix4();
-    streetDetails.forEach(([x, z, y], i) => {
-      m.makeTranslation(x, y, z);
-      manholes.setMatrixAt(i, m);
-    });
-    manholes.instanceMatrix.needsUpdate = true;
-    manholes.userData.noShadow = true;
-    ctx.scene.add(manholes);
-  }
+  if (plaques.length) buildRegards(ctx, plaques);
 }
 
 function buildFarLandmarks(ctx, bound) {

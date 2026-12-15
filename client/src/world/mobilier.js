@@ -81,6 +81,73 @@ function binGeometry() {
   return bake(P);
 }
 
+// Arceaux à vélos (15/12/2026) : trois « U » renversés en tube anthracite,
+// perpendiculaires à la bordure. Repère : x le long du trottoir, z en travers
+// (vers la façade), un arceau tous les 0,9 m.
+const RACK_X = [-0.9, 0, 0.9];
+function rackGeometry() {
+  const P = [];
+  for (const x of RACK_X) {
+    const r = 0.12, h = 0.82, w = 0.32;
+    const path = new THREE.CurvePath();
+    const L = (a, b) => path.add(new THREE.LineCurve3(a, b));
+    const V = (y, z) => new THREE.Vector3(x, y, z);
+    L(V(0, -w), V(h - r, -w));
+    path.add(new THREE.QuadraticBezierCurve3(V(h - r, -w), V(h, -w), V(h, -w + r)));
+    L(V(h, -w + r), V(h, w - r));
+    path.add(new THREE.QuadraticBezierCurve3(V(h, w - r), V(h, w), V(h - r, w)));
+    L(V(h - r, w), V(0, w));
+    P.push([new THREE.TubeGeometry(path, 20, 0.024, 6, false), 0x434a4a]);
+  }
+  return bake(P);
+}
+
+// Vélo garé contre un arceau : roues, cadre, selle, guidon, garde-boue.
+// Repère : longueur le long de z, roues dans le plan x = 0.
+function parkedBikeGeometry() {
+  const P = [];
+  const tube = (a, b, rad, hex) => {
+    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+    const g = new THREE.CylinderGeometry(rad, rad, va.distanceTo(vb), 6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize()));
+    g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    P.push([g, hex]);
+  };
+  for (const z of [-0.52, 0.52]) {
+    const w = new THREE.TorusGeometry(0.33, 0.022, 5, 18);
+    w.rotateY(Math.PI / 2);
+    w.translate(0, 0.35, z);
+    P.push([w, 0x181818]);
+    const hub = new THREE.CylinderGeometry(0.03, 0.03, 0.08, 6);
+    hub.rotateZ(Math.PI / 2);
+    hub.translate(0, 0.35, z);
+    P.push([hub, 0x9a9a9a]);
+  }
+  const C = 0xffffff; // cadre : teinté par la couleur d'instance
+  tube([0, 0.35, -0.52], [0, 0.42, -0.05], 0.018, C);  // base arrière → pédalier
+  tube([0, 0.35, -0.52], [0, 0.82, -0.18], 0.016, C);  // hauban
+  tube([0, 0.42, -0.05], [0, 0.85, -0.16], 0.022, C);  // tube de selle
+  tube([0, 0.42, -0.05], [0, 0.86, 0.36], 0.024, C);   // tube diagonal
+  tube([0, 0.8, -0.17], [0, 0.9, 0.36], 0.02, C);     // tube horizontal
+  tube([0, 0.9, 0.36], [0, 0.35, 0.52], 0.018, 0x777777); // fourche
+  tube([0, 0.9, 0.36], [0, 1.02, 0.32], 0.016, 0x555555); // potence
+  tube([-0.27, 1.02, 0.3], [0.27, 1.02, 0.3], 0.013, 0x2a2a2a); // guidon
+  box(P, 0.1, 0.04, 0.24, 0, 0.92, -0.2, 0x1e1e1e); // selle
+  box(P, 0.03, 0.18, 0.03, 0.06, 0.34, -0.05, 0x333333); // pédale
+  return bake(P);
+}
+
+// Place Bellecour (rectangle tourné) : sol de la place, ni grilles ni arceaux
+function inBelle(ctx, x, z) {
+  const B = ctx.bellecourRect, R = ctx.belleRot;
+  if (!B || !R) return false;
+  const bcx = R.cx ?? (B.minX + B.maxX) / 2, bcz = R.cz ?? (B.minZ + B.maxZ) / 2;
+  const c = Math.cos(R.yaw), sn = Math.sin(R.yaw);
+  const dx = x - bcx, dz = z - bcz;
+  const lx = bcx + dx * c - dz * sn, lz = bcz + dx * sn + dz * c;
+  return lx > B.minX && lx < B.maxX && lz > B.minZ && lz < B.maxZ;
+}
+
 export function buildMobilier(ctx, spots, { onRoad } = {}) {
   const blocked = (x, z, r) => {
     if (ctx.waterMask?.isWater(x, z) || onRoad?.(x, z)) return true;
@@ -127,11 +194,65 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
       }
     }
   });
+  // ARCEAUX À VÉLOS : un lampadaire de rue sur quatre, à 5 m du pied, entre
+  // la bordure et la façade (après bancs et corbeilles : leurs colliders
+  // sont déjà là). Un vélo garé sur un arceau sur trois environ.
+  const racks = [], bikes = [];
+  spots.forEach((s, i) => {
+    const f = s.f;
+    if (!f || f.quai) return;
+    const h = Math.imul(i + 7, 2246822519) >>> 0;
+    if (h % 4 !== 0) return;
+    const [x0, z0] = s;
+    const { ux, uz, nx, nz } = f;
+    const along = (h >> 3) % 2 ? 5 : -5;
+    const x = x0 + ux * along + nx * 0.95, z = z0 + uz * along + nz * 0.95;
+    for (const a of [-1.3, 0, 1.3]) for (const b of [-0.4, 0.4]) {
+      if (blocked(x + ux * a + nx * b, z + uz * a + nz * b, 0.15)) return;
+    }
+    if (blocked(x + nx * 0.85, z + nz * 0.85, 0.1)) return; // passage côté façade
+    if (inBelle(ctx, x, z)) return;
+    const y = gy(x, z), ry = Math.atan2(nx, nz);
+    racks.push([x, y, z, ry]);
+    // repère du groupe : x local = (nz, −nx), z local = n
+    RACK_X.forEach((lx, k) => {
+      const cx = x + nz * lx, cz = z - nx * lx;
+      const c = Math.abs(nx) * 0.34 + Math.abs(nz) * 0.05, d = Math.abs(nz) * 0.34 + Math.abs(nx) * 0.05;
+      ctx.colliders?.push({ minX: cx - c, maxX: cx + c, minY: y, maxY: y + 0.84, minZ: cz - d, maxZ: cz + d, obb: [cx, cz, ry, 0.34, 0.05] });
+      if (((h >> (6 + k * 3)) & 7) < 3) {
+        // le vélo contre l'arceau, côté droit, roue avant vers la façade
+        const bx = cx + nz * 0.13, bz = cz - nx * 0.13;
+        bikes.push([bx, y, bz, ry, ((h >> (15 + k)) & 7) % 5]);
+        const c2 = Math.abs(nx) * 0.88 + Math.abs(nz) * 0.18, d2 = Math.abs(nz) * 0.88 + Math.abs(nx) * 0.18;
+        ctx.colliders?.push({ minX: bx - c2, maxX: bx + c2, minY: y, maxY: y + 1.0, minZ: bz - d2, maxZ: bz + d2, obb: [bx, bz, ry, 0.88, 0.18] });
+      }
+    });
+  });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const UP = new THREE.Vector3(0, 1, 0);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const out = [];
-  for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110]]) {
+  // vélos : teinte du cadre par couleur d'instance (cadre blanc dans la
+  // géométrie ; le reste, sombre, ne fait que s'assombrir un peu)
+  if (bikes.length) {
+    const geo = parkedBikeGeometry();
+    const bm = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const im = new THREE.InstancedMesh(geo, bm, bikes.length);
+    const TINTS = [0x2f5d7c, 0x8b2f2f, 0x3a3a3a, 0x5d7a4a, 0xc9c3b4].map((c) => new THREE.Color(c));
+    bikes.forEach(([x, y, z, ry, t], k) => {
+      q.setFromAxisAngle(UP, ry);
+      im.setMatrixAt(k, m.compose(v.set(x, y, z), q, one));
+      im.setColorAt(k, TINTS[t]);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    im.name = 'velos-gares';
+    im.castShadow = true;
+    im.frustumCulled = false;
+    ctx.scene.add(im);
+    lodInstances(im, { maxD: 90 });
+    out.push(im);
+  }
+  for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110], [racks, rackGeometry(), 'arceaux-velos', 100]]) {
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach(([x, y, z, ry], k) => {
@@ -146,7 +267,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     lodInstances(im, { maxD });
     out.push(im);
   }
-  ctx.mobilierRue = { bancs: benches.length, corbeilles: bins.length, benches, bins }; // (bancs d’essai)
+  ctx.mobilierRue = { bancs: benches.length, corbeilles: bins.length, arceaux: racks.length, velos: bikes.length, benches, bins, racks }; // (bancs d’essai)
   sitOnBenches(ctx, benches);
   return out;
 }
@@ -308,7 +429,7 @@ export function buildTreeGrates(ctx, data) {
     if (ty > 8) continue; // collines : jardins, balmes
     const [d, dir] = nearest(x, z);
     if (!(quai.has(t) || (d > 0.4 && d < 5))) continue;
-    if (green(x, z) || inPlace(x, z)) continue;
+    if (green(x, z) || inPlace(x, z) || inBelle(ctx, x, z)) continue;
     list.push([x, ty, z, dir]);
   }
   if (!list.length) return 0;

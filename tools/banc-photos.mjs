@@ -101,6 +101,10 @@ const LIEUX = {
   // assis sur le banc de bancrue (interaction « S'asseoir » de mobilier.js)
   assis: { x: 75.65, z: 144.95, yaw: 2.87, pitch: 0, js: "const gate = g.ctx.interactables.find((i) => /asseoir/i.test(i.label)); for (const u of g.ctx.updatables) { try { u(0.3); } catch {} } gate?.action();" },
   bancquai: { x: -218.76, z: -490.88, yaw: -1.762, pitch: -0.15 },
+  // plaques de fonte (regards.js) et arceaux à vélos (mobilier.js), 15/12/2026
+  arceaux: { x: -178.33, z: 72.97, yaw: 2.044, pitch: -0.3 },
+  avaloir: { x: 67.1, z: -47.1, yaw: 0.785, pitch: -0.45 },
+  tampon: { x: 102.6, z: -42.5, yaw: 1.571, pitch: -0.4 },
   vitrine: { x: -353.8, z: -486.4, yaw: 2.087, pitch: -0.06 },
   vitrine2: { x: -358.3, z: -488.5, yaw: -2.953, pitch: -0.06 },
 };
