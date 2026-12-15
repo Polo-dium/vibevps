@@ -580,6 +580,16 @@ npm start          # serveur de prod (sert client/dist)
     W/2 − 0,135, au ras des ailes), passages plus serrés (`ra` = r + 0,065) —
     des petites roues rentrées sous de grandes arches faisaient « jouet ».
     Banc : vue 5 = face avant.
+    V10 (15/12/2026) : TRAFIC DE PRÈS en finesse complète — traffic.js
+    `nearPools` : par modèle qui roule, une réserve de `NEAR_CAP` 4 places en
+    `carGeometry(type, 0)` ; `setCar` y range une voiture à moins de
+    `NEAR_D` 22 m (relâchée à 26 m, échange avec la dernière place : `count`
+    = places prises) et range son instance allégée sous le sol. Pas au
+    palier Bas. `ctx.trafficNear` / `ctx.trafficMoving` (bancs). NOUVEAU
+    MODÈLE `sport` (« la sportive ») : sportive à moteur central au dessin
+    INVENTÉ — nez très bas, habitacle avancé, pavillon court (1,2 m), capot
+    moteur long et plat, poupe haute, becquet ; 1 sur 19 dans `MIX`
+    (parked.js : le tirage des modèles garés a changé), 1 sur 11 dans `FLEET`.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À
