@@ -1454,8 +1454,14 @@ export function buildTerrainMesh(ctx, bound, data) {
       const slope = Math.hypot(gx, gz) / 12;
       c.copy(grass).lerp(forest, Math.min(1, (h - 1.4) / 32 + slope * 0.9));
       c.lerp(litter, winterGround * Math.min(0.5, slope * 1.2)); // balmes : litière l'hiver
-      // jardins et cours : le bâti des collines ne grise qu'à moitié le sol
-      c.lerp(asphalt, urban(x, z) * 0.5 * (1 - Math.min(0.8, slope)));
+      // jardins et cours : le bâti des collines ne grise qu'à moitié le sol…
+      // sauf au PIED des collines (15/12/2026) : rue Saint-Jean, Saint-Paul,
+      // Saint-Georges sont à 1,4-3 m, juste au-dessus du seuil de la plaine —
+      // les places et les élargissements de rue y sortaient en pelouse
+      // vert-de-gris (et la photo d'herbe s'y posait). Le socle urbain
+      // revient en entier au ras de la plaine, puis s'adoucit jusqu'à 8 m.
+      const foot = THREE.MathUtils.smoothstep(h, 1.4, 8);
+      c.lerp(asphalt, urban(x, z) * (1 - 0.5 * foot) * (1 - Math.min(0.8, slope)));
     }
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
@@ -2323,7 +2329,10 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     if (saone.zMin != null && (z < saone.zMin || z > saone.zMax)) return false;
     const cxS = saone.cx ? saone.cx(z) : (saone.minX + saone.maxX) / 2;
     const d = cxS - x; // distance à l'ouest du centre du fleuve
-    return d > (saone.w ?? 40) * 0.5 - 6 && d < (saone.w ?? 40) * 0.5 + 130;
+    // 130 m de l'ANCIENNE carte : × K à l'échelle réelle (15/12/2026 — la
+    // rue Saint-Jean, à ~150 m du fleuve, en sortait : bureaux de verre bleu
+    // derrière le Palais de Justice, façades de la Presqu'île)
+    return d > (saone.w ?? 40) * 0.5 - 6 && d < (saone.w ?? 40) * 0.5 + 130 * K;
   };
 
   // Quartier d'un bâtiment (ville complète) → palette de façades
@@ -2353,7 +2362,9 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     const xs = saone?.cx ? saone.cx(z) : -500 * K, xr = rhoneBand?.cx ? rhoneBand.cx(z) : 300 * K;
     const between = x > xs && x < xr;
     const realH = h / RH, realA = fa / (RM * RM);
-    if (b.y >= 1955 || realH > 45) return true;
+    // Vieux Lyon (secteur sauvegardé) : une date récente y est une
+    // restauration, pas un mur-rideau (verre bleu rue Saint-Jean, 15/12/2026)
+    if ((b.y >= 1955 && !inVieuxLyon(x, z)) || realH > 45) return true;
     if (between && z > confZ) return realA > 120;                // la Confluence
     if (x > pdX0 && x < pdX1 && z > pdZ0 && z < pdZ1 && (realA > 500 || realH > 22)) return true; // Part-Dieu
     const oldCore = (between && z < oldCoreZ) || inVieuxLyon(x, z) || (ctx.terrainHeight?.(x, z) ?? 0) > 5 * KH;
@@ -2491,24 +2502,35 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
     // Jupe enterrée jusque sous le coin le plus BAS de l'empreinte : sur les
     // pentes de Fourvière, 2 m sous le centre laissaient des coins en l'air
     let yLow = yBase;
-    if (full) for (const [x, z] of pts) yLow = Math.min(yLow, Math.max(0, ctx.terrainHeight?.(x, z) ?? 0));
+    // Sol au pied de chaque sommet (contour et cours) : sert aussi au pied de
+    // chaque mur, plus bas
+    const ringH = full ? rings.map((r) => r.map(([x, z]) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0))) : null;
+    if (full) for (const hh of ringH[0]) yLow = Math.min(yLow, hh);
     const y0 = full ? yLow - 2 : 0;
     const y1 = yBase + h;
 
     // Murs (contour + cours)
-    for (const ring of rings) for (let i = 0; i < ring.length; i++) {
+    for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
+      const ring = rings[ri];
       const [x1, z1] = ring[i];
       const [x2, z2] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) continue;
+      // PIED DU MUR (15/12/2026) : le rez-de-chaussée se pose sur le sol au
+      // bas de CE mur, pas au centre de l'emprise. En pente (rue Saint-Jean,
+      // pentes de la Croix-Rousse), le centre est plus haut que la rue : le
+      // rez-de-chaussée et les vitrines flottaient sur une marche de béton
+      // de 0,5 à 4 m (8 % des façades). On ne fait que DESCENDRE (jamais
+      // sous la jupe) : un tablier de pont voisin ne remonte rien.
+      const wBase = full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
       // Nombres ENTIERS de fenêtres : plus jamais de dernier étage coupé
       // (la cellule s'étire légèrement au lieu d'être tronquée)
       // Étages comptés DEPUIS LE TROTTOIR (yBase), pas depuis le bas de la
       // jupe enterrée : le rez-de-chaussée (rangée v ∈ [0;1[) est au niveau
       // de la rue — portes cochères et fenêtres basses (render/facade.js)
       // au lieu de fenêtres d'étage à moitié sous terre
-      const vTop = Math.max(1, Math.round((y1 - yBase) / FLOOR_M));
-      const vBot = -(yBase - y0) / ((y1 - yBase) / vTop);
+      const vTop = Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
+      const vBot = -(wBase - y0) / ((y1 - wBase) / vTop);
       // Mur trop étroit pour une fenêtre, ou tout petit édicule : pierre
       // pleine (u < 0 = « mur aveugle » pour le shader)
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
@@ -2535,7 +2557,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
         u = u0 + len / FLOOR_M;
       }
       if (full && !blind && ring === pts)
-        fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, yBase, h, u0, u - u0, vTop, wallColor);
+        fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, wBase, y1 - wBase, u0, u - u0, vTop, wallColor);
       tile.wp.push(
         x1, y0, z1, x2, y0, z2, x2, y1, z2,
         x1, y0, z1, x2, y1, z2, x1, y1, z1
@@ -2547,7 +2569,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
       // balles se recalent dessus (main.js `snapToWall`)
       (ctx.wallFlat ??= []).push(x1, z1, x2, z2, y0, y1);
       // Murs extérieurs : supports des plaques de rue (streetsigns.js)
-      if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, yBase, cx, cz]);
+      if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, wBase, cx, cz]);
 
       // Façade candidate pour la Fresque des Lyonnais (voir buildMurPeint)
       const FT = ctx.fresqueTarget;
@@ -2555,7 +2577,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
         const dist = Math.hypot((x1 + x2) / 2 - FT.x, (z1 + z2) / 2 - FT.z);
         const score = len - dist * 0.35;
         if (dist < 30 * K && (!ctx.fresqueWall || score > ctx.fresqueWall.score)) {
-          ctx.fresqueWall = { x1, z1, x2, z2, len, yBase, h, score };
+          ctx.fresqueWall = { x1, z1, x2, z2, len, yBase: wBase, h: y1 - wBase, score };
         }
       }
 
@@ -2564,15 +2586,15 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
         const dist = Math.hypot((x1 + x2) / 2 - T.x, (z1 + z2) / 2 - T.z);
         // candidats : le choix final (façade dégagée sur une rue) se fait
         // dans buildMursPeints, quand toutes les façades sont connues
-        if (dist < 45 * K) ((ctx.murCands ??= {})[T.id] ??= []).push({ x1, z1, x2, z2, len, yBase, h, dist });
+        if (dist < 45 * K) ((ctx.murCands ??= {})[T.id] ??= []).push({ x1, z1, x2, z2, len, yBase: wBase, h: y1 - wBase, dist });
       }
 
       // Rez-de-chaussée actif sur une partie déterministe des façades : baie,
       // porte, enseigne et store. Le polygonOffset du matériau évite tout
       // scintillement avec le mur existant.
       if (ring === pts && full && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48) {
-        const ys0 = yBase + 0.08;
-        const ys1 = Math.min(yBase + 3.15, y1 - 0.15);
+        const ys0 = wBase + 0.08;
+        const ys1 = Math.min(wBase + 3.15, y1 - 0.15);
         const units = Math.max(1, Math.round(len / (4.5 * Math.sqrt(K)))); // ~6,4 m par boutique à 1:1
         // Un quad par module : chacun son commerce (case de l'atlas)
         for (let k = 0; k < units; k++) {
@@ -2606,7 +2628,7 @@ export function buildOsmBuildings(ctx, data, rand, full = false) {
             nx /= nl; nz /= nl;
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
             (ctx.shopVolumes ??= []).push({
-              x: mx, z: mz, nx, nz, y: yBase, w: Math.hypot(bx - ax, bz - az),
+              x: mx, z: mz, nx, nz, y: wBase, w: Math.hypot(bx - ax, bz - az),
               shop, awning: hh % 3 === 0, flag: hh % 5 === 0,
             });
           }

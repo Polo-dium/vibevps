@@ -80,7 +80,7 @@ export function fitRoadsToFacades(data, opts = {}) {
     const p = road.p, nseg = (p.length >> 1) - 1;
     if (nseg < 1) continue;
     const half0 = roadWidthOf(road.w) / 2;
-    const L = [], R = [];
+    const L = [], R = [], LM = [], RM = [];
     const allL = [], allR = [];
     for (let i = 0; i < nseg; i++) {
       const x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[i * 2 + 2], z2 = p[i * 2 + 3];
@@ -101,6 +101,23 @@ export function fitRoadsToFacades(data, opts = {}) {
         }
       }
       L.push(median(sl)); R.push(median(sr));
+      // façade la plus en retrait du tronçon, bouts compris (pavés de mur à
+      // mur, plus bas) : rues de moins de 5,5 m seulement
+      let fl = -Infinity, fr = -Infinity;
+      if (road.w < 5.5 && len > 2) {
+        const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
+        const n = Math.min(12, Math.max(2, Math.ceil(len / 3)));
+        for (let j = 0; j < n; j++) {
+          const t = len * (0.04 + (0.92 * (j + 0.5)) / n);
+          const x = x1 + ux * t, z = z1 + uz * t;
+          const dl = cast(x, z, -uz, ux), dr = cast(x, z, uz, -ux);
+          if (dl < 0.8 || dr < 0.8) continue;
+          // (une rue transversale ou une place au bout ne compte pas)
+          if (dl - half0 <= 3.5 * K) fl = Math.max(fl, dl);
+          if (dr - half0 <= 3.5 * K) fr = Math.max(fr, dr);
+        }
+      }
+      LM.push(fl > 0 ? fl : Infinity); RM.push(fr > 0 ? fr : Infinity);
       allL.push(...sl.filter(Number.isFinite)); allR.push(...sr.filter(Number.isFinite));
     }
     const both = [];
@@ -125,7 +142,13 @@ export function fitRoadsToFacades(data, opts = {}) {
     };
     if (opts.debug) road._d = L.map((d, i) => [d, R[i]]); // distances aux façades (tests)
     road.rw = half * 2;
-    road.sw = L.map((d, i) => [fill(d), fill(R[i])]);
+    // Rues pavées (vieille ville) : jusqu'à la façade la PLUS en retrait du
+    // tronçon (15/12/2026) — avec la médiane, un élargissement (devant une
+    // boutique rue Saint-Jean, derrière le Palais de Justice) restait en
+    // terre nue entre les pavés et le mur. Ce qui dépasse passe sous les
+    // immeubles voisins, invisible.
+    const fillPave = (d, dm) => (Number.isFinite(dm) && dm - half <= 3.5 * K ? Math.max(0.2, dm - half) : fill(d));
+    road.sw = pave ? L.map((d, i) => [fillPave(d, LM[i]), fillPave(R[i], RM[i])]) : L.map((d, i) => [fill(d), fill(R[i])]);
     road.fd = L.map((d, i) => [d, R[i]]); // distance brute aux façades (Infinity = aucune) : lanternes.js
     if (half !== half0 || road.sw.some(([a, b]) => a !== dflt || b !== dflt)) fitted++;
   }

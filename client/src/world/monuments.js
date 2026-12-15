@@ -392,6 +392,11 @@ export class Kit {
     this.add(key, new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0), {
       u: (u0 + u1) / 2, y: (y0 + y1) / 2, v: (v0 + v1) / 2, color, uvScale,
     });
+    // la texture à fenêtres couvrait aussi le DESSUS du pavé : un damier de
+    // fenêtres couché sur les toits (Hôtel de Ville, Opéra…), vu d'en haut
+    if (key === 'facade') this.add('slate', new THREE.BoxGeometry(u1 - u0, 0.12, v1 - v0), {
+      u: (u0 + u1) / 2, y: y1 + 0.06, v: (v0 + v1) / 2, color: 0x7d858c,
+    });
     if (collide) this.solid(u0, u1, y0, y1, v0, v1);
     return this;
   }
@@ -1176,6 +1181,110 @@ function inscriptionTexture(text) {
   return tex;
 }
 
+// Façades de pierre du Palais de Justice sur la rue Saint-Jean (arrière,
+// u = uBack) et ses deux flancs (rue de la Bombarde, rue du Palais-de-
+// Justice) — Baltard, 1835-1847 : rez-de-chaussée à refends percé
+// d'arcades, cordon, étage noble à hautes fenêtres sous corniche, pilastres
+// entre les travées, petites baies d'attique, grande corniche. Au milieu
+// de la façade arrière, avant-corps et grande porte, les deux allégories
+// (la Force et la Justice) au-dessus. Écrit en MÈTRES RÉELS, converti dans
+// le repère du Kit (ancienne carte).
+function palaisFacades(k, uBack, uEnd, W, top) {
+  const KK = k.k, KH = k.kh;
+  const Ht = top * KH;                         // hauteur réelle du corps
+  const STONE = 0xe9e1cf, RUST = 0xddd3bf, LIGHT = 0xf3ecdc, PANE = 0x1d2228;
+  // côté : 'back' (normale −u) ou ±1 (normale ±v). (t, n) réels → repère
+  const faces = [
+    { t0: -W / 2 * KK, t1: W / 2 * KK, back: true },
+    { t0: uBack * KK, t1: uEnd * KK, s: 1 },
+    { t0: uBack * KK, t1: uEnd * KK, s: -1 },
+  ];
+  for (const F of faces) {
+    const len = F.t1 - F.t0;
+    const nu = F.back ? uBack * KK : W / 2 * KK;  // nu du mur (réel)
+    // pavé réel : t (le long), y, n (hors du mur, > 0 = vers la rue)
+    const pb = (key, t0, t1, y0, y1, n0, n1, color) => {
+      if (F.back) k.box(key, (nu - n1) / KK, (nu - n0) / KK, y0 / KH, y1 / KH, t0 / KK, t1 / KK, color);
+      else k.box(key, t0 / KK, t1 / KK, y0 / KH, y1 / KH, F.s * (nu + n0) / KK, F.s * (nu + n1) / KK, color);
+    };
+    const plane = (key, shape, t, y, n, color) => {
+      const g = new THREE.ShapeGeometry(shape, 8).scale(1 / KK, 1 / KH, 1);
+      if (F.back) k.add(key, g, { u: (nu - n) / KK, y: y / KH, v: t / KK, ry: -Math.PI / 2, color });
+      else k.add(key, g, { u: t / KK, y: y / KH, v: F.s * (nu + n) / KK, ry: F.s > 0 ? 0 : Math.PI, color });
+    };
+    // rez-de-chaussée à refends : assises de 55 cm alternées en saillie
+    for (let y = 0, i = 0; y < 6.2; y += 0.55, i++) {
+      pb('stone', F.t0 - 0.3, F.t1 + (F.back ? 0.3 : 0), Math.max(-3 * KH, y - (i ? 0 : 3)), Math.min(6.2, y + 0.5), 0, i % 2 ? 0.22 : 0.28, RUST);
+    }
+    pb('stone', F.t0 - 0.35, F.t1, 6.2, 6.75, 0, 0.4, LIGHT);         // cordon
+    pb('stone', F.t0 - 0.5, F.t1, Ht - 3.2, Ht - 2.5, 0, 0.75, LIGHT); // grande corniche
+    pb('stone', F.t0 - 0.3, F.t1, Ht - 3.6, Ht - 3.2, 0, 0.4, STONE);  // frise
+    pb('stone', F.t0 - 0.2, F.t1, Ht - 0.35, Ht + 0.15, 0, 0.3, LIGHT); // couronnement de l'attique
+    // travées de ~5,4 m
+    const nb = Math.max(3, Math.round(len / 5.4));
+    const bay = len / nb;
+    const mid = (nb - 1) / 2;
+    for (let i = 0; i < nb; i++) {
+      const tc = F.t0 + (i + 0.5) * bay;
+      const centre = F.back && Math.abs(i - mid) < 1.6; // avant-corps
+      // pilastre entre deux travées (étage noble)
+      if (i > 0) pb('stone', F.t0 + i * bay - 0.35, F.t0 + i * bay + 0.35, 6.75, Ht - 3.6, 0, 0.16, LIGHT);
+      if (centre) continue;
+      // arcade du rez-de-chaussée : baie sombre, clé
+      plane('plain', roundShape(2.1, 4.3), tc, 0.9, 0.3, PANE);
+      pb('stone', tc - 0.28, tc + 0.28, 4.75, 5.35, 0, 0.36, LIGHT);
+      // étage noble : haute fenêtre, chambranle, appui, corniche sur consoles
+      pb('plain', tc - 0.85, tc + 0.85, 8.1, 12.6, -0.02, 0.05, PANE);
+      pb('stone', tc - 1.1, tc - 0.85, 8.1, 12.6, 0, 0.14, LIGHT);
+      pb('stone', tc + 0.85, tc + 1.1, 8.1, 12.6, 0, 0.14, LIGHT);
+      pb('stone', tc - 1.1, tc + 1.1, 12.6, 12.85, 0, 0.14, LIGHT);
+      pb('stone', tc - 1.25, tc + 1.25, 7.85, 8.1, 0, 0.3, LIGHT);
+      pb('stone', tc - 1.35, tc + 1.35, 13.15, 13.45, 0, 0.42, LIGHT);
+      pb('stone', tc - 1.25, tc + 1.25, 12.85, 13.15, 0, 0.26, STONE);
+      // second étage : fenêtre plus courte, chambranle et appui
+      pb('plain', tc - 0.75, tc + 0.75, 15.6, 19.0, -0.02, 0.05, PANE);
+      pb('stone', tc - 0.95, tc - 0.75, 15.6, 19.0, 0, 0.12, LIGHT);
+      pb('stone', tc + 0.75, tc + 0.95, 15.6, 19.0, 0, 0.12, LIGHT);
+      pb('stone', tc - 0.95, tc + 0.95, 19.0, 19.3, 0, 0.16, LIGHT);
+      pb('stone', tc - 1.1, tc + 1.1, 15.35, 15.6, 0, 0.26, LIGHT);
+      // baie d'attique
+      pb('plain', tc - 0.7, tc + 0.7, Ht - 2.15, Ht - 0.9, -0.02, 0.05, PANE);
+      pb('stone', tc - 0.9, tc + 0.9, Ht - 2.3, Ht - 2.15, 0, 0.12, LIGHT);
+    }
+    if (!F.back) continue;
+    // avant-corps de la rue Saint-Jean : grande porte, colonnes engagées,
+    // fronton bas, les deux allégories assises au-dessus de la porte
+    const cw = bay * 1.6;
+    pb('stone', -cw, cw, -3, Ht - 2.5, 0, 0.9, STONE);
+    // grande porte : vantaux de chêne à panneaux sous une imposte vitrée
+    plane('plain', roundShape(3.6, 7.2), 0, 0, 0.92, 0x15181c);
+    pb('plain', -1.75, 1.75, 0, 5.3, 0.9, 1.0, 0x5a3e28);
+    pb('plain', -0.05, 0.05, 0, 5.3, 1.0, 1.04, 0x2a1d12);
+    for (const sx of [-1, 1]) for (const yy of [0.6, 2.9]) pb('plain', sx * 0.25, sx * 1.5, yy, yy + 1.9, 1.0, 1.05, 0x4a3220);
+    pb('stone', -1.95, 1.95, 5.3, 5.6, 0.9, 1.1, LIGHT);
+    pb('stone', -0.4, 0.4, 6.6, 7.6, 0.9, 1.25, LIGHT);
+    for (const sx of [-1, 1]) {
+      for (const tt of [cw * 0.5, cw * 0.9]) {
+        const g = new THREE.CylinderGeometry(0.42, 0.46, Ht - 3.6 - 6.75, 12).scale(1 / KK, 1 / KH, 1 / KK);
+        k.add('stone', g, { u: (nu - 1.25) / KK, y: (6.75 + (Ht - 3.6 - 6.75) / 2) / KH, v: sx * tt / KK, color: LIGHT });
+        // piédestal sur le cordon, chapiteau sous la frise
+        pb('stone', sx * tt - 0.65, sx * tt + 0.65, 6.2, 6.75, 0.9, 1.9, LIGHT);
+        pb('stone', sx * tt - 0.62, sx * tt + 0.62, Ht - 4.15, Ht - 3.6, 0.9, 1.88, LIGHT);
+      }
+      // niche et allégorie (Force à gauche, Justice à droite)
+      plane('plain', roundShape(2.0, 4.4), sx * cw * 0.7, 8.4, 0.93, 0x6f675b);
+      const g = museGeometry().clone().scale(1.5 / KK, 1.5 / KH, 1.5 / KK);
+      k.add('muse', g, { u: (nu - 1.25) / KK, y: 8.5 / KH, v: sx * cw * 0.7 / KK, ry: -Math.PI / 2 + sx * 0.25, color: 0xe9e2d2 });
+    }
+    pb('stone', -cw - 0.3, cw + 0.3, Ht - 3.6, Ht - 2.5, 0.9, 1.95, LIGHT); // entablement sur les colonnes
+    // fronton surbaissé au-dessus de l'avant-corps
+    const fr = new THREE.Shape();
+    fr.moveTo(-cw - 0.4, 0); fr.lineTo(cw + 0.4, 0); fr.lineTo(0, 2.4); fr.closePath();
+    const fg = new THREE.ExtrudeGeometry(fr, { depth: 1.1, bevelEnabled: false }).scale(1 / KK, 1 / KH, 1 / KK);
+    k.add('stone', fg, { u: (nu - 0.05) / KK, y: (Ht - 2.5) / KH, v: 0, ry: -Math.PI / 2, color: LIGHT });
+  }
+}
+
 // Palais de Justice historique, « les 24 colonnes » : bloc néoclassique
 // sur le quai Romain-Rolland, péristyle de 24 colonnes corinthiennes face
 // à la Saône (u positif = est), perron sur toute la largeur, attique
@@ -1187,8 +1296,12 @@ function buildPalaisJustice(k, fr) {
   const uCol = uFront - 3.4;      // axe des colonnes
   const uWall = uFront - 6.2;     // mur du fond du péristyle
   const H = 14;
-  // corps du palais
-  k.box('facade', -L / 2, uWall, -3, H + 1.5, -W / 2, W / 2, 0xffffff, { collide: true, uvScale: FAC });
+  // corps du palais : pierre de taille (15/12/2026 — c'était la façade
+  // blanche à grandes fenêtres de l'atelier, toit COMPRIS : vu de Fourvière,
+  // un damier de fenêtres couché sur le toit)
+  k.box('stone', -L / 2, uWall, -3, H + 1.5, -W / 2, W / 2, 0xe9e1cf, { collide: true });
+  k.box('slate', -L / 2 + 0.6, uWall - 0.6, H + 1.5, H + 1.75, -W / 2 + 0.6, W / 2 - 0.6, 0x5c646b); // terrasse de plomb
+  palaisFacades(k, -L / 2, uWall, W, H + 1.5);
   // perron : sept marches sur toute la largeur du péristyle
   const SW = W / 2 - 1;
   for (let i = 0; i < 7; i++) {

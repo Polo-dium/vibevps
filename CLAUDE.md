@@ -1709,6 +1709,27 @@ npm start          # serveur de prod (sert client/dist)
     brume selon l'incidence + deux traits de lumière (le jour). Nuit :
     carte émissive relue au même décalage. Aucun draw call de plus. Banc :
     lieux `vitrine`, `vitrine2` (boulangerie rue Saint-Jean, en biais).
+    PIED DES MURS (15/12/2026) : `buildOsmBuildings` pose le rez-de-chaussée
+    de CHAQUE mur sur le sol le plus bas de ses deux extrémités (`wBase`,
+    borné entre `yLow` et `yBase` : on ne fait que descendre) — étages,
+    vitrines, stores, plaques de rue, murs peints et fenêtres des quais en
+    partent. Avant, tout partait du sol au centre de l'emprise : en pente,
+    8 % des façades flottaient sur une marche de béton de 0,5 à 4 m (banc :
+    7 800 murs → 62). Sol au PIED des collines (1,4 à 8 m : rue Saint-Jean,
+    Saint-Paul) : socle urbain entier dans `buildTerrainMesh`, il sortait en
+    pelouse vert-de-gris. Rues pavées (< 5,5) : pavés jusqu'à la façade la
+    PLUS en retrait du tronçon, bouts compris (roadfit.js, `LM` / `RM`), et
+    plus la médiane. `inVieuxLyon` : bande de 130 × K m (elle était restée
+    à l'échelle de l'ancienne carte : rue Saint-Jean en façades de la
+    Presqu'île et en bureaux de verre bleu) ; une année ≥ 1955 n'y rend plus
+    un immeuble moderne. PALAIS DE JUSTICE : corps en pierre de taille
+    (`palaisFacades`, monuments.js, en mètres réels) — rez-de-chaussée à
+    refends percé d'arcades, étage noble à chambranles et corniches,
+    second étage, attique, pilastres, avant-corps de la rue Saint-Jean à
+    colonnes, grande porte de chêne, deux allégories en niche, fronton ;
+    terrasse de plomb. `Kit.box('facade', …)` pose une dalle sur le dessus
+    (la texture à fenêtres couvrait les toits). Lieux `palaisarr`,
+    `palaisdiag`, `vitrinehaut`.
   - CHAMP DE VISION (14/12/2026, demande de Polo) : `player/fov.js` —
     réglage 60 à 120 affiché « comme CoD » (degrés horizontaux rapportés au
     4:3 : 120 = 104,8° vertical ; défaut 91 PC / 98 tactile = 75° / 82°
