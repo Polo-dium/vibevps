@@ -130,6 +130,9 @@ const LIEUX = {
   carnot: { x: -280, z: 740, yaw: 2.52, pitch: 0.12, hauteur: 2 }, // le centre d'échanges vu de la place Carnot
   dallehaut: { x: -346, z: 887, yaw: -2.05, pitch: -0.05, hauteur: 7 }, // sur la dalle du centre d'échanges
   escalier: { x: -362, z: 878, yaw: -2.05, pitch: 0.3, hauteur: 0.05 }, // au pied de l'escalier de la dalle
+  passerelle: { x: -456, z: 938.5, yaw: 2.61, pitch: -0.03, hauteur: 7 }, // de la dalle vers la gare
+  passerelle2: { x: -495, z: 1005, yaw: 2.61, pitch: 0, hauteur: 7 }, // arrivée sous la verrière
+  passair: { x: -420, z: 1010, yaw: 1.2, pitch: -0.35, hauteur: 32 },
   cepair: { x: -680, z: 700, yaw: -2.4, pitch: -0.45, hauteur: 70 },
   ech3: { x: -1150, z: 2600, yaw: -2.5, pitch: -0.35, hauteur: 30 },
   ech1: { x: -1000, z: 2750, yaw: 0.64, pitch: -0.4, hauteur: 40 },

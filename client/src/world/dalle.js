@@ -297,12 +297,40 @@ function buildDalle(ctx, data, b) {
     const tu = (Q) => [toU(Q.x, Q.y) / 8, toV(Q.x, Q.y) / 8];
     plaf.tri([A.x, Y_UNDER, A.y], [C.x, Y_UNDER, C.y], [B.x, Y_UNDER, B.y], tu(A), tu(C), tu(B));
   }
-  // rive de la dalle + parapet (face extérieure, face intérieure, couvertine)
-  const segs = [];
+  // PASSERELLE vers la gare (16/12/2026) : le plus court chemin de la rive
+  // de la dalle au bord d'une halle de gare (passages.js, `b.auvent`) qui ne
+  // traverse aucun autre immeuble sur 5 m de large — galerie couverte au
+  // niveau de la dalle, jusqu'au sol des voies sous la verrière (halles.js)
+  const pont = planPasserelle(ctx, data, b, pts);
+  const GAP = 2.6;
+  // rive de la dalle + parapet (face extérieure, face intérieure, couvertine) ;
+  // le parapet s'ouvre devant la passerelle
+  const pieces = [];
   for (let i = 0; i < n; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n];
     const L = Math.hypot(bx - ax, bz - az);
     if (L < 0.05) continue;
+    if (pont) {
+      const t = ((pont.p[0] - ax) * (bx - ax) + (pont.p[1] - az) * (bz - az)) / (L * L);
+      const tc = Math.max(0, Math.min(1, t)), d = Math.hypot(ax + (bx - ax) * tc - pont.p[0], az + (bz - az) * tc - pont.p[1]);
+      if (d < GAP) {
+        const g = Math.sqrt(GAP * GAP - d * d) / L, t0 = t - g, t1 = t + g;
+        if (t0 > 0.01) pieces.push([ax, az, ax + (bx - ax) * t0, az + (bz - az) * t0, true]);
+        if (t1 < 0.99) pieces.push([ax + (bx - ax) * t1, az + (bz - az) * t1, bx, bz, true]);
+        pieces.push([ax, az, bx, bz, false]); // la rive de béton, elle, reste entière
+        continue;
+      }
+    }
+    pieces.push([ax, az, bx, bz, true]);
+  }
+  const segs = [];
+  for (const [ax, az, bx, bz, para] of pieces) {
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < 0.05) continue;
+    if (!para) {
+      beton.quad([ax, Y_UNDER, az], [bx, Y_UNDER, bz], [bx, Y_DALLE, bz], [ax, Y_DALLE, az], [0, Y_UNDER / 4], [L / 4, Y_UNDER / 4], [L / 4, Y_DALLE / 4], [0, Y_DALLE / 4]);
+      continue;
+    }
     // normale extérieure
     const nx = (sgn * (bz - az)) / L, nz = (-sgn * (bx - ax)) / L;
     const ix = -nx * 0.25, iz = -nz * 0.25;
@@ -438,6 +466,40 @@ function buildDalle(ctx, data, b) {
     }
   }
 
+  // passerelle : tablier de 5 m, garde-corps vitré à montants d'acier,
+  // auvent sur poteaux ; le tablier entre de 8 m sous la halle (sans
+  // garde-corps) pour rejoindre le sol des voies
+  const verre = builder(), acier = builder(), auv = builder();
+  if (pont) {
+    const { p, q } = pont, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L, nx = -dz, nz = dx, HW = 2.5, EXT = 8, Lt = L + EXT;
+    const at = (t, o, y) => [p[0] + dx * t + nx * o, y, p[1] + dz * t + nz * o];
+    const yd = Y_DALLE, yb = Y_DALLE - 0.9;
+    dal.quad(at(0, -HW, yd), at(0, HW, yd), at(Lt, HW, yd), at(Lt, -HW, yd), [0, 0], [HW / 2, 0], [HW / 2, Lt / 4], [0, Lt / 4]);
+    beton.quad(at(0, -HW, yb), at(Lt, -HW, yb), at(Lt, HW, yb), at(0, HW, yb), [0, 0], [Lt / 4, 0], [Lt / 4, 1.25], [0, 1.25]);
+    for (const o of [-HW, HW]) beton.quad(at(0, o, yb), at(Lt, o, yb), at(Lt, o, yd + 0.08), at(0, o, yd + 0.08), [0, yb / 4], [Lt / 4, yb / 4], [Lt / 4, yd / 4], [0, yd / 4]);
+    // garde-corps vitrés + main courante, poteaux d'auvent tous les 6 m
+    const RH = 1.1, ROOF = 3.3;
+    for (const o of [-HW + 0.1, HW - 0.1]) {
+      verre.quad(at(0, o, yd), at(L, o, yd), at(L, o, yd + RH), at(0, o, yd + RH), [0, 0], [L / 4, 0], [L / 4, 0.3], [0, 0.3]);
+      acier.quad(at(0, o, yd + RH), at(L, o, yd + RH), at(L, o, yd + RH + 0.06), at(0, o, yd + RH + 0.06), [0, 0], [1, 0], [1, 1], [0, 1]);
+      const [ax, , az] = at(0, o, 0), [bx, , bz] = at(L, o, 0);
+      ctx.colliders.push({ minX: Math.min(ax, bx) - 0.2, maxX: Math.max(ax, bx) + 0.2, minZ: Math.min(az, bz) - 0.2, maxZ: Math.max(az, bz) + 0.2, minY: yd - 0.2, maxY: yd + RH, seg: [ax, az, bx, bz] });
+      for (let t = 0; t <= L + 0.01; t += L / Math.max(1, Math.round(L / 6))) {
+        const w = 0.09;
+        for (const [a, c] of [[[t - w, o - w], [t + w, o - w]], [[t + w, o - w], [t + w, o + w]], [[t + w, o + w], [t - w, o + w]], [[t - w, o + w], [t - w, o - w]]]) {
+          acier.quad(at(a[0], a[1], yd), at(c[0], c[1], yd), at(c[0], c[1], yd + ROOF), at(a[0], a[1], yd + ROOF), [0, 0], [1, 0], [1, 1], [0, 1]);
+        }
+      }
+    }
+    // auvent : tôle légèrement bombée (deux pans), rive sombre
+    // auvent de tôle : sous-face claire (lumière renvoyée par le tablier)
+    const yr = yd + ROOF, w2 = (HW + 0.4) / 8;
+    auv.quad(at(0, -HW - 0.4, yr), at(L, -HW - 0.4, yr), at(L, 0, yr + 0.35), at(0, 0, yr + 0.35), [-w2, 0], [-w2, L / 8], [0, L / 8], [0, 0]);
+    auv.quad(at(0, 0, yr + 0.35), at(L, 0, yr + 0.35), at(L, HW + 0.4, yr), at(0, HW + 0.4, yr), [0, 0], [0, L / 8], [w2, L / 8], [w2, 0]);
+    pont.L = L; pont.Lt = Lt; pont.dx = dx; pont.dz = dz;
+  }
+
   // ---------------------------------------------------------- matériaux
   const mats = {
     beton: new THREE.MeshLambertMaterial({ map: betonTex(), side: THREE.DoubleSide }),
@@ -445,11 +507,14 @@ function buildDalle(ctx, data, b) {
     dal: new THREE.MeshLambertMaterial({ map: dallageTex(), side: THREE.DoubleSide }),
     plaf: new THREE.MeshLambertMaterial({ map: plafondTex(), emissiveMap: plafondEmi(), emissive: 0xffffff, emissiveIntensity: 0.35, side: THREE.DoubleSide }),
     ens: new THREE.MeshLambertMaterial({ map: enseigneTex('PERRACHE'), emissiveMap: enseigneTex('PERRACHE'), emissive: 0xffffff, emissiveIntensity: 0.1 }),
+    verre: new THREE.MeshLambertMaterial({ color: 0x9fb8c2, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }),
+    acier: new THREE.MeshLambertMaterial({ color: 0x55606a, side: THREE.DoubleSide }),
+    auv: new THREE.MeshLambertMaterial({ map: plafondTex(), color: 0xc8ccd0, emissiveMap: plafondTex(), emissive: 0xffffff, emissiveIntensity: 0.55, side: THREE.DoubleSide }),
   };
   for (const m of Object.values(mats)) m.userData.noSeason = true;
   const group = new THREE.Group();
   group.name = 'centre-echanges';
-  for (const [m, mat, name, shadow] of [[beton, mats.beton, 'cep-beton', true], [park, mats.park, 'cep-parking', true], [dal, mats.dal, 'cep-dalle', false], [plaf, mats.plaf, 'cep-plafond', false], [ens, mats.ens, 'cep-enseigne', false]]) {
+  for (const [m, mat, name, shadow] of [[beton, mats.beton, 'cep-beton', true], [park, mats.park, 'cep-parking', true], [dal, mats.dal, 'cep-dalle', false], [plaf, mats.plaf, 'cep-plafond', false], [ens, mats.ens, 'cep-enseigne', false], [acier, mats.acier, 'cep-passerelle', true], [verre, mats.verre, 'cep-passerelle-verre', false], [auv, mats.auv, 'cep-passerelle-auvent', true]]) {
     const mesh = m.mesh(mat, name);
     if (!mesh) continue;
     mesh.castShadow = shadow;
@@ -463,6 +528,7 @@ function buildDalle(ctx, data, b) {
     mats.park.emissiveIntensity = 0.2 + 1.1 * nt;
     mats.plaf.emissiveIntensity = 0.35 + 0.9 * nt;
     mats.ens.emissiveIntensity = 0.1 + 1.6 * nt;
+    mats.auv.emissiveIntensity = 0.55 - 0.3 * nt;
   });
 
   // ---------------------------------------------------------- praticable
@@ -482,6 +548,62 @@ function buildDalle(ctx, data, b) {
     if ((inBlock(u, v) || inDrum(x, z)) && Y_TOP <= s + 1.2) best = Math.max(best, Y_TOP);
     return best;
   };
+  if (pont) {
+    // tablier de la passerelle (son emprise sort de celle de la dalle)
+    const { p, dx, dz, Lt } = pont, prev2 = ctx.terrainHeight;
+    ctx.terrainHeight = (x, z) => {
+      const g = prev2(x, z), s = ctx.solY;
+      if (s === undefined || s < -1e8 || Y_DALLE > s + 1.2) return g;
+      const ex = x - p[0], ez = z - p[1], t = ex * dx + ez * dz, o = -ex * dz + ez * dx;
+      return t > -0.5 && t < Lt && Math.abs(o) < 2.5 ? Math.max(g, Y_DALLE) : g;
+    };
+  }
   ctx.pois?.push({ id: 'centre-echanges', nom: "Centre d'échanges de Perrache", emoji: '🅿️', x: cx, z: cz });
-  return { piliers: piliers.length, escaliers: stairs.map((s) => W(s.us, s.vc).map(Math.round)), tambours: drums.length, niveaux: nLev, dalle: Y_DALLE, toit: Y_TOP, chaussees: lanes.length };
+  return { passerelle: pont ? { de: pont.p.map(Math.round), a: pont.q.map(Math.round), L: Math.round(pont.L) } : null, piliers: piliers.length, escaliers: stairs.map((s) => W(s.us, s.vc).map(Math.round)), tambours: drums.length, niveaux: nLev, dalle: Y_DALLE, toit: Y_TOP, chaussees: lanes.length };
+}
+
+// plus court chemin dalle → halle de gare, dégagé sur 5 m de large
+function planPasserelle(ctx, data, b, pts) {
+  const P = (bb) => { const o = []; for (let k = 0; k + 1 < bb.p.length; k += 2) o.push([bb.p[k], bb.p[k + 1]]); return o; };
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const R = 150, near = (o) => o.x1 > x0 - R && o.x0 < x1 + R && o.z1 > z0 - R && o.z0 < z1 + R;
+  const box = (p) => { let a = Infinity, c = -Infinity, e = Infinity, f = -Infinity; for (const [x, z] of p) { a = Math.min(a, x); c = Math.max(c, x); e = Math.min(e, z); f = Math.max(f, z); } return { p, x0: a, x1: c, z0: e, z1: f }; };
+  const halles = [], others = [];
+  for (const o of data.buildings ?? []) {
+    if (o === b || o.sousSol || o.railCanopy) continue;
+    const bx = box(P(o));
+    if (!near(bx)) continue;
+    if (o.auvent && !o.monument) halles.push(bx); else others.push(bx);
+  }
+  if (!halles.length) return null;
+  const sample = (p, st) => {
+    const out = [];
+    for (let i = 0; i < p.length; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / st));
+      for (let k = 0; k < n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    }
+    return out;
+  };
+  const blocked = (x, z) => {
+    if (ringIn(pts, x, z)) return true;
+    for (const o of others) if (x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && ringIn(o.p, x, z)) return true;
+    return false;
+  };
+  const cs = sample(pts, 2);
+  let best = null;
+  for (const H of halles) {
+    const hs = sample(H.p, 2);
+    for (const [px, pz] of cs) for (const [qx, qz] of hs) {
+      const L = Math.hypot(qx - px, qz - pz);
+      if (L < 4 || L > 140 || (best && L >= best.L)) continue;
+      const dx = (qx - px) / L, dz = (qz - pz) / L;
+      let ok = true;
+      for (let t = 1.5; t < L - 0.5 && ok; t += 1) {
+        for (const o of [-2.6, 0, 2.6]) if (blocked(px + dx * t - dz * o, pz + dz * t + dx * o)) { ok = false; break; }
+      }
+      if (ok) best = { L, p: [px, pz], q: [qx, qz] };
+    }
+  }
+  return best;
 }

@@ -1389,13 +1389,6 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         console.info('🌉 Passages supérieurs', JSON.stringify(ctx.passagesSupStats));
       } catch (e) { console.warn('passages supérieurs :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     }
-    // dalle du centre d'échanges de Perrache sur l'autoroute (dalle.js)
-    if (full) {
-      try {
-        ctx.dalles = buildDalles(ctx, data);
-        if (ctx.dalles.length) console.info('🅿️ Dalles', JSON.stringify(ctx.dalles));
-      } catch (e) { console.warn('dalles :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
-    }
     // Distance à la rive (quais + piles des ponts) pour l'écume de l'eau
     if (ctx.waterMask) bakeShoreMap(ctx);
   } else {
@@ -1430,6 +1423,14 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
   buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
+  // dalle du centre d'échanges de Perrache sur l'autoroute (dalle.js) — après
+  // les immeubles : sa passerelle va jusqu'aux halles de la gare
+  if (full) {
+    try {
+      ctx.dalles = buildDalles(ctx, data);
+      if (ctx.dalles.length) console.info('🅿️ Dalles', JSON.stringify(ctx.dalles));
+    } catch (e) { console.warn('dalles :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
+  }
   await pause('Balcons, corniches et jardinières…', 83);
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;

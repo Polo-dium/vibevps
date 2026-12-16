@@ -601,6 +601,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     g.translate(0, y, 0);
     g.deleteAttribute('uv');
     quai.push(g);
+    (ctx.quaisInfo ??= []).push({ pts: pts.map((v) => [v.x, -v.y]), top: y + 0.55 }); // sol des halles (halles.js)
     stations.push([cx, cz]);
     // MARQUISE (12/12/2026) : toit plat sur poteaux au-dessus des quais de
     // plus de 40 m — axe principal par l'ACP des sommets, poteaux sur l'axe

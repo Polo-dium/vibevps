@@ -171,6 +171,32 @@ export function buildHallesNuit(ctx) {
     ctx.scene.add(lamps, pools);
     n += spots.length;
   }
+  // SOL DES HALLES PRATICABLE : sous la verrière, on marche sur les quais
+  // (dessus de la dalle de quai) et sur les voies (ballast, voies surélevées
+  // comprises) — on y arrive par la passerelle du centre d'échanges (dalle.js).
+  // Seulement pour qui a les pieds à moins de 1,2 m sous ce sol (`ctx.solY`) :
+  // la rue qui passe sous le viaduc reste la rue.
+  const quais = (ctx.quaisInfo ?? []).map((q) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of q.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    return { ...q, x0, x1, z0, z1 };
+  });
+  const boites = H.map((h) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of h.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    return { pts: h.pts, x0, x1, z0, z1 };
+  });
+  const prev = ctx.terrainHeight;
+  if (prev && ctx.railTopAt) {
+    ctx.terrainHeight = (x, z) => {
+      const g = prev(x, z), s = ctx.solY;
+      if (s === undefined || s < -1e8) return g;
+      if (!boites.some((h) => x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1 && dansContour(h.pts, x, z))) return g;
+      let f = ctx.railTopAt(x, z) + 0.33;
+      for (const q of quais) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && dansContour(q.pts, x, z)) f = Math.max(f, q.top);
+      return f > g + 1 && f <= s + 1.2 ? f : g;
+    };
+  }
   ctx.updatables.push(() => {
     const nt = Math.min(1, Math.max(0, (ctx.env?.night ?? 0) * 1.5 - 0.2));
     lampMat.color.setScalar(0.55 + 1.4 * nt);
