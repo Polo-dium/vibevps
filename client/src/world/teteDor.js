@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { sculpt } from '../render/sculpt.js';
+import { sculpt, paint } from '../render/sculpt.js';
 import { Kit, insideRing, orient, frameOf } from './monuments.js';
 import { lyonXZ } from './squares.js';
 import { makeRand } from './layout.js';
@@ -22,6 +22,12 @@ const fer = 0x153539,
   or = 0xe7ac41,
   pierre = 0xe4d5b9;
 const opaque = () => new T.MeshLambertMaterial({ vertexColors: true });
+
+// position de l'île du Souvenir (bâtie à part par souvenir() : sol, pont,
+// monument) — écartée de la reconstruction des îles du lac (cityReal.js)
+export function ileSouvenirXZ(scale) {
+  return lyonXZ(...ile, scale);
+}
 
 export function marquerSerres(data) {
   const centre = lyonXZ(...sites[0], data.scale);
@@ -372,7 +378,8 @@ function souvenir(k, niveau, contour) {
   });
   const anneau = points.flatMap((p) => [p.x, p.y]);
   const rive = -128;
-  const bout = Math.max(0, sol(x + rive * sc, z)) + 0.1;
+  // pied du pont sur la berge (en pente douce depuis le 16/12/2026)
+  const bout = Math.max(niveau + 0.4, sol(x + rive * sc, z)) + 0.1;
   const pont = (u) => y + (bout - y) * Math.min(1, Math.max(0, (-u - 16) / (-rive - 16)));
   ctx.terrainHeight = (X, Z) => {
     if (X < x + rive * sc || X > x + 70 * sc || Math.abs(Z - z) > 75 * sc) return sol(X, Z);
@@ -524,6 +531,85 @@ function flotte(ctx, scale, niveau) {
   ctx.updatables.push(update);
 }
 
+// CYGNES DU LAC (16/12/2026, « quelque chose de joli » à la Tête d'Or) :
+// une petite colonie qui glisse lentement en boucles sur l'eau dormante —
+// couples et solitaires, cous en S, becs orange. Corps sculpté (sculpt.js),
+// UN InstancedMesh (1 draw call). Boucles choisies sur le masque d'eau
+// (générateur à graine fixe : mêmes cercles chez tous), position calée sur
+// Date.now() (même cygne au même endroit pour tous, aucun réseau).
+const CYGNE = { CORPS: 0, TETE: 1, BEC: 2, NOIR: 3 };
+function cygneGeometry(cell) {
+  const { CORPS, TETE, BEC, NOIR } = CYGNE;
+  return sculpt([
+    { t: 'ell', c: [0, 0.24, 0.05], r: [0.3, 0.19, 0.6], slot: CORPS, k: 0.08 },
+    { t: 'ell', c: [0, 0.34, 0.6], r: [0.14, 0.1, 0.2], rot: [0.5, 0, 0], slot: CORPS, k: 0.08 },
+    { t: 'ell', c: [-0.17, 0.36, 0.14], r: [0.15, 0.14, 0.46], rot: [0.12, 0, 0], slot: CORPS, k: 0.07 },
+    { t: 'ell', c: [0.17, 0.36, 0.14], r: [0.15, 0.14, 0.46], rot: [0.12, 0, 0], slot: CORPS, k: 0.07 },
+    { t: 'cone', a: [0, 0.32, -0.4], b: [0, 0.72, -0.52], r1: 0.12, r2: 0.065, slot: CORPS, k: 0.06 },
+    { t: 'cone', a: [0, 0.72, -0.52], b: [0, 1.02, -0.43], r1: 0.065, r2: 0.055, slot: CORPS, k: 0.04 },
+    { t: 'ell', c: [0, 1.06, -0.5], r: [0.065, 0.07, 0.11], slot: TETE, k: 0.03 },
+    { t: 'sphere', c: [0, 1.065, -0.6], r: 0.032, slot: NOIR, k: 0.012 },
+    { t: 'cone', a: [0, 1.055, -0.61], b: [0, 1.02, -0.74], r1: 0.034, r2: 0.012, slot: BEC, k: 0.01 },
+  ], { cell });
+}
+
+function cygnes(ctx, autour, niveau) {
+  const M = ctx.waterMask;
+  if (!M?.still) return;
+  // eau DORMANTE seulement (lac), pas le Rhône voisin
+  const eau = (x, z) => {
+    const c = Math.floor((x + M.bound) / M.res), r = Math.floor((z + M.bound) / M.res);
+    return c >= 0 && r >= 0 && c < M.n && r < M.n && M.still[r * M.n + c] === 1;
+  };
+  const rand = makeRand(1789);
+  // boucles : cercles de 14 à 34 m entièrement sur l'eau, à 7 m des rives
+  const boucles = [];
+  for (let essai = 0; essai < 500 && boucles.length < 7; essai++) {
+    const cx = autour[0] + (rand() - 0.5) * 900, cz = autour[1] + (rand() - 0.5) * 900, r = 14 + rand() * 20;
+    let ok = boucles.every((b) => Math.hypot(b.cx - cx, b.cz - cz) > b.r + r + 25);
+    for (let a = 0; ok && a < tau; a += 0.4)
+      for (const rr of [r - 7, r, r + 7]) if (!eau(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr)) { ok = false; break; }
+    if (ok) boucles.push({ cx, cz, r, sens: rand() < 0.5 ? 1 : -1, periode: (tau * r) / (0.28 + rand() * 0.12), phase: rand() * tau, couple: rand() < 0.75 });
+  }
+  if (!boucles.length) return;
+  const n = boucles.reduce((s, b) => s + (b.couple ? 2 : 1), 0);
+  const C = (h) => new T.Color(h);
+  const pal = [];
+  pal[CYGNE.CORPS] = C(0xf4f1ea); pal[CYGNE.TETE] = C(0xf6f3ec); pal[CYGNE.BEC] = C(0xe0702a); pal[CYGNE.NOIR] = C(0x1d1b1a);
+  const geo = paint(cygneGeometry(ctx.detail === 'eleve' ? 0.026 : 0.036), pal);
+  const mesh = new T.InstancedMesh(geo, opaque(), n);
+  mesh.name = 'Cygnes du lac';
+  mesh.userData.noCull = mesh.userData.teteDor = true;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  const m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), pos = new T.Vector3(), sc = new T.Vector3();
+  const update = () => {
+    const p = ctx.playerPos?.();
+    mesh.visible = !p || Math.hypot(p.x - autour[0], p.z - autour[1]) < 1100;
+    if (!mesh.visible) return;
+    const t = Date.now() / 1000;
+    let i = 0;
+    for (const b of boucles) {
+      for (let k = 0; k < (b.couple ? 2 : 1); k++) {
+        // le second suit à 2,6 m, un peu à l'extérieur de la boucle
+        const a = b.phase + (b.sens * tau * t) / b.periode - (k * 2.6 * b.sens) / b.r;
+        const rr = b.r + k * 0.9;
+        const x = b.cx + Math.cos(a) * rr, z = b.cz + Math.sin(a) * rr;
+        // tangente (sens de nage) ; la tête regarde -z
+        const vx = -Math.sin(a) * b.sens, vz = Math.cos(a) * b.sens;
+        q.setFromAxisAngle(up, Math.atan2(-vx, -vz));
+        const s = k ? 0.94 : 1;
+        m.compose(pos.set(x, niveau - 0.11 + Math.sin(t * 1.3 + i) * 0.015, z), q, sc.set(s, s, s));
+        mesh.setMatrixAt(i++, m);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  ctx.scene.add(mesh);
+  ctx.updatables.push(update);
+  ctx.cygnes = boucles; // (bancs d’essai)
+}
+
 export function batirParc(ctx, data, presents, niveau) {
   const scale = data.scale ?? 0.5,
     fin = ctx.detail === 'eleve';
@@ -584,6 +670,7 @@ export function batirParc(ctx, data, presents, niveau) {
   if (ctx.waterMask?.isWater(...lyonXZ(...ile, scale))) {
     groups.push(souvenir(kit(ile, 0, 'ile-souvenir', 'Île du Souvenir', '🕊️', 0.15), niveau, data.ileSouvenir));
     flotte(ctx, scale, niveau);
+    cygnes(ctx, lyonXZ(...ile, scale), niveau);
   }
   for (const g of groups) {
     g.userData.teteDor = true;

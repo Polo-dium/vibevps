@@ -40,10 +40,10 @@ import { createPassersby } from './passersby.js';
 import { createCyclistes } from './cyclistes.js';
 import { createTerraces } from './terraces.js';
 import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './squares.js';
-import { buildGreens } from './greens.js';
+import { buildGreens, paintCanopy } from './greens.js';
 import { MURS, buildMursPeints } from './mursPeints.js';
 import { marquerConfluence, batirConfluence } from './confluence.js';
-import { marquerSerres, batirParc } from './teteDor.js';
+import { marquerSerres, batirParc, ileSouvenirXZ } from './teteDor.js';
 import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildEsplanade } from './esplanade.js';
@@ -227,9 +227,17 @@ function bakeShoreMap(ctx) {
     if (j < n - 1) { v = Math.min(v, d[k + n] + a); if (i < n - 1) v = Math.min(v, d[k + n + 1] + b); if (i > 0) v = Math.min(v, d[k + n - 1] + b); }
     d[k] = v;
   }
-  const px = new Uint8Array(n * n);
-  for (let k = 0; k < n * n; k++) px[k] = Math.min(255, Math.round((d[k] * res / 16) * 255));
-  const tex = new THREE.DataTexture(px, n, n, THREE.RedFormat, THREE.UnsignedByteType);
+  // canal G = 255 sur l'eau dormante (lacs, bassins : stillWaterInfo) —
+  // render/water.js : ni traîne d'écume en aval des rives ni courant
+  stillWaterInfo(ctx.waterMask);
+  const stillC = ctx.waterMask.still;
+  const px = new Uint8Array(n * n * 2);
+  for (let k = 0; k < n * n; k++) {
+    px[2 * k] = Math.min(255, Math.round((d[k] * res / 16) * 255));
+    px[2 * k + 1] = stillC[k] ? 255 : 0;
+  }
+  ctx.eauDormante = ctx.waterMask.stillStats;
+  const tex = new THREE.DataTexture(px, n, n, THREE.RGFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   // la grille couvre [-bound ; -bound + n·res] (n·res ≈ 2·bound)
@@ -616,19 +624,29 @@ function buildQuayEdges(ctx, mask) {
       vote += mask.isWater(pts[i][0] + perps[i][0] * 2.5, pts[i][1] + perps[i][1] * 2.5) ? -1 : 1;
     }
     const sgn = vote >= 0 ? 1 : -1;
-    ctx.quayContours.push({ pts, perps, sgn });
+    // berge d'eau dormante (lac) : bordure basse, pelouse jusqu'au bord
+    const c0 = chainRaw[0]; // coin de grille : une des 4 mailles autour est de l'eau
+    let still = false;
+    for (const [dc, dr] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
+      const c = c0[0] + dc, r = c0[1] + dr;
+      if (c >= 0 && r >= 0 && c < n && r < n && grid[r * n + c] === 1) { still = !!mask.still?.[r * n + c]; break; }
+    }
+    const top = still ? WATER_Y + 0.32 : TOP;
+    ctx.quayContours.push({ pts, perps, sgn, still });
     for (let i = 0; i + 1 < pts.length; i++) {
       const [x1, z1] = pts[i], [x2, z2] = pts[i + 1];
       if (Math.hypot(x2 - x1, z2 - z1) < 0.05) continue;
       const [p1x, p1z] = [perps[i][0] * sgn, perps[i][1] * sgn];
       const [p2x, p2z] = [perps[i + 1][0] * sgn, perps[i + 1][1] * sgn];
+      const cw = still ? 0.35 : 0.55;
       wallPos.push(
-        x1, BOT, z1, x2, BOT, z2, x2, TOP, z2,
-        x1, BOT, z1, x2, TOP, z2, x1, TOP, z1,
+        x1, BOT, z1, x2, BOT, z2, x2, top, z2,
+        x1, BOT, z1, x2, top, z2, x1, top, z1,
         // couvre-mur de 0,55 m côté terre, joints biseautés
-        x1, TOP, z1, x2, TOP, z2, x2 + p2x * 0.55, TOP, z2 + p2z * 0.55,
-        x1, TOP, z1, x2 + p2x * 0.55, TOP, z2 + p2z * 0.55, x1 + p1x * 0.55, TOP, z1 + p1z * 0.55
+        x1, top, z1, x2, top, z2, x2 + p2x * cw, top, z2 + p2z * cw,
+        x1, top, z1, x2 + p2x * cw, top, z2 + p2z * cw, x1 + p1x * cw, top, z1 + p1z * cw
       );
+      if (still) continue;
       const wy = 0.03;
       // Promenade piétonne de 6 m : la route des quais commence juste après
       walkPos.push(
@@ -677,6 +695,225 @@ export function buildWaterSurfaces(ctx, polys) {
     ctx.scene.add(mesh);
   });
   ctx.updatables.push((dt) => mat.userData.tick(dt, ctx.env?.night ?? 0));
+}
+
+// EAU DORMANTE (16/12/2026) : composantes d'eau (4-voisins) de moins de
+// 1,8 km dans leur plus grande longueur = lacs et bassins (Tête d'Or) ; les
+// fleuves traversent la carte (le masque s'arrête avec les polygones OSM,
+// ils n'en touchent pas toujours le bord). mask.still[k] = 1 sur ces mailles,
+// mask.stillDist(x, z) = distance (m) à l'eau dormante, plafonnée à 40 m.
+// Calculé une fois, après la reconstruction des îles.
+const BANK_W = 16; // berge en pente douce autour de l'eau dormante (m)
+function stillWaterInfo(mask) {
+  if (mask.still) return mask;
+  const { n, res, grid } = mask;
+  const still = new Uint8Array(n * n), comp = new Int32Array(n * n).fill(-1), pile = [];
+  let i0 = n, i1 = -1, j0 = n, j1 = -1, plans = 0, m2 = 0;
+  for (let s0 = 0; s0 < n * n; s0++) {
+    if (!grid[s0] || comp[s0] >= 0) continue;
+    const cells = [];
+    let a0 = n, a1 = 0, b0 = n, b1 = 0;
+    comp[s0] = s0; pile.push(s0);
+    while (pile.length) {
+      const k = pile.pop(), i = k % n, j = (k - i) / n;
+      cells.push(k);
+      if (i < a0) a0 = i; if (i > a1) a1 = i; if (j < b0) b0 = j; if (j > b1) b1 = j;
+      if (i > 0 && grid[k - 1] && comp[k - 1] < 0) { comp[k - 1] = s0; pile.push(k - 1); }
+      if (i < n - 1 && grid[k + 1] && comp[k + 1] < 0) { comp[k + 1] = s0; pile.push(k + 1); }
+      if (j > 0 && grid[k - n] && comp[k - n] < 0) { comp[k - n] = s0; pile.push(k - n); }
+      if (j < n - 1 && grid[k + n] && comp[k + n] < 0) { comp[k + n] = s0; pile.push(k + n); }
+    }
+    if (Math.max(a1 - a0, b1 - b0) * res > 1800) continue;
+    plans++; m2 += cells.length * res * res;
+    for (const k of cells) still[k] = 1;
+    i0 = Math.min(i0, a0); i1 = Math.max(i1, a1); j0 = Math.min(j0, b0); j1 = Math.max(j1, b1);
+  }
+  mask.still = still;
+  mask.stillStats = { plans, m2 };
+  // distance à l'eau dormante (chanfrein) dans son cadre élargi de 40 m
+  const M = Math.ceil(40 / res);
+  i0 = Math.max(0, i0 - M); j0 = Math.max(0, j0 - M); i1 = Math.min(n - 1, i1 + M); j1 = Math.min(n - 1, j1 + M);
+  const w = i1 - i0 + 1, h = j1 - j0 + 1;
+  if (w <= 0 || h <= 0) { mask.stillDist = () => Infinity; return mask; }
+  const d = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) d[j * w + i] = still[(j0 + j) * n + i0 + i] ? 0 : 1e6;
+  const D = Math.SQRT2;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i; let v = d[k];
+    if (i > 0) v = Math.min(v, d[k - 1] + 1);
+    if (j > 0) { v = Math.min(v, d[k - w] + 1); if (i > 0) v = Math.min(v, d[k - w - 1] + D); if (i < w - 1) v = Math.min(v, d[k - w + 1] + D); }
+    d[k] = v;
+  }
+  for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+    const k = j * w + i; let v = d[k];
+    if (i < w - 1) v = Math.min(v, d[k + 1] + 1);
+    if (j < h - 1) { v = Math.min(v, d[k + w] + 1); if (i < w - 1) v = Math.min(v, d[k + w + 1] + D); if (i > 0) v = Math.min(v, d[k + w - 1] + D); }
+    d[k] = v;
+  }
+  const bound = mask.bound;
+  // bilinéaire (la berge suit la distance sans marches de 4 m)
+  mask.stillDist = (x, z) => {
+    const u = (x + bound) / res - 0.5 - i0, v = (z + bound) / res - 0.5 - j0;
+    if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) return Infinity;
+    const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, k = iv * w + iu;
+    const c = (d[k] * (1 - fu) + d[k + 1] * fu) * (1 - fv) + (d[k + w] * (1 - fu) + d[k + w + 1] * fu) * fv;
+    return c > 1e5 ? Infinity : Math.max(0, c * res - res * 0.5);
+  };
+  return mask;
+}
+
+// pavillons des parcs : pierre dorée, ocre, brique, enduit crème
+const PARC_TINTS = [0xdcc9a4, 0xc9a77c, 0xb57a5c, 0xe4d6bb, 0xa9704f, 0xd3bb8e];
+
+// ÎLES DES LACS (16/12/2026) : fetch-osm n'exporte que le contour EXTÉRIEUR
+// des plans d'eau ; les îles (trous des multipolygones) étaient de l'eau.
+// Au lac de la Tête d'Or, la grande île de la baie nord n'existait pas : ses
+// allées flottaient sur le lac en boucle. On la reconstruit d'après ce qui
+// est posé dessus : espaces verts OSM dans le plan d'eau, allées qui ne
+// touchent aucune rive (une passerelle touche la terre à un bout), puis
+// fermeture (dilatation / érosion de 2 mailles) et remplissage de l'eau
+// enfermée. Seulement pour les plans d'eau de moins de 1,8 km (pas les
+// fleuves) ; l'île du Souvenir garde son sol à elle (teteDor.js).
+function carveLakeIslands(mask, data, souvenir) {
+  const { grid, n, res, bound } = mask;
+  const cell = (x, z) => [Math.floor((x + bound) / res), Math.floor((z + bound) / res)];
+  const isW = (c, r) => c >= 0 && r >= 0 && c < n && r < n && grid[r * n + c] === 1;
+  const inR = (r, x, z) => {
+    let ins = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, zi] = r[i], [xj, zj] = r[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) ins = !ins;
+    }
+    return ins;
+  };
+  const loinSouvenir = (x, z) => Math.hypot(x - souvenir[0], z - souvenir[1]) > 75;
+  let iles = 0, m2 = 0;
+  const cells = []; // centres des mailles rendues à la terre (pelouse, greens.js)
+  for (const R of data.waterPolys ?? []) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of R) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    if (Math.max(x1 - x0, z1 - z0) > 1800) continue;
+    const [c0, r0] = cell(x0, z0), [c1, r1] = cell(x1, z1);
+    const w = c1 - c0 + 1, h = r1 - r0 + 1;
+    if (w < 3 || h < 3) continue;
+    const land = new Uint8Array(w * h);
+    const mark = (x, z, rad) => {
+      const [ca, ra] = cell(x - rad, z - rad), [cb, rb] = cell(x + rad, z + rad);
+      for (let r = Math.max(r0, ra); r <= Math.min(r1, rb); r++) for (let c = Math.max(c0, ca); c <= Math.min(c1, cb); c++) {
+        const cx = -bound + (c + 0.5) * res, cz = -bound + (r + 0.5) * res;
+        if (Math.hypot(cx - x, cz - z) <= rad + res * 0.5 && isW(c, r)) land[(r - r0) * w + c - c0] = 1;
+      }
+    };
+    let found = false;
+    // espaces verts posés dans le plan d'eau
+    for (const g of data.greens ?? []) {
+      const pts = [];
+      let inside = 0;
+      for (let i = 0; i + 1 < g.p.length; i += 2) { pts.push([g.p[i], g.p[i + 1]]); if (inR(R, g.p[i], g.p[i + 1])) inside++; }
+      if (pts.length < 3 || inside < pts.length * 0.8) continue;
+      if (!pts.every(([x, z]) => loinSouvenir(x, z))) continue;
+      let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+      for (const [x, z] of pts) { gx0 = Math.min(gx0, x); gx1 = Math.max(gx1, x); gz0 = Math.min(gz0, z); gz1 = Math.max(gz1, z); }
+      for (let z = gz0; z <= gz1; z += res * 0.5) for (let x = gx0; x <= gx1; x += res * 0.5) if (inR(pts, x, z)) mark(x, z, 3);
+      for (const [x, z] of pts) mark(x, z, 3);
+      found = true;
+    }
+    // allées sur l'eau qui ne touchent pas la terre (une passerelle, si)
+    const tours = [];
+    for (const pa of data.paths ?? []) {
+      const pts = [];
+      for (let i = 0; i + 1 < pa.p.length; i += 2) pts.push([pa.p[i], pa.p[i + 1]]);
+      if (!pts.length || !pts.every(([x, z]) => inR(R, x, z) && loinSouvenir(x, z))) continue;
+      const bout = (p) => { const [c, r] = cell(p[0], p[1]); return isW(c, r); };
+      if (!bout(pts[0]) || !bout(pts[pts.length - 1])) continue;
+      if (pts.length > 1) tours.push(pts.slice());
+      const rad = Math.max(6, (pa.w ?? 2) / 2 + 4);
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[Math.min(i + 1, pts.length - 1)];
+        const L = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.ceil(L / (res * 0.5)));
+        for (let j = 0; j <= k; j++) mark(ax + ((bx - ax) * j) / k, az + ((bz - az) * j) / k, rad);
+      }
+      found = true;
+    }
+    if (!found) continue;
+    // tour de l'île : allées raboutées bout à bout (12 m), la chaîne refermée
+    // si ses deux bouts sont à moins de 90 m — tout l'intérieur est de la terre
+    tours.sort((a, b) => b.length - a.length);
+    const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    while (tours.length) {
+      let ch = tours.shift(), grow = true;
+      while (grow) {
+        grow = false;
+        for (let i = 0; i < tours.length; i++) {
+          const t = tours[i], a = ch[0], b = ch[ch.length - 1];
+          if (d2(b, t[0]) < 12) ch = ch.concat(t);
+          else if (d2(b, t[t.length - 1]) < 12) ch = ch.concat(t.slice().reverse());
+          else if (d2(a, t[t.length - 1]) < 12) ch = t.concat(ch);
+          else if (d2(a, t[0]) < 12) ch = t.slice().reverse().concat(ch);
+          else continue;
+          tours.splice(i, 1); grow = true; break;
+        }
+      }
+      let L = 0;
+      for (let i = 1; i < ch.length; i++) L += d2(ch[i - 1], ch[i]);
+      if (ch.length < 4 || L < 120 || d2(ch[0], ch[ch.length - 1]) > 90) continue;
+      let qx0 = Infinity, qx1 = -Infinity, qz0 = Infinity, qz1 = -Infinity;
+      for (const [x, z] of ch) { qx0 = Math.min(qx0, x); qx1 = Math.max(qx1, x); qz0 = Math.min(qz0, z); qz1 = Math.max(qz1, z); }
+      for (let z = qz0; z <= qz1; z += res * 0.5) for (let x = qx0; x <= qx1; x += res * 0.5) if (inR(ch, x, z)) mark(x, z, 2);
+    }
+    // fermeture : dilatation puis érosion de 2 mailles
+    const morph = (src, dil) => {
+      const out = new Uint8Array(w * h);
+      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+        let v = dil ? 0 : 1;
+        for (let dr = -2; dr <= 2 && v === (dil ? 0 : 1); dr++) for (let dc = -2; dc <= 2; dc++) {
+          if (dr * dr + dc * dc > 5) continue;
+          const rr = r + dr, cc = c + dc;
+          const s = rr < 0 || cc < 0 || rr >= h || cc >= w ? 0 : src[rr * w + cc];
+          if (dil && s) { v = 1; break; }
+          if (!dil && !s) { v = 0; break; }
+        }
+        out[r * w + c] = v;
+      }
+      return out;
+    };
+    const closed = morph(morph(land, true), false);
+    for (let k = 0; k < w * h; k++) {
+      if (!(closed[k] || land[k])) continue;
+      const c = c0 + (k % w), r = r0 + Math.floor(k / w);
+      const cx = -bound + (c + 0.5) * res, cz = -bound + (r + 0.5) * res;
+      if (isW(c, r) && loinSouvenir(cx, cz)) land[k] = 2;
+    }
+    // l'eau enfermée par les îles devient terre (on garde la plus grande nappe)
+    const comp = new Int32Array(w * h).fill(-1), sizes = [], pile = [];
+    for (let k = 0; k < w * h; k++) {
+      const c = c0 + (k % w), r = r0 + Math.floor(k / w);
+      if (land[k] === 2 || !isW(c, r) || comp[k] >= 0) continue;
+      const id = sizes.length;
+      let sz = 0;
+      comp[k] = id; pile.push(k);
+      while (pile.length) {
+        const q = pile.pop(), qc = q % w, qr = (q - qc) / w;
+        sz++;
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ac = qc + dc, ar = qr + dr;
+          if (ac < 0 || ar < 0 || ac >= w || ar >= h) continue;
+          const a = ar * w + ac;
+          if (comp[a] >= 0 || land[a] === 2 || !isW(c0 + ac, r0 + ar)) continue;
+          comp[a] = id; pile.push(a);
+        }
+      }
+      sizes.push(sz);
+    }
+    const big = sizes.indexOf(Math.max(...sizes));
+    for (let k = 0; k < w * h; k++) {
+      const c = c0 + (k % w), r = r0 + Math.floor(k / w);
+      if (comp[k] >= 0 && comp[k] !== big && sizes[comp[k]] * res * res < 20000) land[k] = 2;
+      if (land[k] === 2) { grid[r * n + c] = 0; m2 += res * res; cells.push(-bound + (c + 0.5) * res, -bound + (r + 0.5) * res); }
+    }
+    iles++;
+  }
+  return { plans: iles, m2, cells, res };
 }
 
 // Ruban aval du Rhône : prolonge visuellement et physiquement le fleuve au
@@ -1008,6 +1245,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // au sud-est de la basilique) : réservé AVANT la plantation des arbres
     ctx.ficelle = { A: { x: -222 * K, z: -150 * K }, B: { x: basX + 34 * K, z: basZ + 22 * K } };
     const mask = buildWaterMask(data.waterPolys, bound);
+    // îles des lacs (Tête d'Or) : terre rendue au masque avant le terrain
+    if (mask && full) ctx.ilesLac = carveLakeIslands(mask, data, ileSouvenirXZ(data.scale ?? 0.5));
     // Les polygones Overpass peuvent finir quelques dizaines de mètres avant
     // le bord sud. On renforce les deux lits réels et prolonge le Rhône après
     // la jonction, jusqu'au-delà de la limite visible de la carte.
@@ -1058,10 +1297,22 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       const waterDist = waterDistanceFn(mask);
       ctx.waterDistance = waterDist;
       const shoreMax = (x, z) => Math.max(0.5, waterDist(x, z) - 12 * K);
+      // BERGES DES LACS (16/12/2026) : l'eau dormante reste au niveau des
+      // fleuves (reflets, barques), mais la pelouse descend vers elle en
+      // pente douce sur BANK_W m jusqu'à une bordure de pierre de 30 cm —
+      // avant, le lac de la Tête d'Or était un bassin à quais de 2 m
+      stillWaterInfo(mask);
+      const bankTop = WATER_Y + 0.32;
       ctx.terrainHeight = (x, z) => {
         if (mask.isWater(x, z)) return BED_Y;
-        const h = ground(x, z);
-        return h > 0.5 ? Math.min(h, shoreMax(x, z)) : h;
+        let h = ground(x, z);
+        if (h > 0.5) h = Math.min(h, shoreMax(x, z));
+        const ds = mask.stillDist(x, z);
+        if (ds < BANK_W) {
+          const t = ds / BANK_W, k = t * t * (3 - 2 * t);
+          h = Math.min(h, bankTop + (Math.max(h, bankTop) - bankTop) * k);
+        }
+        return h;
       };
       buildWaterSurfaces(ctx, data.waterPolys);
       if (rhoneContinuation) buildRiverContinuation(ctx, rhoneContinuation);
@@ -2598,7 +2849,11 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       continue;
     }
     // Moderne : teintes choisies par hachage (aucun rand() consommé)
-    if (b.parc) { h = Math.min(h, 4.8 * RH); wallColor.set(0xeadcc1); }
+    // pavillons du parc de la Tête d'Or (teteDor.js marquerSerres) : bas,
+    // pierre, ocre ou brique (hachage), fenêtres et toit de tuiles ou de zinc
+    // (16/12/2026 — c'étaient de longues boîtes d'enduit aveugles, jusque sur
+    // la grande île du lac)
+    if (b.parc) { h = Math.min(h, 4.8 * RH); wallColor.set(PARC_TINTS[hash2(bi * 29 + 3) % PARC_TINTS.length]); }
     const modern = !b.parc && !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
     if (modern) {
       ctx.modernCount++;
@@ -2658,7 +2913,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
       // façades étaient des murs aveugles — OSM les découpe en bandes minces
       // dont l'emprise passait sous les 20 m² ; un mur long garde ses fenêtres)
-      const small = b.parc || (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
+      const small = (maxX - minX) * (maxZ - minZ) < 20 * K2 && len < 6 * K;
       // Contour DÉTAILLÉ (Palais Saint-Pierre : 163 sommets, un par pilastre
       // ou ressaut, 11/12/2026) : ses tronçons courts étaient tous aveugles —
       // une façade de 100 m sans une fenêtre. Ils prennent maintenant une
@@ -2797,7 +3052,8 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = (b.parc || modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
+    const roofKind = b.parc ? (footA < 30 * K2 ? 'plat' : footA < 2600 ? 'tuile' : 'zinc')
+      : (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
     // Toit-terrasse : gravier ou membrane GRIS (il reprenait la teinte des
     // tuiles : grands aplats rouges sur la Part-Dieu, les gares, les écoles).
@@ -4086,6 +4342,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
     lodInstances(everBill, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
   }
   ctx.treeSpots = valid; // (bancs d'essai)
+  // canopée peinte sur le sol au loin (greens.js) : les bois vus d'en haut
+  paintCanopy(ctx, valid, ever);
   // Arbres en volume jusqu'à LOD_DIST, imposteurs au-delà (jusqu'à la portée
   // de vue) : seules les instances à portée partent au GPU (render/instlod.js)
   lodInstances(trunks, { maxD: LOD_DIST });

@@ -81,6 +81,18 @@ const LIEUX = {
   prairie: { from: 'saintex', dx: -14, dz: -12, to: 'saintex', pitch: -0.28 }, // pelouse de Bellecour, de près
   herbecarnot: { from: 'place-carnot', dx: 0, dz: -40, to: 'place-carnot', pitch: -0.3 },
   tetedor: { from: 'roi', dx: 1309, dz: -2115, yaw: -0.65, pitch: 0.02 },
+  // parc paysager de la Tête d'Or (16/12/2026) : plan vu d'en haut (nord en haut)
+  parcplan: { x: 1650, z: -2420, hauteur: 1150, yaw: 0, pitch: -1.5707 },
+  baienord: { x: 1880, z: -2720, hauteur: 320, yaw: 0, pitch: -1.5707 }, // îles du nord du lac
+  ilesouest: { x: 1440, z: -2470, hauteur: 320, yaw: 0, pitch: -1.5707 }, // île du Souvenir et voisines
+  rivest: { x: 1852, z: -2560, hauteur: 1.7, yaw: 1.57, pitch: 0.0 }, // le lac depuis la rive est
+  rivenord: { x: 1552, z: -2276, hauteur: 1.7, yaw: -0.03, pitch: 0.0 },
+  rivesud: { x: 1572, z: -2695, hauteur: 1.7, yaw: 3.05, pitch: 0.0 },
+  bosquet: { x: 1950, z: -1850, hauteur: 1.7, yaw: 2.21, pitch: 0.03 }, // prairie face aux bosquets
+  pelouse: { x: 1800, z: -2000, hauteur: 1.7, yaw: -0.29, pitch: 0.03 },
+  cygnes: { x: 1636, z: -2506, hauteur: 0.6, yaw: 2.24, pitch: -0.15 }, // depuis une barque (cygnes : teteDor.js)
+  pavillons: { x: 1880, z: -2640, hauteur: 70, yaw: 2.1, pitch: -0.45 }, // pavillons du parc vus d'en haut
+  ilenord: { x: 1865, z: -2700, hauteur: 1.7, yaw: 1.57, pitch: 0.0 }, // la grande île de la baie nord
   partdieu: { from: 'crayon', dx: -110, dz: 85, to: 'crayon', pitch: 0.23 },
   // place Antonin-Poncet et clocher de la Charité (14/12/2026) : depuis le
   // point du banc des lots (?banc=lots), puis en hauteur

@@ -65,6 +65,14 @@ function paintLandcover(ctx, greens, bound) {
   g.fillStyle = '#000';
   g.fillRect(0, 0, N, N);
   const s = N / size;
+  // îles des lacs (cityReal.js carveLakeIslands) : pelouse sous les espaces
+  // verts qui y sont posés
+  const il = ctx.ilesLac;
+  if (il?.cells?.length) {
+    g.fillStyle = 'rgb(255,0,0)';
+    const half = (il.res / 2 + 1) * s;
+    for (let i = 0; i < il.cells.length; i += 2) g.fillRect((il.cells[i] + bound) * s - half, (il.cells[i + 1] + bound) * s - half, half * 2, half * 2);
+  }
   const order = { g: 0, a: 1, c: 1, w: 2, j: 3, p: 4 }; // le plus précis en dernier
   const list = greens.slice().sort((a, b) => (order[a.k] ?? 0) - (order[b.k] ?? 0));
   for (const gr of list) {
@@ -95,14 +103,19 @@ function patchTerrain(ctx, tex, bound) {
   // teintes de la saison (pelouses et sous-bois)
   const lawnHex = { hiver: 0x5d7646, automne: 0x62783f, printemps: 0x5a8a42, ete: 0x5a8240 }[season];
   ctx.greenLawnHex = lawnHex;
-  const woodHex = season === 'hiver' ? 0x4a4434 : season === 'automne' ? 0x56492f : 0x35492b;
+  const woodHex = season === 'hiver' ? 0x575238 : season === 'automne' ? 0x56492f : 0x35492b;
   const U = {
     uLand: { value: tex },
     uLandBox: { value: new THREE.Vector3(-bound, -bound, bound * 2) },
     uLawn: { value: new THREE.Color(lawnHex) },
     uWood: { value: new THREE.Color(woodHex) },
     uSand: { value: new THREE.Color(0xc2ad86) }, // stabilisé lyonnais (Bellecour, quais)
+    // canopée vue de loin (paintCanopy, posée après la plantation)
+    uCanopy: { value: canopyVide() },
+    uCanD: { value: new THREE.Color({ hiver: 0x5f5450, automne: 0x8a6a3a, printemps: 0x587c3a, ete: 0x4d6c34 }[season]) },
+    uCanE: { value: new THREE.Color(0x2e4a35) },
   };
+  ctx.__canopyU = U;
   const patch = (shader) => {
     Object.assign(shader.uniforms, U);
     shader.vertexShader = shader.vertexShader
@@ -113,6 +126,8 @@ function patchTerrain(ctx, tex, bound) {
 uniform sampler2D uLand;
 uniform vec3 uLandBox;
 uniform vec3 uLawn, uWood, uSand;
+uniform sampler2D uCanopy;
+uniform vec3 uCanD, uCanE;
 varying vec2 vLandXZ;
 // part pelouse / sous-bois / stabilisé du pixel, relue par render/matieres.js
 vec3 landW = vec3(0.0);
@@ -140,6 +155,26 @@ float landNoise(vec2 p) {
     diffuseColor.rgb = mix(diffuseColor.rgb, mixC, clamp(tot, 0.0, 1.0));
     landW = lc / max(tot, 1e-3) * clamp(tot, 0.0, 1.0);
   }
+  // CANOPÉE VUE DE LOIN (16/12/2026) : au-delà de ~110 m les arbres ne sont
+  // plus que deux panneaux croisés (presque invisibles d'en haut, et l'hiver
+  // leurs rameaux s'évaporent) — le sol des bois sortait en grands aplats de
+  // litière brune. La couverture des houppiers (carte cuite à la plantation,
+  // R feuillus, G persistants) est peinte sur le sol, en houppiers ronds
+  // (bruit à l'échelle d'une couronne), seulement au loin
+  #ifdef USE_FOG
+  if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
+    vec2 cn = texture2D(uCanopy, luv).rg;
+    float cf = smoothstep(100.0, 190.0, vFogDepth);
+    float cov = cn.r + cn.g;
+    if (cov * cf > 0.003) {
+      float cr = landNoise(vLandXZ * 0.31) * 0.65 + landNoise(vLandXZ * 0.9) * 0.35;
+      float vis = smoothstep(0.42, 0.72, cr * 0.55 + cov * 0.62);
+      vec3 cc = (uCanD * cn.r + uCanE * cn.g) / max(cov, 1e-3);
+      cc *= 0.62 + cr * 0.62;
+      diffuseColor.rgb = mix(diffuseColor.rgb, cc, vis * cf * min(1.0, cov * 1.25));
+    }
+  }
+  #endif
 }`);
   };
   const prev = mat.userData.shaderPatch;
@@ -150,6 +185,48 @@ float landNoise(vec2 p) {
   mat.customProgramCacheKey = () => 'terrain' + mat.userData.shaderPatchKey;
   mat.needsUpdate = true;
   return true;
+}
+
+function canopyVide() {
+  const t = new THREE.DataTexture(new Uint8Array([0, 0]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType);
+  t.needsUpdate = true;
+  return t;
+}
+
+// Carte de couverture des houppiers (R feuillus, G persistants), 1024 px
+// sur toute la carte (~7 m par pixel) : chaque arbre dépose l'aire de sa
+// couronne dans sa case, couverture = 1 − exp(−aire / aire du pixel), flou
+// léger. Appelée par buildGreenery une fois les arbres placés.
+export function paintCanopy(ctx, spots, ever) {
+  const U = ctx.__canopyU;
+  if (!U || !spots?.length) return 0;
+  const N = 1024, bound = ctx.worldBound, size = bound * 2, px = size / N;
+  const acc = new Float32Array(N * N * 2);
+  spots.forEach(([x, z, s = 1], i) => {
+    const c = Math.floor(((x + bound) / size) * N), r = Math.floor(((z + bound) / size) * N);
+    if (c < 0 || r < 0 || c >= N || r >= N) return;
+    const rad = (ever[i] ? 2.4 : 2.9) * s;
+    acc[(r * N + c) * 2 + (ever[i] ? 1 : 0)] += Math.PI * rad * rad;
+  });
+  // flou léger par dispersion (seules les cases plantées sont parcourues)
+  const blur = new Float32Array(N * N * 2), pa = px * px, out = new Uint8Array(N * N * 2);
+  for (let k = 0; k < N * N * 2; k++) {
+    const v = acc[k];
+    if (!v) continue;
+    const ch = k & 1, cell = k >> 1, c = cell % N, r = (cell - c) / N;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || cc < 0 || rr >= N || cc >= N) continue;
+      blur[(rr * N + cc) * 2 + ch] += v * (dr || dc ? (dr && dc ? 0.06 : 0.12) : 0.28);
+    }
+  }
+  for (let k = 0; k < N * N * 2; k++) if (blur[k]) out[k] = Math.round(255 * (1 - Math.exp(-blur[k] / pa * 1.1)));
+  const t = new THREE.DataTexture(out, N, N, THREE.RGFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  U.uCanopy.value = t;
+  delete ctx.__canopyU;
+  return spots.length;
 }
 
 // --- Hauteur EXACTE du maillage du sol (triangles du PlaneGeometry) ---------
@@ -269,6 +346,7 @@ function planTrees(ctx, data, greens, paths) {
   const BV = ctx.belvedere;
   const inView = (x, z) => BV && x > BV.x - 12 && x < BV.x + 170 && z > BV.z0 - 40 && z < BV.z1 + 40;
   const cand = [];
+  const grands = []; // parcs paysagers (plantés à part, voir landscapePark)
   // densité (m² par arbre) : parc 520, cimetière 700, jardins ouvriers 1000,
   // bois 130 en plaine (moitié moins sur les collines, déjà boisées par les balmes)
   for (const g of greens) {
@@ -277,6 +355,11 @@ function planTrees(ctx, data, greens, paths) {
     const r = ringOf(g.p);
     const A = ringArea(r);
     if (A < 150) continue;
+    // grand parc (Tête d'Or…) : les tirages de rnd() restent faits à
+    // l'identique (les autres espaces verts ne bougent pas), ses arbres
+    // viennent de la composition paysagère
+    const grand = g.k === 'g' && A > GRAND_PARC;
+    if (grand) grands.push(r);
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const n = Math.round(A / per);
@@ -286,23 +369,25 @@ function planTrees(ctx, data, greens, paths) {
       i++;
       const h = H(x, z);
       if (g.k === 'w' && h > 4 && rnd() > 0.55) continue; // collines : les balmes y plantent déjà
-      cand.push([x, z, sc, h]);
+      if (!grand) cand.push([x, z, sc, h]);
     }
   }
   const onRoad = ctx.__greensRoadTest;
+  const libre = (x, z, h) => {
+    if (h < -0.4 || ctx.waterMask?.isWater(x, z)) return false;
+    if (onPath(x, z) || onBare(x, z) || onRoad?.(x, z) || ctx.onTram?.(x, z) || inView(x, z)) return false;
+    if (ctx.reservedAt?.(x, z) || ctx.pentesCovers?.(x, z) || ctx.theatre?.covers(x, z)) return false;
+    if (B && x > B.minX - 4 && x < B.maxX + 4 && z > B.minZ - 4 && z < B.maxZ + 4) return false;
+    if (plans.some((p) => p.has?.(x, z))) return false; // places habillées : leurs propres platanes
+    for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, 2) : []) {
+      if (x > b.minX - 1.5 && x < b.maxX + 1.5 && z > b.minZ - 1.5 && z < b.maxZ + 1.5) return false;
+    }
+    return true;
+  };
   const out = [];
   for (const t of cand) {
     const [x, z, , h] = t;
-    if (h < -0.4 || ctx.waterMask?.isWater(x, z)) continue;
-    if (onPath(x, z) || onBare(x, z) || onRoad?.(x, z) || ctx.onTram?.(x, z) || inView(x, z)) continue;
-    if (ctx.reservedAt?.(x, z) || ctx.pentesCovers?.(x, z) || ctx.theatre?.covers(x, z)) continue;
-    if (B && x > B.minX - 4 && x < B.maxX + 4 && z > B.minZ - 4 && z < B.maxZ + 4) continue;
-    if (plans.some((p) => p.has?.(x, z))) continue; // places habillées : leurs propres platanes
-    let hit = false;
-    for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, 2) : []) {
-      if (x > b.minX - 1.5 && x < b.maxX + 1.5 && z > b.minZ - 1.5 && z < b.maxZ + 1.5) { hit = true; break; }
-    }
-    if (hit) continue;
+    if (!libre(x, z, h)) continue;
     out.push([x, z, t[2], Math.max(0, h)]);
   }
   // plafond (perf mobile) : éclairci uniformément (le parc de la Tête d'Or,
@@ -313,8 +398,153 @@ function planTrees(ctx, data, greens, paths) {
     const k = CAP / out.length;
     kept = out.filter(() => rnd() < k);
   }
+  // parcs paysagers : après le plafond (budget à part, ils ne l'éclaircissent pas)
+  const bois = greens.filter((g) => g.k === 'w').map((g) => ringOf(g.p));
+  const stats = [];
+  grands.forEach((r, i) => {
+    const t = landscapePark(ctx, r, 7001 + i * 31, libre, H, bois);
+    stats.push(t.stats);
+    kept.push(...t.arbres);
+  });
+  ctx.parcsPaysagers = stats;
   ctx.extraTreeSpots = [...(ctx.extraTreeSpots ?? []), ...kept];
   return kept.length;
+}
+
+// --- Parcs paysagers (16/12/2026, « faire quelque chose de joli » à la Tête
+// d'Or) ----------------------------------------------------------------------
+// Un grand parc n'est pas un verger : arbres tirés au hasard partout = pelouse
+// piquetée. Composition « à l'anglaise » : lisière boisée le long des grilles,
+// bosquets serrés séparés par de grandes prairies ouvertes, quelques arbres
+// isolés majestueux au milieu des pelouses, groupes de cèdres (verts l'hiver),
+// rives du lac plantées avec des trouées pour la vue. Tout vient de deux
+// champs de bruit à graine fixe (hachage entier) : bosquets et clairières ont
+// des formes naturelles, aucun Math.random, la séquence rand() partagée ne
+// bouge pas. Arbres versés dans ctx.extraTreeSpots ([x, z, échelle, sol,
+// persistant]).
+export const GRAND_PARC = 150000; // m² (15 ha)
+const PAS = 6.5; // maille des candidats (m)
+const MAX_PARC = 3200; // arbres au plus par parc (perf mobile)
+
+function hash2(i, j, s) {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 982451653)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// bruit de valeur lissé (0..1), échelle en mètres
+export function parkNoise(x, z, ech, s) {
+  const u = x / ech, v = z / ech;
+  const i = Math.floor(u), j = Math.floor(v);
+  let fu = u - i, fv = v - j;
+  fu = fu * fu * (3 - 2 * fu);
+  fv = fv * fv * (3 - 2 * fv);
+  const a = hash2(i, j, s), b = hash2(i + 1, j, s), c = hash2(i, j + 1, s), d = hash2(i + 1, j + 1, s);
+  return (a + (b - a) * fu) * (1 - fv) + (c + (d - c) * fu) * fv;
+}
+const lisse = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function landscapePark(ctx, r, seed, libre, H, bois) {
+  const rnd = makeRand(seed);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  // distance au bord du parc : segments rangés par cases de 40 m
+  const C = 40, seg = new Map();
+  for (let i = 0; i < r.length; i++) {
+    const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length];
+    for (let cx = Math.floor((Math.min(ax, bx) - 45) / C); cx <= Math.floor((Math.max(ax, bx) + 45) / C); cx++)
+      for (let cz = Math.floor((Math.min(az, bz) - 45) / C); cz <= Math.floor((Math.max(az, bz) + 45) / C); cz++) {
+        const k = cx * 65536 + cz;
+        if (!seg.has(k)) seg.set(k, []);
+        seg.get(k).push([ax, az, bx, bz]);
+      }
+  }
+  const bord = (x, z) => {
+    let d = 45;
+    for (const [ax, az, bx, bz] of seg.get(Math.floor(x / C) * 65536 + Math.floor(z / C)) ?? []) {
+      const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+      d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z));
+    }
+    return d;
+  };
+  // distance à l'eau (lac) : chanfrein sur le masque d'eau, dans l'emprise
+  const M = ctx.waterMask;
+  let eau = () => Infinity;
+  if (M) {
+    const { res, bound, n } = M;
+    const c0 = Math.max(0, Math.floor((x0 - 40 + bound) / res)), c1 = Math.min(n - 1, Math.floor((x1 + 40 + bound) / res));
+    const r0 = Math.max(0, Math.floor((z0 - 40 + bound) / res)), r1 = Math.min(n - 1, Math.floor((z1 + 40 + bound) / res));
+    const w = c1 - c0 + 1, h = r1 - r0 + 1, d = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) d[j * w + i] = M.grid[(r0 + j) * n + c0 + i] ? 0 : 1e6;
+    const D = Math.SQRT2;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i; let v = d[k];
+      if (i > 0) v = Math.min(v, d[k - 1] + 1);
+      if (j > 0) { v = Math.min(v, d[k - w] + 1); if (i > 0) v = Math.min(v, d[k - w - 1] + D); if (i < w - 1) v = Math.min(v, d[k - w + 1] + D); }
+      d[k] = v;
+    }
+    for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+      const k = j * w + i; let v = d[k];
+      if (i < w - 1) v = Math.min(v, d[k + 1] + 1);
+      if (j < h - 1) { v = Math.min(v, d[k + w] + 1); if (i < w - 1) v = Math.min(v, d[k + w + 1] + D); if (i > 0) v = Math.min(v, d[k + w - 1] + D); }
+      d[k] = v;
+    }
+    eau = (x, z) => {
+      const i = Math.floor((x + bound) / res) - c0, j = Math.floor((z + bound) / res) - r0;
+      if (i < 0 || j < 0 || i >= w || j >= h) return Infinity;
+      return d[j * w + i] * res - res * 0.5;
+    };
+  }
+  const dansBois = (x, z) => bois.some((b) => inRing(b, x, z));
+  const arbres = [];
+  let lisiere = 0, bosquets = 0, isoles = 0, rives = 0, cedres = 0;
+  for (let z = z0 + PAS / 2; z < z1; z += PAS) {
+    for (let x = x0 + PAS / 2; x < x1; x += PAS) {
+      const px = x + (rnd() - 0.5) * PAS * 0.9, pz = z + (rnd() - 0.5) * PAS * 0.9;
+      const tire = rnd(), taille = rnd(), sorte = rnd();
+      if (!inRing(r, px, pz)) continue;
+      const dB = bord(px, pz), dE = eau(px, pz);
+      if (dE < 3) continue;
+      // bosquets : bruit à deux octaves (masses de 60 à 120 m, bords découpés)
+      const nb = parkNoise(px, pz, 95, seed) * 0.72 + parkNoise(px, pz, 28, seed + 1) * 0.28;
+      const pBosquet = lisse(0.56, 0.66, nb) * 0.62;
+      // lisière : ceinture dense le long des grilles, qui s'efface vers 40 m
+      const pLisiere = (1 - lisse(14, 42, dB)) * 0.7 * (0.55 + 0.45 * parkNoise(px, pz, 40, seed + 2));
+      // rives du lac : arbres au bord de l'eau, trouées pour la vue
+      const vue = parkNoise(px, pz, 55, seed + 3);
+      const pRive = (1 - lisse(6, 20, dE)) * lisse(0.38, 0.5, vue) * 0.55;
+      // prairie : quelques arbres isolés, à bonne distance de tout
+      const pIsole = 0.012;
+      // bois du parc (OSM) : déjà plantés par la boucle des bois, trop clair
+      // pour une futaie (vu d'en haut, un grand aplat de litière) — on serre
+      const pBois = dansBois(px, pz) ? 0.4 : 0;
+      const p = Math.max(pBosquet, pLisiere, pRive, pIsole, pBois);
+      if (tire >= p) continue;
+      const h = H(px, pz);
+      // berge en pente du lac (cityReal.js) : le sol y descend sous −0,4 m
+      if (!libre(px, pz, dE < 20 ? Math.max(h, 0) : h)) continue;
+      const genre = p === pIsole ? 'isole' : p === pRive ? 'rive' : p === pLisiere ? 'lisiere' : 'bosquet';
+      // cèdres en groupes (bruit lent) + quelques-uns isolés dans les prairies
+      const nc = parkNoise(px, pz, 130, seed + 4);
+      const ever = genre === 'isole' ? sorte < 0.45 : genre === 'rive' ? sorte < 0.08 : sorte < lisse(0.55, 0.72, nc) * 0.85 + 0.06;
+      // échelles : arbres isolés majestueux, bosquets serrés et hauts
+      const sc = genre === 'isole' ? 1.45 + taille * 0.5 : genre === 'rive' ? 0.95 + taille * 0.45 : 0.9 + taille * 0.55;
+      arbres.push([px, pz, sc, Math.max(0, h), ever]);
+      if (genre === 'isole') isoles++; else if (genre === 'rive') rives++; else if (genre === 'lisiere') lisiere++; else bosquets++;
+      if (ever) cedres++;
+    }
+  }
+  // plafond : éclaircir uniformément (sans toucher aux isolés)
+  let kept = arbres;
+  if (arbres.length > MAX_PARC) {
+    const k = (MAX_PARC - isoles) / (arbres.length - isoles);
+    kept = arbres.filter((t) => t[2] >= 1.45 || rnd() < k);
+  }
+  return { arbres: kept, stats: { arbres: kept.length, tires: arbres.length, lisiere, bosquets, isoles, rives, cedres } };
 }
 
 export function buildGreens(ctx, data, { onRoad } = {}) {

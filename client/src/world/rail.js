@@ -197,6 +197,52 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     };
   })();
   const thR = (x, z) => th(x, z) + elevAt(x, z); // hauteur du dessus de plateforme
+  // Seuls les réseaux qui franchissent quelque chose montent (16/12/2026) :
+  // le champ ci-dessus est spatial, et le petit train du parc de la Tête
+  // d'Or, voisin d'une grande ligne sur pont, filait à 6,5 m sur un remblai
+  // de pierre au milieu des pelouses. Voies reliées bout à bout ou en T (à
+  // 3 m près) = un réseau ; un réseau sans aucun pont reste au sol.
+  const upWay = (() => {
+    const par = ways.map((_, i) => i);
+    const find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
+    const G = 6, vg = new Map();
+    ways.forEach((w, wi) => {
+      for (let i = 0; i + 1 < w.p.length; i += 2) {
+        const k = Math.floor(w.p[i] / G) * 65536 + Math.floor(w.p[i + 1] / G);
+        if (!vg.has(k)) vg.set(k, []);
+        vg.get(k).push([w.p[i], w.p[i + 1], wi]);
+      }
+    });
+    ways.forEach((w, wi) => {
+      for (const i of [0, w.p.length - 2]) {
+        const x = w.p[i], z = w.p[i + 1];
+        for (let gx = Math.floor(x / G) - 1; gx <= Math.floor(x / G) + 1; gx++)
+          for (let gz = Math.floor(z / G) - 1; gz <= Math.floor(z / G) + 1; gz++)
+            for (const [px, pz, wj] of vg.get(gx * 65536 + gz) ?? [])
+              if (wj !== wi && Math.hypot(px - x, pz - z) < 3) par[find(wi)] = find(wj);
+      }
+    });
+    const ponts = new Set();
+    ways.forEach((w, wi) => { if (w.b) ponts.add(find(wi)); });
+    return ways.map((_, wi) => ponts.has(find(wi)));
+  })();
+  const elevW = (wi, x, z) => (upWay[wi] ? elevAt(x, z) : 0);
+  // même règle par position (trains, quais) : près d'une voie d'un réseau à pont
+  const upGrid = new Set();
+  ways.forEach((w, wi) => {
+    if (!upWay[wi]) return;
+    for (let i = 0; i + 3 < w.p.length; i += 2) {
+      const x1 = w.p[i], z1 = w.p[i + 1], x2 = w.p[i + 2], z2 = w.p[i + 3];
+      const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 6));
+      for (let k = 0; k <= n; k++) upGrid.add(Math.floor((x1 + ((x2 - x1) * k) / n) / 12) * 65536 + Math.floor((z1 + ((z2 - z1) * k) / n) / 12));
+    }
+  });
+  const upNear = (x, z) => {
+    for (let gx = Math.floor(x / 12) - 1; gx <= Math.floor(x / 12) + 1; gx++)
+      for (let gz = Math.floor(z / 12) - 1; gz <= Math.floor(z / 12) + 1; gz++) if (upGrid.has(gx * 65536 + gz)) return true;
+    return false;
+  };
+  const thP = (x, z) => th(x, z) + (upNear(x, z) ? elevAt(x, z) : 0);
 
   // ------------------------------------------------ ballast, rails, tablier
   const bal = [], balUv = [], balCol = [], rail = [], deck = [], via = [], viaCol = [], viaUv = [];
@@ -215,7 +261,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     for (let i = 0; i + 1 < w.p.length; i += 2) pts.push([w.p[i], w.p[i + 1]]);
     const a = arc(pts);
     if (a.L < 1) continue;
-    const prof = railProfile(a, thR, wet);
+    const prof = railProfile(a, upWay[wi] ? thR : th, wet);
     arcs.push({ a, prof, e: !!w.e, y: !!w.y, wi });
     const n = Math.ceil(a.L / 3);
     for (let k = 0; k < n; k++) {
@@ -229,7 +275,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       if (!tgrid.has(key)) tgrid.set(key, []);
       tgrid.get(key).push([mx, mz, wi]);
       const over = prof.over((d0 + d1) / 2);
-      const eM = elevAt(mx, mz);
+      const eM = elevW(wi, mx, mz);
       const lvl = !over && eM < 0.5 && onRoad(mx, mz);
       const hTop = lvl ? 0.1 : 0.3, hRail = hTop + 0.16;
       const P = (o, y, d, x, z) => [x + nx * o, y, z + nz * o];
@@ -359,7 +405,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       let side = 1, px = x + nx * 2.3, pz = z + nz * 2.3;
       if (nearOther(px, pz, wi)) { side = -1; px = x - nx * 2.3; pz = z - nz * 2.3; }
       if (nearOther(px, pz, wi)) continue; // faisceau serré : pas de mât entre les voies
-      const ev = elevAt(px, pz);
+      const ev = elevW(wi, px, pz);
       if (ev < 0.5 && onRoad(px, pz)) continue;
       masts.push([px, ev > 0.5 ? prof.y(d) + 0.3 : th(px, pz), pz, Math.atan2(-side * nx, -side * nz)]);
     }
@@ -422,7 +468,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     const pts = [];
     for (let i = 0; i + 1 < q.p.length; i += 2) pts.push(new THREE.Vector2(q.p[i], -q.p[i + 1]));
     let cx = 0, cz = 0, y = -Infinity;
-    for (const p of pts) { cx += p.x; cz += -p.y; y = Math.max(y, thR(p.x, -p.y)); }
+    for (const p of pts) { cx += p.x; cz += -p.y; y = Math.max(y, thP(p.x, -p.y)); }
     cx /= pts.length; cz /= pts.length;
     if (!Number.isFinite(y) || y < -0.4) continue;
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.55, bevelEnabled: false });
@@ -481,7 +527,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   const lines = chainTracks(main).map((pts) => ({ pts, a: arc(pts) })).filter((l) => l.a.L > 900);
   const runs = [];
   for (const ln of lines) {
-    ln.prof = railProfile(ln.a, thR, wet);
+    ln.prof = railProfile(ln.a, thP, wet);
     const st = [];
     for (const [x, z] of stations) {
       const [s, d] = ln.a.project(x, z);
