@@ -608,6 +608,7 @@ export function createArms(camera) {
       viewVisible = Boolean(v);
       right.visible = viewVisible;
       left.visible = viewVisible;
+      if (!viewVisible) fingerArm.visible = false;
     },
     getJetpackMuzzles() {
       camera.updateWorldMatrix(true, true);

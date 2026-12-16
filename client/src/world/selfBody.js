@@ -6,34 +6,41 @@ import { buildAvatar, avatarsEnabled, avatarFor } from './avatars.js';
 // son torse et ses jambes marcher, courir, s'accroupir — et son ombre au
 // sol. La tête et les bras de l'avatar sont escamotés (os à l'échelle ~0) :
 // les bras visibles restent ceux de l'arme (player/arms.js), au premier plan.
-// Rien au palier Bas, ni en véhicule, en vol, en mode photo ou en killcam.
+// Au palier Bas, chargement uniquement sur demande pour la vue de dos.
 export function createSelfBody(ctx, { controls, getName }) {
   let body = null;
   let lastX = 0, lastZ = 0, speed = 0;
-  if (avatarsEnabled()) {
+  const firstBody = avatarsEnabled();
+  const hidden = [];
+  let loading = false, failed = false;
+  function load() {
+    if (loading || body || failed) return;
+    loading = true;
     buildAvatar(avatarFor(getName())).then((av) => {
       for (const n of ['Bip01_Neck', 'Bip01_Head', 'Bip01_L_Clavicle', 'Bip01_R_Clavicle']) {
-        av.bone(n)?.scale.setScalar(0.0001);
+        const bone = av.bone(n);
+        if (bone) hidden.push([bone, bone.scale.clone()]);
       }
       av.group.traverse((o) => { o.frustumCulled = false; });
       av.group.visible = false;
       ctx.scene.add(av.group);
       body = av;
-    }).catch(() => {});
+    }).catch(() => { failed = true; }).finally(() => { loading = false; });
   }
+  if (firstBody) load();
 
   // À appeler à chaque image, après controls.update
-  function update(dt) {
+  function update(dt, follow = false) {
     if (!body) return;
     const g = body.group;
-    const show = !controls.vehicle && !controls.flying && !state.killcam &&
+    const show = (firstBody || follow) && !controls.vehicle && !controls.flying && !state.killcam &&
       !state.photoMode && !state.driving && !ctx.inPocketHidden && !ctx.hideSelfBody;
     if (g.visible !== show) g.visible = show;
     if (!show) return;
     const p = controls.position, yaw = controls.yaw;
     // un peu en retrait de l'œil : le torse ne mange pas l'image quand on
     // regarde ses pieds
-    const back = 0.3;
+    const back = follow ? 0 : 0.3;
     g.position.set(p.x + Math.sin(yaw) * back, p.y, p.z + Math.cos(yaw) * back);
     g.rotation.y = yaw;
     const v = dt > 0 ? Math.hypot(p.x - lastX, p.z - lastZ) / dt : 0;
@@ -42,7 +49,13 @@ export function createSelfBody(ctx, { controls, getName }) {
     g.userData.crouch = controls.crouched;
     g.userData.baseY = p.y;
     body.animate(0, (controls.onGround ? speed : 0) * 2.6);
+    for (const [bone, scale] of hidden) {
+      if (follow) bone.scale.copy(scale);
+      else bone.scale.setScalar(0.0001);
+    }
+    // Le tri des avatars lit la matrice du modèle avant le rendu.
+    body.model.updateWorldMatrix(true, false);
   }
 
-  return { update };
+  return { update, load, get ready() { return !!body; }, get failed() { return failed; } };
 }
