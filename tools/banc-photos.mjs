@@ -91,6 +91,8 @@ const LIEUX = {
   bosquet: { x: 1950, z: -1850, hauteur: 1.7, yaw: 2.21, pitch: 0.03 }, // prairie face aux bosquets
   pelouse: { x: 1800, z: -2000, hauteur: 1.7, yaw: -0.29, pitch: 0.03 },
   cygnes: { x: 1636, z: -2506, hauteur: 0.6, yaw: 2.24, pitch: -0.15 }, // depuis une barque (cygnes : teteDor.js)
+  pirogue: { from: 'pirogue', dx: 3.6, dz: 4.4, hauteur: 0.1, to: 'pirogue', pitch: -0.2 }, // la pirogue monoxyle sous son abri, depuis l'allée
+  pirogue2: { from: 'pirogue', dx: -4, dz: -3, hauteur: 3.2, to: 'pirogue', pitch: -0.55 },
   pavillons: { x: 1880, z: -2640, hauteur: 70, yaw: 2.1, pitch: -0.45 }, // pavillons du parc vus d'en haut
   ilenord: { x: 1865, z: -2700, hauteur: 1.7, yaw: 1.57, pitch: 0.0 }, // la grande île de la baie nord
   partdieu: { from: 'crayon', dx: -110, dz: 85, to: 'crayon', pitch: 0.23 },
@@ -173,7 +175,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     await route.fulfill({response,body});
   });
   page.on('crash', () => { throw Error('Arrêt du moteur de rendu'); });
-  page.on('pageerror', (e) => errs.push(e.message));
+  page.on('pageerror', (e) => { errs.push(e.message); console.log('erreur de la page :', e.message); });
   page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) errs.push(m.text()); });
   const base = Math.floor(Date.now() / CYCLE) * CYCLE + (HEURE[depart] ?? 0.3) * CYCLE;
   // Fixer le soleil sans remplacer requestAnimationFrame (caméra figée sous certaines versions de Playwright).

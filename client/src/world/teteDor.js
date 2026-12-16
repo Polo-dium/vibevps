@@ -610,6 +610,185 @@ function cygnes(ctx, autour, niveau) {
   ctx.cygnes = boucles; // (bancs d’essai)
 }
 
+// PIROGUE MONOXYLE (16/12/2026, souvenir de Polo) : chêne creusé d'un seul
+// tronc, 11,80 m × 0,96 m, bords de 0,64 m, une extrémité mutilée ; datée
+// des IVe-Ve siècles apr. J.-C. (carbone 14). Trouvée en 1862 près de
+// Brégnier-Cordon (Ain) lors de l'endiguement du Rhône — PAS au fond du lac —
+// elle a été exposée sous abri au parc de la Tête d'Or jusqu'en 2011 (musée
+// Escale Haut-Rhône depuis). Sources : Guichet du Savoir (BM de Lyon),
+// Wikipédia (Musée Escale Haut-Rhône). On la remet comme elle était : sous
+// son abri au bord du lac, avec un panneau qui dit la vraie histoire.
+const PIROGUE_TEXTE = '🛶 Pirogue monoxyle : un seul tronc de chêne creusé, 11,80 m de long pour 0,96 m de large, une trentaine de rameurs. Datée des IVe-Ve siècles (carbone 14). Trouvée en 1862 à Brégnier-Cordon (Ain) lors de l’endiguement du Rhône, exposée ici jusqu’en 2011, aujourd’hui au musée Escale Haut-Rhône.';
+
+function coquePirogue() {
+  // coque en sections le long de u (−5,9 poupe cassée → +5,9 proue)
+  const L = 5.9, W = 0.48, H = 0.64, EP = 0.075, NS = 70, NM = 10;
+  const h1 = (i, j) => { let h = Math.imul(i + 7, 374761393) ^ Math.imul(j + 3, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const larg = (u) => (u > 4.3 ? W * Math.sqrt(Math.max(0.02, 1 - ((u - 4.3) / (L - 4.3)) ** 2)) : u < -5.2 ? W * 0.94 : W);
+  const pos = [], col = [];
+  const C = (r, g, b) => [r, g, b];
+  // chêne gorgé d'eau puis séché : brun-gris, veiné dans la longueur
+  const bois = (u, a, k) => {
+    const v = 0.78 + 0.22 * Math.sin(a * 23 + Math.sin(u * 1.7) * 2.2) * 0.5 + h1(Math.floor(u * 3), Math.floor(a * 9)) * 0.14;
+    return k === 1 ? C(0.25 * v, 0.19 * v, 0.13 * v) : k === 2 ? C(0.52 * v, 0.44 * v, 0.34 * v) : C(0.38 * v, 0.3 * v, 0.21 * v);
+  };
+  // anneaux : [x, y] extérieur (k 0) et intérieur (k 1), de bord à bord
+  const anneau = (u, iu) => {
+    const w = larg(u), out = [], inn = [];
+    // bord usé : le haut du bordé ondule de quelques centimètres
+    const usure = (side) => H - 0.05 * h1(iu >> 2, side) - (u < -5.2 ? 0.12 * h1(iu, side + 5) : 0);
+    for (let j = 0; j <= NM; j++) {
+      const a = Math.PI * (j / NM); // 0 = bord gauche, π = bord droit
+      const yl = usure(j < NM / 2 ? 0 : 1);
+      out.push([-Math.cos(a) * w, yl * (1 - Math.sin(a) ** 1.6) + 0.0]);
+      inn.push([-Math.cos(a) * Math.max(0.02, w - EP), yl - (yl - EP - 0.06) * Math.sin(a) ** 1.3]);
+    }
+    return { out, inn };
+  };
+  const quad = (a, b, c, d, ca, cb, cc, cd) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); col.push(...ca, ...cb, ...cc, ...ca, ...cc, ...cd); };
+  let prev = null;
+  for (let i = 0; i <= NS; i++) {
+    const u = -L + (2 * L * i) / NS, r = anneau(u, i);
+    if (prev) {
+      for (let j = 0; j < NM; j++) {
+        const P = (q, k) => [k.u, q[1], q[0]];
+        const A = { u: prev.u }, B = { u };
+        quad(P(prev.r.out[j], A), P(r.out[j], B), P(r.out[j + 1], B), P(prev.r.out[j + 1], A),
+          bois(prev.u, j / NM, 0), bois(u, j / NM, 0), bois(u, (j + 1) / NM, 0), bois(prev.u, (j + 1) / NM, 0));
+        quad(P(prev.r.inn[j + 1], A), P(r.inn[j + 1], B), P(r.inn[j], B), P(prev.r.inn[j], A),
+          bois(prev.u, j / NM, 1), bois(u, j / NM, 1), bois(u, (j + 1) / NM, 1), bois(prev.u, (j + 1) / NM, 1));
+      }
+      // dessus des bordés (usé, plus clair)
+      for (const j of [0, NM]) {
+        const P = (q, uu) => [uu, q[1], q[0]];
+        const o0 = P(prev.r.out[j], prev.u), o1 = P(r.out[j], u), i0 = P(prev.r.inn[j], prev.u), i1 = P(r.inn[j], u);
+        const c = bois(u, j, 2);
+        if (j === 0) quad(o0, i0, i1, o1, c, c, c, c); else quad(o0, o1, i1, i0, c, c, c, c);
+      }
+    }
+    prev = { u, r };
+  }
+  // poupe cassée : paroi d'about (extérieur → intérieur), bois clair de cassure
+  const r0 = anneau(-L, 0);
+  for (let j = 0; j < NM; j++) {
+    const P = (q) => [-L, q[1], q[0]];
+    const c = C(0.55, 0.45, 0.33);
+    quad(P(r0.out[j]), P(r0.inn[j]), P(r0.inn[j + 1]), P(r0.out[j + 1]), c, c, c, c);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+function panneauPirogue() {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 320;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#1f3b2e'; g.fillRect(0, 0, 512, 320);
+  g.strokeStyle = '#d8c79a'; g.lineWidth = 6; g.strokeRect(10, 10, 492, 300);
+  g.fillStyle = '#efe3bf'; g.textAlign = 'center';
+  g.font = 'bold 38px Georgia, serif'; g.fillText('PIROGUE MONOXYLE', 256, 66);
+  g.font = '23px Georgia, serif';
+  [['Chêne creusé d’un seul tronc'], ['11,80 m — une trentaine de rameurs'], ['IVe-Ve siècle après J.-C.'], ['Trouvée en 1862 à Brégnier-Cordon (Ain)'], ['lors de l’endiguement du Rhône']]
+    .forEach(([t], i) => g.fillText(t, 256, 118 + i * 38));
+  const tex = new T.CanvasTexture(cv);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+function pirogue(ctx, ileXZ) {
+  const M = ctx.waterMask;
+  if (!M?.stillDist) return;
+  const d = M.stillDist;
+  // berge ouest, près du pied du pont de l'île du Souvenir (pas de hasard :
+  // balayage dans un ordre fixe, premier emplacement libre)
+  const P0 = [ileXZ[0] - 128, ileXZ[1]];
+  const paths = (ctx.greenPaths ?? []).filter((pa) => Math.abs(pa.p[0] - P0[0]) < 400 && Math.abs(pa.p[1] - P0[1]) < 400);
+  const surAllee = (x, z, m) => {
+    for (const pa of paths) for (let i = 0; i + 3 < pa.p.length; i += 2) {
+      const ax = pa.p[i], az = pa.p[i + 1], ex = pa.p[i + 2] - ax, ez = pa.p[i + 3] - az, l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+      if (Math.hypot(ax + ex * t - x, az + ez * t - z) < (pa.w ?? 2) / 2 + m) return true;
+    }
+    return false;
+  };
+  let spot = null;
+  for (let r = 0; r < 160 && !spot; r += 4) {
+    for (let a = 0; a < tau && !spot; a += r ? 4 / r : tau) {
+      const x = P0[0] + Math.cos(a) * r, z = P0[1] + Math.sin(a) * r;
+      const ds = d(x, z);
+      if (!(ds > 6 && ds < 11) || M.isWater(x, z)) continue;
+      const gx = d(x + 2, z) - d(x - 2, z), gz = d(x, z + 2) - d(x, z - 2), gl = Math.hypot(gx, gz);
+      if (gl < 0.5) continue;
+      const ax = -gz / gl, az = gx / gl; // le long de la rive
+      let ok = true;
+      for (const t of [-7.5, -3.5, 0, 3.5, 7.5]) for (const w of [-2.2, 2.2]) {
+        const px = x + ax * t - az * w, pz = z + az * t + ax * w;
+        if (M.isWater(px, pz) || d(px, pz) < 3 || surAllee(px, pz, 1.2)) ok = false;
+      }
+      if (ok && (ctx.colliders.nearby?.(x, z, 10) ?? []).some((b) => Math.abs(b.minX + b.maxX - 2 * x) < 20 && Math.abs(b.minZ + b.maxZ - 2 * z) < 20)) ok = false;
+      if (ok) spot = { x, z, ax, az };
+    }
+  }
+  if (!spot) return;
+  const { x, z, ax, az } = spot;
+  const y0 = ctx.terrainHeight(x, z);
+  const k = new Kit(ctx, x, z, y0, ax, az);
+  const zinc = 0x8a9096, poteau = 0x3d3a36;
+  // abri : six poteaux, toit de zinc à deux pans, faîtage
+  for (const u of [-6.6, 0, 6.6]) for (const v of [-1.55, 1.55]) {
+    k.box('metal', u - 0.08, u + 0.08, -0.3, 2.75, v - 0.08, v + 0.08, poteau, { collide: true });
+  }
+  for (const s of [-1, 1]) {
+    const pan = new T.BoxGeometry(14.2, 0.05, 2.05);
+    k.add('metal', pan, { u: 0, y: 2.98, v: s * 0.95, rx: s * 0.28, color: zinc });
+  }
+  k.box('metal', -7.1, 7.1, 3.2, 3.28, -0.06, 0.06, 0x6f757b);
+  for (const v of [-1.55, 1.55]) k.box('metal', -6.7, 6.7, 2.7, 2.8, v - 0.07, v + 0.07, poteau);
+  // main courante basse tout autour (on regarde, on ne touche pas)
+  for (const v of [-2.1, 2.1]) {
+    k.box('metal', -7.3, 7.3, 0.82, 0.87, v - 0.025, v + 0.025, poteau);
+    for (let u = -7.2; u <= 7.21; u += 1.8) k.box('metal', u - 0.025, u + 0.025, -0.2, 0.85, v - 0.025, v + 0.025, poteau);
+  }
+  for (const u of [-7.3, 7.3]) k.box('metal', u - 0.025, u + 0.025, 0.82, 0.87, -2.1, 2.1, poteau);
+  k.solid(-7.3, 7.3, 0, 0.87, -2.12, -2.08);
+  k.solid(-7.3, 7.3, 0, 0.87, 2.08, 2.12);
+  k.solid(-7.32, -7.28, 0, 0.87, -2.1, 2.1);
+  k.solid(7.28, 7.32, 0, 0.87, -2.1, 2.1);
+  // sol de gravier sous l'abri et quatre berceaux de chêne sombre
+  k.box('metal', -7.2, 7.2, -0.25, 0.03, -2.05, 2.05, 0xa39882);
+  for (const u of [-4.6, -1.6, 1.6, 4.4]) {
+    k.box('metal', u - 0.14, u + 0.14, 0, 0.32, -0.62, 0.62, 0x2e2620);
+    k.box('metal', u - 0.12, u + 0.12, 0.32, 0.42, -0.62, -0.38, 0x2e2620);
+    k.box('metal', u - 0.12, u + 0.12, 0.32, 0.42, 0.38, 0.62, 0x2e2620);
+  }
+  // lutrin du panneau, côté allée (la rive est derrière la coque)
+  const cote = d(x - az * 3, z + ax * 3) > d(x + az * 3, z - ax * 3) ? -1 : 1;
+  const vP = cote * 2.75;
+  k.box('metal', 7.8, 7.9, -0.2, 0.95, vP - 0.05, vP + 0.05, poteau);
+  const plaque = new T.PlaneGeometry(1.1, 0.69);
+  k.add('panneau', plaque, { u: 7.85, y: 1.15, v: vP, ry: Math.PI / 2, rz: 0, rx: 0, color: 0xffffff, keepUV: true });
+  k.add('metal', new T.BoxGeometry(0.04, 0.75, 1.16), { u: 7.83, y: 1.15, v: vP, color: 0x1b1b1b });
+  const groupe = k.build({ metal: opaque(), panneau: new T.MeshLambertMaterial({ map: panneauPirogue() }) }, 'Pirogue monoxyle', 0.3);
+  // la coque (couleurs de sommets : veinage, intérieur sombre, cassure claire)
+  const coque = coquePirogue();
+  coque.applyMatrix4(new T.Matrix4().makeTranslation(0, 0.42, 0));
+  coque.applyMatrix4(k.basis);
+  const mc = new T.Mesh(coque, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+  mc.castShadow = mc.receiveShadow = true;
+  mc.name = 'coque-pirogue';
+  groupe.add(mc);
+  groupe.userData.teteDor = true;
+  // pas d'arbre planté sous l'abri (buildGreenery passe après)
+  if (ctx.extraTreeSpots) ctx.extraTreeSpots = ctx.extraTreeSpots.filter((t) => Math.hypot(t[0] - x, t[1] - z) > 9.5);
+  const lx = x + ax * 7.85 - az * vP, lz = z + az * 7.85 + ax * vP;
+  ctx.interactables.push({ x: lx, z: lz, r: 3, label: 'E — Lire le panneau de la pirogue', action: () => ctx.notify?.(PIROGUE_TEXTE) });
+  ctx.pois?.push({ id: 'pirogue', nom: 'Pirogue monoxyle', emoji: '🛶', x, z });
+  ctx.pirogue = { x, z, ax, az, y: y0 };
+}
+
 export function batirParc(ctx, data, presents, niveau) {
   const scale = data.scale ?? 0.5,
     fin = ctx.detail === 'eleve';
@@ -670,7 +849,10 @@ export function batirParc(ctx, data, presents, niveau) {
   if (ctx.waterMask?.isWater(...lyonXZ(...ile, scale))) {
     groups.push(souvenir(kit(ile, 0, 'ile-souvenir', 'Île du Souvenir', '🕊️', 0.15), niveau, data.ileSouvenir));
     flotte(ctx, scale, niveau);
-    cygnes(ctx, lyonXZ(...ile, scale), niveau);
+    // décor d'agrément : une erreur ici ne doit jamais bloquer le chargement
+    for (const f of [() => cygnes(ctx, lyonXZ(...ile, scale), niveau), () => pirogue(ctx, lyonXZ(...ile, scale))]) {
+      try { f(); } catch (e) { console.warn('Tête d’Or :', e); }
+    }
   }
   for (const g of groups) {
     g.userData.teteDor = true;
