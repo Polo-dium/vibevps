@@ -629,6 +629,20 @@ npm start          # serveur de prod (sert client/dist)
     (repère de la voiture), `window.siege(i)` (vue du conducteur). Le banc
     photo au palier Moyen plante dans cette machine (aussi sur l'ancien code,
     mémoire) : passer par le banc des voitures ou le palier Bas.
+    V13 (16/12/2026) : JANTES PAR MODÈLE — `RIM_STYLE` [dessin, teinte,
+    étrier] : citadine `turbine` (12 aubes vrillées), berline `dix`, coupé et
+    sportive `y` (branches en Y, étrier rouge), SUV `six`, utilitaire `acier`
+    (tôle à ouïes, gros cache-moyeu), cabriolet `cinq`. `rimShape` trace le
+    voile à la main en segments (cercle à 24 côtés, arcs des trous au pas de
+    0,2 rad : un arc complet à faible subdivision tombait en losange). Finesse
+    complète : voile EXTRUDÉ de 2,6 cm (flancs des branches visibles), fût
+    sombre, DISQUE + ÉTRIER de frein visibles entre les branches, rebord usiné
+    clair, cache-moyeu, 5 écrous. PNEU : l'ancien profil tourné était À
+    L'ENVERS (faces vers l'intérieur : on voyait le fond noir à travers) —
+    flancs et bande de roulement en trois tours dans le bon sens, flancs gris
+    anthracite. carFx 8 (`FX.PNEU`) = garniture sans l'occlusion du bas de
+    caisse (le pneu sortait noir d'encre). Finesse 1 : même dessin découpé à
+    plat. Triangles : finesse 0 ~11 k (+2 k), 1 ~2,2 k (+0,1 k), 2 inchangée.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

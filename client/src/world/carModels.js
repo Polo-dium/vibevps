@@ -21,7 +21,9 @@ import { detail } from '../render/detail.js';
 // (carLights, piloté par driveFx.js) et, au palier Élevé, donne au vernis et
 // aux vitres leurs reflets (rugosité / métal par pièce).
 
-export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5, LAMP_H: 6, LAMP_T: 7 };
+export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5, LAMP_H: 6, LAMP_T: 7, PNEU: 8 };
+// carFx 8 = pneu : comme une garniture, mais sans l'occlusion du bas de caisse
+// (elle le rendait noir d'encre)
 // OPTIQUES EN BLOC (15/12/2026, Polo : « les phares font autocollant ») :
 // carFx 6 (phare) / 7 (feu) = bloc optique dessiné DANS LE SHADER sous une
 // glace : boîtier sombre, paraboles chromées et lentilles (phare), lames à LED
@@ -925,60 +927,124 @@ function carEyeOf(S) {
 }
 export const carEye = (type) => carEyeOf(carSpec(type));
 
+// JANTES (16/12/2026) : un dessin par modèle — [dessin, teinte, étrier]
+const RIM_STYLE = {
+  citadine: ['turbine', 0xa9aeb4, 0x3a3c40], berline: ['dix', 0xb7bcc2, 0x3a3c40],
+  coupe: ['y', 0xa3a8ae, 0x9a1c18], suv: ['six', 0x666c73, 0x3a3c40],
+  utilitaire: ['acier', 0x3a3c40, 0x2a2b2e], sport: ['y', 0x737980, 0xc8261c],
+  cabrio: ['cinq', 0xa9aeb4, 0x3a3c40],
+};
+// Voile de jante (forme plane à trous, rayon R) selon le dessin
+function rimShape(kind, R, seg) {
+  // contours tracés à la main en segments (un arc complet à 2 subdivisions
+  // tombait en losange) : cercle à 24 côtés, arcs des trous au pas de ~0,2 rad
+  const TAU = Math.PI * 2, sh = new THREE.Shape();
+  for (let k = 0; k <= 24; k++) {
+    const a = (k / 24) * TAU;
+    if (k) sh.lineTo(Math.cos(a) * R, Math.sin(a) * R); else sh.moveTo(R, 0);
+  }
+  const arc = (h, r, a0, a1, first) => {
+    const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 0.2));
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n, x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (first && !i) h.moveTo(x, y); else h.lineTo(x, y);
+    }
+  };
+  // trou en secteur : entre les rayons r0 et r1, de l'angle a0 à a1 ; tw =
+  // vrillage (l'angle avance avec le rayon : aubes de turbine)
+  const sector = (a0, a1, r0, r1, tw = 0) => {
+    const h = new THREE.Path();
+    arc(h, r1, a0 + tw, a1 + tw, true);
+    arc(h, r0, a1, a0, false);
+    h.closePath();
+    sh.holes.push(h);
+  };
+  if (kind === 'cinq') for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; sector(a + 0.24, a + TAU / 5 - 0.24, R * 0.36, R * 0.86); }
+  else if (kind === 'six') for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; sector(a + 0.3, a + TAU / 6 - 0.3, R * 0.4, R * 0.84); }
+  else if (kind === 'dix') for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU; sector(a + 0.09, a + TAU / 10 - 0.09, R * 0.38, R * 0.88); }
+  else if (kind === 'y') for (let k = 0; k < 5; k++) {
+    // branches en Y : grand jour entre deux Y, petite fente dans la fourche
+    const a = (k / 5) * TAU, w = TAU / 5;
+    sector(a + 0.2, a + w * 0.5 - 0.11, R * 0.34, R * 0.88);
+    sector(a + w * 0.5 + 0.11, a + w - 0.2, R * 0.34, R * 0.88);
+    sector(a + w * 0.5 - 0.035, a + w * 0.5 + 0.035, R * 0.62, R * 0.88);
+  }
+  else if (kind === 'turbine') for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; sector(a + 0.07, a + TAU / 12 - 0.1, R * 0.44, R * 0.86, 0.22); }
+  else if (kind === 'acier') for (let k = 0; k < 8; k++) {
+    // jante tôle : petites ouïes rondes
+    const a = (k / 8) * TAU, h = new THREE.Path(), cx = Math.cos(a) * R * 0.66, cy = Math.sin(a) * R * 0.66;
+    for (let i = 0; i <= 8; i++) {
+      const t = -(i / 8) * TAU, x = cx + Math.cos(t) * R * 0.09, y = cy + Math.sin(t) * R * 0.09;
+      if (i) h.lineTo(x, y); else h.moveTo(x, y);
+    }
+    sh.holes.push(h);
+  }
+  return { sh, seg };
+}
+
 // Roue centrée à l'origine (axe x) : pneu + jante + moyeu
-function wheelParts(r) {
-  const RIMC = 0x9aa0a7;
+function wheelParts(type) {
+  const r = carSpec(type).r;
+  const [kind, RIMC, CAL] = RIM_STYLE[type] || RIM_STYLE.citadine;
+  const face = (g, dx) => { g.rotateY(Math.PI / 2); g.translate(dx, 0, 0); return g; };
   if (LITE) {
     const tyre = new THREE.CylinderGeometry(r, r, 0.24, LOD === 2 ? 6 : 16, 1, LOD !== 2);
     tyre.rotateZ(Math.PI / 2);
-    if (LOD === 2) return [finish(tyre, TYRE, FX.TRIM)];
+    if (LOD === 2) return [finish(tyre, 0x202125, FX.PNEU)];
     // face extérieure (+x ; les roues de gauche sont tournées d'un demi-tour) :
-    // flanc du pneu, cuvette sombre, puis une JANTE À 5 BRANCHES découpée
-    // dans un disque (forme à trous) — de loin un disque gris à moyeu
-    // ressemblait à un enjoliveur de camion
-    const face = (g, dx) => { g.rotateY(Math.PI / 2); g.translate(0.12 + dx, 0, 0); return g; };
-    const ring = face(new THREE.RingGeometry(r * 0.64, r, 16, 1), 0);
-    const dish = face(new THREE.CircleGeometry(r * 0.64, 16), -0.03);
-    const R = r * 0.62, sh = new THREE.Shape();
-    sh.absarc(0, 0, R, 0, Math.PI * 2, false);
-    for (let k = 0; k < 5; k++) {
-      // trou entre deux branches : secteur arrondi entre 0,3 R et 0,86 R
-      const a0 = (k / 5) * Math.PI * 2 + 0.2, a1 = a0 + (Math.PI * 2) / 5 - 0.4;
-      const hole = new THREE.Path();
-      hole.absarc(0, 0, R * 0.86, a0, a1, false);
-      hole.absarc(0, 0, R * 0.34, a1, a0, true);
-      sh.holes.push(hole);
-    }
-    const spokes = face(new THREE.ShapeGeometry(sh, 3), 0.004);
-    const hub = face(new THREE.CircleGeometry(r * 0.12, 8), 0.008);
-    return [finish(tyre, TYRE, FX.TRIM), finish(ring, 0x1d1e22, FX.TRIM), finish(dish, 0x232529, FX.TRIM),
+    // flanc du pneu, cuvette sombre, puis la jante du modèle découpée dans un
+    // disque (forme à trous)
+    const ring = face(new THREE.RingGeometry(r * 0.64, r, 16, 1), 0.12);
+    const dish = face(new THREE.CircleGeometry(r * 0.64, 16), 0.09);
+    const { sh } = rimShape(kind, r * 0.62, 3);
+    const spokes = face(new THREE.ShapeGeometry(sh, 2), 0.124);
+    const hub = face(new THREE.CircleGeometry(r * 0.12, 8), 0.128);
+    return [finish(tyre, 0x202125, FX.PNEU), finish(ring, 0x2a2b2f, FX.PNEU), finish(dish, 0x232529, FX.TRIM),
       finish(spokes, RIMC, FX.CHROME), finish(hub, 0x6c7178, FX.CHROME)];
   }
-  // pneu : profil tourné (flancs bombés, épaulement arrondi, bande de roulement)
+  // pneu : profil tourné (flancs bombés, épaulement arrondi) ; la bande de
+  // roulement à part, plus noire que les flancs (gomme mate / flanc satiné)
   const w = 0.24, hw = w / 2;
-  const prof = [[r * 0.64, hw - 0.004], [r * 0.8, hw + 0.004], [r * 0.93, hw - 0.004], [r * 0.985, hw - 0.025],
-    [r, hw - 0.055], [r, -hw + 0.055], [r * 0.985, -hw + 0.025], [r * 0.93, -hw + 0.004], [r * 0.8, -hw - 0.004], [r * 0.64, -hw + 0.004]];
-  const tyre = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 20);
-  tyre.rotateZ(-Math.PI / 2); // axe y → axe x
-  // jante : cuvette sombre en retrait + voile extérieur à 5 doubles branches
-  const dish = new THREE.CylinderGeometry(r * 0.64, r * 0.58, 0.2, 16);
-  dish.rotateZ(Math.PI / 2);
-  const lip = new THREE.TorusGeometry(r * 0.62, 0.012, 3, 16);
-  lip.rotateY(Math.PI / 2); lip.translate(hw - 0.012, 0, 0);
-  const hub = new THREE.CylinderGeometry(r * 0.16, r * 0.19, 0.04, 10);
-  hub.rotateZ(Math.PI / 2); hub.translate(hw - 0.02, 0, 0);
-  const spokes = [];
-  for (let k = 0; k < 5; k++) {
-    for (const off of [-0.05, 0.05]) {
-      const b = new THREE.BoxGeometry(0.03, r * 0.46, 0.032);
-      b.translate(0, r * 0.4, 0);
-      b.rotateX((k / 5) * Math.PI * 2 + off);
-      b.translate(hw - 0.03, 0, 0);
-      spokes.push(finish(b, RIMC, FX.CHROME));
-    }
+  const side = [[r * 0.64, hw - 0.004], [r * 0.8, hw + 0.004], [r * 0.93, hw - 0.004], [r * 0.985, hw - 0.025], [r, hw - 0.055]];
+  const lathe = (pts, n) => {
+    const g = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n);
+    g.rotateZ(-Math.PI / 2); // axe y → axe x
+    return g;
+  };
+  // (ordre des points = sens des faces : l'ancien pneu tourné était à
+  // l'envers — on en voyait l'intérieur, noir, à travers le flanc absent)
+  const flancs = [lathe([...side].reverse(), 22), lathe(side.map(([a, b]) => [a, -b]), 22)];
+  const tread = lathe([[r, -hw + 0.055], [r, hw - 0.055]], 22);
+  // jante : fût sombre en retrait, frein (disque + étrier) visible entre les
+  // branches, voile EXTRUDÉ (les branches ont une épaisseur : on voit leurs
+  // flancs en biais), rebord, moyeu à 5 écrous
+  const barrel = new THREE.CylinderGeometry(r * 0.64, r * 0.6, 0.2, 18, 1, true);
+  barrel.rotateZ(Math.PI / 2);
+  const back = face(new THREE.CircleGeometry(r * 0.6, 14), -0.06);
+  const disc = new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.024, 18);
+  disc.rotateZ(Math.PI / 2); disc.translate(hw - 0.085, 0, 0);
+  const caliper = new THREE.BoxGeometry(0.05, r * 0.26, r * 0.42);
+  caliper.translate(hw - 0.06, r * 0.36, -r * 0.2);
+  const { sh } = rimShape(kind, r * 0.62, 4);
+  const voile = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false, curveSegments: 2 }); // (2 : arcs à 4 points, le rebord cache le contour)
+  voile.rotateY(Math.PI / 2); voile.translate(hw - 0.044, 0, 0);
+  const lip = new THREE.TorusGeometry(r * 0.63, 0.011, 4, 22);
+  lip.rotateY(Math.PI / 2); lip.translate(hw - 0.016, 0, 0);
+  const hr = kind === 'acier' ? 0.3 : 0.15; // jante tôle : gros cache-moyeu
+  const hub = new THREE.CylinderGeometry(r * hr, r * (hr + 0.02), 0.035, 14);
+  hub.rotateZ(Math.PI / 2); hub.translate(hw - 0.0, 0, 0);
+  // flancs gris anthracite (un pneu n'est pas un trou noir), rebord usiné clair
+  const parts = [finish(flancs[0], 0x2a2b2f, FX.PNEU), finish(flancs[1], 0x2a2b2f, FX.PNEU), finish(tread, 0x1c1d20, FX.PNEU),
+    finish(barrel, 0x1b1c1f, FX.TRIM), finish(back, 0x141517, FX.TRIM), finish(disc, 0x4e5054, FX.CHROME),
+    finish(caliper, CAL, FX.TRIM), finish(voile, RIMC, FX.CHROME), finish(lip, kind === 'acier' ? RIMC : 0xb4b8bd, FX.CHROME),
+    finish(hub, kind === 'acier' ? 0x8a8f96 : RIMC, FX.CHROME)];
+  for (let k = 0; k < (kind === 'acier' ? 0 : 5); k++) {
+    const a = (k / 5) * Math.PI * 2 + 0.3;
+    const n = new THREE.CylinderGeometry(0.009, 0.009, 0.02, 6);
+    n.rotateZ(Math.PI / 2); n.translate(hw + 0.004, Math.cos(a) * r * 0.24, Math.sin(a) * r * 0.24);
+    parts.push(finish(n, 0x9ea3a9, FX.CHROME));
   }
-  return [finish(tyre, TYRE, FX.TRIM), finish(dish, 0x2c2f34, FX.TRIM), finish(lip, RIMC, FX.CHROME),
-    finish(hub, 0x55595f, FX.CHROME), ...spokes];
+  return parts;
 }
 export function wheelSlots(type) {
   const S = carSpec(type);
@@ -998,7 +1064,7 @@ export function carGeometry(type, lod = 1) {
   LOD = lod; LITE = lod > 0; NOINT = lod === 0;
   const parts = bodyParts(S);
   for (const [x, y, z] of wheelSlots(type)) {
-    for (const w of wheelParts(S.r)) {
+    for (const w of wheelParts(type)) {
       const g = w.clone();
       if (x < 0) g.rotateY(Math.PI); // jante vers l'extérieur
       parts.push(g.translate(x, y, z));
@@ -1018,7 +1084,7 @@ export function carBodyGeometry(type) {
 }
 export function carWheelGeometry(type) {
   const key = `${type}|wheel`;
-  if (!cache.has(key)) cache.set(key, mergeGeometries(wheelParts(carSpec(type).r)));
+  if (!cache.has(key)) cache.set(key, mergeGeometries(wheelParts(type)));
   return cache.get(key);
 }
 
