@@ -508,10 +508,17 @@ function greenhouseShell(S, C) {
     return ring;
   });
   const nH = LOD === 2 ? 4 : LITE ? 6 : 7, nR = 2 * nH - 1;
+  // vitre à habitacle dessiné (voitures sans habitacle modelé, finesses 0 et
+  // 1) : la couleur porte le gabarit de l'habitacle (voir makeCarMaterial)
+  const e = carEyeOf(S), zc1 = S.rearGlassBase[0] - 0.1;
+  const rear = zc1 - (S.wsBase + 0.15) > 1.6 ? zc1 - 0.12 : 50;
+  const VIT = (NOINT || (LITE && LOD === 1))
+    ? [[2 + S.belt + 0.07, e.z, rear], FX.GLASS + S.roof[2] / 10]
+    : [GLASS, FX.GLASS];
   return { geo: gridMesh(rings, (i, j) => {
     const zm = (list[i] + list[i + 1]) / 2, k = j < nH - 1 ? j : nR - 2 - j;
     const last = nH - 2; // segment du dessus
-    if (k === last) return zm > rz0 && zm < rz1 ? [0xffffff, FX.PAINT] : [GLASS, FX.GLASS];
+    if (k === last) return zm > rz0 && zm < rz1 ? [0xffffff, FX.PAINT] : VIT;
     if (k === last - 1) return [0xffffff, FX.PAINT]; // arête : montants, gouttières
     const vitre = LOD !== 2 && !(S.van && zm > S.van) && zm <= cPillar;
     // joint du pied et cadre du haut (vitres latérales seulement)
@@ -522,7 +529,7 @@ function greenhouseShell(S, C) {
     if (vitre && (zm < z0 + 0.13 || zm > cPillar - 0.035)) return [GRILLE, FX.TRIM];
     if (zm > cPillar) return [0xffffff, FX.PAINT]; // montant C
     if (S.van && zm > S.van) return [0xffffff, FX.PAINT]; // utilitaire : panneaux pleins
-    return [GLASS, FX.GLASS];
+    return VIT;
   }), bz, crest, roofBow, fullHalf };
 }
 
@@ -1111,8 +1118,18 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
     sh.uniforms.uCarNight = carLights;
     sh.uniforms.uCarVarnish = carVarnish;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;')
+      .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;\nvarying vec3 vCarV;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarFx = carFx;\nvCarY = position.y;\nvCarP = position;')
+      // direction du regard (œil → point) dans le repère de la voiture : sert
+      // à voir l'habitacle dessiné derrière les vitres
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        {
+          mat3 cM = mat3( modelViewMatrix );
+          #ifdef USE_INSTANCING
+            cM = cM * mat3( instanceMatrix );
+          #endif
+          vCarV = transpose( cM ) * mvPosition.xyz;
+        }`)
       .replace('#include <color_vertex>', `
         #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
           vColor = vec3( 1.0 );
@@ -1125,7 +1142,25 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           vColor = mix( vColor, vColor * instanceColor.xyz, 1.0 - step( 0.5, abs( carFx - 1.0 ) ) );
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;\nuniform float uCarLights;\nuniform float uCarBrake;\nuniform float uCarNight;\nuniform float uCarVarnish;')
+      .replace('#include <common>', `#include <common>
+        varying float vCarFx;
+        varying float vCarY;
+        varying vec3 vCarP;
+        varying vec3 vCarV;
+        uniform float uCarLights;
+        uniform float uCarBrake;
+        uniform float uCarNight;
+        uniform float uCarVarnish;
+        // entrée d'un rayon dans une boîte (1e4 = manqué)
+        float carBox( vec3 o, vec3 d, vec3 b0, vec3 b1 ) {
+          vec3 inv = 1.0 / ( sign( d ) * max( abs( d ), vec3( 1e-5 ) ) );
+          vec3 t0 = ( b0 - o ) * inv, t1 = ( b1 - o ) * inv;
+          vec3 tn = min( t0, t1 ), tf = max( t0, t1 );
+          float a = max( max( tn.x, tn.y ), tn.z ), b = min( min( tf.x, tf.y ), tf.z );
+          return b > max( a, 0.0 ) ? max( a, 0.0 ) : 1e4;
+        }
+        // une boîte de plus dans la scène : garde la plus proche
+        void carHit( inout float tb, inout vec3 cb, float t, vec3 c ) { if ( t < tb ) { tb = t; cb = c; } }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           // OCCLUSION AMBIANTE du bas de caisse (carrosserie et garnitures,
@@ -1178,13 +1213,62 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             diffuseColor.rgb = col;
             cLampE = vec3( 1.0, 0.06, 0.04 ) * ( bar * ( 0.1 + uCarLights * 1.8 + uCarBrake * 2.0 ) + ( 1.0 - rev ) * uCarBrake * 0.9 );
           }
+        }
+        // HABITACLE DERRIÈRE LES VITRES (16/12/2026) : voitures sans habitacle
+        // modelé (garées, trafic) — la vitre porte le gabarit (r = 2 + dessus
+        // de caisse, g = z de l'œil du conducteur, b = z de la banquette,
+        // fraction de carFx = pavillon / 10) ; le rayon du regard est lancé
+        // dans une scène de boîtes : sièges, appuie-têtes, banquette, planche
+        // de bord, volant, tapis, ciel de toit, et la rue de l'autre côté.
+        vec3 cIntE = vec3( 0.0 );
+        if ( vColor.r > 1.5 && abs( vCarFx - 4.0 ) < 0.5 ) {
+          vec3 O = vCarP, D = normalize( vCarV );
+          float bt = vColor.r - 2.0, ez = vColor.g, rz = vColor.b, ry = fract( vCarFx ) * 10.0 - 0.03;
+          vec3 SEAT = vec3( 0.045, 0.034, 0.034 ), HEAD = vec3( 0.06, 0.05, 0.05 ), DASH = vec3( 0.018 );
+          float tb = 1e4; vec3 cb = vec3( 0.0 );
+          for ( int i = 0; i < 2; i++ ) {
+            float x = i == 0 ? -0.38 : 0.38;
+            carHit( tb, cb, carBox( O, D, vec3( x - 0.25, bt, ez + 0.26 ), vec3( x + 0.25, min( bt + 0.47, ry - 0.08 ), ez + 0.38 ) ), SEAT );
+            carHit( tb, cb, carBox( O, D, vec3( x - 0.13, bt + 0.47, ez + 0.28 ), vec3( x + 0.13, min( bt + 0.66, ry - 0.05 ), ez + 0.37 ) ), HEAD );
+            carHit( tb, cb, carBox( O, D, vec3( x - 0.25, bt, ez - 0.2 ), vec3( x + 0.25, bt + 0.13, ez + 0.3 ) ), SEAT * 1.2 );
+          }
+          if ( rz < 40.0 ) {
+            carHit( tb, cb, carBox( O, D, vec3( -0.62, bt, rz - 0.07 ), vec3( 0.62, min( bt + 0.44, ry - 0.08 ), rz + 0.07 ) ), SEAT );
+            for ( int i = 0; i < 2; i++ ) {
+              float x = i == 0 ? -0.42 : 0.42;
+              carHit( tb, cb, carBox( O, D, vec3( x - 0.12, bt + 0.44, rz - 0.06 ), vec3( x + 0.12, min( bt + 0.6, ry - 0.05 ), rz + 0.04 ) ), HEAD );
+            }
+          }
+          carHit( tb, cb, carBox( O, D, vec3( -0.66, bt - 0.05, ez - 1.05 ), vec3( 0.66, bt + 0.13, ez - 0.58 ) ), DASH );
+          // volant (anneau dans le plan z = ez − 0,44)
+          if ( abs( D.z ) > 1e-4 ) {
+            float tw = ( ez - 0.44 - O.z ) / D.z;
+            vec2 q = ( O + D * tw ).xy - vec2( -0.38, bt + 0.05 );
+            float rr = length( q );
+            if ( tw > 0.0 && ( abs( rr - 0.165 ) < 0.022 || rr < 0.05 ) ) carHit( tb, cb, tw, vec3( 0.012 ) );
+          }
+          // tapis et ciel de toit
+          if ( D.y < -1e-4 ) carHit( tb, cb, ( bt - O.y ) / D.y, vec3( 0.014 ) );
+          if ( D.y > 1e-4 ) carHit( tb, cb, ( ry - O.y ) / D.y, vec3( 0.075, 0.072, 0.07 ) );
+          // rien dans la voiture : on voit la rue à travers l'autre vitre
+          vec3 rue = vec3( 0.22 );
+          #ifdef USE_FOG
+            rue = fogColor * 0.42;
+          #endif
+          vec3 ci = tb < 3.0 ? cb : rue;
+          // ombre de l'habitacle : plus sombre vers le bas, éteint la nuit
+          float lum = mix( 1.0, 0.12, uCarNight ) * ( tb < 3.0 ? mix( 0.55, 1.0, smoothstep( bt, ry, O.y + D.y * tb ) ) : 1.0 );
+          cIntE = ci * lum * 1.6;
+          diffuseColor.rgb = vec3( 0.012, 0.014, 0.017 );
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           float cHead = 1.0 - step( 0.5, abs( vCarFx - 2.0 ) );
           float cTail = 1.0 - step( 0.5, abs( vCarFx - 3.0 ) );
           totalEmissiveRadiance += diffuseColor.rgb * ( cHead * uCarLights * 2.4
-            + cTail * ( uCarLights * 1.3 + uCarBrake * 2.6 ) ) + cLampE;
+            + cTail * ( uCarLights * 1.3 + uCarBrake * 2.6 ) ) + cLampE
+            // habitacle vu à travers la glace : effacé en incidence rasante
+            + cIntE * ( 0.25 + 0.75 * clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ) );
         }
         #ifndef CAR_PBR
         {

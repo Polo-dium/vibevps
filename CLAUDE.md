@@ -643,6 +643,21 @@ npm start          # serveur de prod (sert client/dist)
     anthracite. carFx 8 (`FX.PNEU`) = garniture sans l'occlusion du bas de
     caisse (le pneu sortait noir d'encre). Finesse 1 : même dessin découpé à
     plat. Triangles : finesse 0 ~11 k (+2 k), 1 ~2,2 k (+0,1 k), 2 inchangée.
+    V14 (16/12/2026) : HABITACLE DESSINÉ DERRIÈRE LES VITRES des voitures
+    sans habitacle modelé (finesses 0 et 1 de `carGeometry` : garées, trafic ;
+    la voiture conduite garde le sien) — aucune géométrie : la vitre porte le
+    gabarit dans sa couleur de sommet (r = 2 + dessus de caisse, g = z de
+    l'œil du conducteur, b = z de la banquette ou 50 sans places arrière,
+    fraction de carFx 4 = pavillon / 10 ; `VIT` dans `greenhouseShell`), le
+    vertex shader passe la direction du regard dans le repère de la voiture
+    (`vCarV`, transposée de modelView × instanceMatrix) et le fragment lance
+    le rayon dans une scène de boîtes (`carBox` / `carHit`) : dossiers,
+    appuie-têtes, assises, banquette et ses appuie-têtes, planche de bord,
+    volant (anneau), tapis, ciel de toit ; rien touché = la rue de l'autre
+    côté (couleur de brume × 0,42). Couleur en émissif, sombre la nuit,
+    effacée en incidence rasante (le reflet de la glace reprend). Banc :
+    `banc-voitures.html?lod=0g` = voiture GARÉE de près (finesse 0
+    instanciée ; `?lod=0` reste la voiture conduite).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

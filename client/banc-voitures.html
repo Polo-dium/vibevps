@@ -47,11 +47,14 @@ walk.position.set(0, 0.07, -4.2); walk.receiveShadow = true; scene.add(walk);
 const wall = new THREE.Mesh(new THREE.BoxGeometry(200, 18, 1), new THREE.MeshLambertMaterial({ color: 0xd8c7a6 }));
 wall.position.set(0, 9, -6.7); wall.receiveShadow = true; scene.add(wall);
 const TINTS = [0xb8bcc2, 0x8b1e22, 0x1d3557, 0xe8e6e1, 0x2b2d31, 0x4f6b5a];
-const lod = +(P.get('lod') ?? 1);
+// ?lod=0 : voiture conduite (habitacle modelé) ; ?lod=0g : voiture GARÉE de
+// près (finesse 0 instanciée, habitacle dessiné derrière les vitres)
+const garee = P.get('lod') === '0g';
+const lod = garee ? 0 : +(P.get('lod') ?? 1);
 const mat = makeCarMaterial({ lights: NUIT ? 'global' : 'off' });
 CAR_TYPES.forEach((t, i) => {
   const x = (i - (CAR_TYPES.length - 1) / 2) * 6;
-  if (lod === 0) {
+  if (lod === 0 && !garee) {
     const rig = createCarRig(t, TINTS[i % TINTS.length]);
     rig.group.position.set(x, 0, 0);
     rig.group.rotation.y = Math.PI / 2;
