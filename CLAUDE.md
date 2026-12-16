@@ -302,6 +302,20 @@ npm start          # serveur de prod (sert client/dist)
   - Eau (`render/water.js`) : rides dans le sens du courant, écume au pied
     des quais et sillages des piles (`setShoreMap`, texture de distance à
     la rive cuite par `bakeShoreMap`, piles dans `ctx.bridgePiers`).
+    FLEUVE CALME (16/12/2026, banc photo : « une mer agitée à taches
+    sombres ») : rides ÉTIRÉES dans le sens du courant (lecture anisotrope,
+    2,3 × plus longues en z) et deux fois moins hautes ; chaque couche
+    s'efface selon l'EMPREINTE DU PIXEL au sol (`wFp`, dérivées de
+    `vWaterPos`) — au loin et en rasant le motif se repliait en plaques à
+    bords nets (aliasing), il devient un miroir où se lisent les façades
+    d'en face ; CIEL REFLÉTÉ ANALYTIQUE (couleur de la brume à l'horizon,
+    teintée de vert d'eau, vers un zénith plus profond, Fresnel de Schlick),
+    la carte d'environnement ne compte plus que pour 30 % (son horizon net
+    faisait basculer chaque ride ciel / sol) ; passage ciel → quais en
+    dégradé (smoothstep −0,04 → 0,3, jamais tout à fait sombre) ; reflet de
+    la photo de la ville sur une plage plus large (rdir.y < 0,24, dès 18 m)
+    mais seulement AU-DESSUS de l'horizon de la photo (`rq.y`). `NO_SNOW` :
+    la neige au sol (atmosphere.js) blanchissait le fleuve.
   - Ciel (`sky.js`) : 42 cumulus peints, seed fixe et dérive sur
     `Date.now()` (même ciel pour tous) ; panneaux instanciés qui ne pivotent
     qu'autour de la verticale (shader) : ils restent sur l'horizon quand

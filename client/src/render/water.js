@@ -94,6 +94,9 @@ export function riverWaterMaterial() {
     metalness: 0,
     envMapIntensity: 0.95,
   });
+  // pas de NEIGE au sol sur un fleuve (atmosphere.js) : la face plate tournée
+  // vers le ciel se faisait blanchir par plaques à bords nets (16/12/2026)
+  mat.defines = { NO_SNOW: '' };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.waveMap = { value: waveMap };
     shader.uniforms.waveTime = time;
@@ -132,10 +135,18 @@ export function riverWaterMaterial() {
         vec2 p = vWaterPos.xz;
         // les deux fleuves coulent vers le sud (+z) : les rides suivent le
         // fil de l'eau, la petite couche plus vite que la grande
-        vec3 n1 = texture2D(waveMap, p * 0.045 - waveTime * vec2(0.004, 0.02)).xyz * 2.0 - 1.0;
-        vec3 n2 = texture2D(waveMap, p * 0.13 - waveTime * vec2(-0.01, 0.055)).xyz * 2.0 - 1.0;
-        vec2 slope = n1.xy * 0.26 + n2.xy * 0.16; // fleuve calme : rides fines
-        slope *= mix(1.0, 0.18, smoothstep(25.0, 380.0, wDist));
+        // (16/12/2026) rides ÉTIRÉES dans le sens du courant (lecture
+        // anisotrope : 2,3 fois plus longues en z) et moins hautes — la Saône
+        // et le Rhône sont lisses et miroitants, la grande houle d'avant
+        // faisait une mer agitée
+        vec3 n1 = texture2D(waveMap, p * vec2(0.05, 0.022) - waveTime * vec2(0.003, 0.016)).xyz * 2.0 - 1.0;
+        vec3 n2 = texture2D(waveMap, p * vec2(0.17, 0.08) - waveTime * vec2(-0.008, 0.05)).xyz * 2.0 - 1.0;
+        // chaque couche s'efface quand un pixel couvre plusieurs de ses rides
+        // (empreinte du pixel au sol, en mètres) : sinon, au loin et en rasant,
+        // le motif se repliait en plaques à bords nets
+        float wFp = max(length(dFdx(vWaterPos.xz)), length(dFdy(vWaterPos.xz)));
+        vec2 slope = n1.xy * 0.12 * (1.0 - smoothstep(0.35, 1.4, wFp))
+                   + n2.xy * 0.085 * (1.0 - smoothstep(0.08, 0.35, wFp));
         vec3 wn = normalize(vec3(slope.x, 1.0, slope.y));
         wWaterN = wn;
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
@@ -152,9 +163,27 @@ export function riverWaterMaterial() {
       {
         vec3 vdir = normalize(vWaterPos - cameraPosition);
         vec3 rdir = reflect(vdir, wWaterN);
-        float sky = smoothstep(0.03, 0.2, rdir.y);
+        // (16/12/2026) passage ciel → quais en DÉGRADÉ et pas tout à fait
+        // jusqu'au sombre : avec un seuil net, chaque ride basculait d'un côté
+        // ou de l'autre (grandes taches ciel / pierre)
+        float sky = smoothstep(-0.04, 0.3, rdir.y);
+        // CIEL REFLÉTÉ EN DÉGRADÉ (16/12/2026) : la carte d'environnement a un
+        // horizon NET (ciel clair / sol sombre) ; chaque ride montrait l'un ou
+        // l'autre à bord franc — des plaques claires sur tout le fleuve. Ciel
+        // analytique : couleur de la brume à l'horizon (météo, heure) vers un
+        // zénith plus profond, Fresnel de Schlick ; l'environnement ne garde
+        // que 25 % (les reflets du soleil restent dans directSpecular)
+        #ifdef USE_FOG
+          vec3 wHor = fogColor;
+        #else
+          vec3 wHor = vec3(0.62, 0.7, 0.78);
+        #endif
+        wHor = mix(wHor, vec3(0.3, 0.4, 0.42) * dot(wHor, vec3(0.33)) * 1.6, 0.3); // l'eau verte teinte le reflet
+        vec3 wSky = mix(wHor * 0.72, wHor * 0.48 + vec3(0.0, 0.025, 0.07) * (1.0 - waterNight), smoothstep(0.02, 0.7, rdir.y));
+        float wF = 0.025 + 0.975 * pow(clamp(1.0 - dot(-vdir, wWaterN), 0.0, 1.0), 5.0);
+        reflectedLight.indirectSpecular = mix(wSky * wF, reflectedLight.indirectSpecular, 0.3);
         vec3 bank = vec3(0.16, 0.15, 0.12) * dot(reflectedLight.indirectSpecular, vec3(0.33)) * 2.2;
-        reflectedLight.indirectSpecular = mix(bank, reflectedLight.indirectSpecular, sky);
+        reflectedLight.indirectSpecular = mix(mix(bank, reflectedLight.indirectSpecular, 0.3), reflectedLight.indirectSpecular, sky);
         // façades et quais d'en face : le cube relu depuis son point de prise,
         // le rayon réfléchi supposé rencontrer le décor à ~250 m
         if (uReflOn > 0.5) {
@@ -167,7 +196,11 @@ export function riverWaterMaterial() {
           // seulement les reflets RASANTS sur l'eau éloignée (quais d'en face) :
           // sous les pieds, le rayon réfléchi plonge vers des objets proches
           // que le cube ne place pas au bon endroit
-          float graze = (1.0 - smoothstep(0.03, 0.16, rdir.y)) * smoothstep(25.0, 90.0, wDist);
+          float graze = (1.0 - smoothstep(0.04, 0.24, rdir.y)) * smoothstep(18.0, 70.0, wDist);
+          // seulement ce qui est AU-DESSUS de l'horizon de la photo (façades
+          // d'en face) : en dessous, elle a pris l'eau et le sol dans la
+          // brume, des plaques pâles à bords nets sur le fleuve
+          graze *= smoothstep(-0.025, 0.01, rq.y);
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, rcol * fr * 1.6, clamp(rc.a, 0.0, 1.0) * 0.85 * graze);
         }
         // ÉCUME : liseré au pied des quais et sillage en aval des piles de
