@@ -317,10 +317,12 @@ export function createZPots(ctx, { net, ui, controls, match, weapon, audio, remo
   const downEl = document.createElement('div');
   downEl.id = 'zdown';
   downEl.innerHTML = '<div class="zd-t">À TERRE</div><div class="zd-s"></div><div class="zd-bar"><i></i></div>';
+  downEl.style.display = 'none'; // (masqué dès la création : il s'affichait sur l'écran de chargement)
   document.body.appendChild(downEl);
   const revEl = document.createElement('div');
   revEl.id = 'zrevive';
   revEl.innerHTML = '<div class="zr-t">Relève…</div><div class="zd-bar"><i></i></div>';
+  revEl.style.display = 'none';
   document.body.appendChild(revEl);
   let downUntil = 0, downAt = 0, downSelf = false, lastBits = -1, lastPap = '', fourBurst = 0, modShown = null;
   // SOIRÉE DU JOUR : annoncée à la 1re vague (et à l'entrée en cours de partie)
