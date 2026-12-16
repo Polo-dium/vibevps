@@ -127,6 +127,9 @@ const LIEUX = {
   cep: { x: -600, z: 836, yaw: -2.0, pitch: -0.05, hauteur: 2 }, // l'autoroute entre sous le centre d'échanges
   gare: { x: -478, z: 1072, yaw: -2.11, pitch: 0.3, hauteur: 6.6 }, // sous la halle de Perrache, à hauteur de quai
   gare2: { x: -250, z: 985, yaw: 1.91, pitch: 0.1, hauteur: 2 }, // la halle vue du cours de Verdun
+  carnot: { x: -280, z: 740, yaw: 2.52, pitch: 0.12, hauteur: 2 }, // le centre d'échanges vu de la place Carnot
+  dallehaut: { x: -346, z: 887, yaw: -2.05, pitch: -0.05, hauteur: 7 }, // sur la dalle du centre d'échanges
+  escalier: { x: -362, z: 878, yaw: -2.05, pitch: 0.3, hauteur: 0.05 }, // au pied de l'escalier de la dalle
   cepair: { x: -680, z: 700, yaw: -2.4, pitch: -0.45, hauteur: 70 },
   ech3: { x: -1150, z: 2600, yaw: -2.5, pitch: -0.35, hauteur: 30 },
   ech1: { x: -1000, z: 2750, yaw: 0.64, pitch: -0.4, hauteur: 40 },

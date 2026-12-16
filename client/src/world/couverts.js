@@ -26,6 +26,12 @@ function ringIn(p, x, z) {
   return c;
 }
 
+function aire(p) {
+  let a = 0;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1];
+  return Math.abs(a) / 2;
+}
+
 function grandAxe(p) {
   // longueur de l'emprise sur son grand axe (ACP des sommets)
   const m = p.length / 2;
@@ -99,6 +105,9 @@ export function markCouverts(data) {
     // une voie rapide qui passe sous un bâtiment : dalle de béton des années
     // 1970 (centre d'échanges de Perrache, 1976), pas un immeuble de rapport
     if ((r.m || r.w >= 8) && B[m.i].y == null) B[m.i].y = 1976;
+    // grande emprise sur une voie rapide : la dalle est rebâtie à la main
+    // (dalle.js) — l'immeuble générique consomme ses rand() puis est sauté
+    if ((r.m || r.w >= 8) && aire(B[m.i].p) > 8000) { B[m.i].dalle = true; B[m.i].monument = true; out.dalles = (out.dalles ?? 0) + (B[m.i].dalleVu ? 0 : 1); B[m.i].dalleVu = true; }
   }
   data.roads = (data.roads ?? []).filter((r) => {
     if (!r.b || r.w > 4.5) return true;

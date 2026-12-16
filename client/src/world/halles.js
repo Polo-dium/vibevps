@@ -54,6 +54,7 @@ function axe(p) {
 // triangles de la sous-face (contour + trous déjà triangulés) : on les range
 // et on calcule les UV en mètres sur le grand axe de la halle
 export function addVerriere(ctx, pts, tris, all, y) {
+  (ctx.hallesInfo ??= []).push({ pts, y });
   const L = (ctx.__verrieres ??= { pos: [], uv: [] });
   const [ux, uz] = axe(pts);
   for (const [a, b, c] of tris) {
@@ -87,4 +88,111 @@ export function buildVerrieres(ctx) {
     if (Math.abs(mat.emissiveIntensity - k) > 0.005) mat.emissiveIntensity = k;
   });
   return L.pos.length / 9;
+}
+
+// ÉCLAIRAGE DES HALLES LA NUIT (16/12/2026) : la gare était noire. Sous
+// chaque verrière, une grille de luminaires suspendus (réglette + tige)
+// tous les 10 m le long de la halle et 7 m en travers, et une flaque de
+// lumière additive sur le quai ou le ballast dessous. Appelé APRÈS buildRail
+// (le sol des voies surélevées vient de `ctx.railTopAt`). Deux
+// InstancedMesh par halle (rejet hors champ par halle), allumés la nuit.
+let flaqueTex = null;
+function flaque() {
+  if (flaqueTex) return flaqueTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  flaqueTex = new THREE.CanvasTexture(c);
+  return flaqueTex;
+}
+
+function dansContour(p, x, z) {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [xi, zi] = p[i], [xj, zj] = p[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+
+export function buildHallesNuit(ctx) {
+  const H = ctx.hallesInfo ?? [];
+  if (!H.length) return 0;
+  // réglette (dessous lumineux) + tige sombre jusqu'à la charpente (longueur
+  // propre à chaque halle : une échelle étirerait aussi la réglette)
+  const col = (g, c) => g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(c).flat(), 3));
+  const lampGeo = (L) => {
+    const fix = new THREE.BoxGeometry(1.8, 0.14, 0.32), rod = new THREE.BoxGeometry(0.04, L, 0.04);
+    rod.translate(0, 0.07 + L / 2, 0);
+    col(fix, [1, 0.97, 0.9]); col(rod, [0.06, 0.06, 0.06]);
+    return mergeSimple([fix, rod]);
+  };
+  const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x8c9196 });
+  const poolMat = new THREE.MeshBasicMaterial({ map: flaque(), color: 0xffe6b8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
+  let n = 0;
+  for (const h of H) {
+    const [ux, uz] = axe(h.pts);
+    let cx = 0, cz = 0;
+    for (const [x, z] of h.pts) { cx += x; cz += z; }
+    cx /= h.pts.length; cz /= h.pts.length;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, z] of h.pts) {
+      const u = (x - cx) * ux + (z - cz) * uz, v = -(x - cx) * uz + (z - cz) * ux;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const spots = [];
+    for (let u = u0 + 5; u < u1 - 3; u += 10) for (let v = v0 + 3.5; v < v1 - 2; v += 7) {
+      const x = cx + u * ux - v * uz, z = cz + u * uz + v * ux;
+      if (!dansContour(h.pts, x, z)) continue;
+      let sol = ctx.railTopAt?.(x, z);
+      if (!Number.isFinite(sol)) sol = ctx.terrainHeight?.(x, z) ?? 0;
+      spots.push([x, z, sol]);
+    }
+    if (!spots.length) continue;
+    const sols = spots.map((p) => p[2]).sort((a, b) => a - b);
+    const yl = Math.min(h.y - 1.2, sols[sols.length >> 1] + 7.5);
+    const lamps = new THREE.InstancedMesh(lampGeo(h.y - yl), lampMat, spots.length);
+    const pools = new THREE.InstancedMesh(poolGeo, poolMat, spots.length);
+    q.setFromAxisAngle(up, -Math.atan2(uz, ux));
+    spots.forEach(([x, z, sol], i) => {
+      m4.compose(new THREE.Vector3(x, yl, z), q, sc.set(1, 1, 1));
+      lamps.setMatrixAt(i, m4);
+      m4.compose(new THREE.Vector3(x, sol + 0.62, z), q, sc.set(9, 1, 9));
+      pools.setMatrixAt(i, m4);
+    });
+    lamps.name = 'halles-luminaires'; pools.name = 'halles-flaques';
+    lamps.computeBoundingSphere(); pools.computeBoundingSphere();
+    pools.renderOrder = 2;
+    ctx.scene.add(lamps, pools);
+    n += spots.length;
+  }
+  ctx.updatables.push(() => {
+    const nt = Math.min(1, Math.max(0, (ctx.env?.night ?? 0) * 1.5 - 0.2));
+    lampMat.color.setScalar(0.55 + 1.4 * nt);
+    poolMat.opacity = 0.42 * nt;
+    poolMat.visible = nt > 0.01;
+  });
+  return n;
+}
+
+function mergeSimple(gs) {
+  const pos = [], nor = [], col = [], idx = [];
+  let off = 0;
+  for (const g of gs) {
+    const a = g.attributes;
+    pos.push(...a.position.array); nor.push(...a.normal.array); col.push(...a.color.array);
+    for (const i of g.index.array) idx.push(i + off);
+    off += a.position.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
 }

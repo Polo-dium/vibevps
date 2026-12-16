@@ -69,8 +69,9 @@ import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
 import { planPassagesSup, buildPassagesSup } from './passagesSup.js';
+import { buildDalles } from './dalle.js';
 import { markPassages } from './passages.js';
-import { addVerriere, buildVerrieres } from './halles.js';
+import { addVerriere, buildVerrieres, buildHallesNuit } from './halles.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
@@ -1388,6 +1389,13 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         console.info('🌉 Passages supérieurs', JSON.stringify(ctx.passagesSupStats));
       } catch (e) { console.warn('passages supérieurs :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     }
+    // dalle du centre d'échanges de Perrache sur l'autoroute (dalle.js)
+    if (full) {
+      try {
+        ctx.dalles = buildDalles(ctx, data);
+        if (ctx.dalles.length) console.info('🅿️ Dalles', JSON.stringify(ctx.dalles));
+      } catch (e) { console.warn('dalles :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
+    }
     // Distance à la rive (quais + piles des ponts) pour l'écume de l'eau
     if (ctx.waterMask) bakeShoreMap(ctx);
   } else {
@@ -1639,6 +1647,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Chemin de fer : voies, caténaire, quais, TER (world/rail.js)
     await pause('Le train…', 95);
     ctx.rail = buildRail(ctx, data, { onRoad: onRoadT, onWalk: makeRoadTest(data.roads ?? [], 2.4) });
+    ctx.rail.luminairesHalles = buildHallesNuit(ctx); // gare éclairée la nuit (halles.js)
     console.info('🚆 Train', JSON.stringify(ctx.rail));
     ctx.mobilier = buildAbribusMorris(ctx, data);
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
