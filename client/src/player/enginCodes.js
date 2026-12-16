@@ -1,0 +1,10 @@
+// Codes réseau de ce qu'un joueur utilise (champs optionnels de l'état `s`,
+// relayés par le serveur dans `states`) — lus par controls.netState et par
+// les joueurs distants (remotes.js → world/equipement.js).
+// `eq` : bits d'équipement visible des autres
+export const EQ_JETPACK = 1; // jetpack en vol (dos + flammes)
+export const EQ_PARACHUTE = 2; // voile ouverte
+export const EQ_PEDALO = 4; // pédalo à tête de canard (cap = `vry`)
+// `vt` : modèle de la voiture conduite (rang dans cette liste, ne jamais
+// réordonner : les anciens clients liraient un autre modèle)
+export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport'];

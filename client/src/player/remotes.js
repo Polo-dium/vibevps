@@ -4,7 +4,8 @@ import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { buildVelovModel } from '../world/velov.js';
-import { carGeometry, makeCarMaterial } from '../world/carModels.js';
+import { updateEquipment, disposeEquipment, makeGhostCar, carKindOf } from '../world/equipement.js';
+import { EQ_PEDALO } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
 import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import * as net from '../net.js';
@@ -161,6 +162,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.car) scene.remove(r.car);
     if (r.plane) scene.remove(r.plane);
     if (r.jet) scene.remove(r.jet);
+    disposeEquipment(scene, r);
     r.music?.stop();
     scene.remove(r.human.group);
     if (shootables) {
@@ -260,7 +262,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
       r.perks = pk ?? 0; // 1 = pied léger, 2 = fantôme (arène)
@@ -268,6 +270,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         t: now, p: [x, y, z], ry,
         veh: veh ?? 0, vry: vry ?? 0, mus: mus ?? 0,
         vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, wpn: wpn ?? 0, cr: cr ?? 0, ln: ln ?? 0,
+        eq: eq ?? 0, vt: vt ?? 0, vc: vc ?? 0,
       });
       if (r.buffer.length > 30) r.buffer.shift();
     }
@@ -339,15 +342,22 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       while (dry < -Math.PI) dry += Math.PI * 2;
       g.rotation.y = a.ry + dry * alpha;
 
-      // Véhicule visible quand le joueur conduit : cabriolet fantôme (1)
-      // ou avion fantôme (2), teintés à la couleur du joueur
+      // Véhicule visible quand le joueur conduit : sa voiture (1), son avion
+      // ou son Mirage (2), son Vélo'v (3)
       const vehCode = b.veh ?? a.veh ?? 0;
       const jetCode = b.vjet ?? a.vjet ?? 0;
       const veh = vehCode > 0;
       r.inVehicle = veh && vehCode !== 3; // à vélo, on reste une cible
-      if (vehCode === 1 && !r.car) {
-        r.car = makeGhostCabrio(r.baseColor);
-        scene.add(r.car);
+      // le VRAI modèle et la vraie teinte (champs `vt` / `vc` ; anciens
+      // clients : cabriolet à la couleur du joueur)
+      if (vehCode === 1) {
+        const kind = carKindOf(b.vt ?? 0);
+        const hex = b.vc || r.baseColor.getHex();
+        if (r.car?.userData.key !== `${kind}:${hex}`) {
+          if (r.car) scene.remove(r.car);
+          r.car = makeGhostCar(kind, hex);
+          scene.add(r.car);
+        }
       }
       if (vehCode === 2 && !jetCode && !r.plane) {
         r.plane = makeGhostPlane(r.baseColor);
@@ -369,6 +379,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
           r.bike.rotation.y = (b.vry ?? a.vry ?? 0);
         }
       }
+
+      // Équipement porté ou monté (jetpack, parachute, pédalo) : world/equipement.js
+      const eqBits = b.eq ?? 0;
+      updateEquipment(scene, r, g, eqBits, b.vry ?? 0, nowSec);
 
       // Arme tenue en main : on voit un autre joueur la sortir, la ranger,
       // et l'éclair de bouche quand il tire (voir muzzleFlash/net.on('shot')).
@@ -407,7 +421,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const squat = (crouching && !r.human.isAvatar ? 0.7 : 1) * sz[1];
       if (Math.abs(g.scale.y - squat) > 0.005) g.scale.y += (squat - g.scale.y) * 0.3;
       g.scale.x = sz[0]; g.scale.z = sz[2];
-      const wpnCode = veh ? 0 : (b.wpn ?? a.wpn ?? 0);
+      const wpnCode = veh || (eqBits & EQ_PEDALO) ? 0 : (b.wpn ?? a.wpn ?? 0);
       if (wpnCode !== (r.weaponCode ?? 0)) {
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
         const wid = WEAPON_IDS[wpnCode - 1];
@@ -601,17 +615,6 @@ function makeGhostMirage(tint) {
 
 // Cabriolet affiché sous les joueurs distants qui conduisent — le modèle des
 // décapotables de la ville (carModels.js), carrosserie à la couleur du joueur.
-function makeGhostCabrio(tint) {
-  const car = new THREE.Group();
-  const im = new THREE.InstancedMesh(carGeometry('cabrio', 1), makeCarMaterial(), 1);
-  im.setMatrixAt(0, new THREE.Matrix4());
-  im.setColorAt(0, tint.clone().multiplyScalar(0.85));
-  im.castShadow = true;
-  car.add(im);
-  car.visible = false;
-  return car;
-}
-
 function makeChatBubble() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;

@@ -245,7 +245,9 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const v = speed / 2.6;
-    if (seated) { /* reste assis */ } else if (group.userData.crouch && act.crouch) {
+    if (seated) { /* reste assis */ } else if (group.userData.sit && act.sit) {
+      to(act.sit, 0.3); // joueur distant assis dans son pédalo (equipement.js)
+    } else if (group.userData.crouch && act.crouch) {
       // accroupi (capture de mouvement : le bassin descend vraiment)
       to(act.crouch, 0.18);
     } else if (v > 2.7 && act.run) {

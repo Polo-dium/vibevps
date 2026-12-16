@@ -24,7 +24,7 @@ const opaque = () => new T.MeshLambertMaterial({ vertexColors: true });
 
 // --- Le pédalo à tête de canard (sculpté ; avant = −z, ligne d'eau y = 0) ---
 const P = { CORPS: 0, BEC: 1, SIEGE: 2, OEIL: 3, PRUNELLE: 4, COQUE: 5 };
-function pedaloGeometry(cell) {
+export function pedaloGeometry(cell) {
   const { CORPS, BEC, SIEGE, OEIL, PRUNELLE, COQUE } = P;
   return sculpt([
     // coque : deux flotteurs fondus en un ventre de canard
@@ -49,7 +49,7 @@ function pedaloGeometry(cell) {
     { t: 'sphere', c: [0.2, 1.4, -1.27], r: 0.032, slot: PRUNELLE, k: 0.01 },
   ], { cell });
 }
-function pedaloPalette() {
+export function pedaloPalette() {
   const C = (h) => new T.Color(h);
   const p = [];
   p[P.CORPS] = C(0xf3c533); p[P.BEC] = C(0xef7a1d); p[P.SIEGE] = C(0x2f6fb5);
@@ -152,6 +152,10 @@ function chaussure() {
   g.translate(0, 0.0, -0.06);
   return new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xf2f2ee }));
 }
+
+// place de gauche du pédalo (repère du pédalo : avant = −z) — le joueur y est
+// assis ; equipement.js recale le pédalo des joueurs distants depuis ce point
+export const SIEGE_PEDALO = [-0.27, 0.46];
 
 // RÉPLIQUES (Polo, 16/12/2026) : la première fois la vraie réplique du film
 // (OSS 117 : Rio ne répond plus, 2009 — Hubert Bonisseur de La Bath), les
@@ -506,10 +510,13 @@ export function buildLacLoisirs(ctx, { autour, niveau, pirogue }) {
     Object.assign(ride, { on: true, x: s.x, z: s.z, h: s.h, v: 0, w: 0, crank: 0, quai: s, since: 0 });
     moi.visible = true;
     ctx.hideSelfBody = true;
+    // position du joueur = la place de gauche, au niveau de la LIGNE D'EAU
+    // (l'avatar vu par les autres s'assoit dessus, clip `sit`) ; œil à 1,32 m
     const siege = () => {
-      off.set(-0.27, 0.34, 0.46).applyAxisAngle(up, ride.h);
-      return { x: ride.x + off.x, y: niveau + Math.sin(Date.now() / 900) * 0.015 + off.y, z: ride.z + off.z, eye: 0.98 };
+      off.set(SIEGE_PEDALO[0], 0, SIEGE_PEDALO[1]).applyAxisAngle(up, ride.h);
+      return { x: ride.x + off.x, y: niveau + Math.sin(Date.now() / 900) * 0.015, z: ride.z + off.z, eye: 1.32 };
     };
+    state.engin = { eq: 4, vry: ride.h }; // les autres joueurs voient le pédalo (controls.netState)
     ctx.rideFollow(siege);
     ctx.setLook?.(ride.h, -0.28);
     gate.label = 'E — Descendre du pédalo';
@@ -520,6 +527,7 @@ export function buildLacLoisirs(ctx, { autour, niveau, pirogue }) {
     const b = berge();
     if (!b && !force) { ctx.notify?.('🦆 Pédale jusqu’à la berge (ou au ponton) pour descendre.'); return; }
     ride.on = false;
+    state.engin = null;
     ctx.rideFollow(null);
     ctx.hideSelfBody = false;
     moi.visible = false;
@@ -563,6 +571,7 @@ export function buildLacLoisirs(ctx, { autour, niveau, pirogue }) {
       else if (libre(ride.x, ride.z, h2)) { ride.h = h2; ride.v *= -0.25; }
       else { ride.v *= -0.25; ride.w *= 0.5; }
       if (ride.h !== h0) ctx.turnLook?.(ride.h - h0); // la tête tourne avec le canard
+      if (state.engin) state.engin.vry = ride.h;
       // le pédalier suit la pédale (il tourne aussi en roue libre, lentement)
       ride.crank += (ride.v / 0.33) * dt + ax.fwd * dt * 1.2;
       const bob = Math.sin(Date.now() / 900) * 0.015;

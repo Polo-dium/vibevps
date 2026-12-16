@@ -1661,9 +1661,11 @@ export function createCarRig(type, paint) {
     glass.rotation.x = Math.atan2(0.34, 0.44); // penché vers l'arrière comme son cadre
     sway.add(glass);
   }
+  let paint0 = paint;
   return {
     type, spec: S, group, sway, body, wheels, material: mat,
-    setPaint(hex) { body.setColorAt(0, new THREE.Color(hex)); body.instanceColor.needsUpdate = true; },
+    get paint() { return paint0; }, // relu par controls.netState : les autres voient la même teinte
+    setPaint(hex) { paint0 = hex; body.setColorAt(0, new THREE.Color(hex)); body.instanceColor.needsUpdate = true; },
     setBrake(k) { mat.userData.uBrake.value = k; },
     setLights(k) { mat.userData.uLights.value = k; },
   };

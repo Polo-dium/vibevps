@@ -4,6 +4,7 @@ import { closestOn, touchesXZ, WALL_R } from './colShape.js';
 import { state } from '../state.js';
 import { spawnPoint } from '../world/layout.js';
 import { stepCar, impactCar } from './carPhysics.js';
+import { CAR_KINDS } from './enginCodes.js';
 
 const MOVE_SPEED = 6.5; // sprint automatique (−35 % : 10 m/s était injouable, demande de Polo 13/11/2026)
 const ACCEL = 12; // réactivité des déplacements (adoucie avec la vitesse)
@@ -1197,6 +1198,20 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           s.vrz = Math.round((vehicle.roll ?? 0) * 1000) / 1000;
           s.vjet = vehicle.jet ? 1 : 0;
         }
+      }
+      // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde
+      // voie tout ce qu'on utilise ») — bits : 1 jetpack en vol, 2 parachute
+      // ouvert, 4 pédalo (state.engin, cap dans vry). Voiture : modèle (`vt`,
+      // rang dans CAR_KINDS de world/equipement.js) et teinte (`vc`).
+      const eq = (flying ? 1 : 0) | (parachute ? 2 : 0) | (state.engin?.eq ?? 0);
+      if (eq) s.eq = eq;
+      if (!vehicle && state.engin?.vry != null) s.vry = Math.round(state.engin.vry * 1000) / 1000;
+      if (vehicle && !vehicle.remoteControl && !vehicle.plane && !vehicle.bike) {
+        const kind = vehicle.rig?.type ?? vehicle.kind;
+        const vt = CAR_KINDS.indexOf(kind);
+        if (vt >= 0) s.vt = vt;
+        const paint = vehicle.rig?.paint;
+        if (typeof paint === 'number') s.vc = paint & 0xffffff;
       }
       // Enceinte portable allumée : les autres l'entendent (champ optionnel)
       if (state.boombox) s.mus = state.boombox;

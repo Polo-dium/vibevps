@@ -133,8 +133,16 @@ export function setupWs(httpServer) {
         me.ry = ry;
         me.m = msg.m ? 1 : 0;
         // Véhicule (optionnel) : relayé pour afficher la voiture chez les autres
-        // 0 = à pied, 1 = voiture, 2 = avion (champ optionnel, borné)
-        me.veh = Math.min(2, Math.max(0, Math.floor(Number(msg.veh) || 0)));
+        // 0 = à pied, 1 = voiture, 2 = avion, 3 = Vélo'v (champ optionnel,
+        // borné — plafonné à 2 avant le 16/12/2026 : un cycliste passait
+        // pour un AVION chez les autres)
+        me.veh = Math.min(3, Math.max(0, Math.floor(Number(msg.veh) || 0)));
+        // Ce qu'on utilise, vu par les autres (champs optionnels, bornés) :
+        // `eq` bits (1 jetpack, 2 parachute, 4 pédalo), `vt` modèle de la
+        // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
+        me.eq = Math.min(255, Math.max(0, Math.floor(Number(msg.eq) || 0)));
+        me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
+        me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
         // La quatrième piste est le vrai enregistrement de Clair de Lune.
         me.mus = Math.min(4, Math.max(0, Math.floor(Number(msg.mus) || 0)));
@@ -637,6 +645,9 @@ export function setupWs(httpServer) {
         entry.cr ?? 0, // accroupi (les vieux clients l'ignorent)
         entry.pk ?? 0, // atouts (pied léger, fantôme)
         entry.ln ?? 0, // penché
+        entry.eq ?? 0, // équipement visible (jetpack, parachute, pédalo)
+        entry.vt ?? 0, // modèle de la voiture conduite
+        entry.vc ?? 0, // teinte de la voiture conduite
       ]);
     }
     // Arène : simulation des bots au même rythme, états joints au même message

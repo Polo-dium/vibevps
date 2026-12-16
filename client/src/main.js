@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
 import * as net from './net.js';
 import { buildCity } from './world/city.js';
+import { makeParachuteModel } from './world/equipement.js';
 import { buildRealCity } from './world/cityReal.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
@@ -949,27 +950,8 @@ async function boot() {
   });
   // Voile de parachute : demi-coupole rayée + suspentes, posée au-dessus du
   // joueur tant que la voile est ouverte.
-  const parachute = (() => {
-    const g = new THREE.Group();
-    const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(3.2, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42),
-      new THREE.MeshLambertMaterial({ color: 0xe8452c, side: THREE.DoubleSide })
-    );
-    canopy.scale.y = 0.62;
-    g.add(canopy);
-    const pts = [];
-    for (const [dx, dz] of [[-2.6, 0], [2.6, 0], [0, -2.6], [0, 2.6],
-      [-1.9, -1.9], [1.9, 1.9], [-1.9, 1.9], [1.9, -1.9]]) {
-      pts.push(new THREE.Vector3(dx, 0.5, dz), new THREE.Vector3(0, -3.6, 0));
-    }
-    g.add(new THREE.LineSegments(
-      new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: 0x2a2e36 })
-    ));
-    g.visible = false;
-    scene.add(g);
-    return g;
-  })();
+  const parachute = makeParachuteModel(); // même voile que celle des autres (equipement.js)
+  scene.add(parachute);
   const tutorial = createTutorial({ isTouch: IS_TOUCH });
   // Hook de debug (derrière ?debug) : téléportation/inspection pour les tests
   if (new URLSearchParams(location.search).has('debug')) {
