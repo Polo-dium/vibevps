@@ -673,6 +673,18 @@ npm start          # serveur de prod (sert client/dist)
     trappe à carburant derrière l'arche arrière droite. Bruits SANS sinus
     (`carH1`). Reste : flancs arrière un peu froissés côté ombre (normales
     des sections autour de l'aile élargie).
+    V16 (16/12/2026) : NORMALES DE LA SURFACE pour la caisse (`shellNormals`,
+    passées à `gridMesh(rings, style, normals)`) — dérivées du profil NON
+    coupé (`shellHalf`) le long de z (±2,5 cm) et le long de la section
+    (`prm` de `shellRing` = segment et position de chaque point, y compris
+    les points écrasés par la coupe au-dessus des arches). La moyenne des
+    triangles d'une grille irrégulière faisait des plis verticaux dans le
+    reflet des flancs arrière. Cassures du gabarit adoucies : évasement en
+    plan en (1 − d²)², aile en maxima lissés (`smax`), rentrée de l'épaule
+    près des bouts en smoothstep. Trappe à carburant = son seul JOUR (4 traits
+    collés à la tôle) : le panneau plat ressortait en carré d'une autre teinte.
+    Triangles inchangés. Reste : léger escalier du reflet de l'horizon le
+    long des arches (sections tous les 12 cm).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

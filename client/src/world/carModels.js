@@ -178,13 +178,15 @@ function roundedLine(pts, radii, seg = 6) {
   return fn;
 }
 // rentrée d'un arrondi de rayon R à la distance d du bord (0 au-delà de R)
+// maximum lissé (raccord arrondi sur ~2 cm au lieu d'une cassure)
+const smax = (a, b, k = 0.02) => { const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (a - b) / k)); return b + (a - b) * h + k * h * (1 - h) * 0.5; };
 const roundIn = (R, d) => (d >= R ? 0 : R - Math.sqrt(Math.max(0, R * R - (R - d) * (R - d))));
 
 // Grille de sections → géométrie non indexée (position, normale lissée,
 // couleur, carFx). rings[i] = tableau de Vector3 de même longueur ;
 // style(i, j) = [couleur, fx] du quadrilatère entre sections i, i+1 et
 // points j, j+1 (null = pas de face).
-function gridMesh(rings, style) {
+function gridMesh(rings, style, normals = null) {
   const n = rings[0].length, pos = [];
   for (const r of rings) for (const p of r) pos.push(p.x, p.y, p.z);
   const idx = [];
@@ -217,6 +219,11 @@ function gridMesh(rings, style) {
     if (plane || len < 1e-12) continue;
     for (const v of [a, b, c]) { nrm[v * 3] += n.x; nrm[v * 3 + 1] += n.y; nrm[v * 3 + 2] += n.z; }
   }
+  // normales imposées (surface de la caisse, `shellNormals`)
+  if (normals) rings.forEach((r, i) => r.forEach((_, j) => {
+    const N = normals[i][j], v = (i * n + j) * 3;
+    nrm[v] = N.x; nrm[v + 1] = N.y; nrm[v + 2] = N.z;
+  }));
   for (let v = 0; v < nrm.length; v += 3) {
     const l = Math.hypot(nrm[v], nrm[v + 1], nrm[v + 2]) || 1;
     nrm[v] /= l; nrm[v + 1] /= l; nrm[v + 2] /= l;
@@ -284,7 +291,7 @@ function shellOf(S) {
       let w = HW - planIn(z < 0 ? NOSE : TAIL, HW, end(z));
       for (const wh of wheels) {
         const d = Math.abs(z - wh.wc) / (wh.ra + 0.12);
-        if (d < 1) w += 0.022 * (1 - d * d);
+        if (d < 1) w += 0.022 * (1 - d * d) * (1 - d * d); // (pente nulle au bord : plus de cassure)
       }
       return w;
     },
@@ -311,9 +318,11 @@ function shellOf(S) {
         const need = archY + 0.05 - (top(z) - roundIn(NOSE_RV, end(z)) - 0.034);
         const L = wh.ra + 0.42, t = Math.abs(dz) / L;
         const bump = t < 1 ? 0.5 + 0.5 * Math.cos(Math.PI * t) : 0;
-        f = Math.max(f, need, (S.fender ?? 0.02) * bump);
+        f = smax(smax(f, need), (S.fender ?? 0.02) * bump);
       }
-      return Math.min(0.14, Math.max(0, f));
+      // (16/12/2026 : maxima LISSÉS — les Math.max cassaient la pente du dessus
+      // de l'aile, le reflet y faisait des plis)
+      return -smax(-0.14, -smax(0, f));
     },
   };
 }
@@ -323,6 +332,56 @@ function shellOf(S) {
 // 0 bas de caisse, 1 pied du flanc, 2 épaule, 3 arrondi, 4 bord du dessus,
 // (5 milieu du galbe), dernier = axe.
 function shellRing(C, z, ybCut) {
+  const { half, peak } = shellHalf(C, z);
+  // prm[q] = [segment, t] : où tombe chaque point sur le profil NON coupé
+  const prm = half.map((_, q) => [q, 0]);
+  if (ybCut > C.yb0(z) + 1e-6) {
+    let k = 0;
+    while (k < peak && half[k + 1][1] < ybCut) k++;
+    const k1 = Math.min(k + 1, peak);
+    const [x0, y0] = half[k], [x1, y1] = half[k1];
+    const t = y1 - y0 > 1e-6 ? Math.min(1, Math.max(0, (ybCut - y0) / (y1 - y0))) : 1;
+    const cut = [x0 + (x1 - x0) * t, Math.max(ybCut, y0)];
+    for (let q = 0; q <= k; q++) { half[q] = cut.slice(); prm[q] = k1 > k ? [k, t] : [k, 0]; }
+  }
+  const ring = [];
+  for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
+  for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
+  return { ring, nHalf: half.length, prm };
+}
+
+// NORMALES DE LA SURFACE (16/12/2026) : la moyenne des triangles d'une grille
+// irrégulière (sections serrées autour des arches, points écrasés par la coupe
+// au-dessus des roues) faisait des plis dans le reflet du flanc. On dérive le
+// profil NON coupé : le long de z (différences de ±2,5 cm, ce qui lisse aussi
+// les toutes petites cassures) et le long de la section.
+function shellNormals(C, z, prm) {
+  const h = 0.025, za = Math.max(-C.H, z - h), zb = Math.min(C.H, z + h);
+  const A = shellHalf(C, za).half, B = shellHalf(C, zb).half, P = shellHalf(C, z).half;
+  const n = P.length, at = (H, [q, t]) => {
+    const a = H[q], b = H[Math.min(q + 1, n - 1)];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  const dir = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  return prm.map(([q, t]) => {
+    // tangente de la section : le segment, ou la bissectrice à un sommet
+    let tp;
+    if (t > 0) tp = dir(P[q], P[q + 1]);
+    else {
+      const prev = q > 0 ? P[q - 1] : null;
+      const next = q < n - 1 ? P[q + 1] : [-P[n - 2][0], P[n - 2][1]]; // l'axe : le symétrique
+      const d1 = prev ? dir(prev, P[q]) : null, d2 = dir(P[q], next);
+      tp = d1 ? [d1[0] + d2[0], d1[1] + d2[1]] : d2;
+    }
+    const pa = at(A, [q, t]), pb = at(B, [q, t]), dz = zb - za;
+    const tz = [(pb[0] - pa[0]) / dz, (pb[1] - pa[1]) / dz, 1];
+    // N = tp × tz (vers l'extérieur du côté +x)
+    const N = new THREE.Vector3(tp[1] * tz[2], -tp[0] * tz[2], tp[0] * tz[1] - tp[1] * tz[0]);
+    return N.normalize();
+  });
+}
+
+function shellHalf(C, z) {
   // le profil est toujours tracé depuis le bas de caisse ; au-dessus d'un
   // passage de roue il est COUPÉ à la hauteur de l'arche (sinon la rentrée
   // du bas de caisse se tassait sur 10 cm au-dessus de la roue : une zone
@@ -330,7 +389,8 @@ function shellRing(C, z, ybCut) {
   const yb = C.yb0(z);
   const hw = C.hw(z), yt = C.yt(z), cr = C.crown(z);
   const e = C.end(z), eAZ = z < 0 ? NOSE.AZ : TAIL.AZ;
-  const ys = yt - (0.24 + 0.14 * Math.max(0, 1 - e / (eAZ + 0.15))) * (yt - C.yb0(z));
+  const re = Math.max(0, 1 - e / (eAZ + 0.15));
+  const ys = yt - (0.24 + 0.14 * re * re * (3 - 2 * re)) * (yt - C.yb0(z));
   let half;
   // (SUV : le premier segment, en plastique noir, monte à 15 cm — il borde
   // aussi les passages de roue d'un « sourcil » sombre)
@@ -355,18 +415,7 @@ function shellRing(C, z, ybCut) {
   // sans inversion jusqu'au haut de l'aile ; au-delà le capot peut redescendre
   for (let k = 1; k <= peak; k++) half[k][1] = Math.max(half[k][1], half[k - 1][1]);
   for (let k = peak + 1; k < half.length; k++) half[k][1] = Math.max(half[k][1], yb + 0.02);
-  if (ybCut > yb + 1e-6) {
-    let k = 0;
-    while (k < peak && half[k + 1][1] < ybCut) k++;
-    const [x0, y0] = half[k], [x1, y1] = half[Math.min(k + 1, peak)];
-    const t = y1 - y0 > 1e-6 ? Math.min(1, Math.max(0, (ybCut - y0) / (y1 - y0))) : 1;
-    const cut = [x0 + (x1 - x0) * t, Math.max(ybCut, y0)];
-    for (let q = 0; q <= k; q++) half[q] = cut.slice();
-  }
-  const ring = [];
-  for (let k = 0; k < half.length; k++) ring.push(new THREE.Vector3(-half[k][0], half[k][1], z));
-  for (let k = half.length - 2; k >= 0; k--) ring.push(new THREE.Vector3(half[k][0], half[k][1], z));
-  return { ring, nHalf: half.length };
+  return { half, peak };
 }
 
 // Bande des optiques dans le demi-profil de la caisse : [premier point, dernier
@@ -414,8 +463,15 @@ function lowerShell(S, C, seams, topSeams = []) {
     if (p && Math.abs(s.z - p.z) < 0.0035 && Math.abs(s.yb - p.yb) < 0.005) continue;
     st.push(s);
   }
-  const rings = [], nh = [];
-  for (const s of st) { const r = shellRing(C, s.z, s.yb); rings.push(r.ring); nh.push(r.nHalf); }
+  const rings = [], nh = [], nrms = [];
+  for (const s of st) {
+    const r = shellRing(C, s.z, s.yb); rings.push(r.ring); nh.push(r.nHalf);
+    const hn = shellNormals(C, s.z, r.prm), nHh = r.nHalf;
+    const row = [];
+    for (let k = 0; k < nHh; k++) row.push(new THREE.Vector3(-hn[k].x, hn[k].y, hn[k].z));
+    for (let k = nHh - 2; k >= 0; k--) row.push(hn[k]);
+    nrms.push(row);
+  }
   const nH = nh[0], nR = rings[0].length;
   const sideSeg = (j) => (j < nH - 1 ? j : nR - 2 - j); // indice dans le demi-profil
   const arch0 = C.wheels[0].wc + C.wheels[0].ra, arch1 = C.wheels[1].wc - C.wheels[1].ra;
@@ -448,7 +504,7 @@ function lowerShell(S, C, seams, topSeams = []) {
     if (C.clad && LOD !== 2 && k === 0) return [0x2b2d31, FX.TRIM]; // SUV : plastique noir tout autour
     if (LOD !== 2 && k === 0 && zm > arch0 && zm < arch1) return [TRIM, FX.TRIM]; // bas de caisse
     return [0xffffff, FX.PAINT];
-  }));
+  }, nrms));
   // dessous (et plafond des passages de roue) : bande sombre d'un bas de caisse à l'autre
   const under = rings.map((r) => [r[0], r[nR - 1]]);
   parts.push(gridMesh(under.map((u) => [u[1], u[0]]), () => [GRILLE, FX.TRIM]));
@@ -703,7 +759,19 @@ function bodyParts(S) {
     const zt = wr.wc + wr.ra + 0.13;
     if (zt < C.H - 0.35) {
       const ytt = C.yt(zt), yb = C.yb0(zt), yf = Math.max(wr.cy + 0.1, yb + 0.55 * (ytt - yb) - 0.06);
-      parts.push(box(0.006, 0.15, 0.15, C.hw(zt) - 0.008, yf, zt, 0xdcdcdc, FX.PAINT));
+      // seulement son JOUR (un carré de traits sombres collés à la tôle) : un
+      // panneau plat posé sur le flanc bombé ressortait en carré d'une autre teinte
+      const { half } = shellHalf(C, zt);
+      const xAt = (y) => {
+        for (let q = 0; q < half.length - 1; q++) {
+          const [x0, y0] = half[q], [x1, y1] = half[q + 1];
+          if (y >= y0 && y <= y1 && y1 > y0) return x0 + (x1 - x0) * (y - y0) / (y1 - y0);
+        }
+        return C.hw(zt) - 0.01;
+      };
+      const g = 0.075, e = 0.004;
+      for (const dy of [-g, g]) parts.push(box(0.004, e, 0.15, xAt(yf + dy) + 0.0005, yf + dy, zt, GRILLE, FX.TRIM));
+      for (const dz of [-g, g]) parts.push(box(0.004, 0.15, e, xAt(yf) + 0.0005, yf, zt + dz, GRILLE, FX.TRIM));
     }
   }
   if (S.hatch && !S.open) {
