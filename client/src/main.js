@@ -47,6 +47,8 @@ import { createKoth } from './world/koth.js';
 import { createHiFi } from './world/hifi.js';
 import { createArenaMatch } from './world/arenaMatch.js';
 import { createKillcam } from './world/killcam.js';
+import { createChase, canFollow } from './player/chase.js';
+import { createDaylight } from './render/daylight.js';
 import { createSelfBody } from './world/selfBody.js';
 import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
@@ -1813,6 +1815,19 @@ async function boot() {
   ctx.stopKillcam = () => killcam.stop();
   // Ton propre corps (même personnage que chez les autres), vu en baissant les yeux
   const selfBody = createSelfBody(ctx, { controls, getName: () => state.auth?.name ?? '' });
+  const chase = createChase(ctx, camera);
+  const adaptLight = createDaylight(ctx);
+  const naturalLight = !new URLSearchParams(location.search).has('classicLight');
+  let walkView = false;
+  function toggleWalkView() {
+    if (ctx.inHiFi) return ui.toast('Arène · vue subjective uniquement');
+    if (controls.vehicle) return ui.toast('Vue à pied · descends du véhicule');
+    walkView = !walkView;
+    if (walkView) selfBody.load();
+    ui.toast(!walkView ? '📷 Première personne' : state.weaponEquipped || state.tagMode
+      ? '📷 Vue de dos dès que tu ranges ton équipement'
+      : selfBody.ready ? '📷 Troisième personne' : '📷 Vue de dos · chargement du personnage');
+  }
   // Avatars : cadence d'animation selon la distance ; hors palier Élevé ils
   // ne portent pas d'ombre → ombres de contact rondes (render/blobs.js)
   setAvatarViewer(() => controls.position);
@@ -2564,6 +2579,9 @@ async function boot() {
       // voiture : poursuite ↔ intérieur (le regard suit la glisse)
       const m = controls.toggleCarCamera();
       if (m) ui.toast(m === 'poursuite' ? '📷 Caméra poursuite' : '📷 Vue intérieure — le regard suit le drift');
+    } else if (e.code === 'KeyH' && !e.repeat && !state.chatOpen && !e.ctrlKey && !e.metaKey && !ctx.inHiFi) {
+      // (dans l'arène, H = marquer un ennemi : arenaMatch.js)
+      toggleWalkView();
     }
     if (e.code === 'KeyB') {
       if (e.shiftKey) toggleBoomboxPlacement(); // Maj+B : poser/reprendre
@@ -2596,6 +2614,7 @@ async function boot() {
     createTouchControls({
       controls, weapon, spray, tagEditor, ui, voice, capture, emote,
       throwNade: (k) => ctx.throwNade?.(k),
+      toggleWalkView,
       inArena: () => Boolean(ctx.inHiFi),
       jetpack: () => toggleJetpack(),
       jetpackGuns,
@@ -2847,6 +2866,8 @@ async function boot() {
 
     // Ambiance jour/nuit + lumière qui suit le joueur (zone d'ombres de 190 m)
     updateEnvironment();
+    adaptLight(dt, camera.position, env, renderer, sun, hemi, fill,
+      naturalLight && !state.tournage && !ctx.inPocketHidden);
     // Carte d'ombre recalculée une frame sur deux (la passe d'ombre redessine
     // tout le décor proche : ~moitié du coût de la frame à pied). La lumière
     // ne suit le joueur QUE ces frames-là, sinon les ombres tressauteraient ;
@@ -2982,7 +3003,14 @@ async function boot() {
       ui.setInfo({ fps: fpsValue, players: remotes.count(), pos: controls.position, cpu: Math.round(cpuMs), diag: diagText });
     }
 
-    selfBody.update(dt);
+    if (walkView && selfBody.failed) {
+      walkView = false;
+      ui.toast('Personnage indisponible · retour à la première personne');
+    }
+    const follow = chase.begin(dt, walkView && selfBody.ready &&
+      canFollow(ctx, state, controls, state.boombox && boomMode === 'held'), speed);
+    if (follow) arms.setVisible(false);
+    selfBody.update(dt, follow);
     blobs?.update();
     killcam.update(); // après controls/remotes : rejoue la scène si besoin
     ui.setCompass(camera.rotation.y);
@@ -2995,7 +3023,11 @@ async function boot() {
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
-    post.render();
+    try {
+      post.render();
+    } finally {
+      chase.end(); // les entrées entre deux images repartent des yeux
+    }
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {
       // (moyenne sur la fenêtre d'affichage : la carte d'ombre n'est

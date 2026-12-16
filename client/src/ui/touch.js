@@ -7,7 +7,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emote,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, placeBoombox,
-  admin, report, quartiers, crewInfo, clip, invite, quality, throwNade, inArena,
+  admin, report, quartiers, crewInfo, clip, invite, quality, throwNade, inArena, toggleWalkView,
 }) {
   const root = document.createElement('div');
   root.id = 'touch-ui';
@@ -59,6 +59,7 @@ export function createTouchControls({
                 <h4>EXPLORER</h4>
                 <div class="menu-action-grid">
                   <button id="tb-map"><b>🗺️</b><span>Carte</span></button>
+                  <button id="tb-walk-view"><b>📷</b><span>Vue à pied</span></button>
                   <button id="tb-photo"><b>📸</b><span>Photo</span></button>
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
                 </div>
@@ -763,6 +764,7 @@ export function createTouchControls({
   tap('#tb-boombox-pose', closeThen(() => placeBoombox?.())); // poser/reprendre au sol
   tap('#tb-tag', closeThen(() => tagEditor.open()));
   tap('#tb-chat', closeThen(() => ui.openChat()));
+  tap('#tb-walk-view', closeThen(toggleWalkView));
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));
