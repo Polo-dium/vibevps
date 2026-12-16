@@ -685,6 +685,20 @@ npm start          # serveur de prod (sert client/dist)
     collés à la tôle) : le panneau plat ressortait en carré d'une autre teinte.
     Triangles inchangés. Reste : léger escalier du reflet de l'horizon le
     long des arches (sections tous les 12 cm).
+    V17 (16/12/2026) : FACE AVANT — calandre et prise d'air basse en panneaux
+    à coins arrondis (`roundPanel`) dont le motif est DESSINÉ PAR LE SHADER
+    (carFx 9 `FX.GRILLE`, `grilleFx(demi-hauteur)` ; couleur de sommet = motif,
+    demi-largeur signée — négative = cadre noir laqué, ≥ 5 = sans cadre —, y du
+    centre) : lames, nid d'abeille, barrettes ou maille par modèle
+    (`GRILLE_STYLE`), arête haute claire et fond noir (relief), fond assombri
+    près du cadre, cadre arrondi chromé ou laqué, barre chromée en travers sur
+    les calandres chromées, motif moyenné quand la maille tient sous le pixel ;
+    arêtes et cadre prennent le reflet des chromes (`cGrS`). Les prises d'air
+    des coins (bande k = 1 de la peau) ont le même motif. AUCUN écusson : un
+    ovale chromé rappelait un logo connu. Antibrouillards prévus dans le
+    shader (motif + 10) mais non posés (ils tombaient derrière la plaque).
+    Barre chromée isolée du nez retirée. Finesse 2 : panneaux plats
+    inchangés. Triangles : ±15.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

@@ -21,7 +21,19 @@ import { detail } from '../render/detail.js';
 // (carLights, piloté par driveFx.js) et, au palier Élevé, donne au vernis et
 // aux vitres leurs reflets (rugosité / métal par pièce).
 
-export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5, LAMP_H: 6, LAMP_T: 7, PNEU: 8 };
+export const FX = { TRIM: 0, PAINT: 1, HEAD: 2, TAIL: 3, GLASS: 4, CHROME: 5, LAMP_H: 6, LAMP_T: 7, PNEU: 8, GRILLE: 9 };
+// CALANDRE ET PRISES D'AIR (16/12/2026) : carFx 9 = motif dessiné DANS LE
+// SHADER (repère de la voiture, en mètres) — couleur de sommet = gabarit :
+// r = motif (0 lames, 1 nid d'abeille, 2 barrettes, 3 maille ; + 10 =
+// antibrouillards aux bouts), g = demi-largeur (< 0 : cadre noir laqué, sinon
+// chromé ; ≥ 5 : pas de cadre), b = y du centre ; fraction de carFx =
+// demi-hauteur (cadre arrondi dessiné à l'intérieur du panneau).
+const grilleFx = (hh) => FX.GRILLE + Math.min(0.49, hh);
+// motif et cadre par modèle : [calandre, prise d'air basse, cadre chromé]
+const GRILLE_STYLE = {
+  citadine: [1, 1, false], berline: [0, 1, true], coupe: [3, 3, false], suv: [2, 1, true],
+  utilitaire: [0, 0, true], sport: [1, 1, false], cabrio: [3, 1, true],
+};
 // carFx 8 = pneu : comme une garniture, mais sans l'occlusion du bas de caisse
 // (elle le rendait noir d'encre)
 // OPTIQUES EN BLOC (15/12/2026, Polo : « les phares font autocollant ») :
@@ -492,7 +504,7 @@ function lowerShell(S, C, seams, topSeams = []) {
       if (LOD !== 2 && k === 0 && d < 0.1 && Math.abs(rings[i][j].x) < C.HW * 0.62) return [GRILLE, FX.TRIM];
       // prises d'air des coins, sous les phares (le bas du bouclier était un
       // gros volume peint : la voiture avait l'air d'une savonnette)
-      if (!LITE && k === 1 && d >= 0.012 && d < 0.15) return [GRILLE, FX.TRIM];
+      if (!LITE && k === 1 && d >= 0.012 && d < 0.15) return [[(GRILLE_STYLE[C.type] ?? [0, 1])[1], 9, 0], FX.GRILLE];
     }
     if (zm > 0 && d < 0.3) {
       // arrière : feux qui tournent sur l'aile, diffuseur sombre
@@ -654,10 +666,10 @@ const SPECS = {
 export const CAR_TYPES = Object.keys(SPECS);
 export const carSpec = (type) => SPECS[type] ?? SPECS.berline;
 
-function bodyParts(S) {
+function bodyParts(S, type = "berline") {
   const parts = [];
   const { W, belt, roof } = S;
-  const C = shellOf(S);
+  const C = shellOf(S); C.type = type;
   const { H, HW } = C;
   const cw = W - 0.2; // rentrée de caisse (bocal plus étroit)
   const bz = S.van ?? (roof ? roof[0] + (roof[1] - roof[0]) * (S.hatch ? 0.52 : 0.58) : 0);
@@ -808,10 +820,6 @@ function bodyParts(S) {
     parts.push(slab(2 * HW * (1 - TAIL.bx) + 0.08, Math.max(0.04, y1 - y0), 0.02, 0, (y0 + y1) / 2, H + 0.004, 0, [y0, y1, HW * 0.78], lampFx(FX.LAMP_T, H)));
   }
   if (!LITE) {
-    const yb = C.yt(-H) - 0.07;
-    parts.push(box(2 * HW * 0.2 - 0.02, 0.016, 0.02, 0, yb, -H - 0.004, RIM, FX.CHROME));
-  }
-  if (!LITE) {
     // sortie d'échappement sous le diffuseur, côté gauche
     const ex = new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10);
     ex.rotateX(Math.PI / 2); ex.translate(-HW * 0.45, C.yb0(H) + 0.02, H - 0.04);
@@ -833,10 +841,15 @@ function bodyParts(S) {
     const z0 = -H + 0.0015, yt = C.yt(z0), yb = C.yb0(z0);
     const ys = yt - 0.38 * (yt - yb), fw = HW * (1 - NOSE.bx); // demi-largeur de la face plate
     const gy0 = ys + 0.01, gy1 = yt - 0.045, gw = fw * 0.9; // calandre large, jusqu'aux phares
-    if (LOD !== 2) parts.push(slab(2 * gw + 0.03, gy1 - gy0 + 0.03, 0.02, 0, (gy0 + gy1) / 2, -H - 0.003, Math.PI, RIM, FX.CHROME));
-    parts.push(slab(2 * gw, gy1 - gy0, 0.02, 0, (gy0 + gy1) / 2, -H - 0.005, Math.PI, GRILLE, FX.TRIM));
-    const iy = lipY + 0.1;
-    parts.push(slab(2 * fw * 0.86, 0.15, 0.02, 0, iy, -H - 0.004, Math.PI, GRILLE, FX.TRIM));
+    // (16/12/2026) panneaux à coins arrondis, motif, cadre et relief dessinés
+    // par le shader (carFx 9) : le rectangle noir à cadre clair faisait plaque
+    const [gs, is, chrome] = GRILLE_STYLE[type] ?? [0, 1, true];
+    const gyc = (gy0 + gy1) / 2, ghh = (gy1 - gy0) / 2 + 0.012;
+    if (LOD === 2) parts.push(slab(2 * gw, gy1 - gy0, 0.02, 0, gyc, -H - 0.005, Math.PI, GRILLE, FX.TRIM));
+    else parts.push(roundPanel(2 * gw + 0.024, 2 * ghh, 0.05, 0, gyc, -H - 0.006, -1, [gs, chrome ? gw + 0.012 : -(gw + 0.012), gyc], grilleFx(ghh)));
+    const iy = lipY + 0.1, iw = fw * 0.86;
+    if (LOD === 2) parts.push(slab(2 * iw, 0.15, 0.02, 0, iy, -H - 0.004, Math.PI, GRILLE, FX.TRIM));
+    else parts.push(roundPanel(2 * iw, 0.15, 0.06, 0, iy, -H - 0.005, -1, [is, -iw, iy], grilleFx(0.075)));
   }
   for (const z of [-H - 0.012, H + 0.012]) {
     const y = z < 0 ? lipY + 0.08 : lipY + 0.16;
@@ -844,6 +857,18 @@ function bodyParts(S) {
     if (!LITE) parts.push(box(0.06, 0.12, 0.022, -0.23, y, z, 0x2442a6, FX.TRIM)); // bande bleue européenne
   }
   return parts;
+}
+
+// Panneau plat à coins arrondis dans le plan z (normale vers `nz`)
+function roundPanel(w, h, r, x, y, z, nz, hex, fx) {
+  const a = w / 2, b = h / 2, rr = Math.min(r, a, b), sh = new THREE.Shape();
+  sh.moveTo(-a + rr, -b); sh.lineTo(a - rr, -b); sh.quadraticCurveTo(a, -b, a, -b + rr);
+  sh.lineTo(a, b - rr); sh.quadraticCurveTo(a, b, a - rr, b); sh.lineTo(-a + rr, b);
+  sh.quadraticCurveTo(-a, b, -a, b - rr); sh.lineTo(-a, -b + rr); sh.quadraticCurveTo(-a, -b, -a + rr, -b);
+  const g = new THREE.ShapeGeometry(sh, LITE ? 2 : 4);
+  if (nz < 0) g.rotateY(Math.PI);
+  g.translate(x, y, z);
+  return finish(g, hex, fx);
 }
 
 // Pièce plaquée sur une face (optique, calandre, plaque) : boîte pleine en
@@ -1149,7 +1174,7 @@ export function carGeometry(type, lod = 1) {
   const S = carSpec(type);
   // finesse 0 ici = voitures garées de près : complète, sans habitacle
   LOD = lod; LITE = lod > 0; NOINT = lod === 0;
-  const parts = bodyParts(S);
+  const parts = bodyParts(S, type);
   for (const [x, y, z] of wheelSlots(type)) {
     for (const w of wheelParts(type)) {
       const g = w.clone();
@@ -1166,7 +1191,7 @@ export function carGeometry(type, lod = 1) {
 // Caisse seule et roue seule (voiture conduite : roues qui tournent)
 export function carBodyGeometry(type) {
   const key = `${type}|body`;
-  if (!cache.has(key)) cache.set(key, mergeGeometries(bodyParts(carSpec(type))));
+  if (!cache.has(key)) cache.set(key, mergeGeometries(bodyParts(carSpec(type), type)));
   return cache.get(key);
 }
 export function carWheelGeometry(type) {
@@ -1325,6 +1350,74 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             cLampE = vec3( 1.0, 0.06, 0.04 ) * ( bar * ( 0.1 + uCarLights * 1.8 + uCarBrake * 2.0 ) + ( 1.0 - rev ) * uCarBrake * 0.9 );
           }
         }
+        // CALANDRE / PRISES D'AIR (carFx 9) : motif en mètres dans le repère
+        // de la voiture, relief simulé (arête haute claire = le ciel, fond
+        // noir), cadre arrondi chromé ou laqué, antibrouillards, et le motif se
+        // fond en teinte moyenne quand ses mailles tiennent sous le pixel
+        float cGr = 1.0 - step( 0.5, abs( floor( vCarFx + 0.001 ) - 9.0 ) );
+        float cGrS = 0.0; // part brillante (reflet)
+        if ( cGr > 0.5 ) {
+          float st = vColor.r, gw = vColor.g, yc = vColor.b, hh = fract( vCarFx + 0.001 );
+          bool fog = st > 9.5; if ( fog ) st -= 10.0;
+          vec2 q = vec2( vCarP.x, vCarP.y - yc );
+          float px = max( fwidth( q.x ), fwidth( q.y ) ) + 1e-5;
+          float top = 0.0, hole = 0.0, per = 0.03;
+          if ( st < 0.5 ) { // lames horizontales
+            per = 0.03; float f = fract( q.y / per );
+            hole = smoothstep( 0.52, 0.6, f ) * ( 1.0 - smoothstep( 0.94, 1.0, f ) );
+            top = smoothstep( 0.32, 0.5, f ) * ( 1.0 - smoothstep( 0.5, 0.56, f ) );
+          } else if ( st < 1.5 ) { // nid d'abeille
+            per = 0.024; vec2 r = vec2( 1.0, 1.732 ) * per, h = r * 0.5;
+            vec2 a = mod( q, r ) - h, b = mod( q - h, r ) - h;
+            vec2 gv = dot( a, a ) < dot( b, b ) ? a : b;
+            vec2 ag = abs( gv ); float d = max( dot( ag, normalize( vec2( 1.0, 1.732 ) ) ), ag.x );
+            hole = 1.0 - smoothstep( per * 0.36, per * 0.42, d );
+            top = ( 1.0 - hole ) * smoothstep( -0.002, 0.004, gv.y ) * 0.8;
+          } else if ( st < 2.5 ) { // barrettes verticales
+            per = 0.045; float f = fract( q.x / per );
+            hole = smoothstep( 0.22, 0.3, f ) * ( 1.0 - smoothstep( 0.9, 0.98, f ) );
+            top = smoothstep( 0.04, 0.12, f ) * ( 1.0 - smoothstep( 0.12, 0.22, f ) );
+          } else { // maille en losanges
+            per = 0.03; vec2 m = vec2( q.x + q.y, q.x - q.y ) / per;
+            vec2 f = abs( fract( m ) - 0.5 );
+            hole = smoothstep( 0.12, 0.2, min( f.x, f.y ) );
+            top = ( 1.0 - hole ) * step( 0.0, fract( m.x ) - 0.5 ) * 0.7;
+          }
+          // de loin : la moyenne du motif
+          float far = smoothstep( per * 0.18, per * 0.42, px );
+          hole = mix( hole, 0.62, far ); top = mix( top, 0.12, far );
+          vec3 col = mix( vec3( 0.075, 0.078, 0.085 ), vec3( 0.012 ), hole );
+          col += vec3( 0.16, 0.17, 0.18 ) * top;
+          cGrS = top * 0.5;
+          // fond plus sombre près du cadre (profondeur) et cadre arrondi
+          if ( abs( gw ) < 5.0 ) {
+            vec2 e = vec2( abs( gw ), hh );
+            vec2 dq = abs( q ) - e + 0.045; float sd = length( max( dq, 0.0 ) ) + min( max( dq.x, dq.y ), 0.0 ) - 0.045;
+            col *= mix( 1.0, 0.55, smoothstep( -0.035, 0.0, sd ) );
+            float fr = smoothstep( -0.016 - px, -0.016 + px, sd );
+            vec3 frC = gw > 0.0 ? vec3( 0.55, 0.57, 0.6 ) + 0.25 * smoothstep( 0.0, hh, q.y ) : vec3( 0.03 ) + 0.06 * smoothstep( 0.0, hh, q.y );
+            col = mix( col, frC, fr ); cGrS = mix( cGrS, gw > 0.0 ? 1.0 : 0.6, fr );
+            // barre chromée en travers du haut de la calandre (aucun écusson :
+            // un ovale chromé rappelait un logo connu)
+            if ( gw > 0.0 || st > 2.5 ) {
+              float by = abs( q.y - hh * 0.42 ), bx = abs( q.x ) - abs( gw ) * 0.55;
+              float bar = ( 1.0 - smoothstep( 0.007 - px, 0.007 + px, by ) ) * ( 1.0 - smoothstep( -px, px, bx ) );
+              col = mix( col, vec3( 0.6, 0.62, 0.65 ) + 0.25 * step( q.y, hh * 0.42 ), bar );
+              cGrS = mix( cGrS, 1.0, bar );
+            }
+          }
+          // antibrouillards ronds aux bouts de la prise d'air
+          if ( fog ) {
+            float fx = abs( abs( q.x ) - ( abs( gw ) - 0.075 ) ), d = length( vec2( fx, q.y ) );
+            float ring = 1.0 - smoothstep( 0.04 - px, 0.04 + px, d );
+            float lens = 1.0 - smoothstep( 0.03 - px, 0.03 + px, d );
+            col = mix( col, vec3( 0.45, 0.47, 0.5 ), ring );
+            col = mix( col, vec3( 0.2, 0.21, 0.22 ) + 0.25 * smoothstep( 0.03, -0.03, q.y - 0.01 ), lens );
+            cGrS = max( cGrS, ring );
+            cLampE += vec3( 1.0, 0.95, 0.85 ) * lens * max( 0.0, uCarLights - 0.4 ) * 1.6;
+          }
+          diffuseColor.rgb = col;
+        }
         // HABITACLE DERRIÈRE LES VITRES (16/12/2026) : voitures sans habitacle
         // modelé (garées, trafic) — la vitre porte le gabarit (r = 2 + dessus
         // de caisse, g = z de l'œil du conducteur, b = z de la banquette,
@@ -1403,7 +1496,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           // net à l'horizon — la ligne claire / sombre qui court sur les flancs
           // bombés —, fort en incidence rasante (Fresnel).
           float cPaintR = 1.0 - step( 0.5, abs( vCarFx - 1.0 ) );
-          float cChromeR = 1.0 - step( 0.5, abs( vCarFx - 5.0 ) );
+          float cChromeR = 1.0 - step( 0.5, abs( vCarFx - 5.0 ) ) + cGrS; // + arêtes et cadre de la calandre
           float cGlassS = 1.0 - step( 0.5, abs( vCarFx - 4.0 ) ) + cLH + cLT; // glaces des optiques aussi
           if ( cPaintR + cChromeR + cGlassS > 0.0 ) {
             vec3 eyeV = normalize( vViewPosition );
