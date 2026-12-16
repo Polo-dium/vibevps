@@ -68,6 +68,7 @@ import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
+import { markPassages } from './passages.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
@@ -1398,6 +1399,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   const serres = full ? marquerSerres(data) : null;
   // marquises de gare cartographiées comme des immeubles (rail.js)
   if (full) ctx.railCanopies = markRailCanopies(data);
+  if (full) console.info('🚇 Passages', JSON.stringify(ctx.passages = markPassages(data))); // halles de gare, rues couvertes, porches (passages.js)
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
   await pause('Balcons, corniches et jardinières…', 83);
@@ -2909,7 +2911,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // toit mansardé de zinc. Le fût de la rotonde est un mur de PLUS dans la
     // tuile (même façade : fenêtres, lumières, enduit). Choix par hachage :
     // aucun rand() consommé.
-    const rotonde = balSide && !vieuxLyon && !nearBelle ? angleRotonde(pts, balSide, h, onRoadAt, ctx) : null;
+    const rotonde = balSide && !vieuxLyon && !nearBelle && !b.auvent && !b.pilotis ? angleRotonde(pts, balSide, h, onRoadAt, ctx) : null;
     if (rotonde) {
       const { x: rx, z: rz, R } = rotonde;
       const wB = Math.max(yLow, Math.min(yBase, ctx.terrainHeight?.(rx, rz) ?? yBase));
@@ -2942,6 +2944,10 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       }
       (ctx.rotondes ??= []).push({ x: rx, z: rz, R, bx: rotonde.bx, bz: rotonde.bz, yBase: wB, y1, yT, floors: Math.round((y1 - wB) / FLOOR_M), tint: wallColor.getHex() });
     }
+    // HALLE OUVERTE / IMMEUBLE SUR PILOTIS (passages.js) : murs seulement
+    // au-dessus de `yMurBas` — bandeau de 1,2 m sous le toit d'une halle,
+    // étages au-dessus d'un rez-de-chaussée ouvert de 4,8 m sur une rue
+    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : y0;
     // Murs (contour + cours)
     for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
       const ring = rings[ri];
@@ -2949,6 +2955,18 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       const [x2, z2] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) continue;
+      if (b.auvent || b.pilotis) {
+        const vT = b.auvent ? -0.6 : 1 + Math.max(1, Math.round((y1 - yMurBas) / FLOOR_M));
+        const [ua, ub] = b.auvent ? [-0.9, -0.6] : [0, Math.max(1, Math.round(len / FLOOR_M))];
+        tile.wp.push(
+          x1, yMurBas, z1, x2, yMurBas, z2, x2, y1, z2,
+          x1, yMurBas, z1, x2, y1, z2, x1, y1, z1
+        );
+        tile.wuv.push(ua, b.auvent ? -0.9 : 1, ub, b.auvent ? -0.9 : 1, ub, vT, ua, b.auvent ? -0.9 : 1, ub, vT, ua, vT);
+        for (let k = 0; k < 6; k++) tile.wc.push(wallColor.r, wallColor.g, wallColor.b);
+        (ctx.wallFlat ??= []).push(x1, z1, x2, z2, yMurBas, y1);
+        continue;
+      }
       // PIED DU MUR (15/12/2026) : le rez-de-chaussée se pose sur le sol au
       // bas de CE mur, pas au centre de l'emprise. En pente (rue Saint-Jean,
       // pentes de la Croix-Rousse), le centre est plus haut que la rue : le
@@ -3108,7 +3126,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = rotonde ? 'zinc' // mansarde de zinc à lucarnes, comme en 1900
+    const roofKind = b.auvent ? 'plat' : rotonde ? 'zinc' // mansarde de zinc à lucarnes, comme en 1900
       : b.parc ? (footA < 30 * K2 ? 'plat' : footA < 2600 ? 'tuile' : 'zinc')
       : (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
@@ -3116,6 +3134,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // tuiles : grands aplats rouges sur la Part-Dieu, les gares, les écoles).
     // Les îlots anciens à cours (holes) gardent leur couverture de tuiles vue de haut.
     if (roofKind === 'plat' && (!holes.length || modern)) roofColor.set(FLAT_TINTS[hash2(bi * 23 + 11) % FLAT_TINTS.length]);
+    if (b.auvent) roofColor.set(0xa3abb0); // couverture métallique / verrière de la halle
     const roof = holes.length
       ? flatRoofWithHoles(tile, pts, holes, y1, roofColor)
       : addRoof(tile, pts.map(([x, z]) => [x, z]), y1, {
@@ -3140,6 +3159,8 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       }
     }
 
+    if (b.auvent || b.pilotis) poteauxEtSousFace(ctx, tile, b, rings, y0, yMurBas, wallColor);
+
     // Collision : boîtes fines LE LONG DE CHAQUE MUR (découpé en tronçons de
     // 4 m) au lieu de la boîte englobante du bâtiment — les rues diagonales
     // entre les immeubles ne sont plus barrées par des murs invisibles.
@@ -3156,7 +3177,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
         const bz = z1 + ((z2 - z1) * (k + 1)) / chunks;
         ctx.colliders.push({
           minX: Math.min(ax, bx) - 0.25, maxX: Math.max(ax, bx) + 0.25,
-          minY: y0, maxY: y1,
+          minY: yMurBas, maxY: y1,
           minZ: Math.min(az, bz) - 0.25, maxZ: Math.max(az, bz) + 0.25,
           // tracé réel du tronçon : les voitures s'y cognent (controls.js
           // moveCar) au lieu de la boîte droite, large devant un mur en biais
@@ -4754,6 +4775,56 @@ export function makeFacadeEmissive() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / EMI_GRID, 1 / EMI_GRID); // 1 cellule = 1 fenêtre de façade
   return tex;
+}
+
+// Halle ouverte / immeuble sur pilotis (passages.js) : poteaux le long du
+// contour (pas devant une entrée de voie : `b.portes`) et sous-face du
+// volume, tournée vers le bas. Poteaux en pierre de la teinte du mur, à
+// double face (16 triangles), un collider chacun.
+function poteauxEtSousFace(ctx, tile, b, rings, y0, yBas, wallColor) {
+  const pts = rings[0], pas = b.auvent ? 14 : 7, r = b.auvent ? 0.25 : 0.32;
+  const portes = b.portes ?? [];
+  const libre = (x, z) => {
+    for (let k = 0; k < portes.length; k += 2) if (Math.hypot(portes[k] - x, portes[k + 1] - z) < (b.auvent ? 4.2 : 5.5)) return false;
+    return true;
+  };
+  const col = wallColor.clone().multiplyScalar(0.85);
+  const quad = (ax, az, bx, bz) => {
+    // les deux faces : sens indifférent
+    tile.wp.push(ax, y0, az, bx, y0, bz, bx, yBas, bz, ax, y0, az, bx, yBas, bz, ax, yBas, az,
+      bx, y0, bz, ax, y0, az, ax, yBas, az, bx, y0, bz, ax, yBas, az, bx, yBas, bz);
+    for (let k = 0; k < 2; k++) tile.wuv.push(-0.9, -0.9, -0.6, -0.9, -0.6, -0.6, -0.9, -0.9, -0.6, -0.6, -0.9, -0.6);
+    for (let k = 0; k < 12; k++) tile.wc.push(col.r, col.g, col.b);
+  };
+  const poteau = (x, z) => {
+    if (!libre(x, z)) return;
+    quad(x - r, z - r, x + r, z - r); quad(x + r, z - r, x + r, z + r);
+    quad(x + r, z + r, x - r, z + r); quad(x - r, z + r, x - r, z - r);
+    ctx.colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, minY: y0, maxY: yBas });
+  };
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.05) continue;
+    const n = Math.max(1, Math.round(len / pas));
+    for (let k = 0; k < n; k++) poteau(x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n);
+  }
+  // sous-face (plafond du passage), plus sombre
+  try {
+    const V = (r0) => r0.map(([x, z]) => new THREE.Vector2(x, z));
+    const contour = V(pts), trous = rings.slice(1).map(V);
+    const all = [...contour, ...trous.flat()];
+    const tris = THREE.ShapeUtils.triangulateShape(contour, trous);
+    const c = b.auvent ? new THREE.Color(0x7d858b) : wallColor.clone().multiplyScalar(0.45); // halle : charpente claire
+    for (const [a, bb, cc] of tris) {
+      let A = all[a], B2 = all[bb], Cc = all[cc];
+      // normale vers le bas : (B − A) × (C − A) en y < 0
+      const ny = (Cc.x - A.x) * (B2.y - A.y) - (B2.x - A.x) * (Cc.y - A.y);
+      if (ny > 0) [B2, Cc] = [Cc, B2];
+      tile.rp.push(A.x, yBas, A.y, B2.x, yBas, B2.y, Cc.x, yBas, Cc.y);
+      for (let k = 0; k < 3; k++) tile.rc.push(c.r, c.g, c.b);
+    }
+  } catch { /* contour dégénéré : pas de sous-face */ }
 }
 
 // ROTONDES D'ANGLE (world/rotondes.js) : hauteur du tambour au-dessus de la

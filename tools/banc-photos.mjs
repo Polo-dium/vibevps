@@ -105,6 +105,11 @@ const LIEUX = {
   rot2: { x: -6.4, z: -143.8, yaw: 0.29, pitch: 0.42 },
   rot3: { x: -76.7, z: 181.2, yaw: -2.83, pitch: 0.42 },
   rot4: { x: 8.8, z: -196.6, yaw: -1.08, pitch: 0.4 },
+  // audit des voies (passages.js) : halle ferroviaire, rue couverte de la Confluence, immeuble sur pilotis
+  halle: { x: 1250, z: 2640, hauteur: 9, yaw: -2.3, pitch: -0.12 },
+  ruecouverte: { x: 1480, z: -2860, hauteur: 32, yaw: -0.68, pitch: -0.45 },
+  pilotis: { x: 2340, z: -3330, yaw: 0, pitch: 0.1 },
+  ruecouverte2: { x: 1530, z: -2922, yaw: -0.99, pitch: 0.12 },
   embhaut: { x: 1400, z: -2510, hauteur: 25, yaw: -1.02, pitch: -0.5 },
   pedale: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 0.9; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h + 0.25, -0.6);" },
   pedale2: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 2.5; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h - 0.2, -0.75);" },
