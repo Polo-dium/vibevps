@@ -693,6 +693,18 @@ function bodyParts(S) {
       const zz = z + 0.32, yt = C.yt(zz);
       parts.push(box(0.025, 0.028, 0.15, s * (C.hw(zz) - 0.004), yt - 0.24 * (yt - C.yb0(zz)) - 0.02, zz, RIM, FX.CHROME));
     }
+    // (16/12/2026) répétiteurs de clignotant orange derrière l'arche avant,
+    // trappe à carburant (carré de tôle un ton plus sombre, en léger relief)
+    // derrière l'arche arrière droite — les petits détails qu'on attend d'une
+    // vraie voiture vue de près
+    const [wf, wr] = C.wheels;
+    const zr = wf.wc + wf.ra + 0.17, ytr = C.yt(zr), yr = ytr - 0.24 * (ytr - C.yb0(zr)) - 0.045;
+    for (const s of [-1, 1]) parts.push(box(0.012, 0.026, 0.07, s * (C.hw(zr) - 0.004), yr, zr, 0xe2781c, FX.TRIM));
+    const zt = wr.wc + wr.ra + 0.13;
+    if (zt < C.H - 0.35) {
+      const ytt = C.yt(zt), yb = C.yb0(zt), yf = Math.max(wr.cy + 0.1, yb + 0.55 * (ytt - yb) - 0.06);
+      parts.push(box(0.006, 0.15, 0.15, C.hw(zt) - 0.008, yf, zt, 0xdcdcdc, FX.PAINT));
+    }
   }
   if (S.hatch && !S.open) {
     // becquet de pavillon au-dessus de la lunette, avec le 3e feu stop
@@ -1118,7 +1130,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
     sh.uniforms.uCarNight = carLights;
     sh.uniforms.uCarVarnish = carVarnish;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;\nvarying vec3 vCarV;')
+      .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;\nvarying vec3 vCarV;\nvarying float vCarDirt;\nfloat carH1( float p ) { p = fract( p * 0.1031 ); p *= p + 33.33; p *= p + p; return fract( p ); }')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarFx = carFx;\nvCarY = position.y;\nvCarP = position;')
       // direction du regard (œil → point) dans le repère de la voiture : sert
       // à voir l'habitacle dessiné derrière les vitres
@@ -1129,6 +1141,14 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             cM = cM * mat3( instanceMatrix );
           #endif
           vCarV = transpose( cM ) * mvPosition.xyz;
+          // SALISSURE propre à chaque voiture (tirée de sa teinte d'instance,
+          // fixe même quand elle roule) : beaucoup de propres, quelques sales
+          #ifdef USE_INSTANCING_COLOR
+            float dh = carH1( dot( instanceColor, vec3( 4127.1, 3311.7, 2274.7 ) ) );
+            vCarDirt = 0.12 + 0.88 * dh * dh;
+          #else
+            vCarDirt = 0.3;
+          #endif
         }`)
       .replace('#include <color_vertex>', `
         #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
@@ -1147,7 +1167,16 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
         varying float vCarY;
         varying vec3 vCarP;
         varying vec3 vCarV;
+        varying float vCarDirt;
         uniform float uCarLights;
+        float carH1( float p ) { p = fract( p * 0.1031 ); p *= p + 33.33; p *= p + p; return fract( p ); }
+        float carN1( float x ) { float i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( carH1( i ), carH1( i + 1.0 ), f ); }
+        float carN2( vec2 q ) {
+          vec2 i = floor( q ), f = fract( q ); f = f * f * ( 3.0 - 2.0 * f );
+          float a = carH1( i.x + i.y * 57.0 ), b = carH1( i.x + 1.0 + i.y * 57.0 );
+          float c = carH1( i.x + ( i.y + 1.0 ) * 57.0 ), d = carH1( i.x + 1.0 + ( i.y + 1.0 ) * 57.0 );
+          return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
+        }
         uniform float uCarBrake;
         uniform float uCarNight;
         uniform float uCarVarnish;
@@ -1168,6 +1197,20 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
           // sol, la voiture se pose sur la chaussée au lieu de flotter
           float cAo = 1.0 - step( 1.5, vCarFx );
           diffuseColor.rgb *= mix( 1.0, mix( 0.56, 1.0, smoothstep( 0.05, 0.62, vCarY ) ), cAo );
+        }
+        // POUSSIÈRE ET SALETÉ (16/12/2026) : voile de poussière en bas de
+        // caisse, en traînées horizontales (projections de la chaussée), plus
+        // ou moins marqué selon la voiture ; la tôle salie perd son vernis
+        float cDirt = 0.0;
+        {
+          float cP = 1.0 - step( 0.5, abs( vCarFx - 1.0 ) ) + 0.6 * ( 1.0 - step( 0.5, abs( vCarFx - 0.0 ) ) );
+          if ( cP > 0.0 ) {
+            float low = smoothstep( 0.74, 0.16, vCarY );
+            float n = carN2( vec2( vCarP.z * 1.6 + vCarP.x * 0.4, vCarY * 11.0 ) ) * 0.6
+              + carN2( vec2( vCarP.z * 5.0 - vCarP.x, vCarY * 30.0 ) ) * 0.4;
+            cDirt = clamp( low * vCarDirt * ( 0.35 + 0.95 * n ), 0.0, 1.0 ) * min( cP, 1.0 );
+            diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.21, 0.19, 0.16 ), cDirt * 0.72 );
+          }
         }
         // BLOCS OPTIQUES (carFx 6 phare, 7 feu) : gabarit dans la couleur de
         // sommet (bas, haut, abscisse du projecteur), H dans la fraction de carFx
@@ -1311,8 +1354,27 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             // (transition douce : nette, elle suivait les triangles en dents de
             // scie le long de l’arête de caractère)
             float above = smoothstep( -0.09, 0.11, elev );
-            float k = cPaintR * ( 0.045 + 0.6 * f5 ) + cChromeR * ( 0.1 + 0.45 * f5 );
-            totalEmissiveRadiance += skyR * k * above * uCarVarnish;
+            // REFLET DE LA RUE (16/12/2026) : entre l'horizon et le ciel, une
+            // ligne de toits (hauteur selon l'azimut du rayon réfléchi, en
+            // repère MONDE) et des façades sombres à fenêtres claires — les
+            // flancs et les vitres renvoient la rue au lieu d'un dégradé vide.
+            vec3 rW = normalize( ( vec4( refV, 0.0 ) * viewMatrix ).xyz );
+            float az = atan( rW.z, rW.x ) * 3.18; // ~10 unités par tour
+            float sk = 0.13 + 0.11 * carN1( az * 0.9 );
+            float fac = ( 1.0 - smoothstep( sk - 0.05, sk + 0.05, elev ) ) * above;
+            vec2 wq = vec2( az * 2.6, elev * 22.0 );
+            vec2 wf = abs( fract( wq ) - 0.5 );
+            float win = step( wf.x, 0.22 ) * step( wf.y, 0.28 );
+            // moyenné quand une fenêtre tient sous le pixel (pas de moiré)
+            // (et effacé sur les galbes : le motif s'y froissait en plis)
+            win = mix( win, 0.35, clamp( ( fwidth( wq.x ) + fwidth( wq.y ) ) * 5.0 - 0.25, 0.0, 1.0 ) );
+            vec3 facC = skyC * mix( vec3( 0.37, 0.34, 0.31 ), vec3( 0.5, 0.54, 0.6 ), win );
+            vec3 envC = mix( skyR, facC, fac );
+            // les teintes sombres montrent plus le reflet (vernis noir, bleu nuit)
+            float lumP = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+            float k = cPaintR * ( 0.06 + 0.62 * f5 ) * mix( 1.7, 0.75, clamp( lumP * 2.2, 0.0, 1.0 ) ) * ( 1.0 - cDirt * 0.85 )
+              + cChromeR * ( 0.12 + 0.45 * f5 ) + cGlassS * fac * 0.08;
+            totalEmissiveRadiance += envC * k * above * uCarVarnish;
             // sous l'horizon : la chaussée se reflète, le bas des flancs fonce
             diffuseColor.rgb *= 1.0 - ( cPaintR + cChromeR ) * ( 0.1 + 0.3 * f5 ) * ( 1.0 - above ) * uCarVarnish;
             // éclat du soleil (petit, net) sur la tôle, les chromes et les vitres
@@ -1340,6 +1402,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
             roughnessFactor = mix( roughnessFactor, 0.05, cGlass );
             roughnessFactor = mix( roughnessFactor, 0.22, cChrome );
             roughnessFactor = mix( roughnessFactor, 0.08, cLH + cLT ); // glace des optiques
+            roughnessFactor = mix( roughnessFactor, 0.85, cDirt ); // tôle salie : mate
           }`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
           {

@@ -658,6 +658,21 @@ npm start          # serveur de prod (sert client/dist)
     effacée en incidence rasante (le reflet de la glace reprend). Banc :
     `banc-voitures.html?lod=0g` = voiture GARÉE de près (finesse 0
     instanciée ; `?lod=0` reste la voiture conduite).
+    V15 (16/12/2026) : REFLET DE LA RUE dans le vernis hors Élevé — entre
+    l'horizon et le ciel, le rayon réfléchi (passé en repère MONDE :
+    `vec4(refV, 0) * viewMatrix`) rencontre une ligne de toits (hauteur selon
+    l'azimut, `carN1`) et des façades sombres à fenêtres claires, effacées
+    quand une fenêtre tient sous le pixel ou sur un galbe (fwidth × 5 : le
+    motif s'y froissait). Reflet plus fort sur les teintes sombres (× 1,7 →
+    × 0,75 selon la luminance). SALISSURE : `vCarDirt` par voiture (hachage
+    de la teinte d'instance, fixe même en roulant ; parked.js nuance chaque
+    voiture de ±4 % pour varier), voile brun-gris en traînées horizontales
+    (`carN2`) sur le bas de caisse (carrosserie, garnitures × 0,6), sous
+    74 cm, qui éteint le vernis (rugosité 0,85 au palier Élevé). DÉTAILS
+    (finesse 0) : répétiteurs de clignotant orange derrière l'arche avant,
+    trappe à carburant derrière l'arche arrière droite. Bruits SANS sinus
+    (`carH1`). Reste : flancs arrière un peu froissés côté ombre (normales
+    des sections autour de l'aile élargie).
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

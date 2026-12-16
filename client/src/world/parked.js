@@ -147,7 +147,10 @@ export function createParkedCars(ctx, roads) {
       const im = new THREE.InstancedMesh(carGeometry(type, lod), mat, list.length);
       list.forEach(([x, y, z, yaw, paint], i) => {
         im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one));
-        im.setColorAt(i, col.setHex(paint));
+        // nuance propre à chaque voiture (±4 %) : deux voitures de la même
+        // teinte ne sont plus identiques, et le shader en tire leur salissure
+        const h = Math.imul((i + 1) * 2654435761, type.length * 40503 + 7) >>> 0;
+        im.setColorAt(i, col.setHex(paint).multiplyScalar(0.96 + 0.08 * ((h % 1000) / 1000)));
       });
       im.instanceMatrix.needsUpdate = true;
       im.frustumCulled = false; // tri par distance (lodInstances), pas de sphère sur toute la ville
