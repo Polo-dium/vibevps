@@ -195,6 +195,7 @@ export function createPassersby(ctx, data) {
   // Réapparition : un tronçon à bonne distance, de préférence hors du champ
   // de vision (derrière le joueur ou de côté)
   function respawn(p, player, camDir, first) {
+    p.yPrev = undefined;
     upgrade(p);
     const cand = nearbySegs(player.x, player.z, first ? 8 : NEAR, FAR);
     if (!cand.length) { p.seg = null; p.h.group.visible = false; return; }
@@ -244,7 +245,10 @@ export function createPassersby(ctx, data) {
       // pas encore réaliste : on l'échange dès qu'il est loin (invisible à l'œil)
       if (!p.h.isAvatar && avatarNames.length && Math.abs(x - player.x) + Math.abs(z - player.z) > 45) upgrade(p);
       const g = p.h.group;
+      ctx.solY = p.yPrev; // sous un tablier, on reste en bas (passagesSup.js)
       const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
+      ctx.solY = undefined;
+      p.yPrev = y;
       g.userData.baseY = y;
       g.position.set(x, y, z);
       look.set(s.b[0] - s.a[0], 0, s.b[1] - s.a[1]).multiplyScalar(p.dir);

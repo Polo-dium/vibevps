@@ -1375,6 +1375,15 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     if (full) {
       try {
         ctx.passagesSupStats = buildPassagesSup(ctx, planPassagesSup(ctx, data), data);
+        // piles de viaduc cartographiées en « bâtiments » sous un tablier
+        // (A7 à la Mulatière : pyramides de toit sous l'autoroute) : sautées
+        // APRÈS leurs rand(), comme les monuments
+        if (ctx.passageSupAt) for (const b of data.buildings ?? []) {
+          let cx = 0, cz = 0, a = 0;
+          const p = b.p, n = p.length >> 1;
+          for (let i = 0; i < n; i++) { cx += p[i * 2]; cz += p[i * 2 + 1]; const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
+          if (Math.abs(a) / 2 < 400 && ctx.passageSupAt(cx / n, cz / n)) b.monument = true;
+        }
         console.info('🌉 Passages supérieurs', JSON.stringify(ctx.passagesSupStats));
       } catch (e) { console.warn('passages supérieurs :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     }
@@ -4161,7 +4170,9 @@ export function buildGreenery(ctx, data, rand, full = false) {
 
   // Filtre : pas dans l'eau, pas dans une zone de jeu, pas dans un bâtiment,
   // pas sur une chaussée (même tirage aléatoire consommé)
-  const onRoad = makeRoadTest(data.roads ?? [], 0.8);
+  const onRoad0 = makeRoadTest(data.roads ?? [], 0.8);
+  // ni sous un tablier de pont routier (passagesSup.js)
+  const onRoad = (x, z) => onRoad0(x, z) || !!ctx.passageSupAt?.(x, z, 1.5);
   const valid = [];
   for (const [x, z] of spots) {
     if (inWater(x, z) || inReserved(x, z)) continue;

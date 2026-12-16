@@ -118,6 +118,12 @@ const LIEUX = {
   trancheebord: { x: 2222, z: 800, yaw: 1.5, pitch: -0.45, hauteur: 12 },
   rampeair: { x: 1190, z: 2440, yaw: 0.1, pitch: -0.42, hauteur: 45 },
   rampe: { x: 1060, z: 2333, yaw: -1.62, pitch: 0.02 },
+  // échangeurs : rue-pont au-dessus d'autres rues (passagesSup.js)
+  ech2: { x: -140, z: -2690, yaw: 0.64, pitch: -0.4, hauteur: 100 },
+  ech3: { x: -1150, z: 2600, yaw: -2.5, pitch: -0.35, hauteur: 30 },
+  ech1: { x: -1000, z: 2750, yaw: 0.64, pitch: -0.4, hauteur: 40 },
+  ech4: { x: 190, z: -2770, yaw: 0.64, pitch: -0.4, hauteur: 100 },
+  ech5: { x: 225, z: -2775, yaw: 0.78, pitch: -0.5, hauteur: 88 },
   ruecouverte2: { x: 1530, z: -2922, yaw: -0.99, pitch: 0.12 },
   embhaut: { x: 1400, z: -2510, hauteur: 25, yaw: -1.02, pitch: -0.5 },
   pedale: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 0.9; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h + 0.25, -0.6);" },

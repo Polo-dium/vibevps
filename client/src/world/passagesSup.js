@@ -54,7 +54,7 @@ export function planPassagesSup(ctx, data) {
   const rails = (data.rails ?? []).filter((r) => !r.t && r.p?.length >= 4);
   const natural = ctx.terrainHeight ?? (() => 0);
   const wet = (x, z) => !!ctx.waterMask?.isWater(x, z);
-  if (!rails.length || !roads.length) return null;
+  if (!roads.length) return null;
 
   // index des sommets des rues (prolongement des chaînes)
   const G = 4, vgrid = new Map();
@@ -69,6 +69,61 @@ export function planPassagesSup(ctx, data) {
   const railsNear = (x0, z0, x1, z1, m) => railSegs.filter((s) =>
     Math.max(s[0], s[2]) > x0 - m && Math.min(s[0], s[2]) < x1 + m && Math.max(s[1], s[3]) > z0 - m && Math.min(s[1], s[3]) < z1 + m);
 
+  // ÉCHANGEURS (16/12/2026) : une rue-pont qui passe au-dessus d'AUTRES rues
+  // (bretelles, boulevards en saut-de-mouton) prend le même chemin : rampes,
+  // tablier, la rue du dessous reste au sol. Index des tronçons de rue.
+  const RG = 32, rgrid = new Map();
+  roads.forEach((r, ri) => {
+    for (const sg of segs(r.p)) {
+      for (let gx = Math.floor(Math.min(sg[0], sg[2]) / RG); gx <= Math.floor(Math.max(sg[0], sg[2]) / RG); gx++)
+        for (let gz = Math.floor(Math.min(sg[1], sg[3]) / RG); gz <= Math.floor(Math.max(sg[1], sg[3]) / RG); gz++) {
+          const k = gx * 65536 + gz;
+          (rgrid.get(k) ?? rgrid.set(k, []).get(k)).push([...sg, ri]);
+        }
+    }
+  });
+  // croisements de la rue ri0 avec d'autres rues (hors carrefour : le point
+  // ne tombe sur aucun sommet des deux tracés)
+  const roadCrossings = (ri0, a) => {
+    const out = [], seen = new Set();
+    for (let gx = Math.floor(Math.min(a[0], a[2]) / RG); gx <= Math.floor(Math.max(a[0], a[2]) / RG); gx++)
+      for (let gz = Math.floor(Math.min(a[1], a[3]) / RG); gz <= Math.floor(Math.max(a[1], a[3]) / RG); gz++)
+        for (const t of rgrid.get(gx * 65536 + gz) ?? []) {
+          const key = t[5] * 4096 + t[4];
+          if (t[5] === ri0 || seen.has(key)) continue;
+          seen.add(key);
+          const f = inter(a, t);
+          if (f == null) continue;
+          const px = a[0] + (a[2] - a[0]) * f, pz = a[1] + (a[3] - a[1]) * f;
+          const nearV = (q) => Math.hypot(q[0] - px, q[1] - pz) < 0.6 || Math.hypot(q[2] - px, q[3] - pz) < 0.6;
+          if (nearV(a) || nearV(t)) continue;
+          out.push({ f, t, ri: t[5] });
+        }
+    return out;
+  };
+  // emprises bâties (une rampe ne traverse pas un immeuble : Perrache)
+  const BG = 40, bgrid = new Map();
+  (data.buildings ?? []).forEach((b, bi) => {
+    if (b.sousSol || b.auvent) return;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i + 1 < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); }
+    for (let gx = Math.floor(x0 / BG); gx <= Math.floor(x1 / BG); gx++)
+      for (let gz = Math.floor(z0 / BG); gz <= Math.floor(z1 / BG); gz++) {
+        const k = gx * 65536 + gz;
+        (bgrid.get(k) ?? bgrid.set(k, []).get(k)).push(bi);
+      }
+  });
+  const inRing = (p, x, z) => {
+    let c = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  const inBuilding = (x, z) => (bgrid.get(Math.floor(x / BG) * 65536 + Math.floor(z / BG)) ?? [])
+    .some((bi) => inRing(data.buildings[bi].p, x, z));
+
   const used = new Set();
   const chains = [];
   roads.forEach((r0, ri0) => {
@@ -78,10 +133,19 @@ export function planPassagesSup(ctx, data) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i + 1 < r0.p.length; i += 2) { x0 = Math.min(x0, r0.p[i]); x1 = Math.max(x1, r0.p[i]); z0 = Math.min(z0, r0.p[i + 1]); z1 = Math.max(z1, r0.p[i + 1]); }
     const near = railsNear(x0, z0, x1, z1, 2);
-    let hit = false, onRailBridge = false;
+    let hit = false, onRailBridge = false, overRoad = false, overBridge = false;
     for (const s of segs(r0.p)) for (const t of near) if (inter(s, t) != null) { hit = true; if (t[5]) onRailBridge = true; }
-    // voie elle-même sur un pont à cet endroit (deux étages) : on laisse
-    if (!hit || onRailBridge) return;
+    // rues franchies : seulement pour une rue carrossable (une passerelle
+    // piétonne monte par des escaliers, pas par 150 m de rampe)
+    if (r0.w >= 5.5) {
+      for (const s of segs(r0.p)) for (const c of roadCrossings(ri0, s)) {
+        if (roads[c.ri].b) overBridge = true; else overRoad = true;
+      }
+    }
+    // voie elle-même sur un pont à cet endroit (deux étages) : on laisse ;
+    // pareil pour une rue-pont qui croise une autre rue-pont (échangeur à
+    // plusieurs niveaux : sans les couches OSM, on ne sait pas qui passe dessus)
+    if ((!hit && !overRoad) || onRailBridge || overBridge) return;
 
     // CHAÎNE : la rue-pont, prolongée de part et d'autre par les rues qui la
     // continuent (moins de 45° de cassure), jusqu'à NEED m
@@ -116,27 +180,35 @@ export function planPassagesSup(ctx, data) {
         used.add(best.rj);
         const q = roads[best.rj].p, m = q.length >> 1;
         const add = [], idx = [];
+        let stop = false;
         for (let v = best.vj + best.step; v >= 0 && v < m; v += best.step) {
+          // la rampe s'arrête avant l'eau (pont du fleuve) et avant un immeuble
+          const a = add.length ? add[add.length - 1] : (atEnd ? P[P.length - 1] : P[0]);
+          const mx = (a[0] + q[v * 2]) / 2, mz = (a[1] + q[v * 2 + 1]) / 2;
+          if (wet(mx, mz) || wet(q[v * 2], q[v * 2 + 1]) || inBuilding(mx, mz)) { stop = true; break; }
           add.push([q[v * 2], q[v * 2 + 1]]);
           idx.push(best.step > 0 ? v - 1 : v); // tronçon d'origine
         }
+        if (!add.length) break;
         for (let k = 0; k < add.length; k++) {
           const a = k ? add[k - 1] : (atEnd ? P[P.length - 1] : P[0]);
           got += Math.hypot(add[k][0] - a[0], add[k][1] - a[1]);
         }
         if (atEnd) P = P.concat(add); else P = add.reverse().concat(P);
         pieces.push({ ri: best.rj, idx, fwd: atEnd });
+        if (stop) break;
       }
     };
     extend(true);
     extend(false);
-    chains.push({ P, pieces, ri0 });
+    chains.push({ P, pieces, ri0, overRoad });
   });
   if (!chains.length) return null;
 
   // ---------------------------------------------------------------- profils
   const plans = [];
   const lowPts = [], trenchPts = [];
+  let skipped = 0;
   for (const c of chains) {
     const P = c.P, n = P.length;
     const S = [0];
@@ -172,6 +244,7 @@ export function planPassagesSup(ctx, data) {
     const hwMax = Math.max(...segRoad.map((_, i) => hwOf(i)));
     // franchissements des voies (tronçons de rue-pont seulement)
     const opens = [], chainLow = [];
+    let roadOpen = false;
     for (let i = 0; i + 1 < n; i++) {
       if (!bridgeSeg[i]) continue;
       const a = [P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]];
@@ -189,6 +262,20 @@ export function planPassagesSup(ctx, data) {
         opens.push([sc - e, sc + e]);
         chainLow.push([a[0] + (a[2] - a[0]) * f, a[1] + (a[3] - a[1]) * f]);
       }
+      // rues franchies (échangeurs) : chaussée + trottoirs de la rue du dessous
+      if (c.overRoad) {
+        const inChain = new Set(c.pieces.map((pc) => pc.ri));
+        for (const x of roadCrossings(segRoad[i][0], a)) {
+          if (inChain.has(x.ri)) continue;
+          const t = x.t, tl = Math.hypot(t[2] - t[0], t[3] - t[1]) || 1;
+          const sn = Math.max(0.25, Math.abs(ux * (t[3] - t[1]) - uz * (t[2] - t[0])) / tl);
+          const cs = Math.abs(ux * (t[2] - t[0]) + uz * (t[3] - t[1])) / tl;
+          const e = Math.min(4 * hwOf(i), (hwOf(i) * cs) / sn) + (roadHalf(roads[x.ri]) + 2.4) / sn;
+          const sc = S[i] + x.f * sl;
+          opens.push([sc - e, sc + e]);
+          roadOpen = true;
+        }
+      }
     }
     if (!opens.length) continue;
     let o0 = Math.max(0, Math.min(...opens.map((o) => o[0])));
@@ -196,8 +283,11 @@ export function planPassagesSup(ctx, data) {
     // Pont court (quelques voies, 7e et 8e) : c'est la VOIE qui passe en
     // TRANCHÉE sous la rue restée au niveau des immeubles (tranchees.js).
     // Rampes seulement au-dessus d'un faisceau large (40 m et plus de voies)
-    if (o1 - o0 <= TRENCH_MAX) { trenchPts.push(...chainLow); continue; }
+    if (!roadOpen && o1 - o0 <= TRENCH_MAX) { trenchPts.push(...chainLow); continue; }
+    // échangeur : il faut la place des deux rampes sur la terre ferme
+    if (roadOpen && (o0 < 75 || L - o1 < 75)) { skipped++; continue; }
     lowPts.push(...chainLow);
+    const lowRef = chainLow;
     const p0 = Math.max(0, o0 - 5), p1 = Math.min(L, o1 + 5);
     // sol naturel le long de l'axe, au mètre
     const at = (s) => {
@@ -231,9 +321,21 @@ export function planPassagesSup(ctx, data) {
     let e0 = 0, e1 = L;
     while (e0 < L && h[Math.round(e0)] - nat[Math.round(e0)] < 0.05) e0 += 1;
     while (e1 > 0 && h[Math.round(e1)] - nat[Math.round(e1)] < 0.05) e1 -= 1;
-    plans.push({ P, S, L, N, h, nat, hAt, natAt, segRoad, hwOf, hwMax, o0, o1, p0, p1, e0, e1, top, pieces: c.pieces, ri0: c.ri0 });
+    plans.push({ P, S, L, N, h, nat, hAt, natAt, segRoad, hwOf, hwMax, o0, o1, p0, p1, e0, e1, top, pieces: c.pieces, ri0: c.ri0, roadOpen, lowRef });
+  }
+  // un échangeur à moins de 80 m d'une tranchée (même rue, autre tronçon) :
+  // la rue y reste au niveau du quartier, on n'y monte pas
+  for (let k = plans.length - 1; k >= 0; k--) {
+    const pl = plans[k];
+    if (!pl.roadOpen) continue;
+    if (pl.P.some(([x, z]) => trenchPts.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 80))) {
+      for (const q of pl.lowRef) { const j = lowPts.indexOf(q); if (j >= 0) lowPts.splice(j, 1); }
+      plans.splice(k, 1);
+      skipped++;
+    }
   }
   ctx.railPointsTranchee = trenchPts;
+  ctx.echangeursEcartes = skipped;
   if (!plans.length) return null;
   ctx.railPointsBas = lowPts;
 

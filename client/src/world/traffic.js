@@ -682,7 +682,7 @@ function buildRoadNet(ctx, roads) {
       for (const [dir, ln] of ways) {
         const a = dir > 0 ? [x1, z1] : [x2, z2], b = dir > 0 ? [x2, z2] : [x1, z1];
         const sg = {
-          a, b, len, lane: ln, ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len, w: road.w, oneway: Boolean(road.o), ri: roadIdx + 1,
+          a, b, len, lane: ln, ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len, w: road.w, oneway: Boolean(road.o), ri: roadIdx + 1, ps: Boolean(road.ps),
           ka: nk(a[0], a[1]), kb: nk(b[0], b[1]),
         };
         const idx = segs.push(sg) - 1;
@@ -858,7 +858,10 @@ function buildRoadNet(ctx, roads) {
       const jump = car.ry == null ? 0 : Math.abs(x - car.x) + Math.abs(z - car.z);
       if (car.ry == null || k >= 1 || jump < 0.6 || jump > 6) { car.x = x; car.z = z; }
       else { const f = Math.min(1, k * 8); car.x += (x - car.x) * f; car.z += (z - car.z) * f; }
+      // rue du dessous d'un échangeur / pont sur les voies : le sol, pas le tablier
+      ctx.solY = car.seg?.ps ? undefined : -1e9;
       car.y = ctx.terrainHeight?.(car.x, car.z) ?? 0;
+      ctx.solY = undefined;
       const target = Math.atan2(dx, dz) + Math.PI;
       if (car.ry == null || k >= 1) car.ry = target;
       else {

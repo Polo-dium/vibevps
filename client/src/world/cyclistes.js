@@ -80,6 +80,7 @@ export function createCyclistes(ctx, data) {
     return out;
   }
   function respawn(r, p, first) {
+    r.yPrev = undefined;
     const cand = near(p.x, p.z, first ? 10 : NEAR, FAR);
     if (!cand.length) { r.seg = null; r.g.visible = false; return; }
     let pick = cand[0];
@@ -117,7 +118,10 @@ export function createCyclistes(ctx, data) {
       const x = s.a[0] + (s.b[0] - s.a[0]) * r.t - dz * s.lane;
       const z = s.a[1] + (s.b[1] - s.a[1]) * r.t + dx * s.lane;
       if (Math.hypot(x - p.x, z - p.z) > DROP) { respawn(r, p, false); continue; }
+      ctx.solY = r.yPrev; // sous un tablier, on reste en bas (passagesSup.js)
       const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
+      ctx.solY = undefined;
+      r.yPrev = y;
       r.g.position.set(x, y, z);
       const yaw = Math.atan2(-dx, -dz);
       // virage → léger penché, lissé
