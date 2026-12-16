@@ -699,6 +699,33 @@ npm start          # serveur de prod (sert client/dist)
     shader (motif + 10) mais non posés (ils tombaient derrière la plaque).
     Barre chromée isolée du nez retirée. Finesse 2 : panneaux plats
     inchangés. Triangles : ±15.
+    TRAFIC QUI ROULE (16/12/2026, Polo : « les jantes restent fixes ») :
+    variante `carGeometry(type, lod, true)` — attribut `carWheel` par sommet
+    (centre de sa roue + 1 arrière / 2 avant ; caisse : pivot à hauteur
+    d'essieu + 0) ; `makeCarMaterial({ roll: true })` (define `CAR_ROLL`) fait
+    dans le vertex shader (`carRollM`, position ET normale) : rotation des
+    roues autour de leur essieu, braquage des roues avant, tangage et roulis
+    de la CAISSE seule (les roues restent au sol). Attribut d'instance
+    `carRoll` [rotation, braquage, tangage, roulis] par InstancedMesh
+    (`rollGeo` de traffic.js : nouvelle BufferGeometry qui PARTAGE les tampons
+    du cache + son attribut d'instance), recopié avec la place dans
+    `nearRelease`. `dynamics` (traffic.js) : rotation = distance / rayon,
+    braquage = atan(empattement × lacet / v), tangage d'après l'accélération
+    (cabre / plonge, ±0,035 rad), roulis d'après v × lacet (±0,045), lissés.
+    Les voitures garées gardent la géométrie et le matériau sans roues
+    tournantes. CONDUITE : `pickNext` choisit la rue d'avance (le virage se
+    prépare) et, dans cette rue, la file la plus proche (sens uniques à deux
+    files : elles sautaient de biais de 5,6 m à chaque nœud) ; virages en
+    COURBE DE BÉZIER entre les deux voies (`corner`, mis en cache sur le
+    tronçon : rayon de raccord ≤ 7 m et ≤ 45 % de chaque tronçon, coin = 
+    intersection des lignes de voie), cap = tangente ; décalage de file sans
+    virage rattrapé en S (`shift`, ≥ 10 m) ; `turnCap` : vitesse de virage
+    (≈ 3,2 m/s² latéraux) avec freinage anticipé. Mesuré (banc photo, Bas,
+    voitures à moins de 135 m) : glissement latéral ≤ 0,1 × l'avance (24 ×
+    avant), lacet ≤ 0,53 rad/s, vitesse médiane en virage 4,5 m/s contre 8,4
+    en ligne droite. Banc : `banc-voitures.html?roulant=rot,braq,tang,roul`
+    (+ `window.setRoll`) ; trajectoires : `--eval` de banc-photos qui relève
+    `ctx.trafficMoving` sur 50 s.
   - CONDUITE (10/12/2026) : `player/carPhysics.js` `stepCar` — vitesse
     VECTORIELLE (`v.vx`, `v.vz`) distincte du cap : l'adhérence ronge la
     vitesse latérale (forte : la voiture suit son nez ; faible au FREIN À

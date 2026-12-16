@@ -1168,18 +1168,32 @@ const cache = new Map();
 // Géométrie complète (caisse + 4 roues) pour les InstancedMesh
 // lod 1 : allégée (~700 triangles, la caisse garde sa silhouette) ;
 // lod 2 : lointaine (~200 triangles : caisse, bocal, feux, pneus)
-export function carGeometry(type, lod = 1) {
-  const key = `${type}|${lod}`;
+// ROUES QUI TOURNENT (16/12/2026) : `roll` = variante pour le trafic qui
+// roule — chaque sommet porte `carWheel` (centre de sa roue, et 1 arrière /
+// 2 avant ; caisse : pivot à hauteur d'essieu et 0). Le vertex shader
+// (`CAR_ROLL`, makeCarMaterial({ roll: true })) fait tourner les roues,
+// braque les roues avant et penche la caisse d'après l'attribut d'instance
+// `carRoll` [rotation, braquage, tangage, roulis] posé par traffic.js.
+export function carGeometry(type, lod = 1, roll = false) {
+  const key = `${type}|${lod}${roll ? '|r' : ''}`;
   if (cache.has(key)) return cache.get(key);
   const S = carSpec(type);
   // finesse 0 ici = voitures garées de près : complète, sans habitacle
   LOD = lod; LITE = lod > 0; NOINT = lod === 0;
   const parts = bodyParts(S, type);
+  const tag = (g, x, y, z, k) => {
+    const n = g.attributes.position.count, a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) a.set([x, y, z, k], i * 4);
+    g.setAttribute('carWheel', new THREE.BufferAttribute(a, 4));
+    return g;
+  };
+  if (roll) for (const g of parts) tag(g, 0, S.r, 0, 0);
   for (const [x, y, z] of wheelSlots(type)) {
     for (const w of wheelParts(type)) {
       const g = w.clone();
       if (x < 0) g.rotateY(Math.PI); // jante vers l'extérieur
       parts.push(g.translate(x, y, z));
+      if (roll) tag(g, x, y, z, z === S.wf ? 2 : 1);
     }
   }
   LOD = 0; LITE = false; NOINT = false;
@@ -1205,9 +1219,9 @@ export function carWheelGeometry(type) {
 // lights : 'global' (trafic : phares la nuit), 'off' (voitures garées :
 // éteintes), 'own' (voiture en pièces : allumée par driveFx quand on roule)
 const matCache = new Map();
-export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' } = {}) {
+export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', roll = false } = {}) {
   const high = detail.high;
-  const key = `${high}|${lights}`;
+  const key = `${high}|${lights}|${roll}`;
   if (!own && matCache.has(key)) return matCache.get(key);
   const m = high
     ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.9 })
@@ -1217,6 +1231,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
   m.userData.uBrake = uBrake;
   m.userData.uLights = uLights;
   if (high) m.defines = { CAR_PBR: '' };
+  if (roll) m.defines = { ...(m.defines ?? {}), CAR_ROLL: '' };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCarLights = uLights;
     sh.uniforms.uCarBrake = uBrake;
@@ -1224,7 +1239,36 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global' }
     sh.uniforms.uCarVarnish = carVarnish;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float carFx;\nvarying float vCarFx;\nvarying float vCarY;\nvarying vec3 vCarP;\nvarying vec3 vCarV;\nvarying float vCarDirt;\nfloat carH1( float p ) { p = fract( p * 0.1031 ); p *= p + 33.33; p *= p + p; return fract( p ); }')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarFx = carFx;\nvCarY = position.y;\nvCarP = position;')
+      .replace('#include <common>', `#include <common>
+        #ifdef CAR_ROLL
+          attribute vec4 carWheel;
+          attribute vec4 carRoll; // rotation des roues, braquage, tangage, roulis
+          mat3 carRollM() {
+            if ( carWheel.w < 0.5 ) {
+              float cp = cos( carRoll.z ), sp = sin( carRoll.z ), cr = cos( carRoll.w ), sr = sin( carRoll.w );
+              return mat3( cr, sr, 0.0, -sr, cr, 0.0, 0.0, 0.0, 1.0 ) * mat3( 1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp );
+            }
+            float ca = cos( -carRoll.x ), sa = sin( -carRoll.x );
+            mat3 rx = mat3( 1.0, 0.0, 0.0, 0.0, ca, sa, 0.0, -sa, ca );
+            if ( carWheel.w > 1.5 ) {
+              float cs = cos( carRoll.y ), ss = sin( carRoll.y );
+              return mat3( cs, 0.0, -ss, 0.0, 1.0, 0.0, ss, 0.0, cs ) * rx;
+            }
+            return rx;
+          }
+        #endif`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        #ifdef CAR_ROLL
+          mat3 cRM = carRollM();
+          objectNormal = cRM * objectNormal;
+        #endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef CAR_ROLL
+          transformed = carWheel.xyz + cRM * ( position - carWheel.xyz );
+        #endif
+        vCarFx = carFx;
+        vCarY = transformed.y;
+        vCarP = position;`)
       // direction du regard (œil → point) dans le repère de la voiture : sert
       // à voir l'habitacle dessiné derrière les vitres
       .replace('#include <project_vertex>', `#include <project_vertex>

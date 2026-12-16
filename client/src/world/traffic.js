@@ -163,11 +163,22 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   };
   moving.forEach(assign(true));
   parked.forEach(assign(false));
-  const matOn = makeCarMaterial(), matOff = makeCarMaterial({ lights: 'off' });
+  // (les voitures qui roulent : roues qui tournent, braquent, caisse qui
+  // penche — variante `roll` de la géométrie + attribut d'instance carRoll)
+  const matOn = makeCarMaterial({ roll: true }), matOff = makeCarMaterial({ lights: 'off' });
+  const rollGeo = (type, lod, count) => {
+    const src = carGeometry(type, lod, true), g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a); // tampons partagés
+    g.boundingSphere = src.boundingSphere;
+    const att = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
+    att.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('carRoll', att);
+    return g;
+  };
   const meshes = new Map();
   for (const [key, count] of slots) {
     const [type, k] = key.split('|');
-    const im = new THREE.InstancedMesh(carGeometry(type, 1), k === 'm' ? matOn : matOff, count);
+    const im = new THREE.InstancedMesh(k === 'm' ? rollGeo(type, 1, count) : carGeometry(type, 1), k === 'm' ? matOn : matOff, count);
     // les voitures bougent : pas de sphère englobante figée (elle mentirait)
     im.frustumCulled = false;
     im.castShadow = true;
@@ -185,7 +196,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   if (detail.level !== 'bas') {
     for (const key of meshes.keys()) {
       if (!key.endsWith('|m')) continue;
-      const im = new THREE.InstancedMesh(carGeometry(key.split('|')[0], 0), matOn, NEAR_CAP);
+      const im = new THREE.InstancedMesh(rollGeo(key.split('|')[0], 0, NEAR_CAP), matOn, NEAR_CAP);
       im.frustumCulled = false;
       im.castShadow = true;
       im.receiveShadow = true;
@@ -206,6 +217,9 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       last.nearIdx = i;
       pool.im.getMatrixAt(pool.cars.length, _tmp); pool.im.setMatrixAt(i, _tmp);
       pool.im.getColorAt(pool.cars.length, _tc); pool.im.setColorAt(i, _tc);
+      const ra = pool.im.geometry.attributes.carRoll, j = pool.cars.length;
+      ra.setXYZW(i, ra.getX(j), ra.getY(j), ra.getZ(j), ra.getW(j));
+      ra.needsUpdate = true;
     }
     car.nearIdx = -1;
     pool.im.count = pool.cars.length;
@@ -240,10 +254,39 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
         pool.im.setMatrixAt(car.nearIdx, _m);
         pool.im.instanceMatrix.needsUpdate = true;
         meshes.get(car.mkey).setMatrixAt(car.slot, _hide);
+        putRoll(pool.im, car.nearIdx, car);
         return;
       }
     }
-    meshes.get(car.mkey).setMatrixAt(car.slot, _m);
+    const im = meshes.get(car.mkey);
+    im.setMatrixAt(car.slot, _m);
+    putRoll(im, car.slot, car);
+  }
+  function putRoll(im, i, car) {
+    const ra = im.geometry.attributes.carRoll;
+    if (!ra) return;
+    ra.setXYZW(i, car.spin ?? 0, car.steer ?? 0, car.pitch ?? 0, car.roll ?? 0);
+    ra.needsUpdate = true;
+  }
+  // CONDUITE DU TRAFIC (16/12/2026) : rotation des roues d'après la distance
+  // parcourue, braquage d'après la vitesse de lacet (empattement), caisse qui
+  // plonge au freinage / se cabre à l'accélération et penche dans les virages
+  // (lissés ; dessinés par le vertex shader, `carRoll`)
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  function dynamics(car, dt, still) {
+    const S = carSpec(car.type);
+    car.spin = ((car.spin ?? 0) + car.speed * dt / S.r) % (Math.PI * 2);
+    if (still || dt <= 0) { car.vPrev = car.speed; car.ryPrev = car.ry; return; }
+    const acc = (car.speed - (car.vPrev ?? car.speed)) / dt;
+    let dy = car.ry - (car.ryPrev ?? car.ry);
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    car.vPrev = car.speed; car.ryPrev = car.ry;
+    const k = Math.min(1, dt * 5);
+    car.accS = (car.accS ?? 0) + (clampN(acc, -12, 6) - (car.accS ?? 0)) * k;
+    car.yawS = (car.yawS ?? 0) + (clampN(dy / dt, -2, 2) - (car.yawS ?? 0)) * k;
+    car.pitch = clampN(car.accS * 0.004, -0.035, 0.022);
+    car.roll = clampN(-car.speed * car.yawS * 0.011, -0.045, 0.045);
+    car.steer = clampN(Math.atan(Math.abs(S.wr - S.wf) * car.yawS / Math.max(car.speed, 1.5)), -0.55, 0.55);
   }
 
   // Position/orientation d'une voiture de trafic sur son avenue courbe :
@@ -303,12 +346,14 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
           car.wait = 1; // nouvel essai dans 1 s si aucune rue libre
           if (!net.spawn(car, p, tick < 3, rand)) { setCar(car, 0, 0, 0, -60); continue; }
           car.speed = car.cruise;
+          car.ryPrev = car.vPrev = undefined; car.accS = car.yawS = car.pitch = car.roll = car.steer = 0;
         }
         const far = Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 140;
         if (!far) car.speed = followSpeed(car, dt, p, drive);
         net.advance(car, dt, rand);
-        if (far && (tick + car.i) % 6 !== 0) continue;
+        if (far && (tick + car.i) % 6 !== 0) { car.spin = ((car.spin ?? 0) + car.speed * dt / 0.33) % 6.2832; continue; }
         net.place(car, far ? 1 : dt);
+        dynamics(car, dt, far);
         setCar(car, car.x, car.z, car.ry, car.y);
         if (!far && runOverCd <= 0 && !drive &&
           Math.hypot(p.x - car.x, p.z - car.z) < 1.8 && Math.abs(p.y - car.y) < 1.6) {
@@ -329,6 +374,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       const far = p && Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 160;
       if (far && (tick + car.i) % 10 !== 0) continue;
       placeCar(car);
+      dynamics(car, far ? 0 : dt, far);
       setCar(car, car.x, car.z, car.ry);
       if (drive && !far) bumpPlayer(car, p, drive);
 
@@ -372,7 +418,8 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
         }
       } else if ((car.blocked ?? 0) > 0) car.blocked = 0;
     }
-    const want = car.cruise * THREE.MathUtils.clamp((gap - 5.5) / 7, 0, 1);
+    // ralentit avant un virage serré et le prend à une vitesse raisonnable
+    const want = Math.min(car.cruise * THREE.MathUtils.clamp((gap - 5.5) / 7, 0, 1), net.turnCap(car));
     return car.speed + THREE.MathUtils.clamp(want - car.speed, -14 * dt, 3.5 * dt);
   }
 
@@ -701,6 +748,46 @@ function buildRoadNet(ctx, roads) {
     parkSpots.push(c);
   }
 
+  const lanePt = (sg, t) => [sg.a[0] + sg.ux * t - sg.uz * sg.lane, sg.a[1] + sg.uz * t + sg.ux * sg.lane];
+  function pickNext(sg, rand) {
+    const outs = ends.get(sg.kb) ?? [];
+    const fwd = outs.filter((o) => o.kb !== sg.ka); // pas de demi-tour
+    const pick = fwd.length ? fwd : outs;
+    if (!pick.length) return null;
+    // une rue tirée au sort, puis SA file la plus proche de la nôtre (une rue
+    // à sens unique à deux files : on garde sa file — avant, la voiture
+    // sautait de biais d'une file à l'autre à chaque nœud)
+    const end = lanePt(sg, sg.len), best = new Map();
+    for (const o of pick) {
+      const st = lanePt(o, 0), d = Math.hypot(st[0] - end[0], st[1] - end[1]);
+      const b = best.get(o.ri);
+      if (!b || d < b.d) best.set(o.ri, { o, d });
+    }
+    const list = [...best.values()];
+    return list[Math.floor(rand() * list.length)].o;
+  }
+  // courbe de raccord entre deux tronçons (mise en cache sur le tronçon)
+  function corner(A, B) {
+    if (!A || !B || B.kb === A.ka) return null; // demi-tour : pas de courbe
+    A.cn ??= new Map();
+    if (A.cn.has(B)) return A.cn.get(B);
+    let r = null;
+    const dot = Math.max(-1, Math.min(1, A.ux * B.ux + A.uz * B.uz));
+    const th = Math.acos(dot), cr = A.ux * B.uz - A.uz * B.ux;
+    const c = Math.min(7, A.len * 0.45, B.len * 0.45, 1.2 + 9 * th);
+    if (th > 0.06 && c > 0.5) {
+      const P0 = lanePt(A, A.len - c), P2 = lanePt(B, c), E = lanePt(A, A.len), F = lanePt(B, 0);
+      let C = [(E[0] + F[0]) / 2, (E[1] + F[1]) / 2];
+      if (Math.abs(cr) > 0.15) {
+        // intersection des deux lignes de voie (le coin de la courbe)
+        const sI = ((F[0] - E[0]) * B.uz - (F[1] - E[1]) * B.ux) / cr;
+        if (Math.abs(sI) < c) C = [E[0] + A.ux * sI, E[1] + A.uz * sI];
+      }
+      r = { c, th, P0, C, P2 };
+    }
+    A.cn.set(B, r);
+    return r;
+  }
   return {
     segs, parkSpots, cabrioSpots,
     outs(sg) { return (ends.get(sg.kb) ?? []).filter((o) => o.kb !== sg.ka); },
@@ -710,38 +797,88 @@ function buildRoadNet(ctx, roads) {
       car.seg = list[Math.floor(rand() * list.length)];
       car.t = rand() * car.seg.len;
       car.ry = null;
+      car.prev = null; car.shift = 0;
+      car.next = pickNext(car.seg, rand);
       this.place(car, 1);
       return true;
     },
     advance(car, dt, rand) {
       car.t += car.speed * dt;
+      if (car.seg && car.next === undefined) car.next = pickNext(car.seg, rand);
       let guard = 0;
       while (car.seg && car.t > car.seg.len && guard++ < 4) {
         car.t -= car.seg.len;
-        const outs = ends.get(car.seg.kb) ?? [];
-        const fwd = outs.filter((o) => o.kb !== car.seg.ka); // pas de demi-tour
-        const pick = fwd.length ? fwd : outs;
-        if (!pick.length) { car.seg = null; return; }
-        car.seg = pick[Math.floor(rand() * pick.length)];
+        if (!car.next) { car.seg = null; return; }
+        car.prev = car.seg;
+        car.seg = car.next;
+        car.next = pickNext(car.seg, rand); // (choisi d'avance : le virage se prépare)
+        // tout droit mais d'une file décalée (voie élargie, autre rue dans
+        // l'alignement) : écart rattrapé en douceur, comme un changement de file
+        car.shift = 0;
+        if (!corner(car.prev, car.seg) && car.prev.kb === car.seg.ka) {
+          const e = lanePt(car.prev, car.prev.len), st = lanePt(car.seg, 0);
+          const d = (e[0] - st[0]) * -car.seg.uz + (e[1] - st[1]) * car.seg.ux;
+          if (Math.abs(d) > 0.05 && Math.abs(d) < 8) { car.shift = d; car.shiftL = Math.max(10, Math.abs(d) * 6); }
+        }
       }
     },
+    // VIRAGES EN COURBE (16/12/2026) : aux carrefours la voiture suit une
+    // courbe de Bézier entre la voie qu'elle quitte et celle qu'elle prend
+    // (cap = tangente) — avant, sa position glissait de biais vers la
+    // nouvelle voie, comme un crabe, et son nez pivotait après coup.
     place(car, k) {
       const sg = car.seg;
       if (!sg) return;
       const t = Math.min(car.t, sg.len);
-      const x = sg.a[0] + sg.ux * t - sg.uz * sg.lane;
-      const z = sg.a[1] + sg.uz * t + sg.ux * sg.lane;
-      // Aux carrefours, la voie décalée saute d'un tronçon à l'autre : la
-      // voiture rejoint sa nouvelle trajectoire en douceur (pas de téléport)
-      if (car.ry == null || k >= 1 || Math.abs(x - car.x) + Math.abs(z - car.z) > 6) { car.x = x; car.z = z; }
-      else { const f = Math.min(1, k * 6); car.x += (x - car.x) * f; car.z += (z - car.z) * f; }
+      let cn = car.next ? corner(sg, car.next) : null, s = 0;
+      if (cn && t > sg.len - cn.c) s = (t - (sg.len - cn.c)) / (2 * cn.c);
+      else {
+        cn = car.prev ? corner(car.prev, sg) : null;
+        if (cn && t < cn.c) s = 0.5 + t / (2 * cn.c);
+        else cn = null;
+      }
+      let x, z, dx = sg.ux, dz = sg.uz;
+      if (cn) {
+        const u = 1 - s, { P0, C, P2 } = cn;
+        x = u * u * P0[0] + 2 * u * s * C[0] + s * s * P2[0];
+        z = u * u * P0[1] + 2 * u * s * C[1] + s * s * P2[1];
+        dx = u * (C[0] - P0[0]) + s * (P2[0] - C[0]);
+        dz = u * (C[1] - P0[1]) + s * (P2[1] - C[1]);
+      } else {
+        [x, z] = lanePt(sg, t);
+        if (car.shift && t < car.shiftL) {
+          // décalage latéral qui s'efface en S (smoothstep), cap tangent
+          const q = t / car.shiftL, off = car.shift * (1 - q * q * (3 - 2 * q));
+          const dOff = -car.shift * 6 * q * (1 - q) / car.shiftL;
+          x += -sg.uz * off; z += sg.ux * off;
+          dx = sg.ux - sg.uz * dOff; dz = sg.uz + sg.ux * dOff;
+        }
+      }
+      // (saut de voie sans courbe — demi-tour, voie voisine : rejoint en douceur)
+      const jump = car.ry == null ? 0 : Math.abs(x - car.x) + Math.abs(z - car.z);
+      if (car.ry == null || k >= 1 || jump < 0.6 || jump > 6) { car.x = x; car.z = z; }
+      else { const f = Math.min(1, k * 8); car.x += (x - car.x) * f; car.z += (z - car.z) * f; }
       car.y = ctx.terrainHeight?.(car.x, car.z) ?? 0;
-      const target = Math.atan2(sg.ux, sg.uz) + Math.PI;
-      if (car.ry == null) car.ry = target;
+      const target = Math.atan2(dx, dz) + Math.PI;
+      if (car.ry == null || k >= 1) car.ry = target;
       else {
         const d = Math.atan2(Math.sin(target - car.ry), Math.cos(target - car.ry));
-        car.ry += d * Math.min(1, k * 7); // virage lissé aux carrefours
+        car.ry += d * Math.min(1, k * (cn ? 18 : 9));
       }
+    },
+    // vitesse permise par le virage à venir (accélération latérale ~3 m/s²,
+    // freinage anticipé à ~3 m/s²) et pendant le virage
+    turnCap(car) {
+      let cap = Infinity;
+      const vOf = (cn) => Math.sqrt(3.2 * Math.max(1.2, cn.c / Math.tan(cn.th / 2)));
+      const cn = car.seg && car.next ? corner(car.seg, car.next) : null;
+      if (cn) {
+        const v = vOf(cn), dist = Math.max(0, car.seg.len - cn.c - car.t);
+        cap = Math.sqrt(v * v + 6 * dist);
+      }
+      const cp = car.prev && car.seg ? corner(car.prev, car.seg) : null;
+      if (cp && car.t < cp.c) cap = Math.min(cap, vOf(cp) + 1.5 * car.t / cp.c);
+      return cap;
     },
   };
 }

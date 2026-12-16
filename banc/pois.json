@@ -1,0 +1,722 @@
+[
+ {
+  "id": "pont-pont-de-la-guillotiere",
+  "nom": "Pont de la Guillotière",
+  "x": 484.05450984796704,
+  "z": 109.94251225016042
+ },
+ {
+  "id": "pont-pont-kitchener-marchand",
+  "nom": "Pont Kitchener-Marchand",
+  "x": -779.6120059916499,
+  "z": 732.2130291736951
+ },
+ {
+  "id": "pont-pont-de-lattre-de-tassigny",
+  "nom": "Pont de Lattre de Tassigny",
+  "x": 603.9145158145104,
+  "z": -1623.162822433327
+ },
+ {
+  "id": "pont-pont-wilson",
+  "nom": "Pont Wilson",
+  "x": 558.193642863276,
+  "z": -252.49278915329032
+ },
+ {
+  "id": "pont-pont-pasteur",
+  "nom": "Pont Pasteur",
+  "x": -889.8370238562042,
+  "z": 2714.080651988757
+ },
+ {
+  "id": "pont-pont-alphonse-juin",
+  "nom": "Pont Alphonse Juin",
+  "x": -123.94158744656968,
+  "z": -609.0261894776461
+ },
+ {
+  "id": "pont-pont-routier-de-la-mulatiere",
+  "nom": "Pont routier de la Mulatière",
+  "x": -1246.1073782382714,
+  "z": 2960.028007885114
+ },
+ {
+  "id": "pont-pont-gallieni",
+  "nom": "Pont Gallieni",
+  "x": 7.827798321984305,
+  "z": 1057.2002455990105
+ },
+ {
+  "id": "pont-pont-lafayette",
+  "nom": "Pont Lafayette",
+  "x": 593.9900490783515,
+  "z": -637.1282096877367
+ },
+ {
+  "id": "pont-pont-de-l-universite",
+  "nom": "Pont de l'Université",
+  "x": 255.3265536095789,
+  "z": 581.1054948256914
+ },
+ {
+  "id": "pont-pont-bonaparte",
+  "nom": "Pont Bonaparte",
+  "x": -261.9310974008821,
+  "z": -184.8029850828212
+ },
+ {
+  "id": "pont-pont-robert-schuman",
+  "nom": "Pont Robert Schuman",
+  "x": -1678.519682872489,
+  "z": -2480.968334500642
+ },
+ {
+  "id": "pont-pont-marechal-k-nig",
+  "nom": "Pont Maréchal Kœnig",
+  "x": -1446.0739418599123,
+  "z": -1364.6210096900147
+ },
+ {
+  "id": "pont-pont-winston-churchill",
+  "nom": "Pont Winston Churchill",
+  "x": 820.1860634701327,
+  "z": -2313.7053380922757
+ },
+ {
+  "id": "pont-pont-morand",
+  "nom": "Pont Morand",
+  "x": 585.7144343517449,
+  "z": -1204.530527253317
+ },
+ {
+  "id": "pont-pont-de-la-feuillee",
+  "nom": "Pont de la Feuillée",
+  "x": -223.74423499241675,
+  "z": -956.2053417827107
+ },
+ {
+  "id": "pont-pont-georges-clemenceau",
+  "nom": "Pont Georges Clemenceau",
+  "x": -1742.1768367282264,
+  "z": -1896.6645703547383
+ },
+ {
+  "id": "pont-pont-raymond-poincare",
+  "nom": "Pont Raymond Poincaré",
+  "x": 2205.7775003479405,
+  "z": -3227.884764682806
+ },
+ {
+  "id": "saint-jean",
+  "nom": "Cathédrale Saint-Jean",
+  "x": -352.4473972290428,
+  "z": -324.6355859528006
+ },
+ {
+  "id": "saint-nizier",
+  "nom": "Église Saint-Nizier",
+  "x": 131.63312066310945,
+  "z": -768.042424287174
+ },
+ {
+  "id": "opera",
+  "nom": "Opéra de Lyon",
+  "x": 357.589911591742,
+  "z": -1110.4480744896073
+ },
+ {
+  "id": "hotel-dieu",
+  "nom": "Grand Hôtel-Dieu",
+  "x": 386.78241175183416,
+  "z": -93.34723525550241
+ },
+ {
+  "id": "palais-justice",
+  "nom": "Palais de Justice (les 24 colonnes)",
+  "x": -316.6163421552899,
+  "z": -456.07069635514847
+ },
+ {
+  "id": "saint-paul",
+  "nom": "Église Saint-Paul",
+  "x": -382.15,
+  "z": -984.25
+ },
+ {
+  "id": "saint-georges",
+  "nom": "Église Saint-Georges",
+  "x": -512.9078838324887,
+  "z": 13.741858428704209
+ },
+ {
+  "id": "ainay",
+  "nom": "Basilique Saint-Martin d'Ainay",
+  "x": -360.93296043837023,
+  "z": 463.4926968279352
+ },
+ {
+  "id": "charite",
+  "nom": "Clocher de la Charité",
+  "x": 144.96461579657785,
+  "z": 158.98781624168748
+ },
+ {
+  "id": "grande-cote",
+  "nom": "Montée de la Grande-Côte (panorama)",
+  "x": 35.72690187226557,
+  "z": -1666.0837999995615
+ },
+ {
+  "id": "escalier-montee-des-chazeaux",
+  "nom": "Montée des Chazeaux",
+  "x": -446.8,
+  "z": -476
+ },
+ {
+  "id": "escalier-montee-du-garillan",
+  "nom": "Montée du Garillan",
+  "x": -344.8,
+  "z": -677.8
+ },
+ {
+  "id": "escalier-montee-du-petit-sainte-foy",
+  "nom": "Montée du Petit Sainte-Foy",
+  "x": -1766.4,
+  "z": 1342
+ },
+ {
+  "id": "escalier-montee-des-epies",
+  "nom": "Montée des Épies",
+  "x": -649.2,
+  "z": 70
+ },
+ {
+  "id": "escalier-montee-de-vauzelles",
+  "nom": "Montée de Vauzelles",
+  "x": -373.4,
+  "z": -1597.8
+ },
+ {
+  "id": "escalier-montee-des-carmelites",
+  "nom": "Montée des Carmélites",
+  "x": -224.8,
+  "z": -1379.6
+ },
+ {
+  "id": "escalier-montee-de-la-sarra",
+  "nom": "Montée de la Sarra",
+  "x": -1263,
+  "z": -1001.6
+ },
+ {
+  "id": "escalier-montee-nicolas-de-lange",
+  "nom": "Montée Nicolas de Lange",
+  "x": -578.4,
+  "z": -926.8
+ },
+ {
+  "id": "escalier-montee-coquillat",
+  "nom": "Montée Coquillat",
+  "x": 452.4,
+  "z": -1759.8
+ },
+ {
+  "id": "escalier-montee-du-boulevard",
+  "nom": "Montée du Boulevard",
+  "x": 439.8,
+  "z": -1817.2
+ },
+ {
+  "id": "escalier-montee-de-la-grande-cote",
+  "nom": "Montée de la Grande Côte",
+  "x": -24.6,
+  "z": -1552.6
+ },
+ {
+  "id": "escalier-montee-neyret",
+  "nom": "Montée Neyret",
+  "x": -141.6,
+  "z": -1526.2
+ },
+ {
+  "id": "escalier-montee-des-lilas",
+  "nom": "Montée des Lilas",
+  "x": 786.4,
+  "z": -2566
+ },
+ {
+  "id": "escalier-montee-du-change",
+  "nom": "Montée du Change",
+  "x": -367.8,
+  "z": -755.2
+ },
+ {
+  "id": "escalier-montee-de-la-butte",
+  "nom": "Montée de la Butte",
+  "x": -1284.2,
+  "z": -1289
+ },
+ {
+  "id": "escalier-montee-de-l-amphitheatre",
+  "nom": "Montée de l'Amphithéâtre",
+  "x": -132.6,
+  "z": -1323.2
+ },
+ {
+  "id": "escalier-montee-hoche",
+  "nom": "Montée Hoche",
+  "x": -1399.8,
+  "z": -1505.4
+ },
+ {
+  "id": "escalier-montee-du-greillon",
+  "nom": "Montée du Greillon",
+  "x": -1348,
+  "z": -1044.6
+ },
+ {
+  "id": "escalier-montee-cardinal-louis-marie-bille",
+  "nom": "Montée Cardinal Louis-Marie Billé",
+  "x": -632.8,
+  "z": -442
+ },
+ {
+  "id": "escalier-montee-rater",
+  "nom": "Montée Rater",
+  "x": 538.4,
+  "z": -1931.4
+ },
+ {
+  "id": "escalier-montee-des-carmes-dechausses",
+  "nom": "Montée des Carmes Déchaussés",
+  "x": -409.4,
+  "z": -896.8
+ },
+ {
+  "id": "escalier-montee-de-la-chana",
+  "nom": "Montée de la Chana",
+  "x": -945.4,
+  "z": -946.6
+ },
+ {
+  "id": "porte-rhone",
+  "nom": "Porte des Enfants du Rhône",
+  "x": 1076.0010837782627,
+  "z": -2158.994703599634
+ },
+ {
+  "id": "grandes-serres",
+  "nom": "Grandes serres",
+  "x": 1770.7051364017107,
+  "z": -1699.1942307693562
+ },
+ {
+  "id": "ile-souvenir",
+  "nom": "Île du Souvenir",
+  "x": 1517.0030870842493,
+  "z": -2512.0055015998714
+ },
+ {
+  "id": "musee",
+  "nom": "Musée des Confluences",
+  "x": -1057.9707115328602,
+  "z": 2723.387380839837
+ },
+ {
+  "id": "roi",
+  "nom": "Statue de Louis XIV",
+  "x": -7.972684344227715,
+  "z": 19.964808994295176
+ },
+ {
+  "id": "saintex",
+  "nom": "Saint-Exupéry et le Petit Prince",
+  "x": 86.29016171229414,
+  "z": 58.93304065213724
+ },
+ {
+  "id": "jetpack:-134,41",
+  "nom": "Jetpack",
+  "x": -134.2226716114557,
+  "z": 41.272789752147
+ },
+ {
+  "id": "fresque",
+  "nom": "Fresque des Lyonnais",
+  "x": -374.23646643924604,
+  "z": -1046.5763918170774
+ },
+ {
+  "id": "mur-canuts",
+  "nom": "Mur des Canuts",
+  "x": -329.0919085448843,
+  "z": -2184.3050033368177
+ },
+ {
+  "id": "roue",
+  "nom": "La Grande Roue",
+  "x": 40,
+  "z": 40
+ },
+ {
+  "id": "peniches",
+  "nom": "Les péniches du quai Augagneur",
+  "x": 617.8322142776188,
+  "z": -89.2838034844026
+ },
+ {
+  "id": "bouquinistes",
+  "nom": "Bouquinistes du quai de la Pêcherie",
+  "x": -55.547122302158336,
+  "z": -730.9000000000018
+ },
+ {
+  "id": "marche-18",
+  "nom": "Marché du quai Saint-Antoine",
+  "x": -52.60621761658031,
+  "z": -532
+ },
+ {
+  "id": "marche-25",
+  "nom": "Marché de la Croix-Rousse",
+  "x": -220.12585087465519,
+  "z": -1805.9937193122166
+ },
+ {
+  "id": "traboule-tourrose",
+  "nom": "Longue traboule & Tour Rose",
+  "x": -340.1491274929577,
+  "z": -530.8597408040123
+ },
+ {
+  "id": "traboule-voraces",
+  "nom": "Cour des Voraces",
+  "x": 245.84704866135525,
+  "z": -1490.0487895639378
+ },
+ {
+  "id": "cafe-0",
+  "nom": "Café des Gones (on peut entrer)",
+  "x": 32.15,
+  "z": -74.94999999999999
+ },
+ {
+  "id": "cafe-1",
+  "nom": "Café des Gones (on peut entrer)",
+  "x": 265.66666666666663,
+  "z": -1085.5
+ },
+ {
+  "id": "cafe-2",
+  "nom": "Café des Gones (on peut entrer)",
+  "x": -358.3666666666667,
+  "z": -530.7666666666667
+ },
+ {
+  "id": "cafe-3",
+  "nom": "Café des Gones (on peut entrer)",
+  "x": 127.56666666666666,
+  "z": -808.3
+ },
+ {
+  "id": "cafe-4",
+  "nom": "Café des Gones (on peut entrer)",
+  "x": 100.2,
+  "z": -1619.05
+ },
+ {
+  "id": "basilique",
+  "nom": "Basilique de Fourvière",
+  "x": -773.8,
+  "z": -489
+ },
+ {
+  "id": "belvedere-fourviere",
+  "nom": "Belvédère de Fourvière",
+  "x": -701,
+  "z": -489
+ },
+ {
+  "id": "ficelle-bas",
+  "nom": "Funiculaire — gare Saint-Jean",
+  "x": -441.84394075343977,
+  "z": -303.89280214309974
+ },
+ {
+  "id": "ficelle-haut",
+  "nom": "Funiculaire — gare Fourvière",
+  "x": -703.6439407534398,
+  "z": -448.89280214309974
+ },
+ {
+  "id": "place-des-terreaux",
+  "nom": "Place des Terreaux",
+  "x": 112.61740807554776,
+  "z": -1069.0898399997984
+ },
+ {
+  "id": "place-de-la-com-die",
+  "nom": "Place de la Comédie",
+  "x": 299.0186352350322,
+  "z": -1094.650200000015
+ },
+ {
+  "id": "place-des-jacobins",
+  "nom": "Place des Jacobins",
+  "x": 119.29678538206454,
+  "z": -301.50111599999616
+ },
+ {
+  "id": "place-de-la-r-publique",
+  "nom": "Place de la République",
+  "x": 288.1452303173922,
+  "z": -326.7280799994754
+ },
+ {
+  "id": "place-saint-jean",
+  "nom": "Place Saint-Jean",
+  "x": -414.5498567963417,
+  "z": -352.28538238037567
+ },
+ {
+  "id": "place-des-c-lestins",
+  "nom": "Place des Célestins",
+  "x": -12.65975001122573,
+  "z": -221.2638119996383
+ },
+ {
+  "id": "place-sathonay",
+  "nom": "Place Sathonay",
+  "x": -139.80092036964786,
+  "z": -1316.9141999994972
+ },
+ {
+  "id": "place-carnot",
+  "nom": "Place Carnot",
+  "x": -345.61894202493784,
+  "z": 794.5938000003197
+ },
+ {
+  "id": "place-de-la-croix-rousse",
+  "nom": "Place de la Croix-Rousse",
+  "x": 4.9706993909251045,
+  "z": -1895.0228639999582
+ },
+ {
+  "id": "esplanade-du-gros-caillou",
+  "nom": "Esplanade du Gros Caillou",
+  "x": 224.0698084813237,
+  "z": -1872.5741999997815
+ },
+ {
+  "id": "place-charles-b-raudier",
+  "nom": "Place Charles-Béraudier",
+  "x": 2081.480369947784,
+  "z": -300.0563999996955
+ },
+ {
+  "id": "place-antonin-poncet",
+  "nom": "Place Antonin-Poncet",
+  "x": 174.75115046204257,
+  "z": 164.47536000009046
+ },
+ {
+  "id": "tour-metallique",
+  "nom": "Tour métallique de Fourvière",
+  "x": -820.4003067898366,
+  "z": -522.3396000003171
+ },
+ {
+  "id": "marche-noel",
+  "nom": "Marché de Noël",
+  "x": -369.2743408904675,
+  "z": 868.7470991511999
+ },
+ {
+  "id": "passerelle-passerelle-de-l-homme-de-la-roche",
+  "nom": "Passerelle de l'Homme de la Roche",
+  "x": -891.1062904329738,
+  "z": -1057.2553540438366
+ },
+ {
+  "id": "passerelle-passerelle-du-college",
+  "nom": "Passerelle du Collège",
+  "x": 600.5810908432347,
+  "z": -864.3582486595894
+ },
+ {
+  "id": "passerelle-2",
+  "nom": "Passerelle",
+  "x": 626.3873244481691,
+  "z": 39.79672888985007
+ },
+ {
+  "id": "passerelle-passerelle-du-palais-de-justice",
+  "nom": "Passerelle du Palais de Justice",
+  "x": -149.35457798051118,
+  "z": -414.1124286490273
+ },
+ {
+  "id": "passerelle-passerelle-masaryk",
+  "nom": "Passerelle Masaryk",
+  "x": -1759.260848878739,
+  "z": -2278.450521561311
+ },
+ {
+  "id": "passerelle-passerelle-saint-georges",
+  "nom": "Passerelle Saint-Georges",
+  "x": -445.11529447557336,
+  "z": 77.52108576260025
+ },
+ {
+  "id": "passerelle-passerelle-saint-vincent",
+  "nom": "Passerelle Saint-Vincent",
+  "x": -320.87151717537563,
+  "z": -1077.4128240196296
+ },
+ {
+  "id": "passerelle-piste-cyclable-du-pont-de-lattre-de-tassigny",
+  "nom": "Piste Cyclable du Pont de Lattre de Tassigny",
+  "x": 589.5554731487912,
+  "z": -1652.1081819019378
+ },
+ {
+  "id": "passerelle-passerelle-de-la-paix",
+  "nom": "Passerelle de la Paix",
+  "x": 1749.8153129302448,
+  "z": -3227.692986703066
+ },
+ {
+  "id": "passerelle-pont-raymond-barre",
+  "nom": "Pont Raymond Barre",
+  "x": -912.6943923151998,
+  "z": 2782.659830618578
+ },
+ {
+  "id": "passerelle-passerelle-florence-arthaud",
+  "nom": "Passerelle Florence Arthaud",
+  "x": -1236.9558038111977,
+  "z": 1705.152218048557
+ },
+ {
+  "id": "passerelle-pont-routier-de-la-mulatiere",
+  "nom": "Pont Routier de la Mulatière",
+  "x": -1263.586757430481,
+  "z": 2942.5378633896494
+ },
+ {
+  "id": "theatre",
+  "nom": "Théâtre gallo-romain — concert",
+  "x": -951.4229302932969,
+  "z": -197.81495999961794
+ },
+ {
+  "id": "crayon",
+  "nom": "Le Crayon (Part-Dieu)",
+  "x": 1690,
+  "z": -362
+ },
+ {
+  "id": "aeroport",
+  "nom": "Aérodrome de l'Est",
+  "x": 2910,
+  "z": 560
+ },
+ {
+  "id": "avion-rc",
+  "nom": "Avion radiocommandé",
+  "x": 2881,
+  "z": 515
+ },
+ {
+  "id": "arcade",
+  "nom": "Salle d'arcade",
+  "x": -90.66785747594865,
+  "z": -20.796794761135025
+ },
+ {
+  "id": "jetpack:0,5",
+  "nom": "Jetpack",
+  "x": -86.51063806678053,
+  "z": -19.074143669347773
+ },
+ {
+  "id": "stand",
+  "nom": "Stand de tir",
+  "x": 39.515494715056924,
+  "z": -5.820319464436995
+ },
+ {
+  "id": "armurier",
+  "nom": "Momo l’armurier",
+  "x": 63,
+  "z": 38
+ },
+ {
+  "id": "grand-prix",
+  "nom": "Grand Prix de Lyon",
+  "x": -80.47615136850084,
+  "z": -24.1848091002977
+ },
+ {
+  "id": "grand-prix-ciel",
+  "nom": "Grand Prix du ciel",
+  "x": 2910,
+  "z": 600
+ },
+ {
+  "id": "velov-54",
+  "nom": "Station Vélo’v",
+  "x": 54,
+  "z": 50
+ },
+ {
+  "id": "velov--1040",
+  "nom": "Station Vélo’v",
+  "x": -1039.9707115328602,
+  "z": 2723.387380839837
+ },
+ {
+  "id": "velov-2870",
+  "nom": "Station Vélo’v",
+  "x": 2870,
+  "z": 500
+ },
+ {
+  "id": "velov--36",
+  "nom": "Station Vélo’v",
+  "x": -36,
+  "z": 68
+ },
+ {
+  "id": "petanque",
+  "nom": "Clos de pétanque",
+  "x": -44.1970128435116,
+  "z": 65.58779202086114
+ },
+ {
+  "id": "bouchon",
+  "nom": "Le Bouchon des Gones",
+  "x": -377.1107683407406,
+  "z": -110
+ },
+ {
+  "id": "parkour",
+  "nom": "Parkour des toits",
+  "x": -0.23807568425041836,
+  "z": -78.1848091002977
+ },
+ {
+  "id": "guignol",
+  "nom": "Le castelet de Guignol",
+  "x": -383.1107683407406,
+  "z": -126
+ },
+ {
+  "id": "peche",
+  "nom": "Spot de pêche",
+  "x": 410.3785714285723,
+  "z": 20.878571428572286
+ }
+]

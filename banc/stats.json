@@ -1,0 +1,70 @@
+{
+ "incendie-jour": {
+  "calls": 295,
+  "tris": 990275,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "parc": 0,
+  "trianglesParc": 0,
+  "y": 0.05,
+  "view": 189,
+  "reflets": 0,
+  "trianglesReflets": 0,
+  "postes": {
+   "autres": {
+    "appels": 215,
+    "triangles": 599469
+   },
+   "instances": {
+    "appels": 74,
+    "triangles": 344942
+   },
+   "squelettes": {
+    "appels": 6,
+    "triangles": 45864
+   }
+  },
+  "herbe": null,
+  "fenetres": {
+   "jardinieres": 71,
+   "descentes": 4,
+   "portes": 5
+  }
+ },
+ "cochere-jour": {
+  "calls": 229,
+  "tris": 1168379,
+  "monuments": 0,
+  "trianglesMonuments": 0,
+  "parc": 0,
+  "trianglesParc": 0,
+  "y": 0.09125000122934618,
+  "view": 189,
+  "reflets": 0,
+  "trianglesReflets": 0,
+  "postes": {
+   "autres": {
+    "appels": 161,
+    "triangles": 651159
+   },
+   "instances": {
+    "appels": 66,
+    "triangles": 509748
+   },
+   "squelettes": {
+    "appels": 1,
+    "triangles": 7472
+   },
+   "points": {
+    "appels": 1,
+    "triangles": 0
+   }
+  },
+  "herbe": null,
+  "fenetres": {
+   "jardinieres": 140,
+   "descentes": 32,
+   "portes": 80
+  }
+ }
+}

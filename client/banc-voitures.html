@@ -51,7 +51,18 @@ const TINTS = [0xb8bcc2, 0x8b1e22, 0x1d3557, 0xe8e6e1, 0x2b2d31, 0x4f6b5a];
 // près (finesse 0 instanciée, habitacle dessiné derrière les vitres)
 const garee = P.get('lod') === '0g';
 const lod = garee ? 0 : +(P.get('lod') ?? 1);
-const mat = makeCarMaterial({ lights: NUIT ? 'global' : 'off' });
+// ?roulant=rotation,braquage,tangage,roulis : géométrie et matériau du trafic
+// qui roule (roues qui tournent, caisse qui penche — attribut carRoll)
+const ROUL = P.get('roulant')?.split(',').map(Number);
+const mat = makeCarMaterial({ lights: NUIT ? 'global' : 'off', roll: !!ROUL });
+const geoOf = (t) => {
+  if (!ROUL) return carGeometry(t, lod);
+  const src = carGeometry(t, lod, true), g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a);
+  g.setAttribute('carRoll', new THREE.InstancedBufferAttribute(new Float32Array([ROUL[0] || 0, ROUL[1] || 0, ROUL[2] || 0, ROUL[3] || 0]), 4));
+  return g;
+};
+window.setRoll = (a, b, c, d) => { scene.traverse((o) => { const ra = o.geometry?.attributes?.carRoll; if (ra) { ra.setXYZW(0, a, b, c, d); ra.needsUpdate = true; } }); };
 CAR_TYPES.forEach((t, i) => {
   const x = (i - (CAR_TYPES.length - 1) / 2) * 6;
   if (lod === 0 && !garee) {
@@ -62,7 +73,7 @@ CAR_TYPES.forEach((t, i) => {
     scene.add(rig.group);
     return;
   }
-  const im = new THREE.InstancedMesh(carGeometry(t, lod), mat, 1);
+  const im = new THREE.InstancedMesh(geoOf(t), mat, 1);
   const m = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x, 0, 0);
   im.setMatrixAt(0, m); im.setColorAt(0, new THREE.Color(TINTS[i % TINTS.length]));
   im.castShadow = im.receiveShadow = true;
