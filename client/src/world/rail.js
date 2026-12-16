@@ -286,16 +286,55 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
   // sens trigo vu du dessus (faces tournées vers le ciel)
   const pushQuad = (arr, p) => arr.push(...p[0], ...p[2], ...p[1], ...p[0], ...p[3], ...p[2]);
   const arcs = [];
-  for (let wi = 0; wi < ways.length; wi++) {
-    const w = ways[wi];
+  // REMBLAIS VOISINS (16/12/2026, Perrache) : deux voies surélevées
+  // parallèles à 5 à 16 m l'une de l'autre laissaient entre leurs murs une
+  // gorge de pierre de 6 m de fond — on y tombait. Pré-passe : profils de
+  // toutes les voies et centres des tronçons en remblai, puis chaque côté
+  // qui trouve une voisine comble la moitié de l'écart (dessus de gravier
+  // à hauteur du couronnement, pas de mur dedans, murs de bout).
+  const profs = ways.map((w, wi) => {
     const pts = [];
     for (let i = 0; i + 1 < w.p.length; i += 2) pts.push([w.p[i], w.p[i + 1]]);
     const a = arc(pts);
-    if (a.L < 1) continue;
+    if (a.L < 1) return null;
     const up = upWay[wi];
-    const prof = railProfile(a, (x, z, ux, uz) => th(x, z) + elevOf(up, x, z, ux, uz), wet);
+    return { a, prof: railProfile(a, (x, z, ux, uz) => th(x, z) + elevOf(up, x, z, ux, uz), wet) };
+  });
+  const RG = 8, remGrid = new Map();
+  profs.forEach((P, wi) => {
+    if (!P) return;
+    const { a, prof } = P;
+    const n = Math.ceil(a.L / 3);
+    for (let k = 0; k < n; k++) {
+      const d = ((k + 0.5) / n) * a.L, [x, z] = a.at(d);
+      if (!prof.over(d) && elevW(wi, x, z) <= 0.5) continue;
+      const key = Math.floor(x / RG) * 65536 + Math.floor(z / RG);
+      if (!remGrid.has(key)) remGrid.set(key, []);
+      remGrid.get(key).push(x, z, prof.y(d), wi);
+    }
+  });
+  // distance à la voisine en remblai sur ce côté (0 = aucune)
+  const voisine = (wi, x, z, nx, nz, y) => {
+    for (let o = 5.4; o <= 16; o += 0.6) {
+      const px = x + nx * o, pz = z + nz * o;
+      const l = remGrid.get(Math.floor(px / RG) * 65536 + Math.floor(pz / RG));
+      if (!l) continue;
+      for (let i = 0; i < l.length; i += 4) {
+        if (l[i + 3] === wi || Math.abs(l[i + 2] - y) > 1.2) continue;
+        const dx = l[i] - x, dz = l[i + 1] - z, lat = dx * nx + dz * nz;
+        if (lat > 4.8 && Math.abs(dx * nz - dz * nx) < 2.2 && Math.abs(lat - o) < 1.6) return lat;
+      }
+    }
+    return 0;
+  };
+  const comble = { quads: 0 };
+  for (let wi = 0; wi < ways.length; wi++) {
+    const w = ways[wi];
+    if (!profs[wi]) continue;
+    const { a, prof } = profs[wi];
     arcs.push({ a, prof, e: !!w.e, y: !!w.y, wi });
     const n = Math.ceil(a.L / 3);
+    const fillPrev = [0, 0]; // demi-écart comblé au tronçon précédent, par côté
     for (let k = 0; k < n; k++) {
       const d0 = (k / n) * a.L, d1 = ((k + 1) / n) * a.L;
       const [x0, z0] = a.at(d0), [x1, z1] = a.at(d1);
@@ -330,11 +369,49 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
         const oo = o + sg * 0.036;
         pushQuad(rail, [P(oo, y0 + hTop, d0, x0, z0), P(oo, y1 + hTop, d1, x1, z1), P(oo, y1 + hRail, d1, x1, z1), P(oo, y0 + hRail, d0, x0, z0)]);
       }
+      const fill = [0, 0];
+      if (over || eM > 0.5) {
+        // voies surélevées voisines : un seul ouvrage (remblai, viaduc, pont)
+        const under = !over && (onRoad(mx, mz) || onRoad(x0, z0) || onRoad(x1, z1));
+        for (const [si, sg] of [[0, -1], [1, 1]]) {
+          const dv = voisine(wi, mx, mz, nx * sg, nz * sg, (y0 + y1) / 2);
+          if (!dv) continue;
+          fill[si] = dv / 2 + 0.05;
+          const oa = sg * 2.6, ob = sg * fill[si];
+          const [pa, pb] = sg > 0 ? [oa, ob] : [ob, oa];
+          pushQuad(bal, [P(pa, y0 + 0.33, d0, x0, z0), P(pa, y1 + 0.33, d1, x1, z1), P(pb, y1 + 0.33, d1, x1, z1), P(pb, y0 + 0.33, d0, x0, z0)]);
+          balUv.push(0, v0, 0.06, v1, 0, v1, 0, v0, 0.06, v0, 0.06, v1);
+          for (let q = 0; q < 6; q++) balCol.push(0.82, 0.8, 0.76);
+          if (over) {
+            // pont à plusieurs voies : un seul tablier
+            pushQuad(deck, [P(pb, y0 - 1.1, d0, x0, z0), P(pb, y1 - 1.1, d1, x1, z1), P(pa, y1 - 1.1, d1, x1, z1), P(pa, y0 - 1.1, d0, x0, z0)]);
+          } else if (under) {
+            // viaduc à plusieurs voies : une seule sous-face de béton
+            pushQuad(via, [P(pb, y0 - 1.3, d0, x0, z0), P(pb, y1 - 1.3, d1, x1, z1), P(pa, y1 - 1.3, d1, x1, z1), P(pa, y0 - 1.3, d0, x0, z0)]);
+            pushUv([[0, 0], [0, 0], [0, 0], [0, 0]]);
+            for (let q = 0; q < 6; q++) viaCol.push(concreteC.r * 0.7, concreteC.g * 0.7, concreteC.b * 0.7);
+          }
+          comble.quads++;
+        }
+      }
       if (!over && eM > 0.5) {
         // VIADUC : la rue passe dessous (tablier de 1,3 m, sous-face à
         // RAIL_H − 1,3) ; ailleurs REMBLAI à murs de pierre jusqu'au sol
         const under = onRoad(mx, mz) || onRoad(x0, z0) || onRoad(x1, z1);
-        for (const sg of [-1, 1]) {
+        // murs de bout du comblement (l'écart s'ouvre ou se referme)
+        for (const [si, sg] of [[0, -1], [1, 1]]) {
+          const fa = fillPrev[si], fb = fill[si];
+          if ((fa > 0) === (fb > 0) || k === 0) continue;
+          const of = Math.max(fa, fb), o0 = sg * 2.6, o1 = sg * of;
+          const ax = x0 + nx * o0, az = z0 + nz * o0, bx = x0 + nx * o1, bz = z0 + nz * o1;
+          const g = under ? y0 - 1.3 : Math.min(th(ax, az), th(bx, bz)) - 0.6; // viaduc : la rue passe dessous
+          pushQuad(via, [[ax, y0 + 0.35, az], [bx, y0 + 0.35, bz], [bx, g, bz], [ax, g, az]]);
+          pushUv([[0, (y0 + 0.35) / 2.4], [of / 2.4, (y0 + 0.35) / 2.4], [of / 2.4, g / 2.4], [0, g / 2.4]]);
+          for (let q = 0; q < 6; q++) viaCol.push(stoneC.r, stoneC.g, stoneC.b);
+          if (!under) ctx.colliders.push({ minX: Math.min(ax, bx) - 0.25, maxX: Math.max(ax, bx) + 0.25, minZ: Math.min(az, bz) - 0.25, maxZ: Math.max(az, bz) + 0.25, minY: g - 0.4, maxY: y0 + 0.3, seg: [ax, az, bx, bz] });
+        }
+        for (const [si, sg] of [[0, -1], [1, 1]]) {
+          if (fill[si]) continue; // côté comblé : pas de mur dans l'écart
           const o = sg * 2.6;
           const g0 = under ? y0 - 1.3 : th(x0 + nx * o, z0 + nz * o) - 0.6;
           const g1 = under ? y1 - 1.3 : th(x1 + nx * o, z1 + nz * o) - 0.6;
@@ -368,9 +445,11 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
           }
         }
       }
+      fillPrev[0] = fill[0]; fillPrev[1] = fill[1];
       if (over) {
         // tablier béton du pont ferroviaire, flancs de 1,1 m
-        for (const sg of [-1, 1]) {
+        for (const [si, sg] of [[0, -1], [1, 1]]) {
+          if (fill[si]) continue; // côté comblé : tablier commun
           const o = sg * 2.6;
           pushQuad(deck, [P(o, y0 + 0.35, d0, x0, z0), P(o, y1 + 0.35, d1, x1, z1), P(o, y1 - 1.1, d1, x1, z1), P(o, y0 - 1.1, d0, x0, z0)]);
         }
@@ -492,6 +571,17 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     return false;
   };
   let quaisMetro = 0;
+  // quai sous une halle de gare (passages.js, `b.auvent`) : la verrière le
+  // couvre déjà, pas de marquise dessous (Perrache)
+  const halles = (data.buildings ?? []).filter((b) => b.auvent && !b.monument);
+  const sousHalle = (x, z) => halles.some((b) => {
+    const p = b.p;
+    let c = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
+    }
+    return c;
+  });
   for (const q of data.platforms ?? []) {
     if (q.l || q.p.length < 6) continue;
     {
@@ -522,7 +612,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
       const dx = p.x - cx, dz = -p.y - cz, u = dx * ux + dz * uz, w = -dx * uz + dz * ux;
       u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w);
     }
-    if (u1 - u0 > 40 && w1 - w0 > 2.5) {
+    if (u1 - u0 > 40 && w1 - w0 > 2.5 && !sousHalle(cx, cz)) {
       const r = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.2, bevelEnabled: false });
       r.rotateX(-Math.PI / 2);
       r.translate(0, y + 0.55 + 3.8, 0);
@@ -533,7 +623,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     }
   }
   if (roofs.length) {
-    const rm = new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshLambertMaterial({ color: 0x6d7680, side: THREE.DoubleSide }));
+    const rm = new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshLambertMaterial({ color: 0x6d7680, emissive: 0x1a1e22, side: THREE.DoubleSide })); // dessous : jamais tout noir
     rm.name = 'rail-marquises';
     rm.castShadow = true;
     rm.receiveShadow = true;
@@ -677,7 +767,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
   }
   ctx.railElevAt = elevAt;
   ctx.railTopAt = thP; // dessus de plateforme réel (réseau à pont ou non)
-  return { tranchees, marquises: roofs.length, quaisMetro, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
+  return { tranchees, comble: comble.quads, marquises: roofs.length, quaisMetro, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
 }
 
 // MARQUISES DE GARE CARTOGRAPHIÉES COMME DES BÂTIMENTS (13/12/2026) : à la
@@ -734,12 +824,15 @@ export function markRailCanopies(data) {
       if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
     }
     const L = u1 - u0, W = v1 - v0;
-    if (L < 80 || W > 32 || L / W < 5) continue;
+    // bande étroite entre deux voies (≤ 10 m, ≥ 45 m : marquise de quai de
+    // Perrache taguée immeuble de 20 m) — plus serrée sur la voie
+    const etroit = L >= 45 && W <= 10;
+    if ((L < 80 && !etroit) || W > 32 || L / W < 5) continue;
     let over = 0;
-    const K = 12;
+    const K = 12, marge = L < 80 ? 1.5 : 2;
     for (let j = 0; j <= K; j++) {
       const u = u0 + (L * j) / K;
-      if (distRail(cx + ux * u, cz + uz * u) < W / 2 + 2) over++;
+      if (distRail(cx + ux * u, cz + uz * u) < W / 2 + marge) over++;
     }
     if (over / (K + 1) >= 0.6) { b.monument = true; b.railCanopy = true; n++; }
   }

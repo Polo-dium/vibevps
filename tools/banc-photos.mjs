@@ -120,6 +120,14 @@ const LIEUX = {
   rampe: { x: 1060, z: 2333, yaw: -1.62, pitch: 0.02 },
   // échangeurs : rue-pont au-dessus d'autres rues (passagesSup.js)
   ech2: { x: -140, z: -2690, yaw: 0.64, pitch: -0.4, hauteur: 100 },
+  // Perrache : centre d'échanges, A7, gare
+  perrache1: { x: -300, z: 1150, yaw: 0.45, pitch: -0.4, hauteur: 60 },
+  perrache2: { x: -500, z: 700, yaw: -2.76, pitch: -0.4, hauteur: 50 },
+  perrache3: { x: -360, z: 1010, yaw: 0.6, pitch: 0.05 },
+  cep: { x: -600, z: 836, yaw: -2.0, pitch: -0.05, hauteur: 2 }, // l'autoroute entre sous le centre d'échanges
+  gare: { x: -478, z: 1072, yaw: -2.11, pitch: 0.3, hauteur: 6.6 }, // sous la halle de Perrache, à hauteur de quai
+  gare2: { x: -250, z: 985, yaw: 1.91, pitch: 0.1, hauteur: 2 }, // la halle vue du cours de Verdun
+  cepair: { x: -680, z: 700, yaw: -2.4, pitch: -0.45, hauteur: 70 },
   ech3: { x: -1150, z: 2600, yaw: -2.5, pitch: -0.35, hauteur: 30 },
   ech1: { x: -1000, z: 2750, yaw: 0.64, pitch: -0.4, hauteur: 40 },
   ech4: { x: 190, z: -2770, yaw: 0.64, pitch: -0.4, hauteur: 100 },

@@ -83,7 +83,35 @@ export function markPassages(data) {
       }
     }
   };
-  for (const r of data.rails ?? []) if (!r.t) parcourir(r.p, (o, ds) => { o.rail += ds; });
+  // rails : une gare est souvent faite de volumes qui se recouvrent
+  // (bâtiment voyageurs + halle, Perrache) — chacun compte les voies qui le
+  // traversent, sinon le second restait un immeuble plein sur les voies
+  const tous = (x, z) => {
+    const l = [];
+    for (const i of grid.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
+      const o = info[i];
+      if (!o || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      const b = B[i];
+      if (ringIn(b.p, x, z) && !(b.holes ?? []).some((h) => ringIn(h, x, z))) l.push(i);
+    }
+    return l;
+  };
+  for (const r of data.rails ?? []) {
+    if (r.t) continue;
+    const p = r.p;
+    let prev = [];
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const ax = p[k], az = p[k + 1], bx = p[k + 2], bz = p[k + 3];
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 2));
+      for (let s = 0; s < n; s++) {
+        const t = (s + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, l = tous(x, z);
+        for (const i of l) info[i].rail += L / n;
+        for (const i of l) if (!prev.includes(i)) (info[i].portes ??= []).push(x, z);
+        for (const i of prev) if (!l.includes(i)) (info[i].portes ??= []).push(x, z);
+        prev = l;
+      }
+    }
+  }
   for (const r of data.roads ?? []) {
     if (r.t || r.b) continue;
     if (r.w >= 5.5) parcourir(r.p, (o, _ds, run) => { o.car = Math.max(o.car, run); });

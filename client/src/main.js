@@ -102,6 +102,7 @@ import { rescaleOsm } from '../../shared/osmScale.js';
 import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 import { initFov, updateViewmodelFov } from './player/fov.js';
 import { markSousSol } from './world/charite.js';
+import { markCouverts } from './world/couverts.js';
 
 async function boot() {
   startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
@@ -150,9 +151,13 @@ async function boot() {
       if (data?.buildings) rescaleOsm(data, MAP_SCALE, MAP_HSCALE);
       // Tunnels routiers (Croix-Rousse, Fourvière, trémies) : jamais en
       // surface — ni chaussée, ni circulation, ni voitures garées (11/12/2026)
-      if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
       // volumes ENTERRÉS (parking sous Antonin-Poncet) : jamais en surface
       if (data?.buildings) markSousSol(data);
+      // … sauf les voies COUVERTES par un bâtiment, au niveau du sol :
+      // autoroute sous le centre d'échanges de Perrache, voies sous la halle
+      // de la gare (couverts.js) — elles perdent `t`
+      if (data?.buildings) console.info('🚧 Voies couvertes', JSON.stringify(markCouverts(data)));
+      if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
       return data;
     })
@@ -616,6 +621,7 @@ async function boot() {
     };
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     await buildRealCity(ctx, osmData);
+    if (new URLSearchParams(location.search).has('debug')) window.__osm = osmData; // bancs : drapeaux posés sur les données
     ctx.buildPause = null;
     // camera.far reste large : le dôme de ciel, les Alpes et les collines
     // sont des décors lointains qu'il ne faut jamais tronquer. Ce qui borne

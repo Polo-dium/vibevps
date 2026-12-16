@@ -70,6 +70,7 @@ import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
 import { planPassagesSup, buildPassagesSup } from './passagesSup.js';
 import { markPassages } from './passages.js';
+import { addVerriere, buildVerrieres } from './halles.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
@@ -1420,6 +1421,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) console.info('🚇 Passages', JSON.stringify(ctx.passages = markPassages(data))); // halles de gare, rues couvertes, porches (passages.js)
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
+  buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
   await pause('Balcons, corniches et jardinières…', 83);
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
@@ -4839,7 +4841,8 @@ function poteauxEtSousFace(ctx, tile, b, rings, y0, yBas, wallColor) {
     const contour = V(pts), trous = rings.slice(1).map(V);
     const all = [...contour, ...trous.flat()];
     const tris = THREE.ShapeUtils.triangulateShape(contour, trous);
-    const c = b.auvent ? new THREE.Color(0x7d858b) : wallColor.clone().multiplyScalar(0.45); // halle : charpente claire
+    if (b.auvent) { addVerriere(ctx, pts, tris, all, yBas); return; } // halle : verrière (halles.js)
+    const c = wallColor.clone().multiplyScalar(0.45);
     for (const [a, bb, cc] of tris) {
       let A = all[a], B2 = all[bb], Cc = all[cc];
       // normale vers le bas : (B − A) × (C − A) en y < 0
