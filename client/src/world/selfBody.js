@@ -27,7 +27,7 @@ export function createSelfBody(ctx, { controls, getName }) {
     if (!body) return;
     const g = body.group;
     const show = !controls.vehicle && !controls.flying && !state.killcam &&
-      !state.photoMode && !state.driving && !ctx.inPocketHidden;
+      !state.photoMode && !state.driving && !ctx.inPocketHidden && !ctx.hideSelfBody;
     if (g.visible !== show) g.visible = show;
     if (!show) return;
     const p = controls.position, yaw = controls.yaw;

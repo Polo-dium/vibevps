@@ -4,6 +4,7 @@ import { sculpt, paint } from '../render/sculpt.js';
 import { Kit, insideRing, orient, frameOf } from './monuments.js';
 import { lyonXZ } from './squares.js';
 import { makeRand } from './layout.js';
+import { buildLacLoisirs } from './lacLoisirs.js';
 
 // Points intérieurs relevés sur les polygones et allées © OpenStreetMap
 // https://www.openstreetmap.org/#map=18/45.77308/4.85482 (grandes et petites serres)
@@ -559,7 +560,8 @@ function cygnes(ctx, autour, niveau) {
   // eau DORMANTE seulement (lac), pas le Rhône voisin
   const eau = (x, z) => {
     const c = Math.floor((x + M.bound) / M.res), r = Math.floor((z + M.bound) / M.res);
-    return c >= 0 && r >= 0 && c < M.n && r < M.n && M.still[r * M.n + c] === 1;
+    // (l'île du Souvenir est de l'eau dans le masque : son sol est plus haut)
+    return c >= 0 && r >= 0 && c < M.n && r < M.n && M.still[r * M.n + c] === 1 && ctx.terrainHeight(x, z) < niveau - 0.3;
   };
   const rand = makeRand(1789);
   // boucles : cercles de 14 à 34 m entièrement sur l'eau, à 7 m des rives
@@ -850,8 +852,12 @@ export function batirParc(ctx, data, presents, niveau) {
     groups.push(souvenir(kit(ile, 0, 'ile-souvenir', 'Île du Souvenir', '🕊️', 0.15), niveau, data.ileSouvenir));
     flotte(ctx, scale, niveau);
     // décor d'agrément : une erreur ici ne doit jamais bloquer le chargement
-    for (const f of [() => cygnes(ctx, lyonXZ(...ile, scale), niveau), () => pirogue(ctx, lyonXZ(...ile, scale))]) {
-      try { f(); } catch (e) { console.warn('Tête d’Or :', e); }
+    for (const f of [
+      () => cygnes(ctx, lyonXZ(...ile, scale), niveau),
+      () => pirogue(ctx, lyonXZ(...ile, scale)),
+      () => buildLacLoisirs(ctx, { autour: lyonXZ(...ile, scale), niveau, pirogue: ctx.pirogue }),
+    ]) {
+      try { f(); } catch (e) { console.warn('Tête d’Or :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     }
   }
   for (const g of groups) {

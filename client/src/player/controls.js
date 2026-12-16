@@ -997,6 +997,18 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       return keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') ||
         keys.has('ArrowUp') || keys.has('ArrowDown') || Math.hypot(touchMove.fwd, touchMove.strafe) > 0.3;
     },
+    // axes de déplacement voulus (clavier, joystick, manette) — pédalo du
+    // parc de la Tête d'Or, pendant un trajet (rideFollow)
+    moveAxes() {
+      let fwd = 0, strafe = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
+      fwd += touchMove.fwd;
+      strafe += touchMove.strafe;
+      return { fwd: Math.max(-1, Math.min(1, fwd)), strafe: Math.max(-1, Math.min(1, strafe)) };
+    },
     speed() { return Math.hypot(vel.x, vel.z); },
     get onGround() { return onGround; },
     get crouched() { return crouched && !vehicle && !flying; },

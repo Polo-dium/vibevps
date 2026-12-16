@@ -474,7 +474,7 @@ export function createUi() {
         `<div class="ammo-ticks"><i style="width:${pct}%"></i></div>${nom}`;
   }
 
-  function toast(message) {
+  function toast(message, ms = 4200) {
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = message;
@@ -483,7 +483,7 @@ export function createUi() {
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.4s';
       setTimeout(() => el.remove(), 450);
-    }, 4200);
+    }, ms);
   }
 
   // --- Page d'accueil : compte, code secret, invitation ---

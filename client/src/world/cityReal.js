@@ -230,11 +230,24 @@ function bakeShoreMap(ctx) {
   // canal G = 255 sur l'eau dormante (lacs, bassins : stillWaterInfo) —
   // render/water.js : ni traîne d'écume en aval des rives ni courant
   stillWaterInfo(ctx.waterMask);
-  const stillC = ctx.waterMask.still;
+  // Le marquage DÉBORDE de 3 mailles sur la terre : le polygone d'eau OSM
+  // dépasse un peu le masque, et sur cette marge le lac recevait les rides
+  // étirées et l'écume des fleuves (un liseré blanc vertical le long des
+  // berges, vu du pédalo). Les fleuves sont loin des lacs : sans risque.
+  const stillC = ctx.waterMask.still, eauG = ctx.waterMask.grid;
+  const stillG = Uint8Array.from(stillC);
+  for (let pass = 0; pass < 3; pass++) {
+    const prev = Uint8Array.from(stillG);
+    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const k = j * n + i;
+      if (prev[k] || (eauG?.[k] === 1 && !stillC[k])) continue; // jamais sur une eau courante
+      if (prev[k - 1] || prev[k + 1] || prev[k - n] || prev[k + n]) stillG[k] = 1;
+    }
+  }
   const px = new Uint8Array(n * n * 2);
   for (let k = 0; k < n * n; k++) {
     px[2 * k] = Math.min(255, Math.round((d[k] * res / 16) * 255));
-    px[2 * k + 1] = stillC[k] ? 255 : 0;
+    px[2 * k + 1] = stillG[k] ? 255 : 0;
   }
   ctx.eauDormante = ctx.waterMask.stillStats;
   const tex = new THREE.DataTexture(px, n, n, THREE.RGFormat, THREE.UnsignedByteType);

@@ -93,6 +93,12 @@ const LIEUX = {
   cygnes: { x: 1636, z: -2506, hauteur: 0.6, yaw: 2.24, pitch: -0.15 }, // depuis une barque (cygnes : teteDor.js)
   pirogue: { from: 'pirogue', dx: 3.6, dz: 4.4, hauteur: 0.1, to: 'pirogue', pitch: -0.2 }, // la pirogue monoxyle sous son abri, depuis l'allée
   pirogue2: { from: 'pirogue', dx: -4, dz: -3, hauteur: 3.2, to: 'pirogue', pitch: -0.55 },
+  // pédalos à tête de canard et barques du lac (lacLoisirs.js), 16/12/2026
+  embarcadere: { x: 1426, z: -2524, yaw: -1.19, pitch: -0.1 },
+  ponton: { x: 1434.4, z: -2531.45, yaw: 3.14, pitch: -0.25, js: "for (const u of g.ctx.updatables) { try { u(0.3); } catch {} } g.ctx.interactables.find((i) => /canard/i.test(i.label))?.action();" },
+  embhaut: { x: 1400, z: -2510, hauteur: 25, yaw: -1.02, pitch: -0.5 },
+  pedale: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 0.9; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h + 0.25, -0.6);" },
+  pedale2: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 2.5; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h - 0.2, -0.75);" },
   pavillons: { x: 1880, z: -2640, hauteur: 70, yaw: 2.1, pitch: -0.45 }, // pavillons du parc vus d'en haut
   ilenord: { x: 1865, z: -2700, hauteur: 1.7, yaw: 1.57, pitch: 0.0 }, // la grande île de la baie nord
   partdieu: { from: 'crayon', dx: -110, dz: 85, to: 'crayon', pitch: 0.23 },

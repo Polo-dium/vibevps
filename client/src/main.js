@@ -490,7 +490,7 @@ async function boot() {
     worldBound: null,
     waterBands: null,
     env, // cycle jour/nuit lisible par le décor (halos de lampadaires…)
-    notify: (msg) => ui.toast(msg), // événements du monde (silure, statue…)
+    notify: (msg, ms) => ui.toast(msg, ms), // événements du monde (silure, statue…)
     onRoi: null, // branché plus bas, une fois les PNJ créés
     abortRides: [], // les manèges (Grande Roue, ficelle…) s'y inscrivent
     playerPos: () => controls.position, // lu par le trafic (voitures)
@@ -1917,7 +1917,10 @@ async function boot() {
   ctx.rideTick = (x, y, z) => controls.teleport(x, y, z);
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
+  ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)
   ctx.moveIntent = () => controls.moveIntent();
+  ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
+  ctx.rangerArme = () => { if (state.weaponEquipped) weapon.toggle(false); }; // pédalo, manèges calmes
 
   // Easter egg de la statue : voix royale, clameur… puis VENGEANCE. Les
   // gones alentour se muent en Garde Royale et chassent le régicide.
@@ -2761,7 +2764,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible(!controls.vehicle || rcSolView);
+    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)
