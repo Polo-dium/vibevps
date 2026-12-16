@@ -71,6 +71,7 @@ import { buildRail, markRailCanopies } from './rail.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
+import { buildRotondes } from './rotondes.js';
 import { buildFenetres } from './fenetres.js';
 import { buildEnseignes } from './enseignes.js';
 import { buildVitrinesNuit } from './portes.js';
@@ -1404,6 +1405,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   else ctx.balcons = ctx.corniches = null;
   if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
   ctx.murDecor = null;
+  // immeubles 1900 d'angle : corniches, dôme et balcons des rotondes (rotondes.js)
+  if (full) { try { console.info('🏛️ Rotondes', JSON.stringify(buildRotondes(ctx))); } catch (e) { console.warn('rotondes :', e); } }
   await pause('Les rues et les trottoirs…', 85);
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
@@ -2633,6 +2636,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
   const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
+  rotPris.clear();
   const facadeTex = makeFacadeTexture();
   facadeTex.wrapS = facadeTex.wrapT = THREE.RepeatWrapping;
   // Fenêtres émissives : allumées la nuit via emissiveIntensity animé
@@ -2899,6 +2903,45 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       balSide = a2 > 0 ? 1 : -1;
       [balF, balF2] = balconSeeds(wallColor);
     }
+    // IMMEUBLE 1900 D'ANGLE (16/12/2026, photo de Polo à Villeurbanne) :
+    // rotonde à l'angle de rue, qui dépasse le toit en tambour coiffé d'un
+    // dôme (world/rotondes.js), balcons de fer forgé qui en font le tour,
+    // toit mansardé de zinc. Le fût de la rotonde est un mur de PLUS dans la
+    // tuile (même façade : fenêtres, lumières, enduit). Choix par hachage :
+    // aucun rand() consommé.
+    const rotonde = balSide && !vieuxLyon && !nearBelle ? angleRotonde(pts, balSide, h, onRoadAt, ctx) : null;
+    if (rotonde) {
+      const { x: rx, z: rz, R } = rotonde;
+      const wB = Math.max(yLow, Math.min(yBase, ctx.terrainHeight?.(rx, rz) ?? yBase));
+      const yT = y1 + ROT_TAMBOUR; // le tambour dépasse la corniche d'un étage
+      const N = 18, circ = 2 * Math.PI * R;
+      const cells = Math.max(3, Math.round(circ / FLOOR_M));
+      const vTop = Math.max(1, Math.round((yT - wB) / FLOOR_M));
+      const vBot = -(wB - y0) / ((yT - wB) / vTop);
+      const u0 = 12288 + (hash2(bi * 41 + 9) % 64); // façade classique, grille continue sur le tour
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2, b2 = ((k + 1) / N) * Math.PI * 2;
+        const xa = rx + Math.cos(a) * R, za = rz + Math.sin(a) * R;
+        const xb = rx + Math.cos(b2) * R, zb = rz + Math.sin(b2) * R;
+        // faces vers l'extérieur : sens du contour selon balSide
+        const [p1x, p1z, p2x, p2z] = balSide > 0 ? [xa, za, xb, zb] : [xb, zb, xa, za];
+        const ua = u0 + (cells * k) / N, ub = u0 + (cells * (k + 1)) / N;
+        const [q1, q2] = balSide > 0 ? [ua, ub] : [ub, ua];
+        tile.wp.push(p1x, y0, p1z, p2x, y0, p2z, p2x, yT, p2z, p1x, y0, p1z, p2x, yT, p2z, p1x, yT, p1z);
+        tile.wuv.push(q1, vBot, q2, vBot, q2, vTop, q1, vBot, q2, vTop, q1, vTop);
+        for (let j = 0; j < 6; j++) tile.wc.push(wallColor.r, wallColor.g, wallColor.b);
+        (ctx.wallFlat ??= []).push(p1x, p1z, p2x, p2z, y0, yT);
+        // le fût dépasse des deux façades : un obstacle, au vrai tracé
+        if (k % 2 === 0) {
+          const xd = rx + Math.cos(((k + 2) / N) * Math.PI * 2) * R, zd = rz + Math.sin(((k + 2) / N) * Math.PI * 2) * R;
+          ctx.colliders.push({
+            minX: Math.min(xa, xd) - 0.25, maxX: Math.max(xa, xd) + 0.25, minY: y0, maxY: yT,
+            minZ: Math.min(za, zd) - 0.25, maxZ: Math.max(za, zd) + 0.25, seg: [xa, za, xd, zd],
+          });
+        }
+      }
+      (ctx.rotondes ??= []).push({ x: rx, z: rz, R, bx: rotonde.bx, bz: rotonde.bz, yBase: wB, y1, yT, floors: Math.round((y1 - wB) / FLOOR_M), tint: wallColor.getHex() });
+    }
     // Murs (contour + cours)
     for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
       const ring = rings[ri];
@@ -3065,7 +3108,8 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
-    const roofKind = b.parc ? (footA < 30 * K2 ? 'plat' : footA < 2600 ? 'tuile' : 'zinc')
+    const roofKind = rotonde ? 'zinc' // mansarde de zinc à lucarnes, comme en 1900
+      : b.parc ? (footA < 30 * K2 ? 'plat' : footA < 2600 ? 'tuile' : 'zinc')
       : (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
     // Toit-terrasse : gravier ou membrane GRIS (il reprenait la teinte des
@@ -4710,6 +4754,46 @@ export function makeFacadeEmissive() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / EMI_GRID, 1 / EMI_GRID); // 1 cellule = 1 fenêtre de façade
   return tex;
+}
+
+// ROTONDES D'ANGLE (world/rotondes.js) : hauteur du tambour au-dessus de la
+// corniche, et choix de l'angle de rue d'un immeuble (null : aucun).
+export const ROT_TAMBOUR = 3.4;
+const rotPris = new Map(); // grille de 40 m : jamais deux rotondes voisines
+function angleRotonde(pts, side, h, onRoadAt, ctx) {
+  if (h < 13 || h > 33 || pts.length < 4 || pts.length > 40) return null;
+  let best = null;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [px, pz] = pts[i], [ax, az] = pts[(i + n - 1) % n], [bx, bz] = pts[(i + 1) % n];
+    const l0 = Math.hypot(px - ax, pz - az), l1 = Math.hypot(bx - px, bz - pz);
+    if (l0 < 7 || l1 < 7) continue;
+    const d0x = (px - ax) / l0, d0z = (pz - az) / l0, d1x = (bx - px) / l1, d1z = (bz - pz) / l1;
+    if (Math.abs(d0x * d1x + d0z * d1z) > 0.5) continue; // angle de 60 à 120°
+    const n0x = side * d0z, n0z = -side * d0x, n1x = side * d1z, n1z = -side * d1x;
+    if (d1x * n0x + d1z * n0z > -0.2) continue; // angle saillant seulement
+    let bxs = n0x + n1x, bzs = n0z + n1z;
+    const bl = Math.hypot(bxs, bzs) || 1; bxs /= bl; bzs /= bl;
+    // l'angle donne sur un carrefour, et chaque façade sur une rue
+    const rue = (x, z, nx, nz) => onRoadAt(x + nx * 4, z + nz * 4) || onRoadAt(x + nx * 7, z + nz * 7) || onRoadAt(x + nx * 10, z + nz * 10);
+    if (!rue(px, pz, bxs, bzs)) continue;
+    if (!rue(px - d0x * 4, pz - d0z * 4, n0x, n0z) || !rue(px + d1x * 4, pz + d1z * 4, n1x, n1z)) continue;
+    const score = Math.min(l0, l1);
+    if (!best || score > best.score) best = { px, pz, bxs, bzs, score };
+  }
+  if (!best) return null;
+  const hh = hash2(Math.round(best.px * 3) * 7919 + Math.round(best.pz * 3) * 104729);
+  if (hh % 100 >= 42) return null; // ~4 angles de rue sur 10
+  const key = Math.floor(best.px / 40) * 100003 + Math.floor(best.pz / 40);
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const o = rotPris.get(key + dx * 100003 + dz);
+    if (o && Math.hypot(o[0] - best.px, o[1] - best.pz) < 45) return null;
+  }
+  rotPris.set(key, [best.px, best.pz]);
+  const R = Math.min(3.1, Math.max(2.2, best.score * 0.2));
+  // centre en retrait sur la bissectrice : le fût couvre l'arête et ne
+  // déborde des façades que d'une quarantaine de centimètres
+  return { x: best.px - best.bxs * R * 0.9, z: best.pz - best.bzs * R * 0.9, R, bx: best.bxs, bz: best.bzs };
 }
 
 function hash2(n) {

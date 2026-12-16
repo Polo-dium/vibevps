@@ -100,6 +100,11 @@ const LIEUX = {
   equip: { x: 1431, z: -2533.5, yaw: -1.45, pitch: 0.12, js: "const n = g.net, ny = g.ctx.lacLoisirs.niveau; const J = [['p1', 'Pédaleur', [1442, ny, -2528.5], 4, 1.2], ['p2', 'Volant', [1441, ny + 3.2, -2536], 1, 0], ['p3', 'Parachutiste', [1452, ny + 7, -2526], 2, 0]]; for (const [id, name, p] of J) n.inject({ t: 'pjoin', id, name, p, ry: 0, bot: 1 }); for (let k = 0; k < 3; k++) n.inject({ t: 'states', s: J.map(([id, , p, eq, vry]) => [id, ...p, vry, 0, 0, vry, 0, 0, 0, 0, 0, 0, 0, 0, eq, 0, 0]) });" },
   equip3: { x: 1437.5, z: -2532.5, yaw: -1.9, pitch: -0.12, js: "const n = g.net, ny = g.ctx.lacLoisirs.niveau; const J = [['p1', 'Pédaleur', [1442, ny, -2528.5], 4, 1.2], ['p2', 'Volant', [1441, ny + 3.2, -2536], 1, 0], ['p3', 'Parachutiste', [1452, ny + 7, -2526], 2, 0]]; for (const [id, name, p] of J) n.inject({ t: 'pjoin', id, name, p, ry: 0, bot: 1 }); for (let k = 0; k < 3; k++) n.inject({ t: 'states', s: J.map(([id, , p, eq, vry]) => [id, ...p, vry, 0, 0, vry, 0, 0, 0, 0, 0, 0, 0, 0, eq, 0, 0]) });" },
   equip2: { x: -24, z: 14, yaw: -0.61, pitch: -0.08, js: "const n = g.net; const y = g.ctx.terrainHeight(-20, 6); const J = [['c1', 'Conductrice', [-20, y, 6], 1, 1.2, 4, 0xc0392b], ['c2', 'Cycliste', [-14, y, 2], 3, 0.6, 0, 0]]; for (const [id, name, p] of J) n.inject({ t: 'pjoin', id, name, p, ry: 0, bot: 1 }); for (let k = 0; k < 3; k++) n.inject({ t: 'states', s: J.map(([id, , p, veh, vry, vt, vc]) => [id, ...p, vry, 0, veh, vry, 0, 0, 0, 0, 0, 0, 0, 0, 0, vt, vc]) });" },
+  // immeubles 1900 d'angle : rotonde, dôme, balcons de fer forgé (rotondes.js)
+  rot1: { x: 25.7, z: 122.3, yaw: 2.05, pitch: 0.42 },
+  rot2: { x: -6.4, z: -143.8, yaw: 0.29, pitch: 0.42 },
+  rot3: { x: -76.7, z: 181.2, yaw: -2.83, pitch: 0.42 },
+  rot4: { x: 8.8, z: -196.6, yaw: -1.08, pitch: 0.4 },
   embhaut: { x: 1400, z: -2510, hauteur: 25, yaw: -1.02, pitch: -0.5 },
   pedale: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 0.9; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h + 0.25, -0.6);" },
   pedale2: { x: 1434.4, z: -2531.45, yaw: -1.44, pitch: 0, js: "const L = g.ctx.lacLoisirs; L.monter(); L.ride.crank = 2.5; for (const u of g.ctx.updatables) { try { u(0.016); } catch {} } g.ctx.setLook(L.ride.h - 0.2, -0.75);" },
