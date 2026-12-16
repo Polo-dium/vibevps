@@ -930,7 +930,14 @@ async function boot() {
   // --- Joueur, arme, distants, tags ---
   const controls = createControls(
     camera, renderer.domElement, ctx.colliders,
-    (x, z) => ctx.terrainHeight?.(x, z) ?? 0
+    // y = pieds du joueur : sous un pont au-dessus des voies on garde le sol
+    // (passagesSup.js lit ctx.solY)
+    (x, z, y) => {
+      ctx.solY = y;
+      const h = ctx.terrainHeight?.(x, z) ?? 0;
+      ctx.solY = undefined;
+      return h;
+    }
   );
   if (ctx.waterGuard) controls.setWaterGuard(ctx.waterGuard); // parapet des quais (ville OSM)
   // Chute libre après un saut d'avion : la voile est un visuel local (les

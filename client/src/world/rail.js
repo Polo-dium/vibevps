@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
 import { arc, chainTracks, railProfile, wireMaterial } from './tram.js';
+import { trenchWeights, buildTranchees, DEPTH } from './tranchees.js';
 
 // CHEMIN DE FER (11/12/2026, « poursuivre l'amélioration de la carte ») :
 // les VRAIES voies ferrées d'OSM (data.rails : Perrache, Part-Dieu, la ligne
@@ -130,10 +131,18 @@ function trainGeometries() {
   return { cab: make(true), mid: make(false) };
 }
 
-export function buildRail(ctx, data, { onRoad = () => false } = {}) {
+export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } = {}) {
   const ways = (data.rails ?? []).filter((w) => !w.t && w.p?.length >= 4);
   if (!ways.length) return null;
-  const th = (x, z) => ctx.terrainHeight?.(x, z) ?? 0;
+  // sol NATUREL sous les ponts routiers au-dessus des voies (passagesSup.js :
+  // ctx.solY très bas = « je suis dessous »)
+  const th = (x, z) => {
+    const s = ctx.solY;
+    ctx.solY = -1e9;
+    const h = ctx.terrainHeight?.(x, z) ?? 0;
+    ctx.solY = s;
+    return h;
+  };
   const scene = ctx.scene;
   const wet = (x, z) => !!ctx.waterMask?.isWater(x, z) && !ctx.onBridge?.(x, z);
 
@@ -146,18 +155,14 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   // redescend en rampe de ~2 % sur RAMP m. Champ de distance aux ponts
   // calculé une fois (transformée de distance en chanfrein, mailles de 10 m).
   const RAIL_H = 6.5, FLAT = 230, RAMP = 320;
-  const elevAt = (() => {
-    const pts = [];
-    for (const w of ways) {
-      if (!w.b) continue;
-      for (let i = 0; i + 3 < w.p.length; i += 2) {
-        const x1 = w.p[i], z1 = w.p[i + 1], x2 = w.p[i + 2], z2 = w.p[i + 3];
-        const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 8));
-        for (let k = 0; k <= n; k++) pts.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
-      }
-    }
-    if (!pts.length) return () => 0;
-    const CELL = 10, R = FLAT + RAMP;
+  // POINTS BAS (16/12/2026, audit des voies) : là où OSM fait passer une
+  // RUE sur un pont au-dessus des voies (passagesSup.js), la voie reste au
+  // sol (on la remontait à 6,5 m si un pont ferroviaire était à moins de
+  // 550 m : elle crevait le tablier routier). Rampe de LOW_RAMP m autour.
+  const LOW_FLAT = 40, LOW_RAMP = 300;
+  const fieldOf = (pts, R) => {
+    if (!pts.length) return null;
+    const CELL = 10;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     x0 -= R + CELL; z0 -= R + CELL; x1 += R + CELL; z1 += R + CELL;
@@ -187,16 +192,33 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       }
       d[k] = v;
     }
-    const f = (dd) => (dd <= FLAT ? 1 : dd >= R ? 0 : 1 - ((dd - FLAT) / RAMP) ** 2 * (3 - 2 * (dd - FLAT) / RAMP));
+    // distance interpolée (∞ hors de la grille)
     return (x, z) => {
       const fx = (x - x0) / CELL, fz = (z - z0) / CELL;
-      if (fx < 0 || fz < 0 || fx >= W - 1 || fz >= Hh - 1) return 0;
+      if (fx < 0 || fz < 0 || fx >= W - 1 || fz >= Hh - 1) return Infinity;
       const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * W + i;
-      const dd = (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + W] * (1 - u) + d[k + W + 1] * u) * v;
-      return RAIL_H * f(dd);
+      return (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + W] * (1 - u) + d[k + W + 1] * u) * v;
     };
+  };
+  const elevAt = (() => {
+    const pts = [];
+    for (const w of ways) {
+      if (!w.b) continue;
+      for (let i = 0; i + 3 < w.p.length; i += 2) {
+        const x1 = w.p[i], z1 = w.p[i + 1], x2 = w.p[i + 2], z2 = w.p[i + 3];
+        const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 8));
+        for (let k = 0; k <= n; k++) pts.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
+      }
+    }
+    const dB = fieldOf(pts, FLAT + RAMP);
+    if (!dB) return () => 0;
+    const dL = fieldOf(ctx.railPointsBas ?? [], LOW_FLAT + LOW_RAMP);
+    const R = FLAT + RAMP;
+    const sm = (t) => t * t * (3 - 2 * t);
+    const f = (dd) => (dd <= FLAT ? 1 : dd >= R ? 0 : 1 - sm((dd - FLAT) / RAMP));
+    const g = (dd) => (dd <= LOW_FLAT ? 0 : dd >= LOW_FLAT + LOW_RAMP ? 1 : sm((dd - LOW_FLAT) / LOW_RAMP));
+    return (x, z) => RAIL_H * f(dB(x, z)) * (dL ? g(dL(x, z)) : 1);
   })();
-  const thR = (x, z) => th(x, z) + elevAt(x, z); // hauteur du dessus de plateforme
   // Seuls les réseaux qui franchissent quelque chose montent (16/12/2026) :
   // le champ ci-dessus est spatial, et le petit train du parc de la Tête
   // d'Or, voisin d'une grande ligne sur pont, filait à 6,5 m sur un remblai
@@ -226,7 +248,16 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     ways.forEach((w, wi) => { if (w.b) ponts.add(find(wi)); });
     return ways.map((_, wi) => ponts.has(find(wi)));
   })();
-  const elevW = (wi, x, z) => (upWay[wi] ? elevAt(x, z) : 0);
+  // TRANCHÉES (tranchees.js) : sous les rues-ponts restées au niveau du
+  // quartier, la voie descend de DEPTH m ; poids le long du réseau ferré
+  const TR = trenchWeights(ctx, ways);
+  const trW = (x, z, ux, uz) => (TR ? TR.wAt(x, z, ux, uz) : 0);
+  // élévation finale (négative en tranchée), sens de la voie si connu
+  const elevOf = (up, x, z, ux, uz) => {
+    const w = trW(x, z, ux, uz);
+    return (1 - w) * (up ? elevAt(x, z) : 0) - w * DEPTH;
+  };
+  const elevW = (wi, x, z) => elevOf(upWay[wi], x, z);
   // même règle par position (trains, quais) : près d'une voie d'un réseau à pont
   const upGrid = new Set();
   ways.forEach((w, wi) => {
@@ -242,7 +273,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       for (let gz = Math.floor(z / 12) - 1; gz <= Math.floor(z / 12) + 1; gz++) if (upGrid.has(gx * 65536 + gz)) return true;
     return false;
   };
-  const thP = (x, z) => th(x, z) + (upNear(x, z) ? elevAt(x, z) : 0);
+  const thP = (x, z, ux, uz) => th(x, z) + elevOf(upNear(x, z), x, z, ux, uz);
 
   // ------------------------------------------------ ballast, rails, tablier
   const bal = [], balUv = [], balCol = [], rail = [], deck = [], via = [], viaCol = [], viaUv = [];
@@ -251,7 +282,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
   const stoneC = new THREE.Color(0xffffff), concreteC = new THREE.Color(0xa49d92);
   const GA = 1.435 / 2 + 0.035;
   const C = 8, tgrid = new Map();
-  const white = [1, 1, 1], level = [1.25, 1.22, 1.15]; // passage à niveau : traverses noyées, béton clair
+  const white = [1, 1, 1], level = [1.25, 1.22, 1.15], shadeT = [0.6, 0.58, 0.56]; // passage à niveau : traverses noyées, béton clair
   // sens trigo vu du dessus (faces tournées vers le ciel)
   const pushQuad = (arr, p) => arr.push(...p[0], ...p[2], ...p[1], ...p[0], ...p[3], ...p[2]);
   const arcs = [];
@@ -261,7 +292,8 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
     for (let i = 0; i + 1 < w.p.length; i += 2) pts.push([w.p[i], w.p[i + 1]]);
     const a = arc(pts);
     if (a.L < 1) continue;
-    const prof = railProfile(a, upWay[wi] ? thR : th, wet);
+    const up = upWay[wi];
+    const prof = railProfile(a, (x, z, ux, uz) => th(x, z) + elevOf(up, x, z, ux, uz), wet);
     arcs.push({ a, prof, e: !!w.e, y: !!w.y, wi });
     const n = Math.ceil(a.L / 3);
     for (let k = 0; k < n; k++) {
@@ -276,7 +308,7 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       tgrid.get(key).push([mx, mz, wi]);
       const over = prof.over((d0 + d1) / 2);
       const eM = elevW(wi, mx, mz);
-      const lvl = !over && eM < 0.5 && onRoad(mx, mz);
+      const lvl = !over && Math.abs(eM) < 0.5 && onRoad(mx, mz) && !ctx.pontAuDessus?.(mx, mz);
       const hTop = lvl ? 0.1 : 0.3, hRail = hTop + 0.16;
       const P = (o, y, d, x, z) => [x + nx * o, y, z + nz * o];
       // plateforme : crête 3,4 m, talus jusqu'à 2,5 m de l'axe
@@ -287,7 +319,8 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       for (const [o0, o1, h0, h1, u0, u1] of strips) {
         pushQuad(bal, [P(o0, y0 + h0, d0, x0, z0), P(o0, y1 + h0, d1, x1, z1), P(o1, y1 + h1, d1, x1, z1), P(o1, y0 + h1, d0, x0, z0)]);
         balUv.push(u0, v0, u1, v1, u0, v1, u0, v0, u1, v0, u1, v1);
-        const c = lvl ? level : white;
+        // au fond d'une tranchée : moins de ciel, ballast dans l'ombre des murs
+        const c = lvl ? level : eM < -2 ? shadeT : white;
         for (let q = 0; q < 6; q++) balCol.push(...c);
       }
       for (const sg of [-1, 1]) {
@@ -407,7 +440,9 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       if (nearOther(px, pz, wi)) continue; // faisceau serré : pas de mât entre les voies
       const ev = elevW(wi, px, pz);
       if (ev < 0.5 && onRoad(px, pz)) continue;
-      masts.push([px, ev > 0.5 ? prof.y(d) + 0.3 : th(px, pz), pz, Math.atan2(-side * nx, -side * nz)]);
+      if (ev < -0.5 && onWalk(px, pz)) continue; // tranchée : pas à travers le tablier d'une rue
+      if (ctx.passageSupAt?.(px, pz, 1.5)) continue; // pas de mât à travers un pont routier
+      masts.push([px, Math.abs(ev) > 0.5 ? prof.y(d) + 0.3 : th(px, pz), pz, Math.atan2(-side * nx, -side * nz)]);
     }
   }
   if (wire.length) {
@@ -635,8 +670,14 @@ export function buildRail(ctx, data, { onRoad = () => false } = {}) {
       }
     }
   });
+  // murs, fond et tabliers des voies en tranchée (tranchees.js)
+  let tranchees = null;
+  if (TR) {
+    try { tranchees = buildTranchees(ctx, arcs, { th, onWalk, data, stone: stoneTexture() }); } catch (e) { console.warn('tranchées :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
+  }
   ctx.railElevAt = elevAt;
-  return { marquises: roofs.length, quaisMetro, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
+  ctx.railTopAt = thP; // dessus de plateforme réel (réseau à pont ou non)
+  return { tranchees, marquises: roofs.length, quaisMetro, voies: ways.length, lignes: lines.length, trains: runs.length, mats: masts.length, quais: quai.length, gares: stations.length };
 }
 
 // MARQUISES DE GARE CARTOGRAPHIÉES COMME DES BÂTIMENTS (13/12/2026) : à la

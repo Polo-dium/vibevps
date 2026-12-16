@@ -152,9 +152,14 @@ export function railProfile(a, th, wet) {
   const STEP = 2, n = Math.max(2, Math.ceil(a.L / STEP) + 1);
   const h = new Float32Array(n), w = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const [x, z] = a.at(Math.min(a.L, i * STEP));
+    const d = Math.min(a.L, i * STEP);
+    const [x, z] = a.at(d);
+    // sens de la voie (rail.js : une voie en tranchée ne tire pas vers le bas
+    // celle qui la croise par-dessus)
+    const [x0, z0] = a.at(Math.max(0, d - 1)), [x1, z1] = a.at(Math.min(a.L, d + 1));
+    const l = Math.hypot(x1 - x0, z1 - z0) || 1;
     w[i] = wet(x, z) ? 1 : 0;
-    h[i] = th(x, z);
+    h[i] = th(x, z, (x1 - x0) / l, (z1 - z0) / l);
   }
   for (let i = 0; i < n; i++) {
     if (!w[i]) continue;

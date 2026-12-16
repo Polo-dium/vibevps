@@ -68,6 +68,7 @@ import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
 import { buildRail, markRailCanopies } from './rail.js';
+import { planPassagesSup, buildPassagesSup } from './passagesSup.js';
 import { markPassages } from './passages.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
@@ -1369,6 +1370,14 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     await pause('Les ponts du Rhône et de la Saône…', 77);
     ctx.bridgeSpans = collectBridgeSpans(ctx, data);
     buildRealBridges(ctx, ctx.bridgeSpans);
+    // Ponts ROUTIERS au-dessus des voies ferrées (passagesSup.js) : rampes et
+    // tablier deviennent le sol de la rue, la voie reste au sol dessous
+    if (full) {
+      try {
+        ctx.passagesSupStats = buildPassagesSup(ctx, planPassagesSup(ctx, data), data);
+        console.info('🌉 Passages supérieurs', JSON.stringify(ctx.passagesSupStats));
+      } catch (e) { console.warn('passages supérieurs :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
+    }
     // Distance à la rive (quais + piles des ponts) pour l'écume de l'eau
     if (ctx.waterMask) bakeShoreMap(ctx);
   } else {
@@ -1618,7 +1627,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.tram = buildTram(ctx, data, { onRoad: onRoadT });
     // Chemin de fer : voies, caténaire, quais, TER (world/rail.js)
     await pause('Le train…', 95);
-    ctx.rail = buildRail(ctx, data, { onRoad: onRoadT });
+    ctx.rail = buildRail(ctx, data, { onRoad: onRoadT, onWalk: makeRoadTest(data.roads ?? [], 2.4) });
     console.info('🚆 Train', JSON.stringify(ctx.rail));
     ctx.mobilier = buildAbribusMorris(ctx, data);
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
@@ -3717,6 +3726,9 @@ export function buildOsmRoads(ctx, data, full = false) {
   let roadIdx = -1;
   for (const road0 of data.roads) {
     roadIdx++;
+    // une rue qui n'est pas sur la rampe d'un pont au-dessus des voies garde
+    // le sol naturel (elle passe dessous ou s'arrête au pied du mur)
+    ctx.solY = road0.ps ? undefined : -1e9;
     const org = [];
     const road = { ...road0, p: dense(road0.p, org) };
     // largeur ajustée aux façades (roadfit.js) ; road.w reste la classe
@@ -3855,6 +3867,7 @@ export function buildOsmRoads(ctx, data, full = false) {
       }
     }
   }
+  ctx.solY = undefined;
   // ROTULES D'ASPHALTE aux carrefours : entre des rubans qui se croisent en
   // biais, il restait des éclats de trottoir (le dallage passe dessous) et
   // un trou au milieu des grands croisements. Un disque de bitume à chaque

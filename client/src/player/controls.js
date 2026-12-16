@@ -716,7 +716,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
 
       onGround = false;
       resolveAxis('y', vel.y * dt);
-      const gLev = terrain ? terrain(pos.x, pos.z) : 0;
+      const gLev = terrain ? terrain(pos.x, pos.z, pos.y) : 0;
       if (pos.y <= gLev) { pos.y = gLev; vel.y = 0; onGround = true; }
       resolveAxis('x', vel.x * dt);
       resolveAxis('z', vel.z * dt);
@@ -755,7 +755,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       const impact = -vel.y;
       onGround = false;
       resolveAxis('y', vel.y * dt);
-      const gSky = terrain ? terrain(pos.x, pos.z) : 0;
+      const gSky = terrain ? terrain(pos.x, pos.z, pos.y) : 0;
       if (pos.y <= gSky) {
         pos.y = gSky;
         vel.y = 0;
@@ -905,7 +905,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     onGround = false;
     resolveAxis('y', vel.y * dt);
     // Sol : terrain (colline de Fourvière, lit des fleuves en contrebas) ou 0
-    const groundLevel = terrain ? terrain(pos.x, pos.z) : 0;
+    const groundLevel = terrain ? terrain(pos.x, pos.z, pos.y) : 0;
     if (pos.y <= groundLevel) { pos.y = groundLevel; vel.y = 0; onGround = true; }
     if (!onGround) {
       airTime += dt;
