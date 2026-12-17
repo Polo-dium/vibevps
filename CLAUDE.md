@@ -2218,6 +2218,23 @@ npm start          # serveur de prod (sert client/dist)
     logiciel, sans `KHR_parallel_shader_compile`), le temps se déplace sans
     baisser : seul le téléphone tranche. Mesuré (Bas) : 141 tranches, 404 Mo,
     1,8 s de JS étalées.
+    2e chrono de Polo (Élevé) : jeu fluide 73 → 39 s, construction 45 →
+    21 s (le premier relevé tombait sans doute sur un téléphone chaud),
+    préchauffage 17 → 6,9 s. WORKER (17/12/2026) : la grille d'occupation
+    des jardins (`world/occupation.js`, fonction PURE sans three.js, paquet
+    de tableaux à plat `packOccupation`) part dans `occupation.worker.js` dès
+    que les rues sont ajustées aux façades (`lancerOccupation`, cityReal.js) —
+    bâtiments, rues et largeurs ne bougent plus ensuite — et `buildJardins`
+    attend sa promesse (`ctx.occupationPromise`, `ctx.occupationStats`) ;
+    repli sur le fil principal sans worker ou avec `?noworker`. Résultat
+    IDENTIQUE (`tools/test-occupation.mjs` : ancienne fonction recopiée,
+    données inventées + vraie carte) ; un point de rue qui retombe sur les
+    mêmes colonnes et rangées que le précédent n'est plus retamponné. Pour un
+    autre calcul en worker : entrées figées au moment du lancement, module
+    sans three.js ni DOM, test d'identité. Le chrono note aussi ce que le
+    rendu de préchauffage ajoute (shaders, géométries, textures, appels :
+    `window.__warmStats`), la pire tranche de la préchauffe en fond et les 5
+    pires images des 15 premières secondes.
   - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
     graphique : « la page ne répond pas ») : la ville se bâtissait en UN
     bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce

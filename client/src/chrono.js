@@ -28,7 +28,7 @@ export function lireChronos() {
 // pendant 15 s, puis range le rapport.
 export function suivreDemarrage({ renderer, quality, gpuName, montrer = false }) {
   const t0 = performance.now(); // « Première image » vient d'être posée
-  const dts = [];
+  const dts = [], pics = [];
   let last = t0, first = NaN, jouable = NaN, calmes = 0;
   const tick = () => {
     // horloge lue ICI : l'horodatage du rAF est le début de l'image, qui peut
@@ -37,7 +37,7 @@ export function suivreDemarrage({ renderer, quality, gpuName, montrer = false })
     const dt = now - last;
     last = now;
     if (!Number.isFinite(first)) first = now - t0;
-    else dts.push(dt);
+    else { dts.push(dt); if (dt > 150) pics.push([Math.round(now - t0), Math.round(dt)]); }
     // jouable : 10 images d'affilée sous 70 ms (au moins ~14 i/s)
     if (dt < 70) { if (++calmes === 10 && !Number.isFinite(jouable)) jouable = now - t0; }
     else calmes = 0;
@@ -78,7 +78,10 @@ export function suivreDemarrage({ renderer, quality, gpuName, montrer = false })
       mediane: sorted.length ? sorted[sorted.length >> 1] : null,
       programmes: renderer.info.programs?.length ?? null,
       // préchauffe en fond (render/prechauffe.js) au moment du rapport
-      fond: window.__prechauffe ? { mo: Math.round(window.__prechauffe.mo), fini: window.__prechauffe.fin ? Math.round(window.__prechauffe.fin - (img ?? 0)) : null } : null,
+      fond: window.__prechauffe ? { mo: Math.round(window.__prechauffe.mo), fini: window.__prechauffe.fin ? Math.round(window.__prechauffe.fin - (img ?? 0)) : null, pire: window.__prechauffe.pire ?? null } : null,
+      rendu: window.__warmStats ?? null,
+      // les 5 pires images des 15 s (repère : ms depuis la première image)
+      pires: [...pics].sort((a, b) => b[1] - a[1]).slice(0, 5),
       lentes: durees.filter(([l]) => !HORS.has(l)).sort((a, b) => b[1] - a[1]).slice(0, 8),
       // attente du pseudo (premier lancement) : comptée à part
       attente: at('pseudo validé') != null && at('pseudo demandé') != null ? at('pseudo validé') - at('pseudo demandé') : 0,
@@ -105,9 +108,10 @@ function texte(r) {
     `- construction de la ville : ${s1(r.ville)}`,
     `- finitions (herbe, tuiles) : ${s1(r.finitions)}`,
     `- compilation des shaders : ${s1(r.compil)} (${r.programmes ?? '?'} programmes au bout de 15 s)`,
-    `- rendu de préchauffage : ${s1(r.prechauffe)}`,
+    `- rendu de préchauffage : ${s1(r.prechauffe)}${r.rendu ? ` (${r.rendu.programmes} shaders, ${r.rendu.geometries} géométries, ${r.rendu.textures} textures, ${r.rendu.appels} appels)` : ''}`,
     `- première image : ${s1(r.imageUne)}`,
-    r.fond ? `- décor préparé en fond : ${r.fond.mo} Mo, ${r.fond.fini != null ? `fini ${s1(r.fond.fini)} après la première image` : 'encore en cours au bout de 15 s'}` : null,
+    r.fond ? `- décor préparé en fond : ${r.fond.mo} Mo, ${r.fond.fini != null ? `fini ${s1(r.fond.fini)} après la première image` : 'encore en cours au bout de 15 s'}${r.fond.pire ? ` (pire tranche ${r.fond.pire.ms} ms, ${r.fond.pire.mo} Mo, ${r.fond.pire.nom})` : ''}` : null,
+    r.pires?.length ? `- images lentes (à t + s : ms) : ${r.pires.map(([t, d]) => `${(t / 1000).toFixed(1)} : ${d}`).join(' · ')}` : null,
     `- 15 s suivantes : image médiane ${r.mediane?.toFixed?.(0) ?? '—'} ms, pire ${r.pire?.toFixed?.(0) ?? '—'} ms, ${r.saccades} saccades > 250 ms`,
     `Étapes les plus lentes : ${(r.lentes ?? []).map(([l, d]) => `${l.replace(/…/g, '')} ${s1(d)}`).join(' · ')}`,
   ].filter((l) => l != null).join('\n');

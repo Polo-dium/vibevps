@@ -1,6 +1,7 @@
 import { swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
+import { occupancyGrid, packOccupation } from './occupation.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRand } from './layout.js';
 import { ashlarTexture } from './monuments.js';
@@ -24,59 +25,12 @@ const RES = 2;          // pas de la grille d'occupation (m jeu)
 const MIN_H = 6;        // au-dessus : colline (la plaine garde ses cours)
 const SIDE = 1.7;       // trottoir : la clôture est à demi-chaussée + SIDE
 
-// Grille d'occupation : 0 libre, 1 bâti, 2 rue/trottoir
-function occupancy(data, bound) {
-  const n = Math.ceil((2 * bound) / RES);
-  const g = new Uint8Array(n * n);
+// Grille d'occupation : 0 libre, 1 bâti, 2 rue/trottoir — calculée par
+// occupation.js (CHARGEMENT, 17/12/2026 : dans un worker lancé dès que les
+// rues sont ajustées aux façades, `lancerOccupation`, sinon ici)
+const rayonRue = (road) => roadHalf(road) + SIDE - 0.2;
+function enveloppe(g, n, bound) {
   const ci = (x) => Math.floor((x + bound) / RES);
-  for (const b of data.buildings) {
-    if (b.sousSol) continue;
-    const p = b.p;
-    let z0 = Infinity, z1 = -Infinity;
-    for (let i = 1; i < p.length; i += 2) { z0 = Math.min(z0, p[i]); z1 = Math.max(z1, p[i]); }
-    for (let r = Math.max(0, ci(z0)); r <= Math.min(n - 1, ci(z1)); r++) {
-      const z = -bound + (r + 0.5) * RES;
-      const xs = [];
-      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-        const za = p[j + 1], zb = p[i + 1];
-        if ((za <= z && zb > z) || (zb <= z && za > z)) xs.push(p[j] + ((p[i] - p[j]) * (z - za)) / (zb - za));
-      }
-      xs.sort((a, c) => a - c);
-      for (let k = 0; k + 1 < xs.length; k += 2) {
-        // +1 maille autour : la clôture ne vient pas coller les façades
-        for (let c = Math.max(0, ci(xs[k]) - 1); c <= Math.min(n - 1, ci(xs[k + 1]) + 1); c++) g[r * n + c] = 1;
-      }
-    }
-  }
-  // CHARGEMENT (17/12/2026) : mêmes cases qu'avant (disque d'échantillons au
-  // pas de la grille autour de chaque point, tous les mètres), mais les
-  // décalages du disque sont tirés UNE fois par rue — 2,4 s → ~0,5 s
-  const offX = [], offZ = [];
-  for (const road of data.roads) {
-    const r = roadHalf(road) + SIDE - 0.2;
-    offX.length = offZ.length = 0;
-    for (let dx = -r; dx <= r; dx += RES) {
-      for (let dz = -r; dz <= r; dz += RES) {
-        if (dx * dx + dz * dz > r * r) continue;
-        offX.push(dx); offZ.push(dz);
-      }
-    }
-    const no = offX.length;
-    for (let i = 0; i + 3 < road.p.length; i += 2) {
-      const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
-      const len = Math.hypot(x2 - x1, z2 - z1), k = Math.max(1, Math.ceil(len / 1));
-      for (let t = 0; t <= k; t++) {
-        const x = x1 + ((x2 - x1) * t) / k, z = z1 + ((z2 - z1) * t) / k;
-        for (let o = 0; o < no; o++) {
-          const c = Math.floor((x + offX[o] + bound) / RES), rr = Math.floor((z + offZ[o] + bound) / RES);
-          if (c >= 0 && rr >= 0 && c < n && rr < n) {
-            const q = rr * n + c;
-            if (g[q] === 0) g[q] = 2;
-          }
-        }
-      }
-    }
-  }
   return {
     n,
     cell: (x, z) => { const c = ci(x), r = ci(z); return c < 0 || r < 0 || c >= n || r >= n ? -1 : r * n + c; },
@@ -85,6 +39,29 @@ function occupancy(data, bound) {
       return c < 0 || r < 0 || c >= n || r >= n ? 1 : g[r * n + c];
     },
   };
+}
+function occupancy(data, bound) {
+  const { g, n } = occupancyGrid(packOccupation(data, bound, RES, rayonRue));
+  return enveloppe(g, n, bound);
+}
+
+// Lance le calcul dans un worker (appelé par buildRealCity juste après
+// fitRoadsToFacades : bâtiments, rues et largeurs ne bougent plus ensuite).
+// Rend une promesse de grille, ou null si les workers manquent.
+export function lancerOccupation(data, worldBound) {
+  if (typeof Worker === 'undefined' || /[?&]noworker/.test(location.search)) return null;
+  try {
+    const bound = worldBound + 20;
+    const paquet = packOccupation(data, bound, RES, rayonRue);
+    const w = new Worker(new URL('./occupation.worker.js', import.meta.url), { type: 'module' });
+    const t0 = performance.now();
+    const promesse = new Promise((ok) => {
+      w.onmessage = (e) => { w.terminate(); ok(e.data?.g ? { ...e.data, bound, ms: performance.now() - t0 } : null); };
+      w.onerror = () => { w.terminate(); ok(null); };
+    });
+    w.postMessage(paquet, [paquet.bp.buffer, paquet.bo.buffer, paquet.rp.buffer, paquet.ro.buffer, paquet.rr.buffer]);
+    return promesse;
+  } catch { return null; }
 }
 
 function slab(len, w, y0, y1, cx, cz, ax, az) {
@@ -176,7 +153,12 @@ export async function buildJardins(ctx, data) {
   if (!ctx.hasRelief) return null;
   const bound = ctx.worldBound;
   const H = (x, z) => Math.max(0, ctx.terrainHeight(x, z));
-  const occ = occupancy(data, bound + 20);
+  // grille du worker si elle est prête (même calcul, mêmes entrées)
+  const pre = ctx.occupationPromise ? await ctx.occupationPromise : null;
+  ctx.occupationPromise = null;
+  const occ = pre && pre.bound === bound + 20 ? enveloppe(pre.g, pre.n, bound + 20) : occupancy(data, bound + 20);
+  ctx.occupationStats = { worker: !!(pre && pre.bound === bound + 20), ms: pre ? Math.round(pre.ms) : null };
+  if (pre) console.info(`🧵 Occupation des jardins : worker (${Math.round(pre.ms)} ms en parallèle)`);
   // Places publiques (squares.js, planifiées juste avant) : ni murs ni haies
   // dedans ni le long — avant, le plateau de la Croix-Rousse était emmuré.
   const plans = Object.values(ctx.placePlans ?? {}).map((p) => ({ p, r: Math.hypot(p.A, p.B) + 6 }));

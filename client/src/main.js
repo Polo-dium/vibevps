@@ -3164,7 +3164,12 @@ async function boot() {
       // (culling normal hors `complet` : seul ce qu'on voit part au GPU).
       // Sans ombres ni rendu ciné (palier Bas) elle n'apporte rien et coûtait
       // un bloc de ~5 s en rendu logiciel (toute la ville dessinée d'un coup)
-      if (quality.preset.shadows || quality.preset.postfx) post.render();
+      if (quality.preset.shadows || quality.preset.postfx) {
+        // ce que le rendu de préchauffage ajoute (chrono.js : où passent ses secondes)
+        const i0 = renderer.info, p0 = i0.programs.length, g0 = i0.memory.geometries, x0 = i0.memory.textures;
+        post.render();
+        window.__warmStats = { programmes: i0.programs.length - p0, geometries: i0.memory.geometries - g0, textures: i0.memory.textures - x0, appels: i0.render.calls, triangles: i0.render.triangles };
+      }
     } catch { /* le premier vrai rendu s'en chargera */ }
     for (const o of shown) o.visible = false;
     for (const o of unculled) o.frustumCulled = true;

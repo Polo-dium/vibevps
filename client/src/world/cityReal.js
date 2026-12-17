@@ -53,7 +53,7 @@ import { buildFuniculaire } from './funicular.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
-import { buildJardins } from './jardins.js';
+import { buildJardins, lancerOccupation } from './jardins.js';
 import { buildBerges } from './berges.js';
 import { buildBouquinistes } from './bouquinistes.js';
 import { buildMarches } from './marches.js';
@@ -1031,6 +1031,10 @@ export async function buildRealCity(ctx, data) {
     const fit = fitRoadsToFacades(data);
     console.info(`🛣️ Rues ajustées aux façades : ${fit.roads} en ${Math.round(performance.now() - t0)} ms`);
   }
+  // Grille d'occupation des jardins des collines : calculée dans un worker
+  // pendant la suite de la construction (jardins.js, occupation.js)
+  // (même condition que `full` plus bas : ville complète à relief)
+  ctx.occupationPromise = Array.isArray(data.hills) && data.hills.length > 0 && data.relief ? lancerOccupation(data, bound) : null;
 
   // ALIGNER L'EAU SUR LA VILLE. Tout est bâti sauf l'eau : on détecte les
   // couloirs vides plus larges qu'une avenue qui traversent la carte → ce sont

@@ -177,6 +177,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
     for (const o of lot) o.traverse((m) => { if (m.geometry) vus.add(m.geometry); });
     const ms = performance.now() - t0;
     stats.tranches++; stats.objets += lot.length; stats.mo += n / 1e6; stats.ms += ms;
+    if (ms > (stats.pire?.ms ?? 0)) stats.pire = { ms: Math.round(ms), objets: lot.length, mo: Math.round(n / 1e5) / 10, nom: lot[0].name || lot[0].userData?.tileOf?.name || lot[0].type };
     // budget suivant : viser BUDGET_MS par image
     budget = Math.min(16e6, Math.max(2e5, budget * Math.min(2, Math.max(0.4, BUDGET_MS / Math.max(0.5, ms)))));
     return true;
