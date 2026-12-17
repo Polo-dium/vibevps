@@ -101,6 +101,7 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
   beam.userData.noShadow = true;
   ctx.scene.add(beam);
 
+  let reel=null, lastGate=0;
   let racing = false;
   let cp = 0;
   let t0 = 0;
@@ -113,6 +114,8 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
   });
 
   function start() {
+    reel=ctx.clips?.highlights?.begin('Grand Prix de Lyon');
+    lastGate=0;
     racing = true;
     cp = 0;
     t0 = performance.now();
@@ -122,6 +125,8 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
   }
 
   function abort(msg) {
+    reel?.abort();
+    reel=null;
     racing = false;
     rings.forEach((r) => { r.visible = false; });
     beam.visible = false;
@@ -156,6 +161,11 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
     const d = Math.hypot(ring.position.x - p.x, ring.position.y - (p.y + 1), ring.position.z - p.z);
     setBanner(`🏁 ${fmt(elapsed)} — anneau ${cp + 1}/${rings.length}<br><span style="font-size:13px;">distance : ${Math.round(d)} m</span>`);
     if (d < RING_R + 1.2) {
+      if (cp>0 && elapsed>lastGate) {
+        const kmh=Math.round(ring.position.distanceTo(rings[cp-1].position)*3600/(elapsed-lastGate));
+        reel?.mark(kmh,'Passage express · anneau '+(cp+1));
+      }
+      lastGate=elapsed;
       cp++;
       audio?.hitmarker?.();
       if (cp >= rings.length) {
@@ -166,6 +176,8 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
         const ms = Math.round(elapsed);
         const record = best == null || ms < best;
         if (record) best = ms;
+        reel?.finish(fmt(ms),record);
+        reel=null;
         onFinish({ ms, timeText: fmt(ms), record });
       } else {
         showRings();
