@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { makeRand } from './layout.js';
 import { currentSeason } from './seasons.js';
+import { MAP } from './mapScale.js';
 
 // [R, G, B] peints dans la carte (0-255) par sorte d'espace vert
 const PAINT = {
@@ -148,6 +149,11 @@ function patchTerrain(ctx, tex, bound) {
     uCanopy: { value: canopyVide() },
     uCanD: { value: new THREE.Color({ hiver: 0x5f5450, automne: 0x8a6a3a, printemps: 0x587c3a, ete: 0x4d6c34 }[season]) },
     uCanE: { value: new THREE.Color(0x2e4a35) },
+    // FORÊTS (17/12/2026) : part « bois » de chaque pixel (bois OSM, balmes,
+    // parcs boisés), cuite par paintCanopy → sol forestier et canopée continue
+    uForet: { value: foretVide() },
+    uIvy: { value: new THREE.Color(0x26381c) },
+    uIvyK: { value: season === 'hiver' ? 0.62 : 0.4 },
   };
   ctx.__canopyU = U;
   const patch = (shader) => {
@@ -162,6 +168,9 @@ uniform vec3 uLandBox;
 uniform vec3 uLawn, uWood, uSand;
 uniform sampler2D uCanopy;
 uniform vec3 uCanD, uCanE;
+uniform sampler2D uForet;
+uniform vec3 uIvy;
+uniform float uIvyK;
 varying vec2 vLandXZ;
 // part pelouse / sous-bois / stabilisé du pixel, relue par render/matieres.js
 vec3 landW = vec3(0.0);
@@ -189,6 +198,22 @@ float landNoise(vec2 p) {
     diffuseColor.rgb = mix(diffuseColor.rgb, mixC, clamp(tot, 0.0, 1.0));
     landW = lc / max(tot, 1e-3) * clamp(tot, 0.0, 1.0);
   }
+  // SOL FORESTIER (17/12/2026) : les balmes de Fourvière et de la
+  // Croix-Rousse sortaient en terre brune unie entre des arbres espacés —
+  // litière marbrée, tapis de LIERRE (vert sombre toute l'année, c'est lui
+  // qui fait le sous-bois lyonnais l'hiver), sol assombri sous les houppiers ;
+  // la photo de sous-bois (render/matieres.js) suit landW.y
+  float fo = 0.0;
+  if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) fo = texture2D(uForet, luv).r;
+  if (fo > 0.02) {
+    float fw = smoothstep(0.04, 0.55, fo) * (1.0 - landW.x) * (1.0 - landW.z);
+    float f1 = landNoise(vLandXZ * 0.33), f2 = landNoise(vLandXZ * 1.6), f3 = landNoise(vLandXZ * 0.07);
+    vec3 lit = uWood * (0.7 + f2 * 0.42) * mix(vec3(1.0), vec3(1.14, 0.96, 0.78), f3);
+    float ivy = smoothstep(0.46, 0.6, f1 * 0.62 + f2 * 0.28 + (f3 - 0.5) * 0.5);
+    vec3 sol = mix(lit, uIvy * (0.72 + f2 * 0.55), ivy * uIvyK) * (1.0 - 0.16 * fw);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sol, fw);
+    landW = vec3(landW.x, max(landW.y, fw), landW.z);
+  }
   // CANOPÉE VUE DE LOIN (16/12/2026) : au-delà de ~110 m les arbres ne sont
   // plus que deux panneaux croisés (presque invisibles d'en haut, et l'hiver
   // leurs rameaux s'évaporent) — le sol des bois sortait en grands aplats de
@@ -199,7 +224,14 @@ float landNoise(vec2 p) {
   if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
     vec2 cn = texture2D(uCanopy, luv).rg;
     float cf = smoothstep(100.0, 190.0, vFogDepth);
+    // bois et balmes : canopée continue au loin, même là où les arbres
+    // plantés sont épars (plafond des instances)
+    float fl = smoothstep(0.08, 0.6, fo) * (1.0 - landW.x) * 0.8;
+    cn = max(cn, vec2(0.46, 0.54) * fl);
     float cov = cn.r + cn.g;
+    // dans les bois, la canopée peinte commence plus près (le sous-bois en
+    // volume couvre le sol jusqu'à ~60 m)
+    cf = max(cf, smoothstep(50.0, 120.0, vFogDepth) * fl * 1.25);
     if (cov * cf > 0.003) {
       float cr = landNoise(vLandXZ * 0.31) * 0.65 + landNoise(vLandXZ * 0.9) * 0.35;
       float vis = smoothstep(0.42, 0.72, cr * 0.55 + cov * 0.62);
@@ -219,6 +251,12 @@ float landNoise(vec2 p) {
   mat.customProgramCacheKey = () => 'terrain' + mat.userData.shaderPatchKey;
   mat.needsUpdate = true;
   return true;
+}
+
+function foretVide() {
+  const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  t.needsUpdate = true;
+  return t;
 }
 
 function canopyVide() {
@@ -259,8 +297,96 @@ export function paintCanopy(ctx, spots, ever) {
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   U.uCanopy.value = t;
+  const fo = foretMap(ctx, N);
+  if (fo) {
+    const ft = new THREE.DataTexture(fo, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+    ft.magFilter = ft.minFilter = THREE.LinearFilter;
+    ft.needsUpdate = true;
+    U.uForet.value = ft;
+  }
   delete ctx.__canopyU;
   return spots.length;
+}
+
+// --- Carte des FORÊTS (17/12/2026, « les jardins et les forêts », Polo) -----
+// Part « bois » de chaque pixel (~7 m) : bois OSM (canal G de la carte
+// d'occupation), parcs boisés (ctx.parkRects : Rosaire) et BALMES — pentes
+// fortes des collines (> ~22 %) — moins le bâti et les rues (grille
+// d'occupation des jardins, ctx.occAt) ; les jardins clos et les places n'en
+// gardent qu'un tiers. Sert au shader du sol (litière, lierre, canopée
+// continue au loin) et au sous-bois en volume (world/sousbois.js,
+// ctx.foretAt). Aucun rand() : la carte ne dépend que des données.
+function foretMap(ctx, N) {
+  const t0 = performance.now();
+  const bound = ctx.worldBound, size = bound * 2, px = size / N;
+  const H = meshHeightFn(ctx);
+  // bois OSM : canal G pur de la carte d'occupation, ramenée à N
+  let woods = null;
+  const land = ctx.greenLand;
+  if (land?.cv && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d');
+    g.drawImage(land.cv, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data;
+    woods = new Uint8Array(N * N);
+    for (let i = 0; i < woods.length; i++) woods[i] = d[i * 4 + 1] > 120 && d[i * 4] < 90 ? d[i * 4 + 1] : 0;
+  }
+  const KH = MAP.kh;
+  const parks = ctx.parkRects ?? [];
+  const occ = ctx.occAt;
+  const plans = Object.values(ctx.placePlans ?? {});
+  const raw = new Float32Array(N * N);
+  let n = 0;
+  for (let r = 0; r < N; r++) {
+    const z = -bound + (r + 0.5) * px;
+    for (let c = 0; c < N; c++) {
+      const x = -bound + (c + 0.5) * px, i = r * N + c;
+      let f = woods ? woods[i] / 255 : 0;
+      if (parks.some((p) => x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ)) f = 1;
+      const h = H(x, z);
+      if (h < -0.3) continue; // lit des fleuves
+      if (h > 2.5 * KH) {
+        const sl = Math.hypot(H(x + 5, z) - H(x - 5, z), H(x, z + 5) - H(x, z - 5)) / 10;
+        const t = Math.min(1, Math.max(0, (sl - 0.16) / 0.18));
+        f = Math.max(f, t * t * (3 - 2 * t));
+      }
+      if (f <= 0) continue;
+      if (occ) {
+        let bati = 0, rue = 0;
+        for (const dx of [-0.33, 0, 0.33]) for (const dz of [-0.33, 0, 0.33]) {
+          const o = occ(x + dx * px, z + dz * px);
+          if (o === 1) bati++; else if (o === 2) rue++;
+        }
+        f *= Math.max(0, 1 - bati * 0.2 - rue * 0.1);
+      }
+      if (ctx.gardenAt?.(x, z)) f *= 0.35;
+      if (ctx.theatre?.covers(x, z) || ctx.pentesCovers?.(x, z)) f = 0;
+      else if (plans.some((p) => p.has?.(x, z))) f *= 0.3;
+      if (f > 0) { raw[i] = Math.min(1, f * 1.35); n++; }
+    }
+  }
+  if (!n) return null;
+  // flou léger (bords doux, ivresse du pixel)
+  const out = new Uint8Array(N * N);
+  for (let r = 1; r < N - 1; r++) {
+    for (let c = 1; c < N - 1; c++) {
+      const i = r * N + c;
+      const v = raw[i] * 0.4 + (raw[i - 1] + raw[i + 1] + raw[i - N] + raw[i + N]) * 0.1 +
+        (raw[i - N - 1] + raw[i - N + 1] + raw[i + N - 1] + raw[i + N + 1]) * 0.05;
+      if (v > 0.004) out[i] = Math.round(Math.min(1, v) * 255);
+    }
+  }
+  // lecture côté JS (sous-bois en volume), bilinéaire
+  ctx.foretAt = (x, z) => {
+    const fx = (x + bound) / px - 0.5, fz = (z + bound) / px - 0.5;
+    const c = Math.floor(fx), r = Math.floor(fz);
+    if (c < 0 || r < 0 || c >= N - 1 || r >= N - 1) return 0;
+    const u = fx - c, v = fz - r, i = r * N + c;
+    return ((out[i] * (1 - u) + out[i + 1] * u) * (1 - v) + (out[i + N] * (1 - u) + out[i + N + 1] * u) * v) / 255;
+  };
+  ctx.foretStats = { pixels: n, ha: Math.round((n * px * px) / 10000), ms: Math.round(performance.now() - t0) };
+  return out;
 }
 
 // --- Hauteur EXACTE du maillage du sol (triangles du PlaneGeometry) ---------

@@ -68,6 +68,13 @@ const terJs = (monter, apres = null, regard = 0, lat = -1.9) => `
   }
 `;
 const LIEUX = {
+  // pentes de Fourvière : escaliers et chemins (données du 17/12/2026), bois des balmes
+  pentes1: { x: -1176, z: -657, hauteur: 200, yaw: -1.57, pitch: -0.95 },
+  pentes2: { x: -928, z: -586, yaw: -1.57, pitch: -0.15 },
+  balme: { from: 'basilique', dx: 200, dz: 60, yaw: -1.57, pitch: -0.08 },
+  balmeair: { from: 'basilique', dx: 420, dz: 0, hauteur: 190, yaw: 1.57, pitch: -0.42 },
+  croixair: { x: -150, z: -1250, hauteur: 230, yaw: 0, pitch: -0.55 },
+  sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },
   porte: { x: 1045, z: -2156, hauteur: 2, yaw: -1.67, pitch: 0.06 },
@@ -398,6 +405,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     }
     // herbe de près (world/grass.js) : touffes posées et durée du replacement
     r.current.herbe = await page.evaluate(() => { const g = window.__game.grass; if (!g) return null; const c = window.__game.camera.position; g.rebuild(c.x, c.z); const froid = g.ms; g.rebuild(c.x + 2.5, c.z); const chaud = g.ms; g.rebuild(c.x, c.z); return { touffes: g.count, froid: +froid.toFixed(2), pas: +chaud.toFixed(2) }; }).catch(() => null);
+    // sous-bois des forêts (world/sousbois.js) : instances par sorte, ms du dernier pas
+    r.current.sousbois = await page.evaluate(() => { const c = window.__game.ctx; return c.sousBois ? { n: c.sousBois.counts, ms: +c.sousBois.ms.toFixed(1), foret: c.foretStats } : null; }).catch(() => null);
     // jardinières et descentes d'eau affichées (world/fenetres.js)
     r.current.fenetres = await page.evaluate(() => { const s = window.__game.ctx.fenetresStats; return s ? { jardinieres: s.jardinieres?.vus(), descentes: s.descentes?.vus(), portes: s.portes?.vus() } : null; }).catch(() => null);
     const file = path.join(OUT, `${nom}-${heure}.jpg`);

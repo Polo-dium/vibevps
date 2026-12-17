@@ -96,6 +96,7 @@ import { enhanceScene } from './render/enhance.js';
 import { detail } from './render/detail.js';
 import { startMatieres } from './render/matieres.js';
 import { buildGrass } from './world/grass.js';
+import { createSousBois } from './world/sousbois.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
@@ -1770,6 +1771,12 @@ async function boot() {
     if (grass) {
       ctx.updatables.push(() => grass.update(camera.getWorldPosition(_grassPos)));
       if (window.__game) window.__game.grass = grass;
+    }
+    // sous-bois des forêts et des balmes (world/sousbois.js)
+    const sb = createSousBois(ctx, { detail: quality.level });
+    if (sb) {
+      const _sbPos = new THREE.Vector3();
+      ctx.updatables.push(() => sb.update(camera.getWorldPosition(_sbPos)));
     }
   }
   (window.__etapes ??= []).push(['Découpage en tuiles', Math.round(performance.now())]);

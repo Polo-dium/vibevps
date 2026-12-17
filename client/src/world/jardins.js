@@ -7,6 +7,8 @@ import { makeRand } from './layout.js';
 import { ashlarTexture } from './monuments.js';
 import { lodInstances } from '../render/instlod.js';
 import { MAP } from './mapScale.js';
+import { currentSeason } from './seasons.js';
+import { bushGeometry, bushMaterial, clumpFarGeometry } from './sousbois.js';
 
 // JARDINS DES COLLINES (ville OSM, vrai relief) : sur les plateaux de
 // Saint-Just, Saint-Irénée, Fourvière, Sainte-Foy ou la Croix-Rousse, les
@@ -182,6 +184,7 @@ export async function buildJardins(ctx, data) {
     return memo[k] === 1;
   };
   ctx.gardenAt = gardenAt;
+  ctx.occAt = (x, z) => occ.at(x, z); // 0 libre, 1 bâti, 2 rue (carte des forêts, greens.js)
   const rand = makeRand(9311);
   const parts = { wall: [], cap: [], hedge: [], gate: [] };
   let nWalls = 0;
@@ -292,35 +295,50 @@ export async function buildJardins(ctx, data) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), v = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
-  // arbuste : icosaèdre aplati, teinte par instance
-  const shrubGeo = new THREE.IcosahedronGeometry(1, 0);
-  shrubGeo.scale(1, 0.75, 1);
-  shrubGeo.translate(0, 0.55, 0);
-  const shrubMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  // arbustes (17/12/2026) : buissons à cartes de feuilles (sousbois.js), un
+  // lobe bosselé au-delà de 90 m — c'étaient des icosaèdres à facettes. Teintes de la SAISON : plus de
+  // lavande violette ni de rosiers roses en décembre
+  const season = currentSeason();
+  const nearMat = bushMaterial(null, 'jardins-buisson');
+  const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const sel = shrubs.filter((t) => rand() < keepS(t));
-  const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, Math.max(1, sel.length));
+  const shrubMesh = new THREE.InstancedMesh(bushGeometry(), nearMat, Math.max(1, sel.length));
+  const shrubFar = new THREE.InstancedMesh(clumpFarGeometry(), farMat, Math.max(1, sel.length));
   sel.forEach(([x, z, y, s, hue], i) => {
     q.setFromAxisAngle(UP, hue * 6.28);
-    sc.set(s * (0.9 + hue * 0.5), s, s * (1.3 - hue * 0.4));
+    // (teintes données en sRGB : en linéaire elles sortaient vert menthe)
+    let k = 1.2;
+    if (hue > 0.93) {
+      // lavande : en fleur l'été, gris argenté le reste de l'année
+      if (season === 'ete') col.setHSL(0.76, 0.3, 0.5, THREE.SRGBColorSpace);
+      else col.setHSL(0.24, 0.13, 0.44, THREE.SRGBColorSpace);
+      k = 0.8;
+    } else if (hue > 0.88) {
+      // rosiers : fleuris au printemps et l'été, taillés et nus l'hiver
+      if (season === 'printemps' || season === 'ete') col.setHSL(0.97, 0.4, 0.55, THREE.SRGBColorSpace);
+      else if (season === 'automne') col.setHSL(0.02, 0.32, 0.3, THREE.SRGBColorSpace);
+      else { col.setHSL(0.05, 0.22, 0.2, THREE.SRGBColorSpace); k = 0.6; }
+    } else col.setHSL(0.25 + hue * 0.08, 0.38, 0.2 + hue * 0.12, THREE.SRGBColorSpace);
+    sc.set(s * (0.9 + hue * 0.5) * k, s * k, s * (1.3 - hue * 0.4) * k);
     m.compose(v.set(x, y - 0.1, z), q, sc);
     shrubMesh.setMatrixAt(i, m);
-    // vert bouteille → vert tendre, quelques massifs fleuris (lavande, rosiers)
-    // (teintes données en sRGB : en linéaire elles sortaient vert menthe)
-    if (hue > 0.93) col.setHSL(0.76, 0.3, 0.5, THREE.SRGBColorSpace);
-    else if (hue > 0.88) col.setHSL(0.97, 0.4, 0.55, THREE.SRGBColorSpace);
-    else col.setHSL(0.25 + hue * 0.08, 0.38, 0.2 + hue * 0.12, THREE.SRGBColorSpace);
+    shrubFar.setMatrixAt(i, m);
     shrubMesh.setColorAt(i, col);
+    shrubFar.setColorAt(i, col.multiplyScalar(1.2)); // le lobe lointain a son occlusion cuite
   });
-  shrubMesh.count = sel.length;
+  shrubMesh.count = shrubFar.count = sel.length;
   shrubMesh.castShadow = true;
-  shrubMesh.receiveShadow = true;
+  shrubMesh.receiveShadow = shrubFar.receiveShadow = true;
   shrubMesh.name = 'jardins-arbustes';
-  shrubMesh.frustumCulled = false; // instances sur toute la carte
+  shrubFar.name = 'jardins-arbustes-loin';
+  shrubMesh.frustumCulled = shrubFar.frustumCulled = false; // instances sur toute la carte
   // Portée d'affichage : sans elle, les 160 000 triangles d'arbustes de
   // TOUTE la ville partaient au GPU à chaque image (et dans la carte
   // d'ombre), où que soit le joueur — arène comprise
-  lodInstances(shrubMesh, { maxD: 240 });
-  ctx.scene.add(shrubMesh);
+  lodInstances(shrubMesh, { maxD: 90 });
+  lodInstances(shrubFar, { minD: 90, maxD: 240 });
+  ctx.scene.add(shrubMesh, shrubFar);
+  const shrubMat = farMat;
 
   // cyprès : fuseau sombre (la silhouette des jardins de Fourvière)
   // fuseau tourné : renflé au premier tiers, pointe effilée

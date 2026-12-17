@@ -4476,6 +4476,20 @@ export function buildGreenery(ctx, data, rand, full = false) {
     lodInstances(everFoliage, { maxD: LOD_DIST });
     lodInstances(everBill, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
   }
+  // IMPOSTEURS LA NUIT (17/12/2026) : matériaux non éclairés, que
+  // l'exposition du soir (+34 %) faisait luire — vue d'avion, la colline
+  // boisée scintillait vert pâle comme une guirlande
+  const jour = { value: 1 };
+  for (const mat of [billMat, everBill.material]) {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uJour = jour;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uJour;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uJour;');
+    };
+    mat.customProgramCacheKey = () => 'imposteur-arbre';
+  }
+  ctx.updatables?.push(() => { jour.value = 1 - 0.8 * Math.min(1, ctx.env?.night ?? 0); });
   ctx.treeSpots = valid; // (bancs d'essai)
   // canopée peinte sur le sol au loin (greens.js) : les bois vus d'en haut
   paintCanopy(ctx, valid, ever);
