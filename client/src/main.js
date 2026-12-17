@@ -1604,6 +1604,20 @@ async function boot() {
     vehicle: () => controls.vehicle,
     hidden: () => state.tournage || state.killcam || state.photoMode,
     notify: ui.toast, audio, confetti: ui.spawnConfetti,
+    onScore: async (gameId, score) => {
+      try {
+        const res = await apiFetch('/scores', {
+          method: 'POST', body: JSON.stringify({ gameId, score }),
+        });
+        state.leaderboards[gameId] = res.leaderboard;
+        if (ui.leaderboardsOpen()) ui.renderLeaderboards();
+        if (res.xp != null) ui.setXp(res.xp);
+        applyDaily(res.daily);
+        progress.refresh();
+      } catch {
+        ui.toast('La Choulans · Résultat non envoyé au classement en ligne.');
+      }
+    },
   });
 
   // Grand Prix du CIEL : même mécanique de score que la course au sol, mais
@@ -2541,6 +2555,7 @@ async function boot() {
   });
   net.on('leaderboard', (msg) => {
     state.leaderboards[msg.gameId] = msg.rows;
+    if (ui.leaderboardsOpen()) ui.renderLeaderboards();
   });
   net.on('error', (msg) => {
     // Compte suspendu : écran d'explication (motif et date, DSA art. 17)
