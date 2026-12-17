@@ -5,3 +5,4 @@ server/data/
 *.log
 client/public/lyon-osm.json
 client/public/pano/
+__pycache__/
