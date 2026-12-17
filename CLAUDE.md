@@ -2779,6 +2779,28 @@ npm start          # serveur de prod (sert client/dist)
   envoi SteamPipe : `desktop/steam/` ; guide et liste des démarches de Polo :
   `desktop/STEAM.md`. Test local : `electron --no-sandbox . --server=http://localhost:3000`
   (xvfb-run en headless).
+- BANC DE MODÈLES (17/12/2026, demande de Polo : peut-on remplacer Claude
+  Haiku par un modèle Mistral ? ESSAIS SEULEMENT, rien n'est branché dans le
+  jeu, aucun modèle par défaut ne change). `tools/passerelle-modeles.mjs` (un
+  fichier, sans dépendance) : le SDK Anthropic lit `ANTHROPIC_BASE_URL`, on
+  pointe le serveur dessus. `enregistrer` relaie vers Anthropic et note chaque
+  appel (vraies consignes, vraies questions, réponse de Haiku) dans une
+  CASSETTE .jsonl ; `rejouer --modeles=a,b` repasse la cassette sur d'autres
+  modèles → rapport Markdown côte à côte (erreurs, FORME du JSON, latence,
+  tokens, coût si `--prix=modele:entree/sortie`) ; `servir --modele=…` fait
+  tourner le serveur SUR un autre modèle (façade Anthropic → « chat
+  completions » de Mistral, ou de tout serveur compatible via
+  `MISTRAL_BASE_URL` / `--base=` : vLLM, llama.cpp sur un GPU loué) ; `lister`
+  = modèles de la clé `MISTRAL_API_KEY`. Nom en « claude… » → Anthropic,
+  sinon Mistral. LIMITES : outils non traduits (retirés, signalés), flux rendu
+  d'un bloc en mode servir. `tools/banc-modeles-jeu.mjs [--modele=…]` : scénario
+  fixe joué par le VRAI code (8 PNJ dont une tentative de détournement et une
+  demande de numéro, une mission JSON, 20 textes d'interface, 3 images de tags
+  de `tools/banc-modeles/tags.json`) sur une copie jetable du serveur ; dit à
+  chaque étape si le JEU a accepté la réponse (JSON lu, traduction complète,
+  verdict attendu, pas de repli silencieux). Cassettes et rapports hors git
+  (.gitignore : ils contiennent les consignes et les réponses). Tests sans
+  réseau : `node --test tools/test-passerelle.mjs` (faux fournisseurs locaux).
 - `server/` — Express + ws + better-sqlite3. `env.js` charge `.env` (racine)
   au démarrage. `ai.js` : client Anthropic partagé + bornes (Sonnet).
   `npcTalk.js` : dialogues libres des PNJ (Claude Haiku, personas `patron`,
