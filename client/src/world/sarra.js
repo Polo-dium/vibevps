@@ -59,7 +59,7 @@ export function installSarra(ctx,renderer,controls) {
         view?.dispose();
         t=makeTrack(i);
         view=makeView(t);
-        key='lyon_dh_v1_'+i;
+        key='lyon_dh_v2_'+i;
         best=0;
         try { best=Number(localStorage.getItem(key))||0; } catch {}
       }
@@ -71,7 +71,7 @@ export function installSarra(ctx,renderer,controls) {
         <h2>${finished?format(b.time):t.name}</h2>${result}
         <p>${t.place} · ${best?'Record local '+format(best):'Contre-la-montre'}</p>
         <nav>${tracks.map((r,j)=>'<button data-track="'+j+'" class="'+(i===j?'go':'')+'">'+r.name+'</button>').join('')}</nav>
-        <p>Vise les fanions verts (+2 s si ratés). Freine avant les lacets. Toucher la rubalise coûte 1 s. Les sauts se prennent avec de l’élan.</p>
+        <p>Vise les fanions verts (+2 s si ratés). Freine avant les lacets. Toucher la rubalise coûte 1 s. Garde de l’élan pour les sauts et pédale dans la remontée.</p>
         <p>↑ pédaler · ↓ freiner · ← → diriger · R recommencer · Échap quitter</p>
         <button class="go" data-start>${finished?'Rejouer':'Prendre le départ'}</button>
         <button data-close>Retour à Lyon</button>`;
@@ -131,7 +131,8 @@ export function installSarra(ctx,renderer,controls) {
       const next=g && g.s-b.s<38 ? (g.x<0?'◀ Gauche':'Droite ▶')+' · '+Math.ceil(g.s-b.s)+' m' : '';
       hint.textContent=now<until?notice:b.air?'En vol · '+b.air.toFixed(2)+' s':next;
       hint.hidden=!hint.textContent;
-      hud.innerHTML='<b>'+format(b.time)+'</b> · '+Math.round(b.v*3.6)+' km/h<br>'+t.sector(b.s)+' · '+Math.ceil(t.length-b.s)+' m';
+      const slope=Math.round((t.terrain(b.s+3)-t.terrain(b.s-3))*100/6);
+      hud.innerHTML='<b>'+format(b.time)+'</b> · '+Math.round(b.v*3.6)+' km/h · '+(slope>0?'+':'')+slope+' %<br>'+t.sector(b.s)+' · '+Math.ceil(t.length-b.s)+' m';
       if (b.done) {
         if (!best || b.time<best) {
           best=b.time;
@@ -175,5 +176,13 @@ export function installSarra(ctx,renderer,controls) {
     ctx.updatables.push(()=>{marker.visible=!state.tournage;});
     ctx.interactables.push({x,z,r:4,when:()=>!controls.vehicle&&!state.tournage,label:'E — VTT · Avalanche Cup',action:open});
   }
-  return () => render?.();
+  // Accès direct pour les essais sur mobile, après le chargement de la ville.
+  let direct=new URLSearchParams(location.search).has('sarra');
+  return () => {
+    if (direct && !state.tournage && !state.overlayOpen) {
+      direct=false;
+      open();
+    }
+    return render?.();
+  };
 }
