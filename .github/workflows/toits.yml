@@ -1,0 +1,47 @@
+# Vrais toits de Lyon : volumes de toiture 3D 2018 de la Métropole (WFS
+# data.grandlyon.com, joignable d'ici seulement) → tools/lidar/toits.py
+# (récupération brute) puis tools/lidar/toits-jeu.py (format du jeu, s'il
+# existe). Résultat sur la branche `toits-data` (historique écrasé), recopié
+# dans client/public/ après contrôle. Licence Ouverte 2.0, « Métropole de Lyon ».
+name: Toits de Lyon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/3d-arcade-map-vps-5v3opg, claude/places-main-2]
+    paths: [tools/lidar/toits*.py, .github/workflows/toits.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  toits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bibliothèques
+        run: pip install -q numpy pyproj shapely
+      - name: Emprises des bâtiments (branche osm-data)
+        run: |
+          git fetch -q origin osm-data
+          git show FETCH_HEAD:lyon-osm.json > /tmp/lyon-osm.json
+      - name: Volumes de toiture (WFS)
+        run: python3 tools/lidar/toits.py out
+      - name: Format du jeu
+        run: if [ -f tools/lidar/toits-jeu.py ]; then python3 tools/lidar/toits-jeu.py out --osm /tmp/lyon-osm.json; fi
+      - name: Publier sur la branche toits-data
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b toits-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Toits de Lyon ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" toits-data

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/3d-arcade-map-vps-5v3opg, claude/places-main-2]
-    paths: [tools/lidar/**, .github/workflows/lidar.yml]
+    paths: [tools/lidar/arbres.py, .github/workflows/lidar.yml]
 
 permissions:
   contents: write
