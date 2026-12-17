@@ -11,8 +11,8 @@ import { EQ_CANNE } from '../player/enginCodes.js';
 // l'eau : quais, bas-ports, ponts, berges du lac de la Tête d'Or. Canne en
 // main (vue à la 1re personne), lancer, bouchon qui dérive, touches qui
 // taquinent puis la vraie touche (le bouchon PLONGE) : on ferre dans la
-// seconde, puis on FATIGUE le poisson en moulinant à petits coups (E ou le
-// bouton d'action) sans faire monter la tension jusqu'à la casse — il part
+// seconde, puis on FATIGUE le poisson en moulinant à petits coups (E ; en
+// tactile, des RONDS avec le doigt n'importe où sur l'écran) sans faire monter la tension jusqu'à la casse — il part
 // en rush, on laisse filer. Poissons selon l'eau (Saône, Rhône, lac), l'heure
 // et la météo ; le silure du Rhône mord plus quand il est de sortie. Quelques
 // trouvailles lyonnaises (un Vélo'v…). Carnet dans le navigateur
@@ -256,7 +256,7 @@ function carnet() {
   try { return JSON.parse(localStorage.getItem(CARNET) ?? '') ?? { n: 0, esp: {} }; } catch { return { n: 0, esp: {} }; }
 }
 
-export function createFishing(ctx, { notify, onCatch, audio }) {
+export function createFishing(ctx, { notify, onCatch, audio, isTouch = false }) {
   const cam = ctx.camera;
   const mask = ctx.waterMask;
   const isWater = (x, z) => !!mask?.isWater(x, z) && !ctx.onBridge?.(x, z);
@@ -333,6 +333,63 @@ export function createFishing(ctx, { notify, onCatch, audio }) {
     }
   };
   const hide = () => { el.style.display = 'none'; };
+
+  // ---------------------------------------------------- moulinet tactile
+  // Pendant le combat, un doigt posé n'importe où sur l'écran (hors boutons)
+  // mouline en traçant des RONDS : on cumule le changement de CAP du trait
+  // (indépendant du centre et de la taille du rond), un tiers de rond = un
+  // tour de moulinet (deux ronds par seconde ≈ six appuis sur E) ; un va-et-vient s'annule. Le doigt ne tourne pas la
+  // caméra (touchstart arrêté en capture avant les écouteurs de touch.js) et
+  // la manivelle suit le doigt. Le bouton E marche toujours.
+  const rouet = document.createElement('div');
+  rouet.style.cssText = 'position:fixed;right:22px;top:50%;width:112px;height:112px;margin-top:-80px;border-radius:50%;border:3px dashed rgba(238,246,248,.55);background:rgba(10,18,24,.35);pointer-events:none;z-index:30;display:none';
+  rouet.innerHTML = '<div style="position:absolute;left:50%;top:50%;width:0;height:0"><div class="rq" style="position:absolute;left:-14px;top:-56px;width:28px;height:28px;border-radius:50%;background:#ffb02e;box-shadow:0 0 10px rgba(255,176,46,.7)"></div></div><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 30px system-ui;color:#eef6f8;opacity:.85">↻</div>';
+  document.body.appendChild(rouet);
+  const rq = rouet.firstChild;
+  let rouetVu = false;
+  const TIERS = (2 * Math.PI) / 3;
+  const doigt = { id: null, x: 0, y: 0, cap: null, acc: 0 };
+  if (isTouch) {
+    window.addEventListener('touchstart', (e) => {
+      if (phase !== 'combat' || doigt.id !== null || state.overlayOpen) return;
+      const t = e.changedTouches[0];
+      if (!t || t.target?.closest?.('.tbtn, button, a, input, [role=button]')) return;
+      doigt.id = t.identifier; doigt.x = t.clientX; doigt.y = t.clientY; doigt.cap = null; doigt.acc = 0;
+      e.stopPropagation(); // ni regard ni joystick pour ce doigt
+    }, { capture: true, passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (doigt.id === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier !== doigt.id) continue;
+        const dx = t.clientX - doigt.x, dy = t.clientY - doigt.y;
+        if (dx * dx + dy * dy < 64) return; // pas de 8 px : le cap reste lisible
+        doigt.x = t.clientX; doigt.y = t.clientY;
+        const cap = Math.atan2(dy, dx);
+        if (doigt.cap !== null) {
+          let d = cap - doigt.cap;
+          d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+          // un aller-retour (le doigt fait demi-tour) ne compte pas ; un
+          // virage brusque est borné
+          if (Math.abs(d) > 2.4) d = 0;
+          d = Math.max(-1.2, Math.min(1.2, d));
+          doigt.acc += d;
+          cran += Math.abs(d); // la manivelle suit le doigt
+          const now = performance.now() / 1000;
+          while (doigt.acc >= TIERS) { doigt.acc -= TIERS; unTour(now, 0); }
+          while (doigt.acc <= -TIERS) { doigt.acc += TIERS; unTour(now, 0); }
+        }
+        doigt.cap = cap;
+      }
+    }, { capture: true, passive: true });
+    const fin = (e) => { for (const t of e.changedTouches) if (t.identifier === doigt.id) doigt.id = null; };
+    window.addEventListener('touchend', fin, { capture: true, passive: true });
+    window.addEventListener('touchcancel', fin, { capture: true, passive: true });
+  }
+  const majRouet = () => {
+    const vu = isTouch && phase === 'combat';
+    if (vu !== rouetVu) { rouetVu = vu; rouet.style.display = vu ? 'block' : 'none'; if (!vu) doigt.id = null; }
+    if (vu) rq.style.transform = `rotate(${(cran * 180 / Math.PI).toFixed(1)}deg)`;
+  };
 
   const silureDehors = () => !!ctx.silure?.active;
   const attente = () => {
@@ -427,14 +484,19 @@ export function createFishing(ctx, { notify, onCatch, audio }) {
       navigator.vibrate?.(40);
       return;
     }
-    if (phase === 'combat') {
-      if (now - dernierTour < 0.1) return;
-      dernierTour = now;
+    if (phase === 'combat') unTour(now, 1.3);
+  }
+  // un tour de moulinet (E, ou un demi-rond du doigt en tactile)
+  function unTour(now, vis) {
+    if (phase !== 'combat') return;
+    if (now - dernierTour < 0.1) return;
+    dernierTour = now;
+    cran += vis;
+    {
       const P = poisson;
       tension += 0.07 + 0.22 * P.f * (P.rush > 0 ? 1.7 : 0.55);
       P.D -= 0.7 * (1 - 0.35 * P.f) * (P.rush > 0 ? 0.25 : 1);
       P.endu -= 0.25;
-      cran += 1.3;
       audio?.reelClick?.();
       if (tension >= 1) {
         audio?.lineSnap?.();
@@ -504,6 +566,7 @@ export function createFishing(ctx, { notify, onCatch, audio }) {
   let timer = 0;
   const fishPos = { x: 0, z: 0 };
   ctx.updatables.push((dt) => {
+    majRouet();
     // rides qui s'élargissent
     for (const r of ronds) {
       if (!r.visible) continue;
@@ -621,7 +684,7 @@ export function createFishing(ctx, { notify, onCatch, audio }) {
       bouchon.position.set(fishPos.x, yB - 0.25 + (P.D < 3 ? 0.2 : 0), fishPos.z);
       if (P.D < 3 && Math.random() < dt * 2) { rond(fishPos.x, fishPos.z, 0.6); audio?.fishSplash?.(0.25); }
       const nom = P.dechet ? 'Quelque chose de lourd…' : P.f > 0.6 ? 'UN GROS !' : P.f > 0.25 ? 'Ça tire bien !' : 'Ça frétille…';
-      show(`🎣 ${nom} ${P.rush > 0 ? '⚠️ IL TIRE, LAISSE FILER !' : ''}`, `E à petits coups pour mouliner · ${Math.max(0, P.D - 1.2).toFixed(0)} m`, tension);
+      show(`🎣 ${nom} ${P.rush > 0 ? '⚠️ IL TIRE, LAISSE FILER !' : ''}`, `${isTouch ? 'Fais des ronds avec le doigt pour mouliner' : 'E à petits coups pour mouliner'} · ${Math.max(0, P.D - 1.2).toFixed(0)} m`, tension);
     } else if (phase === 'prise') {
       if (tenu) tenu.rotation.y = Math.sin(t * 9) * 0.12 * Math.max(0, 1 - anim / 3);
       bouchon.visible = false;

@@ -245,7 +245,8 @@ if (pair) fs.mkdirSync(path.join(OUT, 'avant'), { recursive: true });
 const serie = process.argv.includes('--serie');
 if (serie && !pasFixe) throw Error('Série réservée au pas fixe');
 for (const depart of serie ? [HEURES[0]] : HEURES) {
-  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  // --tactile : écran tactile émulé (IS_TOUCH vrai : moulinet au doigt, boutons…)
+  const page = await browser.newPage({ viewport: { width: W, height: H }, hasTouch: process.argv.includes('--tactile') });
   const errs = [];
   if (serie) await page.route(/world\/weather\.js(\?|$)/, async route => {
     const response = await route.fetch();

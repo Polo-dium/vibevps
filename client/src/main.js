@@ -1917,6 +1917,7 @@ async function boot() {
   createFishing(ctx, {
     notify: ui.toast,
     audio,
+    isTouch: IS_TOUCH,
     onCatch: (fish) => {
       if (fish.cm > 100) ui.spawnConfetti(24);
       submitScore('peche', fish.cm);
