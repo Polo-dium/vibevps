@@ -42,3 +42,14 @@ test('Freinage, braquage et contact avec le bord',()=>{
   assert.equal(b.hits,1);
   assert.ok(b.time>1 && b.v<5);
 });
+
+test('Sarra : départ et arrivée sur le sentier, remontée puis pente finale',()=>{
+  const t=makeTrack(0);
+  assert.equal(t.length,555);
+  assert.equal(t.frame(0).p.x,-1297.6);
+  assert.ok(Math.abs(t.frame(t.length).p.z+818.4)<.01);
+  assert.ok(t.terrain(180)>t.terrain(110)+3);
+  assert.ok(t.terrain(550)<t.terrain(480)-15);
+  assert.ok(Math.abs(t.ground(t.length)+55.3)<.01);
+  for (const [lip] of t.jumps) assert.ok(!t.stairs(lip));
+});
