@@ -1,0 +1,206 @@
+import * as T from 'three';
+
+// Axe montant de lyon-osm.json (© contributeurs OpenStreetMap, ODbL).
+// Coordonnées métriques, indépendantes de l'ordre des ways dans le fichier.
+// Départ lancé au milieu du tablier, arrivée au carrefour de Trion.
+export const chouBlanc = {
+  id: 'chou-blanc', name: 'La Chou blanc',
+  splits: [23, 52],
+  points: [
+    [-738,715], [-789.2,691.2], [-797.2,682.6], [-809.8,677.6], [-824.2,669],
+    [-834.8,661.6], [-851.8,647.6], [-868.4,629.4], [-875.2,617.6], [-879,606],
+    [-879.8,592.4], [-878.4,580.4], [-878.6,568], [-884,554], [-893.2,544.8],
+    [-907,539.2], [-922,540], [-934,546.2], [-954,566.6], [-968.4,582],
+    [-980.2,589.2], [-993,588.8], [-1002.8,581.6], [-1007.2,569.6], [-1000.4,494.4],
+    [-999.2,481.6], [-998.8,466.4], [-1000,447], [-1006.4,427.8], [-1014.2,412],
+    [-1023.2,394.2], [-1031.2,382.4], [-1040.6,374.6], [-1053,369.8], [-1067.2,368.6],
+    [-1079.2,370.8], [-1091,376.8], [-1158.6,456], [-1166.2,466.8], [-1170.6,479.6],
+    [-1170.8,492.8], [-1166.2,507.8], [-1155.8,536.4], [-1151.8,555.8], [-1149.2,579.6],
+    [-1148.6,600.6], [-1149.6,612.6], [-1153.2,625.4], [-1161.4,638.2], [-1171.6,644.6],
+    [-1189.2,646], [-1203,640.6], [-1215.4,631.2], [-1224,582], [-1228.4,551.4],
+    [-1230.2,538.8], [-1233.2,517.4], [-1233.6,505.2], [-1231.6,474.8], [-1230.2,448.2],
+    [-1227,406], [-1223.2,333], [-1219.2,316.4], [-1212.8,299.4], [-1214.6,286],
+    [-1244.6,246.2], [-1252.2,234.4], [-1261.6,220.8], [-1286.4,187.8], [-1294.2,177.6],
+    [-1315.8,149.2], [-1328.2,133], [-1339.2,119], [-1350.6,104.2], [-1399.4,41.4],
+    [-1407.8,31.2], [-1445.6,-17.2], [-1452,-28.6], [-1457.4,-43.2]],
+};
+
+export function gatesFor(course, ground) {
+  let distance = 0;
+  const { points } = course;
+  return points.map(([x,z],i) => {
+    const [ax,az] = points[Math.max(0,i-1)];
+    const [bx,bz] = points[Math.min(points.length-1,i+1)];
+    const len = Math.hypot(bx-ax,bz-az);
+    distance += Math.hypot(x-ax,z-az);
+    return { x, z, y: ground(x,z), dx:(bx-ax)/len, dz:(bz-az)/len, distance };
+  });
+}
+
+// Intersection du déplacement avec la porte orientée, même à grande vitesse.
+// Le contrôle vertical écarte notamment les voies du tunnel sous la montée.
+export function crossing(g,a,b) {
+  const side = p => (p.x-g.x)*g.dx+(p.z-g.z)*g.dz;
+  const u=side(a), v=side(b);
+  if (u>=0 || v<0) return null;
+  const f=-u/(v-u);
+  const x=a.x+(b.x-a.x)*f-g.x, z=a.z+(b.z-a.z)*f-g.z;
+  if (Math.abs(x*g.dz-z*g.dx)>7.5 || Math.abs(a.y+(b.y-a.y)*f-g.y)>5) return null;
+  return a.time+(b.time-a.time)*f;
+}
+
+export function timerFor(gates) {
+  let last=null, car=null, next=0, start=0, passed=0;
+  function reset() { last=car=null; next=0; }
+  function tick(vehicle,p,time) {
+    const current={ x:p.x, y:p.y, z:p.z, time };
+    const previous=last;
+    const valid=vehicle && !vehicle.bike && !vehicle.plane && !vehicle.remoteControl;
+    const abort = next && (!valid || vehicle!==car || time-start>300000 ||
+      time-passed>30000 || Math.hypot(p.x-gates[next].x,p.z-gates[next].z)>180);
+    if (!valid || car!==vehicle || !previous || abort) {
+      reset();
+      if (valid) { car=vehicle; last=current; }
+      return abort ? 'abort' : null;
+    }
+    last=current;
+    if (Math.hypot(current.x-previous.x,current.z-previous.z)>30) {
+      const active=next>0;
+      reset();
+      return active ? 'abort' : null;
+    }
+    let event=null;
+    while (next<gates.length) {
+      const at=crossing(gates[next],previous,current);
+      if (at===null) break;
+      if (!next) start=at;
+      passed=at;
+      next++;
+      event=next===1?'start':'pass';
+    }
+    if (next===gates.length) {
+      reset();
+      return 'finish';
+    }
+    return event;
+  }
+  return { tick, get next(){return next;}, elapsed:now=>now-start, split:()=>Math.round(passed-start) };
+}
+
+function clock(ms) {
+  return Math.floor(ms/60000)+'′'+((ms%60000)/1000).toFixed(3).padStart(6,'0')+'″';
+}
+
+export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti }, course=chouBlanc) {
+  const gates=gatesFor(course,(x,z)=>ctx.terrainHeight(x,z));
+  const first=gates[0], finish=gates.at(-1), timer=timerFor(gates);
+  ctx.pois.push({id:course.id,nom:course.name+' · Départ',emoji:'🏁',x:first.x,z:first.z});
+  const key='lyon_hill_v1_'+course.id;
+  let best=null, splits=[], delta='', until=0;
+  try {
+    const saved=JSON.parse(localStorage.getItem(key));
+    if (saved?.ms>0 && Array.isArray(saved.splits)) best=saved;
+  } catch { /* stockage facultatif */ }
+
+  // Les portiques sont visuels uniquement. Trois objets mobiles signalent
+  // la prochaine porte et la trajectoire dans les lacets.
+  const box=new T.BoxGeometry();
+  const color=hex=>new T.MeshBasicMaterial({color:hex});
+  const white=color(0xfffaf0), ink=color(0x102234), gold=color(0xffae29), mint=color(0x4af5ca);
+  function marker(mat,arch=false) {
+    const group=new T.Group();
+    group.userData.repereJeu=true;
+    group.userData.noCull=true;
+    group.visible=false;
+    function bar(x,y,w,h,m) {
+      const mesh=new T.Mesh(box,m);
+      mesh.scale.set(w,h,.24);
+      mesh.position.set(x,y,0);
+      mesh.userData.noShadow=true;
+      group.add(mesh);
+    }
+    for (const sign of [-1,1]) {
+      bar(sign*6.4,arch?2.8:1.35,.24,arch?5.6:2.7,mat);
+      for (const tilt of [-1,1]) {
+        bar(sign*5.95,1.55+tilt*.28,.95,.18,mat);
+        group.children.at(-1).rotation.z=tilt*sign*.7;
+      }
+    }
+    if (arch) {
+      bar(0,5.6,13,.85,ink);
+      for(let j=0;j<20;j++) bar(-6.175+j*.65,5.02,.65,.3,j%2?white:ink);
+      const canvas=document.createElement('canvas');
+      canvas.width=1024; canvas.height=96;
+      const c=canvas.getContext('2d');
+      c.fillStyle='#102234'; c.fillRect(0,0,1024,96);
+      c.fillStyle='#fff9e9'; c.textAlign='center'; c.font='900 72px system-ui';
+      c.fillText(course.name.toUpperCase()+'   /   '+(mat===gold?'DÉPART':'TRION'),512,73);
+      const map=new T.CanvasTexture(canvas);
+      map.colorSpace=T.SRGBColorSpace;
+      const label=new T.Mesh(new T.PlaneGeometry(10,.84),new T.MeshBasicMaterial({map}));
+      label.position.set(0,5.6,.14);
+      group.add(label);
+    }
+    ctx.scene.add(group);
+    return group;
+  }
+  function place(group,g) {
+    group.visible=!!g;
+    if (!g) return;
+    group.position.set(g.x,g.y,g.z);
+    group.rotation.y=Math.atan2(-g.dx,-g.dz);
+  }
+  const startArch=marker(gold,true), endArch=marker(mint,true);
+  const guides=[marker(gold),marker(mint),marker(mint)];
+  const hud=document.createElement('div');
+  hud.style.cssText='position:fixed;top:10%;left:50%;transform:translateX(-50%);z-index:15;pointer-events:none;background:#102234ed;color:white;border-bottom:3px solid #ffae29;border-radius:8px;padding:8px 14px;text-align:center;font:700 14px system-ui;font-variant-numeric:tabular-nums;white-space:pre-line;width:max-content;max-width:92vw';
+  hud.hidden=true;
+  document.body.append(hud);
+  let shown=-1;
+  ctx.updatables.push(()=>{
+    const now=performance.now(), p=ctx.playerPos(), off=hidden();
+    const near=Math.hypot(p.x-first.x,p.z-first.z);
+    if (!timer.next && near>200 && shown===0 && !startArch.visible) return;
+    const v=off?null:vehicle();
+    const event=timer.tick(v,p,now);
+    const n=timer.next;
+    place(startArch,!off && near<180 ? first : null);
+    if (shown!==n) {
+      shown=n;
+      place(endArch,n && n>=gates.length-6 ? finish : null);
+      guides.forEach((m,i)=>place(m,n && n+i<gates.length-1 ? gates[n+i] : null));
+      hud.hidden=!n;
+    }
+    if (event==='abort' && !off) notify(course.name+' · Course abandonnée');
+    if (event==='start') {
+      splits=[]; until=0;
+      audio?.reward?.();
+    }
+    if (event==='pass' && course.splits.includes(n-1)) {
+      const ms=timer.split(), ref=best?.splits[splits.length];
+      splits.push(ms);
+      delta='Inter '+splits.length+' · '+clock(ms)+(ref!=null?'   '+(ms>ref?'+':'')+((ms-ref)/1000).toFixed(2)+' s':'');
+      until=now+3500;
+    }
+    if (event==='finish') {
+      const ms=timer.split(), record=!best || ms<best.ms;
+      if (record) {
+        best={ms,splits};
+        try { localStorage.setItem(key,JSON.stringify(best)); } catch {}
+      }
+      notify('🏁 '+course.name+' · '+clock(ms)+(record?' · Record personnel !':' · Record '+clock(best.ms)));
+      confetti(35);
+      audio?.reward?.();
+    }
+    if (!n) return;
+    const g=gates[n], dist=Math.hypot(g.x-p.x,g.z-p.z);
+    const ahead=gates[Math.min(n+2,gates.length-1)];
+    const turn=g.dx*ahead.dz-g.dz*ahead.dx;
+    const arrow=turn>.33?'↱ Droite':turn<-.33?'↰ Gauche':'↑';
+    const remaining=Math.round(finish.distance-g.distance+dist);
+    const missed=(p.x-g.x)*g.dx+(p.z-g.z)*g.dz>1;
+    const line=missed ? '↶ Reviens avant la porte · '+Math.round(dist)+' m'
+      : now<until ? delta : arrow+'   ·   '+remaining+' m avant Trion';
+    hud.textContent=course.name+'   '+clock(Math.floor(timer.elapsed(now)))+'\n'+line;
+  });
+}
