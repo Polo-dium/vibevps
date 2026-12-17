@@ -674,6 +674,15 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
       }
       return {
         P: t,
+        marks,
+        // à quai ? → { k : rang de l'arrêt dans `marks`, left : s avant le départ }
+        stop: (tau) => {
+          for (let i = 0; i < legs.length; i++) {
+            const g = legs[i], e = g.t0 + g.T;
+            if (tau >= e && tau < e + DWELL) return { k: i + 1, left: e + DWELL - tau };
+          }
+          return null;
+        },
         pos: (tau) => {
           for (const g of legs) {
             if (tau < g.t0) return g.s0;
@@ -717,6 +726,24 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
   }
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
   const boxes = [];
+  // où en est un train : abscisse de la tête, sens, arrêt en cours
+  const etat = (r, now) => {
+    const L = r.ln.a.L;
+    const tau = (((now + r.off) % r.cycle) + r.cycle) % r.cycle;
+    if (tau < r.fwd.P) return { s: r.fwd.pos(tau), dirS: 1, stop: r.fwd.stop(tau), marks: r.fwd.marks, L };
+    const t = tau - r.fwd.P;
+    return { s: L - r.back.pos(t), dirS: -1, stop: r.back.stop(t), marks: r.back.marks, L };
+  };
+  // pose de la voiture i (0 = tête ; la dernière, une cabine, est retournée)
+  const carPose = (r, s, dirS, i) => {
+    const c = s - dirS * (i * MOD + MOD / 2);
+    const [ax, az] = r.ln.a.at(c - dirS * 8), [bx, bz] = r.ln.a.at(c + dirS * 8);
+    let yaw = Math.atan2(-(bx - ax), -(bz - az));
+    if (i === NMOD - 1) yaw += Math.PI;
+    return { x: (ax + bx) / 2, y: r.ln.prof.y(c) + 0.46, z: (az + bz) / 2, yaw, c };
+  };
+  // voyager en TER (terRide.js)
+  ctx.ter = { runs, etat, carPose, MOD, NMOD, DWELL };
   ctx.updatables.push(() => {
     const now = Date.now() / 1000;
     const p = ctx.playerPos?.();
@@ -724,20 +751,15 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     boxes.length = 0;
     glass.emissiveIntensity = 0.85 * Math.min(1, Math.max(0, (ctx.env?.night ?? 0) * 1.6 - 0.2));
     for (const r of runs) {
-      const L = r.ln.a.L;
-      const tau = (((now + r.off) % r.cycle) + r.cycle) % r.cycle;
-      let s, dirS;
-      if (tau < r.fwd.P) { s = r.fwd.pos(tau); dirS = 1; } else { s = L - r.back.pos(tau - r.fwd.P); dirS = -1; }
+      const { s, dirS } = etat(r, now);
       const [hx, hz] = r.ln.a.at(s);
-      if (p && Math.hypot(hx - p.x, hz - p.z) > 900) continue;
+      if (p && Math.hypot(hx - p.x, hz - p.z) > 900 && ctx.terRide?.r !== r) continue;
       for (let i = 0; i < NMOD; i++) {
-        const c = s - dirS * (i * MOD + MOD / 2);
-        const [ax, az] = r.ln.a.at(c - dirS * 8), [bx, bz] = r.ln.a.at(c + dirS * 8);
-        const x = (ax + bx) / 2, z = (az + bz) / 2;
-        let yaw = Math.atan2(-(bx - ax), -(bz - az));
+        // la voiture où l'on est assis : ses volumes pleins (caisse basse,
+        // haut de caisse) masqueraient l'habitacle de terRide.js
+        if (ctx.terRide?.r === r && ctx.terRide.i === i) continue;
+        const { x, y, z, yaw } = carPose(r, s, dirS, i);
         const isCab = i === 0 || i === NMOD - 1;
-        if (i === NMOD - 1) yaw += Math.PI;
-        const y = r.ln.prof.y(c) + 0.46;
         m4.compose(v3.set(x, y, z), q4.setFromAxisAngle(up, yaw), one);
         if (isCab) { ims[0].setMatrixAt(nc, m4); ims[1].setMatrixAt(nc, m4); nc++; } else { ims[2].setMatrixAt(nm, m4); ims[3].setMatrixAt(nm, m4); nm++; }
         boxes.push([x, z, yaw, y]);
@@ -747,7 +769,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     ims[2].count = ims[3].count = nm;
     for (const im of ims) im.instanceMatrix.needsUpdate = true;
     // le train repousse le piéton sur le côté (comme le tram)
-    if (p && !ctx.drivenCar?.()) {
+    if (p && !ctx.drivenCar?.() && !ctx.terRide) {
       for (const [x, z, yaw, by] of boxes) {
         const dx = p.x - x, dz = p.z - z;
         if (Math.abs(dx) + Math.abs(dz) > 16 || Math.abs(p.y - by - 2) > 2.6) continue;

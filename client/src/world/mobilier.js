@@ -278,7 +278,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
 // face à la rue / à l'eau et reste libre ; E ou une touche de déplacement
 // relève. Rien sur le réseau : les autres voient le joueur debout au banc.
 function sitOnBenches(ctx, benches) {
-  if (!benches.length || !ctx.interactables || !ctx.rideFollow) return;
+  if (!benches.length || !ctx.interactables) return; // ctx.rideFollow est posé par main.js APRÈS la construction de la ville
   const CELL = 20, grid = new Map(), gk = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
   for (const b of benches) {
     const k = gk(b[0], b[2]);

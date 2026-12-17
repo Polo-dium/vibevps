@@ -3,7 +3,7 @@ import { carGeometry, makeCarMaterial } from './carModels.js';
 import { paint } from '../render/sculpt.js';
 import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, CAR_KINDS } from '../player/enginCodes.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -161,7 +161,14 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
       if (!r.human?.isAvatar) g.position.y -= 0.3;
     }
   }
-  g.userData.sit = pedalo; // avatars.js : clip `sit`
+  // assis dans un TER : la voiture est déjà là (horaire commun), on ne fait
+  // qu'asseoir le joueur face à son cap
+  const assis = Boolean(eq & EQ_ASSIS);
+  if (assis) {
+    g.rotation.y = vry;
+    if (!r.human?.isAvatar) g.position.y -= 0.3;
+  }
+  g.userData.sit = pedalo || assis; // avatars.js : clip `sit`
 }
 
 export function disposeEquipment(scene, r) {

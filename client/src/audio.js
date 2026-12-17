@@ -734,6 +734,29 @@ export const audio = {
   },
 
   // Petite récompense (tag posé, XP gagnée) : carillon bref et satisfaisant
+  // TER (terRide.js) : carillon de gare maison (trois notes douces, pas le
+  // jingle d'une compagnie), bips de fermeture des portes, roulement sur les
+  // joints de rail (ta-tac des deux bogies)
+  trainChime() {
+    ensure();
+    [[659, 0], [784, 0.42], [523, 0.84]].forEach(([f, at]) => {
+      tone(f, 1.1, { type: 'sine', gain: 0.07, at });
+      tone(f * 2, 0.6, { type: 'sine', gain: 0.018, at });
+    });
+  },
+  trainDoors() {
+    ensure();
+    for (let i = 0; i < 5; i++) tone(1480, 0.09, { type: 'square', gain: 0.035, at: i * 0.22 });
+    noise(0.5, { type: 'bandpass', freq: 600, q: 0.8, gain: 0.08, at: 1.2 });
+  },
+  railClack(vol = 1) {
+    ensure();
+    noise(0.05, { type: 'bandpass', freq: 900, q: 1.4, gain: 0.07 * vol });
+    tone(95, 0.07, { type: 'triangle', gain: 0.06 * vol });
+    noise(0.05, { type: 'bandpass', freq: 800, q: 1.4, gain: 0.055 * vol, at: 0.13 });
+    tone(90, 0.07, { type: 'triangle', gain: 0.05 * vol, at: 0.13 });
+  },
+
   reward() {
     if (!ctx) return;
     tone(880, 0.09, { type: 'sine', gain: 0.1 });

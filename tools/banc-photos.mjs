@@ -44,6 +44,29 @@ async function loadPlaywright() {
 // suit l'échelle de la carte) + décalage (dx, dz) en mètres ; regard vers le
 // POI `to`, ou cap `yaw` (rad, 0 = nord −z, sens trigo) ; tangage `pitch`.
 // Ids : voir <out>/pois.json.
+// VOYAGE EN TER (terRide.js) : on cherche l'instant où le TER n° 0 arrive à
+// quai à Perrache (l'heure du banc suit la vraie horloge) ; à bord, `apres` =
+// secondes après le DÉPART, `regard` = quart de tour (1 = fenêtre de gauche)
+const terJs = (monter, apres = null, regard = 0, lat = -1.9) => `
+  const c = g.ctx, T = c.ter, r = T.runs[0], t0 = (window.__terT0 ??= Date.now());
+  c.terRide && c.abortRides.forEach((a) => a());
+  let td = t0;
+  for (let d = 0; d < r.cycle; d += 1) {
+    const e = T.etat(r, t0 / 1000 + d);
+    if (e.stop && e.stop.left >= 44 && e.dirS < 0 && e.stop.k === 1) { td = t0 + d * 1000; break; }
+  }
+  Date.now = () => td + 3000;
+  const e = T.etat(r, Date.now() / 1000), p = T.carPose(r, e.s, e.dirS, 1), L = T.MOD - 0.4;
+  const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), lx = ${lat}, lz = -L * 0.3;
+  g.controls.teleport(p.x + lx * cs + lz * sn, p.y + 0.1, p.z - lx * sn + lz * cs, g.controls.yaw);
+  for (const u of c.updatables) { try { u(0.3); } catch {} }
+  if (${monter}) {
+    c.interactables.find((i) => /Monter dans le TER/.test(i.label))?.action();
+    ${apres == null ? '' : `Date.now = () => td + (45 + ${apres}) * 1000;`}
+    for (let k = 0; k < 3; k++) for (const u of c.updatables) { try { u(0.05); } catch {} }
+    g.controls.setLook(g.controls.yaw + ${regard} * Math.PI / 2, -0.06);
+  }
+`;
 const LIEUX = {
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },
@@ -135,6 +158,10 @@ const LIEUX = {
   gcbreche: { x: -425, z: 1116, yaw: 2.2, pitch: -0.12, hauteur: 7.05 }, // brèche de 36 m (voie le long du bord)
   gcrue: { x: -515, z: 1150, yaw: 0.2, pitch: 0.32, hauteur: 0.3 }, // le même vu de la rue
   gcair: { x: -470, z: 1150, yaw: 0.5, pitch: -0.55, hauteur: 45 }, // la halle vue d'en haut
+  terquai: { x: -636, z: 1008, yaw: 2.54, pitch: 0.12, js: terJs(false, null, 0, -3.5) }, // devant la porte d'un TER à quai (Perrache)
+  terdedans: { x: -644, z: 1007, yaw: 0, pitch: 0, js: terJs(true) }, // à bord, à quai
+  terroule: { x: -218, z: 1208, yaw: 0, pitch: 0, js: terJs(true, 40, 1) }, // en route, regard par la fenêtre
+  terroule2: { x: -218, z: 1208, yaw: 0, pitch: 0, js: terJs(true, 40, 0) }, // en route, regard vers l'avant
   passerelle2: { x: -495, z: 1005, yaw: 2.61, pitch: 0, hauteur: 7 }, // arrivée sous la verrière
   passair: { x: -420, z: 1010, yaw: 1.2, pitch: -0.35, hauteur: 32 },
   cepair: { x: -680, z: 700, yaw: -2.4, pitch: -0.45, hauteur: 70 },

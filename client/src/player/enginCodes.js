@@ -5,6 +5,7 @@
 export const EQ_JETPACK = 1; // jetpack en vol (dos + flammes)
 export const EQ_PARACHUTE = 2; // voile ouverte
 export const EQ_PEDALO = 4; // pédalo à tête de canard (cap = `vry`)
+export const EQ_ASSIS = 8; // assis dans un TER (cap = `vry`, terRide.js)
 // `vt` : modèle de la voiture conduite (rang dans cette liste, ne jamais
 // réordonner : les anciens clients liraient un autre modèle)
 export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport'];
