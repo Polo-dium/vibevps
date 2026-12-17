@@ -48,6 +48,22 @@ function side(line, x, z) {
   return cross;
 }
 
+// Fleuve le plus proche d'un point d'eau : 'saone' ou 'rhone' (la pêche
+// n'y trouve pas les mêmes poissons ; en aval de la Confluence c'est le Rhône)
+function distLine(line, x, z) {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i];
+    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
+}
+export function fleuveAt(x, z) {
+  return distLine(SAONE, x, z) < distLine(RHONE, x, z) ? 'saone' : 'rhone';
+}
+
 // 'o' = rive droite de la Saône (Vieux Lyon, Fourvière), 'p' = Presqu'île
 // et Croix-Rousse, 'e' = rive gauche du Rhône (et Gerland)
 export function rive(x, z) {

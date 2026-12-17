@@ -1022,6 +1022,8 @@ export function buildSilure(ctx, band) {
   ctx.scene.add(wake);
 
   ctx.silure = {
+    // de sortie et pas encore vaincu (la pêche : il mord plus, fishing.js)
+    get active() { return fish.visible && roundOf() !== deadRound; },
     applyServerMsg(msg) {
       const round = roundOf();
       if (Math.abs(Number(msg.round) - round) > 1) return; // vieux passage

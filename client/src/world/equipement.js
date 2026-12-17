@@ -3,7 +3,7 @@ import { carGeometry, makeCarMaterial } from './carModels.js';
 import { paint } from '../render/sculpt.js';
 import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, CAR_KINDS } from '../player/enginCodes.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -93,6 +93,26 @@ export function makeParachuteModel() {
 }
 
 // --- Pédalo à tête de canard (même modèle que le sien) ---
+// canne vue des autres : poignée liège + blank carbone de 2,6 m, moulinet
+export function makeCanneModel() {
+  const g = new THREE.Group();
+  const scion = new THREE.Group();
+  const blank = new THREE.CylinderGeometry(0.004, 0.014, 2.6, 6);
+  blank.translate(0, 1.3, 0);
+  scion.add(new THREE.Mesh(blank, new THREE.MeshLambertMaterial({ color: 0x1c2430 })));
+  const poignee = new THREE.CylinderGeometry(0.018, 0.018, 0.4, 8);
+  poignee.translate(0, 0.05, 0);
+  scion.add(new THREE.Mesh(poignee, new THREE.MeshLambertMaterial({ color: 0xb08a5a })));
+  const mou = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10), new THREE.MeshLambertMaterial({ color: 0x9aa2aa }));
+  mou.rotation.z = Math.PI / 2;
+  mou.position.set(0, 0.12, 0.04);
+  scion.add(mou);
+  scion.rotation.x = -0.85; // penchée vers l'avant (−z)
+  g.add(scion);
+  g.userData.scion = scion;
+  return g;
+}
+
 let pedaloGeo = null;
 export function makePedaloModel() {
   pedaloGeo ??= paint(pedaloGeometry(0.05), pedaloPalette());
@@ -137,6 +157,18 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
       });
     }
   }
+  // canne à pêche : tenue de la main droite, scion vers l'avant et le haut
+  if (eq & EQ_CANNE && !r.canne) { r.canne = makeCanneModel(); scene.add(r.canne); }
+  if (r.canne) {
+    r.canne.visible = Boolean(eq & EQ_CANNE);
+    if (r.canne.visible) {
+      const s = g.scale.y || 1;
+      tmp.set(0.26, 1.02 * s, -0.25).applyAxisAngle(up, g.rotation.y);
+      r.canne.position.copy(g.position).add(tmp);
+      r.canne.rotation.set(0, g.rotation.y, 0);
+      r.canne.userData.scion.rotation.x = -0.85 + Math.sin(nowSec * 1.3 + (r.flick ??= Math.random() * 10)) * 0.03;
+    }
+  }
   // voile au-dessus de la tête
   if (eq & EQ_PARACHUTE && !r.chute) { r.chute = makeParachuteModel(); scene.add(r.chute); }
   if (r.chute) {
@@ -172,5 +204,5 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
 }
 
 export function disposeEquipment(scene, r) {
-  for (const k of ['jetpack', 'chute', 'pedalo']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+  for (const k of ['jetpack', 'chute', 'pedalo', 'canne']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
 }

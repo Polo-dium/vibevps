@@ -80,7 +80,7 @@ function withFill(src) {
 // 3 ongle.
 const HAND_CACHE = new Map();
 const HAND_PALETTE = [0x2b2d31, 0x16171a, 0xdcab86, 0xf4d3cb].map((c) => new THREE.Color(c));
-function handGeometry(side, pose) {
+export function handGeometry(side, pose) {
   const key = side + pose;
   if (HAND_CACHE.has(key)) return HAND_CACHE.get(key);
   const HZ = HAND_LOCAL_Z;

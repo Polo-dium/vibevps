@@ -22,6 +22,8 @@ export const ACHIEVEMENTS = [
   { id: 'range400', icon: '🎯', name: 'Fine gâchette', desc: '400 pts au stand de tir', test: (p) => (p.best?.['shooting-range'] ?? 0) >= 400 },
   { id: 'zw10', icon: '🧟', name: 'Canut d’acier', desc: 'Tenir 10 vagues de zombies', test: (p) => (p.best?.arena_zombie ?? 0) >= 10 },
   { id: 'zroi', icon: '👑', name: 'Le Réveil du Roi', desc: 'Réveiller Louis XIV en mode zombies', test: (p) => (p.best?.zroi ?? 0) >= 1 },
+  { id: 'peche1', icon: '🎣', name: 'Premier poisson', desc: 'Sortir un poisson de la Saône, du Rhône ou du lac', test: (p) => (p.best?.peche ?? 0) >= 1 },
+  { id: 'silure', icon: '🐟', name: 'Le monstre du Rhône', desc: 'Sortir un poisson d’un mètre ou plus', test: (p) => (p.best?.peche ?? 0) >= 100 },
   { id: 'lvl5', icon: '⭐', name: 'Gone confirmé', desc: 'Atteindre le niveau 5', test: (p) => levelOf(p.xp) >= 5 },
   { id: 'lvl10', icon: '🌟', name: 'Légende de Lyon', desc: 'Atteindre le niveau 10', test: (p) => levelOf(p.xp) >= 10 },
 ];

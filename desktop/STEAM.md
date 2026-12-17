@@ -133,6 +133,8 @@ couleur + version grisée) :
 | ACH_RANGE400 | Fine gâchette | Sharpshooter | 400 pts au stand de tir |
 | ACH_ZW10 | Canut d'acier | Silk Steel | Tenir 10 vagues de zombies |
 | ACH_ZROI | Le Réveil du Roi | The King Awakens | Réveiller Louis XIV en mode zombies |
+| ACH_PECHE1 | Premier poisson | First Catch | Sortir un poisson de la Saône, du Rhône ou du lac |
+| ACH_SILURE | Le monstre du Rhône | The Rhône Monster | Sortir un poisson d'un mètre ou plus |
 | ACH_LVL5 | Gone confirmé | Seasoned Gone | Niveau 5 |
 | ACH_LVL10 | Légende de Lyon | Legend of Lyon | Niveau 10 |
 

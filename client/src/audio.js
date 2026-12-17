@@ -757,6 +757,33 @@ export const audio = {
     tone(90, 0.07, { type: 'triangle', gain: 0.05 * vol, at: 0.13 });
   },
 
+  // PÊCHE (fishing.js) : fouet du lancer, plouf du bouchon, cliquet du
+  // moulinet, ligne qui casse, poisson qui se débat en surface
+  castWhoosh() {
+    ensure();
+    noise(0.32, { type: 'bandpass', freq: 1800, q: 0.7, gain: 0.08 });
+    tone(520, 0.25, { type: 'sine', gain: 0.02, slideTo: 260 });
+  },
+  plouf(vol = 1) {
+    ensure();
+    noise(0.22, { type: 'lowpass', freq: 700, gain: 0.16 * vol });
+    tone(340, 0.14, { type: 'sine', gain: 0.07 * vol, slideTo: 120 });
+  },
+  reelClick() {
+    ensure();
+    for (let i = 0; i < 3; i++) tone(2400 + i * 90, 0.018, { type: 'square', gain: 0.025, at: i * 0.035 });
+  },
+  lineSnap() {
+    ensure();
+    tone(1900, 0.18, { type: 'triangle', gain: 0.09, slideTo: 380 });
+    noise(0.12, { type: 'highpass', freq: 2500, gain: 0.07 });
+  },
+  fishSplash(vol = 1) {
+    ensure();
+    noise(0.35, { type: 'bandpass', freq: 1100, q: 0.6, gain: 0.12 * vol });
+    noise(0.2, { type: 'lowpass', freq: 400, gain: 0.1 * vol, at: 0.05 });
+  },
+
   reward() {
     if (!ctx) return;
     tone(880, 0.09, { type: 'sine', gain: 0.1 });
