@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { WEAPON_IDS } from './player/weapon.js';
 import { MAP } from './world/mapScale.js';
+import { setMeteoImposee } from './world/weather.js';
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -16,6 +18,37 @@ const DEFINITION = 0.85; // part de la définition du palier, figée pendant la 
 // Marge en tête et en queue de chaque vidéo (s) : image tenue (ou mouvement
 // prolongé pour les plans `prolonger`) qui sert aux fondus enchaînés au montage.
 const MARGE = 0.5;
+// PRISE IMAGE PAR IMAGE (17/12/2026) : pendant une prise, le temps du jeu est
+// une horloge VIRTUELLE qui avance de 1/30 s par image enregistrée
+// (performance.now et Date.now remplacés le temps de la prise) : la vidéo est
+// fluide à 30 i/s même si l'appareil n'en rend que 10 — la prise dure
+// simplement plus longtemps. Image de taille fixe (16:9), encodée en H.264
+// par WebCodecs et rangée en MP4. Sans WebCodecs (ou ?tournage=N&direct) :
+// l'ancien enregistrement en temps réel (MediaRecorder).
+const FPS = 30;
+const vraiPerf = performance.now.bind(performance), vraiDate = Date.now.bind(Date);
+
+async function encodeurMp4(W, H) {
+  if (typeof window.VideoEncoder !== 'function' || typeof window.VideoFrame !== 'function') return null;
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42002a']) {
+    for (const accel of ['prefer-hardware', 'no-preference']) {
+      const cfg = { codec, width: W, height: H, bitrate: W > 1500 ? 14e6 : 8e6, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration: accel };
+      try { if (!(await VideoEncoder.isConfigSupported(cfg)).supported) continue; } catch { continue; }
+      const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: FPS }, fastStart: 'in-memory' });
+      const e = { err: null };
+      e.enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (x) => { e.err = x; } });
+      try { e.enc.configure(cfg); } catch { continue; }
+      e.fin = async () => {
+        await e.enc.flush();
+        e.enc.close();
+        muxer.finalize();
+        return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+      };
+      return e;
+    }
+  }
+  return null;
+}
 
 // Plans simples : `d` durée filmée (s), `pose` temps d'installation avant de
 // filmer (chargement du décor autour de la caméra), `vue(t)` avec t de 0 à 1.
@@ -54,7 +87,8 @@ const PLANS = [
   { nom: 'Arène : dans les pas d’un bot', arene: true, jouer: planPoursuite },
   { nom: 'Arène : la balle', arene: true, jouer: planBalle },
   // (ajouté en dernier : les liens ?tournage=N des plans existants ne bougent pas)
-  { nom: 'À pied, vue de dos : place Bellecour', jouer: planDos },
+  { nom: 'À pied, vue de dos : place Bellecour', jouer: (o) => planDos(o, { chemin: cheminBellecour, vitesse: 2.0, phase: 0.18 }) },
+  { nom: 'À pied, vue de dos : rue Saint-Jean', jouer: (o) => planDos(o, { chemin: () => cheminPolyligne(RUE_SAINT_JEAN, 78), vitesse: 1.5, phase: 0.2, leve: 6, decal: -0.8 }) },
 ];
 
 // Plan de l'ancienne carte → carte à l'échelle réelle
@@ -84,29 +118,57 @@ async function planAlpes(o) {
 // (player/chase.js, même avatar que chez les autres : world/selfBody.js), pas
 // une caméra de tournage. Le personnage marche sur la place Bellecour vers
 // Louis XIV, Fourvière au fond ; la caméra d'épaule est celle des joueurs.
-async function planDos(o) {
+async function planDos(o, { chemin, vitesse, phase, leve = 3, decal = 0 }) {
   if (!o.vueDeDos || !o.selfBody) return;
-  const roi = o.ctx.pois.find((q) => q.id === 'roi'), bas = o.ctx.pois.find((q) => q.id === 'basilique');
-  if (!roi || !bas) return;
-  const l = Math.hypot(bas.x - roi.x, bas.z - roi.z), dx = (bas.x - roi.x) / l, dz = (bas.z - roi.z) / l;
-  const COTE = -7, DEPART = 24, VITESSE = 2.0, D = 7; // m, m, m/s (marche vive), s
-  const x0 = roi.x - dx * DEPART + dz * COTE, z0 = roi.z - dz * DEPART - dx * COTE;
+  const c = chemin(o);
+  if (!c) return;
+  const D = 7, ELAN = 1.5; // s filmées ; s d'élan avant la prise (la foulée est prise)
   // t de 0 à 1 sur la prise ; en dehors (marges, élan) le personnage continue de marcher
   const vue = (t) => {
-    const s = VITESSE * D * t, x = x0 + dx * s, z = z0 + dz * s, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + EYE;
-    return { pos: [x, y, z], look: [x + dx * 100, y + 3, z + dz * 100], fov: 75, phase: 0.18, dos: true };
+    // `decal` : pas de côté par rapport au tracé (+ = à droite de la marche)
+    const q = c(vitesse * D * t), p = { ...q, x: q.x - q.dz * decal, z: q.z + q.dx * decal };
+    const y = (o.ctx.terrainHeight?.(p.x, p.z) ?? 0) + EYE;
+    return { pos: [p.x, y, p.z], look: [p.x + p.dx * 100, y + leve, p.z + p.dz * 100], fov: 75, phase, dos: true };
   };
   o.vueDeDos(true); // charge le personnage si besoin (palier Bas)
   try {
-    const ELAN = 1.5, tA = -(MARGE + ELAN) / D; // départ arrêté, hors prise
+    const tA = -(MARGE + ELAN) / D; // départ arrêté, hors prise
     for (let i = 0; i < 100 && !o.selfBody.ready && !o.selfBody.failed; i++) await o.tenir(0.2, () => vue(tA));
     if (!o.selfBody.ready) { console.warn('tournage : personnage indisponible, plan à pied sauté'); return; }
     await o.tenir(3, () => vue(tA)); // le décor se charge, la caméra d'épaule se place
-    await o.tenir(ELAN, (u) => vue(tA + (u * ELAN) / D)); // l'élan : la foulée est prise avant la prise
+    await o.tenir(ELAN, (u) => vue(tA + (u * ELAN) / D));
     await o.filmer(D, vue, { prolonger: true });
   } finally {
     o.vueDeDos(false);
   }
+}
+// Bellecour : droit vers Louis XIV, Fourvière au fond
+function cheminBellecour(o) {
+  const roi = o.ctx.pois.find((q) => q.id === 'roi'), bas = o.ctx.pois.find((q) => q.id === 'basilique');
+  if (!roi || !bas) return null;
+  const l = Math.hypot(bas.x - roi.x, bas.z - roi.z), dx = (bas.x - roi.x) / l, dz = (bas.z - roi.z) / l;
+  const COTE = -7, DEPART = 24;
+  const x0 = roi.x - dx * DEPART + dz * COTE, z0 = roi.z - dz * DEPART - dx * COTE;
+  return (s) => ({ x: x0 + dx * s, z: z0 + dz * s, dx, dz });
+}
+// RUE SAINT-JEAN (17/12/2026) : le tracé OSM de la rue, de la Tour Rose vers la
+// place Saint-Jean (pavés, vitrines, enseignes, lanternes, balcons). Le cap
+// est lissé sur ±6 m : la caméra d'épaule suit la rue sans à-coups aux coudes.
+const RUE_SAINT_JEAN = [[-351, -480], [-353, -471], [-364, -433], [-368, -424], [-374, -407], [-385, -370]];
+function cheminPolyligne(P, depart) {
+  const L = [0];
+  for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const at = (s) => {
+    s = Math.max(0, Math.min(L[L.length - 1], s));
+    let i = 1;
+    while (i < P.length - 1 && L[i] < s) i++;
+    const k = (s - L[i - 1]) / Math.max(1e-6, L[i] - L[i - 1]);
+    return [lerp(P[i - 1][0], P[i][0], k), lerp(P[i - 1][1], P[i][1], k)];
+  };
+  return (s) => {
+    const [x, z] = at(depart + s), a = at(depart + s - 6), b = at(depart + s + 6), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { x, z, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l };
+  };
 }
 
 // --- Plans écrits -----------------------------------------------------------
@@ -507,7 +569,28 @@ async function planBalle(o) {
 }
 
 // --- Moteur ------------------------------------------------------------------
-export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, figerDefinition, selfBody, vueDeDos, lumiereDuJeu }) {
+export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, figerDefinition, selfBody, vueDeDos, lumiereDuJeu, post, tailleFixe }) {
+  const params = new URLSearchParams(location.search);
+  const parImage = !params.has('direct') && typeof window.VideoEncoder === 'function' && !!post && !!tailleFixe;
+  const [W, H] = params.get('video') === '720' ? [1280, 720] : [1920, 1080];
+  // horloge virtuelle des prises image par image
+  let horloge = null, capture = null;
+  const horlogeVirtuelle = (on) => {
+    if (on) {
+      const r = vraiPerf();
+      horloge = { v: r, v0: r, r0: r, d0: vraiDate() };
+      performance.now = () => horloge.v;
+      Date.now = () => horloge.d0 + (horloge.v - horloge.v0);
+    } else {
+      performance.now = vraiPerf;
+      Date.now = vraiDate;
+      horloge = null;
+    }
+  };
+  if (post) { // l'image vient d'être rendue : on la prend, puis le temps avance d'une image
+    const rendu = post.render.bind(post);
+    post.render = (...a) => { const r = rendu(...a); capture?.(); return r; };
+  }
   const cam = { pos: [0, 30, 0], look: [0, 0, -100], fov: 60, yaw: 0, pitch: 0, joueur: null, bras: false, dos: false };
   let actif = false;
   const seul = Number(new URLSearchParams(location.search).get('tournage')) || 0;
@@ -599,14 +682,16 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
   }
 
   async function tourner() {
-    if (!enregistreur()) { dire('Ce navigateur ne sait pas enregistrer le canvas.'); return; }
+    if (!parImage && !enregistreur()) { dire('Ce navigateur ne sait pas enregistrer le canvas.'); return; }
     bouton.hidden = true;
     const prises = []; // une vidéo par plan : fichiers légers, faciles à envoyer et à monter
     // Palier Élevé le temps du tournage, sans que la garde de fluidité le redescende
     const avant = { fov: camera.fov, niveau: quality.level, manuel: localStorage.getItem('lyon_quality_manual') };
     localStorage.setItem('lyon_quality_manual', '1');
     quality.set('eleve');
-    figerDefinition(DEFINITION);
+    figerDefinition(parImage ? 1 : DEFINITION);
+    if (parImage) tailleFixe(W, H); // 16:9 quel que soit l'écran
+    setMeteoImposee('clair'); // ni neige au sol, ni brume du jour : des prises reproductibles
     const kcStart = killcam.start;
     killcam.start = () => false; // pas de rejeu de mort : la caméra reste au plan
     visibles = new Map(camera.children.map((e) => [e, e.visible]));
@@ -620,10 +705,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     // filme `vue(t)` pendant `secondes` dans un fichier à part
     // `prolonger` : le mouvement continue dans les marges (vue(t) appelée pour
     // t un peu hors de [0, 1]) ; sinon l'image est tenue au début et à la fin
-    const filmer = async (secondes, vue, { prolonger = false } = {}) => {
-      const e = enregistreur();
-      panneau.style.visibility = 'hidden'; // rien d'autre que l'image pendant la prise
-      e.rec.start(1000);
+    const jouerPrise = async (secondes, vue, prolonger) => {
       if (prolonger) {
         const T = secondes + 2 * MARGE;
         await tenir(T, (u) => vue((u * T - MARGE) / secondes));
@@ -632,9 +714,39 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
         await tenir(secondes, vue);
         await tenir(MARGE, () => vue(1));
       }
-      e.rec.stop();
+    };
+    const filmer = async (secondes, vue, { prolonger = false } = {}) => {
+      const duree = secondes + 2 * MARGE;
+      const E = parImage ? await encodeurMp4(W, H) : null;
+      // en temps réel, rien d'autre que l'image à l'écran (une capture d'écran
+      // resterait propre) ; image par image, le panneau montre l'avancement
+      if (!E) panneau.style.visibility = 'hidden';
+      if (E) {
+        let n = 0;
+        const N = Math.round(duree * FPS);
+        horlogeVirtuelle(true);
+        capture = () => {
+          if (n >= N || E.err) { horloge.v += 1000 / FPS; return; } // (le temps avance toujours : la prise se termine)
+          if (vraiPerf() - horloge.r0 < horloge.v - horloge.v0) return; // jamais plus vite que le temps réel
+          if (E.enc.encodeQueueSize > 6) return; // l'encodeur souffle : on rejoue la même image
+          const f = new VideoFrame(renderer.domElement, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+          E.enc.encode(f, { keyFrame: n % FPS === 0 });
+          f.close();
+          n++;
+          horloge.v += 1000 / FPS;
+          dire(`Plan ${numero} : image ${n}/${N}`);
+        };
+        try { await jouerPrise(secondes, vue, prolonger); } finally { capture = null; horlogeVirtuelle(false); }
+        const blob = await E.fin();
+        prises.push({ blob, ext: 'mp4', plan: numero, duree: n / FPS, images: n });
+      } else {
+        const e = enregistreur();
+        e.rec.start(1000);
+        await jouerPrise(secondes, vue, prolonger);
+        e.rec.stop();
+        prises.push({ blob: await e.fin, ext: e.ext, plan: numero, duree });
+      }
       panneau.style.visibility = '';
-      prises.push({ blob: await e.fin, ext: e.ext, plan: numero, duree: secondes + 2 * MARGE });
     };
     const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera, selfBody, vueDeDos,
       placer: (p) => { cam.joueur = p; }, avantRendu: (fn) => { crochet = fn; } };
@@ -677,6 +789,8 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     globalThis.__forcePhase = null;
     camera.fov = avant.fov; camera.updateProjectionMatrix();
     montrerBras();
+    setMeteoImposee(null);
+    if (parImage) tailleFixe(null);
     figerDefinition(null);
     quality.set(avant.niveau);
     if (avant.manuel == null) localStorage.removeItem('lyon_quality_manual'); else localStorage.setItem('lyon_quality_manual', avant.manuel);
@@ -699,7 +813,8 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     bouton.onclick = () => { liens.remove(); tourner(); };
   }
 
-  dire(seul ? `Mode tournage : plan ${seul} seul (${PLANS[seul - 1]?.nom ?? 'inconnu'}).` : `Mode tournage : ${PLANS.length} plans, environ 3 minutes. Téléphone plié, en paysage ; ne touche à rien pendant la prise.`);
+  const mode = parImage ? ` Prise image par image en ${W}×${H} à ${FPS} i/s : même si l'écran rame, la vidéo sera fluide.` : ' Prise en temps réel.';
+  dire((seul ? `Mode tournage : plan ${seul} seul (${PLANS[seul - 1]?.nom ?? 'inconnu'}).` : `Mode tournage : ${PLANS.length} plans.`) + mode + ' Ne touche à rien pendant la prise.');
   bouton.textContent = 'Lancer le tournage';
   bouton.onclick = tourner;
 }

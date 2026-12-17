@@ -2527,7 +2527,27 @@ npm start          # serveur de prod (sert client/dist)
     pas renuméroter) : la VRAIE vue de dos du jeu — `vueDeDos(on)` →
     `tournageDos` force `chase.begin` (player/chase.js) et `selfBody` même sous
     `state.tournage` ; `pose()` ne touche pas la caméra quand `cam.dos`.
-    Montage conseillé : 1 → 12 → 5 (7 + 8 + 7 s marges comprises). Banc :
+    PRISE IMAGE PAR IMAGE (17/12/2026, après les premières captures de Polo
+    sur téléphone : 16 à 23 i/s saccadées, neige au sol) : pendant `filmer`,
+    HORLOGE VIRTUELLE — `performance.now` et `Date.now` remplacés, le temps
+    avance de 1/30 s par image prise (`post.render` enveloppé : l'image est
+    lue par `VideoFrame(canvas)` juste après le rendu, jamais plus vite que le
+    temps réel, rejouée si l'encodeur a plus de 6 images en attente ; une
+    fois toutes les images prises, le temps avance quand même, sinon la prise
+    ne finissait pas), encodage H.264 WebCodecs (`encodeurMp4` : High 4.0 →
+    Main → Baseline, matériel puis logiciel, 14 Mb/s) rangé en MP4 par
+    mp4-muxer : 30 i/s exactes quel que soit l'appareil. Image FIXE 1920 ×
+    1080 (`?video=720` : 1280 × 720) par `tailleFixe` (main.js
+    `tailleTournage` : pixel ratio 1, aperçu à l'écran sans déformation,
+    `onResize` / `applyRenderScale` la respectent). `?direct` ou pas de
+    WebCodecs : ancien enregistrement en temps réel (MediaRecorder). MÉTÉO
+    imposée `clair` pendant tout le tournage (`setMeteoImposee`, weather.js :
+    ni neige au sol, ni brume du jour). Plan 13 « À pied, vue de dos : rue
+    Saint-Jean » (tracé OSM `RUE_SAINT_JEAN`, de la Tour Rose vers la place
+    Saint-Jean, cap lissé sur ±6 m, 0,8 m à gauche du tracé : la caméra
+    d'épaule frôlait la façade de droite). `planDos(o, { chemin, vitesse,
+    phase, leve, decal })` sert aux plans 12 et 13.
+    Montage conseillé : 1 → 13 → 5 (7 + 8 + 7 s marges comprises). Banc :
     banc-photos `--query=tournage=N --eval=` d'un script qui clique « Lancer le
     tournage » et enveloppe `post.render` ; au palier Élevé ce banc plante en
     mémoire à Fourvière sur cette machine (forcer `quality.set` à Moyen dans

@@ -26,8 +26,13 @@ const DAY_MS = 86_400_000;
 const FORCED = (() => {
   try { return new URLSearchParams(location.search).get('meteo'); } catch { return null; }
 })();
+// MODE TOURNAGE seulement (tournage.js) : temps imposé le temps des prises,
+// pour des images reproductibles. Jamais posé hors ?tournage.
+let imposee = null;
+export function setMeteoImposee(type) { imposee = type || null; cover = null; }
+const forced = () => imposee ?? FORCED;
 export function dayWeather(now = Date.now()) {
-  if (FORCED) return FORCED;
+  if (forced()) return forced();
   const d = Math.floor((now + 3_600_000) / DAY_MS); // jour de Paris (à l'heure d'hiver)
   const h = (((d * 2654435761) >>> 0) % 1000) / 1000;
   const season = currentSeason(new Date(now));
@@ -45,7 +50,7 @@ export const dayWeatherLabel = (now) => DAY_LABEL[dayWeather(now)] ?? '';
 function precip(now) {
   const type = dayWeather(now);
   if (type === 'clair' || type === 'gris') return 0;
-  if (FORCED) return type === 'brume' ? 0 : 0.8; // ?meteo= : chute continue
+  if (forced()) return type === 'brume' ? 0 : 0.8; // ?meteo= : chute continue
   const k = type === 'brume' ? 0.5 : type === 'orage' ? 1.6 : 2.2; // longueur des averses
   return sharedRain(now, k);
 }
@@ -75,6 +80,7 @@ export function dampFloor(now = Date.now()) {
 // fil des images : la même chez tous.
 let cover = null, coverAt = 0;
 export function snowCover(now = Date.now()) {
+  if (imposee) return imposee === 'neige' ? 0.85 : 0; // (mode tournage)
   const step = (from, to) => {
     for (let t = from; t < to; t += 5000) {
       const s = snowAmount(t);

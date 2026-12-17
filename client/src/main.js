@@ -395,7 +395,22 @@ async function boot() {
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
   let aoOn = true;
   let aoCuts = 0;
+  // MODE TOURNAGE seulement : image de taille FIXE (1920 × 1080…) pendant
+  // les prises image par image, quel que soit l'écran (tournage.js)
+  let tailleTournage = null;
+  function appliquerTailleTournage() {
+    const [w, h] = tailleTournage;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    const { w: vw, h: vh } = viewSize(), k = Math.min(vw / w, vh / h); // aperçu à l'écran, sans déformation
+    renderer.domElement.style.width = `${Math.round(w * k)}px`;
+    renderer.domElement.style.height = `${Math.round(h * k)}px`;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    post.setSize(w, h);
+  }
   function applyRenderScale() {
+    if (tailleTournage) return appliquerTailleTournage();
     renderer.setPixelRatio(basePixelRatio() * renderScale);
     const { w, h } = viewSize();
     post.setSize(w, h);
@@ -1850,6 +1865,8 @@ async function boot() {
       controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, selfBody,
       vueDeDos: (on) => { tournageDos = on; if (on) selfBody.load(); },
       lumiereDuJeu: (on) => { tournageLumiere = on; },
+      post,
+      tailleFixe: (w, h) => { tailleTournage = w ? [w, h] : null; if (w) appliquerTailleTournage(); else onResize(); },
       // définition figée pendant la prise (un changement de taille en cours d'enregistrement abîme la vidéo)
       figerDefinition: (k) => { state.tournage = k != null; if (k != null) { renderScale = k; applyRenderScale(); } },
     }));
@@ -2671,6 +2688,7 @@ async function boot() {
   }
 
   function onResize() {
+    if (tailleTournage) return appliquerTailleTournage();
     const { w, h } = viewSize();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
