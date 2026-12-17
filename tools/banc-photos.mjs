@@ -75,6 +75,10 @@ const LIEUX = {
   balmeair: { from: 'basilique', dx: 420, dz: 0, hauteur: 190, yaw: 1.57, pitch: -0.42 },
   croixair: { x: -150, z: -1250, hauteur: 230, yaw: 0, pitch: -0.55 },
   bandeair: { x: -1080, z: -330, hauteur: 260, yaw: 0, pitch: -0.75 },
+  toitsair: { x: 40, z: -260, hauteur: 170, yaw: 0, pitch: -0.9 }, // vrais toits (toitsReels.js) : la Presqu'île d'en haut
+  toitsbas: { x: 120, z: -380, hauteur: 75, yaw: 0.6, pitch: -0.42 }, // toits de près, en biais
+  toitsvieux: { x: -300, z: -120, hauteur: 95, yaw: -1.4, pitch: -0.5 }, // Vieux Lyon et Fourvière
+  toitpres: { x: 150, z: -330, hauteur: 34, yaw: 0.6, pitch: -0.55 }, // tuiles et pignons de près
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },

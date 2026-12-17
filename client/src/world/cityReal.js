@@ -83,6 +83,7 @@ import { buildEnseignes } from './enseignes.js';
 import { buildVitrinesNuit } from './portes.js';
 import { buildDevantures } from './devantures.js';
 import { ARBRE_H, ARBRE_R } from './arbresLidar.js';
+import { cleBatiment, toitReel, hauteurToit, toitsPraticables } from './toitsReels.js';
 import { touchesXZ } from '../player/colShape.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -2799,10 +2800,17 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     return false;
   };
   ctx.modernCount = 0;
+  const toitsMap = full ? ctx.toitsReels ?? null : null;
+  const toitsStats = { trouves: 0, pentes: 0 };
+  const toitsListe = [];
   for (let bi = 0; bi < data.buildings.length; bi++) {
     if (bi && bi % 1500 === 0) await ctx.buildPause?.('Les immeubles… ' + Math.round((100 * bi) / data.buildings.length) + ' %', 80);
     const b = data.buildings[bi];
     let h = Math.max(3, b.h);
+    // VRAIS TOITS (world/toitsReels.js) : hauteur de façade réelle de la
+    // Métropole — aucun rand() n'en dépend, la séquence reste identique
+    const tr = toitsMap ? toitsMap.get(cleBatiment(b)) ?? null : null;
+    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; }
     const pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
     if (pts.length < 3) continue;
@@ -2872,7 +2880,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       cz > BB.minZ - 34 && cz < BB.maxZ + 34;
     const vieuxLyon = !nearBelle && inVieuxLyon(cx, cz);
     if (nearBelle) {
-      h = 19.2 + (hash2(bi) % 3) * 0.5; // quasi uniforme, ~6 étages
+      if (!tr) h = 19.2 + (hash2(bi) % 3) * 0.5; // quasi uniforme, ~6 étages
       wallColor.set(0xece3cd).offsetHSL(0, 0, (rand() - 0.5) * 0.015);
       roofColor.set(0x6d7585).offsetHSL(0, 0, (rand() - 0.5) * 0.02);
     } else if (vieuxLyon) {
@@ -2918,7 +2926,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // pierre, ocre ou brique (hachage), fenêtres et toit de tuiles ou de zinc
     // (16/12/2026 — c'étaient de longues boîtes d'enduit aveugles, jusque sur
     // la grande île du lac)
-    if (b.parc) { h = Math.min(h, 4.8 * RH); wallColor.set(PARC_TINTS[hash2(bi * 29 + 3) % PARC_TINTS.length]); }
+    if (b.parc) { if (!tr) h = Math.min(h, 4.8 * RH); wallColor.set(PARC_TINTS[hash2(bi * 29 + 3) % PARC_TINTS.length]); }
     const modern = !b.parc && !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
     if (modern) {
       ctx.modernCount++;
@@ -3172,7 +3180,12 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     const footA = (maxX - minX) * (maxZ - minZ);
     const zincTint = nearBelle ||
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
+    // Toit réel en pente (squelette de l'îlot, world/toitsReels.js) : ni
+    // halle, ni rotonde (sa mansarde à dôme), ni immeuble moderne
+    const reel = !!(tr && tr.pente && !modern && !b.auvent && !rotonde);
     const roofKind = b.auvent ? 'plat' : rotonde ? 'zinc' // mansarde de zinc à lucarnes, comme en 1900
+      : reel ? (zincTint ? 'zinc' : 'tuile')
+      : tr && !b.parc ? 'plat'
       : b.parc ? (footA < 30 * K2 ? 'plat' : footA < 2600 ? 'tuile' : 'zinc')
       : (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
       ? 'plat' : zincTint ? 'zinc' : 'tuile';
@@ -3181,7 +3194,14 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // Les îlots anciens à cours (holes) gardent leur couverture de tuiles vue de haut.
     if (roofKind === 'plat' && (!holes.length || modern)) roofColor.set(FLAT_TINTS[hash2(bi * 23 + 11) % FLAT_TINTS.length]);
     if (b.auvent) roofColor.set(0xa3abb0); // couverture métallique / verrière de la halle
-    const roof = holes.length
+    if (reel) {
+      // corniche simple (Élevé) sans toit, puis les pans réels
+      addRoof(tile, pts.map(([x, z]) => [x, z]), y1, { kind: 'aucun', stoneColor: acroCol, cornice: withCornice && h > 7 * KH && footA > 40 * K2 });
+      toitsStats.pentes++;
+    }
+    const roof = reel
+      ? toitReel(tile, tr, rings, y1, { roofColor, wallColor, zinc: roofKind === 'zinc' })
+      : holes.length
       ? flatRoofWithHoles(tile, pts, holes, y1, roofColor)
       : addRoof(tile, pts.map(([x, z]) => [x, z]), y1, {
         kind: roofKind, roofColor, stoneColor: acroCol,
@@ -3191,7 +3211,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
 
     // Acrotère (rebord de toit en pierre) sur les toits-terrasses : rendu
     // dans le mesh de toit (couleur unie). Réaliste + repère de bord.
-    if (!roof.inset && footA > 50 * K2 && h > 7 * KH) {
+    if (!roof.inset && !roof.reel && footA > 50 * K2 && h > 7 * KH) {
       const ah = 0.75;
       for (const ring of rings) for (let i = 0; i < ring.length; i++) {
         const [x1, z1] = ring[i];
@@ -3236,7 +3256,27 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // Fine (0,7 m) juste sous le toit — les murs gèrent les côtés.
     // Avec des cours : une plateforme par triangle du toit, pour ne pas
     // couvrir la cour d'un sol invisible.
-    if (holes.length) {
+    if (roof.reel) {
+      // toit en pente : le sol praticable vient de la surface des pans
+      // (toitsPraticables) ; plateforme à la gouttière sans cour seulement
+      toitsListe.push({ rec: tr, y1 });
+      if (!holes.length) ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: y1 - 0.7, maxY: y1, poly: pts });
+      // souches de cheminée sur le faîtage (sommets les plus hauts, hachage)
+      if (h > 7 * KH) {
+        let ym = 0;
+        for (const v of tr.y) ym = Math.max(ym, v);
+        const n = ctx.detail === 'eleve' ? 3 : ctx.detail === 'moyen' ? 2 : 1;
+        const cand = [];
+        for (let k = 0; k < tr.y.length; k++) if (tr.y[k] > ym * 0.92 && ym > 0.6) cand.push(k);
+        for (let k = 0; k < n && cand.length; k++) {
+          const vi = cand[hash2(bi * 53 + k * 19) % cand.length];
+          if (k > 0 && hash2(bi * 7 + k) % 3 === 0) continue;
+          const [p0, p1] = [pts[0], pts[1 % pts.length]];
+          tile.ch.push([tr.x[vi], y1 + tr.y[vi] - 0.25, tr.z[vi], Math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0]),
+            1 + (hash2(bi + k * 31) % 3) * 0.15, wallColor.getHex()]);
+        }
+      }
+    } else if (holes.length) {
       for (const [ax, az, bx, bz, qx, qz] of roof.tris) {
         ctx.colliders.push({
           minX: Math.min(ax, bx, qx), maxX: Math.max(ax, bx, qx),
@@ -3302,20 +3342,25 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       }
       if (inside) {
         roofProps.push({
-          x: px, z: pz, y: roof.yTop, s, red,
+          x: px, z: pz, y: roof.reel ? y1 + (hauteurToit(tr, px, pz) ?? 0) : roof.yTop, s, red,
           // toit en pente : l'édicule traversait le brisis ; on n'y garde que
           // la souche de cheminée (aucun rand() de plus consommé)
-          sloped: !!roof.inset,
+          sloped: !!roof.inset || !!roof.reel,
         });
       }
     }
 
     // Candidat rooftop bar : grand toit plat, accessible et assez rectangulaire
     const realA = Math.abs(area) / 2;
-    if (!roof.inset && !holes.length && foot > 210 * K2 && h >= 12 * KH && h <= 46 * KH && realA / foot > 0.72) {
+    if (!roof.inset && !roof.reel && !holes.length && foot > 210 * K2 && h >= 12 * KH && h <= 46 * KH && realA / foot > 0.72) {
       rooftopCandidates.push({ cx, cz, y1, w: maxX - minX, d: maxZ - minZ });
     }
     kept += 1;
+  }
+  if (toitsMap) {
+    toitsPraticables(ctx, toitsListe);
+    ctx.toitsStats = { ...toitsStats, fichier: toitsMap.size };
+    console.info('[toits réels]', ctx.toitsStats);
   }
 
   // Rooftop bars : on sème quelques terrasses festives sur les grands toits,

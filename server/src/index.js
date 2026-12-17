@@ -9,7 +9,7 @@ import { api } from './api.js';
 import { setupWs } from './ws.js';
 import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
-import { startOsmAutoUpdate } from './osmUpdate.js';
+import { startOsmAutoUpdate, startToitsAutoUpdate } from './osmUpdate.js';
 import { startPiperAutoInstall, ttsAvailable } from './tts.js';
 import { startWhisperAutoInstall, sttAvailable } from './stt.js';
 
@@ -20,7 +20,9 @@ const app = express();
 app.disable('x-powered-by');
 // L'état multijoueur et la carte OSM sont très compressibles. Cette couche
 // protège aussi les déploiements où le reverse proxy n'active pas gzip/Brotli.
-app.use(compression({ threshold: 1024 }));
+// .bin (arbres LiDAR, toits réels) : octet-stream n'est pas compressé par
+// défaut, ces fichiers gagnent ~30 % en gzip
+app.use(compression({ threshold: 1024, filter: (req, res) => /\.bin$/.test(req.path) || compression.filter(req, res) }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -39,6 +41,8 @@ app.get('/og-image.png', (req, res) => {
 const distDir = path.join(__dirname, '..', '..', 'client', 'dist');
 const publicOsm = path.join(__dirname, '..', '..', 'client', 'public', 'lyon-osm.json');
 startOsmAutoUpdate(publicOsm); // dernière carte publiée par la GitHub Action
+const dataToits = path.join(__dirname, '..', 'data', 'toits.bin');
+startToitsAutoUpdate(dataToits); // vrais toits refaits pour cette carte (action toits.yml)
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => (
@@ -82,6 +86,16 @@ app.get('/lyon-osm.json', (req, res) => {
   // tout en laissant les mises à jour OSM se propager rapidement.
   res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
   if (fs.existsSync(file)) res.sendFile(file);
+  else res.status(404).end();
+});
+
+// Vrais toits : la version récupérée de la branche toits-data (accordée à la
+// dernière carte OSM) passe avant celle du dépôt
+app.get('/toits.bin', (req, res) => {
+  const file = [dataToits, path.join(__dirname, '..', '..', 'client', 'public', 'toits.bin'), path.join(distDir, 'toits.bin')]
+    .find((f) => fs.existsSync(f));
+  res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  if (file) res.type('application/octet-stream').sendFile(file);
   else res.status(404).end();
 });
 

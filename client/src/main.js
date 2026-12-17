@@ -98,6 +98,7 @@ import { startMatieres } from './render/matieres.js';
 import { buildGrass } from './world/grass.js';
 import { createSousBois } from './world/sousbois.js';
 import { chargerArbresLidar } from './world/arbresLidar.js';
+import { chargerToits } from './world/toitsReels.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
@@ -151,6 +152,8 @@ async function boot() {
   const OSM_GITHUB = 'https://raw.githubusercontent.com/Polo-dium/vibevps/osm-data/lyon-osm.json';
   // arbres réels (LiDAR 2023 de la Métropole, world/arbresLidar.js), en parallèle
   const lidarPromise = chargerArbresLidar();
+  // vrais toits et hauteurs de façade (Métropole de Lyon, world/toitsReels.js)
+  const toitsPromise = chargerToits();
   const osmPromise = fetch('/lyon-osm.json')
     .then((res) => res.ok ? res.json() : null)
     .then(async (data) => {
@@ -672,8 +675,10 @@ async function boot() {
     };
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     ctx.arbresLidar = await lidarPromise;
+    ctx.toitsReels = await toitsPromise;
     await buildRealCity(ctx, osmData);
     ctx.arbresLidar = null; // copiés dans les instances : la mémoire est rendue
+    ctx.toitsReels = null;
     if (new URLSearchParams(location.search).has('debug')) window.__osm = osmData; // bancs : drapeaux posés sur les données
     // carte (touche M) : emprises, rues, parcs… rangés à plat une fois
     try { ctx.mapGeo = packMapGeo(osmData, ctx); } catch (e) { console.warn('[carte]', e); }
@@ -694,7 +699,8 @@ async function boot() {
     ui.toast((osmData.hills
       ? 'Le GRAND Lyon chargé, de la Confluence à la Croix-Rousse — données © OpenStreetMap'
       : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
-      (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : ''));
+      (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : '') +
+      (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' : ''));
   } else {
     buildCity(ctx);
   }

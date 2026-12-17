@@ -326,6 +326,8 @@ export function addRoof(tile, pts, y1, { kind, roofColor, stoneColor, cornice, d
     }
   }
 
+  // corniche seule (toit réel posé à part, world/toitsReels.js)
+  if (kind === 'aucun') return { yTop: y1, inset: null, poly: p };
   let inset = null, d = 0;
   if (kind !== 'plat' && p.length >= 3) {
     for (const dd of kind === 'zinc' ? [1.5, 1.1] : [3, 2.2, 1.5]) {

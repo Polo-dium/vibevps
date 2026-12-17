@@ -55,3 +55,31 @@ export function startOsmAutoUpdate(target) {
   run();
   setInterval(run, EVERY_MS).unref();
 }
+
+// VRAIS TOITS (client/src/world/toitsReels.js) : l'action toits.yml refait
+// toits.bin après chaque nouvelle carte OSM (les immeubles y sont retrouvés
+// par leur contour) et le publie sur la branche `toits-data`. Même
+// principe : récupéré au démarrage puis toutes les 6 h dans server/data/
+// (hors git : le pull du cron ne doit jamais buter sur un fichier modifié),
+// servi en priorité sur celui du dépôt. TOITS_AUTO_UPDATE=0 pour couper.
+const TOITS_URL = 'https://raw.githubusercontent.com/Polo-dium/vibevps/toits-data/toits.bin';
+export function startToitsAutoUpdate(target) {
+  if (process.env.TOITS_AUTO_UPDATE === '0') return;
+  const run = async () => {
+    try {
+      const res = await fetch(process.env.TOITS_DATA_URL || TOITS_URL, { signal: AbortSignal.timeout(90_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.toString('latin1', 0, 4) !== 'TOI3' || buf.readUInt32LE(4) < 1000) throw new Error('fichier inattendu');
+      if (fs.existsSync(target) && fs.readFileSync(target).equals(buf)) return;
+      fs.mkdirSync(target.replace(/[\\/][^\\/]+$/, ''), { recursive: true });
+      fs.writeFileSync(`${target}.tmp`, buf);
+      fs.renameSync(`${target}.tmp`, target);
+      console.log(`Toits mis à jour depuis GitHub (${buf.readUInt32LE(4)} immeubles).`);
+    } catch (err) {
+      console.warn(`Mise à jour des toits ignorée : ${err.message}`);
+    }
+  };
+  run();
+  setInterval(run, EVERY_MS).unref();
+}
