@@ -1,3 +1,4 @@
+import { TIME_ID, DRIFT_ID } from '../../../shared/choulans.js';
 import * as THREE from 'three';
 import { addBox } from './utils.js';
 import { makeTextTexture, makeGlowSprite } from './utils.js';
@@ -252,7 +253,7 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
       // Le stand de tir, le PvP et la guerre de tags ont un leaderboard
       // mais pas de borne physique dans la salle
       if (game.id === 'shooting-range' || game.id === 'pvp' || game.id === 'graff' ||
-          placed.has(game.id)) continue;
+          game.id === TIME_ID || game.id === DRIFT_ID || placed.has(game.id)) continue;
       if (nextSlot >= slots.length) return;
       const slot = slots[nextSlot++];
       placed.set(game.id, true);
