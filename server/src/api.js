@@ -3,6 +3,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, q, insertTagWithLimit } from './db.js';
 import { aiAvailable, generateGame } from './ai.js';
+import { registerWorld } from './worldArcade.js';
 import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCancel, MISSION_XP } from './npcTalk.js';
 import { ttsAvailable, ttsFile } from './tts.js';
 import { sttAvailable, transcribe, validWav } from './stt.js';
@@ -508,6 +509,9 @@ api.post('/report', auth, (req, res) => {
 api.get('/daily', auth, (req, res) => {
   res.json(getDailyStatus(req.player.id));
 });
+
+// --- Borne des mondes (modèle de monde, worldArcade.js) -------------------
+registerWorld(api, auth);
 
 // --- Génération IA de nouvelles bornes -----------------------------------
 
