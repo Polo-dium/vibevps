@@ -1,16 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {raceHighlights} from '../client/src/raceHighlights.js';
+import {raceHighlights,captureProfile} from '../client/src/raceHighlights.js';
 
 function setup(t,enabled=true) {
   let now=0;
   t.mock.method(performance,'now',()=>now);
-  const cuts=[];
+  const cuts=[], builds=[];
   const h=raceHighlights({
     enabled:()=>enabled,toast:()=>{},changed:()=>{},
-    cut:(start,end)=>{ cuts.push([start,end]); return new Blob(['video']); },
+    cut:(start,end)=>{ cuts.push([start,end]); return ()=>{ builds.push(end); return new Blob(['video']); }; },
   });
-  return { h,cuts,at:x=>{now=x;h.tick(now);} };
+  return { h,cuts,builds,at:x=>{now=x;h.tick(now);} };
 }
 
 test('Conserve le meilleur extrait même après expiration du tampon',t=>{
@@ -62,3 +62,26 @@ test('Trois vidéos de session au maximum et arrivée par défaut',t=>{
 });
 
 test('Mode inactif',t=>assert.equal(setup(t,false).h.begin('Sarra'),null));
+
+test('Trois actions successives ne produisent qu’un MP4 à l’arrivée',t=>{
+  const {h,at,builds}=setup(t);
+  const run=h.begin('La Choulans');
+  for (const i of [1,2,3]) {
+    at(10000*i);
+    run.mark(i,'Drift '+i);
+    at(10000*i+3000);
+    assert.equal(builds.length,0);
+  }
+  assert.equal(run.finish('300 pts').label,'Drift 3');
+  assert.deepEqual(builds,[32200]);
+});
+
+test('Budget de pixels : bas, tactile moyen et qualité élevée',()=>{
+  const pixels=p=>p.w*p.h*p.fps;
+  const ref=960*540*30;
+  assert.ok(pixels(captureProfile('bas',true))<ref*.3);
+  assert.ok(pixels(captureProfile('moyen',true))<ref*.52);
+  assert.equal(pixels(captureProfile('moyen',false)),ref);
+  assert.equal(pixels(captureProfile('eleve',true)),ref);
+  assert.equal(pixels(captureProfile('eleve',false)),1280*720*30);
+});
