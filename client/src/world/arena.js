@@ -6,7 +6,7 @@ import { makeRand } from './layout.js';
 import { makeFacadeTexture, makeFacadeEmissive } from './cityReal.js';
 import { buildRoyalStatue } from './statue.js';
 import { facadeShaderPatch } from '../render/facade.js';
-import { craterPatch } from './facadeDegats.js';
+import { craterPatch, cutPatch } from './facadeDegats.js';
 import { roadShaderPatch } from '../render/road.js';
 import { createFloorMirror } from '../render/mirror.js';
 import { enhanceScene } from '../render/enhance.js';
@@ -241,7 +241,7 @@ export function buildBellecourArena(ctx, group, OFFSET) {
       const bx = ox + dx * (t + w), bz = oz + dz * (t + w);
       const cols = Math.max(1, Math.round(w / FLOOR_M));
       wallQuad(ax, az, bx, bz, 0, h, nx, nz, 0, cols, 0, floors);
-      runs.push({ ax, az, bx, bz, h, nx, nz });
+      runs.push({ ax, az, bx, bz, h, nx, nz, stone: wallColor.clone().multiplyScalar(0.96).getHex() });
       // Pignons (murs mitoyens aveugles) : visibles au-dessus du voisin
       const yTop = h + ROOF_RISE;
       for (const [px, pz, sgn] of [[ax, az, -1], [bx, bz, 1]]) {
@@ -810,7 +810,16 @@ export function buildBellecourArena(ctx, group, OFFSET) {
 
   // Cuisson du décor fixe : un millier de pièces → un seul draw call
   const baked = flattenColored(statics);
-  if (baked) group.add(shadow(baked));
+  if (baked) {
+    // bandeaux et corniches arrachés par les grosses explosions (facadeDegats.js)
+    baked.material.userData.shaderPatch = cutPatch;
+    baked.material.userData.shaderPatchKey = 'crat-cut';
+    baked.material.onBeforeCompile = cutPatch;
+    baked.material.customProgramCacheKey = () => 'crat-cut';
+    group.add(shadow(baked));
+  }
+  // façades de l'arène (bandeaux à arracher, teinte de la pierre)
+  ctx.arenaRuns = runs;
 
   // Palier Élevé : passe matière (relief et rugosité tirés des textures,
   // sols PBR → flaques-miroirs, tôle ondulée en relief)

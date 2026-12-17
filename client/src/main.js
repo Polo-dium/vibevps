@@ -1875,7 +1875,7 @@ async function boot() {
   // Mode Démolition : béton en morceaux (Jolt chargé à la demande), conteneurs en tôle
   const demolition = createDemolition(ctx, { net, audio, getMyId: () => myNetId });
   // cratères des explosions sur les façades de l'arène (après createDemolition : enveloppe ctx.onRocketFired)
-  ctx.facadeDegats = createFacadeDegats(ctx, { net });
+  ctx.facadeDegats = createFacadeDegats(ctx, { net, audio });
   ctx.demolition = demolition; // (bandeau de l'arène : béton restant des QG)
   if (window.__game) window.__game.demolition = demolition;
   // succès des zombies (vague 10, Réveil du Roi) : scores posés par le serveur en fin de partie

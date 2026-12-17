@@ -2985,6 +2985,24 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   `ctx.onRocketFired` (enveloppé APRÈS createDemolition). Effacé à chaque
   manche (`arena` : mode ou passage entracte → jeu) et hors de l'arène.
   Banc : `ctx.facadeDegats.impact(Vector3 locale, 'r')`.
+  MURS ÉVENTRÉS (17/12/2026, « go » de Polo) : les GROSSES explosions
+  (`KIND` 3e valeur = 1 : roquette, mortier, fût, frappe, singe) percent le
+  mur (`cratH` = axe 1 / 2 + 10). Dans le trou, la PIÈCE derrière : rayon de
+  vue (direction passée en repère local par `vec4(…, 0) * viewMatrix`)
+  lancé dans une boîte de 4 m de fond à l'étage courant (plancher en
+  parquet sous les gravats, plafond, mur du fond tapissé avec une porte),
+  ampoule au plafond, éclairée surtout par l'émissif (la lumière de la place
+  n'entre pas) ; tranche de la dalle du dessus cassée au milieu du trou.
+  `cutPatch` (décor cuit d'arena.js, clé 'crat-cut', au-dessus de 2,5 m et à
+  moins de 1,2 m du plan) fait disparaître dans le trou bandeaux, corniches
+  et lucarnes — même contour (`cratEdge`) — et le tronçon arraché TOMBE
+  (bandeaux recalculés d'après `ctx.arenaRuns` : h et teinte `stone` de
+  chaque façade). Gros blocs (UN InstancedMesh de 48 cubes étirés) : un
+  rebond, puis couchés au pied du mur jusqu'à la manche suivante (sans
+  collision). Poussière : UN nuage de 160 points (couleur à 4 composantes),
+  le néon de façade voisin saute (`ctx.neonBreakNear`, arenaNeon.js),
+  `audio.rubble`. Les petites explosions gardent le cratère et la fenêtre
+  noire. Coût : 3 draw calls (éclats, blocs, poussière).
   MIROIR : les sols de l'arène qui lisent le reflet (`mirror.sols`) sont
   masqués pendant sa prise — l'appel liait la cible en lecture et en
   écriture (« Feedback loop », des centaines de fois par seconde aux paliers

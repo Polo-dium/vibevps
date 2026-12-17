@@ -468,15 +468,17 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
   // point touché (monde) ou null. Distance segment de tir ↔ segment de tube.
   let segW = null, nextBreak = 0;
   const _p = new THREE.Vector3(), _q2 = new THREE.Vector3();
+  const initSeg = () => {
+    if (segW) return;
+    group.updateWorldMatrix(true, false);
+    segW = segs.map(([ax, ay, az, bx, by, bz]) => {
+      const a = new THREE.Vector3(ax, ay, az).applyMatrix4(group.matrixWorld);
+      const b = new THREE.Vector3(bx, by, bz).applyMatrix4(group.matrixWorld);
+      return [a, b.sub(a)]; // origine, vecteur
+    });
+  };
   ctx.neonHit = (o, d, dist) => {
-    if (!segW) {
-      group.updateWorldMatrix(true, false);
-      segW = segs.map(([ax, ay, az, bx, by, bz]) => {
-        const a = new THREE.Vector3(ax, ay, az).applyMatrix4(group.matrixWorld);
-        const b = new THREE.Vector3(bx, by, bz).applyMatrix4(group.matrixWorld);
-        return [a, b.sub(a)]; // origine, vecteur
-      });
-    }
+    initSeg();
     let best = null, bestT = Infinity;
     for (const [a, v] of segW) {
       // plus courte distance entre o + d·s (0..dist) et a + v·t (0..1)
@@ -498,6 +500,24 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
     const now = U.uTime.value;
     if (uBreak.value.some((b) => now - b.w < 6 && b.distanceTo(new THREE.Vector4(best.x, best.y, best.z, b.w)) < 1)) return null;
     uBreak.value[nextBreak].set(best.x, best.y, best.z, now);
+    nextBreak = (nextBreak + 1) % BREAKS;
+    return best;
+  };
+  // Explosion contre une façade (facadeDegats.js) : le tube le plus proche
+  // de p (monde) à moins de r saute — il grésille et s'éteint comme sous une
+  // balle. Rend le point cassé ou null.
+  ctx.neonBreakNear = (p, r) => {
+    initSeg();
+    let best = null, bd = r * r;
+    for (const [a, v] of segW) {
+      const cc = v.x * v.x + v.y * v.y + v.z * v.z;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y + (p.z - a.z) * v.z) / cc));
+      _q2.set(a.x + v.x * t, a.y + v.y * t, a.z + v.z * t);
+      const d2 = _q2.distanceToSquared(p);
+      if (d2 < bd) { bd = d2; best = _q2.clone(); }
+    }
+    if (!best) return null;
+    uBreak.value[nextBreak].set(best.x, best.y, best.z, U.uTime.value);
     nextBreak = (nextBreak + 1) % BREAKS;
     return best;
   };
