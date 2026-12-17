@@ -31,12 +31,16 @@ export function createDemolition(ctx, { net, audio, getMyId }) {
   // COLLIDERS : un par case de ~1 m × 1,15 m de chaque pan de mur (union des
   // morceaux dont le centre y tombe), retiré quand sa case est vide — un par
   // morceau en faisait ~950 dans la grille (marche de rayon et collisions
-  // qui parcourent des centaines de boîtes). Les toits n'en ont pas (on n'y
-  // monte pas) ; balles et roquettes testent les morceaux exacts (rayExtra).
+  // qui parcourent des centaines de boîtes). Balles et roquettes testent les
+  // morceaux exacts (rayExtra). `noClimb` : ni marche automatique ni
+  // escalade sur le béton (17/12/2026, retour de Polo : les cases d'un pan
+  // ne sont pas à la même hauteur, on montait le mur du QG comme un escalier
+  // puis on tombait dedans par le toit) ; le TOIT a ses cases lui aussi :
+  // on peut s'y poser depuis un conteneur, on ne passe au travers qu'une
+  // fois qu'il est cassé.
   const cases = new Map(), caseDe = new Int32Array(D.n).fill(-1), liste = [];
   D.pieces.forEach((P, i) => {
     const pn = D.panneaux[P.panneau];
-    if (pn.pitch) return;
     const key = P.panneau * 10000 + Math.floor((P.cell.cx + pn.w / 2) / 1.0) * 100 + Math.floor(P.cell.cy / 1.15);
     let c = cases.get(key);
     if (!c) { c = { n: 0, b: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], col: null, membres: [] }; cases.set(key, c); liste.push(c); }
@@ -71,6 +75,8 @@ export function createDemolition(ctx, { net, audio, getMyId }) {
       const [v0, v1] = BANDES[pn.bande];
       return {
         w: pn.w, h: pn.h, t: pn.t, taille: pn.taille, seed: pn.seed, bas: 1.6, sol: pn.sol, portee: pn.portee, v0, v1,
+        // la peinture garde ses proportions : répétée le long du mur central (55 m)
+        repU: pn.bande === 'mur' ? Math.max(1, Math.round(pn.w / (pn.h * 2.6))) : 1,
         matrice: new THREE.Matrix4().compose(new THREE.Vector3(...pn.o), _q.setFromEuler(_e.set(pn.pitch, pn.yaw, 0, 'YXZ')), new THREE.Vector3(1, 1, 1)),
       };
     });
@@ -93,7 +99,7 @@ export function createDemolition(ctx, { net, audio, getMyId }) {
       c.n = n;
       if (n && !c.col) {
         const b = c.b;
-        c.col = { minX: OX + b[0], maxX: OX + b[3], minY: b[1], maxY: b[4], minZ: b[2], maxZ: b[5], demo: true };
+        c.col = { minX: OX + b[0], maxX: OX + b[3], minY: b[1], maxY: b[4], minZ: b[2], maxZ: b[5], demo: true, noClimb: true };
         ctx.colliders.push(c.col);
       } else if (!n && c.col) { ctx.colliders.remove?.(c.col); c.col = null; }
     }

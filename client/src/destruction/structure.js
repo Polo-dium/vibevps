@@ -74,7 +74,7 @@ function prisme(cell, p, bi = [0.01, 0.17]) {
   const t2 = p.t / 2, n = poly.length;
   const pos = [], uv = [], nor = [];
   const face = (P, U, N) => { for (const k of [0, 1, 2]) { pos.push(...P[k]); uv.push(...U[k]); nor.push(...N); } };
-  const uF = (x) => (x + p.w / 2) / p.w, vF = (y) => p.v0 + (p.v1 - p.v0) * (y / p.h);
+  const uF = (x) => ((x + p.w / 2) / p.w) * (p.repU ?? 1), vF = (y) => p.v0 + (p.v1 - p.v0) * (y / p.h);
   for (let i = 1; i < n - 1; i++) {
     const a = poly[0], b = poly[i], c = poly[i + 1];
     // avant (+z), sens direct

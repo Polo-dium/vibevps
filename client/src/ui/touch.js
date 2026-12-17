@@ -159,6 +159,7 @@ export function createTouchControls({
       </div>
     </div>
     <div class="touch-actions" id="touch-actions">
+      <button class="tbtn tbtn-nade" id="tb-swap" aria-label="Arme suivante">🔁</button>
       <button class="tbtn tbtn-nade" id="tb-ping">📍</button>
       <button class="tbtn tbtn-nade" id="tb-smoke">💨</button>
       <button class="tbtn tbtn-nade" id="tb-nade">💣</button>
@@ -407,7 +408,7 @@ export function createTouchControls({
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
     use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'],
-    nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'],
+    nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'],
   };
   let layout = null;
   try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch { /* défaut */ }
@@ -753,6 +754,9 @@ export function createTouchControls({
     r.addEventListener('input', () => { setFovH(Number(r.value)); show(); });
     for (const ev of ['touchstart', 'touchmove']) r.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   }
+  // arme suivante, toujours à portée de pouce l'arme en main (17/12/2026,
+  // Polo : sans clavier on ne pouvait pas prendre le bazooka de la démolition)
+  bind('#tb-swap', () => weapon.cycle());
   bind('#tb-nade', () => throwNade?.('f'));
   bind('#tb-smoke', () => throwNade?.('s'));
   // marquage d'équipe (arène) : même chemin que la touche H

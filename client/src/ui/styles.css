@@ -1850,6 +1850,9 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 .arena-awards span { font-size: 11px; opacity: 0.8; }
 .arena-tables tr.out td { opacity: 0.45; text-decoration: line-through; }
 #touch-ui.armed-mode.arena-mode #tb-ping { display: block; }
+/* arme suivante : dès qu'on a l'arme en main, en ville comme dans l'arène */
+#touch-ui.armed-mode #tb-swap { display: block; }
+#touch-ui.car-mode #tb-swap, #touch-ui.plane-mode #tb-swap { display: none; }
 
 /* --- Postes avancés : carte de tir du mortier --- */
 #mortar-map .mortar-panel { max-width: min(860px, 96vw); }

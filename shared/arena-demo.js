@@ -7,7 +7,10 @@
 //
 // Trois ouvrages en béton découpés à l'avance (shared/fracture.js) :
 //   0 — le MUR CENTRAL : deux pans le long de x = 0, du socle de Louis XIV
-//       jusqu'à z = ±20,5 (on le contourne par les bouts tant qu'il tient) ;
+//       jusqu'aux façades (z = ±58) — 17/12/2026, Polo : « il faut qu'il
+//       fasse toute l'arène et qu'on soit obligé de le casser pour passer ».
+//       4,8 m : hors de portée d'un saut depuis un toit de conteneur (2,64 m
+//       + 1,9 m) ; il coupe les deux escaliers posés sur x = 0 (z = ±24) ;
 //   1, 2 — le QG de chaque camp (bunker fermé, toit de béton) : le DRAPEAU
 //       est dedans, il faut l'éventrer pour aller le chercher.
 // Une explosion libère les morceaux en place dans son rayon, puis tout ce
@@ -22,11 +25,13 @@ import { fracturerMur, typerLiens, sansAppuiPortee } from './fracture.js';
 
 export const DEMO = {
   // mur central (x = 0), un pan de chaque côté du socle de la statue
-  mur: { z0: 3.0, z1: 20.5, h: 3.4, t: 0.5, taille: 0.62 },
+  mur: { z0: 2.97, z1: 58.3, h: 4.8, t: 0.55, taille: 0.82 },
   // QG du camp 0 (ouest) ; le camp 1 est le demi-tour (x, z) → (−x, −z)
   qg: { x0: -68.5, x1: -60.5, z0: -4, z1: 4, h: 3.6, t: 0.5, toit: 0.35, taille: 0.58 },
   // rayon de démolition selon l'arme (code WPN du serveur)
-  rayon: { 100: 1.55, 101: 1.3, 102: 2.0, 104: 2.1, 113: 2.05 },
+  // (grenade 100 : 2,3 m — elle rebondit sur le béton et saute souvent à un
+  // mètre de lui ; à 1,55 m elle ne cassait presque rien, retour de Polo)
+  rayon: { 100: 2.3, 101: 1.6, 102: 2.2, 104: 2.3, 113: 2.2 },
   rayonDefaut: 1.4,
   // roquette : souffle (dégâts) et cadence
   roquette: { R: 3.4, D: 85, cadence: 1500, vitesse: 55 },

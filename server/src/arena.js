@@ -1,7 +1,7 @@
 import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf, ZEGG } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 import { DEMO, demoDrapeau, construireDemo, nouvelEtat, exploserDemo, rayonDemo, boitesDemo, tombes } from '../../shared/arena-demo.js';
-import { ARME_BRECHE, BRECHES_MAX, brecheDe, gravats, facadeBoites, ouverture, pieceLibre } from '../../shared/arena-breche.js';
+import { ARME_BRECHE, BRECHES_MAX, PIECE, brecheDe, gravats, facadeBoites, ouverture, pieceLibre } from '../../shared/arena-breche.js';
 import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
@@ -150,6 +150,37 @@ function demoRetirer(list) {
 // case : on doit sortir de l'emprise du QG)
 const bfsSeen = new Uint32Array(GX * GZ);
 let bfsStamp = 0;
+// Les deux moitiés de l'arène sont-elles reliées à pied ? (le mur central de
+// la démolition coupe la place d'une façade à l'autre : tant qu'il n'est pas
+// percé, personne ne passe)
+function moitiesReliees() {
+  const [sx, sz] = freeNear(-40, 0);
+  const s = toJ(sz) * GX + toI(sx);
+  const file = [s];
+  bfsStamp++;
+  bfsSeen[s] = bfsStamp;
+  for (let k = 0; k < file.length; k++) {
+    const n = file[k], i = n % GX;
+    if (cellX(i) > 1.5) return true;
+    for (const m of [n - 1, n + 1, n - GX, n + GX]) {
+      if (m < 0 || m >= blocked.length || Math.abs((m % GX) - i) > 1 || blocked[m] || bfsSeen[m] === bfsStamp) continue;
+      bfsSeen[m] = bfsStamp;
+      file.push(m);
+    }
+  }
+  return false;
+}
+// Trous du mur central (milieu z de chaque passage ouvert sur x = 0)
+function trousMur() {
+  const i0 = toI(-0.5), i1 = toI(0.5), out = [];
+  let run = -1;
+  for (let j = 0; j <= GZ; j++) {
+    const libre = j < GZ && Math.abs(cellZ(j)) > 3.5 && !blocked[j * GX + i0] && !blocked[j * GX + i1];
+    if (libre && run < 0) run = j;
+    if (!libre && run >= 0) { out.push((cellZ(run) + cellZ(j - 1)) / 2); run = -1; }
+  }
+  return out;
+}
 function drapeauAccessible(t) {
   const [fx, fz] = demoDrapeau(t);
   const s = toJ(fz) * GX + toI(fx);
@@ -245,12 +276,14 @@ function findPath(x0, z0, x1, z1) {
   };
   gScore[start] = 0; stamp[start] = stampId; came[start] = -1;
   push(start, h(start));
-  let found = false, guard = 0;
+  let found = false, guard = 0, best = start, bestH = h(start);
   while (heap.length && guard++ < 14000) {
     const cur = pop();
     if (cur === goal) { found = true; break; }
     if (closed[cur] === stampId) continue;
     closed[cur] = stampId;
+    const hc = h(cur);
+    if (hc < bestH) { bestH = hc; best = cur; }
     const ci = cur % GX, cj = (cur / GX) | 0;
     for (let dj = -1; dj <= 1; dj++) {
       for (let di = -1; di <= 1; di++) {
@@ -268,13 +301,17 @@ function findPath(x0, z0, x1, z1) {
       }
     }
   }
-  if (!found) return [[x1, z1]];
+  // Pas de chemin (but enfermé : QG de béton, mur central de la démolition) :
+  // on va au plus près SANS traverser — avant, le bot filait tout droit à
+  // travers les murs (17/12/2026, retour de Polo)
+  const end = found ? goal : best;
+  if (end === start) return found ? [[x1, z1]] : [];
   const cells = [];
-  for (let n = goal; n !== -1 && n !== start; n = came[n]) cells.push(n);
+  for (let n = end; n !== -1 && n !== start; n = came[n]) cells.push(n);
   cells.reverse();
   // Lissage : on saute au point le plus lointain atteignable en ligne droite
   const pts = cells.map((n) => [cellX(n % GX), cellZ((n / GX) | 0)]);
-  pts.push([x1, z1]);
+  if (found) pts.push([x1, z1]);
   const out = [];
   let px = x0, pz = z0, i = 0;
   while (i < pts.length) {
@@ -503,7 +540,7 @@ export function createArena({ players, broadcast, q }) {
       mode: m, st: 'play', startAt: now, endAt: now + MODE_INFO[m].dur * 1000, sc: [0, 0], win: null,
       flags: m === 'ctf' || m === 'demolition' ? [0, 1].map((t) => { const [x, z] = homeOf(t, m); return { st: 0, x, z, by: null, dropAt: 0 }; }) : null,
       // démolition : morceaux de béton en place (v = nombre d'explosions qui ont porté)
-      demo: m === 'demolition' ? { e: nouvelEtat(DM), v: 0, acc: [false, false] } : null,
+      demo: m === 'demolition' ? { e: nouvelEtat(DM), v: 0, acc: [false, false], passe: false, trous: [] } : null,
       zone: m === 'zone' ? { i: -1, x: 0, z: 0, owner: -1, moveAt: 0, acc: 0 } : null,
       tags: m === 'confirme' ? [] : null,
       dom: m === 'domination' ? DOM_POINTS.map(([x, z]) => { const [fx, fz] = freeNear(x, z); return { x: fx, z: fz, owner: -1, prog: 0 }; }) : null,
@@ -1466,7 +1503,7 @@ export function createArena({ players, broadcast, q }) {
       }
     }
     for (const c of parts.values()) {
-      if (c.team < 0 || (c.bot && !c.alive)) continue;
+      if (c.team < 0 || (c.bot && !c.alive) || now < (c.flagLockUntil ?? 0)) continue;
       const cp = posOf(c);
       if (!cp || cp.y > 1.6) continue;
       cp.y = Math.max(cp.y, 0);
@@ -1590,6 +1627,9 @@ export function createArena({ players, broadcast, q }) {
     if (!b || !b.heavy || (round.breches ??= []).length >= BRECHES_MAX) return;
     b.seed = (Math.random() * 0x7fffffff) | 0;
     b.piece = pieceLibre(b, round.breches) ? 1 : 0;
+    // démolition : pas de pièce à cheval sur le mur central (on passerait de
+    // l'autre côté par l'immeuble)
+    if (round.demo && b.ax === 2 && Math.abs(b.c[0]) < PIECE.demi + 0.8) b.piece = 0;
     round.breches.push(b);
     brecheBoxes = brecheBoites(round.breches);
     const base = round.demo ? BOXES.concat(boitesDemo(DM, round.demo.e)) : BOXES;
@@ -1607,6 +1647,8 @@ export function createArena({ players, broadcast, q }) {
     nadeBoxes = BOXES.concat(boitesDemo(DM, d.e), brecheBoxes);
     const avant = d.acc;
     d.acc = [drapeauAccessible(0), drapeauAccessible(1)];
+    d.trous = trousMur();
+    if (!d.passe && moitiesReliees()) { d.passe = true; sendArena({ t: 'aevt', k: 'passage' }); }
     for (const t of [0, 1]) if (d.acc[t] && !avant[t]) sendArena({ t: 'aevt', k: 'breche', team: t });
     sendArena({ t: 'dmo', p: [Math.round((x + OX) * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100], f: r.f, c: r.c, w, by: byId ?? null });
   }
@@ -1739,6 +1781,11 @@ export function createArena({ players, broadcast, q }) {
   function registerKill(killer, victim, now, weapon) {
     victim.d++;
     dropFlagOf(victim.id, now);
+    // un humain réapparaît tout de suite, mais sa position (envoyée par son
+    // client) reste celle de sa mort quelques instants : sans ce verrou, il
+    // reprenait le drapeau qu'il venait de lâcher et repartait avec à la base
+    // (17/12/2026, retour de Polo)
+    victim.flagLockUntil = now + 2500;
     const counted = killer && killer !== victim && round?.st === 'play';
     // TIR AMI : descendre un coéquipier coûte une élimination et un point…
     const tk = Boolean(counted && info().teams && killer.team === victim.team);
@@ -2030,6 +2077,18 @@ export function createArena({ players, broadcast, q }) {
       if (own.st === 2) return [own.x, own.z];
       if (own.st === 1 && b.seed > 0.3) return [own.x, own.z]; // on chasse le voleur
       const attacker = b.seed < 0.65;
+      // démolition : tant que le mur central est entier, les attaquants s'y
+      // postent (chacun à sa hauteur) pour le percer au bazooka
+      // (et tant qu'il n'y a pas de trou à moins de 14 m de leur couloir :
+      // sinon tout le monde passe par le même et s'y fait faucher)
+      if (attacker && round.demo) {
+        let zr = ((b.seed * 53) % 1 - 0.5) * 92;
+        if (Math.abs(zr) < 6) zr += Math.sign(zr || 1) * 8;
+        if (!round.demo.passe || !round.demo.trous.some((z) => Math.abs(z - zr) < 14)) {
+          b.lane = zr;
+          return [(b.team ? 1 : -1) * (7 + b.seed * 8), zr];
+        }
+      }
       // démolition : tant que leur QG tient, on va le pilonner d'en face
       if (attacker && round.demo && foe.st === 0 && !round.demo.acc[1 - b.team]) {
         return fobXZ(1 - b.team, DEMO.qg.x1 + 9 + b.seed * 14, ((b.seed * 37) % 1 - 0.5) * 16);
@@ -2215,14 +2274,24 @@ export function createArena({ players, broadcast, q }) {
   // son drapeau n'est pas atteignable à pied (ensuite ils entrent par la brèche)
   function botDemo(b, now) {
     const foe = 1 - b.team, fl = round.flags?.[foe];
-    if (!fl || fl.st !== 0 || round.demo.acc[foe] || b.seed >= 0.65) return;
+    if (b.seed >= 0.65) return;
     if (b.target && now - (b.lastSeenAt ?? 0) < 1500) return; // d'abord le duel
     if (now < (b.rktAt ??= now + rnd(1500, 4000))) return;
-    const Q = DEMO.qg, m = foe ? -1 : 1;
-    const x0 = Math.min(Q.x0 * m, Q.x1 * m), x1 = Math.max(Q.x0 * m, Q.x1 * m);
-    const z0 = Math.min(Q.z0 * m, Q.z1 * m), z1 = Math.max(Q.z0 * m, Q.z1 * m);
-    // point du QG le plus proche, au ras du sol (une brèche au pied, pas au toit)
-    const tx = Math.max(x0, Math.min(x1, b.x)), tz = Math.max(z0, Math.min(z1, b.z)) + rnd(-1.5, 1.5);
+    let tx, tz;
+    if (Math.sign(b.x) === (b.team ? 1 : -1) && Math.abs(b.x) < 30 &&
+        (!round.demo.passe || !round.demo.trous.some((z) => Math.abs(z - b.z) < 12))) {
+      // le mur central d'abord : au pied, en face de soi (pas contre le socle)
+      tx = Math.sign(b.x) * DEMO.mur.t / 2;
+      tz = Math.max(-DEMO.mur.z1 + 2, Math.min(DEMO.mur.z1 - 2, b.z + rnd(-2, 2)));
+      if (Math.abs(tz) < DEMO.mur.z0 + 2) tz = Math.sign(tz || 1) * (DEMO.mur.z0 + 2);
+    } else {
+      if (!fl || fl.st !== 0 || round.demo.acc[foe]) return;
+      const Q = DEMO.qg, m = foe ? -1 : 1;
+      const x0 = Math.min(Q.x0 * m, Q.x1 * m), x1 = Math.max(Q.x0 * m, Q.x1 * m);
+      const z0 = Math.min(Q.z0 * m, Q.z1 * m), z1 = Math.max(Q.z0 * m, Q.z1 * m);
+      // point du QG le plus proche, au ras du sol (une brèche au pied, pas au toit)
+      tx = Math.max(x0, Math.min(x1, b.x)); tz = Math.max(z0, Math.min(z1, b.z)) + rnd(-1.5, 1.5);
+    }
     const d = Math.hypot(tx - b.x, tz - b.z);
     if (d > 34 || d < 6) return;
     const ux = (tx - b.x) / d, uz = (tz - b.z) / d;
@@ -2249,6 +2318,7 @@ export function createArena({ players, broadcast, q }) {
   // --- API pour ws.js ------------------------------------------------------------
   return {
     isBot: (id) => bots.has(id),
+    _bots: () => bots, _part: (id) => parts.get(id), // (bancs d'essai)
     shieldBlocks,
     // Bots déjà en jeu, pour le message `hello` d'un nouveau connecté
     roster: () => [...bots.values()].map((b) => ({ id: b.id, name: b.name, p: [b.x + OX, b.alive ? 0 : -60, b.z], ry: b.ry, bot: 1 })),

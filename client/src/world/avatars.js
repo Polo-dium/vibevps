@@ -11,7 +11,9 @@ import { detail } from '../render/detail.js';
 // (ou au palier Bas), les humains sculptés (human.js) restent en place.
 
 export const CROWD = {
-  f: ['female_adult_01', 'female_adult_02', 'female_adult_03', 'female_adult_04', 'female_adult_05', 'female_adult_06'],
+  // female_adult_06 (femme voilée) retirée à la demande de Polo (17/12/2026) :
+  // la 6e place reprend female_adult_03 (les appelants indexent sur 6 noms)
+  f: ['female_adult_01', 'female_adult_02', 'female_adult_03', 'female_adult_04', 'female_adult_05', 'female_adult_03'],
   m: ['male_adult_01', 'male_adult_08', 'male_adult_03', 'male_adult_04', 'male_adult_05', 'male_adult_06'],
 };
 const isFem = (name) => /female/.test(name);

@@ -94,6 +94,7 @@ export function atlas({ qg = 'CAMP ROUGE — NE PAS FUMER', mur = 'ZONE 69 — D
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping; // (u > 1 : peinture répétée le long d'un long pan, `repU`)
   t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 4;
   return t;

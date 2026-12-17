@@ -226,7 +226,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         }
       } else {
         // Petite marche : on monte automatiquement dessus
-        const stepH = box.maxY - pos.y;
+        const stepH = box.noClimb ? -1 : box.maxY - pos.y; // (béton de la démolition : jamais une marche)
         if (stepH > 0 && stepH <= STEP_UP && canStandAt(pos.x, box.maxY, pos.z, box)) {
           pos.y = box.maxY;
           onGround = true;

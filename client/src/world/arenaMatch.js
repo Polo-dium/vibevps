@@ -1287,6 +1287,11 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       feed(mien ? `💥 <b style="color:${ALLY_CSS}">TON QG</b> est éventré !` : `💥 Brèche dans <b style="color:${FOE_CSS}">le QG ennemi</b> !`);
       banner(mien ? '<small>défends ton drapeau</small>Ton QG est éventré' : '<small>fonce chercher le drapeau</small>Brèche ouverte', 2400);
     }
+    else if (msg.k === 'passage') {
+      // démolition : le mur central est percé, on passe de l'autre côté
+      feed('💥 Le mur central est percé !');
+      banner('<small>on peut passer de l\'autre côté</small>Mur percé', 2200);
+    }
     else if (msg.k === 'cap') {
       banner(`<small>${esc(msg.name)}</small>Drapeau capturé<small>${isAlly(msg.team) ? 'point pour ton équipe' : 'point pour les adversaires'}</small>`);
       audio?.reward?.();

@@ -2968,6 +2968,23 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   lyon-osm.json écarté le temps du banc) `hifi.enter('arcade')` puis
   `net.send({ t: 'arenaCfg', mode: 'demolition', go: 1 })`,
   `ctx.onRocketFired([x, y, z], [x, y, z])`, `__game.demolition.etat`.
+  RETOURS DE POLO (17/12/2026, tablette) : MUR CENTRAL d'une façade à
+  l'autre (z de ±2,97, contre le socle, à ±58,3, 4,8 m de haut : hors
+  d'un saut depuis un conteneur ; il coupe les escaliers de z = ±24) — on
+  doit le percer pour passer (`aevt` `passage` au premier trou, serveur
+  `moitiesReliees`, `trousMur`). Peinture répétée le long du pan (`repU`,
+  atlas en RepeatWrapping). Béton : colliders `noClimb` (controls.js : ni
+  marche automatique ni escalade — on montait le QG comme un escalier puis on
+  tombait dedans par le toit), toit des QG avec ses cases (solide tant qu'il
+  tient). A* (`findPath`) : but enfermé → chemin vers la case atteinte la plus
+  proche, plus jamais tout droit à travers les murs. Bots attaquants : chacun
+  son couloir (`b.lane`), ils pilonnent le mur au bazooka tant qu'aucun trou
+  n'est à moins de 14 m de leur couloir, puis le QG. Drapeau : verrou de
+  2,5 s après la mort (`flagLockUntil`) — la position du mort restait sur le
+  drapeau lâché, il le reprenait et filait marquer. Grenade : rayon de
+  démolition 2,3 m. Pas de pièce de brèche de façade à cheval sur x = 0.
+  Tactile : bouton 🔁 `#tb-swap` (arme suivante) dès l'arme en main.
+  Avatar `female_adult_06` retiré (demande de Polo), remplacé dans `CROWD.f`.
 - FAÇADES ABÎMÉES DE L'ARÈNE (17/12/2026, demande de Polo : « des
   démolitions moindres sur les bâtiments autour ») : `world/facadeDegats.js`,
   TOUS les modes de l'arène. Une explosion à moins de ~2 à 3 m d'une façade
