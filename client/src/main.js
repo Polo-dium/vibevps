@@ -28,6 +28,7 @@ import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
 import { createQuenelle } from './world/quenelle.js';
 import { installSarra } from './world/sarra.js';
+import { installHillClimb } from './world/choulans.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
 import { createWeather, rainAmount, snowAmount, overcastAmount } from './world/weather.js';
@@ -1597,6 +1598,12 @@ async function boot() {
         ui.toast('Chrono non enregistré : ' + err.message);
       }
     },
+  });
+
+  if (ctx.osmScale === 1) installHillClimb(ctx, {
+    vehicle: () => controls.vehicle,
+    hidden: () => state.tournage || state.killcam || state.photoMode,
+    notify: ui.toast, audio, confetti: ui.spawnConfetti,
   });
 
   // Grand Prix du CIEL : même mécanique de score que la course au sol, mais
