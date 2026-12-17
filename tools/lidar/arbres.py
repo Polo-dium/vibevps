@@ -119,8 +119,6 @@ def lire_fenetre(url, l93_box, res, resampling='average', bands=None):
             with rasterio.open(src_path) as src:
                 log(f'    {src.width}×{src.height}, {src.count} bande(s), {src.crs}, pas {src.res}, '
                     f'aperçus {src.overviews(1)}')
-                if src.crs and src.crs.to_epsg() not in (2154, None):
-                    log(f'    ⚠ projection {src.crs} (attendu Lambert-93)')
                 win = from_bounds(xmin, ymin, xmax, ymax, src.transform)
                 idx = bands or list(range(1, src.count + 1))[:1]
                 a = src.read(idx, window=win, out_shape=(len(idx), H, W), boundless=True,
@@ -282,15 +280,21 @@ def principal(sortie, osm_chemin=None, test=False):
             return x0 + c * RES, z0 + r * RES
         irc = None
     else:
+        import rasterio
         from pyproj import Transformer
-        ll_l93 = Transformer.from_crs('EPSG:4326', 'EPSG:2154', always_xy=True)
-        l93_ll = Transformer.from_crs('EPSG:2154', 'EPSG:4326', always_xy=True)
+        urls = {k: ressource_cog(v) for k, v in DATASETS.items()}
+        # projection lue dans le fichier (les COG de la Métropole sont en
+        # CC46 = EPSG:3946, pas en Lambert-93 malgré la fiche)
+        with rasterio.open('/vsicurl/' + urls['mns']) as src:
+            crs = src.crs.to_string()
+        stats['crs'] = crs
+        ll_l93 = Transformer.from_crs('EPSG:4326', crs, always_xy=True)
+        l93_ll = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
         S, O, N, E = BBOX
         X, Y = ll_l93.transform([O, E, O, E], [S, S, N, N])
         l93_box = (math.floor(min(X) - MARGE), math.floor(min(Y) - MARGE), math.ceil(max(X) + MARGE), math.ceil(max(Y) + MARGE))
-        stats['l93'] = l93_box
-        log('Fenêtre Lambert-93 :', l93_box)
-        urls = {k: ressource_cog(v) for k, v in DATASETS.items()}
+        stats['fenetre'] = l93_box
+        log('Fenêtre', crs, ':', l93_box)
         log('MNS…')
         mns = lire_fenetre(urls['mns'], l93_box, RES, 'max')
         log('MNT…')
@@ -299,14 +303,9 @@ def principal(sortie, osm_chemin=None, test=False):
         osm = json.load(open(osm_chemin)) if osm_chemin else {}
         log('Emprises des bâtiments…')
         bati = masque_batiments(osm, l93_box, RES, ll_l93)
+        # l'infrarouge 2023 n'existe qu'en dalles de 5 cm (dossier du CRAIG) :
+        # trop lourd ici, le filtre de rugosité écarte les toits plats
         irc = None
-        try:
-            u = chercher_irc()
-            if u:
-                log('Infrarouge…')
-                irc = lire_fenetre(u, l93_box, RES, 'average', bands=[1, 2, 3])
-        except Exception as e:
-            log('  infrarouge indisponible :', e)
         xmin, ymin, xmax, ymax = l93_box
         def pix_vers_jeu(r, c):
             X = xmin + (np.asarray(c) + 0.5) * RES
@@ -374,8 +373,7 @@ def principal(sortie, osm_chemin=None, test=False):
     if test:
         box = (0, 0, H, W)
     else:
-        from pyproj import Transformer as T2
-        cx, cy = T2.from_crs('EPSG:4326', 'EPSG:2154', always_xy=True).transform(4.8215, 45.7622)
+        cx, cy = ll_l93.transform(4.8215, 45.7622)
         c0, r0 = int((cx - xmin) / RES) - 450, int((ymax - cy) / RES) - 450
         box = (max(0, r0), max(0, c0), min(H, r0 + 900), min(W, c0 + 900))
     apercu(os.path.join(sortie, 'apercu-fourviere.png'), chm, rr, cc, box)
