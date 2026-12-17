@@ -1567,7 +1567,9 @@ export function createArena({ players, broadcast, q }) {
     demoRetirer(r.f);
     demoRetirer(r.c);
     nadeBoxes = BOXES.concat(boitesDemo(DM, d.e));
+    const avant = d.acc;
     d.acc = [drapeauAccessible(0), drapeauAccessible(1)];
+    for (const t of [0, 1]) if (d.acc[t] && !avant[t]) sendArena({ t: 'aevt', k: 'breche', team: t });
     sendArena({ t: 'dmo', p: [Math.round((x + OX) * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100], f: r.f, c: r.c, w, by: byId ?? null });
   }
   // ÉTOURDISSANTE : éblouit tous ceux qui la VOIENT (ligne de vue, portée

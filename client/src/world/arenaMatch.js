@@ -144,6 +144,10 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
         const out = me?.[9] === 1;
         subEl.innerHTML = snap.gf.p ? `Manche ${snap.gf.n} terminée…`
           : `Manche <b>${snap.gf.n}</b> · ${WEAPONS[snap.gf.w]?.emoji ?? ''} ${esc(WEAPONS[snap.gf.w]?.nom ?? '')} · ${snap.gf.left} s${out ? ' · <b style="color:#f0b648">éliminé</b>' : ''}`;
+      } else if (snap.mode === 'demolition' && myTeam >= 0 && ctx.demolition) {
+        // béton encore debout de chaque QG (world/demolition.js)
+        const a = ctx.demolition.integrite(myTeam), e = ctx.demolition.integrite(1 - myTeam);
+        subEl.innerHTML = `Ton QG <b style="color:${ALLY_CSS}">${a} %</b> · QG ennemi <b style="color:${FOE_CSS}">${e} %</b> · 🚀 en main`;
       } else if (snap.q) {
         subEl.innerHTML = `Quenelles <b style="color:#f0b648">dorées</b> = point · <b style="color:${ALLY_CSS}">bleues</b> = les tiennes à refuser`;
       } else if (snap.z) {
@@ -1277,6 +1281,12 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     if (msg.k === 'take') feed(`⚑ ${esc(msg.name)} a pris ${whose}`);
     else if (msg.k === 'drop') feed(`⚐ ${whose} est à terre`);
     else if (msg.k === 'back') feed(`↩ ${whose} est rentré à la base`);
+    else if (msg.k === 'breche') {
+      // démolition : un QG est ouvert, son drapeau se prend à pied
+      const mien = isAlly(msg.team);
+      feed(mien ? `💥 <b style="color:${ALLY_CSS}">TON QG</b> est éventré !` : `💥 Brèche dans <b style="color:${FOE_CSS}">le QG ennemi</b> !`);
+      banner(mien ? '<small>défends ton drapeau</small>Ton QG est éventré' : '<small>fonce chercher le drapeau</small>Brèche ouverte', 2400);
+    }
     else if (msg.k === 'cap') {
       banner(`<small>${esc(msg.name)}</small>Drapeau capturé<small>${isAlly(msg.team) ? 'point pour ton équipe' : 'point pour les adversaires'}</small>`);
       audio?.reward?.();

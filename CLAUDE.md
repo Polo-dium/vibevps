@@ -2955,7 +2955,14 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   posé au sol par sa version en tôle (`ctx.arenaCans` : instance rangée
   sous le sol, teinte), 10 au plus, remis à la manche suivante ; l'API de
   conteneur.js travaille en coordonnées MONDE (portes arrachées converties
-  dans le repère de Jolt). `audio.rubble`. Bancs : `node --test
+  dans le repère de Jolt). Version tôle = MÊME atlas et même couleur
+  d'instance que le conteneur remplacé (`creerConteneur(…, { atlas: { map,
+  couleur } })` : Lambert, UV recalculés d'après la position de chaque
+  sommet dans le conteneur, sens des faces de BoxGeometry), posée à la pose
+  EXACTE de l'instance (`ctx.arenaCans.matrice(i)`) : les conteneurs EN
+  ÉTAGE (de biais) se cabossent aussi. Bandeau de l'arène : béton restant
+  de chaque QG (`ctx.demolition.integrite(t)`) ; `aevt` `breche` quand un
+  drapeau devient atteignable (fil + bannière). `audio.rubble`. Bancs : `node --test
   tools/test-demo.mjs tools/test-demolition.mjs` (partie simulée : brèche
   au bazooka, drapeau pris) ; en jeu (ville procédurale, plus légère :
   lyon-osm.json écarté le temps du banc) `hifi.enter('arcade')` puis

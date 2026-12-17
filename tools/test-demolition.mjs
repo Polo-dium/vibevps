@@ -59,5 +59,6 @@ function run() {
   assert.ok(seen.dmoAll.length >= 1 && seen.dmoAll[0] === 0, 'la manche commence avec tout debout');
   assert.ok(seen.rkt >= 3, 'les bots tirent au bazooka');
   assert.ok(seen.dmo >= 2 && seen.tombes > 30, 'le béton tombe');
+  assert.ok((seen.aevt.breche ?? 0) >= 1, 'une brèche est annoncée');
   assert.ok((seen.aevt.take ?? 0) >= 1, 'un drapeau finit par être pris (brèche ouverte)');
 }

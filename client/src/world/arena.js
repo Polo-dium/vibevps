@@ -418,7 +418,10 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   {
     const orig = new Map(), _m = new THREE.Matrix4(), _c = new THREE.Color();
     ctx.arenaCans = {
-      teinte: (i) => { canMesh.getColorAt(i, _c); return _c.clone().multiplyScalar(1 / 1.4); },
+      map: canMat.map,
+      couleur: (i) => { canMesh.getColorAt(i, _c); return _c.clone(); },
+      // pose d'origine (les étages sont un peu de biais)
+      matrice: (i) => { if (orig.has(i)) return orig.get(i).clone(); canMesh.getMatrixAt(i, _m); return _m.clone(); },
       cacher(i) {
         if (orig.has(i)) return;
         canMesh.getMatrixAt(i, _m);

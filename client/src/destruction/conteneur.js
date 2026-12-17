@@ -35,13 +35,21 @@ function plaque(w, h, ondeU, amp) {
   return g;
 }
 
-export function creerConteneur(scene, monde, { x, z, yaw = 0, couleur = 0xb5402f }) {
+// atlas (arène) : { map, couleur } = l'atlas des conteneurs instanciés
+// (world/arena.js : [flanc 0–0,5 | bout 0,5–0,75 | portes 0,75–1], dessus
+// en 0,5–0,75 × 0,5–0,56) et la couleur d'instance — même peinture, même
+// marquage, même éclairage (Lambert) que le conteneur qu'il remplace
+export function creerConteneur(scene, monde, { x, z, yaw = 0, couleur = 0xb5402f, atlas = null }) {
   const groupe = new THREE.Group();
   groupe.position.set(x, 0, z);
   groupe.rotation.y = yaw;
   scene.add(groupe);
-  const mat = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide });
-  const matCadre = new THREE.MeshStandardMaterial({ color: new THREE.Color(couleur).multiplyScalar(0.55), roughness: 0.6, metalness: 0.5 });
+  const mat = atlas
+    ? new THREE.MeshLambertMaterial({ map: atlas.map, color: atlas.couleur, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide });
+  const matCadre = atlas
+    ? new THREE.MeshLambertMaterial({ color: new THREE.Color(atlas.couleur).multiplyScalar(0.62) })
+    : new THREE.MeshStandardMaterial({ color: new THREE.Color(couleur).multiplyScalar(0.55), roughness: 0.6, metalness: 0.5 });
   const plaques = [];
   // face : géométrie + matrice de pose dans le conteneur (+z local = dehors)
   function face(nom, w, h, ondeU, amp, pos, rotY, rotX = 0, porte = null) {
@@ -86,6 +94,25 @@ export function creerConteneur(scene, monde, { x, z, yaw = 0, couleur = 0xb5402f
   for (const cy of [0.08, H - 0.08]) for (const cz of [-W / 2 + 0.06, W / 2 - 0.06]) box(L, 0.16, 0.12, 0, cy, cz);
   for (const cy of [0.08, H - 0.08]) for (const cx of [-L / 2 + 0.06, L / 2 - 0.06]) box(0.12, 0.16, W, cx, cy, 0);
   box(L - 0.2, 0.05, W - 0.2, 0, 0.12, 0);
+  // UV de l'atlas d'après la position de chaque sommet dans le conteneur
+  // (mêmes sens que les faces de BoxGeometry : lettres lisibles du dehors)
+  if (atlas) {
+    const _w = new THREE.Vector3();
+    for (const pl of plaques) {
+      pl.mesh.updateMatrix();
+      const o = pl.orig, uv = pl.g.attributes.uv;
+      for (let i = 0, k = 0; i < o.length; i += 3, k++) {
+        _w.set(o[i], o[i + 1], o[i + 2]).applyMatrix4(pl.mesh.matrix);
+        const v = Math.min(1, Math.max(0, _w.y / H));
+        if (pl.nom === 'flancG') uv.setXY(k, ((_w.x + L / 2) / L) * 0.5, v);
+        else if (pl.nom === 'flancD') uv.setXY(k, ((L / 2 - _w.x) / L) * 0.5, v);
+        else if (pl.nom === 'porte') uv.setXY(k, 0.75 + ((W / 2 - _w.z) / W) * 0.25, v);
+        else if (pl.nom === 'fond') uv.setXY(k, 0.5 + ((_w.z + W / 2) / W) * 0.25, v);
+        else uv.setXY(k, 0.5 + ((_w.x + L / 2) / L) * 0.25, 0.5 + ((_w.z + W / 2) / W) * 0.06);
+      }
+      uv.needsUpdate = true;
+    }
+  }
   const cadre = new THREE.Mesh(mergeBoxes(cad), matCadre);
   cadre.castShadow = cadre.receiveShadow = true;
   groupe.add(cadre);

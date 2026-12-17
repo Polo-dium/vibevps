@@ -153,22 +153,26 @@ export function createDemolition(ctx, { net, audio, getMyId }) {
   }
 
   // ---------- conteneurs en tôle ----------
-  // seuls les conteneurs posés au sol (les étages sont de biais : skew tiré
-  // au hasard à la construction de l'arène)
-  const POSES = CANS.map(([x, z, q, lv], i) => (lv ? null : {
-    i, x, z, yaw: q * Math.PI / 2 + (i % 2 ? Math.PI : 0),
+  // tous les conteneurs, étages compris (leur pose exacte, un peu de biais,
+  // est relue dans l'instance : ctx.arenaCans.matrice)
+  const POSES = CANS.map(([x, z, q, lv], i) => ({
+    i, x, z, y0: ARENA.GROUND + lv * ARENA.CH,
     hx: (q ? ARENA.CW : ARENA.CL) / 2, hz: (q ? ARENA.CL : ARENA.CW) / 2,
-  })).filter(Boolean);
-  const distBoite = (c, x, y, z) => Math.hypot(Math.max(0, Math.abs(x - c.x) - c.hx), Math.max(0, y - ARENA.CH - 0.05), Math.max(0, Math.abs(z - c.z) - c.hz));
+  }));
+  const distBoite = (c, x, y, z) => Math.hypot(Math.max(0, Math.abs(x - c.x) - c.hx),
+    Math.max(0, c.y0 - y, y - c.y0 - ARENA.CH), Math.max(0, Math.abs(z - c.z) - c.hz));
+  const _pm = new THREE.Vector3(), _qm = new THREE.Quaternion(), _sm = new THREE.Vector3();
   function cabosse(c) {
     if (!M) return null;
     let k = M.cabosses.get(c.i);
     if (k) return k;
     if (M.cabosses.size >= MAX_CABOSSES || !ctx.arenaCans) return null;
+    // même atlas et même couleur que l'instance remplacée, à sa pose exacte
+    ctx.arenaCans.matrice(c.i).decompose(_pm, _qm, _sm);
     ctx.arenaCans.cacher(c.i);
-    // (teinte assombrie : l'instance d'origine est peinte d'un atlas sombre)
-    k = M.creerConteneur(M.groupe, M.monde, { x: c.x, z: c.z, yaw: c.yaw, couleur: ctx.arenaCans.teinte(c.i).multiplyScalar(0.62).getHex() });
-    k.groupe.position.y = ARENA.GROUND;
+    k = M.creerConteneur(M.groupe, M.monde, { x: c.x, z: c.z, atlas: { map: ctx.arenaCans.map, couleur: ctx.arenaCans.couleur(c.i) } });
+    k.groupe.position.set(_pm.x, _pm.y - ARENA.CH / 2, _pm.z);
+    k.groupe.quaternion.copy(_qm);
     k.groupe.updateMatrixWorld(true);
     M.cabosses.set(c.i, k);
     return k;
@@ -311,7 +315,15 @@ export function createDemolition(ctx, { net, audio, getMyId }) {
     M.effets.update(dt);
   });
 
+  // part du béton encore debout dans le QG d'un camp (0 à 100)
+  const integrite = (t) => {
+    const s = D.structs[1 + t];
+    let n = 0;
+    for (let i = s.i0; i < s.i1; i++) n += enPlace[i];
+    return Math.round((100 * n) / (s.i1 - s.i0));
+  };
   return {
+    integrite,
     get actif() { return actif; },
     get pret() { return Boolean(M); },
     // bancs d'essai
