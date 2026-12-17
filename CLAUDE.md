@@ -3003,6 +3003,32 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   le néon de façade voisin saute (`ctx.neonBreakNear`, arenaNeon.js),
   `audio.rubble`. Les petites explosions gardent le cratère et la fenêtre
   noire. Coût : 3 draw calls (éclats, blocs, poussière).
+  BRÈCHES PARTAGÉES (17/12/2026, « go » de Polo : couvert et pièces où
+  entrer) : `shared/arena-breche.js` (pur, serveur ET client) —
+  `brecheDe(x, y, z, genre)`, `DEGATS`, `ARME_BRECHE` (113 r, 104 m, 102 b,
+  101 q, 107 k), `gravats(b, graine)` (boîtes alignées sur la façade, jamais
+  dans le mur, écartées du passage, empilées jusqu'à ~1,5 m : COUVERT),
+  `ouverture(b)` (pièce si le trou touche le trottoir et passe une tête :
+  passage ≤ 2,6 m, linteau ≤ 2,45 m), `facadeBoites(brèches)` (murs des
+  îlots découpés : pièce de 4,8 × 4 m sous 2,9 m), `pieceLibre` (une pièce
+  par endroit). SERVEUR : `explode` → `brecheFacade` (10 par manche, graine
+  tirée ici) → message `brk { b }` ; `brkAll { l }` à l'entrée et `l: []` à
+  chaque manche (façades réparées) ; `clearShot` teste `brecheBoxes`
+  (gravats + murs découpés : les bots ne tirent ni à travers les gravats ni
+  dans les pièces), `nadeBoxes` aussi. CLIENT (facadeDegats.js) : les
+  GROSSES explosions viennent du serveur (`brk`, plus de `boom` lourd ni de
+  `rkt`), les gravats volent du trou à LEUR place (blocs 0..95, jamais
+  recyclés) avec colliders, `ctx.rayDebris` (test exact des balles, main.js
+  `worldHitDistance`), `ctx.debrisBoxes` (grenades, nades.js `nadeBoites`) ;
+  pièce : `ctx.arenaFacadeCols` (arena.js) remplacés par `facadeBoites`,
+  façade PERCÉE (`discard` : trou + passage, cratH + 30, `cratG` = largeur /
+  linteau), pièce bâtie derrière (murs fusionnés, plafond, parquet, gravats
+  et ampoule en couleurs de sommets ; ~5 appels), face intérieure de la
+  façade percée pareil (`troucPatch`, repère de la place). Les cratères des
+  pièces ne sont jamais recyclés (`garde`, 16 cratères). Ma roquette hors
+  démolition (le serveur ne la voit pas) : brèche LOCALE, décor seulement.
+  Tests : `node --test tools/test-breche.mjs`. Banc : roquette en démolition
+  (`ctx.onRocketFired`), puis marcher dans la pièce (`state.pointerLocked`).
   MIROIR : les sols de l'arène qui lisent le reflet (`mirror.sols`) sont
   masqués pendant sa prise — l'appel liait la cible en lecture et en
   écriture (« Feedback loop », des centaines de fois par seconde aux paliers

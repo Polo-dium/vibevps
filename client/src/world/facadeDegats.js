@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARENA } from '../../../shared/arena-layout.js';
+import { FACADE_X, FACADE_Z, CUT, PIECE, DEGATS, brecheDe, gravats, ouverture, facadeBoites, repere, alea } from '../../../shared/arena-breche.js';
 
 // FAÇADES ABÎMÉES DE L'ARÈNE (17/12/2026, demande de Polo : « des
 // démolitions mais moindres sur les bâtiments qui entourent l'arène »).
@@ -27,15 +29,10 @@ import { ARENA } from '../../../shared/arena-layout.js';
 // local à l'arrivée), toutes calées sur les mêmes points.
 
 const OX = ARENA.OFFSET;
-const FX = ARENA.W / 2 + 5, FZ = ARENA.D / 2 + 5; // plans des façades (arena.js : FACADE_GAP)
+const FX = FACADE_X, FZ = FACADE_Z; // plans des façades (arena.js : FACADE_GAP)
 const FLOOR_M = 3;
-const MAX = 12;
-// [rayon du cratère, portée (distance explosion → façade), mur éventré]
-const KIND = {
-  r: [2.4, 3.0, 1], m: [2.0, 2.6, 1], b: [1.9, 2.5, 1], k: [2.2, 2.8, 1], q: [1.7, 2.3, 1],
-  f: [1.1, 1.9, 0], x: [1.15, 1.9, 0], z: [1.2, 2.0, 0],
-};
-const CUT = 0.6; // part du rayon où le mur (et ce qui en sort) est arraché
+const MAX = 16; // cratères en même temps (les pièces ouvertes gardent le leur)
+const KIND = DEGATS; // [rayon, portée, mur éventré] (shared/arena-breche.js)
 
 // uniformes PARTAGÉS par les matériaux des façades et du décor cuit
 // (arena.js) — repère de l'arène (le groupe est seul décalé de 20 km)
@@ -43,7 +40,8 @@ export const CRATERES = {
   cratL: { value: Array.from({ length: MAX }, () => new THREE.Vector4(0, -100, 0, 0.01)) },
   cratN: { value: 0 },
   cratT: { value: new Float32Array(MAX).fill(-1e3) }, // naissance (s)
-  cratH: { value: new Float32Array(MAX) }, // 1 = façade en x, 2 = en z ; + 10 = éventré
+  cratH: { value: new Float32Array(MAX) }, // 1 = façade en x, 2 = en z ; + 10 = éventré ; + 30 = pièce ouverte
+  cratG: { value: Array.from({ length: MAX }, () => new THREE.Vector2()) }, // passage : largeur, linteau
   cratNow: { value: 0 },
 };
 
@@ -59,24 +57,33 @@ float cratSeed(vec3 c) { return fract(dot(floor(c * 10.0), vec3(0.0131, 0.0571, 
 const GLSL = /* glsl */ `
 vec3 cratGlow = vec3(0.0);
 {
-  float cr = 1e3; vec3 cC = vec3(0.0); float cAge = 1e3; float cH = 0.0;
+  float cr = 1e3; vec3 cC = vec3(0.0); float cAge = 1e3; float cH = 0.0; vec2 cG = vec2(0.0);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= cratN) break;
     vec4 c = cratL[i];
     float d = distance(vCrat, c.xyz) / c.w;
-    if (d < cr) { cr = d; cC = c.xyz; cAge = cratNow - cratT[i]; cH = cratH[i]; }
+    if (d < cr) { cr = d; cC = c.xyz; cAge = cratNow - cratT[i]; cH = cratH[i]; cG = cratG[i]; }
   }
   if (cr < 1.25 && cAge < 1e3) {
+    bool room = cH > 29.5;
     bool heavy = cH > 9.5;
-    float ax = heavy ? cH - 10.0 : cH;
+    float ax = room ? cH - 30.0 : heavy ? cH - 10.0 : cH;
     vec3 dv = vCrat - cC;
-    float s = dv.x + dv.z; // le long du mur (façades parallèles aux axes)
+    float s = mod(cH, 10.0) < 1.5 ? dv.z : dv.x; // le long du mur (façades parallèles aux axes)
     float th = atan(dv.y, s);
     float hh = cratSeed(cC);
     vec2 sp = vec2(s, dv.y) * 5.0;
     float grain = fract(sin(dot(floor(sp), vec2(12.99, 78.23))) * 43758.55);
     // éventré : trou plus large, bord de briques plus mince
     float edge = cratEdge(th, hh) * (heavy ? 1.22 : 1.0) + 0.03 * (fract(sin(dot(floor(sp * 3.0), vec2(12.99, 78.23))) * 43758.55) - 0.5);
+    // PIÈCE OUVERTE : le trou et le passage jusqu'au trottoir sont vraiment
+    // percés (la pièce bâtie derrière se voit, on y entre)
+    if (room) {
+      float jag = 0.07 * sin(vCrat.y * 7.0 + hh * 9.0) + 0.05 * sin(vCrat.y * 17.0 + hh * 3.0);
+      float top = cG.y + 0.1 * sin(s * 5.0 + hh * 7.0) + 0.06 * sin(s * 13.0);
+      bool porte = abs(s) < cG.x * 0.5 + 0.12 + jag && vCrat.y < top && vCrat.y > -1.0;
+      if (porte || cr < edge * (0.74 + 0.06 * sin(9.0 * th + hh * 5.0))) discard;
+    }
     vec2 fw = fract(vMapUv);
     bool win = vMapUv.x > -0.05 && fw.x > 0.24 && fw.x < 0.76 && fw.y > 0.25 && fw.y < 0.91;
     vec3 base = diffuseColor.rgb;
@@ -157,7 +164,7 @@ vec3 cratGlow = vec3(0.0);
 }
 `;
 
-const DECL = `\nvarying vec3 vCrat;\nuniform vec4 cratL[${MAX}];\nuniform float cratT[${MAX}];\nuniform float cratH[${MAX}];\nuniform int cratN;\nuniform float cratNow;\n`;
+const DECL = `\nvarying vec3 vCrat;\nuniform vec4 cratL[${MAX}];\nuniform float cratT[${MAX}];\nuniform float cratH[${MAX}];\nuniform vec2 cratG[${MAX}];\nuniform int cratN;\nuniform float cratNow;\n`;
 
 // à chaîner APRÈS facadeShaderPatch (il lit facadeWinLight)
 export function craterPatch(shader) {
@@ -169,6 +176,35 @@ export function craterPatch(shader) {
     .replace('#include <common>', '#include <common>' + DECL + EDGE_GLSL)
     .replace('#include <emissivemap_fragment>', GLSL + '\n#include <emissivemap_fragment>')
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\ntotalEmissiveRadiance += cratGlow;');
+}
+
+// Face INTÉRIEURE de la façade d'une pièce ouverte (vue de la pièce) :
+// percée exactement comme la façade (passage + trou), repère de la place.
+export function troucPatch(shader) {
+  Object.assign(shader.uniforms, CRATERES);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vCrat;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvCrat = transformed;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>' + DECL + EDGE_GLSL)
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+for (int i = 0; i < ${MAX}; i++) {
+  if (i >= cratN) break;
+  if (cratH[i] < 29.5) continue;
+  vec4 c = cratL[i];
+  bool onX = cratH[i] < 31.5;
+  if ((onX ? abs(vCrat.x - c.x) : abs(vCrat.z - c.z)) > 0.6) continue;
+  float s = onX ? vCrat.z - c.z : vCrat.x - c.x;
+  float dy = vCrat.y - c.y;
+  float hh = cratSeed(c.xyz);
+  float th = atan(dy, s);
+  vec2 g = cratG[i];
+  float jag = 0.07 * sin(vCrat.y * 7.0 + hh * 9.0) + 0.05 * sin(vCrat.y * 17.0 + hh * 3.0);
+  float top = g.y + 0.1 * sin(s * 5.0 + hh * 7.0) + 0.06 * sin(s * 13.0);
+  bool porte = abs(s) < g.x * 0.5 + 0.12 + jag && vCrat.y < top;
+  float edge = cratEdge(th, hh) * 1.22;
+  if (porte || length(vec2(s, dy)) / c.w < edge * (0.74 + 0.06 * sin(9.0 * th + hh * 5.0))) discard;
+}`);
 }
 
 // Décor cuit de l'arène (bandeaux, corniches, lucarnes…) : ce qui sort du
@@ -188,7 +224,7 @@ if (vCrat.y > 2.5) {
     if (i >= cratN) break;
     if (cratH[i] < 9.5) continue;
     vec4 c = cratL[i];
-    bool onX = cratH[i] < 11.5;
+    bool onX = mod(cratH[i], 10.0) < 1.5;
     float perp = onX ? abs(vCrat.x - c.x) : abs(vCrat.z - c.z);
     if (perp > 1.2) continue;
     vec2 dp = vec2(onX ? vCrat.z - c.z : vCrat.x - c.x, vCrat.y - c.y);
@@ -198,22 +234,23 @@ if (vCrat.y > 2.5) {
 }
 
 export function createFacadeDegats(ctx, { net, audio }) {
-  let tete = 0, mode = null, st = null;
+  let mode = null;
   const pending = [];
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler();
   // ÉCLATS : petits morceaux d'enduit et de brique (UN InstancedMesh recyclé,
-  // 6 à 9 s) ; BLOCS : gros morceaux de mur et tronçons de bandeau / corniche
-  // (un 2e InstancedMesh de cubes unités étirés, couchés au pied du mur
-  // jusqu'à la manche suivante) ; POUSSIÈRE : UN nuage de points.
-  const N = 64, NB = 48, ND = 160;
+  // 6 à 9 s) ; BLOCS : gravats des brèches (shared/arena-breche.js, mêmes
+  // chez tous, avec collision : ils font couvert) et tronçons de bandeau /
+  // corniche tombés (décor) — un 2e InstancedMesh de cubes unités étirés,
+  // jusqu'à la manche suivante ; POUSSIÈRE : UN nuage de points.
+  const N = 64, NB = 128, ND = 160, NG = 96; // (blocs 0..NG-1 : gravats, la suite : décor qui tombe)
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   let mesh = null, blocs = null, poussiere = null;
-  const mk = () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), sc: new THREE.Vector3(1, 1, 1), vie: 0, pose: false });
+  const mk = () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), sc: new THREE.Vector3(1, 1, 1), vie: 0, pose: false, vol: null });
   const eclats = Array.from({ length: N }, mk);
   const gros = Array.from({ length: NB }, mk);
   const grains = Array.from({ length: ND }, () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), age: 0, vie: 0, a: 0 }));
-  let prochain = 0, prochainB = 0, prochainD = 0;
+  let prochain = 0, prochainB = 0, prochainD = 0, prochainG = 0;
   function maillage() {
     if (mesh || !ctx.arenaGroup) return mesh;
     mesh = new THREE.InstancedMesh(unit, mat, N);
@@ -247,66 +284,234 @@ export function createFacadeDegats(ctx, { net, audio }) {
     return mesh;
   }
 
-  function effacer() {
-    CRATERES.cratN.value = 0;
-    tete = 0;
-    for (const e of eclats) { e.vie = 0; e.p.set(0, -50, 0); }
-    for (const e of gros) { e.vie = 0; e.pose = false; e.p.set(0, -50, 0); }
-    for (const d of grains) d.vie = 0;
-    if (mesh) {
-      for (let i = 0; i < N; i++) mesh.setMatrixAt(i, _m.makeTranslation(0, -50, 0));
-      for (let i = 0; i < NB; i++) blocs.setMatrixAt(i, _m.makeTranslation(0, -50, 0));
-      mesh.instanceMatrix.needsUpdate = blocs.instanceMatrix.needsUpdate = true;
-    }
+  // ---------- cratères (uniformes partagés) ----------
+  // les pièces ouvertes gardent leur cratère (sinon le mur se refermerait
+  // à l'écran alors qu'on y passe) ; les autres tournent en anneau
+  const garde = new Uint8Array(MAX);
+  function slot(room) {
+    const U = CRATERES;
+    if (U.cratN.value < MAX) return U.cratN.value++;
+    let best = -1;
+    for (let i = 0; i < MAX; i++) if (!garde[i] && (best < 0 || U.cratT.value[i] < U.cratT.value[best])) best = i;
+    if (best < 0) best = 0;
+    garde[best] = room ? 1 : 0;
+    return best;
+  }
+  function cratere(c, R, ax, heavy, room) {
+    const i = slot(room);
+    garde[i] = room ? 1 : 0;
+    CRATERES.cratL.value[i].set(c.x, c.y, c.z, R);
+    CRATERES.cratT.value[i] = performance.now() / 1000;
+    CRATERES.cratH.value[i] = ax + (room ? 30 : heavy ? 10 : 0);
+    if (room) CRATERES.cratG.value[i].set(room.w, room.haut);
+    return i;
   }
 
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  // un gros morceau (taille sx × sy × sz dans le repère du mur : x le long,
-  // z hors du mur) part de p avec la vitesse v
-  function bloc(p, sx, sy, sz, alongX, v, col, spin = 4) {
-    const e = gros[prochainB++ % NB];
-    e.p.copy(p); e.v.copy(v);
-    e.sc.set(alongX ? sx : sz, sy, alongX ? sz : sx);
-    e.r.set(0, 0, 0);
-    e.w.set(rnd(-spin, spin), rnd(-spin, spin) * 0.3, rnd(-spin, spin));
-    e.vie = 1; e.pose = false;
-    blocs.setColorAt((prochainB - 1) % NB, _c.set(col).multiplyScalar(rnd(0.82, 1.05)));
-    blocs.instanceColor.needsUpdate = true;
+  // ---------- brèches : gravats (collision), pièces, murs découpés ----------
+  const breches = []; // { b, local, cols: [] }
+  let pieces = null; // groupe des pièces bâties derrière les trous
+  let facadeCols = null; // colliders des îlots en place (originaux ou découpés)
+  let boites = []; // gravats + murs découpés (repère de la place)
+  const colOf = (o) => ({ minX: o.x0 + OX, maxX: o.x1 + OX, minY: o.y0, maxY: o.y1, minZ: o.z0, maxZ: o.z1, gravats: true });
+
+  function majBoites() {
+    const srv = breches.filter((e) => !e.local);
+    const ouvertes = srv.filter((e) => e.b.piece && ouverture(e.b)).map((e) => e.b);
+    const g = srv.flatMap((e) => gravats(e.b, e.b.seed));
+    boites = ouvertes.length ? g.concat(facadeBoites(ouvertes)) : g;
+    ctx.debrisBoxes = boites.length ? boites : null; // (grenades, nades.js — comme le serveur)
+    // îlots : les colliders d'origine, ou découpés autour des pièces
+    const orig = ctx.arenaFacadeCols ?? [];
+    for (const b of facadeCols ?? orig) ctx.colliders.remove?.(b);
+    facadeCols = ouvertes.length ? facadeBoites(ouvertes).map(colOf) : orig;
+    for (const b of facadeCols) ctx.colliders.push(b);
   }
-  function nuage(c, nx, nz, R, n) {
-    for (let j = 0; j < n; j++) {
-      const d = grains[prochainD++ % ND];
-      const a = Math.random() * Math.PI * 2, r = Math.random() * R * 0.7;
-      d.p.set(c.x + (nz ? Math.cos(a) * r : 0) + nx * 0.4, Math.max(0.3, c.y + Math.sin(a) * r), c.z + (nx ? Math.cos(a) * r : 0) + nz * 0.4);
-      const f = rnd(0.4, 2.6);
-      d.v.set(nx * f + rnd(-0.6, 0.6), rnd(-0.3, 0.9), nz * f + rnd(-0.6, 0.6));
-      d.age = 0; d.vie = rnd(3.5, 6.5); d.a = rnd(0.25, 0.45);
+  // balles : test exact (la marche de rayon par 1,5 m sauterait un bloc)
+  ctx.rayDebris = (o, d, max) => {
+    if (!boites.length || !ctx.inHiFi) return Infinity;
+    const ox = o.x - OX;
+    let best = Infinity;
+    for (const b of boites) {
+      let t0 = 0, t1 = max, ok = true;
+      for (const [p0, dd, lo, hi] of [[ox, d.x, b.x0, b.x1], [o.y, d.y, b.y0, b.y1], [o.z, d.z, b.z0, b.z1]]) {
+        if (Math.abs(dd) < 1e-9) { if (p0 < lo || p0 > hi) { ok = false; break; } continue; }
+        let a = (lo - p0) / dd, c = (hi - p0) / dd;
+        if (a > c) [a, c] = [c, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+        if (t0 > t1) { ok = false; break; }
+      }
+      if (ok && t0 < best) best = t0;
     }
+    return best;
+  };
+
+  // matériaux des pièces (parquet, papier peint, plafond) : textures maison
+  let matsPiece = null;
+  function materiaux() {
+    if (matsPiece) return matsPiece;
+    const tex = (w, h, draw, rep) => {
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      draw(cv.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(...rep);
+      return t;
+    };
+    const rnd = alea(4242);
+    const parquet = tex(256, 256, (g, w, h) => {
+      for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? -40 : 0; x < w; x += 80) {
+        const k = 0.75 + rnd() * 0.35;
+        g.fillStyle = `rgb(${110 * k | 0},${72 * k | 0},${42 * k | 0})`;
+        g.fillRect(x, y, 79, 15);
+      }
+      g.fillStyle = 'rgba(90,85,78,0.55)'; // plâtre tombé
+      for (let i = 0; i < 260; i++) g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 5, 1 + rnd() * 4);
+    }, [2.4, 2]);
+    const papier = tex(128, 256, (g, w, h) => {
+      g.fillStyle = '#6a5c4a'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 32) { g.fillStyle = '#5d503f'; g.fillRect(x, 0, 14, h); }
+      g.fillStyle = '#7a6b57';
+      for (let y = 8; y < h; y += 32) for (let x = 22; x < w; x += 32) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+      g.fillStyle = '#3c342b'; g.fillRect(0, h - 22, w, 22); // plinthe
+      g.fillStyle = 'rgba(20,16,12,0.18)'; // suie
+      for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(rnd() * w, rnd() * h * 0.6, 4 + rnd() * 14, 0, 7); g.fill(); }
+    }, [4, 1]);
+    const plafond = tex(64, 64, (g, w, h) => {
+      g.fillStyle = '#8c877f'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(40,36,32,0.22)';
+      for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(rnd() * w, rnd() * h, 1 + rnd() * 4, 0, 7); g.fill(); }
+    }, [3, 3]);
+    const m = (map, k) => new THREE.MeshLambertMaterial({ map, side: THREE.BackSide, emissive: 0xffd9a8, emissiveMap: map, emissiveIntensity: k });
+    matsPiece = { sol: m(parquet, 0.22), mur: m(papier, 0.2), plafond: m(plafond, 0.16) };
+    return matsPiece;
+  }
+  // la pièce derrière le trou : boîte vue de l'intérieur, sans face avant
+  function piece(b) {
+    const o = ouverture(b);
+    if (!o || !ctx.arenaGroup) return;
+    pieces ??= Object.assign(new THREE.Group(), { name: 'pieces-breches' });
+    if (!pieces.parent) ctx.arenaGroup.add(pieces);
+    const M = materiaux();
+    const W = PIECE.demi * 2, D = PIECE.fond, H = PIECE.plafond;
+    const g = new THREE.BoxGeometry(W, H, D);
+    // faces : +x −x +y −y +z −z ; la face +z sera tournée vers la place
+    const grp = new THREE.Group();
+    // murs (3 faces fusionnées), plafond, sol : 3 appels
+    const faceGeo = (f) => {
+      const gg = g.clone();
+      const grpF = g.groups[f];
+      gg.setIndex(Array.from(g.index.array.slice(grpF.start, grpF.start + grpF.count)));
+      gg.clearGroups();
+      return gg.toNonIndexed();
+    };
+    for (const [geo, mt] of [[mergeGeometries([0, 1, 5].map(faceGeo)), M.mur], [faceGeo(2), M.plafond], [faceGeo(3), M.sol]]) {
+      const me = new THREE.Mesh(geo, mt);
+      me.receiveShadow = true;
+      grp.add(me);
+    }
+    // gravats, une chaise renversée et l'ampoule au bout de son fil : UN
+    // maillage en couleurs de sommets
+    const rnd = alea(b.seed ^ 77);
+    const bouts = [];
+    const piece0 = (geo, col, x, y, z, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const gq = geo.clone().toNonIndexed();
+      gq.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, rz)), new THREE.Vector3(sx, sy, sz)));
+      const n = gq.attributes.position.count, c = new THREE.Color(col), arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+      gq.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      for (const k of Object.keys(gq.attributes)) if (!['position', 'normal', 'color'].includes(k)) gq.deleteAttribute(k);
+      bouts.push(gq);
+    };
+    for (let i = 0; i < 6; i++) {
+      const s = 0.15 + rnd() * 0.35;
+      piece0(unit, 0x8a8174, (rnd() - 0.5) * (W - 0.8), -H / 2 + s * 0.3, -D / 2 + 0.5 + rnd() * (D - 1), rnd() * 3, 0, s, s * 0.6, s * 0.9);
+    }
+    piece0(unit, 0x4a2f1c, PIECE.demi - 0.9, -H / 2 + 0.25, -D / 2 + 0.9, 0, 1.2, 0.45, 0.05, 0.45);
+    piece0(unit, 0x111111, 0.3, H / 2 - 0.22, 0, 0, 0, 0.012, 0.4, 0.012);
+    const decor = new THREE.Mesh(mergeGeometries(bouts), M.deco ??= new THREE.MeshLambertMaterial({ vertexColors: true }));
+    grp.add(decor);
+    const amp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), M.amp ??= new THREE.MeshBasicMaterial({ color: 0xffd28a }));
+    amp.position.set(0.3, H / 2 - 0.45, 0);
+    grp.add(amp);
+    // la façade vue de l'intérieur (percée comme dehors : troucPatch),
+    // posée directement dans le repère de la place
+    {
+      const R1 = repere(b), ep = PIECE.mur;
+      const [x0, z0] = R1.pos(o.s - PIECE.demi, -ep), [x1, z1] = R1.pos(o.s + PIECE.demi, -ep);
+      const fg = new THREE.BufferGeometry();
+      const p = [x0, 0.02, z0, x1, 0.02, z1, x1, H, z1, x0, 0.02, z0, x1, H, z1, x0, H, z0];
+      const uv = [0, 0, W / 1.2, 0, W / 1.2, 1, 0, 0, W / 1.2, 1, 0, 1];
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      fg.computeVertexNormals();
+      M.face ??= (() => {
+        const m = new THREE.MeshLambertMaterial({ map: M.mur.map.clone(), side: THREE.DoubleSide, emissive: 0xffd9a8, emissiveIntensity: 0.2 });
+        m.map.repeat.set(1, 1); m.map.needsUpdate = true;
+        m.emissiveMap = m.map;
+        m.onBeforeCompile = troucPatch;
+        m.customProgramCacheKey = () => 'trou-piece';
+        return m;
+      })();
+      const face = new THREE.Mesh(fg, M.face);
+      face.name = 'piece-facade';
+      pieces.add(face);
+    }
+    // place : centre de la pièce, face avant (+z) vers la place
+    const R0 = repere(b);
+    const [cx, cz] = R0.pos(o.s, -D / 2);
+    grp.position.set(cx, H / 2 + 0.02, cz);
+    grp.rotation.y = Math.atan2(R0.nx, R0.nz);
+    pieces.add(grp);
   }
 
-  // explosion en p (repère de l'arène) : cratère si une façade est assez près
-  function impact(p, k) {
-    const K = KIND[k];
-    if (!K || !ctx.inHiFi) return;
-    const dx = FX - Math.abs(p.x), dz = FZ - Math.abs(p.z);
-    const d = Math.min(dx, dz);
-    if (d > K[1] || d < -3) return;
-    const onX = dx < dz;
-    const c = onX ? new THREE.Vector3(Math.sign(p.x) * FX, p.y, p.z) : new THREE.Vector3(p.x, p.y, Math.sign(p.z) * FZ);
-    const heavy = K[2] === 1;
-    c.y = Math.max(heavy ? 1.3 : 0.7, Math.min(30, p.y));
-    const R = K[0] * (1 - 0.45 * Math.max(0, d) / K[1]);
-    const slot = tete % MAX;
-    CRATERES.cratL.value[slot].set(c.x, c.y, c.z, R);
-    CRATERES.cratT.value[slot] = performance.now() / 1000;
-    CRATERES.cratH.value[slot] = (onX ? 1 : 2) + (heavy ? 10 : 0);
-    tete++;
-    CRATERES.cratN.value = Math.min(MAX, tete);
+  // une brèche (du serveur : `brk` / `brkAll` ; locale : ma roquette hors
+  // démolition, sans collision ni pièce). anim = elle vient d'exploser.
+  function appliquer(b, { anim = true, local = false } = {}) {
     if (!maillage()) return;
-    // normale vers la place
-    const nx = onX ? -Math.sign(p.x) : 0, nz = onX ? 0 : -Math.sign(p.z);
-    // éclats projetés hors du mur, puis qui tombent
-    const n = Math.round(8 + R * (heavy ? 9 : 6));
+    const c = new THREE.Vector3(...b.c);
+    const ouv = !local && b.piece ? ouverture(b) : null;
+    cratere(c, b.R, b.ax, true, ouv);
+    const onX = b.ax === 1;
+    const nx = onX ? -Math.sign(c.x) : 0, nz = onX ? 0 : -Math.sign(c.z);
+    // la façade (teinte de la pierre, hauteur)
+    const run = (ctx.arenaRuns ?? []).find((rn) => onX
+      ? Math.abs(rn.nx) > 0.5 && Math.abs(rn.ax - c.x) < 0.5 && c.z >= Math.min(rn.az, rn.bz) - 0.5 && c.z <= Math.max(rn.az, rn.bz) + 0.5
+      : Math.abs(rn.nz) > 0.5 && Math.abs(rn.az - c.z) < 0.5 && c.x >= Math.min(rn.ax, rn.bx) - 0.5 && c.x <= Math.max(rn.ax, rn.bx) + 0.5);
+    const stone = run?.stone ?? 0xc9b9a0;
+    const COL = [stone, 0x86432a, 0xb5aa96];
+    // GRAVATS (les mêmes chez tous) : partent du trou, retombent à leur place
+    const entry = { b, local };
+    breches.push(entry);
+    for (const o of gravats(b, b.seed)) {
+      if (prochainG >= NG) break; // (plafond : 10 brèches × 8 blocs au plus)
+      const gi = prochainG++;
+      const e = gros[gi];
+      const fin = new THREE.Vector3((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2);
+      e.sc.set(o.x1 - o.x0, o.y1 - o.y0, o.z1 - o.z0);
+      e.r.set(0, 0, 0);
+      blocs.setColorAt(gi, _c.set(COL[o.col]).multiplyScalar(0.85 + ((o.x0 * 7.3 + o.z0 * 3.1) % 1 + 1) % 1 * 0.2));
+      blocs.instanceColor.needsUpdate = true;
+      if (anim) {
+        const dep = new THREE.Vector3(c.x + nx * 0.25 + (onX ? 0 : (fin.x - c.x) * 0.3), c.y + (Math.random() - 0.4) * b.R * 0.6, c.z + nz * 0.25 + (onX ? (fin.z - c.z) * 0.3 : 0));
+        e.vol = { dep, fin, t: 0, T: 0.45 + Math.sqrt(Math.max(0.1, dep.y - fin.y + 0.6)) * 0.28, w: new THREE.Vector3(Math.random() * 9 - 4.5, Math.random() * 3 - 1.5, Math.random() * 9 - 4.5) };
+        e.p.copy(dep); e.pose = false;
+      } else {
+        e.vol = null; e.p.copy(fin); e.pose = true;
+        blocs.setMatrixAt(gi, _m.compose(fin, _q.identity(), e.sc));
+        blocs.instanceMatrix.needsUpdate = true;
+      }
+      e.vie = 1;
+    }
+    if (!local) {
+      if (ouv) piece(b);
+      majBoites();
+    }
+    if (!anim) return;
+    // éclats, poussière, bandeaux et corniches qui tombent, néon qui saute
+    const R = b.R;
+    const n = Math.round(8 + R * 9);
     for (let j = 0; j < n; j++) {
       const e = eclats[prochain++ % N];
       const a = Math.random() * Math.PI * 2, r = Math.random() * R * 0.6;
@@ -320,26 +525,7 @@ export function createFacadeDegats(ctx, { net, audio }) {
       mesh.setColorAt((prochain - 1) % N, _c.set(Math.random() < 0.55 ? 0xcabca4 : 0x7e3a24).multiplyScalar(0.8 + Math.random() * 0.3));
     }
     mesh.instanceColor.needsUpdate = true;
-    nuage(c, nx, nz, R, heavy ? 30 : 8);
-    if (!heavy) return;
-
-    // MUR ÉVENTRÉ : la façade la plus proche (teinte de la pierre, hauteur)
-    const run = (ctx.arenaRuns ?? []).find((rn) => onX
-      ? Math.abs(rn.nx) > 0.5 && Math.abs(rn.ax - c.x) < 0.5 && c.z >= Math.min(rn.az, rn.bz) - 0.5 && c.z <= Math.max(rn.az, rn.bz) + 0.5
-      : Math.abs(rn.nz) > 0.5 && Math.abs(rn.az - c.z) < 0.5 && c.x >= Math.min(rn.ax, rn.bx) - 0.5 && c.x <= Math.max(rn.ax, rn.bx) + 0.5);
-    const stone = run?.stone ?? 0xc9b9a0;
-    // gros blocs de maçonnerie (enduit dessus, brique dedans)
-    const nb = 4 + Math.floor(R * 1.6);
-    for (let j = 0; j < nb; j++) {
-      const a = Math.random() * Math.PI * 2, r = Math.random() * R * 0.55;
-      const q = new THREE.Vector3(c.x + (onX ? 0 : Math.cos(a) * r) + nx * 0.3, c.y + Math.sin(a) * r * 0.8, c.z + (onX ? Math.cos(a) * r : 0) + nz * 0.3);
-      const f = rnd(1.2, 4.2);
-      bloc(q, rnd(0.25, 0.75), rnd(0.18, 0.5), rnd(0.2, 0.45), !onX,
-        new THREE.Vector3(nx * f + rnd(-1, 1), rnd(0.5, 2.5), nz * f + rnd(-1, 1)),
-        Math.random() < 0.5 ? stone : 0x86432a);
-    }
-    // bandeaux et corniches coupés par le trou (même calage qu'arena.js) :
-    // le tronçon arraché tombe, d'un ou deux morceaux
+    nuage(c, nx, nz, R, 30);
     if (run) {
       const h = run.h, rc = R * CUT * 1.22;
       const bands = [[FLOOR_M + 0.02, 0.2, 0.3], [h - FLOOR_M, 0.16, 0.28], [h - 0.3, 0.2, 0.4], [h + 0.05, 0.42, 0.75]];
@@ -356,41 +542,120 @@ export function createFacadeDegats(ctx, { net, audio }) {
         }
       }
     }
-    // le néon de façade voisin saute (arenaNeon.js)
     ctx.neonBreakNear?.(new THREE.Vector3(c.x + OX, c.y, c.z), R * 1.1);
     const cam = ctx.camera?.position;
     const dist = cam ? Math.hypot(cam.x - (c.x + OX), cam.y - c.y, cam.z - c.z) : 0;
     if (dist < 90) audio?.rubble?.(0.8, dist);
   }
 
+  function effacer() {
+    CRATERES.cratN.value = 0;
+    garde.fill(0);
+    prochainG = 0;
+    for (const e of eclats) { e.vie = 0; e.p.set(0, -50, 0); }
+    for (const e of gros) { e.vie = 0; e.pose = false; e.vol = null; e.p.set(0, -50, 0); }
+    for (const d of grains) d.vie = 0;
+    if (mesh) {
+      for (let i = 0; i < N; i++) mesh.setMatrixAt(i, _m.makeTranslation(0, -50, 0));
+      for (let i = 0; i < NB; i++) blocs.setMatrixAt(i, _m.makeTranslation(0, -50, 0));
+      mesh.instanceMatrix.needsUpdate = blocs.instanceMatrix.needsUpdate = true;
+    }
+    // brèches : murs d'origine, plus de gravats ni de pièces
+    breches.length = 0;
+    if (pieces) {
+      for (const g of [...pieces.children]) { g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); pieces.remove(g); }
+    }
+    if (facadeCols) {
+      for (const b of facadeCols) ctx.colliders.remove?.(b);
+      for (const b of ctx.arenaFacadeCols ?? []) ctx.colliders.push(b);
+      facadeCols = null;
+    }
+    boites = [];
+    ctx.debrisBoxes = null;
+  }
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // un morceau de décor qui tombe (taille sx × sy × sz dans le repère du
+  // mur : x le long, z hors du mur), sans collision
+  function bloc(p, sx, sy, sz, alongX, v, col, spin = 4) {
+    const bi = NG + (prochainB++ % (NB - NG));
+    const e = gros[bi];
+    e.p.copy(p); e.v.copy(v); e.vol = null;
+    e.sc.set(alongX ? sx : sz, sy, alongX ? sz : sx);
+    e.r.set(0, 0, 0);
+    e.w.set(rnd(-spin, spin), rnd(-spin, spin) * 0.3, rnd(-spin, spin));
+    e.vie = 1; e.pose = false;
+    blocs.setColorAt(bi, _c.set(col).multiplyScalar(rnd(0.82, 1.05)));
+    blocs.instanceColor.needsUpdate = true;
+  }
+  function nuage(c, nx, nz, R, n) {
+    for (let j = 0; j < n; j++) {
+      const d = grains[prochainD++ % ND];
+      const a = Math.random() * Math.PI * 2, r = Math.random() * R * 0.7;
+      d.p.set(c.x + (nz ? Math.cos(a) * r : 0) + nx * 0.4, Math.max(0.3, c.y + Math.sin(a) * r), c.z + (nx ? Math.cos(a) * r : 0) + nz * 0.4);
+      const f = rnd(0.4, 2.6);
+      d.v.set(nx * f + rnd(-0.6, 0.6), rnd(-0.3, 0.9), nz * f + rnd(-0.6, 0.6));
+      d.age = 0; d.vie = rnd(3.5, 6.5); d.a = rnd(0.25, 0.45);
+    }
+  }
+
+  // PETITE explosion (grenade, semtex, kamikaze) : cratère + éclats, rien
+  // de durable. Les grosses passent par le serveur (`brk`).
+  function impact(p, k) {
+    const K = KIND[k];
+    if (!K || !ctx.inHiFi) return;
+    const b = brecheDe(p.x, p.y, p.z, k);
+    if (!b) return;
+    if (b.heavy) { b.seed = (Math.random() * 0x7fffffff) | 0; appliquer(b, { local: true }); return; }
+    if (!maillage()) return;
+    const c = new THREE.Vector3(...b.c);
+    const onX = b.ax === 1;
+    cratere(c, b.R, b.ax, false, null);
+    const nx = onX ? -Math.sign(c.x) : 0, nz = onX ? 0 : -Math.sign(c.z);
+    const n = Math.round(8 + b.R * 6);
+    for (let j = 0; j < n; j++) {
+      const e = eclats[prochain++ % N];
+      const a = Math.random() * Math.PI * 2, r = Math.random() * b.R * 0.6;
+      e.p.set(c.x + (nz ? Math.cos(a) * r : 0) + nx * 0.1, c.y + Math.sin(a) * r, c.z + (nx ? Math.cos(a) * r : 0) + nz * 0.1);
+      const f = 2 + Math.random() * 4.5;
+      e.v.set(nx * f + (Math.random() - 0.5) * 2.4, 1 + Math.random() * 3, nz * f + (Math.random() - 0.5) * 2.4);
+      e.w.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+      const sz = 0.06 + Math.random() * Math.random() * 0.22;
+      e.sc.set(sz, sz * 0.55, sz * 0.8);
+      e.vie = 6 + Math.random() * 3;
+      mesh.setColorAt((prochain - 1) % N, _c.set(Math.random() < 0.55 ? 0xcabca4 : 0x7e3a24).multiplyScalar(0.8 + Math.random() * 0.3));
+    }
+    mesh.instanceColor.needsUpdate = true;
+    nuage(c, nx, nz, b.R, 8);
+  }
+
   // ---------- réseau ----------
-  net.on('arena', (m) => {
-    const neuve = m.mode !== mode || (st === 'inter' && m.st === 'play');
-    mode = m.mode; st = m.st;
-    if (neuve) effacer();
+  net.on('arena', (m) => { mode = m.mode; });
+  net.on('brk', (m) => { if (m.b && ctx.inHiFi) appliquer(m.b); });
+  let differe = null; // (reçu avant d'être entré dans l'arène)
+  net.on('brkAll', (m) => {
+    effacer();
+    differe = null;
+    if (ctx.inHiFi) for (const b of m.l ?? []) appliquer(b, { anim: false });
+    else if (m.l?.length) differe = m.l;
   });
   net.on('boom', (m) => {
-    if (!m.p || !KIND[m.k]) return;
-    const p = new THREE.Vector3(m.p[0] - OX, m.p[1], m.p[2]);
-    const delai = m.k === 'm' || m.k === 'q' ? m.in ?? 900 : 0;
-    if (m.k === 'r') return; // (roquettes : à l'arrivée annoncée par `rkt`)
-    pending.push({ at: performance.now() + delai, p, k: m.k });
+    if (!m.p || !KIND[m.k] || KIND[m.k][2]) return; // (les grosses : `brk` du serveur)
+    pending.push({ at: performance.now(), p: new THREE.Vector3(m.p[0] - OX, m.p[1], m.p[2]), k: m.k });
   });
-  net.on('rkt', (m) => {
-    const a = new THREE.Vector3(m.a[0] - OX, m.a[1], m.a[2]), b = new THREE.Vector3(m.b[0] - OX, m.b[1], m.b[2]);
-    pending.push({ at: performance.now() + Math.max(0, m.in ?? 0), p: b, k: 'r' });
-    void a;
-  });
-  // ma roquette (le serveur ne me renvoie pas la mienne)
+  // ma roquette hors démolition : le serveur ne la connaît pas → brèche
+  // locale (décor seulement : ni collision ni pièce)
   const avant = ctx.onRocketFired;
   ctx.onRocketFired = (a, b) => {
     avant?.(a, b);
+    if (mode === 'demolition') return;
     const A = new THREE.Vector3(a[0] - OX, a[1], a[2]), B = new THREE.Vector3(b[0] - OX, b[1], b[2]);
     pending.push({ at: performance.now() + (A.distanceTo(B) / 55) * 1000, p: B, k: 'r' });
   };
 
   ctx.updatables.push((dt) => {
-    if (!ctx.inHiFi) { if (CRATERES.cratN.value) effacer(); return; }
+    if (!ctx.inHiFi) { if (CRATERES.cratN.value || breches.length) effacer(); return; }
+    if (differe && ctx.arenaGroup) { const l = differe; differe = null; for (const b of l) appliquer(b, { anim: false }); }
     const now = performance.now();
     CRATERES.cratNow.value = now / 1000;
     for (let i = pending.length - 1; i >= 0; i--) {
@@ -422,12 +687,25 @@ export function createFacadeDegats(ctx, { net, audio }) {
       else mesh.setMatrixAt(i, _m.makeTranslation(0, -50, 0));
     }
     if (bouge) mesh.instanceMatrix.needsUpdate = true;
-    // gros blocs : chute, un rebond, puis couchés à plat (jusqu'à la manche suivante)
+    // gros blocs : les gravats volent du trou à LEUR place (fixée), les
+    // morceaux de décor tombent, rebondissent, se couchent à plat
     let bougeB = false;
     for (let i = 0; i < NB; i++) {
       const e = gros[i];
       if (!e.vie || e.pose) continue;
       bougeB = true;
+      if (e.vol) {
+        const v = e.vol;
+        v.t += dt;
+        const k = Math.min(1, v.t / v.T);
+        e.p.lerpVectors(v.dep, v.fin, k);
+        e.p.y = v.dep.y + (v.fin.y - v.dep.y) * k * k + Math.sin(Math.PI * k) * 0.5;
+        const sp = (1 - k) * v.T;
+        e.r.set(v.w.x * sp, v.w.y * sp, v.w.z * sp);
+        if (k >= 1) { e.r.set(0, 0, 0); e.p.copy(v.fin); e.pose = true; e.vol = null; }
+        blocs.setMatrixAt(i, _m.compose(e.p, _q.setFromEuler(e.r), e.sc));
+        continue;
+      }
       e.v.y -= 9.8 * dt;
       e.p.addScaledVector(e.v, dt);
       e.r.x += e.w.x * dt; e.r.y += e.w.y * dt; e.r.z += e.w.z * dt;
@@ -470,5 +748,11 @@ export function createFacadeDegats(ctx, { net, audio }) {
     if (bougeD) { pos.needsUpdate = true; col.needsUpdate = true; }
   });
 
-  return { impact, effacer, get n() { return CRATERES.cratN.value; }, get blocs() { return gros.filter((e) => e.vie).length; } };
+  return {
+    impact, effacer, appliquer,
+    get n() { return CRATERES.cratN.value; },
+    get blocs() { return gros.filter((e) => e.vie).length; },
+    get breches() { return breches.map((e) => e.b); },
+    get boites() { return boites; },
+  };
 }

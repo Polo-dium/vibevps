@@ -1,6 +1,7 @@
 import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf, ZEGG } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 import { DEMO, demoDrapeau, construireDemo, nouvelEtat, exploserDemo, rayonDemo, boitesDemo, tombes } from '../../shared/arena-demo.js';
+import { ARME_BRECHE, BRECHES_MAX, brecheDe, gravats, facadeBoites, ouverture, pieceLibre } from '../../shared/arena-breche.js';
 import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
@@ -130,6 +131,12 @@ const pieceCells = DM.pieces.map(({ b }) => {
 });
 let demoEtat = null; // morceaux en place de la manche (null hors démolition)
 let nadeBoxes = BOXES; // (grenades : décor + béton en place)
+// BRÈCHES DES FAÇADES (arena-breche.js) : gravats + murs des pièces ouvertes
+let brecheBoxes = [];
+function brecheBoites(breches) {
+  const g = breches.flatMap((b) => gravats(b, b.seed));
+  return breches.some((b) => ouverture(b) && b.piece) ? g.concat(facadeBoites(breches.filter((b) => b.piece))) : g;
+}
 function demoGrille(etat) {
   demoEtat = etat;
   dcnt.fill(0);
@@ -304,6 +311,19 @@ function clearShot(ax, ay, az, bx, by, bz) {
       if (t0 > t1) continue;
     }
     return false;
+  }
+  // brèches des façades : gravats couchés au pied des murs et murs des
+  // îlots percés de pièces (arena-breche.js)
+  for (const o of brecheBoxes) {
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [p0, d, lo, hi] of [[ax, dx, o.x0, o.x1], [ay, dy, o.y0, o.y1], [az, dz, o.z0, o.z1]]) {
+      if (Math.abs(d) < 1e-6) { if (p0 < lo || p0 > hi) { ok = false; break; } continue; }
+      let a = (lo - p0) / d, b = (hi - p0) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) { ok = false; break; }
+    }
+    if (ok) return false;
   }
   // (démolition : le béton encore debout arrête aussi les balles)
   if (demoEtat && rayonDemo(DM, demoEtat, [ax, ay, az], [bx, by, bz]).i >= 0) return false;
@@ -510,6 +530,10 @@ export function createArena({ players, broadcast, q }) {
       nadeBoxes = round.demo ? BOXES.concat(boitesDemo(DM, round.demo.e)) : BOXES;
       if (round.demo) sendArena({ t: 'dmoAll', e: [] });
     }
+    // façades réparées : plus de brèche ni de gravats
+    round.breches = [];
+    if (brecheBoxes.length) { brecheBoxes = []; nadeBoxes = round.demo ? BOXES.concat(boitesDemo(DM, round.demo.e)) : BOXES; }
+    sendArena({ t: 'brkAll', l: [] });
     for (const p of parts.values()) {
       p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; p.out = false;
       p.pts = m === 'zombie' ? Number(process.env.ZOMBIE_PTS) || 0 : 0; // (ZOMBIE_PTS : banc d'essai)
@@ -1557,6 +1581,20 @@ export function createArena({ players, broadcast, q }) {
     }
     // (après les dégâts : le mur protège encore ceux qui sont derrière lui)
     if (round?.demo && round.st === 'play') demoBlast(x, y, z, DEMO.rayon[weapon] ?? DEMO.rayonDefaut, weapon, byId);
+    if (ARME_BRECHE[weapon] && round) brecheFacade(x, y, z, ARME_BRECHE[weapon]);
+  }
+  // GROSSE explosion contre une façade : brèche décidée ici, la même chez
+  // tous (graine) — gravats qui font couvert, pièce où l'on entre
+  function brecheFacade(x, y, z, k) {
+    const b = brecheDe(x, y, z, k);
+    if (!b || !b.heavy || (round.breches ??= []).length >= BRECHES_MAX) return;
+    b.seed = (Math.random() * 0x7fffffff) | 0;
+    b.piece = pieceLibre(b, round.breches) ? 1 : 0;
+    round.breches.push(b);
+    brecheBoxes = brecheBoites(round.breches);
+    const base = round.demo ? BOXES.concat(boitesDemo(DM, round.demo.e)) : BOXES;
+    nadeBoxes = base.concat(brecheBoxes);
+    sendArena({ t: 'brk', b });
   }
   // DÉMOLITION : morceaux arrachés (f) et effondrés (c), envoyés à tous
   function demoBlast(x, y, z, R, w, byId) {
@@ -1566,7 +1604,7 @@ export function createArena({ players, broadcast, q }) {
     d.v++;
     demoRetirer(r.f);
     demoRetirer(r.c);
-    nadeBoxes = BOXES.concat(boitesDemo(DM, d.e));
+    nadeBoxes = BOXES.concat(boitesDemo(DM, d.e), brecheBoxes);
     const avant = d.acc;
     d.acc = [drapeauAccessible(0), drapeauAccessible(1)];
     for (const t of [0, 1]) if (d.acc[t] && !avant[t]) sendArena({ t: 'aevt', k: 'breche', team: t });
@@ -2236,6 +2274,7 @@ export function createArena({ players, broadcast, q }) {
             if (p.out) { sendTo(id, { t: 'arenaSpawn', p: [sp.x + OX, PERCH.y, sp.z], ry: 0, start: 0, out: 1 }); sendTop(id); snapshot(now, true); continue; }
             sendTo(id, { t: 'arenaSpawn', p: [sp.x + OX, 0.2, sp.z], ry: sp.ry, start: 0 });
             if (round.demo) sendTo(id, { t: 'dmoAll', e: tombes(round.demo.e) });
+            sendTo(id, { t: 'brkAll', l: round.breches ?? [] });
             sendTop(id);
             snapshot(now, true);
           }

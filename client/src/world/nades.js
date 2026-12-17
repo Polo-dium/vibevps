@@ -10,6 +10,15 @@ import { NADE, stepNade } from '../../../shared/arena-nade.js';
 // quenelles (série de 5 éliminations).
 const OX = ARENA.OFFSET;
 
+// décor + béton de la démolition + gravats des brèches (facadeDegats.js),
+// recollés seulement quand l'une des listes change
+let nadeCache = { b: null, d: null, r: null };
+function nadeBoites(ctx, boxes) {
+  const b = ctx.nadeBoxes ?? boxes, d = ctx.debrisBoxes;
+  if (!d?.length) return b;
+  if (nadeCache.b !== b || nadeCache.d !== d) nadeCache = { b, d, r: b.concat(d) };
+  return nadeCache.r;
+}
 export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
   const boxes = arenaBoxes();
   const flying = new Map(); // id → { mesh, n, until }
@@ -259,7 +268,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     updateFx(now, dt);
     if (Boolean(ctx.inHiFi) !== wasIn) { wasIn = Boolean(ctx.inHiFi); renderHud(); }
     for (const [id, fl] of flying) {
-      stepNade(fl.n, dt, ctx.nadeBoxes ?? boxes); // (démolition : + béton en place)
+      stepNade(fl.n, dt, nadeBoites(ctx, boxes)); // (démolition : + béton en place ; gravats des façades)
       fl.mesh.position.set(fl.n.x + OX, fl.n.y - (fl.mesh.userData.cymbals ? 0.07 : 0), fl.n.z);
       if (fl.mesh.userData.cymbals) {
         // les cymbales claquent ~4 fois par seconde, la lumière clignote

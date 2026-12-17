@@ -58,13 +58,17 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   };
   const box = (w, h, d, color) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color));
   const cyl = (rt, rb, h, seg, color) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), lam(color));
-  const collide = (x0, x1, z0, z1, y0, y1, metal = false, fut = undefined) => ctx.colliders.push({
-    minX: OFFSET + Math.min(x0, x1), maxX: OFFSET + Math.max(x0, x1),
-    minY: y0, maxY: y1,
-    minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1),
-    metal, // tôle : étincelles sous les balles (render/impacts.js)
-    fut,   // numéro du fût explosif (une balle dessus → message `fut`, main.js)
-  });
+  const collide = (x0, x1, z0, z1, y0, y1, metal = false, fut = undefined) => {
+    const b = {
+      minX: OFFSET + Math.min(x0, x1), maxX: OFFSET + Math.max(x0, x1),
+      minY: y0, maxY: y1,
+      minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1),
+      metal, // tôle : étincelles sous les balles (render/impacts.js)
+      fut,   // numéro du fût explosif (une balle dessus → message `fut`, main.js)
+    };
+    ctx.colliders.push(b);
+    return b;
+  };
   const shadow = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; return m; };
 
   // --- Sols ---------------------------------------------------------------
@@ -302,10 +306,14 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   row(ext, fz, -1, 0, 0, -1, ext * 2);   // sud
   row(-fx, fz, 0, -1, 1, 0, fz * 2);     // ouest
   row(fx, -fz, 0, 1, -1, 0, fz * 2);     // est
-  collide(-ext, ext, -fz - BLOCK_DEPTH, -fz, 0, 40);
-  collide(-ext, ext, fz, fz + BLOCK_DEPTH, 0, 40);
-  collide(-fx - BLOCK_DEPTH, -fx, -fz, fz, 0, 40);
-  collide(fx, fx + BLOCK_DEPTH, -fz, fz, 0, 40);
+  // (îlots : remplacés par des boîtes découpées quand une brèche ouvre une
+  // pièce — facadeDegats.js, shared/arena-breche.js `facadeBoites`)
+  ctx.arenaFacadeCols = [
+    collide(-ext, ext, -fz - BLOCK_DEPTH, -fz, 0, 40),
+    collide(-ext, ext, fz, fz + BLOCK_DEPTH, 0, 40),
+    collide(-fx - BLOCK_DEPTH, -fx, -fz, fz, 0, 40),
+    collide(fx, fx + BLOCK_DEPTH, -fz, fz, 0, 40),
+  ];
 
   {
     const facadeTex = makeFacadeTexture();

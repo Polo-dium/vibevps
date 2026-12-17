@@ -1034,7 +1034,7 @@ async function boot() {
   const worldHitDistance = (origin, dir, maxDist) => {
     // béton de la démolition : test exact sur les morceaux (la marche par
     // 1,5 m traverserait un mur de 50 cm deux fois sur trois)
-    const extra = ctx.rayExtra?.(origin, dir, maxDist) ?? Infinity;
+    const extra = Math.min(ctx.rayExtra?.(origin, dir, maxDist) ?? Infinity, ctx.rayDebris?.(origin, dir, maxDist) ?? Infinity); // (+ gravats des façades)
     if (extra < Infinity) maxDist = Math.min(maxDist, extra);
     for (let d = 1; d < maxDist; d += 1.5) {
       if (!solidAt(origin.x + dir.x * d, origin.y + dir.y * d, origin.z + dir.z * d)) continue;
