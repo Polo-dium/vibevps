@@ -62,6 +62,7 @@ export function createMissions(ctx, { ui, audio, onXp }) {
   icon.position.y = 4;
   beacon.add(icon);
   beacon.traverse((o) => { o.userData.noShadow = true; o.frustumCulled = false; });
+  beacon.userData.repereJeu = true; // masquée par le mode tournage
   beacon.visible = false;
   ctx.scene.add(beacon);
 
@@ -278,6 +279,7 @@ export function createTalkers(ctx) {
       // Bulle au-dessus de la tête : 💬, ou 🎁/❗ quand une mission l'attend
       const bubble = makeLabelSprite('💬', 0.9);
       bubble.position.set(0, 2.45, 0);
+      bubble.userData.repereJeu = true; // masquée par le mode tournage
       bubble.visible = false;
       h.group.add(bubble);
       const pick = () => T.lines[Math.floor(Date.now() / 45000) % T.lines.length];

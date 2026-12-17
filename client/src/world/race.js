@@ -84,6 +84,7 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
   );
   gate.position.set(startX, 3.4, startZ);
   gate.userData.noShadow = true;
+  gate.userData.repereJeu = true; // masqué par le mode tournage
   ctx.scene.add(gate);
   ctx.pois?.push({ id: 'grand-prix', nom: 'Grand Prix de Lyon', emoji: '🏁', x: startX, z: startZ });
 

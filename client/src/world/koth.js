@@ -37,6 +37,7 @@ export function createKoth(ctx, { setBanner, notify, onScore, onEnterHiFi, onLea
     })
   );
   beam.userData.noShadow = true;
+  zone.userData.repereJeu = beam.userData.repereJeu = true; // masqués par le mode tournage
   ctx.scene.add(beam);
 
   let round = -1;

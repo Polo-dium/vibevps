@@ -73,6 +73,7 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
   );
   gate.position.set(ap.x, gY, ap.z + 40);
   gate.userData.noShadow = true;
+  gate.userData.repereJeu = true; // masqué par le mode tournage
   ctx.scene.add(gate);
   ctx.pois?.push({ id: 'grand-prix-ciel', nom: 'Grand Prix du ciel', emoji: '✈️', x: ap.x, z: ap.z + 40 });
 

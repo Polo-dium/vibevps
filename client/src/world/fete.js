@@ -24,7 +24,7 @@ export function createFete(ctx, { notify } = {}) {
   const bx = basilique?.x ?? -60, bz = basilique?.z ?? -40;
   const by = Math.max(0, ctx.terrainHeight?.(bx, bz) ?? 0);
 
-  const isFeteNight = () =>
+  const isFeteNight = () => !ctx.tournageSansFete && // (mode tournage : prises reproductibles)
     Math.floor(Date.now() / DAY_MS) % 3 === 2 && (ctx.env?.night ?? 0) > 0.35;
 
   // --- Lumignons : petites flammes chaudes semées sur le centre ----------

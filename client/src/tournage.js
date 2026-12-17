@@ -13,14 +13,22 @@ const ease = (t) => t * t * (3 - 2 * t);
 const EYE = 1.62;
 const DEBIT = 6.5e6; // bits/s : un plan de 9 s reste sous 10 Mo
 const DEFINITION = 0.85; // part de la définition du palier, figée pendant la prise
+// Marge en tête et en queue de chaque vidéo (s) : image tenue (ou mouvement
+// prolongé pour les plans `prolonger`) qui sert aux fondus enchaînés au montage.
+const MARGE = 0.5;
 
 // Plans simples : `d` durée filmée (s), `pose` temps d'installation avant de
 // filmer (chargement du décor autour de la caméra), `vue(t)` avec t de 0 à 1.
 // `phase` = heure du jour (0 = lever du soleil, 0,25 = midi, 0,75 = nuit).
 // Plans écrits : `jouer(o)` reçoit les outils du tournage (voir plus bas).
 const PLANS = [
-  { nom: 'Fourvière au lever du soleil', d: 8, pose: 5, vue: (t) => ({
-    pos: lerp3([-95, 6.5, -70], [-97, 17, -72], ease(t)), look: [-387, lerp(60, 72, t), -244], fov: lerp(58, 50, t), phase: lerp(0.0, 0.07, t) }) },
+  // (17/12/2026) L'aube seulement : la ville encore allumée, le ciel qui rosit
+  // puis bleuit. L'ancien plan (phase 0 → 0,07) passait de la nuit au plein jour
+  // en deux secondes et montait à travers le garde-corps du pont.
+  { nom: 'Fourvière au lever du soleil', d: 6, pose: 5, vue: (t) => {
+    const u = ease(t);
+    return { pos: lerp3([-96, 15, -71], [-98, 18.6, -73], u), look: [-387, lerp(71.4, 73.6, u), -244], fov: lerp(52, 48, u), phase: lerp(0.012, 0.038, u) };
+  } },
   { nom: 'Place Bellecour', d: 6, pose: 4, vue: (t) => {
     const a = lerp(0.59, 1.05, t), r = lerp(110, 96, t);
     return { pos: [Math.sin(a) * r, lerp(42, 34, t), Math.cos(a) * r], look: [0, 6, 0], fov: 60, phase: 0.2 };
@@ -45,6 +53,8 @@ const PLANS = [
   } },
   { nom: 'Arène : dans les pas d’un bot', arene: true, jouer: planPoursuite },
   { nom: 'Arène : la balle', arene: true, jouer: planBalle },
+  // (ajouté en dernier : les liens ?tournage=N des plans existants ne bougent pas)
+  { nom: 'À pied, vue de dos : place Bellecour', jouer: planDos },
 ];
 
 // Plan de l'ancienne carte → carte à l'échelle réelle
@@ -61,10 +71,42 @@ async function planAlpes(o) {
   if (!b) return;
   const x = b.x + 75, z = b.z + 10, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + 4;
   const dir = (az, el) => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return [x + Math.sin(a) * 1000, y + Math.tan(e) * 1000, z - Math.cos(a) * 1000]; };
-  // 1) grand angle sur la ville, 2) lent zoom vers le Mont Blanc qui rosit
-  await o.tenir(5, () => ({ pos: [x, y, z], look: dir(100, -3), fov: 62, phase: 0.455 }));
-  await o.filmer(5, (t) => ({ pos: [x, y, z], look: dir(lerp(100, 92, t), lerp(-3, 0.6, t)), fov: lerp(62, 30, ease(t)), phase: lerp(0.455, 0.47, t) }));
-  await o.filmer(6, (t) => ({ pos: [x, y, z], look: dir(lerp(92, 88, t), lerp(0.6, 1.1, t)), fov: lerp(30, 9, ease(t)), phase: lerp(0.47, 0.495, t) }));
+  // (17/12/2026) UNE seule prise : lent panoramique sur la Presqu'île, la
+  // Part-Dieu et les Alpes pendant que le jour tombe et que la ville s'allume.
+  // L'ancien zoom jusqu'à 9° de champ (deux prises) grossissait la ville
+  // lointaine jusqu'au pixel et le Crayon masquait le massif.
+  const vue = (t) => { const u = ease(t); return { pos: [x, y, z], look: dir(lerp(95, 91, u), lerp(-1.2, 0.4, u)), fov: lerp(38, 31, u), phase: lerp(0.466, 0.488, u) }; };
+  await o.tenir(5, () => vue(0));
+  await o.filmer(6, vue);
+}
+
+// À PIED, VUE DE DOS (17/12/2026) : la vraie vue à la 3e personne du jeu
+// (player/chase.js, même avatar que chez les autres : world/selfBody.js), pas
+// une caméra de tournage. Le personnage marche sur la place Bellecour vers
+// Louis XIV, Fourvière au fond ; la caméra d'épaule est celle des joueurs.
+async function planDos(o) {
+  if (!o.vueDeDos || !o.selfBody) return;
+  const roi = o.ctx.pois.find((q) => q.id === 'roi'), bas = o.ctx.pois.find((q) => q.id === 'basilique');
+  if (!roi || !bas) return;
+  const l = Math.hypot(bas.x - roi.x, bas.z - roi.z), dx = (bas.x - roi.x) / l, dz = (bas.z - roi.z) / l;
+  const COTE = -7, DEPART = 24, VITESSE = 2.0, D = 7; // m, m, m/s (marche vive), s
+  const x0 = roi.x - dx * DEPART + dz * COTE, z0 = roi.z - dz * DEPART - dx * COTE;
+  // t de 0 à 1 sur la prise ; en dehors (marges, élan) le personnage continue de marcher
+  const vue = (t) => {
+    const s = VITESSE * D * t, x = x0 + dx * s, z = z0 + dz * s, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + EYE;
+    return { pos: [x, y, z], look: [x + dx * 100, y + 3, z + dz * 100], fov: 75, phase: 0.18, dos: true };
+  };
+  o.vueDeDos(true); // charge le personnage si besoin (palier Bas)
+  try {
+    const ELAN = 1.5, tA = -(MARGE + ELAN) / D; // départ arrêté, hors prise
+    for (let i = 0; i < 100 && !o.selfBody.ready && !o.selfBody.failed; i++) await o.tenir(0.2, () => vue(tA));
+    if (!o.selfBody.ready) { console.warn('tournage : personnage indisponible, plan à pied sauté'); return; }
+    await o.tenir(3, () => vue(tA)); // le décor se charge, la caméra d'épaule se place
+    await o.tenir(ELAN, (u) => vue(tA + (u * ELAN) / D)); // l'élan : la foulée est prise avant la prise
+    await o.filmer(D, vue, { prolonger: true });
+  } finally {
+    o.vueDeDos(false);
+  }
 }
 
 // --- Plans écrits -----------------------------------------------------------
@@ -465,8 +507,8 @@ async function planBalle(o) {
 }
 
 // --- Moteur ------------------------------------------------------------------
-export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, figerDefinition }) {
-  const cam = { pos: [0, 30, 0], look: [0, 0, -100], fov: 60, yaw: 0, pitch: 0, joueur: null, bras: false };
+export function startTournage({ controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, figerDefinition, selfBody, vueDeDos, lumiereDuJeu }) {
+  const cam = { pos: [0, 30, 0], look: [0, 0, -100], fov: 60, yaw: 0, pitch: 0, joueur: null, bras: false, dos: false };
   let actif = false;
   const seul = Number(new URLSearchParams(location.search).get('tournage')) || 0;
   let crochet = null; // plan écrit : retouche de la scène juste avant le rendu
@@ -484,11 +526,31 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
   document.body.appendChild(panneau);
   const dire = (t) => { texte.textContent = t; };
 
+  // REPÈRES DE JEU hors de l'image : balises (Roi de la colline, quenelle,
+  // missions, rendez-vous), bulles des passants, et toute étiquette de texte
+  // flottante (noms des joueurs et des PNJ : sprites dessinés sans test de profondeur).
+  const reperes = new Map(); // objet → visibilité d'avant la prise
+  let releve = 0;
+  const masquerReperes = () => {
+    const t = performance.now();
+    if (t - releve > 1000) {
+      releve = t;
+      scene.traverse((o) => {
+        if (!reperes.has(o) && (o.userData.repereJeu || (o.isSprite && o.material?.depthTest === false))) reperes.set(o, o.visible);
+      });
+    }
+    for (const o of reperes.keys()) o.visible = false;
+  };
+  const rendreReperes = () => { for (const [o, v] of reperes) o.visible = v; reperes.clear(); releve = 0; };
+
   const pose = () => {
     if (!actif) return;
-    camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(cam.pitch, cam.yaw, 0);
+    masquerReperes();
+    if (!cam.dos) { // (vue de dos : la caméra d'épaule du jeu est déjà en place, player/chase.js)
+      camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(cam.pitch, cam.yaw, 0);
+    }
     if (Math.abs(camera.fov - cam.fov) > 1e-3) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     if (!cam.bras) for (const enfant of camera.children) if (!enfant.userData.tournage) enfant.visible = false; // bras et arme hors champ
     for (const enfant of camera.children) enfant.userData.caler?.();
@@ -502,6 +564,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
   function viser(v) {
     const bras = cam.bras;
     cam.bras = false;
+    cam.dos = false;
     Object.assign(cam, v);
     if (cam.bras && !bras) montrerBras();
     const dx = cam.look[0] - cam.pos[0], dy = cam.look[1] - cam.pos[1], dz = cam.look[2] - cam.pos[2];
@@ -547,20 +610,33 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     const kcStart = killcam.start;
     killcam.start = () => false; // pas de rejeu de mort : la caméra reste au plan
     visibles = new Map(camera.children.map((e) => [e, e.visible]));
+    lumiereDuJeu?.(true); // la lumière adaptative des joueurs (render/daylight.js) reste allumée
+    ctx.tournageSansFete = true; // Fête des Lumières (une nuit sur trois) : jamais dans une prise
     actif = true;
     let verrou = null;
     try { verrou = await navigator.wakeLock?.request('screen'); } catch { /* écran non verrouillable : tant pis */ }
 
     let numero = 0;
     // filme `vue(t)` pendant `secondes` dans un fichier à part
-    const filmer = async (secondes, vue) => {
+    // `prolonger` : le mouvement continue dans les marges (vue(t) appelée pour
+    // t un peu hors de [0, 1]) ; sinon l'image est tenue au début et à la fin
+    const filmer = async (secondes, vue, { prolonger = false } = {}) => {
       const e = enregistreur();
+      panneau.style.visibility = 'hidden'; // rien d'autre que l'image pendant la prise
       e.rec.start(1000);
-      await tenir(secondes, vue);
+      if (prolonger) {
+        const T = secondes + 2 * MARGE;
+        await tenir(T, (u) => vue((u * T - MARGE) / secondes));
+      } else {
+        await tenir(MARGE, () => vue(0));
+        await tenir(secondes, vue);
+        await tenir(MARGE, () => vue(1));
+      }
       e.rec.stop();
-      prises.push({ blob: await e.fin, ext: e.ext, plan: numero });
+      panneau.style.visibility = '';
+      prises.push({ blob: await e.fin, ext: e.ext, plan: numero, duree: secondes + 2 * MARGE });
     };
-    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera,
+    const outils = { tenir, filmer, weapon, remotes, net, ctx, scene, camera, selfBody, vueDeDos,
       placer: (p) => { cam.joueur = p; }, avantRendu: (fn) => { crochet = fn; } };
 
     for (let i = 0; i < PLANS.length; i++) {
@@ -592,6 +668,10 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
 
     actif = false;
     cam.bras = false;
+    cam.dos = false;
+    rendreReperes();
+    lumiereDuJeu?.(false);
+    ctx.tournageSansFete = false;
     controls.setRideFollow(null);
     killcam.start = kcStart;
     globalThis.__forcePhase = null;
@@ -608,7 +688,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
       const lien = document.createElement('a');
       lien.href = URL.createObjectURL(pr.blob);
       lien.download = `lyon-vibe-plan${pr.plan}.${pr.ext}`;
-      lien.textContent = `Plan ${pr.plan} (${(pr.blob.size / 1e6).toFixed(1)} Mo)`;
+      lien.textContent = `Plan ${pr.plan} · ${pr.duree.toFixed(1)} s (${(pr.blob.size / 1e6).toFixed(1)} Mo)`;
       lien.style.cssText = 'padding:10px 14px;border-radius:999px;background:#e0324b;color:#fff;text-decoration:none';
       liens.appendChild(lien);
     }

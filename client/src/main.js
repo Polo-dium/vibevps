@@ -1825,6 +1825,9 @@ async function boot() {
   const adaptLight = createDaylight(ctx);
   const naturalLight = !new URLSearchParams(location.search).has('classicLight');
   let walkView = false;
+  // MODE TOURNAGE seulement (tournage.js) : plan à pied en vue de dos, et
+  // lumière adaptative du jeu gardée pendant la prise. Jamais posés hors ?tournage.
+  let tournageDos = false, tournageLumiere = false;
   function toggleWalkView() {
     if (ctx.inHiFi) return ui.toast('Arène · vue subjective uniquement');
     if (controls.vehicle) return ui.toast('Vue à pied · descends du véhicule');
@@ -1844,7 +1847,9 @@ async function boot() {
   // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
   if (new URLSearchParams(location.search).has('tournage')) {
     import('./tournage.js').then((m) => m.startTournage({
-      controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene,
+      controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, selfBody,
+      vueDeDos: (on) => { tournageDos = on; if (on) selfBody.load(); },
+      lumiereDuJeu: (on) => { tournageLumiere = on; },
       // définition figée pendant la prise (un changement de taille en cours d'enregistrement abîme la vidéo)
       figerDefinition: (k) => { state.tournage = k != null; if (k != null) { renderScale = k; applyRenderScale(); } },
     }));
@@ -1878,6 +1883,7 @@ async function boot() {
       );
       ring.position.set(gx, gy + 1.9, gz);
       ring.userData.noShadow = true;
+      ring.userData.repereJeu = true; // masqué par le mode tournage
       scene.add(ring);
       ctx.interactables.push({
         x: gx, z: gz, r: 2.6,
@@ -2874,7 +2880,7 @@ async function boot() {
     // Ambiance jour/nuit + lumière qui suit le joueur (zone d'ombres de 190 m)
     updateEnvironment();
     adaptLight(dt, camera.position, env, renderer, sun, hemi, fill,
-      naturalLight && !state.tournage && !ctx.inPocketHidden);
+      naturalLight && (!state.tournage || tournageLumiere) && !ctx.inPocketHidden);
     // Carte d'ombre recalculée une frame sur deux (la passe d'ombre redessine
     // tout le décor proche : ~moitié du coût de la frame à pied). La lumière
     // ne suit le joueur QUE ces frames-là, sinon les ombres tressauteraient ;
@@ -3014,8 +3020,8 @@ async function boot() {
       walkView = false;
       ui.toast('Personnage indisponible · retour à la première personne');
     }
-    const follow = chase.begin(dt, walkView && selfBody.ready &&
-      canFollow(ctx, state, controls, state.boombox && boomMode === 'held'), speed);
+    const follow = chase.begin(dt, (walkView && selfBody.ready &&
+      canFollow(ctx, state, controls, state.boombox && boomMode === 'held')) || (tournageDos && selfBody.ready), speed);
     if (follow) arms.setVisible(false);
     selfBody.update(dt, follow);
     blobs?.update();

@@ -625,6 +625,7 @@ function makeChatBubble() {
   sprite.scale.set(4, 1.56, 1);
   sprite.position.y = 2.6;
   sprite.userData.canvas = canvas;
+  sprite.userData.repereJeu = true; // masqué par le mode tournage
   return sprite;
 }
 
@@ -695,5 +696,6 @@ function makeNameplate(name) {
   );
   sprite.scale.set(1.8, 0.45, 1);
   sprite.position.y = 2.15;
+  sprite.userData.repereJeu = true; // masqué par le mode tournage
   return sprite;
 }

@@ -35,6 +35,7 @@ export function createRdv(ctx, { send, notify, myName }) {
       const group = new THREE.Mesh(geo, mat);
       group.frustumCulled = false;
       group.userData.noShadow = true;
+      group.userData.repereJeu = true; // masquée par le mode tournage
       ctx.scene.add(group);
       const mark = { emoji: '📍', color: `#${new THREE.Color(color).getHexString()}` };
       ctx.mapMarks.push(mark);

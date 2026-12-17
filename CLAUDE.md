@@ -2510,6 +2510,28 @@ npm start          # serveur de prod (sert client/dist)
     tourne que le plan N. Définition figée pendant
     la prise (`state.tournage`, `figerDefinition` dans main.js) : un
     changement de taille du canvas en cours d'enregistrement abîme le fichier.
+    BOUCLE DE GAMEPLAY (17/12/2026, portfolio de Polo : boucle muette de
+    15-20 s) : chaque vidéo a une MARGE de 0,5 s en tête et en queue (image
+    tenue, ou mouvement prolongé pour `filmer(…, { prolonger: true })`) pour
+    les fondus enchaînés ; panneau du tournage masqué pendant la prise ;
+    REPÈRES DE JEU hors de l'image (`userData.repereJeu` : Roi de la colline,
+    quenelle, balises de mission et de rendez-vous, bulles des passants et des
+    PNJ causeurs, portiques de départ des courses, portail de l'arène ; et tout
+    sprite `depthTest: false` = noms flottants), rendus à la fin ; Fête des
+    Lumières coupée (`ctx.tournageSansFete`) ; LUMIÈRE ADAPTATIVE du jeu gardée
+    (`lumiereDuJeu` → `tournageLumiere` dans main.js ; render/daylight.js était
+    coupé par `state.tournage`). Plan 1 refait (aube seulement, phase 0,012 →
+    0,038, au-dessus du garde-corps du pont), plan 5 en UNE prise (panoramique
+    38° → 31°, plus de zoom à 9° qui grossissait la ville lointaine au pixel),
+    plan 12 « À pied, vue de dos : place Bellecour » (ajouté EN DERNIER pour ne
+    pas renuméroter) : la VRAIE vue de dos du jeu — `vueDeDos(on)` →
+    `tournageDos` force `chase.begin` (player/chase.js) et `selfBody` même sous
+    `state.tournage` ; `pose()` ne touche pas la caméra quand `cam.dos`.
+    Montage conseillé : 1 → 12 → 5 (7 + 8 + 7 s marges comprises). Banc :
+    banc-photos `--query=tournage=N --eval=` d'un script qui clique « Lancer le
+    tournage » et enveloppe `post.render` ; au palier Élevé ce banc plante en
+    mémoire à Fourvière sur cette machine (forcer `quality.set` à Moyen dans
+    le script).
 - GUERRE DES QUARTIERS (07/12/2026, demande de Polo) : `shared/quartiers.js`
   (20 quartiers réels — Vieux Lyon, Croix-Rousse, Guillotière… — centres
   GPS, `quartierAt(x, z)` = centre le plus proche SUR SA RIVE ; rives par le

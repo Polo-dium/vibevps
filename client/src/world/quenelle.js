@@ -46,6 +46,7 @@ export function createQuenelle(ctx, { send, notify, onWin }) {
   glow.scale.set(3.2, 3.2, 1);
   group.add(glow);
   group.traverse((o) => { o.userData.noShadow = true; });
+  group.userData.repereJeu = true; // masquée par le mode tournage
   group.visible = false;
   ctx.scene.add(group);
 

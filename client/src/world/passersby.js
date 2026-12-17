@@ -148,6 +148,7 @@ export function createPassersby(ctx, data) {
   bubble.center.set(0.5, 0);
   bubble.visible = false;
   bubble.userData.noShadow = true;
+  bubble.userData.repereJeu = true; // masquée par le mode tournage
   ctx.scene.add(bubble);
   let barkT = 4, barkOwner = null, barkLeft = 0;
   function say(p, text) {
