@@ -1,8 +1,10 @@
+import { stepCar } from '../client/src/player/carPhysics.js';
+import { scoreText, TIME_ID, DRIFT_ID, LIMIT_MS } from '../shared/choulans.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chouBlanc, gatesFor, timerFor, crossing } from '../client/src/world/choulans.js';
+import { driftRun, choulans, gatesFor, timerFor, crossing } from '../client/src/world/choulans.js';
 
-const gates=gatesFor(chouBlanc,()=>4);
+const gates=gatesFor(choulans,()=>4);
 const car={};
 function offset(g,d,time=0) {
   return {x:g.x+d*g.dx, y:g.y, z:g.z+d*g.dz, time};
@@ -55,5 +57,45 @@ test('Changement de véhicule, abandon, téléportation et délai',()=>{
     assert.equal(pass(timer,car,0,500),'start');
     assert.equal(timer.tick(v,p,t),'abort');
     assert.equal(timer.next,0);
+  }
+});
+
+test('Deux classements : temps croissants et points décroissants',()=>{
+  const fastest=Math.max(LIMIT_MS-90456,LIMIT_MS-88432);
+  assert.equal(scoreText(TIME_ID,fastest),'1′28.432″');
+  assert.equal(scoreText(DRIFT_ID,567),'567 pts');
+  assert.equal(scoreText('snake',567),'567');
+});
+
+test('Les mètres parcourus à répétition et les chocs ne rapportent rien',()=>{
+  const run=driftRun(), v={speed:16,slip:.5,drifting:true};
+  const move=x=>run.update(gates[0],gates[1],offset(gates[0],x),v,.05);
+  for(let i=1;i<=35;i++) move(i);
+  const pts=run.score;
+  assert.ok(pts>0 && run.mult===2);
+  for(let i=10;i<=35;i++) move(i);
+  assert.equal(run.score,pts);
+  v.lastImpact=9;
+  move(36);
+  assert.equal(run.mult,1);
+  assert.equal(run.score,pts);
+  v.lastImpact=0;
+  v.drifting=false;
+  move(42);
+  assert.equal(run.score,pts);
+});
+
+test('Drift assisté : glisse ralentie, changement de côté, puis reprise d’adhérence',()=>{
+  for (const hz of [30,60,120]) {
+    const v={heading:0,speed:30,hillDrift:true};
+    const drive=(seconds,steer)=>{
+      for(let i=0;i<hz*seconds;i++) stepCar(v,1/hz,{fwd:1,steer});
+    };
+    drive(1.5,.75);
+    assert.ok(v.drifting && v.slip<-.25 && Math.hypot(v.vx,v.vz)<20);
+    drive(1.5,-.75);
+    assert.ok(v.drifting && v.slip>.25);
+    drive(1.5,0);
+    assert.ok(!v.drifting && Math.abs(v.slip)<.08);
   }
 });
