@@ -1,3 +1,4 @@
+import { TIME_ID, DRIFT_ID } from '../../shared/choulans.js';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,6 +84,8 @@ const BUILTINS = [
   ['pvp', 'DUELS DE RUE'],
   ['graff', 'ROI DU GRAFF'], // guerre de tags : score = total de tags posés
   // Course chrono : score = 36000 − dixièmes de seconde (MAX = meilleur temps)
+  [TIME_ID, 'LA CHOULANS · CHRONO'],
+  [DRIFT_ID, 'LA CHOULANS · DRIFT'],
   ['grand-prix', 'GRAND PRIX DE LYON'],
   ['grand-prix-ciel', 'GRAND PRIX DU CIEL'], // même barème, mais en avion
   ['petanque', 'PÉTANQUE DE BELLECOUR'], // score = 2000 − cm du cochonnet
