@@ -1,3 +1,4 @@
+import { TIME_ID, DRIFT_ID, LIMIT_MS } from '../../shared/choulans.js';
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, q, insertTagWithLimit } from './db.js';
@@ -349,6 +350,11 @@ api.post('/scores', auth, (req, res) => {
   const s = Math.floor(Number(score));
   if (!Number.isFinite(s) || s < 0 || s > 1_000_000_000) {
     return res.status(400).json({ error: 'Score invalide.' });
+  }
+  // Limites du parcours de 1,77 km. Le client mesure le passage des portes.
+  if ((game.id === TIME_ID && s > LIMIT_MS - 15000) ||
+      (game.id === DRIFT_ID && s > 100000)) {
+    return res.status(400).json({ error: 'Résultat hors limites pour La Choulans.' });
   }
   let acc = null;
   if (accuracy !== undefined && accuracy !== null) {
