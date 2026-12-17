@@ -77,6 +77,8 @@ export function suivreDemarrage({ renderer, quality, gpuName, montrer = false })
       saccades: dts.filter((d) => d > 250).length,
       mediane: sorted.length ? sorted[sorted.length >> 1] : null,
       programmes: renderer.info.programs?.length ?? null,
+      // préchauffe en fond (render/prechauffe.js) au moment du rapport
+      fond: window.__prechauffe ? { mo: Math.round(window.__prechauffe.mo), fini: window.__prechauffe.fin ? Math.round(window.__prechauffe.fin - (img ?? 0)) : null } : null,
       lentes: durees.filter(([l]) => !HORS.has(l)).sort((a, b) => b[1] - a[1]).slice(0, 8),
       // attente du pseudo (premier lancement) : comptée à part
       attente: at('pseudo validé') != null && at('pseudo demandé') != null ? at('pseudo validé') - at('pseudo demandé') : 0,
@@ -105,9 +107,10 @@ function texte(r) {
     `- compilation des shaders : ${s1(r.compil)} (${r.programmes ?? '?'} programmes au bout de 15 s)`,
     `- rendu de préchauffage : ${s1(r.prechauffe)}`,
     `- première image : ${s1(r.imageUne)}`,
+    r.fond ? `- décor préparé en fond : ${r.fond.mo} Mo, ${r.fond.fini != null ? `fini ${s1(r.fond.fini)} après la première image` : 'encore en cours au bout de 15 s'}` : null,
     `- 15 s suivantes : image médiane ${r.mediane?.toFixed?.(0) ?? '—'} ms, pire ${r.pire?.toFixed?.(0) ?? '—'} ms, ${r.saccades} saccades > 250 ms`,
     `Étapes les plus lentes : ${(r.lentes ?? []).map(([l, d]) => `${l.replace(/…/g, '')} ${s1(d)}`).join(' · ')}`,
-  ].join('\n');
+  ].filter((l) => l != null).join('\n');
 }
 
 export function afficherChronos() {

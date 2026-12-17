@@ -265,6 +265,9 @@ export function createPost(renderer, scene, camera) {
       grade.uniforms.shockK.value = Math.min(1, k);
       shockAt = performance.now();
     },
+    // cible où la scène est vraiment rendue (null = l'écran) : la préchauffe
+    // en fond y dessine ses tranches pour obtenir les mêmes variantes
+    sceneTarget() { return enabled ? scenePass.target : null; },
     render() {
       grade.uniforms.time.value = (performance.now() / 1000) % 600;
       grade.uniforms.shockT.value = Math.min(1, (performance.now() - shockAt) / 550);

@@ -2196,6 +2196,28 @@ npm start          # serveur de prod (sert client/dist)
     par fonction), `--fonction=loop --profondeur=3`. Empreinte du monde :
     `window.__game.lodEntries()` donne les copies de référence de lodInstances
     (somme stable quelle que soit la position du joueur).
+    PRÉCHAUFFE PROGRESSIVE (17/12/2026, 1er chrono du téléphone de Polo,
+    Adreno 840 : construction 45-50 s, « rendu de préchauffage » 11-17 s,
+    shaders 8 s à froid) : `render/prechauffe.js`. Au chargement, seuls les
+    objets à portée (`objetsProches`, portée de vue) sont compilés
+    (`compilerObjets`) puis UN rendu normal (culling normal) envoie au GPU ce
+    qu'on voit. Le reste se prépare EN JOUANT (`createPrechauffeFond`, appelé
+    dans la boucle avant `ctx.floorMirror?.render`, 2 s après l'arrivée, ni
+    arène ni tournage) : compilation en paquets de 4 ms, puis TRANCHES — enfants
+    de la scène du plus proche au plus loin, tout le reste masqué (lumières et
+    caméra gardées : les variantes dépendent des lumières), rendus dans UN
+    pixel (ciseau 1 × 1) de la cible du vrai rendu (`post.sceneTarget()` :
+    la cible HDR au palier Élevé, l'écran sinon), ombres comprises (la carte
+    d'ombre est redessinée par l'image normale) ; budget d'octets ajusté pour
+    ~6 ms par image. `?prechauffe=complet` = l'ancien préchauffage de tout
+    le décor d'un bloc. COMPILATION DANS LA BONNE CIBLE : au palier Élevé la
+    scène est rendue dans la cible HDR (sortie linéaire, sans ton) — l'ancien
+    `compileAsync(scene, camera)` compilait les variantes de l'ÉCRAN, jamais
+    utilisées, et le rendu de préchauffage recompilait tout en synchrone. Le
+    chrono affiche « décor préparé en fond ». Sur la machine de dev (rendu
+    logiciel, sans `KHR_parallel_shader_compile`), le temps se déplace sans
+    baisser : seul le téléphone tranche. Mesuré (Bas) : 141 tranches, 404 Mo,
+    1,8 s de JS étalées.
   - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
     graphique : « la page ne répond pas ») : la ville se bâtissait en UN
     bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce

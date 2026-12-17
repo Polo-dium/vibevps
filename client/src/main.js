@@ -64,6 +64,7 @@ import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
 import { batchCityTiles } from './render/tileBatches.js';
 import { chronoMark, suivreDemarrage } from './chrono.js';
+import { createPrechauffeFond, compilerObjets, objetsProches } from './render/prechauffe.js';
 import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
 import { createFarCity, FAR_FOG_VIEW } from './world/farCity.js';
 import { buildGuignol } from './world/guignol.js';
@@ -2785,8 +2786,10 @@ async function boot() {
       return raw.replace(/^ANGLE \(|\)$/g, '').split(',').slice(0, 2).join(' ').slice(0, 44);
     } catch { return '?'; }
   })();
+  let prechauffeFond = null, loopStart = 0;
   function loop() {
     requestAnimationFrame(loop);
+    if (!loopStart) loopStart = performance.now();
     const frameStart = performance.now();
     renderer.info.autoReset = !ui.diagOn && !state.benchCalls;
     if (ui.diagOn) renderer.info.reset();
@@ -3081,6 +3084,12 @@ async function boot() {
     // au palier Élevé, où ils portent une ombre qui peut entrer dans l'image)
     camera.updateMatrixWorld();
     cullAvatars(camera, 130, quality.level === 'eleve' ? 5 : 1.6);
+    // préchauffe en fond (render/prechauffe.js) : une tranche invisible par
+    // image tant que tout le décor n'est pas passé une fois au GPU — 2 s
+    // après l'arrivée, pas dans l'arène ni en tournage
+    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && performance.now() - loopStart > 2000) {
+      prechauffeFond.step(controls.position);
+    }
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
@@ -3116,30 +3125,54 @@ async function boot() {
     }
     warm.position.copy(camera.position);
     scene.add(warm);
-    // TOUT le décor, même masqué (portée de vue, objets cachés) et hors
-    // champ : sinon ses shaders — et leurs variantes d'ombre — se
-    // compilaient en plein jeu, à la première apparition (une trentaine
-    // de programmes en marchant quelques secondes = à-coups réguliers).
+    const feuillesArmes = (g, out) => g.traverse((m) => { if ((m.isMesh || m.isPoints || m.isLine || m.isSprite) && m.material) out.push(m); });
+    // PRÉCHAUFFE (17/12/2026, chrono du téléphone de Polo : le rendu de
+    // TOUTE la ville prenait 11 à 17 s) : au chargement, seulement ce qui
+    // est à portée du joueur ; le reste se prépare en jouant, par tranches
+    // invisibles (render/prechauffe.js). `?prechauffe=complet` = l'ancien
+    // préchauffage de tout le décor d'un bloc (comparaison).
+    const complet = new URLSearchParams(location.search).get('prechauffe') === 'complet';
     const shown = [], unculled = [];
-    scene.traverse((o) => {
-      if (!o.visible) { shown.push(o); o.visible = true; }
-      if (o.frustumCulled) { unculled.push(o); o.frustumCulled = false; }
-    });
+    if (complet) {
+      // TOUT le décor, même masqué (portée de vue, objets cachés) et hors
+      // champ : sinon ses shaders — et leurs variantes d'ombre — se
+      // compilaient en plein jeu, à la première apparition
+      scene.traverse((o) => {
+        if (!o.visible) { shown.push(o); o.visible = true; }
+        if (o.frustumCulled) { unculled.push(o); o.frustumCulled = false; }
+      });
+    }
     try {
       // compileAsync (KHR_parallel_shader_compile) : le pilote compile en
       // parallèle sans geler l'onglet — sur une puce graphique intégrée, la
       // compilation synchrone faisait un dernier bloc de plusieurs secondes
-      if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
-      else renderer.compile(scene, camera);
+      if (complet) {
+        // (dans la cible du vrai rendu : au palier Élevé, la cible HDR)
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(post.sceneTarget?.() ?? null);
+        const p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : renderer.compile(scene, camera);
+        renderer.setRenderTarget(prev);
+        await p;
+      } else {
+        const proches = objetsProches(scene, camera.position, Math.max(250, ctx.viewDistance ?? 600));
+        feuillesArmes(warm, proches);
+        await compilerObjets(renderer, proches, camera, scene, 30000, post.sceneTarget?.() ?? null);
+      }
       (window.__etapes ??= []).push(['Rendu de préchauffage', Math.round(performance.now())]);
       await yieldTask();
-      // passe réelle : compile aussi les variantes d'ombre et le composeur.
+      // passe réelle : compile aussi les variantes d'ombre et le composeur
+      // (culling normal hors `complet` : seul ce qu'on voit part au GPU).
       // Sans ombres ni rendu ciné (palier Bas) elle n'apporte rien et coûtait
       // un bloc de ~5 s en rendu logiciel (toute la ville dessinée d'un coup)
       if (quality.preset.shadows || quality.preset.postfx) post.render();
     } catch { /* le premier vrai rendu s'en chargera */ }
     for (const o of shown) o.visible = false;
     for (const o of unculled) o.frustumCulled = true;
+    if (!complet) {
+      prechauffeFond = createPrechauffeFond({ renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null });
+      if (window.__game) window.__game.prechauffe = prechauffeFond;
+      window.__prechauffe = prechauffeFond.stats; // chrono.js
+    }
     scene.remove(warm);
   }
   (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);

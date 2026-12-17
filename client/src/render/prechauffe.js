@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+
+// PRÉCHAUFFE PROGRESSIVE (17/12/2026, chrono du téléphone de Polo : le
+// « rendu de préchauffage » de TOUTE la ville prenait 11 à 17 s sur une
+// Adreno 840 — envoi au GPU de ~500 Mo de géométrie et compilation des
+// variantes d'ombre, d'un bloc, avant la première image).
+//
+// Au chargement on ne prépare plus que ce qui est AUTOUR du joueur
+// (`compilerProches` + un vrai rendu, culling normal). Le reste se prépare
+// PENDANT le jeu, par tranches, sans qu'on le voie : à chaque image, une
+// tranche d'objets pas encore dessinés est rendue dans UN pixel (ciseau
+// 1 × 1) de la cible où la scène est vraiment rendue (mêmes variantes de
+// shader : sortie, ton, lumières, brume), ombres comprises — tampons et
+// textures partent au GPU, programmes et variantes d'ombre se compilent.
+// L'image normale efface ce pixel juste après. Tranches pilotées par le
+// TEMPS mesuré (≈ 6 ms par image au plus, hors très gros objets).
+
+const BUDGET_MS = 6;
+
+// Octets encore à envoyer pour un objet (géométrie pas encore vue)
+function octets(o, vus) {
+  let n = 0;
+  o.traverse((m) => {
+    const g = m.geometry;
+    if (!g || vus.has(g)) return;
+    for (const a of Object.values(g.attributes)) n += a.array?.byteLength ?? 0;
+    n += g.index?.array?.byteLength ?? 0;
+  });
+  return n;
+}
+
+// Feuilles dessinables (maillages, points, traits, sprites)
+function feuilles(o, out) {
+  o.traverse((m) => { if ((m.isMesh || m.isPoints || m.isLine || m.isSprite) && m.material) out.push(m); });
+  return out;
+}
+
+// Compile (en parallèle chez le pilote) les objets donnés et attend qu'ils
+// soient prêts sans bloquer l'onglet. `objs` : objets de la scène.
+// Sans KHR_parallel_shader_compile, rien à attendre : le premier dessin
+// bloquera de toute façon (three ne sait pas lire l'état sans l'extension).
+// `cible` : la cible où la scène est vraiment rendue (null = l'écran). Au
+// palier Élevé c'est la cible HDR du composeur : sortie linéaire sans ton,
+// une AUTRE variante que l'écran — compiler sans elle ne servait à rien.
+export function compilerObjets(renderer, objs, camera, scene, maxMs = 30000, cible = null) {
+  const progs = new Set();
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(cible);
+  try {
+    for (const o of objs) {
+      try {
+        for (const m of renderer.compile(o, camera, scene)) {
+          const p = renderer.properties.get(m)?.currentProgram;
+          if (p) progs.add(p);
+        }
+      } catch { /* le rendu compilera lui-même */ }
+    }
+  } finally { renderer.setRenderTarget(prev); }
+  return attendrePrets(renderer, progs, maxMs);
+}
+
+export function attendrePrets(renderer, progs, maxMs = 30000) {
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) return Promise.resolve();
+  return new Promise((ok) => {
+    const t0 = performance.now();
+    const voir = () => {
+      for (const p of progs) if (p.isReady()) progs.delete(p);
+      if (!progs.size || performance.now() - t0 > maxMs) ok();
+      else setTimeout(voir, 20);
+    };
+    voir();
+  });
+}
+
+// Objets à portée du joueur (feuilles visibles ou cachées par la portée de
+// vue, sphère englobante à moins de `portee`) : ceux qu'il faut prêts dès la
+// première image.
+export function objetsProches(scene, centre, portee) {
+  const out = [], sph = new THREE.Sphere();
+  scene.traverse((m) => {
+    if (!(m.isMesh || m.isPoints || m.isLine || m.isSprite) || !m.material) return;
+    const g = m.geometry;
+    if (g && !m.isInstancedMesh && !m.isBatchedMesh && !m.isSkinnedMesh) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      sph.copy(g.boundingSphere).applyMatrix4(m.matrixWorld);
+      if (sph.center.distanceTo(centre) - sph.radius > portee) return;
+    }
+    out.push(m);
+  });
+  return out;
+}
+
+export function createPrechauffeFond({ renderer, scene, camera, cible }) {
+  const vus = new WeakSet(); // géométries déjà dessinées une fois
+  let file = null; // enfants de la scène à préparer, du plus proche au plus loin
+  let compile = null; // compilation en fond (avant les tranches) : { q, progs, att, ok }
+  let fini = false;
+  const stats = { tranches: 0, objets: 0, mo: 0, ms: 0, debut: performance.now(), fin: 0 };
+  let budget = 1.5e6; // octets par tranche, ajusté au temps mesuré
+
+  // lumières (et groupes qui en portent) et caméra : jamais masquées, les
+  // variantes de shader dépendent du nombre de lumières
+  let gardes = null;
+  const garde = (o) => gardes.has(o);
+
+  function preparer(pos) {
+    gardes = new Set();
+    for (const o of scene.children) {
+      let l = o.isLight || o.isCamera;
+      if (!l) o.traverse((c) => { if (c.isLight) l = true; });
+      if (l) gardes.add(o);
+    }
+    const enfants = scene.children.filter((o) => !garde(o) && feuilles(o, []).length);
+    const sph = new THREE.Sphere(), p = new THREE.Vector3();
+    const dist = new Map();
+    for (const o of enfants) {
+      const g = o.geometry;
+      if (g?.attributes?.position && !o.isInstancedMesh && !o.isBatchedMesh) {
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
+        dist.set(o, Math.max(0, sph.center.distanceTo(pos) - sph.radius));
+      } else {
+        o.getWorldPosition(p);
+        dist.set(o, p.distanceTo(pos));
+      }
+    }
+    file = enfants.sort((a, b) => dist.get(a) - dist.get(b));
+  }
+
+  function tranche() {
+    // prochaine tranche : objets pas encore vus, jusqu'au budget d'octets
+    const lot = [];
+    let n = 0;
+    while (file.length && (n < budget || !lot.length) && lot.length < 40) {
+      const o = file.shift();
+      const b = octets(o, vus);
+      if (!b) continue;
+      lot.push(o);
+      n += b;
+    }
+    if (!lot.length) return false;
+    const t0 = performance.now();
+    const cache = [], montre = [], dedans = new Set(lot);
+    for (const o of scene.children) {
+      if (dedans.has(o) || garde(o)) continue;
+      if (o.visible) { o.visible = false; cache.push(o); }
+    }
+    for (const o of lot) {
+      o.traverse((m) => {
+        if (!m.visible || m.frustumCulled) { montre.push([m, m.visible, m.frustumCulled]); m.visible = true; m.frustumCulled = false; }
+      });
+    }
+    const t = cible?.() ?? null;
+    const prevRT = renderer.getRenderTarget(), prevSc = renderer.getScissorTest();
+    const sc = new THREE.Vector4();
+    renderer.getScissor(sc);
+    const sm = renderer.shadowMap, needs = sm.needsUpdate;
+    try {
+      if (sm.enabled) sm.needsUpdate = true; // variantes d'ombre de la tranche
+      if (t) { t.scissor.set(0, 0, 1, 1); t.scissorTest = true; }
+      renderer.setRenderTarget(t);
+      if (!t) { renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); }
+      renderer.render(scene, camera);
+    } catch (e) {
+      console.warn('Préchauffe : tranche ignorée', e);
+    } finally {
+      if (t) { t.scissorTest = false; t.scissor.set(0, 0, t.width, t.height); }
+      else { renderer.setScissorTest(prevSc); renderer.setScissor(sc); }
+      renderer.setRenderTarget(prevRT);
+      // la carte d'ombre ne contient plus que la tranche : l'image normale
+      // la redessine entière
+      if (sm.enabled) sm.needsUpdate = true;
+      else sm.needsUpdate = needs;
+      for (const o of cache) o.visible = true;
+      for (const [m, v, f] of montre) { m.visible = v; m.frustumCulled = f; }
+    }
+    for (const o of lot) o.traverse((m) => { if (m.geometry) vus.add(m.geometry); });
+    const ms = performance.now() - t0;
+    stats.tranches++; stats.objets += lot.length; stats.mo += n / 1e6; stats.ms += ms;
+    // budget suivant : viser BUDGET_MS par image
+    budget = Math.min(16e6, Math.max(2e5, budget * Math.min(2, Math.max(0.4, BUDGET_MS / Math.max(0.5, ms)))));
+    return true;
+  }
+
+  return {
+    stats,
+    get fini() { return fini; },
+    // à appeler une fois par image, AVANT le rendu normal
+    step(pos) {
+      if (fini) return;
+      if (!file) preparer(pos);
+      if (!compile) {
+        // d'abord compiler tout le reste (le pilote compile en parallèle),
+        // par paquets de ~4 ms par image, puis attendre qu'il ait fini
+        compile = { q: [], progs: new Set(), att: null };
+        for (const o of file) feuilles(o, compile.q);
+        return;
+      }
+      if (compile.q.length) {
+        const t0 = performance.now();
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(cible?.() ?? null); // même variante que le vrai rendu
+        try {
+          while (compile.q.length && performance.now() - t0 < 4) {
+            const m = compile.q.shift();
+            try {
+              for (const mat of renderer.compile(m, camera, scene)) {
+                const p = renderer.properties.get(mat)?.currentProgram;
+                if (p) compile.progs.add(p);
+              }
+            } catch { /* compilé au premier dessin */ }
+          }
+        } finally { renderer.setRenderTarget(prev); }
+        stats.ms += performance.now() - t0;
+        return;
+      }
+      if (!compile.att) { compile.att = attendrePrets(renderer, compile.progs, 60000).then(() => { compile.ok = true; }); return; }
+      if (!compile.ok) return;
+      if (!tranche()) { fini = true; stats.fin = performance.now(); console.info('🔥 Préchauffe en fond', JSON.stringify(stats)); }
+    },
+  };
+}

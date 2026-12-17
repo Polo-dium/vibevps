@@ -213,6 +213,9 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // attente de la fin de compilation sans bloquer (KHR_parallel_shader_compile)
     const progs = new Set();
     for (const m of mats) { const pr = renderer.properties.get(m)?.currentProgram; if (pr) progs.add(pr); }
+    // sans KHR_parallel_shader_compile, isReady() ne sait pas répondre :
+    // rien à attendre (la photo compilera au premier dessin, comme avant)
+    if (!renderer.extensions.has('KHR_parallel_shader_compile')) return Promise.resolve();
     return new Promise((ok) => {
       const t0 = performance.now();
       const voir = () => {
