@@ -488,6 +488,10 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     g.setAttribute('uv', new THREE.Float32BufferAttribute(viaUv, 2));
   });
   if (viaM) viaM.castShadow = true;
+  // MÉMOIRE (17/12/2026) : copiés dans les tampons de three. pushQuad / pushUv
+  // sont des fermetures : sans ce vidage, le contexte de buildRail (gardé en
+  // vie par les mises à jour des trains) retenait ~85 Mo de tableaux JS.
+  for (const a of [bal, balUv, balCol, rail, deck, via, viaCol, viaUv]) a.length = 0;
 
   // ------------------------------------------------ caténaire
   // une AUTRE voie (way différente) passe-t-elle à moins de r m ?
@@ -532,6 +536,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     lines.userData.noShadow = true;
     scene.add(lines);
   }
+  wire.length = 0;
   if (masts.length) {
     const parts = [];
     const mast = new THREE.BoxGeometry(0.28, 8.2, 0.22); mast.translate(0, 4.1, 0); parts.push(mast); // poutrelle en H

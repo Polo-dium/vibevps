@@ -334,6 +334,9 @@ export function planPassagesSup(ctx, data) {
       skipped++;
     }
   }
+  // MÉMOIRE (17/12/2026) : index de construction, gardés en vie par
+  // ctx.passageSupAt & co. (même contexte de fermeture)
+  vgrid.clear(); rgrid.clear(); railSegs.length = 0;
   ctx.railPointsTranchee = trenchPts;
   ctx.echangeursEcartes = skipped;
   if (!plans.length) return null;

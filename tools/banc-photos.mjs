@@ -80,6 +80,7 @@ const LIEUX = {
   justice: { x: -135, z: -402, hauteur: 3.6, yaw: 1.80, pitch: -0.07 },
   bonaparte: { x: -241, z: -185, hauteur: 4.8, yaw: 0.13, pitch: -0.105 },
   guillotiere: { x: 439, z: -102, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
+  quairhone: { x: 425, z: -30, hauteur: 32, yaw: -2.0, pitch: -0.45 }, // (17/12/2026) rive gauche du Rhône vue d'en haut, depuis le fleuve
   marche2: { x: 438.5, z: -100.064, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
   marche4: { x: 438, z: -98.128, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
   barre: { x: -915, z: 2780, hauteur: 7, yaw: 1.68, pitch: 0.045 },

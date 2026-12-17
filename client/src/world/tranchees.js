@@ -109,6 +109,16 @@ export function trenchWeights(ctx, ways) {
   }
   const W = new Float32Array(N);
   for (let i = 0; i < N; i++) W[i] = dist[i] <= FLAT ? 1 : 1 - sm((dist[i] - FLAT) / RAMP);
+  // MÉMOIRE (17/12/2026) : wAt ne lit que les échantillons de poids > 0 et
+  // le premier voisin de chacun. Graphe et tas vidés (fermetures gardées en
+  // vie par le rail), grille refaite sans les échantillons à poids nul.
+  const nxt = new Int32Array(N);
+  for (let i = 0; i < N; i++) nxt[i] = adj[i][0] ?? -1;
+  adj.length = 0; heap.length = 0; vtx.clear();
+  for (const [k, l] of grid) {
+    const f = l.filter((i) => W[i] > 0);
+    if (f.length) grid.set(k, f); else grid.delete(k);
+  }
   // poids au point (x, z), sur la voie la plus proche (dans le sens donné si
   // connu : une voie qui croise par-dessus n'hérite pas du poids)
   const wAt = (x, z, ux, uz) => {
@@ -119,8 +129,8 @@ export function trenchWeights(ctx, ways) {
       if (d >= best) return;
       if (ux !== undefined) {
         // direction de la voie à cet échantillon
-        const j = adj[i][0];
-        if (j === undefined) return;
+        const j = nxt[i];
+        if (j < 0) return;
         const dx = X[j] - X[i], dz = Z[j] - Z[i], l = Math.hypot(dx, dz);
         if (l > 0.01 && Math.abs(dx * ux + dz * uz) / l < 0.8) return;
       }

@@ -2142,6 +2142,30 @@ npm start          # serveur de prod (sert client/dist)
     ~1 190 sens interdits, 730 sens uniques, 960 poteaux, 600 boîtes.
     `inBelle` exporté par mobilier.js. Lieux `interdit`, `sensunique`,
     `incendie`, `boite`.
+  - MÉMOIRE (17/12/2026, onglet tué sur la tablette de Polo en tournage) :
+    `tools/banc-demarrage.mjs` relève aussi le tas JS après ramasse-miettes,
+    les téléchargements, la mémoire GPU RÉELLE (bufferData / texStorage
+    interceptés, par maillage) et, avec `--tas`, les objets encore vivants
+    par lieu d'allocation ; `--eval=fichier.js` évalue un script (monde prêt).
+    PIÈGE V8 : une fonction de construction qui crée la moindre fermeture
+    gardée en vie (mise à jour par image, `ctx.xxx = (…) =>`) garde TOUT son
+    contexte — les tableaux d'accumulation (`tiles` de buildOsmBuildings, ballast
+    de rail.js, rubans de buildOsmRoads, grilles de passagesSup / carrefours,
+    graphe de tranchees.js) restaient en mémoire toute la partie : VIDER
+    (`length = 0`, `clear()`) tout accumulateur une fois copié dans un tampon.
+    `ctx.__partyTest` supprimé en fin de buildRealCity. GÉOMÉTRIE COMPACTE :
+    `render/compact.js` `soupGeometry` (tuiles d'immeubles) et `tiles.js`
+    (toutes les tuiles de ville) — deux triangles consécutifs qui partagent
+    deux sommets identiques (tous attributs) = 4 sommets + index ; normales
+    (Int16) et couleurs dans [0 ; 1] (Uint16) normalisées. Mesuré : tas JS
+    Moyen 801 → 424 Mo, Bas 706 → 351 Mo ; tampons GPU Moyen 643 → 477 Mo
+    (les lots de tileBatches mettent toute la ville au GPU : 291 Mo), Élevé
+    657 → 530 Mo (+ ~400 Mo de textures et cibles). Image identique (banc
+    photo à la même heure : 0,002 % de pixels), tags inchangés (220 / 220
+    murs). Reste : 644 000 boîtes de collision (~110 Mo, dont 552 000
+    tronçons de mur). `tools/test-compact.mjs`. Le banc photo varie avec
+    l'heure RÉELLE (neige du jour, Roi de la colline) : comparer deux
+    versions lancées l'une juste après l'autre.
   - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
     graphique : « la page ne répond pas ») : la ville se bâtissait en UN
     bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce

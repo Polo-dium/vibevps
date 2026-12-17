@@ -41,9 +41,15 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
     }
     // Triangles rangés par tuile (d'après leur centre, en x/z)
     const P = pos.array, st = pos.itemSize;
+    // MÉMOIRE (17/12/2026) : dans une « soupe » (sans index), deux triangles
+    // a,b,c / a,c,d aux sommets partagés IDENTIQUES (tous attributs) sont un
+    // rectangle : leurs sommets en double pointent sur le premier → 4 sommets
+    // au lieu de 6 dans la tuile, même image.
+    const ali = idx ? null : quadAliases(g, names, nTri);
     const buckets = new Map();
     for (let t = 0; t < nTri; t++) {
-      const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      let a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      if (ali) { a = ali[a]; b = ali[b]; c = ali[c]; }
       const cx = (P[a * st] + P[b * st] + P[c * st]) / 3;
       const cz = (P[a * st + 2] + P[b * st + 2] + P[c * st + 2]) / 3;
       const key = Math.floor(cx / size) * 4096 + Math.floor(cz / size);
@@ -53,6 +59,7 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
     }
     if (buckets.size < 3) continue;
 
+    const packs = packFormats(g);
     const tiles = [];
     for (const verts of buckets.values()) {
       // sommets compactés : chaque tuile ne garde que les siens
@@ -67,12 +74,15 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
       const geo = new THREE.BufferGeometry();
       for (const name of names) {
         const src = g.attributes[name], n = src.itemSize;
-        const arr = new src.array.constructor(order.length * n);
+        // normales et couleurs (dans [0 ; 1]) en entiers 16 bits normalisés
+        const q = packs.get(name);
+        const arr = q ? new q.type(order.length * n) : new src.array.constructor(order.length * n);
         for (let i = 0; i < order.length; i++) {
           const s = order[i] * n;
-          for (let j = 0; j < n; j++) arr[i * n + j] = src.array[s + j];
+          if (q) for (let j = 0; j < n; j++) arr[i * n + j] = Math.round(src.array[s + j] * q.k);
+          else for (let j = 0; j < n; j++) arr[i * n + j] = src.array[s + j];
         }
-        geo.setAttribute(name, new THREE.BufferAttribute(arr, n, src.normalized));
+        geo.setAttribute(name, new THREE.BufferAttribute(arr, n, q ? true : src.normalized));
       }
       geo.setIndex(new THREE.BufferAttribute(index, 1));
       geo.computeBoundingSphere();
@@ -102,6 +112,47 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
     made += tiles.length;
   }
   return { split, made };
+}
+
+// Sommets en double des rectangles d'une soupe (voir tileBigMeshes)
+function quadAliases(g, names, nTri) {
+  const n = nTri * 3, ali = new Int32Array(n);
+  for (let i = 0; i < n; i++) ali[i] = i;
+  const at = names.map((k) => g.attributes[k]);
+  const same = (i, j) => {
+    for (const a of at) {
+      const A = a.array, z = a.itemSize;
+      for (let k = 0; k < z; k++) if (A[i * z + k] !== A[j * z + k]) return false;
+    }
+    return true;
+  };
+  // deux triangles consécutifs qui partagent deux sommets, dans n'importe
+  // quel ordre (a,b,c / a,c,d ; a,c,b / a,d,c…)
+  for (let t = 0; t + 1 < nTri; t++) {
+    const a = t * 3, b = a + 3;
+    let hit = 0, m0 = -1, m1 = -1, k0 = -1, k1 = -1;
+    for (let j = 0; j < 3 && hit < 2; j++) for (let k = 0; k < 3; k++) {
+      if (k === k0) continue;
+      if (same(a + k, b + j)) { if (hit === 0) { m0 = j; k0 = k; } else { m1 = j; k1 = k; } hit++; break; }
+    }
+    if (hit === 2) { ali[b + m0] = a + k0; ali[b + m1] = a + k1; t++; }
+  }
+  return ali;
+}
+
+// Normales (flottants dans [−1 ; 1]) et couleurs (dans [0 ; 1]) → 16 bits
+function packFormats(g) {
+  const out = new Map();
+  const fits = (a, lo) => {
+    if (!(a.array instanceof Float32Array) || a.normalized) return false;
+    const A = a.array;
+    for (let i = 0; i < A.length; i++) if (!(A[i] >= lo && A[i] <= 1)) return false;
+    return true;
+  };
+  const n = g.attributes.normal, c = g.attributes.color;
+  if (n && fits(n, -1)) out.set('normal', { type: Int16Array, k: 32767 });
+  if (c && fits(c, 0)) out.set('color', { type: Uint16Array, k: 65535 });
+  return out;
 }
 
 // Tuiles au-delà de la portée de vue (noyées dans la brume) : masquées.

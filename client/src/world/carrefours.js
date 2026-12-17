@@ -156,6 +156,7 @@ export function buildCarrefours(ctx, data) {
       if (far && !skip(x, z) && !solidAt(x, z)) mats.push({ x, y: yAt(x, z), z });
     }
   }
+  nodes.clear(); // (17/12/2026) index de construction : les mises à jour plus bas gardaient tout le contexte en vie
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const Y = new THREE.Vector3(0, 1, 0);

@@ -1,3 +1,4 @@
+import { soupGeometry } from '../render/compact.js';
 import { makeShopfrontTexture, shopCellUv, vitrinePatch } from './vitrines.js';
 import { buildLanternes } from './lanternes.js';
 import { buildMobilier, buildTreeGrates } from './mobilier.js';
@@ -1681,6 +1682,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   ]) {
     addInvisibleWall(ctx, { x, z, w, d, h: 80 });
   }
+  // MÉMOIRE (17/12/2026) : test des murs mitoyens (balcons.js) mis en cache
+  // le temps de la construction, avec sa mémo de clés texte — inutile ensuite
+  delete ctx.__partyTest;
 }
 
 // Champ d'urbanisation CONTINU. L'ancienne grille booléenne de 48 m peignait
@@ -3325,6 +3329,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
   const props = roofProps.filter((p) =>
     !chosen.some((c) => Math.abs(c.cx - p.x) < c.w / 2 && Math.abs(c.cz - p.z) < c.d / 2)
   );
+  roofProps.length = 0; rooftopCandidates.length = 0;
   // Superstructures instanciées : 2 draw calls pour tous les toits
   if (props.length) {
     // Édicule de toit-terrasse (cage d'escalier / machinerie d'ascenseur) :
@@ -3398,11 +3403,9 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     const cx = (kx + 0.5) * TILE, cz = (kz + 0.5) * TILE;
     const meshes = [];
     if (t.wp.length > 0) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(t.wp, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(t.wuv, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(t.wc, 3));
-      geo.computeVertexNormals();
+      // géométrie compacte (render/compact.js) : 4 sommets par pan de mur,
+      // normales et couleurs en 16 bits — même image, ~50 % de mémoire
+      const geo = soupGeometry(t.wp, [['uv', t.wuv, 2], ['color', t.wc, 3]]);
       const mesh = new THREE.Mesh(geo, wallMat);
       mesh.userData.taggable = true;
       mesh.userData.cityTile = true;
@@ -3411,22 +3414,14 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       meshes.push(mesh);
     }
     if (t.rp.length > 0) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(t.rp, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(t.rc, 3));
-      geo.computeVertexNormals();
+      const geo = soupGeometry(t.rp, [['color', t.rc, 3]]);
       const mesh = new THREE.Mesh(geo, roofMat);
       mesh.userData.cityTile = true;
       ctx.scene.add(mesh);
       meshes.push(mesh);
     }
     if (t.sp.length > 0) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(t.sp, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(t.suv, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(t.sc, 3));
-      geo.setAttribute('atlas', new THREE.Float32BufferAttribute(t.sa, 1));
-      geo.computeVertexNormals();
+      const geo = soupGeometry(t.sp, [['uv', t.suv, 2], ['color', t.sc, 3], ['atlas', t.sa, 1]]);
       const mesh = new THREE.Mesh(geo, slopeMat);
       mesh.userData.cityTile = true;
       ctx.scene.add(mesh);
@@ -3458,6 +3453,14 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     inst(t.ch, chimneyGeometry(mergeGeometries), propMat, true, 'cheminées');
     if (meshes.length || props.length) tileCulling.push({ cx, cz, meshes, props, shown: true, propsShown: true });
   }
+  // MÉMOIRE (17/12/2026) : les sommets des tuiles sont maintenant dans les
+  // tampons de three. Les fermetures de cette fonction (mises à jour par
+  // image, revealBuildingTiles…) gardent tout son contexte en vie : sans ce
+  // vidage, ces tableaux JS (8 octets par nombre) restaient en mémoire toute
+  // la partie — ~280 Mo de tas au palier Moyen, de quoi faire tuer l'onglet
+  // sur un téléphone.
+  const nTiles = tiles.size;
+  tiles.clear();
 
   // Masquage par distance : une tuile hors de portée n'est plus dessinée.
   // Marge d'hystérésis pour qu'une tuile pile à la frontière ne clignote pas
@@ -3537,13 +3540,14 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       mat.emissiveIntensity = n * 1.1;
       vitNight.value = Math.min(1, n * 1.5);
     });
+    shopPos.length = 0; shopUv.length = 0; // copiés dans les tampons (voir tiles.clear)
     const shops = new THREE.Mesh(geo, mat);
     shops.userData.noShadow = true;
     ctx.scene.add(shops);
     buildShopVolumes(ctx, ctx.shopVolumes ?? []);
   }
 
-  console.log(`Lyon OSM : ${kept} bâtiments dans ${tiles.size} tuiles.`);
+  console.log(`Lyon OSM : ${kept} bâtiments dans ${nTiles} tuiles.`);
 }
 
 // Sol de rue qui se mouille sous l'averse, flaques comprises (render/road.js) ;
@@ -3955,6 +3959,9 @@ export function buildOsmRoads(ctx, data, full = false) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
     if (uvs) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    // MÉMOIRE (17/12/2026) : copiés dans les tampons, vidés (des fermetures
+    // de buildOsmRoads gardent son contexte en vie toute la partie)
+    arr.length = 0; if (uvs) uvs.length = 0;
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.noShadow = true;
