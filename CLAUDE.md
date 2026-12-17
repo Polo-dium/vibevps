@@ -2510,8 +2510,8 @@ npm start          # serveur de prod (sert client/dist)
     `WORLD_DAILY_SEC` (budget du jour en base, table `meta`, compté dès que
     la session est prête), `WORLD_PLAYER_DAILY`, `WORLD_COOLDOWN_SEC`.
     Message réseau `monde` { on, name, prompt, img } : l'écran de la borne
-    montre aux autres qui voyage (PAS le flux en direct : le SDK ne sert
-    qu'un spectateur par session). Client `games/worldShell.js` : SDK
+    montre aux autres qui voyage (PAS le flux en direct : la doc lue ne
+    décrit aucun moyen de faire regarder une session par d'autres). Client `games/worldShell.js` : SDK
     `@happy-oyster/js-sdk` chargé par import dynamique à l'ouverture d'un
     vrai voyage seulement (morceaux à part, ~1,1 Mo, rien dans le lot
     principal), commandes par `event.code` (ZQSD physiques) envoyées 20×/s,
