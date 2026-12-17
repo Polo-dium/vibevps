@@ -44,7 +44,10 @@ export function makeView(t) {
   }
   const verge = road ? 2 : 5;
   for (let s=-6;s<t.length+18;s+=.5) {
-    const dark = !road && s>65 && s<t.length-190;
+    // Limiter la remontée des talus à l'intérieur des épingles.
+    const curve=Math.abs(t.turns[Math.max(0,Math.min(t.length,Math.floor(s)))]);
+    const bank=road ? .12:Math.max(.15,1-curve*4);
+    const dark = !road && s>65 && s<t.length-125;
     const light = Math.sin(s*.53)+.6*Math.cos(s*1.65)+.35*Math.sin(s*3.1);
     const shade = (.94+rand()*.1)*(dark ? .68+.23*light : 1);
     const ramp = t.jumps.some(([lip])=>s>=lip-6 && s<lip);
@@ -56,8 +59,8 @@ export function makeView(t) {
       const edge=side*w;
       strip(.68*side,0,1.04*side,-.025,road?surface:0x97633e);
       strip(1.04*side,-.025,edge,0,surface);
-      strip(edge,0,side*(w+verge),road?.12:1,road?0xb7b2aa:0x678442);
-      strip(side*(w+verge),road?.12:1,side*(w+verge+6),-5,0x597337);
+      strip(edge,0,side*(w+verge),bank,road?0xb7b2aa:0x678442);
+      strip(side*(w+verge),bank,side*(w+verge+6),-5,0x597337);
       strip(edge,.49,edge,.60,Math.floor(s/2)%2 ? 0xff4426:0xfff5dc,1);
       if (s%4===0) add(at(s,edge,.39),.075,.85,.075,0x423930);
       if (road && s%6<3) strip(0,.01,.09,.01,0xfffaeb);
@@ -173,7 +176,8 @@ export function makeView(t) {
     const shake=t.stairs(b.s) ? .025*Math.sin(b.s*12):0;
     camera.position.y=b.y+1.53-b.shock*.15+shake;
     const target=at(b.s+4,b.x*.78);
-    target.y=camera.position.y-1.04+Math.min(.7,(target.y-b.y+t.grade*4)*.48);
+    const pitch=(t.terrain(b.s+4)-t.terrain(b.s-2))/6;
+    target.y=camera.position.y-.75+3.4*pitch+Math.min(.7,(target.y-b.y-pitch*4)*.48);
     camera.lookAt(target);
     camera.rotateZ(-.14*b.vx/4-.17*T.MathUtils.clamp(t.turns[Math.round(b.s)]*b.v,-1,1));
     bars.position.set(0,-.37+b.shock*.04,-.66);
