@@ -197,7 +197,9 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
   window.addEventListener('keydown',e=>{
     if (!e.repeat && e.code==='KeyK' && !e.target?.matches?.('input,textarea,[contenteditable]')) select();
   });
-  let shown=-1;
+  const missedGate=(g,p)=>(p.x-g.x)*g.dx+(p.z-g.z)*g.dz>1;
+  let shown=-1, reel=null;
+  
   ctx.updatables.push((dt)=>{
     const now=performance.now(), p=ctx.playerPos(), off=hidden();
     const near=Math.hypot(p.x-first.x,p.z-first.z);
@@ -222,12 +224,14 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
       guides.forEach((m,i)=>place(m,n && n+i<gates.length-1 ? gates[n+i] : null));
       hud.hidden=!n;
     }
+    if (event==='abort') { reel?.abort(); reel=null; }
     if (event==='abort' && !off) notify(course.name+' · Course abandonnée');
     if (event==='start') {
       splits=[]; until=0;
       activeCar=v;
       activeCar.hillDrift=drift;
       run=drift ? driftRun() : null;
+      reel=ctx.clips?.highlights?.begin(course.name+(drift?' · Drift':' · Chrono'));
       audio?.reward?.();
     }
     if (!run && event==='pass' && course.splits.includes(n-1)) {
@@ -247,6 +251,7 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
           if (record) localStorage.setItem(driftKey,String(score));
         } catch { /* stockage facultatif */ }
         notify('🏁 '+course.name+' · Drift · '+scoreText(DRIFT_ID,score)+(record?' · Record personnel !':''));
+        reel?.finish(scoreText(DRIFT_ID,score),record);
         onScore(DRIFT_ID,score);
         run=null;
       } else {
@@ -256,8 +261,10 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
           try { localStorage.setItem(key,JSON.stringify(best)); } catch {}
         }
         notify('🏁 '+course.name+' · '+clock(ms)+(record?' · Record personnel !':' · Record '+clock(best.ms)));
+        reel?.finish(clock(ms),record);
         onScore(TIME_ID,LIMIT_MS-ms);
       }
+      reel=null;
       confetti(35);
       audio?.reward?.();
     }
@@ -265,9 +272,15 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
     const g=gates[n], dist=Math.hypot(g.x-p.x,g.z-p.z);
     const ahead=gates[Math.min(n+2,gates.length-1)];
     const turn=g.dx*ahead.dz-g.dz*ahead.dx;
+    if (reel && (v.lastImpact||0)<3 && v.speed>8 && !missedGate(g,p)) {
+      const kmh=Math.round(3.6*Math.hypot(v.vx||0,v.vz||0));
+      if (run && v.drifting && Math.abs(v.slip)>.2)
+        reel.mark(80+run.mult*12+Math.abs(v.slip)*30,'Drift ×'+run.mult+' · '+kmh+' km/h');
+      else if (event==='pass' && Math.abs(turn)>.3) reel.mark(kmh*.3+Math.abs(turn)*20,'Lacet · '+kmh+' km/h');
+    }
     const arrow=turn>.33?'↱ Droite':turn<-.33?'↰ Gauche':'↑';
     const remaining=Math.round(finish.distance-g.distance+dist);
-    const missed=(p.x-g.x)*g.dx+(p.z-g.z)*g.dz>1;
+    const missed=missedGate(g,p);
     const line=missed ? '↶ Reviens avant la porte · '+Math.round(dist)+' m'
       : now<until ? delta : arrow+'   ·   '+remaining+' m avant Trion';
     const value=run ? 'Drift ×'+run.mult+' · '+scoreText(DRIFT_ID,run.score) : clock(Math.floor(timer.elapsed(now)));
