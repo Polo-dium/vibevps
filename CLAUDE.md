@@ -2968,4 +2968,25 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   lyon-osm.json écarté le temps du banc) `hifi.enter('arcade')` puis
   `net.send({ t: 'arenaCfg', mode: 'demolition', go: 1 })`,
   `ctx.onRocketFired([x, y, z], [x, y, z])`, `__game.demolition.etat`.
+- FAÇADES ABÎMÉES DE L'ARÈNE (17/12/2026, demande de Polo : « des
+  démolitions moindres sur les bâtiments autour ») : `world/facadeDegats.js`,
+  TOUS les modes de l'arène. Une explosion à moins de ~2 à 3 m d'une façade
+  (plans x = ±(W/2 + 5), z = ±(D/2 + 5)) y creuse un CRATÈRE dessiné par le
+  shader des façades (`craterPatch`, chaîné APRÈS `facadeShaderPatch` sur le
+  `wallMat` d'arena.js, clé 'facade|crat') : enduit arraché à bord cassé,
+  briques à nu qui s'assombrissent vers un trou noir, suie autour, braises
+  ~4 s (émissif après `lights_fragment_end`). Sur une FENÊTRE (cellule u
+  0,24–0,76 / v 0,25–0,91) jamais de briques (Polo) : vitre soufflée =
+  profondeur noire + éclats au bord, lumière de la pièce éteinte. Uniformes
+  partagés `CRATERES` (12 cratères au plus, en anneau ; position du MAILLAGE
+  = repère de l'arène). Éclats d'enduit / brique : UN InstancedMesh de 64,
+  chute + rebond. Synchronisé sans message : `boom` (fxbmqkz, délai `in`
+  pour m/q), roquettes des autres par `rkt` (à l'arrivée), la mienne par
+  `ctx.onRocketFired` (enveloppé APRÈS createDemolition). Effacé à chaque
+  manche (`arena` : mode ou passage entracte → jeu) et hors de l'arène.
+  Banc : `ctx.facadeDegats.impact(Vector3 locale, 'r')`.
+  MIROIR : les sols de l'arène qui lisent le reflet (`mirror.sols`) sont
+  masqués pendant sa prise — l'appel liait la cible en lecture et en
+  écriture (« Feedback loop », des centaines de fois par seconde aux paliers
+  Moyen / Élevé, appels rejetés ; sans effet visible, vus de dessous).
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.

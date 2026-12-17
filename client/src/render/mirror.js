@@ -35,6 +35,10 @@ export function createFloorMirror(ctx, { y = 0, scale = 0.5, far: FAR = 450, eve
     mirrorGain: { value: 1 }, // (banc d'essai)
   };
   const size = new THREE.Vector2();
+  // sols qui LISENT le reflet : masqués pendant sa prise — vus de dessous ils
+  // ne dessinent rien, mais l'appel lierait la cible en lecture et en
+  // écriture à la fois (« Feedback loop », appel rejeté par WebGL)
+  const sols = [];
   let busy = false, tick = 0;
 
   // every = 2 (palier Moyen) : reflet refait une image sur deux. La matrice de
@@ -79,6 +83,7 @@ export function createFloorMirror(ctx, { y = 0, scale = 0.5, far: FAR = 450, eve
     // ni bras ni arme (portés par la caméra), ni passe d'ombre
     const hidden = [];
     for (const c of camera.children) if (c.visible) { c.visible = false; hidden.push(c); }
+    for (const c of sols) if (c.visible) { c.visible = false; hidden.push(c); }
     const sm = renderer.shadowMap, autoUp = sm.autoUpdate, need = sm.needsUpdate;
     sm.autoUpdate = false; sm.needsUpdate = false;
     const prevRT = renderer.getRenderTarget(), prevXR = renderer.xr.enabled;
@@ -126,5 +131,5 @@ if (mirrorOn > 0.5) {
 reflectedLight.indirectSpecular *= 1.0 - mirrorOn * roadPuddle * 0.9;`);
   }
 
-  return { render, patch, uniforms, target: rt, dispose: () => rt.dispose() };
+  return { render, patch, uniforms, sols, target: rt, dispose: () => rt.dispose() };
 }

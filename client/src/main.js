@@ -55,6 +55,7 @@ import { createSelfBody } from './world/selfBody.js';
 import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
 import { createDemolition } from './world/demolition.js';
+import { createFacadeDegats } from './world/facadeDegats.js';
 import { createFobUi } from './world/fobUi.js';
 import { createZombies } from './world/zombies.js';
 import { createZPots } from './world/zpots.js';
@@ -1873,6 +1874,8 @@ async function boot() {
   createZEgg(ctx, { net, ui, controls, match: arenaMatch, audio, getMyId: () => myNetId });
   // Mode Démolition : béton en morceaux (Jolt chargé à la demande), conteneurs en tôle
   const demolition = createDemolition(ctx, { net, audio, getMyId: () => myNetId });
+  // cratères des explosions sur les façades de l'arène (après createDemolition : enveloppe ctx.onRocketFired)
+  ctx.facadeDegats = createFacadeDegats(ctx, { net });
   ctx.demolition = demolition; // (bandeau de l'arène : béton restant des QG)
   if (window.__game) window.__game.demolition = demolition;
   // succès des zombies (vague 10, Réveil du Roi) : scores posés par le serveur en fin de partie

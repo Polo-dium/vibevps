@@ -6,6 +6,7 @@ import { makeRand } from './layout.js';
 import { makeFacadeTexture, makeFacadeEmissive } from './cityReal.js';
 import { buildRoyalStatue } from './statue.js';
 import { facadeShaderPatch } from '../render/facade.js';
+import { craterPatch } from './facadeDegats.js';
 import { roadShaderPatch } from '../render/road.js';
 import { createFloorMirror } from '../render/mirror.js';
 import { enhanceScene } from '../render/enhance.js';
@@ -92,6 +93,7 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     m.position.y = y;
     m.receiveShadow = true;
     group.add(m);
+    mirror?.sols.push(m); // masqué pendant la prise du reflet (il lit sa cible)
     return m;
   };
   {
@@ -313,10 +315,12 @@ export function buildBellecourArena(ctx, group, OFFSET) {
       map: facadeTex, vertexColors: true,
       emissive: 0xffffff, emissiveMap: emiTex, emissiveIntensity: 0,
     });
-    wallMat.userData.shaderPatch = facadeShaderPatch;
-    wallMat.userData.shaderPatchKey = 'facade';
-    wallMat.onBeforeCompile = facadeShaderPatch;
-    wallMat.customProgramCacheKey = () => 'facade';
+    // façades + cratères des explosions (facadeDegats.js)
+    const patch = (sh) => { facadeShaderPatch(sh); craterPatch(sh); };
+    wallMat.userData.shaderPatch = patch;
+    wallMat.userData.shaderPatchKey = 'facade|crat';
+    wallMat.onBeforeCompile = patch;
+    wallMat.customProgramCacheKey = () => 'facade|crat';
     // Nuit néon (arenaNeon.js) : les fenêtres sont allumées en permanence
     ctx.updatables.push(() => {
       if (!ctx.inHiFi) return;
