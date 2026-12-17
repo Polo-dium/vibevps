@@ -398,12 +398,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.up.set(0, 1, 0);
     const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0);
     // (glisse > 0 = la voiture part à DROITE de son nez : trajectoire au cap − glisse)
-    const target = v.heading - (v.speed >= 0 ? (v.slip ?? 0) * 0.5 : 0);
+    // Rapprocher la caméra sans toucher aux dimensions ni aux collisions.
+    const framing = v.hillDrift ? 1 : v.drifting ? 0.65 : 0;
+    v.driftFrame = (v.driftFrame ?? 0) + (framing-(v.driftFrame ?? 0))*(1-Math.exp(-4*dt));
+    const zoom = v.driftFrame;
+    const target = v.heading - (v.speed >= 0 ? (v.slip ?? 0) * (0.5+0.22*zoom) : 0);
     if (v.camYaw == null) v.camYaw = target;
     let d = target - v.camYaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     v.camYaw += d * (1 - Math.exp(-5.5 * dt));
-    let dist = (v.camBack ?? 5.8) + Math.min(1.5, spd * 0.05);
+    let dist = (v.camBack ?? 5.8) + Math.min(1.5, spd * 0.05) - zoom*1.05;
     const up = (v.camUp ?? 2.1) + Math.min(0.5, spd * 0.015);
     const sx = Math.sin(v.camYaw), sz = Math.cos(v.camYaw);
     for (let t = 1.6; t <= dist; t += 0.5) {
@@ -421,7 +425,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.lookAt(pos.x - sx * 3.5, pos.y + 1.0, pos.z - sz * 3.5);
     if (v._fov0 == null) v._fov0 = baseFov();
     if (camera.near !== NEAR0) { camera.near = NEAR0; camera.updateProjectionMatrix(); }
-    const fov = v._fov0 + Math.min(6, spd * 0.2);
+    const fov = v._fov0 + Math.min(6, spd * 0.2) - zoom*4;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 
@@ -1079,7 +1083,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = baseFov(); camera.near = NEAR0; camera.updateProjectionMatrix(); }
       if (vehicle && !vehicle.plane) {
         // garée : plus de vitesse ni de glisse résiduelle au prochain départ
-        vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;
+        vehicle.driftFrame = 0; vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;
       }
       touchHandbrake = false;
       vehicle = v;
