@@ -116,6 +116,7 @@ export function buildStreetSigns(ctx, roads, scale = 0.5) {
       if (best >= 0) { if (li < 0 || li === best) { li = best; score += len; } }
     }
     if (li < 0 || score < tot * 0.6) continue;
+    r.nomPlaque ??= lines[li].nom; // (carte : nom de repli tant que les données n'ont pas `n`)
     // Une plaque à chaque carrefour de la rue
     for (let i = 0; i + 1 < r.p.length; i += 2) {
       const x = r.p[i], z = r.p[i + 1];

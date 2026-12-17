@@ -18,6 +18,7 @@ const WHERE = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'menu ☰ �
 export function createQuartiersWar(ctx, { net, ui, controls }) {
   let qs = { o: {}, s: {}, m: {}, k: null };
   let myCrew = null;
+  ctx.myCrew = () => myCrew; // (carte : rendez-vous partagé avec son crew)
   let here = undefined;
 
   apiFetch('/quartiers').then((s) => { qs = s; refresh(); }).catch(() => {});

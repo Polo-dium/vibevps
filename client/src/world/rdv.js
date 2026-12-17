@@ -70,15 +70,16 @@ export function createRdv(ctx, { send, notify, myName }) {
 
   return {
     // Rendez-vous que JE pose (depuis la carte)
-    mine(x, z) {
+    // `crew` : seulement les joueurs de son crew (guerre des quartiers)
+    mine(x, z, { crew = false } = {}) {
       put('moi', myName() ?? 'moi', x, z, 0xff3df0);
-      send({ t: 'rdv', x, z });
-      notify('📍 Rendez-vous envoyé à tous les joueurs !');
+      send({ t: 'rdv', x, z, crew: crew ? 1 : undefined });
+      notify(crew ? '📍 Rendez-vous envoyé à ton crew !' : '📍 Rendez-vous envoyé à tous les joueurs !');
     },
     // Reçu du serveur
     receive(msg, color) {
       put(msg.id, msg.name, msg.x, msg.z, color ?? 0x00ffd5);
-      notify(`📍 ${msg.name} donne rendez-vous ! (carte : touche M)`);
+      notify(`📍 ${msg.name} donne rendez-vous${msg.crew ? ' à son crew' : ''} ! (carte : touche M)`);
     },
   };
 }

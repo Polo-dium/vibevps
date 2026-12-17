@@ -2,86 +2,260 @@ import { state } from '../state.js';
 import { tr } from '../i18n.js';
 import { riverCx, riverHalf } from '../world/layout.js';
 import { audio } from '../audio.js';
+import { QUARTIERS } from '../../../shared/quartiers.js';
+import { ROAD_M, streetIndex } from './mapGeo.js';
 
-// Carte de Lyon (touche M) : fleuves + joueur + points d'intérêt DÉCOUVERTS.
-// Chaque POI (statue, basilique, traboules…) se révèle quand on s'en
-// approche en jeu — la découverte est gardée en localStorage. Les POI non
-// trouvés ne sont pas affichés : à toi d'explorer, gone.
+// CARTE DE LYON (touche M) — refaite le 17/12/2026 (Polo : « comme un Google
+// Maps ») : plein écran, on la DÉPLACE au doigt / à la souris et on ZOOME
+// partout (molette centrée sous le curseur, pincement, +/−), vraies emprises
+// des immeubles, rues à leur largeur, parcs, eau du masque du jeu (la Saône
+// ne s'arrête plus au milieu), NOMS DES RUES le long des rues, ponts et
+// montées, arrêts de tram. RECHERCHE (lieux, quartiers, rues, ponts,
+// arrêts ; un lieu pas encore découvert n'est montré qu'à peu près),
+// GUIDAGE à pied le long des rues (world/guide.js), point de RENDEZ-VOUS
+// partagé avec son crew (ou avec tout le monde sans crew).
+// Les POI se révèlent toujours en s'en approchant (localStorage).
+// Géométrie : ctx.mapGeo (ui/mapGeo.js) ; ville procédurale = repli sur les
+// colliders. Couche fixe (sol, eau, rues, immeubles, noms) dessinée dans un
+// canevas à part, refaite quand la vue change (déformée en attendant si elle
+// coûte cher) ; repères et joueurs par-dessus à chaque image.
 
 const LS_KEY = 'vibevps_pois';
 const DISCOVER_R = 26; // distance de découverte (mètres)
+const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-'’·_]/g, ' ').replace(/\s+/g, ' ').trim();
+const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   let found = new Set();
-  try {
-    found = new Set(JSON.parse(localStorage.getItem(LS_KEY) || '[]'));
-  } catch { /* stockage vierge */ }
-  const save = () => {
-    try { localStorage.setItem(LS_KEY, JSON.stringify([...found])); } catch { /* plein */ }
-  };
+  try { found = new Set(JSON.parse(localStorage.getItem(LS_KEY) || '[]')); } catch { /* stockage vierge */ }
+  const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify([...found])); } catch { /* plein */ } };
 
-  // --- Overlay + canvas ---
   const overlay = document.createElement('div');
   overlay.id = 'map-overlay';
   overlay.className = 'hidden';
   overlay.innerHTML = `
     <div id="map-frame">
-      <div id="map-title">🗺️ CARTE DE LYON <span id="map-count"></span>
-        <span id="map-zoom-btns"><button id="map-qz" title="Guerre des quartiers">🏴 QUARTIERS</button><button id="map-zo">−</button><button id="map-zi">+</button></span>
+      <div id="map-title"><b>🗺️ LYON</b> <span id="map-count"></span>
+        <div id="map-search"><input id="map-q" type="search" placeholder="Rechercher un lieu, une rue, un quartier…" autocomplete="off"><div id="map-res" class="hidden"></div></div>
+        <span id="map-zoom-btns"><button id="map-me" title="Recentrer sur moi">◎</button><button id="map-qz" title="Guerre des quartiers">🏴</button><button id="map-zo">−</button><button id="map-zi">+</button><button id="map-x" title="Fermer (M)">✕</button></span>
       </div>
-      <canvas id="map-canvas"></canvas>
-      <div id="map-hint">Explore la ville pour révéler les points d'intérêt · touche la carte pour donner rendez-vous · molette ou +/− pour zoomer (et lire tous les noms) · M ou Échap pour fermer</div>
+      <div id="map-wrap"><canvas id="map-canvas"></canvas>
+        <div id="map-sel" class="hidden"><span id="map-sel-t"></span><button id="map-go">🧭 Guider</button><button id="map-rdv">📍 RDV</button><button id="map-sel-x">✕</button></div>
+      </div>
+      <div id="map-hint">Glisse pour te déplacer · pince ou molette pour zoomer · touche un endroit pour le guidage ou un rendez-vous · M ou Échap pour fermer</div>
     </div>`;
   document.body.appendChild(overlay);
   const canvas = overlay.querySelector('#map-canvas');
+  const wrap = overlay.querySelector('#map-wrap');
   const countEl = overlay.querySelector('#map-count');
+  const qEl = overlay.querySelector('#map-q'), resEl = overlay.querySelector('#map-res');
+  const selEl = overlay.querySelector('#map-sel'), selT = overlay.querySelector('#map-sel-t');
+  const rdvBtn = overlay.querySelector('#map-rdv');
   overlay.addEventListener('click', (e) => { if (e.target === overlay) toggle(false); });
-  // Toucher/cliquer la carte : rendez-vous pour tous les joueurs (📍)
-  let view = null, downAt = null;
-  canvas.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!view || !onPing || !downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) return;
-    const r = canvas.getBoundingClientRect();
-    const k = view.half / (view.size / 2);
-    onPing(view.cx0 + (e.clientX - r.left - view.size / 2) * k, view.cz0 + (e.clientY - r.top - view.size / 2) * k);
-    draw();
-  });
+  for (const ev of ['keydown', 'keyup', 'keypress']) qEl.addEventListener(ev, (e) => { if (e.code !== 'Escape') e.stopPropagation(); });
 
-  // --- Zoom : molette, boutons +/− et pincement tactile — centré joueur ---
-  let zoom = 1; // 1 = toute la ville → 8 = quartier
-  function setZoom(z) {
-    zoom = Math.max(1, Math.min(8 * (ctx.map?.k ?? 1), z)); // ville à 1:1 : on zoome deux fois plus
-    if (open) draw();
+  // --- Vue : centre (m) et mètres par pixel CSS -----------------------------------
+  const B = () => (ctx.mapGeo?.bound ?? ctx.worldBound ?? 140) + 10;
+  let W = 600, H = 400, dpr = 1;
+  const v = { cx: 0, cz: 0, mpp: 2 };
+  const maxMpp = () => (2 * B()) / Math.min(W, H) * 1.05;
+  function clampView() {
+    v.mpp = Math.max(0.12, Math.min(maxMpp(), v.mpp));
+    const b = B();
+    v.cx = Math.max(-b, Math.min(b, v.cx));
+    v.cz = Math.max(-b, Math.min(b, v.cz));
   }
+  const sx = (x) => W / 2 + (x - v.cx) / v.mpp;
+  const sz = (z) => H / 2 + (z - v.cz) / v.mpp;
+  const wx = (px) => v.cx + (px - W / 2) * v.mpp;
+  const wz = (py) => v.cz + (py - H / 2) * v.mpp;
+  function zoomAt(f, px = W / 2, py = H / 2) {
+    const x = wx(px), z = wz(py);
+    v.mpp /= f;
+    clampView();
+    v.cx = x - (px - W / 2) * v.mpp;
+    v.cz = z - (py - H / 2) * v.mpp;
+    clampView();
+    changed();
+  }
+  function centerOn(x, z, mpp) {
+    v.cx = x; v.cz = z;
+    if (mpp) v.mpp = mpp;
+    clampView();
+    changed();
+  }
+
+  // --- Entrées : glisser, pincer, molette, toucher --------------------------------
+  const ptrs = new Map();
+  let drag = null, pinch = null, tapStart = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) {
+      drag = { x: e.clientX, y: e.clientY, cx: v.cx, cz: v.cz };
+      tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+    } else if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const r = canvas.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mpp: v.mpp, x: wx(mx), z: wz(my) };
+      drag = null; tapStart = null;
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()];
+      const r = canvas.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      v.mpp = pinch.mpp * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
+      clampView();
+      v.cx = pinch.x - (mx - W / 2) * v.mpp;
+      v.cz = pinch.z - (my - H / 2) * v.mpp;
+      clampView();
+      changed();
+    } else if (drag) {
+      v.cx = drag.cx - (e.clientX - drag.x) * v.mpp;
+      v.cz = drag.cz - (e.clientY - drag.y) * v.mpp;
+      clampView();
+      changed();
+    }
+  });
+  const up = (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (tapStart && ptrs.size === 0 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 8 && performance.now() - tapStart.t < 600) {
+      const r = canvas.getBoundingClientRect();
+      tap(e.clientX - r.left, e.clientY - r.top);
+    }
+    if (ptrs.size < 2) pinch = null;
+    if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y, cx: v.cx, cz: v.cz }; } else drag = null;
+    tapStart = null;
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    setZoom(zoom * (e.deltaY < 0 ? 1.3 : 1 / 1.3));
+    const r = canvas.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.25 : 1 / 1.25, e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
-  overlay.querySelector('#map-zi').addEventListener('click', () => setZoom(zoom * 1.5));
+  overlay.querySelector('#map-zi').addEventListener('click', () => zoomAt(1.6));
+  overlay.querySelector('#map-zo').addEventListener('click', () => zoomAt(1 / 1.6));
+  overlay.querySelector('#map-x').addEventListener('click', () => toggle(false));
+  overlay.querySelector('#map-me').addEventListener('click', () => { const p = getPlayer(); if (p) centerOn(p.x, p.z, Math.min(v.mpp, 1.2)); });
   overlay.querySelector('#map-qz').addEventListener('click', () => { toggle(false); ctx.quartiers?.open(); });
-  overlay.querySelector('#map-zo').addEventListener('click', () => setZoom(zoom / 1.5));
-  let pinchDist = 0;
-  canvas.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2) {
-      pinchDist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-    }
-  }, { passive: true });
-  canvas.addEventListener('touchmove', (e) => {
-    if (e.touches.length === 2 && pinchDist > 0) {
-      e.preventDefault();
-      const d = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-      setZoom(zoom * (d / pinchDist));
-      pinchDist = d;
-    }
-  }, { passive: false });
 
-  let buildings = null; // emprises au sol, calculées au premier affichage
+  // --- Sélection : lieu touché ou trouvé ------------------------------------------
+  let sel = null; // { x, z, label, r (cercle approximatif) }
+  function select(s) {
+    sel = s;
+    selEl.classList.toggle('hidden', !s);
+    if (s) {
+      const p = getPlayer();
+      const d = p ? Math.hypot(s.x - p.x, s.z - p.z) : 0;
+      selT.textContent = `${s.label}${s.r ? ' (à peu près)' : ''} · ${d > 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`}`;
+      rdvBtn.textContent = ctx.myCrew?.() ? '📍 RDV crew' : '📍 RDV';
+    }
+    draw();
+  }
+  function tap(px, py) {
+    // un lieu découvert sous le doigt ?
+    for (const poi of ctx.pois ?? []) {
+      if (!found.has(poi.id)) continue;
+      if (Math.hypot(sx(poi.x) - px, sz(poi.z) - py) < 16) { select({ x: poi.x, z: poi.z, label: `${poi.emoji} ${tr(poi.nom)}` }); return; }
+    }
+    const x = wx(px), z = wz(py);
+    select({ x, z, label: streetNear(x, z) ?? 'Point choisi' });
+  }
+  overlay.querySelector('#map-sel-x').addEventListener('click', () => select(null));
+  overlay.querySelector('#map-go').addEventListener('click', () => {
+    if (!sel) return;
+    ctx.guide?.go({ x: sel.x, z: sel.z, label: sel.label.replace(/ \(à peu près\)$/, '') });
+    onToast?.(`🧭 Guidage : ${sel.label} — suis la flèche en haut de l'écran`);
+    toggle(false);
+  });
+  rdvBtn.addEventListener('click', () => {
+    if (!sel || !onPing) return;
+    onPing(sel.x, sel.z, { crew: Boolean(ctx.myCrew?.()) });
+    select(null);
+  });
+
+  // --- Recherche --------------------------------------------------------------------
+  let streets = null;
+  function results(q) {
+    const n = norm(q);
+    if (n.length < 2) return [];
+    streets ??= ctx.mapGeo ? streetIndex(ctx.mapGeo) : [];
+    const out = [];
+    const score = (nom, extra = '') => {
+      const s = norm(nom + ' ' + extra);
+      if (s.startsWith(n)) return 3;
+      if (s.includes(' ' + n)) return 2;
+      return s.includes(n) ? 1 : 0;
+    };
+    for (const poi of ctx.pois ?? []) {
+      const sc = score(poi.nom, poi.id + (/sarra|velo|race|course/i.test(poi.id) ? ' course depart' : ''));
+      if (!sc) continue;
+      const known = found.has(poi.id);
+      // pas encore découvert : seulement « par ici » (décalé, cercle de 110 m)
+      const h = hash(poi.id), a = (h % 628) / 100, d = known ? 0 : 25 + (h % 50);
+      out.push({ sc: sc + 0.5, label: `${poi.emoji} ${tr(poi.nom)}`, kind: known ? 'lieu' : 'à découvrir', x: poi.x + Math.cos(a) * d, z: poi.z + Math.sin(a) * d, r: known ? 0 : 110 });
+    }
+    for (const q2 of QUARTIERS) {
+      const sc = score(q2.nom);
+      if (sc) out.push({ sc: sc + 0.3, label: `🏘️ ${q2.nom}`, kind: 'quartier', x: q2.x, z: q2.z, mpp: 2.2 });
+    }
+    const KIND = { rue: '🛣️', pont: '🌉', 'montée': '🪜', tram: '🚋' };
+    for (const s of streets) {
+      const sc = score(s.nom);
+      if (sc) out.push({ sc, label: `${KIND[s.kind]} ${s.kind === 'tram' ? `Arrêt ${s.nom}` : s.nom}`, kind: s.kind, x: s.x, z: s.z });
+    }
+    out.sort((a, b) => b.sc - a.sc || a.label.localeCompare(b.label));
+    const seen = new Set();
+    return out.filter((r) => !seen.has(r.label) && seen.add(r.label)).slice(0, 8);
+  }
+  let res = [];
+  qEl.addEventListener('input', () => {
+    res = results(qEl.value);
+    resEl.innerHTML = res.map((r, i) => `<button data-i="${i}">${r.label}<small>${r.kind}</small></button>`).join('') ||
+      (norm(qEl.value).length >= 2 ? '<p>Rien trouvé.</p>' : '');
+    resEl.classList.toggle('hidden', !resEl.innerHTML);
+  });
+  resEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-i]');
+    if (!b) return;
+    const r = res[Number(b.dataset.i)];
+    resEl.classList.add('hidden');
+    qEl.blur();
+    centerOn(r.x, r.z, r.mpp ?? (r.r ? 1.4 : 0.6));
+    select({ x: r.x, z: r.z, label: r.label, r: r.r });
+  });
+  qEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && res[0]) resEl.querySelector('button')?.click();
+  });
+
+  // nom de la rue la plus proche d'un point (sélection)
+  function streetNear(x, z) {
+    const R = ctx.mapGeo?.roads;
+    if (!R) return null;
+    let best = null, bd = 30;
+    for (let i = 0; i < R.n; i++) {
+      if (!R.names[i]) continue;
+      const b = R.box;
+      if (x < b[i * 4] - bd || x > b[i * 4 + 2] + bd || z < b[i * 4 + 1] - bd || z > b[i * 4 + 3] + bd) continue;
+      for (let k = R.st[i]; k + 3 < R.st[i + 1]; k += 2) {
+        const ax = R.xy[k], az = R.xy[k + 1], dx = R.xy[k + 2] - ax, dz = R.xy[k + 3] - az;
+        const l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+        if (d < bd) { bd = d; best = R.names[i]; }
+      }
+    }
+    return best;
+  }
+
+  // --- Ouverture ------------------------------------------------------------------
   let open = false;
   ctx.closeMap = () => toggle(false);
   function toggle(force) {
@@ -92,201 +266,476 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     state.overlayOpen = open;
     if (open) {
       document.exitPointerLock?.();
-      draw();
+      resize();
+      const p = getPlayer();
+      // à l'ouverture : centrée sur soi, le quartier autour (≈ 1,3 km)
+      if (p && !sel) { v.cx = p.x; v.cz = p.z; v.mpp = 1300 / Math.min(W, H); clampView(); }
+      changed(true);
+      loop();
+    } else {
+      resEl.classList.add('hidden');
     }
   }
-
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyM' && !state.chatOpen) {
+    if (e.code === 'KeyM' && !state.chatOpen && document.activeElement !== qEl) {
       if (open) toggle(false);
       else if (!state.overlayOpen) toggle(true);
     }
     if (e.code === 'Escape' && open) toggle(false);
   });
+  window.addEventListener('resize', () => { if (open) { resize(); changed(true); } });
+  function resize() {
+    W = Math.max(200, wrap.clientWidth);
+    H = Math.max(200, wrap.clientHeight);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
+    base.width = W * dpr; base.height = H * dpr;
+  }
 
-  function draw() {
-    const B = (ctx.worldBound ?? 140) + 10;
-    const size = Math.min(window.innerWidth, window.innerHeight) * 0.72;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    canvas.style.width = `${size}px`;
-    canvas.style.height = `${size}px`;
-    const g = canvas.getContext('2d');
-    g.scale(dpr, dpr);
-    // Fenêtre de vue : toute la ville à zoom 1, centrée sur le joueur ensuite
-    const pv = getPlayer();
-    const half = B / zoom;
-    const clampC = (v) => Math.max(-B + half, Math.min(B - half, v));
-    const cx0 = zoom > 1 && pv ? clampC(pv.x) : 0;
-    const cz0 = zoom > 1 && pv ? clampC(pv.z) : 0;
-    const sx = (x) => size / 2 + ((x - cx0) / half) * (size / 2);
-    view = { size, cx0, cz0, half };
-    const sz = (z) => size / 2 + ((z - cz0) / half) * (size / 2);
-
-    // Fond parchemin sombre + trame
-    g.fillStyle = '#101820';
-    g.fillRect(0, 0, size, size);
-    g.strokeStyle = 'rgba(120, 160, 190, 0.08)';
-    g.lineWidth = 1;
-    for (let i = 1; i < 8; i++) {
-      g.beginPath(); g.moveTo((size / 8) * i, 0); g.lineTo((size / 8) * i, size); g.stroke();
-      g.beginPath(); g.moveTo(0, (size / 8) * i); g.lineTo(size, (size / 8) * i); g.stroke();
-    }
-
-    // Calques sous le bâti (territoires de la guerre des quartiers…)
-    for (const f of ctx.mapUnderlays ?? []) f(g, sx, sz, view);
-
-    // Bâti : emprise des colliders assez hauts pour être des immeubles
-    // (filtrés une fois — le décor est figé). Dessine les rues en creux.
-    if (!buildings) {
-      buildings = [];
-      for (const b of ctx.colliders ?? []) {
-        if (b.maxY - b.minY < 2.5) continue; // bancs, bornes, quais
-        if ((b.maxX - b.minX) * (b.maxZ - b.minZ) < 2) continue; // poteaux, troncs
-        buildings.push(b);
+  // --- Couche fixe ------------------------------------------------------------------
+  const base = document.createElement('canvas');
+  let baseView = null, baseCost = 0, baseTimer = 0, fallbackBld = null;
+  function changed(now) {
+    if (!open) return;
+    clearTimeout(baseTimer);
+    if (now || baseCost < 14) renderBase();
+    else baseTimer = setTimeout(renderBase, 120);
+    draw();
+  }
+  // EAU en vecteur, tracée UNE fois depuis le masque du jeu (le même que dans
+  // le monde) par carrés marchants (coins à 45°), en coordonnées monde :
+  // nette à tous les zooms (le dessin en image floutait les berges)
+  function* waterSteps(out) {
+    const M = ctx.waterMask;
+    if (!M?.grid || typeof Path2D === 'undefined') return;
+    const { n, res, bound, grid } = M;
+    const at = (r, c) => (r >= 0 && c >= 0 && r < n && c < n && grid[r * n + c] === 1 ? 1 : 0);
+    const path = new Path2D();
+    const X = (c) => -bound + (c + 0.5) * res, Z = (r) => -bound + (r + 0.5) * res;
+    const P = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]; // TL T TR R BR B BL L
+    const CASES = { 1: [7, 5, 6], 2: [5, 3, 4], 3: [7, 3, 4, 6], 4: [1, 2, 3], 5: [7, 1, 2, 3, 5, 6], 6: [1, 2, 4, 5], 7: [7, 1, 2, 4, 6],
+      8: [0, 1, 7], 9: [0, 1, 5, 6], 10: [0, 1, 3, 4, 5, 7], 11: [0, 1, 3, 4, 6], 12: [0, 2, 3, 7], 13: [0, 2, 3, 5, 6], 14: [0, 2, 4, 5, 7] };
+    for (let r = -1; r < n; r++) {
+      let run = -2;
+      for (let c = -1; c <= n; c++) {
+        const k = c < n ? (at(r, c) << 3) | (at(r, c + 1) << 2) | (at(r + 1, c + 1) << 1) | at(r + 1, c) : 0;
+        if (k === 15) { if (run < -1) run = c; continue; }
+        if (run >= -1) { path.rect(X(run), Z(r), (c - run) * res, res); run = -2; }
+        const poly = CASES[k];
+        if (!poly) continue;
+        poly.forEach((i, j) => {
+          const x = X(c) + P[i][0] * res, z = Z(r) + P[i][1] * res;
+          j ? path.lineTo(x, z) : path.moveTo(x, z);
+        });
+        path.closePath();
       }
+      if (r % 40 === 0) yield;
     }
-    g.fillStyle = 'rgba(150, 170, 195, 0.22)';
-    for (const b of buildings) {
-      if (b.maxX < cx0 - half || b.minX > cx0 + half || b.maxZ < cz0 - half || b.minZ > cz0 + half) continue;
-      const x0 = sx(b.minX), z0 = sz(b.minZ);
-      g.fillRect(x0, z0, Math.max(1, sx(b.maxX) - x0), Math.max(1, sz(b.maxZ) - z0));
-    }
-
-    // Fleuves (mêmes courbes que le monde 3D)
-    g.fillStyle = '#1a86c4';
-    for (const band of [...(ctx.waterBands ?? []), ...(ctx.waterExtensions ?? [])]) {
-      const zLo = Math.max(band.zMin ?? -B, -B);
-      const zHi = Math.min(band.zMax ?? B, B);
-      const half = riverHalf(band);
+    out.water = { path };
+  }
+  // VUE D'ENSEMBLE des immeubles : une image de toute la ville (2 048 px),
+  // dessinée par tranches pendant le jeu — dézoomée, la carte la pose au lieu
+  // de 20 000 polygones (3 s par image en rendu logiciel)
+  function* overviewSteps(out) {
+    const G = ctx.mapGeo;
+    const S = 2048, b = G.bound + 10, k = S / (2 * b);
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, S / 2, S / 2);
+    g.fillStyle = '#2f3a48';
+    const P = G.bld;
+    for (let i0 = 0; i0 < P.n; i0 += 600) {
       g.beginPath();
-      for (let z = zLo; z <= zHi; z += 10) {
-        const px = sx(riverCx(band, z) - half);
-        z === zLo ? g.moveTo(px, sz(z)) : g.lineTo(px, sz(z));
+      for (let i = i0; i < Math.min(P.n, i0 + 600); i++) {
+        const a = P.st[i], e = P.st[i + 1];
+        g.moveTo(P.xy[a], P.xy[a + 1]);
+        for (let q = a + 2; q < e; q += 2) g.lineTo(P.xy[q], P.xy[q + 1]);
+        g.closePath();
       }
-      for (let z = zHi; z >= zLo; z -= 10) {
-        g.lineTo(sx(riverCx(band, z) + half), sz(z));
+      g.fill();
+      yield;
+    }
+    out.overview = { c, b };
+  }
+  const prep = {};
+  let prepIt = null;
+  function prepare(deadline) {
+    if (!ctx.mapGeo && !ctx.waterMask) return false;
+    prepIt ??= (function* () { yield* waterSteps(prep); if (ctx.mapGeo) yield* overviewSteps(prep); })();
+    const end = performance.now() + deadline;
+    while (performance.now() < end) {
+      if (prepIt.next().done) { prepIt = 'fini'; return true; }
+    }
+    return false;
+  }
+  // préparation en tâche de fond, 30 s après l'arrivée, par tranches de 6 ms
+  const idle = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
+  setTimeout(function step() {
+    if (prepIt === 'fini') return;
+    if (!ctx.mapGeo && !ctx.waterMask) { setTimeout(step, 3000); return; }
+    idle(() => { if (prepIt !== 'fini' && !prepare(6)) setTimeout(step, 30); }, { timeout: 500 });
+  }, 30000);
+  // trace un tracé du paquet en chemin (polyligne ou polygone)
+  function pathOf(g, P, i, close) {
+    const a = P.st[i], b = P.st[i + 1];
+    g.moveTo(sx(P.xy[a]), sz(P.xy[a + 1]));
+    for (let k = a + 2; k < b; k += 2) g.lineTo(sx(P.xy[k]), sz(P.xy[k + 1]));
+    if (close) g.closePath();
+  }
+  const inView = (P, i, m = 0) => {
+    const bx = P.box, h2 = (W / 2) * v.mpp + m, v2 = (H / 2) * v.mpp + m;
+    return !(bx[i * 4 + 2] < v.cx - h2 || bx[i * 4] > v.cx + h2 || bx[i * 4 + 3] < v.cz - v2 || bx[i * 4 + 1] > v.cz + v2);
+  };
+  function renderBase() {
+    const t0 = performance.now();
+    const g = base.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#18202a';
+    g.fillRect(0, 0, W, H);
+    const G = ctx.mapGeo;
+    const mpp = v.mpp;
+    // territoires (guerre des quartiers) sous tout le reste
+    const view = { size: Math.min(W, H), cx0: v.cx, cz0: v.cz, half: (Math.min(W, H) / 2) * mpp, W, H, mpp };
+    for (const f of ctx.mapUnderlays ?? []) f(g, sx, sz, view);
+    if (G) {
+      // espaces verts
+      const GC = ['#1f3a29', '#1b3423', '#24412f', '#263328', '#2a3a26', '#2b3d30'];
+      for (let k = 0; k < 6; k++) {
+        g.fillStyle = GC[k];
+        g.beginPath();
+        for (let i = 0; i < G.greens.n; i++) if (G.greens.k[i] === k && inView(G.greens, i)) pathOf(g, G.greens, i, true);
+        g.fill();
       }
-      g.closePath();
+    }
+    // eau (masque du jeu : la même que dans le monde)
+    if (G?.plazas) {
+      g.fillStyle = '#2b2f35';
+      g.beginPath();
+      for (let i = 0; i < G.plazas.n; i++) if (inView(G.plazas, i)) pathOf(g, G.plazas, i, true);
       g.fill();
     }
+    const T = [performance.now()];
+    // carte ouverte avant la fin de la préparation : on la termine (une fois)
+    if ((ctx.mapGeo || ctx.waterMask) && prepIt !== 'fini') while (prepIt !== 'fini' && !prep.water) if (prepare(50)) break;
+    const waterImg = prep.water;
+    T.push(performance.now());
+    if (waterImg) {
+      g.save();
+      g.setTransform(dpr / mpp, 0, 0, dpr / mpp, dpr * (W / 2 - v.cx / mpp), dpr * (H / 2 - v.cz / mpp));
+      g.fillStyle = '#2a6ea6';
+      g.fill(waterImg.path);
+      g.restore();
+    } else {
+      // ville procédurale : bandes des fleuves
+      g.fillStyle = '#2a70a8';
+      for (const band of [...(ctx.waterBands ?? []), ...(ctx.waterExtensions ?? [])]) {
+        const b = B(), zLo = Math.max(band.zMin ?? -b, -b), zHi = Math.min(band.zMax ?? b, b), half = riverHalf(band);
+        g.beginPath();
+        for (let z = zLo; z <= zHi; z += 10) { const px = sx(riverCx(band, z) - half); z === zLo ? g.moveTo(px, sz(z)) : g.lineTo(px, sz(z)); }
+        for (let z = zHi; z >= zLo; z -= 10) g.lineTo(sx(riverCx(band, z) + half), sz(z));
+        g.closePath(); g.fill();
+      }
+    }
+    T.push(performance.now());
+    if (G) {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      // allées des parcs et escaliers (de près)
+      if (mpp < 1.6) {
+        g.strokeStyle = 'rgba(150, 140, 110, 0.55)';
+        g.lineWidth = Math.max(0.8, 2.2 / mpp);
+        g.setLineDash(mpp < 0.6 ? [] : [3, 2]);
+        g.beginPath();
+        for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] >= 2 && inView(G.lines, i)) pathOf(g, G.lines, i);
+        g.stroke();
+        g.setLineDash([]);
+      }
+      // rues, par classe (les petites d'abord), voies rapides et ponts au-dessus
+      const classes = [[3, '#323c49', 2.2], [4.5, '#3c4757', 1.4], [5.5, '#4b5768', 0.9], [7, '#63707f', 0.6], [8, '#7b8797', 0.45]];
+      for (const [w, col, minMpp] of classes) {
+        if (mpp > minMpp * 6) continue;
+        g.strokeStyle = col;
+        g.lineWidth = Math.max(w >= 7 ? 1.6 : 0.8, ROAD_M[w] / mpp);
+        g.beginPath();
+        for (let i = 0; i < G.roads.n; i++) {
+          const rw = G.roads.w[i];
+          if ((rw >= 8 ? 8 : rw >= 7 ? 7 : rw >= 5.5 ? 5.5 : rw >= 4.5 ? 4.5 : 3) !== w || (G.roads.f[i] & 1) || !inView(G.roads, i, 20)) continue;
+          pathOf(g, G.roads, i);
+        }
+        g.stroke();
+      }
+      g.strokeStyle = '#b7874a';
+      g.lineWidth = Math.max(2, ROAD_M[8] / mpp);
+      g.beginPath();
+      for (let i = 0; i < G.roads.n; i++) if ((G.roads.f[i] & 1) && inView(G.roads, i, 20)) pathOf(g, G.roads, i);
+      g.stroke();
+      // voies ferrées et tram
+      g.lineWidth = Math.max(1, 2.5 / mpp);
+      g.strokeStyle = 'rgba(170, 170, 185, 0.6)';
+      g.setLineDash([4, 3]);
+      g.beginPath();
+      for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] === 0 && inView(G.lines, i)) pathOf(g, G.lines, i);
+      g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = 'rgba(200, 120, 255, 0.65)';
+      g.lineWidth = Math.max(1, 1.6 / mpp);
+      g.beginPath();
+      for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] === 1 && inView(G.lines, i)) pathOf(g, G.lines, i);
+      g.stroke();
+      T.push(performance.now());
+      // immeubles : de loin l'image d'ensemble (finie au besoin), de près les
+      // vrais contours (les trop petits pour l'écran sautent)
+      if (mpp > 2.2 && prepIt !== 'fini') while (!prepare(50)) { /* finir l'image */ }
+      if (mpp > 2.2 && prep.overview) {
+        const o = prep.overview;
+        g.imageSmoothingEnabled = true;
+        g.drawImage(o.c, sx(-o.b), sz(-o.b), (2 * o.b) / mpp, (2 * o.b) / mpp);
+      } else {
+        g.fillStyle = '#2f3a48';
+        g.beginPath();
+        const minW = mpp * 1.2;
+        for (let i = 0; i < G.bld.n; i++) {
+          const bx = G.bld.box;
+          if (bx[i * 4 + 2] - bx[i * 4] < minW && bx[i * 4 + 3] - bx[i * 4 + 1] < minW) continue;
+          if (inView(G.bld, i)) pathOf(g, G.bld, i, true);
+        }
+        g.fill();
+        if (mpp < 0.7) { g.strokeStyle = '#3d4a5b'; g.lineWidth = 0.8; g.stroke(); }
+      }
+      T.push(performance.now());
+      labels(g, G);
+      T.push(performance.now());
+    } else {
+      // ville procédurale : boîtes des colliders
+      if (!fallbackBld) {
+        fallbackBld = [];
+        for (const b of ctx.colliders ?? []) if (b.maxY - b.minY >= 2.5 && (b.maxX - b.minX) * (b.maxZ - b.minZ) >= 2) fallbackBld.push(b);
+      }
+      g.fillStyle = 'rgba(150, 170, 195, 0.22)';
+      for (const b of fallbackBld) {
+        const x0 = sx(b.minX), z0 = sz(b.minZ);
+        if (x0 > W || z0 > H || sx(b.maxX) < 0 || sz(b.maxZ) < 0) continue;
+        g.fillRect(x0, z0, Math.max(1, sx(b.maxX) - x0), Math.max(1, sz(b.maxZ) - z0));
+      }
+    }
+    // noms des quartiers (de loin seulement)
+    if (mpp > 0.9) for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view);
+    baseView = { cx: v.cx, cz: v.cz, mpp };
+    baseCost = performance.now() - t0;
+    ctx.mapCost = baseCost; // (bancs)
+    ctx.mapCostParts = T.map((t, i) => (i ? Math.round(t - T[i - 1]) : Math.round(t - t0)));
+  }
 
-    // Calques au-dessus des fleuves (noms des quartiers…)
-    for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view);
+  // NOMS le long des rues, ponts et montées ; arrêts de tram
+  function labels(g, G) {
+    const mpp = v.mpp;
+    if (mpp > 2.2) return;
+    const boxes = [];
+    const lastAt = new Map(); // nom → positions déjà écrites
+    const fs = mpp < 0.5 ? 12 : 11;
+    g.font = `600 ${fs}px system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    const tryLabel = (P, i, name, col, minClass) => {
+      if (!name || !inView(P, i)) return;
+      const tw = g.measureText(name).width + 12;
+      const spacing = Math.max(260, tw * 2.5);
+      for (let k = P.st[i]; k + 3 < P.st[i + 1]; k += 2) {
+        const ax = sx(P.xy[k]), ay = sz(P.xy[k + 1]), bx = sx(P.xy[k + 2]), by = sz(P.xy[k + 3]);
+        const L = Math.hypot(bx - ax, by - ay);
+        if (L < tw) continue;
+        const mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (mx < 20 || my < 20 || mx > W - 20 || my > H - 20) continue;
+        const prev = lastAt.get(name) ?? [];
+        if (prev.some(([x, y]) => Math.hypot(x - mx, y - my) < spacing)) continue;
+        let ang = Math.atan2(by - ay, bx - ax);
+        if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+        const c = Math.abs(Math.cos(ang)), s = Math.abs(Math.sin(ang));
+        const hw = (tw * c + fs * s) / 2, hh = (tw * s + fs * c) / 2;
+        const box = [mx - hw, my - hh, mx + hw, my + hh];
+        if (boxes.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        boxes.push(box);
+        prev.push([mx, my]); lastAt.set(name, prev);
+        g.save();
+        g.translate(mx, my); g.rotate(ang);
+        g.lineWidth = 3; g.strokeStyle = 'rgba(12, 17, 24, 0.9)';
+        g.strokeText(name, 0, 0);
+        g.fillStyle = col;
+        g.fillText(name, 0, 0);
+        g.restore();
+        if (boxes.length > 160) return;
+      }
+    };
+    // grandes rues d'abord
+    const order = [];
+    for (let i = 0; i < G.roads.n; i++) if (G.roads.names[i]) order.push(i);
+    order.sort((a, b) => G.roads.w[b] - G.roads.w[a]);
+    for (const i of order) {
+      if (G.roads.w[i] < 5.5 && mpp > 1.1) continue;
+      tryLabel(G.roads, i, G.roads.names[i], '#e4ecf5');
+    }
+    for (let i = 0; i < G.bridges.n; i++) tryLabel(G.bridges, i, G.bridges.names[i], '#9fd6ff');
+    if (mpp < 1.2) for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] === 3) tryLabel(G.lines, i, G.lines.names[i], '#e6d5a8');
+    if (mpp < 0.8) {
+      g.font = '600 10px system-ui, sans-serif';
+      for (const [x, z, nom] of G.tram) {
+        const px = sx(x), pz = sz(z);
+        if (px < 0 || pz < 0 || px > W || pz > H) continue;
+        g.fillStyle = '#c878ff';
+        g.beginPath(); g.arc(px, pz, 3.5, 0, Math.PI * 2); g.fill();
+        const tw = g.measureText(nom).width;
+        const box = [px + 5, pz - 6, px + 9 + tw, pz + 6];
+        if (boxes.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        boxes.push(box);
+        g.textAlign = 'left';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(12, 17, 24, 0.9)';
+        g.strokeText(nom, px + 7, pz);
+        g.fillStyle = '#e2c4ff';
+        g.fillText(nom, px + 7, pz);
+        g.textAlign = 'center';
+      }
+    }
+  }
 
-    // Rose des vents minimaliste
-    g.fillStyle = 'rgba(220, 235, 245, 0.75)';
-    g.font = '600 13px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.fillText('N', size - 24, 22);
-    g.beginPath();
-    g.moveTo(size - 24, 28); g.lineTo(size - 28, 38); g.lineTo(size - 20, 38);
-    g.closePath();
-    g.fill();
+  // --- Image : couche fixe + repères ------------------------------------------------
+  function draw() {
+    if (!open) return;
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#18202a';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    if (baseView) {
+      // couche fixe déplacée / agrandie en attendant d'être refaite
+      const s = baseView.mpp / v.mpp;
+      const ox = (W / 2 + (baseView.cx - v.cx) / v.mpp - (W / 2) * s) * dpr;
+      const oy = (H / 2 + (baseView.cz - v.cz) / v.mpp - (H / 2) * s) * dpr;
+      g.drawImage(base, ox, oy, base.width * s, base.height * s);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineCap = 'round'; g.lineJoin = 'round';
 
-    // POI découverts : pastille + emoji, puis les NOMS placés sans se
-    // chevaucher (11/12/2026 : à zoom 1 le centre-ville était illisible).
-    // Chaque nom essaie dessus, dessous, à droite, à gauche de sa pastille ;
-    // s'il ne tient nulle part il attend qu'on zoome (molette ou +/−).
+    // itinéraire du guidage
+    const route = ctx.guideRoute;
+    if (route?.length > 1) {
+      g.strokeStyle = 'rgba(255, 194, 61, 0.9)';
+      g.lineWidth = Math.max(3, 5 / v.mpp);
+      g.beginPath();
+      route.forEach(([x, z], i) => (i ? g.lineTo(sx(x), sz(z)) : g.moveTo(sx(x), sz(z))));
+      g.stroke();
+    }
+
+    // POI découverts : pastille + emoji, noms placés sans se chevaucher
     let n = 0;
-    const placed = []; // rectangles occupés [x0, y0, x1, y1]
-    const free = (r) => r[0] >= 2 && r[1] >= 2 && r[2] <= size - 2 && r[3] <= size - 2 &&
+    const placed = [];
+    const free = (r) => r[0] >= 2 && r[1] >= 2 && r[2] <= W - 2 && r[3] <= H - 2 &&
       !placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
     const shown = [];
-    g.textAlign = 'center';
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const poi of ctx.pois ?? []) {
       if (!found.has(poi.id)) continue;
       n++;
       const px = sx(poi.x), pz = sz(poi.z);
-      if (px < -12 || pz < -12 || px > size + 12 || pz > size + 12) continue;
-      g.fillStyle = 'rgba(10, 16, 22, 0.72)';
-      g.beginPath();
-      g.arc(px, pz, 11, 0, Math.PI * 2);
-      g.fill();
+      if (px < -12 || pz < -12 || px > W + 12 || pz > H + 12) continue;
+      g.fillStyle = 'rgba(10, 16, 22, 0.8)';
+      g.beginPath(); g.arc(px, pz, 11, 0, Math.PI * 2); g.fill();
       g.font = '13px system-ui, sans-serif';
       g.fillText(poi.emoji, px, pz + 4.5);
       placed.push([px - 10, pz - 10, px + 10, pz + 10]);
       shown.push([poi, px, pz]);
     }
-    g.font = '600 10px system-ui, sans-serif';
-    g.lineWidth = 3;
-    g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(10, 16, 22, 0.9)';
-    g.fillStyle = '#cfe3f2';
-    for (const [poi, px, pz] of shown) {
-      const name = tr(poi.nom);
-      const w = g.measureText(name).width;
-      const spots = [
-        ['center', px, pz - 15, [px - w / 2 - 2, pz - 25, px + w / 2 + 2, pz - 12]],
-        ['center', px, pz + 23, [px - w / 2 - 2, pz + 13, px + w / 2 + 2, pz + 26]],
-        ['left', px + 14, pz + 4, [px + 12, pz - 6, px + 16 + w, pz + 7]],
-        ['right', px - 14, pz + 4, [px - 16 - w, pz - 6, px - 12, pz + 7]],
-      ];
-      const spot = spots.find((sp) => free(sp[3]));
-      if (!spot) continue;
-      placed.push(spot[3]);
-      g.textAlign = spot[0];
-      g.strokeText(name, spot[1], spot[2]);
-      g.fillText(name, spot[1], spot[2]);
+    if (v.mpp < 3.5) {
+      g.font = '600 10px system-ui, sans-serif';
+      g.lineWidth = 3; g.strokeStyle = 'rgba(10, 16, 22, 0.9)'; g.fillStyle = '#ffe3a3';
+      for (const [poi, px, pz] of shown) {
+        const name = tr(poi.nom), w = g.measureText(name).width;
+        const spots = [
+          ['center', px, pz - 15, [px - w / 2 - 2, pz - 25, px + w / 2 + 2, pz - 12]],
+          ['center', px, pz + 23, [px - w / 2 - 2, pz + 13, px + w / 2 + 2, pz + 26]],
+          ['left', px + 14, pz + 4, [px + 12, pz - 6, px + 16 + w, pz + 7]],
+          ['right', px - 14, pz + 4, [px - 16 - w, pz - 6, px - 12, pz + 7]],
+        ];
+        const spot = spots.find((sp) => free(sp[3]));
+        if (!spot) continue;
+        placed.push(spot[3]);
+        g.textAlign = spot[0];
+        g.strokeText(name, spot[1], spot[2]);
+        g.fillText(name, spot[1], spot[2]);
+      }
+      g.textAlign = 'center';
     }
-    g.textAlign = 'center';
-    countEl.textContent = `· ${n} / ${(ctx.pois ?? []).length} lieux découverts`;
+    countEl.textContent = `${n} / ${(ctx.pois ?? []).length} lieux découverts`;
 
-    // Repères dynamiques (mission en cours, rendez-vous des joueurs…) :
-    // toujours affichés, même hors des lieux découverts
+    // repères (mission, rendez-vous, destination du guidage…)
     for (const m of ctx.mapMarks ?? []) {
-      if (m.hidden) continue;
+      if (m.hidden || m.x == null) continue;
       const px = sx(m.x), pz = sz(m.z);
       g.strokeStyle = m.color ?? '#ffd34d';
       g.lineWidth = 2.5;
       g.fillStyle = 'rgba(10, 16, 22, 0.85)';
-      g.beginPath();
-      g.arc(px, pz, 13, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
+      g.beginPath(); g.arc(px, pz, 13, 0, Math.PI * 2); g.fill(); g.stroke();
       g.font = '15px system-ui, sans-serif';
       g.fillText(m.emoji ?? '📍', px, pz + 5);
-      if (m.label) {
-        g.font = '700 11px system-ui, sans-serif';
-        g.fillStyle = m.color ?? '#ffd34d';
-        g.fillText(m.label, px, pz - 18);
-      }
+      if (m.label) { g.font = '700 11px system-ui, sans-serif'; g.fillStyle = m.color ?? '#ffd34d'; g.fillText(m.label, px, pz - 18); }
     }
-
-    // Les autres joueurs : pastille à leur couleur + pseudo
+    // sélection : épingle (+ cercle si « à peu près »)
+    if (sel) {
+      const px = sx(sel.x), pz = sz(sel.z);
+      if (sel.r) {
+        g.fillStyle = 'rgba(255, 194, 61, 0.12)'; g.strokeStyle = 'rgba(255, 194, 61, 0.8)';
+        g.setLineDash([6, 4]); g.lineWidth = 2;
+        g.beginPath(); g.arc(px, pz, sel.r / v.mpp, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.setLineDash([]);
+      }
+      g.fillStyle = '#ffc23d'; g.strokeStyle = '#0a1016'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(px, pz); g.arc(px, pz - 18, 8, Math.PI * 0.8, Math.PI * 2.2); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#0a1016'; g.beginPath(); g.arc(px, pz - 18, 3, 0, Math.PI * 2); g.fill();
+    }
+    // autres joueurs
     g.font = '600 10px system-ui, sans-serif';
     for (const o of getOthers?.() ?? []) {
       const px = sx(o.x), pz = sz(o.z);
-      if (px < -10 || pz < -10 || px > size + 10 || pz > size + 10) continue;
-      g.fillStyle = o.color;
-      g.strokeStyle = '#0a1016';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(px, pz, 5, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      g.fillStyle = '#ffffff';
-      g.fillText(o.name, px, pz - 9);
+      if (px < -10 || pz < -10 || px > W + 10 || pz > H + 10) continue;
+      g.fillStyle = o.color; g.strokeStyle = '#0a1016'; g.lineWidth = 2;
+      g.beginPath(); g.arc(px, pz, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#ffffff'; g.fillText(o.name, px, pz - 9);
     }
-
-    // Le joueur : flèche orientée selon le regard
+    // soi : flèche orientée selon le regard (yaw 0 = nord = haut)
     const p = getPlayer();
     if (p) {
       const px = sx(p.x), pz = sz(p.z);
       g.save();
       g.translate(px, pz);
-      g.rotate(-(p.yaw ?? 0)); // yaw 0 = nord (-z) = haut de la carte
-      g.fillStyle = '#ff3df0';
-      g.beginPath();
-      g.moveTo(0, -8); g.lineTo(-5.5, 6); g.lineTo(0, 2.5); g.lineTo(5.5, 6);
-      g.closePath();
-      g.fill();
+      g.fillStyle = 'rgba(255, 61, 240, 0.18)';
+      g.beginPath(); g.arc(0, 0, 16, 0, Math.PI * 2); g.fill();
+      g.rotate(-(p.yaw ?? 0));
+      g.fillStyle = '#ff3df0'; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(0, -10); g.lineTo(-7, 8); g.lineTo(0, 3.5); g.lineTo(7, 8); g.closePath(); g.fill(); g.stroke();
       g.restore();
     }
+    // échelle
+    const target = 100 * v.mpp, steps = [10, 20, 50, 100, 200, 500, 1000, 2000];
+    const m = steps.find((s) => s >= target) ?? 2000, px = m / v.mpp;
+    g.fillStyle = 'rgba(10,16,22,0.7)'; g.fillRect(10, H - 28, px + 16, 20);
+    g.strokeStyle = '#dfe9f3'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(18, H - 14); g.lineTo(18 + px, H - 14); g.stroke();
+    g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#dfe9f3'; g.textAlign = 'left';
+    g.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, 22, H - 18);
+    g.textAlign = 'center';
+  }
+  let rafOn = false, lastDraw = 0;
+  function loop() {
+    if (rafOn) return;
+    rafOn = true;
+    const step = (t) => {
+      if (!open) { rafOn = false; return; }
+      if (t - lastDraw > 60) { lastDraw = t; draw(); }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
-  // --- Découverte par proximité (tick léger : 1re frame puis 1 sur 10) ---
+  // --- Découverte par proximité (1 image sur 10) --------------------------------------
   let frame = 0;
   ctx.updatables.push(() => {
     if (frame++ % 10) return;
@@ -300,8 +749,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       audio.reward();
       onToast?.(`📍 ${poi.emoji} ${poi.nom} — ajouté à ta carte ! (M)`);
     }
-    if (open) draw();
   });
 
-  return { toggle };
+  return { toggle, centerOn, select };
 }

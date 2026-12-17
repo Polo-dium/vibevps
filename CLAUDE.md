@@ -3068,4 +3068,45 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   GOUTTES SUR L'OBJECTIF : près d'une sur deux glisse vite (accélère,
   s'étire, s'amincit), moins au centre de l'écran, réfraction 0,03, quantité
   0,7 dans l'arène (main.js `dropsAmt`).
+- CARTE « GOOGLE MAPS » (17/12/2026, Polo : « pas lisible, on ne peut pas
+  zoomer ailleurs, noms des rues au centre des rues, recherche, GPS ») :
+  `ui/map.js` refaite — plein écran, déplacement au doigt / à la souris
+  (Pointer Events), zoom molette centré sous le curseur, pincement, +/−,
+  ◎ recentrer ; vue = centre + mètres par pixel. Géométrie `ctx.mapGeo`
+  (`ui/mapGeo.js` `packMapGeo`, appelé dans main.js juste après
+  buildRealCity : Float32Array à plat — emprises, rues avec classe / voie
+  rapide / pont / nom, espaces verts, rails, tram, allées, escaliers, ponts
+  nommés, arrêts de tram, zones piétonnes + rectangle de Bellecour). Couche
+  fixe dans un canevas à part, refaite quand la vue change (déformée en
+  attendant si elle coûte plus de 14 ms) ; repères et joueurs par-dessus.
+  EAU = masque du jeu tracé en vecteur (carrés marchants, Path2D en
+  coordonnées monde) : la Saône ne s'arrête plus au milieu. Dézoomé (plus de
+  2,2 m/px) : image d'ensemble des immeubles (2 048 px) — eau et image sont
+  préparées en tâche de fond 30 s après l'arrivée (tranches de 6 ms), sinon
+  à la première ouverture. Mesuré (rendu logiciel) : ville entière 3,1 s →
+  60 ms ; de près ~10 à 100 ms. NOMS le long des rues (texte tourné, gardé à
+  l'endroit, sans chevauchement, 260 px au moins entre deux mêmes noms),
+  ponts, montées, arrêts de tram. Les rues OSM du jeu n'avaient PAS de nom :
+  fetch-osm exporte maintenant `n` sur les rues (champ facultatif) — en
+  attendant la prochaine exécution de l'action osm-data, repli sur les 12
+  grandes rues reconnues par streetsigns.js (`road.nomPlaque`). RECHERCHE
+  (lieux, quartiers, rues, ponts, montées, arrêts ; un lieu pas encore
+  découvert = cercle de 110 m « à peu près », décalé par hachage ; « sarra »,
+  « course », « départ » trouvent le VTT). Toucher la carte = sélection
+  (lieu découvert ou rue la plus proche) : 🧭 GUIDER (`world/guide.js` +
+  `world/guideGraph.js`, PUR : A* sur les tracés — rues hors voies rapides,
+  allées, escaliers ; les bouts de réseau isolés raccordés à 15 m ; départ
+  et arrivée sur le réseau principal ; colonne dorée sur la destination,
+  bandeau `#guide-hud` flèche vers le point 25 m plus loin + distance,
+  recalcul à plus de 35 m, arrivée à 18 m) ou 📍 RDV (crew seulement si on en
+  a un : `rdv { crew: 1 }` → ws.js ne relaie qu'au même crew, `crewOf`).
+  `ctx.myCrew()` (quartiersWar.js). Test : `node --test tools/test-guide.mjs`
+  (vraie carte : réseau principal ≥ 95 %, Fourvière → Bellecour par les rues).
+  ESCALIERS (pentes.js) : la main courante est coupée aux coudes (> 30°) —
+  un tube joignait des points à 3 marches d'écart et traversait la volée en
+  diagonale à chaque lacet ; une marche s'arrête aux coudes du tracé (> 25°)
+  au lieu de couper l'angle en dalle de biais. fetch-osm exporte aussi les
+  sentiers qui touchent un escalier (nœud commun), même hors des parcs : les
+  volées des pentes tombaient isolées dans l'herbe (effet après la prochaine
+  exécution de osm-data).
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.

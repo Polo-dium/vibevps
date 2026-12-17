@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { state } from '../state.js';
+import { buildGraph, astar } from './guideGraph.js';
+
+// GUIDAGE (« GPS » de la carte, 17/12/2026, demande de Polo) : on choisit un
+// lieu sur la carte (recherche ou toucher) → itinéraire À PIED le long des
+// rues, allées et escaliers (A* sur le graphe des tracés OSM empaquetés par
+// ui/mapGeo.js), colonne de lumière dorée sur la destination, flèche + distance
+// en haut de l'écran qui pointe vers le prochain virage de l'itinéraire.
+// Recalculé quand on s'en écarte de plus de 35 m. Local, rien sur le réseau.
+
+const ARRIVE = 18;
+
+export function createGuide(ctx, { getPlayer, notify }) {
+  let G = null, target = null, route = null, lastRoute = 0, idx = 0;
+  // colonne de lumière sur la destination
+  const tex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 64;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, 0, 64);
+    grd.addColorStop(0, 'rgba(255,255,255,0)');
+    grd.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = grd; g.fillRect(0, 0, 4, 64);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 90, 12, 1, true), new THREE.MeshBasicMaterial({
+    map: tex, color: 0xffc23d, transparent: true, opacity: 0.6, fog: false,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  beam.frustumCulled = false;
+  beam.visible = false;
+  beam.userData.noShadow = true;
+  beam.userData.repereJeu = true;
+  ctx.scene.add(beam);
+  const mark = { emoji: '🏁', color: '#ffc23d', hidden: true };
+  (ctx.mapMarks ??= []).push(mark);
+
+  // bandeau : flèche + nom + distance (toucher = arrêter)
+  const hud = document.createElement('div');
+  hud.id = 'guide-hud';
+  hud.className = 'hidden';
+  hud.innerHTML = '<i>➤</i><span></span><b></b><button aria-label="Arrêter le guidage">✕</button>';
+  document.body.appendChild(hud);
+  const arrow = hud.querySelector('i'), nameEl = hud.querySelector('span'), distEl = hud.querySelector('b');
+  hud.querySelector('button').addEventListener('click', () => stop());
+
+  function plan() {
+    const p = getPlayer();
+    if (!p || !target) return;
+    lastRoute = performance.now();
+    if (!G && ctx.mapGeo) G = buildGraph(ctx.mapGeo);
+    route = null;
+    if (G?.N) {
+      const s = G.nearest(p.x, p.z), t = G.nearest(target.x, target.z);
+      if (s >= 0 && t >= 0) {
+        const r = astar(G, s, t);
+        if (r) route = [[p.x, p.z], ...r, [target.x, target.z]];
+      }
+    }
+    route ??= [[p.x, p.z], [target.x, target.z]];
+    idx = 0;
+    ctx.guideRoute = route;
+  }
+  function go(t) {
+    target = { x: t.x, z: t.z, label: t.label ?? 'Destination' };
+    const y = Math.max(0, ctx.terrainHeight?.(t.x, t.z) ?? 0);
+    beam.position.set(t.x, y + 45, t.z);
+    beam.visible = true;
+    Object.assign(mark, { x: t.x, z: t.z, label: target.label, hidden: false });
+    nameEl.textContent = target.label;
+    hud.classList.remove('hidden');
+    plan();
+  }
+  function stop(msg) {
+    target = null; route = null; ctx.guideRoute = null;
+    beam.visible = false;
+    mark.hidden = true;
+    hud.classList.add('hidden');
+    if (msg) notify?.(msg);
+  }
+
+  let tk = 0, t = 0;
+  ctx.updatables.push((dt) => {
+    if (!target) return;
+    t += dt;
+    beam.material.opacity = 0.45 + Math.sin(t * 3) * 0.15;
+    beam.visible = !ctx.inHiFi && !state.tournage;
+    if ((tk += dt) < 0.2) return;
+    tk = 0;
+    const p = getPlayer();
+    if (!p || !route) return;
+    const dT = Math.hypot(target.x - p.x, target.z - p.z);
+    if (dT < ARRIVE) { stop(`🏁 Tu es arrivé : ${target.label}`); return; }
+    // point de l'itinéraire le plus proche (on n'avance que vers l'avant)
+    let best = idx, bd = Infinity;
+    for (let i = idx; i < Math.min(route.length, idx + 60); i++) {
+      const d = Math.hypot(route[i][0] - p.x, route[i][1] - p.z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    idx = best;
+    if (bd > 35 && performance.now() - lastRoute > 2500) { plan(); return; }
+    // reste à parcourir + point visé ~25 m plus loin
+    let rest = bd, aim = route[route.length - 1], acc = 0;
+    let found = false;
+    for (let i = idx; i + 1 < route.length; i++) {
+      const l = Math.hypot(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]);
+      rest += l;
+      acc += l;
+      if (!found && acc > 25) { aim = route[i + 1]; found = true; }
+    }
+    distEl.textContent = rest > 1000 ? `${(rest / 1000).toFixed(1)} km` : `${Math.round(rest / 5) * 5} m`;
+    // flèche : cap du point visé par rapport au regard (yaw 0 = −z)
+    const b = Math.atan2(-(aim[0] - p.x), -(aim[1] - p.z));
+    const rel = b - (p.yaw ?? 0);
+    arrow.style.transform = `rotate(${(-rel * 180) / Math.PI - 90}deg)`;
+  });
+
+  ctx.guide = { go, stop, get active() { return target; } };
+  return ctx.guide;
+}

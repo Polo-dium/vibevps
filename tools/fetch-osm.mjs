@@ -614,6 +614,9 @@ for (const el of data.elements) {
       // (tunnels de la Croix-Rousse, de Fourvière, trémies)
       if (isTunnel) r.t = 1;
       if (/^(motorway|trunk)/.test(el.tags.highway)) r.m = 1; // voie rapide
+      // Nom de la rue (champ facultatif n) : carte du jeu (noms le long des
+      // rues, recherche, guidage) et plaques de rue
+      if (el.tags.name) r.n = el.tags.name;
       roads.push(r);
     }
   }
@@ -729,6 +732,11 @@ const paths = [];
   });
   const inGreen = (x, z) => (grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) ?? [])
     .some((gi) => greens[gi].k !== 'p' && pointInPoly([x, z], greens[gi]._poly));
+  // nœuds des escaliers : un sentier qui mène à un escalier est exporté même
+  // hors d'un parc (17/12/2026, Polo : sur les pentes de Fourvière les volées
+  // tombaient isolées dans l'herbe, sans le chemin qui les relie)
+  const stepNodes = new Set();
+  for (const el of data.elements) if (el.type === 'way' && el.nodes && el.tags?.highway === 'steps') for (const nd of el.nodes) stepNodes.add(nd);
   for (const el of data.elements) {
     const t = el.tags;
     if (el.type !== 'way' || !el.nodes || !t || !/^(footway|path|cycleway)$/.test(t.highway ?? '')) continue;
@@ -737,7 +745,7 @@ const paths = [];
     if (pts.length < 2) continue;
     let n = 0;
     for (const q of pts) if (inGreen(q[0], q[1])) n++;
-    if (n * 2 < pts.length) continue;
+    if (n * 2 < pts.length && !el.nodes.some((nd) => stepNodes.has(nd))) continue;
     const w = t.highway === 'cycleway' ? 1.2 : t.highway === 'path' ? 0.8 : 1.1; // largeur : 2,4 / 1,6 / 2,2 m réels (échelle 0,5)
     paths.push({ w, p: simplifyPoly(pts, 0.8).flat() });
   }

@@ -15,6 +15,8 @@ import { buildWeaponQuest } from './world/weaponQuest.js';
 import { buildBannerPlane, buildAirport } from './world/aviation.js';
 import { createMusicSource, TRACKS, gainForDistance } from './music.js';
 import { createPoiMap } from './ui/map.js';
+import { packMapGeo } from './ui/mapGeo.js';
+import { createGuide } from './world/guide.js';
 import { createMissions, createTalkers } from './world/missions.js';
 import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
@@ -667,6 +669,8 @@ async function boot() {
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     await buildRealCity(ctx, osmData);
     if (new URLSearchParams(location.search).has('debug')) window.__osm = osmData; // bancs : drapeaux posés sur les données
+    // carte (touche M) : emprises, rues, parcs… rangés à plat une fois
+    try { ctx.mapGeo = packMapGeo(osmData, ctx); } catch (e) { console.warn('[carte]', e); }
     ctx.buildPause = null;
     // camera.far reste large : le dôme de ciel, les Alpes et les collines
     // sont des décors lointains qu'il ne faut jamais tronquer. Ce qui borne
@@ -1589,7 +1593,11 @@ async function boot() {
     getPlayer: () => ({ x: controls.position.x, z: controls.position.z, yaw: controls.yaw }),
     getOthers: () => remotes.list(),
     onToast: ui.toast,
-    onPing: (x, z) => rdv.mine(x, z),
+    onPing: (x, z, o) => rdv.mine(x, z, o),
+  });
+  createGuide(ctx, {
+    getPlayer: () => ({ x: controls.position.x, z: controls.position.z, yaw: controls.yaw }),
+    notify: ui.toast,
   });
 
   // La Quenelle dorée : chasse au trésor toutes les 5 min, calée sur

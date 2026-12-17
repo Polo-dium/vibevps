@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { q } from './db.js';
 import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
-import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf } from './territory.js';
+import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
@@ -560,7 +560,14 @@ export function setupWs(httpServer) {
         const x = Number(msg.x), z = Number(msg.z);
         if (![x, z].every((v) => Number.isFinite(v) && Math.abs(v) < 4000)) return;
         me.lastRdvAt = now;
-        broadcast({ t: 'rdv', id, name: me.name, x: Math.round(x), z: Math.round(z) }, id);
+        const out = { t: 'rdv', id, name: me.name, x: Math.round(x), z: Math.round(z) };
+        // `crew` : rendez-vous réservé aux joueurs de son crew (sans crew : à tous)
+        const crew = msg.crew ? crewOf(me.playerId) : null;
+        if (crew) {
+          out.crew = 1;
+          const txt = JSON.stringify(out);
+          for (const [pid, o] of players) if (pid !== id && crewOf(o.playerId) === crew && o.ws.readyState === o.ws.OPEN) o.ws.send(txt);
+        } else broadcast(out, id);
         return;
       }
 

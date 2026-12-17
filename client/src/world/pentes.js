@@ -86,16 +86,26 @@ function slab(len, w, y0, y1, cx, cz, ax, az) {
 function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = true } = {}) {
   // ré-échantillonnage tous les 0,45 m le long du tracé
   const S = [];
+  const corner = []; // échantillons posés sur un COUDE du tracé (> 25°)
   for (let i = 0; i + 1 < pts.length; i++) {
     const [x1, z1] = pts[i], [x2, z2] = pts[i + 1];
     const l = Math.hypot(x2 - x1, z2 - z1);
     const n = Math.max(1, Math.ceil(l / 0.45));
-    for (let k = i ? 1 : 0; k <= n; k++) S.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
+    for (let k = i ? 1 : 0; k <= n; k++) {
+      S.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
+      let c = false;
+      if (k === n && i + 2 < pts.length) {
+        const [x3, z3] = pts[i + 2];
+        const l2 = Math.hypot(x3 - x2, z3 - z2);
+        c = l > 0.01 && l2 > 0.01 && ((x2 - x1) * (x3 - x2) + (z2 - z1) * (z3 - z2)) / (l * l2) < Math.cos(0.44);
+      }
+      corner.push(c);
+    }
   }
   if (S.length < 3) return null;
   let y = S.map(([x, z]) => ground(x, z));
   // on monte toujours : le bas de l'escalier en premier
-  if (y[0] > y[y.length - 1]) { S.reverse(); y.reverse(); }
+  if (y[0] > y[y.length - 1]) { S.reverse(); y.reverse(); corner.reverse(); }
   const climb = y[y.length - 1] - y[0];
   if (climb < minClimb) return null;
   // profil lissé et monotone, jamais SOUS le sol (le lissage creusait les
@@ -114,6 +124,13 @@ function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = tru
   const treads = [];
   for (let i = 1; i < S.length; i++) {
     const last = i === S.length - 1;
+    // coude du tracé : la marche s'arrête là (palier), sinon elle coupait
+    // l'angle en dalle de biais (17/12/2026, capture de Polo)
+    if (corner[i] && !last && y[i] - level < RISE && i > start) {
+      treads.push([start, i, level]);
+      start = i;
+      continue;
+    }
     if (y[i] - level >= RISE || last) {
       treads.push([start, i, level]);
       const n = Math.max(1, Math.floor((y[i] - level) / RISE));
@@ -159,31 +176,47 @@ function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = tru
       }
     }
   }
-  // main courante continue (tube) sur un côté
+  // main courante sur un côté : points au départ de chaque marche, décalés
+  // côté gauche de la marche ; on la COUPE aux coudes (au-delà de 30°) — avant,
+  // un tube joignait des points à 3 marches d'écart et traversait l'escalier
+  // en diagonale à chaque lacet (17/12/2026, capture de Polo). Les tronçons
+  // alignés sont fusionnés (peu de tubes).
   const rail = [];
-  for (const [a, , lv] of treads) {
-    const [x, z] = S[a];
-    rail.push([x, lv + 1.0, z]);
+  for (const [a, b, lv] of treads) {
+    const [xa, za] = S[a], [xb, zb] = S[b];
+    const l = Math.hypot(xb - xa, zb - za) || 1;
+    const dx = (xb - xa) / l, dz = (zb - za) / l;
+    rail.push({ x: xa - dz * (half - 0.1), y: lv + 1.0, z: za + dx * (half - 0.1), dx, dz });
   }
-  const [xe, ze] = S[S.length - 1];
-  rail.push([xe, level + 1.0, ze]);
-  for (let i = 0; i + 1 < rail.length; i += 3) {
-    const a = rail[i], b = rail[Math.min(rail.length - 1, i + 3)];
-    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const tube = (a, b) => {
+    const d = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
     const l = d.length();
-    if (l < 0.1) continue;
-    const ax = (b[0] - a[0]), az = (b[2] - a[2]), lh = Math.hypot(ax, az) || 1;
-    const off = [-az / lh * (half - 0.1), ax / lh * (half - 0.1)];
+    if (l < 0.1) return;
     const g = new THREE.CylinderGeometry(0.035, 0.035, l, 4, 1, true);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-    g.translate((a[0] + b[0]) / 2 + off[0], (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 + off[1]);
+    g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
     parts.iron.push(g);
-    if (i % 6 === 0) {
-      const post = new THREE.CylinderGeometry(0.03, 0.03, 1.0, 4, 1, true);
-      post.translate(a[0] + off[0], a[1] - 0.5, a[2] + off[1]);
-      parts.iron.push(post);
+  };
+  const post = (a) => {
+    const g = new THREE.CylinderGeometry(0.03, 0.03, 1.0, 4, 1, true);
+    g.translate(a.x, a.y - 0.5, a.z);
+    parts.iron.push(g);
+  };
+  let run = 0, lastPost = -9;
+  for (let i = 1; i <= rail.length; i++) {
+    const turn = i < rail.length && rail[i].dx * rail[i - 1].dx + rail[i].dz * rail[i - 1].dz < Math.cos(0.52);
+    const far = i < rail.length && Math.hypot(rail[i].x - rail[i - 1].x, rail[i].z - rail[i - 1].z) > 3.5;
+    // fin d'une volée droite : un tube de run à i − 1, poteaux aux bouts
+    if (i === rail.length || turn || far || i - run >= 8) {
+      if (i - 1 > run) {
+        tube(rail[run], rail[i - 1]);
+        if (run - lastPost >= 4) { post(rail[run]); lastPost = run; }
+        post(rail[i - 1]); lastPost = i - 1;
+      }
+      run = turn || far ? i : i - 1;
     }
   }
+  const [xe, ze] = S[S.length - 1];
   return { climb, len, top: [xe, ze], bottom: S[0] };
 }
 
