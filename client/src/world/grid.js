@@ -13,6 +13,10 @@ export class ColliderGrid {
   }
 
   push(box) {
+    // (rang dans la liste : retrait en temps constant — la ville en compte
+    // des centaines de milliers et la démolition de l'arène en retire par
+    // dizaines à chaque explosion)
+    box.__gi = this.boxes.length;
     this.boxes.push(box);
     const x0 = Math.floor(box.minX / CELL), x1 = Math.floor(box.maxX / CELL);
     const z0 = Math.floor(box.minZ / CELL), z1 = Math.floor(box.maxZ / CELL);
@@ -49,8 +53,10 @@ export class ColliderGrid {
 
   // Retire une boîte (ex. voiture garée convertie en voiture pilotable)
   remove(box) {
-    const i = this.boxes.indexOf(box);
-    if (i >= 0) this.boxes.splice(i, 1);
+    const i = this.boxes[box.__gi] === box ? box.__gi : this.boxes.indexOf(box);
+    if (i < 0) return;
+    const last = this.boxes.pop();
+    if (last !== box) { this.boxes[i] = last; last.__gi = i; }
     const x0 = Math.floor(box.minX / CELL), x1 = Math.floor(box.maxX / CELL);
     const z0 = Math.floor(box.minZ / CELL), z1 = Math.floor(box.maxZ / CELL);
     for (let cx = x0; cx <= x1; cx++) {

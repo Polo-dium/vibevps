@@ -28,12 +28,14 @@ export const MODE_LABELS = {
   domination: 'Domination',
   gunfight: 'Gunfight 2c2',
   zombie: '🧟 Zombies (coop)',
+  demolition: '💥 Démolition',
 };
 const MODE_GOALS = {
   ffa: 'Chacun pour soi', tdm: 'Rouges contre Bleus', ctf: 'Ramène leur drapeau à ta base', zone: 'Reste dans le cercle',
   sniper: 'Une balle, un gone', couteau: 'Au corps à corps', course: 'Une élimination = l’arme suivante',
   confirme: 'Ramasse les quenelles des vaincus', domination: 'Prends et tiens A, B et C', gunfight: 'Sans réapparition · arme tirée au sort',
   zombie: 'Tenez la place, reclouez les barricades',
+  demolition: 'Éventre leur QG au bazooka, ramène leur drapeau',
 };
 // ATOUTS, ÉQUIPEMENT, SÉRIES (menu de classe) — voir server/src/arena.js
 const PERKS = {
@@ -56,7 +58,7 @@ const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
 // mêlée générale, tout le monde est rouge.
 const FOE_CSS = '#ff5a4d', ALLY_CSS = '#5b9bff';
-const WPN_ICON = { 110: '🧪', 111: '👑', 112: '🛢️', 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️' };
+const WPN_ICON = { 110: '🧪', 111: '👑', 112: '🛢️', 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️', 113: '🚀' };
 // CLASSES : les armes proposées dans l'arène (2 par classe, voir `classPick`)
 const CLASS_WEAPONS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo', 'epee', 'dagues', 'lance', 'marteau'];
 
@@ -435,7 +437,12 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
     } else if (mode === 'gunfight') weapon.setLoadout([gfw]);
     else if (mode === 'sniper') weapon.setLoadout(['sniper']);
     else if (mode === 'couteau') weapon.setLoadout(['couteau']);
-    else weapon.setLoadout(special ? [specialWeapon(), ...classActive.filter((id) => id !== specialWeapon())] : classActive);
+    else {
+      let l = special ? [specialWeapon(), ...classActive.filter((id) => id !== specialWeapon())] : classActive;
+      // démolition : le bazooka en plus de sa classe (world/demolition.js)
+      if (mode === 'demolition' && !l.includes('bazooka')) l = [...l, 'bazooka'];
+      weapon.setLoadout(l);
+    }
     weapon.toggle?.(true);
   }
   net.on('death', (msg) => {

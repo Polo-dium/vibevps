@@ -463,11 +463,22 @@ export const audio = {
     tone(950, 0.04, { type: 'square', gain: 0.1, at: 0.55 });
   },
 
-  // Départ de roquette : whoosh soufflé
-  rocket() {
+  // Départ de roquette : whoosh soufflé (vol : roquette d'un autre, au loin)
+  rocket(vol = 1) {
     ensure();
-    noise(0.5, { type: 'bandpass', freq: 900, q: 0.7, gain: 0.35 });
-    tone(220, 0.4, { type: 'sawtooth', gain: 0.12, slideTo: 60 });
+    noise(0.5, { type: 'bandpass', freq: 900, q: 0.7, gain: 0.35 * vol });
+    tone(220, 0.4, { type: 'sawtooth', gain: 0.12 * vol, slideTo: 60 });
+  },
+  // BÉTON QUI S'EFFONDRE (démolition) : grondement, craquements, gravats
+  // qui pleuvent (n : 0..1 selon la quantité, d : distance en m)
+  rubble(n = 0.5, d = 0) {
+    ensure();
+    const v = Math.max(0.12, 1 - d / 70);
+    noise(0.9 + n * 0.8, { type: 'lowpass', freq: 220, gain: 0.45 * v * (0.5 + n * 0.5), at: 0.05 });
+    noise(0.12, { type: 'bandpass', freq: 1800, q: 1.2, gain: 0.25 * v, at: 0.02 });
+    for (let k = 0; k < 3 + Math.round(n * 7); k++) {
+      noise(0.05 + Math.random() * 0.06, { type: 'bandpass', freq: 600 + Math.random() * 2200, q: 2, gain: (0.12 + Math.random() * 0.12) * v, at: 0.15 + Math.random() * (0.6 + n) });
+    }
   },
 
   // Spray de peinture : chuintement en boucle

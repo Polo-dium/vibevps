@@ -278,7 +278,7 @@ function goldSheen(mat, orig) {
 }
 
 export function createWeapon(camera, scene, shootables, {
-  onAmmoChange, onShot, onRocketExplosion, getGroundY, onWeaponChange, worldHit,
+  onAmmoChange, onShot, onRocketExplosion, onRocketFired, getGroundY, onWeaponChange, worldHit,
   onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom, interludeJam,
 }) {
   const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom, interludeJam, () => bangInFace());
@@ -1088,7 +1088,7 @@ export function createWeapon(camera, scene, shootables, {
       // (arène : la balle croise-t-elle un fût explosif avant de s'arrêter ?)
       onBullet?.(raycaster.ray.origin, raycaster.ray.direction, raycaster.ray.origin.distanceTo(end));
       if (k === 0) mainEnd = end;
-      if (spec.rocket) fireRocket(muzzle, end, rocketImpact);
+      if (spec.rocket) { fireRocket(muzzle, end, rocketImpact); onRocketFired?.(muzzle.toArray(), end.toArray()); }
       else spawnTracer(muzzle.toArray(), end.toArray());
     }
     onShot?.(muzzle.toArray(), mainEnd.toArray(), sil());

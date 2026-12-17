@@ -214,6 +214,17 @@ export function creerStructure(monde, scene, panneaux, materiau, opts = {}) {
       bi.SetAngularVelocity(id, monde.v3);
     }
   }
+  const caches = new Set(); // retirés sans gravats (rattrapage)
+  // reconstruction en cours terminée d'un coup (une explosion arrive)
+  function finirRembob() {
+    if (!rembob) return;
+    for (const it of rembob.items) {
+      const c = cells[it.i];
+      enPlace[it.i] = 1;
+      mesh.setMatrixAt(c.id, _m.compose(c.pos0, c.quat0, _s.set(1, 1, 1)));
+    }
+    rembob = null;
+  }
   function ecrouler() {
     const chute = sansAppuiPortee(cellsAppui, liens, enPlace);
     for (const i of chute) liberer(i, 0, -0.5, 0, 1.2);
@@ -266,6 +277,56 @@ export function creerStructure(monde, scene, panneaux, materiau, opts = {}) {
       liberer(best, d.x * 3.5, d.y * 3.5 + 0.5, d.z * 3.5, 4);
       return 1 + ecrouler();
     },
+    // ARÈNE (mode Démolition) : le SERVEUR décide des morceaux qui tombent
+    // (shared/arena-demo.js, même numérotation) — f : arrachés par le
+    // souffle en p (rayon R), c : effondrés faute d'appui
+    tomber(f, c, p, R = 2) {
+      finirRembob();
+      for (const i of f) {
+        const P = cells[i].pos0;
+        const dx = P.x - p.x, dy = P.y - p.y, dz = P.z - p.z, d = Math.hypot(dx, dy, dz);
+        const portee = R + cells[i].rayon * 0.4 + 0.5;
+        const k = 12 * Math.max(0.25, 1 - d / portee) / Math.max(d, 0.25);
+        liberer(i, dx * k, dy * k + 3, dz * k, 6);
+      }
+      for (const i of c) liberer(i, 0, -0.5, 0, 1.2);
+      // les gravats déjà au sol tout près sont bousculés
+      for (const i of libres) {
+        if (f.includes(i) || c.includes(i)) continue;
+        const P = cells[i].body.GetPosition();
+        const dx = P.GetX() - p.x, dy = P.GetY() - p.y, dz = P.GetZ() - p.z, d = Math.hypot(dx, dy, dz);
+        if (d > R + 1) continue;
+        const k = 7 * (1 - d / (R + 1)) / Math.max(d, 0.3) * cells[i].masse * 0.6;
+        monde.v3.Set(dx * k, (dy + 1) * k, dz * k);
+        bi.AddImpulse(cells[i].body.GetID(), monde.v3);
+      }
+    },
+    // rattrapage (joueur qui arrive en cours de manche) : retirés d'un coup,
+    // sans gravats
+    cacher(list) {
+      finirRembob();
+      for (const i of list) {
+        if (!enPlace[i]) continue;
+        enPlace[i] = 0;
+        caches.add(i);
+        mesh.setVisibleAt(cells[i].id, false);
+        monde.r3.Set(cells[i].pos0.x, -80 - i * 0.01, cells[i].pos0.z);
+        bi.SetPosition(cells[i].body.GetID(), monde.r3, Jolt.EActivation_DontActivate);
+      }
+    },
+    // nouvelle manche : les morceaux cachés reviennent d'un coup, les
+    // gravats se rembobinent
+    toutRemettre() {
+      for (const i of caches) {
+        enPlace[i] = 1;
+        mesh.setVisibleAt(cells[i].id, true);
+        monde.r3.Set(cells[i].pos0.x, cells[i].pos0.y, cells[i].pos0.z);
+        bi.SetPosition(cells[i].body.GetID(), monde.r3, Jolt.EActivation_DontActivate);
+      }
+      caches.clear();
+      this.reconstruire();
+    },
+    enPlace: (i) => enPlace[i] === 1,
     // RECONSTRUIRE : chaque morceau revient à sa place en 1,6 s, du pied
     // vers le haut (« rembobinage »), puis redevient statique
     reconstruire() {

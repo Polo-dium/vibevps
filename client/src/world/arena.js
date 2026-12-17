@@ -411,6 +411,28 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   canMesh.userData.taggable = true;
   ctx.taggables?.push(canMesh);
   group.add(canMesh);
+  // MODE DÉMOLITION (world/demolition.js) : un conteneur cabossé est
+  // remplacé par sa version en tôle déformable — l'instance est rangée
+  // sous le sol le temps de la manche, puis remise
+  ctx.arenaGroup = group;
+  {
+    const orig = new Map(), _m = new THREE.Matrix4(), _c = new THREE.Color();
+    ctx.arenaCans = {
+      teinte: (i) => { canMesh.getColorAt(i, _c); return _c.clone().multiplyScalar(1 / 1.4); },
+      cacher(i) {
+        if (orig.has(i)) return;
+        canMesh.getMatrixAt(i, _m);
+        orig.set(i, _m.clone());
+        canMesh.setMatrixAt(i, _m.clone().setPosition(CANS[i][0], -60, CANS[i][1]));
+        canMesh.instanceMatrix.needsUpdate = true;
+      },
+      remettre() {
+        for (const [i, m] of orig) canMesh.setMatrixAt(i, m);
+        orig.clear();
+        canMesh.instanceMatrix.needsUpdate = true;
+      },
+    };
+  }
 
   // Ombres de contact : une tache sombre aux bords fondus sous chaque
   // conteneur posé au sol (1 draw call, tous paliers) — ils ne flottent plus

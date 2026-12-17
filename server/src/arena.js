@@ -1,5 +1,6 @@
 import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf, ZEGG } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
+import { DEMO, demoDrapeau, construireDemo, nouvelEtat, exploserDemo, rayonDemo, boitesDemo, tombes } from '../../shared/arena-demo.js';
 import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBuild } from '../../shared/arena-build.js';
 
 // ARÈNE DE BELLECOUR — MATCHS ET BOTS (autoritatif, côté serveur)
@@ -17,7 +18,7 @@ import { BUILDS, MONKEY, SCAF, TRAP, CLAY, scafTop, scafLadder, canPlace, snapBu
 // précision qui dépendent de la difficulté.
 
 const OX = ARENA.OFFSET;
-export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gunfight', 'course', 'sniper', 'couteau', 'zombie'];
+export const MODES = ['ffa', 'tdm', 'ctf', 'zone', 'confirme', 'domination', 'gunfight', 'course', 'sniper', 'couteau', 'zombie', 'demolition'];
 // (le mode zombies, coopératif, n'entre pas dans l'enchaînement automatique)
 const ROTATION = MODES.filter((m) => m !== 'zombie');
 // Zombies vivants en même temps au plus (corps recyclés) : 12 seul, +3 par
@@ -49,9 +50,13 @@ const MODE_INFO = {
   // zombies (équipe 1) qui n'ont que leurs griffes. Pas de chrono : la
   // partie s'arrête quand tous les joueurs sont tombés (sc[0] = vague atteinte)
   zombie: { teams: true, dur: 3 * 3600, lim: 1e9 },
+  // DÉMOLITION : capture du drapeau, mais chaque drapeau est enfermé dans
+  // le QG de béton de son camp (shared/arena-demo.js) — bazooka pour tous,
+  // mur central à faire sauter, tout se reconstruit à la manche suivante
+  demolition: { teams: true, dur: 420, lim: 3 },
 };
 // Modes où l'élimination seule ne marque pas pour l'équipe
-const OBJECTIVE = new Set(['ctf', 'zone', 'confirme', 'domination', 'gunfight', 'zombie']);
+const OBJECTIVE = new Set(['ctf', 'zone', 'confirme', 'domination', 'gunfight', 'zombie', 'demolition']);
 // SÉRIES AU CHOIX (classe du joueur) : une par palier de 3, 5 et 7
 const STREAKS = [['drone', 'rosette'], ['frappe', 'drone2'], ['armure', 'minigun']];
 const GF_SUB_MS = 75000, GF_PAUSE_MS = 3500;
@@ -59,12 +64,12 @@ const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
 // (10 à 17 = armes de la 2e fournée ; grenade et quenelle hors de la plage des armes tenues)
-const WPN = { ak: 1, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109, acide: 110, gnafron: 111, kamikaze: 112 };
+const WPN = { ak: 1, bazooka: 5, roquette: 113, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109, acide: 110, gnafron: 111, kamikaze: 112 };
 const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
 // Modes à arme imposée : ni grenades ni caisse du Gros Caillou
 const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
 // Pas de caisse du Gros Caillou non plus en gunfight (arme imposée, grenades permises)
-const noCrate = (mode) => imposed(mode) || mode === 'gunfight' || mode === 'zombie';
+const noCrate = (mode) => imposed(mode) || mode === 'gunfight' || mode === 'zombie' || mode === 'demolition'; // (démolition : la caisse serait dans le mur central)
 // Mortier du poste avancé : pas en modes à arme imposée ni en gunfight
 const noMortar = (mode) => imposed(mode) || mode === 'gunfight';
 
@@ -105,6 +110,61 @@ const toJ = (z) => Math.max(0, Math.min(GZ - 1, Math.floor(z + GZ / 2)));
   }
 }
 const isBlocked = (x, z) => blocked[toJ(z) * GX + toI(x)] === 1;
+
+// MODE DÉMOLITION : les morceaux de béton EN PLACE bloquent aussi la grille
+// (compteur de morceaux par case, `blocked` = décor fixe | ouvrages) et la
+// ligne de tir (clearShot). Le toit (au-dessus de 1,4 m) ne bloque pas.
+const blocked0 = blocked.slice();
+const DM = construireDemo();
+const dcnt = new Uint16Array(GX * GZ);
+const pieceCells = DM.pieces.map(({ b }) => {
+  const out = [], R = 0.55;
+  if (b[1] >= 1.4 || b[4] <= 0.3) return out;
+  for (let j = toJ(b[2] - R); j <= toJ(b[5] + R); j++) {
+    for (let i = toI(b[0] - R); i <= toI(b[3] + R); i++) {
+      const x = cellX(i), z = cellZ(j);
+      if (x > b[0] - R && x < b[3] + R && z > b[2] - R && z < b[5] + R) out.push(j * GX + i);
+    }
+  }
+  return out;
+});
+let demoEtat = null; // morceaux en place de la manche (null hors démolition)
+let nadeBoxes = BOXES; // (grenades : décor + béton en place)
+function demoGrille(etat) {
+  demoEtat = etat;
+  dcnt.fill(0);
+  if (etat) for (let i = 0; i < DM.n; i++) if (etat[i]) for (const c of pieceCells[i]) dcnt[c]++;
+  for (let n = 0; n < blocked.length; n++) blocked[n] = blocked0[n] | (dcnt[n] > 0 ? 1 : 0);
+}
+function demoRetirer(list) {
+  for (const i of list) for (const c of pieceCells[i]) if (--dcnt[c] === 0) blocked[c] = blocked0[c];
+}
+// Le drapeau de ce camp est-il atteignable à pied ? (parcours depuis sa
+// case : on doit sortir de l'emprise du QG)
+const bfsSeen = new Uint32Array(GX * GZ);
+let bfsStamp = 0;
+function drapeauAccessible(t) {
+  const [fx, fz] = demoDrapeau(t);
+  const s = toJ(fz) * GX + toI(fx);
+  const file = [s];
+  bfsStamp++;
+  bfsSeen[s] = bfsStamp;
+  const Q = DEMO.qg, out = (n) => {
+    const x = Math.abs(cellX(n % GX)), z = Math.abs(cellZ((n / GX) | 0));
+    return x > -Q.x0 + 1.5 || x < -Q.x1 - 1.5 || z > Q.z1 + 1.5;
+  };
+  for (let k = 0; k < file.length && k < 4000; k++) {
+    const n = file[k];
+    if (out(n)) return true;
+    const i = n % GX;
+    for (const m of [n - 1, n + 1, n - GX, n + GX]) {
+      if (m < 0 || m >= blocked.length || Math.abs((m % GX) - i) > 1 || blocked[m] || bfsSeen[m] === bfsStamp) continue;
+      bfsSeen[m] = bfsStamp;
+      file.push(m);
+    }
+  }
+  return false;
+}
 
 // Case libre la plus proche (spirale)
 function freeNear(x, z) {
@@ -179,7 +239,7 @@ function findPath(x0, z0, x1, z1) {
   gScore[start] = 0; stamp[start] = stampId; came[start] = -1;
   push(start, h(start));
   let found = false, guard = 0;
-  while (heap.length && guard++ < 9000) {
+  while (heap.length && guard++ < 14000) {
     const cur = pop();
     if (cur === goal) { found = true; break; }
     if (closed[cur] === stampId) continue;
@@ -245,6 +305,8 @@ function clearShot(ax, ay, az, bx, by, bz) {
     }
     return false;
   }
+  // (démolition : le béton encore debout arrête aussi les balles)
+  if (demoEtat && rayonDemo(DM, demoEtat, [ax, ay, az], [bx, by, bz]).i >= 0) return false;
   return true;
 }
 
@@ -270,6 +332,14 @@ export function createArena({ players, broadcast, q }) {
   const sendTo = (id, obj) => {
     const e = players.get(id);
     if (e?.ws.readyState === e.ws.OPEN) e.ws.send(JSON.stringify(obj));
+  };
+  const sendArenaBut = (but, obj) => {
+    const data = JSON.stringify(obj);
+    for (const p of parts.values()) {
+      if (p.bot || p.id === but) continue;
+      const e = players.get(p.id);
+      if (e?.ws.readyState === e.ws.OPEN) e.ws.send(data);
+    }
   };
   const sendArena = (obj) => {
     const data = JSON.stringify(obj);
@@ -411,7 +481,9 @@ export function createArena({ players, broadcast, q }) {
     futQueue.length = 0;
     round = {
       mode: m, st: 'play', startAt: now, endAt: now + MODE_INFO[m].dur * 1000, sc: [0, 0], win: null,
-      flags: m === 'ctf' ? BASES.map((b) => ({ st: 0, x: b.x, z: b.z, by: null, dropAt: 0 })) : null,
+      flags: m === 'ctf' || m === 'demolition' ? [0, 1].map((t) => { const [x, z] = homeOf(t, m); return { st: 0, x, z, by: null, dropAt: 0 }; }) : null,
+      // démolition : morceaux de béton en place (v = nombre d'explosions qui ont porté)
+      demo: m === 'demolition' ? { e: nouvelEtat(DM), v: 0, acc: [false, false] } : null,
       zone: m === 'zone' ? { i: -1, x: 0, z: 0, owner: -1, moveAt: 0, acc: 0 } : null,
       tags: m === 'confirme' ? [] : null,
       dom: m === 'domination' ? DOM_POINTS.map(([x, z]) => { const [fx, fz] = freeNear(x, z); return { x: fx, z: fz, owner: -1, prog: 0 }; }) : null,
@@ -432,6 +504,12 @@ export function createArena({ players, broadcast, q }) {
     };
     mortarAt[0] = mortarAt[1] = 0;
     if (round.zone) moveZone(now);
+    // démolition : tout est reconstruit (les clients rembobinent leurs morceaux)
+    if (round.demo || demoEtat) {
+      demoGrille(round.demo?.e ?? null);
+      nadeBoxes = round.demo ? BOXES.concat(boitesDemo(DM, round.demo.e)) : BOXES;
+      if (round.demo) sendArena({ t: 'dmoAll', e: [] });
+    }
     for (const p of parts.values()) {
       p.lastK = p.k; p.k = 0; p.d = 0; p.caps = 0; p.streak = 0; p.armor = 0; p.out = false;
       p.pts = m === 'zombie' ? Number(process.env.ZOMBIE_PTS) || 0 : 0; // (ZOMBIE_PTS : banc d'essai)
@@ -1332,6 +1410,11 @@ export function createArena({ players, broadcast, q }) {
   }
 
   // --- Drapeaux ----------------------------------------------------------------
+  // place du drapeau au repos : la base (capture du drapeau), ou le milieu du
+  // QG de béton (démolition) — on le RAMÈNE toujours à la base
+  function homeOf(t, mode = round?.mode) {
+    return mode === 'demolition' ? demoDrapeau(t) : [BASES[t].x, BASES[t].z];
+  }
   const TEAM_NAMES = ['ROUGE', 'BLEUE'];
   function dropFlagOf(id, now) {
     if (!round?.flags) return;
@@ -1354,7 +1437,7 @@ export function createArena({ players, broadcast, q }) {
         if (!cp || (c.bot && !c.alive)) { dropFlagOf(f.by, now); continue; }
         f.x = cp.x; f.z = cp.z;
       } else if (f.st === 2 && now - f.dropAt > 15000) {
-        f.st = 0; f.x = BASES[t].x; f.z = BASES[t].z;
+        f.st = 0; [f.x, f.z] = homeOf(t);
         sendArena({ t: 'aevt', k: 'back', team: t });
       }
     }
@@ -1369,14 +1452,14 @@ export function createArena({ players, broadcast, q }) {
         sendArena({ t: 'aevt', k: 'take', team: 1 - c.team, name: c.name });
       }
       if (own.st === 2 && Math.hypot(cp.x - own.x, cp.z - own.z) < 1.9) {
-        own.st = 0; own.x = BASES[c.team].x; own.z = BASES[c.team].z;
+        own.st = 0; [own.x, own.z] = homeOf(c.team);
         sendArena({ t: 'aevt', k: 'back', team: c.team, name: c.name });
       }
       // (capture validée même si son propre drapeau est en vadrouille :
       // pas de face-à-face bloqué entre deux porteurs)
       if (foe.by === c.id &&
           Math.hypot(cp.x - BASES[c.team].x, cp.z - BASES[c.team].z) < 2.6) {
-        foe.st = 0; foe.by = null; foe.x = BASES[1 - c.team].x; foe.z = BASES[1 - c.team].z;
+        foe.st = 0; foe.by = null; [foe.x, foe.z] = homeOf(1 - c.team);
         round.sc[c.team]++;
         c.caps++;
         sendArena({ t: 'aevt', k: 'cap', team: c.team, name: c.name });
@@ -1472,6 +1555,20 @@ export function createArena({ players, broadcast, q }) {
       if (t.bot) damageBot(thrower, t, dmg, now, weapon);
       else damageHumanBy(thrower, t, dmg, now, weapon);
     }
+    // (après les dégâts : le mur protège encore ceux qui sont derrière lui)
+    if (round?.demo && round.st === 'play') demoBlast(x, y, z, DEMO.rayon[weapon] ?? DEMO.rayonDefaut, weapon, byId);
+  }
+  // DÉMOLITION : morceaux arrachés (f) et effondrés (c), envoyés à tous
+  function demoBlast(x, y, z, R, w, byId) {
+    const d = round.demo;
+    const r = exploserDemo(DM, d.e, [x, y, z], R);
+    if (!r.f.length) return;
+    d.v++;
+    demoRetirer(r.f);
+    demoRetirer(r.c);
+    nadeBoxes = BOXES.concat(boitesDemo(DM, d.e));
+    d.acc = [drapeauAccessible(0), drapeauAccessible(1)];
+    sendArena({ t: 'dmo', p: [Math.round((x + OX) * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100], f: r.f, c: r.c, w, by: byId ?? null });
   }
   // ÉTOURDISSANTE : éblouit tous ceux qui la VOIENT (ligne de vue, portée
   // `flashR`), plus fort de près. Joueurs : message `flash` (écran blanc côté
@@ -1525,7 +1622,7 @@ export function createArena({ players, broadcast, q }) {
   function tickNades(now) {
     for (let i = nades.length - 1; i >= 0; i--) {
       const n = nades[i];
-      stepNade(n, 0.066, BOXES);
+      stepNade(n, 0.066, nadeBoxes);
       // le singe à cymbales attire tous les zombies tant qu'il joue
       if (n.k === 'k' && round?.zw) round.lure = { id: n.id, x: n.x, z: n.z, until: n.at };
       if (now < n.at) continue;
@@ -1546,6 +1643,8 @@ export function createArena({ players, broadcast, q }) {
     for (let i = pending.length - 1; i >= 0; i--) {
       if (now < pending[i].at) continue;
       const e = pending.splice(i, 1)[0];
+      // roquette : l'explosion se voit chez les autres (le tireur a déjà la sienne)
+      if (e.rk) sendArenaBut(e.by, { t: 'boom', k: 'r', p: [Math.round((e.x + OX) * 100) / 100, Math.round(e.y * 100) / 100, Math.round(e.z * 100) / 100] });
       explode(e.x, e.y, e.z, e.by, e.w, now, e.R, e.D);
     }
     for (let i = smokes.length - 1; i >= 0; i--) if (now > smokes[i].until) smokes.splice(i, 1);
@@ -1891,6 +1990,10 @@ export function createArena({ players, broadcast, q }) {
       if (own.st === 2) return [own.x, own.z];
       if (own.st === 1 && b.seed > 0.3) return [own.x, own.z]; // on chasse le voleur
       const attacker = b.seed < 0.65;
+      // démolition : tant que leur QG tient, on va le pilonner d'en face
+      if (attacker && round.demo && foe.st === 0 && !round.demo.acc[1 - b.team]) {
+        return fobXZ(1 - b.team, DEMO.qg.x1 + 9 + b.seed * 14, ((b.seed * 37) % 1 - 0.5) * 16);
+      }
       if (attacker) return foe.st === 1 ? [BASES[b.team].x + rnd(-8, 8), BASES[b.team].z + rnd(-8, 8)] : [foe.x, foe.z];
       if (own.st === 1) return [own.x, own.z]; // défenseur : chasse le voleur
       return [BASES[b.team].x + rnd(-14, 14) * (b.team ? -1 : 1) + (b.team ? -6 : 6), rnd(-16, 16)];
@@ -1923,6 +2026,8 @@ export function createArena({ players, broadcast, q }) {
     // sonné par une étourdissante : ni cible ni tir, il titube au ralenti
     const stunned = now < (b.stunUntil ?? 0);
     if (b.hp < 100 && now - (b.lastDamagedAt ?? 0) > 5000) b.hp = Math.min(100, b.hp + 20 * dt);
+    if (round.demo && think && !stunned && b.team >= 0) botDemo(b, now);
+    if (now < (b.rktShow ?? 0)) b.wpn = WPN.bazooka; // (le bazooka sur l'épaule le temps du tir)
 
     // Perception (un tick sur trois, décalé d'un bot à l'autre)
     if (stunned) b.target = null;
@@ -2066,6 +2171,34 @@ export function createArena({ players, broadcast, q }) {
       b.moved = true;
     }
   }
+  // DÉMOLITION : les attaquants pilonnent le QG adverse au bazooka tant que
+  // son drapeau n'est pas atteignable à pied (ensuite ils entrent par la brèche)
+  function botDemo(b, now) {
+    const foe = 1 - b.team, fl = round.flags?.[foe];
+    if (!fl || fl.st !== 0 || round.demo.acc[foe] || b.seed >= 0.65) return;
+    if (b.target && now - (b.lastSeenAt ?? 0) < 1500) return; // d'abord le duel
+    if (now < (b.rktAt ??= now + rnd(1500, 4000))) return;
+    const Q = DEMO.qg, m = foe ? -1 : 1;
+    const x0 = Math.min(Q.x0 * m, Q.x1 * m), x1 = Math.max(Q.x0 * m, Q.x1 * m);
+    const z0 = Math.min(Q.z0 * m, Q.z1 * m), z1 = Math.max(Q.z0 * m, Q.z1 * m);
+    // point du QG le plus proche, au ras du sol (une brèche au pied, pas au toit)
+    const tx = Math.max(x0, Math.min(x1, b.x)), tz = Math.max(z0, Math.min(z1, b.z)) + rnd(-1.5, 1.5);
+    const d = Math.hypot(tx - b.x, tz - b.z);
+    if (d > 34 || d < 6) return;
+    const ux = (tx - b.x) / d, uz = (tz - b.z) / d;
+    // (on vise le béton : la ligne doit être dégagée jusqu'à 60 cm devant lui)
+    if (!clearShot(b.x, 1.5, b.z, tx - ux * 0.6, 1.1, tz - uz * 0.6)) { b.rktAt = now + 900; return; }
+    const a = [b.x, 1.5, b.z], e = [tx + ux * 3, 0.9, tz + uz * 3];
+    const h = rayonDemo(DM, round.demo.e, a, e);
+    const t = h.i >= 0 ? h.t : d / (d + 3);
+    const p = [a[0] + (e[0] - a[0]) * t, a[1] + (e[1] - a[1]) * t, a[2] + (e[2] - a[2]) * t];
+    const delay = Math.min(3200, Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) / DEMO.roquette.vitesse * 1000);
+    b.rktAt = now + rnd(5500, 9000) - cfg.diff * 900;
+    b.rktShow = now + 1400;
+    b.ry = yawTo(ux, uz);
+    sendArena({ t: 'rkt', id: b.id, a: [Math.round((a[0] + OX) * 100) / 100, a[1], Math.round(a[2] * 100) / 100], b: [Math.round((p[0] + OX) * 100) / 100, Math.round(p[1] * 100) / 100, Math.round(p[2] * 100) / 100], in: Math.round(delay) });
+    pending.push({ at: now + delay, x: p[0], y: p[1], z: p[2], by: b.id, w: WPN.roquette, R: DEMO.roquette.R, D: DEMO.roquette.D, rk: 1 });
+  }
   function hurt(bot, tgt, dmg, now) {
     if (now < (tgt.shieldUntil ?? 0)) return;
     // entre bots, les balles pèsent moins lourd : sinon la manche se joue sans les joueurs
@@ -2100,6 +2233,7 @@ export function createArena({ players, broadcast, q }) {
             const sp = p.out ? { x: PERCH.x, z: PERCH.z, ry: 0, y: PERCH.y } : spawnFor(p);
             if (p.out) { sendTo(id, { t: 'arenaSpawn', p: [sp.x + OX, PERCH.y, sp.z], ry: 0, start: 0, out: 1 }); sendTop(id); snapshot(now, true); continue; }
             sendTo(id, { t: 'arenaSpawn', p: [sp.x + OX, 0.2, sp.z], ry: sp.ry, start: 0 });
+            if (round.demo) sendTo(id, { t: 'dmoAll', e: tombes(round.demo.e) });
             sendTop(id);
             snapshot(now, true);
           }
@@ -2262,6 +2396,25 @@ export function createArena({ players, broadcast, q }) {
     },
 
     // MORTIER d'un poste avancé : { i: camp, p: [x, z] local }
+    // ROQUETTE d'un joueur (démolition) : { a: départ, b: impact, monde } —
+    // annoncée aux autres, l'explosion (dégâts + béton) tombe à l'arrivée
+    rkt(id, msg, now) {
+      const part = parts.get(id), e = players.get(id);
+      if (!part || !e || !round?.demo || round.st !== 'play' || part.out || e.hp <= 0) return;
+      if (e.wpn !== WPN.bazooka || now - (part.lastRktAt ?? 0) < DEMO.roquette.cadence) return;
+      const ok = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(Number(x)));
+      if (!ok(msg.a) || !ok(msg.b)) return;
+      const a = msg.a.map(Number), b = msg.b.map(Number);
+      a[0] -= OX; b[0] -= OX;
+      const pp = posOf(part);
+      if (!pp || Math.hypot(pp.x - a[0], pp.z - a[2]) > 4) return;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      if (L > 160 || Math.abs(b[0]) > ARENA.W / 2 + 8 || Math.abs(b[2]) > ARENA.D / 2 + 8) return;
+      part.lastRktAt = now;
+      const delay = Math.min(3200, (L / DEMO.roquette.vitesse) * 1000);
+      sendArenaBut(id, { t: 'rkt', id, a: msg.a.map(Number), b: msg.b.map(Number), in: Math.round(delay) });
+      pending.push({ at: now + delay, x: b[0], y: Math.max(0.05, b[1]), z: b[2], by: id, w: WPN.roquette, R: DEMO.roquette.R, D: DEMO.roquette.D, rk: 1 });
+    },
     mortar(id, msg, now) {
       const part = parts.get(id);
       if (part) fireMortar(part, msg, now);

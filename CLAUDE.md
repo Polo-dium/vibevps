@@ -2917,4 +2917,48 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   1 085 morceaux en tout, ~270 ms de préparation en rendu logiciel.
   Atlas 1024 × 2048 (`BANDES` de banc.js), `opts.bandeInt` de
   creerStructure = bande de l'intérieur du béton.
+- MODE DÉMOLITION DE L'ARÈNE (17/12/2026, « go » de Polo) : mode `demolition`
+  (dans la rotation) = capture du drapeau où chaque drapeau est ENFERMÉ dans
+  le QG de béton de son camp (8 × 8 × 3,6 m, toit, autour de x = ±64,5), plus
+  un MUR CENTRAL de 3,4 m le long de x = 0 (du socle de Louis XIV à z = ±20,5 ;
+  on le contourne par les bouts tant qu'il tient). Bazooka en plus de sa
+  classe (`applyLoadout`), pas de caisse du Gros Caillou (elle serait dans
+  le mur). Module PUR commun `shared/arena-demo.js` (fracture déplacée dans
+  `shared/fracture.js`, le client la réexporte) : `demoPanneaux` → 950
+  morceaux numérotés pareil partout, `exploserDemo` (souffle puis appui par
+  portée), `rayonDemo`, `boitesDemo`. SERVEUR AUTORITAIRE (arena.js) : toute
+  explosion (`explode` : grenades, fûts, mortier, frappes, roquettes ;
+  rayon de démolition par arme `DEMO.rayon`) appelle `demoBlast` APRÈS les
+  dégâts → message `dmo { p, f (arrachés), c (effondrés), w, by }` ;
+  `dmoAll { e }` = morceaux tombés (rattrapage à l'entrée, `e: []` à chaque
+  nouvelle manche = reconstruction). Grille des bots : `blocked` = décor
+  fixe (`blocked0`) | morceaux en place sous 1,4 m (`dcnt`) ; `clearShot`
+  teste aussi le béton ; `drapeauAccessible(t)` (parcours depuis le
+  drapeau). Drapeau au repos = `homeOf(t)` (milieu du QG), capture à la base
+  (BASES). ROQUETTES : `rkt { a, b }` (monde) envoyé par le client AU DÉPART
+  du tir (`onRocketFired` de weapon.js) → serveur (bazooka en main, 1,5 s,
+  ≤ 160 m) : relayé aux autres (`rkt` + `in` = durée de vol), explosion
+  programmée à l'arrivée (arme 113 🚀, R 3,4, 85 dégâts) et `boom` `k: 'r'`
+  aux autres. Bots attaquants (`botDemo`) : tant que le drapeau adverse
+  n'est pas atteignable, ils vont en face du QG (`chooseGoal`) et le
+  pilonnent au bazooka (pied du mur, ligne dégagée jusqu'à 60 cm du béton),
+  puis entrent par la brèche. CLIENT `world/demolition.js` : Jolt et
+  destruction/* chargés À LA DEMANDE (import dynamique, ~0,75 Mo gzip WASM
+  + 0,14 Mo JS) quand `ctx.inHiFi` et mode demolition ; groupe local de
+  l'arène (`ctx.arenaGroup`, Jolt en repère local : ne pas mettre le
+  monde physique à 20 km) ; un collider par morceau en place (`demo: i`),
+  retiré au `dmo` (`ColliderGrid.remove` en temps constant : rang `__gi`) ;
+  `ctx.nadeBoxes` = décor + béton (rebonds des grenades, nades.js) ;
+  `structure.tomber(f, c, p, R)` / `cacher(list)` / `toutRemettre()`.
+  CONTENEURS : cosmétiques et locaux — une explosion (`boom`, roquette à
+  l'arrivée) ou mes balles (`ctx.bulletHooks`) remplacent un conteneur
+  posé au sol par sa version en tôle (`ctx.arenaCans` : instance rangée
+  sous le sol, teinte), 10 au plus, remis à la manche suivante ; l'API de
+  conteneur.js travaille en coordonnées MONDE (portes arrachées converties
+  dans le repère de Jolt). `audio.rubble`. Bancs : `node --test
+  tools/test-demo.mjs tools/test-demolition.mjs` (partie simulée : brèche
+  au bazooka, drapeau pris) ; en jeu (ville procédurale, plus légère :
+  lyon-osm.json écarté le temps du banc) `hifi.enter('arcade')` puis
+  `net.send({ t: 'arenaCfg', mode: 'demolition', go: 1 })`,
+  `ctx.onRocketFired([x, y, z], [x, y, z])`, `__game.demolition.etat`.
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.

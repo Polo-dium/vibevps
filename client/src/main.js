@@ -54,6 +54,7 @@ import { createDaylight } from './render/daylight.js';
 import { createSelfBody } from './world/selfBody.js';
 import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
+import { createDemolition } from './world/demolition.js';
 import { createFobUi } from './world/fobUi.js';
 import { createZombies } from './world/zombies.js';
 import { createZPots } from './world/zpots.js';
@@ -1030,6 +1031,10 @@ async function boot() {
   };
   ctx.worldHit = (o, d, m) => worldHitDistance(o, d, m); // (marquage de l'arène)
   const worldHitDistance = (origin, dir, maxDist) => {
+    // béton de la démolition : test exact sur les morceaux (la marche par
+    // 1,5 m traverserait un mur de 50 cm deux fois sur trois)
+    const extra = ctx.rayExtra?.(origin, dir, maxDist) ?? Infinity;
+    if (extra < Infinity) maxDist = Math.min(maxDist, extra);
     for (let d = 1; d < maxDist; d += 1.5) {
       if (!solidAt(origin.x + dir.x * d, origin.y + dir.y * d, origin.z + dir.z * d)) continue;
       // Affinage par dichotomie : l'impact tombe SUR la surface (à 2 cm),
@@ -1042,7 +1047,7 @@ async function boot() {
       }
       return lo;
     }
-    return Infinity;
+    return extra;
   };
   // Sur quoi une balle a-t-elle tapé ? → { normal, kind } ou null (rien de
   // solide à moins de 30 cm : en l'air, ou sur un personnage)
@@ -1237,6 +1242,7 @@ async function boot() {
       ctx.scareBirds?.(a[0] ?? a.x, a[2] ?? a.z, 30);
     },
     onRocketExplosion: (point) => ctx.onRocketExplosion?.(point),
+    onRocketFired: (a, b) => ctx.onRocketFired?.(a, b), // (démolition : world/demolition.js)
     getGroundY: () => controls.position.y,
     onWeaponChange: (spec) => ui.toast(`${spec.emoji} ${spec.nom} en main ! (2 pour changer d'arme)`),
     // Les tirs s'arrêtent sur les murs et le sol (boîtes de collision) :
@@ -1865,6 +1871,9 @@ async function boot() {
   createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZPots(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
   createZEgg(ctx, { net, ui, controls, match: arenaMatch, audio, getMyId: () => myNetId });
+  // Mode Démolition : béton en morceaux (Jolt chargé à la demande), conteneurs en tôle
+  const demolition = createDemolition(ctx, { net, audio, getMyId: () => myNetId });
+  if (window.__game) window.__game.demolition = demolition;
   // succès des zombies (vague 10, Réveil du Roi) : scores posés par le serveur en fin de partie
   let zInter = false;
   net.on('arena', (m) => {

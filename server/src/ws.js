@@ -445,6 +445,7 @@ export function setupWs(httpServer) {
       }
       // Mortier d'un poste avancé, barricades et caisse mystère (zombies)
       if (msg.t === 'mortar') { arena.mortar(id, msg, Date.now()); return; }
+      if (msg.t === 'rkt') { arena.rkt(id, msg, Date.now()); return; }
       if (msg.t === 'zrep') { arena.zrep(id, msg, Date.now()); return; }
       if (msg.t === 'zbox') { arena.zbox(id, Date.now()); return; }
       if (msg.t === 'zbuy') { arena.zbuy(id, msg, Date.now()); return; }

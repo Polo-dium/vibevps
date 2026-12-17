@@ -175,7 +175,11 @@ export function creerConteneur(scene, monde, { x, z, yaw = 0, couleur = 0xb5402f
     const { Jolt, bi } = monde;
     pl.mesh.updateWorldMatrix(true, false);
     const pos = new THREE.Vector3(), q = new THREE.Quaternion();
-    pl.mesh.matrixWorld.decompose(pos, q, new THREE.Vector3());
+    // repère de `scene` (le monde de Jolt) : l'arène est décalée de 20 km
+    scene.updateWorldMatrix(true, false);
+    const versScene = new THREE.Matrix4().copy(scene.matrixWorld).invert();
+    new THREE.Matrix4().multiplyMatrices(versScene, pl.mesh.matrixWorld).decompose(pos, q, new THREE.Vector3());
+    depuis = depuis.clone().applyMatrix4(versScene);
     const shape = new Jolt.BoxShape(new Jolt.Vec3(pl.w / 2, pl.h / 2, 0.04), 0.02, null);
     // sorti de 12 cm du conteneur (sa boîte de collision le recouvrait)
     pos.add(new THREE.Vector3(0, 0, 0.12).applyQuaternion(q));

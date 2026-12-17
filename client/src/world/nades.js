@@ -259,7 +259,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
     updateFx(now, dt);
     if (Boolean(ctx.inHiFi) !== wasIn) { wasIn = Boolean(ctx.inHiFi); renderHud(); }
     for (const [id, fl] of flying) {
-      stepNade(fl.n, dt, boxes);
+      stepNade(fl.n, dt, ctx.nadeBoxes ?? boxes); // (démolition : + béton en place)
       fl.mesh.position.set(fl.n.x + OX, fl.n.y - (fl.mesh.userData.cymbals ? 0.07 : 0), fl.n.z);
       if (fl.mesh.userData.cymbals) {
         // les cymbales claquent ~4 fois par seconde, la lumière clignote
