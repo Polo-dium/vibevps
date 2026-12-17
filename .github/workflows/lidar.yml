@@ -1,0 +1,53 @@
+# Arbres RÉELS de Lyon d'après le LiDAR 2023 de la Métropole (tools/lidar/
+# arbres.py : hauteur de végétation = surface − terrain, cimes, houppiers).
+# Les serveurs de la Métropole (data.gouv.fr / data.grandlyon.com) ne sont
+# joignables que d'ici ; le résultat (arbres.bin, canopee.png…) part sur la
+# branche `lidar-data` (fichiers seuls, historique écrasé), d'où on le
+# recopie dans client/public/ après contrôle. Données : Licence Ouverte 2.0,
+# « Métropole de Lyon — CRAIG ».
+name: Arbres LiDAR de Lyon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/3d-arcade-map-vps-5v3opg, claude/places-main-2]
+    paths: [tools/lidar/**, .github/workflows/lidar.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  lidar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bibliothèques
+        run: pip install -q numpy scipy scikit-image pillow pyproj rasterio
+      - name: Emprises des bâtiments (branche osm-data)
+        run: |
+          git fetch -q origin osm-data
+          git show FETCH_HEAD:lyon-osm.json > /tmp/lyon-osm.json
+          ls -la /tmp/lyon-osm.json
+      - name: Arbres et canopée
+        run: python3 tools/lidar/arbres.py out --osm /tmp/lyon-osm.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lidar
+          path: out/
+      - name: Publier sur la branche lidar-data
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b lidar-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Arbres LiDAR de Lyon ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" lidar-data
