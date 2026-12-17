@@ -26,7 +26,7 @@ import { detail } from '../render/detail.js';
 // La brume de l'arène (FogExp2) est posée par weather.js (`ARENA_FOG`) et
 // relue ici pour fondre les effets additifs, qui ne passent pas par le fog.
 
-export const ARENA_FOG = 0.0105;
+export const ARENA_FOG = 0.0093; // (0,0105 avant le 17/12/2026 : un peu plus de netteté au loin)
 
 const CYAN = new THREE.Color(0.22, 0.86, 1.0);
 const ICE = new THREE.Color(0.62, 0.9, 1.0);
@@ -209,8 +209,13 @@ function shaftMaterial() {
         float dist = length(ro + rd * s - (vSrc + ax * t));
         float u = clamp(t / L, 0.0, 1.0);
         float r = mix(vGeo.y, vGeo.z, u);
-        float q = dist / r;
-        float beam = exp(-q * q * 2.4);
+        float q = dist / max(r, 1e-3);
+        // l'enveloppe du cône est 1,6 × (source) → 1,4 × (bout) le rayon utile :
+        // la lumière doit y être NULLE, sinon les faisceaux HDR laissaient une
+        // lueur à bord franc sur toute la silhouette du cône (le « dôme »
+        // derrière Louis XIV, retour de Polo du 17/12/2026)
+        float env = mix(1.6, 1.4, u);
+        float beam = exp(-q * q * 2.4) * (1.0 - smoothstep(0.62 * env, 0.92 * env, q));
         // fondu vers le bout, naissance douce à la lentille (pas de pow sur
         // un négatif : u est clampé — un NaN noircirait l'écran via le bloom)
         float fall = pow(1.0 - u, 1.05) * smoothstep(0.0, 0.06, u);
@@ -382,7 +387,10 @@ export function dressArenaNeon(ctx, group, { runs = [], halfW, halfD } = {}) {
     const L = _a.distanceTo(_b);
     // enveloppe 40 % plus large que le rayon « utile » : la gaussienne
     // s'éteint avant le bord, jamais de liseré
-    const g = new THREE.CylinderGeometry(r0 * 1.6, r1 * 1.4, L, 24, 1, true);
+    // FERMÉ aux deux bouts : la lumière se calcule le long du rayon de vue
+    // (quelle que soit la face touchée) — ouvert, le bout du cône laissait
+    // un trou sans lumière quand on se tenait dedans (le « dôme »)
+    const g = new THREE.CylinderGeometry(r0 * 1.6, r1 * 1.4, L, 24, 1, false);
     g.deleteAttribute('uv'); g.deleteAttribute('normal');
     const n = g.attributes.position.count;
     const ax = new THREE.Vector3().subVectors(_b, _a).normalize();

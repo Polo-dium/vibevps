@@ -134,10 +134,15 @@ export function createWeather(ctx, { audio, camera } = {}) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  // alpha par goutte : moins de pluie au CENTRE du regard (17/12/2026,
+  // Polo : les traits passaient devant la cible), intacte sur les côtés
+  const fades = new Float32Array(DROPS * 2 * 4).fill(1);
+  geo.setAttribute('color', new THREE.BufferAttribute(fades, 4));
   const mat = new THREE.LineBasicMaterial({
     color: snow ? 0xeef4fb : 0xaec4d4, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false,
+    blending: THREE.AdditiveBlending, depthWrite: false, vertexColors: true,
   });
+  const _fwd = new THREE.Vector3();
   const rain = new THREE.LineSegments(geo, mat);
   rain.frustumCulled = false;
   rain.visible = false;
@@ -278,6 +283,8 @@ export function createWeather(ctx, { audio, camera } = {}) {
     const tw = Date.now() / 1000;
     // vent : la neige dérive et ondule, la pluie tombe un peu en biais
     const wx = snow ? 0.9 + 0.5 * Math.sin(tw * 0.13) : 2.4, wz = snow ? 0.4 * Math.cos(tw * 0.11) : 0.8;
+    camera.getWorldDirection(_fwd);
+    const ey = cam.y - y0; // hauteur de l'œil dans la boîte
     for (let i = 0; i < DROPS; i++) {
       const d = drops[i];
       const vy = snow ? 1.1 + d.r * 0.8 : 34 + d.r * 14;
@@ -294,7 +301,19 @@ export function createWeather(ctx, { audio, camera } = {}) {
       const o = i * 6;
       positions[o] = lx; positions[o + 1] = ly; positions[o + 2] = lz;
       positions[o + 3] = lx - wx * k; positions[o + 4] = ly + vy * k; positions[o + 5] = lz - wz * k;
+      // dans un cône de ~20° autour du regard et à moins de ~25 m : effacée
+      // aux trois quarts (la neige garde tout : elle ne gêne pas la visée)
+      let fa = 1;
+      if (!snow) {
+        const ry = ly - ey, dd = Math.hypot(lx, ry, lz) || 1;
+        const cosA = (lx * _fwd.x + ry * _fwd.y + lz * _fwd.z) / dd;
+        fa = 1 - 0.78 * smooth(0.93, 0.995, cosA) * (1 - smooth(10, 28, dd));
+      }
+      const q = i * 8;
+      fades[q + 3] = fa; fades[q + 7] = fa;
     }
     geo.attributes.position.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
   });
 }
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

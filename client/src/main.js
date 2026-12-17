@@ -250,9 +250,15 @@ async function boot() {
   // triangles). Budget ramené à ~1,5 Mpx : 1080p rendu en ~1620×910 puis
   // étiré par le navigateur — à peine plus doux, ~25 % de pixels en moins.
   const PIXEL_BUDGET_LOW = IS_TOUCH ? 1.6e6 : 1.5e6;
+  // ARÈNE AU PALIER ÉLEVÉ (17/12/2026, Polo : « plus sharp ») : le décor y
+  // est minuscule (~150 appels) — la tablette rendait 2,1 Mpx étirés sur
+  // un écran de 5,6 : flou. Budget × 1,6 dans l'arène (la résolution
+  // dynamique redescend d'elle-même si la machine peine).
+  let arenaDef = false;
   function basePixelRatio(preset = quality.preset) {
     const { w, h } = viewSize();
-    const budget = preset.postfx === false && preset.shadows === false ? PIXEL_BUDGET_LOW : PIXEL_BUDGET;
+    let budget = preset.postfx === false && preset.shadows === false ? PIXEL_BUDGET_LOW : PIXEL_BUDGET;
+    if (arenaDef && preset.postfx !== false) budget *= 1.6;
     const fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.75, Math.min(window.devicePixelRatio, preset.pixelRatio, fit));
   }
@@ -875,6 +881,7 @@ async function boot() {
     post.setNight(env.night);
     post.setStorm(storm);
     post.setArena(ctx.inHiFi ? 1 : 0);
+    if (Boolean(ctx.inHiFi) !== arenaDef) { arenaDef = Boolean(ctx.inHiFi); applyRenderScale(); }
 
     // Astres visibles : orbite centrée sur Lyon et assez large pour que les
     // levers/couchers aient lieu AU-DELÀ des limites jouables. Avant, les
@@ -2879,7 +2886,7 @@ async function boot() {
     {
       const p = controls.position;
       const dry = state.driving || (ctx.inPocket?.(p.x, p.z) ?? false);
-      const rain = dry ? 0 : ctx.inHiFi ? 1 : Math.max(0, Math.min(1, (env.storm ?? 0) * 1.3));
+      const rain = dry ? 0 : ctx.inHiFi ? 0.7 : Math.max(0, Math.min(1, (env.storm ?? 0) * 1.3)); // (arène : léger, une impression)
       const sprinting = controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround;
       const goal = sprinting ? rain * 0.15 : rain;
       dropsAmt += (goal - dropsAmt) * Math.min(1, dt * (goal < dropsAmt ? (sprinting ? 2.5 : 0.5) : 0.12));

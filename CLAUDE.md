@@ -3033,4 +3033,22 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   masqués pendant sa prise — l'appel liait la cible en lecture et en
   écriture (« Feedback loop », des centaines de fois par seconde aux paliers
   Moyen / Élevé, appels rejetés ; sans effet visible, vus de dessous).
+- RENDU DE L'ARÈNE (17/12/2026, capture de Polo sur tablette : « un dôme où
+  la lumière ne passe pas », « plus sharp, plus AAA ») : le DÔME = l'extrémité
+  OUVERTE d'un cône de faisceau (arenaNeon.js `shaftGeo`) quand on se tient
+  dedans — la lumière est calculée le long du rayon de vue sur les faces
+  arrière, et par le bout ouvert il n'y en avait pas : cylindres FERMÉS aux
+  deux bouts, et la gaussienne s'éteint avant l'enveloppe (1,6 → 1,4 × le
+  rayon utile : plus de bord franc). Banc : sortie du shader en aplat
+  (`gl_FragColor` remplacé par un test de seuil) pour voir les silhouettes.
+  NETTETÉ (post.js `setArena`) : netteté adaptative 1,0 (0,55 ailleurs),
+  grain 0,02, franges 0,0014, bloom 0,86 / 0,5 / 0,5 (il était large et
+  voilait les arêtes) ; brume `ARENA_FOG` 0,0093 ; DÉFINITION × 1,6 dans
+  l'arène au palier Élevé (`arenaDef`, main.js `basePixelRatio` : la
+  tablette rendait 2,1 Mpx étirés sur 5,6 ; la résolution dynamique
+  redescend seule). PLUIE : traits effacés aux trois quarts dans un cône de
+  ~20° autour du regard à moins de ~25 m (alpha par sommet, weather.js) ;
+  GOUTTES SUR L'OBJECTIF : près d'une sur deux glisse vite (accélère,
+  s'étire, s'amincit), moins au centre de l'écran, réfraction 0,03, quantité
+  0,7 dans l'arène (main.js `dropsAmt`).
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.

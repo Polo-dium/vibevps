@@ -72,13 +72,22 @@ const GradeShader = {
       vec2 id = floor(p), f = fract(p) - 0.5;
       float h = dropHash(id);
       if (h > amt) return vec3(0.0);
-      float period = 3.5 + 4.0 * dropHash(id + 1.7);
+      float period = 3.0 + 3.5 * dropHash(id + 1.7);
       float ph = fract(t / period + h * 7.3);
       vec2 c = vec2(dropHash(id + 3.1), dropHash(id + 5.3)) * 0.6 - 0.3;
-      c.y -= step(0.55, dropHash(id + 9.9)) * ph * ph * 0.45; // certaines glissent
-      float r = (0.09 + 0.13 * dropHash(id + 7.7)) * smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.72, 1.0, ph));
+      // près d'une goutte sur deux GLISSE : posée, elle part d'un coup et
+      // file vers le bas en accélérant, s'étire et s'amincit (17/12/2026,
+      // Polo : « qu'elles glissent un peu plus vite »)
+      float slider = step(0.45, dropHash(id + 9.9));
+      float sp = clamp((ph - 0.22) * 2.6, 0.0, 1.0);
+      c.y += 0.2 * slider;
+      c.y -= slider * sp * sp * 1.05;
+      float r = (0.08 + 0.12 * dropHash(id + 7.7)) * smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.72, 1.0, ph));
+      r *= 1.0 - slider * 0.35 * sp;
+      r *= smoothstep(-0.55, -0.3, c.y); // (sort de sa case en douceur)
       vec2 d = f - c;
-      d.y *= 1.0 + 0.35 * step(0.55, dropHash(id + 9.9)) * ph; // (étirée en glissant)
+      d.y *= 1.0 - 0.45 * slider * sp; // (étirée en glissant)
+      d.x *= 1.0 + 0.25 * slider * sp;
       float dist = length(d);
       float m = smoothstep(r, r * 0.7, dist);
       return vec3(d / max(r, 1e-3) * m, m);
@@ -97,7 +106,9 @@ const GradeShader = {
       // ne bougent pas : jamais de lecture hors de l'image)
       vec2 dc = vUv - 0.5;
       float r2 = dot(dc, dc);
-      vec2 vUv = 0.5 + dc * (1.0 - barrel * (0.5 - r2) * 2.0) - drop.xy * 0.035;
+      // (moins de gouttes au centre : le réticule et la cible restent nets)
+      drop *= mix(0.25, 1.0, smoothstep(0.015, 0.09, r2));
+      vec2 vUv = 0.5 + dc * (1.0 - barrel * (0.5 - r2) * 2.0) - drop.xy * 0.03;
       // ONDE DE CHOC d'une explosion proche : un anneau qui s'élargit et
       // déplace l'image vers l'extérieur
       if (shockK > 0.0 && shockT < 1.0) {
@@ -251,10 +262,17 @@ export function createPost(renderer, scene, camera) {
     setArena(on) {
       arenaOn = Boolean(on);
       grade.uniforms.arena.value = arenaOn ? 1 : 0;
+      // ARÈNE PLUS NETTE (17/12/2026, Polo : « plus sharp, plus AAA ») :
+      // netteté adaptative poussée, grain et franges divisés par deux,
+      // bloom moins large (il noyait les arêtes dans un voile)
+      const U = grade.uniforms;
+      U.sharpness.value = arenaOn ? 1.0 : 0.55;
+      U.grain.value = arenaOn ? 0.02 : 0.045;
+      U.fringe.value = arenaOn ? 0.0014 : 0.003;
       if (!arenaOn) return;
-      bloom.threshold = 0.82;
-      bloom.strength = 0.62;
-      bloom.radius = 0.72;
+      bloom.threshold = 0.86;
+      bloom.strength = 0.5;
+      bloom.radius = 0.5;
       grade.uniforms.night.value = 0.6;
       grade.uniforms.vignette.value = 0.36;
     },
