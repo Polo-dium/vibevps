@@ -48,6 +48,29 @@ await page.addInitScript(([p]) => {
     P.texImage2D = function (t, lv, f, a, b) { if (lv === 0 && typeof a === 'number' && typeof b === 'number') add(this, t === this.TEXTURE_2D ? t : this.TEXTURE_CUBE_MAP, a * b * 4); return oTI.apply(this, arguments); };
     P.deleteTexture = function (x) { if (x && tsz.has(x)) { window.__gpu.tex -= tsz.get(x); window.__gpu.ntex--; tsz.delete(x); } return oDT.call(this, x); };
   }
+  // TEMPS PASSÉ DANS WebGL par famille d'appel et par étape (17/12/2026) :
+  // en rendu logiciel la compilation des shaders et les premiers dessins sont
+  // des appels bloquants que le profil range dans « (program) »
+  {
+    const P = WebGL2RenderingContext.prototype, G = (window.__glt = {});
+    const etape = () => { const e = window.__etapes; return e?.length ? e[e.length - 1][0] : 'avant la ville'; };
+    const wrap = (name, fam) => {
+      const o = P[name]; if (!o) return;
+      P[name] = function () {
+        const t = performance.now(); const r = o.apply(this, arguments); const d = performance.now() - t;
+        const k = etape() + ' | ' + fam; const g = G[k] ?? (G[k] = [0, 0]); g[0] += d; g[1]++;
+        return r;
+      };
+    };
+    for (const n of ['compileShader', 'linkProgram']) wrap(n, 'compil');
+    for (const n of ['getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation']) wrap(n, 'état prog.');
+    for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) wrap(n, 'dessin');
+    for (const n of ['bufferData', 'bufferSubData']) wrap(n, 'tampons');
+    for (const n of ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'generateMipmap', 'compressedTexImage2D']) wrap(n, 'textures');
+    for (const n of ['readPixels', 'clientWaitSync', 'finish', 'blitFramebuffer', 'clear']) wrap(n, 'synchro/cibles');
+    const oCreate = P.createProgram;
+    P.createProgram = function () { const k = etape() + ' | programmes'; const g = G[k] ?? (G[k] = [0, 0]); g[1]++; return oCreate.apply(this, arguments); };
+  }
   window.__longues = [];
   new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longues.push([Math.round(e.startTime), Math.round(e.duration)]); })
     .observe({ type: 'longtask', buffered: true });
@@ -74,10 +97,15 @@ if (await pseudo.isVisible({ timeout: 30000 }).catch(() => false)) {
 const tEntree = Date.now() - t0;
 await page.waitForFunction(() => window.__game?.ctx?.pois?.length > 5 && window.__game.ctx.worldBound, null, { timeout: 900000, polling: 500 });
 const pret = Date.now() - t0;
+// (17/12/2026) le monde est bâti, mais le chargement finit à la PREMIÈRE
+// IMAGE (shaders + rendu de préchauffage) : on l'attend aussi
+await page.waitForFunction(() => (window.__etapes ?? []).some((e) => e[0] === 'Première image'), null, { timeout: 900000, polling: 250 });
+const premiere = Date.now() - t0;
 await page.waitForTimeout(3000);
 const { profile } = await cdp.send('Profiler.stop');
 const longues = await page.evaluate(() => window.__longues);
 const etapes = await page.evaluate(() => window.__etapes ?? []);
+const glt = await page.evaluate(() => window.__glt);
 
 // temps total (soi + descendants) de chaque nœud du profil
 const dt = (profile.endTime - profile.startTime) / 1000 / Math.max(1, profile.samples.length); // ms par échantillon
@@ -107,11 +135,23 @@ const walk = (id, d) => {
 };
 for (const [id, n] of nodes) if (n.callFrame.functionName === FN) { fnTotal += total.get(id); walk(id, 1); }
 const lst = [...agg].sort((a, b) => b[1] - a[1]).slice(0, 30);
-console.log(`palier ${PALIER} — entrée à ${(tEntree / 1000).toFixed(1)} s, monde prêt en ${(pret / 1000).toFixed(1)} s`);
+console.log(`palier ${PALIER} — entrée à ${(tEntree / 1000).toFixed(1)} s, monde prêt en ${(pret / 1000).toFixed(1)} s, PREMIÈRE IMAGE à ${(premiere / 1000).toFixed(1)} s`);
 console.log(`tâches longues : ${longues.length}, la plus longue ${Math.max(0, ...longues.map((l) => l[1]))} ms, total ${longues.reduce((s, l) => s + l[1], 0)} ms`);
 console.log(longues.filter((l) => l[1] > 1000).map(([s, d]) => `  à ${(s / 1000).toFixed(1)} s : ${(d / 1000).toFixed(1)} s`).join('\n'));
 console.log('durée jusqu’à la pause suivante :');
 etapes.forEach(([l, t], i) => console.log(`  ${(((etapes[i + 1]?.[1] ?? t) - t) / 1000).toFixed(2).padStart(6)} s  ${l}`));
+console.log('WebGL (bloquant) par étape et famille :');
+Object.entries(glt).filter(([, v]) => v[0] > 300 || (v[0] === 0 && v[1] > 0)).sort((a, b) => b[1][0] - a[1][0])
+  .forEach(([k, [t, n]]) => console.log(`  ${(t / 1000).toFixed(2).padStart(6)} s  ${String(n).padStart(6)}×  ${k}`));
+// temps PROPRE par fonction sur tout le chargement (où le processeur passe vraiment)
+const propre = new Map();
+for (const [id, t] of self) {
+  const f = nodes.get(id).callFrame;
+  const k = `${f.functionName || '(anonyme)'} ${f.url.split('/').pop().split('?')[0]}:${f.lineNumber + 1}`;
+  propre.set(k, (propre.get(k) ?? 0) + t);
+}
+console.log('temps propre (tout le chargement) :');
+[...propre].sort((a, b) => b[1] - a[1]).slice(0, +arg('propres', 25)).forEach(([k, t]) => console.log(`  ${(t / 1000).toFixed(2).padStart(6)} s  ${k}`));
 console.log(`${FN} : ${(fnTotal / 1000).toFixed(1)} s — étapes :`);
 for (const [n, t] of lst) console.log(`  ${(t / 1000).toFixed(2).padStart(6)} s  ${n}`);
 // MÉMOIRE (17/12/2026) : tas JS après ramasse-miettes, téléchargements,

@@ -1,5 +1,6 @@
 import { state } from '../state.js';
 import { fovH, setFovH } from '../player/fov.js';
+import { afficherChronos } from '../chrono.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 
 // Contrôles tactiles : joystick gauche (déplacement), glisser à droite (regard),
@@ -142,6 +143,10 @@ export function createTouchControls({
                 <div class="setting-row">
                   <div><b>⛶ Plein écran</b><small>Verrouille aussi l’affichage en paysage</small></div>
                   <button id="tb-fs">BASCULER</button>
+                </div>
+                <div class="setting-row">
+                  <div><b>⏱️ Temps de chargement</b><small>Où passe le temps sur cet appareil (5 derniers)</small></div>
+                  <button id="tb-chrono">VOIR</button>
                 </div>
                 <div class="setting-row">
                   <div><b>🛡️ Administration</b><small>Réservé aux modérateurs</small></div>
@@ -768,6 +773,7 @@ export function createTouchControls({
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));
+  tap('#tb-chrono', closeThen(afficherChronos)); // chrono du chargement (chrono.js)
   tap('#tb-report', closeThen(() => report?.()));
   tap('#tb-qz', closeThen(() => quartiers?.()));
   tap('#tb-crew', closeThen(() => quartiers?.()));

@@ -43,7 +43,7 @@ import { createReflections } from './world/reflections.js';
 import { applySeason } from './world/seasons.js';
 import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
 import { createDistanceCuller } from './world/culling.js';
-import { updateInstanceLods } from './render/instlod.js';
+import { updateInstanceLods, lodEntries } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
 import { createHiFi } from './world/hifi.js';
@@ -63,6 +63,7 @@ import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
 import { batchCityTiles } from './render/tileBatches.js';
+import { chronoMark, suivreDemarrage } from './chrono.js';
 import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
 import { createFarCity, FAR_FOG_VIEW } from './world/farCity.js';
 import { buildGuignol } from './world/guignol.js';
@@ -107,6 +108,7 @@ import { markSousSol } from './world/charite.js';
 import { markCouverts } from './world/couverts.js';
 
 async function boot() {
+  chronoMark('script lancé'); // chrono du chargement sur l'appareil (chrono.js)
   startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
   // STEAM DECK : clavier virtuel de Steam à chaque champ de texte (desktop/)
   window.lyonDesktop?.steamInfo?.().then((info) => {
@@ -160,13 +162,16 @@ async function boot() {
       // de la gare (couverts.js) — elles perdent `t`
       if (data?.buildings) console.info('🚧 Voies couvertes', JSON.stringify(markCouverts(data)));
       if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
+      chronoMark('carte reçue');
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
       return data;
     })
     .catch(() => null);
 
   const ui = createUi();
+  chronoMark('pseudo demandé');
   await ui.ensureAuth();
+  chronoMark('pseudo validé');
   state.hasJetpack = state.inventory.includes('jetpack');
   state.hasRcPlane = state.inventory.includes('rc-plane');
   state.hasRadio = state.inventory.includes('radio');
@@ -1264,6 +1269,7 @@ async function boot() {
     if (item.startsWith('weapon:')) weapon.give(item.slice(7), { equip: false });
   }
   if (window.__game) { // hooks de debug (?debug)
+    window.__game.lodEntries = lodEntries; // empreinte du monde (bancs)
     window.__game.weapon = weapon;
     window.__game.net = net;
   }
@@ -3138,6 +3144,7 @@ async function boot() {
   }
   (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);
   loop();
+  suivreDemarrage({ renderer, quality, gpuName, montrer: new URLSearchParams(location.search).has('chrono') });
   loading.done();
   tutorial.start();
 

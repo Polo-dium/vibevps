@@ -61,16 +61,19 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
 
     const packs = packFormats(g);
     const tiles = [];
+    // renumérotation par tableau d'entiers réutilisé (un Map par tuile
+    // coûtait ~1 s au chargement) — mêmes numéros, même ordre
+    const remap = new Int32Array(pos.count).fill(-1);
     for (const verts of buckets.values()) {
       // sommets compactés : chaque tuile ne garde que les siens
-      const remap = new Map();
       const order = [];
       const index = new (verts.length > 65535 ? Uint32Array : Uint16Array)(verts.length);
       for (let i = 0; i < verts.length; i++) {
-        let k = remap.get(verts[i]);
-        if (k === undefined) { k = order.length; remap.set(verts[i], k); order.push(verts[i]); }
+        let k = remap[verts[i]];
+        if (k < 0) { k = order.length; remap[verts[i]] = k; order.push(verts[i]); }
         index[i] = k;
       }
+      for (let i = 0; i < order.length; i++) remap[order[i]] = -1;
       const geo = new THREE.BufferGeometry();
       for (const name of names) {
         const src = g.attributes[name], n = src.itemSize;

@@ -68,6 +68,9 @@ export function batchCityTiles(ctx, renderer, quality) {
     }
     first.parent.add(batch);
     batches.push({ tiles, batch });
+    // repérés par la préchauffe de la ville lointaine (farCity.js)
+    batch.userData.lot = true;
+    for (const o of tiles) o.userData.enLot = true;
   }
 
   // Libérer uniquement les tampons de géométrie devenus inutiles. Three

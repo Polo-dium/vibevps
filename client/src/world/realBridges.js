@@ -263,9 +263,22 @@ export function buildRealBridges(ctx, spans) {
   // (15/12/2026) rejet par le cercle englobant et calcul sans tableau :
   // appelé des millions de fois au chargement
   for (const d of decks) d.R2 = d.L2 * d.L2 + d.halfW * d.halfW;
+  // (17/12/2026, chargement) grille de 64 m : seuls les tabliers dont le
+  // cercle touche la case sont testés, dans le même ordre — même hauteur
+  const DG = 64, dgrid = new Map();
+  decks.forEach((d, i) => {
+    const R = Math.sqrt(d.R2);
+    for (let gx = Math.floor((d.cx - R) / DG); gx <= Math.floor((d.cx + R) / DG); gx++)
+      for (let gz = Math.floor((d.cz - R) / DG); gz <= Math.floor((d.cz + R) / DG); gz++) {
+        const k = gx * 65536 + gz;
+        (dgrid.get(k) ?? dgrid.set(k, []).get(k)).push(i);
+      }
+  });
   ctx.terrainHeight = (x, z) => {
-    for (let i = 0; i < decks.length; i++) {
-      const d = decks[i], dx = x - d.cx, dz = z - d.cz;
+    const cell = dgrid.get(Math.floor(x / DG) * 65536 + Math.floor(z / DG));
+    if (!cell) return natural(x, z);
+    for (let c = 0; c < cell.length; c++) {
+      const d = decks[cell[c]], dx = x - d.cx, dz = z - d.cz;
       if (dx * dx + dz * dz > d.R2) continue;
       const u = dx * d.ax + dz * d.az, v = -dx * d.az + dz * d.ax;
       if (Math.abs(u) <= d.L2 && Math.abs(v) <= d.halfW) return d.top + deckHump(d, u);

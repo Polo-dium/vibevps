@@ -1,5 +1,6 @@
 import { state } from '../state.js';
 import { EN, setLang } from '../i18n.js';
+import { afficherChronos } from '../chrono.js';
 import { fovH, setFovH, fovDefaultH, FOV_MIN, FOV_MAX } from '../player/fov.js';
 
 // COMMANDES RECONFIGURABLES (clavier) + réglages de la manette.
@@ -192,6 +193,7 @@ export function createBindings({ toast } = {}) {
         </div>
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
+          <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
           <button type="button" class="ghost lang-toggle" id="keys-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
           ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
           <button type="button" class="ghost" id="keys-quit">🚪 Quitter le jeu</button>` : ''}
@@ -203,6 +205,7 @@ export function createBindings({ toast } = {}) {
     });
     overlay.querySelector('#keys-reset').onclick = () => { user = {}; save(); render(); toast?.('⌨️ Touches remises par défaut.'); };
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
+    overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // version de bureau (Steam) : plein écran et sortie du jeu
     overlay.querySelector('#keys-lang')?.addEventListener('click', () => setLang(EN ? 'fr' : 'en'));
     overlay.querySelector('#keys-full')?.addEventListener('click', () => window.lyonDesktop?.toggleFullscreen());

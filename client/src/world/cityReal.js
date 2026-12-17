@@ -1695,13 +1695,14 @@ function buildUrbanField(data, bound) {
   const CELL = 72;
   const off = bound + 160;
   const buckets = new Map();
-  const key = (cx, cz) => `${cx}:${cz}`;
+  // clé numérique et points à plat (17/12/2026, chargement) : même minimum
+  const key = (cx, cz) => cx * 65536 + cz;
   const add = (x, z) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     const cx = Math.floor((x + off) / CELL), cz = Math.floor((z + off) / CELL);
     const k = key(cx, cz);
     if (!buckets.has(k)) buckets.set(k, []);
-    buckets.get(k).push([x, z]);
+    buckets.get(k).push(x, z);
   };
   for (const b of data.buildings ?? []) {
     if (b.sousSol) continue;
@@ -1722,9 +1723,12 @@ function buildUrbanField(data, bound) {
     let d2 = Infinity;
     for (let dx = -2; dx <= 2; dx++) {
       for (let dz = -2; dz <= 2; dz++) {
-        for (const p of buckets.get(key(cx + dx, cz + dz)) ?? []) {
-          const px = x - p[0], pz = z - p[1];
-          d2 = Math.min(d2, px * px + pz * pz);
+        const l = buckets.get(key(cx + dx, cz + dz));
+        if (!l) continue;
+        for (let i = 0; i < l.length; i += 2) {
+          const px = x - l[i], pz = z - l[i + 1];
+          const q = px * px + pz * pz;
+          if (q < d2) d2 = q;
         }
       }
     }

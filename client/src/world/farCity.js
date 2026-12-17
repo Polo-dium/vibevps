@@ -163,6 +163,67 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     for (const r of restore.reverse()) r?.();
   }
 
+  // PRÉCHAUFFE (17/12/2026, chargement) : une photo rend la ville dans une
+  // cible (sortie linéaire, sans ton) — chaque matériau y prend une SECONDE
+  // variante de shader (~75 programmes). Compilées au fil des premières
+  // prises, elles tombaient toutes sur les premières images de jeu (un gel
+  // juste à l'arrivée). On les compile en tâche de fond (compileAsync : le
+  // pilote compile en parallèle) AVANT la première photo ; pendant ce temps
+  // la portée de vue normale reste affichée. Seuls les objets que la photo
+  // dessine sont compilés (mêmes exclusions que shootFace).
+  let pret = false, prechauffe = null;
+  function prechauffer() {
+    const p = ctx.camera?.position ?? new THREE.Vector3();
+    const near = enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40; // comme la prise
+    const exclu = (o) => o.userData.horsPanorama || o === sphere || o.renderOrder <= -4 || o.name === 'nuages' || o.name === 'skyline'
+      || o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite || o.isSkinnedMesh || o.isLight;
+    // ce que la photo dessine vraiment : le visible, plus ce qu'elle révèle
+    // (tuiles d'immeubles et de sol, bois et repères lointains)
+    const leaves = new Set(), sph = new THREE.Sphere();
+    // palier Moyen : les tuiles regroupées sont dessinées par leurs lots
+    // (render/tileBatches.js), pas une à une — c'est la variante des lots
+    const lots = ctx.palier?.() === 'moyen' && !ctx.noBatches;
+    const garder = (o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
+      if (lots && o.userData.enLot) return;
+      if (o.userData.lot) { if (lots) leaves.add(o); return; }
+      const g = o.geometry;
+      if (g && !o.isInstancedMesh && !o.isBatchedMesh) {
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
+        // tout entier en deçà du plan proche : jamais dans la photo
+        if (sph.center.distanceTo(p) + sph.radius < near) return;
+      }
+      leaves.add(o);
+    };
+    for (const o of scene.children) if (o.visible && !exclu(o)) o.traverseVisible(garder);
+    for (const o of ctx.buildingTileMeshes ?? []) o.traverse(garder);
+    for (const o of scene.children) if (o.userData.tileOf === ctx.terrainMesh) o.traverse(garder);
+    for (const o of [...(ctx.farCityExtras ?? []), ...(ctx.groupesConfluence ?? [])]) o.traverse(garder);
+    if (lots) scene.traverse((o) => { if (o.userData.lot) leaves.add(o); });
+    const prevRT = renderer.getRenderTarget();
+    const mats = new Set();
+    renderer.setRenderTarget(rts[1 - front], 0);
+    try {
+      // compile() est synchrone : la cible n'a besoin d'être posée que
+      // pendant l'appel (sortie linéaire, sans ton : la variante de la photo)
+      for (const o of leaves) for (const m of renderer.compile(o, cams[0], scene)) mats.add(m);
+    } catch { /* la photo compilera elle-même */ }
+    renderer.setRenderTarget(prevRT);
+    // attente de la fin de compilation sans bloquer (KHR_parallel_shader_compile)
+    const progs = new Set();
+    for (const m of mats) { const pr = renderer.properties.get(m)?.currentProgram; if (pr) progs.add(pr); }
+    return new Promise((ok) => {
+      const t0 = performance.now();
+      const voir = () => {
+        for (const pr of progs) if (pr.isReady()) progs.delete(pr);
+        if (!progs.size || performance.now() - t0 > 60000) ok();
+        else setTimeout(voir, 30);
+      };
+      voir();
+    });
+  }
+
   function update(dt) {
     const p = ctx.camera?.position;
     if (!p) return;
@@ -208,6 +269,13 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       return;
     }
     if (!job) {
+      if (!pret) {
+        if (!prechauffe) {
+          stats.programmes = [renderer.info.programs?.length ?? 0];
+          prechauffe = prechauffer().then(() => { pret = true; stats.programmes.push(renderer.info.programs?.length ?? 0); });
+        }
+        return;
+      }
       const moved = lastP ? Math.hypot(p.x - lastP.x, p.z - lastP.z, (p.y - lastP.y) * 0.5) : Infinity;
       if (moved > (enabled ? MOVE : 45) || now - lastT > EVERY) job = { face: 0, part: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
       return;
@@ -216,6 +284,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     shootFace(rts[1 - front], FACES[job.face], job.p, job.near, job.part);
     if (++job.part === PARTS) { job.part = 0; job.face++; }
     if (job.face === FACES.length) {
+      if (stats.programmes?.length === 2) stats.programmes.push(renderer.info.programs?.length ?? 0); // après la 1re photo (bancs)
       lastP = job.p; lastT = now;
       nears[1 - front] = job.near;
       U.uPB.value.copy(job.p);
@@ -240,6 +309,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       if (!enabled) { U.uOn.value = 0; lastP = null; job = null; fading = -1; }
     },
     get enabled() { return enabled; },
+    get pret() { return pret; }, // variantes de shader compilées (bancs)
     stats,
     sphere,
   };

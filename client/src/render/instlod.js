@@ -15,6 +15,9 @@ export function lodInstances(im, { minD = 0, maxD = 400 } = {}) {
   return e;
 }
 
+// bancs (?debug) : l'empreinte du monde lit les copies de référence
+export const lodEntries = () => all;
+
 // Copie de référence prise au PREMIER tri, pas à l'enregistrement : les
 // saisons (world/seasons.js) recolorent les instances après la construction.
 function capture(e) {

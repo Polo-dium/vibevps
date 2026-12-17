@@ -2166,6 +2166,36 @@ npm start          # serveur de prod (sert client/dist)
     tronçons de mur). `tools/test-compact.mjs`. Le banc photo varie avec
     l'heure RÉELLE (neige du jour, Roi de la colline) : comparer deux
     versions lancées l'une juste après l'autre.
+  - CHARGEMENT (17/12/2026, Polo : « une minute, on se dit que c'est pété ») :
+    CHRONO SUR L'APPAREIL — `client/src/chrono.js` : chaque chargement relève
+    ses étapes (`window.__etapes` + repères `script lancé`, `carte reçue`,
+    `pseudo demandé` / `validé`), la première image et le moment où le jeu
+    devient fluide (10 images de suite sous 70 ms), suivis 15 s / 30 images ;
+    rapport rangé dans `localStorage lyon_chrono` (5 derniers), affiché par
+    `?chrono`, menu ☰ → Réglages → ⏱️ Temps de chargement, menu Commandes (N)
+    → ⏱️ Chargement (Copier). Rien n'est envoyé. C'est LUI qui dit où passe le
+    temps sur un vrai téléphone : le banc de la machine de dev (rendu
+    logiciel) passe ~60 s sur la PREMIÈRE IMAGE (SwiftShader compile ses
+    pipelines au premier dessin, temps natif hors appels WebGL) — artefact du
+    rendu logiciel, pas du jeu. PRÉCHAUFFE DE LA VILLE LOINTAINE (farCity.js) :
+    la photo rend dans une cible (sortie linéaire, sans ton) = une 2e variante
+    de shader par matériau (~75 programmes), compilées avant sur les premières
+    images de jeu ; désormais `prechauffer()` les compile en fond
+    (`renderer.compile(objet, caméra, scène)` avec la cible posée le temps de
+    l'appel, attente non bloquante par `program.isReady()`) AVANT la première
+    photo — seulement ce que la photo dessine (visible + tuiles révélées, hors
+    plan proche ; au Moyen les LOTS `userData.lot` et pas leurs sources
+    `enLot`). `farCity.pret`, `farCity.stats.programmes` (bancs). MICRO-
+    OPTIMISATIONS du même jour (monde identique, empreinte vérifiée) : disques
+    précalculés de l'occupation des jardins, index par bandes de z de `inRing`
+    (greens.js), `edgeDist` (passerelles.js) avec boîtes en cache, grille de
+    64 m des tabliers dans le `terrainHeight` des ponts, clés numériques du
+    champ urbain, remappage en Int32Array (tiles.js). banc-demarrage.mjs :
+    attend la PREMIÈRE IMAGE, temps WebGL BLOQUANT par étape et famille
+    (compilation, état des programmes, dessin…), `--propres=N` (temps propre
+    par fonction), `--fonction=loop --profondeur=3`. Empreinte du monde :
+    `window.__game.lodEntries()` donne les copies de référence de lodInstances
+    (somme stable quelle que soit la position du joueur).
   - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
     graphique : « la page ne répond pas ») : la ville se bâtissait en UN
     bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce

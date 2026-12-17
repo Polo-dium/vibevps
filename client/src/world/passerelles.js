@@ -37,11 +37,43 @@ export function insidePoly(r, x, z) {
 // Distance exacte jusqu'au bord de l'eau le long d'un rayon parti de l'eau
 // (polygones OSM : le masque à 4 m peut se tromper d'une maille, et la
 // chaussée du quai commence ~3 m plus loin)
+// (17/12/2026, chargement) côtés à plat + boîte englobante par anneau, en
+// cache : un anneau dont la boîte n'est pas touchée par le rayon ne peut pas
+// l'être par ses côtés — même distance, ~10 × moins de calcul
+const flatRings = new WeakMap();
+function flatOf(polys) {
+  let f = flatRings.get(polys);
+  if (f) return f;
+  f = polys.map((ring) => {
+    const n = ring.length, P = new Float64Array(n * 2);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = ring[i][0], z = ring[i][1];
+      P[i * 2] = x; P[i * 2 + 1] = z;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    return { P, n, x0: x0 - 1e-6, x1: x1 + 1e-6, z0: z0 - 1e-6, z1: z1 + 1e-6 };
+  });
+  flatRings.set(polys, f);
+  return f;
+}
 export function edgeDist(polys, x, z, dx, dz) {
   let best = Infinity;
-  for (const ring of polys) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [ax, az] = ring[j], [bx, bz] = ring[i];
+  for (const R of flatOf(polys)) {
+    // rayon (t > 0) contre la boîte de l'anneau
+    let t0 = 0, t1 = Infinity;
+    if (Math.abs(dx) < 1e-12) { if (x < R.x0 || x > R.x1) continue; } else {
+      let a = (R.x0 - x) / dx, b = (R.x1 - x) / dx; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    }
+    if (Math.abs(dz) < 1e-12) { if (z < R.z0 || z > R.z1) continue; } else {
+      let a = (R.z0 - z) / dz, b = (R.z1 - z) / dz; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    }
+    if (t0 > t1 || t0 > best) continue;
+    const P = R.P, n = R.n;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = P[j * 2], az = P[j * 2 + 1], bx = P[i * 2], bz = P[i * 2 + 1];
       const ex = bx - ax, ez = bz - az;
       const den = dx * ez - dz * ex;
       if (Math.abs(den) < 1e-9) continue;

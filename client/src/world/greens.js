@@ -36,10 +36,44 @@ function ringOf(p) {
   return r;
 }
 
+// CHARGEMENT (17/12/2026) : un grand polygone (Tête d'Or : des milliers de
+// sommets) est testé pour chaque arbre candidat. Ses côtés sont rangés par
+// bande de z une fois (cache) ; le test ne lit que ceux de la bande du point,
+// avec EXACTEMENT le même calcul (parité des croisements) — même résultat.
+const ringIdx = new WeakMap();
+function ringIndex(r) {
+  let ix = ringIdx.get(r);
+  if (ix) return ix;
+  const n = r.length, X = new Float64Array(n), Z = new Float64Array(n);
+  let z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < n; i++) { X[i] = r[i][0]; Z[i] = r[i][1]; z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); }
+  const B = Math.max(1, Math.min(512, n >> 1)), k = B / Math.max(1e-9, z1 - z0);
+  const bin = (z) => Math.min(B - 1, Math.max(0, Math.floor((z - z0) * k)));
+  const cnt = new Int32Array(B + 1);
+  for (let i = 0, j = n - 1; i < n; j = i++) for (let b = bin(Math.min(Z[i], Z[j])); b <= bin(Math.max(Z[i], Z[j])); b++) cnt[b + 1]++;
+  for (let b = 0; b < B; b++) cnt[b + 1] += cnt[b];
+  const fill = cnt.slice(0, B), E = new Int32Array(cnt[B]);
+  for (let i = 0, j = n - 1; i < n; j = i++) for (let b = bin(Math.min(Z[i], Z[j])); b <= bin(Math.max(Z[i], Z[j])); b++) E[fill[b]++] = i;
+  ix = { X, Z, z0, z1, bin, cnt, E, n };
+  ringIdx.set(r, ix);
+  return ix;
+}
 function inRing(r, x, z) {
+  if (r.length < 24) {
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, zi] = r[i], [xj, zj] = r[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const { X, Z, z0, z1, bin, cnt, E, n } = ringIndex(r);
+  if (!(z >= z0 && z <= z1)) return false; // hors de la bande : aucun croisement
   let inside = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, zi] = r[i], [xj, zj] = r[j];
+  const b = bin(z);
+  for (let e = cnt[b]; e < cnt[b + 1]; e++) {
+    const i = E[e], j = i === 0 ? n - 1 : i - 1;
+    const xi = X[i], zi = Z[i], xj = X[j], zj = Z[j];
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
