@@ -1,0 +1,24 @@
+{
+ "date": "2026-12-17",
+ "source": "LiDAR 2023 Métropole de Lyon / CRAIG (Licence Ouverte 2.0)",
+ "crs": "EPSG:3946",
+ "fenetre": [
+  1840314,
+  5171450,
+  1845161,
+  5178381
+ ],
+ "infrarouge": false,
+ "arbres": 120640,
+ "hauteur_mediane": 10.822958946228027,
+ "rayon_median": 3.949327084834294,
+ "hauteurs": {
+  "3-6": 26263,
+  "6-10": 29105,
+  "10-15": 25699,
+  "15-20": 19796,
+  "20-30": 18340,
+  "30-99": 1437
+ },
+ "secondes": 41
+}
