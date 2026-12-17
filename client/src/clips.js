@@ -1,20 +1,19 @@
 // CLIPS (07/12/2026, demande de Polo) : « garder les 15 / 30 / 60 dernières
 // secondes ». L'image du jeu est encodée EN CONTINU par l'encodeur vidéo du
-// navigateur (WebCodecs, H.264 matériel si possible, 1280×720 ou 960×540,
-// 30 i/s, une image clé par seconde) ; les morceaux encodés des 62 dernières
+// navigateur (WebCodecs, H.264 matériel si possible, 360p à 720p,
+// 20 à 30 i/s, une image clé par seconde) ; les morceaux encodés des 62 dernières
 // secondes restent en mémoire (~30 Mo). F8 (ou menu ☰ → 🎬) : on choisit la
 // durée, les morceaux depuis l'image clé voulue sont rangés dans un MP4
 // (mp4-muxer, sans réencodage) et téléchargés. Le son du jeu (bus maître
 // WebAudio) suit en AAC, ou Opus si l'AAC n'est pas encodable ici.
 // Pas sur mobile ni au palier Bas par défaut (batterie, pixels) : réglage
 // `lyon_clips` = '1' / '0' (bouton du panneau).
-import { raceHighlights, clipButton } from './raceHighlights.js';
+import { raceHighlights, clipButton, captureProfile } from './raceHighlights.js';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { getAudioGraph } from './audio.js';
 import { state } from './state.js';
 
 const KEEP_S = 62;
-const FPS = 30;
 const LS = 'lyon_clips';
 
 export function createClips({ renderer, ui, quality, isTouch }) {
@@ -26,13 +25,13 @@ export function createClips({ renderer, ui, quality, isTouch }) {
 
   let enc = null, aenc = null, W = 0, H = 0, off = null, g = null;
   let vChunks = [], aChunks = [], vMeta = null, aMeta = null, audioCfg = null;
-  let frameN = 0, t0 = 0, lastCap = -1, lastKey = -1e9, failed = false, audioStop = null;
+  let fps=30, nextCap=null, frameN = 0, t0 = 0, lastKey = -1e9, failed = false, audioStop = null;
 
   let auto=wanted;
   try { auto=(localStorage.getItem('lyon_race_clips') ?? (wanted?'1':'0'))==='1'; } catch {}
   const highlights=raceHighlights({
     enabled:()=>auto && supported && !failed && !state.tournage,
-    cut:(start,end)=>pack((start-t0)*1000,(end-t0)*1000)?.blob,
+    cut:(start,end)=>select((start-t0)*1000,(end-t0)*1000),
     toast:ui.toast, changed:renderRecent,
   });
   function autoClips(on) {
@@ -46,8 +45,11 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     if (meta?.decoderConfig) vMeta = meta;
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
-    vChunks.push({ data, type: chunk.type, ts: chunk.timestamp, dur: chunk.duration ?? 1e6 / FPS });
+    vChunks.push({ data, type: chunk.type, ts: chunk.timestamp, dur: chunk.duration ?? 1e6 / fps });
     // on ne garde que les 62 dernières secondes, en coupant sur une image clé
+    // Une éviction par seconde, au lieu de reparcourir le premier GOP
+    // à chaque image, sans couper entre deux images clés.
+    if (chunk.type!=='key') return;
     const limit = chunk.timestamp - (wanted ? KEEP_S : 10) * 1e6;
     let i = 0;
     while (i < vChunks.length && vChunks[i].ts < limit) i++;
@@ -60,13 +62,17 @@ export function createClips({ renderer, ui, quality, isTouch }) {
   async function start() {
     if (enc || starting || !supported || failed) return;
     starting = true;
-    const big = quality.level === 'eleve' && !isTouch;
-    const sizes = [big ? [1280, 720, 'avc1.4d0028'] : [960, 540, 'avc1.4d0020'], [960, 540, 'avc1.42001f'], [640, 360, 'avc1.42001f']];
+    const profile=captureProfile(quality.level,isTouch);
+    fps=profile.fps;
+    const sizes=[[profile.w,profile.h,profile.w>1000?'avc1.4d0028':'avc1.4d0020']];
+    if (profile.w>960) sizes.push([960,540,'avc1.42001f']);
+    else if (profile.w>640) sizes.push([profile.w,profile.h,'avc1.42001f']);
+    sizes.push([640,360,'avc1.42001f']);
     // matériel d'abord, logiciel ensuite (machines sans encodeur H.264 matériel)
     const tries = [];
     for (const z of sizes) for (const accel of ['prefer-hardware', 'no-preference']) tries.push([...z, accel]);
     for (const [w, h, codec, accel] of tries) {
-      const cfg = { codec, width: w, height: h, bitrate: w > 1000 ? 4_500_000 : 2_800_000, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration: accel };
+      const cfg = { codec, width: w, height: h, bitrate: w===640 ? 1_200_000 : Math.min(profile.rate,w>960 ? 4_500_000 : 2_800_000), framerate: fps, avc: { format: 'avc' }, hardwareAcceleration: accel };
       try {
         const ok = await VideoEncoder.isConfigSupported(cfg);
         if (!ok.supported) continue;
@@ -144,7 +150,7 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     try { enc?.close(); } catch { /* */ }
     try { aenc?.close(); } catch { /* */ }
     audioStop?.();
-    lastKey=-1e9; lastCap=-1;
+    lastKey=-1e9; nextCap=0; off=g=null;
     enc = aenc = null; audioStop = null;
     vChunks = []; aChunks = []; vMeta = aMeta = null; audioCfg = null;
   }
@@ -157,14 +163,18 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     if (!enc) { start(); return; }
     if (enc.state !== 'configured' || enc.encodeQueueSize > 4) return;
     const now = performance.now();
-    if (lastCap >= 0 && now - lastCap < 1000 / FPS - 2) return;
-    lastCap = now;
+    if (nextCap!==null && now+0.5<nextCap) return;
+    const interval=1000/fps;
+    // Conserver la fraction de trame à 24 sur 60 Hz, sans rattrapage après pause.
+    nextCap=(nextCap===null || now-nextCap>=interval ? now : nextCap)+interval;
     try {
       const src=renderer.domElement;
       const scale=Math.min(W/src.width,H/src.height);
       const w=src.width*scale, h=src.height*scale;
-      g.fillStyle='#071320';
-      g.fillRect(0,0,W,H);
+      if (w<W-.01 || h<H-.01) {
+        g.fillStyle='#071320';
+        g.fillRect(0,0,W,H);
+      }
       g.drawImage(src,(W-w)/2,(H-h)/2,w,h);
       if (highlights.active) {
         g.fillStyle='rgba(8,20,30,.82)';
@@ -180,7 +190,7 @@ export function createClips({ renderer, ui, quality, isTouch }) {
         }
         highlights.tick(now);
       }
-      const frame = new VideoFrame(off, { timestamp: Math.round((now - t0) * 1000), duration: Math.round(1e6 / FPS) });
+      const frame = new VideoFrame(off, { timestamp: Math.round((now - t0) * 1000), duration: Math.round(1e6 / fps) });
       // une image clé par seconde de JEU (pas toutes les 30 images : à faible
       // cadence, les clips commençaient bien trop tôt)
       const key = now - lastKey >= 1000;
@@ -197,15 +207,14 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     try { await aenc?.flush(); } catch { /* */ }
     const last=vChunks.at(-1)?.ts;
     if (last==null) return;
-    const result=pack(last-seconds*1e6,last,true);
+    const result=select(last-seconds*1e6,last,true)?.();
     if (!result) return;
-    const {blob,from,withAudio}=result;
-    download(blob,last,from,withAudio);
+    download(result.blob,last,result.from,result.withAudio);
   }
 
   // Remuxe directement les blocs encodés. Les temps forts ne prennent
   // jamais d'images d'avant la course ou d'après l'action sélectionnée.
-  function pack(start,end,manual=false) {
+  function select(start,end,manual=false) {
     let i=vChunks.findIndex(c=>c.type==='key' && c.ts>=start);
     if (manual) {
       // Un clip manuel peut remonter à l'image clé précédente.
@@ -214,13 +223,21 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     }
     if (i<0) return null;
     const from=vChunks[i].ts;
-    const video=vChunks.slice(i).filter(c=>c.ts<=end);
+    let j=vChunks.length;
+    while (j>i && vChunks[j-1].ts>end) j--;
+    const video=vChunks.slice(i,j);
     if (video.length<2) return null;
-    const audio=aChunks.filter(c=>c.ts>=from && c.ts<=video.at(-1).ts);
+    const to=video.at(-1).ts;
+    const audio=aChunks.filter(c=>c.ts>=from && c.ts<=to);
     const withAudio=Boolean(audioCfg && aMeta && audio.length);
+    // Garde des références aux blocs compressés même si le tampon tourne.
+    const packet={video,audio,from,withAudio,W,H,fps,vMeta,aMeta,audioCfg};
+    return manual ? ()=>pack(packet) : ()=>pack(packet).blob;
+  }
+  function pack({video,audio,from,withAudio,W,H,fps,vMeta,aMeta,audioCfg}) {
     const muxer = new Muxer({
       target: new ArrayBufferTarget(),
-      video: { codec: 'avc', width: W, height: H, frameRate: FPS },
+      video: { codec: 'avc', width: W, height: H, frameRate: fps },
       audio: withAudio ? { codec: audioCfg.mux, sampleRate: audioCfg.sampleRate, numberOfChannels: 2 } : undefined,
       fastStart: 'in-memory',
       firstTimestampBehavior: 'offset',
@@ -351,5 +368,5 @@ export function createClips({ renderer, ui, quality, isTouch }) {
 
   return { highlights, autoClips, get auto(){return auto && supported && !failed;},
     get available(){return supported && !failed;}, shareButton:item=>clipButton(item,ui.toast),
-    capture, open, close, save, isOpen: () => !el.classList.contains('hidden'), get recording() { return Boolean(enc); }, get debug() { return { wanted, supported, failed, n: vChunks.length, W, H, audio: audioCfg?.mux }; } };
+    capture, open, close, save, isOpen: () => !el.classList.contains('hidden'), get recording() { return Boolean(enc); }, get debug() { return { wanted, supported, failed, n: vChunks.length, W, H, fps, audio: audioCfg?.mux }; } };
 }
