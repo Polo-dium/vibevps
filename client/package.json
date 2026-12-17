@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@happy-oyster/js-sdk": "^0.1.5",
     "mp4-muxer": "^5.2.2",
     "three": "^0.172.0"
   },

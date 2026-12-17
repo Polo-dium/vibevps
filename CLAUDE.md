@@ -2488,6 +2488,37 @@ npm start          # serveur de prod (sert client/dist)
     `weaponModels.js`), joueurs distants, voix.
   - `src/games/` — bornes d'arcade : mini-jeux HTML autonomes en iframe
     sandbox (`builtin/`), pont clavier par postMessage (`shell.js`).
+  - BORNE DES MONDES (17/12/2026, demande de Polo : « borne d'arcade 3.0 ») :
+    borne `MONDES` à gauche de la porte de la salle (arcade.js), branchée sur
+    un MODÈLE DE MONDE — le joueur décrit un monde, s'y promène 60 s en flux
+    vidéo et repart avec son clip « Only in Vibe VPS ». Serveur
+    `server/src/worldArcade.js` (`/api/world/status|start|session/:id|end`) :
+    `WORLD_PROVIDER` vide = borne ÉTEINTE (défaut), `simu` = faux monde
+    dessiné par le navigateur (gratuit, pour essayer), `happyoyster` =
+    HappyOyster Adventure d'Alibaba Model Studio (`DASHSCOPE_API_KEY`,
+    `DASHSCOPE_WORKSPACE`, `DASHSCOPE_REGION`) : image de départ par
+    Qwen-Image (l'API l'exige, paysage 1,5 à 2), création du monde, billet à
+    usage unique + clé temporaire remis UNE fois au navigateur — la clé
+    principale ne quitte jamais le serveur, le flux vidéo ne passe pas par
+    lui. ÉCRIT D'APRÈS LA DOC, PAS ENCORE ESSAYÉ AVEC UNE VRAIE CLÉ.
+    FILTRE des demandes (`checkPrompt`) : filtre de mots du jeu, liste propre
+    aux mondes (`WORLD_BLOCK`), puis Claude Haiku juge et réécrit en anglais
+    sans marque ni personne réelle (juge en panne = refus ; sans
+    `ANTHROPIC_API_KEY` : listes seules), puis contrôles du fournisseur ;
+    tout est journalisé (`npc_log`, PNJ `monde`). COÛT : une session à la
+    fois pour tout le serveur, `WORLD_SESSION_SEC` (60 / 90 / 120),
+    `WORLD_DAILY_SEC` (budget du jour en base, table `meta`, compté dès que
+    la session est prête), `WORLD_PLAYER_DAILY`, `WORLD_COOLDOWN_SEC`.
+    Message réseau `monde` { on, name, prompt, img } : l'écran de la borne
+    montre aux autres qui voyage (PAS le flux en direct : le SDK ne sert
+    qu'un spectateur par session). Client `games/worldShell.js` : SDK
+    `@happy-oyster/js-sdk` chargé par import dynamique à l'ouverture d'un
+    vrai voyage seulement (morceaux à part, ~1,1 Mo, rien dans le lot
+    principal), commandes par `event.code` (ZQSD physiques) envoyées 20×/s,
+    tactile (joystick + glisser), clip = toute la session enregistrée par
+    MediaRecorder à travers un canvas 720p qui pose le bandeau. Bancs :
+    `node --test tools/test-monde.mjs` (filtre, file, quotas, budget) et
+    `client/banc-monde.html` (la borne seule, sans charger la ville).
   - `src/tags/` — bombe de peinture, décals réseau, éditeur de tags.
   - `src/progress.js` — niveaux (`levelOf`) et définitions des succès.
   - `src/tournage.js` — MODE TOURNAGE (`?tournage`, chargé à la demande) :

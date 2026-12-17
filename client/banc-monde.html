@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banc — borne des mondes</title>
+</head>
+<body style="background:#06070f">
+  <!-- Banc de la BORNE DES MONDES : la borne seule, sans charger la ville.
+       npm run dev (avec WORLD_PROVIDER=simu dans .env), puis
+       http://localhost:5173/banc-monde.html — un joueur jetable est créé. -->
+  <script type="module">
+    import './src/ui/styles.css';
+    import { state, apiFetch } from './src/state.js';
+    import { createWorldShell } from './src/games/worldShell.js';
+    const name = 'Banc' + Math.floor(Math.random() * 1e6);
+    state.auth = await apiFetch('/register', { method: 'POST', body: JSON.stringify({ name }) });
+    const shell = createWorldShell({ onToast: (m) => console.log('toast :', m) });
+    shell.open();
+    window.addEventListener('keydown', (e) => { if (e.code === 'Escape') shell.isOpen() ? shell.close() : shell.open(); });
+    window.shell = shell;
+  </script>
+</body>
+</html>

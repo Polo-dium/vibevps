@@ -9,7 +9,7 @@ const BODY_MAT = new THREE.MeshLambertMaterial({ color: 0x171e30 });
 const PANEL_MAT = new THREE.MeshLambertMaterial({ color: 0x2a3550 });
 const NEONS = [0x00ffd5, 0xff3df0, 0xffe14d, 0x4dff6a, 0xff7a4d, 0x4da6ff, 0xc44dff];
 
-export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
+export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onOpenWorld }) {
   const { x: acx, z: acz, w, d, h, doorWidth, doorHeight } = ARCADE;
   // Pavillon construit dans un repère LOCAL (centre à l'origine, porte vers
   // +z local), puis pivoté d'un seul bloc : sur le vrai Lyon, la porte
@@ -241,6 +241,57 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
     creator: true,
   });
 
+  // BORNE DES MONDES (modèle de monde, games/worldShell.js) : à gauche de la
+  // porte en entrant, dos au mur sud. Son écran montre aux autres qui voyage
+  // et dans quel monde (message réseau `monde`, voir setWorldScreen).
+  const worldMachine = buildMachine(ictx, {
+    x: cx - 6.5, z: south - 1.4, ry: Math.PI,
+    title: 'MONDES',
+    accent: 0xff3df0,
+    label: 'E — Borne des MONDES (explore un monde inventé)',
+    action: () => onOpenWorld?.(),
+    creator: true,
+  });
+  const worldIdle = worldMachine.screen.material.map;
+  let worldLive = null;
+  function setWorldScreen(msg) {
+    worldLive?.dispose();
+    worldLive = null;
+    if (!msg?.on) { worldMachine.screen.material.map = worldIdle; return; }
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 192;
+    const g = c.getContext('2d');
+    const paint = (img) => {
+      g.fillStyle = '#06070f'; g.fillRect(0, 0, 256, 192);
+      if (img) { g.globalAlpha = 0.8; g.drawImage(img, 0, 0, 256, 192); g.globalAlpha = 1; }
+      g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 118, 256, 74);
+      g.textAlign = 'center';
+      g.fillStyle = '#ff3df0'; g.font = 'bold 22px "Courier New", monospace';
+      g.fillText(String(msg.name ?? '').slice(0, 16), 128, 142);
+      g.fillStyle = '#e8f6ff'; g.font = '13px "Courier New", monospace';
+      const words = String(msg.prompt ?? '').split(' ');
+      let line = '', y = 160;
+      for (const w of words) {
+        if (g.measureText(line + w).width > 236 && line) { g.fillText(line, 128, y); line = ''; y += 15; if (y > 185) break; }
+        line += w + ' ';
+      }
+      if (y <= 185) g.fillText(line, 128, y);
+      if (worldLive) worldLive.needsUpdate = true;
+    };
+    paint(null);
+    worldLive = new THREE.CanvasTexture(c);
+    worldLive.colorSpace = THREE.SRGBColorSpace;
+    worldMachine.screen.material.map = worldLive;
+    // Première image du monde (hébergée par le fournisseur) : affichée si son
+    // serveur autorise la lecture depuis une autre origine, sinon texte seul
+    if (msg.img) {
+      const live = worldLive, img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => { if (worldLive === live) { try { paint(img); } catch { /* image illisible */ } } };
+      img.src = msg.img;
+    }
+  }
+
   // Jetpack posé dans la salle, près de l'entrée : on s'équipe et on décolle
   // direct par la porte (plus besoin d'aller jusqu'à la Confluence)
   buildJetpackPad(ictx, cx, south - 4.5);
@@ -267,7 +318,7 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
     }
   }
 
-  return { syncMachines };
+  return { syncMachines, setWorldScreen };
 }
 
 function buildMachine(ctx, { x, z, ry, title, accent, label, action, creator = false }) {
@@ -324,6 +375,7 @@ function buildMachine(ctx, { x, z, ry, title, accent, label, action, creator = f
     minZ: z - 0.65, maxZ: z + 0.65,
   });
   ctx.interactables.push({ x, z, r: 2.3, label, action });
+  return { group, screen };
 }
 
 // Façade de pavillon (un module de ~4,2 m × 9 m) : pierre de taille,

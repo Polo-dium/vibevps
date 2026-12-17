@@ -74,6 +74,7 @@ import { audio } from './audio.js';
 import { createSpray } from './tags/spray.js';
 import { createTagEditor } from './tags/editor.js';
 import { createGameShell } from './games/shell.js';
+import { createWorldShell } from './games/worldShell.js';
 import { createUi } from './ui/hud.js';
 import { createTalk } from './ui/talk.js';
 import { createProgress } from './progress.js';
@@ -924,10 +925,13 @@ async function boot() {
     },
     onDaily: applyDaily,
   });
+  const worldShell = createWorldShell({ onToast: ui.toast });
   const arcade = buildArcade(ctx, {
     onPlayGame: (game) => shell.open(game),
     onOpenCreator: () => ui.openCreator(),
+    onOpenWorld: () => worldShell.open(),
   });
+  net.on('monde', (msg) => arcade.setWorldScreen(msg));
   arcade.syncMachines(state.games);
 
   const range = buildRange(RANGE.rot ? rotatedCtx(ctx, RANGE.rot.cx, RANGE.rot.cz, RANGE.rot.yaw) : ctx, {
@@ -2599,6 +2603,7 @@ async function boot() {
       if (clips.isOpen()) clips.close();
       if (quartiers.isOpen()) quartiers.close();
       if (talk.isOpen()) talk.close();
+      else if (worldShell.isOpen()) worldShell.close();
       else if (shell.isOpen()) shell.close();
       else if (tagEditor.isOpen()) tagEditor.close();
       else ui.closeTopOverlay();
