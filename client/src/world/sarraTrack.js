@@ -1,15 +1,24 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 
 // Repères simplifiés de lyon-osm.json (© contributeurs OpenStreetMap, ODbL).
-// Sarra : lacets du sentier de 566 m élargis pour la DH, bas de piste libre.
+// Sarra : axe simplifié du sentier de 566 m, épingles élargies pour la DH.
 // Ce ne sont pas des traces GPS de compétition. Les distances sont recalculées.
+// Altitudes (m jeu) échantillonnées tous les 10 m sur lyon-osm.json,
+// dernière valeur à 555 m. Grille de 20 m interpolée sur les deux axes.
+// Les bosses de course sont ajoutées séparément au relief naturel.
+const relief = [93.6,92.9,92.2,91.5,91,90.5,90.2,89.8,89.3,88.1,86.7,86.2,
+  86.4,87,87.6,88.4,89.2,89.7,90.2,89.8,88.7,87.7,86.8,85.9,85.1,84.3,
+  83.3,82.1,81.4,82,82.8,82.1,80.4,79.5,78.7,77.6,75.4,73.1,72.6,72.4,
+  70.3,69.9,68,67,66.1,63.7,61.2,59.3,57.5,54.9,52,50.7,49,45.9,42.8,39.7,38.3];
+
 export const tracks = [
-  { name: 'Avalanche Cup', place: 'Fourvière · La Sarra', drop: 60, width: 2.45,
-    points: [[-1298,-626],[-1265,-628],[-1217,-627],[-1208,-635],[-1217,-644],
-      [-1288,-653],[-1295,-661],[-1283,-669],[-1232,-668],[-1210,-674],
-      [-1209,-685],[-1243,-697],[-1246,-706],[-1232,-714],[-1198,-716],
-      [-1191,-724],[-1204,-740],[-1195,-750],[-1167,-759],[-1162,-768],
-      [-1175,-787],[-1163,-818],[-1147,-842],[-1143,-875],[-1152,-897],[-1145,-921],[-1136,-970]] },
+  { name: 'Avalanche Cup', place: 'Fourvière · La Sarra', drop: Math.round(relief[0]-relief.at(-1)), width: 2.45,
+    points: [[-1297.6,-625.8],[-1265,-628],[-1217,-627],[-1208,-635],[-1217,-644],
+      [-1288,-653],[-1295,-659],[-1283,-664],[-1232,-663],[-1216,-668],
+      [-1224,-675],[-1244,-677],[-1249,-683],[-1241,-689],[-1212,-688],
+      [-1206,-693],[-1200,-706],[-1215,-715],[-1209,-721],[-1194,-718],
+      [-1191,-724],[-1205,-740],[-1195,-750],[-1167,-759],[-1162,-768],
+      [-1175,-787],[-1162.6,-818.4]] },
   { name: 'Fourvière', place: 'Descente sur route', width: 3.65, drop: 63,
     points: [[-668,-286],[-735,-240],[-747,-220],[-802,-200],[-822,-166],[-755,-155],
       [-685,-147],[-685,-105],[-770,-64],[-782,-51],[-773,-30],[-778,10],
@@ -25,11 +34,18 @@ export function makeTrack(index) {
   curve.arcLengthDivisions = 2400;
   const length = Math.floor(curve.getLength());
   const grade = spec.drop / length;
-  const jumps = index ? [] : [[36,1.15],[length-171,1.35],[length-89,1.65],
-    [length-81,0.65],[length-73,0.85],[length-29,1.15]];
-  const stairs = s => !index && s >= 128 && s < 150;
+  const jumps = index ? [] : [[36,1.15],[length-236,1.1],[length-97,1.45],
+    [length-89,0.65],[length-81,0.85],[length-25,1.05]];
+  const stairs = s => !index && s >= 205 && s < 222;
+  function terrain(s) {
+    if (index) return -grade*s;
+    const d = Math.max(0,Math.min(length,s));
+    const i = Math.min(relief.length-2,Math.floor(d/10));
+    const f = (d-i*10)/Math.min(10,length-i*10);
+    return relief[i]-relief[0]+(relief[i+1]-relief[i])*f;
+  }
   function ground(s) {
-    let y = -grade*s;
+    let y = terrain(s);
     for (const [lip,h] of jumps) {
       const d = s-lip;
       if (d>=-6 && d<=0) y += h*((d+6)/6)**2;
@@ -44,18 +60,18 @@ export function makeTrack(index) {
     if (s<0 || s>length) p.addScaledVector(f,s<0?s:s-length);
     return {p,f,right:new Vector3(-f.z,0,f.x)};
   }
-  // Courbure signée lissée sur l'empattement et l'anticipation du pilote.
   const gates = [];
   for (let s=55; s<length-35; s+=74) {
     if (!jumps.some(([lip])=>Math.abs(lip-s)<25)) {
       gates.push({s, x:(gates.length%2 ? -1 : 1)*spec.width*.48});
     }
   }
+  // Courbure signée mesurée sur 6 m.
   const turns = Array.from({length:length+1},(_,s) => frame(s+3).f.dot(frame(s-3).right)/6);
-  const sector = s => index ? spec.place : s<60 ? 'Esplanade' : s<128 ? 'La Soucoupe'
-    : s<150 ? 'Escaliers' : s<length-190 ? 'Sous-bois' : s<length-105 ? 'La clairière'
-    : s<length-53 ? 'La triple' : 'Sprint final';
-  return {...spec,length,grade,ground,gates, jumps,stairs,frame,turns,sector,index};
+  const sector = s => index ? spec.place : s<60 ? 'Esplanade' : s<105 ? 'Premier lacet' : s<175 ? 'Relance' : s<205 ? 'La Soucoupe'
+    : s<222 ? 'Escaliers' : s<length-125 ? 'Sous-bois' : s<length-105 ? 'La clairière'
+    : s<length-70 ? 'La triple' : s<length-30 ? 'Le pendule' : 'Sprint final';
+  return {...spec,length,grade,terrain,ground,gates, jumps,stairs,frame,turns,sector,index};
 }
 
 export function rider() {
@@ -102,7 +118,7 @@ export function step(t,b,control,dt) {
     b.y = floor;
     for (const [lip,h] of t.jumps) {
       if (prev<lip && b.s>=lip && b.v>4) {
-        b.vy = b.v*(h/3-t.grade);
+        b.vy = b.v*(h/3 + t.terrain(lip)-t.terrain(lip-1));
         b.y = t.ground(lip);
         b.air = dt;
         break;
