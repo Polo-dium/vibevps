@@ -108,6 +108,11 @@ import { initFov, updateViewmodelFov } from './player/fov.js';
 import { markSousSol } from './world/charite.js';
 import { markCouverts } from './world/couverts.js';
 
+// brume du départ (voir viewCap dans boot) : portée à l'arrivée au palier
+// Élevé, vitesse maximale de la levée (m/s). `?brume=N` pour essayer.
+const BRUME_DEPART = Number(new URLSearchParams(location.search).get('brume')) || 800;
+const BRUME_VITESSE = 150;
+
 async function boot() {
   chronoMark('script lancé'); // chrono du chargement sur l'appareil (chrono.js)
   startI18n(); // version anglaise : traduit le DOM à la volée (i18n.js)
@@ -432,10 +437,19 @@ async function boot() {
   // fps (voir la boucle principale) : une machine qui peine voit moins loin
   // au lieu de ramer, et retrouve sa distance dès qu'elle respire.
   let viewScale = 1;
+  // BRUME DU DÉPART (17/12/2026, chargement) : au palier Élevé, la portée
+  // de 2,4 km mettait presque toute la ville au GPU avant la première image
+  // (7 s sur une Adreno 840). On arrive dans une brume matinale, portée
+  // plafonnée à BRUME_DEPART ; la préchauffe en fond (render/prechauffe.js)
+  // prépare le décor du plus proche au plus loin et la brume se lève à son
+  // rythme — ce qui sort de la brume est déjà prêt. `?nobrume` = l'ancien
+  // départ, portée complète d'emblée.
+  let viewCap = null;
   let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
     if (!ctx.worldBound) return; // monde procédural : rien à borner
-    const view = Math.min(preset.viewDistance * viewScale, ctx.worldBound * 2);
+    let view = Math.min(preset.viewDistance * viewScale, ctx.worldBound * 2);
+    if (viewCap && preset.viewDistance >= 1500) view = Math.min(view, viewCap);
     ctx.viewDistance = view;
     // Rendu plat au-delà de la portée (paliers sans grande portée) : ce qui
     // est loin est net, la brume peut donc être celle d'une portée bien plus
@@ -1753,16 +1767,26 @@ async function boot() {
   // celui à portée de vue. C'est de LOIN le premier poste de draw calls
   // (~700 sur ~950 mesurés au centre-ville) — voir world/culling.js.
   const culler = createDistanceCuller(scene, () => controls.position);
-  ctx.updatables.push((dt) => culler.update(dt, ctx.viewDistance));
+  // (tous ces masquages par distance sont aussi dans ctx.cullers : appliqués
+  // une fois AVANT le rendu de préchauffage, qui sinon dessinait — et
+  // envoyait au GPU — tout le petit décor et toutes les tuiles du champ)
+  const cullers = (ctx.cullers ??= []);
+  const cullDecor = (dt) => culler.update(dt, ctx.viewDistance);
+  ctx.updatables.push(cullDecor);
+  cullers.push(cullDecor);
   // tuiles des grands maillages : masquées au-delà de la portée de vue
   let tileTimer = 0;
-  ctx.updatables.push((dt) => {
+  const cullGrandes = (dt) => {
     if ((tileTimer -= dt) > 0) return;
     tileTimer = 0.5;
     cullTiles(controls.position, ctx.viewDistance ?? 99999);
-  });
+  };
+  ctx.updatables.push(cullGrandes);
+  cullers.push(cullGrandes);
   // arbres, stores, enseignes… : seules les instances à portée partent au GPU
-  ctx.updatables.push((dt) => updateInstanceLods(dt, controls.position));
+  const cullInst = (dt) => updateInstanceLods(dt, controls.position);
+  ctx.updatables.push(cullInst);
+  cullers.push(cullInst);
   if (window.__game) window.__game.culler = culler; // hook de debug (?debug)
   // Ville lointaine : photo à 360° de ce qui est au-delà de la portée de vue
   if (ctx.worldBound) {
@@ -2787,6 +2811,28 @@ async function boot() {
     } catch { return '?'; }
   })();
   let prechauffeFond = null, loopStart = 0;
+  // brume du départ (voir viewCap) : la portée suit la préchauffe en fond
+  // (part des octets déjà passés, du plus proche au plus loin), sans jamais
+  // monter plus vite que BRUME_VITESSE — elle ne redescend jamais
+  let brumeLast = 0;
+  function leverBrume() {
+    const now = performance.now();
+    const dts = brumeLast ? Math.min(0.25, (now - brumeLast) / 1000) : 0;
+    brumeLast = now;
+    const full = quality.preset.viewDistance, pf = prechauffeFond;
+    const fin = () => {
+      viewCap = null;
+      applyViewDistance(quality.preset);
+      if (window.__brume) window.__brume.levee = Math.round(now - loopStart);
+    };
+    // tournage, autre palier : tout de suite ; sans préchauffe ou au bout de
+    // 45 s (arène, onglet en fond…) : on lève quand même
+    if (state.tournage || full < 1500) return fin();
+    const cible = !pf || pf.fini || now - loopStart > 45000 ? full : BRUME_DEPART + (full - BRUME_DEPART) * pf.avancement;
+    const nv = Math.min(cible, viewCap + BRUME_VITESSE * dts);
+    if (nv >= full - 1) fin();
+    else if (nv > viewCap + 10) { viewCap = nv; applyViewDistance(quality.preset); }
+  }
   function loop() {
     requestAnimationFrame(loop);
     if (!loopStart) loopStart = performance.now();
@@ -3090,6 +3136,7 @@ async function boot() {
     if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && performance.now() - loopStart > 2000) {
       prechauffeFond.step(controls.position);
     }
+    if (viewCap) leverBrume();
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
@@ -3142,6 +3189,14 @@ async function boot() {
         if (o.frustumCulled) { unculled.push(o); o.frustumCulled = false; }
       });
     }
+    // brume du départ (voir viewCap) puis portées de vue appliquées : le
+    // rendu de préchauffage ne doit dessiner que ce que la 1re image verra
+    if (!complet && quality.preset.viewDistance >= 1500 && ctx.worldBound && !new URLSearchParams(location.search).has('nobrume')) {
+      viewCap = BRUME_DEPART;
+      applyViewDistance(quality.preset);
+      window.__brume = { depart: BRUME_DEPART };
+    }
+    if (!complet) for (const f of ctx.cullers ?? []) { try { f(1); } catch { /* masquage au 1er tour de boucle */ } }
     try {
       // compileAsync (KHR_parallel_shader_compile) : le pilote compile en
       // parallèle sans geler l'onglet — sur une puce graphique intégrée, la

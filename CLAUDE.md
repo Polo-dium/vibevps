@@ -2235,6 +2235,28 @@ npm start          # serveur de prod (sert client/dist)
     rendu de préchauffage ajoute (shaders, géométries, textures, appels :
     `window.__warmStats`), la pire tranche de la préchauffe en fond et les 5
     pires images des 15 premières secondes.
+    3e chrono (Élevé, 38,7 s) : rendu de préchauffage 7,5 s pour 2 648
+    géométries et 443 textures. Deux causes, corrigées le 17/12/2026 :
+    (1) le rendu de préchauffage passait AVANT tout masquage par distance
+    (petit décor de culling.js, tuiles, tuiles d'immeubles, instances) —
+    ils sont aussi rangés dans `ctx.cullers` et appliqués une fois juste
+    avant ; (2) BRUME DU DÉPART au palier Élevé (`viewCap` dans main.js) :
+    portée plafonnée à `BRUME_DEPART` 800 m à l'arrivée, levée au rythme de
+    la préchauffe en fond (`prechauffeFond.avancement`, part des octets
+    passés, du plus proche au plus loin ; ≤ `BRUME_VITESSE` 150 m/s ; levée
+    complète au plus tard 45 s après, tout de suite en tournage). Mesuré
+    (banc, Bellecour) : 1 678 → 937 géométries avec la brume, ~2 650 avant
+    les masquages. `?nobrume` = portée complète d'emblée, `?brume=N` = autre
+    départ. `renderer.compile(objet, caméra, scène)` PARCOURT TOUTE LA SCÈNE
+    à chaque appel (relevé des lumières) : `compilerLot` (prechauffe.js)
+    présente un lot de feuilles comme une scène — 8× moins de temps de JS,
+    utilisé par la préchauffe, la préchauffe en fond et celle de la ville
+    lointaine (désormais par lots de 300, une tâche chacun : au palier Élevé
+    les reflets des fleuves la lançaient d'un bloc juste après l'arrivée).
+    `farCity.setEnabled` ne remet plus la photo à zéro si l'état ne change
+    pas. Chrono : temps passé onglet caché non compté (signalé), ce que
+    chaque image lente a ajouté au GPU (shaders, géométries, textures),
+    levée de la brume.
   - DÉMARRAGE SANS GEL (15/12/2026, PC de bureau de Polo sans carte
     graphique : « la page ne répond pas ») : la ville se bâtissait en UN
     bloc de ~38 s (palier Bas, rendu logiciel) — l'onglet était gelé, ce

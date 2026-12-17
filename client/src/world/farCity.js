@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { setWaterReflection } from '../render/water.js';
 import { setFarCut, getFarCut } from '../render/atmosphere.js';
+import { compilerLot } from '../render/prechauffe.js';
 
 // VILLE LOINTAINE EN RENDU PLAT (10/12/2026, demande de Polo) — paliers Moyen
 // et Bas. Au-delà de la portée de vue, la ville n'est plus dessinée en 3D :
@@ -201,22 +202,24 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     for (const o of scene.children) if (o.userData.tileOf === ctx.terrainMesh) o.traverse(garder);
     for (const o of [...(ctx.farCityExtras ?? []), ...(ctx.groupesConfluence ?? [])]) o.traverse(garder);
     if (lots) scene.traverse((o) => { if (o.userData.lot) leaves.add(o); });
-    const prevRT = renderer.getRenderTarget();
-    const mats = new Set();
-    renderer.setRenderTarget(rts[1 - front], 0);
-    try {
-      // compile() est synchrone : la cible n'a besoin d'être posée que
-      // pendant l'appel (sortie linéaire, sans ton : la variante de la photo)
-      for (const o of leaves) for (const m of renderer.compile(o, cams[0], scene)) mats.add(m);
-    } catch { /* la photo compilera elle-même */ }
-    renderer.setRenderTarget(prevRT);
-    // attente de la fin de compilation sans bloquer (KHR_parallel_shader_compile)
-    const progs = new Set();
-    for (const m of mats) { const pr = renderer.properties.get(m)?.currentProgram; if (pr) progs.add(pr); }
+    // compile() est synchrone : la cible n'a besoin d'être posée que
+    // pendant l'appel (sortie linéaire, sans ton : la variante de la photo).
+    // Par lots (compilerLot : un seul relevé des lumières par lot), un lot
+    // par tâche — d'un bloc, c'était un gel juste après l'arrivée au palier
+    // Élevé (reflets des fleuves, plusieurs milliers de feuilles)
+    const progs = new Set(), liste = [...leaves];
+    const lot = (i) => {
+      if (i >= liste.length) return Promise.resolve();
+      const prevRT = renderer.getRenderTarget();
+      renderer.setRenderTarget(rts[1 - front], 0);
+      try { compilerLot(renderer, liste.slice(i, i + 300), cams[0], scene, progs); }
+      finally { renderer.setRenderTarget(prevRT); }
+      return new Promise((ok) => setTimeout(ok, 0)).then(() => lot(i + 300));
+    };
     // sans KHR_parallel_shader_compile, isReady() ne sait pas répondre :
     // rien à attendre (la photo compilera au premier dessin, comme avant)
-    if (!renderer.extensions.has('KHR_parallel_shader_compile')) return Promise.resolve();
-    return new Promise((ok) => {
+    if (!renderer.extensions.has('KHR_parallel_shader_compile')) return lot(0);
+    return lot(0).then(() => new Promise((ok) => {
       const t0 = performance.now();
       const voir = () => {
         for (const pr of progs) if (pr.isReady()) progs.delete(pr);
@@ -224,7 +227,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
         else setTimeout(voir, 30);
       };
       voir();
-    });
+    }));
   }
 
   function update(dt) {
@@ -307,9 +310,13 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // reflets des fleuves au palier Élevé (sans ville en rendu plat)
     setReflectHigh(v) { reflectHigh = !!v; },
     setEnabled(v) {
+      // appelé à chaque changement de portée (brume du départ, résolution
+      // dynamique) : ne rien remettre à zéro si l'état ne change pas — sinon
+      // la photo des reflets du palier Élevé repartait de zéro à chaque fois
+      const was = enabled;
       enabled = !!v;
       ctx.farCityOn = enabled;
-      if (!enabled) { U.uOn.value = 0; lastP = null; job = null; fading = -1; }
+      if (!enabled && was) { U.uOn.value = 0; lastP = null; job = null; fading = -1; }
     },
     get enabled() { return enabled; },
     get pret() { return pret; }, // variantes de shader compilées (bancs)

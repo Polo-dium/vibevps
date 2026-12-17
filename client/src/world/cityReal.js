@@ -3493,7 +3493,9 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
   const HYST = TILE;
   const PROPS_VIEW = 450;
   let cullTimer = 0;
-  ctx.updatables.push((dt) => {
+  // (aussi dans ctx.cullers : main.js applique les portées AVANT le rendu de
+  // préchauffage, sinon il envoyait au GPU toutes les tuiles du champ)
+  const cullBuildingTiles = (dt) => {
     cullTimer -= dt;
     if (cullTimer > 0) return;
     cullTimer = 0.25;
@@ -3525,7 +3527,9 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
         for (const m of t.props) m.visible = true;
       }
     }
-  });
+  };
+  ctx.updatables.push(cullBuildingTiles);
+  (ctx.cullers ??= []).push(cullBuildingTiles);
 
   if (shopPos.length) {
     const geo = new THREE.BufferGeometry();

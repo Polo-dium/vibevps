@@ -47,16 +47,30 @@ export function compilerObjets(renderer, objs, camera, scene, maxMs = 30000, cib
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(cible);
   try {
-    for (const o of objs) {
-      try {
-        for (const m of renderer.compile(o, camera, scene)) {
-          const p = renderer.properties.get(m)?.currentProgram;
-          if (p) progs.add(p);
-        }
-      } catch { /* le rendu compilera lui-même */ }
-    }
+    for (let i = 0; i < objs.length; i += LOT) compilerLot(renderer, objs.slice(i, i + LOT), camera, scene, progs);
   } finally { renderer.setRenderTarget(prev); }
   return attendrePrets(renderer, progs, maxMs);
+}
+
+// renderer.compile(objet, caméra, scène) PARCOURT TOUTE LA SCÈNE à chaque
+// appel (pour y relever les lumières) : appelé objet par objet sur ~7 000
+// feuilles, c'était 7 000 parcours de la ville (~1 s ici, plus sur un
+// téléphone, pour des programmes déjà prêts). Une « boîte » qui présente un
+// LOT de feuilles comme une scène : un seul relevé des lumières par lot, le
+// reste est identique (prepareMaterial par objet). `progs` reçoit les
+// programmes obtenus.
+const LOT = 400;
+export function compilerLot(renderer, feuilles, camera, scene, progs = null) {
+  const boite = {
+    traverse(cb) { for (const o of feuilles) cb(o); },
+    traverseVisible(cb) { for (const o of feuilles) cb(o); },
+  };
+  let mats;
+  try { mats = renderer.compile(boite, camera, scene); } catch { return; /* le rendu compilera lui-même */ }
+  if (progs) for (const m of mats) {
+    const p = renderer.properties.get(m)?.currentProgram;
+    if (p) progs.add(p);
+  }
 }
 
 export function attendrePrets(renderer, progs, maxMs = 30000) {
@@ -96,6 +110,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
   let compile = null; // compilation en fond (avant les tranches) : { q, progs, att, ok }
   let fini = false;
   const stats = { tranches: 0, objets: 0, mo: 0, ms: 0, debut: performance.now(), fin: 0 };
+  let total = 0, fait = 0; // octets de la file (avancement, pour la brume du départ)
   let budget = 1.5e6; // octets par tranche, ajusté au temps mesuré
 
   // lumières (et groupes qui en portent) et caméra : jamais masquées, les
@@ -125,6 +140,8 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
       }
     }
     file = enfants.sort((a, b) => dist.get(a) - dist.get(b));
+    total = 0;
+    for (const o of file) total += octets(o, vus);
   }
 
   function tranche() {
@@ -177,6 +194,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
     for (const o of lot) o.traverse((m) => { if (m.geometry) vus.add(m.geometry); });
     const ms = performance.now() - t0;
     stats.tranches++; stats.objets += lot.length; stats.mo += n / 1e6; stats.ms += ms;
+    fait += n;
     if (ms > (stats.pire?.ms ?? 0)) stats.pire = { ms: Math.round(ms), objets: lot.length, mo: Math.round(n / 1e5) / 10, nom: lot[0].name || lot[0].userData?.tileOf?.name || lot[0].type };
     // budget suivant : viser BUDGET_MS par image
     budget = Math.min(16e6, Math.max(2e5, budget * Math.min(2, Math.max(0.4, BUDGET_MS / Math.max(0.5, ms)))));
@@ -186,6 +204,8 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
   return {
     stats,
     get fini() { return fini; },
+    // part des octets déjà passés (0 → 1), du plus proche au plus loin
+    get avancement() { return fini ? 1 : total > 0 ? Math.min(1, fait / total) : 0; },
     // à appeler une fois par image, AVANT le rendu normal
     step(pos) {
       if (fini) return;
@@ -202,14 +222,10 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
         const prev = renderer.getRenderTarget();
         renderer.setRenderTarget(cible?.() ?? null); // même variante que le vrai rendu
         try {
+          // par petits lots (un seul relevé des lumières par lot, voir
+          // compilerLot), tant qu'il reste du temps dans les ~4 ms
           while (compile.q.length && performance.now() - t0 < 4) {
-            const m = compile.q.shift();
-            try {
-              for (const mat of renderer.compile(m, camera, scene)) {
-                const p = renderer.properties.get(mat)?.currentProgram;
-                if (p) compile.progs.add(p);
-              }
-            } catch { /* compilé au premier dessin */ }
+            compilerLot(renderer, compile.q.splice(0, 48), camera, scene, compile.progs);
           }
         } finally { renderer.setRenderTarget(prev); }
         stats.ms += performance.now() - t0;
