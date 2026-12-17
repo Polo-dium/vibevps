@@ -5,3 +5,6 @@ server/data/
 *.log
 client/public/lyon-osm.json
 client/public/pano/
+# Banc de modèles : cassettes et rapports (consignes et réponses)
+*.jsonl
+*-rapport.md
