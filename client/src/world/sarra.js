@@ -43,7 +43,9 @@ export function installSarra(ctx,renderer,controls) {
     const panel=el('section'),hud=el('header'),hint=el('footer'),pads=el('aside');
     const keys=new Set(), fingers=new Map(), listeners=new AbortController();
     let t,b,view,best,key,running=false,acc=0,last=0,notice='',until=0;
+    let reel=null, saved=null, launchHits=0, trick=0;
     function close() {
+      reel?.abort();
       listeners.abort();
       view?.dispose();
       root.remove();
@@ -71,16 +73,31 @@ export function installSarra(ctx,renderer,controls) {
         <h2>${finished?format(b.time):t.name}</h2>${result}
         <p>${t.place} · ${best?'Record local '+format(best):'Contre-la-montre'}</p>
         <nav>${tracks.map((r,j)=>'<button data-track="'+j+'" class="'+(i===j?'go':'')+'">'+r.name+'</button>').join('')}</nav>
-        <p>Vise les fanions verts (+2 s si ratés). Freine avant les lacets. Toucher la rubalise coûte 1 s. Garde de l’élan pour les sauts et pédale dans la remontée.</p>
+        <p>Vise les fanions verts (+2 s si ratés). Freine avant les lacets. Toucher la rubalise coûte 1 s. En vol, maintiens ← ou → pour incliner le vélo.</p>
         <p>↑ pédaler · ↓ freiner · ← → diriger · R recommencer · Échap quitter</p>
+        <div data-clips></div>
         <button class="go" data-start>${finished?'Rejouer':'Prendre le départ'}</button>
         <button data-close>Retour à Lyon</button>`;
+      const clips=ctx.clips;
+      if (clips?.available) {
+        const slot=el('[data-clips]');
+        const opt=document.createElement('label');
+        opt.innerHTML='<input type="checkbox"> Temps forts auto · MP4';
+        opt.firstChild.checked=clips.auto;
+        opt.firstChild.onchange=e=>clips.autoClips(e.target.checked);
+        if (finished && saved) slot.append(clips.shareButton(saved));
+        else slot.append(opt);
+        slot.style.marginBottom='12px';
+      }
       panel.querySelectorAll('[data-track]').forEach(btn=>btn.onclick=()=>menu(+btn.dataset.track));
       el('[data-start]').onclick=start;
       el('[data-close]').onclick=close;
       if (!finished) b=rider();
     }
     function start() {
+      reel?.abort();
+      saved=null;
+      reel=ctx.clips?.highlights?.begin(t.name);
       b=rider();
       acc=until=0;
       last=performance.now();
@@ -120,8 +137,24 @@ export function installSarra(ctx,renderer,controls) {
         steer:+down('KeyD','ArrowRight')-down('KeyA','KeyQ','ArrowLeft')};
       const hits=b.hits,missed=b.missed;
       while (acc>=1/120 && !b.done) {
+        const air=b.air;
         step(t,b,input,1/120);
+        if (!air && b.air) { launchHits=b.hits; trick=0; }
+        // Incliner le vélo en vol, puis recentrer avant la réception.
+        const lean=b.air ? input.steer*Math.min(1,(b.y-t.ground(b.s))*1.6) : 0;
+        b.whip=(b.whip||0)+(lean-(b.whip||0))*.075;
+        if (b.air) trick=Math.max(trick,Math.abs(b.whip));
+        if (air>.45 && !b.air && launchHits===b.hits) {
+          const styled=trick>.65;
+          reel?.mark(55+air*26+(styled?25:0),(styled?'Whip':'Saut')+' · '+air.toFixed(2)+' s en vol');
+        }
         acc-=1/120;
+      }
+      if (reel && b.v>9 && hits===b.hits && missed===b.missed) {
+        const speed=Math.round(b.v*3.6);
+        const margin=t.index ? Infinity : view.clearance(b);
+        if (margin>0 && margin<1.2) reel.mark(65+b.v+(1.2-margin)*15,'Arbre frôlé · '+speed+' km/h');
+        else if (Math.abs(t.turns[Math.round(b.s)])>.038) reel.mark(20+b.v,'Virage · '+speed+' km/h');
       }
       if (hits!==b.hits || missed!==b.missed) {
         notice=hits!==b.hits?'Rubalise +1 s':'Porte ratée +2 s';
@@ -134,6 +167,8 @@ export function installSarra(ctx,renderer,controls) {
       const slope=Math.round((t.terrain(b.s+3)-t.terrain(b.s-3))*100/6);
       hud.innerHTML='<b>'+format(b.time)+'</b> · '+Math.round(b.v*3.6)+' km/h · '+(slope>0?'+':'')+slope+' %<br>'+t.sector(b.s)+' · '+Math.ceil(t.length-b.s)+' m';
       if (b.done) {
+        saved=reel?.finish(format(b.time),!best || b.time<best);
+        reel=null;
         if (!best || b.time<best) {
           best=b.time;
           try { localStorage.setItem(key,String(best)); } catch {}
