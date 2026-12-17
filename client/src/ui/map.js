@@ -721,6 +721,9 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     g.beginPath(); g.moveTo(18, H - 14); g.lineTo(18 + px, H - 14); g.stroke();
     g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#dfe9f3'; g.textAlign = 'left';
     g.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, 22, H - 18);
+    // crédits des données (OSM : ODbL ; arbres : LiDAR 2023, Licence Ouverte)
+    g.font = '500 9px system-ui, sans-serif'; g.textAlign = 'right'; g.fillStyle = 'rgba(223,233,243,0.75)';
+    g.fillText(`© OpenStreetMap${ctx.arbresLidarStats ? ' · arbres : LiDAR Métropole de Lyon — CRAIG' : ''}`, W - 10, H - 10);
     g.textAlign = 'center';
   }
   let rafOn = false, lastDraw = 0;

@@ -97,6 +97,7 @@ import { detail } from './render/detail.js';
 import { startMatieres } from './render/matieres.js';
 import { buildGrass } from './world/grass.js';
 import { createSousBois } from './world/sousbois.js';
+import { chargerArbresLidar } from './world/arbresLidar.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
@@ -148,6 +149,8 @@ async function boot() {
   // locale si GitHub ne répond pas dans les temps.
   const OSM_FORMAT = 3; // 3 = vrai relief (tools/relief.mjs)
   const OSM_GITHUB = 'https://raw.githubusercontent.com/Polo-dium/vibevps/osm-data/lyon-osm.json';
+  // arbres réels (LiDAR 2023 de la Métropole, world/arbresLidar.js), en parallèle
+  const lidarPromise = chargerArbresLidar();
   const osmPromise = fetch('/lyon-osm.json')
     .then((res) => res.ok ? res.json() : null)
     .then(async (data) => {
@@ -668,7 +671,9 @@ async function boot() {
       await yieldTask();
     };
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
+    ctx.arbresLidar = await lidarPromise;
     await buildRealCity(ctx, osmData);
+    ctx.arbresLidar = null; // copiés dans les instances : la mémoire est rendue
     if (new URLSearchParams(location.search).has('debug')) window.__osm = osmData; // bancs : drapeaux posés sur les données
     // carte (touche M) : emprises, rues, parcs… rangés à plat une fois
     try { ctx.mapGeo = packMapGeo(osmData, ctx); } catch (e) { console.warn('[carte]', e); }
@@ -686,9 +691,10 @@ async function boot() {
     // divise le nombre de tuiles de ville dessinées. Sur « élevé », la portée
     // est assez grande pour que le rendu reste celui d'avant.
     applyViewDistance(quality.preset);
-    ui.toast(osmData.hills
+    ui.toast((osmData.hills
       ? 'Le GRAND Lyon chargé, de la Confluence à la Croix-Rousse — données © OpenStreetMap'
-      : 'Vrai centre de Lyon chargé — données © OpenStreetMap');
+      : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
+      (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : ''));
   } else {
     buildCity(ctx);
   }

@@ -82,6 +82,8 @@ import { buildFenetres } from './fenetres.js';
 import { buildEnseignes } from './enseignes.js';
 import { buildVitrinesNuit } from './portes.js';
 import { buildDevantures } from './devantures.js';
+import { ARBRE_H, ARBRE_R } from './arbresLidar.js';
+import { touchesXZ } from '../player/colShape.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
 // (client/public/lyon-osm.json, généré par tools/fetch-osm.mjs).
@@ -4340,6 +4342,70 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // ajoutés EN DERNIER (les tirages de rand() des arbres d'avant ne bougent pas)
   for (const t of ctx.extraTreeSpots ?? []) valid.push(t);
   if (valid.length === 0) return;
+  // Teintes tirées ICI, dans l'ordre et avec les mêmes générateurs qu'avant
+  // (2 tirages par arbre ; `rand` est partagé avec la suite de la
+  // construction) : les arbres retirés plus bas consomment quand même les
+  // leurs, la séquence ne bouge pas
+  const hsl = valid.map((t, i) => { const rr = i < nBase ? rand : frand; return [0.28 + rr() * 0.06, 0.32 + rr() * 0.12]; });
+  valid.forEach((t, i) => { t.base = i < nBase; t.hsl = hsl[i]; });
+
+  // ARBRES RÉELS (17/12/2026, world/arbresLidar.js) : là où le LiDAR de la
+  // Métropole couvre la carte, les arbres inventés laissent la place aux
+  // vrais — position, hauteur et largeur de couronne relevées. Restent
+  // dessinés à la main : Bellecour (rangées, stand de tir) et les places
+  // habillées (plans de squares.js).
+  const L = ctx.arbresLidar;
+  if (L && full) {
+    const tL = performance.now();
+    const B = ctx.bellecourRect, plans = Object.values(ctx.placePlans ?? {});
+    const bx = L.box, inLidar = (x, z) => x > bx.x0 + 20 && x < bx.x1 - 20 && z > bx.z0 + 20 && z < bx.z1 - 20;
+    const inBelle = (x, z) => B && x > B.minX - 3 && x < B.maxX + 3 && z > B.minZ - 3 && z < B.maxZ + 3;
+    const dessine = (x, z) => inBelle(x, z) || plans.some((p) => p.has?.(x, z));
+    const garde = valid.filter((t) => !inLidar(t[0], t[1]) || dessine(t[0], t[1]));
+    const retires = valid.length - garde.length;
+    let poses = 0;
+    const rejet = {};
+    const non = (k) => { rejet[k] = (rejet[k] ?? 0) + 1; };
+    // parcs (Rosaire) : zones réservées aux bâtiments, pas aux arbres
+    const inPark = (x, z) => (ctx.parkRects ?? []).some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
+    for (let i = 0; i < L.n; i++) {
+      const x = L.x[i], z = L.z[i], h = L.h[i];
+      if (h < 4) { non('petit'); continue; }
+      if (dessine(x, z)) { non('dessine'); continue; }
+      if (inWater(x, z)) { non('eau'); continue; }
+      if (inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
+      if (onFicelle(x, z)) { non('ficelle'); continue; }
+      if (onRoad(x, z)) { non('rue'); continue; }
+      if (ctx.onTram?.(x, z)) { non('voie'); continue; }
+      if (ctx.theatre?.covers(x, z) || ctx.pentesCovers?.(x, z)) { non('theatre-escalier'); continue; }
+      if (ctx.emprisesConfluence?.some((b) => x > b.minX - 1 && x < b.maxX + 1 && z > b.minZ - 1 && z < b.maxZ + 1)) { non('confluence'); continue; }
+      // vraie forme de l'obstacle (colShape.js) : la boîte d'un mur de
+      // jardin en biais couvre une bande entière de la balme
+      let hit = false;
+      for (const b of ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 1.5) : []) {
+        if (b.poly || b.maxY - b.minY <= 0.4) continue;
+        if (touchesXZ(b, x, z, 0.7)) { hit = true; break; }
+      }
+      if (hit) { non('obstacle'); continue; }
+      const ty = ctx.terrainHeight?.(x, z) ?? 0;
+      if (ty < -0.5) { non('lit'); continue; }
+      // échelle : hauteur relevée / gabarit ; couronne élargie ou serrée
+      // d'après le houppier mesuré (un platane d'alignement taillé est plus
+      // étroit qu'un chêne de la balme)
+      const sc = Math.max(0.55, h / ARBRE_H);
+      const sx = sc * Math.min(1.6, Math.max(0.65, L.r[i] / (ARBRE_R * sc)));
+      // teinte par hachage entier de la position (aucun tirage)
+      const hh = ((Math.imul(Math.round(x * 4), 73856093) ^ Math.imul(Math.round(z * 4), 19349663)) >>> 0) / 4294967296;
+      const t = [x, z, sc, Math.max(0, ty)];
+      t.base = false; t.lidar = true; t.sx = sx; t.hsl = [0.28 + hh * 0.06, 0.32 + ((hh * 7.3) % 1) * 0.12];
+      garde.push(t);
+      poses++;
+    }
+    valid.length = 0;
+    for (const t of garde) valid.push(t);
+    ctx.arbresLidarStats = { lidar: L.n, poses, inventesRetires: retires, total: valid.length, rejet, ms: Math.round(performance.now() - tL) };
+    console.info('🌳 Arbres réels (LiDAR 2023, Métropole de Lyon)', JSON.stringify(ctx.arbresLidarStats));
+  }
 
   // écorce de platane tachetée (trees.js) plutôt qu'un brun uni
   // relief d'une écorce photographiée (Poly Haven CC0) sous les plaques peintes du platane
@@ -4360,9 +4426,9 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // hiver la colline vue des quais n'était qu'une pelouse (rameaux nus,
   // imposteurs presque transparents). Choix par hachage de la position (la
   // séquence rand() ne bouge pas) : ~45 % des arbres plantés sur les pentes.
-  const isEver = (t, i) => {
+  const isEver = (t) => {
     if (t[4] === true) return true; // persistants explicitement plantés sur l’île
-    if (i < nBase || !(t[3] > 4 * KH)) return false;
+    if (t.base || !(t[3] > 4 * KH)) return false;
     const hh = Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453;
     return hh - Math.floor(hh) < 0.45;
   };
@@ -4412,52 +4478,67 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const farEver = new THREE.InstancedMesh(billGeo, everBill.material, Math.max(1, nEver));
   for (const f of [farBare, farEver]) { f.visible = false; f.frustumCulled = false; f.userData.noShadow = true; f.userData.noCull = true; f.name = 'arbres-lointains'; }
   let jd = 0, je = 0;
-  valid.forEach(([x, z, s, ty = 0], i) => {
+  // photo de la ville lointaine : seulement les bois des collines (sans eux
+  // la colline sortait chauve) ; les 90 000 arbres réels de la ville plate y
+  // flottaient en voiles fantômes au-dessus de l'horizon
+  let jfd = 0, jfe = 0;
+  const farKeep = (t) => !L || (t[3] ?? 0) > 4 * KH;
+  valid.forEach((t, i) => {
+    let [x, z, s, ty = 0] = t;
     // BOIS DES COLLINES (11/12/2026) : chênes, platanes et cèdres de 15 à
     // 20 m qui ferment la canopée (Rosaire, balmes) — à l'échelle d'un arbre
     // d'alignement, la colline vue des quais sortait en pelouse piquetée
-    if (i >= nBase && ty > 4 * KH) s *= 1.75;
+    // (les arbres du LiDAR ont déjà leur vraie taille)
+    if (!t.base && !t.lidar && ty > 4 * KH) s *= 1.75;
+    // largeur de couronne relevée (LiDAR) ; sinon celle du gabarit
+    let sx = t.lidar ? t.sx : s;
     // sous le belvédère de Fourvière : la cime reste sous le parapet
     const BV = ctx.belvedere;
     if (BV && x > BV.x - 6 && x < BV.x + 110 && z > BV.z0 && z < BV.z1) {
       BV.y ??= Math.max(0, ctx.terrainHeight?.(BV.x - 8, (BV.z0 + BV.z1) / 2) ?? 0);
+      const s0 = s;
       s = Math.max(0.35, Math.min(s, (BV.y - 1.5 - ty) / 7));
+      sx *= s / s0;
     }
-    m.makeScale(s, s, s);
+    // tronc : un grand arbre n'a pas un fût proportionnel à sa hauteur (un
+    // platane de 20 m a ~1 m de diamètre, pas 1,6) — épaisseur en s^0,6
+    const st = t.lidar ? Math.pow(s, 0.6) : s;
+    m.makeScale(st, s, st);
     m.setPosition(x, ty + 1.2 * s, z);
     trunks.setMatrixAt(i, m);
     // écorce : celle du platane pour les feuillus, brun-rouge sombre et
     // sans plaques claires pour les cèdres (couleur d'instance)
     trunks.setColorAt(i, ever[i] ? trunkEver : trunkWhite);
-    const rr = i < nBase ? rand : frand;
-    col.setHSL(0.28 + rr() * 0.06, 0.45, 0.32 + rr() * 0.12);
+    col.setHSL(t.hsl[0], 0.45, t.hsl[1]); // tirée plus haut (ordre des tirages inchangé)
     if (ever[i]) {
       // chêne vert / pin : houppier plus haut et plus sombre, tout l'hiver
       // cèdre bleu-vert (linéaire ; le matériau est blanc) — sans le
       // double assombrissement d'avant, qui en faisait des boules noires
       const k = 0.85 + (col.r * 7 % 1) * 0.3;
       col.setRGB(0.17 * k, 0.27 * k, 0.19 * k);
-      m.makeScale(s * 1.05, s * 1.1, s * 1.05);
+      m.makeScale(sx * 1.05, s * 1.1, sx * 1.05);
       m.setPosition(x, ty + 3.7 * s, z);
       everFoliage.setMatrixAt(je, m);
       everFoliage.setColorAt(je, col);
-      m.makeScale(s * 1.45, s * 1.25, s * 1.45); // imposteur au gabarit du cèdre 3D
+      m.makeScale(sx * 1.45, s * 1.25, sx * 1.45); // imposteur au gabarit du cèdre 3D
       m.setPosition(x, ty, z);
       everBill.setMatrixAt(je, m);
       everBill.setColorAt(je, col.clone().multiplyScalar(0.8));
-      farEver.setMatrixAt(je, m);
-      farEver.setColorAt(je, col.clone().multiplyScalar(0.8));
+      const fk = farKeep(t);
+      if (fk) farEver.setMatrixAt(jfe, m);
+      if (fk) farEver.setColorAt(jfe++, col.clone().multiplyScalar(0.8));
       je++;
       return;
     }
-    m.makeScale(s, s * 0.95, s);
+    m.makeScale(sx, s * 0.95, sx);
     m.setPosition(x, ty + 3.6 * s, z);
     foliage.setMatrixAt(jd, m);
     // imposteur d'hiver élargi à la couronne nue (ovoïde de 4,4 × 6,5 m)
-    if (bare) m.makeScale(s * 1.4, s * 1.17, s * 1.4); else m.makeScale(s, s, s);
+    if (bare) m.makeScale(sx * 1.4, s * 1.17, sx * 1.4); else m.makeScale(sx, s, sx);
     m.setPosition(x, ty, z);
     billboards.setMatrixAt(jd, m);
-    farBare.setMatrixAt(jd, m);
+    const fk = farKeep(t);
+    if (fk) farBare.setMatrixAt(jfd, m);
     // (le hasard est tiré dans les deux saisons : le placement aval ne bouge pas)
     if (bare) col.setHSL(0.1, 0.06, 0.82 + (col.r * 13 % 1) * 0.14); // la teinte est dans les sommets (écorce, rameaux)
     foliage.setColorAt(jd, col);
@@ -4465,9 +4546,10 @@ export function buildGreenery(ctx, data, rand, full = false) {
     // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair) —
     // valeurs LINÉAIRES (0,25 sortait en blanc cassé : la colline de Fourvière semblait en fleurs)
     billboards.setColorAt(jd, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
-    farBare.setColorAt(jd, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5));
+    if (fk) farBare.setColorAt(jfd++, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5));
     jd++;
   });
+  farBare.count = Math.max(1, jfd); farEver.count = Math.max(1, jfe);
   ctx.scene.add(trunks, foliage, billboards, farBare);
   (ctx.farCityExtras ??= []).push(farBare);
   if (nEver) { ctx.scene.add(farEver); ctx.farCityExtras.push(farEver); }

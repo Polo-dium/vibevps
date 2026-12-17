@@ -74,6 +74,7 @@ const LIEUX = {
   balme: { from: 'basilique', dx: 200, dz: 60, yaw: -1.57, pitch: -0.08 },
   balmeair: { from: 'basilique', dx: 420, dz: 0, hauteur: 190, yaw: 1.57, pitch: -0.42 },
   croixair: { x: -150, z: -1250, hauteur: 230, yaw: 0, pitch: -0.55 },
+  bandeair: { x: -1080, z: -330, hauteur: 260, yaw: 0, pitch: -0.75 },
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },

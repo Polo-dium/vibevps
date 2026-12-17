@@ -274,7 +274,8 @@ export function paintCanopy(ctx, spots, ever) {
   if (!U || !spots?.length) return 0;
   const N = 1024, bound = ctx.worldBound, size = bound * 2, px = size / N;
   const acc = new Float32Array(N * N * 2);
-  spots.forEach(([x, z, s = 1], i) => {
+  spots.forEach((t, i) => {
+    const [x, z] = t, s = t.sx ?? t[2] ?? 1; // arbres du LiDAR : couronne relevée
     const c = Math.floor(((x + bound) / size) * N), r = Math.floor(((z + bound) / size) * N);
     if (c < 0 || r < 0 || c >= N || r >= N) return;
     const rad = (ever[i] ? 2.4 : 2.9) * s;
