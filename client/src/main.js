@@ -730,7 +730,7 @@ async function boot() {
       u.horizonColor.value.lerp(_stormColor.copy(ENV_GRIS.horizon).multiplyScalar(sLum), ok * 0.8);
     }
     u.sunDir.value.copy(env.sunDir);
-    u.starAmount.value = THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - overcast * 0.9);
+    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - overcast * 0.9);
     // Cœur HDR du soleil + lune du dôme : mêmes directions que les astres 3D
     // (la lune orbite exactement à l'opposé du soleil).
     u.dayAmount.value = daylight;

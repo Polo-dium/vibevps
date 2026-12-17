@@ -2547,6 +2547,12 @@ npm start          # serveur de prod (sert client/dist)
     Saint-Jean, cap lissé sur ±6 m, 0,8 m à gauche du tracé : la caméra
     d'épaule frôlait la façade de droite). `planDos(o, { chemin, vitesse,
     phase, leve, decal })` sert aux plans 12 et 13.
+    ÉTOILES du dôme coupées pendant le tournage (`ctx.tournageSansEtoiles`,
+    main.js) : leurs cases de 0,26° faisaient des carrés de 6 px au champ
+    serré des paysages en 1080p, encore visibles sur le ciel bleu de l'aube.
+    Sur un téléphone, le plan 5 a sorti 5 images isolées barrées d'un grand pan
+    NOIR près de la caméra (esplanade de Fourvière, palier Élevé) : non
+    reproduit ici, réparé au montage.
     Montage conseillé : 1 → 13 → 5 (7 + 8 + 7 s marges comprises). Banc :
     banc-photos `--query=tournage=N --eval=` d'un script qui clique « Lancer le
     tournage » et enveloppe `post.render` ; au palier Élevé ce banc plante en

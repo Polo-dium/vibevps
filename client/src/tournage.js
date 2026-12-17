@@ -697,6 +697,10 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     visibles = new Map(camera.children.map((e) => [e, e.visible]));
     lumiereDuJeu?.(true); // la lumière adaptative des joueurs (render/daylight.js) reste allumée
     ctx.tournageSansFete = true; // Fête des Lumières (une nuit sur trois) : jamais dans une prise
+    // Étoiles du dôme : cases de 0,26° (sky.js) — au champ serré des plans de
+    // paysage en 1080p, des carrés blancs de 6 px, encore là quand le ciel
+    // est déjà bleu à l'aube et au couchant (prises de Polo, 17/12/2026)
+    ctx.tournageSansEtoiles = true;
     actif = true;
     let verrou = null;
     try { verrou = await navigator.wakeLock?.request('screen'); } catch { /* écran non verrouillable : tant pis */ }
@@ -784,6 +788,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     rendreReperes();
     lumiereDuJeu?.(false);
     ctx.tournageSansFete = false;
+    ctx.tournageSansEtoiles = false;
     controls.setRideFollow(null);
     killcam.start = kcStart;
     globalThis.__forcePhase = null;
