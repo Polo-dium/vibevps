@@ -29,3 +29,20 @@ test('un trou au pied fait tomber le pan au-dessus', () => {
   assert.ok(chute.length > 0);
   for (const i of chute) assert.ok(Math.abs(m.cellules[i].cx) < 1.2, 'seul le pan isolé tombe');
 });
+
+import { typerLiens, sansAppuiPortee } from '../client/src/destruction/fracture.js';
+
+test('solidité : un linteau trop long au-dessus d\'un trou tombe, le mur intact tient', () => {
+  const m = fracturerMur({ w: 14, h: 4.2, taille: 0.55, seed: 11 });
+  const cells = m.cellules.map((c) => ({ c: [c.cx, c.cy, 0], voisins: c.voisins, sol: c.sol, portee: 3 }));
+  const liens = typerLiens(cells);
+  const enPlace = cells.map(() => 1);
+  assert.equal(sansAppuiPortee(cells, liens, enPlace).length, 0, 'le mur intact tient debout');
+  // trou de 5 m de large sous la rangée du haut
+  m.cellules.forEach((c, i) => { if (Math.abs(c.cx) < 2.5 && c.cy < 3.2) enPlace[i] = 0; });
+  const chute = sansAppuiPortee(cells, liens, enPlace);
+  assert.ok(chute.some((i) => Math.abs(cells[i].c[0]) < 0.6), 'le milieu du linteau tombe');
+  for (const i of chute) assert.ok(Math.abs(cells[i].c[0]) < 2.5 + 3 * 0.9, 'les bords du trou restent');
+  // l'ancien critère (simple chemin) le gardait debout
+  assert.equal(sansAppui(m.cellules, enPlace).length, 0);
+});

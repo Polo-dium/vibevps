@@ -2897,4 +2897,24 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   physique avec 80 morceaux en mouvement. `window.__banc` (tirer, structure).
   Pas encore dans l'arène : réseau (état des morceaux par manche), bots (A*
   et ligne de tir à travers les trous), collisions du joueur.
+  SOLIDITÉ (17/12/2026, retour de Polo : un linteau de 5 m restait droit
+  au-dessus d'un trou) : `typerLiens` / `sansAppuiPortee` (fracture.js) —
+  être POSÉ sur un morceau qui tient ne coûte rien, tenir par le côté coûte
+  un pas ; un morceau tombe si son plus court chemin jusqu'au sol (parcours
+  0-1) dépasse `portee` (panneau : 3 pour un mur, 5 pour une dalle posée sur
+  ses murs). `structure.instables()` doit valoir 0 au départ.
+  CONTENEURS EN TÔLE (`destruction/conteneur.js`, même jour, « que ça les
+  enfonce petit à petit, et que la roquette les fasse éclater en banane ») :
+  pas de fracture, la tôle est PLASTIQUE — chaque face = plaque ondulée
+  maillée à 7,5 cm (`plaque`), sommets déplacés : balle = petite bosse
+  cumulée (plafond 55 cm), souffle = la plaque se creuse en s'éloignant de
+  l'explosion, roquette = trou déchiré à bord irrégulier (5e et 11e
+  harmoniques) dont les pétales s'enfoncent et se retroussent, triangles du
+  trou retirés de l'index ; bord soudé au cadre (`soudure`, 22 cm) ; portes
+  arrachées en corps Jolt (sorties de 12 cm de la boîte de collision).
+  Reconstruire = sommets, index et portes d'origine. IMMEUBLE de deux étages
+  (9 × 7 × 6,8 m, plancher posé sur les murs, façade lyonnaise peinte) :
+  1 085 morceaux en tout, ~270 ms de préparation en rendu logiciel.
+  Atlas 1024 × 2048 (`BANDES` de banc.js), `opts.bandeInt` de
+  creerStructure = bande de l'intérieur du béton.
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.

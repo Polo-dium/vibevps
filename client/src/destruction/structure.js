@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fracturerMur, sansAppui } from './fracture.js';
+import { fracturerMur, typerLiens, sansAppuiPortee } from './fracture.js';
 
 // STRUCTURES DESTRUCTIBLES (17/12/2026, prototype) — murs et bâtiments
 // faits de PANNEAUX découpés à l'avance (fracture.js), simulés par Jolt
@@ -69,7 +69,7 @@ export function creerMonde(Jolt) {
 // Prisme d'une cellule, centré sur son centroïde (repère du panneau).
 // Faces avant / arrière : UV de la peinture du panneau (bande v0..v1 de
 // l'atlas) ; flancs (cassures) : bande « intérieur du béton » (v < 0,18).
-function prisme(cell, p) {
+function prisme(cell, p, bi = [0.01, 0.17]) {
   const { poly, cx, cy } = cell;
   const t2 = p.t / 2, n = poly.length;
   const pos = [], uv = [], nor = [];
@@ -95,7 +95,7 @@ function prisme(cell, p) {
     // coffré ; les cassures, le grain de l'intérieur — même bande ici
     const A0 = [a[0] - cx, a[1] - cy, -t2], A1 = [a[0] - cx, a[1] - cy, t2];
     const B0 = [b[0] - cx, b[1] - cy, -t2], B1 = [b[0] - cx, b[1] - cy, t2];
-    const v0 = 0.01, v1 = 0.01 + 0.16 * Math.min(1, p.t / 0.6);
+    const v0 = bi[0], v1 = bi[0] + (bi[1] - bi[0]) * Math.min(1, p.t / 0.6);
     face([A0, B0, B1], [[u0, v0], [u1, v0], [u1, v1]], N);
     face([A0, B1, A1], [[u0, v0], [u1, v1], [u0, v1]], N);
   }
@@ -109,8 +109,9 @@ function prisme(cell, p) {
 
 // panneaux : [{ w, h, t, taille, seed, matrice (Matrix4 : repère du
 // panneau → monde), sol (le pied repose sur le sol), v0, v1 (bande de
-// l'atlas) }]
-export function creerStructure(monde, scene, panneaux, materiau) {
+// l'atlas), portee (solidité : pas de côté tolérés, 3 par défaut) }]
+// opts.bandeInt : bande de l'atlas pour l'intérieur du béton (cassures)
+export function creerStructure(monde, scene, panneaux, materiau, opts = {}) {
   const { Jolt, bi } = monde;
   const cells = []; // { p, cell, body, id, pos0, quat0, rayon, box }
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -121,7 +122,7 @@ export function creerStructure(monde, scene, panneaux, materiau) {
     p.matrice.decompose(_v, _q, _s);
     const qp = _q.clone();
     for (const cell of f.cellules) {
-      const { g, pts } = prisme(cell, p);
+      const { g, pts } = prisme(cell, p, opts.bandeInt);
       geos.push(g);
       nVert += g.attributes.position.count; nIdx += g.index.count;
       const pos0 = new THREE.Vector3(cell.cx, cell.cy, 0).applyMatrix4(p.matrice);
@@ -191,7 +192,9 @@ export function creerStructure(monde, scene, panneaux, materiau) {
   const enPlace = new Uint8Array(cells.length).fill(1);
   const libres = new Set(); // morceaux dynamiques
   let rembob = null; // reconstruction en cours
-  const cellsAppui = cells.map((c) => ({ voisins: c.voisins, sol: c.sol }));
+  // solidité : liens typés (posé dessus = gratuit, par le côté = un pas)
+  const cellsAppui = cells.map((c) => ({ c: [c.pos0.x, c.pos0.y, c.pos0.z], voisins: c.voisins, sol: c.sol, portee: c.p.portee ?? 3 }));
+  const liens = typerLiens(cellsAppui);
 
   function liberer(i, ix, iy, iz, ang) {
     const c = cells[i];
@@ -212,7 +215,7 @@ export function creerStructure(monde, scene, panneaux, materiau) {
     }
   }
   function ecrouler() {
-    const chute = sansAppui(cellsAppui, enPlace);
+    const chute = sansAppuiPortee(cellsAppui, liens, enPlace);
     for (const i of chute) liberer(i, 0, -0.5, 0, 1.2);
     return chute.length;
   }
@@ -228,6 +231,8 @@ export function creerStructure(monde, scene, panneaux, materiau) {
     mesh,
     get n() { return cells.length; },
     get libres() { return libres.size; },
+    // morceaux qui ne tiennent pas dans l'état de départ (doit valoir 0)
+    instables() { return sansAppuiPortee(cellsAppui, liens, new Uint8Array(cells.length).fill(1)).length; },
     // explosion en p (monde) : rayon r (m), vitesse donnée aux morceaux
     // touchés (m/s au centre). Renvoie le nombre de morceaux arrachés.
     exploser(p, r, vitesse) {

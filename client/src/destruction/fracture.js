@@ -130,3 +130,43 @@ export function sansAppui(cellules, enPlace) {
   for (let i = 0; i < cellules.length; i++) if (enPlace[i] && !tient[i]) out.push(i);
   return out;
 }
+
+// SOLIDITÉ (17/12/2026, retour de Polo : un linteau de 5 m restait droit
+// au-dessus d'un trou). Les liens entre morceaux n'ont pas tous la même
+// valeur : être posé SUR un morceau qui tient ne coûte rien, tenir par le
+// côté (ou pendre dessous) coûte un « pas ». Un morceau tient tant que son
+// plus court chemin jusqu'au sol coûte au plus `portee` pas (par panneau :
+// ~3 pour un mur de 55 cm, plus pour une dalle posée sur ses murs).
+//
+// cells : [{ c: [x, y, z] (centre monde), voisins: [j…], sol, portee }].
+// Renvoie pour chaque morceau la liste [{ j, w }] (w = coût pour aller de
+// lui à j : 0 si j est posé sur lui).
+export function typerLiens(cells, dz = 0.2) {
+  return cells.map((a) => a.voisins.map((j) => {
+    const b = cells[j];
+    return { j, w: b.c[1] - a.c[1] > dz ? 0 : 1 };
+  }));
+}
+
+export function sansAppuiPortee(cells, liens, enPlace) {
+  const n = cells.length;
+  const cout = new Float64Array(n).fill(Infinity);
+  // parcours 0-1 (file à deux bouts) depuis les morceaux posés au sol
+  // (un morceau peut repasser plusieurs fois quand son coût baisse : marge large)
+  const file = new Int32Array(n * 16 + 16);
+  let tete = n * 8 + 8, queue = tete;
+  for (let i = 0; i < n; i++) if (enPlace[i] && cells[i].sol) { cout[i] = 0; file[queue++] = i; }
+  while (tete < queue) {
+    const i = file[tete++];
+    for (const { j, w } of liens[i]) {
+      if (!enPlace[j]) continue;
+      const c = cout[i] + w;
+      if (c >= cout[j] || c > cells[j].portee) continue;
+      cout[j] = c;
+      if (w === 0) file[--tete] = j; else file[queue++] = j;
+    }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) if (enPlace[i] && cout[i] > cells[i].portee) out.push(i);
+  return out;
+}
