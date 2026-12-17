@@ -190,6 +190,13 @@ export function createDriveFx(ctx, controls, ui) {
       } else lastMark[i] = null;
     });
 
+    // La Choulans a son propre compteur (progression réelle, portes).
+    if (v.hillDrift) {
+      if (chain) bank();
+      hud.style.opacity = '0';
+      v.lastImpact = 0;
+      return;
+    }
     // score
     if (!v.bike && v.drifting && spd > 7) {
       chain ??= { points: 0, time: 0, idle: 0 };

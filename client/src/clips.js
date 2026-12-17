@@ -8,6 +8,7 @@
 // WebAudio) suit en AAC, ou Opus si l'AAC n'est pas encodable ici.
 // Pas sur mobile ni au palier Bas par défaut (batterie, pixels) : réglage
 // `lyon_clips` = '1' / '0' (bouton du panneau).
+import { raceHighlights, clipButton } from './raceHighlights.js';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { getAudioGraph } from './audio.js';
 import { state } from './state.js';
@@ -27,13 +28,27 @@ export function createClips({ renderer, ui, quality, isTouch }) {
   let vChunks = [], aChunks = [], vMeta = null, aMeta = null, audioCfg = null;
   let frameN = 0, t0 = 0, lastCap = -1, lastKey = -1e9, failed = false, audioStop = null;
 
+  let auto=wanted;
+  try { auto=(localStorage.getItem('lyon_race_clips') ?? (wanted?'1':'0'))==='1'; } catch {}
+  const highlights=raceHighlights({
+    enabled:()=>auto && supported && !failed && !state.tournage,
+    cut:(start,end)=>pack((start-t0)*1000,(end-t0)*1000)?.blob,
+    toast:ui.toast, changed:renderRecent,
+  });
+  function autoClips(on) {
+    auto=on;
+    if (!auto) highlights.cancel();
+    try { localStorage.setItem('lyon_race_clips',on?'1':'0'); } catch {}
+    refresh();
+  }
+
   const pushV = (chunk, meta) => {
     if (meta?.decoderConfig) vMeta = meta;
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
     vChunks.push({ data, type: chunk.type, ts: chunk.timestamp, dur: chunk.duration ?? 1e6 / FPS });
     // on ne garde que les 62 dernières secondes, en coupant sur une image clé
-    const limit = chunk.timestamp - KEEP_S * 1e6;
+    const limit = chunk.timestamp - (wanted ? KEEP_S : 10) * 1e6;
     let i = 0;
     while (i < vChunks.length && vChunks[i].ts < limit) i++;
     while (i > 0 && vChunks[i]?.type !== 'key') i--;
@@ -45,7 +60,7 @@ export function createClips({ renderer, ui, quality, isTouch }) {
   async function start() {
     if (enc || starting || !supported || failed) return;
     starting = true;
-    const big = quality.level === 'eleve';
+    const big = quality.level === 'eleve' && !isTouch;
     const sizes = [big ? [1280, 720, 'avc1.4d0028'] : [960, 540, 'avc1.4d0020'], [960, 540, 'avc1.42001f'], [640, 360, 'avc1.42001f']];
     // matériel d'abord, logiciel ensuite (machines sans encodeur H.264 matériel)
     const tries = [];
@@ -62,13 +77,14 @@ export function createClips({ renderer, ui, quality, isTouch }) {
       } catch { /* configuration suivante */ }
     }
     starting = false;
-    if (!enc) { failed = true; return; }
+    if (!enc) { failed = true; ui.toast('🎬 Encodage MP4 indisponible sur cet appareil.'); return; }
+    if (!wanted && !highlights.active) { stop(); return; }
     off = document.createElement('canvas');
     off.width = W; off.height = H;
     g = off.getContext('2d', { alpha: false });
     t0 = performance.now();
     frameN = 0;
-    startAudio();
+    if (wanted) startAudio();
   }
 
   // Son : bus maître du jeu → piste → AudioData → AudioEncoder
@@ -128,20 +144,42 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     try { enc?.close(); } catch { /* */ }
     try { aenc?.close(); } catch { /* */ }
     audioStop?.();
+    lastKey=-1e9; lastCap=-1;
     enc = aenc = null; audioStop = null;
     vChunks = []; aChunks = []; vMeta = aMeta = null; audioCfg = null;
   }
 
   // Appelé après chaque rendu (main.js) : 30 images/s au plus
   function capture() {
-    if (!wanted || !supported || failed || state.tournage) return;
+    if (state.tournage) highlights.cancel();
+    if (!wanted && !highlights.active) { if (enc) stop(); return; }
+    if (!supported || failed || state.tournage) return;
     if (!enc) { start(); return; }
     if (enc.state !== 'configured' || enc.encodeQueueSize > 4) return;
     const now = performance.now();
     if (lastCap >= 0 && now - lastCap < 1000 / FPS - 2) return;
     lastCap = now;
     try {
-      g.drawImage(renderer.domElement, 0, 0, W, H);
+      const src=renderer.domElement;
+      const scale=Math.min(W/src.width,H/src.height);
+      const w=src.width*scale, h=src.height*scale;
+      g.fillStyle='#071320';
+      g.fillRect(0,0,W,H);
+      g.drawImage(src,(W-w)/2,(H-h)/2,w,h);
+      if (highlights.active) {
+        g.fillStyle='rgba(8,20,30,.82)';
+        g.fillRect(12,H-49,W*.55,36);
+        g.fillStyle='#c3ff27';
+        g.font='bold '+Math.round(W*.019)+'px sans-serif';
+        g.fillText('VIBELYON   /   '+highlights.title+'   ·   À toi de jouer !',22,H-26,W*.53);
+        if (highlights.action) {
+          g.fillStyle='#fff';
+          g.textAlign='right';
+          g.fillText(highlights.action,W-20,H-26,W*.36);
+          g.textAlign='left';
+        }
+        highlights.tick(now);
+      }
       const frame = new VideoFrame(off, { timestamp: Math.round((now - t0) * 1000), duration: Math.round(1e6 / FPS) });
       // une image clé par seconde de JEU (pas toutes les 30 images : à faible
       // cadence, les clips commençaient bien trop tôt)
@@ -157,12 +195,29 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     if (!enc || vChunks.length < 2) { ui.toast('🎬 Rien à enregistrer pour l’instant (réessaie dans quelques secondes).'); return; }
     try { await enc.flush(); } catch { /* */ }
     try { await aenc?.flush(); } catch { /* */ }
-    const last = vChunks[vChunks.length - 1].ts;
-    let i = vChunks.length - 1;
-    while (i > 0 && !(vChunks[i].type === 'key' && vChunks[i].ts <= last - seconds * 1e6)) i--;
-    while (i > 0 && vChunks[i].type !== 'key') i--;
-    const from = vChunks[i].ts;
-    const withAudio = Boolean(audioCfg && aMeta && aChunks.length);
+    const last=vChunks.at(-1)?.ts;
+    if (last==null) return;
+    const result=pack(last-seconds*1e6,last,true);
+    if (!result) return;
+    const {blob,from,withAudio}=result;
+    download(blob,last,from,withAudio);
+  }
+
+  // Remuxe directement les blocs encodés. Les temps forts ne prennent
+  // jamais d'images d'avant la course ou d'après l'action sélectionnée.
+  function pack(start,end,manual=false) {
+    let i=vChunks.findIndex(c=>c.type==='key' && c.ts>=start);
+    if (manual) {
+      // Un clip manuel peut remonter à l'image clé précédente.
+      i=vChunks.findLastIndex(c=>c.type==='key' && c.ts<=start);
+      if (i<0) i=vChunks.findIndex(c=>c.type==='key');
+    }
+    if (i<0) return null;
+    const from=vChunks[i].ts;
+    const video=vChunks.slice(i).filter(c=>c.ts<=end);
+    if (video.length<2) return null;
+    const audio=aChunks.filter(c=>c.ts>=from && c.ts<=video.at(-1).ts);
+    const withAudio=Boolean(audioCfg && aMeta && audio.length);
     const muxer = new Muxer({
       target: new ArrayBufferTarget(),
       video: { codec: 'avc', width: W, height: H, frameRate: FPS },
@@ -171,13 +226,13 @@ export function createClips({ renderer, ui, quality, isTouch }) {
       firstTimestampBehavior: 'offset',
     });
     let first = true;
-    for (const c of vChunks.slice(i)) {
+    for (const c of video) {
       muxer.addVideoChunkRaw(c.data, c.type, c.ts - from, c.dur, first ? vMeta : undefined);
       first = false;
     }
     if (withAudio) {
       let af = true;
-      for (const c of aChunks) {
+      for (const c of audio) {
         if (c.ts < from) continue;
         muxer.addAudioChunkRaw(c.data, 'key', c.ts - from, c.dur, af ? aMeta : undefined);
         af = false;
@@ -185,6 +240,10 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     }
     muxer.finalize();
     const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    return {blob,from,withAudio};
+  }
+
+  function download(blob,last,from,withAudio) {
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
     const a = document.createElement('a');
@@ -202,22 +261,64 @@ export function createClips({ renderer, ui, quality, isTouch }) {
   const el = document.createElement('div');
   el.className = 'overlay hidden';
   el.id = 'clips';
-  el.innerHTML = `<div class="panel clips-panel">
+  el.innerHTML = `<div class="panel clips-panel" style="max-height:92dvh;overflow:auto">
     <h2>🎬 CLIP</h2>
     <p class="sub" id="clips-sub"></p>
     <div class="clips-btns"><button data-s="15">15 s</button><button data-s="30">30 s</button><button data-s="60">1 min</button></div>
     <label class="clips-opt"><input type="checkbox" id="clips-on"> Enregistrement continu (garde la dernière minute en mémoire)</label>
+    <label class="clips-opt"><input type="checkbox" id="clips-auto"> Temps forts automatiques des courses (MP4)</label>
+    <div id="clips-recent" style="max-height:34vh;overflow:auto"></div>
     <div style="text-align:right"><button class="ghost" id="clips-close">Fermer (Échap)</button></div>
   </div>`;
   document.body.appendChild(el);
   const $ = (s) => el.querySelector(s);
+  function clearPreviews() {
+    for (const video of el.querySelectorAll('video')) {
+      video.pause();
+      URL.revokeObjectURL(video.src);
+      video.remove();
+    }
+  }
+  function renderRecent() {
+    clearPreviews();
+    const list=$('#clips-recent');
+    list.replaceChildren();
+    for (const item of highlights.recent) {
+      const row=document.createElement('div'), label=document.createElement('p');
+      label.textContent=item.title+' · '+item.label;
+      const remove=document.createElement('button');
+      remove.className='ghost';
+      remove.textContent='Supprimer';
+      remove.onclick=()=>{ highlights.recent.splice(highlights.recent.indexOf(item),1); renderRecent(); };
+      const preview=document.createElement('button');
+      preview.textContent='Revoir';
+      preview.className='ghost';
+      preview.onclick=()=>{
+        clearPreviews();
+        const video=document.createElement('video');
+        video.playsInline=true;
+        video.controls=true;
+        video.style.width='100%';
+        video.src=URL.createObjectURL(item.blob);
+        label.after(video);
+        video.play().catch(()=>{});
+      };
+      row.append(label,preview,clipButton(item,ui.toast),remove);
+      list.append(row);
+    }
+    if (!list.childElementCount && auto) list.textContent='Les trois derniers temps forts restent ici jusqu’à la fermeture du jeu.';
+  }
+  $('#clips-auto').onchange=e=>autoClips(e.target.checked);
   function refresh() {
+    $('#clips-auto').checked=auto && supported;
+    $('#clips-auto').disabled=!supported;
+    renderRecent();
     const have = vChunks.length ? Math.round((vChunks[vChunks.length - 1].ts - vChunks[0].ts) / 1e6) : 0;
     $('#clips-sub').textContent = !supported
       ? 'Ton navigateur ne sait pas encoder de vidéo (essaie Chrome, Edge ou la version Steam).'
       : failed ? 'L’encodeur vidéo a refusé de démarrer sur cette machine.'
         : wanted ? `Garde les dernières secondes de jeu en vidéo MP4 (${have} s en mémoire).`
-          : 'Active l’enregistrement continu pour pouvoir garder tes meilleurs moments.';
+          : auto ? 'Capture pendant les courses uniquement.' : 'Active la capture pour garder tes meilleurs moments.';
     $('#clips-on').checked = wanted;
     el.querySelectorAll('[data-s]').forEach((b) => { b.disabled = !wanted || !enc || Number(b.dataset.s) > have + 2 && b.dataset.s !== '15'; });
   }
@@ -228,7 +329,8 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     wanted = e.target.checked;
     try { localStorage.setItem(LS, wanted ? '1' : '0'); } catch { /* */ }
     failed = false;
-    if (!wanted) stop();
+    if (!wanted) { stop(); autoClips(false); }
+    else if (enc && !aenc) startAudio();
     refresh();
   };
   $('#clips-close').onclick = () => close();
@@ -241,10 +343,13 @@ export function createClips({ renderer, ui, quality, isTouch }) {
   }
   function close() {
     if (el.classList.contains('hidden')) return;
+    clearPreviews();
     el.classList.add('hidden');
     state.overlayOpen = false;
   }
   el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); });
 
-  return { capture, open, close, save, isOpen: () => !el.classList.contains('hidden'), get recording() { return Boolean(enc); }, get debug() { return { wanted, supported, failed, n: vChunks.length, W, H, audio: audioCfg?.mux }; } };
+  return { highlights, autoClips, get auto(){return auto && supported && !failed;},
+    get available(){return supported && !failed;}, shareButton:item=>clipButton(item,ui.toast),
+    capture, open, close, save, isOpen: () => !el.classList.contains('hidden'), get recording() { return Boolean(enc); }, get debug() { return { wanted, supported, failed, n: vChunks.length, W, H, audio: audioCfg?.mux }; } };
 }

@@ -74,6 +74,7 @@ export function makeView(t) {
   geo.computeVertexNormals();
   scene.add(new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})));
 
+  const trunks=[];
   // Écarter les arbres et façades des lacets voisins.
   const line = Array.from({length:t.length+1},(_,i)=>t.frame(i).p);
   const near = (p,r) => line.some(q=>Math.abs(p.y-q.y)<19 && (p.x-q.x)**2+(p.z-q.z)**2<r*r);
@@ -91,6 +92,7 @@ export function makeView(t) {
           add(win, .12,1.65,1.15,0x375058,angle);
         }
       } else {
+        trunks.push(p);
         const h=5+rand()*6;
         add(p.clone().addScaledVector(up,h/2-1),.4,h+2,.45,0x57412a,rand());
         for (let j=0;j<3;j++) {
@@ -181,7 +183,8 @@ export function makeView(t) {
     camera.lookAt(target);
     camera.rotateZ(-.14*b.vx/4-.17*T.MathUtils.clamp(t.turns[Math.round(b.s)]*b.v,-1,1));
     bars.position.set(0,-.37+b.shock*.04,-.66);
-    bars.rotation.y=-b.vx*.052;
+    bars.rotation.y=-b.vx*.052-(b.whip||0)*.35;
+    bars.rotation.z=(b.whip||0)*.48;
     renderer.render(scene,camera);
   }
   function dispose() {
@@ -193,5 +196,15 @@ export function makeView(t) {
     });
     resources.forEach(o=>o.dispose());
   }
-  return {draw,dispose};
+  function clearance(b) {
+    const p=at(b.s,b.x);
+    let d2=Infinity;
+    for (const tree of trunks) {
+      if (Math.abs(tree.y-p.y)>4) continue;
+      d2=Math.min(d2,(p.x-tree.x)**2+(p.z-tree.z)**2);
+    }
+    // Demi-guidon (39 cm) et demi-diagonale du tronc (30 cm).
+    return Math.sqrt(d2)-.69;
+  }
+  return {draw,dispose,clearance};
 }

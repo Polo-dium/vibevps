@@ -77,6 +77,7 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
   ctx.scene.add(gate);
   ctx.pois?.push({ id: 'grand-prix-ciel', nom: 'Grand Prix du ciel', emoji: '✈️', x: ap.x, z: ap.z + 40 });
 
+  let reel=null, lastGate=0;
   let racing = false;
   let cp = 0;
   let t0 = 0;
@@ -84,6 +85,8 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
   let cooldown = 0; // évite de relancer dans la frame qui suit l'arrivée
 
   function start() {
+    reel=ctx.clips?.highlights?.begin('Grand Prix du ciel');
+    lastGate=0;
     racing = true;
     cp = 0;
     t0 = performance.now();
@@ -93,6 +96,8 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
   }
 
   function abort(msg) {
+    reel?.abort();
+    reel=null;
     racing = false;
     rings.forEach((r) => { r.visible = false; });
     setBanner(null);
@@ -132,6 +137,11 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
     const d = Math.hypot(ring.position.x - p.x, ring.position.y - p.y, ring.position.z - p.z);
     setBanner(`✈️ ${fmt(elapsed)} — anneau ${cp + 1}/${rings.length}<br><span style="font-size:13px;">distance : ${Math.round(d)} m · alt ${Math.round(ring.position.y)} m</span>`);
     if (d < RING_R + 6) {
+      if (cp>0 && elapsed>lastGate) {
+        const kmh=Math.round(ring.position.distanceTo(rings[cp-1].position)*3600/(elapsed-lastGate));
+        reel?.mark(kmh,'Passage express · anneau '+(cp+1));
+      }
+      lastGate=elapsed;
       cp++;
       audio?.hitmarker?.();
       if (cp >= rings.length) {
@@ -142,6 +152,8 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
         const ms = Math.round(elapsed);
         const record = best == null || ms < best;
         if (record) best = ms;
+        reel?.finish(fmt(ms),record);
+        reel=null;
         onFinish({ ms, timeText: fmt(ms), record });
       } else {
         showRings();

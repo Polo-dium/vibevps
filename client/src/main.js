@@ -28,6 +28,7 @@ import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
 import { createQuenelle } from './world/quenelle.js';
 import { installSarra } from './world/sarra.js';
+import { installHillClimb } from './world/choulans.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
 import { createWeather, rainAmount, snowAmount, overcastAmount } from './world/weather.js';
@@ -1614,6 +1615,26 @@ async function boot() {
     },
   });
 
+  if (ctx.osmScale === 1) installHillClimb(ctx, {
+    vehicle: () => controls.vehicle,
+    hidden: () => state.tournage || state.killcam || state.photoMode,
+    notify: ui.toast, audio, confetti: ui.spawnConfetti,
+    onScore: async (gameId, score) => {
+      try {
+        const res = await apiFetch('/scores', {
+          method: 'POST', body: JSON.stringify({ gameId, score }),
+        });
+        state.leaderboards[gameId] = res.leaderboard;
+        if (ui.leaderboardsOpen()) ui.renderLeaderboards();
+        if (res.xp != null) ui.setXp(res.xp);
+        applyDaily(res.daily);
+        progress.refresh();
+      } catch {
+        ui.toast('La Choulans · Résultat non envoyé au classement en ligne.');
+      }
+    },
+  });
+
   // Grand Prix du CIEL : même mécanique de score que la course au sol, mais
   // en avion — le chrono part en traversant le portique doré de l'aérodrome.
   createAirRace(ctx, {
@@ -2551,6 +2572,7 @@ async function boot() {
   });
   net.on('leaderboard', (msg) => {
     state.leaderboards[msg.gameId] = msg.rows;
+    if (ui.leaderboardsOpen()) ui.renderLeaderboards();
   });
   net.on('error', (msg) => {
     // Compte suspendu : écran d'explication (motif et date, DSA art. 17)

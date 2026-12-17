@@ -1,3 +1,4 @@
+import { scoreText } from '../../../shared/choulans.js';
 import { state, apiFetch } from '../state.js';
 import { EN, setLang } from '../i18n.js';
 import { IS_TOUCH } from '../player/controls.js';
@@ -718,7 +719,7 @@ export function createUi() {
           : rows.map((r, i) => {
               const me = r.name === state.auth?.name ? ' style="color:var(--neon);"' : '';
               const acc = isRange && r.accuracy != null ? ` · ${r.accuracy}%` : '';
-              return `<div${me}>${i + 1}. ${escapeHtml(r.name)} — ${r.score}${acc}</div>`;
+              return `<div${me}>${i + 1}. ${escapeHtml(r.name)} — ${escapeHtml(scoreText(game.id, r.score))}${acc}</div>`;
             }).join(''));
       grid.appendChild(card);
     }
@@ -1017,7 +1018,7 @@ export function createUi() {
     ensureAuth, invite, toast, setPrompt, onPromptTap, setInfo, setQuest, setRange, setBanner, setAmmo,
     setHp, setCompass, contact, setSpread, get diagOn() { return diagOn; }, damageFlash, killBanner, setTagMode, hitmarker, scorePop, setMounted, blocked, deathScreen, showCrosshair, setScope,
     setXp, spawnConfetti, achievementUnlocked, bindProgress, setDaily,
-    toggleLeaderboards, leaderboardsOpen, openCreator, toggleAdmin, closeTopOverlay,
+    toggleLeaderboards, leaderboardsOpen, renderLeaderboards, openCreator, toggleAdmin, closeTopOverlay,
     openChat, onChatSend, addChatLine, setMicState,
   };
 }
