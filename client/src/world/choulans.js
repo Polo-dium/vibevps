@@ -1,10 +1,11 @@
+import { clock, TIME_ID, DRIFT_ID, LIMIT_MS, scoreText } from '../../../shared/choulans.js';
 import * as T from 'three';
 
 // Axe montant de lyon-osm.json (© contributeurs OpenStreetMap, ODbL).
 // Coordonnées métriques, indépendantes de l'ordre des ways dans le fichier.
 // Départ lancé au milieu du tablier, arrivée au carrefour de Trion.
-export const chouBlanc = {
-  id: 'chou-blanc', name: 'La Chou blanc',
+export const choulans = {
+  id: 'choulans', name: 'La Choulans',
   splits: [23, 52],
   points: [
     [-738,715], [-789.2,691.2], [-797.2,682.6], [-809.8,677.6], [-824.2,669],
@@ -56,7 +57,7 @@ export function timerFor(gates) {
     const current={ x:p.x, y:p.y, z:p.z, time };
     const previous=last;
     const valid=vehicle && !vehicle.bike && !vehicle.plane && !vehicle.remoteControl;
-    const abort = next && (!valid || vehicle!==car || time-start>300000 ||
+    const abort = next && (!valid || vehicle!==car || time-start>LIMIT_MS ||
       time-passed>30000 || Math.hypot(p.x-gates[next].x,p.z-gates[next].z)>180);
     if (!valid || car!==vehicle || !previous || abort) {
       reset();
@@ -87,11 +88,34 @@ export function timerFor(gates) {
   return { tick, get next(){return next;}, elapsed:now=>now-start, split:()=>Math.round(passed-start) };
 }
 
-function clock(ms) {
-  return Math.floor(ms/60000)+'′'+((ms%60000)/1000).toFixed(3).padStart(6,'0')+'″';
+// Chaque mètre ne rapporte qu'une fois. L'angle et les enchaînements
+// comptent plus que la vitesse. Les demi-tours ne paient pas.
+export function driftRun() {
+  let high=0, chain=0, idle=0, points=0, mult=1;
+  function update(a,b,p,v,dt) {
+    const length=b.distance-a.distance;
+    const dx=(b.x-a.x)/length, dz=(b.z-a.z)/length;
+    const x=p.x-a.x, z=p.z-a.z;
+    const d=a.distance+Math.max(0,Math.min(length,x*dx+z*dz));
+    const gain=Math.max(0,d-high);
+    high=Math.max(high,d);
+    const angle=Math.abs(v.slip ?? 0);
+    const impact=(v.lastImpact ?? 0)>6;
+    if (v.drifting && v.speed>4 && angle>0.14 && gain>0 &&
+        Math.abs(x*dz-z*dx)<8 && !impact) {
+      idle=0;
+      chain+=gain;
+      mult=Math.min(4,1+Math.floor(chain/28));
+      points+=gain*Math.min(.87,angle)*14*mult;
+    } else {
+      idle+=dt;
+      if (impact || idle>.95) { chain=0; mult=1; }
+    }
+  }
+  return { update, get score(){return Math.round(points);}, get mult(){return mult;} };
 }
 
-export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti }, course=chouBlanc) {
+export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti, onScore }, course=choulans) {
   const gates=gatesFor(course,(x,z)=>ctx.terrainHeight(x,z));
   const first=gates[0], finish=gates.at(-1), timer=timerFor(gates);
   ctx.pois.push({id:course.id,nom:course.name+' · Départ',emoji:'🏁',x:first.x,z:first.z});
@@ -156,13 +180,40 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
   hud.style.cssText='position:fixed;top:10%;left:50%;transform:translateX(-50%);z-index:15;pointer-events:none;background:#102234ed;color:white;border-bottom:3px solid #ffae29;border-radius:8px;padding:8px 14px;text-align:center;font:700 14px system-ui;font-variant-numeric:tabular-nums;white-space:pre-line;width:max-content;max-width:92vw';
   hud.hidden=true;
   document.body.append(hud);
+  const choice=document.createElement('button');
+  choice.style.cssText=hud.style.cssText+';pointer-events:auto;cursor:pointer;touch-action:manipulation;min-height:48px;';
+  choice.hidden=true;
+  document.body.append(choice);
+  let drift=false, run=null, activeCar=null;
+  function select() {
+    if (choice.hidden || timer.next) return;
+    drift=!drift;
+    choice.textContent=title();
+  }
+  function title() {
+    return course.name+' · '+(drift?'DRIFT':'CHRONO')+'\nK ou toucher pour changer';
+  }
+  choice.onclick=select;
+  window.addEventListener('keydown',e=>{
+    if (!e.repeat && e.code==='KeyK' && !e.target?.matches?.('input,textarea,[contenteditable]')) select();
+  });
   let shown=-1;
-  ctx.updatables.push(()=>{
+  ctx.updatables.push((dt)=>{
     const now=performance.now(), p=ctx.playerPos(), off=hidden();
     const near=Math.hypot(p.x-first.x,p.z-first.z);
     if (!timer.next && near>200 && shown===0 && !startArch.visible) return;
     const v=off?null:vehicle();
+    const prev=timer.next;
     const event=timer.tick(v,p,now);
+    const showChoice=!timer.next && v && !v.bike && !v.plane && !v.remoteControl &&
+      near<130 && (p.x-first.x)*first.dx+(p.z-first.z)*first.dz<0;
+    choice.hidden=!showChoice;
+    if (showChoice && choice.textContent!==title()) choice.textContent=title();
+    if (run && prev && event!=='abort') run.update(gates[prev-1],gates[prev],p,v,dt);
+    if ((event==='abort' || event==='finish') && activeCar) {
+      activeCar.hillDrift=false;
+      activeCar=null;
+    }
     const n=timer.next;
     place(startArch,!off && near<180 ? first : null);
     if (shown!==n) {
@@ -174,21 +225,39 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
     if (event==='abort' && !off) notify(course.name+' · Course abandonnée');
     if (event==='start') {
       splits=[]; until=0;
+      activeCar=v;
+      activeCar.hillDrift=drift;
+      run=drift ? driftRun() : null;
       audio?.reward?.();
     }
-    if (event==='pass' && course.splits.includes(n-1)) {
+    if (!run && event==='pass' && course.splits.includes(n-1)) {
       const ms=timer.split(), ref=best?.splits[splits.length];
       splits.push(ms);
       delta='Inter '+splits.length+' · '+clock(ms)+(ref!=null?'   '+(ms>ref?'+':'')+((ms-ref)/1000).toFixed(2)+' s':'');
       until=now+3500;
     }
     if (event==='finish') {
-      const ms=timer.split(), record=!best || ms<best.ms;
-      if (record) {
-        best={ms,splits};
-        try { localStorage.setItem(key,JSON.stringify(best)); } catch {}
+      const ms=timer.split();
+      if (run) {
+        const score=run.score;
+        const driftKey=key+'_drift';
+        let record=false;
+        try {
+          record=score>Number(localStorage.getItem(driftKey) || 0);
+          if (record) localStorage.setItem(driftKey,String(score));
+        } catch { /* stockage facultatif */ }
+        notify('🏁 '+course.name+' · Drift · '+scoreText(DRIFT_ID,score)+(record?' · Record personnel !':''));
+        onScore(DRIFT_ID,score);
+        run=null;
+      } else {
+        const record=!best || ms<best.ms;
+        if (record) {
+          best={ms,splits};
+          try { localStorage.setItem(key,JSON.stringify(best)); } catch {}
+        }
+        notify('🏁 '+course.name+' · '+clock(ms)+(record?' · Record personnel !':' · Record '+clock(best.ms)));
+        onScore(TIME_ID,LIMIT_MS-ms);
       }
-      notify('🏁 '+course.name+' · '+clock(ms)+(record?' · Record personnel !':' · Record '+clock(best.ms)));
       confetti(35);
       audio?.reward?.();
     }
@@ -201,6 +270,7 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
     const missed=(p.x-g.x)*g.dx+(p.z-g.z)*g.dz>1;
     const line=missed ? '↶ Reviens avant la porte · '+Math.round(dist)+' m'
       : now<until ? delta : arrow+'   ·   '+remaining+' m avant Trion';
-    hud.textContent=course.name+'   '+clock(Math.floor(timer.elapsed(now)))+'\n'+line;
+    const value=run ? 'Drift ×'+run.mult+' · '+scoreText(DRIFT_ID,run.score) : clock(Math.floor(timer.elapsed(now)));
+    hud.textContent=course.name+'   '+value+'\n'+line;
   });
 }
