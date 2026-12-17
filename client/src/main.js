@@ -27,6 +27,7 @@ import { createTouchControls } from './ui/touch.js';
 import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
 import { createQuenelle } from './world/quenelle.js';
+import { installSarra } from './world/sarra.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
 import { createWeather, rainAmount, snowAmount, overcastAmount } from './world/weather.js';
@@ -1631,6 +1632,7 @@ async function boot() {
 
   // Vélo'v, pétanque et bouchon : la vie lyonnaise au sol
   buildVelovStations(ctx);
+  const renderSarra = installSarra(ctx, renderer, controls);
   createPetanque(ctx, {
     camera,
     notify: ui.toast,
@@ -3037,7 +3039,7 @@ async function boot() {
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
     try {
-      post.render();
+      if (!renderSarra()) post.render();
     } finally {
       chase.end(); // les entrées entre deux images repartent des yeux
     }
