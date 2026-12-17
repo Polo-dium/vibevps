@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Lyon Arcade — banc de destruction</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;font-family:system-ui,sans-serif}
+canvas{display:block}
+#stats{position:fixed;left:8px;top:8px;right:8px;color:#fff;font:12px/1.4 monospace;text-shadow:0 1px 2px #000;pointer-events:none}
+#aide{position:fixed;left:8px;top:28px;color:#fff;font:13px/1.4 system-ui;text-shadow:0 1px 2px #000;pointer-events:none;opacity:.85}
+#barre{position:fixed;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+#barre button{font:600 15px system-ui;padding:10px 14px;border-radius:12px;border:1px solid #fff4;background:#101820cc;color:#fff;touch-action:manipulation}
+#barre button.on{background:#ff4fd8;border-color:#fff;color:#111}
+#rebatir{background:#1d6f3acc!important}
+</style></head>
+<body>
+<div id="stats"></div>
+<div id="aide">Touche la scène pour tirer · glisse pour tourner autour · pince pour zoomer</div>
+<div id="barre">
+  <button data-arme="roquette" class="on">🚀 Roquette</button>
+  <button data-arme="grenade">💣 Grenade</button>
+  <button data-arme="rafale">🔫 Rafale (tenir)</button>
+  <button id="rebatir">♻️ Reconstruire</button>
+</div>
+<script type="module" src="/src/destruction/banc.js"></script>
+</body></html>

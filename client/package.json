@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "jolt-physics": "^1.1.2",
     "mp4-muxer": "^5.2.2",
     "three": "^0.172.0"
   },

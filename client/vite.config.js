@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   server: {
@@ -10,5 +11,13 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      // pages construites : le jeu + le banc de destruction (/destruction.html,
+      // prototype à part, rien n'est chargé par le jeu)
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        destruction: fileURLToPath(new URL('./destruction.html', import.meta.url)),
+      },
+    },
   },
 });
