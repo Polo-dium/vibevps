@@ -131,6 +131,10 @@ const LIEUX = {
   dallehaut: { x: -346, z: 887, yaw: -2.05, pitch: -0.05, hauteur: 7 }, // sur la dalle du centre d'échanges
   escalier: { x: -362, z: 878, yaw: -2.05, pitch: 0.3, hauteur: 0.05 }, // au pied de l'escalier de la dalle
   passerelle: { x: -456, z: 938.5, yaw: 2.61, pitch: -0.03, hauteur: 7 }, // de la dalle vers la gare
+  gcbord: { x: -505, z: 1094, yaw: 3.14, pitch: -0.12, hauteur: 7.05 }, // garde-corps au bord de la halle de Perrache
+  gcbreche: { x: -425, z: 1116, yaw: 2.2, pitch: -0.12, hauteur: 7.05 }, // brèche de 36 m (voie le long du bord)
+  gcrue: { x: -515, z: 1150, yaw: 0.2, pitch: 0.32, hauteur: 0.3 }, // le même vu de la rue
+  gcair: { x: -470, z: 1150, yaw: 0.5, pitch: -0.55, hauteur: 45 }, // la halle vue d'en haut
   passerelle2: { x: -495, z: 1005, yaw: 2.61, pitch: 0, hauteur: 7 }, // arrivée sous la verrière
   passair: { x: -420, z: 1010, yaw: 1.2, pitch: -0.35, hauteur: 32 },
   cepair: { x: -680, z: 700, yaw: -2.4, pitch: -0.45, hauteur: 70 },

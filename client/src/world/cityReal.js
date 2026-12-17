@@ -1648,7 +1648,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Chemin de fer : voies, caténaire, quais, TER (world/rail.js)
     await pause('Le train…', 95);
     ctx.rail = buildRail(ctx, data, { onRoad: onRoadT, onWalk: makeRoadTest(data.roads ?? [], 2.4) });
-    ctx.rail.luminairesHalles = buildHallesNuit(ctx); // gare éclairée la nuit (halles.js)
+    ctx.rail.luminairesHalles = buildHallesNuit(ctx, data); // gare éclairée la nuit (halles.js)
     console.info('🚆 Train', JSON.stringify(ctx.rail));
     ctx.mobilier = buildAbribusMorris(ctx, data);
     console.info('🚋 Tram', JSON.stringify(ctx.tram), '— mobilier', JSON.stringify(ctx.mobilier), `en ${Math.round(performance.now() - t0)} ms`);
