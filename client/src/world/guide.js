@@ -65,7 +65,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     ctx.guideRoute = route;
   }
   function go(t) {
-    target = { x: t.x, z: t.z, label: t.label ?? 'Destination' };
+    target = { x: t.x, z: t.z, label: t.label ?? 'Destination', passage: t.passage };
     const y = Math.max(0, ctx.terrainHeight?.(t.x, t.z) ?? 0);
     beam.position.set(t.x, y + 45, t.z);
     beam.visible = true;
@@ -93,7 +93,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     const p = getPlayer();
     if (!p || !route) return;
     const dT = Math.hypot(target.x - p.x, target.z - p.z);
-    if (dT < ARRIVE) { stop(`🏁 Tu es arrivé : ${target.label}`); return; }
+    if (!target.passage && dT < ARRIVE) { stop(`🏁 Tu es arrivé : ${target.label}`); return; }
     // point de l'itinéraire le plus proche (on n'avance que vers l'avant)
     let best = idx, bd = Infinity;
     for (let i = idx; i < Math.min(route.length, idx + 60); i++) {

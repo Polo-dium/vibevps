@@ -9,10 +9,11 @@
 //   - VISER LE MONT BLANC depuis Lyon (à l'épaule, à la lunette ou aux
 //     jumelles, dans l'axe du vrai Mont Blanc à 158 km) : carte « Mont Blanc ·
 //     4 807 m · visitable… 🎯 En faire ma destination ? » → E (ou toucher) :
-//     guidage vers la gare la plus proche. À Chamonix : nom, altitude et
+//     choix du train, de l’arche ou du départ immédiat. À Chamonix : nom, altitude et
 //     distance du sommet visé.
 //   - JUMELLES (touche Z hors arène, bouton 🔭) : ×8, masque à deux oculaires,
 //     regard ralenti (`state.lookScale`), arme rangée.
+import { franchissement, entrerTunnel } from './raccordAlpes.js';
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { lyonXZ } from '../../../shared/quartiers.js';
@@ -195,7 +196,7 @@ function departCourse(ctx, H) {
   }
   ctx.interactables.push({ x, z, r: Math.max(10, R), label: 'E — 🏁 Course Lyon → Mont Blanc (route des Alpes, chrono)', action: () => partir('route', 'Lyon') });
   ctx.pois?.push({ id: 'course-mont-blanc', nom: 'Départ de la course Lyon → Mont Blanc', emoji: '🏁', x, z });
-  return { x, z };
+  return { x, z, y, ux, uz, largeur: R - 1 };
 }
 
 export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch }) {
@@ -409,8 +410,8 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       options.push({
         label: `🏁 Par la route — course chrono (départ à l'est de Lyon, ${km(depart)})`,
         action: () => {
-          ctx.guide?.go?.({ x: depart.x, z: depart.z, label: '🏁 Départ de la course Lyon → Mont Blanc' });
-          notify?.('🎯 Destination : le départ de la course, à l\'est de Lyon (suis la colonne dorée). E sous l\'arche pour partir.', 7000);
+          ctx.guide?.go?.({ x: depart.x, z: depart.z, label: '🏁 Traverse l’arche en voiture · Mont Blanc', passage: true });
+          notify?.('🚗 Traverse l’arche bleue en voiture pour partir automatiquement. À pied, utilise E sous l’arche. ✕ annule le guidage.', 7000);
         },
       }, { label: '🏁 Partir tout de suite sur la route des Alpes', action: () => partir('route', 'Lyon') });
     }
@@ -422,6 +423,25 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyE' && !e.repeat && cible?.dest && carte.style.display !== 'none' && destination()) { e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
+  if (depart) {
+    let precedent = null;
+    ctx.updatables.push(() => {
+      const v = controls.vehicle;
+      if (!ctx.guide?.active?.passage || !state.driving || !v?.rig || !v.kind ||
+          v.bike || v.plane || v.remoteControl || ctx.inHiFi || state.overlayOpen ||
+          state.chatOpen || state.photoMode || state.killcam || state.tournage) {
+        precedent = null;
+        return;
+      }
+      const p = controls.position;
+      const passe = precedent?.v === v && franchissement(depart, precedent, p);
+      precedent = { v, x: p.x, y: p.y, z: p.z };
+      if (!passe) return;
+      ctx.guide.stop();
+      state.overlayOpen = true;
+      entrerTunnel(v.kind);
+    });
+  }
   let tv = 0;
   ctx.updatables.push((dt) => {
     tv -= dt;

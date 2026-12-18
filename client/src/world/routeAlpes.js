@@ -17,6 +17,7 @@
 //     `route-mont-blanc` (36 000 − dixièmes, comme les autres courses) et
 //     choix : continuer vers Chamonix / recommencer. Retour arrière (↩ ou
 //     Retour arrière) = reprendre au départ.
+import { entrerTunnel, raccord } from './raccordAlpes.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state } from '../state.js';
@@ -444,6 +445,12 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   // ---------- la voiture du joueur, garée sur la grille
   let choix = 0;
   try { choix = Math.max(0, VOITURES.findIndex((v) => v[0] === localStorage.getItem('lyon_route_voiture'))); } catch { /* rien */ }
+  // Réutiliser le modèle si disponible, sans écraser le choix permanent.
+  const depuisLyon = raccord?.ville === 'route';
+  if (depuisLyon) {
+    const index = VOITURES.findIndex(([type]) => type === raccord.type);
+    if (index >= 0) choix = index;
+  }
   const iGrille = iOf(sDepart - 45);
   const cur = { x: xs[iGrille], z: zs[iGrille], yaw: yawAt(iGrille) };
   let rig = null, car = null;
@@ -567,13 +574,19 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       titre: `🏁 Arrivée à Chamonix — ${fmt(ms)}${record ? ' · RECORD !' : ''}`,
       texte: record ? 'Nouveau record personnel 🎉' : `Record : ${fmt(rec.best)}`,
       options: [
-        { label: '🏔️ Continuer à Chamonix (au pied du Mont Blanc)', action: () => { const q = new URLSearchParams(location.search); q.set('ville', 'chamonix'); q.set('arrivee', 'route'); try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString(); } },
+        { label: '🏔️ Continuer à Chamonix (au pied du Mont Blanc)', action: () => entrerTunnel() },
         { label: '🔁 Recommencer la course', action: reprendre },
       ],
       annuler: 'Échap — Rester ici',
     }), 900);
   };
+  // Attendre la téléportation initiale de main.js avant de prendre le volant.
+  let reprise = depuisLyon;
   ctx.updatables.push((dt) => {
+    if (reprise && !state.overlayOpen) {
+      reprise = false;
+      monter();
+    }
     // l'interaction suit la voiture
     if (car) { const p = ctx.playerPos?.(); if (p) { gate.x = p.x; gate.z = p.z; } gate.label = 'E — Couper le moteur et sortir'; gate.r = 4; }
     else { gate.x = cur.x; gate.z = cur.z; gate.label = `E — 🏎️ Monter dans ${VOITURES[choix][1]}`; gate.r = 4; }
