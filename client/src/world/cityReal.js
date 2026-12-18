@@ -83,7 +83,7 @@ import { buildEnseignes } from './enseignes.js';
 import { buildVitrinesNuit } from './portes.js';
 import { buildDevantures } from './devantures.js';
 import { ARBRE_H, ARBRE_R } from './arbresLidar.js';
-import { cleBatiment, toitReel, hauteurToit, toitsPraticables } from './toitsReels.js';
+import { cleBatiment, toitReel, hauteurToit, toitsPraticables, couleurPhoto } from './toitsReels.js';
 import { touchesXZ } from '../player/colShape.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -2801,7 +2801,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
   };
   ctx.modernCount = 0;
   const toitsMap = full ? ctx.toitsReels ?? null : null;
-  const toitsStats = { trouves: 0, pentes: 0 };
+  const toitsStats = { trouves: 0, pentes: 0, couleurs: 0 };
   const toitsListe = [];
   for (let bi = 0; bi < data.buildings.length; bi++) {
     if (bi && bi % 1500 === 0) await ctx.buildPause?.('Les immeubles… ' + Math.round((100 * bi) / data.buildings.length) + ' %', 80);
@@ -3183,8 +3183,11 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // Toit réel en pente (squelette de l'îlot, world/toitsReels.js) : ni
     // halle, ni rotonde (sa mansarde à dôme), ni immeuble moderne
     const reel = !!(tr && tr.pente && !modern && !b.auvent && !rotonde);
+    // couleur relevée sur l'orthophoto 2023 : elle dit aussi zinc / ardoise
+    // (gris ou bleuté peu saturé) ou tuiles (terre cuite)
+    const photo = tr?.rgb && !b.auvent ? couleurPhoto(tr.rgb) : null;
     const roofKind = b.auvent ? 'plat' : rotonde ? 'zinc' // mansarde de zinc à lucarnes, comme en 1900
-      : reel ? (zincTint ? 'zinc' : 'tuile')
+      : reel ? ((photo ? photo.zinc : zincTint) ? 'zinc' : 'tuile')
       : tr && !b.parc ? 'plat'
       : b.parc ? (footA < 30 * K2 ? 'plat' : footA < 2600 ? 'tuile' : 'zinc')
       : (modern || b.rf || h > 34 * KH || h < 5 * KH || footA < 30 * K2 || (!nearBelle && hash2(bi * 13 + 5) % 100 < 26))
@@ -3194,6 +3197,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
     // Les îlots anciens à cours (holes) gardent leur couverture de tuiles vue de haut.
     if (roofKind === 'plat' && (!holes.length || modern)) roofColor.set(FLAT_TINTS[hash2(bi * 23 + 11) % FLAT_TINTS.length]);
     if (b.auvent) roofColor.set(0xa3abb0); // couverture métallique / verrière de la halle
+    if (photo) { roofColor.copy(photo.couleur); toitsStats.couleurs++; }
     if (reel) {
       // corniche simple (Élevé) sans toit, puis les pans réels
       addRoof(tile, pts.map(([x, z]) => [x, z]), y1, { kind: 'aucun', stoneColor: acroCol, cornice: withCornice && h > 7 * KH && footA > 40 * K2 });

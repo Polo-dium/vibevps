@@ -700,7 +700,7 @@ async function boot() {
       ? 'Le GRAND Lyon chargé, de la Confluence à la Croix-Rousse — données © OpenStreetMap'
       : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
       (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : '') +
-      (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' : ''));
+      (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : ''));
   } else {
     buildCity(ctx);
   }

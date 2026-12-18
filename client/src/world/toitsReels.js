@@ -261,3 +261,16 @@ export function toitsPraticables(ctx, liste) {
   };
   ctx.toitsPentus = liste.length;
 }
+
+// Couleur de toit relevée sur l'orthophoto 2023 (sRGB 0-255, médiane des
+// pixels de l'emprise hors ombres et reflets) → couleur du jeu. La photo
+// aérienne est voilée (brume, recul) : saturation relevée de 25 %. Zinc ou
+// ardoise = gris ou bleuté peu saturé.
+const _hsl = {};
+export function couleurPhoto(rgb, k = { sat: 1.35, lum: 1.04 }) {
+  const c = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+  c.getHSL(_hsl, THREE.SRGBColorSpace);
+  const zinc = _hsl.s < 0.13 || (_hsl.h > 0.42 && _hsl.h < 0.8 && _hsl.s < 0.35);
+  c.setHSL(_hsl.h, Math.min(1, _hsl.s * k.sat), Math.min(0.85, _hsl.l * k.lum), THREE.SRGBColorSpace);
+  return { couleur: c, zinc };
+}

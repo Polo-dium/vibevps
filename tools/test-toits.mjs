@@ -13,6 +13,10 @@ test('toits.bin : lecture et bornes', () => {
   const map = lireToits(lire('client/public/toits.bin'));
   assert.ok(map && map.size > 15000, 'au moins 15 000 immeubles');
   assert.ok(map.stats.pentes > 8000);
+  // couleurs relevées sur l'orthophoto (TOI4)
+  let rgb = 0;
+  for (const r of map.values()) if (r.rgb) rgb++;
+  assert.ok(rgb / map.size > 0.9, `couleurs : ${rgb} / ${map.size}`);
   let n = 0;
   for (const r of map.values()) {
     assert.ok(r.h >= 2.5 && r.h < 230, 'façade ' + r.h);

@@ -143,6 +143,34 @@ def lire_tuiles(base, couche, xmin, ymin, xmax, ymax, W, H, t0):
         return img
 
 
+def couleur_dominante(px):
+    """Couleur du matériau qui domine le toit : pixels de la moitié claire
+    (pans au soleil ; les ombres et les cours entrevues assombrissaient et
+    tiraient au mauve), puis le pic de l'histogramme de CHROMA (r − b, g −
+    (r + b) / 2) — lucarnes, cheminées, verrières et chéneaux gris ne
+    diluent plus la terre cuite — et la médiane des pixels autour du pic."""
+    L = px @ np.array([0.299, 0.587, 0.114], np.float32)
+    lo, hi = np.percentile(L, 50), np.percentile(L, 95)
+    sel = px[(L >= lo) & (L <= hi)]
+    if len(sel) < 6:
+        sel = px
+    c1 = sel[:, 0] - sel[:, 2]
+    c2 = sel[:, 1] - (sel[:, 0] + sel[:, 2]) / 2
+    B = 6.0
+    i = np.floor((c1 + 128) / B).astype(int)
+    j = np.floor((c2 + 128) / B).astype(int)
+    n = int(256 / B) + 2
+    hist = np.zeros((n, n))
+    np.add.at(hist, (np.clip(i, 0, n - 1), np.clip(j, 0, n - 1)), 1)
+    hist = hist + 0.5 * (np.roll(hist, 1, 0) + np.roll(hist, -1, 0) + np.roll(hist, 1, 1) + np.roll(hist, -1, 1))
+    bi, bj = np.unravel_index(np.argmax(hist), hist.shape)
+    cc1, cc2 = bi * B - 128 + B / 2, bj * B - 128 + B / 2
+    proche = (c1 - cc1) ** 2 + (c2 - cc2) ** 2 < (2.2 * B) ** 2
+    if proche.sum() >= 3:
+        sel = sel[proche]
+    return np.median(sel, axis=0)
+
+
 def principal(dossier, osm_chemin):
     import rasterio
     from rasterio.enums import Resampling
@@ -289,12 +317,7 @@ def principal(dossier, osm_chemin):
         vert = (g > r * 1.08) & (g > b * 1.05)
         if vert.mean() < 0.6:
             px = px[~vert] if (~vert).sum() >= 4 else px
-        L = px @ np.array([0.299, 0.587, 0.114], np.float32)
-        lo, hi = np.percentile(L, 25), np.percentile(L, 85)
-        sel = px[(L >= lo) & (L <= hi)]
-        if len(sel) < 3:
-            sel = px
-        c = np.median(sel, axis=0)
+        c = couleur_dominante(px)
         sortie.append([bi, int(round(c[0])), int(round(c[1])), int(round(c[2])), int(len(px))])
         ecarts.append(math.hypot(dx, dy) * RES)
     log(f'couleurs : {len(sortie)} immeubles, décalage appliqué médian {np.median(ecarts):.2f} m, '
