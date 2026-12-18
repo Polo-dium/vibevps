@@ -17,7 +17,7 @@
 //     de soi, suspentes ; les autres voient une voile (EQ_PARACHUTE).
 //   - HUD : vitesse, altitude, piste ou variomètre.
 import * as THREE from 'three';
-import { handGeometry } from '../player/arms.js';
+import { handGeometry, forearmGeometry } from '../player/arms.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EQ_PARACHUTE } from '../player/enginCodes.js';
@@ -212,8 +212,7 @@ export function buildGlisse(ctx, data, H) {
       const main = new THREE.Mesh(handGeometry(c, 'fist'), gant);
       main.position.z = 0.35; // (la paume de handGeometry est à z = −0,35)
       pivot.add(main);
-      const L = 0.75, ga = new THREE.CylinderGeometry(0.036, 0.052, L, 10);
-      ga.translate(0, -L / 2, 0);
+      const ga = forearmGeometry(c, 0.75, 0).clone().rotateX(Math.PI / 2); // avant-bras modelé (arms.js), du poignet (origine) vers −y
       const av = new THREE.Mesh(ga, manche); // avant-bras : du poignet vers le bas de l'écran
       av.position.set(0, 0, 0.07);
       av.quaternion.setFromUnitVectors(V(0, -1, 0), V(c * 0.16, -0.5, 1).normalize());

@@ -152,6 +152,57 @@ export function handGeometry(side, pose) {
   return geo;
 }
 
+// AVANT-BRAS MODELÉ (18/12/2026, Polo : « des bras moins cylindriques, plus
+// proches de ce que verront les autres ») : anneaux le long du bras (axe z,
+// z0 côté coude → z1 côté poignet), section ovale qui change — coude, ventre
+// du muscle au premier quart (déporté vers l'extérieur et le dessus), fuseau
+// jusqu'au poignet plat — et plis de la manche (creux au coude, tissu qui
+// tire-bouchonne au poignet). UV de cylindre (u autour, v le long) : la
+// texture de la tenue du personnage s'y pose comme avant. ~720 triangles.
+const FOREARM_CACHE = new Map();
+export function forearmGeometry(side, z0 = 0.14, z1 = HAND_LOCAL_Z + 0.09, k = 1) {
+  const key = `${side}|${z0}|${z1}|${k}`;
+  if (FOREARM_CACHE.has(key)) return FOREARM_CACHE.get(key);
+  const NA = 20, NL = 18, pos = [], uv = [], idx = [];
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j <= NL; j++) {
+    const t = j / NL, z = z0 + (z1 - z0) * t;
+    const ventre = Math.exp(-((t - 0.24) ** 2) / 0.035);          // ventre du muscle
+    const fus = sm(0.3, 1, t);                                       // fuseau vers le poignet
+    const rx = (0.057 + 0.008 * ventre - 0.017 * fus) * k, ry = (0.05 + 0.007 * ventre - 0.018 * fus) * k;
+    const cx = side * 0.006 * ventre * k, cy = 0.004 * ventre * k;
+    // plis : deux creux au coude, petites rides serrées près du poignet
+    const coude = Math.exp(-((t - 0.1) ** 2) / 0.004) + 0.7 * Math.exp(-((t - 0.36) ** 2) / 0.003);
+    const rides = sm(0.72, 0.95, t) * Math.sin(t * 58);
+    for (let i = 0; i <= NA; i++) {
+      const a = (i / NA) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      // section : dessus plus plat, dessous plus rond (ovale « en œuf »)
+      const oeuf = sa > 0 ? 0.93 : 1.04;
+      const pli = 1 - 0.07 * coude * Math.max(0, -sa * 0.6 + 0.5 + 0.3 * Math.sin(a * 2 + 1)) + 0.022 * rides * (0.6 + 0.4 * Math.sin(a * 3));
+      pos.push(cx + ca * rx * pli, cy + sa * ry * oeuf * pli, z);
+      uv.push(i / NA, t);
+    }
+  }
+  const W = NA + 1;
+  for (let j = 0; j < NL; j++) for (let i = 0; i < NA; i++) {
+    const p0 = j * W + i, p1 = p0 + 1, p2 = p0 + W, p3 = p2 + 1;
+    if (z1 < z0) idx.push(p0, p2, p1, p1, p2, p3); else idx.push(p0, p1, p2, p1, p3, p2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const n = g.attributes.normal; // couture : mêmes normales des deux côtés
+  for (let j = 0; j <= NL; j++) {
+    const a = j * W, b = a + NA;
+    const x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), zz = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, zz) || 1;
+    n.setXYZ(a, x / l, y / l, zz / l); n.setXYZ(b, x / l, y / l, zz / l);
+  }
+  FOREARM_CACHE.set(key, g);
+  return g;
+}
+
 function buildArm(side, { finger = false } = {}) {
   const group = new THREE.Group();
   const sleeveMat = withFill(PBR.fabric(SLEEVE));
@@ -181,9 +232,8 @@ function buildArm(side, { finger = false } = {}) {
   // Manche de veste jusqu'au poignet (même emprise qu'avant : de l'épaule
   // au poing), plus large que haute, deux plis de tissu, revers au poignet.
   const zShoulder = 0.14, zWrist = HZ + 0.07;
-  limb(0.058, 0.046, zShoulder, zWrist + 0.02, sleeveMat, 16, 1.12, 0.92);
-  for (const z of [-0.04, -0.15]) add(new THREE.TorusGeometry(0.05, 0.0055, 6, 18), sleeveMat, 0, 0, z, 0, 0, 0, 1.12, 0.92, 1.6);
-  limb(0.05, 0.049, zWrist + 0.035, zWrist + 0.005, cuffMat, 16, 1.1, 0.94);
+  add(forearmGeometry(side, zShoulder, zWrist + 0.02), sleeveMat);
+  limb(0.044, 0.043, zWrist + 0.035, zWrist + 0.005, cuffMat, 16, 1.1, 0.84);
   limb(0.036, 0.034, zWrist + 0.01, zWrist - 0.012, skinMat, 12, 1.15, 0.85);
   // GANT : manchette resserrée par une patte, dos de main bombé, paume,
   // coque de protection sur les phalanges

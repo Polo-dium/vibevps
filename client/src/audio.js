@@ -3,6 +3,16 @@
 
 let ctx = null;
 let master = null;
+// boucles enregistrées de la motoneige (chargées au premier démarrage, gardées)
+let motoBufs = null;
+function chargerMoto() {
+  if (!motoBufs) {
+    motoBufs = Promise.all(['ralenti', 'regime'].map((n) => fetch(`/sons/motoneige-${n}.mp3`)
+      .then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
+      .then((b) => ctx.decodeAudioData(b)))).catch(() => { motoBufs = null; return null; });
+  }
+  return motoBufs;
+}
 let noiseBuffer = null;
 let frVoice = null, enVoice = null;
 
@@ -612,7 +622,22 @@ export const audio = {
       const bodyGain = ctx.createGain(); bodyGain.gain.value = 0.006;
       src.connect(nf).connect(bodyGain).connect(master);
       for (const o of [osc, osc3, osc2, lfo, src]) o.start();
-      this._engine = { kind, osc, osc2, g, filter, src, bodyGain, pot, nf, lfoG, lfo, extra: [osc3, lfo] };
+      const E = this._engine = { kind, osc, osc2, g, filter, src, bodyGain, pot, nf, lfoG, lfo, extra: [osc3, lfo] };
+      // VRAI MOTEUR (18/12/2026, Polo : « répétitif… un vrai fichier audio ») :
+      // deux boucles enregistrées (ralenti / plein régime, CC0, voir
+      // public/sons/SOURCES.md), fondues selon le régime et accordées par
+      // leur vitesse de lecture ; la synthèse ci-dessus reste dessous (corps,
+      // et seule tant que les fichiers ne sont pas là).
+      chargerMoto().then((bufs) => {
+        if (!bufs || this._engine !== E) return;
+        const voix = (buf, L) => {
+          const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + L;
+          const gg = ctx.createGain(); gg.gain.value = 0;
+          s.connect(gg).connect(master); s.start(0, 0.3 + Math.random() * L * 0.8);
+          return { s, g: gg };
+        };
+        E.ech = [voix(bufs[0], 5.2), voix(bufs[1], 5.0)];
+      });
       return;
     }
     const osc = ctx.createOscillator();
@@ -673,6 +698,16 @@ export const audio = {
       E.g.gain.setTargetAtTime((0.05 + k * 0.075 + thr * 0.03) * (E.coupe ?? 1), t, 0.02);
       E.nf.frequency.setTargetAtTime(1200 + k * 2600, t, 0.08);
       E.bodyGain.gain.setTargetAtTime(0.005 + k * 0.022 + thr * 0.012, t, 0.08);
+      if (E.ech) {
+        // ralenti : pic à ~196 Hz ; plein régime : ~400 Hz — les deux boucles se
+        // croisent à hauteur égale vers 40 % du régime
+        const m = Math.max(0, Math.min(1, (k - 0.12) / 0.5)), x = m * m * (3 - 2 * m), c = E.coupe ?? 1;
+        E.ech[0].s.playbackRate.setTargetAtTime(1 + k * 1.58, t, 0.05);
+        E.ech[1].s.playbackRate.setTargetAtTime(0.6 + k * 0.5, t, 0.05);
+        E.ech[0].g.gain.setTargetAtTime(Math.cos(x * Math.PI / 2) * (0.5 + k * 0.5) * c, t, 0.03);
+        E.ech[1].g.gain.setTargetAtTime(Math.sin(x * Math.PI / 2) * (0.5 + k * 0.3 + thr * 0.25) * c, t, 0.03);
+        E.g.gain.setTargetAtTime((0.05 + k * 0.075 + thr * 0.03) * 0.3 * c, t, 0.02); // la synthèse passe dessous
+      }
       return;
     }
     let f = this._engine.kind === 'prop' ? 38 + k * 220 : 45 + k * 130;
@@ -707,8 +742,9 @@ export const audio = {
   engineStop() {
     this.skid(0);
     if (!this._engine || !ctx) return;
-    const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain, extra } = this._engine;
+    const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain, extra, ech } = this._engine;
     this._engine = null;
+    ech?.forEach((v) => { v.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05); v.s.stop(ctx.currentTime + 0.3); });
     extra?.forEach((o) => o.stop(ctx.currentTime + 0.3));
     g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
     whineGain?.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
