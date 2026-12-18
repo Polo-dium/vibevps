@@ -70,7 +70,7 @@ export function startToitsAutoUpdate(target) {
       const res = await fetch(process.env.TOITS_DATA_URL || TOITS_URL, { signal: AbortSignal.timeout(90_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.toString('latin1', 0, 4) !== 'TOI3' || buf.readUInt32LE(4) < 1000) throw new Error('fichier inattendu');
+      if (!['TOI3', 'TOI4'].includes(buf.toString('latin1', 0, 4)) || buf.readUInt32LE(4) < 1000) throw new Error('fichier inattendu');
       if (fs.existsSync(target) && fs.readFileSync(target).equals(buf)) return;
       fs.mkdirSync(target.replace(/[\\/][^\\/]+$/, ''), { recursive: true });
       fs.writeFileSync(`${target}.tmp`, buf);

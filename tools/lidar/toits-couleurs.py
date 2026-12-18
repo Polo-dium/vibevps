@@ -98,7 +98,7 @@ def principal(dossier, osm_chemin):
 
     url = url_ortho()
     env = dict(GDAL_HTTP_MAX_RETRY='6', GDAL_HTTP_RETRY_DELAY='4', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
-               CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif,.tiff,', VSI_CACHE='TRUE', GDAL_CACHEMAX='512')
+               CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif,.tiff,', VSI_CACHE='TRUE', GDAL_CACHEMAX=512)
     with rasterio.Env(**env):
         with rasterio.open('/vsicurl/' + url) as src:
             ov = src.overviews(1)

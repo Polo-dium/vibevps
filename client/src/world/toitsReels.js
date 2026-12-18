@@ -40,7 +40,9 @@ export function cleBatiment(b) {
 export function lireToits(buf) {
   const dv = new DataView(buf);
   const tag = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  if (tag !== 'TOI3') return null;
+  // TOI4 = TOI3 + couleur relevée sur l'orthophoto 2023 (4 octets)
+  if (tag !== 'TOI3' && tag !== 'TOI4') return null;
+  const avecCouleur = tag === 'TOI4';
   const n = dv.getUint32(4, true);
   const map = new Map();
   let o = 8, pentes = 0;
@@ -51,8 +53,14 @@ export function lireToits(buf) {
     const h = dv.getUint16(o + 10, true) / 100;
     const c = dv.getUint8(o + 12) * 0.03;
     const s = dv.getUint8(o + 13) / 100;
-    const nv = dv.getUint16(o + 14, true);
-    o += 16;
+    o += 14;
+    let rgb = null;
+    if (avecCouleur) {
+      if (dv.getUint8(o)) rgb = [dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3)];
+      o += 4;
+    }
+    const nv = dv.getUint16(o, true);
+    o += 2;
     const x = new Float32Array(nv), z = new Float32Array(nv), y = new Float32Array(nv);
     let qx = 0, qz = 0;
     for (let k = 0; k < nv; k++) {
@@ -79,7 +87,7 @@ export function lireToits(buf) {
       }
     }
     fo[nf] = w;
-    const rec = { h, c, s, x, z, y, fi, fo, pente: nf > 0 };
+    const rec = { h, c, s, x, z, y, fi, fo, rgb, pente: nf > 0 };
     if (rec.pente) pentes++;
     map.set(cleToit(sx, sz, np), rec);
   }
