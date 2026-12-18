@@ -229,6 +229,9 @@ function snowPatch(mat, snow, lum, opt = {}) {
   // palier Élevé : enhance.js remplace un Lambert texturé (les chalets) par une
   // copie PBR et ne reprend QUE `userData.shaderPatch` — sans lui la copie
   // perdait neige des toits, ombres des versants, bardage, boutiques et fenêtres
+  // (ces matériaux ont LEUR neige : pas la neige au sol globale d'atmosphere.js,
+  // dont la normale tirée des dérivées dessinait des rangées de tirets sur les rues du bourg)
+  mat.defines = { ...(mat.defines ?? {}), NO_SNOW: '' };
   mat.userData.shaderPatch = mat.onBeforeCompile;
   mat.userData.shaderPatchKey = 'montagne-neige3' + (opt.planks ? '-b' : '');
   return mat;
@@ -345,7 +348,7 @@ export async function buildMontagne(ctx, data) {
     uSnowLine: { value: snowLine }, uSnow: snowU,
   };
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  groundMat.customProgramCacheKey = () => 'montagne-sol-' + data.ville;
+  groundMat.customProgramCacheKey = () => 'montagne-sol2-' + data.ville;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -365,7 +368,7 @@ export async function buildMontagne(ctx, data) {
           return mix(mix(mH(i), mH(i + vec2(1, 0)), f.x), mix(mH(i + vec2(0, 1)), mH(i + vec2(1, 1)), f.x), f.y); }
         float mF(vec2 p) { return mN(p) * 0.5 + mN(p * 2.07 + 17.0) * 0.3 + mN(p * 4.3 + 41.0) * 0.2; }
         uniform vec3 uCamW; uniform float uGlowK, uDayK;
-        vec2 mLumV; float mSnowK = 0.0, mPisteK = 0.0, mCorK = 0.0, mDist = 0.0; vec2 mCor = vec2(1.0, 0.0); vec3 mExtra = vec3(0.0);
+        vec2 mLumV; float mSnowK = 0.0, mPisteK = 0.0, mCorK = 0.0, mDist = 0.0, mFin = 1.0; vec2 mCor = vec2(1.0, 0.0); vec3 mExtra = vec3(0.0);
         ${LUM_PARS}
         // surface de la neige de près (m) : sastrugi étirés par le vent d'ouest,
         // velours côtelé des pistes damées (stries de 30 cm dans la ligne de pente)
@@ -430,7 +433,12 @@ export async function buildMontagne(ctx, data) {
           mLumV = mLum(vMW);
           mSnowK = clamp(snow, 0.0, 1.0) * (1.0 - A.g * 0.5) * (1.0 - B.b) * (1.0 - forest);
           mPisteK = piste;
-          mCorK = piste * (1.0 - smoothstep(12.0, 38.0, mDist));
+          // EMPREINTE DU PIXEL au sol (m) : en vue rasante un pixel couvre plusieurs
+          // mètres en profondeur — stries, sastrugi et cristaux s'y repliaient en
+          // rangées de tirets sombres (les « bandes noires » de Polo, 18/12/2026).
+          // Tout le détail fin s'efface dès qu'il passe sous le pixel.
+          { vec2 fpx = dFdx(vMW.xz), fpy = dFdy(vMW.xz); mFin = 1.0 - smoothstep(0.05, 0.2, max(length(fpx), length(fpy))); }
+          mCorK = piste * (1.0 - smoothstep(12.0, 38.0, mDist)) * mFin;
           // stries dans la ligne de pente, ramenée à 4 directions (phase stable)
           float cang = floor(atan(vMN.z, vMN.x) / 0.7854 + 0.5) * 0.7854;
           mCor = vec2(-sin(cang), cos(cang));
@@ -445,14 +453,14 @@ export async function buildMontagne(ctx, data) {
           float h1 = mH(cellS + lvl), h2 = mH(cellS + 71.3 + lvl);
           float ph = fract(h1 + dot(Vw, vec3(h2 * 7.0 + 3.0, 5.0, 9.0 - h2 * 6.0)) * 2.2);
           vec2 inC = fract(vMW.xz * lvl) - 0.5;
-          float spk = smoothstep(0.965, 1.0, ph) * step(0.72, h2) * smoothstep(0.5, 0.15, length(inC)) * (1.0 - smoothstep(18.0, 60.0, mDist)) * smoothstep(0.06, 0.3, abs(Vw.y));
+          float spk = smoothstep(0.965, 1.0, ph) * step(0.72, h2) * smoothstep(0.5, 0.15, length(inC)) * (1.0 - smoothstep(18.0, 60.0, mDist)) * smoothstep(0.06, 0.3, abs(Vw.y)) * mFin;
           mExtra = vec3(1.0, 0.96, 0.88) * spk * mSnowK * mLumV.r * uDayK * 0.9;
           // les hautes neiges encore au soleil s'embrasent quand la vallée est déjà dans l'ombre
           mExtra += vec3(1.0, 0.42, 0.26) * glow * mSnowK * mLumV.r * 0.22;
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
-          float fN = mSnowK * (1.0 - smoothstep(25.0, 90.0, mDist));
+          float fN = mSnowK * (1.0 - smoothstep(25.0, 90.0, mDist)) * mFin;
           if (fN > 0.02) {
             vec2 p = vMW.xz; float e = 0.07;
             float s0 = mSurf(p), sx = mSurf(p + vec2(e, 0.0)), sz = mSurf(p + vec2(0.0, e));

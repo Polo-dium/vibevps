@@ -181,7 +181,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     const k = 0.0023 * (state.aimFriction ?? 1) * (state.lookScale ?? 1); // (jumelles : plus lent)
     yaw -= dx * k;
     pitch -= dy * k;
-    pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
+    pitch = Math.max(state.pitchMin ?? (-Math.PI / 2 + 0.01), Math.min(Math.PI / 2 - 0.01, pitch));
   }
 
   function inputActive() {
@@ -989,7 +989,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // AIDE À LA VISÉE « rotation » (main.js) : petit pas de visée vers la cible
     nudgeLook(dYaw, dPitch) {
       yaw += dYaw;
-      pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch + dPitch));
+      pitch = Math.max(state.pitchMin ?? (-Math.PI / 2 + 0.01), Math.min(Math.PI / 2 - 0.01, pitch + dPitch));
     },
     setLean(v) { leanTarget = vehicle || flying ? 0 : Math.max(-1, Math.min(1, v)); },
     get lean() { return lean; },
@@ -1000,7 +1000,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // cap imposé (descente de police : on se retourne vers les agents)
     setLook(y, p) {
       yaw = y;
-      if (p !== undefined) pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p));
+      if (p !== undefined) pitch = Math.max(state.pitchMin ?? (-Math.PI / 2 + 0.01), Math.min(Math.PI / 2 - 0.01, p));
     },
     isMoving() { return Math.hypot(vel.x, vel.z) > 0.5; },
     // le joueur pousse une touche / le joystick de déplacement (se lever d'un banc)
@@ -1030,7 +1030,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     toggleCrouch() { crouchTouch = !crouchTouch; return crouchTouch; },
     // Recul de l'arme : la visée monte (et dévie) — au joueur de compenser
     kick(dPitch, dYaw) {
-      pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch + dPitch));
+      pitch = Math.max(state.pitchMin ?? (-Math.PI / 2 + 0.01), Math.min(Math.PI / 2 - 0.01, pitch + dPitch));
       yaw += dYaw;
     },
     // (x, z) → true si c'est le lit d'un fleuve (posé par la ville OSM)

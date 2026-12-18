@@ -2157,30 +2157,34 @@ async function boot() {
     const hitObjects = new Set();
     let relayEnd = null;
 
-    for (const origin of origins) {
-      jetpackRaycaster.set(origin, jetpackDirection);
-      jetpackRaycaster.far = range;
-      const wallD = worldHitDistance(origin, jetpackDirection, range);
-      const hits = jetpackRaycaster.intersectObjects(ctx.shootables, false);
-      let end;
-      if (hits.length && hits[0].distance <= wallD) {
-        const hit = hits[0];
-        hit.jetpack = true;
-        end = hit.point.clone();
-        if (!hitObjects.has(hit.object)) {
-          hitObjects.add(hit.object);
-          hit.object.userData.onHit?.(hit);
-        }
-        weapon.fx.spawnImpact(end);
-      } else if (wallD <= range) {
-        end = jetpackRaycaster.ray.at(wallD, new THREE.Vector3());
-        weapon.fx.spawnImpact(end);
-      } else {
-        end = jetpackRaycaster.ray.at(range, new THREE.Vector3());
+    // Le tir part de l'ŒIL vers le réticule (une seule cible), et les deux
+    // traceurs convergent des bouches vers ce point — avant, chaque canon
+    // tirait parallèle au regard depuis sa bouche, 30 cm sous l'œil : les
+    // balles tombaient sous le réticule (Polo : « ça tire vers le bas »).
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    jetpackRaycaster.set(eye, jetpackDirection);
+    jetpackRaycaster.far = range;
+    const wallD = worldHitDistance(eye, jetpackDirection, range);
+    const hits = jetpackRaycaster.intersectObjects(ctx.shootables, false);
+    let end;
+    let impact = true;
+    if (hits.length && hits[0].distance <= wallD) {
+      const hit = hits[0];
+      hit.jetpack = true;
+      end = hit.point.clone();
+      if (!hitObjects.has(hit.object)) {
+        hitObjects.add(hit.object);
+        hit.object.userData.onHit?.(hit);
       }
-      weapon.fx.spawnTracer(origin.toArray(), end.toArray(), true);
-      relayEnd ??= end;
+    } else if (wallD <= range) {
+      end = jetpackRaycaster.ray.at(wallD, new THREE.Vector3());
+    } else {
+      end = jetpackRaycaster.ray.at(range, new THREE.Vector3());
+      impact = false;
     }
+    if (impact) weapon.fx.spawnImpact(end);
+    for (const origin of origins) weapon.fx.spawnTracer(origin.toArray(), end.toArray(), true);
+    relayEnd = end;
 
     if (relayEnd) {
       net.send({ t: 'shot', a: origins[0].toArray(), b: relayEnd.toArray(), jetpack: 1 });
@@ -2447,7 +2451,7 @@ async function boot() {
       // Molette dans la lunette : bascule le grossissement
       const z = weapon.toggleScopeZoom();
       ui.toast(`🔭 Lunette ×${z}`);
-    } else if (!state.overlayOpen && !state.photoMode && !state.buildPlan && !state.driving && state.pointerLocked) {
+    } else if (!state.overlayOpen && !state.photoMode && !state.buildPlan && !state.driving && state.pointerLocked && !ctx.voyage?.jumellesOn) {
       // Molette : arme suivante / précédente (comme 1 et 2)
       weapon.wheelSwitch(e.deltaY > 0 ? 1 : -1);
     }

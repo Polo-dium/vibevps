@@ -293,23 +293,40 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
   // ---------- jumelles
   const masque = document.createElement('div');
   masque.id = 'jumelles';
-  masque.style.cssText = 'position:fixed;inset:0;z-index:25;pointer-events:none;display:none;background:radial-gradient(circle at 36% 50%, transparent 0 27vmin, rgba(0,0,0,.0) 27vmin) , radial-gradient(circle at 64% 50%, transparent 0 27vmin, #000 27.4vmin)';
+  masque.style.cssText = 'position:fixed;inset:0;z-index:60;pointer-events:none;display:none;background:radial-gradient(circle at 36% 50%, transparent 0 27vmin, rgba(0,0,0,.0) 27vmin) , radial-gradient(circle at 64% 50%, transparent 0 27vmin, #000 27.4vmin)';
   // deux oculaires : on perce deux cercles dans un fond noir (masque CSS)
   masque.style.background = '#000';
   masque.style.webkitMaskImage = masque.style.maskImage = 'radial-gradient(circle at 37% 50%, transparent 0 26vmin, #000 26.6vmin), radial-gradient(circle at 63% 50%, transparent 0 26vmin, #000 26.6vmin)';
   masque.style.webkitMaskComposite = 'source-in';
   masque.style.maskComposite = 'intersect';
   document.body.appendChild(masque);
-  const J = { on: false };
-  const ZOOM = 8;
+  // (z-index 60 : le masque passe AU-DESSUS du HUD et des boutons tactiles — on
+  // les voyait dans les oculaires ; il ne prend aucun toucher)
+  // réticule fin au centre + curseur de grossissement (×4 à ×12)
+  const mire = document.createElement('div');
+  mire.style.cssText = 'position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;z-index:61;pointer-events:none;display:none;background:linear-gradient(#fff,#fff) center/100% 1px no-repeat,linear-gradient(#fff,#fff) center/1px 100% no-repeat;opacity:.75';
+  document.body.appendChild(mire);
+  const reglage = document.createElement('label');
+  reglage.id = 'jumelles-zoom';
+  reglage.innerHTML = '🔭 <input type="range" min="4" max="12" step="1" value="8"> <span>×8</span>';
+  document.body.appendChild(reglage);
+  const J = { on: false, zoom: 8 };
+  const curseur = reglage.querySelector('input'), lu = reglage.querySelector('span');
+  const appliquerZoom = () => {
+    camera.zoom = J.on ? J.zoom : 1;
+    camera.updateProjectionMatrix();
+    state.lookScale = J.on ? 1.6 / J.zoom : 1;
+    lu.textContent = `×${J.zoom}`;
+  };
+  curseur.addEventListener('input', () => { J.zoom = Math.max(4, Math.min(12, +curseur.value || 8)); appliquerZoom(); });
+  for (const ev of ['touchstart', 'touchmove', 'pointerdown', 'mousedown', 'click']) reglage.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  window.addEventListener('wheel', (e) => { if (!J.on) return; J.zoom = Math.max(4, Math.min(12, J.zoom + (e.deltaY < 0 ? 1 : -1))); curseur.value = J.zoom; appliquerZoom(); }, { passive: true });
   function jumelles(on = !J.on) {
     if (ctx.inHiFi && on) return;
     J.on = on;
     if (on && state.weaponEquipped) weapon?.toggle?.(false);
-    camera.zoom = on ? ZOOM : 1;
-    camera.updateProjectionMatrix();
-    state.lookScale = on ? 1 / 5 : 1;
-    masque.style.display = on ? 'block' : 'none';
+    appliquerZoom();
+    masque.style.display = mire.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('jumelles', on);
     if (on) notify?.('🔭 Jumelles — vise un sommet' + (ville ? '' : ' (le Mont Blanc est à l\'est, au-dessus de l\'horizon)') + '. Z : ranger.', 4500);
   }

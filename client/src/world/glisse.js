@@ -223,6 +223,17 @@ export function buildGlisse(ctx, data, H) {
     if (!M.mode) return null;
     if (M.mode === 'vol') return { x: M.x, y: M.y, z: M.z, eye: 1.55, yaw: M.yaw };
     const crouch = Math.max(M.charge * 0.45, M.crash > 0 ? 0.9 : 0);
+    // Skis et corps se posent ICI, à l'instant où la caméra lit la position :
+    // la caméra est placée AVANT la physique de l'image (controls.update), les
+    // skis l'étaient APRÈS — ils avaient une image d'avance, soit 70 cm à
+    // 150 km/h, et l'écart battait avec la durée des images (Polo : « ils
+    // clignotent d'avant en arrière, deux positions qui se superposent »).
+    const q = M.pose;
+    if (q) {
+      feet.position.set(q[0], q[1], q[2]);
+      feet.rotation.set(q[3], q[4], q[5]);
+      ctx.selfPose = q[6];
+    }
     return {
       x: M.x, y: M.y, z: M.z, yaw: M.yaw,
       eye: (M.mode === 'board' ? 1.45 : 1.5) - crouch,
@@ -291,9 +302,18 @@ export function buildGlisse(ctx, data, H) {
     const nHalf = Math.round(Math.abs(M.spin) / Math.PI), resS = Math.abs(Math.abs(M.spin) - nHalf * Math.PI);
     const air = M.airT;
     M.airT = 0;
-    if (resF > 0.75 || resS > 0.7 || impact > 15) {
-      chute(impact > 15 ? 'réception trop dure' : 'figure ratée');
+    // ARCADE (Polo, 18/12/2026) : tant qu'on retombe dans l'axe, on repart —
+    // même après un kilomètre de chute. Seule une figure pas finie fait tomber
+    // (tolérance élargie) ; une grosse réception secoue et freine un peu.
+    if (resF > 1.05 || resS > 0.95) {
+      chute('figure ratée');
       return;
+    }
+    if (impact > 14) {
+      const k = Math.max(0.82, 1 - (impact - 14) * 0.006);
+      M.vx *= k; M.vz *= k;
+      M.secousse = Math.min(1, (impact - 14) / 25 + 0.35);
+      navigator.vibrate?.(30);
     }
     // vrille : on repart dans l'axe (switch si un demi-tour de plus)
     M.yaw += Math.sign(M.spin) * nHalf * Math.PI;
@@ -325,6 +345,7 @@ export function buildGlisse(ctx, data, H) {
     const p = ctx.playerPos?.() ?? ctx.camera.position;
     M.mode = mode; M.x = p.x; M.z = p.z; M.y = H(p.x, p.z); M.vx = 0; M.vz = 0; M.vy = 0; M.air = false;
     M.yaw = ctx.lookYaw?.() ?? 0;
+    M.yPied = M.sp0 = M.sr0 = M.dOff = undefined; M.pose = null;
     ctx.rangerArme?.();
     ctx.rideFollow?.(follow);
     hud.style.display = 'block';
@@ -334,7 +355,7 @@ export function buildGlisse(ctx, data, H) {
     finRun();
     M.mode = null;
     M.flip = M.spin = M.roll = M.charge = 0; M.crash = 0;
-    ctx.selfPose = null;
+    ctx.selfPose = null; state.pitchMin = null;
     ctx.hideSelfBody = false;
     audio.wind?.(0);
     figure.style.opacity = '0';
@@ -365,7 +386,7 @@ export function buildGlisse(ctx, data, H) {
       return;
     }
     const wasSki = M.mode;
-    if (wasSki) { feet.visible = false; finRun(); ctx.selfPose = null; ctx.hideSelfBody = false; audio.wind?.(0); M.flip = M.spin = M.roll = 0; }
+    if (wasSki) { feet.visible = false; finRun(); ctx.selfPose = null; state.pitchMin = null; ctx.hideSelfBody = false; audio.wind?.(0); M.flip = M.spin = M.roll = 0; }
     if (!M.mode) start('vol');
     M.mode = 'vol'; M.yaw = yaw; M.spd = 10; M.air = true; M.vy = 0;
     M.y = Math.max(M.y, H(M.x, M.z)) + 1.5;
@@ -404,7 +425,7 @@ export function buildGlisse(ctx, data, H) {
   const VMAX = 42; // 150 km/h (Polo : « si on peut aller à 150 »)
   ctx.updatables.push((dt) => {
     if (!M.mode) return;
-    if (ctx.remontees?.ride?.l) { feet.visible = false; hud.style.display = 'none'; if (run) finRun(); ctx.selfPose = null; audio.wind?.(0); return; } // en cabine / sur le siège
+    if (ctx.remontees?.ride?.l) { feet.visible = false; hud.style.display = 'none'; if (run) finRun(); ctx.selfPose = null; state.pitchMin = null; audio.wind?.(0); return; } // en cabine / sur le siège
     dt = Math.min(dt, 0.05);
     const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 };
     const yaw0 = M.yaw;
@@ -474,11 +495,11 @@ export function buildGlisse(ctx, data, H) {
         let vf = M.vx * fx + M.vz * fz, vl = M.vx * rx + M.vz * rz;
         const lostL = Math.abs(vl);
         // à grande vitesse une carre qui accroche = chute
-        if (M.crash <= 0 && lostL > 11 && sp > 30) chute('carre accrochée');
+        if (M.crash <= 0 && lostL > 19 && sp > 36) chute('carre accrochée'); // (seulement en vrai travers à fond)
         vl *= Math.exp(-(M.crash > 0 ? 1.2 : board ? 3.6 : 5.2) * dt); // les carres mordent
         if (ctl.fwd < -0.3) vf *= Math.exp(-1.6 * dt); // chasse-neige / dérapage
         if (ctl.fwd > 0.3 && Math.abs(vf) < 6) vf += 2.6 * dt; // pousser sur les bâtons
-        const v = Math.hypot(vf, vl), fr = (0.35 + 0.0021 * v * v + (M.crash > 0 ? 6 : 0)) * dt;
+        const v = Math.hypot(vf, vl), fr = (0.14 + 0.0017 * v * v + (M.crash > 0 ? 7.5 : 0)) * dt; // (moins de frottement sur le plat : ça glisse)
         const kf = v > fr ? (v - fr) / v : 0;
         vf *= kf; vl *= kf;
         M.vx = fx * vf + rx * vl; M.vz = fz * vf + rz * vl;
@@ -548,18 +569,34 @@ export function buildGlisse(ctx, data, H) {
       // skis sous les pieds (le corps est 0,3 m en retrait de l'œil : selfBody.js)
       const vis = M.yaw + M.spin, bx = Math.sin(vis) * 0.3, bz = Math.cos(vis) * 0.3;
       // posés à plat SUR la pente (sinon la planche s'enfonçait d'un bout)
-      let sp0 = 0, sr0 = 0;
+      // … et SANS à-coups (Polo : « ils clignotent d'avant en arrière ») : sur les
+      // bosses on décolle / retombe d'une image à l'autre, et la pose sautait
+      // entre « à plat sur la pente » et « à l'horizontale ». Inclinaison et
+      // hauteur sont lissées ; en l'air les skis gardent la dernière pente.
       if (!M.air) {
         const [ggx, ggz] = grad(M.x, M.z);
-        sp0 = Math.atan(ggx * -Math.sin(vis) + ggz * -Math.cos(vis));
-        sr0 = Math.atan(ggx * Math.cos(vis) + ggz * -Math.sin(vis));
+        const tp = Math.atan(ggx * -Math.sin(vis) + ggz * -Math.cos(vis)), tr = Math.atan(ggx * Math.cos(vis) + ggz * -Math.sin(vis));
+        const kq = Math.min(1, dt * 9);
+        M.sp0 = (M.sp0 ?? tp) + (tp - (M.sp0 ?? tp)) * kq;
+        M.sr0 = (M.sr0 ?? tr) + (tr - (M.sr0 ?? tr)) * kq;
+        M.dOff = H(M.x + bx, M.z + bz) - M.y; // écart de sol entre l'œil et les pieds
+      } else if (M.airT > 0.5) {
+        const kq = Math.min(1, dt * 1.5);
+        M.sp0 = (M.sp0 ?? 0) * (1 - kq); M.sr0 = (M.sr0 ?? 0) * (1 - kq); M.dOff = (M.dOff ?? 0) * (1 - kq);
       }
-      feet.position.set(M.x + bx, (M.air ? M.y : H(M.x + bx, M.z + bz)) + 0.03, M.z + bz);
-      feet.rotation.set(M.flip + sp0, vis, M.roll * 0.5 + sr0);
-      neigeFx.step(dt, { x: feet.position.x, y: feet.position.y, z: feet.position.z, fx: -Math.sin(vis), fz: -Math.cos(vis), vx: M.vx, vz: M.vz, air: M.air, board, brake: ctl.fwd < -0.3, crash: M.crash > 0 });
+      const sp0 = M.sp0 ?? 0, sr0 = M.sr0 ?? 0;
+      // hauteur : au sol, le sol sous les pieds, exactement ; en l'air, le même écart qu'au décollage
+      M.yPied = (M.air ? M.y + (M.dOff ?? 0) : H(M.x + bx, M.z + bz)) + 0.03;
+      const pieds = { x: M.x + bx, y: M.yPied, z: M.z + bz };
+      if (M.secousse > 0) M.secousse = Math.max(0, M.secousse - dt * 2.2);
+      // regard vers le bas limité skis aux pieds (le corps n'est pas fait pour être vu d'aplomb)
+      state.pitchMin = M.air && (Math.abs(M.flip) > 0.2 || Math.abs(M.spin) > 0.2) ? null : -0.95;
+      neigeFx.step(dt, { x: pieds.x, y: pieds.y, z: pieds.z, fx: -Math.sin(vis), fz: -Math.cos(vis), vx: M.vx, vz: M.vz, air: M.air, board, brake: ctl.fwd < -0.3, crash: M.crash > 0 });
       // corps : jambes immobiles, genoux pliés (accroupi en saut chargé, en schuss, en chute)
       const vv = Math.hypot(M.vx, M.vz);
-      ctx.selfPose = { yaw: vis + (board ? 1.35 : 0), anchorYaw: vis, y: feet.position.y + 0.02, crouch: M.charge > 0.15 || vv > 22 || M.crash > 0 || M.air };
+      const corps = { yaw: vis + (board ? 1.35 : 0), anchorYaw: vis, y: pieds.y + 0.02, crouch: M.charge > 0.15 || vv > 22 || M.crash > 0 || (M.air && M.airT > 0.3) };
+      M.pose = [pieds.x, pieds.y, pieds.z, M.flip + sp0, vis, M.roll * 0.5 + sr0, corps]; // appliquée par follow()
+      if (!ctx.selfPose) ctx.selfPose = corps;
       ctx.hideSelfBody = M.air && (Math.abs(M.flip) > 0.4 || Math.abs(M.spin) > 0.6);
       audio.wind?.(Math.max(0, (vv - 6) / (VMAX - 6)) + (M.air ? 0.15 : 0));
       if (run) {

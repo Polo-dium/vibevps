@@ -681,7 +681,9 @@ export function createUi() {
 
   // --- Défis quotidiens : badge compact + panneau détaillé -----------------
   const dailyBadge = hud.querySelector('#hud-daily');
-  dailyBadge.addEventListener('click', () => toggleLeaderboards());
+  // (au doigt, on le touchait sans le vouloir à côté du joystick — Polo, 18/12/2026 :
+  // en tactile les défis s'ouvrent par le menu ☰ seulement)
+  if (!matchMedia('(pointer: coarse)').matches) dailyBadge.addEventListener('click', () => toggleLeaderboards());
   let lastDaily = null;
   function setDaily(status) {
     if (!status) return;
