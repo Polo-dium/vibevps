@@ -1,0 +1,36 @@
+# Mondes hors de Lyon (tools/fetch-ville.mjs) : relief Terrarium (AWS) +
+# OpenStreetMap (Overpass), joignables depuis les machines de GitHub
+# seulement. Publie client/public/villes/<ville>.json sur la branche
+# `villes-data` (historique écrasé) ; le client le lit par ?ville=<ville>.
+name: Villes hors de Lyon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/3d-arcade-map-vps-5v3opg, claude/places-main-2]
+    paths: [tools/fetch-ville.mjs, .github/workflows/villes.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  villes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Chamonix
+        run: node tools/fetch-ville.mjs chamonix out/chamonix.json
+      - name: Publier sur la branche villes-data
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b villes-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Villes ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" villes-data
