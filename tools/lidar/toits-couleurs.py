@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """COULEURS DES TOITS DE LYON (18/12/2026, suite des vrais toits, « go » de
-Polo) — d'après l'ORTHOPHOTOGRAPHIE 2023 de la Métropole de Lyon (Licence
-Ouverte 2.0, « Métropole de Lyon ») : une seule dalle de 44 Go à 5 cm en
-CC46 (EPSG:3946), lue PAR PLAGES (/vsicurl/) dans ses aperçus, à 0,8 m, sur
-l'emprise du jeu seulement — jamais téléchargée en entier.
+Polo) — d'après une ORTHOPHOTOGRAPHIE lue par WMS à 0,8 m, en Lambert-93, sur
+l'emprise du jeu : BD ORTHO de l'IGN (Géoplateforme, Licence Ouverte 2.0,
+« IGN ») d'abord, sinon l'orthophoto 2023 de la Métropole de Lyon. L'image
+relevée (ortho-08m.jpg) est gardée sur la branche toits-data et réutilisée.
 
 Pour chaque immeuble OSM : pixels de son emprise (rétrécie de 0,8 m : les
 murs et la rue au pied ne comptent pas), ombres et reflets écartés (on garde
@@ -38,6 +38,7 @@ M_PER_LAT = 111132
 SLUG = 'orthophotographie-2023-de-la-metropole-de-lyon'
 URL_CONNUE = ('https://data.grandlyon.com/files/grandlyon/imagerie/ortho2023/ortho/tiff/'
               'Vue_ensemble_5cm_CC46/Ortho2023_Dalle_unique_5cm_CC46.tiff')
+SOURCE_LUE = ['']
 RES = 0.8          # m par pixel (aperçu ×16 de la dalle à 5 cm : un toit de 6 m = 7 px)
 MARGE = 60.0       # m autour de l'emprise des immeubles
 CHERCHE = 8        # décalage cherché : ±8 px = ±6,4 m
@@ -69,33 +70,49 @@ def url_ortho():
     return URL_CONNUE
 
 
-WMS = ['https://imagerie.data.grandlyon.com/geoserver/grandlyon/ows',
-       'https://data.grandlyon.com/geoserver/metropole-de-lyon/ows',
-       'https://download.data.grandlyon.com/wms/grandlyon']
+# (base, couche ou None = chercher « ortho » + « 2023 » dans les capacités)
+# Géoplateforme IGN d'abord : fiable et rapide (BD ORTHO, Licence Ouverte
+# 2.0) ; data.grandlyon.com (orthophoto 2023 de la Métropole) est lent et
+# injoignable depuis les machines de GitHub par moments.
+WMS = [('https://data.geopf.fr/wms-r/wms', 'ORTHOIMAGERY.ORTHOPHOTOS'),
+       ('https://imagerie.data.grandlyon.com/geoserver/grandlyon/ows', None),
+       ('https://data.grandlyon.com/geoserver/metropole-de-lyon/ows', None)]
 
 
 def lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0):
-    """Même image par le WMS de la Métropole (le serveur rend lui-même les
-    aperçus : une quinzaine de requêtes de 2 048 px au lieu de milliers de
-    lectures par plages de la dalle de 44 Go, beaucoup trop lentes)."""
+    """Image à RES en Lambert-93 par un WMS (le serveur rend lui-même les
+    aperçus : une quinzaine de requêtes de 2 048 px). La dalle unique de 44 Go
+    de la Métropole, lue par plages, prenait 26 min par bande de 480 m."""
     import io
     import re
     from PIL import Image
-    for base in WMS:
+    for base, couche in WMS:
+        if couche is None:
+            try:
+                req = urllib.request.Request(base + '?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0',
+                                             headers={'User-Agent': 'lyon-arcade-toits'})
+                caps = urllib.request.urlopen(req, timeout=60).read().decode('utf8', 'replace')
+            except Exception as e:  # noqa: BLE001
+                log('  WMS', base, ':', e)
+                continue
+            noms = re.findall(r'<Name>([^<]+)</Name>', caps)
+            cands = [n for n in noms if 'ortho' in n.lower() and '2023' in n and 'infra' not in n.lower()
+                     and 'dalle' not in n.lower() and 'tif500m' not in n.lower()]
+            log('  WMS', base, ':', len(noms), 'couches, candidates', cands[:8])
+            if not cands:
+                continue
+            couche = sorted(cands, key=len)[0]
         try:
-            req = urllib.request.Request(base + '?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0',
-                                         headers={'User-Agent': 'lyon-arcade-toits'})
-            caps = urllib.request.urlopen(req, timeout=120).read().decode('utf8', 'replace')
+            return lire_tuiles(base, couche, xmin, ymin, xmax, ymax, W, H, t0)
         except Exception as e:  # noqa: BLE001
-            log('  WMS', base, ':', e)
-            continue
-        noms = re.findall(r'<Name>([^<]+)</Name>', caps)
-        cands = [n for n in noms if 'ortho' in n.lower() and '2023' in n and 'infra' not in n.lower()
-                 and 'ir' != n.lower()[-2:] and 'dalle' not in n.lower() and 'tif500m' not in n.lower()]
-        log('  WMS', base, ':', len(noms), 'couches, candidates', cands[:8])
-        if not cands:
-            continue
-        couche = sorted(cands, key=len)[0]
+            log('  WMS', base, couche, ':', str(e)[:200])
+    raise RuntimeError('aucun WMS de l\'orthophoto')
+
+
+def lire_tuiles(base, couche, xmin, ymin, xmax, ymax, W, H, t0):
+    import io
+    from PIL import Image
+    if True:
         img = np.zeros((H, W, 3), np.uint8)
         T = 2048
         for r0 in range(0, H, T):
@@ -104,9 +121,10 @@ def lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0):
                 bb = (xmin + c0 * RES, ymax - r1 * RES, xmin + c1 * RES, ymax - r0 * RES)
                 q = urllib.parse.urlencode({
                     'SERVICE': 'WMS', 'VERSION': '1.3.0', 'REQUEST': 'GetMap', 'LAYERS': couche, 'STYLES': '',
-                    'CRS': 'EPSG:3946', 'BBOX': ','.join(f'{v:.2f}' for v in bb), 'WIDTH': c1 - c0,
+                    'CRS': 'EPSG:2154', 'BBOX': ','.join(f'{v:.2f}' for v in bb), 'WIDTH': c1 - c0,
                     'HEIGHT': r1 - r0, 'FORMAT': 'image/jpeg'})
                 t1 = time.time()
+                brut = b''
                 for essai in range(4):
                     try:
                         brut = urllib.request.urlopen(urllib.request.Request(
@@ -114,55 +132,15 @@ def lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0):
                         im = Image.open(io.BytesIO(brut)).convert('RGB')
                         break
                     except Exception as e:  # noqa: BLE001
-                        log('    échec', essai + 1, str(e)[:120], brut[:200] if 'brut' in dir() else '')
+                        log('    échec', essai + 1, str(e)[:120], brut[:200])
                         time.sleep(5 * (essai + 1))
                 else:
                     raise RuntimeError('WMS : tuile refusée')
                 img[r0:r1, c0:c1] = np.asarray(im)[:r1 - r0, :c1 - c0]
                 log(f'    tuile {r0},{c0} en {time.time() - t1:.0f} s')
         log(f'  WMS {couche} lu en {time.time() - t0:.0f} s')
+        SOURCE_LUE[0] = f'{couche} ({base})'
         return img
-    raise RuntimeError('aucun WMS de l\'orthophoto 2023')
-
-
-def lire_ortho(xmin, ymin, xmax, ymax, W, H, t0):
-    import rasterio
-    from rasterio.windows import from_bounds
-    from rasterio.enums import Resampling
-    url = url_ortho()
-    env = dict(GDAL_HTTP_MAX_RETRY='6', GDAL_HTTP_RETRY_DELAY='4', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
-               CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif,.tiff,', VSI_CACHE='TRUE', GDAL_CACHEMAX=512,
-               GDAL_HTTP_MERGE_CONSECUTIVE_RANGES='YES', GDAL_HTTP_MULTIPLEX='YES', GDAL_HTTP_VERSION='2',
-               CPL_VSIL_CURL_CHUNK_SIZE='1048576', GDAL_NUM_THREADS='ALL_CPUS')
-    with rasterio.Env(**env):
-        with rasterio.open('/vsicurl/' + url) as src:
-            ov = src.overviews(1)
-            log(f'  {src.width}×{src.height}, {src.count} bandes, {src.crs}, pas {src.res}, aperçus {ov}, '
-                f'blocs {src.block_shapes[:1]}, compression {src.compression}')
-            # jamais de lecture plein format de 44 Go : il faut un aperçu proche de RES
-            if not ov or src.res[0] * max(ov) < RES * 0.5:
-                raise SystemExit('pas d\'aperçus utilisables : abandon (on ne télécharge pas 44 Go)')
-            # par bandes de 600 lignes, chronométrées : au-delà de 45 min
-            # prévues on s'arrête (le reste du pipeline garde ses couleurs
-            # inventées)
-            img = np.zeros((H, W, 3), np.uint8)
-            BANDE = 600
-            for r0 in range(0, H, BANDE):
-                r1 = min(H, r0 + BANDE)
-                yb0, yb1 = ymax - r1 * RES, ymax - r0 * RES
-                win = from_bounds(xmin, yb0, xmax, yb1, src.transform)
-                t1 = time.time()
-                a = src.read([1, 2, 3], window=win, out_shape=(3, r1 - r0, W), boundless=True, fill_value=0,
-                             resampling=Resampling.average)
-                img[r0:r1] = np.transpose(a, (1, 2, 0))
-                ecoule = time.time() - t0
-                prevu = ecoule / (r1 / H)
-                log(f'  lignes {r0}-{r1} / {H} en {time.time() - t1:.0f} s (prévu en tout {prevu / 60:.0f} min)')
-                if prevu > 45 * 60 and r1 < H:
-                    raise SystemExit('lecture trop lente : abandon')
-    log(f'  lu en {time.time() - t0:.0f} s')
-    return img
-
 
 
 def principal(dossier, osm_chemin):
@@ -177,9 +155,9 @@ def principal(dossier, osm_chemin):
     osm = json.load(open(osm_chemin))
     k = 1 / (osm.get('scale') or 1)
     B = osm['buildings']
-    vers = Transformer.from_crs('EPSG:4326', 'EPSG:3946', always_xy=True)
+    vers = Transformer.from_crs('EPSG:4326', 'EPSG:2154', always_xy=True)
 
-    def jeu_vers_cc46(x, z):
+    def jeu_vers_l93(x, z):
         lon = LON0 + np.asarray(x) / M_PER_LON
         lat = LAT0 - np.asarray(z) / M_PER_LAT
         return vers.transform(lon, lat)
@@ -187,11 +165,11 @@ def principal(dossier, osm_chemin):
     # emprise des immeubles
     xs = np.concatenate([np.asarray(b['p'][0::2], float) * k for b in B])
     zs = np.concatenate([np.asarray(b['p'][1::2], float) * k for b in B])
-    X, Y = jeu_vers_cc46([xs.min() - MARGE, xs.max() + MARGE, xs.min() - MARGE, xs.max() + MARGE],
+    X, Y = jeu_vers_l93([xs.min() - MARGE, xs.max() + MARGE, xs.min() - MARGE, xs.max() + MARGE],
                          [zs.min() - MARGE, zs.min() - MARGE, zs.max() + MARGE, zs.max() + MARGE])
     xmin, xmax, ymin, ymax = min(X), max(X), min(Y), max(Y)
     W, H = int((xmax - xmin) / RES), int((ymax - ymin) / RES)
-    log(f'emprise CC46 {xmin:.0f} {ymin:.0f} {xmax:.0f} {ymax:.0f} → {W}×{H} px à {RES} m')
+    log(f'emprise L93 {xmin:.0f} {ymin:.0f} {xmax:.0f} {ymax:.0f} → {W}×{H} px à {RES} m')
 
     # image à 0,8 m déjà relevée (branche toits-data, remise par le workflow) :
     # data.grandlyon.com est lent et parfois injoignable ; elle ne change pas
@@ -201,19 +179,15 @@ def principal(dossier, osm_chemin):
         img = np.asarray(Image.open(cache_img).convert('RGB'))
         log('orthophoto : copie déjà relevée', img.shape)
     else:
-        try:
-            img = lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0)
-        except Exception as e:  # noqa: BLE001
-            log('  WMS impossible :', e, '→ lecture de la dalle par plages')
-            img = lire_ortho(xmin, ymin, xmax, ymax, W, H, t0)
+        img = lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0)
         Image.fromarray(img).save(cache_img, quality=92)
-        json.dump({'cadre': [round(xmin, 1), round(ymin, 1), W, H, RES], 'crs': 'EPSG:3946',
-                   'source': 'Orthophotographie 2023 de la Métropole de Lyon (Licence Ouverte 2.0)'},
+        json.dump({'cadre': [round(xmin, 1), round(ymin, 1), W, H, RES], 'crs': 'EPSG:2154',
+                   'source': SOURCE_LUE[0]},
                   open(cache_meta, 'w'))
         log('orthophoto enregistrée', os.path.getsize(cache_img) // 1024, 'Ko')
     log(f'  moyenne {img.reshape(-1, 3).mean(0).round(1)}')
     def vers_px(x, z):
-        X, Y = jeu_vers_cc46(x, z)
+        X, Y = jeu_vers_l93(x, z)
         return (np.asarray(X) - xmin) / RES, (ymax - np.asarray(Y)) / RES
 
     # arêtes de l'image (pour poser les contours)
