@@ -29,6 +29,7 @@ import { buildGlisse } from './glisse.js';
 import { createLumiere, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
 import { buildGuirlandes } from './guirlandes.js';
 import { buildLampesBourg } from './lampesBourg.js';
+import { buildFumees } from './fumees.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -190,7 +191,9 @@ function snowPatch(mat, snow, lum, opt = {}) {
             // (la bande de balcon peinte dans la texture ne vaut que pour les chalets)
             diffuseColor.rgb = mix(diffuseColor.rgb, vColor, step(abs(fc.y - 0.16), 0.03)); mFlat = max(mFlat, step(abs(fc.y - 0.16), 0.04));
             float bs = mod(bk, 4.0);
-            float bal = bs < 0.5 ? 1.0 : bs < 1.5 ? step(abs(fc.x - 0.5), 0.36) : 0.0;
+            // (style 0 : balcons filants en VOLUME, posés par montagne.js — rien à peindre)
+            float bal = bs < 0.5 ? 0.0 : bs < 1.5 ? step(abs(fc.x - 0.5), 0.36) : 0.0;
+            if (bs < 0.5) diffuseColor.rgb *= mix(1.0, 0.72, smoothstep(0.8, 1.0, fc.y));
             if (bal > 0.5) {
               diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.86, 1.0, fc.y)); // ombre du balcon du dessus
               if (fc.y < 0.325) {
@@ -201,7 +204,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
                 bois = mix(bois, mix(bois, vec3(0.93, 0.95, 1.0), uSnow), step(0.3, fc.y)); // neige sur la lisse
                 diffuseColor.rgb = bois; mDark = 1.0; mFlat = 1.0;
               }
-            } else if (fc.y < 0.035) diffuseColor.rgb *= 1.16; // bandeau d'étage
+            } else if (fc.y < 0.035 && bs > 0.5) diffuseColor.rgb *= 1.16; // bandeau d'étage
           }
         }
         #endif` : ''}
@@ -209,7 +212,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
       // relief et brillance de la copie PBR (palier Élevé) : pas de gaufrage tiré
       // de la texture de fenêtre là où le shader a repeint, vitrines lisses
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (mFlat > 0.5) normal = nonPerturbedNormal;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(0.9, 0.16, mGlass), mFlat);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(0.9, 0.42, mGlass), mFlat);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
     // chaque fenêtre a sa lampe : ~55 % allumées, teinte un peu variée (elles l'étaient toutes, à l'identique)
     if (opt.planks) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -217,14 +220,17 @@ function snowPatch(mat, snow, lum, opt = {}) {
       { vec2 wc = floor(vMapUv); float wh = fract(sin(dot(mod(wc, 97.0), vec2(12.9898, 78.233))) * 43758.5453);
         totalEmissiveRadiance *= (1.0 - mDark) * step(0.45, wh) * mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 1.0, 0.92), fract(wh * 7.0));
         if (mShop > 0.0) totalEmissiveRadiance = emissive * vec3(1.0, 0.74, 0.44) * mShop * 0.3; }
+      #ifdef STANDARD
+        totalEmissiveRadiance *= mix(1.0, 0.6, step(0.001, mShop)); // palier Élevé : le halo (bloom) les faisait flamber
+      #endif
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'montagne-neige2' + (opt.planks ? '-b' : '');
+  mat.customProgramCacheKey = () => 'montagne-neige3' + (opt.planks ? '-b' : '');
   // palier Élevé : enhance.js remplace un Lambert texturé (les chalets) par une
   // copie PBR et ne reprend QUE `userData.shaderPatch` — sans lui la copie
   // perdait neige des toits, ombres des versants, bardage, boutiques et fenêtres
   mat.userData.shaderPatch = mat.onBeforeCompile;
-  mat.userData.shaderPatchKey = 'montagne-neige2' + (opt.planks ? '-b' : '');
+  mat.userData.shaderPatchKey = 'montagne-neige3' + (opt.planks ? '-b' : '');
   return mat;
 }
 
@@ -595,6 +601,8 @@ export async function buildMontagne(ctx, data) {
   // enduits du bourg : crèmes, ocre pâle, rose saumon, gris bleuté (ils étaient tous du même blanc cassé)
   const PLASTERS = [[0.86, 0.84, 0.78], [0.90, 0.84, 0.68], [0.88, 0.77, 0.68], [0.79, 0.83, 0.86], [0.92, 0.90, 0.86], [0.84, 0.79, 0.64], [0.82, 0.86, 0.78]];
   const ARDOISE = [0.33, 0.35, 0.40];
+  const DALLE = [0.34, 0.33, 0.33];
+  const fumees = []; // [x, y, z] des souches de cheminée qui fument
   let nB = 0;
   for (const b of data.buildings ?? []) {
     const p = b.p;
@@ -635,7 +643,8 @@ export async function buildMontagne(ctx, data) {
     // (boutiques : aussi les grands chalets du cœur du bourg, à moins de 900 m du centre)
     const hotel = h >= 8 && (landAt(cx, cz)?.town ?? 0) > 0.3 && ((plat && h >= 9) || (r.area > 220 && Math.hypot(cx, cz) < 900));
     // (+ 256 cellules × style de l'immeuble : volets, balcons — lu par le shader)
-    const uB = hotel ? (1000 + 256 * Math.floor(hash(Math.round(cx * 5) + 3, Math.round(cz * 5) + 9) * 8)) * 2.6 : 0;
+    const styleK = Math.floor(hash(Math.round(cx * 5) + 3, Math.round(cz * 5) + 9) * 8);
+    const uB = hotel ? (1000 + 256 * styleK) * 2.6 : 0;
     const enduit = PLASTERS[Math.floor(hash(Math.round(cx * 3) + 11, Math.round(cz * 3) + 5) * PLASTERS.length)];
     const split = base + (hotel ? 2.8 : Math.min(3.2, h * 0.45));
     const comble = hotel && plat && eave - split > 6.5 ? eave - 2.8 : eave;
@@ -662,6 +671,27 @@ export async function buildMontagne(ctx, data) {
       wall(ax, az, bx, bz, base > lo + 0.5 ? base : y0, split, hotel ? enduit : hb > 0.5 ? STONE : enduit, uAcc);
       wall(ax, az, bx, bz, split, comble, upperWood ? (hb > 0.6 ? WOOD : WOOD2) : enduit, uAcc);
       if (comble < eave) wall(ax, az, bx, bz, comble, eave, ARDOISE, uAcc);
+      // BALCONS FILANTS EN VOLUME (style 0 mod 4) : dalle en saillie de 85 cm et
+      // garde-corps de bois à chaque étage — le shader ne les peint plus à plat
+      if (hotel && styleK % 4 === 0 && L > 3) {
+        let nx = (bz - az) / L, nz = -(bx - ax) / L;
+        if (!ccw) { nx = -nx; nz = -nz; }
+        const D = 0.85, RH = 0.95, TH = 0.12, ox = nx * D, oz = nz * D;
+        const q2 = (a, b2, c2, d, col) => {
+          const e1 = [b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]], e2 = [c2[0] - a[0], c2[1] - a[1], c2[2] - a[2]];
+          let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+          const l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
+          for (const [seq, sg] of [[[a, b2, c2, a, c2, d], 1], [[a, c2, b2, a, d, c2], -1]]) for (const v of seq) { B.pos.push(...v); B.nor.push(n[0] * sg, n[1] * sg, n[2] * sg); B.col.push(...col); B.uv.push(0.02, 0.02); }
+        };
+        for (let yf = split; yf + 1.6 < comble; yf += 2.8) {
+          q2([ax, yf, az], [bx, yf, bz], [bx + ox, yf, bz + oz], [ax + ox, yf, az + oz], DALLE);
+          q2([ax + ox, yf - TH, az + oz], [bx + ox, yf - TH, bz + oz], [bx + ox, yf + RH, bz + oz], [ax + ox, yf + RH, az + oz], RAMBARDE);
+          q2([ax, yf - TH, az], [ax + ox, yf - TH, az + oz], [ax + ox, yf + RH, az + oz], [ax, yf + RH, az], RAMBARDE);
+          q2([bx, yf - TH, bz], [bx + ox, yf - TH, bz + oz], [bx + ox, yf + RH, bz + oz], [bx, yf + RH, bz], RAMBARDE);
+          // lisse (dessus : la neige s'y pose)
+          q2([ax + ox * 0.9, yf + RH, az + oz * 0.9], [bx + ox * 0.9, yf + RH, bz + oz * 0.9], [bx + ox * 1.06, yf + RH, bz + oz * 1.06], [ax + ox * 1.06, yf + RH, az + oz * 1.06], RAMBARDE);
+        }
+      }
       uAcc += L;
       ctx.colliders.push({ minX: Math.min(ax, bx) - 0.3, maxX: Math.max(ax, bx) + 0.3, minZ: Math.min(az, bz) - 0.3, maxZ: Math.max(az, bz) + 0.3, minY: y0, maxY: eave + 1, seg: [ax, az, bx, bz] });
     }
@@ -760,6 +790,23 @@ export async function buildMontagne(ctx, data) {
         both(at(-hw, dp, yb - th), at(hw, dp, yb - th), at(hw, dp, yb + rh), at(-hw, dp, yb + rh), RAMBARDE); // garde-corps
         both(at(-hw, 0, yb - th), at(-hw, dp, yb - th), at(-hw, dp, yb + rh), at(-hw, 0, yb + rh), RAMBARDE);
         both(at(hw, 0, yb - th), at(hw, dp, yb - th), at(hw, dp, yb + rh), at(hw, 0, yb + rh), RAMBARDE);
+      }
+    }
+    // SOUCHE DE CHEMINÉE près du faîtage (2 chalets sur 3) ; une sur deux fume
+    {
+      const hc = hash(Math.round(cx * 9) + 31, Math.round(cz * 9) + 17);
+      if (hc < 0.66 && r.area < 1600) {
+        const m0 = along ? P(A0, (B0 + B1) / 2) : P((A0 + A1) / 2, B0), m1 = along ? P(A1, (B0 + B1) / 2) : P((A0 + A1) / 2, B1);
+        const k = 0.28 + hc * 0.5, qx = m0[0] + (m1[0] - m0[0]) * k, qz = m0[1] + (m1[1] - m0[1]) * k;
+        const dx = (m1[0] - m0[0]), dz = (m1[1] - m0[1]), dl = Math.hypot(dx, dz) || 1, ex = dx / dl * 0.45, ez = dz / dl * 0.45;
+        const y0c = ridge - 0.9, y1c = ridge + 1.7;
+        const c4 = [[qx - ex + ez, qz - ez - ex], [qx + ex + ez, qz + ez - ex], [qx + ex - ez, qz + ez + ex], [qx - ex - ez, qz - ez + ex]];
+        const save = [ctr[0], ctr[1], ctr[2]]; ctr[0] = qx; ctr[1] = (y0c + y1c) / 2; ctr[2] = qz;
+        for (let i = 0; i < 4; i++) { const a = c4[i], b2 = c4[(i + 1) % 4]; tri([[a[0], y0c, a[1]], [b2[0], y0c, b2[1]], [b2[0], y1c, b2[1]]], STONE); tri([[a[0], y0c, a[1]], [b2[0], y1c, b2[1]], [a[0], y1c, a[1]]], STONE); }
+        ctr[1] = y0c;
+        tri([[c4[0][0], y1c, c4[0][1]], [c4[1][0], y1c, c4[1][1]], [c4[2][0], y1c, c4[2][1]]], STONE); tri([[c4[0][0], y1c, c4[0][1]], [c4[2][0], y1c, c4[2][1]], [c4[3][0], y1c, c4[3][1]]], STONE);
+        ctr[0] = save[0]; ctr[1] = save[1]; ctr[2] = save[2];
+        if (hc < 0.34) fumees.push([qx, y1c + 0.1, qz]);
       }
     }
     B.cx += cx; B.cz += cz; B.n++;
@@ -1036,6 +1083,7 @@ export async function buildMontagne(ctx, data) {
   try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
   try { if (hiver && data.ville !== 'route') buildGuirlandes(ctx, data, H, landAt); } catch (e) { console.warn('[guirlandes]', e); }
   try { if (data.ville !== 'route') buildLampesBourg(ctx, data, H, landAt); } catch (e) { console.warn('[lampes]', e); }
+  try { buildFumees(ctx, fumees, hiver); } catch (e) { console.warn('[fumees]', e); }
   ctx.montagne.stats = { remontees: ctx.remontees?.lines.length ?? 0, chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
   console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
   // départ : le centre du bourg, posé sur le relief
