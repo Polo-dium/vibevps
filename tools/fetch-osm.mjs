@@ -140,6 +140,26 @@ function buildingMeta(tags, b) {
   return b;
 }
 
+// Stationnement sur chaussée d'après les étiquettes OSM (nouveau schéma
+// parking:left|right|both, ancien schéma parking:lane:*) : 4 + bits
+// (1 = gauche du tracé, 2 = droite), null si rien n'est dit.
+const PARK_YES = /^(lane|street_side|on_kerb|half_on_kerb|shoulder|parallel|diagonal|perpendicular|marked|yes)$/;
+const PARK_NO = /^(no|separate|no_parking|no_stopping|fire_lane|no_standing)$/;
+function parkingOf(tags) {
+  const side = (s) => {
+    for (const k of [`parking:${s}`, `parking:${s === 'left' || s === 'right' ? s : 'both'}`, `parking:lane:${s}`, 'parking:both', 'parking:lane:both']) {
+      const v = tags[k];
+      if (v == null) continue;
+      if (PARK_YES.test(v)) return 1;
+      if (PARK_NO.test(v)) return 0;
+    }
+    return null;
+  };
+  const l = side('left'), r = side('right');
+  if (l == null && r == null) return null;
+  return 4 + (l ? 1 : 0) + (r ? 2 : 0);
+}
+
 function roadWidth(tags) {
   const t = tags.highway;
   // autoroutes et voies rapides (A6/A7, quais rapides, 11/12/2026)
@@ -617,6 +637,20 @@ for (const el of data.elements) {
       // Nom de la rue (champ facultatif n) : carte du jeu (noms le long des
       // rues, recherche, guidage) et plaques de rue
       if (el.tags.name) r.n = el.tags.name;
+      // PROFIL RÉEL DE LA CHAUSSÉE (18/12/2026, Polo : « que ça corresponde
+      // plus aux vraies routes de Lyon ») — champs facultatifs, lus par
+      // roadfit.js (largeur), parked.js (stationnement), traffic.js (files)
+      // et buildOsmRoads (marquage) :
+      //   ln = nombre de voies (lanes), wd = largeur de chaussée en MÈTRES
+      //   RÉELS (width / width:carriageway / est_width — rescaleOsm n'y
+      //   touche pas), pk = stationnement connu : 4 + 1 (côté gauche du
+      //   tracé) + 2 (côté droit) ; pk = 4 = « interdit des deux côtés »
+      const ln = parseInt(el.tags.lanes, 10);
+      if (ln >= 1 && ln <= 8) r.ln = ln;
+      const wd = parseFloat(el.tags['width:carriageway'] ?? el.tags.width ?? el.tags.est_width);
+      if (wd >= 2 && wd <= 40) r.wd = Math.round(wd * 10) / 10;
+      const pk = parkingOf(el.tags);
+      if (pk != null) r.pk = pk;
       roads.push(r);
     }
   }

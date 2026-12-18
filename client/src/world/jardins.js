@@ -206,7 +206,15 @@ export async function buildJardins(ctx, data) {
         const mx = x1 + (ax * (s0 + s1)) / 2, mz = z1 + (az * (s0 + s1)) / 2;
         if (H(mx, mz) < MIN_H) continue;
         for (const s of [-1, 1]) {
-          const ex = mx - az * s * off, ez = mz + ax * s * off;
+          // (18/12/2026, banc photo : murs plantés sur le trottoir et en
+          // travers d'une rue voisine) : la clôture se pose AU BORD du vrai
+          // trottoir (roadfit.js road.sw, gauche = s > 0) et jamais sur une
+          // autre rue (grille d'occupation : 2 = rue)
+          const swS = road.sw?.[i >> 1]?.[s > 0 ? 0 : 1] ?? 0;
+          const offS = Math.max(off, roadHalf(road) + swS + 0.3);
+          const ex = mx - az * s * offS, ez = mz + ax * s * offS;
+          const hl = (s1 - s0) / 2 + 0.3;
+          if (occ.at(ex, ez) === 2 || occ.at(ex - ax * hl, ez - az * hl) === 2 || occ.at(ex + ax * hl, ez + az * hl) === 2) continue;
           // derrière la clôture, il faut un vrai jardin (2 et 5 m plus loin)
           const bx = ex - az * s * 2.5, bz = ez + ax * s * 2.5;
           const cx2 = ex - az * s * 5, cz2 = ez + ax * s * 5;
@@ -223,7 +231,7 @@ export async function buildJardins(ctx, data) {
             continue;
           }
           const style = hash(Math.floor((i + acc * 0.02) / 3) * 7 + (s > 0 ? 3 : 0), road.p[0] * 0.1);
-          const y0 = Math.min(H(x1 - az * s * off, z1 + ax * s * off), H(ex, ez)) - 0.5;
+          const y0 = Math.min(H(x1 - az * s * offS, z1 + ax * s * offS), H(ex, ez)) - 0.5;
           const y = H(ex, ez);
           const L = s1 - s0 + 0.04;
           if (style < 0.45) {

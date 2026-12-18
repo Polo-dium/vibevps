@@ -40,6 +40,18 @@ export function parkingSides(r, ri) {
   if (detail.level === 'bas') return [];
   // voie rapide, chaussées séparées (roadfit.js) : jamais de stationnement
   if (r.m || r.dual) return [];
+  // stationnement connu d'OSM (fetch-osm.mjs : pk = 4 + 1 gauche + 2 droite) :
+  // les côtés dits, tant qu'il reste la place de rouler (une file en sens
+  // unique, deux sinon) — sinon on retire un côté
+  if (r.pk != null && MAP.k > 1) {
+    const h = roadHalf(r);
+    let s = [];
+    if (r.pk & 1) s.push(1);
+    if (r.pk & 2) s.push(-1);
+    const need = r.o ? 2.8 : 5.6;
+    while (s.length && 2 * h - s.length * PARK_W - (2 - s.length) * 0.4 < need) s = s.length === 2 ? [hash(ri) % 2 ? 1 : -1] : [];
+    return s;
+  }
   if (MAP.k > 1) {
     // ville à l'échelle réelle : rues de quartier stationnées aussi, des deux
     // côtés quand la chaussée (ajustée aux façades) dépasse 10 m

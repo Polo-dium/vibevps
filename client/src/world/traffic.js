@@ -5,7 +5,7 @@ import { createMusicSource } from '../music.js';
 import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig, DRIVE_HELP } from './carModels.js';
-import { parkingSides, PARK_W } from './parked.js';
+import { laneLayout } from './lanes.js';
 import { MAP } from './mapScale.js';
 import { roadPose } from './roadPose.js';
 
@@ -663,20 +663,10 @@ function buildRoadNet(ctx, roads) {
     // rues carrossables : grands axes (et, à l'échelle réelle, rues de
     // quartier dont la chaussée laisse passer — voir les seuils de voie)
     if (road.w < (MAP.k > 1 ? 5.5 : 7)) return;
-    const h = roadHalf(road); // chaussée ajustée aux façades
-    const sides = parkingSides(road, roadIdx + 1);
-    const lo = -h + (sides.includes(-1) ? PARK_W : 0.4);
-    const hi = h - (sides.includes(1) ? PARK_W : 0.4);
-    let ways;
-    if (road.o) {
-      // sens unique : deux files de front si la place le permet, sinon une
-      const q = hi - lo >= 3.8 ? [lo + (hi - lo) * 0.25, lo + (hi - lo) * 0.75] : [(lo + hi) / 2];
-      ways = q.map((c) => [road.o, c * road.o]);
-    } else {
-      if (hi - lo < 3.2) return; // trop étroit pour se croiser entre les voitures garées
-      const m = (lo + hi) / 2;
-      ways = [[1, (m + hi) / 2], [-1, -(lo + m) / 2]];
-    }
+    // files de circulation : même profil que le marquage peint (lanes.js) ;
+    // aucune si trop étroit pour se croiser entre les voitures garées
+    const { ways } = laneLayout(road, roadIdx + 1);
+    if (!ways.length) return;
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);

@@ -68,6 +68,7 @@ import { MAP, setMapScale, roadWidthOf } from './mapScale.js';
 import { buildSkyline } from './skyline.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { buildTram, makeTramTest } from './tram.js';
+import { laneLayout } from './lanes.js';
 import { buildRail, markRailCanopies } from './rail.js';
 import { planPassagesSup, buildPassagesSup } from './passagesSup.js';
 import { buildDalles } from './dalle.js';
@@ -3868,6 +3869,7 @@ export function buildOsmRoads(ctx, data, full = false) {
     }
     let uvAcc = 0;
     let dashAcc = 0;
+    const lanes = laneLayout(road0, roadIdx + 1); // marquage (lanes.js)
     let detailAcc = 0, avAcc = 12, avSide = 1, rgAcc = 20;
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1];
@@ -3993,12 +3995,20 @@ export function buildOsmRoads(ctx, data, full = false) {
           zebraUvs();
         }
       }
-      // Ligne médiane pointillée : un tiret de 2,6 m tous les ~8 m
-      if (road.w >= 6.5 && len > 0.1) {
+      // MARQUAGE (18/12/2026) : les lignes entre les voies que le trafic suit
+      // (lanes.js : axe des voies libres, pas l'axe du tracé quand un seul
+      // côté est stationné ; séparation des files en sens unique ; ligne
+      // continue au milieu d'une rue à 2 × 2 voies) — tiret de 2,6 m tous
+      // les ~8 m, la continue en tirets jointifs
+      if ((road.w >= 6.5 || road.ln >= 2) && len > 0.1 && lanes.div.length) {
         const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
-        for (let d = dashAcc; d + 2.6 < len; d += 8) {
-          if (onOtherRoad(x1 + ux * (d + 1.3), z1 + uz * (d + 1.3), roadIdx, -0.3)) continue;
-          ribbon(lines, x1 + ux * d, z1 + uz * d, x1 + ux * (d + 2.6), z1 + uz * (d + 2.6), 0.14, 0.015);
+        for (const [o, kind] of lanes.div) {
+          const step = kind === 's' ? 2.6 : 8;
+          for (let d = kind === 's' ? 0 : dashAcc; d + 2.6 <= len + 0.01; d += step) {
+            const cx = x1 + ux * (d + 1.3) - uz * o, cz = z1 + uz * (d + 1.3) + ux * o;
+            if (onOtherRoad(cx, cz, roadIdx, -0.3)) continue;
+            strip(lines, x1 + ux * d, z1 + uz * d, x1 + ux * (d + 2.6), z1 + uz * (d + 2.6), o - 0.07, o + 0.07, 0.015);
+          }
         }
         dashAcc = (dashAcc + len) % 8;
       }

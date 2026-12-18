@@ -88,6 +88,22 @@ export function fitRoadsToFacades(data, opts = {}) {
     const p = road.p, nseg = (p.length >> 1) - 1;
     if (nseg < 1) continue;
     let half0 = roadWidthOf(road.w) / 2;
+    // LARGEUR RÉELLE quand OSM la donne (fetch-osm.mjs) : largeur de chaussée
+    // `wd` (mètres réels), sinon nombre de voies `ln` × largeur de voie + files
+    // de stationnement connues (`pk`) ou probables. Bornée autour de la classe
+    // (une étiquette fausse ne fait pas une autoroute d'une ruelle).
+    const real = MAP.k > 1 && (road.wd || road.ln);
+    if (real) {
+      let want;
+      if (road.wd) want = road.wd / 2;
+      else {
+        const lw = road.w >= 8 ? 3.3 : road.w >= 7 ? 3.2 : 3.0;
+        const np = road.pk != null ? ((road.pk & 1) + ((road.pk >> 1) & 1))
+          : road.m || road.o || road.w >= 8 ? 0 : road.ln <= 2 ? 1 : 0;
+        want = (road.ln * lw + np * 2.2 + (2 - np) * 0.4) / 2;
+      }
+      half0 = Math.max(2.4, Math.min(want, half0 * 1.8, 16));
+    }
     if (road.dual) {
       // 2 files de 3,4 m (classe 8) ou 3 m, jamais au-delà de la moitié de
       // l'écart avec l'autre chaussée (moins le terre-plein)
@@ -144,7 +160,8 @@ export function fitRoadsToFacades(data, opts = {}) {
     if (road.w >= 5.5 && both.length && !road.dual) {
       const tight = [...both].sort((a, b) => a - b)[Math.floor(both.length * 0.25)];
       if (tight < half0 + 0.9) half = Math.max(2.0, tight - 0.9); // mord sur les murs → resserrée
-      else if (road.w >= 7) half = Math.min(half0 * 1.5, Math.max(half0, tight - 3.5 * K)); // grand axe
+      // grand axe élargi vers les façades — pas quand OSM donne la largeur
+      else if (road.w >= 7 && !real) half = Math.min(half0 * 1.5, Math.max(half0, tight - 3.5 * K));
     }
     // Trottoirs (ou pavés de mur à mur) par tronçon et par côté
     const pave = road.w < 5.5;
