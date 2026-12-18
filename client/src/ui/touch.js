@@ -63,6 +63,8 @@ export function createTouchControls({
                   <button id="tb-walk-view"><b>📷</b><span>Vue à pied</span></button>
                   <button id="tb-photo"><b>📸</b><span>Photo</span></button>
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
+                  <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
+                  ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button>' : ''}
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                 </div>
               </div>
@@ -775,6 +777,11 @@ export function createTouchControls({
   tap('#tb-tag', closeThen(() => tagEditor.open()));
   tap('#tb-chat', closeThen(() => ui.openChat()));
   tap('#tb-walk-view', closeThen(toggleWalkView));
+  // jumelles, skis, parapente : mêmes touches que le clavier (voyage.js, glisse.js)
+  const touche = (code) => () => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+  tap('#tb-jumelles', closeThen(touche('KeyZ')));
+  tap('#tb-ski', closeThen(touche('KeyK')));
+  tap('#tb-vol', closeThen(touche('KeyY')));
   // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
   tap('#tb-ville', () => {
     const q = new URLSearchParams(location.search);

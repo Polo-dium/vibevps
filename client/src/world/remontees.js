@@ -1,0 +1,332 @@
+// REMONTÉES MÉCANIQUES (18/12/2026, Chamonix, demande de Polo) — les vraies
+// lignes OSM (`data.aerialways` de tools/fetch-ville.mjs : p, k, n) :
+// téléphériques (Aiguille du Midi en deux tronçons, Brévent, Bellevue,
+// Panoramic Mont-Blanc…), télécabines, télésièges, téléskis.
+//   - CÂBLES : un pylône à chaque sommet intermédiaire de la ligne (hauteur
+//     selon le genre), gares aux deux bouts ; le câble est échantillonné tous
+//     les 10 m (corde entre deux appuis − flèche), jamais à moins de quelques
+//     mètres du relief. Deux voies (montée à droite, descente à gauche).
+//   - CABINES calées sur `Date.now()` (mêmes chez tous, zéro réseau) :
+//     téléphérique = deux bennes en va-et-vient (pause en gare), télécabines
+//     et télésièges = boucle continue. UN InstancedMesh par genre, mis à jour
+//     seulement pour les lignes à moins de 4 km.
+//   - MONTER : E à une gare (bas ou haut) → on voyage dans sa propre benne /
+//     cabine / sur son siège (`ctx.rideFollow`), avancer = plus vite ; à
+//     l'arrivée on descend à côté de la gare. Les autres nous voient assis
+//     (EQ_ASSIS). Téléskis : tiré sur la neige.
+import * as THREE from 'three';
+import { state } from '../state.js';
+import { EQ_ASSIS } from '../player/enginCodes.js';
+
+const KINDS = {
+  cable_car: { nom: 'Téléphérique', emoji: '🚡', st: 9, pyl: 30, clr: 14, hang: 5.2, off: 3.2, sag: 0.035, v: 16, vis: 10, eye: 1.62, gap: 0 },
+  gondola: { nom: 'Télécabine', emoji: '🚠', st: 7, pyl: 16, clr: 7, hang: 2.6, off: 2.6, sag: 0.02, v: 9, vis: 5, eye: 1.2, gap: 70 },
+  chair_lift: { nom: 'Télésiège', emoji: '🚡', st: 5.5, pyl: 11, clr: 5.5, hang: 2.3, off: 2.4, sag: 0.02, v: 6, vis: 2.4, eye: 0.8, gap: 24 },
+  drag_lift: { nom: 'Téléski', emoji: '⛷️', st: 3, pyl: 7, clr: 3.5, hang: 0, off: 0.9, sag: 0.01, v: 4.5, vis: 3, eye: 1.6, gap: 0, sol: true },
+};
+KINDS.platter = KINDS.drag_lift;
+KINDS['t-bar'] = KINDS.drag_lift;
+
+// couleurs de sommets pour des pièces fusionnées
+function piece(geo, rgb, out) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const n = g.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.set(rgb, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  out.push(g);
+}
+function merge(parts) {
+  let n = 0;
+  for (const g of parts) n += g.attributes.position.count;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of parts) {
+    P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3);
+    o += g.attributes.position.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  return out;
+}
+const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+
+// benne de téléphérique : origine = point d'accroche sur le câble, avant en −z
+function cableCarGeo() {
+  const p = [];
+  piece(box(1.4, 0.5, 2.6, 0, -0.1, 0), [0.25, 0.26, 0.28], p); // chariot
+  piece(box(0.18, 4.2, 0.18, 0, -2.3, 0), [0.3, 0.3, 0.32], p); // suspente
+  piece(box(3.0, 0.25, 0.25, 0, -4.4, 0), [0.3, 0.3, 0.32], p);
+  piece(box(3.6, 0.9, 5.2, 0, -8.15, 0), [0.78, 0.12, 0.12], p); // bas de caisse rouge
+  piece(box(3.5, 2.4, 5.1, 0, -6.5, 0), [0.12, 0.16, 0.2], p); // vitrage (on voit dehors depuis dedans)
+  piece(box(3.6, 0.5, 5.2, 0, -5.05, 0), [0.82, 0.14, 0.13], p); // toit
+  return merge(p);
+}
+function gondolaGeo() {
+  const p = [];
+  piece(box(0.5, 0.35, 0.8, 0, -0.1, 0), [0.25, 0.25, 0.27], p);
+  piece(box(0.1, 1.5, 0.1, 0, -1.0, 0), [0.3, 0.3, 0.32], p);
+  piece(box(1.9, 0.75, 1.9, 0, -3.2, 0), [0.9, 0.92, 0.95], p); // bas blanc
+  piece(box(1.85, 0.85, 1.85, 0, -2.4, 0), [0.14, 0.2, 0.26], p); // vitres
+  piece(box(1.9, 0.3, 1.9, 0, -1.85, 0), [0.15, 0.45, 0.75], p); // toit bleu
+  return merge(p);
+}
+function chairGeo() {
+  const p = [];
+  piece(box(0.35, 0.3, 0.6, 0, -0.1, 0), [0.25, 0.25, 0.27], p);
+  piece(box(0.08, 2.0, 0.08, 0, -1.2, 0), [0.3, 0.3, 0.32], p);
+  piece(box(2.2, 0.08, 0.08, 0, -2.2, 0.25), [0.3, 0.3, 0.32], p);
+  piece(box(2.2, 0.1, 0.55, 0, -2.25, 0.05), [0.15, 0.2, 0.35], p); // assise
+  piece(box(2.2, 0.6, 0.08, 0, -1.9, 0.32), [0.15, 0.2, 0.35], p); // dossier
+  piece(box(2.2, 0.05, 0.05, 0, -1.6, -0.45), [0.55, 0.55, 0.58], p); // garde-corps
+  return merge(p);
+}
+function pylonGeo() {
+  // fût en treillis approché (caisson effilé) + palonnier en tête, hauteur 1
+  const p = [];
+  const f = new THREE.CylinderGeometry(0.35, 0.8, 1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+  piece(f, [0.55, 0.56, 0.58], p);
+  piece(box(6.6, 0.03, 0.4, 0, 1, 0), [0.45, 0.46, 0.48], p);
+  return merge(p);
+}
+
+export function buildRemontees(ctx, data, H) {
+  const lines = [];
+  const camPos = () => ctx.camera?.position ?? new THREE.Vector3();
+  for (const a of data.aerialways ?? []) {
+    const K = KINDS[a.k];
+    if (!K || /service/i.test(a.n ?? '') || a.p.length < 4) continue;
+    // appuis (x, z, y du câble) : gares aux bouts, pylônes entre
+    const sup = [];
+    for (let i = 0; i < a.p.length; i += 2) {
+      const x = a.p[i], z = a.p[i + 1], end = i === 0 || i === a.p.length - 2;
+      sup.push([x, z, H(x, z) + (end ? K.st : K.pyl), end]);
+    }
+    // câble échantillonné tous les 10 m (axe de la ligne)
+    const axis = [];
+    for (let i = 0; i + 1 < sup.length; i++) {
+      const [ax, az, ay] = sup[i], [bx, bz, by] = sup[i + 1];
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 10));
+      for (let k = 0; k < n; k++) {
+        const u = k / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
+        let y = ay + (by - ay) * u - K.sag * L * 4 * u * (1 - u);
+        y = K.sol ? H(x, z) + 1.1 : Math.max(y, H(x, z) + K.clr);
+        axis.push([x, y, z]);
+      }
+    }
+    const last = sup.at(-1);
+    axis.push([last[0], K.sol ? H(last[0], last[1]) + 1.1 : last[2], last[1]]);
+    // deux voies décalées de part et d'autre (montée à droite du sens de la ligne)
+    const track = (side) => {
+      const t = [], s = [0];
+      for (let i = 0; i < axis.length; i++) {
+        const a0 = axis[Math.max(0, i - 1)], a1 = axis[Math.min(axis.length - 1, i + 1)];
+        const dx = a1[0] - a0[0], dz = a1[2] - a0[2], l = Math.hypot(dx, dz) || 1;
+        t.push([axis[i][0] - (dz / l) * K.off * side, axis[i][1], axis[i][2] + (dx / l) * K.off * side]);
+        if (i) s.push(s[i - 1] + Math.hypot(t[i][0] - t[i - 1][0], t[i][1] - t[i - 1][1], t[i][2] - t[i - 1][2]));
+      }
+      return { t, s, L: s.at(-1) };
+    };
+    const up = track(1), down = track(-1);
+    lines.push({ K, k: a.k, n: a.n ?? K.nom, sup, up, down, L: up.L, a0: axis[0], a1: axis.at(-1), cx: (axis[0][0] + last[0]) / 2, cz: (axis[0][2] + last[1]) / 2 });
+  }
+  if (!lines.length) return null;
+
+  // point le long d'une voie : position + cap (yaw) + pente
+  const at = (tr, s, out) => {
+    const S = tr.s;
+    s = Math.max(0, Math.min(tr.L, s));
+    let lo = 0, hi = S.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
+    const u = (s - S[lo]) / Math.max(1e-6, S[hi] - S[lo]);
+    const a = tr.t[lo], b = tr.t[hi];
+    out.x = a[0] + (b[0] - a[0]) * u; out.y = a[1] + (b[1] - a[1]) * u; out.z = a[2] + (b[2] - a[2]) * u;
+    out.yaw = Math.atan2(-(b[0] - a[0]), -(b[2] - a[2]));
+    return out;
+  };
+
+  // ---------- câbles et pylônes
+  const seg = [];
+  let nPyl = 0;
+  for (const l of lines) {
+    for (const tr of [l.up, l.down]) for (let i = 0; i + 1 < tr.t.length; i++) seg.push(...tr.t[i], ...tr.t[i + 1]);
+    nPyl += l.sup.filter((s) => !s[3]).length;
+  }
+  const cg = new THREE.BufferGeometry();
+  cg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+  const cables = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0x1c1d20 }));
+  cables.name = 'cables';
+  cables.frustumCulled = false;
+  ctx.scene.add(cables);
+  const pylMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const pyl = new THREE.InstancedMesh(pylonGeo(), pylMat, Math.max(1, nPyl));
+  pyl.name = 'pylones';
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  let ip = 0;
+  for (const l of lines) {
+    for (let i = 1; i + 1 < l.sup.length; i++) {
+      const [x, z, y] = l.sup[i], g = H(x, z), [px, pz] = l.sup[i - 1], [nx, nz] = l.sup[i + 1];
+      const yaw = Math.atan2(nx - px, nz - pz) + Math.PI / 2;
+      m4.compose(v3.set(x, g - 0.5, z), q.setFromAxisAngle(Y, yaw), s3.set(l.K.off / 3.2, y - g + 0.8, 1));
+      pyl.setMatrixAt(ip++, m4);
+    }
+  }
+  pyl.count = ip;
+  pyl.castShadow = true;
+  ctx.scene.add(pyl);
+
+  // ---------- cabines (va-et-vient ou boucle, sur l'horloge commune)
+  const cabMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const GEO = { cable_car: cableCarGeo(), gondola: gondolaGeo(), chair_lift: chairGeo() };
+  const cap = { cable_car: 2 * lines.length, gondola: 0, chair_lift: 0 };
+  for (const l of lines) if (l.K.gap && GEO[l.k]) cap[l.k] += 2 * Math.ceil(l.L / l.K.gap) + 2;
+  const IM = {};
+  for (const k of Object.keys(GEO)) {
+    if (!cap[k]) continue;
+    IM[k] = new THREE.InstancedMesh(GEO[k], cabMat, cap[k]);
+    IM[k].name = 'cabines-' + k;
+    IM[k].frustumCulled = false;
+    IM[k].count = 0;
+    IM[k].castShadow = k !== 'chair_lift';
+    ctx.scene.add(IM[k]);
+  }
+  const P = {};
+  const shuttle = (l, t, phase) => {
+    // va-et-vient : montée L/v, 30 s en gare, descente, 30 s
+    const T = l.L / l.K.vis, cyc = 2 * T + 60, u = (((t / 1000 + phase * cyc) % cyc) + cyc) % cyc;
+    if (u < T) return u * l.K.vis;
+    if (u < T + 30) return l.L;
+    if (u < 2 * T + 30) return l.L - (u - T - 30) * l.K.vis;
+    return 0;
+  };
+  const place = (k, l, tr, s, dir) => {
+    at(tr, s, P);
+    const im = IM[k];
+    if (!im || im.count >= cap[k]) return;
+    m4.compose(v3.set(P.x, P.y, P.z), q.setFromAxisAngle(Y, P.yaw + (dir < 0 ? Math.PI : 0)), s3.set(1, 1, 1));
+    im.setMatrixAt(im.count++, m4);
+  };
+  ctx.updatables.push(() => {
+    const now = Date.now(), c = camPos();
+    for (const k in IM) IM[k].count = 0;
+    for (const l of lines) {
+      if (!IM[l.k] || Math.hypot(l.cx - c.x, l.cz - c.z) > 4000 + l.L / 2) continue;
+      if (l.k === 'cable_car') {
+        place('cable_car', l, l.up, shuttle(l, now, 0), 1);
+        place('cable_car', l, l.down, l.L - shuttle(l, now, 0), -1);
+      } else {
+        const off = ((now / 1000) * l.K.vis) % l.K.gap;
+        for (let s = off; s < l.L; s += l.K.gap) {
+          place(l.k, l, l.up, s, 1);
+          place(l.k, l, l.down, l.L - s, -1);
+        }
+      }
+    }
+    for (const k in IM) IM[k].instanceMatrix.needsUpdate = true;
+  });
+
+  // ---------- voyager : sa propre cabine le long de la voie
+  const ride = { l: null, dir: 1, s: 0, P: {} };
+  const own = {};
+  for (const k of Object.keys(GEO)) {
+    const g = new THREE.Group();
+    const shell = new THREE.Mesh(GEO[k], cabMat); // vu de dedans : faces arrière invisibles, on voit dehors
+    g.add(shell);
+    // plancher et montants (visibles de l'intérieur)
+    const inner = new THREE.MeshLambertMaterial({ color: 0x3a3d42, side: THREE.DoubleSide });
+    if (k === 'cable_car') {
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.06, 5.0), inner); fl.position.y = -7.68; g.add(fl);
+      for (const [x, z] of [[-1.7, -2.5], [1.7, -2.5], [-1.7, 2.5], [1.7, 2.5], [0, -2.5], [0, 2.5]]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.4, 0.1), inner); m.position.set(x, -6.5, z); g.add(m);
+      }
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.05, 0.05), new THREE.MeshLambertMaterial({ color: 0xb8bcc2 })); bar.position.set(0, -6.65, -2.4); g.add(bar);
+    } else if (k === 'gondola') {
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 1.8), inner); fl.position.y = -3.5; g.add(fl);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 0.5), new THREE.MeshLambertMaterial({ color: 0x2a5d8f })); bench.position.set(0, -3.0, 0.6); g.add(bench);
+      for (const [x, z] of [[-0.92, -0.92], [0.92, -0.92], [-0.92, 0.92], [0.92, 0.92]]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.85, 0.07), inner); m.position.set(x, -2.4, z); g.add(m);
+      }
+    }
+    g.visible = false;
+    ctx.scene.add(g);
+    own[k] = g;
+  }
+  // position du voyageur dans sa cabine (pieds), par rapport au point d'accroche
+  const FOOT = { cable_car: -7.65, gondola: -3.45, chair_lift: -2.25, drag_lift: -1.1 };
+  const pose = () => {
+    const l = ride.l, tr = ride.dir > 0 ? l.up : l.down, s = ride.dir > 0 ? ride.s : l.L - ride.s;
+    at(tr, s, ride.P);
+    const g = own[l.k];
+    const yaw = ride.P.yaw + (ride.dir < 0 ? Math.PI : 0);
+    if (g) { g.position.set(ride.P.x, ride.P.y, ride.P.z); g.rotation.set(0, yaw, 0); }
+    // assis au fond de la cabine, face à la marche (sauf la benne, debout au milieu)
+    const back = l.k === 'gondola' ? 0.55 : 0;
+    return { x: ride.P.x - Math.sin(yaw) * back * -1, y: ride.P.y + (FOOT[l.k] ?? -2), z: ride.P.z - Math.cos(yaw) * back * -1, eye: l.K.eye, yaw };
+  };
+  function monter(l, dir) {
+    if (ride.l || ctx.isDriving?.()) return;
+    if (ctx.glisse?.etat?.mode === 'vol') { ctx.notify?.('🪂 Pose-toi d\'abord !'); return; }
+    ride.l = l; ride.dir = dir; ride.s = 0;
+    ctx.rangerArme?.();
+    ctx.hideSelfBody = l.k !== 'drag_lift';
+    const p0 = pose();
+    ctx.rideFollow?.(() => (ride.l ? pose() : null));
+    ctx.setLook?.(p0.yaw, 0.05);
+    state.engin = { eq: EQ_ASSIS, vry: p0.yaw };
+    if (own[l.k]) own[l.k].visible = true;
+    const min = Math.max(1, Math.round(l.L / l.K.v / 60));
+    ctx.notify?.(`${l.K.emoji} ${l.K.nom} « ${l.n} » — ${Math.round(l.L)} m, ~${min} min. Avancer : plus vite.`, 6000);
+  }
+  function arriver() {
+    const l = ride.l, end = ride.dir > 0 ? l.a1 : l.a0, from = ride.dir > 0 ? l.a0 : l.a1;
+    // on descend à côté de la gare, sur le côté de la ligne
+    const dx = end[0] - from[0], dz = end[2] - from[2], L = Math.hypot(dx, dz) || 1;
+    let best = null;
+    for (const side of [1, -1]) for (const d of [10, 16, 24]) {
+      const x = end[0] - (dz / L) * d * side, z = end[2] + (dx / L) * d * side, y = H(x, z);
+      const slope = Math.abs(H(x + 3, z) - H(x - 3, z)) + Math.abs(H(x, z + 3) - H(x, z - 3));
+      if (!best || slope < best.slope) best = { x, y, z, slope };
+    }
+    if (own[l.k]) own[l.k].visible = false;
+    ride.l = null;
+    ctx.rideFollow?.(null);
+    ctx.hideSelfBody = false;
+    state.engin = null;
+    ctx.rideTick?.(best.x, best.y + 0.3, best.z);
+    const haut = ride.dir > 0;
+    ctx.notify?.(haut ? `${l.K.emoji} Arrivé en haut (${Math.round(end[1])} m) — K : skis / snowboard, Y : parapente` : `${l.K.emoji} Retour en bas.`, 6000);
+    ctx.glisse?.reprendre?.();
+    ctx.onRemonteeArrivee?.(l, haut);
+  }
+  ctx.updatables.push((dt) => {
+    if (!ride.l) return;
+    const ax = ctx.moveAxes?.() ?? { fwd: 0 };
+    ride.s += ride.l.K.v * dt * (ax.fwd > 0.3 ? 4 : 1);
+    if (state.engin) state.engin.vry = ride.P.yaw + (ride.dir < 0 ? Math.PI : 0);
+    if (ride.s >= ride.l.L) arriver();
+  });
+
+  // ---------- gares : une interaction en bas et une en haut
+  for (const l of lines) {
+    const H0 = Math.round(H(l.a0[0], l.a0[2])), H1 = Math.round(H(l.a1[0], l.a1[2]));
+    const dirUp = H1 >= H0 ? 1 : -1; // le bout le plus haut
+    for (const [pt, dir] of [[l.a0, 1], [l.a1, -1]]) {
+      const monte = dir === dirUp;
+      ctx.interactables.push({
+        x: pt[0], z: pt[2], r: l.K === KINDS.cable_car ? 18 : 12,
+        label: `E — ${l.K.emoji} ${l.K.nom} « ${l.n} » ${monte ? '↑ monter' : '↓ descendre'} (${monte ? Math.max(H0, H1) : Math.min(H0, H1)} m)`,
+        when: () => !ride.l,
+        action: () => monter(l, dir),
+      });
+    }
+    if (l.k === 'cable_car' || l.k === 'gondola') {
+      const bas = H0 <= H1 ? l.a0 : l.a1;
+      ctx.pois?.push({ id: 'remontee-' + l.n, nom: `${l.K.nom} ${l.n}`, emoji: l.K.emoji, x: bas[0], z: bas[2] });
+    }
+  }
+  ctx.remontees = { lines, ride, monter: (i, dir = 1) => monter(lines[i], dir) };
+  return ctx.remontees;
+}

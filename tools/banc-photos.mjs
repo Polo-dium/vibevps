@@ -90,6 +90,15 @@ const LIEUX = {
   chamhaut: { x: -6000, z: -9000, hauteur: '+1800', yaw: 2.55, pitch: -0.22 }, // grand panorama : vallée + massif
   chamglacier: { x: -1500, z: 6200, hauteur: '+250', yaw: Math.PI, pitch: -0.05 }, // au-dessus des glaciers, vers le sommet
   chammidi: { x: -2444, z: -1135, hauteur: '+3', yaw: -2.7, pitch: 0.02 }, // depuis le Brévent : les aiguilles de Chamonix (carte postale)
+  // téléphérique de l'Aiguille du Midi : à bord (2e tronçon) puis au sommet
+  chamtph: { x: 1200, z: 2500, js: 'const r = g.ctx.remontees; const i = r.lines.findIndex((l) => /TPH Aiguille du Midi/.test(l.n)); r.monter(i, 1); r.ride.s = r.lines[i].L * 0.55;' },
+  chamcable: { x: 600, z: 1500, hauteur: '+120', yaw: -2.9, pitch: 0.25 }, // les câbles du Plan de l'Aiguille vus de côté
+  chamski: { x: -1451, z: -1532, js: 'const H = g.ctx.montagne.H, p = g.controls.position; const gx = H(p.x + 3, p.z) - H(p.x - 3, p.z), gz = H(p.x, p.z + 3) - H(p.x, p.z - 3); g.controls.setLook(Math.atan2(gx, gz), -0.35); g.ctx.glisse.cycleSki(); await new Promise((r) => setTimeout(r, 2500)); g.controls.setLook(g.controls.yaw, -0.45);' }, // à skis sur la Combe Vioz (Brévent)
+  chamvol: { x: -2400, z: -1110, js: 'g.controls.setLook(-2.0, -0.1); g.ctx.glisse.decoller(); await new Promise((r) => setTimeout(r, 2500)); g.controls.setLook(-2.0, 0.35);' }, // en parapente depuis le Brévent, la voile au-dessus
+  // Lyon : le Mont Blanc aux jumelles depuis Fourvière (voyage.js : carte « visitable… destination ? »)
+  jumellesmb: { from: 'basilique', dx: 75, dz: 10, js: 'g.controls.setLook(-1.518, 0.03); g.ctx.voyage.jumelles(true); await new Promise((r) => setTimeout(r, 600));' },
+  gareperrache: { x: 0, z: 0, js: 'const gr = g.ctx.voyage.gares.find((x) => x.id === "perrache"); const q = gr.quais[0] ?? gr; g.controls.teleport(q.x, (q.top ?? 0) + 0.3, q.z, 0);' },
+  chamgare: { x: 0, z: 0, js: 'const gr = g.ctx.voyage.gares[0]; g.controls.teleport(gr.x, g.ctx.terrainHeight(gr.x, gr.z) + 0.3, gr.z, gr.yaw); g.controls.setLook(gr.yaw + 1.57, 0.12);' },
   chamrue: { x: 60, z: -60, yaw: 0.9, pitch: 0.05 }, // dans les rues du bourg
   ruesair: { x: 640, z: 60, hauteur: 140, yaw: 0.6, pitch: -0.95 }, // rive gauche vue d'en haut : largeurs des rues (voies OSM)
   ruesbas: { x: 700, z: 120, hauteur: 22, yaw: 0.3, pitch: -0.35 }, // une avenue de la rive gauche à 22 m : voies et marquage
@@ -357,7 +366,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
       g.controls.teleport(x, y, z, yaw);
       g.controls.setLook(yaw, pitch);
       // lieu.js : code joué une fois posé (ex. s'asseoir sur le banc voisin)
-      if (js) await new Function('g', js)(g);
+      if (js) await new (Object.getPrototypeOf(async () => {}).constructor)('g', js)(g); // (peut attendre)
       // quelques images pour la portée de vue, les tuiles, les avatars
       if (window.bancStep) {
         // Les étapes intermédiaires mettent à jour la scène sans composer l'image.
@@ -371,7 +380,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
       // une image complète comptée (passe d'ombre + composeur), puis l'info
       // de three rendue à son fonctionnement normal
       const r = g.renderer;
-      if (Math.hypot(g.camera.position.x - x, g.camera.position.z - z) > 10)
+      if (!js && Math.hypot(g.camera.position.x - x, g.camera.position.z - z) > 10)
         throw new Error('Caméra éloignée du lieu demandé');
       const compteurs = [];
       const capture = (off) => {

@@ -24,6 +24,8 @@
 // buildRealCity (?ville=chamonix).
 import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
+import { buildRemontees } from './remontees.js';
+import { buildGlisse } from './glisse.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -140,7 +142,7 @@ export async function buildMontagne(ctx, data) {
   const season = currentSeason();
   const snowLine = SNOW_LINE[season];
   const snowU = { value: season === 'hiver' ? 1 : 0.6 };
-  ctx.montagne = { H, snowLine, season };
+  ctx.montagne = { H, snowLine, season, data };
 
   await pause('Le relief du massif…', 70);
   // ---------- carte d'occupation du sol (2 canevas : R forêt / G glacier /
@@ -157,7 +159,7 @@ export async function buildMontagne(ctx, data) {
   };
   const LAND = {
     forest: [gA, 'rgb(255,0,0)'], glacier: [gA, 'rgb(0,255,0)'], rock: [gA, 'rgb(0,0,255)'], scree: [gA, 'rgb(0,0,150)'],
-    meadow: [gB, 'rgb(255,0,0)'], scrub: [gB, 'rgb(150,0,0)'], town: [gB, 'rgb(0,130,0)'],
+    town: [gB, 'rgb(0,130,0)'], // (canal R du second canevas : les PISTES)
   };
   for (const { k, p, holes } of data.land ?? []) {
     const L = LAND[k];
@@ -180,6 +182,15 @@ export async function buildMontagne(ctx, data) {
     for (let i = 0; i < r.p.length; i += 2) { const [a, b] = toPx(r.p[i], r.p[i + 1]); i ? gB.lineTo(a, b) : gB.moveTo(a, b); }
     gB.stroke();
   }
+  // pistes de descente : trace damée (canal R), ~30 m de large
+  gB.strokeStyle = 'rgb(255,0,0)';
+  for (const pi of data.pistes ?? []) {
+    if (pi.k !== 'downhill' && pi.k !== 'sled') continue;
+    gB.lineWidth = Math.max(1.5, 30 * px);
+    gB.beginPath();
+    for (let i = 0; i < pi.p.length; i += 2) { const [a, b] = toPx(pi.p[i], pi.p[i + 1]); i ? gB.lineTo(a, b) : gB.moveTo(a, b); }
+    gB.stroke();
+  }
   gB.fillStyle = 'rgb(0,0,255)';
   for (const w of data.water ?? []) { polyPath(gB, w.p, w.holes); gB.fill('evenodd'); }
   gB.strokeStyle = 'rgb(0,0,255)';
@@ -195,7 +206,7 @@ export async function buildMontagne(ctx, data) {
     const i = Math.floor((x + half) * px), j = Math.floor((z + half) * px);
     if (i < 0 || j < 0 || i >= LS || j >= LS) return null;
     const k = (j * LS + i) * 4;
-    return { forest: imgA[k] / 255, glacier: imgA[k + 1] / 255, rock: imgA[k + 2] / 255, meadow: imgB[k] / 255, town: imgB[k + 1] / 255, water: imgB[k + 2] / 255 };
+    return { forest: imgA[k] / 255, glacier: imgA[k + 1] / 255, rock: imgA[k + 2] / 255, piste: imgB[k] / 255, meadow: 0, town: imgB[k + 1] / 255, water: imgB[k + 2] / 255 };
   };
   ctx.montagne.landAt = landAt;
   const texOf = (c) => {
@@ -234,7 +245,8 @@ export async function buildMontagne(ctx, data) {
           float d = length(vMW - cameraPosition);
           float n1 = mF(vMW.xz * 0.02), n2 = mF(vMW.xz * 0.15);
           // forêt hors carte : sous la limite des arbres, sur les pentes douces
-          float forest = max(A.r, (1.0 - inMap) * smoothstep(1900.0, 1700.0, alt) * smoothstep(0.55, 0.75, up) * step(0.45, n1));
+          float piste = B.r;
+          float forest = (1.0 - piste) * max(A.r, (1.0 - inMap) * smoothstep(1900.0, 1700.0, alt) * smoothstep(0.55, 0.75, up) * step(0.45, n1));
           float rock = max(A.b, smoothstep(0.78, 0.6, up)); // parois : roche
           // couleurs de base
           vec3 meadow = mix(vec3(0.30, 0.38, 0.18), vec3(0.42, 0.45, 0.24), n2);
@@ -258,7 +270,10 @@ export async function buildMontagne(ctx, data) {
           snow = max(snow, smoothstep(3300.0, 3800.0, alt) * smoothstep(0.55, 0.75, up + (n2 - 0.5) * 0.2)); // neiges éternelles
           // forêt enneigée : les épicéas restent sombres, un voile seulement
           snow *= 1.0 - forest * 0.75;
+          // pistes damées : toujours enneigées l'hiver (neige de culture), plus lisses
+          snow = max(snow, piste * smoothstep(1800.0, 600.0, uSnowLine) * smoothstep(0.35, 0.7, up));
           vec3 snowC = mix(vec3(0.62, 0.70, 0.84), vec3(0.86, 0.88, 0.92), up * 0.7 + n2 * 0.3);
+          snowC = mix(snowC, vec3(0.9, 0.92, 0.95), piste * 0.5);
           col = mix(col, snowC, clamp(snow, 0.0, 1.0));
           // glaciers : blanc bleuté, crevasses en travers de la pente, séracs sur les ruptures
           float cre = smoothstep(0.70, 0.78, mN(vMW.xz * vec2(0.06, 0.25) + n1 * 2.0));
@@ -561,6 +576,13 @@ export async function buildMontagne(ctx, data) {
     const w = r.s ? 1.6 : r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2;
     ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : ASPH, r.s ? 0.1 : 0.14, !!r.b);
   }
+  // voies ferrées (Mont-Blanc Express, Montenvers, Tramway du Mont-Blanc) :
+  // ballast + bande sombre des traverses et des rails
+  for (const r of data.rails ?? []) {
+    if (r.t) continue;
+    ribbon(r.p, 3.4, [0.36, 0.33, 0.29], 0.16, !!r.b);
+    ribbon(r.p, 1.25, [0.16, 0.13, 0.11], 0.2, !!r.b);
+  }
   const rMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const rMeshes = [];
   for (const B of rBuckets.values()) {
@@ -656,11 +678,11 @@ export async function buildMontagne(ctx, data) {
     const L = landAt(x, z);
     if (!L) return 0;
     const y = H(x, z);
-    if (y > 2150 || L.glacier > 0.3 || L.rock > 0.5 || L.water > 0.2 || L.town > 0.4) return 0;
+    if (y > 2150 || L.glacier > 0.3 || L.rock > 0.5 || L.water > 0.2 || L.town > 0.4 || L.piste > 0.3) return 0;
     const nUp = normalAt(x, z, 6)[1];
     if (nUp < 0.55) return 0;
     const lim = 1 - Math.max(0, (y - 1850) / 300);
-    return Math.max(L.forest, L.meadow * 0.04 + L.scrub * 0.15) * lim;
+    return Math.max(L.forest, 0.03) * lim;
   };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), v3 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   let treeAt = new THREE.Vector2(1e9, 1e9);
@@ -731,7 +753,10 @@ export async function buildMontagne(ctx, data) {
     scene.add(sp);
     ctx.pois?.push({ id: 'sommet-' + name, nom: name, emoji: '🏔️', x, z });
   }
-  ctx.montagne.stats = { chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
+  await pause('Les remontées mécaniques…', 92);
+  try { buildRemontees(ctx, data, H); } catch (e) { console.warn('[remontées]', e); }
+  try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
+  ctx.montagne.stats = { remontees: ctx.remontees?.lines.length ?? 0, chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
   console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
   // départ : le centre du bourg, posé sur le relief
   // (point de rue le plus proche du centre : jamais dans un chalet)

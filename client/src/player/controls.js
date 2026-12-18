@@ -177,7 +177,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     }
     // aimFriction < 1 quand le réticule frôle une cible (voir weapon.js)
     if (dx || dy) state.lookAt = performance.now(); // (aide à la visée « rotation »)
-    const k = 0.0023 * (state.aimFriction ?? 1);
+    const k = 0.0023 * (state.aimFriction ?? 1) * (state.lookScale ?? 1); // (jumelles : plus lent)
     yaw -= dx * k;
     pitch -= dy * k;
     pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));

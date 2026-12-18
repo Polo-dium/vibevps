@@ -21,9 +21,9 @@ export const ACTIONS = [
   ]],
   ['Combat', [
     ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger'], ['KeyI', 'Inspecter l\'arme'],
-    ['KeyQ', 'Équipement mortel (arène)'], ['KeyZ', 'Équipement tactique (arène)'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture)'],
+    ['KeyQ', 'Équipement mortel (arène)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
-    ['KeyX', 'Construire (zombies)'], ['KeyY', 'Singe à cymbales (zombies)'],
+    ['KeyX', 'Construire (zombies)'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
     ['Tab', 'Tableau des scores (arène)'],
   ]],
   ['Ville', [

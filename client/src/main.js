@@ -7,6 +7,7 @@ import { buildCity } from './world/city.js';
 import { makeParachuteModel } from './world/equipement.js';
 import { buildRealCity } from './world/cityReal.js';
 import { buildMontagne } from './world/montagne.js';
+import { createVoyage } from './world/voyage.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
 import { buildRange } from './world/range.js';
@@ -1658,6 +1659,8 @@ async function boot() {
     getPlayer: () => ({ x: controls.position.x, z: controls.position.z, yaw: controls.yaw }),
     notify: ui.toast,
   });
+  // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
+  try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
 
   // La Quenelle dorée : chasse au trésor toutes les 5 min, calée sur
   // l'horloge partagée (voir world/quenelle.js) — le serveur arbitre.
@@ -2098,6 +2101,7 @@ async function boot() {
   ctx.rideTick = (x, y, z) => controls.teleport(x, y, z);
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
+  ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)
   ctx.moveIntent = () => controls.moveIntent();
   ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
