@@ -98,6 +98,16 @@ const LIEUX = {
   // Lyon : le Mont Blanc aux jumelles depuis Fourvière (voyage.js : carte « visitable… destination ? »)
   jumellesmb: { from: 'basilique', dx: 75, dz: 10, js: 'g.controls.setLook(-1.518, 0.03); g.ctx.voyage.jumelles(true); await new Promise((r) => setTimeout(r, 600));' },
   gareperrache: { x: 0, z: 0, js: 'const gr = g.ctx.voyage.gares.find((x) => x.id === "perrache"); const q = gr.quais[0] ?? gr; g.controls.teleport(q.x, (q.top ?? 0) + 0.3, q.z, 0);' },
+  // course Lyon → Mont Blanc (?ville=route, world/routeAlpes.js) — `courseAt(f)` : point du tracé à la fraction f
+  routedepart: { x: 0, z: 0, js: 'const sp = g.ctx.villeSpawn; g.controls.teleport(sp.x, sp.y, sp.z, sp.ry); g.controls.setLook(sp.ry + 0.5, -0.08);' },
+  routevoiture: { x: 0, z: 0, js: 'g.ctx.course.monter(); await new Promise((r) => setTimeout(r, 2500));' },
+  routeair: { x: -1500, z: 300, hauteur: '+260', yaw: -1.82, pitch: -0.3 },
+  routeairest: { x: 600, z: 500, hauteur: '+220', yaw: -1.82, pitch: -0.1 },
+  routelac: { x: -1405, z: -46, yaw: -2.72, pitch: -0.06 },
+  routemb: { x: 1960, z: 98, yaw: -1.876, pitch: 0.12 },
+  routearrivee: { x: 0, z: 0, js: 'const c = g.ctx.course.data, i = Math.round((c.sArrivee - 120) / c.step); const x = c.xs[i], z = c.zs[i], j = i + 20; const yaw = Math.atan2(-(c.xs[j] - x), -(c.zs[j] - z)); g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z, yaw); g.controls.setLook(yaw, 0.06);' },
+  routevirage: { x: 0, z: 0, js: 'const c = g.ctx.course.data, i = Math.round(0.62 * c.xs.length); const x = c.xs[i], z = c.zs[i], j = i + 15; const yaw = Math.atan2(-(c.xs[j] - x), -(c.zs[j] - z)); g.controls.teleport(x + 1, g.ctx.terrainHeight(x, z) + 0.3, z, yaw); g.controls.setLook(yaw, -0.02);' },
+  departest: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; g.controls.teleport(d.x - 30, g.ctx.terrainHeight(d.x - 30, d.z) + 0.3, d.z, -1.5708); g.controls.setLook(-1.5708, 0.05);' },
   chamgare: { x: 0, z: 0, js: 'const gr = g.ctx.voyage.gares[0]; g.controls.teleport(gr.x, g.ctx.terrainHeight(gr.x, gr.z) + 0.3, gr.z, gr.yaw); g.controls.setLook(gr.yaw + 1.57, 0.12);' },
   chamrue: { x: 60, z: -60, yaw: 0.9, pitch: 0.05 }, // dans les rues du bourg
   ruesair: { x: 640, z: 60, hauteur: 140, yaw: 0.6, pitch: -0.95 }, // rive gauche vue d'en haut : largeurs des rues (voies OSM)

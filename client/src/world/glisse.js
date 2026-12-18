@@ -20,9 +20,43 @@ import * as THREE from 'three';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EQ_PARACHUTE } from '../player/enginCodes.js';
+import { closestOn, touchesXZ } from '../player/colShape.js';
 
 const COULEURS = { novice: 0x2fa84f, easy: 0x2a6fd6, intermediate: 0xd62a2a, advanced: 0x161616, expert: 0x161616, freeride: 0xf08a1c };
 const NOMS = { novice: 'verte', easy: 'bleue', intermediate: 'rouge', advanced: 'noire', expert: 'noire', freeride: 'freeride' };
+// Chalets, gares, trains : on ne les traverse plus à ski (18/12/2026, Polo).
+// Disque de 0,45 m contre la vraie forme (seg / obb / boîte) des obstacles qui
+// couvrent la hauteur du skieur ; on glisse le long du mur, l'élan qui rentre
+// dedans est perdu (un peu rendu en rebond), un gros choc fait du bruit.
+const SKI_R = 0.45;
+function skiCollide(ctx, M, nx, nz) {
+  const near = ctx.colliders?.nearby?.(nx, nz, 3);
+  if (!near?.length) return [nx, nz];
+  let x = nx, z = nz;
+  for (let pass = 0; pass < 2; pass++) {
+    let hit = false;
+    for (const b of near) {
+      if (b.maxY < M.y + 0.3 || b.minY > M.y + 1.6 || b.poly) continue;
+      if (!touchesXZ(b, x, z, SKI_R)) continue;
+      let [px, pz, extra] = closestOn(b, x, z);
+      let ex = x - px, ez = z - pz, d = Math.hypot(ex, ez);
+      if (d < 1e-4) { // centre dans une boîte droite : on ressort par le côté le plus proche
+        const c = [[x - b.minX, -1, 0], [b.maxX - x, 1, 0], [z - b.minZ, 0, -1], [b.maxZ - z, 0, 1]].reduce((a, q) => (q[0] < a[0] ? q : a));
+        px = x + c[1] * c[0]; pz = z + c[2] * c[0]; ex = c[1]; ez = c[2]; d = 1; extra = 0;
+      }
+      const ux = ex / d, uz = ez / d, lim = SKI_R + extra + 0.01;
+      x = px + ux * lim; z = pz + uz * lim;
+      const vn = M.vx * ux + M.vz * uz;
+      if (vn < 0) {
+        M.vx -= ux * vn * 1.25; M.vz -= uz * vn * 1.25;
+        if (-vn > 6) { audio.crash?.(); M.vx *= 0.6; M.vz *= 0.6; }
+      }
+      hit = true;
+    }
+    if (!hit) break;
+  }
+  return [x, z];
+}
 const hash = (x, z) => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -274,7 +308,7 @@ export function buildGlisse(ctx, data, H) {
       } else {
         audio.skid?.(0);
       }
-      const nx = M.x + M.vx * dt, nz = M.z + M.vz * dt, gN = H(nx, nz);
+      const [nx, nz] = skiCollide(ctx, M, M.x + M.vx * dt, M.z + M.vz * dt), gN = H(nx, nz);
       if (!M.air) {
         // décolle si le sol s'en va plus vite qu'une chute libre
         const yBall = M.y + M.vy * dt - 0.5 * G * dt * dt;

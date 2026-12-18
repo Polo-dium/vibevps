@@ -158,9 +158,14 @@ async function boot() {
   const toitsPromise = chargerToits();
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
-  const VILLE_OFFSET = 60000; // positions envoyées par un joueur de Chamonix (net.js)
-  const VILLE = ['chamonix'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
-  const villePromise = VILLE
+  // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
+  const VILLE = ['chamonix', 'route'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
+  // positions envoyées par un joueur d'un autre monde, décalées (net.js) : on
+  // ne voit que les joueurs du même monde
+  const VILLE_OFFSET = VILLE === 'route' ? 120000 : 60000;
+  const villePromise = VILLE === 'route'
+    ? import('./world/routeAlpesGen.js').then((m) => m.genRouteData()).catch((e) => { console.warn('[route]', e); return null; })
+    : VILLE
     ? fetch(`/villes/${VILLE}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       .then(async (d) => d ?? fetch(`https://raw.githubusercontent.com/Polo-dium/vibevps/villes-data/${VILLE}.json`).then((r) => (r.ok ? r.json() : null)))
       .catch(() => null)
@@ -689,13 +694,20 @@ async function boot() {
     ctx.camera = camera;
     ctx.buildPause = async (label, pct) => { loading.set(label, pct); await yieldTask(); };
     await buildMontagne(ctx, villeData);
+    if (villeData.course) {
+      await ctx.buildPause('La course…', 94);
+      const { buildCourse } = await import('./world/routeAlpes.js');
+      try { buildCourse(ctx, villeData, { controls: { teleport: (...a) => controls.teleport(...a) }, notify: ui.toast, submitScore: (id, sc) => ctx.submitScore?.(id, sc), isTouch: IS_TOUCH }); } catch (e) { console.warn('[course]', e); }
+    }
     ctx.buildPause = null;
     // l'horizon des Alpes est à ~45 km
     camera.far = 90000;
     camera.updateProjectionMatrix();
     net.setWorldOffset(VILLE_OFFSET);
     applyViewDistance(quality.preset);
-    ui.toast(`🏔️ Bienvenue à ${villeData.nom} — relief : Terrarium (AWS), données © OpenStreetMap`, 8000);
+    ui.toast(villeData.course
+      ? '🏁 Course Lyon → Mont Blanc ! Monte dans ta voiture (E), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
+      : `🏔️ Bienvenue à ${villeData.nom} — relief : Terrarium (AWS), données © OpenStreetMap`, 9000);
   } else if (osmData?.buildings?.length > 50) {
     ctx.palier = () => quality.level;
     ctx.detail = quality.level; // finesse du bâti (corniches, matériaux)
@@ -739,6 +751,10 @@ async function boot() {
       if (!localStorage.getItem('lyon_vu_chamonix')) {
         localStorage.setItem('lyon_vu_chamonix', '1');
         setTimeout(() => ui.toast('🏔️ NOUVEAU : Chamonix, au pied du Mont Blanc ! Menu ☰ → Jouer → Chamonix (ou touche N)', 9000), 25000);
+      }
+      if (!localStorage.getItem('lyon_vu_course')) {
+        localStorage.setItem('lyon_vu_course', '1');
+        setTimeout(() => ui.toast('🏁 NOUVEAU : la course Lyon → Mont Blanc par la route des Alpes, chrono ! Départ sous l\'arche bleue à l\'est (carte M : 🏁), ou menu ☰ → Jouer', 9000), 40000);
       }
     } catch { /* stockage refusé */ }
   } else {
@@ -1893,7 +1909,7 @@ async function boot() {
 
   // Score générique : les mini-jeux locaux poussent leur meilleur résultat
   // sur une borne (MAX(score) = record).
-  const submitScore = async (gameId, score) => {
+  const submitScore = ctx.submitScore = async (gameId, score) => {
     try {
       const res = await apiFetch('/scores', {
         method: 'POST', body: JSON.stringify({ gameId, score: Math.max(1, Math.round(score)) }),

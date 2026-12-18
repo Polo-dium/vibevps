@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { lyonXZ } from '../../../shared/quartiers.js';
+import { ouvrirChoix } from '../ui/choix.js';
 
 const GARES_LYON = [
   { id: 'part-dieu', nom: 'Lyon-Part-Dieu', ll: [45.7606, 4.8597] },
@@ -30,20 +31,22 @@ const BELLECOUR_LL = [45.7578, 4.8320];
 
 function partir(vers, depuis) {
   if (document.getElementById('voyage-ecran')) return;
+  const route = vers === 'route'; // en voiture jusqu'au départ de la course
   state.overlayOpen = true;
   const ecran = document.createElement('div');
   ecran.id = 'voyage-ecran';
   ecran.style.cssText = 'position:fixed;inset:0;z-index:200;background:#0b1320;color:#fff;font:600 16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px';
-  const arrets = vers === 'chamonix' ? ARRETS.map((a, i) => (i ? a : depuis)) : [...ARRETS].reverse().map((a, i, t) => (i === t.length - 1 ? 'Lyon-Part-Dieu' : a));
-  ecran.innerHTML = `<div style="font-size:22px">🚆 ${arrets[0]} → ${arrets.at(-1)}</div>
+  const arrets = route ? [depuis, 'A43', 'Chambéry', 'Albertville', 'Route des Alpes']
+    : vers === 'chamonix' ? ARRETS.map((a, i) => (i ? a : depuis)) : [...ARRETS].reverse().map((a, i, t) => (i === t.length - 1 ? 'Lyon-Part-Dieu' : a));
+  ecran.innerHTML = `<div style="font-size:22px">${route ? '🚗' : '🚆'} ${arrets[0]} → ${arrets.at(-1)}</div>
     <canvas width="960" height="400" style="width:min(92vw,960px);border-radius:18px;border:10px solid #2b3442;box-shadow:0 10px 40px #000"></canvas>
     <div id="voyage-arret" style="opacity:.9">Départ…</div>
     <div style="width:min(92vw,960px);height:8px;background:#253043;border-radius:4px;overflow:hidden"><div id="voyage-barre" style="height:100%;width:0;background:#f2c230"></div></div>
-    <div style="opacity:.6;font-size:13px">3 h 40 de train en vrai (TER puis Mont-Blanc Express) — ici quelques secondes</div>
+    <div style="opacity:.6;font-size:13px">${route ? 'Liaison vers le départ de la course Lyon → Mont Blanc (≈ 3 min de chrono)' : '3 h 40 de train en vrai (TER puis Mont-Blanc Express) — ici quelques secondes'}</div>
     <button id="voyage-passer" style="padding:8px 18px;border-radius:12px;border:0;background:#f2c230;color:#1b1b1b;font:700 15px system-ui">Passer ▶</button>`;
   document.body.appendChild(ecran);
   const cv = ecran.querySelector('canvas'), g = cv.getContext('2d');
-  const W = cv.width, Hc = cv.height, DUR = 8000, t0 = performance.now();
+  const W = cv.width, Hc = cv.height, DUR = route ? 4000 : 8000, t0 = performance.now();
   const arreter = ecran.querySelector('#voyage-arret'), barre = ecran.querySelector('#voyage-barre');
   // relief des plans successifs (bruit fixe)
   const ridge = (x, seed, amp) => {
@@ -56,7 +59,8 @@ function partir(vers, depuis) {
     if (fini) return;
     fini = true;
     const q = new URLSearchParams(location.search);
-    if (vers === 'chamonix') { q.set('ville', 'chamonix'); q.set('arrivee', 'gare'); }
+    if (route) { q.set('ville', 'route'); q.delete('arrivee'); }
+    else if (vers === 'chamonix') { q.set('ville', 'chamonix'); q.set('arrivee', 'gare'); }
     else { q.delete('ville'); q.set('arrivee', 'part-dieu'); }
     location.search = q.toString();
   };
@@ -64,7 +68,7 @@ function partir(vers, depuis) {
   const frame = () => {
     if (fini) return;
     const u = Math.min(1, (performance.now() - t0) / DUR);
-    const alpes = vers === 'chamonix' ? u : 1 - u; // les montagnes grandissent en approchant
+    const alpes = vers !== 'lyon' ? u * (route ? 0.6 : 1) : 1 - u; // les montagnes grandissent en approchant
     const off = (performance.now() - t0) * 0.35;
     const sky = g.createLinearGradient(0, 0, 0, Hc);
     sky.addColorStop(0, '#5a84bc'); sky.addColorStop(1, '#c9d9ea');
@@ -88,17 +92,74 @@ function partir(vers, depuis) {
         g.lineTo(W, Hc); g.fill();
       }
     }
-    // poteaux de caténaire qui défilent
-    g.fillStyle = '#222';
-    for (let x = -(off * 1.8) % 260; x < W; x += 260) { g.fillRect(x, 120, 6, 280); g.fillRect(x - 30, 130, 70, 4); }
-    g.fillStyle = 'rgba(30,30,30,.9)'; g.fillRect(0, 140, W, 1.5);
+    if (route) {
+      // glissière et balises de l'autoroute qui défilent
+      g.fillStyle = '#9aa0a6'; g.fillRect(0, 368, W, 9);
+      g.fillStyle = '#eee';
+      for (let x = -(off * 2.4) % 140; x < W; x += 140) { g.fillRect(x, 340, 7, 40); g.fillStyle = '#111'; g.fillRect(x, 346, 7, 8); g.fillStyle = '#eee'; }
+    } else {
+      // poteaux de caténaire qui défilent
+      g.fillStyle = '#222';
+      for (let x = -(off * 1.8) % 260; x < W; x += 260) { g.fillRect(x, 120, 6, 280); g.fillRect(x - 30, 130, 70, 4); }
+      g.fillStyle = 'rgba(30,30,30,.9)'; g.fillRect(0, 140, W, 1.5);
+    }
     const i = Math.min(arrets.length - 1, Math.floor(u * arrets.length));
-    arreter.textContent = u < 1 ? `Prochain arrêt : ${arrets[Math.min(arrets.length - 1, i + 1)]}` : `Terminus : ${arrets.at(-1)}`;
+    arreter.textContent = route ? (u < 1 ? `Direction : ${arrets[Math.min(arrets.length - 1, i + 1)]}` : 'Au départ de la course !')
+      : u < 1 ? `Prochain arrêt : ${arrets[Math.min(arrets.length - 1, i + 1)]}` : `Terminus : ${arrets.at(-1)}`;
     barre.style.width = `${u * 100}%`;
     if (u >= 1) setTimeout(go, 400);
     else requestAnimationFrame(frame);
   };
   frame();
+}
+
+// DÉPART DE LA COURSE à l'est de Lyon : sur la grande rue est-ouest la plus à
+// l'est de la carte (hors voie rapide), arche gonflable bleue en travers ;
+// E dessous → la route des Alpes (?ville=route).
+function departCourse(ctx, H) {
+  const B = (ctx.worldBound ?? 3400) - 260;
+  let best = null;
+  for (const r of ctx.streetRoads ?? []) {
+    if (r.t || r.m || r.b || (r.w ?? 0) < 7) continue;
+    const p = r.p;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const x = p[i], z = p[i + 1];
+      if (x > B || Math.abs(z) > B) continue;
+      const dx = p[i + 2] - x, dz = p[i + 3] - z, l = Math.hypot(dx, dz);
+      if (l < 12 || Math.abs(dx) / l < 0.85) continue;
+      const score = x - Math.abs(z) * 0.3;
+      if (!best || score > best.score) best = { score, x: x + dx / 2, z: z + dz / 2, ux: Math.sign(dx) * dx / l, uz: Math.sign(dx) * dz / l, rw: r.rw ?? 9 };
+    }
+  }
+  if (!best) return null;
+  const { x, z, ux, uz } = best, y = H(x, z);
+  const R = Math.min(14, best.rw / 2 + 2.6);
+  const g = new THREE.Group();
+  const pts = [];
+  for (let a = 0; a <= 24; a++) { const t = (a / 24) * Math.PI; pts.push(new THREE.Vector3(Math.cos(t) * R, Math.sin(t) * R * 0.85, 0)); }
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.7, 10), new THREE.MeshLambertMaterial({ color: 0x1f6fd6 }));
+  tube.castShadow = true;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 200;
+  const q = c.getContext('2d');
+  q.fillStyle = '#fff'; q.fillRect(0, 0, 1024, 200);
+  q.fillStyle = '#121212'; q.textAlign = 'center'; q.textBaseline = 'middle';
+  q.font = '800 86px system-ui, sans-serif'; q.fillText('🏁 LYON → MONT BLANC', 512, 72);
+  q.font = '700 52px system-ui, sans-serif'; q.fillText('course chrono — E pour partir', 512, 152);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(R * 1.3, 1.6), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
+  ban.position.y = R * 0.85 - 0.7 - 0.9; // sous le sommet du tube
+  g.add(tube, ban);
+  g.position.set(x, y - 0.2, z);
+  g.rotation.y = Math.atan2(ux, uz);
+  g.name = 'arche-course';
+  ctx.scene.add(g);
+  for (const sg of [1, -1]) {
+    const px = x + uz * sg * R, pz = z - ux * sg * R;
+    ctx.colliders.push({ minX: px - 0.8, maxX: px + 0.8, minZ: pz - 0.8, maxZ: pz + 0.8, minY: y - 1, maxY: y + 3 });
+  }
+  ctx.interactables.push({ x, z, r: Math.max(10, R), label: 'E — 🏁 Course Lyon → Mont Blanc (route des Alpes, chrono)', action: () => partir('route', 'Lyon') });
+  ctx.pois?.push({ id: 'course-mont-blanc', nom: 'Départ de la course Lyon → Mont Blanc', emoji: '🏁', x, z });
+  return { x, z };
 }
 
 export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch }) {
@@ -111,6 +172,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     return { x: x / q.pts.length, z: z / q.pts.length, top: q.top };
   });
   const gares = [];
+  let depart = null; // départ de la course Lyon → Mont Blanc (est de Lyon)
   if (!ville) {
     for (const gr of GARES_LYON) {
       const [x, z] = lyonXZ(...gr.ll);
@@ -125,6 +187,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       }
       ctx.pois?.push({ id: 'train-chamonix-' + gr.id, nom: `${gr.nom} · train pour Chamonix`, emoji: '🏔️', x, z });
     }
+    depart = departCourse(ctx, H);
   } else if (ville === 'chamonix') {
     // gare de Chamonix-Mont-Blanc : sur la ligne Saint-Gervais – Vallorcine
     const data = ctx.montagne?.data;
@@ -174,7 +237,9 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     ctx.pois?.push({ id: 'gare-chamonix', nom: 'Gare de Chamonix · train pour Lyon', emoji: '🚆', x, z });
   }
   // arrivée par le train : sur le quai
-  if (arrivee) {
+  if (arrivee === 'route') {
+    setTimeout(() => notify?.('🏁 Arrivé par la route ! Bienvenue à Chamonix, au pied du Mont Blanc. Le train ramène à Lyon (gare).', 7000), 600);
+  } else if (arrivee) {
     const gr = gares.find((g) => g.id === arrivee) ?? gares[0];
     if (gr) {
       const q = gr.quais?.length ? gr.quais.reduce((a, b) => (Math.hypot(a.x - gr.x, a.z - gr.z) < Math.hypot(b.x - gr.x, b.z - gr.z) ? a : b)) : null;
@@ -182,6 +247,8 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       controls.teleport(x, y + 0.2, z, gr.yaw);
       setTimeout(() => notify?.(`🚉 Terminus : ${gr.nom}. ${ville ? 'Bienvenue au pied du Mont Blanc !' : 'Bon retour à Lyon, gone !'}`, 7000), 600);
     }
+  }
+  if (arrivee) {
     const q = new URLSearchParams(location.search);
     q.delete('arrivee');
     history.replaceState(null, '', `${location.pathname}${q.toString() ? '?' + q : ''}${location.hash}`);
@@ -263,10 +330,26 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
   function destination() {
     if (!cible?.dest) return false;
     const p = camera.position;
-    const gr = gares.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b));
-    ctx.guide?.go?.({ x: gr.x, z: gr.z, label: `🚆 ${gr.nom} — train pour Chamonix` });
     if (J.on) jumelles(false);
-    notify?.(`🎯 Destination : Chamonix-Mont-Blanc ! Prends le train en gare de ${gr.nom} (suis la colonne dorée).`, 7000);
+    const gr = gares.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b));
+    const km = (o) => `${(Math.hypot(o.x - p.x, o.z - p.z) / 1000).toFixed(1).replace('.', ',')} km`;
+    const options = [{
+      label: `🚆 Par le train — gare de ${gr.nom} (${km(gr)})`,
+      action: () => {
+        ctx.guide?.go?.({ x: gr.x, z: gr.z, label: `🚆 ${gr.nom} — train pour Chamonix` });
+        notify?.(`🎯 Destination : Chamonix-Mont-Blanc ! Prends le train en gare de ${gr.nom} (suis la colonne dorée).`, 7000);
+      },
+    }];
+    if (depart) {
+      options.push({
+        label: `🏁 Par la route — course chrono (départ à l'est de Lyon, ${km(depart)})`,
+        action: () => {
+          ctx.guide?.go?.({ x: depart.x, z: depart.z, label: '🏁 Départ de la course Lyon → Mont Blanc' });
+          notify?.('🎯 Destination : le départ de la course, à l\'est de Lyon (suis la colonne dorée). E sous l\'arche pour partir.', 7000);
+        },
+      }, { label: '🏁 Partir tout de suite sur la route des Alpes', action: () => partir('route', 'Lyon') });
+    }
+    ouvrirChoix({ titre: '🏔️ Mont Blanc · 4 807 m', texte: 'Comment y aller ?', options });
     return true;
   }
   carte.addEventListener('click', destination);
@@ -280,6 +363,6 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     if (tv <= 0) { tv = 0.12; viser(); }
     if (J.on && (ctx.inHiFi || state.driving)) jumelles(false);
   });
-  ctx.voyage = { gares, partir, jumelles, get jumellesOn() { return J.on; }, get cible() { return cible; } };
+  ctx.voyage = { gares, depart, partir, jumelles, get jumellesOn() { return J.on; }, get cible() { return cible; } };
   return ctx.voyage;
 }

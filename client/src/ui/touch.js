@@ -66,6 +66,7 @@ export function createTouchControls({
                   <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
                   ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button>' : ''}
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
+                  ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button>'}
                 </div>
               </div>
               <div class="menu-group">
@@ -786,6 +787,11 @@ export function createTouchControls({
   tap('#tb-ville', () => {
     const q = new URLSearchParams(location.search);
     if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
+    location.search = q.toString();
+  });
+  tap('#tb-course', () => { // course Lyon → Mont Blanc par la route (world/routeAlpes.js)
+    const q = new URLSearchParams(location.search);
+    q.set('ville', 'route');
     location.search = q.toString();
   });
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸

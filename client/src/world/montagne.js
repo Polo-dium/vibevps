@@ -35,6 +35,7 @@ const SKIRT = 60;
 
 // ------------------------------------------------------------ relief
 function decodeGrid(g) {
+  if (g.h) return g; // grille déjà en mètres (monde généré : world/routeAlpes.js)
   const bin = atob(g.data);
   const u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -396,6 +397,9 @@ export async function buildMontagne(ctx, data) {
     const m = new THREE.Mesh(g, groundMat);
     m.name = 'montagne-horizon';
     m.frustumCulled = false;
+    // jamais découpé en tuiles de ville (render/tiles.js) : elles sont
+    // masquées au-delà de la portée de vue, l'horizon disparaissait
+    m.userData.noTile = 1;
     scene.add(m);
   }
 
