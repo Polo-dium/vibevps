@@ -1,3 +1,5 @@
+import { initialiserRaccord, vueTunnel } from '../world/raccordAlpes.js';
+
 // Écran persistant pendant les téléchargements et la construction de la ville.
 const TIPS = [
   'F sort la bombe de peinture · G pose ton tag',
@@ -60,6 +62,19 @@ export function createLoadingScreen() {
       <div class="loading-track"><div id="loading-progress"></div></div>
       <p id="loading-tip" class="loading-tip">ASTUCE · ${TIPS[0]}</p>
     </div>`;
+  const trajet = initialiserRaccord();
+  const carte = overlay.querySelector('.loading-card');
+  let tunnel;
+  if (trajet) {
+    carte.style.display = 'none';
+    tunnel = vueTunnel(overlay, trajet.ville);
+  }
+  function afficherCarte() {
+    tunnel?.remove();
+    carte.style.removeProperty('display');
+  }
+  // En cas de chargement lent, rendre la progression à nouveau visible.
+  const secours = trajet ? setTimeout(afficherCarte, 12000) : null;
   document.body.appendChild(overlay);
 
   const status = overlay.querySelector('#loading-status');
@@ -79,6 +94,7 @@ export function createLoadingScreen() {
   }
 
   function done() {
+    clearTimeout(secours);
     clearInterval(tipTimer);
     set(MONTAGNE ? (VILLE === 'route' ? 'En voiture !' : 'Bienvenue à Chamonix !') : 'Bienvenue à Lyon !', 100);
     overlay.classList.add('is-done');
@@ -87,6 +103,8 @@ export function createLoadingScreen() {
 
   function fail(message, retry = () => location.reload()) {
     clearInterval(tipTimer);
+    clearTimeout(secours);
+    afficherCarte();
     overlay.classList.add('has-error');
     status.textContent = message;
     tip.innerHTML = '<button id="loading-retry">RÉESSAYER</button>';
