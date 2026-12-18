@@ -29,7 +29,7 @@ jobs:
           python-version: '3.12'
       - name: Bibliothèques
         run: |
-          pip install -q numpy pyproj shapely
+          pip install -q numpy pyproj shapely rasterio scipy pillow
           # squelette droit : straight-skeleton 1.1 (MIT, TypeScript pur — pas la v3 à CGAL)
           mkdir -p /tmp/sq && cd /tmp/sq && npm i -s --no-save straight-skeleton@1.1.0
       - name: Emprises des bâtiments (branche osm-data)
@@ -39,6 +39,15 @@ jobs:
       - name: Volumes de toiture (WFS)
         run: python3 tools/lidar/toits.py out
       - name: Format du jeu
+        env:
+          NODE_PATH: /tmp/sq/node_modules
+        run: python3 tools/lidar/toits-jeu.py out --osm /tmp/lyon-osm.json
+      # couleurs d'après l'orthophoto 2023 (hauteurs réelles d'abord, pour
+      # recaler le décalage des toits hauts), puis toits.bin refait avec elles
+      - name: Couleurs des toits (orthophoto 2023)
+        continue-on-error: true
+        run: python3 tools/lidar/toits-couleurs.py out --osm /tmp/lyon-osm.json
+      - name: Format du jeu, avec les couleurs
         env:
           NODE_PATH: /tmp/sq/node_modules
         run: python3 tools/lidar/toits-jeu.py out --osm /tmp/lyon-osm.json

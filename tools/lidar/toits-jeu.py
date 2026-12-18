@@ -16,7 +16,7 @@ voisin. Chaque immeuble garde les pans de son îlot découpés par son emprise,
 avec en chaque sommet d = distance à la gouttière ; le client en tire la
 hauteur (y = gouttière + min(pente × d, hauteur du toit)).
 
-Sortie toits.bin : format 'TOI3' décrit à l'écriture (fin de principal()).
+Sortie toits.bin : format 'TOI4' décrit à l'écriture (fin de principal()).
   toits-jeu-stats.json : contrôle.
 
   python3 tools/lidar/toits-jeu.py dossier/ --osm lyon-osm.json
@@ -171,6 +171,12 @@ def principal(dossier, osm_chemin):
         pente = plat < 0.5 and c >= 0.8 and hf >= 2.5
         info[bi] = {'h': max(2.5, min(hf, 220.0)), 'c': min(c, 7.0) if pente else 0.0, 'pente': pente}
     log('immeubles avec hauteur réelle', len(info), '/', len(bats), f'{time.time() - t0:.0f} s')
+    json.dump({bi: round(v['h'] + v['c'], 2) for bi, v in info.items()},
+              open(os.path.join(dossier, 'hauteurs.json'), 'w'), separators=(',', ':'))
+    # couleurs relevées sur l'orthophoto 2023 (tools/lidar/toits-couleurs.py)
+    cj = os.path.join(dossier, 'couleurs-toits.json')
+    couleurs = {int(c[0]): c[1:4] for c in json.load(open(cj))} if os.path.exists(cj) else {}
+    log('couleurs de toit', len(couleurs))
 
     # --- Îlots de toits en pente ------------------------------------------------
     pentus = [(bi, P) for bi, P, _, _ in bats if info.get(bi, {}).get('pente')]
@@ -316,13 +322,14 @@ def principal(dossier, osm_chemin):
                             par_bat.setdefault(bi, []).append([(x, z, c) for x, z in list(piece.exterior.coords)[:-1]])
 
     # --- Écriture -----------------------------------------------------------------
-    # 'TOI3', uint32 n, n × [int32 Σx×10, int32 Σz×10 (somme des sommets
+    # 'TOI4', uint32 n, n × [int32 Σx×10, int32 Σz×10 (somme des sommets
     # du contour OSM), uint16 sommets du contour, uint16 façade (cm), uint8 toit (×3 cm), uint8 pente×100,
+    # uint8 couleur relevée (0 / 1), uint8 r, g, b (sRGB, orthophoto 2023),
     # uint16 nv, nv × [int16 dx×50, int16 dz×50 (écart au sommet précédent,
     # le premier depuis le centre), uint8 hauteur au-dessus de la gouttière
     # ×3 cm], uint16 nf, nf × [uint8 k, k indices (uint8 si
     # nv < 256, sinon uint16)]]
-    out = bytearray(b'TOI3')
+    out = bytearray(b'TOI4')
     out += struct.pack('<I', 0)
     n = 0
     nv_tot = nf_tot = 0
@@ -357,6 +364,8 @@ def principal(dossier, osm_chemin):
         # différemment par Python et JavaScript (7 % d'immeubles perdus)
         out += struct.pack('<iiHHBB', round(cx * npts * 10), round(cz * npts * 10), npts,
                            round(it['h'] * 100), min(255, round(c / 0.03)), round(pente_de.get(bi, 0) * 100) if pente else 0)
+        rgb = couleurs.get(bi)
+        out += struct.pack('<BBBB', 1 if rgb else 0, *(rgb or (0, 0, 0)))
         out += struct.pack('<H', len(verts))
         qx0, qz0 = 0, 0
         for x, z, y in verts:
