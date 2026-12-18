@@ -2,15 +2,15 @@
 """COULEURS DES TOITS DE LYON (18/12/2026, suite des vrais toits, « go » de
 Polo) — d'après l'ORTHOPHOTOGRAPHIE 2023 de la Métropole de Lyon (Licence
 Ouverte 2.0, « Métropole de Lyon ») : une seule dalle de 44 Go à 5 cm en
-CC46 (EPSG:3946), lue PAR PLAGES (/vsicurl/) dans ses aperçus, à 0,5 m, sur
+CC46 (EPSG:3946), lue PAR PLAGES (/vsicurl/) dans ses aperçus, à 0,8 m, sur
 l'emprise du jeu seulement — jamais téléchargée en entier.
 
-Pour chaque immeuble OSM : pixels de son emprise (rétrécie de 0,75 m : les
+Pour chaque immeuble OSM : pixels de son emprise (rétrécie de 0,8 m : les
 murs et la rue au pied ne comptent pas), ombres et reflets écartés (on garde
 les luminances entre les quantiles 25 et 85), végétation qui déborde écartée
 sauf toit végétalisé (vert majoritaire) → MÉDIANE RGB. L'orthophoto n'est pas
 une « vraie ortho » : un toit haut est décalé vers l'extérieur de la prise de
-vue. On cherche donc, par immeuble, le décalage (±6 m, pas de 0,5 m) qui
+vue. On cherche donc, par immeuble, le décalage (±6,4 m, pas de 0,8 m) qui
 pose le mieux le contour sur les arêtes de l'image, puis on le lisse par
 cases de 250 m (décalage par mètre de hauteur : il est radial et
 proportionnel à la hauteur) avant de relever la couleur.
@@ -37,9 +37,9 @@ M_PER_LAT = 111132
 SLUG = 'orthophotographie-2023-de-la-metropole-de-lyon'
 URL_CONNUE = ('https://data.grandlyon.com/files/grandlyon/imagerie/ortho2023/ortho/tiff/'
               'Vue_ensemble_5cm_CC46/Ortho2023_Dalle_unique_5cm_CC46.tiff')
-RES = 0.5          # m par pixel
+RES = 0.8          # m par pixel (aperçu ×16 de la dalle à 5 cm : un toit de 6 m = 7 px)
 MARGE = 60.0       # m autour de l'emprise des immeubles
-CHERCHE = 12       # décalage cherché : ±12 px = ±6 m
+CHERCHE = 8        # décalage cherché : ±8 px = ±6,4 m
 CASE = 250.0       # lissage du décalage par mètre de hauteur
 
 # zones de contrôle (coordonnées JEU : x est, z sud), demi-côté 110 m
@@ -98,7 +98,9 @@ def principal(dossier, osm_chemin):
 
     url = url_ortho()
     env = dict(GDAL_HTTP_MAX_RETRY='6', GDAL_HTTP_RETRY_DELAY='4', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
-               CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif,.tiff,', VSI_CACHE='TRUE', GDAL_CACHEMAX=512)
+               CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif,.tiff,', VSI_CACHE='TRUE', GDAL_CACHEMAX=512,
+               GDAL_HTTP_MERGE_CONSECUTIVE_RANGES='YES', GDAL_HTTP_MULTIPLEX='YES', GDAL_HTTP_VERSION='2',
+               CPL_VSIL_CURL_CHUNK_SIZE='1048576', GDAL_NUM_THREADS='ALL_CPUS')
     with rasterio.Env(**env):
         with rasterio.open('/vsicurl/' + url) as src:
             ov = src.overviews(1)
@@ -107,10 +109,24 @@ def principal(dossier, osm_chemin):
             # jamais de lecture plein format de 44 Go : il faut un aperçu proche de RES
             if not ov or src.res[0] * max(ov) < RES * 0.5:
                 raise SystemExit('pas d\'aperçus utilisables : abandon (on ne télécharge pas 44 Go)')
-            win = from_bounds(xmin, ymin, xmax, ymax, src.transform)
-            img = src.read([1, 2, 3], window=win, out_shape=(3, H, W), boundless=True, fill_value=0,
-                           resampling=Resampling.average)
-    img = np.ascontiguousarray(np.transpose(img, (1, 2, 0))).astype(np.uint8)
+            # par bandes de 600 lignes, chronométrées : au-delà de 45 min
+            # prévues on s'arrête (le reste du pipeline garde ses couleurs
+            # inventées)
+            img = np.zeros((H, W, 3), np.uint8)
+            BANDE = 600
+            for r0 in range(0, H, BANDE):
+                r1 = min(H, r0 + BANDE)
+                yb0, yb1 = ymax - r1 * RES, ymax - r0 * RES
+                win = from_bounds(xmin, yb0, xmax, yb1, src.transform)
+                t1 = time.time()
+                a = src.read([1, 2, 3], window=win, out_shape=(3, r1 - r0, W), boundless=True, fill_value=0,
+                             resampling=Resampling.average)
+                img[r0:r1] = np.transpose(a, (1, 2, 0))
+                ecoule = time.time() - t0
+                prevu = ecoule / (r1 / H)
+                log(f'  lignes {r0}-{r1} / {H} en {time.time() - t1:.0f} s (prévu en tout {prevu / 60:.0f} min)')
+                if prevu > 45 * 60 and r1 < H:
+                    raise SystemExit('lecture trop lente : abandon')
     log(f'  lu en {time.time() - t0:.0f} s, moyenne {img.reshape(-1, 3).mean(0).round(1)}')
 
     def vers_px(x, z):
@@ -206,7 +222,7 @@ def principal(dossier, osm_chemin):
         m = Image.new('L', (x1 - x0, y1 - y0), 0)
         ImageDraw.Draw(m).polygon(list(zip(uu - x0, vv - y0)), fill=1)
         m = np.asarray(m, bool)
-        me = ndimage.binary_erosion(m, iterations=2)
+        me = ndimage.binary_erosion(m, iterations=1)
         if me.sum() >= 6:
             m = me
         px = img[y0:y1, x0:x1][m].astype(np.float32)
