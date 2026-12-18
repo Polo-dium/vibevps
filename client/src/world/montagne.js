@@ -131,7 +131,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
         #endif
         vMW = (modelMatrix * mw).xyz; }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow;\nvec2 mLumV;${LUM_PARS}`)
+      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow;\nvec2 mLumV;\nfloat mShop = 0.0;${LUM_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         mLumV = mLum(vMW);
         ${opt.planks ? `
@@ -143,16 +143,41 @@ function snowPatch(mat, snow, lum, opt = {}) {
           diffuseColor.rgb *= mix(1.0, (0.84 + 0.24 * tint) * (0.68 + 0.32 * smoothstep(0.0, 0.14, pl)), wood);
         }
         #endif` : ''}
+        ${opt.planks ? `
+        #ifdef USE_MAP
+        if (vMapUv.x > 500.0 && vMapUv.y > 0.0 && vMapUv.y < 1.0 && abs(vUp) < 0.3) {
+          vec2 sc = fract(vMapUv); float sid = floor(vMapUv.x);
+          float sh = fract(sin(mod(sid, 89.0) * 12.9898) * 43758.5453);
+          float bay = step(0.07, sc.x) * step(sc.x, 0.93) * step(0.15, sc.y) * step(sc.y, 0.73);
+          float mont = step(abs(sc.x - 0.5), 0.014) + step(abs(sc.y - 0.6), 0.012);
+          float band = step(0.76, sc.y) * step(sc.y, 0.94) * step(0.03, sc.x) * step(sc.x, 0.97);
+          vec3 store = sh < 0.3 ? vec3(0.50, 0.11, 0.09) : sh < 0.55 ? vec3(0.09, 0.27, 0.20) : sh < 0.8 ? vec3(0.11, 0.18, 0.36) : vec3(0.62, 0.50, 0.30);
+          vec3 vit = mix(vec3(0.09, 0.11, 0.14), vec3(0.30, 0.38, 0.46), smoothstep(0.2, 0.73, sc.y));
+          vec3 scol = vColor * 0.9;
+          scol = mix(scol, vec3(0.30, 0.30, 0.32), step(sc.y, 0.15) * 0.7);
+          scol = mix(scol, vec3(0.16, 0.13, 0.11), bay);
+          scol = mix(scol, vit, bay * (1.0 - min(1.0, mont)));
+          scol = mix(scol, store * (0.82 + 0.18 * step(0.5, fract(sc.x * 9.0))), band);
+          diffuseColor.rgb = scol;
+          mShop = bay * (1.0 - min(1.0, mont)) * (0.12 + 0.88 * step(0.22, sh)) * (0.45 + 0.55 * smoothstep(0.15, 0.73, sc.y)) * (0.8 + 0.2 * step(0.5, fract(sc.x * 4.0 + sh)));
+        }
+        #endif` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), smoothstep(0.45, 0.85, vUp) * uSnow);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
     // chaque fenêtre a sa lampe : ~55 % allumées, teinte un peu variée (elles l'étaient toutes, à l'identique)
     if (opt.planks) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       #ifdef USE_MAP
       { vec2 wc = floor(vMapUv); float wh = fract(sin(dot(mod(wc, 97.0), vec2(12.9898, 78.233))) * 43758.5453);
-        totalEmissiveRadiance *= step(0.45, wh) * mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 1.0, 0.92), fract(wh * 7.0)); }
+        totalEmissiveRadiance *= step(0.45, wh) * mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 1.0, 0.92), fract(wh * 7.0));
+        if (mShop > 0.0) totalEmissiveRadiance = emissive * vec3(1.0, 0.74, 0.44) * mShop * 0.3; }
       #endif`);
   };
   mat.customProgramCacheKey = () => 'montagne-neige' + (opt.planks ? '-b' : '');
+  // palier Élevé : enhance.js remplace un Lambert texturé (les chalets) par une
+  // copie PBR et ne reprend QUE `userData.shaderPatch` — sans lui la copie
+  // perdait neige des toits, ombres des versants, bardage, boutiques et fenêtres
+  mat.userData.shaderPatch = mat.onBeforeCompile;
+  mat.userData.shaderPatchKey = 'montagne-neige' + (opt.planks ? '-b' : '');
   return mat;
 }
 
@@ -520,6 +545,9 @@ export async function buildMontagne(ctx, data) {
   const STONE = [0.72, 0.69, 0.64], PLASTER = [0.86, 0.84, 0.78], WOOD = [0.42, 0.27, 0.15], WOOD2 = [0.55, 0.36, 0.2];
   const ROOF = [0.30, 0.30, 0.32], ROOF2 = [0.36, 0.25, 0.20], SOCLE = [0.5, 0.48, 0.45], NEIGE = [0.95, 0.97, 1.0], RAMBARDE = [0.34, 0.21, 0.11];
   const hiver = season === 'hiver';
+  // enduits du bourg : crèmes, ocre pâle, rose saumon, gris bleuté (ils étaient tous du même blanc cassé)
+  const PLASTERS = [[0.86, 0.84, 0.78], [0.90, 0.84, 0.68], [0.88, 0.77, 0.68], [0.79, 0.83, 0.86], [0.92, 0.90, 0.86], [0.84, 0.79, 0.64], [0.82, 0.86, 0.78]];
+  const ARDOISE = [0.33, 0.35, 0.40];
   let nB = 0;
   for (const b of data.buildings ?? []) {
     const p = b.p;
@@ -553,13 +581,22 @@ export async function buildMontagne(ctx, data) {
     // socle de pierre aveugle sous le rez quand le terrain plonge (gare du
     // Brévent : 30 m de fenêtres au-dessus du vide) : les étages partent du haut
     const base = Math.max(lo, eave - h);
-    const split = base + Math.min(3.2, h * 0.45);
+    // GRANDS IMMEUBLES DU BOURG (hôtels, résidences : plan en L / U ou plus de
+    // 900 m², au moins 9 m, sol « bourg ») : rez-de-chaussée de boutiques dessiné
+    // par le shader (u décalé de 1 000), étages enduits, comble d'ardoise
+    const plat = Math.abs(area) / 2 < 0.8 * r.area || r.area > 900;
+    // (boutiques : aussi les grands chalets du cœur du bourg, à moins de 900 m du centre)
+    const hotel = h >= 8 && (landAt(cx, cz)?.town ?? 0) > 0.3 && ((plat && h >= 9) || (r.area > 220 && Math.hypot(cx, cz) < 900));
+    const uB = hotel ? 1000 * 2.6 : 0;
+    const enduit = PLASTERS[Math.floor(hash(Math.round(cx * 3) + 11, Math.round(cz * 3) + 5) * PLASTERS.length)];
+    const split = base + (hotel ? 2.8 : Math.min(3.2, h * 0.45));
+    const comble = hotel && plat && eave - split > 6.5 ? eave - 2.8 : eave;
     const wall = (ax, az, bx, bz, ya, yb, col, uOff) => {
       const L = Math.hypot(bx - ax, bz - az);
       let nx = (bz - az) / L, nz = -(bx - ax) / L;
       if (!ccw) { nx = -nx; nz = -nz; }
       const plain = uOff < 0;
-      const u0 = plain ? 0.02 : uOff / 2.6, u1 = plain ? 0.02 : (uOff + L) / 2.6, v0 = plain ? 0.02 : (ya - base) / 2.8, v1 = plain ? 0.02 : (yb - base) / 2.8;
+      const u0 = plain ? 0.02 : (uOff + uB) / 2.6, u1 = plain ? 0.02 : (uOff + uB + L) / 2.6, v0 = plain ? 0.02 : (ya - base) / 2.8, v1 = plain ? 0.02 : (yb - base) / 2.8;
       const P = [[ax, ya, az, u0, v0], [bx, ya, bz, u1, v0], [bx, yb, bz, u1, v1], [ax, ya, az, u0, v0], [bx, yb, bz, u1, v1], [ax, yb, az, u0, v1]];
       const order = ccw ? [0, 2, 1, 3, 5, 4] : [0, 1, 2, 3, 4, 5];
       for (const o of order) {
@@ -574,8 +611,9 @@ export async function buildMontagne(ctx, data) {
       if (L < 0.2) continue;
       // le rez (fenêtres comprises) puis l'étage
       if (base > lo + 0.5) wall(ax, az, bx, bz, y0, base, SOCLE, -1);
-      wall(ax, az, bx, bz, base > lo + 0.5 ? base : y0, split, hb > 0.5 ? STONE : PLASTER, uAcc);
-      wall(ax, az, bx, bz, split, eave, upperWood ? (hb > 0.6 ? WOOD : WOOD2) : PLASTER, uAcc);
+      wall(ax, az, bx, bz, base > lo + 0.5 ? base : y0, split, hotel ? enduit : hb > 0.5 ? STONE : enduit, uAcc);
+      wall(ax, az, bx, bz, split, comble, upperWood ? (hb > 0.6 ? WOOD : WOOD2) : enduit, uAcc);
+      if (comble < eave) wall(ax, az, bx, bz, comble, eave, ARDOISE, uAcc);
       uAcc += L;
       ctx.colliders.push({ minX: Math.min(ax, bx) - 0.3, maxX: Math.max(ax, bx) + 0.3, minZ: Math.min(az, bz) - 0.3, maxZ: Math.max(az, bz) + 0.3, minY: y0, maxY: eave + 1, seg: [ax, az, bx, bz] });
     }
