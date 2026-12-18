@@ -115,6 +115,16 @@ const LIEUX = {
   chamsommet: { x: -327, z: 10112, js: 'const H = g.ctx.terrainHeight; g.controls.teleport(-327, H(-327, 10112) + 0.5, 10112, 0); g.controls.setLook(0.25, -0.12); await new Promise((r) => setTimeout(r, 1500));' }, // sommet du Mont Blanc, vers Chamonix
   chamgare: { x: 0, z: 0, js: 'const gr = g.ctx.voyage.gares[0]; g.controls.teleport(gr.x, g.ctx.terrainHeight(gr.x, gr.z) + 0.3, gr.z, gr.yaw); g.controls.setLook(gr.yaw + 1.57, 0.12);' },
   chamrue: { x: 60, z: -60, yaw: 0.9, pitch: 0.05 }, // dans les rues du bourg
+  // virage appuyé à skis : gerbe de poudreuse et traces derrière soi (neigeFx.js)
+  chamcarve: { x: -1451, z: -1532, js: "const c = g.ctx, H = c.montagne.H, p = g.controls.position; const gx = H(p.x + 3, p.z) - H(p.x - 3, p.z), gz = H(p.x, p.z + 3) - H(p.x, p.z - 3); const y0 = Math.atan2(gx, gz); g.controls.setLook(y0, -0.35); c.glisse.cycleSki(); const run = (n) => { for (let k = 0; k < n; k++) for (const u of c.updatables) { try { u(0.05); } catch {} } }; run(50); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd' })); run(9); g.controls.setLook(g.controls.yaw + 0.55, -0.42);" },
+  // heures imposées (globalThis.__forcePhase : 0 = aube, 0,25 = midi, 0,5 = coucher) — à passer en dernier
+  chamsoir: { x: 600, z: -2600, hauteur: '+420', yaw: Math.PI + 0.25, pitch: -0.12, js: 'globalThis.__forcePhase = 0.468; await new Promise((r) => setTimeout(r, 1500));' }, // couchant : ombres des versants, alpenglow
+  chamaube: { x: 2600, z: -1500, hauteur: '+260', yaw: 2.2, pitch: -0.1, js: 'globalThis.__forcePhase = 0.03; await new Promise((r) => setTimeout(r, 1500));' },
+  chamnuit: { x: -7.7, z: 17.1, js: 'globalThis.__forcePhase = 0.75; const s = g.ctx.villeSpawn; g.controls.setLook(s.ry, 0.2); await new Promise((r) => setTimeout(r, 1500));' }, // guirlandes du bourg
+  chamtraces: { x: -1451, z: -1532, js: "globalThis.__forcePhase = 0.3; const c = g.ctx, H = c.montagne.H, p = g.controls.position; const gx = H(p.x + 3, p.z) - H(p.x - 3, p.z), gz = H(p.x, p.z + 3) - H(p.x, p.z - 3); const y0 = Math.atan2(gx, gz); g.controls.setLook(y0, -0.35); c.glisse.cycleSki(); const run = (n) => { for (let k = 0; k < n; k++) for (const u of c.updatables) { try { u(0.05); } catch {} } }; run(40); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd' })); run(10); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', key: 'd' })); run(14); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ', key: 'a' })); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA', key: 'a' })); run(12); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ', key: 'a' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA', key: 'a' })); run(14); c.glisse.cycleSki(); c.glisse.cycleSki(); const q = g.controls.position; g.controls.teleport(q.x, q.y + 7, q.z, 0); g.controls.setLook(g.controls.yaw + Math.PI, -0.5);" }, // traces laissées dans la neige, vues d'un peu plus haut
+  // banc des effets de glisse : un skieur fictif dessine des S devant la caméra (traces + gerbes), à passer avec --frames=3
+  chamfx: { x: -1451, z: -1532, js: "const c = g.ctx, H = c.montagne.H, p = g.controls.position; const gx = H(p.x + 3, p.z) - H(p.x - 3, p.z), gz = H(p.x, p.z + 3) - H(p.x, p.z - 3); const y0 = Math.atan2(gx, gz); g.controls.setLook(y0, -0.3); const dx = -Math.sin(y0), dz = -Math.cos(y0); for (let i = 0; i < 110; i++) { const s = 3 + i * 0.3, lat = Math.sin(i * 0.12) * 3, x = p.x + dx * s - dz * lat, z = p.z + dz * s + dx * lat, lv = Math.cos(i * 0.12) * 7; c.glisse.fx.step(0.03, { x, y: H(x, z), z, fx: dx, fz: dz, vx: dx * 10 - dz * lv, vz: dz * 10 + dx * lv, air: false, board: false }); }" },
+  chamvallee: { x: 2600, z: -1500, hauteur: '+260', yaw: 2.2, pitch: -0.1 }, // la vallée en enfilade vers l'aval, ombres des versants
   ruesair: { x: 640, z: 60, hauteur: 140, yaw: 0.6, pitch: -0.95 }, // rive gauche vue d'en haut : largeurs des rues (voies OSM)
   ruesbas: { x: 700, z: 120, hauteur: 22, yaw: 0.3, pitch: -0.35 }, // une avenue de la rive gauche à 22 m : voies et marquage
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
@@ -278,7 +288,7 @@ const choisis = (arg('lieux', '') || Object.keys(LIEUX).join(',')).split(',');
 
 // main.js envPhase : les premiers 80 % du cycle sont en plein jour.
 const CYCLE = 10 * 60 * 1000;
-const HEURE = { jour: 0.3, soir: 0.78, nuit: 0.9 };
+const HEURE = { jour: 0.3, soir: 0.78, nuit: 0.9, aube: 0.035, couchant: 0.47 };
 
 const { chromium } = await loadPlaywright();
 fs.mkdirSync(OUT, { recursive: true });

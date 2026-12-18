@@ -26,6 +26,8 @@ import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
 import { buildRemontees } from './remontees.js';
 import { buildGlisse } from './glisse.js';
+import { createLumiere, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
+import { buildGuirlandes } from './guirlandes.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -112,18 +114,38 @@ function windowTextures() {
 }
 
 // neige sur les faces tournées vers le ciel (toits, branches) : patch commun
-function snowPatch(mat, snow) {
+// + lumière du massif (ombre portée du relief, occlusion du ciel :
+// montLumiere.js) ; `planks` : bardage de planches sur les bois des chalets
+function snowPatch(mat, snow, lum, opt = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uSnow = snow;
+    Object.assign(sh.uniforms, lum.U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vUp;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normal.y;');
+      .replace('#include <common>', '#include <common>\nvarying float vUp;\nvarying vec3 vMW;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normal.y;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 mw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          mw = instanceMatrix * mw;
+        #endif
+        vMW = (modelMatrix * mw).xyz; }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vUp;\nuniform float uSnow;')
+      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow;\nvec2 mLumV;${LUM_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), smoothstep(0.45, 0.85, vUp) * uSnow);`);
+        mLumV = mLum(vMW);
+        ${opt.planks ? `
+        #ifdef USE_MAP
+        {
+          float wood = step(vColor.b * 1.7, vColor.r) * step(0.9, sampledDiffuseColor.g);
+          float py = vMW.y / 0.22, pl = fract(py);
+          float tint = fract(sin(floor(py) * 12.9898) * 43758.5453);
+          diffuseColor.rgb *= mix(1.0, (0.84 + 0.24 * tint) * (0.68 + 0.32 * smoothstep(0.0, 0.14, pl)), wood);
+        }
+        #endif` : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), smoothstep(0.45, 0.85, vUp) * uSnow);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
   };
-  mat.customProgramCacheKey = () => 'montagne-neige';
+  mat.customProgramCacheKey = () => 'montagne-neige' + (opt.planks ? '-b' : '');
   return mat;
 }
 
@@ -220,12 +242,25 @@ export async function buildMontagne(ctx, data) {
   };
   const tA = texOf(cA), tB = texOf(cB);
 
+  // ---------- lumière du massif (ombres des versants, occlusion du ciel)
+  const lum = createLumiere(ctx, near, half);
+  const lightDir = new THREE.Vector3(0.5, 0.6, 0.42).normalize();
+  const sunNow = () => {
+    const sd = ctx.env?.sunDir;
+    if (sd) { lightDir.copy(sd); if (sd.y < 0.02) lightDir.multiplyScalar(-1); }
+    return lightDir;
+  };
+  lum.bakeNow(sunNow());
+  ctx.montagne.lum = lum;
+
   // ---------- matériau du sol
   const U = {
+    ...lum.U, uCamW: { value: new THREE.Vector3() }, uGlowK: { value: 0 }, uDayK: { value: 1 },
     uLandA: { value: tA }, uLandB: { value: tB }, uHalf: { value: half },
     uSnowLine: { value: snowLine }, uSnow: snowU,
   };
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  groundMat.customProgramCacheKey = () => 'montagne-sol-' + data.ville;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -243,14 +278,24 @@ export async function buildMontagne(ctx, data) {
         float mH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mH(i), mH(i + vec2(1, 0)), f.x), mix(mH(i + vec2(0, 1)), mH(i + vec2(1, 1)), f.x), f.y); }
-        float mF(vec2 p) { return mN(p) * 0.5 + mN(p * 2.07 + 17.0) * 0.3 + mN(p * 4.3 + 41.0) * 0.2; }`)
+        float mF(vec2 p) { return mN(p) * 0.5 + mN(p * 2.07 + 17.0) * 0.3 + mN(p * 4.3 + 41.0) * 0.2; }
+        uniform vec3 uCamW; uniform float uGlowK, uDayK;
+        vec2 mLumV; float mSnowK = 0.0, mPisteK = 0.0, mCorK = 0.0, mDist = 0.0; vec2 mCor = vec2(1.0, 0.0); vec3 mExtra = vec3(0.0);
+        ${LUM_PARS}
+        // surface de la neige de près (m) : sastrugi étirés par le vent d'ouest,
+        // velours côtelé des pistes damées (stries de 30 cm dans la ligne de pente)
+        float mSurf(vec2 p) {
+          float s = mN(p * vec2(0.3, 1.2)) * 0.07 + mN(p * vec2(1.3, 3.7) + 7.0) * 0.025;
+          s *= 1.0 - mPisteK * 0.85;
+          return s + sin(dot(p, mCor) * 21.0) * 0.011 * mCorK;
+        }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec2 uv = (vMW.xz + uHalf) / (2.0 * uHalf);
           float inMap = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
           vec4 A = texture2D(uLandA, uv) * inMap, B = texture2D(uLandB, uv) * inMap;
           float alt = vMW.y, up = clamp(vMN.y, 0.0, 1.0);
-          float d = length(vMW - cameraPosition);
+          mDist = length(vMW - uCamW);
           float n1 = mF(vMW.xz * 0.02), n2 = mF(vMW.xz * 0.15);
           // forêt hors carte : sous la limite des arbres, sur les pentes douces
           float piste = B.r;
@@ -265,23 +310,31 @@ export async function buildMontagne(ctx, data) {
           vec3 scree = mix(vec3(0.44, 0.45, 0.47), vec3(0.56, 0.56, 0.58), n2);
           float screeW = clamp(A.b * 2.0 - 0.6, 0.0, 1.0) * step(A.b, 0.7);
           col = mix(col, mix(granite, scree, screeW), clamp(rock, 0.0, 1.0));
-          vec3 forestC = vec3(0.025, 0.055, 0.035) * (0.7 + 0.6 * n2);
+          // forêt vue de loin : houppiers sombres, cimes poudrées de neige
+          float canopy = mN(vMW.xz * 0.33 + 3.1);
+          vec3 forestC = mix(vec3(0.028, 0.062, 0.04) * (0.7 + 0.6 * n2), vec3(0.50, 0.56, 0.62), smoothstep(0.5, 0.85, canopy) * 0.5 * uSnow * smoothstep(250.0, 900.0, mDist));
           col = mix(col, forestC, clamp(forest, 0.0, 1.0));
-          float road = smoothstep(0.75, 0.95, B.g), town = smoothstep(0.3, 0.5, B.g) * (1.0 - road);
+          // (de près, les rubans 3D portent la chaussée : la carte, à 11 m par pixel,
+          // peignait tout le centre en gris — le bourg garde sa neige tassée)
+          float road = smoothstep(0.75, 0.95, B.g) * ${data.ville === 'route' ? '1.0' : 'smoothstep(250.0, 900.0, mDist)'}, // (route des Alpes : la chaussée de la course n'est QUE peinte)
+          town = smoothstep(0.3, 0.5, B.g) * (1.0 - road);
           col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);
           col = mix(col, vec3(0.30, 0.30, 0.31), road); // chaussée déneigée
           // NEIGE : sous la limite de saison, retenue par les pentes douces ;
           // sur les parois elle ne tient que dans les couloirs (bruit)
           float snowA = smoothstep(uSnowLine - 150.0, uSnowLine + 250.0, alt + (n1 - 0.5) * 260.0);
           float hold = smoothstep(0.62, 0.86, up + (n2 - 0.5) * 0.18);
-          float snow = snowA * hold * uSnow * (1.0 - road) * (1.0 - town * 0.25);
+          float snow = snowA * hold * uSnow * (1.0 - road) * (1.0 - town * (0.12 + 0.1 * n2));
           snow = max(snow, smoothstep(3300.0, 3800.0, alt) * smoothstep(0.55, 0.75, up + (n2 - 0.5) * 0.2)); // neiges éternelles
           // forêt enneigée : les épicéas restent sombres, un voile seulement
-          snow *= 1.0 - forest * 0.75;
+          snow *= 1.0 - forest * 0.92;
           // pistes damées : toujours enneigées l'hiver (neige de culture), plus lisses
           snow = max(snow, piste * smoothstep(1800.0, 600.0, uSnowLine) * smoothstep(0.35, 0.7, up));
-          vec3 snowC = mix(vec3(0.62, 0.70, 0.84), vec3(0.86, 0.88, 0.92), up * 0.7 + n2 * 0.3);
-          snowC = mix(snowC, vec3(0.9, 0.92, 0.95), piste * 0.5);
+          vec3 snowC = mix(vec3(0.70, 0.76, 0.86), vec3(0.85, 0.865, 0.89), up * 0.7 + n2 * 0.3);
+          snowC = mix(snowC, vec3(0.87, 0.885, 0.91), piste * 0.5);
+          // alpenglow : au lever et au coucher, les hautes neiges rosissent
+          float glow = uGlowK * smoothstep(1400.0, 3200.0, alt);
+          snowC = mix(snowC, vec3(1.0, 0.58, 0.44), glow * 0.7);
           col = mix(col, snowC, clamp(snow, 0.0, 1.0));
           // glaciers : blanc bleuté, crevasses en travers de la pente, séracs sur les ruptures
           float cre = smoothstep(0.70, 0.78, mN(vMW.xz * vec2(0.06, 0.25) + n1 * 2.0));
@@ -289,7 +342,41 @@ export async function buildMontagne(ctx, data) {
           col = mix(col, ice, A.g * (0.55 + 0.45 * hold));
           col = mix(col, vec3(0.20, 0.27, 0.28), B.b); // eau (le ruban d'eau passe dessus de près)
           diffuseColor.rgb = col;
-        }`);
+          mLumV = mLum(vMW);
+          mSnowK = clamp(snow, 0.0, 1.0) * (1.0 - A.g * 0.5) * (1.0 - B.b) * (1.0 - forest);
+          mPisteK = piste;
+          mCorK = piste * (1.0 - smoothstep(12.0, 38.0, mDist));
+          // stries dans la ligne de pente, ramenée à 4 directions (phase stable)
+          float cang = floor(atan(vMN.z, vMN.x) / 0.7854 + 0.5) * 0.7854;
+          mCor = vec2(-sin(cang), cos(cang));
+          col *= 1.0 + sin(dot(vMW.xz, mCor) * 21.0) * 0.045 * mCorK;
+          diffuseColor.rgb = col;
+          // cristaux qui scintillent au soleil (de près, selon l'angle de vue)
+          vec3 Vw = normalize(uCamW - vMW);
+          // cases d'environ 3 pixels quelle que soit la distance (puissances de 2 :
+          // le semis ne nage pas), éteintes en vue rasante où elles s'étirent
+          float lvl = exp2(floor(log2(220.0 / max(mDist, 0.6))));
+          vec2 cellS = floor(vMW.xz * lvl);
+          float h1 = mH(cellS + lvl), h2 = mH(cellS + 71.3 + lvl);
+          float ph = fract(h1 + dot(Vw, vec3(h2 * 7.0 + 3.0, 5.0, 9.0 - h2 * 6.0)) * 2.2);
+          vec2 inC = fract(vMW.xz * lvl) - 0.5;
+          float spk = smoothstep(0.965, 1.0, ph) * step(0.72, h2) * smoothstep(0.5, 0.15, length(inC)) * (1.0 - smoothstep(18.0, 60.0, mDist)) * smoothstep(0.06, 0.3, abs(Vw.y));
+          mExtra = vec3(1.0, 0.96, 0.88) * spk * mSnowK * mLumV.r * uDayK * 0.9;
+          // les hautes neiges encore au soleil s'embrasent quand la vallée est déjà dans l'ombre
+          mExtra += vec3(1.0, 0.42, 0.26) * glow * mSnowK * mLumV.r * 0.22;
+        }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float fN = mSnowK * (1.0 - smoothstep(25.0, 90.0, mDist));
+          if (fN > 0.02) {
+            vec2 p = vMW.xz; float e = 0.07;
+            float s0 = mSurf(p), sx = mSurf(p + vec2(e, 0.0)), sz = mSurf(p + vec2(0.0, e));
+            vec3 nW = normalize(vMN + vec3(s0 - sx, 0.0, s0 - sz) * (fN / e));
+            normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+          }
+        }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mExtra;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
   };
 
   // ---------- carreaux de terrain
@@ -415,7 +502,7 @@ export async function buildMontagne(ctx, data) {
   const win = windowTextures();
   const bMat = snowPatch(new THREE.MeshLambertMaterial({
     vertexColors: true, map: win.map, emissive: 0xffffff, emissiveMap: win.emissive, emissiveIntensity: 0,
-  }), snowU);
+  }), snowU, lum, { planks: true });
   const bTiles = new Map(); // carreau → tampons
   const bucket = (x, z) => {
     const k = Math.floor((x - T0) / TILE) + Math.floor((z - T0) / TILE) * 1000;
@@ -424,7 +511,8 @@ export async function buildMontagne(ctx, data) {
     return b;
   };
   const STONE = [0.72, 0.69, 0.64], PLASTER = [0.86, 0.84, 0.78], WOOD = [0.42, 0.27, 0.15], WOOD2 = [0.55, 0.36, 0.2];
-  const ROOF = [0.30, 0.30, 0.32], ROOF2 = [0.36, 0.25, 0.20];
+  const ROOF = [0.30, 0.30, 0.32], ROOF2 = [0.36, 0.25, 0.20], SOCLE = [0.5, 0.48, 0.45], NEIGE = [0.95, 0.97, 1.0], RAMBARDE = [0.34, 0.21, 0.11];
+  const hiver = season === 'hiver';
   let nB = 0;
   for (const b of data.buildings ?? []) {
     const p = b.p;
@@ -455,12 +543,16 @@ export async function buildMontagne(ctx, data) {
     let area = 0;
     for (let i = 0; i < ring.length; i++) { const [a, c] = ring[i], [d, e] = ring[(i + 1) % ring.length]; area += a * e - d * c; }
     const ccw = area > 0;
-    const split = lo + Math.min(3.2, h * 0.45);
+    // socle de pierre aveugle sous le rez quand le terrain plonge (gare du
+    // Brévent : 30 m de fenêtres au-dessus du vide) : les étages partent du haut
+    const base = Math.max(lo, eave - h);
+    const split = base + Math.min(3.2, h * 0.45);
     const wall = (ax, az, bx, bz, ya, yb, col, uOff) => {
       const L = Math.hypot(bx - ax, bz - az);
       let nx = (bz - az) / L, nz = -(bx - ax) / L;
       if (!ccw) { nx = -nx; nz = -nz; }
-      const u0 = uOff / 2.6, u1 = (uOff + L) / 2.6, v0 = (ya - lo) / 2.8, v1 = (yb - lo) / 2.8;
+      const plain = uOff < 0;
+      const u0 = plain ? 0.02 : uOff / 2.6, u1 = plain ? 0.02 : (uOff + L) / 2.6, v0 = plain ? 0.02 : (ya - base) / 2.8, v1 = plain ? 0.02 : (yb - base) / 2.8;
       const P = [[ax, ya, az, u0, v0], [bx, ya, bz, u1, v0], [bx, yb, bz, u1, v1], [ax, ya, az, u0, v0], [bx, yb, bz, u1, v1], [ax, yb, az, u0, v1]];
       const order = ccw ? [0, 2, 1, 3, 5, 4] : [0, 1, 2, 3, 4, 5];
       for (const o of order) {
@@ -474,7 +566,8 @@ export async function buildMontagne(ctx, data) {
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.2) continue;
       // le rez (fenêtres comprises) puis l'étage
-      wall(ax, az, bx, bz, y0, split, hb > 0.5 ? STONE : PLASTER, uAcc);
+      if (base > lo + 0.5) wall(ax, az, bx, bz, y0, base, SOCLE, -1);
+      wall(ax, az, bx, bz, base > lo + 0.5 ? base : y0, split, hb > 0.5 ? STONE : PLASTER, uAcc);
       wall(ax, az, bx, bz, split, eave, upperWood ? (hb > 0.6 ? WOOD : WOOD2) : PLASTER, uAcc);
       uAcc += L;
       ctx.colliders.push({ minX: Math.min(ax, bx) - 0.3, maxX: Math.max(ax, bx) + 0.3, minZ: Math.min(az, bz) - 0.3, maxZ: Math.max(az, bz) + 0.3, minY: y0, maxY: eave + 1, seg: [ax, az, bx, bz] });
@@ -538,6 +631,43 @@ export async function buildMontagne(ctx, data) {
       tri([V(c1, e), V(m1, ridge), V(m0, ridge)], rc); tri([V(c1, e), V(c2, e), V(m1, ridge)], rc);
       tri([V(c0, e), V(m0, ridge), V(c1, e)], WOOD); tri([V(c3, e), V(c2, e), V(m1, ridge)], WOOD);
     }
+    // NEIGE EN ÉPAISSEUR (hiver) : une couche de 40 cm posée sur les deux
+    // pans, avec ses rives blanches (égouts et rives de pignon)
+    {
+      const V = (xy, y) => [xy[0], y, xy[1]];
+      const e = eave - 0.25, t = hiver ? 0.32 + hb * 0.22 : 0;
+      const c = along ? [P(A0, B0), P(A1, B0), P(A1, B1), P(A0, B1)] : [P(A0, B0), P(A0, B1), P(A1, B1), P(A1, B0)];
+      const m = along ? [P(A0, (B0 + B1) / 2), P(A1, (B0 + B1) / 2)] : [P((A0 + A1) / 2, B0), P((A0 + A1) / 2, B1)];
+      // c0-c1 et c3-c2 = égouts, m0-m1 = faîtage (c0, c3 du côté de m0)
+      const quad = (a, b2, c2, d, col) => { tri([a, b2, c2], col); tri([a, c2, d], col); };
+      if (t) {
+        const save = ctr[1]; ctr[1] = eave - 1.5;
+        quad(V(c[0], e + t), V(c[1], e + t), V(m[1], ridge + t), V(m[0], ridge + t), NEIGE);
+        quad(V(c[3], e + t), V(c[2], e + t), V(m[1], ridge + t), V(m[0], ridge + t), NEIGE);
+        quad(V(c[0], e), V(c[1], e), V(c[1], e + t), V(c[0], e + t), NEIGE);
+        quad(V(c[3], e), V(c[2], e), V(c[2], e + t), V(c[3], e + t), NEIGE);
+        for (const [p0, p1] of [[c[0], m[0]], [c[3], m[0]], [c[1], m[1]], [c[2], m[1]]]) quad(V(p0, e), V(p1, ridge), V(p1, ridge + t), V(p0, e + t), NEIGE);
+        ctr[1] = save;
+      }
+      // BALCON de bois sous le pignon le plus dégagé (côté aval), chalets à étage de bois
+      const gw = along ? r.b1 - r.b0 : r.a1 - r.a0;
+      if (upperWood && gw > 5 && eave - split > 2.3) {
+        // les deux pignons : milieu de la façade, direction sortante
+        const gA = along ? [P(r.a0, (r.b0 + r.b1) / 2), [-ux, -uz]] : [P((r.a0 + r.a1) / 2, r.b0), [-vx, -vz]];
+        const gB = along ? [P(r.a1, (r.b0 + r.b1) / 2), [ux, uz]] : [P((r.a0 + r.a1) / 2, r.b1), [vx, vz]];
+        const [g0, gd] = H(gA[0][0] + gA[1][0] * 4, gA[0][1] + gA[1][1] * 4) <= H(gB[0][0] + gB[1][0] * 4, gB[0][1] + gB[1][1] * 4) ? gA : gB;
+        const sx = -gd[1], sz = gd[0], hw = gw / 2 - 0.35, dp = 1.05, yb = split + 0.05, th = 0.14, rh = 0.95;
+        const at = (s, o2, y) => [g0[0] + sx * s + gd[0] * o2, y, g0[1] + sz * s + gd[1] * o2];
+        const both = (a, b2, c2, d, col) => {
+          const n = (() => { const e1 = [b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]], e2 = [c2[0] - a[0], c2[1] - a[1], c2[2] - a[2]]; const v = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const l = Math.hypot(...v) || 1; return v.map((q2) => q2 / l); })();
+          for (const [seq, sg] of [[[a, b2, c2, a, c2, d], 1], [[a, c2, b2, a, d, c2], -1]]) for (const v of seq) { B.pos.push(...v); B.nor.push(n[0] * sg, n[1] * sg, n[2] * sg); B.col.push(...col); B.uv.push(0.02, 0.02); }
+        };
+        both(at(-hw, 0, yb), at(hw, 0, yb), at(hw, dp, yb), at(-hw, dp, yb), WOOD); // plancher (dessus / dessous)
+        both(at(-hw, dp, yb - th), at(hw, dp, yb - th), at(hw, dp, yb + rh), at(-hw, dp, yb + rh), RAMBARDE); // garde-corps
+        both(at(-hw, 0, yb - th), at(-hw, dp, yb - th), at(-hw, dp, yb + rh), at(-hw, 0, yb + rh), RAMBARDE);
+        both(at(hw, 0, yb - th), at(hw, dp, yb - th), at(hw, dp, yb + rh), at(hw, 0, yb + rh), RAMBARDE);
+      }
+    }
     B.cx += cx; B.cz += cz; B.n++;
     nB++;
   }
@@ -567,8 +697,9 @@ export async function buildMontagne(ctx, data) {
     if (!b) rBuckets.set(k, (b = { pos: [], col: [], c: [T0 + (Math.floor((x - T0) / TILE) + 0.5) * TILE, T0 + (Math.floor((z - T0) / TILE) + 0.5) * TILE] }));
     return b;
   };
+  const ASPH_W = [0.115, 0.118, 0.13], BANK = [0.80, 0.83, 0.88];
   const ASPH = [0.17, 0.17, 0.18], DIRT = [0.45, 0.40, 0.33], DIRT_W = [0.82, 0.84, 0.88];
-  const ribbon = (p, w, col, lift, flat) => {
+  const ribbon = (p, w, col, lift, flat, bank) => {
     // rééchantillonné tous les 8 m, posé sur le relief
     const pts = [];
     for (let i = 0; i + 3 < p.length; i += 2) {
@@ -578,22 +709,27 @@ export async function buildMontagne(ctx, data) {
     }
     pts.push([p[p.length - 2], p[p.length - 1]]);
     const yA = flat ? H(pts[0][0], pts[0][1]) : 0, yB = flat ? H(pts.at(-1)[0], pts.at(-1)[1]) : 0;
+    // en travers : chaussée seule, ou chaussée + deux accotements qui passent
+    // en dégradé de l'enrobé mouillé à la neige repoussée par le chasse-neige
+    const cross = bank ? [[-(w / 2 + 0.7), bank], [-(w / 2 - 0.8), col], [w / 2 - 0.8, col], [w / 2 + 0.7, bank]] : [[-w / 2, col], [w / 2, col]];
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      const nx = -(bz - az) / L * w / 2, nz = (bx - ax) / L * w / 2;
+      const nx = -(bz - az) / L, nz = (bx - ax) / L;
       const Y = (x, z, t) => (flat ? yA + (yB - yA) * t : H(x, z)) + lift;
       const t0 = i / (pts.length - 1), t1 = (i + 1) / (pts.length - 1);
-      const q = [[ax - nx, az - nz, t0], [ax + nx, az + nz, t0], [bx + nx, bz + nz, t1], [bx - nx, bz - nz, t1]];
-      const v = q.map(([x, z, t]) => [x, Y(x, z, t), z]);
       const B = rb((ax + bx) / 2, (az + bz) / 2);
-      for (const k of [0, 2, 1, 0, 3, 2]) { B.pos.push(...v[k]); B.col.push(...col); }
+      for (let c = 0; c + 1 < cross.length; c++) {
+        const [o0, c0] = cross[c], [o1, c1] = cross[c + 1];
+        const q = [[ax + nx * o0, az + nz * o0, t0, c0], [ax + nx * o1, az + nz * o1, t0, c1], [bx + nx * o1, bz + nz * o1, t1, c1], [bx + nx * o0, bz + nz * o0, t1, c0]];
+        for (const k of [0, 2, 1, 0, 3, 2]) { const [x, z, t, cc] = q[k]; B.pos.push(x, Y(x, z, t), z); B.col.push(...cc); }
+      }
     }
   };
   for (const r of data.roads ?? []) {
     if (r.t) continue;
     const w = r.s ? 1.6 : r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2;
-    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : ASPH, r.s ? 0.1 : 0.14, !!r.b);
+    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : (hiver ? ASPH_W : ASPH), r.s ? 0.1 : 0.14, !!r.b, hiver && !r.s && !r.b ? BANK : null);
   }
   // voies ferrées (Mont-Blanc Express, Montenvers, Tramway du Mont-Blanc) :
   // ballast + bande sombre des traverses et des rails
@@ -603,6 +739,8 @@ export async function buildMontagne(ctx, data) {
     ribbon(r.p, 1.25, [0.16, 0.13, 0.11], 0.2, !!r.b);
   }
   const rMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  snowPatch(rMat, { value: 0 }, lum); // ombre des versants sur la chaussée aussi (pas de neige)
+  rMat.customProgramCacheKey = () => 'montagne-route';
   const rMeshes = [];
   for (const B of rBuckets.values()) {
     const g = new THREE.BufferGeometry();
@@ -684,7 +822,7 @@ export async function buildMontagne(ctx, data) {
     out.setAttribute('color', new THREE.BufferAttribute(C, 3));
     return out;
   };
-  const tMat = snowPatch(new THREE.MeshLambertMaterial({ vertexColors: true }), snowU);
+  const tMat = snowPatch(new THREE.MeshLambertMaterial({ vertexColors: true }), snowU, lum);
   const detailLevel = ctx.detail ?? 'moyen';
   const R1 = detailLevel === 'eleve' ? 520 : detailLevel === 'bas' ? 220 : 380;
   const R2 = detailLevel === 'eleve' ? 2200 : detailLevel === 'bas' ? 900 : 1500;
@@ -762,6 +900,12 @@ export async function buildMontagne(ctx, data) {
     for (const m of bMeshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dB;
     for (const m of rMeshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dR;
     bMat.emissiveIntensity = Math.max(0, nightU() - 0.25) * 1.2;
+    // lumière du massif : œil, alpenglow, ombre des versants refaite par tranches
+    U.uCamW.value.copy(p);
+    const sd = ctx.env?.sunDir;
+    U.uDayK.value = sd ? Math.min(1, Math.max(0, sd.y * 8)) : 1;
+    U.uGlowK.value = sd ? Math.min(1, Math.max(0, 1 - Math.abs(sd.y - 0.1) / 0.3)) * U.uDayK.value : 0;
+    lum.update(sunNow());
   });
 
   await pause('Les sommets…', 90);
@@ -796,6 +940,7 @@ export async function buildMontagne(ctx, data) {
   await pause('Les remontées mécaniques…', 92);
   try { buildRemontees(ctx, data, H); } catch (e) { console.warn('[remontées]', e); }
   try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
+  try { if (hiver && data.ville !== 'route') buildGuirlandes(ctx, data, H, landAt); } catch (e) { console.warn('[guirlandes]', e); }
   ctx.montagne.stats = { remontees: ctx.remontees?.lines.length ?? 0, chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
   console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
   // départ : le centre du bourg, posé sur le relief

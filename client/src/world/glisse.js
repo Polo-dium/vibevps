@@ -21,6 +21,7 @@ import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EQ_PARACHUTE } from '../player/enginCodes.js';
 import { closestOn, touchesXZ } from '../player/colShape.js';
+import { createNeigeFx } from './neigeFx.js';
 
 const COULEURS = { novice: 0x2fa84f, easy: 0x2a6fd6, intermediate: 0xd62a2a, advanced: 0x161616, expert: 0x161616, freeride: 0xf08a1c };
 const NOMS = { novice: 'verte', easy: 'bleue', intermediate: 'rouge', advanced: 'noire', expert: 'noire', freeride: 'freeride' };
@@ -208,6 +209,9 @@ export function buildGlisse(ctx, data, H) {
   wing.visible = false;
   scene.add(wing);
 
+  // poudreuse soulevée et traces laissées dans la neige (neigeFx.js)
+  const neigeFx = createNeigeFx(ctx, H);
+
   // ---------- état
   const M = {
     mode: null, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, air: false, bank: 0, spd: 10, hudT: 0, piste: null,
@@ -393,7 +397,7 @@ export function buildGlisse(ctx, data, H) {
     M.x = x; M.z = z; M.y = H(x, z); M.vx = M.vz = M.vy = 0; M.air = false;
     M.flip = M.spin = M.roll = M.charge = 0; M.crash = 0;
   }
-  ctx.glisse = { cycleSki, decoller, reprendre, placer, etat: M, pisteAt, get run() { return run; } };
+  ctx.glisse = { cycleSki, decoller, reprendre, placer, etat: M, pisteAt, fx: neigeFx, get run() { return run; } };
 
   // ---------- physique
   const G = 9.81;
@@ -552,6 +556,7 @@ export function buildGlisse(ctx, data, H) {
       }
       feet.position.set(M.x + bx, (M.air ? M.y : H(M.x + bx, M.z + bz)) + 0.03, M.z + bz);
       feet.rotation.set(M.flip + sp0, vis, M.roll * 0.5 + sr0);
+      neigeFx.step(dt, { x: feet.position.x, y: feet.position.y, z: feet.position.z, fx: -Math.sin(vis), fz: -Math.cos(vis), vx: M.vx, vz: M.vz, air: M.air, board, brake: ctl.fwd < -0.3, crash: M.crash > 0 });
       // corps : jambes immobiles, genoux pliés (accroupi en saut chargé, en schuss, en chute)
       const vv = Math.hypot(M.vx, M.vz);
       ctx.selfPose = { yaw: vis + (board ? 1.35 : 0), anchorYaw: vis, y: feet.position.y + 0.02, crouch: M.charge > 0.15 || vv > 22 || M.crash > 0 || M.air };
