@@ -26,6 +26,7 @@ import math
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 import numpy as np
@@ -66,6 +67,62 @@ def url_ortho():
     except Exception as e:  # noqa: BLE001
         log('  API data.gouv.fr :', e)
     return URL_CONNUE
+
+
+WMS = ['https://imagerie.data.grandlyon.com/geoserver/grandlyon/ows',
+       'https://data.grandlyon.com/geoserver/metropole-de-lyon/ows',
+       'https://download.data.grandlyon.com/wms/grandlyon']
+
+
+def lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0):
+    """Même image par le WMS de la Métropole (le serveur rend lui-même les
+    aperçus : une quinzaine de requêtes de 2 048 px au lieu de milliers de
+    lectures par plages de la dalle de 44 Go, beaucoup trop lentes)."""
+    import io
+    import re
+    from PIL import Image
+    for base in WMS:
+        try:
+            req = urllib.request.Request(base + '?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0',
+                                         headers={'User-Agent': 'lyon-arcade-toits'})
+            caps = urllib.request.urlopen(req, timeout=120).read().decode('utf8', 'replace')
+        except Exception as e:  # noqa: BLE001
+            log('  WMS', base, ':', e)
+            continue
+        noms = re.findall(r'<Name>([^<]+)</Name>', caps)
+        cands = [n for n in noms if 'ortho' in n.lower() and '2023' in n and 'infra' not in n.lower()
+                 and 'ir' != n.lower()[-2:] and 'dalle' not in n.lower() and 'tif500m' not in n.lower()]
+        log('  WMS', base, ':', len(noms), 'couches, candidates', cands[:8])
+        if not cands:
+            continue
+        couche = sorted(cands, key=len)[0]
+        img = np.zeros((H, W, 3), np.uint8)
+        T = 2048
+        for r0 in range(0, H, T):
+            for c0 in range(0, W, T):
+                r1, c1 = min(H, r0 + T), min(W, c0 + T)
+                bb = (xmin + c0 * RES, ymax - r1 * RES, xmin + c1 * RES, ymax - r0 * RES)
+                q = urllib.parse.urlencode({
+                    'SERVICE': 'WMS', 'VERSION': '1.3.0', 'REQUEST': 'GetMap', 'LAYERS': couche, 'STYLES': '',
+                    'CRS': 'EPSG:3946', 'BBOX': ','.join(f'{v:.2f}' for v in bb), 'WIDTH': c1 - c0,
+                    'HEIGHT': r1 - r0, 'FORMAT': 'image/jpeg'})
+                t1 = time.time()
+                for essai in range(4):
+                    try:
+                        brut = urllib.request.urlopen(urllib.request.Request(
+                            base + '?' + q, headers={'User-Agent': 'lyon-arcade-toits'}), timeout=300).read()
+                        im = Image.open(io.BytesIO(brut)).convert('RGB')
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        log('    échec', essai + 1, str(e)[:120], brut[:200] if 'brut' in dir() else '')
+                        time.sleep(5 * (essai + 1))
+                else:
+                    raise RuntimeError('WMS : tuile refusée')
+                img[r0:r1, c0:c1] = np.asarray(im)[:r1 - r0, :c1 - c0]
+                log(f'    tuile {r0},{c0} en {time.time() - t1:.0f} s')
+        log(f'  WMS {couche} lu en {time.time() - t0:.0f} s')
+        return img
+    raise RuntimeError('aucun WMS de l\'orthophoto 2023')
 
 
 def lire_ortho(xmin, ymin, xmax, ymax, W, H, t0):
@@ -144,7 +201,11 @@ def principal(dossier, osm_chemin):
         img = np.asarray(Image.open(cache_img).convert('RGB'))
         log('orthophoto : copie déjà relevée', img.shape)
     else:
-        img = lire_ortho(xmin, ymin, xmax, ymax, W, H, t0)
+        try:
+            img = lire_ortho_wms(xmin, ymin, xmax, ymax, W, H, t0)
+        except Exception as e:  # noqa: BLE001
+            log('  WMS impossible :', e, '→ lecture de la dalle par plages')
+            img = lire_ortho(xmin, ymin, xmax, ymax, W, H, t0)
         Image.fromarray(img).save(cache_img, quality=92)
         json.dump({'cadre': [round(xmin, 1), round(ymin, 1), W, H, RES], 'crs': 'EPSG:3946',
                    'source': 'Orthophotographie 2023 de la Métropole de Lyon (Licence Ouverte 2.0)'},
