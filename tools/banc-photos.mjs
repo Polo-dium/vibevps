@@ -84,6 +84,13 @@ const LIEUX = {
   choulans1: { x: -1460, z: -67, yaw: 3.14, pitch: -0.1 }, // carrefour en pente, voitures (capture de Polo)
   bellecourpolo: { x: -8, z: 11, yaw: 0, pitch: -0.35 }, // stabilisé de Bellecour (capture de Polo, bandes noires)
   burdeau: { x: -40, z: -1381, yaw: 1.4, pitch: -0.2 }, // rue Burdeau (23 %) : voitures garées penchées sur la pente
+  // CHAMONIX (?ville=chamonix, world/montagne.js) : mètres réels, Mont Blanc au sud (z ≈ +10 km)
+  chamonix: { x: -7.7, z: 17.1, js: 'const s = g.ctx.villeSpawn; g.controls.setLook(s.ry, 0.15);' }, // le bourg (départ du jeu), vue vers le Mont Blanc
+  chamair: { x: 600, z: -2600, hauteur: '+420', yaw: Math.PI + 0.25, pitch: -0.12 }, // la vallée d'en haut, le massif en face
+  chamhaut: { x: -6000, z: -9000, hauteur: '+1800', yaw: 2.55, pitch: -0.22 }, // grand panorama : vallée + massif
+  chamglacier: { x: -1500, z: 6200, hauteur: '+250', yaw: Math.PI, pitch: -0.05 }, // au-dessus des glaciers, vers le sommet
+  chammidi: { x: -2444, z: -1135, hauteur: '+3', yaw: -2.7, pitch: 0.02 }, // depuis le Brévent : les aiguilles de Chamonix (carte postale)
+  chamrue: { x: 60, z: -60, yaw: 0.9, pitch: 0.05 }, // dans les rues du bourg
   ruesair: { x: 640, z: 60, hauteur: 140, yaw: 0.6, pitch: -0.95 }, // rive gauche vue d'en haut : largeurs des rues (voies OSM)
   ruesbas: { x: 700, z: 120, hauteur: 22, yaw: 0.3, pitch: -0.35 }, // une avenue de la rive gauche à 22 m : voies et marquage
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
@@ -342,7 +349,10 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
       const g = window.__game;
       // --masquer=nom1,nom2 : matériaux des objets de ce nom rendus invisibles (diagnostic)
       for (const nom of window.__masquer ?? []) g.ctx.scene.traverse((o) => { if (o.name === nom && o.material) o.material.visible = false; });
-      const y = hauteur ?? ((g.ctx.terrainHeight?.(x, z) ?? 0) + 0.05);
+      // hauteur négative ou chaîne « +N » : N m au-dessus du sol (montagne)
+      const sol = (g.ctx.terrainHeight?.(x, z) ?? 0);
+      if (typeof hauteur === 'string') hauteur = sol + parseFloat(hauteur);
+      const y = hauteur ?? (sol + 0.05);
       g.controls.setRideFollow(hauteur == null ? null : () => ({ x, y, z }));
       g.controls.teleport(x, y, z, yaw);
       g.controls.setLook(yaw, pitch);

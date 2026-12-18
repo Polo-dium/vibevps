@@ -6,6 +6,17 @@ let sendTimer = null;
 let getLocalState = null;
 let closedByUs = false;
 let joinExtra = {};
+// MONDES HORS DE LYON (18/12/2026) : un joueur à Chamonix envoie sa position
+// décalée de `worldDX` (loin de Lyon et de l'arène, x ≈ 20 000) et retire le
+// décalage de ce qu'il reçoit — les Lyonnais restent hors de vue chez lui,
+// lui hors de vue chez eux, deux joueurs de Chamonix se voient.
+let worldDX = 0;
+export function setWorldOffset(dx) { worldDX = dx; }
+function unshift(msg) {
+  if (msg.t === 'states') for (const row of msg.s ?? []) row[1] -= worldDX;
+  if (Array.isArray(msg.p) && typeof msg.p[0] === 'number') msg.p[0] -= worldDX;
+  for (const pl of msg.players ?? []) if (Array.isArray(pl.p)) pl.p[0] -= worldDX;
+}
 
 export function on(type, fn) {
   if (!listeners.has(type)) listeners.set(type, new Set());
@@ -42,6 +53,7 @@ function open() {
     sendTimer = setInterval(() => {
       if (ws?.readyState !== WebSocket.OPEN || !getLocalState) return;
       const s = getLocalState();
+      if (s && worldDX && Array.isArray(s.p)) s.p = [s.p[0] + worldDX, s.p[1], s.p[2]];
       if (s) ws.send(JSON.stringify({ t: 's', ...s }));
     }, 80); // ~12 Hz
   };
@@ -53,6 +65,7 @@ function open() {
     } catch {
       return;
     }
+    if (worldDX) unshift(msg);
     emit(msg.t, msg);
   };
 

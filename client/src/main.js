@@ -6,6 +6,7 @@ import * as net from './net.js';
 import { buildCity } from './world/city.js';
 import { makeParachuteModel } from './world/equipement.js';
 import { buildRealCity } from './world/cityReal.js';
+import { buildMontagne } from './world/montagne.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
 import { buildRange } from './world/range.js';
@@ -154,7 +155,16 @@ async function boot() {
   const lidarPromise = chargerArbresLidar();
   // vrais toits et hauteurs de façade (Métropole de Lyon, world/toitsReels.js)
   const toitsPromise = chargerToits();
-  const osmPromise = fetch('/lyon-osm.json')
+  // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
+  // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
+  const VILLE_OFFSET = 60000; // positions envoyées par un joueur de Chamonix (net.js)
+  const VILLE = ['chamonix'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
+  const villePromise = VILLE
+    ? fetch(`/villes/${VILLE}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then(async (d) => d ?? fetch(`https://raw.githubusercontent.com/Polo-dium/vibevps/villes-data/${VILLE}.json`).then((r) => (r.ok ? r.json() : null)))
+      .catch(() => null)
+    : null;
+  const osmPromise = VILLE ? Promise.resolve(null) : fetch('/lyon-osm.json')
     .then((res) => res.ok ? res.json() : null)
     .then(async (data) => {
       if (data && (data.version ?? 1) >= OSM_FORMAT) return data;
@@ -465,6 +475,15 @@ async function boot() {
   let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
     if (!ctx.worldBound) return; // monde procédural : rien à borner
+    // montagne : on voit les sommets à 40 km, la brume est celle de l'air pur
+    if (ctx.ville) {
+      ctx.viewDistance = Math.max(preset.viewDistance, 2000);
+      const density = fogDensityFor(60000);
+      ctx.fogBaseDensity = density;
+      if (scene.fog instanceof THREE.FogExp2) scene.fog.density = density;
+      else scene.fog = new THREE.FogExp2(scene.fog?.color ?? skyColor, density);
+      return;
+    }
     let view = Math.min(preset.viewDistance * viewScale, ctx.worldBound * 2);
     if (viewCap && preset.viewDistance >= 1500) view = Math.min(view, viewCap);
     ctx.viewDistance = view;
@@ -662,8 +681,21 @@ async function boot() {
   loading.set('Construction des quais et des rues…', 74);
   await nextPaint();
   const osmData = await osmPromise;
+  const villeData = VILLE ? await villePromise : null;
 
-  if (osmData?.buildings?.length > 50) {
+  if (villeData?.relief) {
+    ctx.detail = quality.level;
+    ctx.camera = camera;
+    ctx.buildPause = async (label, pct) => { loading.set(label, pct); await yieldTask(); };
+    await buildMontagne(ctx, villeData);
+    ctx.buildPause = null;
+    // l'horizon des Alpes est à ~45 km
+    camera.far = 90000;
+    camera.updateProjectionMatrix();
+    net.setWorldOffset(VILLE_OFFSET);
+    applyViewDistance(quality.preset);
+    ui.toast(`🏔️ Bienvenue à ${villeData.nom} — relief : Terrarium (AWS), données © OpenStreetMap`, 8000);
+  } else if (osmData?.buildings?.length > 50) {
     ctx.palier = () => quality.level;
     ctx.detail = quality.level; // finesse du bâti (corniches, matériaux)
     // la construction rend la main entre ses étapes (cityReal.js) : l'onglet
@@ -701,16 +733,26 @@ async function boot() {
       : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
       (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : '') +
       (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : ''));
+    // nouveau monde : l'annoncer une fois par appareil
+    try {
+      if (!localStorage.getItem('lyon_vu_chamonix')) {
+        localStorage.setItem('lyon_vu_chamonix', '1');
+        setTimeout(() => ui.toast('🏔️ NOUVEAU : Chamonix, au pied du Mont Blanc ! Menu ☰ → Jouer → Chamonix (ou touche N)', 9000), 25000);
+      }
+    } catch { /* stockage refusé */ }
   } else {
     buildCity(ctx);
   }
 
   // L'aviation : l'avion-banderole d'anniversaire au-dessus de la ville,
   // et l'aérodrome de l'Est avec ses coucous pilotables
-  buildBannerPlane(ctx);
-  buildAirport(ctx);
+  if (!ctx.ville) {
+    buildBannerPlane(ctx);
+    buildAirport(ctx);
+  }
 
-  const sky = buildSky(scene, ctx.worldBound ? ctx.worldBound * 1.7 : 470);
+  // en montagne le ciel enveloppe l'horizon des Alpes (45 km)
+  const sky = buildSky(scene, ctx.ville ? 70000 : ctx.worldBound ? ctx.worldBound * 1.7 : 470);
   ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0)));
 
   // Interpolation de toute l'ambiance (ciel, brume, lumières, soleil/lune)
@@ -976,7 +1018,8 @@ async function boot() {
   });
   arcade.syncMachines(state.games);
 
-  const range = buildRange(RANGE.rot ? rotatedCtx(ctx, RANGE.rot.cx, RANGE.rot.cz, RANGE.rot.yaw) : ctx, {
+  // (monde hors de Lyon : ni stand de tir, ni pétanque, ni parkour de Bellecour)
+  const range = ctx.ville ? { update() {} } : buildRange(RANGE.rot ? rotatedCtx(ctx, RANGE.rot.cx, RANGE.rot.cz, RANGE.rot.yaw) : ctx, {
     onEquipWeapon: () => weapon.toggle(true),
     onSessionEnd: async ({ score, hits, shots, accuracy }) => {
       ui.setRange(null);
@@ -1011,6 +1054,8 @@ async function boot() {
     }
   );
   if (ctx.waterGuard) controls.setWaterGuard(ctx.waterGuard); // parapet des quais (ville OSM)
+  // monde hors de Lyon : départ au centre du bourg
+  if (ctx.villeSpawn) controls.teleport(ctx.villeSpawn.x, ctx.villeSpawn.y, ctx.villeSpawn.z, ctx.villeSpawn.ry);
   // Chute libre après un saut d'avion : la voile est un visuel local (les
   // autres joueurs te voient simplement tomber), la mort est arbitrée par
   // le serveur via le canal « ouch » (cause 'chute' → dégâts plafonnés 100).
@@ -1511,7 +1556,8 @@ async function boot() {
       ctx.quartiers?.onTagSaved(res);
     },
   });
-  spray.loadExisting(state.tags);
+  if (!ctx.ville) spray.loadExisting(state.tags);
+  else globalThis.__villeHorsLyon = true;
   const tagEditor = createTagEditor({ onToast: ui.toast });
   const npcs = createNpcs(ctx, {
     getPlayerPos: () => controls.position,
@@ -1649,7 +1695,7 @@ async function boot() {
   // Grand Prix de Lyon : course chrono à checkpoints (voir world/race.js).
   // Le score envoyé décroît avec le temps (36000 − dixièmes de seconde) :
   // le classement MAX(score) garde donc le MEILLEUR temps.
-  createRace(ctx, {
+  if (!ctx.ville) createRace(ctx, {
     setBanner: ui.setBanner,
     notify: ui.toast,
     audio,
@@ -1693,7 +1739,7 @@ async function boot() {
 
   // Grand Prix du CIEL : même mécanique de score que la course au sol, mais
   // en avion — le chrono part en traversant le portique doré de l'aérodrome.
-  createAirRace(ctx, {
+  if (!ctx.ville) createAirRace(ctx, {
     setBanner: ui.setBanner,
     notify: ui.toast,
     audio,
@@ -1723,9 +1769,9 @@ async function boot() {
   createFete(ctx, { notify: ui.toast });
 
   // Vélo'v, pétanque et bouchon : la vie lyonnaise au sol
-  buildVelovStations(ctx);
-  const renderSarra = installSarra(ctx, renderer, controls);
-  createPetanque(ctx, {
+  if (!ctx.ville) buildVelovStations(ctx);
+  const renderSarra = ctx.ville ? () => false : installSarra(ctx, renderer, controls);
+  if (!ctx.ville) createPetanque(ctx, {
     camera,
     notify: ui.toast,
     audio,
@@ -1741,7 +1787,7 @@ async function boot() {
       } catch { /* pas de réseau : la partie reste un plaisir local */ }
     },
   });
-  buildBouchon(ctx, { notify: ui.toast, speak: (t, o) => audio.speak(t, o) });
+  if (!ctx.ville) buildBouchon(ctx, { notify: ui.toast, speak: (t, o) => audio.speak(t, o) });
 
   // Pigeons des places, reflets dorés sur l'eau la nuit, et la SAISON
   // réelle appliquée d'un passage sur tous les verts de la ville.
@@ -1856,7 +1902,7 @@ async function boot() {
   };
 
   // Parkour des toits : jambes seulement, chrono comme les autres courses
-  createParkour(ctx, {
+  if (!ctx.ville) createParkour(ctx, {
     setBanner: ui.setBanner,
     notify: ui.toast,
     audio,
@@ -2012,7 +2058,7 @@ async function boot() {
   }
 
   // Roi de la colline : la zone dorée tirée au sort toutes les 10 min
-  createKoth(ctx, {
+  if (!ctx.ville) createKoth(ctx, {
     setBanner: ui.setBanner,
     notify: ui.toast,
     onScore: (s) => submitScore('koth', s),
@@ -2553,7 +2599,7 @@ async function boot() {
       if (!msg.sp && hifi.active) hifi.exit();
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
-        : spawnPoint(ctx.map?.k ?? 1);
+        : ctx.villeSpawn ?? spawnPoint(ctx.map?.k ?? 1);
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {

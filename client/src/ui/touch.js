@@ -63,6 +63,7 @@ export function createTouchControls({
                   <button id="tb-walk-view"><b>📷</b><span>Vue à pied</span></button>
                   <button id="tb-photo"><b>📸</b><span>Photo</span></button>
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
+                  <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                 </div>
               </div>
               <div class="menu-group">
@@ -774,6 +775,12 @@ export function createTouchControls({
   tap('#tb-tag', closeThen(() => tagEditor.open()));
   tap('#tb-chat', closeThen(() => ui.openChat()));
   tap('#tb-walk-view', closeThen(toggleWalkView));
+  // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
+  tap('#tb-ville', () => {
+    const q = new URLSearchParams(location.search);
+    if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
+    location.search = q.toString();
+  });
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));

@@ -9,7 +9,7 @@ import { api } from './api.js';
 import { setupWs } from './ws.js';
 import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
-import { startOsmAutoUpdate, startToitsAutoUpdate } from './osmUpdate.js';
+import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES } from './osmUpdate.js';
 import { startPiperAutoInstall, ttsAvailable } from './tts.js';
 import { startWhisperAutoInstall, sttAvailable } from './stt.js';
 
@@ -43,6 +43,8 @@ const publicOsm = path.join(__dirname, '..', '..', 'client', 'public', 'lyon-osm
 startOsmAutoUpdate(publicOsm); // dernière carte publiée par la GitHub Action
 const dataToits = path.join(__dirname, '..', 'data', 'toits.bin');
 startToitsAutoUpdate(dataToits); // vrais toits refaits pour cette carte (action toits.yml)
+const dataVilles = path.join(__dirname, '..', 'data', 'villes');
+startVillesAutoUpdate(dataVilles); // mondes hors de Lyon (action villes.yml)
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => (
@@ -96,6 +98,17 @@ app.get('/toits.bin', (req, res) => {
     .find((f) => fs.existsSync(f));
   res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
   if (file) res.type('application/octet-stream').sendFile(file);
+  else res.status(404).end();
+});
+
+// Mondes hors de Lyon (?ville=chamonix) : la version récupérée de la branche
+// villes-data, sinon celle déposée dans client/public/villes (dev)
+app.get('/villes/:id.json', (req, res) => {
+  if (!VILLES.includes(req.params.id)) return res.status(404).end();
+  const file = [path.join(dataVilles, `${req.params.id}.json`), path.join(__dirname, '..', '..', 'client', 'public', 'villes', `${req.params.id}.json`)]
+    .find((f) => fs.existsSync(f));
+  res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  if (file) res.type('application/json').sendFile(file);
   else res.status(404).end();
 });
 

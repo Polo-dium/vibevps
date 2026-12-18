@@ -83,3 +83,34 @@ export function startToitsAutoUpdate(target) {
   run();
   setInterval(run, EVERY_MS).unref();
 }
+
+// Mondes hors de Lyon (tools/fetch-ville.mjs, action villes.yml) : chaque
+// ville publiée sur la branche `villes-data` est récupérée au démarrage puis
+// toutes les 6 h dans server/data/villes/ (hors git). VILLES_AUTO_UPDATE=0
+// pour couper.
+export const VILLES = ['chamonix'];
+const VILLES_URL = 'https://raw.githubusercontent.com/Polo-dium/vibevps/villes-data/';
+export function startVillesAutoUpdate(dir) {
+  if (process.env.VILLES_AUTO_UPDATE === '0') return;
+  const run = async () => {
+    for (const id of VILLES) {
+      const target = `${dir}/${id}.json`;
+      try {
+        const res = await fetch(`${VILLES_URL}${id}.json`, { signal: AbortSignal.timeout(180_000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = Buffer.from(await res.arrayBuffer());
+        const head = JSON.parse(buf.toString('utf8'));
+        if (head.ville !== id || !head.relief?.data) throw new Error('fichier inattendu');
+        if (fs.existsSync(target) && fs.readFileSync(target).equals(buf)) continue;
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(`${target}.tmp`, buf);
+        fs.renameSync(`${target}.tmp`, target);
+        console.log(`Monde « ${id} » mis à jour depuis GitHub (${(buf.length / 1e6).toFixed(1)} Mo).`);
+      } catch (err) {
+        console.warn(`Mise à jour du monde « ${id} » ignorée : ${err.message}`);
+      }
+    }
+  };
+  run();
+  setInterval(run, EVERY_MS).unref();
+}

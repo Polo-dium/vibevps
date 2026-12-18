@@ -194,6 +194,7 @@ export function createBindings({ toast } = {}) {
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
+          <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
           <button type="button" class="ghost lang-toggle" id="keys-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
           ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
           <button type="button" class="ghost" id="keys-quit">🚪 Quitter le jeu</button>` : ''}
@@ -206,6 +207,12 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-reset').onclick = () => { user = {}; save(); render(); toast?.('⌨️ Touches remises par défaut.'); };
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
+    // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
+    overlay.querySelector('#keys-ville').onclick = () => {
+      const q = new URLSearchParams(location.search);
+      if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
+      location.search = q.toString();
+    };
     // version de bureau (Steam) : plein écran et sortie du jeu
     overlay.querySelector('#keys-lang')?.addEventListener('click', () => setLang(EN ? 'fr' : 'en'));
     overlay.querySelector('#keys-full')?.addEventListener('click', () => window.lyonDesktop?.toggleFullscreen());

@@ -139,7 +139,8 @@ export function createSpray(scene, camera, taggables, {
     for (const tag of tags) addDecal(tag);
   }
 
-  net.on('tag', (msg) => addDecal(msg.tag));
+  // (monde hors de Lyon : les tags reçus sont aux coordonnées de Lyon)
+  net.on('tag', (msg) => { if (!globalThis.__villeHorsLyon) addDecal(msg.tag); });
   net.on('tagDel', (msg) => {
     const id = String(msg.id);
     unregisterDecal(id);
@@ -344,6 +345,8 @@ export function createSpray(scene, camera, taggables, {
 
     saving = true;
     try {
+      // monde hors de Lyon : les murs n'y sont pas encore partagés (tags gardés sur place)
+      if (globalThis.__villeHorsLyon) throw new Error('les tags de Chamonix ne sont pas encore partagés');
       const res = await apiFetch('/tags', {
         method: 'POST',
         body: JSON.stringify({
@@ -403,6 +406,8 @@ export function createSpray(scene, camera, taggables, {
     setTimeout(() => audio.hissStop(), 350);
     spawnSplatter(hit.point, normal, 9);
     try {
+      // monde hors de Lyon : les murs n'y sont pas encore partagés (tags gardés sur place)
+      if (globalThis.__villeHorsLyon) throw new Error('les tags de Chamonix ne sont pas encore partagés');
       const res = await apiFetch('/tags', {
         method: 'POST',
         body: JSON.stringify({

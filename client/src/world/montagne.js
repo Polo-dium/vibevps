@@ -1,0 +1,760 @@
+// MONDES DE MONTAGNE (18/12/2026, demande de Polo : « commencer par Chamonix,
+// au pied du Mont Blanc, avec les vrais reliefs ») — tout le monde d'une
+// ville hors de Lyon, bâti depuis le JSON de tools/fetch-ville.mjs (mètres
+// réels, x = est, z = sud, origine = centre de la ville) :
+//   - RELIEF : grille fine (20 m) découpée en carreaux de 1 km à trois
+//     finesses (20 / 40 / 80 m) choisies selon la distance, jupes contre les
+//     fentes ; horizon (grille de 250 m jusqu'à ~45 km) en un maillage troué
+//     au milieu. `ctx.terrainHeight` = MÊME interpolation que le carreau fin
+//     (deux triangles par maille, diagonale (i, j) → (i + 1, j + 1)) : on
+//     marche exactement sur ce qu'on voit.
+//   - SOL peint dans le shader : carte d'occupation OSM (forêts, glaciers,
+//     roche, éboulis, prés, bourg, routes) cuite dans deux canevas en
+//     coordonnées monde, + altitude et pente : neige selon la saison (en
+//     hiver jusqu'au fond de vallée, jamais sur les parois), roche des
+//     aiguilles, glaciers bleutés à crevasses, forêts sombres.
+//   - CHALETS : empreintes OSM, soubassement de pierre et étage de bois,
+//     fenêtres à volets, toit à deux pans sur le rectangle minimal (neige
+//     dessus l'hiver), fenêtres allumées la nuit ; colliders `seg`.
+//   - ROUTES drapées (rubans par carreau), sentiers, Arve et eaux.
+//   - ÉPICÉAS instanciés autour de la caméra dans les forêts (deux finesses,
+//     neige sur les branches l'hiver) ; au loin la forêt est peinte au sol.
+//   - NOMS DES SOMMETS (Mont Blanc, Aiguille du Midi…) en étiquettes.
+// Aucun module lyonnais : main.js appelle buildMontagne à la place de
+// buildRealCity (?ville=chamonix).
+import * as THREE from 'three';
+import { currentSeason } from './seasons.js';
+
+const TILE = 1000; // carreau de terrain (m)
+const LODS = [20, 40, 80];
+// les aiguilles ne se lisent qu'en finesse 20 / 40 m : on la garde loin
+const LOD_D = [4200, 11000]; // au-delà : finesse suivante
+const SKIRT = 60;
+
+// ------------------------------------------------------------ relief
+function decodeGrid(g) {
+  const bin = atob(g.data);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const a = new Uint16Array(u8.buffer);
+  const f = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) f[i] = a[i] / g.scale + g.base;
+  return { n: g.n, res: g.res, half: g.half, h: f };
+}
+// interpolation à deux triangles par maille (même découpe que les carreaux)
+function sampler(G) {
+  const { n, res, half, h } = G;
+  return (x, z) => {
+    const fx = (x + half) / res, fz = (z + half) / res;
+    let i = Math.floor(fx), j = Math.floor(fz);
+    if (i < 0) i = 0; if (j < 0) j = 0; if (i > n - 2) i = n - 2; if (j > n - 2) j = n - 2;
+    const u = Math.min(1, Math.max(0, fx - i)), v = Math.min(1, Math.max(0, fz - j));
+    const k = j * n + i;
+    const h00 = h[k], h10 = h[k + 1], h01 = h[k + n], h11 = h[k + n + 1];
+    return u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
+  };
+}
+
+// ------------------------------------------------------------ outils
+const hash = (x, z) => {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const SNOW_LINE = { hiver: 0, printemps: 1700, ete: 2900, automne: 2300 };
+
+// rectangle d'aire minimale d'un contour (côtés pris dans les arêtes)
+function minRect(p) {
+  let best = null;
+  for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length;
+    const dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], L = Math.hypot(dx, dz);
+    if (L < 0.5) continue;
+    const ux = dx / L, uz = dz / L;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (let k = 0; k < p.length; k += 2) {
+      const a = p[k] * ux + p[k + 1] * uz, b = -p[k] * uz + p[k + 1] * ux;
+      a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+    }
+    const area = (a1 - a0) * (b1 - b0);
+    if (!best || area < best.area) best = { area, ux, uz, a0, a1, b0, b1 };
+  }
+  return best;
+}
+
+// fenêtres de chalet : volets, croisée ; coin blanc pour les toits
+function windowTextures() {
+  const S = 256;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const e = document.createElement('canvas'); e.width = e.height = S;
+  const g = c.getContext('2d'), ge = e.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, S, S);
+  // fenêtre au milieu de la cellule (2,6 m × 2,8 m), volets de part et d'autre
+  const wx = 96, wy = 70, ww = 64, wh = 110;
+  g.fillStyle = '#6b4a2b'; g.fillRect(wx - 40, wy, 34, wh); g.fillRect(wx + ww + 6, wy, 34, wh); // volets
+  g.fillStyle = '#4d331d';
+  for (let k = 0; k < 7; k++) { g.fillRect(wx - 40, wy + 6 + k * 15, 34, 4); g.fillRect(wx + ww + 6, wy + 6 + k * 15, 34, 4); }
+  g.fillStyle = '#e9e4da'; g.fillRect(wx - 6, wy - 6, ww + 12, wh + 12); // encadrement
+  g.fillStyle = '#2b3a47'; g.fillRect(wx, wy, ww, wh);
+  g.fillStyle = '#e9e4da'; g.fillRect(wx + ww / 2 - 3, wy, 6, wh); g.fillRect(wx, wy + wh * 0.45, ww, 5);
+  ge.fillStyle = '#ffb35c'; ge.fillRect(wx, wy, ww, wh);
+  ge.fillStyle = '#000'; ge.fillRect(wx + ww / 2 - 3, wy, 6, wh); ge.fillRect(wx, wy + wh * 0.45, ww, 5);
+  // balcon de bois sous la fenêtre de l'étage (bande sombre)
+  g.fillStyle = '#5a3d22'; g.fillRect(0, wy + wh + 30, S, 10);
+  const t = new THREE.CanvasTexture(c), te = new THREE.CanvasTexture(e);
+  for (const x of [t, te]) { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 4; }
+  t.colorSpace = THREE.SRGBColorSpace; te.colorSpace = THREE.SRGBColorSpace;
+  return { map: t, emissive: te };
+}
+
+// neige sur les faces tournées vers le ciel (toits, branches) : patch commun
+function snowPatch(mat, snow) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSnow = snow;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vUp;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normal.y;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vUp;\nuniform float uSnow;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), smoothstep(0.45, 0.85, vUp) * uSnow);`);
+  };
+  mat.customProgramCacheKey = () => 'montagne-neige';
+  return mat;
+}
+
+// ------------------------------------------------------------ monde
+export async function buildMontagne(ctx, data) {
+  const pause = ctx.buildPause ?? (async () => {});
+  const scene = ctx.scene;
+  const half = data.bound;
+  ctx.ville = data.ville;
+  ctx.worldBound = half;
+  const near = decodeGrid(data.relief), far = decodeGrid(data.far);
+  const Hn = sampler(near), Hf = sampler(far);
+  const H = (x, z) => (Math.abs(x) < half && Math.abs(z) < half ? Hn(x, z) : Hf(x, z));
+  ctx.groundAt = H;
+  // le joueur marche sur le relief (et ce que d'autres modules réécrivent)
+  ctx.terrainHeight = (x, z) => H(x, z);
+  const season = currentSeason();
+  const snowLine = SNOW_LINE[season];
+  const snowU = { value: season === 'hiver' ? 1 : 0.6 };
+  ctx.montagne = { H, snowLine, season };
+
+  await pause('Le relief du massif…', 70);
+  // ---------- carte d'occupation du sol (2 canevas : R forêt / G glacier /
+  // B roche ; R pré / G bourg et routes / B eau)
+  const LS = 2048, px = LS / (2 * half);
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = LS; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, LS, LS); return [c, g]; };
+  const [cA, gA] = mk(), [cB, gB] = mk();
+  const toPx = (x, z) => [(x + half) * px, (z + half) * px];
+  const polyPath = (g, p, holes) => {
+    g.beginPath();
+    const ring = (r) => { for (let i = 0; i < r.length; i += 2) { const [a, b] = toPx(r[i], r[i + 1]); i ? g.lineTo(a, b) : g.moveTo(a, b); } g.closePath(); };
+    ring(p);
+    for (const h of holes ?? []) ring(h);
+  };
+  const LAND = {
+    forest: [gA, 'rgb(255,0,0)'], glacier: [gA, 'rgb(0,255,0)'], rock: [gA, 'rgb(0,0,255)'], scree: [gA, 'rgb(0,0,150)'],
+    meadow: [gB, 'rgb(255,0,0)'], scrub: [gB, 'rgb(150,0,0)'], town: [gB, 'rgb(0,130,0)'],
+  };
+  for (const { k, p, holes } of data.land ?? []) {
+    const L = LAND[k];
+    if (!L) continue;
+    L[0].globalCompositeOperation = 'lighter';
+    L[0].fillStyle = L[1];
+    polyPath(L[0], p, holes);
+    L[0].fill('evenodd');
+  }
+  gA.globalCompositeOperation = gB.globalCompositeOperation = 'source-over';
+  // routes (canal G du second canevas, plein) et eaux (B)
+  gB.globalCompositeOperation = 'lighter';
+  gB.lineCap = gB.lineJoin = 'round';
+  for (const r of data.roads ?? []) {
+    if (r.t || r.s) continue; // sentiers : rubans 3D de près seulement
+    const w = r.w >= 7 ? 8 : r.w >= 5.5 ? 6 : 4;
+    gB.strokeStyle = 'rgb(0,255,0)';
+    gB.lineWidth = Math.max(1, w * px);
+    gB.beginPath();
+    for (let i = 0; i < r.p.length; i += 2) { const [a, b] = toPx(r.p[i], r.p[i + 1]); i ? gB.lineTo(a, b) : gB.moveTo(a, b); }
+    gB.stroke();
+  }
+  gB.fillStyle = 'rgb(0,0,255)';
+  for (const w of data.water ?? []) { polyPath(gB, w.p, w.holes); gB.fill('evenodd'); }
+  gB.strokeStyle = 'rgb(0,0,255)';
+  for (const r of data.rivers ?? []) {
+    gB.lineWidth = Math.max(1, r.w * px);
+    gB.beginPath();
+    for (let i = 0; i < r.p.length; i += 2) { const [a, b] = toPx(r.p[i], r.p[i + 1]); i ? gB.lineTo(a, b) : gB.moveTo(a, b); }
+    gB.stroke();
+  }
+  gB.globalCompositeOperation = 'source-over';
+  const imgA = gA.getImageData(0, 0, LS, LS).data, imgB = gB.getImageData(0, 0, LS, LS).data;
+  const landAt = (x, z) => {
+    const i = Math.floor((x + half) * px), j = Math.floor((z + half) * px);
+    if (i < 0 || j < 0 || i >= LS || j >= LS) return null;
+    const k = (j * LS + i) * 4;
+    return { forest: imgA[k] / 255, glacier: imgA[k + 1] / 255, rock: imgA[k + 2] / 255, meadow: imgB[k] / 255, town: imgB[k + 1] / 255, water: imgB[k + 2] / 255 };
+  };
+  ctx.montagne.landAt = landAt;
+  const texOf = (c) => {
+    const t = new THREE.CanvasTexture(c);
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+    t.flipY = false; // rangée 0 du canevas = nord (z = −half) = v 0
+    return t;
+  };
+  const tA = texOf(cA), tB = texOf(cB);
+
+  // ---------- matériau du sol
+  const U = {
+    uLandA: { value: tA }, uLandB: { value: tB }, uHalf: { value: half },
+    uSnowLine: { value: snowLine }, uSnow: snowU,
+  };
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  groundMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMW;\nvarying vec3 vMN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vMW; varying vec3 vMN;
+        uniform sampler2D uLandA, uLandB; uniform float uHalf, uSnowLine, uSnow;
+        float mH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mH(i), mH(i + vec2(1, 0)), f.x), mix(mH(i + vec2(0, 1)), mH(i + vec2(1, 1)), f.x), f.y); }
+        float mF(vec2 p) { return mN(p) * 0.5 + mN(p * 2.07 + 17.0) * 0.3 + mN(p * 4.3 + 41.0) * 0.2; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec2 uv = (vMW.xz + uHalf) / (2.0 * uHalf);
+          float inMap = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+          vec4 A = texture2D(uLandA, uv) * inMap, B = texture2D(uLandB, uv) * inMap;
+          float alt = vMW.y, up = clamp(vMN.y, 0.0, 1.0);
+          float d = length(vMW - cameraPosition);
+          float n1 = mF(vMW.xz * 0.02), n2 = mF(vMW.xz * 0.15);
+          // forêt hors carte : sous la limite des arbres, sur les pentes douces
+          float forest = max(A.r, (1.0 - inMap) * smoothstep(1900.0, 1700.0, alt) * smoothstep(0.55, 0.75, up) * step(0.45, n1));
+          float rock = max(A.b, smoothstep(0.78, 0.6, up)); // parois : roche
+          // couleurs de base
+          vec3 meadow = mix(vec3(0.30, 0.38, 0.18), vec3(0.42, 0.45, 0.24), n2);
+          vec3 alpine = mix(vec3(0.42, 0.40, 0.30), vec3(0.52, 0.49, 0.38), n2); // pelouses rases d'altitude
+          vec3 col = mix(meadow, alpine, smoothstep(1900.0, 2400.0, alt));
+          // granite gris des aiguilles (strates claires / sombres), éboulis plus clairs
+          vec3 granite = mix(vec3(0.28, 0.29, 0.32), vec3(0.48, 0.48, 0.50), n2) * (0.8 + 0.35 * mF(vMW.xz * 0.045 + vMW.y * 0.012));
+          vec3 scree = mix(vec3(0.44, 0.45, 0.47), vec3(0.56, 0.56, 0.58), n2);
+          float screeW = clamp(A.b * 2.0 - 0.6, 0.0, 1.0) * step(A.b, 0.7);
+          col = mix(col, mix(granite, scree, screeW), clamp(rock, 0.0, 1.0));
+          vec3 forestC = vec3(0.025, 0.055, 0.035) * (0.7 + 0.6 * n2);
+          col = mix(col, forestC, clamp(forest, 0.0, 1.0));
+          float road = smoothstep(0.75, 0.95, B.g), town = smoothstep(0.3, 0.5, B.g) * (1.0 - road);
+          col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);
+          col = mix(col, vec3(0.30, 0.30, 0.31), road); // chaussée déneigée
+          // NEIGE : sous la limite de saison, retenue par les pentes douces ;
+          // sur les parois elle ne tient que dans les couloirs (bruit)
+          float snowA = smoothstep(uSnowLine - 150.0, uSnowLine + 250.0, alt + (n1 - 0.5) * 260.0);
+          float hold = smoothstep(0.62, 0.86, up + (n2 - 0.5) * 0.18);
+          float snow = snowA * hold * uSnow * (1.0 - road) * (1.0 - town * 0.25);
+          snow = max(snow, smoothstep(3300.0, 3800.0, alt) * smoothstep(0.55, 0.75, up + (n2 - 0.5) * 0.2)); // neiges éternelles
+          // forêt enneigée : les épicéas restent sombres, un voile seulement
+          snow *= 1.0 - forest * 0.75;
+          vec3 snowC = mix(vec3(0.62, 0.70, 0.84), vec3(0.86, 0.88, 0.92), up * 0.7 + n2 * 0.3);
+          col = mix(col, snowC, clamp(snow, 0.0, 1.0));
+          // glaciers : blanc bleuté, crevasses en travers de la pente, séracs sur les ruptures
+          float cre = smoothstep(0.70, 0.78, mN(vMW.xz * vec2(0.06, 0.25) + n1 * 2.0));
+          vec3 ice = mix(vec3(0.74, 0.82, 0.90), vec3(0.36, 0.52, 0.66), cre * (0.4 + 0.6 * smoothstep(0.95, 0.7, up)));
+          col = mix(col, ice, A.g * (0.55 + 0.45 * hold));
+          col = mix(col, vec3(0.20, 0.27, 0.28), B.b); // eau (le ruban d'eau passe dessus de près)
+          diffuseColor.rgb = col;
+        }`);
+  };
+
+  // ---------- carreaux de terrain
+  const NT = Math.ceil((2 * half) / TILE);
+  const T0 = -NT * TILE / 2;
+  const terrain = new THREE.Group();
+  terrain.name = 'montagne-terrain';
+  scene.add(terrain);
+  const normalAt = (x, z, e) => {
+    const nx = H(x - e, z) - H(x + e, z), nz = H(x, z - e) - H(x, z + e);
+    const l = Math.hypot(nx, 2 * e, nz);
+    return [nx / l, (2 * e) / l, nz / l];
+  };
+  function tileGeometry(ti, tj, step) {
+    const x0 = T0 + ti * TILE, z0 = T0 + tj * TILE, m = Math.round(TILE / step);
+    const nv = (m + 1) * (m + 1);
+    const nSk = 4 * m * 2; // jupes
+    const pos = new Float32Array((nv + 4 * (m + 1)) * 3), nor = new Float32Array(pos.length);
+    let k = 0;
+    for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) {
+      const x = x0 + i * step, z = z0 + j * step, y = H(x, z), n = normalAt(x, z, Math.max(20, step / 2));
+      pos.set([x, y, z], k * 3); nor.set(n, k * 3); k++;
+    }
+    const idx = [];
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const a = j * (m + 1) + i, b = a + 1, d = a + m + 1, c = d + 1;
+      idx.push(a, c, b, a, d, c);
+    }
+    // jupes : un rang de sommets 60 m plus bas sous chaque bord
+    const edges = [
+      [...Array(m + 1).keys()].map((i) => i), // nord (j = 0)
+      [...Array(m + 1).keys()].map((i) => m * (m + 1) + i), // sud
+      [...Array(m + 1).keys()].map((j) => j * (m + 1)), // ouest
+      [...Array(m + 1).keys()].map((j) => j * (m + 1) + m), // est
+    ];
+    for (const e of edges) {
+      const base = k;
+      for (const v of e) {
+        pos.set([pos[v * 3], pos[v * 3 + 1] - SKIRT, pos[v * 3 + 2]], k * 3);
+        nor.set([nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]], k * 3);
+        k++;
+      }
+      for (let q = 0; q < e.length - 1; q++) {
+        const a = e[q], b = e[q + 1], a2 = base + q, b2 = base + q + 1;
+        idx.push(a, a2, b, b, a2, b2, a, b, a2, b, b2, a2); // deux faces : jupe visible des deux côtés
+      }
+    }
+    void nSk;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+  const tiles = [];
+  for (let tj = 0; tj < NT; tj++) for (let ti = 0; ti < NT; ti++) {
+    const t = { ti, tj, cx: T0 + (ti + 0.5) * TILE, cz: T0 + (tj + 0.5) * TILE, lod: -1, mesh: null, geos: [] };
+    tiles.push(t);
+  }
+  function setLod(t, lod) {
+    if (t.lod === lod) return;
+    if (!t.geos[lod]) t.geos[lod] = tileGeometry(t.ti, t.tj, LODS[lod]);
+    if (!t.mesh) {
+      t.mesh = new THREE.Mesh(t.geos[lod], groundMat);
+      t.mesh.receiveShadow = true;
+      t.mesh.userData.montagne = 1;
+      terrain.add(t.mesh);
+    } else t.mesh.geometry = t.geos[lod];
+    // la finesse la plus fine ne se garde que sur les carreaux proches
+    if (lod !== 0 && t.geos[0] && Math.hypot(t.cx - camPos().x, t.cz - camPos().z) > LOD_D[0] * 1.6) { t.geos[0].dispose(); t.geos[0] = null; }
+    t.lod = lod;
+  }
+  const camPos = () => ctx.camera?.position ?? new THREE.Vector3();
+  const updateTiles = (cx, cz) => {
+    for (const t of tiles) {
+      const d = Math.max(0, Math.hypot(t.cx - cx, t.cz - cz) - TILE * 0.7);
+      setLod(t, d < LOD_D[0] ? 0 : d < LOD_D[1] ? 1 : 2);
+    }
+  };
+  updateTiles(0, 0);
+  let lastTile = new THREE.Vector2(0, 0);
+  ctx.updatables.push(() => {
+    const p = camPos();
+    if (Math.hypot(p.x - lastTile.x, p.z - lastTile.y) > 120) { lastTile.set(p.x, p.z); updateTiles(p.x, p.z); }
+  });
+
+  await pause('L’horizon des Alpes…', 74);
+  // ---------- horizon : grille lointaine, trouée sous le monde fin
+  {
+    const G = far, n = G.n, step = 1;
+    const pos = [], nor = [], idx = [], map = new Int32Array(n * n).fill(-1);
+    const inner = half - G.res; // le monde fin recouvre l'intérieur
+    for (let j = 0; j < n; j += step) for (let i = 0; i < n; i += step) {
+      const x = -G.half + i * G.res, z = -G.half + j * G.res;
+      map[j * n + i] = pos.length / 3;
+      const inside = Math.abs(x) < inner && Math.abs(z) < inner;
+      pos.push(x, Hf(x, z) - (inside ? 30 : 0), z);
+      const nx = Hf(x - G.res, z) - Hf(x + G.res, z), nz = Hf(x, z - G.res) - Hf(x, z + G.res), l = Math.hypot(nx, 2 * G.res, nz);
+      nor.push(nx / l, (2 * G.res) / l, nz / l);
+    }
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const x = -G.half + (i + 0.5) * G.res, z = -G.half + (j + 0.5) * G.res;
+      if (Math.abs(x) < inner - G.res && Math.abs(z) < inner - G.res) continue;
+      const a = map[j * n + i], b = map[j * n + i + 1], d = map[(j + 1) * n + i], c = map[(j + 1) * n + i + 1];
+      idx.push(a, c, b, a, d, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, groundMat);
+    m.name = 'montagne-horizon';
+    m.frustumCulled = false;
+    scene.add(m);
+  }
+
+  await pause('Les chalets…', 78);
+  // ---------- chalets
+  const win = windowTextures();
+  const bMat = snowPatch(new THREE.MeshLambertMaterial({
+    vertexColors: true, map: win.map, emissive: 0xffffff, emissiveMap: win.emissive, emissiveIntensity: 0,
+  }), snowU);
+  const bTiles = new Map(); // carreau → tampons
+  const bucket = (x, z) => {
+    const k = Math.floor((x - T0) / TILE) + Math.floor((z - T0) / TILE) * 1000;
+    let b = bTiles.get(k);
+    if (!b) bTiles.set(k, (b = { pos: [], nor: [], col: [], uv: [], cx: 0, cz: 0, n: 0 }));
+    return b;
+  };
+  const STONE = [0.72, 0.69, 0.64], PLASTER = [0.86, 0.84, 0.78], WOOD = [0.42, 0.27, 0.15], WOOD2 = [0.55, 0.36, 0.2];
+  const ROOF = [0.30, 0.30, 0.32], ROOF2 = [0.36, 0.25, 0.20];
+  let nB = 0;
+  for (const b of data.buildings ?? []) {
+    const p = b.p;
+    if (p.length < 6) continue;
+    let cx = 0, cz = 0, lo = Infinity;
+    for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; lo = Math.min(lo, H(p[i], p[i + 1])); }
+    cx /= p.length / 2; cz /= p.length / 2;
+    if (Math.abs(cx) > half - 50 || Math.abs(cz) > half - 50) continue;
+    const r = minRect(p);
+    // murs, passages couverts et auvents tagués building : pas de chalet
+    if (!r || Math.min(r.a1 - r.a0, r.b1 - r.b0) < 3.5 || r.area < 16) continue;
+    const B = bucket(cx, cz);
+    const h = Math.min(b.h ?? 8, 40);
+    const y0 = lo - 0.6, eave = lo + h;
+    const hb = hash(Math.round(cx * 7), Math.round(cz * 7));
+    const upperWood = h <= 14 && hb > 0.15;
+    // murs : rez en pierre / enduit, étages en bois (chalet) ou enduit
+    const ring = [];
+    for (let i = 0; i < p.length; i += 2) ring.push([p[i], p[i + 1]]);
+    let area = 0;
+    for (let i = 0; i < ring.length; i++) { const [a, c] = ring[i], [d, e] = ring[(i + 1) % ring.length]; area += a * e - d * c; }
+    const ccw = area > 0;
+    const split = lo + Math.min(3.2, h * 0.45);
+    const wall = (ax, az, bx, bz, ya, yb, col, uOff) => {
+      const L = Math.hypot(bx - ax, bz - az);
+      let nx = (bz - az) / L, nz = -(bx - ax) / L;
+      if (!ccw) { nx = -nx; nz = -nz; }
+      const u0 = uOff / 2.6, u1 = (uOff + L) / 2.6, v0 = (ya - lo) / 2.8, v1 = (yb - lo) / 2.8;
+      const P = [[ax, ya, az, u0, v0], [bx, ya, bz, u1, v0], [bx, yb, bz, u1, v1], [ax, ya, az, u0, v0], [bx, yb, bz, u1, v1], [ax, yb, az, u0, v1]];
+      const order = ccw ? [0, 2, 1, 3, 5, 4] : [0, 1, 2, 3, 4, 5];
+      for (const o of order) {
+        const q = P[o];
+        B.pos.push(q[0], q[1], q[2]); B.nor.push(nx, 0, nz); B.col.push(...col); B.uv.push(q[3], q[4]);
+      }
+    };
+    let uAcc = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.2) continue;
+      // le rez (fenêtres comprises) puis l'étage
+      wall(ax, az, bx, bz, y0, split, hb > 0.5 ? STONE : PLASTER, uAcc);
+      wall(ax, az, bx, bz, split, eave, upperWood ? (hb > 0.6 ? WOOD : WOOD2) : PLASTER, uAcc);
+      uAcc += L;
+      ctx.colliders.push({ minX: Math.min(ax, bx) - 0.3, maxX: Math.max(ax, bx) + 0.3, minZ: Math.min(az, bz) - 0.3, maxZ: Math.max(az, bz) + 0.3, minY: y0, maxY: eave + 1, seg: [ax, az, bx, bz] });
+    }
+    // toit plat (terrasse) pour les grands volumes et les plans en L / U : un
+    // toit à deux pans sur leur rectangle couvrirait les cours et les rues
+    if (Math.abs(area) / 2 < 0.8 * r.area || r.area > 900) {
+      const pts = ring.map(([x, z]) => new THREE.Vector2(x, z));
+      const tris = THREE.ShapeUtils.triangulateShape(pts, []);
+      const yr = eave + 0.15;
+      for (const [a, b2, c] of tris) {
+        for (const k of [a, c, b2]) { B.pos.push(pts[k].x, yr, pts[k].y); B.nor.push(0, 1, 0); B.col.push(...ROOF); B.uv.push(0.02, 0.02); }
+      }
+      // le sens des triangles dépend du sens du contour : on vérifie le premier
+      const n0 = B.pos.length - tris.length * 9;
+      if (tris.length) {
+        const P = B.pos, ax = P[n0], az = P[n0 + 2], bx = P[n0 + 3], bz = P[n0 + 5], cx2 = P[n0 + 6], cz2 = P[n0 + 8];
+        const ny = (bz - az) * (cx2 - ax) - (bx - ax) * (cz2 - az); // composante y de (b−a)×(c−a)
+        if (ny < 0) for (let t = n0; t < P.length; t += 9) for (let q = 0; q < 3; q++) { const tmp = P[t + 3 + q]; P[t + 3 + q] = P[t + 6 + q]; P[t + 6 + q] = tmp; }
+      }
+      B.cx += cx; B.cz += cz; B.n++;
+      nB++;
+      continue;
+    }
+    // toit à deux pans sur le rectangle minimal, débord de 0,8 m
+    const o = 0.8;
+    const along = r.a1 - r.a0 >= r.b1 - r.b0; // faîtage sur le grand côté
+    const ux = r.ux, uz = r.uz, vx = -r.uz, vz = r.ux;
+    const A0 = r.a0 - o, A1 = r.a1 + o, B0 = r.b0 - o, B1 = r.b1 + o;
+    const P = (a, bb) => [a * ux + bb * vx, a * uz + bb * vz];
+    const span = along ? (r.b1 - r.b0) / 2 : (r.a1 - r.a0) / 2;
+    const rise = Math.min(span * 0.5, 6);
+    const ridge = eave + rise;
+    const rc = hb > 0.75 ? ROOF2 : ROOF;
+    const ctrAB = P((r.a0 + r.a1) / 2, (r.b0 + r.b1) / 2), ctr = [ctrAB[0], eave - 1.5, ctrAB[1]];
+    const tri = (q, cc) => {
+      const [a, b2, c] = q;
+      const e1 = [b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      let l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
+      let pts = [a, b2, c];
+      // face tournée vers l'extérieur (pans et pignons) : depuis le cœur du volume
+      const gx = (a[0] + b2[0] + c[0]) / 3 - ctr[0], gy = (a[1] + b2[1] + c[1]) / 3 - ctr[1], gz = (a[2] + b2[2] + c[2]) / 3 - ctr[2];
+      if (n[0] * gx + n[1] * gy + n[2] * gz < 0) { pts = [a, c, b2]; n = n.map((v) => -v); }
+      for (const v of pts) { B.pos.push(...v); B.nor.push(...n); B.col.push(...cc); B.uv.push(0.02, 0.02); }
+    };
+    if (along) {
+      const [a, bq] = [A0, A1];
+      const c0 = P(a, B0), c1 = P(bq, B0), c2 = P(bq, B1), c3 = P(a, B1), m0 = P(a, (B0 + B1) / 2), m1 = P(bq, (B0 + B1) / 2);
+      const e = eave - 0.25;
+      const V = (xy, y) => [xy[0], y, xy[1]];
+      tri([V(c0, e), V(m1, ridge), V(c1, e)], rc); tri([V(c0, e), V(m0, ridge), V(m1, ridge)], rc);
+      tri([V(c3, e), V(c2, e), V(m1, ridge)], rc); tri([V(c3, e), V(m1, ridge), V(m0, ridge)], rc);
+      // pignons (bois)
+      tri([V(c0, e), V(c3, e), V(m0, ridge)], WOOD); tri([V(c1, e), V(m1, ridge), V(c2, e)], WOOD);
+    } else {
+      const c0 = P(A0, B0), c1 = P(A1, B0), c2 = P(A1, B1), c3 = P(A0, B1), m0 = P((A0 + A1) / 2, B0), m1 = P((A0 + A1) / 2, B1);
+      const e = eave - 0.25;
+      const V = (xy, y) => [xy[0], y, xy[1]];
+      tri([V(c0, e), V(m0, ridge), V(m1, ridge)], rc); tri([V(c0, e), V(m1, ridge), V(c3, e)], rc);
+      tri([V(c1, e), V(m1, ridge), V(m0, ridge)], rc); tri([V(c1, e), V(c2, e), V(m1, ridge)], rc);
+      tri([V(c0, e), V(m0, ridge), V(c1, e)], WOOD); tri([V(c3, e), V(c2, e), V(m1, ridge)], WOOD);
+    }
+    B.cx += cx; B.cz += cz; B.n++;
+    nB++;
+  }
+  const bMeshes = [];
+  for (const B of bTiles.values()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, bMat);
+    m.castShadow = m.receiveShadow = true;
+    m.name = 'chalets';
+    m.userData.c = [B.cx / B.n, B.cz / B.n];
+    scene.add(m);
+    bMeshes.push(m);
+    ctx.taggables?.push(m);
+  }
+
+  await pause('Les routes et l’Arve…', 82);
+  // ---------- routes drapées (par carreau, cachées au loin)
+  const rBuckets = new Map();
+  const rb = (x, z) => {
+    const k = Math.floor((x - T0) / TILE) + Math.floor((z - T0) / TILE) * 1000;
+    let b = rBuckets.get(k);
+    if (!b) rBuckets.set(k, (b = { pos: [], col: [], c: [T0 + (Math.floor((x - T0) / TILE) + 0.5) * TILE, T0 + (Math.floor((z - T0) / TILE) + 0.5) * TILE] }));
+    return b;
+  };
+  const ASPH = [0.17, 0.17, 0.18], DIRT = [0.45, 0.40, 0.33], DIRT_W = [0.82, 0.84, 0.88];
+  const ribbon = (p, w, col, lift, flat) => {
+    // rééchantillonné tous les 8 m, posé sur le relief
+    const pts = [];
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(1, Math.ceil(L / 8));
+      for (let s = 0; s < n; s++) pts.push([ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n]);
+    }
+    pts.push([p[p.length - 2], p[p.length - 1]]);
+    const yA = flat ? H(pts[0][0], pts[0][1]) : 0, yB = flat ? H(pts.at(-1)[0], pts.at(-1)[1]) : 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.05) continue;
+      const nx = -(bz - az) / L * w / 2, nz = (bx - ax) / L * w / 2;
+      const Y = (x, z, t) => (flat ? yA + (yB - yA) * t : H(x, z)) + lift;
+      const t0 = i / (pts.length - 1), t1 = (i + 1) / (pts.length - 1);
+      const q = [[ax - nx, az - nz, t0], [ax + nx, az + nz, t0], [bx + nx, bz + nz, t1], [bx - nx, bz - nz, t1]];
+      const v = q.map(([x, z, t]) => [x, Y(x, z, t), z]);
+      const B = rb((ax + bx) / 2, (az + bz) / 2);
+      for (const k of [0, 2, 1, 0, 3, 2]) { B.pos.push(...v[k]); B.col.push(...col); }
+    }
+  };
+  for (const r of data.roads ?? []) {
+    if (r.t) continue;
+    const w = r.s ? 1.6 : r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2;
+    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : ASPH, r.s ? 0.1 : 0.14, !!r.b);
+  }
+  const rMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const rMeshes = [];
+  for (const B of rBuckets.values()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, rMat);
+    m.receiveShadow = true;
+    m.name = 'routes';
+    m.userData.c = B.c;
+    scene.add(m);
+    rMeshes.push(m);
+  }
+  // l'Arve et les eaux : rubans / surfaces posés sur le relief
+  {
+    const wPos = [];
+    for (const r of data.rivers ?? []) {
+      if (r.w < 6) continue;
+      const p = r.p;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az);
+        if (L < 0.1) continue;
+        const nx = -(bz - az) / L * r.w / 2, nz = (bx - ax) / L * r.w / 2;
+        const v = [[ax - nx, az - nz], [ax + nx, az + nz], [bx + nx, bz + nz], [bx - nx, bz - nz]].map(([x, z]) => [x, H(x, z) + 0.35, z]);
+        for (const k of [0, 2, 1, 0, 3, 2]) wPos.push(...v[k]);
+      }
+    }
+    for (const w of data.water ?? []) {
+      const pts = [];
+      for (let i = 0; i < w.p.length; i += 2) pts.push(new THREE.Vector2(w.p[i], w.p[i + 1]));
+      if (pts.length < 3) continue;
+      const tris = THREE.ShapeUtils.triangulateShape(pts, []);
+      for (const [a, b, c] of tris) for (const k of [a, c, b]) wPos.push(pts[k].x, H(pts[k].x, pts[k].y) + 0.3, pts[k].y);
+    }
+    if (wPos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+      g.computeVertexNormals();
+      // eau glaciaire de l'Arve : gris-vert laiteux, peu de reflet
+      const wm = new THREE.MeshStandardMaterial({ color: 0x6f8a86, roughness: 0.25, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      wm.defines = { NO_SNOW: '' };
+      const m = new THREE.Mesh(g, wm);
+      m.name = 'eaux';
+      scene.add(m);
+    }
+  }
+
+  await pause('Les forêts d’épicéas…', 86);
+  // ---------- épicéas autour de la caméra (deux finesses)
+  const spruceGeo = (lod) => {
+    const parts = [];
+    // sans fonds (jamais vus) ; au loin, pas de tronc
+    if (!lod) {
+      const trunk = new THREE.CylinderGeometry(0.12, 0.25, 2.2, 5, 1, true); trunk.translate(0, 1.1, 0);
+      parts.push([trunk, [0.25, 0.17, 0.1]]);
+    }
+    const tiers = lod ? 1 : 4;
+    for (let t = 0; t < tiers; t++) {
+      const r = lod ? 2.1 : 2.4 - t * 0.5, hgt = lod ? 10 : 3.6 - t * 0.35, y = lod ? 0.3 : 1.4 + t * 2.0;
+      const cone = new THREE.ConeGeometry(r, hgt, lod ? 5 : 7, 1, true);
+      cone.translate(0, y + hgt / 2, 0);
+      parts.push([cone, t % 2 ? [0.09, 0.17, 0.11] : [0.07, 0.14, 0.09]]);
+    }
+    const geos = parts.map(([g, c]) => {
+      g = g.toNonIndexed();
+      const n = g.attributes.position.count, cols = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) cols.set(c, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      g.deleteAttribute('uv');
+      return g;
+    });
+    const out = new THREE.BufferGeometry();
+    const total = geos.reduce((s, g) => s + g.attributes.position.count, 0);
+    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), C = new Float32Array(total * 3);
+    let o = 0;
+    for (const g of geos) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
+    out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    return out;
+  };
+  const tMat = snowPatch(new THREE.MeshLambertMaterial({ vertexColors: true }), snowU);
+  const detailLevel = ctx.detail ?? 'moyen';
+  const R1 = detailLevel === 'eleve' ? 520 : detailLevel === 'bas' ? 220 : 380;
+  const R2 = detailLevel === 'eleve' ? 2200 : detailLevel === 'bas' ? 900 : 1500;
+  const CAP1 = 9000, CAP2 = 40000;
+  const nearT = new THREE.InstancedMesh(spruceGeo(0), tMat, CAP1), farT = new THREE.InstancedMesh(spruceGeo(1), tMat, CAP2);
+  for (const im of [nearT, farT]) { im.frustumCulled = false; im.count = 0; scene.add(im); }
+  nearT.castShadow = true;
+  nearT.name = 'epiceas'; farT.name = 'epiceas-loin';
+  const treeOk = (x, z) => {
+    const L = landAt(x, z);
+    if (!L) return 0;
+    const y = H(x, z);
+    if (y > 2150 || L.glacier > 0.3 || L.rock > 0.5 || L.water > 0.2 || L.town > 0.4) return 0;
+    const nUp = normalAt(x, z, 6)[1];
+    if (nUp < 0.55) return 0;
+    const lim = 1 - Math.max(0, (y - 1850) / 300);
+    return Math.max(L.forest, L.meadow * 0.04 + L.scrub * 0.15) * lim;
+  };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), v3 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  let treeAt = new THREE.Vector2(1e9, 1e9);
+  const plantAround = (cx, cz) => {
+    let n1 = 0, n2 = 0;
+    const step1 = 6.5, step2 = 9.5;
+    const go = (step, R, rmin, im, cap, n0) => {
+      let n = n0;
+      const i0 = Math.floor((cx - R) / step), i1 = Math.ceil((cx + R) / step), j0 = Math.floor((cz - R) / step), j1 = Math.ceil((cz + R) / step);
+      for (let j = j0; j <= j1 && n < cap; j++) for (let i = i0; i <= i1 && n < cap; i++) {
+        const hx = hash(i, j), hz = hash(j + 7919, i + 104729);
+        const x = (i + hx) * step, z = (j + hz) * step;
+        const d = Math.hypot(x - cx, z - cz);
+        if (d > R || d < rmin) continue;
+        const k = treeOk(x, z);
+        if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) continue;
+        const sc = 0.75 + hash(i + 31, j + 17) * 0.75;
+        m4.compose(v3.set(x, H(x, z) - 0.2, z), q.setFromAxisAngle(Y, hx * 6.28), s3.set(sc, sc * (0.9 + hz * 0.35), sc));
+        im.setMatrixAt(n++, m4);
+      }
+      return n;
+    };
+    n1 = go(step1, R1, 0, nearT, CAP1, 0);
+    n2 = go(step2, R2, R1 * 0.92, farT, CAP2, 0);
+    nearT.count = n1; farT.count = n2;
+    nearT.instanceMatrix.needsUpdate = farT.instanceMatrix.needsUpdate = true;
+    ctx.montagne.arbres = [n1, n2];
+  };
+  ctx.updatables.push(() => {
+    const p = camPos();
+    // en altitude, la forêt lointaine suffit (rien de proche à planter)
+    if (Math.hypot(p.x - treeAt.x, p.z - treeAt.y) > 90) { treeAt.set(p.x, p.z); plantAround(p.x, p.z); }
+  });
+
+  // ---------- portée : chalets et routes cachés au loin ; nuit
+  const nightU = () => ctx.env?.night ?? 0;
+  ctx.updatables.push(() => {
+    const p = camPos();
+    const hAbove = p.y - H(p.x, p.z);
+    const dB = 2600 + hAbove * 3, dR = 1800 + hAbove * 2;
+    for (const m of bMeshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dB;
+    for (const m of rMeshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dR;
+    bMat.emissiveIntensity = Math.max(0, nightU() - 0.25) * 1.2;
+  });
+
+  await pause('Les sommets…', 90);
+  // ---------- noms des sommets (les plus hauts, étiquettes à taille fixe)
+  const peaks = [...(data.peaks ?? [])].filter((pk) => pk[2] >= 2500).sort((a, b) => b[2] - a[2]);
+  const shown = [];
+  for (const pk of peaks) {
+    if (shown.length >= 16) break;
+    if (shown.some((o) => Math.hypot(o[0] - pk[0], o[1] - pk[1]) < 1200)) continue;
+    shown.push(pk);
+  }
+  for (const [x, z, ele, name] of shown) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const g = c.getContext('2d');
+    g.font = 'bold 40px system-ui, sans-serif'; g.textAlign = 'center';
+    g.lineWidth = 8; g.strokeStyle = 'rgba(10,20,40,0.8)';
+    const label = `${name} ${ele} m`;
+    g.strokeText(label, 256, 56); g.fillStyle = '#fff'; g.fillText(label, 256, 56);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, depthWrite: false, sizeAttenuation: false, fog: false, transparent: true }));
+    sp.scale.set(0.16, 0.03, 1);
+    sp.position.set(x, H(x, z) + 60, z);
+    sp.name = 'sommet';
+    sp.userData.repereJeu = 1;
+    scene.add(sp);
+    ctx.pois?.push({ id: 'sommet-' + name, nom: name, emoji: '🏔️', x, z });
+  }
+  ctx.montagne.stats = { chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
+  console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
+  // départ : le centre du bourg, posé sur le relief
+  // (point de rue le plus proche du centre : jamais dans un chalet)
+  let sp = [0, 0], bd = Infinity;
+  for (const r of data.roads ?? []) {
+    if (r.s || r.t || r.w < 4.5) continue;
+    for (let i = 0; i < r.p.length; i += 2) {
+      const d = Math.hypot(r.p[i], r.p[i + 1]);
+      if (d < bd) { bd = d; sp = [r.p[i], r.p[i + 1]]; }
+    }
+  }
+  // regard le long de la rue, du côté du Mont Blanc (sud)
+  let ry = Math.PI, bestDot = -2;
+  for (const r of data.roads ?? []) {
+    if (r.s || r.t) continue;
+    for (let i = 0; i + 3 < r.p.length; i += 2) {
+      if (Math.hypot(r.p[i] - sp[0], r.p[i + 1] - sp[1]) > 1 && Math.hypot(r.p[i + 2] - sp[0], r.p[i + 3] - sp[1]) > 1) continue;
+      for (const sg of [1, -1]) {
+        const dx = (r.p[i + 2] - r.p[i]) * sg, dz = (r.p[i + 3] - r.p[i + 1]) * sg, L = Math.hypot(dx, dz) || 1;
+        if (dz / L > bestDot) { bestDot = dz / L; ry = Math.atan2(-dx, -dz); }
+      }
+    }
+  }
+  ctx.villeSpawn = { x: sp[0], y: H(sp[0], sp[1]) + 0.2, z: sp[1], ry };
+  return ctx.montagne;
+}
