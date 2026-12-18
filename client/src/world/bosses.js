@@ -138,7 +138,7 @@ export function buildBosses(ctx, { H0, landAt, half, neige }) {
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true; m.name = 'bosses'; m.userData.noTile = true; m.visible = false;
+    m.receiveShadow = true; m.name = 'bosses'; m.userData.noTile = true; m.userData.noCull = true; m.visible = false;
     ctx.scene.add(m);
     tuiles.push([m, cx, cz]);
   }

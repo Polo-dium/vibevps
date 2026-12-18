@@ -372,6 +372,7 @@ async function boot() {
   // Rendu ciné (palier Élevé) + reflets d'environnement (tous paliers :
   // seuls les matériaux PBR les lisent — armes, carrosseries, vitres)
   const post = createPost(renderer, scene, camera);
+  if (VILLE) post.setAO(false);
   post.setEnabled(quality.preset.postfx);
   const envMap = createEnvMap(renderer, scene);
 
@@ -440,7 +441,7 @@ async function boot() {
   // Résolution dynamique : facteur appliqué PAR-DESSUS le palier qualité
   let renderScale = 1;
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
-  let aoOn = true;
+  let aoOn = !VILLE; // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
   let aoCuts = 0;
   // MODE TOURNAGE seulement : image de taille FIXE (1920 × 1080…) pendant
   // les prises image par image, quel que soit l'écran (tournage.js)
@@ -510,9 +511,9 @@ async function boot() {
 
   quality.onChange((preset) => {
     renderScale = 1; // changer de palier remet la définition à neuf
-    aoOn = true;
+    aoOn = !VILLE;
     aoCuts = 0;
-    post.setAO(true);
+    post.setAO(aoOn);
     viewScale = 1;   // …et la portée de vue
     renderer.setPixelRatio(basePixelRatio(preset));
     post.setEnabled(preset.postfx);
@@ -3003,7 +3004,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody && !ctx.motoneige?.enSelle); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)
@@ -3211,7 +3212,7 @@ async function boot() {
             viewScale = Math.min(1, viewScale + 0.06);
             applyViewDistance(quality.preset);
             dynCooldown = 6;
-          } else if (!aoOn && aoCuts < 2 && post.enabled) {
+          } else if (!aoOn && aoCuts < 2 && post.enabled && !VILLE) {
             aoOn = true;
             post.setAO(true);
             dynCooldown = 30;

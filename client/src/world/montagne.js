@@ -396,6 +396,9 @@ export async function buildMontagne(ctx, data) {
           // forêt hors carte : sous la limite des arbres, sur les pentes douces
           float piste = B.r;
           float forest = (1.0 - piste) * max(A.r, (1.0 - inMap) * smoothstep(1900.0, 1700.0, alt) * smoothstep(0.55, 0.75, up) * step(0.45, n1));
+          // l'hiver, de près, le sol des forêts est de la NEIGE (les épicéas y sont en volume) :
+          // la teinte sombre de la forêt ne revient qu'au loin (Polo : « la neige est un peu verte »)
+          forest *= mix(1.0 - 0.85 * step(0.9, uSnow), 1.0, smoothstep(140.0, 520.0, mDist));
           float rock = max(A.b, smoothstep(0.78, 0.6, up)); // parois : roche
           // couleurs de base
           vec3 meadow = mix(vec3(0.30, 0.38, 0.18), vec3(0.42, 0.45, 0.24), n2);
@@ -949,7 +952,7 @@ export async function buildMontagne(ctx, data) {
   // ---------- épicéas autour de la caméra (deux finesses)
   const spruceGeo = (lod) => {
     const parts = [];
-    // sans fonds (jamais vus) ; au loin, pas de tronc
+    // au loin : sans fonds ni tronc
     if (!lod) {
       const trunk = new THREE.CylinderGeometry(0.12, 0.25, 2.2, 5, 1, true); trunk.translate(0, 1.1, 0);
       parts.push([trunk, [0.25, 0.17, 0.1]]);
@@ -957,7 +960,7 @@ export async function buildMontagne(ctx, data) {
     const tiers = lod ? 1 : 4;
     for (let t = 0; t < tiers; t++) {
       const r = lod ? 2.1 : 2.4 - t * 0.5, hgt = lod ? 10 : 3.6 - t * 0.35, y = lod ? 0.3 : 1.4 + t * 2.0;
-      const cone = new THREE.ConeGeometry(r, hgt, lod ? 5 : 7, 1, true);
+      const cone = new THREE.ConeGeometry(r, hgt, lod ? 5 : 7, 1, !!lod); // (de près : avec son dessous — vu d'en bas dans la pente, on voyait à travers)
       cone.translate(0, y + hgt / 2, 0);
       parts.push([cone, t % 2 ? [0.09, 0.17, 0.11] : [0.07, 0.14, 0.09]]);
     }

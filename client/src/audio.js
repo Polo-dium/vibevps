@@ -579,6 +579,38 @@ export const audio = {
       };
       return;
     }
+    if (kind === 'deuxtemps') {
+      // DEUX-TEMPS de motoneige (Polo : « un variateur, pas de rapports, et
+      // que ça hurle ») : deux dents de scie désaccordées + un carré à
+      // l'octave grave, écrêtés (le « rang-dang-dang »), résonance de pot
+      // d'échappement qui monte avec le régime, souffle de l'échappement, et
+      // un battement lent au ralenti (le moteur « quatre-temps » à vide).
+      const mk = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
+      const osc = mk('sawtooth', 62), osc3 = mk('sawtooth', 62.6), osc2 = mk('square', 31);
+      const mix = ctx.createGain(); mix.gain.value = 0.9;
+      const g2 = ctx.createGain(); g2.gain.value = 0.55;
+      osc.connect(mix); osc3.connect(mix); osc2.connect(g2).connect(mix);
+      const shaper = ctx.createWaveShaper();
+      const curve = new Float32Array(257);
+      for (let i = 0; i < 257; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 3.2); }
+      shaper.curve = curve;
+      const pot = ctx.createBiquadFilter(); pot.type = 'peaking'; pot.frequency.value = 700; pot.Q.value = 3.2; pot.gain.value = 13;
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 1500; filter.Q.value = 0.7;
+      const am = ctx.createGain(); am.gain.value = 1;
+      const lfo = mk('sine', 11), lfoG = ctx.createGain(); lfoG.gain.value = 0.3;
+      lfo.connect(lfoG).connect(am.gain);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.25);
+      mix.connect(shaper).connect(pot).connect(filter).connect(am).connect(g).connect(master);
+      const src = ctx.createBufferSource(); src.buffer = noiseBuffer; src.loop = true;
+      const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1800; nf.Q.value = 0.9;
+      const bodyGain = ctx.createGain(); bodyGain.gain.value = 0.006;
+      src.connect(nf).connect(bodyGain).connect(master);
+      for (const o of [osc, osc3, osc2, lfo, src]) o.start();
+      this._engine = { kind, osc, osc2, g, filter, src, bodyGain, pot, nf, lfoG, lfo, extra: [osc3, lfo] };
+      return;
+    }
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.value = kind === 'prop' ? 42 : 55;
@@ -623,6 +655,22 @@ export const audio = {
       }
       return;
     }
+    if (this._engine.kind === 'deuxtemps') {
+      // k = RÉGIME (0 ralenti → 1 plein régime), décidé par le variateur (motoneige.js)
+      const E = this._engine, t = ctx.currentTime, thr = Math.max(0, Math.min(1, Number(throttle) || 0));
+      const f = 58 + k * 215;
+      E.osc.frequency.setTargetAtTime(f, t, 0.05);
+      E.extra[0].frequency.setTargetAtTime(f * 1.011, t, 0.05);
+      E.osc2.frequency.setTargetAtTime(f / 2, t, 0.05);
+      E.pot.frequency.setTargetAtTime(520 + k * 1500, t, 0.06);
+      E.filter.frequency.setTargetAtTime(900 + k * 2600 + thr * 1400, t, 0.06);
+      E.lfo.frequency.setTargetAtTime(9 + k * 26, t, 0.1);
+      E.lfoG.gain.setTargetAtTime(0.34 * (1 - k) * (1 - k) + 0.04, t, 0.1);
+      E.g.gain.setTargetAtTime(0.05 + k * 0.075 + thr * 0.03, t, 0.07);
+      E.nf.frequency.setTargetAtTime(1200 + k * 2600, t, 0.08);
+      E.bodyGain.gain.setTargetAtTime(0.005 + k * 0.022 + thr * 0.012, t, 0.08);
+      return;
+    }
     let f = this._engine.kind === 'prop' ? 38 + k * 220 : 45 + k * 130;
     if (this._engine.kind === 'car') {
       // BOÎTE DE VITESSES simulée : le régime monte dans chaque rapport puis
@@ -653,8 +701,9 @@ export const audio = {
   engineStop() {
     this.skid(0);
     if (!this._engine || !ctx) return;
-    const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain } = this._engine;
+    const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain, extra } = this._engine;
     this._engine = null;
+    extra?.forEach((o) => o.stop(ctx.currentTime + 0.3));
     g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
     whineGain?.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
     rumbleGain?.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);

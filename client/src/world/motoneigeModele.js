@@ -70,7 +70,8 @@ function guidonParts() {
   for (const sx of [-1, 1]) piece(o, cyl(0.028, 0.13), NOIR, sx * 0.30, 0.30, 0.09, 0, 0, Math.PI / 2);
   return o;
 }
-const SKI_X = 0.50, SKI_Z = -0.95, GUIDON = [0, 0.78, -0.24];
+const SKI_X = 0.50, SKI_Z = -0.95;
+export const GUIDON = [0, 0.78, -0.24];
 const placer = (parts, x, y, z) => parts.map((g) => g.translate(x, y, z));
 
 const geoCache = new Map();
@@ -104,5 +105,6 @@ export function makeMotoneigeModel(ti = 0) {
   return g;
 }
 // place du pilote dans le repère de la motoneige (assise, œil)
-export const SELLE_MOTO = { y: 0.16, z: 0.5, oeilY: 1.5, oeilZ: 0.2 };
+// (`oeil` : hauteur des yeux au-dessus de l'assise, pilote assis)
+export const SELLE_MOTO = { y: 0.16, z: 0.4, oeil: 1.27 };
 

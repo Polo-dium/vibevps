@@ -20,7 +20,7 @@ import { audio } from '../audio.js';
 import { EQ_MOTONEIGE } from '../player/enginCodes.js';
 import { touchesXZ } from '../player/colShape.js';
 import { skiCollide } from './glisse.js';
-import { TEINTES, SELLE_MOTO, geoGaree, materiau, makeMotoneigeModel } from './motoneigeModele.js';
+import { TEINTES, SELLE_MOTO, GUIDON, geoGaree, materiau, makeMotoneigeModel } from './motoneigeModele.js';
 
 const hash = (x, z, s = 0) => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 974634777)) | 0;
@@ -110,12 +110,7 @@ export function buildMotoneiges(ctx, data, H, landAt) {
       break;
     }
   }
-  // 4. le toit de l'Europe
-  const mb = (data.peaks ?? []).filter((p) => /mont blanc/i.test(p[3] ?? '')).sort((a, b) => b[2] - a[2])[0];
-  if (mb) for (let k = 0; k < 12; k++) {
-    const a = k / 12 * Math.PI * 2, x = mb[0] + Math.cos(a) * 14, z = mb[1] + Math.sin(a) * 14;
-    if (libre(x, z, 0.5)) { const [gx, gz] = grad(x, z, 2); poser(x, z, Math.atan2(gx, gz), 'mont-blanc'); break; }
-  }
+  // (pas de motoneige au sommet du Mont Blanc : il reste pur — Polo)
   if (!spots.length) return null;
 
   // pose sur la pente (hauteur, tangage, roulis)
@@ -136,6 +131,7 @@ export function buildMotoneiges(ctx, data, H, landAt) {
     const im = new THREE.InstancedMesh(geoGaree(ti), materiau(), Math.max(1, n));
     im.count = 0; im.frustumCulled = false; im.castShadow = true;
     im.name = 'motoneiges-' + ti;
+    im.userData.noCull = true; // (rempli autour de la caméra : culling.js le croirait à l'origine du monde)
     scene.add(im);
     return im;
   });
@@ -153,8 +149,8 @@ export function buildMotoneiges(ctx, data, H, landAt) {
   };
 
   // ---------- conduite
-  const G = 9.81, VMAX = 34, ACC = 11;
-  const R = { on: false, spot: null, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, air: false, steer: 0, pitch: 0, roll: 0, vue: 'dos', hudT: 0, pose: null, secousse: 0, airT: 0, vf: 0 };
+  const G = 9.81, VMAX = 45, ACC = 15; // ~145 km/h sur le plat, 160 dans la pente
+  const R = { on: false, spot: null, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, air: false, steer: 0, pitch: 0, roll: 0, vue: 'dos', hudT: 0, pose: null, secousse: 0, airT: 0, vf: 0, auto: false, rpm: 0 };
   let rig = null, rigT = -1, phare = null;
   const hud = document.createElement('div');
   hud.id = 'moto-hud';
@@ -164,12 +160,59 @@ export function buildMotoneiges(ctx, data, H, landAt) {
   const changerVue = () => { R.vue = R.vue === 'dos' ? 'bord' : 'dos'; try { localStorage.setItem('lyon_moto_vue', R.vue); } catch { /* privé */ } };
   try { if (localStorage.getItem('lyon_moto_vue') === 'bord') R.vue = 'bord'; } catch { /* privé */ }
   hud.addEventListener('click', changerVue);
+  const basculerAuto = () => {
+    R.auto = !R.auto;
+    ctx.notify?.(R.auto ? '🤖 Pilote automatique : elle file tout droit, tu as les deux mains pour tirer. Frein ou X : reprendre le guidon.' : '🛷 Tu reprends le guidon.', 4500);
+    boutons?.auto.classList.toggle('on', R.auto);
+  };
   window.addEventListener('keydown', (e) => {
-    if (!R.on || e.code !== 'KeyH' || e.repeat || state.overlayOpen || e.target?.matches?.('input,textarea,[contenteditable]')) return;
-    e.stopImmediatePropagation(); e.preventDefault();
-    changerVue();
+    if (!R.on || e.repeat || state.overlayOpen || e.target?.matches?.('input,textarea,[contenteditable]')) return;
+    if (e.code === 'KeyH') { e.stopImmediatePropagation(); e.preventDefault(); changerVue(); }
+    else if (e.code === 'KeyX') { e.stopImmediatePropagation(); e.preventDefault(); basculerAuto(); }
   }, true);
 
+  // ---------- boutons tactiles : GAZ, FREIN, AUTO prennent la place de SAUT,
+  // TAG et BAS (masqués en selle) ; le joystick ne fait que diriger
+  const tactile = matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
+  const ped = { gaz: 0, frein: 0 };
+  let boutons = null;
+  const css = document.createElement('style');
+  css.textContent = `body.moto-drive #tb-jump, body.moto-drive #tb-spray, body.moto-drive #tb-crouch, body.moto-drive #tb-emote, body.moto-drive #tb-stamp, body.moto-drive #tb-hold { display: none !important; }
+.moto-btn { position: fixed; z-index: 24; display: none; align-items: center; justify-content: center; flex-direction: column; padding: 0; line-height: 1; border-radius: 50%; border: 2px solid #5dd6b6; background: rgba(20, 28, 40, 0.72); color: #7df5d3; font: 700 17px system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+.moto-btn small { font-size: 9px; font-weight: 600; opacity: 0.75; margin-top: 3px; }
+body.moto-drive .moto-btn { display: flex; }
+#moto-gaz { border-color: #5dff8a; color: #5dff8a; } #moto-gaz.on { background: rgba(93, 255, 138, 0.33); }
+#moto-frein { border-color: #ff5252; color: #ff7b7b; } #moto-frein.on { background: rgba(255, 82, 82, 0.33); }
+#moto-auto { border-color: #f0b648; color: #f0b648; font-size: 14px; } #moto-auto.on { background: rgba(240, 182, 72, 0.4); }`;
+  document.head.appendChild(css);
+  function poserBoutons() {
+    if (!tactile) return;
+    if (!boutons) {
+      const mk = (id, html) => { const b = document.createElement('button'); b.id = id; b.className = 'moto-btn'; b.innerHTML = html; b.dataset.noi18n = ''; document.body.appendChild(b); return b; };
+      boutons = { gaz: mk('moto-gaz', 'GAZ'), frein: mk('moto-frein', 'FREIN<small>arrière</small>'), auto: mk('moto-auto', 'AUTO<small>tout droit</small>') };
+      for (const [k, b] of [['gaz', boutons.gaz], ['frein', boutons.frein]]) {
+        b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); ped[k] = 1; b.classList.add('on'); }, { passive: false });
+        const up = (e) => { e.preventDefault?.(); ped[k] = 0; b.classList.remove('on'); };
+        b.addEventListener('touchend', up, { passive: false });
+        b.addEventListener('touchcancel', up, { passive: true });
+      }
+      boutons.auto.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); basculerAuto(); }, { passive: false });
+    }
+    // à la place exacte des boutons qu'ils remplacent (la disposition est celle du joueur)
+    const W = innerWidth, Hh = innerHeight;
+    const repli = { gaz: [W - 330, Hh - 150, 100], frein: [W - 280, Hh - 270, 100], auto: [W - 150, Hh - 390, 100] };
+    for (const [k, id] of [['gaz', '#tb-jump'], ['frein', '#tb-spray'], ['auto', '#tb-crouch']]) {
+      const r = document.querySelector(id)?.getBoundingClientRect();
+      const [x, y, w] = r && r.width > 20 ? [r.left, r.top, r.width] : repli[k];
+      Object.assign(boutons[k].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: w + 'px' });
+    }
+  }
+
+  // prises du guidon (repère de la motoneige), qui tournent avec lui
+  const prise = (cote, steer) => {
+    const a = steer * 0.6, c = Math.cos(a), s = Math.sin(a), lx = cote * 0.3, lz = 0.09;
+    return [GUIDON[0] + lx * c + lz * s, GUIDON[1] + 0.3, GUIDON[2] - lx * s + lz * c];
+  };
   const follow = () => {
     if (!R.on) return null;
     const p = R.pose;
@@ -180,27 +223,38 @@ export function buildMotoneiges(ctx, data, H, landAt) {
     }
     const yaw = R.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const py = p?.y ?? R.y, sh = R.secousse * 0.06 * Math.sin(performance.now() * 0.09);
-    const bord = R.vue === 'bord';
-    // le pilote (selfBody.js) : assis sur la selle, entier en vue de dos
+    const arme = !!state.weaponEquipped;
+    const bord = R.vue === 'bord' || arme; // arme en main : toujours à bord (on vise de ses yeux)
+    // le pilote (selfBody.js) : assis sur la selle, mains au guidon. Arme en
+    // main : la droite lâche et tire, la gauche tient ; en pilote automatique
+    // (place du passager) les deux mains sont à l'arme.
+    const sx = R.x - fx * SELLE_MOTO.z, sz = R.z - fz * SELLE_MOTO.z, sy = py + SELLE_MOTO.y - Math.sin(R.pitch) * SELLE_MOTO.z;
+    const tenir = !(arme && R.auto);
+    const loc = (c) => { const g = prise(c, R.steer); return [g[0], g[1] - SELLE_MOTO.y - 0.035, g[2] - SELLE_MOTO.z + 0.075]; }; // (cible = le poignet, un peu derrière et sous la poignée)
     ctx.selfPose = {
-      yaw, anchorYaw: yaw, x: R.x - fx * SELLE_MOTO.z, z: R.z - fz * SELLE_MOTO.z, y: py + SELLE_MOTO.y - Math.sin(R.pitch) * SELLE_MOTO.z,
-      sit: true, full: !bord, pitch: R.pitch, roll: R.roll, crouch: false,
+      yaw, anchorYaw: yaw, x: sx, z: sz, y: sy, sit: true, full: !bord, pitch: R.pitch, roll: R.roll, crouch: false,
+      armL: tenir, armR: tenir && !arme,
+      mains: tenir ? { l: loc(-1), r: arme ? null : loc(1) } : null,
     };
-    if (bord) {
-      const ez = SELLE_MOTO.oeilZ;
-      return { x: R.x - fx * ez, y: py - Math.sin(R.pitch) * ez + sh, z: R.z - fz * ez, eye: SELLE_MOTO.oeilY, pitch: R.pitch * 0.55, roll: R.roll * 0.6 };
-    }
-    // vue de dos : la caméra tourne autour de la motoneige avec le regard
+    state.oneHandHold = arme && !R.auto ? 1 : 0;
     const L = ctx.lookYaw?.() ?? yaw, lx = -Math.sin(L), lz = -Math.cos(L);
-    const D = 5.4 + Math.min(2.2, Math.abs(R.vf) * 0.06);
+    if (bord) {
+      // l'œil est À LA TÊTE du pilote et pivote autour du cou : on ne passe
+      // plus derrière son propre corps en tournant la tête
+      return { x: sx + lx * 0.1, y: sy + sh, z: sz + lz * 0.1, eye: SELLE_MOTO.oeil, pitch: R.pitch * 0.55, roll: R.roll * 0.6 };
+    }
+    // vue de dos : la caméra tourne autour de la motoneige avec le regard,
+    // et s'incline d'elle-même pour la garder au milieu de l'image
+    const D = 5.6 + Math.min(2.4, Math.abs(R.vf) * 0.05);
     const cx = R.x - lx * D, cz = R.z - lz * D;
-    const cy = Math.max(py + 2.5, H(cx, cz) + 1.1) + sh;
-    return { x: cx, y: cy - 1.5, z: cz, eye: 1.5, pitch: -0.13 };
+    const cy = Math.max(py + 2.3, H(cx, cz) + 1.0) + sh;
+    return { x: cx, y: cy - 1.5, z: cz, eye: 1.5, pitch: -Math.atan2(cy - (py + 1.35), D) + 0.06 };
   };
 
   function monter(s) {
     if (R.on || ctx.isDriving?.() || ctx.remontees?.ride?.l) return;
     ctx.glisse?.retirer?.();
+    poserBoutons(); // (avant de masquer SAUT / TAG / BAS : on prend leur place)
     if (!rig || rigT !== s.t) {
       if (rig) scene.remove(rig);
       rig = makeMotoneigeModel(s.t); rigT = s.t;
@@ -217,16 +271,22 @@ export function buildMotoneiges(ctx, data, H, landAt) {
     }
     rig.visible = true;
     s.prise = true; triForce = true;
-    Object.assign(R, { on: true, spot: s, x: s.x, z: s.z, y: H(s.x, s.z), vx: 0, vz: 0, vy: 0, yaw: s.yaw, air: false, steer: 0, pitch: s.pitch, roll: s.roll, pose: { x: s.x, y: s.y, z: s.z, pitch: s.pitch, yaw: s.yaw, roll: s.roll }, secousse: 0, vf: 0 });
+    Object.assign(R, { on: true, spot: s, x: s.x, z: s.z, y: H(s.x, s.z), vx: 0, vz: 0, vy: 0, yaw: s.yaw, air: false, steer: 0, pitch: s.pitch, roll: s.roll, pose: { x: s.x, y: s.y, z: s.z, pitch: s.pitch, yaw: s.yaw, roll: s.roll }, secousse: 0, vf: 0, auto: false, rpm: 0 });
+    ped.gaz = ped.frein = 0;
     ctx.rangerArme?.();
     ctx.selfBodyLoad?.();
     ctx.setLook?.(s.yaw, 0);
     ctx.rideFollow?.(follow);
     state.engin = { eq: EQ_MOTONEIGE, vry: s.yaw, p: [s.x, s.y, s.z] };
     state.pitchMin = -0.9;
-    audio.engineStart?.('car');
+    state.pedalsOnly = tactile;
+    document.body.classList.add('moto-drive');
+    boutons?.auto.classList.remove('on');
+    audio.engineStart?.('deuxtemps');
     hud.style.display = 'block';
-    ctx.notify?.('🛷 En selle ! Avancer = gaz, reculer = frein / marche arrière, SAUT maintenu = frein (ça chasse). H : vue de dos / à bord. E à l\'arrêt : descendre.', 8000);
+    ctx.notify?.(tactile
+      ? '🛷 En selle ! GAZ / FREIN à droite, le joystick dirige. AUTO : elle file tout droit, les deux mains pour tirer. Touche le compteur pour changer de vue.'
+      : '🛷 En selle ! Z = gaz, S = frein / marche arrière, ESPACE = frein (ça chasse). H : vue de dos / à bord. X : pilote automatique. E à l\'arrêt : descendre.', 9000);
   }
   function descendre() {
     if (!R.on) return;
@@ -234,9 +294,10 @@ export function buildMotoneiges(ctx, data, H, landAt) {
     // la motoneige reste là où on la laisse
     s.x = R.x; s.z = R.z; s.yaw = R.yaw; s.prise = false; calerSpot(s);
     triForce = true;
-    R.on = false; R.spot = null;
+    R.on = false; R.spot = null; R.auto = false;
     if (rig) rig.visible = false;
-    ctx.selfPose = null; state.pitchMin = null; state.engin = null;
+    ctx.selfPose = null; state.pitchMin = null; state.engin = null; state.oneHandHold = 0; state.pedalsOnly = false;
+    document.body.classList.remove('moto-drive');
     audio.engineStop?.(); audio.skid?.(0);
     hud.style.display = 'none';
     ctx.rideFollow?.(null);
@@ -249,8 +310,13 @@ export function buildMotoneiges(ctx, data, H, landAt) {
   }
   ctx.abortRides?.push(() => { if (R.on) descendre(); });
 
-  // une seule interaction, posée sur la motoneige la plus proche
-  const gate = { x: 1e9, z: 1e9, r: 3, label: 'E — 🛷 Monter sur la motoneige', when: () => !ctx.isDriving?.() && !ctx.remontees?.ride?.l && ctx.glisse?.etat?.mode !== 'vol', action: () => (R.on ? (Math.hypot(R.vx, R.vz) < 3 && !R.air ? descendre() : ctx.notify?.('Arrête-toi d\'abord.')) : gate.spot && monter(gate.spot)) };
+  // une seule interaction, posée sur la motoneige la plus proche ; en selle,
+  // « descendre » n'est proposé qu'à l'arrêt (comme pour les voitures)
+  const gate = {
+    x: 1e9, z: 1e9, r: 3, label: 'E — 🛷 Monter sur la motoneige',
+    when: () => (R.on ? !R.air && Math.hypot(R.vx, R.vz) < 1.5 : !ctx.isDriving?.() && !ctx.remontees?.ride?.l && ctx.glisse?.etat?.mode !== 'vol'),
+    action: () => (R.on ? descendre() : gate.spot && monter(gate.spot)),
+  };
   ctx.interactables?.push(gate);
   let gateT = 0;
 
@@ -271,29 +337,34 @@ export function buildMotoneiges(ctx, data, H, landAt) {
     if (!R.on) return;
     dt = Math.min(dt, 0.05);
     const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 };
-    const thr = ax.fwd ?? 0, st = ax.strafe ?? 0;
-    const frein = ctx.jumpHeld?.() ?? false;
+    const st = ax.strafe ?? 0;
+    const cmd = Math.max(-1, Math.min(1, (ax.fwd ?? 0) + ped.gaz - ped.frein));
+    // pilote automatique : plein gaz tout droit ; un coup de frein le coupe
+    if (R.auto && cmd < -0.3) { R.auto = false; boutons?.auto.classList.remove('on'); }
+    const thr = R.auto ? 1 : cmd;
+    const frein = !tactile && (ctx.jumpHeld?.() ?? false);
     const yaw0 = R.yaw;
     R.steer += (st - R.steer) * Math.min(1, dt * 8);
     let fx = -Math.sin(R.yaw), fz = -Math.cos(R.yaw), rx = Math.cos(R.yaw), rz = -Math.sin(R.yaw);
     let vf = R.vx * fx + R.vz * fz, vl = R.vx * rx + R.vz * rz;
     if (!R.air) {
       // le guidon : d'autant plus vif qu'on roule, calmé à grande vitesse
-      const dy = R.steer * 1.9 * Math.min(1, Math.abs(vf) / 4) * Math.sign(vf || 1) / (1 + Math.abs(vf) / 32) * dt;
+      const dy = R.steer * 1.9 * Math.min(1, Math.abs(vf) / 4) * Math.sign(vf || 1) / (1 + Math.abs(vf) / 30) * dt;
       R.yaw -= dy;
       fx = -Math.sin(R.yaw); fz = -Math.cos(R.yaw); rx = Math.cos(R.yaw); rz = -Math.sin(R.yaw);
       vf = R.vx * fx + R.vz * fz; vl = R.vx * rx + R.vz * rz;
       const [gx, gz] = grad(R.x, R.z, 1.5), g2 = gx * gx + gz * gz, k = 1 / (1 + g2), sl = Math.sqrt(g2);
-      // la pente tire ; la chenille pousse tant qu'elle accroche (plus rien au-delà de ~56°)
+      // la pente tire ; la chenille pousse tant qu'elle accroche (plus rien au-delà de ~58°)
       vf += -G * (gx * fx + gz * fz) * k * dt;
       vl += -G * (gx * rx + gz * rz) * k * dt * 0.7;
-      const accroche = Math.sqrt(k) * Math.max(0, Math.min(1, 1 - (sl - 0.9) / 0.6));
-      if (thr > 0.05) vf += thr * ACC * accroche * Math.max(0, 1 - Math.max(0, vf) / VMAX) * dt;
-      else if (thr < -0.05) vf += thr * (vf > 0.5 ? 15 : 5 * accroche * Math.max(0, 1 + vf / 7)) * dt;
+      const accroche = Math.max(0, Math.min(1, 1 - (sl - 1.0) / 0.6));
+      const u = Math.max(0, vf) / VMAX;
+      if (thr > 0.05) vf += thr * ACC * accroche * Math.max(0, 1 - u * u) * dt;
+      else if (thr < -0.05) vf += thr * (vf > 0.5 ? 17 : 5 * accroche * Math.max(0, 1 + vf / 7)) * dt;
       if (frein) vf *= Math.exp(-2.4 * dt);
       vl *= Math.exp(-(frein ? 1.6 : 6.5) * dt);
       // gaz coupés : la chenille freine fort, et à l'arrêt elle TIENT la pente
-      const v = Math.hypot(vf, vl), fr = ((Math.abs(thr) < 0.05 ? 4.6 : 0.5) + 0.0022 * v * v) * dt;
+      const v = Math.hypot(vf, vl), fr = ((Math.abs(thr) < 0.05 ? 4.6 : 0.4) + 0.0012 * v * v) * dt;
       const kf = v > fr ? (v - fr) / v : 0;
       vf *= kf; vl *= kf;
       if (Math.abs(thr) < 0.05 && v < 1.2 && sl < 1) { vf = 0; vl = 0; }
@@ -315,7 +386,7 @@ export function buildMotoneiges(ctx, data, H, landAt) {
       if (vn < 0) { R.vx -= ux * vn * 1.3; R.vz -= uz * vn * 1.3; if (-vn > 5) audio.crash?.(); }
       R.vx *= 0.5; R.vz *= 0.5;
     }
-    if (vAv - Math.hypot(R.vx, R.vz) > 6) { R.secousse = 1; navigator.vibrate?.(40); }
+    if (vAv - Math.hypot(R.vx, R.vz) > 6) { R.secousse = 1; navigator.vibrate?.(40); R.auto = false; boutons?.auto.classList.remove('on'); }
     const B = (ctx.worldBound ?? 11500) - 60;
     nx = Math.max(-B, Math.min(B, nx)); nz = Math.max(-B, Math.min(B, nz));
     const gN = H(nx, nz);
@@ -345,16 +416,23 @@ export function buildMotoneiges(ctx, data, H, landAt) {
     R.pitch += (tp - R.pitch) * kq;
     R.roll += (tr - R.steer * Math.min(1, Math.abs(vf) / 14) * 0.16 - R.roll) * kq;
     R.pose = { x: R.x, y: (R.air ? R.y : gN) + 0.02, z: R.z, pitch: R.pitch, yaw: R.yaw, roll: R.roll };
-    // neige soulevée et trace de la chenille (neigeFx.js de la glisse)
-    ctx.glisse?.fx?.step(dt, { x: R.x - fx * 0.9, y: R.pose.y, z: R.z - fz * 0.9, fx, fz, vx: R.vx, vz: R.vz, air: R.air, board: true, brake: frein && vAv > 3, crash: thr > 0.5 && vf < 9 && !R.air, impact: recu });
+    // VARIATEUR : pas de rapports — gaz ouverts le moteur monte droit dans les
+    // tours et y reste ; gaz coupés il redescend avec la vitesse mais hurle encore
+    const vr = Math.min(1, Math.abs(vf) / VMAX);
+    const cible = thr > 0.05 ? 0.62 + 0.38 * Math.max(thr * 0.7 + 0.3 * vr, vr) : vAv > 1 ? 0.3 + 0.55 * vr : 0;
+    R.rpm += (cible - R.rpm) * Math.min(1, dt * (cible > R.rpm ? 5.5 : 1.7));
+    audio.engineUpdate?.(R.rpm, Math.max(0, thr));
+    // neige : traces enfoncées de la chenille et des skis, gerbe derrière
+    // (plein gaz : énorme ; elle retombe avec le régime, jamais d'un coup)
+    const gerbe = R.air ? 0 : (thr > 0.05 ? 26 + 60 * thr * (0.4 + 0.6 * (1 - vr)) : 0) + Math.min(46, vAv * 1.5) * (0.35 + R.rpm);
+    ctx.glisse?.fx?.step(dt, { x: R.x - fx * 1.0, y: R.pose.y, z: R.z - fz * 1.0, fx, fz, vx: R.vx, vz: R.vz, air: R.air, chenille: true, brake: (frein || thr < -0.3) && vAv > 3, crash: false, impact: recu, roost: gerbe });
     if (phare) phare.material.opacity = 0.5 * Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.25) * 3));
-    audio.engineUpdate?.(Math.min(1, Math.abs(vf) / VMAX), Math.abs(thr));
     if (state.engin) { state.engin.vry = R.yaw; state.engin.p = [R.x, R.pose.y, R.z]; }
     gate.x = c.x; gate.z = c.z; gate.label = 'E — Descendre de la motoneige';
     R.hudT -= dt;
     if (R.hudT <= 0) {
       R.hudT = 0.2;
-      hud.textContent = `🛷 ${Math.round(Math.hypot(R.vx, R.vz) * 3.6)} km/h · ${Math.round(R.y)} m · 📷 ${R.vue === 'dos' ? 'vue de dos' : 'à bord'}`;
+      hud.textContent = `🛷 ${Math.round(Math.hypot(R.vx, R.vz) * 3.6)} km/h · ${Math.round(R.y)} m${R.auto ? ' · 🤖 AUTO' : ''} · 📷 ${R.vue === 'dos' && !state.weaponEquipped ? 'vue de dos' : 'à bord'}`;
     }
     const d = R.yaw - yaw0;
     if (Math.abs(d) > 1e-5) ctx.turnLook?.(d);

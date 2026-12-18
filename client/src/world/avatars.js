@@ -672,6 +672,13 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       for (const b of bands) { b.visible = true; b.material.color.setHex(hex); }
     },
     kickShot() { kick = 1; },
+    // main posée sur une cible (repère du groupe) : guidon de motoneige
+    // (selfBody.js) — à appeler APRÈS animate
+    reachArm(side, x, y, z) {
+      if (!canPose || rag.on) return;
+      group.getWorldQuaternion(_qg);
+      reach(side === 'l' ? arm.l : arm.r, x, y, z, side === 'l' ? -0.7 : 0.7, -1, 0.35);
+    },
     model, bone,
     animateArmed(phase, speed) {
       animate0(phase, speed);

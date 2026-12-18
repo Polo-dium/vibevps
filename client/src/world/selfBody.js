@@ -19,7 +19,7 @@ export function createSelfBody(ctx, { controls, getName }) {
     buildAvatar(avatarFor(getName())).then((av) => {
       for (const n of ['Bip01_Neck', 'Bip01_Head', 'Bip01_L_Clavicle', 'Bip01_R_Clavicle']) {
         const bone = av.bone(n);
-        if (bone) hidden.push([bone, bone.scale.clone()]);
+        if (bone) hidden.push([bone, bone.scale.clone(), n]);
       }
       av.group.traverse((o) => { o.frustumCulled = false; });
       av.group.visible = false;
@@ -56,9 +56,17 @@ export function createSelfBody(ctx, { controls, getName }) {
     g.userData.crouch = pose ? !!pose.crouch : controls.crouched;
     g.userData.baseY = pose?.y ?? p.y;
     body.animate(0, pose ? 0 : (controls.onGround ? speed : 0) * 2.6);
-    for (const [bone, scale] of hidden) {
-      if (full) bone.scale.copy(scale);
+    for (const [bone, scale, n] of hidden) {
+      // (à bord de la motoneige : la tête reste cachée, les bras qui tiennent le guidon se voient)
+      // (les clavicules sont filles du COU : pour montrer un bras, le cou reste, seule la tête s'efface)
+      const bras = pose?.armL || pose?.armR;
+      if (full || (bras && n === 'Bip01_Neck') || (pose?.armL && n === 'Bip01_L_Clavicle') || (pose?.armR && n === 'Bip01_R_Clavicle')) bone.scale.copy(scale);
       else bone.scale.setScalar(0.0001);
+    }
+    if (pose?.mains) {
+      g.updateMatrixWorld(true);
+      if (pose.mains.l) body.reachArm('l', ...pose.mains.l);
+      if (pose.mains.r) body.reachArm('r', ...pose.mains.r);
     }
     // Le tri des avatars lit la matrice du modèle avant le rendu.
     body.model.updateWorldMatrix(true, false);
