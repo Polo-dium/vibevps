@@ -106,6 +106,7 @@ const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 const HEADERS = {
   'Content-Type': 'application/x-www-form-urlencoded',
@@ -114,7 +115,7 @@ const HEADERS = {
 };
 async function overpass(q) {
   let last;
-  for (let round = 1; round <= 4; round++) {
+  for (let round = 1; round <= 6; round++) {
     for (const url of ENDPOINTS) {
       try {
         console.log(`  Overpass ${url} (vague ${round})…`);
@@ -126,7 +127,7 @@ async function overpass(q) {
         return JSON.parse(txt);
       } catch (e) { console.warn('  échec :', e.message); last = e; }
     }
-    if (round < 4) await sleep(40 * round);
+    if (round < 6) await sleep(45 * round);
   }
   throw last;
 }
@@ -199,12 +200,18 @@ async function main() {
 
   const [s, w] = toLL(-V.osmHalf, V.osmHalf), [n, e] = toLL(V.osmHalf, -V.osmHalf); // toLL(x, z) : z > 0 = sud
   const B = `${s},${w},${n},${e}`;
-  const Q = `[out:json][timeout:240];(
+  // trois requêtes plus courtes : un serveur chargé en accepte une à la fois
+  const QS = [
+    `[out:json][timeout:180];(
     way["building"](${B}); relation["building"](${B});
+  );out geom;`,
+    `[out:json][timeout:180];(
     way["highway"](${B});
     way["railway"~"^(rail|narrow_gauge|rack|funicular|light_rail)$"](${B});
     way["aerialway"](${B});
     way["piste:type"](${B}); relation["piste:type"](${B});
+  );out geom;`,
+    `[out:json][timeout:180];(
     way["natural"~"^(water|glacier|wood|bare_rock|scree|shingle|scrub|heath|grassland)$"](${B});
     relation["natural"~"^(water|glacier|wood|bare_rock|scree|grassland)$"](${B});
     way["landuse"~"^(forest|meadow|grass|farmland|residential|commercial|retail|industrial|recreation_ground|village_green)$"](${B});
@@ -212,8 +219,14 @@ async function main() {
     way["waterway"~"^(river|stream|riverbank)$"](${B});
     node["natural"~"^(peak|saddle)$"](${B});
     node["place"~"^(town|village|hamlet|locality)$"](${B});
-  );out geom;`;
-  const data = await overpass(Q);
+  );out geom;`,
+  ];
+  const data = { elements: [] };
+  const vus = new Set();
+  for (const q of QS) for (const el of (await overpass(q)).elements) {
+    const k = el.type + el.id;
+    if (!vus.has(k)) { vus.add(k); data.elements.push(el); }
+  }
   console.log(`  OSM : ${data.elements.length} éléments`);
 
   const out = {
