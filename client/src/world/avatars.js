@@ -107,6 +107,66 @@ export function cullAvatars(camera, maxDist = 130, radius = 1.6) {
 let viewer = null; // () => position du joueur (LOD d'animation)
 export function setAvatarViewer(fn) { viewer = fn; }
 
+// GANTS DES JOUEURS (18/12/2026, bras unifiés : « les mêmes mains ») : à la
+// première personne les mains sont gantées de noir (arms.js) ; chez les
+// autres et en vue de dos, l'avatar militaire avait les mains nues. On peint
+// donc le gant DANS LA TEXTURE du modèle : tous les triangles portés par les
+// os de la main et des doigts sont remplis de la couleur du gant (un peu
+// transparente : le modelé peint des doigts reste), une fois au chargement.
+const GANT = 'rgba(40, 42, 46, 0.93)';
+const gantes = new Map(); // texture d'origine → copie peinte
+function ganter(scene) {
+  scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const g = o.geometry, uv = g.attributes.uv, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    if (!uv || !si || !sw) return;
+    const main = o.skeleton.bones.map((b) => /Hand|Finger/i.test(b.name));
+    if (!main.some(Boolean)) return;
+    const poids = new Float32Array(uv.count);
+    for (let i = 0; i < uv.count; i++) {
+      let w = 0;
+      for (let c = 0; c < 4; c++) if (main[si.getComponent(i, c)]) w += sw.getComponent(i, c);
+      poids[i] = w;
+    }
+    const mats = [].concat(o.material), idx = g.index?.array;
+    const n = idx ? idx.length : uv.count;
+    const groupes = g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }];
+    for (const gr of groupes) {
+      const mat = mats[gr.materialIndex ?? 0];
+      const tex = mat?.map, img = tex?.image;
+      if (!img?.width) continue;
+      let x = null, W = img.width, H = img.height;
+      for (let t = gr.start; t + 2 < Math.min(n, gr.start + gr.count); t += 3) {
+        const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
+        if (poids[a] < 0.5 || poids[b] < 0.5 || poids[c] < 0.5) continue;
+        if (!x) {
+          // toile à peindre : celle de la texture réduite, sinon une copie
+          let cible = gantes.get(tex);
+          if (!cible) {
+            if (img.getContext) cible = tex;
+            else {
+              const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+              cv.getContext('2d').drawImage(img, 0, 0);
+              cible = new THREE.CanvasTexture(cv);
+              cible.flipY = tex.flipY; cible.colorSpace = tex.colorSpace; cible.wrapS = tex.wrapS; cible.wrapT = tex.wrapT;
+              cible.channel = tex.channel;
+            }
+            gantes.set(tex, cible);
+          }
+          if (cible !== tex) mat.map = cible;
+          x = cible.image.getContext('2d');
+          x.fillStyle = GANT; x.strokeStyle = GANT; x.lineWidth = 2; x.lineJoin = 'round';
+          cible.needsUpdate = true;
+        }
+        const fy = tex.flipY, Y = (v) => (fy ? 1 - v : v) * H;
+        x.beginPath();
+        x.moveTo(uv.getX(a) * W, Y(uv.getY(a))); x.lineTo(uv.getX(b) * W, Y(uv.getY(b))); x.lineTo(uv.getX(c) * W, Y(uv.getY(c)));
+        x.closePath(); x.fill(); x.stroke();
+      }
+    }
+  });
+}
+
 function loadModel(name) {
   if (!models.has(name)) {
     models.set(name, getLoader().then((l) => l.loadAsync(`/avatars/${name}.glb`)).then((g) => {
@@ -126,6 +186,7 @@ function loadModel(name) {
           if (o.material.length === 1) o.material = o.material[0];
         }
       });
+      if (PLAYER_CAST.includes(name)) { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));
   }
