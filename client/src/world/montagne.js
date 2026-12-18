@@ -131,7 +131,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
         #endif
         vMW = (modelMatrix * mw).xyz; }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow;\nvec2 mLumV;\nfloat mShop = 0.0;${LUM_PARS}`)
+      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow;\nvec2 mLumV;\nfloat mShop = 0.0;\nfloat mFlat = 0.0;\nfloat mDark = 0.0;\nfloat mGlass = 0.0;${LUM_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         mLumV = mLum(vMW);
         ${opt.planks ? `
@@ -159,25 +159,72 @@ function snowPatch(mat, snow, lum, opt = {}) {
           scol = mix(scol, vit, bay * (1.0 - min(1.0, mont)));
           scol = mix(scol, store * (0.82 + 0.18 * step(0.5, fract(sc.x * 9.0))), band);
           diffuseColor.rgb = scol;
+          mFlat = 1.0; mGlass = bay * (1.0 - min(1.0, mont));
           mShop = bay * (1.0 - min(1.0, mont)) * (0.12 + 0.88 * step(0.22, sh)) * (0.45 + 0.55 * smoothstep(0.15, 0.73, sc.y)) * (0.8 + 0.2 * step(0.5, fract(sc.x * 4.0 + sh)));
         }
         #endif` : ''}
+        ${opt.planks ? `
+        #ifdef USE_MAP
+        // ÉTAGES : volets fermés par-ci par-là (tous les chalets) ; grands
+        // immeubles (style tiré par immeuble, rangé dans le décalage de u) :
+        // volets de couleur, balcons de bois filants ou par fenêtre, bandeaux
+        if (vMapUv.x > 0.5 && vMapUv.y > 0.0 && abs(vUp) < 0.3 && !(vMapUv.x > 500.0 && vMapUv.y < 1.0)) {
+          vec2 fc = fract(vMapUv), ic = floor(vMapUv);
+          bool imm = vMapUv.x > 500.0;
+          float bk = imm ? floor((vMapUv.x - 1000.0) / 256.0) : 0.0;
+          float ch = fract(sin(dot(mod(ic, 113.0), vec2(41.17, 17.93))) * 24634.63);
+          float inY = step(0.297, fc.y) * step(fc.y, 0.727);
+          float volet = inY * (step(abs(fc.x - 0.2855), 0.0665) + step(abs(fc.x - 0.7145), 0.0665));
+          float vitre = inY * step(abs(fc.x - 0.5), 0.125);
+          float sk = mod(bk, 5.0);
+          vec3 vcol = !imm ? vec3(0.147, 0.068, 0.024) * vColor * 2.2 : sk < 0.5 ? vec3(0.147, 0.068, 0.024) : sk < 1.5 ? vec3(0.035, 0.11, 0.065) : sk < 2.5 ? vec3(0.17, 0.035, 0.03) : sk < 3.5 ? vec3(0.10, 0.15, 0.22) : vec3(0.42, 0.41, 0.37);
+          float lames = clamp(sampledDiffuseColor.r / 0.147, 0.45, 1.0);
+          if (imm) diffuseColor.rgb = mix(diffuseColor.rgb, vcol * lames, volet);
+          if (ch < 0.11) { // volets fermés : plus de vitre, plus de lumière
+            diffuseColor.rgb = mix(diffuseColor.rgb, vColor, volet);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vcol * (0.72 + 0.28 * step(0.3, fract(fc.y * 17.0))) * (1.0 - 0.5 * step(abs(fc.x - 0.5), 0.006)), vitre);
+            mDark = max(mDark, inY); mFlat = max(mFlat, inY * step(abs(fc.x - 0.5), 0.3));
+          }
+          float slate = step(abs(vColor.r - 0.33), 0.02) * step(abs(vColor.b - 0.40), 0.02);
+          if (imm && vMapUv.y >= 1.0 && slate < 0.5) {
+            // (la bande de balcon peinte dans la texture ne vaut que pour les chalets)
+            diffuseColor.rgb = mix(diffuseColor.rgb, vColor, step(abs(fc.y - 0.16), 0.03)); mFlat = max(mFlat, step(abs(fc.y - 0.16), 0.04));
+            float bs = mod(bk, 4.0);
+            float bal = bs < 0.5 ? 1.0 : bs < 1.5 ? step(abs(fc.x - 0.5), 0.36) : 0.0;
+            if (bal > 0.5) {
+              diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.86, 1.0, fc.y)); // ombre du balcon du dessus
+              if (fc.y < 0.325) {
+                float pk = fc.x * 13.0, ph = fract(sin((floor(pk) + ic.x * 13.0) * 12.9898) * 43758.5453);
+                vec3 bois = vec3(0.21, 0.115, 0.05) * (0.8 + 0.3 * ph) * (0.62 + 0.38 * step(0.13, fract(pk)));
+                bois = mix(bois, vec3(0.12, 0.065, 0.03), step(0.262, fc.y));       // main courante
+                bois = mix(bois, vec3(0.045, 0.04, 0.04), step(fc.y, 0.035));       // dalle
+                bois = mix(bois, mix(bois, vec3(0.93, 0.95, 1.0), uSnow), step(0.3, fc.y)); // neige sur la lisse
+                diffuseColor.rgb = bois; mDark = 1.0; mFlat = 1.0;
+              }
+            } else if (fc.y < 0.035) diffuseColor.rgb *= 1.16; // bandeau d'étage
+          }
+        }
+        #endif` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), smoothstep(0.45, 0.85, vUp) * uSnow);`)
+      // relief et brillance de la copie PBR (palier Élevé) : pas de gaufrage tiré
+      // de la texture de fenêtre là où le shader a repeint, vitrines lisses
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (mFlat > 0.5) normal = nonPerturbedNormal;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(0.9, 0.16, mGlass), mFlat);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
     // chaque fenêtre a sa lampe : ~55 % allumées, teinte un peu variée (elles l'étaient toutes, à l'identique)
     if (opt.planks) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       #ifdef USE_MAP
       { vec2 wc = floor(vMapUv); float wh = fract(sin(dot(mod(wc, 97.0), vec2(12.9898, 78.233))) * 43758.5453);
-        totalEmissiveRadiance *= step(0.45, wh) * mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 1.0, 0.92), fract(wh * 7.0));
+        totalEmissiveRadiance *= (1.0 - mDark) * step(0.45, wh) * mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 1.0, 0.92), fract(wh * 7.0));
         if (mShop > 0.0) totalEmissiveRadiance = emissive * vec3(1.0, 0.74, 0.44) * mShop * 0.3; }
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'montagne-neige' + (opt.planks ? '-b' : '');
+  mat.customProgramCacheKey = () => 'montagne-neige2' + (opt.planks ? '-b' : '');
   // palier Élevé : enhance.js remplace un Lambert texturé (les chalets) par une
   // copie PBR et ne reprend QUE `userData.shaderPatch` — sans lui la copie
   // perdait neige des toits, ombres des versants, bardage, boutiques et fenêtres
   mat.userData.shaderPatch = mat.onBeforeCompile;
-  mat.userData.shaderPatchKey = 'montagne-neige' + (opt.planks ? '-b' : '');
+  mat.userData.shaderPatchKey = 'montagne-neige2' + (opt.planks ? '-b' : '');
   return mat;
 }
 
@@ -587,7 +634,8 @@ export async function buildMontagne(ctx, data) {
     const plat = Math.abs(area) / 2 < 0.8 * r.area || r.area > 900;
     // (boutiques : aussi les grands chalets du cœur du bourg, à moins de 900 m du centre)
     const hotel = h >= 8 && (landAt(cx, cz)?.town ?? 0) > 0.3 && ((plat && h >= 9) || (r.area > 220 && Math.hypot(cx, cz) < 900));
-    const uB = hotel ? 1000 * 2.6 : 0;
+    // (+ 256 cellules × style de l'immeuble : volets, balcons — lu par le shader)
+    const uB = hotel ? (1000 + 256 * Math.floor(hash(Math.round(cx * 5) + 3, Math.round(cz * 5) + 9) * 8)) * 2.6 : 0;
     const enduit = PLASTERS[Math.floor(hash(Math.round(cx * 3) + 11, Math.round(cz * 3) + 5) * PLASTERS.length)];
     const split = base + (hotel ? 2.8 : Math.min(3.2, h * 0.45));
     const comble = hotel && plat && eave - split > 6.5 ? eave - 2.8 : eave;
