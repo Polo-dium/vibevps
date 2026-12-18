@@ -252,8 +252,8 @@ body.moto-drive .moto-btn { display: flex; }
     const px = p?.x ?? R.x, pz = p?.z ?? R.z;
     const monde = (c) => { const g = prise(c, R.steer), v = _vc.set(g[0], g[1], g[2]).applyEuler(eul); return [px + v.x, py + v.y, pz + v.z]; };
     if (bord && tenir) {
-      const ax = _vc.set(gc, 0, -gs).applyEuler(eul);
-      ctx.armsHold = { l: monde(-1), r: arme ? null : monde(1), axe: [ax.x, ax.y, ax.z] };
+      const ax = _vc.set(gc, 0, -gs).applyEuler(eul), axe = [ax.x, ax.y, ax.z]; // (relevé AVANT monde(), qui réutilise _vc : l'axe sortait vertical, mains pouce en l'air / en bas)
+      ctx.armsHold = { l: monde(-1), r: arme ? null : monde(1), axe };
     } else ctx.armsHold = null;
     const corps = tenir && !bord;
     ctx.selfPose = {
