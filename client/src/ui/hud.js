@@ -524,6 +524,13 @@ export function createUi() {
       }
     }
 
+    // arrivée d'un voyage (train, route, menu Chamonix ↔ Lyon) : on ne
+    // redemande pas de jouer, sinon on croyait que le jeu avait planté
+    let voyage = false;
+    try { voyage = sessionStorage.getItem('lyon_voyage') === '1'; sessionStorage.removeItem('lyon_voyage'); } catch { /* rien */ }
+    if (me && voyage) return state.auth;
+    const villeHome = new URLSearchParams(location.search).get('ville');
+
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
       overlay.className = 'overlay';
@@ -537,7 +544,7 @@ export function createUi() {
             <div class="home-river"></div>
             <div class="home-player">▲</div>
           </div>
-          <div class="home-title">LYON <span>ARCADE</span></div>
+          <div class="home-title">${villeHome === 'chamonix' ? 'CHAMONIX <span>VIBE</span>' : villeHome === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'LYON <span>ARCADE</span>'}</div>
           <p class="sub">Lyon en low-poly, ${window.lyonDesktop ? "en multijoueur" : "direct dans ton navigateur"} : tague Bellecour,
           pilote un avion, joue aux bornes et défie les gones.</p>
           <div class="home-features" aria-label="Fonctionnalités du jeu">

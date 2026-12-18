@@ -212,12 +212,12 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-ville').onclick = () => {
       const q = new URLSearchParams(location.search);
       if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
-      location.search = q.toString();
+      try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     };
     overlay.querySelector('#keys-course')?.addEventListener('click', () => {
       const q = new URLSearchParams(location.search);
       q.set('ville', 'route');
-      location.search = q.toString();
+      try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     });
     // version de bureau (Steam) : plein écran et sortie du jeu
     overlay.querySelector('#keys-lang')?.addEventListener('click', () => setLang(EN ? 'fr' : 'en'));

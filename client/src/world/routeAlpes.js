@@ -567,7 +567,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       titre: `🏁 Arrivée à Chamonix — ${fmt(ms)}${record ? ' · RECORD !' : ''}`,
       texte: record ? 'Nouveau record personnel 🎉' : `Record : ${fmt(rec.best)}`,
       options: [
-        { label: '🏔️ Continuer à Chamonix (au pied du Mont Blanc)', action: () => { const q = new URLSearchParams(location.search); q.set('ville', 'chamonix'); q.set('arrivee', 'route'); location.search = q.toString(); } },
+        { label: '🏔️ Continuer à Chamonix (au pied du Mont Blanc)', action: () => { const q = new URLSearchParams(location.search); q.set('ville', 'chamonix'); q.set('arrivee', 'route'); try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString(); } },
         { label: '🔁 Recommencer la course', action: reprendre },
       ],
       annuler: 'Échap — Rester ici',

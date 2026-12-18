@@ -91,6 +91,7 @@ const BUILTINS = [
   ['petanque', 'PÉTANQUE DE BELLECOUR'], // score = 2000 − cm du cochonnet
   ['parkour', 'PARKOUR DES TOITS'], // 36000 − dixièmes, comme les courses
   ['route-mont-blanc', 'LYON → MONT BLANC'], // course de la route des Alpes, même barème
+  ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)
   ['invasion', 'INVASION DES GONES'], // zombies dégommés en une nuit
   ['peche', 'CONCOURS DE PÊCHE'], // taille du poisson en cm
   ['koth', 'ROI DE LA COLLINE'], // secondes tenues dans la zone en un tour

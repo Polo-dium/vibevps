@@ -722,6 +722,37 @@ export const audio = {
     this._skid.bp.frequency.setTargetAtTime(1250 + k * 650 + Math.sin(t * 37) * 90, t, 0.04);
   },
 
+  // Vent de la vitesse (ski, snowboard) : souffle grave filtré qui monte et
+  // se creuse avec la vitesse, de rares rafales ; k = 0..1 (0 = silence)
+  wind(k) {
+    if (!ctx) return;
+    k = Math.max(0, Math.min(1, Number(k) || 0));
+    if (!this._wind) {
+      if (k <= 0) return;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 300;
+      lp.Q.value = 0.9;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'peaking';
+      bp.frequency.value = 700;
+      bp.gain.value = 6;
+      const g = ctx.createGain();
+      g.gain.value = 0.0001;
+      src.connect(lp).connect(bp).connect(g).connect(master);
+      src.start();
+      this._wind = { src, lp, bp, g };
+    }
+    const t = ctx.currentTime, W = this._wind;
+    const gust = 0.85 + 0.15 * Math.sin(t * 1.7) * Math.sin(t * 0.63);
+    W.g.gain.setTargetAtTime(k * k * 0.2 * gust, t, 0.15);
+    W.lp.frequency.setTargetAtTime(260 + k * 1500, t, 0.2);
+    W.bp.frequency.setTargetAtTime(500 + k * 900 + Math.sin(t * 2.3) * 120, t, 0.2);
+  },
+
   // Klaxon deux tons, très français
   horn() {
     if (!ctx) return;

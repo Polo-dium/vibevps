@@ -96,9 +96,24 @@ function pylonGeo() {
 export function buildRemontees(ctx, data, H) {
   const lines = [];
   const camPos = () => ctx.camera?.position ?? new THREE.Vector3();
-  for (const a of data.aerialways ?? []) {
+  // lignes coupées en plusieurs ways OSM (au milieu d'une portée) : raboutées
+  // bout à bout, sinon chaque morceau avait ses « gares » perchées dans le vide
+  const ways = (data.aerialways ?? []).filter((a) => KINDS[a.k] && !/service/i.test(a.n ?? '') && a.p.length >= 4).map((a) => ({ ...a, p: [...a.p] }));
+  for (let merged = true; merged;) {
+    merged = false;
+    for (const a of ways) {
+      if (a.dead) continue;
+      const ex = a.p.at(-2), ez = a.p.at(-1);
+      const b = ways.find((w) => w !== a && !w.dead && w.k === a.k && Math.hypot(w.p[0] - ex, w.p[1] - ez) < 6 && (!w.n || !a.n || w.n === a.n));
+      if (!b) continue;
+      a.p.push(...b.p.slice(2));
+      b.dead = true;
+      merged = true;
+    }
+  }
+  for (const a of ways) {
+    if (a.dead) continue;
     const K = KINDS[a.k];
-    if (!K || /service/i.test(a.n ?? '') || a.p.length < 4) continue;
     // appuis (x, z, y du câble) : gares aux bouts, pylônes entre
     const sup = [];
     for (let i = 0; i < a.p.length; i += 2) {
@@ -149,18 +164,78 @@ export function buildRemontees(ctx, data, H) {
   };
 
   // ---------- câbles et pylônes
-  const seg = [];
+  // Un trait fait 1 px à toute distance : vus de loin, les câbles des
+  // télésièges griffonnaient la vallée. Ils s'effacent avec la distance (les
+  // grands téléphériques restent lisibles loin).
+  const wireMat = (d0, d1) => new THREE.ShaderMaterial({
+    uniforms: { uF: { value: new THREE.Vector2(d0, d1) } },
+    vertexShader: 'varying float vD; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec2 uF; varying float vD; void main() { float a = 1.0 - smoothstep(uF.x, uF.y, vD); if (a < 0.02) discard; gl_FragColor = vec4(0.09, 0.09, 0.1, a * 0.9); }',
+    transparent: true, depthWrite: false,
+  });
   let nPyl = 0;
-  for (const l of lines) {
-    for (const tr of [l.up, l.down]) for (let i = 0; i + 1 < tr.t.length; i++) seg.push(...tr.t[i], ...tr.t[i + 1]);
-    nPyl += l.sup.filter((s) => !s[3]).length;
+  for (const [nom, grands, d0, d1] of [['cables', true, 1400, 3200], ['cables-petits', false, 260, 700]]) {
+    const seg = [];
+    for (const l of lines) {
+      if ((l.k === 'cable_car' || l.k === 'gondola') !== grands) continue;
+      for (const tr of [l.up, l.down]) for (let i = 0; i + 1 < tr.t.length; i++) seg.push(...tr.t[i], ...tr.t[i + 1]);
+    }
+    if (!seg.length) continue;
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+    const cables = new THREE.LineSegments(cg, wireMat(d0, d1));
+    cables.name = nom;
+    cables.frustumCulled = false;
+    ctx.scene.add(cables);
   }
-  const cg = new THREE.BufferGeometry();
-  cg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
-  const cables = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0x1c1d20 }));
-  cables.name = 'cables';
-  cables.frustumCulled = false;
-  ctx.scene.add(cables);
+  for (const l of lines) nPyl += l.sup.filter((s) => !s[3]).length;
+
+  // ---------- gares aux deux bouts : le câble entre dans un bâtiment
+  {
+    const parts = [];
+    const STA = { // largeur (en travers), longueur, hauteur au-dessus du câble
+      cable_car: [15, 16, 4], gondola: [10, 13, 3], chair_lift: [8, 9, 1.6], drag_lift: [3.2, 3.2, 0],
+    };
+    const beton = [0.62, 0.62, 0.6], bois = [0.45, 0.31, 0.19], toit = [0.3, 0.31, 0.33], sombre = [0.08, 0.09, 0.1];
+    for (const l of lines) {
+      const S = STA[l.k] ?? STA.chair_lift;
+      for (const [pt, nxt] of [[l.a0, l.up.t[Math.min(3, l.up.t.length - 1)]], [l.a1, l.up.t[Math.max(0, l.up.t.length - 4)]]]) {
+        const x = pt[0], z = pt[2], g = Math.min(H(x, z), H(x + 6, z), H(x - 6, z), H(x, z + 6), H(x, z - 6));
+        const yaw = Math.atan2(nxt[0] - x, nxt[2] - z); // +z local vers la ligne
+        const top = l.K.sol ? g + 2.6 : pt[1] + S[2];
+        const h = top - g + 1.5;
+        const local = [];
+        if (l.k === 'drag_lift') {
+          piece(box(S[0], 2.4, S[1], 0, 1.2, 0), bois, local);
+          piece(box(S[0] + 0.6, 0.25, S[1] + 0.6, 0, 2.5, 0), toit, local);
+        } else if (l.k === 'chair_lift') {
+          // gare ouverte : poulie sous un toit sur poteaux
+          for (const [px, pz] of [[-S[0] / 2, -S[1] / 2], [S[0] / 2, -S[1] / 2], [-S[0] / 2, S[1] / 2], [S[0] / 2, S[1] / 2]]) piece(box(0.4, h, 0.4, px, h / 2 - 1.5, pz), beton, local);
+          piece(box(S[0] + 1, 0.6, S[1] + 1, 0, h - 1.2, 0), toit, local);
+          piece(new THREE.CylinderGeometry(S[0] / 2 - 0.6, S[0] / 2 - 0.6, 0.5, 16).translate(0, pt[1] - g + 0.2, 0), [0.75, 0.2, 0.15], local);
+          piece(box(S[0] - 1, 0.6, S[1] - 1, 0, -1.2, 0), beton, local);
+        } else {
+          piece(box(S[0], h, S[1], 0, h / 2 - 1.5, 0), beton, local);
+          piece(box(S[0] + 1.2, 0.7, S[1] + 1.2, 0, h - 1.15, 0), toit, local);
+          // bouche où entre le câble (côté ligne)
+          piece(box(S[0] * 0.7, Math.min(h - 2, l.k === 'cable_car' ? 9 : 5), 0.2, 0, pt[1] - g - (l.k === 'cable_car' ? 4.5 : 2.2), S[1] / 2 + 0.05), sombre, local);
+          // vitrage le long du flanc
+          piece(box(0.15, 1.6, S[1] * 0.7, S[0] / 2 + 0.05, Math.max(2, h * 0.45), 0), [0.2, 0.28, 0.36], local);
+          piece(box(0.15, 1.6, S[1] * 0.7, -S[0] / 2 - 0.05, Math.max(2, h * 0.45), 0), [0.2, 0.28, 0.36], local);
+        }
+        const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, g, z);
+        for (const geo of local) parts.push(geo.applyMatrix4(m));
+        const r = Math.hypot(S[0], S[1]) / 2;
+        if (r > 2) ctx.colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, minY: g - 2, maxY: top + 1, obb: [x, z, yaw + Math.PI, S[1] / 2, S[0] / 2] });
+      }
+    }
+    if (parts.length) {
+      const sm = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
+      sm.name = 'gares-remontees';
+      sm.castShadow = sm.receiveShadow = true;
+      ctx.scene.add(sm);
+    }
+  }
   const pylMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const pyl = new THREE.InstancedMesh(pylonGeo(), pylMat, Math.max(1, nPyl));
   pyl.name = 'pylones';

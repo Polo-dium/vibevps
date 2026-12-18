@@ -46,8 +46,25 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
   const slots = [];
   const bannerKills = () => setBanner(`🧟 Vague ${wave} · ${kills} gone${kills > 1 ? 's' : ''} zombie${kills > 1 ? 's' : ''} dégommé${kills > 1 ? 's' : ''} cette nuit`);
 
+  // montagne (18/12/2026, Polo) : pas de zombies sur les pistes ni sur la
+  // route des Alpes, seulement dans le bourg de Chamonix (sol « bourg » de la
+  // carte d'occupation, près des chalets) ; ils ressortent quand on y revient
+  let townT = 0, inTown = true;
+  const enVille = () => {
+    if (!ctx.ville) return true;
+    if (ctx.ville !== 'chamonix') return false;
+    if ((townT -= 1) <= 0) {
+      townT = 30;
+      const p = ctx.playerPos?.();
+      let t = 0;
+      if (p) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) t = Math.max(t, ctx.montagne?.landAt?.(p.x + i * 40, p.z + j * 40)?.town ?? 0);
+      // un peu d'hystérésis : on ne les fait pas disparaître au bord du bourg
+      inTown = p ? (inTown ? t > 0.02 : t > 0.25) && p.y - (ctx.terrainHeight?.(p.x, p.z) ?? p.y) < 40 : false;
+    }
+    return inTown;
+  };
   const isInvasionNight = () =>
-    (globalThis.__invasion ?? (Math.floor(Date.now() / DAY_MS) % 3 === 1 && (ctx.env?.night ?? 0) > 0.35));
+    (globalThis.__invasion ?? (Math.floor(Date.now() / DAY_MS) % 3 === 1 && (ctx.env?.night ?? 0) > 0.35)) && enVille();
 
   // --- Obstacles : murs, voitures garées, mobilier de plus de 1 m ----------------
   const ground = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
@@ -370,7 +387,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       kills = 0; wave = 1; activeT = 0; bouchonSeen = false; bossDone = false;
       if (!slots.length) for (let i = 0; i < poolSize; i++) slots.push(makeSlot(i));
       boss ??= makeSlot(poolSize, '🧟 Gnafron');
-      notify('🧟 INVASION ! Les gones zombies sortent des traboules — défends la Presqu’île, gone !');
+      notify(ctx.ville ? '🧟 INVASION ! Des zombies envahissent les rues de Chamonix — défends le bourg !' : '🧟 INVASION ! Les gones zombies sortent des traboules — défends la Presqu’île, gone !');
       bannerKills();
     } else if (!want && active) {
       active = false;

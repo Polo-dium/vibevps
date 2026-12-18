@@ -914,8 +914,7 @@ export function createWeapon(camera, scene, shootables, {
     refillAkimbo();
     reloading = 0;
     cooldown = 0;
-    flash.position.copy(FLASH_HOME);
-    if (sil()) flash.position.z -= 0.17; // bouche du silencieux
+    placeFlash();
     // Akimbo : chaque main sur SON pistolet (arms.js lit ces prises à la
     // place de ses prises fusil par défaut).
     holder.userData.grips = GRIPS[id] ?? null;
@@ -1526,9 +1525,18 @@ export function createWeapon(camera, scene, shootables, {
     onKick?.(0.12, 0); // la tête part en arrière
     setTimeout(() => {
       flash.rotation.set(0, 0, 0);
-      flash.position.copy(FLASH_HOME);
-      if (sil()) flash.position.z -= 0.17;
+      placeFlash();
     }, 400);
+  }
+  // Éclair DEVANT la bouche de l'arme en main (retour de Polo du 18/12/2026 :
+  // à une position fixe, il tombait sur le guidon des armes longues)
+  function placeFlash() {
+    const mz = muzzleInHolder();
+    if (mz && !sil()) flash.position.set(mz.x, mz.y, mz.z - 0.11);
+    else {
+      flash.position.copy(FLASH_HOME);
+      if (sil()) flash.position.z -= 0.17; // bouche du silencieux
+    }
   }
 
   return {

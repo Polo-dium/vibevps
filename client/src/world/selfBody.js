@@ -37,18 +37,22 @@ export function createSelfBody(ctx, { controls, getName }) {
       !state.photoMode && !state.driving && !ctx.inPocketHidden && !ctx.hideSelfBody;
     if (g.visible !== show) g.visible = show;
     if (!show) return;
-    const p = controls.position, yaw = controls.yaw;
+    // ski / snowboard (glisse.js) : corps tourné comme les skis, jambes
+    // immobiles (genoux pliés), plus de foulée qui court sur place
+    const pose = ctx.selfPose;
+    const p = controls.position, yaw = pose?.yaw ?? controls.yaw;
     // un peu en retrait de l'œil : le torse ne mange pas l'image quand on
     // regarde ses pieds
     const back = follow ? 0 : 0.3;
-    g.position.set(p.x + Math.sin(yaw) * back, p.y, p.z + Math.cos(yaw) * back);
+    const ay = pose?.anchorYaw ?? yaw; // (snowboard : corps de biais, posé au milieu de la planche)
+    g.position.set(p.x + Math.sin(ay) * back, pose?.y ?? p.y, p.z + Math.cos(ay) * back);
     g.rotation.y = yaw;
     const v = dt > 0 ? Math.hypot(p.x - lastX, p.z - lastZ) / dt : 0;
     lastX = p.x; lastZ = p.z;
     speed += (Math.min(v, 12) - speed) * Math.min(1, dt * 10);
-    g.userData.crouch = controls.crouched;
+    g.userData.crouch = pose ? !!pose.crouch : controls.crouched;
     g.userData.baseY = p.y;
-    body.animate(0, (controls.onGround ? speed : 0) * 2.6);
+    body.animate(0, pose ? 0 : (controls.onGround ? speed : 0) * 2.6);
     for (const [bone, scale] of hidden) {
       if (follow) bone.scale.copy(scale);
       else bone.scale.setScalar(0.0001);

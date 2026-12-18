@@ -34,6 +34,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // réglé lorsque le pouce revient au centre.
   const touchPlane = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
   let wantJump = false;
+  let jumpTouchHeld = false;
   // Mode véhicule : quand il est défini, update() conduit au lieu de marcher
   // ({ heading, speed, onHorn, onCrash } — la position reste `pos`)
   let vehicle = null;
@@ -446,7 +447,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         eyeY = pos.y + (p.eye ?? EYE_HEIGHT); // assis sur un banc : œil plus bas
         camera.position.set(pos.x, eyeY, pos.z);
         camera.rotation.order = 'YXZ';
-        camera.rotation.set(pitch, yaw, 0);
+        // figures à ski (glisse.js) : salto (tangage ajouté), vrille, roulis
+        camera.rotation.set(pitch + (p.pitch ?? 0), yaw + (p.yawAdd ?? 0), p.roll ?? 0);
+        wantJump = false;
         return;
       }
     }
@@ -1080,6 +1083,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       return vehicle.thirdPerson ? 'poursuite' : 'cockpit';
     },
     jump() { wantJump = true; },
+    // saut tenu (clavier ESPACE, bouton SAUT maintenu) : saut chargé à ski
+    jumpHeld() { return keys.has('Space') || jumpTouchHeld; },
+    setJumpHeld(on) { jumpTouchHeld = !!on; },
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;

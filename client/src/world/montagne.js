@@ -144,6 +144,8 @@ export async function buildMontagne(ctx, data) {
   const snowLine = SNOW_LINE[season];
   const snowU = { value: season === 'hiver' ? 1 : 0.6 };
   ctx.montagne = { H, snowLine, season, data };
+  // trottoirs de sortie des zombies (invasion.js, bourg seulement)
+  ctx.streetRoads = (data.roads ?? []).filter((r) => !r.s && !r.t && (r.w ?? 0) >= 4.5);
 
   await pause('Le relief du massif…', 70);
   // ---------- carte d'occupation du sol (2 canevas : R forêt / G glacier /
@@ -224,6 +226,11 @@ export async function buildMontagne(ctx, data) {
     uSnowLine: { value: snowLine }, uSnow: snowU,
   };
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
+  // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
+  // des rangées de tirets sombres sur les facettes du relief, qui
+  // apparaissaient et disparaissaient avec les chutes de neige
+  groundMat.defines = { NO_SNOW: '' };
   groundMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -422,8 +429,8 @@ export async function buildMontagne(ctx, data) {
   for (const b of data.buildings ?? []) {
     const p = b.p;
     if (p.length < 6) continue;
-    let cx = 0, cz = 0, lo = Infinity;
-    for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; lo = Math.min(lo, H(p[i], p[i + 1])); }
+    let cx = 0, cz = 0, lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; const y = H(p[i], p[i + 1]); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     cx /= p.length / 2; cz /= p.length / 2;
     if (Math.abs(cx) > half - 50 || Math.abs(cz) > half - 50) continue;
     const r = minRect(p);
@@ -431,12 +438,20 @@ export async function buildMontagne(ctx, data) {
     if (!r || Math.min(r.a1 - r.a0, r.b1 - r.b0) < 3.5 || r.area < 16) continue;
     const B = bucket(cx, cz);
     const h = Math.min(b.h ?? 8, 40);
-    const y0 = lo - 0.6, eave = lo + h;
+    // chalet adossé à la pente : le toit reste au-dessus du sol côté amont
+    // (sinon la pente le recouvrait : « des chalets sans toit », Polo)
+    const y0 = lo - 0.6, eave = Math.max(lo + h, hi + 2.6);
     const hb = hash(Math.round(cx * 7), Math.round(cz * 7));
     const upperWood = h <= 14 && hb > 0.15;
     // murs : rez en pierre / enduit, étages en bois (chalet) ou enduit
+    // contour sans doublons ni point de fermeture : ShapeUtils les supporte
+    // mal (toits plats absents ou troués, retour de Polo du 18/12/2026)
     const ring = [];
-    for (let i = 0; i < p.length; i += 2) ring.push([p[i], p[i + 1]]);
+    for (let i = 0; i < p.length; i += 2) {
+      const q = ring.at(-1);
+      if (!q || Math.hypot(q[0] - p[i], q[1] - p[i + 1]) > 0.05) ring.push([p[i], p[i + 1]]);
+    }
+    while (ring.length > 3 && Math.hypot(ring[0][0] - ring.at(-1)[0], ring[0][1] - ring.at(-1)[1]) <= 0.05) ring.pop();
     let area = 0;
     for (let i = 0; i < ring.length; i++) { const [a, c] = ring[i], [d, e] = ring[(i + 1) % ring.length]; area += a * e - d * c; }
     const ccw = area > 0;
@@ -715,6 +730,23 @@ export async function buildMontagne(ctx, data) {
     nearT.instanceMatrix.needsUpdate = farT.instanceMatrix.needsUpdate = true;
     ctx.montagne.arbres = [n1, n2];
   };
+  // tronc le plus proche (même tirage que la plantation proche, pas de 6,5 m) :
+  // les skieurs s'y cognent (glisse.js) → [x, z, distance] ou null
+  ctx.montagne.arbreProche = (x, z, r = 2) => {
+    const step = 6.5;
+    let best = null;
+    for (let j = Math.floor((z - r) / step) - 1; j <= Math.floor((z + r) / step); j++) {
+      for (let i = Math.floor((x - r) / step) - 1; i <= Math.floor((x + r) / step); i++) {
+        const tx = (i + hash(i, j)) * step, tz = (j + hash(j + 7919, i + 104729)) * step;
+        const d = Math.hypot(tx - x, tz - z);
+        if (d > r || (best && d >= best[2])) continue;
+        const k = treeOk(tx, tz);
+        if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) continue;
+        best = [tx, tz, d];
+      }
+    }
+    return best;
+  };
   ctx.updatables.push(() => {
     const p = camPos();
     // en altitude, la forêt lointaine suffit (rien de proche à planter)
@@ -741,21 +773,25 @@ export async function buildMontagne(ctx, data) {
     if (shown.some((o) => Math.hypot(o[0] - pk[0], o[1] - pk[1]) < 1200)) continue;
     shown.push(pk);
   }
-  for (const [x, z, ele, name] of shown) {
+  for (const [x, z, ele, name0] of shown) {
+    // « Mont Blanc / Monte Bianco » → « Mont Blanc » ; le Mont Blanc en doré,
+    // plus gros : on ne le confond plus avec le Mont Maudit, plus proche
+    const name = String(name0).split(' / ')[0];
+    const roi = name === 'Mont Blanc';
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
     const g = c.getContext('2d');
-    g.font = 'bold 40px system-ui, sans-serif'; g.textAlign = 'center';
+    g.font = `bold ${roi ? 46 : 40}px system-ui, sans-serif`; g.textAlign = 'center';
     g.lineWidth = 8; g.strokeStyle = 'rgba(10,20,40,0.8)';
-    const label = `${name} ${ele} m`;
-    g.strokeText(label, 256, 56); g.fillStyle = '#fff'; g.fillText(label, 256, 56);
+    const label = `${roi ? '👑 ' : ''}${name} ${ele.toLocaleString('fr-FR')} m`;
+    g.strokeText(label, 256, 56); g.fillStyle = roi ? '#ffd84d' : '#fff'; g.fillText(label, 256, 56);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, depthWrite: false, sizeAttenuation: false, fog: false, transparent: true }));
-    sp.scale.set(0.16, 0.03, 1);
+    sp.scale.set(roi ? 0.2 : 0.16, roi ? 0.0375 : 0.03, 1);
     sp.position.set(x, H(x, z) + 60, z);
     sp.name = 'sommet';
     sp.userData.repereJeu = 1;
     scene.add(sp);
-    ctx.pois?.push({ id: 'sommet-' + name, nom: name, emoji: '🏔️', x, z });
+    ctx.pois?.push({ id: 'sommet-' + name, nom: name, emoji: roi ? '👑' : '🏔️', x, z });
   }
   await pause('Les remontées mécaniques…', 92);
   try { buildRemontees(ctx, data, H); } catch (e) { console.warn('[remontées]', e); }

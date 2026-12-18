@@ -7,6 +7,7 @@ import { buildCity } from './world/city.js';
 import { makeParachuteModel } from './world/equipement.js';
 import { buildRealCity } from './world/cityReal.js';
 import { buildMontagne } from './world/montagne.js';
+import { createSommets } from './world/sommets.js';
 import { createVoyage } from './world/voyage.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
@@ -229,7 +230,7 @@ async function boot() {
   const inviteFriend = new URLSearchParams(location.search).get('ami');
 
   // État partagé du monde
-  loading.set('Chargement de Bellecour…', 68);
+  loading.set(VILLE ? 'Les autres skieurs arrivent…' : 'Chargement de Bellecour…', 68);
   let worldState;
   try {
     const result = await worldStatePromise;
@@ -684,7 +685,7 @@ async function boot() {
 
   // Vrai Lyon (données OpenStreetMap) si le fichier a été généré sur le
   // serveur avec tools/fetch-osm.mjs, sinon ville procédurale.
-  loading.set('Construction des quais et des rues…', 74);
+  loading.set(VILLE === 'route' ? 'On sculpte les montagnes…' : VILLE ? 'Le massif du Mont Blanc sort de la brume…' : 'Construction des quais et des rues…', 74);
   await nextPaint();
   const osmData = await osmPromise;
   const villeData = VILLE ? await villePromise : null;
@@ -1677,6 +1678,7 @@ async function boot() {
   });
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
+  try { createSommets(ctx, { controls, notify: ui.toast, audio, confetti: (n) => ui.spawnConfetti(n) }); } catch (e) { console.warn('[sommets]', e); }
 
   // La Quenelle dorée : chasse au trésor toutes les 5 min, calée sur
   // l'horloge partagée (voir world/quenelle.js) — le serveur arbitre.
@@ -2121,6 +2123,7 @@ async function boot() {
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)
   ctx.moveIntent = () => controls.moveIntent();
   ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
+  ctx.jumpHeld = () => !state.overlayOpen && controls.jumpHeld(); // saut chargé à ski (glisse.js)
   ctx.rangerArme = () => { if (state.weaponEquipped) weapon.toggle(false); }; // pédalo, manèges calmes
 
   // Easter egg de la statue : voix royale, clameur… puis VENGEANCE. Les

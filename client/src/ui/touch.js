@@ -718,7 +718,7 @@ export function createTouchControls({
     if (controls.flying || controls.vehicle?.plane) controls.setTouchThrust(true);
     // au volant : maintenu = frein à main (drift), touché bref = klaxon
     else if (controls.vehicle) controls.setHandbrake(true);
-    else controls.jump();
+    else { controls.jump(); controls.setJumpHeld?.(true); } // (maintenu : saut chargé à ski, glisse.js)
   }, { passive: false });
   jumpBtn.addEventListener('touchmove', (e) => {
     if (!jumpTouch || !controls.flying) return;
@@ -738,6 +738,7 @@ export function createTouchControls({
     if (!jumpTouch) return;
     for (const t of e.changedTouches) {
       if (t.identifier !== jumpTouch.id) continue;
+      controls.setJumpHeld?.(false);
       if (!jumpTouch.held) controls.setTouchThrust(false);
       if (controls.vehicle && !controls.vehicle.plane) {
         controls.setHandbrake(false);
@@ -787,12 +788,12 @@ export function createTouchControls({
   tap('#tb-ville', () => {
     const q = new URLSearchParams(location.search);
     if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
-    location.search = q.toString();
+    try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
   });
   tap('#tb-course', () => { // course Lyon → Mont Blanc par la route (world/routeAlpes.js)
     const q = new URLSearchParams(location.search);
     q.set('ville', 'route');
-    location.search = q.toString();
+    try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
   });
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));

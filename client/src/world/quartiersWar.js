@@ -59,7 +59,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
     if (checkT > 0) return;
     checkT = 0.5;
     const p = controls.position;
-    const id = ctx.inHiFi || ctx.inPocket?.(p.x, p.z) ? null : quartierAt(p.x, p.z);
+    const id = ctx.ville || ctx.inHiFi || ctx.inPocket?.(p.x, p.z) ? null : quartierAt(p.x, p.z); // pas de quartiers lyonnais en montagne
     if (id !== here) {
       const first = here === undefined;
       here = id;

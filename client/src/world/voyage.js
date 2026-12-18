@@ -41,6 +41,7 @@ function partir(vers, depuis) {
   ecran.innerHTML = `<div style="font-size:22px">${route ? '🚗' : '🚆'} ${arrets[0]} → ${arrets.at(-1)}</div>
     <canvas width="960" height="400" style="width:min(92vw,960px);border-radius:18px;border:10px solid #2b3442;box-shadow:0 10px 40px #000"></canvas>
     <div id="voyage-arret" style="opacity:.9">Départ…</div>
+    <div id="voyage-info" style="min-height:2.6em;max-width:min(92vw,900px);text-align:center;font:500 15px system-ui,sans-serif;color:#cfe2f5"></div>
     <div style="width:min(92vw,960px);height:8px;background:#253043;border-radius:4px;overflow:hidden"><div id="voyage-barre" style="height:100%;width:0;background:#f2c230"></div></div>
     <div style="opacity:.6;font-size:13px">${route ? 'Liaison vers le départ de la course Lyon → Mont Blanc (≈ 3 min de chrono)' : '3 h 40 de train en vrai (TER puis Mont-Blanc Express) — ici quelques secondes'}</div>
     <button id="voyage-passer" style="padding:8px 18px;border-radius:12px;border:0;background:#f2c230;color:#1b1b1b;font:700 15px system-ui">Passer ▶</button>`;
@@ -48,6 +49,22 @@ function partir(vers, depuis) {
   const cv = ecran.querySelector('canvas'), g = cv.getContext('2d');
   const W = cv.width, Hc = cv.height, DUR = route ? 4000 : 8000, t0 = performance.now();
   const arreter = ecran.querySelector('#voyage-arret'), barre = ecran.querySelector('#voyage-barre');
+  // ce qui attend à l'arrivée, pendant le trajet (et le chargement qui suit)
+  const INFOS = vers === 'lyon' ? [
+    '🏙️ Retour à Lyon : tags, arène, bornes d’arcade, avions…',
+    '🚆 Le train arrive en gare de la Part-Dieu.',
+  ] : route ? [
+    '🏁 Course chronométrée : 5 points de passage, record personnel.',
+    '🏎️ Ta voiture t’attend sur la grille — le panneau à côté permet d’en changer.',
+    '🏔️ Au bout de la vallée : le Mont Blanc, puis Chamonix.',
+  ] : [
+    '🏔️ Chamonix, 1 035 m, au pied du Mont Blanc (4 807 m) — le relief est le vrai (IGN).',
+    '🚡 E en gare : téléphérique de l’Aiguille du Midi, Brévent, Flégère…',
+    '🎿 K : skis puis snowboard. SAUT maintenu = plus haut ; en l’air, salto et cork.',
+    '🪂 Y en haut d’une pente : parapente. 🔭 Jumelles : vise un sommet.',
+    '⛰️ Gravis le Mont Blanc : il devient un point de départ pour tes descentes.',
+  ];
+  const info = ecran.querySelector('#voyage-info');
   // relief des plans successifs (bruit fixe)
   const ridge = (x, seed, amp) => {
     let y = 0;
@@ -62,6 +79,7 @@ function partir(vers, depuis) {
     if (route) { q.set('ville', 'route'); q.delete('arrivee'); }
     else if (vers === 'chamonix') { q.set('ville', 'chamonix'); q.set('arrivee', 'gare'); }
     else { q.delete('ville'); q.set('arrivee', 'part-dieu'); }
+    try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ }
     location.search = q.toString();
   };
   ecran.querySelector('#voyage-passer').onclick = go;
@@ -80,7 +98,24 @@ function partir(vers, depuis) {
       { v: 0.45, base: 320, amp: 18 + alpes * 30, c: alpes > 0.5 ? '#203a2a' : '#4d6b3a', s: 3.7 },
       { v: 1.0, base: 360, amp: 6, c: '#3c5230', s: 5.1 },
     ];
+    // le massif du Mont Blanc se dessine au fond en approchant (dôme, aiguilles)
+    const dessinerMB = () => {
+      if (vers === 'lyon' || alpes <= 0.25) return;
+      const k = Math.min(1, (alpes - 0.25) / 0.6), cx = W * 0.62 - off * 0.01, base = 270;
+      g.globalAlpha = k;
+      g.fillStyle = '#eef4fb';
+      g.beginPath();
+      g.moveTo(cx - 330, base);
+      for (const [dx, dy] of [[-250, -70], [-190, -55], [-120, -120], [-60, -150], [0, -175], [50, -168], [95, -150], [130, -160], [150, -205], [162, -150], [200, -132], [230, -150], [250, -130], [330, -60], [400, -20]]) g.lineTo(cx + dx, base + dy * (0.6 + 0.4 * k));
+      g.lineTo(cx + 420, base); g.fill();
+      g.fillStyle = '#8fa6bf';
+      g.beginPath(); g.moveTo(cx + 150, base - 205 * (0.6 + 0.4 * k)); g.lineTo(cx + 175, base - 120); g.lineTo(cx + 135, base - 110); g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = '#fff'; g.font = '700 16px system-ui'; g.textAlign = 'center';
+      if (k > 0.6) g.fillText('Mont Blanc 4 807 m', cx, base - 175 * (0.6 + 0.4 * k) - 12);
+    };
     for (const p of plans) {
+      if (p === plans[1]) dessinerMB(); // derrière les collines, devant les Alpes lointaines
       g.fillStyle = p.c;
       g.beginPath(); g.moveTo(0, Hc);
       for (let x = 0; x <= W; x += 8) g.lineTo(x, p.base - Math.abs(ridge(x + off * p.v, p.s, p.amp)));
@@ -103,6 +138,7 @@ function partir(vers, depuis) {
       for (let x = -(off * 1.8) % 260; x < W; x += 260) { g.fillRect(x, 120, 6, 280); g.fillRect(x - 30, 130, 70, 4); }
       g.fillStyle = 'rgba(30,30,30,.9)'; g.fillRect(0, 140, W, 1.5);
     }
+    info.textContent = INFOS[Math.min(INFOS.length - 1, Math.floor(u * INFOS.length * 0.999))];
     const i = Math.min(arrets.length - 1, Math.floor(u * arrets.length));
     arreter.textContent = route ? (u < 1 ? `Direction : ${arrets[Math.min(arrets.length - 1, i + 1)]}` : 'Au départ de la course !')
       : u < 1 ? `Prochain arrêt : ${arrets[Math.min(arrets.length - 1, i + 1)]}` : `Terminus : ${arrets.at(-1)}`;
@@ -281,6 +317,18 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     if (e.repeat || e.target?.matches?.('input,textarea,[contenteditable]') || state.overlayOpen || ctx.inHiFi || state.driving) return;
     if (e.code === 'KeyZ') jumelles();
   });
+  // en montagne, les jumelles ont leur bouton à l'écran (Polo ne les trouvait
+  // pas dans le menu) : sous le bouton ☰
+  if (ville) {
+    const b = document.createElement('button');
+    b.id = 'bt-jumelles';
+    b.textContent = '🔭';
+    b.title = 'Jumelles (Z)';
+    b.style.cssText = 'position:fixed;right:max(14px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 96px);z-index:27;width:54px;height:54px;border-radius:50%;border:2px solid #3fae9a;background:rgba(20,26,34,.72);font-size:26px;line-height:1;cursor:pointer;touch-action:manipulation';
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); jumelles(); });
+    b.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    document.body.appendChild(b);
+  }
 
   // ---------- viser un sommet : carte d'information (+ destination depuis Lyon)
   const carte = document.createElement('div');
@@ -315,7 +363,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
           const y0 = ctx.terrainHeight?.(x, z) ?? alt;
           const az = Math.atan2(dx, dz), el = Math.atan2(y0 - p.y, d);
           const da = Math.hypot(((yaw - az + Math.PI * 3) % (Math.PI * 2)) - Math.PI, pitch - el);
-          if (da < bda) { bda = da; best = { nom, alt, d }; }
+          if (da < bda) { bda = da; best = { nom: String(nom).split(' / ')[0], alt, d }; }
         }
         cible = best;
       }
