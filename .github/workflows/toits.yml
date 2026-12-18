@@ -36,6 +36,17 @@ jobs:
         run: |
           git fetch -q origin osm-data
           git show FETCH_HEAD:lyon-osm.json > /tmp/lyon-osm.json
+      # volumes de toiture et orthophoto déjà relevés : ils ne changent pas, et
+      # data.grandlyon.com est lent ou injoignable par moments
+      - name: Copies déjà relevées (branche toits-data)
+        run: |
+          mkdir -p out
+          if git fetch -q origin toits-data; then
+            for f in toits-brut.json.gz ortho-08m.jpg ortho-08m.json; do
+              git show FETCH_HEAD:$f > out/$f 2>/dev/null || rm -f out/$f
+            done
+          fi
+          ls -la out
       - name: Volumes de toiture (WFS)
         run: python3 tools/lidar/toits.py out
       - name: Format du jeu

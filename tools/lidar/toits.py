@@ -69,6 +69,13 @@ def url_wfs():
 
 def principal(sortie):
     os.makedirs(sortie, exist_ok=True)
+    # volumes de 2018 : ils ne changent plus. Copie de la branche toits-data
+    # (remise par le workflow) réutilisée, data.grandlyon.com n'est pas
+    # toujours joignable ; TOITS_WFS=1 force une nouvelle récupération
+    deja = os.path.join(sortie, 'toits-brut.json.gz')
+    if os.path.exists(deja) and os.path.getsize(deja) > 1_000_000 and os.environ.get('TOITS_WFS') != '1':
+        log('volumes de toiture : copie déjà récupérée', os.path.getsize(deja) // 1024, 'Ko')
+        return
     base, couche = url_wfs()
     log('WFS', base, couche)
     t = Transformer.from_crs('EPSG:4326', 'EPSG:2154', always_xy=True)

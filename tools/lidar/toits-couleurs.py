@@ -68,34 +68,10 @@ def url_ortho():
     return URL_CONNUE
 
 
-def principal(dossier, osm_chemin):
+def lire_ortho(xmin, ymin, xmax, ymax, W, H, t0):
     import rasterio
-    from rasterio.enums import Resampling
     from rasterio.windows import from_bounds
-    from PIL import Image, ImageDraw
-    from scipy import ndimage
-
-    t0 = time.time()
-    os.makedirs(dossier, exist_ok=True)
-    osm = json.load(open(osm_chemin))
-    k = 1 / (osm.get('scale') or 1)
-    B = osm['buildings']
-    vers = Transformer.from_crs('EPSG:4326', 'EPSG:3946', always_xy=True)
-
-    def jeu_vers_cc46(x, z):
-        lon = LON0 + np.asarray(x) / M_PER_LON
-        lat = LAT0 - np.asarray(z) / M_PER_LAT
-        return vers.transform(lon, lat)
-
-    # emprise des immeubles
-    xs = np.concatenate([np.asarray(b['p'][0::2], float) * k for b in B])
-    zs = np.concatenate([np.asarray(b['p'][1::2], float) * k for b in B])
-    X, Y = jeu_vers_cc46([xs.min() - MARGE, xs.max() + MARGE, xs.min() - MARGE, xs.max() + MARGE],
-                         [zs.min() - MARGE, zs.min() - MARGE, zs.max() + MARGE, zs.max() + MARGE])
-    xmin, xmax, ymin, ymax = min(X), max(X), min(Y), max(Y)
-    W, H = int((xmax - xmin) / RES), int((ymax - ymin) / RES)
-    log(f'emprise CC46 {xmin:.0f} {ymin:.0f} {xmax:.0f} {ymax:.0f} → {W}×{H} px à {RES} m')
-
+    from rasterio.enums import Resampling
     url = url_ortho()
     env = dict(GDAL_HTTP_MAX_RETRY='6', GDAL_HTTP_RETRY_DELAY='4', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
                CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif,.tiff,', VSI_CACHE='TRUE', GDAL_CACHEMAX=512,
@@ -127,8 +103,54 @@ def principal(dossier, osm_chemin):
                 log(f'  lignes {r0}-{r1} / {H} en {time.time() - t1:.0f} s (prévu en tout {prevu / 60:.0f} min)')
                 if prevu > 45 * 60 and r1 < H:
                     raise SystemExit('lecture trop lente : abandon')
-    log(f'  lu en {time.time() - t0:.0f} s, moyenne {img.reshape(-1, 3).mean(0).round(1)}')
+    log(f'  lu en {time.time() - t0:.0f} s')
+    return img
 
+
+
+def principal(dossier, osm_chemin):
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.windows import from_bounds
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+
+    t0 = time.time()
+    os.makedirs(dossier, exist_ok=True)
+    osm = json.load(open(osm_chemin))
+    k = 1 / (osm.get('scale') or 1)
+    B = osm['buildings']
+    vers = Transformer.from_crs('EPSG:4326', 'EPSG:3946', always_xy=True)
+
+    def jeu_vers_cc46(x, z):
+        lon = LON0 + np.asarray(x) / M_PER_LON
+        lat = LAT0 - np.asarray(z) / M_PER_LAT
+        return vers.transform(lon, lat)
+
+    # emprise des immeubles
+    xs = np.concatenate([np.asarray(b['p'][0::2], float) * k for b in B])
+    zs = np.concatenate([np.asarray(b['p'][1::2], float) * k for b in B])
+    X, Y = jeu_vers_cc46([xs.min() - MARGE, xs.max() + MARGE, xs.min() - MARGE, xs.max() + MARGE],
+                         [zs.min() - MARGE, zs.min() - MARGE, zs.max() + MARGE, zs.max() + MARGE])
+    xmin, xmax, ymin, ymax = min(X), max(X), min(Y), max(Y)
+    W, H = int((xmax - xmin) / RES), int((ymax - ymin) / RES)
+    log(f'emprise CC46 {xmin:.0f} {ymin:.0f} {xmax:.0f} {ymax:.0f} → {W}×{H} px à {RES} m')
+
+    # image à 0,8 m déjà relevée (branche toits-data, remise par le workflow) :
+    # data.grandlyon.com est lent et parfois injoignable ; elle ne change pas
+    cache_img, cache_meta = os.path.join(dossier, 'ortho-08m.jpg'), os.path.join(dossier, 'ortho-08m.json')
+    if os.path.exists(cache_img) and os.path.exists(cache_meta) and \
+            json.load(open(cache_meta)).get('cadre') == [round(xmin, 1), round(ymin, 1), W, H, RES]:
+        img = np.asarray(Image.open(cache_img).convert('RGB'))
+        log('orthophoto : copie déjà relevée', img.shape)
+    else:
+        img = lire_ortho(xmin, ymin, xmax, ymax, W, H, t0)
+        Image.fromarray(img).save(cache_img, quality=92)
+        json.dump({'cadre': [round(xmin, 1), round(ymin, 1), W, H, RES], 'crs': 'EPSG:3946',
+                   'source': 'Orthophotographie 2023 de la Métropole de Lyon (Licence Ouverte 2.0)'},
+                  open(cache_meta, 'w'))
+        log('orthophoto enregistrée', os.path.getsize(cache_img) // 1024, 'Ko')
+    log(f'  moyenne {img.reshape(-1, 3).mean(0).round(1)}')
     def vers_px(x, z):
         X, Y = jeu_vers_cc46(x, z)
         return (np.asarray(X) - xmin) / RES, (ymax - np.asarray(Y)) / RES
