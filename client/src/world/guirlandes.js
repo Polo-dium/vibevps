@@ -20,7 +20,7 @@ export function buildGuirlandes(ctx, data, H, landAt) {
   let ri = 0;
   for (const r of data.roads ?? []) {
     ri++;
-    if (r.s || r.t || r.b || (r.w ?? 0) < 4.5) continue;
+    if (r.s || r.t || r.b || (r.w ?? 0) < 3) continue; // rues piétonnes du centre comprises
     const p = r.p;
     let acc = PAS * hash(ri, 3);
     for (let i = 0; i + 3 < p.length; i += 2) {

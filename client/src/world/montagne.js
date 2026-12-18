@@ -28,6 +28,7 @@ import { buildRemontees } from './remontees.js';
 import { buildGlisse } from './glisse.js';
 import { createLumiere, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
 import { buildGuirlandes } from './guirlandes.js';
+import { buildLampesBourg } from './lampesBourg.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -144,6 +145,12 @@ function snowPatch(mat, snow, lum, opt = {}) {
         #endif` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), smoothstep(0.45, 0.85, vUp) * uSnow);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
+    // chaque fenêtre a sa lampe : ~55 % allumées, teinte un peu variée (elles l'étaient toutes, à l'identique)
+    if (opt.planks) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef USE_MAP
+      { vec2 wc = floor(vMapUv); float wh = fract(sin(dot(mod(wc, 97.0), vec2(12.9898, 78.233))) * 43758.5453);
+        totalEmissiveRadiance *= step(0.45, wh) * mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 1.0, 0.92), fract(wh * 7.0)); }
+      #endif`);
   };
   mat.customProgramCacheKey = () => 'montagne-neige' + (opt.planks ? '-b' : '');
   return mat;
@@ -577,7 +584,8 @@ export async function buildMontagne(ctx, data) {
     if (Math.abs(area) / 2 < 0.8 * r.area || r.area > 900) {
       const pts = ring.map(([x, z]) => new THREE.Vector2(x, z));
       const tris = THREE.ShapeUtils.triangulateShape(pts, []);
-      const yr = eave + 0.15;
+      const yr = eave + 0.15 + (hiver ? 0.38 : 0);
+      if (hiver) for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; if (Math.hypot(bx - ax, bz - az) > 0.2) wall(ax, az, bx, bz, eave, yr, NEIGE, -1); }
       for (const [a, b2, c] of tris) {
         for (const k of [a, c, b2]) { B.pos.push(pts[k].x, yr, pts[k].y); B.nor.push(0, 1, 0); B.col.push(...ROOF); B.uv.push(0.02, 0.02); }
       }
@@ -941,6 +949,7 @@ export async function buildMontagne(ctx, data) {
   try { buildRemontees(ctx, data, H); } catch (e) { console.warn('[remontées]', e); }
   try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
   try { if (hiver && data.ville !== 'route') buildGuirlandes(ctx, data, H, landAt); } catch (e) { console.warn('[guirlandes]', e); }
+  try { if (data.ville !== 'route') buildLampesBourg(ctx, data, H, landAt); } catch (e) { console.warn('[lampes]', e); }
   ctx.montagne.stats = { remontees: ctx.remontees?.lines.length ?? 0, chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
   console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
   // départ : le centre du bourg, posé sur le relief
