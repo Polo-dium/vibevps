@@ -292,7 +292,7 @@ export function createTouchControls({
         joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
         // au volant (pédales tactiles) le joystick ne fait que DIRIGER : les
         // demi-tours serrés ne partent plus en marche arrière par mégarde
-        if (carMode() || state.pedalsOnly) controls.setTouchMove(0, dx / JOY_R); // (motoneige : pareil, ses pédales sont dans motoneige.js)
+        if (carMode() || state.pedalsOnly) controls.setTouchMove(state.pedalsAir ? -dy / JOY_R : 0, dx / JOY_R); // (en l'air en motoneige : avant / arrière = saltos) // (motoneige : pareil, ses pédales sont dans motoneige.js)
         else controls.setTouchMove(-dy / JOY_R, dx / JOY_R);
       } else if (t.identifier === lookTouchId && lookLast) {
         controls.addLook((t.clientX - lookLast.x) * 2.4, (t.clientY - lookLast.y) * 2.4);

@@ -297,6 +297,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const bands = [];
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
   const _Z = new THREE.Vector3(0, 0, 1);
+  const _o0 = new THREE.Vector3(), _o1 = new THREE.Vector3(), _o2 = new THREE.Vector3(), _o3 = new THREE.Vector3(), _m0 = new THREE.Matrix4(), _m1 = new THREE.Matrix4();
   const _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qg = new THREE.Quaternion();
   function aimBone(b, child, x, y, z) {
     b.updateWorldMatrix(true, true);
@@ -679,6 +680,38 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       if (!canPose || rag.on) return;
       group.getWorldQuaternion(_qg);
       reach(side === 'l' ? arm.l : arm.r, x, y, z, side === 'l' ? -0.7 : 0.7, -1, 0.35);
+    },
+    // MAIN ORIENTÉE sur ce qu'elle tient (repère du groupe) : `f` = sens des
+    // doigts (poignet → jointures), `s` = sens auriculaire → index. Le repère
+    // de la main est relevé sur ses os (base du majeur, de l'index, de
+    // l'auriculaire) : aucune hypothèse sur les axes du squelette. Sans cela
+    // le poing gardait le roulis de l'avant-bras — pouce en l'air sur un
+    // guidon (Polo : « le cylindre devrait être horizontal »). APRÈS reachArm.
+    orientHand(side, fx, fy, fz, sx, sy, sz) {
+      const hand = (side === 'l' ? arm.l : arm.r)?.[2];
+      if (!hand || !canPose || rag.on) return;
+      const B = (hand.userData.rep ??= (() => {
+        let i, m, p;
+        hand.traverse((b) => { if (/Finger1$/i.test(b.name)) i = b; else if (/Finger2$/i.test(b.name)) m = b; else if (/Finger4$/i.test(b.name)) p = b; });
+        return i && m && p ? [i, m, p] : 0;
+      })());
+      if (!B) return;
+      hand.updateWorldMatrix(true, true);
+      hand.getWorldPosition(_o0);
+      const base = (f, s, out) => { // repère orthonormé (f, s', f × s')
+        f.normalize(); s.addScaledVector(f, -s.dot(f)).normalize();
+        _o3.crossVectors(f, s);
+        return out.makeBasis(f, s, _o3);
+      };
+      B[1].getWorldPosition(_o1).sub(_o0);
+      B[0].getWorldPosition(_o2).sub(B[2].getWorldPosition(_o3));
+      base(_o1, _o2, _m0);
+      group.getWorldQuaternion(_qg);
+      base(_o1.set(fx, fy, fz).applyQuaternion(_qg), _o2.set(sx, sy, sz).applyQuaternion(_qg), _m1);
+      _q.setFromRotationMatrix(_m1.multiply(_m0.transpose())); // actuel → voulu, en monde
+      hand.getWorldQuaternion(_qw).premultiply(_q);
+      hand.parent.getWorldQuaternion(_qp).invert();
+      hand.quaternion.copy(_qp.multiply(_qw));
     },
     // doigts refermés (0 → 1) sur ce que la main tient : guidon, volant
     gripHand(side, k) {

@@ -150,7 +150,7 @@ export function buildMotoneiges(ctx, data, H, landAt) {
 
   // ---------- conduite
   const G = 9.81, VMAX = 45, ACC = 15; // ~145 km/h sur le plat, 160 dans la pente
-  const R = { on: false, spot: null, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, air: false, steer: 0, pitch: 0, roll: 0, vue: 'dos', hudT: 0, pose: null, secousse: 0, airT: 0, vf: 0, auto: false, rpm: 0 };
+  const R = { on: false, spot: null, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, air: false, steer: 0, pitch: 0, roll: 0, vue: 'dos', hudT: 0, pose: null, secousse: 0, airT: 0, vf: 0, auto: false, rpm: 0, flip: 0, flipV: 0, whip: 0, whipMax: 0, flipArm: false };
   let rig = null, rigT = -1, phare = null;
   const hud = document.createElement('div');
   hud.id = 'moto-hud';
@@ -237,15 +237,17 @@ body.moto-drive .moto-btn { display: flex; }
     // (assise et tête dans le repère TOURNÉ de la machine : cabrée en l'air ou
     // penchée dans un dévers, l'œil restait à la verticale de la selle — à
     // 60 cm de la tête du pilote, on se voyait à côté de son corps)
-    const eul = _eu.set(p?.pitch ?? R.pitch, yaw, p?.roll ?? R.roll, 'YXZ');
+    const eul = _eu.set(p?.pitch ?? R.pitch, p?.yaw ?? yaw, p?.roll ?? R.roll, 'YXZ');
     const as = _va.set(0, SELLE_MOTO.y, SELLE_MOTO.z).applyEuler(eul);
     const sx = (p?.x ?? R.x) + as.x, sy = py + as.y, sz = (p?.z ?? R.z) + as.z;
     const te = _vb.set(0, SELLE_MOTO.oeil, 0).applyEuler(eul);
     const deux = arme && !!state.deuxArmes; // une arme dans chaque main : plus rien pour le guidon
     const tenir = !(arme && R.auto) && !deux;
-    const loc = (c) => { const g = prise(c, R.steer); return [g[0], g[1] - SELLE_MOTO.y + 0.045, g[2] - SELLE_MOTO.z + 0.085]; }; // (cible = le poignet : derrière et un peu AU-DESSUS de la poignée, la paume posée dessus, les doigts refermés)
+    // (+ orientation : paume À PLAT sur la poignée, doigts vers l'avant et le bas, l'index côté potence — le poing se tenait pouce en l'air)
+    const ga = -R.steer * 0.6, gc = Math.cos(ga), gs = Math.sin(ga);
+    const loc = (c) => { const g = prise(c, R.steer); return [g[0], g[1] - SELLE_MOTO.y + 0.045, g[2] - SELLE_MOTO.z + 0.085, -gs * 0.85, -0.5, -gc * 0.85, -c * gc, 0, c * gs]; }; // (cible = le poignet : derrière et un peu AU-DESSUS de la poignée, la paume posée dessus, les doigts refermés)
     ctx.selfPose = {
-      yaw, anchorYaw: yaw, x: sx, z: sz, y: sy, sit: true, full: !bord, pitch: R.pitch, roll: R.roll, crouch: false,
+      yaw: p?.yaw ?? yaw, anchorYaw: yaw, x: sx, z: sz, y: sy, sit: true, full: !bord, pitch: p?.pitch ?? R.pitch, roll: p?.roll ?? R.roll, crouch: false,
       armL: tenir, armR: tenir && !arme,
       mains: tenir ? { l: loc(-1), r: arme ? null : loc(1) } : null,
     };
@@ -255,7 +257,7 @@ body.moto-drive .moto-btn { display: flex; }
     if (bord) {
       // l'œil est À LA TÊTE du pilote et pivote autour du cou : on ne passe
       // plus derrière son propre corps en tournant la tête
-      return { x: sx + te.x + lx * 0.1, y: sy + sh, z: sz + te.z + lz * 0.1, eye: te.y, pitch: R.pitch * 0.55, roll: R.roll * 0.6 };
+      return { x: sx + te.x + lx * 0.1, y: sy + sh, z: sz + te.z + lz * 0.1, eye: te.y, pitch: R.pitch * 0.55 + R.flip, roll: R.roll * 0.6 - R.whip * 0.35, yawAdd: -R.whip * 0.5 };
     }
     // vue de dos : la caméra tourne autour de la motoneige avec le regard,
     // et s'incline d'elle-même pour la garder au milieu de l'image
@@ -285,7 +287,7 @@ body.moto-drive .moto-btn { display: flex; }
     }
     rig.visible = true;
     s.prise = true; triForce = true;
-    Object.assign(R, { on: true, spot: s, x: s.x, z: s.z, y: H(s.x, s.z), vx: 0, vz: 0, vy: 0, yaw: s.yaw, air: false, steer: 0, pitch: s.pitch, roll: s.roll, pose: { x: s.x, y: s.y, z: s.z, pitch: s.pitch, yaw: s.yaw, roll: s.roll }, secousse: 0, vf: 0, auto: false, rpm: 0 });
+    Object.assign(R, { on: true, spot: s, x: s.x, z: s.z, y: H(s.x, s.z), vx: 0, vz: 0, vy: 0, yaw: s.yaw, air: false, steer: 0, pitch: s.pitch, roll: s.roll, pose: { x: s.x, y: s.y, z: s.z, pitch: s.pitch, yaw: s.yaw, roll: s.roll }, secousse: 0, vf: 0, auto: false, rpm: 0, flip: 0, flipV: 0, whip: 0, whipMax: 0 });
     ped.gaz = ped.frein = 0;
     ctx.rangerArme?.();
     ctx.selfBodyLoad?.();
@@ -299,7 +301,7 @@ body.moto-drive .moto-btn { display: flex; }
     audio.engineStart?.('deuxtemps');
     hud.style.display = 'block';
     ctx.notify?.(tactile
-      ? '🛷 En selle ! GAZ / FREIN à droite, le joystick dirige. AUTO : elle file tout droit, les deux mains pour tirer. Touche le compteur pour changer de vue.'
+      ? '🛷 En selle ! GAZ / FREIN à droite, le joystick dirige. AUTO : elle file tout droit, les deux mains pour tirer. En l’air : joystick en arrière = backflip, côtés = whip. Touche le compteur pour changer de vue.'
       : '🛷 En selle ! Z = gaz, S = frein / marche arrière, ESPACE = frein (ça chasse). H : vue de dos / à bord. X : pilote automatique. E à l\'arrêt : descendre.', 9000);
   }
   function descendre() {
@@ -310,7 +312,7 @@ body.moto-drive .moto-btn { display: flex; }
     triForce = true;
     R.on = false; R.spot = null; R.auto = false;
     if (rig) rig.visible = false;
-    ctx.selfPose = null; state.pitchMin = null; state.engin = null; state.oneHandHold = 0; state.pedalsOnly = false;
+    ctx.selfPose = null; state.pitchMin = null; state.engin = null; state.oneHandHold = 0; state.pedalsOnly = false; state.pedalsAir = false;
     document.body.classList.remove('moto-drive');
     audio.engineStop?.(); audio.skid?.(0);
     hud.style.display = 'none';
@@ -352,7 +354,8 @@ body.moto-drive .moto-btn { display: flex; }
     dt = Math.min(dt, 0.05);
     const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 };
     const st = ax.strafe ?? 0;
-    const cmd = Math.max(-1, Math.min(1, (ax.fwd ?? 0) + ped.gaz - ped.frein));
+    // (tactile : le joystick ne donne les gaz ni au sol ni en l'air — en l'air son axe avant / arrière sert aux saltos)
+    const cmd = Math.max(-1, Math.min(1, (tactile && !state.gamepadActive ? 0 : ax.fwd ?? 0) + ped.gaz - ped.frein));
     // pilote automatique : plein gaz tout droit ; un coup de frein le coupe
     if (R.auto && cmd < -0.3) { R.auto = false; boutons?.auto.classList.remove('on'); }
     const thr = R.auto ? 1 : cmd;
@@ -387,6 +390,18 @@ body.moto-drive .moto-btn { display: flex; }
     } else {
       R.airT += dt;
       audio.skid?.(0);
+      // FIGURES : en l'air, manche en arrière = BACKFLIP, en avant = frontflip
+      // (il faut avoir relâché depuis le décollage : garder les gaz ne fait pas
+      // tourner), côtés = WHIP (la machine se couche et l'arrière part de
+      // travers, elle revient quand on relâche)
+      const f = ax.fwd ?? 0;
+      if (Math.abs(f) < 0.3) R.flipArm = true;
+      const cf = R.flipArm && R.airT > 0.12 && Math.abs(f) > 0.4 ? -f * 5.4 : 0;
+      R.flipV += (cf - R.flipV) * Math.min(1, dt * 5);
+      R.flip += R.flipV * dt;
+      const cw = R.airT > 0.2 ? st * 1.05 : 0;
+      R.whip += (cw - R.whip) * Math.min(1, dt * (Math.abs(cw) > Math.abs(R.whip) ? 4.5 : 3.2));
+      R.whipMax = Math.max(R.whipMax, Math.abs(R.whip));
     }
     R.vf = vf;
     // obstacles : chalets, gares, sapins
@@ -407,7 +422,7 @@ body.moto-drive .moto-btn { display: flex; }
     let recu = 0;
     if (!R.air) {
       const yBall = R.y + R.vy * dt - 0.5 * G * dt * dt;
-      if (gN < yBall - Math.min(0.3, 9 * dt) && vAv > 7) { R.air = true; R.airT = 0; R.y = yBall; }
+      if (gN < yBall - Math.min(0.3, 9 * dt) && vAv > 7) { R.air = true; R.airT = 0; R.y = yBall; R.flipArm = false; R.flipV = 0; R.whipMax = 0; state.pedalsAir = true; }
       else { R.vy = (gN - R.y) / dt; R.y = gN; }
     } else {
       R.vy -= G * dt;
@@ -417,7 +432,24 @@ body.moto-drive .moto-btn { display: flex; }
         recu = Math.max(0, -(R.vx * -gx + R.vy + R.vz * -gz) / l);
         R.y = gN; R.air = false; R.vy = gx * R.vx + gz * R.vz;
         if (recu > 6) { R.secousse = Math.min(1, recu / 18); navigator.vibrate?.(30); const kk = Math.max(0.85, 1 - (recu - 6) * 0.006); R.vx *= kk; R.vz *= kk; }
-        if (R.airT > 1.1) ctx.notify?.(`🛷 ${R.airT.toFixed(1).replace('.', ',')} s en l'air !`, 2200);
+        state.pedalsAir = false;
+        // réception d'une figure : à peu près à plat (±63°) et le whip rentré
+        const tours = Math.round(R.flip / (2 * Math.PI)), reste = R.flip - tours * 2 * Math.PI;
+        const rate = Math.abs(reste) > 1.1 || Math.abs(R.whip) > 0.8;
+        if (rate) {
+          R.vx *= 0.35; R.vz *= 0.35; R.secousse = 1; R.creux = 0.3; navigator.vibrate?.(120); audio.crash?.();
+          R.auto = false; boutons?.auto.classList.remove('on');
+          R.flip = 0; R.whip = 0;
+          ctx.notify?.('💥 Réception ratée ! Repose-la à plat.', 2600);
+        } else {
+          R.flip = reste;
+          const noms = [];
+          if (tours) noms.push(`${Math.abs(tours) > 1 ? ['', '', 'Double ', 'Triple '][Math.min(3, Math.abs(tours))] : ''}${tours > 0 ? 'backflip' : 'frontflip'}`);
+          if (R.whipMax > 0.6) noms.push('whip');
+          if (noms.length) ctx.notify?.(`🔥 ${noms.join(' + ')} — ${R.airT.toFixed(1).replace('.', ',')} s en l'air !`, 2800);
+          else if (R.airT > 1.1) ctx.notify?.(`🛷 ${R.airT.toFixed(1).replace('.', ',')} s en l'air !`, 2200);
+        }
+        R.flipV = 0;
       }
     }
     R.x = nx; R.z = nz;
@@ -429,7 +461,8 @@ body.moto-drive .moto-btn { display: flex; }
     const kq = Math.min(1, dt * (R.air ? 3 : 12));
     R.pitch += (tp - R.pitch) * kq;
     R.roll += (tr - R.steer * Math.min(1, Math.abs(vf) / 14) * 0.16 - R.roll) * kq;
-    R.pose = { x: R.x, y: (R.air ? R.y : gN) + 0.02, z: R.z, pitch: R.pitch, yaw: R.yaw, roll: R.roll };
+    if (!R.air) { const kr = Math.exp(-dt * 9); R.flip *= kr; R.whip *= kr; } // (le reste de rotation et de whip se résorbe au sol)
+    R.pose = { x: R.x, y: (R.air ? R.y : gN) + 0.02 + (R.air ? Math.min(0.5, Math.abs(Math.sin(R.flip * 0.5)) * 0.5) : 0), z: R.z, pitch: R.pitch + R.flip, yaw: R.yaw - R.whip * 0.9, roll: R.roll - R.whip * 0.75 };
     // VARIATEUR : pas de rapports — gaz ouverts le moteur monte droit dans les
     // tours et y reste ; gaz coupés il redescend avec la vitesse mais hurle encore
     const vr = Math.min(1, Math.abs(vf) / VMAX);

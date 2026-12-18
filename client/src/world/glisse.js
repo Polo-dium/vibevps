@@ -17,6 +17,7 @@
 //     de soi, suspentes ; les autres voient une voile (EQ_PARACHUTE).
 //   - HUD : vitesse, altitude, piste ou variomètre.
 import * as THREE from 'three';
+import { handGeometry } from '../player/arms.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EQ_PARACHUTE } from '../player/enginCodes.js';
@@ -160,12 +161,16 @@ export function buildGlisse(ctx, data, H) {
   const dark = new THREE.MeshLambertMaterial({ color: 0x1b1d22 });
   const feet = new THREE.Group();
   const skis = new THREE.Group();
+  const skiG = []; // un groupe par ski : pas de patineur, chasse-neige, prise de carre
   for (const x of [-0.12, 0.12]) {
     const sk = new THREE.Mesh(skiGeo(1.72, 0.112, 0.074, 0.1, 0.11, 0.035, [0.9, 0.2, 0.14], [0.12, 0.12, 0.14], [0.98, 0.98, 0.98]), vc);
     sk.position.set(x, 0.01, 0.05);
     const fix = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.5), dark); // talonnière + butée
     fix.position.set(x, 0.045, 0.08);
-    skis.add(sk, fix);
+    const g = new THREE.Group();
+    g.add(sk, fix);
+    skis.add(g);
+    skiG.push({ g, c: Math.sign(x), a: 0, dx: 0, rz: 0 });
   }
   const board = new THREE.Group();
   {
@@ -183,6 +188,73 @@ export function buildGlisse(ctx, data, H) {
   feet.rotation.order = 'YXZ';
   feet.visible = false;
   scene.add(feet);
+
+  // ---------- BÂTONS (18/12/2026, Polo : « les mains qui tiennent les bâtons,
+  // pousser, position de vitesse, les mains qui s'écartent en tournant ») :
+  // deux poings gantés portés par la CAMÉRA, chacun son bâton (le bâton
+  // pivote dans le poing). Skis aux pieds et sans arme en main ; les bras du
+  // jeu (arms.js) sont masqués pendant ce temps (main.js lit ctx.glisse.batons).
+  const batons = new THREE.Group();
+  const bras = [];
+  {
+    const gant = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x17191d });
+    const manche = new THREE.MeshLambertMaterial({ color: 0x4d5864 });
+    const poignee = new THREE.MeshLambertMaterial({ color: 0x3a3d44 });
+    const bague = new THREE.MeshLambertMaterial({ color: 0xd8402c });
+    const tube = new THREE.MeshLambertMaterial({ color: 0xcdd2da });
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    for (const c of [-1, 1]) {
+      const B = new THREE.Group();
+      const pivot = new THREE.Group();
+      pivot.rotation.z = -c * Math.PI / 2; // poing « pouce en haut » : le bâton passe dedans à la verticale
+      const main = new THREE.Mesh(handGeometry(c, 'fist'), gant);
+      main.position.z = 0.35; // (la paume de handGeometry est à z = −0,35)
+      pivot.add(main);
+      const L = 0.75, ga = new THREE.CylinderGeometry(0.036, 0.052, L, 10);
+      ga.translate(0, -L / 2, 0);
+      const av = new THREE.Mesh(ga, manche); // avant-bras : du poignet vers le bas de l'écran
+      av.position.set(0, 0, 0.07);
+      av.quaternion.setFromUnitVectors(V(0, -1, 0), V(c * 0.16, -0.5, 1).normalize());
+      const P = new THREE.Group();
+      const gs = new THREE.CylinderGeometry(0.0105, 0.007, 1.2, 8); gs.translate(0, -1.2 / 2 + 0.03, 0);
+      const gb = new THREE.CylinderGeometry(0.0115, 0.011, 0.16, 8); gb.translate(0, -0.2, 0);
+      const gg = new THREE.CylinderGeometry(0.019, 0.015, 0.15, 10); gg.translate(0, -0.012, 0);
+      const gr = new THREE.CylinderGeometry(0.05, 0.05, 0.008, 12); gr.translate(0, -1.08, 0);
+      P.add(new THREE.Mesh(gs, tube), new THREE.Mesh(gb, bague), new THREE.Mesh(gg, poignee), new THREE.Mesh(gr, dark));
+      B.add(pivot, av, P);
+      batons.add(B);
+      bras.push({ B, P, c, x: 0.3, y: -0.27, z: -0.55, tilt: -0.32, splay: 0.24 });
+    }
+    batons.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+  }
+  batons.visible = false;
+  ctx.camera.add(batons);
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // phase de poussée (0 → 1) : 0–0,3 on plante devant, 0,3–0,75 on pousse, puis on ramène
+  const reachOf = (ph) => (ph < 0.3 ? sm(0, 0.3, ph) : ph < 0.75 ? 1 - sm(0.3, 0.75, ph) : 0);
+  function poserBatons(dt, o) {
+    const k = Math.min(1, dt * 9), t = performance.now() / 1000;
+    for (const b of bras) {
+      const c = b.c;
+      let x = 0.3, y = -0.27, z = -0.55, tilt = -0.32, splay = 0.24; // glisse : poings devant soi, bâtons vers l'arrière et l'extérieur
+      if (o.crash) { x = 0.5; y = -0.12 + 0.1 * Math.sin(t * 13 + c); z = -0.5; tilt = -0.2 + 0.5 * Math.sin(t * 9 + c * 2); splay = 0.9; }
+      else if (o.air) { x = 0.44; y = -0.24; z = -0.5; tilt = -0.95; splay = 0.5; } // bras écartés, pour l'équilibre
+      else if (o.pousse) { const r = reachOf(o.ph); x = 0.27; y = -0.4 + 0.2 * r; z = -0.42 - 0.2 * r; tilt = -1.05 + 1.3 * r; splay = 0.06; }
+      else {
+        // schuss : les poings se rejoignent devant le menton, bâtons sous les bras
+        const tuck = sm(11, 19, o.vv) * (1 - Math.min(1, Math.abs(o.turn) * 1.6));
+        x += (0.11 - x) * tuck; y += (-0.21 - y) * tuck; z += (-0.4 - z) * tuck; tilt += (-1.42 - tilt) * tuck; splay += (0.3 - splay) * tuck;
+        // virage : les mains s'écartent, celle de l'intérieur descend, on plante le bâton intérieur
+        const tu = Math.abs(o.turn), dedans = o.turn * c > 0 ? 1 : 0;
+        x += 0.11 * tu; z -= 0.04 * tu; y -= o.turn * c * 0.07; tilt += dedans * tu * 0.35; splay += 0.18 * tu;
+        if (o.frein) { x += 0.06; y -= 0.03; tilt = -0.75; } // chasse-neige : mains basses et écartées
+        y += Math.sin(t * 7 + c) * 0.004 * Math.min(1, o.vv / 10);
+      }
+      b.x += (x - b.x) * k; b.y += (y - b.y) * k; b.z += (z - b.z) * k; b.tilt += (tilt - b.tilt) * k; b.splay += (splay - b.splay) * k;
+      b.B.position.set(c * b.x, b.y, b.z);
+      b.P.rotation.set(b.tilt, 0, c * b.splay);
+    }
+  }
 
   // ---------- voile de parapente : caissons en arc + suspentes
   const wing = new THREE.Group();
@@ -358,7 +430,7 @@ export function buildGlisse(ctx, data, H) {
     ctx.hideSelfBody = false;
     audio.wind?.(0);
     figure.style.opacity = '0';
-    feet.visible = false; wing.visible = false;
+    feet.visible = false; wing.visible = false; batons.visible = false;
     ctx.rideFollow?.(null);
     ctx.rideTick?.(M.x, H(M.x, M.z) + 0.2, M.z);
     state.engin = null;
@@ -385,7 +457,7 @@ export function buildGlisse(ctx, data, H) {
       return;
     }
     const wasSki = M.mode;
-    if (wasSki) { feet.visible = false; finRun(); ctx.selfPose = null; state.pitchMin = null; ctx.hideSelfBody = false; audio.wind?.(0); M.flip = M.spin = M.roll = 0; }
+    if (wasSki) { feet.visible = false; batons.visible = false; finRun(); ctx.selfPose = null; state.pitchMin = null; ctx.hideSelfBody = false; audio.wind?.(0); M.flip = M.spin = M.roll = 0; }
     if (!M.mode) start('vol');
     M.mode = 'vol'; M.yaw = yaw; M.spd = 10; M.air = true; M.vy = 0;
     M.y = Math.max(M.y, H(M.x, M.z)) + 1.5;
@@ -417,14 +489,14 @@ export function buildGlisse(ctx, data, H) {
     M.x = x; M.z = z; M.y = H(x, z); M.vx = M.vz = M.vy = 0; M.air = false;
     M.flip = M.spin = M.roll = M.charge = 0; M.crash = 0;
   }
-  ctx.glisse = { cycleSki, decoller, reprendre, placer, retirer: () => { if (M.mode) stop(); }, etat: M, pisteAt, fx: neigeFx, get run() { return run; } };
+  ctx.glisse = { cycleSki, decoller, reprendre, placer, retirer: () => { if (M.mode) stop(); }, etat: M, pisteAt, fx: neigeFx, get run() { return run; }, get batons() { return batons.visible; } };
 
   // ---------- physique
   const G = 9.81;
   const VMAX = 42; // 150 km/h (Polo : « si on peut aller à 150 »)
   ctx.updatables.push((dt) => {
     if (!M.mode) return;
-    if (ctx.remontees?.ride?.l) { feet.visible = false; hud.style.display = 'none'; if (run) finRun(); ctx.selfPose = null; state.pitchMin = null; audio.wind?.(0); return; } // en cabine / sur le siège
+    if (ctx.remontees?.ride?.l) { feet.visible = false; batons.visible = false; hud.style.display = 'none'; if (run) finRun(); ctx.selfPose = null; state.pitchMin = null; audio.wind?.(0); return; } // en cabine / sur le siège
     dt = Math.min(dt, 0.05);
     const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 };
     const yaw0 = M.yaw;
@@ -497,7 +569,10 @@ export function buildGlisse(ctx, data, H) {
         if (M.crash <= 0 && lostL > 19 && sp > 36) chute('carre accrochée'); // (seulement en vrai travers à fond)
         vl *= Math.exp(-(M.crash > 0 ? 1.2 : board ? 3.6 : 5.2) * dt); // les carres mordent
         if (ctl.fwd < -0.3) vf *= Math.exp(-1.6 * dt); // chasse-neige / dérapage
-        if (ctl.fwd > 0.3 && Math.abs(vf) < 6) vf += 2.6 * dt; // pousser sur les bâtons
+        // pousser sur les bâtons, par à-coups (planté, poussée, retour), en pas de patineur
+        M.pousse = !board && ctl.fwd > 0.3 && Math.abs(vf) < 7;
+        if (M.pousse) { M.pouT = (M.pouT ?? 0.3) + dt / 0.95; const ph = M.pouT % 1; vf += (ph > 0.3 && ph < 0.75 ? 6.4 : 0.5) * dt; }
+        else { M.pouT = undefined; if (board && ctl.fwd > 0.3 && Math.abs(vf) < 6) vf += 2.6 * dt; }
         const v = Math.hypot(vf, vl), fr = (0.14 + 0.0017 * v * v + (M.crash > 0 ? 7.5 : 0)) * dt; // (moins de frottement sur le plat : ça glisse)
         const kf = v > fr ? (v - fr) / v : 0;
         vf *= kf; vl *= kf;
@@ -590,6 +665,24 @@ export function buildGlisse(ctx, data, H) {
       if (M.secousse > 0) M.secousse = Math.max(0, M.secousse - dt * 2.2);
       // regard vers le bas limité skis aux pieds (le corps n'est pas fait pour être vu d'aplomb)
       state.pitchMin = M.air && (Math.abs(M.flip) > 0.2 || Math.abs(M.spin) > 0.2) ? null : -0.95;
+      {
+        const pousse = !M.air && M.pousse && M.crash <= 0, ph = (M.pouT ?? 0) % 1, vq = Math.hypot(M.vx, M.vz);
+        const frein = !M.air && ctl.fwd < -0.3;
+        if (!board) {
+          const kq = Math.min(1, dt * 10);
+          skiG.forEach((sg, i) => {
+            let a = 0, dx = 0;
+            if (pousse) { const kk = Math.floor(M.pouT ?? 0) % 2 === i ? Math.sin(Math.PI * ph) : 0; a = 0.34 * kk; dx = 0.11 * kk; } // le ski chasse sur le côté
+            else if (frein) { a = -0.26; dx = 0.08; } // chasse-neige : spatules rapprochées
+            const rz = M.air ? 0 : -turn * 0.2 * Math.min(1, vq / 8); // prise de carre
+            sg.a += (a - sg.a) * kq; sg.dx += (dx - sg.dx) * kq; sg.rz += (rz - sg.rz) * kq;
+            sg.g.rotation.set(0, -sg.c * sg.a, sg.rz);
+            sg.g.position.x = sg.c * sg.dx;
+          });
+        }
+        batons.visible = !board && !state.weaponEquipped;
+        if (batons.visible) poserBatons(dt, { pousse, ph, vv: vq, turn, air: M.air, crash: M.crash > 0, frein });
+      }
       neigeFx.step(dt, { x: pieds.x, y: pieds.y, z: pieds.z, fx: -Math.sin(vis), fz: -Math.cos(vis), vx: M.vx, vz: M.vz, air: M.air, board, brake: ctl.fwd < -0.3, crash: M.crash > 0 });
       // corps : jambes immobiles, genoux pliés (accroupi en saut chargé, en schuss, en chute)
       const vv = Math.hypot(M.vx, M.vz);

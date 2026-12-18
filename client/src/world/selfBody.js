@@ -44,8 +44,11 @@ export function createSelfBody(ctx, { controls, getName }) {
     const p = controls.position, yaw = pose?.yaw ?? controls.yaw;
     // un peu en retrait de l'œil : le torse ne mange pas l'image quand on
     // regarde ses pieds
-    const back = full || pose?.x != null ? 0 : 0.3;
     const ay = pose?.anchorYaw ?? yaw; // (snowboard : corps de biais, posé au milieu de la planche)
+    // (skis : le corps suit les skis, pas le regard — retourné, on avait son
+    // propre torse sans tête plein écran ; il revient sous l'œil à mesure
+    // qu'on tourne la tête)
+    const back = full || pose?.x != null ? 0 : 0.3 * (pose?.anchorYaw != null ? Math.max(0, Math.cos(controls.yaw - ay)) : 1);
     g.position.set((pose?.x ?? p.x) + Math.sin(ay) * back, pose?.y ?? p.y, (pose?.z ?? p.z) + Math.cos(ay) * back);
     g.rotation.order = 'YXZ';
     g.rotation.set(pose?.pitch ?? 0, yaw, pose?.roll ?? 0);
@@ -65,8 +68,13 @@ export function createSelfBody(ctx, { controls, getName }) {
     }
     if (pose?.mains) {
       g.updateMatrixWorld(true);
-      if (pose.mains.l) body.reachArm('l', ...pose.mains.l);
-      if (pose.mains.r) body.reachArm('r', ...pose.mains.r);
+      // [x, y, z] du poignet, puis (facultatif) sens des doigts et sens auriculaire → index
+      for (const c of ['l', 'r']) {
+        const m = pose.mains[c];
+        if (!m) continue;
+        body.reachArm(c, m[0], m[1], m[2]);
+        if (m.length >= 9) body.orientHand?.(c, m[3], m[4], m[5], m[6], m[7], m[8]);
+      }
     }
     if (body.gripHand) {
       body.gripHand('l', pose?.mains?.l ? 1 : 0);
