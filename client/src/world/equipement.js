@@ -203,7 +203,10 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
   // motoneige : la position reçue est celle de la selle ; modèle chargé à la demande
   const moto = Boolean(eq & EQ_MOTONEIGE);
   if (moto && !r.moto && !r.motoLoad) {
-    r.motoLoad = import('./motoneigeModele.js').then((m) => { r.moto = m.makeMotoneigeModel(0); r.motoSelle = m.SELLE_MOTO; scene.add(r.moto); }).catch(() => {});
+    r.motoLoad = import('./motoneigeModele.js').then((m) => { r.moto = m.makeMotoneigeModel(0); r.motoSelle = m.SELLE_MOTO;
+      // mains sur les poignées (guidon droit : le braquage ne passe pas sur le réseau) — même prise que motoneige.js
+      const G = m.GUIDON, S = m.SELLE_MOTO, P = (c) => [c * 0.33, G[1] + 0.3 - S.y + 0.045, G[2] + 0.09 - S.z + 0.085, 0, -0.5, -0.85, -c, 0, 0];
+      r.motoMains = { l: P(-1), r: P(1) }; scene.add(r.moto); }).catch(() => {});
   }
   if (r.moto) {
     r.moto.visible = moto;
@@ -217,6 +220,7 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
     }
   }
   g.userData.sit = pedalo || assis || moto; // avatars.js : clip `sit`
+  g.userData.mains = moto && r.motoMains ? r.motoMains : null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {

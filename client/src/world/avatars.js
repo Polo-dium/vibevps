@@ -338,6 +338,27 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     mixer.update(acc);
     acc = 0;
     group.position.y = group.userData.baseY ?? group.position.y;
+    tenirMains();
+  }
+  // MAINS SUR CE QU'ON TIENT, chez les AUTRES joueurs (guidon de motoneige :
+  // equipement.js pose `group.userData.mains = { l, r }`, même format que
+  // `ctx.selfPose.mains` — poignet [x, y, z] + sens des doigts + sens
+  // auriculaire → index, repère du groupe). Après l'animation.
+  let moi = null, tenait = false;
+  function tenirMains() {
+    const m = group.userData.mains;
+    if (!moi || (!m && !tenait)) return;
+    if (m) {
+      group.updateMatrixWorld(true);
+      for (const c of ['l', 'r']) {
+        const q = m[c];
+        if (!q) continue;
+        moi.reachArm(c, q[0], q[1], q[2]);
+        if (q.length >= 9) moi.orientHand(c, q[3], q[4], q[5], q[6], q[7], q[8]);
+      }
+    }
+    moi.gripHand('l', m?.l ? 1 : 0); moi.gripHand('r', m?.r ? 1 : 0);
+    tenait = !!m;
   }
   // ARME EN MAIN (joueurs distants et bots, voir player/remotes.js) : après
   // l'animation, les deux bras sont ramenés en position de tir — chaque os
@@ -700,7 +721,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const red = new THREE.Color(0xffffff);
   avatarStats.groups.push(group);
   avatarStats.models.push(model);
-  return {
+  return (moi = {
     armR,
     // ragdoll : start(dx, dz) = sens de la poussée ; step(dt, solY) ; stop()
     ragdollStart: ragStart,
@@ -818,7 +839,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     // liseré de silhouette (null = aucun)
     setRim(hex, k = 1) { if (hex == null) fxRim.value.setRGB(0, 0, 0); else fxRim.value.setHex(hex).multiplyScalar(k); },
     isAvatar: true,
-  };
+  });
 }
 
 let _eyeTex = null;
