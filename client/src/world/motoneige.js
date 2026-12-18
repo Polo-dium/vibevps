@@ -183,13 +183,14 @@ export function buildMotoneiges(ctx, data, H, landAt) {
 body.moto-drive .moto-btn { display: flex; }
 #moto-gaz { border-color: #5dff8a; color: #5dff8a; } #moto-gaz.on { background: rgba(93, 255, 138, 0.33); }
 #moto-frein { border-color: #ff5252; color: #ff7b7b; } #moto-frein.on { background: rgba(255, 82, 82, 0.33); }
-#moto-auto { border-color: #f0b648; color: #f0b648; font-size: 14px; } #moto-auto.on { background: rgba(240, 182, 72, 0.4); }`;
+#moto-auto { border-color: #f0b648; color: #f0b648; font-size: 14px; } #moto-auto.on { background: rgba(240, 182, 72, 0.4); }\n#moto-mains { font-size: 22px; }`;
   document.head.appendChild(css);
   function poserBoutons() {
     if (!tactile) return;
     if (!boutons) {
       const mk = (id, html) => { const b = document.createElement('button'); b.id = id; b.className = 'moto-btn'; b.innerHTML = html; b.dataset.noi18n = ''; document.body.appendChild(b); return b; };
-      boutons = { gaz: mk('moto-gaz', 'GAZ'), frein: mk('moto-frein', 'FREIN<small>arrière</small>'), auto: mk('moto-auto', 'AUTO<small>tout droit</small>') };
+      boutons = { gaz: mk('moto-gaz', 'GAZ'), frein: mk('moto-frein', 'FREIN<small>arrière</small>'), auto: mk('moto-auto', 'AUTO<small>tout droit</small>'), mains: mk('moto-mains', '✋<small>ranger l’arme</small>') };
+      boutons.mains.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); ctx.rangerArme?.(); }, { passive: false });
       for (const [k, b] of [['gaz', boutons.gaz], ['frein', boutons.frein]]) {
         b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); ped[k] = 1; b.classList.add('on'); }, { passive: false });
         const up = (e) => { e.preventDefault?.(); ped[k] = 0; b.classList.remove('on'); };
@@ -200,17 +201,22 @@ body.moto-drive .moto-btn { display: flex; }
     }
     // à la place exacte des boutons qu'ils remplacent (la disposition est celle du joueur)
     const W = innerWidth, Hh = innerHeight;
-    const repli = { gaz: [W - 330, Hh - 150, 100], frein: [W - 280, Hh - 270, 100], auto: [W - 150, Hh - 390, 100] };
-    for (const [k, id] of [['gaz', '#tb-jump'], ['frein', '#tb-spray'], ['auto', '#tb-crouch']]) {
-      const r = document.querySelector(id)?.getBoundingClientRect();
-      const [x, y, w] = r && r.width > 20 ? [r.left, r.top, r.width] : repli[k];
-      Object.assign(boutons[k].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: w + 'px' });
-    }
+    const rect = (id) => { const r = document.querySelector(id)?.getBoundingClientRect(); return r && r.width > 20 ? r : null; };
+    const place = (b, x, y, w) => Object.assign(b.style, { left: Math.max(4, Math.min(W - w - 4, x)) + 'px', top: Math.max(4, y) + 'px', width: w + 'px', height: w + 'px' });
+    const g = rect('#tb-jump'), f = rect('#tb-spray'), e = rect('#tb-use');
+    const G = g ? [g.left, g.top, g.width] : [W - 330, Hh - 150, 100], F = f ? [f.left, f.top, f.width] : [W - 280, Hh - 270, 100];
+    place(boutons.gaz, ...G); place(boutons.frein, ...F);
+    // AUTO : juste au-dessus de E (BAS n'est pas toujours là où on croit : il
+    // se retrouvait par-dessus TIR) ; ✋ : à gauche de GAZ, arme en main seulement
+    const E = e ? [e.left, e.top, e.width] : [W - 130, Hh - 270, 100];
+    place(boutons.auto, E[0], E[1] - E[2] - 14, E[2]);
+    place(boutons.mains, G[0] - G[2] * 0.82 - 14, G[1] + G[2] * 0.18, G[2] * 0.82);
   }
 
   // prises du guidon (repère de la motoneige), qui tournent avec lui
+  const _eu = new THREE.Euler(), _va = new THREE.Vector3(), _vb = new THREE.Vector3();
   const prise = (cote, steer) => {
-    const a = steer * 0.6, c = Math.cos(a), s = Math.sin(a), lx = cote * 0.3, lz = 0.09;
+    const a = -steer * 0.6, c = Math.cos(a), s = Math.sin(a), lx = cote * 0.33, lz = 0.09;
     return [GUIDON[0] + lx * c + lz * s, GUIDON[1] + 0.3, GUIDON[2] - lx * s + lz * c];
   };
   const follow = () => {
@@ -228,20 +234,28 @@ body.moto-drive .moto-btn { display: flex; }
     // le pilote (selfBody.js) : assis sur la selle, mains au guidon. Arme en
     // main : la droite lâche et tire, la gauche tient ; en pilote automatique
     // (place du passager) les deux mains sont à l'arme.
-    const sx = R.x - fx * SELLE_MOTO.z, sz = R.z - fz * SELLE_MOTO.z, sy = py + SELLE_MOTO.y - Math.sin(R.pitch) * SELLE_MOTO.z;
-    const tenir = !(arme && R.auto);
-    const loc = (c) => { const g = prise(c, R.steer); return [g[0], g[1] - SELLE_MOTO.y - 0.035, g[2] - SELLE_MOTO.z + 0.075]; }; // (cible = le poignet, un peu derrière et sous la poignée)
+    // (assise et tête dans le repère TOURNÉ de la machine : cabrée en l'air ou
+    // penchée dans un dévers, l'œil restait à la verticale de la selle — à
+    // 60 cm de la tête du pilote, on se voyait à côté de son corps)
+    const eul = _eu.set(p?.pitch ?? R.pitch, yaw, p?.roll ?? R.roll, 'YXZ');
+    const as = _va.set(0, SELLE_MOTO.y, SELLE_MOTO.z).applyEuler(eul);
+    const sx = (p?.x ?? R.x) + as.x, sy = py + as.y, sz = (p?.z ?? R.z) + as.z;
+    const te = _vb.set(0, SELLE_MOTO.oeil, 0).applyEuler(eul);
+    const deux = arme && !!state.deuxArmes; // une arme dans chaque main : plus rien pour le guidon
+    const tenir = !(arme && R.auto) && !deux;
+    const loc = (c) => { const g = prise(c, R.steer); return [g[0], g[1] - SELLE_MOTO.y + 0.045, g[2] - SELLE_MOTO.z + 0.085]; }; // (cible = le poignet : derrière et un peu AU-DESSUS de la poignée, la paume posée dessus, les doigts refermés)
     ctx.selfPose = {
       yaw, anchorYaw: yaw, x: sx, z: sz, y: sy, sit: true, full: !bord, pitch: R.pitch, roll: R.roll, crouch: false,
       armL: tenir, armR: tenir && !arme,
       mains: tenir ? { l: loc(-1), r: arme ? null : loc(1) } : null,
     };
     state.oneHandHold = arme && !R.auto ? 1 : 0;
+    if (boutons) boutons.mains.style.display = arme ? 'flex' : 'none';
     const L = ctx.lookYaw?.() ?? yaw, lx = -Math.sin(L), lz = -Math.cos(L);
     if (bord) {
       // l'œil est À LA TÊTE du pilote et pivote autour du cou : on ne passe
       // plus derrière son propre corps en tournant la tête
-      return { x: sx + lx * 0.1, y: sy + sh, z: sz + lz * 0.1, eye: SELLE_MOTO.oeil, pitch: R.pitch * 0.55, roll: R.roll * 0.6 };
+      return { x: sx + te.x + lx * 0.1, y: sy + sh, z: sz + te.z + lz * 0.1, eye: te.y, pitch: R.pitch * 0.55, roll: R.roll * 0.6 };
     }
     // vue de dos : la caméra tourne autour de la motoneige avec le regard,
     // et s'incline d'elle-même pour la garder au milieu de l'image
@@ -421,7 +435,17 @@ body.moto-drive .moto-btn { display: flex; }
     const vr = Math.min(1, Math.abs(vf) / VMAX);
     const cible = thr > 0.05 ? 0.62 + 0.38 * Math.max(thr * 0.7 + 0.3 * vr, vr) : vAv > 1 ? 0.3 + 0.55 * vr : 0;
     R.rpm += (cible - R.rpm) * Math.min(1, dt * (cible > R.rpm ? 5.5 : 1.7));
-    audio.engineUpdate?.(R.rpm, Math.max(0, thr));
+    // …et il VIT : la chenille s'emballe en l'air (« wop »), le régime creuse
+    // à la réception et dans les virages appuyés, et il flotte un peu — on
+    // n'est jamais vraiment à régime fixe sur une motoneige
+    R.wob = (R.wob ?? 0) + dt;
+    if (recu > 0) { R.creux = Math.min(0.3, 0.1 + recu * 0.012); R.coupe = 0.11; }
+    R.creux = Math.max(0, (R.creux ?? 0) - dt * 0.9);
+    R.coupe = Math.max(0, (R.coupe ?? 0) - dt);
+    const vie = (R.air ? 0.1 : 0) - R.creux - Math.abs(R.steer) * Math.min(1, vAv / 15) * 0.07
+      + (Math.sin(R.wob * 2.3) * Math.sin(R.wob * 0.71 + 1) + Math.sin(R.wob * 5.9 + 2) * 0.5) * 0.018 * (0.3 + R.rpm);
+    audio.engineCut?.(R.coupe > 0 ? 0.25 : 1);
+    audio.engineUpdate?.(Math.max(0, Math.min(1.08, R.rpm + (R.rpm > 0.2 ? vie : 0))), Math.max(0, thr));
     // neige : traces enfoncées de la chenille et des skis, gerbe derrière
     // (plein gaz : énorme ; elle retombe avec le régime, jamais d'un coup)
     const gerbe = R.air ? 0 : (thr > 0.05 ? 26 + 60 * thr * (0.4 + 0.6 * (1 - vr)) : 0) + Math.min(46, vAv * 1.5) * (0.35 + R.rpm);

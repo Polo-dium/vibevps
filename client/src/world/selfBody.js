@@ -68,6 +68,10 @@ export function createSelfBody(ctx, { controls, getName }) {
       if (pose.mains.l) body.reachArm('l', ...pose.mains.l);
       if (pose.mains.r) body.reachArm('r', ...pose.mains.r);
     }
+    if (body.gripHand) {
+      body.gripHand('l', pose?.mains?.l ? 1 : 0);
+      body.gripHand('r', pose?.mains?.r ? 1 : 0);
+    }
     // Le tri des avatars lit la matrice du modèle avant le rendu.
     body.model.updateWorldMatrix(true, false);
   }

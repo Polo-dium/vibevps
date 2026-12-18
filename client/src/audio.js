@@ -603,7 +603,11 @@ export const audio = {
       g.gain.setValueAtTime(0.0001, ctx.currentTime);
       g.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.25);
       mix.connect(shaper).connect(pot).connect(filter).connect(am).connect(g).connect(master);
-      const src = ctx.createBufferSource(); src.buffer = noiseBuffer; src.loop = true;
+      // (souffle : son PROPRE bruit de 7,3 s — bouclé sur le tampon commun d'une
+      // seconde, on entendait le même motif revenir chaque seconde)
+      const nb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 7.3), ctx.sampleRate), nd = nb.getChannelData(0);
+      for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true;
       const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1800; nf.Q.value = 0.9;
       const bodyGain = ctx.createGain(); bodyGain.gain.value = 0.006;
       src.connect(nf).connect(bodyGain).connect(master);
@@ -666,7 +670,7 @@ export const audio = {
       E.filter.frequency.setTargetAtTime(900 + k * 2600 + thr * 1400, t, 0.06);
       E.lfo.frequency.setTargetAtTime(9 + k * 26, t, 0.1);
       E.lfoG.gain.setTargetAtTime(0.34 * (1 - k) * (1 - k) + 0.04, t, 0.1);
-      E.g.gain.setTargetAtTime(0.05 + k * 0.075 + thr * 0.03, t, 0.07);
+      E.g.gain.setTargetAtTime((0.05 + k * 0.075 + thr * 0.03) * (E.coupe ?? 1), t, 0.02);
       E.nf.frequency.setTargetAtTime(1200 + k * 2600, t, 0.08);
       E.bodyGain.gain.setTargetAtTime(0.005 + k * 0.022 + thr * 0.012, t, 0.08);
       return;
@@ -698,6 +702,8 @@ export const audio = {
       0.1
     );
   },
+  // deux-temps : coupure brève (réception, cahot) — 0 = muet, 1 = plein
+  engineCut(k) { if (this._engine) this._engine.coupe = k; },
   engineStop() {
     this.skid(0);
     if (!this._engine || !ctx) return;

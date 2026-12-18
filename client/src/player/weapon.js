@@ -1459,6 +1459,7 @@ export function createWeapon(camera, scene, shootables, {
     // SPRINT TACTIQUE : canon vers le ciel, arme tenue par la seule main
     // droite contre l'épaule, qui pompe au rythme de la foulée (la main
     // gauche lâche le garde-main : holder.userData.oneHand, lu par arms.js)
+    state.deuxArmes = Boolean(spec.akimbo || spec.dual); // (motoneige.js : aucune main libre pour le guidon)
     holder.userData.oneHand = spec.akimbo || spec.dual ? 0 : Math.max(te, state.oneHandHold ?? 0); // (motoneige : la gauche tient le guidon)
     if (te > 0) {
       const pump = Math.abs(Math.cos(bobTime * 1.15)) * 0.045 * te;

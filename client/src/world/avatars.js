@@ -296,6 +296,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3();
   const bands = [];
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
+  const _Z = new THREE.Vector3(0, 0, 1);
   const _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qg = new THREE.Quaternion();
   function aimBone(b, child, x, y, z) {
     b.updateWorldMatrix(true, true);
@@ -678,6 +679,13 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       if (!canPose || rag.on) return;
       group.getWorldQuaternion(_qg);
       reach(side === 'l' ? arm.l : arm.r, x, y, z, side === 'l' ? -0.7 : 0.7, -1, 0.35);
+    },
+    // doigts refermés (0 → 1) sur ce que la main tient : guidon, volant
+    gripHand(side, k) {
+      const hand = (side === 'l' ? arm.l : arm.r)?.[2];
+      if (!hand) return;
+      const F = (hand.userData.doigts ??= (() => { const a = []; hand.traverse((b) => { if (b !== hand && b.isBone && /Finger/i.test(b.name)) a.push([b, b.quaternion.clone(), /Finger0/i.test(b.name)]); }); return a; })());
+      for (const [b, q0, pouce] of F) { _q.setFromAxisAngle(_Z, (pouce ? 0.3 : 0.95) * k); b.quaternion.copy(q0).multiply(_q); }
     },
     model, bone,
     animateArmed(phase, speed) {

@@ -100,11 +100,12 @@ export function makeMotoneigeModel(ti = 0) {
   g.add(corps, ...skis, guidon, bulle);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
   g.rotation.order = 'YXZ';
-  g.userData.braquer = (k) => { skis[0].rotation.y = skis[1].rotation.y = k * 0.5; guidon.rotation.y = k * 0.6; };
+  // (k > 0 = à droite : rotation NÉGATIVE autour de y — il tournait à l'envers)
+  g.userData.braquer = (k) => { skis[0].rotation.y = skis[1].rotation.y = -k * 0.5; guidon.rotation.y = -k * 0.6; };
   g.name = 'motoneige';
   return g;
 }
 // place du pilote dans le repère de la motoneige (assise, œil)
 // (`oeil` : hauteur des yeux au-dessus de l'assise, pilote assis)
-export const SELLE_MOTO = { y: 0.16, z: 0.4, oeil: 1.27 };
+export const SELLE_MOTO = { y: 0.16, z: 0.4, oeil: 1.42 };
 

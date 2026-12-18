@@ -1008,17 +1008,28 @@ export async function buildMontagne(ctx, data) {
     const step1 = 6.5, step2 = 9.5;
     const go = (step, R, rmin, im, cap, n0) => {
       let n = n0;
-      const i0 = Math.floor((cx - R) / step), i1 = Math.ceil((cx + R) / step), j0 = Math.floor((cz - R) / step), j1 = Math.ceil((cz + R) / step);
-      for (let j = j0; j <= j1 && n < cap; j++) for (let i = i0; i <= i1 && n < cap; i++) {
+      // Du PLUS PRÈS au plus loin, par anneaux carrés autour de la caméra : en
+      // forêt dense le plafond d'instances est atteint, et le balayage ligne à
+      // ligne laissait tout le sud vide — de grands pans de forêt surgissaient
+      // d'un coup dans la descente (Polo, en motoneige).
+      const ic = Math.floor(cx / step), jc = Math.floor(cz / step), rMax = Math.ceil(R / step) + 1;
+      const cell = (i, j) => {
         const hx = hash(i, j), hz = hash(j + 7919, i + 104729);
         const x = (i + hx) * step, z = (j + hz) * step;
         const d = Math.hypot(x - cx, z - cz);
-        if (d > R || d < rmin) continue;
+        if (d > R || d < rmin) return;
         const k = treeOk(x, z);
-        if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) continue;
+        if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) return;
         const sc = 0.75 + hash(i + 31, j + 17) * 0.75;
         m4.compose(v3.set(x, H(x, z) - 0.2, z), q.setFromAxisAngle(Y, hx * 6.28), s3.set(sc, sc * (0.9 + hz * 0.35), sc));
         im.setMatrixAt(n++, m4);
+      };
+      for (let r = Math.max(0, Math.floor(rmin / step / 1.5) - 1); r <= rMax && n < cap; r++) {
+        if (!r) { cell(ic, jc); continue; }
+        for (let t = -r; t <= r && n < cap - 4; t++) {
+          cell(ic + t, jc - r); cell(ic + t, jc + r);
+          if (t > -r && t < r) { cell(ic - r, jc + t); cell(ic + r, jc + t); }
+        }
       }
       return n;
     };
@@ -1048,7 +1059,7 @@ export async function buildMontagne(ctx, data) {
   ctx.updatables.push(() => {
     const p = camPos();
     // en altitude, la forêt lointaine suffit (rien de proche à planter)
-    if (Math.hypot(p.x - treeAt.x, p.z - treeAt.y) > 90) { treeAt.set(p.x, p.z); plantAround(p.x, p.z); }
+    if (Math.hypot(p.x - treeAt.x, p.z - treeAt.y) > 60) { treeAt.set(p.x, p.z); plantAround(p.x, p.z); }
   });
 
   // ---------- portée : chalets et routes cachés au loin ; nuit
