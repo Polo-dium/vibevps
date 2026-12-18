@@ -87,3 +87,7 @@ export function updateViewmodelFov() {
     if (!o.userData.vmFov && (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !o.isSkinnedMesh) hook(o);
   });
 }
+
+/** Facteur d'écrasement en x, y des objets portés par la caméra (1 au champ d'origine) :
+ *  pour poser une main de la vue subjective sur un objet du MONDE (guidon), viser (x / k, y / k, z). */
+export const viewmodelK = () => k;

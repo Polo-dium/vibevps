@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PBR } from '../render/materials.js';
 import { sculpt, paint } from '../render/sculpt.js';
 import { magHand } from './reloadPath.js';
+import { viewmodelK } from './fov.js';
 
 // Avant-bras low-poly en vue subjective : purement cosmétique. Les deux bras
 // sont de VRAIS miroirs l'un de l'autre (une seule pose canonique « droite »,
@@ -248,7 +249,7 @@ function buildArm(side, { finger = false } = {}) {
   flash.position.copy(muzzle.position);
   jetGear.add(flash);
   group.add(jetGear);
-  return { group, jetGear, muzzle, flash };
+  return { group, jetGear, muzzle, flash, hand, sleeveMat, cuffMat };
 }
 
 // Poignée pistolet / garde-main de l'AK, repères locaux au porte-arme (voir
@@ -437,6 +438,38 @@ export function createArms(camera) {
     arm.position.copy(_F).sub(_D);
   }
 
+  // TENIR UN OBJET DU MONDE (guidon de motoneige…) avec les bras de la vue
+  // subjective — les MÊMES que ceux qui tiennent l'arme, plus jamais ceux de
+  // l'avatar à côté (Polo : « je vois les mains du personnage ET les mains
+  // qui tiennent les armes »). `hold` = { l, r : [x, y, z] monde (ou null),
+  // axe : [x, y, z] monde = axe de la poignée }. Le poing se pose paume à
+  // plat sur la poignée, l'avant-bras arrive de l'épaule.
+  let hold = null, holdOn = false;
+  const _hT = new THREE.Vector3(), _hS = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
+  const _hM = new THREE.Matrix4(), _hQ = new THREE.Quaternion();
+  const geoGrip = { 1: rightParts.hand.geometry, [-1]: leftParts.hand.geometry };
+  function poseHand(pose) { // 'fist' sur une poignée, 'grip' sur une arme
+    rightParts.hand.geometry = pose === 'fist' ? handGeometry(1, 'fist') : geoGrip[1];
+    leftParts.hand.geometry = pose === 'fist' ? handGeometry(-1, 'fist') : geoGrip[-1];
+  }
+  function holdArm(arm, side, p, axe) {
+    if (arm.parent !== camera) camera.add(arm);
+    const k = viewmodelK() || 1;
+    camera.worldToLocal(_hT.fromArray(p));
+    _hT.y += 0.028; // la paume est posée SUR la poignée
+    _hT.x /= k; _hT.y /= k; // (les objets portés par la caméra sont écrasés de k : fov.js)
+    _hS.set(side * 0.25, -0.5, 0.16);
+    _hZ.subVectors(_hS, _hT).normalize(); // +z du bras : du poing vers l'épaule
+    _hX.fromArray(axe).applyQuaternion(_hQ.copy(camera.quaternion).invert());
+    _hX.addScaledVector(_hZ, -_hX.dot(_hZ)).normalize();
+    _hY.crossVectors(_hZ, _hX);
+    if (_hY.y < 0) { _hX.negate(); _hY.negate(); } // dos de la main vers le haut
+    arm.quaternion.setFromRotationMatrix(_hM.makeBasis(_hX, _hY, _hZ));
+    _hS.set(0, 0, HAND_LOCAL_Z).applyQuaternion(arm.quaternion);
+    arm.position.copy(_hT).sub(_hS);
+    arm.visible = viewVisible;
+  }
+
   let bobTime = 0;
   const cur = {
     r: { pos: new THREE.Vector3(...RIGHT_POSES.idle.pos), rot: new THREE.Euler(...RIGHT_POSES.idle.rot) },
@@ -473,6 +506,10 @@ export function createArms(camera) {
       const s = 0.8 + flash.material.opacity * 0.8;
       flash.scale.setScalar(s);
     }
+
+    const tient = !!hold && !rcActive && !(mode === 'weapon' && weaponHolder);
+    if (tient !== holdOn) { holdOn = tient; poseHand(tient ? 'fist' : 'grip'); }
+    if (hold) camera.updateWorldMatrix(true, false);
 
     if (rcActive) {
       // Mains verrouillées sur les flancs de la radiocommande.
@@ -544,6 +581,7 @@ export function createArms(camera) {
         // le bas puis sort du champ), l'arme ne tient plus que par la droite
         const one = weaponHolder.userData.oneHand ?? 0;
         if (arm === left && one > 0 && !pv && !grip.cam) {
+          if (hold?.l && one > 0.5) { holdArm(left, -1, hold.l, hold.axe); continue; } // (motoneige : la gauche garde le guidon)
           arm.position.y -= one * 0.22; arm.position.z += one * 0.3;
           arm.visible = arm.visible && one < 0.55;
         }
@@ -567,6 +605,12 @@ export function createArms(camera) {
     if (attachedTo !== camera || right.parent !== camera || left.parent !== camera) {
       camera.add(right, left);
       attachedTo = camera;
+    }
+
+    if (hold) {
+      if (hold.r) holdArm(right, 1, hold.r, hold.axe); else right.visible = false;
+      if (hold.l) holdArm(left, -1, hold.l, hold.axe); else left.visible = false;
+      return;
     }
 
     // Au repos les bras tombent le long du corps (hors champ) ; ils ne
@@ -602,6 +646,14 @@ export function createArms(camera) {
   return {
     update(...args) { update(...args); updateFinger(args[0]); },
     flipOff() { fingerT = 1.7; },
+    setHold(h) { hold = h || null; },
+    // manches aux couleurs du personnage (selfBody.js : morceau de la texture de SON avant-bras)
+    setSleeve(tex, cuff) {
+      for (const p of [rightParts, leftParts]) {
+        p.sleeveMat.map = tex; p.sleeveMat.color.set(0xffffff); p.sleeveMat.needsUpdate = true;
+        if (cuff != null) p.cuffMat.color.set(cuff);
+      }
+    },
     // lumière d'appoint des bras (voir ARM_FILL)
     setFill(v) { ARM_FILL.value = v; },
     setVisible(v) {

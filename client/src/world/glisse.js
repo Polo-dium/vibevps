@@ -196,9 +196,11 @@ export function buildGlisse(ctx, data, H) {
   // jeu (arms.js) sont masqués pendant ce temps (main.js lit ctx.glisse.batons).
   const batons = new THREE.Group();
   const bras = [];
+  let mancheBaton = null, mancheOk = false;
   {
     const gant = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x17191d });
     const manche = new THREE.MeshLambertMaterial({ color: 0x4d5864 });
+    mancheBaton = manche;
     const poignee = new THREE.MeshLambertMaterial({ color: 0x3a3d44 });
     const bague = new THREE.MeshLambertMaterial({ color: 0xd8402c });
     const tube = new THREE.MeshLambertMaterial({ color: 0xcdd2da });
@@ -233,6 +235,7 @@ export function buildGlisse(ctx, data, H) {
   // phase de poussée (0 → 1) : 0–0,3 on plante devant, 0,3–0,75 on pousse, puis on ramène
   const reachOf = (ph) => (ph < 0.3 ? sm(0, 0.3, ph) : ph < 0.75 ? 1 - sm(0.3, 0.75, ph) : 0);
   function poserBatons(dt, o) {
+    if (!mancheOk && ctx.mancheJoueur) { mancheOk = true; mancheBaton.map = ctx.mancheJoueur.tex; mancheBaton.color.set(0xffffff); mancheBaton.needsUpdate = true; } // manches = tenue du personnage (selfBody.js)
     const k = Math.min(1, dt * 9), t = performance.now() / 1000;
     for (const b of bras) {
       const c = b.c;

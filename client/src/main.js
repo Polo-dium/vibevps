@@ -2144,6 +2144,8 @@ async function boot() {
   // Avant-bras en vue subjective. En jetpack, ils portent aussi les deux
   // mitraillettes dont les bouches servent d'origine réelle aux traceurs.
   const arms = createArms(camera);
+  ctx.setSleeve = (t, c) => arms.setSleeve(t, c); // manches de la vue subjective = tenue du personnage (selfBody.js)
+  if (ctx.mancheJoueur) arms.setSleeve(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
   ctx.flipOff = () => arms.flipOff();
 
   const jetpackRaycaster = new THREE.Raycaster();
@@ -3004,7 +3006,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped) && !ctx.glisse?.batons); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.glisse?.batons); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)
@@ -3021,6 +3023,7 @@ async function boot() {
           : (state.boombox && boomMode === 'held') ? 'boombox' : 'idle';
     // bras lisibles la nuit et dans l'arène (lumière d'appoint, arms.js)
     arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
+    arms.setHold(ctx.armsHold);
     arms.update(dt, armMode, controls.isMoving(), weapon.holder);
     jetpackGuns.update(dt);
     // Enceinte : posée au sol, dans le panier du Vélo'v, ou tenue en main

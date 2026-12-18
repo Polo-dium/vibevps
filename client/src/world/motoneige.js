@@ -214,7 +214,7 @@ body.moto-drive .moto-btn { display: flex; }
   }
 
   // prises du guidon (repère de la motoneige), qui tournent avec lui
-  const _eu = new THREE.Euler(), _va = new THREE.Vector3(), _vb = new THREE.Vector3();
+  const _eu = new THREE.Euler(), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3();
   const prise = (cote, steer) => {
     const a = -steer * 0.6, c = Math.cos(a), s = Math.sin(a), lx = cote * 0.33, lz = 0.09;
     return [GUIDON[0] + lx * c + lz * s, GUIDON[1] + 0.3, GUIDON[2] - lx * s + lz * c];
@@ -246,10 +246,20 @@ body.moto-drive .moto-btn { display: flex; }
     // (+ orientation : paume À PLAT sur la poignée, doigts vers l'avant et le bas, l'index côté potence — le poing se tenait pouce en l'air)
     const ga = -R.steer * 0.6, gc = Math.cos(ga), gs = Math.sin(ga);
     const loc = (c) => { const g = prise(c, R.steer); return [g[0], g[1] - SELLE_MOTO.y + 0.045, g[2] - SELLE_MOTO.z + 0.085, -gs * 0.85, -0.5, -gc * 0.85, -c * gc, 0, c * gs]; }; // (cible = le poignet : derrière et un peu AU-DESSUS de la poignée, la paume posée dessus, les doigts refermés)
+// À BORD, ce sont les bras de la VUE SUBJECTIVE (arms.js) qui tiennent le
+    // guidon — les mêmes que ceux de l'arme ; ceux de l'avatar ne se voient
+    // qu'en vue de dos (et chez les autres joueurs).
+    const px = p?.x ?? R.x, pz = p?.z ?? R.z;
+    const monde = (c) => { const g = prise(c, R.steer), v = _vc.set(g[0], g[1], g[2]).applyEuler(eul); return [px + v.x, py + v.y, pz + v.z]; };
+    if (bord && tenir) {
+      const ax = _vc.set(gc, 0, -gs).applyEuler(eul);
+      ctx.armsHold = { l: monde(-1), r: arme ? null : monde(1), axe: [ax.x, ax.y, ax.z] };
+    } else ctx.armsHold = null;
+    const corps = tenir && !bord;
     ctx.selfPose = {
       yaw: p?.yaw ?? yaw, anchorYaw: yaw, x: sx, z: sz, y: sy, sit: true, full: !bord, pitch: p?.pitch ?? R.pitch, roll: p?.roll ?? R.roll, crouch: false,
-      armL: tenir, armR: tenir && !arme,
-      mains: tenir ? { l: loc(-1), r: arme ? null : loc(1) } : null,
+      armL: corps, armR: corps && !arme,
+      mains: corps ? { l: loc(-1), r: arme ? null : loc(1) } : null,
     };
     state.oneHandHold = arme && !R.auto ? 1 : 0;
     if (boutons) boutons.mains.style.display = arme ? 'flex' : 'none';
@@ -312,7 +322,7 @@ body.moto-drive .moto-btn { display: flex; }
     triForce = true;
     R.on = false; R.spot = null; R.auto = false;
     if (rig) rig.visible = false;
-    ctx.selfPose = null; state.pitchMin = null; state.engin = null; state.oneHandHold = 0; state.pedalsOnly = false; state.pedalsAir = false;
+    ctx.selfPose = null; state.pitchMin = null; state.engin = null; state.oneHandHold = 0; state.pedalsOnly = false; ctx.armsHold = null; state.pedalsAir = false;
     document.body.classList.remove('moto-drive');
     audio.engineStop?.(); audio.skid?.(0);
     hud.style.display = 'none';
