@@ -14,17 +14,22 @@ const PITCH = { patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, gu
 // rien à envoyer au serveur. Sinon repli whisper.cpp (/api/stt).
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+const TACTILE = !!window.matchMedia?.('(pointer: coarse)').matches;
+// banc : `?voixtest` fait comme si l'IA du serveur était là (la barre du mode voix s'affiche sans clé)
+const BANC_VOIX = new URLSearchParams(location.search).has('voixtest');
+
 export function createTalk(ctx) {
-  let available = false, sttOn = false;
+  let available = BANC_VOIX, sttOn = false;
   const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   // Mode conversation (micro natif) : on parle, le PNJ répond à voix haute,
   // puis le micro se rouvre tout seul. Mémorisé d'une conversation à l'autre.
   let handsFree = false;
   try { handsFree = !!SR && localStorage.getItem('lyon_talk_voice') === '1'; } catch { /* stockage indisponible */ }
   apiFetch('/npc/status').then((s) => {
-    available = !!s.ai;
+    available = !!s.ai || BANC_VOIX;
     sttOn = !!s.stt && canRecord;
     mic.classList.toggle('hidden', !(SR || sttOn));
+    voixBtn.classList.toggle('hidden', !(SR && available));
     if (SR || sttOn) input.placeholder = idleHint();
   }).catch(() => {});
   const idleHint = () => (SR
@@ -35,7 +40,7 @@ export function createTalk(ctx) {
   el.id = 'talk';
   el.className = 'hidden';
   el.innerHTML = `
-    <div class="talk-head"><span class="talk-who"></span><span class="talk-ai" title="Les réponses de ce personnage sont générées par une IA (Claude, d’Anthropic). ⚑ sous une réplique pour la signaler.">🤖 IA</span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
+    <div class="talk-head"><span class="talk-who"></span><span class="talk-ai" title="Les réponses de ce personnage sont générées par une IA (Claude, d’Anthropic). ⚑ sous une réplique pour la signaler.">🤖 IA</span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-voix hidden" title="Mode voix : lui parler sans ce panneau">🗣️ Voix</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
     <div class="talk-log"></div>
     <div class="talk-acts hidden"></div>
     <div class="talk-gate hidden">
@@ -58,6 +63,80 @@ export function createTalk(ctx) {
   const acts = el.querySelector('.talk-acts');
 
   let npc = null, busy = false, source = null;
+  // MODE VOIX (18/12/2026, Polo : « lui parler directement, sans la grosse
+  // interface avec tout le texte devant ») : avec le micro natif, on parle au
+  // personnage comme à quelqu'un — pas de panneau, le jeu continue (regard
+  // libre, pas de curseur), juste une petite barre en bas : qui parle, un
+  // sous-titre, 🎤 (parler / lui couper la parole), 📝 (le panneau complet,
+  // pour lire ou écrire), ✕. On s'éloigne : la conversation s'arrête.
+  let compact = !!SR, barOpen = false, speaking = false, relance = 0, depart = null, veille = 0;
+  try { if (localStorage.getItem('lyon_talk_compact') === '0') compact = false; } catch { /* */ }
+  const bar = document.createElement('div');
+  bar.id = 'talk-voix';
+  bar.className = 'hidden';
+  bar.innerHTML = `
+    <div class="tv-etat"><span class="tv-pastille"></span><span class="tv-qui" data-noi18n></span><span class="tv-quoi"></span></div>
+    <div class="tv-sub" data-noi18n></div>
+    <div class="tv-btns"><button class="tv-mic" title="Parler / lui couper la parole (Tab)">🎤</button><button class="tv-texte" title="Voir le texte, écrire, missions">📝</button><button class="tv-fin" title="Partir (Échap)">✕</button></div>`;
+  document.body.appendChild(bar);
+  const tvQui = bar.querySelector('.tv-qui'), tvQuoi = bar.querySelector('.tv-quoi'), tvSub = bar.querySelector('.tv-sub');
+  const voix = () => handsFree || barOpen;
+  function barState() {
+    if (!barOpen) return;
+    const e = recog ? 'ecoute' : busy ? 'pense' : speaking ? 'parle' : 'repos';
+    bar.dataset.etat = e;
+    tvQuoi.textContent = e === 'ecoute' ? 'je t’écoute…' : e === 'pense' ? 'réfléchit…' : e === 'parle' ? 'te parle' : (TACTILE ? 'touche 🎤 pour parler' : '🎤 ou Tab pour parler');
+  }
+  function sousTitre(cls, text) {
+    if (!barOpen) return;
+    tvSub.className = 'tv-sub ' + cls;
+    tvSub.textContent = text;
+  }
+  function setCompact(on) {
+    compact = on;
+    try { localStorage.setItem('lyon_talk_compact', on ? '1' : '0'); } catch { /* */ }
+    if (!npc) return;
+    if (on) montrerBarre(); else montrerPanneau();
+  }
+  function montrerBarre() {
+    barOpen = true;
+    el.classList.add('hidden');
+    input.blur();
+    state.overlayOpen = false;
+    tvQui.textContent = `${npc.emoji ?? '💬'} ${npc.title}`;
+    bar.classList.remove('hidden');
+    const p = ctx.playerPos?.();
+    depart = p ? [p.x, p.z] : null;
+    clearInterval(veille);
+    veille = setInterval(() => { // on s'éloigne (ou un autre panneau s'ouvre) : fin
+      const q = ctx.playerPos?.();
+      if (!barOpen) { clearInterval(veille); return; }
+      if (state.overlayOpen || (q && depart && Math.hypot(q.x - depart[0], q.z - depart[1]) > 7)) close();
+    }, 300);
+    barState();
+    if (!recog && !busy && !speaking) setTimeout(() => { if (barOpen && !recog && !busy && !speaking) listenNative(); }, 250);
+  }
+  function montrerPanneau() {
+    barOpen = false;
+    clearInterval(veille);
+    bar.classList.add('hidden');
+    el.classList.remove('hidden');
+    state.overlayOpen = true;
+    document.exitPointerLock?.();
+    micState();
+  }
+  bar.querySelector('.tv-mic').onclick = () => {
+    if (recog) { try { recog.stop(); } catch { /* */ } return; } // fini de parler : envoi
+    stopVoice(); speaking = false; relance = 0;
+    listenNative();
+  };
+  bar.querySelector('.tv-texte').onclick = () => setCompact(false);
+  bar.querySelector('.tv-fin').onclick = () => close();
+  window.addEventListener('keydown', (e) => {
+    if (!barOpen) return;
+    if (e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); bar.querySelector('.tv-mic').onclick(); }
+    else if (e.code === 'Escape') close();
+  }, true);
   const gate = el.querySelector('.talk-gate');
   let ageNo = false;
   try { ageNo = localStorage.getItem('lyon_age16') === '0'; } catch { /* */ }
@@ -105,6 +184,7 @@ export function createTalk(ctx) {
     log.appendChild(d);
     while (log.children.length > 30) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
+    if (!cls.includes('wait')) sousTitre(cls.split(' ')[0], text);
     return d;
   }
 
@@ -116,6 +196,10 @@ export function createTalk(ctx) {
 
   // Résolue quand le PNJ a fini de parler (le micro peut alors se rouvrir)
   async function sayAloud(text, ttsId) {
+    speaking = true; relance = 0; barState();
+    try { await dire(text, ttsId); } finally { speaking = false; barState(); }
+  }
+  async function dire(text, ttsId) {
     stopVoice();
     if (ttsId && !EN) { // voix Piper : françaises seulement
       try {
@@ -163,9 +247,11 @@ export function createTalk(ctx) {
         else interim += e.results[i][0].transcript;
       }
       input.value = (finalText + interim).trim();
+      sousTitre('me', input.value);
     };
     r.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        if (barOpen) montrerPanneau(); // sans micro : le panneau, pour écrire (le choix du mode voix reste)
         line('sys', 'Micro refusé par le navigateur.');
         setHandsFree(false);
       }
@@ -174,6 +260,8 @@ export function createTalk(ctx) {
       if (recog === r) recog = null;
       micState();
       if (npc && !busy && input.value.trim()) form.requestSubmit();
+      // mode voix : rien entendu → on réécoute une fois, puis on attend le 🎤
+      else if (barOpen && npc && !busy && !speaking && relance++ < 1) setTimeout(() => { if (barOpen && !recog && !busy && !speaking) listenNative(); }, 200);
     };
     try { r.start(); } catch { recog = null; }
     micState();
@@ -188,6 +276,7 @@ export function createTalk(ctx) {
     mic.classList.toggle('rec', !!recog || !!rec);
     mic.classList.toggle('on', handsFree);
     input.placeholder = recog ? '🔴 Je t’écoute…' : idleHint();
+    barState();
   }
 
   // --- Micro : MediaRecorder → PCM 16 kHz mono (OfflineAudioContext) → WAV
@@ -387,6 +476,13 @@ export function createTalk(ctx) {
     showGate(available && !state.age16);
     // sans IA (ou moins de 16 ans), le panneau ne sert qu'à la quête : pas de saisie
     if (!available || (ageNo && !state.age16)) { form.classList.add('hidden'); gate.classList.add('hidden'); }
+    // MODE VOIX : conversation libre seulement (une remise de mission ou une
+    // étape de quête à boutons se lit dans le panneau)
+    if (compact && SR && available && state.age16 && !back && !beat) {
+      montrerBarre();
+      if (opts.greet) sousTitre('npc', opts.greet);
+      return;
+    }
     el.classList.remove('hidden');
     state.overlayOpen = true;
     document.exitPointerLock?.();
@@ -406,7 +502,8 @@ export function createTalk(ctx) {
     input.value = '';
     input.blur();
     npc = null;
-    state.overlayOpen = false;
+    if (barOpen) { barOpen = false; clearInterval(veille); bar.classList.add('hidden'); tvSub.textContent = ''; } // (overlayOpen n'était pas à nous)
+    else state.overlayOpen = false;
   }
 
   form.addEventListener('submit', async (e) => {
@@ -416,7 +513,7 @@ export function createTalk(ctx) {
     input.value = '';
     line('me', text);
     const wait = line('npc wait', '…');
-    busy = true;
+    busy = true; barState();
     const cur = npc;
     try {
       const out = await apiFetch('/npc/talk', {
@@ -430,18 +527,19 @@ export function createTalk(ctx) {
       if (npc !== cur) return;
       flagLine(line('npc', out.reply), cur, out.reply);
       sayAloud(out.reply, out.tts).then(() => {
-        if (handsFree && npc === cur) listenNative(); // à toi de répondre
+        if (voix() && npc === cur) listenNative(); // à toi de répondre
       });
     } catch (err) {
       wait.remove();
       if (npc !== cur) return;
       // IA coupée côté serveur : on retombe sur les répliques fixes
       if (/désactivés/.test(err.message)) available = false;
+      if (barOpen) montrerPanneau(); // une erreur se lit
       if (/16 ans/.test(err.message)) { state.age16 = false; showGate(true); }
       line('sys', err.message);
       if (cur.fallback) line('npc', cur.fallback());
     } finally {
-      busy = false;
+      busy = false; barState();
     }
   });
   input.addEventListener('keydown', (e) => {
@@ -453,9 +551,12 @@ export function createTalk(ctx) {
     else if (e.key === 'Tab' && (SR || sttOn)) { e.preventDefault(); micToggle(); }
   });
   el.querySelector('.talk-close').addEventListener('click', close);
+  const voixBtn = el.querySelector('.talk-voix');
+  voixBtn.addEventListener('click', () => { if (npc && !busy && state.age16 && available) { acts.classList.add('hidden'); setCompact(true); } });
 
   // ctx.talkTo('patron', { title, emoji, greet, fallback }) → true si ouvert
   ctx.talkTo = (id, opts) => {
+    if (npc && barOpen) { const meme = npc.id === id; close(); if (meme) return true; } // E de nouveau : au revoir
     if (!state.auth || state.overlayOpen) return false;
     // sans IA, le panneau ne s'ouvre que pour rendre une mission ou jouer
     // une étape de quête à répliques fixes

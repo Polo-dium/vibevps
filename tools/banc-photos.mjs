@@ -386,6 +386,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
   fs.writeFileSync(path.join(OUT, 'pois.json'), JSON.stringify(pois, null, 1));
   // --eval=fichier.js : expression évaluée dans la page, monde prêt (diagnostic)
   if (arg('eval', '')) console.log('eval', JSON.stringify(await page.evaluate(fs.readFileSync(arg('eval', ''), 'utf8')), null, 1));
+  // --ecran : capture de la PAGE juste après --eval (HUD et panneaux HTML compris ; les photos des lieux ne prennent que le canvas)
+  if (process.argv.includes('--ecran')) await page.screenshot({ path: path.join(OUT, 'ecran.png') });
   for (const heure of serie ? HEURES : [depart]) {
     if (serie) await page.evaluate(([t, meteo]) => {
       Date.now = () => t;
