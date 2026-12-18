@@ -197,7 +197,7 @@ async function main() {
   const far = grid(demF, V.far, V.farRes, Math.min(base, 300), 5);
   console.log(`  relief : ${relief.n}² (${relief.min} → ${relief.max} m), horizon ${far.n}² (${far.min} → ${far.max} m)`);
 
-  const [s, w] = toLL(V.osmHalf, -V.osmHalf), [n, e] = toLL(-V.osmHalf, V.osmHalf);
+  const [s, w] = toLL(-V.osmHalf, V.osmHalf), [n, e] = toLL(V.osmHalf, -V.osmHalf); // toLL(x, z) : z > 0 = sud
   const B = `${s},${w},${n},${e}`;
   const Q = `[out:json][timeout:240];(
     way["building"](${B}); relation["building"](${B});
