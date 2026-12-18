@@ -84,6 +84,8 @@ const LIEUX = {
   choulans1: { x: -1460, z: -67, yaw: 3.14, pitch: -0.1 }, // carrefour en pente, voitures (capture de Polo)
   bellecourpolo: { x: -8, z: 11, yaw: 0, pitch: -0.35 }, // stabilisé de Bellecour (capture de Polo, bandes noires)
   burdeau: { x: -40, z: -1381, yaw: 1.4, pitch: -0.2 }, // rue Burdeau (23 %) : voitures garées penchées sur la pente
+  ruesair: { x: 640, z: 60, hauteur: 140, yaw: 0.6, pitch: -0.95 }, // rive gauche vue d'en haut : largeurs des rues (voies OSM)
+  ruesbas: { x: 700, z: 120, hauteur: 22, yaw: 0.3, pitch: -0.35 }, // une avenue de la rive gauche à 22 m : voies et marquage
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },

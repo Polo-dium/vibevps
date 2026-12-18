@@ -111,7 +111,8 @@ export function fitRoadsToFacades(data, opts = {}) {
       for (let i = 0; i < nseg; i++) if (road.dv[i]) gaps.push(Math.abs(road.dv[i]) / 2 - 0.5);
       gaps.sort((a, b) => a - b);
       const g = gaps.length ? gaps[Math.floor(gaps.length * 0.1)] : Infinity;
-      half0 = Math.max(2.8, Math.min(half0, road.w >= 8 ? 3.4 : 3.0, g));
+      // (nombre de voies OSM connu : sa largeur, sinon 2 files)
+      half0 = real ? Math.max(2.4, Math.min(half0, g)) : Math.max(2.8, Math.min(half0, road.w >= 8 ? 3.4 : 3.0, g));
     }
     const L = [], R = [], LM = [], RM = [];
     const allL = [], allR = [];
@@ -172,7 +173,10 @@ export function fitRoadsToFacades(data, opts = {}) {
       if (!Number.isFinite(d)) return dflt;
       const room = d - half;
       if (pave) return room <= 3.5 * K ? Math.max(0.2, room) : dflt;
-      return room <= 4.5 * K ? Math.max(0.6, room) : dflt;
+      // chaussée à sa largeur réelle (OSM) : les grands trottoirs plantés des
+      // cours et avenues vont jusqu'aux façades (avant, la chaussée élargie
+      // vers les murs les mangeait)
+      return room <= (real ? 7.5 : 4.5) * K ? Math.max(0.6, room) : dflt;
     };
     if (opts.debug) road._d = L.map((d, i) => [d, R[i]]); // distances aux façades (tests)
     road.rw = half * 2;

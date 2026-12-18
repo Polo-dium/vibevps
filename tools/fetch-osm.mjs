@@ -393,25 +393,31 @@ const BASILICA = toXZ(45.7622, 4.8225).map(r1);
 
 async function fetchOsm() {
   let lastErr;
-  for (let round = 1; round <= 3; round++) {
+  for (let round = 1; round <= 4; round++) {
     for (const url of ENDPOINTS) {
       try {
-        console.log(`Téléchargement OSM depuis ${url} (vague ${round}/3)…`);
+        console.log(`Téléchargement OSM depuis ${url} (vague ${round}/4)…`);
         const res = await fetch(url, {
           method: 'POST',
           headers: HEADERS,
           body: 'data=' + encodeURIComponent(QUERY),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return await res.json();
+        const txt = await res.text();
+        // une réponse XML = message d'erreur d'Overpass (quota, délai) :
+        // on l'affiche pour savoir pourquoi le serveur refuse
+        if (!res.ok || txt.trimStart().startsWith('<')) {
+          const why = txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+          throw new Error(`HTTP ${res.status} ${why}`);
+        }
+        return JSON.parse(txt);
       } catch (err) {
         console.warn(`Échec : ${err.message}`);
         lastErr = err;
       }
     }
-    if (round < 3) {
-      console.log('Tous les serveurs ont refusé — nouvelle vague dans 45 s (quotas Overpass)…');
-      await sleep(45);
+    if (round < 4) {
+      console.log(`Tous les serveurs ont refusé — nouvelle vague dans ${45 * round} s (quotas Overpass)…`);
+      await sleep(45 * round);
     }
   }
   throw lastErr;

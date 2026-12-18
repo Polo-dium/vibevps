@@ -231,6 +231,11 @@ export function riverWaterMaterial() {
           // pas de traîne en aval des rives sur l'eau dormante (le lac
           // sortait strié de grandes plaques blanches)
           float trail = (1.0 - smoothstep(0.0, 0.3, wake)) * 0.7 * (1.0 - stillW(p));
+          // traîne seulement EN AVAL d'un obstacle (pile de pont : la rive est
+          // en amont, pas à côté) — le long d'un quai parallèle au courant
+          // elle peignait une bande blanche de 5 m (darse de la Confluence,
+          // 18/12/2026)
+          trail *= smoothstep(0.12, 0.4, d0 - wake);
           float n = texture2D(waveMap, p * 0.21 - waveTime * vec2(0.0, 0.09)).z;
           float m = texture2D(waveMap, p * 0.07 + waveTime * vec2(0.01, -0.03)).x;
           float foam = max(edge, trail) * smoothstep(0.36, 0.7, n * 0.6 + m * 0.5);

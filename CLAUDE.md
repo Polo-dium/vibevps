@@ -3151,4 +3151,31 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   (farCity.js, même mémoire qu'avant ; `?loin512` = l'ancienne). Lieux
   `choulans`, `choulansair`, `choulans1`, `burdeau` (rue à 23 %),
   `bellecourpolo`.
+- PROFIL RÉEL DES RUES (18/12/2026, Polo : « que ça corresponde plus aux
+  vraies routes de Lyon ») : fetch-osm.mjs exporte par rue `ln` (lanes),
+  `wd` (width:carriageway / width / est_width, en MÈTRES RÉELS : rescaleOsm
+  n'y touche pas) et `pk` (stationnement : 4 + 1 gauche du tracé + 2 droite,
+  d'après parking:left|right|both et l'ancien parking:lane:* ; 4 = interdit
+  des deux côtés) — ~2 200 rues avec voies, ~260 avec largeur, ~700 avec
+  stationnement. roadfit.js (`real`) : demi-chaussée = wd / 2, sinon voies ×
+  3 / 3,2 / 3,3 m + files de stationnement connues ou probables (bornée
+  entre 2,4 m et × 1,8 la classe) ; plus d'élargissement « grand axe » vers
+  les façades, trottoirs jusqu'aux murs jusqu'à 15 m (avant 9) ; chaussées
+  séparées : la largeur des voies OSM (une bretelle à 1 voie fait ~5 m).
+  parked.js `parkingSides` : côtés de `pk` tant qu'il reste de quoi rouler.
+  `world/lanes.js` `laneLayout(road, ri)` = UN profil en travers (files de
+  stationnement, voies, lignes) partagé par traffic.js (files suivies) et
+  buildOsmRoads (marquage : pointillés entre les files d'un sens unique,
+  axe des voies libres — décalé quand un seul côté est stationné —, ligne
+  continue au milieu d'un 2 × 2 voies). CLÔTURES DES JARDINS (jardins.js) :
+  au bord du VRAI trottoir (`road.sw`), jamais sur une autre rue (grille
+  d'occupation = 2) — elles barraient trottoirs et rues voisines (montée
+  de Choulans). ÉCUME : la traîne ne se forme qu'EN AVAL d'un obstacle (pile
+  de pont), plus le long d'un quai parallèle au courant (darse). fetch-osm :
+  une réponse XML d'Overpass est affichée (motif du refus), 4 vagues de plus
+  en plus espacées. ATTENTION : le lyon-osm.json de la branche osm-data est à
+  l'échelle 0,5 — les clés de toits.bin sont calculées APRÈS rescaleOsm
+  (test-toits.mjs le fait aussi) ; après une nouvelle carte, reprendre
+  `toits.bin` de la branche toits-data (l'action Toits suit osm-data).
+  Lieux `ruesair`, `ruesbas`.
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.

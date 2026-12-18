@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { lireToits, cleBatiment, toitReel, hauteurToit } from '../client/src/world/toitsReels.js';
+import { rescaleOsm } from '../shared/osmScale.js';
 
 const lire = (f) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 
@@ -29,7 +30,9 @@ test('toits.bin : lecture et bornes', () => {
 
 test('correspondance avec la carte (si présente)', { skip: !fs.existsSync('client/public/lyon-osm.json') }, () => {
   const map = lireToits(lire('client/public/toits.bin'));
+  // la carte telle que le jeu la lit (fichier généré à l'échelle 0,5 : clés à l'échelle réelle)
   const osm = JSON.parse(fs.readFileSync('client/public/lyon-osm.json', 'utf8'));
+  rescaleOsm(osm);
   let ok = 0;
   for (const b of osm.buildings) if (map.has(cleBatiment(b))) ok++;
   assert.ok(ok / map.size > 0.98, `immeubles retrouvés : ${ok} / ${map.size}`);
