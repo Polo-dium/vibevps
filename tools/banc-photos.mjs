@@ -79,6 +79,11 @@ const LIEUX = {
   toitsbas: { x: 120, z: -380, hauteur: 75, yaw: 0.6, pitch: -0.42 }, // toits de près, en biais
   toitsvieux: { x: -300, z: -120, hauteur: 95, yaw: -1.4, pitch: -0.5 }, // Vieux Lyon et Fourvière
   toitpres: { x: 150, z: -330, hauteur: 34, yaw: 0.6, pitch: -0.55 }, // tuiles et pignons de près
+  choulans: { x: -1018, z: 414, yaw: 0, pitch: -0.12 }, // montée de Choulans (capture de Polo, 18/12)
+  choulansair: { x: -1018, z: 414, hauteur: 90, yaw: 0, pitch: -1.5 }, // la montée vue d'en haut
+  choulans1: { x: -1460, z: -67, yaw: 3.14, pitch: -0.1 }, // carrefour en pente, voitures (capture de Polo)
+  bellecourpolo: { x: -8, z: 11, yaw: 0, pitch: -0.35 }, // stabilisé de Bellecour (capture de Polo, bandes noires)
+  burdeau: { x: -40, z: -1381, yaw: 1.4, pitch: -0.2 }, // rue Burdeau (23 %) : voitures garées penchées sur la pente
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },

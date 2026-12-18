@@ -3813,6 +3813,44 @@ export function buildOsmRoads(ctx, data, full = false) {
     }
     return false;
   };
+  // TERRE-PLEIN ET GLISSIÈRE (18/12/2026) entre deux chaussées séparées
+  // (roadfit.js markDualCarriageways) : béton entre les bordures, glissière
+  // en béton (profil « GBA ») sur la ligne médiane, posée par la chaussée
+  // d'indice le plus petit, collider `seg`. Pas sur une plateforme de tram.
+  const median = [], gba = [];
+  const tramPres = makeTramTest(data.trams, 4);
+  const GBA = [[-0.3, 0], [-0.1, 0.3], [-0.08, 0.82], [0.08, 0.82], [0.1, 0.3], [0.3, 0]];
+  const nearestOn = (p, x, z) => {
+    let bx = p[0], bz = p[1], bd = Infinity;
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const ax = p[k], az = p[k + 1], ex = p[k + 2] - ax, ez = p[k + 3] - az;
+      const l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+      const qx = ax + ex * t, qz = az + ez * t, d = (qx - x) ** 2 + (qz - z) ** 2;
+      if (d < bd) { bd = d; bx = qx; bz = qz; }
+    }
+    return [bx, bz];
+  };
+  const glissiere = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.2) return;
+    const nx = -(z2 - z1) / len, nz = (x2 - x1) / len;
+    // pied enterré de 10 cm sous le sol de l'axe (même point = même hauteur
+    // d'un tronçon au suivant : pas de marches)
+    const y1 = yAt(x1, z1) - 0.1, y2 = yAt(x2, z2) - 0.1;
+    for (let k = 0; k + 1 < GBA.length; k++) {
+      const [oa, ha] = GBA[k], [ob, hb] = GBA[k + 1];
+      const A = [x1 + nx * oa, y1 + ha, z1 + nz * oa], B = [x1 + nx * ob, y1 + hb, z1 + nz * ob];
+      const C = [x2 + nx * ob, y2 + hb, z2 + nz * ob], D = [x2 + nx * oa, y2 + ha, z2 + nz * oa];
+      gba.push(...A, ...C, ...B, ...A, ...D, ...C);
+    }
+    const yb = Math.min(y1, y2);
+    ctx.colliders.push({
+      minX: Math.min(x1, x2) - 0.3, maxX: Math.max(x1, x2) + 0.3, minZ: Math.min(z1, z2) - 0.3, maxZ: Math.max(z1, z2) + 0.3,
+      minY: yb, maxY: Math.max(y1, y2) + 0.85, seg: [x1, z1, x2, z2],
+    });
+  };
+  ctx.chausseesSeparees = { troncons: 0, glissiere: 0 };
   let roadIdx = -1;
   for (const road0 of data.roads) {
     roadIdx++;
@@ -3880,6 +3918,26 @@ export function buildOsmRoads(ctx, data, full = false) {
       }
       const len = ribbon(pos, x1, z1, x2, z2, half, 0, uvAcc, roadUv);
       uvAcc += len;
+      // terre-plein et glissière (chaussées séparées)
+      const dv = road0.dv?.[org[i >> 1]] ?? 0;
+      if (dv && len > 0.5 && full) {
+        const sd = dv > 0 ? 1 : -1, rB = data.roads[road0.dp[org[i >> 1]]];
+        // ligne médiane = milieu entre ce point de l'axe et le plus proche de
+        // l'axe d'en face (continue d'un tronçon au suivant)
+        const [qx1, qz1] = nearestOn(rB.p, x1, z1), [qx2, qz2] = nearestOn(rB.p, x2, z2);
+        const d1 = Math.hypot(qx1 - x1, qz1 - z1), d2 = Math.hypot(qx2 - x2, qz2 - z2);
+        const mid = (d1 + d2) / 4;
+        const gap = (d1 + d2) / 2 - half - roadHalf(rB);
+        const mx = (x1 + qx1 + x2 + qx2) / 4, mz = (z1 + qz1 + z2 + qz2) / 4;
+        if (gap > 0.4 && gap <= 7 && Math.abs(d1 - d2) < 3 && !tramPres?.(mx, mz)) {
+          ctx.chausseesSeparees.troncons++;
+          strip(median, x1, z1, x2, z2, sd * (half + 0.2), sd * mid, 0.03);
+          if (roadIdx < road0.dp[org[i >> 1]]) {
+            glissiere((x1 + qx1) / 2, (z1 + qz1) / 2, (x2 + qx2) / 2, (z2 + qz2) / 2);
+            ctx.chausseesSeparees.glissiere += len;
+          }
+        }
+      }
       // Bordure de granit (25 cm) + caniveau sombre côté chaussée, raccourcis
       // aux carrefours
       if (len > 0.5) {
@@ -4060,6 +4118,12 @@ export function buildOsmRoads(ctx, data, full = false) {
   // matière de près : enrobé à granulats (posée APRÈS le patch de la chaussée mouillée)
   addMesh(pos, withMatiere(wetable(asphaltMat, true, 'asphalte'), 'asphalte', { size: 3, bump: 0.7, mix: 1 }), roadUv);
   ctx.updatables.push(tickRoadWetness);
+  if (median.length) {
+    addMesh(median, new THREE.MeshLambertMaterial({
+      color: 0x8e8b84, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    })).name = 'terre-pleins';
+    addMesh(gba, new THREE.MeshLambertMaterial({ color: 0xb9b5ab, side: THREE.DoubleSide })).name = 'glissieres-beton';
+  }
   if (curb.length) {
     addMesh(curb, new THREE.MeshLambertMaterial({
       color: 0xc4c0b6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,

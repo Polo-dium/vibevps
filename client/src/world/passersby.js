@@ -53,14 +53,17 @@ export function createPassersby(ctx, data) {
   // après les passants, il faut leurs obstacles pour tracer les trottoirs
   function buildSegs() {
     for (const road of data.roads ?? []) {
-      if (road.w < 4) continue;
+      if (road.w < 4 || road.m) continue; // pas de piétons sur les voies rapides
       const off = roadHalf(road) + 1.2;
       for (let i = 0; i + 3 < road.p.length; i += 2) {
         const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
         const len = Math.hypot(x2 - x1, z2 - z1);
         if (len < 6) continue;
         const nx = -(z2 - z1) / len, nz = (x2 - x1) / len;
+        // chaussées séparées : pas de trottoir côté terre-plein (roadfit.js)
+        const dv = road.dv?.[i >> 1] ?? 0;
         for (const side of [-1, 1]) {
+          if (dv && Math.sign(dv) === side) continue;
           const a = [x1 + nx * off * side, z1 + nz * off * side];
           const b = [x2 + nx * off * side, z2 + nz * off * side];
           // tronçon praticable de bout en bout (sondes tous les 4 m)

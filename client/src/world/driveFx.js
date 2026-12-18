@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio.js';
 import { carLights, wheelSlots } from './carModels.js';
+import { roadPose } from './roadPose.js';
 
 // LA VOITURE QU'ON CONDUIT, VUE ET ENTENDUE (lit controls.vehicle, ne touche
 // pas à la physique — player/carPhysics.js) :
@@ -26,6 +27,22 @@ export function createDriveFx(ctx, controls, ui) {
     color: 0x0c0c0d, transparent: true, opacity: 0.55, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
+  // (18/12/2026, Polo : « les bandes noires restent ») : chaque trace
+  // s'efface en ~40 s (heure de naissance par instance, fondu dans le shader)
+  const skidBorn = new Float32Array(SKIDS).fill(-1e6);
+  const bornAttr = new THREE.InstancedBufferAttribute(skidBorn, 1);
+  skidGeo.setAttribute('aBorn', bornAttr);
+  const skidNow = { value: 0 };
+  skidMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSkidNow = skidNow;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aBorn;\nuniform float uSkidNow;\nvarying float vSkidK;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkidK = clamp(1.0 - (uSkidNow - aBorn - 20.0) / 20.0, 0.0, 1.0);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vSkidK;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= vSkidK;\nif (gl_FragColor.a < 0.004) discard;');
+  };
+  skidMat.customProgramCacheKey = () => 'skid-fade';
   const skids = new THREE.InstancedMesh(skidGeo, skidMat, SKIDS);
   skids.count = 0;
   skids.frustumCulled = false;
@@ -44,6 +61,8 @@ export function createDriveFx(ctx, controls, ui) {
     _e.set(0, Math.atan2(dx, dz), 0);
     _m.compose(_p.set((x + prev.x) / 2, Math.max(y, prev.y), (z + prev.z) / 2), _q.setFromEuler(_e), _s.set(1, 1, len + 0.04));
     skids.setMatrixAt(skidHead, _m);
+    skidBorn[skidHead] = skidNow.value;
+    bornAttr.needsUpdate = true;
     skidHead = (skidHead + 1) % SKIDS;
     skids.count = Math.min(SKIDS, skids.count + 1);
     skids.instanceMatrix.needsUpdate = true;
@@ -115,10 +134,14 @@ export function createDriveFx(ctx, controls, ui) {
 
   // --- suspension (ressort amorti) -----------------------------------------
   const susp = { pitch: 0, pv: 0, roll: 0, rv: 0, lastVF: 0 };
+  const pose = {};
   let wasDriving = null;
   const wp = new THREE.Vector3();
 
   ctx.updatables.push((dt) => {
+    skidNow.value = performance.now() / 1000;
+    // toutes effacées : plus rien à dessiner
+    if (skids.count && skidNow.value - skidBorn[(skidHead + SKIDS - 1) % SKIDS] > 41) { skids.count = 0; skidHead = 0; }
     carLights.value = 0.15 + 0.85 * Math.min(1, (ctx.env?.night ?? 0) * 1.3);
     smokeMat.uniforms.uScale.value = (innerHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(40));
     smokeMat.uniforms.uLight.value = 0.35 + 0.65 * (ctx.env?.daylight ?? 1);
@@ -149,8 +172,19 @@ export function createDriveFx(ctx, controls, ui) {
 
     const p = controls.position;
     const g = rig.group;
+    // posée sur la pente de la chaussée (roadPose.js) : tangage et roulis du
+    // sol sous les roues, lissés ; la vue intérieure suit (controls.js
+    // carSeatCam lit v.slopePitch / v.slopeRoll). Vélo : à plat.
+    if (!v.bike) {
+      const H = (x, z) => { ctx.solY = p.y + 0.6; const h = ctx.terrainHeight?.(x, z) ?? p.y; ctx.solY = undefined; return h; };
+      roadPose(H, p.x, p.z, v.heading, pose);
+      const ok = Math.abs(pose.y - 0.05 - p.y) < 0.9 && Math.abs(pose.pitch) < 0.5 && Math.abs(pose.roll) < 0.5;
+      const k = 1 - Math.exp(-12 * dt);
+      v.slopePitch = (v.slopePitch ?? 0) + ((ok ? pose.pitch : 0) - (v.slopePitch ?? 0)) * k;
+      v.slopeRoll = (v.slopeRoll ?? 0) + ((ok ? pose.roll : 0) - (v.slopeRoll ?? 0)) * k;
+    } else v.slopePitch = v.slopeRoll = 0;
     g.position.set(p.x, p.y, p.z);
-    g.rotation.y = v.heading;
+    g.rotation.set(v.slopePitch, v.heading, v.slopeRoll, 'YXZ');
     const vF = v.speed ?? 0, vR = v.sideSpeed ?? 0, spd = Math.hypot(vF, vR);
 
     // roues : rotation au sol, braquage des roues avant

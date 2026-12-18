@@ -652,7 +652,7 @@ const SPECS = {
   sport: {
     L: 4.35, W: 1.96, r: 0.36, wf: -1.42, wr: 1.38, gc: 0.13, frontRake: 0.62,
     nose: 0.47, hood: 0.66, cowl: -0.82, belt: 0.8, deckZ: 1.95, deck: 0.9, tail: 0.92,
-    roof: [-0.12, 0.62, 1.2], wsBase: -0.82, rearGlassBase: [1.25, 0.9], spoiler: true, crown: 0.03, fender: 0.075,
+    roof: [-0.12, 0.62, 1.24], wsBase: -0.82, rearGlassBase: [1.25, 0.9], spoiler: true, crown: 0.03, fender: 0.075,
     maxSpeed: 52, accel: 27, grip: 10, driftGrip: 1.3, turn: 2.3,
   },
   // décapotable : pare-brise seul, habitacle ouvert
@@ -1035,7 +1035,11 @@ function vanCargo(parts, S, half) {
 function carEyeOf(S) {
   return S.open
     ? { x: -0.42, y: S.belt + 0.32, z: S.cowl + 0.95 }
-    : { x: -0.38, y: Math.min(S.belt + 0.32, S.roof[2] - 0.24), z: S.wsBase + 1.3 };
+    // (18/12/2026, Polo : « un gros truc violet » dans la sportive) : œil au
+    // moins 24 cm au-dessus de la ligne de caisse — sous un pavillon de
+    // 1,2 m il tombait au ras de la planche de bord et le capot peint
+    // remplissait tout le bas du pare-brise
+    : { x: -0.38, y: Math.min(S.roof[2] - 0.17, Math.max(Math.min(S.belt + 0.32, S.roof[2] - 0.24), S.belt + 0.24)), z: S.wsBase + 1.3 };
 }
 export const carEye = (type) => carEyeOf(carSpec(type));
 

@@ -2840,7 +2840,7 @@ async function boot() {
     post.shock(_shk.x * 0.5 + 0.5, _shk.y * 0.5 + 0.5, 1 - d / 45);
   };
   batchCityTiles(ctx, renderer, quality);
-  let shadowFrame = false;
+  let shadowFrame = false, shadowTick = 0;
   const _shR = new THREE.Vector3(), _shU = new THREE.Vector3(), _shC = new THREE.Vector3();
   // Temps PROCESSEUR d'une frame (JS + envoi des commandes au GPU), lissé :
   // affiché à côté des fps. 30 fps avec peu de ms = plafond du navigateur
@@ -3030,7 +3030,13 @@ async function boot() {
     // ne suit le joueur QUE ces frames-là, sinon les ombres tressauteraient ;
     // à grande vitesse (avion, voiture) on garde toutes les frames.
     shadowFrame = !shadowFrame;
-    const shadowNow = shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
+    // (18/12/2026, Polo : « en jetpack je descends sous 30 i/s ») : en
+    // hauteur (plus de 35 m au-dessus du sol), les ombres d'en bas bougent à
+    // peine à l'écran : carte refaite une image sur 4 (la lumière ne suit le
+    // joueur que ces images-là, l'ombre reste juste entre deux)
+    shadowTick = (shadowTick + 1) % 4;
+    const highUp = camera.position.y - Math.max(0, ctx.terrainHeight?.(camera.position.x, camera.position.z) ?? 0) > 35;
+    const shadowNow = highUp ? shadowTick === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
     renderer.shadowMap.autoUpdate = false;
     if (shadowNow) {
       renderer.shadowMap.needsUpdate = true;

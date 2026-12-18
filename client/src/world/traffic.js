@@ -7,6 +7,7 @@ import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { parkingSides, PARK_W } from './parked.js';
 import { MAP } from './mapScale.js';
+import { roadPose } from './roadPose.js';
 
 
 // Circulation des quais : avenues le long des berges — qui SUIVENT le tracé
@@ -235,7 +236,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
 
   // (l'avant des modèles est en -z : ry = cap, comme les contrôles)
   function setCar(car, x, z, ry, y = 0) {
-    _e.set(0, ry, 0);
+    _e.set(y > -50 ? car.sp ?? 0 : 0, ry, y > -50 ? car.sr ?? 0 : 0, 'YXZ');
     _q.setFromEuler(_e);
     _m.compose(_p.set(x, y, z), _q, _s);
     const pool = nearPools.get(car.mkey);
@@ -647,6 +648,7 @@ function makeAvenueTexture() {
 // récents) ; enchaînement aux carrefours, index spatial pour recycler les
 // voitures autour du joueur.
 function buildRoadNet(ctx, roads) {
+  const _pose = {}, groundH = (x, z) => ctx.terrainHeight?.(x, z) ?? 0;
   const CELL = 50;
   const segs = [], grid = new Map(), ends = new Map();
   const key = (cx, cz) => cx * 100003 + cz;
@@ -858,16 +860,23 @@ function buildRoadNet(ctx, roads) {
       const jump = car.ry == null ? 0 : Math.abs(x - car.x) + Math.abs(z - car.z);
       if (car.ry == null || k >= 1 || jump < 0.6 || jump > 6) { car.x = x; car.z = z; }
       else { const f = Math.min(1, k * 8); car.x += (x - car.x) * f; car.z += (z - car.z) * f; }
-      // rue du dessous d'un échangeur / pont sur les voies : le sol, pas le tablier
-      ctx.solY = car.seg?.ps ? undefined : -1e9;
-      car.y = ctx.terrainHeight?.(car.x, car.z) ?? 0;
-      ctx.solY = undefined;
       const target = Math.atan2(dx, dz) + Math.PI;
       if (car.ry == null || k >= 1) car.ry = target;
       else {
         const d = Math.atan2(Math.sin(target - car.ry), Math.cos(target - car.ry));
         car.ry += d * Math.min(1, k * (cn ? 18 : 9));
       }
+      // posée sur la chaussée : hauteur, tangage et roulis de la pente
+      // (roadPose.js), lissés pour ne pas trembler sur les mailles du relief ;
+      // rue du dessous d'un échangeur / pont sur les voies : le sol, pas le tablier
+      ctx.solY = car.seg?.ps ? undefined : -1e9;
+      roadPose(groundH, car.x, car.z, car.ry, _pose);
+      ctx.solY = undefined;
+      const first = car.sp == null || k >= 1 || jump > 6 || Math.abs(_pose.y - car.y) > 2;
+      const f = first ? 1 : Math.min(1, k * 10);
+      car.y = first ? _pose.y : car.y + (_pose.y - car.y) * Math.max(f, 0.5);
+      car.sp = first ? _pose.pitch : car.sp + (_pose.pitch - car.sp) * f;
+      car.sr = first ? _pose.roll : car.sr + (_pose.roll - car.sr) * f;
     },
     // vitesse permise par le virage à venir (accélération latérale ~3 m/s²,
     // freinage anticipé à ~3 m/s²) et pendant le virage

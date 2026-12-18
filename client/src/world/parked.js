@@ -4,6 +4,7 @@ import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { lodInstances } from '../render/instlod.js';
 import { MAP } from './mapScale.js';
+import { roadPose } from './roadPose.js';
 
 // VOITURES GARÉES (ville OSM) : en créneau le long des rues qui ont un
 // trottoir, d'un côté sur les rues moyennes, des deux sur les larges. Jamais
@@ -37,6 +38,8 @@ const hash = (n) => {
 export const PARK_W = 2.2; // largeur réservée au stationnement, bordure comprise
 export function parkingSides(r, ri) {
   if (detail.level === 'bas') return [];
+  // voie rapide, chaussées séparées (roadfit.js) : jamais de stationnement
+  if (r.m || r.dual) return [];
   if (MAP.k > 1) {
     // ville à l'échelle réelle : rues de quartier stationnées aussi, des deux
     // côtés quand la chaussée (ajustée aux façades) dépasse 10 m
@@ -101,6 +104,13 @@ export function createParkedCars(ctx, roads) {
     return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + (S.roof ? S.roof[2] : 1.35), car: true,
       obb: [c.x, c.z, c.yaw, hl, hw] }; // forme tournée (moveCar)
   };
+  // sol de la rue (pas un tablier au-dessus, pas une dalle) : solY au niveau de la rue
+  const groundAt = (x, z) => {
+    ctx.solY = -1e9;
+    const h = ctx.terrainHeight?.(x, z) ?? 0;
+    ctx.solY = undefined;
+    return h;
+  };
   let total = 0, ri = 0;
   for (const r of roads) {
     ri++;
@@ -109,7 +119,7 @@ export function createParkedCars(ctx, roads) {
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x1 = r.p[i], z1 = r.p[i + 1], x2 = r.p[i + 2], z2 = r.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);
-      if (len < 12) continue;
+      if (len < 12 || r.dv?.[i >> 1]) continue; // tronçon le long d'une autre chaussée
       const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
       const tA = (nodes.get(nodeKey(x1, z1))?.n ?? 0) >= 2 ? (nodes.get(nodeKey(x1, z1)).w / 2 + 5) : 3;
       const tB = (nodes.get(nodeKey(x2, z2))?.n ?? 0) >= 2 ? (nodes.get(nodeKey(x2, z2)).w / 2 + 5) : 3;
@@ -121,14 +131,15 @@ export function createParkedCars(ctx, roads) {
           const x = x1 + ux * s - uz * off * sd, z = z1 + uz * s + ux * off * sd;
           if (blocked(x, z) || blocked(x + ux * 2, z + uz * 2) || blocked(x - ux * 2, z - uz * 2)) continue;
           if (onOtherRoad(x, z, ri) || onOtherRoad(x + ux * 2.1, z + uz * 2.1, ri) || onOtherRoad(x - ux * 2.1, z - uz * 2.1, ri)) continue;
-          const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0) + 0.03;
           // le long de la rue, dans le sens de circulation du côté (l'avant
           // des modèles est en -z, d'où le demi-tour)
           const yaw = Math.atan2(ux, uz) + (sd > 0 ? Math.PI : 0) + ((hh >>> 8) % 7 - 3) * 0.012;
+          // posée sur la chaussée : hauteur, tangage et roulis (roadPose.js)
+          const { y, pitch, roll } = roadPose(groundAt, x, z, yaw, {});
           const type = MIX[(hh >>> 20) % MIX.length];
           if (!lists.has(type)) lists.set(type, []);
-          lists.get(type).push([x, y, z, yaw, PAINTS[(hh >>> 12) % PAINTS.length]]);
-          const pc = { x, y, z, yaw, type, ri, i: lists.get(type).length - 1, paint: PAINTS[(hh >>> 12) % PAINTS.length] };
+          lists.get(type).push([x, y, z, yaw, PAINTS[(hh >>> 12) % PAINTS.length], pitch, roll]);
+          const pc = { x, y, z, yaw, pitch, roll, type, ri, i: lists.get(type).length - 1, paint: PAINTS[(hh >>> 12) % PAINTS.length] };
           pc.box = carBox(pc); // solide : boîte englobante de la voiture tournée
           ctx.colliders.push(pc.box);
           placed.push(pc);
@@ -139,14 +150,14 @@ export function createParkedCars(ctx, roads) {
   }
   const mat = makeCarMaterial({ lights: 'off' }); // garées : phares éteints
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const col = new THREE.Color(), eu = new THREE.Euler();
   const lods = new Map(); // modèle → [entrées lodInstances finesses 0, 1, 2]
   for (const [type, list] of lists) {
     lods.set(type, []);
     for (const lod of CLOSE ? [0, 1, 2] : [1, 2]) {
       const im = new THREE.InstancedMesh(carGeometry(type, lod), mat, list.length);
-      list.forEach(([x, y, z, yaw, paint], i) => {
-        im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one));
+      list.forEach(([x, y, z, yaw, paint, pitch, roll], i) => {
+        im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromEuler(eu.set(pitch, yaw, roll, 'YXZ')), one));
         // nuance propre à chaque voiture (±4 %) : deux voitures de la même
         // teinte ne sont plus identiques, et le shader en tire leur salissure
         const h = Math.imul((i + 1) * 2654435761, type.length * 40503 + 7) >>> 0;
@@ -177,10 +188,11 @@ function driveAnyParked(ctx, placed, lods, carBox) {
   const file = (c) => { const k = gk(c.x, c.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); };
   const unfile = (c) => { const a = grid.get(gk(c.x, c.z)); const j = a?.indexOf(c) ?? -1; if (j >= 0) a.splice(j, 1); };
   placed.forEach(file);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   // réécrit la matrice de référence d'une voiture (les deux finesses)
-  function setRef(c, x, y, z, yaw) {
-    m4.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), one);
+  const eu = new THREE.Euler();
+  function setRef(c, x, y, z, yaw, pitch = 0, roll = 0) {
+    m4.compose(v.set(x, y, z), q.setFromEuler(eu.set(pitch, yaw, roll, 'YXZ')), one);
     for (const e of lods.get(c.type)) {
       if (e.mats) {
         m4.toArray(e.mats, c.i * 16);
@@ -224,8 +236,14 @@ function driveAnyParked(ctx, placed, lods, carBox) {
     const p = ctx.playerPos?.();
     if (p) { cur.x = p.x; cur.y = p.y; cur.z = p.z; }
     cur.yaw = car.heading;
+    // reposée sur le sol au niveau où l'on descend (rue, pont, dalle)
+    {
+      const H = (x, z) => { ctx.solY = cur.y + 0.5; const h = ctx.terrainHeight?.(x, z) ?? 0; ctx.solY = undefined; return h; };
+      const pz = roadPose(H, cur.x, cur.z, cur.yaw, {});
+      if (Math.abs(pz.y - cur.y) < 1.5) { cur.y = pz.y; cur.pitch = pz.pitch; cur.roll = pz.roll; } else cur.pitch = cur.roll = 0;
+    }
     ctx.scene.remove(car.rig.group);
-    setRef(cur, cur.x, cur.y, cur.z, cur.yaw);
+    setRef(cur, cur.x, cur.y, cur.z, cur.yaw, cur.pitch, cur.roll);
     cur.box = carBox(cur);
     ctx.colliders.push(cur.box);
     file(cur);

@@ -75,11 +75,28 @@ export function fitRoadsToFacades(data, opts = {}) {
     return s[s.length >> 1];
   };
 
+  // CHAUSSÉES SÉPARÉES (18/12/2026, montée de Choulans) : deux sens uniques
+  // contraires côte à côte = une seule voie rapide à deux chaussées. Chacune
+  // garde 2 files (plus 12 à 18 m : elles se chevauchaient, le trottoir de
+  // l'une couvrait le bitume de l'autre), pas de trottoir côté terre-plein
+  // (buildOsmRoads y pose un terre-plein et une glissière de béton), pas de
+  // stationnement (parked.js), pas de piétons (passersby.js)
+  const dual = markDualCarriageways(roads, cast);
+
   let fitted = 0;
   for (const road of roads) {
     const p = road.p, nseg = (p.length >> 1) - 1;
     if (nseg < 1) continue;
-    const half0 = roadWidthOf(road.w) / 2;
+    let half0 = roadWidthOf(road.w) / 2;
+    if (road.dual) {
+      // 2 files de 3,4 m (classe 8) ou 3 m, jamais au-delà de la moitié de
+      // l'écart avec l'autre chaussée (moins le terre-plein)
+      const gaps = [];
+      for (let i = 0; i < nseg; i++) if (road.dv[i]) gaps.push(Math.abs(road.dv[i]) / 2 - 0.5);
+      gaps.sort((a, b) => a - b);
+      const g = gaps.length ? gaps[Math.floor(gaps.length * 0.1)] : Infinity;
+      half0 = Math.max(2.8, Math.min(half0, road.w >= 8 ? 3.4 : 3.0, g));
+    }
     const L = [], R = [], LM = [], RM = [];
     const allL = [], allR = [];
     for (let i = 0; i < nseg; i++) {
@@ -124,7 +141,7 @@ export function fitRoadsToFacades(data, opts = {}) {
     for (let i = 0; i < nseg; i++) if (Number.isFinite(L[i]) && Number.isFinite(R[i])) both.push(Math.min(L[i], R[i]));
     // Chaussée : une largeur par rue (bordures continues)
     let half = half0;
-    if (road.w >= 5.5 && both.length) {
+    if (road.w >= 5.5 && both.length && !road.dual) {
       const tight = [...both].sort((a, b) => a - b)[Math.floor(both.length * 0.25)];
       if (tight < half0 + 0.9) half = Math.max(2.0, tight - 0.9); // mord sur les murs → resserrée
       else if (road.w >= 7) half = Math.min(half0 * 1.5, Math.max(half0, tight - 3.5 * K)); // grand axe
@@ -149,8 +166,79 @@ export function fitRoadsToFacades(data, opts = {}) {
     // immeubles voisins, invisible.
     const fillPave = (d, dm) => (Number.isFinite(dm) && dm - half <= 3.5 * K ? Math.max(0.2, dm - half) : fill(d));
     road.sw = pave ? L.map((d, i) => [fillPave(d, LM[i]), fillPave(R[i], RM[i])]) : L.map((d, i) => [fill(d), fill(R[i])]);
+    // côté terre-plein : pas de trottoir (dv > 0 = l'autre chaussée à gauche)
+    if (road.dv) for (let i = 0; i < nseg; i++) if (road.dv[i]) road.sw[i][road.dv[i] > 0 ? 0 : 1] = 0;
     road.fd = L.map((d, i) => [d, R[i]]); // distance brute aux façades (Infinity = aucune) : lanternes.js
     if (half !== half0 || road.sw.some(([a, b]) => a !== dflt || b !== dflt)) fitted++;
   }
-  return { roads: fitted };
+  return { roads: fitted, chaussees: dual };
+}
+
+// Tronçon par tronçon : l'autre chaussée la plus proche (sens unique de sens
+// contraire, à peu près parallèle, à 3–28 m d'axe à axe, sans façade entre
+// les deux). road.dv[i] = distance signée (> 0 : à gauche), road.dp[i] =
+// indice de la rue d'en face (−1 : aucune). road.dual si au moins 35 % de
+// la longueur en a une. Rues de classe ≥ 7, hors tunnels et rampes.
+export function markDualCarriageways(roads, cast = null) {
+  const G = 32, grid = new Map();
+  const key = (cx, cz) => cx * 100003 + cz;
+  const ok = (r) => r.o && r.w >= 7 && !r.t && !r.ps;
+  roads.forEach((r, ri) => {
+    if (!ok(r)) return;
+    const p = r.p;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const cx0 = Math.floor((Math.min(p[i], p[i + 2]) - 28) / G), cx1 = Math.floor((Math.max(p[i], p[i + 2]) + 28) / G);
+      const cz0 = Math.floor((Math.min(p[i + 1], p[i + 3]) - 28) / G), cz1 = Math.floor((Math.max(p[i + 1], p[i + 3]) + 28) / G);
+      for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+        const k = key(cx, cz);
+        let l = grid.get(k);
+        if (!l) grid.set(k, (l = []));
+        l.push(ri, i);
+      }
+    }
+  });
+  let n = 0;
+  roads.forEach((r, ri) => {
+    if (!ok(r)) return;
+    const p = r.p, nseg = (p.length >> 1) - 1;
+    if (nseg < 1) return;
+    const dv = new Float32Array(nseg), dp = new Int32Array(nseg).fill(-1);
+    // sens de circulation : o = -1 → à rebours du tracé
+    const sA = r.o < 0 ? -1 : 1;
+    let lenAll = 0, lenDual = 0;
+    for (let s = 0; s < nseg; s++) {
+      const x1 = p[s * 2], z1 = p[s * 2 + 1], x2 = p[s * 2 + 2], z2 = p[s * 2 + 3];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      lenAll += len;
+      if (len < 1) continue;
+      const ux = (x2 - x1) / len, uz = (z2 - z1) / len, mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+      let best = 28, bd = 0, bri = -1;
+      const l = grid.get(key(Math.floor(mx / G), Math.floor(mz / G))) ?? [];
+      for (let q = 0; q < l.length; q += 2) {
+        const rj = l[q], j = l[q + 1];
+        if (rj === ri) continue;
+        const b = roads[rj], bp = b.p;
+        const ax = bp[j], az = bp[j + 1], ex = bp[j + 2] - ax, ez = bp[j + 3] - az;
+        const bl = Math.hypot(ex, ez);
+        if (bl < 1) continue;
+        const sB = b.o < 0 ? -1 : 1;
+        // sens contraires et presque parallèles
+        if (((ux * ex + uz * ez) / bl) * sA * sB > -0.8) continue;
+        const t = ((mx - ax) * ex + (mz - az) * ez) / (bl * bl);
+        if (t < -0.05 || t > 1.05) continue;
+        const px = ax + ex * t, pz = az + ez * t;
+        const d = Math.hypot(px - mx, pz - mz);
+        if (d < 3 || d >= best) continue;
+        // côté : produit vectoriel avec la normale gauche (-uz, ux)
+        const side = (px - mx) * -uz + (pz - mz) * ux > 0 ? 1 : -1;
+        // une façade entre les deux : deux rues distinctes
+        if (cast && cast(mx, mz, (px - mx) / d, (pz - mz) / d) < d) continue;
+        best = d; bd = d * side; bri = rj;
+      }
+      if (bri >= 0) { dv[s] = bd; dp[s] = bri; lenDual += len; }
+    }
+    if (lenDual > 0) { r.dv = dv; r.dp = dp; }
+    if (lenAll > 0 && lenDual / lenAll >= 0.35) { r.dual = true; n++; }
+  });
+  return n;
 }

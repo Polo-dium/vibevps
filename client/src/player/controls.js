@@ -364,11 +364,14 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // quand la glisse retombe. La souris tourne la tête (lookYaw / lookPitch),
   // qui se recentre seule 1,2 s après le dernier mouvement.
   const NEAR0 = camera.near, SEAT_NEAR = 0.03;
+  const seatEu = new THREE.Euler(), seatV = new THREE.Vector3();
   function carSeatCam(v, dt) {
     camera.up.set(0, 1, 0);
     const e = v.eye ?? (v.bike ? { x: 0, y: 1.55, z: 0.1 } : { x: -0.38, y: 1.24, z: 0 });
-    const c = Math.cos(v.heading), sn = Math.sin(v.heading);
-    camera.position.set(pos.x + e.x * c + e.z * sn, pos.y + e.y, pos.z - e.x * sn + e.z * c);
+    // œil dans le repère de la caisse, penchée sur la pente (driveFx.js)
+    seatEu.set(v.slopePitch ?? 0, v.heading, v.slopeRoll ?? 0, 'YXZ');
+    seatV.set(e.x, e.y, e.z).applyEuler(seatEu);
+    camera.position.set(pos.x + seatV.x, pos.y + seatV.y, pos.z + seatV.z);
     const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0);
     const slip = v.speed >= 0 && spd > 3 ? (v.slip ?? 0) : 0;
     const want = THREE.MathUtils.clamp(slip * (v.drifting ? 0.85 : 0.45), -1.1, 1.1);
@@ -378,9 +381,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       lookYaw -= lookYaw * k;
       lookPitch -= lookPitch * k;
     }
-    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6;
+    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6 + (v.slopeRoll ?? 0);
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(lookPitch - 0.05, v.heading + lookYaw - v.lookSlip, roll);
+    camera.rotation.set(lookPitch - 0.05 + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip, roll);
     if (v._fov0 == null) v._fov0 = baseFov();
     // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
     // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus

@@ -27,7 +27,15 @@ const FACES = [0, 1, 4, 5]; // ±X, ±Z (les faces ±Y restent transparentes)
 const PARTS = 4; // passages par face
 
 export function createFarCity(ctx, { renderer, scene, revealTiles }) {
-  const make = () => new THREE.WebGLCubeRenderTarget(SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
+  // (18/12/2026, Polo : « en Moyen, en jetpack, c'est assez flou ») : au
+  // palier Moyen la photo passe à 768 px par face, en 8 bits sRGB (encodés à
+  // l'écriture, décodés à la lecture : pas de bandes dans les sombres) —
+  // même mémoire que 512 px en demi-flottants. Élevé (reflets des fleuves
+  // seulement) et Bas gardent 512.
+  const fine = ctx.detail === 'moyen' && !/[?&]loin512/.test(location.search);
+  const make = () => new THREE.WebGLCubeRenderTarget(fine ? 768 : SIZE, fine
+    ? { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, generateMipmaps: false }
+    : { type: THREE.HalfFloatType, generateMipmaps: false });
   const rts = [make(), make()];
   // les 6 caméras de CubeCamera (même convention que le reste de three.js)
   const cube = new THREE.CubeCamera(500, 4500, rts[0]);
