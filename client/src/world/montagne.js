@@ -30,6 +30,8 @@ import { createLumiere, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
 import { buildGuirlandes } from './guirlandes.js';
 import { buildLampesBourg } from './lampesBourg.js';
 import { buildFumees } from './fumees.js';
+import { buildBosses } from './bosses.js';
+import { buildMotoneiges } from './motoneige.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -246,7 +248,13 @@ export async function buildMontagne(ctx, data) {
   ctx.worldBound = half;
   const near = decodeGrid(data.relief), far = decodeGrid(data.far);
   const Hn = sampler(near), Hf = sampler(far);
-  const H = (x, z) => (Math.abs(x) < half && Math.abs(z) < half ? Hn(x, z) : Hf(x, z));
+  // relief nu (grille) ; H = relief + bosses de neige des glaciers (bosses.js)
+  const H0 = (x, z) => (Math.abs(x) < half && Math.abs(z) < half ? Hn(x, z) : Hf(x, z));
+  let bosseAt = null;
+  const H = (x, z) => {
+    const b = Math.abs(x) < half && Math.abs(z) < half ? Hn(x, z) : Hf(x, z);
+    return bosseAt ? bosseAt(x, z, b) : b;
+  };
   ctx.groundAt = H;
   // le joueur marche sur le relief (et ce que d'autres modules réécrivent)
   ctx.terrainHeight = (x, z) => H(x, z);
@@ -1087,6 +1095,8 @@ export async function buildMontagne(ctx, data) {
     ctx.pois?.push({ id: 'sommet-' + name, nom: name, emoji: roi ? '👑' : '🏔️', x, z });
   }
   await pause('Les remontées mécaniques…', 92);
+  // bosses de neige des glaciers (sauts) : elles entrent dans H avant tout ce qui glisse
+  try { if (data.ville !== 'route') bosseAt = buildBosses(ctx, { H0, landAt, half, neige: (m) => snowPatch(m, snowU, lum) }).extra; } catch (e) { console.warn('[bosses]', e); }
   try { buildRemontees(ctx, data, H); } catch (e) { console.warn('[remontées]', e); }
   try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
   try { if (hiver && data.ville !== 'route') buildGuirlandes(ctx, data, H, landAt); } catch (e) { console.warn('[guirlandes]', e); }
@@ -1117,5 +1127,6 @@ export async function buildMontagne(ctx, data) {
     }
   }
   ctx.villeSpawn = { x: sp[0], y: H(sp[0], sp[1]) + 0.2, z: sp[1], ry };
+  try { if (data.ville !== 'route') buildMotoneiges(ctx, data, H, landAt); } catch (e) { console.warn('[motoneiges]', e); }
   return ctx.montagne;
 }

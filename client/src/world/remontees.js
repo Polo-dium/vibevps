@@ -393,7 +393,7 @@ export function buildRemontees(ctx, data, H) {
       ctx.interactables.push({
         x: pt[0], z: pt[2], r: l.K === KINDS.cable_car ? 18 : 12,
         label: `E — ${l.K.emoji} ${l.K.nom} « ${l.n} » ${monte ? '↑ monter' : '↓ descendre'} (${monte ? Math.max(H0, H1) : Math.min(H0, H1)} m)`,
-        when: () => !ride.l,
+        when: () => !ride.l && !ctx.motoneige?.enSelle,
         action: () => monter(l, dir),
       });
     }

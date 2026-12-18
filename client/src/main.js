@@ -2004,6 +2004,7 @@ async function boot() {
   ctx.stopKillcam = () => killcam.stop();
   // Ton propre corps (même personnage que chez les autres), vu en baissant les yeux
   const selfBody = createSelfBody(ctx, { controls, getName: () => state.auth?.name ?? '' });
+  ctx.selfBodyLoad = () => selfBody.load(); // motoneige vue de dos au palier Bas (corps chargé à la demande)
   const chase = createChase(ctx, camera);
   const adaptLight = createDaylight(ctx);
   const naturalLight = !new URLSearchParams(location.search).has('classicLight');
@@ -3002,7 +3003,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView) && !ctx.hideSelfBody && !ctx.motoneige?.enSelle); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)

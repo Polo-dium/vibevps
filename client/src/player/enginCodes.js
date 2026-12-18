@@ -7,6 +7,7 @@ export const EQ_PARACHUTE = 2; // voile ouverte
 export const EQ_PEDALO = 4; // pédalo à tête de canard (cap = `vry`)
 export const EQ_ASSIS = 8; // assis dans un TER (cap = `vry`, terRide.js)
 export const EQ_CANNE = 16; // canne à pêche en main (fishing.js)
+export const EQ_MOTONEIGE = 32; // motoneige (cap = `vry`, position de la selle = `state.engin.p` ; motoneige.js)
 // `vt` : modèle de la voiture conduite (rang dans cette liste, ne jamais
 // réordonner : les anciens clients liraient un autre modèle)
 export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport'];

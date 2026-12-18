@@ -29,8 +29,7 @@ const NOMS = { novice: 'verte', easy: 'bleue', intermediate: 'rouge', advanced: 
 // Disque de 0,45 m contre la vraie forme (seg / obb / boîte) des obstacles qui
 // couvrent la hauteur du skieur ; on glisse le long du mur, l'élan qui rentre
 // dedans est perdu (un peu rendu en rebond), un gros choc fait du bruit.
-const SKI_R = 0.45;
-function skiCollide(ctx, M, nx, nz) {
+export function skiCollide(ctx, M, nx, nz, SKI_R = 0.45) {
   const near = ctx.colliders?.nearby?.(nx, nz, 3);
   if (!near?.length) return [nx, nz];
   let x = nx, z = nz;
@@ -370,14 +369,14 @@ export function buildGlisse(ctx, data, H) {
   }
   function cycleSki() {
     if (M.mode === 'vol') return;
-    if (ctx.isDriving?.() || ctx.remontees?.ride?.l) return;
+    if (ctx.isDriving?.() || ctx.remontees?.ride?.l || ctx.motoneige?.enSelle) return;
     if (!M.mode) { start('ski'); feet.visible = true; skis.visible = true; board.visible = false; ctx.notify?.('🎿 Skis chaussés ! Q/D carver, S chasse-neige. SAUT : sauter (maintenu = plus haut) ; en l\'air Z/S = salto, Q/D = cork. K : snowboard.', 8000); return; }
     if (M.mode === 'ski') { M.mode = 'board'; skis.visible = false; board.visible = true; ctx.notify?.('🏂 Snowboard ! K : retirer.'); return; }
     stop('🥾 À pied.');
   }
   function decoller() {
     if (M.mode === 'vol') return stop('🪂 Voile repliée.');
-    if (ctx.isDriving?.() || ctx.remontees?.ride?.l) return;
+    if (ctx.isDriving?.() || ctx.remontees?.ride?.l || ctx.motoneige?.enSelle) return;
     const p = ctx.playerPos?.() ?? ctx.camera.position;
     const yaw = ctx.lookYaw?.() ?? 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const h0 = H(p.x, p.z), h1 = H(p.x + fx * 40, p.z + fz * 40);
@@ -418,7 +417,7 @@ export function buildGlisse(ctx, data, H) {
     M.x = x; M.z = z; M.y = H(x, z); M.vx = M.vz = M.vy = 0; M.air = false;
     M.flip = M.spin = M.roll = M.charge = 0; M.crash = 0;
   }
-  ctx.glisse = { cycleSki, decoller, reprendre, placer, etat: M, pisteAt, fx: neigeFx, get run() { return run; } };
+  ctx.glisse = { cycleSki, decoller, reprendre, placer, retirer: () => { if (M.mode) stop(); }, etat: M, pisteAt, fx: neigeFx, get run() { return run; } };
 
   // ---------- physique
   const G = 9.81;
@@ -547,7 +546,7 @@ export function buildGlisse(ctx, data, H) {
       if (!M.air) {
         // décolle si le sol s'en va plus vite qu'une chute libre (bosses)
         const yBall = M.y + M.vy * dt - 0.5 * G * dt * dt;
-        if (gN < yBall - 0.35 && Math.hypot(M.vx, M.vz) > 8) { M.air = true; M.y = yBall; M.takeoffY = M.y; M.airT = 0; M.flip = M.spin = M.flipV = M.spinV = 0; }
+        if (gN < yBall - Math.min(0.35, 9 * dt) && Math.hypot(M.vx, M.vz) > 8) { M.air = true; M.y = yBall; M.takeoffY = M.y; M.airT = 0; M.flip = M.spin = M.flipV = M.spinV = 0; }
         else { M.vy = (gN - M.y) / dt; M.y = gN; }
       } else {
         M.vy -= G * dt;
@@ -556,7 +555,7 @@ export function buildGlisse(ctx, data, H) {
           // choc à la réception : vitesse perpendiculaire à la pente
           const [gx, gz] = grad(nx, nz), l = Math.hypot(gx, 1, gz);
           const impact = Math.max(0, -(M.vx * -gx + M.vy * 1 + M.vz * -gz) / l);
-          M.y = gN; M.air = false; M.vy = 0; M.yLand = gN;
+          M.y = gN; M.air = false; M.vy = gx * M.vx + gz * M.vz; M.yLand = gN; // (vitesse verticale du sol suivi : sinon on redécolle aussitôt sur une pente raide)
           if (M.crash <= 0) reception(impact);
           else { M.flip = 0; M.spin = 0; }
         }

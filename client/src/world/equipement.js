@@ -3,7 +3,7 @@ import { carGeometry, makeCarMaterial } from './carModels.js';
 import { paint } from '../render/sculpt.js';
 import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, CAR_KINDS } from '../player/enginCodes.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -200,9 +200,25 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
     g.rotation.y = vry;
     if (!r.human?.isAvatar) g.position.y -= 0.3;
   }
-  g.userData.sit = pedalo || assis; // avatars.js : clip `sit`
+  // motoneige : la position reçue est celle de la selle ; modèle chargé à la demande
+  const moto = Boolean(eq & EQ_MOTONEIGE);
+  if (moto && !r.moto && !r.motoLoad) {
+    r.motoLoad = import('./motoneigeModele.js').then((m) => { r.moto = m.makeMotoneigeModel(0); r.motoSelle = m.SELLE_MOTO; scene.add(r.moto); }).catch(() => {});
+  }
+  if (r.moto) {
+    r.moto.visible = moto;
+    if (moto) {
+      r.moto.position.copy(g.position);
+      r.moto.rotation.set(0, vry, 0);
+      tmp.set(0, r.motoSelle.y, r.motoSelle.z).applyAxisAngle(up, vry);
+      g.position.add(tmp);
+      g.rotation.y = vry;
+      if (!r.human?.isAvatar) g.position.y -= 0.3;
+    }
+  }
+  g.userData.sit = pedalo || assis || moto; // avatars.js : clip `sit`
 }
 
 export function disposeEquipment(scene, r) {
-  for (const k of ['jetpack', 'chute', 'pedalo', 'canne']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
 }
