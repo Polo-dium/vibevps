@@ -26,6 +26,7 @@ const VILLES = {
     osmHalf: 11500,
     far: 45000, // horizon : Grandes Jorasses, Grand Combin, Valais
     zoom: 13, farZoom: 10, res: 20, farRes: 250,
+    ign: true, // côté français : RGE ALTI de l'IGN (aiguilles nettes)
   },
 };
 
@@ -81,6 +82,55 @@ async function loadDem(half, zoom) {
     const fx = tileX(lon, zoom) * 256 - 0.5, fy = tileY(lat, zoom) * 256 - 0.5;
     const ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy;
     return (pix(ix, iy) * (1 - u) + pix(ix + 1, iy) * u) * (1 - v) + (pix(ix, iy + 1) * (1 - u) + pix(ix + 1, iy + 1) * u) * v;
+  };
+}
+// RGE ALTI de l'IGN (1 à 5 m, France seulement) par le WMS de la Géoplateforme
+// (Licence Ouverte 2.0) : Terrarium lisse les aiguilles de 150 à 230 m
+// (Midi 3 688 m au lieu de 3 842). Image BIL float32, hors France = −99 999
+// → repli sur Terrarium. NxN requêtes de PX pixels (~6 m par pixel).
+const IGN_WMS = 'https://data.geopf.fr/wms-r/wms';
+async function loadIgn(half, N = 3, PX = 1280) {
+  const [latN, lonW] = toLL(-half, -half), [latS, lonE] = toLL(half, half);
+  const dLat = (latN - latS) / N, dLon = (lonE - lonW) / N;
+  const tiles = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const n = latN - r * dLat, sth = n - dLat, w = lonW + c * dLon, e = w + dLon;
+    const url = `${IGN_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:4326&BBOX=${sth},${w},${n},${e}&WIDTH=${PX}&HEIGHT=${PX}&FORMAT=image/x-bil;bits=32`;
+    let buf, err;
+    for (let k = 0; k < 5 && !buf; k++) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
+        const b = Buffer.from(await res.arrayBuffer());
+        if (!res.ok || b.length !== PX * PX * 4) throw new Error(`HTTP ${res.status} ${b.length} o ${b.subarray(0, 160).toString().replace(/\s+/g, ' ')}`);
+        buf = b;
+      } catch (e) { err = e; await sleep(5 * (k + 1)); }
+    }
+    if (!buf) throw err;
+    // petit ou gros boutiste : on garde celui qui donne des altitudes plausibles
+    const le = new Float32Array(PX * PX), be = new Float32Array(PX * PX);
+    let okLe = 0, okBe = 0;
+    for (let i = 0; i < PX * PX; i++) {
+      le[i] = buf.readFloatLE(i * 4); be[i] = buf.readFloatBE(i * 4);
+      if (le[i] > -500 && le[i] < 5000) okLe++;
+      if (be[i] > -500 && be[i] < 5000) okBe++;
+    }
+    tiles.push({ n, w, a: okLe >= okBe ? le : be });
+  }
+  const px = PX, sLat = dLat / px, sLon = dLon / px;
+  const pix = (t, i, j) => {
+    const v = t.a[Math.min(px - 1, Math.max(0, j)) * px + Math.min(px - 1, Math.max(0, i))];
+    return v > -1000 && v < 6000 ? v : NaN;
+  };
+  let valid = 0;
+  for (const t of tiles) for (let i = 0; i < t.a.length; i += 97) if (t.a[i] > -1000 && t.a[i] < 6000) valid++;
+  console.log(`  relief IGN : ${tiles.length} images de ${PX}² (${(dLat * M_PER_LAT / px).toFixed(1)} m/px), ${Math.round((100 * valid * 97) / (tiles.length * px * px))} % couvert`);
+  return (lat, lon) => {
+    const r = Math.floor((latN - lat) / dLat), c = Math.floor((lon - lonW) / dLon);
+    if (r < 0 || c < 0 || r >= N || c >= N) return NaN;
+    const t = tiles[r * N + c];
+    const fy = (t.n - lat) / sLat - 0.5, fx = (lon - t.w) / sLon - 0.5;
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+    return (pix(t, i, j) * (1 - u) + pix(t, i + 1, j) * u) * (1 - v) + (pix(t, i, j + 1) * (1 - u) + pix(t, i + 1, j + 1) * u) * v;
   };
 }
 // grille carrée centrée sur l'origine, z croissant puis x croissant ;
@@ -187,7 +237,12 @@ async function main() {
   const t0 = Date.now();
   console.log(`Monde « ${V.nom} » : ${V.half * 2 / 1000} km de côté, horizon ${V.far / 1000} km`);
   // relief fin et lointain, même base (le fond de vallée le plus bas)
-  const demN = await loadDem(V.half, V.zoom);
+  const terr = await loadDem(V.half, V.zoom);
+  let ign = null;
+  if (V.ign) {
+    try { ign = await loadIgn(V.half); } catch (e) { console.warn('  relief IGN indisponible, Terrarium seul :', e.message); }
+  }
+  const demN = ign ? (lat, lon) => { const v = ign(lat, lon); return Number.isFinite(v) ? v : terr(lat, lon); } : terr;
   const demF = await loadDem(V.far, V.farZoom);
   let base = Infinity;
   for (let j = -V.half; j <= V.half; j += 200) for (let i = -V.half; i <= V.half; i += 200) {
@@ -230,7 +285,7 @@ async function main() {
   console.log(`  OSM : ${data.elements.length} éléments`);
 
   const out = {
-    attribution: '© OpenStreetMap contributors (ODbL) · relief : Terrarium / AWS Open Data (SRTM, ASTER…)',
+    attribution: '© OpenStreetMap contributors (ODbL) · relief : IGN RGE ALTI (Licence Ouverte 2.0) et Terrarium / AWS Open Data (SRTM, ASTER…)',
     version: 1, ville: id, nom: V.nom, origin: [V.lat, V.lon], scale: 1, hScale: 1, bound: V.half,
     relief, far, buildings: [], roads: [], rails: [], aerialways: [], pistes: [], water: [], rivers: [], land: [], peaks: [], places: [],
   };

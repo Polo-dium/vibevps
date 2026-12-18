@@ -6,3 +6,4 @@ server/data/
 client/public/lyon-osm.json
 client/public/pano/
 __pycache__/
+client/public/villes/
