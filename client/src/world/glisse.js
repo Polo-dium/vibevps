@@ -406,12 +406,13 @@ export function buildGlisse(ctx, data, H) {
     audio.ping?.();
   }
   function chute(pourquoi) {
-    M.crash = 1.7;
+    const fondue = ctx.dahu?.absorber();
+    M.crash = fondue ? 1.15 : 1.7;
     M.flip = 0; M.spin = 0; M.airT = 0;
     if (run) run.chutes++;
     audio.crash?.();
     navigator.vibrate?.(60);
-    montrer(`🤕 CHUTE !<br><span style="font-size:18px">${pourquoi}</span>`, 1600);
+    montrer(`🤕 CHUTE !${fondue ? ' 🫕' : ''}<br><span style="font-size:18px">${pourquoi}</span>`, 1600);
   }
 
   function start(mode) {
