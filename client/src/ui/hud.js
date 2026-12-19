@@ -784,7 +784,7 @@ export function createUi() {
       <input type="text" id="creator-title" placeholder="Nom de la borne (ex: FROG RIVER)" maxlength="32">
       <textarea id="creator-prompt" placeholder="Décris le gameplay… (ex: une grenouille traverse la Saône en sautant sur des péniches qui défilent, +10 points par traversée, de plus en plus vite)" maxlength="2000"></textarea>
       <div class="err" id="creator-err"></div>
-      <div id="loading-bar" class="hidden">▚ GÉNÉRATION DU JEU EN COURS… (30 s à 2 min)</div>
+      <div id="loading-bar" class="hidden">▚ ENVOI DE LA COMMANDE…</div>
       <div style="display:flex; gap:10px; margin-top:10px;">
         <button id="creator-go">GÉNÉRER LA BORNE</button>
         <button class="ghost" id="creator-close">Annuler</button>
@@ -819,7 +819,11 @@ export function createUi() {
         method: 'POST',
         body: JSON.stringify({ title, prompt }),
       });
-      toast(`Borne « ${res.game.title} » créée ! Elle est dans la salle.`);
+      // le serveur répond tout de suite : on retourne jouer, la borne arrive
+      // par le réseau (messages `game` + `gameDone` / `gameErr`, main.js)
+      toast(res.pending
+        ? `🕹️ Borne « ${res.title} » en fabrication (30 s à 2 min). Va jouer : je te préviens quand elle est prête.`
+        : `Borne « ${res.game.title} » créée ! Elle est dans la salle.`, 7000);
       creatorOverlay.querySelector('#creator-title').value = '';
       creatorOverlay.querySelector('#creator-prompt').value = '';
       creatorGo.disabled = false;

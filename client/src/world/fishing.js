@@ -432,9 +432,11 @@ export function createFishing(ctx, { notify, onCatch, audio, isTouch = false }) 
     canne.root.visible = true;
     audio?.castWhoosh?.();
     state.engin = { eq: EQ_CANNE }; // les autres voient la canne (equipement.js)
+    state.peche = true; state.pecheAppui = appui;
   }
   function arreter(msg) {
     phase = 'off';
+    state.peche = false; state.pecheFin = performance.now(); // (touch.js : TIR ne sort pas l'arme juste après)
     canne.root.visible = false;
     bouchon.visible = false;
     ligne.visible = false;

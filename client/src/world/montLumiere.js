@@ -15,10 +15,12 @@
 import * as THREE from 'three';
 
 export const LUM_PARS = `
-  uniform sampler2D uLum; uniform float uLumHalf;
+  uniform sampler2D uLum; uniform float uLumHalf, uLumMix;
   vec2 mLum(vec3 w) {
     vec2 uv = (w.xz + uLumHalf) / (2.0 * uLumHalf);
-    vec2 c = texture2D(uLum, clamp(uv, 0.002, 0.998)).rg;
+    vec3 t = texture2D(uLum, clamp(uv, 0.002, 0.998)).rgb;
+    // fondu de l'ombre précédente (B) vers la nouvelle (R) : elle GLISSE au lieu de sauter
+    vec2 c = vec2(mix(t.b, t.r, uLumMix), t.g);
     float inMap = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
     return mix(vec2(1.0, 0.92), c, inMap);
   }`;
@@ -103,10 +105,20 @@ export function createLumiere(ctx, grid, half) {
   }
   const cur = new THREE.Vector3(0, -1, 0); // direction de la dernière ombre publiée
   let job = null;
+  // (19/12/2026, Polo : « les ombres avancent par saccades en début et fin de
+  // journée ») : l'ombre publiée était remplacée d'un coup ~1 fois par seconde.
+  // L'ancienne passe dans le canal B et le shader fond B → R sur la durée qui
+  // sépare deux publications (`uLumMix`).
+  let pubT = 0, fonduMs = 0, premier = true;
   const publish = () => {
-    for (let k = 0; k < N * N; k++) data[k * 4] = stage[k];
+    for (let k = 0; k < N * N; k++) { const o = k * 4; data[o + 2] = premier ? stage[k] : Math.round(data[o + 2] + (data[o] - data[o + 2]) * U.uLumMix.value); data[o] = stage[k]; }
     tex.needsUpdate = true;
+    const now = performance.now();
+    fonduMs = premier || fondre === false ? 0 : Math.min(2500, Math.max(250, now - pubT));
+    pubT = now; premier = false;
+    U.uLumMix.value = fonduMs ? 0 : 1;
   };
+  let fondre = true;
   const start = (dir) => {
     const l = Math.hypot(dir.x, dir.z) || 1e-6;
     job = { j: 0, dx: dir.x / l, dz: dir.z / l, tanS: Math.max(0.005, dir.y / l), dir: dir.clone() };
@@ -123,17 +135,19 @@ export function createLumiere(ctx, grid, half) {
     job = null;
     publish();
   };
-  const U = { uLum: { value: tex }, uLumHalf: { value: half } };
+  const U = { uLum: { value: tex }, uLumHalf: { value: half }, uLumMix: { value: 1 } };
   const api = {
     U, tex,
     // dir = direction VERS l'astre qui éclaire (monde, normalisée)
     update(dir, budget = 2.5) {
       // saut d'heure (voyage, banc photo, réglage) : tout de suite, sans tranche
-      if (cur.dot(dir) < 0.995) { start(dir); work(Infinity); return; }
-      if (!job && cur.dot(dir) < 0.99994) start(dir);
+      if (cur.dot(dir) < 0.995) { fondre = false; start(dir); work(Infinity); fondre = true; return; }
+      if (fonduMs) U.uLumMix.value = Math.min(1, (performance.now() - pubT) / fonduMs);
+      // (seuil resserré : ~0,35° au lieu de 0,6° — pas plus de calcul par image, des pas plus petits)
+      if (!job && cur.dot(dir) < 0.99998) start(dir);
       work(budget);
     },
-    bakeNow(dir) { start(dir); work(Infinity); },
+    bakeNow(dir) { fondre = false; start(dir); work(Infinity); fondre = true; },
   };
   return api;
 }

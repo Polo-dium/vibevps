@@ -313,11 +313,53 @@ export function buildRemontees(ctx, data, H) {
     // plancher et montants (visibles de l'intérieur)
     const inner = new THREE.MeshLambertMaterial({ color: 0x3a3d42, side: THREE.DoubleSide });
     if (k === 'cable_car') {
-      const fl = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.06, 5.0), inner); fl.position.y = -7.68; g.add(fl);
-      for (const [x, z] of [[-1.7, -2.5], [1.7, -2.5], [-1.7, 2.5], [1.7, 2.5], [0, -2.5], [0, 2.5]]) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.4, 0.1), inner); m.position.set(x, -6.5, z); g.add(m);
+      // BENNE HABITÉE (19/12/2026, Polo : « bouger à l'intérieur, le bas en
+      // métal, le haut vitré, des vitres ouvertes pour mieux voir ») : allège
+      // de tôle jusqu'à 1 m, montants, vitres basses fixes et hautes
+      // coulissantes dont une sur deux est OUVERTE, plafond à réglettes,
+      // mains courantes. Tout fusionné (couleurs de sommets) + un vitrage.
+      const F = -7.65, W = 1.68, D = 2.48, ALL = 1.0, MID = 1.62, TOP = 2.12, PL = 2.34; // sol, demi-largeur, demi-longueur, hauteurs
+      const m = [], gl = [], lu = [];
+      const alu = [0.6, 0.62, 0.66], sombre = [0.2, 0.21, 0.23], noir = [0.1, 0.1, 0.11], chrome = [0.8, 0.82, 0.85], rouge = [0.72, 0.1, 0.1];
+      piece(box(2 * W + 0.1, 0.06, 2 * D + 0.1, 0, F - 0.03, 0), sombre, m); // plancher antidérapant
+      for (let z = -D + 0.4; z < D; z += 0.4) piece(box(2 * W - 0.2, 0.012, 0.03, 0, F + 0.006, z), [0.3, 0.31, 0.33], m); // stries
+      for (const sx of [-1, 1]) {
+        piece(box(0.06, ALL, 2 * D, sx * W, F + ALL / 2, 0), alu, m); // allège de tôle
+        piece(box(0.07, 0.16, 2 * D, sx * (W - 0.01), F + 0.08, 0), sombre, m); // plinthe
+        piece(box(0.05, 0.05, 2 * D - 0.2, sx * (W - 0.09), F + ALL + 0.06, 0), chrome, m); // main courante
+        piece(box(0.07, 0.24, 2 * D, sx * W, F + TOP + 0.12, 0), alu, m); // bandeau haut
+        piece(box(0.05, 0.05, 2 * D, sx * W, F + MID, 0), sombre, m); // traverse des coulissants
+        for (let k = 0; k <= 4; k++) piece(box(0.09, TOP - ALL, 0.09, sx * W, F + (ALL + TOP) / 2, -D + (2 * D * k) / 4), sombre, m); // montants
+        for (let k = 0; k < 4; k++) {
+          const z = -D + (2 * D * (k + 0.5)) / 4, w = (2 * D) / 4 - 0.1;
+          gl.push(box(0.02, MID - ALL, w, sx * W, F + (ALL + MID) / 2, z)); // vitre basse, fixe
+          if ((k + (sx > 0 ? 1 : 0)) % 2) gl.push(box(0.02, TOP - MID, w, sx * W, F + (MID + TOP) / 2, z)); // haute fermée ; les autres sont ouvertes
+          else piece(box(0.03, TOP - MID, 0.05, sx * W, F + (MID + TOP) / 2, z + w / 2 - 0.2), sombre, m); // bord de la vitre repoussée
+        }
+        piece(box(0.035, 0.035, 2 * D - 0.6, sx * 0.75, F + PL - 0.16, 0), chrome, m); // barres de plafond
+        lu.push(box(0.16, 0.02, 2 * D - 1.2, sx * 1.15, F + PL - 0.02, 0)); // réglettes
       }
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.05, 0.05), new THREE.MeshLambertMaterial({ color: 0xb8bcc2 })); bar.position.set(0, -6.65, -2.4); g.add(bar);
+      for (const sz of [-1, 1]) {
+        piece(box(2 * W, ALL, 0.06, 0, F + ALL / 2, sz * D), alu, m);
+        piece(box(2 * W, 0.16, 0.07, 0, F + 0.08, sz * (D - 0.01)), sombre, m);
+        piece(box(2 * W - 0.2, 0.05, 0.05, 0, F + ALL + 0.06, sz * (D - 0.09)), chrome, m);
+        piece(box(2 * W, 0.24, 0.07, 0, F + TOP + 0.12, sz * D), alu, m);
+        for (const x of [-W, -0.62, 0.62, W]) piece(box(0.09, TOP - ALL, 0.09, x, F + (ALL + TOP) / 2, sz * D), sombre, m);
+        gl.push(box(1.15, TOP - ALL, 0.02, 0, F + (ALL + TOP) / 2, sz * D)); // grande baie de bout
+        for (const x of [-1.15, 1.15]) gl.push(box(0.97, MID - ALL, 0.02, x, F + (ALL + MID) / 2, sz * D)); // bas fixes ; le haut des baies d'angle est ouvert
+        for (const x of [-1.15, 1.15]) piece(box(0.97, 0.05, 0.05, x, F + MID, sz * D), sombre, m);
+      }
+      piece(box(3.6, 0.9, 5.2, 0, F - 0.5, 0), rouge, m); // bas de caisse vu d'en haut par les baies ouvertes
+      for (const [x, z] of [[-0.75, -1.2], [0.75, -1.2], [-0.75, 1.2], [0.75, 1.2], [-0.75, 0], [0.75, 0]]) {
+        piece(box(0.03, 0.26, 0.03, x, F + PL - 0.3, z), noir, m); // poignées
+        piece(box(0.03, 0.03, 0.12, x, F + PL - 0.44, z), noir, m);
+      }
+      g.add(new THREE.Mesh(merge(m), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+      const merge1 = (list) => { const out = []; for (const b of list) piece(b, [1, 1, 1], out); return merge(out); };
+      g.add(new THREE.Mesh(merge1(gl), new THREE.MeshBasicMaterial({ color: 0x9fc4d8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide })));
+      g.add(new THREE.Mesh(merge1(lu), new THREE.MeshBasicMaterial({ color: 0xfff1d0 })));
+      // plafond clair, éclairé par ses réglettes (en Lambert il sortait brun : seul le sol l'éclaire)
+      g.add(new THREE.Mesh(merge1([box(2 * W + 0.1, 0.06, 2 * D + 0.1, 0, F + PL + 0.03, 0)]), new THREE.MeshBasicMaterial({ color: 0xaeb1b4, side: THREE.DoubleSide })));
     } else if (k === 'gondola') {
       const fl = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 1.8), inner); fl.position.y = -3.5; g.add(fl);
       const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 0.5), new THREE.MeshLambertMaterial({ color: 0x2a5d8f })); bench.position.set(0, -3.0, 0.6); g.add(bench);
@@ -339,12 +381,15 @@ export function buildRemontees(ctx, data, H) {
     if (g) { g.position.set(ride.P.x, ride.P.y, ride.P.z); g.rotation.set(0, yaw, 0); }
     // assis au fond de la cabine, face à la marche (sauf la benne, debout au milieu)
     const back = l.k === 'gondola' ? 0.55 : 0;
-    return { x: ride.P.x - Math.sin(yaw) * back * -1, y: ride.P.y + (FOOT[l.k] ?? -2), z: ride.P.z - Math.cos(yaw) * back * -1, eye: l.K.eye, yaw };
+    // dans la benne du téléphérique on se déplace (ride.lx, ride.lz : repère de la cabine)
+    const lx = l.k === 'cable_car' ? ride.lx : 0, lz = l.k === 'cable_car' ? ride.lz : back;
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
+    return { x: ride.P.x + c * lx + sn * lz, y: ride.P.y + (FOOT[l.k] ?? -2), z: ride.P.z - sn * lx + c * lz, eye: l.K.eye, yaw };
   };
   function monter(l, dir) {
     if (ride.l || ctx.isDriving?.()) return;
     if (ctx.glisse?.etat?.mode === 'vol') { ctx.notify?.('🪂 Pose-toi d\'abord !'); return; }
-    ride.l = l; ride.dir = dir; ride.s = 0;
+    ride.l = l; ride.dir = dir; ride.s = 0; ride.lx = 0; ride.lz = 0.6;
     ctx.rangerArme?.();
     ctx.hideSelfBody = l.k !== 'drag_lift';
     const p0 = pose();
@@ -353,7 +398,9 @@ export function buildRemontees(ctx, data, H) {
     state.engin = { eq: EQ_ASSIS, vry: p0.yaw };
     if (own[l.k]) own[l.k].visible = true;
     const min = Math.max(1, Math.round(l.L / l.K.v / 60));
-    ctx.notify?.(`${l.K.emoji} ${l.K.nom} « ${l.n} » — ${Math.round(l.L)} m, ~${min} min. Avancer : plus vite.`, 6000);
+    ctx.notify?.(l.k === 'cable_car'
+      ? `${l.K.emoji} ${l.K.nom} « ${l.n} » — ${Math.round(l.L)} m, ~${min} min. Tu peux marcher dans la benne ; SAUT maintenu : plus vite.`
+      : `${l.K.emoji} ${l.K.nom} « ${l.n} » — ${Math.round(l.L)} m, ~${min} min. Avancer : plus vite.`, 6000);
   }
   function arriver() {
     const l = ride.l, end = ride.dir > 0 ? l.a1 : l.a0, from = ride.dir > 0 ? l.a0 : l.a1;
@@ -376,10 +423,23 @@ export function buildRemontees(ctx, data, H) {
     ctx.glisse?.reprendre?.();
     ctx.onRemonteeArrivee?.(l, haut);
   }
+  // téléporté en cours de trajet (carte, réapparition, banc) : on lâche la cabine proprement
+  ctx.abortRides?.push(() => {
+    if (!ride.l) return;
+    if (own[ride.l.k]) own[ride.l.k].visible = false;
+    ride.l = null; ctx.hideSelfBody = false; state.engin = null;
+  });
   ctx.updatables.push((dt) => {
     if (!ride.l) return;
-    const ax = ctx.moveAxes?.() ?? { fwd: 0 };
-    ride.s += ride.l.K.v * dt * (ax.fwd > 0.3 ? 4 : 1);
+    const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 };
+    if (ride.l.k === 'cable_car') {
+      // marcher dans la benne : les axes suivent le REGARD, ramenés au repère de la cabine
+      const yaw = ride.P.yaw + (ride.dir < 0 ? Math.PI : 0), ly = ctx.lookYaw?.() ?? yaw, d = ly - yaw;
+      const fx = -Math.sin(d) * ax.fwd + Math.cos(d) * (ax.strafe || 0), fz = -Math.cos(d) * ax.fwd - Math.sin(d) * (ax.strafe || 0);
+      ride.lx = Math.max(-1.38, Math.min(1.38, ride.lx + fx * 2.4 * dt));
+      ride.lz = Math.max(-2.18, Math.min(2.18, ride.lz + fz * 2.4 * dt));
+      ride.s += ride.l.K.v * dt * (ctx.jumpHeld?.() ? 4 : 1);
+    } else ride.s += ride.l.K.v * dt * (ax.fwd > 0.3 ? 4 : 1);
     if (state.engin) state.engin.vry = ride.P.yaw + (ride.dir < 0 ? Math.PI : 0);
     if (ride.s >= ride.l.L) arriver();
   });

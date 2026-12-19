@@ -2725,6 +2725,9 @@ async function boot() {
     arcade.syncMachines(state.games);
     ui.toast(`Nouvelle borne dans la salle : ${msg.game.title} (par ${msg.game.creator}) !`);
   });
+  // sa propre borne (fabriquée en fond par le serveur) : prête, ou ratée
+  net.on('gameDone', (msg) => { ui.toast(`✅ Ta borne « ${msg.title} » est prête ! Elle t'attend dans la salle d'arcade.`, 9000); audio.powerUp?.(); });
+  net.on('gameErr', (msg) => ui.toast(`❌ Borne « ${msg.title} » : ${msg.error}`, 12000));
   net.on('leaderboard', (msg) => {
     state.leaderboards[msg.gameId] = msg.rows;
     if (ui.leaderboardsOpen()) ui.renderLeaderboards();

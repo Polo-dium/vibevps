@@ -91,6 +91,7 @@ const LIEUX = {
   chamglacier: { x: -1500, z: 6200, hauteur: '+250', yaw: Math.PI, pitch: -0.05 }, // au-dessus des glaciers, vers le sommet
   chammidi: { x: -2444, z: -1135, hauteur: '+3', yaw: -2.7, pitch: 0.02 }, // depuis le Brévent : les aiguilles de Chamonix (carte postale)
   // téléphérique de l'Aiguille du Midi : à bord (2e tronçon) puis au sommet
+  chamtph2: { x: 1200, z: 2500, js: 'const r = g.ctx.remontees; const i = r.lines.findIndex((l) => /TPH Aiguille du Midi/.test(l.n)); r.monter(i, 1); r.ride.s = r.lines[i].L * 0.55; r.ride.lx = 1.1; r.ride.lz = -1.6; await new Promise((q) => setTimeout(q, 400)); g.controls.setLook(g.controls.yaw - 1.0, -0.25);' }, // dans la benne, près d'une vitre ouverte
   chamtph: { x: 1200, z: 2500, js: 'const r = g.ctx.remontees; const i = r.lines.findIndex((l) => /TPH Aiguille du Midi/.test(l.n)); r.monter(i, 1); r.ride.s = r.lines[i].L * 0.55;' },
   chamcable: { x: 600, z: 1500, hauteur: '+120', yaw: -2.9, pitch: 0.25 }, // les câbles du Plan de l'Aiguille vus de côté
   chambosse: { x: -1500, z: 6200, js: 'const c = g.ctx.bosses.liste.filter((b) => b.type === 0 && b.s > 1.2).sort((a, b) => Math.hypot(a.x + 1500, a.z - 6200) - Math.hypot(b.x + 1500, b.z - 6200))[0]; const x = c.x + c.dx * 9 - c.dz * 24, z = c.z + c.dz * 9 + c.dx * 24; const a = Math.atan2(x - c.x + c.dx * 6, z - c.z + c.dz * 6); g.controls.teleport(x, g.ctx.montagne.H(x, z) + 0.2, z, a); g.controls.setLook(a, -0.05); await new Promise((r) => setTimeout(r, 1500));' }, // un grand tremplin de glacier, de profil

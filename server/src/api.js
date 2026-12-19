@@ -511,6 +511,7 @@ api.get('/daily', auth, (req, res) => {
 
 // --- Génération IA de nouvelles bornes -----------------------------------
 
+const gamesEnCours = new Set(); // créateurs dont une borne est en fabrication
 api.post('/games', auth, async (req, res) => {
   if (!aiAvailable()) {
     return res.status(503).json({
@@ -536,22 +537,34 @@ api.post('/games', auth, async (req, res) => {
     });
   }
 
-  try {
-    const html = await generateGame(title, prompt);
-    const id = 'g_' + crypto.randomUUID().slice(0, 8);
-    q.createGame.run(id, title.toUpperCase(), prompt, html, req.player.id, Date.now());
-    const meta = {
-      id, title: title.toUpperCase(), builtin: 0, prompt,
-      created_at: Date.now(), creator: req.player.name,
-    };
-    broadcast({ t: 'game', game: meta });
-    res.json({ game: meta });
-  } catch (err) {
-    console.error('Génération de borne échouée :', err);
-    res.status(502).json({
-      error: 'La génération du jeu a échoué : ' + (err?.message ?? 'erreur inconnue'),
-    });
+  // (19/12/2026) La génération dure 30 s à 2 min : la requête tenue ouverte
+  // tombait en « Failed to fetch » (délai du mandataire) et clouait le joueur
+  // devant le panneau. On répond TOUT DE SUITE ; la borne arrive par le
+  // message `game` (à tous) + `gameDone` / `gameErr` (à son créateur).
+  if (gamesEnCours.has(req.player.id)) {
+    return res.status(429).json({ error: 'Ta borne précédente est encore en fabrication.' });
   }
+  gamesEnCours.add(req.player.id);
+  const createur = { id: req.player.id, name: req.player.name };
+  res.status(202).json({ pending: true, title: title.toUpperCase() });
+  (async () => {
+    try {
+      const html = await generateGame(title, prompt);
+      const id = 'g_' + crypto.randomUUID().slice(0, 8);
+      q.createGame.run(id, title.toUpperCase(), prompt, html, createur.id, Date.now());
+      const meta = {
+        id, title: title.toUpperCase(), builtin: 0, prompt,
+        created_at: Date.now(), creator: createur.name,
+      };
+      broadcast({ t: 'game', game: meta });
+      sendToPlayer(createur.id, { t: 'gameDone', title: meta.title, id });
+    } catch (err) {
+      console.error('Génération de borne échouée :', err);
+      sendToPlayer(createur.id, { t: 'gameErr', title: title.toUpperCase(), error: 'La génération du jeu a échoué : ' + (err?.message ?? 'erreur inconnue') });
+    } finally {
+      gamesEnCours.delete(createur.id);
+    }
+  })();
 });
 
 // --- Dialogues avec les PNJ (Claude Haiku) + voix Piper -------------------

@@ -163,6 +163,7 @@ export function createTouchControls({
       </div>
     </div>
     <div class="touch-actions" id="touch-actions">
+      <button class="tbtn tbtn-nade" id="tb-holster" aria-label="Ranger l'arme">✋</button>
       <button class="tbtn tbtn-nade" id="tb-swap" aria-label="Arme suivante">🔁</button>
       <button class="tbtn tbtn-nade" id="tb-ping">📍</button>
       <button class="tbtn tbtn-nade" id="tb-smoke">💨</button>
@@ -412,7 +413,7 @@ export function createTouchControls({
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
     use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'],
-    nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'],
+    nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'], holster: ['#tb-holster'],
   };
   let layout = null;
   try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch { /* défaut */ }
@@ -762,6 +763,8 @@ export function createTouchControls({
   // arme suivante, toujours à portée de pouce l'arme en main (17/12/2026,
   // Polo : sans clavier on ne pouvait pas prendre le bazooka de la démolition)
   bind('#tb-swap', () => weapon.cycle());
+  // ranger l'arme sans passer par le menu (19/12/2026, demande de Polo)
+  bind('#tb-holster', () => { if (state.weaponEquipped) weapon.toggle(false); });
   bind('#tb-nade', () => throwNade?.('f'));
   bind('#tb-smoke', () => throwNade?.('s'));
   // marquage d'équipe (arène) : même chemin que la touche H
@@ -851,6 +854,10 @@ export function createTouchControls({
       spray.setPaint(true);
     } else if (controls.flying) {
       jetpackGuns?.setTrigger(true);
+    } else if (state.peche) {
+      state.pecheAppui?.(); // canne en main : TIR = ferrer / mouliner, pas sortir l'arme
+    } else if (performance.now() - (state.pecheFin || -1e9) < 1500) {
+      // la partie de pêche vient de finir (raté, casse) : un doigt encore sur TIR ne sort pas l'arme
     } else {
       if (!state.weaponEquipped) weapon.toggle(true);
       weapon.setTrigger(true);
