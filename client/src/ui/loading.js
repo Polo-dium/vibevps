@@ -119,7 +119,11 @@ export function createLoadingScreen() {
 // « la page ne répond pas » ; toutes les ~200 ms, un vrai délai laisse aussi
 // repeindre la barre de chargement.
 let lastBreath = 0;
+const ATTENTE = new URLSearchParams(location.search).get('cadre') === 'attente';
 export function yieldTask() {
+  // chargé caché derrière le monde où l'on roule (cadre.js) : chaque pause
+  // laisse à celui-ci le temps de dessiner une image
+  if (ATTENTE) return new Promise((r) => setTimeout(r, 14));
   const now = performance.now();
   if (now - lastBreath > 200) {
     lastBreath = now;

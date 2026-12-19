@@ -13,6 +13,8 @@
 // page derrière la vue du tunnel.
 import { tubeDroit, passage } from './tunnelDroit.js';
 import { entrerTunnel } from './raccordAlpes.js';
+import { voitureArrivee } from './voitureArrivee.js';
+import { DRIVE_HELP } from './carModels.js';
 
 const LONG = 3600, GAL = 48;
 
@@ -63,8 +65,14 @@ export function buildTunnelLyon(ctx, { controls, state }) {
     surAxe: (axe, dc) => { if (banlieue) banlieue.visible = !(axe && dc > 6); },
   });
   ctx.pois?.push({ id: 'course-mont-blanc', nom: 'Tunnel de l’Est · route des Alpes, Mont Blanc', emoji: '🏁', x: x0, z: z0 });
+  // RETOUR DE LA ROUTE (cadre.js) : reposé dans le tube, en route vers Lyon
+  const auto = voitureArrivee(ctx);
+  ctx.entreeCadre = (e) => {
+    if (!auto.entrer(e, tube.arrivee(e, 420))) return;
+    ctx.notify?.(`🏙️ Lyon — sortie du tunnel de l’Est. ${DRIVE_HELP}`, 7000);
+  };
   passage(ctx, tube, {
-    ville: 'route',
+    ville: 'route', porte: 'lyon',
     pos: () => controls.position,
     voiture: () => { const v = controls.vehicle; return state.driving && v?.rig && v.kind && !v.bike && !v.plane && !v.remoteControl ? v : null; },
     repli: (v) => { state.overlayOpen = true; entrerTunnel(v.kind); },

@@ -19,6 +19,19 @@
     <meta name="twitter:image" content="/og-image.png" />
   </head>
   <body>
+    <script>
+      // CADRE (client/public/monde.html, src/cadre.js) : le jeu tourne dans une
+      // page hôte qui prépare le monde suivant pendant qu'on roule dans un
+      // tunnel — aucun écran de chargement entre Lyon, la route et Chamonix.
+      // ?nocadre = page seule ; version Steam et bancs automatisés : page seule.
+      (function () {
+        try {
+          var q = new URLSearchParams(location.search);
+          if (window.top !== window || q.has('nocadre') || q.has('cadre') || q.has('steam') || q.has('tournage') || q.has('banc') || navigator.webdriver || window.lyonDesktop) return;
+          location.replace('/monde.html' + location.search + location.hash);
+        } catch (e) { /* page seule */ }
+      })();
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

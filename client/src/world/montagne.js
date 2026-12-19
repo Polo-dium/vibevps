@@ -359,10 +359,17 @@ export async function buildMontagne(ctx, data) {
     // (centre x, z + axe unitaire ; demi-longueur, demi-largeur) — posées par routeAlpes.js
     uTunA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) },
     uTunB: { value: [0, 1, 2, 3].map(() => new THREE.Vector2(0, 0)) },
+    // TUBES DROITS (tunnelDroit.js) : volume où le sol n'est pas dessiné — ni
+    // les jupes des carreaux ni un ravin ne traversent le tube, la montagne
+    // au-dessus reste (axe comme uTunA ; demi-longueur, demi-largeur, bas, haut)
+    uTubA: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) },
+    uTubB: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0)) },
   };
+  let nTubes = 0;
+  ctx.montagne.tube = (t) => { if (nTubes > 2) return; U.uTubA.value[nTubes].set(t.x, t.z, t.ux, t.uz); U.uTubB.value[nTubes++].set(t.hl, t.hw, t.y0, t.y1); };
   ctx.montagne.trous = (list) => list.slice(0, 4).forEach((t, k) => { U.uTunA.value[k].set(t.x, t.z, t.ux, t.uz); U.uTunB.value[k].set(t.hl, t.hw); });
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  groundMat.customProgramCacheKey = () => 'montagne-sol5-' + data.ville;
+  groundMat.customProgramCacheKey = () => 'montagne-sol6-' + data.ville;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -377,7 +384,7 @@ export async function buildMontagne(ctx, data) {
       .replace('#include <common>', `#include <common>
         varying vec3 vMW; varying vec3 vMN;
         uniform sampler2D uLandA, uLandB; uniform float uHalf, uSnowLine, uSnow;
-        uniform vec4 uTunA[4]; uniform vec2 uTunB[4];
+        uniform vec4 uTunA[4]; uniform vec2 uTunB[4]; uniform vec4 uTubA[3]; uniform vec4 uTubB[3];
         float mH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mH(i), mH(i + vec2(1, 0)), f.x), mix(mH(i + vec2(0, 1)), mH(i + vec2(1, 1)), f.x), f.y); }
@@ -396,6 +403,10 @@ export async function buildMontagne(ctx, data) {
         ${true ? `for (int i = 0; i < 4; i++) {
           vec2 q = vMW.xz - uTunA[i].xy;
           if (abs(dot(q, uTunA[i].zw)) < uTunB[i].x && abs(dot(q, vec2(-uTunA[i].w, uTunA[i].z))) < uTunB[i].y) discard;
+        }
+        for (int i = 0; i < 3; i++) {
+          vec2 q = vMW.xz - uTubA[i].xy;
+          if (vMW.y > uTubB[i].z && vMW.y < uTubB[i].w && abs(dot(q, uTubA[i].zw)) < uTubB[i].x && abs(dot(q, vec2(-uTubA[i].w, uTubA[i].z))) < uTubB[i].y) discard;
         }` : ''}
         {
           vec2 uv = (vMW.xz + uHalf) / (2.0 * uHalf);

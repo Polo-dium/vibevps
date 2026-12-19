@@ -8,12 +8,14 @@ import * as THREE from 'three';
 import { TUN_HW, TUN_MUR, TUN_CLE, TUN_PAS, tunnelDecor } from './tunnelDecor.js';
 import { cadre } from '../cadre.js';
 
-// o : { x0, z0, y0, ux, uz (sens où l'on s'enfonce), long, tete: { titre, sous } | null,
+// o : { x0, z0, y0, ux, uz (sens où l'on s'enfonce), long, fantome (m dessinés au-delà), tete: { titre, sous } | null,
 //       sens: 1 | -1 (sens de défilement des luminaires), phase (m), leve, surAxe(axe, d) }
 export function tubeDroit(ctx, o) {
   const { x0, z0, y0, ux, uz } = o;
   const LONG = o.long ?? 3600, GAL = o.tete ? 48 : 0, RAMPE = 18, LEVE = o.tete ? (o.leve ?? 0.3) : 0;
   const sens = o.sens ?? 1, phase = o.phase ?? 0;
+  // (au-delà de LONG, le tube n'est que dessiné : son fond reste trop loin pour qu'on le voie se rapprocher)
+  const VIS = LONG + (o.fantome ?? 2600);
   const P = (d, t, h) => [x0 + ux * d + uz * t, y0 + h, z0 + uz * d - ux * t];
   const sol = (d) => LEVE * Math.min(1, Math.max(0, d / RAMPE));
   const { prof, perim, PT, mVoute, mSol, mBeton, mNoir } = tunnelDecor();
@@ -38,7 +40,7 @@ export function tubeDroit(ctx, o) {
   const uvV = perim.map((q) => q / PT), prSol = [[TUN_HW, 0.04], [-TUN_HW, 0.04]];
   const pres = new THREE.Group(), loin = new THREE.Group();
   if (GAL) pres.add(new THREE.Mesh(balayer([0, GAL], prof, uvV), mVoute), new THREE.Mesh(balayer([0, RAMPE, GAL], prSol, [0, 1], sol), mSol));
-  loin.add(new THREE.Mesh(balayer([GAL, LONG], prof, uvV), mVoute), new THREE.Mesh(balayer([GAL, LONG], prSol, [0, 1], sol), mSol));
+  loin.add(new THREE.Mesh(balayer([GAL, VIS], prof, uvV), mVoute), new THREE.Mesh(balayer([GAL, VIS], prSol, [0, 1], sol), mSol));
   const fond = (d) => {
     const f = new THREE.Mesh(new THREE.PlaneGeometry(2 * TUN_HW + 2, TUN_CLE + 2), mNoir);
     const [fx, fy, fz] = P(d, 0, TUN_CLE / 2);
@@ -46,7 +48,7 @@ export function tubeDroit(ctx, o) {
     return f;
   };
   const bouchon = new THREE.Group(); // vu de dehors : la galerie finit dans le noir
-  loin.add(fond(LONG));
+  loin.add(fond(VIS));
   loin.visible = false;
   // marquage : rives continues, axe 4 m sur 12 calé sur les luminaires
   {
@@ -55,10 +57,10 @@ export function tubeDroit(ctx, o) {
       const q = [P(d0, t - w / 2, 0.19 + sol(d0)), P(d0, t + w / 2, 0.19 + sol(d0)), P(d1, t + w / 2, 0.19 + sol(d1)), P(d1, t - w / 2, 0.19 + sol(d1))];
       for (const k of [0, 1, 2, 0, 2, 3]) pos.push(...q[k]);
     };
-    for (const t of [-3.25, 3.25]) { if (LEVE) bande(0, RAMPE, t, 0.15); bande(LEVE ? RAMPE : 0, LONG, t, 0.15); }
+    for (const t of [-3.25, 3.25]) { if (LEVE) bande(0, RAMPE, t, 0.15); bande(LEVE ? RAMPE : 0, VIS, t, 0.15); }
     // (tiret là où (sens × d + phase) modulo 12 est dans [0 ; 4])
     const d1 = sens > 0 ? ((-phase % TUN_PAS) + TUN_PAS) % TUN_PAS : (((phase - 4) % TUN_PAS) + TUN_PAS) % TUN_PAS;
-    for (let d = d1 - TUN_PAS; d < LONG; d += TUN_PAS) { const a = Math.max(0, d), b = Math.min(LONG, d + 4); if (b > a) bande(a, b, 0, 0.13); }
+    for (let d = d1 - TUN_PAS; d < VIS; d += TUN_PAS) { const a = Math.max(0, d), b = Math.min(VIS, d + 4); if (b > a) bande(a, b, 0, 0.13); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
@@ -105,6 +107,8 @@ export function tubeDroit(ctx, o) {
       ctx.colliders.push({ minX: Math.min(a[0], b[0]) - 0.6, maxX: Math.max(a[0], b[0]) + 0.6, minZ: Math.min(a[2], b[2]) - 0.6, maxZ: Math.max(a[2], b[2]) + 0.6, minY: y0 - 1, maxY: y0 + HT, seg: [a[0], a[2], b[0], b[2]] });
     }
   }
+  // (mondes de montagne) le sol n'est pas dessiné dans le volume du tube
+  ctx.montagne?.tube?.({ x: x0 + ux * (VIS / 2 + 1), z: z0 + uz * (VIS / 2 + 1), ux, uz, hl: VIS / 2 - 1, hw: TUN_HW + 0.5, y0: y0 - 0.6, y1: y0 + TUN_CLE + 0.9 });
   G.add(pres, loin, bouchon);
   ctx.scene.add(G);
   for (let d = 0; d < LONG; d += 12) {
@@ -135,17 +139,38 @@ export function tubeDroit(ctx, o) {
     bouchon.visible = !axe;
     o.surAxe?.(axe, dc);
   });
-  return { rep, dedans, P, sol, LONG, GAL, x0, z0, y0, ux, uz, sens, phase, cap: Math.atan2(-ux, -uz), group: G };
+  // ARRIVÉE d'un autre monde (cadre.js) : où reposer la voiture, en route vers
+  // la tête (d décroît), à ~D m de celle-ci — même phase des luminaires
+  // (sens × d + phase ≡ e.d modulo 12 m), même écart à l'axe, même vitesse.
+  const arrivee = (e, D = 264) => {
+    const av = Math.min(0.3, Math.max(0, (Date.now() - (e.date ?? Date.now())) / 1000));
+    const vF = e.vF ?? 0, vL = e.vL ?? 0;
+    const dMin = Math.max(30, Math.min(LONG - 60, D));
+    const d = dMin + ((((sens * ((e.d ?? 0) - phase) - dMin) % TUN_PAS) + TUN_PAS) % TUN_PAS) - vF * av;
+    const tx = -ux, tz = -uz, t = -Math.max(-(TUN_HW - 1.3), Math.min(TUN_HW - 1.3, e.o ?? 0));
+    const [x, y, z] = P(d, t, 0.04 + sol(d));
+    return { x, y, z, d, yaw: Math.atan2(-tx, -tz) + (e.dh ?? 0), vx: tx * vF + tz * vL, vz: tz * vF - tx * vL, vF };
+  };
+  return { rep, dedans, P, sol, LONG, GAL, x0, z0, y0, ux, uz, sens, phase, cap: Math.atan2(-ux, -uz), group: G, arrivee };
 }
 
-// PASSAGE : quand on s'enfonce en voiture dans le tube, le monde `ville` se
-// charge caché ; prêt, on y est reposé au même endroit du tube. `voiture()`
+// PASSAGE : quand on s'enfonce en voiture dans le tube, le monde `ville`
+// (null : Lyon) se charge caché ; prêt, on y est reposé au même endroit du
+// tube (`porte` dit au monde suivant par quel tunnel on arrive). `voiture()`
 // rend la voiture conduite ({ vx, vz, heading, kind, rig, thirdPerson }) ou
-// null, `pos()` sa position. `repli(voiture)` : ancien changement de page.
-export function passage(ctx, tube, { ville, voiture, pos, repli, seuil = 12, apres = 70, horsCadre = 420 }) {
+// null, `pos()` sa position. Tant que le monde suivant n'est pas prêt, le tube
+// ne finit JAMAIS : avant le bout, la voiture est ramenée en arrière d'un
+// nombre entier de luminaires (tout est identique tous les 12 m : rien ne se
+// voit). `repli(voiture)` : ancien changement de page, hors cadre seulement.
+export function passage(ctx, tube, { ville, porte, voiture, pos, repli, seuil = 12, apres = 70, horsCadre = 420 }) {
   const { rep, ux, uz, LONG, cap } = tube;
   let demande = false, pret = false, passe = false, parti = false, dehorsT = 0;
-  cadre.sur('pret', () => { pret = true; });
+  const q = new URLSearchParams(location.search);
+  if (ville) q.set('ville', ville); else q.delete('ville');
+  q.delete('arrivee'); q.delete('cadre');
+  const search = q.toString() ? `?${q}` : '';
+  cadre.sur('pret', (m) => { pret = demande && (m.search ?? search) === search; });
+  const etat = { tours: 0 };
   ctx.updatables.push((dt) => {
     const p = pos();
     if (!p) return;
@@ -160,24 +185,31 @@ export function passage(ctx, tube, { ville, voiture, pos, repli, seuil = 12, apr
     const vF = (v.vx ?? 0) * ux + (v.vz ?? 0) * uz;
     if (cadre.enCadre) {
       if (!demande && d > seuil && vF > 1) {
-        demande = true;
+        demande = true; pret = false;
         try {
           sessionStorage.setItem('lyon_voyage', '1');
-          sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville, type: v.kind, teinte: v.rig?.paint, date: Date.now() }));
+          sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville: ville ?? 'lyon', porte, type: v.kind, teinte: v.rig?.paint, date: Date.now() }));
         } catch { /* le monde suivant choisira sa voiture */ }
-        const q = new URLSearchParams(location.search);
-        q.set('ville', ville); q.delete('arrivee'); q.delete('cadre');
-        cadre.precharger('?' + q.toString());
+        cadre.precharger(search);
       }
-      if (pret && d > apres && vF > 2) {
+      if (demande && pret && d > apres && vF > 2) {
         passe = true;
         cadre.passer({
-          d: tube.sens * d + tube.phase, o: t, dh: v.heading - cap, vF, vL: (v.vx ?? 0) * uz - (v.vz ?? 0) * ux,
+          porte, d: tube.sens * d + tube.phase, o: t, dh: v.heading - cap, vF, vL: (v.vx ?? 0) * uz - (v.vz ?? 0) * ux,
           type: v.kind, teinte: v.rig?.paint, tp: v.thirdPerson !== false, date: Date.now(),
         });
         return;
       }
+      // TUBE SANS FIN : le monde suivant n'est pas prêt, on recule d'un nombre
+      // entier de luminaires bien avant de voir le fond
+      const marge = Math.min(1500, LONG * 0.5);
+      if (d > LONG - marge && vF > 0) {
+        const recul = Math.floor(Math.min(1200, d - apres - 60) / TUN_PAS) * TUN_PAS;
+        if (recul >= TUN_PAS) { ctx.teleportVehicle?.(p.x - ux * recul, p.y, p.z - uz * recul); etat.tours++; }
+      }
+      return;
     }
-    if (d > (cadre.enCadre ? LONG - 260 : horsCadre) && vF > 0) { parti = true; repli(v); }
+    if (d > horsCadre && vF > 0) { parti = true; repli?.(v); }
   });
+  return etat;
 }

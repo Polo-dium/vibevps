@@ -38,7 +38,9 @@
     if (e.origin !== ICI || !m || m.cadre !== 1) return;
     const deVisible = e.source === visible.contentWindow, deSuivant = suivant && e.source === suivant.contentWindow;
     if (m.t === 'precharger' && deVisible) {
-      if (suivant) { if (pret) dire(visible, { t: 'pret' }); return; }
+      if (suivant && suivant.dataset.search === String(m.search || '')) { if (pret) dire(visible, { t: 'pret', search: suivant.dataset.search }); return; }
+      if (echange) return;
+      if (suivant) suivant.remove(); // (un autre monde était en préparation : on a fait demi-tour)
       pret = false;
       suivant = creer(String(m.search || ''), 'attente', 1);
       suivant.dataset.search = String(m.search || '');
@@ -46,7 +48,10 @@
       suivant.remove(); suivant = null; pret = false;
     } else if (m.t === 'pret' && deSuivant) {
       pret = true;
-      dire(visible, { t: 'pret' });
+      dire(visible, { t: 'pret', search: suivant.dataset.search });
+    } else if (m.t === 'ici' && deVisible && !echange) {
+      visible.dataset.search = String(m.search || '');
+      try { history.replaceState(null, '', location.pathname + visible.dataset.search); } catch { /* rien */ }
     } else if (m.t === 'passer' && deVisible && suivant && pret && !echange) {
       echange = setTimeout(() => finir(), 1500); // (au pire : on échange quand même)
       dire(suivant, { t: 'entrer', etat: m.etat });

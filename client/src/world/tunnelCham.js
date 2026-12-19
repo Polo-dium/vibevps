@@ -5,12 +5,10 @@
 // est percé devant la tête tant que le relief ne couvre pas la voûte.
 // Dans le cadre (cadre.js), `ctx.entreeCadre` repose la voiture dans le tube
 // à la même phase des luminaires que dans le tunnel des Chavants de la route.
-import * as THREE from 'three';
-import { TUN_HW, TUN_CLE, TUN_PAS } from './tunnelDecor.js';
-import { tubeDroit } from './tunnelDroit.js';
-import { carSpec, carEye, takeSharedRig, DRIVE_HELP } from './carModels.js';
-import { roadPose } from './roadPose.js';
-import { raccord } from './raccordAlpes.js';
+import { TUN_HW, TUN_CLE } from './tunnelDecor.js';
+import { tubeDroit, passage } from './tunnelDroit.js';
+import { DRIVE_HELP } from './carModels.js';
+import { voitureArrivee } from './voitureArrivee.js';
 
 export function buildTunnelCham(ctx, data, H, { notify } = {}) {
   // le plus long tunnel routier de la carte, hors tunnel du Mont-Blanc
@@ -56,71 +54,23 @@ export function buildTunnelCham(ctx, data, H, { notify } = {}) {
   ctx.pois?.push({ id: 'tunnel-chavants', nom: 'Tunnel des Chavants · route de Lyon', emoji: '🏁', x: x0, z: z0 });
 
   // ---------- la voiture arrivée de Lyon : on peut en descendre et y remonter
-  const anchor = new THREE.Object3D();
-  let rig = null, car = null, type = null;
-  const cur = { x: 0, y: 0, z: 0, yaw: 0 };
-  const poser = () => {
-    const pz = roadPose(ctx.terrainHeight, cur.x, cur.z, cur.yaw, {});
-    rig.group.position.set(cur.x, pz.y, cur.z);
-    rig.group.rotation.set(pz.pitch ?? 0, cur.yaw, pz.roll ?? 0, 'YXZ');
-    cur.y = pz.y;
-  };
-  const monter = () => {
-    if (car || !rig || ctx.isDriving?.()) return;
-    const S = carSpec(type);
-    car = {
-      heading: cur.yaw, speed: 0, thirdPerson: true, kind: type,
-      maxSpeed: S.maxSpeed * 1.2, acceleration: S.accel * 1.1,
-      grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
-      halfL: S.L / 2 + 0.07, halfW: S.W / 2, eye: carEye(type), rig,
-    };
-    anchor.position.set(cur.x, cur.y, cur.z);
-    ctx.glisse?.retirer?.();
-    ctx.rangerArme?.();
-    ctx.startDrive?.(car, anchor);
-  };
-  const descendre = () => {
-    if (!car) return;
-    const q = ctx.playerPos?.();
-    if (q) { cur.x = q.x; cur.z = q.z; }
-    cur.yaw = car.heading;
-    ctx.stopDrive?.(car, anchor);
-    car = null;
-    poser();
-  };
-  ctx.abortRides?.push(() => { if (car) descendre(); });
-  const gate = { x: 0, z: 0, r: 4, label: '', when: () => !!rig, action: () => (car ? descendre() : monter()) };
-  ctx.interactables.push(gate);
-  ctx.updatables.push(() => {
-    if (!rig) return;
-    if (car) { const q = ctx.playerPos?.(); if (q) { gate.x = q.x; gate.z = q.z; } gate.label = 'E — Couper le moteur et sortir'; }
-    else { gate.x = cur.x; gate.z = cur.z; gate.label = 'E — 🏎️ Reprendre ta voiture'; }
-  });
+  const auto = voitureArrivee(ctx, { vmax: 1.2, acc: 1.1 });
   // (cadre.js) reposé dans le tube, en route vers la sortie
   ctx.entreeCadre = (e) => {
-    type = e.type ?? raccord?.type ?? 'berline';
-    try { carSpec(type); } catch { type = 'berline'; }
-    if (!carSpec(type)) type = 'berline';
-    rig = takeSharedRig(ctx.scene, type, Number.isFinite(e.teinte) ? e.teinte : 0xc8102e);
-    const av = Math.min(0.3, Math.max(0, (Date.now() - (e.date ?? Date.now())) / 1000));
-    const D = Math.min(tube.LONG - 60, 264);
-    // même phase : le tube défile à l'envers (sens −1), on roule vers d = 0
-    const d = D - ((((e.d ?? 0) + D) % TUN_PAS) + TUN_PAS) % TUN_PAS - (e.vF ?? 0) * av;
-    const tx = -ux, tz = -uz, o = Math.max(-(TUN_HW - 1.3), Math.min(TUN_HW - 1.3, e.o ?? 0));
-    cur.x = x0 + ux * d + tz * o; cur.z = z0 + uz * d - tx * o;
-    cur.yaw = Math.atan2(-tx, -tz) + (e.dh ?? 0);
-    poser();
-    monter();
-    if (!car) return;
-    ctx.teleportVehicle?.(cur.x, cur.y, cur.z);
-    car.heading = cur.yaw;
-    car.vx = tx * (e.vF ?? 0) + tz * (e.vL ?? 0);
-    car.vz = tz * (e.vF ?? 0) - tx * (e.vL ?? 0);
-    car.speed = e.vF ?? 0;
-    car.yawRate = 0; car.steer = 0; car.drifting = false; car.driftCharge = 0; // (stepCar ne les pose qu'à sa première image sans vitesse)
-    if (e.tp != null) car.thirdPerson = !!e.tp;
-    ctx.tenirGaz?.(3000);
+    if (!auto.entrer(e, tube.arrivee(e))) return;
     notify?.(`🏔️ Vallée de Chamonix — le bourg est à ${Math.round(Math.hypot(x0, z0) / 100) / 10} km. ${DRIVE_HELP}`, 7000);
   };
-  return { x: x0, z: z0, y: y0, ux, uz, long, couvert: dC, tube };
+  // RETOUR : en s'enfonçant dans le tube au volant, la route des Alpes se
+  // charge cachée ; on y ressort par le tunnel des Chavants, vers Lyon
+  const retour = passage(ctx, tube, {
+    ville: 'route', porte: 'chamonix', seuil: 30, apres: 90,
+    pos: () => ctx.playerPos?.(),
+    voiture: () => auto.car,
+    repli: (v) => {
+      try { sessionStorage.setItem('lyon_voyage', '1'); sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville: 'route', type: v.kind, teinte: v.rig?.paint, date: Date.now() })); } catch { /* grille habituelle */ }
+      const q = new URLSearchParams(location.search); q.set('ville', 'route'); q.delete('arrivee');
+      location.search = q.toString();
+    },
+  });
+  return { x: x0, z: z0, y: y0, ux, uz, long, couvert: dC, tube, retour };
 }

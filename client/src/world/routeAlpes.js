@@ -136,6 +136,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
   let prolonge = null; // bout du tunnel des Chavants prolongé hors du monde (cadre.js)
+  let amont = null; // fond du tunnel du Vuache prolongé vers Lyon (cadre.js)
   if (TUN.length) batirTunnels();
 
   // ---------- marquage au sol (par tronçons de 300 m, masqués de loin)
@@ -527,6 +528,11 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
           prolonge = { x, z, y, ux, uz, s: ip * step };
           continue;
         }
+        if (!ouvert && sens > 0 && cadre.enCadre) {
+          // (cadre.js) derrière la grille de départ, le tube repart vers Lyon
+          amont = { x, z, y, ux: -ux, uz: -uz, s: ip * step };
+          continue;
+        }
         if (!ouvert) {
           // bout fermé (bord du monde) : fond noir + collision
           const f = new THREE.Mesh(new THREE.PlaneGeometry(2 * TUN_HW + 2, TUN_CLE + 2), mNoir);
@@ -633,9 +639,25 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   // dans le tunnel de Lyon — même phase des luminaires, même écart à l'axe,
   // même vitesse ; les gaz restent tenus jusqu'au premier geste (le doigt
   // posé sur GAZ appartenait à l'autre page).
+  let tubeAval = null;
   ctx.entreeCadre = (e) => {
     if (!car) monter();
     if (!car) return;
+    if (e.porte === 'chamonix' && tubeAval) {
+      // retour de Chamonix : reposé dans le prolongement des Chavants, vers Lyon
+      const a = tubeAval.arrivee(e);
+      ctx.teleportVehicle?.(a.x, a.y, a.z);
+      car.heading = a.yaw; car.vx = a.vx; car.vz = a.vz; car.speed = a.vF;
+      car.yawRate = 0; car.steer = 0; car.drifting = false; car.driftCharge = 0;
+      car.camYaw = null;
+      if (e.tp != null) car.thirdPerson = !!e.tp;
+      if (Number.isFinite(e.teinte)) rig?.setPaint?.(e.teinte);
+      anchor.position.set(a.x, a.y, a.z);
+      R.idx = n - 2;
+      ctx.tenirGaz?.(3000);
+      notify?.('🏁 Route des Alpes, sens du retour — Lyon est au bout, par le tunnel du Vuache.', 6000);
+      return;
+    }
     const av = Math.min(0.3, Math.max(0, (Date.now() - (e.date ?? Date.now())) / 1000));
     const s = sEntree + ((((e.d ?? 0) - sEntree) % TUN_PAS) + TUN_PAS) % TUN_PAS + (e.vF ?? 0) * av;
     const f = s / step, i = Math.min(n - 2, Math.floor(f)), k = f - i;
@@ -745,12 +767,22 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   };
   const tFin = TUN.find((t) => !t.ouvert1);
   if (prolonge) {
-    const tube = tubeDroit(ctx, { nom: 'tunnel-chavants-suite', x0: prolonge.x, z0: prolonge.z, y0: prolonge.y, ux: prolonge.ux, uz: prolonge.uz, long: 3000, phase: prolonge.s });
+    const tube = tubeAval = tubeDroit(ctx, { nom: 'tunnel-chavants-suite', x0: prolonge.x, z0: prolonge.z, y0: prolonge.y, ux: prolonge.ux, uz: prolonge.uz, long: 3000, phase: prolonge.s });
     passage(ctx, tube, {
-      ville: 'chamonix', seuil: 2, apres: 30,
+      ville: 'chamonix', porte: 'route', seuil: 2, apres: 30,
       pos: () => ctx.playerPos?.(),
       voiture: () => car,
       repli: () => { state.overlayOpen = true; entrerTunnel(); },
+    });
+  }
+  if (amont) {
+    // RETOUR À LYON : le tunnel du Vuache continue derrière la grille ; Lyon
+    // (long à bâtir) se charge caché pendant qu'on y roule
+    const tube = tubeDroit(ctx, { nom: 'tunnel-vuache-amont', x0: amont.x, z0: amont.z, y0: amont.y, ux: amont.ux, uz: amont.uz, long: 4800, sens: -1, phase: amont.s });
+    passage(ctx, tube, {
+      ville: null, porte: 'route', seuil: 40, apres: 120,
+      pos: () => ctx.playerPos?.(),
+      voiture: () => car,
     });
   }
   let parti = false;
