@@ -37,9 +37,15 @@ export function send(obj) {
 
 // `extra` : champs additionnels fusionnés dans le message `join` — sert au
 // lien d'invitation (?ami=Pseudo), voir main.js.
+// (monde chargé caché, cadre.js : on ne se connecte qu'une fois affiché, quand
+// l'autre page a rendu la place — un seul joueur en ligne à la fois)
+let retenu = false, voulu = false;
+export function retenir() { retenu = true; }
+export function liberer() { if (!retenu) return; retenu = false; if (voulu) { voulu = false; open(); } }
 export function connect(stateProvider, extra = {}) {
   getLocalState = stateProvider;
   joinExtra = extra;
+  if (retenu) { voulu = true; return; }
   open();
 }
 

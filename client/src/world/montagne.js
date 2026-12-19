@@ -361,7 +361,7 @@ export async function buildMontagne(ctx, data) {
   };
   ctx.montagne.trous = (list) => list.slice(0, 4).forEach((t, k) => { U.uTunA.value[k].set(t.x, t.z, t.ux, t.uz); U.uTunB.value[k].set(t.hl, t.hw); });
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  groundMat.customProgramCacheKey = () => 'montagne-sol3-' + data.ville;
+  groundMat.customProgramCacheKey = () => 'montagne-sol4-' + data.ville;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -425,7 +425,7 @@ export async function buildMontagne(ctx, data) {
           col = mix(col, forestC, clamp(forest, 0.0, 1.0));
           // (de près, les rubans 3D portent la chaussée : la carte, à 11 m par pixel,
           // peignait tout le centre en gris — le bourg garde sa neige tassée)
-          float road = smoothstep(0.75, 0.95, B.g) * ${data.ville === 'route' ? '1.0' : 'smoothstep(250.0, 900.0, mDist)'}, // (route des Alpes : la chaussée de la course n'est QUE peinte)
+          float road = smoothstep(0.75, 0.95, B.g) * ${data.ville === 'route' ? 'smoothstep(140.0, 520.0, mDist)' : 'smoothstep(250.0, 900.0, mDist)'}, // (route des Alpes : de près le ruban 3D seul — la carte à 3,4 m par pixel bordait la chaussée de dents de scie)
           town = smoothstep(0.3, 0.5, B.g) * (1.0 - road);
           col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);
           col = mix(col, vec3(0.30, 0.30, 0.31), road); // chaussée déneigée
@@ -881,7 +881,9 @@ export async function buildMontagne(ctx, data) {
     const yA = flat ? H(pts[0][0], pts[0][1]) : 0, yB = flat ? H(pts.at(-1)[0], pts.at(-1)[1]) : 0;
     // en travers : chaussée seule, ou chaussée + deux accotements qui passent
     // en dégradé de l'enrobé mouillé à la neige repoussée par le chasse-neige
-    const cross = bank ? [[-(w / 2 + 0.7), bank], [-(w / 2 - 0.8), col], [w / 2 - 0.8, col], [w / 2 + 0.7, bank]] : [[-w / 2, col], [w / 2, col]];
+    // (route des Alpes : chaussée pleine largeur, puis 2,4 m de fondu vers la neige)
+    const bIn = data.ville === 'route' ? -0.15 : 0.8, bOut = data.ville === 'route' ? 2.4 : 0.7;
+    const cross = bank ? [[-(w / 2 + bOut), bank], [-(w / 2 - bIn), col], [w / 2 - bIn, col], [w / 2 + bOut, bank]] : [[-w / 2, col], [w / 2, col]];
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
@@ -899,7 +901,7 @@ export async function buildMontagne(ctx, data) {
   for (const r of data.roads ?? []) {
     if (r.t) continue;
     const w = r.s ? 1.6 : r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2;
-    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : (hiver ? ASPH_W : ASPH), r.s ? 0.1 : 0.14, !!r.b, hiver && !r.s && !r.b ? BANK : null);
+    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : (hiver ? ASPH_W : ASPH), r.s ? 0.1 : data.ville === 'route' ? 0.165 : 0.14, !!r.b, hiver && !r.s && !r.b ? BANK : null);
   }
   // voies ferrées (Mont-Blanc Express, Montenvers, Tramway du Mont-Blanc) :
   // ballast + bande sombre des traverses et des rails
@@ -908,7 +910,9 @@ export async function buildMontagne(ctx, data) {
     ribbon(r.p, 3.4, [0.36, 0.33, 0.29], 0.16, !!r.b);
     ribbon(r.p, 1.25, [0.16, 0.13, 0.11], 0.2, !!r.b);
   }
-  const rMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // (double face : selon le sens du tracé le ruban regardait le sol — la route
+  // des Alpes n'avait JAMAIS son ruban, seulement la chaussée peinte en dents de scie)
+  const rMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   snowPatch(rMat, { value: 0 }, lum); // ombre des versants sur la chaussée aussi (pas de neige)
   rMat.customProgramCacheKey = () => 'montagne-route';
   const rMeshes = [];

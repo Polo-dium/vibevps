@@ -133,6 +133,11 @@ const LIEUX = {
   routebarre: { x: -1400, z: 2500, hauteur: '+450', yaw: -1.57, pitch: -0.22 },
   routebarre2: { x: -600, z: -600, hauteur: '+700', yaw: -1.2, pitch: -0.35 },
   routevirage: { x: 0, z: 0, js: 'const c = g.ctx.course.data, i = Math.round(0.62 * c.xs.length); const x = c.xs[i], z = c.zs[i], j = i + 15; const yaw = Math.atan2(-(c.xs[j] - x), -(c.zs[j] - z)); g.controls.teleport(x + 1, g.ctx.terrainHeight(x, z) + 0.3, z, yaw); g.controls.setLook(yaw, -0.02);' },
+  // tunnel de l'Est (sortie de Lyon vers la route des Alpes)
+  tunnelest: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; const x = d.x - d.ux * 34 + d.uz * 5, z = d.z - d.uz * 34 - d.ux * 5; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz) - 0.12, 0.06);' },
+  tunnelestair: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; const x = d.x - d.ux * 60 + d.uz * 60, z = d.z - d.uz * 60 - d.ux * 60; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 55, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz) - 0.6, -0.5);' },
+  tunnelestdedans: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; const x = d.x + d.ux * 150, z = d.z + d.uz * 150; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz), 0);' },
+  tunnelestretour: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; const x = d.x + d.ux * 60, z = d.z + d.uz * 60; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z); g.controls.setLook(Math.atan2(d.ux, d.uz), 0);' },
   departest: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; g.controls.teleport(d.x - 30, g.ctx.terrainHeight(d.x - 30, d.z) + 0.3, d.z, -1.5708); g.controls.setLook(-1.5708, 0.05);' },
   chamtoit1: { x: -1562, z: 1360, yaw: -0.78, pitch: 0.02 }, // chalets de la capture de Polo (toits)
   chamtoit2: { x: 1175, z: 2474, hauteur: '+30', yaw: -1.57, pitch: -0.3 },

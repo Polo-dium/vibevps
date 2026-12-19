@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Lyon Arcade</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+</style>
+</head>
+<body>
+<script>
+// CADRE : tient le monde visible et précharge le suivant dans une iframe
+// cachée (voir client/src/cadre.js). Aucune logique de jeu ici.
+(() => {
+  const ICI = location.origin;
+  const adresse = (search, mode) => {
+    const q = new URLSearchParams(search);
+    q.set('cadre', mode);
+    return '/?' + q.toString();
+  };
+  const creer = (search, mode, z) => {
+    const f = document.createElement('iframe');
+    f.allow = 'fullscreen; microphone; gamepad; autoplay; clipboard-write; xr-spatial-tracking';
+    f.setAttribute('allowfullscreen', '');
+    f.style.zIndex = z;
+    f.src = adresse(search, mode);
+    document.body.appendChild(f);
+    return f;
+  };
+  let visible = creer(location.search, '1', 2), suivant = null, pret = false, echange = null;
+  visible.addEventListener('load', () => visible.contentWindow?.focus());
+  const dire = (f, m) => { try { f.contentWindow.postMessage({ cadre: 1, ...m }, ICI); } catch { /* page partie */ } };
+  addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.origin !== ICI || !m || m.cadre !== 1) return;
+    const deVisible = e.source === visible.contentWindow, deSuivant = suivant && e.source === suivant.contentWindow;
+    if (m.t === 'precharger' && deVisible) {
+      if (suivant) { if (pret) dire(visible, { t: 'pret' }); return; }
+      pret = false;
+      suivant = creer(String(m.search || ''), 'attente', 1);
+      suivant.dataset.search = String(m.search || '');
+    } else if (m.t === 'annuler' && deVisible && suivant && !echange) {
+      suivant.remove(); suivant = null; pret = false;
+    } else if (m.t === 'pret' && deSuivant) {
+      pret = true;
+      dire(visible, { t: 'pret' });
+    } else if (m.t === 'passer' && deVisible && suivant && pret && !echange) {
+      echange = setTimeout(() => finir(), 1500); // (au pire : on échange quand même)
+      dire(suivant, { t: 'entrer', etat: m.etat });
+    } else if (m.t === 'affiche' && deSuivant && echange) {
+      finir();
+    }
+  });
+  function finir() {
+    clearTimeout(echange); echange = null;
+    const ancien = visible;
+    visible = suivant; suivant = null; pret = false;
+    visible.style.zIndex = 3;
+    visible.contentWindow?.focus();
+    try { history.replaceState(null, '', location.pathname + visible.dataset.search); } catch { /* rien */ }
+    // l'ancien monde part une image plus tard (le nouveau est déjà dessus)
+    requestAnimationFrame(() => requestAnimationFrame(() => { ancien.remove(); visible.style.zIndex = 2; }));
+  }
+})();
+</script>
+</body>
+</html>

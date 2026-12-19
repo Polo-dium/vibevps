@@ -3,6 +3,7 @@ import './ui/styles.css';
 import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
 import * as net from './net.js';
+import { cadre } from './cadre.js';
 import { buildCity } from './world/city.js';
 import { makeParachuteModel } from './world/equipement.js';
 import { buildRealCity } from './world/cityReal.js';
@@ -165,7 +166,16 @@ async function boot() {
   // ne voit que les joueurs du même monde
   const VILLE_OFFSET = VILLE === 'route' ? 120000 : 60000;
   const villePromise = VILLE === 'route'
-    ? import('./world/routeAlpesGen.js').then((m) => m.genRouteData()).catch((e) => { console.warn('[route]', e); return null; })
+    ? new Promise((resolve, reject) => {
+        // (worker : ~1,2 s de calcul qui ne figent plus la page — ni celle qui
+        // roule dans le tunnel pendant que celle-ci se charge cachée, cadre.js)
+        if (new URLSearchParams(location.search).has('noworker')) { reject(new Error('noworker')); return; }
+        const w = new Worker(new URL('./world/routeAlpesGen.worker.js', import.meta.url), { type: 'module' });
+        w.onmessage = (e) => { w.terminate(); if (e.data?.ok) resolve(e.data.data); else reject(new Error(e.data?.erreur ?? 'worker')); };
+        w.onerror = (e) => { w.terminate(); reject(new Error(e.message ?? 'worker')); };
+        w.postMessage(0);
+      }).catch(() => import('./world/routeAlpesGen.js').then((m) => m.genRouteData()))
+      .catch((e) => { console.warn('[route]', e); return null; })
     : VILLE
     ? fetch(`/villes/${VILLE}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       .then(async (d) => d ?? fetch(`https://raw.githubusercontent.com/Polo-dium/vibevps/villes-data/${VILLE}.json`).then((r) => (r.ok ? r.json() : null)))
@@ -583,6 +593,20 @@ async function boot() {
     onRoi: null, // branché plus bas, une fois les PNJ créés
     abortRides: [], // les manèges (Grande Roue, ficelle…) s'y inscrivent
     playerPos: () => controls.position, // lu par le trafic (voitures)
+    // arrivée d'un autre monde au volant (cadre.js) : reposé, gaz tenus
+    teleportVehicle: (x, y, z) => controls.teleport(x, y, z),
+    tenirGaz: (ms) => {
+      controls.setPedals(1, 0);
+      let t = 0;
+      const fin = (e) => {
+        if (e && e.type !== 'keydown' && !e.target?.closest?.('.car-pedals')) return;
+        clearTimeout(t);
+        for (const ev of ['touchstart', 'pointerdown', 'keydown']) window.removeEventListener(ev, fin, true);
+        controls.setPedals(0, 0);
+      };
+      for (const ev of ['touchstart', 'pointerdown', 'keydown']) window.addEventListener(ev, fin, true);
+      t = setTimeout(() => fin(null), ms);
+    },
     isDriving: () => state.driving,
     // voiture conduite (trafic : distances, accrochages) — controls existe au moment de l'appel
     drivenCar: () => {
@@ -2711,6 +2735,7 @@ async function boot() {
   // --- Réseau ---
   // Les autres joueurs doivent voir l'arme qu'on tient : petit entier
   // (voir WEAPON_IDS dans weapon.js), 0 = rien en main.
+  if (cadre.enAttente) { net.retenir(); audio.silence(true); }
   net.connect(() => {
     const s = controls.netState();
     if (state.weaponEquipped) {
@@ -2861,9 +2886,9 @@ async function boot() {
 
     // Plein écran au premier appui (et sur le bouton dédié)
     const goFullscreen = () => {
-      const el = document.documentElement;
+      const D = cadre.doc(), el = D.documentElement; // (dans le cadre monde.html : c'est lui qui passe en plein écran)
       const fn = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (fn && !document.fullscreenElement) fn.call(el).catch(() => {});
+      if (fn && !D.fullscreenElement) fn.call(el).catch(() => {});
       if (screen.orientation?.lock) screen.orientation.lock('landscape').catch(() => {});
     };
     window.addEventListener('touchend', goFullscreen, { once: true });
@@ -2962,6 +2987,7 @@ async function boot() {
   }
   function loop() {
     requestAnimationFrame(loop);
+    if (cadre.pause) return; // monde prêt, caché derrière un autre (cadre.js)
     if (!loopStart) loopStart = performance.now();
     const frameStart = performance.now();
     renderer.info.autoReset = !ui.diagOn && !state.benchCalls;
@@ -3371,6 +3397,27 @@ async function boot() {
   }
   (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);
   loop();
+  if (cadre.enAttente) {
+    // CHARGÉ CACHÉ (cadre.js) : quelques images pour compiler ce qu'on verra,
+    // puis on prévient le cadre et la boucle s'arrête jusqu'à l'échange
+    let vues = 0;
+    const attendre = () => {
+      if (++vues < 45) { requestAnimationFrame(attendre); return; }
+      cadre.pause = true;
+      cadre.pret();
+    };
+    requestAnimationFrame(attendre);
+    cadre.sur('entrer', (m) => {
+      cadre.pause = false;
+      clock.getDelta();
+      // (cette page est désormais LE monde visible : un rechargement ne doit pas repartir cachée)
+      try { const q = new URLSearchParams(location.search); q.set('cadre', '1'); history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); } catch { /* rien */ }
+      try { ctx.entreeCadre?.(m.etat ?? {}); } catch (e) { console.warn('[cadre]', e); }
+      audio.silence(false);
+      // l'échange se fait une fois la première image posée
+      requestAnimationFrame(() => requestAnimationFrame(() => { cadre.affiche(); setTimeout(() => net.liberer(), 700); }));
+    });
+  }
   suivreDemarrage({ renderer, quality, gpuName, montrer: new URLSearchParams(location.search).has('chrono') });
   loading.done();
   tutorial.start();

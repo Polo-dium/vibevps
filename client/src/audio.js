@@ -3,6 +3,7 @@
 
 let ctx = null;
 let master = null;
+let muet = false; // monde chargé caché (cadre.js) : aucun son avant d'être affiché
 // boucles enregistrées de la motoneige (chargées au premier démarrage, gardées)
 let motoBufs = null;
 function chargerMoto() {
@@ -13,6 +14,18 @@ function chargerMoto() {
   }
   return motoBufs;
 }
+// boucles enregistrées du moteur des voitures (CC0, voir public/sons/SOURCES.md)
+let autoBufs = null;
+function chargerAuto() {
+  if (!autoBufs) {
+    autoBufs = Promise.all([0, 1, 2].map((n) => fetch(`/sons/voiture-${n}.wav`)
+      .then((r) => { if (!r.ok) throw new Error(String(n)); return r.arrayBuffer(); })
+      .then((b) => ctx.decodeAudioData(b)))).catch(() => { autoBufs = null; return null; });
+  }
+  return autoBufs;
+}
+// fondamentale mesurée de chaque boucle (Hz) : sert à les accorder entre elles
+const AUTO_F = [43.6, 65.7, 76.4];
 let noiseBuffer = null;
 let frVoice = null, enVoice = null;
 
@@ -20,7 +33,7 @@ function ensure() {
   if (ctx) return ctx;
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   master = ctx.createGain();
-  master.gain.value = 0.5;
+  master.gain.value = muet ? 0 : 0.5;
   master.connect(ctx.destination);
 
   noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -109,6 +122,7 @@ function ensureRain() {
 }
 
 export const audio = {
+  silence(on) { muet = !!on; if (master && ctx) master.gain.setTargetAtTime(muet ? 0 : 0.5, ctx.currentTime, 0.08); },
   // Niveau de pluie 0..1 (voir world/weather.js)
   // (bruit de pluie RETIRÉ à la demande de Polo, 13/11/2026 : la pluie reste
   // visible, elle ne s'entend plus — l'appel est gardé pour weather.js)
@@ -657,7 +671,26 @@ export const audio = {
     filter.connect(g).connect(master);
     osc.start();
     osc2.start();
-    this._engine = { kind, osc, osc2, g, filter };
+    const E = this._engine = { kind, osc, osc2, g, filter };
+    // VRAI MOTEUR (19/12/2026, Polo : « c'est horrible, ça fait premier jet ») :
+    // trois boucles enregistrées (bas, moyen, haut régime), fondues selon le
+    // régime et accordées par leur vitesse de lecture ; un passe-bas s'ouvre
+    // avec les gaz. La synthèse reste dessous (et seule si les fichiers manquent).
+    if (kind === 'car') {
+      chargerAuto().then((bufs) => {
+        if (!bufs || this._engine !== E) return;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.5;
+        const out = ctx.createGain(); out.gain.value = 0.0001;
+        lp.connect(out).connect(master);
+        E.auto = bufs.map((buf) => {
+          const sv = ctx.createBufferSource(); sv.buffer = buf; sv.loop = true;
+          const gg = ctx.createGain(); gg.gain.value = 0;
+          sv.connect(gg).connect(lp); sv.start(0, Math.random() * buf.duration * 0.8);
+          return { s: sv, g: gg };
+        });
+        E.autoLp = lp; E.autoOut = out;
+      });
+    }
   },
   engineUpdate(k, throttle = k) { // k = vitesse, throttle = gaz, normalisés 0..1
     if (!this._engine || !ctx) return;
@@ -725,7 +758,21 @@ export const audio = {
       this._engine.filter.frequency.setTargetAtTime(260 + rpm * 700 + thr * 900, ctx.currentTime, 0.06);
       this._engine.osc.frequency.setTargetAtTime(f, ctx.currentTime, g !== this._engine.gear ? 0.03 : 0.07);
       this._engine.osc2.frequency.setTargetAtTime(f / 2, ctx.currentTime, 0.07);
-      this._engine.g.gain.setTargetAtTime(0.045 + rpm * 0.035 + thr * 0.03, ctx.currentTime, 0.08);
+      this._engine.g.gain.setTargetAtTime((0.045 + rpm * 0.035 + thr * 0.03) * (this._engine.auto ? 0.22 : 1), ctx.currentTime, 0.08);
+      const E = this._engine;
+      if (E.auto) {
+        const t = ctx.currentTime, tc = g !== E.gear ? 0.035 : 0.07;
+        // hauteur visée : ralenti ×1 → rupteur ×3,1 (un peu plus aigu à chaque rapport)
+        const P = 0.86 + rpm * 2.1 + g * 0.03;
+        const C = [0.18, 0.55, 0.95]; // régime où chaque boucle domine
+        E.auto.forEach((v, i) => {
+          v.s.playbackRate.setTargetAtTime((AUTO_F[0] * P) / AUTO_F[i], t, tc);
+          const w = i === 0 ? 1 - (rpm - C[0]) / (C[1] - C[0]) : i === 2 ? (rpm - C[1]) / (C[2] - C[1]) : 1 - Math.abs(rpm - C[1]) / (rpm < C[1] ? C[1] - C[0] : C[2] - C[1]);
+          v.g.gain.setTargetAtTime(Math.sqrt(Math.max(0, Math.min(1, w))), t, 0.05);
+        });
+        E.autoLp.frequency.setTargetAtTime(700 + rpm * 1900 + thr * 4200, t, 0.07);
+        E.autoOut.gain.setTargetAtTime(0.05 + rpm * 0.035 + thr * 0.075, t, 0.07);
+      }
       this._engine.gear = g;
       return;
     }
@@ -742,8 +789,10 @@ export const audio = {
   engineStop() {
     this.skid(0);
     if (!this._engine || !ctx) return;
-    const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain, extra, ech } = this._engine;
+    const { src, bodySrc, osc, osc2, g, bodyGain, whineGain, rumbleGain, extra, ech, auto, autoOut } = this._engine;
     this._engine = null;
+    autoOut?.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+    auto?.forEach((v) => v.s.stop(ctx.currentTime + 0.3));
     ech?.forEach((v) => { v.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05); v.s.stop(ctx.currentTime + 0.3); });
     extra?.forEach((o) => o.stop(ctx.currentTime + 0.3));
     g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);

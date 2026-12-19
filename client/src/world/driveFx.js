@@ -132,6 +132,35 @@ export function createDriveFx(ctx, controls, ui) {
     audio.reward?.();
   }
 
+  // --- faisceau des phares au sol : nappe additive devant la voiture conduite
+  // (la nuit et dans les tunnels ; aucune lumière dynamique)
+  const beam = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+    const q = c.getContext('2d');
+    q.fillStyle = '#000'; q.fillRect(0, 0, 128, 256);
+    // v = 0 (bas du canvas) au pare-chocs, v = 1 au loin ; deux lobes qui se rejoignent
+    for (const [cx, k] of [[44, 1], [84, 1], [64, 0.8]]) {
+      const g = q.createRadialGradient(cx, 236, 2, cx, 150, 150);
+      g.addColorStop(0, `rgba(255,244,214,${0.85 * k})`); g.addColorStop(0.35, `rgba(255,236,196,${0.34 * k})`); g.addColorStop(1, 'rgba(255,230,190,0)');
+      q.globalCompositeOperation = 'lighter'; q.fillStyle = g; q.fillRect(0, 0, 128, 256);
+    }
+    const bord = q.createLinearGradient(0, 0, 128, 0);
+    bord.addColorStop(0, '#000'); bord.addColorStop(0.22, 'rgba(0,0,0,0)'); bord.addColorStop(0.78, 'rgba(0,0,0,0)'); bord.addColorStop(1, '#000');
+    q.globalCompositeOperation = 'source-over'; q.fillStyle = bord; q.fillRect(0, 0, 128, 256);
+    // pas de coupure nette au ras du pare-chocs : le faisceau naît en 3 m
+    const pied = q.createLinearGradient(0, 256, 0, 226);
+    pied.addColorStop(0, '#000'); pied.addColorStop(1, 'rgba(0,0,0,0)');
+    q.fillStyle = pied; q.fillRect(0, 220, 128, 36);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.PlaneGeometry(10, 30, 1, 6);
+    geo.rotateX(-Math.PI / 2); geo.translate(0, 0, -15); // posée à plat, part du nez vers −z
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.name = 'phares-sol'; m.visible = false; m.renderOrder = 3; m.frustumCulled = false;
+    m.userData.noCull = true;
+    ctx.scene.add(m);
+    return m;
+  })();
+
   // --- suspension (ressort amorti) -----------------------------------------
   const susp = { pitch: 0, pv: 0, roll: 0, rv: 0, lastVF: 0 };
   const pose = {};
@@ -165,10 +194,11 @@ export function createDriveFx(ctx, controls, ui) {
       if (chain) bank();
       wasDriving.rig?.setBrake(0);
       wasDriving.rig?.setLights(0);
+      beam.visible = false;
       lastMark.fill(null);
     }
     wasDriving = v && !v.plane ? v : null;
-    if (!rig) return;
+    if (!rig) { beam.visible = false; return; }
 
     const p = controls.position;
     const g = rig.group;
@@ -186,6 +216,17 @@ export function createDriveFx(ctx, controls, ui) {
     g.position.set(p.x, p.y, p.z);
     g.rotation.set(v.slopePitch, v.heading, v.slopeRoll, 'YXZ');
     const vF = v.speed ?? 0, vR = v.sideSpeed ?? 0, spd = Math.hypot(vF, vR);
+    {
+      const tun = ctx.dansTunnel?.(p.x, p.z) ? 0.5 : 0;
+      const k = Math.max(tun, Math.min(1, ((ctx.env?.night ?? 0) - 0.25) * 2.2));
+      beam.visible = k > 0.02 && !v.bike;
+      if (beam.visible) {
+        beam.material.opacity = 0.42 * k;
+        beam.position.set(p.x, p.y + 0.09, p.z);
+        beam.rotation.set(v.slopePitch, v.heading, v.slopeRoll, 'YXZ');
+        beam.translateZ(-(rig.spec.L ?? 4.2) / 2);
+      }
+    }
 
     // roues : rotation au sol, braquage des roues avant
     const r = rig.spec.r;

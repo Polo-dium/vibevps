@@ -14,6 +14,7 @@
 //   - JUMELLES (touche Z hors arène, bouton 🔭) : ×8, masque à deux oculaires,
 //     regard ralenti (`state.lookScale`), arme rangée.
 import { franchissement, entrerTunnel } from './raccordAlpes.js';
+import { buildTunnelLyon } from './tunnelLyon.js';
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { lyonXZ } from '../../../shared/quartiers.js';
@@ -224,7 +225,10 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       }
       ctx.pois?.push({ id: 'train-chamonix-' + gr.id, nom: `${gr.nom} · train pour Chamonix`, emoji: '🏔️', x, z });
     }
-    depart = departCourse(ctx, H);
+    // (19/12/2026) un vrai tunnel où l'on roule ; l'arche reste en repli si
+    // aucune grande rue dégagée ne file vers l'est au bord de la carte
+    try { depart = buildTunnelLyon(ctx, { controls, state }); } catch (e) { console.warn('[tunnel de l’Est]', e); depart = null; }
+    depart ??= departCourse(ctx, H);
   } else if (ville === 'chamonix') {
     // gare de Chamonix-Mont-Blanc : sur la ligne Saint-Gervais – Vallorcine
     const data = ctx.montagne?.data;
@@ -423,7 +427,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyE' && !e.repeat && cible?.dest && carte.style.display !== 'none' && destination()) { e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
-  if (depart) {
+  if (depart && !depart.tunnel) {
     let precedent = null;
     ctx.updatables.push(() => {
       const v = controls.vehicle;

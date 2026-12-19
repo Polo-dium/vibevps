@@ -1,3 +1,4 @@
+import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { fovH, setFovH } from '../player/fov.js';
 import { afficherChronos } from '../chrono.js';
@@ -819,9 +820,9 @@ export function createTouchControls({
     });
   }
   tap('#tb-fs', () => {
-    const el = document.documentElement;
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
-      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+    const D = cadre.doc(), el = D.documentElement;
+    if (D.fullscreenElement || D.webkitFullscreenElement) {
+      (D.exitFullscreen || D.webkitExitFullscreen)?.call(D);
     } else {
       (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el).catch(() => {});
       if (screen.orientation?.lock) screen.orientation.lock('landscape').catch(() => {});

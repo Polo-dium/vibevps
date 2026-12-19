@@ -18,6 +18,7 @@
 //     choix : continuer vers Chamonix / recommencer. Retour arrière (↩ ou
 //     Retour arrière) = reprendre au départ.
 import { entrerTunnel, raccord } from './raccordAlpes.js';
+import { cadre } from '../cadre.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state } from '../state.js';
@@ -26,6 +27,7 @@ import { carSpec, carEye, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { lodInstances } from '../render/instlod.js';
 import { roadPose } from './roadPose.js';
 import { ROAD_W } from './routeAlpesGen.js';
+import { TUN_HW, TUN_MUR, TUN_CLE, TUN_PAS, tunnelDecor } from './tunnelDecor.js';
 import { ouvrirChoix } from '../ui/choix.js';
 
 const VOITURES = [
@@ -90,8 +92,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     for (let i = i0; i <= i1; i++) { x0 = Math.min(x0, xs[i]); x1 = Math.max(x1, xs[i]); z0 = Math.min(z0, zs[i]); z1 = Math.max(z1, zs[i]); }
     return { ...t, i0, i1, x0: x0 - 8, x1: x1 + 8, z0: z0 - 8, z1: z1 + 8, ouvert0: i0 > 0, ouvert1: i1 < n - 1 };
   });
-  const TUN_HW = 5.6, TUN_MUR = 3.4, TUN_CLE = 6.6; // demi-largeur, hauteur des piédroits, clé de voûte
-  const inTunI = (i, marge = 0) => TUN.some((t) => i >= t.i0 - marge && i <= t.i1 + marge);
+    const inTunI = (i, marge = 0) => TUN.some((t) => i >= t.i0 - marge && i <= t.i1 + marge);
   const solTunnel = (x, z) => {
     for (const t of TUN) {
       if (x < t.x0 || x > t.x1 || z < t.z0 || z > t.z1) continue;
@@ -108,6 +109,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   if (TUN.length) {
     // (ctx.solY = pieds de qui demande : au-dessus de la montagne on garde le relief)
     const base = ctx.terrainHeight;
+    ctx.dansTunnel = (x, z) => solTunnel(x, z) !== null;
     ctx.terrainHeight = (x, z) => {
       const y = solTunnel(x, z);
       return y !== null && (ctx.solY === undefined || ctx.solY < y + 9) ? y : base(x, z);
@@ -478,65 +480,8 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   function batirTunnels() {
     const G = new THREE.Group();
     G.name = 'tunnels';
-    const NV = 10, prof = [[-TUN_HW, 0], [-TUN_HW, TUN_MUR]];
-    for (let k = 1; k < NV; k++) { const a = Math.PI * (1 - k / NV); prof.push([Math.cos(a) * TUN_HW, TUN_MUR + Math.sin(a) * (TUN_CLE - TUN_MUR)]); }
-    prof.push([TUN_HW, TUN_MUR], [TUN_HW, 0]);
-    const perim = [0];
-    for (let k = 1; k < prof.length; k++) perim.push(perim[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
-    const PT = perim.at(-1), PAS = 12; // un luminaire tous les 12 m
-    // textures (peintes : l'intérieur ne dépend ni du soleil ni de l'heure)
-    const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const vMur = TUN_MUR / PT;
-    const texVoute = cv(512, 512, (g, w, h) => {
-      // v = 0 au pied gauche → 1 au pied droit (canvas : y = (1 − v) h)
-      const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#77746c'); grad.addColorStop(0.5, '#4d4c49'); grad.addColorStop(1, '#77746c');
-      g.fillStyle = grad; g.fillRect(0, 0, w, h);
-      for (let k = 0; k < 2600; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + rnd() * 0.04})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 2); }
-      for (const [y0, y1] of [[h * (1 - vMur * 0.78), h], [0, h * vMur * 0.78]]) {
-        // piédroits carrelés clairs, salis au ras du trottoir
-        g.fillStyle = '#d4cfbd'; g.fillRect(0, y0, w, y1 - y0);
-        g.strokeStyle = 'rgba(70,66,58,.35)'; g.lineWidth = 1;
-        for (let x = 0; x <= w; x += w / 16) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); }
-        for (let k = 1; k < 4; k++) { const y = y0 + ((y1 - y0) * k) / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-        const pied = y0 > h / 2 ? g.createLinearGradient(0, y1, 0, y1 - 26) : g.createLinearGradient(0, y0, 0, y0 + 26);
-        pied.addColorStop(0, 'rgba(30,28,24,.75)'); pied.addColorStop(1, 'rgba(30,28,24,0)');
-        g.fillStyle = pied; g.fillRect(0, y0, w, y1 - y0);
-        // bande verte de jalonnement
-        g.fillStyle = '#2f7d4f'; const yb = y0 > h / 2 ? y0 + 3 : y1 - 9; g.fillRect(0, yb, w, 6);
-      }
-      // joints de voussoirs
-      g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 2;
-      for (const x of [2, w / 2]) { g.beginPath(); g.moveTo(x, h * vMur); g.lineTo(x, h * (1 - vMur)); g.stroke(); }
-      // luminaires à la naissance de la voûte, des deux côtés, et leur halo
-      for (const v of [vMur * 1.22, 1 - vMur * 1.22]) {
-        const y = h * (1 - v), x = w / 2;
-        const halo = g.createRadialGradient(x, y, 4, x, y, w * 0.42);
-        halo.addColorStop(0, 'rgba(255,214,150,.6)'); halo.addColorStop(0.4, 'rgba(255,200,130,.18)'); halo.addColorStop(1, 'rgba(255,200,130,0)');
-        g.fillStyle = halo; g.fillRect(0, y - w * 0.42, w, w * 0.84);
-        g.fillStyle = '#2a2a2c'; g.fillRect(x - 62, y - 9, 124, 18);
-        g.fillStyle = '#fff3d6'; g.fillRect(x - 56, y - 5, 112, 10);
-      }
-    });
-    const texSol = cv(256, 256, (g, w, h) => {
-      g.fillStyle = '#2a2b2e'; g.fillRect(0, 0, w, h);
-      for (let k = 0; k < 1800; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '200,200,200'},${0.03 + rnd() * 0.06})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
-      const tr = ((TUN_HW - HALFW) / (2 * TUN_HW)) * h; // trottoirs de service
-      for (const y of [0, h - tr]) { g.fillStyle = '#5b5a58'; g.fillRect(0, y, w, tr); }
-      g.fillStyle = '#8d8a84'; g.fillRect(0, tr - 3, w, 3); g.fillRect(0, h - tr, w, 3);
-      for (const y of [tr + 6, h - tr - 6]) {
-        const p = g.createRadialGradient(w / 2, y, 2, w / 2, y, w * 0.46);
-        p.addColorStop(0, 'rgba(255,205,140,.34)'); p.addColorStop(1, 'rgba(255,205,140,0)');
-        g.fillStyle = p; g.fillRect(0, 0, w, h);
-      }
-    });
-    texSol.wrapT = THREE.ClampToEdgeWrapping;
-    const mVoute = new THREE.MeshBasicMaterial({ map: texVoute, side: THREE.BackSide });
-    const mSol = new THREE.MeshBasicMaterial({ map: texSol, side: THREE.DoubleSide });
-    const mBeton = new THREE.MeshLambertMaterial({ color: 0x9c9993, side: THREE.DoubleSide });
-    const mNoir = new THREE.MeshBasicMaterial({ color: 0x050607, side: THREE.DoubleSide });
+    const { prof, perim, PT, mVoute, mSol, mBeton, mNoir } = tunnelDecor(HALFW);
+    const PAS = TUN_PAS;
     // balayage d'un profil [latéral, hauteur] le long des échantillons i0..i1
     const balayer = (i0, i1, pr, uvs) => {
       const pos = [], uv = [], idx = [], rows = [];
@@ -630,12 +575,20 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     const index = VOITURES.findIndex(([type]) => type === raccord.type);
     if (index >= 0) choix = index;
   }
-  const iGrille = iOf(C.sGrille ?? sDepart - 45);
+  // (arrivée de Lyon par le tunnel : la MÊME voiture, modèle et teinte)
+  let forcee = null;
+  if (depuisLyon) {
+    try { if (carSpec(raccord.type)) forcee = [raccord.type, VOITURES.find(([t]) => t === raccord.type)?.[1] ?? 'ta voiture', Number.isFinite(raccord.teinte) ? raccord.teinte : VOITURES[choix][2]]; } catch { forcee = null; }
+  }
+  // chargée cachée pendant qu'on roule dans le tunnel de Lyon (cadre.js) : la
+  // voiture attend 240 m avant la sortie du Vuache, là où l'on sera reposé
+  const sEntree = (TUN[0]?.i0 ?? 0) * step + 96;
+  const iGrille = iOf(cadre.enAttente && depuisLyon ? sEntree : (C.sGrille ?? sDepart - 45));
   const cur = { x: xs[iGrille], z: zs[iGrille], yaw: yawAt(iGrille) };
   let rig = null, car = null;
   const anchor = { position: new THREE.Vector3() };
   const poser = () => {
-    const [type, , peinture] = VOITURES[choix];
+    const [type, , peinture] = forcee ?? VOITURES[choix];
     rig = takeSharedRig(scene, type, peinture);
     const pz = roadPose(H, cur.x, cur.z, cur.yaw, {});
     rig.group.position.set(cur.x, pz.y, cur.z);
@@ -645,11 +598,12 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   poser();
   const monter = () => {
     if (car || ctx.isDriving?.()) return;
-    const [type, nom] = VOITURES[choix];
+    const [type, nom] = forcee ?? VOITURES[choix];
     const S = carSpec(type);
     car = {
       heading: cur.yaw, speed: 0, thirdPerson: true, kind: type,
-      maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
+      maxSpeed: S.maxSpeed * 1.4, acceleration: S.accel * 1.2, // (route de montagne fermée : 150 à 260 km/h)
+      grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
       halfL: S.L / 2 + 0.07, halfW: S.W / 2, eye: carEye(type), rig,
     };
     anchor.position.set(cur.x, cur.y, cur.z);
@@ -667,6 +621,32 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     poser();
   };
   ctx.abortRides?.push(() => { if (car) descendre(); });
+  // ARRIVÉE SANS ÉCRAN (cadre.js) : reposé dans le tube au même endroit que
+  // dans le tunnel de Lyon — même phase des luminaires, même écart à l'axe,
+  // même vitesse ; les gaz restent tenus jusqu'au premier geste (le doigt
+  // posé sur GAZ appartenait à l'autre page).
+  ctx.entreeCadre = (e) => {
+    if (!car) monter();
+    if (!car) return;
+    const av = Math.min(0.3, Math.max(0, (Date.now() - (e.date ?? Date.now())) / 1000));
+    const s = sEntree + ((((e.d ?? 0) - sEntree) % TUN_PAS) + TUN_PAS) % TUN_PAS + (e.vF ?? 0) * av;
+    const f = s / step, i = Math.min(n - 2, Math.floor(f)), k = f - i;
+    const [tx, tz] = tan(i), o = Math.max(-(TUN_HW - 1.3), Math.min(TUN_HW - 1.3, e.o ?? 0));
+    const x = xs[i] + (xs[i + 1] - xs[i]) * k + tz * o, z = zs[i] + (zs[i + 1] - zs[i]) * k - tx * o;
+    const y = ys[i] + (ys[i + 1] - ys[i]) * k + 0.04;
+    ctx.teleportVehicle?.(x, y, z);
+    car.heading = Math.atan2(-tx, -tz) + (e.dh ?? 0);
+    car.vx = tx * (e.vF ?? 0) + tz * (e.vL ?? 0);
+    car.vz = tz * (e.vF ?? 0) - tx * (e.vL ?? 0);
+    car.speed = e.vF ?? 0;
+    car.camYaw = null;
+    if (e.tp != null) car.thirdPerson = !!e.tp;
+    if (Number.isFinite(e.teinte)) rig?.setPaint?.(e.teinte);
+    anchor.position.set(x, y, z);
+    R.idx = i;
+    // gaz tenus jusqu'au premier geste dans cette page (3 s au plus)
+    ctx.tenirGaz?.(3000);
+  };
   const gate = { x: cur.x, z: cur.z, r: 4, label: '', action: () => (car ? descendre() : monter()) };
   ctx.interactables.push(gate);
   // choisir sa voiture : panneau planté à côté de la grille
@@ -681,7 +661,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     action: () => ouvrirChoix({
       titre: '🏎️ Ta voiture pour la course',
       options: VOITURES.map(([t, nom], k) => ({
-        label: `${nom[0].toUpperCase()}${nom.slice(1)} · ${Math.round(carSpec(t).maxSpeed * 3.6)} km/h${k === choix ? ' ✓' : ''}`,
+        label: `${nom[0].toUpperCase()}${nom.slice(1)} · ${Math.round(carSpec(t).maxSpeed * 1.4 * 3.6)} km/h${k === choix ? ' ✓' : ''}`,
         action: () => {
           choix = k;
           try { localStorage.setItem('lyon_route_voiture', t); } catch { /* rien */ }

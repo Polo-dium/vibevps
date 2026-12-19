@@ -243,7 +243,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     if (!p) return;
     // mur invisible : à pied (pas en vol), à 40 m du bord de la carte
     const B = ctx.worldBound, pp = ctx.playerPos?.();
-    if (B && pp && (pp.y ?? 0) < 60 && !ctx.inHiFi) {
+    if (B && pp && (pp.y ?? 0) < 60 && !ctx.inHiFi && !ctx.dansTunnel?.(pp.x, pp.z)) {
       const lim = B - 40;
       if (pp.x > lim) pp.x = lim; else if (pp.x < -lim) pp.x = -lim;
       if (pp.z > lim) pp.z = lim; else if (pp.z < -lim) pp.z = -lim;
