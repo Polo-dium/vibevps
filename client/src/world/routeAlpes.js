@@ -19,6 +19,7 @@
 //     Retour arrière) = reprendre au départ.
 import { entrerTunnel, raccord } from './raccordAlpes.js';
 import { cadre } from '../cadre.js';
+import { tubeDroit, passage } from './tunnelDroit.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state } from '../state.js';
@@ -134,6 +135,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   scene.add(scene0);
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
+  let prolonge = null; // bout du tunnel des Chavants prolongé hors du monde (cadre.js)
   if (TUN.length) batirTunnels();
 
   // ---------- marquage au sol (par tronçons de 300 m, masqués de loin)
@@ -519,6 +521,12 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       }
       for (const [ouvert, ip, sens] of [[t.ouvert0, i0, 1], [t.ouvert1, i1, -1]]) {
         const [ux, uz] = tan(ip), x = xs[ip], z = zs[ip], y = ys[ip];
+        if (!ouvert && sens < 0 && cadre.enCadre) {
+          // (cadre.js) le tube continue tout droit hors du monde : on y roule
+          // pendant que Chamonix se charge caché
+          prolonge = { x, z, y, ux, uz, s: ip * step };
+          continue;
+        }
         if (!ouvert) {
           // bout fermé (bord du monde) : fond noir + collision
           const f = new THREE.Mesh(new THREE.PlaneGeometry(2 * TUN_HW + 2, TUN_CLE + 2), mNoir);
@@ -639,6 +647,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     car.vx = tx * (e.vF ?? 0) + tz * (e.vL ?? 0);
     car.vz = tz * (e.vF ?? 0) - tx * (e.vL ?? 0);
     car.speed = e.vF ?? 0;
+    car.yawRate = 0; car.steer = 0; car.drifting = false; car.driftCharge = 0; // (stepCar ne les pose qu'à sa première image sans vitesse)
     car.camYaw = null;
     if (e.tp != null) car.thirdPerson = !!e.tp;
     if (Number.isFinite(e.teinte)) rig?.setPaint?.(e.teinte);
@@ -735,6 +744,15 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     elPC.textContent = '🏁 ARRIVÉE · tunnel → Chamonix';
   };
   const tFin = TUN.find((t) => !t.ouvert1);
+  if (prolonge) {
+    const tube = tubeDroit(ctx, { nom: 'tunnel-chavants-suite', x0: prolonge.x, z0: prolonge.z, y0: prolonge.y, ux: prolonge.ux, uz: prolonge.uz, long: 3000, phase: prolonge.s });
+    passage(ctx, tube, {
+      ville: 'chamonix', seuil: 2, apres: 30,
+      pos: () => ctx.playerPos?.(),
+      voiture: () => car,
+      repli: () => { state.overlayOpen = true; entrerTunnel(); },
+    });
+  }
   let parti = false;
   // Attendre la téléportation initiale de main.js avant de prendre le volant.
   let reprise = depuisLyon;
@@ -750,7 +768,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     if (!p) return;
     const lat = suivre(p.x, p.z), s = R.idx * step;
     // tunnel des Chavants : au bout, Chamonix (la page suivante se charge derrière la vue du tunnel)
-    if (tFin && !parti && lat < 8 && s > tFin.s0 + 70 && solTunnel(p.x, p.z) !== null) {
+    if (tFin && !prolonge && !parti && lat < 8 && s > tFin.s0 + 70 && solTunnel(p.x, p.z) !== null) {
       parti = true; state.overlayOpen = true;
       entrerTunnel();
       return;

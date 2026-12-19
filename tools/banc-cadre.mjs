@@ -52,7 +52,7 @@ const etat = (f) => f.evaluate(() => {
 }).catch(() => null);
 let vu = 0, tEch = 0, pauses = [];
 let dernier = Date.now();
-for (let k = 0; k < 400; k++) {
+for (let k = 0; k < 700; k++) {
   await page.waitForTimeout(250);
   const fr = jeu(), n = fr.length;
   const dt = Date.now() - dernier; dernier = Date.now();
@@ -67,12 +67,35 @@ for (let k = 0; k < 400; k++) {
     await page.screenshot({ path: path.join(OUT, '2-apres-echange.jpg'), quality: 80, type: 'jpeg' });
     console.log(JSON.stringify(await etat(jeu()[0])));
   }
-  if (vu === 2 && Date.now() - tEch > 9000) {
-    await page.screenshot({ path: path.join(OUT, '3-route.jpg'), quality: 80, type: 'jpeg' });
-    console.log(JSON.stringify(await etat(jeu()[0])), 'adresse', page.url());
+  if (vu === 2 && Date.now() - tEch > 4000) {
+    // 2e étape : droit au tunnel des Chavants, au bout de la route
+    vu = 3;
+    console.log(await jeu()[0].evaluate(() => {
+      const g = window.__game, C = g.ctx.course?.data ?? g.ctx.montagne.data.course, t = C.tunnels.at(-1);
+      const i = Math.round((t.s0 + 30) / C.step), tx = C.xs[i + 1] - C.xs[i], tz = C.zs[i + 1] - C.zs[i], l = Math.hypot(tx, tz);
+      const v = g.controls.vehicle;
+      g.ctx.teleportVehicle(C.xs[i], C.ys[i] + 0.1, C.zs[i]);
+      v.heading = Math.atan2(-tx / l, -tz / l); v.vx = (tx / l) * 30; v.vz = (tz / l) * 30; v.speed = 30;
+      g.state.pointerLocked = true; g.controls.setPedals(1, 0);
+      return 'au tunnel ' + t.nom + ' (s ' + Math.round(t.s0) + ' → ' + Math.round(t.s1) + ')';
+    }));
+  }
+  if (vu === 3 && n === 2) { vu = 4; console.log('→ Chamonix en préchargement'); await page.screenshot({ path: path.join(OUT, '3-chavants.jpg'), quality: 80, type: 'jpeg' }); }
+  if (vu === 4 && n === 1 && /ville=chamonix/.test(visibles[0]?.[0] ?? '')) {
+    vu = 5; tEch = Date.now();
+    console.log('→ ÉCHANGÉ : Chamonix est visible');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, '4-tube-chamonix.jpg'), quality: 80, type: 'jpeg' });
+    console.log(JSON.stringify(await etat(jeu()[0])));
+    await jeu()[0].evaluate(() => { const g = window.__game; g.state.pointerLocked = true; g.controls.setPedals(1, 0); }).catch(() => {});
+  }
+  if (vu === 5 && Date.now() - tEch > 14000) {
+    await page.screenshot({ path: path.join(OUT, '5-sortie-chamonix.jpg'), quality: 80, type: 'jpeg' });
+    console.log(JSON.stringify(await etat(jeu()[0])), JSON.stringify(await jeu()[0].evaluate(() => { const t = window.__game.ctx.tunnelCham; return t && { x: t.x, z: t.z, long: t.long, couvert: t.couvert }; })), 'adresse', page.url());
+    vu = 6;
     break;
   }
 }
 console.log('pauses de plus de 0,7 s vues par le banc :', pauses.join(', ') || 'aucune');
 await browser.close();
-process.exit(vu === 2 ? 0 : 2);
+process.exit(vu === 6 ? 0 : 2);

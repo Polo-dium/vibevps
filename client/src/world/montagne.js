@@ -32,6 +32,7 @@ import { buildLampesBourg } from './lampesBourg.js';
 import { buildFumees } from './fumees.js';
 import { buildBosses } from './bosses.js';
 import { buildMotoneiges } from './motoneige.js';
+import { buildTunnelCham } from './tunnelCham.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -361,7 +362,7 @@ export async function buildMontagne(ctx, data) {
   };
   ctx.montagne.trous = (list) => list.slice(0, 4).forEach((t, k) => { U.uTunA.value[k].set(t.x, t.z, t.ux, t.uz); U.uTunB.value[k].set(t.hl, t.hw); });
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  groundMat.customProgramCacheKey = () => 'montagne-sol4-' + data.ville;
+  groundMat.customProgramCacheKey = () => 'montagne-sol5-' + data.ville;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -392,7 +393,7 @@ export async function buildMontagne(ctx, data) {
           return s + sin(dot(p, mCor) * 21.0) * 0.011 * mCorK;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${data.ville === 'route' ? `for (int i = 0; i < 4; i++) {
+        ${true ? `for (int i = 0; i < 4; i++) {
           vec2 q = vMW.xz - uTunA[i].xy;
           if (abs(dot(q, uTunA[i].zw)) < uTunB[i].x && abs(dot(q, vec2(-uTunA[i].w, uTunA[i].z))) < uTunB[i].y) discard;
         }` : ''}
@@ -1156,5 +1157,6 @@ export async function buildMontagne(ctx, data) {
   }
   ctx.villeSpawn = { x: sp[0], y: H(sp[0], sp[1]) + 0.2, z: sp[1], ry };
   try { if (data.ville !== 'route') buildMotoneiges(ctx, data, H, landAt); } catch (e) { console.warn('[motoneiges]', e); }
+  try { if (data.ville === 'chamonix') ctx.tunnelCham = buildTunnelCham(ctx, data, H, { notify: ctx.notify }); } catch (e) { console.warn('[tunnel des Chavants]', e); }
   return ctx.montagne;
 }

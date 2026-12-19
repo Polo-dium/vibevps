@@ -133,6 +133,10 @@ const LIEUX = {
   routebarre: { x: -1400, z: 2500, hauteur: '+450', yaw: -1.57, pitch: -0.22 },
   routebarre2: { x: -600, z: -600, hauteur: '+700', yaw: -1.2, pitch: -0.35 },
   routevirage: { x: 0, z: 0, js: 'const c = g.ctx.course.data, i = Math.round(0.62 * c.xs.length); const x = c.xs[i], z = c.zs[i], j = i + 15; const yaw = Math.atan2(-(c.xs[j] - x), -(c.zs[j] - z)); g.controls.teleport(x + 1, g.ctx.terrainHeight(x, z) + 0.3, z, yaw); g.controls.setLook(yaw, -0.02);' },
+  // arrivée à Chamonix par le tunnel de la Route Blanche (--query=ville=chamonix)
+  chamtunnel: { x: 0, z: 0, js: 'const d = g.ctx.tunnelCham; const x = d.x - d.ux * 30 + d.uz * 2, z = d.z - d.uz * 30 - d.ux * 2; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz), 0.04);' },
+  chamtunnelair: { x: 0, z: 0, js: 'const d = g.ctx.tunnelCham; const x = d.x - d.ux * 70 + d.uz * 50, z = d.z - d.uz * 70 - d.ux * 50; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 45, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz) - 0.55, -0.45);' },
+  chamsortie: { x: 0, z: 0, js: 'const d = g.ctx.tunnelCham; const x = d.x + d.ux * 70, z = d.z + d.uz * 70; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z); g.controls.setLook(Math.atan2(d.ux, d.uz), 0);' },
   // tunnel de l'Est (sortie de Lyon vers la route des Alpes)
   tunnelest: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; const x = d.x - d.ux * 34 + d.uz * 5, z = d.z - d.uz * 34 - d.ux * 5; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.3, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz) - 0.12, 0.06);' },
   tunnelestair: { from: 'roi', dx: 0, dz: 0, js: 'const d = g.ctx.voyage.depart; const x = d.x - d.ux * 60 + d.uz * 60, z = d.z - d.uz * 60 - d.ux * 60; g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 55, z); g.controls.setLook(Math.atan2(-d.ux, -d.uz) - 0.6, -0.5);' },
