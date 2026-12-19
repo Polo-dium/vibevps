@@ -82,8 +82,11 @@ export function createLumiere(ctx, grid, half) {
   const TMAX = 12000;
   function row(j, dx, dz, tanS) {
     for (let i = 0; i < N; i++) {
-      const h0 = hs[j * N + i] + 3;
-      let t = cell * 0.9, m = 1; // m = plus petite marge (tangente) au-dessus du relief
+      // départ relevé selon la pente locale : sur un versant raide, la grille (plus
+      // proche voisin) s'ombrait elle-même en bandes horizontales (route des Alpes, 19/12/2026)
+      const k0 = j * N + i, gx = hs[k0 + (i < N - 1 ? 1 : 0)] - hs[k0 - (i > 0 ? 1 : 0)], gz = hs[k0 + (j < N - 1 ? N : 0)] - hs[k0 - (j > 0 ? N : 0)];
+      const h0 = hs[k0] + 3 + 0.6 * Math.hypot(gx, gz);
+      let t = cell * 1.6, m = 1; // m = plus petite marge (tangente) au-dessus du relief
       while (t < TMAX) {
         const a = Math.round(i + (dx * t) / cell), b = Math.round(j + (dz * t) / cell);
         if (a < 0 || b < 0 || a >= N || b >= N) break;

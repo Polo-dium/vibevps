@@ -32,7 +32,7 @@ const VOITURES = [
   ['coupe', 'le coupé', 0xc8102e], ['sport', 'la sportive', 0xf2c230], ['berline', 'la berline', 0x1d3f7a],
   ['cabrio', 'le cabriolet', 0x2a8f5a], ['suv', 'le SUV', 0xe9e7e2], ['citadine', 'la citadine', 0xff7a1a],
 ];
-const CLE = 'lyon_route_mb';
+const CLE = 'lyon_route_alpes'; // (tracé long du 19/12/2026 : records à part)
 const fmt = (ms) => {
   const t = Math.max(0, Math.round(ms / 100));
   return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')},${t % 10}`;
@@ -80,10 +80,39 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const C = data.course;
   const { xs, zs, step, L, sDepart, sArrivee, portes } = C;
   const n = xs.length;
-  const H = (x, z) => ctx.montagne?.H?.(x, z) ?? ctx.terrainHeight(x, z);
-  const ys = new Float32Array(n);
-  for (let i = 0; i < n; i++) ys[i] = H(xs[i], zs[i]);
+  const Hsurf = (x, z) => ctx.montagne?.H?.(x, z) ?? ctx.terrainHeight(x, z);
   const iOf = (s) => Math.max(0, Math.min(n - 1, Math.round(s / step)));
+  // ---------- TUNNELS (19/12/2026) : la chaussée passe SOUS le relief. `solTunnel`
+  // rend le sol du tube à qui se trouve dans son emprise ; `H` = sol de la route.
+  const TUN = (C.tunnels ?? []).map((t) => {
+    const i0 = iOf(t.s0), i1 = iOf(t.s1);
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = i0; i <= i1; i++) { x0 = Math.min(x0, xs[i]); x1 = Math.max(x1, xs[i]); z0 = Math.min(z0, zs[i]); z1 = Math.max(z1, zs[i]); }
+    return { ...t, i0, i1, x0: x0 - 8, x1: x1 + 8, z0: z0 - 8, z1: z1 + 8, ouvert0: i0 > 0, ouvert1: i1 < n - 1 };
+  });
+  const TUN_HW = 5.6, TUN_MUR = 3.4, TUN_CLE = 6.6; // demi-largeur, hauteur des piédroits, clé de voûte
+  const inTunI = (i, marge = 0) => TUN.some((t) => i >= t.i0 - marge && i <= t.i1 + marge);
+  const solTunnel = (x, z) => {
+    for (const t of TUN) {
+      if (x < t.x0 || x > t.x1 || z < t.z0 || z > t.z1) continue;
+      let b = t.i0, bd = Infinity;
+      for (let i = t.i0; i <= t.i1; i += 4) { const d = (xs[i] - x) ** 2 + (zs[i] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+      for (let i = Math.max(t.i0, b - 4); i <= Math.min(t.i1, b + 4); i++) { const d = (xs[i] - x) ** 2 + (zs[i] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+      if (bd < (TUN_HW + 0.6) ** 2) return C.ys[b];
+    }
+    return null;
+  };
+  const H = (x, z) => solTunnel(x, z) ?? Hsurf(x, z);
+  const ys = new Float32Array(n);
+  for (let i = 0; i < n; i++) ys[i] = inTunI(i) ? C.ys[i] : Hsurf(xs[i], zs[i]);
+  if (TUN.length) {
+    // (ctx.solY = pieds de qui demande : au-dessus de la montagne on garde le relief)
+    const base = ctx.terrainHeight;
+    ctx.terrainHeight = (x, z) => {
+      const y = solTunnel(x, z);
+      return y !== null && (ctx.solY === undefined || ctx.solY < y + 9) ? y : base(x, z);
+    };
+  }
   // tangente (ux, uz) et gauche (lx, lz) = (uz, −ux) : x = est, z = sud
   const tan = (i) => {
     const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), dx = xs[b] - xs[a], dz = zs[b] - zs[a], l = Math.hypot(dx, dz) || 1;
@@ -102,6 +131,8 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   scene0.name = 'course';
   scene.add(scene0);
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  if (TUN.length) batirTunnels();
 
   // ---------- marquage au sol (par tronçons de 300 m, masqués de loin)
   {
@@ -184,7 +215,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       rails[side][i] = ext || talus || lac ? 1 : 0;
     }
   }
-  const nearStart = (i) => Math.abs(i * step - sDepart) < 40 || Math.abs(i * step - sArrivee) < 40;
+  const nearStart = (i) => Math.abs(i * step - sDepart) < 40 || Math.abs(i * step - sArrivee) < 40 || inTunI(i, 16);
   for (const r of rails) {
     // dilatation ±12 m, puis on retire les tronçons de moins de 30 m
     const d = Uint8Array.from(r);
@@ -257,7 +288,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       const i = iOf(s), [ux, uz] = tan(i);
       for (const sg of [1, -1]) {
         const side = sg > 0 ? 0 : 1;
-        if (rails[side][i]) continue; // la glissière fait office de balise
+        if (rails[side][i] || inTunI(i, 4)) continue; // la glissière fait office de balise ; rien dans les tunnels
         const x = xs[i] + uz * sg * (HALFW + 1.4), z = zs[i] - ux * sg * (HALFW + 1.4);
         spots.push([x, H(x, z), z, yawAt(i)]);
       }
@@ -442,6 +473,154 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     lodInstances(im, { maxD: 300 });
   }
 
+  // ---------- tunnels : tube (voûte éclairée, chaussée), têtes en béton, galerie
+  // de sortie, murs en collision, trous dans le sol aux têtes
+  function batirTunnels() {
+    const G = new THREE.Group();
+    G.name = 'tunnels';
+    const NV = 10, prof = [[-TUN_HW, 0], [-TUN_HW, TUN_MUR]];
+    for (let k = 1; k < NV; k++) { const a = Math.PI * (1 - k / NV); prof.push([Math.cos(a) * TUN_HW, TUN_MUR + Math.sin(a) * (TUN_CLE - TUN_MUR)]); }
+    prof.push([TUN_HW, TUN_MUR], [TUN_HW, 0]);
+    const perim = [0];
+    for (let k = 1; k < prof.length; k++) perim.push(perim[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
+    const PT = perim.at(-1), PAS = 12; // un luminaire tous les 12 m
+    // textures (peintes : l'intérieur ne dépend ni du soleil ni de l'heure)
+    const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const vMur = TUN_MUR / PT;
+    const texVoute = cv(512, 512, (g, w, h) => {
+      // v = 0 au pied gauche → 1 au pied droit (canvas : y = (1 − v) h)
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#77746c'); grad.addColorStop(0.5, '#4d4c49'); grad.addColorStop(1, '#77746c');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 2600; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + rnd() * 0.04})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 2); }
+      for (const [y0, y1] of [[h * (1 - vMur * 0.78), h], [0, h * vMur * 0.78]]) {
+        // piédroits carrelés clairs, salis au ras du trottoir
+        g.fillStyle = '#d4cfbd'; g.fillRect(0, y0, w, y1 - y0);
+        g.strokeStyle = 'rgba(70,66,58,.35)'; g.lineWidth = 1;
+        for (let x = 0; x <= w; x += w / 16) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); }
+        for (let k = 1; k < 4; k++) { const y = y0 + ((y1 - y0) * k) / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+        const pied = y0 > h / 2 ? g.createLinearGradient(0, y1, 0, y1 - 26) : g.createLinearGradient(0, y0, 0, y0 + 26);
+        pied.addColorStop(0, 'rgba(30,28,24,.75)'); pied.addColorStop(1, 'rgba(30,28,24,0)');
+        g.fillStyle = pied; g.fillRect(0, y0, w, y1 - y0);
+        // bande verte de jalonnement
+        g.fillStyle = '#2f7d4f'; const yb = y0 > h / 2 ? y0 + 3 : y1 - 9; g.fillRect(0, yb, w, 6);
+      }
+      // joints de voussoirs
+      g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 2;
+      for (const x of [2, w / 2]) { g.beginPath(); g.moveTo(x, h * vMur); g.lineTo(x, h * (1 - vMur)); g.stroke(); }
+      // luminaires à la naissance de la voûte, des deux côtés, et leur halo
+      for (const v of [vMur * 1.22, 1 - vMur * 1.22]) {
+        const y = h * (1 - v), x = w / 2;
+        const halo = g.createRadialGradient(x, y, 4, x, y, w * 0.42);
+        halo.addColorStop(0, 'rgba(255,214,150,.6)'); halo.addColorStop(0.4, 'rgba(255,200,130,.18)'); halo.addColorStop(1, 'rgba(255,200,130,0)');
+        g.fillStyle = halo; g.fillRect(0, y - w * 0.42, w, w * 0.84);
+        g.fillStyle = '#2a2a2c'; g.fillRect(x - 62, y - 9, 124, 18);
+        g.fillStyle = '#fff3d6'; g.fillRect(x - 56, y - 5, 112, 10);
+      }
+    });
+    const texSol = cv(256, 256, (g, w, h) => {
+      g.fillStyle = '#2a2b2e'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 1800; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '200,200,200'},${0.03 + rnd() * 0.06})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
+      const tr = ((TUN_HW - HALFW) / (2 * TUN_HW)) * h; // trottoirs de service
+      for (const y of [0, h - tr]) { g.fillStyle = '#5b5a58'; g.fillRect(0, y, w, tr); }
+      g.fillStyle = '#8d8a84'; g.fillRect(0, tr - 3, w, 3); g.fillRect(0, h - tr, w, 3);
+      for (const y of [tr + 6, h - tr - 6]) {
+        const p = g.createRadialGradient(w / 2, y, 2, w / 2, y, w * 0.46);
+        p.addColorStop(0, 'rgba(255,205,140,.34)'); p.addColorStop(1, 'rgba(255,205,140,0)');
+        g.fillStyle = p; g.fillRect(0, 0, w, h);
+      }
+    });
+    texSol.wrapT = THREE.ClampToEdgeWrapping;
+    const mVoute = new THREE.MeshBasicMaterial({ map: texVoute, side: THREE.BackSide });
+    const mSol = new THREE.MeshBasicMaterial({ map: texSol, side: THREE.DoubleSide });
+    const mBeton = new THREE.MeshLambertMaterial({ color: 0x9c9993, side: THREE.DoubleSide });
+    const mNoir = new THREE.MeshBasicMaterial({ color: 0x050607, side: THREE.DoubleSide });
+    // balayage d'un profil [latéral, hauteur] le long des échantillons i0..i1
+    const balayer = (i0, i1, pr, uvs) => {
+      const pos = [], uv = [], idx = [], rows = [];
+      for (let i = i0; ; i = Math.min(i1, i + 2)) { rows.push(i); if (i === i1) break; }
+      rows.forEach((i, r) => {
+        const [ux, uz] = tan(i);
+        pr.forEach(([o, hh], k) => {
+          pos.push(xs[i] + uz * o, ys[i] + hh, zs[i] - ux * o);
+          if (uvs) uv.push((i * step) / PAS, uvs[k]);
+          if (r && k) { const a = (r - 1) * pr.length + k - 1, b = a + 1, c = a + pr.length, d = c + 1; idx.push(a, c, b, b, c, d); }
+        });
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      if (uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
+    const ext = prof.map(([o, hh], k) => [o * (1 + 0.7 / TUN_HW), k === 0 || k === prof.length - 1 ? -0.6 : hh + 0.8]);
+    const trous = [];
+    for (const t of TUN) {
+      const { i0, i1 } = t;
+      const voute = new THREE.Mesh(balayer(i0, i1, prof, perim.map((p) => p / PT)), mVoute);
+      const sol = new THREE.Mesh(balayer(i0, i1, [[TUN_HW, 0.04], [-TUN_HW, 0.04]], [0, 1]), mSol);
+      voute.frustumCulled = sol.frustumCulled = true;
+      G.add(voute, sol);
+      // murs : collision tous les 6 m (on ne sort pas du tube)
+      for (let i = i0; i < i1; i += 3) {
+        const j = Math.min(i1, i + 3), [ax, az] = tan(i), [bx, bz] = tan(j);
+        for (const sg of [1, -1]) {
+          const o = sg * (TUN_HW - 0.12), a = [xs[i] + az * o, zs[i] - ax * o], b = [xs[j] + bz * o, zs[j] - bx * o];
+          ctx.colliders.push({ minX: Math.min(a[0], b[0]) - 0.3, maxX: Math.max(a[0], b[0]) + 0.3, minZ: Math.min(a[1], b[1]) - 0.3, maxZ: Math.max(a[1], b[1]) + 0.3, minY: Math.min(ys[i], ys[j]) - 1, maxY: Math.max(ys[i], ys[j]) + TUN_CLE, seg: [a[0], a[1], b[0], b[1]] });
+        }
+      }
+      for (const [ouvert, ip, sens] of [[t.ouvert0, i0, 1], [t.ouvert1, i1, -1]]) {
+        const [ux, uz] = tan(ip), x = xs[ip], z = zs[ip], y = ys[ip];
+        if (!ouvert) {
+          // bout fermé (bord du monde) : fond noir + collision
+          const f = new THREE.Mesh(new THREE.PlaneGeometry(2 * TUN_HW + 2, TUN_CLE + 2), mNoir);
+          f.position.set(x, y + TUN_CLE / 2, z); f.rotation.y = Math.atan2(ux, uz);
+          G.add(f);
+          ctx.colliders.push({ minX: x - 7, maxX: x + 7, minZ: z - 7, maxZ: z + 7, minY: y - 1, maxY: y + TUN_CLE, seg: [x + uz * 7, z - ux * 7, x - uz * 7, z + ux * 7] });
+          continue;
+        }
+        // tête : mur de béton percé de la voûte, bandeau au nom du tunnel
+        const sh = new THREE.Shape();
+        const W = TUN_HW + 6.5, HT = 9.4;
+        sh.moveTo(-W, -1.5); sh.lineTo(W, -1.5); sh.lineTo(W, HT - 2.2); sh.lineTo(TUN_HW + 2, HT); sh.lineTo(-TUN_HW - 2, HT); sh.lineTo(-W, HT - 2.2); sh.closePath();
+        const trou = new THREE.Path();
+        prof.forEach(([o, hh], k) => (k ? trou.lineTo(o, hh) : trou.moveTo(o, hh)));
+        trou.closePath();
+        sh.holes.push(trou);
+        const tete = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: false, curveSegments: 4 }), mBeton);
+        tete.position.set(x, y, z);
+        // local +z vers l'intérieur du tunnel
+        tete.rotation.y = Math.atan2(ux * sens, uz * sens);
+        G.add(tete);
+        const pan = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 1.25), new THREE.MeshBasicMaterial({ map: texte([t.nom.toUpperCase()], { w: 1024, h: 152, fond: '#1c4a8c', coul: '#fff', bord: '#fff', taille: 92 }) }));
+        pan.position.set(x - ux * sens * 0.06, y + TUN_CLE + 1.25, z - uz * sens * 0.06);
+        pan.rotation.y = Math.atan2(-ux * sens, -uz * sens);
+        G.add(pan);
+        // galerie : le tube sort du versant sur ~60 m (le sol y est arasé, pas au-dessus)
+        const iG = sens > 0 ? Math.min(i1, ip + 33) : Math.max(i0, ip - 33);
+        const gal = new THREE.Mesh(balayer(Math.min(ip, iG), Math.max(ip, iG), ext, null), mBeton);
+        G.add(gal);
+        // trou dans le sol : de la tête à 62 m derrière elle
+        const [mx, mz] = [x + ux * sens * 30.6, z + uz * sens * 30.6];
+        trous.push({ x: mx, z: mz, ux, uz, hl: 31.2, hw: TUN_HW + 0.45 });
+        // piles de la tête : collision (on ne passe pas à côté du tube)
+        for (const sg of [1, -1]) {
+          const a = [x + uz * sg * TUN_HW, z - ux * sg * TUN_HW], b = [x + uz * sg * W, z - ux * sg * W];
+          ctx.colliders.push({ minX: Math.min(a[0], b[0]) - 0.6, maxX: Math.max(a[0], b[0]) + 0.6, minZ: Math.min(a[1], b[1]) - 0.6, maxZ: Math.max(a[1], b[1]) + 0.6, minY: y - 1, maxY: y + HT, seg: [a[0], a[1], b[0], b[1]] });
+        }
+      }
+    }
+    ctx.montagne?.trous?.(trous);
+    // pas d'épicéa dans une galerie (le sol y est au niveau de la chaussée)
+    if (ctx.montagne) ctx.montagne.sansArbres = (x, z) => trous.some((t) => { const qx = x - t.x, qz = z - t.z; return Math.abs(qx * t.ux + qz * t.uz) < t.hl + 6 && Math.abs(qz * t.ux - qx * t.uz) < t.hw + 4; });
+    G.traverse((o) => { o.userData.noTile = true; o.userData.noCull = true; });
+    scene0.add(G);
+    C.tunnelsBatis = TUN.length;
+  }
+
   // ---------- la voiture du joueur, garée sur la grille
   let choix = 0;
   try { choix = Math.max(0, VOITURES.findIndex((v) => v[0] === localStorage.getItem('lyon_route_voiture'))); } catch { /* rien */ }
@@ -451,7 +630,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     const index = VOITURES.findIndex(([type]) => type === raccord.type);
     if (index >= 0) choix = index;
   }
-  const iGrille = iOf(sDepart - 45);
+  const iGrille = iOf(C.sGrille ?? sDepart - 45);
   const cur = { x: xs[iGrille], z: zs[iGrille], yaw: yawAt(iGrille) };
   let rig = null, car = null;
   const anchor = { position: new THREE.Vector3() };
@@ -491,9 +670,10 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const gate = { x: cur.x, z: cur.z, r: 4, label: '', action: () => (car ? descendre() : monter()) };
   ctx.interactables.push(gate);
   // choisir sa voiture : panneau planté à côté de la grille
-  const iChoix = iOf(sDepart - 60), [cux, cuz] = tan(iChoix);
-  const choixPos = { x: xs[iChoix] - cuz * (HALFW + 3.2), z: zs[iChoix] + cux * (HALFW + 3.2) };
-  panneau(sDepart - 60, -1, HALFW + 3.2, texte(['🏎️ CHOISIR SA VOITURE', 'E'], { w: 1024, h: 384, fond: '#121a26', coul: '#f2c230', bord: '#f2c230', taille: 100 }), 1.8, 0.68, 1.0);
+  const sChoix = (C.sGrille ?? sDepart - 45) - 15, offChoix = inTunI(iOf(sChoix)) ? TUN_HW - 0.5 : HALFW + 3.2;
+  const iChoix = iOf(sChoix), [cux, cuz] = tan(iChoix);
+  const choixPos = { x: xs[iChoix] - cuz * offChoix, z: zs[iChoix] + cux * offChoix };
+  panneau(sChoix, -1, offChoix, texte(['🏎️ CHOISIR SA VOITURE', 'E'], { w: 1024, h: 384, fond: '#121a26', coul: '#f2c230', bord: '#f2c230', taille: 100 }), 1.8, 0.68, 1.0);
   ctx.interactables.push({
     x: choixPos.x, z: choixPos.z, r: 3,
     label: 'E — 🏎️ Choisir sa voiture',
@@ -569,17 +749,13 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     elT.textContent = fmt(ms);
     elPC.textContent = '🏁 ARRIVÉE';
     (audio.trophy ?? audio.reward)?.call(audio);
-    submitScore?.('route-mont-blanc', 36000 - Math.round(ms / 100));
-    setTimeout(() => ouvrirChoix({
-      titre: `🏁 Arrivée à Chamonix — ${fmt(ms)}${record ? ' · RECORD !' : ''}`,
-      texte: record ? 'Nouveau record personnel 🎉' : `Record : ${fmt(rec.best)}`,
-      options: [
-        { label: '🏔️ Continuer à Chamonix (au pied du Mont Blanc)', action: () => entrerTunnel() },
-        { label: '🔁 Recommencer la course', action: reprendre },
-      ],
-      annuler: 'Échap — Rester ici',
-    }), 900);
+    submitScore?.('route-alpes', 36000 - Math.round(ms / 100));
+    // pas de panneau : on reste au volant, le tunnel des Chavants mène à Chamonix
+    notify?.(`🏁 ${fmt(ms)}${record ? ' — RECORD ! 🎉' : ` (record ${fmt(rec.best)})`} · Continue dans le tunnel : Chamonix est au bout. ↩ pour recommencer.`, 9000);
+    elPC.textContent = '🏁 ARRIVÉE · tunnel → Chamonix';
   };
+  const tFin = TUN.find((t) => !t.ouvert1);
+  let parti = false;
   // Attendre la téléportation initiale de main.js avant de prendre le volant.
   let reprise = depuisLyon;
   ctx.updatables.push((dt) => {
@@ -593,6 +769,12 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     const p = ctx.playerPos?.();
     if (!p) return;
     const lat = suivre(p.x, p.z), s = R.idx * step;
+    // tunnel des Chavants : au bout, Chamonix (la page suivante se charge derrière la vue du tunnel)
+    if (tFin && !parti && lat < 8 && s > tFin.s0 + 70 && solTunnel(p.x, p.z) !== null) {
+      parti = true; state.overlayOpen = true;
+      entrerTunnel();
+      return;
+    }
     if (R.phase === 'attente') {
       if (car && s >= sDepart && s < sDepart + 30 && lat < 12) {
         R.phase = 'course'; R.t0 = performance.now(); R.next = 0; R.splits = [];
@@ -621,7 +803,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   });
   // départ du joueur : à côté de sa voiture, face à la route
   const [gux, guz] = tan(iGrille);
-  const sx = cur.x - guz * (HALFW + 1.8), sz = cur.z + gux * (HALFW + 1.8);
+  const sx = cur.x - guz * (HALFW + 0.9), sz = cur.z + gux * (HALFW + 0.9);
   ctx.villeSpawn = { x: sx, y: H(sx, sz) + 0.2, z: sz, ry: cur.yaw };
   ctx.course = { R, reprendre, monter, descendre, get car() { return car; }, data: C, isTouch };
   return ctx.course;

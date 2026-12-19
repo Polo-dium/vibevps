@@ -194,7 +194,7 @@ function departCourse(ctx, H) {
     const px = x + uz * sg * R, pz = z - ux * sg * R;
     ctx.colliders.push({ minX: px - 0.8, maxX: px + 0.8, minZ: pz - 0.8, maxZ: pz + 0.8, minY: y - 1, maxY: y + 3 });
   }
-  ctx.interactables.push({ x, z, r: Math.max(10, R), label: 'E — 🏁 Course Lyon → Mont Blanc (route des Alpes, chrono)', action: () => partir('route', 'Lyon') });
+  ctx.interactables.push({ x, z, r: Math.max(10, R), label: 'E — 🏁 Course Lyon → Mont Blanc (ou passe sous l’arche en voiture)', action: () => partir('route', 'Lyon') });
   ctx.pois?.push({ id: 'course-mont-blanc', nom: 'Départ de la course Lyon → Mont Blanc', emoji: '🏁', x, z });
   return { x, z, y, ux, uz, largeur: R - 1 };
 }
@@ -427,7 +427,10 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     let precedent = null;
     ctx.updatables.push(() => {
       const v = controls.vehicle;
-      if (!ctx.guide?.active?.passage || !state.driving || !v?.rig || !v.kind ||
+      // (19/12/2026, Polo : « partir directement de Lyon ») sans guidage aussi,
+      // mais alors seulement en SORTANT de la ville (l'arche franchie vers l'extérieur)
+      const guide = !!ctx.guide?.active?.passage;
+      if (!state.driving || !v?.rig || !v.kind ||
           v.bike || v.plane || v.remoteControl || ctx.inHiFi || state.overlayOpen ||
           state.chatOpen || state.photoMode || state.killcam || state.tournage) {
         precedent = null;
@@ -437,7 +440,11 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       const passe = precedent?.v === v && franchissement(depart, precedent, p);
       precedent = { v, x: p.x, y: p.y, z: p.z };
       if (!passe) return;
-      ctx.guide.stop();
+      if (!guide) {
+        const dehors = Math.sign(depart.x * depart.ux + depart.z * depart.uz) || 1;
+        if (((p.x - depart.x) * depart.ux + (p.z - depart.z) * depart.uz) * dehors <= 0) return;
+      }
+      if (guide) ctx.guide.stop();
       state.overlayOpen = true;
       entrerTunnel(v.kind);
     });

@@ -118,40 +118,91 @@ function massif(x, z) {
   return v + k * (ridged(x / 650, z / 650, 77, 5) - 0.45) * (v > 4500 ? 0.4 : 1);
 }
 
-// axe de la vallée (hors du monde praticable) : plaine de Lyon → arrivée → pied du massif
-const AXE = [[-40000, -800], [-3200, 200], [2600, 140], [9000, 1800], [14500, 2600]];
-function distAxe(x, z) {
+// axe de la vallée HORS du monde praticable : plaine de Lyon → entrée (sud-ouest) ;
+// sortie (est) → pied du massif. Dans le monde, la vallée suit la route.
+const AXES = [[[-40000, 1500], [-3600, 2350]], [[3400, 480], [9000, 1800], [14500, 2600]]];
+function distPoly(P, x, z) {
   let best = Infinity;
-  for (let k = 0; k + 1 < AXE.length; k++) {
-    const [ax, az] = AXE[k], [bx, bz] = AXE[k + 1];
+  for (let k = 0; k + 1 < P.length; k++) {
+    const [ax, az] = P[k], [bx, bz] = P[k + 1];
     const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
     best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
   }
   return best;
 }
+const distAxe = (x, z) => Math.min(distPoly(AXES[0], x, z), distPoly(AXES[1], x, z));
 
-// relief naturel, sans la route
+// LA BARRE (19/12/2026, Polo : « découvrir le Mont Blanc au dernier moment ») :
+// chaînon nord-sud qui ferme la vue vers l'est pendant les deux premiers tiers
+// de la course ; la route le traverse par le tunnel du Châtelard, braqué sur
+// le Mont Blanc : il apparaît d'un coup à la sortie.
+const BARRE = [[700, 4700], [700, 900], [450, -600], [450, -2600], [700, -4700]];
+function barre(x, z) {
+  // versant ouest long (37°), versant est plus court ; crête dentelée
+  const t = Math.max(0, 1 - distPoly(BARRE, x, z) / (1075 - 425 * Math.tanh((x - 580) / 150)));
+  return t <= 0 ? 0 : 1150 * Math.pow(t, 1.15) * (0.86 + 0.14 * fbm(x / 900, z / 900, 23, 3) + 0.16 * ridged(x / 420, z / 420, 29, 3) * t);
+}
+// buttes que percent les tunnels de départ et d'arrivée
+const BUTTES = [[-3330, 2350, 240, 520]];
+const BUTTE_FIN = [3420, 330, 170, 340]; // au nord-est de la tête : hors de l'azimut du Mont Blanc
+// altitude de fond : interpolation douce entre quelques repères le long du tracé
+const FONDS = [[-16000, 1000, 430], [-3300, 2350, 690], [-1500, 2100, 715], [-760, 1800, 760], [-650, 200, 930], [-650, -1750, 1115],
+  [1000, -1600, 1140], [1900, -600, 1090], [2900, 480, 1035], [15000, 2600, 1120]];
+function fond(x, z) {
+  let a = 0, w = 0;
+  for (const [fx, fz, fy] of FONDS) { const k = 1 / (((x - fx) ** 2 + (z - fz) ** 2) / 1e6 + 0.15) ** 1.5; a += fy * k; w += k; }
+  return a / w;
+}
+
+// relief naturel, sans la route (dRoad = distance à la chaussée À CIEL OUVERT)
 function naturel(x, z, dRoad) {
-  const base = 735 + 300 * sstep(-2400, 2700, x) + 90 * sstep(2700, 15000, x);
+  const base = fond(x, z);
   // vallée : la route dans le monde praticable, l'axe au-delà
   const dv = Math.min(dRoad, distAxe(x, z));
   const amp = (260 + 380 * sstep(-3500, 3500, x) + 900 * sstep(3000, 12000, Math.abs(x) + Math.abs(z) * 0.6)) * sstep(90, 1100, dv);
   let h = base + amp * ridged(x / 1500, z / 1500, 11) + 30 * fbm(x / 260, z / 260, 5, 3) * sstep(30, 200, dv);
+  // barre et buttes : elles s'effacent près de la chaussée (vallons d'approche des tunnels)
+  let m = barre(x, z);
+  for (const [bx, bz, bh, br] of BUTTES) m += bh * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (br * br));
+  h += m * sstep(60, 500, dRoad);
   // plaine vers Lyon : à l'ouest, collines basses
   h -= 260 * sstep(-6000, -16000, x) * sstep(0, 1, amp / 400);
+  // COULOIR DE VUE : de la sortie du Châtelard vers le Mont Blanc, les monts
+  // restent sous la ligne de visée (on doit voir le massif de la sortie du
+  // tunnel jusqu'à l'arrivée), leur excès au-dessus du plan est tassé
+  {
+    const ax = x - 1013, az = z + 1591, al = ax * 0.926 + az * 0.376, lat = Math.abs(az * 0.926 - ax * 0.376);
+    const k = sstep(-100, 500, al) * sstep(3600 + 0.3 * Math.max(0, al), 2200 + 0.2 * Math.max(0, al), lat);
+    const cap = 1045 + 0.1 * Math.hypot(x - 2700, z - 450);
+    if (k > 0 && h > cap) h = cap + (h - cap) * (1 - 0.92 * k);
+  }
+  h += BUTTE_FIN[2] * Math.exp(-((x - BUTTE_FIN[0]) ** 2 + (z - BUTTE_FIN[1]) ** 2) / (BUTTE_FIN[3] ** 2)) * sstep(60, 300, dRoad);
   return Math.max(h, massif(x, z));
 }
 
 // ------------------------------------------------------------ tracé
 // points de contrôle (x = est, z = sud), du départ (ouest) à l'arrivée (est)
+// (19/12/2026 : ~10 km — on part de plus loin ; gorge et lac à l'ouest, montée
+// en lacets le long de la barre, tunnel du Châtelard, descente sur Chamonix)
 const CTRL = [
-  [-2560, 260], [-2320, 250], [-2080, 205], [-1880, 90], [-1700, -60], [-1480, -120],
-  [-1250, -70], [-1040, 70], [-850, 170], [-660, 150], [-520, 40], [-430, -110],
-  [-300, -215], [-130, -250], [40, -190], [150, -80], [300, -20], [480, -60],
-  [640, -190], [780, -330], [930, -370], [1060, -290], [1160, -170], [1330, -120],
-  [1520, -170], [1720, -110], [1900, 20], [2110, 95], [2380, 120], [2640, 130], [2860, 135],
-].map(([x, z]) => [x * 0.75 - 150, z * 0.75]); // ~4,5 km : « pas trop long »
+  [-3300, 2350], [-3130, 2350], [-2960, 2350], [-2800, 2345], // tunnel du Vuache (départ)
+  [-2560, 2290], [-2300, 2150], [-2020, 2040], [-1740, 2090], [-1460, 2190], [-1180, 2150], [-960, 2010],
+  [-800, 1800], [-740, 1560], [-800, 1320], [-900, 1090], [-880, 850], [-760, 640], [-640, 430],
+  [-640, 190], [-740, -30], [-860, -250], [-850, -500], [-740, -710], [-640, -930], [-660, -1170],
+  [-740, -1400], [-700, -1650], [-560, -1900], [-360, -2060],
+  [-147, -2082], [0, -2020], [506, -1806], [1013, -1591], [1160, -1529], // tunnel du Châtelard, braqué sur le Mont Blanc
+  [1400, -1400], [1620, -1220], [1820, -1000], [1950, -740], [1960, -470], [1850, -230], [1820, 20],
+  [1930, 240], [2150, 380], [2420, 420], [2680, 450], [2820, 478],
+  [2950, 480], [3085, 480], [3220, 480], // tunnel des Chavants (vers Chamonix)
+];
+// tunnels : d'un point du tracé à un autre (le relief n'y est pas arasé : la route passe DESSOUS)
+export const TUNNELS = [
+  { nom: 'Tunnel du Vuache', a: [-3300, 2350], b: [-2960, 2350] },
+  { nom: 'Tunnel du Châtelard', a: [0, -2020], b: [1013, -1591] },
+  { nom: 'Tunnel des Chavants', a: [2950, 480], b: [3220, 480] },
+];
+export const COUVERT = 14; // épaisseur minimale de terrain au-dessus de la chaussée d'un tunnel (m)
 
 function catmull(P, step) {
   // Catmull-Rom centripète, échantillonné finement puis rééchantillonné à `step`
@@ -219,14 +270,28 @@ export function genRouteData() {
   const xs = new Float32Array(n), zs = new Float32Array(n), ys = new Float32Array(n);
   for (let i = 0; i < n; i++) { xs[i] = pts[i][0]; zs[i] = pts[i][1]; }
   const L = (n - 1) * STEP;
-  // profil en long : 760 m → 1 035 m, plat au bord du lac, montée en S
-  for (let i = 0; i < n; i++) {
-    const s = i / (n - 1);
-    ys[i] = 790 + 245 * sstep(0.28, 1, s) + 2 * Math.sin(s * 23) * (1 - sstep(0.85, 0.95, s));
+  // tunnels en indices d'échantillons
+  const idxOf = ([x, z]) => { let b = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = (xs[i] - x) ** 2 + (zs[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+  const tunnels = TUNNELS.map((t) => ({ nom: t.nom, i0: idxOf(t.a), i1: idxOf(t.b) }));
+  const inTun = new Uint8Array(n), cov = new Uint8Array(n);
+  // `cov` : là où le relief couvre le tube — pas sur les 30 premiers mètres
+  // derrière une tête (le sol y reste arasé : la tête sort du versant en galerie)
+  for (const t of tunnels) for (let i = t.i0; i <= t.i1; i++) {
+    inTun[i] = 1;
+    cov[i] = (t.i0 === 0 || i >= t.i0 + 15) && (t.i1 === n - 1 || i <= t.i1 - 15) ? 1 : 0;
   }
-  // lissage du profil (moyenne glissante sur ±40 m)
+  // profil en long : 695 m (départ) → plat au lac → montée le long de la barre
+  // → 1 135 m au tunnel du Châtelard → descente à 1 035 m (arrivée)
   {
-    const t = Float32Array.from(ys), W = 20;
+    const iA = idxOf([-800, 1800]), iB = tunnels[1].i0, iC = tunnels[1].i1;
+    const iLac = idxOf([-1740, 2090]);
+    for (let i = 0; i < n; i++) {
+      ys[i] = i <= iA ? 695 + 27 * sstep(0, iLac - 260, i) + 38 * sstep(iLac + 260, iA, i) /* plat au bord du lac */ : i <= iB ? 760 + 375 * ((i - iA) / (iB - iA)) : i <= iC ? 1135 + 8 * ((i - iB) / (iC - iB)) : 1143 - 108 * sstep(iC, n - 1 - 150, i);
+    }
+  }
+  // lissage du profil (moyenne glissante sur ±120 m)
+  {
+    const t = Float32Array.from(ys), W = 60;
     for (let i = 0; i < n; i++) {
       let a = 0, c = 0;
       for (let k = Math.max(0, i - W); k <= Math.min(n - 1, i + W); k++) { a += t[k]; c++; }
@@ -244,8 +309,21 @@ export function genRouteData() {
     return b;
   };
 
-  // lac : au sud de la route, vers le premier quart
-  const iL = Math.round(n * 0.16);
+  // chaussée à ciel ouvert : c'est elle qui creuse les vallées
+  const oi = [];
+  for (let i = 0; i < n; i++) if (!inTun[i]) oi.push(i);
+  const oxs = Float32Array.from(oi, (i) => xs[i]), ozs = Float32Array.from(oi, (i) => zs[i]);
+  const nearO = sampleIndex(oxs, ozs);
+  const dOpen = (x, z) => {
+    let k = nearO(x, z, 520);
+    if (k >= 0) return Math.hypot(oxs[k] - x, ozs[k] - z);
+    let bd = Infinity;
+    for (k = 0; k < oxs.length; k += 20) bd = Math.min(bd, (oxs[k] - x) ** 2 + (ozs[k] - z) ** 2);
+    return Math.sqrt(bd);
+  };
+
+  // lac : au sud de la route, vers le premier cinquième
+  const iL = idxOf([-1740, 2090]);
   const lake = (() => {
     const tx = xs[iL + 1] - xs[iL - 1], tz = zs[iL + 1] - zs[iL - 1], l = Math.hypot(tx, tz);
     const ux = tx / l, uz = tz / l, rx = -uz, rz = ux; // côté droit (sud au départ)
@@ -276,10 +354,15 @@ export function genRouteData() {
     const x = -ROUTE_HALF + i * RES, z = -ROUTE_HALF + j * RES;
     const s = nearAny(x, z);
     const d = Math.hypot(x - xs[s], z - zs[s]);
-    let v = naturel(x, z, d);
-    {
+    let v = naturel(x, z, cov[s] ? dOpen(x, z) : d);
+    if (cov[s]) {
+      // tunnel : le relief passe AU-DESSUS (au moins COUVERT m au droit du tube)
+      v = Math.max(v, ys[s] + (COUVERT + 6) * (1 - sstep(40, 85, d)));
+    } else {
       const yr = ys[s] - 0.05, dy = v - yr;
-      const w = Math.max(25, Math.abs(dy) / 0.6);
+      // talus ≤ 0,6 près de la chaussée ; au-delà de 250 m le relief est le sien
+      // (sans cette borne, la barre était rabotée jusqu'à la route la plus proche)
+      const w = Math.max(25, Math.min(250, Math.abs(dy) / 0.6));
       v = yr + dy * sstep(FLAT, FLAT + w, d);
     }
     // lac : cuvette douce, rives en pente qui remontent sans fin vers le
@@ -310,22 +393,38 @@ export function genRouteData() {
     const a = h[k], b = h[k + 1], c = h[k + N], e = h[k + N + 1];
     return u >= v ? a + (b - a) * u + (e - b) * v : a + (e - c) * u + (c - a) * v;
   };
-  // hauteur de route = sol arasé sous l'axe
-  for (let i = 0; i < n; i++) ys[i] = Hn(xs[i], zs[i]);
+  // hauteur de route = sol arasé sous l'axe (en tunnel : le profil en long)
+  for (let i = 0; i < n; i++) if (!inTun[i]) ys[i] = Hn(xs[i], zs[i]);
+  for (const t of tunnels) {
+    // raccord sans marche aux deux têtes
+    const a = t.i0 > 0 ? ys[t.i0 - 1] - ys[t.i0] : 0, b = t.i1 < n - 1 ? ys[t.i1 + 1] - ys[t.i1] : 0;
+    for (let i = t.i0; i <= t.i1; i++) { const u = (i - t.i0) / Math.max(1, t.i1 - t.i0); ys[i] += a * (1 - u) + b * u; }
+  }
+  for (let i = 0; i < n; i++) if (inTun[i] && !cov[i]) { /* galerie : sol arasé, on garde le profil raccordé */ }
 
   // ---- route (rubans de montagne.js : points tous les 4 m)
-  const roadP = [];
-  for (let i = 0; i < n; i += 2) roadP.push(+xs[i].toFixed(2), +zs[i].toFixed(2));
-  if ((n - 1) % 2) roadP.push(+xs[n - 1].toFixed(2), +zs[n - 1].toFixed(2));
+  // (une route par tronçon à ciel ouvert : rien n'est peint au-dessus des tunnels)
+  const roads = [];
+  for (let i = 0; i < n;) {
+    if (inTun[i]) { i++; continue; }
+    let j = i;
+    while (j + 1 < n && !inTun[j + 1]) j++;
+    const p = [];
+    for (let k = i; k <= j; k += 2) p.push(+xs[k].toFixed(2), +zs[k].toFixed(2));
+    if ((j - i) % 2) p.push(+xs[j].toFixed(2), +zs[j].toFixed(2));
+    if (p.length >= 4) roads.push({ p, w: ROAD_W, n: 'Route des Alpes' });
+    i = j + 1;
+  }
 
   // ---- hameaux de chalets le long du tracé
   const buildings = [], chalets = [];
   const roadDist = (x, z) => { const s = near(x, z, 60); return s < 0 ? 60 : Math.hypot(x - xs[s], z - zs[s]); };
   const HAMEAUX = [
-    { s: 0.035, n: 6, span: 130, off: [16, 46], nom: 'Les Granges' },
-    { s: 0.36, n: 6, span: 120, off: [16, 50], nom: 'Le Chaffard' },
-    { s: 0.6, n: 7, span: 140, off: [16, 55], nom: 'Les Praz-Hauts' },
-    { s: 0.955, n: 18, span: 190, off: [15, 75], nom: 'Chamonix — les Bossons', village: true },
+    { s: 0.085, n: 6, span: 130, off: [16, 46], nom: 'Les Granges' },
+    { s: 0.27, n: 7, span: 130, off: [16, 50], nom: 'Le Chaffard' },
+    { s: 0.47, n: 6, span: 120, off: [16, 50], nom: 'La Giettaz' },
+    { s: 0.8, n: 7, span: 140, off: [16, 55], nom: 'Les Praz-Hauts' },
+    { s: 0.93, n: 18, span: 190, off: [15, 75], nom: 'Chamonix — les Bossons', village: true },
   ];
   for (const H0 of HAMEAUX) {
     let tries = 0, made = 0;
@@ -338,7 +437,7 @@ export function genRouteData() {
       const cx = xs[i] - uz * side * off, cz = zs[i] + ux * side * off;
       const corners = [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2]]
         .map(([a, b]) => [cx + ux * a - uz * b, cz + uz * a + ux * b]);
-      if (corners.some(([x, z]) => roadDist(x, z) < 7)) continue;
+      if (inTun[i] || corners.some(([x, z]) => roadDist(x, z) < 7)) continue;
       if (roadDist(cx, cz) < 10) continue;
       if (lakeQ(cx, cz) < 1.25) continue;
       if (chalets.some((c) => Math.hypot(c.x - cx, c.z - cz) < (c.r + Math.hypot(w, dd) / 2) * 0.85 + 5)) continue;
@@ -353,7 +452,7 @@ export function genRouteData() {
     }
   }
   // église du village (clocher à bulbe) : rebâtie par routeAlpes.js
-  const village = HAMEAUX[3];
+  const village = HAMEAUX.at(-1);
   let eglise = null;
   for (let tries = 0; tries < 300 && !eglise; tries++) {
     const i = Math.round((village.s - 0.02 + rand() * 0.035) * (n - 1));
@@ -371,6 +470,8 @@ export function genRouteData() {
   for (let z = -ROUTE_HALF + FC; z < ROUTE_HALF - FC; z += FC) for (let x = -ROUTE_HALF + FC; x < ROUTE_HALF - FC; x += FC) {
     if (fbm(x / 700, z / 700, 41, 3) < 0.5) continue;
     if (roadDist(x, z) < 34 || lakeQ(x, z) < 1.3) continue;
+    // pas d'arbre dans la bouche d'un tunnel (les taches débordent de ~100 m)
+    if (tunnels.some((t) => [t.i0, t.i1].some((i) => i > 0 && i < n - 1 && Math.hypot(xs[i] - x, zs[i] - z) < 190))) continue;
     if (chalets.some((c) => Math.hypot(c.x - x, c.z - z) < 50)) continue;
     const y = Hn(x, z);
     if (y > 1900) continue;
@@ -417,20 +518,27 @@ export function genRouteData() {
   }
 
   // ---- course : départ, portes, arrivée (abscisses curvilignes)
-  const sDepart = 70, sArrivee = L - 150;
+  // (on part DANS le tunnel du Vuache : la grille y est, le chrono se lance à
+  // l'arche, juste après la sortie ; l'arrivée est avant le tunnel des Chavants)
+  const tun = tunnels.map((t) => ({ nom: t.nom, s0: t.i0 * STEP, s1: t.i1 * STEP }));
+  const sGrille = tun[0].s1 - 90, sDepart = tun[0].s1 + 110, sArrivee = tun[2].s0 - 260;
   const NP = 5;
   const portes = [];
-  for (let k = 1; k <= NP; k++) portes.push(Math.round(sDepart + ((sArrivee - sDepart) * k) / (NP + 1)));
+  for (let k = 1; k <= NP; k++) {
+    let s = Math.round(sDepart + ((sArrivee - sDepart) * k) / (NP + 1));
+    for (const t of tun) if (s > t.s0 - 80 && s < t.s1 + 80) s = t.s0 - 140; // pas d'arche dans un tunnel
+    portes.push(s);
+  }
 
   return {
     ville: 'route', nom: 'la Route des Alpes', bound: ROUTE_HALF,
     relief: { n: N, res: RES, half: ROUTE_HALF, h },
     far: { n: FN, res: FAR_RES, half: FAR_HALF, h: hf },
-    buildings, roads: [{ p: roadP, w: ROAD_W, n: 'Route des Alpes' }], land, water,
+    buildings, roads, land, water,
     rivers: [], rails: [], pistes: [], aerialways: [],
     peaks: SOMMETS.map((p) => [p.x, p.z, p.alt, p.nom]),
     course: {
-      xs, zs, ys, step: STEP, L, sDepart, sArrivee, portes, lake, eglise, vaches, chalets,
+      xs, zs, ys, step: STEP, L, sGrille, sDepart, sArrivee, portes, tunnels: tun, lake, eglise, vaches, chalets,
       hameaux: HAMEAUX.map((h0) => ({ nom: h0.nom, s: h0.s * L, village: !!h0.village })),
     },
   };
