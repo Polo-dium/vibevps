@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sons — Lyon Arcade</title>
+<style>
+  body { margin: 0; background: #12141a; color: #e8e6e0; font: 15px/1.4 system-ui, sans-serif; padding: 14px 14px 80px; }
+  h1 { font-size: 20px; margin: 0 0 6px; } h2 { font-size: 15px; margin: 20px 0 8px; color: #ffcf6a; }
+  p { color: #a9a7a0; margin: 4px 0 10px; font-size: 13px; }
+  .g { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { background: #1d212b; color: inherit; border: 1px solid #3a4256; border-radius: 10px; padding: 10px 12px; font: inherit; }
+  button:active { background: #33405c; } button.on { background: #24553a; border-color: #3fa56c; }
+  label { display: flex; align-items: center; gap: 10px; margin: 8px 0; } label span { width: 150px; flex: none; }
+  input[type=range] { flex: 1; } label output { width: 44px; text-align: right; color: #a9a7a0; }
+  #barre { position: fixed; left: 0; right: 0; bottom: 0; background: #0c0e12; border-top: 1px solid #333a4a; padding: 8px 14px; display: flex; gap: 10px; align-items: center; }
+  #barre input { flex: 1; } a { color: #8ab4ff; }
+</style>
+</head>
+<body>
+<h1>🔊 Sons <a href="/labo.html" style="font-size:13px">← labo</a></h1>
+<p>Chaque bouton joue le son tel qu'il est dans le jeu. Note le nom de ceux qui ne vont pas.</p>
+<div id="app"></div>
+<div id="barre"><span>Volume</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.5"><button id="stop">⏹ Tout couper</button></div>
+<script type="module" src="/src/sonsLabo.js"></script>
+</body>
+</html>

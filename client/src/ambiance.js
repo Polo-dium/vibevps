@@ -337,5 +337,5 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
       lastPart = part;
     }
   }
-  return { update, stats, test: { oiseau: () => G && oiseau(0.03), cloche: () => G && cloche(196, 0.1, 0, 0), corneille: () => G && corneille(0.03), chouette: () => G && chouette(0.03) } };
+  return { update, stats, regrille() { grille = null; }, test: { oiseau: () => G && oiseau(0.03), cloche: () => G && cloche(196, 0.1, 0, 0), corneille: () => G && corneille(0.03), chouette: () => G && chouette(0.03) } };
 }

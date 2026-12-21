@@ -1,0 +1,182 @@
+// LABO DES SONS (/sons.html) : tous les bruits du jeu, un bouton chacun, et
+// l'ambiance (ambiance.js) jouée sur une FAUSSE scène pilotée par des curseurs
+// (arbres autour, voitures qui passent, eau, vitesse, nuit) — le vrai code,
+// sans la carte.
+import { audio, getAudioGraph } from './audio.js';
+import { createAmbiance, ventAt } from './ambiance.js';
+import { setRoadWetness } from './render/road.js';
+
+const app = document.getElementById('app');
+const debloquer = () => { const g = getAudioGraph(); if (g.ctx.state !== 'running') g.ctx.resume(); return g; };
+function section(titre, note) {
+  const h = document.createElement('h2'); h.textContent = titre; app.append(h);
+  if (note) { const p = document.createElement('p'); p.textContent = note; app.append(p); }
+  const d = document.createElement('div'); d.className = 'g'; app.append(d);
+  return d;
+}
+function bouton(dans, nom, fn) {
+  const b = document.createElement('button'); b.textContent = nom;
+  b.addEventListener('click', () => { debloquer(); try { fn(b); } catch (e) { b.textContent = nom + ' ⚠ ' + e.message; } });
+  dans.append(b); return b;
+}
+// bouton à deux états (boucles)
+function bascule(dans, nom, on, off) {
+  let etat = false;
+  const b = bouton(dans, nom, () => { etat = !etat; b.classList.toggle('on', etat); (etat ? on : off)(); });
+  arrets.push(() => { if (etat) { etat = false; b.classList.remove('on'); off(); } });
+  return b;
+}
+function curseur(dans, nom, min, max, val, fn, pas = 0.01) {
+  const l = document.createElement('label');
+  l.innerHTML = `<span>${nom}</span><input type="range" min="${min}" max="${max}" step="${pas}" value="${val}"><output>${val}</output>`;
+  const i = l.querySelector('input'), o = l.querySelector('output');
+  i.addEventListener('input', () => { debloquer(); o.textContent = i.value; fn(+i.value); });
+  dans.append(l); fn(val);
+  return i;
+}
+const arrets = [];
+
+// --- TONNERRE
+let s = section('⛈️ Tonnerre', 'Proche = claquement sec puis roulement ; lointain = grondement seul.');
+bouton(s, 'Tout proche', () => audio.thunder(1));
+bouton(s, 'Proche', () => audio.thunder(0.7));
+bouton(s, 'Moyen', () => audio.thunder(0.4));
+bouton(s, 'Lointain', () => audio.thunder(0.1));
+
+// --- AMBIANCE sur une fausse scène
+const F = { arbres: 0, persist: 0.3, autos: 0, vAutos: 10, eau: 0, vit: 0, nuit: 0, haut: 0, mouille: 0, bois: 0, on: false };
+const pos = { x: 0, y: 1.7, z: 0 };
+const cars = [];
+for (let i = 0; i < 6; i++) cars.push({ x: 0, z: 0, y: -60, ry: 0, speed: 0, s: i * 47 - 140, cote: i % 2 ? 1 : -1 });
+const faux = {
+  arbresSon: new Float32Array(0), trafficMoving: cars, pois: [],
+  terrainHeight: () => pos.y - 1.7 - F.haut,
+  waterDistance: () => (F.eau > 0 ? (1 - F.eau) * 26 : Infinity),
+  foretAt: () => F.bois,
+};
+const env = { night: 0, storm: 0 }, etat = { driving: false };
+let amb = null;
+function semer() { // nuage d'arbres autour du point d'écoute, selon le curseur
+  const n = Math.round(F.arbres * 60), a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const r = 4 + (i * 7.3) % 36, t = i * 2.399; a[i * 3] = pos.x + Math.cos(t) * r; a[i * 3 + 1] = pos.z + Math.sin(t) * r; a[i * 3 + 2] = (i % 10) < F.persist * 10 ? 1 : 0; }
+  faux.arbresSon = a;
+  amb ??= createAmbiance(faux, { controls: { position: pos, yaw: 0, vehicle: null }, env, state: etat });
+  amb.regrille?.();
+}
+let der = performance.now();
+function tour() {
+  const t = performance.now(), dt = Math.min(0.1, (t - der) / 1000); der = t;
+  if (F.on && amb) {
+    pos.x += F.vit * dt; // on « roule » vers +x : les arbres suivent
+    if (F.vit > 0 && faux.arbresSon.length) for (let i = 0; i < faux.arbresSon.length; i += 3) faux.arbresSon[i] += F.vit * dt;
+    etat.driving = F.vit > 1;
+    env.night = F.nuit;
+    setRoadWetness(F.mouille);
+    cars.forEach((c, i) => { // rue devant soi (z = -7 / -10), dans les deux sens
+      if (i >= F.autos) { c.y = -60; return; }
+      c.s += F.vAutos * dt * c.cote;
+      if (c.s > 150) c.s = -150; if (c.s < -150) c.s = 150;
+      c.x = pos.x + c.s; c.z = pos.z - (c.cote > 0 ? 7 : 10.5); c.y = 0;
+    });
+    amb.update(dt);
+    const st = document.getElementById('stats');
+    if (st) st.textContent = `vent ${ventAt().toFixed(2)} (rafales, suit l'horloge) · ${JSON.stringify(amb.stats)}`;
+  }
+  requestAnimationFrame(tour);
+}
+s = section('🌳 Ambiance (arbres, trafic, eau, ville)', 'Appuie sur « Ambiance », puis règle la scène. Le bruissement suit des rafales : attends quelques secondes. Saison : ajoute ?saison=ete (ou automne, hiver, printemps) à l\'adresse.');
+bascule(s, '▶ Ambiance', () => { semer(); F.on = true; }, () => {
+  F.on = false; const g = getAudioGraph(); audio.wind(0);
+  // couper les boucles : on rejoue un tour « dans une poche » (tout à zéro)
+  etat.driving = false; faux.inPocket = () => true; amb?.update(1); amb?.update(1); faux.inPocket = null;
+  void g;
+});
+const zone = document.createElement('div'); app.append(zone);
+curseur(zone, 'Arbres autour', 0, 1, 0.6, (v) => { F.arbres = v; if (F.on) semer(); });
+curseur(zone, 'dont persistants', 0, 1, 0.3, (v) => { F.persist = v; if (F.on) semer(); });
+curseur(zone, 'En forêt (chouette)', 0, 1, 0, (v) => { F.bois = v; });
+curseur(zone, 'Voitures qui passent', 0, 6, 0, (v) => { F.autos = v; }, 1);
+curseur(zone, 'Leur vitesse (m/s)', 2, 25, 10, (v) => { F.vAutos = v; }, 1);
+curseur(zone, 'Chaussée mouillée', 0, 1, 0, (v) => { F.mouille = v; });
+curseur(zone, 'Bord de l\'eau', 0, 1, 0, (v) => { F.eau = v; });
+curseur(zone, 'Ma vitesse (m/s)', 0, 60, 0, (v) => { F.vit = v; }, 1);
+curseur(zone, 'Hauteur (m)', 0, 300, 0, (v) => { F.haut = v; }, 5);
+curseur(zone, 'Nuit', 0, 1, 0, (v) => { F.nuit = v; });
+const st = document.createElement('p'); st.id = 'stats'; app.append(st);
+s = section('🐦 Sons ponctuels de l\'ambiance', 'Lance d\'abord « Ambiance » une fois (ils passent par son bus).');
+for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () => { if (!amb) semer(); F.on = true; amb.update(1); amb.test[k](); });
+
+// --- MOTEURS (boucles)
+s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
+let moteur = null; const M = { k: 0.2, gaz: 0.5 };
+for (const [nom, kind] of [['Voiture', 'car'], ['Motoneige', 'deuxtemps'], ['Avion à hélice', 'prop'], ['Jet', 'jet']]) {
+  bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
+}
+const zm = document.createElement('div'); app.append(zm);
+curseur(zm, 'Vitesse / régime', 0, 1, 0.2, (v) => { M.k = v; });
+curseur(zm, 'Gaz', 0, 1, 0.5, (v) => { M.gaz = v; });
+setInterval(() => { if (moteur) audio.engineUpdate(M.k, M.gaz); }, 33);
+s = section('🛞 Voiture : le reste');
+bouton(s, 'Klaxon', () => audio.horn());
+bouton(s, 'Choc', () => audio.crash());
+{ const z = document.createElement('div'); app.append(z);
+  curseur(z, 'Crissement des pneus', 0, 1, 0, (v) => audio.skid(v));
+  curseur(z, 'Vent (vitesse, ski)', 0, 1, 0, (v) => audio.wind(v));
+  arrets.push(() => { audio.skid(0); audio.wind(0); z.querySelectorAll('input').forEach((i) => { i.value = 0; i.nextElementSibling.textContent = 0; }); }); }
+s = section('🚀 Jetpack');
+bascule(s, 'Jetpack', () => audio.jetStart(), () => audio.jetStop());
+bouton(s, 'Poussée ON', () => audio.jetThrust(true));
+bouton(s, 'Poussée OFF', () => audio.jetThrust(false));
+
+// --- ARMES
+const ARMES = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akimbo', 'baton', 'sniper', 'couteau', 'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks'];
+s = section('🔫 Tirs (une balle)');
+for (const id of ARMES) bouton(s, id, () => audio.shotOf(id));
+s = section('🔫 Tirs entendus de loin', 'Le même tir à volume réduit (autre joueur à ~60 m).');
+for (const id of ['ak', 'mp5', 'm4', 'famas', 'pompe', 'sniper']) bouton(s, id, () => audio.shotOf(id, 0.3));
+s = section('🗡️ Armes blanches et maniement');
+for (const id of ['couteau', 'epee', 'dagues', 'lance', 'marteau', 'baton']) bouton(s, 'coup ' + id, () => audio.swingOf(id));
+const UNS = {
+  'lame au but': () => audio.bladeHit(), 'bouclier': () => audio.shieldBlock(), 'rechargement': () => audio.reload(),
+  'chargeur au sol': () => audio.magDrop(), 'cartouche': () => audio.roundIn(), 'tir (ancien)': () => audio.gunshot(), 'pompe (ancien)': () => audio.shotgun(),
+  'touche': () => audio.hitmarker(false), 'touche tête': () => audio.hitmarker(true), 'élimination': () => audio.kill(false), 'élimination tête': () => audio.kill(true),
+};
+for (const [n, f] of Object.entries(UNS)) bouton(s, n, f);
+
+s = section('💥 Explosions et arène');
+const EXP = {
+  explosion: () => audio.explosion(), roquette: () => audio.rocket(), 'gravats (petit)': () => audio.rubble(0.2), 'gravats (gros)': () => audio.rubble(1),
+  mortier: () => audio.mortarThump(), sifflement: () => audio.whistle(), 'néon cassé': () => audio.neonPop(), acouphène: () => audio.tinnitus(1),
+  'marquage': () => audio.ping(false), 'marquage ennemi': () => audio.ping(true), sirène: () => audio.siren(1, 4), 'choc sourd': () => audio.thud(),
+  'bombe de peinture ▶': () => audio.hissStart(), 'bombe ⏹': () => audio.hissStop(),
+};
+for (const [n, f] of Object.entries(EXP)) bouton(s, n, f);
+arrets.push(() => audio.hissStop());
+
+s = section('🧟 Zombies et cris');
+for (let v = 0; v < 5; v++) bouton(s, 'zombie ' + v, () => audio.zombieGroan(1, 0, v));
+for (let v = 0; v < 5; v++) bouton(s, 'cri ' + v, () => audio.scream(1, v));
+for (const [n, f] of Object.entries({ planche: () => audio.plank(false), clou: () => audio.plank(true), bonus: () => audio.powerUp(), 'nouvelle vague': () => audio.zWave(), cymbales: () => audio.cymbal() })) bouton(s, n, f);
+
+s = section('🚶 Pas');
+bouton(s, 'mon pas', () => audio.footstep(1));
+bouton(s, 'pas d\'un autre (gauche)', () => audio.stepAt(1, -0.8, 0, false));
+bouton(s, 'pas d\'un autre (droite, derrière)', () => audio.stepAt(1, 0.8, 1, false));
+bouton(s, 'pas sur métal', () => audio.stepAt(1, 0, 0, true));
+
+s = section('🚆 Train, pêche, ville');
+const DIV = {
+  'carillon de gare': () => audio.trainChime(), 'portes du train': () => audio.trainDoors(), 'rail': () => audio.railClack(),
+  'lancer de canne': () => audio.castWhoosh(), plouf: () => audio.plouf(), moulinet: () => audio.reelClick(), 'ligne cassée': () => audio.lineSnap(), 'poisson qui saute': () => audio.fishSplash(),
+  traboule: () => audio.traboule(),
+};
+for (const [n, f] of Object.entries(DIV)) bouton(s, n, f);
+
+s = section('🏆 Interface');
+const UI = { récompense: () => audio.reward(), niveau: () => audio.levelUp(), trophée: () => audio.trophy(), 'borne tic': () => audio.arcadeTick(), 'borne clic': () => audio.arcadeClick('a'), 'borne clic 2': () => audio.arcadeClick('b'), annonce: () => audio.announce('Doublé de gone'), 'voix PNJ': () => audio.npcSay('Bonjour mon gone !') };
+for (const [n, f] of Object.entries(UI)) bouton(s, n, f);
+
+// --- barre du bas
+document.getElementById('vol').addEventListener('input', (e) => { const g = debloquer(); g.master.gain.value = +e.target.value; });
+document.getElementById('stop').addEventListener('click', () => { for (const f of arrets) f(); audio.engineStop(); moteur = null; try { audio.jetStop(); } catch { /* pas lancé */ } });
+requestAnimationFrame(tour);

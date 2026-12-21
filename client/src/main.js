@@ -2078,6 +2078,7 @@ async function boot() {
   ctx.stopKillcam = () => killcam.stop();
   if (window.__game) window.__game.killcam = killcam;
   // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
+  if (new URLSearchParams(location.search).has('labo')) import('./labo.js').then((m) => m.startLabo({ ctx, controls }));
   if (new URLSearchParams(location.search).has('tournage')) {
     import('./tournage.js').then((m) => m.startTournage({
       controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, selfBody,

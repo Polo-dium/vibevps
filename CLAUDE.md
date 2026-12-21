@@ -3420,3 +3420,19 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   ~0,02 efficace en sortie, tonnerre proche 0,41 en crête) — à régler à l'oreille.
   banc-photos lance Chromium avec `--autoplay-policy=no-user-gesture-required`
   (mesure par AnalyserNode dans un `--eval`).
+
+### Labo (21/12/2026, Polo : « écouter et voir sans me déplacer dans la map »)
+
+- `/labo.html` = sommaire. `/sons.html` (`src/sonsLabo.js`) : un bouton par son
+  d'audio.js (tirs par arme, explosions, zombies, pas, train, pêche, interface),
+  moteurs en boucle avec curseurs régime / gaz, tonnerre à 4 distances, et
+  l'AMBIANCE (le vrai ambiance.js) jouée sur une fausse scène réglée par
+  curseurs (arbres, persistants, voitures qui passent, chaussée mouillée, eau,
+  vitesse, hauteur, nuit) ; `ambiance.regrille()` refait la grille d'arbres.
+  Tout NOUVEAU son d'audio.js doit y recevoir son bouton.
+- `?labo` dans le jeu (`src/labo.js`, chargé à la demande ; lien du sommaire
+  avec `&nocadre`) : curseur d'heure (`globalThis.__forcePhase`), défilement
+  lent / rapide, retour à l'horloge du jeu, météo imposée (`setMeteoImposee`),
+  « aller à… » un POI (lâché de 30 m).
+- `/destruction.html` (prototype existant) est lié depuis le sommaire.
+- Pages ajoutées aux entrées de build (vite.config.js).

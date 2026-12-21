@@ -17,6 +17,8 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         destruction: fileURLToPath(new URL('./destruction.html', import.meta.url)),
+        labo: fileURLToPath(new URL('./labo.html', import.meta.url)),
+        sons: fileURLToPath(new URL('./sons.html', import.meta.url)),
       },
     },
   },
