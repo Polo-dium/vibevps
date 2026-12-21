@@ -151,7 +151,6 @@ function patchTerrain(ctx, tex, bound) {
     uCanE: { value: new THREE.Color(0x2e4a35) },
     // FORÊTS (17/12/2026) : part « bois » de chaque pixel (bois OSM, balmes,
     // parcs boisés), cuite par paintCanopy → sol forestier et canopée continue
-    uForet: { value: foretVide() },
     uIvy: { value: new THREE.Color(0x26381c) },
     uIvyK: { value: season === 'hiver' ? 0.62 : 0.4 },
   };
@@ -168,7 +167,6 @@ uniform vec3 uLandBox;
 uniform vec3 uLawn, uWood, uSand;
 uniform sampler2D uCanopy;
 uniform vec3 uCanD, uCanE;
-uniform sampler2D uForet;
 uniform vec3 uIvy;
 uniform float uIvyK;
 varying vec2 vLandXZ;
@@ -204,7 +202,7 @@ float landNoise(vec2 p) {
   // qui fait le sous-bois lyonnais l'hiver), sol assombri sous les houppiers ;
   // la photo de sous-bois (render/matieres.js) suit landW.y
   float fo = 0.0;
-  if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) fo = texture2D(uForet, luv).r;
+  if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) fo = texture2D(uCanopy, luv).b;
   if (fo > 0.02) {
     float fw = smoothstep(0.04, 0.55, fo) * (1.0 - landW.x) * (1.0 - landW.z);
     float f1 = landNoise(vLandXZ * 0.33), f2 = landNoise(vLandXZ * 1.6), f3 = landNoise(vLandXZ * 0.07);
@@ -253,14 +251,8 @@ float landNoise(vec2 p) {
   return true;
 }
 
-function foretVide() {
-  const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
-  t.needsUpdate = true;
-  return t;
-}
-
 function canopyVide() {
-  const t = new THREE.DataTexture(new Uint8Array([0, 0]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType);
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.needsUpdate = true;
   return t;
 }
@@ -294,17 +286,18 @@ export function paintCanopy(ctx, spots, ever) {
     }
   }
   for (let k = 0; k < N * N * 2; k++) if (blur[k]) out[k] = Math.round(255 * (1 - Math.exp(-blur[k] / pa * 1.1)));
-  const t = new THREE.DataTexture(out, N, N, THREE.RGFormat, THREE.UnsignedByteType);
+  // UNE texture pour la canopée (R, G) ET la carte des forêts (B) — 21/12/2026 :
+  // le sol comptait 17 textures au palier Élevé, les GPU à 16 unités (iPad)
+  // perdaient la dernière : carte d'occupation illisible, sol en aplats
+  const fo = foretMap(ctx, N);
+  const rgba = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) {
+    rgba[k * 4] = out[k * 2]; rgba[k * 4 + 1] = out[k * 2 + 1]; rgba[k * 4 + 2] = fo ? fo[k] : 0; rgba[k * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(rgba, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   U.uCanopy.value = t;
-  const fo = foretMap(ctx, N);
-  if (fo) {
-    const ft = new THREE.DataTexture(fo, N, N, THREE.RedFormat, THREE.UnsignedByteType);
-    ft.magFilter = ft.minFilter = THREE.LinearFilter;
-    ft.needsUpdate = true;
-    U.uForet.value = ft;
-  }
   delete ctx.__canopyU;
   return spots.length;
 }

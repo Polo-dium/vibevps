@@ -455,7 +455,7 @@ export function createUi() {
       `<span style="font-size:13px;">touches ${session.hits} / tirs ${session.shots} · précision ${acc}%</span>`;
   }
 
-  function setAmmo(ammo, reloading, visible, spec) {
+  function setAmmo(ammo, reloading, visible, spec, duo = null) {
     if (!visible) {
       ammoEl.classList.add('hidden');
       return;
@@ -464,6 +464,19 @@ export function createUi() {
     const nom = spec ? `<div class="ammo-name">${spec.emoji ?? ''} ${escapeHtml(String(spec.nom ?? ''))}</div>` : '';
     if (spec?.melee) {
       ammoEl.innerHTML = nom;
+      return;
+    }
+    if (duo) {
+      // doubles pistolets : un compteur par arme (gauche | droite), chacune
+      // se recharge seule
+      const cote = (n, rl) => rl
+        ? '<span class="ammo-duo rl">↻</span>'
+        : `<span class="ammo-duo${n <= duo.mag * 0.25 ? ' bas' : ''}">${n}</span>`;
+      const pc = (n, rl) => (rl ? 0 : Math.max(0, Math.min(100, (n / duo.mag) * 100)));
+      ammoEl.classList.remove('low');
+      ammoEl.innerHTML = `${cote(duo.l, duo.rl)}<span class="ammo-sep">|</span>${cote(duo.r, duo.rr)}` +
+        `<span class="ammo-mag">/ ${duo.mag}</span>` +
+        `<div class="ammo-ticks duo"><i style="width:${pc(duo.l, duo.rl) / 2}%"></i><i class="d" style="width:${pc(duo.r, duo.rr) / 2}%"></i></div>${nom}`;
       return;
     }
     const mag = spec?.mag ?? 30;

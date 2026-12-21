@@ -204,8 +204,10 @@ export function treeTrunkGeometry() {
 let bareTrunkGeo = null;
 export function bareTrunkGeometry() {
   if (bareTrunkGeo) return bareTrunkGeo;
-  const trunk = new THREE.CylinderGeometry(0.19, 0.32, 2.3, 8);
-  trunk.translate(0, 0.15, 0);
+  // le fût va jusqu'à la FOURCHE de la couronne nue (instance à 3,6 s,
+  // fourche à −0,2 × 0,95 s → 2,2 au-dessus du centre du tronc)
+  const trunk = new THREE.CylinderGeometry(0.135, 0.32, 3.25, 8);
+  trunk.translate(0, 0.625, 0);
   // collet évasé en douceur (pas un socle de colonne)
   const flare = new THREE.CylinderGeometry(0.32, 0.44, 0.4, 8, 1, true);
   flare.translate(0, -1.0, 0);
@@ -419,8 +421,11 @@ export function bareCrownGeometry() {
   // est un ovoïde plein jusqu'en bas (avant : un V depuis un seul point, une
   // ombrelle d'acacia vue de la pelouse).
   const base = new THREE.Vector3(0, -1.25, 0), low = new THREE.Vector3(0, -0.75, 0), fork = new THREE.Vector3(0, -0.2, 0);
-  limb(base, low, 0.17, 0.16, 6, cB, cA);
-  limb(low, fork, 0.16, 0.14, 6, cA, cA);
+  // (âme mince : le FÛT monte jusqu'à la fourche — bareTrunkGeometry. La
+  // couronne est élargie par instance (rayon relevé au LiDAR) bien plus que
+  // le tronc : cette âme, à 17 cm, sortait en manchon plus gros que le fût)
+  limb(base, low, 0.07, 0.07, 5, cA, cA);
+  limb(low, fork, 0.07, 0.065, 5, cA, cA);
   // les pointes se posent sur un ovoïde (centre 0,6 m au-dessus du centre
   // d'instance, 2,2 m de rayon à plat, 2,3 m en hauteur)
   const C = new THREE.Vector3(0, 0.6, 0), RX = 2.2, RY = 2.3;

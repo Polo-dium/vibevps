@@ -183,6 +183,18 @@ const LIEUX = {
   rayons3: { from: 'basilique', dx: 260, dz: -40, yaw: 0.4, pitch: 0.05, js: 'globalThis.__forcePhase = 0.05; await new Promise((r) => setTimeout(r, 1500));' },
   rayons4: { from: 'basilique', dx: 200, dz: 60, yaw: -1.2, pitch: 0.05, js: 'globalThis.__forcePhase = 0.13; await new Promise((r) => setTimeout(r, 1500));' },
   rayons5: { from: 'roi', dx: 1309, dz: -2115, yaw: -1.57, pitch: 0.08, js: 'globalThis.__forcePhase = 0.05; await new Promise((r) => setTimeout(r, 1500));' },
+  // retours de Polo du 21/12/2026 (tablette) : sols sans texture, Saint-Jean, fontaines
+  solbelle: { x: 141, z: -11, hauteur: '+0.1', yaw: 0.1, pitch: -0.42 },
+  solbelle2: { x: 111, z: -32, hauteur: '+0.1', yaw: 1.0, pitch: -0.3 },
+  solstjean: { x: -340, z: -232, hauteur: '+0.1', yaw: -0.3, pitch: -0.45 },
+  solfourv: { x: -696, z: -476, hauteur: '+0.1', yaw: 1.3, pitch: -0.1 },
+  solrue: { x: -101, z: -110, hauteur: '+0.1', yaw: 1.4, pitch: -0.4 },
+  stjeanface: { x: -418, z: -359, hauteur: '+0.1', yaw: -2.2, pitch: 0.28 },
+  fontbelle: { x: -38, z: 26, hauteur: '+0.1', yaw: 1.45, pitch: 0.0 },
+  fontjacobins: { from: 'place-des-jacobins', dx: 14, dz: 6, to: 'place-des-jacobins', pitch: 0.12 },
+  troncs: { x: -624, z: -486, hauteur: '+0.1', yaw: -1.57, pitch: 0.5 },
+  troncs2: { x: 111, z: -32, hauteur: '+0.1', yaw: 1.2, pitch: 0.25 },
+  // parapluie tenu en main : --meteo=pluie --eval=tools/eval-parapluie.js --ecran (se place devant un PNJ de Bellecour)
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },
   porte: { x: 1045, z: -2156, hauteur: 2, yaw: -1.67, pitch: 0.06 },
@@ -411,7 +423,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     });
   }
   const start = Date.now();
-  await page.goto(`${URL}/?debug&meteo=${depart === "gris" ? "gris" : "clair"}${QUERY ? "&" + QUERY : ""}`);
+  await page.goto(`${URL}/?debug&meteo=${arg("meteo", "") || (depart === "gris" ? "gris" : "clair")}${QUERY ? "&" + QUERY : ""}`); // --meteo=pluie|orage|neige|brume
   await page.fill('input[placeholder="Ton pseudo"]', `Banc${Date.now() % 1e6}`);
   await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
   await page.waitForFunction(() => window.__game?.ctx?.pois?.length > 5 && window.__game.ctx.worldBound, null, { timeout: 600000 });

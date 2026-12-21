@@ -3538,3 +3538,44 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   journal, boire en terrasse ; les PNJ causeurs et les marchands n'ont pas ces
   clips ; les autres joueurs ne voient pas les mêmes scènes (local, comme les
   passants).
+
+### Retours de Polo du 21/12/2026 (tablette, palier Élevé) : sol en aplats, doubles pistolets, parapluies, troncs, Saint-Jean, fontaines
+
+- SOL SANS TEXTURE (aplats gris / verts à Bellecour, Saint-Jean, Fourvière) : le
+  matériau du sol comptait 17 TEXTURES au palier Élevé (16 + la carte des ombres
+  de ville ajoutée le matin) ; les GPU à 16 unités (iPad) perdent la dernière →
+  carte d'occupation illisible, ni matières ni dallage. Ramené à 13 : canopée et
+  forêts dans UNE texture RGBA (`uCanopy`, B = forêt ; plus de `uForet`), et
+  `material.userData.leger` (posé sur le sol, lu par enhance.js) = copie PBR sans
+  relief ni rugosité tirés de la texture ni texture de détail. RÈGLE : aucun
+  matériau au-dessus de 14 textures. Contrôle : `node tools/banc-photos.mjs
+  --palier=eleve --lieux=carnot --eval=tools/eval-textures.js` (liste des
+  programmes à 9 textures et plus). NON reproduit ici (le rendu logiciel a 32
+  unités) : cause établie par le décompte, à confirmer sur la tablette.
+- DOUBLES PISTOLETS : le pontet des deux armes était modelé à x = 0 (la pièce
+  qui flottait entre les deux) — `triggerGuard(…, x)`. Le modèle est un groupe
+  à DEUX sous-groupes (`userData.sides`). CHAQUE pistolet a son chargeur et se
+  recharge SEUL dès qu'il est vide (`akimboRl`, weapon.js) : il plonge sous
+  l'écran avec sa main (prises `GRIPS.akimbo` déplacées à chaque image) pendant
+  que l'autre tire ; touche Recharger = les deux, décalés de 0,35 s. HUD
+  « gauche | droite / chargeur » (4e argument de `onAmmoChange`, `ui.setAmmo(…,
+  duo)`). Plus de gag ni de panne de rechargement pour cette arme. Banc :
+  `globalThis.__akimboDip = 0..1` fige la plongée du pistolet droit.
+- PARAPLUIES (npcs.js) : tenus EN MAIN — poignée devant l'épaule droite, la
+  main droite y vient par `group.userData.mains` ; `upgradeInPlace` appelle
+  `av.adopt(g)` (avatars.js) pour que la cinématique inverse travaille dans le
+  repère du vrai groupe. Humains sculptés (palier Bas) : parapluie au même
+  endroit, bras non levé. Banc : `--meteo=pluie --eval=tools/eval-parapluie.js
+  --ecran` (banc-photos accepte `--meteo=`).
+- TRONCS D'HIVER : la couronne nue portait une âme de 17 cm élargie avec le
+  houppier (rayon du LiDAR), plus grosse que le fût → manchon en haut du tronc.
+  Âme à 7 cm, et `bareTrunkGeometry` monte jusqu'à la fourche (bas-port : idem).
+- SAINT-JEAN : avec trois portails, contreforts à ±0,33 fw (plus minces), rosace
+  bornée par eux (~8 m au lieu de 12), portail central entre eux, portails
+  latéraux centrés sous les tours.
+- FONTAINES : `world/fontaines.js` `batirFontaine(kind, { pool, jet }, o)` —
+  pierre tournée (LatheGeometry) en UN maillage à couleurs de sommets, nappes
+  d'eau (texture de filets qui défile, `tickFontaines(dt)` appelé par city.js),
+  panaches à origine au pied. `vasques` (Bellecour ; Jacobins avec `statues`),
+  `saintjean` (bassin octogonal, piédestal à quatre vasques, édicule à arcades
+  et dôme, groupe sculpté inventé). Bartholdi et République inchangés.

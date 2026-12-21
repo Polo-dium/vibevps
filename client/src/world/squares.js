@@ -7,6 +7,7 @@ import { MAP } from './mapScale.js';
 import { roadHalf } from './roadfit.js';
 import { sculpt, paint } from '../render/sculpt.js';
 import { detail } from '../render/detail.js';
+import { batirFontaine } from './fontaines.js';
 
 // PLACES ET REPÈRES DU VRAI LYON (ville OSM) : les données OSM n'ont que
 // les bâtiments et les rues — les grandes places restaient en sol nu (en
@@ -148,7 +149,7 @@ function paving(ctx, cx, cz, w, d, yaw, lift = 0.035) {
 }
 
 const STONE = 0xc9c0ae;
-function fountain(ctx, x, z, kind, waterMat) {
+function fountain(ctx, x, z, kind, waterMat, yaw = 0) {
   const y = Math.max(0, floorY(ctx, x, z));
   const stone = new THREE.MeshLambertMaterial({ color: STONE });
   const bronze = new THREE.MeshStandardMaterial({ color: 0x3e3a33, metalness: 0.7, roughness: 0.45 });
@@ -197,23 +198,11 @@ function fountain(ctx, x, z, kind, waterMat) {
       jet(Math.cos(a) * (R - 1.6), 0.6, Math.sin(a) * (R - 1.6), 1.0, 0.18);
     }
   } else if (kind === 'jacobins' || kind === 'saintjean') {
-    // Fontaine à vasques superposées (Jacobins : quatre statues autour)
-    const big = kind === 'jacobins';
-    const R = big ? 5 : 3.2;
-    add(new THREE.CylinderGeometry(R, R + 0.25, 0.6, 24), stone, 0, 0.3, 0);
-    add(new THREE.CircleGeometry(R - 0.35, 24).rotateX(-Math.PI / 2), waterMat.pool, 0, 0.55, 0).castShadow = false;
-    add(new THREE.CylinderGeometry(0.5, 0.8, big ? 3.2 : 2.2, 10), stone, 0, big ? 1.9 : 1.4, 0);
-    add(new THREE.CylinderGeometry(big ? 2.2 : 1.5, 0.6, 0.45, 18), stone, 0, big ? 3.4 : 2.5, 0);
-    add(new THREE.CylinderGeometry(0.35, 0.5, 1.6, 10), stone, 0, big ? 4.4 : 3.3, 0);
-    add(new THREE.CylinderGeometry(big ? 1.1 : 0.8, 0.35, 0.3, 14), stone, 0, big ? 5.2 : 4.1, 0);
-    jet(0, big ? 5.3 : 4.2, 0, 1.2, 0.22);
-    if (big) {
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * Math.PI * 2;
-        add(new THREE.CapsuleGeometry(0.3, 1.0, 4, 8), bronze, Math.cos(a) * 1.5, 2.4, Math.sin(a) * 1.5);
-        add(new THREE.SphereGeometry(0.22, 8, 6), bronze, Math.cos(a) * 1.5, 3.2, Math.sin(a) * 1.5);
-      }
-    }
+    // pierre tournée, nappes d'eau, édicule de Saint-Jean : world/fontaines.js
+    const f = batirFontaine(kind === 'jacobins' ? 'vasques' : 'saintjean', waterMat, kind === 'jacobins' ? { R: 5, statues: true, jets: 12 } : {});
+    g.add(f.group);
+    jets.push(...f.jets);
+    g.rotation.y = yaw;
   } else if (kind === 'jets') {
     // GRAND BASSIN RECTANGULAIRE de la place de la République (si grand
     // qu'on ne traverse pas la place en diagonale) : margelle de pierre,
@@ -231,7 +220,7 @@ function fountain(ctx, x, z, kind, waterMat) {
   if (kind === 'jets') {
     ctx.colliders.push({ minX: x - 5.2, maxX: x + 5.2, minZ: z - 17.4, maxZ: z + 17.4, minY: y, maxY: y + 0.45 });
   } else {
-    const r = kind === 'bartholdi' ? 8.3 : kind === 'jacobins' ? 5.3 : 3.5;
+    const r = kind === 'bartholdi' ? 8.3 : kind === 'jacobins' ? 7.2 : 5.2;
     ctx.colliders.push({ minX: x - r * 0.75, maxX: x + r * 0.75, minZ: z - r * 0.75, maxZ: z + r * 0.75, minY: y, maxY: y + 0.7 });
   }
   return jets;
@@ -369,7 +358,7 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
     if (kind) {
       // Bartholdi : côté nord de la place, face à l'Hôtel de Ville
       const fz = kind === 'bartholdi' ? z - d * scale * 0.18 : z;
-      jets.push(...fountain(ctx, x, fz, kind, waterMat));
+      jets.push(...fountain(ctx, x, fz, kind, waterMat, ov?.[2] ?? 0));
       if (plan) plan.fountainAt = [x, fz];
     }
     ctx.pois?.push({ id: nom.toLowerCase().replace(/\W+/g, '-'), nom, emoji: EMOJI[nom] ?? '⛲', x, z });

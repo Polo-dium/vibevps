@@ -249,7 +249,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const model = cloneSkinned(gltf.scene);
   // les modèles regardent +z ; convention du jeu : regard vers -z au repos
   model.rotation.y = Math.PI;
-  const group = new THREE.Group();
+  let group = new THREE.Group();
+  let adopte = false; // upgradeInPlace : les pièces vivent dans le groupe de l'humain d'origine
   group.add(model);
   const meshes = [];
   // matériaux propres à l'instance (le flash rouge ne doit teinter qu'elle) ;
@@ -381,7 +382,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     avatarStats.animated++;
     mixer.update(acc);
     acc = 0;
-    group.position.y = group.userData.baseY ?? group.position.y;
+    if (!adopte) group.position.y = group.userData.baseY ?? group.position.y;
     tenirMains();
   }
   // MAINS SUR CE QU'ON TIENT, chez les AUTRES joueurs (guidon de motoneige :
@@ -766,6 +767,9 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   avatarStats.groups.push(group);
   avatarStats.models.push(model);
   return (moi = {
+    // upgradeInPlace : le squelette a changé de groupe — bras posés par
+    // cinématique inverse (parapluie, guidon) dans le repère du VRAI groupe
+    adopt(g) { group = g; adopte = true; },
     armR,
     // ragdoll : start(dx, dz) = sens de la poussée ; step(dt, solY) ; stop()
     ragdollStart: ragStart,
@@ -960,6 +964,7 @@ export function upgradeInPlace(ctx, human, name, { seated = false, talk = false,
     g.remove(human.mesh);
     for (const c of [...av.group.children]) g.add(c);
     av.group.userData = g.userData; // far / crouch / baseY lus par l'animation
+    av.adopt?.(g);
     for (const m of av.hitMeshes) {
       if (proto.onHit) m.userData.onHit = proto.onHit;
       if (proto.aimPoint) m.userData.aimPoint = proto.aimPoint;

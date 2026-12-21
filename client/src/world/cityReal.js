@@ -1882,6 +1882,7 @@ export function buildTerrainMesh(ctx, bound, data) {
       ],
     })
   );
+  mesh.material.userData.leger = true; // (render/enhance.js : budget de textures du sol, 16 unités sur mobile)
   ctx.scene.add(mesh);
   ctx.terrainMesh = mesh; // world/jardins.js repeint les jardins des collines
 }

@@ -151,7 +151,7 @@ function buildBasPorts(ctx, rhone, polys) {
   lawnMesh.material.userData.noSeason = true;
   mk(face, 0x9a917f, 'bas-port-parement');
   // platanes du bas-port (troncs + houppiers instanciés)
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 3, 6).translate(0, 1.5, 0),
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(currentSeason() === 'hiver' ? 0.12 : 0.16, 0.22, currentSeason() === 'hiver' ? 3.9 : 3, 6).translate(0, currentSeason() === 'hiver' ? 1.95 : 1.5, 0),
     swapMap(new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), 'ecorce', { normalOnly: true, normalScale: 1.4 }), trees.length);
   // hiver : platanes dépouillés (branches nues, trees.js)
   const bare = currentSeason() === 'hiver';

@@ -16,6 +16,7 @@ import {
   makeRand, riverCx, riverHalf,
 } from './layout.js';
 import { MAP } from './mapScale.js';
+import { batirFontaine, tickFontaines } from './fontaines.js';
 import { roadWetness } from '../render/road.js';
 
 // Teintes réalistes des façades lyonnaises : ocres, crèmes, roses, saumons
@@ -1178,47 +1179,25 @@ export function buildGrandeRoue(ctx) {
   addInvisibleWall(ctx, { x, z, w: 4.5, h: 3, d: 2.5 });
 }
 
-// Fontaine (clin d'œil à Bartholdi)
+// Fontaine de la place (inventée) : vasques superposées en pierre tournée,
+// nappes d'eau et panaches — world/fontaines.js (21/12/2026 ; avant : un
+// cylindre, un cône et un jet en cône opaque)
 export function buildFountain(ctx) {
   const x = -22 * MAP.k, z = 12 * MAP.k;
-  const basin = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.6, 2.8, 0.7, 14),
-    new THREE.MeshLambertMaterial({ color: 0xbab2a2 })
-  );
-  basin.position.set(x, 0.35, z);
-  ctx.scene.add(basin);
-  const water = new THREE.Mesh(
-    new THREE.CircleGeometry(2.35, 14),
-    new THREE.MeshPhongMaterial({
-      color: 0x2e7d8c, emissive: 0x14464f,
-      specular: 0xbdd9e2, shininess: 90,
-    })
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(x, 0.66, z);
-  ctx.scene.add(water);
-  const column = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.4, 0.55, 1.6, 10),
-    new THREE.MeshLambertMaterial({ color: 0xaaa294 })
-  );
-  column.position.set(x, 1.4, z);
-  ctx.scene.add(column);
-  const jet = new THREE.Mesh(
-    new THREE.ConeGeometry(0.5, 1.6, 10),
-    new THREE.MeshLambertMaterial({
-      color: 0xe6f3f7, emissive: 0x5a747c, transparent: true, opacity: 0.6,
-    })
-  );
-  jet.position.set(x, 2.8, z);
-  ctx.scene.add(jet);
+  const f = batirFontaine('vasques', {
+    pool: new THREE.MeshStandardMaterial({ color: 0x2b5258, roughness: 0.08, metalness: 0 }),
+    jet: new THREE.MeshLambertMaterial({ color: 0xe8f4f8, emissive: 0x4a6870, transparent: true, opacity: 0.55, depthWrite: false }),
+  }, { R: 3.1, jets: 6 });
+  f.group.position.set(x, 0, z);
+  ctx.scene.add(f.group);
+  let t = 0;
   ctx.updatables.push((dt) => {
-    void dt;
-    const s = 0.9 + Math.sin(performance.now() / 300) * 0.12;
-    jet.scale.set(s, 1 + Math.sin(performance.now() / 410) * 0.1, s);
+    t += dt;
+    tickFontaines(dt); // filets d'eau de TOUTES les fontaines (texture partagée)
+    for (let i = 0; i < f.jets.length; i++) f.jets[i].scale.y = 0.85 + 0.15 * Math.sin(t * 3 + i * 1.7);
   });
-  ctx.colliders.push({
-    minX: x - 2.8, maxX: x + 2.8, minY: 0, maxY: 1.0, minZ: z - 2.8, maxZ: z + 2.8,
-  });
+  const r = f.rayon * 0.8;
+  ctx.colliders.push({ minX: x - r, maxX: x + r, minY: 0, maxY: 1.05, minZ: z - r, maxZ: z + r });
 }
 
 // Mobilier urbain : bancs et stations Vélo'v

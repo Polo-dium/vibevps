@@ -281,6 +281,10 @@ export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, onRocketFired, getGroundY, onWeaponChange, worldHit,
   onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom, interludeJam,
 }) {
+  // Doubles pistolets : le HUD reçoit en plus l'état de CHAQUE arme
+  // (4e argument { l, r, rl, rr, mag } — rl / rr = en rechargement)
+  const tellAmmo = onAmmoChange;
+  onAmmoChange = (a, r, sp) => tellAmmo(a, r, sp, sp?.akimbo ? akimboHud() : null);
   const interlude = createInterlude(interludeView(), () => onGagDeath?.(), interludeRandom, interludeJam, () => bangInFace());
   let waitRelease = false;
   const impacts = createImpacts(scene);
@@ -583,9 +587,32 @@ export function createWeapon(camera, scene, shootables, {
   let akimboSide = 1; // double pistolets : dernier canon parti (1 = droit)
   let triggerLeftDown = false; // détente du pistolet GAUCHE (akimbo)
   const akimboAmmo = { 1: 30, '-1': 30 }; // 30 balles dans CHAQUE pistolet
+  // CHAQUE pistolet se recharge SEUL (21/12/2026, demande de Polo) : vide,
+  // il plonge hors champ, revient plein ~`reload` s plus tard ; l'autre
+  // continue de tirer. `akimboRl[côté]` = temps restant, `akimboRlT` = durée.
+  const akimboRl = { 1: 0, '-1': 0 };
+  const akimboRlT = { 1: 1, '-1': 1 };
+  const AKIMBO_BASE = { r: [...GRIPS.akimbo.r.pos], l: [...GRIPS.akimbo.l.pos] };
   function refillAkimbo() {
     akimboAmmo[1] = spec.magSide ?? 30;
     akimboAmmo['-1'] = spec.magSide ?? 30;
+    akimboRl[1] = akimboRl['-1'] = 0;
+  }
+  function akimboHud() {
+    return { l: akimboAmmo['-1'], r: akimboAmmo[1], rl: akimboRl['-1'] > 0, rr: akimboRl[1] > 0, mag: spec.magSide ?? 30 };
+  }
+  function akimboReload(side, k = 1) {
+    if (akimboRl[side] > 0 || akimboAmmo[side] >= (spec.magSide ?? 30)) return false;
+    akimboRl[side] = akimboRlT[side] = spec.reload * k;
+    audio.reload(akimboRl[side]);
+    return true;
+  }
+  // pistolet qui plonge : 0 en main → 1 hors champ → 0 (plein)
+  function akimboDip(side) {
+    if (akimboRl[side] <= 0) return 0;
+    const p = 1 - akimboRl[side] / akimboRlT[side];
+    const e = (x) => x * x * (3 - 2 * x);
+    return p < 0.22 ? e(p / 0.22) : p > 0.74 ? e((1 - p) / 0.26) : 1;
   }
 
   // Fusil de précision : la mise en joue zoome la caméra et remplace
@@ -876,6 +903,16 @@ export function createWeapon(camera, scene, shootables, {
 
   function reload() {
     if (interlude.blocked) return;
+    if (spec.akimbo) {
+      // touche Recharger : chaque pistolet entamé repart (le plus vide d'abord
+      // si les deux le sont : l'autre suit 0,35 s après, jamais désarmé d'un coup)
+      if (!state.weaponEquipped) return;
+      const a = akimboAmmo[1] <= akimboAmmo['-1'] ? 1 : -1;
+      const one = akimboReload(a, akimboAmmo[a] > 0 ? 0.8 : 1);
+      if (akimboReload(-a, akimboAmmo[-a] > 0 ? 0.8 : 1) && one) { akimboRl[-a] += 0.35; akimboRlT[-a] += 0.35; }
+      onAmmoChange(ammo, false, spec);
+      return;
+    }
     if (state.weaponEquipped && !spec.melee && reloading <= 0 && ammo < spec.mag) {
       // balle par balle : la durée dépend de ce qui manque
       // RECHARGEMENT TACTIQUE : chargeur pas encore vide (une balle reste
@@ -1032,6 +1069,7 @@ export function createWeapon(camera, scene, shootables, {
     if (spec.akimbo) {
       akimboAmmo[akimboSide] -= 1;
       ammo = akimboAmmo[1] + akimboAmmo['-1'];
+      if (akimboAmmo[akimboSide] <= 0) akimboReload(akimboSide);
     } else {
       ammo -= 1;
     }
@@ -1094,7 +1132,8 @@ export function createWeapon(camera, scene, shootables, {
     heat = Math.min(1, heat + (spec.fire < 0.2 ? 0.2 : 0.5));
     barrelT = Math.min(1, barrelT + (spec.fire < 0.06 ? 0.018 : spec.fire < 0.2 ? 0.03 : 0.1));
 
-    if (ammo <= 0) {
+    if (spec.akimbo) onAmmoChange(ammo, false, spec);
+    else if (ammo <= 0) {
       // balle par balle : la durée dépend de ce qui manque
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
       reloadTotal = reloading;
@@ -1275,6 +1314,30 @@ export function createWeapon(camera, scene, shootables, {
 
     if (!state.weaponEquipped) return;
 
+    if (spec.akimbo) {
+      for (const side of [1, -1]) {
+        if (akimboRl[side] <= 0) continue;
+        akimboRl[side] -= dt;
+        if (akimboRl[side] <= 0) {
+          akimboRl[side] = 0;
+          akimboAmmo[side] = spec.magSide ?? 30;
+          ammo = akimboAmmo[1] + akimboAmmo['-1'];
+          onAmmoChange(ammo, false, spec);
+        }
+      }
+      // le pistolet qui se recharge plonge sous l'écran, sa main avec lui
+      const sides = models[curId]?.userData.sides;
+      for (const side of [1, -1]) {
+        const d = side > 0 && globalThis.__akimboDip != null ? globalThis.__akimboDip : akimboDip(side), g = sides?.[side]; // (__akimboDip : banc, plongée figée du pistolet droit)
+        if (g) { g.position.y = -0.42 * d; g.position.z = 0.1 * d; g.rotation.x = -0.5 * d; }
+        const key = side > 0 ? 'r' : 'l', base = AKIMBO_BASE[key], pos = GRIPS.akimbo[key].pos;
+        // (la poignée suit la bascule du pistolet autour de l'origine du modèle)
+        const c = Math.cos(-0.5 * d), sn = Math.sin(-0.5 * d);
+        pos[0] = base[0];
+        pos[1] = base[1] * c - base[2] * sn - 0.42 * d;
+        pos[2] = base[1] * sn + base[2] * c + 0.1 * d;
+      }
+    }
     const wasReloading = reloading > 0;
     if (reloading > 0 && spec.roundReload) {
       // BALLE PAR BALLE : une cartouche de plus à chaque tranche de temps ;
@@ -1333,10 +1396,12 @@ export function createWeapon(camera, scene, shootables, {
       // Les deux maintenues ensemble : tir alterné droite/gauche.
       if (freeToAct && cooldown <= 0 && gunDown < 0.12 && reloading <= 0) {
         let side = 0;
-        if (triggerDown && triggerLeftDown) side = -akimboSide;
+        const can = (sd) => akimboAmmo[sd] > 0 && akimboRl[sd] <= 0;
+        // (les deux tenues : on alterne, et si l'un recharge l'autre tire seul)
+        if (triggerDown && triggerLeftDown) side = can(-akimboSide) ? -akimboSide : akimboSide;
         else if (triggerDown) side = 1;
         else if (triggerLeftDown) side = -1;
-        if (side !== 0 && akimboAmmo[side] <= 0) side = 0; // ce canon est vide
+        if (side !== 0 && !can(side)) side = 0; // ce pistolet est vide ou se recharge
         if (side !== 0) {
           akimboSide = side;
           shoot();

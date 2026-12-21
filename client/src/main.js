@@ -1352,7 +1352,7 @@ async function boot() {
   const weapon = createWeapon(camera, scene, ctx.shootables, {
     onGagDeath: () => net.send({ t: 'ouch', cause: 'curiosite', dmg: 100 }),
     interludeJam: () => !ctx.inHiFi && !state.driving, // pas de panne en match
-    onAmmoChange: (ammo, reloading, spec) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec),
+    onAmmoChange: (ammo, reloading, spec, duo) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec, duo),
     onShot: (a, b, silenced) => {
       net.send(silenced ? { t: 'shot', a, b, s: 1 } : { t: 'shot', a, b });
       // la détonation fait s'envoler les pigeons du coin
@@ -2190,6 +2190,7 @@ async function boot() {
   ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
   ctx.jumpHeld = () => !state.overlayOpen && controls.jumpHeld(); // saut chargé à ski (glisse.js)
   ctx.rangerArme = () => { if (state.weaponEquipped) weapon.toggle(false); }; // pédalo, manèges calmes
+  if (window.__game) Object.assign(window.__game, { weapon, npcs }); // bancs (?debug)
 
   // Easter egg de la statue : voix royale, clameur… puis VENGEANCE. Les
   // gones alentour se muent en Garde Royale et chassent le régicide.

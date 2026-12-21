@@ -45,11 +45,12 @@ function roughnessFrom(src) {
 
 // Texture de détail en coordonnées monde (projection selon la face :
 // sol → xz, murs → xy ou zy), fondue au-delà de ~40 m pour éviter le moiré.
-function addDetail(mat) {
+function addDetail(mat, leger = false) {
   const detailMap = detailNoise();
   const extra = mat.userData.shaderPatch; // patch propre au matériau d'origine
   mat.onBeforeCompile = (shader) => {
     extra?.(shader);
+    if (leger) return;
     shader.uniforms.detailMap = { value: detailMap };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDWPos;\nvarying vec3 vDWN;')
@@ -71,7 +72,7 @@ function addDetail(mat) {
           diffuseColor.rgb *= mix(1.0, 0.72 + dd * 0.56, fade);
         }`);
   };
-  mat.customProgramCacheKey = () => 'detail' + (extra ? '|' + mat.userData.shaderPatchKey : '');
+  mat.customProgramCacheKey = () => (leger ? 'leger' : 'detail') + (extra ? '|' + mat.userData.shaderPatchKey : '');
 }
 
 const done = new Map(); // ancien matériau → nouveau
@@ -94,13 +95,17 @@ function upgrade(mat) {
     }
     tex.anisotropy = Math.max(tex.anisotropy, 8);
     tex.needsUpdate = true;
+    // `userData.leger` (sol de la ville) : ni relief ni rugosité tirés de la
+    // texture, ni texture de détail — ce matériau porte déjà ses matières de
+    // près et ses cartes (occupation, canopée, tranchées…) : avec ces trois
+    // textures de plus il dépassait les 16 unités des GPU mobiles
+    const leger = Boolean(mat.userData.leger);
     next = new THREE.MeshStandardMaterial({
       map: tex, color: mat.color, vertexColors: mat.vertexColors,
       emissive: mat.emissive, emissiveMap: mat.emissiveMap, emissiveIntensity: mat.emissiveIntensity,
       side: mat.side, fog: mat.fog, polygonOffset: mat.polygonOffset,
       polygonOffsetFactor: mat.polygonOffsetFactor, polygonOffsetUnits: mat.polygonOffsetUnits,
-      normalMap: normal, normalScale: new THREE.Vector2(0.8, 0.8),
-      roughnessMap: roughTex, roughness: 1,
+      ...(leger ? { roughness: 0.94 } : { normalMap: normal, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: roughTex, roughness: 1 }),
       metalness: 0,
       // les vitres renvoient le ciel ; le diffus garde l'éclairage d'origine
       envMapIntensity: rough.glossy > 0.02 ? 0.75 : 0.6,
@@ -108,7 +113,7 @@ function upgrade(mat) {
     next.name = mat.name;
     next.userData = mat.userData;
     mat.userData.enhanced = next; // (matieres.js swapMap : la photo suit la copie)
-    addDetail(next);
+    addDetail(next, leger);
     // Le code du monde garde une référence vers l'ANCIEN matériau et
     // l'anime (fenêtres allumées la nuit, devantures, flash…) : couleurs
     // partagées par référence, intensité émissive et opacité relayées.

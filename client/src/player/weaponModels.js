@@ -207,14 +207,14 @@ function patina(mat) {
 }
 
 // Pontet en U (profil) entre u0 et u1, sous la carcasse à v0
-export function triggerGuard(k, u0, u1, v0, mat, t = 0.006) {
+export function triggerGuard(k, u0, u1, v0, mat, t = 0.006, x = 0) {
   const d = 0.034;
   k.prof([
     [u0, v0], [u0 + t, v0], [u0 + t, v0 - d + t], [u1 - t, v0 - d + t],
     [u1 - t, v0], [u1, v0], [u1, v0 - d], [u0, v0 - d],
-  ], 0.012, mat, 0, { bevel: 0.002 });
+  ], 0.012, mat, x, { bevel: 0.002 });
   const um = (u0 + u1) / 2;
-  k.prof([[um - 0.004, v0], [um + 0.005, v0], [um, v0 - 0.024], [um - 0.007, v0 - 0.021]], 0.008, mat, 0, { bevel: 0.0015 });
+  k.prof([[um - 0.004, v0], [um + 0.005, v0], [um, v0 - 0.024], [um - 0.007, v0 - 0.021]], 0.008, mat, x, { bevel: 0.0015 });
 }
 
 // AKM : boîtier embouti à flancs plats, couvercle de culasse BOMBÉ et nervuré,
@@ -377,11 +377,16 @@ function buildSniperModel() {
 // Deux pistolets polymère (un par poing, x = ±0,16 — voir les prises akimbo
 // posées sur holder.userData.grips dans weapon.js)
 function buildAkimboModel() {
-  const k = kit();
   const slide = PBR.gunmetal(0x2c2e33);
   const frame = PBR.polymer(0x1d1e21);
   const black = PBR.gunmetal(0x121316);
+  // UN groupe par pistolet (userData.sides) : chacun plonge seul quand il
+  // se recharge (weapon.js) — avant, les deux étaient cuits d'un bloc et le
+  // pontet, oublié à x = 0, flottait entre les deux armes
+  const root = new THREE.Group();
+  root.userData.sides = {};
   for (const side of [-1, 1]) {
+    const k = kit();
     const x = side * 0.16;
     const y = 0.0;
     // Culasse avec stries de préhension
@@ -393,9 +398,12 @@ function buildAkimboModel() {
     // Carcasse + poignée inclinée
     k.prof([[0.2, y + 0.012], [0.4, y + 0.012], [0.4, y - 0.004], [0.28, y - 0.01], [0.255, y - 0.012],
       [0.235, y - 0.11], [0.195, y - 0.113], [0.185, y - 0.1], [0.195, y - 0.02]], 0.028, frame, x, { bevel: 0.005, segments: 2 });
-    triggerGuard(k, 0.255, 0.31, y - 0.006, frame);
+    triggerGuard(k, 0.255, 0.31, y - 0.006, frame, 0.006, x);
+    const g = k.bake();
+    root.add(g);
+    root.userData.sides[side] = g;
   }
-  return k.bake();
+  return root;
 }
 
 // Marteau de chantier : manche bois, tête acier en T (posée de chant)

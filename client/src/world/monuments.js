@@ -766,7 +766,14 @@ function gothicChurch(k, L, W, o) {
   k.box('stone', uf - 0.4, uf, fh - 1.2, fh - 0.8, -fw, fw, stone);
   k.box('stone', uf - 0.4, uf, fh - 4, fh - 3.6, -fw, fw, stone);
   // rosace dans son cercle de pierre
-  const rr = Math.min(3.2, nw * 0.38, Math.max(1.8, (fw - 2 * Math.min(2.6, fw * 0.27)) * 0.9));
+  // TROIS PORTAILS (Saint-Jean, 21/12/2026, capture de Polo : « de gros trucs
+  // devant la rosace ») : les deux contreforts passaient DEVANT une rosace de
+  // 12 m. La travée centrale est bornée par les contreforts (± 0,33 fw, plus
+  // minces), la rosace y tient (~8 m, comme la vraie), le portail central
+  // aussi ; les portails latéraux se centrent sous les tours.
+  const bvC = fw * 0.33, bwC = 0.4;
+  const rr = portals === 3 ? Math.max(1.4, bvC - bwC - 0.12)
+    : Math.min(3.2, nw * 0.38, Math.max(1.8, (fw - 2 * Math.min(2.6, fw * 0.27)) * 0.9));
   const ry = fh - 4.6 - rr;
   const rose = new THREE.CircleGeometry(rr, 28);
   const ruv = rose.attributes.uv.array;
@@ -775,12 +782,13 @@ function gothicChurch(k, L, W, o) {
   k.add('stone', new THREE.TorusGeometry(rr + 0.15, 0.3, 6, 28), { u: uf - 0.1, y: ry, ry: -Math.PI / 2, color: stone });
   // portails : voussures emboîtées (la plus grande contre le mur), vantaux
   // sombres, gâble pointu au-dessus
-  const pv = portals === 1 ? [0] : [-fw * 0.56, 0, fw * 0.56];
+  const pvS = (bvC + bwC + fw) / 2; // milieu entre le contrefort et le bord de la façade
+  const pv = portals === 1 ? [0] : [-pvS, 0, pvS];
   // contreforts de façade entre les portails, à pinacles (11/12/2026)
   if (portals === 3) {
-    for (const bv of [-fw * 0.28, fw * 0.28]) {
-      k.box('stone', uf - 0.9, uf, -1, fh - 4.2, bv - 0.55, bv + 0.55, stone);
-      k.add('stone', new THREE.ConeGeometry(0.62, 3.2, 4), { u: uf - 0.45, y: fh - 4.2 + 1.6, v: bv, ry: Math.PI / 4, color: stone });
+    for (const bv of [-bvC, bvC]) {
+      k.box('stone', uf - 0.9, uf, -1, fh - 4.2, bv - bwC, bv + bwC, stone);
+      k.add('stone', new THREE.ConeGeometry(0.5, 3.2, 4), { u: uf - 0.45, y: fh - 4.2 + 1.6, v: bv, ry: Math.PI / 4, color: stone });
       // niches vides (statues brisées par les huguenots en 1562)
       k.add('plain', new THREE.ShapeGeometry(pointedShape(0.7, 1.9), 6), { u: uf - 0.92, y: 4.6, v: bv, ry: -Math.PI / 2, color: 0x6c6253 });
     }
@@ -803,7 +811,7 @@ function gothicChurch(k, L, W, o) {
     }
   }
   pv.forEach((v, i) => {
-    const w = portals === 1 || i === 1 ? 3.8 : 3;
+    const w = portals === 1 ? 3.8 : i === 1 ? Math.min(3.8, 2 * (bvC - bwC) - 1.15) : Math.min(3, 2 * (fw - pvS) - 1.3);
     const h = w * 1.6;
     for (let r = 0; r < 3; r++) {
       const ww = w + (2 - r) * 0.5, hh = h + (2 - r) * 0.45;

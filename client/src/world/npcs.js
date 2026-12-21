@@ -9,6 +9,9 @@ import { MAP } from './mapScale.js';
 // Parapluie de gone : un manche + une calotte colorée, sorti dès que
 // l'averse partagée (weather.js) se lève — la ville réagit à la météo.
 const UMBRELLA_COLORS = [0xd9333f, 0x2e6fd8, 0xffd23f, 0x3f7a4d, 0x8a4d9e, 0x2c2f36];
+const UMB = [0.27, 1.18, -0.2]; // poignée, repère du personnage
+// poignet juste derrière le manche, doigts vers l'avant, index au-dessus
+const UMB_MAIN = { r: [UMB[0], UMB[1] + 0.03, UMB[2] + 0.07, 0, 0.35, -0.94, 0, 1, 0] };
 function makeUmbrella(i) {
   const g = new THREE.Group();
   const stick = new THREE.Mesh(
@@ -25,8 +28,12 @@ function makeUmbrella(i) {
   );
   canopy.position.y = 0.86;
   g.add(canopy);
-  g.position.set(0.3, 1.35, 0.05); // tenu à bout de bras, au-dessus de la tête
-  g.rotation.z = -0.12;
+  // TENU EN MAIN (21/12/2026) : la poignée (bas du manche) est devant
+  // l'épaule droite — le personnage regarde vers −z — et la main droite
+  // vient s'y poser (`userData.mains`, avatars.js) ; la toile couvre la tête.
+  // Avant : planté à (0,3 ; 1,35 ; +0,05), derrière le dos, il flottait.
+  g.position.set(UMB[0], UMB[1], UMB[2]);
+  g.rotation.z = 0.2; // penché vers la tête
   g.visible = false;
   return g;
 }
@@ -223,6 +230,8 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
     const brolly = rainAmount() > 0.2;
     for (const npc of npcs) {
       npc.umbrella.visible = brolly && npc.mode === 'walk';
+      // la main droite tient le manche (avatars) ; humain sculpté : bras levé
+      npc.group.userData.mains = npc.umbrella.visible ? UMB_MAIN : null;
     }
 
     // Fin de la chasse : la Garde redevient de paisibles gones
@@ -380,7 +389,7 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
     }
   }
 
-  return { update, shout, enrage, calm };
+  return { update, shout, enrage, calm, list: npcs };
 }
 
 function makeBubble() {
