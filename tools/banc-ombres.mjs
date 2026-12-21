@@ -15,7 +15,9 @@ async function loadPlaywright() {
   try { return await import('playwright'); } catch { /* global */ }
   return import(path.join(execSync('npm root -g').toString().trim(), 'playwright', 'index.mjs'));
 }
-const LIEUX = { stjean: [-383, -376, 1.7, -0.283], terreaux: [20, -1180, 1.7, 0], toits: [120, -380, 75, 0.6] };
+// la rue Saint-Jean passe en DERNIER : le premier tour du balayage (64 lignes par image, ~1 s sur un GPU,
+// ~20 s en rendu logiciel) fausserait sa mesure
+const LIEUX = { terreaux: [20, -1180, 1.7, 0], toits: [120, -380, 75, 0.6], stjean: [-383, -376, 1.7, -0.283] };
 
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({

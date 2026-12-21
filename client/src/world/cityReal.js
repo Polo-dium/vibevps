@@ -4606,6 +4606,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // flottaient en voiles fantômes au-dessus de l'horizon
   let jfd = 0, jfe = 0;
   const farKeep = (t) => !L || (t[3] ?? 0) > 4 * KH;
+  const arbresOmbre = [];
   valid.forEach((t, i) => {
     let [x, z, s, ty = 0] = t;
     // BOIS DES COLLINES (11/12/2026) : chênes, platanes et cèdres de 15 à
@@ -4629,6 +4630,9 @@ export function buildGreenery(ctx, data, rand, full = false) {
     m.makeScale(st, s, st);
     m.setPosition(x, ty + 1.2 * s, z);
     trunks.setMatrixAt(i, m);
+    // ombres de ville (render/ombresVille.js) : houppier feuillu = disque [x, z, hauteur, rayon] posé au BAS
+    // de la couronne — à la cime, le feuillage se retrouvait sous son propre plafond d'ombre (arbres noirs)
+    if (ever[i] || !bare) arbresOmbre.push(x, z, ty + 2.6 * s, 2.0 * sx);
     // écorce : celle du platane pour les feuillus, brun-rouge sombre et
     // sans plaques claires pour les cèdres (couleur d'instance)
     trunks.setColorAt(i, ever[i] ? trunkEver : trunkWhite);
@@ -4696,6 +4700,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   }
   ctx.updatables?.push(() => { jour.value = 1 - 0.8 * Math.min(1, ctx.env?.night ?? 0); });
   ctx.treeSpots = valid; // (bancs d'essai)
+  ctx.arbresOmbre = new Float32Array(arbresOmbre);
   // canopée peinte sur le sol au loin (greens.js) : les bois vus d'en haut
   paintCanopy(ctx, valid, ever);
   // Arbres en volume jusqu'à LOD_DIST, imposteurs au-delà (jusqu'à la portée

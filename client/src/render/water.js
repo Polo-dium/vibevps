@@ -221,6 +221,11 @@ export function riverWaterMaterial() {
           graze *= smoothstep(-0.025, 0.01, rq.y);
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, rcol * fr * 1.6, clamp(rc.a, 0.0, 1.0) * 0.85 * graze);
         }
+        // OMBRES DE VILLE (ombresVille.js) : à l'ombre des quais, des ponts et
+        // des immeubles, l'eau trouble ne diffuse plus le soleil et son reflet
+        // du ciel se creuse un peu
+        reflectedLight.indirectDiffuse *= mix(0.55, 1.0, cityShRaw);
+        reflectedLight.indirectSpecular *= mix(0.78, 1.0, cityShRaw);
         // ÉCUME : liseré au pied des quais et sillage en aval des piles de
         // ponts (échantillons décalés vers l'amont = traîne vers le sud)
         if (shoreInfo.z > 0.5) {

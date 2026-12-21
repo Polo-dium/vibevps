@@ -3268,3 +3268,38 @@ cintré autour du bas-relief d'Henri IV, porte sous le cordon de l'étage noble.
 26 400 triangles (fusionnés par matériau, comme avant). Lieux du banc : `hdv`,
 `hdvair`. Réutilisable pour tout monument classique (Palais Saint-Pierre,
 préfecture…).
+
+### Lumière du ciel, ombres des arbres et de l'eau (21/12/2026, suite des ombres de ville)
+
+- LUMIÈRE DU CIEL : la cible S est en RG16F — G = HORIZON MOYEN (sol + moyenne,
+  dans 8 directions, de ce qui dépasse un regard à 35° à ~4 / 9 / 19 m, borné à
+  26 m). Lecture : `cityAoK = 1 − force × smoothstep(0,4 ; 16 m ; G − y)` —
+  rues encaissées, cours et pieds de murs reçoivent moins de ciel, l'effet
+  s'efface en montant le long d'une façade ; appliqué à l'éclairage indirect
+  (`RE_IndirectDiffuse( irradiance * cityAoK, …` dans `lights_fragment_end`) et
+  à la lumière d'appoint (2e directionnelle). Force 0,5 le jour, 0,28 la nuit
+  (main.js), y compris dans le cadre de la vraie carte d'ombre. `?nocielville`
+  coupe. G ne dépend pas du soleil : cuit UNE fois (variante `AVEC_CIEL` du
+  shader de cuisson : fenêtre de départ + premier tour du balayage, 16 × plus
+  rapide que les suivants), puis protégé par `gl.colorMask(true, false, false,
+  false)` posé À LA MAIN autour du rendu (three ne connaît que tout ou rien ;
+  le remettre aussitôt, son cache reste sur « tout écrire »). Recalculé à
+  chaque bande, il coûtait +5 à +20 % en rendu logiciel.
+- ARBRES : `ctx.arbresOmbre` (cityReal.js, Float32 x, z, hauteur, rayon) =
+  un disque par houppier FEUILLU (persistants toute l'année, caducs hors
+  hiver), rendu dans la carte des hauteurs après la ville (`trees` de
+  createCityShadows). Posé au BAS de la couronne (sol + 2,6 × échelle) : à la
+  cime, le feuillage tombait sous son propre plafond d'ombre (arbres noirs).
+  ~19 000 en hiver. L'hiver, les platanes nus ne portent rien : à revoir au
+  printemps (banc à refaire, la saison suit la vraie date).
+- EAU (render/water.js) : `cityShRaw` (l'ombre SANS le fondu du cadre d'ombre
+  réel) assombrit la diffusion (× 0,55) et un peu le reflet du ciel (× 0,78) à
+  l'ombre des quais, des ponts et des immeubles.
+- `debugImage('A', …)` = image de l'horizon moyen. Mémoire : 32 Mo (H) + 64 Mo
+  (S en RG) en cases de 1,7 m ; 8 + 16 Mo sur téléphone au palier Bas.
+- Mesuré (banc-ombres, Bas, rendu logiciel, régime établi) : +2 à +5 % de temps
+  d'image ; le PREMIER lieu mesuré sort à +16 à 20 % tant que le premier tour
+  du balayage n'est pas fini (~20 s en rendu logiciel) — le banc mesure la rue
+  Saint-Jean en dernier pour cette raison. Toujours pas mesuré sur un vrai GPU.
+- Vu au banc, SANS rapport avec ce lot (présent avec `?noombres`) : à l'aube,
+  au palier Bas, le soleil sort en grand carré jaune uni (lieu `bonaparte`).

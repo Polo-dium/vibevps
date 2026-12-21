@@ -1940,6 +1940,7 @@ async function boot() {
       reach: Math.min(quality.preset.viewDistance, 1500) + 120,
       sweepRows: quality.level === 'bas' ? 2 : quality.level === 'moyen' ? 4 : 8,
       reveal: [() => ctx.revealBuildingTiles?.(0, 1), () => revealTiles()],
+      trees: () => ctx.arbresOmbre, // houppiers feuillus (cityReal.js)
     });
     ctx.cityShadows = cityShadows;
     // palier Bas : avec des ombres, le soleil peut reprendre le contraste des
@@ -1947,6 +1948,7 @@ async function boot() {
     if (cityShadows && !SHADOWS) { SUN_MAX = 2.0; FILL_MAX = 0.62; HEMI_DAY = 1.1; }
   }
   // dans le cadre de la vraie carte d'ombre (keep 0), elle seule décide : plus nette et plus juste de près
+  const NO_AO_VILLE = new URLSearchParams(location.search).has('nocielville'); // A/B de la lumière du ciel
   const _csDir = new THREE.Vector3(), _csNear = { x: 0, z: 0, r: 0, keep: 0 };
   // Décor immobile : matrices figées, recalculées seulement si l'objet bouge
   const freezer = new URLSearchParams(location.search).has('nofreeze')
@@ -3187,7 +3189,8 @@ async function boot() {
       _csDir.copy(sun.position).sub(sun.target.position).normalize();
       _csNear.x = sun.target.position.x; _csNear.z = sun.target.position.z;
       _csNear.r = shadowsEnabled && sun.castShadow ? SHADOW_D : 0;
-      cityShadows.update(_csDir, ctx.inHiFi ? 0 : 1, controls.position, _csNear);
+      // lumière du ciel : rues encaissées, cours et pieds de murs moins éclairés (plus doux la nuit : les lampadaires font le reste)
+      cityShadows.update(_csDir, ctx.inHiFi ? 0 : 1, controls.position, _csNear, ctx.inHiFi || NO_AO_VILLE ? 0 : 0.5 - 0.22 * env.night);
     }
     // Rebond : à l'opposé du soleil (ou de la lune), presque à l'horizontale
     fill.position.set(-env.lightDir.x, 0.35, -env.lightDir.z).normalize()

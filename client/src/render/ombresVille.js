@@ -30,8 +30,11 @@ const P = { x: 1, y: 0, z: 0, w: 0 }; // demi-emprise, 1 / emprise, taille d'une
 const CAM = { x: 0, y: 0, z: 0 }; // œil de la caméra qui rend (cameraPosition vaut 0 sur les Lambert)
 const NEAR = { x: 0, y: 0, z: 0, w: 0 }; // centre xz du cadre d'ombre réel, demi-côté, part gardée dedans
 const BASE = 100; // H et S sont stockés + 100 m (fond = −100 m)
+// LUMIÈRE DU CIEL (21/12/2026) : x = force 0..1, y = hauteur (m) sur laquelle
+// l'occlusion s'efface en montant le long d'une façade
+const AO = { x: 0, y: 16 };
 
-const empty = new THREE.DataTexture(new Uint16Array([0]), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+const empty = new THREE.DataTexture(new Uint16Array([0, 0]), 1, 1, THREE.RGFormat, THREE.HalfFloatType);
 empty.needsUpdate = true;
 empty.clone = function () { return this; };
 const MAP = { value: empty };
@@ -41,6 +44,7 @@ const extra = {
   cityShP: { value: P },
   cityShCam: { value: CAM },
   cityShNear: { value: NEAR },
+  cityShAo: { value: AO },
 };
 Object.assign(THREE.UniformsLib.fog, extra);
 for (const lib of Object.values(THREE.ShaderLib)) {
@@ -54,6 +58,7 @@ C.fog_pars_fragment += `
 	uniform vec4 cityShP;
 	uniform vec3 cityShCam;
 	uniform vec4 cityShNear;
+	uniform vec2 cityShAo;
 #endif
 `;
 // La normale décale la lecture vers la rue (1,2 case) : une façade au soleil
@@ -61,20 +66,26 @@ C.fog_pars_fragment += `
 // filtrage. Dessus et dessous ne se décalent pas.
 C.lights_fragment_begin = C.lights_fragment_begin.replace(
   '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )',
-  `float cityShK = 1.0;
-#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct ) && defined( USE_FOG )
-	if ( cityShP.w > 0.0 ) {
+  // cityShK : part du soleil gardée ; cityShRaw : la même sans le fondu du
+  // cadre d'ombre réel (eau) ; cityAoK : part de la lumière du ciel gardée
+  `float cityShK = 1.0, cityShRaw = 1.0, cityAoK = 1.0;
+#if defined( USE_FOG )
+	if ( cityShP.w > 0.0 || cityShAo.x > 0.0 ) {
 		vec3 csW = cityShCam + vFogDir;
 		vec3 csN = inverseTransformDirection( geometryNormal, viewMatrix );
 		vec2 csO = csN.xz * ( cityShP.z * 1.2 );
 		vec2 csU = vec2( csW.x + csO.x + cityShP.x, cityShP.x - csW.z - csO.y ) * cityShP.y;
 		if ( csU.x > 0.0 && csU.x < 1.0 && csU.y > 0.0 && csU.y < 1.0 ) {
-			float csS = texture2D( cityShMap, csU ).r - ${BASE.toFixed(1)};
-			float csK = smoothstep( 0.35, 3.2, csS - csW.y ) * cityShP.w;
+			vec2 csT = texture2D( cityShMap, csU ).rg - ${BASE.toFixed(1)};
+			float csK = smoothstep( 0.35, 3.2, csT.x - csW.y ) * cityShP.w;
+			cityShRaw = 1.0 - csK;
 			// dans le cadre de la vraie carte d'ombre, elle a le dernier mot sur le détail
 			vec2 csD = abs( csW.xz - cityShNear.xy );
 			csK *= mix( cityShNear.w, 1.0, smoothstep( cityShNear.z * 0.7, cityShNear.z * 0.95, max( csD.x, csD.y ) ) );
 			cityShK = 1.0 - csK;
+			// LUMIÈRE DU CIEL : csT.y = hauteur moyenne de ce qui bouche l'horizon
+			// autour du point ; plus on est dessous, moins on voit de ciel
+			cityAoK = 1.0 - cityShAo.x * smoothstep( 0.4, cityShAo.y, csT.y - csW.y );
 		}
 	}
 #endif
@@ -82,8 +93,12 @@ C.lights_fragment_begin = C.lights_fragment_begin.replace(
 ).replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   // le soleil est la 1re lumière directionnelle de la scène ; la lumière
-  // d'appoint (fill) ne prend pas d'ombre
-  'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ( UNROLLED_LOOP_INDEX == 0 ) ? cityShK : 1.0;'
+  // d'appoint (rebond) suit la lumière du ciel
+  'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ( UNROLLED_LOOP_INDEX == 0 ) ? cityShK : cityAoK;'
+);
+C.lights_fragment_end = C.lights_fragment_end.replace(
+  'RE_IndirectDiffuse( irradiance,',
+  'RE_IndirectDiffuse( irradiance * cityAoK,'
 );
 
 // Caméra qui rend (main.js à chaque image ; farCity.js le temps d'une photo)
@@ -123,6 +138,7 @@ const bakeMat = new THREE.ShaderMaterial({
     uDir: { value: new THREE.Vector2(1, 0) }, // pas d'une case vers le soleil, en UV
     uTan: { value: 1 }, // mètres perdus par mètre parcouru
     uCell: { value: 1 }, // taille d'une case (m)
+    uPx: { value: 1 }, // une case en UV
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
   // Marche à pas croissants (×1,085) : 1,5 case → ~330 m. La case de départ
@@ -131,7 +147,7 @@ const bakeMat = new THREE.ShaderMaterial({
     varying vec2 vUv;
     uniform sampler2D uH;
     uniform vec2 uDir;
-    uniform float uTan, uCell;
+    uniform float uTan, uCell, uPx;
     void main() {
       float s = 0.0, t = 1.5;
       for ( int i = 0; i < ${STEPS}; i ++ ) {
@@ -139,9 +155,33 @@ const bakeMat = new THREE.ShaderMaterial({
         s = max( s, h - t * uCell * uTan );
         t = t * 1.085 + 0.35;
       }
-      gl_FragColor = vec4( s, 0.0, 0.0, 1.0 );
+      #ifdef AVEC_CIEL
+      // HORIZON MOYEN (lumière du ciel) : dans 8 directions, la hauteur de ce
+      // qui dépasse un regard à 35° au-dessus du sol, à 3 distances (~4, 9,
+      // 19 m en cases de 1,7 m) ; moyenne ajoutée au sol
+      float g = texture2D( uH, vUv ).r, a = 0.0;
+      for ( int k = 0; k < 8; k ++ ) {
+        float an = float( k ) * 0.7853982 + 0.3;
+        vec2 d = vec2( cos( an ), sin( an ) ) * uPx;
+        float m = 0.0;
+        m = max( m, texture2D( uH, vUv + d * 2.5 ).r - g - 2.5 * uCell * 0.7 );
+        m = max( m, texture2D( uH, vUv + d * 5.5 ).r - g - 5.5 * uCell * 0.7 );
+        m = max( m, texture2D( uH, vUv + d * 11.0 ).r - g - 11.0 * uCell * 0.7 );
+        a += min( m, 26.0 );
+      }
+      gl_FragColor = vec4( s, g + a * 0.125, 0.0, 1.0 );
+      #else
+      gl_FragColor = vec4( s, 0.0, 0.0, 1.0 ); // G protégé par le masque d'écriture
+      #endif
     }`,
 });
+
+// L'horizon moyen ne dépend pas du soleil : il n'est cuit qu'UNE fois (premier
+// tour du balayage, fenêtre de départ) par cette variante ; ensuite seule
+// l'ombre est refaite, le canal G protégé par le masque d'écriture
+const bakeCielMat = bakeMat.clone();
+bakeCielMat.uniforms = bakeMat.uniforms;
+bakeCielMat.defines = { AVEC_CIEL: '' };
 
 const erodeMat = new THREE.ShaderMaterial({
   depthTest: false,
@@ -167,7 +207,7 @@ const erodeMat = new THREE.ShaderMaterial({
 // du joueur (portée de vue + marge). Hors fenêtre, un balayage lent (quelques
 // lignes par image) garde le reste de la ville à peu près à l'heure : c'est
 // ce que voient la photo de la ville lointaine et les vols.
-export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 600, sweepRows = 4, reveal = [] }) {
+export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 600, sweepRows = 4, reveal = [], trees = null }) {
   const gl = renderer.getContext();
   const ok = renderer.capabilities.isWebGL2 !== false &&
     (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
@@ -181,7 +221,7 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
   };
   const rtH = new THREE.WebGLRenderTarget(size, size, opts);
-  const rtS = new THREE.WebGLRenderTarget(size, size, opts);
+  const rtS = new THREE.WebGLRenderTarget(size, size, { ...opts, format: THREE.RGFormat }); // R = plafond d'ombre, G = horizon moyen
   rtH.texture.colorSpace = rtS.texture.colorSpace = THREE.NoColorSpace;
   // partagée telle quelle par tous les matériaux (voir en tête)
   rtS.texture.isRenderTargetTexture = false;
@@ -228,6 +268,28 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     renderer.render(scene, cam);
     stats.calls = renderer.info.render.calls;
     stats.tris = renderer.info.render.triangles;
+    // HOUPPIERS : les arbres sont des instances (hors du rendu ci-dessus) —
+    // un disque au bas de la couronne par arbre feuillu (`trees` : x, z,
+    // hauteur, rayon), par-dessus la ville (la profondeur garde le plus haut)
+    const arbres = trees?.();
+    stats.arbres = 0;
+    if (arbres?.length) {
+      const n = arbres.length / 4;
+      const im = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), heightMat, n);
+      const m4 = new THREE.Matrix4();
+      for (let i = 0; i < n; i++) {
+        const r = arbres[i * 4 + 3];
+        m4.makeScale(r, 1, r).setPosition(arbres[i * 4], arbres[i * 4 + 2], arbres[i * 4 + 1]);
+        im.setMatrixAt(i, m4);
+      }
+      im.frustumCulled = false;
+      const sc = new THREE.Scene();
+      sc.add(im);
+      renderer.autoClear = false;
+      renderer.render(sc, cam);
+      im.geometry.dispose(); im.dispose();
+      stats.arbres = n;
+    }
     // ÉROSION d'une case (minimum en croix) : la lecture filtrée de H puis de
     // S étale chaque ombre d'environ une case — sans ça une rue de 5 m dans
     // l'axe du soleil sortait entièrement à l'ombre (banc : rue Saint-Jean)
@@ -253,8 +315,9 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
   // 2. plafond d'ombre : rectangles de cases [u0 ; u1[ × [v0 ; v1[
   bakeMat.uniforms.uH.value = rtH.texture;
   bakeMat.uniforms.uCell.value = cell;
+  bakeMat.uniforms.uPx.value = 1 / size;
   const dir = new THREE.Vector3(0.4, 0.8, 0.4);
-  function bake(u0, v0, u1, v1) {
+  function bake(u0, v0, u1, v1, ciel = false) {
     u0 = Math.max(0, u0); v0 = Math.max(0, v0); u1 = Math.min(size, u1); v1 = Math.min(size, v1);
     if (u1 <= u0 || v1 <= v0) return;
     const prevRT = renderer.getRenderTarget(), prevAuto = renderer.autoClear;
@@ -262,7 +325,13 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     renderer.autoClear = false;
     renderer.setScissorTest(true);
     renderer.setScissor(u0, v0, u1 - u0, v1 - v0);
+    quad.material = ciel ? bakeCielMat : bakeMat;
+    // masque posé à la main (three ne connaît que tout ou rien) et rendu
+    // aussitôt : son cache reste sur « tout écrire »
+    if (!ciel) gl.colorMask(true, false, false, false);
     renderer.render(quadScene, quadCam);
+    if (!ciel) gl.colorMask(true, true, true, true);
+    quad.material = bakeMat;
     renderer.setScissorTest(false);
     renderer.setRenderTarget(prevRT);
     renderer.autoClear = prevAuto;
@@ -287,13 +356,15 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     size, cell, rtH, rtS, stats, reach,
     // d = direction VERS la lumière (monde), k = force 0..1, pos = joueur ;
     // near = cadre de la vraie carte d'ombre { x, z, r, keep }
-    update(d, k, pos, near) {
-      if (!enabled) { P.w = 0; return; }
+    // ao = force de l'occlusion du ciel 0..1
+    update(d, k, pos, near, ao = 0) {
+      if (!enabled) { P.w = 0; AO.x = 0; return; }
+      AO.x = ao;
       if (!ready) {
         shootHeights();
         setDir(d);
         startWindow(pos);
-        bake(wu, wv, wu + 2 * half, wv + 2 * half);
+        bake(wu, wv, wu + 2 * half, wv + 2 * half, true);
         MAP.value = rtS.texture;
         ready = true;
       } else if (k > 0.01) {
@@ -309,9 +380,10 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
         const rows = Math.ceil((2 * half) / BANDS);
         bake(wu, wv + band * rows, wu + 2 * half, wv + (band + 1) * rows);
         band = (band + 1) % BANDS;
-        // premier tour du balayage à 64 lignes par image : toute la ville a ses ombres en ~1 s
-        const n = firstSweep ? 64 : SWEEP;
-        bake(0, sweep, size, sweep + n);
+        // premier tour du balayage 16 fois plus vite (Bas 32 lignes par image, Élevé 128) : toute la ville a
+        // ses ombres et sa lumière du ciel en une à deux secondes
+        const n = firstSweep ? SWEEP * 16 : SWEEP;
+        bake(0, sweep, size, sweep + n, firstSweep); // 1er tour : avec l'horizon moyen (lumière du ciel)
         sweep += n;
         if (sweep >= size) { sweep = 0; firstSweep = false; }
       }
@@ -321,23 +393,24 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     },
     // tout refaire d'un coup (bancs : heure imposée) ; heights = reprendre aussi la carte des hauteurs
     refresh(d, heights = false) {
-      if (heights || !ready) shootHeights();
+      const tout = heights || !ready;
+      if (tout) shootHeights();
       setDir(d ?? dir);
-      bake(0, 0, size, size);
+      bake(0, 0, size, size, tout);
       MAP.value = rtS.texture;
       ready = true;
     },
     // coupe la lecture ET la mise à jour (banc A/B à chaud : ctx.cityShadows.setEnabled(false))
-    setEnabled(on) { enabled = !!on; P.w = on ? strength : 0; },
-    // BANC : image (data URL) d'un carré de `half` m autour de (x, z) — 'H' hauteurs, 'S' plafond d'ombre
+    setEnabled(on) { enabled = !!on; P.w = on ? strength : 0; if (!on) AO.x = 0; },
+    // BANC : image (data URL) d'un carré de `half` m autour de (x, z) — 'H' hauteurs, 'S' plafond d'ombre, 'A' horizon moyen
     debugImage(which, x, z, halfM = 200, px = 512) {
       const rt = new THREE.WebGLRenderTarget(px, px);
       const m = new THREE.ShaderMaterial({
         depthTest: false,
-        uniforms: { t: { value: which === 'H' ? rtH.texture : rtS.texture }, r: { value: new THREE.Vector4((x + bound) * P.y, (bound - z) * P.y, halfM * P.y, 0) } },
+        uniforms: { t: { value: which === 'H' ? rtH.texture : rtS.texture }, r: { value: new THREE.Vector4((x + bound) * P.y, (bound - z) * P.y, halfM * P.y, which === 'A' ? 1 : 0) } },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
         fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec4 r;
-          void main() { float h = texture2D( t, r.xy + ( vUv - 0.5 ) * 2.0 * r.z ).r - ${BASE.toFixed(1)}; gl_FragColor = vec4( vec3( clamp( h / 60.0, 0.0, 1.0 ) ), 1.0 ); }`,
+          void main() { vec4 c = texture2D( t, r.xy + ( vUv - 0.5 ) * 2.0 * r.z ); float h = ( r.w > 0.5 ? c.g : c.r ) - ${BASE.toFixed(1)}; gl_FragColor = vec4( vec3( clamp( h / 60.0, 0.0, 1.0 ) ), 1.0 ); }`,
       });
       const q = quad.material;
       quad.material = m;
