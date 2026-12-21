@@ -3579,3 +3579,15 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   panaches à origine au pied. `vasques` (Bellecour ; Jacobins avec `statues`),
   `saintjean` (bassin octogonal, piédestal à quatre vasques, édicule à arcades
   et dôme, groupe sculpté inventé). Bartholdi et République inchangés.
+
+### Fourvière d'après le terrain réel, Vélo'v, flash, matrices (21/12/2026, demande de Polo)
+
+- DONNÉES : `client/public/fourviere.json` (relief RGE ALTI de l'IGN, 8 m, versionné ; `tools/fetch-fourviere.mjs`, action `fourviere.yml` → branche `fourviere-data`). `shared/fourviere.js` `collineFourviere` remplace le relief SRTM sur l'emprise (fondu au bord). Fichier absent = ancienne colline et ancienne ficelle. Le sol monte de 5 à 20 m : db.js recale UNE fois les tags (`meta.relief_fourviere`).
+- `world/colline.js` : `planFourviere` (basilique à sa vraie place, axe tiré des quatre tours), `terrasserRues` (rues posées À PLAT en travers dans la pente : Chemin Neuf, Gourguillon, Saint-Barthélemy), `affinerSol` (cellules de 15 m coupées en 16 là où il faut, seuils 0,7 m / `tol` 2 ; trous des bouches de tunnel). Une montée / rue NOMMÉE reste pavée même sans façade. Trottoirs de l'emprise : DEUX bandes en onglet (`onglet`, cityReal.js) — d'un seul tenant, le talus soulevait la bande par-dessus la chaussée.
+- Plus d'esplanade devant la basilique : place pavée à l'ouest, jardin en pente au chevet avec la porte de la CRYPTE (`world/crypte.js`, poche visitable) ; vraie esplanade au NORD (`esplanade.js`, POI `belvedere-fourviere` : partir de lui, pas de `basilique`, pour le panorama).
+- `world/funicular.js` : F2 Vieux Lyon–Fourvière et F1 Vieux Lyon–Minimes–Saint-Just, tracés OSM, viaduc sur la rue Tramassac, tunnels (dessinés seulement à bord ou à moins de 160 m d'une bouche), horaire sur `Date.now()`. La tranchée des Minimes s'arrête à d = 380 : plus loin elle mange la rue de l'Antiquaille.
+- `world/velov.js` : vrais vélos (finesse complète < 22 m, allégée jusqu'à 110 m), 14 stations, 70 vélos empruntables, reposables partout.
+- FLASH : `placeFlash()` à CHAQUE tir (il n'était posé qu'au changement d'arme : jamais pour l'AK de départ). Banc `tools/banc-flash.mjs`.
+- MATRICES : `render/freeze.js` élague `scene.updateMatrixWorld` (seuls les objets bougés ou ajoutés après coup ; les autres contrôlés 1 image sur 4), squelettes des avatars cachés sautés. Un objet déplacé à la main sous un parent figé est vu au plus 4 images plus tard. Banc : `tools/banc-cpu.mjs`.
+- farCity.js : le mur invisible ignore les poches (il éjectait des traboules, du café et de la crypte).
+- Lieux du banc : `fvparvis`, `fvchevet`, `fvcrypte`, `fvespl`, `fvbord`, `fvair`, `gareht`, `garebas`, `garevia`, `minimes`, `minimesq`, `stjust`, `chneuf`, `gourg`, `stbarth`, `crypte`, `ficellebord`, `velov`, `velovselle`.

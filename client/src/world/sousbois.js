@@ -268,13 +268,7 @@ export function createSousBois(ctx, { detail = 'moyen' } = {}) {
     }
     return false;
   };
-  const F = ctx.ficelle;
-  const onFic = (x, z) => {
-    if (!F) return false;
-    const dx = F.B.x - F.A.x, dz = F.B.z - F.A.z;
-    const t = Math.max(-0.1, Math.min(1.1, ((x - F.A.x) * dx + (z - F.A.z) * dz) / (dx * dx + dz * dz)));
-    return Math.hypot(F.A.x + dx * t - x, F.A.z + dz * t - z) < 9;
-  };
+  const onFic = (x, z) => ctx.surFicelle?.(x, z) ?? false;
   const blocked = (x, z) => {
     if (onPath(x, z) || ctx.greenOnRoad?.(x, z) || ctx.onTram?.(x, z) || ctx.waterMask?.isWater(x, z)) return true;
     if (ctx.gardenAt?.(x, z) || ctx.pentesCovers?.(x, z) || ctx.theatre?.covers(x, z) || onFic(x, z)) return true;

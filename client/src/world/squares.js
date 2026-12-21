@@ -444,7 +444,8 @@ export function buildPlacesLyon(ctx, scale = 0.5) {
   const [tx, tz] = lyonXZ(45.76250, 4.82190, scale);
   const [bx, bz] = lyonXZ(45.76220, 4.82250, scale);
   const bas = ctx.pois?.find((p) => p.id === 'basilique');
-  tourMetallique(ctx, (bas?.x ?? bx) + (tx - bx), (bas?.z ?? bz) + (tz - bz), 86 * MAP.hScale); // 86 m réels
+  if (ctx.fourviere) tourMetallique(ctx, -750, -678.5, 86 * MAP.hScale); // (emprise OSM)
+  else tourMetallique(ctx, (bas?.x ?? bx) + (tx - bx), (bas?.z ?? bz) + (tz - bz), 86 * MAP.hScale); // 86 m réels
 }
 
 // ---------------------------------------------------------------------------

@@ -576,7 +576,8 @@ export function createWeapon(camera, scene, shootables, {
     new THREE.PlaneGeometry(0.3, 0.3),
     new THREE.MeshBasicMaterial({
       map: flashTex, transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false,
+      // (testé en profondeur : le canon et le guidon passent DEVANT l'éclair)
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     })
   );
   flash.renderOrder = 5;
@@ -1035,7 +1036,11 @@ export function createWeapon(camera, scene, shootables, {
 
     // Double pistolets : le flash (donc le départ du traceur) part du canon
     // dont la détente a parlé — akimboSide est fixé par update().
+    // Sinon il est reposé à la bouche à CHAQUE coup (21/12/2026) : posé
+    // seulement au changement d'arme, il ne l'était jamais pour l'AK, l'arme
+    // de départ — son éclair restait à FLASH_HOME, au-dessus du garde-main.
     if (spec.akimbo) flash.position.set(0.16 * akimboSide, 0.025, -0.47);
+    else placeFlash();
 
     raycaster.far = spec.range;
     const muzzle = new THREE.Vector3();
@@ -1598,7 +1603,7 @@ export function createWeapon(camera, scene, shootables, {
   // à une position fixe, il tombait sur le guidon des armes longues)
   function placeFlash() {
     const mz = muzzleInHolder();
-    if (mz && !sil()) flash.position.set(mz.x, mz.y, mz.z - 0.11);
+    if (mz && !sil()) flash.position.set(mz.x, mz.y, mz.z - 0.03);
     else {
       flash.position.copy(FLASH_HOME);
       if (sil()) flash.position.z -= 0.17; // bouche du silencieux
