@@ -164,7 +164,7 @@ export async function buildJardins(ctx, data) {
   // Places publiques (squares.js, planifiées juste avant) : ni murs ni haies
   // dedans ni le long — avant, le plateau de la Croix-Rousse était emmuré.
   const plans = Object.values(ctx.placePlans ?? {}).map((p) => ({ p, r: Math.hypot(p.A, p.B) + 6 }));
-  const inPlace = (x, z) => plans.some(({ p, r }) => Math.abs(x - p.cx) < r && Math.abs(z - p.cz) < r &&
+  const inPlace = (x, z) => ctx.fourviere?.place(x, z) || ctx.surFicelle?.(x, z) || plans.some(({ p, r }) => Math.abs(x - p.cx) < r && Math.abs(z - p.cz) < r &&
     (p.has(x, z) || p.has(x + 3, z) || p.has(x - 3, z) || p.has(x, z + 3) || p.has(x, z - 3)));
   const blocked = (x, z) => ctx.waterMask?.isWater(x, z) || ctx.theatre?.covers(x, z) || inPlace(x, z) ||
     ctx.pentesCovers?.(x, z) ||

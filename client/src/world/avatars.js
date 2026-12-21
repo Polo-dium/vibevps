@@ -1,3 +1,4 @@
+import { passe } from '../render/freeze.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { detail } from '../render/detail.js';
@@ -106,6 +107,7 @@ export function cullAvatars(camera, maxDist = 130, radius = 1.6) {
       on = _fr.intersectsSphere(_sp);
     }
     if (m.visible !== on) m.visible = on;
+    if (on && m.userData.enRetard) m.updateMatrixWorld(true);
     if (on) drawn++;
   }
   avatarStats.drawn = drawn;
@@ -766,6 +768,21 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const red = new THREE.Color(0xffffff);
   avatarStats.groups.push(group);
   avatarStats.models.push(model);
+  // MASQUÉ (hors champ, loin) : ses ~80 os ne sont plus recalculés à chaque rendu
+  // (21/12/2026) — seule la racine l'est, cullAvatars lit sa position. Remis à jour
+  // d'un coup quand il réapparaît, et par tout appel explicite (tir, prises de main).
+  const suivre = model.updateMatrixWorld;
+  model.updateMatrixWorld = function (force) {
+    if (passe.rendu && !this.visible) {
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+      this.userData.enRetard = true;
+      return;
+    }
+    const f = force || this.userData.enRetard;
+    this.userData.enRetard = false;
+    suivre.call(this, f);
+  };
   return (moi = {
     // upgradeInPlace : le squelette a changé de groupe — bras posés par
     // cinématique inverse (parapluie, guidon) dans le repère du VRAI groupe

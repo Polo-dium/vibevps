@@ -50,7 +50,9 @@ import { buildMonuments } from './monuments.js';
 import { buildBasilique } from './basilique.js';
 import { buildEsplanade } from './esplanade.js';
 import { buildCityGlow } from './nappe.js';
-import { buildFuniculaire } from './funicular.js';
+import { planFicelles, buildFicelles } from './funicular.js';
+import { planFourviere, terrasserRues, affinerSol, normalesFines } from './colline.js';
+import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
@@ -977,45 +979,6 @@ function buildRiverContinuation(ctx, continuation) {
   ctx.scene.add(water);
 }
 
-// Parc du Rosaire : le jardin qui descend de la basilique vers Saint-Jean —
-// chemin en lacets posé sur la pente. (Les arbres viennent de buildGreenery,
-// via ctx.parkRects ; le terrain y est coloré en herbe.)
-function buildParcRosaire(ctx, x0, z0, x1, z1) {
-  // Ruban continu de 3,5 m qui ÉPOUSE la pente (un sommet tous les ~1,5 m)
-  // au lieu de dalles plates posées en escalier sur le flanc
-  const N = Math.round(140 * MAP.k);
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    pts.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t + Math.sin(t * Math.PI * 3) * 26 * MAP.k]); // lacets
-  }
-  const pos = [], idx = [];
-  for (let i = 0; i <= N; i++) {
-    const [ax, az] = pts[Math.max(0, i - 1)], [bx, bz] = pts[Math.min(N, i + 1)];
-    const len = Math.hypot(bx - ax, bz - az) || 1;
-    const nx = -(bz - az) / len * 1.25, nz = (bx - ax) / len * 1.25;
-    const [x, z] = pts[i];
-    for (const s of [-1, 1]) {
-      const px = x + nx * s, pz = z + nz * s;
-      pos.push(px, Math.max(0, ctx.terrainHeight?.(px, pz) ?? 0) + 0.06, pz);
-    }
-    if (i < N) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // normales vers le haut quel que soit le sens des lacets
-  const nrm = geo.attributes.normal;
-  if (nrm.getY(0) < 0) { idx.reverse(); geo.setIndex(idx); geo.computeVertexNormals(); }
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-    color: 0x7a705e, // stabilisé à l'ombre des arbres (0xcfc4a5 : trait blanc dans le bois vu d'en haut)
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  }));
-  mesh.receiveShadow = true;
-  ctx.scene.add(mesh);
-}
-
 // Construction ASYNCHRONE (15/12/2026) : un seul bloc de 30 à 40 s gelait
 // l'onglet (« la page ne répond pas » sur les PC de bureau sans carte
 // graphique). `pause` rend la main au navigateur entre les grandes étapes
@@ -1261,13 +1224,20 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const PARC = { minX: basX + 40 * K, maxX: -228 * K, minZ: -292 * K, maxZ: -142 * K };
     // gare basse de la ficelle (hors du parc depuis le 11/12/2026) : réservée
     const GARE = { minX: -222 * K - 16, maxX: -222 * K + 14, minZ: -150 * K - 14, maxZ: -150 * K + 14 };
-    EXTRA_RECTS = [ESPL, PARC, MUSEUM_RECT, GARE];
+    // LA VRAIE COLLINE (21/12/2026, colline.js) : relief de l'IGN, basilique et
+    // funiculaires à leur place d'OpenStreetMap. Sans le fichier : ancienne mise
+    // en scène (basilique reculée, esplanade devant le chevet).
+    const colline = data.relief && K === 2 ? collineFourviere(await fetch('/fourviere.json').then((q) => (q.ok ? q.json() : null)).catch(() => null)) : null;
+    EXTRA_RECTS = colline ? [MUSEUM_RECT] : [ESPL, PARC, MUSEUM_RECT, GARE];
+    // immeubles rendus à la colline (Rosaire, Saint-Barthélemy…) : leurs teintes
+    // sont tirées à part, la séquence des autres ne bouge pas
+    ctx.immeublesRendus = colline ? [ESPL, PARC, GARE] : null;
     // Jardin en terrasses de la montée de la Grande-Côte (world/pentes.js)
     if (data.relief) {
       ctx.grandeCote = planGrandeCote(data.scale ?? 0.5);
       EXTRA_RECTS.push(ctx.grandeCote.reserve);
     }
-    ctx.parkRects = [PARC];
+    ctx.parkRects = colline ? [] : [PARC];
     // bord du belvédère (esplanade) : les arbres de la pente juste en
     // dessous ne doivent pas boucher le panorama (buildGreenery)
     ctx.belvedere = { x: ESPL.maxX, z0: ESPL.minZ - 30 * K, z1: ESPL.maxZ + 30 * K };
@@ -1293,8 +1263,12 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.waterMask = mask;
     // Vrai relief si le JSON l'a (tools/relief.mjs), sinon ellipsoïdes
     const relief = data.relief ? makeReliefFn(data.relief) : null;
-    const hillsAll = relief ?? (Array.isArray(data.hills) && data.hills.length
+    const hillsVille = relief ?? (Array.isArray(data.hills) && data.hills.length
       ? makeHillsFn(data.hills) : () => 0);
+    const hillsAll = colline ? (x, z) => {
+      const w = colline.w(x, z), h = hillsVille(x, z);
+      return w > 0 ? h + (colline.h(x, z) - h) * w : h;
+    } : hillsVille;
     // Au-delà des limites jouables, le relief redescend doucement vers la
     // campagne (plus de mur au bord du maillage)
     const hillsBase = relief ? (x, z) => {
@@ -1308,8 +1282,31 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Esplanade en plateau : la pente de la colline est écrêtée à la hauteur
     // de la basilique (sinon elle ressort à travers le sol de la nef)
     const basY0 = hillsBase(basX, basZ);
+    if (colline) {
+      const F = ctx.fourviere = planFourviere(hillsBase);
+      F.rues = terrasserRues(data.roads ?? [], hillsBase, colline.rect);
+      F.rect = colline.rect;
+      F.ficelles = planFicelles();
+      F.pied = hillsBase(...F.monde(42, 0)); // sol au pied du chevet (porte de la crypte)
+      ctx.surFicelle = (x, z) => F.ficelles.sur(x, z) || F.bati(x, z); // ni arbre ni buisson
+      ctx.belvedere = { x: -692, z0: -572, z1: -526 };
+      ctx.ficelle = null;
+      console.info(`⛰️ Colline de Fourvière : ${F.rues.rues} rues terrassées`);
+      // volumes OSM rebâtis à part : basilique, chapelle, tour métallique, gares
+      const M = [[-741, -499, 38], [-733, -472, 12], [-750, -678, 12], [-818.6, -510, 5], [-474, -244, 10], [-451, -244, 9]];
+      for (const b of data.buildings ?? []) {
+        let cx = 0, cz = 0, n = b.p.length >> 1;
+        for (let i = 0; i < n; i++) { cx += b.p[i * 2] / n; cz += b.p[i * 2 + 1] / n; }
+        if (M.some(([x, z, d], i) => (i ? Math.hypot(cx - x, cz - z) < d : Math.abs(F.local(cx, cz)[0]) < 41 && Math.abs(F.local(cx, cz)[1]) < 20))) b.monument = true;
+      }
+    }
     const ground = (x, z) => {
       let h = hillsBase(x, z);
+      const F = ctx.fourviere;
+      if (F) {
+        if (x < F.rect.x0 || x > F.rect.x1 || z < F.rect.z0 || z > F.rect.z1) return h;
+        return F.ficelles.sol(x, z, F.sol(x, z, h + F.rues.ecart(x, z)));
+      }
       if (x > ESPL.minX && x < ESPL.maxX && z > ESPL.minZ && z < ESPL.maxZ) {
         h = Math.min(h, basY0);
       }
@@ -1472,6 +1469,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   buildOsmRoads(ctx, data, full);
   // Escaliers des pentes, jardin de la Grande-Côte, murs de soutènement
   // (vrai relief seulement) : après rues et bâtiments, avant les arbres
+  // (escaliers OSM de la gare des Minimes : ils barraient la tranchée)
+  if (ctx.fourviere) data.steps = (data.steps ?? []).filter((s) => { for (let i = 0; i < s.p.length; i += 2) if (ctx.surFicelle(s.p[i], s.p[i + 1])) return false; return true; });
   if (full) buildPentes(ctx, data);
   // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
   // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots.
@@ -1611,22 +1610,12 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Basilique à l'échelle réelle (world/basilique.js, 11/12/2026) : Kit
     // fusionné par matériau, perspective aérienne des repères
     await pause('Fourvière…', 94);
-    buildBasilique(ctx, bX, bZ, basY);
-    // Esplanade de Fourvière (13/12/2026) : terrasse dallée plane du chevet
-    // au bord du belvédère, mur de soutènement, balustrade, table
-    // d'orientation (world/esplanade.js)
-    {
-      const bas = ctx.scene.getObjectByName('Basilique de Fourvière');
-      const bb = bas ? new THREE.Box3().setFromObject(bas) : null;
-      if (bb && ctx.belvedere) {
-        const x0 = bb.max.x + 0.5, x1 = ctx.belvedere.x;
-        buildEsplanade(ctx, { x0, x1, z0: bZ - 30, z1: bZ + 30, y: Math.max(0, ctx.terrainHeight(x0 + 1, bZ)) });
-      }
-    }
-    buildParcRosaire(ctx, bX + 42 * K, bZ, -230 * K, -152 * K);
-    // La ficelle : gare Saint-Jean (au pied du parc, près de la cathédrale)
-    // → esplanade de la basilique
-    buildFuniculaire(ctx, ctx.ficelle.A, ctx.ficelle.B);
+    const FV = ctx.fourviere;
+    if (FV) {
+      buildBasilique(ctx, FV.x, FV.z, FV.y, FV.ax, FV.az, FV.pied - FV.y);
+      buildEsplanade(ctx, FV.esplanade);
+      buildFicelles(ctx, FV.ficelles);
+    } else buildBasilique(ctx, bX, bZ, basY);
     // Grandes places dallées (Terreaux, Jacobins…), fontaines, tour métallique
     buildPlacesLyon(ctx, data.scale ?? 0.5);
     // Fêtes de la ville selon la vraie date (marché de Noël place Carnot…)
@@ -1861,12 +1850,25 @@ export function buildTerrainMesh(ctx, bound, data) {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('aBan', new THREE.BufferAttribute(banW, 1));
   ctx.theatre?.fitMesh?.(pos, size, seg); // aucun grand triangle au-dessus de la pierre
+  if (ctx.fourviere) {
+    // mailles de 3 m sous les rues en pente, autour de la basilique et des bouches
+    // du funiculaire (colline.js) ; le sol passe 8 cm sous les rubans de rue
+    const F = ctx.fourviere, T = ctx.theatre?.rect, t0 = performance.now();
+    const H = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5);
+    const n = affinerSol(geo, H, {
+      rect: F.rect, trou: F.ficelles.trou,
+      fin: (x, z) => F.fin(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
+      evite: (x, z, d) => (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
+    });
+    console.info(`⛰️ Sol affiné : ${n} cases en ${Math.round(performance.now() - t0)} ms`);
+  }
   geo.computeVertexNormals();
+  if (ctx.fourviere) normalesFines(geo, ctx.terrainHeight);
   // UV planaires + grain procédural répété : les places et esplanades ont un
   // vrai sol dallé au lieu d'un aplat uni (multiplié par la couleur au sommet)
-  const uv = geo.attributes.uv;
+  const uv = geo.attributes.uv, pos2 = geo.attributes.position;
   for (let i = 0; i < uv.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
+    const x = pos2.getX(i), z = pos2.getZ(i);
     uv.setXY(i, x / 14, z / 14);
   }
   const detail = makeGroundDetailTexture();
@@ -2703,7 +2705,9 @@ export function makeRoadTest(roads, margin = 0) {
 }
 
 // asynchrone (15/12/2026) : respire toutes les 1 500 empreintes (cf. buildRealCity)
-export async function buildOsmBuildings(ctx, data, rand, full = false) {
+export async function buildOsmBuildings(ctx, data, tirage, full = false) {
+  const tirageRendus = makeRand(6905);
+  let rand = tirage;
   const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
@@ -2851,6 +2855,7 @@ export async function buildOsmBuildings(ctx, data, rand, full = false) {
       : maxX > r.minX && minX < r.maxX && maxZ > r.minZ && minZ < r.maxZ))) {
       continue;
     }
+    rand = ctx.immeublesRendus?.some((r) => maxX > r.minX && minX < r.maxX && maxZ > r.minZ && minZ < r.maxZ) ? tirageRendus : tirage;
     // Pas de bâtiment sur l'eau ni sur l'avenue de quai. Avec les vrais
     // polygones d'eau (masque), le tracé approché (bande de 14 m) n'est plus
     // consulté : il rasait la première rangée d'immeubles des quais (Vieux
@@ -3784,6 +3789,25 @@ export function buildOsmRoads(ctx, data, full = false) {
       x1 + nx * lo, a1, z1 + nz * lo, x1 + nx * hi, a2, z1 + nz * hi, x2 + nx * hi, b2, z2 + nz * hi
     );
   };
+  // Coins d'un ruban au sommet i du tracé, sur la bissectrice des deux tronçons :
+  // [x, z côté lo, x, z côté hi] ; côté intérieur borné pour ne pas se replier
+  const onglet = (p, i, lo, hi, half) => {
+    const x = p[i], z = p[i + 1], dir = (a, b) => {
+      if (a < 0 || b + 1 >= p.length) return null;
+      const dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz);
+      return l > 0.05 ? [dx / l, dz / l, l] : null;
+    };
+    const U = dir(i - 2, i) ?? dir(i, i + 2), V = dir(i, i + 2) ?? U;
+    if (!U) return [x, z, x, z];
+    let nx = -(U[1] + V[1]), nz = U[0] + V[0];
+    const l = Math.hypot(nx, nz);
+    if (l < 0.3) { nx = -V[1]; nz = V[0]; } else { nx /= l; nz /= l; }
+    const c = Math.max(0.6, Math.min(1, l / 2)), tan = Math.sqrt(1 - c * c) / c;
+    const cote = U[0] * V[1] - U[1] * V[0]; // > 0 : on tourne vers hi
+    const max = tan > 0.02 ? Math.max(half + 0.3, (0.45 * Math.min(U[2], V[2])) / tan) : Infinity;
+    const L = (cote < 0 ? Math.max(lo, -max) : lo) / c, H = (cote > 0 ? Math.min(hi, max) : hi) / c;
+    return [x + nx * L, z + nz * L, x + nx * H, z + nz * H];
+  };
   // Sur le relief, les tronçons OSM longs (jusqu'à 100 m entre deux
   // nœuds) coupaient à travers la colline ou flottaient au-dessus : on les
   // redécoupe tous les ~6 m là où le sol n'est pas plat
@@ -3914,7 +3938,8 @@ export function buildOsmRoads(ctx, data, full = false) {
         // autour (parc du Rosaire…) — terre battue sombre et étroite, plus un large ruban
         // de pavés clairs qui zébrait le bois vu d'en haut
         const fdS = road0.fd?.[org[i >> 1]];
-        const bois = fdS && !Number.isFinite(fdS[0]) && !Number.isFinite(fdS[1])
+        // (une montée NOMMÉE reste pavée : la moitié haute du Gourguillon, sans façades, sortait en terre battue)
+        const bois = !/^(mont[ée]e|rue|place) /i.test(road0.n ?? '') && fdS && !Number.isFinite(fdS[0]) && !Number.isFinite(fdS[1])
           && (ctx.terrainHeight?.((x1 + x2) / 2, (z1 + z2) / 2) ?? 0) > 8;
         if (bois) {
           const hs = Math.min(half, 1.3);
@@ -3949,9 +3974,24 @@ export function buildOsmRoads(ctx, data, full = false) {
         }
       }
       if (wl > 0.1) {
-        strip(walk, x1, z1, x2, z2, -(half + swR), half + swL, -0.02);
-        const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (2 * half + swL + swR) / 8.7;
-        walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
+        const Fv = ctx.fourviere?.rect;
+        // montées de Fourvière : trottoirs raccordés EN ONGLET aux virages (en pente, le
+        // coin d'un tronçon droit passait au-dessus de la chaussée du suivant)
+        if (Fv && x1 > Fv.x0 && x1 < Fv.x1 && z1 > Fv.z0 && z1 < Fv.z1) {
+          // DEUX bandes, une par côté : d'un seul tenant, le talus soulevait la bande
+          // jusque par-dessus la chaussée
+          for (const [lo, hi] of [[-(half + swR), 0.35 - half], [half - 0.35, half + swL]]) {
+            const A = onglet(road.p, i, lo, hi, half), B = onglet(road.p, i + 2, lo, hi, half);
+            const [a1, a2, b1, b2] = drape(A[0], A[1], A[2], A[3], B[0], B[1], B[2], B[3], -0.02);
+            walk.push(A[0], a1, A[1], B[2], b2, B[3], B[0], b1, B[1], A[0], a1, A[1], A[2], a2, A[3], B[2], b2, B[3]);
+            const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (hi - lo) / 8.7;
+            walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
+          }
+        } else {
+          strip(walk, x1, z1, x2, z2, -(half + swR), half + swL, -0.02);
+          const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (2 * half + swL + swR) / 8.7;
+          walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
+        }
       }
       const len = ribbon(pos, x1, z1, x2, z2, half, 0, uvAcc, roadUv);
       uvAcc += len;
@@ -4391,13 +4431,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // Parcs (jardin du Rosaire…) : plantés dru, sans passer par le filtre des
   // zones réservées (le parc EST une zone réservée aux bâtiments)
   // couloir de la ficelle (voie double + gares) : pas d'arbre dessus
-  const F = ctx.ficelle;
-  const onFicelle = (x, z) => {
-    if (!F) return false;
-    const dx = F.B.x - F.A.x, dz = F.B.z - F.A.z;
-    const t = Math.max(-0.08, Math.min(1.08, ((x - F.A.x) * dx + (z - F.A.z) * dz) / (dx * dx + dz * dz)));
-    return Math.hypot(F.A.x + dx * t - x, F.A.z + dz * t - z) < 9;
-  };
+  const onFicelle = (x, z) => ctx.surFicelle?.(x, z) ?? false;
   for (const r of ctx.parkRects ?? []) {
     for (let i = 0; i < 120; i++) {
       const x = r.minX + rand() * (r.maxX - r.minX);
@@ -4465,13 +4499,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
         }
       }
     }
-    const F = ctx.ficelle;
-    const onFic = (x, z) => {
-      if (!F) return false;
-      const dx = F.B.x - F.A.x, dz = F.B.z - F.A.z;
-      const t = Math.max(-0.1, Math.min(1.1, ((x - F.A.x) * dx + (z - F.A.z) * dz) / (dx * dx + dz * dz)));
-      return Math.hypot(F.A.x + dx * t - x, F.A.z + dz * t - z) < 9;
-    };
+    const onFic = onFicelle;
     const lim = ctx.worldBound - 12, STEP = 6, CAP = 5200;
     const cand = [];
     for (let gz = -lim; gz < lim; gz += STEP) {

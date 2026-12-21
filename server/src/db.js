@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
+import { rescaleOsm } from '../../shared/osmScale.js';
+import { collineFourviere, reliefVille } from '../../shared/fourviere.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(__dirname, '..', 'data');
@@ -141,6 +143,27 @@ db.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`)
     })();
     console.log(`🗺️ Tags remis à l'échelle de la carte : sol ×${k}, hauteurs ×${kh.toFixed(3)}`);
   }
+}
+
+// VRAIE COLLINE DE FOURVIÈRE (21/12/2026, shared/fourviere.js) : le relief de l'IGN
+// remplace celui du SRTM, le sol monte de 5 à 20 m selon l'endroit. Les tags posés
+// avant suivent leurs murs, une seule fois.
+if (!db.prepare(`SELECT v FROM meta WHERE k = 'relief_fourviere'`).get()) {
+  try {
+    const lire = (f) => JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'public', f), 'utf8'));
+    const carte = lire('lyon-osm.json'), C = collineFourviere(lire('fourviere.json'));
+    rescaleOsm(carte, MAP_SCALE, MAP_HSCALE);
+    const avant = reliefVille(carte.relief), maj = db.prepare(`UPDATE tags SET py = py + ? WHERE id = ?`);
+    let n = 0;
+    db.transaction(() => {
+      for (const t of db.prepare(`SELECT id, px, py, pz FROM tags`).all()) {
+        const w = t.py > -50 ? C.w(t.px, t.pz) : 0, d = w * (C.h(t.px, t.pz) - avant(t.px, t.pz));
+        if (Math.abs(d) > 0.05) { maj.run(d, t.id); n++; }
+      }
+      db.prepare(`INSERT INTO meta (k, v) VALUES ('relief_fourviere', '1')`).run();
+    })();
+    console.log(`⛰️ Colline de Fourvière : ${n} tags remis à la hauteur du nouveau relief`);
+  } catch (e) { console.warn('Tags de Fourvière non recalés (nouvel essai au prochain démarrage) :', e.message); }
 }
 
 const MAX_TAGS = 600;

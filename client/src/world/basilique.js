@@ -4,6 +4,7 @@ import { sculpt } from '../render/sculpt.js';
 import { detail } from '../render/detail.js';
 import { makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
+import { crypteDehors, crypteDedans } from './crypte.js';
 
 // BASILIQUE NOTRE-DAME DE FOURVIÈRE (Pierre Bossan, 1872-1896), à l'échelle
 // RÉELLE (11/12/2026) : 86 m de long, 35 m de large, quatre tours
@@ -106,7 +107,9 @@ function saintMichel() {
   return michelGeo;
 }
 
-export function buildBasilique(ctx, bx, bz, by) {
+// ax, az : axe de la nef vers le chevet ; `pied` : sol au pied du chevet (null =
+// ancienne carte sans la vraie colline : socle plat, pas de crypte)
+export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
   ctx.pois?.push({ id: 'basilique', nom: 'Basilique de Fourvière', emoji: '⛪', x: bx, z: bz });
   const base = monumentMaterials(ctx);
   const mats = {
@@ -114,11 +117,23 @@ export function buildBasilique(ctx, bx, bz, by) {
     // mosaïques dorées de l'abside : elles luisent doucement
     mosaic: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x6b5214, emissiveIntensity: 0.55 }),
   };
-  const k = new Kit(ctx, bx, bz, by, 1, 0);
+  const k = new Kit(ctx, bx, bz, by, ax, az);
   const wall = (u0, u1, y0, y1, v0, v1, c = ST) => k.box('stone', u0, u1, y0, y1, v0, v1, c, { collide: true });
 
   // ---- socle : la terrasse rattrape la pente de la colline
-  k.box('paving', -53, 43, -8, 0.02, -27, 27, 0xcfc7b2, { collide: true });
+  // (21/12/2026) à sa vraie place, elle est À CHEVAL sur le bord de la colline :
+  // plus de grande dalle autour, chaque volume descend jusqu'à son sol
+  if (pied == null) k.box('paving', -53, 43, -8, 0.02, -27, 27, 0xcfc7b2, { collide: true });
+  else {
+    k.box('paving', -47.5, UW, -3, 0.02, -11.6, 11.6, 0xcfc7b2, { collide: true }); // devant le portique
+    k.box('stone', UW, UA, -13, 0.02, -NO - 0.35, NO + 0.35, ST2, { collide: true });
+    k.box('stone', -31.3, -7.2, -9, 0.02, 13.3, 24.8, ST2, { collide: true }); // chapelle
+    for (const [u, d] of [[-35.4, 5], [24.6, 15]]) for (const v of [-15, 15]) {
+      k.add('stone', oct(TR + 0.65, TR + 0.8, d), { u, y: -d / 2, v, color: ST2 });
+      k.solid(u - 5, u + 5, -d, 0, v - 5, v + 5);
+    }
+    crypteDehors(k, { UA, RA: 12.4, pied, frame: frameGeo });
+  }
 
   // ---- nef : murs gouttereaux, façade percée de la grande porte
   for (const s of [-1, 1]) wall(UW, UA, 0, H, s * NV, s * NO);
@@ -361,12 +376,15 @@ export function buildBasilique(ctx, bx, bz, by) {
   };
   ctx.interactables.push(panoGate);
 
-  const zone = { minX: bx + UWI, maxX: bx + UA + RA, minY: by - 1, maxY: by + H, minZ: bz - NV, maxZ: bz + NV };
+  const dedans = (p) => {
+    const u = (p.x - bx) * ax + (p.z - bz) * az, v = (p.z - bz) * ax - (p.x - bx) * az;
+    return u > UWI && u < UA + RA && Math.abs(v) < NV && p.y > by - 1 && p.y < by + H;
+  };
   let wasIn = false;
   ctx.updatables.push(() => {
     const p = ctx.playerPos?.();
     if (!p) return;
-    const inside = p.x > zone.minX && p.x < zone.maxX && p.z > zone.minZ && p.z < zone.maxZ && p.y > zone.minY && p.y < zone.maxY;
+    const inside = dedans(p);
     if (inside !== wasIn) {
       wasIn = inside;
       state.sanctuary = inside;
@@ -375,8 +393,12 @@ export function buildBasilique(ctx, bx, bz, by) {
     }
   });
   ctx.interactables.push({
-    x: bx - 46, z: bz, r: 6,
+    x: k.world(-46, 0)[0], z: k.world(-46, 0)[1], r: 6,
     label: 'E — Pousser la grande porte',
     action: () => ctx.notify?.('🙏 La basilique veille sur Lyon depuis 1872. Admire les mosaïques, gone.'),
   });
+  if (pied != null) {
+    const [x, z] = k.world(UA + RA + 3.4, 0);
+    crypteDedans(ctx, { x, z, y: by + pied, nx: ax, nz: az });
+  }
 }

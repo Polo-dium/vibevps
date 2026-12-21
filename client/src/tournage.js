@@ -103,7 +103,8 @@ function echelle(v) {
 async function planAlpes(o) {
   const b = o.ctx.pois.find((q) => q.id === 'basilique');
   if (!b) return;
-  const x = b.x + 75, z = b.z + 10, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + 4;
+  const T = o.ctx.pois.find((q) => q.id === 'belvedere-fourviere'); // balustrade de l'esplanade
+  const x = T ? T.x + 2 : b.x + 75, z = T ? T.z + 6 : b.z + 10, y = (o.ctx.terrainHeight?.(x, z) ?? 0) + 4;
   const dir = (az, el) => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return [x + Math.sin(a) * 1000, y + Math.tan(e) * 1000, z - Math.cos(a) * 1000]; };
   // (17/12/2026) UNE seule prise : lent panoramique sur la Presqu'île, la
   // Part-Dieu et les Alpes pendant que le jour tombe et que la ville s'allume.

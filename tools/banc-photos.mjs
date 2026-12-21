@@ -112,7 +112,7 @@ const LIEUX = {
   chamski: { x: -1451, z: -1532, js: 'const H = g.ctx.montagne.H, p = g.controls.position; const gx = H(p.x + 3, p.z) - H(p.x - 3, p.z), gz = H(p.x, p.z + 3) - H(p.x, p.z - 3); g.controls.setLook(Math.atan2(gx, gz), -0.35); g.ctx.glisse.cycleSki(); await new Promise((r) => setTimeout(r, 2500)); g.controls.setLook(g.controls.yaw, -0.45);' }, // à skis sur la Combe Vioz (Brévent)
   chamvol: { x: -2400, z: -1110, js: 'g.controls.setLook(-2.0, -0.1); g.ctx.glisse.decoller(); await new Promise((r) => setTimeout(r, 2500)); g.controls.setLook(-2.0, 0.35);' }, // en parapente depuis le Brévent, la voile au-dessus
   // Lyon : le Mont Blanc aux jumelles depuis Fourvière (voyage.js : carte « visitable… destination ? »)
-  jumellesmb: { from: 'basilique', dx: 75, dz: 10, js: 'g.controls.setLook(-1.518, 0.03); g.ctx.voyage.jumelles(true); await new Promise((r) => setTimeout(r, 600));' },
+  jumellesmb: { from: 'belvedere-fourviere', dx: 2, dz: 6, js: 'g.controls.setLook(-1.518, 0.03); g.ctx.voyage.jumelles(true); await new Promise((r) => setTimeout(r, 600));' },
   gareperrache: { x: 0, z: 0, js: 'const gr = g.ctx.voyage.gares.find((x) => x.id === "perrache"); const q = gr.quais[0] ?? gr; g.controls.teleport(q.x, (q.top ?? 0) + 0.3, q.z, 0);' },
   // course Lyon → Mont Blanc (?ville=route, world/routeAlpes.js) — `courseAt(f)` : point du tracé à la fraction f
   routedepart: { x: 0, z: 0, js: 'const sp = g.ctx.villeSpawn; g.controls.teleport(sp.x, sp.y, sp.z, sp.ry); g.controls.setLook(sp.ry + 0.5, -0.08);' },
@@ -187,6 +187,33 @@ const LIEUX = {
   solbelle: { x: 141, z: -11, hauteur: '+0.1', yaw: 0.1, pitch: -0.42 },
   solbelle2: { x: 111, z: -32, hauteur: '+0.1', yaw: 1.0, pitch: -0.3 },
   solstjean: { x: -340, z: -232, hauteur: '+0.1', yaw: -0.3, pitch: -0.45 },
+  // FOURVIÈRE à sa vraie place (21/12/2026, colline.js)
+  velov: { x: 0, z: 0, js: 'const s = g.ctx.velovStats.stations[0]; const x = s[0] + 4.6, z = s[1] + 3.4; g.controls.teleport(x, g.ctx.terrainHeight(x, z), z, 0.9); g.controls.setLook(0.75, -0.28); await new Promise((r) => setTimeout(r, 1500));' },
+  velovselle: { x: 0, z: 0, js: 'const s = g.ctx.velovStats.stations[0]; g.controls.teleport(s[0] + 1.2, g.ctx.terrainHeight(s[0], s[1]), s[1] + 1.4, 0); await new Promise((r) => setTimeout(r, 2500)); const i = g.ctx.interactables.find((q) => /Emprunter le V/.test(q.label)); i.action(); await new Promise((r) => setTimeout(r, 2500)); window.__velo = { conduit: g.controls.vehicle?.bike, label: i.label }; g.controls.setLook(g.controls.yaw, -0.35);' },
+  fvparvis: { x: -806, z: -522, yaw: -1.9, pitch: 0.16 }, // la façade depuis la place
+  fvchevet: { x: -668, z: -478, yaw: 0.95, pitch: 0.28 }, // l'abside et la crypte depuis le jardin
+  fvcrypte: { x: -686, z: -494, yaw: 1.62, pitch: 0.1 },
+  fvespl: { x: -735, z: -545, yaw: -1.6, pitch: -0.05 }, // l'esplanade vers la ville
+  fvbord: { x: -701, z: -549.6, yaw: -1.5, pitch: -0.14 }, // à la balustrade
+  fvair: { x: -560, z: -430, hauteur: 175, yaw: 1.15, pitch: -0.35 }, // la colline vue de l'est
+  fvairnord: { x: -640, z: -690, hauteur: 190, yaw: 2.4, pitch: -0.5 },
+  fvsud: { x: -700, z: -425, hauteur: '+14', yaw: 0.6, pitch: 0.05 }, // chapelle et clocher
+  gareht: { x: -802, z: -508, yaw: 1.6, pitch: 0.05 }, // gare de Fourvière
+  garebas: { x: -427, z: -236.5, yaw: 1.1, pitch: 0.05 }, // gare du Vieux Lyon
+  garevia: { x: -503, z: -285, yaw: 3.0, pitch: 0.22 }, // le viaduc au-dessus de la rue Tramassac
+  gareair: { x: -524, z: -214, hauteur: 45, yaw: -2.3, pitch: -0.75 },
+  minimes: { x: -806, z: -84, hauteur: 92, yaw: 1.1, pitch: -0.75 },
+  minimeshaut: { x: -826, z: -94, hauteur: 118, yaw: 0, pitch: -1.55 },
+  minimesq: { x: -820, z: -91.5, hauteur: 72.8, yaw: 1.2, pitch: 0.05 },
+  stjust: { x: -1219, z: 105, yaw: 0, pitch: 0.08, js: 'const p = g.ctx.pois.find((q) => q.id === "ficelle-st-just"); g.controls.teleport(-1219, g.ctx.terrainHeight(-1219, 104.5) + 0.2, 104.5, -2.3);' }, // terminus du F1
+  stjusthaut: { x: -1190, z: 70, hauteur: '+28', yaw: 0.75, pitch: -0.55 },
+  chneuf: { x: -629, z: -124, yaw: -0.45, pitch: -0.06 }, // montée du Chemin Neuf
+  chneuf2: { x: -545, z: -350, yaw: 2.9, pitch: 0.02 },
+  gourg: { x: -640, z: -36, yaw: -0.95, pitch: -0.12 }, // montée du Gourguillon, moitié haute
+  gourg2: { x: -540, z: -143, yaw: 2.5, pitch: 0.02 },
+  stbarth: { x: -613, z: -440, yaw: -0.15, pitch: 0 },
+  crypte: { x: -686, z: -494, js: 'const i = g.ctx.interactables.find((q) => /crypte/.test(q.label)); i.action(); await new Promise((r) => setTimeout(r, 800));' },
+  ficellebord: { x: -436, z: -246, js: 'const i = g.ctx.interactables.find((q) => /F2 : monter/.test(q.label)); const t0 = Date.now(); for (let k = 0; k < 120; k++) { Date.now = () => t0 + k * 1000; for (const u of g.ctx.updatables) { try { u(0.01); } catch {} } i.action(); if (g.ctx.updatables && !i.when()) break; } const d = Date.now(); Date.now = () => d + 26000; for (const u of g.ctx.updatables) { try { u(0.01); } catch {} } g.controls.update(0.01); await new Promise((r) => setTimeout(r, 500));' },
   solfourv: { x: -696, z: -476, hauteur: '+0.1', yaw: 1.3, pitch: -0.1 },
   solrue: { x: -101, z: -110, hauteur: '+0.1', yaw: 1.4, pitch: -0.4 },
   stjeanface: { x: -418, z: -359, hauteur: '+0.1', yaw: -2.2, pitch: 0.28 },
@@ -217,8 +244,8 @@ const LIEUX = {
   vert: { x: -1340, z: 2563, hauteur: 5, yaw: -1.84, pitch: 0.035 },
   bellecour: { from: 'roi', dx: -150, dz: 70, to: 'roi', pitch: 0.03 },
   saintjean: { from: 'place-saint-jean', dx: -30, dz: 0, to: 'saint-jean', pitch: 0.16 },
-  fourviere: { from: 'basilique', dx: 76, dz: 10, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
-  panorama: { from: 'basilique', dx: 75, dz: 10, to: 'hotel-dieu', pitch: -0.16 }, // la Presqu'île sous la balustrade
+  fourviere: { from: 'belvedere-fourviere', dx: 2, dz: 6, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
+  panorama: { from: 'belvedere-fourviere', dx: 2, dz: 6, to: 'hotel-dieu', pitch: -0.16 }, // la Presqu'île sous la balustrade
   avion: { x: -600, z: 300, hauteur: 520, yaw: -1.25, pitch: -0.3 }, // l'agglomération vers l'est, d'avion
   banlieue: { x: 2950, z: -900, hauteur: 260, yaw: -1.57, pitch: -1.2 }, // barres et hangars en volume à l'est, d'avion
   bordest: { x: 2700, z: -900, hauteur: 1.8, yaw: -1.57, pitch: 0.02 }, // au sol, au bord est de la carte

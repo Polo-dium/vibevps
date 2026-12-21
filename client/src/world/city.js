@@ -1200,7 +1200,7 @@ export function buildFountain(ctx) {
   ctx.colliders.push({ minX: x - r, maxX: x + r, minY: 0, maxY: 1.05, minZ: z - r, maxZ: z + r });
 }
 
-// Mobilier urbain : bancs et stations Vélo'v
+// Mobilier urbain : bancs (et emplacements des stations Vélo'v)
 export function buildStreetFurniture(ctx) {
   const woodMat = new THREE.MeshLambertMaterial({ color: 0x5d4632 });
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x2c2f36 });
@@ -1224,30 +1224,8 @@ export function buildStreetFurniture(ctx) {
     });
   }
 
-  // Stations Vélo'v (rouge emblématique)
-  const veloMat = new THREE.MeshLambertMaterial({ color: 0xc0392b });
-  for (const [sx, sz] of [[34, BELLECOUR.maxZ + 3], [-38, BELLECOUR.minZ - 3]]) {
-    for (let i = 0; i < 5; i++) {
-      const bike = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 1.4), veloMat);
-      bike.position.set(sx + i * 0.65, 0.55, sz);
-      bike.userData.cityPart = true;
-      ctx.scene.add(bike);
-      const wheelF = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 10), ironMat);
-      wheelF.rotation.y = Math.PI / 2;
-      wheelF.position.set(sx + i * 0.65, 0.3, sz + 0.5);
-      wheelF.userData.cityPart = true;
-      ctx.scene.add(wheelF);
-    }
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.06), veloMat);
-    sign.position.set(sx + 1.3, 2.2, sz - 0.8);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), ironMat);
-    pole.position.set(sx + 1.3, 1.1, sz - 0.8);
-    sign.userData.cityPart = pole.userData.cityPart = true;
-    ctx.scene.add(sign, pole);
-    ctx.colliders.push({
-      minX: sx - 0.4, maxX: sx + 3.4, minY: 0, maxY: 0.9, minZ: sz - 0.4, maxZ: sz + 0.4,
-    });
-  }
+  // Stations Vélo'v de la place : vrais vélos empruntables (world/velov.js)
+  ctx.velovSpots = [[34, BELLECOUR.maxZ + 3], [-38, BELLECOUR.minZ - 3]];
 }
 
 function makeRoadTexture() {

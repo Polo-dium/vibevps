@@ -398,7 +398,15 @@ function meshHeightFn(ctx) {
   return (x, z) => {
     const fx = (x - x0) / dx, fz = (z - z0) / dz;
     const ix = Math.min(nx - 1, Math.max(0, Math.floor(fx))), iz = Math.min(nz - 1, Math.max(0, Math.floor(fz)));
-    const u = fx - ix, v = fz - iz;
+    let u = fx - ix, v = fz - iz;
+    // case redécoupée (colline de Fourvière, colline.js affinerSol)
+    const fin = geo.userData.fin, b0 = fin?.cases.get(iz * nx + ix);
+    if (b0 !== undefined) {
+      const K = fin.K, i = Math.min(K - 1, Math.max(0, Math.floor(u * K))), j = Math.min(K - 1, Math.max(0, Math.floor(v * K)));
+      u = u * K - i; v = v * K - j;
+      const q = b0 + j * (K + 1) + i, a = pos.getY(q), d = pos.getY(q + 1), b = pos.getY(q + K + 1), c = pos.getY(q + K + 2);
+      return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+    }
     // PlaneGeometry : a (ix, iz), b (ix, iz+1), c (ix+1, iz+1), d (ix+1, iz) ;
     // triangles (a, b, d) et (b, c, d)
     const ya = yAt(ix, iz), yb = yAt(ix, iz + 1), yc = yAt(ix + 1, iz + 1), yd = yAt(ix + 1, iz);

@@ -1,0 +1,33 @@
+# Vrai relief de la colline de Fourvière (IGN) et tracé des funiculaires (OSM),
+# publiés sur la branche `fourviere-data` (voir tools/fetch-fourviere.mjs).
+name: Colline de Fourvière
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/fourviere]
+    paths: [tools/fetch-fourviere.mjs, .github/workflows/fourviere.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  fourviere:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/fetch-fourviere.mjs out/fourviere.json
+      - name: Publier sur la branche fourviere-data
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b fourviere-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Fourvière ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" fourviere-data
