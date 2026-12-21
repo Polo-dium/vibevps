@@ -146,10 +146,16 @@ export function buildSky(scene, radius = 470) {
   // shader) : en avion, quand on s'incline, les nuages restent posés sur
   // l'horizon au lieu de tourner avec la caméra comme des sprites.
   // Un InstancedMesh par texture : 4 draw calls pour 42 nuages.
-  const R = Math.max(700, radius * 0.8);
+  // CIEL DE CUMULUS À L'ÉCHELLE (21/12/2026) : sur la vraie ville, les nuages étaient de petites boules
+  // blanches de 200 m posées à 300 m d'altitude au-dessus du centre — depuis Fourvière ou le jetpack, des
+  // bibelots sous l'horizon. Vrais ordres de grandeur : base vers 1 000 m, 600 à 1 400 m de large, semés
+  // sur ±9 km ; ils se tassent vers l'horizon comme un vrai ciel de traîne.
+  const GRAND = radius > 3000 && radius < 20000;
+  const R = GRAND ? radius * 1.25 : Math.max(700, radius * 0.8);
+  const N_NUAGES = GRAND ? 64 : 42;
   const crand = mulberry(9157);
   const texs = [0, 1, 2, 3].map((k) => makeCloudTexture(mulberry(311 + k * 97), k));
-  const cloudU = { uBright: { value: 1 }, uFade: { value: 1 } };
+  const cloudU = { uBright: { value: 1 }, uFade: { value: 1 }, uHaze: uniforms.horizonColor, uMid: uniforms.midColor, uSunTint: uniforms.sunTint, uSunDir: uniforms.sunDir, uFar: { value: GRAND ? R : R * 2.9 } };
   const plane = new THREE.PlaneGeometry(1, 1);
   const packs = texs.map((map) => {
     const mat = new THREE.ShaderMaterial({
@@ -157,8 +163,12 @@ export function buildSky(scene, radius = 470) {
       transparent: true,
       depthWrite: false,
       vertexShader: /* glsl */`
+        uniform float uFar;
+        uniform vec3 uSunDir;
         varying vec2 vUv;
         varying float vA;
+        varying float vHaze;
+        varying float vSun;
         void main() {
           vec3 c = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           float sx = length(instanceMatrix[0].xyz), sy = length(instanceMatrix[1].xyz);
@@ -177,22 +187,40 @@ export function buildSky(scene, radius = 470) {
           float elev = abs(toC.y) / max(dC, 1.0);
           float side = 1.0 - smoothstep(0.42, 0.7, elev);
           float inside = smoothstep(0.35, 0.8, dC / max(sx, 1.0));
-          vA = instanceColor.r * side * inside; // opacité propre au nuage
+          // bord du semis : le nuage se fond avant de boucler de l'autre côté
+          float edge = 1.0 - smoothstep(0.82, 1.0, length(to) / uFar);
+          vA = instanceColor.r * side * inside * edge; // opacité propre au nuage
+          // perspective aérienne : voilé par la brume avec la distance, davantage au ras de l'horizon
+          vHaze = (1.0 - exp(-dC / (uFar * 0.75))) * (0.55 + 0.45 * (1.0 - smoothstep(0.02, 0.3, elev)));
+          // côté du soleil : nuages éclairés de face d'un côté du ciel, à contre-jour de l'autre
+          vSun = dot(normalize(vec3(-to.x, 0.0, -to.y) + vec3(1e-5, 0.0, 0.0)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + vec3(1e-5, 0.0, 0.0)));
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D map;
         uniform float uBright;
         uniform float uFade;
+        uniform vec3 uHaze, uMid, uSunTint;
         varying vec2 vUv;
         varying float vA;
+        varying float vHaze;
+        varying float vSun;
         void main() {
           vec4 t = texture2D(map, vUv);
-          gl_FragColor = vec4(t.rgb * vec3(uBright, uBright, uBright * 1.06), t.a * vA * uFade);
+          // r = part éclairée (1 sommets, 0 ventre). Lumière : blanc chaud teinté par le soleil quand il est
+          // bas ; ombre : gris bleuté pris au ciel. À contre-jour le nuage s'assombrit, son liseré s'allume.
+          float lum = t.r;
+          vec3 lit = mix(vec3(1.0), uSunTint, 0.35) * 0.93;
+          vec3 shade = mix(uMid, vec3(0.5, 0.53, 0.62), 0.6) * 0.5;
+          float back = max(vSun, 0.0);
+          lum = mix(lum, lum * 0.55 + t.g * 0.6, back * 0.7);
+          vec3 col = mix(shade, lit, lum) * uBright;
+          col = mix(col, uHaze, clamp(vHaze, 0.0, 0.92));
+          gl_FragColor = vec4(col, t.a * vA * uFade * (1.0 - vHaze * 0.35));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
-    const im = new THREE.InstancedMesh(plane, mat, 11);
+    const im = new THREE.InstancedMesh(plane, mat, Math.ceil(N_NUAGES / 4));
     im.count = 0;
     im.frustumCulled = false; // positions recalculées dans le shader
     im.renderOrder = -6;
@@ -204,17 +232,17 @@ export function buildSky(scene, radius = 470) {
   });
   const clouds = [];
   const _c = new THREE.Color();
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < N_NUAGES; i++) {
     const far = i % 3 === 0; // quelques nuages plus hauts et plus pâles
     const opacity = far ? 0.55 + crand() * 0.2 : 0.8 + crand() * 0.2;
-    const sz = (far ? 260 : 170) + crand() * 220;
+    const sz = GRAND ? (far ? 900 : 560) + crand() * 780 : (far ? 260 : 170) + crand() * 220;
     const x0 = (crand() - 0.5) * 2 * R;
-    const y = (far ? 340 : 230) + crand() * 110;
+    const y = GRAND ? (far ? 1500 : 980) + crand() * 420 : (far ? 340 : 230) + crand() * 110;
     const z = (crand() - 0.5) * 2 * R;
-    const speed = 2 + crand() * 2.5;
+    const speed = (2 + crand() * 2.5) * (GRAND ? 3 : 1);
     const im = packs[i % 4], k = im.count++;
     im.setColorAt(k, _c.setRGB(opacity, 0, 0));
-    clouds.push({ im, k, x0, y, z, speed, sx: sz, sy: sz * 0.42 });
+    clouds.push({ im, k, x0, y, z, speed, sx: sz, sy: sz * (GRAND ? 0.5 : 0.42) });
   }
   const _m = new THREE.Matrix4();
 
@@ -225,11 +253,15 @@ export function buildSky(scene, radius = 470) {
   function update(dt, daylight = 1, pos = null, overcast = 0) {
     if (pos) dome.position.set(pos.x, 0, pos.z);
     const t = Date.now() / 1000;
-    const span = 4 * R;
+    const span = GRAND ? 2 * R : 4 * R, half = span / 2;
+    const cx = GRAND && pos ? pos.x : 0, cz = GRAND && pos ? pos.z : 0;
+    const wrap = (v) => (((v + half) % span) + span) % span - half;
     for (const c of clouds) {
-      // dérive d'ouest en est, bouclée sur la largeur du ciel
-      const x = ((((c.x0 + R * 2 + c.speed * t) % span) + span) % span) - R * 2;
-      _m.makeScale(c.sx, c.sy, 1).setPosition(x, c.y, c.z);
+      // dérive d'ouest en est ; sur la vraie ville le semis (positions MONDE, les mêmes chez tous) est
+      // replié autour du joueur : un nuage qui sort d'un côté rentre de l'autre, fondu au bord
+      const x = cx + wrap(c.x0 + c.speed * t - cx);
+      const z = GRAND ? cz + wrap(c.z - cz) : c.z;
+      _m.makeScale(c.sx, c.sy, 1).setPosition(x, c.y, z);
       c.im.setMatrixAt(c.k, _m);
     }
     for (const im of packs) im.instanceMatrix.needsUpdate = true;
@@ -256,48 +288,73 @@ function mulberry(seed) {
   };
 }
 
-// Cumulus : amas de bulles (silhouette), puis ombrage — un pixel dont le
-// dessus est encore « dans » le nuage est à l'ombre (lumière du haut) :
-// sommets blancs, ventre gris-bleu, base plate coupée net.
+// Cumulus (21/12/2026) : champ de densité = amas de bulles (gros lobes puis choux-fleurs), bords
+// MORDUS par un bruit (plus de contour de boules parfaites), base plate fondue. Canaux : r = part éclairée
+// par le haut (sommets clairs, ventre à l'ombre), g = liseré (bord mince : il s'allume à contre-jour),
+// a = opacité. La couleur est composée dans le shader (soleil, ciel, brume).
 function makeCloudTexture(rand, kind) {
-  const W = 256, H = 128;
+  const W = 512, H = 256;
+  const D = new Float32Array(W * H);
+  const base = 186 + kind * 5;
+  const blob = (cx, cy, r, k) => {
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const q = 1 - ((x - cx) ** 2 + (y - cy) ** 2) / (r * r);
+      if (q > 0) D[y * W + x] += q * q * k;
+    }
+  };
+  const lobes = 5 + kind;
+  const tops = [];
+  for (let i = 0; i < lobes; i++) {
+    const x = 90 + (i + 0.5 + (rand() - 0.5) * 0.7) * (332 / lobes);
+    const mid = 1 - Math.abs(x - 256) / 215;
+    const r = 34 + rand() * 26 + mid * 34;
+    const y = base - r * (0.6 + rand() * 0.4) - mid * 46 * rand();
+    blob(x, y, r, 1.2);
+    tops.push([x, y, r]);
+  }
+  for (let i = 0; i < 70 + kind * 12; i++) {
+    const [lx, ly, lr] = tops[Math.floor(rand() * tops.length)];
+    const a = Math.PI + rand() * Math.PI, d = lr * (0.55 + rand() * 0.5);
+    blob(lx + Math.cos(a) * d * 1.1, ly + Math.sin(a) * d * 0.9, 9 + rand() * 17, 0.7);
+  }
+  for (let i = 0; i < 16; i++) blob(70 + rand() * 372, base - 6 - rand() * 12, 16 + rand() * 22, 0.5); // socle
+  // bruit de valeur à 3 octaves (graine du nuage)
+  const G = 64, grid = new Float32Array(G * G);
+  for (let i = 0; i < G * G; i++) grid[i] = rand();
+  const vn = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const g2 = (a, b) => grid[((b % G + G) % G) * G + ((a % G + G) % G)];
+    return (g2(xi, yi) * (1 - sx) + g2(xi + 1, yi) * sx) * (1 - sy) + (g2(xi, yi + 1) * (1 - sx) + g2(xi + 1, yi + 1) * sx) * sy;
+  };
+  const fb = (x, y) => vn(x / 46, y / 46) * 0.5 + vn(x / 19 + 9, y / 19) * 0.3 + vn(x / 8, y / 8 + 5) * 0.2;
+  const A = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    let a = (D[i] - 0.06 - fb(x, y) * 0.5) / 0.75;
+    a = Math.min(1, Math.max(0, a));
+    a *= Math.min(1, Math.max(0, (base + 10 - y) / 22)); // base plate, fondue
+    A[i] = a * a * (3 - 2 * a);
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : A[y * W + x]);
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
-  const base = 92 + kind * 3; // ligne de base (px)
-  const n = 26 + kind * 4;
-  for (let i = 0; i < n; i++) {
-    const x = 34 + rand() * 188;
-    const mid = 1 - Math.abs(x - 128) / 110; // plus haut au centre
-    const r = 10 + rand() * 16 + mid * 18;
-    const y = base - r * (0.5 + rand() * 0.6) - mid * 22;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.7, 'rgba(255,255,255,0.85)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-  }
-  const img = g.getImageData(0, 0, W, H), d = img.data;
-  const A = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) A[i] = d[i * 4 + 3] / 255;
-  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : A[y * W + x]);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      let a = Math.min(1, Math.max(0, (A[i] - 0.06) / 0.75));
-      // base plate : fondu net sous la ligne de base
-      a *= Math.min(1, Math.max(0, (base + 4 - y) / 10));
-      // ombre propre : densité au-dessus du point
-      const occ = (at(x, y - 6) + at(x - 3, y - 12) + at(x + 3, y - 18)) / 3;
-      const sh = Math.min(1, occ * 1.1) * 0.75 + Math.max(0, (y - base + 30) / 30) * 0.25;
-      const r = 255 - sh * 80, gg = 255 - sh * 70, b = 255 - sh * 50;
-      d[i * 4] = r; d[i * 4 + 1] = gg; d[i * 4 + 2] = b;
-      d[i * 4 + 3] = a * 255;
-    }
+  const img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    // ombre propre : ce qu'il y a de nuage au-dessus du point (lumière du haut), adoucie
+    const occ = (at(x, y - 7) + at(x - 5, y - 16) + at(x + 5, y - 16) + at(x, y - 30) + at(x - 9, y - 44) + at(x + 9, y - 44)) / 6;
+    const ventre = Math.max(0, (y - base + 110) / 110);
+    const lum = Math.min(1, Math.max(0, 1.04 - occ * 1.15 - ventre * 0.75 + (fb(x * 1.7, y * 1.7) - 0.5) * 0.2));
+    const bord = Math.min(1, A[i] * 3) * (1 - A[i]) * 4 * (1 - occ);
+    d[i * 4] = lum * 255; d[i * 4 + 1] = Math.min(1, Math.max(0, bord)) * 255; d[i * 4 + 2] = 255;
+    d[i * 4 + 3] = A[i] * 255;
   }
   g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // (pas de colorSpace sRGB : r et g sont des DONNÉES, la couleur est composée dans le shader)
   return tex;
 }

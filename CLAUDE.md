@@ -3334,3 +3334,24 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
 - Pas fait : les montées restent très visibles (larges, bordures claires) alors
   qu'en vrai la canopée les recouvre ; les arbres du LiDAR dont le centre tombe
   sur une chaussée sont toujours rejetés.
+
+### Montées sous les arbres et ciel de cumulus (21/12/2026, carte blanche de Polo)
+
+- HOUPPIERS AU-DESSUS DES RUES (cityReal.js, arbres du LiDAR) : une cime relevée
+  au-dessus d'une chaussée n'est plus rejetée — son pied est cherché au bord de
+  la rue (`auBord` : 8 directions, jusqu'au rayon de couronne + 2 m, arbres de
+  7 m et plus), le houppier recouvre la chaussée. ~6 300 arbres déplacés
+  (`ctx.arbresLidarStats.deplaces`), ~101 700 posés ; rejets « rue » 2 700.
+  Les montées de Fourvière restent visibles (10 m de large avec les trottoirs).
+- CIEL (sky.js) : sur la vraie ville (`GRAND` : rayon du dôme entre 3 et 20 km)
+  64 cumulus à l'échelle — base 1 000 à 1 900 m, 560 à 1 700 m de large, semis
+  de ±1,25 × rayon en positions MONDE (les mêmes chez tous) REPLIÉ autour du
+  joueur, fondu au bord. Chamonix, route et ville procédurale gardent l'ancien
+  semis. Texture 512 × 256 de DONNÉES (r = part éclairée par le haut, g =
+  liseré, a = opacité ; plus de colorSpace sRGB) : lobes + choux-fleurs, bords
+  mordus par un bruit, base fondue. Couleur composée dans le shader : lumière
+  teintée par `sunTint`, ombre prise au ciel (`midColor`), contre-jour (côté du
+  soleil), PERSPECTIVE AÉRIENNE (fondu vers `horizonColor` avec la distance et
+  près de l'horizon) — uniformes du dôme partagés par référence. Toujours 4
+  draw calls. Vérifié de jour aux paliers Bas et Moyen ; pas de nuit, ni à
+  Chamonix. L'heure `couchant` du banc photo n'existe pas (rend le jour).

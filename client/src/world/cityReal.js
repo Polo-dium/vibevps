@@ -4492,14 +4492,31 @@ export function buildGreenery(ctx, data, rand, full = false) {
     const non = (k) => { rejet[k] = (rejet[k] ?? 0) + 1; };
     // parcs (Rosaire) : zones réservées aux bâtiments, pas aux arbres
     const inPark = (x, z) => (ctx.parkRects ?? []).some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
+    // HOUPPIER AU-DESSUS D'UNE RUE (21/12/2026) : la cime relevée tombe sur la chaussée, le tronc est au
+    // bord — l'arbre était rejeté, et les montées de Fourvière sortaient en saignées nues dans le bois. On
+    // cherche son pied au bord de la rue (jusqu'à un rayon de couronne + 2 m) ; le houppier la recouvre.
+    const DIRS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
+    const libre = (x, z) => !onRoad(x, z) && !inWater(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
+    const auBord = (x, z, r) => {
+      for (let d = 2; d <= r + 2; d += 1.5) {
+        for (const [ux, uz] of DIRS) if (libre(x + ux * d, z + uz * d) && libre(x + ux * (d + 0.8), z + uz * (d + 0.8))) return [x + ux * (d + 0.8), z + uz * (d + 0.8)];
+      }
+      return null;
+    };
+    let deplaces = 0;
     for (let i = 0; i < L.n; i++) {
-      const x = L.x[i], z = L.z[i], h = L.h[i];
+      let x = L.x[i], z = L.z[i];
+      const h = L.h[i];
       if (h < 4) { non('petit'); continue; }
       if (dessine(x, z)) { non('dessine'); continue; }
       if (inWater(x, z)) { non('eau'); continue; }
       if (inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
       if (onFicelle(x, z)) { non('ficelle'); continue; }
-      if (onRoad(x, z)) { non('rue'); continue; }
+      if (onRoad(x, z)) {
+        const b = h >= 7 ? auBord(x, z, Math.min(7, L.r[i])) : null;
+        if (!b || dessine(b[0], b[1]) || (inReserved(b[0], b[1]) && !inPark(b[0], b[1]))) { non('rue'); continue; }
+        x = b[0]; z = b[1]; deplaces++;
+      }
       if (ctx.onTram?.(x, z)) { non('voie'); continue; }
       if (ctx.theatre?.covers(x, z) || ctx.pentesCovers?.(x, z)) { non('theatre-escalier'); continue; }
       if (ctx.emprisesConfluence?.some((b) => x > b.minX - 1 && x < b.maxX + 1 && z > b.minZ - 1 && z < b.maxZ + 1)) { non('confluence'); continue; }
@@ -4527,7 +4544,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     }
     valid.length = 0;
     for (const t of garde) valid.push(t);
-    ctx.arbresLidarStats = { lidar: L.n, poses, inventesRetires: retires, total: valid.length, rejet, ms: Math.round(performance.now() - tL) };
+    ctx.arbresLidarStats = { lidar: L.n, poses, deplaces, inventesRetires: retires, total: valid.length, rejet, ms: Math.round(performance.now() - tL) };
     console.info('🌳 Arbres réels (LiDAR 2023, Métropole de Lyon)', JSON.stringify(ctx.arbresLidarStats));
   }
 
