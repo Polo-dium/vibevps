@@ -3471,3 +3471,31 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   `WebGPURenderer` ne prend ni `onBeforeCompile` ni `ShaderMaterial` ni
   `EffectComposer` (61 patchs et 52 fichiers à réécrire en TSL), et les petites
   machines visées retomberaient sur son repli WebGL2.
+
+### Rayons de soleil dans les bois (21/12/2026, demande de Polo)
+
+- `world/rayons.js` `createRayons(ctx, { detail, env, tint })` (main.js, juste
+  après le sous-bois ; vrai Lyon seulement ; `?norayons` coupe ; `ctx.rayons` :
+  `count`, `ms`, `k`, `gain`). Pas de volumétrique : des NAPPES additives ancrées
+  dans le monde, une par trouée du couvert, tendues du sol vers le soleil. Le
+  vertex shader les pose (axe = direction du soleil du moment, la nappe pivote
+  autour de cet axe face à l'œil) ; le fragment dessine des traits fins, la
+  poussière qui dérive, et renforce face au soleil (diffusion vers l'avant).
+  UN maillage instancié (Élevé 300 nappes à 85 m, Moyen 180 à 66 m, Bas 90 à
+  48 m), 1 draw call, rien la nuit, sous un ciel couvert ou la pluie.
+- Trouées par hachage entier de cases de 5,5 m (les mêmes chez tous), là où il
+  y a des arbres autour (`ctx.arbresSon`, grille de 12 m : bois, parcs,
+  alignements serrés) ; ni bâti, ni eau, ni poches, ni arène, ni à plus de 60 m
+  du sol.
+- LONGUEUR calculée à chaque replacement (4 m de déplacement ou ~1,6° de
+  soleil) : le rayon s'arrête dès qu'il sortirait du couvert (plus haut que les
+  houppiers au-dessus du sol LOCAL, plus d'arbres autour) ou rentrerait dans la
+  pente — sinon, sur une balme, il filait en traits blancs dans le ciel ouvert.
+- MÉLANGE : hors Élevé (image 8 bits) mélange « écran » (`OneMinusDstColor`,
+  `One`) — le rayon s'ajoute sur le sous-bois sombre et s'efface devant un fond
+  déjà clair (ciel, façade au soleil) ; Élevé (cible HDR) : addition simple.
+- Force : maximale soleil bas (matin, soir), discrète vers midi.
+- Labo (`?labo`) : curseur « rayons » (`ctx.rayons.gain`) pour doser à l'œil.
+- Banc : lieux `rayons1` à `rayons5` (soleil bas imposé par `__forcePhase`, à
+  passer en dernier ; `rayons5` = pelouse ouverte de la Tête d'Or : aucun rayon
+  ne doit y traîner). Mesuré (Moyen, balme) : +1 draw call, triangles inchangés.

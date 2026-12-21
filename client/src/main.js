@@ -103,6 +103,7 @@ import { detail } from './render/detail.js';
 import { startMatieres } from './render/matieres.js';
 import { buildGrass } from './world/grass.js';
 import { createSousBois } from './world/sousbois.js';
+import { createRayons } from './world/rayons.js';
 import { chargerArbresLidar } from './world/arbresLidar.js';
 import { chargerToits } from './world/toitsReels.js';
 const _grassPos = new THREE.Vector3();
@@ -1884,6 +1885,12 @@ async function boot() {
     if (sb) {
       const _sbPos = new THREE.Vector3();
       ctx.updatables.push(() => sb.update(camera.getWorldPosition(_sbPos)));
+    }
+    // rayons de soleil dans la brume, à travers les arbres (world/rayons.js)
+    const ray = VILLE ? null : createRayons(ctx, { detail: quality.level, env, tint: sky.uniforms.sunTint.value });
+    if (ray) {
+      const _rayPos = new THREE.Vector3();
+      ctx.updatables.push(() => ray.update(camera.getWorldPosition(_rayPos)));
     }
   }
   (window.__etapes ??= []).push(['Découpage en tuiles', Math.round(performance.now())]);

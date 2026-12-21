@@ -12,6 +12,7 @@ export function startLabo({ ctx, controls }) {
     <button data-v="0">⏸</button><button data-v="0.01">▶ lent</button><button data-v="0.05">▶▶</button><button data-v="-1">horloge du jeu</button>
     <select id="lb-m"><option value="">météo du jour</option><option>clair</option><option>gris</option><option>pluie</option><option>orage</option><option>neige</option><option>brume</option></select>
     <select id="lb-l"><option value="">aller à…</option></select>
+    <label title="rayons de soleil dans les bois">🌫️ rayons <input id="lb-r" type="range" min="0" max="3" step="0.05" value="1" style="width:90px;vertical-align:middle"> <span id="lb-rv">×1</span></label>
     <button id="lb-x">–</button>`;
   document.body.append(d);
   for (const b of d.querySelectorAll('button,select')) b.style.cssText = 'background:#232836;color:#eee;border:1px solid #445;border-radius:7px;padding:5px 8px;font:inherit';
@@ -25,6 +26,7 @@ export function startLabo({ ctx, controls }) {
     if (+v < 0) { libre = true; globalThis.__forcePhase = null; } else { libre = false; vit = +v; globalThis.__forcePhase = +h.value; }
   });
   d.querySelector('#lb-m').addEventListener('change', (e) => setMeteoImposee(e.target.value || null));
+  d.querySelector('#lb-r').addEventListener('input', (e) => { if (ctx.rayons) ctx.rayons.gain = +e.target.value; d.querySelector('#lb-rv').textContent = '×' + (+e.target.value).toFixed(2); });
   const sel = d.querySelector('#lb-l');
   const remplir = () => { if (sel.options.length > 1 || !(ctx.pois?.length)) return; for (const p of ctx.pois) { const o = document.createElement('option'); o.value = p.id; o.textContent = `${p.emoji ?? ''} ${p.nom ?? p.id}`; sel.append(o); } };
   sel.addEventListener('focus', remplir); sel.addEventListener('pointerdown', remplir);

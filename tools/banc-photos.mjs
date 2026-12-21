@@ -173,6 +173,12 @@ const LIEUX = {
   ruesair: { x: 640, z: 60, hauteur: 140, yaw: 0.6, pitch: -0.95 }, // rive gauche vue d'en haut : largeurs des rues (voies OSM)
   ruesbas: { x: 700, z: 120, hauteur: 22, yaw: 0.3, pitch: -0.35 }, // une avenue de la rive gauche à 22 m : voies et marquage
   sousbois: { from: 'basilique', dx: 260, dz: -40, yaw: -1.2, pitch: -0.18 },
+  // rayons de soleil à travers les arbres (world/rayons.js) : soleil bas imposé, à passer en dernier
+  rayons1: { from: 'basilique', dx: 260, dz: -40, yaw: -1.57, pitch: 0.12, js: 'globalThis.__forcePhase = 0.05; await new Promise((r) => setTimeout(r, 1500));' },
+  rayons2: { from: 'basilique', dx: 200, dz: 60, yaw: -1.2, pitch: 0.05, js: 'globalThis.__forcePhase = 0.05; await new Promise((r) => setTimeout(r, 1500));' },
+  rayons3: { from: 'basilique', dx: 260, dz: -40, yaw: 0.4, pitch: 0.05, js: 'globalThis.__forcePhase = 0.05; await new Promise((r) => setTimeout(r, 1500));' },
+  rayons4: { from: 'basilique', dx: 200, dz: 60, yaw: -1.2, pitch: 0.05, js: 'globalThis.__forcePhase = 0.13; await new Promise((r) => setTimeout(r, 1500));' },
+  rayons5: { from: 'roi', dx: 1309, dz: -2115, yaw: -1.57, pitch: 0.08, js: 'globalThis.__forcePhase = 0.05; await new Promise((r) => setTimeout(r, 1500));' },
   aerien: { x: 1800, z: -1650, hauteur: 158, yaw: 0, pitch: -1.24 },
   leclerc: { x: 953, z: -2156, hauteur: 2, yaw: -1.57, pitch: 0.1 },
   porte: { x: 1045, z: -2156, hauteur: 2, yaw: -1.67, pitch: 0.06 },
