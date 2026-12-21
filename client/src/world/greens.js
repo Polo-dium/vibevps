@@ -414,6 +414,7 @@ function meshHeightFn(ctx) {
   };
 }
 
+const _terre = new THREE.Color(0x5e5546);
 function buildPaths(ctx, paths) {
   const H = meshHeightFn(ctx);
   const pos = [], col = [];
@@ -433,6 +434,12 @@ function buildPaths(ctx, paths) {
     // teinte un peu différente d'une allée à l'autre (stabilisé, gravier)
     const hh = Math.abs(Math.sin(r[0][0] * 12.99 + r[0][1] * 78.23) * 43758.5) % 1;
     c.copy(base).offsetHSL(0, -0.05 + hh * 0.08, -0.04 + hh * 0.07);
+    // sentier des collines (sous les arbres) : terre battue sombre — le stabilisé clair des
+    // parcs de plaine y traçait des traits blancs dans le bois vu d'en haut (21/12/2026)
+    {
+      const m = r[r.length >> 1], th = ctx.terrainHeight;
+      if (th && Math.max(th(r[0][0], r[0][1]), th(m[0], m[1])) > 8) c.lerp(_terre, 0.6);
+    }
     for (let i = 0; i + 1 < pts.length; i++) {
       const [x1, z1] = pts[i], [x2, z2] = pts[i + 1];
       const L = Math.hypot(x2 - x1, z2 - z1);

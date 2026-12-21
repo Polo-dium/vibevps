@@ -1209,6 +1209,62 @@ function buildHotelDeVille(k, fr) {
   k.add('gold', new THREE.SphereGeometry(0.3, 8, 6), { u: bu, y: H + 18.4 });
 }
 
+// PALAIS SAINT-PIERRE (musée des Beaux-Arts, 21/12/2026) : ancienne abbaye des
+// Dames de Saint-Pierre, côté sud de la place des Terreaux — quatre ailes en
+// pierre de taille autour d'un jardin-cloître (pelouses, allées en croix,
+// bassin rond, statue), toits de tuiles bas derrière la balustrade, belvédère
+// au milieu de la façade des Terreaux. C'était un pavé d'enduit à 163 sommets.
+// u = est, v = sud : la place est côté −v.
+function buildPalaisSaintPierre(k, fr) {
+  const L = Math.min(fr.L, 56), W = Math.min(fr.W, 48);
+  const H = 12, WING = 7.5;
+  const u0 = -L / 2, u1 = L / 2, v0 = -W / 2, v1 = W / 2;
+  const C = 0xe3d6ba, TILE = 0x8c5a45;
+  const wing = (a0, a1, b0, b1) => {
+    k.box('stone', a0, a1, -3, H, b0, b1, C, { collide: true });
+    const along = a1 - a0 >= b1 - b0;
+    const len = along ? a1 - a0 : b1 - b0, wid = along ? b1 - b0 : a1 - a0;
+    k.add('plain', roofGeo(len - 0.4, wid - 0.4, 1.7, wid / 2), {
+      u: (a0 + a1) / 2, y: H + 0.1, v: (b0 + b1) / 2, ry: along ? 0 : Math.PI / 2, color: TILE,
+    });
+  };
+  wing(u0, u1, v0, v0 + WING);               // aile des Terreaux
+  wing(u0, u1, v1 - WING, v1);               // aile sud
+  wing(u0, u0 + WING, v0 + WING, v1 - WING); // aile ouest
+  wing(u1 - WING, u1, v0 + WING, v1 - WING); // aile est
+  // belvédère au milieu de la façade des Terreaux
+  k.box('stone', -4.5, 4.5, H, H + 3.2, v0 + 0.6, v0 + WING - 0.6, 0xeee4cc);
+  k.add('plain', roofGeo(9.6, WING - 0.6, 1.5, (WING - 0.6) / 2), { u: 0, y: H + 3.2, v: v0 + WING / 2, color: TILE });
+  for (let i = -1; i <= 1; i++) {
+    k.add('plain', new THREE.ShapeGeometry(roundShape(1.5, 2.1), 6), { u: i * 2.8, y: H + 0.7, v: v0 + 0.56, ry: Math.PI, color: DARK });
+  }
+  // jardin du cloître
+  const ca = u0 + WING, cb = u1 - WING, cc = v0 + WING, cd = v1 - WING;
+  k.box('plain', ca, cb, -0.2, 0.05, cc, cd, 0x587f45);
+  k.box('paving', ca, cb, -0.2, 0.08, -0.9, 0.9, 0xcbbf9f);
+  k.box('paving', -0.9, 0.9, -0.2, 0.08, cc, cd, 0xcbbf9f);
+  k.box('paving', ca, cb, -0.2, 0.07, cc, cc + 1.6, 0xcbbf9f);
+  k.box('paving', ca, cb, -0.2, 0.07, cd - 1.6, cd, 0xcbbf9f);
+  k.box('paving', ca, ca + 1.6, -0.2, 0.07, cc, cd, 0xcbbf9f);
+  k.box('paving', cb - 1.6, cb, -0.2, 0.07, cc, cd, 0xcbbf9f);
+  k.add('stone', new THREE.CylinderGeometry(2.6, 2.7, 0.45, 20), { u: 0, y: 0.22, v: 0, color: 0xd9d0bb });
+  k.add('plain', new THREE.CylinderGeometry(2.3, 2.3, 0.06, 20), { u: 0, y: 0.44, v: 0, color: 0x4f7f86 });
+  k.add('stone', new THREE.CylinderGeometry(0.35, 0.45, 1.1, 8), { u: 0, y: 0.95, v: 0, color: 0xe6dcc6 });
+  k.add('muse', museGeometry(0.075), { u: 0, y: 1.5, v: 0 });
+  // FAÇADES : la place (porte au milieu), les trois rues, puis le cloître
+  const odd = (len) => { const n = Math.max(3, Math.round((len * k.k) / 3.7)); return n % 2 ? n : n + 1; };
+  k.add('plain', new THREE.ShapeGeometry(roundShape(2.6, 3.6), 8), { u: 0, y: 0, v: v0 - 0.07, ry: Math.PI, color: DARK });
+  classicFront(k, { axis: 'v', sign: -1, n: v0, t0: u0, t1: u1, top: H }, { bays: odd(L), skip: (t) => Math.abs(t) < 1 });
+  classicFront(k, { axis: 'v', sign: 1, n: v1, t0: u0, t1: u1, top: H });
+  classicFront(k, { axis: 'u', sign: -1, n: u0, t0: v0, t1: v1, top: H });
+  classicFront(k, { axis: 'u', sign: 1, n: u1, t0: v0, t1: v1, top: H });
+  const wide = (len) => Math.max(3, Math.round((len * k.k) / 5.2));
+  classicFront(k, { axis: 'v', sign: 1, n: cc, t0: ca, t1: cb, top: H }, { bays: wide(cb - ca) });
+  classicFront(k, { axis: 'v', sign: -1, n: cd, t0: ca, t1: cb, top: H }, { bays: wide(cb - ca) });
+  classicFront(k, { axis: 'u', sign: 1, n: ca, t0: cc, t1: cd, top: H }, { bays: wide(cd - cc) });
+  classicFront(k, { axis: 'u', sign: -1, n: cb, t0: cc, t1: cd, top: H }, { bays: wide(cd - cc) });
+}
+
 // Une Muse drapée (statue de l'attique de l'Opéra), sculptée une fois
 const museCache = new Map();
 // cellLow : finesse imposée (statues vues de loin : basilique), sinon selon
@@ -1582,6 +1638,7 @@ const DEFS = [
   ['opera', 'Opéra de Lyon', 45.76781, 4.83651, 300],
   ['hotel-dieu', 'Grand Hôtel-Dieu', 45.75874, 4.83643, 3000],
   ['palais-justice', 'Palais de Justice (les 24 colonnes)', 45.76172, 4.82814, 800],
+  ['palais-saint-pierre', 'Palais Saint-Pierre (musée des Beaux-Arts)', 45.7669, 4.8336, 1500],
   // (11/12/2026) coordonnées publiées des édifices
   ['saint-paul', 'Église Saint-Paul', 45.766645, 4.827077, 300],
   ['saint-georges', 'Église Saint-Georges', 45.757672, 4.825471, 200],
@@ -1705,6 +1762,7 @@ export function buildMonuments(ctx, data) {
     else if (id === 'hotel-de-ville') { buildHotelDeVille(k, fr); emoji = '🏛️'; }
     else if (id === 'opera') { buildOpera(k, fr, mats, ctx, nom); emoji = '🎭'; }
     else if (id === 'palais-justice') { buildPalaisJustice(k, fr); emoji = '⚖️'; }
+    else if (id === 'palais-saint-pierre') { buildPalaisSaintPierre(k, fr); emoji = '🖼️'; }
     k.build(mats, nom);
     ctx.pois?.push({ id, nom, emoji, x: fr.x, z: fr.z });
     if (id === 'saint-jean') {

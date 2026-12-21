@@ -1354,6 +1354,24 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       ctx.terrainHeight = ground;
       composeRiverTerrain(ctx, data.water, [], null);
     }
+    // ROUTES DES BOIS (21/12/2026) : une montée des collines sans aucune façade en vis-à-vis des deux
+    // côtés (roadfit.js, `road.fd` infinis) gardait deux trottoirs de ville de 2 m — vues d'en haut, les
+    // montées de Fourvière sortaient en larges rubans clairs dans le bois. Simple accotement de 50 cm.
+    {
+      let n = 0;
+      for (const road of data.roads ?? []) {
+        if (!road.sw || !road.fd || road.w < 5.5 || road.m) continue;
+        for (let i = 0; i < road.sw.length; i++) {
+          const f = road.fd[i];
+          if (!f || Number.isFinite(f[0]) || Number.isFinite(f[1])) continue;
+          const mx = (road.p[i * 2] + road.p[i * 2 + 2]) / 2, mz = (road.p[i * 2 + 1] + road.p[i * 2 + 3]) / 2;
+          if (ground(mx, mz) < 6 * KH) continue;
+          road.sw[i] = [Math.min(road.sw[i][0], 0.5), Math.min(road.sw[i][1], 0.5)];
+          n++;
+        }
+      }
+      ctx.routesDesBois = n;
+    }
     // Grand théâtre gallo-romain : le relief est réécrit dans son emprise
     // (gradins praticables) AVANT le maillage du sol et les bâtiments
     const theatre = planTheatre(ground, data.scale ?? 0.5);

@@ -3355,3 +3355,23 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   près de l'horizon) — uniformes du dôme partagés par référence. Toujours 4
   draw calls. Vérifié de jour aux paliers Bas et Moyen ; pas de nuit, ni à
   Chamonix. L'heure `couchant` du banc photo n'existe pas (rend le jour).
+
+### Routes des bois et Palais Saint-Pierre (21/12/2026, suite de la carte blanche)
+
+- ROUTES DES BOIS (cityReal.js, juste avant le théâtre) : un tronçon de rue
+  carrossable (≥ 5,5, hors voies rapides) des collines (sol > 6 m × KH) sans
+  AUCUNE façade en vis-à-vis des deux côtés (`road.fd` infinis, roadfit.js)
+  perd ses trottoirs de ville de 2 m : accotement de 50 cm. Vues d'en haut, les
+  montées de Fourvière sortaient en larges rubans clairs dans le bois.
+  `ctx.routesDesBois` (~1 540 tronçons). Sentiers des parcs des collines
+  (greens.js `buildPaths`, sol > 8 m) : terre battue sombre (`_terre`) au lieu
+  du stabilisé clair. Reste clair : le chemin pavé du Rosaire (rue de classe
+  < 5,5, pavés de pierre).
+- PALAIS SAINT-PIERRE (`buildPalaisSaintPierre`, monuments.js ; `DEFS`
+  `palais-saint-pierre`, POI 🖼️) : quatre ailes en pierre de taille
+  (`classicFront` sur les 4 façades extérieures et les 4 du cloître, travées
+  plus larges dedans), toits de tuiles bas, belvédère côté Terreaux, jardin du
+  cloître (pelouses, allées, bassin, statue). Aire mini 1 500 (l'emprise fait
+  7 600 m² réels). Mesuré : `stpierreair` Moyen 356 appels / 2,03 M, Bas 327 /
+  1,31 M. Lieux `stpierre`, `stpierreair`.
+- Nuages vérifiés de nuit (Moyen, Carnot) : silhouettes sombres, pas d'erreur.

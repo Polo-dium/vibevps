@@ -203,6 +203,8 @@ const LIEUX = {
   avionsud: { x: -900, z: 1200, hauteur: 650, yaw: 3.14, pitch: -0.28 }, // le Rhône vers Pierre-Bénite, d'avion
   terreaux: { from: 'place-des-terreaux', dx: -45, dz: 0, to: 'opera', pitch: 0.06 },
   hdv: { from: 'hotel-de-ville', dx: -105, dz: 12, to: 'hotel-de-ville', pitch: 0.12 }, // façade des Terreaux de l'Hôtel de Ville (pierre de taille, 21/12/2026)
+  stpierre: { from: 'palais-saint-pierre', dx: -30, dz: -95, to: 'palais-saint-pierre', pitch: 0.1 }, // Palais Saint-Pierre depuis les Terreaux (21/12/2026)
+  stpierreair: { from: 'palais-saint-pierre', dx: -110, dz: -110, hauteur: 75, to: 'palais-saint-pierre', pitch: -0.4 },
   hdvair: { from: 'hotel-de-ville', dx: -120, dz: 70, hauteur: 60, to: 'hotel-de-ville', pitch: -0.3 },
   saintnizier: { from: 'saint-nizier', dx: 10, dz: 90, to: 'saint-nizier', pitch: 0.1 },
   pentes: { from: 'escalier-montee-de-la-grande-cote', dx: 0, dz: 0, to: 'place-des-terreaux', pitch: -0.05 },
