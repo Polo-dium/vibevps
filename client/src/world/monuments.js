@@ -585,6 +585,49 @@ export function monumentMaterials(ctx) {
   return (ctx.__monumentMats ??= makeMaterials(ctx));
 }
 
+// Tuiles canal vues de loin (toits bas des monuments, 21/12/2026) : 8 × 6,4 m par
+// image, rangs de 40 cm, tuiles de 20 cm nuancées une à une (graine fixe), taches de
+// lichen ; claire (elle module la couleur de sommet). u le long de la gouttière.
+function tuileTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  let sd = 20261221;
+  const rnd = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const cw = 512 / 40, rh = 512 / 16;
+  for (let r = 0; r < 16; r++) {
+    for (let q = 0; q < 40; q++) {
+      const v = 178 + rnd() * 62, w = rnd();
+      g.fillStyle = `rgb(${v | 0},${(v * (0.9 + w * 0.08)) | 0},${(v * (0.8 + w * 0.14)) | 0})`;
+      g.fillRect(q * cw, r * rh, cw + 1, rh + 1);
+      g.fillStyle = 'rgba(40,22,14,0.30)'; g.fillRect(q * cw, r * rh, 1.6, rh); // creux entre deux couverts
+      g.fillStyle = 'rgba(255,240,220,0.16)'; g.fillRect(q * cw + cw * 0.4, r * rh, cw * 0.3, rh); // dos éclairé
+    }
+    g.fillStyle = 'rgba(30,16,10,0.34)'; g.fillRect(0, r * rh, 512, 2.2); // ressaut du rang
+  }
+  for (let i = 0; i < 26; i++) { // lichens et tuiles remplacées
+    const x = rnd() * 512, y = rnd() * 512, rr = 14 + rnd() * 46;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, rnd() < 0.5 ? 'rgba(70,64,50,0.22)' : 'rgba(255,225,190,0.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// roofGeo + UV de tuiles en MÈTRES (kk = mètres par unité du repère) : u le long de la
+// gouttière de chaque pan, v dans la pente ; à poser avec `keepUV: true`
+function tileRoofGeo(len, wid, h, hip, kk) {
+  const g = roofGeo(len, wid, h, hip);
+  const p = g.attributes.position.array, n = g.attributes.normal.array, uv = new Float32Array((p.length / 3) * 2);
+  for (let i = 0; i < p.length / 3; i++) {
+    const pan = Math.abs(n[i * 3 + 2]) >= Math.abs(n[i * 3]); // pan (le long de x) ou croupe
+    const a = pan ? p[i * 3] : p[i * 3 + 2], d = pan ? wid / 2 - Math.abs(p[i * 3 + 2]) : len / 2 - Math.abs(p[i * 3]);
+    uv[i * 2] = (a * kk) / 8; uv[i * 2 + 1] = (Math.hypot(d * kk, p[i * 3 + 1] * kk) ) / 6.4;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
 function makeMaterials(ctx) {
   const ashlar = ashlarTexture();
   const { tex, emi } = classicTextures();
@@ -601,6 +644,7 @@ function makeMaterials(ctx) {
       map: tex, vertexColors: true, emissive: 0xffffff, emissiveMap: emi, emissiveIntensity: 0,
     }),
     plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    tuile: new THREE.MeshLambertMaterial({ map: tuileTexture(), vertexColors: true }),
     slate: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xd8b24a, metalness: 0.9, roughness: 0.3, emissive: 0x2a1e06 }),
     glass: new THREE.MeshLambertMaterial({
@@ -1219,14 +1263,18 @@ function buildPalaisSaintPierre(k, fr) {
   const L = Math.min(fr.L, 56), W = Math.min(fr.W, 48);
   const H = 12, WING = 7.5;
   const u0 = -L / 2, u1 = L / 2, v0 = -W / 2, v1 = W / 2;
-  const C = 0xe3d6ba, TILE = 0x8c5a45;
+  const C = 0xe3d6ba, TILE = 0xa96b55;
   const wing = (a0, a1, b0, b1) => {
     k.box('stone', a0, a1, -3, H, b0, b1, C, { collide: true });
     const along = a1 - a0 >= b1 - b0;
     const len = along ? a1 - a0 : b1 - b0, wid = along ? b1 - b0 : a1 - a0;
-    k.add('plain', roofGeo(len - 0.4, wid - 0.4, 1.7, wid / 2), {
-      u: (a0 + a1) / 2, y: H + 0.1, v: (b0 + b1) / 2, ry: along ? 0 : Math.PI / 2, color: TILE,
+    k.add('tuile', tileRoofGeo(len - 0.4, wid - 0.4, 2.3, wid / 2, k.k), {
+      u: (a0 + a1) / 2, y: H + 0.1, v: (b0 + b1) / 2, ry: along ? 0 : Math.PI / 2, color: TILE, keepUV: true,
     });
+    // faîtage scellé au mortier
+    if (len - wid > 1) k.box('plain', ...(along
+      ? [a0 + wid / 2, a1 - wid / 2, H + 2.32, H + 2.46, (b0 + b1) / 2 - 0.12, (b0 + b1) / 2 + 0.12]
+      : [(a0 + a1) / 2 - 0.12, (a0 + a1) / 2 + 0.12, H + 2.32, H + 2.46, b0 + wid / 2, b1 - wid / 2]), 0x9a7a66);
   };
   wing(u0, u1, v0, v0 + WING);               // aile des Terreaux
   wing(u0, u1, v1 - WING, v1);               // aile sud
@@ -1234,7 +1282,7 @@ function buildPalaisSaintPierre(k, fr) {
   wing(u1 - WING, u1, v0 + WING, v1 - WING); // aile est
   // belvédère au milieu de la façade des Terreaux
   k.box('stone', -4.5, 4.5, H, H + 3.2, v0 + 0.6, v0 + WING - 0.6, 0xeee4cc);
-  k.add('plain', roofGeo(9.6, WING - 0.6, 1.5, (WING - 0.6) / 2), { u: 0, y: H + 3.2, v: v0 + WING / 2, color: TILE });
+  k.add('tuile', tileRoofGeo(9.6, WING - 0.6, 1.5, (WING - 0.6) / 2, k.k), { u: 0, y: H + 3.2, v: v0 + WING / 2, color: TILE, keepUV: true });
   for (let i = -1; i <= 1; i++) {
     k.add('plain', new THREE.ShapeGeometry(roundShape(1.5, 2.1), 6), { u: i * 2.8, y: H + 0.7, v: v0 + 0.56, ry: Math.PI, color: DARK });
   }

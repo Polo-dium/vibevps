@@ -993,7 +993,7 @@ function buildParcRosaire(ctx, x0, z0, x1, z1) {
   for (let i = 0; i <= N; i++) {
     const [ax, az] = pts[Math.max(0, i - 1)], [bx, bz] = pts[Math.min(N, i + 1)];
     const len = Math.hypot(bx - ax, bz - az) || 1;
-    const nx = -(bz - az) / len * 1.75, nz = (bx - ax) / len * 1.75;
+    const nx = -(bz - az) / len * 1.25, nz = (bx - ax) / len * 1.25;
     const [x, z] = pts[i];
     for (const s of [-1, 1]) {
       const px = x + nx * s, pz = z + nz * s;
@@ -1009,7 +1009,8 @@ function buildParcRosaire(ctx, x0, z0, x1, z1) {
   const nrm = geo.attributes.normal;
   if (nrm.getY(0) < 0) { idx.reverse(); geo.setIndex(idx); geo.computeVertexNormals(); }
   const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-    color: 0xcfc4a5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    color: 0x7a705e, // stabilisé à l'ombre des arbres (0xcfc4a5 : trait blanc dans le bois vu d'en haut)
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
   mesh.receiveShadow = true;
   ctx.scene.add(mesh);
@@ -3709,6 +3710,7 @@ export function buildOsmRoads(ctx, data, full = false) {
   };
   const roadUv = []; // UV de la chaussée : u en travers, v le long (asphalte)
   const cobble = [], cobbleUv = []; // ruelles pavées
+  const sentier = []; // sentiers des bois (terre battue)
   const ribbon = (arr, x1, z1, x2, z2, half, dy, v0 = null, uvTarget = null) => {
     const dx = x2 - x1, dz = z2 - z1;
     const len = Math.hypot(dx, dz);
@@ -3907,6 +3909,19 @@ export function buildOsmRoads(ctx, data, full = false) {
         // chevauchent montrent exactement les mêmes pavés, sans raccord)
         // de mur à mur (roadfit.js), sous l'asphalte des carrefours
         const cl = Math.hypot(x2 - x1, z2 - z1);
+        // SENTIER DES BOIS (21/12/2026) : chemin piéton des collines sans aucune façade
+        // autour (parc du Rosaire…) — terre battue sombre et étroite, plus un large ruban
+        // de pavés clairs qui zébrait le bois vu d'en haut
+        const fdS = road0.fd?.[org[i >> 1]];
+        const bois = fdS && !Number.isFinite(fdS[0]) && !Number.isFinite(fdS[1])
+          && (ctx.terrainHeight?.((x1 + x2) / 2, (z1 + z2) / 2) ?? 0) > 8;
+        if (bois) {
+          const hs = Math.min(half, 1.3);
+          if (cl > 0.1) strip(sentier, x1, z1, x2, z2, -hs, hs, -0.012);
+          if (i > 0 && cl > 0.1) joint(sentier, x1, z1, hs, -0.014);
+          uvAcc += cl;
+          continue;
+        }
         if (cl > 0.1) strip(cobble, x1, z1, x2, z2, -(half + swR), half + swL, -0.012);
         // rotule pavée aux coudes : plus d'encoches entre deux rectangles
         if (i > 0 && cl > 0.1) {
@@ -4138,6 +4153,13 @@ export function buildOsmRoads(ctx, data, full = false) {
     }
     const pv = addMesh(cobble, pvMat, cobbleUv);
     pv.name = 'pavés';
+  }
+  if (sentier.length) {
+    ctx.sentiersBois = sentier.length / 9;
+    const st = addMesh(sentier, new THREE.MeshLambertMaterial({
+      color: 0x655b4a, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    }));
+    st.name = 'sentiers-bois';
   }
   const asphaltTex = makeAsphaltTexture();
   const asphaltMat = new THREE.MeshLambertMaterial({

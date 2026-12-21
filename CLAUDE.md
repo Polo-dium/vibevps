@@ -3375,3 +3375,15 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   7 600 m² réels). Mesuré : `stpierreair` Moyen 356 appels / 2,03 M, Bas 327 /
   1,31 M. Lieux `stpierre`, `stpierreair`.
 - Nuages vérifiés de nuit (Moyen, Carnot) : silhouettes sombres, pas d'erreur.
+- CHEMIN DU ROSAIRE ET TOITS DE TUILES (21/12/2026, « le chemin du pavé et le toit de
+  tuiles du palais ») : le trait blanc qui serpentait sous la basilique n'était ni une rue ni
+  une allée OSM mais le lacet INVENTÉ de `buildParcRosaire` (cityReal.js, sable clair 0xcfc4a5,
+  3,5 m) — stabilisé à l'ombre 0x7a705e, 2,5 m. SENTIERS DES BOIS (buildOsmRoads) : un tronçon
+  de classe < 5,5 des collines (sol > 8 m) sans aucune façade (`road.fd`) n'est plus pavé de
+  mur à mur mais en terre battue de 2,6 m au plus (maillage `sentiers-bois`, ~69 000
+  triangles pris aux pavés, `ctx.sentiersBois`). TUILES DES MONUMENTS (monuments.js) :
+  matériau `tuile` (`tuileTexture` : canvas 512 px pour 8 × 6,4 m, rangs de 40 cm, tuiles
+  nuancées une à une à graine fixe, lichens) + `tileRoofGeo(len, wid, h, hip, kk)` (UV en
+  mètres, u le long de la gouttière de chaque pan et de chaque croupe, `keepUV: true`) ;
+  Palais Saint-Pierre : toits à 2,3 (unités du repère) avec faîtage au mortier — c'était un
+  aplat orange. Mesuré : `stpierreair` Moyen 366 appels / 2,06 M ; `fourvest` Bas 282 / 0,93 M.
