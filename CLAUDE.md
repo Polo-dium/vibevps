@@ -3204,3 +3204,67 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
 - ALLER-RETOUR SANS ÉCRAN, CADRE PAR DÉFAUT (19/12/2026, Polo : « il faut vraiment qu'il n'y ait pas de chargement ») : CADRE PAR DÉFAUT — `client/index.html` renvoie d'emblée vers `/monde.html` (même adresse, mêmes paramètres) sauf dans une iframe, `?nocadre`, `?steam`, `?tournage`, `?banc`, version Electron et navigateur automatisé (`navigator.webdriver` : les bancs gardent la page seule). Le monde visible dit son adresse au cadre (`ici`) : un rechargement y revient. cadre.js : plusieurs écouteurs par message ; `pret { search }` — un passage ne part que si le monde préparé est LE SIEN ; `precharger` d'un autre monde remplace celui en préparation (demi-tour). TUBE SANS FIN (`passage`, tunnelDroit.js) : tant que le monde suivant n'est pas prêt, la voiture est ramenée en arrière d'un nombre ENTIER de luminaires (≤ 1 200 m, bien avant le bout : tout est identique tous les 12 m, la caméra de poursuite ne lisse que le cap) — plus jamais d'écran de tunnel dans le cadre, quel que soit l'appareil ; `repli` ne sert plus que hors cadre. Le tube est DESSINÉ 2 600 m au-delà de sa longueur utile (`fantome`) : son fond reste trop loin pour qu'on le voie bouger. `tube.arrivee(e, D)` = où reposer une voiture qui arrive (même phase : sens × d + phase ≡ e.d, écart, cap, vitesse) ; `e.porte` dit par quel tunnel on arrive. RETOURS : Chamonix → route (`tunnelCham.js` : `passage` en se renfonçant dans le tube, porte `chamonix` ; la route repose la voiture dans le prolongement des Chavants, sens du retour), route → Lyon (routeAlpes.js `amont` : dans le cadre le fond du Vuache derrière la grille est ouvert sur un tube de 4,8 km, `sens: −1`, `ville: null` = Lyon ; tunnelLyon.js `ctx.entreeCadre` repose la voiture à 420 m de la tête du tunnel de l'Est). `world/voitureArrivee.js` = la voiture avec laquelle on arrive (Chamonix, Lyon) : même modèle et teinte, E pour en descendre / y remonter. SOL DANS LES TUBES (montagne.js `ctx.montagne.tube`, `uTubA` / `uTubB`, 3 volumes ; posé par tubeDroit) : le sol n'est pas dessiné DANS le volume du tube (en hauteur aussi : la montagne au-dessus reste) — la jupe d'un carreau de relief barrait le tube de Chamonix d'un mur blanc, et les ravins le traversaient. Chargement caché : chaque pause du chantier laisse 14 ms au monde visible (`yieldTask`, ui/loading.js). LIMITE CONNUE : les deux mondes partagent le fil principal — le retour vers LYON (25 à 45 s de construction, blocs de 1 à 2 s) se sent en à-coups dans le tunnel ; il faudrait découper plus fin la construction de Lyon. Banc : `node tools/banc-cadre.mjs` joue Lyon → route → Chamonix → route → Lyon et éprouve le tube sans fin (relevé : 4 échanges, voiture toujours au volant, ~55 s de tunnel pour Lyon en rendu logiciel) ; le compteur de trous d'images du banc ne vaut rien en rendu logiciel.
 - SITE DU TUNNEL DE L'EST, LE MÊME CHEZ TOUS (19/12/2026, tablette de Polo : pas de tunnel, l'ancienne arche et son écran) : le couloir était éprouvé contre TOUS les colliders — voitures garées et trafic compris, qui varient d'un palier et d'un appareil à l'autre : site à (2 833, −824) au palier Bas, ailleurs au Moyen, aucun sur la tablette (repli sur l'arche). tunnelLyon.js : seuls les MURS comptent (colliders `seg`, hors `car`), et la tête se pose au BOUT d'une rue carrossable qui file vers l'est (rien de la rue ne tombe dans la galerie) ; premier candidat sans mur ni relief. Aujourd'hui (2 592, 2 106), au sud-est (lisière d'un parc), identique aux paliers Bas et Moyen. Tout choix de site fait au chargement doit ne dépendre que de données communes (murs, rues, relief), jamais de ce qui est peuplé selon le palier.
 - Lieux du banc : `parcplan` (vu d'en haut), `baienord`, `ilesouest`, `pavillons`, `ilenord`, `rivest`, `rivenord`, `rivesud`, `bosquet`, `pelouse`, `cygnes`. `hauteur` d'un lieu = y ABSOLU des pieds.
+
+### Ombres de ville — tous paliers (21/12/2026)
+
+Demande de Polo : « la map doit encore plus correspondre à la vraie ville de
+Lyon, rendu AAAA, en restant jouable sur petites machines ». Constat au banc
+photo : le palier Bas n'avait AUCUNE ombre et, aux autres, tout était au soleil
+passé le cadre d'ombre (58 m au Moyen).
+
+- `render/ombresVille.js` `createCityShadows(ctx, { renderer, scene, size,
+  reach, sweepRows, reveal })` (main.js, après farCity ; vrai Lyon seulement,
+  ni Chamonix ni la route) — carte de « plafond d'ombre » :
+  1. H : la ville rendue UNE fois vue du dessus (terrain, immeubles, monuments,
+     ponts ; ni instances, ni transparents), R16F, puis ÉRODÉE d'une case
+     (sinon une rue de 5 m dans l'axe du soleil sortait entièrement à l'ombre).
+  2. S(x, z) = altitude sous laquelle on est à l'ombre : marche de 44 pas
+     croissants dans H vers le soleil (~340 m). Refaite en continu dans une
+     FENÊTRE autour du joueur (portée de vue + 120 m, en 24 bandes = 24
+     images), d'un coup après un saut (téléportation, heure imposée), plus un
+     balayage de fond de toute la ville (2 / 4 / 8 lignes par image selon le
+     palier ; 64 au premier tour).
+  3. Lecture : UNE texture par pixel éclairé, branchée sur
+     `lights_fragment_begin` de three.js (comme la brume d'atmosphere.js :
+     aucun matériau à retoucher, aucune variante de programme). Elle n'éteint
+     que le soleil (1re lumière directionnelle, `UNROLLED_LOOP_INDEX == 0`),
+     pas la lumière d'appoint. Position monde = `cityShCam + vFogDir`
+     (`setCityShadowCam` à chaque image ; farCity.js le pose sur le point de
+     prise le temps d'une photo). La normale décale la lecture de 1,2 case vers
+     la rue (une façade au soleil lirait le plafond de son propre immeuble).
+- Cases de 1,7 m (4096², 2 × 32 Mo) ; 3,4 m (2048², 2 × 8 Mo) sur téléphone
+  au palier Bas. Ombres DOUCES par nature (précision ~1 case) : dans le cadre
+  de la vraie carte d'ombre (`cityShNear`, keep 0) c'est elle seule qui
+  décide, la carte de ville prend le relais au-delà (fondu 70 → 95 % du cadre).
+- Uniformes partagés par référence (objets simples) ; la texture de la cible
+  renvoie `this` à `clone()` et porte `isRenderTargetTexture = false`, sinon
+  `cloneUniforms` la remplace par null dans chaque matériau.
+- Le shader des hauteurs inclut `batching_pars_vertex` / `batching_vertex` :
+  au Moyen les tuiles passent par des BatchedMesh (tileBatches.js).
+- Palier Bas : avec des ombres, le soleil reprend le dosage des autres paliers
+  (`SUN_MAX` 2,0, `FILL_MAX` 0,62, `HEMI_DAY` 1,1) ; l'arène garde le sien
+  (`ARENA_SUN`).
+- Pas d'ombre des arbres ni sur l'eau (shader à part). Nécessite WebGL2 +
+  cible demi-flottante (`EXT_color_buffer_half_float` ou `_float`), sinon rien.
+- `?noombres` coupe ; `ctx.cityShadows.setEnabled(false)` à chaud ;
+  `ctx.cityShadows.debugImage('H' | 'S', x, z, demi-côté)` = image de la carte.
+- Banc : `node tools/banc-ombres.mjs --palier=bas` (temps d'image avec / sans,
+  alterné à chaud). Mesuré en rendu logiciel (SwiftShader, 960 × 540, Bas) :
+  −0,6 % à +8 % selon le lieu (bruit ±5 %) ; carte des hauteurs : ~350 ms une
+  fois au chargement. Draw calls de la scène inchangés. PAS mesuré sur un vrai
+  GPU faible : à vérifier sur le PC du travail (compteur d'images, A/B avec
+  `?noombres`).
+
+### Hôtel de Ville en pierre de taille (21/12/2026)
+
+`classicFront(k, F, { skip, bays })` (monuments.js) : pan de façade classique
+écrit en MÈTRES RÉELS sur un mur F = { axis 'u' | 'v', sign, n, t0, t1, top }
+du repère du monument — refends et baies cintrées au rez-de-chaussée, étage
+noble à chambranles et frontons alternés (triangulaire / cintré), second
+étage, pilastres, corniche, balustrade. `buildHotelDeVille` : corps en pierre
+dorée (c'était un pavé blanc à fenêtres bleues peintes), pavillons d'angle en
+avant-corps coiffés à l'impériale (`imperialRoof`, facettes franches), tympan
+cintré autour du bas-relief d'Henri IV, porte sous le cordon de l'étage noble.
+26 400 triangles (fusionnés par matériau, comme avant). Lieux du banc : `hdv`,
+`hdvair`. Réutilisable pour tout monument classique (Palais Saint-Pierre,
+préfecture…).

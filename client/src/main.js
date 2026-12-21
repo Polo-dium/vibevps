@@ -95,6 +95,7 @@ import { createGore } from './render/gore.js';
 import { createPost } from './render/post.js';
 import { createEnvMap } from './render/envmap.js';
 import { setAtmosphere, setFogCamera } from './render/atmosphere.js';
+import { createCityShadows, setCityShadowCam } from './render/ombresVille.js';
 const _fogCamPos = new THREE.Vector3();
 import { enhanceScene } from './render/enhance.js';
 import { detail } from './render/detail.js';
@@ -400,8 +401,9 @@ async function boot() {
   // zones à l'ombre restaient à 1/8 de l'éclairement au soleil — un noir
   // d'encre. Vers 1/3, comme sous un vrai ciel (et dans les shooters
   // modernes) : l'ombre se lit, bleutée, sans boucher les détails.
-  const HEMI_DAY = SHADOWS ? 1.1 : 1.05;
-  const SUN_MAX = SHADOWS ? 2.0 : 1.7;
+  let HEMI_DAY = SHADOWS ? 1.1 : 1.05;
+  let SUN_MAX = SHADOWS ? 2.0 : 1.7;
+  const ARENA_SUN = SUN_MAX * 0.62; // l'arène garde son réglage (hors carte, pas d'ombres de ville)
   // REBOND du ciel et des façades d'en face : une directionnelle douce, SANS
   // ombre, à l'opposé du soleil et assez rasante. Les faces à contre-jour
   // (murs à l'ombre, revers des bancs, salle d'arcade) cessent de virer au
@@ -410,7 +412,7 @@ async function boot() {
   const fill = new THREE.DirectionalLight(0xa9bfe6, 0);
   scene.add(fill);
   scene.add(fill.target);
-  const FILL_MAX = SHADOWS ? 0.62 : 0.35;
+  let FILL_MAX = SHADOWS ? 0.62 : 0.35;
   // Toujours configurée (même si les ombres démarrent désactivées) pour que
   // la touche O puisse les rallumer plus tard sans réglage à moitié fait.
   sun.castShadow = SHADOWS;
@@ -959,7 +961,7 @@ async function boot() {
       hemi.groundColor.copy(ARENA_NIGHT.hemiGround);
       hemi.intensity = HEMI_DAY * 0.62 + 2.4 * f;
       sun.color.copy(ARENA_NIGHT.key);
-      sun.intensity = SUN_MAX * 0.62;
+      sun.intensity = ARENA_SUN;
       renderer.toneMappingExposure = 1.2;
       // (monde procédural : brume linéaire — resserrée de même)
       if (scene.fog.isFog) { scene.fog.near = 6; scene.fog.far = 170; }
@@ -1927,6 +1929,25 @@ async function boot() {
     applyViewDistance(quality.preset);
     if (window.__game) window.__game.farCity = farCity;
   }
+  // Ombres de ville (render/ombresVille.js) : ombres du soleil sur toute la
+  // carte, à tous les paliers — vrai Lyon seulement (pas Chamonix ni la route)
+  let cityShadows = null;
+  if (ctx.worldBound && !ctx.ville) {
+    cityShadows = createCityShadows(ctx, {
+      renderer, scene,
+      // cases de 1,7 m ; 3,4 m sur téléphone au palier Bas (mémoire : 16 Mo au lieu de 64)
+      size: quality.level === 'bas' && IS_TOUCH ? 2048 : 4096,
+      reach: Math.min(quality.preset.viewDistance, 1500) + 120,
+      sweepRows: quality.level === 'bas' ? 2 : quality.level === 'moyen' ? 4 : 8,
+      reveal: [() => ctx.revealBuildingTiles?.(0, 1), () => revealTiles()],
+    });
+    ctx.cityShadows = cityShadows;
+    // palier Bas : avec des ombres, le soleil peut reprendre le contraste des
+    // autres paliers (sans ombres il était adouci pour ne pas tout brûler)
+    if (cityShadows && !SHADOWS) { SUN_MAX = 2.0; FILL_MAX = 0.62; HEMI_DAY = 1.1; }
+  }
+  // dans le cadre de la vraie carte d'ombre (keep 0), elle seule décide : plus nette et plus juste de près
+  const _csDir = new THREE.Vector3(), _csNear = { x: 0, z: 0, r: 0, keep: 0 };
   // Décor immobile : matrices figées, recalculées seulement si l'objet bouge
   const freezer = new URLSearchParams(location.search).has('nofreeze')
     ? { update() {}, count: 0 } // comparaison de perf (debug)
@@ -3162,6 +3183,12 @@ async function boot() {
       sun.position.copy(_shC).addScaledVector(env.lightDir, 260);
       sun.target.position.copy(_shC);
     }
+    if (cityShadows) {
+      _csDir.copy(sun.position).sub(sun.target.position).normalize();
+      _csNear.x = sun.target.position.x; _csNear.z = sun.target.position.z;
+      _csNear.r = shadowsEnabled && sun.castShadow ? SHADOW_D : 0;
+      cityShadows.update(_csDir, ctx.inHiFi ? 0 : 1, controls.position, _csNear);
+    }
     // Rebond : à l'opposé du soleil (ou de la lune), presque à l'horizontale
     fill.position.set(-env.lightDir.x, 0.35, -env.lightDir.z).normalize()
       .multiplyScalar(100).add(controls.position);
@@ -3299,6 +3326,7 @@ async function boot() {
     if (viewCap) leverBrume();
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
+    setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
     try {
       if (!renderSarra()) post.render();

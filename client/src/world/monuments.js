@@ -1035,20 +1035,113 @@ function buildAinay(k, fr) {
   });
 }
 
+// FAÇADE CLASSIQUE EN PIERRE DE TAILLE (21/12/2026, « encore plus proche de
+// la vraie ville ») : l'Hôtel de Ville était un pavé blanc à fenêtres bleues
+// peintes. Un pan de mur F = { axis: 'u' | 'v' (axe de la normale), sign,
+// n (plan du mur), t0, t1 (le long), top (corniche) } en repère du monument ;
+// tout le dessin est écrit en MÈTRES RÉELS : rez-de-chaussée à refends percé
+// de baies cintrées, étage noble à chambranles et frontons alternés,
+// second étage, pilastres entre les travées, corniche et balustrade.
+// `skip(t)` (m réels, centre de travée) laisse une travée nue (porte).
+function classicFront(k, F, { skip = null, bays = null } = {}) {
+  const KK = k.k, KH = k.kh;
+  const STONE = 0xe6d9bd, LIGHT = 0xf1e7d0, JOINT = 0xb3a68c, FRAME = 0xd9d4c8;
+  const N = F.n * KK, t0 = F.t0 * KK, t1 = F.t1 * KK, Ht = F.top * KH, len = t1 - t0;
+  const s = Ht / 21.7; // niveaux réglés pour un corps de 21,7 m
+  const pb = (key, a, b, y0, y1, d0, d1, color) => {
+    if (F.axis === 'u') k.box(key, (N + F.sign * d0) / KK, (N + F.sign * d1) / KK, y0 / KH, y1 / KH, a / KK, b / KK, color);
+    else k.box(key, a / KK, b / KK, y0 / KH, y1 / KH, (N + F.sign * d0) / KK, (N + F.sign * d1) / KK, color);
+  };
+  const ry = F.axis === 'u' ? F.sign * Math.PI / 2 : (F.sign > 0 ? 0 : Math.PI);
+  const planeG = (key, g, t, y, d, color = 0xffffff, keepUV = true) => {
+    g.scale(1 / KK, 1 / KH, 1);
+    const o = F.axis === 'u' ? { u: (N + F.sign * d) / KK, y: y / KH, v: t / KK } : { u: t / KK, y: y / KH, v: (N + F.sign * d) / KK };
+    k.add(key, g, { ...o, ry, color, keepUV });
+  };
+  const y1 = 6.0 * s, y2 = 13.0 * s, y3 = 18.6 * s;
+  // soubassement, cordons, entablement, corniche, balustrade
+  pb('stone', t0, t1, 0, 0.9, 0, 0.16, STONE);
+  pb('stone', t0, t1, y1 - 0.35, y1, 0, 0.24, LIGHT);
+  pb('stone', t0, t1, y2 - 0.28, y2, 0, 0.16, LIGHT);
+  pb('stone', t0, t1, y3, y3 + 0.3, 0, 0.18, LIGHT);
+  pb('stone', t0 - 0.3, t1 + 0.3, Ht - 0.95, Ht - 0.5, 0, 0.32, LIGHT);
+  pb('stone', t0 - 0.5, t1 + 0.5, Ht - 0.5, Ht, 0, 0.6, LIGHT);
+  pb('stone', t0, t1, Ht, Ht + 0.22, 0.02, 0.42, LIGHT);
+  pb('plain', t0, t1, Ht + 0.22, Ht + 0.98, 0.16, 0.26, 0xcfc3a8); // balustres (bandeau ajouré de loin)
+  pb('stone', t0, t1, Ht + 0.98, Ht + 1.16, 0.06, 0.4, LIGHT);
+  // refends du rez-de-chaussée
+  for (let y = 1.5; y < y1 - 0.6; y += 0.64) pb('plain', t0, t1, y, y + 0.06, 0, 0.012, JOINT);
+  const n = bays ?? Math.max(1, Math.round(len / 3.7)), w = len / n;
+  for (let i = 0; i <= n; i++) {
+    // pilastres de l'étage noble au second, dés de balustrade au-dessus
+    const tb = t0 + i * w, a = Math.max(t0, tb - 0.36), b = Math.min(t1, tb + 0.36);
+    pb('stone', a, b, y1, y3, 0, 0.17, LIGHT);
+    pb('stone', a - 0.08, b + 0.08, y3 - 0.42, y3, 0, 0.24, LIGHT);
+    pb('stone', a - 0.06, b + 0.06, y1, y1 + 0.4, 0, 0.22, LIGHT);
+    pb('stone', a, b, Ht + 0.2, Ht + 1.2, 0.04, 0.42, LIGHT);
+  }
+  for (let i = 0; i < n; i++) {
+    const tc = t0 + (i + 0.5) * w;
+    if (skip?.(tc)) continue;
+    const ww = Math.min(1.7, w * 0.46);
+    // rez-de-chaussée : baie cintrée, appui, archivolte en léger relief
+    const ha = 3.9 * s;
+    planeG('stone', new THREE.ShapeGeometry(roundShape(ww + 0.5, ha + 0.25), 8), tc, 1.0, 0.03, LIGHT, false);
+    planeG('vitre', normUV(new THREE.ShapeGeometry(roundShape(ww, ha), 8)), tc, 1.0, 0.05);
+    pb('stone', tc - ww / 2 - 0.25, tc + ww / 2 + 0.25, 0.82, 1.0, 0, 0.2, LIGHT);
+    pb('plain', tc - 0.035, tc + 0.035, 1.0, 1.0 + ha - ww / 2, 0.05, 0.09, FRAME);
+    pb('plain', tc - ww / 2, tc + ww / 2, 1.0 + ha - ww / 2 - 0.035, 1.0 + ha - ww / 2 + 0.035, 0.05, 0.09, FRAME);
+    // étage noble : grande croisée, chambranle, fronton triangulaire ou cintré
+    const n0 = y1 + 0.9 * s, n1 = y1 + 5.3 * s;
+    planeG('vitre', normUV(new THREE.PlaneGeometry(ww, n1 - n0).translate(0, (n1 - n0) / 2, 0)), tc, n0, 0.04);
+    pb('stone', tc - ww / 2 - 0.22, tc - ww / 2, n0, n1, 0, 0.13, LIGHT);
+    pb('stone', tc + ww / 2, tc + ww / 2 + 0.22, n0, n1, 0, 0.13, LIGHT);
+    pb('stone', tc - ww / 2 - 0.34, tc + ww / 2 + 0.34, n1, n1 + 0.3, 0, 0.2, LIGHT);
+    pb('stone', tc - ww / 2 - 0.3, tc + ww / 2 + 0.3, n0 - 0.2, n0, 0, 0.26, LIGHT);
+    if (i % 2 === 0) planeG('stone', gableGeo(ww + 0.9, 0.62, 0.22), tc, n1 + 0.3, 0.1, LIGHT, false);
+    else {
+      const c = (ww + 0.9) / 2, arc = new THREE.Shape();
+      arc.moveTo(-c, 0); arc.quadraticCurveTo(0, 1.1, c, 0); arc.closePath();
+      planeG('stone', new THREE.ExtrudeGeometry(arc, { depth: 0.22, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -0.11), tc, n1 + 0.3, 0.1, LIGHT, false);
+    }
+    pb('plain', tc - 0.035, tc + 0.035, n0, n1, 0.04, 0.08, FRAME);
+    pb('plain', tc - ww / 2, tc + ww / 2, n0 + (n1 - n0) * 0.72 - 0.035, n0 + (n1 - n0) * 0.72 + 0.035, 0.04, 0.08, FRAME);
+    // second étage : croisée plus basse, encadrement plat
+    const m0 = y2 + 0.9 * s, m1 = y2 + 4.1 * s, w2 = ww * 0.9;
+    planeG('vitre', normUV(new THREE.PlaneGeometry(w2, m1 - m0).translate(0, (m1 - m0) / 2, 0)), tc, m0, 0.04);
+    pb('stone', tc - w2 / 2 - 0.18, tc - w2 / 2, m0, m1, 0, 0.1, LIGHT);
+    pb('stone', tc + w2 / 2, tc + w2 / 2 + 0.18, m0, m1, 0, 0.1, LIGHT);
+    pb('stone', tc - w2 / 2 - 0.26, tc + w2 / 2 + 0.26, m1, m1 + 0.24, 0, 0.15, LIGHT);
+    pb('stone', tc - w2 / 2 - 0.24, tc + w2 / 2 + 0.24, m0 - 0.16, m0, 0, 0.2, LIGHT);
+    pb('plain', tc - 0.03, tc + 0.03, m0, m1, 0.04, 0.08, FRAME);
+  }
+}
+
+// Toit « à l'impériale » des pavillons (profil en cloche à 4 pans, arêtes
+// dans les angles) : hw = demi-côté, h = hauteur
+function imperialRoof(hw, h) {
+  const prof = [[1.0, 0], [1.04, 0.08], [0.98, 0.24], [0.82, 0.44], [0.58, 0.64], [0.36, 0.8], [0.24, 0.92], [0.2, 1]];
+  const pts = prof.map(([a, b]) => new THREE.Vector2(a * hw * Math.SQRT2, b * h));
+  pts.push(new THREE.Vector2(0.001, h));
+  // facettes franches : les normales lissées d'un tour à 4 pans en faisaient une bulle
+  const g = new THREE.LatheGeometry(pts, 4).rotateY(Math.PI / 4).toNonIndexed();
+  g.computeVertexNormals();
+  return g;
+}
+
 function buildHotelDeVille(k, fr) {
   const L = Math.min(fr.L, 66), W = Math.min(fr.W, 34);
   const H = 13, WING = 8;
   const u0 = -L / 2, u1 = L / 2, v0 = -W / 2, v1 = W / 2;
-  const C = 0xffffff;
+  const C = 0xe6d9bd; // pierre dorée claire (le corps était blanc, fenêtres peintes)
   const wing = (a0, a1, b0, b1, h = H) => {
-    k.box('facade', a0, a1, -3, h, b0, b1, C, { collide: true, uvScale: FAC });
+    k.box('stone', a0, a1, -3, h, b0, b1, C, { collide: true });
     // toit d'ardoise à brisis (mansarde) : prisme bas à croupes
     const along = a1 - a0 >= b1 - b0;
     const len = along ? a1 - a0 : b1 - b0, wid = along ? b1 - b0 : a1 - a0;
     k.add('slate', roofGeo(len + 0.6, wid + 0.6, 3.6, wid / 2), {
       u: (a0 + a1) / 2, y: h, v: (b0 + b1) / 2, ry: along ? 0 : Math.PI / 2, color: SLATE,
     });
-    k.box('stone', a0 - 0.3, a1 + 0.3, h - 0.5, h, b0 - 0.3, b1 + 0.3, 0xece4d2);
   };
   wing(u0, u0 + WING + 2, v0, v1, H + 1);         // aile des Terreaux (plus haute)
   wing(u1 - WING, u1, v0, v1);                    // aile de la Comédie
@@ -1056,20 +1149,44 @@ function buildHotelDeVille(k, fr) {
   wing(u0 + WING + 2, u1 - WING, v1 - WING, v1);  // aile sud
   // cour d'honneur pavée
   k.box('stone', u0 + WING + 2, u1 - WING, -0.2, 0.06, v0 + WING, v1 - WING, 0xb8b0a0);
-  // pavillons d'angle, hauts toits d'ardoise en pavillon
+  // pavillons d'angle coiffés à l'impériale, lanternon doré
+  const PV = 4.6, PH = H + 2.5;
   for (const [a, b] of [[u0 + 4, v0 + 4], [u0 + 4, v1 - 4], [u1 - 4, v0 + 4], [u1 - 4, v1 - 4]]) {
-    k.box('facade', a - 4.6, a + 4.6, -3, H + 2.5, b - 4.6, b + 4.6, C, { collide: true, uvScale: FAC });
-    k.add('slate', new THREE.ConeGeometry(6.6, 6.5, 4, 1), { u: a, y: H + 2.5 + 3.25, v: b, ry: Math.PI / 4, color: SLATE });
-    k.add('gold', new THREE.ConeGeometry(0.25, 1.8, 6), { u: a, y: H + 9.8, v: b });
+    k.box('stone', a - PV, a + PV, -3, PH, b - PV, b + PV, C, { collide: true });
+    k.add('slate', imperialRoof(PV + 0.1, 8.6), { u: a, y: PH + 0.7, v: b, color: SLATE });
+    k.add('stone', new THREE.CylinderGeometry(0.6, 0.68, 1.3, 8), { u: a, y: PH + 9.9, v: b, color: 0xefe8d8 });
+    k.add('gold', new THREE.ConeGeometry(0.55, 1.5, 8), { u: a, y: PH + 11.3, v: b });
   }
   // avant-corps central des Terreaux : porte cochère, horloge, beffroi
   const ub = u0 - 0.9;
-  k.box('facade', ub, u0 + WING, -3, H + 3, -5.5, 5.5, C, { collide: true, uvScale: FAC });
-  k.add('plain', new THREE.ShapeGeometry(roundShape(3.6, 5.2), 8), { u: ub - 0.04, y: 0, ry: -Math.PI / 2, color: DARK });
+  k.box('stone', ub, u0 + WING, -3, H + 3, -5.5, 5.5, C, { collide: true });
+  k.add('plain', new THREE.ShapeGeometry(roundShape(3.4, 4.1), 8), { u: ub - 0.06, y: 0, ry: -Math.PI / 2, color: DARK }); // sous le cordon de l'étage noble
   // bas-relief équestre d'Henri IV (doré) au-dessus de la porte
-  k.box('gold', ub - 0.18, ub - 0.02, 6, 8.6, -1.8, 1.8);
+  // dans un tympan cintré en creux — c'était un grand rectangle jaune
+  k.add('stone', new THREE.ShapeGeometry(roundShape(5.2, 4.3), 10), { u: ub - 0.07, y: 5.0, ry: -Math.PI / 2, color: 0xf3ead6 });
+  k.add('plain', new THREE.ShapeGeometry(roundShape(4.5, 3.8), 10), { u: ub - 0.1, y: 5.2, ry: -Math.PI / 2, color: 0xa39a84 });
+  k.box('gold', ub - 0.2, ub - 0.11, 5.5, 7.6, -1.25, 1.25);
   // fronton triangulaire
   k.add('stone', gableGeo(11.6, 2.8, 1.2), { u: ub + 0.5, y: H + 3, ry: -Math.PI / 2, color: 0xeee6d4 });
+  // FAÇADES en pierre de taille : les quatre côtés, pavillons en avant-corps
+  const PO = 0.6, pe = 2 * PV - PO; // saillie des pavillons, leur largeur vue d'un côté
+  // place des Terreaux (ouest) : pavillon, aile, avant-corps (porte au centre), aile, pavillon
+  classicFront(k, { axis: 'u', sign: -1, n: u0 - PO, t0: v0 - PO, t1: v0 + pe, top: PH }, { bays: 3 });
+  classicFront(k, { axis: 'u', sign: -1, n: u0, t0: v0 + pe, t1: -5.5, top: H + 1 });
+  classicFront(k, { axis: 'u', sign: -1, n: ub, t0: -5.5, t1: 5.5, top: H + 3 }, { bays: 3, skip: (t) => Math.abs(t) < 1 });
+  classicFront(k, { axis: 'u', sign: -1, n: u0, t0: 5.5, t1: v1 - pe, top: H + 1 });
+  classicFront(k, { axis: 'u', sign: -1, n: u0 - PO, t0: v1 - pe, t1: v1 + PO, top: PH }, { bays: 3 });
+  // place de la Comédie (est)
+  classicFront(k, { axis: 'u', sign: 1, n: u1 + PO, t0: v0 - PO, t1: v0 + pe, top: PH }, { bays: 3 });
+  classicFront(k, { axis: 'u', sign: 1, n: u1, t0: v0 + pe, t1: v1 - pe, top: H });
+  classicFront(k, { axis: 'u', sign: 1, n: u1 + PO, t0: v1 - pe, t1: v1 + PO, top: PH }, { bays: 3 });
+  // rues Puits-Gaillot (nord) et Joseph-Serlin (sud)
+  for (const sg of [-1, 1]) {
+    const nv = sg < 0 ? v0 : v1;
+    classicFront(k, { axis: 'v', sign: sg, n: nv + sg * PO, t0: u0 - PO, t1: u0 + pe, top: PH }, { bays: 3 });
+    classicFront(k, { axis: 'v', sign: sg, n: nv, t0: u0 + pe, t1: u1 - pe, top: H });
+    classicFront(k, { axis: 'v', sign: sg, n: nv + sg * PO, t0: u1 - pe, t1: u1 + PO, top: PH }, { bays: 3 });
+  }
   // beffroi : socle carré, horloge, tambour, dôme d'ardoise, lanterne
   const bu = u0 + 4.2;
   k.box('stone', bu - 3, bu + 3, H + 3, H + 9, -3, 3, 0xefe8d8, { collide: true });

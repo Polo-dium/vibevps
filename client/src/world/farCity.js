@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { setWaterReflection } from '../render/water.js';
 import { setFarCut, getFarCut } from '../render/atmosphere.js';
 import { compilerLot } from '../render/prechauffe.js';
+import { setCityShadowCam, getCityShadowCam } from '../render/ombresVille.js';
+
+const _csCam = new THREE.Vector3();
 
 // VILLE LOINTAINE EN RENDU PLAT (10/12/2026, demande de Polo) — paliers Moyen
 // et Bas. Au-delà de la portée de vue, la ville n'est plus dessinée en 3D :
@@ -153,10 +156,13 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     scene.background = null; // fond transparent : seul ce qui est bâti compte
     const cut = getFarCut();
     setFarCut(null); // la photo elle-même ne doit rien couper
+    getCityShadowCam(_csCam);
+    setCityShadowCam(p); // les ombres de ville se lisent depuis le point de prise
     renderer.setRenderTarget(rt, face);
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = part === 0;
     renderer.render(scene, cam);
+    setCityShadowCam(_csCam);
     stats.calls = Math.max(stats.calls, renderer.info.render.calls);
     stats.tris = Math.max(stats.tris, renderer.info.render.triangles);
     stats.shots++;
