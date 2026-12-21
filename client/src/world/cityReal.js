@@ -11,6 +11,7 @@ import { facadeShaderPatch, facadeShaderPatchCity } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
 import { banlieuePatch, banlieueTerrain } from './banlieue.js';
 import { buildBanlieue3D } from './banlieue3d.js';
+import { impostorGeometry, leafyImpostorTexture, bareImpostorTexture, coniferImpostorTexture } from './arbresLoin.js';
 import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips, everCrownGeometry, everFoliageMaterial } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
@@ -4553,7 +4554,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     if (t[4] === true) return true; // persistants explicitement plantés sur l’île
     if (t.base || !(t[3] > 4 * KH)) return false;
     const hh = Math.sin(t[0] * 12.9898 + t[1] * 78.233) * 43758.5453;
-    return hh - Math.floor(hh) < 0.45;
+    return hh - Math.floor(hh) < 0.3; // 0,45 avant le 21/12/2026 : la colline faisait plantation de sapins
   };
   const ever = valid.map(isEver);
   const nEver = ever.filter(Boolean).length, nDec = valid.length - nEver;
@@ -4568,11 +4569,9 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // texturés, 4 triangles) — l'essentiel du poids d'un arbre lointain à
   // l'écran est de toute façon dans son silhouette, pas son volume.
   const LOD_DIST = 150;
-  const billTex = bare ? makeBareBillboardTexture() : makeTreeBillboardTexture();
-  const billGeo = mergeGeometries([
-    (() => { const p = new THREE.PlaneGeometry(3.2, 5.6); p.translate(0, 2.8, 0); return p; })(),
-    (() => { const p = new THREE.PlaneGeometry(3.2, 5.6); p.rotateY(Math.PI / 2); p.translate(0, 2.8, 0); return p; })(),
-  ]);
+  // deux panneaux en croix + CHAPEAU vu de dessus (world/arbresLoin.js)
+  const billTex = bare ? bareImpostorTexture() : leafyImpostorTexture();
+  const billGeo = impostorGeometry(false), everGeo = impostorGeometry(true);
   const billMat = new THREE.MeshBasicMaterial({
     // Pas de vertexColors : la géométrie n'a pas d'attribut couleur (les
     // imposteurs sortaient NOIRS) ; la teinte vient des couleurs d'instance.
@@ -4580,8 +4579,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
   });
   const billboards = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
   billboards.userData.noShadow = true;
-  const everBill = new THREE.InstancedMesh(billGeo, new THREE.MeshBasicMaterial({
-    map: makeConiferBillboardTexture(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
+  const everBill = new THREE.InstancedMesh(everGeo, new THREE.MeshBasicMaterial({
+    map: coniferImpostorTexture(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
   }), Math.max(1, nEver));
   everBill.userData.noShadow = true;
   everBill.material.userData.noSeason = true;
@@ -4598,7 +4597,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // (farCity.js, paliers Moyen / Bas) : lodInstances ne garde dans le tampon
   // que les arbres à portée, et la colline boisée y sortait chauve
   const farBare = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
-  const farEver = new THREE.InstancedMesh(billGeo, everBill.material, Math.max(1, nEver));
+  const farEver = new THREE.InstancedMesh(everGeo, everBill.material, Math.max(1, nEver));
   for (const f of [farBare, farEver]) { f.visible = false; f.frustumCulled = false; f.userData.noShadow = true; f.userData.noCull = true; f.name = 'arbres-lointains'; }
   let jd = 0, je = 0;
   // photo de la ville lointaine : seulement les bois des collines (sans eux
@@ -4606,6 +4605,15 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // flottaient en voiles fantômes au-dessus de l'horizon
   let jfd = 0, jfe = 0;
   const farKeep = (t) => !L || (t[3] ?? 0) > 4 * KH;
+  // teinte d'hiver d'un imposteur (valeurs LINÉAIRES), par hachage entier de la position
+  const _olive = new THREE.Color(0.2, 0.3, 0.12);
+  const bareTint = (c, x, z) => {
+    const hb = ((Math.imul(Math.round(x * 3), 374761393) ^ Math.imul(Math.round(z * 3), 668265263)) >>> 0) / 4294967296;
+    const v = 0.85 + ((hb * 31.7) % 1) * 0.3;
+    if (hb < 0.07) return c.clone().setRGB(0.13 * v, 0.08 * v, 0.048 * v); // feuilles mortes qui tiennent
+    if (hb < 0.19) return c.clone().setRGB(0.06 * v, 0.085 * v, 0.05 * v); // lierre
+    return c.clone().setRGB(0.1 * v, 0.082 * v, 0.08 * v);
+  };
   const arbresOmbre = [];
   valid.forEach((t, i) => {
     let [x, z, s, ty = 0] = t;
@@ -4650,10 +4658,12 @@ export function buildGreenery(ctx, data, rand, full = false) {
       m.makeScale(sx * 1.45, s * 1.25, sx * 1.45); // imposteur au gabarit du cèdre 3D
       m.setPosition(x, ty, z);
       everBill.setMatrixAt(je, m);
-      everBill.setColorAt(je, col.clone().multiplyScalar(0.8));
+      // imposteur NON éclairé : vert sombre franc (× 0,8 du vert du cèdre 3D, il sortait turquoise pâle)
+      const ce = col.clone().setRGB(0.085 * k, 0.15 * k, 0.095 * k);
+      everBill.setColorAt(je, ce);
       const fk = farKeep(t);
       if (fk) farEver.setMatrixAt(jfe, m);
-      if (fk) farEver.setColorAt(jfe++, col.clone().multiplyScalar(0.8));
+      if (fk) farEver.setColorAt(jfe++, ce);
       je++;
       return;
     }
@@ -4672,8 +4682,11 @@ export function buildGreenery(ctx, data, rand, full = false) {
     // un ton sous le houppier 3D : celui-ci a une occlusion cuite
     // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair) —
     // valeurs LINÉAIRES (0,25 sortait en blanc cassé : la colline de Fourvière semblait en fleurs)
-    billboards.setColorAt(jd, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5)); // matériau non éclairé : plus sombre
-    if (fk) farBare.setColorAt(jfd++, bare ? col.clone().setRGB(0.09, 0.075, 0.07) : col.clone().multiplyScalar(0.5));
+    // HIVER VU D'EN HAUT (21/12/2026) : un bois nu au soleil est gris-brun CLAIR sur un sol sombre ; quelques
+    // arbres gardent leurs feuilles rousses (jeunes chênes, charmes), d'autres sont pris par le lierre
+    const cb = bare ? bareTint(col, x, z) : col.clone().lerp(_olive, 0.35).multiplyScalar(0.42); // matériau non éclairé : plus sombre
+    billboards.setColorAt(jd, cb);
+    if (fk) farBare.setColorAt(jfd++, cb);
     jd++;
   });
   farBare.count = Math.max(1, jfd); farEver.count = Math.max(1, jfe);
@@ -4708,101 +4721,6 @@ export function buildGreenery(ctx, data, rand, full = false) {
   lodInstances(trunks, { maxD: LOD_DIST });
   lodInstances(foliage, { maxD: LOD_DIST });
   lodInstances(billboards, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
-}
-
-// Imposteur lointain du platane d'hiver : silhouette de branches nues
-function makeBareBillboardTexture() {
-  const S = 64;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  g.strokeStyle = '#ffffff';
-  g.lineCap = 'round';
-  let seed = 19;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const branch = (x, y, a, len, w, depth) => {
-    const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
-    g.lineWidth = w;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
-    if (depth > 0) {
-      branch(x2, y2, a + 0.35 + rnd() * 0.3, len * 0.72, w * 0.62, depth - 1);
-      branch(x2, y2, a - 0.35 - rnd() * 0.3, len * 0.72, w * 0.62, depth - 1);
-    }
-  };
-  // tronc, charpentières, puis la RAMURE en ovoïde (14/12/2026) : même
-  // gabarit que la couronne nue 3D (trees.js) — de loin un platane d'hiver
-  // est un voile brun arrondi jusqu'en haut, pas un balai
-  branch(S / 2, S, Math.PI / 2, S * 0.36, 4, 0);
-  const cy = S * 0.36, rx = S * 0.47, ry = S * 0.34;
-  const inOvo = (x, y) => ((x - S / 2) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-  const twig = (x, y, a, len, w, depth) => {
-    const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
-    if (!inOvo(x2, y2)) return;
-    g.lineWidth = w;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
-    if (depth > 0) for (const sp of [-0.45, 0, 0.45]) if (sp !== 0 || depth % 2) twig(x2, y2, a + sp + (rnd() - 0.5) * 0.3, len * 0.74, Math.max(0.8, w * 0.7), depth - 1);
-  };
-  for (let k = 0; k < 6; k++) twig(S / 2, S * 0.64, Math.PI / 2 + (k - 2.5) * 0.36, S * 0.13, 2, 6);
-  const tex = coverageMips(c, { minW: 8 });
-  return tex;
-}
-
-// Imposteur lointain du cèdre : étages en pagode sur une flèche (même
-// gabarit que everCrownGeometry, instance × 1,1 posée au sol)
-function makeConiferBillboardTexture() {
-  const S = 64;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  g.fillStyle = '#6b4a2f';
-  g.fillRect(S * 0.47, S * 0.72, S * 0.06, S * 0.28);
-  let seed = 61;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  // 6 étages : bas à y ≈ 0,66 S, flèche en haut
-  for (let k = 0; k < 6; k++) {
-    const t = k / 5;
-    const y = S * (0.66 - t * 0.56), w = S * (0.08 + 0.36 * Math.pow(1 - t, 0.85));
-    for (let i = 0; i < 14; i++) {
-      const x = S / 2 + (rnd() * 2 - 1) * w, yy = y + (rnd() - 0.4) * S * 0.07;
-      const v = 200 + rnd() * 55;
-      g.fillStyle = `rgb(${v - 12},${v},${v - 8})`;
-      g.beginPath(); g.ellipse(x, yy, S * 0.06, S * 0.025, (rnd() - 0.5) * 0.4, 0, Math.PI * 2); g.fill();
-    }
-  }
-  g.fillStyle = 'rgb(160,170,155)';
-  g.beginPath(); g.moveTo(S / 2, S * 0.02); g.lineTo(S * 0.44, S * 0.2); g.lineTo(S * 0.56, S * 0.2); g.fill();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// Silhouette basse résolution d'un arbre (houppier + tronc), vue de côté :
-// alpha net, pensée pour un impostor lointain où le détail ne se voit pas.
-function makeTreeBillboardTexture() {
-  const S = 64;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  // Tronc en brun (le vert de la houppier ne teinte QUE le vert instancié :
-  // multiplié par un brun, il reste sombre et chaud plutôt que de virer vert)
-  g.fillStyle = '#6b4a2f';
-  g.fillRect(S * 0.46, S * 0.7, S * 0.08, S * 0.28);
-  // Silhouette feuillue : une grappe de petites boules (bord dentelé, pas
-  // un ovale lisse), plus claires en haut
-  let seed = 51;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 70; i++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * S * 0.3;
-    const x = S * 0.5 + Math.cos(a) * r, y = S * 0.37 + Math.sin(a) * r * 0.9;
-    const v = Math.round(170 + (S * 0.37 - y) * 1.6 + rnd() * 40);
-    g.fillStyle = `rgb(${v},${v},${v})`;
-    g.beginPath();
-    g.arc(x, y, S * (0.04 + rnd() * 0.05), 0, Math.PI * 2);
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 // Cellule de commerce répétable : vitrine profonde, porte, enseigne et store.

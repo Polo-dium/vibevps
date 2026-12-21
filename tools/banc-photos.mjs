@@ -72,6 +72,9 @@ const LIEUX = {
   pentes1: { x: -1176, z: -657, hauteur: 200, yaw: -1.57, pitch: -0.95 },
   pentes2: { x: -928, z: -586, yaw: -1.57, pitch: -0.15 },
   balme: { from: 'basilique', dx: 200, dz: 60, yaw: -1.57, pitch: -0.08 },
+  fourvsud: { from: 'basilique', dx: 60, dz: 620, hauteur: 210, to: 'basilique', pitch: -0.38 }, // la colline boisée, vue du sud (capture de Polo)
+  fourvest: { from: 'basilique', dx: 520, dz: 120, hauteur: 230, to: 'basilique', pitch: -0.5 }, // comme Google Earth, depuis l'est
+  fourvpres: { from: 'basilique', dx: 300, dz: 40, hauteur: 120, to: 'basilique', pitch: -0.35 },
   balmeair: { from: 'basilique', dx: 420, dz: 0, hauteur: 190, yaw: 1.57, pitch: -0.42 },
   croixair: { x: -150, z: -1250, hauteur: 230, yaw: 0, pitch: -0.55 },
   bandeair: { x: -1080, z: -330, hauteur: 260, yaw: 0, pitch: -0.75 },

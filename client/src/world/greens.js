@@ -147,7 +147,7 @@ function patchTerrain(ctx, tex, bound) {
     uSand: { value: new THREE.Color(0xc2ad86) }, // stabilisé lyonnais (Bellecour, quais)
     // canopée vue de loin (paintCanopy, posée après la plantation)
     uCanopy: { value: canopyVide() },
-    uCanD: { value: new THREE.Color({ hiver: 0x5f5450, automne: 0x8a6a3a, printemps: 0x587c3a, ete: 0x4d6c34 }[season]) },
+    uCanD: { value: new THREE.Color({ hiver: 0x7a6e66, automne: 0x8a6a3a, printemps: 0x587c3a, ete: 0x4d6c34 }[season]) },
     uCanE: { value: new THREE.Color(0x2e4a35) },
     // FORÊTS (17/12/2026) : part « bois » de chaque pixel (bois OSM, balmes,
     // parcs boisés), cuite par paintCanopy → sol forestier et canopée continue

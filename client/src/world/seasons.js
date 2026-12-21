@@ -5,7 +5,12 @@ import * as THREE from 'three';
 // pâle et givrée ; printemps = verts frais et clairs. On recolore d'un
 // seul passage tous les « verts végétaux » de la scène (matériaux ET
 // couleurs d'instances) — arbres, prairies, collines suivent ensemble.
+// `?saison=ete|automne|hiver|printemps` impose la saison (bancs, comparaison avec une photo d'été)
+const FORCEE = (() => {
+  try { const v = new URLSearchParams(globalThis.location?.search ?? '').get('saison'); return ['hiver', 'printemps', 'ete', 'automne'].includes(v) ? v : null; } catch { return null; }
+})();
 export function currentSeason(date = new Date()) {
+  if (FORCEE) return FORCEE;
   const m = date.getMonth(); // 0 = janvier
   if (m === 11 || m <= 1) return 'hiver';
   if (m <= 4) return 'printemps';

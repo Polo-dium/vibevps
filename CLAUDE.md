@@ -3303,3 +3303,34 @@ préfecture…).
   Saint-Jean en dernier pour cette raison. Toujours pas mesuré sur un vrai GPU.
 - Vu au banc, SANS rapport avec ce lot (présent avec `?noombres`) : à l'aube,
   au palier Bas, le soleil sort en grand carré jaune uni (lieu `bonaparte`).
+
+### Forêts vues d'en haut (21/12/2026)
+
+Capture de Polo au jetpack au-dessus de Fourvière, comparée à Google Earth :
+« ça n'a rien à voir ». L'imposteur lointain d'un arbre (au-delà de 150 m)
+n'était que deux panneaux verticaux en croix : vus d'en haut ils ne montrent
+que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
+
+- `world/arbresLoin.js` : `impostorGeometry(cone)` = les deux panneaux + un
+  CHAPEAU (pyramide basse de 4 triangles sur la couronne ; `cone` = persistants,
+  la pyramide est la silhouette du cèdre) ; atlas 128 × 64 (gauche = vue de
+  côté, droite = vue de DESSUS) : `leafyImpostorTexture`, `bareImpostorTexture`
+  (mipmaps tramées par zone, `coverageMips`), `coniferImpostorTexture`. 8
+  triangles par imposteur au lieu de 4 ; les couronnes du LiDAR se touchent, le
+  bois se referme. Mêmes géométries pour les copies de la ville lointaine.
+- Teintes des imposteurs (non éclairés, valeurs LINÉAIRES, cityReal.js) :
+  hiver `bareTint` par hachage de la position (gris-brun sombre comme les
+  couronnes 3D, 7 % de feuilles mortes qui tiennent, 12 % de lierre) ; été
+  tiré vers l'olive (× 0,42) ; cèdres vert sombre (ils sortaient turquoise).
+  Persistants des collines : 30 % (45 % avant : plantation de sapins).
+  Canopée peinte au sol l'hiver : 0x7a6e66 (litière claire vue à travers la ramure).
+- `?saison=ete|automne|hiver|printemps` (seasons.js) impose la saison : la
+  saison suit la vraie date, Google Earth est en été.
+- Mesuré (fourvest) : Moyen 1,77 → 1,79 M triangles, appels inchangés.
+- Banc : lieux `fourvest` (comme Google Earth), `fourvsud`, `fourvpres`. Le
+  PREMIER lieu d'un passage du banc montre un fantôme de la ville dans le ciel
+  (photo de la ville lointaine prise au point d'arrivée, horloge figée) : mettre
+  un lieu quelconque devant.
+- Pas fait : les montées restent très visibles (larges, bordures claires) alors
+  qu'en vrai la canopée les recouvre ; les arbres du LiDAR dont le centre tombe
+  sur une chaussée sont toujours rejetés.
