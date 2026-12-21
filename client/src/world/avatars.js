@@ -16,10 +16,16 @@ export const CROWD = {
   f: ['female_adult_01', 'female_adult_02', 'female_adult_03', 'female_adult_04', 'female_adult_05', 'female_adult_03'],
   m: ['male_adult_01', 'male_adult_08', 'male_adult_03', 'male_adult_04', 'male_adult_05', 'male_adult_06'],
 };
+// Passants en plus (21/12/2026) : mêmes fichiers Rocketbox, préparés pareil.
+// (female_adult_10, voilée comme la 06, laissée de côté : même demande de Polo.)
+export const CROWD_PLUS = {
+  f: ['female_adult_07', 'female_adult_08', 'female_adult_09', 'female_adult_11', 'female_adult_12'],
+  m: ['male_adult_02', 'male_adult_07', 'male_adult_09', 'male_adult_10', 'male_adult_11', 'male_adult_12'],
+};
 const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
-const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02']);
+const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11']);
 function pickName(name) {
   if (detail.level === 'eleve' || LIGHT.has(name)) return name;
   if (/military/.test(name)) return 'military_male_02';
@@ -200,6 +206,25 @@ function loadAnims(sex) {
   return anims.get(sex);
 }
 
+// VIE DES RUES (21/12/2026) : clips en plus (téléphone, SMS, écoute, rire,
+// regard alentour, attente, flânerie, photo, salut — tools/rocketbox,
+// `VIE_<Nom>`), dans un fichier à part par silhouette, chargé seulement quand
+// un passant en demande un (`group.userData.clip`). Joueurs et bots ne le
+// chargent jamais.
+const vie = new Map(), viePret = {};
+function loadVie(sex) {
+  if (!vie.has(sex)) {
+    vie.set(sex, getLoader().then((l) => l.loadAsync(`/avatars/vie_${sex}.glb`)).then((g) => {
+      const m = {};
+      for (const c of g.animations) m[c.name] = c;
+      viePret[sex] = m;
+      return m;
+    }).catch((err) => { console.warn('Clips de la vie des rues indisponibles :', err?.message ?? err); viePret[sex] = {}; return {}; }));
+  }
+  return vie.get(sex);
+}
+export const VIE_CLIPS = ['talk2', 'listen', 'listen2', 'laugh', 'phone', 'sms', 'look', 'wait', 'stroll', 'photo', 'wave'];
+
 // Précharge : ces avatars (et leurs animations) arrivent l'un après l'autre
 export async function preloadAvatars(names) {
   const ok = [];
@@ -271,6 +296,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     m.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|avfx`;
   }
   const mixer = new THREE.AnimationMixer(model);
+  const sexe = isFem(name) ? 'f' : 'm';
   const act = {};
   for (const c of clips) act[c.name] = mixer.clipAction(c);
   const rest = (seated && act.sit) || act.idle;
@@ -298,6 +324,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     if (cur) a.crossFadeFrom(cur, fade, true);
     cur = a;
   };
+  let prop = null;
   let last = performance.now(), skip = 0, acc = 0;
   // Marche : la vitesse de lecture suit la vitesse au sol (la marche
   // Rocketbox fait ~1,35 m/s). speed > 0.3 → marche, sinon repos/causette.
@@ -308,6 +335,17 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const v = speed / 2.6;
+    // clip demandé par le passant (vie des rues) : chargé à la demande
+    const want = group.userData.clip;
+    if (want && !act[want]) {
+      const m = viePret[sexe];
+      if (!m) loadVie(sexe);
+      else if (m[want]) {
+        act[want] = mixer.clipAction(m[want]);
+        // clips coupés à quelques secondes : aller-retour, pas de saut au rebouclage
+        if (want !== 'stroll') act[want].setLoop(THREE.LoopPingPong, Infinity);
+      }
+    }
     if (seated) { /* reste assis */ } else if (group.userData.sit && act.sit) {
       to(act.sit, 0.3); // joueur distant assis dans son pédalo (equipement.js)
     } else if (group.userData.crouch && act.crouch) {
@@ -318,10 +356,16 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       to(act.run, 0.18);
       act.run.timeScale = Math.max(0.8, Math.min(1.7, v / 3.8));
     } else if (v > 0.3) {
-      to(act.walk, 0.25);
-      // (zombie : foulée traînante, plus lente que la vitesse réelle)
-      if (act.walk) act.walk.timeScale = Math.max(0.6, Math.min(2.0, v / 1.35)) * (zombie ? 0.72 : 1);
-    } else to(talking ? act.talk : act.idle);
+      if (want === 'stroll' && act.stroll) {
+        // flânerie (≈ 0,9 m/s à vitesse de lecture 1)
+        to(act.stroll, 0.3);
+        act.stroll.timeScale = Math.max(0.7, Math.min(1.5, v / 0.9));
+      } else {
+        to(act.walk, 0.25);
+        // (zombie : foulée traînante, plus lente que la vitesse réelle)
+        if (act.walk) act.walk.timeScale = Math.max(0.6, Math.min(2.0, v / 1.35)) * (zombie ? 0.72 : 1);
+      }
+    } else to((want && want !== 'stroll' && act[want]) || (talking ? act.talk : act.idle));
     // Loin du joueur, l'animation ralentit sa cadence : une image sur trois
     // au-delà de 30 m, une sur huit au-delà de 70 m (le temps écoulé est
     // rattrapé d'un coup : la démarche reste juste, seulement moins fluide)
@@ -824,6 +868,24 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     hitMeshes: meshes,
     animate,
     talk(on) { talking = on; },
+    // objet tenu dans la main droite (téléphone des passants) : petite boîte
+    // sombre posée le long de la main, à l'échelle de l'os
+    setProp(kind) {
+      if (prop) prop.visible = Boolean(kind);
+      if (!kind || prop) return;
+      const hand = model.getObjectByName('Bip01_R_Hand'), fin = model.getObjectByName('Bip01_R_Finger2') ?? model.getObjectByName('Bip01_R_Finger1');
+      if (!hand || !fin) return;
+      const k = 1 / Math.max(1e-6, hand.getWorldScale(new THREE.Vector3()).x);
+      prop = new THREE.Mesh(new THREE.BoxGeometry(0.072 * k, 0.15 * k, 0.011 * k), new THREE.MeshLambertMaterial({ color: 0x16181c }));
+      const d = fin.position.clone();
+      const L = d.length() || 1;
+      d.divideScalar(L);
+      prop.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      prop.position.copy(d).multiplyScalar(L * 0.9);
+      prop.castShadow = false;
+      prop.userData.noShadow = true;
+      hand.add(prop);
+    },
     // flash de dégâts : teinte tous les matériaux de l'instance
     shirtMat: {
       color: { set(c) { red.set(c); for (const m of tintable) m.color.copy(red); }, setHex(h) { red.setHex(h); for (const m of tintable) m.color.copy(red); } },

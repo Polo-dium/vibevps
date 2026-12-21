@@ -21,3 +21,18 @@ tirés de la [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/M
    `idle`, `walk` (sur place), `talk`, 15 images/s, rotations + position du
    bassin seulement.
 4. Retirer `client/src/_pv.js` et `client/public/_pv/`.
+
+## Vie des rues (21/12/2026)
+
+`node tools/rocketbox/convert.cjs VIE_Female_Adult_01,VIE_Male_Adult_01` écrit
+`vie_f.glb` / `vie_m.glb` (~1,3 Mo chacun, chargés à la demande) : clips
+`talk2`, `listen`, `listen2`, `laugh`, `phone`, `sms`, `look`, `wait`,
+`stroll` (sur place), `photo`, `wave`, 10 images/s. Fichiers d'origine à poser
+dans `client/public/_pv/rb/anim/` sous `f_<clip>.fbx` / `m_<clip>.fbx` :
+`gestic_talk_relaxed_01`, `gestic_listen_neutral_01`, `gestic_listen_accept_01`,
+`gestic_laugh_low`, `cell_phone_talk_01`, `cell_phone_textmessage`,
+`idle_look_around_01`, `idle_waiting_01`, `walk_stroll_01`, `take_picture`,
+`wave_01` (dossiers `all_animations_max_motextr_static`, `_xy` ou `_xyz` du
+dépôt selon le clip). La bibliothèque compte 282 animations et 232 avatars :
+liste par `git ls-tree` (voir plus haut). La conversion ouvre `/labo.html`
+(page légère) et non le jeu.

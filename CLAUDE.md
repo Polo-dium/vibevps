@@ -3499,3 +3499,42 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
 - Banc : lieux `rayons1` à `rayons5` (soleil bas imposé par `__forcePhase`, à
   passer en dernier ; `rayons5` = pelouse ouverte de la Tête d'Or : aucun rayon
   ne doit y traîner). Mesuré (Moyen, balme) : +1 draw call, triangles inchangés.
+
+### Vie des rues : passants qui discutent, téléphonent, flânent (21/12/2026, demande de Polo)
+
+- ASSETS (Rocketbox, MIT, `tools/rocketbox/README.md`) : `public/avatars/vie_f.glb`
+  / `vie_m.glb` (11 clips en plus : `talk2`, `listen`, `listen2`, `laugh`,
+  `phone`, `sms`, `look`, `wait`, `stroll`, `photo`, `wave` ; ~1,3 Mo chacun,
+  chargés seulement quand un passant en demande un) et 11 personnages de plus
+  (`CROWD_PLUS` d'avatars.js : `female_adult_07/08/09/11/12`,
+  `male_adult_02/07/09/10/11/12`, ~0,5 à 0,9 Mo chacun ; `female_adult_10`,
+  voilée comme la 06, laissée de côté). La bibliothèque en a encore beaucoup
+  (282 animations, 232 avatars).
+- avatars.js : `group.userData.clip = '<nom>'` → à l'arrêt l'avatar joue ce clip
+  (aller-retour `LoopPingPong` : pas de saut au rebouclage), `'stroll'` = démarche
+  de flânerie en marchant ; `setProp('phone' | null)` = téléphone dans la main
+  droite (boîte posée le long de la main, à l'échelle de l'os). Joueurs et bots
+  ne chargent jamais ces clips.
+- passersby.js : troupe de 26 (Élevé) / 14 (Moyen) / 6 (Bas), rôles par RANG —
+  `scenes` (GROUPES de 2 ou 3 en rond au bord du trottoir, contre les façades si
+  la place y est : la parole tourne toutes les 3 à 6,5 s, les autres écoutent,
+  22 % de rires ; SOLITAIRES : téléphone, SMS, photo du lieu le plus proche,
+  attente / regard alentour, salut au joueur qui passe à moins de 4,2 m), DUOS
+  côte à côte (`buddy`), marcheurs dont un tiers flâne. Une scène se recycle à
+  plus de 110 m ou après 45 à 100 s hors du regard, jamais à moins de 14 m d'une
+  autre ; les marcheurs s'en écartent côté chaussée (`p.lat`). Touché : tout le
+  groupe détale (`fled`, repris par la boucle des marcheurs), la scène se reforme
+  ailleurs. Taille ±5 % par passant (`p.k`), jamais deux fois le même personnage
+  dans un groupe ou un duo. Modèles : 18 au palier Élevé, 8 au Moyen
+  (`female_adult_12` et `male_adult_11` ajoutés au jeu léger `LIGHT`). Palier
+  Bas : humains sculptés, un groupe de 2 simplement debout face à face.
+  `ctx.passersby.scenes`.
+- Banc : lieux `pnj0` (groupe de 3), `pnj1` (groupe de 2), `pnj3` (4e scène :
+  SMS au Moyen) — le script attend les avatars, se téléporte pour faire
+  reformer les scènes, puis se place devant ; ~2 min par lieu. Planche de
+  contrôle des modèles et des clips : script Playwright sur `/labo.html` qui
+  importe avatars.js (`buildAvatar`, `userData.clip`, `setProp`).
+- PAS ENCORE : monter en voiture, ramasser, s'asseoir sur un banc avec un
+  journal, boire en terrasse ; les PNJ causeurs et les marchands n'ont pas ces
+  clips ; les autres joueurs ne voient pas les mêmes scènes (local, comme les
+  passants).
