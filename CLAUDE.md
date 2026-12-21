@@ -3387,3 +3387,36 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   mètres, u le long de la gouttière de chaque pan et de chaque croupe, `keepUV: true`) ;
   Palais Saint-Pierre : toits à 2,3 (unités du repère) avec faîtage au mortier — c'était un
   aplat orange. Mesuré : `stpierreair` Moyen 366 appels / 2,06 M ; `fourvest` Bas 282 / 0,93 M.
+
+### Passe sur les sons (21/12/2026, demande de Polo : voitures, arbres, tonnerre)
+
+- `client/src/ambiance.js` `createAmbiance(ctx, { controls, env, state, ville })`
+  (main.js, dans `ctx.updatables`, `ctx.ambiance`) : ambiance SYNTHÉTISÉE, locale,
+  aucun fichier ; boucles de bruit filtré créées une fois (quand l'audio tourne),
+  seuls gains et filtres bougent, 12×/s. FEUILLES : densité d'arbres autour
+  (grille de 16 m sur `ctx.arbresSon` = x, z, persistant, posé par buildGreenery)
+  × rafales `ventAt()` calées sur `Date.now()` ; hiver = souffle grave dans les
+  branches nues, seuls les persistants bruissent ; automne plus aigu. TRAFIC :
+  4 voix sur les voitures de `ctx.trafficMoving` les plus proches (< 70 m) :
+  pneus (passe-bande) + ronron (dent de scie), panoramique, Doppler léger,
+  chuintement selon `roadWetness()`. Sa voiture : roulement selon la vitesse ;
+  vent de vitesse (`audio.wind`, Lyon seulement — en montagne glisse.js le
+  tient) aussi en jetpack / avion. RUMEUR de la ville (plus calme la nuit et
+  en hauteur), CLAPOT à moins de 26 m de l'eau (`ctx.waterDistance`), OISEAUX
+  de jour près des arbres (cadence par saison, corneilles l'hiver), chouette la
+  nuit en forêt (`ctx.foretAt`), grillons les nuits d'été, CLOCHES (partiels
+  de bourdon, une note par église : `EGLISES`) à l'aube et au soir du cycle à
+  moins de 750 m d'un clocher, retardées par la distance. Montagne : vent
+  d'altitude seulement. Rien dans l'arène, les poches, en tournage.
+  `?noambiance` ou `localStorage lyon_ambiance = '0'` coupe ; `NIVEAU` dose
+  tout ; `ctx.ambiance.stats`, `.test` (oiseau, cloche, corneille, chouette).
+  TOUJOURS PAS de bruit de pluie.
+- TONNERRE : `audio.thunder(prox)` — proche (> 0,45) : claquement sec + coup
+  sourd ; toujours un long roulement (bruit brun en boucle, passe-bas qui
+  descend) et 3 à 5 reprises en écho ; lointain = montée lente, sans claquement.
+  main.js passe `1 − h / 0,36` (l'éclair tôt = proche). `getAudioGraph()` rend
+  aussi `bruit` et `bruitLong` (4 s de bruit brun raccordé).
+- NON ÉCOUTÉ ici (pas de sortie son) : niveaux mesurés seulement (ambiance
+  ~0,02 efficace en sortie, tonnerre proche 0,41 en crête) — à régler à l'oreille.
+  banc-photos lance Chromium avec `--autoplay-policy=no-user-gesture-required`
+  (mesure par AnalyserNode dans un `--eval`).

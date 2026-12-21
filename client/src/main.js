@@ -81,6 +81,7 @@ import { createSkylife } from './world/skylife.js';
 import { createFete } from './world/fete.js';
 import { buildSky } from './world/sky.js';
 import { audio } from './audio.js';
+import { createAmbiance } from './ambiance.js';
 import { createSpray } from './tags/spray.js';
 import { createTagEditor } from './tags/editor.js';
 import { createGameShell } from './games/shell.js';
@@ -901,7 +902,7 @@ async function boot() {
           flash = Math.max(Math.exp(-t * 16), t > 0.16 ? 0.75 * Math.exp(-(t - 0.16) * 12) : 0);
           if (lastBoltSlot !== slot) {
             lastBoltSlot = slot;
-            setTimeout(() => audio.thunder(), 500 + h * 3500);
+            setTimeout(() => audio.thunder(1 - h / 0.36), 500 + h * 3500); // éclair proche = tonnerre tôt et sec
           }
         }
       }
@@ -2152,6 +2153,13 @@ async function boot() {
 
   // Enseignes de quartier qui s'allument la nuit
   createNeons(ctx);
+
+  // Ambiance sonore : vent dans les arbres, trafic qui passe, rumeur, clapot, oiseaux, cloches (ambiance.js)
+  {
+    const ambiance = createAmbiance(ctx, { controls, env, state, ville: VILLE });
+    ctx.ambiance = ambiance;
+    ctx.updatables.push((dt) => ambiance.update(dt));
+  }
 
   // Concours de pêche au bord de la Saône
   createFishing(ctx, {

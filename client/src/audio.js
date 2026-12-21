@@ -93,11 +93,31 @@ function tone(freq, duration, { type = 'sine', gain = 0.15, at = 0, slideTo = nu
   osc.stop(t + duration + 0.05);
 }
 
+// Bruit « brun » de 4 s (grave, sans motif d'une seconde) : tonnerre, rumeur de
+// la ville, vent (ambiance.js)
+let _bruitLong = null;
+function bruitLong() {
+  ensure();
+  if (_bruitLong) return _bruitLong;
+  const n = ctx.sampleRate * 4;
+  _bruitLong = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = _bruitLong.getChannelData(0);
+  // raccord de boucle : le début est fondu depuis la SUITE de la fin (50 ms)
+  const f = Math.floor(ctx.sampleRate * 0.05), suite = new Float32Array(f);
+  let v = 0;
+  for (let i = 0; i < n + f; i++) {
+    v = (v + (Math.random() * 2 - 1) * 0.06) / 1.006;
+    if (i < n) d[i] = v * 3.2; else suite[i - n] = v * 3.2;
+  }
+  for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + suite[i] * (1 - k); }
+  return _bruitLong;
+}
+
 // Accès bas niveau pour le séquenceur musical (music.js) : même contexte,
 // même master — la musique suit le volume général du jeu.
 export function getAudioGraph() {
   ensure();
-  return { ctx, master };
+  return { ctx, master, bruit: noiseBuffer, bruitLong: bruitLong() };
 }
 
 // Pluie : boucle de bruit filtré persistante, dont seul le gain bouge —
@@ -408,13 +428,47 @@ export const audio = {
     }
   },
 
-  // Coup de tonnerre : craquement sec puis long grondement grave
-  thunder() {
+  // TONNERRE (21/12/2026, passe sur les sons) : `prox` 0..1 = proximité de l'éclair
+  // (1 = tout près). Près : déchirure sèche puis coup sourd ; loin : pas de
+  // craquement, le grondement monte lentement. Dans tous les cas un ROULEMENT
+  // long dont le filtre descend, repris 3 à 5 fois (échos sur les collines).
+  thunder(prox = 0.7) {
     ensure();
-    noise(0.1, { type: 'highpass', freq: 1800, gain: 0.55 });
-    noise(0.5, { type: 'lowpass', freq: 420, gain: 0.4, at: 0.04 });
-    noise(1.8, { type: 'lowpass', freq: 110, gain: 0.6, at: 0.12 });
-    noise(1.2, { type: 'lowpass', freq: 180, gain: 0.25, at: 0.9 });
+    prox = Math.max(0, Math.min(1, Number(prox) || 0));
+    const t0 = ctx.currentTime, buf = bruitLong();
+    const roul = (at, dur, f0, f1, gain, att) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      src.playbackRate.value = 0.5 + Math.random() * 0.4;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.Q.value = 0.7;
+      lp.frequency.setValueAtTime(f0, t0 + at);
+      lp.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.001, gain), t0 + at + att);
+      g.gain.exponentialRampToValueAtTime(0.0005, t0 + at + dur);
+      src.connect(lp).connect(g).connect(master);
+      src.start(t0 + at, Math.random() * 3);
+      src.stop(t0 + at + dur + 0.1);
+    };
+    const pres = prox > 0.45 ? (prox - 0.45) / 0.55 : 0;
+    if (pres > 0) {
+      for (let i = 0; i < 3; i++) {
+        noise(0.05 + Math.random() * 0.06, { type: 'highpass', freq: 1500 + Math.random() * 1500, gain: 0.5 * pres, at: i * 0.045 + Math.random() * 0.03 });
+      }
+      noise(0.35, { type: 'bandpass', freq: 700, q: 0.6, gain: 0.45 * pres, at: 0.05 });
+      tone(48, 1.4, { type: 'sine', gain: 0.22 * pres, at: 0.1, slideTo: 30 });
+    }
+    const d0 = pres > 0 ? 0.1 : 0;
+    const vol = 0.3 + 0.4 * prox, dur = 3.2 + (1 - prox) * 2.5;
+    roul(d0, dur, 320 + prox * 500, 70, vol, 0.04 + (1 - prox) * 0.5);
+    let at = d0 + 0.5;
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      at += 0.35 + Math.random() * 0.7;
+      roul(at, 1.2 + Math.random() * 1.6, 160 + Math.random() * 140, 60, vol * (0.55 - i * 0.08) * (0.7 + Math.random() * 0.5), 0.12 + Math.random() * 0.2);
+    }
   },
 
   // Explosion (bazooka) : souffle grave + débris
