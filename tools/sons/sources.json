@@ -1,0 +1,234 @@
+{
+ "tonnerre-proche-0": {
+  "id": 2689,
+  "titre": "th_loud.wav by Pingel",
+  "url": "https://freesound.org/people/Pingel/sounds/2689/",
+  "genre": "coup",
+  "duree": "11.00 s",
+  "octets": 132956
+ },
+ "tonnerre-proche-1": {
+  "id": 534023,
+  "titre": "Thunderclap by Fission9",
+  "url": "https://freesound.org/people/Fission9/sounds/534023/",
+  "genre": "coup",
+  "duree": "11.00 s",
+  "octets": 132956
+ },
+ "tonnerre-loin-0": {
+  "id": 581125,
+  "titre": "Distant Thunder 4 by Fission9",
+  "url": "https://freesound.org/people/Fission9/sounds/581125/",
+  "genre": "coup",
+  "duree": "13.00 s",
+  "octets": 156779
+ },
+ "tonnerre-loin-1": {
+  "id": 486557,
+  "titre": "thunder.rumble.ogg by xUMR",
+  "url": "https://freesound.org/people/xUMR/sounds/486557/",
+  "genre": "coup",
+  "duree": "13.00 s",
+  "octets": 156779
+ },
+ "passe-0": {
+  "id": 171447,
+  "titre": "Car passing by.wav by hinzebeat",
+  "url": "https://freesound.org/people/hinzebeat/sounds/171447/",
+  "genre": "entier",
+  "duree": "5.40 s",
+  "octets": 65560
+ },
+ "passe-1": {
+  "id": 465397,
+  "titre": "One car passing by by JPBILLINGSLEYJR",
+  "url": "https://freesound.org/people/JPBILLINGSLEYJR/sounds/465397/",
+  "genre": "entier",
+  "duree": "9.00 s",
+  "octets": 108818
+ },
+ "passe-mouille": {
+  "id": 462862,
+  "titre": "Passing Car (Wet road) by Breviceps",
+  "url": "https://freesound.org/people/Breviceps/sounds/462862/",
+  "genre": "entier",
+  "duree": "5.70 s",
+  "octets": 69321
+ },
+ "cloche": {
+  "id": 378799,
+  "titre": "BELL.wav by kgeshev",
+  "url": "https://freesound.org/people/kgeshev/sounds/378799/",
+  "genre": "coup",
+  "duree": "4.39 s",
+  "octets": 53648
+ },
+ "tir-ak": {
+  "id": 163457,
+  "titre": "AK47 Shot by LeMudCrab",
+  "url": "https://freesound.org/people/LeMudCrab/sounds/163457/",
+  "genre": "coup",
+  "duree": "0.60 s",
+  "octets": 7881
+ },
+ "tir-pompe": {
+  "id": 163455,
+  "titre": "Shotgun Shot by LeMudCrab",
+  "url": "https://freesound.org/people/LeMudCrab/sounds/163455/",
+  "genre": "coup",
+  "duree": "0.69 s",
+  "octets": 9135
+ },
+ "tir-pistolet": {
+  "id": 163456,
+  "titre": "Pistol Shot by LeMudCrab",
+  "url": "https://freesound.org/people/LeMudCrab/sounds/163456/",
+  "genre": "coup",
+  "duree": "0.46 s",
+  "octets": 6314
+ },
+ "tir-sniper": {
+  "id": 163460,
+  "titre": "Sniper Shot by LeMudCrab",
+  "url": "https://freesound.org/people/LeMudCrab/sounds/163460/",
+  "genre": "coup",
+  "duree": "0.65 s",
+  "octets": 8822
+ },
+ "tir-fusil": {
+  "id": 427598,
+  "titre": "AR15 pistol shot by michorvath",
+  "url": "https://freesound.org/people/michorvath/sounds/427598/",
+  "genre": "coup",
+  "duree": "0.89 s",
+  "octets": 11643
+ },
+ "tir-smg": {
+  "id": 258198,
+  "titre": "Thompson SMG Shot by wadaltmon",
+  "url": "https://freesound.org/people/wadaltmon/sounds/258198/",
+  "genre": "coup",
+  "duree": "0.23 s",
+  "octets": 3493
+ },
+ "tir-kar": {
+  "id": 49513,
+  "titre": "405Win.wav by Jon285",
+  "url": "https://freesound.org/people/Jon285/sounds/49513/",
+  "genre": "coup",
+  "duree": "2.20 s",
+  "octets": 27316
+ },
+ "roquette": {
+  "id": 521377,
+  "titre": "Rocket Launch by Jarusca",
+  "url": "https://freesound.org/people/Jarusca/sounds/521377/",
+  "genre": "coup",
+  "duree": "1.40 s",
+  "octets": 17599
+ },
+ "explosion-0": {
+  "id": 235968,
+  "titre": "Explosion_01.wav by tommccann",
+  "url": "https://freesound.org/people/tommccann/sounds/235968/",
+  "genre": "coup",
+  "duree": "4.50 s",
+  "octets": 54902
+ },
+ "explosion-1": {
+  "id": 136765,
+  "titre": "Explode001 by mitchelk",
+  "url": "https://freesound.org/people/mitchelk/sounds/136765/",
+  "genre": "coup",
+  "duree": "3.60 s",
+  "octets": 43930
+ },
+ "recharge": {
+  "id": 256912,
+  "titre": "Assault Rifle Reload by Kodack",
+  "url": "https://freesound.org/people/Kodack/sounds/256912/",
+  "genre": "coup",
+  "duree": "2.97 s",
+  "octets": 36407
+ },
+ "klaxon": {
+  "id": 434878,
+  "titre": "Car Honking by MicktheMicGuy",
+  "url": "https://freesound.org/people/MicktheMicGuy/sounds/434878/",
+  "genre": "coup",
+  "duree": "0.85 s",
+  "octets": 11016
+ },
+ "choc": {
+  "id": 237375,
+  "titre": "Car Crash by squareal",
+  "url": "https://freesound.org/people/squareal/sounds/237375/",
+  "genre": "coup",
+  "duree": "2.80 s",
+  "octets": 34526
+ },
+ "lame": {
+  "id": 60024,
+  "titre": "swosh swinging sword 37.flac by qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/60024/",
+  "genre": "coup",
+  "duree": "0.50 s",
+  "octets": 6941
+ },
+ "lame-touche": {
+  "id": 442769,
+  "titre": "Sword Hit by qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/442769/",
+  "genre": "coup",
+  "duree": "0.75 s",
+  "octets": 9762
+ },
+ "pas": {
+  "id": 459964,
+  "titre": "Footsteps on concrete by florianreichelt",
+  "url": "https://freesound.org/people/florianreichelt/sounds/459964/",
+  "genre": "pas",
+  "duree": "4 pas",
+  "octets": 18988
+ },
+ "feuilles": {
+  "id": 378725,
+  "titre": "Leaves Rustling in Wind - Zoom H6.wav by lunchmoney",
+  "url": "https://freesound.org/people/lunchmoney/sounds/378725/",
+  "genre": "boucle",
+  "duree": "8.60 s",
+  "octets": 86772
+ },
+ "branches": {
+  "id": 637566,
+  "titre": "forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles",
+  "url": "https://freesound.org/people/kyles/sounds/637566/",
+  "genre": "boucle",
+  "duree": "8.60 s",
+  "octets": 86772
+ },
+ "ville": {
+  "id": 330427,
+  "titre": "Downtown LA, Little Tokyo, late night semi distant traffic.wav by janbezouska",
+  "url": "https://freesound.org/people/janbezouska/sounds/330427/",
+  "genre": "boucle",
+  "duree": "10.60 s",
+  "octets": 106625
+ },
+ "eau": {
+  "id": 318064,
+  "titre": "Water_Lapping_River.wav by ceich93",
+  "url": "https://freesound.org/people/ceich93/sounds/318064/",
+  "genre": "boucle",
+  "duree": "8.60 s",
+  "octets": 86772
+ },
+ "roule": {
+  "id": 320228,
+  "titre": "Car interior by Kukensius",
+  "url": "https://freesound.org/people/Kukensius/sounds/320228/",
+  "genre": "boucle",
+  "duree": "6.60 s",
+  "octets": 66657
+ }
+}

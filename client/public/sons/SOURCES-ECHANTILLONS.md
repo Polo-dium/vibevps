@@ -1,0 +1,35 @@
+# Échantillons enregistrés (tools/sons/recuperer.py)
+
+Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vérifiée sur la page de chaque son.
+
+| Fichier | Son d'origine | Découpe |
+| --- | --- | --- |
+| `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
+| `choc` | Car Crash by squareal — https://freesound.org/people/squareal/sounds/237375/ | coup, 2.80 s |
+| `cloche` | BELL.wav by kgeshev — https://freesound.org/people/kgeshev/sounds/378799/ | coup, 4.39 s |
+| `eau` | Water_Lapping_River.wav by ceich93 — https://freesound.org/people/ceich93/sounds/318064/ | boucle, 8.60 s |
+| `explosion-0` | Explosion_01.wav by tommccann — https://freesound.org/people/tommccann/sounds/235968/ | coup, 4.50 s |
+| `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |
+| `feuilles` | Leaves Rustling in Wind - Zoom H6.wav by lunchmoney — https://freesound.org/people/lunchmoney/sounds/378725/ | boucle, 8.60 s |
+| `klaxon` | Car Honking by MicktheMicGuy — https://freesound.org/people/MicktheMicGuy/sounds/434878/ | coup, 0.85 s |
+| `lame` | swosh swinging sword 37.flac by qubodup — https://freesound.org/people/qubodup/sounds/60024/ | coup, 0.50 s |
+| `lame-touche` | Sword Hit by qubodup — https://freesound.org/people/qubodup/sounds/442769/ | coup, 0.75 s |
+| `pas` | Footsteps on concrete by florianreichelt — https://freesound.org/people/florianreichelt/sounds/459964/ | pas, 4 pas |
+| `passe-0` | Car passing by.wav by hinzebeat — https://freesound.org/people/hinzebeat/sounds/171447/ | entier, 5.40 s |
+| `passe-1` | One car passing by by JPBILLINGSLEYJR — https://freesound.org/people/JPBILLINGSLEYJR/sounds/465397/ | entier, 9.00 s |
+| `passe-mouille` | Passing Car (Wet road) by Breviceps — https://freesound.org/people/Breviceps/sounds/462862/ | entier, 5.70 s |
+| `recharge` | Assault Rifle Reload by Kodack — https://freesound.org/people/Kodack/sounds/256912/ | coup, 2.97 s |
+| `roquette` | Rocket Launch by Jarusca — https://freesound.org/people/Jarusca/sounds/521377/ | coup, 1.40 s |
+| `roule` | Car interior by Kukensius — https://freesound.org/people/Kukensius/sounds/320228/ | boucle, 6.60 s |
+| `tir-ak` | AK47 Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163457/ | coup, 0.60 s |
+| `tir-fusil` | AR15 pistol shot by michorvath — https://freesound.org/people/michorvath/sounds/427598/ | coup, 0.89 s |
+| `tir-kar` | 405Win.wav by Jon285 — https://freesound.org/people/Jon285/sounds/49513/ | coup, 2.20 s |
+| `tir-pistolet` | Pistol Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163456/ | coup, 0.46 s |
+| `tir-pompe` | Shotgun Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163455/ | coup, 0.69 s |
+| `tir-smg` | Thompson SMG Shot by wadaltmon — https://freesound.org/people/wadaltmon/sounds/258198/ | coup, 0.23 s |
+| `tir-sniper` | Sniper Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163460/ | coup, 0.65 s |
+| `tonnerre-loin-0` | Distant Thunder 4 by Fission9 — https://freesound.org/people/Fission9/sounds/581125/ | coup, 13.00 s |
+| `tonnerre-loin-1` | thunder.rumble.ogg by xUMR — https://freesound.org/people/xUMR/sounds/486557/ | coup, 13.00 s |
+| `tonnerre-proche-0` | th_loud.wav by Pingel — https://freesound.org/people/Pingel/sounds/2689/ | coup, 11.00 s |
+| `tonnerre-proche-1` | Thunderclap by Fission9 — https://freesound.org/people/Fission9/sounds/534023/ | coup, 11.00 s |
+| `ville` | Downtown LA, Little Tokyo, late night semi distant traffic.wav by janbezouska — https://freesound.org/people/janbezouska/sounds/330427/ | boucle, 10.60 s |

@@ -46,6 +46,7 @@ function ensure() {
 function unlock() {
   ensure();
   if (ctx.state === 'suspended') ctx.resume();
+  precharger();
   if ('speechSynthesis' in window) pickVoice();
 }
 window.addEventListener('pointerdown', unlock, { once: false });
@@ -113,11 +114,61 @@ function bruitLong() {
   return _bruitLong;
 }
 
+// ÉCHANTILLONS ENREGISTRÉS (21/12/2026, Polo : « ça fait placeholder ») :
+// sons CC0 de public/sons (tools/sons/recuperer.py, SOURCES-ECHANTILLONS.md),
+// chargés à la demande et gardés décodés. `jouer` rend false tant que le
+// fichier n'est pas là (ou a échoué) : l'appelant joue alors l'ancienne synthèse.
+const ECH = new Map(); // nom -> AudioBuffer | Promise | null (échec)
+const SANS_ECH = typeof location !== 'undefined' && /[?&]sonssynth/.test(location.search);
+export function echantillon(nom) {
+  ensure();
+  if (SANS_ECH) return Promise.resolve(null);
+  const v = ECH.get(nom);
+  if (v !== undefined) return Promise.resolve(v);
+  const p = fetch(`/sons/${nom}.mp3`)
+    .then((r) => { if (!r.ok) throw new Error(nom); return r.arrayBuffer(); })
+    .then((b) => ctx.decodeAudioData(b))
+    .then((buf) => { ECH.set(nom, buf); return buf; })
+    .catch(() => { ECH.set(nom, null); return null; });
+  ECH.set(nom, p);
+  return p;
+}
+function jouer(nom, { vol = 1, rate = 1, pan = 0, at = 0, flou = 0.04, panFin = null } = {}) {
+  if (!ctx || SANS_ECH) return false;
+  const buf = ECH.get(nom);
+  if (buf === undefined) { echantillon(nom); return false; }
+  if (!buf || typeof buf.then === 'function') return false;
+  const t = ctx.currentTime + at;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * flou); // jamais deux fois le même son
+  const g = ctx.createGain(); g.gain.value = vol;
+  if ((pan || panFin != null) && ctx.createStereoPanner) {
+    const pn = ctx.createStereoPanner();
+    pn.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t);
+    if (panFin != null) pn.pan.linearRampToValueAtTime(Math.max(-1, Math.min(1, panFin)), t + buf.duration / rate);
+    src.connect(g).connect(pn).connect(master);
+  } else src.connect(g).connect(master);
+  src.start(t);
+  return true;
+}
+const hasard = (n) => Math.floor(Math.random() * n);
+// tir de chaque arme : [échantillon, hauteur, volume]
+const TIRS = {
+  ak: ['tir-ak', 1, 0.8], m16: ['tir-fusil', 0.94, 0.8], m4: ['tir-fusil', 1, 0.8], famas: ['tir-fusil', 1.09, 0.75],
+  mp5: ['tir-smg', 1, 0.7], akimbo: ['tir-pistolet', 1, 0.75], pompe: ['tir-pompe', 1, 0.9], sniper: ['tir-sniper', 0.92, 0.95],
+  kar98k: ['tir-kar', 1, 0.95], kar98ks: ['tir-kar', 1, 0.95], minigun: ['tir-ak', 1.18, 0.6], bazooka: ['roquette', 1, 0.9],
+};
+// à charger dès que le son est débloqué : ce qui doit répondre au premier coup
+const TOT = ['tir-ak', 'tir-fusil', 'tir-smg', 'tir-pistolet', 'tir-pompe', 'tir-sniper', 'tir-kar', 'recharge', 'pas-0', 'pas-1', 'pas-2', 'pas-3', 'explosion-0', 'explosion-1', 'lame', 'lame-touche'];
+let totFait = false;
+function precharger() { if (totFait || !ctx) return; totFait = true; setTimeout(() => TOT.forEach((n) => echantillon(n)), 1500); }
+
 // Accès bas niveau pour le séquenceur musical (music.js) : même contexte,
 // même master — la musique suit le volume général du jeu.
 export function getAudioGraph() {
   ensure();
-  return { ctx, master, bruit: noiseBuffer, bruitLong: bruitLong() };
+  return { ctx, master, bruit: noiseBuffer, bruitLong: bruitLong(), echantillon };
 }
 
 // Pluie : boucle de bruit filtré persistante, dont seul le gain bouge —
@@ -152,6 +203,7 @@ export const audio = {
   // Pas : intensité 0..1 selon la vitesse
   footstep(intensity = 1) {
     if (!ctx) return;
+    if (jouer(`pas-${hasard(4)}`, { vol: 0.22 + 0.3 * intensity, flou: 0.08 })) return;
     noise(0.07, { freq: 320 + Math.random() * 180, gain: 0.07 + 0.09 * intensity });
   },
   // PAS D'UN AUTRE COMBATTANT, spatialisés (07/12/2026) : `vol` 0..1 (déjà
@@ -160,6 +212,7 @@ export const audio = {
   // Deux couches : talon (bruit grave) + frottement de semelle (aigu bref).
   stepAt(vol, pan = 0, behind = 0, metal = false) {
     if (!ctx || vol < 0.01) return;
+    if (!metal && jouer(`pas-${hasard(4)}`, { vol: vol * (0.6 - 0.25 * behind), pan, flou: 0.08, rate: 1 - 0.1 * behind })) return;
     const t = ctx.currentTime;
     const out = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
     if (out.pan) out.pan.value = Math.max(-1, Math.min(1, pan));
@@ -308,6 +361,7 @@ export const audio = {
   // ('generic' = toute arme sans voix propre, entendue de loin)
   shotOf(id, vol = 1) {
     if (!ctx) return false;
+    { const T = TIRS[id]; if (T && jouer(T[0], { rate: T[1], vol: T[2] * vol, flou: 0.03 })) return true; }
     const S = {
       mp5: { crack: [2100, 0.05, 0.26], body: [240, 95, 0.06, 0.16], tail: [900, 0.09, 0.1], click: 3200 },
       m4: { crack: [2600, 0.06, 0.36], body: [170, 60, 0.09, 0.22], tail: [600, 0.16, 0.2], click: 2800 },
@@ -341,6 +395,7 @@ export const audio = {
   // Coups de mêlée : sifflement de la lame (bruit filtré qui glisse) + tintement
   swingOf(id) {
     if (!ctx) return false;
+    { const R = { epee: 0.9, dagues: 1.35, lance: 0.75, couteau: 1.5, marteau: 0.65, baton: 0.8 }[id]; if (R && jouer('lame', { rate: R, vol: 0.6 })) return true; }
     const S = { epee: [0.26, 700, 0.2, 1900], dagues: [0.12, 1500, 0.12, 2900], lance: [0.3, 450, 0.2, 1300] }[id];
     if (!S) return false;
     noise(S[0], { type: 'bandpass', freq: S[1], q: 2.5, gain: S[2] });
@@ -359,12 +414,14 @@ export const audio = {
   // Lame qui touche : choc mat + acier qui sonne
   bladeHit() {
     if (!ctx) return;
+    if (jouer('lame-touche', { vol: 0.7 })) return;
     noise(0.07, { type: 'lowpass', freq: 500, gain: 0.3 });
     tone(2300, 0.22, { type: 'triangle', gain: 0.07, slideTo: 2150 });
     tone(3400, 0.14, { type: 'sine', gain: 0.04 });
   },
   gunshot() {
     if (!ctx) return;
+    if (jouer('tir-ak', { vol: 0.8 })) return;
     noise(0.1, { type: 'highpass', freq: 700, gain: 0.3 });
     tone(140, 0.09, { type: 'square', gain: 0.22, slideTo: 55 });
     tone(2400, 0.02, { type: 'sine', gain: 0.1 });
@@ -375,6 +432,7 @@ export const audio = {
   // reloadPath.js (arrêtoir 0,14, chargeur arraché, enfoncé 0,72, claque, culasse)
   reload(d = 1.45) {
     if (!ctx) return;
+    { const b = ECH.get('recharge'); if (b && b.duration && jouer('recharge', { vol: 0.7, rate: Math.max(0.8, Math.min(1.6, b.duration / (d * 1.05))), flou: 0 })) return; }
     tone(900, 0.04, { type: 'square', gain: 0.1, at: d * 0.13 });
     noise(0.08, { freq: 500, gain: 0.1, at: d * 0.18 });
     noise(0.05, { type: 'bandpass', freq: 900, gain: 0.08, at: d * 0.6 });
@@ -435,6 +493,7 @@ export const audio = {
   thunder(prox = 0.7) {
     ensure();
     prox = Math.max(0, Math.min(1, Number(prox) || 0));
+    if (jouer(`tonnerre-${prox > 0.45 ? 'proche' : 'loin'}-${hasard(2)}`, { vol: prox > 0.45 ? 0.55 + 0.45 * prox : 0.45 + 0.6 * prox, pan: Math.random() * 0.8 - 0.4, flou: 0.06 })) return;
     const t0 = ctx.currentTime, buf = bruitLong();
     const roul = (at, dur, f0, f1, gain, att) => {
       const src = ctx.createBufferSource();
@@ -520,6 +579,7 @@ export const audio = {
   },
   explosion() {
     ensure();
+    if (jouer(`explosion-${hasard(2)}`, { vol: 1 })) return;
     noise(0.15, { type: 'lowpass', freq: 900, gain: 0.5 });
     noise(0.8, { type: 'lowpass', freq: 160, gain: 0.55, at: 0.03 });
     noise(0.25, { type: 'highpass', freq: 1200, gain: 0.2, at: 0.1 });
@@ -535,6 +595,7 @@ export const audio = {
   // Fusil à pompe : détonation large + réarmement clac-clac
   shotgun() {
     ensure();
+    if (jouer('tir-pompe', { vol: 0.9 })) return;
     noise(0.14, { type: 'lowpass', freq: 1400, gain: 0.45 });
     tone(90, 0.12, { type: 'square', gain: 0.28, slideTo: 40 });
     tone(750, 0.04, { type: 'square', gain: 0.1, at: 0.42 });
@@ -544,6 +605,7 @@ export const audio = {
   // Départ de roquette : whoosh soufflé (vol : roquette d'un autre, au loin)
   rocket(vol = 1) {
     ensure();
+    if (jouer('roquette', { vol: 0.9 * vol })) return;
     noise(0.5, { type: 'bandpass', freq: 900, q: 0.7, gain: 0.35 * vol });
     tone(220, 0.4, { type: 'sawtooth', gain: 0.12 * vol, slideTo: 60 });
   },
@@ -948,8 +1010,15 @@ export const audio = {
   },
 
   // Klaxon deux tons, très français
+  // voiture qui passe (ambiance.js) : enregistrement complet, la stéréo balaie d'un côté à l'autre
+  passage(vol = 1, pan = 0, mouille = false) {
+    if (!ctx) return false;
+    return jouer(mouille ? 'passe-mouille' : `passe-${hasard(2)}`, { vol, pan, panFin: -pan, flou: 0.08 });
+  },
+  cloche(vol = 1, pan = 0, rate = 1, at = 0) { return !!ctx && jouer('cloche', { vol, pan, rate, at, flou: 0 }); },
   horn() {
     if (!ctx) return;
+    if (jouer('klaxon', { vol: 0.6, flou: 0.01 })) return;
     tone(440, 0.18, { type: 'square', gain: 0.12 });
     tone(554, 0.18, { type: 'square', gain: 0.12, at: 0.02 });
   },
@@ -957,6 +1026,7 @@ export const audio = {
   // Tôle froissée (petite collision en voiture)
   crash() {
     if (!ctx) return;
+    if (jouer('choc', { vol: 0.8 })) return;
     noise(0.22, { freq: 900, gain: 0.25, q: 0.6 });
     tone(90, 0.18, { type: 'square', gain: 0.14, slideTo: 45 });
   },

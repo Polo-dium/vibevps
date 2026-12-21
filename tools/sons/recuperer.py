@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Sons enregistrés du jeu : télécharge des sons CC0 de freesound.org (aperçu
+MP3 haute qualité, sans compte), vérifie la licence sur la page du son, les
+découpe (attaque repérée, fondu de fin), normalise, et écrit client/public/sons/
++ la table de SOURCES-ECHANTILLONS.md. Dépend de ffmpeg et numpy.
+  python3 tools/sons/recuperer.py [nom ...]     (sans nom : tout le manifeste)
+Manifeste : nom -> (id freesound, genre, options)
+  genre 'coup'   : un son ponctuel — max = durée gardée, pre = avance sur l'attaque
+  genre 'boucle' : boucle sans couture — t0 = début, dur = longueur ; le fichier
+                   = 0,3 s de fin + boucle + 0,3 s de début (lire de 0,3 à 0,3 + dur)
+  genre 'pas'    : n pas découpés dans un enregistrement de marche -> nom-0..n-1
+"""
+import os, re, subprocess, sys, html, json
+import numpy as np
+SR = 44100
+ICI = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(ICI, '..', '..', 'client', 'public', 'sons')
+TMP = '/tmp/sons-brut'
+M = {
+  'tonnerre-proche-0': (2689, 'coup', dict(max=11)),
+  'tonnerre-proche-1': (534023, 'coup', dict(max=11)),
+  'tonnerre-loin-0': (581125, 'coup', dict(max=13, seuil=0.03, pre=0.4)),
+  'tonnerre-loin-1': (486557, 'coup', dict(max=13, seuil=0.03, pre=0.4)),
+  'passe-0': (171447, 'entier', dict(max=5.4)),
+  'passe-1': (465397, 'entier', dict(max=9)),
+  'passe-mouille': (462862, 'entier', dict(max=5.7)),
+  'cloche': (378799, 'coup', dict(max=4.4)),
+  'tir-ak': (163457, 'coup', dict(max=0.6)),
+  'tir-pompe': (163455, 'coup', dict(max=0.7)),
+  'tir-pistolet': (163456, 'coup', dict(max=0.46)),
+  'tir-sniper': (163460, 'coup', dict(max=0.67)),
+  'tir-fusil': (427598, 'coup', dict(max=0.9)),
+  'tir-smg': (258198, 'coup', dict(max=0.23)),
+  'tir-kar': (49513, 'coup', dict(max=2.2)),
+  'roquette': (521377, 'coup', dict(max=1.4)),
+  'explosion-0': (235968, 'coup', dict(max=4.5)),
+  'explosion-1': (136765, 'coup', dict(max=3.6)),
+  'recharge': (256912, 'coup', dict(max=3.4, seuil=0.04)),
+  'klaxon': (434878, 'coup', dict(max=0.85)),
+  'choc': (237375, 'coup', dict(max=2.8)),
+  'lame': (60024, 'coup', dict(max=0.5)),
+  'lame-touche': (442769, 'coup', dict(max=0.75)),
+  'pas': (459964, 'pas', dict(n=4, dur=0.32)),
+  'feuilles': (378725, 'boucle', dict(t0=8, dur=8)),
+  'branches': (637566, 'boucle', dict(t0=15, dur=8)),
+  'ville': (330427, 'boucle', dict(t0=60, dur=10)),
+  'eau': (318064, 'boucle', dict(t0=15, dur=8)),
+  'roule': (320228, 'boucle', dict(t0=18, dur=6)),
+}
+def curl(u, dest=None):
+    a = ['curl', '-s', '-m', '60', '-A', 'Mozilla/5.0', '-L', u]
+    if dest: a += ['-o', dest]
+    r = subprocess.run(a, capture_output=True)
+    return r.stdout
+def page(sid):
+    p = os.path.join(TMP, f'{sid}.html')
+    if not os.path.exists(p) or os.path.getsize(p) < 5000:
+        curl(f'https://freesound.org/s/{sid}/', p)
+    s = open(p, errors='replace').read()
+    if 'publicdomain/zero/1.0' not in s: raise SystemExit(f'{sid} : licence CC0 non trouvée sur la page')
+    mp3 = re.search(r'https://cdn\.freesound\.org/previews/[^"]*-hq\.mp3', s).group(0)
+    titre = html.unescape(re.search(r'<title>([^<]*)', s).group(1)).replace('Freesound - ', '').strip()
+    url = re.search(r'property="og:url" content="([^"]*)"', s)
+    return mp3, titre, (url.group(1) if url else f'https://freesound.org/s/{sid}/')
+def lire(sid, mp3):
+    p = os.path.join(TMP, f'{sid}.mp3')
+    if not os.path.exists(p) or os.path.getsize(p) < 2000: curl(mp3, p)
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).astype(np.float64)
+def ecrire(nom, x, kbps=96):
+    x = np.clip(x, -1, 1).astype(np.float32)
+    w = os.path.join(TMP, nom + '.f32'); x.tofile(w)
+    dest = os.path.join(OUT, nom + '.mp3')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', w, '-c:a', 'libmp3lame', '-b:a', f'{kbps}k', dest], check=True)
+    return os.path.getsize(dest)
+def env(x, n=441): # enveloppe (max par tranches de 10 ms)
+    k = len(x) // n
+    return np.abs(x[:k * n]).reshape(k, n).max(axis=1)
+def fondu(x, fin=0.08, deb=0.003):
+    x = x.copy(); a = int(deb * SR); b = min(len(x), int(fin * SR))
+    x[:a] *= np.linspace(0, 1, a); x[-b:] *= np.linspace(1, 0, b) ** 2
+    return x
+def coup(x, max=2, pre=0.012, seuil=0.08):
+    e = env(x); pk = e.max()
+    i = int(np.argmax(e > pk * seuil)) * 441
+    i0 = int(i - pre * SR); i0 = 0 if i0 < 0 else i0
+    y = x[i0:i0 + int(max * SR)]
+    y = fondu(y, fin=min(0.35, max * 0.3))
+    return y / (np.abs(y).max() + 1e-9) * 0.89
+def entier(x, max=9):
+    y = fondu(x[:int(max * SR)], fin=0.5, deb=0.25)
+    return y / (np.abs(y).max() + 1e-9) * 0.89
+def boucle(x, t0=5, dur=8, fx=0.8):
+    n = int(dur * SR); f = int(fx * SR); i = int(t0 * SR)
+    if i + n + f > len(x): i = len(x) - n - f - 1
+    y = x[i:i + n].copy(); suite = x[i + n:i + n + f]
+    k = np.linspace(0, 1, f)
+    y[:f] = y[:f] * np.sqrt(k) + suite * np.sqrt(1 - k) # raccord à puissance égale
+    y = y / (np.sqrt(np.mean(y * y)) + 1e-9) * 0.09 # même niveau efficace pour toutes les boucles
+    p = int(0.3 * SR)
+    return np.concatenate([y[-p:], y, y[:p]])
+def pas(x, n=4, dur=0.32):
+    e = env(x); pk = np.sort(e)[-20:].mean(); out = []; j = 0
+    while j < len(e) - 5 and len(out) < n + 2:
+        if e[j] > pk * 0.45 and (j < 3 or e[j - 3:j].max() < pk * 0.2):
+            i0 = max(0, j * 441 - int(0.01 * SR)); y = fondu(x[i0:i0 + int(dur * SR)], fin=0.1)
+            out.append(y / (np.abs(y).max() + 1e-9) * 0.8); j += int(dur * 100)
+        j += 1
+    return out[1:n + 1] if len(out) > n else out[:n]
+def main():
+    os.makedirs(TMP, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+    noms = sys.argv[1:] or list(M)
+    infos = {}
+    jp = os.path.join(ICI, 'sources.json')
+    if os.path.exists(jp): infos = json.load(open(jp))
+    for nom in noms:
+        sid, genre, o = M[nom]
+        mp3, titre, url = page(sid); x = lire(sid, mp3)
+        if genre == 'pas':
+            l = pas(x, **o); tailles = [ecrire(f'{nom}-{i}', y) for i, y in enumerate(l)]
+            d = f'{len(l)} pas'; t = sum(tailles)
+        else:
+            y = {'coup': coup, 'entier': entier, 'boucle': boucle}[genre](x, **o)
+            t = ecrire(nom, y, 80 if genre == 'boucle' else 96); d = f'{len(y) / SR:.2f} s'
+        infos[nom] = dict(id=sid, titre=titre, url=url, genre=genre, duree=d, octets=t)
+        print(f'{nom:20s} {d:>9s} {t / 1024:6.0f} Ko  {titre[:60]}')
+    json.dump(infos, open(jp, 'w'), indent=1, ensure_ascii=False)
+    with open(os.path.join(OUT, 'SOURCES-ECHANTILLONS.md'), 'w') as f:
+        f.write('# Échantillons enregistrés (tools/sons/recuperer.py)\n\nTous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vérifiée sur la page de chaque son.\n\n| Fichier | Son d\'origine | Découpe |\n| --- | --- | --- |\n')
+        for nom in sorted(infos):
+            v = infos[nom]; f.write(f"| `{nom}` | {v['titre']} — {v['url']} | {v['genre']}, {v['duree']} |\n")
+    print('total', sum(v['octets'] for v in infos.values()) // 1024, 'Ko')
+main()

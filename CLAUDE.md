@@ -3436,3 +3436,38 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   « aller à… » un POI (lâché de 30 m).
 - `/destruction.html` (prototype existant) est lié depuis le sommaire.
 - Pages ajoutées aux entrées de build (vite.config.js).
+
+### Sons enregistrés (21/12/2026, Polo : « ça fait placeholder », « il faut des fichiers »)
+
+- La règle « zéro fichier » ne vaut PLUS pour le son : sons ENREGISTRÉS en CC0
+  dans `client/public/sons/*.mp3` (mono, 80-96 kb/s, ~1,6 Mo pour 32 fichiers,
+  chargés à la demande). `tools/sons/recuperer.py` (ffmpeg + numpy) : manifeste
+  nom → id freesound.org, télécharge l'aperçu MP3 HQ (sans compte), VÉRIFIE la
+  licence CC0 sur la page, découpe (`coup` : attaque repérée ; `entier` ;
+  `boucle` : raccord à puissance égale, fichier = 0,3 s + boucle + 0,3 s ;
+  `pas` : n pas découpés), normalise, écrit `SOURCES-ECHANTILLONS.md` et
+  `tools/sons/sources.json`. Recherche : page `freesound.org/search/?q=…&f=license:"Creative Commons 0"`
+  (attributs `data-sound-id`, `data-title`, `data-num-downloads`).
+- audio.js : `echantillon(nom)` (cache `ECH`), `jouer(nom, { vol, rate, pan,
+  at, flou, panFin })` → false tant que le fichier n'est pas décodé : chaque
+  méthode garde son ANCIENNE SYNTHÈSE en repli (`?sonssynth` la force).
+  Branchés : `shotOf` (`TIRS` : arme → échantillon, hauteur, volume),
+  `gunshot`, `shotgun`, `rocket`, `explosion`, `reload` (hauteur calée sur la
+  durée), `footstep` / `stepAt` (4 pas), `swingOf`, `bladeHit`, `thunder`
+  (2 proches, 2 lointains), `horn`, `crash`, + `audio.passage(vol, pan,
+  mouillé)` et `audio.cloche(vol, pan, hauteur, at)`. Préchargement des sons
+  de combat 1,5 s après le premier geste (`TOT`).
+- ambiance.js : boucles enregistrées `feuilles`, `branches`, `ville`, `eau`,
+  `roule` substituées au bruit filtré une fois chargées (`couche.rec`) ;
+  TRAFIC = un PASSAGE enregistré par voiture qui arrive (stéréo qui balaie,
+  9 s par voiture, 1,2 s entre deux), les voix synthétiques se taisent dès
+  qu'il marche (`passOK`) ; cloches = échantillon accordé à la note de l'église.
+- ENCORE SYNTHÉTISÉS (à remplacer par lots) : zombies, cris, moteurs d'avion /
+  jet, jetpack, crissement, vent de vitesse, mortier, sifflement, néon, sirène,
+  train, pêche, gravats, planches, interface (récompense, niveau, bornes).
+- NON ÉCOUTÉ ici : fichiers choisis d'après titre, téléchargements et mesures
+  (durée, attaque, spectre) — Polo valide à l'oreille sur `/sons.html`.
+- WEBGPU (question de Polo, 21/12/2026) : pas de migration pour l'instant —
+  `WebGPURenderer` ne prend ni `onBeforeCompile` ni `ShaderMaterial` ni
+  `EffectComposer` (61 patchs et 52 fichiers à réécrire en TSL), et les petites
+  machines visées retomberaient sur son repli WebGL2.

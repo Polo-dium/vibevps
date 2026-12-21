@@ -2,12 +2,15 @@
 // l'ambiance (ambiance.js) jouée sur une FAUSSE scène pilotée par des curseurs
 // (arbres autour, voitures qui passent, eau, vitesse, nuit) — le vrai code,
 // sans la carte.
-import { audio, getAudioGraph } from './audio.js';
+import { audio, getAudioGraph, echantillon } from './audio.js';
 import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
 
 const app = document.getElementById('app');
-const debloquer = () => { const g = getAudioGraph(); if (g.ctx.state !== 'running') g.ctx.resume(); return g; };
+const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
+let charge = false;
+const debloquer = () => { const g = getAudioGraph(); if (g.ctx.state !== 'running') g.ctx.resume(); if (!charge) { charge = true; FICHIERS.forEach((n) => echantillon(n)); } return g; };
+addEventListener('pointerdown', debloquer, { once: true }); // les fichiers se chargent au premier toucher
 function section(titre, note) {
   const h = document.createElement('h2'); h.textContent = titre; app.append(h);
   if (note) { const p = document.createElement('p'); p.textContent = note; app.append(p); }
@@ -117,6 +120,9 @@ curseur(zm, 'Vitesse / régime', 0, 1, 0.2, (v) => { M.k = v; });
 curseur(zm, 'Gaz', 0, 1, 0.5, (v) => { M.gaz = v; });
 setInterval(() => { if (moteur) audio.engineUpdate(M.k, M.gaz); }, 33);
 s = section('🛞 Voiture : le reste');
+bouton(s, 'Voiture qui passe (gauche → droite)', () => audio.passage(0.6, -0.9));
+bouton(s, 'Voiture qui passe (droite → gauche)', () => audio.passage(0.6, 0.9));
+bouton(s, 'Passe sur chaussée mouillée', () => audio.passage(0.6, -0.9, true));
 bouton(s, 'Klaxon', () => audio.horn());
 bouton(s, 'Choc', () => audio.crash());
 { const z = document.createElement('div'); app.append(z);

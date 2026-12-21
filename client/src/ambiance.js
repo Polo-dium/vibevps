@@ -84,7 +84,7 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
   }
 
   function creer() {
-    const { ctx: ac, master, bruit, bruitLong } = getAudioGraph();
+    const { ctx: ac, master, bruit, bruitLong, echantillon } = getAudioGraph();
     if (ac.state !== 'running') return null;
     const bus = ac.createGain();
     bus.gain.value = NIVEAU;
@@ -99,6 +99,19 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
     g.rumeur = boucle(ac, bruitLong, bus, { type: 'lowpass', freq: 190, q: 0.5, rate: 0.8 });
     g.eau = boucle(ac, blanc, bus, { type: 'bandpass', freq: 620, q: 0.8, rate: 0.6 });
     g.roule = boucle(ac, blanc, bus, { type: 'lowpass', freq: 500, q: 0.6, rate: 0.7 });
+    // boucles ENREGISTRÉES (CC0, public/sons) : elles remplacent le bruit filtré dès qu'elles sont chargées
+    const enregistre = (couche, nom, k) => echantillon?.(nom).then((buf) => {
+      if (!buf) return;
+      const src = ac.createBufferSource();
+      src.buffer = buf; src.loop = true; src.loopStart = 0.3; src.loopEnd = Math.max(1, buf.duration - 0.3);
+      const pre = ac.createGain(); pre.gain.value = k;
+      src.connect(pre).connect(couche.g);
+      try { couche.src.stop(); } catch { /* déjà arrêtée */ }
+      couche.src = src; couche.rec = true;
+      src.start(0, 0.3 + Math.random() * 2);
+    });
+    enregistre(g.feuilles, 'feuilles', 6); enregistre(g.branches, 'branches', 6);
+    enregistre(g.rumeur, 'ville', 4); enregistre(g.eau, 'eau', 5); enregistre(g.roule, 'roule', 6);
     g.voix = [];
     for (let i = 0; i < 4; i++) {
       const v = boucle(ac, blanc, bus, { type: 'bandpass', freq: 900, q: 0.7, rate: 0.6 + i * 0.07 });
@@ -160,6 +173,7 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
   }
   // cloche : partiels inharmoniques d'un bourdon, longue résonance
   function cloche(f0, vol, pan, at) {
+    if (audio.cloche(Math.min(1, vol * 5), pan, f0 / 330, at)) return; // cloche enregistrée, accordée à la note de l'église
     const P = [[0.5, 0.6, 5.5], [1, 1, 4.2], [1.19, 0.55, 3.2], [1.5, 0.4, 2.6], [2, 0.5, 2.2], [2.51, 0.28, 1.5], [3.01, 0.18, 1.1], [4.1, 0.1, 0.7]];
     const { ac, bus } = G, t = ac.currentTime + at;
     const p = ac.createStereoPanner ? ac.createStereoPanner() : null;
@@ -191,7 +205,7 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
   }
 
   // --- état
-  let acc = 1, px = null, pz = 0, py = 0, vit = 0;
+  let acc = 1, px = null, pz = 0, py = 0, vit = 0, passOK = false, dernierPassage = -99;
   let tOiseau = 3, tNuit = 12, lastPart = -1;
   const DAY_MS = 600000;
 
@@ -225,7 +239,7 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
     const souffle = 0.25 + 0.75 * vent * vent;
     set(G.feuilles.g.gain, kF * souffle * 0.05, 0.6);
     set(G.feuilles.f.frequency, (2600 + vent * 1500) * sec, 0.8);
-    set(G.feuilles2.g.gain, kF * vent * vent * 0.022 * sec, 0.5);
+    set(G.feuilles2.g.gain, G.feuilles.rec ? 0 : kF * vent * vent * 0.022 * sec, 0.5);
     // (en montagne : le vent d'altitude, de plus en plus présent en montant)
     const kAlt = montagne && dehors ? clamp((p.y - 1100) / 2400) : 0;
     set(G.branches.g.gain, (kB * 0.045 + kAlt * 0.06) * souffle, 0.8);
@@ -286,6 +300,7 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
     for (const v of G.voix) {
       const c = cars ? v.car : null;
       if (!c) { set(v.g.gain, 0, 0.2); set(v.og.gain, 0, 0.2); continue; }
+      if (passOK) { set(v.g.gain, 0, 0.2); set(v.og.gain, 0, 0.2); }
       const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
       // vitesse réelle de la voiture et rapprochement (Doppler)
       const cvx = (c.x - v.px) / pas, cvz = (c.z - v.pz) / pas;
@@ -295,6 +310,14 @@ export function createAmbiance(ctx, { controls, env, state, ville = null }) {
       const vr = clamp((v.d - d) / pas / 340, -0.07, 0.07); // > 0 : elle approche
       v.d = d;
       const k = clamp(v.sp / 12), att = 1 / (1 + (d / 11) ** 2) * clamp(1 - haut / 60);
+      // PASSAGE ENREGISTRÉ : lancé quand la voiture arrive (une fois par voiture, 1,2 s entre deux)
+      if (vr > 0.004 && d < 48 && v.sp > 3.5 && t - (c.__son ?? -99) > 9 && t - dernierPassage > 1.2 && haut < 60) {
+        const cote = clamp(((dx * rx + dz * rz) / d) * 1.2, -1, 1);
+        if (audio.passage(clamp(0.2 + v.sp / 22) * 0.55 * clamp(1 - haut / 60) / (1 + (Math.abs(dx * -rz + dz * rx) / 30) ** 2), cote, mouille > 0.45)) {
+          c.__son = t; dernierPassage = t; passOK = true;
+        }
+      }
+      if (passOK) continue;
       const dop = 1 + vr;
       set(v.g.gain, att * k * (0.11 + mouille * 0.07), 0.12);
       set(v.f.frequency, (650 + k * 700 + mouille * 1500) * dop, 0.12);
