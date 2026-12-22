@@ -75,12 +75,26 @@ function hook(o) {
   };
 }
 
+// Ni l'arme ni les bras ne se couvrent de neige (render/atmosphere.js) : le matériau est
+// marqué la première fois qu'on le voit sous la caméra, avant son premier dessin
+const vus = new WeakSet();
+function sansNeige(o) {
+  for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    if (!m || vus.has(m)) continue;
+    vus.add(m);
+    if (!(m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial) || m.defines?.NO_SNOW != null) continue;
+    m.defines = { ...(m.defines ?? {}), NO_SNOW: '' };
+    m.needsUpdate = true;
+  }
+}
+
 /** À appeler à chaque image avant le rendu : pose les crochets sur ce que
  *  porte la caméra (armes changées, objets ajoutés) et calcule k. */
 export function updateViewmodelFov() {
   if (!cam) return;
   k = Math.abs(cam.fov - refV) < 0.01 ? 1
     : Math.tan((cam.fov * D) / 2) / Math.tan((refV * D) / 2);
+  for (const c of cam.children) c.traverse((o) => { if (o.material) sansNeige(o); });
   if (k === 1) return;
   _S.makeScale(k, k, 1);
   for (const c of cam.children) c.traverse((o) => {

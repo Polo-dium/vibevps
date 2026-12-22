@@ -141,8 +141,9 @@ export function createRayons(ctx, { detail = 'moyen', env, tint } = {}) {
     c = 0;
     const x = (i + 0.1 + 0.8 * hash2(i, k, 1)) * STEP, z = (k + 0.1 + 0.8 * hash2(i, k, 2)) * STEP;
     const n = around(x, z);
-    // bois : presque partout ; alignement de rue : de temps en temps
-    const p = n >= 9 ? 0.42 : n >= 5 ? 0.28 : n >= 3 ? 0.12 : 0;
+    // (22/12/2026, Polo : « plutôt sur les gros groupements ») vrais bois seulement :
+    // ni arbres isolés, ni alignements de rue, ni petits jardins
+    const p = n >= 14 ? 0.34 : n >= 10 ? 0.16 : 0;
     if (p > 0 && hash2(i, k, 3) < p
       && (ctx.occAt?.(x, z) ?? 0) !== 1 && !ctx.waterMask?.isWater(x, z) && !ctx.inPocket?.(x, z)) {
       c = [x, H(x, z) - 0.3, z, hash2(i, k, 4), 7 + 7 * hash2(i, k, 5), 0.7 + 1.5 * hash2(i, k, 6)];
@@ -163,7 +164,7 @@ export function createRayons(ctx, { detail = 'moyen', env, tint } = {}) {
     let L = 0;
     for (let t = dt; t <= Lmax + 0.01; t += dt) {
       const x = c[0] + sun.x * t, z = c[2] + sun.z * t, up = c[1] + sy * t - H(x, z);
-      if (up > c[4] + 1 || up < -0.5 || around(x, z) < 2) break;
+      if (up > c[4] + 1 || up < -0.5 || around(x, z) < 7) break;
       L = t;
     }
     return L;

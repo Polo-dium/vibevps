@@ -3058,7 +3058,7 @@ async function boot() {
     // elles sèchent
     {
       const p = controls.position;
-      const dry = state.driving || (ctx.inPocket?.(p.x, p.z) ?? false);
+      const dry = state.driving || (ctx.inPocket?.(p.x, p.z) ?? false) || !!ctx.sousVoute;
       const rain = dry ? 0 : ctx.inHiFi ? 0.7 : Math.max(0, Math.min(1, (env.storm ?? 0) * 1.3)); // (arène : léger, une impression)
       const sprinting = controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround;
       const goal = sprinting ? rain * 0.15 : rain;

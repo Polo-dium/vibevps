@@ -105,8 +105,10 @@ C.fog_fragment = C.fog_fragment.replace(
 );
 // Neige sur tout ce qui regarde le ciel : normale de la face tirée des
 // dérivées de la position (aucun attribut requis), matériaux éclairés
-// seulement (ni sprites, ni points, ni tags, ni eau), rien à moins de 1,6 m
-// de l'œil (armes et bras), rien sur un matériau marqué NO_SNOW (humains).
+// seulement (ni sprites, ni points, ni tags, ni eau), rien sur un matériau
+// marqué NO_SNOW : humains, et tout ce que porte la caméra (`sansNeige`, player/fov.js).
+// (22/12/2026) plus de seuil à 1,6 m de l'œil : c'était une ligne nette au sol qui
+// suivait la caméra.
 C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 	#ifdef FAR_CUT
 	if ( fogCut.w > 0.0 ) {
@@ -116,11 +118,16 @@ C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 	}
 	#endif
 	#if ( defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG ) ) && !defined( NO_SNOW )
-	if ( fogSnow.x > 0.001 && vFogDepth > 1.6 ) {
+	if ( fogSnow.x > 0.001 ) {
 		vec3 sC = cross( dFdx( vFogDir ), dFdy( vFogDir ) );
 		float sLen = length( sC );
 		// garde-fou : pas de NaN (dérivées nulles) — un NaN noircit l'image via le bloom
-		float sUp = sLen > 1e-10 ? smoothstep( 0.5, 0.88, sC.y / sLen ) * fogSnow.x : 0.0;
+		vec3 sN = sLen > 1e-10 ? sC / sLen : vec3( 0.0 );
+		// normale LISSÉE du matériau quand elle suit la face (sol, rues, voitures) : la
+		// normale à plat blanchissait un triangle sur deux dans les talus ; feuillages et
+		// brins, dont la normale est inventée, gardent celle de la face
+		vec3 sV = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
+		float sUp = smoothstep( 0.5, 0.88, dot( sN, sV ) > 0.75 ? sV.y : sN.y ) * fogSnow.x;
 		float sL = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
 		vec3 sCol = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( sL * 2.6, 0.0, 1.0 ) );
 		gl_FragColor.rgb = mix( gl_FragColor.rgb, sCol, sUp );

@@ -223,7 +223,9 @@ export function createWeather(ctx, { audio, camera } = {}) {
     mat.color.setHex(snow ? 0xeef4fb : 0xaec4d4);
     // neige au sol (patch global de la brume, render/atmosphere.js)
     const day = ctx.env?.daylight ?? 1;
-    setSnowCover(ctx.inHiFi || ctx.inPocket?.(camera.position.x, camera.position.z) ? 0 : snowCover(now), 0.22 + 0.78 * day);
+    // à couvert (basilique, traboules, crypte) : ni neige au sol, ni pluie
+    const abri = ctx.sousVoute || ctx.inPocket?.(camera.position.x, camera.position.z);
+    setSnowCover(ctx.inHiFi || abri ? 0 : snowCover(now), 0.22 + 0.78 * day);
     audio?.rain?.(snow ? 0 : amount); // la neige tombe en silence
 
     // La pluie épaissit la brume PAR-DESSUS la densité du palier de qualité.
@@ -246,7 +248,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
         if (c.sp.position.x > bound * 1.1) c.sp.position.x = -bound * 1.1;
       }
     }
-    if (amount <= 0.01) {
+    if (amount <= 0.01 || abri) {
       splash.visible = false;
       rain.visible = false;
       return;
