@@ -5,6 +5,7 @@ import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
+import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
@@ -23,6 +24,14 @@ const BOMB_RADIUS = 50;
 const BOMB_MIN_INTERVAL_MS = 3000;
 const CHAT_RANGE = 32; // portée du chat de proximité (mètres)
 const CHAT_MIN_INTERVAL_MS = 500; // anti-spam
+const MAX_MESSAGE = 256 * 1024; // octets : aucun message du jeu n'approche (ws accepte 100 Mo par défaut)
+// Connexion qui ne suit plus : au-delà, on saute ses positions (elles seraient
+// périmées à l'arrivée) ; les événements (morts, scores…) partent toujours
+const RETARD_MAX = 256 * 1024;
+// Connexion muette (téléphone dans un tunnel, tablette éteinte) : un ping toutes
+// les 25 s, coupée si rien n'est revenu au ping suivant. Le joueur fantôme
+// restait debout en ville jusqu'à l'abandon de TCP (~15 min).
+const PING_MS = 25000;
 
 /** @type {Map<string, object>} */
 const players = new Map();
@@ -42,7 +51,7 @@ let arena = null;
 let coco = null; // mini-jeu à deux « coco.png » (coco.js), hors du monde
 
 export function setupWs(httpServer) {
-  wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: MAX_MESSAGE });
   arena = createArena({ players, broadcast, q });
   coco = createCoco({ players, sendTo, log: db });
   initTerritory(broadcast);
@@ -50,8 +59,11 @@ export function setupWs(httpServer) {
   wss.on('connection', (ws, req) => {
     let id = null;
     const ipH = ipHash(clientIp(req));
+    ws.vivant = true;
+    ws.on('pong', () => { ws.vivant = true; });
 
     ws.on('message', (raw) => {
+      ws.vivant = true;
       let msg;
       try {
         msg = JSON.parse(raw.toString());
@@ -113,6 +125,10 @@ export function setupWs(httpServer) {
           id: pid, x: s.x, z: s.z, ry: s.ry, heldBy: s.heldBy,
         }));
         ws.send(JSON.stringify({ t: 'hello', id, players: others, friend, planes: planeList }));
+        // un joueur immobile ne renvoie plus rien : le nouveau venu reçoit tout
+        // de suite l'état complet de chacun (arme, voiture, équipement…)
+        const tous = [...players].filter(([oid, o]) => oid !== id && o.txt).map(([, o]) => o.txt);
+        if (tous.length) ws.send(`{"t":"states","s":[${tous.join(',')}]}`);
         broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0 }, id);
         if (friend) {
           const friendEntry = players.get(friend.id);
@@ -640,39 +656,35 @@ export function setupWs(httpServer) {
   setInterval(() => {
     tickN++;
     const farTurn = tickN % 30 === 0;
-    const states = [];
-    const fresh = []; // en parallèle de `states` : bougé depuis le tick précédent ?
-    for (const [pid, entry] of players) {
-      if (!entry.dirty && !farTurn) continue;
-      fresh.push(entry.dirty);
-      entry.dirty = false;
-      states.push([
-        pid, ...entry.p.map((v) => Math.round(v * 100) / 100),
-        Math.round(entry.ry * 1000) / 1000, entry.m,
-        entry.veh ?? 0, Math.round((entry.vry ?? 0) * 1000) / 1000,
-        entry.mus ?? 0, // enceinte portable (les vieux clients l'ignorent)
-        Math.round((entry.vpx ?? 0) * 1000) / 1000,
-        Math.round((entry.vrz ?? 0) * 1000) / 1000,
-        entry.vjet ?? 0,
-        entry.wpn ?? 0, // arme en main (les vieux clients l'ignorent)
-        entry.cr ?? 0, // accroupi (les vieux clients l'ignorent)
-        entry.pk ?? 0, // atouts (pied léger, fantôme)
-        entry.ln ?? 0, // penché
-        entry.eq ?? 0, // équipement visible (jetpack, parachute, pédalo)
-        entry.vt ?? 0, // modèle de la voiture conduite
-        entry.vc ?? 0, // teinte de la voiture conduite
-      ]);
+    const lignes = [];
+    for (const [pid, e] of players) {
+      if (!e.dirty && !farTurn) continue;
+      const txt = e.dirty || !e.txt ? ligneEtat(pid, e) : e.txt;
+      // Immobile = rien à redire. Dans l'arène on répète quand même : la
+      // killcam rejoue les positions reçues.
+      const frais = e.dirty && (txt !== e.txt || e.p[0] > 15000);
+      e.dirty = false;
+      e.txt = txt;
+      if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt });
     }
     try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
       arena.tick(Date.now());
-      for (const r of arena.states(farTurn)) { states.push(r); fresh.push(true); }
+      for (const r of arena.states(farTurn)) lignes.push({ x: r[1], z: r[3], frais: true, txt: texteLigne(r) });
     } catch (err) {
       console.error('Arène :', err);
     }
-    if (states.length > 0) sendStatesByZone(states, fresh, farTurn);
+    if (lignes.length > 0) sendStatesByZone(lignes, farTurn);
   }, TICK_MS);
+
+  setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.vivant) { ws.terminate(); continue; } // `close` retire le joueur, le client se reconnecte seul
+      ws.vivant = false;
+      ws.ping();
+    }
+  }, PING_MS);
 
   // Régénération de vie hors combat : +20 pv/s après 5 s sans dégâts.
   // Envoyé uniquement au joueur concerné (pas de flash chez les autres).
@@ -689,19 +701,12 @@ export function setupWs(httpServer) {
   }, 250);
 }
 
-const NEAR = 220;
-function sendStatesByZone(states, fresh, farTurn) {
+function sendStatesByZone(lignes, farTurn) {
   if (!wss) return;
   for (const [, e] of players) {
-    if (e.ws.readyState !== e.ws.OPEN) continue;
-    const [x, , z] = e.p;
-    const out = [];
-    for (let i = 0; i < states.length; i++) {
-      const r = states[i];
-      const near = (r[1] - x) ** 2 + (r[3] - z) ** 2 < NEAR * NEAR;
-      if (near ? fresh[i] || farTurn : farTurn) out.push(r);
-    }
-    if (out.length) e.ws.send(JSON.stringify({ t: 'states', s: out }));
+    if (e.ws.readyState !== e.ws.OPEN || e.ws.bufferedAmount > RETARD_MAX) continue;
+    const m = messageZone(lignes, e.p[0], e.p[2], farTurn);
+    if (m) e.ws.send(m);
   }
 }
 

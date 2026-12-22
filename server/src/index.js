@@ -10,6 +10,7 @@ import { setupWs } from './ws.js';
 import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
 import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES } from './osmUpdate.js';
+import { envoyerGz } from './fichiersGz.js';
 import { startPiperAutoInstall, ttsAvailable } from './tts.js';
 import { startWhisperAutoInstall, sttAvailable } from './stt.js';
 
@@ -81,33 +82,36 @@ app.get('/', (req, res, next) => {
 // `node tools/fetch-osm.mjs` l'écrit), pas depuis le build. Ainsi, régénérer
 // l'OSM prend effet tout de suite (au prochain redémarrage), sans avoir à
 // relancer un build complet — sinon on continue de servir l'ancienne carte.
-app.get('/lyon-osm.json', (req, res) => {
+app.get('/lyon-osm.json', async (req, res) => {
   const distOsm = path.join(distDir, 'lyon-osm.json');
   const file = fs.existsSync(publicOsm) ? publicOsm : distOsm;
   // La carte change peu : une heure de cache évite 3 Mo à chaque visite,
   // tout en laissant les mises à jour OSM se propager rapidement.
   res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  if (await envoyerGz(req, res, file, 'application/json')) return;
   if (fs.existsSync(file)) res.sendFile(file);
   else res.status(404).end();
 });
 
 // Vrais toits : la version récupérée de la branche toits-data (accordée à la
 // dernière carte OSM) passe avant celle du dépôt
-app.get('/toits.bin', (req, res) => {
+app.get('/toits.bin', async (req, res) => {
   const file = [dataToits, path.join(__dirname, '..', '..', 'client', 'public', 'toits.bin'), path.join(distDir, 'toits.bin')]
     .find((f) => fs.existsSync(f));
   res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  if (file && await envoyerGz(req, res, file, 'application/octet-stream')) return;
   if (file) res.type('application/octet-stream').sendFile(file);
   else res.status(404).end();
 });
 
 // Mondes hors de Lyon (?ville=chamonix) : la version récupérée de la branche
 // villes-data, sinon celle déposée dans client/public/villes (dev)
-app.get('/villes/:id.json', (req, res) => {
+app.get('/villes/:id.json', async (req, res) => {
   if (!VILLES.includes(req.params.id)) return res.status(404).end();
   const file = [path.join(dataVilles, `${req.params.id}.json`), path.join(__dirname, '..', '..', 'client', 'public', 'villes', `${req.params.id}.json`)]
     .find((f) => fs.existsSync(f));
   res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  if (file && await envoyerGz(req, res, file, 'application/json')) return;
   if (file) res.type('application/json').sendFile(file);
   else res.status(404).end();
 });
@@ -119,6 +123,13 @@ const clipHeaders = (res) => res.setHeader('Cache-Control', 'no-cache');
 app.use('/clips', express.static(path.join(__dirname, '..', 'data', 'clips'), { setHeaders: clipHeaders }));
 
 if (fs.existsSync(distDir)) {
+  // Le code du jeu (2 Mo avant compression) et les arbres : mêmes octets pour tous
+  app.get(/^\/(assets\/[\w.-]+\.(js|css|wasm)|arbres-lidar\.bin)$/, async (req, res, next) => {
+    const file = path.join(distDir, req.path);
+    if (!fs.existsSync(file)) return next();
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    if (!await envoyerGz(req, res, file, path.extname(file) === '.bin' ? 'application/octet-stream' : path.extname(file))) next();
+  });
   // Les assets JS/CSS ont un hash dans leur nom → cache long OK. Mais
   // index.html et lyon-osm.json NE DOIVENT PAS être mis en cache par le
   // navigateur, sinon on continue de charger l'ancien bundle après un
