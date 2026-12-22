@@ -204,6 +204,18 @@ s = section('📻 Radios de Vibe Lyon', 'Les 26 morceaux, rangés par station. �
   }
 }
 
+s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle avec l\'absurdité ; « finale » = la fin, rejouée juste.');
+{
+  let k = null, m = null, minuteur = 0;
+  const lancer = async () => { debloquer(); m ??= await import('./cocoSon.js'); if (!k) { k = m.creerSonCoco(); minuteur = setInterval(() => k?.maj(), 50); } return k; };
+  const couper = () => { clearInterval(minuteur); k?.arreter(); k = null; };
+  const regle = (o) => () => lancer().then((q) => q.regler(o));
+  bascule(s, 'attente (sas)', regle({ mus: 0.8, derive: 0, coco: 0, mach: 0.5, grand: 0 }), couper);
+  for (const [n, o] of [['absurde 35 %', 0.35], ['absurde 70 %', 0.7], ['absurde 100 %', 1]]) bouton(s, n, regle({ mus: 0.8, grand: 0, derive: o, coco: o, mach: 0.5 + 0.3 * o }));
+  bouton(s, 'finale', regle({ mus: 1, grand: 1, derive: 0, coco: 0, mach: 0.35 }));
+  for (const [n, f] of Object.entries({ 'lampe (clac)': (q) => q.lampe(), 'coupure de courant': (q) => q.coupure(), 'dalle stable': (q) => q.dalle(2), 'bon levier': (q) => q.levier(true), 'mauvais levier': (q) => q.levier(false), 'le mur s\'ouvre': (q) => q.battants(), 'on nous regarde': (q) => q.geante() })) bouton(s, n, () => lancer().then((q) => { q.maj(); f(q); }));
+}
+
 s = section('🏆 Interface');
 const UI = { récompense: () => audio.reward(), niveau: () => audio.levelUp(), trophée: () => audio.trophy(), 'borne tic': () => audio.arcadeTick(), 'borne clic': () => audio.arcadeClick('a'), 'borne clic 2': () => audio.arcadeClick('b'), annonce: () => audio.announce('Doublé de gone'), 'voix PNJ': () => audio.npcSay('Bonjour mon gone !') };
 for (const [n, f] of Object.entries(UI)) bouton(s, n, f);

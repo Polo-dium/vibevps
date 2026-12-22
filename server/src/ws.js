@@ -1,8 +1,9 @@
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
-import { q } from './db.js';
+import { q, db } from './db.js';
 import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
+import { createCoco } from './coco.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
@@ -38,10 +39,12 @@ const MAX_PLANE_ID_LEN = 24;
 
 // Arène de Bellecour : matchs et bots simulés par le serveur (arena.js)
 let arena = null;
+let coco = null; // mini-jeu à deux « coco.png » (coco.js), hors du monde
 
 export function setupWs(httpServer) {
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
   arena = createArena({ players, broadcast, q });
+  coco = createCoco({ players, sendTo, log: db });
   initTerritory(broadcast);
 
   wss.on('connection', (ws, req) => {
@@ -167,6 +170,8 @@ export function setupWs(httpServer) {
         return;
       }
 
+      if (msg.t === 'coco') { coco.handle(id, msg); return; }
+      if (coco.has(id) && ['hit', 'shot', 'bomb', 'ouch'].includes(msg.t)) return; // aucun combat dans le local
       // Trajectoire de balle, relayée aux autres pour les traceurs
       if (msg.t === 'shot') {
         const now = Date.now();
@@ -610,7 +615,7 @@ export function setupWs(httpServer) {
     });
 
     ws.on('close', () => {
-      if (id) arena.leave(id);
+      if (id) { arena.leave(id); coco.leave(id); }
       if (id && players.delete(id)) {
         // Un avion resté entre les mains d'un joueur qui se déconnecte
         // redevient libre — sans position connue (il était en vol), les
@@ -658,6 +663,7 @@ export function setupWs(httpServer) {
         entry.vc ?? 0, // teinte de la voiture conduite
       ]);
     }
+    try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
       arena.tick(Date.now());
