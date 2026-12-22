@@ -6,6 +6,7 @@ import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig, DRIVE_HELP } from './carModels.js';
 import { laneLayout } from './lanes.js';
+import { feu, doitSArreter, vitesseSure, trajetsEnConflit } from './reglesTrafic.js';
 import { MAP } from './mapScale.js';
 import { roadPose } from './roadPose.js';
 
@@ -302,6 +303,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   moving.forEach((car, idx) => {
     car.i = idx;
     car.cruise = car.speed;
+    car.allure = 0.86 + ((idx * 7) % 11) / 34; // chacun son tempérament (0,86 à 1,15)
     placeCar(car);
     car.paint = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)];
     meshes.get(car.mkey).setColorAt(car.slot, _c.setHex(car.paint));
@@ -341,22 +343,24 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     for (const car of moving) {
       if (car.net) {
         if (!p) continue;
-        if (!car.seg || Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 260) {
+        if (!car.seg || Math.hypot(p.x - car.x, p.z - car.z) > (drive ? 240 : 210)) {
           car.wait -= dt;
           if (car.wait > 0) continue;
           car.wait = 1; // nouvel essai dans 1 s si aucune rue libre
-          if (!net.spawn(car, p, tick < 3, rand)) { setCar(car, 0, 0, 0, -60); continue; }
-          car.speed = car.cruise;
+          if (!net.spawn(car, p, tick < 3, rand, moving, drive, regard())) { setCar(car, 0, 0, 0, -60); continue; }
+          car.speed = car.seg.pr.v * car.allure * 0.8;
+          car.attente = 0;
           car.ryPrev = car.vPrev = undefined; car.accS = car.yawS = car.pitch = car.roll = car.steer = 0;
         }
         const far = Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 140;
-        if (!far) car.speed = followSpeed(car, dt, p, drive);
+        car.speed = followSpeed(car, dt, p, drive);
+        if (!car.seg) continue;
         net.advance(car, dt, rand);
         if (far && (tick + car.i) % 6 !== 0) { car.spin = ((car.spin ?? 0) + car.speed * dt / 0.33) % 6.2832; continue; }
         net.place(car, far ? 1 : dt);
         dynamics(car, dt, far);
         setCar(car, car.x, car.z, car.ry, car.y);
-        if (!far && runOverCd <= 0 && !drive &&
+        if (!far && runOverCd <= 0 && !drive && car.speed > 1.5 &&
           Math.hypot(p.x - car.x, p.z - car.z) < 1.8 && Math.abs(p.y - car.y) < 1.6) {
           runOverCd = 1.6;
           audio.horn();
@@ -392,37 +396,87 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     touched();
   });
 
-  // Vitesse d'une voiture du trafic : garde ses distances avec la voiture de
-  // devant (même tronçon, ou début du suivant) et freine derrière la voiture
-  // du JOUEUR (plus de trafic qui passe à travers). Bloquée longtemps derrière
-  // lui : un coup de klaxon. Après un accrochage elle reste plantée (stun).
+  // où regarde le joueur (rien ne doit apparaître devant lui)
+  const _reg = new THREE.Vector3();
+  const regard = () => (ctx.camera ? ctx.camera.getWorldDirection(_reg) : null);
+
+  // Vitesse d'une voiture du trafic (refaite le 22/12/2026, règles dans
+  // reglesTrafic.js) : elle regarde son TRAJET sur ~60 m et prend la plus basse des
+  // vitesses permises par la rue, le virage, la voiture de devant, le feu, le
+  // carrefour (premier arrivé, premier passé, si les trajets se gênent), la ruelle
+  // où l'on ne se croise pas (passage réservé), le joueur à pied ou au volant.
   function followSpeed(car, dt, p, drive) {
     if (car.stun > 0) { car.stun -= dt; return Math.max(0, car.speed - 20 * dt); }
-    let gap = Infinity;
-    for (const o of bySeg.get(car.seg) ?? []) if (o !== car && o.t > car.t) gap = Math.min(gap, o.t - car.t);
-    if (gap === Infinity) {
-      for (const nx of net.outs(car.seg)) for (const o of bySeg.get(nx) ?? []) {
-        gap = Math.min(gap, car.seg.len - car.t + o.t);
-      }
-    }
-    if (drive) {
-      // la voiture du joueur dans le couloir de la voie, devant
-      const fx = -Math.sin(car.ry), fz = -Math.cos(car.ry);
-      const dx = drive.x - car.x, dz = drive.z - car.z;
-      const ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-      if (ahead > 0 && ahead < 16 && side < 2.2) {
-        gap = Math.min(gap, ahead - 2.5);
-        car.blocked = (car.blocked ?? 0) + dt;
-        if (car.blocked > 2.5 && ahead < 9) {
-          car.blocked = -4; // pas plus d'un klaxon toutes les ~6 s
-          if (Math.hypot(dx, dz) < 30) audio.horn();
+    const v = car.speed, sg0 = car.seg;
+    net.remplir(car, rand);
+    let want = Math.min(sg0.pr.v * car.allure, net.turnCap(car)), motif = null;
+    const borne = (x, m) => { if (x < want) { want = x; motif = m; } };
+    // devant sur le même tronçon
+    let lead = null, gap = Infinity;
+    for (const o of bySeg.get(sg0) ?? []) if (o !== car && o.t > car.t && o.t - car.t < gap) { gap = o.t - car.t; lead = o; }
+    let D = sg0.len - car.t, A = sg0;
+    for (const B of car.path) {
+      if (D > 62) break;
+      const nd = net.noeud(A.kb), alt = B.tr && B.tr !== A.tr;
+      if (nd || alt) {
+        const ds = D - (nd ? nd.R + 1.6 : 0.8) - 2.3; // l'avant de la voiture à la ligne d'arrêt
+        if (ds > -1) {
+          const f = nd && net.feuDe(A, ctx.noeudsFeux);
+          if (f && doitSArreter(f, ds, v)) { borne(vitesseSure(ds), 'feu'); break; }
+          if (ds < 8 + (v * v) / 7) {
+            if (nd && (car.attente ?? 0) < 9 && !net.passer(nd, car, A, B, bySeg)) { borne(vitesseSure(ds), 'priorité'); break; }
+            if (alt && (car.attente ?? 0) < 30 && !net.reserver(B, car)) { borne(vitesseSure(ds), 'ruelle'); break; }
+          }
         }
-      } else if ((car.blocked ?? 0) > 0) car.blocked = 0;
+        // on aborde un carrefour sans feu au pas de sa rue, un peu moins vite
+        if (nd && !f0(A)) borne(vitesseSure(Math.max(0, D - 4), 6.5, 3), 'approche');
+      }
+      if (!lead) for (const o of bySeg.get(B) ?? []) if (D + o.t < gap) { gap = D + o.t; lead = o; }
+      borne(vitesseSure(D, B.pr.v * car.allure, 2.5), 'rue');
+      D += B.len; A = B;
     }
-    // ralentit avant un virage serré et le prend à une vitesse raisonnable
-    const want = Math.min(car.cruise * THREE.MathUtils.clamp((gap - 5.5) / 7, 0, 1), net.turnCap(car));
-    return car.speed + THREE.MathUtils.clamp(want - car.speed, -14 * dt, 3.5 * dt);
+    if (lead) borne(vitesseSure(gap - 6.2, Math.max(0, lead.speed - 0.3)), 'file');
+    const fx = -Math.sin(car.ry), fz = -Math.cos(car.ry);
+    // filet de sécurité : une voiture d'une AUTRE file dans le couloir, tout près
+    for (const o of moving) {
+      if (o === car || !o.seg || o === lead) continue;
+      const dx = o.x - car.x, dz = o.z - car.z;
+      if (Math.abs(dx) + Math.abs(dz) > 16 || Math.abs((o.y ?? 0) - (car.y ?? 0)) > 3) continue;
+      const av = dx * fx + dz * fz, co = Math.abs(dx * fz - dz * fx);
+      const dot = fx * -Math.sin(o.ry) + fz * -Math.cos(o.ry), large = 1.7 + 1.1 * (1 - Math.abs(dot));
+      if (av < 0.5 || av > 6.5 + v * 0.9 || co > large) continue;
+      // chacun voit l'autre : le plus petit numéro passe
+      const av2 = dx * Math.sin(o.ry) + dz * Math.cos(o.ry), co2 = Math.abs(-dx * -Math.cos(o.ry) + dz * -Math.sin(o.ry));
+      if (av2 > 0.5 && co2 < large && car.i < o.i) continue;
+      if ((car.attente ?? 0) > 6) continue;
+      borne(vitesseSure(av - 5.6, Math.max(0, o.speed * dot)), 'autre');
+    }
+    // le JOUEUR : sa voiture, ou lui à pied
+    const J = drive ?? p, dx = J.x - car.x, dz = J.z - car.z;
+    const av = dx * fx + dz * fz, co = Math.abs(dx * fz - dz * fx), dy = Math.abs((p.y ?? 0) - (car.y ?? 0));
+    if (av > 0 && av < 10 + (v * v) / 6 && co < (drive ? 2.2 : 1.6) && dy < 2.2) {
+      if (drive) borne(vitesseSure(av - 6, Math.max(0, drive.vx * fx + drive.vz * fz), 6), 'joueur');
+      else borne(vitesseSure(av - 4.4, 0, 6), 'joueur');
+      if (v < 1) car.blocked = (car.blocked ?? 0) + dt;
+      if (car.blocked > 1.8 && av < 9) {
+        car.blocked = -5; // pas plus d'un klaxon toutes les ~7 s
+        if (Math.hypot(dx, dz) < 30) audio.horn();
+      }
+    } else if ((car.blocked ?? 0) > 0) car.blocked = 0;
+    // DÉGAGEMENT : bloquée longtemps, elle change d'itinéraire, puis repart ailleurs
+    // si personne ne la regarde (jamais de bouchon éternel)
+    if (v < 0.3 && motif && motif !== 'feu' && motif !== 'joueur') {
+      car.attente = (car.attente ?? 0) + dt;
+      if (motif === 'ruelle' && car.attente > 7 && !car.detour) { car.detour = true; net.detourner(car, rand); }
+      if (car.attente > 22) {
+        const g = regard(), d = Math.hypot(dx, dz);
+        if (d > 90 || (d > 30 && g && (car.x - p.x) * g.x + (car.z - p.z) * g.z < 0)) { car.seg = null; car.wait = 0.5; setCar(car, 0, 0, 0, -60); return 0; }
+      }
+    } else if (v > 2) { car.attente = 0; car.detour = false; }
+    car.motif = motif;
+    return Math.max(0, v + THREE.MathUtils.clamp(want - v, -9 * dt, 3.2 * dt));
   }
+  const f0 = (A) => net.feuDe(A, ctx.noeudsFeux);
 
   // Accrochage avec la voiture du joueur : deux cercles par voiture (avant /
   // arrière), on repousse le joueur (contrôles) et la voiture du trafic pile.
@@ -665,7 +719,7 @@ function buildRoadNet(ctx, roads) {
     if (road.w < (MAP.k > 1 ? 5.5 : 7)) return;
     // files de circulation : même profil que le marquage peint (lanes.js) ;
     // aucune si trop étroit pour se croiser entre les voitures garées
-    const { ways } = laneLayout(road, roadIdx + 1);
+    const { ways, profil } = laneLayout(road, roadIdx + 1);
     if (!ways.length) return;
     for (let i = 0; i + 3 < road.p.length; i += 2) {
       const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
@@ -674,7 +728,7 @@ function buildRoadNet(ctx, roads) {
       for (const [dir, ln] of ways) {
         const a = dir > 0 ? [x1, z1] : [x2, z2], b = dir > 0 ? [x2, z2] : [x1, z1];
         const sg = {
-          a, b, len, lane: ln, ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len, w: road.w, oneway: Boolean(road.o), ri: roadIdx + 1, ps: Boolean(road.ps),
+          a, b, len, lane: ln, ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len, w: road.w, oneway: Boolean(road.o), ri: roadIdx + 1, ps: Boolean(road.ps), pr: profil, sens: dir, half: roadHalf(road),
           ka: nk(a[0], a[1]), kb: nk(b[0], b[1]),
         };
         const idx = segs.push(sg) - 1;
@@ -686,6 +740,37 @@ function buildRoadNet(ctx, roads) {
       }
     }
   });
+
+  // CARREFOURS : nœuds où au moins trois directions se rejoignent
+  // { R : demi-largeur de la plus grosse branche, tenants : voitures engagées }
+  const noeuds = new Map(), voisins = new Map();
+  for (const sg of segs) for (const [k, v] of [[sg.ka, sg.kb], [sg.kb, sg.ka]]) {
+    let o = voisins.get(k);
+    if (!o) voisins.set(k, (o = { v: new Set(), R: 0 }));
+    o.v.add(v); o.R = Math.max(o.R, sg.half);
+  }
+  for (const [k, o] of voisins) if (o.v.size >= 3) noeuds.set(k, { k, R: Math.min(9, o.R), tenants: [] });
+  voisins.clear();
+  // RUELLES À DOUBLE SENS : tronçon `tr` d'un carrefour à l'autre, tenu par un seul sens à la fois
+  {
+    const parRue = new Map();
+    for (const sg of segs) if (sg.pr.alterne) { if (!parRue.has(sg.ri)) parRue.set(sg.ri, []); parRue.get(sg.ri).push(sg); }
+    for (const list of parRue.values()) for (const sens of [1, -1]) {
+      // (dans l'ordre du tracé : un tronçon change à chaque carrefour)
+      const L = list.filter((g) => g.sens === sens);
+      if (sens < 0) L.reverse();
+      let tr = null;
+      L.forEach((g, i) => {
+        if (!tr || noeuds.has(g.ka) || L[i - 1].kb !== g.ka) tr = { tenants: new Map() };
+        g.tr = tr;
+      });
+      if (sens < 0) { // les deux sens partagent le même tronçon
+        const m = new Map();
+        for (const g of list) if (g.sens > 0) m.set(`${g.ka}>${g.kb}`, g.tr);
+        for (const g of L) g.tr = m.get(`${g.kb}>${g.ka}`) ?? g.tr;
+      }
+    }
+  }
 
   function near(px, pz, rMin, rMax) {
     const out = [], R = Math.ceil(rMax / CELL);
@@ -755,8 +840,15 @@ function buildRoadNet(ctx, roads) {
       const b = best.get(o.ri);
       if (!b || d < b.d) best.set(o.ri, { o, d });
     }
-    const list = [...best.values()];
-    return list[Math.floor(rand() * list.length)].o;
+    // les grands axes attirent, les ruelles peu ; on évite les épingles
+    let tot = 0;
+    const list = [...best.values()].map(({ o }) => {
+      const dot = o.ux * sg.ux + o.uz * sg.uz;
+      tot += o.pr.poids * (dot > 0.8 ? 2 : dot < -0.6 ? 0.04 : 1);
+      return [tot, o];
+    });
+    const r = rand() * tot;
+    return (list.find(([c]) => r < c) ?? list[list.length - 1])[1];
   }
   // courbe de raccord entre deux tronçons (mise en cache sur le tronçon)
   function corner(A, B) {
@@ -780,30 +872,120 @@ function buildRoadNet(ctx, roads) {
     A.cn.set(B, r);
     return r;
   }
+  // points du passage d'une voiture dans un carrefour (comparés deux à deux)
+  function trajet(nd, A, B) {
+    const T = [], R = nd.R + 1;
+    for (let k = 0; k <= 4; k++) T.push(lanePt(A, A.len - R * (1 - k / 4)));
+    const cn = corner(A, B);
+    if (cn) for (const s of [0.35, 0.65]) { const u = 1 - s; T.push([0, 1].map((i) => u * u * cn.P0[i] + 2 * u * s * cn.C[i] + s * s * cn.P2[i])); }
+    for (let k = 0; k <= 4; k++) T.push(lanePt(B, (R * k) / 4));
+    return T;
+  }
+  let choix = null; // rues autour du joueur, rang cumulé (apparitions)
   return {
     segs, parkSpots, cabrioSpots,
-    outs(sg) { return (ends.get(sg.kb) ?? []).filter((o) => o.kb !== sg.ka); },
-    spawn(car, p, first, rand) {
-      const list = near(p.x, p.z, first ? 12 : 60, 170);
-      if (!list.length) { car.seg = null; return false; }
-      car.seg = list[Math.floor(rand() * list.length)];
-      car.t = rand() * car.seg.len;
-      car.ry = null;
-      car.prev = null; car.shift = 0;
-      car.next = pickNext(car.seg, rand);
-      this.place(car, 1);
+    noeud: (k) => noeuds.get(k),
+    // trajet prévu : toujours au moins 65 m d'avance
+    remplir(car, rand) {
+      car.path ??= [];
+      let L = car.seg.len - car.t;
+      for (const q of car.path) L += q.len;
+      while (L < 65 && car.path.length < 9) {
+        const n = pickNext(car.path[car.path.length - 1] ?? car.seg, rand);
+        if (!n) break;
+        car.path.push(n); L += n.len;
+      }
+      car.next = car.path[0] ?? null;
+    },
+    // couleur du feu au bout du tronçon A (null : pas de feu)
+    feuDe(A, carte) {
+      if (A.feu === undefined || A.feuDe !== carte) {
+        A.feuDe = carte; A.feu = null;
+        let bd = 0.9; // (la branche qui s'éloigne du nœud, à l'opposé du sens de marche)
+        for (const b of carte?.get(A.kb) ?? []) { const d = -(b.ux * A.ux + b.uz * A.uz); if (d > bd) { bd = d; A.feu = b.phase; } }
+      }
+      return A.feu == null ? null : feu(A.feu, Date.now());
+    },
+    // s'engager dans un carrefour : refusé si le trajet coupe celui d'une voiture déjà engagée
+    passer(nd, car, A, B, bySeg) {
+      nd.tenants = nd.tenants.filter((h) => h.car.seg && (h.car.seg === h.A || (h.car.seg === h.B ? h.car.t < nd.R + 3 : h.car.path?.includes(h.B) && h.car !== car)));
+      const mien = nd.tenants.find((h) => h.car === car);
+      if (mien && mien.B === B) return true;
+      // la sortie est bouchée : on ne reste pas au milieu
+      for (const o of bySeg.get(B) ?? []) if (o !== car && o.speed < 0.6 && o.t < nd.R + 7) return false;
+      const T = trajet(nd, A, B);
+      for (const h of nd.tenants) if (h.car !== car && h.A !== A && trajetsEnConflit(T, h.T)) return false;
+      if (mien) nd.tenants.splice(nd.tenants.indexOf(mien), 1);
+      nd.tenants.push({ car, A, B, T });
       return true;
+    },
+    // ruelle où l'on ne se croise pas : au premier sens arrivé, les suivants du même sens passent
+    reserver(B, car) {
+      const m = B.tr.tenants;
+      for (const [c] of m) if (!c.seg || (c.seg.tr !== B.tr && !c.path?.some((q) => q.tr === B.tr))) m.delete(c);
+      for (const [c, sens] of m) if (c !== car && sens !== B.sens) return false;
+      m.set(car, B.sens);
+      return true;
+    },
+    // la ruelle ne se libère pas : une autre rue
+    detourner(car, rand) {
+      const i = car.path.findIndex((q, k) => q.tr && q.tr !== (car.path[k - 1] ?? car.seg).tr);
+      if (i < 0) return;
+      const avant = car.path[i - 1] ?? car.seg, interdit = car.path[i].tr;
+      for (let k = 0; k < 6; k++) {
+        const n = pickNext(avant, rand);
+        if (n && n.tr !== interdit) { car.path.length = i; car.path.push(n); this.remplir(car, rand); return; }
+      }
+    },
+    // APPARITION : rue tirée selon la longueur ET la densité de sa classe (les ruelles
+    // sont presque vides), jamais sur une autre voiture, ni devant les yeux du joueur
+    spawn(car, p, first, rand, autres = [], drive = null, vue = null) {
+      car.seg = null; car.path = []; car.next = null; car.prev = null; car.shift = 0;
+      if (!choix || Math.hypot(p.x - choix.x, p.z - choix.z) > 25) {
+        const list = near(p.x, p.z, 0, drive ? 210 : 180);
+        let tot = 0, km = 0;
+        for (const g of list) { km += (g.len / 1000) * g.pr.densite; g.cumul = tot += g.len * g.pr.densite; }
+        // assez de voitures pour les rues d'ici, pas plus
+        choix = { x: p.x, z: p.z, list, tot, cible: Math.max(2, Math.round(km)) };
+      }
+      const { list, tot, cible } = choix;
+      let n = 0;
+      for (const o of autres) if (o.seg) n++;
+      if (!list.length || n >= cible) return false;
+      const vj = drive ? Math.hypot(drive.vx ?? 0, drive.vz ?? 0) : 0;
+      for (let e = 0; e < 10; e++) {
+        const r = rand() * tot;
+        let a = 0, b = list.length - 1;
+        while (a < b) { const m = (a + b) >> 1; if (list[m].cumul < r) a = m + 1; else b = m; }
+        const g = list[a], t = rand() * g.len, [x, z] = lanePt(g, t);
+        const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+        if (d < (first ? 12 : 60)) continue;
+        if (!first) {
+          if (vj > 3 && (dx * drive.vx + dz * drive.vz) / (d * vj) > 0.3 && d < 60 + 5 * vj && d < 200) continue;
+          if (vue && dx * vue.x + dz * vue.z > 0.5 * d && d < 130 && e < 8) continue;
+        }
+        if (autres.some((o) => o.seg && Math.abs(o.x - x) + Math.abs(o.z - z) < 16)) continue;
+        const nd = noeuds.get(g.kb), na = noeuds.get(g.ka);
+        if ((nd && g.len - t < nd.R + 3) || (na && t < na.R + 3)) continue; // pas au milieu d'un carrefour
+        if (g.tr && !this.reserver(g, { seg: g, path: [] })) continue;
+        car.seg = g; car.t = t; car.ry = null;
+        if (g.tr) this.reserver(g, car);
+        this.remplir(car, rand);
+        this.place(car, 1);
+        return true;
+      }
+      return false;
     },
     advance(car, dt, rand) {
       car.t += car.speed * dt;
-      if (car.seg && car.next === undefined) car.next = pickNext(car.seg, rand);
       let guard = 0;
-      while (car.seg && car.t > car.seg.len && guard++ < 4) {
+      while (car.seg && car.t > car.seg.len && guard++ < 9) {
         car.t -= car.seg.len;
-        if (!car.next) { car.seg = null; return; }
+        if (!car.path.length) this.remplir(car, rand);
+        if (!car.path.length) { car.seg = null; return; }
         car.prev = car.seg;
-        car.seg = car.next;
-        car.next = pickNext(car.seg, rand); // (choisi d'avance : le virage se prépare)
+        car.seg = car.path.shift();
+        this.remplir(car, rand); // (choisi d'avance : le virage se prépare)
         // tout droit mais d'une file décalée (voie élargie, autre rue dans
         // l'alignement) : écart rattrapé en douceur, comme un changement de file
         car.shift = 0;

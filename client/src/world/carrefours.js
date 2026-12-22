@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { roadHalf, sidewalkDefault } from './roadfit.js';
+import { CYCLE_FEU, VERT, ORANGE } from './reglesTrafic.js';
 import { lodInstances } from '../render/instlod.js';
 
 // MOBILIER DE CARREFOUR (10/12/2026, d'après la photo de Polo prise au-dessus
@@ -21,7 +22,7 @@ import { lodInstances } from '../render/instlod.js';
 // instanceColor : c'est le seul attribut que lodInstances réordonne.
 // Déterministe (ordre du JSON) : même mobilier chez tout le monde.
 
-const CYCLE = 40; // s : vert 16, orange 3, rouge 21 (l'autre phase est décalée de 20 s)
+const CYCLE = CYCLE_FEU; // vert, orange, rouge (reglesTrafic.js : le trafic les respecte)
 const MAX_FEUX = 1600, MAX_POTELETS = 9000, MAX_PANNEAUX = 500, MAX_MATS = 120;
 
 export function buildCarrefours(ctx, data) {
@@ -59,6 +60,8 @@ export function buildCarrefours(ctx, data) {
     }
   });
 
+  // branches à feu de chaque carrefour, lues par le trafic : « x,z » → [{ ux, uz, phase }]
+  const noeudsFeux = (ctx.noeudsFeux = new Map());
   const feux = [], potelets = [], panneaux = [], mats = [];
   // destinations des panneaux (POI connus à ce moment de la construction)
   const DEST = [
@@ -86,6 +89,8 @@ export function buildCarrefours(ctx, data) {
     const withLights = bigCross || (bigArms.length >= 2 && midArms.length >= 4 && crosses(midArms));
     if (!withLights && midArms.length < 4) continue; // pas de mobilier aux petits « T »
     const big = bigArms.length;
+    const phaseDe = (a) => (Math.abs(Math.cos(Math.atan2(a.uz, a.ux) - a0)) > 0.7071 ? 0 : 0.5);
+    if (withLights) noeudsFeux.set(`${Math.round(nd.x)},${Math.round(nd.z)}`, nd.arms.filter((a) => a.r.w >= 5.5).map((a) => ({ ux: a.ux, uz: a.uz, phase: phaseDe(a) })));
     for (const a of nd.arms) {
       if (a.r.w < 5.5 || a.len < 8) continue;
       const h = roadHalf(a.r);
@@ -97,8 +102,7 @@ export function buildCarrefours(ctx, data) {
       if (withLights && feux.length < MAX_FEUX) {
         const x = nd.x + a.ux * dStop + rx * (h + 0.55), z = nd.z + a.uz * dStop + rz * (h + 0.55);
         if (!skip(x, z) && !solidAt(x, z)) {
-          const ang = Math.atan2(a.uz, a.ux) - a0;
-          const phase = Math.abs(Math.cos(ang)) > 0.7071 ? 0 : 0.5;
+          const phase = phaseDe(a);
           feux.push({ x, y: yAt(x, z), z, yaw: Math.atan2(a.ux, a.uz), phase });
         }
       }
@@ -204,7 +208,7 @@ export function buildCarrefours(ctx, data) {
         void main() {
           float t = fract(uTime / ${CYCLE.toFixed(1)} + vPhase);
           // 0 rouge, 1 orange, 2 vert
-          float state = t < 0.4 ? 2.0 : (t < 0.475 ? 1.0 : 0.0);
+          float state = t < ${VERT} ? 2.0 : (t < ${ORANGE} ? 1.0 : 0.0);
           float on = 1.0 - step(0.5, abs(vLens - state));
           vec3 c = vLens < 0.5 ? vec3(1.0, 0.12, 0.06) : (vLens < 1.5 ? vec3(1.0, 0.62, 0.05) : vec3(0.15, 1.0, 0.45));
           float k = on * (1.6 + 1.4 * uNight); // HDR : le bloom du palier Élevé l'auréole

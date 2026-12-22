@@ -3,6 +3,7 @@
 Jeu 3D multijoueur dans le navigateur : un Lyon low-poly (Bellecour, Fourvière,
 le Crayon, Rhône/Saône) avec salle d'arcade, tir PvP/PNJ, graffiti et
 progression. Tout le code, les commentaires et l'UI sont **en français**.
+Vision et feuille de route (document unique) : `docs/VISION-VIBE-LYON.md`.
 
 ## Déploiement — IMPORTANT
 
@@ -3617,3 +3618,11 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   HORLOGE ASTRONOMIQUE dans le bras nord : aiguille de 24 h à l'heure de l'appareil, date sur le calendrier, automates (coq, anges, garde, Annonciation) à 12, 14, 15 et 16 h ou avec E ; `audio.coq`, hymne à saint Jean à `audio.cloche`. Banc : `ctx.cathedrale.figer(t)`.
   `gothicChurch(…, { ouvert: PORTE })` : le bâti extérieur est fait de pavés pleins vus de dehors ; toute face qui passerait dans la nef est retirée (`Kit.box(…, { sans: 'EOHBSN' })`), le vaisseau est en trois tronçons au droit du transept. Aucun collider du Kit : murs en `seg`, toits et terrasses en `poly` (cathedrale.js) — un pavé droit déborde de 1,5 m sur la porte d'un édifice en biais. `ctx.cathedrale.dedans(x, z)` à tester avant de poser du mobilier (une station Vélo'v tombait dans la nef). `ctx.sousCathedrale` est combiné à `ctx.sousVoute` par basilique.js. On n'y tire pas, SAUF une nuit d'invasion. Portails refaits (voussures en creux, tympans, médaillons).
   Lieux du banc : `sjfacade`, `sjporte`, `sjnef`, `sjnef2`, `sjchoeur`, `sjrose`, `sjbas`, `sjhorloge`, `sjautomates`, `sjtransept`, `sjnord`.
+
+### Circulation refaite (22/12/2026, priorité gameplay de la feuille de route)
+
+- `world/reglesTrafic.js` (PUR) : `profilRue(libre, sensUnique, w, rapide)` → classe ruelle / moyenne / axe / rapide (vitesse, voitures par km de voie, poids aux carrefours, `alterne` = double sens de moins de 4,4 m libres), `feu(phase, ms)` = LE cycle des feux, partagé avec le shader de carrefours.js, `vitesseSure`, `trajetsEnConflit`. `laneLayout(…).profil` ; une rue `alterne` a UNE file centrée, sans ligne d'axe.
+- traffic.js `followSpeed` : la voiture prévoit son trajet sur ~65 m (`car.path`, `car.next` = le premier) et prend la plus basse des vitesses permises ; `car.motif` dit pourquoi elle ralentit (feu, priorité, ruelle, file, autre, joueur, approche, rue). Feux par `ctx.noeudsFeux` (« x,z » du nœud → branches et phases) ; carrefour sans feu : premier arrivé, premier passé si les trajets se gênent, jamais si la sortie est bouchée ; ruelle réservée à un sens d'un carrefour à l'autre (`seg.tr`). Elle freine devant le joueur à pied. Bloquée 7 s devant une ruelle : autre rue ; 22 s : elle repart ailleurs, hors de vue.
+- Apparitions (`net.spawn`) : tirées selon longueur × densité de la rue, nombre borné par les rues du coin, jamais sur une voiture, dans un carrefour ni devant le regard ou la trajectoire du joueur.
+- BANC SANS RENDU : `node tools/banc-circulation.mjs [--palier=moyen] [--duree=240] [--src=<autre copie du dépôt>] [--debug=1]` (vraie carte requise). Avant → après sur 240 s, collisions entre voitures par minute : Bas 1,9 → 0,4, Moyen 4,8 → 0,4, Élevé 12,6 → 1,0 ; piéton immobile renversé 2 à 4 → 0 ; accrochages d'un conducteur tout droit à 70 km/h, Moyen 9,5 → 2,3 ; coût Moyen 0,024 → 0,048 ms par image. Tests : `tools/test-circulation.mjs`.
+- RESTE : ~2 à 3 % des passages au feu se font au rouge (voiture déjà engagée ou file coincée), à Élevé des voitures se frôlent encore 2,3 % du temps ; direction, adhérence et caméra du joueur pas touchées.
