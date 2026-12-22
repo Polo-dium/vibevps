@@ -25,6 +25,7 @@ async function joueur(nom, coco) {
   p.on('pageerror', (e) => { erreurs++; console.log(`[${nom}] erreur : ${e.message}`); });
   p.on('console', (m) => { if (/coco|shader|THREE.*rror/i.test(m.text()) && ['error', 'warning'].includes(m.type())) { erreurs++; console.log(`[${nom}] ${m.text().slice(0, 600)}`); } });
   if (a('procedurale')) await p.route('**/lyon-osm.json*', (r) => r.abort());
+  await p.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(...x) { super(...x); if (/\/ws$/.test(x[0])) window.__ws = this; } }; });
   await p.addInitScript((pal) => { localStorage.setItem('lyon_quality', pal); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1'); }, arg('palier', 'bas'));
   await p.goto(`${URL0}?debug&nocadre&coco${coco ? `=${coco}` : ''}`);
   const champ = p.locator('input[placeholder="Ton pseudo"]');
@@ -37,6 +38,7 @@ async function joueur(nom, coco) {
     etat: () => p.evaluate(() => { const c = window.__game.coco; return { ...c.s, moi: c.moi }; }),
     va: (u, v, yaw = Math.PI, pitch = 0) => p.evaluate(([u, v, y, q]) => { const c = window.__game.coco; c.controls.teleport(c.ox + v, c.y0 + 1.75, u, y); c.controls.setLook(y, q); }, [u, v, yaw, pitch]),
     fait: (x, plus = {}) => p.evaluate(([x, plus]) => window.__game.coco.envoyer(x, plus), [x, plus]),
+    avance: (x) => p.evaluate((x) => window.__game.coco.avancer(x), x),
     photo: async (f) => { await p.screenshot({ path: path.join(OUT, `${f}.png`), timeout: 90_000 }); console.log('capture', f); },
   };
 }
@@ -86,8 +88,24 @@ async function traverser(P, G, zone, prefixe) {
     await P.photo('05-plantage'); await attendre(4500);
     await P.va(R.SOCLES[0].u - 1.8, 0.4); await attendre(500); await P.fait('prendre'); await jusqua(P, (s) => s.coco.par === s.moi, 'on la reprend');
   }
-  const pts = dalles(e.graine, zone); let i = 0;
+  const pts = dalles(e.graine, zone); let i = 0, ouvert = false;
+  const ouvrir = async () => { // la barrière : le porteur montre, l'autre tire
+    ouvert = true;
+    const q = await P.etat(); verif(q.sym >= 0, 'le porteur voit le symbole'); if (G) verif((await G.etat()).sym == null, 'le guide ne le voit pas');
+    await attendre(1500); await P.photo(`${prefixe}-symbole`);
+    const faux = (q.sym + 1) % 4;
+    if (G) {
+      await G.va(R.LEVIERS[faux].u, 4.5, Math.PI + 1.2, -0.1); await attendre(700); await G.fait('levier', { i: faux });
+      await jusqua(P, (s) => s.sym != null && s.sym !== q.sym, 'mauvais levier : le symbole change');
+      await attendre(2500);
+    }
+    const sym = (await P.etat()).sym;
+    await P.fait('signe', { k: R.SYMBOLES[sym] }); await attendre(450);
+    if (G) { await G.photo(`${prefixe}-leviers`); await G.va(R.LEVIERS[sym].u, 4.5, Math.PI + 1.2, -0.1); await attendre(700); await G.fait('levier', { i: sym }); }
+    await jusqua(P, (s) => s.ouvert, 'la barrière s’ouvre');
+  };
   for (const [u, v] of pts) {
+    if (zone && !ouvert && u > R.VERROU_U) await ouvrir();
     await P.va(u, v, Math.PI, -0.15); await attendre(420);
     if (++i === Math.ceil(pts.length / 2)) {
       await attendre(3500);
@@ -109,10 +127,37 @@ if (B) { await A.va(40.6, 0); await attendre(1200); await A.photo('08-fond-guide
 await F.va(R.RECEPTACLES[0].u - 1.6, R.RECEPTACLES[0].v); await attendre(500); await F.fait('poser', { ou: 'serveur' }); await attendre(1500); await F.photo('09-refus');
 await F.va(R.RECEPTACLES[2].u - 2, R.RECEPTACLES[2].v); await attendre(500); await F.fait('poser', { ou: 'gobelet' });
 await jusqua(F, (s) => s.phase === 'fini', 'Coco est au frais');
-await F.va(42.2, 3.2); await attendre(2600); await F.photo('10-gobelet');
-await attendre(6500); await A.photo('11-diplome');
-for (const [t, f] of [['La légende', '12-legende'], ['vraie histoire', '13-vraie']]) { await A.p.getByText(t).last().click(); await attendre(400); await A.photo(f); }
-await A.p.getByText('Retour au diplôme').click(); await A.p.getByText('Rentrer à Lyon').click(); await attendre(3000); await A.photo('14-lyon');
+const tous = [A, B].filter(Boolean), ensemble = (f) => Promise.all(tous.map(f));
+const a_ = async (sec) => ensemble(async (j) => { const t = await j.p.evaluate(() => window.__game.coco.tFin); if (t < sec) await j.avance(sec - t); });
+await F.va(42.4, 3.2); await a_(3.2); await attendre(900); await F.photo('10-noir');
+await a_(9); await attendre(1500); await F.photo('11-lumiere');
+await A.va(43.2, 0.2); await a_(13.6); await attendre(300); await A.photo('12-mur');
+await A.va(R.L + 1.2, 0.6, Math.PI, -0.28); await B?.va(R.L + 1.2, 2.8, Math.PI + 0.3, -0.3); await a_(19.5); await attendre(1500); await A.photo('13-lyon');
+await A.va(R.L + 1.5, -0.3, Math.PI, -0.62); await a_(27); await attendre(1500); await A.photo('14-pions');
+await A.va(R.L - 1.5, 0, Math.PI, 0.35); await a_(39.6); await attendre(1500); await A.photo('15-geante');
+await A.va(R.L + 0.2, 3.6, Math.PI + 0.7, -0.2); await a_(47); await attendre(1500); await A.photo('16-imprimante');
+const presser = async (j) => { await j.p.evaluate(() => { const c = window.__game.ctx, q = window.__game.coco.controls.position; c.interactables.find((i) => /diplôme/.test(i.label) && (!i.when || i.when())).action(); }); };
+await presser(A); await attendre(600); await A.photo('17-diplome');
+for (const [t, f] of [['La légende', '18-legende'], ['vraie histoire', '19-vraie']]) { await A.p.getByText(t).last().click(); await attendre(400); await A.photo(f); }
+await A.p.getByText('Retour au diplôme').click();
+// Recommencer : seul, tout de suite ; à deux, avec l'accord de l'autre
+const g0 = (await A.etat()).graine;
+await A.p.getByText('Rejouer').click();
+if (B) {
+  await B.p.locator('.coco-vote').waitFor({ timeout: 8000 }); await B.photo('20-vote');
+  verif((await A.etat()).phase === 'fini', 'on attend l’accord de l’autre');
+  await B.p.getByRole('button', { name: 'Aussi' }).click();
+}
+for (const j of tous) await jusqua(j, (s) => s.phase === 'sas' && s.graine !== g0 && s.joueurs.length === tous.length, `${j.nom} : nouvelle partie`);
+await attendre(1200);
+for (const j of tous) verif(await j.p.evaluate(() => { const c = window.__game.coco, q = c.controls.position; return q.z < 3 && c.k === 0 && !document.querySelector('.coco-page, .coco-plante, .coco-vote'); }), `${j.nom} : revenu au sas, rien ne traîne`);
+if (B) { // coupure réseau : on revient dans le même local, sans perdre l'autre
+  const avant = (await B.etat()).code, moi = (await B.etat()).moi;
+  await B.p.evaluate(() => window.__ws.close());
+  await jusqua(A, (s) => s.joueurs.length === 1, 'coupure : l’autre le voit partir');
+  await jusqua(B, (s) => s.code === avant && s.moi !== moi && s.joueurs.length === 2, 'reconnexion dans le même local');
+}
+await A.p.getByRole('button', { name: 'Sortir' }).click(); await attendre(3000); await A.photo('21-lyon');
 verif(await A.p.evaluate(() => !document.querySelector('.coco-ui') && window.__game.controls.position.y > -50 && !window.__game.ctx.dansCoco && !/coco/.test(location.search)), 'retour à Lyon propre');
 console.log(erreurs ? `${erreurs} PROBLÈME(S)` : 'TOUT EST BON');
 await nav.close(); process.exit(erreurs ? 1 : 0);

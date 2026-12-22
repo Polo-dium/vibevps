@@ -76,8 +76,6 @@ Prototypes narratifs non implémentés. Chacun se découvre en explorant plutôt
 - **Récompense :** écusson « Conforme malgré tout », carnet du Bureau des anomalies + hommage à Climb The Backrooms (LovDEV). Variante de motifs et de dialogues, pas de changement arbitraire de la solution.
 
 #### Script B — Dépendance : coco.png (6–10 min ; fausse piste louche / méta-gaming / comédie physique)
-
-> **Prototype livré le 22/12/2026, à valider par Polo** : `?coco` (à deux), `?coco=solo` (aperçu seul). Écarts voulus avec le script : adresse secrète au lieu de Momo (déjà armurier) et du téléphone (pas encore dans le jeu), pas de retournement du sol mais du mobilier qui passe au plafond, Lyon n'est jamais touchée. Reste à faire : Riton les Bons Plans pour l'entrée en ville, carnet, récompenses de logement (P3).
 **Version enrichie à la demande de Polo.** Le monde principal reste sérieux. Jouer volontairement sur le double sens de « coco » via un pseudo-dealer fictif, puis révéler une inoffensive image de noix de coco. Ton adulte et ambigu, sans vente de drogue réelle ou fictive, transaction, consommation, conseils ou filière ; le gag est le malentendu. La classification d'âge du jeu reste à confirmer. Noms et dialogues originaux, à valider.
 
 **Phase 0 — Une rumeur dans la ville (solo ou groupe, sans marqueur global).**
@@ -144,10 +142,6 @@ Récompenses : autocollant cosmétique « coco.png », diplôme d'habitation « 
 - [ ] Choisir un bâtiment résidentiel ou terrain autorisé, sans demander d'adresse réelle ; monuments et bâtiments publics protégés.
 - [ ] Intérieurs instanciés et chargés à la demande, sauvegarde des aménagements, permissions de visite.
 - [ ] Décorations trouvées sur la carte, magasins fictifs, trophées, garage, chaîne hi-fi et invitations d'amis.
-- [ ] Demande de Polo (22/12/2026) : le joueur demande son logement à l'adresse de son choix **sur la carte du jeu** (on ne lui demande jamais où il habite) : appartement à l'étage voulu dans un immeuble, ou maison entière.
-- [ ] Déblocage par paliers, grâce à des actions qui prennent du temps en jeu : appartement simple → penthouse → grande maison avec jardin.
-- [ ] Plus tard : garage à plusieurs voitures (quand les voitures actuelles auront été améliorées), puis héliport.
-- [ ] Récompenses maison mises en réserve : diplôme « Ingénieur en fruits critiques » à accrocher et autocollant `coco.png`. La réussite est déjà notée côté serveur (table `quests`, quête `coco`, étape 1) : personne n'aura à refaire l'épreuve.
 
 ## P4 — Expansion
 - [ ] Lyon–Chamonix : route/train, quêtes Mont-Blanc, motoneige, identité locale.

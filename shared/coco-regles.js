@@ -8,6 +8,7 @@
 // Celui qui porte Coco ne voit plus que des noix de coco ; l'autre voit les
 // bonnes dalles et le guide. Au relais, on échange les rôles.
 export const W = 12, L = 48, H = 5.2;
+export const FOND = 8.5; // m : l'alcôve de la maquette, derrière le mur du fond (ouvert à la fin)
 export const BOUTONS = [{ u: 4, v: -5.2 }, { u: 4, v: 5.2 }];
 export const PORTE_U = 6.5;
 export const SOCLES = [{ u: 11, v: 0 }, { u: 26.5, v: 0 }]; // Coco au départ, relais
@@ -18,6 +19,11 @@ export const RECEPTACLES = [
   { id: 'corbeille', u: 45, v: 0 },
   { id: 'gobelet', u: 45, v: 3.6 },
 ];
+// Barrière au milieu des dalles B : le PORTEUR seul voit un symbole sur Coco,
+// l'AUTRE seul atteint les leviers. L'information change de sens.
+export const VERROU_U = ZONES[1] + 2 * DU;
+export const SYMBOLES = ['triangle', 'rond', 'vague', 'croix'];
+export const LEVIERS = SYMBOLES.map((id, i) => ({ id, u: ZONES[1] + 0.3 + i * 1.1, v: 5.55 }));
 export const PORTEE = 2.8; // distance d'action
 const FENETRE = 1600; // ms : les deux boutons à la fois
 const MARGE = 0.32; // m : on ne tombe pas pour un orteil
@@ -63,7 +69,8 @@ export function dalleSure(graine, zone, rang, col) { return chemin(graine, zone)
 
 // Conseil vers la prochaine bonne dalle : 'avance' | 'gauche' | 'droite'
 // (sens de la marche : u croissant ; gauche = v croissant, voir cocoPng.js)
-export function conseil(graine, zone, u, v) {
+export function conseil(graine, zone, u, v, ouvert = true) {
+  if (zone === 1 && !ouvert && u > VERROU_U - 1.1) return 'stop';
   const ch = chemin(graine, zone);
   const c = Math.max(0, Math.min(COLS - 1, Math.floor((v + W / 2) / DV)));
   const rang = Math.floor((u - ZONES[zone]) / DU);
@@ -83,7 +90,7 @@ export function conseil(graine, zone, u, v) {
 export function nouvellePartie({ graine, solo = false, now = 0 }) {
   return {
     graine, solo, phase: 'sas', tour: 0, coco: { lieu: 'socle', par: null },
-    dernier: null, chutes: [0, 0], essais: 0, joueurs: [], boutons: [null, null], debut: now, fin: null,
+    dernier: null, symbole: Math.floor(h(graine, 5, 9) * 4), ouvert: false, leviers: 0, levierA: 0, vote: null, chutes: [0, 0], essais: 0, joueurs: [], boutons: [null, null], debut: now, fin: null,
   };
 }
 export const complet = (g) => g.solo ? g.joueurs.length >= 1 : g.joueurs.length === 2;
@@ -141,6 +148,35 @@ export function poser(g, id, cible, pos) {
   if (!r || g.tour !== 1 || !pres(pos, r)) return null;
   g.essais++;
   return { ev: r.id === 'gobelet' ? 'gobelet' : 'refus', motif: r.id, par: id };
+}
+export function levier(g, id, i, pos, now) {
+  if (g.phase !== 'coco' || g.tour !== 1 || g.ouvert || !g.coco.par || !g.joueurs.includes(id)) return null;
+  if (!LEVIERS[i] || now - g.levierA < 900) return null;
+  // seul, on montre le symbole au Stagiaire, qui tire le levier
+  if (!g.solo && (id === g.coco.par || !pres(pos, LEVIERS[i]))) return null;
+  g.levierA = now; g.leviers++;
+  if (i === g.symbole) { g.ouvert = true; return { ev: 'verrou', i, par: id }; }
+  // le symbole change : essayer les quatre leviers à la suite ne sert à rien
+  g.symbole = (g.symbole + 1 + Math.floor(h(g.graine, g.leviers, 31) * 3)) % 4;
+  return { ev: 'levier', i, par: id };
+}
+// Recommencer : seul, tout de suite ; à deux, l'autre doit dire oui (ou aussi)
+export function voter(g, id, now) {
+  if (!g.joueurs.includes(id)) return null;
+  if (g.joueurs.length < 2) return 'oui';
+  if (g.vote && g.vote.id !== id && now - g.vote.t < 25_000) return 'oui';
+  if (g.vote?.id === id && now - g.vote.t < 4000) return null;
+  g.vote = { id, t: now };
+  return 'demande';
+}
+// ABSURDITÉ (0 → 1) : la part du décor que le porteur voit en noix de coco.
+// Elle suit l'AVANCÉE dans la pièce, pas le temps : presque rien au départ, un
+// tiers au relais, tout au fond. Chaque chute en rajoute un peu.
+export function absurdite(tour, u, chutes = 0, porteur = true) {
+  const f = (a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
+  const k = tour === 0 ? 0.02 + 0.33 * f(ZONES[0] - 1, ZONES[0] + RANGS * DU) : 0.28 + 0.72 * f(ZONES[1] - 1, ZONES[1] + RANGS * DU);
+  const c = Math.min(0.2, chutes * 0.04);
+  return porteur ? Math.min(1, k + c) : tour === 0 ? 0 : 0.05 * f(ZONES[1], ZONES[1] + RANGS * DU) + c * 0.15;
 }
 export function finir(g, now) {
   g.phase = 'fini'; g.fin = now;

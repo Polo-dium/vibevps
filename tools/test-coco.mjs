@@ -61,12 +61,24 @@ test('partie complète à deux : boutons ensemble, échange obligatoire, porte-g
   m.va('a', R.SOCLES[1].u, 1); m.coco.handle('a', { a: 'poser', ou: 'relais' }, now); assert.equal(m.dernier('a').s.tour, 1);
   m.coco.handle('a', { a: 'prendre' }, now); assert.equal(m.dernier('a').ev.motif, 'echange');
   m.va('b', R.SOCLES[1].u, -1); m.coco.handle('b', { a: 'prendre' }, now); assert.equal(m.dernier('a').s.coco.par, 'b');
+  // la barrière : seul le porteur connaît le symbole, seul l'autre tire le levier
+  const sym = m.dernier('b').s.sym;
+  assert.ok(sym >= 0 && sym < 4); assert.equal(m.dernier('a').s.sym, null, 'le guide ne voit pas le symbole');
+  m.coco.handle('b', { a: 'signe', k: R.SYMBOLES[sym] }, now + 500); assert.equal(m.dernier('a').ev.k, R.SYMBOLES[sym]);
+  m.va('b', R.LEVIERS[sym].u, R.LEVIERS[sym].v); m.coco.handle('b', { a: 'levier', i: sym }, now + 9000); assert.equal(m.dernier('b').s.ouvert, false, 'pas au porteur');
+  const faux = (sym + 1) % 4;
+  m.va('a', R.LEVIERS[faux].u, 5); m.coco.handle('a', { a: 'levier', i: faux }, now + 10_000);
+  assert.equal(m.dernier('a').ev.ev, 'levier'); const sym2 = m.dernier('b').s.sym; assert.notEqual(sym2, sym, 'le symbole change');
+  m.va('a', R.LEVIERS[sym2].u, 5); m.coco.handle('a', { a: 'levier', i: sym2 }, now + 12_000); assert.equal(m.dernier('b').s.ouvert, true);
   for (const p of trajet(graine, 1)) { m.va('b', p.u, p.v); m.coco.tick(now); }
   const [serveur, , gobelet] = R.RECEPTACLES;
   m.va('b', serveur.u, serveur.v); m.coco.handle('b', { a: 'poser', ou: 'serveur' }, now); assert.equal(m.dernier('b').ev.ev, 'refus');
   m.va('b', gobelet.u, gobelet.v); m.coco.handle('b', { a: 'poser', ou: 'gobelet' }, now);
   assert.equal(m.dernier('a').s.phase, 'fini');
-  m.coco.handle('a', { a: 'rejouer' }, now); assert.equal(m.dernier('b').s.phase, 'sas');
+  m.coco.handle('a', { a: 'rejouer' }, now); assert.equal(m.dernier('b').s.phase, 'fini', 'il faut l’accord de l’autre'); assert.equal(m.dernier('b').ev.ev, 'vote');
+  m.coco.handle('b', { a: 'refuser' }, now); assert.equal(m.dernier('a').ev.ev, 'refusVote');
+  m.coco.handle('a', { a: 'rejouer' }, now + 6000); m.coco.handle('b', { a: 'rejouer' }, now + 7000);
+  const neuf = m.dernier('a').s; assert.equal(neuf.phase, 'sas'); assert.deepEqual([neuf.tour, neuf.ouvert, neuf.chutes, neuf.joueurs.length], [0, false, [0, 0], 2]);
 });
 
 test('départ, retour, troisième joueur, deux duos séparés, salle vide effacée', () => {
@@ -83,4 +95,33 @@ test('départ, retour, troisième joueur, deux duos séparés, salle vide effac�
   m.coco.handle('a', { a: 'entrer', code }); assert.equal(m.dernier('b').s.joueurs.length, 2);
   m.coco.leave('a'); m.coco.leave('b'); m.coco.tick(t0 + 120_000); assert.equal(m.coco.salles.has(code), false);
   m.coco.handle('d', { a: 'entrer', code: 'ZZZZ' }); assert.ok(m.dernier('d').err);
+});
+
+test('reconnexion : le porteur précédent reste reconnu malgré son nouveau numéro', () => {
+  const m = monde(); m.arrive('a'); m.arrive('b'); m.players.get('a').playerId = 7; m.players.get('b').playerId = 8;
+  m.coco.handle('a', { a: 'entrer' }); m.coco.handle('b', { a: 'entrer' });
+  const code = m.dernier('a').s.code, g = m.coco.salles.get(code).partie;
+  g.phase = 'coco'; g.tour = 1; g.dernier = 'a';
+  m.coco.leave('a'); m.players.delete('a'); m.arrive('a2'); m.players.get('a2').playerId = 7;
+  m.coco.handle('a2', { a: 'entrer', code });
+  m.va('a2', R.SOCLES[1].u, 1); m.coco.handle('a2', { a: 'prendre' }); assert.equal(m.dernier('a2').ev.motif, 'echange');
+  m.va('b', R.SOCLES[1].u, 1); m.coco.handle('b', { a: 'prendre' }); assert.equal(m.dernier('b').s.coco.par, 'b');
+});
+
+test('seul : on montre le symbole, le Stagiaire tire ; recommencer sans vote ; le Gardien meuble', () => {
+  const m = monde(); m.arrive('a'); m.coco.handle('a', { a: 'entrer', solo: 1 });
+  const g = m.coco.salles.get(m.dernier('a').s.code).partie; g.phase = 'coco'; g.tour = 1; g.coco = { lieu: 'mains', par: 'a' };
+  m.va('a', 28.5, 0);
+  m.coco.tick(Date.now() + 60_000); assert.equal(m.dernier('a').ev.ev, 'gardien');
+  m.coco.handle('a', { a: 'signe', k: R.SYMBOLES[g.symbole] }); assert.equal(m.dernier('a').s.ouvert, true);
+  m.coco.handle('a', { a: 'rejouer' }); assert.equal(m.dernier('a').s.phase, 'sas');
+});
+
+test('absurdité : monte avec l’avancée, jamais saturée avant les dalles du fond', () => {
+  let avant = 0;
+  for (const [tour, a, b] of [[0, 11, 24], [1, 26.5, 41]]) for (let u = a; u <= b; u += 0.5) {
+    const k = R.absurdite(tour, u); assert.ok(k >= avant - 0.08 && k <= 1); avant = k;
+    if (tour === 0) { assert.ok(k < 0.4); assert.equal(R.absurdite(0, u, 0, false), 0); }
+  }
+  assert.ok(R.absurdite(0, 11) < 0.05); assert.equal(R.absurdite(1, 41), 1); assert.ok(R.absurdite(1, 41, 5, false) < 0.15);
 });

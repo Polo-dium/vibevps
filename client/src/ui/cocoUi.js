@@ -4,7 +4,8 @@
 // légende et la vraie histoire.
 import { state } from '../state.js';
 import { audio } from '../audio.js';
-import { ecrire } from '../world/cocoDecor.js';
+import { ecrire, dessinerSymbole } from '../world/cocoDecor.js';
+import { SYMBOLES } from '../../../shared/coco-regles.js';
 
 const CSS = `
 .coco-ui { position: fixed; inset: 0; pointer-events: none; z-index: 40; font-family: system-ui, sans-serif; color: #fff; }
@@ -17,8 +18,12 @@ const CSS = `
 .coco-guide { position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
 .coco-guide[hidden] { display: none; }
 .coco-guide button, .coco-outils button { width: 58px; height: 58px; border-radius: 12px; border: 2px solid #fff; background: rgba(47, 158, 91, 0.92); color: #fff; font-size: 28px; font-weight: 900; cursor: pointer; touch-action: manipulation; }
+.coco-but:has(span:empty) { visibility: hidden; }
+.coco-guide button { padding: 0; } .coco-guide canvas { width: 40px; height: 40px; display: block; margin: auto; } .coco-guide button.sym { background: rgba(255, 246, 226, 0.95); border-color: #5a3a1c; }
+.coco-vote { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); z-index: 95; width: min(360px, 84vw); padding: 14px 16px; border: 3px solid #5a3a1c; border-radius: 8px; background: #ece6d2; color: #2a2015; font: 600 16px/1.35 system-ui, sans-serif; text-align: center; box-shadow: 8px 8px 0 rgba(60, 35, 12, 0.5); }
+.coco-vote div { display: flex; gap: 8px; margin-top: 12px; } .coco-vote button { flex: 1; min-height: 44px; border: 2px solid #5a3a1c; border-radius: 6px; background: #fffaf0; color: #2a2015; font: 700 15px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
 .coco-guide button.stop { background: rgba(216, 55, 44, 0.94); }
-.coco-outils { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(50% + min(290px, 32vw)); display: flex; gap: 6px; pointer-events: auto; }
+.coco-outils { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 12px; flex-wrap: wrap; max-width: 17vw; min-width: 104px; display: flex; gap: 6px; pointer-events: auto; }
 .coco-outils button { width: auto; height: 38px; padding: 0 12px; font-size: 14px; background: rgba(20, 24, 28, 0.86); border: 1px solid #d9a35b; }
 .coco-plante { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(40, 60, 90, 0.35); backdrop-filter: grayscale(1) contrast(1.15); font-family: system-ui, sans-serif; }
 .coco-fen { width: min(430px, 86vw); background: #ece6d2; color: #2a2015; border: 3px solid #5a3a1c; border-radius: 6px; box-shadow: 9px 9px 0 rgba(60, 35, 12, 0.55); }
@@ -60,24 +65,40 @@ const SOURCES = [
 
 const VOIX = { Coco: { pitch: 1.7, rate: 1.05 }, Gardien: { pitch: 0.55, rate: 0.95 }, 'Le Stagiaire': { pitch: 1.25, rate: 1.2 } };
 
-export function creerCocoUi({ surSigne, surSortir, surInviter }) {
+const REGISTRE = [
+  '3 mars 1998. Pose d’une image provisoire, « coco.png », pour tester l’affichage. À retirer demain.',
+  '4 mars 1998. Image retirée. Plus de feux rouges sur la rive gauche. Image remise.',
+  '11 juin 2003. Un consultant demande à quoi elle sert. La Saône s’arrête pendant sa question. Consultant raccompagné.',
+  '2 septembre 2009. Coco obtient un CDI. C’était plus simple que de la supprimer.',
+  '21 décembre 2026. Le socle chauffe. Prévoir deux opérateurs et un endroit froid. Le frigo dépend d’elle, il faudra trouver autre chose.',
+  'Dans la marge, au crayon : « et si c’était nous, l’image de test ? » — Rayé. Puis réécrit.',
+];
+export function creerCocoUi({ surSigne, surSortir, surInviter, surRejouer }) {
   const style = el('style'); style.textContent = CSS;
   const racine = el('div', 'coco-ui');
   const but = el('div', 'coco-but'); const butT = el('span'); const butS = el('small'); but.append(butT, butS);
   const sous = el('div', 'coco-sous'); sous.hidden = true; const qui = el('b'); const dit = el('span'); sous.append(qui, dit);
   const signe = el('div', 'coco-signe');
-  signe.innerHTML = '<svg viewBox="0 0 100 100"><g class="fl"><path d="M50 6 L92 52 L66 52 L66 94 L34 94 L34 52 L8 52 Z" fill="#35d07a" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></g><g class="st" style="display:none"><path d="M32 6 H68 L94 32 V68 L68 94 H32 L6 68 V32 Z" fill="#e2231a" stroke="#fff" stroke-width="5"/><text x="50" y="61" font-size="29" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui">STOP</text></g></svg>';
-  const guide = el('div', 'coco-guide'); guide.hidden = true;
-  for (const [k, t] of [['gauche', '⬅'], ['avance', '⬆'], ['stop', '✋'], ['recule', '⬇'], ['droite', '➡']]) {
-    const b = el('button', k === 'stop' ? 'stop' : '', t); b.title = k;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); surSigne(k); });
-    guide.append(b);
-  }
+  signe.innerHTML = '<svg viewBox="0 0 100 100"><g class="fl"><path d="M50 6 L92 52 L66 52 L66 94 L34 94 L34 52 L8 52 Z" fill="#35d07a" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></g><g class="sy" style="display:none"><circle cx="50" cy="50" r="46" fill="#fff6e2" stroke="#5a3a1c" stroke-width="5"/><image x="17" y="17" width="66" height="66"/></g><g class="st" style="display:none"><path d="M32 6 H68 L94 32 V68 L68 94 H32 L6 68 V32 Z" fill="#e2231a" stroke="#fff" stroke-width="5"/><text x="50" y="61" font-size="29" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui">STOP</text></g></svg>';
+  const barreDe = (liste) => {
+    const g = el('div', 'coco-guide'); g.hidden = true;
+    for (const [k, contenu, cls, titre] of liste) {
+      const b = el('button', cls); b.append(contenu); b.title = titre; b.setAttribute('aria-label', titre);
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); surSigne(k); });
+      g.append(b);
+    }
+    return g;
+  };
+  const dessins = SYMBOLES.map((_, k) => { const c = el('canvas'); c.width = c.height = 96; dessinerSymbole(c.getContext('2d'), k, 48, 48, 32, '#3a2412'); return c; });
+  const urls = dessins.map((c) => c.toDataURL());
+  const guide = barreDe([['gauche', '⬅', '', 'à gauche'], ['avance', '⬆', '', 'tout droit'], ['stop', '✋', 'stop', 'stop'], ['recule', '⬇', '', 'recule'], ['droite', '➡', '', 'à droite']]);
+  const syms = barreDe(SYMBOLES.map((k, i) => [k, dessins[i], 'sym', ['triangle', 'rond', 'vagues', 'croix'][i]]));
   const outils = el('div', 'coco-outils');
   const bInv = el('button', '', '🔗 Inviter'); bInv.onclick = (e) => { e.stopPropagation(); surInviter(); };
   const bSor = el('button', '', '🚪 Sortir'); bSor.onclick = (e) => { e.stopPropagation(); surSortir(); };
-  outils.append(bInv, bSor);
-  racine.append(but, sous, signe, guide, outils);
+  const bRe = el('button', '', '🔁 Recommencer'); bRe.onclick = (e) => { e.stopPropagation(); surRejouer(); };
+  outils.append(bSor, bRe, bInv);
+  racine.append(but, sous, signe, guide, syms, outils);
   document.head.append(style); document.body.append(racine); document.body.classList.add('coco-on');
 
   // --- Répliques : une à la fois, sous-titre + synthèse vocale ---
@@ -104,7 +125,8 @@ export function creerCocoUi({ surSigne, surSortir, surInviter }) {
     ['Une noix de coco a cessé de rouler.', 'Recherche d’une solution dans le bocal à trombones…', 'Patienter', 'Trombone'],
     ['Avez-vous essayé de la reposer', 'puis de la reprendre ?', 'Non', 'C’est mon métier'],
   ];
-  let nPlante = 0;
+  let nPlante = 0, plante = null;
+  function finPlante() { if (!plante) return; clearTimeout(plante.t); plante.d.remove(); plante = null; if (!page) state.overlayOpen = false; }
   function planter() {
     const [t, x, a, b] = PLANTES[Math.min(nPlante, PLANTES.length - 1)];
     const duree = nPlante++ ? 1500 : 2700;
@@ -112,15 +134,16 @@ export function creerCocoUi({ surSigne, surSortir, surInviter }) {
     const h3 = el('h3', '', '🥥 Service après-vente de la noix de coco'), c = el('div', 'c'), img = el('img'); img.src = '/coco.png'; img.alt = '';
     const p = el('div'); p.append(el('b', '', t), el('br'), x); c.append(img, p);
     const bs = el('div', 'b'); bs.append(el('span', '', a), el('span', '', b)); f.append(h3, c, bs); d.append(f); document.body.append(d);
-    state.overlayOpen = true;
     audio.thud();
-    setTimeout(() => { d.remove(); if (!page) state.overlayOpen = false; audio.neonPop(0.6); }, duree);
+    finPlante();
+    state.overlayOpen = true;
+    plante = { d, t: setTimeout(() => { finPlante(); audio.neonPop(0.6); }, duree) };
     return duree;
   }
 
   // --- Pages (diplôme, légende, vraie histoire) ---
   let page = null;
-  function fermer() { page?.remove(); page = null; state.overlayOpen = false; }
+  function fermer() { finVote(); page?.remove(); page = null; state.overlayOpen = false; }
   function ouvrir(remplir, boutons) {
     fermer();
     page = el('div', 'coco-page'); const f = el('div', 'coco-feuille'); remplir(f);
@@ -156,25 +179,41 @@ export function creerCocoUi({ surSigne, surSortir, surInviter }) {
     const accueil = () => ouvrir((f) => f.append(cv), [
       ['💾 Garder le diplôme', () => cv.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'diplome-coco.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }), true],
       ['🥥 La légende', () => ouvrir(texte('La légende de la noix de coco', LEGENDE), [['Et la vraie histoire ?', vraie, true], ['Retour', accueil]])],
-      ['🔁 Rejouer', () => { fermer(); o.rejouer(); }], ['🚪 Rentrer à Lyon', () => { fermer(); surSortir(); }],
+      ['🔁 Rejouer', () => { fermer(); o.rejouer(); }], ['Retourner voir la maquette', fermer], ['🚪 Rentrer à Lyon', () => { fermer(); surSortir(); }],
     ]);
     const vraie = () => ouvrir(texte('La vraie histoire', VRAIE, SOURCES), [['Retour au diplôme', accueil, true]]);
     accueil();
   }
 
+  // Recommencer : l'autre opérateur donne son avis (« Oui » ou « Aussi »)
+  let urne = null;
+  function finVote() { if (urne) { clearTimeout(urne.t); urne.d.remove(); urne = null; } }
+  function vote(nom, oui, non) {
+    finVote();
+    const d = el('div', 'coco-vote', `${nom} propose de tout recommencer. D’accord ?`), b = el('div');
+    for (const [t, f] of [['Oui', oui], ['Aussi', oui], ['Pas encore', non]]) { const q = el('button', '', t); q.onclick = (e) => { e.stopPropagation(); finVote(); f(); }; b.append(q); }
+    d.append(b); document.body.append(d); document.exitPointerLock?.();
+    urne = { d, t: setTimeout(finVote, 24_000) };
+  }
+  function montrer(classe) {
+    for (const c of ['fl', 'st', 'sy']) signe.querySelector(`.${c}`).style.display = c === classe ? '' : 'none';
+    signe.classList.add('on'); clearTimeout(tSigne); tSigne = setTimeout(() => signe.classList.remove('on'), classe === 'sy' ? 2200 : 900);
+  }
   let tSigne = 0;
   return {
     but(t, s = '') { if (butT.textContent !== t) butT.textContent = t; if (butS.textContent !== s) butS.textContent = s; },
-    dire, planter, fin, fermer,
-    guide(on) { guide.hidden = !on; },
+    dire, planter, finPlante, fin, fermer, vote,
+    // 'fleches' (le guide), 'symboles' (le porteur devant la barrière) ou null
+    barre(k) { guide.hidden = k !== 'fleches'; syms.hidden = k !== 'symboles'; },
+    registre() { ouvrir(texte('Registre du laboratoire', REGISTRE), [['Refermer sans faire de bruit', fermer, true]]); },
+    symbole(k) { signe.querySelector('image').setAttribute('href', urls[k]); signe.querySelector('svg').style.transform = ''; montrer('sy'); },
     inviter(on) { bInv.style.display = on ? '' : 'none'; },
     // angle : direction à l'écran (0 = devant soi, sens horaire) ; null = STOP
     signe(angle) {
-      signe.querySelector('.fl').style.display = angle == null ? 'none' : ''; signe.querySelector('.st').style.display = angle == null ? '' : 'none';
       signe.querySelector('svg').style.transform = angle == null ? '' : `rotate(${angle}rad)`;
-      signe.classList.add('on'); clearTimeout(tSigne); tSigne = setTimeout(() => signe.classList.remove('on'), 900);
+      montrer(angle == null ? 'st' : 'fl');
     },
     maj: suivante,
-    detruire() { fermer(); racine.remove(); style.remove(); document.body.classList.remove('coco-on'); try { speechSynthesis.cancel(); } catch { /* pas de voix */ } },
+    detruire() { fermer(); finPlante(); racine.remove(); style.remove(); document.body.classList.remove('coco-on'); try { speechSynthesis.cancel(); } catch { /* pas de voix */ } },
   };
 }

@@ -18,16 +18,18 @@ export function createCoco({ players, sendTo, log = null }) {
       ON CONFLICT (player_id, quest) DO UPDATE SET step = 1, updated_at = excluded.updated_at`).run(playerId, now);
   };
 
-  const instant = (s) => {
+  const CALME = 15_000; // ms sans rien : le Gardien meuble
+  const instant = (s, pour) => {
     const g = s.partie;
     return {
       code: s.code, n: s.n, dx: X0 + s.n * 1000, solo: g.solo, graine: g.graine, phase: g.phase, tour: g.tour,
-      coco: g.coco, dernier: g.dernier, chutes: g.chutes, debut: g.debut, fin: g.fin,
+      coco: g.coco, dernier: g.dernier, ouvert: g.ouvert, sym: g.coco.par === pour && !g.ouvert ? g.symbole : null, chutes: g.chutes, debut: g.debut, fin: g.fin,
       joueurs: g.joueurs.map((id) => [id, players.get(id)?.name ?? '?']),
     };
   };
   const diffuser = (s, ev = null) => {
-    for (const id of s.partie.joueurs) sendTo(players.get(id), { t: 'coco', moi: id, s: instant(s), ev });
+    if (ev && ev.ev !== 'signe') s.bougeA = Date.now();
+    for (const id of s.partie.joueurs) sendTo(players.get(id), { t: 'coco', moi: id, s: instant(s, id), ev });
   };
   const posDe = (s, id) => {
     const p = players.get(id)?.p;
@@ -42,7 +44,7 @@ export function createCoco({ players, sendTo, log = null }) {
     while (pris.has(n)) n++;
     let code;
     do { code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join(''); } while (salles.has(code));
-    const s = { code, n, partie: R.nouvellePartie({ graine: 1 + Math.floor(Math.random() * 1e6), solo, now }), vide: 0 };
+    const s = { code, n, partie: R.nouvellePartie({ graine: 1 + Math.floor(Math.random() * 1e6), solo, now }), vide: 0, cles: new Map(), bougeA: now, mots: 0 };
     salles.set(code, s);
     return s;
   }
@@ -51,6 +53,7 @@ export function createCoco({ players, sendTo, log = null }) {
     de.delete(id);
     if (!s) return;
     R.sortir(s.partie, id);
+    if (s.partie.vote?.id === id) s.partie.vote = null;
     if (!s.partie.joueurs.length) s.vide = Date.now();
     else diffuser(s, { ev: 'depart', par: id });
   }
@@ -68,6 +71,14 @@ export function createCoco({ players, sendTo, log = null }) {
       if (!s) { sendTo(players.get(id), { t: 'coco', err: 'Tous les locaux techniques sont occupés.' }); return; }
       if (!R.entrer(s.partie, id)) { sendTo(players.get(id), { t: 'coco', err: 'Ce local est complet : deux personnes maximum, à cause de l’assurance.' }); return; }
       de.set(id, s.code); s.vide = 0;
+      // Reconnexion : le même joueur revient avec un AUTRE numéro — « le
+      // porteur précédent ne peut pas reprendre Coco » doit le suivre.
+      const cle = players.get(id)?.playerId;
+      if (cle != null) {
+        const ancien = s.cles.get(cle);
+        if (ancien && ancien !== id && s.partie.dernier === ancien) s.partie.dernier = id;
+        s.cles.set(cle, id);
+      }
       diffuser(s, { ev: 'arrivee', par: id });
       return;
     }
@@ -76,22 +87,31 @@ export function createCoco({ players, sendTo, log = null }) {
     if (!s) return;
     const g = s.partie, pos = posDe(s, id);
     if (a === 'signe') { // flèches du guide, vues en grand par le porteur
-      if (!SIGNES.includes(msg.k) || now - (s.signeAt ?? 0) < 120) return;
+      // le porteur montre un SYMBOLE à l'autre ; seul, le Stagiaire tire le levier
+      const sym = R.SYMBOLES.indexOf(msg.k);
+      if (sym >= 0 && (id !== g.coco.par || g.tour !== 1 || g.ouvert)) return;
+      if (sym >= 0 && g.solo) { const ev = R.levier(g, id, sym, pos ?? { u: 0, v: 0 }, now); if (ev) diffuser(s, ev); return; }
+      if (sym < 0 && (!SIGNES.includes(msg.k) || id === g.coco.par)) return;
+      if (now - (s.signeAt ?? 0) < 120) return;
       s.signeAt = now;
       diffuser(s, { ev: 'signe', k: msg.k, par: id });
       return;
     }
     if (a === 'rejouer') {
-      if (g.phase !== 'fini') return;
+      const avis = R.voter(g, id, now);
+      if (avis === 'demande') diffuser(s, { ev: 'vote', par: id });
+      if (avis !== 'oui') return;
       const neuf = R.nouvellePartie({ graine: 1 + Math.floor(Math.random() * 1e6), solo: g.solo, now });
       neuf.joueurs = g.joueurs;
       s.partie = neuf;
       diffuser(s, { ev: 'rejouer', par: id });
       return;
     }
+    if (a === 'refuser') { if (g.vote && g.vote.id !== id) { g.vote = null; diffuser(s, { ev: 'refusVote', par: id }); } return; }
     if (!pos) return;
     let ev = null;
     if (a === 'bouton') ev = R.bouton(g, id, Number(msg.i), pos, now);
+    else if (a === 'levier') ev = R.levier(g, id, Number(msg.i), pos, now);
     else if (a === 'prendre') ev = R.prendre(g, id, pos);
     else if (a === 'poser') ev = R.poser(g, id, String(msg.ou ?? ''), pos);
     if (!ev) return;
@@ -104,8 +124,17 @@ export function createCoco({ players, sendTo, log = null }) {
   function tick(now) {
     for (const s of salles.values()) {
       if (s.vide && now - s.vide > 60_000) { salles.delete(s.code); continue; }
-      const id = s.partie.coco.par;
+      const g = s.partie, id = g.coco.par;
+      // Le Gardien meuble les silences : la MÊME réplique chez les deux
+      if (g.phase === 'coco' && R.complet(g) && now - s.bougeA > CALME) diffuser(s, { ev: 'gardien', n: s.mots++ });
       if (!id) continue;
+      // l'autre marche sur une dalle instable sans tomber : remarqué une fois
+      if (!g.insouciant) {
+        for (const j of g.joueurs) {
+          const q = j !== id && posDe(s, j), d = q && R.dalleEn(q.u, q.v);
+          if (d && d.bord > 0.4 && !R.dalleSure(g.graine, d.zone, d.rang, d.col)) { g.insouciant = true; diffuser(s, { ev: 'insouciant', par: j }); break; }
+        }
+      }
       const pos = posDe(s, id);
       const ev = pos && R.marcher(s.partie, id, pos);
       if (ev) diffuser(s, ev);
