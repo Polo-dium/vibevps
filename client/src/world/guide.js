@@ -32,7 +32,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
   }));
   beam.frustumCulled = false;
   beam.visible = false;
-  beam.userData.noShadow = true;
+  beam.userData.noShadow = beam.userData.noCull = true; // (masquée par culling.js, elle clignotait de loin)
   beam.userData.repereJeu = true;
   ctx.scene.add(beam);
   const mark = { emoji: '🏁', color: '#ffc23d', hidden: true };
@@ -50,6 +50,18 @@ export function createGuide(ctx, { getPlayer, notify }) {
   function setGlasses(on) {
     glasses = !!on;
     if (phone) hud.classList.toggle('phone-gps', !glasses);
+    placer();
+  }
+  // Sous l'encart de quête et la mission d'intro s'ils sont là ; trop bas (téléphone couché) = compact.
+  function placer() {
+    if (!phone || glasses) { hud.style.top = ''; return; }
+    let top = 0;
+    for (const id of ['hud-quest', 'intro-mission']) {
+      const q = document.getElementById(id)?.getBoundingClientRect();
+      if (q?.height && q.left < 230) top = Math.max(top, Math.round(q.bottom + 8));
+    }
+    hud.style.top = top ? `${top}px` : '';
+    hud.classList.toggle('compact', (top || 84) + 145 > window.innerHeight * 0.62);
   }
   function drawMini(p) {
     if (!g || !phone || glasses) return;
@@ -94,6 +106,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     Object.assign(mark, { x: t.x, z: t.z, label: target.label, hidden: false });
     nameEl.textContent = target.label;
     hud.classList.remove('hidden');
+    placer();
     plan();
   }
   function stop(msg) {
@@ -109,7 +122,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     if (!target) return;
     t += dt;
     beam.material.opacity = 0.45 + Math.sin(t * 3) * 0.15;
-    beam.visible = !ctx.inHiFi && !state.tournage && (!phone || glasses);
+    beam.visible = !ctx.inHiFi && !state.tournage; // la colonne dorée reste pour tous, lunettes ou pas
     if ((tk += dt) < 0.2) return;
     tk = 0;
     const p = getPlayer();
@@ -123,6 +136,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
       if (d < bd) { bd = d; best = i; }
     }
     idx = best;
+    placer();
     drawMini(p);
     if (bd > 35 && performance.now() - lastRoute > 2500) { plan(); return; }
     // reste à parcourir + point visé ~25 m plus loin

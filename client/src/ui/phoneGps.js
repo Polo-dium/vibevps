@@ -30,15 +30,42 @@ export function createGpsProgress(storage, getAccount) {
   return { snapshot, record, setGlasses };
 }
 
+// Taille de la carte : plein écran d'abord (demande de Polo, 17/12/2026),
+// puis le dernier choix du joueur.
+const TAILLE = 'lyon_carte_taille';
+export function mapSize(storage) {
+  return {
+    get() { try { return storage.getItem(TAILLE) === 'telephone'; } catch { return false; } },
+    set(small) { try { storage.setItem(TAILLE, small ? 'telephone' : 'plein'); } catch { /* plein */ } },
+  };
+}
+
 // Seulement les catégories publiques explicites (pas de quêtes secrètes,
 // objets à ramasser ou rumeurs). Les coordonnées inconnues restent floutées
 // par la carte, comme dans la recherche normale.
 export function activityCategory(poi) {
   const id = String(poi.id ?? '').toLowerCase();
   const nom = String(poi.nom ?? '').toLowerCase();
-  if (/^(grand-prix|course|race|valange|choulans|drift|sarra-)/.test(id) || /\b(course|grand prix|drift|valange cup)\b/.test(nom)) return 'Courses';
-  if (/^(arcade|petanque|parkour|peche|stand|guignol|theatre|roue|concert|lac-loisirs)/.test(id)) return 'Loisirs';
-  if (/^(cafe-|bouchon|marche-|peniches)/.test(id)) return 'Sorties';
-  if (/^(aeroport|ficelle-|velov-|gare-)/.test(id)) return 'Mobilité';
+  if (/^(grand-prix|course|race|route-depart|valange|choulans|drift|sarra-)/.test(id) || /\b(course|grand prix|drift|valange cup)\b/.test(nom)) return 'Courses';
+  if (/^(arcade|petanque|parkour|peche|stand|guignol|theatre|roue|concert|embarcadere|avion-rc|motoneiges)/.test(id)) return 'Loisirs';
+  if (/^(cafe-|bouchon$|marche-|peniches|sucre$)/.test(id)) return 'Sorties';
+  if (/^(aeroport|ficelle|velov-|gare-|train-|remontee-)/.test(id)) return 'Mobilité';
   return null;
+}
+
+// Lieux par catégorie, du plus proche au plus loin (`ou` : position AFFICHÉE,
+// floue tant que le lieu n'est pas découvert). Un même nom (les stations
+// Vélo'v, les portes du Café des Gones) n'apparaît qu'une fois : le plus proche.
+export function listActivities(pois, p, ou = (q) => q) {
+  const d = (q) => { if (!p) return 0; const o = ou(q); return Math.hypot(o.x - p.x, o.z - p.z); };
+  const groups = new Map(), vus = new Set();
+  const tri = pois.filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z)).sort((a, b) => d(a) - d(b));
+  for (const q of tri) {
+    const c = activityCategory(q);
+    if (!c || vus.has(c + q.nom)) continue;
+    vus.add(c + q.nom);
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(q);
+  }
+  return new Map(['Loisirs', 'Sorties', 'Courses', 'Mobilité'].filter((c) => groups.has(c)).map((c) => [c, groups.get(c)]));
 }

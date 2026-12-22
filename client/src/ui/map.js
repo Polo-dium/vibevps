@@ -4,7 +4,7 @@ import { riverCx, riverHalf } from '../world/layout.js';
 import { audio } from '../audio.js';
 import { QUARTIERS } from '../../../shared/quartiers.js';
 import { ROAD_M, streetIndex } from './mapGeo.js';
-import { createGpsProgress, activityCategory, GPS_NOTICE, GPS_UNLOCK } from './phoneGps.js';
+import { createGpsProgress, listActivities, mapSize, GPS_NOTICE, GPS_UNLOCK } from './phoneGps.js';
 import './phoneGps.css';
 
 // CARTE DE LYON (touche M) — refaite le 17/12/2026 (Polo : « comme un Google
@@ -32,12 +32,14 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   try { found = new Set(JSON.parse(localStorage.getItem(LS_KEY) || '[]')); } catch { /* stockage vierge */ }
   const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify([...found])); } catch { /* plein */ } };
 
-  const gps = createGpsProgress({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }, () => state.auth?.id);
+  const store = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
+  const gps = createGpsProgress(store, () => state.auth?.id);
+  const taille = mapSize(store); // plein écran ou téléphone : le dernier choix est retenu
   const overlay = document.createElement('div');
   overlay.id = 'map-overlay';
   overlay.className = 'hidden';
   overlay.innerHTML = `
-    <div id="map-frame" class="phone-mode">
+    <div id="map-frame">
       <div id="map-title"><b>🗺️ LYON</b> <span id="map-count"></span>
         <div id="map-search"><input id="map-q" type="search" placeholder="Rechercher un lieu, une rue, un quartier…" autocomplete="off"><div id="map-res" class="hidden"></div></div>
         <span id="map-zoom-btns"><button id="map-me" title="Recentrer sur moi">◎</button><button id="map-qz" title="Guerre des quartiers">🏴</button><button id="map-zo">−</button><button id="map-zi">+</button><button id="map-x" title="Fermer (M)">✕</button></span>
@@ -70,23 +72,23 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     actBtn.setAttribute('aria-expanded', String(show));
     if (!show) return;
     activities.replaceChildren();
-    const groups = new Map();
-    for (const poi of ctx.pois ?? []) {
-      const category = activityCategory(poi);
-      if (!category || !Number.isFinite(poi.x) || !Number.isFinite(poi.z)) continue;
-      if (!groups.has(category)) groups.set(category, []);
-      groups.get(category).push(poi);
-    }
     const p = getPlayer();
+    const montre = (poi) => {
+      const h = hash(poi.id), a = (h % 628) / 100, d = found.has(poi.id) ? 0 : 25 + (h % 50);
+      return { x: poi.x + Math.cos(a) * d, z: poi.z + Math.sin(a) * d };
+    };
+    const groups = listActivities(ctx.pois ?? [], p, montre);
     for (const [category, pois] of groups) {
       const h = document.createElement('h3'); h.textContent = category; activities.append(h);
-      pois.sort((a, b) => p ? Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z) : 0);
       for (const poi of pois) {
-        const known = found.has(poi.id), hashId = hash(poi.id);
-        const angle = (hashId % 628) / 100, d = known ? 0 : 25 + (hashId % 50);
-        const x = poi.x + Math.cos(angle)*d, z = poi.z + Math.sin(angle)*d;
+        const known = found.has(poi.id), { x, z } = montre(poi);
         const b = document.createElement('button');
         b.textContent = `${poi.emoji ?? '📍'} ${tr(poi.nom)}${known ? '' : ' · à découvrir'}`;
+        if (p) {
+          const m = Math.hypot(x - p.x, z - p.z), s = document.createElement('b');
+          s.textContent = m > 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
+          b.append(s);
+        }
         b.addEventListener('click', () => {
           showActivities(false); centerOn(x,z,known ? .6 : 1.4);
           select({ x,z,label: tr(poi.nom),r:known ? 0 : 110, gpsId: 'poi:'+poi.id });
@@ -96,9 +98,14 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     }
     if (!groups.size) activities.textContent = 'Aucune activité répertoriée ici.';
   }
-  sizeBtn.addEventListener('click', () => {
-    const small = frameEl.classList.toggle('phone-mode');
+  function poserTaille(small) {
+    frameEl.classList.toggle('phone-mode', small);
     sizeBtn.textContent = small ? 'Agrandir' : 'Rétrécir';
+  }
+  poserTaille(taille.get());
+  sizeBtn.addEventListener('click', () => {
+    const small = !frameEl.classList.contains('phone-mode');
+    taille.set(small); poserTaille(small);
     resize(); changed(true);
   });
   actBtn.addEventListener('click', () => showActivities(activities.classList.contains('hidden')));

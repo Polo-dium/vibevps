@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGpsProgress, activityCategory } from '../client/src/ui/phoneGps.js';
+import { createGpsProgress, activityCategory, listActivities, mapSize } from '../client/src/ui/phoneGps.js';
 const fake = () => { const m=new Map(); return {getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)}; };
 test('déblocage au dixième itinéraire distinct, pas avant', () => {
   const s=fake(), p=createGpsProgress(s,()=>1);
@@ -25,4 +25,15 @@ test('activités publiques seulement', () => {
   assert.equal(activityCategory({id:'aeroport'}),'Mobilité');
   assert.equal(activityCategory({id:'jetpack:0,5'}),null);
   assert.equal(activityCategory({id:'secret-coco'}),null);
+});
+test('lieux du même nom : seulement le plus proche, triés par distance', () => {
+  const pois=[{id:'velov-1',nom:'Station',x:900,z:0},{id:'velov-2',nom:'Station',x:50,z:0},{id:'roue',nom:'Roue',x:300,z:0},{id:'embarcadere',nom:'Pédalos',x:100,z:0},{id:'crypte',nom:'Crypte',x:1,z:0},{id:'sucre',nom:'Le Sucre',x:NaN,z:0}];
+  const g=listActivities(pois,{x:0,z:0});
+  assert.deepEqual([...g].map(([c,l])=>[c,l.map(q=>q.id)]),[['Loisirs',['embarcadere','roue']],['Mobilité',['velov-2']]]);
+  assert.equal(listActivities(pois,null).size,2);
+});
+test('taille de la carte : plein écran d’abord, puis le dernier choix', () => {
+  const s=fake(); assert.equal(mapSize(s).get(),false);
+  mapSize(s).set(true); assert.equal(mapSize(s).get(),true); mapSize(s).set(false); assert.equal(mapSize(s).get(),false);
+  const bad=mapSize({getItem(){throw Error()},setItem(){throw Error()}}); bad.set(true); assert.equal(bad.get(),false);
 });
