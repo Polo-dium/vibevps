@@ -60,7 +60,7 @@ export const TEXTES = {
   // la fin
   g_ecran: ['G', 'Non, non, non. L’ordinateur l’a avalée. Il demande s’il faut la supprimer.'],
   g_boutons: ['G', 'N’appuyez pas. Surtout pas tous les deux. Surtout pas en même temps.'],
-  g_bon: ['G', 'Bon.'],
+  g_bon: ['G', 'Bon. Bon, bon, bon.'],
   g_rien: ['G', 'Eh bien, rien. Lyon tient. Vingt-huit ans que je la garde, et elle ne servait à rien.'],
   g_indis: ['G', 'Heureusement que moi, je suis indispens…'],
   c_jamais: ['C', 'On n’a jamais osé lui dire.'],
@@ -82,8 +82,9 @@ export const TEXTES = {
   g_recommence: ['G', 'On recommence ? Très bien. Bonsoir. Je ne vous ai jamais vus.'],
 };
 // Voix : description donnée au modèle, puis la phrase qui fixe le timbre
+// (f0 : hauteur voulue en Hz ; on retire tant que le timbre n'y est pas)
 export const VOIX = {
   G: { nom: 'Gardien', instruct: 'Voix d’homme français de soixante ans, grave, un peu éraillée, fatiguée et placide. Gardien de nuit municipal blasé, pince-sans-rire, débit lent et posé, aucune emphase, ton parfaitement ordinaire.', ref: 'Bonsoir. Laboratoire municipal. Je suis de garde cette nuit, comme toutes les nuits. Asseyez-vous, ou pas.' },
   C: { nom: 'Coco', instruct: 'Voix de femme française d’une quarantaine d’années, douce, très calme, élégante et légèrement hautaine, articulation parfaite, humour froid, débit tranquille, proche du micro.', ref: 'Bonsoir. Je suis une noix de coco. J’ai beaucoup de responsabilités, et très peu de vacances.' },
-  S: { nom: 'Le Stagiaire', instruct: 'Voix masculine d’homme français de vingt-trois ans, timbre de baryton léger, ni aigu ni enfantin. Stagiaire trop motivé, souriant, un peu essoufflé, débit rapide.', ref: 'Bonjour ! Je suis le stagiaire ! C’est mon premier jour, et franchement, je suis super content d’être là !' },
+  S: { nom: 'Le Stagiaire', f0: [95, 185], instruct: 'Adult male voice, 25 years old, low-to-medium pitched masculine chest voice (around 130 Hz), native French speaker. Eager, friendly office trainee, slightly out of breath, smiling, fast but clear. Definitely not a child, not a woman, not high-pitched.', ref: 'Bonjour. Je suis le stagiaire. C’est mon premier jour ici, et franchement, je suis très content d’être là.' },
 };

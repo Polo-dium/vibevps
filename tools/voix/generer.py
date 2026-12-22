@@ -61,6 +61,21 @@ def note(f, texte):
     return difflib.SequenceMatcher(None, mots(texte), mots(entendu)).ratio(), entendu
 
 
+def hauteur(x, sr):
+    x = np.asarray(x, dtype=np.float32).squeeze()
+    n, out = int(sr * .064), []
+    for i in range(0, len(x) - n, n // 2):
+        w = x[i:i + n] - x[i:i + n].mean()
+        if w.std() < .03:
+            continue
+        a = np.correlate(w, w, 'full')[n - 1:]
+        lo, hi = sr // 400, sr // 70
+        k = lo + int(np.argmax(a[lo:hi]))
+        if a[k] > .45 * a[0]:
+            out.append(sr / k)
+    return float(np.median(out)) if out else 0.0
+
+
 t0 = time.time()
 index = {}
 if os.path.exists(f'{sortie}/index.json'):
@@ -71,7 +86,16 @@ if neufs:  # timbres à inventer (TIMBRES=S,C pour en changer) : ses répliques 
     m = charger('Qwen3-TTS-12Hz-1.7B-VoiceDesign')
     for k in neufs:
         v = d['voix'][k]
-        w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'])
+        bas, haut = v.get('f0', [0, 1000])
+        prises = []
+        for essai in range(8):
+            w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'])
+            f = hauteur(w[0], sr)
+            print('  essai', k, round(f), 'Hz', flush=True)
+            prises.append((max(bas - f, f - haut, 0), essai, w, sr))
+            if prises[-1][0] == 0:
+                break
+        _, _, w, sr = min(prises, key=lambda p: p[:2])
         ranger(w[0], sr, f'{sortie}/ref_{k}.mp3')
         index = {i: x for i, x in index.items() if d['textes'].get(i, [k])[0] != k}
         print('timbre', k, round(time.time() - t0), 's', flush=True)
