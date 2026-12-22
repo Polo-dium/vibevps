@@ -27,9 +27,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Outils
+        timeout-minutes: 12
         run: |
           free -g; nproc
-          sudo apt-get install -y -q ffmpeg sox libsox-dev > /dev/null
+          (which ffmpeg && which sox) || (sudo apt-get update -q && timeout 240 sudo apt-get install -y -q ffmpeg sox) > /dev/null
           pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install -q qwen-tts soundfile numpy faster-whisper
       - name: Dire les répliques
