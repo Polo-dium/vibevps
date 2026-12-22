@@ -107,7 +107,7 @@ export function buildVelovStations(ctx) {
     const c = Math.cos(yaw), s = Math.sin(yaw), y = H(x, z);
     for (let k = -1; k <= N; k++) for (const l of [-0.9, 0, 0.9, 1.9]) {
       const a = (k - 0.5) * PAS, X = x + c * a + s * l, Z = z - s * a + c * l;
-      if (Math.abs(H(X, Z) - y) > 0.45 || ctx.greenOnRoad?.(X, Z) || ctx.onTram?.(X, Z) || ctx.waterMask?.isWater(X, Z)) return false;
+      if (ctx.cathedrale?.dedans(X, Z) || Math.abs(H(X, Z) - y) > 0.45 || ctx.greenOnRoad?.(X, Z) || ctx.onTram?.(X, Z) || ctx.waterMask?.isWater(X, Z)) return false;
       for (const b of ctx.colliders.nearby?.(X, Z, 0.6) ?? []) if (b.maxY > y + 0.25 && b.minY < y + 1.8 && X > b.minX - 0.3 && X < b.maxX + 0.3 && Z > b.minZ - 0.3 && Z < b.maxZ + 0.3) return false;
     }
     return true;

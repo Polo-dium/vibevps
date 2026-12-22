@@ -242,6 +242,8 @@ export function createPost(renderer, scene, camera) {
     },
     // Occlusion ambiante coupée quand la machine peine (voir la boucle)
     setAO(on) { ao.enabled = on; },
+    get ao() { return ao.enabled; },
+    setBloom(on) { bloom.enabled = on; }, // (mesure de fluidité : bancPerfs.js)
     // Réglages qui suivent l'heure : la nuit, le bloom s'ouvre un peu. Les
     // halos additifs des lampadaires dépassent déjà 1 en HDR : seuil haut,
     // sinon toute la place baigne dans un brouillard lumineux.

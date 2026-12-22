@@ -5,6 +5,7 @@ import { roadHalf } from './roadfit.js';
 import { touchesXZ } from '../player/colShape.js';
 import { detail } from '../render/detail.js';
 import { createChamps, G } from './champFlux.js';
+import { createSurvie } from './survie.js';
 import { nouvelEsprit, entendre, reflechir, renoncer, capVers, SENS, ALLURE } from './sensZombies.js';
 
 // L'INVASION DES GONES ZOMBIES 🧟 : une nuit sur trois (cycle jour % 3 = 1,
@@ -43,7 +44,7 @@ const KINDS = {
   boss: { hp: 1100, speed: 2.1, dmg: 24, every: 1.7, scale: [2.1, 2.1, 2.1] },
 };
 
-export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss, getDamage, estAccroupi, audio, gore }) {
+export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss, getDamage, estAccroupi, impact, audio, gore }) {
   const zombies = []; // vivants et tombés (ceux qui sont dans la rue)
   ctx.invasionZombies = zombies; // (bancs d'essai)
   let active = false, kills = 0, wave = 0, activeT = 0, spawnCooldown = 0, bouchonSeen = false, bossDone = false;
@@ -129,6 +130,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
   // n'est plus vu. Le relief cache aussi (sommet de montée).
   const OEIL = 1.55;
   function ligneLibre(ax, ay, az, bx, by, bz) {
+    if (survie.cache(ax, az, bx, bz)) return false; // porte barricadée
     const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.5);
     for (let i = 1; i < n; i++) {
       const t = i / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
@@ -142,10 +144,16 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     return true;
   }
   ctx.invasionVue = ligneLibre; // (bancs d'essai)
-  ctx.bruit = (x, z, portee) => {
+  ctx.bruit = (x, z, portee, flou) => {
     if (!active) return;
-    for (const zb of zombies) if (!zb.dead) entendre(zb.esprit, zb.g.position, x, z, portee);
+    for (const zb of zombies) if (!zb.dead) entendre(zb.esprit, zb.g.position, x, z, portee, Math.random, flou);
   };
+  // éliminations discrètes, bouteilles, refuges à barricader
+  const survie = createSurvie(ctx, {
+    zombies, notify, audio, impact, bruit: ctx.bruit, estActif: () => active,
+    tuer: (zb) => kill(zb, false),
+  });
+  ctx.survie = survie; // (bancs d'essai)
 
   // --- Trottoirs : points de sortie (une fois, à la première nuit) --------------
   let spots = null;
@@ -291,7 +299,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     zb.g.scale.set(...K.scale);
     zb.g.visible = true;
     zb.active = true;
-    zb.dead = 0; zb.fly = null; zb.stuck = 0; zb.attackIn = 1; zb.hitFx = 0; zb.bestD = 1e9; zb.progT = 0; zb.vis = 0;
+    zb.dead = 0; zb.fly = null; zb.stuck = 0; zb.attackIn = 1; zb.hitFx = 0; zb.bestD = 1e9; zb.progT = 0; zb.vis = 0; zb.franchit = null;
     // il sort sur une vague odeur : il sait à peu près dans quel coin tu es
     zb.esprit = nouvelEsprit();
     {
@@ -329,6 +337,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
   function kill(zb, head) {
     zb.dead = 0.001;
     kills++;
+    survie.elimine();
     audio?.hitmarker?.(head);
     if (zb.kind === 'bouchon') audio?.thud?.(1);
     if (zb.kind === 'boss') {
@@ -344,7 +353,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
   }
 
   // --- Déplacement : vers SON but, en longeant ce qui barre la route -----------
-  const _tgt = [0, 0];
+  const _tgt = [0, 0], _seuil = { x: 0, z: 0 };
   function step(zb, but, dt, vitesse) {
     const x = zb.g.position.x, z = zb.g.position.z;
     let dx = but.x - x, dz = but.z - z;
@@ -464,13 +473,15 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       boss ??= makeSlot(poolSize, '🧟 Gnafron');
       notify(ctx.ville ? '🧟 INVASION ! Des zombies envahissent les rues de Chamonix — défends le bourg !' : '🧟 INVASION ! Les gones zombies sortent des traboules — défends la Presqu’île, gone !');
       bannerKills();
+      survie.debut();
     } else if (!want && active) {
       active = false;
+      survie.fin();
       while (zombies.length) despawn(zombies[0]);
       setBanner(null);
       bandeau = ''; sentiment = ''; vusAvant = 0; semeT = 0;
       if (kills > 0) {
-        notify(`🌅 Le jour se lève : ${kills} zombie${kills > 1 ? 's' : ''} au tapis, vague ${wave} tenue. Chapeau bas.`);
+        notify(`🌅 Le jour se lève : ${kills} zombie${kills > 1 ? 's' : ''} au tapis, vague ${wave} tenue${survie.discrets ? `, dont ${survie.discrets} sans un bruit` : ''}. Chapeau bas.`);
         onEnd?.(kills);
       }
     }
@@ -490,7 +501,10 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       bannerKills();
     }
     const pp = ctx.playerPos();
-    champJoueur = champs.vers(pp.x, pp.z);
+    // à l'abri dans un refuge, c'est à sa porte que mènent les rues
+    const abri = survie.refugeDe(pp.x, pp.z, pp.y);
+    champJoueur = abri ? champs.vers(abri.x + abri.nx * 3, abri.z + abri.nz * 3) : champs.vers(pp.x, pp.z);
+    survie.tick(dt);
     budget = 1;
     const maxAlive = Math.min(poolSize, 5 + 2 * wave);
     spawnCooldown -= dt;
@@ -568,6 +582,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
             vy: 3 + carSpd * 0.22 * k, spin: side * (4 + carSpd * 0.3),
           };
           kills++;
+          survie.elimine();
           audio?.hitmarker?.();
           audio?.thud?.(Math.min(1, carSpd / 20));
           navigator.vibrate?.(30);
@@ -579,7 +594,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       const dist = Math.hypot(dx, dz);
       penser(zb, p, dt);
       const m = zb.esprit, chasse = m.etat === 'chasser';
-      if (!chasse && m.but && !m.but.cale) caler(m.but);
+      if (!chasse && m.but && !m.but.cale) { if (survie.refugeDe(m.but.x, m.but.z)) m.but.cale = true; else caler(m.but); }
       // largué, ou coincé loin du joueur : la traboule le reprend et il ressort
       // ailleurs. En chasse : sans progrès depuis 8 s (palier, cour fermée). Il
       // t'a oublié : recyclé quand tu ne le regardes pas (jamais sous tes yeux)
@@ -600,7 +615,11 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
         else {
           v = zb.speed * ALLURE[m.etat];
           if (zb.stuck > 0.8 && !chasse) { renoncer(m); zb.stuck = 0; }
-          else yaw = step(zb, chasse ? p : m.but, dt, v) ?? undefined;
+          else {
+            const but = chasse ? p : m.but, geste = survie.porte(zb, but, dt, v, _seuil);
+            if (geste === 'arrache') { v = 0; m.premier = false; zb.progT = 0; } // (il s'acharne, puis finit par oublier)
+            else if (geste !== 'franchit') yaw = step(zb, geste === 'va' ? _seuil : but, dt, v) ?? undefined;
+          }
         }
         if (yaw !== undefined) {
           const e = Math.atan2(Math.sin(yaw - zb.g.rotation.y), Math.cos(yaw - zb.g.rotation.y));

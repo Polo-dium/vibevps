@@ -21,7 +21,7 @@ export const ACTIONS = [
   ]],
   ['Combat', [
     ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger'], ['KeyI', 'Inspecter l\'arme'],
-    ['KeyQ', 'Équipement mortel (arène)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
+    ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
     ['KeyX', 'Construire (zombies)'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
     ['Tab', 'Tableau des scores (arène)'],
@@ -193,6 +193,7 @@ export function createBindings({ toast } = {}) {
         </div>
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
+          <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-course">🏁 Course Lyon → Mont Blanc</button>'}
@@ -207,6 +208,7 @@ export function createBindings({ toast } = {}) {
     });
     overlay.querySelector('#keys-reset').onclick = () => { user = {}; save(); render(); toast?.('⌨️ Touches remises par défaut.'); };
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
+    overlay.querySelector('#keys-perfs').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:perfs')); };
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
     overlay.querySelector('#keys-ville').onclick = () => {

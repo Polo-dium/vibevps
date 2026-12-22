@@ -7,7 +7,7 @@ import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
 
 const app = document.getElementById('app');
-const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
+const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
 let charge = false;
 const debloquer = () => { const g = getAudioGraph(); if (g.ctx.state !== 'running') g.ctx.resume(); if (!charge) { charge = true; FICHIERS.forEach((n) => echantillon(n)); } return g; };
 addEventListener('pointerdown', debloquer, { once: true }); // les fichiers se chargent au premier toucher
@@ -152,7 +152,7 @@ for (const [n, f] of Object.entries(UNS)) bouton(s, n, f);
 s = section('💥 Explosions et arène');
 const EXP = {
   explosion: () => audio.explosion(), roquette: () => audio.rocket(), 'gravats (petit)': () => audio.rubble(0.2), 'gravats (gros)': () => audio.rubble(1),
-  mortier: () => audio.mortarThump(), sifflement: () => audio.whistle(), 'néon cassé': () => audio.neonPop(), acouphène: () => audio.tinnitus(1),
+  mortier: () => audio.mortarThump(), sifflement: () => audio.whistle(), 'néon cassé': () => audio.neonPop(), 'bouteille brisée': () => audio.verre(1), 'alarme de voiture': () => audio.alarme(1), acouphène: () => audio.tinnitus(1),
   'marquage': () => audio.ping(false), 'marquage ennemi': () => audio.ping(true), sirène: () => audio.siren(1, 4), 'choc sourd': () => audio.thud(),
   'bombe de peinture ▶': () => audio.hissStart(), 'bombe ⏹': () => audio.hissStop(),
 };

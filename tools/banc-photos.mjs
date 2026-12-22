@@ -212,6 +212,18 @@ const LIEUX = {
   lampe1: { x: -599, z: -459, yaw: -0.55, pitch: 0, js: "const m = await import('/src/render/road.js'); m.setRoadWetness(1); await new Promise((r) => setTimeout(r, 1200)); m.setRoadWetness(1);" }, lampe2: { x: -601, z: -450, yaw: 2.1, pitch: 0, js: "const m = await import('/src/render/road.js'); m.setRoadWetness(1); await new Promise((r) => setTimeout(r, 1200)); m.setRoadWetness(1);" },
   lampe3: { x: -363, z: -911, yaw: 1.0, pitch: -0.05, js: "const m = await import('/src/render/road.js'); m.setRoadWetness(1); await new Promise((r) => setTimeout(r, 1200)); m.setRoadWetness(1);" },
   // intérieur de la basilique (axe de la nef : ouest → est)
+  // cathédrale Saint-Jean (22/12/2026) : façade, nef, chœur, revers, bas-côté, horloge, bras sud, flanc nord
+  sjfacade: { x: -410.3, z: -356.96, yaw: -2.089, pitch: 0.12 },
+  sjporte: { x: -396.9, z: -347.71, yaw: -2.168, pitch: 0.06 },
+  sjnef: { x: -376.2, z: -335.21, yaw: -1.99, pitch: 0.14 },
+  sjnef2: { x: -383.91, z: -337.55, yaw: -1.99, pitch: 0.35 },
+  sjchoeur: { x: -341.89, z: -318.84, yaw: -1.99, pitch: 0.16 },
+  sjrose: { x: -343.31, z: -320.57, yaw: 1.152, pitch: 0.3 },
+  sjbas: { x: -379.82, z: -322.16, yaw: -1.94, pitch: 0.1 },
+  sjhorloge: { x: -344.49, z: -328.98, yaw: -0.241, pitch: 0.36 },
+  sjautomates: { x: -343.89, z: -333.52, hauteur: 5.4, yaw: -0.419, pitch: 0, js: 'g.ctx.cathedrale.figer(13)' },
+  sjtransept: { x: -346.17, z: -328.41, yaw: 2.723, pitch: 0.4 },
+  sjnord: { x: -339.22, z: -369.1, yaw: 3.014, pitch: 0.2 },
   nef1: { x: -768, z: -499, yaw: -1.57, pitch: 0.12 }, nef2: { x: -745, z: -499, yaw: -1.57, pitch: 0.3 }, nef3: { x: -722, z: -499, yaw: 1.57, pitch: 0.12 }, nef4: { x: -745, z: -505, yaw: -2.6, pitch: 0.15 },
   choeur: { x: -712, z: -499, yaw: -1.65, pitch: -0.15 },
   stjust: { x: -1219, z: 105, yaw: 0, pitch: 0.08, js: 'const p = g.ctx.pois.find((q) => q.id === "ficelle-st-just"); g.controls.teleport(-1219, g.ctx.terrainHeight(-1219, 104.5) + 0.2, 104.5, -2.3);' }, // terminus du F1

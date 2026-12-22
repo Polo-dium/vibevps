@@ -1,5 +1,6 @@
 import { withMatiere } from '../render/matieres.js';
 import * as THREE from 'three';
+import { buildInterieurSaintJean, PORTE } from './cathedrale.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lyonXZ } from './squares.js';
 import { makeRand } from './layout.js';
@@ -434,12 +435,15 @@ export class Kit {
   }
 
   // Pavé [u0,u1] × [y0,y1] × [v0,v1] ; collide : volume plein praticable
-  box(key, u0, u1, y0, y1, v0, v1, color, { collide = false, uvScale } = {}) {
+  box(key, u0, u1, y0, y1, v0, v1, color, { collide = false, uvScale, sans = '' } = {}) {
     // bornes dans n'importe quel ordre (murs symétriques écrits s·v0, s·v1)
     if (u1 < u0) [u0, u1] = [u1, u0];
     if (v1 < v0) [v0, v1] = [v1, v0];
     if (y1 < y0) [y0, y1] = [y1, y0];
-    this.add(key, new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0), {
+    const bg = new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0);
+    // `sans` : faces retirées, E O H B S N (+u −u +y −y +v −v) — vues de l'intérieur, elles feraient cloison
+    if (sans) bg.setIndex([...bg.index.array].filter((_, i) => !sans.includes('EOHBSN'[(i / 6) | 0])));
+    this.add(key, bg, {
       u: (u0 + u1) / 2, y: (y0 + y1) / 2, v: (v0 + v1) / 2, color, uvScale,
     });
     // la texture à fenêtres couvrait aussi le DESSUS du pavé : un damier de
@@ -683,24 +687,39 @@ const DARK = 0x2a2420;
 
 // Église gothique (Saint-Jean, Saint-Nizier). u = 0 au centre, façade à
 // l'ouest (u négatif), chevet à l'est.
+// anneau en arc brisé (voussure) : contour extérieur puis intérieur, d'un seul tenant
+function anneauBrise(wo, ho, wi, hi) {
+  const pts = (w, h) => pointedShape(w, h).getPoints(6).slice(1).filter((p, i, a) => i === 0 || p.distanceTo(a[i - 1]) > 1e-5);
+  const arc = (w, h) => { const p = pts(w, h); while (p.length && p[p.length - 1].y < 1e-6) p.pop(); if (p[0].y > 1e-6) p.unshift(new THREE.Vector2(w / 2, 0)); p.push(new THREE.Vector2(-w / 2, 0)); return p; };
+  return new THREE.Shape([...arc(wo, ho), ...arc(wi, hi).reverse()]);
+}
+
 function gothicChurch(k, L, W, o) {
-  const { stone = STONE_SJ, nave = 18, aisle = 9, tower = 24, spire = 0, roof = TILE_ROOF, roofH = 3.2, portals = 3, spireTint = null, niche = false } = o;
+  const { stone = STONE_SJ, nave = 18, aisle = 9, tower = 24, spire = 0, roof = TILE_ROOF, roofH = 3.2, portals = 3, spireTint = null, niche = false, ouvert = false } = o;
+  const plein = { collide: !ouvert, sans: ouvert ? 'B' : '' };
+  // volume percé par le transept (Saint-Jean, u de −0,2 à 4,4) : trois tronçons sans cloison entre eux
+  const vaisseau = (u0, u1, y0, y1, v, haut) => {
+    if (!ouvert) return k.box('stone', u0, u1, y0, y1, -v, v, stone, { collide: true });
+    k.box('stone', u0, -0.2, y0, y1, -v, v, stone, { sans: 'EB' });
+    k.box('stone', -0.2, 4.4, y0, y1, -v, v, stone, { sans: haut });
+    k.box('stone', 4.4, u1, y0, y1, -v, v, stone, { sans: 'OB' });
+  }; // `ouvert` : on y entre, les murs sont posés par cathedrale.js
   const uF = -L / 2 + 2.2;                  // nu de la façade
   const uA = L / 2 - Math.min(W * 0.45, 7); // départ de l'abside
   const nw = Math.min(W * 0.48, 9);         // largeur de la nef haute
   const hw = W / 2;
   const ow = hw - 1.5;                      // nu des bas-côtés
   // bas-côtés + chapelles latérales, toits en appentis
-  k.box('stone', uF + 1, uA, -3, aisle, -ow, ow, stone, { collide: true });
+  vaisseau(uF + 1, uA, -3, aisle, ow, 'EOHB');
   const pw = ow - nw / 2 + 0.8;
   for (const s of [-1, 1]) {
-    k.add('slate', new THREE.BoxGeometry(uA - uF - 1, 0.35, pw / Math.cos(0.32)), {
-      u: (uF + uA) / 2 + 0.5, y: aisle + Math.tan(0.32) * pw / 2, v: s * (nw / 2 + pw / 2 - 0.4),
+    for (const [a, b] of ouvert ? [[uF + 1, -0.2], [4.4, uA]] : [[uF + 1, uA]]) k.add('slate', new THREE.BoxGeometry(b - a, 0.35, pw / Math.cos(0.32)), {
+      u: (a + b) / 2, y: aisle + Math.tan(0.32) * pw / 2, v: s * (nw / 2 + pw / 2 - (ouvert ? -0.08 : 0.4)),
       rx: s * 0.32, color: roof,
     });
   }
   // nef haute et son toit
-  k.box('stone', uF + 1, uA + 0.5, aisle - 1, nave, -nw / 2, nw / 2, stone, { collide: true });
+  vaisseau(uF + 1, uA + 0.5, aisle - 1, nave, nw / 2, 'EOBSN');
   k.add('slate', roofGeo(uA - uF, nw + 0.8, roofH, 0), { u: (uF + uA) / 2 + 0.5, y: nave, color: roof });
   k.box('stone', uF + 1, uA + 0.5, nave - 0.4, nave, -nw / 2 - 0.3, nw / 2 + 0.3, stone);
   // travées : contreforts à pinacle, arcs-boutants, vitraux
@@ -714,25 +733,25 @@ function gothicChurch(k, L, W, o) {
       k.box('stone', u - 0.45, u + 0.45, -1, aisle + 2.4, s * ow - 0.75, s * ow + 0.75, stone);
       k.add('stone', new THREE.ConeGeometry(0.55, 2, 4), { u, y: aisle + 3.4, v: s * ow, ry: Math.PI / 4, color: stone });
       // arc-boutant : du contrefort au mur haut de la nef
-      k.add('stone', new THREE.BoxGeometry(0.45, 0.55, fly), {
-        u, y: aisle + 1.8 + dy / 2, v: s * (nw / 2 + dv / 2), rx: s * Math.atan2(dy, dv), color: stone,
+      if (!ouvert || u < -0.5 || u > 4.6) k.add('stone', new THREE.BoxGeometry(0.45, 0.55, fly - (ouvert ? 0.5 : 0)), {
+        u, y: aisle + 1.8 + dy / 2, v: s * (nw / 2 + dv / 2 + (ouvert ? 0.25 : 0)), rx: s * Math.atan2(dy, dv), color: stone,
       });
       if (i < nb) {
         const um = u + bay / 2;
         // claire-voie (nef haute) et fenêtre de bas-côté
-        k.add('glass', lancet(1.6, 4.8), { u: um, y: aisle + 0.4, v: s * (nw / 2 + 0.05), ry: s > 0 ? 0 : Math.PI, keepUV: true });
+        if (!ouvert || um < 0 || um > 4.2) k.add('glass', lancet(1.6, 4.8), { u: um, y: aisle + 0.4, v: s * (nw / 2 + 0.05), ry: s > 0 ? 0 : Math.PI, keepUV: true });
         k.add('glass', lancet(1.8, 4.4), { u: um, y: 2.2, v: s * (ow + 0.05), ry: s > 0 ? 0 : Math.PI, keepUV: true });
       }
     }
   }
   // chevet : abside polygonale (8 pans) + couronne de chapelles basses
   const ra = nw / 2 + 0.2;
-  k.add('stone', new THREE.CylinderGeometry(ra, ra, nave + 3, 8), { u: uA, y: (nave - 3) / 2, color: stone });
+  k.add('stone', ouvert ? new THREE.CylinderGeometry(ra, ra, nave + 3, 4, 1, false, 0, Math.PI) : new THREE.CylinderGeometry(ra, ra, nave + 3, 8), { u: uA, y: (nave - 3) / 2, color: stone });
   k.add('slate', new THREE.ConeGeometry(ra + 0.4, roofH + 0.6, 8), { u: uA, y: nave + (roofH + 0.6) / 2, color: roof });
   const rc = Math.min(ow, ra + 3.2);
   k.add('stone', new THREE.CylinderGeometry(rc, rc, aisle + 3, 10, 1, false, 0, Math.PI), { u: uA, y: (aisle - 3) / 2, color: stone });
-  k.add('slate', new THREE.ConeGeometry(rc + 0.3, 2.2, 10, 1, false, 0, Math.PI), { u: uA, y: aisle + 1.1, color: roof });
-  k.solid(uA, uA + ra, -3, nave, -ra * 0.8, ra * 0.8);
+  k.add('slate', new THREE.ConeGeometry(rc + 0.3, 2.2, 10, 1, !!ouvert, 0, Math.PI), { u: uA, y: aisle + 1.1, color: roof });
+  if (!ouvert) k.solid(uA, uA + ra, -3, nave, -ra * 0.8, ra * 0.8);
   const ap = ra * Math.cos(Math.PI / 8) + 0.05;
   for (let i = 0; i < 4; i++) {
     const t = ((i + 0.5) * Math.PI) / 4; // centres des pans tournés vers l'est
@@ -741,10 +760,18 @@ function gothicChurch(k, L, W, o) {
 
   // tours du transept (Saint-Jean), sur les bas-côtés, de part et d'autre
   if (o.transept) {
-    const ut = uF + (uA - uF) * 0.62;
+    const ut = ouvert ? 2.1 : uF + (uA - uF) * 0.62;
     for (const s of [-1, 1]) {
       const tv = s * (nw / 2 + 2.1);
-      k.box('stone', ut - 2.3, ut + 2.3, -2, nave + 3.4, tv - 2.3, tv + 2.3, stone, { collide: true });
+      if (ouvert) k.box('stone', ut - 2.3, ut + 2.3, aisle - 0.6, nave, tv - 2.3, tv + 2.3, stone, { sans: s > 0 ? 'HBN' : 'HBS' });
+      k.box('stone', ut - 2.3, ut + 2.3, ouvert ? nave - 0.1 : -2, nave + 3.4, tv - 2.3, tv + 2.3, stone, { collide: !ouvert });
+      if (ouvert) { // rose du transept, contreforts au pied de la tour
+        const g = new THREE.CircleGeometry(1.55, 24), uv = g.attributes.uv.array;
+        for (let i = 0; i < uv.length; i += 2) uv[i] *= 0.5;
+        k.add('glass', g, { u: ut, y: 12.2, v: tv + s * 2.34, ry: s > 0 ? 0 : Math.PI, keepUV: true });
+        k.add('stone', new THREE.TorusGeometry(1.66, 0.2, 6, 24), { u: ut, y: 12.2, v: tv + s * 2.34, color: stone });
+        for (const d of [-2.3, 2.3]) k.box('stone', ut + d - 0.35, ut + d + 0.35, aisle, nave + 2.6, tv + s * 2.1, tv + s * 2.75, stone);
+      }
       k.box('stone', ut - 2.6, ut + 2.6, nave + 3.4, nave + 3.9, tv - 2.6, tv + 2.6, stone);
       k.add('plain', new THREE.ShapeGeometry(pointedShape(1, 2.8), 6), { u: ut - 2.33, y: nave - 0.5, v: tv, ry: -Math.PI / 2, color: DARK });
     }
@@ -756,7 +783,12 @@ function gothicChurch(k, L, W, o) {
   const fw = Math.min(Math.min(W, 22) / 2, o.frontHalf ?? Infinity);
   const fh = nave + 1.5;
   const uf = uF - 1.2; // plan de la façade
-  k.box('stone', uf, uF + 1.4, -3, fh, -fw, fw, stone, { collide: true });
+  if (ouvert) { // portail central percé : deux trumeaux, un linteau, un seuil
+    const d = ouvert.demi / k.k, h = (ouvert.h + 0.16) / k.kh;
+    for (const s of [-1, 1]) k.box('stone', uf, uF + 1.4, -3, fh, s * d, s * fw, stone);
+    k.box('stone', uf, uF + 1.4, h, fh, -d, d, stone);
+    k.box('stone', uf - 0.7, uF + 1.4, -3, 0.09, -d, d, stone);
+  } else k.box('stone', uf, uF + 1.4, -3, fh, -fw, fw, stone, { collide: true });
   // pignon central derrière la galerie
   k.add('stone', gableGeo(nw + 1.2, 3.2, 1.2), { u: uF - 0.4, y: fh, ry: -Math.PI / 2, color: stone });
   // galerie de colonnettes entre deux cordons
@@ -813,6 +845,30 @@ function gothicChurch(k, L, W, o) {
   pv.forEach((v, i) => {
     const w = portals === 1 ? 3.8 : i === 1 ? Math.min(3.8, 2 * (bvC - bwC) - 1.15) : Math.min(3, 2 * (fw - pvS) - 1.3);
     const h = w * 1.6;
+    if (portals === 3) { const uf = uF - 1.2 - (i === 1 ? 0 : 0.2); // (22/12/2026) voussures qui s'enfoncent vers la porte, tympan, vantaux
+      for (let r = 0; r < 3; r++) {
+        const g = 0.5 - r * 0.17, q = 0.33 - r * 0.17, ep = 0.78 - r * 0.24;
+        k.add('stone', new THREE.ExtrudeGeometry(anneauBrise(w + g * 2, h + g, w + Math.max(0, q) * 2, h + Math.max(0, q)), { depth: ep, bevelEnabled: false, curveSegments: 6 }), {
+          u: uf, y: 0, v, ry: -Math.PI / 2, color: r % 2 ? 0xc9bb9c : stone,
+        });
+      }
+      const D = i === 1 && ouvert ? { d: ouvert.demi / k.k, h: (ouvert.h + 0.16) / k.kh } : { d: w * 0.36, h: h * 0.6 };
+      const T = pointedShape(w, h), n = new THREE.Path();
+      n.moveTo(-D.d, 0.002); n.lineTo(-D.d, D.h); n.lineTo(D.d, D.h); n.lineTo(D.d, 0.002); n.closePath(); T.holes.push(n);
+      k.add('stone', new THREE.ShapeGeometry(T, 6), { u: uf - 0.05, y: 0, v, ry: -Math.PI / 2, color: 0xd8ccb2 });
+      k.box('stone', uf - 0.2, uf, D.h, D.h + 0.22, v - D.d - 0.12, v + D.d + 0.12, 0xbfb092);
+      // scènes du tympan : trois figures en relief sous l'arc
+      for (const d of [-0.9, 0, 0.9]) k.add('stone', new THREE.CapsuleGeometry(0.11, d ? 0.3 : 0.5, 3, 6), { u: uf - 0.08, y: D.h + (d ? 0.48 : 0.6), v: v + d * w * 0.24, color: 0xcbbd9f });
+      if (!(i === 1 && ouvert)) {
+        k.box('plain', uf - 0.03, uf + 0.05, 0, D.h, v - D.d, v + D.d, 0x4a3524);
+        k.box('plain', uf - 0.07, uf - 0.02, 0, D.h, v - 0.03, v + 0.03, 0x241a12);
+        for (const f of [0.18, 0.5, 0.82]) k.box('plain', uf - 0.06, uf - 0.02, D.h * f, D.h * f + 0.06, v - D.d + 0.06, v + D.d - 0.06, 0x2a2320);
+      }
+      k.add('stone', gableGeo(w + 1.0, h * 0.3 + 1.5, 0.3), { u: uf + 0.1, y: h * 0.7, v, ry: -Math.PI / 2, color: 0xe2d6bc });
+      // médaillons sculptés des ébrasements (la vraie façade en compte des centaines)
+      for (const sd of [-1, 1]) for (let c = 0; c < 2; c++) for (let l = 0; l < 6; l++) k.add('stone', new THREE.CylinderGeometry(0.075, 0.085, 0.03, 8), { u: uf - 0.8 + c * 0.24, y: 0.3 + l * 0.3, v: v + sd * (w / 2 + 0.415 - c * 0.17), rz: Math.PI / 2, color: 0xbfb092 });
+      return;
+    }
     for (let r = 0; r < 3; r++) {
       const ww = w + (2 - r) * 0.5, hh = h + (2 - r) * 0.45;
       k.add('stone', new THREE.ExtrudeGeometry(pointedShape(ww, hh), { depth: 0.22, bevelEnabled: false, curveSegments: 6 }), {
@@ -828,12 +884,12 @@ function gothicChurch(k, L, W, o) {
   // tours de façade : carrées et tronquées à balustrade (Saint-Jean) ou
   // coiffées d'une flèche à clochetons (Saint-Nizier). Demi-côté `th`
   // proportionné à la façade (Saint-Jean : tours de ~8 m, façade de 30 m)
-  const th = Math.min(2.6, fw * 0.27);
+  const th = Math.min(2.6, fw * 0.27) - (ouvert ? 0.1 : 0), tb = ouvert ? uF + 3.6 : uF + 4; // (ouvert : rien ne dépasse dans la nef)
   for (const s of [-1, 1]) {
     const tv = s * (fw - th);
-    k.box('stone', uf - 0.2, uF + 4, -3, tower, tv - th, tv + th, stone, { collide: true });
+    k.box('stone', uf - 0.2, tb, -3, tower, tv - th, tv + th, stone, plein);
     k.box('stone', uf - 0.4, uF + 4.2, tower - 5.2, tower - 4.8, tv - th - 0.2, tv + th + 0.2, stone);
-    k.box('stone', uf - 0.4, uF + 4.2, tower * 0.45 - 0.2, tower * 0.45 + 0.2, tv - th - 0.2, tv + th + 0.2, stone);
+    k.box('stone', uf - 0.4, tb + 0.2, tower * 0.45 - 0.2, tower * 0.45 + 0.2, tv - th - 0.2, tv + th + 0.2, stone);
     for (const d of [-1, 1]) {
       k.add('plain', new THREE.ShapeGeometry(pointedShape(th * 0.42, 3.2), 6), {
         u: uf - 0.23, y: tower - 4.5, v: tv + d * th * 0.46, ry: -Math.PI / 2, color: DARK,
@@ -880,7 +936,7 @@ function gothicChurch(k, L, W, o) {
 }
 
 function buildSaintJean(k, fr) {
-  gothicChurch(k, Math.min(fr.L, 48), Math.min(fr.W, 22), { transept: true, nave: 18, aisle: 9.5, tower: 23.5, frontHalf: fr.frontHalf });
+  gothicChurch(k, Math.min(fr.L, 48), Math.min(fr.W, 22), { transept: true, nave: 18, aisle: 9.5, tower: 23.5, frontHalf: fr.frontHalf, ouvert: PORTE });
 }
 
 function buildSaintNizier(k, fr) {
@@ -1820,6 +1876,7 @@ export function buildMonuments(ctx, data) {
     else if (id === 'palais-justice') { buildPalaisJustice(k, fr); emoji = '⚖️'; }
     else if (id === 'palais-saint-pierre') { buildPalaisSaintPierre(k, fr); emoji = '🖼️'; }
     k.build(mats, nom);
+    if (id === 'saint-jean') buildInterieurSaintJean(ctx, new Kit(ctx, frReal.x, frReal.z, y0, frReal.ax, frReal.az));
     ctx.pois?.push({ id, nom, emoji, x: fr.x, z: fr.z });
     if (id === 'saint-jean') {
       // La place Saint-Jean et sa fontaine s'étendent devant la façade

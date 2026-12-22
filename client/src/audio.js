@@ -441,6 +441,19 @@ export const audio = {
     tone(1100, 0.04, { type: 'square', gain: 0.12, at: d * 0.88 });
     noise(0.06, { type: 'highpass', freq: 1500, gain: 0.12, at: d * 0.9 });
   },
+  // Bouteille brisée (nuit de survie) : claquement, puis les éclats qui tintent
+  verre(vol = 1) {
+    if (!ctx) return;
+    noise(0.07, { type: 'highpass', freq: 2600, gain: 0.42 * vol });
+    noise(0.03, { type: 'lowpass', freq: 700, gain: 0.3 * vol });
+    for (let i = 0; i < 7; i++) tone(2300 + Math.random() * 3600, 0.05 + Math.random() * 0.12, { gain: 0.05 * vol, at: 0.03 + i * 0.035 + Math.random() * 0.03 });
+  },
+  // Alarme de voiture : un « ouin-ouin » par appel
+  alarme(vol = 1) {
+    if (!ctx || vol < 0.02) return;
+    tone(820, 0.36, { type: 'square', gain: 0.09 * vol, slideTo: 1240 });
+    tone(1240, 0.36, { type: 'square', gain: 0.09 * vol, at: 0.38, slideTo: 820 });
+  },
   // Néon cassé : claquement de verre, grésillement électrique qui meurt
   neonPop(vol = 1) {
     if (!ctx) return;
@@ -1016,6 +1029,10 @@ export const audio = {
     return jouer(mouille ? 'passe-mouille' : `passe-${hasard(2)}`, { vol, pan, panFin: -pan, flou: 0.08 });
   },
   cloche(vol = 1, pan = 0, rate = 1, at = 0) { return !!ctx && jouer('cloche', { vol, pan, rate, at, flou: 0 }); },
+  coq(vol = 1, pan = 0) { // horloge astronomique de Saint-Jean
+    if (!ctx || jouer('coq', { vol, pan, flou: 0.02 })) return;
+    [[520, 0], [780, 0.16], [1040, 0.34], [700, 0.8]].forEach(([f, at]) => tone(f, 0.22, { type: 'sawtooth', gain: 0.05 * vol, at }));
+  },
   horn() {
     if (!ctx) return;
     if (jouer('klaxon', { vol: 0.6, flou: 0.01 })) return;
