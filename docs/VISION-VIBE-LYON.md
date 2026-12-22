@@ -1,0 +1,44 @@
+# Vibe Lyon — Vision vivante
+
+Document évolutif, 22 décembre 2026. Les priorités ci-dessous sont des propositions, pas des engagements ni des fonctionnalités validées.
+
+## Vision
+Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosité, pour retrouver ses amis, explorer et progresser. Privilégier le plaisir et la densité à la taille brute. Pas de vitrine musicale forcée ni de récompenses quotidiennes artificielles.
+
+## P0 — Fondations
+- [ ] Stress test serveur reproductible : audit CPU/RAM/réseau, clients simulés réalistes, paliers 1/10/25/50/100/200/500/1000 uniquement si stables, latence p95, erreurs, tick, seuils d'arrêt, environnement isolé, IA simulée, aucun coût sans accord. Rapport capacité et marge.
+- [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier.
+- [ ] Enrichir progressivement la carte, corriger relief et routes, préserver les monuments.
+
+## Avant ouverture publique — Participation communautaire et sécurité
+- [ ] Panneaux arcade bugs/propositions : saisie clavier libre, coordonnées X/Y/Z du jeu pour les bugs, votes +/− uniques par compte, statuts et modération.
+- [ ] Export GitHub vers une file de triage après filtrage des données personnelles ; aucun déclenchement automatique de mission.
+- [ ] Tout contenu joueur, y compris emojis, Unicode invisible, images et liens, est non fiable. Haiku résume et classe en environnement isolé, sans secrets ni outils sensibles ; les résumés restent non fiables.
+- [ ] Revue avec Polo, Claude ou ChatGPT ; approbation explicite de Polo avant toute exécution, dépense ou modification du code. Tester les injections et abus avant ouverture publique.
+
+## P1 — Plaisir et identité
+- [ ] Courses Choulans, drift, VTT Valange Cup, scores et meilleures actions.
+- [ ] Découvertes, objets cachés, PNJ humoristiques, quêtes et rencontres imprévues.
+- [ ] Radios aux identités distinctes, musique spatialisée dans bars, parcs, sous les ponts et véhicules ; éviter les stéréotypes et laisser des zones silencieuses. Cache client, compression, CDN si nécessaire. Vérifier les droits de diffusion des morceaux avant publication.
+- [ ] Concerts, salles, open airs et festivals selon horaires ; tester les foules et les performances.
+
+## P2 — Téléphone intégré
+- [ ] Interface téléphone : contacts, messages, GPS, rendez-vous, événements, missions PNJ.
+- [ ] Chat vocal de proximité et appels privés à distance (WebRTC à étudier), consentement, mute, blocage, signalement ; identifiants du jeu uniquement.
+- [ ] Radio et écouteurs virtuels, appareil photo intégré remplaçant progressivement le menu photo, galerie des meilleures actions.
+- [ ] Commander un taxi/VTC fictif, transport PNJ puis éventuellement joueur.
+
+## P3 — Habitations
+- [ ] Choisir un bâtiment résidentiel ou terrain autorisé, sans demander d'adresse réelle ; monuments et bâtiments publics protégés.
+- [ ] Intérieurs instanciés et chargés à la demande, sauvegarde des aménagements, permissions de visite.
+- [ ] Décorations trouvées sur la carte, magasins fictifs, trophées, garage, chaîne hi-fi et invitations d'amis.
+
+## P4 — Expansion
+- [ ] Lyon–Chamonix : route/train, quêtes Mont-Blanc, motoneige, identité locale.
+- [ ] Étudier séparation des zones serveur seulement après mesures ; ne pas changer de VPS par anticipation.
+
+## Méthode de décision
+Pour chaque idée : plaisir attendu, effort, dépendances, coût, impact FPS/serveur, test d'acceptation. Commencer par un prototype minimal jouable. Tester avec les proches avant ouverture publique. Les cases ne sont cochées qu'après validation. Claude et les autres contributeurs peuvent proposer des modifications par PR.
+
+## Journal des décisions
+- 2026-12-22 : brainstorming initial ; priorité proposée aux mesures de performance et au plaisir de jeu. Ordre à valider avec Polo.
