@@ -2002,6 +2002,7 @@ async function boot() {
     gore,
     getDamage: () => weapon.damage,
     estAccroupi: () => controls.crouched,
+    impact: (p) => weapon.fx.spawnImpact(p),
     onAttack: (dmg = 8) => {
       if (ctx.drivenCar?.()) return; // portières verrouillées
       net.send({ t: 'ouch', dmg, by: 'un gone zombie' });

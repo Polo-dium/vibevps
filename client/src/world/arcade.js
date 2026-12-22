@@ -63,6 +63,14 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
   };
   const cx = 0, cz = 0;
   ctx.pois?.push({ id: 'arcade', nom: "Salle d'arcade", emoji: '🕹️', x: cx, z: cz });
+  // REFUGE des nuits d'invasion (world/survie.js) : la porte se barricade
+  {
+    const [px, pz] = toWorld(0, d / 2 - 0.3), [qx, qz] = toWorld(0, d / 2 + 0.7);
+    (realCtx.refuges ??= []).push({
+      id: 'arcade', nom: "la salle d'arcade", x: px, y: 0, z: pz, nx: qx - px, nz: qz - pz, w: doorWidth, h: doorHeight,
+      dedans: (x, z) => { const dx = x - acx, dz = z - acz; return Math.abs(dx * yCos - dz * ySin) < w / 2 && Math.abs(dx * ySin + dz * yCos) < d / 2 - 0.3; },
+    });
+  }
   const t = 0.6;
   const south = cz + d / 2, north = cz - d / 2;
   const west = cx - w / 2, east = cx + w / 2;
