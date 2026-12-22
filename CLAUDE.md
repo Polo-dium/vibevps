@@ -3669,3 +3669,8 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
 - `ui/phoneGps.js` (PUR) + `phoneGps.css`, branchés dans `ui/map.js` : la carte M s'ouvre en PLEIN ÉCRAN et peut se réduire en téléphone ; le dernier choix est retenu (`lyon_carte_taille`). ACTIVITÉS : `activityCategory(poi)` range les POI d'après leur id (une nouvelle activité = son id dans une des expressions ; jamais un lieu secret), `listActivities` ne garde que le plus proche de chaque nom.
 - MINI-GPS (`world/guide.js`, `#guide-hud.phone-gps`) : en haut à GAUCHE (à droite il passait sous les boutons tactiles), sous l'encart de quête, réduit à la flèche et la distance quand la hauteur manque (`.compact`). La colonne dorée sur la destination est là pour tout le monde. LUNETTES GPS après 10 destinations différentes guidées (`vibevps_gps_v1:<compte>`, local) : flèche et distance en haut au centre, comme avant.
 - `ctx.guide.go({ … })` sans `phone: true` (train, course) garde le bandeau d'origine.
+
+### GPS aérien (22/12/2026)
+
+- `world/guideVol.js` (PUR, `tools/test-guide-vol.mjs`) : en vol (`vol` = jetpack, avion, parachute, chute libre) à plus de 5 m du sol LOCAL pendant 0,5 s, le guidage donne le cap direct et la distance à vol d'oiseau (`↓ 90 m` au-dessus du but) ; retour aux rues sous 2 m. Pas d'arrivée annoncée à plus de 25 m du but en hauteur. Flèche = cap de la CAMÉRA en vol. `ctx.guide.aerien`. Itinéraires à pied inchangés.
+- `controls.position.y` = les PIEDS (la caméra est 1,62 m au-dessus).

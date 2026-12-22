@@ -1710,8 +1710,15 @@ async function boot() {
     onToast: ui.toast,
     onPing: (x, z, o) => rdv.mine(x, z, o),
   });
+  const guideVue = new THREE.Vector3();
   createGuide(ctx, {
-    getPlayer: () => ({ x: controls.position.x, z: controls.position.z, yaw: controls.yaw }),
+    getPlayer: () => {
+      const p = controls.position, v = controls.vehicle;
+      // en vol (jetpack, avion, parachute) : le guidage passe au cap direct
+      const vol = controls.flying || controls.skydiving || controls.parachuteOpen || !!(v?.plane && !v.remoteControl);
+      const d = vol ? camera.getWorldDirection(guideVue) : null;
+      return { x: p.x, z: p.z, yaw: controls.yaw, vol, pieds: p.y, regard: d ? Math.atan2(-d.x, -d.z) : controls.yaw };
+    },
     notify: ui.toast,
   });
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
