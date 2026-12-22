@@ -124,12 +124,15 @@ export function terrasserRues(roads, H, rect) {
 // K × K. Les bords partagés avec une case restée grande gardent sa ligne droite
 // (aucune fente). `geo.userData.fin` : Map case → 1er sommet (hauteur exacte du
 // maillage : meshHeightFn de greens.js).
-const K = 4;
-export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2 }) {
+// `tresFin(x, z)` : cases découpées en KF × KF (mailles de ~1 m, piste de VTT) ;
+// contre une voisine en K × K, leur bord suit la ligne brisée de celle-ci.
+const K = 4, KF = 16;
+export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2, tresFin = null }) {
   const { width: W, widthSegments: S } = geo.parameters, step = W / S, N1 = S + 1, half = W / 2;
   const pos = geo.attributes.position, old = pos.count;
   const c0 = (v) => Math.max(0, Math.floor((v + half) / step)), c1 = (v) => Math.min(S - 1, Math.floor((v + half) / step));
-  const cases = new Map();
+  const cases = new Map(), pas = new Map(); // case → 1er sommet, → finesse
+  let total = 0;
   const plat = (ix, iz, u, v) => {
     const a = pos.getY(iz * N1 + ix), b = pos.getY((iz + 1) * N1 + ix), c = pos.getY((iz + 1) * N1 + ix + 1), d = pos.getY(iz * N1 + ix + 1);
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
@@ -142,10 +145,15 @@ export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2 }) {
       const u = (q % 5) / 4, v = ((q / 5) | 0) / 4, X = x + u * step, Z = z + v * step;
       ok = fin(X, Z) || Math.abs(H(X, Z) - plat(ix, iz, u, v)) > tol;
     }
-    if (ok) cases.set(iz * S + ix, old + cases.size * (K + 1) * (K + 1));
+    let tf = false;
+    if (tresFin) for (let q = 0; q < 81 && !tf; q++) tf = tresFin(x + ((q % 9) / 8) * step, z + (((q / 9) | 0) / 8) * step);
+    if (!ok && !tf) continue;
+    const k = tf ? KF : K;
+    cases.set(iz * S + ix, old + total); pas.set(iz * S + ix, k);
+    total += (k + 1) * (k + 1);
   }
   if (!cases.size) return 0;
-  const n = old + cases.size * (K + 1) * (K + 1);
+  const n = old + total;
   const src = {}, dst = {};
   for (const k of Object.keys(geo.attributes)) {
     if (k === 'normal') continue;
@@ -156,30 +164,42 @@ export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2 }) {
   const idx = [], G = geo.index.array;
   for (let c = 0; c < S * S; c++) if (!cases.has(c)) for (let q = 0; q < 6; q++) idx.push(G[c * 6 + q]);
   for (const [c, base] of cases) {
+    const N = pas.get(c), r = N / K; // r > 1 : case très fine
     const ix = c % S, iz = (c / S) | 0, A = [iz * N1 + ix, iz * N1 + ix + 1, (iz + 1) * N1 + ix, (iz + 1) * N1 + ix + 1];
-    const seul = [!cases.has(c - 1), !cases.has(c + 1), !cases.has(c - S), !cases.has(c + S)]; // voisins grands : O E N S
-    for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) {
-      const u = i / K, v = j / K, q = base + j * (K + 1) + i, w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
+    const vois = [pas.get(c - 1), pas.get(c + 1), pas.get(c - S), pas.get(c + S)]; // O E N S (absent : voisine restée grande)
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const u = i / N, v = j / N, q = base + j * (N + 1) + i, w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
       for (const k of Object.keys(src)) {
         const m = geo.attributes[k].itemSize;
         for (let t = 0; t < m; t++) dst[k][q * m + t] = w[0] * src[k][A[0] * m + t] + w[1] * src[k][A[1] * m + t] + w[2] * src[k][A[2] * m + t] + w[3] * src[k][A[3] * m + t];
       }
-      const bord = (i === 0 && seul[0]) || (i === K && seul[1]) || (j === 0 && seul[2]) || (j === K && seul[3]);
-      const coin = (i === 0 || i === K) && (j === 0 || j === K);
-      if (!bord && !coin) dst.position[q * 3 + 1] = H(dst.position[q * 3], dst.position[q * 3 + 2]);
+      const cotes = [i === 0 && 0, i === N && 1, j === 0 && 2, j === N && 3].filter((e) => e !== false);
+      const coin = cotes.length === 2;
+      if (coin || cotes.some((e) => !vois[e])) continue; // (bords : ligne droite de la grande voisine)
+      const X = dst.position[q * 3], Z = dst.position[q * 3 + 2];
+      if (r > 1 && cotes.length && vois[cotes[0]] === K) {
+        // entre deux sommets de la voisine en K × K (ses coins sont ceux de la grande maille)
+        const enX = cotes[0] >= 2, t = (enX ? i : j) / r, a = Math.min(K - 1, Math.floor(t)), f = t - a;
+        const x0 = X - (enX ? (i / N) * step : 0), z0 = Z - (enX ? 0 : (j / N) * step);
+        const bout = (e) => {
+          if (e === 0 || e === K) { const g = enX ? A[(e ? 1 : 0) + (j === N ? 2 : 0)] : A[(i === N ? 1 : 0) + (e ? 2 : 0)]; return src.position[g * 3 + 1]; }
+          return H(x0 + (enX ? (e / K) * step : 0), z0 + (enX ? 0 : (e / K) * step));
+        };
+        dst.position[q * 3 + 1] = bout(a) * (1 - f) + bout(a + 1) * f;
+      } else dst.position[q * 3 + 1] = H(X, Z);
     }
     const Y = (q) => dst.position[q * 3 + 1];
-    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) {
-      const q = base + j * (K + 1) + i, f = [q, q + 1, q + K + 1, q + K + 2], y = f.map(Y);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const q = base + j * (N + 1) + i, f = [q, q + 1, q + N + 1, q + N + 2], y = f.map(Y);
       // bouche de tunnel : pas de sol devant le trou (funicular.js)
-      if (trou?.(dst.position[q * 3] + step / K / 2, dst.position[q * 3 + 2] + step / K / 2, Math.min(...y), Math.max(...y))) continue;
-      idx.push(q, q + K + 1, q + 1, q + K + 1, q + K + 2, q + 1);
+      if (trou?.(dst.position[q * 3] + step / N / 2, dst.position[q * 3 + 2] + step / N / 2, Math.min(...y), Math.max(...y))) continue;
+      idx.push(q, q + N + 1, q + 1, q + N + 1, q + N + 2, q + 1);
     }
   }
   for (const k of Object.keys(dst)) geo.setAttribute(k, new THREE.BufferAttribute(dst[k], geo.attributes[k].itemSize));
   geo.deleteAttribute('normal'); // (refaite à la bonne taille par computeVertexNormals)
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
-  geo.userData.fin = { cases, K, anciens: old };
+  geo.userData.fin = { cases, K, pas, anciens: old };
   return cases.size;
 }
 

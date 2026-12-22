@@ -91,6 +91,9 @@ const BUILTINS = [
   ['grand-prix', 'GRAND PRIX DE LYON'],
   ['grand-prix-ciel', 'GRAND PRIX DU CIEL'], // même barème, mais en avion
   ['petanque', 'PÉTANQUE DE BELLECOUR'], // score = 2000 − cm du cochonnet
+  ['vtt-sarra', 'VTT · LA SARRA'], // descentes à VTT, même barème que les courses
+  ['vtt-fourviere', 'VTT · FOURVIÈRE'],
+  ['vtt-pentes', 'VTT · LES PENTES'],
   ['parkour', 'PARKOUR DES TOITS'], // 36000 − dixièmes, comme les courses
   ['route-mont-blanc', 'LYON → MONT BLANC'], // course de la route des Alpes, même barème (1er tracé, 4,6 km)
   ['route-alpes', 'LYON → MONT BLANC'], // tracé long à trois tunnels (19/12/2026), même barème

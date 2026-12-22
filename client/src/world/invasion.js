@@ -488,7 +488,8 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     if (!active) return;
     // Les gones zombies sortent des traboules de LYON : pas question qu'ils
     // apparaissent autour du joueur pendant sa visite en haute fidélité.
-    if (ctx.inHiFi || ctx.dansCoco) { while (zombies.length) despawn(zombies[0]); return; }
+    if (ctx.inHiFi || ctx.dansCoco || ctx.courseVtt) { // (course de VTT : on finit sa descente)
+      while (zombies.length) despawn(zombies[0]); return; }
 
     // VAGUES : la nuit se corse toutes les 75 s
     activeT += dt;

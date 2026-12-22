@@ -332,6 +332,7 @@ export function setupWs(httpServer) {
         }
         const target = players.get(targetId);
         if (!target || target === me) return;
+        if ((target.eq & 192) === 192) return; // en course de VTT (EQ_VTT | EQ_COURSE) : intouchable jusqu'à l'arrivée
         // Dans l'arène : pas de tir ami, arme imposée par le mode, bouclier d'apparition
         if (!arena.allowHit(id, targetId, now)) return;
 

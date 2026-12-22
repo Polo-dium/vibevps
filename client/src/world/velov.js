@@ -13,7 +13,7 @@ import { MAP } from './mapScale.js';
 // InstancedMesh pour toute la ville, UNE interaction posée sur le plus proche.
 const RED = 0xc4262e, GREY = 0xb4bac0, DARK = 0x1d1f23, STEEL = 0x8d949b;
 
-function pieces() {
+export function pieces() {
   const P = [];
   const add = (g, hex) => {
     g = g.index ? g.toNonIndexed() : g;
@@ -120,7 +120,7 @@ export function buildVelovStations(ctx) {
     return null;
   };
   // Bellecour et les manèges d'abord ; la borne au sud de Bellecour reste la
-  // DERNIÈRE (sarra.js y ouvre la course de VTT)
+  // DERNIÈRE (vtt.js y pose la navette vers la descente de la Sarra)
   const F = ctx.fourviere;
   const cibles = [
     ...(ctx.velovSpots ?? []),

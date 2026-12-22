@@ -11,8 +11,8 @@ import { facadeShaderPatch, facadeShaderPatchCity } from '../render/facade.js';
 import { roadShaderPatch, tickRoadWetness } from '../render/road.js';
 import { banlieuePatch, banlieueTerrain } from './banlieue.js';
 import { buildBanlieue3D } from './banlieue3d.js';
-import { impostorGeometry, leafyImpostorTexture, bareImpostorTexture, coniferImpostorTexture } from './arbresLoin.js';
-import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, coverageMips, everCrownGeometry, everFoliageMaterial } from './trees.js';
+import { imposteurArbre, fonduProche, FONDU0, FONDU1 } from './arbresLoin.js';
+import { treeCrownGeometry, treeTrunkGeometry, treeFoliageMaterial, bareCrownGeometry, bareCrownMaterial, bareTrunkGeometry, planeBarkTexture, everCrownGeometry, everFoliageMaterial, NEIGE_NU, NEIGE_CEDRE } from './trees.js';
 import { addInvisibleWall, addBox, makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import {
@@ -51,6 +51,7 @@ import { buildBasilique } from './basilique.js';
 import { buildEsplanade } from './esplanade.js';
 import { buildCityGlow } from './nappe.js';
 import { planFicelles, buildFicelles } from './funicular.js';
+import { planPiste } from './pisteVtt.js';
 import { planFourviere, terrasserRues, affinerSol, normalesFines } from './colline.js';
 import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
@@ -1288,7 +1289,10 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       F.rect = colline.rect;
       F.ficelles = planFicelles();
       F.pied = hillsBase(...F.monde(42, 0)); // sol au pied du chevet (porte de la crypte)
-      ctx.surFicelle = (x, z) => F.ficelles.sur(x, z) || F.bati(x, z); // ni arbre ni buisson
+      // piste de VTT de la Sarra, terrassée dans le versant nord (pisteVtt.js)
+      F.piste = planPiste((x, z) => hillsBase(x, z) + F.rues.ecart(x, z));
+      ctx.pisteVtt = F.piste;
+      ctx.surFicelle = (x, z) => F.ficelles.sur(x, z) || F.bati(x, z) || F.piste.sur(x, z, 4.2); // ni arbre ni buisson
       ctx.belvedere = { x: -692, z0: -572, z1: -526 };
       ctx.ficelle = null;
       console.info(`⛰️ Colline de Fourvière : ${F.rues.rues} rues terrassées`);
@@ -1305,7 +1309,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       const F = ctx.fourviere;
       if (F) {
         if (x < F.rect.x0 || x > F.rect.x1 || z < F.rect.z0 || z > F.rect.z1) return h;
-        return F.ficelles.sol(x, z, F.sol(x, z, h + F.rues.ecart(x, z)));
+        return F.piste.sol(x, z, F.ficelles.sol(x, z, F.sol(x, z, h + F.rues.ecart(x, z))));
       }
       if (x > ESPL.minX && x < ESPL.maxX && z > ESPL.minZ && z < ESPL.maxZ) {
         h = Math.min(h, basY0);
@@ -1854,9 +1858,9 @@ export function buildTerrainMesh(ctx, bound, data) {
     // mailles de 3 m sous les rues en pente, autour de la basilique et des bouches
     // du funiculaire (colline.js) ; le sol passe 8 cm sous les rubans de rue
     const F = ctx.fourviere, T = ctx.theatre?.rect, t0 = performance.now();
-    const H = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5);
+    const H = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0);
     const n = affinerSol(geo, H, {
-      rect: F.rect, trou: F.ficelles.trou,
+      rect: F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4),
       fin: (x, z) => F.fin(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
       evite: (x, z, d) => (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });
@@ -4622,6 +4626,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const trunkMat = swapMap(new THREE.MeshLambertMaterial({ map: planeBarkTexture() }), 'ecorce', { normalOnly: true, normalScale: 1.4 });
   // tronc + charpentières (world/trees.js) ; l'hiver, tronc seul : la couronne nue porte les siennes
   const trunkGeo = currentSeason() === 'hiver' ? bareTrunkGeometry() : treeTrunkGeometry();
+  fonduProche(trunkMat, 'tronc');
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
   trunkMat.userData.noSeason = true;
   const trunkWhite = new THREE.Color(1, 1, 1), trunkEver = new THREE.Color(0.2, 0.12, 0.09);
@@ -4630,7 +4635,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // vrai — couronne de branches nues au lieu du houppier (photo de Polo)
   const bare = currentSeason() === 'hiver';
   const foliageGeo = bare ? bareCrownGeometry() : treeCrownGeometry(); // houppier en grappe, ombrage cuit
-  const foliageMat = bare ? bareCrownMaterial() : treeFoliageMaterial(0x5b8a3f); // cartes de feuilles (trees.js)
+  // (copie : le matériau d'hiver sert aussi au sous-bois et au bas-port, qui n'ont pas de version lointaine)
+  const foliageMat = fonduProche(bare ? bareCrownMaterial().clone() : treeFoliageMaterial(0x5b8a3f), bare ? 'nu' : 'feuillu'); // cartes de feuilles (trees.js)
   // PERSISTANTS DES COLLINES (11/12/2026) : les bois de Fourvière et des
   // balmes mêlent chênes verts, pins et cèdres aux feuillus. Sans eux, en
   // hiver la colline vue des quais n'était qu'une pelouse (rameaux nus,
@@ -4646,30 +4652,29 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const nEver = ever.filter(Boolean).length, nDec = valid.length - nEver;
   const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, Math.max(1, nDec));
   // cèdres en étages (trees.js, 14/12/2026) : teinte = couleur d'instance
-  const everMat = everFoliageMaterial();
+  const everMat = fonduProche(everFoliageMaterial(), 'cedre');
   everMat.userData.noSeason = true; // persistants : ni roux ni nus
   const everFoliage = new THREE.InstancedMesh(everCrownGeometry(), everMat, Math.max(1, nEver));
 
-  // LOD lointain : au-delà de ~150 m du joueur, troncs+feuillage (12+12
-  // triangles chacun) cèdent la place à un impostor en croix (2 plans
-  // texturés, 4 triangles) — l'essentiel du poids d'un arbre lointain à
-  // l'écran est de toute façon dans son silhouette, pas son volume.
-  const LOD_DIST = 150;
-  // deux panneaux en croix + CHAPEAU vu de dessus (world/arbresLoin.js)
-  const billTex = bare ? bareImpostorTexture() : leafyImpostorTexture();
-  const billGeo = impostorGeometry(false), everGeo = impostorGeometry(true);
-  const billMat = new THREE.MeshBasicMaterial({
-    // Pas de vertexColors : la géométrie n'a pas d'attribut couleur (les
-    // imposteurs sortaient NOIRS) ; la teinte vient des couleurs d'instance.
-    map: billTex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
-  });
+  // LOD LOINTAIN (22/12/2026, arbresLoin.js) : la PHOTO de ces mêmes arbres,
+  // éclairée et enneigée pareil, en fondu tramé entre FONDU0 et FONDU1. La
+  // marge de 8 m couvre le tri d'instlod.js, refait tous les 6 m parcourus.
+  const PROCHE = FONDU1 + 8, LOIN = FONDU0 - 8;
+  const ecorce = planeBarkTexture();
+  const billF = imposteurArbre(ctx.renderer, [
+    // tronc : la couleur d'instance est celle du houppier, l'écorce d'été est donc ramenée à son brun
+    { geo: trunkGeo, y: 1.2, map: ecorce, coul: bare ? null : new THREE.Color(1, 0.55, 0.6) },
+    { geo: foliageGeo, y: 3.6, sy: 0.95, map: foliageMat.map, test: foliageMat.map ? 0.5 : 0, neige: bare ? NEIGE_NU : 1 },
+  ], { color: foliageMat.color, noSeason: bare, densite: bare ? 0.84 : 1.1 }); // (ramure : l'arbre en volume s'éclaircit aussi avec la distance)
+  const billE = imposteurArbre(ctx.renderer, [
+    { geo: trunkGeo, y: 1.2, map: ecorce, coul: new THREE.Color(1, 0.44, 0.47) },
+    { geo: everFoliage.geometry, y: 3.7, sy: 1.1, map: everMat.map, test: everMat.map ? 0.5 : 0, neige: everMat.map ? NEIGE_CEDRE : 1 },
+  ], { noSeason: true });
+  const billGeo = billF.geo, everGeo = billE.geo, billMat = billF.mat;
   const billboards = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
   billboards.userData.noShadow = true;
-  const everBill = new THREE.InstancedMesh(everGeo, new THREE.MeshBasicMaterial({
-    map: coniferImpostorTexture(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide,
-  }), Math.max(1, nEver));
+  const everBill = new THREE.InstancedMesh(everGeo, billE.mat, Math.max(1, nEver));
   everBill.userData.noShadow = true;
-  everBill.material.userData.noSeason = true;
   everBill.frustumCulled = false;
   // Pas de culling global : la sphère englobante de l'InstancedMesh est
   // calculée au premier rendu, quand toutes ses instances sont encore à
@@ -4691,15 +4696,6 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // flottaient en voiles fantômes au-dessus de l'horizon
   let jfd = 0, jfe = 0;
   const farKeep = (t) => !L || (t[3] ?? 0) > 4 * KH;
-  // teinte d'hiver d'un imposteur (valeurs LINÉAIRES), par hachage entier de la position
-  const _olive = new THREE.Color(0.2, 0.3, 0.12);
-  const bareTint = (c, x, z) => {
-    const hb = ((Math.imul(Math.round(x * 3), 374761393) ^ Math.imul(Math.round(z * 3), 668265263)) >>> 0) / 4294967296;
-    const v = 0.85 + ((hb * 31.7) % 1) * 0.3;
-    if (hb < 0.07) return c.clone().setRGB(0.13 * v, 0.08 * v, 0.048 * v); // feuilles mortes qui tiennent
-    if (hb < 0.19) return c.clone().setRGB(0.06 * v, 0.085 * v, 0.05 * v); // lierre
-    return c.clone().setRGB(0.1 * v, 0.082 * v, 0.08 * v);
-  };
   const arbresOmbre = [];
   const arbresSon = [];
   valid.forEach((t, i) => {
@@ -4743,23 +4739,20 @@ export function buildGreenery(ctx, data, rand, full = false) {
       m.setPosition(x, ty + 3.7 * s, z);
       everFoliage.setMatrixAt(je, m);
       everFoliage.setColorAt(je, col);
-      m.makeScale(sx * 1.45, s * 1.25, sx * 1.45); // imposteur au gabarit du cèdre 3D
+      m.makeScale(sx * 1.05, s, sx * 1.05);
       m.setPosition(x, ty, z);
       everBill.setMatrixAt(je, m);
-      // imposteur NON éclairé : vert sombre franc (× 0,8 du vert du cèdre 3D, il sortait turquoise pâle)
-      const ce = col.clone().setRGB(0.085 * k, 0.15 * k, 0.095 * k);
-      everBill.setColorAt(je, ce);
+      everBill.setColorAt(je, col);
       const fk = farKeep(t);
       if (fk) farEver.setMatrixAt(jfe, m);
-      if (fk) farEver.setColorAt(jfe++, ce);
+      if (fk) farEver.setColorAt(jfe++, col);
       je++;
       return;
     }
     m.makeScale(sx, s * 0.95, sx);
     m.setPosition(x, ty + 3.6 * s, z);
     foliage.setMatrixAt(jd, m);
-    // imposteur d'hiver élargi à la couronne nue (ovoïde de 4,4 × 6,5 m)
-    if (bare) m.makeScale(sx * 1.4, s * 1.17, sx * 1.4); else m.makeScale(sx, s, sx);
+    m.makeScale(sx, s, sx);
     m.setPosition(x, ty, z);
     billboards.setMatrixAt(jd, m);
     const fk = farKeep(t);
@@ -4767,14 +4760,8 @@ export function buildGreenery(ctx, data, rand, full = false) {
     // (le hasard est tiré dans les deux saisons : le placement aval ne bouge pas)
     if (bare) col.setHSL(0.1, 0.06, 0.82 + (col.r * 13 % 1) * 0.14); // la teinte est dans les sommets (écorce, rameaux)
     foliage.setColorAt(jd, col);
-    // un ton sous le houppier 3D : celui-ci a une occlusion cuite
-    // hiver : rameaux lointains brun-violet sombre (un bois nu se lit foncé, pas gris clair) —
-    // valeurs LINÉAIRES (0,25 sortait en blanc cassé : la colline de Fourvière semblait en fleurs)
-    // HIVER VU D'EN HAUT (21/12/2026) : un bois nu au soleil est gris-brun CLAIR sur un sol sombre ; quelques
-    // arbres gardent leurs feuilles rousses (jeunes chênes, charmes), d'autres sont pris par le lierre
-    const cb = bare ? bareTint(col, x, z) : col.clone().lerp(_olive, 0.35).multiplyScalar(0.42); // matériau non éclairé : plus sombre
-    billboards.setColorAt(jd, cb);
-    if (fk) farBare.setColorAt(jfd++, cb);
+    billboards.setColorAt(jd, col);
+    if (fk) farBare.setColorAt(jfd++, col);
     jd++;
   });
   farBare.count = Math.max(1, jfd); farEver.count = Math.max(1, jfe);
@@ -4783,33 +4770,19 @@ export function buildGreenery(ctx, data, rand, full = false) {
   if (nEver) { ctx.scene.add(farEver); ctx.farCityExtras.push(farEver); }
   if (nEver) {
     ctx.scene.add(everFoliage, everBill);
-    lodInstances(everFoliage, { maxD: LOD_DIST });
-    lodInstances(everBill, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
+    lodInstances(everFoliage, { maxD: PROCHE });
+    lodInstances(everBill, { minD: LOIN, maxD: () => ctx.viewDistance ?? 2400 });
   }
-  // IMPOSTEURS LA NUIT (17/12/2026) : matériaux non éclairés, que
-  // l'exposition du soir (+34 %) faisait luire — vue d'avion, la colline
-  // boisée scintillait vert pâle comme une guirlande
-  const jour = { value: 1 };
-  for (const mat of [billMat, everBill.material]) {
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uJour = jour;
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uJour;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uJour;');
-    };
-    mat.customProgramCacheKey = () => 'imposteur-arbre';
-  }
-  ctx.updatables?.push(() => { jour.value = 1 - 0.8 * Math.min(1, ctx.env?.night ?? 0); });
   ctx.treeSpots = valid; // (bancs d'essai)
   ctx.arbresOmbre = new Float32Array(arbresOmbre);
   ctx.arbresSon = new Float32Array(arbresSon);
   // canopée peinte sur le sol au loin (greens.js) : les bois vus d'en haut
   paintCanopy(ctx, valid, ever);
-  // Arbres en volume jusqu'à LOD_DIST, imposteurs au-delà (jusqu'à la portée
+  // Arbres en volume jusqu'à FONDU1, imposteurs au-delà (jusqu'à la portée
   // de vue) : seules les instances à portée partent au GPU (render/instlod.js)
-  lodInstances(trunks, { maxD: LOD_DIST });
-  lodInstances(foliage, { maxD: LOD_DIST });
-  lodInstances(billboards, { minD: LOD_DIST, maxD: () => ctx.viewDistance ?? 2400 });
+  lodInstances(trunks, { maxD: PROCHE });
+  lodInstances(foliage, { maxD: PROCHE });
+  lodInstances(billboards, { minD: LOIN, maxD: () => ctx.viewDistance ?? 2400 });
 }
 
 // Cellule de commerce répétable : vitrine profonde, porte, enseigne et store.

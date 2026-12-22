@@ -3,7 +3,8 @@ import { carGeometry, makeCarMaterial } from './carModels.js';
 import { paint } from '../render/sculpt.js';
 import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, CAR_KINDS } from '../player/enginCodes.js';
+import { makeVttModel, mainsPilote, PEDALES, PILOTE_Z } from './vttModele.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -219,10 +220,34 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
       if (!r.human?.isAvatar) g.position.y -= 0.3;
     }
   }
+  // VTT : la position reçue est celle du vélo ; le pilote est debout sur les pédales
+  const vtt = Boolean(eq & EQ_VTT);
+  if (vtt && !r.vtt) { r.vtt = makeVttModel(Math.floor((r.flick ??= Math.random() * 10))); r.vttMains = mainsPilote(0); r.vttP = g.position.clone(); r.vttA = [0, 0, 0]; scene.add(r.vtt); }
+  if (r.vtt) {
+    r.vtt.visible = vtt;
+    if (vtt) {
+      // pente, inclinaison et rotation des roues déduites du mouvement
+      const dx = g.position.x - r.vttP.x, dz = g.position.z - r.vttP.z, d = Math.hypot(dx, dz), A = r.vttA;
+      if (d > 0.02) {
+        const av = -(dx * Math.sin(vry) + dz * Math.cos(vry));
+        if (d < 3) { A[0] += (Math.atan2(g.position.y - r.vttP.y, d) * Math.sign(av || 1) - A[0]) * 0.18; A[2] += av / 0.36; }
+        r.vttP.copy(g.position);
+      }
+      let tour = vry - (r.vttY ?? vry); r.vttY = vry;
+      tour = Math.atan2(Math.sin(tour), Math.cos(tour));
+      A[1] += (Math.max(-0.6, Math.min(0.6, tour * 14)) - A[1]) * 0.08;
+      r.vtt.position.copy(g.position);
+      r.vtt.rotation.set(A[0], vry, A[1], 'YXZ');
+      r.vtt.userData.tourner(A[2]);
+      tmp.set(0, PEDALES, PILOTE_Z).applyEuler(r.vtt.rotation);
+      g.position.add(tmp);
+      g.rotation.y = vry;
+    }
+  }
   g.userData.sit = pedalo || assis || moto; // avatars.js : clip `sit`
-  g.userData.mains = moto && r.motoMains ? r.motoMains : null; // avatars.js : mains au guidon
+  g.userData.mains = moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {
-  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto', 'vtt']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
 }
