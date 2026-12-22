@@ -22,6 +22,15 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 - [ ] Radios aux identités distinctes, musique spatialisée dans bars, parcs, sous les ponts et véhicules ; éviter les stéréotypes et laisser des zones silencieuses. Cache client, compression, CDN si nécessaire. Vérifier les droits de diffusion des morceaux avant publication.
 - [ ] Concerts, salles, open airs et festivals selon horaires ; tester les foules et les performances.
 
+### Conduite et circulation — priorité gameplay actuelle
+- [ ] Adapter la densité du trafic à la largeur réellement praticable des rues, en tenant compte des voitures garées et du gabarit des véhicules.
+- [ ] Ruelles : trafic rare, sens unique si adapté, réservation des passages étroits et priorité de passage pour éviter les face-à-face bloquants ; prévoir un dégagement ou une procédure de récupération.
+- [ ] Rues moyennes : vitesse et densité modérées, zones de croisement ; grands axes : trafic plus fluide et densité supérieure, adaptée aux performances.
+- [ ] Améliorer l'anticipation des PNJ, les distances, le freinage et les intersections ; éviter les apparitions de véhicules devant le joueur sans espace de réaction.
+- [ ] Retravailler direction, freinage, adhérence et caméra pour une conduite arcade plaisante ; élargir discrètement uniquement les points noirs si nécessaire, sans dénaturer Lyon.
+- [ ] Tester un parcours fixe en circulation normale et rapide : collisions par minute, blocages, temps de parcours, FPS et ressenti joueur. Comparer avant/après et ajuster progressivement.
+- [ ] Rejouabilité : fantômes de records, redémarrage immédiat des courses, variantes de trafic et défis facultatifs.
+
 ## P2 — Téléphone intégré
 - [ ] Interface téléphone : contacts, messages, GPS, rendez-vous, événements, missions PNJ.
 - [ ] Chat vocal de proximité et appels privés à distance (WebRTC à étudier), consentement, mute, blocage, signalement ; identifiants du jeu uniquement.
