@@ -9,7 +9,7 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 
 ## P0 — Fondations
 - [ ] Stress test serveur reproductible : audit CPU/RAM/réseau, clients simulés réalistes, paliers 1/10/25/50/100/200/500/1000 uniquement si stables, latence p95, erreurs, tick, seuils d'arrêt, environnement isolé, IA simulée, aucun coût sans accord. Rapport capacité et marge.
-- [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier. *Livré, à valider : mesure de fluidité dans le jeu (☰ → Réglages → 📊 Fluidité). Il manque les relevés de vrais appareils.*
+- [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier. *Livré, à valider : mesure de fluidité dans le jeu (☰ → Réglages → 📊 Fluidité). Premier relevé (tablette, Élevé) : 35 à 52 i/s, carte graphique limitante.*
 - [ ] Enrichir progressivement la carte, corriger relief et routes, préserver les monuments.
 
 ## Avant ouverture publique — Participation communautaire et sécurité
@@ -29,7 +29,7 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 - [ ] Ruelles : trafic rare, sens unique si adapté, réservation des passages étroits et priorité de passage pour éviter les face-à-face bloquants ; prévoir un dégagement ou une procédure de récupération. *Livré, à valider.*
 - [ ] Rues moyennes : vitesse et densité modérées, zones de croisement ; grands axes : trafic plus fluide et densité supérieure, adaptée aux performances. *Livré, à valider.*
 - [ ] Améliorer l'anticipation des PNJ, les distances, le freinage et les intersections ; éviter les apparitions de véhicules devant le joueur sans espace de réaction. *Livré, à valider : feux respectés, priorités, freinage devant les piétons.*
-- [ ] Retravailler direction, freinage, adhérence et caméra pour une conduite arcade plaisante ; élargir discrètement uniquement les points noirs si nécessaire, sans dénaturer Lyon.
+- [ ] Retravailler direction, freinage, adhérence et caméra pour une conduite arcade plaisante ; élargir discrètement uniquement les points noirs si nécessaire, sans dénaturer Lyon. *Commencé : un choc redirige la voiture au lieu de l'arrêter (livré, à valider). Restent direction, freinage, adhérence, caméra.*
 - [ ] Tester un parcours fixe en circulation normale et rapide : collisions par minute, blocages, temps de parcours, FPS et ressenti joueur. Comparer avant/après et ajuster progressivement. *Partiel : `tools/banc-circulation.mjs` mesure collisions et blocages ; il manque FPS réels et ressenti.*
 - [ ] Rejouabilité : fantômes de records, redémarrage immédiat des courses, variantes de trafic et défis facultatifs.
 

@@ -29,7 +29,9 @@ export function buildSky(scene, radius = 470) {
         varying vec3 vPos;
         void main() {
           vPos = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          // au fond de l'image, dessiné APRÈS la ville : ses sept couches de bruit ne sont
+          // calculées que là où l'on voit le ciel (avant : tout l'écran, puis recouvert)
+          gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
         }`,
       fragmentShader: `
         varying vec3 vPos;
@@ -139,7 +141,9 @@ export function buildSky(scene, radius = 470) {
         }`,
     })
   );
-  dome.renderOrder = -10;
+  dome.renderOrder = 1000; // dernier des opaques (les astres, nuages et montagnes, transparents, passent après)
+  dome.userData.horsPanorama = true; // (ni dans la photo de la ville lointaine, ni dans la carte des ombres)
+  dome.name = 'ciel';
   dome.userData.noShadow = true;
   scene.add(dome);
 

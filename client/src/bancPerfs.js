@@ -122,8 +122,9 @@ export function ouvrirBancPerfs(o) {
     { id: 'bloom', nom: 'halo lumineux (bloom)', si: () => post.enabled, faire: (on) => post.setBloom(!on) },
     { id: 'clips', nom: 'enregistrement des clips (F8)', si: () => ctx.clipsActifs?.(), faire: (on) => { state.clipsCoupes = on; } },
     { id: 'repete', nom: 'décor répété (arbres, voitures, mobilier, balcons…)', faire: calque((m) => m.isInstancedMesh) },
+    { id: 'ordre', nom: 'nouvel ordre de dessin (du plus proche au plus loin)', faire: (on) => ctx.ordreProche?.(!on) },
     { id: 'gens', nom: 'personnages', faire: calque((m) => m.isSkinnedMesh) },
-    { id: 'fixe', nom: 'décor fixe (immeubles, sol, monuments)', faire: calque((m) => !m.isInstancedMesh && !m.isSkinnedMesh && m.renderOrder > -4) },
+    { id: 'fixe', nom: 'décor fixe (immeubles, sol, monuments)', faire: calque((m) => !m.isInstancedMesh && !m.isSkinnedMesh && m.renderOrder > -4 && m.name !== 'ciel') },
   ];
   async function unLieu(lieu, etape) {
     const titre = lieu?.nom ?? 'ici';
