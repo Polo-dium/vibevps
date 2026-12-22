@@ -159,7 +159,7 @@ export function createClips({ renderer, ui, quality, isTouch }) {
   function capture() {
     if (state.tournage) highlights.cancel();
     if (!wanted && !highlights.active) { if (enc) stop(); return; }
-    if (!supported || failed || state.tournage) return;
+    if (!supported || failed || state.tournage || state.clipsCoupes) return;
     if (!enc) { start(); return; }
     if (enc.state !== 'configured' || enc.encodeQueueSize > 4) return;
     const now = performance.now();

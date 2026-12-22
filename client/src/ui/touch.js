@@ -150,6 +150,10 @@ export function createTouchControls({
                   <button id="tb-fs">BASCULER</button>
                 </div>
                 <div class="setting-row">
+                  <div><b>📊 Fluidité</b><small>30 s de mesure : ce qui ralentit l’image sur cet appareil</small></div>
+                  <button id="tb-perfs">MESURER</button>
+                </div>
+                <div class="setting-row">
                   <div><b>⏱️ Temps de chargement</b><small>Où passe le temps sur cet appareil (5 derniers)</small></div>
                   <button id="tb-chrono">VOIR</button>
                 </div>
@@ -802,6 +806,7 @@ export function createTouchControls({
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));
+  tap('#tb-perfs', closeThen(() => window.dispatchEvent(new Event('lyon:perfs')))); // bancPerfs.js
   tap('#tb-chrono', closeThen(afficherChronos)); // chrono du chargement (chrono.js)
   tap('#tb-report', closeThen(() => report?.()));
   tap('#tb-qz', closeThen(() => quartiers?.()));

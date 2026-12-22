@@ -453,7 +453,7 @@ async function boot() {
   // courant : c'est elle que lit la boucle jour/nuit plus bas.
   let shadowsEnabled = SHADOWS;
   // Résolution dynamique : facteur appliqué PAR-DESSUS le palier qualité
-  let renderScale = 1;
+  let renderScale = 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
   let aoOn = !VILLE; // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
   let aoCuts = 0;
@@ -2100,6 +2100,17 @@ async function boot() {
       figerDefinition: (k) => { state.tournage = k != null; if (k != null) { renderScale = k; applyRenderScale(); } },
     }));
   }
+  // MESURE DE FLUIDITÉ (menu ☰ → Réglages, menu Commandes, ?banc=perfs) : bancPerfs.js
+  ctx.mesurerFluidite = (auto = false) => import('./bancPerfs.js').then((m) => m.ouvrirBancPerfs({
+    controls, renderer, quality, ctx, scene, post, state, gpuName, auto, notify: ui.toast,
+    reglage: {
+      definition: (k) => { bancEchelle ??= renderScale; renderScale = k != null ? bancEchelle * k : bancEchelle; if (k == null) bancEchelle = null; applyRenderScale(); },
+      figer: (on) => { state.definitionFigee = on; return `définition ×${renderScale.toFixed(1)}, portée ${Math.round(ctx.viewDistance ?? 0)} m, occlusion ${aoOn && post.enabled ? 'oui' : 'non'}, clips ${clips.auto ? 'oui' : 'non'}`; },
+    },
+  }));
+  ctx.clipsActifs = () => clips.auto;
+  window.addEventListener('lyon:perfs', () => ctx.mesurerFluidite());
+  if (/^perfs/.test(new URLSearchParams(location.search).get('banc') ?? '')) setTimeout(() => ctx.mesurerFluidite(), 8000);
   // BANC DES LOTS (?banc=lots) : lots du palier Moyen activés / désactivés
   // en alternance sur l'appareil, temps d'image médian / p95 / p99 (bancLots.js)
   if (/^lots/.test(new URLSearchParams(location.search).get('banc') ?? '')) { // tolère « lots. » (ponctuation collée au lien)
@@ -3037,6 +3048,8 @@ async function boot() {
     renderer.info.autoReset = !ui.diagOn && !state.benchCalls;
     if (ui.diagOn) renderer.info.reset();
     const dt = Math.min(clock.getDelta(), 0.05);
+    const banc = state.banc; // mesure de fluidité (bancPerfs.js)
+    banc?.marque();
 
     gamepad.update(dt);
     controls.update(dt);
@@ -3123,6 +3136,7 @@ async function boot() {
     }
     boomModel.visible = Boolean(state.boombox &&
       (boomMode !== 'held' || (!controls.flying && !controls.vehicle)));
+    banc?.marque('joueur et arme');
     spray.update(dt);
     remotes.update();
     police.update(dt);
@@ -3130,7 +3144,11 @@ async function boot() {
     voice.update();
     range.update(dt);
     npcs.update(dt);
-    for (const u of ctx.updatables) u(dt);
+    banc?.marque('autres joueurs et PNJ');
+    if (banc?.upd) {
+      for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }
+    } else for (const u of ctx.updatables) u(dt);
+    banc?.marque('animations du monde');
 
     // L'arme range la bombe (et inversement)
     if (state.weaponEquipped && state.tagMode) spray.setMode(false);
@@ -3189,7 +3207,7 @@ async function boot() {
     const highUp = camera.position.y - Math.max(0, ctx.terrainHeight?.(camera.position.x, camera.position.z) ?? 0) > 35;
     const shadowNow = highUp ? shadowTick === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
     renderer.shadowMap.autoUpdate = false;
-    if (shadowNow) {
+    if (shadowNow && !banc?.coupes.ombres) {
       renderer.shadowMap.needsUpdate = true;
       // centre CALÉ SUR LA GRILLE DES TEXELS dans le repère de la lumière :
       // en marchant, les bords d'ombre ne grésillent plus (le cadre avance
@@ -3240,7 +3258,7 @@ async function boot() {
       // au bon palier (matériaux et décor allégés compris).
       if (!document.hidden && performance.now() > 25000 && fpsValue < 26) slowTicks += 1;
       else slowTicks = Math.max(0, slowTicks - 2);
-      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage) {
+      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage && !state.definitionFigee) {
         slowTicks = 0;
         quality.set(quality.lower());
         ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`);
@@ -3249,7 +3267,7 @@ async function boot() {
       // par petits crans (jusqu'à 0,6×) ; quand ça respire, on remonte
       // doucement. Invisible sur une machine à l'aise, salvateur ailleurs.
       dynCooldown -= 1;
-      if (dynCooldown <= 0 && !document.hidden && !state.tournage) {
+      if (dynCooldown <= 0 && !document.hidden && !state.tournage && !state.definitionFigee) {
         // Palier Bas : on vise 55-60 (seuil de baisse à 50) et la définition
         // peut descendre jusqu'à 0,5× ; sur PC, les crans s'enchaînent plus
         // vite (l'à-coup de réallocation ne se voit pas comme sur tablette).
@@ -3317,7 +3335,7 @@ async function boot() {
           `AVATARS dessinés ${shown} · animés ${Math.round(avatarStats.animated * 4 / Math.max(1, fpsValue))}/image · PIC ${Math.round(diagPeak)} ms\n` +
           `IMAGE ${sz.x}×${sz.y} · PALIER ${quality.level.toUpperCase()} · OMBRES ${renderer.shadowMap.enabled ? 'OUI' : 'NON'}\n` +
           `MÉMOIRE ${renderer.info.memory.geometries} géom. · ${renderer.info.memory.textures} textures\n` +
-          `GPU ${gpuName}`;
+          `GPU ${gpuName}\nPour savoir ce qui coûte : ☰ → Réglages → 📊 Fluidité`;
         avatarStats.animated = 0;
         diagPeak = 0;
       }
@@ -3336,6 +3354,7 @@ async function boot() {
     killcam.update(); // après controls/remotes : rejoue la scène si besoin
     ui.setCompass(camera.rotation.y);
     tutorial.update(controls.position, ARCADE);
+    banc?.marque('lumière et interface');
     freezer.update(); // après toutes les animations de la frame, avant le rendu
     // avatars hors champ ou trop loin : pas envoyés au GPU (marge plus large
     // au palier Élevé, où ils portent une ombre qui peut entrer dans l'image)
@@ -3344,7 +3363,7 @@ async function boot() {
     // préchauffe en fond (render/prechauffe.js) : une tranche invisible par
     // image tant que tout le décor n'est pas passé une fois au GPU — 2 s
     // après l'arrivée, pas dans l'arène ni en tournage
-    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && performance.now() - loopStart > 2000) {
+    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > 2000) {
       prechauffeFond.step(controls.position);
     }
     if (viewCap) leverBrume();
@@ -3352,11 +3371,14 @@ async function boot() {
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
+    banc?.marque('tri du décor');
     try {
+      for (let i = (banc?.charge ?? 1) - 1; i > 0; i--) { const o = renderer.shadowMap.needsUpdate; post.render(); renderer.shadowMap.needsUpdate = o; } // (rendus répétés de la mesure)
       if (!renderSarra()) post.render();
     } finally {
       chase.end(); // les entrées entre deux images repartent des yeux
     }
+    banc?.marque('envoi du rendu');
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {
       // (moyenne sur la fenêtre d'affichage : la carte d'ombre n'est
