@@ -120,6 +120,8 @@ export function ouvrirBancPerfs(o) {
     { id: 'ombresVille', nom: 'ombres de la ville et lumière du ciel', si: () => !!ctx.cityShadows && !ctx.inHiFi, faire: (on) => ctx.cityShadows.setEnabled(!on) },
     { id: 'ao', nom: 'occlusion ambiante (creux assombris)', si: () => post.enabled && post.ao, faire: (on) => post.setAO(!on) },
     { id: 'bloom', nom: 'halo lumineux (bloom)', si: () => post.enabled, faire: (on) => post.setBloom(!on) },
+    { id: 'msaa', nom: 'anticrénelage ×2 au lieu de ×4', si: () => post.enabled && post.echantillons > 2, faire: (on) => post.regler({ samples: on ? 2 : 4 }) },
+    { id: 'compact', nom: 'couleur compacte de la scène (4 octets au lieu de 8)', si: () => post.enabled, faire: (on) => post.regler({ compact: !on }) },
     { id: 'clips', nom: 'enregistrement des clips (F8)', si: () => ctx.clipsActifs?.(), faire: (on) => { state.clipsCoupes = on; } },
     { id: 'repete', nom: 'décor répété (arbres, voitures, mobilier, balcons…)', faire: calque((m) => m.isInstancedMesh) },
     { id: 'ordre', nom: 'nouvel ordre de dessin (du plus proche au plus loin)', faire: (on) => ctx.ordreProche?.(!on) },

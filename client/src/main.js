@@ -49,6 +49,7 @@ import { createReflections } from './world/reflections.js';
 import { applySeason } from './world/seasons.js';
 import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
 import { createDistanceCuller } from './world/culling.js';
+import { createInterieurs } from './render/interieurs.js';
 import { updateInstanceLods, lodEntries } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
@@ -457,7 +458,11 @@ async function boot() {
   // courant : c'est elle que lit la boucle jour/nuit plus bas.
   let shadowsEnabled = SHADOWS;
   // Résolution dynamique : facteur appliqué PAR-DESSUS le palier qualité
-  let renderScale = 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
+  // (on repart de la définition que l'appareil tenait la dernière fois)
+  const CLE_DEF = 'lyon_definition';
+  const definitionApprise = () => { try { const v = JSON.parse(localStorage.getItem(CLE_DEF))?.[quality.level]; return v >= 0.6 && v <= 1 ? v : 1; } catch { return 1; } };
+  const retenirDefinition = () => { try { localStorage.setItem(CLE_DEF, JSON.stringify({ ...JSON.parse(localStorage.getItem(CLE_DEF) ?? '{}'), [quality.level]: Math.round(renderScale * 100) / 100 })); } catch { /* privé */ } };
+  let renderScale = IS_TOUCH ? definitionApprise() : 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
   let aoOn = !VILLE; // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
   let aoCuts = 0;
@@ -528,12 +533,13 @@ async function boot() {
   }
 
   quality.onChange((preset) => {
-    renderScale = 1; // changer de palier remet la définition à neuf
+    renderScale = IS_TOUCH ? definitionApprise() : 1; // changer de palier : celle que l'appareil tenait à ce palier
     aoOn = !VILLE;
     aoCuts = 0;
     post.setAO(aoOn);
+    post.regler({ samples: 4 });
     viewScale = 1;   // …et la portée de vue
-    renderer.setPixelRatio(basePixelRatio(preset));
+    renderer.setPixelRatio(basePixelRatio(preset) * renderScale);
     post.setEnabled(preset.postfx);
     post.setSize(viewSize().w, viewSize().h);
     renderer.shadowMap.enabled = preset.shadows;
@@ -1932,6 +1938,7 @@ async function boot() {
   // celui à portée de vue. C'est de LOIN le premier poste de draw calls
   // (~700 sur ~950 mesurés au centre-ville) — voir world/culling.js.
   const culler = createDistanceCuller(scene, () => controls.position);
+  const interieurs = createInterieurs(ctx, { scene, camera }); // sous une voûte, la ville cachée ne part plus au GPU
   // (tous ces masquages par distance sont aussi dans ctx.cullers : appliqués
   // une fois AVANT le rendu de préchauffage, qui sinon dessinait — et
   // envoyait au GPU — tout le petit décor et toutes les tuiles du champ)
@@ -2999,7 +3006,8 @@ async function boot() {
   // --- Boucle principale ---
   const clock = new THREE.Clock();
   let fpsAccum = 0, fpsFrames = 0, fpsValue = 60, slowTicks = 0;
-  let dynCooldown = 6; // laisse le démarrage se stabiliser avant d'ajuster
+  const NO_INTERIEURS = new URLSearchParams(location.search).has('nointerieurs'); // (bancs)
+  let dynCooldown = 16; // laisse le démarrage se stabiliser avant d'ajuster
   let infoTimer = 0;
 
   function findNearestInteractable() {
@@ -3338,6 +3346,19 @@ async function boot() {
           aoCuts += 1;
           post.setAO(false);
           dynCooldown = 4;
+        } else if (fpsValue < slowFps && IS_TOUCH && post.enabled && post.echantillons > 2) {
+          // écran dense : ×2 au lieu de ×4 ne se voit pas, et soulage la mémoire de la puce
+          post.regler({ samples: 2 });
+          dynCooldown = 4;
+        } else if (fpsValue < slowFps && !low && renderScale > minScale && cpuMs < 0.72 * (1000 / Math.max(1, fpsValue))) {
+          // C'EST LA CARTE GRAPHIQUE (22/12/2026, relevé de la tablette : 41 et
+          // 29 i/s, « par le nombre de pixels ») : la définition qui tiendrait
+          // ~52 i/s est prise TOUT DE SUITE — les crans de 0,1 toutes les 10 s
+          // laissaient ramer près d'une minute — et retenue pour la prochaine fois.
+          renderScale = Math.max(minScale, Math.min(renderScale - 0.06, Math.max(renderScale - 0.25, renderScale * Math.sqrt(Math.max(10, fpsValue) / 52))));
+          applyRenderScale();
+          retenirDefinition();
+          dynCooldown = 8;
         } else if (fpsValue < slowFps) {
           // On rogne d'abord la PORTÉE DE VUE : c'est elle qui commande le
           // nombre de draw calls (~700 des ~950 mesurés au centre-ville
@@ -3363,8 +3384,9 @@ async function boot() {
           // On rend d'abord la netteté, puis la distance de vue
           if (renderScale < 1) {
             // Remontée par crans plus larges et plus rares (même raison)
-            renderScale = Math.min(1, renderScale + 0.1);
+            renderScale = Math.min(1, renderScale + (IS_TOUCH ? 0.06 : 0.1));
             applyRenderScale();
+            retenirDefinition();
             dynCooldown = 30;
           } else if (viewScale < 1) {
             viewScale = Math.min(1, viewScale + 0.06);
@@ -3429,10 +3451,12 @@ async function boot() {
     setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
     banc?.marque('tri du décor');
+    if (!NO_INTERIEURS) interieurs.avant();
     try {
       for (let i = (banc?.charge ?? 1) - 1; i > 0; i--) { const o = renderer.shadowMap.needsUpdate; post.render(); renderer.shadowMap.needsUpdate = o; } // (rendus répétés de la mesure)
       post.render();
     } finally {
+      interieurs.apres();
       chase.end(); // les entrées entre deux images repartent des yeux
     }
     banc?.marque('envoi du rendu');
@@ -3526,6 +3550,7 @@ async function boot() {
     }
     scene.remove(warm);
   }
+  if (renderScale < 1) applyRenderScale();
   (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);
   loop();
   if (cadre.enAttente) {

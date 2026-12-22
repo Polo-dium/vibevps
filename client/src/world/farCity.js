@@ -28,6 +28,10 @@ const EVERY = 40; // s
 const FADE = 0.6; // s
 const FACES = [0, 1, 4, 5]; // ±X, ±Z (les faces ±Y restent transparentes)
 const PARTS = 4; // passages par face
+// REFLETS SEULS (palier Élevé) : chaque passage coûtait ~20 ms, 16 images de
+// suite, tous les 45 m le long de l'eau — des à-coups en marchant sur les quais.
+// Passages trois fois plus petits, un sur trois images, et plus rarement.
+const PARTS_REFLET = 12, MOVE_REFLET = 110, EVERY_REFLET = 120;
 
 export function createFarCity(ctx, { renderer, scene, revealTiles }) {
   // (18/12/2026, Polo : « en Moyen, en jetpack, c'est assez flou ») : au
@@ -120,13 +124,13 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
   // tuiles d'immeubles au 1er (avec effacement), puis un autre quart à chaque
   // passage SANS effacer (la profondeur est gardée) — le coût d'une face
   // (~1 000 draw calls) est étalé sur 4 images
-  function shootFace(rt, face, p, near, part) {
+  function shootFace(rt, face, p, near, part, parts) {
     const cam = cams[face];
     cube.position.copy(p);
     cube.updateMatrixWorld(true);
     cam.near = near;
     cam.updateProjectionMatrix();
-    const restore = [ctx.revealBuildingTiles?.(part, PARTS)];
+    const restore = [ctx.revealBuildingTiles?.(part, parts)];
     if (part === 0) restore.push(revealTiles?.((m) => m.userData.tileOf === ctx.terrainMesh));
     const tilesSet = ctx.buildingTileMeshes;
     const hidden = [];
@@ -298,12 +302,13 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
         return;
       }
       const moved = lastP ? Math.hypot(p.x - lastP.x, p.z - lastP.z, (p.y - lastP.y) * 0.5) : Infinity;
-      if (moved > (enabled ? MOVE : 45) || now - lastT > EVERY) job = { face: 0, part: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
+      if (moved > (enabled ? MOVE : MOVE_REFLET) || now - lastT > (enabled ? EVERY : EVERY_REFLET)) job = { face: 0, part: 0, parts: enabled ? PARTS : PARTS_REFLET, n: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
       return;
     }
     // un quart de face par image ; ni ciel (+Y) ni sol (−Y) : vides
-    shootFace(rts[1 - front], FACES[job.face], job.p, job.near, job.part);
-    if (++job.part === PARTS) { job.part = 0; job.face++; }
+    if (job.parts !== PARTS && job.n++ % 3) return;
+    shootFace(rts[1 - front], FACES[job.face], job.p, job.near, job.part, job.parts);
+    if (++job.part === job.parts) { job.part = 0; job.face++; }
     if (job.face === FACES.length) {
       if (stats.programmes?.length === 2) stats.programmes.push(renderer.info.programs?.length ?? 0); // après la 1re photo (bancs)
       lastP = job.p; lastT = now;
