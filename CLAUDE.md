@@ -3663,3 +3663,9 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   RÉVÉLATION : table `SCENE` de cocoPng.js (secondes depuis la victoire) — noir et silence, lampes une à une, le mur du fond s'ouvre sur la maquette de Lyon qui se rallume, ce laboratoire en miniature avec deux pions qui bougent comme les joueurs, Coco géante au-dessus, diplômes à l'imprimante. L'alcôve (`FOND`) et la maquette ne sont dessinées qu'à la fin.
   LUMIÈRE : analytique, dans `contaminer` (`uLampes` : 9 rampes de 7 m, `uSpot` : halo de Coco), aucune vraie lumière. SON : `cocoSon.js`, tout synthétisé, à écouter sur `/sons.html` (section 🥥). NON ÉCOUTÉ ici.
   Banc : `window.__game.coco.avancer(sec)` saute dans la mise en scène. Suites et logements : `docs/COCO.md`.
+
+### Téléphone GPS et activités (22/12/2026, PR #55 de ChatGPT, relue et corrigée)
+
+- `ui/phoneGps.js` (PUR) + `phoneGps.css`, branchés dans `ui/map.js` : la carte M s'ouvre en PLEIN ÉCRAN et peut se réduire en téléphone ; le dernier choix est retenu (`lyon_carte_taille`). ACTIVITÉS : `activityCategory(poi)` range les POI d'après leur id (une nouvelle activité = son id dans une des expressions ; jamais un lieu secret), `listActivities` ne garde que le plus proche de chaque nom.
+- MINI-GPS (`world/guide.js`, `#guide-hud.phone-gps`) : en haut à GAUCHE (à droite il passait sous les boutons tactiles), sous l'encart de quête, réduit à la flèche et la distance quand la hauteur manque (`.compact`). La colonne dorée sur la destination est là pour tout le monde. LUNETTES GPS après 10 destinations différentes guidées (`vibevps_gps_v1:<compte>`, local) : flèche et distance en haut au centre, comme avant.
+- `ctx.guide.go({ … })` sans `phone: true` (train, course) garde le bandeau d'origine.

@@ -1,0 +1,25 @@
+/* Téléphone GPS (prototype 2D) : la carte existante conserve le plein écran. */
+#map-frame.phone-mode { width:min(94vw, 430px); height:min(90vh, 760px); border:5px solid #293849; border-radius:28px; padding:12px; box-shadow:0 12px 50px #000b; }
+#map-frame.phone-mode #map-title { flex-wrap:wrap; gap:6px; }
+#map-frame.phone-mode #map-search { order:3; flex:1 0 100%; }
+#map-frame.phone-mode #map-count, #map-frame.phone-mode #map-hint { display:none; }
+#map-frame.phone-mode #map-sel { flex-wrap:wrap; width:max-content; max-width:94%; }
+#map-frame.phone-mode #map-sel-t { flex:1 0 100%; }
+#phone-nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
+#phone-nav button, #phone-activities button { color:#e8f6ff; background:#1b2b3c; border:1px solid #41627a; border-radius:8px; padding:8px; cursor:pointer; font:600 12px system-ui; }
+#phone-nav button[disabled] { opacity:.65; cursor:default; }
+#phone-activities { position:absolute; inset:0; z-index:2; background:#111c28; overflow:auto; padding:12px; color:#e8f6ff; font:600 13px system-ui; }
+#phone-activities.hidden { display:none; }
+#phone-activities h3 { margin:12px 0 6px; }
+#phone-activities button b { float:right; margin-left:8px; color:#ffc23d; }
+#phone-activities button { display:block; text-align:left; width:100%; margin:4px 0; }
+/* En haut à GAUCHE, sous le pseudo : à droite, il passait sous les boutons
+   tactiles (E, TAG…). guide.js le descend sous l'encart de quête, ou ne garde
+   que la flèche et la distance quand la hauteur manque (.compact). */
+#guide-hud.phone-gps { top:calc(84px + env(safe-area-inset-top)); left:calc(14px + env(safe-area-inset-left)); transform:none; width:210px; max-width:42vw; box-sizing:border-box; border-radius:16px; flex-wrap:wrap; }
+#guide-hud.phone-gps span { flex:1 1 0; min-width:0; }
+#guide-hud.phone-gps button { padding:6px 10px; }
+#guide-hud.phone-gps.compact canvas { display:none; }
+#guide-hud.phone-gps canvas { display:block; width:100%; height:auto; border-radius:8px; }
+#guide-hud:not(.phone-gps) canvas { display:none; }
+@media (max-height:500px) { #map-frame.phone-mode { height:96vh; } #guide-hud.phone-gps { width:180px; } }

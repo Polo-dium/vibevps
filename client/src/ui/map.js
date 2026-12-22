@@ -4,6 +4,8 @@ import { riverCx, riverHalf } from '../world/layout.js';
 import { audio } from '../audio.js';
 import { QUARTIERS } from '../../../shared/quartiers.js';
 import { ROAD_M, streetIndex } from './mapGeo.js';
+import { createGpsProgress, listActivities, mapSize, GPS_NOTICE, GPS_UNLOCK } from './phoneGps.js';
+import './phoneGps.css';
 
 // CARTE DE LYON (touche M) — refaite le 17/12/2026 (Polo : « comme un Google
 // Maps ») : plein écran, on la DÉPLACE au doigt / à la souris et on ZOOME
@@ -30,6 +32,9 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   try { found = new Set(JSON.parse(localStorage.getItem(LS_KEY) || '[]')); } catch { /* stockage vierge */ }
   const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify([...found])); } catch { /* plein */ } };
 
+  const store = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
+  const gps = createGpsProgress(store, () => state.auth?.id);
+  const taille = mapSize(store); // plein écran ou téléphone : le dernier choix est retenu
   const overlay = document.createElement('div');
   overlay.id = 'map-overlay';
   overlay.className = 'hidden';
@@ -39,7 +44,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
         <div id="map-search"><input id="map-q" type="search" placeholder="Rechercher un lieu, une rue, un quartier…" autocomplete="off"><div id="map-res" class="hidden"></div></div>
         <span id="map-zoom-btns"><button id="map-me" title="Recentrer sur moi">◎</button><button id="map-qz" title="Guerre des quartiers">🏴</button><button id="map-zo">−</button><button id="map-zi">+</button><button id="map-x" title="Fermer (M)">✕</button></span>
       </div>
-      <div id="map-wrap"><canvas id="map-canvas"></canvas>
+      <div id="phone-nav"><button id="phone-size">Agrandir</button><button id="phone-act" aria-expanded="false">Activités</button><button id="phone-glasses"></button></div>
+      <div id="map-wrap"><canvas id="map-canvas"></canvas><section id="phone-activities" class="hidden" aria-label="Activités"></section>
         <div id="map-sel" class="hidden"><span id="map-sel-t"></span><button id="map-go">🧭 Guider</button><button id="map-rdv">📍 RDV</button><button id="map-sel-x">✕</button></div>
       </div>
       <div id="map-hint">Glisse pour te déplacer · pince ou molette pour zoomer · touche un endroit pour le guidage ou un rendez-vous · M ou Échap pour fermer</div>
@@ -51,6 +57,63 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   const qEl = overlay.querySelector('#map-q'), resEl = overlay.querySelector('#map-res');
   const selEl = overlay.querySelector('#map-sel'), selT = overlay.querySelector('#map-sel-t');
   const rdvBtn = overlay.querySelector('#map-rdv');
+  const frameEl = overlay.querySelector('#map-frame');
+  const activities = overlay.querySelector('#phone-activities');
+  const actBtn = overlay.querySelector('#phone-act');
+  const glassesBtn = overlay.querySelector('#phone-glasses');
+  const sizeBtn = overlay.querySelector('#phone-size');
+  function refreshPhone() {
+    const p = gps.snapshot();
+    glassesBtn.disabled = !p.unlocked;
+    glassesBtn.textContent = p.unlocked ? (p.glasses ? 'Lunettes : ON' : 'Lunettes : OFF') : `Lunettes : ${p.count}/${GPS_UNLOCK}`;
+  }
+  function showActivities(show) {
+    activities.classList.toggle('hidden', !show);
+    actBtn.setAttribute('aria-expanded', String(show));
+    if (!show) return;
+    activities.replaceChildren();
+    const p = getPlayer();
+    const montre = (poi) => {
+      const h = hash(poi.id), a = (h % 628) / 100, d = found.has(poi.id) ? 0 : 25 + (h % 50);
+      return { x: poi.x + Math.cos(a) * d, z: poi.z + Math.sin(a) * d };
+    };
+    const groups = listActivities(ctx.pois ?? [], p, montre);
+    for (const [category, pois] of groups) {
+      const h = document.createElement('h3'); h.textContent = category; activities.append(h);
+      for (const poi of pois) {
+        const known = found.has(poi.id), { x, z } = montre(poi);
+        const b = document.createElement('button');
+        b.textContent = `${poi.emoji ?? '📍'} ${tr(poi.nom)}${known ? '' : ' · à découvrir'}`;
+        if (p) {
+          const m = Math.hypot(x - p.x, z - p.z), s = document.createElement('b');
+          s.textContent = m > 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
+          b.append(s);
+        }
+        b.addEventListener('click', () => {
+          showActivities(false); centerOn(x,z,known ? .6 : 1.4);
+          select({ x,z,label: tr(poi.nom),r:known ? 0 : 110, gpsId: 'poi:'+poi.id });
+        });
+        activities.append(b);
+      }
+    }
+    if (!groups.size) activities.textContent = 'Aucune activité répertoriée ici.';
+  }
+  function poserTaille(small) {
+    frameEl.classList.toggle('phone-mode', small);
+    sizeBtn.textContent = small ? 'Agrandir' : 'Rétrécir';
+  }
+  poserTaille(taille.get());
+  sizeBtn.addEventListener('click', () => {
+    const small = !frameEl.classList.contains('phone-mode');
+    taille.set(small); poserTaille(small);
+    resize(); changed(true);
+  });
+  actBtn.addEventListener('click', () => showActivities(activities.classList.contains('hidden')));
+  glassesBtn.addEventListener('click', () => {
+    const on = gps.setGlasses(!gps.snapshot().glasses);
+    ctx.guide?.setGlasses(on);
+    refreshPhone();
+  });
   overlay.addEventListener('click', (e) => { if (e.target === overlay) toggle(false); });
   for (const ev of ['keydown', 'keyup', 'keypress']) qEl.addEventListener(ev, (e) => { if (e.code !== 'Escape') e.stopPropagation(); });
 
@@ -171,8 +234,11 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   overlay.querySelector('#map-sel-x').addEventListener('click', () => select(null));
   overlay.querySelector('#map-go').addEventListener('click', () => {
     if (!sel) return;
-    ctx.guide?.go({ x: sel.x, z: sel.z, label: sel.label.replace(/ \(à peu près\)$/, '') });
-    onToast?.(`🧭 Guidage : ${sel.label} — suis la flèche en haut de l'écran`);
+    if (!ctx.guide) return;
+    ctx.guide.go({ x: sel.x, z: sel.z, label: sel.label.replace(/ \(à peu près\)$/, ''), phone: true, glasses: gps.snapshot().glasses });
+    const unlocked = gps.record(sel.gpsId);
+    refreshPhone();
+    onToast?.(unlocked ? GPS_NOTICE : `🧭 Guidage : ${sel.label}`);
     toggle(false);
   });
   rdvBtn.addEventListener('click', () => {
@@ -200,16 +266,16 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       const known = found.has(poi.id);
       // pas encore découvert : seulement « par ici » (décalé, cercle de 110 m)
       const h = hash(poi.id), a = (h % 628) / 100, d = known ? 0 : 25 + (h % 50);
-      out.push({ sc: sc + 0.5, label: `${poi.emoji} ${tr(poi.nom)}`, kind: known ? 'lieu' : 'à découvrir', x: poi.x + Math.cos(a) * d, z: poi.z + Math.sin(a) * d, r: known ? 0 : 110 });
+      out.push({ sc: sc + 0.5, label: `${poi.emoji} ${tr(poi.nom)}`, gpsId: 'poi:'+poi.id, kind: known ? 'lieu' : 'à découvrir', x: poi.x + Math.cos(a) * d, z: poi.z + Math.sin(a) * d, r: known ? 0 : 110 });
     }
     for (const q2 of QUARTIERS) {
       const sc = score(q2.nom);
-      if (sc) out.push({ sc: sc + 0.3, label: `🏘️ ${q2.nom}`, kind: 'quartier', x: q2.x, z: q2.z, mpp: 2.2 });
+      if (sc) out.push({ sc: sc + 0.3, label: `🏘️ ${q2.nom}`, gpsId: 'quartier:'+q2.nom, kind: 'quartier', x: q2.x, z: q2.z, mpp: 2.2 });
     }
     const KIND = { rue: '🛣️', pont: '🌉', 'montée': '🪜', tram: '🚋' };
     for (const s of streets) {
       const sc = score(s.nom);
-      if (sc) out.push({ sc, label: `${KIND[s.kind]} ${s.kind === 'tram' ? `Arrêt ${s.nom}` : s.nom}`, kind: s.kind, x: s.x, z: s.z });
+      if (sc) out.push({ sc, label: `${KIND[s.kind]} ${s.kind === 'tram' ? `Arrêt ${s.nom}` : s.nom}`, gpsId: s.kind+':'+s.nom, kind: s.kind, x: s.x, z: s.z });
     }
     out.sort((a, b) => b.sc - a.sc || a.label.localeCompare(b.label));
     const seen = new Set();
@@ -228,8 +294,9 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     const r = res[Number(b.dataset.i)];
     resEl.classList.add('hidden');
     qEl.blur();
+    showActivities(false);
     centerOn(r.x, r.z, r.mpp ?? (r.r ? 1.4 : 0.6));
-    select({ x: r.x, z: r.z, label: r.label, r: r.r });
+    select({ x: r.x, z: r.z, label: r.label, r: r.r, gpsId: r.gpsId });
   });
   qEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && res[0]) resEl.querySelector('button')?.click();
@@ -265,6 +332,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     overlay.classList.toggle('hidden', !open);
     state.overlayOpen = open;
     if (open) {
+      refreshPhone();
+      showActivities(false);
       document.exitPointerLock?.();
       resize();
       const p = getPlayer();

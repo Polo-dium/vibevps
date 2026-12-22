@@ -12,7 +12,7 @@ import { buildGraph, astar } from './guideGraph.js';
 const ARRIVE = 18;
 
 export function createGuide(ctx, { getPlayer, notify }) {
-  let G = null, target = null, route = null, lastRoute = 0, idx = 0;
+  let G = null, target = null, route = null, lastRoute = 0, idx = 0, phone = false, glasses = false;
   // colonne de lumière sur la destination
   const tex = (() => {
     const c = document.createElement('canvas');
@@ -32,7 +32,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
   }));
   beam.frustumCulled = false;
   beam.visible = false;
-  beam.userData.noShadow = true;
+  beam.userData.noShadow = beam.userData.noCull = true; // (masquée par culling.js, elle clignotait de loin)
   beam.userData.repereJeu = true;
   ctx.scene.add(beam);
   const mark = { emoji: '🏁', color: '#ffc23d', hidden: true };
@@ -42,10 +42,41 @@ export function createGuide(ctx, { getPlayer, notify }) {
   const hud = document.createElement('div');
   hud.id = 'guide-hud';
   hud.className = 'hidden';
-  hud.innerHTML = '<i>➤</i><span></span><b></b><button aria-label="Arrêter le guidage">✕</button>';
+  hud.innerHTML = '<i>➤</i><span></span><b></b><button aria-label="Arrêter le guidage">✕</button><canvas width="200" height="100" aria-label="Schéma du trajet"></canvas>';
   document.body.appendChild(hud);
   const arrow = hud.querySelector('i'), nameEl = hud.querySelector('span'), distEl = hud.querySelector('b');
   hud.querySelector('button').addEventListener('click', () => stop());
+  const mini = hud.querySelector('canvas'), g = mini.getContext('2d');
+  function setGlasses(on) {
+    glasses = !!on;
+    if (phone) hud.classList.toggle('phone-gps', !glasses);
+    placer();
+  }
+  // Sous l'encart de quête et la mission d'intro s'ils sont là ; trop bas (téléphone couché) = compact.
+  function placer() {
+    if (!phone || glasses) { hud.style.top = ''; return; }
+    let top = 0;
+    for (const id of ['hud-quest', 'intro-mission']) {
+      const q = document.getElementById(id)?.getBoundingClientRect();
+      if (q?.height && q.left < 230) top = Math.max(top, Math.round(q.bottom + 8));
+    }
+    hud.style.top = top ? `${top}px` : '';
+    hud.classList.toggle('compact', (top || 84) + 145 > window.innerHeight * 0.62);
+  }
+  function drawMini(p) {
+    if (!g || !phone || glasses) return;
+    const w=mini.width, h=mini.height, scale=.48;
+    const X=x=>w/2+(x-p.x)*scale, Z=z=>h/2+(z-p.z)*scale;
+    g.fillStyle='#132230'; g.fillRect(0,0,w,h);
+    g.strokeStyle='#ffc23d'; g.lineWidth=3; g.lineJoin='round'; g.beginPath();
+    g.moveTo(X(p.x), Z(p.z));
+    for (let k=idx;k<Math.min(route.length,idx+120);k++) g.lineTo(X(route[k][0]),Z(route[k][1]));
+    g.stroke();
+    if (target) { g.fillStyle='#ffc23d'; g.beginPath(); g.arc(X(target.x),Z(target.z),4,0,Math.PI*2); g.fill(); }
+    g.save(); g.translate(w/2,h/2); g.rotate(-(p.yaw ?? 0)); g.fillStyle='#e8f6ff';
+    g.beginPath(); g.moveTo(0,-7); g.lineTo(-5,5); g.lineTo(5,5); g.closePath(); g.fill(); g.restore();
+    g.fillStyle='#c9d8e6'; g.font='10px system-ui'; g.fillText('N ↑ · trajet',5,12);
+  }
 
   function plan() {
     const p = getPlayer();
@@ -65,6 +96,9 @@ export function createGuide(ctx, { getPlayer, notify }) {
     ctx.guideRoute = route;
   }
   function go(t) {
+    phone = t.phone === true;
+    glasses = t.glasses === true;
+    hud.classList.toggle('phone-gps', phone && !glasses);
     target = { x: t.x, z: t.z, label: t.label ?? 'Destination', passage: t.passage };
     const y = Math.max(0, ctx.terrainHeight?.(t.x, t.z) ?? 0);
     beam.position.set(t.x, y + 45, t.z);
@@ -72,6 +106,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     Object.assign(mark, { x: t.x, z: t.z, label: target.label, hidden: false });
     nameEl.textContent = target.label;
     hud.classList.remove('hidden');
+    placer();
     plan();
   }
   function stop(msg) {
@@ -87,7 +122,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     if (!target) return;
     t += dt;
     beam.material.opacity = 0.45 + Math.sin(t * 3) * 0.15;
-    beam.visible = !ctx.inHiFi && !state.tournage;
+    beam.visible = !ctx.inHiFi && !state.tournage; // la colonne dorée reste pour tous, lunettes ou pas
     if ((tk += dt) < 0.2) return;
     tk = 0;
     const p = getPlayer();
@@ -101,6 +136,8 @@ export function createGuide(ctx, { getPlayer, notify }) {
       if (d < bd) { bd = d; best = i; }
     }
     idx = best;
+    placer();
+    drawMini(p);
     if (bd > 35 && performance.now() - lastRoute > 2500) { plan(); return; }
     // reste à parcourir + point visé ~25 m plus loin
     let rest = bd, aim = route[route.length - 1], acc = 0;
@@ -118,6 +155,6 @@ export function createGuide(ctx, { getPlayer, notify }) {
     arrow.style.transform = `rotate(${(-rel * 180) / Math.PI - 90}deg)`;
   });
 
-  ctx.guide = { go, stop, get active() { return target; } };
+  ctx.guide = { go, stop, setGlasses, get active() { return target; } };
   return ctx.guide;
 }
