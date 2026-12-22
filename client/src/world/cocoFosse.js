@@ -77,7 +77,7 @@ function teteTigre() {
     const front = y > 1.075 && z < -0.32 && Math.sin((y + ax * 0.75) * 118) > 0.25 && ax > 0.012;
     const joue = ax > 0.105 && y < 1.075 && Math.sin((y * 0.75 - z * 0.9) * 74 + ax * 20) > 0.42;
     const cou = z > -0.32 && Math.sin(z * 46 + ax * 9) > 0.35;
-    if (oeil || front || joue || cou) return 0.035 + 0.05 * l;
+    if (oeil || front || joue || cou) return 0.01 + 0.025 * l;
     const clair = s > 0.5 || (Math.hypot(ax - 0.07, (y - 1.085) * 1.3) < 0.036 && z < -0.5) || (y < 0.9);
     return clair ? [0.92 * l, 0.86 * l, 0.74 * l] : [0.95 * l, 0.42 * l, 0.085 * l];
   });
@@ -184,10 +184,10 @@ export function batirFosse(ctx, { ox, y0 }) {
   matF.onBeforeCompile = (sh) => { // les pattes marchent, l'avant droite griffe, la queue balaie
     Object.assign(sh.uniforms, { uPas, uAmp, uPatte });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPas, uAmp, uPatte;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float bas = clamp((0.72 - transformed.y) / 0.66, 0.0, 1.0) * step(0.07, abs(transformed.x)) * step(transformed.z, 1.25);
+      { float bas = clamp((0.72 - transformed.y) / 0.66, 0.0, 1.0) * smoothstep(0.0, 0.03, abs(transformed.x)) * step(transformed.z, 1.25);
         float arr = step(0.55, transformed.z), ph = uPas + (transformed.x > 0.0 ? 0.0 : 3.1416) + arr * 1.9;
         transformed.z += sin(ph) * 0.17 * uAmp * bas; transformed.y += max(0.0, cos(ph)) * 0.09 * uAmp * bas;
-        float pg = bas * (1.0 - arr) * step(0.0, transformed.x) * uPatte; transformed.z -= pg * 0.42; transformed.y += pg * 0.62; transformed.x -= pg * 0.16;
+        float pg = bas * (1.0 - arr) * step(0.0, transformed.x) * step(transformed.z, 0.3) * uPatte; transformed.z -= pg * 0.42; transformed.y += pg * 0.62; transformed.x -= pg * 0.16;
         float q = smoothstep(1.2, 1.75, transformed.z); transformed.x += q * 0.22 * sin(uPas * 0.7); }`);
   };
   maille(tigre(), matF, fauve); maille(teteTigre(), matF, fauve);
@@ -195,7 +195,7 @@ export function batirFosse(ctx, { ox, y0 }) {
   maille(machoire(), matG, gueule); maille(mergeGeometries([croc(-0.05, 0, -0.245, 0.05), croc(0.05, 0, -0.245, 0.05)]), matG, gueule);
   maille(mergeGeometries([croc(-0.036, 0.9, -0.725, -0.07), croc(0.036, 0.9, -0.725, -0.07)]), matG, fauve);
   // le premier essai du Stagiaire : TOUTE la corde, d'un coup
-  const tas = maille(mergeGeometries([0, 1, 2, 3].map((k) => teinter(new THREE.TorusGeometry(0.24 - k * 0.025, 0.034, 7, 26).rotateX(Math.PI / 2).translate(0.03 * Math.sin(k * 2.2), 0.035 + k * 0.055, 0.03 * Math.cos(k * 2.2)).toNonIndexed(), 0xd2b071, (x, y, z) => 0.7 + 0.25 * Math.sin(Math.atan2(z, x) * 26)))), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  const tas = maille(mergeGeometries([0, 1, 2, 3].map((k) => teinter(new THREE.TorusGeometry(0.24 - k * 0.025, 0.034, 7, 26).rotateX(Math.PI / 2).translate(0.03 * Math.sin(k * 2.2), 0.035 + k * 0.055, 0.03 * Math.cos(k * 2.2)).toNonIndexed(), 0xd2b071, (x, y, z) => 0.7 + 0.25 * Math.sin(Math.atan2(z, x) * 13)))), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const yeux = maille(mergeGeometries([-1, 1].flatMap((s) => [
     teinter(new THREE.SphereGeometry(0.0215, 14, 10).scale(1.2, 0.8, 0.7).rotateZ(s * 0.28).translate(s * OEIL[0], OEIL[1], OEIL[2]).toNonIndexed(), 0xc9f03c, () => 1),
     teinter(new THREE.SphereGeometry(0.009, 10, 8).scale(0.6, 1.5, 0.5).translate(s * (OEIL[0] - 0.004), OEIL[1], OEIL[2] - 0.0135).toNonIndexed(), 0x000000, () => 0),
@@ -223,8 +223,8 @@ export function batirFosse(ctx, { ox, y0 }) {
       let coup = 0, patte = 0; MORSURES.forEach((m, i) => { const q = (ms - m) / 1000, k = q > -0.32 && q < 0.45 ? (q < 0 ? lisse((q + 0.32) / 0.32) : 1 - lisse(q / 0.45)) : 0; coup = Math.max(coup, k); if (i % 2) patte = Math.max(patte, k); });
       if (tCorde != null) coup = tCorde > 0.7 && tCorde < 1.5 ? Math.sin((tCorde - 0.7) / 0.8 * Math.PI) * 1.5 : 0;
       fauve.visible = a > 0.5;
-      fauve.position.set(0.12 * Math.sin(t * 1.4) * v, FOND_Y + 0.02 * Math.sin(t * 3.1) + 0.12 * coup, SR + 2.7 - (SR + 0.55) * v - 0.74 * coup);
-      fauve.rotation.set((tCorde != null ? 0.35 : 0.1) * coup, 0.05 * Math.sin(t * 1.1) * v, 0);
+      fauve.position.set(0.12 * Math.sin(t * 1.4) * v, FOND_Y + 0.02 * Math.sin(t * 3.1) + (tCorde != null ? 0.3 : 0.05) * coup, SR + 2.7 - (SR + 0.55) * v - 0.5 * coup);
+      fauve.rotation.set((tCorde != null ? 0.35 : -0.42) * coup, 0.05 * Math.sin(t * 1.1) * v, 0);
       const marche = v > 0.01 && v < 0.99 ? 1 : 0; uAmp.value += (marche - uAmp.value) * 0.12; uPas.value = (SR + 0.55) * v * 3.1 + t * 0.6; uPatte.value = patte;
       gueule.rotation.x = -(0.1 + 0.16 * v + 0.5 * coup);
       matF.color.setScalar(0.04 + 0.95 * v * v); matG.color.copy(matF.color); yeux.visible = a > 0.7 && (t * 0.37) % 1 > 0.035;
