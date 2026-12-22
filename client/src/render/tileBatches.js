@@ -15,7 +15,13 @@ function layout(geo) {
 // dans la scène pour la physique, les tags et les masquages par distance.
 // BatchedMesh refait le test de sphère pour chaque caméra, ombres comprises.
 export function batchCityTiles(ctx, renderer, quality) {
-  if (ctx.detail !== 'moyen' || !renderer.extensions.has('WEBGL_multi_draw')) return;
+  // ESSAI AU PALIER ÉLEVÉ (22/12/2026) : `?lots` bâtit et allume les lots en
+  // Élevé ; sans cette adresse, rien n'y change. Pas de bascule à chaud pour
+  // comparer : elle enverrait la ville DEUX fois au GPU (onglet tué au banc).
+  const essai = ctx.detail === 'eleve' && /[?&]lots\b/.test(globalThis.location?.search ?? '');
+  if ((ctx.detail !== 'moyen' && !essai) || !renderer.extensions.has('WEBGL_multi_draw')) return;
+  const enLots = (niveau) => niveau === 'moyen' || (essai && niveau === 'eleve');
+  ctx.lotsEleve = essai;
   const { scene } = ctx;
   const groups = new Map();
   scene.traverse((o) => {
@@ -76,9 +82,9 @@ export function batchCityTiles(ctx, renderer, quality) {
   // Libérer uniquement les tampons de géométrie devenus inutiles. Three
   // les recrée à la demande à partir des tableaux CPU. batch.dispose()
   // détruirait aussi les textures nécessaires au retour en Moyen.
-  let grouped = quality.level === 'moyen';
+  let grouped = enLots(quality.level);
   quality.onChange((_, level) => {
-    const next = level === 'moyen';
+    const next = enLots(level);
     if (next === grouped) return;
     grouped = next;
     for (const { tiles, batch } of batches) {
@@ -96,7 +102,7 @@ export function batchCityTiles(ctx, renderer, quality) {
   const before = scene.onBeforeRender, after = scene.onAfterRender;
   scene.onBeforeRender = function (...args) {
     before.apply(this, args);
-    if (quality.level !== 'moyen' || ctx.inHiFi || ctx.noBatches) return;
+    if (!enLots(quality.level) || ctx.inHiFi || ctx.noBatches) return;
     for (const { tiles, batch } of batches) {
       let any = false;
       for (let i = 0; i < tiles.length; i++) {
