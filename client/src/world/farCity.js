@@ -197,7 +197,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     const leaves = new Set(), sph = new THREE.Sphere();
     // palier Moyen : les tuiles regroupées sont dessinées par leurs lots
     // (render/tileBatches.js), pas une à une — c'est la variante des lots
-    const lots = ctx.palier?.() === 'moyen' && !ctx.noBatches;
+    const lots = (ctx.palier?.() === 'moyen' || (ctx.lotsEleve && ctx.palier?.() === 'eleve')) && !ctx.noBatches;
     const garder = (o) => {
       if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
       if (lots && o.userData.enLot) return;
