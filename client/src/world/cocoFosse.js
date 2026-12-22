@@ -224,7 +224,7 @@ export function batirFosse(ctx, { ox, y0 }) {
       if (tCorde != null) coup = tCorde > 0.7 && tCorde < 1.5 ? Math.sin((tCorde - 0.7) / 0.8 * Math.PI) * 1.5 : 0;
       fauve.visible = a > 0.5;
       fauve.position.set(0.12 * Math.sin(t * 1.4) * v, FOND_Y + 0.02 * Math.sin(t * 3.1) + (tCorde != null ? 0.3 : 0.05) * coup, SR + 2.7 - (SR + 0.55) * v - 0.5 * coup);
-      fauve.rotation.set((tCorde != null ? 0.35 : -0.42) * coup, 0.05 * Math.sin(t * 1.1) * v, 0);
+      fauve.rotation.set((tCorde != null ? 0.35 : ms < MORSURES[0] + 450 ? 0.02 : -0.42) * coup, 0.05 * Math.sin(t * 1.1) * v, 0);
       const marche = v > 0.01 && v < 0.99 ? 1 : 0; uAmp.value += (marche - uAmp.value) * 0.12; uPas.value = (SR + 0.55) * v * 3.1 + t * 0.6; uPatte.value = patte;
       gueule.rotation.x = -(0.1 + 0.16 * v + 0.5 * coup);
       matF.color.setScalar(0.04 + 0.95 * v * v); matG.color.copy(matF.color); yeux.visible = a > 0.7 && (t * 0.37) % 1 > 0.035;

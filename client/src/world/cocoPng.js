@@ -206,7 +206,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
         else { const q = a - CHUTE_S; pitch = -0.5 * Math.exp(-q * 3) * Math.cos(q * 9); }
         const h = Math.max(0, chute.coup); pitch += 0.16 * h * Math.sin(a * 31); roll += 0.13 * h * Math.sin(a * 23 + 1);
         if (chute.mort) roll += 1.15 * lisse((performance.now() - chute.mort) / 700);
-        return { x: ox + c.v, y: y0 + y, z: c.u, pitch, roll, eye: a < CHUTE_S ? 1.62 : 1.62 - 1.05 * Math.exp(-Math.max(0, a - CHUTE_S - 0.35) * 2.4) };
+        return { x: ox + c.v, y: y0 + y, z: c.u, pitch, roll, eye: a < CHUTE_S ? 1.62 : 1.62 - 1.05 * Math.exp(-Math.max(0, a - CHUTE_S - 0.35) * 2.4) - (chute.degats ? 1 : 0) * lisse((a - R.MORSURES[0] / 1000) / 0.3) * (1 - lisse(((k ?? 0) - 0.75) / 0.8)) }; // (la première morsure renverse)
       });
       apres((CHUTE_S + 0.3) * 1000, () => iface.dire([['c_pardon', 'c_tigre'], ['c_serpents'], ['c_pardon']][n].slice(0, s.solo ? 1 : 2)));
     } else { apres(1200, () => iface.dire([VU_TOMBER[n]])); apres(R.FOSSE_MS.attaque - 300, () => iface.dire(['g_vite'], { vider: true })); }
@@ -514,7 +514,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
         const tourne = age < CHUTE_S + 0.4, tient = !tourne && k == null && age > T_ATT - 0.5, e = lisse((age - 0.7) / 1.6);
         let ecart = Math.PI - (tourne ? chute.cap : controls.yaw); ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
         if (tourne) ctx.setLook?.(chute.cap + ecart * e, -0.6 + 0.64 * e);
-        else if (tient) ctx.setLook?.(controls.yaw + ecart * Math.min(1, dt * 3.5), controls.pitch + (0.2 - controls.pitch) * Math.min(1, dt * 3));
+        else if (tient) ctx.setLook?.(controls.yaw + ecart * Math.min(1, dt * 3.5), controls.pitch + ((chute.degats ? 0.2 : -0.03) - controls.pitch) * Math.min(1, dt * 4));
         const n2 = k != null ? chute.degats : R.MORSURES.filter((m) => age * 1000 > m).length;
         if (n2 > chute.degats) { chute.degats = n2; chute.coup = 1; son.mord(); iface.griffe(n2); }
         chute.coup *= Math.exp(-dt * 3.2);
