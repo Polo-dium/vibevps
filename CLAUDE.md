@@ -3675,3 +3675,8 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
 - `node tools/charge/lancer.mjs [--scenario=ville|foule] [--paliers=…] [--duree=20] [--src=<autre copie>] [--arrivees=N] [--lents=N]` : copie isolée du serveur (base vide, IA coupée), faux joueurs qui envoient ce qu'envoie le vrai client, s'arrête au premier seuil franchi. `mouchard.mjs` mesure le tick de l'intérieur (reconnu à ses 66 ms : à suivre si `TICK_MS` change). Résultats : `docs/perf/charge/RAPPORT.md`. À relancer après tout changement de ws.js ou arena.js.
 - `server/src/etats.js` (PUR) : ligne de `states` écrite une fois par tick, zéros de fin omis (nouveau champ = en FIN, 0 = absent, lu avec `?? 0`), ligne inchangée non renvoyée sauf dans l'arène (killcam) et au tour lent. Ne jamais compter sur un flux régulier d'états d'un joueur immobile.
 - `server/src/fichiersGz.js` `envoyerGz` : gros fichiers compressés une fois, en mémoire. Ping WebSocket toutes les 25 s : une connexion muette est coupée. Message entrant : 256 Ko au plus.
+
+### GPS aérien (22/12/2026)
+
+- `world/guideVol.js` (PUR, `tools/test-guide-vol.mjs`) : en vol (`vol` = jetpack, avion, parachute, chute libre) à plus de 5 m du sol LOCAL pendant 0,5 s, le guidage donne le cap direct et la distance à vol d'oiseau (`↓ 90 m` au-dessus du but) ; retour aux rues sous 2 m. Pas d'arrivée annoncée à plus de 25 m du but en hauteur. Flèche = cap de la CAMÉRA en vol. `ctx.guide.aerien`. Itinéraires à pied inchangés.
+- `controls.position.y` = les PIEDS (la caméra est 1,62 m au-dessus).
