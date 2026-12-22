@@ -1,4 +1,6 @@
 import { soupGeometry } from '../render/compact.js';
+import { quartierAt } from '../../../shared/quartiers.js';
+import { modeMurs, mursRepetes, materiauRepete, MursMesh } from '../render/mursRepetes.js';
 import { makeShopfrontTexture, shopCellUv, vitrinePatch } from './vitrines.js';
 import { buildLanternes } from './lanternes.js';
 import { buildMobilier, buildTreeGrates } from './mobilier.js';
@@ -2717,6 +2719,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   // Fenêtres émissives : allumées la nuit via emissiveIntensity animé
   const emiTex = makeFacadeEmissive();
   emiTex.wrapS = emiTex.wrapT = THREE.RepeatWrapping;
+  const faireMur = (repete) => {
   const wallMat = new THREE.MeshLambertMaterial({
     map: facadeTex, vertexColors: true,
     emissive: 0xffffff, emissiveMap: emiTex, emissiveIntensity: 0,
@@ -2727,6 +2730,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   wallMat.userData.shaderPatchKey = 'facade';
   wallMat.onBeforeCompile = facadeShaderPatchCity;
   wallMat.customProgramCacheKey = () => 'facade';
+  if (repete) materiauRepete(wallMat);
   // ENDUIT DE PRÈS (render/matieres.js, 14/12/2026) : grain et coulures d'un
   // enduit à la chaux photographié, projeté sur le plan de chaque mur ; ni
   // sur les vitres classiques (cellule u 0,27–0,73 / v 0,28–0,88) ni sur le
@@ -2740,6 +2744,13 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   ctx.updatables.push(() => {
     wallMat.emissiveIntensity = Math.max(0, (ctx.env?.night ?? 0) * 1.1 - 0.1) * 0.8;
   });
+  return wallMat;
+  };
+  // essai des murs répétés (render/mursRepetes.js) : ?murs=presquile | tout
+  const murs = full ? modeMurs() : null;
+  const wallMat = faireMur(murs === 'tout');
+  const murMat = murs === 'presquile' ? faireMur(true) : wallMat;
+  const enPresquile = (x, z) => ['bellecour', 'cordeliers', 'terreaux', 'ainay', 'perrache'].includes(quartierAt(x, z));
   const roofMat = makeFlatRoofMaterial();
   // Pans de toit (zinc à lucarnes / tuiles canal) : voir world/roofs.js
   // relief des tuiles canal par parallaxe (pas au palier Bas : PC limités
@@ -3491,13 +3502,21 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     if (t.wp.length > 0) {
       // géométrie compacte (render/compact.js) : 4 sommets par pan de mur,
       // normales et couleurs en 16 bits — même image, ~50 % de mémoire
-      const geo = soupGeometry(t.wp, [['uv', t.wuv, 2], ['color', t.wc, 3]]);
-      const mesh = new THREE.Mesh(geo, wallMat);
-      mesh.userData.taggable = true;
-      mesh.userData.cityTile = true;
-      ctx.taggables.push(mesh);
-      ctx.scene.add(mesh);
-      meshes.push(mesh);
+      const poser = (mesh) => {
+        mesh.userData.taggable = true;
+        mesh.userData.cityTile = true;
+        mesh.userData.murs = true;
+        ctx.taggables.push(mesh);
+        ctx.scene.add(mesh);
+        meshes.push(mesh);
+      };
+      let soupe = t;
+      if (murs === 'tout' || (murs && enPresquile(cx, cz))) {
+        const { geo, reste } = mursRepetes(t.wp, t.wuv, t.wc);
+        if (geo) poser(new MursMesh(geo, murMat));
+        soupe = reste;
+      }
+      if (soupe) poser(new THREE.Mesh(soupGeometry(soupe.wp, [['uv', soupe.wuv, 2], ['color', soupe.wc, 3]]), wallMat));
     }
     if (t.rp.length > 0) {
       const geo = soupGeometry(t.rp, [['color', t.rc, 3]]);

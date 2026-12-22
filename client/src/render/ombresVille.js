@@ -1,3 +1,4 @@
+import { MUR_PARS, MUR_POS } from './mursRepetes.js';
 import * as THREE from 'three';
 
 // OMBRES DE VILLE (21/12/2026, demande de Polo : « rendu AAAA en restant
@@ -111,9 +112,13 @@ const heightMat = new THREE.ShaderMaterial({
     varying float vY;
     #include <common>
     #include <batching_pars_vertex>
+    ${MUR_PARS}
     void main() {
       #include <batching_vertex>
       #include <begin_vertex>
+      // murs répétés (render/mursRepetes.js) ; ailleurs l'attribut manque et
+      // WebGL rend sa valeur par défaut, (0, 0, 0, 1)
+      if ( any( notEqual( murA, vec4( 0.0, 0.0, 0.0, 1.0 ) ) ) ) transformed = ${MUR_POS};
       #include <project_vertex>
       vec4 wp = vec4( transformed, 1.0 );
       #ifdef USE_BATCHING
