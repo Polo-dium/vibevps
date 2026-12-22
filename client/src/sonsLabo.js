@@ -6,6 +6,7 @@ import { audio, getAudioGraph, echantillon } from './audio.js';
 import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
 import { STATIONS } from './radios.js';
+import { TEXTES, VOIX } from '../../shared/coco-textes.js';
 
 const app = document.getElementById('app');
 const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
@@ -213,7 +214,12 @@ s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle 
   bascule(s, 'attente (sas)', regle({ mus: 0.8, derive: 0, coco: 0, mach: 0.5, grand: 0 }), couper);
   for (const [n, o] of [['absurde 35 %', 0.35], ['absurde 70 %', 0.7], ['absurde 100 %', 1]]) bouton(s, n, regle({ mus: 0.8, grand: 0, derive: o, coco: o, mach: 0.5 + 0.3 * o }));
   bouton(s, 'finale', regle({ mus: 1, grand: 1, derive: 0, coco: 0, mach: 0.35 }));
-  for (const [n, f] of Object.entries({ 'lampe (clac)': (q) => q.lampe(), 'coupure de courant': (q) => q.coupure(), 'dalle stable': (q) => q.dalle(2), 'bon levier': (q) => q.levier(true), 'mauvais levier': (q) => q.levier(false), 'le mur s\'ouvre': (q) => q.battants(), 'on nous regarde': (q) => q.geante() })) bouton(s, n, () => lancer().then((q) => { q.maj(); f(q); }));
+  for (const [n, f] of Object.entries({ 'lampe (clac)': (q) => q.lampe(), 'coupure de courant': (q) => q.coupure(), 'dalle stable': (q) => q.dalle(2), 'bon levier': (q) => q.levier(true), 'mauvais levier': (q) => q.levier(false), 'le mur s\'ouvre': (q) => q.battants(), 'on nous regarde': (q) => q.geante(), 'dalle qui cède': (q) => q.dalleCede(), 'chute (2,2 s)': (q) => q.chute(2.2), 'fond de la fosse': (q) => q.impact(), serpent: (q) => q.siffle(), 'porte rouillée': (q) => q.grince(), tigre: (q) => q.grogne(1.2), corde: (q) => q.corde(), 'porte timide ose': (q) => q.timide(true), 'porte timide se ferme': (q) => q.timide(false), 'pièce qui se retourne': (q) => q.tourne(), 'tout en négatif': (q) => q.negatif(true), 'ordinateur qui avale': (q) => q.avale(), 'supprimer ?': (q) => q.question(), 'Gardien à plat': (q) => q.plat(), 'il tombe': (q) => q.tombe() })) bouton(s, n, () => lancer().then((q) => { q.maj(); f(q); }));
+}
+
+for (const [k, v] of Object.entries(VOIX)) {
+  s = section(`🗣️ ${v.nom} (coco.png)`, 'Voix générées hors du jeu (tools/voix), une par réplique écrite.');
+  for (const [id, [qui, texte]] of Object.entries(TEXTES)) if (qui === k) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`coco/${id}`).then(() => audio.voix(`coco/${id}`)); });
 }
 
 s = section('🏆 Interface');

@@ -37,7 +37,7 @@ export function packMapGeo(data, ctx) {
   const flat = (p) => (Array.isArray(p?.[0]) ? p.flat() : p);
   const geo = {};
   const bld = packLines(data.buildings ?? [], (b) => (b.sousSol ? null : flat(b.p)));
-  geo.bld = { n: bld.n, xy: bld.xy, st: bld.st, box: bld.box };
+  geo.bld = { n: bld.n, xy: bld.xy, st: bld.st, box: bld.box, h: Float32Array.from(bld.src, (b) => b.h ?? 12) }; // (h : maquette de coco.png)
   const roads = packLines(data.roads ?? [], (r) => (r.t ? null : flat(r.p)));
   geo.roads = {
     n: roads.n, xy: roads.xy, st: roads.st, box: roads.box,

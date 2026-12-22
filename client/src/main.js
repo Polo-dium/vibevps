@@ -3005,16 +3005,40 @@ async function boot() {
   function findNearestInteractable() {
     const p = controls.position;
     let best = null, bestDist = Infinity;
+    pres.length = 0;
     for (const it of ctx.interactables) {
       // (options : `y0`/`y1` = étage où l'objet est à portée, `when()` = actif ?)
       if ((it.y0 != null && p.y < it.y0) || (it.y1 != null && p.y > it.y1) || (it.when && !it.when())) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z);
+      if (d < it.r + 2.5 && pres.length < 12) pres.push(it);
       if (d < it.r && d < bestDist) {
         best = it;
         bestDist = d;
       }
     }
     return best;
+  }
+  // Où dessiner le rond d'une interaction (hud.js setPrompt) : sur l'objet
+  // (`it.y` = hauteur du point ; sinon à hauteur de main au-dessus des pieds).
+  // null = derrière soi, ou l'objet, c'est là où l'on est (véhicule…).
+  const pres = [], _vise = new THREE.Vector3(), _regard = new THREE.Vector3();
+  function viser(it) {
+    const pieds = controls.position.y;
+    _vise.set(it.x, it.y != null && Math.abs(it.y - pieds) < 6 ? it.y : pieds + 1.05, it.z).sub(camera.position);
+    const d = _vise.length();
+    if (Math.hypot(_vise.x, _vise.z) < 0.7) return null;
+    camera.getWorldDirection(_regard);
+    const cos = _vise.dot(_regard) / d;
+    if (cos < 0.3) return { hors: true };
+    _vise.add(camera.position).project(camera);
+    const x = (_vise.x * 0.5 + 0.5) * window.innerWidth, y = (0.5 - _vise.y * 0.5) * window.innerHeight;
+    // « regardé » : à moins de ~7° du centre, éteint au-delà de ~22°
+    return { x: Math.max(24, Math.min(window.innerWidth - 130, x)), y: Math.max(40, Math.min(window.innerHeight - 60, y)), k: 1 - THREE.MathUtils.smoothstep(Math.acos(Math.min(1, cos)), 0.12, 0.38) };
+  }
+  function montrerInteractions(it) {
+    const ou = it ? viser(it) : null;
+    const autres = state.overlayOpen || controls.vehicle ? [] : pres.filter((o) => o !== it).map(viser).filter((q) => q && !q.hors).slice(0, 4);
+    ui.setPrompt(it && !ou?.hors ? it.label : null, controls.vehicle ? null : ou, autres);
   }
 
   let stepTimer = 0;
@@ -3276,7 +3300,7 @@ async function boot() {
     document.body.classList.toggle('car-drive', Boolean(rideV));
     const rolling = rideV && Math.hypot(rideV.vx ?? 0, rideV.vz ?? 0) > 1.5;
     nearestInteractable = state.overlayOpen || rolling ? null : findNearestInteractable();
-    ui.setPrompt(nearestInteractable?.label ?? null);
+    montrerInteractions(nearestInteractable);
     ui.setRange(state.rangeSession);
 
     fpsAccum += dt;

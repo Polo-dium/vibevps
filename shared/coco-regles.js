@@ -4,10 +4,11 @@
 //
 // Le local est un couloir : u = profondeur (0 → L), v = travers (−W/2 → W/2).
 //   sas (deux boutons éloignés) → socle de Coco → dalles A → socle relais
-//   → dalles B → trois réceptacles.
+//   → dalles B → antichambre et PORTE TIMIDE → pièce susceptible (trois
+//   réceptacles) → « supprimer ? » (deux boutons) → la fin.
 // Celui qui porte Coco ne voit plus que des noix de coco ; l'autre voit les
 // bonnes dalles et le guide. Au relais, on échange les rôles.
-export const W = 12, L = 48, H = 5.2;
+export const W = 12, L = 60, H = 5.2;
 export const FOND = 8.5; // m : l'alcôve de la maquette, derrière le mur du fond (ouvert à la fin)
 export const BOUTONS = [{ u: 4, v: -5.2 }, { u: 4, v: 5.2 }];
 export const PORTE_U = 6.5;
@@ -15,10 +16,20 @@ export const SOCLES = [{ u: 11, v: 0 }, { u: 26.5, v: 0 }]; // Coco au départ, 
 export const COLS = 5, RANGS = 5, DU = 2, DV = W / COLS;
 export const ZONES = [14, 29.5]; // début (u) des deux zones de dalles
 export const RECEPTACLES = [
-  { id: 'serveur', u: 45, v: -3.6 },
-  { id: 'corbeille', u: 45, v: 0 },
-  { id: 'gobelet', u: 45, v: 3.6 },
+  { id: 'serveur', u: 57, v: -3.6 },
+  { id: 'corbeille', u: 57, v: 0 },
+  { id: 'gobelet', u: 57, v: 3.6 },
 ];
+// PORTE TIMIDE : elle s'ouvre quand plus personne ne la regarde (il faut lui
+// tourner le dos et reculer). TIMIDE_U0 → TIMIDE_U : l'antichambre.
+export const TIMIDE_U0 = 39.8, TIMIDE_U = 47;
+// Mauvais réceptacle : la pièce réagit. 'negatif' passe tout seul ; 'renverse'
+// (le sol devient plafond) attend qu'on touche l'interrupteur.
+export const EFFETS = { serveur: ['negatif', 14_000], corbeille: ['renverse', 60_000] };
+export const INTERRUPTEUR = { u: 52.6, v: -2.2 }; // position au sol UNE FOIS la pièce retournée
+// « Supprimer coco.png ? » : deux boutons éloignés, comme à l'entrée
+export const FINAUX = [{ u: 51, v: -5.2 }, { u: 51, v: 5.2 }];
+export const FOSSE_MS = { solo: 6500, max: 14_000 }; // la corde finit toujours par tomber
 // Barrière au milieu des dalles B : le PORTEUR seul voit un symbole sur Coco,
 // l'AUTRE seul atteint les leviers. L'information change de sens.
 export const VERROU_U = ZONES[1] + 2 * DU;
@@ -89,7 +100,7 @@ export function conseil(graine, zone, u, v, ouvert = true) {
 // coco : { lieu: 'socle' | 'mains', par }
 export function nouvellePartie({ graine, solo = false, now = 0 }) {
   return {
-    graine, solo, phase: 'sas', tour: 0, coco: { lieu: 'socle', par: null },
+    graine, solo, fosse: null, timide: false, effet: null, phase: 'sas', tour: 0, coco: { lieu: 'socle', par: null },
     dernier: null, symbole: Math.floor(h(graine, 5, 9) * 4), ouvert: false, leviers: 0, levierA: 0, vote: null, chutes: [0, 0], essais: 0, joueurs: [], boutons: [null, null], debut: now, fin: null,
   };
 }
@@ -103,17 +114,21 @@ export function entrer(g, id) {
 }
 export function sortir(g, id) {
   g.joueurs = g.joueurs.filter((j) => j !== id);
+  if (g.fosse) { if (g.fosse.id === id || !g.joueurs.length) g.fosse = null; if (g.coco.lieu === 'fosse') g.coco = { lieu: 'socle', par: null }; }
   if (g.coco.par === id) g.coco = { lieu: 'socle', par: null }; // rien n'est perdu : retour au socle
 }
 const pres = (p, q, r = PORTEE) => Math.hypot(p.u - q.u, p.v - q.v) <= r;
 
 // Chaque action rend un événement { ev, … } à diffuser, ou null (refusée).
 export function bouton(g, id, i, pos, now) {
-  if (g.phase !== 'sas' || !BOUTONS[i] || !g.joueurs.includes(id) || !pres(pos, BOUTONS[i])) return null;
+  const fin = g.phase === 'choix', B = fin ? FINAUX : BOUTONS;
+  if ((g.phase !== 'sas' && !fin) || !B[i] || !g.joueurs.includes(id) || !pres(pos, B[i])) return null;
   g.boutons[i] = { id, t: now };
   const autre = g.boutons[1 - i];
   const ok = g.solo || (autre && autre.id !== id && now - autre.t <= FENETRE);
   if (!ok) return { ev: 'bouton', i, par: id };
+  g.boutons = [null, null];
+  if (fin) { finir(g, now); return { ev: 'supprimer', par: id }; }
   g.phase = 'coco';
   g.debut = now;
   return { ev: 'porte', par: id };
@@ -126,17 +141,41 @@ export function prendre(g, id, pos) {
   return { ev: 'prise', par: id };
 }
 // Position du porteur : chute s'il pose le pied sur une mauvaise dalle
-export function marcher(g, id, pos) {
+export function marcher(g, id, pos, now = 0) {
   if (g.coco.par !== id) return null;
   const d = dalleEn(pos.u, pos.v);
   if (!d || d.bord < MARGE) return null;
   if (d.zone === g.tour && dalleSure(g.graine, d.zone, d.rang, d.col)) return null;
   if (d.zone < g.tour) return null; // déjà franchies
   g.chutes[g.tour]++;
-  g.coco = { lieu: 'socle', par: null };
+  // il TOMBE pour de vrai, avec elle : la partie attend la corde
+  g.coco = { lieu: 'fosse', par: null };
+  g.fosse = { id, t: now, zone: d.zone, rang: d.rang, col: d.col };
   return { ev: 'chute', par: id, zone: d.zone, rang: d.rang, col: d.col };
 }
-export function poser(g, id, cible, pos) {
+export const centreDalle = (d) => ({ u: ZONES[d.zone] + (d.rang + 0.5) * DU, v: -W / 2 + (d.col + 0.5) * DV });
+// La corde : l'AUTRE la lance du bord du trou ; sinon elle finit par tomber.
+export function corde(g, id, pos, now) {
+  const f = g.fosse;
+  if (!f) return null;
+  const age = now - f.t;
+  if (id == null ? age < (g.solo ? FOSSE_MS.solo : FOSSE_MS.max) : id === f.id || age < 2600 || !g.joueurs.includes(id) || !pres(pos, centreDalle(f), 3.4)) return null;
+  g.fosse = null;
+  g.coco = { lieu: 'socle', par: null };
+  return { ev: 'corde', par: id, pour: f.id };
+}
+// Porte timide : `postures` = [{ u, avant }], avant = composante du regard vers
+// la porte (1 = on la fixe, −1 = on lui tourne le dos). true = elle ose.
+export function oser(postures) {
+  const la = postures.filter((p) => p.u > TIMIDE_U0 && p.u < TIMIDE_U + 0.9);
+  return la.length > 0 && la.every((p) => p.avant < -0.2);
+}
+export function interrupteur(g, id, pos) {
+  if (g.effet?.k !== 'renverse' || !g.joueurs.includes(id) || !pres(pos, INTERRUPTEUR)) return null;
+  g.effet = null;
+  return { ev: 'endroit', par: id };
+}
+export function poser(g, id, cible, pos, now = 0) {
   if (g.coco.par !== id) return null;
   if (cible === 'relais') {
     if (g.tour !== 0 || !pres(pos, SOCLES[1])) return null;
@@ -146,8 +185,11 @@ export function poser(g, id, cible, pos) {
   }
   const r = RECEPTACLES.find((q) => q.id === cible);
   if (!r || g.tour !== 1 || !pres(pos, r)) return null;
+  if (g.effet?.k === 'renverse') return null;
   g.essais++;
-  return { ev: r.id === 'gobelet' ? 'gobelet' : 'refus', motif: r.id, par: id };
+  if (r.id === 'gobelet') { g.effet = null; g.phase = 'choix'; g.coco = { lieu: 'gobelet', par: null }; return { ev: 'gobelet', par: id }; }
+  g.effet = { k: EFFETS[r.id][0], fin: now + EFFETS[r.id][1] };
+  return { ev: 'refus', motif: r.id, par: id };
 }
 export function levier(g, id, i, pos, now) {
   if (g.phase !== 'coco' || g.tour !== 1 || g.ouvert || !g.coco.par || !g.joueurs.includes(id)) return null;
@@ -180,5 +222,6 @@ export function absurdite(tour, u, chutes = 0, porteur = true) {
 }
 export function finir(g, now) {
   g.phase = 'fini'; g.fin = now;
+  g.effet = null;
   g.coco = { lieu: 'gobelet', par: null };
 }

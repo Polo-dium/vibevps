@@ -2,11 +2,12 @@
 
 Notes à reverser dans `VISION-VIBE-LYON.md` une fois la PR #55 fusionnée (elle modifie ce fichier).
 
-## Prototype (script B), à valider par Polo
+## V3 (22/12/2026), après l'essai de Polo
 
 - Accès : `?coco` à deux, `?coco=solo` pour un aperçu seul.
-- Écarts voulus avec le script : adresse secrète au lieu de Momo (déjà armurier) et du téléphone ; pas de retournement du sol, c'est le mobilier qui passe au plafond ; Lyon n'est jamais touchée.
-- Reste à faire : Riton les Bons Plans pour l'entrée en ville, carnet, récompenses de logement.
+- Fait : chute dans la fosse, porte timide, pièce qui réagit aux mauvais choix, nouvelle fin (le Gardien était l'image de test), vraie maquette de Lyon, voix enregistrées, sous-titres et points d'interaction.
+- À écouter par Polo : `/sons.html`, sections 🗣️ et 🥥.
+- Reste à faire : Riton les Bons Plans pour l'entrée en ville, carnet, récompenses de logement, bulles des passants dans la ville (« faut voir »).
 
 ## Logements (demande de Polo, 22/12/2026)
 

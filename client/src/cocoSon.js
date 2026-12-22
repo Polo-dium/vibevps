@@ -87,6 +87,23 @@ export function creerSonCoco() {
     battants() { const t = M(); for (let i = 0; i < 16; i++) bruitCourt(t + i * 0.18, 0.16, 120 + (i % 3) * 40, 0.5, 'lowpass'); ton(42, t, 3, 0.45, 'triangle', 36); },
     quartier(i) { ton(hz(60 + [0, 4, 7, 11, 14, 16, 19][i % 7]), M(), 1.6, 0.11, 'sine'); },
     geante() { const t = M(); ton(44, t, 4.5, 0.55, 'sine', 31); ton(66, t, 4.5, 0.2, 'triangle', 46); bruitCourt(t, 3, 90, 0.5, 'lowpass'); },
+    // la fosse : l'air qui file (durée), le sol, les serpents, le tigre, la corde
+    chute(d) { const t = M(); const s = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter(); s.buffer = bruitLong ?? bruit; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.7; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(1900, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1.1, t + d); g.gain.setTargetAtTime(0.0001, t + d, 0.03); s.connect(f).connect(g).connect(sortie); s.start(t); s.stop(t + d + 0.3); ton(760, t, d, 0.05, 'sine', 170); },
+    impact() { const t = M(); bruitCourt(t, 0.35, 150, 1.4, 'lowpass'); ton(74, t, 0.5, 0.7, 'sine', 32); bruitCourt(t + 0.06, 0.5, 900, 0.18); },
+    dalleCede() { const t = M(); for (let i = 0; i < 5; i++) bruitCourt(t + i * 0.045, 0.09, 500 + hasard() * 1400, 0.5); ton(120, t, 0.4, 0.4, 'square', 46); },
+    siffle() { const t = M(), d = 0.7 + hasard() * 0.8; bruitCourt(t, d, 5200, 0.16, 'highpass', 0.7); for (let i = 0; i < 9; i++) bruitCourt(t + d * 0.6 + i * 0.045, 0.03, 3400, 0.10); },
+    grogne(v = 1) { const t = M(), g = a.createGain(), f = filtre('lowpass', 420, 3, g); g.connect(sortie); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.75 * v, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.3); f.frequency.setValueAtTime(240, t); f.frequency.linearRampToValueAtTime(620, t + 0.6); f.frequency.linearRampToValueAtTime(180, t + 2.2);
+      const o = a.createOscillator(), m = a.createOscillator(), mg = a.createGain(), am = a.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(62, t); o.frequency.linearRampToValueAtTime(48, t + 2.2); m.frequency.value = 23; mg.gain.value = 0.55; am.gain.value = 0.6; m.connect(mg).connect(am.gain); o.connect(am).connect(f); o.start(t); m.start(t); o.stop(t + 2.4); m.stop(t + 2.4); },
+    grince() { const t = M(); for (let i = 0; i < 26; i++) ton(310 + 70 * Math.sin(i * 0.9) + hasard() * 40, t + i * 0.075, 0.07, 0.05, 'sawtooth'); },
+    corde() { const t = M(); bruitCourt(t, 0.5, 1500, 0.3); bruitCourt(t + 0.5, 0.16, 300, 0.6, 'lowpass'); },
+    // la porte timide, la pièce qui se retourne, l'inversion, l'ordinateur
+    timide(on) { const t = M(); if (on) [0, 3, 7].forEach((n, i) => ton(hz(76 + n), t + i * 0.12, 0.35, 0.09, 'sine')); else { ton(hz(83), t, 0.16, 0.16, 'sine', hz(88)); bruitCourt(t + 0.12, 0.14, 220, 0.8, 'lowpass'); } },
+    tourne() { const t = M(); ton(48, t, 2, 0.6, 'triangle', 96); ton(97, t, 1.9, 0.12, 'sawtooth', 44); bruitCourt(t, 1.9, 160, 0.7, 'lowpass'); bruitCourt(t + 1.8, 0.3, 240, 1.1, 'lowpass'); },
+    negatif(on) { const t = M(); ton(on ? 1400 : 180, t, 0.7, 0.2, 'sawtooth', on ? 120 : 1200); bruitCourt(t, 0.12, 3000, 0.4); },
+    avale() { const t = M(); ton(420, t, 0.5, 0.12, 'square', 300); bruitCourt(t + 0.35, 0.12, 500, 0.7); for (let i = 0; i < 14; i++) ton(90 + hasard() * 240, t + 0.7 + i * 0.11, 0.05, 0.10, 'square'); },
+    question() { const t = M(); ton(hz(72), t, 0.3, 0.2, 'triangle'); ton(hz(65), t + 0.28, 0.7, 0.2, 'triangle'); },
+    plat() { const t = M(); ton(1900, t, 0.05, 0.2, 'square'); bruitCourt(t, 0.05, 4000, 0.3); },
+    tombe() { const t = M(); bruitCourt(t, 0.2, 700, 0.9); bruitCourt(t + 0.03, 0.25, 180, 0.8, 'lowpass'); },
     arreter() { sortie.gain.setTargetAtTime(0.0001, a.currentTime, 0.15); setTimeout(() => { for (const o of perm) try { o.stop(); } catch { /* déjà arrêté */ } sortie.disconnect(); }, 900); },
   };
 }

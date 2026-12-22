@@ -22,5 +22,5 @@
 #guide-hud.phone-gps button { padding:2px 7px; }
 #guide-hud.phone-gps canvas { order:4; display:block; width:100%; height:auto; border-radius:9px; }
 #guide-hud:not(.phone-gps) canvas { display:none; }
-body.gps-tel #prompt { left:32%; } /* l'invite « E — … » laisse la place au téléphone */
+body.gps-tel #prompt:not(.pose) { left:32%; } /* l'invite « E — … » laisse la place au téléphone */
 @media (max-height:500px) { #map-frame.phone-mode { height:96vh; } #guide-hud.phone-gps canvas { aspect-ratio:300 / 330; object-fit:cover; } }
