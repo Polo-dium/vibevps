@@ -821,6 +821,15 @@ export const audio = {
       });
     }
   },
+  // VÉLO : cliquet de la roue libre quand on ne pédale pas (vitesse en m/s)
+  _cliquet: 0,
+  roueLibre(v, pedale, dt) {
+    if (!ctx || pedale || v < 1) return;
+    this._cliquet += dt * Math.min(26, 5 + v * 2.2);
+    if (this._cliquet < 1) return;
+    this._cliquet %= 1;
+    noise(0.012, { type: 'bandpass', freq: 3600 + Math.random() * 500, q: 5, gain: 0.03 });
+  },
   engineUpdate(k, throttle = k) { // k = vitesse, throttle = gaz, normalisés 0..1
     if (!this._engine || !ctx) return;
     k = Math.max(0, Math.min(1, k));

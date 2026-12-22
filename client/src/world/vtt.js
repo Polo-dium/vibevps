@@ -19,15 +19,9 @@ import { touchesXZ } from '../player/colShape.js';
 import { skiCollide } from './glisse.js';
 import { buildHumanCoarse } from './human.js';
 import { DEMI } from './pisteVtt.js';
+import { URBAINES } from './tracesVtt.js';
 import { nouveauVtt, pasVtt, tomber } from './vttPhysique.js';
 import { makeVttModel, poignee, mainsPilote, PEDALES, PILOTE_Z } from './vttModele.js';
-
-const URBAINES = [
-  { id: 'fourviere', nom: 'Fourvière → Saint-Jean', texte: 'escaliers et ruelles', large: 3.4,
-    pts: [[-706, -514], [-700, -516], [-695, -521], [-673, -568], [-668, -567], [-671, -531], [-656, -529], [-642, -527], [-647, -499], [-637, -491], [-631, -492], [-615, -497], [-600, -497], [-585, -500], [-560, -518], [-554, -511], [-540, -523], [-524, -544], [-517, -546], [-479, -512], [-468, -495], [-452, -479], [-446, -474], [-450, -467], [-439, -456], [-416, -445], [-419, -435], [-426, -406], [-429, -384]] },
-  { id: 'pentes', nom: 'Les Pentes → Terreaux', texte: 'montée de la Grande-Côte', large: 3.4,
-    pts: [[-13, -1637], [-14, -1626], [-15, -1619], [-18, -1596], [-22, -1570], [-25, -1553], [-29, -1508], [-30, -1497], [-32, -1450], [-33, -1383], [-29, -1343], [-24, -1322], [-16, -1303], [1, -1271], [14, -1244], [26, -1244], [33, -1217], [49, -1218], [52, -1201], [56, -1154], [59, -1108]] },
-];
 
 // tracé urbain : ligne brisée échantillonnée tous les 50 cm
 function trace(pts) {
@@ -55,12 +49,15 @@ export function installVtt(ctx, { controls, notify, confetti, submitScore, coupe
     c.portes = [];
     const pas = c.terre ? 58 : 62;
     for (let s = c.dep + pas; s < c.fin - 20; s += pas) c.portes.push(s);
-    try { c.record = JSON.parse(localStorage.getItem(`lyon_vtt_${c.id}`)); } catch { /* stockage facultatif */ }
+    c.cle = `lyon_vtt_${c.id}${c.version ? `_v${c.version}` : ''}`; // (tracé changé = nouveau record)
+    try { c.record = JSON.parse(localStorage.getItem(c.cle)); } catch { /* stockage facultatif */ }
   }
 
   // ------------------------------------------------------------------ décor
   const H = (x, z) => { const g = ctx.solY; ctx.solY = undefined; const y = sol0(x, z); ctx.solY = g; return y; };
   if (ctx.pisteVtt) decorSarra(ctx, ctx.pisteVtt, H);
+  sentiers(ctx, courses.filter((c) => !c.terre), H);
+  const balises = creerBalises(ctx, H);
   const texte = (lignes, fond) => {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
     const g = c.getContext('2d');
@@ -98,8 +95,21 @@ export function installVtt(ctx, { controls, notify, confetti, submitScore, coupe
     }
     c.rack = [rx, rz];
     ctx.pois?.push({ id: `sarra-${c.id}`, nom: `VTT · ${c.nom}`, emoji: '🚵', x: rx, z: rz });
-    ctx.interactables.push({ x: rx, z: rz, r: 3.4, when: () => !R && peut(), label: `E — 🚵 Prendre le départ · ${c.nom}`, action: () => enfourcher(c) });
+    // (y : on ne prend pas le départ depuis une tour ou un pont au-dessus)
+    const auSol = () => Math.abs((ctx.playerPos?.()?.y ?? 0) - H(rx, rz)) < 4;
+    ctx.interactables.push({ x: rx, z: rz, r: 3.4, when: () => !R && peut() && auSol(), label: `E — 🚵 Prendre le départ · ${c.nom}`, action: () => enfourcher(c) });
   });
+  // râtelier d'appel en haut, sur l'esplanade de Fourvière : on y passe à pied
+  const belv = ctx.pois?.find((p) => p.id === 'belvedere-fourviere'), four = courses.find((c) => c.id === 'fourviere');
+  if (belv && four) {
+    const x = belv.x - 6, z = belv.z + 14, y = H(x, z), t = texte(['🚵 VTT', 'FOURVIÈRE → SAINT-JEAN'], '#10222d');
+    for (let k = 0; k < 2; k++) { const m = makeVttModel(k + 1); m.position.set(x + (k ? 1 : -1) * 0.9, y, z); m.rotation.z = 0.06; ctx.scene.add(m); }
+    const p = new THREE.Group(), bois = new THREE.MeshLambertMaterial({ color: 0x6b4a2c });
+    for (const q of [-1.3, 1.3]) p.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 7).translate(q, 1.25, 0), bois));
+    for (const ry of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.47), new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 })); b.position.set(0, 2.2, ry ? -0.06 : 0.06); b.rotation.y = ry; p.add(b); }
+    p.position.set(x, y, z - 1.1); ctx.scene.add(p);
+    ctx.interactables.push({ x, z, r: 3, when: () => !R && peut() && Math.abs((ctx.playerPos?.()?.y ?? 0) - y) < 4, label: 'E — 🚵 Descendre à Saint-Jean en VTT', action: () => enfourcher(four) });
+  }
   // navette : l'ancien panneau de Bellecour reste, il mène au départ de la Sarra
   const station = ctx.pois?.findLast((p) => String(p.id).startsWith('velov-'));
   if (station && ctx.pisteVtt) ctx.interactables.push({ x: station.x - 2.8, z: station.z, r: 2.6, when: () => !R && peut(), label: 'E — 🚵 Navette VTT · descente de la Sarra', action: () => enfourcher(courses[0]) });
@@ -222,7 +232,7 @@ body.vtt-drive .vtt-btn{display:flex}.vtt-btn.on{background:rgba(125,245,211,.35
     doigt.ped = doigt.fre = doigt.sau = 0;
     reel?.abort?.(); reel = null;
     ctx.courseVtt = true;
-    poserPortes(C);
+    poserPortes(C); balises.poser(C);
     ctx.setLook?.(cap, -0.08);
     pose = null;
   }
@@ -256,7 +266,7 @@ body.vtt-drive .vtt-btn{display:flex}.vtt-btn.on{background:rgba(125,245,211,.35
     document.body.classList.remove('vtt-drive');
     hud.style.display = 'none'; annonce.textContent = '';
     audio.skid?.(0);
-    poserPortes(null);
+    poserPortes(null); balises.poser(null);
     ctx.rideFollow?.(null);
     const px = x + Math.cos(yaw) * 0.9, pz = z - Math.sin(yaw) * 0.9;
     (ctx.rideTick ?? ctx.teleport)?.(px, H(px, pz) + 0.15, pz);
@@ -342,7 +352,7 @@ body.vtt-drive .vtt-btn{display:flex}.vtt-btn.on{background:rgba(125,245,211,.35
   function arrivee() {
     const t = chrono + penal, ms = Math.round(t * 1000), record = !C.record || ms < C.record.ms;
     fini = true; ctx.courseVtt = false;
-    if (record) { C.record = { ms, inter }; try { localStorage.setItem(`lyon_vtt_${C.id}`, JSON.stringify(C.record)); } catch { /* stockage facultatif */ } }
+    if (record) { C.record = { ms, inter }; try { localStorage.setItem(C.cle, JSON.stringify(C.record)); } catch { /* stockage facultatif */ } }
     dire(`🏁 ${temps(t)}${record ? '\nRECORD PERSONNEL' : ''}`, 5);
     notify(`🏁 ${C.nom} · ${temps(t)}${penal ? ` (dont ${penal} s de pénalité)` : ''}${record ? ' · record personnel !' : ` · record ${temps(C.record.ms / 1000)}`} — ↩ pour la refaire, E à l’arrêt pour descendre.`, 9000);
     confetti?.(35); audio.reward?.();
@@ -388,6 +398,7 @@ body.vtt-drive .vtt-btn{display:flex}.vtt-btn.on{background:rgba(125,245,211,.35
     pose = { x: R.x, y: R.y + 0.01 + (R.air ? Math.abs(Math.sin(R.flip / 2)) * 0.7 : 0), z: R.z, pitch: R.pitch + R.flip, yaw: R.yaw - R.whip * 0.8, roll: R.roll - R.whip * 0.55 + penche };
     audio.skid?.(R.air ? 0 : R.glisse * Math.min(1, Math.abs(R.vf) / 6) * 0.55);
     state.engin = { eq: EQ_VTT | (ctx.courseVtt ? EQ_COURSE : 0), vry: R.yaw, p: [R.x, R.y, R.z] };
+    balises.maj(C, fini ? null : C.portes[porte] ?? C.fin, sv, porte >= C.portes.length);
     const c = ctx.camera.position;
     sortie.x = c.x; sortie.z = c.z;
     if ((hudT -= dt) <= 0) {
@@ -420,6 +431,102 @@ body.vtt-drive .vtt-btn{display:flex}.vtt-btn.on{background:rgba(125,245,211,.35
   ctx.updatables.push(() => { if (direct && state.auth && peut() && ctx.treeSpots) { direct = false; enfourcher(courses[0]); } });
   ctx.vtt = { courses, enfourcher: (i = 0) => enfourcher(courses[i]), descendre, partir, get etat() { return R; }, get s() { return sv; }, get chrono() { return chrono + penal; }, get fini() { return fini; }, setVue: (v) => { vue = v; }, forcer: null, sansCompte: () => { compte = 0.01; } };
   return ctx.vtt;
+}
+
+// BALISAGE (22/12/2026, Polo : « j'ai trouvé la première porte, pas la
+// deuxième ») — pendant la course : flèches au sol tout le long, panneaux à
+// chevrons dehors des virages serrés, deux faisceaux de lumière sur la
+// prochaine porte, et son repère à l'écran avec la distance, même à travers un mur.
+function creerBalises(ctx, H) {
+  const forme = new THREE.Shape([[0, 0.95], [0.85, 0.05], [0.85, -0.55], [0, 0.35], [-0.85, -0.55], [-0.85, 0.05]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const fl = new THREE.InstancedMesh(new THREE.ShapeGeometry(forme).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 240);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d'); g.fillStyle = '#d3201a'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#fff'; g.lineWidth = 22;
+  for (const x of [20, 100, 180]) { g.beginPath(); g.moveTo(x, 16); g.lineTo(x + 44, 64); g.lineTo(x, 112); g.stroke(); }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const pan = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.8, 0.9).translate(0, 1.35, 0), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), 80);
+  const fsc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 24, 10, 1, true).translate(0, 12, 0), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 0.6 } },
+    vertexShader: 'varying float h; void main(){ h = position.y / 24.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float k; varying float h; void main(){ gl_FragColor = vec4(vec3(0.62, 1.0, 0.1) * k * (1.0 - h) * (1.0 - h), 1.0); }',
+  }));
+  const f2 = fsc.clone(), tout = [fl, pan, fsc, f2];
+  for (const o of tout) { o.visible = false; o.frustumCulled = false; o.userData.noCull = o.userData.noShadow = o.userData.noTile = true; ctx.scene.add(o); }
+  fsc.renderOrder = f2.renderOrder = 6; fl.renderOrder = 2;
+  const el = document.createElement('div'); el.dataset.noi18n = '';
+  el.style.cssText = 'position:fixed;left:0;top:0;z-index:28;display:none;pointer-events:none;color:#c3ff27;font:800 15px system-ui,sans-serif;text-align:center;text-shadow:0 0 4px #000,0 1px 3px #000;will-change:transform';
+  el.innerHTML = '<svg width="30" height="30" viewBox="0 0 30 30" style="display:block;margin:auto;filter:drop-shadow(0 0 3px #000)"><path d="M15 26 L5 11 L25 11 Z" fill="#c3ff27"/></svg><span></span>';
+  document.body.append(el);
+  const fleche = el.firstChild, txt = el.lastChild;
+  const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), v = new THREE.Vector3(), col = new THREE.Color();
+  const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  let but = null;
+  return {
+    poser(c) {
+      for (const o of tout) o.visible = !!c;
+      el.style.display = c ? 'block' : 'none'; but = null;
+      if (!c) return;
+      let n = 0, p = 0;
+      for (let s = c.dep + 5; s < c.fin - 2 && n < 240;) {
+        const cap = c.T.cap(s), virage = angle(c.T.cap(Math.min(c.T.L, s + 5)) - c.T.cap(Math.max(0, s - 2)));
+        const [x, z] = c.T.point(s), dx = -Math.sin(cap), dz = -Math.cos(cap), h = (a, b) => H(x + dx * a - dz * b, z + dz * a + dx * b);
+        // posée sur le plan du sol (dans un escalier : au ras des nez de marche)
+        const av = h(0.8, 0), ar = h(-0.8, 0), g2 = h(0, -0.7), d2 = h(0, 0.7), y = Math.max(H(x, z), (av + ar) / 2, (g2 + d2) / 2);
+        Z.set(-dx * 1.6, ar - av, -dz * 1.6).normalize(); X.set(-dz * 1.4, d2 - g2, dx * 1.4).normalize(); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z);
+        m.makeBasis(X, Y, Z).setPosition(x, y + (ctx.pentesCovers?.(x, z) ? 0.2 : 0.1), z);
+        fl.setMatrixAt(n, m); fl.setColorAt(n++, col.set(Math.abs(virage) > 0.55 ? 0xff7a1a : 0xc3ff27));
+        // virage serré : panneau dehors, tourné vers celui qui arrive
+        if (Math.abs(virage) > 0.6 && p < 80) {
+          const q = virage > 0 ? 1 : -1, [px, pz] = c.T.point(Math.min(c.T.L, s + 2), q * (c.large + 0.6));
+          const a = cap; X.set(Math.cos(a) * -q, 0, Math.sin(a) * q); Y.set(0, 1, 0); Z.crossVectors(X, Y);
+          pan.setMatrixAt(p++, m.makeBasis(X, Y, Z).setPosition(px, H(px, pz), pz));
+        }
+        s += Math.abs(virage) > 0.55 ? 3 : 6;
+      }
+      fl.count = n; pan.count = p;
+      fl.instanceMatrix.needsUpdate = pan.instanceMatrix.needsUpdate = true; if (fl.instanceColor) fl.instanceColor.needsUpdate = true;
+    },
+    maj(c, s, sv, arrivee) {
+      if (s == null) { fsc.visible = f2.visible = false; el.style.display = 'none'; return; }
+      if (but !== s) { but = s; [fsc, f2].forEach((o, i) => { const [x, z] = c.T.point(s, (i ? 1 : -1) * c.large); o.position.set(x, H(x, z), z); o.visible = true; o.updateMatrixWorld(true); }); el.style.display = 'block'; }
+      fsc.material.uniforms.k.value = 0.5 + 0.15 * Math.sin(performance.now() / 260);
+      const cam = ctx.camera, [x, z] = c.T.point(s), W = innerWidth, K = innerHeight;
+      v.set(x, H(x, z) + 3.4, z).applyMatrix4(cam.matrixWorldInverse);
+      const devant = v.z < -0.3; v.applyMatrix4(cam.projectionMatrix);
+      let ex = v.x, ey = v.y; if (!devant) { ex = -Math.sign(v.x || 1) * -9; ey = 0; }
+      const hors = !devant || Math.abs(ex) > 0.86 || Math.abs(ey) > 0.7, qx = Math.max(-0.86, Math.min(0.86, ex)), qy = Math.max(-0.35, Math.min(0.62, ey));
+      el.style.transform = `translate(${((qx + 1) / 2) * W}px, ${((1 - qy) / 2) * K}px) translate(-50%, -100%)`;
+      fleche.style.transform = hors && Math.abs(ex) > 0.86 ? `rotate(${ex > 0 ? -90 : 90}deg)` : '';
+      const t = `${arrivee ? '🏁 ' : ''}${Math.max(0, Math.round(s - sv))} m`; if (txt.textContent !== t) txt.textContent = t;
+    },
+  };
+}
+
+// Sentier de terre battue là où le tracé urbain quitte rues et escaliers
+function sentiers(ctx, courses, H) {
+  const pos = [], col = [], idx = [], lat = [-1.45, -0.8, 0, 0.8, 1.45], c = new THREE.Color();
+  for (const k of courses) {
+    let suite = false;
+    for (let s = 0; s <= k.T.L; s += 0.75) {
+      const [x, z] = k.T.point(s), dur = ctx.greenOnRoad?.(x, z) || ctx.pentesCovers?.(x, z);
+      if (dur) { suite = false; continue; }
+      lat.forEach((l, i) => {
+        const b = i === 0 || i === 4 ? Math.sin(s * 1.7 + i) * 0.18 : 0, [px, pz] = k.T.point(s, l + b);
+        pos.push(px, H(px, pz) + (i === 0 || i === 4 ? 0.02 : 0.06), pz);
+        c.set([0x5d4a35, 0x7d6043, 0x6f5338, 0x7d6043, 0x5d4a35][i]).multiplyScalar(0.88 + 0.2 * Math.abs(Math.sin(s * 3.1 + i * 2)));
+        col.push(c.r, c.g, c.b);
+      });
+      const n = pos.length / 3;
+      if (suite) for (let i = 0; i < 4; i++) { const a = n - 10 + i, b = n - 5 + i; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      suite = true;
+    }
+  }
+  if (!idx.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  o.name = 'sentiers-vtt'; o.receiveShadow = true; o.userData.noShadow = true;
+  ctx.scene.add(o);
 }
 
 // Piste de terre, tremplins de bois, rubalise et public de la Sarra

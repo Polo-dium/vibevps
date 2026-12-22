@@ -117,6 +117,7 @@ let moteur = null; const M = { k: 0.2, gaz: 0.5 };
 for (const [nom, kind] of [['Voiture', 'car'], ['Motoneige', 'deuxtemps'], ['Avion à hélice', 'prop'], ['Jet', 'jet']]) {
   bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
 }
+{ let t = 0; bascule(s, 'Vélo (roue libre)', () => { t = setInterval(() => audio.roueLibre(8, false, 0.033), 33); }, () => clearInterval(t)); }
 const zm = document.createElement('div'); app.append(zm);
 curseur(zm, 'Vitesse / régime', 0, 1, 0.2, (v) => { M.k = v; });
 curseur(zm, 'Gaz', 0, 1, 0.5, (v) => { M.gaz = v; });

@@ -1108,7 +1108,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (!v || v.plane || v.vx == null) return;
       pos.x += nx * depth;
       pos.z += nz * depth;
-      const hit = impactCar(v, nx, nz, { autre: other * 0.9 }) + other * 0.3;
+      const hit = impactCar(v, nx, nz, { autre: other * 0.9, voiture: true }) + other * 0.3;
       if (hit > 2.5 && crashCd <= 0) { crashCd = 0.3; v.onCrash?.(hit); }
       v.impact = Math.max(v.impact ?? 0, hit);
     },

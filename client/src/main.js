@@ -696,7 +696,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      audio.engineStart(car.jet ? 'jet' : car.plane ? 'prop' : 'car');
+      if (!car.bike) audio.engineStart(car.jet ? 'jet' : car.plane ? 'prop' : 'car');
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -3219,7 +3219,8 @@ async function boot() {
     if (state.weaponEquipped && state.tagMode) spray.setMode(false);
 
     // Moteur de la décapotable : la hauteur suit la vitesse
-    if (state.driving) {
+    if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
+    else if (state.driving) {
       const engineTopSpeed = controls.vehicle?.jet ? 220 : controls.vehicle?.plane ? 68 : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),

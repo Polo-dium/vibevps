@@ -59,7 +59,7 @@ export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = c
           }
           // bras de levier du choc (rotation de la caisse)
           const lever = fx * o * nz - fz * o * nx;
-          impact = Math.max(impact, impactCar(v, nx, nz, { offset: lever, petit: !b.seg && b.maxX - b.minX < 0.9 && b.maxZ - b.minZ < 0.9 }));
+          impact = Math.max(impact, impactCar(v, nx, nz, { offset: lever, voiture: !!b.car, petit: !b.seg && b.maxX - b.minX < 0.9 && b.maxZ - b.minZ < 0.9 }));
           touche = true;
         }
       }

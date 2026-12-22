@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { currentSeason } from './seasons.js';
+import { presTrace } from './tracesVtt.js';
 import { bareCrownMaterial, treeCrownGeometry, treeFoliageMaterial } from './trees.js';
 
 // petit hachage déterministe d'une case (même forme que grass.js)
@@ -270,7 +271,7 @@ export function createSousBois(ctx, { detail = 'moyen' } = {}) {
   };
   const onFic = (x, z) => ctx.surFicelle?.(x, z) ?? false;
   const blocked = (x, z) => {
-    if (onPath(x, z) || ctx.greenOnRoad?.(x, z) || ctx.onTram?.(x, z) || ctx.waterMask?.isWater(x, z)) return true;
+    if (presTrace(x, z, 3.2) || onPath(x, z) || ctx.greenOnRoad?.(x, z) || ctx.onTram?.(x, z) || ctx.waterMask?.isWater(x, z)) return true;
     if (ctx.gardenAt?.(x, z) || ctx.pentesCovers?.(x, z) || ctx.theatre?.covers(x, z) || onFic(x, z)) return true;
     if ((ctx.occAt?.(x, z) ?? 0) !== 0) return true;
     for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, 1.5) : []) {
