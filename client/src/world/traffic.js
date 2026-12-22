@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
 import { audio } from '../audio.js';
-import { createMusicSource } from '../music.js';
 import { makeRand, riverCx, riverHalf } from './layout.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, createCarRig, takeSharedRig, DRIVE_HELP } from './carModels.js';
@@ -507,9 +506,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       spots.push({ x: sx, z, ry: k % 2 ? Math.PI : 0 });
     }
   }
-  // Une décapotable sur deux a l'autoradio (stations 1/2/3 en alternance)
   spots.forEach((s, i) => {
-    if (i % 2 === 0) s.radio = 1 + (i / 2) % 3;
     buildCabrio(ctx, s, CABRIO_COLORS[i % CABRIO_COLORS.length]);
   });
 }
@@ -619,14 +616,9 @@ function buildCabrio(ctx, spot, color) {
   let box = solid();
   let driving = false;
 
-  // Autoradio : chaque décapotable a sa station (boucle procédurale, voir
-  // music.js) — allumée au volant, coupée à la descente. Coût quasi nul.
-  let radio = null;
-
   const stop = () => {
     driving = false;
     gate.label = 'E — Conduire la décapotable';
-    radio?.stop();
     gate.x = group.position.x;
     gate.z = group.position.z;
     box = solid();
@@ -640,14 +632,7 @@ function buildCabrio(ctx, spot, color) {
         ctx.colliders.remove?.(box);
         gate.label = 'E — Couper le moteur et sortir';
         ctx.startDrive?.(car, group);
-        if (spot.radio) {
-          radio ??= createMusicSource();
-          radio.setVolume(0.26);
-          radio.start(spot.radio);
-          ctx.notify?.(`🚗📻 Vroum ! Autoradio à fond. ${DRIVE_HELP}`);
-        } else {
-          ctx.notify?.(`🚗 Vroum ! ${DRIVE_HELP}`);
-        }
+        ctx.notify?.(`🚗 Vroum ! ${DRIVE_HELP}`);
       } else {
         ctx.stopDrive?.(car, group);
         stop();

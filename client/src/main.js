@@ -83,6 +83,7 @@ import { createFete } from './world/fete.js';
 import { buildSky } from './world/sky.js';
 import { audio } from './audio.js';
 import { createAmbiance } from './ambiance.js';
+import { createRadiosVille } from './world/radiosVille.js';
 import { createSpray } from './tags/spray.js';
 import { createTagEditor } from './tags/editor.js';
 import { createGameShell } from './games/shell.js';
@@ -674,8 +675,9 @@ async function boot() {
         controls.teleport(group.position.x, group.position.y, group.position.z);
       }
       if (car.plane && state.weaponEquipped) weapon.toggle(false);
-      // Radio de bord : la musique de l'enceinte joue aussi au volant/en vol
-      if (state.hasRadio && !state.boombox && !radioHintShown) {
+      // Radio de bord : la musique de l'enceinte joue aussi en vol et à vélo
+      // (les voitures ont leur autoradio : world/radiosVille.js)
+      if ((car.plane || car.bike) && state.hasRadio && !state.boombox && !radioHintShown) {
         radioHintShown = true;
         ui.toast('📻 Radio de bord : B (ou le bouton Radio du menu) pour l’allumer en roulant !');
       }
@@ -2187,6 +2189,10 @@ async function boot() {
     const ambiance = createAmbiance(ctx, { controls, env, state, ville: VILLE });
     ctx.ambiance = ambiance;
     ctx.updatables.push((dt) => ambiance.update(dt));
+    // Radios de Vibe Lyon : autoradio, voitures des PNJ, terrasses, Le Sucre
+    ctx.radios = createRadiosVille(ctx, { controls, state, env, ville: VILLE, parle: () => talk.isOpen() });
+    ctx.updatables.push((dt) => ctx.radios.update(dt));
+    window.addEventListener('lyon:radios', () => ui.toast(ctx.radios.basculerRue() ? '🎶 Musique de la ville : allumée.' : '🎶 Musique de la ville : coupée.'));
   }
 
   // Concours de pêche au bord de la Saône
@@ -2883,7 +2889,7 @@ async function boot() {
     }
     if (e.code === 'KeyB') {
       if (e.shiftKey) toggleBoomboxPlacement(); // Maj+B : poser/reprendre
-      else cycleBoombox();
+      else if (state.boombox || !ctx.radios?.suivante()) cycleBoombox();
     }
     if (e.code === 'Digit3') emote(0);
     if (e.code === 'Digit4') emote(1);
@@ -2919,7 +2925,9 @@ async function boot() {
       rcPlane: () => toggleRcPlane(),
       interact: () => tryInteract(),
       map: () => poiMap.toggle(),
-      radio: () => cycleBoombox(),
+      radio: () => { if (state.boombox || !ctx.radios?.suivante()) cycleBoombox(); },
+      radioAuto: () => ctx.radios?.suivante(),
+      radiosRue: () => ctx.radios,
       placeBoombox: () => toggleBoomboxPlacement(),
       admin: () => ui.toggleAdmin(),
       report: () => ctx.report?.open(),

@@ -5,6 +5,7 @@
 import { audio, getAudioGraph, echantillon } from './audio.js';
 import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
+import { STATIONS } from './radios.js';
 
 const app = document.getElementById('app');
 const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
@@ -177,6 +178,31 @@ const DIV = {
   traboule: () => audio.traboule(),
 };
 for (const [n, f] of Object.entries(DIV)) bouton(s, n, f);
+
+s = section('📻 Radios de Vibe Lyon', 'Les 26 morceaux, rangés par station. « Vitres fermées » = ce qu\'on entend d\'une voiture qui passe, « murs » = Le Sucre depuis le quai.');
+{
+  let el = null, filtre = null, enCours = null;
+  const jouer = (b, fichier) => {
+    const g = debloquer();
+    if (!el) {
+      el = new Audio();
+      filtre = g.ctx.createBiquadFilter(); filtre.type = 'lowpass'; filtre.frequency.value = coupe;
+      const v = g.ctx.createGain(); v.gain.value = 0.34; // niveau de l'autoradio
+      g.ctx.createMediaElementSource(el).connect(filtre).connect(v).connect(g.master);
+    }
+    enCours?.classList.remove('on');
+    if (enCours === b) { el.pause(); enCours = null; return; }
+    enCours = b; b.classList.add('on');
+    el.src = `/radios/${fichier}`; el.play();
+  };
+  let coupe = 18000;
+  arrets.push(() => { el?.pause(); enCours?.classList.remove('on'); enCours = null; });
+  for (const [nom, hz] of [['🔊 franc', 18000], ['🚗 vitres fermées', 1500], ['🧱 murs', 260]]) bouton(s, nom, () => { coupe = hz; if (filtre) filtre.frequency.value = hz; });
+  for (const st of STATIONS) {
+    const d = section(`${st.emoji} ${st.nom} — ${st.genre}`);
+    for (const [titre, fichier] of st.titres) bouton(d, titre, (b) => jouer(b, fichier));
+  }
+}
 
 s = section('🏆 Interface');
 const UI = { récompense: () => audio.reward(), niveau: () => audio.levelUp(), trophée: () => audio.trophy(), 'borne tic': () => audio.arcadeTick(), 'borne clic': () => audio.arcadeClick('a'), 'borne clic 2': () => audio.arcadeClick('b'), annonce: () => audio.announce('Doublé de gone'), 'voix PNJ': () => audio.npcSay('Bonjour mon gone !') };

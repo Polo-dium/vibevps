@@ -1464,7 +1464,7 @@ export function buildTerrasse(ctx, x, z, ry, nom, trackId, rand = makeRand(nom.l
     const d = Math.hypot(p.x - x, p.z - z);
     if (d > 60) { if (started) src.setVolume(0); return; }
     if (!started) { started = true; src.setVolume(0); src.start(trackId); }
-    src.setVolume(gainForDistance(d, 0.45, 42));
+    src.setVolume(ctx.radios?.rue === false || ctx.radios?.enVoiture() ? 0 : gainForDistance(d, 0.3, 42));
   });
 
   ctx.interactables.push({
