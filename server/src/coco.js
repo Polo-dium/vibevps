@@ -23,7 +23,7 @@ export function createCoco({ players, sendTo, log = null }) {
     const g = s.partie;
     return {
       code: s.code, n: s.n, dx: X0 + s.n * 1000, solo: g.solo, graine: g.graine, phase: g.phase, tour: g.tour,
-      coco: g.coco, dernier: g.dernier, ouvert: g.ouvert, fosse: g.fosse, timide: g.timide, effet: g.effet?.k ?? null, sym: g.coco.par === pour && !g.ouvert ? g.symbole : null, chutes: g.chutes, debut: g.debut, fin: g.fin,
+      coco: g.coco, dernier: g.dernier, ouvert: g.ouvert, fosse: g.fosse, timide: g.timide, effet: g.effet?.k ?? null, sym: g.coco.par === pour && !g.ouvert ? g.symbole : null, chutes: g.chutes, morts: g.morts, debut: g.debut, fin: g.fin,
       joueurs: g.joueurs.map((id) => [id, players.get(id)?.name ?? '?']),
     };
   };
@@ -128,7 +128,7 @@ export function createCoco({ players, sendTo, log = null }) {
       const g = s.partie, id = g.coco.par;
       // Le Gardien meuble les silences : la MÊME réplique chez les deux
       if (g.phase === 'coco' && R.complet(g) && now - s.bougeA > CALME) diffuser(s, { ev: 'gardien', n: s.mots++ });
-      const lache = R.corde(g, null, null, now); // personne au bord : elle tombe quand même
+      const lache = R.corde(g, null, null, now) ?? R.mourir(g, now); // seul : elle tombe ; à deux : trop tard
       if (lache) diffuser(s, lache);
       if (g.effet && now > g.effet.fin) { const k = g.effet.k; g.effet = null; diffuser(s, { ev: 'endroit', k }); }
       if (g.phase === 'coco' && g.tour === 1 && g.ouvert) {

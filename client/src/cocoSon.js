@@ -94,6 +94,11 @@ export function creerSonCoco() {
     siffle() { const t = M(), d = 0.7 + hasard() * 0.8; bruitCourt(t, d, 5200, 0.16, 'highpass', 0.7); for (let i = 0; i < 9; i++) bruitCourt(t + d * 0.6 + i * 0.045, 0.03, 3400, 0.10); },
     grogne(v = 1) { const t = M(), g = a.createGain(), f = filtre('lowpass', 420, 3, g); g.connect(sortie); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.75 * v, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.3); f.frequency.setValueAtTime(240, t); f.frequency.linearRampToValueAtTime(620, t + 0.6); f.frequency.linearRampToValueAtTime(180, t + 2.2);
       const o = a.createOscillator(), m = a.createOscillator(), mg = a.createGain(), am = a.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(62, t); o.frequency.linearRampToValueAtTime(48, t + 2.2); m.frequency.value = 23; mg.gain.value = 0.55; am.gain.value = 0.6; m.connect(mg).connect(am.gain); o.connect(am).connect(f); o.start(t); m.start(t); o.stop(t + 2.4); m.stop(t + 2.4); },
+    // les dalles se réveillent ; une morsure (serrée, tout près) ; la corde qui arrive en tas
+    arme() { const t = M(); bruitCourt(t, 0.12, 180, 1.1, 'lowpass'); for (let i = 0; i < 5; i++) { bruitCourt(t + 0.1 + i * 0.07, 0.05, 1500 + i * 300, 0.4); ton(110 * 2 ** (i / 5), t + 0.1 + i * 0.07, 0.3, 0.12, 'sawtooth'); } ton(98, t + 0.1, 1.1, 0.3, 'triangle', 196); },
+    mord() { const t = M(); this.grogne(1.5); bruitCourt(t + 0.02, 0.06, 1900, 0.8); bruitCourt(t + 0.05, 0.22, 170, 1.5, 'lowpass'); ton(130, t, 0.25, 0.5, 'square', 44); },
+    tasDeCorde() { const t = M(); for (let i = 0; i < 6; i++) bruitCourt(t + i * 0.035, 0.14, 260 - i * 20, 0.8, 'lowpass'); },
+    mort() { const t = M(); ton(220, t, 1.6, 0.4, 'triangle', 41); ton(233, t, 1.6, 0.25, 'triangle', 43); bruitCourt(t, 0.6, 120, 1.2, 'lowpass'); },
     grince() { const t = M(); for (let i = 0; i < 26; i++) ton(310 + 70 * Math.sin(i * 0.9) + hasard() * 40, t + i * 0.075, 0.07, 0.05, 'sawtooth'); },
     corde() { const t = M(); bruitCourt(t, 0.5, 1500, 0.3); bruitCourt(t + 0.5, 0.16, 300, 0.6, 'lowpass'); },
     // la porte timide, la pièce qui se retourne, l'inversion, l'ordinateur

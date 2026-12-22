@@ -488,6 +488,7 @@ export function buildInterieurSaintJean(ctx, k) {
   {
     const [x, z] = k.world(-41.6, 0);
     (ctx.refuges ??= []).push({ id: 'cathedrale', nom: 'la cathédrale Saint-Jean', x, y: oy + F, z, nx: -ax, nz: -az, w: PORTE.demi * 2, h: PORTE.h, dedans });
+    (ctx.interieurs ??= []).push({ nom: 'cathedrale', dedans: (p) => !!grp && p.y > oy - 1 && p.y < oy + 29 && dedans(p.x, p.z), porte: [x, oy + F, z], nx: -ax, nz: -az, demi: PORTE.demi, h: PORTE.h });
   }
 
   // --- rendu : à la première approche

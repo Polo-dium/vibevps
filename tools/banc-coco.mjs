@@ -85,9 +85,16 @@ async function traverser(P, G, zone, prefixe) {
     const col = [0, 1, 2, 3, 4].find((c) => !R.dalleSure(e.graine, 0, 0, c));
     await P.va(R.ZONES[0] + 1, -R.W / 2 + (col + 0.5) * R.DV);
     const trou = await jusqua(P, (s) => s.fosse && s.coco.lieu === 'fosse', 'mauvaise dalle : on tombe');
-    await attendre(900); await P.photo('05-chute');
-    if (G) { const c = R.centreDalle(trou.fosse); await G.va(c.u - 1.75, c.v, Math.PI, -1.15); await attendre(2600); await G.photo('05-vu-d-en-haut'); await P.p.evaluate(() => window.__game.coco.controls.setLook(Math.PI, 1.35)); await attendre(900); await P.photo('05-allie-en-haut'); await P.p.evaluate(() => window.__game.coco.controls.setLook(Math.PI, -0.12)); await attendre(2600); await P.photo('05-tigre'); await P.p.evaluate(() => window.__game.coco.controls.setLook(Math.PI + 1.4, -0.45)); await attendre(500); await P.photo('05-serpents'); await G.fait('corde'); }
-    else { await attendre(3200); await P.photo('05-tigre'); }
+    const age = async (sec) => { await P.p.waitForFunction((x) => { const c = window.__game.coco.chute; return !c || (performance.now() - c.t0) / 1000 > x; }, sec, { timeout: 30_000, polling: 30 }); };
+    if (G && !P.mort) { // sans corde : on meurt, et tout le monde repart du début
+      P.mort = true; await age(9.6); await P.photo('05-attaque');
+      await jusqua(P, (s) => !s.fosse && s.morts === 1 && s.tour === 0, 'sans corde : mort'); await attendre(4500);
+      for (const j of [P, G]) verif(await j.p.evaluate(() => { const c = window.__game.coco; return c.controls.position.z < 3 && Math.abs(c.controls.position.y - c.y0) < 2.2; }), `${j.nom} repart du début`);
+      await P.photo('05-reprise'); return traverser(P, G, zone, prefixe);
+    }
+    await age(0.9); await P.photo('05-chute');
+    if (G) { const c = R.centreDalle(trou.fosse); await G.va(c.u - 1.75, c.v, Math.PI, -1.15); await age(3.2); await P.photo('05-face-porte'); await age(4.6); await G.photo('05-vu-d-en-haut'); await G.fait('corde'); }
+    else for (const [x, n] of [[3.2, 'face-porte'], [4.6, 'tigre'], [6.35, 'morsure'], [7.1, 'tas'], [8.35, 'griffe'], [9.9, 'remonte']]) { await age(x); await P.photo(`05-${n}`); }
     await jusqua(P, (s) => !s.fosse && s.coco.lieu === 'socle', 'la corde'); await attendre(3800);
     verif(await P.p.evaluate(() => { const c = window.__game.coco; return Math.abs(c.controls.position.y - c.y0) < 2.2; }), 'remonté');
     await P.va(R.SOCLES[0].u - 1.8, 0.4); await attendre(500); await P.fait('prendre'); await jusqua(P, (s) => s.coco.par === s.moi, 'on la reprend');

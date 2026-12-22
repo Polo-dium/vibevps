@@ -182,14 +182,29 @@ class ScenePass extends Pass {
     this.scene = scene;
     this.camera = camera;
     this.needsSwap = false;
-    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
-    this.target.depthTexture = new THREE.DepthTexture(w, h);
+    this.samples = 4; this.compact = true; this.w = w; this.h = h;
+    this.creer();
     this.copy = new FullScreenQuad(new THREE.ShaderMaterial({
       ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms), depthTest: false, depthWrite: false,
     }));
     this.handoff = null; // passe suivante qui sait lire this.target elle-même (AO)
   }
-  setSize(w, h) { this.target.setSize(w, h); }
+  // COULEUR COMPACTE (22/12/2026) : R11F_G11F_B10F = 4 octets par échantillon au
+  // lieu de 8 (l'image de la scène n'a pas besoin d'opacité) — avec 4 échantillons
+  // par pixel, c'est la mémoire vive de la puce qui débordait sur tablette.
+  creer() {
+    const o = { type: THREE.HalfFloatType, samples: this.samples };
+    if (this.compact) { o.format = THREE.RGBFormat; o.internalFormat = 'R11F_G11F_B10F'; }
+    this.target = new THREE.WebGLRenderTarget(this.w, this.h, o);
+    this.target.depthTexture = new THREE.DepthTexture(this.w, this.h);
+  }
+  regler({ samples = this.samples, compact = this.compact }) {
+    if (samples === this.samples && compact === this.compact) return;
+    this.samples = samples; this.compact = compact;
+    this.target.depthTexture.dispose(); this.target.dispose();
+    this.creer();
+  }
+  setSize(w, h) { this.w = w; this.h = h; this.target.setSize(w, h); }
   render(renderer, writeBuffer, readBuffer) {
     const autoClear = renderer.autoClear;
     renderer.autoClear = false; // (un seul effacement, comme RenderPass)
@@ -243,6 +258,9 @@ export function createPost(renderer, scene, camera) {
     // Occlusion ambiante coupée quand la machine peine (voir la boucle)
     setAO(on) { ao.enabled = on; },
     get ao() { return ao.enabled; },
+    // anticrénelage ×2 / ×4, couleur compacte (main.js, bancPerfs.js)
+    regler(o) { scenePass.regler(o); },
+    get echantillons() { return scenePass.samples; },
     setBloom(on) { bloom.enabled = on; }, // (mesure de fluidité : bancPerfs.js)
     // Réglages qui suivent l'heure : la nuit, le bloom s'ouvre un peu. Les
     // halos additifs des lampadaires dépassent déjà 1 en HDR : seuil haut,

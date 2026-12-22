@@ -20,6 +20,8 @@ export const TEXTES = {
   c_fruit: ['C', 'Je ne suis pas un fruit de production. Je suis un fruit critique.'],
   g_froid: ['G', 'Son socle chauffe. Il faut la mettre au froid, tout au fond. L’un la porte. L’autre regarde où il marche.'],
   c_bonsoir: ['C', 'Bonsoir. Vous allez me voir un peu partout. C’est normal.'],
+  s_derriere: ['S', 'Passez devant ! Moi, je marche exactement dans vos pas !'],
+  g_arme: ['G', 'Voilà, les dalles sont réveillées. Le porteur passe en premier. C’est lui qu’elles surveillent.'],
   g_guidez: ['G', 'Votre collègue ne voit plus le sol. Vous, si. Dites-lui où marcher.'],
   c_seule: ['C', 'Pas toute seule avec vous. Je ne vous connais pas.'],
   // chutes
@@ -31,12 +33,16 @@ export const TEXTES = {
   c_serpents: ['C', 'Ne bougez pas. Ils n’aiment pas les nouveaux.'],
   c_tigre: ['C', 'La porte, là. Elle n’était pas ouverte, avant.'],
   s_corde: ['S', 'Tenez ! La corde ! Je crois que c’est une corde !'],
+  s_bout: ['S', 'Ah. Il fallait garder un bout.'],
+  g_vite: ['G', 'La corde. Maintenant. Il n’a pas mangé depuis mardi.'],
+  g_mort: ['G', 'Bon. On reprend au début. C’était un bon opérateur.'],
   g_corde: ['G', 'Rien de cassé. Un mardi, à tout casser. Reprenez-la doucement.'],
   // relais et contrôle visuel
   g_relais: ['G', 'Relais. On change de porteur.'],
   c_suivant: ['C', 'J’ai adoré. Au suivant.'],
   c_encore: ['C', 'Encore vous ? Non. J’ai droit à l’autre.'],
   s_pause: ['S', 'Je prendrais bien le relais, mais je suis en pause. C’est dans ma convention.'],
+  s_leger: ['S', 'Je m’occupe des leviers ! Moi, je ne pèse rien, c’est dans mon contrat !'],
   c_loin: ['C', 'Il ira loin.'],
   c_montrer: ['C', 'Regardez-moi bien. J’aurai quelque chose à vous montrer.'],
   g_leviers: ['G', 'Les leviers sont sur le mur de gauche. Votre collègue sait lequel. Pas vous.'],
@@ -69,6 +75,9 @@ export const TEXTES = {
   c_lyon: ['C', 'Lyon. Elle tient toute seule. Elle a toujours tenu toute seule.'],
   c_petits: ['C', 'Les deux petits, dans la maquette, c’est vous. Bougez, vous verrez.'],
   c_tete: ['C', 'Ne levez pas la tête.'],
+  g_croispas: ['G', 'J’y crois pas. Vingt-huit ans qu’on me fait croire que l’image de test, c’était elle.'],
+  g_charge: ['G', 'Et vous, là, derrière l’écran. Vous êtes sûrs d’être chargés ?'],
+  c_bien: ['C', 'Il le prend très bien. Pour une image.'],
   c_poste: ['C', 'Il me faut un nouveau gardien. Vous commencez mardi.'],
   // à côté
   g_png: ['G', 'Oui, c’est une image. Elle a plus de responsabilités que moi.'],
@@ -85,6 +94,6 @@ export const TEXTES = {
 // (f0 : hauteur voulue en Hz ; on retire tant que le timbre n'y est pas)
 export const VOIX = {
   G: { nom: 'Gardien', instruct: 'Voix d’homme français de soixante ans, grave, un peu éraillée, fatiguée et placide. Gardien de nuit municipal blasé, pince-sans-rire, débit lent et posé, aucune emphase, ton parfaitement ordinaire.', ref: 'Bonsoir. Laboratoire municipal. Je suis de garde cette nuit, comme toutes les nuits. Asseyez-vous, ou pas.' },
-  C: { nom: 'Coco', instruct: 'Voix de femme française d’une quarantaine d’années, douce, très calme, élégante et légèrement hautaine, articulation parfaite, humour froid, débit tranquille, proche du micro.', ref: 'Bonsoir. Je suis une noix de coco. J’ai beaucoup de responsabilités, et très peu de vacances.' },
+  C: { nom: 'Coco', f0: [160, 245], accent: true, instruct: 'Adult female voice, 45 years old, clearly a woman, medium pitch (around 200 Hz). Native French speaker from Paris with a pure standard Parisian accent: French uvular r, crisp pure vowels, no trace of any English or American accent. Calm, elegant, slightly haughty, dry deadpan humour, slow relaxed pace, close to the microphone.', ref: 'Bonsoir. Je suis une noix de coco. J’ai trente ans de service, beaucoup de responsabilités, et très peu de vacances.' },
   S: { nom: 'Le Stagiaire', f0: [95, 185], instruct: 'Adult male voice, 25 years old, low-to-medium pitched masculine chest voice (around 130 Hz), native French speaker. Eager, friendly office trainee, slightly out of breath, smiling, fast but clear. Definitely not a child, not a woman, not high-pitched.', ref: 'Bonjour. Je suis le stagiaire. C’est mon premier jour ici, et franchement, je suis très content d’être là.' },
 };

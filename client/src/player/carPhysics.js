@@ -59,8 +59,8 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
     const R = v.rebond, reste = angle(R.cap - v.heading);
     R.t -= dt;
     if (R.t <= 0 || Math.abs(reste) < 0.05) { v.rebond = null; v.yawRate *= 0.3; } else {
-      const tour = clamp(reste * 11, -7, 7);
-      v.yawRate += (tour - v.yawRate) * (1 - Math.exp(-22 * dt));
+      const tour = clamp(reste * 8, -4.2, 4.2);
+      v.yawRate += (tour - v.yawRate) * (1 - Math.exp(-14 * dt));
       v.heading += v.yawRate * dt;
       const sp = Math.hypot(v.vx, v.vz), gaz = fwd > 0 ? accel * fwd * Math.max(0, 1 - (sp / maxF) ** 3) * 0.6 * dt : 0;
       if (sp > 0.1) { v.vx *= 1 + gaz / sp; v.vz *= 1 + gaz / sp; }
@@ -183,12 +183,17 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 //     à 60 % de plein fouet, UNE fois par contact (0,3 s) ;
 //   - de plein fouet, le côté est choisi : le volant, sinon l'élan qui restait,
 //     sinon le côté du choc sur la caisse ;
+// ADOUCI le même soir (Polo : « ça renvoie dans le décor ; que ça décale la
+// voiture, 50-50, et qu'on continue un peu tout droit en se ralentissant ») :
+// de plein fouet on perd plus de vitesse (56 %), on n'est plus éjecté du mur, et
+// le nez ne fait que la moitié du chemin. Une autre VOITURE (`voiture`) se
+// contourne : moitié tout droit, moitié de côté, cap dévié de 20° au plus.
 //   - le nez tourne tout seul vers la nouvelle route (`v.rebond`, lu par
 //     stepCar), puis le joueur reprend la main ; frein ou recul l'annulent.
 // `petit` : poteau, borne, banc… on le CONTOURNE (cap dévié d'un quart d'angle
 // droit au plus, 82 % de l'élan). Renvoie la vitesse d'impact (son, score).
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-export function impactCar(v, nx, nz, { offset = 0, petit = false, autre = 0 } = {}) {
+export function impactCar(v, nx, nz, { offset = 0, petit = false, autre = 0, voiture = false } = {}) {
   const vn = v.vx * nx + v.vz * nz;
   if (vn >= 0) return 0;
   const fx = -Math.sin(v.heading), fz = -Math.cos(v.heading);
@@ -212,19 +217,23 @@ export function impactCar(v, nx, nz, { offset = 0, petit = false, autre = 0 } = 
       : tl > 0.03 * sp ? reste : offset < 0 ? -1 : 1;
     tx = dx * cote; tz = dz * cote;
   }
-  const garde = suite ? 1 : 1 - (petit ? 0.18 : 0.4) * dur ** 1.5 - 0.015;
+  const garde = suite ? 1 : 1 - (petit ? 0.18 : voiture ? 0.42 : 0.55) * dur ** 1.5 - 0.015;
   const s = Math.max(sp * garde, Math.min(sp, autre));
   // un souffle vers l'extérieur : la caisse décolle du mur au lieu de le râper
-  const dehors = suite ? 0.02 : 0.05 + 0.1 * dur, k = s / Math.hypot(1, dehors);
+  if (voiture) { // moitié élan d'avant, moitié le long de l'autre caisse
+    const mx = tx + v.vx / sp, mz = tz + v.vz / sp, l = Math.hypot(mx, mz) || 1;
+    tx = mx / l; tz = mz / l;
+  }
+  const dehors = voiture ? 0 : suite ? 0.02 : 0.05, k = s / Math.hypot(1, dehors);
   v.vx = (tx + nx * dehors) * k; v.vz = (tz + nz * dehors) * k;
   if (!suite) v.contactT = 0.3;
   if (dur > 0.1 || suite) {
     let cap = Math.atan2(-(tx + nx * 0.06), -(tz + nz * 0.06));
-    if (petit) { // on passe à côté puis on garde sa route
+    if (petit || voiture) { // on passe à côté puis on garde sa route
       const base = v.rebond?.base ?? v.heading;
-      cap = base + clamp(angle(cap - base), -0.4, 0.4);
+      cap = base + clamp(angle(cap - base), voiture ? -0.35 : -0.4, voiture ? 0.35 : 0.4);
       v.rebond = { cap, t: 0.35, base, cote: v.rebond?.cote ?? Math.sign(tx * -nz + tz * nx) };
-    } else v.rebond = { cap, t: 0.5, cote: Math.sign(tx * -nz + tz * nx) || 1 };
+    } else v.rebond = { cap: dur > 0.55 && !suite ? v.heading + angle(cap - v.heading) * 0.55 : cap, t: 0.5, cote: Math.sign(tx * -nz + tz * nx) || 1 };
   }
   v.speed = v.vx * fx + v.vz * fz;
   return -vn;

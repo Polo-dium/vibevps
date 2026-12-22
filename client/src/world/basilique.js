@@ -367,6 +367,10 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
     const u = (p.x - bx) * ax + (p.z - bz) * az, v = (p.z - bz) * ax - (p.x - bx) * az;
     return u > UWI && u < UA + RA && Math.abs(v) < NV && p.y > by - 1 && p.y < by + H;
   };
+  { // de dedans, la ville ne se voit que par la grande porte (render/interieurs.js)
+    const [x, z] = k.world(UWI, 0);
+    (ctx.interieurs ??= []).push({ nom: 'basilique', dedans, porte: [x, by, z], nx: -ax, nz: -az, demi: 3.2, h: 10 });
+  }
   let wasIn = false;
   ctx.updatables.push(() => {
     const p = ctx.playerPos?.();

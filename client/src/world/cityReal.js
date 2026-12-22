@@ -88,6 +88,7 @@ import { buildEnseignes } from './enseignes.js';
 import { buildVitrinesNuit } from './portes.js';
 import { buildDevantures } from './devantures.js';
 import { ARBRE_H, ARBRE_R } from './arbresLidar.js';
+import { presTrace } from './tracesVtt.js';
 import { cleBatiment, toitReel, hauteurToit, toitsPraticables, couleurPhoto } from './toitsReels.js';
 import { touchesXZ } from '../player/colShape.js';
 
@@ -4592,6 +4593,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
       }
       if (ctx.onTram?.(x, z)) { non('voie'); continue; }
       if (ctx.theatre?.covers(x, z) || ctx.pentesCovers?.(x, z)) { non('theatre-escalier'); continue; }
+      if (ctx.fourviere && presTrace(x, z, 2)) { non('vtt'); continue; } // (courses de VTT : passage libre)
       if (ctx.emprisesConfluence?.some((b) => x > b.minX - 1 && x < b.maxX + 1 && z > b.minZ - 1 && z < b.maxZ + 1)) { non('confluence'); continue; }
       // vraie forme de l'obstacle (colShape.js) : la boîte d'un mur de
       // jardin en biais couvre une bande entière de la balme
