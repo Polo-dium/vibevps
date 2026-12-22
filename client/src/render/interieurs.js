@@ -1,6 +1,6 @@
 // VUS DE L'INTÉRIEUR (22/12/2026, Polo : « 20 images/s dans la basilique ») :
-// sous une voûte ou dans une poche (traboule, crypte, café), toute la ville
-// partait quand même à la carte graphique, cachée derrière les murs. Ici, le
+// sous la voûte de la basilique ou de la cathédrale, toute la ville partait
+// quand même à la carte graphique, cachée derrière les murs. Ici, le
 // temps du rendu, on ne garde que la salle, ce qui est à deux pas — et, si la
 // grande porte est dans le champ, ce qui se voit À TRAVERS elle.
 // ctx.interieurs : { dedans(p), porte: [x, y, z] | null, nx, nz (vers dehors), demi, h }
@@ -15,9 +15,13 @@ export function createInterieurs(ctx, { scene, camera }) {
 
   function volume(o) {
     let v = vues.get(o);
-    if (v) return v;
+    if (v && (v.n == null || v.n === o.count)) return v; // (série triée par distance : son étendue bouge)
     // maillages qui couvrent la ville (instances sans tri, points, lots) : jamais « près »
-    if (o.isInstancedMesh || o.isBatchedMesh || (o.isPoints && !o.frustumCulled)) v = { r: Infinity };
+    if (o.isInstancedMesh && o.count > 0 && o.count <= 3000) { // petite série (mobilier d'une salle) : sa vraie étendue
+      o.computeBoundingSphere(); sph.copy(o.boundingSphere).applyMatrix4(o.matrixWorld);
+      const e = o.matrixWorld.elements;
+      v = { dx: sph.center.x - e[12], dy: sph.center.y - e[13], dz: sph.center.z - e[14], r: sph.radius, n: o.count };
+    } else if (o.isInstancedMesh || o.isBatchedMesh || (o.isPoints && !o.frustumCulled)) v = { r: Infinity };
     else {
       if (o.isMesh || o.isPoints || o.isLine) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); sph.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); }
       else { boite.setFromObject(o); if (boite.isEmpty()) return { dx: 0, dy: 0, dz: 0, r: 1 }; boite.getBoundingSphere(sph); }
@@ -29,16 +33,16 @@ export function createInterieurs(ctx, { scene, camera }) {
   }
   // pyramide œil → porte ; false si la porte est hors du champ de la caméra
   function parLaPorte(I) {
-    if (!I?.porte) return false;
     const [x, y, z] = I.porte, tx = -I.nz, tz = I.nx, d = I.demi + 0.4;
     sph.center.set(x, y + I.h / 2, z); sph.radius = Math.hypot(d, I.h / 2 + 0.4);
     champ.setFromProjectionMatrix(mat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (!champ.intersectsSphere(sph)) return false;
     // tout contre la porte (ou dans l'embrasure) : on voit presque tout
     const recul = (x - oeil.x) * I.nx + (z - oeil.z) * I.nz;
     if (recul < 1.5) return 'tout';
     coins[0].set(x - tx * d, y - 0.5, z - tz * d); coins[1].set(x + tx * d, y - 0.5, z + tz * d);
     coins[2].set(x + tx * d, y + I.h + 0.4, z + tz * d); coins[3].set(x - tx * d, y + I.h + 0.4, z - tz * d);
+    // hors champ si les quatre coins sont du mauvais côté d'un même bord d'écran
+    if (champ.planes.some((q) => coins.every((k) => q.distanceToPoint(k) < 0))) return false;
     for (let i = 0; i < 4; i++) {
       plans[i].setFromCoplanarPoints(oeil, coins[i], coins[(i + 1) % 4]);
       if (plans[i].distanceToPoint(sph.center) < 0) plans[i].negate();
@@ -48,15 +52,15 @@ export function createInterieurs(ctx, { scene, camera }) {
   const montrer = () => { for (const o of caches) o.visible = true; caches.length = 0; };
 
   return {
-    stats,
+    stats, coupe: false, // (bancs)
     // juste avant le rendu (caméra à jour) ; `apres` remet tout en place
     avant() {
       stats.actif = false; stats.caches = 0;
-      if (ctx.inHiFi || state0(ctx)) return;
+      if (this.coupe || ctx.inHiFi || state0(ctx)) return;
       camera.getWorldPosition(oeil);
-      const poche = ctx.inPocket?.(oeil.x, oeil.z) && oeil.y < (ctx.terrainMeshHeight?.(oeil.x, oeil.z) ?? 1e9) - 1;
-      const I = poche ? null : ctx.interieurs?.find((q) => q.dedans(oeil));
-      if (!poche && !I) return;
+      // (les poches — traboules, crypte, café — sont hors carte : déjà légères)
+      const I = ctx.interieurs?.find((q) => q.dedans(oeil));
+      if (!I) return;
       const p = parLaPorte(I);
       stats.porte = !!p;
       if (p === 'tout') return;

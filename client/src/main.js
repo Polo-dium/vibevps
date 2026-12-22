@@ -1939,6 +1939,7 @@ async function boot() {
   // (~700 sur ~950 mesurés au centre-ville) — voir world/culling.js.
   const culler = createDistanceCuller(scene, () => controls.position);
   const interieurs = createInterieurs(ctx, { scene, camera }); // sous une voûte, la ville cachée ne part plus au GPU
+  if (window.__game) window.__game.interieurs = interieurs;
   // (tous ces masquages par distance sont aussi dans ctx.cullers : appliqués
   // une fois AVANT le rendu de préchauffage, qui sinon dessinait — et
   // envoyait au GPU — tout le petit décor et toutes les tuiles du champ)
@@ -3006,7 +3007,6 @@ async function boot() {
   // --- Boucle principale ---
   const clock = new THREE.Clock();
   let fpsAccum = 0, fpsFrames = 0, fpsValue = 60, slowTicks = 0;
-  const NO_INTERIEURS = new URLSearchParams(location.search).has('nointerieurs'); // (bancs)
   let dynCooldown = 16; // laisse le démarrage se stabiliser avant d'ajuster
   let infoTimer = 0;
 
@@ -3452,7 +3452,7 @@ async function boot() {
     setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
     banc?.marque('tri du décor');
-    if (!NO_INTERIEURS) interieurs.avant();
+    interieurs.avant();
     try {
       for (let i = (banc?.charge ?? 1) - 1; i > 0; i--) { const o = renderer.shadowMap.needsUpdate; post.render(); renderer.shadowMap.needsUpdate = o; } // (rendus répétés de la mesure)
       post.render();

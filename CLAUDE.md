@@ -3705,3 +3705,13 @@ Remplace, dans la section « Dépendance : coco.png » : la fin, le faux plantag
 - INTERFACE de la salle : sous-titres de film (couleur par personnage), consigne qui s'efface après 6 s, aucune boîte.
 - Voix de Coco : timbre choisi parmi huit prises par `francais()` (generer.py, log du rapport français / anglais entendu par Whisper) ; prises gardées en `essai_C_*.mp3` sur `voix-data`, à ne PAS recopier dans le client.
 - Banc : `node tools/banc-coco.mjs --palier=bas` (deux joueurs, le second en ville procédurale : deux vraies villes ne tiennent pas en mémoire, le processus graphique redémarre et les textures sortent noires) ; `--solo --palier=moyen` pour les images.
+
+### Fluidité tablette, intérieurs, courses balisées (22/12/2026, relevé et captures de Polo)
+
+- INTÉRIEURS (`render/interieurs.js`, `ctx.interieurs` rempli par basilique.js et cathedrale.js) : le temps du rendu, sous la voûte, ne partent au GPU que la salle, ce qui est à moins de 45 m, et ce qui se voit à travers la grande porte si elle est dans le champ. Élevé, basilique : 1 194 → 44 appels, 2,99 → 0,15 M triangles, image identique. Un nouvel édifice visitable = une entrée `{ dedans(p), porte, nx, nz, demi, h }`. `__game.interieurs.coupe` pour comparer.
+- DÉFINITION ADAPTATIVE (main.js) : quand la carte graphique limite (`cpuMs` < 72 % de l'image), la définition qui tiendrait ~52 i/s est prise d'un coup au lieu de crans de 0,1 toutes les 10 s, et retenue par palier (`lyon_definition`, tactile). Avant elle : occlusion coupée, puis anticrénelage ×2. Un relevé pris juste après le chargement est donc à définition pleine : comparer deux relevés à définition égale.
+- `post.regler({ samples, compact })` : cible de la scène en R11F_G11F_B10F (4 octets au lieu de 8). Gains à lire sur l'appareil : lignes « anticrénelage » et « couleur compacte » de la mesure de fluidité.
+- REFLETS SEULS au palier Élevé (farCity.js) : passages 3 fois plus petits, un sur trois images, tous les 110 m.
+- COURSES DE VTT : tracés urbains dans `world/tracesVtt.js` (PUR ; `presTrace` écarte arbres du LiDAR et sous-bois). `creerBalises` : flèches au sol, panneaux à chevrons, faisceaux sur la prochaine porte, repère à l'écran avec la distance. Départ de Fourvière sur la terrasse de la crypte (`version` = nouvelle clé de record), second râtelier sur l'esplanade. Une interaction au sol doit vérifier la hauteur du joueur (`auSol`).
+- CHOCS ADOUCIS (`impactCar`) : de plein fouet −56 % de vitesse, le nez fait la moitié du chemin ; une autre voiture (`voiture`) se contourne, cap dévié de 20° au plus.
+- Un VÉLO n'a pas de moteur (`audio.roueLibre`) ; le son `car` a plu pour de futures motos.

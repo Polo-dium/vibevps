@@ -508,7 +508,7 @@ function sentiers(ctx, courses, H) {
   for (const k of courses) {
     let suite = false;
     for (let s = 0; s <= k.T.L; s += 0.75) {
-      const [x, z] = k.T.point(s), dur = ctx.greenOnRoad?.(x, z) || ctx.pentesCovers?.(x, z);
+      const [x, z] = k.T.point(s), dur = ctx.pentesCovers?.(x, z) || [[0, 0], [4.5, 0], [-4.5, 0], [0, 4.5], [0, -4.5]].some(([a, b]) => ctx.greenOnRoad?.(x + a, z + b)); // (ni chaussée ni trottoir)
       if (dur) { suite = false; continue; }
       lat.forEach((l, i) => {
         const b = i === 0 || i === 4 ? Math.sin(s * 1.7 + i) * 0.18 : 0, [px, pz] = k.T.point(s, l + b);
