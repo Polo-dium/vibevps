@@ -66,18 +66,18 @@ index = {}
 if os.path.exists(f'{sortie}/index.json'):
     index = json.load(open(f'{sortie}/index.json'))
 refs = {}
-if all(os.path.exists(f'{sortie}/ref_{k}.mp3') for k in d['voix']) and os.environ.get('TIMBRES') != 'neufs':
-    refs = {k: lire(f'{sortie}/ref_{k}.mp3') for k in d['voix']}
-else:
-    index = {}
+neufs = [k for k in d['voix'] if k in os.environ.get('TIMBRES', '').split(',') or not os.path.exists(f'{sortie}/ref_{k}.mp3')]
+if neufs:  # timbres à inventer (TIMBRES=S,C pour en changer) : ses répliques sont à refaire
     m = charger('Qwen3-TTS-12Hz-1.7B-VoiceDesign')
-    for k, v in d['voix'].items():
+    for k in neufs:
+        v = d['voix'][k]
         w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'])
-        refs[k] = (np.asarray(w[0], dtype=np.float32), sr)
         ranger(w[0], sr, f'{sortie}/ref_{k}.mp3')
+        index = {i: x for i, x in index.items() if d['textes'].get(i, [k])[0] != k}
         print('timbre', k, round(time.time() - t0), 's', flush=True)
     del m
     gc.collect()
+refs = {k: lire(f'{sortie}/ref_{k}.mp3') for k in d['voix']}
 
 # ce qui est déjà bon est gardé
 faire = {}

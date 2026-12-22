@@ -85,5 +85,5 @@ export const TEXTES = {
 export const VOIX = {
   G: { nom: 'Gardien', instruct: 'Voix d’homme français de soixante ans, grave, un peu éraillée, fatiguée et placide. Gardien de nuit municipal blasé, pince-sans-rire, débit lent et posé, aucune emphase, ton parfaitement ordinaire.', ref: 'Bonsoir. Laboratoire municipal. Je suis de garde cette nuit, comme toutes les nuits. Asseyez-vous, ou pas.' },
   C: { nom: 'Coco', instruct: 'Voix de femme française d’une quarantaine d’années, douce, très calme, élégante et légèrement hautaine, articulation parfaite, humour froid, débit tranquille, proche du micro.', ref: 'Bonsoir. Je suis une noix de coco. J’ai beaucoup de responsabilités, et très peu de vacances.' },
-  S: { nom: 'Le Stagiaire', instruct: 'Voix de jeune homme français de vingt ans, claire, enthousiaste et un peu essoufflée, stagiaire trop motivé, débit rapide, souriant.', ref: 'Bonjour ! Je suis le stagiaire ! C’est mon premier jour, et franchement, je suis super content d’être là !' },
+  S: { nom: 'Le Stagiaire', instruct: 'Voix masculine d’homme français de vingt-trois ans, timbre de baryton léger, ni aigu ni enfantin. Stagiaire trop motivé, souriant, un peu essoufflé, débit rapide.', ref: 'Bonjour ! Je suis le stagiaire ! C’est mon premier jour, et franchement, je suis super content d’être là !' },
 };
