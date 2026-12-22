@@ -34,7 +34,7 @@ jobs:
           pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install -q qwen-tts soundfile numpy faster-whisper
       - name: Dire les répliques
-        env: { TIMBRES: 'C' } # timbres à réinventer cette fois, ex. 'S,C' (vide = garder)
+        env: { TIMBRES: '' } # timbres à réinventer cette fois, ex. 'S,C' (vide = garder)
         run: |
           mkdir -p out && (git fetch -q origin voix-data && git archive FETCH_HEAD | tar x -C out || true)
           node tools/voix/textes.mjs > /tmp/textes.json
