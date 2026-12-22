@@ -2097,6 +2097,12 @@ async function boot() {
   if (window.__game) window.__game.killcam = killcam;
   // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
   if (new URLSearchParams(location.search).has('labo')) import('./labo.js').then((m) => m.startLabo({ ctx, controls }));
+  // « DÉPENDANCE : coco.png » (?coco, ?coco=solo, ?coco=CODE) : mini-jeu à
+  // deux dans un local à part (world/cocoPng.js), chargé seulement ici
+  if (new URLSearchParams(location.search).has('coco')) {
+    import('./world/cocoPng.js').then((m) => m.startCoco(ctx, { net, ui, controls, camera, audio, remotes, renderer }))
+      .catch((e) => { console.error('[coco]', e); ui.toast('🥥 coco.png introuvable. Le jeu continue quand même, c’est vexant pour elle.'); });
+  }
   if (new URLSearchParams(location.search).has('tournage')) {
     import('./tournage.js').then((m) => m.startTournage({
       controls, camera, renderer, quality, freezer, hifi, killcam, weapon, remotes, net, ctx, scene, selfBody,
