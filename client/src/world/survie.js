@@ -13,7 +13,7 @@ import { SURVIE, dansLeDos, volBouteille, parLaPorte, regardBarre } from '../../
 //    planches en travers de la porte, les zombies qui te cherchent les arrachent.
 // Un refuge : { id, nom, x, y, z, nx, nz (vers dehors), w, h, dedans(x, z) }.
 export function createSurvie(ctx, { zombies, tuer, bruit, notify, audio, impact, estActif }) {
-  let bouteilles = 0, vol = null, coupT = 0, clouT = 0, discrets = 0, compte = 0;
+  let bouteilles = 0, vol = null, coupT = 0, horloge = 0, clouT = 0, discrets = 0, compte = 0;
   const refuges = () => ctx.refuges ?? [];
   const joueurA = (r) => { const p = ctx.playerPos(); return r.dedans(p.x, p.z) && Math.abs(p.y - r.y) < 4; };
 
@@ -191,6 +191,7 @@ export function createSurvie(ctx, { zombies, tuer, bruit, notify, audio, impact,
       hud();
     },
     elimine() { if (++compte % SURVIE.tousLes === 0) gagner(1); },
+    actif: estActif,
     get discrets() { return discrets; },
     get bouteilles() { return bouteilles; },
     get alarme() { return !!alarme; },
@@ -217,7 +218,8 @@ export function createSurvie(ctx, { zombies, tuer, bruit, notify, audio, impact,
         zb.g.rotation.y = Math.atan2(-c.sx, -c.sz);
         if (r.n > 0) {
           zb.arracheT = (zb.arracheT ?? SURVIE.arracher) - dt;
-          if (zb.arracheT <= 0) {
+          if (zb.arracheT <= 0 && horloge >= (r.prete ?? 0)) { // (la porte est étroite : ils se gênent)
+            r.prete = horloge + SURVIE.entre;
             zb.arracheT = SURVIE.arracher * (zb.kind === 'bouchon' ? 0.5 : 1);
             r.n--; poser();
             zb.human.zombieSwipe?.();
@@ -233,6 +235,7 @@ export function createSurvie(ctx, { zombies, tuer, bruit, notify, audio, impact,
       return null;
     },
     tick(dt) {
+      horloge += dt;
       coupT = Math.max(0, coupT - dt); clouT = Math.max(0, clouT - dt);
       hud();
       chercherDos();

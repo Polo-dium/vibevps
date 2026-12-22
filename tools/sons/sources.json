@@ -230,5 +230,13 @@
   "genre": "boucle",
   "duree": "6.60 s",
   "octets": 66657
+ },
+ "coq": {
+  "id": 435508,
+  "titre": "Rooster Crow 1 by BenjaminNelan",
+  "url": "https://freesound.org/people/BenjaminNelan/sounds/435508/",
+  "genre": "coup",
+  "duree": "1.98 s",
+  "octets": 24495
  }
 }

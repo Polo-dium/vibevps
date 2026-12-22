@@ -5,7 +5,7 @@ export const SURVIE = {
   bouteilles: 3, bouteillesMax: 5, tousLes: 4, // une de plus tous les 4 zombies, et à chaque élimination discrète
   jet: 17, monte: 0.22, g: 13, // m/s, rad ajoutés au regard
   verre: 30, alarme: 60, alarmeDuree: 9, // portées du bruit (m), durée (s)
-  planches: 6, clouer: 0.35, arracher: 1.6, marteau: 14, // s, s, portée du bruit
+  planches: 6, clouer: 0.35, arracher: 1.6, entre: 3.2, marteau: 14, // s (clouer ; premier arrachage ; entre deux planches, quel que soit le nombre de zombies), portée du bruit
   opaque: 4, // à partir de 4 planches on ne voit plus à travers la porte
 };
 // est-on dans le dos du zombie, à portée de main ? (cap : regard vers −z)

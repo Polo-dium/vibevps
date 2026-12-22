@@ -7,6 +7,7 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
 | `choc` | Car Crash by squareal — https://freesound.org/people/squareal/sounds/237375/ | coup, 2.80 s |
 | `cloche` | BELL.wav by kgeshev — https://freesound.org/people/kgeshev/sounds/378799/ | coup, 4.39 s |
+| `coq` | Rooster Crow 1 by BenjaminNelan — https://freesound.org/people/BenjaminNelan/sounds/435508/ | coup, 1.98 s |
 | `eau` | Water_Lapping_River.wav by ceich93 — https://freesound.org/people/ceich93/sounds/318064/ | boucle, 8.60 s |
 | `explosion-0` | Explosion_01.wav by tommccann — https://freesound.org/people/tommccann/sounds/235968/ | coup, 4.50 s |
 | `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |

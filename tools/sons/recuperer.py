@@ -25,6 +25,7 @@ M = {
   'passe-1': (465397, 'entier', dict(max=9)),
   'passe-mouille': (462862, 'entier', dict(max=5.7)),
   'cloche': (378799, 'coup', dict(max=4.4)),
+  'coq': (435508, 'coup', dict(max=2.2)),
   'tir-ak': (163457, 'coup', dict(max=0.6)),
   'tir-pompe': (163455, 'coup', dict(max=0.7)),
   'tir-pistolet': (163456, 'coup', dict(max=0.46)),
