@@ -8,7 +8,7 @@ Document évolutif, 22 décembre 2026. Les priorités ci-dessous sont des propos
 Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosité, pour retrouver ses amis, explorer et progresser. Privilégier le plaisir et la densité à la taille brute. Pas de vitrine musicale forcée ni de récompenses quotidiennes artificielles.
 
 ## P0 — Fondations
-- [ ] Stress test serveur reproductible : audit CPU/RAM/réseau, clients simulés réalistes, paliers 1/10/25/50/100/200/500/1000 uniquement si stables, latence p95, erreurs, tick, seuils d'arrêt, environnement isolé, IA simulée, aucun coût sans accord. Rapport capacité et marge.
+- [ ] Stress test serveur reproductible : audit CPU/RAM/réseau, clients simulés réalistes, paliers 1/10/25/50/100/200/500/1000 uniquement si stables, latence p95, erreurs, tick, seuils d'arrêt, environnement isolé, IA simulée, aucun coût sans accord. Rapport capacité et marge. *Livré, à refaire sur le VPS : `tools/charge/lancer.mjs`, [rapport](perf/charge/RAPPORT.md). Sur la machine de dev : 500 joueurs répartis ou 400 au même endroit sans ralentir.*
 - [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier. *Livré, à valider : mesure de fluidité dans le jeu (☰ → Réglages → 📊 Fluidité). Premier relevé (tablette, Élevé) : 35 à 52 i/s, carte graphique limitante.*
 - [ ] Enrichir progressivement la carte, corriger relief et routes, préserver les monuments.
 
