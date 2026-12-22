@@ -340,6 +340,7 @@ export function everFoliageMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
       THREE.ShaderChunk.normal_fragment_begin.replace(/normal \*= faceDirection;/g, ''));
   };
+  m.defines = { ...m.defines, NEIGE_FEUILLAGE: NEIGE_CEDRE.toFixed(2) };
   m.customProgramCacheKey = () => 'cedre-cartes';
   return m;
 }
@@ -385,6 +386,9 @@ export function plantTrees(ctx, spots, { leaf = 0x4f7d3a, seed = 7 } = {}) {
 // écorce claire tachetée olive/beige sur le gros bois, rameaux bruns. Origine
 // = centre de l'ancien houppier, le tronc s'arrête ~1,2 m plus bas.
 // ~520 triangles, une géométrie partagée par toutes les instances.
+// part de neige qui tient sur les rameaux nus et sur les plateaux d'un cèdre :
+// à 1, un houppier vu d'en haut sortait en confettis blancs, un cèdre en fantôme
+export const NEIGE_NU = 0.38, NEIGE_CEDRE = 0.5;
 let bareGeo = null;
 export function bareCrownGeometry() {
   if (bareGeo) return bareGeo;
@@ -654,6 +658,7 @@ export function bareCrownMaterial() {
   const tex = coverageMips(cv, { zones: [[0, 1 / 3], [1 / 3, 2 / 3], [2 / 3, 1]], minW: 16 });
   tex.anisotropy = 4;
   bareMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: tex, alphaTest: 0.5 });
+  bareMat.defines = { ...bareMat.defines, NEIGE_FEUILLAGE: NEIGE_NU.toFixed(2) };
   bareMat.userData.noSeason = true; // écorce et rameaux : rien à recolorer
   return bareMat;
 }

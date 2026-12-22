@@ -5,7 +5,7 @@ import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { buildVelovModel } from '../world/velov.js';
 import { updateEquipment, disposeEquipment, makeGhostCar, carKindOf } from '../world/equipement.js';
-import { EQ_PEDALO } from './enginCodes.js';
+import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
 import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import * as net from '../net.js';
@@ -414,14 +414,14 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         g.rotation.set(0, r.deadRy, 0);
       }
       // Accroupi : vraie posture pour les avatars, silhouette tassée sinon
-      const crouching = !veh && !dead && Boolean(b.cr ?? 0);
+      const crouching = !veh && !dead && Boolean((b.cr ?? 0) || (eqBits & EQ_VTT)); // (VTT : debout sur les pédales, genoux fléchis)
       g.userData.crouch = crouching;
       // taille propre (zombies de l'arène : Gros Bouchon, boss — setSize)
       const sz = r.size ?? ONE3;
       const squat = (crouching && !r.human.isAvatar ? 0.7 : 1) * sz[1];
       if (Math.abs(g.scale.y - squat) > 0.005) g.scale.y += (squat - g.scale.y) * 0.3;
       g.scale.x = sz[0]; g.scale.z = sz[2];
-      const wpnCode = veh || (eqBits & EQ_PEDALO) ? 0 : (b.wpn ?? a.wpn ?? 0);
+      const wpnCode = veh || (eqBits & (EQ_PEDALO | EQ_VTT)) ? 0 : (b.wpn ?? a.wpn ?? 0);
       if (wpnCode !== (r.weaponCode ?? 0)) {
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
         const wid = WEAPON_IDS[wpnCode - 1];

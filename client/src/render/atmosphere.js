@@ -127,7 +127,13 @@ C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 		// normale à plat blanchissait un triangle sur deux dans les talus ; feuillages et
 		// brins, dont la normale est inventée, gardent celle de la face
 		vec3 sV = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
-		float sUp = smoothstep( 0.5, 0.88, dot( sN, sV ) > 0.75 ? sV.y : sN.y ) * fogSnow.x;
+		float sUp = smoothstep( 0.34, 0.82, dot( sN, sV ) > 0.75 ? sV.y : sN.y ) * fogSnow.x;
+		#ifdef NEIGE_FEUILLAGE
+		sUp *= NEIGE_FEUILLAGE; // rameaux et aiguilles (trees.js) : un voile, pas un arbre blanc
+		#ifndef TONE_MAPPING
+		sUp = pow( sUp, 2.2 ); // cible HDR (palier Élevé) : mélange en LINÉAIRE, bien plus blanc à dose égale
+		#endif
+		#endif
 		float sL = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
 		vec3 sCol = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( sL * 2.6, 0.0, 1.0 ) );
 		gl_FragColor.rgb = mix( gl_FragColor.rgb, sCol, sUp );

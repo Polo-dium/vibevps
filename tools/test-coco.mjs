@@ -55,6 +55,14 @@ test('partie complète à deux : boutons ensemble, échange obligatoire, porte-g
   const col = [0, 1, 2, 3, 4].find((c) => !R.dalleSure(graine, 0, 0, c));
   m.va('a', R.ZONES[0] + 1, -R.W / 2 + (col + 0.5) * R.DV); m.coco.tick(now);
   assert.equal(m.dernier('b').ev.ev, 'chute'); assert.equal(m.dernier('b').s.coco.par, null);
+  // il est dans la fosse : personne ne reprend Coco avant la corde, que l'AUTRE lance du bord
+  assert.equal(m.dernier('b').s.fosse.id, 'a');
+  m.va('b', R.SOCLES[0].u, 0); m.coco.handle('b', { a: 'prendre' }, now); assert.equal(m.dernier('b').s.coco.par, null);
+  m.coco.handle('b', { a: 'corde' }, now + 4000); assert.ok(m.dernier('b').s.fosse, 'trop loin du trou');
+  const trou = R.centreDalle(m.dernier('b').s.fosse); m.va('b', trou.u - 1.6, trou.v);
+  m.coco.handle('b', { a: 'corde' }, now + 500); assert.ok(m.dernier('b').s.fosse, 'il tombe encore');
+  m.coco.handle('a', { a: 'corde' }, now + 4000); assert.ok(m.dernier('b').s.fosse, 'pas par celui qui est au fond');
+  m.coco.handle('b', { a: 'corde' }, now + 4000); assert.equal(m.dernier('a').ev.ev, 'corde'); assert.equal(m.dernier('a').s.coco.lieu, 'socle');
   m.va('a', R.SOCLES[0].u, 1); m.coco.handle('a', { a: 'prendre' }, now);
   for (const p of trajet(graine, 0)) { m.va('a', p.u, p.v); m.coco.tick(now); }
   assert.equal(m.dernier('a').s.coco.par, 'a', 'chemin suivi sans tomber');
@@ -71,10 +79,24 @@ test('partie complète à deux : boutons ensemble, échange obligatoire, porte-g
   assert.equal(m.dernier('a').ev.ev, 'levier'); const sym2 = m.dernier('b').s.sym; assert.notEqual(sym2, sym, 'le symbole change');
   m.va('a', R.LEVIERS[sym2].u, 5); m.coco.handle('a', { a: 'levier', i: sym2 }, now + 12_000); assert.equal(m.dernier('b').s.ouvert, true);
   for (const p of trajet(graine, 1)) { m.va('b', p.u, p.v); m.coco.tick(now); }
-  const [serveur, , gobelet] = R.RECEPTACLES;
-  m.va('b', serveur.u, serveur.v); m.coco.handle('b', { a: 'poser', ou: 'serveur' }, now); assert.equal(m.dernier('b').ev.ev, 'refus');
-  m.va('b', gobelet.u, gobelet.v); m.coco.handle('b', { a: 'poser', ou: 'gobelet' }, now);
-  assert.equal(m.dernier('a').s.phase, 'fini');
+  // la porte timide : fermée tant que quelqu'un la regarde
+  const regarde = (id, oui) => { m.players.get(id).ry = oui ? Math.PI : 0; };
+  m.va('a', 43, 1); m.va('b', 44, -1); regarde('a', true); regarde('b', true); m.coco.tick(now); assert.equal(m.dernier('a').s.timide, false);
+  regarde('b', false); m.coco.tick(now); assert.equal(m.dernier('a').s.timide, false, 'il suffit d’un curieux');
+  regarde('a', false); m.coco.tick(now); assert.equal(m.dernier('a').s.timide, true);
+  regarde('b', true); m.coco.tick(now); assert.equal(m.dernier('a').s.timide, false);
+  // mauvais endroits : la pièce réagit
+  const [serveur, corbeille, gobelet] = R.RECEPTACLES;
+  m.va('b', serveur.u, serveur.v); m.coco.handle('b', { a: 'poser', ou: 'serveur' }, now); assert.equal(m.dernier('b').s.effet, 'negatif');
+  m.coco.tick(now + 20_000); assert.equal(m.dernier('b').s.effet, null, 'le négatif passe tout seul');
+  m.va('b', corbeille.u, corbeille.v); m.coco.handle('b', { a: 'poser', ou: 'corbeille' }, now); assert.equal(m.dernier('b').s.effet, 'renverse');
+  m.va('b', gobelet.u, gobelet.v); m.coco.handle('b', { a: 'poser', ou: 'gobelet' }, now); assert.equal(m.dernier('b').s.phase, 'coco', 'pas la tête en bas');
+  m.va('a', R.INTERRUPTEUR.u, R.INTERRUPTEUR.v); m.coco.handle('a', { a: 'interrupteur' }, now); assert.equal(m.dernier('b').s.effet, null);
+  m.coco.handle('b', { a: 'poser', ou: 'gobelet' }, now); assert.equal(m.dernier('a').s.phase, 'choix');
+  // supprimer : tous les deux, en même temps
+  m.va('a', R.FINAUX[0].u, R.FINAUX[0].v); m.va('b', R.FINAUX[1].u, R.FINAUX[1].v);
+  m.coco.handle('a', { a: 'bouton', i: 0 }, now); assert.equal(m.dernier('a').s.phase, 'choix');
+  m.coco.handle('b', { a: 'bouton', i: 1 }, now + 800); assert.equal(m.dernier('a').s.phase, 'fini'); assert.equal(m.dernier('a').ev.ev, 'supprimer');
   m.coco.handle('a', { a: 'rejouer' }, now); assert.equal(m.dernier('b').s.phase, 'fini', 'il faut l’accord de l’autre'); assert.equal(m.dernier('b').ev.ev, 'vote');
   m.coco.handle('b', { a: 'refuser' }, now); assert.equal(m.dernier('a').ev.ev, 'refusVote');
   m.coco.handle('a', { a: 'rejouer' }, now + 6000); m.coco.handle('b', { a: 'rejouer' }, now + 7000);
@@ -124,4 +146,21 @@ test('absurdité : monte avec l’avancée, jamais saturée avant les dalles du 
     if (tour === 0) { assert.ok(k < 0.4); assert.equal(R.absurdite(0, u, 0, false), 0); }
   }
   assert.ok(R.absurdite(0, 11) < 0.05); assert.equal(R.absurdite(1, 41), 1); assert.ok(R.absurdite(1, 41, 5, false) < 0.15);
+});
+
+test('fosse : la corde finit toujours par tomber, un départ ne bloque rien', () => {
+  const m = monde(); m.arrive('a'); m.arrive('b'); m.coco.handle('a', { a: 'entrer' }); m.coco.handle('b', { a: 'entrer' });
+  const g = m.coco.salles.get(m.dernier('a').s.code).partie; g.phase = 'coco';
+  const tomber = (now) => { g.coco = { lieu: 'mains', par: 'a' }; const c = [0, 1, 2, 3, 4].find((k) => !R.dalleSure(g.graine, 0, 0, k)); const p = R.centreDalle({ zone: 0, rang: 0, col: c }); m.va('a', p.u, p.v); m.va('b', 11, 0); m.coco.tick(now); assert.equal(g.coco.lieu, 'fosse'); };
+  tomber(1000); m.coco.tick(1000 + R.FOSSE_MS.max + 1); assert.equal(g.fosse, null); assert.equal(g.coco.lieu, 'socle');
+  tomber(50_000); m.coco.leave('a'); assert.equal(g.fosse, null); assert.equal(g.coco.lieu, 'socle');
+});
+
+test('voix : chaque réplique a son fichier, à jour', async () => {
+  const { TEXTES } = await import('../shared/coco-textes.js');
+  const { existsSync, readFileSync } = await import('node:fs'); const { createHash } = await import('node:crypto');
+  const d = new URL('../client/public/voix/coco/', import.meta.url);
+  if (!existsSync(new URL('index.json', d))) return; // (pas encore générées : sous-titres seuls)
+  const index = JSON.parse(readFileSync(new URL('index.json', d)));
+  for (const [id, [, t]] of Object.entries(TEXTES)) { assert.equal(index[id]?.h, createHash('sha1').update(t).digest('hex').slice(0, 12), `voix à régénérer : ${id}`); assert.ok(existsSync(new URL(`${id}.mp3`, d)), id); }
 });

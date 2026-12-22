@@ -402,7 +402,7 @@ function meshHeightFn(ctx) {
     // case redécoupée (colline de Fourvière, colline.js affinerSol)
     const fin = geo.userData.fin, b0 = fin?.cases.get(iz * nx + ix);
     if (b0 !== undefined) {
-      const K = fin.K, i = Math.min(K - 1, Math.max(0, Math.floor(u * K))), j = Math.min(K - 1, Math.max(0, Math.floor(v * K)));
+      const K = fin.pas.get(iz * nx + ix), i = Math.min(K - 1, Math.max(0, Math.floor(u * K))), j = Math.min(K - 1, Math.max(0, Math.floor(v * K)));
       u = u * K - i; v = v * K - j;
       const q = b0 + j * (K + 1) + i, a = pos.getY(q), d = pos.getY(q + 1), b = pos.getY(q + K + 1), c = pos.getY(q + K + 2);
       return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);

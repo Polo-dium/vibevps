@@ -112,28 +112,35 @@ button.ghost {
 #prompt {
   position: absolute; left: 50%; bottom: 18%;
   transform: translateX(-50%);
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  padding: 8px 16px; border-radius: 6px;
-  font-size: 15px; white-space: nowrap;
+  display: flex; align-items: center; gap: 9px;
+  color: #fff; font: 600 15px/1.2 system-ui, sans-serif; white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.55);
 }
-#prompt b { color: var(--neon); font-family: monospace; }
+#prompt b {
+  box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px;
+  display: grid; place-items: center; flex: none;
+  background: rgba(255,255,255,0.94); color: #15181d; font: 700 13px/1 system-ui, sans-serif; text-shadow: none;
+  box-shadow: 0 1px 5px rgba(0,0,0,0.5);
+}
+/* posé sur l'objet : le rond est centré sur le point, le texte suit à droite */
+#prompt.pose { left: 0; top: 0; bottom: auto; margin: -12px 0 0 -12px; }
+#prompt.pose b { transform: scale(calc(0.42 + 0.58 * var(--k, 0))); transition: transform 0.12s; }
+#prompt.pose:not(.vu) b { color: transparent; }
+#prompt span { transition: opacity 0.15s; }
+#prompt:not(.vu) span { opacity: 0; }
+.pastille {
+  position: absolute; left: 0; top: 0; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 4px rgba(0,0,0,0.7); opacity: 0; pointer-events: none; transition: opacity 0.2s;
+}
 @media (pointer: coarse) {
-  #prompt {
-    pointer-events: auto; cursor: pointer;
-    padding: 12px 22px; font-size: 17px;
-    border-color: var(--neon); box-shadow: 0 0 18px rgba(0, 255, 213, 0.35);
-    animation: prompt-pulse 1.1s ease-in-out infinite;
-  }
+  #prompt { pointer-events: auto; cursor: pointer; font-size: 16px; }
+  #prompt::before { content: ''; position: absolute; inset: -16px -18px -16px -14px; } /* zone du doigt */
+  #prompt b { background: rgba(255,255,255,0.28); border: 2.5px solid #fff; padding: 0; width: 24px; }
   /* En avion, le grand prompt sur l'appareil est remplacé par le petit bouton
      SAUTER du cockpit tactile. */
   body.aircraft-touch-mode #prompt { display: none !important; }
-  #prompt:active { transform: translateX(-50%) scale(0.95); }
 }
-@keyframes prompt-pulse {
-  0%, 100% { box-shadow: 0 0 12px rgba(0, 255, 213, 0.25); }
-  50% { box-shadow: 0 0 22px rgba(0, 255, 213, 0.55); }
-}
+
 #hud-info {
   position: absolute; left: 14px; top: 12px;
   font-family: monospace; font-size: 13px;
@@ -2032,12 +2039,8 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
    petite, sur le côté droit, au-dessus des pédales */
 body.car-drive #prompt {
   left: auto; right: calc(14px + env(safe-area-inset-right));
-  bottom: auto; top: 30%; transform: none;
-  padding: 6px 11px; font-size: 13px; border-radius: 8px;
-  animation: none; box-shadow: none; opacity: 0.92;
+  bottom: auto; top: 30%; transform: none; font-size: 13px; opacity: 0.92;
 }
-body.car-drive #prompt:active { transform: scale(0.95); }
-body.car-drive #prompt b { font-size: 11px; }
 
 /* PÉDALES TACTILES (voiture) : le joystick gauche dirige seulement, le
    pouce droit accélère / freine. Tout le reste des boutons d'action se cache. */

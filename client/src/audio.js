@@ -1142,6 +1142,33 @@ export const audio = {
     else tone(660, 0.05, { type: 'square', gain: 0.09, slideTo: 420 });
   },
 
+  // VOIX ENREGISTRÉE d'une réplique écrite (public/voix, tools/voix) : une à la
+  // fois. `cave` : au fond d'un puits, de loin. Rend false tant que le fichier
+  // n'est pas décodé (ou absent) — jamais de repli sur la voix du navigateur.
+  _voix: null,
+  chargerVoix(nom) { return echantillon(`../voix/${nom}`); },
+  voix(nom, { vol = 1, cave = false } = {}) {
+    if (!ctx) return false;
+    this.taire();
+    const buf = ECH.get(`../voix/${nom}`);
+    if (!buf || typeof buf.then === 'function') { if (buf === undefined) this.chargerVoix(nom); return false; }
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buf; g.gain.value = vol * (cave ? 0.75 : 1);
+    if (cave) { // écho de puits : un retard qui se répète, plus sourd à chaque tour
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2100;
+      const d = ctx.createDelay(0.5), r = ctx.createGain(); d.delayTime.value = 0.19; r.gain.value = 0.38;
+      src.connect(f); f.connect(g); f.connect(d); d.connect(r); r.connect(d); r.connect(g);
+      src.onended = () => setTimeout(() => { r.disconnect(); d.disconnect(); }, 1500);
+    } else src.connect(g);
+    g.connect(master); src.start();
+    this._voix = { src, g };
+    return buf.duration;
+  },
+  taire() {
+    const v = this._voix; this._voix = null;
+    if (v) { v.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03); try { v.src.stop(ctx.currentTime + 0.15); } catch { /* déjà finie */ } }
+  },
+
   speak(text, { pitch = 1, rate = 1, volume = 1, lang = 'fr' } = {}) {
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);

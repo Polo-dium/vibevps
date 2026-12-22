@@ -374,17 +374,32 @@ export function createUi() {
   const questEl = hud.querySelector('#hud-quest');
   const toastsEl = hud.querySelector('#toasts');
 
-  function setPrompt(text) {
-    if (!text) {
-      promptEl.classList.add('hidden');
-    } else if (IS_TOUCH) {
-      // Sur tactile : pas de touche E, on invite à toucher directement.
-      promptEl.innerHTML = '<b>▶ JOUER</b> ' + text.replace(/^[A-Z1-9]+ — /, '');
-      promptEl.classList.remove('hidden');
-    } else {
-      promptEl.innerHTML = text.replace(/^([A-Z1-9]+) — /, '<b>[$1]</b> ');
-      promptEl.classList.remove('hidden');
+  // POINT D'INTERACTION (22/12/2026, Polo : « arrête les boîtes JOUER ») : un
+  // petit rond posé SUR l'objet ; il grossit et dit l'action quand on le
+  // regarde. `ou` = { x, y (pixels), k: 0 (au coin de l'œil) → 1 (regardé) } ou
+  // null : rien à viser (descendre d'un véhicule…), le texte reste en bas.
+  let promptTxt = null;
+  const pastilles = Array.from({ length: 4 }, () => { const p = document.createElement('i'); p.className = 'pastille'; hud.appendChild(p); return p; });
+  function setPrompt(text, ou = null, autres = []) {
+    if (text !== promptTxt) {
+      promptTxt = text;
+      promptEl.classList.toggle('hidden', !text);
+      if (text) {
+        const m = /^([A-Z1-9]+) — /.exec(text);
+        promptEl.replaceChildren(Object.assign(document.createElement('b'), { textContent: IS_TOUCH ? '' : m?.[1] ?? 'E' }), Object.assign(document.createElement('span'), { textContent: m ? text.slice(m[0].length) : text }));
+      }
     }
+    if (text) {
+      promptEl.classList.toggle('pose', !!ou);
+      promptEl.classList.toggle('vu', !ou || ou.k > 0.45);
+      promptEl.style.transform = ou ? `translate(${ou.x.toFixed(1)}px, ${ou.y.toFixed(1)}px)` : '';
+      if (ou) promptEl.style.setProperty('--k', ou.k.toFixed(2));
+    }
+    pastilles.forEach((p, i) => {
+      const a = autres[i];
+      p.style.opacity = a ? (0.25 + 0.45 * a.k).toFixed(2) : 0;
+      if (a) p.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
+    });
   }
   function onPromptTap(handler) {
     promptEl.addEventListener('touchstart', (e) => { e.preventDefault(); handler(); }, { passive: false });

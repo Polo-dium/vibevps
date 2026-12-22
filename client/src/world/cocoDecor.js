@@ -10,12 +10,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as R from '../../../shared/coco-regles.js';
+import { batirMaquette, reduire } from './cocoMaquette.js';
 
 const { W, L, H, COLS, RANGS, DU, DV, ZONES, FOND } = R;
-export const PAS_LAMPE = 7, NB_LAMPES = 9;
+export const PAS_LAMPE = 7, NB_LAMPES = 11;
 export const FOND_H = 11; // hauteur de l'alcôve
 export const U = { uCoco: { value: 0 }, uCocoTex: { value: null }, uCocoO: { value: new THREE.Vector3() },
-  uLampes: { value: Array.from({ length: NB_LAMPES }, () => new THREE.Color(0, 0, 0)) }, uSpot: { value: new THREE.Vector4(0, 1.7, 11, 0) }, uVille: { value: 0 }, uPouls: { value: 0 } };
+  uLampes: { value: Array.from({ length: NB_LAMPES }, () => new THREE.Color(0, 0, 0)) }, uSpot: { value: new THREE.Vector4(0, 1.7, 11, 0) }, uVille: { value: 0 },
+  uTrou: { value: new THREE.Vector4(0, -99, 0, 0) } }; // trou dans le sol : milieu (v, u), demi-côtés
 const LUM = `uniform vec3 uLampes[${NB_LAMPES}]; uniform vec4 uSpot;
   vec3 cocoLum(vec3 p) {
     float s = clamp(p.z / ${PAS_LAMPE}.0 - 0.5, 0.0, ${NB_LAMPES - 1}.0); int i = int(floor(s)); int j = min(i + 1, ${NB_LAMPES - 1});
@@ -26,16 +28,17 @@ const LUM = `uniform vec3 uLampes[${NB_LAMPES}]; uniform vec4 uSpot;
     return l * (0.56 + 0.72 * nappe) + vec3(1.0, 0.72, 0.42) * sp;
   }`;
 
-function contaminer(mat, { grille = false, noix = true, ville = false } = {}) {
+function contaminer(mat, { grille = false, noix = true } = {}) {
   mat.fog = false;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCW; uniform vec3 uCocoO;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvCW = (modelMatrix * vec4(transformed, 1.0)).xyz - uCocoO;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vCW; uniform float uCoco, uVille, uPouls; uniform sampler2D uCocoTex; ${LUM}
+      varying vec3 vCW; uniform float uCoco; uniform vec4 uTrou; uniform sampler2D uCocoTex; ${LUM}
       float cocoH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      if (abs(vCW.y) < 0.06 && abs(vCW.x - uTrou.x) < uTrou.z && abs(vCW.z - uTrou.y) < uTrou.w) discard;
       ${noix ? '' : '/*'}
       if (uCoco > 0.0) {
         vec3 cn = abs(normalize(cross(dFdx(vCW), dFdy(vCW))));
@@ -53,18 +56,9 @@ function contaminer(mat, { grille = false, noix = true, ville = false } = {}) {
         }
       }
       ${noix ? '' : '*/'}
-      ${ville ? `
-        // maquette : fenêtres qui s'allument par quartiers, du câble vers les collines
-        vec3 mn = abs(normalize(cross(dFdx(vCW), dFdy(vCW))));
-        diffuseColor.rgb *= 0.05 + 0.10 * uVille;
-        float q = cocoH(floor(vCW.xz * 1.1) + 3.0) * 0.35 + length(vCW.xz - vec2(3.0, ${L + 1}.5)) * 0.075;
-        float onq = smoothstep(q, q + 0.05, uVille * 1.35);
-        if (mn.y < 0.5) { vec2 f = vec2(mn.x > 0.5 ? vCW.z : vCW.x, vCW.y) * vec2(16.0, 18.0); vec2 fi = floor(f), ff = fract(f);
-          float w = step(0.28, ff.x) * step(0.3, ff.y) * step(0.42, cocoH(fi + 11.0));
-          diffuseColor.rgb += vec3(1.0, 0.70, 0.34) * w * onq * 0.95; }
-      ` : 'diffuseColor.rgb *= cocoLum(vCW);'}`);
+diffuseColor.rgb *= cocoLum(vCW);`);
   };
-  mat.customProgramCacheKey = () => `coco2|${grille ? 1 : 0}${noix ? 1 : 0}${ville ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `coco3|${grille ? 1 : 0}${noix ? 1 : 0}`;
   return mat;
 }
 
@@ -171,7 +165,7 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   });
   mur.wrapS = THREE.RepeatWrapping;
   const matMur = texMat(mur, { vertexColors: true });
-  const TEINTES = [[-1, 0xffffff], [R.PORTE_U, 0xcfd4ff], [ZONES[0], 0xbfe2ff], [24, 0xfff0d8], [ZONES[1], 0xffc9dc], [39.5, 0xfff0c8], [L, 0xfff0c8]];
+  const TEINTES = [[-1, 0xffffff], [R.PORTE_U, 0xcfd4ff], [ZONES[0], 0xbfe2ff], [24, 0xfff0d8], [ZONES[1], 0xffc9dc], [39.5, 0xe9ffd8], [R.TIMIDE_U, 0xfff0c8], [L, 0xfff0c8]];
   const murs = [];
   for (let i = 0; i + 1 < TEINTES.length; i++) {
     const [a, hex] = TEINTES[i], b = TEINTES[i + 1][0];
@@ -207,7 +201,7 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   // réglettes + leur reflet doux au sol
   const neons = [];
   for (let z = 1.5; z < L; z += 4) for (const x of [-3, 3]) neons.push(boite(x - 0.14, x + 0.14, H - 0.1, H - 0.03, z - 1.1, z + 1.1, 0xffffff, { lum: true }));
-  maille(neons, neon);
+  const mNeons = maille(neons, neon);
 
   // --- Panneaux ------------------------------------------------------------
   // (côté : 'g' mur de gauche v = +W/2, 'd' droite, 'f' face à soi, 'r' dos)
@@ -246,7 +240,7 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
     g.font = 'italic 700 40px cursive, sans-serif'; g.fillText('Rappel :', 200, 70);
     ecrire(g, 'Stockage à froid', 200, 145, 360, 44, 'italic 700'); ecrire(g, '= le café du Gardien', 200, 205, 360, 44, 'italic 700');
     ecrire(g, '(il est toujours froid)', 200, 258, 340, 30, 'italic 500');
-  }), 1.5, 1.1, 'd', -M, 1.95, 41.6, 0.08);
+  }), 1.5, 1.1, 'd', -M, 1.95, 49.2, 0.08);
 
   // --- Sas : cloison, porte, boutons --------------------------------------
   const PU = R.PORTE_U;
@@ -319,10 +313,6 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
     groupe.add(m);
     return { montrer(mode) { mat.map = cartes[mode]; } };
   });
-  // le trou de la dernière chute
-  const trou = new THREE.Mesh(garde(new THREE.PlaneGeometry(DV - 0.1, DU - 0.1).rotateX(-Math.PI / 2)), garde(new THREE.MeshBasicMaterial({ color: 0x050308, fog: false })));
-  trou.visible = false; trou.userData.noCull = true; groupe.add(trou);
-
   // --- Mobilier qui change de plafond --------------------------------------
   const meubles = [];
   const meuble = (v, u, ry, geos, h) => {
@@ -354,7 +344,7 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   const tCv = document.createElement('canvas'); tCv.width = 1024; tCv.height = 640;
   const tTex = garde(new THREE.CanvasTexture(tCv)); tTex.colorSpace = THREE.SRGBColorSpace; tTex.anisotropy = 4;
   const matT = garde(new THREE.MeshBasicMaterial({ map: tTex, fog: false }));
-  for (const [u, v, w, cote] of [[10.6, M, 3.7, 'g'], [26.4, M, 3.1, 'g'], [43.2, M, 3.1, 'g']]) {
+  for (const [u, v, w, cote] of [[10.6, M, 3.7, 'g'], [26.4, M, 3.1, 'g'], [54, M, 3.1, 'g']]) {
     const g = new THREE.PlaneGeometry(w, w * 0.625); g.rotateY(cote === 'g' ? -Math.PI / 2 : Math.PI / 2);
     const m = new THREE.Mesh(garde(g), matT); m.position.set(v - 0.05, 2.55, u); m.userData.noCull = m.userData.noTile = true; groupe.add(m);
     maille([boite(v - 0.04, v + 0.02, 2.55 - w * 0.3125 - 0.08, 2.55 + w * 0.3125 + 0.08, u - w / 2 - 0.08, u + w / 2 + 0.08, 0x23282d)]);
@@ -392,6 +382,29 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   // registre sur le comptoir
   maille([boite(-4.15, -3.75, 1.12, 1.17, 8.28, 8.62, 0x7a2f2a), boite(-4.13, -3.77, 1.17, 1.19, 8.3, 8.6, 0xf6f1df)]);
 
+  // le bord arraché de la dalle qui s'ouvre
+  const margelle = new THREE.Group(); margelle.visible = false; groupe.add(margelle);
+  { const a = DV / 2 - 0.05, b = DU / 2 - 0.05, h = [0x3a3f47, 0x565c66]; maille([boite(-a, a, -0.16, -0.01, -b, -b + 0.05, h[0]), boite(-a, a, -0.16, -0.01, b - 0.05, b, h[1]), boite(-a, -a + 0.05, -0.16, -0.01, -b, b, h[1]), boite(a - 0.05, a, -0.16, -0.01, -b, b, h[0])], uni, margelle); }
+
+  // --- LA PORTE TIMIDE : cloison, deux battants, un visage qui regarde ailleurs
+  const TU = R.TIMIDE_U, cloi = 0xc7cdb4;
+  maille([boite(-W / 2, -1.7, 0, H, TU - 0.2, TU + 0.2, cloi), boite(1.7, W / 2, 0, H, TU - 0.2, TU + 0.2, cloi), boite(-1.7, 1.7, 2.95, H, TU - 0.2, TU + 0.2, cloi), boite(-1.85, -1.7, 0, 3.05, TU - 0.27, TU + 0.27, 0x6f9a7d), boite(1.7, 1.85, 0, 3.05, TU - 0.27, TU + 0.27, 0x6f9a7d), boite(-1.85, 1.85, 2.95, 3.1, TU - 0.27, TU + 0.27, 0x6f9a7d)]);
+  const visage = (vue) => toile(512, 448, (g, w, h) => {
+    g.fillStyle = '#e9d9b4'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(120,90,50,0.16)'; for (let i = 0; i < 26; i++) g.fillRect((i * 71) % w, 0, 3, h);
+    g.strokeStyle = '#8d6f42'; g.lineWidth = 9; g.strokeRect(14, 14, w / 2 - 24, h - 28); g.strokeRect(w / 2 + 10, 14, w / 2 - 24, h - 28);
+    for (const s of [-1, 1]) { const x = w / 2 + s * 96; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, 150, 38, vue ? 44 : 30, 0, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = '#3a2c1a'; g.stroke();
+      g.fillStyle = '#2a1e12'; g.beginPath(); g.arc(x + (vue ? 0 : 17), 150 + (vue ? 0 : -10), 15, 0, 7); g.fill();
+      if (vue) { g.fillStyle = 'rgba(232,90,80,0.55)'; g.beginPath(); g.ellipse(x + s * 34, 214, 34, 18, 0, 0, 7); g.fill(); } }
+    g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); if (vue) g.arc(w / 2, 262, 13, 0, 7); else g.arc(w / 2, 236, 30, 0.35, Math.PI - 0.35); g.stroke();
+    g.fillStyle = '#b98a2f'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w / 2 + s * 26, 330, 11, 0, 7); g.fill(); }
+  });
+  const visages = [garde(visage(false)), garde(visage(true))], matV = garde(contaminer(new THREE.MeshBasicMaterial({ map: visages[0], side: THREE.DoubleSide }), { noix: false }));
+  const vantaux = [-1, 1].map((c) => { const g = new THREE.PlaneGeometry(1.7, 2.95); g.rotateY(Math.PI); g.translate(c * 0.85, 1.475, TU); const uv = g.attributes.uv, q = g.attributes.position; for (let k = 0; k < 4; k++) uv.setX(k, 0.5 - q.getX(k) / 3.4); const m = new THREE.Mesh(garde(g), matV); m.userData.noCull = m.userData.noTile = true; groupe.add(m); return m; });
+  panneau(affiche('PORTE TIMIDE', ['Merci de ne pas la regarder.', 'Elle fait ce qu’elle peut.'], { fond: '#f4f1e2' }), 2.4, 1.25, 'f', 0, 4.0, TU - 0.24);
+  // l'interrupteur du plafond (il ne sert que la pièce à l'envers)
+  { const q = R.INTERRUPTEUR; maille([boite(-q.v - 0.32, -q.v + 0.32, H - 0.12, H - 0.03, q.u - 0.32, q.u + 0.32, 0x3a4149)]); maille([boite(-q.v - 0.17, -q.v + 0.17, H - 0.26, H - 0.12, q.u - 0.2, q.u + 0.2, 0xf3c533)], lumi);
+    const g = new THREE.PlaneGeometry(1.5, 0.7).rotateZ(Math.PI).rotateX(Math.PI / 2); const m = new THREE.Mesh(garde(g), texMat(affiche('BAS / HAUT', ['appuyer une fois'], { fond: '#f3c533', h: 240 }))); m.position.set(-q.v, H - 0.02, q.u - 0.85); m.userData.noCull = m.userData.noTile = true; groupe.add(m); }
+
   // --- Leviers et barrière (dalles B) --------------------------------------
   const plaques = R.LEVIERS.map((l, k) => {
     maille([boite(5.7, 5.98, 0.8, 1.75, l.u - 0.28, l.u + 0.28, 0x3a4149)]);
@@ -424,10 +437,22 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   maille([cylindre(rc.v, 0, 0.05, rc.u + 0.6, 0.6, 0.6, 0x6d7a85), ...[0, 1, 2, 3, 4].map((k) => { const g = new THREE.IcosahedronGeometry(0.2 + k * 0.02, 0).toNonIndexed(); const q = new THREE.BufferGeometry(); q.setAttribute('position', g.attributes.position); q.setAttribute('normal', g.attributes.normal); q.setAttribute('uv', g.attributes.uv); q.setIndex([...Array(g.attributes.position.count).keys()]); q.translate(rc.v + Math.cos(k * 2.4) * 0.3, 0.25 + k * 0.12, rc.u + 0.6 + Math.sin(k * 2.4) * 0.3); return teindre(q, 0xf1efe6, (i) => 0.7 + 0.3 * ((Math.floor(i / 3) * 7) % 10) / 10); })]);
   panneau(affiche('Corbeille (1)', ['définitif, comme au bureau'], { fond: '#e7eef4' }), 1.05, 0.5, 'f', rc.v, 1.02, rc.u - 0.14); // accrochée au grillage : elle flottait devant la maquette, mur ouvert
   // vieux PC et son porte-gobelet (le lecteur de CD)
-  maille([boite(rg.v - 0.85, rg.v + 0.85, 0, 2.7, rg.u + 0.35, rg.u + 1.7, 0xd8d0b4), boite(rg.v - 0.7, rg.v + 0.7, 2.05, 2.4, rg.u + 0.32, rg.u + 0.36, 0xc4bb9c), boite(rg.v + 0.4, rg.v + 0.62, 0.35, 0.57, rg.u + 0.31, rg.u + 0.36, 0x57d08a),
+  maille([boite(rg.v - 0.85, rg.v + 0.85, 0, 3.05, rg.u + 0.35, rg.u + 1.7, 0xd8d0b4), boite(rg.v - 0.74, rg.v + 0.74, 2.03, 2.98, rg.u + 0.31, rg.u + 0.36, 0x3a3830), boite(rg.v + 0.4, rg.v + 0.62, 0.35, 0.57, rg.u + 0.31, rg.u + 0.36, 0x57d08a),
     ...[0.9, 1, 1.1, 1.2].map((y) => boite(rg.v - 0.6, rg.v + 0.2, y - 0.6, y - 0.56, rg.u + 0.33, rg.u + 0.36, 0x8d8568)),
     boite(rg.v - 0.62, rg.v + 0.62, 1.16, 1.24, rg.u - 0.65, rg.u + 0.36, 0xb8ae8c), boite(rg.v - 0.64, rg.v + 0.64, 1.1, 1.38, rg.u + 0.31, rg.u + 0.36, 0x3a3830)]);
   panneau(affiche('porte-gobelet', ['(lecteur de CD-ROM)'], { fond: '#f4f1e2' }), 1.4, 0.6, 'f', rg.v, 1.72, rg.u + 0.33);
+  // l'écran : il ne disait rien jusqu'ici
+  const ecran = (lignes, inv) => garde(toile(640, 400, (g) => { g.fillStyle = inv ? '#1c3a8a' : '#06120c'; g.fillRect(0, 0, 640, 400); g.fillStyle = inv ? '#fff' : '#7dffb0'; g.textAlign = 'center'; lignes.forEach(([t, y, z]) => ecrire(g, t, 320, y, 600, z, '700')); }));
+  const ecrans = { repos: ecran([['C:\\>_', 210, 60]]), question: ecran([['Supprimer', 92, 62], ['coco.png ?', 160, 62], ['Tout Lyon en dépend.', 226, 34], ['[ OUI ]      [ AUSSI ]', 320, 56]], true), fait: ecran([['coco.png supprimée.', 150, 52], ['0 dépendance trouvée.', 230, 44], ['(on aurait pu regarder avant)', 300, 28]]) };
+  const matEcran = garde(new THREE.MeshBasicMaterial({ map: ecrans.repos, fog: false })), mE = new THREE.Mesh(garde(new THREE.PlaneGeometry(1.36, 0.85).rotateY(Math.PI)), matEcran); mE.position.set(rg.v, 2.505, rg.u + 0.3); mE.userData.noCull = mE.userData.noTile = true; groupe.add(mE);
+  // « OUI » et « AUSSI » sortent du sol quand la question se pose
+  const finaux = new THREE.Group(); finaux.position.y = -1.6; finaux.visible = false; groupe.add(finaux);
+  const capsF = R.FINAUX.map((b, i) => {
+    maille([cylindre(b.v, 0, 0.95, b.u, 0.28, 0.22, 0x1c3a8a), cylindre(b.v, 0.95, 1.03, b.u, 0.3, 0.3, 0x2a2d30), boite(b.v - 0.03, b.v + 0.03, 1, 1.5, b.u + 0.24, b.u + 0.28, 0x2a2d30)], uni, finaux);
+    const c = maille([cylindre(0, 0, 0.14, 0, 0.2, 0.17, 0xf4f4f4)], lumi, finaux); c.position.set(b.v, 1.03, b.u);
+    const p = panneau(affiche(i ? 'AUSSI' : 'OUI', ['supprimer'], { fond: '#1c3a8a', encre: '#fff', h: 260, taille: 110 }), 0.95, 0.48, 'f', b.v, 1.72, b.u + 0.23); finaux.add(p);
+    return c;
+  });
   const gobelet = new THREE.Group();
   const tasse = new THREE.CylinderGeometry(0.42, 0.33, 0.62, 28, 1, true); tasse.translate(0, 0.31, 0);
   const matTasse = texMat(toile(512, 128, (g) => { g.fillStyle = '#fbfaf4'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#8b2f2a'; g.fillRect(0, 0, 512, 14); g.textAlign = 'center'; for (const x of [0, 256, 512]) { ecrire(g, 'CAFÉ (froid)', x, 80, 220, 40); } }), { side: THREE.DoubleSide });
@@ -435,6 +460,8 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   gobelet.add(tm); maille([cylindre(0, 0.4, 0.46, 0, 0.36, 0.38, 0x3a2012)], uni, gobelet);
   gobelet.position.set(rg.v, 1.24, rg.u - 0.12);
   groupe.add(gobelet);
+
+  groupe.traverse((o) => { if (o.isMesh && o !== plafond && o !== mNeons && o !== barriere) o.userData.mini = true; });
 
   // --- Le fond : deux battants, puis l'alcôve et la MAQUETTE ----------------
   const LF = L + FOND, dev2 = [];
@@ -451,43 +478,29 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   // table
   const T = { u: L + 5, v: 0, l: 9.2, p: 4.4, y: 0.82 };
   maille([boite(-T.l / 2, T.l / 2, 0, T.y - 0.06, T.u - T.p / 2 + 0.15, T.u + T.p / 2, 0x3b2f26), boite(-T.l / 2 - 0.1, T.l / 2 + 0.1, T.y - 0.06, T.y, T.u - T.p / 2 - 0.1, T.u + T.p / 2, 0x6a4a2c)]);
-  // Lyon en réduction, nord au fond : Fourvière à GAUCHE (ouest = x monde positif : on
-  // calcule en x = est, posé à −x), Saône, Presqu'île, Rhône, Part-Dieu
-  const saone = (z) => -1.7 + 0.45 * Math.sin((z - T.u) * 1.3) + (z - T.u) * 0.12, rhone = (z) => 0.75 + 0.18 * Math.sin((z - T.u) * 0.9 + 1);
+  // (bâtie au moment de la question : inutile de la payer avant)
+  let maq = null, mini = null;
   const hsh = (a, b) => { let q = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
-  const mb = [], colline = (x, z) => Math.max(0, 0.62 * Math.exp(-(((x + 3.6) / 1.15) ** 2 + ((z - T.u - 0.1) / 1.5) ** 2)));
-  for (let a = 0; a < 46; a++) for (let b = 0; b < 21; b++) {
-    const x = -4.5 + a * 0.2, z = T.u - 2.05 + b * 0.205, w = hsh(a, b);
-    if (Math.abs(x - saone(z)) < 0.24 || Math.abs(x - rhone(z)) < 0.3 || w < 0.13) continue;
-    if (Math.abs(x + 0.45) < 0.36 && Math.abs(z - T.u + 0.3) < 0.36) continue; // Bellecour
-    const hc = colline(x, z); if (hc > 0.18 && w < 0.72) continue;
-    const e = x > 1.6 ? 0.1 + w * 0.32 : 0.12 + w * 0.16, l = 0.075;
-    mb.push(boite(-x - l, -x + l, T.y + hc - 0.05, T.y + hc + e, z - l, z + l, x > 1.6 ? 0x9aa7b5 : [0xe8cfa0, 0xe0b48a, 0xefe0c0][Math.floor(w * 29) % 3], { lum: true }));
-  }
-  const cyl = (x, y0c, y1c, z, a, b, hex, n = 12) => teindre(cylindre(x, y0c, y1c, z, a, b, hex, n), hex);
-  mb.push(cyl(-2.35, T.y, T.y + 1.02, T.u - 0.35, 0.13, 0.13, 0xb98a6a), cyl(-2.35, T.y + 1.02, T.y + 1.24, T.u - 0.35, 0.13, 0.005, 0xb98a6a)); // le Crayon
-  { const bx = 3.45, bz = T.u, by = T.y + colline(-3.45, T.u) - 0.02; mb.push(boite(bx - 0.17, bx + 0.17, by, by + 0.26, bz - 0.09, bz + 0.09, 0xf6f0e0, { lum: true })); for (const [q, w] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) mb.push(cyl(bx + q * 0.18, by, by + 0.42, bz + w * 0.1, 0.035, 0.035, 0xf6f0e0, 8)); }
-  const mv = maille(mb, garde(contaminer(new THREE.MeshBasicMaterial({ vertexColors: true }), { noix: false, ville: true })));
-  // colline et fleuves
-  const solM = new THREE.PlaneGeometry(T.l, T.p, 92, 44).rotateX(-Math.PI / 2); solM.translate(0, T.y + 0.004, T.u);
-  { const p = solM.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, p.getY(k) + colline(-p.getX(k), p.getZ(k))); const cS = new THREE.Color(0x2d3a33), cE = new THREE.Color(0x2f77b8), a = new Float32Array(p.count * 3);
-    for (let k = 0; k < p.count; k++) { const x = -p.getX(k), z = p.getZ(k), eau = Math.abs(x - saone(z)) < 0.17 || Math.abs(x - rhone(z)) < 0.23; const c = eau ? cE : cS; a.set([c.r, c.g, c.b], k * 3); } solM.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
-  const matSolM = garde(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); const mSol = new THREE.Mesh(garde(solM), matSolM); mSol.userData.noCull = mSol.userData.noTile = true; groupe.add(mSol);
   // le câble du gobelet à la maquette
-  const courbe = new THREE.CatmullRomCurve3([[3.6, 1.2, 46.3], [3.7, 0.06, 47.2], [3.5, 0.05, L + 0.7], [2.6, 0.06, L + 1.8], [2.4, 0.5, T.u - T.p / 2 - 0.12], [2.35, T.y + 0.02, T.u - 1.7]].map((q) => new THREE.Vector3(...q)));
+  const courbe = new THREE.CatmullRomCurve3([[3.6, 1.2, L - 1.7], [3.7, 0.06, L - 0.8], [3.5, 0.05, L + 0.7], [2.6, 0.06, L + 1.8], [2.4, 0.5, T.u - T.p / 2 - 0.12], [2.35, T.y + 0.02, T.u - 1.7]].map((q) => new THREE.Vector3(...q)));
   const matCable = garde(new THREE.MeshBasicMaterial({ color: 0x20242a, fog: false }));
   const mCab = new THREE.Mesh(garde(new THREE.TubeGeometry(courbe, 60, 0.045, 7)), matCable); mCab.userData.noCull = mCab.userData.noTile = true; mCab.visible = false; groupe.add(mCab);
   const pouls = new THREE.Mesh(garde(new THREE.SphereGeometry(0.085, 12, 8)), garde(new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false }))); pouls.userData.noCull = true; pouls.visible = false; groupe.add(pouls);
-  // au bord de la table : ce laboratoire même, en coupe, avec deux pions qui bougent COMME VOUS
-  const E2 = 2.6 / LF, ML = { u: T.u - T.p / 2 - 0.38, v: -0.4 }; // la longueur de la pièce le long de la table
-  const mini = new THREE.Group(); mini.position.set(ML.v + 1.3, T.y + 0.02, ML.u); groupe.add(mini); // (origine : le sas ; on avance vers −x)
-  { const gs = [boite(-2.62, 0.02, -0.12, 0, -0.32, 0.32, 0x4a3a2a, { lum: true }), boite(-2.62, 0.02, 0, 0.24, 0.3, 0.32, 0xdcdcc6, { lum: true }), boite(-2.62, -2.6, 0, 0.24, -0.3, 0.3, 0xdcdcc6, { lum: true }), boite(0, 0.02, 0, 0.24, -0.3, 0.3, 0xdcdcc6, { lum: true })];
-    for (const z of ZONES) for (let q = 0; q < RANGS; q++) for (let c = 0; c < COLS; c++) { const ok = R.dalleSure(graine, z === ZONES[0] ? 0 : 1, q, c); const a = -(z + q * DU + 0.1) * E2, b = -(z + (q + 1) * DU - 0.1) * E2, v0 = (-W / 2 + c * DV + 0.1) * E2, v1 = (-W / 2 + (c + 1) * DV - 0.1) * E2; gs.push(boite(b, a, 0, 0.004, v0, v1, ok ? 0xd9f2df : 0x5a2f36, { lum: true })); }
-    for (const q of R.SOCLES) gs.push(boite(-q.u * E2 - 0.016, -q.u * E2 + 0.016, 0, 0.05, -0.016, 0.016, 0xf4efe2, { lum: true }));
-    gs.push(boite(-(T.u + 1.5) * E2, -(T.u - 1.5) * E2, 0, 0.04, -0.2, 0.2, 0x6a4a2c, { lum: true }));
-    maille(gs, lumi, mini); }
-  const pions = [0xffb84d, 0x59b6ff].map((hex) => { const p = new THREE.Group(); maille([teindre(cylindre(0, 0, 0.075, 0, 0.026, 0.014, hex, 10), hex), (() => { const g = new THREE.SphereGeometry(0.02, 10, 8); g.translate(0, 0.09, 0); return teindre(g, hex); })()], lumi, p); p.visible = false; mini.add(p); return p; });
-  panneau(affiche('VOUS ÊTES ICI', ['(échelle 1 : beaucoup)'], { fond: '#f4f1e2', h: 220 }), 0.9, 0.36, 'f', ML.v, T.y - 0.32, ML.u + 0.0 - 0.34);
+  // au bord de la table : ce laboratoire même, avec deux pions qui bougent COMME VOUS
+  const E2 = 3.6 / LF, ML = { u: T.u - T.p / 2 - 0.42, v: -0.2 };
+  maille([boite(ML.v - 1.86, ML.v + 1.86, T.y - 0.1, T.y - 0.005, ML.u - 0.38, ML.u + 0.34, 0x4a3a2a)]);
+  const socleMini = new THREE.Group(); socleMini.position.set(ML.v + 1.8, T.y, ML.u); groupe.add(socleMini);
+  const pions = [0xffb84d, 0x59b6ff].map((hex) => { const p = new THREE.Group(); maille([teindre(cylindre(0, 0, 0.11, 0, 0.036, 0.02, hex, 12), hex), (() => { const g = new THREE.SphereGeometry(0.03, 12, 9); g.translate(0, 0.13, 0); return teindre(g, hex); })()], lumi, p); p.visible = false; socleMini.add(p); return p; });
+  function batirFond() {
+    if (maq) return;
+    maq = batirMaquette(ctx, T, U, hsh); groupe.add(maq.groupe);
+    groupe.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(groupe.matrixWorld).invert(), src = [];
+    groupe.traverse((o) => { if (!o.isMesh || !o.userData.mini) return; src.push({ m: o, dans: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) }); });
+    mini = reduire(src, E2); socleMini.add(mini.groupe);
+    maq.groupe.visible = socleMini.visible = false;
+  }
+  panneau(affiche('VOUS ÊTES ICI', ['(échelle 1 : beaucoup)'], { fond: '#f4f1e2', h: 220 }), 0.9, 0.36, 'f', ML.v, T.y - 0.32, ML.u - 0.39);
   // imprimante à diplômes
   const IMPR = { u: L + 1.6, v: 4.7 };
   maille([boite(4.2, 5.2, 0, 0.95, L + 1.2, L + 2, 0xd9d8cf), boite(4.15, 5.25, 0.95, 1.2, L + 1.15, L + 2.05, 0x3b4046), boite(4.35, 5.05, 1.02, 1.05, L + 0.85, L + 1.2, 0xfffaf0)]);
@@ -499,22 +512,26 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
   mur3(-W / 2 - 1, -W / 2, -2, LF + 1); mur3(W / 2, W / 2 + 1, -2, LF + 1);
   mur3(-W / 2, W / 2, -2, -1); mur3(-W / 2, W / 2, LF, LF + 1);
   const murFond = mur3(-W / 2, W / 2, L, L + 0.4), rideau = mur3(-W / 2, W / 2, R.VERROU_U - 0.15, R.VERROU_U + 0.15);
-  mur3(-T.l / 2 - 0.1, T.l / 2 + 0.1, T.u - T.p / 2 - 0.75, T.u + T.p / 2, 1.1); mur3(4.15, 5.25, L + 1.1, L + 2.05, 1.2);
+  const batTimide = mur3(-1.7, 1.7, TU - 0.16, TU + 0.16); mur3(-W / 2, -1.7, TU - 0.2, TU + 0.2); mur3(1.7, W / 2, TU - 0.2, TU + 0.2);
+  const colF = R.FINAUX.map((b) => mur3(b.v - 0.25, b.v + 0.25, b.u - 0.25, b.u + 0.25, 1));
+  mur3(-T.l / 2 - 0.1, T.l / 2 + 0.1, T.u - T.p / 2 - 0.82, T.u + T.p / 2, 1.1); mur3(4.15, 5.25, L + 1.1, L + 2.05, 1.2);
   mur3(-W / 2, -1.6, PU - 0.25, PU + 0.25); mur3(1.6, W / 2, PU - 0.25, PU + 0.25);
   const battant = mur3(-1.6, 1.6, PU - 0.2, PU + 0.2);
   for (const b of R.BOUTONS) mur3(b.v - 0.25, b.v + 0.25, b.u - 0.25, b.u + 0.25, 1);
   for (const s of R.SOCLES) mur3(s.v - 0.4, s.v + 0.4, s.u - 0.4, s.u + 0.4, 1.1);
   mur3(4.45, 5.55, 7.75, 9.05, 1.06); mur3(-5.3, -3.1, 8.1, 8.8, 1.1);
-  mur3(rs.v - 0.75, rs.v + 0.75, rs.u + 0.05, rs.u + 1.2, 3); mur3(rc.v - 0.7, rc.v + 0.7, rc.u - 0.05, rc.u + 1.3, 1.5); mur3(rg.v - 0.85, rg.v + 0.85, rg.u - 0.6, rg.u + 1.7, 2.7);
+const colR = [mur3(rs.v - 0.75, rs.v + 0.75, rs.u + 0.05, rs.u + 1.2, 3), mur3(rc.v - 0.7, rc.v + 0.7, rc.u - 0.05, rc.u + 1.3, 1.5), mur3(rg.v - 0.85, rg.v + 0.85, rg.u - 0.6, rg.u + 1.7, 2.7)];
   // (chaque obstacle amovible n'est posé ou retiré qu'une fois)
-  const poses = new Map([[battant, true], [murFond, true], [rideau, true]]);
+  const poses = new Map([[battant, true], [murFond, true], [rideau, true], [batTimide, true], ...[...colR, ...colF].map((b) => [b, true])]);
   const obstacle = (b, on) => { if (poses.get(b) === on) return; poses.set(b, on); if (on) ctx.colliders.push(b); else ctx.colliders.remove(b); };
   let ferme = true;
 
   const lisse = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
-  let kPorte = 0;
+  let kPorte = 0, bordTrou = null, kTimide = 0, kTour = 0, kFinaux = 0, voulus = { timide: false, tour: false, finaux: false };
   return {
-    groupe, gobelet, dalles, COPIEUR, boutons,
+    groupe, gobelet, dalles, COPIEUR, boutons, capsF, batirFond,
+    timide(on) { voulus.timide = on; }, renverser(on) { voulus.tour = on; }, question(on) { voulus.finaux = on; }, ecran(k) { matEcran.map = ecrans[k]; },
+    get tour() { return kTour; }, get timideK() { return kTimide; }, get maquette() { return maq; },
     porte(on) { if (on === ferme) { ferme = !on; obstacle(battant, !on); } },
     barriere(on) { barriere.visible = on; obstacle(rideau, on); },
     leviers: plaques, tableau, IMPR,
@@ -524,14 +541,30 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
       batt.forEach((p, i) => { p.position.x = (i ? 1 : -1) * k * W / 2; p.visible = k < 0.995; });
       enseigne.position.y = 3.95 + k * 2.4; enseigne.visible = k < 0.6;
       obstacle(murFond, k < 0.8);
-      U.uVille.value = ville; matSolM.color.setScalar(0.06 + 0.8 * ville); mCab.visible = k > 0;
+      U.uVille.value = ville; mCab.visible = k > 0;
       pouls.visible = ville > 0.02; if (pouls.visible) courbe.getPointAt((t * 0.32) % 1, pouls.position);
-      matCable.color.setHex(ville > 0.02 ? 0xb9803a : 0x20242a); mini.visible = mv.visible = mSol.visible = k > 0;
+      matCable.color.setHex(ville > 0.02 ? 0xb9803a : 0x20242a); if (k > 0 && !maq) batirFond(); if (maq) maq.groupe.visible = socleMini.visible = k > 0;
     },
-    pion(i, pos) { const p = pions[i]; p.visible = !!pos; if (pos) p.position.set(-pos.u * E2, 0, pos.v * E2); },
-    trou(zone, rang, col) { trou.visible = zone != null; if (zone != null) trou.position.set(-W / 2 + (col + 0.5) * DV, 0.03, ZONES[zone] + (rang + 0.5) * DU); },
+    pion(i, pos) { const p = pions[i]; p.visible = !!pos; if (pos) p.position.set(-pos.u * E2, 0.004, pos.v * E2); },
+    // la dalle s'ouvre : trou dans le sol (shader), et un rebord qu'on ne franchit pas
+    trou(d) {
+      if (bordTrou) { ctx.colliders.remove(bordTrou); cols.splice(cols.indexOf(bordTrou), 1); bordTrou = null; }
+      const c = d && R.centreDalle(d);
+      U.uTrou.value.set(c?.v ?? 0, c?.u ?? -99, c ? DV / 2 - 0.05 : 0, c ? DU / 2 - 0.05 : 0);
+      margelle.visible = !!c; if (c) { margelle.position.set(c.v, 0, c.u); bordTrou = mur3(c.v - DV / 2 + 0.15, c.v + DV / 2 - 0.15, c.u - DU / 2 + 0.15, c.u + DU / 2 - 0.15, 1); }
+    },
     maj(dt, combien) { // combien : part du mobilier parti au plafond (0 → 1)
       kPorte += ((ferme ? 0 : 1) - kPorte) * Math.min(1, dt * 3);
+      // porte timide : s'ouvre doucement, se referme d'un coup
+      kTimide = Math.max(0, Math.min(1, kTimide + (voulus.timide ? dt / 1.5 : -dt / 0.28)));
+      vantaux.forEach((v, i) => { v.position.x = (i ? 1 : -1) * 1.62 * lisse(kTimide); }); obstacle(batTimide, kTimide < 0.7);
+      if (matV.map !== visages[voulus.timide ? 0 : 1]) matV.map = visages[voulus.timide ? 0 : 1];
+      // la pièce se RETOURNE autour de son axe : le plafond vient sous les pieds
+      kTour = Math.max(0, Math.min(1, kTour + (voulus.tour ? dt : -dt) / 1.9));
+      const a = Math.PI * lisse(kTour); groupe.rotation.z = a; groupe.position.set(ox + H / 2 * Math.sin(a), y0 + H / 2 - H / 2 * Math.cos(a), 0);
+      const droite = kTour < 0.5; for (const b of colR) obstacle(b, droite);
+      kFinaux = Math.max(0, Math.min(1, kFinaux + (voulus.finaux ? dt : -dt) / 1.4)); finaux.visible = kFinaux > 0; finaux.position.y = -1.95 * (1 - lisse(kFinaux)); for (const b of colF) obstacle(b, kFinaux > 0.5);
+      capsF.forEach((c) => { c.userData.t = Math.max(0, (c.userData.t ?? 0) - dt * 1.6); c.position.y = 1.03 - 0.07 * Math.min(1, c.userData.t * 2); });
       porte.position.y = 1.55 + kPorte * 3.05; porte.visible = kPorte < 0.97;
       meubles.forEach((m, i) => {
         const but = combien * meubles.length > i + 0.2 ? 1 : 0;
@@ -543,7 +576,7 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
       plaques.forEach((p) => { p.userData.t = Math.max(0, (p.userData.t ?? 0) - dt * 1.4); p.rotation.z = 0.5 + 1.6 * Math.min(1, p.userData.t); });
     },
     detruire() {
-      groupe.removeFromParent();
+      groupe.removeFromParent(); maq?.detruire(); mini?.detruire(); U.uTrou.value.set(0, -99, 0, 0);
       for (const b of cols) if (poses.get(b) !== false) ctx.colliders.remove(b);
       for (const j of jetables) j.dispose?.();
     },

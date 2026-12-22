@@ -24,10 +24,11 @@ async function joueur(nom, coco) {
   const p = await c.newPage();
   p.on('pageerror', (e) => { erreurs++; console.log(`[${nom}] erreur : ${e.message}`); });
   p.on('console', (m) => { if (/coco|shader|THREE.*rror/i.test(m.text()) && ['error', 'warning'].includes(m.type())) { erreurs++; console.log(`[${nom}] ${m.text().slice(0, 600)}`); } });
-  if (a('procedurale')) await p.route('**/lyon-osm.json*', (r) => r.abort());
+  const leger = coco === null; // (second joueur : ville procédurale, palier Bas — deux vraies villes ne tiennent pas en mémoire)
+  if (a('procedurale') || leger) await p.route('**/lyon-osm.json*', (r) => r.abort());
   await p.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(...x) { super(...x); if (/\/ws$/.test(x[0])) window.__ws = this; } }; });
-  await p.addInitScript((pal) => { localStorage.setItem('lyon_quality', pal); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1'); }, arg('palier', 'bas'));
-  await p.goto(`${URL0}?debug&nocadre&coco${coco ? `=${coco}` : ''}`);
+  await p.addInitScript((pal) => { localStorage.setItem('lyon_quality', pal); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1'); }, leger ? 'bas' : arg('palier', 'bas'));
+  await p.goto(`${URL0}?debug&nocadre&coco${coco ? `=${coco}` : ''}`, { timeout: 180_000 });
   const champ = p.locator('input[placeholder="Ton pseudo"]');
   await champ.waitFor({ timeout: 240_000 });
   await champ.fill(nom); await p.locator('#name-go').click();
@@ -36,7 +37,7 @@ async function joueur(nom, coco) {
   return {
     nom, p,
     etat: () => p.evaluate(() => { const c = window.__game.coco; return { ...c.s, moi: c.moi }; }),
-    va: (u, v, yaw = Math.PI, pitch = 0) => p.evaluate(([u, v, y, q]) => { const c = window.__game.coco; c.controls.teleport(c.ox + v, c.y0 + 1.75, u, y); c.controls.setLook(y, q); }, [u, v, yaw, pitch]),
+    va: (u, v, yaw = Math.PI, pitch = 0) => p.evaluate(async ([u, v, y, q]) => { const c = window.__game.coco; c.controls.teleport(c.ox + v, c.y0 + 1.75, u, y); c.controls.setLook(y, q); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); await new Promise((r) => setTimeout(r, 200)); }, [u, v, yaw, pitch]), // (la position est partie au serveur)
     fait: (x, plus = {}) => p.evaluate(([x, plus]) => window.__game.coco.envoyer(x, plus), [x, plus]),
     avance: (x) => p.evaluate((x) => window.__game.coco.avancer(x), x),
     photo: async (f) => { await p.screenshot({ path: path.join(OUT, `${f}.png`), timeout: 90_000 }); console.log('capture', f); },
@@ -56,7 +57,7 @@ const verif = (ok, quoi) => { if (!ok) erreurs++; console.log(ok ? '✓' : '✗'
 const jusqua = async (j, f, quoi, ms = 15_000) => { const t = Date.now(); let e; do { e = await j.etat(); if (f(e)) { verif(true, quoi); return e; } await attendre(250); } while (Date.now() - t < ms); verif(false, `${quoi} ${JSON.stringify(e)}`); return e; };
 
 const A = await joueur(`Polo${NO}`, SOLO ? 'solo' : '');
-const B = SOLO ? null : await joueur(`Fanchon${NO}`, '');
+const B = SOLO ? null : await joueur(`Fanchon${NO}`, null);
 await attendre(1500);
 await A.photo('01-sas');
 // à pied, pour de vrai : la porte et les murs arrêtent
@@ -71,7 +72,7 @@ if (!a('tactile')) {
 await A.va(R.BOUTONS[0].u, R.BOUTONS[0].v + 1.2); await B?.va(R.BOUTONS[1].u, R.BOUTONS[1].v - 1.2); await attendre(900);
 await Promise.all([A.fait('bouton', { i: 0 }), B?.fait('bouton', { i: 1 })]);
 let e = await jusqua(A, (s) => s.phase === 'coco', 'la porte s’ouvre à deux');
-await A.va(7.4, 0); await attendre(6000); await A.photo('02-revelation'); await A.va(9.3, -1.6, Math.PI / 2); await attendre(900); await A.photo('02b-gardien');
+await A.va(7.4, 0); await attendre(7000); await A.photo('02-revelation'); await A.va(9.3, -1.6, Math.PI / 2); await attendre(900); await A.photo('02b-gardien');
 await A.va(8.2, -1.2, Math.PI / 2 + 0.35); await attendre(1500); await A.photo('03-gardien');
 async function traverser(P, G, zone, prefixe) {
   await P.va(R.SOCLES[zone].u - 1.8, 0.4); await attendre(500); await P.fait('prendre');
@@ -83,9 +84,12 @@ async function traverser(P, G, zone, prefixe) {
   if (!zone) { // une chute exprès
     const col = [0, 1, 2, 3, 4].find((c) => !R.dalleSure(e.graine, 0, 0, c));
     await P.va(R.ZONES[0] + 1, -R.W / 2 + (col + 0.5) * R.DV);
-    await jusqua(P, (s) => s.chutes[0] === 1 && s.coco.par == null, 'mauvaise dalle : Coco tombe');
-    await P.p.locator('.coco-plante').waitFor({ timeout: 8000 }).catch(() => verif(false, 'faux plantage visible'));
-    await P.photo('05-plantage'); await attendre(4500);
+    const trou = await jusqua(P, (s) => s.fosse && s.coco.lieu === 'fosse', 'mauvaise dalle : on tombe');
+    await attendre(900); await P.photo('05-chute');
+    if (G) { const c = R.centreDalle(trou.fosse); await G.va(c.u - 1.75, c.v, Math.PI, -1.15); await attendre(2600); await G.photo('05-vu-d-en-haut'); await P.p.evaluate(() => window.__game.coco.controls.setLook(Math.PI, 1.35)); await attendre(900); await P.photo('05-allie-en-haut'); await P.p.evaluate(() => window.__game.coco.controls.setLook(Math.PI, -0.12)); await attendre(2600); await P.photo('05-tigre'); await P.p.evaluate(() => window.__game.coco.controls.setLook(Math.PI + 1.4, -0.45)); await attendre(500); await P.photo('05-serpents'); await G.fait('corde'); }
+    else { await attendre(3200); await P.photo('05-tigre'); }
+    await jusqua(P, (s) => !s.fosse && s.coco.lieu === 'socle', 'la corde'); await attendre(3800);
+    verif(await P.p.evaluate(() => { const c = window.__game.coco; return Math.abs(c.controls.position.y - c.y0) < 2.2; }), 'remonté');
     await P.va(R.SOCLES[0].u - 1.8, 0.4); await attendre(500); await P.fait('prendre'); await jusqua(P, (s) => s.coco.par === s.moi, 'on la reprend');
   }
   const pts = dalles(e.graine, zone); let i = 0, ouvert = false;
@@ -121,21 +125,29 @@ await jusqua(A, (s) => s.tour === 1, 'relais posé');
 if (B) { await A.fait('prendre'); await attendre(800); verif((await A.etat()).coco.par == null, 'le même porteur est refusé'); }
 await (B ?? A).va(25, -2, Math.PI - 0.5); await attendre(800); await (B ?? A).photo('06-relais');
 await traverser(B ?? A, B ? A : null, 1, '07-B');
-const F = B ?? A;
-await F.va(41, 0.3); await attendre(1200); await F.photo('08-fond-porteur');
-if (B) { await A.va(40.6, 0); await attendre(1200); await A.photo('08-fond-guide'); }
-await F.va(R.RECEPTACLES[0].u - 1.6, R.RECEPTACLES[0].v); await attendre(500); await F.fait('poser', { ou: 'serveur' }); await attendre(1500); await F.photo('09-refus');
-await F.va(R.RECEPTACLES[2].u - 2, R.RECEPTACLES[2].v); await attendre(500); await F.fait('poser', { ou: 'gobelet' });
-await jusqua(F, (s) => s.phase === 'fini', 'Coco est au frais');
-const tous = [A, B].filter(Boolean), ensemble = (f) => Promise.all(tous.map(f));
+const F = B ?? A, tous = [A, B].filter(Boolean), ensemble = (f) => Promise.all(tous.map(f));
+// la porte timide : fermée tant qu'on la regarde
+for (const j of tous) await j.va(43.4, j === F ? 0.6 : -1.4, Math.PI); await attendre(1500);
+verif(!(await F.etat()).timide, 'regardée, la porte reste fermée'); await F.photo('08-timide-fermee');
+for (const j of tous) await j.va(45.4, j === F ? 0.6 : -0.8, 0); await jusqua(F, (s) => s.timide, 'dos tourné, elle s’ouvre'); await attendre(2600); await F.p.evaluate(() => { window.__game.coco.controls.setLook(Math.PI, 0); }); await attendre(120); await F.photo('08-timide-ouverte');
+for (const j of tous) await j.va(49, j === F ? 0.6 : -1.5, Math.PI); await attendre(1200); await F.photo('08-fond-porteur');
+const pose = async (k) => { const q = R.RECEPTACLES[k]; await F.va(q.u - 2, q.v); await attendre(500); await F.fait('poser', { ou: q.id }); };
+await pose(0); await jusqua(F, (s) => s.effet === 'negatif', 'serveur : tout en négatif'); await attendre(700); await F.photo('09-negatif');
+await pose(1); await jusqua(F, (s) => s.effet === 'renverse', 'corbeille : la pièce se retourne'); await F.va(50.5, 0.5); await attendre(700); await F.photo('09-tourne'); await attendre(3200); await F.photo('09-renverse');
+await F.va(R.INTERRUPTEUR.u - 1.6, R.INTERRUPTEUR.v, Math.PI, -0.5); await attendre(700); await F.photo('09-interrupteur'); await F.fait('interrupteur'); await jusqua(F, (s) => !s.effet, 'le bas est revenu en bas'); await attendre(2600);
+await pose(2); await jusqua(F, (s) => s.phase === 'choix', 'le café l’avale'); await attendre(5600); await F.photo('10-question');
+await A.va(R.FINAUX[0].u, R.FINAUX[0].v + 1.2); await B?.va(R.FINAUX[1].u, R.FINAUX[1].v - 1.2); await attendre(900);
+await Promise.all([A.fait('bouton', { i: 0 }), B?.fait('bouton', { i: 1 })]);
+await jusqua(F, (s) => s.phase === 'fini', 'supprimée à deux');
 const a_ = async (sec) => ensemble(async (j) => { const t = await j.p.evaluate(() => window.__game.coco.tFin); if (t < sec) await j.avance(sec - t); });
-await F.va(42.4, 3.2); await a_(3.2); await attendre(900); await F.photo('10-noir');
-await a_(9); await attendre(1500); await F.photo('11-lumiere');
-await A.va(43.2, 0.2); await a_(13.6); await attendre(300); await A.photo('12-mur');
-await A.va(R.L + 1.2, 0.6, Math.PI, -0.28); await B?.va(R.L + 1.2, 2.8, Math.PI + 0.3, -0.3); await a_(19.5); await attendre(1500); await A.photo('13-lyon');
-await A.va(R.L + 1.5, -0.3, Math.PI, -0.62); await a_(27); await attendre(1500); await A.photo('14-pions');
-await A.va(R.L - 1.5, 0, Math.PI, 0.35); await a_(39.6); await attendre(1500); await A.photo('15-geante');
-await A.va(R.L + 0.2, 3.6, Math.PI + 0.7, -0.2); await a_(47); await attendre(1500); await A.photo('16-imprimante');
+await F.va(50, 1.5, Math.PI + 0.5); await a_(3); await attendre(500); await F.photo('10-noir');
+await a_(9.4); await attendre(1500); await F.photo('11-gardien'); await a_(18.1); await attendre(700); await F.photo('11-fige'); await attendre(2600); await F.photo('11-tombe');
+await A.va(R.L - 4.6, 0.2); await a_(27); await attendre(300); await A.photo('12-mur');
+await A.va(R.L + 1.0, 0.6, Math.PI, -0.3); await B?.va(R.L + 1.2, 2.8, Math.PI + 0.3, -0.3); await a_(38); await attendre(1500); await A.photo('13-lyon');
+await A.va(R.L + 1.3, -2.6, Math.PI - 0.35, -0.42); await attendre(1200); await A.photo('13-crayon');
+await A.va(R.L + 1.3, 0.1, Math.PI, -0.72); await a_(42); await attendre(1500); await A.photo('14-pions');
+await A.va(R.L - 1.5, 0, Math.PI, 0.35); await a_(55); await attendre(1500); await A.photo('15-geante');
+await A.va(R.L + 0.2, 3.6, Math.PI + 0.7, -0.2); await a_(66); await attendre(1500); await A.photo('16-imprimante');
 const presser = async (j) => { await j.p.evaluate(() => { const c = window.__game.ctx, q = window.__game.coco.controls.position; c.interactables.find((i) => /diplôme/.test(i.label) && (!i.when || i.when())).action(); }); };
 await presser(A); await attendre(600); await A.photo('17-diplome');
 for (const [t, f] of [['La légende', '18-legende'], ['vraie histoire', '19-vraie']]) { await A.p.getByText(t).last().click(); await attendre(400); await A.photo(f); }
@@ -150,7 +162,7 @@ if (B) {
 }
 for (const j of tous) await jusqua(j, (s) => s.phase === 'sas' && s.graine !== g0 && s.joueurs.length === tous.length, `${j.nom} : nouvelle partie`);
 await attendre(1200);
-for (const j of tous) verif(await j.p.evaluate(() => { const c = window.__game.coco, q = c.controls.position; return q.z < 3 && c.k === 0 && !document.querySelector('.coco-page, .coco-plante, .coco-vote'); }), `${j.nom} : revenu au sas, rien ne traîne`);
+for (const j of tous) verif(await j.p.evaluate(() => { const c = window.__game.coco, q = c.controls.position; return q.z < 3 && c.k === 0 && !document.querySelector('.coco-page, .coco-vote'); }), `${j.nom} : revenu au sas, rien ne traîne`);
 if (B) { // coupure réseau : on revient dans le même local, sans perdre l'autre
   const avant = (await B.etat()).code, moi = (await B.etat()).moi;
   await B.p.evaluate(() => window.__ws.close());

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { state } from '../state.js';
 import { buildGraph, astar } from './guideGraph.js';
 import { creerBascule, texteVol, arrive } from './guideVol.js';
+import { creerMiniGps } from '../ui/miniGps.js';
 
 // GUIDAGE (« GPS » de la carte, 17/12/2026, demande de Polo) : on choisit un
 // lieu sur la carte (recherche ou toucher) → itinéraire À PIED le long des
@@ -47,40 +48,32 @@ export function createGuide(ctx, { getPlayer, notify }) {
   const hud = document.createElement('div');
   hud.id = 'guide-hud';
   hud.className = 'hidden';
-  hud.innerHTML = '<i>➤</i><span></span><b></b><button aria-label="Arrêter le guidage">✕</button><canvas width="200" height="100" aria-label="Schéma du trajet"></canvas>';
+  hud.innerHTML = '<i>➤</i><span></span><b></b><button aria-label="Arrêter le guidage">✕</button><canvas width="300" height="372" aria-label="Carte du trajet"></canvas>';
   document.body.appendChild(hud);
   const arrow = hud.querySelector('i'), nameEl = hud.querySelector('span'), distEl = hud.querySelector('b');
   hud.querySelector('button').addEventListener('click', () => stop());
-  const mini = hud.querySelector('canvas'), g = mini.getContext('2d');
+  const mini = creerMiniGps(hud.querySelector('canvas'), ctx);
   function setGlasses(on) {
     glasses = !!on;
     if (phone) hud.classList.toggle('phone-gps', !glasses);
     placer();
   }
-  // Sous l'encart de quête et la mission d'intro s'ils sont là ; trop bas (téléphone couché) = compact.
+  // LE TÉLÉPHONE EST DANS LA MAIN DROITE (22/12/2026, Polo) : en bas, un peu à
+  // droite du centre, juste à gauche des boutons tactiles. Sans la place (écran
+  // en hauteur), il remonte sous le haut de l'écran.
   function placer() {
-    if (!phone || glasses) { hud.style.top = ''; return; }
-    let top = 0;
-    for (const id of ['hud-quest', 'intro-mission']) {
-      const q = document.getElementById(id)?.getBoundingClientRect();
-      if (q?.height && q.left < 230) top = Math.max(top, Math.round(q.bottom + 8));
+    const tel = phone && !glasses && !hud.classList.contains('hidden');
+    document.body.classList.toggle('gps-tel', tel);
+    if (!tel) { hud.style.cssText = ''; return; }
+    const W = innerWidth, H = innerHeight, h = Math.min(236, H * 0.5), w = Math.round(h * 0.66);
+    let lim = W - 12;
+    for (const b of document.querySelectorAll('#touch-ui button, .car-pedals button, .moto-btn, .vtt-btn')) {
+      const r = b.getBoundingClientRect();
+      if (r.width && r.left > W * 0.42 && r.bottom > H - h - 20 && r.top < H - 8) lim = Math.min(lim, r.left);
     }
-    hud.style.top = top ? `${top}px` : '';
-    hud.classList.toggle('compact', (top || 84) + 145 > window.innerHeight * 0.62);
-  }
-  function drawMini(p) {
-    if (!g || !phone || glasses) return;
-    const w=mini.width, h=mini.height, scale=.48;
-    const X=x=>w/2+(x-p.x)*scale, Z=z=>h/2+(z-p.z)*scale;
-    g.fillStyle='#132230'; g.fillRect(0,0,w,h);
-    g.strokeStyle='#ffc23d'; g.lineWidth=3; g.lineJoin='round'; g.beginPath();
-    g.moveTo(X(p.x), Z(p.z));
-    for (let k=idx;k<Math.min(route.length,idx+120);k++) g.lineTo(X(route[k][0]),Z(route[k][1]));
-    g.stroke();
-    if (target) { g.fillStyle='#ffc23d'; g.beginPath(); g.arc(X(target.x),Z(target.z),4,0,Math.PI*2); g.fill(); }
-    g.save(); g.translate(w/2,h/2); g.rotate(-(p.yaw ?? 0)); g.fillStyle='#e8f6ff';
-    g.beginPath(); g.moveTo(0,-7); g.lineTo(-5,5); g.lineTo(5,5); g.closePath(); g.fill(); g.restore();
-    g.fillStyle='#c9d8e6'; g.font='10px system-ui'; g.fillText(bascule.aerien ? 'N ↑ · cap direct' : 'N ↑ · trajet',5,12);
+    const x = Math.min(W * 0.62 - w / 2, lim - w - 12);
+    const enBas = x > W * 0.36;
+    hud.style.cssText = `width:${w}px;left:${Math.round(enBas ? x : W * 0.5 - w / 2)}px;top:${Math.round(enBas ? H - h - 10 : 76)}px;`;
   }
 
   function plan() {
@@ -113,6 +106,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     Object.assign(mark, { x: t.x, z: t.z, label: target.label, hidden: false });
     nameEl.textContent = target.label;
     hud.classList.remove('hidden');
+    placeT = 0;
     placer();
     plan();
   }
@@ -121,6 +115,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     beam.visible = false;
     mark.hidden = true;
     hud.classList.add('hidden');
+    placer();
     if (msg) notify?.(msg);
   }
 
@@ -130,12 +125,19 @@ export function createGuide(ctx, { getPlayer, notify }) {
     arrow.style.transform = `rotate(${(-rel * 180) / Math.PI - 90}deg)`;
   }
 
-  let tk = 0, t = 0;
+  let tk = 0, t = 0, tm = 0, placeT = 0;
   ctx.updatables.push((dt) => {
     if (!target) return;
     t += dt;
     beam.material.opacity = 0.45 + Math.sin(t * 3) * 0.15;
     beam.visible = !ctx.inHiFi && !state.tournage; // la colonne dorée reste pour tous, lunettes ou pas
+    // l'écran suit le regard : 20 fois par seconde (le reste du guidage : 5)
+    if (phone && !glasses && route && (tm += dt) > 0.05) {
+      const p = getPlayer();
+      if (p) mini.dessiner(p, p.regard ?? p.yaw ?? 0, route, idx, target, tm);
+      tm = 0;
+    }
+    if ((placeT -= dt) < 0) { placeT = 1; placer(); }
     if ((tk += dt) < 0.2) return;
     const pas = tk;
     tk = 0;
@@ -150,8 +152,6 @@ export function createGuide(ctx, { getPlayer, notify }) {
     if (bascule.aerien) {
       // la flèche se lit sur l'image : cap de la caméra (en avion, on regarde ailleurs)
       route[0] = [p.x, p.z];
-      placer();
-      drawMini(p);
       distEl.textContent = texteVol(dT, dy);
       viser(target.x, target.z, p, p.regard ?? p.yaw);
       return;
@@ -163,8 +163,6 @@ export function createGuide(ctx, { getPlayer, notify }) {
       if (d < bd) { bd = d; best = i; }
     }
     idx = best;
-    placer();
-    drawMini(p);
     if (bd > 35 && performance.now() - lastRoute > 2500) { plan(); return; }
     // reste à parcourir + point visé ~25 m plus loin
     let rest = bd, aim = route[route.length - 1], acc = 0;
@@ -176,7 +174,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
       if (!found && acc > 25) { aim = route[i + 1]; found = true; }
     }
     distEl.textContent = rest > 1000 ? `${(rest / 1000).toFixed(1)} km` : `${Math.round(rest / 5) * 5} m`;
-    viser(aim[0], aim[1], p, p.yaw);
+    viser(aim[0], aim[1], p, p.regard ?? p.yaw);
   });
 
   ctx.guide = { go, stop, setGlasses, get active() { return target; }, get aerien() { return bascule.aerien; } };

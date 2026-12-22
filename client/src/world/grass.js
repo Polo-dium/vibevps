@@ -134,7 +134,7 @@ export function buildGrass(ctx, scene, { detail = 'moyen', lawnMeshes = [], skip
     return false;
   };
   const blocked = (x, z) => {
-    if (onPath(x, z) || ctx.greenOnRoad?.(x, z) || ctx.onTram?.(x, z) || ctx.waterMask?.isWater(x, z)) return true;
+    if (onPath(x, z) || ctx.pisteVtt?.sur(x, z, 0.3) || ctx.greenOnRoad?.(x, z) || ctx.onTram?.(x, z) || ctx.waterMask?.isWater(x, z)) return true;
     for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, 1) : []) {
       if (b.maxY - b.minY > 0.25 && x > b.minX - 0.2 && x < b.maxX + 0.2 && z > b.minZ - 0.2 && z < b.maxZ + 0.2) return true;
     }

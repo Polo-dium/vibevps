@@ -72,6 +72,14 @@ const LIEUX = {
   pentes1: { x: -1176, z: -657, hauteur: 200, yaw: -1.57, pitch: -0.95 },
   pentes2: { x: -928, z: -586, yaw: -1.57, pitch: -0.15 },
   balme: { from: 'basilique', dx: 200, dz: 60, yaw: -1.57, pitch: -0.08 },
+  // descente de VTT de la Sarra (vtt.js, pisteVtt.js) : plan, départ, épingles, saut, vue de la ville
+  vttplan: { x: -1235, z: -690, hauteur: 235, yaw: 0, pitch: -1.5 },
+  vttdepart: { x: -1308, z: -611, yaw: -2.75 + 3.1416, pitch: -0.12 },
+  vttair: { x: -1180, z: -640, hauteur: 128, yaw: 0.75, pitch: -0.5 },
+  vttsaut: { x: -1239, z: -712, yaw: -1.2, pitch: -0.15 },
+  // transition arbres proches / lointains (captures de Polo du 22/12/2026, --meteo=neige)
+  arbres1: { x: -505, z: -292, hauteur: 118, to: 'basilique', from: 'basilique', pitch: -0.28 },
+  arbres2: { x: -475, z: -259, hauteur: 112, to: 'basilique', from: 'basilique', pitch: -0.3 },
   fourvsud: { from: 'basilique', dx: 60, dz: 620, hauteur: 210, to: 'basilique', pitch: -0.38 }, // la colline boisée, vue du sud (capture de Polo)
   fourvest: { from: 'basilique', dx: 520, dz: 120, hauteur: 230, to: 'basilique', pitch: -0.5 }, // comme Google Earth, depuis l'est
   fourvpres: { from: 'basilique', dx: 300, dz: 40, hauteur: 120, to: 'basilique', pitch: -0.35 },

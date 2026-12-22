@@ -13,13 +13,14 @@
 #phone-activities h3 { margin:12px 0 6px; }
 #phone-activities button b { float:right; margin-left:8px; color:#ffc23d; }
 #phone-activities button { display:block; text-align:left; width:100%; margin:4px 0; }
-/* En haut à GAUCHE, sous le pseudo : à droite, il passait sous les boutons
-   tactiles (E, TAG…). guide.js le descend sous l'encart de quête, ou ne garde
-   que la flèche et la distance quand la hauteur manque (.compact). */
-#guide-hud.phone-gps { top:calc(84px + env(safe-area-inset-top)); left:calc(14px + env(safe-area-inset-left)); transform:none; width:210px; max-width:42vw; box-sizing:border-box; border-radius:16px; flex-wrap:wrap; }
-#guide-hud.phone-gps span { flex:1 1 0; min-width:0; }
-#guide-hud.phone-gps button { padding:6px 10px; }
-#guide-hud.phone-gps.compact canvas { display:none; }
-#guide-hud.phone-gps canvas { display:block; width:100%; height:auto; border-radius:8px; }
+/* Dans la main droite (22/12/2026) : guide.js pose left / top / width, juste à
+   gauche des boutons tactiles. Un téléphone debout, à peine incliné. */
+#guide-hud.phone-gps { transform:perspective(620px) rotateX(7deg) rotate(1.5deg); transform-origin:50% 100%; box-sizing:border-box; flex-wrap:wrap; gap:3px 5px; padding:7px 6px 8px; border:3px solid #2b3948; border-radius:18px; background:#0b131c; box-shadow:0 8px 26px #000a; max-width:none; }
+#guide-hud.phone-gps span { order:3; flex:1 0 100%; font-size:11px; line-height:1.1; padding:0 3px; box-sizing:border-box; }
+#guide-hud.phone-gps i { margin-left:5px; }
+#guide-hud.phone-gps b { flex:1; font-size:14px; }
+#guide-hud.phone-gps button { padding:2px 7px; }
+#guide-hud.phone-gps canvas { order:4; display:block; width:100%; height:auto; border-radius:9px; }
 #guide-hud:not(.phone-gps) canvas { display:none; }
-@media (max-height:500px) { #map-frame.phone-mode { height:96vh; } #guide-hud.phone-gps { width:180px; } }
+body.gps-tel #prompt:not(.pose) { left:32%; } /* l'invite « E — … » laisse la place au téléphone */
+@media (max-height:500px) { #map-frame.phone-mode { height:96vh; } #guide-hud.phone-gps canvas { aspect-ratio:300 / 330; object-fit:cover; } }
