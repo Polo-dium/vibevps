@@ -62,6 +62,15 @@ def note(f, texte):
     return difflib.SequenceMatcher(None, mots(texte), mots(entendu)).ratio(), entendu
 
 
+def francais(f):
+    """À quel point l'oreille entend du français plutôt que de l'anglais (log du
+    rapport des probabilités) : sert à écarter les timbres à accent."""
+    from faster_whisper.audio import decode_audio
+    _, _, tous = oreille.detect_language(decode_audio(f))
+    p = dict(tous)
+    return float(np.log(p.get('fr', 1e-9) + 1e-9) - np.log(p.get('en', 1e-9) + 1e-9))
+
+
 def hauteur(x, sr):
     x = np.asarray(x, dtype=np.float32).squeeze()
     n, out = int(sr * .064), []
@@ -90,11 +99,14 @@ if neufs:  # timbres à inventer (TIMBRES=S,C pour en changer) : ses répliques 
         bas, haut = v.get('f0', [0, 1000])
         prises = []
         for essai in range(8):
-            w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'], max_new_tokens=190)
-            f = hauteur(w[0], sr)
-            print('  essai', k, round(f), 'Hz', flush=True)
-            prises.append((max(bas - f, f - haut, 0), essai, w, sr))
-            if prises[-1][0] == 0:
+            w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'], max_new_tokens=240)
+            f, fr = hauteur(w[0], sr), 0
+            if v.get('accent'):  # toutes les prises sont gardées à l'écoute, la plus française l'emporte
+                ranger(w[0], sr, f'{sortie}/essai_{k}_{essai}.mp3')
+                fr = francais(f'{sortie}/essai_{k}_{essai}.mp3')
+            print('  essai', k, essai, round(f), 'Hz', 'français', round(fr, 2), flush=True)
+            prises.append((max(bas - f, f - haut, 0) / 20 - fr, essai, w, sr))
+            if not v.get('accent') and bas <= f <= haut:
                 break
         _, _, w, sr = min(prises, key=lambda p: p[:2])
         ranger(w[0], sr, f'{sortie}/ref_{k}.mp3')
