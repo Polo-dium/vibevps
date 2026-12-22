@@ -6,7 +6,7 @@ name: Voix des répliques écrites
 on:
   workflow_dispatch:
   push:
-    branches: [claude/coco-v4]
+    branches: [claude/coco-v4, claude/fluidite-vtt]
     paths: [shared/coco-textes.js, tools/voix/**, .github/workflows/voix.yml]
 
 permissions:

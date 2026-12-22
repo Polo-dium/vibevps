@@ -25,8 +25,15 @@ SEUIL = 0.86
 empreinte = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
 
 
+# bfloat16 seulement si le processeur le calcule vraiment : émulé, une prise de
+# 15 s passait de quelques secondes à 12 minutes (selon la machine attribuée)
+_cpu = open('/proc/cpuinfo').read() if os.path.exists('/proc/cpuinfo') else ''
+FORMAT = torch.bfloat16 if 'avx512_bf16' in _cpu or 'amx_bf16' in _cpu else torch.float32
+print('calcul en', FORMAT, flush=True)
+
+
 def charger(nom):
-    return Qwen3TTSModel.from_pretrained(f'Qwen/{nom}', device_map='cpu', dtype=torch.bfloat16)
+    return Qwen3TTSModel.from_pretrained(f'Qwen/{nom}', device_map='cpu', dtype=FORMAT)
 
 
 def ranger(x, sr, f):
@@ -106,7 +113,7 @@ if neufs:  # timbres à inventer (TIMBRES=S,C pour en changer) : ses répliques 
                 fr = francais(f'{sortie}/essai_{k}_{essai}.mp3')
             print('  essai', k, essai, round(f), 'Hz', 'français', round(fr, 2), flush=True)
             prises.append((max(bas - f, f - haut, 0) / 20 - fr, essai, w, sr))
-            if not v.get('accent') and bas <= f <= haut:
+            if bas <= f <= haut and (not v.get('accent') or fr > 5.5):
                 break
         _, _, w, sr = min(prises, key=lambda p: p[:2])
         ranger(w[0], sr, f'{sortie}/ref_{k}.mp3')
