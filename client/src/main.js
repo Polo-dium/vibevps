@@ -674,7 +674,7 @@ async function boot() {
         radioHintShown = true;
         ui.toast('📻 Radio de bord : B (ou le bouton Radio du menu) pour l’allumer en roulant !');
       }
-      car.onHorn = () => audio.horn();
+      car.onHorn = () => { audio.horn(); ctx.bruit?.(controls.position.x, controls.position.z, 70); };
       car.onCrash = (k = 6) => {
         audio.crash();
         driveFx.impact(k);
@@ -1354,6 +1354,7 @@ async function boot() {
     interludeJam: () => !ctx.inHiFi && !state.driving, // pas de panne en match
     onAmmoChange: (ammo, reloading, spec, duo) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec, duo),
     onShot: (a, b, silenced) => {
+      ctx.bruit?.(a[0], a[2], silenced ? 14 : 55); // les zombies entendent (world/invasion.js)
       net.send(silenced ? { t: 'shot', a, b, s: 1 } : { t: 'shot', a, b });
       // la détonation fait s'envoler les pigeons du coin
       ctx.scareBirds?.(a[0] ?? a.x, a[2] ?? a.z, 30);
@@ -1583,6 +1584,7 @@ async function boot() {
   // Le bazooka reprend exactement la silhouette de l'explosion du Mirage,
   // mais à environ un cinquième de sa taille et sur une durée plus courte.
   ctx.onRocketExplosion = (point) => {
+    ctx.bruit?.(point.x, point.z, 80);
     spawnBombMushroom(point, { scale: 0.22, duration: 2.8, baseBurst: false });
   };
   const spray = createSpray(scene, camera, ctx.taggables, {
@@ -1999,6 +2001,7 @@ async function boot() {
     audio,
     gore,
     getDamage: () => weapon.damage,
+    estAccroupi: () => controls.crouched,
     onAttack: (dmg = 8) => {
       if (ctx.drivenCar?.()) return; // portières verrouillées
       net.send({ t: 'ouch', dmg, by: 'un gone zombie' });
@@ -2584,6 +2587,7 @@ async function boot() {
     if (killcam.active) return; // pendant le rejeu, seuls les tirs d'alors s'affichent
     weapon.fx.spawnTracer(msg.a, msg.b, Boolean(msg.aircraft));
     weapon.fx.spawnImpact(msg.b);
+    if (msg.a && !msg.aircraft) ctx.bruit?.(msg.a[0], msg.a[2], msg.s ? 14 : 45);
     // On ENTEND les tirs des autres (avec la voix de leur arme), atténués
     // par la distance — au plus un son toutes les 70 ms
     const now = performance.now();
