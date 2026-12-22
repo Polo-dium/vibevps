@@ -34,6 +34,9 @@ const qq = {
   finish: db.prepare(`UPDATE quests SET step = 4, updated_at = ? WHERE player_id = ? AND quest = ? AND step = 3 AND ready_at <= ?`),
 };
 
+// étape d'une quête quelconque, sans la créer (0 = jamais commencée)
+export const questStep = (playerId, quest) => qq.get.get(playerId, quest)?.step ?? 0;
+
 export const GONE_XP = { choose: 40, finish: 80 };
 export const GONE_ITEM = 'carte-gone';
 const delayMs = () => {

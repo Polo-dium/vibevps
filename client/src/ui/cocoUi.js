@@ -107,7 +107,7 @@ export function creerCocoUi({ surSigne, surSortir, surInviter, surRejouer }) {
   // ou pas encore chargé : le sous-titre seul, le temps de le lire.
   // file : id de réplique, ou un nombre de secondes de silence
   let file = [], finDit = 0, cave = false, idParle = null;
-  for (const id of Object.keys(TEXTES)) audio.chargerVoix(`coco/${id}`);
+  for (const id of Object.keys(TEXTES)) if (!/^[vi]_/.test(id)) audio.chargerVoix(`coco/${id}`);
   function dire(lignes, { vider = false } = {}) {
     if (vider) { file = []; finDit = 0; audio.taire(); sous.hidden = true; idParle = null; }
     file.push(...lignes);

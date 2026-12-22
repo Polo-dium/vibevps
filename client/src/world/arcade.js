@@ -62,6 +62,7 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
     },
   };
   const cx = 0, cz = 0;
+  realCtx.arcadeRepere = { monde: toWorld, yaw, w, d }; // (porte de service et cabine : cocoVille.js)
   ctx.pois?.push({ id: 'arcade', nom: "Salle d'arcade", emoji: '🕹️', x: cx, z: cz });
   // REFUGE des nuits d'invasion (world/survie.js) : la porte se barricade
   {

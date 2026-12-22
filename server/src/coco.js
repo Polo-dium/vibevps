@@ -4,6 +4,7 @@
 // setWorldOffset, comme Chamonix) : ni Lyon, ni l'arène, ni l'autre duo ne les
 // voient. Règles : shared/coco-regles.js.
 import * as R from '../../shared/coco-regles.js';
+import { partenaire, PORTE } from '../../shared/coco-ville.js';
 
 const X0 = 300_000, MAX_SALLES = 40;
 const SIGNES = ['avance', 'gauche', 'droite', 'recule', 'stop'];
@@ -11,6 +12,7 @@ const SIGNES = ['avance', 'gauche', 'droite', 'recule', 'stop'];
 export function createCoco({ players, sendTo, log = null }) {
   const salles = new Map(); // code → { code, n, partie, vide }
   const de = new Map(); // id du joueur → code
+  const sonnettes = new Map(); // porte de service en ville : id → { id, b, p, t }
   // Réussite retenue (table des quêtes à étapes) : la récompense viendra
   // quand les logements existeront, sans refaire l'épreuve.
   const noter = (playerId, now) => {
@@ -49,6 +51,7 @@ export function createCoco({ players, sendTo, log = null }) {
     return s;
   }
   function quitter(id) {
+    sonnettes.delete(id);
     const s = salles.get(de.get(id));
     de.delete(id);
     if (!s) return;
@@ -60,13 +63,33 @@ export function createCoco({ players, sendTo, log = null }) {
 
   function handle(id, msg, now = Date.now()) {
     const a = msg.a;
+    // EN VILLE, porte de service : deux boutons, deux personnes (cocoVille.js).
+    // Un local leur est réservé, chacun y entre avec le code ; seul, les
+    // voisins voient juste le bouton s'allumer.
+    if (a === 'porte') {
+      const p = players.get(id)?.p, avant = sonnettes.get(id);
+      if (!p || de.has(id) || (avant && now - avant.t < 250)) return;
+      const moi = { id, b: msg.b === 1 ? 1 : 0, p: [...p], t: now };
+      const autre = partenaire(sonnettes, moi);
+      if (autre && !de.has(autre.id) && players.has(autre.id)) {
+        sonnettes.delete(id); sonnettes.delete(autre.id);
+        const s = creer(false, now);
+        if (!s) { for (const j of [id, autre.id]) sendTo(players.get(j), { t: 'coco', porte: {}, err: 'Tous les locaux techniques sont occupés.' }); return; }
+        s.vide = now; s.reserve = now + 30_000;
+        for (const j of [id, autre.id]) sendTo(players.get(j), { t: 'coco', porte: { code: s.code } });
+        return;
+      }
+      sonnettes.set(id, moi);
+      for (const [j, q] of players) if (j !== id && q.p && Math.hypot(q.p[0] - p[0], q.p[2] - p[2]) < PORTE.ecart * 2) sendTo(q, { t: 'coco', porte: { b: moi.b } });
+      return;
+    }
     if (a === 'entrer') {
       const code = String(msg.code ?? '').toUpperCase().slice(0, 4);
       if (de.has(id)) quitter(id);
       let s = code ? salles.get(code) : null;
       if (code && !s) { sendTo(players.get(id), { t: 'coco', err: 'Ce local n’existe plus. Coco a déménagé.' }); return; }
       // sans code : on rejoint quelqu'un qui attend dans le sas, sinon on ouvre un local
-      if (!s && !msg.solo) s = [...salles.values()].find((q) => !q.partie.solo && q.partie.phase === 'sas' && q.partie.joueurs.length === 1);
+      if (!s && !msg.solo) s = [...salles.values()].find((q) => !q.partie.solo && q.partie.phase === 'sas' && q.partie.joueurs.length === 1 && !(q.reserve > now));
       s ??= creer(!!msg.solo, now);
       if (!s) { sendTo(players.get(id), { t: 'coco', err: 'Tous les locaux techniques sont occupés.' }); return; }
       if (!R.entrer(s.partie, id)) { sendTo(players.get(id), { t: 'coco', err: 'Ce local est complet : deux personnes maximum, à cause de l’assurance.' }); return; }

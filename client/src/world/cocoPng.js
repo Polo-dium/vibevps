@@ -47,10 +47,9 @@ function chargerCoco() {
   });
 }
 
-export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes }) {
-  const demande = (new URLSearchParams(location.search).get('coco') ?? '').trim();
+export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes, demande = (new URLSearchParams(location.search).get('coco') ?? '').trim(), surEntree, surSortie }) {
   const { tex, image, manque } = await chargerCoco();
-  const poche = makePocket(ctx, R.W, R.L + R.FOND);
+  const poche = (ctx.pocheCoco ??= makePocket(ctx, R.W, R.L + R.FOND)); // (on peut revenir : une seule poche)
   const { ox, y: y0 } = poche;
 
   let s = null, moi = null, decor = null, iface = null, son = null, code = '', gardien = null;
@@ -313,11 +312,12 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     controls.teleport(avant.p.x, avant.p.y + 0.3, avant.p.z, avant.yaw);
     const u = new URL(location.href); u.searchParams.delete('coco'); history.replaceState(null, '', u);
     ui.toast('Retour à Lyon. Rien n’a changé.');
+    surSortie?.();
   }
 
   net.on('coco', (m) => {
-    if (dehors) return;
-    if (m.err) { ui.toast(`🥥 ${m.err}`); if (!s) { dehors = true; clearInterval(attente); } return; }
+    if (dehors || (m.porte && !m.err)) return;
+    if (m.err) { ui.toast(`🥥 ${m.err}`); if (!s) { dehors = true; clearInterval(attente); surSortie?.(); } return; }
     const premier = !s, ancien = s?.graine;
     s = m.s; moi = m.moi; code = s.code;
     if (premier) {
@@ -326,6 +326,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
       ctx.dansCoco = true;
       iface = creerCocoUi({ surSigne: signer, surSortir: sortir, surInviter: inviter, surRejouer: () => envoyer('rejouer') });
       son = creerSonCoco();
+      surEntree?.();
       camera.far = 140; camera.updateProjectionMatrix();
     }
     if (premier || ancien !== s.graine) {

@@ -214,13 +214,17 @@ s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle 
   const regle = (o) => () => lancer().then((q) => q.regler(o));
   bascule(s, 'attente (sas)', regle({ mus: 0.8, derive: 0, coco: 0, mach: 0.5, grand: 0 }), couper);
   for (const [n, o] of [['absurde 35 %', 0.35], ['absurde 70 %', 0.7], ['absurde 100 %', 1]]) bouton(s, n, regle({ mus: 0.8, grand: 0, derive: o, coco: o, mach: 0.5 + 0.3 * o }));
+  bouton(s, 'cabine : sonnerie', () => { debloquer(); echantillon('tel-sonne').then(() => audio.tel('sonne', 0.5)); });
+  bouton(s, 'cabine : décrocher', () => { debloquer(); echantillon('tel-decroche').then(() => audio.tel('decroche', 0.8)); });
+  bouton(s, 'cabine : raccrocher', () => { debloquer(); echantillon('tel-raccroche').then(() => audio.tel('raccroche', 0.8)); });
+  bouton(s, 'porte de service : interphone', () => { debloquer(); echantillon('interphone').then(() => audio.interphone(0.5)); });
   bouton(s, 'finale', regle({ mus: 1, grand: 1, derive: 0, coco: 0, mach: 0.35 }));
   for (const [n, f] of Object.entries({ 'lampe (clac)': (q) => q.lampe(), 'coupure de courant': (q) => q.coupure(), 'dalle stable': (q) => q.dalle(2), 'bon levier': (q) => q.levier(true), 'mauvais levier': (q) => q.levier(false), 'le mur s\'ouvre': (q) => q.battants(), 'on nous regarde': (q) => q.geante(), 'dalle qui cède': (q) => q.dalleCede(), 'chute (2,2 s)': (q) => q.chute(2.2), 'fond de la fosse': (q) => q.impact(), serpent: (q) => q.siffle(), 'porte rouillée': (q) => q.grince(), tigre: (q) => q.grogne(1.2), morsure: (q) => q.mord(), 'dalles réveillées': (q) => q.arme(), 'corde en tas': (q) => q.tasDeCorde(), 'trop tard': (q) => q.mort(), corde: (q) => q.corde(), 'porte timide ose': (q) => q.timide(true), 'porte timide se ferme': (q) => q.timide(false), 'pièce qui se retourne': (q) => q.tourne(), 'tout en négatif': (q) => q.negatif(true), 'ordinateur qui avale': (q) => q.avale(), 'supprimer ?': (q) => q.question(), 'Gardien à plat': (q) => q.plat(), 'il tombe': (q) => q.tombe() })) bouton(s, n, () => lancer().then((q) => { q.maj(); f(q); }));
 }
 
 for (const [k, v] of Object.entries(VOIX)) {
   s = section(`🗣️ ${v.nom} (coco.png)`, 'Voix générées hors du jeu (tools/voix), une par réplique écrite.');
-  for (const [id, [qui, texte]] of Object.entries(TEXTES)) if (qui === k) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`coco/${id}`).then(() => audio.voix(`coco/${id}`)); });
+  for (const [id, [qui, texte]] of Object.entries(TEXTES)) if (qui === k) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`coco/${id}`).then(() => audio.voix(`coco/${id}`, { tel: /^[vi]_/.test(id) })); });
 }
 
 s = section('🏆 Interface');
