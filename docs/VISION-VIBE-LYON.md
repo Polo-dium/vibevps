@@ -10,6 +10,12 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 - [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier.
 - [ ] Enrichir progressivement la carte, corriger relief et routes, préserver les monuments.
 
+## Avant ouverture publique — Participation communautaire et sécurité
+- [ ] Panneaux arcade bugs/propositions : saisie clavier libre, coordonnées X/Y/Z du jeu pour les bugs, votes +/− uniques par compte, statuts et modération.
+- [ ] Export GitHub vers une file de triage après filtrage des données personnelles ; aucun déclenchement automatique de mission.
+- [ ] Tout contenu joueur, y compris emojis, Unicode invisible, images et liens, est non fiable. Haiku résume et classe en environnement isolé, sans secrets ni outils sensibles ; les résumés restent non fiables.
+- [ ] Revue avec Polo, Claude ou ChatGPT ; approbation explicite de Polo avant toute exécution, dépense ou modification du code. Tester les injections et abus avant ouverture publique.
+
 ## P1 — Plaisir et identité
 - [ ] Courses Choulans, drift, VTT Valange Cup, scores et meilleures actions.
 - [ ] Découvertes, objets cachés, PNJ humoristiques, quêtes et rencontres imprévues.
