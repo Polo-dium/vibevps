@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Kit, monumentMaterials, roundShape, roundLancet, gableGeo, roofGeo, museGeometry } from './monuments.js';
 import { sculpt } from '../render/sculpt.js';
 import { detail } from '../render/detail.js';
-import { makeGlowSprite } from './utils.js';
 import { state } from '../state.js';
 import { crypteDehors, crypteDedans } from './crypte.js';
+import { buildNef } from './nef.js';
 
 // BASILIQUE NOTRE-DAME DE FOURVIÈRE (Pierre Bossan, 1872-1896), à l'échelle
 // RÉELLE (11/12/2026) : 86 m de long, 35 m de large, quatre tours
@@ -29,7 +29,6 @@ const GRAN = 0xc4918a; // granit rose du portique
 const DARK = 0x2b2c34; // baies profondes
 const MARBLE = 0xe8e2d5;
 const MOSAIC = 0x2c3a68; // voûtes à fond bleu
-const COL_MARBLE = 0xcdb6ae;
 
 const NV = 11.8, NO = 13;   // demi-largeur intérieure / extérieure de la nef
 const UW = -36, UWI = -34.8; // nu extérieur / intérieur de la façade
@@ -153,7 +152,6 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
     for (const um of BAYS) {
       // grande verrière en plein cintre (dehors ET dedans : le mur est plein)
       k.add('glass', roundLancet(3.2, 8.4), { u: um, y: 12.6, v: s * (NO + 0.03), ry: face, keepUV: true });
-      k.add('glass', roundLancet(3.2, 8.4), { u: um, y: 12.6, v: s * (NV - 0.03), ry: face + Math.PI, keepUV: true });
       k.add('stone', frameGeo(3.2, 8.4, 0.5, 0.3), { u: um, y: 12.6, v: s * NO, ry: face, color: ST2 });
       // arcatures aveugles du soubassement
       for (const d of [-1.7, 1.7]) {
@@ -282,7 +280,7 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
   k.add('stone', new THREE.CylinderGeometry(RA + 0.4, RA + 0.4, 1.4, 24, 1, true, 0, Math.PI), { u: UA, y: 0.7, color: ST2 });
   k.add('stone', new THREE.CylinderGeometry(RA + 0.9, RA + 0.2, 1.0, 24, 1, true, 0, Math.PI), { u: UA, y: H - 0.4, color: ST2 });
   k.add('slate', new THREE.ConeGeometry(RA + 0.9, 6.5, 24, 1, false, 0, Math.PI), { u: UA, y: H + 0.1 + 3.25, color: LEAD });
-  k.add('mosaic', shellInward(RA - 0.8, 0, H, 24), { u: UA, color: 0xc9a227 });
+  k.add('mosaic', shellInward(RA - 0.3, 0, H, 24), { u: UA, color: 0xc9a227 });
   {
     const cap = new THREE.CircleGeometry(RA - 0.8, 24, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
     k.add('mosaic', cap, { u: UA, y: H - 0.3, color: 0xb88f24 });
@@ -296,29 +294,21 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
     const a = (d * Math.PI) / 180, ry = Math.PI / 2 - a;
     const cu = Math.cos(a), cv = Math.sin(a);
     k.add('glass', roundLancet(2.6, 7.6), { u: UA + cu * (RA + 0.03), y: 12.4, v: cv * (RA + 0.03), ry, keepUV: true });
-    k.add('glass', roundLancet(2.6, 7.6), { u: UA + cu * (RA - 0.85), y: 12.4, v: cv * (RA - 0.85), ry: ry + Math.PI, keepUV: true });
     k.add('stone', frameGeo(2.6, 7.6, 0.42, 0.3), { u: UA + cu * RA, y: 12.4, v: cv * RA, ry, color: ST2 });
   }
   // saint Michel terrassant le dragon, au sommet du chœur
   k.box('stone', UA + 2, UA + 5.2, H + 4.2, H + 6.6, -1.6, 1.6, ST);
   k.add('gold', saintMichel().clone().scale(2.6, 2.6, 2.6), { u: UA + 3.6, y: H + 6.6, ry: Math.PI / 2 });
 
-  // ---- intérieur : marbre, colonnes, voûte bleue à médaillons d'or, autel
-  k.box('plain', UWI, UA, 0.02, 0.1, -NV, NV, MARBLE);
-  k.box('plain', UWI, UA, H - 0.5, H, -NV, NV, MOSAIC);
-  for (const um of [-22, -4, 14]) {
-    k.add('mosaic', new THREE.CircleGeometry(4.2, 28).rotateX(Math.PI / 2), { u: um, y: H - 0.55, color: 0xc9a227 });
-  }
-  for (const um of [-26, -17, -8, 1, 10]) {
-    for (const s of [-1, 1]) {
-      k.add('plain', new THREE.CylinderGeometry(0.72, 0.85, 18, 14), { u: um, y: 9.1, v: s * 8.6, color: COL_MARBLE });
-      k.add('mosaic', new THREE.BoxGeometry(2, 1, 2), { u: um, y: 18.6, v: s * 8.6, color: 0xc9a227 });
-      k.solid(um - 0.85, um + 0.85, 0, 19, s * 8.6 - 0.85, s * 8.6 + 0.85);
-    }
-  }
-  k.box('plain', 30.5, 33.5, 0.1, 1.3, -2.2, 2.2, 0xf6f1e6);
-  k.add('mosaic', new THREE.BoxGeometry(0.18, 2.2, 0.18), { u: 32, y: 2.4, color: 0xd9b24a });
-  k.add('mosaic', new THREE.BoxGeometry(0.18, 0.18, 1.2), { u: 32, y: 2.9, color: 0xd9b24a });
+  // ---- intérieur : sol, murs, voûte, autel, bancs (world/nef.js). Ici : seulement de quoi
+  // fermer le volume quand le décor n'est pas chargé (vu de loin par la porte)
+  k.box('plain', UWI, UA, 0.02, 0.05, -NV, NV, MARBLE);
+  // sol du CHŒUR (22/12/2026) : depuis que la dalle du socle ne passe plus sous l'abside,
+  // on voyait le jardin à travers et on tombait derrière l'autel
+  k.add('plain', new THREE.CircleGeometry(RA - 0.6, 24, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2), { u: UA, y: 0.05, color: MARBLE });
+  for (const [u, v] of [[4.5, 10.8], [8, 8.4], [10.8, 4.4]]) k.solid(UA - 0.2, UA + u, -0.8, 0.07, -v, v);
+  k.box('plain', UWI, UA, H - 0.4, H, -NV, NV, MOSAIC);
+  buildNef(ctx, k);
 
   // ---- chapelle de la Vierge et son clocher (au sud)
   wall(-31, -14, 0, 11, 13.6, 23, ST2);
@@ -340,9 +330,6 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
 
   // ---- vie de la basilique (inchangée) : lumière intérieure, visite 360°,
   // sanctuaire, grande porte
-  const holy = makeGlowSprite(0xffe2b0, 24, 0.4);
-  holy.position.set(bx, by + H - 6, bz);
-  ctx.scene.add(holy);
 
   let pano = null, panoOn = false, panoLoading = false;
   const LABEL_ON = 'E — Visite immersive 360° (photo réelle)', LABEL_OFF = 'E — Quitter la visite 360°';
@@ -384,7 +371,7 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
   ctx.updatables.push(() => {
     const p = ctx.playerPos?.();
     if (!p) return;
-    const inside = dedans(p);
+    const inside = ctx.sousVoute = dedans(p); // (ni neige au sol ni pluie : world/weather.js)
     if (inside !== wasIn) {
       wasIn = inside;
       state.sanctuary = inside;

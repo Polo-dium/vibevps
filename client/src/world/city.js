@@ -2815,21 +2815,27 @@ export function buildLamps(ctx, spots, { furniture = true } = {}) {
   // s'étire en traînée vers l'œil, comme le reflet d'un lampadaire sur un sol
   // trempé (allongée ×3,2, amincie, avancée vers la caméra) — même maillage,
   // calcul dans le vertex shader, aucune passe en plus
-  const poolWet = { value: 0 };
+  const poolWet = { value: 0 }, poolOeil = { value: new THREE.Vector3() };
   poolMat.onBeforeCompile = (sh) => {
     sh.uniforms.uWet = poolWet;
+    sh.uniforms.uOeil = poolOeil;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWet;')
+      .replace('#include <common>', '#include <common>\nuniform float uWet;\nuniform vec3 uOeil;')
       .replace('#include <project_vertex>', `
+        // (22/12/2026) tout se passe DANS le plan de la flaque : en pente, l'étirement à
+        // plat levait la nappe devant l'œil et noyait l'écran ; pas d'étirement en pente
         vec4 pwW = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        vec3 pnW = normalize((modelMatrix * instanceMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        float pWet = uWet * smoothstep(0.994, 0.9995, pnW.y);
         vec3 pcW = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         vec2 pRel = pwW.xz - pcW.xz;
-        vec2 pV = cameraPosition.xz - pcW.xz;
+        vec2 pV = uOeil.xz - pcW.xz; // (cameraPosition n'est pas tenu à jour ici)
         pV = length(pV) > 0.01 ? normalize(pV) : vec2(0.0, 1.0);
         float pA = dot(pRel, pV);
         vec2 pPerp = pRel - pA * pV;
-        pRel = pV * (pA * (1.0 + 2.2 * uWet) + 3.5 * uWet) + pPerp * (1.0 - 0.5 * uWet);
+        pRel = pV * (pA * (1.0 + 2.2 * pWet) + 3.5 * pWet) + pPerp * (1.0 - 0.5 * pWet);
         pwW.xz = pcW.xz + pRel;
+        pwW.y = pcW.y - dot(pnW.xz, pRel) / max(pnW.y, 0.3);
         vec4 mvPosition = viewMatrix * pwW;
         gl_Position = projectionMatrix * mvPosition;`);
   };
@@ -2838,11 +2844,22 @@ export function buildLamps(ctx, spots, { furniture = true } = {}) {
   // flaque horizontale se coupait dans le sol ou flottait
   const H = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
   const nrm = new THREE.Vector3(), qq = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
-  const pv = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+  const pv = new THREE.Vector3(), pvS = new THREE.Vector3();
   spots.forEach(([x, z, gy = 0], i) => {
     nrm.set(H(x - 2, z) - H(x + 2, z), 4, H(x, z - 2) - H(x, z + 2)).normalize();
     qq.setFromUnitVectors(UPV, nrm);
-    m.compose(pv.set(x, gy + 0.12, z), qq, ONE);
+    // la flaque RÉTRÉCIT tant qu'elle dépasse du sol (lampadaire au pied d'un talus :
+    // 7 m plus loin, le plan incliné passait à hauteur d'homme au-dessus de la rue)
+    let r = 7;
+    for (; r > 2.4; r *= 0.75) {
+      let haut = 0;
+      for (let k = 0; k < 8; k++) {
+        const dx = Math.cos(k * 0.785) * r, dz = Math.sin(k * 0.785) * r;
+        haut = Math.max(haut, gy - (nrm.x * dx + nrm.z * dz) / nrm.y - H(x + dx, z + dz));
+      }
+      if (haut < 0.35) break;
+    }
+    m.compose(pv.set(x, gy + 0.12, z), qq, pvS.setScalar(r / 7));
     pools.setMatrixAt(i, m);
   });
   pools.instanceMatrix.needsUpdate = true;
@@ -2855,7 +2872,9 @@ export function buildLamps(ctx, spots, { furniture = true } = {}) {
     haloMat.opacity = Math.max(0, (ctx.env?.night ?? 0) * 1.2 - 0.2) * 0.6;
     halos.visible = haloMat.opacity > 0.01;
     poolWet.value = roadWetness();
-    poolMat.opacity = haloMat.opacity * (1.1 + 0.5 * poolWet.value); // flaques franches : on voit où on marche
+    const oeil = ctx.playerPos?.();
+    if (oeil) poolOeil.value.copy(oeil);
+    poolMat.opacity = haloMat.opacity * (1 + 0.2 * poolWet.value); // flaques franches : on voit où on marche
     pools.visible = halos.visible;
   });
 

@@ -205,6 +205,15 @@ const LIEUX = {
   minimes: { x: -806, z: -84, hauteur: 92, yaw: 1.1, pitch: -0.75 },
   minimeshaut: { x: -826, z: -94, hauteur: 118, yaw: 0, pitch: -1.55 },
   minimesq: { x: -820, z: -91.5, hauteur: 72.8, yaw: 1.2, pitch: 0.05 },
+  // captures de Polo du 22/12/2026 (à lancer avec --meteo=neige ; lampe* : --meteo=pluie, nuit)
+  neige1: { x: -1231, z: 123, yaw: 2.05, pitch: 0 }, neige2: { x: -1189, z: 135, yaw: -0.15, pitch: 0 },
+  escal1: { x: -430, z: -902, yaw: 1.85, pitch: 0.05 }, escal2: { x: -417, z: -898, yaw: 1.65, pitch: 0 },
+  escal3: { x: -363, z: -911, yaw: 1.35, pitch: -0.4 },
+  lampe1: { x: -599, z: -459, yaw: -0.55, pitch: 0, js: "const m = await import('/src/render/road.js'); m.setRoadWetness(1); await new Promise((r) => setTimeout(r, 1200)); m.setRoadWetness(1);" }, lampe2: { x: -601, z: -450, yaw: 2.1, pitch: 0, js: "const m = await import('/src/render/road.js'); m.setRoadWetness(1); await new Promise((r) => setTimeout(r, 1200)); m.setRoadWetness(1);" },
+  lampe3: { x: -363, z: -911, yaw: 1.0, pitch: -0.05, js: "const m = await import('/src/render/road.js'); m.setRoadWetness(1); await new Promise((r) => setTimeout(r, 1200)); m.setRoadWetness(1);" },
+  // intérieur de la basilique (axe de la nef : ouest → est)
+  nef1: { x: -768, z: -499, yaw: -1.57, pitch: 0.12 }, nef2: { x: -745, z: -499, yaw: -1.57, pitch: 0.3 }, nef3: { x: -722, z: -499, yaw: 1.57, pitch: 0.12 }, nef4: { x: -745, z: -505, yaw: -2.6, pitch: 0.15 },
+  choeur: { x: -712, z: -499, yaw: -1.65, pitch: -0.15 },
   stjust: { x: -1219, z: 105, yaw: 0, pitch: 0.08, js: 'const p = g.ctx.pois.find((q) => q.id === "ficelle-st-just"); g.controls.teleport(-1219, g.ctx.terrainHeight(-1219, 104.5) + 0.2, 104.5, -2.3);' }, // terminus du F1
   stjusthaut: { x: -1190, z: 70, hauteur: '+28', yaw: 0.75, pitch: -0.55 },
   chneuf: { x: -629, z: -124, yaw: -0.45, pitch: -0.06 }, // montée du Chemin Neuf
@@ -563,6 +572,7 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
     r.current.herbe = await page.evaluate(() => { const g = window.__game.grass; if (!g) return null; const c = window.__game.camera.position; g.rebuild(c.x, c.z); const froid = g.ms; g.rebuild(c.x + 2.5, c.z); const chaud = g.ms; g.rebuild(c.x, c.z); return { touffes: g.count, froid: +froid.toFixed(2), pas: +chaud.toFixed(2) }; }).catch(() => null);
     // sous-bois des forêts (world/sousbois.js) : instances par sorte, ms du dernier pas
     r.current.sousbois = await page.evaluate(() => { const c = window.__game.ctx; return c.sousBois ? { n: c.sousBois.counts, ms: +c.sousBois.ms.toFixed(1), foret: c.foretStats } : null; }).catch(() => null);
+    r.current.nef = await page.evaluate(() => { const n = window.__game.ctx.nef; return n ? { triangles: n.triangles, ms: n.ms } : null; }).catch(() => null);
     // jardinières et descentes d'eau affichées (world/fenetres.js)
     r.current.fenetres = await page.evaluate(() => { const s = window.__game.ctx.fenetresStats; return s ? { jardinieres: s.jardinieres?.vus(), descentes: s.descentes?.vus(), portes: s.portes?.vus() } : null; }).catch(() => null);
     const file = path.join(OUT, `${nom}-${heure}.jpg`);

@@ -115,9 +115,27 @@ function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = tru
   for (let pass = 0; pass < 4; pass++) for (let i = 1; i + 1 < y.length; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
   for (let i = 0; i < y.length; i++) {
     const [x, z] = S[i];
-    y[i] = Math.max(y[i], raw[i], ground(x - 1, z), ground(x + 1, z), ground(x, z - 1), ground(x, z + 1)) + 0.15;
+    y[i] = Math.max(y[i], raw[i], ground(x - 1, z), ground(x + 1, z), ground(x, z - 1), ground(x, z + 1)) + 0.25;
   }
   for (let i = 1; i < y.length; i++) y[i] = Math.max(y[i], y[i - 1]);
+  // LARGEUR LIBRE (22/12/2026, capture de Polo) : dans une pente en travers, le sol et
+  // ses pavés passaient PAR-DESSUS la moitié de la volée, et le limon ressortait plus
+  // loin en lame isolée. Chaque côté s'arrête où le sol dépasse la marche (valeur tenue
+  // par la plupart des marches, 70 cm au moins ; 20 cm de marge : la marche retarde sur
+  // le profil et les pavés sont posés sur le sol) ; `off` = décalage du milieu.
+  const libre = (s) => {
+    const r = [];
+    for (let i = 1; i + 1 < S.length; i++) {
+      const dx = S[i + 1][0] - S[i - 1][0], dz = S[i + 1][1] - S[i - 1][1], l = Math.hypot(dx, dz) || 1;
+      let d = 0.6;
+      while (d < width / 2 && ground(S[i][0] - (dz / l) * s * (d + 0.2), S[i][1] + (dx / l) * s * (d + 0.2)) < y[i] - 0.2) d += 0.2;
+      r.push(Math.min(d, width / 2));
+    }
+    r.sort((a, b) => a - b);
+    return Math.max(0.7, r[Math.floor(r.length * 0.1)] ?? width / 2);
+  };
+  const gM = libre(-1), gP = libre(1), off = (gP - gM) / 2;
+  width = gM + gP;
   // marches : une contremarche dès que le profil dépasse le niveau courant
   const half = width / 2;
   let level = y[0], start = 0, count = 0;
@@ -148,17 +166,26 @@ function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = tru
     if (l < 0.05) continue;
     len += l;
     const ax = (xb - xa) / l, az = (zb - za) / l;
-    const cx = (xa + xb) / 2, cz = (za + zb) / 2;
-    const gLow = Math.min(ground(xa, za), ground(xb, zb), ground(xa - az * half, za + ax * half), ground(xa + az * half, za - ax * half));
+    const px = -az * off, pz = ax * off; // milieu de la volée
+    const cx = (xa + xb) / 2 + px, cz = (za + zb) / 2 + pz;
+    const gLow = Math.min(ground(xa, za), ground(xb, zb), ground(xa + px - az * half, za + pz + ax * half), ground(xa + px + az * half, za + pz - ax * half));
     // bloc de la marche (+ nez de marche qui déborde de 3 cm)
     parts.step.push(slab(l + 0.06, width, gLow - 0.5, lv, cx, cz, ax, az));
-    idx.add({ ax: xa, az: za, bx: xb, bz: zb, half, y: lv });
+    idx.add({ ax: xa + px, az: za + pz, bx: xb + px, bz: zb + pz, half, y: lv });
   }
   // limons de pierre de part et d'autre : rampants continus (une pièce
-  // inclinée toutes les ~8 marches au lieu d'un bloc par marche)
+  // inclinée toutes les ~8 marches au lieu d'un bloc par marche ; moins quand la
+  // volée tourne : la corde s'écartait des marches, on voyait les pavés entre deux)
   if (cheeks) {
-    for (let t = 0; t < treads.length; t += 8) {
-      const a = treads[t], b = treads[Math.min(treads.length - 1, t + 8)];
+    const droit = (t, e) => {
+      const [x0, z0] = S[treads[t][0]], [x1, z1] = S[treads[e][0]], l = Math.hypot(x1 - x0, z1 - z0) || 1;
+      for (let i = t + 1; i < e; i++) { const [x, z] = S[treads[i][0]]; if (Math.abs((x - x0) * (z1 - z0) - (z - z0) * (x1 - x0)) / l > 0.08) return false; }
+      return true;
+    };
+    for (let t = 0, pas = 8; t < treads.length; t += pas) {
+      pas = 8;
+      while (pas > 1 && !droit(t, Math.min(treads.length - 1, t + pas))) pas--;
+      const a = treads[t], b = treads[Math.min(treads.length - 1, t + pas)];
       const [xa, za] = S[a[0]], [xb, zb] = S[b === a ? a[1] : b[0]];
       const ya = a[2] + 0.45, yb = (b === a ? a[2] : b[2]) + 0.45;
       const l = Math.hypot(xb - xa, zb - za);
@@ -166,7 +193,7 @@ function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = tru
       const ax = (xb - xa) / l, az = (zb - za) / l;
       const tilt = Math.atan2(yb - ya, l);
       for (const s of [-1, 1]) {
-        const ox = -az * s * (half + 0.15), oz = ax * s * (half + 0.15);
+        const ox = -az * (off + s * (half + 0.15)), oz = ax * (off + s * (half + 0.15));
         const g = new THREE.BoxGeometry(Math.hypot(l, yb - ya) + 0.3, 1.6, 0.3);
         g.translate(0, -0.8, 0);
         g.rotateZ(tilt);
@@ -186,7 +213,7 @@ function stairway(ground, pts, width, parts, idx, { minClimb = 0.8, cheeks = tru
     const [xa, za] = S[a], [xb, zb] = S[b];
     const l = Math.hypot(xb - xa, zb - za) || 1;
     const dx = (xb - xa) / l, dz = (zb - za) / l;
-    rail.push({ x: xa - dz * (half - 0.1), y: lv + 1.0, z: za + dx * (half - 0.1), dx, dz });
+    rail.push({ x: xa - dz * (off + half - 0.1), y: lv + 1.0, z: za + dx * (off + half - 0.1), dx, dz });
   }
   const tube = (a, b) => {
     const d = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z);

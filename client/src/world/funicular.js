@@ -172,6 +172,8 @@ export function buildFicelles(ctx, plan) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   // dans les tunnels : éclairage peint dans les sommets (le soleil n'y entre pas)
   const matTube = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, color: 0x8a8378 });
+  const matCaisse = new THREE.MeshLambertMaterial({ vertexColors: true }); // pas de neige sur les sièges
+  matCaisse.defines = { NO_SNOW: '' };
   const matVitre = new THREE.MeshLambertMaterial({ color: 0x9fb6c2, transparent: true, opacity: 0.22, depthWrite: false, emissive: 0xffe2a8, emissiveIntensity: 0 });
   const kits = monumentMaterials(ctx), stat = { triangles: 0 };
   const ajoute = (geo, m, nom, ombre = true) => {
@@ -394,7 +396,7 @@ export function buildFicelles(ctx, plan) {
   for (const L of plan.lignes) {
     const [caisse, vitres] = voiture(L.voiture, L.couleur);
     for (const haut of [false, true]) {
-      const g = new THREE.Group(), a = new THREE.Mesh(caisse, mat), b = new THREE.Mesh(vitres, matVitre);
+      const g = new THREE.Group(), a = new THREE.Mesh(caisse, matCaisse), b = new THREE.Mesh(vitres, matVitre);
       a.castShadow = true;
       g.add(a, b);
       g.userData.noCull = true;

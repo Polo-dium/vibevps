@@ -1632,6 +1632,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', 
 export function createCarRig(type, paint) {
   const S = carSpec(type);
   const mat = makeCarMaterial({ own: true });
+  mat.defines = { ...(mat.defines ?? {}), NO_SNOW: '' }; // on roule : la neige ne tient pas (ni sur les sièges)
   const group = new THREE.Group();
   const sway = new THREE.Group(); // suspension
   group.add(sway);
