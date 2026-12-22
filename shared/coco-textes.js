@@ -88,6 +88,19 @@ export const TEXTES = {
   c_copie: ['C', 'C’est une copie. Elle n’a pas de CDI.'],
   c_copie2: ['C', 'Encore une copie. Bientôt, on sera un service.'],
   g_copie: ['G', 'Vous venez d’inventer la dépendance circulaire. Arrêtez.'],
+  // EN VILLE (world/cocoVille.js) : la cabine téléphonique, puis l'interphone de
+  // la porte de service. Ton parfaitement administratif : rien d'absurde dehors.
+  v_allo: ['G', 'Allô ? Ne raccrochez pas. C’est le Laboratoire municipal.'],
+  v_chauffe: ['G', 'J’ai une dépendance qui chauffe. Trente et un degrés. Il me faut deux opérateurs, et un peu de discrétion.'],
+  v_porte: ['G', 'La porte de service, derrière la salle d’arcade. Un bouton chacun, en même temps.'],
+  v_ami: ['G', 'Venez avec quelqu’un. Quelqu’un qui sait marcher. Pas tout droit, non. Juste marcher.'],
+  v_salut: ['G', 'Je vous laisse. Officiellement, il n’y a pas de téléphone ici.'],
+  v_rappel: ['G', 'Oui ? Derrière la salle d’arcade. La porte de service. Je ne bouge pas, de toute façon.'],
+  v_apres: ['G', 'Allô ? C’est moi. Enfin, c’est une image de moi. Tout va bien. Je m’habitue.'],
+  i_seul: ['G', 'Vous êtes seul. Le règlement dit deux. J’ai bien un stagiaire, mais je préfère prévenir.'],
+  i_inconnu: ['G', 'Service fermé au public. À moins que vous ne veniez pour la dépendance.'],
+  i_deux: ['G', 'Deux. Enfin. Entrez, et essuyez vos pieds.'],
+  i_apres: ['G', 'Elle n’est plus là. Mais si ça vous manque, on peut recommencer.'],
   g_recommence: ['G', 'On recommence ? Très bien. Bonsoir. Je ne vous ai jamais vus.'],
 };
 // Voix : description donnée au modèle, puis la phrase qui fixe le timbre
