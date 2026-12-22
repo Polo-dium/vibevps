@@ -1,0 +1,48 @@
+# Vraies voix des répliques écrites (tools/voix/generer.py, Qwen3-TTS, Apache
+# 2.0), calculées sur les machines de GitHub et publiées sur la branche
+# `voix-data`. À recopier ensuite dans client/public/voix/coco/.
+name: Voix des répliques écrites
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/coco-v3]
+    paths: [shared/coco-textes.js, tools/voix/**, .github/workflows/voix.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voix
+  cancel-in-progress: true
+
+jobs:
+  voix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Outils
+        run: |
+          free -g; nproc
+          sudo apt-get install -y -q ffmpeg sox libsox-dev > /dev/null
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts soundfile numpy
+      - name: Dire les répliques
+        run: |
+          mkdir -p out && node tools/voix/textes.mjs > /tmp/textes.json
+          python tools/voix/generer.py /tmp/textes.json out
+      - name: Publier sur la branche voix-data
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q && git checkout -q -b voix-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Voix de coco.png ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-data
