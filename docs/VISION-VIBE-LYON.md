@@ -75,12 +75,53 @@ Prototypes narratifs non implémentés. Chacun se découvre en explorant plutôt
 - **Scène 3 — Sortie :** deux boutons « SORTIR » et « RESTER » ; une petite ligne indique que le service n'autorise la sortie que si personne ne souhaite sortir. Les deux appuient sur RESTER. L'agent : « Merci de n'être jamais venus. Vous êtes en règle. » Ils ressortent dans la traboule à l'endroit initial.
 - **Récompense :** écusson « Conforme malgré tout », carnet du Bureau des anomalies + hommage à Climb The Backrooms (LovDEV). Variante de motifs et de dialogues, pas de changement arbitraire de la solution.
 
-#### Script B — Dépendance : coco.png (6–10 min ; méta-gaming / comédie physique)
-- **Piste dans la ville :** un réparateur PNJ fictif à l'arcade raconte qu'il manque « un composant essentiel, rond et pas très informatique ». Près d'un faux panneau de maintenance, un pictogramme de noix de coco revient sur trois affiches d'objets trouvés, menant à un local technique fictif. La porte a deux commandes « Ne pas appuyer » ; pictogramme de deux mains, activation ensemble.
-- **Scène 1 — Le composant :** pièce grise très sérieuse avec une noix de coco plate (image PNG originale, toujours orientée vers la caméra) sur un piédestal. Terminal de décor : « Dépendances critiques : gravité, sol, coco.png ». Le gardien dit : « Surtout ne l'enlevez pas. C'est notre seule sauvegarde. » Un bon de maintenance indique pourtant « Pièce à déplacer pour intervention ». Le duo doit comprendre qu'il faut la prendre.
-- **Scène 2 — Le monde se dérègle :** l'un transporte le PNG, l'autre actionne des interrupteurs aux symboles clairement lisibles pour réaligner le sol et le mobilier. Le décor local se plie, les distributeurs flottent, une chaise se déclare ascenseur ; pas de vrai bug, fichier ou faux message système. Les deux peuvent se relayer. Une plaque « fruits à ranger » désigne un réceptacle en forme de noix de coco. Si le PNG est lâché, il revient sur un socle proche.
-- **Scène 3 — Le grand choix :** trois réceptacles : serveur, corbeille et porte-gobelet ; une étiquette « stockage à froid : café » pointe le porte-gobelet. Placer l'image dans ce dernier restaure tout. Le gardien : « Bravo. On a économisé quatre années de refactorisation. » Une photocopieuse imprime un diplôme original.
-- **Récompense :** autocollant cosmétique « coco.png », diplôme d'habitation « Ingénieur en fruits critiques », entrée carnet sur les memes de dépendances absurdes du jeu vidéo. Si la référence précise du meme est identifiée, la vérifier et la créditer ; ne pas présenter une légende du web comme vraie.
+#### Script B — Dépendance : coco.png (6–10 min ; fausse piste louche / méta-gaming / comédie physique)
+**Version enrichie à la demande de Polo.** Le monde principal reste sérieux. Jouer volontairement sur le double sens de « coco » via un pseudo-dealer fictif, puis révéler une inoffensive image de noix de coco. Ton adulte et ambigu, sans vente de drogue réelle ou fictive, transaction, consommation, conseils ou filière ; le gag est le malentendu. La classification d'âge du jeu reste à confirmer. Noms et dialogues originaux, à valider.
+
+**Phase 0 — Une rumeur dans la ville (solo ou groupe, sans marqueur global).**
+Dans un coin discret et civil de Lyon (emplacement fictif à choisir après coordination sur la map), un PNJ surnommé « Momo les Bons Plans » observe les passants. Il n'interpelle que le joueur qui s'attarde près de lui ; on peut l'ignorer. Pas de tenue stéréotypée ni de ressemblance réelle. Voix basse, air excessivement sérieux. 
+- Momo : « Hé… toi. T'as entendu parler de la coco qui fait tourner toute la ville ? »
+- Choix A : « De la coco ? » → « Ouais, une coco particulière. Une seule. Apparemment, si elle disparaît, Lyon s'arrête. »
+- Choix B : « C'est légal, ton histoire ? » → « J'en sais rien. C'est l'informatique, ils ont des règles bizarres. »
+- Choix C : « J'ai rien entendu. » → « Parfait. Moi non plus. » Fin du dialogue sans pénalité, à reprendre plus tard.
+- Momo : « Va voir le gars de l'arcade. Dis-lui que tu cherches une dépendance. Et prends un pote, j'ai entendu dire qu'il faut être deux. Moi, je fais pas du dépannage. »
+Le joueur peut noter la rumeur dans le téléphone, sans destination révélée sur la carte. Pas de demande d'argent, pas de transaction ni code réel ; l'ambiguïté s'arrête à la plaisanterie.
+
+**Phase 1 — Le réparateur (chasse aux indices).**
+À l'arcade, André « le Dépanneur » (nom provisoire, personnage fictif) est visible derrière son comptoir. Il ne révèle la piste que si on lui pose la question « Tu connais la coco qui fait tourner la ville ? » ; dialogue de repli local et déterministe même sans IA. 
+- André : « Oh non. Encore cette histoire. Écoute, moi j'ai redémarré le serveur une fois. J'ai touché à rien depuis. »
+- Joueur : « C'est une dépendance ? » → « Ah ! Tu connais le dossier. Cherche les trois pictos, ils indiquent le local technique. »
+Trois petites affiches d'objets trouvés, présentant un pictogramme de noix de coco, forment une piste de proche en proche (indices visuels et texte alternatif). Indices récupérables par chaque joueur ; un ami peut rejoindre le groupe. La porte fictive « Ne pas appuyer » présente deux commandes distantes, à activer ensemble. Indication discrète de duo, téléphone pour invitation volontaire, partenaire déjà inscrit possible. Le reste du jeu demeure accessible solo.
+
+**Phase 2 — La révélation du PNJ Coco.**
+Le duo ouvre sur un local technique instancié, sol gris sobre, ronronnement des serveurs fictifs, lumière dramatique. Au centre, sur un piédestal : « Coco », une noix de coco PNG originale (billboard plat, personnage muet au départ). Une étiquette « coco.png » s'affiche dans le décor ; silence comique de deux secondes, puis le gardien arrive.
+- Gardien : « Vous cherchiez la coco ? Ben voilà. »
+- Joueur : « ... C'est une noix de coco. »
+- Gardien : « Oui. En PNG, en plus. Elle a plus de responsabilités que moi. »
+- Terminal fictif (dans le décor, jamais présenté comme une vraie interface système) : « Dépendances critiques : gravité, sol, coco.png ». Bon de maintenance : « Pièce à déplacer pour intervention ».
+Coco peut répondre ensuite avec une voix synthétique très calme, phrases originales déterministes : « Je ne suis pas un fruit de production. Je suis un fruit critique. » / « Ne me regardez pas comme ça. J'ai un CDI. » / « Je n'ai jamais vu la mer. Mais je maintiens la Saône. »
+Éviter de copier un personnage, un gag spécifique ou des assets d'autres œuvres.
+
+**Phase 3 — Casser le monde (énigme coop).**
+Un joueur saisit Coco, malgré l'avertissement théâtral. Déclencher des effets de décor cloisonnés : mobilier qui lévite, sol de la poche qui pivote visuellement avec collisions sûres, distributeur qui traverse le plafond, une chaise se déclare ascenseur. L'autre joueur voit des interrupteurs aux symboles lisibles permettant de réaligner le sol et le mobilier. Ils échangent ensuite les rôles ou se complètent ; les commandes restent simples et accessibles, avec pings et texte sans audio. Si Coco tombe ou un joueur se déconnecte, retour au dernier socle/checkpoint, pas de perte de progression.
+- Coco : « Attention. Je crois que vous avez déplacé le mardi. »
+- Gardien : « Ça, c'était pas prévu dans le ticket. »
+- Indice après blocage : « Stockage à froid : café. »
+Trois réceptacles : serveur, corbeille et porte-gobelet, le dernier correspondant à l'indice ; toutes les tentatives sont réversibles.
+
+**Phase 4 — Sortie et origine de Coco (lore optionnel).**
+Une fois Coco posé sur le porte-gobelet, le local retrouve sa forme. La photocopieuse imprime un diplôme original.
+- André : « Bravo. On a économisé quatre années de refactorisation. »
+- Coco : « Café. Enfin. »
+Un journal de bord fictif, lisible après la résolution, raconte qu'au tout début du projet, un stagiaire avait placé une image de fruit comme objet de test ; elle a servi de repère à tout le prototype. Les scripts fictifs ont fini par traiter son absence comme une erreur, personne n'a osé la retirer et l'équipe lui a donné un badge d'employé. Ce lore est inventé pour Vibe Lyon, pas une affirmation factuelle sur un meme ou un autre moteur de jeu. Variante : Coco devient un PNJ qu'on peut recroiser à l'arcade après l'événement ; dialogue bref sans spoiler pour ceux qui n'ont pas fait la quête. Momo conclut si on revient le voir : « Ah, vous l'avez trouvée ? Alors c'était vraiment un fruit ? » 
+Récompenses : autocollant cosmétique « coco.png », diplôme d'habitation « Ingénieur en fruits critiques », entrée carnet sur les memes de dépendances absurdes du jeu vidéo. Vérifier la source précise d'un meme avant crédit, sinon crédit général. Lien officiel facultatif, jamais avant découverte.
+
+**Brief d'implémentation à transmettre à Claude (documentation, pas de code lancé).**
+- État narratif persistant par joueur : INCONNU → RUMEUR → PISTE → DÉCOUVERT → RÉSOLU. Groupe de 2–4 validé côté serveur ; les événements du local sont propres à la session, progression et récompenses délivrées une seule fois par joueur. Une personne seule peut découvrir les rumeurs mais pas ouvrir la porte. Véritable bouton quitter/reprendre et absence de blocage en cas de départ.
+- Conserver les dialogues de repli en français, les déclencheurs et les indices dans un module de quête déterministe indépendant de Haiku ; IA facultative réservée aux répliques d'ambiance et ne contrôle pas les bonnes réponses. Séparer logique de progression (serveur), séquences visuelles (client), interactions/texte et crédit. Réutiliser les mécanismes de PNJ, POI, poches, dialogues, téléphone/carnet si disponibles, sans réécrire leurs systèmes. Nom exact des fichiers à déterminer après lecture de la branche et coordination avec les travaux en cours.
+- Chargement à la demande : un PNG original léger, maillages réutilisés, effets paramétrables selon palier graphique, nombre d'objets physiques plafonné, repli sans effets lourds. Les déplacements absurdes affectent uniquement le décor de la poche, aucun vrai fichier, réseau externe, bug système, monde global ou inventaire permanent. Textes alternatifs, indices fiables, pas d'effets stroboscopiques, touches et tactile compatibles.
+- Tests d'acceptation : découverte naturelle sans carte globale ; trois choix de dialogue et repli sans IA ; séquence solo bloquée uniquement à la porte ; duo entrant et comprenant la révélation ; synchronisation du PNG et des interrupteurs ; un objet lâché, échec, départ/reconnexion, sortie et reprise ; deux sessions indépendantes ; récompenses non dupliquées et retour au monde principal intact. Tests de règles pures et build selon AGENTS.md ; benchmark FPS/RAM et temps de frame sur tablette, comparer à une poche normale ; vérifier avec au moins un duo novice que l'énigme reste facile et la chute drôle.
+- D'abord un prototype avec un local et une seule famille d'effets, puis ajouter les dialogues, la piste et le lore ; revue de Polo en jeu avant validation et déploiement. Aucun engagement sur les dates ni modification de code avant accord et coordination.
 
 #### Script C — Le conseil des chèvres (7–10 min ; rural / loufoque / musique)
 - **Piste dans les Monts d'Or :** une fermière PNJ fictive : « Venez pas le jeudi, elles ont réunion. » Une cabane, trois petites cloches dessinées sur des pancartes de ferme et une empreinte stylisée de sabot orientent vers une chèvrerie inventée ; deux joueurs tapent doucement sur les deux sonnettes d'entrée en même temps. L'événement est retrouvable sur demande discrète, même hors jeudi : aucun rendez-vous réel obligatoire.
