@@ -24,7 +24,10 @@ test('chemins : continus, jamais tout droits, les conseils ne font jamais tomber
     let n = 0;
     for (const p of trajet(graine, zone)) { assert.equal(R.marcher(g, 'a', p), null, `graine ${graine} zone ${zone} ${JSON.stringify(p)}`); assert.ok(++n < 400, 'boucle'); }
     assert.ok(R.chemin(graine, zone).some((s) => s.size > 1));
-    assert.ok(R.chemin(graine, zone).every((s) => s.size < R.COLS || graine));
+    // en S : deux traversées en sens inverse, et AUCUNE colonne sûre de bout en bout
+    const ch = R.chemin(graine, zone), [a, b, c] = [0, 2, 4].map((k) => [...ch[k]][0]);
+    for (let q = 0; q < R.COLS; q++) assert.ok(!ch.every((s) => s.has(q)), 'tout droit');
+    assert.ok((a - b) * (b - c) < 0 && Math.abs(a - b) + Math.abs(b - c) >= 5);
   }
 });
 
@@ -58,11 +61,11 @@ test('partie complète à deux : boutons ensemble, échange obligatoire, porte-g
   // il est dans la fosse : personne ne reprend Coco avant la corde, que l'AUTRE lance du bord
   assert.equal(m.dernier('b').s.fosse.id, 'a');
   m.va('b', R.SOCLES[0].u, 0); m.coco.handle('b', { a: 'prendre' }, now); assert.equal(m.dernier('b').s.coco.par, null);
-  m.coco.handle('b', { a: 'corde' }, now + 4000); assert.ok(m.dernier('b').s.fosse, 'trop loin du trou');
+  m.coco.handle('b', { a: 'corde' }, now + 5000); assert.ok(m.dernier('b').s.fosse, 'trop loin du trou');
   const trou = R.centreDalle(m.dernier('b').s.fosse); m.va('b', trou.u - 1.6, trou.v);
-  m.coco.handle('b', { a: 'corde' }, now + 500); assert.ok(m.dernier('b').s.fosse, 'il tombe encore');
-  m.coco.handle('a', { a: 'corde' }, now + 4000); assert.ok(m.dernier('b').s.fosse, 'pas par celui qui est au fond');
-  m.coco.handle('b', { a: 'corde' }, now + 4000); assert.equal(m.dernier('a').ev.ev, 'corde'); assert.equal(m.dernier('a').s.coco.lieu, 'socle');
+  m.coco.handle('b', { a: 'corde' }, now + 3000); assert.ok(m.dernier('b').s.fosse, 'il tombe encore');
+  m.coco.handle('a', { a: 'corde' }, now + 5000); assert.ok(m.dernier('b').s.fosse, 'pas par celui qui est au fond');
+  m.coco.handle('b', { a: 'corde' }, now + 5000); assert.equal(m.dernier('a').ev.ev, 'corde'); assert.equal(m.dernier('a').s.coco.lieu, 'socle');
   m.va('a', R.SOCLES[0].u, 1); m.coco.handle('a', { a: 'prendre' }, now);
   for (const p of trajet(graine, 0)) { m.va('a', p.u, p.v); m.coco.tick(now); }
   assert.equal(m.dernier('a').s.coco.par, 'a', 'chemin suivi sans tomber');
@@ -148,11 +151,15 @@ test('absurdité : monte avec l’avancée, jamais saturée avant les dalles du 
   assert.ok(R.absurdite(0, 11) < 0.05); assert.equal(R.absurdite(1, 41), 1); assert.ok(R.absurdite(1, 41, 5, false) < 0.15);
 });
 
-test('fosse : la corde finit toujours par tomber, un départ ne bloque rien', () => {
+test('fosse : à deux, sans corde on meurt et on repart au début ; seul, elle arrive à temps ; un départ ne bloque rien', () => {
   const m = monde(); m.arrive('a'); m.arrive('b'); m.coco.handle('a', { a: 'entrer' }); m.coco.handle('b', { a: 'entrer' });
   const g = m.coco.salles.get(m.dernier('a').s.code).partie; g.phase = 'coco';
   const tomber = (now) => { g.coco = { lieu: 'mains', par: 'a' }; const c = [0, 1, 2, 3, 4].find((k) => !R.dalleSure(g.graine, 0, 0, k)); const p = R.centreDalle({ zone: 0, rang: 0, col: c }); m.va('a', p.u, p.v); m.va('b', 11, 0); m.coco.tick(now); assert.equal(g.coco.lieu, 'fosse'); };
-  tomber(1000); m.coco.tick(1000 + R.FOSSE_MS.max + 1); assert.equal(g.fosse, null); assert.equal(g.coco.lieu, 'socle');
+  tomber(1000); m.coco.tick(1000 + R.FOSSE_MS.solo + 1); assert.ok(g.fosse, 'à deux, elle ne tombe pas toute seule');
+  Object.assign(g, { ouvert: true, dernier: 'b' }); m.coco.tick(1000 + R.FOSSE_MS.mort + 1);
+  assert.equal(m.dernier('b').ev.ev, 'mort'); assert.deepEqual([g.fosse, g.tour, g.coco.lieu, g.ouvert, g.dernier, g.phase, g.morts], [null, 0, 'socle', false, null, 'coco', 1]);
+  g.solo = true; tomber(30_000); m.coco.tick(30_000 + R.FOSSE_MS.solo + 1); assert.equal(m.dernier('a').ev.ev, 'corde'); g.solo = false;
+  tomber(40_000); m.coco.leave('b'); m.coco.tick(40_000 + R.FOSSE_MS.solo + 1); assert.equal(g.fosse, null, 'l’autre est parti : la corde tombe'); assert.equal(g.morts, 1); m.coco.handle('b', { a: 'entrer', code: m.dernier('a').s.code });
   tomber(50_000); m.coco.leave('a'); assert.equal(g.fosse, null); assert.equal(g.coco.lieu, 'socle');
 });
 

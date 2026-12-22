@@ -24,9 +24,9 @@ import { creerSonCoco } from '../cocoSon.js';
 const DIR = { avance: 0, droite: 1, recule: 2, gauche: 3 }; // quarts de tour horaires, vus d'en haut face à +u
 const NOMS_SYM = ['le triangle', 'le rond', 'les vagues', 'la croix'];
 const REFUS = { serveur: ['c_serveur', 'g_negatif'], corbeille: ['c_corbeille', 'g_renverse'] };
-const MOI_TOMBE = ['c_pardon', 'c_serpents', 'c_tigre'];
 const VU_TOMBER = ['g_tombe1', 'g_tombe2', 'g_tombe3'];
 const APRES = ['g_corde', 'c_mardi', null];
+const T_ATT = R.FOSSE_MS.attaque / 1000;
 // Le Gardien meuble les silences (même réplique chez les deux, le serveur donne le numéro)
 const BANAL = [['g_mots', 'g_png'], ['g_chaise', 'g_plat']];
 const BAVARDAGE = ['g_png', 'g_gif', 'g_mots'];
@@ -56,6 +56,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
   let s = null, moi = null, decor = null, iface = null, son = null, code = '', gardien = null;
   let coco = null, front = null, geante = null, photo = null, photoDe = null, stagiaire = null, fosse = null, plat = null, platDepuis = 0;
   let chute = null, saut = 0; // { moi, t0, corde } : quelqu'un est dans la fosse
+  let armee = false, armeDit = false, tArme = 0, levierS = -1, n0 = 0, piste = [], legerDit = false;
   let kCoco = 0, tStagiaire = 0, attente = 0, dehors = false, penche = 0, bavard = 0, rangVu = '';
   let depuis = 0, tFin = 0, faitsFin = new Set(), lampesOn = 0, quartier = 0; // mise en scène
   const avant = { p: controls.position.clone(), yaw: controls.yaw, far: camera.far };
@@ -84,7 +85,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
   R.FINAUX.forEach((b, i) => E(b.u, b.v, R.PORTEE - 0.3, 'E — Appuyer', () => { envoyer('bouton', { i }); audio.thud(); decor.capsF[i].userData.t = 1; }, () => s.phase === 'choix'));
   E(R.INTERRUPTEUR.u, R.INTERRUPTEUR.v, 2, 'E — Remettre le bas en bas', () => envoyer('interrupteur'), () => s.effet === 'renverse' && decor.tour > 0.9, 0.3);
   // au bord du trou : le point suit la dalle ouverte
-  const itCorde = E(0, 0, 3.2, 'E — Lancer la corde', () => envoyer('corde'), () => !!chute && !chute.moi && !chute.corde && !s.solo && (performance.now() - chute.t0) / 1000 > CHUTE_S + 0.5, -0.1);
+  const itCorde = E(0, 0, 3.2, 'E — Lancer la corde', () => envoyer('corde'), () => !!chute && !chute.moi && !chute.corde && !s.solo && !chute.mort && performance.now() - chute.t0 > R.FOSSE_MS.corde, -0.1);
   let copies = 0, penchee = 0;
   E(8.4, 4, 1.7, 'E — Photocopier Coco', () => {
     audio.neonPop(0.5);
@@ -156,13 +157,15 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
       case 'endroit': if (ev.k === 'negatif') son.negatif(false); else { son.tourne(); iface.dire([1.6, 'g_endroit'], vider); } break;
       case 'prise':
         audio.powerUp();
-        iface.dire([mienne ? (etat.tour ? 'c_montrer' : 'c_bonsoir') : etat.tour ? 'g_leviers' : 'g_guidez'], vider);
+        iface.dire([mienne ? (etat.tour ? 'c_montrer' : 'c_bonsoir') : etat.tour ? 'g_leviers' : 'g_guidez', ...(solo && !etat.tour && !n0 ? ['s_derriere'] : [])], vider);
+        n0++;
         break;
       case 'chute': tomber(etat.fosse, mienne); break;
       case 'corde': remonter(ev); break;
-      case 'relais': audio.reward(); iface.dire(solo ? ['s_pause', 'c_loin'] : ['g_relais', 'c_suivant'], vider); break;
-      case 'levier': decor.leviers[ev.i].userData.t = 1; son.levier(false); iface.dire([ev.i % 2 ? 'g_faux1' : 'g_faux2'], vider); break;
-      case 'verrou': decor.leviers[ev.i].userData.t = 1; son.levier(true); iface.dire(['g_valide'], vider); break;
+      case 'mort': mourir(); break;
+      case 'relais': audio.reward(); armee = false; iface.dire(solo ? ['s_pause', 'c_loin'] : ['g_relais', 'c_suivant'], vider); break;
+      case 'levier': levierS = ev.i; decor.leviers[ev.i].userData.t = 1; son.levier(false); iface.dire([ev.i % 2 ? 'g_faux1' : 'g_faux2'], vider); break;
+      case 'verrou': levierS = ev.i; decor.leviers[ev.i].userData.t = 1; son.levier(true); iface.dire(['g_valide'], vider); break;
       case 'insouciant': if (mienne) iface.dire(['g_insouciant']); break;
       case 'timide': son.timide(etat.timide); break;
       case 'gardien': if (iface.muet) iface.dire([BANAL[etat.tour][ev.n % 2]]); break;
@@ -188,13 +191,12 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
   function tomber(f, cestMoi) {
     if (!f) return;
     const c = R.centreDalle(f), n = Math.min(2, s.chutes[0] + s.chutes[1] - 1);
-    chute = { moi: cestMoi, t0: performance.now(), corde: null, c, sons: new Set() };
+    chute = { moi: cestMoi, t0: performance.now(), corde: null, mort: null, c, sons: new Set(), cap: controls.yaw, coup: 0, rate: s.solo && n === 0, degats: 0 };
     fosse.placer(c); decor.trou(f); son.dalleCede();
     itCorde.x = ox + c.v; itCorde.z = c.u;
     iface.dire([], { vider: true });
     if (cestMoi) {
       son.chute(CHUTE_S); son.regler({ mus: 0 });
-      const cap = controls.yaw; ctx.setLook?.(cap, -0.55);
       ctx.rideFollow(() => {
         if (!chute?.moi) return null;
         const a = (performance.now() - chute.t0) / 1000, k = chute.corde == null ? null : (performance.now() - chute.corde) / 1000;
@@ -202,11 +204,15 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
         if (k != null && k > 0.75) y = chuteY(99) * (1 - lisse((k - 0.75) / SORTIE_S));
         else if (a < CHUTE_S) { roll = 0.22 * Math.sin(a * 4.2) * Math.min(1, a); pitch = 0.1 * Math.sin(a * 5.3); }
         else { const q = a - CHUTE_S; pitch = -0.5 * Math.exp(-q * 3) * Math.cos(q * 9); }
+        const h = Math.max(0, chute.coup); pitch += 0.16 * h * Math.sin(a * 31); roll += 0.13 * h * Math.sin(a * 23 + 1);
+        if (chute.mort) roll += 1.15 * lisse((performance.now() - chute.mort) / 700);
         return { x: ox + c.v, y: y0 + y, z: c.u, pitch, roll, eye: a < CHUTE_S ? 1.62 : 1.62 - 1.05 * Math.exp(-Math.max(0, a - CHUTE_S - 0.35) * 2.4) };
       });
-      apres((CHUTE_S + 1) * 1000, () => iface.dire([['c_pardon', 'c_serpents'], ['c_mardi', 'c_tigre'], ['c_serpents', 'c_tigre']][n]));
-    } else apres(1500, () => iface.dire([VU_TOMBER[n]]));
-    if (s.solo) apres(R.FOSSE_MS.solo - 700, () => iface.dire(['s_corde'], { vider: true }));
+      apres((CHUTE_S + 0.3) * 1000, () => iface.dire([['c_pardon', 'c_tigre'], ['c_serpents'], ['c_pardon']][n].slice(0, s.solo ? 1 : 2)));
+    } else { apres(1200, () => iface.dire([VU_TOMBER[n]])); apres(R.FOSSE_MS.attaque - 300, () => iface.dire(['g_vite'], { vider: true })); }
+    // Seul : le Stagiaire lance d'abord TOUTE la corde, puis la bonne
+    if (chute.rate) apres(4800, () => iface.dire(['s_corde', 's_bout'], { vider: true }));
+    else if (s.solo) apres(R.FOSSE_MS.solo - 900, () => iface.dire(['s_corde'], { vider: true }));
   }
   function remonter() {
     if (!chute) { fosse?.cacher(); decor?.trou(null); return; }
@@ -219,8 +225,18 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
       if (APRES[n]) iface.dire([APRES[n]], { vider: true });
     });
   }
+  // Trop tard : le noir, puis tout le monde au début
+  function mourir() {
+    const ch = chute;
+    if (ch) ch.mort = performance.now();
+    son.mort(); iface.dire([], { vider: true });
+    apres(450, () => iface.noir(true));
+    apres(1500, () => { if (chute === ch) finChute(); armee = false; kCoco = 0; placer(s); });
+    apres(2100, () => { iface.noir(false); iface.dire(['g_mort'], { vider: true }); });
+  }
   function finChute() {
     if (chute?.moi) ctx.rideFollow(null);
+    iface.sang(0);
     chute = null; fosse?.cacher(); decor?.trou(null);
   }
 
@@ -229,6 +245,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
   // félicite… et se fige, à plat : l'image de test, c'était lui. Il tombe.
   // Puis le mur s'ouvre sur Lyon, qui tient toute seule, avec CE laboratoire et
   // deux pions qui bougent comme les joueurs. Et quelqu'un de plat se lève derrière la table.
+  const T_ADIEU = 71; // le grand Gardien redescend
   const SCENE = [
     [0.05, () => { son.coupure(); son.regler({ mus: 0, coco: 0, mach: 0 }); kCoco = 0; iface.dire([], { vider: true }); decor.ecran('fait'); decor.question(false); }],
     [5.4, () => { son.regler({ mach: 0.35 }); }],
@@ -238,8 +255,8 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     [28, () => { iface.dire(['c_venez']); son.regler({ mus: 1, grand: 1, derive: 0 }); son.reprendre(); }],
     [32, () => iface.dire(['c_lyon'])],
     [40, () => iface.dire(['c_petits'])],
-    [50, () => { son.geante(); son.regler({ mus: 0.25 }); iface.dire(['c_tete']); }],
-    [61, () => { son.regler({ mus: 1 }); iface.dire(['c_poste']); }],
+    [50, () => { son.geante(); son.regler({ mus: 0.25 }); iface.dire(['c_tete', 1.6, 'g_croispas', 0.5, 'g_charge', 0.4, 'c_bien']); }],
+    [T_ADIEU - 1, () => { son.regler({ mus: 1 }); iface.dire(['c_poste']); }],
   ];
   const T_MUR = 25.5, T_VILLE = 28.5, T_GEANTE = 51;
   // Le Gardien devient une photo de lui-même : il était le seul PNG de la pièce
@@ -254,7 +271,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     apres(3600, () => iface.dire(['c_jamais', 0.6, 'c_lui']));
   }
   let avale = 0;
-  function finir(deja) { depuis = performance.now() - (deja ? 80_000 : 0); faitsFin = new Set(deja ? SCENE.map((_, i) => i) : []); lampesOn = deja ? 11 : 0; quartier = deja ? 9 : 0; if (deja) son.regler({ mus: 1, grand: 1, derive: 0, mach: 0.35 }); }
+  function finir(deja) { depuis = performance.now() - (deja ? 90_000 : 0); faitsFin = new Set(deja ? SCENE.map((_, i) => i) : []); lampesOn = deja ? 11 : 0; quartier = deja ? 9 : 0; if (deja) son.regler({ mus: 1, grand: 1, derive: 0, mach: 0.35 }); }
   function montrerFin() {
     iface.fin({ noms: s.joueurs.map(([, n]) => n), chutes: s.chutes[0] + s.chutes[1], duree: s.fin - s.debut, solo: s.solo, image, rejouer: () => envoyer('rejouer') });
   }
@@ -315,6 +332,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
       // nouvelle partie : rien de l'ancienne ne doit survivre
       annuler(); iface.fermer(); if (chute?.moi) ctx.rideFollow(null); chute = null; fosse?.cacher();
       avale = platDepuis = 0; if (plat) plat.visible = false; if (gardien) { gardien.group.visible = true; gardien.group.userData.crowd = false; }
+      armee = armeDit = legerDit = false; levierS = -1; n0 = 0; piste = []; iface.noir(false); iface.sang(0);
       kCoco = 0; penche = 0; rangVu = ''; tFin = 0; copies = 0; depuis = 0; lampesOn = s.phase === 'sas' ? 0 : 11;
       son.regler({ mus: 0.8, grand: 0, derive: 0, coco: 0, mach: 0.5 }); son.reprendre();
       construire(s); placer(s);
@@ -324,7 +342,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     decor.porte(s.phase !== 'sas');
     decor.barriere(!s.ouvert);
     decor.timide(s.phase !== 'coco' || s.timide); decor.renverser(s.effet === 'renverse'); decor.question(s.phase === 'choix'); iface.negatif(s.effet === 'negatif');
-    if (!s.fosse && chute && !chute.corde) { finChute(); annuler(); } // (l'autre est parti)
+    if (!s.fosse && chute && !chute.corde && !chute.mort) { finChute(); annuler(); } // (l'autre est parti)
     if (s.phase === 'choix') decor.batirFond();
     const p = jePorte(), aide = s.chutes[s.tour] >= 3;
     // (sans porteur, personne ne voit les bonnes dalles : pas de repérage avant)
@@ -353,8 +371,8 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     if (performance.now() - copie < 6000 && copie) return ['Lien copié', `Code du local : ${code}`];
     if (s.phase === 'sas') return !s.solo && nb < 2 ? ['Il manque un opérateur', `Local ${code}. Envoie l’invitation.`] : ['Les deux boutons, en même temps'];
     if (s.phase === 'choix') return performance.now() - avale < 12_000 && avale ? ['', ''] : ['Les deux boutons, en même temps'];
-    if (s.phase === 'fini') return tFin < T_MUR + 8 ? ['', ''] : tFin < 66 ? ['Va voir au fond'] : ['Prends ton diplôme'];
-    if (chute) return chute.moi || chute.corde ? ['', ''] : ['Penche-toi au bord du trou', 'et lance la corde'];
+    if (s.phase === 'fini') return tFin < T_MUR + 8 ? ['', ''] : tFin < T_ADIEU + 4 ? ['Va voir au fond'] : ['Prends ton diplôme'];
+    if (chute) return chute.moi || chute.corde || chute.mort ? ['', ''] : performance.now() - chute.t0 < R.FOSSE_MS.corde ? ['Cours au bord du trou', 'Il va falloir la corde'] : ['La corde, vite !', 'Au bord du trou'];
     if (nb < 2 && !s.solo) return ['Attends ton collègue', `Local ${code}`];
     if (s.effet === 'renverse') return ['Trouve l’interrupteur', 'Il est au plafond. Donc par terre.'];
     if (porteur() == null) return s.tour ? (s.solo ? ['Reprends Coco'] : ['À l’autre de porter Coco']) : ['Prenez Coco', 'Un seul porteur, l’autre guide'];
@@ -378,7 +396,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     const eteint = (i) => fini && (tFin < 5.4 + (8 - i) * 0.3 || (i > 8 && tFin < T_VILLE));
     if (!fini && n > lampesOn) { if (lampesOn && depuis) son.lampe(); lampesOn = n; }
     if (fini) { const m = Math.max(0, Math.min(9, Math.floor((tFin - 5.4) / 0.3) + 1)); if (m > lampesOn && lampesOn < 9) { son.lampe(); lampesOn = m; } }
-    const penombre = (fini && tFin > T_GEANTE - 1 && tFin < 61 ? 0.35 : 1) * (1 - 0.97 * Math.sin(Math.PI * decor.tour) ** 2); // on nous regarde d'en haut
+    const penombre = (fini && tFin > T_GEANTE - 1 && tFin < T_ADIEU - 1 ? 0.35 : 1) * (1 - 0.97 * Math.sin(Math.PI * decor.tour) ** 2); // on nous regarde d'en haut
     for (let i = 0; i < NB_LAMPES; i++) {
       const c = TEINTES[i];
       let k = fini ? (eteint(i) ? 0 : 1) : i < n ? 1 : 0.015;
@@ -431,6 +449,10 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     const [a, b] = objectif();
     iface.but(a, b); iface.maj(now);
 
+    // LES DALLES SE RÉVEILLENT quand le porteur arrive devant : il passe en premier
+    if (enMains && !armee && pu > R.ZONES[s.tour] - 1.1 && pu < R.ZONES[s.tour] + 3) { armee = true; tArme = t; son.arme(); if (!armeDit) { armeDit = true; iface.dire(['g_arme']); } }
+    decor.dalles.forEach((d, z) => { const la = z < s.tour || (z === s.tour && armee) || s.phase !== 'coco'; d.eclat(!la ? 0.5 : z === s.tour ? 1 + 1.1 * Math.exp(-(t - tArme) * 2.6) : 1); });
+
     // une note par dalle stable franchie : le porteur ENTEND qu'il est au bon endroit
     if (p) {
       const { u, v } = pos(), d = R.dalleEn(u, v), cle = d ? `${d.zone}|${d.rang}|${d.col}` : '';
@@ -462,25 +484,51 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
       plat.position.x += Math.sin(g.rotation.y) * 0.98 * Math.sin(k * 1.5533); plat.position.z += Math.cos(g.rotation.y) * 0.98 * Math.sin(k * 1.5533);
       plat.updateMatrixWorld(true);
     }
-    if (stagiaire) { // il suit le mur de gauche, un pas devant
-      const but = s.phase === 'sas' ? 3.4 : Math.min(s.tour ? 44 : 24.4, Math.max(8, devant + 2.6)), g = stagiaire.group, v = s.phase === 'sas' ? 4.2 : 5.3;
-      const u0 = stagiaire.u ?? but, u = Math.abs(but - u0) > 12 ? but : u0 + Math.sign(but - u0) * Math.min(Math.abs(but - u0), dt * 2.4); stagiaire.u = u;
-      const va = Math.abs(but - u) > 0.05, cap = va ? (but > u ? Math.PI : 0) : Math.atan2(-(controls.position.x - ox - v), -(controls.position.z - u));
-      g.position.set(ox + v, y0, u); g.rotation.y = cap; g.userData.clip = va ? null : iface.quiParle === 'S' ? 'talk2' : 'listen2';
-      if (va) stagiaire.pas = (stagiaire.pas ?? 0) + dt * 2.4; stagiaire.animate(stagiaire.pas ?? 0, va ? 2.4 : 0); g.visible = devant < R.TIMIDE_U; g.updateMatrixWorld(true);
+    if (stagiaire) { // il marche DANS VOS PAS, jamais devant ; aux leviers, il va les tirer
+      const g = stagiaire.group, moiP = pos(), der = piste.at(-1);
+      if (!chute && (!der || Math.hypot(moiP.u - der.u, moiP.v - der.v) > 0.25)) { if (der && Math.hypot(moiP.u - der.u, moiP.v - der.v) > 4) piste = []; piste.push(moiP); if (piste.length > 40) piste.shift(); }
+      let but, regard = null;
+      const leviers = enMains && s.tour === 1 && !s.ouvert && devant > R.ZONES[1] + 1.2;
+      if (s.phase === 'sas') but = { u: 3.4, v: 4.2 };
+      else if (chute && !chute.mort) { but = { u: chute.c.u - R.DU / 2 - 0.45, v: chute.c.v }; regard = chute.c; }
+      else if (leviers) { if (!legerDit) { legerDit = true; iface.dire(['s_leger']); } but = { u: levierS < 0 ? R.LEVIERS[1].u + 0.5 : R.LEVIERS[levierS].u, v: 4.75 }; regard = { u: but.u, v: 9 }; }
+      else { let q = 0, k = piste.length - 1; for (; k > 0 && q < 2; k--) q += Math.hypot(piste[k].u - piste[k - 1].u, piste[k].v - piste[k - 1].v); but = q >= 2 ? piste[k] : { u: moiP.u - 2, v: moiP.v }; if (Math.hypot(but.u - moiP.u, but.v - moiP.v) < 1.2) but = null; }
+      if (but && devant > R.TIMIDE_U0 + 3) but = { u: R.TIMIDE_U0 + 2.4, v: 3.6 }; // il attend là : la porte est assez timide comme ça
+      stagiaire.p ??= { u: 3.4, v: 4.2 };
+      const q = stagiaire.p; but ??= q;
+      const d = Math.hypot(but.u - q.u, but.v - q.v), pas = d > 14 ? d : Math.min(d, dt * Math.min(5.6, 1.6 + d * 2.2));
+      if (d > 1e-3) { const f = pas / d; q.u += (but.u - q.u) * f; q.v += (but.v - q.v) * f; }
+      const vit = d > 14 ? 0 : pas / Math.max(dt, 1e-3), va = vit > 0.25 && d > 0.06, r = va ? but : regard ?? moiP;
+      const cap = Math.atan2(-(r.v - q.v), -(r.u - q.u)); let dc = cap - g.rotation.y; dc = Math.atan2(Math.sin(dc), Math.cos(dc));
+      g.rotation.y += dc * Math.min(1, dt * 9); g.position.set(ox + q.v, y0, q.u);
+      g.userData.clip = va ? null : iface.quiParle === 'S' ? 'talk2' : 'listen2';
+      if (va) stagiaire.pas = (stagiaire.pas ?? 0) + dt * vit; stagiaire.animate(stagiaire.pas ?? 0, va ? vit : 0); g.visible = devant < R.TIMIDE_U; g.updateMatrixWorld(true);
     }
     // LA FOSSE
     if (chute) {
       const age = (now - chute.t0) / 1000, k = chute.corde == null ? null : (now - chute.corde) / 1000;
-      fosse.maj(t, age, k, chute.moi ? controls.pitch ?? camera.rotation.x : 0);
+      fosse.maj(t, age, k, chute.moi ? controls.pitch ?? camera.rotation.x : 0, chute.rate);
+      if (chute.moi) {
+        // on tombe en regardant le fond, on se relève FACE À LA PORTE ; on peut
+        // tourner la tête, mais le tigre ramène le regard
+        const tourne = age < CHUTE_S + 0.4, tient = !tourne && k == null && age > T_ATT - 0.5, e = lisse((age - 0.7) / 1.6);
+        let ecart = Math.PI - (tourne ? chute.cap : controls.yaw); ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
+        if (tourne) ctx.setLook?.(chute.cap + ecart * e, -0.6 + 0.64 * e);
+        else if (tient) ctx.setLook?.(controls.yaw + ecart * Math.min(1, dt * 3.5), controls.pitch + (0.2 - controls.pitch) * Math.min(1, dt * 3));
+        const n2 = k != null ? chute.degats : R.MORSURES.filter((m) => age * 1000 > m).length;
+        if (n2 > chute.degats) { chute.degats = n2; chute.coup = 1; son.mord(); iface.griffe(n2); }
+        chute.coup *= Math.exp(-dt * 3.2);
+        const reste = k == null ? 1 : 1 - lisse((k - 0.8) / 1.4);
+        iface.sang(Math.min(1, chute.degats / R.MORSURES.length * 0.85 + chute.coup * 0.35) * reste);
+      }
       // au bord, en baissant les yeux, on SE PENCHE : l'œil passe au-dessus du trou
       const ddx = ox + chute.c.v - camera.position.x, ddz = chute.c.u - camera.position.z, dd = Math.hypot(ddx, ddz);
       penchee += ((!chute.moi && dd < 3 && camera.rotation.x < -0.55 ? 1 : 0) - penchee) * Math.min(1, dt * 5);
       if (penchee > 0.01) { const a2 = lisse(penchee) * Math.max(0, dd - 0.35) / dd; camera.position.x += ddx * a2; camera.position.z += ddz * a2; camera.position.y -= 0.35 * lisse(penchee); }
  iface.cave(chute.moi && age > CHUTE_S);
       const une = (n, q, f) => { if (age > q && !chute.sons.has(n)) { chute.sons.add(n); f(); } };
-      if (chute.moi) { une('sol', CHUTE_S, () => son.impact()); une('s1', CHUTE_S + 1.1, () => son.siffle()); une('s2', CHUTE_S + 2.7, () => son.siffle()); une('porte', CHUTE_S + 3.3, () => son.grince()); une('s3', CHUTE_S + 4.6, () => son.siffle()); une('tigre', CHUTE_S + 5.2, () => son.grogne()); une('tigre2', CHUTE_S + 8.4, () => son.grogne(1.3)); }
-      else une('loin', CHUTE_S, () => son.siffle());
+      if (chute.moi) { une('sol', CHUTE_S, () => son.impact()); une('s1', CHUTE_S + 0.7, () => son.siffle()); une('porte', CHUTE_S + 0.5, () => son.grince()); une('s2', CHUTE_S + 2, () => son.siffle()); une('tigre', CHUTE_S + 1.7, () => son.grogne()); une('tigre2', T_ATT - 0.9, () => son.grogne(1.4)); if (chute.rate) une('tas', 6.2, () => son.tasDeCorde()); }
+      else { une('loin', CHUTE_S, () => son.siffle()); une('loinT', T_ATT, () => son.grogne(0.6)); }
     } else iface.cave(false);
 
     // mains : autour de Coco quand on la porte, au repos (hors champ) sinon
@@ -524,10 +572,10 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     const sp = U.uSpot.value; sp.set(coco.position.x - ox, coco.position.y - y0, coco.position.z, sp.w + (lueur - sp.w) * Math.min(1, dt * 5));
 
     // ON NOUS REGARDE : derrière la maquette, le Gardien en grand, toujours à plat
-    geante.visible = fini && tFin > T_GEANTE - 0.5 && tFin < 62;
+    geante.visible = fini && tFin > T_GEANTE - 0.5 && tFin < T_ADIEU;
     if (geante.visible) {
-      const k = lisse((tFin - T_GEANTE) / 3) * (1 - lisse((tFin - 59.5) / 2));
-geante.position.set(ox + 0.4 * Math.sin(t * 0.35), y0 - 7 + 8.6 * k, R.L + 8.1); geante.rotation.set(0, 0, 0); geante.rotateY(Math.PI); geante.rotateX(0.16 * k); geante.rotateZ(0.04 * Math.sin(t * 0.5));
+      const k = lisse((tFin - T_GEANTE) / 3) * (1 - lisse((tFin - T_ADIEU + 2.5) / 2));
+geante.position.set(ox + 0.4 * Math.sin(t * 0.35), y0 - 7 + 8.6 * k, R.L + 8.1); geante.rotation.set(0, 0, 0); geante.rotateY(Math.PI); geante.rotateX(0.16 * k); geante.rotateZ(0.04 * Math.sin(t * 0.5) + (iface.quiParle === 'G' ? 0.035 * Math.sin(t * 9) : 0)); // il parle comme une marionnette de carton
       geante.updateMatrixWorld(true);
     }
     // les deux pions de la maquette bougent comme les joueurs
@@ -552,5 +600,5 @@ geante.position.set(ox + 0.4 * Math.sin(t * 0.35), y0 - 7 + 8.6 * k, R.L + 8.1);
       if (u > z0 - 2.6 && u < z0 + R.RANGS * R.DU && t > tStagiaire) { tStagiaire = t + 0.75; montrerSigne(R.conseil(s.graine, zone, u, v, s.ouvert)); }
     }
   });
-  if (window.__game) window.__game.coco = { get gardien() { return gardien; }, get s() { return s; }, get moi() { return moi; }, get tFin() { return tFin; }, avancer(sec) { depuis -= sec * 1000; }, get k() { return kCoco; }, get son() { return son; }, envoyer, sortir, ox, y0, signer, R, controls };
+  if (window.__game) window.__game.coco = { get gardien() { return gardien; }, get s() { return s; }, get moi() { return moi; }, get tFin() { return tFin; }, avancer(sec) { depuis -= sec * 1000; }, get chute() { return chute; }, get stagiaire() { return stagiaire; }, get k() { return kCoco; }, get son() { return son; }, envoyer, sortir, ox, y0, signer, R, controls };
 }
