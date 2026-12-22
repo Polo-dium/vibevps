@@ -49,6 +49,7 @@ import { createReflections } from './world/reflections.js';
 import { applySeason } from './world/seasons.js';
 import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
 import { createDistanceCuller } from './world/culling.js';
+import { limiteGpu, definitionTenable } from './render/definition.js';
 import { createInterieurs } from './render/interieurs.js';
 import { updateInstanceLods, lodEntries } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
@@ -3351,12 +3352,12 @@ async function boot() {
           // écran dense : ×2 au lieu de ×4 ne se voit pas, et soulage la mémoire de la puce
           post.regler({ samples: 2 });
           dynCooldown = 4;
-        } else if (fpsValue < slowFps && !low && renderScale > minScale && cpuMs < 0.72 * (1000 / Math.max(1, fpsValue))) {
+        } else if (fpsValue < slowFps && !low && renderScale > minScale && limiteGpu(fpsValue, cpuMs)) {
           // C'EST LA CARTE GRAPHIQUE (22/12/2026, relevé de la tablette : 41 et
           // 29 i/s, « par le nombre de pixels ») : la définition qui tiendrait
           // ~52 i/s est prise TOUT DE SUITE — les crans de 0,1 toutes les 10 s
           // laissaient ramer près d'une minute — et retenue pour la prochaine fois.
-          renderScale = Math.max(minScale, Math.min(renderScale - 0.06, Math.max(renderScale - 0.25, renderScale * Math.sqrt(Math.max(10, fpsValue) / 52))));
+          renderScale = definitionTenable(renderScale, fpsValue, minScale);
           applyRenderScale();
           retenirDefinition();
           dynCooldown = 8;
