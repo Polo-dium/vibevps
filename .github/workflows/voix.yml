@@ -31,10 +31,11 @@ jobs:
           free -g; nproc
           sudo apt-get install -y -q ffmpeg sox libsox-dev > /dev/null
           pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -q qwen-tts soundfile numpy
+          pip install -q qwen-tts soundfile numpy faster-whisper
       - name: Dire les répliques
         run: |
-          mkdir -p out && node tools/voix/textes.mjs > /tmp/textes.json
+          mkdir -p out && (git fetch -q origin voix-data && git archive FETCH_HEAD | tar x -C out || true)
+          node tools/voix/textes.mjs > /tmp/textes.json
           python tools/voix/generer.py /tmp/textes.json out
       - name: Publier sur la branche voix-data
         env:

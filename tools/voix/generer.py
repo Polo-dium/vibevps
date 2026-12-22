@@ -8,17 +8,19 @@ Lancé par .github/workflows/voix.yml.
 
   python3 tools/voix/generer.py textes.json sortie/ [--garder=index.json]
 """
-import gc, hashlib, json, os, subprocess, sys, time
+import difflib, gc, hashlib, json, os, re, shutil, subprocess, sys, time, unicodedata
 import numpy as np
 import soundfile as sf
 import torch
+from faster_whisper import WhisperModel
 from qwen_tts import Qwen3TTSModel
 
 entree, sortie = sys.argv[1], sys.argv[2]
 os.makedirs(sortie, exist_ok=True)
 d = json.load(open(entree))
 torch.set_num_threads(os.cpu_count() or 2)
-torch.manual_seed(1998)
+torch.manual_seed(int(os.environ.get('GRAINE', 1998)))
+SEUIL = 0.86
 empreinte = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
 
 
@@ -38,26 +40,77 @@ def ranger(x, sr, f):
     return round(len(x) / sr, 2)
 
 
-t0 = time.time()
-m = charger('Qwen3-TTS-12Hz-1.7B-VoiceDesign')
-refs = {}
-for k, v in d['voix'].items():
-    w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'])
-    refs[k] = (np.asarray(w[0], dtype=np.float32), sr)
-    ranger(w[0], sr, f'{sortie}/ref_{k}.mp3')
-    print('timbre', k, round(time.time() - t0), 's', flush=True)
-del m
-gc.collect()
+def lire(f):
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f, '-ar', '24000', '-ac', '1', '/tmp/r.wav'], check=True)
+    return sf.read('/tmp/r.wav', dtype='float32')
 
-m = charger('Qwen3-TTS-12Hz-1.7B-Base')
+
+def mots(t):
+    t = unicodedata.normalize('NFD', t.lower().replace('’', "'").replace('œ', 'oe'))
+    return re.sub(r'[^a-z0-9]+', '', ''.join(c for c in t if not unicodedata.combining(c)))
+
+
+# CONTRÔLE : chaque prise est réécoutée par un modèle de transcription ; si le
+# texte entendu s'éloigne du texte écrit, on refait une prise (la meilleure gagne)
+oreille = WhisperModel('small', device='cpu', compute_type='int8')
+
+
+def note(f, texte):
+    seg, _ = oreille.transcribe(f, language='fr', beam_size=3)
+    entendu = ' '.join(x.text for x in seg).strip()
+    return difflib.SequenceMatcher(None, mots(texte), mots(entendu)).ratio(), entendu
+
+
+t0 = time.time()
 index = {}
-for k, v in d['voix'].items():
-    invite = m.create_voice_clone_prompt(ref_audio=refs[k], ref_text=v['ref'])
-    for i, (qui, texte) in d['textes'].items():
-        if qui != k:
+if os.path.exists(f'{sortie}/index.json'):
+    index = json.load(open(f'{sortie}/index.json'))
+refs = {}
+if all(os.path.exists(f'{sortie}/ref_{k}.mp3') for k in d['voix']) and os.environ.get('TIMBRES') != 'neufs':
+    refs = {k: lire(f'{sortie}/ref_{k}.mp3') for k in d['voix']}
+else:
+    index = {}
+    m = charger('Qwen3-TTS-12Hz-1.7B-VoiceDesign')
+    for k, v in d['voix'].items():
+        w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'])
+        refs[k] = (np.asarray(w[0], dtype=np.float32), sr)
+        ranger(w[0], sr, f'{sortie}/ref_{k}.mp3')
+        print('timbre', k, round(time.time() - t0), 's', flush=True)
+    del m
+    gc.collect()
+
+# ce qui est déjà bon est gardé
+faire = {}
+for i, (qui, texte) in d['textes'].items():
+    f, h = f'{sortie}/{i}.mp3', empreinte(texte)
+    if index.get(i, {}).get('h') == h and os.path.exists(f):
+        n, e = note(f, texte)
+        index[i].update(n=round(n, 2))
+        if n >= SEUIL and index[i]['s'] > 0.6:
             continue
-        w, sr = m.generate_voice_clone(text=texte, language='French', voice_clone_prompt=invite)
-        s = ranger(w[0], sr, f'{sortie}/{i}.mp3')
-        index[i] = {'s': s, 'h': empreinte(texte)}
-        print(i, s, 's', round(time.time() - t0), flush=True)
+        print(f'À REFAIRE {i} {n:.2f} « {e} » / « {texte} »', flush=True)
+    faire[i] = (qui, texte, h)
+m = charger('Qwen3-TTS-12Hz-1.7B-Base') if faire else None
+for k, v in d['voix'].items():
+    lot = {i: x for i, x in faire.items() if x[0] == k}
+    if not lot:
+        continue
+    invite = m.create_voice_clone_prompt(ref_audio=refs[k], ref_text=v['ref'])
+    for i, (_, texte, h) in lot.items():
+        mieux = (-1, None, '')
+        for essai in range(5):
+            w, sr = m.generate_voice_clone(text=texte, language='French', voice_clone_prompt=invite)
+            f = f'/tmp/{i}_{essai}.mp3'
+            s = ranger(w[0], sr, f)
+            n, e = note(f, texte)
+            if s < 0.45:
+                n -= 0.5
+            if n > mieux[0]:
+                mieux = (n, f, e, s)
+            if n >= SEUIL:
+                break
+        shutil.copy(mieux[1], f'{sortie}/{i}.mp3')
+        index[i] = {'s': mieux[3], 'h': h, 'n': round(mieux[0], 2)}
+        print(f'{i} {mieux[3]} s  {mieux[0]:.2f} « {mieux[2]} »  {round(time.time() - t0)} s', flush=True)
+index = {i: index[i] for i in d['textes']}
 json.dump(index, open(f'{sortie}/index.json', 'w'), ensure_ascii=False, indent=0, sort_keys=True)
