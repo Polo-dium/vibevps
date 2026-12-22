@@ -21,6 +21,7 @@ d = json.load(open(entree))
 torch.set_num_threads(os.cpu_count() or 2)
 torch.manual_seed(int(os.environ.get('GRAINE', 1998)))
 SEUIL = 0.86
+# (12,5 jetons par seconde : sans borne, une prise ratée parle trois minutes)
 empreinte = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
 
 
@@ -89,7 +90,7 @@ if neufs:  # timbres à inventer (TIMBRES=S,C pour en changer) : ses répliques 
         bas, haut = v.get('f0', [0, 1000])
         prises = []
         for essai in range(8):
-            w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'])
+            w, sr = m.generate_voice_design(text=v['ref'], language='French', instruct=v['instruct'], max_new_tokens=190)
             f = hauteur(w[0], sr)
             print('  essai', k, round(f), 'Hz', flush=True)
             prises.append((max(bas - f, f - haut, 0), essai, w, sr))
@@ -123,7 +124,7 @@ for k, v in d['voix'].items():
     for i, (_, texte, h) in lot.items():
         mieux = (-1, None, '')
         for essai in range(5):
-            w, sr = m.generate_voice_clone(text=texte, language='French', voice_clone_prompt=invite)
+            w, sr = m.generate_voice_clone(text=texte, language='French', voice_clone_prompt=invite, max_new_tokens=45 + int(len(texte) * 1.5))
             f = f'/tmp/{i}_{essai}.mp3'
             s = ranger(w[0], sr, f)
             n, e = note(f, texte)
