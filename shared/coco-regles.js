@@ -1,0 +1,148 @@
+// « DÉPENDANCE : coco.png » (22/12/2026, script B de docs/VISION-VIBE-LYON.md,
+// prototype validé par Polo) — règles PURES de l'énigme à deux, partagées par
+// le serveur (qui décide) et le client (qui dessine). Aucun three.js, aucun DOM.
+//
+// Le local est un couloir : u = profondeur (0 → L), v = travers (−W/2 → W/2).
+//   sas (deux boutons éloignés) → socle de Coco → dalles A → socle relais
+//   → dalles B → trois réceptacles.
+// Celui qui porte Coco ne voit plus que des noix de coco ; l'autre voit les
+// bonnes dalles et le guide. Au relais, on échange les rôles.
+export const W = 12, L = 48, H = 5.2;
+export const BOUTONS = [{ u: 4, v: -5.2 }, { u: 4, v: 5.2 }];
+export const PORTE_U = 6.5;
+export const SOCLES = [{ u: 11, v: 0 }, { u: 26.5, v: 0 }]; // Coco au départ, relais
+export const COLS = 5, RANGS = 5, DU = 2, DV = W / COLS;
+export const ZONES = [14, 29.5]; // début (u) des deux zones de dalles
+export const RECEPTACLES = [
+  { id: 'serveur', u: 45, v: -3.6 },
+  { id: 'corbeille', u: 45, v: 0 },
+  { id: 'gobelet', u: 45, v: 3.6 },
+];
+export const PORTEE = 2.8; // distance d'action
+const FENETRE = 1600; // ms : les deux boutons à la fois
+const MARGE = 0.32; // m : on ne tombe pas pour un orteil
+
+// hachage entier (même tirage chez tous)
+function h(a, b, c) {
+  let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147483647 ^ 0x5bd1e995)) | 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+// Chemin d'une zone : colonne d'entrée de chaque rang ; un rang relie sa
+// colonne à la suivante (jamais de diagonale). Rend [Set des colonnes sûres].
+export function chemin(graine, zone) {
+  for (let essai = 0; ; essai++) {
+    const cols = [Math.floor(h(graine, zone, essai) * COLS)];
+    for (let r = 1; r < RANGS; r++) {
+      const d = Math.floor(h(graine + r, zone, essai + 17) * 5) - 2; // −2 … 2
+      cols.push(Math.max(0, Math.min(COLS - 1, cols[r - 1] + d)));
+    }
+    const virages = cols.filter((c, i) => i && c !== cols[i - 1]).length;
+    if (virages < 2 && essai < 60) continue; // un couloir tout droit n'a rien de drôle
+    return cols.map((c, r) => {
+      const s = new Set([c]);
+      if (r) for (let k = Math.min(c, cols[r - 1]); k <= Math.max(c, cols[r - 1]); k++) s.add(k);
+      return s;
+    });
+  }
+}
+
+// Dalle sous un point : { zone, rang, col, bord } ou null hors des dalles
+export function dalleEn(u, v) {
+  for (let zone = 0; zone < 2; zone++) {
+    const du = u - ZONES[zone];
+    if (du < 0 || du >= RANGS * DU || Math.abs(v) >= W / 2) continue;
+    const rang = Math.floor(du / DU), dv = v + W / 2, col = Math.min(COLS - 1, Math.floor(dv / DV));
+    const fu = du - rang * DU, fv = dv - col * DV;
+    return { zone, rang, col, bord: Math.min(fu, DU - fu, fv, DV - fv) };
+  }
+  return null;
+}
+export function dalleSure(graine, zone, rang, col) { return chemin(graine, zone)[rang]?.has(col) ?? false; }
+
+// Conseil vers la prochaine bonne dalle : 'avance' | 'gauche' | 'droite'
+// (sens de la marche : u croissant ; gauche = v croissant, voir cocoPng.js)
+export function conseil(graine, zone, u, v) {
+  const ch = chemin(graine, zone);
+  const c = Math.max(0, Math.min(COLS - 1, Math.floor((v + W / 2) / DV)));
+  const rang = Math.floor((u - ZONES[zone]) / DU);
+  if (rang >= RANGS - 1) return 'avance';
+  const suivant = ch[Math.max(-1, rang) + 1];
+  // colonne commune au rang courant et au suivant : le passage
+  const ici = rang >= 0 ? ch[rang] : suivant;
+  const but = [...suivant].filter((k) => ici.has(k)).sort((a, b) => Math.abs(a - c) - Math.abs(b - c))[0];
+  const milieu = -W / 2 + (but + 0.5) * DV;
+  if (Math.abs(v - milieu) < DV * 0.32) return 'avance';
+  return v < milieu ? 'gauche' : 'droite';
+}
+
+// --- Partie -----------------------------------------------------------------
+// phase : 'sas' | 'coco' | 'fini' ; tour 0 (dalles A) ou 1 (dalles B)
+// coco : { lieu: 'socle' | 'mains', par }
+export function nouvellePartie({ graine, solo = false, now = 0 }) {
+  return {
+    graine, solo, phase: 'sas', tour: 0, coco: { lieu: 'socle', par: null },
+    dernier: null, chutes: [0, 0], essais: 0, joueurs: [], boutons: [null, null], debut: now, fin: null,
+  };
+}
+export const complet = (g) => g.solo ? g.joueurs.length >= 1 : g.joueurs.length === 2;
+
+export function entrer(g, id) {
+  if (g.joueurs.includes(id)) return true;
+  if (g.joueurs.length >= (g.solo ? 1 : 2)) return false;
+  g.joueurs.push(id);
+  return true;
+}
+export function sortir(g, id) {
+  g.joueurs = g.joueurs.filter((j) => j !== id);
+  if (g.coco.par === id) g.coco = { lieu: 'socle', par: null }; // rien n'est perdu : retour au socle
+}
+const pres = (p, q, r = PORTEE) => Math.hypot(p.u - q.u, p.v - q.v) <= r;
+
+// Chaque action rend un événement { ev, … } à diffuser, ou null (refusée).
+export function bouton(g, id, i, pos, now) {
+  if (g.phase !== 'sas' || !BOUTONS[i] || !g.joueurs.includes(id) || !pres(pos, BOUTONS[i])) return null;
+  g.boutons[i] = { id, t: now };
+  const autre = g.boutons[1 - i];
+  const ok = g.solo || (autre && autre.id !== id && now - autre.t <= FENETRE);
+  if (!ok) return { ev: 'bouton', i, par: id };
+  g.phase = 'coco';
+  g.debut = now;
+  return { ev: 'porte', par: id };
+}
+export function prendre(g, id, pos) {
+  if (g.phase !== 'coco' || g.coco.lieu !== 'socle' || !g.joueurs.includes(id) || !pres(pos, SOCLES[g.tour])) return null;
+  if (!complet(g)) return { ev: 'refus', motif: 'seul', par: id };
+  if (g.tour === 1 && !g.solo && g.dernier === id) return { ev: 'refus', motif: 'echange', par: id };
+  g.coco = { lieu: 'mains', par: id };
+  return { ev: 'prise', par: id };
+}
+// Position du porteur : chute s'il pose le pied sur une mauvaise dalle
+export function marcher(g, id, pos) {
+  if (g.coco.par !== id) return null;
+  const d = dalleEn(pos.u, pos.v);
+  if (!d || d.bord < MARGE) return null;
+  if (d.zone === g.tour && dalleSure(g.graine, d.zone, d.rang, d.col)) return null;
+  if (d.zone < g.tour) return null; // déjà franchies
+  g.chutes[g.tour]++;
+  g.coco = { lieu: 'socle', par: null };
+  return { ev: 'chute', par: id, zone: d.zone, rang: d.rang, col: d.col };
+}
+export function poser(g, id, cible, pos) {
+  if (g.coco.par !== id) return null;
+  if (cible === 'relais') {
+    if (g.tour !== 0 || !pres(pos, SOCLES[1])) return null;
+    g.tour = 1; g.dernier = id;
+    g.coco = { lieu: 'socle', par: null };
+    return { ev: 'relais', par: id };
+  }
+  const r = RECEPTACLES.find((q) => q.id === cible);
+  if (!r || g.tour !== 1 || !pres(pos, r)) return null;
+  g.essais++;
+  return { ev: r.id === 'gobelet' ? 'gobelet' : 'refus', motif: r.id, par: id };
+}
+export function finir(g, now) {
+  g.phase = 'fini'; g.fin = now;
+  g.coco = { lieu: 'gobelet', par: null };
+}
