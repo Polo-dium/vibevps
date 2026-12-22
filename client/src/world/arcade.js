@@ -43,6 +43,9 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
               minX: Math.min(...pts.map((q) => q[0])), maxX: Math.max(...pts.map((q) => q[0])),
               minZ: Math.min(...pts.map((q) => q[1])), maxZ: Math.max(...pts.map((q) => q[1])),
               minY: b.minY, maxY: b.maxY,
+              // vraie forme tournée : la boîte droite débordait d'un bon mètre
+              // devant les murs (on butait dans le vide, ou on montait sur le toit)
+              obb: [...toWorld((p.minX + p.maxX) / 2, (p.minZ + p.maxZ) / 2), yaw, (p.maxZ - p.minZ) / 2, (p.maxX - p.minX) / 2],
             });
           }
         }

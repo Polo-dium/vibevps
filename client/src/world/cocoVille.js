@@ -100,7 +100,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
   function tirerCable() {
     cabine.updateMatrixWorld(true); combine.updateMatrixWorld(true);
     pa.copy(depart).applyMatrix4(cabine.matrixWorld); pb.set(0, -0.12, 0).applyMatrix4(combine.matrixWorld);
-    const creux = Math.max(0.03, 0.42 - pa.distanceTo(pb) * 0.32);
+    const creux = Math.max(0.03, 0.17 - pa.distanceTo(pb) * 0.1);
     const point = (t, o) => { o.lerpVectors(pa, pb, t); o.y -= creux * 4 * t * (1 - t); return o; };
     point(0, p0);
     for (let i = 0; i < N; i++) {
@@ -141,7 +141,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     mesh(k.fin(), mat, porte);
     const t = toile(512, 256, (g) => {
       g.fillStyle = '#e9e6da'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#3a3f3e'; g.lineWidth = 6; g.strokeRect(9, 9, 494, 238);
-      g.fillStyle = '#26302f'; g.textAlign = 'center'; g.font = police(29, 600); g.fillText('LABORATOIRE MUNICIPAL', 256, 58); g.font = police(35); g.fillText('SERVICE DES DÉPENDANCES', 256, 102);
+      g.fillStyle = '#26302f'; g.textAlign = 'center'; g.font = police(29, 600); g.fillText('LABORATOIRE MUNICIPAL', 256, 58); g.font = police(30); g.fillText('SERVICE DES DÉPENDANCES', 256, 102);
       g.fillStyle = '#9c2415'; g.font = police(44); g.fillText('NE PAS APPUYER', 256, 170); g.fillStyle = '#26302f'; g.font = police(25, 500); g.fillText('sauf à deux, en même temps', 256, 212);
     });
     porte.add(new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36).translate(0, 1.55, 0.118), new THREE.MeshLambertMaterial({ map: t })));
@@ -217,9 +217,10 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     setTimeout(() => {
       if (n !== essai || entree || ctx.dansCoco) return;
       if (presDeMoi()) { dire(['g_presque']); return; }
-      dire([resolu ? 'i_apres' : connu ? 'i_seul' : 'i_inconnu']);
+      const mot = resolu ? 'i_apres' : connu ? 'i_seul' : 'i_inconnu';
+      dire([mot]); parler(performance.now()); sous.hidden = true; // (sa phrase est écrite dans le panneau)
       ouvrirChoix({
-        titre: 'Porte de service', texte: 'Il faut deux opérateurs, un par bouton.',
+        titre: 'Interphone', texte: TEXTES[mot][1],
         options: [
           { label: 'Entrer et inviter quelqu’un', action: () => entrer('') },
           { label: 'Entrer avec le Stagiaire', action: () => entrer('solo') },
