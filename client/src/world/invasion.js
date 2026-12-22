@@ -4,6 +4,8 @@ import { buildAvatar, avatarsEnabled, avatarFor } from './avatars.js';
 import { roadHalf } from './roadfit.js';
 import { touchesXZ } from '../player/colShape.js';
 import { detail } from '../render/detail.js';
+import { createChamps, G } from './champFlux.js';
+import { nouvelEsprit, entendre, reflechir, renoncer, capVers, SENS, ALLURE } from './sensZombies.js';
 
 // L'INVASION DES GONES ZOMBIES 🧟 : une nuit sur trois (cycle jour % 3 = 1,
 // jamais la même nuit que la Fête des Lumières qui tombe sur % 3 = 2), des
@@ -21,6 +23,10 @@ import { detail } from '../render/detail.js';
 // traversée des murs : sondes contre `ctx.colliders.nearby`, vraies formes
 // par `touchesXZ`). RÉSERVE FIXE de corps recyclés (aucune création pendant
 // la nuit), avatars Rocketbox en peau de zombie hors palier Bas, tête = ×2.
+// V3 (22/12/2026) — ILS NE SAVENT PLUS OÙ TU ES : chacun voit, entend et se
+// souvient (sensZombies.js) ; on peut se cacher derrière un mur ou, accroupi,
+// derrière une voiture. Tout bruit passe par `ctx.bruit(x, z, portée)`. Le
+// Grand Gnafron, lui, sait toujours.
 const DAY_MS = 600000;
 const WAVE_MS = 75000;
 const POOL = { eleve: 16, moyen: 12, bas: 8 };
@@ -37,14 +43,18 @@ const KINDS = {
   boss: { hp: 1100, speed: 2.1, dmg: 24, every: 1.7, scale: [2.1, 2.1, 2.1] },
 };
 
-export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss, getDamage, audio, gore }) {
+export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss, getDamage, estAccroupi, audio, gore }) {
   const zombies = []; // vivants et tombés (ceux qui sont dans la rue)
   ctx.invasionZombies = zombies; // (bancs d'essai)
   let active = false, kills = 0, wave = 0, activeT = 0, spawnCooldown = 0, bouchonSeen = false, bossDone = false;
   let boss = null; // case à part : jamais prise par les spawns ordinaires
   const poolSize = POOL[detail.level] ?? 12;
   const slots = [];
-  const bannerKills = () => setBanner(`🧟 Vague ${wave} · ${kills} gone${kills > 1 ? 's' : ''} zombie${kills > 1 ? 's' : ''} dégommé${kills > 1 ? 's' : ''} cette nuit`);
+  let sentiment = '', bandeau = '';
+  const bannerKills = () => {
+    const t = `🧟 Vague ${wave} · ${kills} gone${kills > 1 ? 's' : ''} zombie${kills > 1 ? 's' : ''} dégommé${kills > 1 ? 's' : ''}${sentiment}`;
+    if (t !== bandeau) setBanner(bandeau = t);
+  };
 
   // montagne (18/12/2026, Polo) : pas de zombies sur les pistes ni sur la
   // route des Alpes, seulement dans le bourg de Chamonix (sol « bourg » de la
@@ -79,72 +89,63 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     return false;
   }
 
-  // --- Carte des distances au joueur (« champ de flux ») ----------------------
-  // Grille de 2 m sur ±72 m autour du joueur : les cases bloquées sont gardées
-  // en cache (le décor ne bouge pas), un parcours en largeur depuis la case du
-  // joueur est refait quand il change de case ou toutes les 0,8 s. Chaque
-  // zombie descend la pente : il contourne les îlots par les vraies rues au
-  // lieu de buter contre une façade.
-  const G = 2, HALF = 36, N = HALF * 2 + 1;
+  // --- Chemins : un champ de flux par but (champFlux.js) ------------------------
+  // Les cases bloquées sont gardées en cache (le décor ne bouge pas).
   const solid = new Map();
-  const field = new Float32Array(N * N);
-  let fx0 = 0, fz0 = 0, fcx = 1e9, fcz = 1e9, fAge = 99;
-  const queue = new Int32Array(N * N);
   function solidCell(cx, cz) {
     const k = cx * 65536 + cz;
     let v = solid.get(k);
     if (v === undefined) {
       const x = (cx + 0.5) * G, z = (cz + 0.5) * G;
       v = blocked(x, z, ground(x, z));
-      solid.set(k, v);
       if (solid.size > 120000) solid.clear(); // (longue nuit à travers toute la ville)
+      solid.set(k, v);
     }
     return v;
   }
-  function buildField(p) {
-    const pcx = Math.floor(p.x / G), pcz = Math.floor(p.z / G);
-    fAge = 0; fcx = pcx; fcz = pcz;
-    fx0 = pcx - HALF; fz0 = pcz - HALF;
-    field.fill(Infinity);
-    const start = HALF * N + HALF;
-    field[start] = 0;
-    let qh = 0, qt = 0;
-    queue[qt++] = start;
-    while (qh < qt) {
-      const c = queue[qh++];
-      const ci = c % N, cj = (c - ci) / N;
-      const d = field[c] + 1;
-      for (let k = 0; k < 4; k++) {
-        const ni = ci + (k === 0 ? 1 : k === 1 ? -1 : 0), nj = cj + (k === 2 ? 1 : k === 3 ? -1 : 0);
-        if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
-        const n = nj * N + ni;
-        if (field[n] <= d) continue;
-        if (solidCell(fx0 + ni, fz0 + nj)) continue;
-        field[n] = d;
-        queue[qt++] = n;
+  const champs = createChamps(solidCell);
+  let champJoueur = null, budget = 0; // au plus un nouveau champ de recherche par image
+  const fieldAt = (x, z) => (champJoueur ? champs.at(champJoueur, x, z) : Infinity);
+
+  // un but deviné tombe souvent dans un immeuble : ramené à la case de rue la plus
+  // proche d'où l'on peut rejoindre le joueur (sinon il tournerait en rond)
+  function caler(but) {
+    but.cale = true;
+    if (fieldAt(but.x, but.z) < Infinity) return;
+    const ci = Math.floor(but.x / G), cj = Math.floor(but.z / G);
+    for (let r = 1; r <= 9; r++) {
+      let best = null, bd = Infinity;
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const x = (ci + i + 0.5) * G, z = (cj + j + 0.5) * G, d = Math.hypot(x - but.x, z - but.z);
+        if (d < bd && fieldAt(x, z) < Infinity) { bd = d; best = [x, z]; }
+      }
+      if (best) { but.x = best[0]; but.z = best[1]; return; }
+    }
+  }
+
+  // --- Vue : du regard du zombie à la tête du joueur ----------------------------
+  // Marche de 50 cm contre les vraies formes ; accroupi derrière une voiture, on
+  // n'est plus vu. Le relief cache aussi (sommet de montée).
+  const OEIL = 1.55;
+  function ligneLibre(ax, ay, az, bx, by, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.5);
+    for (let i = 1; i < n; i++) {
+      const t = i / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
+      if (i % 6 === 0 && ground(x, z) > y) return false;
+      const near = ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, 0.2) : [];
+      for (const b of near) {
+        if (b.poly || b.maxY < y || b.minY > y) continue;
+        if (touchesXZ(b, x, z, 0.1)) return false;
       }
     }
-  }
-  const fieldAt = (x, z) => {
-    const i = Math.floor(x / G) - fx0, j = Math.floor(z / G) - fz0;
-    return i < 0 || j < 0 || i >= N || j >= N ? Infinity : field[j * N + i];
-  };
-  // case voisine la plus proche du joueur (8 directions) → point à viser
-  function downhill(x, z, out) {
-    const ci = Math.floor(x / G) - fx0, cj = Math.floor(z / G) - fz0;
-    if (ci < 1 || cj < 1 || ci >= N - 1 || cj >= N - 1) return false;
-    let best = field[cj * N + ci], bi = -1, bj = -1;
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-      if (!di && !dj) continue;
-      const v = field[(cj + dj) * N + ci + di];
-      // en diagonale, seulement si les deux cases d'angle sont libres (pas de coin rogné)
-      if (di && dj && (field[cj * N + ci + di] === Infinity || field[(cj + dj) * N + ci] === Infinity)) continue;
-      if (v < best) { best = v; bi = ci + di; bj = cj + dj; }
-    }
-    if (bi < 0) return false;
-    out[0] = (fx0 + bi + 0.5) * G; out[1] = (fz0 + bj + 0.5) * G;
     return true;
   }
+  ctx.invasionVue = ligneLibre; // (bancs d'essai)
+  ctx.bruit = (x, z, portee) => {
+    if (!active) return;
+    for (const zb of zombies) if (!zb.dead) entendre(zb.esprit, zb.g.position, x, z, portee);
+  };
 
   // --- Trottoirs : points de sortie (une fois, à la première nuit) --------------
   let spots = null;
@@ -219,6 +220,8 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       zb.hp -= dmg;
       zb.hitFx = 1;
       const p = ctx.playerPos();
+      entendre(zb.esprit, zb.g.position, p.x, p.z, 400, Math.random, 0.04); // il sait d'où ça vient
+      zb.esprit.pause = 0;
       if (hit?.point && gore) {
         const dx = hit.point.x - p.x, dz = hit.point.z - p.z, l = Math.hypot(dx, dz) || 1;
         gore.burst(hit.point.x, hit.point.y, hit.point.z, dx / l, dz / l, head ? 14 : 8);
@@ -288,7 +291,14 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     zb.g.scale.set(...K.scale);
     zb.g.visible = true;
     zb.active = true;
-    zb.dead = 0; zb.fly = null; zb.stuck = 0; zb.attackIn = 1; zb.hitFx = 0; zb.bestD = 1e9; zb.progT = 0;
+    zb.dead = 0; zb.fly = null; zb.stuck = 0; zb.attackIn = 1; zb.hitFx = 0; zb.bestD = 1e9; zb.progT = 0; zb.vis = 0;
+    // il sort sur une vague odeur : il sait à peu près dans quel coin tu es
+    zb.esprit = nouvelEsprit();
+    {
+      const p = ctx.playerPos();
+      entendre(zb.esprit, zb.g.position, p.x, p.z, 400, Math.random, Math.max(0.06, 0.24 - 0.04 * wave)); // flair plus fin à chaque vague
+      zb.g.rotation.y = capVers(zb.esprit.but.x - at[0], zb.esprit.but.z - at[2]);
+    }
     zb.human.clearTint?.();
     shoot(zb);
     zombies.push(zb);
@@ -333,17 +343,24 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     bannerKills();
   }
 
-  // --- Déplacement : droit sur le joueur, en longeant ce qui barre la route ---
+  // --- Déplacement : vers SON but, en longeant ce qui barre la route -----------
   const _tgt = [0, 0];
-  function step(zb, p, dt) {
+  function step(zb, but, dt, vitesse) {
     const x = zb.g.position.x, z = zb.g.position.z;
-    let dx = p.x - x, dz = p.z - z;
-    // loin du joueur (ou mur entre eux) : on suit le champ de flux
-    const fv = fieldAt(x, z);
-    if (fv > 3 && downhill(x, z, _tgt)) { dx = _tgt[0] - x; dz = _tgt[1] - z; }
+    let dx = but.x - x, dz = but.z - z;
+    // loin du but (ou mur entre eux) : on suit son champ de flux
+    if (Math.hypot(dx, dz) > 3) {
+      let c = champs.vers(but.x, but.z, false);
+      if (!c && budget > 0) { budget--; c = champs.vers(but.x, but.z); }
+      if (c) {
+        const fv = champs.at(c, x, z);
+        if (fv === Infinity && zb.esprit.etat !== 'chasser' && zb !== boss) renoncer(zb.esprit);
+        else if (fv > 3 && champs.descente(c, x, z, _tgt)) { dx = _tgt[0] - x; dz = _tgt[1] - z; }
+      }
+    }
     const dist = Math.hypot(dx, dz) || 1;
     dx /= dist; dz /= dist;
-    const s = zb.speed * dt;
+    const s = vitesse * dt;
     const gy = zb.g.position.y;
     const tryDir = (ax, az) => {
       const nx = x + ax * s, nz = z + az * s;
@@ -379,6 +396,64 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     if (zb.human.isAvatar) zb.human.animateArmed(zb.t, speed * 2.6);
     else zb.human.animate(zb.t, speed);
   }
+  // la meute s'écarte : elle coule autour des obstacles au lieu de se superposer
+  function ecarter(zb, dt) {
+    const p = zb.g.position;
+    let sx = 0, sz = 0;
+    for (const q of zombies) {
+      if (q === zb || q.dead) continue;
+      const dx = p.x - q.g.position.x, dz = p.z - q.g.position.z, d = Math.hypot(dx, dz);
+      const r = 0.5 * (zb.g.scale.x + q.g.scale.x);
+      if (d < r && d > 1e-3) { sx += (dx / d) * (r - d); sz += (dz / d) * (r - d); }
+    }
+    if (!sx && !sz) return;
+    const k = Math.min(1, dt * 5), nx = p.x + sx * k, nz = p.z + sz * k;
+    if (!blocked(nx, nz, p.y)) { p.x = nx; p.z = nz; }
+  }
+  // grognement situé : à gauche ou à droite du regard
+  function grogner(zb, vol) {
+    ctx.camera?.getWorldDirection?.(_cam);
+    const pp = ctx.playerPos(), dx = zb.g.position.x - pp.x, dz = zb.g.position.z - pp.z, d = Math.hypot(dx, dz) || 1;
+    audio?.zombieGroan?.(vol * Math.max(0.15, 1 - d / 45), Math.max(-1, Math.min(1, (dz * _cam.x - dx * _cam.z) / d)), zb.i % 5);
+  }
+  // celui qui te tient rameute ses voisins : ils savent à peu près où aller
+  function alerter(zb, p) {
+    for (const q of zombies) {
+      if (q === zb || q.dead || !entendre(q.esprit, q.g.position, zb.g.position.x, zb.g.position.z, SENS.alerte)) continue;
+      q.esprit.but = { x: p.x + (Math.random() - 0.5) * 5, z: p.z + (Math.random() - 0.5) * 5 };
+    }
+  }
+  const proie = { x: 0, z: 0, accroupi: false };
+  let pasX = 0, pasZ = 0, pasT = 0;
+  function penser(zb, p, dt) {
+    const m = zb.esprit, g = zb.g;
+    if (zb === boss) { m.etat = 'chasser'; m.but = { x: p.x, z: p.z }; m.pause = 0; return; }
+    m.reflexion -= dt;
+    if (m.reflexion > 0) return;
+    const pas = 0.2 + Math.random() * 0.12;
+    m.reflexion = pas;
+    const ev = reflechir(m, g.position, g.rotation.y, proie, pas, () => ligneLibre(
+      g.position.x, g.position.y + OEIL * g.scale.y, g.position.z, p.x, p.y + (proie.accroupi ? 0.95 : 1.55), p.z));
+    if (ev === 'repere') {
+      zb.bestD = 1e9; zb.progT = 0;
+      if (m.cri <= 0) {
+        m.cri = 6;
+        grogner(zb, 1);
+        alerter(zb, p);
+      }
+    }
+  }
+  // ce que le joueur doit savoir : combien l'ont repéré, ou s'il les a semés
+  let vusAvant = 0, semeT = 0;
+  function ressenti(dt) {
+    let n = 0;
+    for (const zb of zombies) if (!zb.dead && zb !== boss && zb.esprit.etat === 'chasser') n++;
+    if (n) semeT = 0; else if (vusAvant) semeT = 6;
+    else semeT -= dt;
+    vusAvant = n;
+    sentiment = n ? ` · 👁 ${n} te traque${n > 1 ? 'nt' : ''}` : semeT > 0 ? ' · 🤫 semés' : '';
+    bannerKills();
+  }
   const groanAt = { t: 0 };
   ctx.updatables.push((dt) => {
     const want = isInvasionNight();
@@ -393,6 +468,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       active = false;
       while (zombies.length) despawn(zombies[0]);
       setBanner(null);
+      bandeau = ''; sentiment = ''; vusAvant = 0; semeT = 0;
       if (kills > 0) {
         notify(`🌅 Le jour se lève : ${kills} zombie${kills > 1 ? 's' : ''} au tapis, vague ${wave} tenue. Chapeau bas.`);
         onEnd?.(kills);
@@ -414,8 +490,8 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       bannerKills();
     }
     const pp = ctx.playerPos();
-    fAge += dt;
-    if (fAge > 0.8 || Math.floor(pp.x / G) !== fcx || Math.floor(pp.z / G) !== fcz) buildField(pp);
+    champJoueur = champs.vers(pp.x, pp.z);
+    budget = 1;
     const maxAlive = Math.min(poolSize, 5 + 2 * wave);
     spawnCooldown -= dt;
     const alive = zombies.filter((z) => !z.dead).length;
@@ -430,6 +506,16 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     const car = ctx.drivenCar?.();
     const carSpd = car ? Math.hypot(car.vx, car.vz) : 0;
     groanAt.t -= dt;
+    proie.x = p.x; proie.z = p.z; proie.accroupi = !car && Boolean(estAccroupi?.());
+    // course et moteur s'entendent ; accroupi, on ne fait pas un bruit
+    pasT += dt;
+    if (pasT > 0.5) {
+      const v = Math.hypot(p.x - pasX, p.z - pasZ) / pasT;
+      pasX = p.x; pasZ = p.z; pasT = 0;
+      if (car) { if (carSpd > 3) ctx.bruit(p.x, p.z, 38); }
+      else if (!proie.accroupi && v > 4.5 && v < 40) ctx.bruit(p.x, p.z, 11);
+    }
+    ressenti(dt);
     for (let i = zombies.length - 1; i >= 0; i--) {
       const zb = zombies[i];
       if (zb.hitFx > 0) { zb.hitFx = Math.max(0, zb.hitFx - dt * 7); zb.human.setHitFx?.(zb.hitFx); }
@@ -491,20 +577,41 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
       }
       const dx = p.x - zb.g.position.x, dz = p.z - zb.g.position.z;
       const dist = Math.hypot(dx, dz);
-      // largué, ou coincé loin du joueur : recyclé ailleurs
-      // sans progrès depuis 8 s (palier, cour fermée, hors de la carte des
-      // distances) : la traboule le reprend et il ressort ailleurs
-      if (dist < zb.bestD - 1) { zb.bestD = dist; zb.progT = 0; } else zb.progT += dt;
-      if (dist > 90 || (zb.stuck > 4 && dist > 20) || (zb.progT > 8 && dist > 12)) { despawn(zb); continue; }
-      if (dist < 14 && groanAt.t <= 0) { groanAt.t = 2.5 + Math.random() * 3; audio?.zombieGroan?.(0.5, 0, zb.i % 5); }
+      penser(zb, p, dt);
+      const m = zb.esprit, chasse = m.etat === 'chasser';
+      if (!chasse && m.but && !m.but.cale) caler(m.but);
+      // largué, ou coincé loin du joueur : la traboule le reprend et il ressort
+      // ailleurs. En chasse : sans progrès depuis 8 s (palier, cour fermée). Il
+      // t'a oublié : recyclé quand tu ne le regardes pas (jamais sous tes yeux)
+      // (au contact le compteur reste à zéro : semer la mêlée ne la fait pas disparaître)
+      if (dist < 12 || dist < zb.bestD - 1) { zb.bestD = dist < 12 ? 1e9 : dist; zb.progT = 0; } else if (chasse) zb.progT += dt;
+      let oublie = false;
+      if (m.etat === 'errer' && m.erre > 7 && dist > 14) {
+        ctx.camera?.getWorldDirection?.(_cam);
+        oublie = dist > 50 || -(dx * _cam.x + dz * _cam.z) / dist < 0.3;
+      }
+      if (dist > 90 || oublie || (zb.stuck > 4 && dist > 20) || (chasse && zb.progT > 8 && dist > 12)) { despawn(zb); continue; }
+      if (dist < 14 && groanAt.t <= 0) { groanAt.t = 2.5 + Math.random() * 3; grogner(zb, 0.6); if (chasse) alerter(zb, p); }
       const K = KINDS[zb.kind];
-      if (dist > ATTACK_RANGE * zb.g.scale.x) {
-        const yaw = step(zb, p, dt);
-        // les humains et avatars regardent vers −z
-        zb.g.rotation.y = yaw ?? Math.atan2(-dx, -dz);
+      if (!chasse || dist > ATTACK_RANGE * zb.g.scale.x) {
+        // les humains et avatars regardent vers −z ; à l'arrêt il balaie du regard
+        let yaw, v = 0;
+        if (m.pause > 0 || !m.but) { m.pause -= dt; yaw = zb.g.rotation.y + Math.sin(zb.t * 0.4 + zb.i) * 0.9 * dt; }
+        else {
+          v = zb.speed * ALLURE[m.etat];
+          if (zb.stuck > 0.8 && !chasse) { renoncer(m); zb.stuck = 0; }
+          else yaw = step(zb, chasse ? p : m.but, dt, v) ?? undefined;
+        }
+        if (yaw !== undefined) {
+          const e = Math.atan2(Math.sin(yaw - zb.g.rotation.y), Math.cos(yaw - zb.g.rotation.y));
+          const tour = (chasse ? 7 : 3.5) * dt;
+          zb.g.rotation.y += Math.max(-tour, Math.min(tour, e));
+        }
+        ecarter(zb, dt);
         zb.g.position.y = ground(zb.g.position.x, zb.g.position.z);
         zb.t += dt * 6;
-        anim(zb, zb.speed);
+        zb.vis += (v - zb.vis) * Math.min(1, dt * 5);
+        anim(zb, zb.vis);
       } else if (!car && Math.abs(p.y - zb.g.position.y) <= 1.2) {
         // Morsure seulement à portée de bras EN 3D : un joueur en jetpack,
         // en parachute ou sur un toit au-dessus du zombie est hors d'atteinte.
