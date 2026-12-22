@@ -1,14 +1,16 @@
 // LA FOSSE de coco.png (22/12/2026, Polo : « qu'on se voie vraiment tomber deux
 // ou trois secondes, avec notre allié au-dessus, des serpents ou un tigre »).
 // Un puits de 16 m sous la dalle, une salle au fond : des serpents sortent des
-// tuyaux, une porte s'entrouvre sur deux yeux. Rien ne mord jamais : la corde
-// tombe avant. Matériaux Basic à ombres cuites, comme le reste du local.
+// tuyaux, une porte s'ouvre en face de vous, le tigre en sort et attaque
+// (R.FOSSE_MS, R.MORSURES) : la corde tombe avant la fin, ou on recommence. Matériaux Basic à ombres cuites, comme le reste du local.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sculpt } from '../render/sculpt.js';
 import { toile, ecrire } from './cocoDecor.js';
+import { MORSURES } from '../../../shared/coco-regles.js';
 
-const angle = (k) => Math.PI / 2 + 0.5 + ((k + 0.5) / NS) * (Math.PI * 2 - 1.0) + ((k % 3) - 1) * 0.06; // (la porte est à π/2)
+// tuyaux : quatre dans les deux coins DEVANT soi (la porte est à π/2), trois derrière
+const angle = (k) => Math.PI / 2 + [0.62, 0.98, 1.9, 3.05, -1.9, -0.98, -0.62][k];
 export const FOND_Y = -16, CHUTE_S = 2.2, SORTIE_S = 1.5; // m, secondes
 const PX = 2.3, PZ = 1.9, SR = 3.7, SH = 3.9; // puits, demi-salle, hauteur
 const NS = 7;
@@ -34,6 +36,7 @@ function tigre() {
     { t: 'ell', c: [0, 1, -0.5], r: [0.19, 0.18, 0.2], slot: 0, k: 0.06 },
     { t: 'ell', c: [0, 0.93, -0.68], r: [0.105, 0.085, 0.12], slot: 1, k: 0.05 },
     { t: 'sphere', c: [0, 0.965, -0.795], r: 0.03, slot: 2, k: 0.015 },
+    { t: 'ell', c: [0, 0.868, -0.655], r: [0.07, 0.035, 0.1], slot: 3, k: 0.004 }, // palais
     ...[-1, 1].flatMap((s) => [
       { t: 'ell', c: [s * 0.15, 1.17, -0.44], r: [0.06, 0.065, 0.03], slot: 0, k: 0.03 },
       { t: 'cone', a: [s * 0.15, 0.7, 0.02], b: [s * 0.15, 0.12, -0.04 - s * 0.12], r1: 0.115, r2: 0.07, slot: 0, k: 0.06 },
@@ -50,9 +53,21 @@ function tigre() {
     const r = Math.sin(z * 30 + Math.sin(y * 9 + x * 6) * 1.7 + Math.sin(z * 7) * 0.8);
     const raye = r > 0.25 && !ventre && s < 0.5 ? 0.06 : 1;
     const l = 0.34 + 0.42 * n.getY(i) - 0.12 * n.getZ(i);
-    return s > 1.5 ? [0.12 * l, 0.05 * l, 0.05 * l] : s > 0.5 || ventre ? [0.8 * l, 0.72 * l, 0.6 * l] : [0.86 * raye * l, 0.4 * raye * l, 0.09 * raye * l];
+    return s > 2.5 ? [0.34 * l, 0.05 * l, 0.06 * l] : s > 1.5 ? [0.12 * l, 0.05 * l, 0.05 * l] : s > 0.5 || ventre ? [0.8 * l, 0.72 * l, 0.6 * l] : [0.86 * raye * l, 0.4 * raye * l, 0.09 * raye * l];
   });
 }
+
+// mâchoire du bas (langue, deux crocs) : pivote à l'arrière de la gueule
+function machoire() {
+  const g = sculpt([
+    { t: 'ell', c: [0, -0.02, -0.15], r: [0.082, 0.03, 0.14], slot: 0, k: 0.03 },
+    { t: 'ell', c: [0, 0.008, -0.13], r: [0.05, 0.016, 0.11], slot: 1, k: 0.004 },
+    { t: 'ell', c: [0, -0.02, -0.02], r: [0.1, 0.05, 0.06], slot: 0, k: 0.04 },
+  ], { cell: 0.013 });
+  const n = g.attributes.normal, sl = g.attributes.slot;
+  return teinter(g, 0xffffff, (x, y, z, i) => { const l = 0.5 + 0.35 * n.getY(i); return sl.getX(i) > 0.5 ? [0.75 * l, 0.2 * l, 0.22 * l] : [0.8 * l, 0.72 * l, 0.6 * l]; });
+}
+const croc = (x, y, z, h) => { const g = new THREE.ConeGeometry(0.0135, Math.abs(h), 7).toNonIndexed(); if (h < 0) g.rotateX(Math.PI); g.translate(x, y + h / 2, z); return teinter(g, 0xfff4dc, (a, b, c, i) => 0.75 + 0.2 * g.attributes.normal.getX(i)); };
 
 function serpents(U) {
   // un corps le long de s (0 queue → 1 tête), plié dans le vertex shader
@@ -139,7 +154,22 @@ export function batirFosse(ctx, { ox, y0 }) {
   maille(new THREE.PlaneGeometry(D * 2, 2.4).rotateY(Math.PI).translate(-D, 1.2, 0), new THREE.MeshBasicMaterial({ color: 0x9a9a9a, fog: false, map: garde(toile(256, 292, (g) => { g.fillStyle = '#5a4a3c'; g.fillRect(0, 0, 256, 292); for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${150 + (i % 4) * 12},${70 + (i % 3) * 14},30,0.13)`; g.fillRect((i * 53) % 256, (i * 97) % 292, 6 + (i * 7) % 34, 4 + (i * 11) % 46); } g.strokeStyle = '#2c241e'; g.lineWidth = 12; g.strokeRect(6, 6, 244, 280); g.fillStyle = '#e8dfc4'; g.fillRect(48, 70, 160, 62); g.fillStyle = '#9a1f17'; g.textAlign = 'center'; ecrire(g, 'RAYURES', 128, 100, 140, 30); ecrire(g, '(ne pas ouvrir)', 128, 122, 140, 18, '600'); })) }), porte);
   // le tigre, dans le noir, puis sur le seuil
   const fauve = new THREE.Group(); fauve.scale.setScalar(1.45); groupe.add(fauve);
-  const matF = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }); maille(tigre(), matF, fauve);
+  const matF = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), uPas = { value: 0 }, uAmp = { value: 0 }, uPatte = { value: 0 };
+  matF.onBeforeCompile = (sh) => { // les pattes marchent, l'avant droite griffe, la queue balaie
+    Object.assign(sh.uniforms, { uPas, uAmp, uPatte });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPas, uAmp, uPatte;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float bas = clamp((0.72 - transformed.y) / 0.66, 0.0, 1.0) * step(0.07, abs(transformed.x)) * step(transformed.z, 1.25);
+        float arr = step(0.55, transformed.z), ph = uPas + (transformed.x > 0.0 ? 0.0 : 3.1416) + arr * 1.9;
+        transformed.z += sin(ph) * 0.17 * uAmp * bas; transformed.y += max(0.0, cos(ph)) * 0.09 * uAmp * bas;
+        float pg = bas * (1.0 - arr) * step(0.0, transformed.x) * uPatte; transformed.z -= pg * 0.42; transformed.y += pg * 0.62; transformed.x -= pg * 0.16;
+        float q = smoothstep(1.2, 1.75, transformed.z); transformed.x += q * 0.22 * sin(uPas * 0.7); }`);
+  };
+  maille(tigre(), matF, fauve);
+  const matG = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), gueule = new THREE.Group(); gueule.position.set(0, 0.875, -0.5); fauve.add(gueule);
+  maille(machoire(), matG, gueule); maille(mergeGeometries([croc(-0.05, 0, -0.245, 0.05), croc(0.05, 0, -0.245, 0.05)]), matG, gueule);
+  maille(mergeGeometries([croc(-0.052, 0.875, -0.735, -0.075), croc(0.052, 0.875, -0.735, -0.075)]), matG, fauve);
+  // le premier essai du Stagiaire : TOUTE la corde, d'un coup
+  const tas = maille(mergeGeometries([0, 1, 2, 3].map((k) => teinter(new THREE.TorusGeometry(0.24 - k * 0.025, 0.034, 7, 26).rotateX(Math.PI / 2).translate(0.03 * Math.sin(k * 2.2), 0.035 + k * 0.055, 0.03 * Math.cos(k * 2.2)).toNonIndexed(), 0xd2b071, (x, y, z) => 0.7 + 0.25 * Math.sin(Math.atan2(z, x) * 26)))), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const yeux = maille(mergeGeometries([-1, 1].map((s) => new THREE.SphereGeometry(0.031, 10, 8).scale(1.25, 0.8, 0.6).translate(s * 0.088, 1.05, -0.655))), new THREE.MeshBasicMaterial({ color: 0xd8ff5a, fog: false }), fauve);
   const snk = serpents(U); snk.position.y = FOND_Y; snk.userData.noCull = snk.userData.noTile = true; groupe.add(snk); jet.push(snk.geometry, snk.material);
   // la corde
@@ -154,13 +184,23 @@ export function batirFosse(ctx, { ox, y0 }) {
     placer(c) { groupe.position.set(ox + c.v, y0, c.u); groupe.visible = true; },
     cacher() { groupe.visible = false; },
     // age : secondes depuis la chute ; tCorde : secondes depuis la corde (null)
-    maj(t, age, tCorde, tangage = 0) {
+    maj(t, age, tCorde, tangage = 0, rate = false) {
       rai.material.opacity = 0.3 * (1 - lisse((tangage - 0.35) / 0.4)); // (vu d'en dessous, le cône ferait un disque)
       const a = age - CHUTE_S;
-      U.uT.value = t; U.uSort.value = lisse((a - 0.6) / 5.5);
-      const o = lisse((a - 3.2) / 4.5); porte.rotation.y = -1.45 * o;
-      const v = lisse((a - 5.2) / 5); fauve.position.set(0.05 * Math.sin(t * 1.4), FOND_Y + 0.02 * Math.sin(t * 3.1), SR + 2.6 - 2.1 * v); fauve.visible = o > 0.02;
-      matF.color.setScalar(0.05 + 0.5 * v * v); yeux.visible = o > 0.08 && (t * 0.37) % 1 > 0.035;
+      U.uT.value = t; U.uSort.value = lisse((a - 0.2) / 3.6);
+      porte.rotation.y = -1.6 * lisse((a - 0.5) / 1.7);
+      // il sort (1,6 → 3,9 s), puis attaque à chaque morsure ; la corde partie, il saute dans le vide
+      const v = lisse((a - 1.5) / 2.4), ms = age * 1000;
+      let coup = 0, patte = 0; MORSURES.forEach((m, i) => { const q = (ms - m) / 1000, k = q > -0.32 && q < 0.45 ? (q < 0 ? lisse((q + 0.32) / 0.32) : 1 - lisse(q / 0.45)) : 0; coup = Math.max(coup, k); if (i % 2) patte = Math.max(patte, k); });
+      if (tCorde != null) coup = tCorde > 0.7 && tCorde < 1.5 ? Math.sin((tCorde - 0.7) / 0.8 * Math.PI) * 1.5 : 0;
+      fauve.visible = a > 0.5;
+      fauve.position.set(0.12 * Math.sin(t * 1.4) * v, FOND_Y + 0.02 * Math.sin(t * 3.1) + 0.12 * coup, SR + 2.7 - (SR + 0.55) * v - 0.62 * coup);
+      fauve.rotation.set((tCorde != null ? 0.35 : 0.1) * coup, 0.05 * Math.sin(t * 1.1) * v, 0);
+      const marche = v > 0.01 && v < 0.99 ? 1 : 0; uAmp.value += (marche - uAmp.value) * 0.12; uPas.value = (SR + 0.55) * v * 3.1 + t * 0.6; uPatte.value = patte;
+      gueule.rotation.x = -(0.1 + 0.16 * v + 0.5 * coup);
+      matF.color.setScalar(0.04 + 0.95 * v * v); matG.color.copy(matF.color); yeux.visible = a > 0.7 && (t * 0.37) % 1 > 0.035;
+      // la corde du Stagiaire, premier essai : elle arrive entière
+      const q = (age - 5.7) / 0.5; tas.visible = rate && q > 0; tas.position.set(0.62, FOND_Y + 7 * (1 - Math.min(1, q) ** 2), 1.15);
       corde.visible = tCorde != null; if (tCorde != null) corde.position.y = FOND_Y + 1.1 + (1 - Math.min(1, tCorde / 0.55)) * -FOND_Y;
     },
     detruire() { groupe.removeFromParent(); for (const j of jet) j.dispose?.(); },

@@ -29,7 +29,11 @@ export const EFFETS = { serveur: ['negatif', 14_000], corbeille: ['renverse', 60
 export const INTERRUPTEUR = { u: 52.6, v: -2.2 }; // position au sol UNE FOIS la pièce retournée
 // « Supprimer coco.png ? » : deux boutons éloignés, comme à l'entrée
 export const FINAUX = [{ u: 51, v: -5.2 }, { u: 51, v: 5.2 }];
-export const FOSSE_MS = { solo: 6500, max: 14_000 }; // la corde finit toujours par tomber
+// LA FOSSE, en ms depuis la chute (V4) : la corde ne descend qu'une fois la
+// porte ouverte ; le tigre attaque ; sans corde à `mort`, on repart au début.
+// Seul, le Stagiaire la lance toujours à temps (`solo`) — de justesse.
+export const FOSSE_MS = { corde: 4500, attaque: 6200, solo: 9200, mort: 10_500 };
+export const MORSURES = [6400, 7400, 8400, 9400, 10_300];
 // Barrière au milieu des dalles B : le PORTEUR seul voit un symbole sur Coco,
 // l'AUTRE seul atteint les leviers. L'information change de sens.
 export const VERROU_U = ZONES[1] + 2 * DU;
@@ -46,22 +50,16 @@ function h(a, b, c) {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-// Chemin d'une zone : colonne d'entrée de chaque rang ; un rang relie sa
-// colonne à la suivante (jamais de diagonale). Rend [Set des colonnes sûres].
+// Chemin d'une zone, en S : un rang droit, un rang qu'on traverse, un droit, un
+// qu'on retraverse dans l'autre sens, un droit. (Deux traversées sur des rangs
+// voisins se recouvriraient : on pourrait filer tout droit.) Rend un Set des
+// colonnes sûres par rang.
 export function chemin(graine, zone) {
   for (let essai = 0; ; essai++) {
-    const cols = [Math.floor(h(graine, zone, essai) * COLS)];
-    for (let r = 1; r < RANGS; r++) {
-      const d = Math.floor(h(graine + r, zone, essai + 17) * 5) - 2; // −2 … 2
-      cols.push(Math.max(0, Math.min(COLS - 1, cols[r - 1] + d)));
-    }
-    const virages = cols.filter((c, i) => i && c !== cols[i - 1]).length;
-    if (virages < 2 && essai < 60) continue; // un couloir tout droit n'a rien de drôle
-    return cols.map((c, r) => {
-      const s = new Set([c]);
-      if (r) for (let k = Math.min(c, cols[r - 1]); k <= Math.max(c, cols[r - 1]); k++) s.add(k);
-      return s;
-    });
+    const [a, b, c] = [0, 1, 2].map((k) => Math.floor(h(graine + k, zone, essai + 17 * k) * COLS));
+    if (Math.abs(a - b) < 2 || Math.abs(b - c) < 2 || (a - b) * (b - c) >= 0 || Math.abs(a - b) + Math.abs(b - c) < 5) continue;
+    const suite = (p, q) => new Set(Array.from({ length: Math.abs(p - q) + 1 }, (_, k) => Math.min(p, q) + k));
+    return [new Set([a]), suite(a, b), new Set([b]), suite(b, c), new Set([c])];
   }
 }
 
@@ -101,7 +99,7 @@ export function conseil(graine, zone, u, v, ouvert = true) {
 export function nouvellePartie({ graine, solo = false, now = 0 }) {
   return {
     graine, solo, fosse: null, timide: false, effet: null, phase: 'sas', tour: 0, coco: { lieu: 'socle', par: null },
-    dernier: null, symbole: Math.floor(h(graine, 5, 9) * 4), ouvert: false, leviers: 0, levierA: 0, vote: null, chutes: [0, 0], essais: 0, joueurs: [], boutons: [null, null], debut: now, fin: null,
+    dernier: null, symbole: Math.floor(h(graine, 5, 9) * 4), ouvert: false, leviers: 0, levierA: 0, vote: null, chutes: [0, 0], morts: 0, essais: 0, joueurs: [], boutons: [null, null], debut: now, fin: null,
   };
 }
 export const complet = (g) => g.solo ? g.joueurs.length >= 1 : g.joueurs.length === 2;
@@ -154,15 +152,23 @@ export function marcher(g, id, pos, now = 0) {
   return { ev: 'chute', par: id, zone: d.zone, rang: d.rang, col: d.col };
 }
 export const centreDalle = (d) => ({ u: ZONES[d.zone] + (d.rang + 0.5) * DU, v: -W / 2 + (d.col + 0.5) * DV });
-// La corde : l'AUTRE la lance du bord du trou ; sinon elle finit par tomber.
+// La corde : l'AUTRE la lance du bord du trou. Seul (ou l'autre est parti),
+// elle tombe toute seule, au dernier moment.
 export function corde(g, id, pos, now) {
   const f = g.fosse;
   if (!f) return null;
-  const age = now - f.t;
-  if (id == null ? age < (g.solo ? FOSSE_MS.solo : FOSSE_MS.max) : id === f.id || age < 2600 || !g.joueurs.includes(id) || !pres(pos, centreDalle(f), 3.4)) return null;
+  const age = now - f.t, seul = g.solo || g.joueurs.length < 2;
+  if (id == null ? !seul || age < FOSSE_MS.solo : id === f.id || age < FOSSE_MS.corde || age >= FOSSE_MS.mort || !g.joueurs.includes(id) || !pres(pos, centreDalle(f), 3.4)) return null;
   g.fosse = null;
   g.coco = { lieu: 'socle', par: null };
   return { ev: 'corde', par: id, pour: f.id };
+}
+// Trop tard : le tigre a gagné, tout le monde repart du début (mêmes chemins)
+export function mourir(g, now) {
+  if (!g.fosse || now - g.fosse.t < FOSSE_MS.mort) return null;
+  const par = g.fosse.id;
+  Object.assign(g, { fosse: null, tour: 0, coco: { lieu: 'socle', par: null }, dernier: null, ouvert: false, timide: false, morts: g.morts + 1 });
+  return { ev: 'mort', par };
 }
 // Porte timide : `postures` = [{ u, avant }], avant = composante du regard vers
 // la porte (1 = on la fixe, −1 = on lui tourne le dos). true = elle ose.

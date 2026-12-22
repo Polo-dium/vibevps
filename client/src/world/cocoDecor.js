@@ -311,7 +311,7 @@ export function batirDecor(ctx, { graine, cocoTex, y0, ox }) {
     m.position.set(0, 0.02, z0 + RANGS * DU / 2);
     m.userData.noCull = m.userData.noTile = true;
     groupe.add(m);
-    return { montrer(mode) { mat.map = cartes[mode]; } };
+    return { montrer(mode) { mat.map = cartes[mode]; }, eclat(k) { mat.color.setScalar(k); } }; // (0,5 = endormies)
   });
   // --- Mobilier qui change de plafond --------------------------------------
   const meubles = [];

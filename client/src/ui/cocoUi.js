@@ -33,6 +33,10 @@ const CSS = `
 .coco-bts { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; bottom: -18px; padding: 8px 0 4px; background: #fbf6e8; }
 .coco-bts button { flex: 1 1 auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #5a3a1c; color: #fff; font: 700 15px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
 .coco-bts button.p { background: #2f7d4b; }
+.coco-sang { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,0,0) 38%, rgba(150,6,0,0.62) 78%, rgba(90,0,0,0.92) 100%); }
+.coco-griffe { position: absolute; left: 50%; top: 46%; width: min(62vw, 90vh); height: min(62vw, 90vh); transform: translate(-50%, -50%); opacity: 0; } .coco-griffe.on { animation: coco-griffe 0.75s ease-out; }
+@keyframes coco-griffe { 0% { opacity: 0; clip-path: inset(0 0 100% 0); } 14% { opacity: 1; clip-path: inset(0 0 0 0); } 45% { opacity: 0.9; } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
+.coco-noir { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.4s; } .coco-noir.on { opacity: 1; }
 body.coco-on :is(#hud-quest, #hud-compass, #help, #crosshair, #hud-info, #hud-hp, #hud-xp, #hud-daily, #intro-mission, #hud-ammo, #survie-hud) { visibility: hidden !important; }
 body.coco-on #toasts { display: none; }
 body.coco-negatif canvas { filter: invert(1) hue-rotate(35deg); }
@@ -93,7 +97,9 @@ export function creerCocoUi({ surSigne, surSortir, surInviter, surRejouer }) {
   const bSor = el('button', '', 'Sortir'); bSor.onclick = (e) => { e.stopPropagation(); surSortir(); };
   const bRe = el('button', '', 'Recommencer'); bRe.onclick = (e) => { e.stopPropagation(); surRejouer(); };
   outils.append(bSor, bRe, bInv);
-  racine.append(but, sous, signe, guide, syms, outils);
+  const sang = el('div', 'coco-sang'), griffe = el('div', 'coco-griffe'), noir = el('div', 'coco-noir');
+  griffe.innerHTML = `<svg viewBox="0 0 100 100">${[[24, 9, 13, 88], [42, 5, 30, 94], [60, 6, 48, 93], [77, 11, 66, 86]].map(([a, b, c, d]) => `<path d="M${a} ${b} Q${(a + c) / 2 + 7} ${(b + d) / 2} ${c} ${d} Q${(a + c) / 2 + 1.5} ${(b + d) / 2} ${a} ${b} Z" fill="#a80f06" stroke="#3b0200" stroke-width="0.7"/>`).join('')}</svg>`;
+  racine.append(sang, griffe, noir, but, sous, signe, guide, syms, outils);
   document.head.append(style); document.body.append(racine); document.body.classList.add('coco-on');
 
   // --- Répliques : une à la fois. Voix ENREGISTRÉE (public/voix/coco, faite par
@@ -180,6 +186,10 @@ export function creerCocoUi({ surSigne, surSortir, surInviter, surRejouer }) {
     // la consigne se montre quand elle change, puis s'efface (elle revient si on traîne)
     but(t, s = '') { const n = performance.now(); if (butT.textContent !== t || butS.textContent !== s) { butT.textContent = t; butS.textContent = s; tBut = n; } const a = (n - tBut) / 1000; but.classList.toggle('on', !!t && (a < 6 || (a > 26 && (a - 26) % 24 < 6))); },
     dire, fin, fermer, vote, cave(on) { cave = on; }, get idParle() { return idParle; }, get quiParle() { return idParle && TEXTES[idParle][0]; }, get resteParle() { return (finDit - performance.now()) / 1000 - 0.26; }, get muet() { return !file.length && sous.hidden; },
+    // la fosse : bords rouges (0 → 1), un coup de griffe, le noir
+    sang(k) { sang.style.opacity = k.toFixed(2); },
+    griffe(i) { griffe.style.scale = i % 2 ? '-1 1' : '1 1'; griffe.classList.remove('on'); void griffe.offsetWidth; griffe.classList.add('on'); },
+    noir(on) { noir.classList.toggle('on', !!on); },
     negatif(on) { document.body.classList.toggle('coco-negatif', !!on); },
     // 'fleches' (le guide), 'symboles' (le porteur devant la barrière) ou null
     barre(k) { guide.hidden = k !== 'fleches'; syms.hidden = k !== 'symboles'; },
