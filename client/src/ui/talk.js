@@ -382,7 +382,7 @@ export function createTalk(ctx) {
   function questState() {
     const m = ctx.missions?.current();
     const mine = m && m.mission.npc === npc?.id;
-    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || (m && !mine));
+    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || (m && !mine) || ctx.ville === 'chamonix');
     questBtn.textContent = mine ? '📜 Ma mission' : '📜 Mission';
   }
   questBtn.addEventListener('click', async () => {
@@ -466,11 +466,14 @@ export function createTalk(ctx) {
     log.innerHTML = '';
     ctx.missions?.noteNpc(id);
     const back = ctx.missions?.handIn(id);
-    const beat = !back && ctx.goneQuest?.beat(id);
+    const beat = !back && (ctx.goneQuest?.beat(id) || ctx.dahu?.beat(id));
     acts.innerHTML = '';
     acts.classList.add('hidden');
     if (back) giveBack(npc, back);
-    else if (beat) showBeat(npc, beat);
+    else if (beat) {
+      if ((id === 'guide' || id === 'patron') && opts.fallback) line('npc', opts.fallback());
+      showBeat(npc, beat);
+    }
     else if (opts.greet) line('npc', opts.greet);
     questState();
     showGate(available && !state.age16);
@@ -520,7 +523,7 @@ export function createTalk(ctx) {
         method: 'POST',
         body: JSON.stringify({
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
-          scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3 },
+          scene: { dahu: ctx.dahu?.flags(), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3 },
         }),
       });
       wait.remove();
@@ -561,7 +564,7 @@ export function createTalk(ctx) {
     // sans IA, le panneau ne s'ouvre que pour rendre une mission ou jouer
     // une étape de quête à répliques fixes
     const m = ctx.missions?.current();
-    const fixed = (m && m.stage === 'back' && m.mission.npc === id) || !!ctx.goneQuest?.has(id);
+    const fixed = (m && m.stage === 'back' && m.mission.npc === id) || !!ctx.goneQuest?.has(id) || !!ctx.dahu?.beat(id);
     if (!available && !fixed) return false;
     // a répondu « moins de 16 ans » : répliques fixes (sauf mission / quête)
     if (ageNo && !state.age16 && !fixed) return false;

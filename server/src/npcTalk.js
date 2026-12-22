@@ -1,6 +1,7 @@
 // Dialogues libres avec les PNJ (Claude Haiku) : chaque PNJ a sa persona,
 // l'historique de la conversation reste côté serveur (par joueur et par
 // PNJ, oublié après 15 min), quotas par joueur et plafond global par jour.
+import { contexteDahu, temoins } from '../../shared/dahu.js';
 import { aiAvailable, anthropic } from './ai.js';
 import { registerLine, ttsFile } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
@@ -56,6 +57,7 @@ const REGLES = `RÈGLES :
   demande sincèrement si tu es une IA, dis que tu es un personnage du jeu.`;
 
 const PERSONAS = {
+  ...temoins,
   patron: {
     nom: 'le patron du Bouchon des Gones',
     voice: 'patron',
@@ -176,7 +178,10 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const mission = m && m.npc === npc
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${scene.lang === 'en' ? EN_RULE : ''}`;
+  const decor = Object.hasOwn(temoins, npc)
+    ? 'Tu es à Chamonix dans Lyon Arcade. Alba tient le Dahu Boiteux, un restaurant de fondue. Jo est près de la gare, Inès au bourg et Nono près des motoneiges. Le train retourne à Lyon.'
+    : MONDE;
+  const system = `${decor}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${contexteDahu(npc,scene.dahu)}${goneContext(player.id, npc)}${scene.lang === 'en' ? EN_RULE : ''}`;
 
   let res;
   try {
@@ -279,6 +284,7 @@ function fallbackQuest(npc, places) {
 }
 
 export async function npcQuest(player, npc, placesIn, lang = 'fr') {
+  if (Object.hasOwn(temoins, npc)) throw httpError(400, 'Utilise les choix de l’enquête de la table 7.');
   const persona = PERSONAS[npc];
   if (!persona) throw httpError(400, 'PNJ inconnu.');
   const cur = missions.get(player.id);

@@ -577,7 +577,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   const scene = req.body?.scene ?? {};
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
-      nuit: scene.nuit === true, pluie: scene.pluie === true, lang: req.body?.lang === 'en' ? 'en' : 'fr',
+      dahu: Array.isArray(scene.dahu) ? scene.dahu.slice(0, 6) : [], nuit: scene.nuit === true, pluie: scene.pluie === true, lang: req.body?.lang === 'en' ? 'en' : 'fr',
     });
     res.json(out);
   } catch (err) {

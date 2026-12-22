@@ -1,3 +1,5 @@
+import { carnetDahu } from '../../../shared/dahu.js';
+import { village } from './fondue.js';
 import * as THREE from 'three';
 import { EN } from '../i18n.js';
 import { state, apiFetch } from '../state.js';
@@ -256,24 +258,38 @@ export function createTalkers(ctx) {
     return false;
   };
   function place() {
-    for (const T of TALKERS) {
-      const poi = (ctx.pois ?? []).find((p) => p.id === T.poi);
+    const alpes = ctx.ville === 'chamonix';
+    if (!ctx.ville || alpes) {
+      let stock;
+      try { stock = localStorage; } catch { /* mémoire seule */ }
+      ctx.dahu = carnetDahu(stock, state.auth?.id ?? state.auth?.name, id => {
+        const p = ctx.pois.find(o => o.id === id);
+        if (!p || !ctx.guide) return false;
+        ctx.guide.go({ x:p.x, z:p.z, label:p.nom });
+        return true;
+      });
+    }
+    for (const T of alpes ? village(ctx) : TALKERS) {
+      const poi = T.anchor ?? (ctx.pois ?? []).find((p) => p.id === T.poi);
       if (!poi) continue;
       // Une place libre près du lieu : spirale déterministe (pas de hasard)
-      let spot = null;
-      for (let r = 4; r <= 22 && !spot; r += 2) {
+      let spot = T.fixe ? T.anchor : null;
+      for (let r = 4; r <= (alpes ? 48 : 22) && !spot; r += 2) {
         for (let k = 0; k < 12; k++) {
           const a = (k / 12) * Math.PI * 2 + r * 0.37;
           const x = poi.x + Math.cos(a) * r, z = poi.z + Math.sin(a) * r;
+          if (alpes && (placed.some(n => Math.hypot(n.spot.x-x,n.spot.z-z)<5) ||
+              ctx.montagne.landAt(x,z)?.water > .05 || ctx.montagne.arbreProche?.(x,z,1.2))) continue;
           if (!blocked(x, z) && !blocked(x + 0.6, z) && !blocked(x, z + 0.6)) { spot = { x, z }; break; }
         }
       }
       if (!spot) continue;
+      if (alpes) ctx.pois.push({ id:T.id, nom:T.id==='fondue' ? 'Le Dahu Boiteux · Alba' : T.title, emoji:T.emoji, ...spot });
       const h = buildHuman(T.look);
       const y = Math.max(0, ctx.terrainHeight?.(spot.x, spot.z) ?? 0);
       h.group.position.set(spot.x, y, spot.z);
       h.group.userData.baseY = y;
-      h.group.rotation.y = Math.atan2(-(poi.x - spot.x), -(poi.z - spot.z)) + Math.PI; // dos au lieu, face aux passants
+      h.group.rotation.y = T.fixe ? 0 : Math.atan2(-(poi.x - spot.x), -(poi.z - spot.z)) + Math.PI; // dos au lieu, face aux passants
       h.animate(0, 0);
       ctx.scene.add(h.group);
       // Bulle au-dessus de la tête : 💬, ou 🎁/❗ quand une mission l'attend
@@ -285,6 +301,10 @@ export function createTalkers(ctx) {
       const pick = () => T.lines[Math.floor(Date.now() / 45000) % T.lines.length];
       ctx.interactables.push({
         x: spot.x, z: spot.z, r: 3.2, label: `E — Causer avec ${T.short}`,
+        when: T.fixe ? () => {
+          const p = ctx.playerPos?.();
+          return p && p.z > spot.z && Math.abs(p.x-spot.x)<2.8 && Math.abs(p.y-y)<2.7;
+        } : undefined,
         action: () => {
           ctx.missions?.noteNpc(T.id, spot);
           if (ctx.talkTo?.(T.id, { title: T.title, emoji: T.emoji, greet: T.greet, fallback: pick })) return;
@@ -307,6 +327,16 @@ export function createTalkers(ctx) {
           n.h = a;
         }).catch(() => {});
       }
+    }
+    if (!ctx.ville && ctx.dahu.flags().includes('aveu') && !ctx.dahu.flags().includes('fin') && !ctx.guide?.active) {
+      const p = ctx.pois.find(o => o.id === 'bouchon');
+      if (p) ctx.guide?.go({ x:p.x, z:p.z, label:p.nom });
+    }
+    if (alpes) {
+      const flags = ctx.dahu.flags();
+      const p = ctx.pois.find(o => o.id === 'fondue');
+      if (p && flags.includes('billet') && !flags.includes('aveu') && !ctx.guide?.active)
+        ctx.guide?.go({ x:p.x, z:p.z, label:p.nom });
     }
   }
 
