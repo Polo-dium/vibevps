@@ -77,6 +77,7 @@ import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
 import { createFarCity, FAR_FOG_VIEW } from './world/farCity.js';
 import { buildGuignol } from './world/guignol.js';
 import { createNeons } from './world/neons.js';
+import { ordreOpaque } from './render/ordre.js';
 import { createSkylife } from './world/skylife.js';
 import { createFete } from './world/fete.js';
 import { buildSky } from './world/sky.js';
@@ -301,6 +302,8 @@ async function boot() {
     const fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.75, Math.min(window.devicePixelRatio, preset.pixelRatio, fit));
   }
+  const ordreProche = (on) => renderer.setOpaqueSort(on ? ordreOpaque : null);
+  ordreProche(!new URLSearchParams(location.search).has('ancienordre'));
   renderer.setPixelRatio(basePixelRatio());
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -543,9 +546,10 @@ async function boot() {
   // depthWrite false + renderOrder négatif : les astres se dessinent après le
   // dôme mais AVANT le panorama des Alpes (renderOrder -5), qui se fond donc
   // par-dessus — soleil et lune se lèvent DERRIÈRE les montagnes.
+  // (`transparent` : dessinés après le ciel, lui-même dernier des opaques — sky.js)
   const sunMesh = new THREE.Mesh(
     new THREE.SphereGeometry(24, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, depthWrite: false, transparent: true })
   );
   sunMesh.renderOrder = -8;
   sunMesh.position.set(-360, 520, 200);
@@ -562,7 +566,7 @@ async function boot() {
   scene.add(halo);
   const moonMesh = new THREE.Mesh(
     new THREE.SphereGeometry(16, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0xf2f5ff, fog: false, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xf2f5ff, fog: false, depthWrite: false, transparent: true })
   );
   moonMesh.renderOrder = -8;
   moonMesh.visible = false;
@@ -617,6 +621,7 @@ async function boot() {
       const v = controls.vehicle;
       return v && !v.plane && !v.bike ? { x: controls.position.x, y: controls.position.y, z: controls.position.z, heading: v.heading, vx: v.vx ?? 0, vz: v.vz ?? 0, hl: v.halfL ?? 2.15, hw: v.halfW ?? 0.9 } : null;
     },
+    ordreProche,
     bumpVehicle: (nx, nz, depth, other) => controls.bumpVehicle(nx, nz, depth, other),
     hasInventoryItem: (id) => state.inventory.includes(id),
     // Écrasé par une voiture du trafic : dégâts validés côté serveur

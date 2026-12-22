@@ -6,6 +6,7 @@
 // connu (fetch-osm.mjs), sinon la largeur libre.
 import { roadHalf } from './roadfit.js';
 import { parkingSides, PARK_W } from './parked.js';
+import { CROISEMENT, profilRue } from './reglesTrafic.js';
 
 const LANE_MIN = 2.8;
 
@@ -25,10 +26,13 @@ export function laneLayout(road, ri) {
       : free >= 3.8 ? 2 : 1;
     for (let k = 0; k < n; k++) ways.push([road.o, (lo + (free * (k + 0.5)) / n) * road.o]);
     for (let k = 1; k < n; k++) div.push([lo + (free * k) / n, 'd']);
-    return { lo, hi, ways, div, sides, n };
+    return { lo, hi, ways, div, sides, n, profil: profilRue(free, true, road.w, Boolean(road.m), n) };
   }
   const m = (lo + hi) / 2;
-  if (free < 3.2) return { lo, hi, ways, div: road.w >= 6.5 ? [[m, 'd']] : [], sides, n: 0 };
+  if (free < 2.6) return { lo, hi, ways, div: road.w >= 6.5 ? [[m, 'd']] : [], sides, n: 0, profil: profilRue(free, false, road.w) };
+  // trop étroit pour se croiser : une file au milieu, prise à tour de rôle
+  // (passage réservé, traffic.js) ; pas de ligne d'axe
+  if (free < CROISEMENT) return { lo, hi, ways: [[1, m], [-1, -m]], div: [], sides, n: 1, profil: profilRue(free, false, road.w) };
   // deux voies par sens quand OSM en compte au moins 4 et qu'elles tiennent
   const per = road.ln >= 4 && free >= 4 * LANE_MIN ? 2 : 1;
   for (let k = 0; k < per; k++) {
@@ -37,5 +41,5 @@ export function laneLayout(road, ri) {
   }
   div.push([m, per === 2 ? 's' : 'd']);
   if (per === 2) div.push([(m + hi) / 2, 'd'], [(lo + m) / 2, 'd']);
-  return { lo, hi, ways, div, sides, n: per * 2 };
+  return { lo, hi, ways, div, sides, n: per * 2, profil: profilRue(free, false, road.w, Boolean(road.m), per * 2) };
 }

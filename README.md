@@ -17,6 +17,9 @@ multijoueur temps réel :
 - 👥 **Multijoueur** : les autres joueurs sont visibles en temps réel
   (WebSocket), pseudo simple sans mot de passe.
 
+**Vision et feuille de route** : [`docs/VISION-VIBE-LYON.md`](docs/VISION-VIBE-LYON.md)
+(document unique) · **contribuer** : [`AGENTS.md`](AGENTS.md)
+
 ## Lancer sur le VPS
 
 ```bash

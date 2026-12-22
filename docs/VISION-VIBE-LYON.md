@@ -1,4 +1,6 @@
-# Vibe Lyon — Vision vivante
+# Vibe Lyon — Vision et feuille de route
+
+Document UNIQUE (vision + feuille de route), relié depuis `AGENTS.md`, `README.md` et `CLAUDE.md`.
 
 Document évolutif, 22 décembre 2026. Les priorités ci-dessous sont des propositions, pas des engagements ni des fonctionnalités validées.
 
@@ -7,7 +9,7 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 
 ## P0 — Fondations
 - [ ] Stress test serveur reproductible : audit CPU/RAM/réseau, clients simulés réalistes, paliers 1/10/25/50/100/200/500/1000 uniquement si stables, latence p95, erreurs, tick, seuils d'arrêt, environnement isolé, IA simulée, aucun coût sans accord. Rapport capacité et marge.
-- [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier.
+- [ ] Benchmark FPS client : parcours fixe, zones denses et vides, temps de frame p95/p99, mémoire, profils graphiques, comparaison avant/après. Optimiser LOD, instancing, culling et streaming avant de densifier. *Livré, à valider : mesure de fluidité dans le jeu (☰ → Réglages → 📊 Fluidité). Premier relevé (tablette, Élevé) : 35 à 52 i/s, carte graphique limitante.*
 - [ ] Enrichir progressivement la carte, corriger relief et routes, préserver les monuments.
 
 ## Avant ouverture publique — Participation communautaire et sécurité
@@ -23,12 +25,12 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 - [ ] Concerts, salles, open airs et festivals selon horaires ; tester les foules et les performances.
 
 ### Conduite et circulation — priorité gameplay actuelle
-- [ ] Adapter la densité du trafic à la largeur réellement praticable des rues, en tenant compte des voitures garées et du gabarit des véhicules.
-- [ ] Ruelles : trafic rare, sens unique si adapté, réservation des passages étroits et priorité de passage pour éviter les face-à-face bloquants ; prévoir un dégagement ou une procédure de récupération.
-- [ ] Rues moyennes : vitesse et densité modérées, zones de croisement ; grands axes : trafic plus fluide et densité supérieure, adaptée aux performances.
-- [ ] Améliorer l'anticipation des PNJ, les distances, le freinage et les intersections ; éviter les apparitions de véhicules devant le joueur sans espace de réaction.
-- [ ] Retravailler direction, freinage, adhérence et caméra pour une conduite arcade plaisante ; élargir discrètement uniquement les points noirs si nécessaire, sans dénaturer Lyon.
-- [ ] Tester un parcours fixe en circulation normale et rapide : collisions par minute, blocages, temps de parcours, FPS et ressenti joueur. Comparer avant/après et ajuster progressivement.
+- [ ] Adapter la densité du trafic à la largeur réellement praticable des rues, en tenant compte des voitures garées et du gabarit des véhicules. *Livré, à valider (PR circulation du 22/12).*
+- [ ] Ruelles : trafic rare, sens unique si adapté, réservation des passages étroits et priorité de passage pour éviter les face-à-face bloquants ; prévoir un dégagement ou une procédure de récupération. *Livré, à valider.*
+- [ ] Rues moyennes : vitesse et densité modérées, zones de croisement ; grands axes : trafic plus fluide et densité supérieure, adaptée aux performances. *Livré, à valider.*
+- [ ] Améliorer l'anticipation des PNJ, les distances, le freinage et les intersections ; éviter les apparitions de véhicules devant le joueur sans espace de réaction. *Livré, à valider : feux respectés, priorités, freinage devant les piétons.*
+- [ ] Retravailler direction, freinage, adhérence et caméra pour une conduite arcade plaisante ; élargir discrètement uniquement les points noirs si nécessaire, sans dénaturer Lyon. *Commencé : un choc redirige la voiture au lieu de l'arrêter (livré, à valider). Restent direction, freinage, adhérence, caméra.*
+- [ ] Tester un parcours fixe en circulation normale et rapide : collisions par minute, blocages, temps de parcours, FPS et ressenti joueur. Comparer avant/après et ajuster progressivement. *Partiel : `tools/banc-circulation.mjs` mesure collisions et blocages ; il manque FPS réels et ressenti.*
 - [ ] Rejouabilité : fantômes de records, redémarrage immédiat des courses, variantes de trafic et défis facultatifs.
 
 ## P2 — Téléphone intégré
@@ -51,3 +53,4 @@ Pour chaque idée : plaisir attendu, effort, dépendances, coût, impact FPS/ser
 
 ## Journal des décisions
 - 2026-12-22 : brainstorming initial ; priorité proposée aux mesures de performance et au plaisir de jeu. Ordre à valider avec Polo.
+- 2026-12-22 : un seul document pour la vision et la feuille de route. Circulation traitée avant la sensation de conduite : on ne règle pas un volant au milieu de voitures qui se rentrent dedans.
