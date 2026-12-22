@@ -188,7 +188,7 @@ export function creerCocoUi({ surSigne, surSortir, surInviter, surRejouer }) {
     dire, fin, fermer, vote, cave(on) { cave = on; }, get idParle() { return idParle; }, get quiParle() { return idParle && TEXTES[idParle][0]; }, get resteParle() { return (finDit - performance.now()) / 1000 - 0.26; }, get muet() { return !file.length && sous.hidden; },
     // la fosse : bords rouges (0 → 1), un coup de griffe, le noir
     sang(k) { sang.style.opacity = k.toFixed(2); },
-    griffe(i) { griffe.style.scale = i % 2 ? '-1 1' : '1 1'; griffe.classList.remove('on'); void griffe.offsetWidth; griffe.classList.add('on'); },
+    griffe(i) { griffe.firstChild.style.transform = i % 2 ? 'scaleX(-1)' : ''; griffe.classList.remove('on'); void griffe.offsetWidth; griffe.classList.add('on'); },
     noir(on) { noir.classList.toggle('on', !!on); },
     negatif(on) { document.body.classList.toggle('coco-negatif', !!on); },
     // 'fleches' (le guide), 'symboles' (le porteur devant la barrière) ou null
