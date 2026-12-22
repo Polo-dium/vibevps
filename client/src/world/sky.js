@@ -49,10 +49,14 @@ export function buildSky(scene, radius = 470) {
         // (vue de dessous ou depuis l'avion : capture de Polo), pire sur
         // mobile où le sin perd sa précision. Octaves tournées (≈ 37°) : plus
         // aucune direction privilégiée.
+        // Hachage ENTIER (22/12/2026, captures de Polo : cassures droites dans les nuages) :
+        // en flottants, la même case vue de ses deux voisines ne donnait pas tout à fait
+        // la même valeur sur la tablette (coordonnées de plusieurs milliers en fin de journée).
         vec2 h22(vec2 p) {
-          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-          p3 += dot(p3, p3.yzx + 33.33);
-          return fract((p3.xx + p3.yz) * p3.zy) * 2.0 - 1.0;
+          uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
+          uint n = (q.x ^ q.y) * 1597334673u;
+          n ^= n >> 15; n *= 2246822519u; n ^= n >> 13;
+          return vec2(float(n & 65535u), float(n >> 16)) * (2.0 / 65535.0) - 1.0;
         }
         float gnoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
