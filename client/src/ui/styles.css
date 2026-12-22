@@ -2170,3 +2170,14 @@ body.jumelles #vise-sommet { z-index: 61 !important; }
 #talk-voix .tv-fin { font-size: 15px; }
 #talk .talk-voix { background: rgba(0, 255, 213, 0.14); border: 1px solid rgba(0, 255, 213, 0.5); color: #9dfbe9; border-radius: 8px; padding: 3px 8px; font: inherit; font-size: 12.5px; cursor: pointer; margin-right: 6px; }
 #talk .talk-voix.hidden { display: none; }
+
+/* Radios de Vibe Lyon (world/radiosVille.js) : station et titre, quelques secondes */
+#radio-hud {
+  position: fixed; z-index: 21; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 8px);
+  padding: 7px 16px; border-radius: 12px; background: rgba(10, 14, 22, 0.74); color: #f4ede0; text-align: center;
+  font: 600 14px/1.35 system-ui, sans-serif; pointer-events: none; opacity: 0; transition: opacity 0.35s, transform 0.35s; white-space: nowrap;
+}
+#radio-hud.on { opacity: 1; transform: translate(-50%, 0); }
+#radio-hud b { display: block; font-size: 15px; } #radio-hud span { font-weight: 400; font-size: 12.5px; opacity: 0.8; }
+#tb-autoradio { right: 200px; bottom: 96px; width: 56px; height: 56px; font-size: 22px; }
+@media (max-height: 500px) { #tb-autoradio { right: 194px; bottom: 90px; width: 50px; height: 50px; } }

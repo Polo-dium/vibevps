@@ -1,4 +1,6 @@
 import { getAudioGraph } from './audio.js';
+import { creerPoste } from './radioSource.js';
+import { STATIONS, MUS_RADIO } from './radios.js';
 
 // Musique 100 % procédurale (zéro asset, zéro requête) : un petit
 // séquenceur WebAudio joue des boucles de 16 pas — basse, mélodie, batterie.
@@ -26,6 +28,8 @@ export const TRACKS = [
   { id: 2, nom: 'Disco 80s' },
   { id: 3, nom: 'Boom-bap 90s' },
   { id: 4, nom: REAL_TRACKS[4].nom },
+  // puis les dix radios de Vibe Lyon (radios.js), codes 5 à 14
+  ...STATIONS.map((s) => ({ id: MUS_RADIO + s.n, nom: `${s.emoji} ${s.nom}` })),
 ];
 
 // Notes en demi-tons MIDI (69 = la 440). `null` = silence.
@@ -91,6 +95,7 @@ export function createMusicSource() {
   let nextTime = 0;
   let volume = 0.4;
   let realAudio = null; // <audio> réutilisé pour les vrais enregistrements
+  let poste = null; // radio de Vibe Lyon (radioSource.js), créée à la demande
 
   function ensureGraph() {
     if (graph) return;
@@ -241,6 +246,17 @@ export function createMusicSource() {
   }
 
   function start(id) {
+    if (id > MUS_RADIO && id <= MUS_RADIO + STATIONS.length) {
+      realAudio?.pause();
+      if (timer) clearInterval(timer);
+      trackId = id;
+      poste ??= creerPoste();
+      const suivre = () => poste.regler(trackId - MUS_RADIO, volume);
+      timer = setInterval(suivre, 200);
+      suivre();
+      return;
+    }
+    poste?.couper();
     if (REAL_TRACKS[id]) { startReal(id); return; }
     if (!PATTERNS[id]) return stop();
     realAudio?.pause(); // on bascule éventuellement d'un vrai morceau vers un synthé
@@ -269,6 +285,7 @@ export function createMusicSource() {
     trackId = 0;
     if (timer) { clearInterval(timer); timer = null; }
     realAudio?.pause();
+    poste?.couper();
   }
 
   function setVolume(v) {

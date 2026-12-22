@@ -1175,7 +1175,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         if (typeof paint === 'number') s.vc = paint & 0xffffff;
       }
       // Enceinte portable allumée : les autres l'entendent (champ optionnel)
-      if (state.boombox) s.mus = state.boombox;
+      // … et l'autoradio de sa voiture (world/radiosVille.js)
+      if (state.boombox || state.radioAuto) s.mus = state.boombox || state.radioAuto;
       return s;
     },
   };

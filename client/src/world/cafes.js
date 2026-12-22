@@ -193,6 +193,7 @@ export function buildCafes(ctx, spots) {
   }
   if (!doors.length) return 0;
   const salle = buildSalle(ctx);
+  ctx.cafeSalle = salle.pocket; // (musique du café : radiosVille.js)
   let from = doors[0];
   const enter = (door) => {
     from = door;

@@ -1592,9 +1592,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // musique, parasols et PNJ installés — chacun son ambiance
     if (widest?.cx) {
       const bars = [
-        { z: 92 * K, nom: 'CHEZ GNAFRON', track: 1 },
-        { z: -168 * K, nom: 'LE QUAI DES GONES', track: 2 },
-        { z: 268 * K, nom: 'LA PÉNICHE ARCADE', track: 3 },
+        { z: 92 * K, nom: 'CHEZ GNAFRON', track: 8 },
+        { z: -168 * K, nom: 'LE QUAI DES GONES', track: 11 },
+        { z: 268 * K, nom: 'LA PÉNICHE ARCADE', track: 9 },
       ];
       const halfW = riverHalf(widest);
       for (const b of bars) {

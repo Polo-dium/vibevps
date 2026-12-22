@@ -8,7 +8,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 // boutons d'action. Activé uniquement sur écran tactile.
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emote,
-  jetpack, jetpackGuns, rcPlane, interact, map, radio, placeBoombox,
+  jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
   admin, report, quartiers, crewInfo, clip, invite, quality, throwNade, inArena, toggleWalkView,
 }) {
   const root = document.createElement('div');
@@ -37,6 +37,7 @@ export function createTouchControls({
     <button class="tbtn plane-camera" id="tb-camera">CAM</button>
     <div class="car-pedals" id="car-pedals">
       <button class="tbtn car-pedal" id="tb-horn">📯</button>
+      <button class="tbtn car-pedal" id="tb-autoradio" aria-label="Station de radio suivante">📻</button>
       <button class="tbtn car-pedal" id="tb-hbrake">DRIFT</button>
       <button class="tbtn car-pedal" id="tb-brake">FREIN<small>arrière</small></button>
       <button class="tbtn car-pedal" id="tb-gas">GAZ</button>
@@ -96,6 +97,7 @@ export function createTouchControls({
                 <div class="menu-action-grid">
                   <button id="tb-radio"><b>📻</b><span>Radio</span></button>
                   <button id="tb-boombox-pose"><b>🔊</b><span>Poser l’enceinte</span></button>
+                  <button id="tb-radios-rue"><b>🎶</b><span>Musique de la ville</span></button>
                 </div>
               </div>
             </section>
@@ -355,6 +357,7 @@ export function createTouchControls({
     const up = (e) => { e.preventDefault?.(); hb.classList.remove('on'); controls.setHandbrake(false); };
     hb.addEventListener('touchend', up, { passive: false });
     hb.addEventListener('touchcancel', up, { passive: true });
+    root.querySelector('#tb-autoradio').addEventListener('touchstart', (e) => { e.preventDefault(); radioAuto?.(); }, { passive: false });
     root.querySelector('#tb-horn').addEventListener('touchstart', (e) => { e.preventDefault(); controls.horn(); }, { passive: false });
   }
   let wasCar = false;
@@ -783,6 +786,10 @@ export function createTouchControls({
   tap('#tb-map', closeThen(() => map?.()));
   tap('#tb-arme', closeThen(() => weapon.cycle())); // change d'arme (celles ramassées)
   tap('#tb-radio', closeThen(() => radio?.())); // enceinte portable (morceau suivant)
+  tap('#tb-radios-rue', () => { // voitures, terrasses, Le Sucre
+    const on = radiosRue?.()?.basculerRue();
+    if (on != null) ui.toast(on ? '🎶 Musique de la ville : allumée.' : '🎶 Musique de la ville : coupée.');
+  });
   tap('#tb-boombox-pose', closeThen(() => placeBoombox?.())); // poser/reprendre au sol
   tap('#tb-tag', closeThen(() => tagEditor.open()));
   tap('#tb-chat', closeThen(() => ui.openChat()));

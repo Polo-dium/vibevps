@@ -1691,5 +1691,5 @@ export function takeSharedRig(scene, type, paint) {
 
 // Aide de conduite : au tactile, joystick = volant seulement + pédales
 export const DRIVE_HELP = (window.matchMedia?.('(pointer: coarse)').matches)
-  ? 'Joystick = volant, GAZ / FREIN à droite (frein maintenu à l’arrêt = marche arrière), DRIFT = frein à main, CAM = vue.'
-  : 'ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon.';
+  ? 'Joystick = volant, GAZ / FREIN à droite (frein maintenu à l’arrêt = marche arrière), DRIFT = frein à main, CAM = vue, 📻 = radio.'
+  : 'ZQSD pour conduire, ESPACE = frein à main (drift), H = caméra, K = klaxon, B = radio.';

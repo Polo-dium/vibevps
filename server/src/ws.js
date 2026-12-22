@@ -145,7 +145,7 @@ export function setupWs(httpServer) {
         me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
         // La quatrième piste est le vrai enregistrement de Clair de Lune.
-        me.mus = Math.min(4, Math.max(0, Math.floor(Number(msg.mus) || 0)));
+        me.mus = Math.min(14, Math.max(0, Math.floor(Number(msg.mus) || 0))) // 1-4 boucles, 5-14 radios;
         const vry = Number(msg.vry);
         me.vry = Number.isFinite(vry) ? vry : 0;
         // Assiette de l'avion (champs optionnels rétro-compatibles) : permet

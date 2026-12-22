@@ -21,7 +21,7 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 ## P1 — Plaisir et identité
 - [ ] Courses Choulans, drift, VTT Valange Cup, scores et meilleures actions.
 - [ ] Découvertes, objets cachés, PNJ humoristiques, quêtes et rencontres imprévues.
-- [ ] Radios aux identités distinctes, musique spatialisée dans bars, parcs, sous les ponts et véhicules ; éviter les stéréotypes et laisser des zones silencieuses. Cache client, compression, CDN si nécessaire. Vérifier les droits de diffusion des morceaux avant publication.
+- [ ] Radios aux identités distinctes, musique spatialisée dans bars, parcs, sous les ponts et véhicules ; éviter les stéréotypes et laisser des zones silencieuses. Cache client, compression, CDN si nécessaire. Vérifier les droits de diffusion des morceaux avant publication. — *22/12/2026 : dix stations (26 titres) dans les voitures, terrasses, Café des Gones et Le Sucre ; livré, à valider. Restent parcs, dessous des ponts, Chamonix et les 37 titres suivants.*
 - [ ] Concerts, salles, open airs et festivals selon horaires ; tester les foules et les performances.
 
 ### Conduite et circulation — priorité gameplay actuelle
