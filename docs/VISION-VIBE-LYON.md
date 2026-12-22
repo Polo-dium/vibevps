@@ -33,6 +33,9 @@ Un Lyon jouable, drôle, vivant et reconnaissable, où l'on revient par curiosit
 - [ ] Tester un parcours fixe en circulation normale et rapide : collisions par minute, blocages, temps de parcours, FPS et ressenti joueur. Comparer avant/après et ajuster progressivement. *Partiel : `tools/banc-circulation.mjs` mesure collisions et blocages ; il manque FPS réels et ressenti.*
 - [ ] Rejouabilité : fantômes de records, redémarrage immédiat des courses, variantes de trafic et défis facultatifs.
 
+### Références gameplay à explorer
+- [ ] [Publication d’Ediz Mercan sur X](https://x.com/ediz_mercan/status/2135188130395234750) — référence proposée par Polo le 22/12/2026. **À analyser : contenu non consultable pour le moment.** Retenir en priorité les mécaniques qui donnent de nouvelles actions, des choix ou des situations rejouables au joueur, plutôt que reproduire une démonstration visuelle. Pour chaque piste confirmée : décrire la boucle de jeu, l'adapter à Lyon/Chamonix, estimer son coût CPU/GPU/réseau et proposer un prototype minimal jouable avec critère de validation. Ne rien implémenter ni prioriser avant d'avoir identifié le contenu réel de la publication.
+
 ## P2 — Téléphone intégré
 - [ ] Interface téléphone : contacts, messages, GPS, rendez-vous, événements, missions PNJ.
 - [ ] Chat vocal de proximité et appels privés à distance (WebRTC à étudier), consentement, mute, blocage, signalement ; identifiants du jeu uniquement.
