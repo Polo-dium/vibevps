@@ -10,11 +10,11 @@
 //   - ARCHES gonflables : DÉPART, 5 points de passage, ARRIVÉE à
 //     Chamonix ; ligne à damier peinte sur la chaussée.
 //   - ÉGLISE du village au clocher à bulbe, VACHES tarines dans les prés.
-//   - VOITURE : la sienne, garée sur la grille (coupé par défaut, panneau
-//     « Choisir sa voiture » à côté) ; E pour monter / descendre.
+//   - VOITURE ou MOTO (machine.js) : la sienne, sur la grille (coupé par
+//     défaut, panneau « Choisir sa machine » à côté) ; E pour monter / descendre.
 //   - CHRONO : part au passage de la ligne, temps intermédiaires comparés au
-//     record personnel (`localStorage lyon_route_mb`), arrivée → score
-//     `route-mont-blanc` (36 000 − dixièmes, comme les autres courses) et
+//     record personnel (voitures et motos à part, `CLES`), arrivée → score
+//     `route-alpes` ou `route-alpes-moto` (36 000 − dixièmes, comme les autres courses) et
 //     choix : continuer vers Chamonix / recommencer. Retour arrière (↩ ou
 //     Retour arrière) = reprendre au départ.
 import { entrerTunnel, raccord } from './raccordAlpes.js';
@@ -24,7 +24,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
-import { carSpec, carEye, takeSharedRig, DRIVE_HELP } from './carModels.js';
+import { creerMachine, lancer, vitesseMax } from './machine.js';
+import { TEINTES } from './motoModele.js';
 import { lodInstances } from '../render/instlod.js';
 import { roadPose } from './roadPose.js';
 import { ROAD_W } from './routeAlpesGen.js';
@@ -34,8 +35,10 @@ import { ouvrirChoix } from '../ui/choix.js';
 const VOITURES = [
   ['coupe', 'le coupé', 0xc8102e], ['sport', 'la sportive', 0xf2c230], ['berline', 'la berline', 0x1d3f7a],
   ['cabrio', 'le cabriolet', 0x2a8f5a], ['suv', 'le SUV', 0xe9e7e2], ['citadine', 'la citadine', 0xff7a1a],
+  ['moto', 'la moto', TEINTES[0]], // (classement et record à part)
 ];
-const CLE = 'lyon_route_alpes'; // (tracé long du 19/12/2026 : records à part)
+const REGLAGE = { vmax: 1.4, acc: 1.2, vmaxMoto: 1.35, accMoto: 1.6 }; // (route de montagne fermée : 140 à 212 km/h en pointe)
+const CLES = { auto: 'lyon_route_alpes', moto: 'lyon_route_alpes_moto' }, JEUX = { auto: 'route-alpes', moto: 'route-alpes-moto' }; // (tracé long du 19/12/2026 : records à part)
 const fmt = (ms) => {
   const t = Math.max(0, Math.round(ms / 100));
   return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')},${t % 10}`;
@@ -589,49 +592,39 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     const index = VOITURES.findIndex(([type]) => type === raccord.type);
     if (index >= 0) choix = index;
   }
-  // (arrivée de Lyon par le tunnel : la MÊME voiture, modèle et teinte)
+  // (arrivée de Lyon par le tunnel : la MÊME machine, modèle et teinte)
   let forcee = null;
-  if (depuisLyon) {
-    try { if (carSpec(raccord.type)) forcee = [raccord.type, VOITURES.find(([t]) => t === raccord.type)?.[1] ?? 'ta voiture', Number.isFinite(raccord.teinte) ? raccord.teinte : VOITURES[choix][2]]; } catch { forcee = null; }
-  }
+  if (depuisLyon && VOITURES.some(([t]) => t === raccord.type)) forcee = [raccord.type, VOITURES[choix][1], Number.isFinite(raccord.teinte) ? raccord.teinte : VOITURES[choix][2]];
+  else if (depuisLyon && typeof raccord.type === 'string') forcee = [raccord.type, 'ta voiture', Number.isFinite(raccord.teinte) ? raccord.teinte : VOITURES[choix][2]];
   // chargée cachée pendant qu'on roule dans le tunnel de Lyon (cadre.js) : la
   // voiture attend 240 m avant la sortie du Vuache, là où l'on sera reposé
   const sEntree = (TUN[0]?.i0 ?? 0) * step + 96;
   const iGrille = iOf(cadre.enAttente && depuisLyon ? sEntree : (C.sGrille ?? sDepart - 45));
   const cur = { x: xs[iGrille], z: zs[iGrille], yaw: yawAt(iGrille) };
-  let rig = null, car = null;
-  const anchor = { position: new THREE.Vector3() };
+  const M = creerMachine(ctx, REGLAGE);
+  let car = null;
+  const picto = () => (M.moto ? '🏍️' : '🏎️');
   const poser = () => {
     const [type, , peinture] = forcee ?? VOITURES[choix];
-    rig = takeSharedRig(scene, type, peinture);
-    const pz = roadPose(H, cur.x, cur.z, cur.yaw, {});
-    rig.group.position.set(cur.x, pz.y, cur.z);
-    rig.group.rotation.set(pz.pitch ?? 0, cur.yaw, pz.roll ?? 0, 'YXZ');
-    cur.y = pz.y;
+    M.choisir(type, peinture);
+    M.garer(cur);
   };
   poser();
   const monter = () => {
     if (car || ctx.isDriving?.()) return;
-    const [type, nom] = forcee ?? VOITURES[choix];
-    const S = carSpec(type);
-    car = {
-      heading: cur.yaw, speed: 0, thirdPerson: true, kind: type,
-      maxSpeed: S.maxSpeed * 1.4, acceleration: S.accel * 1.2, // (route de montagne fermée : 150 à 260 km/h)
-      grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
-      halfL: S.L / 2 + 0.07, halfW: S.W / 2, eye: carEye(type), rig,
-    };
-    anchor.position.set(cur.x, cur.y, cur.z);
-    ctx.rangerArme?.();
-    ctx.startDrive?.(car, anchor);
-    notify?.(`🏎️ ${nom[0].toUpperCase()}${nom.slice(1)} — ${DRIVE_HELP}`, 5000);
+    const [, nom] = forcee ?? VOITURES[choix];
+    car = M.prendre(cur);
+    ctx.startDrive?.(car, M.ancre);
+    notify?.(`${picto()} ${nom[0].toUpperCase()}${nom.slice(1)} — ${M.aide}`, 5000);
   };
   const descendre = () => {
     if (!car) return;
-    const p = ctx.playerPos?.();
-    if (p) { cur.x = p.x; cur.z = p.z; }
-    cur.yaw = car.heading;
-    ctx.stopDrive?.(car, anchor);
+    const p = ctx.playerPos?.(), c = car;
+    if (p) { cur.x = p.x; cur.y = p.y; cur.z = p.z; }
+    cur.yaw = c.heading;
     car = null;
+    M.lacher(cur);
+    ctx.stopDrive?.(c, M.ancre);
     poser();
   };
   ctx.abortRides?.push(() => { if (car) descendre(); });
@@ -647,12 +640,10 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       // retour de Chamonix : reposé dans le prolongement des Chavants, vers Lyon
       const a = tubeAval.arrivee(e);
       ctx.teleportVehicle?.(a.x, a.y, a.z);
-      car.heading = a.yaw; car.vx = a.vx; car.vz = a.vz; car.speed = a.vF;
-      car.yawRate = 0; car.steer = 0; car.drifting = false; car.driftCharge = 0;
-      car.camYaw = null;
+      lancer(car, a);
       if (e.tp != null) car.thirdPerson = !!e.tp;
-      if (Number.isFinite(e.teinte)) rig?.setPaint?.(e.teinte);
-      anchor.position.set(a.x, a.y, a.z);
+      M.peindre(e.teinte);
+      M.ancre.position.set(a.x, a.y, a.z);
       R.idx = n - 2;
       ctx.tenirGaz?.(3000);
       notify?.('🏁 Route des Alpes, sens du retour — Lyon est au bout, par le tunnel du Vuache.', 6000);
@@ -665,40 +656,37 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     const x = xs[i] + (xs[i + 1] - xs[i]) * k + tz * o, z = zs[i] + (zs[i + 1] - zs[i]) * k - tx * o;
     const y = ys[i] + (ys[i + 1] - ys[i]) * k + 0.04;
     ctx.teleportVehicle?.(x, y, z);
-    car.heading = Math.atan2(-tx, -tz) + (e.dh ?? 0);
-    car.vx = tx * (e.vF ?? 0) + tz * (e.vL ?? 0);
-    car.vz = tz * (e.vF ?? 0) - tx * (e.vL ?? 0);
-    car.speed = e.vF ?? 0;
-    car.yawRate = 0; car.steer = 0; car.drifting = false; car.driftCharge = 0; // (stepCar ne les pose qu'à sa première image sans vitesse)
-    car.camYaw = null;
+    const vF = e.vF ?? 0, vL = e.vL ?? 0;
+    lancer(car, { yaw: Math.atan2(-tx, -tz) + (e.dh ?? 0), vx: tx * vF + tz * vL, vz: tz * vF - tx * vL, vF });
     if (e.tp != null) car.thirdPerson = !!e.tp;
-    if (Number.isFinite(e.teinte)) rig?.setPaint?.(e.teinte);
-    anchor.position.set(x, y, z);
+    M.peindre(e.teinte);
+    M.ancre.position.set(x, y, z);
     R.idx = i;
     // gaz tenus jusqu'au premier geste dans cette page (3 s au plus)
     ctx.tenirGaz?.(3000);
   };
   const gate = { x: cur.x, z: cur.z, r: 4, label: '', action: () => (car ? descendre() : monter()) };
   ctx.interactables.push(gate);
-  // choisir sa voiture : panneau planté à côté de la grille
+  // choisir sa machine : panneau planté à côté de la grille
   const sChoix = (C.sGrille ?? sDepart - 45) - 15, offChoix = inTunI(iOf(sChoix)) ? TUN_HW - 0.5 : HALFW + 3.2;
   const iChoix = iOf(sChoix), [cux, cuz] = tan(iChoix);
   const choixPos = { x: xs[iChoix] - cuz * offChoix, z: zs[iChoix] + cux * offChoix };
-  panneau(sChoix, -1, offChoix, texte(['🏎️ CHOISIR SA VOITURE', 'E'], { w: 1024, h: 384, fond: '#121a26', coul: '#f2c230', bord: '#f2c230', taille: 100 }), 1.8, 0.68, 1.0);
+  panneau(sChoix, -1, offChoix, texte(['🏎️ CHOISIR 🏍️', 'VOITURE OU MOTO'], { w: 1024, h: 384, fond: '#121a26', coul: '#f2c230', bord: '#f2c230', taille: 100 }), 1.8, 0.68, 1.0);
   ctx.interactables.push({
     x: choixPos.x, z: choixPos.z, r: 3,
-    label: 'E — 🏎️ Choisir sa voiture',
+    label: 'E — 🏎️ 🏍️ Choisir voiture ou moto',
     when: () => !car,
     action: () => ouvrirChoix({
-      titre: '🏎️ Ta voiture pour la course',
+      titre: '🏁 Ta machine pour la course',
       options: VOITURES.map(([t, nom], k) => ({
-        label: `${nom[0].toUpperCase()}${nom.slice(1)} · ${Math.round(carSpec(t).maxSpeed * 1.4 * 3.6)} km/h${k === choix ? ' ✓' : ''}`,
+        label: `${nom[0].toUpperCase()}${nom.slice(1)} · ${vitesseMax(t, ...(t === 'moto' ? [REGLAGE.vmaxMoto, REGLAGE.accMoto] : [REGLAGE.vmax, REGLAGE.acc]))} km/h${k === choix ? ' ✓' : ''}`,
         action: () => {
-          choix = k;
+          choix = k; forcee = null;
           try { localStorage.setItem('lyon_route_voiture', t); } catch { /* rien */ }
           cur.x = xs[iGrille]; cur.z = zs[iGrille]; cur.yaw = yawAt(iGrille);
-          poser();
-          notify?.(`🏎️ ${nom[0].toUpperCase()}${nom.slice(1)} t'attend sur la grille.`, 3000);
+          poser(); chargerRec();
+          if (R.phase !== 'attente') { R.phase = 'attente'; R.next = 0; R.splits = []; }
+          notify?.(`${picto()} ${nom[0].toUpperCase()}${nom.slice(1)} t'attend sur la grille.`, 3000);
         },
       })),
     }),
@@ -713,14 +701,15 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   hud.innerHTML = '<span id="ch-t" style="font:800 24px ui-monospace,monospace;min-width:5.5em">0:00,0</span><span id="ch-pc"></span><span id="ch-d"></span><span id="ch-rec" style="opacity:.75;font-weight:600"></span><button id="ch-reset" title="Reprendre au départ (Retour arrière)" style="border:0;border-radius:8px;padding:4px 9px;background:#2a3a50;color:#fff;font:700 15px system-ui;cursor:pointer">↩</button>';
   document.body.appendChild(hud);
   const elT = hud.querySelector('#ch-t'), elPC = hud.querySelector('#ch-pc'), elD = hud.querySelector('#ch-d'), elRec = hud.querySelector('#ch-rec');
-  let rec = null;
-  try { rec = JSON.parse(localStorage.getItem(CLE) || 'null'); } catch { rec = null; }
+  let rec = null; // (record de la catégorie en cours : voiture ou moto)
+  const cat = () => (M.moto ? 'moto' : 'auto');
   const R = { phase: 'attente', t0: 0, ms: 0, next: 0, splits: [], idx: iGrille, dT: 0 };
   const majRec = () => { elRec.textContent = rec?.best ? `record ${fmt(rec.best)}` : ''; };
-  majRec();
+  const chargerRec = () => { try { rec = JSON.parse(localStorage.getItem(CLES[cat()]) || 'null'); } catch { rec = null; } majRec(); };
+  chargerRec();
   const consigne = () => {
     elT.textContent = '0:00,0';
-    elPC.textContent = car ? '🏁 Franchis la ligne : le chrono part !' : '🏎️ E : monter en voiture';
+    elPC.textContent = car ? '🏁 Franchis la ligne : le chrono part !' : `${picto()} E : ${M.moto ? 'monter sur la moto' : 'monter en voiture'}`;
     elD.textContent = '';
   };
   consigne();
@@ -739,7 +728,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     R.phase = 'attente'; R.next = 0; R.splits = []; R.idx = iGrille; R.ms = 0;
     cur.x = xs[iGrille]; cur.z = zs[iGrille]; cur.yaw = yawAt(iGrille);
     if (car) {
-      const pz = roadPose(H, cur.x, cur.z, cur.yaw, {});
+      const pz = roadPose(ctx.terrainHeight, cur.x, cur.z, cur.yaw, {});
       controls?.teleport?.(cur.x, pz.y + 0.3, cur.z);
       car.heading = cur.yaw; car.speed = 0; car.vx = null; car.vz = null;
     } else poser();
@@ -755,13 +744,13 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     R.phase = 'fini';
     const ms = R.ms;
     const record = !rec?.best || ms < rec.best;
-    if (record) { rec = { best: ms, splits: R.splits.slice() }; try { localStorage.setItem(CLE, JSON.stringify(rec)); } catch { /* rien */ } }
+    if (record) { rec = { best: ms, splits: R.splits.slice() }; try { localStorage.setItem(CLES[cat()], JSON.stringify(rec)); } catch { /* rien */ } }
     majRec();
     elT.textContent = fmt(ms);
     elPC.textContent = '🏁 ARRIVÉE';
     (audio.trophy ?? audio.reward)?.call(audio);
-    submitScore?.('route-alpes', 36000 - Math.round(ms / 100));
-    // pas de panneau : on reste au volant, le tunnel des Chavants mène à Chamonix
+    submitScore?.(JEUX[cat()], 36000 - Math.round(ms / 100));
+    // pas de panneau : on continue de rouler, le tunnel des Chavants mène à Chamonix
     notify?.(`🏁 ${fmt(ms)}${record ? ' — RECORD ! 🎉' : ` (record ${fmt(rec.best)})`} · Continue dans le tunnel : Chamonix est au bout. ↩ pour recommencer.`, 9000);
     elPC.textContent = '🏁 ARRIVÉE · tunnel → Chamonix';
   };
@@ -794,8 +783,8 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       monter();
     }
     // l'interaction suit la voiture
-    if (car) { const p = ctx.playerPos?.(); if (p) { gate.x = p.x; gate.z = p.z; } gate.label = 'E — Couper le moteur et sortir'; gate.r = 4; }
-    else { gate.x = cur.x; gate.z = cur.z; gate.label = `E — 🏎️ Monter dans ${VOITURES[choix][1]}`; gate.r = 4; }
+    if (car) { const p = ctx.playerPos?.(); if (p) { gate.x = p.x; gate.z = p.z; } gate.label = M.moto ? 'E — Descendre de la moto' : 'E — Couper le moteur et sortir'; gate.r = 4; }
+    else { gate.x = cur.x; gate.z = cur.z; gate.label = `E — ${picto()} Monter ${M.moto ? 'sur' : 'dans'} ${(forcee ?? VOITURES[choix])[1]}`; gate.r = 4; }
     const p = ctx.playerPos?.();
     if (!p) return;
     const lat = suivre(p.x, p.z), s = R.idx * step;
@@ -835,6 +824,6 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const [gux, guz] = tan(iGrille);
   const sx = cur.x - guz * (HALFW + 0.9), sz = cur.z + gux * (HALFW + 0.9);
   ctx.villeSpawn = { x: sx, y: H(sx, sz) + 0.2, z: sz, ry: cur.yaw };
-  ctx.course = { R, reprendre, monter, descendre, get car() { return car; }, data: C, isTouch };
+  ctx.course = { R, machine: M, reprendre, monter, descendre, get car() { return car; }, data: C, isTouch };
   return ctx.course;
 }

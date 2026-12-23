@@ -755,7 +755,7 @@ async function boot() {
     net.setWorldOffset(VILLE_OFFSET);
     applyViewDistance(quality.preset);
     ui.toast(villeData.course
-      ? '🏁 Course Lyon → Mont Blanc ! Monte dans ta voiture (E), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
+      ? '🏁 Course Lyon → Mont Blanc ! Prends ta machine (E ; voiture ou moto au panneau), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
       : `🏔️ Bienvenue à ${villeData.nom} — relief : Terrarium (AWS), données © OpenStreetMap`, 9000);
   } else if (osmData?.buildings?.length > 50) {
     ctx.palier = () => quality.level;

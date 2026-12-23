@@ -1,6 +1,6 @@
 // Banc du passage Lyon → route des Alpes SANS écran (cadre monde.html) :
 // ouvre le cadre, prend une voiture, entre dans le tunnel de l'Est et suit
-// l'échange des deux pages. node tools/banc-cadre.mjs [--out=dossier] [--palier=bas]
+// l'échange des deux pages. node tools/banc-cadre.mjs [--out=dossier] [--palier=bas] [--quoi=moto]
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -44,9 +44,17 @@ await A.fill('input[placeholder="Ton pseudo"]', `Cadre${Date.now() % 1e6}`);
 await A.click('#name-go', { noWaitAfter: true, timeout: 120000 });
 await A.waitForFunction(() => window.__game?.ctx?.voyage?.depart && window.__game.ctx.worldBound, null, { timeout: 600000 });
 console.log('Lyon prêt en', Date.now() - t0, 'ms');
-const dep = await A.evaluate(async () => {
+const dep = await A.evaluate(async (moto) => {
   const g = window.__game, d = g.ctx.voyage.depart;
   if (!d.tunnel) return null;
+  if (moto) {
+    const k = g.ctx.motos.liste.findIndex((v) => v.t === 1), x = d.x - d.ux * 40, z = d.z - d.uz * 40; // (la bleue : la teinte doit suivre)
+    g.ctx.motos.prendre(k);
+    g.ctx.teleportVehicle(x, g.ctx.terrainHeight(x, z), z);
+    g.controls.vehicle.heading = Math.atan2(-d.ux, -d.uz);
+    g.state.pointerLocked = true; g.controls.setPedals(1, 0);
+    return d;
+  }
   const m = await import('/src/world/carModels.js');
   const S = m.carSpec('coupe'), rig = m.takeSharedRig(g.ctx.scene, 'coupe', 0x7a1f4a);
   const x = d.x - d.ux * 40, z = d.z - d.uz * 40, y = g.ctx.terrainHeight(x, z);
@@ -56,12 +64,12 @@ const dep = await A.evaluate(async () => {
   g.state.pointerLocked = true; g.controls.setPedals(1, 0);
   window.__car = car;
   return d;
-});
+}, arg('quoi', '') === 'moto');
 if (!dep) { console.log('pas de tunnel de l’Est (arche en repli)'); await browser.close(); process.exit(1); }
 const etat = (f) => f.evaluate(() => {
   const g = window.__game; if (!g) return null;
   const p = g.controls.position, v = g.controls.vehicle;
-  return { ville: new URLSearchParams(location.search).get('ville'), x: +p.x.toFixed(1), z: +p.z.toFixed(1), v: v ? +(v.speed ?? 0).toFixed(1) : null, conduit: g.state.driving };
+  return { ville: new URLSearchParams(location.search).get('ville'), x: +p.x.toFixed(1), z: +p.z.toFixed(1), v: v ? +(v.speed ?? 0).toFixed(1) : null, conduit: g.state.driving, kind: v?.kind, teinte: (v?.rig?.paint ?? v?.paint)?.toString(16), pilote: !!g.ctx.selfPose };
 }).catch(() => null);
 let vu = 0, tEch = 0, pauses = [], sansFin = 0;
 let dernier = Date.now();

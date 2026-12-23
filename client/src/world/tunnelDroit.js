@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { TUN_HW, TUN_MUR, TUN_CLE, TUN_PAS, tunnelDecor } from './tunnelDecor.js';
 import { cadre } from '../cadre.js';
+import { DEUX_ROUES, teinteDe } from './machine.js';
 
 // o : { x0, z0, y0, ux, uz (sens où l'on s'enfonce), long, fantome (m dessinés au-delà), tete: { titre, sous } | null,
 //       sens: 1 | -1 (sens de défilement des luminaires), phase (m), leve, surAxe(axe, d) }
@@ -154,10 +155,10 @@ export function tubeDroit(ctx, o) {
   return { rep, dedans, P, sol, LONG, GAL, x0, z0, y0, ux, uz, sens, phase, cap: Math.atan2(-ux, -uz), group: G, arrivee };
 }
 
-// PASSAGE : quand on s'enfonce en voiture dans le tube, le monde `ville`
+// PASSAGE : quand on s'enfonce en voiture ou à moto dans le tube, le monde `ville`
 // (null : Lyon) se charge caché ; prêt, on y est reposé au même endroit du
 // tube (`porte` dit au monde suivant par quel tunnel on arrive). `voiture()`
-// rend la voiture conduite ({ vx, vz, heading, kind, rig, thirdPerson }) ou
+// rend la machine conduite ({ vx, vz, heading, kind, rig, thirdPerson }) ou
 // null, `pos()` sa position. Tant que le monde suivant n'est pas prêt, le tube
 // ne finit JAMAIS : avant le bout, la voiture est ramenée en arrière d'un
 // nombre entier de luminaires (tout est identique tous les 12 m : rien ne se
@@ -188,7 +189,8 @@ export function passage(ctx, tube, { ville, porte, voiture, pos, repli, seuil = 
         demande = true; pret = false;
         try {
           sessionStorage.setItem('lyon_voyage', '1');
-          sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville: ville ?? 'lyon', porte, type: v.kind, teinte: v.rig?.paint, date: Date.now() }));
+          sessionStorage.setItem(DEUX_ROUES, v.moto ? '1' : '0');
+          sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville: ville ?? 'lyon', porte, type: v.kind, teinte: teinteDe(v), date: Date.now() }));
         } catch { /* le monde suivant choisira sa voiture */ }
         cadre.precharger(search);
       }
@@ -196,7 +198,7 @@ export function passage(ctx, tube, { ville, porte, voiture, pos, repli, seuil = 
         passe = true;
         cadre.passer({
           porte, d: tube.sens * d + tube.phase, o: t, dh: v.heading - cap, vF, vL: (v.vx ?? 0) * uz - (v.vz ?? 0) * ux,
-          type: v.kind, teinte: v.rig?.paint, tp: v.thirdPerson !== false, date: Date.now(),
+          type: v.kind, teinte: teinteDe(v), tp: v.thirdPerson !== false, date: Date.now(),
         });
         return;
       }

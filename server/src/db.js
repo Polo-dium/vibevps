@@ -97,6 +97,7 @@ const BUILTINS = [
   ['parkour', 'PARKOUR DES TOITS'], // 36000 − dixièmes, comme les courses
   ['route-mont-blanc', 'LYON → MONT BLANC'], // course de la route des Alpes, même barème (1er tracé, 4,6 km)
   ['route-alpes', 'LYON → MONT BLANC'], // tracé long à trois tunnels (19/12/2026), même barème
+  ['route-alpes-moto', 'LYON → MONT BLANC · MOTO'], // le même tracé, à moto
   ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)
   ['invasion', 'INVASION DES GONES'], // zombies dégommés en une nuit
   ['peche', 'CONCOURS DE PÊCHE'], // taille du poisson en cm

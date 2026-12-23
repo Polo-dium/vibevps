@@ -67,7 +67,7 @@ export function creerDeparts(ctx) {
         const t = ctx.voyage?.depart;
         choisir('🏎️ Courses en voiture', 'Laquelle ?', [
           choulans(),
-          ctx.voyage && { nom: '🏔️ Lyon → Mont Blanc', texte: '12 km de route des Alpes, trois tunnels.', x: t?.x, z: t?.z, emmener: 'Aller à la ligne de départ', aller: () => ctx.voyage.partir('route', 'Lyon') },
+          ctx.voyage && { nom: '🏔️ Lyon → Mont Blanc', texte: '12 km de route des Alpes, trois tunnels. En voiture ou à moto : sur la grille, le panneau « Choisir » propose les deux.', x: t?.x, z: t?.z, emmener: 'Aller à la ligne de départ', aller: () => ctx.voyage.partir('route', 'Lyon') },
         ]);
       },
     },

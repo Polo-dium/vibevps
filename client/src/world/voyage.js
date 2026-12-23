@@ -14,6 +14,7 @@
 //   - JUMELLES (touche Z hors arène, bouton 🔭) : ×8, masque à deux oculaires,
 //     regard ralenti (`state.lookScale`), arme rangée.
 import { franchissement, entrerTunnel } from './raccordAlpes.js';
+import { passable } from './machine.js';
 import { buildTunnelLyon } from './tunnelLyon.js';
 import * as THREE from 'three';
 import { state } from '../state.js';
@@ -57,7 +58,7 @@ function partir(vers, depuis) {
     '🚆 Le train arrive en gare de la Part-Dieu.',
   ] : route ? [
     '🏁 Course chronométrée : 5 points de passage, record personnel.',
-    '🏎️ Ta voiture t’attend sur la grille — le panneau à côté permet d’en changer.',
+    '🏎️ Ta voiture t’attend sur la grille — le panneau à côté permet d’en changer, ou de prendre une moto 🏍️.',
     '🏔️ Au bout de la vallée : le Mont Blanc, puis Chamonix.',
   ] : [
     '🏔️ Chamonix, 1 035 m, au pied du Mont Blanc (4 807 m) — le relief est le vrai (IGN).',
@@ -434,8 +435,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       // (19/12/2026, Polo : « partir directement de Lyon ») sans guidage aussi,
       // mais alors seulement en SORTANT de la ville (l'arche franchie vers l'extérieur)
       const guide = !!ctx.guide?.active?.passage;
-      if (!state.driving || !v?.rig || !v.kind ||
-          v.bike || v.plane || v.remoteControl || ctx.inHiFi || state.overlayOpen ||
+      if (!state.driving || !passable(v) || ctx.inHiFi || state.overlayOpen ||
           state.chatOpen || state.photoMode || state.killcam || state.tournage) {
         precedent = null;
         return;
