@@ -1675,8 +1675,9 @@ async function boot() {
   // Momo l'armurier, au pied de la Grande Roue : quête persistante qui
   // s'appuie sur les armes déjà enregistrées dans l'inventaire du compte.
   // Encart de quête partagé : mission d'un PNJ d'abord, sinon l'arsenal
-  let weaponQuestHud = null, missionQuestHud = null;
-  const showQuest = () => ui.setQuest(missionQuestHud ?? weaponQuestHud);
+  let weaponQuestHud = null, missionQuestHud = null, goneQuestHud = null;
+  const showQuest = () => ui.setQuest(missionQuestHud ?? goneQuestHud ?? weaponQuestHud);
+  ctx.setGoneQuest = (q) => { goneQuestHud = q; showQuest(); };
   ctx.setMissionQuest = (q) => { missionQuestHud = q; showQuest(); };
   buildWeaponQuest(ctx, {
     getStatus: () => state.arsenalQuest,
@@ -2966,6 +2967,7 @@ async function boot() {
       quartiers: () => ctx.quartiers?.open(),
       crewInfo: () => ctx.quartiers?.crewInfo?.(),
       clip: () => ctx.clips?.open(),
+      enquete: () => ctx.goneQuest?.montrer(),
       invite: () => ui.invite(),
       quality,
     });

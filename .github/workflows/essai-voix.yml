@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/voix-pnj]
-    paths: [tools/voix/comparer.py, .github/workflows/essai-voix.yml]
+    paths: [tools/voix/comparer.py, tools/voix/essai-serveur.mjs, .github/workflows/essai-voix.yml]
 
 permissions:
   contents: write
@@ -30,6 +30,9 @@ jobs:
           mkdir -p /tmp/pocket && gh release download -R kyutai-labs/pocket-tts -p 'pocket-tts-*-x86_64-unknown-linux-gnu.tar.gz' -D /tmp/pocket
           tar xzf /tmp/pocket/*.tar.gz -C /tmp/pocket && find /tmp/pocket -maxdepth 2 | head
           node tools/install-piper.mjs /tmp/piper fr_FR-tom-medium fr_FR-siwis-medium
+      - name: Chemin du vrai serveur (2 cœurs)
+        env: { PIPER_AUTO_INSTALL: '0' }
+        run: taskset -c 0,1 node tools/voix/essai-serveur.mjs
       - run: python tools/voix/comparer.py out
       - name: Publier
         env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }

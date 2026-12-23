@@ -157,6 +157,7 @@ function buildSalle(ctx) {
   patron.group.position.set(px, pocket.y, pz);
   patron.group.rotation.y = Math.PI / 2; // face au comptoir et à la salle
   ctx.scene.add(patron.group);
+  (ctx.tetesPnj ??= {}).patronne = patron.group.position; // bulle de quête (goneQuest.js)
   swapForAvatar(ctx, patron.group, 'female_adult_02', { interieur: true });
   donnerVisage(ctx, 'patronne', () => patron.group.userData.avatar?.group);
   const [ix, iz] = k.world(8, cv + 1.2);
@@ -166,7 +167,7 @@ function buildSalle(ctx) {
       const pick = () => PATRON[Math.floor(Date.now() / 15000) % PATRON.length];
       if (ctx.talkTo?.('patronne', {
         title: 'La Mère Fanchon, patronne du Café des Gones', emoji: '☕',
-        greet: 'Entre, ma poule ! Un petit pot, des gratons ?', fallback: pick,
+        fallback: pick,
       })) return;
       ctx.notify?.(pick());
     },

@@ -7,10 +7,12 @@ import { EN } from '../i18n.js';
 import { audio, getAudioGraph } from '../audio.js';
 import { rainAmount } from '../world/weather.js';
 import { emotionA } from '../../../shared/emotions.js';
+import { phrases } from '../../../shared/phrases.js';
+import { BONJOURS } from '../../../shared/pnj-textes.js';
 import { enveloppe, rythme, retardAudio } from '../voixSignal.js';
 
 // Repli speechSynthesis : une hauteur de voix par PNJ
-const PITCH = { patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0 };
+const PITCH = { marchande: 1.15, patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0 };
 
 // Reconnaissance vocale NATIVE (Chrome Android/PC, Safari) : texte en direct,
 // rien à envoyer au serveur. Sinon repli whisper.cpp (/api/stt).
@@ -113,7 +115,7 @@ export function createTalk(ctx) {
     niveau = fn;
     vue?.parler(fn);
   }
-  let npc = null, busy = false, source = null, numero = 0;
+  let npc = null, busy = false, source = null, numero = 0, paroles = 0;
   // MODE VOIX (18/12/2026, Polo : « lui parler directement, sans la grosse
   // interface avec tout le texte devant ») : avec le micro natif, on parle au
   // personnage comme à quelqu'un — pas de panneau, le jeu continue (regard
@@ -242,6 +244,7 @@ export function createTalk(ctx) {
   }
 
   function stopVoice() {
+    numero++; // les phrases qui restaient à dire ne partiront pas
     animer(null);
     try { source?.stop(); } catch { /* déjà fini */ }
     source = null;
@@ -249,49 +252,52 @@ export function createTalk(ctx) {
   }
 
   // Résolue quand le PNJ a fini de parler (le micro peut alors se rouvrir)
-  async function sayAloud(text, ttsId, emotions, fichier) {
+  async function sayAloud(text, tts, emotions, fichier) {
     speaking = true; relance = 0; barState();
-    try { await dire(text, ttsId, emotions, fichier); } finally { speaking = false; barState(); }
+    const n = ++paroles;
+    try { await dire(text, tts, emotions, fichier); } finally { if (n === paroles) { speaking = false; barState(); } } // (coupée par la suivante : celle-ci parle encore)
   }
   // Une réplique de quête : texte écrit, voix ENREGISTRÉE (public/voix, en français), mine
   const direEcrite = (l) => sayAloud(l.texte, null, l.mine ? [[0, l.mine]] : undefined, l.voix && `/voix/${l.voix}.mp3`);
+  // Le bonjour (shared/pnj-textes.js) : voix enregistrée, elle part tout de suite.
+  // Jamais deux fois le même d'affilée.
+  const vus = {};
+  function bonjour(id) {
+    const v = BONJOURS[id];
+    if (!v) return null;
+    const i = vus[id] = ((vus[id] ?? Math.floor(Math.random() * v.length)) + 1) % v.length;
+    return { texte: v[i][EN ? 1 : 0], voix: EN ? null : `pnj/${id}_${i}`, mine: v[i][2] };
+  }
   const tour = () => { // une fermeture ou une nouvelle réplique annule ce qui se charge encore
     const cur = npc, n = numero;
     return () => npc === cur && !!npc && n === numero;
   };
-  async function dire(text, ttsId, emotions, fichier) {
+  const lire = async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw Error(`voix ${res.status}`);
+    return getAudioGraph().ctx.decodeAudioData(await res.arrayBuffer());
+  };
+  // `tts` : un identifiant par phrase (server/src/tts.js). La première est dite
+  // dès qu'elle est prête, les suivantes se fabriquent pendant ce temps.
+  async function dire(text, tts, emotions, fichier) {
     stopVoice();
-    numero++;
     exprimer(emotionA(emotions, 0)); // la mine d'abord, la voix ensuite
     const cur = npc, mienne = tour(); // la voix de l'un ne doit pas sortir dans le dialogue d'un autre
-    const url = fichier ?? (ttsId && !EN ? `/api/tts/${ttsId}` : null); // (voix Piper : françaises seulement)
-    if (url) {
-      try {
-        const res = await fetch(url);
-        if (res.ok) {
-          const { ctx: ac, master } = getAudioGraph();
-          const buf = await ac.decodeAudioData(await res.arrayBuffer());
-          if (!mienne()) return; // parti entre-temps
-          const g = ac.createGain();
-          g.gain.value = fichier ? 1 : 1.6; // Piper sort assez bas face aux effets du jeu
-          const src = ac.createBufferSource();
-          source = src;
-          src.buffer = buf;
-          src.connect(g).connect(master);
-          const done = new Promise((r) => { src.onended = r; });
-          const departAudio = ac.currentTime;
-          src.start();
-          if (aVisage(cur)) {
-            const horloge = () => ac.currentTime - departAudio - retardAudio(ac);
-            const niveauVoix = enveloppe(buf, horloge);
-            // l'expression change au bon moment de la phrase (un peu avant le mot)
-            animer(() => { const m = emotionA(emotions, (horloge() + 0.15) / buf.duration); if (m !== mine) exprimer(m); return niveauVoix(); });
-          }
-          await done;
-          if (source === src) { source = null; animer(null); }
-          return;
-        }
-      } catch { /* repli navigateur */ }
+    const urls = fichier ? [fichier] : EN ? [] : [tts ?? []].flat().map((id) => `/api/tts/${id}`); // (voix françaises seulement)
+    if (urls.length) {
+      const bouts = phrases(text), total = Math.max(1, text.length);
+      const parts = bouts.length === urls.length ? bouts.map((b) => b.length / total) : urls.map(() => 1 / urls.length);
+      const sons = urls.map((u) => lire(u).catch(() => null));
+      let debut = 0, dit = false;
+      for (let i = 0; i < sons.length; i++) {
+        const buf = await sons[i];
+        if (!mienne()) return; // parti entre-temps, ou coupé
+        if (buf) { dit = true; await jouerVoix(buf, cur, fichier ? 1 : 1.25, emotions, debut, parts[i]); }
+        else if (!dit) break; // pas de voix du serveur : celle du navigateur
+        if (!mienne()) return;
+        debut += parts[i];
+      }
+      if (dit) return;
     }
     if (!mienne()) return;
     const approximation = aVisage(cur) ? () => (window.speechSynthesis?.speaking ? rythme() : 0) : null;
@@ -301,6 +307,28 @@ export function createTalk(ctx) {
     await new Promise((r) => setTimeout(r, 300));
     while ('speechSynthesis' in window && speechSynthesis.speaking) await new Promise((r) => setTimeout(r, 200));
     if (approximation && niveau === approximation) animer(null);
+  }
+  // Un morceau de réplique ; `debut` et `part` : sa place dans la réplique (0 à 1)
+  async function jouerVoix(buf, cur, volume, emotions, debut, part) {
+    const { ctx: ac, master } = getAudioGraph();
+    const g = ac.createGain();
+    g.gain.value = volume;
+    const src = ac.createBufferSource();
+    source = src;
+    src.buffer = buf;
+    src.connect(g).connect(master);
+    const fini = new Promise((r) => { src.onended = r; });
+    const departAudio = ac.currentTime;
+    src.start();
+    if (aVisage(cur)) {
+      const horloge = () => ac.currentTime - departAudio - retardAudio(ac);
+      const niveauVoix = enveloppe(buf, horloge);
+      // l'expression change au bon moment de la phrase (un peu avant le mot)
+      animer(() => { const m = emotionA(emotions, debut + part * Math.min(1, (horloge() + 0.15) / buf.duration)); if (m !== mine) exprimer(m); return niveauVoix(); });
+    }
+    await fini;
+    g.disconnect();
+    if (source === src) { source = null; animer(null); }
   }
 
   // --- Micro NATIF : résultats intermédiaires écrits en direct dans le
@@ -542,13 +570,20 @@ export function createTalk(ctx) {
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     log.innerHTML = '';
     ctx.missions?.noteNpc(id);
+    if (available && !EN) apiFetch('/npc/open', { method: 'POST', body: JSON.stringify({ npc: id }) }).catch(() => {}); // réveille la voix
     const back = ctx.missions?.handIn(id);
     const beat = !back && ctx.goneQuest?.beat(id);
     acts.innerHTML = '';
     acts.classList.add('hidden');
     if (back) giveBack(npc, back);
     else if (beat) showBeat(npc, beat);
-    else if (opts.greet) line('npc', opts.greet);
+    const salut = !back && !beat && available ? bonjour(id) : null;
+    if (salut) {
+      line('npc', salut.texte);
+      const cur = npc;
+      // muet sans fichier (anglais) ; ensuite, en mode voix, à toi de parler
+      (salut.voix ? direEcrite(salut) : Promise.resolve()).then(() => { if (npc === cur && voix() && !busy && !speaking) listenNative(); });
+    }
     questState();
     showGate(available && !state.age16);
     // sans IA (ou moins de 16 ans), le panneau ne sert qu'à la quête : pas de saisie
@@ -557,7 +592,7 @@ export function createTalk(ctx) {
     // étape de quête à boutons se lit dans le panneau)
     if (compact && SR && available && state.age16 && !back && !beat) {
       montrerBarre();
-      if (opts.greet) sousTitre('npc', opts.greet);
+      if (salut) sousTitre('npc', salut.texte);
       return;
     }
     el.classList.remove('hidden');
@@ -566,7 +601,7 @@ export function createTalk(ctx) {
     micState();
     // mode conversation : on écoute tout de suite (pas de clavier sur mobile)
     if (!state.age16 && available) return; // la case d'âge d'abord
-    if (handsFree) setTimeout(listenNative, 250);
+    if (handsFree) { if (!speaking) setTimeout(listenNative, 250); }
     else setTimeout(() => input.focus(), 30);
   }
 

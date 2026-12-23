@@ -7,6 +7,21 @@ de transcription en comprend. Lancé par .github/workflows/essai-voix.yml.
 """
 import difflib, glob, json, os, re, subprocess, sys, time, unicodedata, urllib.request, urllib.parse
 import numpy as np, soundfile as sf
+
+
+def hauteur(f):
+    """fréquence médiane de la voix (autocorrélation), en Hz"""
+    x, sr = sf.read(f, dtype='float32')
+    x = x if x.ndim == 1 else x.mean(1)
+    h = []
+    for i in range(0, len(x) - sr // 20, sr // 50):
+        w = x[i:i + sr // 20] * np.hanning(sr // 20)
+        if np.sqrt((w * w).mean()) < .02: continue
+        a = np.correlate(w, w, 'full')[len(w) - 1:]; lo, hi = sr // 350, sr // 65
+        k = lo + int(a[lo:hi].argmax())
+        if a[k] > .45 * a[0]: h.append(sr / k)
+    return round(float(np.median(h))) if h else 0
+
 S = sys.argv[1]; os.makedirs(S, exist_ok=True)
 LONG = "Ah mon gone, t'as bien fait de pousser la porte ! Aujourd'hui j'ai une quenelle de brochet sauce Nantua, et un pot de côtes-du-rhône qui n'attend que toi. Assieds-toi donc, je t'apporte ça."
 COURT = "Salut mon gone ! Qu'est-ce que je te sers ?"
@@ -36,7 +51,7 @@ def demander(texte, voix, f):
 
 
 exe = glob.glob('/tmp/pocket/**/pocket-tts', recursive=True)[0]
-for langue, opts, voix in [('french', [], HOMMES + FEMMES), ('french', ['--quantize'], ['jean', 'estelle']), ('french_24l', [], ['jean', 'javert', 'estelle'])]:
+for langue, opts, voix in [('french', ['--quantize'], HOMMES + FEMMES), ('french_24l', [], ['jean', 'estelle'])]:
     nom = langue + ('_q' if opts else '')
     p = subprocess.Popen(['taskset', '-c', '0,1', exe, 'serve', '--port', '8123', '--language', langue, *opts], env=env, stdout=open(f'/tmp/{nom}.log', 'w'), stderr=subprocess.STDOUT)
     for _ in range(600):
@@ -53,7 +68,7 @@ for langue, opts, voix in [('french', [], HOMMES + FEMMES), ('french', ['--quant
             c = demander(COURT, v, '/tmp/c.wav')
             r = demander(LONG, v, '/tmp/w.wav'); r['court'] = c['total']; r['courtPremier'] = c['premier']
             rss = int(re.search(r'VmHWM:\s+(\d+)', open(f'/proc/{p.pid}/status').read())[1]) // 1024
-            mp3('/tmp/w.wav', k); R[k] = {**r, 'Mo': rss}
+            mp3('/tmp/w.wav', k); R[k] = {**r, 'Mo': rss, 'hz': hauteur('/tmp/w.wav')}
         except Exception as e:
             R[k] = {'erreur': str(e)}
         print(k, R[k], flush=True)
@@ -69,7 +84,7 @@ try:
         t = time.time(); w, d = tts.synthesize(LONG, voice_style=st, lang='fr'); T = time.time() - t
         tts.save_audio(w, '/tmp/w.wav'); mp3('/tmp/w.wav', f'supertonic_{v}')
         d = float(np.ravel(d)[0])
-        R[f'supertonic_{v}'] = {'total': round(T, 2), 'court': round(c, 2), 'duree': round(d, 2), 'vitesse': round(d / T, 2)}
+        R[f'supertonic_{v}'] = {'hz': hauteur('/tmp/w.wav'), 'total': round(T, 2), 'court': round(c, 2), 'duree': round(d, 2), 'vitesse': round(d / T, 2)}
         print(v, R[f'supertonic_{v}'], flush=True)
 except Exception as e:
     print('supertonic :', repr(e))
@@ -78,8 +93,9 @@ piper = '/tmp/piper/piper/piper'
 for m in ['fr_FR-tom-medium', 'fr_FR-siwis-medium']:
     for nom, texte in (('court', COURT), ('long', LONG)):
         t = time.time()
-        subprocess.run(['taskset', '-c', '0,1', piper, '--model', f'/tmp/piper/voices/{m}.onnx', '--output_file', '/tmp/w.wav', '--quiet'], input=texte.encode(), check=True)
+        if subprocess.run(['taskset', '-c', '0,1', piper, '--model', f'/tmp/piper/voices/{m}.onnx', '--output_file', '/tmp/w.wav', '--quiet'], input=texte.encode()).returncode: print(m, nom, 'plante'); continue
         R.setdefault(f'piper_{m}', {})[nom] = round(time.time() - t, 2)
+    if f'piper_{m}' not in R: continue
     R[f'piper_{m}']['Ko'] = os.path.getsize('/tmp/w.wav') // 1024
     mp3('/tmp/w.wav', f'piper_{m}')
 

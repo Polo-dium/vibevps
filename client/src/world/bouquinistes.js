@@ -125,6 +125,7 @@ export function buildBouquinistes(ctx, data) {
     h.position.set(mid.x + a * c + b * s, mid.y, mid.z - a * s + b * c);
     h.rotation.y = mid.yaw - Math.PI / 2;
     ctx.scene.add(h);
+    (ctx.tetesPnj ??= {}).bouquiniste = h.position; // bulle de quête (goneQuest.js)
     swapForAvatar(ctx, h, 'male_adult_05');
     donnerVisage(ctx, 'bouquiniste', () => h.userData.avatar?.group);
   }
@@ -139,7 +140,7 @@ export function buildBouquinistes(ctx, data) {
       const pick = () => T[Math.floor(Date.now() / 60000) % T.length];
       if (ctx.talkTo?.('bouquiniste', {
         title: 'Monsieur Gaspard, bouquiniste', emoji: '📚',
-        greet: 'Bonjour. Vous cherchez un livre, ou une histoire de Lyon ?', fallback: pick,
+        fallback: pick,
       })) return;
       ctx.notify?.('📚 ' + pick());
     },

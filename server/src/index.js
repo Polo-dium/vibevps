@@ -11,7 +11,7 @@ import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
 import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES } from './osmUpdate.js';
 import { envoyerGz } from './fichiersGz.js';
-import { startPiperAutoInstall, ttsAvailable } from './tts.js';
+import { startVoixAutoInstall, ttsAvailable } from './tts.js';
 import { startWhisperAutoInstall, sttAvailable } from './stt.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -176,8 +176,8 @@ server.listen(PORT, () => {
       ? 'IA : active (clé Anthropic détectée) — bornes + dialogues des PNJ.'
       : 'Éditeur IA : INACTIF — définis ANTHROPIC_API_KEY (.env) pour les bornes et les dialogues des PNJ.'
   );
-  console.log(ttsAvailable() ? 'Voix des PNJ : Piper prêt.' : 'Voix des PNJ : Piper absent (voix du navigateur).');
+  console.log(ttsAvailable() ? 'Voix des PNJ : prêtes.' : 'Voix des PNJ : pas encore installées (voix du navigateur).');
   console.log(sttAvailable() ? 'Micro des PNJ : whisper.cpp prêt.' : 'Micro des PNJ : whisper.cpp absent.');
-  startPiperAutoInstall();
+  startVoixAutoInstall();
   startWhisperAutoInstall();
 });

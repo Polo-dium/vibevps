@@ -154,7 +154,7 @@ export function buildBouchon(ctx, { notify, speak } = {}) {
       // IA active : vraie conversation avec Dédé, sinon ses répliques fixes
       if (ctx.talkTo?.('patron', {
         title: 'Dédé, patron du Bouchon des Gones', emoji: '🍷',
-        greet: 'Salut mon gone ! Assieds-toi, qu’est-ce que je te sers ?', fallback: next,
+        fallback: next,
       })) return;
       const text = next();
       notify?.(`🍷 « ${text} »`);

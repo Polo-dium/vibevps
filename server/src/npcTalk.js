@@ -2,7 +2,7 @@
 // l'historique de la conversation reste côté serveur (par joueur et par
 // PNJ, oublié après 15 min), quotas par joueur et plafond global par jour.
 import { aiAvailable, anthropic } from './ai.js';
-import { registerLine, ttsFile } from './tts.js';
+import { registerLine, prepareLine } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
@@ -89,6 +89,14 @@ ou « mon petit ».`,
 Saint-Antoine et du boulevard de la Croix-Rousse. Gouailleur, tu vantes tes
 tomates, tes poires, tes cardons et ton saint-marcellin bien coulant, tu fais
 des prix (en euros, honnêtes) et tu remballes quand la nuit tombe.`,
+  },
+  marchande: {
+    nom: 'la marchande du marché',
+    voice: 'marchande',
+    role: `Tu es Josette, marchande de légumes et de fromages au marché du quai
+Saint-Antoine et du boulevard de la Croix-Rousse. Vive, directe et bon cœur, tu
+connais les recettes de saison (cardons à la moelle, soupe de courge, cervelle de
+canut), tu donnes le bon conseil et tu taquines ton voisin d'étal, Jojo.`,
   },
   bouquiniste: {
     nom: 'le bouquiniste',
@@ -225,8 +233,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   convo.t = now;
   convos.set(key, convo);
   const tts = scene.lang === 'en' ? null : registerLine(reply, persona.voice);
-  // Piper démarre TOUT DE SUITE, sans attendre que le client demande l'audio
-  if (tts) ttsFile(tts).catch(() => {});
+  prepareLine(tts); // la voix démarre TOUT DE SUITE, sans attendre que le client la demande
   return { reply, voice: persona.voice, tts, ...(emotions?.length ? { emotions } : {}) };
 }
 

@@ -3,8 +3,9 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, q, insertTagWithLimit } from './db.js';
 import { aiAvailable, generateGame } from './ai.js';
-import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCancel, MISSION_XP } from './npcTalk.js';
+import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCancel, NPC_IDS, MISSION_XP } from './npcTalk.js';
 import { ttsAvailable, ttsFile } from './tts.js';
+import { pocketReveiller } from './pocket.js';
 import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
@@ -632,6 +633,13 @@ api.post('/npc/quest/done', auth, (req, res) => {
   }
 });
 
+// Dialogue ouvert : le moteur de voix se charge pendant le bonjour
+api.post('/npc/open', auth, (req, res) => {
+  const npc = String(req.body?.npc ?? '');
+  if (NPC_IDS.includes(npc)) pocketReveiller(npc);
+  res.json({ ok: true });
+});
+
 api.post('/npc/bye', auth, (req, res) => {
   npcForget(req.player, String(req.body?.npc ?? ''));
   res.json({ ok: true });
@@ -644,7 +652,7 @@ api.get('/tts/:id', async (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
     res.type('audio/wav').sendFile(file);
   } catch (err) {
-    console.error('Synthèse Piper échouée :', err.message);
+    console.error('Synthèse vocale échouée :', err.message);
     res.status(500).json({ error: 'Synthèse vocale indisponible.' });
   }
 });

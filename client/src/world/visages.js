@@ -5,8 +5,8 @@ import { avatarsEnabled } from './avatars.js';
 // d'expression pendant que ui/talk.js le fait parler (voix enregistrée, Piper ou
 // synthèse du navigateur). Aucun fichier, aucun appel de dessin.
 // Pour en ajouter un : `donnerVisage(ctx, id, () => groupe)` là où il est posé
-// (id = celui de `ctx.talkTo`). Prêts à faire : guide, conducteur, supporter
-// (missions.js), marchand (marches.js).
+// (id = celui de `ctx.talkTo`). `groupe` peut changer d'un dialogue à l'autre
+// (les marchands des marchés) : chaque corps garde son propre visage.
 
 // Le visage d'un avatar déjà posé, animé après chacun de ses gestes (null si le
 // personnage est sculpté)
@@ -24,13 +24,14 @@ export async function visageDe(groupe) {
 }
 
 export function donnerVisage(ctx, id, groupe, { apres } = {}) {
-  let present = false, visage = null, pret = null;
+  const prets = new WeakMap(), ATTENTE = {}; // corps → visage préparé
   const regard = () => ctx.camera?.position ?? ctx.playerPos?.();
   const preparer = async () => {
     if (!avatarsEnabled()) throw Error('Palier Bas : personnage sculpté, sans visage articulé');
     let g = groupe();
     for (let i = 0; i < 240 && !g; i++) { await new Promise((r) => setTimeout(r, 500)); g = groupe(); }
-    visage = await visageDe(g);
+    let present = false;
+    const visage = await visageDe(g);
     if (!visage) throw Error('Visage indisponible');
     await apres?.(g);
     return {
@@ -45,7 +46,16 @@ export function donnerVisage(ctx, id, groupe, { apres } = {}) {
       tete: () => { const o = g.getObjectByName('Bip01_Head'), p = g.position.clone(); o.getWorldPosition(p); p.y += 0.1; return p; },
     };
   };
-  (ctx.visages ??= {})[id] = () => (pret ??= preparer().catch((e) => { pret = null; throw e; }));
+  (ctx.visages ??= {})[id] = () => {
+    const cle = groupe() ?? ATTENTE; // (avatar pas encore chargé)
+    if (!prets.has(cle)) {
+      prets.set(cle, preparer().then(
+        (v) => { if (cle === ATTENTE) { prets.delete(cle); const g = groupe(); if (g) prets.set(g, Promise.resolve(v)); } return v; },
+        (e) => { prets.delete(cle); throw e; },
+      ));
+    }
+    return prets.get(cle);
+  };
 }
 
 // Une marionnette n'a pas de mâchoire : elle parle avec les bras et la tête.
