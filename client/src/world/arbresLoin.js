@@ -20,6 +20,8 @@ const S = 128, SUR = 4; // côté d'une vue, suréchantillonnage de la photo
 const VUES = [0, 0.4363, 0.96, Math.PI / 2];
 export const FONDU0 = 124, FONDU1 = 150;
 
+// 1 le temps d'une image de rétroviseur (render/retros.js) : l'imposteur sert aussi de près
+export const PLATS_DE_PRES = { value: 0 };
 const TRAME = 'float trameA = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );';
 const FONDU = `smoothstep( ${FONDU0.toFixed(1)}, ${FONDU1.toFixed(1)}, vLoin )`;
 
@@ -191,6 +193,7 @@ export function imposteurArbre(renderer, pieces, { color = null, noSeason = fals
   mat.userData.noSeason = noSeason;
   const f = (x) => x.toFixed(4);
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uPres = PLATS_DE_PRES;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vLoin; varying vec2 vAt;')
       .replace('#include <defaultnormal_vertex>', `
@@ -213,9 +216,9 @@ export function imposteurArbre(renderer, pieces, { color = null, noSeason = fals
       .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4( iW, 1.0 );\ngl_Position = projectionMatrix * mvPosition;')
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4( iW, 1.0 );');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLoin; varying vec2 vAt;')
+      .replace('#include <common>', '#include <common>\nvarying float vLoin; varying vec2 vAt; uniform float uPres;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if ( vLoin < ${FONDU1.toFixed(1)} ) { ${TRAME} if ( trameA >= ${FONDU} ) discard; }`)
+        if ( vLoin < ${FONDU1.toFixed(1)} && uPres < 0.5 ) { ${TRAME} if ( trameA >= ${FONDU} ) discard; }`)
       .replace('#include <map_fragment>', 'diffuseColor *= texture2D( map, vAt );')
       .replace('#include <fog_fragment>', `
         float nA = texture2D( map, vAt + vec2( 0.0, 0.5 ) ).r * fogSnow.x;

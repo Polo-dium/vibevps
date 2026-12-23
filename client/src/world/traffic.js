@@ -181,6 +181,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   for (const [key, count] of slots) {
     const [type, k] = key.split('|');
     const im = new THREE.InstancedMesh(k === 'm' ? rollGeo(type, 1, count) : carGeometry(type, 1), k === 'm' ? matOn : matOff, count);
+    im.userData.auRetro = true; // (render/retros.js)
     // les voitures bougent : pas de sphère englobante figée (elle mentirait)
     im.frustumCulled = false;
     im.castShadow = true;
@@ -199,6 +200,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     for (const key of meshes.keys()) {
       if (!key.endsWith('|m')) continue;
       const im = new THREE.InstancedMesh(rollGeo(key.split('|')[0], 0, NEAR_CAP), matOn, NEAR_CAP);
+      im.userData.auRetro = true;
       im.frustumCulled = false;
       im.castShadow = true;
       im.receiveShadow = true;

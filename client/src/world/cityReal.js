@@ -998,6 +998,7 @@ function buildRiverContinuation(ctx, continuation) {
 
   // Même eau que les fleuves OSM (le temps est déjà avancé par eux)
   const water = new THREE.Mesh(geometry(), riverWaterMaterial());
+  water.userData.eau = true; // (render/retros.js)
   water.position.y = WATER_Y + 0.015;
   ctx.scene.add(water);
 }
@@ -4849,6 +4850,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   });
   farBare.count = Math.max(1, jfd); farEver.count = Math.max(1, jfe);
   ctx.scene.add(trunks, foliage, billboards, farBare);
+  ctx.arbresPlats = nEver ? [billboards, everBill] : [billboards]; // (render/retros.js)
   (ctx.farCityExtras ??= []).push(farBare);
   if (nEver) { ctx.scene.add(farEver); ctx.farCityExtras.push(farEver); }
   if (nEver) {

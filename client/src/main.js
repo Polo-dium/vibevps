@@ -57,6 +57,7 @@ import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
 import { createDistanceCuller } from './world/culling.js';
 import { limiteGpu, definitionTenable } from './render/definition.js';
 import { createInterieurs } from './render/interieurs.js';
+import { createRetros } from './render/retros.js';
 import { updateInstanceLods, lodEntries } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
@@ -1957,6 +1958,8 @@ async function boot() {
   const culler = createDistanceCuller(scene, () => controls.position);
   const interieurs = createInterieurs(ctx, { scene, camera }); // sous une voûte, la ville cachée ne part plus au GPU
   if (window.__game) window.__game.interieurs = interieurs;
+  const retros = createRetros(ctx, { renderer, scene, controls, palier: () => quality.level }); // rétroviseurs de l'hypersportive
+  if (window.__game) window.__game.retros = retros;
   // (tous ces masquages par distance sont aussi dans ctx.cullers : appliqués
   // une fois AVANT le rendu de préchauffage, qui sinon dessinait — et
   // envoyait au GPU — tout le petit décor et toutes les tuiles du champ)
@@ -3450,6 +3453,7 @@ async function boot() {
     }
     if (viewCap) leverBrume();
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
+    if (!state.tournage) retros.render(); // (avant la brume : l'œil y est reposé juste après)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ

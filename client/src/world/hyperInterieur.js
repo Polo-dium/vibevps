@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { detail } from '../render/detail.js';
+import { glaceRetro } from '../render/retros.js';
 import { boiteHyper, tours, VMAX_BOITE } from '../player/boite.js';
 
 const CX = -0.343; // axe du conducteur = milieu du combiné
@@ -293,6 +294,20 @@ function peindreCentral(g, w, h, o) {
   g.fillStyle = GRIS; g.font = `500 ${h * 0.08}px ${POLICE}`; g.fillText(o.titre ?? '', x, h * 0.84, w * 0.42);
 }
 
+// --- Glaces des rétroviseurs (render/retros.js) : contours relevés sur les modèles
+function glaceCentrale() {
+  const s = new THREE.Shape([[70, 455], [92, 385], [130, 325], [165, 308], [400, 290], [720, 281], [1060, 290], [1280, 310], [1325, 345], [1354, 400], [1368, 455], [1340, 490], [1300, 517], [1060, 535], [720, 542], [400, 535], [130, 515], [90, 485]].map(([x, y]) => new THREE.Vector2(-0.1249 + (x - 20) / 5600, 0.0509 - (y - 20) / 5600)));
+  const m = glaceRetro(s, 0, 0.012, 0.4); m.position.z = 0.0306;
+  return m;
+}
+function glaceCote(c) { // c = -1 : gauche ; posée sur la coque, relevée comme elle à bord
+  const w = 0.062, h = 0.033, r = 0.02, s = new THREE.Shape();
+  s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.quadraticCurveTo(w, -h, w, -h + r); s.lineTo(w, h - r); s.quadraticCurveTo(w, h, w - r, h); s.lineTo(-w + r, h); s.quadraticCurveTo(-w, h, -w, h - r); s.lineTo(-w, -h + r); s.quadraticCurveTo(-w, -h, -w + r, -h);
+  const m = glaceRetro(s, -c * 0.34, -0.012, 0.29);
+  m.position.set(c * 0.895, 0.881 + 0.065, -0.599); m.rotation.y = -c * 0.742;
+  return m;
+}
+
 let formes = null;
 /** pieces = { planche, volant } (maillages du fichier) → { groupe, maj(dt, v, ctx) } */
 export function creerHabitacle(pieces) {
@@ -315,7 +330,8 @@ export function creerHabitacle(pieces) {
     p.material = matP; g.add(p); g.rotation.y = -Math.PI / 2; g.position.set(...PORTE); cote.scale.x = s; cote.add(g); groupe.add(cote);
   }
   const matR = matiereModele(pieces.retro.material), retro = pieces.retro.clone();
-  retro.material = matR; { const g = new THREE.Group(); g.position.set(...RETRO); g.rotation.set(0.1, -0.16, 0); g.add(retro); groupe.add(g); }
+  retro.material = matR; { const g = new THREE.Group(); g.position.set(...RETRO); g.rotation.set(0.1, -0.16, 0); g.add(retro, glaceCentrale()); groupe.add(g); }
+  groupe.add(glaceCote(-1), glaceCote(1));
 
   const combine = ecran(768, 253, 0.285, 0.094, peindreCombine), central = ecran(512, 256, 0.18, 0.09, peindreCentral);
   combine.m.position.set(-0.343, 0.1416, -0.1255); central.m.position.set(-0.0005, 0.0905, 0.0752); central.m.rotation.x = -0.415;
