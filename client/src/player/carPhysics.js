@@ -28,6 +28,20 @@
 // Un peu moins nerveux qu'au 10/12 : volant et lacet hors glisse adoucis,
 // la voiture a du poids sans devenir pataude.
 //
+// DU POIDS SANS LOURDEUR (23/12/2026, feuille de route ; tools/banc-conduite.mjs) :
+//   - FREINS : ils mordent en ~0,1 s et suivent l'adhérence (100 → 0 en ~15 m ;
+//     c'était 8 m, un mur) ; reprises vives puis qui s'essoufflent ;
+//   - VOLANT : le lacet est borné par ce que les pneus tiennent en travers
+//     (`latMax`, ~2,8 g) : même vivacité en ville, un virage large à haute
+//     vitesse au lieu d'un quart de tour ; le volant tourne aussi moins vite
+//     quand on file (un petit coup au clavier ne fait plus changer de file) ;
+//   - FREINER en virage élargit, LEVER LE PIED referme un peu la trajectoire ;
+//   - PLUS DE DÉRAPAGE INVOLONTAIRE : plein gaz + plein volant n'y suffit plus.
+//     On part en glisse au frein à main, ou d'un coup de frein suivi des gaz
+//     en braquant (`appel`) ; les enchaînements ne changent pas ;
+//   - `v.sol` (0..1, posé par driveFx.js) = adhérence de la chaussée : 1 au sec,
+//     moins sous la pluie et sur la neige (freins, virages, glisse plus facile).
+//
 // Commandes : fwd (-1..1, Z/S), steer (-1..1, D = droite), handbrake (Espace).
 // Champs lus sur le véhicule (tous facultatifs) : maxSpeed, acceleration,
 // maxReverse, grip, driftGrip, turn, bike.
@@ -42,7 +56,8 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   // reprises, volant et lacet plus vifs, pivot dès les basses vitesses
   const accel = (v.acceleration ?? 18) * 1.16;
   const maxR = v.maxReverse ?? 11;
-  const grip = (v.grip ?? (bike ? 14 : 8.5)) * 1.12;
+  const sol = clamp(v.sol ?? 1, 0.4, 1);
+  const grip = (v.grip ?? (bike ? 14 : 8.5)) * 1.12 * sol;
   const driftGrip = bike ? grip : (v.driftGrip ?? 1.5);
   const turn = (v.turn ?? (bike ? 1.9 : 2.1)) * 1.18;
   if (v.vx == null || !Number.isFinite(v.vx)) {
@@ -82,18 +97,22 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 
   // volant : progressif au clavier, retour plus rapide que l'aller
   const st = clamp(steer, -1, 1);
-  v.steer += (st - v.steer) * (1 - Math.exp(-(st === 0 ? 13 : 10) * dt));
+  const vite = clamp((Math.abs(vF) - 9) / 26, 0, 1); // 32 → 126 km/h
+  const vif = bike || assist || v.drifting ? 10 : 10.5 - 5 * vite; // (en glisse : contre-braquage vif)
+  v.steer += (st - v.steer) * (1 - Math.exp(-(st === 0 || st * v.steer < 0 ? 13 : vif) * dt));
 
   // 2. moteur, freins, frottements
   let braking = false;
+  v.pedale = (v.pedale ?? 0) + ((fwd < 0 && vF > 0.6 || fwd > 0 && vF < -0.6 ? Math.abs(fwd) : 0) - (v.pedale ?? 0)) * (1 - Math.exp(-22 * dt));
+  const frein = (v.brake ?? (bike ? 13 : 23)) * sol * v.pedale;
   if (fwd > 0) {
-    if (vF < -0.6) { vF = Math.min(0, vF + 44 * dt); braking = true; }
-    else vF += accel * fwd * Math.max(0, 1 - Math.max(0, vF / maxF) ** 3) * (v.drifting ? 0.85 : 1) * dt;
+    if (vF < -0.6) { vF = Math.min(0, vF + frein * dt); braking = true; }
+    else vF += accel * fwd * Math.max(0, 1 - Math.max(0, vF / maxF) ** (bike || assist ? 3 : 2)) * (v.drifting ? 0.85 : 1) * dt;
   } else if (fwd < 0) {
-    if (vF > 0.6) { vF = Math.max(0, vF - 44 * dt); braking = true; }
+    if (vF > 0.6) { vF = Math.max(0, vF - frein * dt); braking = true; }
     else vF = Math.max(-maxR, vF + accel * 0.6 * fwd * dt);
   }
-  const drag = (0.55 + 0.008 * vF * vF) * dt; // roulement + air
+  const drag = (0.55 + (fwd > 0 && !bike ? 0.0035 : 0.008) * vF * vF) * dt; // roulement + air (+ frein moteur)
   vF -= Math.sign(vF) * Math.min(Math.abs(vF), drag);
   if (handbrake && !bike) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5.5 * dt);
   else if (handbrake && bike) { vF -= Math.sign(vF) * Math.min(Math.abs(vF), 18 * dt); braking = true; }
@@ -105,11 +124,14 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   if (!bike) {
     v.sinceDrift = v.drifting ? 0 : (v.sinceDrift ?? 9) + dt;
     if (handbrake && spd > (assist ? 4 : 6)) v.drifting = true;
-    // « power slide » : plein gaz + plein braquage à bonne vitesse, tenus
-    if (!v.drifting && fwd > 0.95 && Math.abs(v.steer) > (assist ? 0.55 : 0.85) && vF > (assist ? 9 : 0.62 * maxF)) {
+    // drift assisté (La Choulans) : gaz et volant suffisent
+    if (assist && !v.drifting && fwd > 0.95 && Math.abs(v.steer) > 0.55 && vF > 9) {
       v.driftCharge += dt;
-      if (v.driftCharge > (assist ? 0.15 : 0.55)) v.drifting = true;
+      if (v.driftCharge > 0.15) v.drifting = true;
     } else v.driftCharge = 0;
+    // APPEL : on pile, puis on remet les gaz volant braqué — l'arrière part
+    v.appel = v.pedale > 0.75 && vF > 9 ? 0.4 : Math.max(0, (v.appel ?? 0) - dt);
+    if (!v.drifting && v.appel > 0 && fwd > 0.8 && Math.abs(v.steer) > 0.6 && vF > 8) { v.drifting = true; v.appel = 0; }
     // relance juste après une glisse (enchaînement raté d'un poil)
     if (!v.drifting && v.sinceDrift < 0.6 && fwd > 0.5 && Math.abs(v.steer) > 0.7 && vF > 0.4 * maxF) v.drifting = true;
     if (v.drifting && !handbrake) {
@@ -149,6 +171,13 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   const dir = vF >= -0.3 ? 1 : -1;     // marche arrière : volant inversé
   const lowK = clamp(Math.abs(vF) / 3.5, 0, 1); // pas de rotation à l'arrêt
   let yawTarget = -v.steer * steerMax * turn * lowK * dir;
+  if (!bike && !assist && !v.drifting) {
+    // ce que les pneus tiennent en travers : freiner l'entame, lever le pied aide
+    const charge = 1 - 0.28 * v.pedale + (fwd === 0 ? 0.08 : 0);
+    const tenu = (v.latMax ?? 3.3 * grip) * charge / Math.max(1, Math.abs(vF));
+    const libre = turn * lowK;
+    yawTarget = -v.steer * dir * libre * tenu / Math.hypot(libre, tenu); // (passage en douceur)
+  }
   if (v.drifting) yawTarget *= 1.32;
   yawTarget -= slip * (v.drifting ? 0.9 : 2.4) * clamp(spd / 8, 0, 1);
   if (handbrake && v.drifting) yawTarget -= v.steer * 0.9 * lowK; // frein à main : l'arrière décroche

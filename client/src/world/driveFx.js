@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { audio } from '../audio.js';
 import { carLights, wheelSlots } from './carModels.js';
 import { roadPose } from './roadPose.js';
+import { roadWetness } from '../render/road.js';
+import { snowCover } from './weather.js';
 
 // LA VOITURE QU'ON CONDUIT, VUE ET ENTENDUE (lit controls.vehicle, ne touche
 // pas à la physique — player/carPhysics.js) :
@@ -201,6 +203,8 @@ export function createDriveFx(ctx, controls, ui) {
     if (!rig) { beam.visible = false; return; }
 
     const p = controls.position;
+    // adhérence de la chaussée (carPhysics.js) : pluie, neige — sauf dans un tunnel
+    v.sol = ctx.dansTunnel?.(p.x, p.z) ? 1 : 1 - 0.2 * roadWetness() - (ctx.ville ? 0 : 0.25 * snowCover());
     const g = rig.group;
     // posée sur la pente de la chaussée (roadPose.js) : tangage et roulis du
     // sol sous les roues, lissés ; la vue intérieure suit (controls.js
