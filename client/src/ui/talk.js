@@ -62,6 +62,26 @@ export function createTalk(ctx) {
   const questBtn = el.querySelector('.talk-quest');
   const acts = el.querySelector('.talk-acts');
 
+  // Uniquement Dédé, à la demande. Garder un seul contexte entre deux dialogues.
+  const testDede = new URLSearchParams(location.search).get('visage') === 'dede';
+  let chargement, vue, gestes, niveau;
+  function montrerDede(cur) {
+    const url = '/gnm/portrait.js';
+    chargement ??= import(/* @vite-ignore */ url).then(async module => {
+      gestes = module;
+      return module.portrait('Dédé');
+    });
+    chargement.then(visage => {
+      if (npc !== cur) return;
+      vue = visage;
+      vue.montrer();
+      vue.parler(niveau);
+    }).catch(() => { chargement = null; });
+  }
+  function animer(fn) {
+    niveau = fn;
+    vue?.parler(fn);
+  }
   let npc = null, busy = false, source = null;
   // MODE VOIX (18/12/2026, Polo : « lui parler directement, sans la grosse
   // interface avec tout le texte devant ») : avec le micro natif, on parle au
@@ -189,6 +209,7 @@ export function createTalk(ctx) {
   }
 
   function stopVoice() {
+    animer(null);
     try { source?.stop(); } catch { /* déjà fini */ }
     source = null;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -215,17 +236,24 @@ export function createTalk(ctx) {
           src.buffer = buf;
           src.connect(g).connect(master);
           const done = new Promise((r) => { src.onended = r; });
+          const departAudio = ac.currentTime;
           src.start();
+          if (testDede && npc.id === 'patron' && gestes)
+            animer(gestes.enveloppe(buf, () => ac.currentTime - departAudio));
           await done;
-          if (source === src) source = null;
+          if (source === src) { source = null; animer(null); }
           return;
         }
       } catch { /* repli navigateur */ }
     }
+    const approximation = testDede && npc?.id === 'patron' ? () => niveauNatif() : null;
+    function niveauNatif() { return window.speechSynthesis?.speaking ? (gestes?.rythme() ?? 0) : 0; }
+    if (approximation) animer(approximation);
     audio.speak(text, { pitch: PITCH[npc?.id] ?? 1, rate: 1.02, volume: 1, lang: EN ? 'en' : 'fr' });
     // synthèse du navigateur : on attend qu'elle se taise
     await new Promise((r) => setTimeout(r, 300));
     while ('speechSynthesis' in window && speechSynthesis.speaking) await new Promise((r) => setTimeout(r, 200));
+    if (niveau === approximation) animer(null);
   }
 
   // --- Micro NATIF : résultats intermédiaires écrits en direct dans le
@@ -462,6 +490,7 @@ export function createTalk(ctx) {
 
   function open(id, opts) {
     npc = { id, ...opts };
+    if (testDede && id === 'patron') montrerDede(npc);
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     log.innerHTML = '';
     ctx.missions?.noteNpc(id);
@@ -501,6 +530,8 @@ export function createTalk(ctx) {
     el.classList.add('hidden');
     input.value = '';
     input.blur();
+    vue?.masquer();
+    vue = null;
     npc = null;
     if (barOpen) { barOpen = false; clearInterval(veille); bar.classList.add('hidden'); tvSub.textContent = ''; } // (overlayOpen n'était pas à nous)
     else state.overlayOpen = false;

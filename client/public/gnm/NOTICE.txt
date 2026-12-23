@@ -1,0 +1,3 @@
+GNM OpenXR Head v4.0 — Google — Apache 2.0
+https://huggingface.co/google/gnm-v4
+Adaptation du 23 décembre 2026 : tête neutre recadrée, régions, cinq poses combinées, quantification et compression. Voir tools/export-gnm.py.

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Essai GNM · Dédé</title>
+<style>
+body{margin:0;background:#080e1a;color:#eaf5ff;font:16px/1.5 system-ui;display:grid;place-items:center;min-height:100svh}
+main{width:min(90vw,380px);text-align:center}body aside{position:relative!important;inset:auto!important;margin:auto;width:min(78vw,42vh)!important}
+button{color:#09222c;background:#74eddb;border:none;padding:.75em 1em;border-radius:2em;font:inherit;cursor:pointer}aside button{display:none}p{color:#b4cadf}
+</style>
+<main><div id="cadre"></div><h1>Le Bouchon des Gones</h1>
+<p id="info">Préparation du portrait…</p>
+<button disabled>Simuler une réplique</button></main>
+<script type="module">
+import { portrait, rythme } from './portrait.js';
+const info=document.querySelector('#info'), bouton=document.querySelector('main button');
+try {
+  const vue=await portrait('Dédé', false);
+  vue.montrer();
+  document.querySelector('#cadre').append(document.querySelector('aside'));
+  info.textContent='Déplace le pointeur pour orienter le regard.';
+  bouton.disabled=false;
+  bouton.onclick=()=>{
+    bouton.disabled=true;
+    info.textContent='Animation de 4 secondes, sans son.';
+    vue.parler(rythme);
+    setTimeout(()=>{vue.parler(null);bouton.disabled=false;info.textContent='Au repos';},4000);
+  };
+} catch { info.textContent='Portrait indisponible. Vérifie WebGL 2 et les fichiers du modèle.'; }
+</script></html>

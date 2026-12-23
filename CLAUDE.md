@@ -3767,3 +3767,8 @@ Remplace, dans « CONDUITE (10/12/2026) » : freins de 44 m/s², « power slide 
 - `vitesseDePointe` (carPhysics.js) = la vitesse vraiment atteinte ; `maxSpeed` ne l'est jamais (air et roulement). Les km/h affichés au choix de la machine en viennent.
 - CHAUSSÉE DES MONDES DE MONTAGNE (montagne.js) : `ctx.terrainHeight` rend le DESSUS du ruban (14 à 17 cm au-dessus du relief `H` : les roues s'y enfonçaient) ; travers en onglet, sommets partagés d'un tronçon à l'autre (la neige perçait en lignes blanches).
 - Bancs : `node tools/banc-route.mjs [--quoi=moto|coupe…]` (pilote automatique sur les 12 km), `node tools/banc-cadre.mjs --quoi=moto` (aller-retour complet par les tunnels).
+
+### Portrait de Dédé, essai facultatif du 23/12/2026
+- Ouvrir /gnm/index.html pour une simulation muette ou /?visage=dede puis parler à Dédé au Bouchon des Gones (dialogue actif). Ajouter &voixtest pour forcer la disponibilité du panneau en développement. La réplique fixe hors panneau ne passe pas par talk.js.
+- Portrait WebGL 2 indépendant de l’avatar. Piper pilote la mâchoire par amplitude, la synthèse native utilise une cadence approximative. Le sourire et le sourcil sont procéduraux. Fermeture du dialogue = arrêt du rendu. Aucun changement de carte, de voix ou de serveur.
+- Export reproductible via tools/export-gnm.py (NumPy). Licence et attribution dans client/public/gnm. Comparer les temps d’image avec et sans option sur mobile avant extension.
