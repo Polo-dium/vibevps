@@ -386,6 +386,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     acc = 0;
     if (!adopte) group.position.y = group.userData.baseY ?? group.position.y;
     tenirMains();
+    group.userData.apres?.(); // visage animé (world/visage.js)
   }
   // MAINS SUR CE QU'ON TIENT, chez les AUTRES joueurs (guidon de motoneige :
   // equipement.js pose `group.userData.mains = { l, r }`, même format que

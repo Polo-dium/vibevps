@@ -6,6 +6,7 @@ import { state, apiFetch } from '../state.js';
 import { EN } from '../i18n.js';
 import { audio, getAudioGraph } from '../audio.js';
 import { rainAmount } from '../world/weather.js';
+import { emotionA } from '../../../shared/emotions.js';
 
 // Repli speechSynthesis : une hauteur de voix par PNJ
 const PITCH = { patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0 };
@@ -64,7 +65,10 @@ export function createTalk(ctx) {
 
   // Portrait GNM : uniquement Dédé, à la demande (?visage=dede). Un seul
   // contexte WebGL entre deux dialogues, rendu au GPU après une minute sans lui.
-  const testDede = new URLSearchParams(location.search).get('visage') === 'dede';
+  // `?visage=corps` : même mécanique, mais c'est le visage du personnage lui-même
+  // (world/visage.js) — ni fichier, ni second contexte.
+  const modeVisage = new URLSearchParams(location.search).get('visage');
+  const testDede = modeVisage === 'dede' || modeVisage === 'corps';
   const DELAI_PORTRAIT = 60_000;
   let chargement = null, vue = null, niveau = null, repos = 0;
   const gestesDede = () => import('../gnm/portrait.js');
@@ -72,7 +76,8 @@ export function createTalk(ctx) {
   const hoteDede = () => (barOpen ? bar : el);
   function montrerDede(cur) {
     clearTimeout(repos);
-    const essai = chargement ??= gestesDede().then((m) => m.portrait('Dédé', { surPerte: () => { chargement = vue = null; } }));
+    gestesDede().catch(() => {}); // prêt avant la première réplique
+    const essai = chargement ??= (modeVisage === 'corps' && ctx.visages?.patron) ? ctx.visages.patron() : gestesDede().then((m) => m.portrait('Dédé', { surPerte: () => { chargement = vue = null; } }));
     essai.then((visage) => {
       if (npc !== cur) return;
       vue = visage;
@@ -231,12 +236,13 @@ export function createTalk(ctx) {
   }
 
   // Résolue quand le PNJ a fini de parler (le micro peut alors se rouvrir)
-  async function sayAloud(text, ttsId) {
+  async function sayAloud(text, ttsId, emotions) {
     speaking = true; relance = 0; barState();
-    try { await dire(text, ttsId); } finally { speaking = false; barState(); }
+    try { await dire(text, ttsId, emotions); } finally { speaking = false; barState(); }
   }
-  async function dire(text, ttsId) {
+  async function dire(text, ttsId, emotions) {
     stopVoice();
+    vue?.exprimer?.(emotionA(emotions, 0)); // la mine d'abord, la voix ensuite
     const cur = npc; // la voix de l'un ne doit pas sortir dans le dialogue d'un autre
     if (ttsId && !EN) { // voix Piper : françaises seulement
       try {
@@ -255,7 +261,11 @@ export function createTalk(ctx) {
           const departAudio = ac.currentTime;
           src.start();
           if (parleDede(cur)) gestesDede().then((m) => { // (module peut-être encore en route)
-            if (source === src) animer(m.enveloppe(buf, () => ac.currentTime - departAudio - m.retardAudio(ac)));
+            if (source !== src) return;
+            const horloge = () => ac.currentTime - departAudio - m.retardAudio(ac);
+            const niveauVoix = m.enveloppe(buf, horloge);
+            // l'expression change au bon moment de la phrase (un peu avant le mot)
+            animer(() => { vue?.exprimer?.(emotionA(emotions, (horloge() + 0.15) / buf.duration)); return niveauVoix(); });
           }).catch(() => {});
           await done;
           if (source === src) { source = null; animer(null); }
@@ -571,13 +581,14 @@ export function createTalk(ctx) {
         method: 'POST',
         body: JSON.stringify({
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
+          visage: parleDede(cur) && modeVisage === 'corps', // jeu de scène demandé au modèle
           scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3 },
         }),
       });
       wait.remove();
       if (npc !== cur) return;
       flagLine(line('npc', out.reply), cur, out.reply);
-      sayAloud(out.reply, out.tts).then(() => {
+      sayAloud(out.reply, out.tts, out.emotions).then(() => {
         if (voix() && npc === cur) listenNative(); // à toi de répondre
       });
     } catch (err) {

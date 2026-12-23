@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
 import { buildHuman } from './human.js';
-import { CROWD, swapForAvatar } from './avatars.js';
+import { CROWD, avatarsEnabled, swapForAvatar } from './avatars.js';
 import { MAP } from './mapScale.js';
+
+// ESSAI (23/12/2026) `?visage=corps` : Dédé a l'âge du rôle, fait face à la
+// salle, et son visage à lui parle (world/visage.js). Sans l'option, rien ne change.
+const VISAGE = new URLSearchParams(globalThis.location?.search ?? '').get('visage') === 'corps';
 
 // Le Bouchon des Gones 🍷 : une guinguette de quai au pied du Vieux Lyon —
 // nappes vichy, PNJ à l'apéro, lanternes chaudes, et un patron qui cause
@@ -95,10 +99,11 @@ export function buildBouchon(ctx, { notify, speak } = {}) {
   // Comptoir au fond + patron derrière
   add(new THREE.BoxGeometry(3.6, 1.05, 0.8), darkWood, 1.6, 0.53, D / 2 - 1.2);
   const patron = buildHuman({ shirt: 0xf0ead8, pants: 0x39404e, hair: 0x6e6e6e, fem: false, veste: false, barbe: true, style: 'chauve' }).group;
-  patron.position.set(1.6, 0, D / 2 - 2.1);
-  patron.rotation.y = Math.PI;
+  patron.position.set(1.6, 0, VISAGE ? D / 2 - 0.5 : D / 2 - 2.1);
+  patron.rotation.y = VISAGE ? 0 : Math.PI;
   group.add(patron);
-  swapForAvatar(ctx, patron, 'male_adult_05');
+  swapForAvatar(ctx, patron, VISAGE ? 'male_adult_03' : 'male_adult_05');
+  if (VISAGE) animerDede(ctx, patron);
 
   // Tables vichy + convives debout (l'apéro lyonnais se prend debout)
   const vichy = new THREE.MeshLambertMaterial({ map: makeVichyTexture() });
@@ -160,4 +165,34 @@ export function buildBouchon(ctx, { notify, speak } = {}) {
     },
   });
   ctx.pois?.push({ id: 'bouchon', nom: 'Le Bouchon des Gones', emoji: '🍷', x: bx, z: bz });
+}
+
+// Le visage de Dédé, au format attendu par ui/talk.js (comme gnm/portrait.js) :
+// montrer / masquer = il s'occupe de toi ou non.
+function animerDede(ctx, patron) {
+  let present = false, visage = null, avant = 0;
+  const regard = () => ctx.camera?.position ?? ctx.playerPos?.();
+  const pret = import('./visage.js').then(async ({ creerVisage, moustache }) => {
+    if (!avatarsEnabled()) throw Error('Palier Bas : personnage sculpté, sans visage articulé');
+    for (let i = 0; i < 240 && !patron.userData.avatar; i++) await new Promise((r) => setTimeout(r, 500));
+    const g = patron.userData.avatar?.group;
+    visage = g && creerVisage(g);
+    if (visage) moustache(g);
+    if (!visage) throw Error('Visage indisponible (humain sculpté du palier Bas)');
+    g.userData.apres = () => {
+      const t = performance.now();
+      visage.appliquer(Math.min(0.1, (t - avant) / 1000));
+      avant = t;
+    };
+    return {
+      montrer() { present = true; visage.regarder(regard); },
+      visible: () => present,
+      parler: visage.parler,
+      exprimer: visage.exprimer,
+      masquer() { present = false; visage.regarder(null); visage.parler(null); visage.exprimer('neutre'); },
+      liberer() {},
+    };
+  });
+  pret.catch(() => {});
+  ctx.visages = { ...ctx.visages, patron: () => pret };
 }

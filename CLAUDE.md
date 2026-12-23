@@ -3775,3 +3775,10 @@ Remplace, dans « CONDUITE (10/12/2026) » : freins de 44 m/s², « power slide 
 - Posé DANS le panneau ou la barre du mode voix (`montrer(hote)`), au-dessus : en haut de l'écran il cachait le menu tactile. Le regard suit la souris, jamais le doigt.
 - Bouche : `enveloppe(tampon, horloge)` rapportée au niveau propre de la réplique, horloge corrigée par `retardAudio(ac)` (Bluetooth : ~0,2 s). La synthèse du navigateur n'a qu'une cadence approximative (`rythme`). Tests : `tools/test-portrait.mjs`.
 - Export reproductible par `tools/export-gnm.py` (NumPy). Licence et attribution dans `client/public/gnm`.
+
+### Visage animé sur le corps, essai du 23/12/2026 (`?visage=corps`, Dédé seulement)
+
+- Les avatars Rocketbox ont déjà ~20 os de visage (`Bip01_MJaw`, `…Eyebrow`, `…EyeBlinkTop`, `…MouthCorner`, `…Eye`). `world/visage.js` `creerVisage(groupe)` les anime APRÈS le corps (`group.userData.apres`, avatars.js) : parole, neuf expressions, clignements, regard qui suit le joueur (yeux, puis tête). ~9 µs par image, aucun fichier, aucun appel de dessin (la moustache en ajoute un). Rien au palier Bas (humains sculptés).
+- ÉMOTIONS : `shared/emotions.js`. Le modèle de langue écrit `[malice]` dans sa réplique ; `lireEmotions` le retire AVANT filtre, affichage et voix, et le client reçoit `emotions: [[part 0..1, nom]]`. Demandé seulement si le client envoie `visage: true`. Liste fermée, à garder identique à `EXPRESSIONS` (testé).
+- `ctx.visages.<pnj>()` rend le même objet que gnm/portrait.js (`montrer`, `parler`, `masquer`…) : ui/talk.js ne fait pas la différence.
+- Le Bouchon des Gones surplombe la Saône : son plancher n'est pas praticable, on cause à Dédé sans le voir. À régler avant de juger l'essai en jeu.
