@@ -240,7 +240,7 @@ export function buildGaresCham(ctx, { data, H, notify }) {
     // table de lecture au bord : où l'on est, sans jargon
     const pl = P(vT, dH + 14, cH * (W - 1.4), 0.62);
     ext.boite(pl[0], pl[1] + 0.5, pl[2], 0.3, 1, 0.3, ACIER); ext.boite(pl[0], pl[1] + 1.04, pl[2], 1.3, 0.08, 0.9, CLAIR, Math.atan2(rh.tx, rh.tz));
-    ctx.interactables.push({ x: pl[0], z: pl[2], y: pl[1] + 1.1, y0: pl[1] - 1, y1: pl[1] + 3, r: 2.4, label: 'E — 🧭 La mer de Glace', action: () => ctx.notify?.('🧊 La mer de Glace : le plus grand glacier de France, environ 12 km de long. Elle fond de plusieurs mètres d’épaisseur chaque année ; en 1909, quand le train est arrivé ici, la glace était presque au niveau de la gare.', 12000) });
+    ctx.interactables.push({ x: pl[0], z: pl[2], y: pl[1] + 1.1, y0: pl[1] - 1, y1: pl[1] + 3, r: 2.4, label: 'E — 🧭 La mer de Glace', action: () => ctx.notify?.('🧊 La mer de Glace : 12 km de glace, des hauts bassins jusqu’à la langue, près de 200 m d’épaisseur. Au XIXe siècle elle descendait jusqu’aux hameaux de la vallée ; elle s’affaisse d’année en année. Le train, lui, monte ici depuis 1909.', 12000) });
     ctx.pois?.push({ id: 'train-montenvers', nom: 'Train du Montenvers · mer de Glace', emoji: '🚂', x: pb[0], z: pb[2] }, { id: 'montenvers', nom: 'Montenvers · terrasse de la mer de Glace', emoji: '🧊', x: ph[0], z: ph[2] });
     montenvers = { voie: vT, dH, monter, bas: pb, haut: ph, cH, terrasse: { x: P(vT, dH, cH * 11)[0], y: ph[1], z: P(vT, dH, cH * 11)[2], ry: Math.atan2(rh.tz * cH, -rh.tx * cH) }, tubes: tubes.length, prof };
   }

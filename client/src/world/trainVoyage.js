@@ -176,12 +176,12 @@ export function creerTrain(ctx) {
     if (T.attente > 0) { T.attente -= dt; if (T.attente <= 0) audio.trainDoors?.(); } else if (T.etat === 'route') {
       const vite = T.presse !== false && !T.fige && ctx.jumpHeld?.() ? 2.4 : 1; // SAUT maintenu : plus vite
       let but = T.vmax * vite;
-      if (T.fin != null) but = Math.min(but, Math.sqrt(2 * T.frein * Math.max(0, (T.fin - T.d) * T.sens)) + 0.06);
+      if (T.fin != null) { const reste = Math.max(0, (T.fin - T.d) * T.sens); but = Math.min(but, Math.sqrt(2 * T.frein * reste), reste * 1.3 + 0.03); }
       T.v += Math.max(-T.frein * 1.4 * vite * dt, Math.min(T.acc * vite * dt, but - T.v));
       T.d += T.sens * T.v * dt;
       T.clack += T.v * dt;
       if (T.clack > 18) { T.clack = 0; audio.railClack?.(Math.min(1, T.v / 22) * (T.fige || T.sombre ? 1 : 0.75)); }
-      if (T.fin != null && (T.fin - T.d) * T.sens < 0.12) { T.d = T.fin; T.v = 0; T.etat = 'arret'; T.t = 0; audio.trainChime?.(); T.arret?.(); }
+      if (T.fin != null && (T.fin - T.d) * T.sens < 0.03) { T.d = T.fin; T.v = 0; T.etat = 'arret'; T.t = 0; audio.trainChime?.(); T.arret?.(); }
     }
     T.pas?.(dt);
     if (!T) return;
