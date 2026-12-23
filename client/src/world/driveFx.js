@@ -205,6 +205,7 @@ export function createDriveFx(ctx, controls, ui) {
       if (chain) bank();
       wasDriving.rig?.setBrake(0);
       wasDriving.rig?.setLights(0);
+      wasDriving.rig?.setInterieur?.(false);
       beam.visible = false;
       lastMark.fill(null);
     }
@@ -287,6 +288,7 @@ export function createDriveFx(ctx, controls, ui) {
     rig.sway.rotation.set(susp.pitch, 0, susp.roll);
     rig.setBrake(v.braking ? 1 : 0);
     rig.setLights(carLights.value);
+    rig.setInterieur?.(!v.thirdPerson); // (hypersportive : coque dehors, habitacle dedans)
 
     // glisse : traces, fumée, crissement
     const slipK = THREE.MathUtils.clamp((Math.abs(vR) - 1.8) / 6, 0, 1);

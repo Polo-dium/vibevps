@@ -26,6 +26,15 @@ function chargerAuto() {
 }
 // fondamentale mesurée de chaque boucle (Hz) : sert à les accorder entre elles
 const AUTO_F = [43.6, 65.7, 76.4];
+// moteur de l'hypersportive : ralenti, vrai V12, plein gaz + coup de gaz au
+// démarrage (CC0, tools/sons/hyper.py) ; [fichier, durée de la boucle, hauteur en Hz]
+const HYPER = [['hyper-ralenti', 5.9992, 54], ['hyper-mi', 5.9954, 110], ['hyper-gaz', 5.9839, 250]];
+let hyperBufs = null;
+function chargerHyperSon() {
+  return (hyperBufs ??= Promise.all([...HYPER.map((h) => h[0]), 'hyper-demarrage'].map((n) => fetch(`/sons/${n}.mp3`)
+    .then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
+    .then((b) => ctx.decodeAudioData(b)))).catch(() => { hyperBufs = null; return null; }));
+}
 let noiseBuffer = null;
 let frVoice = null, enVoice = null;
 
@@ -834,6 +843,25 @@ export const audio = {
         E.autoLp = lp; E.autoOut = out;
       });
     }
+    if (kind === 'hyper') {
+      chargerHyperSon().then((bufs) => {
+        if (!bufs || this._engine !== E) return;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200; lp.Q.value = 0.4;
+        const out = ctx.createGain(); out.gain.value = 0.0001;
+        lp.connect(out).connect(master);
+        E.auto = HYPER.map(([, duree], i) => {
+          const sv = ctx.createBufferSource(); sv.buffer = bufs[i]; sv.loop = true; sv.loopStart = 0.3; sv.loopEnd = 0.3 + duree;
+          const gg = ctx.createGain(); gg.gain.value = 0;
+          sv.connect(gg).connect(lp); sv.start(0, 0.3 + Math.random() * duree * 0.8);
+          return { s: sv, g: gg };
+        });
+        E.autoLp = lp; E.autoOut = out;
+        // elle s'ébroue : un coup de gaz du V12, puis le ralenti prend le relais
+        const dv = ctx.createBufferSource(), dg = ctx.createGain(); dv.buffer = bufs[3]; dg.gain.value = 0.2;
+        dv.connect(dg).connect(master); dv.start();
+        E.extra = [dv]; E.eveil = ctx.currentTime + 1.6;
+      });
+    }
   },
   // VÉLO : cliquet de la roue libre quand on ne pédale pas (vitesse en m/s)
   _cliquet: 0,
@@ -898,6 +926,32 @@ export const audio = {
       return;
     }
     let f = this._engine.kind === 'prop' ? 38 + k * 220 : 45 + k * 130;
+    if (this._engine.kind === 'hyper') {
+      // sept rapports : la première part du ralenti, les autres retombent à
+      // mi-régime (jamais au ralenti) ; hauteur géométrique, 54 → ~320 Hz
+      const E = this._engine, t = ctx.currentTime, thr = Math.max(0, Math.min(1, Number(throttle) || 0));
+      const R = [0, 0.15, 0.28, 0.42, 0.57, 0.74, 0.92, 1.25];
+      let g = 1; while (g < R.length - 1 && k > R[g]) g++;
+      const x = Math.min(1, (k - R[g - 1]) / (R[g] - R[g - 1]));
+      const vise = g === 1 ? x : 0.55 + 0.45 * x;
+      // à l'arrêt, le pied droit fait monter le régime
+      const rpm = Math.max(vise, k < 0.02 ? thr * 0.35 : 0);
+      E.rpm = E.rpm == null ? rpm : E.rpm + (rpm - E.rpm) * (g !== E.gear ? 0.6 : 0.3);
+      const F = 54 * 6 ** E.rpm, tc = g !== E.gear ? 0.03 : 0.06;
+      E.osc.frequency.setTargetAtTime(F / 2, t, tc); E.osc2.frequency.setTargetAtTime(F / 4, t, tc);
+      E.filter.frequency.setTargetAtTime(240 + E.rpm * 500 + thr * 500, t, 0.06);
+      E.g.gain.setTargetAtTime((0.04 + E.rpm * 0.03 + thr * 0.03) * (E.auto ? 0.16 : 1), t, 0.08);
+      if (E.auto) {
+        // ralenti jusqu'à ~80 Hz, le V12 au milieu, le plein gaz au-dessus de ~190 Hz (plus tôt pied au plancher)
+        const l = Math.log2(F), a = Math.max(0, Math.min(1, (l - 6.0) / 0.6)), b = Math.max(0, Math.min(1, (l - 7.45 + thr * 0.35) / 0.65));
+        const w = [Math.cos(a * Math.PI / 2), Math.sin(a * Math.PI / 2) * Math.cos(b * Math.PI / 2), Math.sin(b * Math.PI / 2)];
+        E.auto.forEach((v, i) => { v.s.playbackRate.setTargetAtTime(F / HYPER[i][2], t, tc); v.g.gain.setTargetAtTime(w[i], t, 0.05); });
+        E.autoLp.frequency.setTargetAtTime(900 + E.rpm * 2600 + thr * 6500, t, 0.07);
+        E.autoOut.gain.setTargetAtTime((0.2 + E.rpm * 0.1 + thr * 0.24) * (t < (E.eveil ?? 0) ? 0.35 : 1), t, 0.07);
+      }
+      E.gear = g;
+      return;
+    }
     if (this._engine.kind === 'car') {
       // BOÎTE DE VITESSES simulée : le régime monte dans chaque rapport puis
       // retombe au passage du suivant (le « vroum… vroum » qui fait plaisir) ;
@@ -948,7 +1002,7 @@ export const audio = {
     autoOut?.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
     auto?.forEach((v) => v.s.stop(ctx.currentTime + 0.3));
     ech?.forEach((v) => { v.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05); v.s.stop(ctx.currentTime + 0.3); });
-    extra?.forEach((o) => o.stop(ctx.currentTime + 0.3));
+    extra?.forEach((o) => o.stop(ctx.currentTime + 0.3)); // (coup de gaz de l'hypersportive compris)
     g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
     whineGain?.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
     rumbleGain?.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);

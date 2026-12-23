@@ -3767,3 +3767,13 @@ Remplace, dans « CONDUITE (10/12/2026) » : freins de 44 m/s², « power slide 
 - `vitesseDePointe` (carPhysics.js) = la vitesse vraiment atteinte ; `maxSpeed` ne l'est jamais (air et roulement). Les km/h affichés au choix de la machine en viennent.
 - CHAUSSÉE DES MONDES DE MONTAGNE (montagne.js) : `ctx.terrainHeight` rend le DESSUS du ruban (14 à 17 cm au-dessus du relief `H` : les roues s'y enfonçaient) ; travers en onglet, sommets partagés d'un tronçon à l'autre (la neige perçait en lignes blanches).
 - Bancs : `node tools/banc-route.mjs [--quoi=moto|coupe…]` (pilote automatique sur les 12 km), `node tools/banc-cadre.mjs --quoi=moto` (aller-retour complet par les tunnels).
+
+### L'hypersportive (23/12/2026, images de Polo → Meshy Pro)
+
+- PREMIÈRE voiture qui est un FICHIER : `public/voitures/hypersportive.glb` (2,6 Mo : caisse + une roue avant + une roue arrière) et `-loin.glb` (0,7 Mo, d'un bloc). Dessin original, jamais de marque. Recette Meshy → jeu : `tools/voitures/` ; images et cotes : `docs/refs/voitures/`. Téléchargée une fois EN JEU et à portée, jamais au chargement.
+- `world/hyperModele.js` : `habiller(rig)` pose le modèle sur le rig ordinaire de `createCarRig('hyper')` — tout le reste du jeu ne voit qu'une voiture de l'atelier (`SPECS.hyper`). `rig.setInterieur(on)` (driveFx.js) : dehors la coque du modèle, à bord l'habitacle de l'atelier (la coque est pleine). Phares et feux lus dans la texture par le shader (gris à l'avant, rouge à l'arrière). Hors Élevé : Lambert + reflet du ciel, sans carte de métal.
+- `world/hyperVille.js` (`ctx.hyper`) : UN exemplaire sur Bellecour, à ~30 m de la salle d'arcade, POI 🏎️. Local, reste où on la laisse. Code réseau `hyper` en FIN de `CAR_KINDS`. Ni dans le trafic, ni garée ailleurs, ni au choix de la route des Alpes (elle y passe par le tunnel).
+- MOTEUR (`audio.engineStart('hyper')`) : `sons/hyper-*.mp3`, CC0, fabriqués par `tools/sons/hyper.py` (une montée en régime ramenée à hauteur constante, puis recousue en boucle de 6 s) : ralenti, vrai V12, plein gaz ; coup de gaz au démarrage. Sept rapports, 54 → ~320 Hz. Bouton sur `/sons.html`. NON ÉCOUTÉ ici.
+- PIÈGE d’un modèle importé : un sommet à normale ou tangente NULLE = pixel invalide = écran NOIR au palier Élevé (bloom). `reparer()` les refait au chargement, le shader a un garde-fou ; à garder pour tout prochain modèle.
+- Montants de TOUTES les voitures fermées reliés au toit (traverse + longerons, carModels.js). L’habitacle de l’hypersportive est encore celui de l’atelier : un vrai modèle viendra (images de Polo).
+- Bancs : `node tools/banc-hyper.mjs [--palier=…] [--nuit]` (serveur + Vite + vraie carte) ; `banc-voitures.mjs --lod=0 --voitures=6` ; `?dedans` = habitacle.
