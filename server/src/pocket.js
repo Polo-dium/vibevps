@@ -19,11 +19,14 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const REPOS_MS = 15 * 60_000;
 const MEMOIRE_MIN = 900e6; // en dessous, le jeu passe avant : Piper
 
-// Voix du catalogue de Kyutai, choisies d'après la hauteur mesurée et le caractère
+// Voix du catalogue de Kyutai et vitesse de lecture (au-dessus de 1 : plus vif ET
+// plus aigu). Choisies d'après la hauteur mesurée, le timbre des voix de la quête
+// et la prononciation du français (tools/voix/comparer.py).
 export const VOIX_POCKET = {
-  patron: 'jean', patronne: 'fantine', marchand: 'paul', marchande: 'cosette', bouquiniste: 'javert',
-  guide: 'estelle', guignol: 'michael', conducteur: 'bill_boerst', supporter: 'marius',
+  patron: ['jean', 1], patronne: ['eve', 1], marchand: ['paul', 1.06], marchande: ['mary', 1.04], bouquiniste: ['michael', 1],
+  guide: ['estelle', 1], guignol: ['stuart_bell', 1.12], conducteur: ['charles', 1], supporter: ['george', 1.1],
 };
+export const NOMS_VOIX = [...new Set(Object.values(VOIX_POCKET).map((v) => v[0]))];
 
 let proc = null, pret = false, repos = null, echecs = 0, dernier = 0;
 
@@ -42,7 +45,7 @@ export function pocketReveiller(voix) {
   dernier = Date.now();
   // priorité basse : le jeu passe toujours avant la voix
   const p = proc = spawn('nice', ['-n', '10', BIN, 'serve', '--host', '127.0.0.1', '--port', String(PORT), '--language', 'french', '--quantize',
-    '--default-voice', VOIX_POCKET[voix] ?? 'jean'], {
+    '--default-voice', VOIX_POCKET[voix]?.[0] ?? 'jean'], {
     cwd: DIR, stdio: ['ignore', 'ignore', 'pipe'],
     env: { ...process.env, HF_HOME: path.join(DIR, 'hf'), RAYON_NUM_THREADS: String(Math.min(4, os.cpus().length)) },
   });
@@ -81,25 +84,30 @@ export async function pocketDire(texte, voix) {
   veiller();
   const corps = new FormData();
   corps.set('text', texte);
-  corps.set('voice_url', VOIX_POCKET[voix] ?? 'jean');
+  const [nom, vitesse] = VOIX_POCKET[voix] ?? VOIX_POCKET.patron;
+  corps.set('voice_url', nom);
   const res = await fetch(`${BASE}/tts`, { method: 'POST', body: corps, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`réponse ${res.status}`);
   const wav = Buffer.from(await res.arrayBuffer());
   if (wav.length < 2000 || wav.toString('latin1', 0, 4) !== 'RIFF') throw new Error('son vide');
-  return poserLongueur(wav);
+  return poserEntete(wav, vitesse);
 }
-export function poserLongueur(wav) {
+export function poserEntete(wav, vitesse = 1) {
   const d = wav.indexOf('data', 12, 'latin1');
   if (d < 0) return wav;
   wav.writeUInt32LE(wav.length - 8, 4);
   wav.writeUInt32LE(wav.length - d - 8, d + 4);
+  if (vitesse !== 1) { // lue plus vite : il suffit de l'écrire dans l'en-tête
+    wav.writeUInt32LE(Math.round(wav.readUInt32LE(24) * vitesse), 24);
+    wav.writeUInt32LE(wav.readUInt32LE(24) * wav.readUInt16LE(32), 28);
+  }
   return wav;
 }
 
 export function startPocketAutoInstall() {
   if (process.env.POCKET_AUTO_INSTALL === '0' || pocketInstalle()) return;
   console.log('Pocket TTS : installation des voix en arrière-plan…');
-  const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'install-pocket.mjs'), DIR, ...new Set(Object.values(VOIX_POCKET))], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'install-pocket.mjs'), DIR, ...NOMS_VOIX], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   p.stdout.on('data', (d) => process.stdout.write('[pocket] ' + d));
   p.stderr.on('data', (d) => process.stderr.write('[pocket] ' + d));
   p.on('close', (code) => console.log(code === 0 ? 'Pocket TTS : prêt.' : `Pocket TTS : installation échouée (code ${code}), Piper garde la parole.`));

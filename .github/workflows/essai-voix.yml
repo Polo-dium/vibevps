@@ -1,45 +1,51 @@
-# Comparatif des voix légères pour les réponses libres des PNJ
-# (tools/voix/comparer.py) → branche `essai-voix` (extraits + mesures.json).
-name: Essai des voix légères
+# Voix des réponses libres des PNJ (Pocket TTS, server/src/pocket.js) : essai du
+# vrai chemin serveur sur 2 cœurs, puis les bonjours dits par les mêmes voix →
+# branche `voix-pocket`, à recopier dans client/public/voix/pnj/.
+# À la demande (`comparer`) : tous les moteurs et toutes les voix → `essai-voix`.
+name: Voix des PNJ (Pocket TTS)
 
 on:
   workflow_dispatch:
+    inputs:
+      comparer: { description: 'Comparer aussi tous les moteurs', type: boolean, default: false }
   push:
     branches: [claude/voix-pnj]
-    paths: [tools/voix/comparer.py, tools/voix/essai-serveur.mjs, .github/workflows/essai-voix.yml]
+    paths: [server/src/pocket.js, tools/install-pocket.mjs, tools/voix/bonjours.py, tools/voix/essai-serveur.mjs, .github/workflows/essai-voix.yml]
 
 permissions:
   contents: write
 
 jobs:
-  essai:
+  voix:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env: { TOKEN: '${{ github.token }}', GH_TOKEN: '${{ github.token }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - name: Outils
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          lscpu | grep -E 'Model name|^CPU\(s\)'
+      - run: |
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
           pip install -q soundfile numpy faster-whisper supertonic
-          gh release list -R kyutai-labs/pocket-tts -L 5; gh release view -R kyutai-labs/pocket-tts --json tagName,assets --jq '.tagName, (.assets[]|.url+" "+(.digest//""))'
-          mkdir -p /tmp/pocket && gh release download -R kyutai-labs/pocket-tts -p 'pocket-tts-*-x86_64-unknown-linux-gnu.tar.gz' -D /tmp/pocket
-          tar xzf /tmp/pocket/*.tar.gz -C /tmp/pocket && find /tmp/pocket -maxdepth 2 | head
-          node tools/install-piper.mjs /tmp/piper fr_FR-tom-medium fr_FR-siwis-medium
-      - name: Chemin du vrai serveur (2 cœurs)
-        env: { PIPER_AUTO_INSTALL: '0' }
-        continue-on-error: true
-        run: taskset -c 0,1 node tools/voix/essai-serveur.mjs
-      - run: python tools/voix/comparer.py out
-      - name: Publier
-        env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Vrai serveur, 2 cœurs
+        run: taskset -c 0,1 node tools/voix/essai-serveur.mjs /tmp/prises
+      - name: Bonjours
         run: |
-          cd out && git init -q && git checkout -q -b essai-voix
-          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add . && git commit -q -m "Essai des voix ($(date -u +%F))"
-          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" essai-voix
+          node tools/voix/textes.mjs pnj > /tmp/textes.json
+          python tools/voix/bonjours.py /tmp/textes.json /tmp/prises /tmp/voix-pocket
+      - if: ${{ inputs.comparer }}
+        run: |
+          mkdir -p /tmp/pocket && cp -r server/data/pocket /tmp/pocket/p
+          node tools/install-piper.mjs /tmp/piper fr_FR-tom-medium fr_FR-siwis-medium
+          python tools/voix/comparer.py /tmp/essai-voix
+      - name: Publier
+        run: |
+          for b in voix-pocket essai-voix; do
+            [ -d /tmp/$b ] || continue
+            cd /tmp/$b && git init -q && git checkout -q -b $b
+            git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add . && git commit -q -m "Voix ($(date -u +%F))"
+            git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" $b
+          done

@@ -1,13 +1,16 @@
 // Essai du VRAI chemin des voix côté serveur : installe Pocket TTS, réveille le
-// moteur, puis mesure quand chaque phrase d'une réplique est prête.
-//   node tools/voix/essai-serveur.mjs   (il faut huggingface.co : sur GitHub, essai-voix.yml)
+// moteur, mesure quand chaque phrase d'une réplique est prête, puis dit les bonjours
+// (shared/pnj-textes.js) avec les MÊMES voix : trois prises de chacun dans le
+// dossier donné, tools/voix/bonjours.py garde la mieux comprise.
+//   node tools/voix/essai-serveur.mjs [prises/]   (il faut huggingface.co : sur GitHub, essai-voix.yml)
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { VOIX_POCKET, pocketPret, pocketReveiller, pocketArreter } from '../../server/src/pocket.js';
+import { VOIX_POCKET, NOMS_VOIX, pocketDire, pocketPret, pocketReveiller, pocketArreter } from '../../server/src/pocket.js';
+import { TEXTES } from '../../shared/pnj-textes.js';
 import { registerLine, prepareLine, ttsFile } from '../../server/src/tts.js';
 
 const t0 = Date.now();
-execFileSync(process.execPath, ['tools/install-pocket.mjs', 'server/data/pocket', ...new Set(Object.values(VOIX_POCKET))], { stdio: 'inherit' });
+execFileSync(process.execPath, ['tools/install-pocket.mjs', 'server/data/pocket', ...NOMS_VOIX], { stdio: 'inherit' });
 console.log(`installation : ${((Date.now() - t0) / 1000).toFixed(1)} s, ${execFileSync('du', ['-sm', 'server/data/pocket']).toString().split('\t')[0]} Mo`);
 const t = Date.now();
 pocketReveiller('patron');
@@ -20,6 +23,11 @@ for (const voix of Object.keys(VOIX_POCKET)) for (const texte of REPLIQUES) {
   prepareLine(ids);
   for (const id of ids) { const f = await ttsFile(id); prets.push(Date.now() - d); if (fs.statSync(f).size < 20_000) throw Error('trop court'); }
   console.log(voix.padEnd(12), prets.map((x) => `${x} ms`).join(', '));
+}
+const prises = process.argv[2];
+if (prises) {
+  fs.mkdirSync(prises, { recursive: true });
+  for (const [id, [, texte]] of Object.entries(TEXTES)) for (let i = 0; i < 3; i++) fs.writeFileSync(`${prises}/${id}.${i}.wav`, await pocketDire(texte, id.split('_')[0]));
 }
 pocketArreter();
 process.exit(0);
