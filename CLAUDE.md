@@ -3722,7 +3722,7 @@ Remplace, dans la section « Dépendance : coco.png » : la fin, le faux plantag
 - `shared/coco-ville.js` (PUR) : cadence de la sonnerie (45 s après l'arrivée, à moins de 46 m, 7 coups puis 80 s de calme ; plus jamais une fois l'appel entendu ou l'épreuve réussie), `partenaire` (deux personnes différentes, un bouton chacune, 1,8 s, 14 m).
 - `world/cocoVille.js` (Lyon seulement, `window.__game.cocoVille` avec `?debug`) : modèles, appel (combiné en main par `ctx.armsHold`, câble en maillons instanciés), interphone, entrée. `cocoPng.js` n'est chargé qu'en entrant (`startCoco(ctx, { …, demande, surEntree, surSortie })`), une seule poche réutilisée (`ctx.pocheCoco`), on ressort devant la porte.
 - Serveur : `coco { a: 'porte', b: 0 | 1 }` → `coco { porte: { b } }` aux voisins, ou `coco { porte: { code } }` aux deux (local réservé 30 s). `GET /api/quests` → `coco` (1 = réussi).
-- Voix `v_*` (téléphone) et `i_*` (interphone) dans `shared/coco-textes.js`, passées par `audio.voix(nom, { tel: true })`. Sons CC0 : `audio.tel('sonne' | 'decroche' | 'raccroche')`, `audio.interphone()`.
+- Voix `v_*` (téléphone) et `i_*` (interphone) dans `shared/coco-textes.js`, passées par `audio.voix(nom, { tel: true })`. Sons CC0 : `audio.tel('cloche' | 'decroche' | 'raccroche')`, `audio.interphone()`.
 - Repère de la salle d'arcade : `ctx.arcadeRepere` { monde(x, z), yaw, w, d }.
 - MURS (controls.js) : on ne se pose plus sur un collider `seg` / `obb` si l'on ne vient pas d'au-dessus (un contact arrondi posait le joueur sur le toit), et un grand pas (20 images/s en sprint) ressort par la face d'où l'on vient. Les murs de la salle d'arcade portent leur vraie forme (`obb`).
 - Banc : `node tools/banc-coco-ville.mjs [--duo] [--photos] [--nuit] [--tactile] [--palier=moyen]`. Lancer les tests avec `node --test tools/test-*.mjs` (avec `tools/*.mjs`, tous les bancs partent).
@@ -3735,3 +3735,4 @@ Remplace, dans la section « Dépendance : coco.png » : la fin, le faux plantag
 - MAINS (`player/arms.js`) : une coque par jointure (l'ancienne plaque d'un bloc flottait en barre), gant plus clair, manchette d'un seul tenant par-dessus la manche (`manchetteGeometry`, plus d'anneau de peau), pose `repos` les mains vides (l'index ne pointe plus). `GANT` d'avatars.js suit la même teinte.
 - FÊTE DES LUMIÈRES : lumignons retirés. RÈGLE : un `PointsMaterial` sans `map` dessine des CARRÉS.
 - Voix de Coco : celle en place est la bonne ; l'autre timbre est gardé dans `tools/voix/reserve/`.
+- Un son REMPLACÉ prend un NOUVEAU nom de fichier (les navigateurs gardent l'ancien).

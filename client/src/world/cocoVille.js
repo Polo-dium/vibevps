@@ -194,7 +194,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     if (enCours === APPEL_UTILE) apprendre();
   }
   let charge = false;
-  const charger = () => { if (charge) return; charge = true; for (const id of Object.keys(TEXTES)) if (/^[vi]_/.test(id)) audio.chargerVoix(`coco/${id}`); for (const n of ['sonne', 'decroche', 'raccroche']) audio.tel(n, 0); };
+  const charger = () => { if (charge) return; charge = true; for (const id of Object.keys(TEXTES)) if (/^[vi]_/.test(id)) audio.chargerVoix(`coco/${id}`); for (const n of ['cloche', 'decroche', 'raccroche']) audio.tel(n, 0); };
 
   // ---- L'APPEL --------------------------------------------------------------
   let entree = false;
@@ -328,7 +328,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     if (!sonne({ connu, resolu, appel, occupe: state.overlayOpen, depuis: now - t0, d })) return;
     if (now < sonnerie.prochaine) { temoin.emissiveIntensity = tremble > 0 ? 1.6 : 0.05; return; }
     v.set(px - p.x, 0, pz - p.z).normalize(); droite.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    if (!audio.tel('sonne', volumeSonnerie(d), v.dot(droite) * 0.8)) { sonnerie.prochaine = now + 700; return; }
+    if (!audio.tel('cloche', volumeSonnerie(d), v.dot(droite) * 0.8)) { sonnerie.prochaine = now + 700; return; }
     tremble = 2; sonnerie.n++;
     sonnerie.prochaine = now + (sonnerie.n % SONNERIE.coups ? SONNERIE.pas : SONNERIE.pause);
   });
