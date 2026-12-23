@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surCourse } from './routeFermee.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { roadHalf, sidewalkDefault } from './roadfit.js';
 import { CYCLE_FEU, VERT, ORANGE } from './reglesTrafic.js';
@@ -25,11 +26,15 @@ import { lodInstances } from '../render/instlod.js';
 const CYCLE = CYCLE_FEU; // vert, orange, rouge (reglesTrafic.js : le trafic les respecte)
 const MAX_FEUX = 1600, MAX_POTELETS = 9000, MAX_PANNEAUX = 500, MAX_MATS = 120;
 
-export function buildCarrefours(ctx, data) {
+// `surRue(x, z)` : sur la chaussée d'une rue quelconque — un nœud ne connaît que ses
+// branches : aux chaussées doublées, feux et potelets tombaient sur celle d'à côté
+export function buildCarrefours(ctx, data, surRue = null) {
   const roads = data.roads ?? [];
   const yAt = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
   const skip = (x, z) => ctx.waterMask?.isWater(x, z) || ctx.onBridge?.(x, z) ||
     ctx.theatre?.covers?.(x, z) || ctx.reservedAt?.(x, z);
+  const pose = (x, z, r = 0) => !skip(x, z) && !solidAt(x, z) && !surCourse(x, z, 6.5 + r) &&
+    !(surRue && (surRue(x, z) || (r && [[r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => surRue(x + a, z + b)))));
   const solidAt = (x, z) => ctx.colliders.nearby(x, z, 1).some((b) => {
     if (b.car || b.maxY - b.minY < 1.2) return false;
     if (b.seg) {
@@ -101,7 +106,7 @@ export function buildCarrefours(ctx, data) {
       // feu à la ligne d'arrêt, sur le trottoir de droite
       if (withLights && feux.length < MAX_FEUX) {
         const x = nd.x + a.ux * dStop + rx * (h + 0.55), z = nd.z + a.uz * dStop + rz * (h + 0.55);
-        if (!skip(x, z) && !solidAt(x, z)) {
+        if (pose(x, z)) {
           const phase = phaseDe(a);
           feux.push({ x, y: yAt(x, z), z, yaw: Math.atan2(a.ux, a.uz), phase });
         }
@@ -111,7 +116,7 @@ export function buildCarrefours(ctx, data) {
         for (const s of [-1, 1]) {
           for (let d = dStop + 0.6; d < Math.min(a.len - 2, dStop + 7.5); d += 1.5) {
             const x = nd.x + a.ux * d + rx * s * (h + 0.32), z = nd.z + a.uz * d + rz * s * (h + 0.32);
-            if (skip(x, z) || solidAt(x, z)) continue;
+            if (!pose(x, z)) continue;
             potelets.push({ x, y: yAt(x, z), z });
           }
         }
@@ -140,7 +145,7 @@ export function buildCarrefours(ctx, data) {
         if (picked.length) {
           // mât à l'angle (branche a, côté droit), juste derrière le feu
           const x = nd.x + a.ux * (dStop + 2.4) + rx * (h + 0.9), z = nd.z + a.uz * (dStop + 2.4) + rz * (h + 0.9);
-          if (!skip(x, z) && !solidAt(x, z)) {
+          if (pose(x, z)) {
             picked.forEach((c, i) => panneaux.push({
               x, y: yAt(x, z), z, k: c.d.k, level: i, dirx: c.arm.ux, dirz: c.arm.uz, pole: i === 0,
             }));
@@ -157,7 +162,7 @@ export function buildCarrefours(ctx, data) {
       mx /= ml; mz /= ml;
       const x = nd.x + mx * (halfMax + 4), z = nd.z + mz * (halfMax + 4);
       const far = mats.every((m) => Math.hypot(m.x - x, m.z - z) > 90);
-      if (far && !skip(x, z) && !solidAt(x, z)) mats.push({ x, y: yAt(x, z), z });
+      if (far && pose(x, z, 0.8)) mats.push({ x, y: yAt(x, z), z });
     }
   }
   nodes.clear(); // (17/12/2026) index de construction : les mises à jour plus bas gardaient tout le contexte en vie

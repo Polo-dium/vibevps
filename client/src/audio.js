@@ -170,6 +170,14 @@ const TIRS = {
   kar98k: ['tir-kar', 1, 0.95], kar98ks: ['tir-kar', 1, 0.95], minigun: ['tir-ak', 1.18, 0.6], bazooka: ['roquette', 1, 0.9],
 };
 // à charger dès que le son est débloqué : ce qui doit répondre au premier coup
+// [échantillon, volume] : niveaux moyens égalisés à l'oreille des mesures
+const CHOCS = {
+  mur: [['choc-fort-0', 0.75], ['choc-fort-1', 0.6], ['choc-fort-2', 0.95], ['choc', 0.8]],
+  tole: [['choc-tole-0', 0.95], ['choc-tole-1', 0.4], ['choc-tole-2', 0.7], ['choc-fort-1', 0.5]],
+  petit: [['choc-petit-0', 0.55], ['choc-petit-1', 0.6], ['choc-tole-0', 0.55]],
+  frotte: [['choc-frotte', 0.45], ['choc-petit-1', 0.45]],
+};
+let dernierChoc = '';
 const TOT = ['tir-ak', 'tir-fusil', 'tir-smg', 'tir-pistolet', 'tir-pompe', 'tir-sniper', 'tir-kar', 'recharge', 'pompe-arme', 'roquette-enfile', 'roquette-calee', 'pas-0', 'pas-1', 'pas-2', 'pas-3', 'explosion-0', 'explosion-1', 'lame', 'lame-touche'];
 let totFait = false;
 function precharger() { if (totFait || !ctx) return; totFait = true; setTimeout(() => TOT.forEach((n) => echantillon(n)), 1500); }
@@ -703,6 +711,7 @@ export const audio = {
   // sifflement discret et petits craquements de postcombustion.
   _engine: null,
   engineStart(kind = 'car') {
+    if (ctx) Object.values(CHOCS).flat().forEach(([n]) => echantillon(n)); // les chocs prêts avant le premier mur
     ensure();
     if (this._engine?.kind === kind) return;
     if (this._engine) this.engineStop();
@@ -1116,8 +1125,19 @@ export const audio = {
   },
 
   // Tôle froissée (petite collision en voiture)
-  crash() {
+  // Choc : quatre familles, jamais deux fois le même de suite (23/12/2026, Polo :
+  // « trop de fois le même bruit »). k = vitesse d'impact (m/s), voiture = tôle
+  // contre tôle, frole = on racle l'obstacle plus qu'on ne le tape.
+  crash({ k = 10, voiture = false, frole = false } = {}) {
     if (!ctx) return;
+    Object.values(CHOCS).flat().forEach(([n]) => echantillon(n));
+    const force = Math.min(1, k / 16);
+    const liste = CHOCS[frole ? 'frotte' : k < 6 ? 'petit' : voiture ? 'tole' : 'mur'];
+    const reste = liste.length > 1 ? liste.filter(([n]) => n !== dernierChoc) : liste;
+    const [nom, vol] = reste[Math.floor(Math.random() * reste.length)];
+    // le mur répond par un coup sourd, plus grave quand on tape fort
+    if (!voiture && !frole && k >= 5) tone(78 - 18 * force, 0.16 + 0.12 * force, { type: 'sine', gain: 0.16 + 0.2 * force, slideTo: 38 });
+    if (jouer(nom, { vol: vol * (0.45 + 0.55 * force), rate: 1.08 - 0.16 * force, flou: 0.07 })) { dernierChoc = nom; return; }
     if (jouer('choc', { vol: 0.8 })) return;
     noise(0.22, { freq: 900, gain: 0.25, q: 0.6 });
     tone(90, 0.18, { type: 'square', gain: 0.14, slideTo: 45 });

@@ -218,6 +218,7 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
       activeCar=null;
     }
     const n=timer.next;
+    ctx.choulansEnCours=n>0; // le trafic des rues transversales s'arrête (traffic.js)
     place(startArch,!off && near<180 ? first : null);
     if (shown!==n) {
       shown=n;

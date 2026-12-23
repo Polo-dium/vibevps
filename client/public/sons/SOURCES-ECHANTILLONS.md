@@ -6,6 +6,15 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | --- | --- | --- |
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
 | `choc` | Car Crash by squareal — https://freesound.org/people/squareal/sounds/237375/ | coup, 2.80 s |
+| `choc-fort-0` | Car Crash (with Glass) by magnuswaker — https://freesound.org/people/magnuswaker/sounds/592388/ | coup, 2.40 s |
+| `choc-fort-1` | Collision by qubodup — https://freesound.org/people/qubodup/sounds/332058/ | coup, 0.90 s |
+| `choc-fort-2` | Fast Collision Reverb by qubodup — https://freesound.org/people/qubodup/sounds/332057/ | coup, 1.30 s |
+| `choc-frotte` | Metallic Scrape 2 (sharp, slight clipping) by magnuswaker — https://freesound.org/people/magnuswaker/sounds/641048/ | coup, 1.20 s |
+| `choc-petit-0` | Car_Door_Hit.wav by mickyman5000 — https://freesound.org/people/mickyman5000/sounds/340539/ | coup, 0.35 s |
+| `choc-petit-1` | Fast Collision by qubodup — https://freesound.org/people/qubodup/sounds/332056/ | coup, 0.31 s |
+| `choc-tole-0` | Hood Impact by LPA134 — https://freesound.org/people/LPA134/sounds/329516/ | coup, 1.10 s |
+| `choc-tole-1` | Impact on metal by JoMungus — https://freesound.org/people/JoMungus/sounds/726486/ | coup, 1.40 s |
+| `choc-tole-2` | Metal Hit 2  by dslrguide — https://freesound.org/people/dslrguide/sounds/321482/ | coup, 1.00 s |
 | `cloche` | BELL.wav by kgeshev — https://freesound.org/people/kgeshev/sounds/378799/ | coup, 4.39 s |
 | `coq` | Rooster Crow 1 by BenjaminNelan — https://freesound.org/people/BenjaminNelan/sounds/435508/ | coup, 1.98 s |
 | `eau` | Water_Lapping_River.wav by ceich93 — https://freesound.org/people/ceich93/sounds/318064/ | boucle, 8.60 s |

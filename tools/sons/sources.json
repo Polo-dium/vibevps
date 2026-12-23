@@ -294,5 +294,77 @@
   "genre": "extrait",
   "duree": "0.60 s",
   "octets": 7881
+ },
+ "choc-fort-0": {
+  "id": 592388,
+  "titre": "Car Crash (with Glass) by magnuswaker",
+  "url": "https://freesound.org/people/magnuswaker/sounds/592388/",
+  "genre": "coup",
+  "duree": "2.40 s",
+  "octets": 29511
+ },
+ "choc-fort-1": {
+  "id": 332058,
+  "titre": "Collision by qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/332058/",
+  "genre": "coup",
+  "duree": "0.90 s",
+  "octets": 11643
+ },
+ "choc-fort-2": {
+  "id": 332057,
+  "titre": "Fast Collision Reverb by qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/332057/",
+  "genre": "coup",
+  "duree": "1.30 s",
+  "octets": 16345
+ },
+ "choc-tole-0": {
+  "id": 329516,
+  "titre": "Hood Impact by LPA134",
+  "url": "https://freesound.org/people/LPA134/sounds/329516/",
+  "genre": "coup",
+  "duree": "1.10 s",
+  "octets": 14151
+ },
+ "choc-tole-1": {
+  "id": 726486,
+  "titre": "Impact on metal by JoMungus",
+  "url": "https://freesound.org/people/JoMungus/sounds/726486/",
+  "genre": "coup",
+  "duree": "1.40 s",
+  "octets": 17599
+ },
+ "choc-tole-2": {
+  "id": 321482,
+  "titre": "Metal Hit 2  by dslrguide",
+  "url": "https://freesound.org/people/dslrguide/sounds/321482/",
+  "genre": "coup",
+  "duree": "1.00 s",
+  "octets": 12897
+ },
+ "choc-petit-0": {
+  "id": 340539,
+  "titre": "Car_Door_Hit.wav by mickyman5000",
+  "url": "https://freesound.org/people/mickyman5000/sounds/340539/",
+  "genre": "coup",
+  "duree": "0.35 s",
+  "octets": 5060
+ },
+ "choc-petit-1": {
+  "id": 332056,
+  "titre": "Fast Collision by qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/332056/",
+  "genre": "coup",
+  "duree": "0.31 s",
+  "octets": 4433
+ },
+ "choc-frotte": {
+  "id": 641048,
+  "titre": "Metallic Scrape 2 (sharp, slight clipping) by magnuswaker",
+  "url": "https://freesound.org/people/magnuswaker/sounds/641048/",
+  "genre": "coup",
+  "duree": "1.20 s",
+  "octets": 15091
  }
 }

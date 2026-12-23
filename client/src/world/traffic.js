@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surCourse, troncFerme } from './routeFermee.js';
 import { roadHalf } from './roadfit.js';
 import { audio } from '../audio.js';
 import { makeRand, riverCx, riverHalf } from './layout.js';
@@ -420,6 +421,8 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       if (nd || alt) {
         const ds = D - (nd ? nd.R + 1.6 : 0.8) - 2.3; // l'avant de la voiture à la ligne d'arrêt
         if (ds > -1) {
+          // une course est en cours sur La Choulans : on n'y traverse pas
+          if (ctx.choulansEnCours && nd && surCourse(A.b[0], A.b[1], 11)) { borne(vitesseSure(ds), 'course'); break; }
           const f = nd && net.feuDe(A, ctx.noeudsFeux);
           if (f && doitSArreter(f, ds, v)) { borne(vitesseSure(ds), 'feu'); break; }
           if (ds < 8 + (v * v) / 7) {
@@ -464,7 +467,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     } else if ((car.blocked ?? 0) > 0) car.blocked = 0;
     // DÉGAGEMENT : bloquée longtemps, elle change d'itinéraire, puis repart ailleurs
     // si personne ne la regarde (jamais de bouchon éternel)
-    if (v < 0.3 && motif && motif !== 'feu' && motif !== 'joueur') {
+    if (v < 0.3 && motif && motif !== 'feu' && motif !== 'joueur' && motif !== 'course') {
       car.attente = (car.attente ?? 0) + dt;
       if (motif === 'ruelle' && car.attente > 7 && !car.detour) { car.detour = true; net.detourner(car, rand); }
       if (car.attente > 22) {
@@ -710,6 +713,7 @@ function buildRoadNet(ctx, roads) {
       const x1 = road.p[i], z1 = road.p[i + 1], x2 = road.p[i + 2], z2 = road.p[i + 3];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.5 || wet((x1 + x2) / 2, (z1 + z2) / 2)) continue;
+      if (MAP.k > 1 && troncFerme(x1, z1, x2, z2)) continue; // La Choulans : route fermée au trafic
       for (const [dir, ln] of ways) {
         const a = dir > 0 ? [x1, z1] : [x2, z2], b = dir > 0 ? [x2, z2] : [x1, z1];
         const sg = {
@@ -796,7 +800,7 @@ function buildRoadNet(ctx, roads) {
   const step = Math.max(1, Math.floor(cands.length / 60));
   for (let i = 0; i < cands.length && parkSpots.length + cabrioSpots.length < 48; i += step) {
     const c = cands[i];
-    if (blocked(c.x, c.z)) continue;
+    if (blocked(c.x, c.z) || surCourse(c.x, c.z, 12)) continue;
     c.y = Math.max(0, ctx.terrainHeight?.(c.x, c.z) ?? 0);
     if ((parkSpots.length + cabrioSpots.length) % 5 === 4) { cabrioSpots.push(c); continue; }
     const s = Math.abs(Math.sin(c.ry)), co = Math.abs(Math.cos(c.ry));

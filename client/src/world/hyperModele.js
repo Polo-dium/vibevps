@@ -8,8 +8,13 @@
 import * as THREE from 'three';
 import { detail } from '../render/detail.js';
 import { creerHabitacle, OEIL } from './hyperInterieur.js';
+import { pharesHyper } from './hyperPhares.js';
 
 const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersportive-loin.glb', dedans: '/voitures/hyper-habitacle.glb' };
+// (23/12/2026) à sa cote d'origine (1,12 m de haut) elle paraissait petite à côté des
+// voitures de la rue : tout le modèle, roues et habitacle compris, est agrandi
+export const TAILLE = 1.08;
+const OEIL_T = { ...OEIL, x: OEIL.x * TAILLE, y: OEIL.y * TAILLE, z: OEIL.z * TAILLE };
 const promesses = {};
 let chargeur = null;
 const outil = () => (chargeur ??= Promise.all([
@@ -49,8 +54,8 @@ export function chargerHyper(finesse) {
   }).catch((e) => { console.warn('🏎️ Hypersportive non chargée :', e?.message); promesses[finesse] = null; return null; }));
 }
 
-// phares et feux : lus dans la texture (optiques grises à l'avant, bandeau
-// rouge à l'arrière), allumés par la position dans la voiture. Hors Élevé, pas
+// phares et feux : les glaces avant sont dans hyperPhares.js ; le bandeau rouge arrière est
+// lu dans la texture et allumé par la position dans la voiture. Hors Élevé, pas
 // de reflets d'environnement : le vernis renvoie la couleur du ciel.
 function matiere(src, feux, objet) {
   const std = detail.high;
@@ -79,10 +84,6 @@ function matiere(src, feux, objet) {
         vec3 hyC = diffuseColor.rgb;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${caisse ? `{
-          float l = dot( hyC, vec3( 0.3, 0.6, 0.1 ) );
-          float av = step( vHy.z, -1.5 ) * step( 0.5, vHy.y ) * step( vHy.y, 0.86 ) * step( 0.52, abs( vHy.x ) );
-          av *= smoothstep( 0.035, 0.16, l ) * ( 1.0 - smoothstep( 0.45, 0.66, l ) );
-          totalEmissiveRadiance += vec3( 1.0, 0.96, 0.88 ) * av * ( 0.25 + uHyF * 3.2 );
           float ar = step( 1.55, vHy.z ) * step( 0.55, vHy.y ) * smoothstep( 0.12, 0.3, hyC.r ) * smoothstep( 0.45, 0.75, 1.0 - hyC.g / max( hyC.r, 1e-3 ) );
           totalEmissiveRadiance += vec3( 1.0, 0.05, 0.03 ) * ar * ( 0.12 + uHyF * 1.5 + uHyB * 2.4 );
         }` : ''}`)
@@ -115,6 +116,7 @@ const X_ROUE = 0.87; // axe de braquage
 /** habille un rig de createCarRig('hyper') ; ses pièces d'atelier restent pour la vue intérieure */
 export function habiller(rig) {
   const feux = nouveauxFeux();
+  rig.group.scale.setScalar(TAILLE);
   let dedans = false, coque = null, cabine = null;
   // garniture sombre sous le volant : l'œil est assez haut pour voir le dessus peint de la caisse
   const tapis = new THREE.Mesh(new THREE.PlaneGeometry(rig.spec.W - 0.3, 1.5).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1b1c20, emissive: 0x060607 }));
@@ -127,7 +129,7 @@ export function habiller(rig) {
     const vrai = Boolean(cabine && coque);
     tapis.visible = dedans && !vrai;
     if (cabine) cabine.groupe.visible = dedans;
-    rig.oeil = vrai ? OEIL : undefined;
+    rig.oeil = vrai ? OEIL_T : undefined;
     if (!coque) return;
     coque.visible = !dedans || vrai;
     (feux.dedans ??= { value: 0 }).value = dedans && vrai ? 1 : 0;
@@ -152,7 +154,7 @@ export function habiller(rig) {
     const caisse = M.caisse.clone();
     caisse.material = matiere(M.caisse.material, feux, M.caisse);
     caisse.castShadow = caisse.receiveShadow = true;
-    coque.add(caisse);
+    coque.add(caisse, pharesHyper(feux.lights));
     for (const h of [HUB.av, HUB.ar]) for (const s of [-1, 1]) {
       const f = new THREE.Mesh(FOND, NOIR); f.scale.setScalar(h.r * 1.07); f.position.set(0.63 * s, h.y, h.z);
       const a = new THREE.Mesh(ARCHE, NOIR); a.scale.set(0.19, h.r * 1.05, h.r * 1.05); a.position.set(0.725 * s, h.y, h.z);
@@ -186,7 +188,9 @@ export async function hyperLointaine(lights) {
   const M = await chargerHyper('loin');
   if (!M) return null;
   const m = M.caisse.clone();
-  m.material = matiere(M.caisse.material, nouveauxFeux(lights && { lights, brake: { value: 0 } }), M.caisse);
+  const feux = nouveauxFeux(lights && { lights, brake: { value: 0 } });
+  m.material = matiere(M.caisse.material, feux, M.caisse);
   m.castShadow = true;
-  return m;
+  const g = new THREE.Group(); g.scale.setScalar(TAILLE); g.add(m, pharesHyper(feux.lights));
+  return g;
 }

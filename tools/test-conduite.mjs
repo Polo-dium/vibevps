@@ -36,3 +36,14 @@ test('la vitesse de pointe annoncée est celle que l’on atteint', async () => 
     assert.ok(Math.abs(v.speed - vitesseDePointe(m, a)) < 0.4, `${v.speed} / ${vitesseDePointe(m, a)}`);
   }
 });
+
+test('l’hypersportive monte progressivement, puis tire plus longtemps que les autres', async () => {
+  globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false }), location: { search: '' } };
+  globalThis.location ??= { search: '' }; globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const { carSpec } = await import('../client/src/world/carModels.js');
+  const S = carSpec('hyper'), v = { heading: 0, speed: 0, maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: S.progressif };
+  let t100 = 0, t150 = 0;
+  for (let i = 0; i < 900; i++) { stepCar(v, 1 / 60, { fwd: 1 }); if (!t100 && v.speed > 100 / 3.6) t100 = i / 60; if (!t150 && v.speed > 150 / 3.6) t150 = i / 60; }
+  assert.ok(t100 > 1.8 && t100 < 3, `0 → 100 en ${t100}`); assert.ok(t150 > 3 && t150 < 5, `0 → 150 en ${t150}`);
+  assert.ok(v.speed * 3.6 > 175 && v.speed * 3.6 < 205, `pointe ${v.speed * 3.6}`);
+});

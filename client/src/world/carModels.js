@@ -662,7 +662,7 @@ const SPECS = {
     L: 4.6, W: 1.96, r: 0.38, wf: -1.23, wr: 1.44, gc: 0.1, frontRake: 0.62,
     nose: 0.44, hood: 0.6, cowl: -0.82, belt: 0.72, deckZ: 2.05, deck: 0.9, tail: 0.92,
     roof: [-0.12, 0.62, 1.32], wsBase: -0.82, rearGlassBase: [1.25, 0.9], spoiler: true, crown: 0.03, fender: 0.075,
-    maxSpeed: 76, accel: 34, grip: 11, driftGrip: 1.3, turn: 2.3,
+    maxSpeed: 70, accel: 20, progressif: true, taille: 1.08, grip: 11, driftGrip: 1.3, turn: 2.3,
   },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {

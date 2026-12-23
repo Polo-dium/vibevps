@@ -12,7 +12,7 @@ export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = c
     const offs = a > 0.25 ? [-a, 0, a] : [0];
     const steps = Math.max(1, Math.ceil((Math.hypot(v.vx, v.vz) * dt) / 0.35));
     const sdt = dt / steps;
-    let impact = 0, touche = false;
+    let impact = 0, touche = false, voiture = false;
     // PARAPET DES QUAIS en voiture aussi : le lit du fleuve (sol au niveau de
     // l'eau, `waterGuard`) arrête la caisse comme un muret — avant, la voiture
     // basculait sous les quais. Sauf si l'on y est déjà (on peut en sortir).
@@ -59,10 +59,14 @@ export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = c
           }
           // bras de levier du choc (rotation de la caisse)
           const lever = fx * o * nz - fz * o * nx;
+          const avant = impact;
           impact = Math.max(impact, impactCar(v, nx, nz, { offset: lever, voiture: !!b.car, petit: !b.seg && b.maxX - b.minX < 0.9 && b.maxZ - b.minZ < 0.9 }));
+          if (impact > avant) voiture = !!b.car;
           touche = true;
         }
       }
+      // un obstacle (voiture garée…) ne pousse pas la caisse par-dessus le parapet
+      if (guard && guard(pos.x, pos.z)) { pos.x = ox; pos.z = oz; }
     }
-    return { impact, touche };
+    return { impact, touche, voiture };
 }
