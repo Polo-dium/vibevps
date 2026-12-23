@@ -338,7 +338,7 @@ export function createPassersby(ctx, data) {
     }
     if (!cible) return;
     const g = cible.h.group.position, id = qui(cible), c = PASSANTS[id];
-    abord.x = g.x; abord.z = g.z; abord.y = g.y + 1.45;
+    abord.x = g.x; abord.z = g.z; abord.y = g.y + 1.2; // (sous le visage, qu’on le voie parler)
     abord.label = parle ? `Dire au revoir à ${c.nom}` : connus.has(id) ? `Parler à ${c.nom}` : /female/.test(id) ? 'Parler à la passante' : 'Parler au passant';
   }
 
