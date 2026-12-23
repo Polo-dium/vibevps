@@ -125,3 +125,11 @@ export const PHRASES = {
 export const QUI = { patron: 'D', patronne: 'F', bouquiniste: 'P', guide: 'L', conducteur: 'M', supporter: 'K', marchand: 'J', marchande: 'O' };
 export const TEXTES = Object.fromEntries(Object.entries(PHRASES).flatMap(([v, l]) => l.map(([, fr], i) => [`${v}_${i}`, [QUI[v], prononcer(fr)]])));
 export const VOIX = Object.fromEntries(Object.values(QUI).map((k) => [k, PNJ[k]]));
+
+// Rang d'une phrase pour ce moment, jamais la même que la dernière… sauf quand
+// il n'y en a qu'une (« fuite » : une par timbre).
+export function tirer(voix, moment, derniere, hasard = Math.random()) {
+  const rangs = PHRASES[voix].map((_, i) => i).filter((i) => PHRASES[voix][i][0] === moment);
+  const choix = rangs.length > 1 ? rangs.filter((i) => i !== derniere) : rangs;
+  return choix[Math.floor(hasard * choix.length)];
+}

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EN, tr } from '../i18n.js';
 import { audio } from '../audio.js';
 import { PASSANTS, passantAuRang } from '../../../shared/passants.js';
-import { PHRASES } from '../../../shared/passants-textes.js';
+import { PHRASES, tirer } from '../../../shared/passants-textes.js';
 import { donnerVisage, visageDe } from './visages.js';
 import { roadHalf } from './roadfit.js';
 import { buildHuman } from './human.js';
@@ -234,10 +234,9 @@ export function createPassersby(ctx, data) {
   const qui = (p) => (p.h.isAvatar ? p.model : passantAuRang(p.rang >> 1, p.fem));
   const dites = {}; // jamais deux fois la même phrase d'affilée pour un timbre
   function phrase(p, moment) {
-    const voix = PASSANTS[qui(p)].voix, l = PHRASES[voix], cle = voix + moment;
-    const choix = l.map((_, i) => i).filter((i) => l[i][0] === moment && i !== dites[cle]);
-    const i = dites[cle] = choix[Math.floor(Math.random() * choix.length)];
-    return { l: l[i], fichier: `passants/${voix}_${i}` };
+    const voix = PASSANTS[qui(p)].voix, cle = voix + moment;
+    const i = dites[cle] = tirer(voix, moment, dites[cle]);
+    return { l: PHRASES[voix][i], fichier: `passants/${voix}_${i}` };
   }
   let son = null, numero = 0;
   // volume et côté d'où vient la voix (fwd : regard de la caméra)
