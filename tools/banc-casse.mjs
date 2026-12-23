@@ -11,7 +11,7 @@ const OUT = arg('out', '/tmp/casse');
 fs.mkdirSync(OUT, { recursive: true });
 const pw = await import('playwright').catch(() => import(path.join(execSync('npm root -g').toString().trim(), 'playwright', 'index.mjs')));
 const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await b.newPage({ viewport: { width: 960, height: 540 } });
+const page = await b.newPage({ viewport: { width: 800, height: 450 } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message, (e.stack ?? '').split('\n')[1]));
 page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) console.log('console', m.text().slice(0, 500)); });
 await page.addInitScript(([p, nuit]) => {
@@ -48,7 +48,7 @@ console.log(JSON.stringify(await page.evaluate(async () => {
   let petits = 0; for (const h of c.arbresCasse.haut) if (h <= 9) petits++;
   return { cassables: n, arbres: c.arbresCasse.haut.length, petits };
 })));
-const CAS = arg('quoi', 'terrasse,banc,panneau,incendie,feu,arbre,grand,corbeille,velo').split(',');
+const CAS = arg('quoi') === 'rien' ? [] : arg('quoi', 'terrasse,banc,panneau,incendie,feu,arbre,grand,corbeille,velo').split(',');
 for (const quoi of CAS) {
   const r = await page.evaluate(async (quoi) => {
     const g = window.__game, c = g.ctx, M = await import('/src/world/carModels.js'), S = M.carSpec('berline');
@@ -100,18 +100,29 @@ for (const quoi of CAS) {
 }
 // piétons : la voiture vise dix passants, l'un après l'autre ; distance la plus courte à la caisse
 if (!process.argv.includes('--sans-passants')) console.log('passants', JSON.stringify(await page.evaluate(async () => {
-  const g = window.__game, c = g.ctx, P = c.passersby.people, v = g.controls.vehicle, out = [];
+  const g = window.__game, c = g.ctx, P = c.passersby.people, out = [];
+  if (!g.controls.vehicle) {
+    const M = await import('/src/world/carModels.js'), S = M.carSpec('berline');
+    c.startDrive({ heading: 0, speed: 0, thirdPerson: true, kind: 'berline', maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn, halfL: S.L / 2, halfW: S.W / 2, eye: M.carEye('berline'), rig: M.takeSharedRig(c.scene, 'berline', 0xb02020) }, { position: g.controls.position.clone() });
+  }
+  const v = g.controls.vehicle;
   c.casse.toutRemettre();
   const T = c.pois.find((p) => /bellecour/i.test(p.id + p.name)) ?? c.pois[0];
   g.controls.teleport(T.x + 60, c.terrainHeight(T.x + 60, T.z), T.z);
   for (let i = 0; i < 160; i++) window.bancStep(50);
-  for (let n = 0; n < 10; n++) {
+  for (let n = 0; n < 24 && out.length < 10; n++) {
     const p = P.filter((q) => q.h.group.visible && !(q.flee > 0) && !q.vise && Math.hypot(q.h.group.position.x - g.controls.position.x, q.h.group.position.z - g.controls.position.z) < 90)[0];
     if (!p) break;
     p.vise = true;
-    const a = p.h.group.position, k = n * 0.7, ux = Math.cos(k), uz = Math.sin(k), V = 14;
-    g.controls.teleport(a.x - ux * 16, c.terrainHeight(a.x - ux * 16, a.z - uz * 16), a.z - uz * 16);
-    v.heading = Math.atan2(-ux, -uz); v.vx = ux * V; v.vz = uz * V; v.speed = V; v.yawRate = 0; v.steer = 0; v.rebond = null;
+    const a = p.h.group.position, V = 14, libre = (x, z) => !c.waterMask?.isWater(x, z) && !c.colliders.nearby(x, z, 1.4).some((q) => !q.casse && !q.poly && q.maxY > c.terrainHeight(x, z) + 0.4 && x > q.minX - 1.1 && x < q.maxX + 1.1 && z > q.minZ - 1.1 && z < q.maxZ + 1.1);
+    let dir = null;
+    for (let i = 0; i < 24 && !dir; i++) { const k = (i + n) * Math.PI / 12, u = [Math.cos(k), Math.sin(k)]; let ok = true; for (let s = -13; s <= 5 && ok; s += 1.2) ok = libre(a.x + u[0] * s, a.z + u[1] * s); if (ok) dir = u; }
+    if (!dir) continue;
+    const [ux, uz] = dir;
+    g.controls.teleport(a.x - ux * 13, c.terrainHeight(a.x - ux * 13, a.z - uz * 13), a.z - uz * 13);
+    window.bancStep(33);
+    v.heading = Math.atan2(-ux, -uz); v.vx = ux * V; v.vz = uz * V; v.speed = V; v.yawRate = 0; v.steer = 0; v.drifting = false; v.driftCharge = 0; v.rebond = null;
+    g.controls.setPedals(0.6, 0);
     let min = 9, saut = 0;
     for (let i = 0; i < 40; i++) {
       window.bancStep(33);

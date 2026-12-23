@@ -127,7 +127,7 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     const cote = Math.sign((centre.x - pos.x) * -dz + (centre.z - pos.z) * dx) || 1, lat = 0.1 + Math.random() * 0.3;
     const force = Math.min(21, sp * S.elan * (0.8 + Math.random() * 0.35));
     const l = Math.hypot(1, lat), ux = (dx - dz * cote * lat) / l, uz = (dz + dx * cote * lat) / l;
-    frapper(o.c, [centre.x - dx * demi.x, base + Math.min(0.45, demi.y), centre.z - dz * demi.z], [ux * force, force * S.haut * (0.7 + Math.random() * 0.6), uz * force]);
+    frapper(o.c, [centre.x - dx * demi.x, base + Math.min(0.45, demi.y * (S.bas ?? 0.6)), centre.z - dz * demi.z], [ux * force, force * S.haut * (0.7 + Math.random() * 0.6), uz * force]);
     vifs.push(o);
     return S.perte;
   }

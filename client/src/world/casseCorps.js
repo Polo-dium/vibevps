@@ -6,6 +6,7 @@
 // Ce que fait chaque sorte d'objet quand une voiture le percute.
 //   seuil : vitesse (m/s) à partir de laquelle il lâche ; perte : part d'élan prise
 //   elan : part de la vitesse de la voiture qu'il emporte ; haut : ce qui le soulève
+//   bas : hauteur du coup, en part de la demi-hauteur (0,6 ; plus bas = il culbute)
 //   son : bruit (audio.casse) ; eclats : [nombre, teintes] de petits débris
 export const SORTES = {
   chaise: { seuil: 3, perte: 0.02, elan: 1.12, haut: 0.32, son: 'bois' },
@@ -17,7 +18,7 @@ export const SORTES = {
   bac: { seuil: 5, perte: 0.12, elan: 0.6, haut: 0.18, son: 'bois', eclats: [18, [0x3b2c20, 0x46703a]] },
   corbeille: { seuil: 3.5, perte: 0.03, elan: 1.05, haut: 0.32, son: 'metal', eclats: [8, [0xf5f5f0, 0x4f7f3f]] },
   velo: { seuil: 4, perte: 0.05, elan: 0.9, haut: 0.25, son: 'metal' },
-  banc: { seuil: 4, perte: 0.06, elan: 0.8, haut: 0.2, son: 'bois', eclats: [12, [0x6b4a2c, 0x4a3420]] },
+  banc: { seuil: 4, perte: 0.06, elan: 0.8, haut: 0.34, bas: 0.12, son: 'bois', eclats: [12, [0x6b4a2c, 0x4a3420]] },
   panneau: { seuil: 5, perte: 0.07, elan: 0.8, haut: 0.12, son: 'metal' },
   potelet: { seuil: 5, perte: 0.06, elan: 0.85, haut: 0.2, son: 'metal' },
   boite: { seuil: 6, perte: 0.1, elan: 0.75, haut: 0.22, son: 'metal', eclats: [24, [0xffffff, 0xf4f1e8, 0xe6ecf5]] },
@@ -69,6 +70,12 @@ export function avancer(c, dt, sol, mur = null) {
   }
   const lent = Math.hypot(...c.v) < 0.45 && Math.hypot(...c.w) < 0.9;
   c.calme = lent && c.pose ? c.calme + dt : 0;
+  // un mât arraché ne se repose jamais sur son pied : il bascule du côté le plus mince
+  if (c.calme > 0.05 && c.demi[1] > 2.5 * Math.min(c.demi[0], c.demi[2]) && Math.abs(1 - 2 * (c.q[0] ** 2 + c.q[2] ** 2)) > 0.7) {
+    tourner(c.q, c.demi[2] < c.demi[0] ? [1, 0, 0] : [0, 0, 1], _r);
+    for (let i = 0; i < 3; i++) c.w[i] += _r[i] * 1.7;
+    c.calme = 0;
+  }
   if (c.calme > 0.3 || (c.age > 9 && c.pose)) { c.dort = true; c.v.fill(0); c.w.fill(0); }
 }
 function sousPas(c, dt, sol) {

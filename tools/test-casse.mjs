@@ -25,6 +25,13 @@ test('un panneau de 2,85 m finit couché', () => {
   const { c } = lancer([0.3, 1.42, 0.05], 1.42, [0, 1, 9], { en: [0, 0.4, 0] });
   assert.ok(c.dort && c.p[1] < 0.45, `centre à ${c.p[1]}`);
 });
+test('un mât arraché ne reste jamais debout, même lâché bien droit', () => {
+  for (const demi of [[0.9, 1.6, 0.06], [0.2, 1.7, 0.25], [0.06, 0.5, 0.06]]) {
+    const c = creerCorps(demi, [0, demi[1] + 0.05, 0]);
+    for (let k = 0; k < 900 && !c.dort; k++) avancer(c, 1 / 60, { y: 0, gx: 0, gz: 0 });
+    assert.ok(c.dort && Math.abs(1 - 2 * (c.q[0] ** 2 + c.q[2] ** 2)) < 0.5, String(demi));
+  }
+});
 test('le sol en pente et les murs retiennent les objets', () => {
   const pente = lancer([0.24, 0.5, 0.24], 0.5, [0, 2, 3], { sol: { y: 0, gx: 0.1, gz: 0 } });
   assert.ok(pente.c.dort && pente.bas > 0.05);
