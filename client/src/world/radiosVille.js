@@ -1,5 +1,5 @@
 import { creerPoste } from '../radioSource.js';
-import { STATIONS, MUS_RADIO, stationDe, stationVoiture, stationBar, hachage } from '../radios.js';
+import { STATIONS, MUS_RADIO, stationDe, stationVoiture, stationBar, hachage, enOnde } from '../radios.js';
 import { lyonXZ } from './squares.js';
 
 // LES RADIOS DANS LE JEU (22/12/2026, demande de Polo) :
@@ -162,6 +162,8 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
     update, suivante, enVoiture: () => !!enVoiture(),
     get rue() { return rue; },
     basculerRue() { rue = !rue; ecrire('lyon_radios_rue', rue ? '1' : '0'); return rue; },
+    /** ce que l'autoradio du joueur affiche sur un écran de bord (null = éteint) */
+    surEcran() { const st = enVoiture() && maStation ? STATIONS[maStation - 1] : null; return st ? { nom: st.nom, titre: enOnde(maStation)?.titre } : null; },
     // bancs d'essai
     get etat() {
       const f = (po) => (po.element ? { n: po.station, src: po.element.src.split('/').pop(), t: +po.element.currentTime.toFixed(1), joue: !po.element.paused } : null);

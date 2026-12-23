@@ -1,3 +1,4 @@
+import { boiteHyper } from './player/boite.js';
 // Audio 100 % procédural : WebAudio pour les bruitages, synthèse vocale pour
 // les annonces et les PNJ. Aucun fichier audio à charger.
 
@@ -930,12 +931,7 @@ export const audio = {
       // sept rapports : la première part du ralenti, les autres retombent à
       // mi-régime (jamais au ralenti) ; hauteur géométrique, 54 → ~320 Hz
       const E = this._engine, t = ctx.currentTime, thr = Math.max(0, Math.min(1, Number(throttle) || 0));
-      const R = [0, 0.15, 0.28, 0.42, 0.57, 0.74, 0.92, 1.25];
-      let g = 1; while (g < R.length - 1 && k > R[g]) g++;
-      const x = Math.min(1, (k - R[g - 1]) / (R[g] - R[g - 1]));
-      const vise = g === 1 ? x : 0.55 + 0.45 * x;
-      // à l'arrêt, le pied droit fait monter le régime
-      const rpm = Math.max(vise, k < 0.02 ? thr * 0.35 : 0);
+      const { rapport: g, regime: rpm } = boiteHyper(k, thr); // (la même au compte-tours)
       E.rpm = E.rpm == null ? rpm : E.rpm + (rpm - E.rpm) * (g !== E.gear ? 0.6 : 0.3);
       const F = 54 * 6 ** E.rpm, tc = g !== E.gear ? 0.03 : 0.06;
       E.osc.frequency.setTargetAtTime(F / 2, t, tc); E.osc2.frequency.setTargetAtTime(F / 4, t, tc);
