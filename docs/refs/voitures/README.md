@@ -36,3 +36,18 @@ voitures du jeu. Rien n'est encore modélisé ni intégré.
 - Échelle réelle (1 unité = 1 m), roues séparées de la caisse pour tourner.
 - Chargement après l'entrée en jeu, la voiture procédurale restant affichée en
   attendant ; version allégée de loin.
+
+## Hypersportive : modèle prêt (23/12/2026), PAS ENCORE BRANCHÉ DANS LE JEU
+
+- `client/public/voitures/hypersportive.glb` (2,6 Mo) : nœuds `caisse`
+  (42 000 triangles), `roueAv`, `roueAr` (7 000 chacun). Mètres, avant en -z,
+  sol à y = 0, 4,60 × 2,02 × 1,16 m. Roues centrées sur leur moyeu, jante vers
+  +x : demi-tour en y pour l'autre côté.
+- Essieux : avant z = -1,228, y = 0,386 ; arrière z = 1,439, y = 0,378.
+- `client/public/voitures/hypersportive-loin.glb` (0,7 Mo) : ~12 900 triangles,
+  d'un seul bloc. Encore lourd pour le trafic.
+- Compression meshopt : `MeshoptDecoder` à donner au `GLTFLoader`.
+- À faire au branchement : passages de roue noirs, habitacle, phares et feux
+  allumés la nuit, carrosserie teintable, chargement après l'entrée en jeu.
+- Source : Meshy, fichiers de Polo du 23/12/2026 (2,9 M triangles, 108 Mo, non
+  versionnés). Recette : `tools/voitures/`. Offre Meshy à confirmer par Polo.
