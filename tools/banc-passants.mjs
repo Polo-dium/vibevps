@@ -73,19 +73,26 @@ for (const sorte of sortes) {
     return { hold: p.hold, parle: !!ctx.passersby.parle, barre: !document.querySelector('#talk-voix').classList.contains('hidden'), avance: +p.h.group.position.distanceTo(a).toFixed(2) };
   })));
 }
-// les petites phrases : à deux pas de quelqu'un, chaque moment (« fuite » deux fois : une seule phrase)
+// les petites phrases : à deux pas de quelqu'un, chaque moment (« fuite » deux fois : une
+// seule phrase). Rendu coupé : à 2 images/s, on raterait la plupart des mouvements de lèvres.
 console.log('phrases', JSON.stringify(await page.evaluate(async () => {
-  const { ctx, controls } = window.__game, P = ctx.passersby, l = [], W = (ms) => new Promise((r) => setTimeout(r, ms));
-  for (const m of ['jour', 'jour', 'nuit', 'pluie', 'fuite', 'fuite']) {
+  const { ctx, controls, post } = window.__game, P = ctx.passersby, l = [], W = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rendre = post.render; post.render = () => {};
+  for (const m of ['jour', 'jour', 'nuit', 'pluie', 'fuite', 'fuite', 'jour']) {
     const c = controls.position, d = (q) => q.h.group.position.distanceTo(c);
     const p = P.people.filter((q) => q.h.group.visible && q.h.isAvatar).sort((a, b) => d(a) - d(b))[0] ?? P.people[0];
     const g = p.h.group.position; controls.teleport(g.x + 2.2, g.y + 0.05, g.z, Math.PI / 2);
-    P.dire(p, m); await W(700);
-    const v = await p.h.group.userData.visage; let b = 0;
-    for (let i = 0; i < 30; i++) { b = Math.max(b, v?.etat().bouche ?? 0); await W(60); }
-    l.push([m, P.qui(p), 'bouche ' + b.toFixed(2)]);
-    await W(1500);
+    await W(400);
+    P.dire(p, m);
+    let b = 0, debut = null, n = 0; const t0 = performance.now();
+    while (performance.now() - t0 < 5000) {
+      const k = (await p.h.group.userData.visage)?.etat().bouche ?? 0;
+      if (k > 0.05 && debut == null) debut = Math.round(performance.now() - t0);
+      b = Math.max(b, k); n++; await W(30);
+    }
+    l.push([m, P.qui(p), 'bouche ' + b.toFixed(2), 'dès ' + debut + ' ms', n]);
   }
+  post.render = rendre;
   return l;
 })));
 console.log('fichiers', JSON.stringify(vus));
