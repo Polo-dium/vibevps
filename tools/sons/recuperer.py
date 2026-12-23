@@ -46,7 +46,7 @@ M = {
   'branches': (637566, 'boucle', dict(t0=15, dur=8)),
   'ville': (330427, 'boucle', dict(t0=60, dur=10)),
   'eau': (318064, 'boucle', dict(t0=15, dur=8)),
-  'tel-sonne': (275163, 'coup', dict(max=1.7)),
+  'tel-sonne': (456433, 'coup', dict(max=3.2)),
   'tel-decroche': (616840, 'coup', dict(max=0.8)),
   'tel-raccroche': (513849, 'coup', dict(max=1.3)),
   'interphone': (479977, 'coup', dict(max=0.45)),

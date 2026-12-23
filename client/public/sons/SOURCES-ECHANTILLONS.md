@@ -25,7 +25,7 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `roule` | Car interior by Kukensius — https://freesound.org/people/Kukensius/sounds/320228/ | boucle, 6.60 s |
 | `tel-decroche` | Phone, old wired handset, pick up hang up, cu then medium (2012).wav by TRP — https://freesound.org/people/TRP/sounds/616840/ | coup, 0.80 s |
 | `tel-raccroche` | OldPhoneHangUp.wav by seca.studioc — https://freesound.org/people/seca.studioc/sounds/513849/ | coup, 1.30 s |
-| `tel-sonne` | Phone Old Landline Ringing by robotjay — https://freesound.org/people/robotjay/sounds/275163/ | coup, 1.70 s |
+| `tel-sonne` | Old Rotary Phone Ringing - Western Electric Bell 500 phone by mycompasstv — https://freesound.org/people/mycompasstv/sounds/456433/ | coup, 3.20 s |
 | `tir-ak` | AK47 Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163457/ | coup, 0.60 s |
 | `tir-fusil` | AR15 pistol shot by michorvath — https://freesound.org/people/michorvath/sounds/427598/ | coup, 0.89 s |
 | `tir-kar` | 405Win.wav by Jon285 — https://freesound.org/people/Jon285/sounds/49513/ | coup, 2.20 s |

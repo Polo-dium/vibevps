@@ -80,7 +80,7 @@ function withFill(src) {
 // par (côté, pose), en cache. Teintes (slots) : 0 gant, 1 coque, 2 peau,
 // 3 ongle.
 const HAND_CACHE = new Map();
-const HAND_PALETTE = [0x2b2d31, 0x16171a, 0xdcab86, 0xf4d3cb].map((c) => new THREE.Color(c));
+const HAND_PALETTE = [0x3d4046, 0x24262b, 0xdcab86, 0xf4d3cb].map((c) => new THREE.Color(c));
 export function handGeometry(side, pose) {
   const key = side + pose;
   if (HAND_CACHE.has(key)) return HAND_CACHE.get(key);
@@ -107,6 +107,8 @@ export function handGeometry(side, pose) {
     // angles ABSOLUS sous l'horizontale de chaque phalange (0 = droit devant)
     const curl = pose === 'bird' ? (bird ? [-0.06, -0.04, -0.02] : [1.5, 2.75, 3.55])
       : pose === 'fist' ? [1.45, 2.7, 3.5]
+        // main au repos : doigts à demi repliés, un peu plus vers l'auriculaire
+        : pose === 'repos' ? [0.34 + i * 0.09, 0.95 + i * 0.12, 1.4 + i * 0.13]
         : trigger ? [0.2, 0.75, 1.25] : [0.55 + i * 0.05, 1.6 + i * 0.04, 2.55];
     const fan = (i - 1.5) * (pose === 'bird' && !bird ? 0.0 : 0.035); // léger éventail
     let x = X(xs[i]), y = 0.003, z = kz[i];
@@ -130,7 +132,7 @@ export function handGeometry(side, pose) {
   }
   // POUCE : métacarpien + deux phalanges, rabattu le long de l'index (prise)
   // ou replié sur les doigts du poing (geste)
-  const th = pose === 'grip'
+  const th = pose === 'grip' || pose === 'repos'
     ? [[-0.026, -0.008, HZ + 0.026], [-0.043, -0.014, HZ - 0.004], [-0.041, -0.022, HZ - 0.034], [-0.026, -0.027, HZ - 0.058]]
     : [[-0.026, -0.01, HZ + 0.026], [-0.044, -0.024, HZ + 0.002], [-0.036, -0.043, HZ - 0.02], [-0.013, -0.05, HZ - 0.03]];
   const thR = [0.015, 0.0128, 0.0116, 0.0102];
@@ -144,8 +146,13 @@ export function handGeometry(side, pose) {
     prims.push({ t: 'ell', c: [X(c[0]), c[1] - thR[3] * 0.86, c[2]], r: [thR[3] * 0.78, thR[3] * 0.3, thR[3] * 0.9], k: 0.0015, slot: 3 });
   }
   if (!bare) {
-    // gant : coque rigide sur les jointures et pulpe renforcée du pouce
-    prims.push({ t: 'box', c: [0, 0.0175, HZ - 0.033], h: [0.038, 0.004, 0.011], round: 0.004, k: 0.003, slot: 1 });
+    // gant : une coque moulée PAR jointure et un renfort sur la première
+    // phalange (l'ancienne plaque d'un bloc flottait en barre sur le dos)
+    for (let n = 0; n < 4; n++) {
+      prims.push({ t: 'ell', c: [X(xs[n]), 0.0135, kz[n] + 0.006], r: [RAD[n] * 0.92, 0.0062, 0.0115], k: 0.0035, slot: 1 });
+    }
+    // couture du dos : deux nervures basses, du poignet vers les jointures
+    for (const s of [-1, 1]) prims.push({ t: 'cone', a: [s * 0.011, 0.0142, HZ + 0.034], b: [s * 0.017, 0.0136, HZ - 0.022], r1: 0.0022, r2: 0.0018, k: 0.004, slot: 0 });
   }
   const geo = paint(sculpt(prims, { cell: 0.0022 }), HAND_PALETTE);
   HAND_CACHE.set(key, geo);
@@ -203,12 +210,24 @@ export function forearmGeometry(side, z0 = 0.14, z1 = HAND_LOCAL_Z + 0.09, k = 1
   return g;
 }
 
+// Manchette de gant : anneaux ovales [z, rayon x, rayon y] raccordés en lisse
+function manchetteGeometry(z0, prof, NA = 28) {
+  const pos = [], uv = [], idx = [], W = NA + 1;
+  prof.forEach(([z, rx, ry], j) => { for (let i = 0; i <= NA; i++) { const a = (i / NA) * Math.PI * 2; pos.push(Math.cos(a) * rx, Math.sin(a) * ry, z0 + z); uv.push(i / NA * 2, j / prof.length); } });
+  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < NA; i++) { const p = j * W + i; idx.push(p, p + 1, p + W, p + 1, p + W + 1, p + W); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const n = g.attributes.normal;
+  for (let j = 0; j < prof.length; j++) { const a = j * W, b = a + NA, v = new THREE.Vector3(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); }
+  return g;
+}
+
 function buildArm(side, { finger = false } = {}) {
   const group = new THREE.Group();
   const sleeveMat = withFill(PBR.fabric(SLEEVE));
   const cuffMat = withFill(PBR.fabric(0x2a3444));
-  const gloveMat = withFill(PBR.glove(0x2b2d31));
-  const padMat = withFill(PBR.polymer(0x17181b));
+  const gloveMat = withFill(PBR.glove(0x3d4046));
+  const padMat = withFill(PBR.polymer(0x24262b));
   const skinMat = withFill(PBR.skin(SKIN));
   // main sculptée : couleurs de sommets (gant / coque / peau / ongle)
   const handMat = withFill(PBR.skin(0xffffff));
@@ -233,18 +252,20 @@ function buildArm(side, { finger = false } = {}) {
   // au poing), plus large que haute, deux plis de tissu, revers au poignet.
   const zShoulder = 0.14, zWrist = HZ + 0.07;
   add(forearmGeometry(side, zShoulder, zWrist + 0.02), sleeveMat);
-  limb(0.044, 0.043, zWrist + 0.035, zWrist + 0.005, cuffMat, 16, 1.1, 0.84);
-  limb(0.036, 0.034, zWrist + 0.01, zWrist - 0.012, skinMat, 12, 1.15, 0.85);
-  // GANT : manchette resserrée par une patte, dos de main bombé, paume,
-  // coque de protection sur les phalanges
-  if (!finger) { // (geste : main nue, pas de manchette de gant)
-    limb(0.041, 0.039, zWrist - 0.008, zWrist - 0.034, gloveMat, 14, 1.18, 0.88);
-    add(new THREE.BoxGeometry(0.05, 0.006, 0.016), padMat, 0, 0.036, zWrist - 0.022);        // patte de serrage
+  if (finger) { // (geste : main nue, revers de la manche)
+    limb(0.044, 0.043, zWrist + 0.035, zWrist + 0.005, cuffMat, 24, 1.1, 0.84);
+    limb(0.036, 0.034, zWrist + 0.01, zWrist - 0.012, skinMat, 20, 1.15, 0.85);
+  } else {
+    // GANT : manchette d'un seul tenant, de la main jusque PAR-DESSUS la manche
+    // (il y avait un anneau de peau nue entre deux cylindres), patte de serrage
+    // qui épouse le poignet
+    add(manchetteGeometry(HZ + 0.04, [[0, 0.0268, 0.0225], [0.012, 0.0295, 0.0245], [0.022, 0.0315, 0.026], [0.03, 0.0325, 0.0268], [0.042, 0.0375, 0.0308], [0.056, 0.0438, 0.036], [0.072, 0.0462, 0.0382], [0.077, 0.0472, 0.0392], [0.082, 0.0462, 0.0382], [0.084, 0.0425, 0.0342], [0.08, 0.036, 0.028]]), gloveMat);
+    add(manchetteGeometry(HZ + 0.058, [[0, 0.031, 0.0258], [0.0015, 0.0338, 0.0282], [0.0135, 0.0345, 0.0288], [0.015, 0.032, 0.0266]]), padMat);
   }
   if (side < 0 && !finger) { // montre tactique au poignet gauche, cadran phosphorescent
-    add(new THREE.TorusGeometry(0.047, 0.006, 5, 20), padMat, 0, 0, zWrist + 0.018, 0, 0, 0, 1.1, 0.9, 2.2);
-    add(new THREE.CylinderGeometry(0.017, 0.018, 0.011, 16), padMat, 0, 0.046, zWrist + 0.018);
-    add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.002, 16), DIAL, 0, 0.0525, zWrist + 0.018);
+    add(new THREE.TorusGeometry(0.0445, 0.0032, 8, 32), padMat, 0, 0, zWrist + 0.082, 0, 0, 0, 1.0, 0.84, 3);
+    add(new THREE.CylinderGeometry(0.017, 0.018, 0.011, 16), padMat, 0, 0.0405, zWrist + 0.082);
+    add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.002, 16), DIAL, 0, 0.047, zWrist + 0.082);
   }
   // Main : UNE géométrie sculptée (paume, doigts, pouce fondus), 1 draw call
   const hand = new THREE.Mesh(handGeometry(side, finger ? 'bird' : 'grip'), handMat);
@@ -494,13 +515,13 @@ export function createArms(camera) {
   // qui tiennent les armes »). `hold` = { l, r : [x, y, z] monde (ou null),
   // axe : [x, y, z] monde = axe de la poignée }. Le poing se pose paume à
   // plat sur la poignée, l'avant-bras arrive de l'épaule.
-  let hold = null, holdOn = false;
+  let hold = null, poseMain = 'grip';
   const _hT = new THREE.Vector3(), _hS = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
   const _hM = new THREE.Matrix4(), _hQ = new THREE.Quaternion();
   const geoGrip = { 1: rightParts.hand.geometry, [-1]: leftParts.hand.geometry };
-  function poseHand(pose) { // 'fist' sur une poignée, 'grip' sur une arme
-    rightParts.hand.geometry = pose === 'fist' ? handGeometry(1, 'fist') : geoGrip[1];
-    leftParts.hand.geometry = pose === 'fist' ? handGeometry(-1, 'fist') : geoGrip[-1];
+  function poseHand(pose) { // 'fist' sur une poignée, 'grip' sur une arme, 'repos' les mains vides
+    rightParts.hand.geometry = pose === 'grip' ? geoGrip[1] : handGeometry(1, pose);
+    leftParts.hand.geometry = pose === 'grip' ? geoGrip[-1] : handGeometry(-1, pose);
   }
   function holdArm(arm, side, p, axe) {
     if (arm.parent !== camera) camera.add(arm);
@@ -558,7 +579,8 @@ export function createArms(camera) {
     }
 
     const tient = !!hold && !rcActive && !(mode === 'weapon' && weaponHolder);
-    if (tient !== holdOn) { holdOn = tient; poseHand(tient ? 'fist' : 'grip'); }
+    const pm = tient ? 'fist' : RIGHT_POSES[mode] && mode !== 'idle' && mode !== 'run' || mode === 'weapon' || rcActive ? 'grip' : 'repos';
+    if (pm !== poseMain) { poseMain = pm; poseHand(pm); }
     if (hold) camera.updateWorldMatrix(true, false);
 
     if (rcActive) {

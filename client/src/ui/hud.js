@@ -402,7 +402,14 @@ export function createUi() {
     });
   }
   function onPromptTap(handler) {
-    promptEl.addEventListener('touchstart', (e) => { e.preventDefault(); handler(); }, { passive: false });
+    // Un TOUCHER bref, pas un glissé : la pastille est posée sur l'objet, donc
+    // souvent là où le doigt se pose pour tourner la tête (touch.js reçoit le
+    // même doigt et fait tourner le regard) — elle raccrochait le téléphone.
+    let d = null;
+    promptEl.addEventListener('touchstart', (e) => { e.preventDefault(); const t = e.changedTouches[0]; d = { id: t.identifier, x: t.clientX, y: t.clientY, t: performance.now() }; }, { passive: false });
+    promptEl.addEventListener('touchmove', (e) => { for (const t of e.changedTouches) if (d && t.identifier === d.id && Math.hypot(t.clientX - d.x, t.clientY - d.y) > 14) d = null; }, { passive: true });
+    promptEl.addEventListener('touchend', (e) => { const ok = d && [...e.changedTouches].some((t) => t.identifier === d.id) && performance.now() - d.t < 600; d = null; if (ok) handler(); });
+    promptEl.addEventListener('touchcancel', () => { d = null; });
     promptEl.addEventListener('click', () => handler());
   }
 

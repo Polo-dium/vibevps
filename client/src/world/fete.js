@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // La Fête des Lumières 🏮 : une nuit sur trois (horloge partagée Date.now,
 // même motif que le silure et la quenelle — aucun trafic réseau), Lyon
-// s'illumine : lumignons chauds sur les façades du centre, projections
+// s'illumine : projections
 // colorées sur la basilique de Fourvière et feux d'artifice au-dessus de
 // la colline. Tout en sprites/points additifs, zéro vraie lumière.
 const DAY_MS = 600000; // durée du cycle jour/nuit (main.js)
@@ -19,33 +19,12 @@ const COLORS = [0xff5252, 0xffd23f, 0x53c8ff, 0xb06bff, 0x69f0ae, 0xff8bd1];
 
 export function createFete(ctx, { notify } = {}) {
   const rand = makeRand(1208); // le 8 décembre, évidemment
-  const bound = ctx.worldBound ?? 140;
   const basilique = ctx.pois?.find((p) => p.id === 'basilique');
   const bx = basilique?.x ?? -60, bz = basilique?.z ?? -40;
   const by = Math.max(0, ctx.terrainHeight?.(bx, bz) ?? 0);
 
   const isFeteNight = () => !ctx.tournageSansFete && // (mode tournage : prises reproductibles)
     Math.floor(Date.now() / DAY_MS) % 3 === 2 && (ctx.env?.night ?? 0) > 0.35;
-
-  // --- Lumignons : petites flammes chaudes semées sur le centre ----------
-  const lumiCount = 420;
-  const lumiPos = new Float32Array(lumiCount * 3);
-  const spread = Math.min(bound * 0.5, 320);
-  for (let i = 0; i < lumiCount; i++) {
-    lumiPos[i * 3] = (rand() * 2 - 1) * spread;
-    lumiPos[i * 3 + 1] = 2.5 + rand() * 16;
-    lumiPos[i * 3 + 2] = (rand() * 2 - 1) * spread;
-  }
-  const lumiGeo = new THREE.BufferGeometry();
-  lumiGeo.setAttribute('position', new THREE.BufferAttribute(lumiPos, 3));
-  const lumiMat = new THREE.PointsMaterial({
-    color: 0xffb347, size: 0.85, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
-  });
-  const lumignons = new THREE.Points(lumiGeo, lumiMat);
-  lumignons.visible = false;
-  lumignons.userData.noShadow = true;
-  ctx.scene.add(lumignons);
 
   // --- Projections : halos colorés qui tournent sur la basilique ---------
   const glowTex = (() => {
@@ -87,7 +66,8 @@ export function createFete(ctx, { notify } = {}) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
-      color: COLORS[b % COLORS.length], size: 1.7, transparent: true, opacity: 0,
+      map: glowTex, color: COLORS[b % COLORS.length], size: 2.6, // (sans image, un point est un CARRÉ)
+      transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     const points = new THREE.Points(geo, mat);
@@ -104,14 +84,9 @@ export function createFete(ctx, { notify } = {}) {
   ctx.updatables.push((dt) => {
     const fete = isFeteNight();
     if (fete && !wasFete) {
-      notify?.('🏮 FÊTE DES LUMIÈRES ! Lumignons, projections sur Fourvière et feu d’artifice — lève les yeux, gone.');
+      notify?.('🏮 FÊTE DES LUMIÈRES ! Projections sur Fourvière et feu d’artifice — lève les yeux, gone.');
     }
     wasFete = fete;
-    lumignons.visible = fete;
-    if (fete) {
-      // scintillement doux des lumignons
-      lumiMat.opacity = 0.75 + Math.sin(Date.now() / 260) * 0.15;
-    }
     hue += dt * 0.05;
     for (let i = 0; i < glows.length; i++) {
       const m = glows[i].material;
