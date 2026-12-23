@@ -1,13 +1,15 @@
 # Vraies voix des répliques écrites (tools/voix/generer.py, Qwen3-TTS, Apache
 # 2.0), calculées sur les machines de GitHub et publiées sur la branche
-# `voix-data`. À recopier ensuite dans client/public/voix/coco/.
+# `voix-data` (coco) ou `voix-<lot>`. À recopier dans client/public/voix/<lot>/.
 name: Voix des répliques écrites
 
 on:
   workflow_dispatch:
+    inputs:
+      lot: { description: 'coco ou gone', default: 'gone' }
   push:
-    branches: [claude/coco-accroche]
-    paths: [shared/coco-textes.js, tools/voix/**, .github/workflows/voix.yml]
+    branches: [claude/bouchon-visages]
+    paths: [shared/gone-textes.js, tools/voix/**, .github/workflows/voix.yml]
 
 permissions:
   contents: write
@@ -19,6 +21,9 @@ concurrency:
 jobs:
   voix:
     runs-on: ubuntu-latest
+    env:
+      LOT: ${{ inputs.lot || 'gone' }}
+      BRANCHE: ${{ inputs.lot == 'coco' && 'voix-data' || format('voix-{0}', inputs.lot || 'gone') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -36,16 +41,16 @@ jobs:
       - name: Dire les répliques
         env: { TIMBRES: '' } # timbres à réinventer cette fois, ex. 'S,C' (vide = garder)
         run: |
-          mkdir -p out && (git fetch -q origin voix-data && git archive FETCH_HEAD | tar x -C out || true)
-          node tools/voix/textes.mjs > /tmp/textes.json
+          mkdir -p out && (git fetch -q origin $BRANCHE && git archive FETCH_HEAD | tar x -C out || true)
+          node tools/voix/textes.mjs $LOT > /tmp/textes.json
           python tools/voix/generer.py /tmp/textes.json out
-      - name: Publier sur la branche voix-data
+      - name: Publier sur la branche du lot
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd out
-          git init -q && git checkout -q -b voix-data
+          git init -q && git checkout -q -b $BRANCHE
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add . && git commit -q -m "Voix de coco.png ($(date -u +%F))"
-          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-data
+          git add . && git commit -q -m "Voix : $LOT ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" $BRANCHE

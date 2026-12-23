@@ -1,3 +1,4 @@
+import { quaiDuBouchon } from './bouchon.js';
 import * as THREE from 'three';
 import { sculpt, paint } from '../render/sculpt.js';
 import { detail } from '../render/detail.js';
@@ -54,8 +55,8 @@ function pigeonSpots(ctx) {
   else spots.push({ x: -14 * MAP.k, z: 18 * MAP.k });
   const roue = ctx.pois?.find((p) => p.id === 'roue');
   if (roue) spots.push({ x: roue.x - 10, z: roue.z - 8 });
-  const bouchon = ctx.pois?.find((p) => p.id === 'bouchon');
-  if (bouchon) spots.push({ x: bouchon.x + 10, z: bouchon.z + 6 });
+  const quai = quaiDuBouchon(ctx);
+  spots.push({ x: quai.x + 10, z: quai.z + 6 });
   (ctx.terraces?.kept ?? []).forEach((t, i) => {
     if (i % 3 === 0) spots.push({ x: t.x + t.nx * 3.2, z: t.z + t.nz * 3.2 });
   });

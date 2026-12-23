@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
 import { buildHuman } from './human.js';
 import { CROWD, swapForAvatar } from './avatars.js';
+import { donnerVisage } from './visages.js';
 import { MAP } from './mapScale.js';
 
 // Le Bouchon des Gones 🍷 : une guinguette de quai au pied du Vieux Lyon —
 // nappes vichy, PNJ à l'apéro, lanternes chaudes, et un patron qui cause
 // le vrai parler lyonnais. Ouvert sur la Saône, comme une terrasse.
-const PATRON_LINES = [
+// Repli de la ville procédurale : dans le vrai Lyon, le bouchon est dans son
+// immeuble au bas du Chemin Neuf (restoBouchon.js).
+export const PATRON_LINES = [
   'Bienvenue au Bouchon des Gones ! Assieds-toi, la quenelle sort du four.',
   'Goûte-moi ce Côtes-du-Rhône : il rend fort comme le silure du Rhône.',
   'Le tablier de sapeur, c’est pas pour les gnolus — mais toi t’as une bonne tête.',
@@ -32,20 +35,18 @@ function makeVichyTexture() {
   return tex;
 }
 
+// L'ancienne guinguette : le castelet de Guignol et des pigeons s'y repèrent encore
+export function quaiDuBouchon(ctx) {
+  const saone = (ctx.waterBands ?? [])[0];
+  if (!saone) return { x: -42, z: 38 };
+  const z = -55 * MAP.k;
+  return { x: (saone.cx ? saone.cx(z) : 0) - (saone.w ?? 50) / 2 - 4.5, z }; // au bord de la promenade, côté terre
+}
+
 export function buildBouchon(ctx, { notify, speak } = {}) {
   // Emplacement : sur le quai rive droite de la Saône (Vieux Lyon), la
   // façade ouverte tournée vers l'eau. Repli à côté de Bellecour sinon.
-  const bands = ctx.waterBands ?? [];
-  const saone = bands.length ? bands[0] : null;
-  let bx, bz, faceEast;
-  if (saone) {
-    bz = -55 * MAP.k;
-    const bank = (saone.cx ? saone.cx(bz) : 0) - (saone.w ?? 50) / 2;
-    bx = bank - 4.5; // au bord de la promenade, côté terre
-    faceEast = true; // le fleuve est à l'est (+x)
-  } else {
-    bx = -42; bz = 38; faceEast = true;
-  }
+  const { x: bx, z: bz } = quaiDuBouchon(ctx), faceEast = true; // le fleuve est à l'est (+x)
   const by = Math.max(0, ctx.terrainHeight?.(bx, bz) ?? 0);
   const yaw = faceEast ? -Math.PI / 2 : 0; // ouverture vers +x
 
@@ -95,10 +96,11 @@ export function buildBouchon(ctx, { notify, speak } = {}) {
   // Comptoir au fond + patron derrière
   add(new THREE.BoxGeometry(3.6, 1.05, 0.8), darkWood, 1.6, 0.53, D / 2 - 1.2);
   const patron = buildHuman({ shirt: 0xf0ead8, pants: 0x39404e, hair: 0x6e6e6e, fem: false, veste: false, barbe: true, style: 'chauve' }).group;
-  patron.position.set(1.6, 0, D / 2 - 2.1);
-  patron.rotation.y = Math.PI;
+  patron.position.set(1.6, 0, D / 2 - 0.5);
+  patron.rotation.y = 0;
   group.add(patron);
-  swapForAvatar(ctx, patron, 'male_adult_05');
+  swapForAvatar(ctx, patron, 'male_adult_03');
+  donnerVisage(ctx, 'patron', () => patron.userData.avatar?.group, { apres: async (g) => (await import('./visage.js')).moustache(g) });
 
   // Tables vichy + convives debout (l'apéro lyonnais se prend debout)
   const vichy = new THREE.MeshLambertMaterial({ map: makeVichyTexture() });

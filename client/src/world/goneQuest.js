@@ -9,72 +9,14 @@
 // entière sans IA, sans clé, ou pour les moins de 16 ans.
 import { state, apiFetch } from '../state.js';
 import { EN } from '../i18n.js';
+import { REPLIQUES, MINES } from '../../../shared/gone-textes.js';
 
 const L = (fr, en) => (EN ? en : fr);
-const LINES = {
-  gaspard0: [
-    L('J’ai deux cartes postales de Lyon. Sur chacune, le même gone à la fenêtre. Tu me diras comment il fait pour habiter à deux endroits ?',
-      'I’ve got two postcards of Lyon. On each one, the same kid at a window. Tell me, how does he manage to live in two places?'),
-    L('Regarde-moi ça : deux cartes, deux murs, et le même gamin en maillot vert à la fenêtre. Il a le don d’ubiquité, ce gone ?',
-      'Look at this: two cards, two walls, and the same lad in a green shirt at the window. Can that kid be in two places at once?'),
-  ],
-  gaspardYes: [
-    L('Tiens, je te les prête. Va donc les comparer devant les murs : la Fresque des Lyonnais, quai Saint-Vincent, et le Mur des Canuts, à la Croix-Rousse.',
-      'Here, borrow them. Go and compare them in front of the walls: the Fresque des Lyonnais on quai Saint-Vincent, and the Mur des Canuts up in Croix-Rousse.'),
-    L('Prends-les, mais tu me les rends pas écornées ! Une à la Fresque des Lyonnais, quai Saint-Vincent, l’autre au Mur des Canuts, à la Croix-Rousse.',
-      'Take them, but don’t bring them back dog-eared! One is the Fresque des Lyonnais on quai Saint-Vincent, the other the Mur des Canuts in Croix-Rousse.'),
-  ],
-  gaspardNo: [
-    L('Comme tu veux. Elles vont pas s’envoler, mes cartes.', 'As you like. My postcards aren’t going anywhere.'),
-    L('Repasse quand tu veux, gone. Le mystère attendra.', 'Come back whenever, kid. The mystery can wait.'),
-  ],
-  gaspard1: [
-    L('Alors, ces murs ? La Fresque est quai Saint-Vincent, le Mur des Canuts boulevard des Canuts.',
-      'So, those walls? The Fresque is on quai Saint-Vincent, the Mur des Canuts on boulevard des Canuts.'),
-    L('Tu les as comparées, mes cartes ? Regarde bien au dos, des fois…', 'Have you compared my postcards yet? Have a good look at the back, you never know…'),
-  ],
-  gaspard2: [
-    L('Une signature ? Montre-la donc à quelqu’un qui connaît les murs… et les marionnettes.',
-      'A signature? Show it to someone who knows the walls… and the puppets.'),
-    L('« G… NOL » ? Moi je vends des livres, pas des devinettes. Va voir du côté du castelet.',
-      '“G… NOL”? I sell books, not riddles. Try over by the puppet theatre.'),
-  ],
-  guignol2: [
-    L('G. NOL. Ah ben bravo, Sherlock de la Saône ! C’est moi qui les ai dessinés, ces gones. Tu gardes ça pour toi, ou tu vas cancaner au café ?',
-      'G. NOL. Well done, Sherlock of the Saône! I painted those kids myself. Will you keep it to yourself, or go gossiping at the café?'),
-    L('Fais voir… G… NOL. Bon, bon, bon. Oui, c’est moi le peintre ! Un gone sur deux murs, ça fait toujours rire. Tu sais tenir ta langue ?',
-      'Let’s see… G… NOL. Alright, alright. Yes, I’m the painter! One kid on two walls always gets a laugh. Can you hold your tongue?'),
-  ],
-  guignolSecret: [
-    L('Merci gone. T’es un vrai Lyonnais : tu sais tenir ta langue… et ton pot.', 'Thanks, kid. You’re a true Lyonnais: you can hold your tongue… and your wine.'),
-    L('Motus et bouche cousue, comme Gnafron devant un pot vide. Je m’en souviendrai.', 'Mum’s the word, like Gnafron in front of an empty jug. I won’t forget it.'),
-  ],
-  guignolParle: [
-    L('Ah le cafard ! Va donc le dire à la Mère Fanchon, tu verras ce que ça donne.', 'You snitch! Go on, tell Mother Fanchon, and see what comes of it.'),
-    L('Bavard comme une pie de la Croix-Rousse ! Va, va, le café en fera des gorges chaudes.', 'Chatty as a Croix-Rousse magpie! Off you go, the café will have a field day.'),
-  ],
-  guignol3: [
-    L('Mes gones peints ? Chut… enfin, ça dépend de toi maintenant.', 'My painted kids? Shh… well, that’s up to you now.'),
-    L('Le peintre se repose. Va donc voir la Mère Fanchon, un de ces jours.', 'The painter is resting. Drop in on Mother Fanchon one of these days.'),
-  ],
-  fanchonParle: [
-    L('Ton gone, il a déjà trois appartements et la mairie lui réclame la taxe sur les logements vacants !',
-      'Your kid already has three flats, and the town hall wants the empty-homes tax off him!'),
-    L('Depuis que t’as parlé, tout le quartier cherche le gone aux deux adresses. Y en a même un qui veut lui louer sa cave !',
-      'Since you talked, the whole neighbourhood is hunting the kid with two addresses. Someone even wants to rent him their cellar!'),
-  ],
-  fanchonSecret: [
-    L('Guignol t’a laissé une enveloppe. Ça fait trente ans que je le connais, c’est la première fois qu’il ferme quelque chose.',
-      'Guignol left you an envelope. I’ve known him thirty years, it’s the first time he’s ever kept anything shut.'),
-    L('Tiens, une enveloppe de Guignol pour toi. Lui qui a toujours la bouche ouverte, voilà qu’il cachette ses lettres !',
-      'Here, an envelope from Guignol for you. Him with his mouth always open, and now he’s sealing his letters!'),
-  ],
-};
 const seen = {};
+// → { texte, voix (enregistrée, française), mine }, joué par ui/talk.js
 function say(key) { // pas deux fois la même variante d'affilée
-  const v = LINES[key];
-  seen[key] = ((seen[key] ?? Math.floor(Date.now() / 60000)) + 1) % v.length;
-  return v[seen[key]];
+  const v = REPLIQUES[key], i = seen[key] = ((seen[key] ?? Math.floor(Date.now() / 60000)) + 1) % v.length;
+  return { texte: v[i][EN ? 1 : 0], voix: EN ? null : `gone/${key}_${i}`, mine: MINES[key] };
 }
 
 export function createGoneQuest(ctx, { onXp } = {}) {

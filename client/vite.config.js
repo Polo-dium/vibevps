@@ -18,6 +18,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         destruction: fileURLToPath(new URL('./destruction.html', import.meta.url)),
         labo: fileURLToPath(new URL('./labo.html', import.meta.url)),
+        gnm: fileURLToPath(new URL('./gnm/index.html', import.meta.url)), // banc du portrait de Dédé
         sons: fileURLToPath(new URL('./sons.html', import.meta.url)),
       },
     },

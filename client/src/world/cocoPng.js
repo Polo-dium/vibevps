@@ -15,6 +15,7 @@ import * as R from '../../../shared/coco-regles.js';
 import { state } from '../state.js';
 import { makePocket } from './traboules.js';
 import { buildAvatar } from './avatars.js';
+import { visageDe } from './visages.js';
 import { batirFosse, chuteY, CHUTE_S, SORTIE_S } from './cocoFosse.js';
 import { photographier } from './cocoPhoto.js';
 import { batirDecor, toile, ecrire, dessinerSymbole, U, NB_LAMPES } from './cocoDecor.js';
@@ -56,7 +57,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
   let coco = null, front = null, geante = null, photo = null, photoDe = null, stagiaire = null, fosse = null, plat = null, platDepuis = 0;
   let chute = null, saut = 0; // { moi, t0, corde } : quelqu'un est dans la fosse
   let armee = false, armeDit = false, tArme = 0, levierS = -1, n0 = 0, piste = [], legerDit = false;
-  let kCoco = 0, tStagiaire = 0, attente = 0, dehors = false, penche = 0, bavard = 0, rangVu = '';
+  let kCoco = 0, tStagiaire = 0, attente = 0, dehors = false, penche = 0, bavard = 0, rangVu = '', idBouche = null;
   let depuis = 0, tFin = 0, faitsFin = new Set(), lampesOn = 0, quartier = 0; // mise en scène
   const avant = { p: controls.position.clone(), yaw: controls.yaw, far: camera.far };
   const inter = [];
@@ -108,7 +109,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     photo = plan(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false })); photo.scale.set(0.98, 1.96, 1); photo.visible = false;
     plat = plan(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false })); plat.scale.set(1, 2, 1); plat.visible = false;
     fosse = batirFosse(ctx, { ox, y0 });
-    const venir = (nom, prop) => buildAvatar(nom).then((a) => { if (dehors) return; a.group.userData.baseY = y0; a.hitMeshes?.forEach((m) => { m.userData.noCull = true; }); prop(a); ctx.scene.add(a.group); }).catch((e) => console.warn('coco.png : personnage absent', e));
+    const venir = (nom, prop) => buildAvatar(nom).then((a) => { if (dehors) return; a.group.userData.baseY = y0; a.hitMeshes?.forEach((m) => { m.userData.noCull = true; }); prop(a); ctx.scene.add(a.group); visageDe(a.group).then((v) => { a.visage = v; v?.regarder(() => ctx.camera?.position ?? controls.position); }).catch(() => {}); }).catch((e) => console.warn('coco.png : personnage absent', e));
     venir(GARDIEN, (a) => { gardien = a; });
     if (etat.solo) venir(STAGIAIRE, (a) => { stagiaire = a; });
   }
@@ -461,6 +462,15 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
     }
 
     const autre = ami();
+    // LES LÈVRES suivent la voix enregistrée. Le Gardien ne change jamais de mine
+    // (il trouve tout normal) ; le Stagiaire est ravi, sauf quand on tombe.
+    if (iface.idParle !== idBouche) {
+      idBouche = iface.idParle;
+      const f = idBouche ? audio.signalVoix() : null;
+      gardien?.visage?.parler(iface.quiParle === 'G' ? f : null);
+      stagiaire?.visage?.parler(iface.quiParle === 'S' ? f : null);
+    }
+    stagiaire?.visage?.exprimer(chute ? 'surprise' : 'joie');
     // LE GARDIEN est toujours déjà arrivé (jamais sous vos yeux : il change de
     // poste quand on lui tourne le dos ou qu'on est loin)
     const devant = pos().u, poste = s.phase !== 'coco' || devant > R.TIMIDE_U + 1 ? [-4.6, 54.6, -0.9] : devant > R.TIMIDE_U0 ? [-5, 45.4, -1.2] : s.tour ? [-4.9, 27.4, -0.9] : [-4.2, 9.3, -Math.PI / 2 + 0.5];

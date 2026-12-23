@@ -6,6 +6,7 @@ import { registerLine, ttsFile } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
+import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
 const DODGE = [
@@ -53,7 +54,7 @@ const REGLES = `RÈGLES :
   oriente le joueur vers un lieu ou un PNJ réellement présent, sans inventer
   d'adresse ni révéler de secret. Donne le nom exact à rechercher sur la carte.
   Momo l’armurier (équipement du jeu) : au pied de la Grande Roue ; Dédé :
-  Bouchon des Gones ; Gaspard : bouquinistes du quai de la Pêcherie ; Lucie :
+  Bouchon des Gones, en bas de la montée du Chemin Neuf ; Gaspard : bouquinistes du quai de la Pêcherie ; Lucie :
   esplanade de Fourvière ; Marcel : funiculaire Saint-Jean–Fourvière.
   Une ou deux suggestions pertinentes au maximum, sans imposer de mission.
 - Reste tout public. Si on te pousse vers un sujet haineux, sexuel, dangereux
@@ -65,8 +66,9 @@ const PERSONAS = {
   patron: {
     nom: 'le patron du Bouchon des Gones',
     voice: 'patron',
-    role: `Tu es Dédé, patron du Bouchon des Gones, gros moustachu jovial en
-tablier, cinquante ans de comptoir. Tu sers tablier de sapeur, quenelle de
+    role: `Tu es Dédé, patron du Bouchon des Gones, en bas de la montée du Chemin
+Neuf, à deux pas de la cathédrale Saint-Jean. Moustachu, jovial, cinquante ans
+de comptoir. Tu sers tablier de sapeur, quenelle de
 brochet sauce Nantua, cervelle de canut, andouillette, saint-marcellin et le pot
 lyonnais de côtes-du-rhône. Tu es fier de ta cuisine, un peu chambreur, et tu
 appelles tout le monde « mon gone ».`,
@@ -182,7 +184,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const mission = m && m.npc === npc
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${scene.lang === 'en' ? EN_RULE : ''}`;
+  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {
@@ -201,6 +203,8 @@ export async function npcTalk(player, npc, message, scene = {}) {
     throw httpError(502, 'Le PNJ a perdu le fil, réessaie.');
   }
   let reply = res.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+  let emotions;
+  if (scene.visage) ({ texte: reply, emotions } = lireEmotions(reply)); // AVANT le filtre, l'affichage et la voix
   reply = reply.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   if (res.stop_reason === 'refusal' || !reply) {
     reply = scene.lang === 'en'
@@ -211,17 +215,19 @@ export async function npcTalk(player, npc, message, scene = {}) {
   // coordonnées masquées (un jailbreak « en personnage » ne passe pas)
   const f = filterChat(reply);
   const filtered = f.blocked || f.masked;
+  if (f.blocked) emotions = undefined;
   if (f.blocked) reply = dodge(scene.lang);
   else reply = f.text;
   logNpc(player.id, npc, text, filtered ? `[filtré] ${reply}` : reply);
-  msgs.push({ role: 'assistant', content: reply });
+  // (l'historique garde la première expression : le modèle continue sur sa lancée)
+  msgs.push({ role: 'assistant', content: emotions?.[0] ? `[${emotions[0][1]}] ${reply}` : reply });
   convo.msgs = msgs.slice(-MAX_TURNS);
   convo.t = now;
   convos.set(key, convo);
   const tts = scene.lang === 'en' ? null : registerLine(reply, persona.voice);
   // Piper démarre TOUT DE SUITE, sans attendre que le client demande l'audio
   if (tts) ttsFile(tts).catch(() => {});
-  return { reply, voice: persona.voice, tts };
+  return { reply, voice: persona.voice, tts, ...(emotions?.length ? { emotions } : {}) };
 }
 
 export function npcForget(player, npc) {

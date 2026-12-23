@@ -6,6 +6,8 @@ import { state, apiFetch } from '../state.js';
 import { EN } from '../i18n.js';
 import { audio, getAudioGraph } from '../audio.js';
 import { rainAmount } from '../world/weather.js';
+import { emotionA } from '../../../shared/emotions.js';
+import { enveloppe, rythme, retardAudio } from '../voixSignal.js';
 
 // Repli speechSynthesis : une hauteur de voix par PNJ
 const PITCH = { patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0 };
@@ -62,7 +64,56 @@ export function createTalk(ctx) {
   const questBtn = el.querySelector('.talk-quest');
   const acts = el.querySelector('.talk-acts');
 
-  let npc = null, busy = false, source = null;
+  // VISAGES (world/visages.js) : le personnage à qui l'on parle suit sa voix, te
+  // regarde, change de mine. `?visage=dede` : à la place, l'essai du portrait
+  // GNM au-dessus du dialogue (un contexte WebGL, rendu une minute après lui).
+  const portraitDede = new URLSearchParams(location.search).get('visage') === 'dede';
+  const DELAI_PORTRAIT = 60_000;
+  let chargement = null, vue = null, niveau = null, repos = 0;
+  const gnm = (cur) => portraitDede && cur?.id === 'patron';
+  const aVisage = (cur) => !!cur && (gnm(cur) || !!ctx.visages?.[cur.id]);
+  const hoteVisage = () => (barOpen ? bar : el);
+  function montrerVisage(cur) {
+    clearTimeout(repos);
+    const essai = !gnm(cur) ? ctx.visages[cur.id]()
+      : chargement ??= import('../gnm/portrait.js').then((m) => m.portrait('Dédé', { surPerte: () => { chargement = vue = null; } }));
+    essai.then((visage) => {
+      if (npc !== cur) return;
+      vue = visage;
+      vue.montrer(hoteVisage());
+      vue.exprimer?.(mine);
+      cadrer();
+      vue.parler(niveau);
+    }).catch(() => { if (chargement === essai) chargement = null; });
+  }
+  // Le panneau cache le bas de l'image : on tourne le regard une fois pour poser
+  // son visage au-dessus (en mode voix rien ne le cache, on ne touche à rien).
+  function cadrer() {
+    const q = !barOpen && vue?.tete?.(), o = ctx.camera?.position;
+    if (!q || !o) return;
+    const dx = q.x - o.x, dz = q.z - o.z, d = Math.hypot(dx, dz);
+    if (d > 6) return;
+    const f = Math.tan((ctx.camera.fov * Math.PI) / 360) / (ctx.camera.zoom || 1);
+    ctx.setLook?.(Math.atan2(-dx, -dz), Math.atan2(q.y - o.y, d) - Math.atan(f * 0.52));
+  }
+  function cacherVisage() {
+    vue?.masquer();
+    vue = null;
+    clearTimeout(repos);
+    const essai = chargement;
+    if (essai) repos = setTimeout(() => {
+      if (chargement !== essai) return;
+      chargement = null;
+      essai.then((v) => v.liberer()).catch(() => {});
+    }, DELAI_PORTRAIT);
+  }
+  let mine = 'neutre'; // gardée : le visage peut arriver après le début de la réplique
+  function exprimer(nom) { mine = nom; vue?.exprimer?.(nom); }
+  function animer(fn) {
+    niveau = fn;
+    vue?.parler(fn);
+  }
+  let npc = null, busy = false, source = null, numero = 0;
   // MODE VOIX (18/12/2026, Polo : « lui parler directement, sans la grosse
   // interface avec tout le texte devant ») : avec le micro natif, on parle au
   // personnage comme à quelqu'un — pas de panneau, le jeu continue (regard
@@ -105,6 +156,7 @@ export function createTalk(ctx) {
     state.overlayOpen = false;
     tvQui.textContent = `${npc.emoji ?? '💬'} ${npc.title}`;
     bar.classList.remove('hidden');
+    if (vue?.visible()) vue.montrer(bar);
     const p = ctx.playerPos?.();
     depart = p ? [p.x, p.z] : null;
     clearInterval(veille);
@@ -121,6 +173,7 @@ export function createTalk(ctx) {
     clearInterval(veille);
     bar.classList.add('hidden');
     el.classList.remove('hidden');
+    if (vue?.visible()) vue.montrer(el);
     state.overlayOpen = true;
     document.exitPointerLock?.();
     micState();
@@ -189,43 +242,65 @@ export function createTalk(ctx) {
   }
 
   function stopVoice() {
+    animer(null);
     try { source?.stop(); } catch { /* déjà fini */ }
     source = null;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
 
   // Résolue quand le PNJ a fini de parler (le micro peut alors se rouvrir)
-  async function sayAloud(text, ttsId) {
+  async function sayAloud(text, ttsId, emotions, fichier) {
     speaking = true; relance = 0; barState();
-    try { await dire(text, ttsId); } finally { speaking = false; barState(); }
+    try { await dire(text, ttsId, emotions, fichier); } finally { speaking = false; barState(); }
   }
-  async function dire(text, ttsId) {
+  // Une réplique de quête : texte écrit, voix ENREGISTRÉE (public/voix, en français), mine
+  const direEcrite = (l) => sayAloud(l.texte, null, l.mine ? [[0, l.mine]] : undefined, l.voix && `/voix/${l.voix}.mp3`);
+  const tour = () => { // une fermeture ou une nouvelle réplique annule ce qui se charge encore
+    const cur = npc, n = numero;
+    return () => npc === cur && !!npc && n === numero;
+  };
+  async function dire(text, ttsId, emotions, fichier) {
     stopVoice();
-    if (ttsId && !EN) { // voix Piper : françaises seulement
+    numero++;
+    exprimer(emotionA(emotions, 0)); // la mine d'abord, la voix ensuite
+    const cur = npc, mienne = tour(); // la voix de l'un ne doit pas sortir dans le dialogue d'un autre
+    const url = fichier ?? (ttsId && !EN ? `/api/tts/${ttsId}` : null); // (voix Piper : françaises seulement)
+    if (url) {
       try {
-        const res = await fetch(`/api/tts/${ttsId}`);
+        const res = await fetch(url);
         if (res.ok) {
           const { ctx: ac, master } = getAudioGraph();
           const buf = await ac.decodeAudioData(await res.arrayBuffer());
-          if (!npc) return; // parti entre-temps
+          if (!mienne()) return; // parti entre-temps
           const g = ac.createGain();
-          g.gain.value = 1.6; // Piper sort assez bas face aux effets du jeu
+          g.gain.value = fichier ? 1 : 1.6; // Piper sort assez bas face aux effets du jeu
           const src = ac.createBufferSource();
           source = src;
           src.buffer = buf;
           src.connect(g).connect(master);
           const done = new Promise((r) => { src.onended = r; });
+          const departAudio = ac.currentTime;
           src.start();
+          if (aVisage(cur)) {
+            const horloge = () => ac.currentTime - departAudio - retardAudio(ac);
+            const niveauVoix = enveloppe(buf, horloge);
+            // l'expression change au bon moment de la phrase (un peu avant le mot)
+            animer(() => { const m = emotionA(emotions, (horloge() + 0.15) / buf.duration); if (m !== mine) exprimer(m); return niveauVoix(); });
+          }
           await done;
-          if (source === src) source = null;
+          if (source === src) { source = null; animer(null); }
           return;
         }
       } catch { /* repli navigateur */ }
     }
+    if (!mienne()) return;
+    const approximation = aVisage(cur) ? () => (window.speechSynthesis?.speaking ? rythme() : 0) : null;
+    if (approximation) animer(approximation);
     audio.speak(text, { pitch: PITCH[npc?.id] ?? 1, rate: 1.02, volume: 1, lang: EN ? 'en' : 'fr' });
     // synthèse du navigateur : on attend qu'elle se taise
     await new Promise((r) => setTimeout(r, 300));
     while ('speechSynthesis' in window && speechSynthesis.speaking) await new Promise((r) => setTimeout(r, 200));
+    if (approximation && niveau === approximation) animer(null);
   }
 
   // --- Micro NATIF : résultats intermédiaires écrits en direct dans le
@@ -433,7 +508,7 @@ export function createTalk(ctx) {
   // + boutons de choix, jouables sans IA
   function showBeat(cur, b) {
     acts.innerHTML = '';
-    for (const l of b.lines ?? []) line('npc', l);
+    for (const l of b.lines ?? []) { line('npc', l.texte); direEcrite(l); }
     acts.classList.toggle('hidden', !b.acts?.length);
     for (const a of b.acts ?? []) {
       const btn = document.createElement('button');
@@ -448,7 +523,7 @@ export function createTalk(ctx) {
           acts.innerHTML = '';
           acts.classList.add('hidden');
           for (const l of out ?? []) {
-            if (typeof l === 'string') { line('npc', l); sayAloud(l); } else line('sys', l.sys);
+            if (l.texte) { line('npc', l.texte); direEcrite(l); } else line('sys', l.sys);
           }
         } catch (err) {
           if (npc === cur) { line('sys', err.message); acts.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
@@ -462,6 +537,8 @@ export function createTalk(ctx) {
 
   function open(id, opts) {
     npc = { id, ...opts };
+    mine = 'neutre';
+    if (aVisage(npc)) montrerVisage(npc);
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     log.innerHTML = '';
     ctx.missions?.noteNpc(id);
@@ -501,6 +578,7 @@ export function createTalk(ctx) {
     el.classList.add('hidden');
     input.value = '';
     input.blur();
+    cacherVisage();
     npc = null;
     if (barOpen) { barOpen = false; clearInterval(veille); bar.classList.add('hidden'); tvSub.textContent = ''; } // (overlayOpen n'était pas à nous)
     else state.overlayOpen = false;
@@ -520,13 +598,14 @@ export function createTalk(ctx) {
         method: 'POST',
         body: JSON.stringify({
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
+          visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
           scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3 },
         }),
       });
       wait.remove();
       if (npc !== cur) return;
       flagLine(line('npc', out.reply), cur, out.reply);
-      sayAloud(out.reply, out.tts).then(() => {
+      sayAloud(out.reply, out.tts, out.emotions).then(() => {
         if (voix() && npc === cur) listenNative(); // à toi de répondre
       });
     } catch (err) {

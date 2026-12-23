@@ -88,6 +88,11 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
       return { cle: 'cafe', n: stationBar(0, env.night > 0.5), vol: () => NIVEAU.cafe, coupe: 7000, x: salle.ox, z: salle.oz + 8 };
     }
     if (ctx.inPocket?.(p.x, p.z)) return null;
+    const bouchon = ctx.bouchonSalle; // le Bouchon des Gones : franc dedans, étouffé par les vitres dehors
+    if (bouchon && Math.hypot(p.x - bouchon.x, p.z - bouchon.z) < 20 && Math.abs(p.y - bouchon.y) < 5) {
+      const dedans = bouchon.dedans(p);
+      return { cle: 'bouchon', n: 3, x: bouchon.x, z: bouchon.z, coupe: dedans ? 7000 : 900, vol: (d) => (dedans ? NIVEAU.cafe : NIVEAU.terrasse * Math.max(0, 1 - d / 20)) };
+    }
     if (sucre && env.night > 0.45 && Math.hypot(p.x - sucre.x, p.z - sucre.z) < R_SUCRE) {
       const surLeToit = p.y > sucre.toit && Math.hypot(p.x - sucre.x, p.z - sucre.z) < 60;
       return {
@@ -154,7 +159,7 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
     if (endroit && l?.cle !== endroit.cle) { endroit = null; lieu.regler(lieu.station, 0); } else endroit = l;
     if (endroit) {
       const d = Math.hypot(endroit.x - p.x, endroit.z - p.z);
-      lieu.regler(endroit.n, endroit.vol(d) * parle, { coupe: endroit.coupe, cote: endroit.cle === 'cafe' ? 0 : cote(p, endroit.x, endroit.z) });
+      lieu.regler(endroit.n, endroit.vol(d) * parle, { coupe: endroit.coupe, cote: endroit.cle === 'cafe' || (endroit.cle === 'bouchon' && ctx.sousBouchon) ? 0 : cote(p, endroit.x, endroit.z) });
     } else lieu.regler(lieu.station, 0);
   }
 
