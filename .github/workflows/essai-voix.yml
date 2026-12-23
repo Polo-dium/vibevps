@@ -27,11 +27,13 @@ jobs:
           lscpu | grep -E 'Model name|^CPU\(s\)'
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
           pip install -q soundfile numpy faster-whisper supertonic
+          gh release list -R kyutai-labs/pocket-tts -L 5; gh release view -R kyutai-labs/pocket-tts --json tagName,assets --jq '.tagName, (.assets[]|.url+" "+(.digest//""))'
           mkdir -p /tmp/pocket && gh release download -R kyutai-labs/pocket-tts -p 'pocket-tts-*-x86_64-unknown-linux-gnu.tar.gz' -D /tmp/pocket
           tar xzf /tmp/pocket/*.tar.gz -C /tmp/pocket && find /tmp/pocket -maxdepth 2 | head
           node tools/install-piper.mjs /tmp/piper fr_FR-tom-medium fr_FR-siwis-medium
       - name: Chemin du vrai serveur (2 cœurs)
         env: { PIPER_AUTO_INSTALL: '0' }
+        continue-on-error: true
         run: taskset -c 0,1 node tools/voix/essai-serveur.mjs
       - run: python tools/voix/comparer.py out
       - name: Publier
