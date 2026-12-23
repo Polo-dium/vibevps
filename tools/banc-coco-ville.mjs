@@ -34,6 +34,7 @@ async function joueur(nom, leger) {
 }
 const N = Math.floor(Math.random() * 900 + 100);
 const A = await joueur(`Polo${N}`, a('procedurale'));
+if (a('nuit')) await A.ev(() => { globalThis.__forcePhase = 0.75; });
 if (a('photos')) {
   await A.face('cabine', 1.2, 4.6, 0, 0); await attendre(2500); await A.photo('1-cabine');
   await A.face('cabine', -9, 13, 0, 0); await attendre(2500); await A.photo('1-cabine-loin');

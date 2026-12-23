@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { state, apiFetch } from '../state.js';
+import { makeGlowSprite } from './utils.js';
 import { ouvrirChoix, fermerChoix } from '../ui/choix.js';
 import { TEXTES } from '../../../shared/coco-textes.js';
 import { SONNERIE, sonne, volumeSonnerie, APPEL, APPEL_UTILE } from '../../../shared/coco-ville.js';
@@ -42,8 +43,25 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
   if (!rep) return null;
   const sol = (x, z) => ctx.terrainHeight?.(x, z) ?? 0;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // la nuit, la lampe de la cabine et celle de la porte éclairent ce qu'elles
+  // couvrent : la couleur des pièces s'ajoute (aucune vraie lumière)
+  const uLampe = { value: 0 };
+  mat.userData.shaderPatch = (sh) => {
+    sh.uniforms.uLampe = uLampe;
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uLampe;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * uLampe;');
+  };
+  mat.onBeforeCompile = mat.userData.shaderPatch; mat.userData.shaderPatchKey = 'coco-ville'; mat.customProgramCacheKey = () => 'coco-ville';
+  const halos = [];
+  const nappe = toile(128, 128, (g) => { const d = g.createRadialGradient(64, 64, 4, 64, 64, 63); d.addColorStop(0, 'rgba(255,226,180,.9)'); d.addColorStop(0.45, 'rgba(255,205,140,.34)'); d.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); });
+  function eclairer(parent, yLampe, z, r) {
+    const s = makeGlowSprite(0xffe0b0, 1.5, 0); s.position.set(0, yLampe, z); parent.add(s); halos.push([s.material, 0.42]);
+    const m = new THREE.MeshBasicMaterial({ map: nappe, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), m); o.position.set(0, 0.07, z); o.userData.noShadow = true; parent.add(o); halos.push([m, 0.5]);
+  }
   const mesh = (geo, m, parent) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
   const lumieres = []; // [matériau, intensité jour, intensité nuit]
+  const plaque = (t) => { const m = new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0 }); lumieres.push([m, 0, 0.4]); return m; };
   const lampe = (couleur, jour, nuit) => { const m = new THREE.MeshLambertMaterial({ color: couleur, emissive: couleur, emissiveIntensity: jour }); lumieres.push([m, jour, nuit]); return m; };
 
   // ---- LA CABINE ------------------------------------------------------------
@@ -83,6 +101,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
   }
   const temoin = lampe(0xd8301c, 0.05, 0.05); lumieres.pop(); // (piloté par la sonnerie)
   mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10).rotateX(Math.PI / 2).translate(0.16, 1.61, -L / 2 + 0.232), temoin, cabine);
+  eclairer(cabine, H - 0.12, 0, 2.6);
   // le combiné : raccroché, il est dans la cabine ; décroché, dans la main gauche
   const combine = (() => {
     const k = atelier();
@@ -144,11 +163,12 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
       g.fillStyle = '#26302f'; g.textAlign = 'center'; g.font = police(29, 600); g.fillText('LABORATOIRE MUNICIPAL', 256, 58); g.font = police(30); g.fillText('SERVICE DES DÉPENDANCES', 256, 102);
       g.fillStyle = '#9c2415'; g.font = police(44); g.fillText('NE PAS APPUYER', 256, 170); g.fillStyle = '#26302f'; g.font = police(25, 500); g.fillText('sauf à deux, en même temps', 256, 212);
     });
-    porte.add(new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36).translate(0, 1.55, 0.118), new THREE.MeshLambertMaterial({ map: t })));
+    porte.add(new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36).translate(0, 1.55, 0.118), plaque(t)));
     const n = [toile(128, 48, (g) => etiq(g, '1')), toile(128, 48, (g) => etiq(g, '2'))];
-    [-1, 1].forEach((s, i) => porte.add(new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.064).translate(s * ECART, 1.4, 0.097), new THREE.MeshLambertMaterial({ map: n[i] }))));
+    [-1, 1].forEach((s, i) => porte.add(new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.064).translate(s * ECART, 1.4, 0.097), plaque(n[i]))));
     mesh(new THREE.BoxGeometry(0.26, 0.05, 0.12).translate(0, 2.56, 0.2), lampe(0xffd9a0, 0.2, 1), porte).castShadow = false;
   }
+  eclairer(porte, 2.46, 0.4, 3);
   function etiq(g, n) { g.fillStyle = '#e9e6da'; g.fillRect(0, 0, 128, 48); g.fillStyle = '#26302f'; g.font = police(20); g.textAlign = 'center'; g.fillText(`OPÉRATEUR ${n}`, 64, 31); }
   const boutons = [-1, 1].map((s) => {
     const m = new THREE.MeshLambertMaterial({ color: 0xc23a22, emissive: 0xc23a22, emissiveIntensity: 0.1 });
@@ -282,6 +302,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     if ((loin -= dt) > 0) return;
     loin = 0.12;
     const nuit = Math.min(1, (ctx.env?.night ?? 0) * 1.4);
+    uLampe.value = 0.34 * nuit; for (const [m, k] of halos) { m.opacity = k * nuit; m.visible = nuit > 0.02; }
     for (const [m, a, b] of lumieres) m.emissiveIntensity = a + (b - a) * nuit;
     if (ctx.dansCoco || ctx.inHiFi) return;
     const p = controls.position, d = Math.hypot(p.x - px, p.y - by, p.z - pz);
