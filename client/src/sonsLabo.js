@@ -146,7 +146,7 @@ for (const id of ['ak', 'mp5', 'm4', 'famas', 'pompe', 'sniper']) bouton(s, id, 
 s = section('🗡️ Armes blanches et maniement');
 for (const id of ['couteau', 'epee', 'dagues', 'lance', 'marteau', 'baton']) bouton(s, 'coup ' + id, () => audio.swingOf(id));
 const UNS = {
-  'lame au but': () => audio.bladeHit(), 'bouclier': () => audio.shieldBlock(), 'rechargement': () => audio.reload(),
+  'lame au but': () => audio.bladeHit(), 'bouclier': () => audio.shieldBlock(), 'rechargement': () => audio.reload(), 'pompe actionnée': () => audio.pompe(), 'roquette enfilée': () => audio.rechargeRoquette(),
   'chargeur au sol': () => audio.magDrop(), 'cartouche': () => audio.roundIn(), 'tir (ancien)': () => audio.gunshot(), 'pompe (ancien)': () => audio.shotgun(),
   'touche': () => audio.hitmarker(false), 'touche tête': () => audio.hitmarker(true), 'élimination': () => audio.kill(false), 'élimination tête': () => audio.kill(true),
 };

@@ -20,12 +20,15 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `passe-0` | Car passing by.wav by hinzebeat — https://freesound.org/people/hinzebeat/sounds/171447/ | entier, 5.40 s |
 | `passe-1` | One car passing by by JPBILLINGSLEYJR — https://freesound.org/people/JPBILLINGSLEYJR/sounds/465397/ | entier, 9.00 s |
 | `passe-mouille` | Passing Car (Wet road) by Breviceps — https://freesound.org/people/Breviceps/sounds/462862/ | entier, 5.70 s |
+| `pompe-arme` | rack 12-guage shotgun.mp3 by zekybomb — https://freesound.org/people/zekybomb/sounds/677662/ | coup, 0.62 s |
 | `recharge` | Assault Rifle Reload by Kodack — https://freesound.org/people/Kodack/sounds/256912/ | coup, 2.97 s |
 | `roquette` | Rocket Launch by Jarusca — https://freesound.org/people/Jarusca/sounds/521377/ | coup, 1.40 s |
+| `roquette-calee` | Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/ | extrait, 0.60 s |
+| `roquette-enfile` | Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/ | extrait, 0.95 s |
 | `roule` | Car interior by Kukensius — https://freesound.org/people/Kukensius/sounds/320228/ | boucle, 6.60 s |
+| `tel-cloche` | Old Rotary Phone Ringing - Western Electric Bell 500 phone by mycompasstv — https://freesound.org/people/mycompasstv/sounds/456433/ | coup, 3.20 s |
 | `tel-decroche` | Phone, old wired handset, pick up hang up, cu then medium (2012).wav by TRP — https://freesound.org/people/TRP/sounds/616840/ | coup, 0.80 s |
 | `tel-raccroche` | OldPhoneHangUp.wav by seca.studioc — https://freesound.org/people/seca.studioc/sounds/513849/ | coup, 1.30 s |
-| `tel-cloche` | Old Rotary Phone Ringing - Western Electric Bell 500 phone by mycompasstv — https://freesound.org/people/mycompasstv/sounds/456433/ | coup, 3.20 s |
 | `tir-ak` | AK47 Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163457/ | coup, 0.60 s |
 | `tir-fusil` | AR15 pistol shot by michorvath — https://freesound.org/people/michorvath/sounds/427598/ | coup, 0.89 s |
 | `tir-kar` | 405Win.wav by Jon285 — https://freesound.org/people/Jon285/sounds/49513/ | coup, 2.20 s |

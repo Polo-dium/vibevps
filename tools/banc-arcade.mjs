@@ -72,7 +72,7 @@ ok('arène : retour dans la salle', await etat(() => { const g = window.__game, 
 }
 // armes
 await etat(() => { const g = window.__game; g.controls.teleport(5, (g.ctx.terrainHeight(5, 11) ?? 0) + 0.1, 11, 1.5); g.controls.setLook(1.5, -0.05); });
-for (const w of ['ak', 'pompe', 'marteau', 'baton', 'akimbo']) {
+for (const w of ['ak', 'pompe', 'marteau', 'baton', 'epee', 'dagues', 'bazooka', 'akimbo']) {
   await etat(`(() => { const g = window.__game; g.weapon.give('${w}'); g.weapon.select?.('${w}'); g.weapon.toggle(true); })()`); await attendre(1800);
   if (w === 'akimbo') { await etat(() => { const g = window.__game; g.state.pointerLocked = true; }); await p.mouse.move(500, 300); await p.mouse.down(); await attendre(700); await photo('arme-akimbo'); await p.mouse.up(); await p.mouse.down({ button: 'right' }); await attendre(700); await photo('arme-akimbo2'); await p.mouse.up({ button: 'right' }); } else await photo(`arme-${w}`);
 }
