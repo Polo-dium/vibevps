@@ -33,6 +33,7 @@ import { buildFumees } from './fumees.js';
 import { buildBosses } from './bosses.js';
 import { buildMotoneiges } from './motoneige.js';
 import { buildTunnelCham } from './tunnelCham.js';
+import { toitDeQuai } from './garesCham.js';
 import { buildAiguille } from './aiguilleMidi.js';
 import { buildWingsuit } from './wingsuit.js';
 import { buildPrairie } from './prairie.js';
@@ -382,6 +383,8 @@ export async function buildMontagne(ctx, data) {
   };
   let nTubes = 0;
   ctx.montagne.tube = (t) => { if (nTubes > 2) return; U.uTubA.value[nTubes].set(t.x, t.z, t.ux, t.uz); U.uTubB.value[nTubes++].set(t.hl, t.hw, t.y0, t.y1); };
+  // (dernière case : le volume du train où l'on est assis, qui suit la voie — trainVoyage.js)
+  ctx.montagne.tubeMobile = (t) => { if (t) { U.uTubA.value[2].set(t.x, t.z, t.ux, t.uz); U.uTubB.value[2].set(t.hl, t.hw, t.y0, t.y1); } else U.uTubB.value[2].set(0, 0, 0, 0); };
   ctx.montagne.trous = (list) => list.slice(0, 4).forEach((t, k) => { U.uTunA.value[k].set(t.x, t.z, t.ux, t.uz); U.uTunB.value[k].set(t.hl, t.hw); });
   const groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   // TEINTES DE LA SAISON (23/12/2026, Polo : « une version été, Chamonix, où il
@@ -691,6 +694,7 @@ export async function buildMontagne(ctx, data) {
     cx /= p.length / 2; cz /= p.length / 2;
     if (Math.abs(cx) > half - 50 || Math.abs(cz) > half - 50) continue;
     if (data.ville === 'chamonix' && Math.hypot(cx - 1390, cz - 4990) < 130) continue; // (sommet de l'aiguille du Midi : aiguilleMidi.js)
+    if (toitDeQuai(data, b)) continue; // (marquises des gares : garesCham.js)
     const r = minRect(p);
     // murs, passages couverts et auvents tagués building : pas de chalet
     if (!r || Math.min(r.a1 - r.a0, r.b1 - r.b0) < 3.5 || r.area < 16) continue;

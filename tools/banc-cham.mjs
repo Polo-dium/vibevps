@@ -54,6 +54,28 @@ const VUES = {
   autre: `const n = g.net, x = 1350, y = 3810, z = 5003; cam(x + 4.2, y + 1.6, z + 3.2, 0.95, -0.3);
     n.inject({ t: 'pjoin', id: 'w1', name: 'Volante', p: [x, y, z], ry: 0, bot: 1 });
     for (let k = 0; k < 60; k++) { n.inject({ t: 'states', s: [['w1', x, y, z, 1.36, 0, 0, 1.36, 0, -0.2, 0.35, 0, 0, 0, 0, 0, 256, 0, 0]] }); pas(3); if (k % 6 === 0) await W(500); }`,
+  // --- gares et trains (garesCham.js, trainVoyage.js)
+  gare: 'const G = c.garesCham, v = G.vM; voir(P(v, -40, -5.2, 2.4), P(v, 10, -3, 1.4));',
+  gareair: 'const v = c.garesCham.vM; voir(P(v, -70, 22, 24), P(v, 5, -4, 0));',
+  garequai: 'const q = c.garesCham.quai; pose(q.x, q.y, q.z, q.ry + 2.3, 0.02);',
+  bouche: 'const v = c.garesCham.vM, D = c.garesCham.D; voir(P(v, D - 34, 5, 4), P(v, D, 0, 3));',
+  tube: 'c.selfBodyLoad?.(); c.garesCham.liaison.arriver({ v: 28, phase: 0.3 }); pas(12); regard(-0.45, 0);',
+  val1: 'arrive(2620); regard(-0.75, 0.04);',
+  val2: 'arrive(1700); regard(-1.1, 0.08);',
+  val3: 'arrive(700); regard(-0.35, 0.02);',
+  terminus: 'arrive(1); pas(120); regard(-1.2, 0);',
+  descendu: 'arrive(0.5); pas(60); c.garesCham.train.T.descendre(); pas(3);',
+  mtvbas: 'const M = c.garesCham.montenvers, v = M.voie; voir(P(v, -24, 7.5, 3), P(v, 6, 1, 1.5));',
+  mtv1: 'monte(900); regard(0.8, -0.1);',
+  mtv2: 'monte(2230); regard(0.7, 0);', // tunnel
+  mtv3: 'monte(3560); regard(0.95, -0.05);',
+  mtv4: 'monte(4600); regard(0.6, 0.02);',
+  mtvavant: 'monte(1700); regard(0.02, -0.05);',
+  viaduc: 'const v = c.garesCham.montenvers.voie; voir(P(v, 4200, -95, 22), P(v, 4270, 0, 0));',
+  tetemtv: 'const v = c.garesCham.montenvers.voie; voir(P(v, 2030, -5, 4), P(v, 2062, 0, 3));',
+  mtvhaut: 'const M = c.garesCham.montenvers, v = M.voie; voir(P(v, M.dH - 40, M.cH * 24, 12), P(v, M.dH + 4, M.cH * 5, 1));',
+  mtvterrasse: 'const t = c.garesCham.montenvers.terrasse; pose(t.x, t.y, t.z, t.ry - 0.35, -0.12);',
+  mtvquai: 'const M = c.garesCham.montenvers; pose(...P(M.voie, M.dH - 22, M.cH * 6, 0.65), Math.PI + 0.1, 0);',
 };
 const choix = (arg('vues', '') || Object.keys(VUES).join(',')).split(',');
 async function pw() { try { return await import('playwright'); } catch { return import(path.join(execSync('npm root -g').toString().trim(), 'playwright', 'index.mjs')); } }
@@ -107,8 +129,15 @@ try {
         c.moveAxes = () => ({ fwd: 0, strafe: 0, ...cmd });
         pas(Math.round(s * 20)); g.controls.setLook(g.controls.yaw + reg, 0); pas(1);
       };
+      // point le long d'une voie, regard d'un point vers un autre, voyage en train posé à une abscisse
+      const P = (v, d, e, h) => { const [ax, az] = v.at(d - 3), [bx, bz] = v.at(d + 3), l = Math.hypot(bx - ax, bz - az), [x, z] = v.at(d); return [x - ((bz - az) / l) * e, v.y(d) + h, z + ((bx - ax) / l) * e]; };
+      const voir = (a, b) => cam(...a, Math.atan2(a[0] - b[0], a[2] - b[2]), Math.atan2(b[1] - a[1], Math.hypot(b[0] - a[0], b[2] - a[2])));
+      const regard = (l, t) => { g.controls.setLook(c.trainVoyage.yaw + l, t); pas(1); };
+      const arrive = (d) => { c.garesCham.liaison.arriver({ v: 26 }); const T = c.trainVoyage; T.d = d; T.v = d < 5 ? 0.5 : 24; pas(3); };
+      const monte = (d) => { c.garesCham.montenvers.monter(true); const T = c.trainVoyage; T.attente = 0; T.d = d; T.v = 20; pas(3); };
+      if (c.trainVoyage) { const T = c.trainVoyage; T.abandon?.(); c.garesCham.train.debarquer(); }
       if (!/vol\(/.test(code) && c.wingsuit?.vole) for (const a of c.abortRides) a();
-      await new (Object.getPrototypeOf(async () => {}).constructor)('g', 'c', 'H', 'cam', 'pose', 'pas', 'vol', 'W', code)(g, c, HH, cam, pose, pas, vol, W);
+      await new (Object.getPrototypeOf(async () => {}).constructor)('g', 'c', 'H', 'cam', 'pose', 'pas', 'vol', 'W', 'P', 'voir', 'regard', 'arrive', 'monte', code)(g, c, HH, cam, pose, pas, vol, W, P, voir, regard, arrive, monte);
       pas(8); await W(250); pas(4);
       const i = g.renderer.info; i.autoReset = false; i.reset();
       window.bancStep();

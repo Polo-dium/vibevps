@@ -2,10 +2,10 @@
 // Part-Dieu, Perrache, Gare de Vaise », « quand on vise le Mont Blanc :
 // visitable… mettre une destination ? », « des jumelles »).
 //   - GARES : à Lyon, E sur les quais de Part-Dieu, Perrache ou Vaise → train
-//     pour Chamonix ; à Chamonix, E en gare → train pour Lyon. Le voyage est
-//     un écran de trajet (fenêtre du train qui défile de la plaine aux Alpes,
-//     arrêts réels de la ligne, ~8 s, « Passer ») puis la page se recharge
-//     sur l'autre monde avec `?arrivee=` : on descend sur le quai d'arrivée.
+//     pour Chamonix ; à Chamonix, E en gare → train pour Lyon. Le voyage se
+//     fait À BORD (24/12/2026, trainVoyage.js) : la gare, un tunnel où l'autre
+//     monde se charge, un bout de vallée, la gare. L'écran dessiné (`partir`)
+//     ne sert plus que si aucune voie ne part du quai.
 //   - VISER LE MONT BLANC depuis Lyon (à l'épaule, à la lunette ou aux
 //     jumelles, dans l'axe du vrai Mont Blanc à 158 km) : carte « Mont Blanc ·
 //     4 807 m · visitable… 🎯 En faire ma destination ? » → E (ou toucher) :
@@ -17,9 +17,13 @@ import { franchissement, entrerTunnel } from './raccordAlpes.js';
 import { passable } from './machine.js';
 import { buildTunnelLyon } from './tunnelLyon.js';
 import * as THREE from 'three';
+import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { lyonXZ } from '../../../shared/quartiers.js';
 import { ouvrirChoix } from '../ui/choix.js';
+import { buildGaresCham } from './garesCham.js';
+import { creerTrain } from './trainVoyage.js';
+import { liaisonLyon } from './gareLyon.js';
 
 const GARES_LYON = [
   { id: 'part-dieu', nom: 'Lyon-Part-Dieu', ll: [45.7606, 4.8597] },
@@ -211,6 +215,17 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     return { x: x / q.pts.length, z: z / q.pts.length, top: q.top };
   });
   const gares = [];
+  // LE TRAIN À BORD (trainVoyage.js) : de la gare de Lyon, le long de la vraie
+  // voie, jusqu'au tunnel où Chamonix se charge. Construit au premier départ.
+  let liaison = null, train = null;
+  const liaisons = new Map();
+  function liaisonDepuis(gr) {
+    if (liaisons.has(gr.id)) return liaisons.get(gr.id);
+    let l = null;
+    try { train ??= creerTrain(ctx); l = liaisonLyon(ctx, train, gr); } catch (e) { console.warn('[train]', e); }
+    liaisons.set(gr.id, l);
+    return l;
+  }
   let depart = null; // départ de la course Lyon → Mont Blanc (est de Lyon)
   if (!ville) {
     for (const gr of GARES_LYON) {
@@ -221,7 +236,8 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
         ctx.interactables.push({
           x: q.x, z: q.z, r: q.top == null ? 30 : 22,
           label: `E — 🏔️ Train pour Chamonix-Mont-Blanc (depuis ${gr.nom})`,
-          action: () => partir('chamonix', gr.nom),
+          when: () => !ctx.trainVoyage,
+          action: () => { const l = liaisonDepuis(gr); if (l) l.partir(); else partir('chamonix', gr.nom); },
         });
       }
       ctx.pois?.push({ id: 'train-chamonix-' + gr.id, nom: `${gr.nom} · train pour Chamonix`, emoji: '🏔️', x, z });
@@ -231,61 +247,31 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     try { depart = buildTunnelLyon(ctx, { controls, state }); } catch (e) { console.warn('[tunnel de l’Est]', e); depart = null; }
     depart ??= departCourse(ctx, H);
   } else if (ville === 'chamonix') {
-    // gare de Chamonix-Mont-Blanc : sur la ligne Saint-Gervais – Vallorcine
-    const data = ctx.montagne?.data;
-    let best = null, bd = Infinity, dir = [1, 0];
-    const [gx, gz] = [216, 67];
-    for (const r of data?.rails ?? []) {
-      if (!/Saint-Gervais/i.test(r.n ?? '')) continue;
-      for (let i = 0; i + 3 < r.p.length; i += 2) {
-        const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-        const t = Math.max(0, Math.min(1, ((gx - ax) * dx + (gz - az) * dz) / l2));
-        const d = Math.hypot(ax + dx * t - gx, az + dz * t - gz);
-        if (d < bd) { bd = d; best = [ax + dx * t, az + dz * t]; const l = Math.sqrt(l2); dir = [dx / l, dz / l]; }
-      }
-    }
-    const [sx, sz] = best ?? [gx, gz];
-    const x = sx - dir[1] * 5, z = sz + dir[0] * 5; // quai à 5 m de la voie
-    gares.push({ id: 'gare', nom: 'Chamonix-Mont-Blanc', x, z, quais: [], yaw: Math.atan2(-dir[0], -dir[1]) });
-    // quai et Mont-Blanc Express à quai (rouge et blanc, 3 voitures)
-    {
-      const yaw = Math.atan2(dir[0], dir[1]);
-      const grp = new THREE.Group();
-      const y0 = H(sx, sz);
-      const quai = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.55, 70), new THREE.MeshLambertMaterial({ color: 0x9a968e }));
-      quai.position.set(x - sx, H(x, z) - y0 + 0.27, z - sz);
-      grp.add(quai);
-      const rouge = new THREE.MeshLambertMaterial({ color: 0xc0262d }), blanc = new THREE.MeshLambertMaterial({ color: 0xeeeeea }), vitre = new THREE.MeshLambertMaterial({ color: 0x1e2a36 });
-      for (let i = -1; i <= 1; i++) {
-        const caisse = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 16), rouge); caisse.position.set(0, 1.4, i * 16.6);
-        const haut = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.9, 15.8), vitre); haut.position.set(0, 2.65, i * 16.6);
-        const toit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 16), blanc); toit.position.set(0, 3.25, i * 16.6);
-        grp.add(caisse, haut, toit);
-        const cx = sx + Math.sin(yaw) * i * 16.6, cz = sz + Math.cos(yaw) * i * 16.6;
-        ctx.colliders.push({ minX: cx - 8.2, maxX: cx + 8.2, minZ: cz - 8.2, maxZ: cz + 8.2, minY: y0, maxY: y0 + 3.4, obb: [cx, cz, yaw, 8, 1.3] });
-      }
-      grp.position.set(sx, y0, sz);
-      grp.rotation.y = yaw;
-      quai.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
-      ctx.scene.add(grp);
-      // le quai porte le joueur
-      const prevH = ctx.terrainHeight, qTop = H(x, z) + 0.55;
-      ctx.terrainHeight = (px, pz) => {
-        const g = prevH(px, pz), lx = (px - x) * Math.cos(yaw) - (pz - z) * Math.sin(yaw), lz = (px - x) * Math.sin(yaw) + (pz - z) * Math.cos(yaw);
-        return Math.abs(lx) < 1.6 && Math.abs(lz) < 35 ? Math.max(g, qTop) : g;
-      };
-    }
-    ctx.interactables.push({ x, z, r: 26, label: 'E — 🚆 Train pour Lyon (Part-Dieu)', action: () => partir('lyon', 'Chamonix-Mont-Blanc') });
-    ctx.pois?.push({ id: 'gare-chamonix', nom: 'Gare de Chamonix · train pour Lyon', emoji: '🚆', x, z });
+    // la vraie gare, son quai, le train pour Lyon et celui du Montenvers (garesCham.js)
+    let G = null;
+    try { G = buildGaresCham(ctx, { data: ctx.montagne?.data ?? {}, H: ctx.montagne?.H ?? H, notify }); } catch (e) { console.warn('[gares de la vallée]', e); }
+    liaison = G?.liaison ?? null;
+    const q = G?.quai ?? { x: 216, z: 67, y: H(216, 67), ry: 0 };
+    gares.push({ id: 'gare', nom: 'Chamonix-Mont-Blanc', x: q.x, z: q.z, y: q.y, quais: [], yaw: q.ry });
+    if (!G) ctx.interactables.push({ x: q.x, z: q.z, r: 26, label: 'E — 🚆 Train pour Lyon (Part-Dieu)', action: () => partir('lyon', 'Chamonix-Mont-Blanc') });
   }
   // arrivée par le train : sur le quai
   if (arrivee === 'route') {
     setTimeout(() => notify?.('🏁 Arrivé par la route ! Bienvenue à Chamonix, au pied du Mont Blanc. Le train ramène à Lyon (gare).', 7000), 600);
+  } else if (arrivee === 'train' || (cadre.enAttente && !arrivee && ville !== 'route')) {
+    // à bord : on est déjà assis dans le tunnel, la gare est devant
+    const l = ville ? liaison : liaisonDepuis(gares.find((g) => g.id === 'part-dieu') ?? gares[0]);
+    if (!ville && l) { const avant = ctx.entreeCadre; ctx.entreeCadre = (e) => (e?.porte === 'train' ? l.arriver(e) : avant?.(e)); }
+    if (arrivee === 'train') {
+      let e = {};
+      try { e = JSON.parse(sessionStorage.getItem('lyon_train') || '{}') ?? {}; } catch { /* place par défaut */ }
+      if (l) l.arriver(e); else if (gares[0]) controls.teleport(gares[0].x, (gares[0].y ?? H(gares[0].x, gares[0].z)) + 0.2, gares[0].z, gares[0].yaw);
+    }
   } else if (arrivee) {
     const gr = gares.find((g) => g.id === arrivee) ?? gares[0];
     if (gr) {
       const q = gr.quais?.length ? gr.quais.reduce((a, b) => (Math.hypot(a.x - gr.x, a.z - gr.z) < Math.hypot(b.x - gr.x, b.z - gr.z) ? a : b)) : null;
-      const x = q ? q.x : gr.x, z = q ? q.z : gr.z, y = q ? q.top : H(x, z);
+      const x = q ? q.x : gr.x, z = q ? q.z : gr.z, y = q ? q.top : gr.y ?? H(x, z);
       controls.teleport(x, y + 0.2, z, gr.yaw);
       setTimeout(() => notify?.(`🚉 Terminus : ${gr.nom}. ${ville ? 'Bienvenue au pied du Mont Blanc !' : 'Bon retour à Lyon, gone !'}`, 7000), 600);
     }
