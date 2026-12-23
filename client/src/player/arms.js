@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PBR } from '../render/materials.js';
 import { sculpt, paint } from '../render/sculpt.js';
 import { magHand } from './reloadPath.js';
+import { mainRoquette } from './gestes.js';
 import { viewmodelK } from './fov.js';
 
 // Avant-bras low-poly en vue subjective : purement cosmétique. Les deux bras
@@ -419,6 +420,15 @@ export function createArms(camera) {
   const red = new THREE.MeshStandardMaterial({ color: 0xa32a22, metalness: 0.1, roughness: 0.55 });
   const heldRound = new THREE.Mesh(roundGeo, brass);
   const heldShell = new THREE.Mesh(shellGeo, red);
+  // BRAS au-delà du coude : visible seulement quand la main se tend loin devant
+  // (roquette enfilée, estoc) — sinon on verrait le bout ouvert de la manche
+  const hautBras = {};
+  for (const [s, p] of [[1, rightParts], [-1, leftParts]]) {
+    const m = hautBras[s] = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.07, 0.34, 20, 1, true).rotateX(-Math.PI / 2).scale(1, 0.88, 1), p.sleeveMat);
+    m.position.z = 0.305;
+    m.visible = false;
+    p.group.add(m);
+  }
   for (const m of [heldRound, heldShell]) {
     m.visible = false;
     m.position.set(0.012, 0.022, HAND_LOCAL_Z - 0.012); // pincée devant le poing
@@ -482,7 +492,7 @@ export function createArms(camera) {
     if (kind === 'top') {        // cartouche poussée par le dessus (Kar98k)
       key = [[0, g], [0.35, [r[0] - 0.03, r[1] + 0.07, r[2] - 0.1]], [0.6, [r[0] - 0.02, r[1] + 0.02, r[2] - 0.11]], [1, g]];
     } else if (kind === 'tube') { // fusil à pompe : cartouche glissée sous le boîtier
-      key = [[0, g], [0.3, [-0.05, -0.2, magZ + 0.05]], [0.55, [0, -0.1, magZ - 0.05]], [1, g]];
+      key = [[0, g], [0.3, [-0.05, -0.2, magZ + 0.05]], [0.52, [0, -0.1, magZ - 0.05]], [0.78, g], [1, g]]; // (puis on arme la pompe)
     } else {                      // chargeur : saisir, arracher, remettre, claquer
       key = [[0, g], [0.18, [0, magY - 0.04, magZ]], [0.38, [-0.07, magY - 0.32, magZ + 0.08]],
         [0.58, [-0.04, magY - 0.22, magZ + 0.04]], [0.72, [0, magY - 0.02, magZ]], [0.78, [0, magY + 0.01, magZ]], [1, g]];
@@ -534,7 +544,9 @@ export function createArms(camera) {
   const _tX = new THREE.Vector3(), _tY = new THREE.Vector3(), _tZ = new THREE.Vector3(), _tD = new THREE.Vector3(), _tP = new THREE.Vector3(), _tV = new THREE.Vector3();
   const _tM = new THREE.Matrix4(), _tQ = new THREE.Quaternion();
   const poseTenue = { 1: null, [-1]: null };
+  const tourMain = { 1: null, [-1]: null }; // angle de la main autour du manche
   function lacherTenue(side) {
+    tourMain[side] = null;
     if (!poseTenue[side]) return;
     poseTenue[side] = null;
     const m = (side > 0 ? rightParts : leftParts).hand;
@@ -563,16 +575,36 @@ export function createArms(camera) {
     // poignet soit dans le prolongement de l'avant-bras (il cassait vers
     // l'intérieur) — tout le temps, y compris en plein coup : un angle borné faisait
     // sauter l'avant-bras au milieu des balayages
-    if (pv) {
-      const ecart = Math.atan2(_tV.copy(_tZ).cross(_tD).dot(_tX), _tZ.dot(_tD));
+    // PRISE DE SABRE (`sabre` : épée, couteau, dagues, lance — la lame part
+    // devant, presque dans l'axe du bras) : le manche traverse la paume en
+    // biais ; pendant le coup, la main suit l'avant-bras, pas la lame
+    if (t.sabre) {
+      _tV.copy(_tY);
+      const biais = Math.max(-t.sabre, Math.min(t.sabre, Math.atan2(_tD.dot(_tX), Math.abs(_tD.dot(_tZ)))));
+      _tX.applyAxisAngle(_tV, biais); _tZ.applyAxisAngle(_tV, biais);
+      _tQ.setFromRotationMatrix(_tM.makeBasis(_tX, _tY, _tZ));
+      const w = Math.min(1, Math.acos(Math.min(1, Math.abs(pv.quaternion.w))) * 2 / 0.7);
+      if (w > 0) {
+        _tQ.slerp(_qa.setFromUnitVectors(_Z, _tV.copy(_tD).negate()).multiply(_qr.setFromEuler(_er.set(0, 0, grip.rot[2]))), w);
+        _tX.set(1, 0, 0).applyQuaternion(_tQ); _tZ.set(0, 0, 1).applyQuaternion(_tQ);
+      }
+      _tP.fromArray(grip.pos).sub(pv.userData.home).sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ));
+    } else if (pv || t.libre) {
+      const vise = Math.atan2(_tV.copy(_tZ).cross(_tD).dot(_tX), _tZ.dot(_tD));
+      // manche presque dans l'axe du bras : l'angle n'a plus de sens, on l'y amène en douceur
+      const net = Math.min(1, Math.max(0.06, _tV.copy(_tD).addScaledVector(_tX, -_tD.dot(_tX)).length() / 0.4));
+      const ecart = tourMain[side] == null ? vise : tourMain[side] + Math.atan2(Math.sin(vise - tourMain[side]), Math.cos(vise - tourMain[side])) * net;
+      tourMain[side] = ecart;
       _tV.copy(_tX);
       _tY.applyAxisAngle(_tV, ecart); _tZ.applyAxisAngle(_tV, ecart);
       // …et le manche traverse la paume un peu en biais, comme en vrai
       const biais = Math.max(-BIAIS_MAX, Math.min(BIAIS_MAX, Math.atan2(_tD.dot(_tX), Math.abs(_tD.dot(_tZ)))));
       _tV.copy(_tY); _tX.applyAxisAngle(_tV, biais); _tZ.applyAxisAngle(_tV, biais);
-      if (globalThis.__mainsLog) console.log('tour', ecart.toFixed(2), 'pli', _tD.angleTo(_tZ).toFixed(2));
+      if (globalThis.__mainsLog) console.log('tour', ecart.toFixed(2), 'pli', _tD.angleTo(_tZ).toFixed(2)); //
       _tQ.setFromRotationMatrix(_tM.makeBasis(_tX, _tY, _tZ));
-      _tP.fromArray(grip.pos).sub(pv.userData.home).sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ));
+      _tP.fromArray(grip.pos);
+      if (pv) _tP.sub(pv.userData.home);
+      _tP.sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ));
     }
     const pli = _tD.angleTo(_tZ);
     if (pli > PLI_MAX) _tD.lerpVectors(_tZ, _tD, PLI_MAX / pli).normalize();
@@ -640,7 +672,7 @@ export function createArms(camera) {
     const boomboxActive = mode === 'boombox';
     const rcActive = mode === 'radiocommande';
     rcRadio.visible = rcActive;
-    heldRound.visible = heldShell.visible = false; // (le mode arme les rallume)
+    heldRound.visible = heldShell.visible = hautBras[1].visible = hautBras[-1].visible = false; // (le mode arme les rallume)
     // La radio se porte d'une seule main : le bras droit reste totalement
     // hors champ, le gauche est tendu vers l'extérieur.
     right.visible = viewVisible && !boomboxActive;
@@ -703,7 +735,10 @@ export function createArms(camera) {
         const cote = arm === right ? 1 : -1;
         if (grip.tient) {
           const rl = weaponHolder.userData.reload ?? -1;
-          tenir(arm, cote, grip, host, pv, pv ? 1 : rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0);
+          if (arm === left) heldRound.visible = heldShell.visible = false;
+          if (pv) hautBras[cote].visible = pv.position.z < pv.userData.home.z - 0.12;
+          if (arm === left && rl >= 0 && weaponHolder.userData.reloadKind === 'roquette') { hautBras[-1].visible = true; tenir(arm, cote, mainRoquette(grip, rl), host, null, 1); }
+          else tenir(arm, cote, grip, host, pv, pv ? 1 : rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0);
           continue;
         }
         lacherTenue(cote);
@@ -724,8 +759,9 @@ export function createArms(camera) {
           heldRound.visible = rl >= 0 && rk === 'top' && rl > 0.06 && rl < 0.56;
           heldShell.visible = rl >= 0 && rk === 'tube' && rl > 0.04 && rl < 0.5;
         }
+        const fut = arm === left ? weaponHolder.userData.pompe ?? 0 : 0; // la main suit la pompe
         _fist.set(0, 0, HAND_LOCAL_Z).applyEuler(arm.rotation);
-        arm.position.set(gp[0] - _fist.x, gp[1] - _fist.y, gp[2] - _fist.z);
+        arm.position.set(gp[0] - _fist.x, gp[1] - _fist.y, gp[2] - _fist.z + fut);
         // Les avant-bras suivent le déplacement animé sans déplacer le point de contact.
         if (rl >= 0 && !pv && !grip.cam) {
           const weight = Math.sin(Math.PI * rl) ** 2;

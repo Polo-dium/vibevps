@@ -313,11 +313,12 @@ function buildPompeModel() {
   k.tube(0.0125, 0.22, 0.6, -0.022, steel);
   k.tube(0.0145, 0.585, 0.605, -0.022, black); // bouchon de magasin
   k.place(new THREE.SphereGeometry(0.004, 8, 6), PBR.steel(0xd8d0b0), 0, 0.028, -0.67); // guidon bille
-  // Pompe striée
-  k.prof(roundedRect(0.297, -0.045, 0.536, 0.001, 0.014), 0.052, poly, 0, { bevel: 0.006, segments: 3 });
+  // Pompe striée : cuite à part (userData.pompe), elle coulisse après chaque coup
+  const f = kit();
+  f.prof(roundedRect(0.297, -0.045, 0.536, 0.001, 0.014), 0.052, poly, 0, { bevel: 0.006, segments: 3 });
   for (let i = 0; i < 12; i++) {
     const u = 0.314 + i * 0.018;
-    k.box(u, u + 0.006, -0.044, -0.004, 0.054, black);
+    f.box(u, u + 0.006, -0.044, -0.004, 0.054, black);
   }
   // Ligne continue du bois, du col cintré au talon.
   k.prof([[0.048, -0.033], [0.028, -0.067], [0.006, -0.091], [-0.026, -0.085],
@@ -328,7 +329,10 @@ function buildPompeModel() {
   for (const s of [-1, 1]) k.prof([[-0.258, -0.032], [-0.136, -0.025], [-0.109, -0.039],
     [-0.252, -0.078]], 0.003, wood, s * 0.021, { bevel: 0.001 });
   k.prof(roundedRect(-0.309, -0.125, -0.295, -0.017, 0.003), 0.044, poly, 0, { bevel: 0.003 });
-  return k.bake();
+  const g = k.bake(), fut = f.bake();
+  g.add(fut);
+  g.userData.pompe = fut;
+  return g;
 }
 
 // Fusil de précision : châssis vert olive à crosse évidée, canon lourd,
@@ -466,20 +470,37 @@ function buildMinigunModel() {
 }
 
 // Bazooka : tube olive, évasements, ogive, poignées, viseur rabattable
+// Lance-roquettes chargé par la BOUCHE (23/12/2026) : tube d'acier, manchons de
+// bois, tuyère évasée, deux poignées. La ROQUETTE est la pièce amovible
+// (userData.mag) : partie avec le tir, remise à la main au rechargement.
 function buildBazookaModel() {
   const k = kit();
-  const olive = PBR.paint(0x5c6b3c);
+  const steel = PBR.gunmetal(0x34383a);
   const black = PBR.gunmetal(0x1a1b1e);
-  const warhead = PBR.paint(0x9aa38f);
+  const wood = PBR.wood(0x8a5128);
+  const olive = PBR.paint(0x5c6b3c);
   const x = 0.02, v = 0.06;
-  k.tube(0.055, -0.25, 0.65, v, olive, x, 20);
-  k.tube(0.075, 0.63, 0.73, v, olive, x, 20, 0.055);
-  k.tube(0.055, -0.33, -0.23, v, olive, x, 20, 0.075);
-  for (const u of [-0.15, 0.2, 0.5]) k.tube(0.059, u, u + 0.02, v, black, x, 20);
-  k.place(new THREE.ConeGeometry(0.045, 0.14, 12), warhead, x, v, -0.8, -Math.PI / 2);
-  k.prof([[0.08, -0.0], [0.12, 0.0], [0.105, -0.1], [0.07, -0.1]], 0.03, black, x, { bevel: 0.005 });
-  k.prof([[0.3, 0.0], [0.34, 0.0], [0.33, -0.08], [0.295, -0.08]], 0.03, black, x, { bevel: 0.005 });
-  k.box(0.28, 0.32, v + 0.055, v + 0.11, 0.004, black, x);
-  k.prof(roundedRect(-0.1, 0.0, 0.1, 0.03, 0.01), 0.05, PBR.polymer(0x2a2a2a), x, { bevel: 0.006 }); // épaulière
+  k.tube(0.027, -0.3, 0.56, v, steel, x, 20);
+  k.tube(0.031, 0.535, 0.562, v, black, x, 20);               // bague de bouche
+  k.place(new THREE.CircleGeometry(0.0245, 20), AME, x, v, -0.5625, 0, Math.PI, 0); // l'âme, noire
+  k.tube(0.03, -0.41, -0.3, v, steel, x, 20, 0.056);          // tuyère
+  k.tube(0.0585, -0.42, -0.405, v, black, x, 20);
+  k.tube(0.038, -0.09, 0.055, v, wood, x, 20);                // manchons de bois
+  k.tube(0.038, 0.17, 0.285, v, wood, x, 20);
+  for (const u of [-0.098, 0.05, 0.162, 0.28]) k.tube(0.0395, u, u + 0.012, v, black, x, 20);
+  k.prof([[0.058, 0.04], [0.128, 0.04], [0.106, -0.076], [0.054, -0.08]], 0.03, black, x, { bevel: 0.005 });
+  triggerGuard(k, 0.12, 0.172, 0.034, black, 0.006, x);
+  k.prof([[0.3, 0.04], [0.346, 0.04], [0.336, -0.07], [0.297, -0.07]], 0.03, wood, x, { bevel: 0.005 });
+  k.box(0.5, 0.508, v + 0.025, v + 0.075, 0.004, black, x);   // guidon et hausse relevés
+  k.box(0.205, 0.213, v + 0.035, v + 0.08, 0.022, black, x);
+  // la roquette : propulseur (dans le tube), col, ogive
+  k.magOn();
+  k.tube(0.02, 0.4, 0.58, v, steel, x, 14);
+  k.tube(0.019, 0.56, 0.655, v, black, x, 14);
+  const og = [[0.019, 0.65], [0.047, 0.705], [0.05, 0.725], [0.05, 0.755], [0.044, 0.8], [0.031, 0.85], [0.015, 0.893], [0.009, 0.898], [0.009, 0.915], [0, 0.918]];
+  k.place(new THREE.LatheGeometry(og.map(([r, u]) => new THREE.Vector2(r, u)), 20), olive, x, v, 0, -Math.PI / 2);
+  k.tube(0.0508, 0.735, 0.745, v, PBR.paint(0xc8a13a), x, 20); // bague jaune
+  k.magOff();
   return k.bake();
 }
+const AME = new THREE.MeshBasicMaterial({ color: 0x050506 });

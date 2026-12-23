@@ -37,6 +37,9 @@ M = {
   'explosion-0': (235968, 'coup', dict(max=4.5)),
   'explosion-1': (136765, 'coup', dict(max=3.6)),
   'recharge': (256912, 'coup', dict(max=3.4, seuil=0.04)),
+  'pompe-arme': (677662, 'coup', dict(max=0.62)),
+  'roquette-enfile': (725401, 'extrait', dict(t0=3.95, dur=0.95)),
+  'roquette-calee': (725401, 'extrait', dict(t0=5.95, dur=0.6)),
   'klaxon': (434878, 'coup', dict(max=0.85)),
   'choc': (237375, 'coup', dict(max=2.8)),
   'lame': (60024, 'coup', dict(max=0.5)),
@@ -95,6 +98,9 @@ def coup(x, max=2, pre=0.012, seuil=0.08):
 def entier(x, max=9):
     y = fondu(x[:int(max * SR)], fin=0.5, deb=0.25)
     return y / (np.abs(y).max() + 1e-9) * 0.89
+def extrait(x, t0=0, dur=1): # un passage choisi dans un enregistrement plus long
+    y = fondu(x[int(t0 * SR):int((t0 + dur) * SR)], fin=0.12, deb=0.01)
+    return y / (np.abs(y).max() + 1e-9) * 0.89
 def boucle(x, t0=5, dur=8, fx=0.8):
     n = int(dur * SR); f = int(fx * SR); i = int(t0 * SR)
     if i + n + f > len(x): i = len(x) - n - f - 1
@@ -125,7 +131,7 @@ def main():
             l = pas(x, **o); tailles = [ecrire(f'{nom}-{i}', y) for i, y in enumerate(l)]
             d = f'{len(l)} pas'; t = sum(tailles)
         else:
-            y = {'coup': coup, 'entier': entier, 'boucle': boucle}[genre](x, **o)
+            y = {'coup': coup, 'extrait': extrait, 'entier': entier, 'boucle': boucle}[genre](x, **o)
             t = ecrire(nom, y, 80 if genre == 'boucle' else 96); d = f'{len(y) / SR:.2f} s'
         infos[nom] = dict(id=sid, titre=titre, url=url, genre=genre, duree=d, octets=t)
         print(f'{nom:20s} {d:>9s} {t / 1024:6.0f} Ko  {titre[:60]}')

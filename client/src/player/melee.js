@@ -43,7 +43,6 @@ const ATTACKS = {
     A(K([0.04, 0.3, 0.14], [1.9, -0.1, 0]), K([-0.08, -0.2, -0.24], [0.28, 0.22, 0.1]), 0.4),       // coup de masse vertical
     A(K([0.22, 0.08, 0.1], [0.2, -1.3, -1.4]), K([-0.3, -0.02, -0.14], [-0.1, 1.2, -1.4]), 0.38),      // balayage →←
     A(K([-0.26, 0.06, 0.06], [0.2, 1.2, 1.4]), K([0.2, -0.02, -0.14], [-0.1, -1.2, 1.4]), 0.38),       // revers ←→
-    A(K([0.08, -0.18, 0.06], [0.35, -0.35, 0.3]), K([-0.08, 0.24, -0.16], [1.2, 0.3, -0.2]), 0.36),       // uppercut
   ],
   // Lance : estocs à hauteurs variées, coup de hampe en travers
   lance: [
@@ -53,7 +52,11 @@ const ATTACKS = {
     A(K([0.1, 0.04, 0.1], [0.05, -0.55, -0.3]), K([-0.2, 0.02, -0.2], [0.02, 0.55, 0.3]), 0.36),    // coup de taille en travers
   ],
 };
-ATTACKS.baton = ATTACKS.marteau;
+// Le bâton pique aussi : estoc couché droit vers le réticule (le marteau, non)
+ATTACKS.baton = [
+  ...ATTACKS.marteau,
+  A(K([0.02, 0.04, 0.16], [0.16, 0.12, 0]), K([-0.17, 0.13, -0.42], [0.126, 0.083, 0]), 0.36),
+];
 ATTACKS.dagues = ATTACKS.couteau;
 
 // Pose de repos du pivot (défaut : la lame droit devant). Marteau et bâton se

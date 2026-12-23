@@ -9,6 +9,7 @@ import { audio } from '../audio.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { createImpacts } from '../render/impacts.js';
 import { magHand, magState, MAG_DROP } from './reloadPath.js';
+import { POMPE, pompeRecul, roquetteEcart, roquetteVisible, tubeLeve } from './gestes.js';
 import { createBarrelHeat, muzzleOf } from './barrelHeat.js';
 
 const RELOAD_TIME = 1.6;
@@ -164,8 +165,8 @@ export const GRIPS = {
   },
   // Bazooka : deux poignées verticales sous le tube (gauche = l'avant)
   bazooka: {
-    r: { pos: [0.054, -0.06, -0.095], rot: [0.7, 0.25, -1.5] },
-    l: { pos: [-0.014, -0.05, -0.32], rot: [0.6, -0.3, 1.5] },
+    r: { pos: [0.02, -0.022, -0.086], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.99, -0.12], dos: [0.8, 0, 0.6], pose: 'poignee' } },
+    l: { pos: [0.02, -0.018, -0.32], rot: [0.6, -0.4, 1.5], tient: { axe: [0, 1, -0.06], dos: [-0.9, 0, 0.45], pose: 'poignee' } },
   },
   // Manches (marteau, bâton) : tenus d'UNE main, poing fermé sur la poignée
   // gainée, arme dressée devant l'épaule (repos dans melee.js) ; la gauche en
@@ -183,25 +184,26 @@ export const GRIPS = {
   // repère caméra) — elle ne suit pas les coups. `on` = pivot de la lame
   // (melee.js) : seule la main qui frappe bouge.
   couteau: {
-    r: { pos: [0.03, -0.03, -0.02], rot: [0.5, 0.3, -1.5], on: 'R' },
+    r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: 0.95, dos: [1, -0.5, 0], pose: 'manche' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   dagues: {
-    r: { pos: [0.16, -0.05, -0.19], rot: [0.3, -0.06, 0.06], on: 'R' },
-    l: { pos: [-0.16, -0.05, -0.19], rot: [0.3, 0.06, -0.06], on: 'L' },
+    r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: 0.85, dos: [1, -0.5, 0], pose: 'manche' } },
+    l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: 0.85, dos: [-1, -0.5, 0], pose: 'manche' } },
   },
   epee: {
-    r: { pos: [0.03, -0.01, -0.01], rot: [0.5, 0.3, -1.5], on: 'R' },
+    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: 0.85, dos: [1, -0.5, 0], pose: 'manche' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   lance: {
-    r: { pos: [0.125, -0.005, -0.05], rot: [0.5, 0.3, -1.5], on: 'R' },
+    r: { pos: [0.1, 0.02, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: 0.95, dos: [1, -0.5, 0], pose: 'manche' } },
     l: { pos: [-0.4, -0.25, -0.31], rot: [0.5, -0.2, 1.5] }, // le poing dans l'énarme, derrière le bouclier
   },
   // Akimbo : chaque main sur SON pistolet
   akimbo: {
-    r: { pos: [0.16, -0.05, -0.19], rot: [0.3, -0.06, 0.06] },
-    l: { pos: [-0.16, -0.05, -0.19], rot: [0.3, 0.06, -0.06] },
+    // (retour de Polo : mains à plat sur les pistolets, au lieu d'en serrer la poignée)
+    r: { pos: [0.16, -0.055, -0.219], rot: [0.34, 0.12, -1.5], tient: { axe: [0, 0.98, -0.16], dos: [0.94, 0, 0.34], pose: 'poignee' } },
+    l: { pos: [-0.16, -0.055, -0.219], rot: [0.34, -0.12, 1.5], tient: { axe: [0, 0.98, -0.16], dos: [-0.94, 0, 0.34], pose: 'poignee' } },
   },
 };
 
@@ -213,7 +215,7 @@ export const GRIPS = {
 // arraché puis claqué, cartouche par le dessus, ou glissée sous le boîtier
 const RELOAD_KIND = {
   ak: 'mag', mp5: 'mag', m16: 'mag', m4: 'mag', famas: 'bullpup', sniper: 'mag',
-  kar98k: 'top', kar98ks: 'top', pompe: 'tube',
+  kar98k: 'top', kar98ks: 'top', pompe: 'tube', bazooka: 'roquette',
 };
 
 export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akimbo', 'baton', 'sniper', 'couteau',
@@ -411,6 +413,7 @@ export function createWeapon(camera, scene, shootables, {
     if (mag) { mag.group.position.set(0, 0, 0); mag.group.visible = true; }
   }
   let magPrevT = -1;
+  const _roq = [0, 0, 0];
   function updateMag(rl) {
     const m = models[curId], mag = m?.userData.mag, path = holder.userData.magPath;
     if (!mag || !path) { magPrevT = -1; return; }
@@ -529,6 +532,7 @@ export function createWeapon(camera, scene, shootables, {
   let mouse0 = false, mouse2 = false;
   const ext = { r: false, l: false, ads: false };
   let sniperHeld = false;
+  let pompeT = -1, pompeDouille = false, pompeSon = false; // fût du fusil à pompe : secondes depuis le coup, −1 = au repos
   let boltT = 0, swingSide = 1; // verrou du Kar98k en cours, main des dagues
   // INSPECTION (touche I) : l'arme tourne dans les mains — flanc, puis dessus
   const INSPECT = 2.8;
@@ -940,7 +944,7 @@ export function createWeapon(camera, scene, shootables, {
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload * (ammo > 0 ? 0.8 : 1);
       reloadTotal = reloading;
       interlude.start(curId);
-      if (!spec.roundReload) audio.reload(reloading);
+      if (!spec.roundReload) (spec.rocket ? audio.rechargeRoquette : audio.reload)(reloading);
       onAmmoChange(ammo, true, spec);
     }
   }
@@ -961,6 +965,8 @@ export function createWeapon(camera, scene, shootables, {
     setAiming(false);
     interlude.hide();
     seatMag(curId); // rechargement interrompu : le chargeur reprend sa place
+    if (models[curId]?.userData.pompe) models[curId].userData.pompe.position.z = 0;
+    pompeT = -1; pompeDouille = false; holder.userData.pompe = 0;
     modelFor(curId).visible = false;
     curId = id;
     spec = effSpec(id);
@@ -1104,7 +1110,10 @@ export function createWeapon(camera, scene, shootables, {
     else if (spec.pellets) audio.shotgun();
     else if (!audio.shotOf?.(curId, sil() ? 0.38 : 1)) audio.gunshot();
     if (curId === 'kar98k' || curId === 'kar98ks') boltT = 1; // manœuvre du verrou après chaque coup
-    if (!spec.rocket) spawnShell();
+    if (curId === 'pompe') { // la douille sort quand on ramène la pompe ; dernier coup : en fin de rechargement
+      pompeDouille = true;
+      if (ammo > 0) { pompeT = 0; pompeSon = false; }
+    } else if (!spec.rocket) spawnShell();
     onAmmoChange(ammo, false, spec);
 
     // --- Tir(s) : 1 rayon, ou une gerbe de plombs pour le fusil à pompe ---
@@ -1162,7 +1171,7 @@ export function createWeapon(camera, scene, shootables, {
       reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
       reloadTotal = reloading;
       interlude.start(curId);
-      if (!spec.roundReload) audio.reload(reloading);
+      if (!spec.roundReload) (spec.rocket ? audio.rechargeRoquette : audio.reload)(reloading);
       onAmmoChange(0, true, spec);
     }
   }
@@ -1452,7 +1461,7 @@ export function createWeapon(camera, scene, shootables, {
         return sm(0, 0.12, p) * (1 - sm(0.8, 1, p)) * (1 - 0.55 * ads);
       })()
       : 0;
-    const reloadDip = magPose ? 0.025 * magPose : (1 - 0.65 * ads) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
+    const reloadDip = curId === 'bazooka' ? 0 : magPose ? 0.025 * magPose : (1 - 0.65 * ads) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
     const swingArc = Math.sin(swing * Math.PI); // lève puis abat
     // Marteau : le bras remonte jusqu'EN HAUT de l'écran (grand moulinet)
     // avant de s'abattre. Akimbo : porte-arme centré, un pistolet par côté.
@@ -1490,11 +1499,35 @@ export function createWeapon(camera, scene, shootables, {
       rz += b * 0.42; pz += b * 0.07; py -= b * 0.03;
     }
     let reloadPitch = 0;
+    // POMPE : ramenée puis repoussée par la main gauche (gestes.js)
+    const fut = models[curId]?.userData.pompe;
+    if (fut) {
+      if (reloading > 0 && pompeDouille && pompeT < 0 && 1 - reloading / (reloadTotal || 1) > 0.8) { pompeT = POMPE.attente; pompeSon = false; }
+      if (pompeT >= 0) {
+        pompeT += dt;
+        if (!pompeSon && pompeT >= POMPE.attente) { pompeSon = true; audio.pompe?.(); }
+        if (pompeDouille && pompeT >= POMPE.attente + POMPE.douille) { pompeDouille = false; spawnShell(); }
+        if (pompeT > POMPE.attente + POMPE.duree) pompeT = -1;
+      }
+      const k = globalThis.__pompeK ?? (pompeT >= 0 ? pompeRecul(pompeT) : 0); // (__pompeK : banc, pompe figée)
+      fut.position.z = POMPE.course * k;
+      holder.userData.pompe = POMPE.course * k;
+      const a = k * (1 - 0.75 * ads);
+      rz -= a * 0.15; reloadPitch += a * 0.1; ry += a * 0.05; pz += a * 0.03; px -= a * 0.02;
+    }
+    // LANCE-ROQUETTES : tube levé devant soi, la main y enfile une roquette
+    const roqP = curId === 'bazooka' ? rlFreeze ?? (reloading > 0 ? 1 - reloading / (reloadTotal || 1) : -1) : -1;
+    if (curId === 'bazooka') {
+      const g = models.bazooka.userData.mag.group;
+      g.visible = roquetteVisible(roqP);
+      g.position.fromArray(roquetteEcart(roqP, _roq));
+    }
     if (magPose > 0 && holder.userData.reloadKind === 'bullpup') {
       // FAMAS : le puits est DERRIÈRE la poignée — l'arme monte et s'éloigne
       // pour que la crosse (et le chargeur) entre dans le champ
       rz -= magPose * 0.6; ry += magPose * 0.45; px -= magPose * 0.12; py += magPose * 0.17; pz -= magPose * 0.14; reloadPitch = magPose * 0.22;
     } else if (magPose > 0) { rz -= magPose * 0.75; ry += magPose * 0.3; px -= magPose * 0.08; py += magPose * 0.07; pz += magPose * 0.04; reloadPitch = magPose * 0.1; }
+    else if (roqP >= 0) { const r = tubeLeve(roqP); reloadPitch = r.pitch; px += r.x * (1 - ads); py += r.y; pz += r.z; ry += r.ry; }
     else if (reloadDip > 0 && !spec.melee) { rz += reloadDip * 2.6; ry -= reloadDip * 1.4; }
     // À l'épaule : l'arme vient dans l'axe de l'œil, le balancement se calme
     const calm = 1 - 0.95 * ads;

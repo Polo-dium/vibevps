@@ -160,7 +160,7 @@ const TIRS = {
   kar98k: ['tir-kar', 1, 0.95], kar98ks: ['tir-kar', 1, 0.95], minigun: ['tir-ak', 1.18, 0.6], bazooka: ['roquette', 1, 0.9],
 };
 // à charger dès que le son est débloqué : ce qui doit répondre au premier coup
-const TOT = ['tir-ak', 'tir-fusil', 'tir-smg', 'tir-pistolet', 'tir-pompe', 'tir-sniper', 'tir-kar', 'recharge', 'pas-0', 'pas-1', 'pas-2', 'pas-3', 'explosion-0', 'explosion-1', 'lame', 'lame-touche'];
+const TOT = ['tir-ak', 'tir-fusil', 'tir-smg', 'tir-pistolet', 'tir-pompe', 'tir-sniper', 'tir-kar', 'recharge', 'pompe-arme', 'roquette-enfile', 'roquette-calee', 'pas-0', 'pas-1', 'pas-2', 'pas-3', 'explosion-0', 'explosion-1', 'lame', 'lame-touche'];
 let totFait = false;
 function precharger() { if (totFait || !ctx) return; totFait = true; setTimeout(() => TOT.forEach((n) => echantillon(n)), 1500); }
 
@@ -440,6 +440,20 @@ export const audio = {
     noise(0.04, { type: 'highpass', freq: 1200, gain: 0.1, at: d * 0.76 });
     tone(1100, 0.04, { type: 'square', gain: 0.12, at: d * 0.88 });
     noise(0.06, { type: 'highpass', freq: 1500, gain: 0.12, at: d * 0.9 });
+  },
+  // Fusil à pompe : la pompe ramenée, repoussée
+  pompe(vol = 1) {
+    if (!ctx || jouer('pompe-arme', { vol: 0.6 * vol })) return;
+    noise(0.07, { type: 'bandpass', freq: 1500, gain: 0.2 * vol });
+    noise(0.08, { type: 'bandpass', freq: 2100, gain: 0.24 * vol, at: 0.22 });
+  },
+  // Lance-roquettes : la roquette glisse dans le tube, puis se verrouille
+  rechargeRoquette(d = 2.6) {
+    if (!ctx) return;
+    const a = d * 0.42, b = d * 0.67;
+    if (jouer('roquette-enfile', { vol: 0.75, at: a, flou: 0 }) && jouer('roquette-calee', { vol: 0.8, at: b, flou: 0 })) return;
+    noise(0.4, { type: 'bandpass', freq: 700, gain: 0.12, at: a });
+    tone(300, 0.08, { type: 'square', gain: 0.12, at: b });
   },
   // Bouteille brisée (nuit de survie) : claquement, puis les éclats qui tintent
   verre(vol = 1) {

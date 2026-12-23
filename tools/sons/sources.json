@@ -270,5 +270,29 @@
   "genre": "coup",
   "duree": "0.45 s",
   "octets": 6314
+ },
+ "pompe-arme": {
+  "id": 677662,
+  "titre": "rack 12-guage shotgun.mp3 by zekybomb",
+  "url": "https://freesound.org/people/zekybomb/sounds/677662/",
+  "genre": "coup",
+  "duree": "0.62 s",
+  "octets": 8195
+ },
+ "roquette-enfile": {
+  "id": 725401,
+  "titre": "Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd",
+  "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/",
+  "genre": "extrait",
+  "duree": "0.95 s",
+  "octets": 12270
+ },
+ "roquette-calee": {
+  "id": 725401,
+  "titre": "Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd",
+  "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/",
+  "genre": "extrait",
+  "duree": "0.60 s",
+  "octets": 7881
  }
 }
