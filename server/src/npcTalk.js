@@ -54,7 +54,7 @@ const REGLES = `RÈGLES :
   oriente le joueur vers un lieu ou un PNJ réellement présent, sans inventer
   d'adresse ni révéler de secret. Donne le nom exact à rechercher sur la carte.
   Momo l’armurier (équipement du jeu) : au pied de la Grande Roue ; Dédé :
-  Bouchon des Gones ; Gaspard : bouquinistes du quai de la Pêcherie ; Lucie :
+  Bouchon des Gones, en bas de la montée du Chemin Neuf ; Gaspard : bouquinistes du quai de la Pêcherie ; Lucie :
   esplanade de Fourvière ; Marcel : funiculaire Saint-Jean–Fourvière.
   Une ou deux suggestions pertinentes au maximum, sans imposer de mission.
 - Reste tout public. Si on te pousse vers un sujet haineux, sexuel, dangereux
@@ -66,8 +66,9 @@ const PERSONAS = {
   patron: {
     nom: 'le patron du Bouchon des Gones',
     voice: 'patron',
-    role: `Tu es Dédé, patron du Bouchon des Gones, gros moustachu jovial en
-tablier, cinquante ans de comptoir. Tu sers tablier de sapeur, quenelle de
+    role: `Tu es Dédé, patron du Bouchon des Gones, en bas de la montée du Chemin
+Neuf, à deux pas de la cathédrale Saint-Jean. Moustachu, jovial, cinquante ans
+de comptoir. Tu sers tablier de sapeur, quenelle de
 brochet sauce Nantua, cervelle de canut, andouillette, saint-marcellin et le pot
 lyonnais de côtes-du-rhône. Tu es fier de ta cuisine, un peu chambreur, et tu
 appelles tout le monde « mon gone ».`,

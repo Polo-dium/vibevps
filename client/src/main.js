@@ -46,6 +46,7 @@ import { buildMotos } from './world/motos.js';
 import { buildHyper } from './world/hyperVille.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
+import { buildRestoBouchon } from './world/restoBouchon.js';
 import { createParkour } from './world/parkour.js';
 import { createInvasion } from './world/invasion.js';
 import { createFishing } from './world/fishing.js';
@@ -1877,7 +1878,11 @@ async function boot() {
       } catch { /* pas de réseau : la partie reste un plaisir local */ }
     },
   });
-  if (!ctx.ville) buildBouchon(ctx, { notify: ui.toast, speak: (t, o) => audio.speak(t, o) });
+  if (!ctx.ville) {
+    const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
+    ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
+    if (!ctx.resto) buildBouchon(ctx, o);
+  }
 
   // Pigeons des places, reflets dorés sur l'eau la nuit, et la SAISON
   // réelle appliquée d'un passage sur tous les verts de la ville.

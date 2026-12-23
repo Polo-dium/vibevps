@@ -64,6 +64,9 @@ export const MINES = {
 
 // Ce que la voix doit DIRE quand l'écrit se prononce mal
 const DIT = {
+  gaspardYes_0: 'Tiens, je te les prête. Va donc les comparer devant les murs : la Fresque des Lyonnais, quai Saint-Vincent, et le Mur des Canus, à la Croix-Rousse.',
+  gaspardYes_1: 'Prends-les, mais tu me les rends pas écornées ! Une à la Fresque des Lyonnais, quai Saint-Vincent, l’autre au Mur des Canus, à la Croix-Rousse.',
+  gaspard1_0: 'Alors, ces murs ? La Fresque est quai Saint-Vincent, le Mur des Canus, boulevard des Canus.',
   gaspard2_1: 'Gé, nol ? Moi je vends des livres, pas des devinettes. Va voir du côté du castelet.',
   guignol2_0: 'Gé, nol. Ah ben bravo, Cherloque de la Saône ! C’est moi qui les ai dessinés, ces gones. Tu gardes ça pour toi, ou tu vas cancaner au café ?',
   guignol2_1: 'Fais voir. Gé, nol. Bon, bon, bon. Oui, c’est moi le peintre ! Un gone sur deux murs, ça fait toujours rire. Tu sais tenir ta langue ?',

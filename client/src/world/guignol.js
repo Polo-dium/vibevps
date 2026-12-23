@@ -1,3 +1,4 @@
+import { quaiDuBouchon } from './bouchon.js';
 import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
 
@@ -47,8 +48,7 @@ function makePuppet({ jacket, hat, nose = 0xe8c39e }) {
 }
 
 export function buildGuignol(ctx, { notify, speak, onBaton, hasBaton } = {}) {
-  const bouchon = ctx.pois?.find((p) => p.id === 'bouchon');
-  const gx = bouchon ? bouchon.x - 6 : -46, gz = bouchon ? bouchon.z - 16 : 34;
+  const quai = quaiDuBouchon(ctx), gx = quai.x - 6, gz = quai.z - 16;
   const gy = Math.max(0, ctx.terrainHeight?.(gx, gz) ?? 0);
 
   const group = new THREE.Group();

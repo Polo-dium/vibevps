@@ -63,6 +63,7 @@ import { buildBouquinistes } from './bouquinistes.js';
 import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
+import { markBouchon, solBouchon } from './restoBouchon.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
 import { currentSeason } from './seasons.js';
@@ -1452,6 +1453,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // marquises de gare cartographiées comme des immeubles (rail.js)
   if (full) ctx.railCanopies = markRailCanopies(data);
   if (full) console.info('🚇 Passages', JSON.stringify(ctx.passages = markPassages(data))); // halles de gare, rues couvertes, porches (passages.js)
+  if (full) markBouchon(data); // le Bouchon des Gones, au bas du Chemin Neuf (restoBouchon.js)
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
   buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
@@ -3030,10 +3032,14 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       }
       (ctx.rotondes ??= []).push({ x: rx, z: rz, R, bx: rotonde.bx, bz: rotonde.bz, yBase: wB, y1, yT, floors: Math.round((y1 - wB) / FLOOR_M), tint: wallColor.getHex() });
     }
+    // BOUCHON DES GONES : rez-de-chaussée bâti à part (restoBouchon.js), étages comptés depuis son sol
+    const solResto = b.resto ? solBouchon(ctx.terrainHeight) : 0;
+    const etageR = b.resto ? (y1 - solResto) / Math.max(1, Math.round((y1 - solResto) / FLOOR_M)) : 0;
+    if (b.resto) ctx.bouchonResto = { pts, sol: solResto, haut: solResto + etageR };
     // HALLE OUVERTE / IMMEUBLE SUR PILOTIS (passages.js) : murs seulement
     // au-dessus de `yMurBas` — bandeau de 1,2 m sous le toit d'une halle,
     // étages au-dessus d'un rez-de-chaussée ouvert de 4,8 m sur une rue
-    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : y0;
+    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : b.resto ? ctx.bouchonResto.haut : y0;
     // Murs (contour + cours)
     for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
       const ring = rings[ri];
@@ -3059,7 +3065,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // rez-de-chaussée et les vitrines flottaient sur une marche de béton
       // de 0,5 à 4 m (8 % des façades). On ne fait que DESCENDRE (jamais
       // sous la jupe) : un tablier de pont voisin ne remonte rien.
-      const wBase = full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
+      const wBase = b.resto ? solResto : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
       // Nombres ENTIERS de fenêtres : plus jamais de dernier étage coupé
       // (la cellule s'étire légèrement au lieu d'être tronquée)
       // Étages comptés DEPUIS LE TROTTOIR (yBase), pas depuis le bas de la
@@ -3067,7 +3073,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // de la rue — portes cochères et fenêtres basses (render/facade.js)
       // au lieu de fenêtres d'étage à moitié sous terre
       const vTop = Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
-      const vBot = -(wBase - y0) / ((y1 - wBase) / vTop);
+      const vBot = b.resto ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = b.resto ? yMurBas : y0;
       // Mur trop étroit pour une fenêtre, ou tout petit édicule : pierre
       // pleine (u < 0 = « mur aveugle » pour le shader)
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
@@ -3093,11 +3099,11 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         u0 = 8192 + (x1 * ax + z1 * az) / FLOOR_M;
         u = u0 + len / FLOOR_M;
       }
-      if (full && !blind && ring === pts)
+      if (full && !blind && ring === pts && !b.resto)
         fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, wBase, y1 - wBase, u0, u - u0, vTop, wallColor);
       tile.wp.push(
-        x1, y0, z1, x2, y0, z2, x2, y1, z2,
-        x1, y0, z1, x2, y1, z2, x1, y1, z1
+        x1, yPied, z1, x2, yPied, z2, x2, y1, z2,
+        x1, yPied, z1, x2, y1, z2, x1, y1, z1
       );
       tile.wuv.push(u0, vBot, u, vBot, u, vTop, u0, vBot, u, vTop, u0, vTop);
       for (let k = 0; k < 6; k++) tile.wc.push(wallColor.r, wallColor.g, wallColor.b);
@@ -3118,7 +3124,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         if (vTop >= 3) C.push(x1, z1, x2, z2, wBase + fh, nx, nz, wallColor.r, wallColor.g, wallColor.b, 1);
       }
       // jardinières et descentes d'eau (fenetres.js) : 15 valeurs par mur
-      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5) {
+      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5 && !b.resto) {
         const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
         (ctx.murDecor ??= []).push(x1, z1, x2, z2, wBase, y1, vTop, nx, nz, ringH[ri][i], ringH[ri][(i + 1) % ring.length],
           proj ? u0 : -1, wallColor.r, wallColor.g, wallColor.b);
@@ -3126,7 +3132,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de
       // balles se recalent dessus (main.js `snapToWall`)
-      (ctx.wallFlat ??= []).push(x1, z1, x2, z2, y0, y1);
+      (ctx.wallFlat ??= []).push(x1, z1, x2, z2, yPied, y1);
       // Murs extérieurs : supports des plaques de rue (streetsigns.js)
       if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, wBase, cx, cz]);
 

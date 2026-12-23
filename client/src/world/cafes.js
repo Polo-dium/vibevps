@@ -4,6 +4,7 @@ import { makePocket } from './traboules.js';
 import { buildHuman } from './human.js';
 import { CROWD, swapForAvatar } from './avatars.js';
 import { makeGlowSprite, makeTextTexture } from './utils.js';
+import { donnerVisage } from './visages.js';
 import { MAP } from './mapScale.js';
 
 // L'INTÉRIEUR DES CAFÉS (ville OSM) : une poignée de devantures « café » /
@@ -157,6 +158,7 @@ function buildSalle(ctx) {
   patron.group.rotation.y = Math.PI / 2; // face au comptoir et à la salle
   ctx.scene.add(patron.group);
   swapForAvatar(ctx, patron.group, 'female_adult_04');
+  donnerVisage(ctx, 'patronne', () => patron.group.userData.avatar?.group);
   const [ix, iz] = k.world(8, cv + 1.2);
   ctx.interactables.push({
     x: ix, z: iz, r: 2.4, label: 'E — Causer avec le patron',

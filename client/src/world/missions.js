@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { donnerGestes } from './visages.js';
 import { EN } from '../i18n.js';
 import { state, apiFetch } from '../state.js';
 import { buildHuman } from './human.js';
@@ -246,6 +247,7 @@ const TALKERS = [
 // Posés à la PREMIÈRE frame : certains lieux (castelet, ficelle…) sont
 // déclarés après la construction de la ville.
 export function createTalkers(ctx) {
+  const gestesGuignol = donnerGestes(ctx, 'guignol'); // la marionnette parle avec les bras (visages.js)
   const placed = [];
   let ready = false;
   const blocked = (x, z) => {
@@ -331,7 +333,9 @@ export function createTalkers(ctx) {
         n.h.talk(d < 5);
         n.h.animate(0, 0);
       } else {
-        const g = n.T.id === 'guignol' ? 0.5 : 0.08;
+        const voix = n.T.id === 'guignol' ? gestesGuignol(dt) : 0;
+        const g = n.T.id === 'guignol' ? 0.5 + voix * 1.1 : 0.08;
+        if (n.T.id === 'guignol') n.h.group.rotation.x = -voix * 0.16; // il se penche vers toi sur les mots appuyés
         n.h.armR.rotation.x = -Math.max(0, Math.sin(n.phase * 1.7)) * g;
         n.h.armL.rotation.x = -Math.max(0, Math.sin(n.phase * 1.3 + 1)) * g * 0.6;
       }

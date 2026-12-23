@@ -237,6 +237,15 @@ const LIEUX = {
   stjust: { x: -1219, z: 105, yaw: 0, pitch: 0.08, js: 'const p = g.ctx.pois.find((q) => q.id === "ficelle-st-just"); g.controls.teleport(-1219, g.ctx.terrainHeight(-1219, 104.5) + 0.2, 104.5, -2.3);' }, // terminus du F1
   stjusthaut: { x: -1190, z: 70, hauteur: '+28', yaw: 0.75, pitch: -0.55 },
   chneuf: { x: -629, z: -124, yaw: -0.45, pitch: -0.06 }, // montée du Chemin Neuf
+  bouchon: { x: -459, z: -466, yaw: -2.2, pitch: 0.03 }, // Bouchon des Gones, angle Bombarde / Tramassac
+  bouchonporte: { x: -455.6, z: -453.4, yaw: -1.6, pitch: 0.02 },
+  bouchonsalle: { x: -450.2, z: -452.2, yaw: -1.95, pitch: -0.04 }, // sur le pas de la porte
+  bouchondede: { x: -446.9, z: -447.4, yaw: -1.9, pitch: -0.02 }, // au comptoir
+  bouchonfond: { x: -449.4, z: -446.2, yaw: 2.6, pitch: -0.05 }, // la salle vers le sud
+  bouchonrue: { x: -444.8, z: -446.4, yaw: 1.3, pitch: 0 }, // du comptoir vers la rue
+  bouchonnord: { x: -443, z: -459, yaw: 3.0, pitch: 0.04 }, // sa façade rue de la Bombarde
+  gaspard: { from: 'bouquinistes', dx: 2.6, dz: 1.2, yaw: 1.57, pitch: -0.03 },
+  bouchon2: { x: -462, z: -446, yaw: -1.6, pitch: 0.03 }, // sa façade ouest
   chneuf2: { x: -545, z: -350, yaw: 2.9, pitch: 0.02 },
   gourg: { x: -640, z: -36, yaw: -0.95, pitch: -0.12 }, // montée du Gourguillon, moitié haute
   gourg2: { x: -540, z: -143, yaw: 2.5, pitch: 0.02 },

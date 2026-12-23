@@ -9,13 +9,14 @@
 // entière sans IA, sans clé, ou pour les moins de 16 ans.
 import { state, apiFetch } from '../state.js';
 import { EN } from '../i18n.js';
+import { REPLIQUES, MINES } from '../../../shared/gone-textes.js';
 
 const L = (fr, en) => (EN ? en : fr);
 const seen = {};
+// → { texte, voix (enregistrée, française), mine }, joué par ui/talk.js
 function say(key) { // pas deux fois la même variante d'affilée
-  const v = LINES[key];
-  seen[key] = ((seen[key] ?? Math.floor(Date.now() / 60000)) + 1) % v.length;
-  return v[seen[key]];
+  const v = REPLIQUES[key], i = seen[key] = ((seen[key] ?? Math.floor(Date.now() / 60000)) + 1) % v.length;
+  return { texte: v[i][EN ? 1 : 0], voix: EN ? null : `gone/${key}_${i}`, mine: MINES[key] };
 }
 
 export function createGoneQuest(ctx, { onXp } = {}) {
