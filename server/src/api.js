@@ -17,7 +17,7 @@ import {
 
 setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
-import { goneState, goneAction, GONE_ITEM } from './quests.js';
+import { goneState, goneAction, questStep, GONE_ITEM } from './quests.js';
 
 export const api = Router();
 
@@ -226,7 +226,7 @@ api.post('/quests/arsenal', auth, (req, res) => {
 // serveur. « Le Gone de trop » : cards → half (fresque|canuts) → choose
 // (secret|parle) → finish (après le délai).
 api.get('/quests', auth, (req, res) => {
-  res.json({ gone: goneState(req.player.id) });
+  res.json({ gone: goneState(req.player.id), coco: questStep(req.player.id, 'coco') });
 });
 api.post('/quests/gone', auth, (req, res) => {
   try {

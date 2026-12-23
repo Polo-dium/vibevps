@@ -12,6 +12,7 @@ import { createSommets } from './world/sommets.js';
 import { createVoyage } from './world/voyage.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
+import { createCocoVille } from './world/cocoVille.js';
 import { buildRange } from './world/range.js';
 import { buildLoot } from './world/loot.js';
 import { buildRadioPickup } from './world/radioPickup.js';
@@ -2119,6 +2120,8 @@ async function boot() {
   if (window.__game) window.__game.killcam = killcam;
   // MODE TOURNAGE (?tournage) : plans de caméra écrits + enregistrement du canvas (tournage.js)
   if (new URLSearchParams(location.search).has('labo')) import('./labo.js').then((m) => m.startLabo({ ctx, controls }));
+  // La cabine qui sonne et la porte de service (world/cocoVille.js) : Lyon seulement
+  if (!VILLE) try { createCocoVille(ctx, { net, ui, controls, camera, audio, remotes, renderer }); } catch (e) { console.error('[coco en ville]', e); }
   // « DÉPENDANCE : coco.png » (?coco, ?coco=solo, ?coco=CODE) : mini-jeu à
   // deux dans un local à part (world/cocoPng.js), chargé seulement ici
   if (new URLSearchParams(location.search).has('coco')) {

@@ -12,6 +12,7 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `explosion-0` | Explosion_01.wav by tommccann — https://freesound.org/people/tommccann/sounds/235968/ | coup, 4.50 s |
 | `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |
 | `feuilles` | Leaves Rustling in Wind - Zoom H6.wav by lunchmoney — https://freesound.org/people/lunchmoney/sounds/378725/ | boucle, 8.60 s |
+| `interphone` | R04-26-Apartment Buzzer.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/479977/ | coup, 0.45 s |
 | `klaxon` | Car Honking by MicktheMicGuy — https://freesound.org/people/MicktheMicGuy/sounds/434878/ | coup, 0.85 s |
 | `lame` | swosh swinging sword 37.flac by qubodup — https://freesound.org/people/qubodup/sounds/60024/ | coup, 0.50 s |
 | `lame-touche` | Sword Hit by qubodup — https://freesound.org/people/qubodup/sounds/442769/ | coup, 0.75 s |
@@ -22,6 +23,9 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `recharge` | Assault Rifle Reload by Kodack — https://freesound.org/people/Kodack/sounds/256912/ | coup, 2.97 s |
 | `roquette` | Rocket Launch by Jarusca — https://freesound.org/people/Jarusca/sounds/521377/ | coup, 1.40 s |
 | `roule` | Car interior by Kukensius — https://freesound.org/people/Kukensius/sounds/320228/ | boucle, 6.60 s |
+| `tel-decroche` | Phone, old wired handset, pick up hang up, cu then medium (2012).wav by TRP — https://freesound.org/people/TRP/sounds/616840/ | coup, 0.80 s |
+| `tel-raccroche` | OldPhoneHangUp.wav by seca.studioc — https://freesound.org/people/seca.studioc/sounds/513849/ | coup, 1.30 s |
+| `tel-sonne` | Phone Old Landline Ringing by robotjay — https://freesound.org/people/robotjay/sounds/275163/ | coup, 1.70 s |
 | `tir-ak` | AK47 Shot by LeMudCrab — https://freesound.org/people/LeMudCrab/sounds/163457/ | coup, 0.60 s |
 | `tir-fusil` | AR15 pistol shot by michorvath — https://freesound.org/people/michorvath/sounds/427598/ | coup, 0.89 s |
 | `tir-kar` | 405Win.wav by Jon285 — https://freesound.org/people/Jon285/sounds/49513/ | coup, 2.20 s |

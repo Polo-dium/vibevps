@@ -217,6 +217,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       // boîte droite, plus large qu'eux, ne doit jamais devenir un « sol »
       if (inCar && axis === 'y' && box.maxY > pos.y - delta + 0.6) continue;
       if (!overlaps(box)) continue;
+      // on ne se pose que sur ce dont on vient d'AU-DESSUS : un contact au
+      // cheveu près avec un mur (arrondi) nous posait sur son toit
+      if (axis === 'y' && delta < 0 && (box.seg || box.obb) && box.maxY > pos.y - delta + STEP_UP) continue;
       if (axis === 'y') {
         if (delta < 0) {
           pos.y = box.maxY;
@@ -256,6 +259,18 @@ export function createControls(camera, domElement, colliders, terrain = null) {
             if (vehicle) hitWall = true;
             continue;
           }
+          // centre DANS la forme (grand pas à 20 images/s en plein sprint) :
+          // on ressort par la face d'où l'on vient. La boîte droite, plus bas,
+          // éjectait à travers le mur.
+          pos[axis] -= delta;
+          const [qx, qz] = closestOn(box, pos.x, pos.z), ax = pos.x - qx, az = pos.z - qz, l = Math.hypot(ax, az);
+          if (l > 1e-4) {
+            pos[axis] += delta;
+            const k = lim - ((pos.x - qx) * ax + (pos.z - qz) * az) / l;
+            pos.x += (ax / l) * k; pos.z += (az / l) * k;
+          }
+          if (vehicle) hitWall = true;
+          continue;
         }
         const half = bodyHalf;
         if (axis === 'x') {

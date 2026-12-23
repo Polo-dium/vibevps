@@ -238,5 +238,37 @@
   "genre": "coup",
   "duree": "1.98 s",
   "octets": 24495
+ },
+ "tel-sonne": {
+  "id": 275163,
+  "titre": "Phone Old Landline Ringing by robotjay",
+  "url": "https://freesound.org/people/robotjay/sounds/275163/",
+  "genre": "coup",
+  "duree": "1.70 s",
+  "octets": 21360
+ },
+ "tel-decroche": {
+  "id": 616840,
+  "titre": "Phone, old wired handset, pick up hang up, cu then medium (2012).wav by TRP",
+  "url": "https://freesound.org/people/TRP/sounds/616840/",
+  "genre": "coup",
+  "duree": "0.80 s",
+  "octets": 10389
+ },
+ "tel-raccroche": {
+  "id": 513849,
+  "titre": "OldPhoneHangUp.wav by seca.studioc",
+  "url": "https://freesound.org/people/seca.studioc/sounds/513849/",
+  "genre": "coup",
+  "duree": "1.30 s",
+  "octets": 16345
+ },
+ "interphone": {
+  "id": 479977,
+  "titre": "R04-26-Apartment Buzzer.wav by craigsmith",
+  "url": "https://freesound.org/people/craigsmith/sounds/479977/",
+  "genre": "coup",
+  "duree": "0.45 s",
+  "octets": 6314
  }
 }

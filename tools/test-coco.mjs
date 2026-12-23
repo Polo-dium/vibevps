@@ -171,3 +171,38 @@ test('voix : chaque réplique a son fichier, à jour', async () => {
   const index = JSON.parse(readFileSync(new URL('index.json', d)));
   for (const [id, [, t]] of Object.entries(TEXTES)) { assert.equal(index[id]?.h, createHash('sha1').update(t).digest('hex').slice(0, 12), `voix à régénérer : ${id}`); assert.ok(existsSync(new URL(`${id}.mp3`, d)), id); }
 });
+
+// ---- vu de la ville : cabine et porte de service (shared/coco-ville.js) -----
+import { sonne, volumeSonnerie, partenaire, PORTE, SONNERIE, APPEL, APPEL_UTILE } from '../shared/coco-ville.js';
+import { TEXTES as T_VILLE } from '../shared/coco-textes.js';
+
+test('la cabine sonne quand il faut, et seulement là', () => {
+  const ok = { connu: false, resolu: false, appel: false, occupe: false, depuis: SONNERIE.apres + 1, d: 10 };
+  assert.ok(sonne(ok));
+  for (const x of [{ connu: true }, { resolu: true }, { appel: true }, { occupe: true }, { depuis: 1000 }, { d: SONNERIE.portee + 1 }]) assert.ok(!sonne({ ...ok, ...x }), JSON.stringify(x));
+  assert.ok(volumeSonnerie(0) > volumeSonnerie(20)); assert.equal(volumeSonnerie(SONNERIE.portee), 0);
+  assert.ok(APPEL.includes(APPEL_UTILE)); for (const id of APPEL) assert.ok(T_VILLE[id]);
+});
+
+test('porte de service : deux personnes, deux boutons, en même temps', () => {
+  const m = monde(); const now = 50_000;
+  for (const id of ['a', 'b', 'c']) m.arrive(id);
+  m.players.get('b').p = [5, 0, 0]; m.players.get('c').p = [400, 0, 0];
+  const code = (id) => m.recu[id].map((x) => x.porte?.code).find(Boolean);
+  m.coco.handle('a', { a: 'porte', b: 0 }, now); m.coco.handle('a', { a: 'porte', b: 1 }, now + 400);
+  assert.ok(!code('a'), 'seul, même en courant d’un bouton à l’autre');
+  assert.ok(m.recu.b.some((x) => x.porte?.b === 1), 'le voisin voit le bouton');
+  assert.equal(m.recu.c.length, 0, 'pas quelqu’un de loin');
+  m.coco.handle('c', { a: 'porte', b: 0 }, now + 500); assert.ok(!code('c'), 'trop loin');
+  m.coco.handle('b', { a: 'porte', b: 1 }, now + 600); assert.ok(!code('b'), 'même bouton');
+  m.coco.handle('b', { a: 'porte', b: 0 }, now + 400 + PORTE.fenetre + 1); assert.ok(!code('b'), 'trop tard');
+  m.coco.handle('a', { a: 'porte', b: 1 }, now + 3000);
+  assert.ok(code('a')); assert.equal(code('a'), code('b'));
+  // le local réservé n'est pas offert à un troisième qui entre sans code
+  m.coco.handle('a', { a: 'entrer', code: code('a') }, now + 4000);
+  m.coco.handle('c', { a: 'entrer' }, now + 4100);
+  assert.notEqual(m.dernier('c').s.code, code('a'));
+  m.coco.handle('b', { a: 'entrer', code: code('b') }, now + 4200);
+  assert.deepEqual(m.dernier('b').s.joueurs.map((j) => j[0]).sort(), ['a', 'b']);
+  assert.equal(partenaire(new Map(), { id: 'a', b: 0, p: [0, 0, 0], t: 0 }), null);
+});

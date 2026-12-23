@@ -1151,12 +1151,17 @@ export const audio = {
     else tone(660, 0.05, { type: 'square', gain: 0.09, slideTo: 420 });
   },
 
+  // Cabine téléphonique (cocoVille.js) : 'sonne' | 'decroche' | 'raccroche'.
+  // Volume 0 = charger seulement. Rend false tant que le son n'est pas là.
+  tel(quoi, vol = 1, pan = 0) { if (!ctx) return false; if (!vol) { echantillon(`tel-${quoi}`); return false; } return jouer(`tel-${quoi}`, { vol, pan, flou: 0 }); },
+  interphone(vol = 0.5) { if (ctx && !jouer('interphone', { vol })) tone(410, 0.22, { type: 'square', gain: 0.06 * vol }); },
+
   // VOIX ENREGISTRÉE d'une réplique écrite (public/voix, tools/voix) : une à la
   // fois. `cave` : au fond d'un puits, de loin. Rend false tant que le fichier
   // n'est pas décodé (ou absent) — jamais de repli sur la voix du navigateur.
   _voix: null,
   chargerVoix(nom) { return echantillon(`../voix/${nom}`); },
-  voix(nom, { vol = 1, cave = false } = {}) {
+  voix(nom, { vol = 1, cave = false, tel = false } = {}) {
     if (!ctx) return false;
     this.taire();
     const buf = ECH.get(`../voix/${nom}`);
@@ -1168,6 +1173,10 @@ export const audio = {
       const d = ctx.createDelay(0.5), r = ctx.createGain(); d.delayTime.value = 0.19; r.gain.value = 0.38;
       src.connect(f); f.connect(g); f.connect(d); d.connect(r); r.connect(d); r.connect(g);
       src.onended = () => setTimeout(() => { r.disconnect(); d.disconnect(); }, 1500);
+    } else if (tel) { // combiné ou interphone : bande étroite, un peu écrasée
+      const a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter(), m = ctx.createBiquadFilter();
+      a.type = 'highpass'; a.frequency.value = 420; b.type = 'lowpass'; b.frequency.value = 2900; m.type = 'peaking'; m.frequency.value = 1500; m.gain.value = 5; m.Q.value = 0.8;
+      src.connect(a).connect(m).connect(b).connect(g); g.gain.value = vol * 1.25;
     } else src.connect(g);
     g.connect(master); src.start();
     this._voix = { src, g };
