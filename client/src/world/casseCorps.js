@@ -19,6 +19,7 @@ export const SORTES = {
   corbeille: { seuil: 3.5, perte: 0.03, elan: 1.05, haut: 0.32, son: 'metal', eclats: [8, [0xf5f5f0, 0x4f7f3f]] },
   velo: { seuil: 4, perte: 0.05, elan: 0.9, haut: 0.25, son: 'metal' },
   banc: { seuil: 4, perte: 0.06, elan: 0.8, haut: 0.34, bas: 0.12, son: 'bois', eclats: [12, [0x6b4a2c, 0x4a3420]] },
+  arceau: { seuil: 5, perte: 0.06, elan: 0.75, haut: 0.16, son: 'metal' },
   panneau: { seuil: 5, perte: 0.07, elan: 0.8, haut: 0.12, son: 'metal' },
   potelet: { seuil: 5, perte: 0.06, elan: 0.85, haut: 0.2, son: 'metal' },
   boite: { seuil: 6, perte: 0.1, elan: 0.75, haut: 0.22, son: 'metal', eclats: [24, [0xffffff, 0xf4f1e8, 0xe6ecf5]] },

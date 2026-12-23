@@ -11,7 +11,7 @@ const all = [];
 // maxD : nombre ou fonction (ex. () => ctx.viewDistance)
 export function lodInstances(im, { minD = 0, maxD = 400 } = {}) {
   const e = { im, n: im.count, mats: null, minD, maxD, px: Infinity, pz: Infinity, lastMax: -1 };
-  im.userData.lod = e;
+  (im.userData ??= {}).lod = e;
   all.push(e);
   return e;
 }

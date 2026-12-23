@@ -88,20 +88,17 @@ function binGeometry() {
 // (vers la façade), un arceau tous les 0,9 m.
 const RACK_X = [-0.9, 0, 0.9];
 function rackGeometry() {
-  const P = [];
-  for (const x of RACK_X) {
-    const r = 0.12, h = 0.82, w = 0.32;
-    const path = new THREE.CurvePath();
-    const L = (a, b) => path.add(new THREE.LineCurve3(a, b));
-    const V = (y, z) => new THREE.Vector3(x, y, z);
-    L(V(0, -w), V(h - r, -w));
-    path.add(new THREE.QuadraticBezierCurve3(V(h - r, -w), V(h, -w), V(h, -w + r)));
-    L(V(h, -w + r), V(h, w - r));
-    path.add(new THREE.QuadraticBezierCurve3(V(h, w - r), V(h, w), V(h - r, w)));
-    L(V(h - r, w), V(0, w));
-    P.push([new THREE.TubeGeometry(path, 20, 0.024, 6, false), 0x434a4a]);
-  }
-  return bake(P);
+  // UN arceau (trois par groupe) : chacun cède séparément sous une voiture
+  const r = 0.12, h = 0.82, w = 0.32;
+  const path = new THREE.CurvePath();
+  const L = (a, b) => path.add(new THREE.LineCurve3(a, b));
+  const V = (y, z) => new THREE.Vector3(0, y, z);
+  L(V(0, -w), V(h - r, -w));
+  path.add(new THREE.QuadraticBezierCurve3(V(h - r, -w), V(h, -w), V(h, -w + r)));
+  L(V(h, -w + r), V(h, w - r));
+  path.add(new THREE.QuadraticBezierCurve3(V(h, w - r), V(h, w), V(h - r, w)));
+  L(V(h - r, w), V(0, w));
+  return bake([[new THREE.TubeGeometry(path, 20, 0.024, 6, false), 0x434a4a]]);
 }
 
 // Vélo garé contre un arceau : roues, cadre, selle, guidon, garde-boue.
@@ -201,7 +198,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
   // ARCEAUX À VÉLOS : un lampadaire de rue sur quatre, à 5 m du pied, entre
   // la bordure et la façade (après bancs et corbeilles : leurs colliders
   // sont déjà là). Un vélo garé sur un arceau sur trois environ.
-  const racks = [], bikes = [];
+  const racks = [], hoops = [], bikes = [];
   spots.forEach((s, i) => {
     const f = s.f;
     if (!f || f.quai) return;
@@ -221,8 +218,9 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     // repère du groupe : x local = (nz, −nx), z local = n
     RACK_X.forEach((lx, k) => {
       const cx = x + nz * lx, cz = z - nx * lx;
+      const arc = [cx, y, cz, ry]; hoops.push(arc);
       const c = Math.abs(nx) * 0.34 + Math.abs(nz) * 0.05, d = Math.abs(nz) * 0.34 + Math.abs(nx) * 0.05;
-      ctx.colliders?.push({ minX: cx - c, maxX: cx + c, minY: y, maxY: y + 0.84, minZ: cz - d, maxZ: cz + d, obb: [cx, cz, ry, 0.34, 0.05] });
+      ctx.colliders?.push({ minX: cx - c, maxX: cx + c, minY: y, maxY: y + 0.84, minZ: cz - d, maxZ: cz + d, obb: [cx, cz, ry, 0.34, 0.05], casse: fiche('arceau', arc) });
       if (((h >> (6 + k * 3)) & 7) < 3) {
         // le vélo contre l'arceau, côté droit, roue avant vers la façade
         const bx = cx + nz * 0.13, bz = cz - nx * 0.13;
@@ -258,7 +256,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     lier(bikes, im);
     out.push(im);
   }
-  for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110], [racks, rackGeometry(), 'arceaux-velos', 100]]) {
+  for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110], [hoops, rackGeometry(), 'arceaux-velos', 100]]) {
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach(([x, y, z, ry], k) => {
