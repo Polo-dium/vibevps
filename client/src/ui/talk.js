@@ -10,6 +10,7 @@ import { emotionA } from '../../../shared/emotions.js';
 import { phrases } from '../../../shared/phrases.js';
 import { BONJOURS } from '../../../shared/pnj-textes.js';
 import { enveloppe, rythme, retardAudio } from '../voixSignal.js';
+import { recevoirFlux } from '../voixFlux.js';
 
 // Repli speechSynthesis : une hauteur de voix par PNJ
 const PITCH = { marchande: 1.15, patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0 };
@@ -44,7 +45,7 @@ export function createTalk(ctx) {
   el.id = 'talk';
   el.className = 'hidden';
   el.innerHTML = `
-    <div class="talk-head"><span class="talk-who"></span><span class="talk-ai" title="Les réponses de ce personnage sont générées par une IA (Claude, d’Anthropic). ⚑ sous une réplique pour la signaler.">🤖 IA</span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-voix hidden" title="Mode voix : lui parler sans ce panneau">🗣️ Voix</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
+    <div class="talk-head"><span class="talk-who"></span><span class="talk-ai" title="Les réponses de ce personnage sont générées par une IA (Claude, d’Anthropic). ⚑ sous une réplique pour la signaler. Voix de synthèse : Pocket TTS, Kyutai (CC BY 4.0).">🤖 IA</span><button class="talk-quest hidden" title="Demander une mission">📜 Mission</button><button class="talk-voix hidden" title="Mode voix : lui parler sans ce panneau">🗣️ Voix</button><button class="talk-close" title="Partir (Échap)">✕</button></div>
     <div class="talk-log"></div>
     <div class="talk-acts hidden"></div>
     <div class="talk-gate hidden">
@@ -275,6 +276,8 @@ export function createTalk(ctx) {
   const lire = async (url) => {
     const res = await fetch(url);
     if (!res.ok) throw Error(`voix ${res.status}`);
+    // phrase encore en fabrication : son brut, joué au fil de l'eau (voixFlux.js)
+    if (res.headers.get('Content-Type')?.startsWith('audio/l16')) return recevoirFlux(res, getAudioGraph().ctx);
     return getAudioGraph().ctx.decodeAudioData(await res.arrayBuffer());
   };
   // `tts` : un identifiant par phrase (server/src/tts.js). La première est dite
@@ -283,7 +286,7 @@ export function createTalk(ctx) {
     stopVoice();
     exprimer(emotionA(emotions, 0)); // la mine d'abord, la voix ensuite
     const cur = npc, mienne = tour(); // la voix de l'un ne doit pas sortir dans le dialogue d'un autre
-    const urls = fichier ? [fichier] : EN ? [] : [tts ?? []].flat().map((id) => `/api/tts/${id}`); // (voix françaises seulement)
+    const urls = fichier ? [fichier] : EN ? [] : [tts ?? []].flat().map((id) => `/api/tts/${id}?flux`); // (voix françaises seulement)
     if (urls.length) {
       const bouts = phrases(text), total = Math.max(1, text.length);
       const parts = bouts.length === urls.length ? bouts.map((b) => b.length / total) : urls.map(() => 1 / urls.length);
@@ -313,18 +316,29 @@ export function createTalk(ctx) {
     const { ctx: ac, master } = getAudioGraph();
     const g = ac.createGain();
     g.gain.value = volume;
-    const src = ac.createBufferSource();
+    g.connect(master);
+    let src, fini, horloge, tampon = buf, duree = () => buf.duration;
+    if (buf.jouer) ({ src, fini, horloge, tampon, duree } = buf.jouer(g));
+    else {
+      src = ac.createBufferSource();
+      src.buffer = buf;
+      src.connect(g);
+      fini = new Promise((r) => { src.onended = r; });
+      const t0 = ac.currentTime;
+      horloge = () => ac.currentTime - t0;
+      src.start();
+    }
     source = src;
-    src.buffer = buf;
-    src.connect(g).connect(master);
-    const fini = new Promise((r) => { src.onended = r; });
-    const departAudio = ac.currentTime;
-    src.start();
     if (aVisage(cur)) {
-      const horloge = () => ac.currentTime - departAudio - retardAudio(ac);
-      const niveauVoix = enveloppe(buf, horloge);
+      const entendu = () => horloge() - retardAudio(ac);
+      let niveauVoix = null, vus = 0;
       // l'expression change au bon moment de la phrase (un peu avant le mot)
-      animer(() => { const m = emotionA(emotions, debut + part * Math.min(1, (horloge() + 0.15) / buf.duration)); if (m !== mine) exprimer(m); return niveauVoix(); });
+      animer(() => {
+        if (tampon.length > vus * 1.25) { vus = tampon.length; niveauVoix = enveloppe(tampon, entendu); } // (un flux grandit)
+        const m = emotionA(emotions, debut + part * Math.min(1, (entendu() + 0.15) / duree()));
+        if (m !== mine) exprimer(m);
+        return niveauVoix?.() ?? 0;
+      });
     }
     await fini;
     g.disconnect();

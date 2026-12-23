@@ -69,6 +69,21 @@ export const prepareLine = (ids) => ids?.forEach((id) => ttsFile(id).catch(() =>
 // Une phrase à la fois : le VPS sert aussi le jeu, pas de pic CPU
 let queue = Promise.resolve();
 const inflight = new Map(); // id → promesse du fichier
+const flux = new Map(); // id en cours → { cadence, bouts, suivre: Set } (son déjà sorti du moteur)
+
+// Suit une phrase PENDANT sa fabrication : `suivre(octets | null, cadence)`, null =
+// fini. → false s'il faut attendre le fichier (Piper, ou phrase déjà prête).
+export async function ttsFlux(id, suivre) {
+  const fini = ttsFile(id);
+  let pretFichier = false;
+  fini.then(() => { pretFichier = true; }, () => { pretFichier = true; });
+  while (!pretFichier && !flux.get(id)?.bouts.length) await new Promise((r) => setTimeout(r, 15));
+  const f = flux.get(id);
+  if (!f) return false;
+  for (const b of f.bouts) suivre(b, f.cadence);
+  f.suivre.add(suivre);
+  return true;
+}
 
 export function ttsFile(id) {
   if (!/^[0-9a-f]{20}$/.test(id)) return Promise.resolve(null);
@@ -77,22 +92,34 @@ export function ttsFile(id) {
   const line = pending.get(id);
   if (!line) return Promise.resolve(null);
   if (inflight.has(id)) return inflight.get(id);
-  const job = queue.then(() => fabriquer(line, file)).finally(() => inflight.delete(id));
+  const job = queue.then(() => fabriquer(id, line, file)).finally(() => inflight.delete(id));
   queue = job.catch(() => {});
   inflight.set(id, job);
   return job;
 }
 
-async function fabriquer({ text, voice }, file) {
+async function fabriquer(id, { text, voice }, file) {
   if (pocketPret()) {
+    const f = { cadence: 24000, bouts: [], suivre: new Set() };
+    flux.set(id, f);
     try {
-      const wav = await pocketDire(text, voice);
+      const wav = await pocketDire(text, voice, (son, cadence) => {
+        f.cadence = cadence;
+        f.bouts.push(son);
+        for (const s of f.suivre) s(son, cadence);
+      });
       fs.mkdirSync(CACHE_DIR, { recursive: true });
       fs.writeFileSync(file + '.part', wav);
       fs.renameSync(file + '.part', file);
       trimCache();
       return file;
-    } catch (err) { console.error('Pocket TTS :', err.message); }
+    } catch (err) {
+      console.error('Pocket TTS :', err.message);
+      if (f.bouts.length) throw err; // la phrase est à moitié dite : pas une seconde voix par-dessus
+    } finally {
+      flux.delete(id);
+      for (const s of f.suivre) s(null);
+    }
   } else pocketReveiller(voice);
   const v = VOICES[voice];
   if (!v || !fs.existsSync(PIPER_BIN) || !fs.existsSync(modelPath(v.model))) throw new Error('aucune voix prête');

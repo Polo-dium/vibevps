@@ -1,0 +1,137 @@
+{
+ "patron_0": {
+  "h": "5a900af2947b",
+  "n": 0.97,
+  "entendu": "Salut mon gône, assis-toi, qu'est-ce que je te sers ?"
+ },
+ "patron_1": {
+  "h": "de311c1d0bee",
+  "n": 1.0,
+  "entendu": "Ah, te voilà. Entre donc, ça sent bon, hein ?"
+ },
+ "patron_2": {
+  "h": "b6e3dfa8891c",
+  "n": 0.99,
+  "entendu": "Tiens, un client. J'ai justement un pot de côte qui s'ennuie."
+ },
+ "patronne_0": {
+  "h": "7e70711c1f00",
+  "n": 1.0,
+  "entendu": "entre ma poule, un petit pot, des gratons."
+ },
+ "patronne_1": {
+  "h": "faa8fa605f01",
+  "n": 1.0,
+  "entendu": "Ah, mon petit, pose-toi là, je suis à toi tout de suite."
+ },
+ "patronne_2": {
+  "h": "5be963a9055b",
+  "n": 0.99,
+  "entendu": "Toi, t'as une tête à vouloir des beugnes, je me trompe."
+ },
+ "bouquiniste_0": {
+  "h": "51bfa0edac50",
+  "n": 1.0,
+  "entendu": "Bonjour.  Vous cherchez un livre ou une histoire de Lyon ?"
+ },
+ "bouquiniste_1": {
+  "h": "dfe7b59410d6",
+  "n": 1.0,
+  "entendu": "Prenez votre temps. Les livres, eux, ne sont pas pressés."
+ },
+ "bouquiniste_2": {
+  "h": "54667c5e4039",
+  "n": 0.98,
+  "entendu": "Ah, un curieux. J'envoie de moins en moins, vous savez."
+ },
+ "guignol_0": {
+  "h": "b805b9d416d2",
+  "n": 0.97,
+  "entendu": "Salut les gonges!  Ah c'est toi! T'as pas vu Gaffron?  Il me doit un pot!"
+ },
+ "guignol_1": {
+  "h": "9e6c3072f354",
+  "n": 1.0,
+  "entendu": "Chut, si le gendarme demande, tu m'as pas vu?"
+ },
+ "guignol_2": {
+  "h": "45084e2d7c5e",
+  "n": 1.0,
+  "entendu": "Tiens, du public, approche, approche, ça mord pas."
+ },
+ "guide_0": {
+  "h": "d1df3366e16e",
+  "n": 1.0,
+  "entendu": "Bonjour, bienvenue sur la Colline qui prie.  Une question sur Lyon."
+ },
+ "guide_1": {
+  "h": "e9f44dbca0fd",
+  "n": 1.0,
+  "entendu": "Vous tombez bien, je commençais justement une visite."
+ },
+ "guide_2": {
+  "h": "3220e4665a80",
+  "n": 0.99,
+  "entendu": "Belle vue, n'est-ce pas ? Je ne m'en laisse jamais."
+ },
+ "conducteur_0": {
+  "h": "79808e594507",
+  "n": 1.0,
+  "entendu": "Bonjour, la ficelle part toutes les deux minutes. Montez donc."
+ },
+ "conducteur_1": {
+  "h": "b4077105756d",
+  "n": 0.94,
+  "entendu": "Tenez bien la barre. Je dis ça, je dis rien."
+ },
+ "conducteur_2": {
+  "h": "d31640333913",
+  "n": 0.9,
+  "entendu": "pendant que je fais la montée  et vous, vous allez où ?"
+ },
+ "supporter_0": {
+  "h": "26d8fc9ad1f5",
+  "n": 0.95,
+  "entendu": "Wesh gone. Allez Lorelle, tu viens au match ce soir."
+ },
+ "supporter_1": {
+  "h": "264626ed9e58",
+  "n": 1.0,
+  "entendu": "Eh salut! T'es pour qui toi? Attention à ta réponse hein!"
+ },
+ "supporter_2": {
+  "h": "2432031c98ea",
+  "n": 0.98,
+  "entendu": "Enfin, quelqu'un. Faut que je te parle du dernier match."
+ },
+ "marchand_0": {
+  "h": "c845b471660b",
+  "n": 1.0,
+  "entendu": "Approchez, approchez. Qu'est-ce qui vous ferait plaisir ?"
+ },
+ "marchand_1": {
+  "h": "cc8d81580014",
+  "n": 1.0,
+  "entendu": "Elles sont belles, mes tomates elles sont belles."
+ },
+ "marchand_2": {
+  "h": "e30be42624dd",
+  "n": 1.0,
+  "entendu": "Allez, goûtez-moi cette poire, c'est la maison qui offre."
+ },
+ "marchande_0": {
+  "h": "11eccc7d2863",
+  "n": 1.0,
+  "entendu": "Bonjour mon petit, elles sont du matin mes salades."
+ },
+ "marchande_1": {
+  "h": "918451ccd605",
+  "n": 0.98,
+  "entendu": "Alors, qu'est-ce que je vous mets ?  Une livre de caldons."
+ },
+ "marchande_2": {
+  "h": "ecfcd0b1d184",
+  "n": 0.97,
+  "entendu": "Touchez pas, je vous sers.  Allez, qu'est-ce que vous faut?"
+ }
+}

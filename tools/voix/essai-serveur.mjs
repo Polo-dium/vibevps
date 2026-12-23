@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { VOIX_POCKET, NOMS_VOIX, pocketDire, pocketPret, pocketReveiller, pocketArreter } from '../../server/src/pocket.js';
 import { TEXTES } from '../../shared/pnj-textes.js';
-import { registerLine, prepareLine, ttsFile } from '../../server/src/tts.js';
+import { registerLine, prepareLine, ttsFile, ttsFlux } from '../../server/src/tts.js';
 
 const t0 = Date.now();
 execFileSync(process.execPath, ['tools/install-pocket.mjs', 'server/data/pocket', ...NOMS_VOIX], { stdio: 'inherit' });
@@ -21,8 +21,10 @@ const REPLIQUES = ['Une salade ? Chez moi ? Ah non, mon gone, ici on mange de la
 for (const voix of Object.keys(VOIX_POCKET)) for (const texte of REPLIQUES) {
   const d = Date.now(), ids = registerLine(texte, voix), prets = [];
   prepareLine(ids);
+  let premier = null;
+  await ttsFlux(ids[0], () => { premier ??= Date.now() - d; });
   for (const id of ids) { const f = await ttsFile(id); prets.push(Date.now() - d); if (fs.statSync(f).size < 20_000) throw Error('trop court'); }
-  console.log(voix.padEnd(12), prets.map((x) => `${x} ms`).join(', '));
+  console.log(voix.padEnd(12), `premier son ${premier} ms ; phrases`, prets.map((x) => `${x} ms`).join(', '));
 }
 const prises = process.argv[2];
 if (prises) {

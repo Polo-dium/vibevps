@@ -1,7 +1,7 @@
 // Banc des PNJ causeurs dans le vrai jeu : se place devant chacun, ouvre le
 // dialogue (le bonjour enregistré part) et photographie le visage qui parle ;
 // puis l'annonce et le menu de l'enquête « Le gone de trop ».
-//   npm run dev, puis node tools/banc-pnj.mjs [--pnj=guide,marchand] [--palier=moyen] [--out=/tmp/pnj]
+//   npm run dev, puis node tools/banc-pnj.mjs [--pnj=guide,marchand] [--mission] [--enquete] [--palier=moyen] [--out=/tmp/pnj]
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -17,7 +17,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined),
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: Number(arg('largeur', 960)), height: Math.round(arg('largeur', 960) * 0.5625) } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message));
 const CYCLE = 600000, base = Math.floor(Date.now() / CYCLE) * CYCLE + 0.3 * CYCLE;
 await page.addInitScript(([t, p]) => {
@@ -65,6 +65,21 @@ for (const id of PNJ) {
   }, id).catch((e) => e.message);
   await page.screenshot({ path: path.join(OUT, `${id}.png`) });
   console.log(id, JSON.stringify(pret), JSON.stringify(parole));
+  // --mission : une réplique dite par le moteur du serveur (voir tools/voix/faux-moteur.mjs)
+  if (process.argv.includes('--mission')) {
+    console.log('  mission', JSON.stringify(await page.evaluate(async (id) => {
+      const { ctx } = window.__game, v = await ctx.visages[id](), t0 = performance.now();
+      const vus = [], f0 = window.fetch;
+      window.fetch = async (...a) => { const r = await f0(...a); if (/tts/.test(a[0])) vus.push([a[0].slice(-26), r.status, r.headers.get('Content-Type'), Math.round(performance.now() - t0)]); return r; };
+      window.__pnj.it.action();
+      await new Promise((r) => setTimeout(r, 300));
+      document.querySelector('.talk-quest').click();
+      let bouche = 0, debut = 0, fin = 0;
+      for (let i = 0; i < 160 && performance.now() - t0 < 25000; i++) { const b = v.etat().bouche; bouche = Math.max(bouche, b); if (b > 0.12) { debut ||= Math.round(performance.now() - t0); fin = Math.round(performance.now() - t0); } await new Promise((r) => setTimeout(r, 60)); }
+      window.fetch = f0;
+      return { vus, bouche: +bouche.toFixed(2), debut, fin, texte: document.querySelector('.talk-log').innerText.slice(0, 300) };
+    }, id).catch((e) => e.message)));
+  }
   await page.evaluate(() => { document.querySelector('.tv-fin')?.click(); document.querySelector('#talk:not(.hidden) .talk-close')?.click(); });
 }
 const suite = await page.evaluate(async () => {
@@ -78,4 +93,23 @@ console.log('enquête', JSON.stringify(suite));
 await page.screenshot({ path: path.join(OUT, 'enquete.png') });
 await page.evaluate(async () => { [...document.querySelectorAll('.pedalo-choix button')][0].click(); await new Promise((r) => setTimeout(r, 3000)); });
 await page.screenshot({ path: path.join(OUT, 'guide.png') });
+// --enquete : accepter les cartes chez Gaspard → encart, repères et GPS vers le premier mur
+if (process.argv.includes('--enquete')) {
+  console.log('étape 1', JSON.stringify(await page.evaluate(async () => {
+    const { ctx, controls } = window.__game, W = (ms) => new Promise((r) => setTimeout(r, ms));
+    ctx.guide.stop();
+    const it = ctx.interactables.find((i) => i.label?.includes('bouquiniste'));
+    controls.teleport(it.x + 1.2, 0.1, it.z + 1.2, 0);
+    await W(1500);
+    it.action();
+    await W(1500);
+    document.querySelector('.talk-acts button').click();
+    await W(3500);
+    document.querySelector('#talk:not(.hidden) .talk-close')?.click();
+    await W(3000);
+    const g = ctx.goneQuest;
+    return { step: g.state().step, buts: g.suite().buts.map((b) => b.nom), guide: ctx.guide.active?.label, reperes: ctx.mapMarks.filter((m) => m.emoji === '🃏' && !m.hidden).map((m) => m.label) };
+  })));
+  await page.screenshot({ path: path.join(OUT, 'etape1.png') });
+}
 await browser.close();

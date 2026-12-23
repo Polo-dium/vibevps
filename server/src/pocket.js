@@ -80,7 +80,8 @@ export function pocketArreter() {
 process.on('exit', () => proc?.kill('SIGKILL'));
 
 // → WAV complet (Buffer). L'en-tête d'un flux ne connaît pas sa longueur : on la pose.
-export async function pocketDire(texte, voix) {
+// `surSon(octets, cadence)` reçoit le son (16 bits, mono) au fil de sa fabrication.
+export async function pocketDire(texte, voix, surSon) {
   veiller();
   const corps = new FormData();
   corps.set('text', texte);
@@ -88,7 +89,26 @@ export async function pocketDire(texte, voix) {
   corps.set('voice_url', nom);
   const res = await fetch(`${BASE}/tts`, { method: 'POST', body: corps, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`réponse ${res.status}`);
-  const wav = Buffer.from(await res.arrayBuffer());
+  const bouts = [];
+  let tete = Buffer.alloc(0), reste = null; // reste : octet orphelin d'un échantillon coupé en deux
+  for await (const b of res.body) {
+    const bout = Buffer.from(b);
+    bouts.push(bout);
+    if (!surSon) continue;
+    let son = bout;
+    if (reste === null) {
+      tete = Buffer.concat([tete, bout]);
+      const d = tete.indexOf('data', 12, 'latin1');
+      if (d < 0 || tete.length < d + 8) continue;
+      son = tete.subarray(d + 8);
+      reste = Buffer.alloc(0);
+    }
+    son = Buffer.concat([reste, son]);
+    const n = son.length & ~1;
+    reste = son.subarray(n);
+    if (n) surSon(son.subarray(0, n), Math.round(tete.readUInt32LE(24) * vitesse));
+  }
+  const wav = Buffer.concat(bouts);
   if (wav.length < 2000 || wav.toString('latin1', 0, 4) !== 'RIFF') throw new Error('son vide');
   return poserEntete(wav, vitesse);
 }
