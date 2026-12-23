@@ -6,6 +6,8 @@ import { registerLine, prepareLine } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
+import { PASSANTS } from '../../shared/passants.js';
+import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
@@ -148,7 +150,19 @@ ville du monde. Jamais d'insulte.`,
   },
 };
 
-export const NPC_IDS = Object.keys(PERSONAS);
+// LES PASSANTS (shared/passants.js) : tout le monde a une vie. Pas de missions.
+for (const [id, p] of Object.entries(PASSANTS)) {
+  PERSONAS[id] = {
+    nom: p.nom, voice: p.voix, passant: true,
+    role: `Tu es ${p.nom}, simple passant ou passante dans une rue de Lyon : ${p.role}
+Un inconnu vient de t'aborder. Tu es de bonne humeur, curieux des gens, et tu as
+tes petites affaires du jour (invente-les, reste cohérent d'une réplique à
+l'autre). Si on te demande ce qu'il y a à faire, conseille un lieu ou un des
+personnages cités plus bas. Tu ne donnes pas de mission et tu n'as rien à vendre.`,
+  };
+}
+// Timbre de voix d'un personnage (null = inconnu)
+export const voixDe = (npc) => (Object.hasOwn(PERSONAS, npc) ? PERSONAS[npc].voice : null);
 
 const convos = new Map(); // `${playerId}:${npc}` → { msgs, t }
 const quotas = new Map(); // playerId → { last, hour, n }
@@ -163,7 +177,7 @@ setInterval(sweep, 5 * 60_000).unref();
 
 // Renvoie { reply, voice, tts } ou lève { status, message }
 export async function npcTalk(player, npc, message, scene = {}) {
-  const persona = PERSONAS[npc];
+  const persona = Object.hasOwn(PERSONAS, npc) ? PERSONAS[npc] : null;
   if (!persona) throw httpError(400, 'PNJ inconnu.');
   if (!aiAvailable()) throw httpError(503, 'Dialogues IA désactivés (ANTHROPIC_API_KEY absente).');
   const text = String(message ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
@@ -187,6 +201,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const moment = [
     scene.nuit ? 'il fait nuit' : 'il fait jour',
     scene.pluie ? 'il pleut' : null,
+    persona.passant && lieu(scene) ? `vous êtes dans le quartier « ${lieu(scene)} »` : null,
   ].filter(Boolean).join(', ');
   const m = missions.get(player.id);
   const mission = m && m.npc === npc
@@ -240,6 +255,8 @@ export async function npcTalk(player, npc, message, scene = {}) {
 export function npcForget(player, npc) {
   convos.delete(`${player.id}:${npc}`);
 }
+
+const lieu = (s) => QUARTIER[quartierAt(s.x, s.z)]?.nom;
 
 // Quotas : plafond global par jour + par joueur (écart mini, par heure)
 function gate(player) {
@@ -298,8 +315,8 @@ function fallbackQuest(npc, places) {
 }
 
 export async function npcQuest(player, npc, placesIn, lang = 'fr') {
-  const persona = PERSONAS[npc];
-  if (!persona) throw httpError(400, 'PNJ inconnu.');
+  const persona = Object.hasOwn(PERSONAS, npc) ? PERSONAS[npc] : null;
+  if (!persona || persona.passant) throw httpError(400, 'PNJ inconnu.');
   const cur = missions.get(player.id);
   if (cur && Date.now() - cur.t < MISSION_TTL) {
     if (cur.npc === npc) return { ...publicMission(cur), deja: true };
