@@ -25,11 +25,11 @@ const CLES = [ // [phase, x, y, recul vers l'avant du tube]
   [0.76, 0, 0, 0],            // verrouillée
 ];
 export const ROQ = { prise: 0.2, enfile: 0.46, calee: 0.68, lache: 0.76, fin: 0.95 };
-const _t = { pitch: 0, x: 0, y: 0, z: 0, ry: 0 };
+const _t = { pitch: 0, x: 0, y: 0, z: 0, ry: 0, k: 0 };
 export function tubeLeve(p) { // pose du tube levé (décalages du porte-arme)
   const k = sm(0, 0.17, p) * (1 - sm(0.82, 1, p));
   const d = Math.sin(Math.min(1, Math.max(0, (p - ROQ.enfile) / (ROQ.calee - ROQ.enfile))) * Math.PI); // il s'enfonce un peu sous la poussée
-  _t.pitch = 1.14 * k; _t.x = -0.2 * k; _t.y = -(0.42 + 0.014 * d + 0.11 * sm(0.26, 0.42, p) * (1 - sm(0.46, 0.68, p))) * k; // (plus bas quand la roquette est au plus haut)
+  _t.k = k; _t.pitch = 1.14 * k; _t.x = -0.2 * k; _t.y = -(0.42 + 0.014 * d + 0.11 * sm(0.26, 0.42, p) * (1 - sm(0.46, 0.68, p))) * k; // (plus bas quand la roquette est au plus haut)
    _t.z = 0.09 * k; _t.ry = -0.1 * k;
   return _t;
 }
@@ -46,7 +46,7 @@ export function roquetteEcart(p, out) { // décalage de la roquette par rapport 
 }
 // Prise de la main gauche pendant le geste, d'après sa prise de repos `g`
 const _e = [0, 0, 0];
-const prise = { pos: [0, 0, 0], rot: null, tient: { axe: [0, 0, 0], dos: [0, 0, 0], pose: 'manche', libre: true } };
+const prise = { pos: [0, 0, 0], rot: null, tient: { axe: [0, 0, 0], dos: [0, 0, 0], pose: 'manche:0.019:0', libre: true } };
 export function mainRoquette(g, p) {
   roquetteEcart(Math.max(p, ROQ.prise), _e);
   // 1 = sur la roquette, 0 = sur la poignée
@@ -58,6 +58,5 @@ export function mainRoquette(g, p) {
     t.axe[j] = g.tient.axe[j] * (1 - w) + (j === 2 ? -1 : 0) * w;
     t.dos[j] = g.tient.dos[j];
   }
-  t.pose = w > 0.5 ? 'manche' : 'poignee';
   return prise;
 }

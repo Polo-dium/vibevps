@@ -486,11 +486,11 @@ function buildBazookaModel() {
   k.tube(0.03, -0.41, -0.3, v, steel, x, 20, 0.056);          // tuyère
   k.tube(0.0585, -0.42, -0.405, v, black, x, 20);
   k.tube(0.038, -0.09, 0.055, v, wood, x, 20);                // manchons de bois
-  k.tube(0.038, 0.17, 0.285, v, wood, x, 20);
-  for (const u of [-0.098, 0.05, 0.162, 0.28]) k.tube(0.0395, u, u + 0.012, v, black, x, 20);
-  k.prof([[0.058, 0.04], [0.128, 0.04], [0.106, -0.076], [0.054, -0.08]], 0.03, black, x, { bevel: 0.005 });
+  k.tube(0.038, 0.17, 0.465, v, wood, x, 20);
+  for (const u of [-0.098, 0.05, 0.162, 0.46]) k.tube(0.0395, u, u + 0.012, v, black, x, 20);
+  k.prof([[0.064, 0.04], [0.118, 0.04], [0.1, -0.076], [0.058, -0.08]], 0.03, black, x, { bevel: 0.005 });
   triggerGuard(k, 0.12, 0.172, 0.034, black, 0.006, x);
-  k.prof([[0.3, 0.04], [0.346, 0.04], [0.336, -0.07], [0.297, -0.07]], 0.03, wood, x, { bevel: 0.005 });
+  k.prof([[0.41, 0.04], [0.452, 0.04], [0.446, -0.075], [0.41, -0.075]], 0.032, wood, x, { bevel: 0.005 });
   k.box(0.5, 0.508, v + 0.025, v + 0.075, 0.004, black, x);   // guidon et hausse relevés
   k.box(0.205, 0.213, v + 0.035, v + 0.08, 0.022, black, x);
   // la roquette : propulseur (dans le tube), col, ogive

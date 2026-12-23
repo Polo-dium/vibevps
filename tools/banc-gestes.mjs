@@ -32,6 +32,7 @@ await page.evaluate(async () => {
     for (let i = 0; i < tirs; i++) { vue.setTrigger(true); step(1, 0.004); vue.setTrigger(false); if (i < tirs - 1) step(Math.ceil((s.fire + 0.03) * 60)); }
     let t = 0, avant = null, saut = 0;
     const v = new T.Vector3();
+    if (!tirs) step(30);
     for (const w of instants) {
       while (t < w) {
         vue.update(dt, false); arms.update(dt, 'weapon', false, vue.holder); t += dt;
@@ -47,10 +48,10 @@ await page.evaluate(async () => {
 const SUITES = {
   pompe: [[0.19, 0.28, 0.37, 0.5], 1], 'pompe*': [[0.3, 1.2, 2.1, 2.5], 6],
   bazooka: [[0.03, 0.5, 0.75, 1.0, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7], 1],
-  akimbo: [[0.02, 0.4], 1], baton: [[0.02], 1], marteau: [[0.02], 1],
+  repos: [[0], 0], akimbo: [[0.02, 0.4], 1], baton: [[0.02], 1], marteau: [[0.02], 1],
 };
 for (const id of (process.argv[3] ?? 'pompe,pompe*,bazooka,akimbo').split(',')) {
-  const [inst, n] = SUITES[id];
+  const [inst, n] = SUITES[id] ?? SUITES.repos; // (sans suite : l'arme au repos)
   const { imgs, notes } = await page.evaluate(([a, b, c]) => window.suite(a, b, c), [id.replace('*', ''), inst, n]);
   console.log(id, notes.join(' '));
   imgs.forEach((u, i) => fs.writeFileSync(`${OUT}/geste_${id.replace('*', '_vide')}_${i}.jpg`, Buffer.from(u.split(',')[1], 'base64')));

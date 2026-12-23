@@ -166,17 +166,17 @@ export const GRIPS = {
   // Bazooka : deux poignées verticales sous le tube (gauche = l'avant)
   bazooka: {
     r: { pos: [0.02, -0.022, -0.086], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.99, -0.12], dos: [0.8, 0, 0.6], pose: 'poignee' } },
-    l: { pos: [0.02, -0.018, -0.32], rot: [0.6, -0.4, 1.5], tient: { axe: [0, 1, -0.06], dos: [-0.9, 0, 0.45], pose: 'poignee' } },
+    l: { long: true, pos: [0.02, -0.012, -0.43], rot: [0.78, -0.67, 1.5], tient: { axe: [0, 1, -0.06], dos: [-0.8, 0, -0.6], pose: 'manche:0.019:0' } },
   },
   // Manches (marteau, bâton) : tenus d'UNE main, poing fermé sur la poignée
   // gainée, arme dressée devant l'épaule (repos dans melee.js) ; la gauche en
   // garde, comme à l'épée
   marteau: {
-    r: { pos: [-0.05, 0, -0.13], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche' } },
+    r: { pos: [-0.05, 0, -0.13], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche:0.0185:0.3' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   baton: {
-    r: { pos: [0, -0.03, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche' } },
+    r: { pos: [0, -0.03, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche:0.0185:0.3' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   // Couteau : poing droit sur le manche, main gauche en garde devant
@@ -184,19 +184,19 @@ export const GRIPS = {
   // repère caméra) — elle ne suit pas les coups. `on` = pivot de la lame
   // (melee.js) : seule la main qui frappe bouge.
   couteau: {
-    r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: 0.95, dos: [1, -0.5, 0], pose: 'manche' } },
+    r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0165:0.5' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   dagues: {
-    r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: 0.85, dos: [1, -0.5, 0], pose: 'manche' } },
-    l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: 0.85, dos: [-1, -0.5, 0], pose: 'manche' } },
+    r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
+    l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: true, dos: [-1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
   },
   epee: {
-    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: 0.85, dos: [1, -0.5, 0], pose: 'manche' } },
+    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0155:0.5' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   lance: {
-    r: { pos: [0.1, 0.02, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: 0.95, dos: [1, -0.5, 0], pose: 'manche' } },
+    r: { pos: [0.1, 0.02, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0145:0.5' } },
     l: { pos: [-0.4, -0.25, -0.31], rot: [0.5, -0.2, 1.5] }, // le poing dans l'énarme, derrière le bouclier
   },
   // Akimbo : chaque main sur SON pistolet
@@ -1521,6 +1521,9 @@ export function createWeapon(camera, scene, shootables, {
       const g = models.bazooka.userData.mag.group;
       g.visible = roquetteVisible(roqP);
       g.position.fromArray(roquetteEcart(roqP, _roq));
+      // porté SUR l'épaule : tout le tube reculé, poignée arrière près du corps
+      const k = roqP >= 0 ? 1 - tubeLeve(roqP).k : 1;
+      pz += 0.17 * k * (1 - 0.55 * ads); py += 0.03 * k * (1 - ads); px += 0.015 * k * (1 - ads);
     }
     if (magPose > 0 && holder.userData.reloadKind === 'bullpup') {
       // FAMAS : le puits est DERRIÈRE la poignée — l'arme monte et s'éloigne
