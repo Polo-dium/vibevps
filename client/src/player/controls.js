@@ -338,7 +338,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   const volant = (s) => Math.sign(s) * Math.min(1, Math.abs(s)) ** 1.4;
   function carSeatCam(v, dt) {
     camera.up.set(0, 1, 0);
-    const e = v.eye ?? (v.bike ? { x: 0, y: 1.55, z: 0.1 } : { x: -0.38, y: 1.24, z: 0 });
+    const e = v.rig?.oeil ?? v.eye ?? (v.bike ? { x: 0, y: 1.55, z: 0.1 } : { x: -0.38, y: 1.24, z: 0 });
     // œil dans le repère de la caisse, penchée sur la pente (driveFx.js)
     seatEu.set(v.slopePitch ?? 0, v.heading, v.slopeRoll ?? 0, 'YXZ');
     seatV.set(e.x, e.y, e.z).applyEuler(seatEu);

@@ -7,8 +7,9 @@
 // qu'un rig ordinaire. Fichier absent : la carrosserie de l'atelier reste.
 import * as THREE from 'three';
 import { detail } from '../render/detail.js';
+import { creerHabitacle, OEIL } from './hyperInterieur.js';
 
-const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersportive-loin.glb' };
+const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersportive-loin.glb', dedans: '/voitures/hyper-habitacle.glb' };
 const promesses = {};
 let chargeur = null;
 const outil = () => (chargeur ??= Promise.all([
@@ -39,7 +40,7 @@ function reparer(geo) {
   }
 }
 
-/** 'pres' | 'loin' → { nom : maillage } (null si le fichier manque) */
+/** 'pres' | 'loin' | 'dedans' → { nom : maillage } (null si le fichier manque) */
 export function chargerHyper(finesse) {
   return (promesses[finesse] ??= outil().then((l) => l.loadAsync(FICHIERS[finesse])).then((g) => {
     const m = {};
@@ -61,13 +62,20 @@ function matiere(src, feux, objet) {
   const uS = { value: objet.scale.x }, uT = { value: objet.position.clone() };
   const caisse = objet.name === 'caisse';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uHyS: uS, uHyT: uT, uHyF: feux.lights, uHyB: feux.brake });
+    Object.assign(sh.uniforms, { uHyS: uS, uHyT: uT, uHyF: feux.lights, uHyB: feux.brake, uHyD: feux.dedans ??= { value: 0 } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uHyS; uniform vec3 uHyT; varying vec3 vHy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHy = position * uHyS + uHyT;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uHyF; uniform float uHyB; varying vec3 vHy;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <common>', '#include <common>\nuniform float uHyF; uniform float uHyB; varying vec3 vHy; uniform float uHyD;')
+      .replace('#include <map_fragment>', `${caisse ? `// à bord : la coque a aussi des parois et des sièges intérieurs sommaires ;
+        // il n'en reste que le capot, les ailes, l'arrière et les rétroviseurs
+        if ( uHyD > 0.5 && vHy.z > -1.24 && vHy.z < 1.5 ) {
+          bool retro = abs( vHy.x ) > 0.76 && vHy.y > 0.79 && vHy.z > -0.8 && vHy.z < -0.45;
+          bool aile = vHy.z < -0.99 && ( abs( vHy.x ) > 0.66 || vHy.y < 0.74 );
+          if ( ! retro && ! aile ) discard;
+        }` : ''}
+        #include <map_fragment>
         vec3 hyC = diffuseColor.rgb;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${caisse ? `{
@@ -107,22 +115,37 @@ const X_ROUE = 0.87; // axe de braquage
 /** habille un rig de createCarRig('hyper') ; ses pièces d'atelier restent pour la vue intérieure */
 export function habiller(rig) {
   const feux = nouveauxFeux();
-  let dedans = false, coque = null;
+  let dedans = false, coque = null, cabine = null;
   // garniture sombre sous le volant : l'œil est assez haut pour voir le dessus peint de la caisse
   const tapis = new THREE.Mesh(new THREE.PlaneGeometry(rig.spec.W - 0.3, 1.5).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1b1c20, emissive: 0x060607 }));
   tapis.position.set(0, rig.spec.belt + 0.15, 0.06); tapis.visible = false;
   rig.sway.add(tapis);
   const voir = () => {
-    tapis.visible = dedans;
+    // Habitacle du modèle : la coque reste affichée, on la voit de l'intérieur
+    // (ses faces sont tournées vers dehors : le toit et les vitres disparaissent,
+    // le vrai capot reste). Sinon, l'habitacle de l'atelier.
+    const vrai = Boolean(cabine && coque);
+    tapis.visible = dedans && !vrai;
+    if (cabine) cabine.groupe.visible = dedans;
+    rig.oeil = vrai ? OEIL : undefined;
     if (!coque) return;
-    coque.visible = !dedans;
-    rig.body.visible = dedans; // (habitacle modelé, la coque du modèle est pleine)
+    coque.visible = !dedans || vrai;
+    (feux.dedans ??= { value: 0 }).value = dedans && vrai ? 1 : 0;
+    rig.body.visible = dedans && !vrai;
   };
   const b0 = rig.setBrake, l0 = rig.setLights;
   rig.setBrake = (k) => { b0(k); feux.brake.value = k; };
   rig.setLights = (k) => { l0(k); feux.lights.value = k; };
   rig.setInterieur = (on) => { if (on !== dedans) { dedans = on; voir(); } };
   rig.habillee = false;
+  rig.tableau = (dt, v, ctx) => cabine?.maj(dt, v, ctx);
+  rig.cabine = chargerHyper('dedans').then((M) => {
+    if (!M?.planche || !M.volant) return false;
+    cabine = creerHabitacle(M);
+    rig.sway.add(cabine.groupe);
+    voir();
+    return true;
+  });
   rig.pret = chargerHyper('pres').then((M) => {
     if (!M) return false;
     coque = new THREE.Group();
