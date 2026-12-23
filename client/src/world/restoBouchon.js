@@ -488,7 +488,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
     mDedans.color.copy(jour).lerp(nuit, Math.min(1, n * 1.2));
     // au loin, la vitre cache une salle qui n'est pas dessinée
     mVitre.opacity = salle.visible ? 0.3 + 0.7 * Math.min(1, Math.max(0, (d - VU + 14) / 12)) : 1;
-    mDehors.emissive.setRGB(0.42 * n, 0.32 * n, 0.2 * n);
+    mDehors.emissive.setRGB(0.2 * n, 0.15 * n, 0.09 * n);
     mVitre.color.setHex(0xffffff).lerp(nuitV, Math.min(1, n)); mVitre.emissive.setHex(n > 0.3 && !salle.visible ? 0x6a4420 : 0);
     const dans = dansSalle(p);
     ctx.sousBouchon = dans; // ni pluie ni neige (basilique.js le combine)
