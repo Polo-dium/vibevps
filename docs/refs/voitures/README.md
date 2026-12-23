@@ -8,7 +8,7 @@ voitures du jeu. Rien n'est encore modélisé ni intégré.
 |---|---|---|
 | Trois-quarts avant | `sportive-trois-quarts-avant.jpg` | `hypersportive-trois-quarts-avant.jpg` (V2) |
 | Face | manque | `hypersportive-face.jpg` |
-| Profil gauche | `sportive-profil.jpg` (anciens feux) | `hypersportive-profil.jpg` (sans rétroviseurs) |
+| Profil gauche | `sportive-profil.jpg` (anciens feux) | `hypersportive-profil.jpg` (V2) |
 | Arrière | `sportive-arriere.jpg` (V2) | `hypersportive-arriere.jpg` |
 
 ## Règles
@@ -28,7 +28,7 @@ voitures du jeu. Rien n'est encore modélisé ni intégré.
 - Sportive : le profil montre encore les anciens feux ; ne pas le donner au
   générateur avec la vue arrière V2 tant qu'il n'est pas refait.
 - Sportive : vue de face manquante ; pseudo-texte sur les étriers à effacer.
-- Hypersportive : profil à refaire avec les rétroviseurs.
+- Hypersportive : jeu de quatre vues complet, prêt pour le premier essai 3D.
 
 ## Modèle attendu
 
