@@ -252,11 +252,13 @@ export function buildFenetres(ctx) {
     return false;
   };
   const q8 = (v) => Math.floor(Math.fround(Math.fround(Math.fround(v) * 255) + 0.5));
-  for (let i = 0; i < L.length; i += 15) {
+  for (let i = 0; i < L.length; i += 16) {
     const x1 = L[i], z1 = L[i + 1], x2 = L[i + 2], z2 = L[i + 3];
     const wBase = L[i + 4], y1 = L[i + 5], vTop = L[i + 6], nx = L[i + 7], nz = L[i + 8];
     const g1 = L[i + 9], g2 = L[i + 10], projU0 = L[i + 11];
     const col = { r: L[i + 12], g: L[i + 13], b: L[i + 14] };
+    // rue en pente (piedMurs.js) : pied et hauteur du rez-de-chaussée, travée par travée
+    const pieds = L[i + 15] < 0 ? null : (k) => ctx.murPieds.slice(L[i + 15] + 2 * k, L[i + 15] + 2 * k + 2);
     murs++;
     if (party(x1, z1, x2, z2)) { mitoyens++; continue; }
     const len = Math.hypot(x2 - x1, z2 - z1);
@@ -281,13 +283,14 @@ export function buildFenetres(ctx) {
     }
     // --- portes cochères en volume (même tirage que render/facade.js),
     // jamais derrière une devanture (son quad couvre le rez-de-chaussée)
-    for (const [t, cw, k] of cells) {
-      if (!isDoorCell(k, [r8, g8, b8], balF2)) continue;
+    cells.forEach(([t, cw, k], rang) => {
+      if (!isDoorCell(k, [r8, g8, b8], balF2)) return;
       const cx = x1 + ux * t, cz = z1 + uz * t;
-      if (onShop(cx, cz)) continue;
-      PD.push(cx - sx * cw / 2, wBase, cz - sz * cw / 2, sx * cw, sz * cw, nx, nz, fh);
+      if (onShop(cx, cz)) return;
+      const [pied, haut] = pieds ? pieds(projU0 < 0 ? rang : 0) : [wBase, fh];
+      PD.push(cx - sx * cw / 2, pied, cz - sz * cw / 2, sx * cw, sz * cw, nx, nz, haut);
       PDC.push(col.r * 255, col.g * 255, col.b * 255);
-    }
+    });
     for (let fl = 1; fl < vTop; fl++) {
       if (balF > 0.35 && (fl === 2 || (fl === 5 && balF2 > 0.4))) continue; // balcon filant
       for (const [t, cw, k] of cells) {
@@ -306,7 +309,7 @@ export function buildFenetres(ctx) {
     if (len > 4 && ih(ka, kb, 99, 1) < 0.62) ends.push([0.24, g1]);
     if (len > 16 && ih(ka, kb, 99, 2) < 0.5) ends.push([len - 0.24, g2]);
     for (const [t, g] of ends) {
-      const yb = Math.max(wBase, Math.min(g, wBase + 1.5));
+      const yb = pieds ? pieds(projU0 < 0 && t > 1 ? cells.length - 1 : 0)[0] : Math.max(wBase, Math.min(g, wBase + 1.5));
       const top = y1 - (y1 - wBase > 6 ? 0.62 : 0.06);
       if (top - yb < 3) continue;
       if (onShop(x1 + ux * t, z1 + uz * t)) { devantures++; continue; }
