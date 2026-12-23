@@ -2,6 +2,7 @@
 // puis on en aborde un de chaque sorte (marcheur, duo, groupe, solitaire) : arrêt,
 // demi-tour vers le joueur, dialogue, au revoir, reprise.
 //   npm run dev, puis node tools/banc-passants.mjs [--palier=moyen] [--out=/tmp/passants]
+//   [--sortes=groupe,solo,marcheur,duo | rien] [--query=noloin&nomatieres] (mémoire)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -10,7 +11,7 @@ const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k
 const OUT = arg('out', '/tmp/passants');
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message));
 page.on('requestfailed', (r) => /voix/.test(r.url()) && console.log('ÉCHEC', r.url()));
 const vus = [];
@@ -23,7 +24,7 @@ await page.addInitScript(([t, p]) => {
   localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1'); localStorage.setItem('lyon_age16', '1');
   if (p !== 'micro') window.SpeechRecognition = class { start() { setTimeout(() => this.onend?.(), 4000); } stop() { this.onend?.(); } abort() {} };
 }, [base, arg('palier', 'moyen')]);
-await page.goto(`${arg('url', 'http://localhost:5173')}/?debug&meteo=clair&voixtest`);
+await page.goto(`${arg('url', 'http://localhost:5173')}/?debug&meteo=clair&voixtest&${arg('query', 'noloin&nomatieres')}`);
 await page.fill('input[placeholder="Ton pseudo"]', `Banc${Math.floor(performance.now()) % 1e6}`);
 await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
 await page.waitForFunction(() => window.__game?.ctx?.pois?.length > 5 && window.__game.ctx.worldBound, null, { timeout: 600000 });
@@ -35,7 +36,7 @@ await page.evaluate(async () => {
   await W(15000);
   for (const id of ['basilique', 'cathedrale-saint-jean', 'terreaux']) { const q = ctx.pois.find((p) => p.id === id) ?? ctx.pois[3]; controls.teleport(q.x + 25, ctx.terrainHeight(q.x + 25, q.z) + 0.2, q.z, 0); await W(5000); }
 });
-const sortes = arg('sortes', 'groupe,solo,marcheur,duo').split(',');
+const sortes = arg('sortes', 'groupe,solo,marcheur,duo').split(',').filter((q) => q !== 'rien');
 for (const sorte of sortes) {
   const r = await page.evaluate(async (sorte) => {
     const { ctx, controls } = window.__game, W = (ms) => new Promise((r) => setTimeout(r, ms)), P = ctx.passersby;
@@ -72,10 +73,19 @@ for (const sorte of sortes) {
     return { hold: p.hold, parle: !!ctx.passersby.parle, barre: !document.querySelector('#talk-voix').classList.contains('hidden'), avance: +p.h.group.position.distanceTo(a).toFixed(2) };
   })));
 }
-// les petites phrases : on reste là une minute
+// les petites phrases : à deux pas de quelqu'un, chaque moment (« fuite » deux fois : une seule phrase)
 console.log('phrases', JSON.stringify(await page.evaluate(async () => {
-  const { ctx } = window.__game, P = ctx.passersby, l = [];
-  for (const m of ['jour', 'nuit', 'pluie', 'fuite']) { const p = P.people.find((q) => q.h.group.visible && q.h.isAvatar) ?? P.people[0]; P.dire(p, m); await new Promise((r) => setTimeout(r, 1200)); let b = 0; const v = await p.h.group.userData.visage; for (let i = 0; i < 12; i++) { b = Math.max(b, v?.etat().bouche ?? 0); await new Promise((r) => setTimeout(r, 60)); } l.push([m, P.qui(p), +b.toFixed(2)]); }
+  const { ctx, controls } = window.__game, P = ctx.passersby, l = [], W = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const m of ['jour', 'jour', 'nuit', 'pluie', 'fuite', 'fuite']) {
+    const c = controls.position, d = (q) => q.h.group.position.distanceTo(c);
+    const p = P.people.filter((q) => q.h.group.visible && q.h.isAvatar).sort((a, b) => d(a) - d(b))[0] ?? P.people[0];
+    const g = p.h.group.position; controls.teleport(g.x + 2.2, g.y + 0.05, g.z, Math.PI / 2);
+    P.dire(p, m); await W(700);
+    const v = await p.h.group.userData.visage; let b = 0;
+    for (let i = 0; i < 30; i++) { b = Math.max(b, v?.etat().bouche ?? 0); await W(60); }
+    l.push([m, P.qui(p), 'bouche ' + b.toFixed(2)]);
+    await W(1500);
+  }
   return l;
 })));
 console.log('fichiers', JSON.stringify(vus));
