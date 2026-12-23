@@ -62,21 +62,34 @@ export function createTalk(ctx) {
   const questBtn = el.querySelector('.talk-quest');
   const acts = el.querySelector('.talk-acts');
 
-  // Uniquement Dédé, à la demande. Garder un seul contexte entre deux dialogues.
+  // Portrait GNM : uniquement Dédé, à la demande (?visage=dede). Un seul
+  // contexte WebGL entre deux dialogues, rendu au GPU après une minute sans lui.
   const testDede = new URLSearchParams(location.search).get('visage') === 'dede';
-  let chargement, vue, gestes, niveau;
+  const DELAI_PORTRAIT = 60_000;
+  let chargement = null, vue = null, niveau = null, repos = 0;
+  const gestesDede = () => import('../gnm/portrait.js');
+  const parleDede = (cur) => testDede && cur?.id === 'patron';
+  const hoteDede = () => (barOpen ? bar : el);
   function montrerDede(cur) {
-    const url = '/gnm/portrait.js';
-    chargement ??= import(/* @vite-ignore */ url).then(async module => {
-      gestes = module;
-      return module.portrait('Dédé');
-    });
-    chargement.then(visage => {
+    clearTimeout(repos);
+    const essai = chargement ??= gestesDede().then((m) => m.portrait('Dédé', { surPerte: () => { chargement = vue = null; } }));
+    essai.then((visage) => {
       if (npc !== cur) return;
       vue = visage;
-      vue.montrer();
+      vue.montrer(hoteDede());
       vue.parler(niveau);
-    }).catch(() => { chargement = null; });
+    }).catch(() => { if (chargement === essai) chargement = null; });
+  }
+  function cacherDede() {
+    vue?.masquer();
+    vue = null;
+    clearTimeout(repos);
+    const essai = chargement;
+    if (essai) repos = setTimeout(() => {
+      if (chargement !== essai) return;
+      chargement = null;
+      essai.then((v) => v.liberer()).catch(() => {});
+    }, DELAI_PORTRAIT);
   }
   function animer(fn) {
     niveau = fn;
@@ -125,6 +138,7 @@ export function createTalk(ctx) {
     state.overlayOpen = false;
     tvQui.textContent = `${npc.emoji ?? '💬'} ${npc.title}`;
     bar.classList.remove('hidden');
+    if (vue?.visible()) vue.montrer(bar);
     const p = ctx.playerPos?.();
     depart = p ? [p.x, p.z] : null;
     clearInterval(veille);
@@ -141,6 +155,7 @@ export function createTalk(ctx) {
     clearInterval(veille);
     bar.classList.add('hidden');
     el.classList.remove('hidden');
+    if (vue?.visible()) vue.montrer(el);
     state.overlayOpen = true;
     document.exitPointerLock?.();
     micState();
@@ -222,13 +237,14 @@ export function createTalk(ctx) {
   }
   async function dire(text, ttsId) {
     stopVoice();
+    const cur = npc; // la voix de l'un ne doit pas sortir dans le dialogue d'un autre
     if (ttsId && !EN) { // voix Piper : françaises seulement
       try {
         const res = await fetch(`/api/tts/${ttsId}`);
         if (res.ok) {
           const { ctx: ac, master } = getAudioGraph();
           const buf = await ac.decodeAudioData(await res.arrayBuffer());
-          if (!npc) return; // parti entre-temps
+          if (!npc || npc !== cur) return; // parti entre-temps
           const g = ac.createGain();
           g.gain.value = 1.6; // Piper sort assez bas face aux effets du jeu
           const src = ac.createBufferSource();
@@ -238,22 +254,27 @@ export function createTalk(ctx) {
           const done = new Promise((r) => { src.onended = r; });
           const departAudio = ac.currentTime;
           src.start();
-          if (testDede && npc.id === 'patron' && gestes)
-            animer(gestes.enveloppe(buf, () => ac.currentTime - departAudio));
+          if (parleDede(cur)) gestesDede().then((m) => { // (module peut-être encore en route)
+            if (source === src) animer(m.enveloppe(buf, () => ac.currentTime - departAudio - m.retardAudio(ac)));
+          }).catch(() => {});
           await done;
           if (source === src) { source = null; animer(null); }
           return;
         }
       } catch { /* repli navigateur */ }
     }
-    const approximation = testDede && npc?.id === 'patron' ? () => niveauNatif() : null;
-    function niveauNatif() { return window.speechSynthesis?.speaking ? (gestes?.rythme() ?? 0) : 0; }
-    if (approximation) animer(approximation);
+    if (npc !== cur) return;
+    let approximation = null;
+    if (parleDede(cur)) gestesDede().then((m) => {
+      if (npc !== cur || source || !speaking) return;
+      approximation = () => (window.speechSynthesis?.speaking ? m.rythme() : 0);
+      animer(approximation);
+    }).catch(() => {});
     audio.speak(text, { pitch: PITCH[npc?.id] ?? 1, rate: 1.02, volume: 1, lang: EN ? 'en' : 'fr' });
     // synthèse du navigateur : on attend qu'elle se taise
     await new Promise((r) => setTimeout(r, 300));
     while ('speechSynthesis' in window && speechSynthesis.speaking) await new Promise((r) => setTimeout(r, 200));
-    if (niveau === approximation) animer(null);
+    if (approximation && niveau === approximation) animer(null);
   }
 
   // --- Micro NATIF : résultats intermédiaires écrits en direct dans le
@@ -490,7 +511,7 @@ export function createTalk(ctx) {
 
   function open(id, opts) {
     npc = { id, ...opts };
-    if (testDede && id === 'patron') montrerDede(npc);
+    if (parleDede(npc)) montrerDede(npc);
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     log.innerHTML = '';
     ctx.missions?.noteNpc(id);
@@ -530,8 +551,7 @@ export function createTalk(ctx) {
     el.classList.add('hidden');
     input.value = '';
     input.blur();
-    vue?.masquer();
-    vue = null;
+    cacherDede();
     npc = null;
     if (barOpen) { barOpen = false; clearInterval(veille); bar.classList.add('hidden'); tvSub.textContent = ''; } // (overlayOpen n'était pas à nous)
     else state.overlayOpen = false;

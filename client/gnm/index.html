@@ -10,13 +10,11 @@ button{color:#09222c;background:#74eddb;border:none;padding:.75em 1em;border-rad
 <p id="info">Préparation du portrait…</p>
 <button disabled>Simuler une réplique</button></main>
 <script type="module">
-import { portrait, rythme } from './portrait.js';
+import { portrait, rythme } from '/src/gnm/portrait.js';
 const info=document.querySelector('#info'), bouton=document.querySelector('main button');
-try {
-  const vue=await portrait('Dédé', false);
-  vue.montrer();
-  document.querySelector('#cadre').append(document.querySelector('aside'));
-  info.textContent='Déplace le pointeur pour orienter le regard.';
+portrait('Dédé').then(vue => {
+  vue.montrer(document.querySelector('#cadre'));
+  info.textContent='À la souris, le regard suit le pointeur.';
   bouton.disabled=false;
   bouton.onclick=()=>{
     bouton.disabled=true;
@@ -24,5 +22,5 @@ try {
     vue.parler(rythme);
     setTimeout(()=>{vue.parler(null);bouton.disabled=false;info.textContent='Au repos';},4000);
   };
-} catch { info.textContent='Portrait indisponible. Vérifie WebGL 2 et les fichiers du modèle.'; }
+}).catch(() => { info.textContent='Portrait indisponible. Vérifie WebGL 2 et les fichiers du modèle.'; });
 </script></html>

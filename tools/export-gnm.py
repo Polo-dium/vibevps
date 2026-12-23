@@ -1,4 +1,4 @@
-"""python tools/export-gnm.py gnm_openxr_head.npz chemin/vers/tete.bin.gzdata
+"""python tools/export-gnm.py gnm_openxr_head.npz chemin/vers/tete-v4.bin.gzdata
 Source https://huggingface.co/google/gnm-v4/resolve/main/v4_0/gnm_openxr_head.npz
 Google GNM v4, Apache 2.0. Export modifié, sans base d'identités ni textures.
 """

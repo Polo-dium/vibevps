@@ -3769,6 +3769,9 @@ Remplace, dans « CONDUITE (10/12/2026) » : freins de 44 m/s², « power slide 
 - Bancs : `node tools/banc-route.mjs [--quoi=moto|coupe…]` (pilote automatique sur les 12 km), `node tools/banc-cadre.mjs --quoi=moto` (aller-retour complet par les tunnels).
 
 ### Portrait de Dédé, essai facultatif du 23/12/2026
-- Ouvrir /gnm/index.html pour une simulation muette ou /?visage=dede puis parler à Dédé au Bouchon des Gones (dialogue actif). Ajouter &voixtest pour forcer la disponibilité du panneau en développement. La réplique fixe hors panneau ne passe pas par talk.js.
-- Portrait WebGL 2 indépendant de l’avatar. Piper pilote la mâchoire par amplitude, la synthèse native utilise une cadence approximative. Le sourire et le sourcil sont procéduraux. Fermeture du dialogue = arrêt du rendu. Aucun changement de carte, de voix ou de serveur.
-- Export reproductible via tools/export-gnm.py (NumPy). Licence et attribution dans client/public/gnm. Comparer les temps d’image avec et sans option sur mobile avant extension.
+
+- `/gnm/index.html` = banc muet (page de build `client/gnm/index.html`) ; `/?visage=dede` puis parler à Dédé au Bouchon des Gones. `&voixtest` ouvre le panneau sans clé d'IA. Sans l'option, rien n'est chargé. La réplique fixe hors panneau ne passe pas par talk.js.
+- `client/src/gnm/portrait.js` : tête Google GNM v4 (16 405 sommets, 32 486 triangles) dans SON contexte WebGL 2, 30 images/s, taille d'écran × densité (≤ 384 px), libéré une minute après le dialogue ; contexte perdu = le portrait s'efface et revient au dialogue suivant. Le code va dans `src/` (Vite refuse d'importer un module de `public/`, et les fichiers de `public/` sont gardés UN AN par les navigateurs : tout modèle remplacé prend un nouveau nom, `tete-v4.bin.gzdata`).
+- Posé DANS le panneau ou la barre du mode voix (`montrer(hote)`), au-dessus : en haut de l'écran il cachait le menu tactile. Le regard suit la souris, jamais le doigt.
+- Bouche : `enveloppe(tampon, horloge)` rapportée au niveau propre de la réplique, horloge corrigée par `retardAudio(ac)` (Bluetooth : ~0,2 s). La synthèse du navigateur n'a qu'une cadence approximative (`rythme`). Tests : `tools/test-portrait.mjs`.
+- Export reproductible par `tools/export-gnm.py` (NumPy). Licence et attribution dans `client/public/gnm`.
