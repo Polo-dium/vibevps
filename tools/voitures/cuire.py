@@ -3,7 +3,8 @@
 # pip install numpy scipy pillow trimesh xatlas fast-simplification
 # python3 tools/voitures/cuire.py <modele-texture.glb> <dossier de sortie>
 # Une seule pièce (planche de bord, volant) : ajouter --piece=nom,triangles,
-# texture,largeur en mètres (face du modèle vers +z, recentrée).
+# texture,largeur en mètres (face du modèle vers +z, recentrée) ; un 5e champ « dos »
+# retire le revers plat d'un panneau (portière).
 # Les essieux (R) sont relevés sur CE modèle : à refaire pour un autre.
 import json,struct,io,sys,time,numpy as np,trimesh,xatlas,fast_simplification as fs
 from PIL import Image
@@ -130,6 +131,8 @@ def cuire(fc,cible,taille,nom,centre=None):
     if centre is not None: P=P-centre
     g=trimesh.Trimesh(P,idx,vertex_normals=nn,process=False); [v_.tofile(f'{OUT}/{nom}.{k_}') for k_,v_ in dict(P=P.astype('f4'),N=nn.astype('f4'),T=np.c_[t,w].astype('f4'),U=uv.astype('f4'),I=idx.astype('u4')).items()]
     C.save(f'{OUT}/{nom}_c.png');M.save(f'{OUT}/{nom}_m.png');NM.save(f'{OUT}/{nom}_n.png'); print(nom,'triangles',len(idx),'sommets',len(P),'iles',at.chart_count,'remplissage',round((tid>=0).mean(),2),round(time.time()-T0,1),'s')
+if PIECE and len(PIECE)>4: # 'dos' : retire le revers plat (tourné vers +z), jamais vu — toute la texture va au côté visible
+    c_=Vs[Fs].mean(1); k_=(Fn[:,2]>.6)&(c_[:,1]<Vs[:,1].max()-.13*np.ptp(Vs[:,1])); Fs,F,fn,Fn=Fs[~k_],F[~k_],fn[~k_],Fn[~k_]
 if PIECE: cuire(nettoie(Fs,.0002),int(PIECE[1]),int(PIECE[2]),PIECE[0]); sys.exit()
 caisse=Fs[wm==0]
 cuire(nettoie(caisse,.0005),42000,2048,'caisse')

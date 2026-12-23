@@ -12,6 +12,6 @@ const fait=async(sortie,noms,tc,tm)=>{const d=new Document(),buf=d.createBuffer(
   sc.addChild(d.createNode(nd).setMesh(d.createMesh(nd).addPrimitive(p)))}
  await d.transform(textureCompress({encoder:sharp,targetFormat:'webp',slots:/baseColor/,resize:[tc,tc],quality:88}),textureCompress({encoder:sharp,targetFormat:'webp',slots:/normal/,resize:[tm,tm],quality:88}),textureCompress({encoder:sharp,targetFormat:'webp',slots:/metallic/,resize:[tm/2,tm/2],quality:80}),meshopt({encoder:MeshoptEncoder,level:'medium'}));
  await io.write(sortie,d);console.log(sortie,(fs.statSync(sortie).size/1e6).toFixed(2),'Mo')};
-if(process.argv.includes('--habitacle')){await fait(S+'/hyper-habitacle.glb',[['planche','planche'],['volant','volant']],2048,1024);process.exit()}
+if(process.argv.includes('--habitacle')){await fait(S+'/hyper-cabine.glb',[['planche','planche'],['volant','volant'],['porte','porte'],['retro','retro']],2048,1024);process.exit()}
 await fait(S+'/hypersportive.glb',[['caisse','caisse'],['roueAv','roueAv'],['roueAr','roueAr']],2048,1024);
 await fait(S+'/hypersportive-loin.glb',[['caisse_loin','caisse']],1024,512);

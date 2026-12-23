@@ -1,7 +1,9 @@
 // L'HABITACLE DE L'HYPERSPORTIVE (23/12/2026, demande de Polo : l'ancien était
-// celui de toutes les voitures). Planche de bord et volant = modèles de Polo
-// (images → Meshy Pro → tools/voitures/, public/voitures/hyper-habitacle.glb) ;
-// tout le reste — pavillon, montants, portières, baquets, tunnel — est bâti ici,
+// celui de toutes les voitures). Planche de bord, volant, portière et rétroviseur =
+// modèles de Polo (images → Meshy Pro → tools/voitures/, hyper-cabine.glb ; la
+// portière droite est la gauche en miroir) ; le pavillon (toit, traverse, montants
+// fondus dans les angles), les baquets et le tunnel sont bâtis ici, avec
+// l'alcantara relevée sur la planche de bord (tools/voitures/alcantara.py),
 // aux cotes de la voiture. Vivant : le volant tourne, le combiné donne vitesse,
 // rapport et régime (la boîte du moteur, player/boite.js), l'écran central
 // l'heure, la radio et les G. Rien n'est chargé tant qu'on n'est pas à portée.
@@ -16,6 +18,7 @@ const CX = -0.343; // axe du conducteur = milieu du combiné
 /** œil du conducteur dans cet habitacle (controls.js, carSeatCam) */
 export const OEIL = { x: CX, y: 1.05, z: 0.12 };
 const PLANCHE = [0, 0.7, -0.5], VOLANT = [CX, 0.825, -0.335], INCLINE = -0.36;
+const PORTE = [-0.834, 0.522, -0.14], RETRO = [0, 1.2, -0.322];
 const BUTEE = 1.9; // rad au volant à plein braquage
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -24,13 +27,6 @@ const texture = (w, h, peindre, rx, ry) => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4;
   return t;
 };
-// alcantara : grain fin et marbrures légères (graine fixe)
-const alcantara = () => texture(256, 256, (g, w, h) => {
-  g.fillStyle = '#5b5d64'; g.fillRect(0, 0, w, h);
-  let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '70,72,78' : '10,10,12'},0.05)`; g.beginPath(); g.ellipse(r() * w, r() * h, 8 + r() * 26, 5 + r() * 12, r() * 3, 0, 7); g.fill(); }
-  for (let i = 0; i < 9000; i++) { g.fillStyle = r() < 0.5 ? 'rgba(90,92,98,0.16)' : 'rgba(0,0,0,0.2)'; g.fillRect(r() * w, r() * h, 1.4, 1.4); }
-}, 7, 7);
 // carbone : sergé 2 × 2
 const carbone = () => texture(64, 64, (g) => {
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
@@ -38,7 +34,7 @@ const carbone = () => texture(64, 64, (g) => {
     k.addColorStop(0, chaine ? '#26282c' : '#15161a'); k.addColorStop(0.5, chaine ? '#3f4248' : '#24262b'); k.addColorStop(1, chaine ? '#26282c' : '#15161a');
     g.fillStyle = k; g.fillRect(x * 8, y * 8, 8, 8);
   }
-}, 22, 22);
+}, 36, 36);
 
 // --- Formes ---------------------------------------------------------------
 // surface réglée : grille de points f(i, j) → position ; UV en mètres
@@ -59,15 +55,6 @@ function nappe(n, m, f) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   g.computeVertexNormals();
   return g;
-}
-// boudin de section aplatie le long d'une courbe (montants, longerons)
-function boudin(pts, l, e, large) {
-  const c = new THREE.CatmullRomCurve3(pts.map((p) => V3(...p))), n = 10, L = V3(...large).normalize();
-  return nappe(n, 12, (u, v) => {
-    const p = c.getPoint(u), t = c.getTangent(u), a = L.clone().addScaledVector(t, -L.dot(t)).normalize(), b = t.cross(a), w = v * Math.PI * 2;
-    const cs = Math.cos(w), sn = Math.sin(w), q = (x) => Math.sign(x) * Math.abs(x) ** 0.6;
-    return [p.x + a.x * q(cs) * l / 2 + b.x * q(sn) * e / 2, p.y + a.y * q(cs) * l / 2 + b.y * q(sn) * e / 2, p.z + a.z * q(cs) * l / 2 + b.z * q(sn) * e / 2];
-  });
 }
 const pave = (w, h, d, x, y, z, r = 0.02, rx = 0) => { const g = new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)); g.rotateX(rx); g.translate(x, y, z); return g; };
 // surpiqûre : points de fil le long d'une ligne
@@ -99,42 +86,99 @@ function siege(x, z) {
   };
 }
 
+// PAVILLON d'un seul tenant : une coque (plans du pare-brise, des côtés, du toit et de la cloison
+// raccordés en arrondi, vus depuis O) où l'on DÉCOUPE pare-brise, vitres et lunette. Le
+// montant est ce qui reste entre les deux ouvertures : il s'élargit de lui-même
+// dans les angles du toit. Bord des ouvertures ourlé, fil rouge parallèle aux vitres.
+const O = [0, 0.95, -0.05], PLANS = [[0, 0.857, -0.515, 1.235], [0.906, 0.425, 0, 1.05], [-0.906, 0.425, 0, 1.05], [0, 1, 0, 1.262], [0, 0, 1, 0.915], [0, -1, 0, -0.5]];
+const DO = PLANS.map(([a, b, c, d]) => d - a * O[0] - b * O[1] - c * O[2]);
+const smax = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; };
+// distance (m) au bord de l'ouverture la plus proche : < 0 = dans la vitre
+const pareBrise = (x, y, z) => { const b = (1.24 - y) * 0.515 - (z + 0.335) * 0.857; return smax((Math.abs(x) - 0.498 - 0.27 * b) * 0.965, 0.03 - b, 0.13); };
+const vitre = (x, y, z) => smax(smax((-0.98 + (y - 0.84) * 1.593 + 0.085 - z) * 0.53, y - 1.185, 0.12), (z - 0.5 - (1.2 - y) * 0.2) * 0.98, 0.14);
+const lunette = (x, y, z) => (z < 0.6 ? 1 : smax(Math.abs(x) - 0.4, Math.abs(y - 1.065) - 0.085, 0.09));
+const bord = (p) => Math.min(pareBrise(...p), vitre(...p), lunette(...p));
+function peauPavillon(az, el, lisse = false) {
+  const dx = Math.sin(az) * Math.cos(el), dy = Math.sin(el), dz = -Math.cos(az) * Math.cos(el);
+  let q = 0;
+  PLANS.forEach(([a, b, c], i) => { const n = a * dx + b * dy + c * dz; if (n > 1e-4) q += (n / DO[i]) ** 24; });
+  let t = q ** (-1 / 24);
+  if (!lisse) { const f = Math.max(0, bord([O[0] + dx * t, O[1] + dy * t, O[2] + dz * t])), w = 0.022; if (f < w) t += 0.016 * (1 - Math.sqrt(1 - (1 - f / w) ** 2)); }
+  return [O[0] + dx * t, O[1] + dy * t, O[2] + dz * t];
+}
+function pavillon() {
+  const NA = 256, NE = 74, E0 = -0.14, P = [], N = [], I = [], cle = new Map();
+  const somm = (a, e, recul = 0) => {
+    const p = peauPavillon(a, e), h = 2e-3, u = V3(...peauPavillon(a + h, e)).sub(V3(...peauPavillon(a - h, e))), v = V3(...peauPavillon(a, e + h)).sub(V3(...peauPavillon(a, e - h)));
+    const n = u.cross(v); if (n.lengthSq() < 1e-16) n.set(0, -1, 0); n.normalize();
+    const d = V3(p[0] - O[0], p[1] - O[1], p[2] - O[2]).normalize(); if (n.dot(d) > 0) n.negate();
+    P.push(p[0] + d.x * recul, p[1] + d.y * recul, p[2] + d.z * recul); N.push(n.x, n.y, n.z);
+    return P.length / 3 - 1;
+  };
+  const A = (i) => (i / NA) * Math.PI * 2, E = (j) => E0 + (j / NE) * (Math.PI / 2 - 0.004 - E0);
+  // garde : hors des vitres, au-dessus de la ligne de caisse
+  const F = new Float32Array((NA + 1) * (NE + 1));
+  const garde = (a, e) => { const p = peauPavillon(a, e, true); return Math.min(bord(p), p[1] - 0.8); };
+  for (let j = 0; j <= NE; j++) for (let i = 0; i <= NA; i++) F[j * (NA + 1) + i] = garde(A(i), E(j));
+  const noeud = (i, j) => { const k = j * (NA + 1) + i; if (!cle.has(k)) cle.set(k, somm(A(i), E(j))); return cle.get(k); };
+  const coupe = (i, j, i2, j2) => {
+    const k = `${i},${j},${i2},${j2}`; if (cle.has(k)) return cle.get(k);
+    let a = 0, b = 1; const neg = F[j * (NA + 1) + i] < 0; // dichotomie : contour exact
+    for (let q = 0; q < 12; q++) { const m = (a + b) / 2; if ((garde(A(i + (i2 - i) * m), E(j + (j2 - j) * m)) < 0) === neg) a = m; else b = m; }
+    const m = (a + b) / 2, r = [A(i + (i2 - i) * m), E(j + (j2 - j) * m)], v = [somm(...r), somm(...r, 0.03)];
+    cle.set(k, v); return v;
+  };
+  for (let j = 0; j < NE; j++) for (let i = 0; i < NA; i++) for (const T of [[[i, j], [i + 1, j], [i, j + 1]], [[i + 1, j], [i + 1, j + 1], [i, j + 1]]]) {
+    const f = [], c = [];
+    for (let q = 0; q < 3; q++) {
+      const a = T[q], b = T[(q + 1) % 3], fa = F[a[1] * (NA + 1) + a[0]] > 0, fb = F[b[1] * (NA + 1) + b[0]] > 0;
+      if (fa) f.push(noeud(...a));
+      if (fa !== fb) { const [u, v] = a[1] < b[1] || (a[1] === b[1] && a[0] < b[0]) ? [a, b] : [b, a], w = coupe(...u, ...v); f.push(w[0]); c.push(w); }
+    }
+    for (let q = 1; q + 1 < f.length; q++) I.push(f[0], f[q], f[q + 1]);
+    if (c.length === 2) { // tranche, tournée vers la vitre
+      const L = (k) => V3(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]), k0 = P.length / 3, [a, b, d, e] = [c[0][0], c[0][1], c[1][0], c[1][1]].map(L);
+      const n = d.clone().sub(a).cross(b.clone().sub(a)).normalize(), h = T.find(([i2, j2]) => F[j2 * (NA + 1) + i2] <= 0), v = V3(...peauPavillon(A(h[0]), E(h[1]), true)).sub(a), sens = n.dot(v) > 0;
+      if (!sens) n.negate();
+      for (const q of [a, b, d, e]) { P.push(q.x, q.y, q.z); N.push(n.x, n.y, n.z); }
+      I.push(...(sens ? [0, 2, 1, 2, 3, 1] : [0, 1, 2, 2, 1, 3]).map((q) => k0 + q));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+  return g;
+}
+// fil : ligne à 3 cm du bord de la vitre latérale, du pied du montant à la custode
+function filDuToit() {
+  const pts = [];
+  for (let i = 0; i <= 90; i++) {
+    const az = 0.6 + (i / 90) * 1.7; let a = -0.13, b = 1.25; // montant du bas vers le haut : bord supérieur de la vitre
+    for (let q = 0; q < 24; q++) { const m = (a + b) / 2; if (vitre(...peauPavillon(az, m, true)) < 0.03) a = m; else b = m; }
+    const p = peauPavillon(az, (a + b) / 2); if ((a + b) / 2 > -0.11) pts.push(p.map((v, k) => v + (O[k] - v) * 0.0025));
+  }
+  return [-1, 1].flatMap((s) => couture(pts.map(([x, y, z]) => [s * x, y, z])));
+}
+
 function batir() {
-  const A = [], C = [], M = [], F = [], N = [], S = []; // alcantara, carbone, métal, fil rouge, noir, sangles
+  const A = [], C = [], F = [], N = [], S = []; // alcantara, carbone, fil rouge, noir, sangles
   for (const s of [-1, 1]) {
-    const pied = [s * 0.71, 0.84, -0.93], tete = [s * 0.5, 1.245, -0.31], bTete = [s * 0.545, 1.23, 0.42], bPied = [s * 0.735, 0.85, 0.62];
-    A.push(boudin([pied, [s * 0.625, 1.03, -0.66], [s * 0.545, 1.185, -0.42], tete], 0.055, 0.035, [1, 0.45, 0]));
-    // longeron de toit, d'un montant à l'autre, et montant arrière large
-    A.push(boudin([[s * 0.505, 1.238, -0.36], [s * 0.548, 1.25, -0.05], [s * 0.556, 1.245, 0.2], [s * 0.545, 1.225, 0.55]], 0.085, 0.05, [1, 0.5, 0]));
-    A.push(boudin([bTete, [s * 0.63, 1.08, 0.52], bPied], 0.2, 0.05, [0, 0.2, 1]));
-    A.push(nappe(6, 6, (u, v) => { const z = 0.52 + u * 0.4, k = v; return [s * (0.75 - 0.2 * k ** 2), 0.3 + 0.95 * k - 0.06 * u * k, z]; })); // panneau de custode
-    // portière : accoudoir en relief, insert de carbone, poignée
-    const prof = [[0.885, 0.70], [0.875, 0.735], [0.80, 0.745], [0.70, 0.748], [0.665, 0.74], [0.645, 0.67], [0.61, 0.655], [0.575, 0.675], [0.54, 0.735], [0.42, 0.75], [0.2, 0.75]];
-    const pc = new THREE.CatmullRomCurve3(prof.map(([y, x]) => V3(x, y, 0)), false, 'centripetal');
-    const porte = (z, v, off = 0) => { const p = pc.getPoint(v), k = THREE.MathUtils.smoothstep(z, -0.82, -0.5) * (1 - THREE.MathUtils.smoothstep(z, 0.4, 0.62)); return [s * (0.75 - (0.75 - p.x) * (p.y > 0.86 ? 1 : k) - off), p.y, z]; };
-    A.push(nappe(22, 34, (u, v) => porte(-0.95 + u * 1.6, v)));
-    C.push(nappe(18, 6, (u, v) => porte(-0.5 + u * 0.92, 0.13 + v * 0.14, 0.004)));
-    F.push(...couture([-0.9, -0.5, 0, 0.6].map((z) => [s * 0.705, 0.8875, z])), ...couture([-0.5, -0.1, 0.4].map((z) => porte(z, 0.58, 0.003))));
-    M.push(pave(0.014, 0.022, 0.15, s * 0.725, 0.752, -0.3, 0.007));
+    A.push(nappe(6, 6, (u, v) => [s * 0.752, 0.28 + 0.6 * v, 0.5 + u * 0.42])); // panneau de custode, sous la vitre
     // baquet
     const b = siege(s * 0.343, 0.2);
     A.push(b.peau); C.push(b.coque); F.push(...b.fil); S.push(...b.sangle);
   }
-  // ciel de toit bombé, traverse de pare-brise, cloison arrière et sa lunette
-  A.push(nappe(10, 12, (u, v) => { const s = v * 2 - 1, z = -0.34 + u * 1.26; return [s * 0.56, 1.278 - 0.045 * s * s - 0.02 * (u * 2 - 1) ** 2 - 0.09 * Math.max(0, u - 0.7), z]; }));
-  A.push(boudin([[-0.52, 1.243, -0.33], [0, 1.268, -0.36], [0.52, 1.243, -0.33]], 0.075, 0.035, [0, 0.3, 1]));
-  A.push(pave(1.5, 0.72, 0.05, 0, 0.62, 0.92)); A.push(pave(1.16, 0.07, 0.05, 0, 1.2, 0.92));
-  for (const s of [-1, 1]) A.push(pave(0.3, 0.32, 0.05, s * 0.5, 1.08, 0.92));
+  // pavillon d'un seul tenant, et son fil rouge du bas du montant à la custode
+  A.push(pavillon()); F.push(...filDuToit());
+  A.push(pave(1.5, 0.64, 0.05, 0, 0.58, 0.925)); // cloison, sous la lunette
   // tunnel entre les baquets, sous le bout de la console
   A.push(pave(0.2, 0.26, 1.1, 0, 0.36, 0.38, 0.045)); C.push(pave(0.12, 0.012, 0.42, 0, 0.492, 0.2, 0.005));
   for (const s of [-1, 1]) F.push(...couture([[s * 0.08, 0.4915, -0.12], [s * 0.08, 0.4915, 0.86]]));
   N.push(pave(1.5, 0.02, 1.9, 0, 0.26, 0, 0.005), pave(1.46, 0.4, 0.03, 0, 0.45, -0.73, 0.01));
   // colonne de direction
   { const g = new THREE.CylinderGeometry(0.034, 0.05, 0.3, 18); g.rotateX(Math.PI / 2 + INCLINE); g.translate(CX, VOLANT[1] - 0.06, VOLANT[2] - 0.17); N.push(g); }
-  // rétroviseur intérieur
-  N.push(pave(0.23, 0.062, 0.022, 0, 1.18, -0.33, 0.02, 0.1)); { const g = new THREE.CylinderGeometry(0.007, 0.01, 0.07, 8); g.translate(0, 1.235, -0.34); N.push(g); }
   const fond = (l) => { const g = mergeGeometries(l.map((q) => (q.index ? q.toNonIndexed() : q.clone())).map((q) => { for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q; })); return g; };
-  return { A: fond(A), C: fond(C), M: fond(M), F: fond(F), N: fond(N), S: fond(S) };
+  return { A: fond(A), C: fond(C), F: fond(F), N: fond(N), S: fond(S) };
 }
 
 // --- Matières -------------------------------------------------------------
@@ -166,6 +210,25 @@ function matiereModele(src) {
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `hyperint|${std}`;
+  return m;
+}
+// alcantara de la planche de bord, plaquée selon l'orientation de chaque face (repère
+// de l'habitacle) : aucune couture de texture dans les angles fondus
+function alcantara() {
+  const t = new THREE.TextureLoader().load('/voitures/alcantara.webp'); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  const m = detail.high ? new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.3 }) : new THREE.MeshLambertMaterial();
+  m.color.setScalar(detail.high ? 1.5 : 1.7); m.side = THREE.DoubleSide; m.defines = { ...(m.defines ?? {}), NO_SNOW: '' };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uAlc = { value: t };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAlP; varying vec3 vAlN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlP = position * 2.0; vAlN = normal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uAlc; varying vec3 vAlP; varying vec3 vAlN;')
+      .replace('#include <map_fragment>', `vec3 alW = pow( abs( vAlN ), vec3( 5.0 ) ) + 1e-4; alW /= alW.x + alW.y + alW.z;
+        diffuseColor.rgb *= texture2D( uAlc, vAlP.zy ).rgb * alW.x + texture2D( uAlc, vAlP.xz ).rgb * alW.y + texture2D( uAlc, vAlP.xy ).rgb * alW.z;
+        diffuseColor.rgb = diffuseColor.rgb * 0.92 + vec3( 0.016, 0.0165, 0.018 );`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${detail.high ? '0.1' : '0.45'};`);
+  };
+  m.customProgramCacheKey = () => `hyperalc|${detail.high}`;
   return m;
 }
 const matiere = (o, rough, metal) => {
@@ -233,21 +296,26 @@ function peindreCentral(g, w, h, o) {
 let formes = null;
 /** pieces = { planche, volant } (maillages du fichier) → { groupe, maj(dt, v, ctx) } */
 export function creerHabitacle(pieces) {
-  formes ??= batir();
+  if (!formes) { const t = performance.now(); formes = batir(); console.info(`🏎️ Habitacle bâti en ${Math.round(performance.now() - t)} ms, ${Object.values(formes).reduce((s, g) => s + g.attributes.position.count / 3, 0)} triangles`); }
   const groupe = new THREE.Group();
   const carbo = matiere({ map: carbone(), color: 0xffffff }, 0.35, 0.1);
-  const alc = matiere({ map: alcantara(), color: detail.high ? 0x9a9a9a : 0xffffff }, 0.95, 0);
+  const alc = alcantara();
   const fil = matiere({ color: 0x8c1a1e, emissive: 0x7a0a0e, emissiveIntensity: 0.12 }, 0.7, 0);
-  for (const [k, m] of [['A', alc], ['C', carbo], ['M', matiere({ color: 0xb8bcc2 }, 0.3, 0.9)], ['F', fil], ['N', matiere({ color: 0x1b1c20 }, 0.95, 0)], ['S', matiere({ color: 0x7c1418 }, 0.8, 0)]]) groupe.add(new THREE.Mesh(formes[k], m));
-  // miroir : le ciel derrière, sans rendu de plus
-  const glace = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.046), new THREE.MeshBasicMaterial({ color: 0x55606b, fog: false }));
-  glace.position.set(0, 1.181, -0.3175); glace.rotation.x = 0.1; groupe.add(glace);
-
+  for (const [k, m] of [['A', alc], ['C', carbo], ['F', fil], ['N', matiere({ color: 0x1b1c20 }, 0.95, 0)], ['S', matiere({ color: 0x7c1418 }, 0.8, 0)]]) groupe.add(new THREE.Mesh(formes[k], m));
   const mat = matiereModele(pieces.planche.material), matV = matiereModele(pieces.volant.material);
   const planche = pieces.planche.clone(); planche.material = mat;
   const gp = new THREE.Group(); gp.position.set(...PLANCHE); gp.add(planche); groupe.add(gp);
   const volant = pieces.volant.clone(); volant.material = matV;
   const gv = new THREE.Group(), tourne = new THREE.Group(); gv.position.set(...VOLANT); gv.rotation.x = INCLINE; tourne.add(volant); gv.add(tourne); groupe.add(gv);
+
+  // portières : la gauche, et la même en miroir
+  const matP = matiereModele(pieces.porte.material);
+  for (const s of [1, -1]) {
+    const p = pieces.porte.clone(), g = new THREE.Group(), cote = new THREE.Group();
+    p.material = matP; g.add(p); g.rotation.y = -Math.PI / 2; g.position.set(...PORTE); cote.scale.x = s; cote.add(g); groupe.add(cote);
+  }
+  const matR = matiereModele(pieces.retro.material), retro = pieces.retro.clone();
+  retro.material = matR; { const g = new THREE.Group(); g.position.set(...RETRO); g.rotation.set(0.1, -0.16, 0); g.add(retro); groupe.add(g); }
 
   const combine = ecran(768, 253, 0.285, 0.094, peindreCombine), central = ecran(512, 256, 0.18, 0.09, peindreCentral);
   combine.m.position.set(-0.343, 0.1416, -0.1255); central.m.position.set(-0.0005, 0.0905, 0.0752); central.m.rotation.x = -0.415;
@@ -263,8 +331,7 @@ export function creerHabitacle(pieces) {
     if (dt > 1e-4) E.gy += (lim((vF - E.vf) / dt / 26) - E.gy) * k;
     E.vf = vF; E.gx += (lim((v.yawRate ?? 0) * vF / 20) - E.gx) * k;
     const nuit = Math.max(ctx?.env?.night ?? 0, 0);
-    mat.emissiveIntensity = matV.emissiveIntensity = 0.1 + nuit * 0.1; fil.emissiveIntensity = 0.12 + nuit * 1.1;
-    glace.material.color.setHex(0x55606b).multiplyScalar(1 - 0.85 * Math.min(1, nuit));
+    mat.emissiveIntensity = matV.emissiveIntensity = matP.emissiveIntensity = matR.emissiveIntensity = (detail.high ? 0.1 : 0.32) + nuit * 0.1; fil.emissiveIntensity = (detail.high ? 0.12 : 0.4) + nuit * 1.1;
     E.t += dt; E.t2 += dt;
     if (E.t > 0.05) {
       E.t = 0;

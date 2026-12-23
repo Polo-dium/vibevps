@@ -10,7 +10,7 @@ import { detail } from '../render/detail.js';
 import { creerHabitacle, OEIL } from './hyperInterieur.js';
 import { pharesHyper } from './hyperPhares.js';
 
-const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersportive-loin.glb', dedans: '/voitures/hyper-habitacle.glb' };
+const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersportive-loin.glb', dedans: '/voitures/hyper-cabine.glb' };
 // (23/12/2026) à sa cote d'origine (1,12 m de haut) elle paraissait petite à côté des
 // voitures de la rue : tout le modèle, roues et habitacle compris, est agrandi
 export const TAILLE = 1.08;
@@ -142,7 +142,7 @@ export function habiller(rig) {
   rig.habillee = false;
   rig.tableau = (dt, v, ctx) => cabine?.maj(dt, v, ctx);
   rig.cabine = chargerHyper('dedans').then((M) => {
-    if (!M?.planche || !M.volant) return false;
+    if (!M?.planche || !M.volant || !M.porte || !M.retro) return false;
     cabine = creerHabitacle(M);
     rig.sway.add(cabine.groupe);
     voir();
