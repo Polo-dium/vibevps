@@ -347,13 +347,14 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const vehCode = b.veh ?? a.veh ?? 0;
       const jetCode = b.vjet ?? a.vjet ?? 0;
       const veh = vehCode > 0;
-      r.inVehicle = veh && vehCode !== 3; // à vélo, on reste une cible
+      const aMoto = vehCode === 1 && carKindOf(b.vt ?? 0) === 'moto';
+      r.inVehicle = veh && vehCode !== 3 && !aMoto; // à vélo, on reste une cible
       // le VRAI modèle et la vraie teinte (champs `vt` / `vc` ; anciens
       // clients : cabriolet à la couleur du joueur)
       if (vehCode === 1) {
         const kind = carKindOf(b.vt ?? 0);
         const hex = b.vc || r.baseColor.getHex();
-        if (r.car?.userData.key !== `${kind}:${hex}`) {
+        if (!aMoto && r.car?.userData.key !== `${kind}:${hex}`) {
           if (r.car) scene.remove(r.car);
           r.car = makeGhostCar(kind, hex);
           scene.add(r.car);
@@ -382,7 +383,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
       // Équipement porté ou monté (jetpack, parachute, pédalo) : world/equipement.js
       const eqBits = b.eq ?? 0;
-      updateEquipment(scene, r, g, eqBits, b.vry ?? 0, nowSec);
+      r.motoTeinte = aMoto ? b.vc || 0 : null;
+      const vryA = a.vry ?? 0, vryL = aMoto ? vryA + Math.atan2(Math.sin((b.vry ?? 0) - vryA), Math.cos((b.vry ?? 0) - vryA)) * alpha : b.vry ?? 0; // (moto : cap interpolé, l'inclinaison s'en déduit)
+      updateEquipment(scene, r, g, eqBits, vryL, nowSec);
 
       // Arme tenue en main : on voit un autre joueur la sortir, la ranger,
       // et l'éclair de bouche quand il tire (voir muzzleFlash/net.on('shot')).
@@ -461,7 +464,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const vpx = (a.vpx ?? 0) + dvpx * alpha;
       const vrz = (a.vrz ?? 0) + dvrz * alpha;
       if (r.car) {
-        r.car.visible = vehCode === 1;
+        r.car.visible = vehCode === 1 && !aMoto;
         if (r.car.visible) {
           r.car.position.copy(g.position);
           r.car.rotation.y = vry;

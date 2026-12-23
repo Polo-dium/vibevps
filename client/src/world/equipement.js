@@ -4,6 +4,7 @@ import { paint } from '../render/sculpt.js';
 import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
 import { makeVttModel, mainsPilote, PEDALES, PILOTE_Z } from './vttModele.js';
+import { SELLE, TEINTES, R as R_MOTO, mainsAuGuidon, makeMotoModel } from './motoModele.js';
 import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
@@ -244,10 +245,34 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
       g.rotation.y = vry;
     }
   }
-  g.userData.sit = pedalo || assis || moto; // avatars.js : clip `sit`
-  g.userData.mains = moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : null; // avatars.js : mains au guidon
+  // moto (veh 1, modèle `moto`) : penchée et roues déduites du mouvement
+  const route = r.motoTeinte != null;
+  if (route) {
+    const t = Math.max(0, TEINTES.indexOf(r.motoTeinte));
+    if (r.motoR?.userData.t !== t) { if (r.motoR) scene.remove(r.motoR); r.motoR = makeMotoModel(t); r.motoR.userData.t = t; scene.add(r.motoR); }
+    const S = r.motoS ??= { p: g.position.clone(), y: vry, l: 0, a: 0, q: 0, t: nowSec }, dt = Math.min(0.2, Math.max(1e-3, nowSec - S.t));
+    const dx = g.position.x - S.p.x, dz = g.position.z - S.p.z, av = -(dx * Math.sin(vry) + dz * Math.cos(vry));
+    if (Math.hypot(dx, dz) < 6) {
+      S.a += av / R_MOTO;
+      const lat = Math.atan2(Math.sin(vry - S.y), Math.cos(vry - S.y)) / dt * av / dt;
+      S.l += (Math.max(-0.9, Math.min(0.9, Math.atan(lat / 15))) - S.l) * (1 - Math.exp(-6 * dt));
+      if (Math.abs(av) > 0.03) S.q += (Math.max(-0.5, Math.min(0.5, Math.atan2(g.position.y - S.p.y, Math.abs(av)) * Math.sign(av))) - S.q) * (1 - Math.exp(-6 * dt));
+    }
+    S.p.copy(g.position); S.y = vry; S.t = nowSec;
+    r.motoR.position.copy(g.position);
+    r.motoR.rotation.set(S.q, vry, S.l);
+    r.motoR.userData.rouler(S.a);
+    tmp.set(0, SELLE.y, SELLE.z).applyEuler(r.motoR.rotation);
+    g.position.add(tmp);
+    g.rotation.order = 'YXZ'; g.rotation.set(S.q, vry, S.l);
+    if (!r.human?.isAvatar) g.position.y -= 0.3;
+    r.routeMains ??= (() => { const [l, d] = mainsAuGuidon(0); return { l: l.main, r: d.main }; })();
+  } else if (r.motoS) { r.motoS = null; g.rotation.x = g.rotation.z = 0; }
+  if (r.motoR) r.motoR.visible = route;
+  g.userData.sit = pedalo || assis || moto || route; // avatars.js : clip `sit`
+  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {
-  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto', 'vtt']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto', 'motoR', 'vtt']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
 }

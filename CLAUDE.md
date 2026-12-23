@@ -3749,3 +3749,13 @@ Remplace, dans la section « Dépendance : coco.png » : la fin, le faux plantag
 - DOUILLES : `EJECTION` par arme (weapon.js), corrigées du champ de l'arme (`viewmodelK`) ; doubles pistolets = la culasse de celui qui tire.
 - PONTS (`merge`, realBridges.js) : deux ponts voisins de noms différents ne fusionnent plus. Kitchener-Marchand était avalé par l'autoroute, sa rue finissait dans la Saône et La Choulans partait de l'eau. PARKOUR : absent de la vraie ville depuis l'échelle 1:1 (chaîne de toits trop courte) ; toutes les chaînes possibles sont essayées.
 - Banc : `node tools/banc-arcade.mjs [--tactile] [--armes]` lance chaque borne de départ dans le vrai jeu.
+
+### Conduite et motos (23/12/2026, feuille de route)
+
+Remplace, dans « CONDUITE (10/12/2026) » : freins de 44 m/s², « power slide » plein gaz + plein volant, réglage « nerveux ».
+
+- `stepCar` (carPhysics.js) : freins qui mordent en ~0,1 s (`brake`, 23 m/s² ; 100 → 0 en 15 m, c'était 8), lacet borné par l'adhérence en travers (`latMax`, sinon 3,3 × grip), volant plus lent quand on file, freiner élargit, lever le pied referme. DÉRAPAGE SEULEMENT VOULU : frein à main, ou appel (frein puis gaz en braquant) ; La Choulans (`hillDrift`) garde le sien. `v.sol` = `ctx.adherence(x, z)` (driveFx.js : pluie −20 %, neige −25 %). Chiffres : `node tools/banc-conduite.mjs [--avant=<ancien carPhysics.js>]` ; bornes : `tools/test-conduite.mjs`.
+- CAMÉRA (`chaseCam`) : devance le virage, s'éloigne à l'accélération et se rapproche au freinage, hauteur lissée, suit la pente, jamais sous le sol, champ + 11° à fond ; un doigt ou la souris tourne AUTOUR de la voiture, elle se replace seule. Joystick : courbe fine au centre. Compteur `#compteur-auto`.
+- MOTOS : `world/motoModele.js` (roadster inventé, 4 teintes, en pièces ou garé en deux finesses), `world/motos.js` (`ctx.motos` ; ~130 garées près des lieux et des arceaux à vélos, prises et reposées comme les Vélo'v, non synchronisées). Le véhicule porte `moto: true` et `poser(dt, pos)`, appelé par controls.js juste AVANT la caméra : machine, pilote (`ctx.selfPose.moto`) et mains au même instant. À bord (H / CAM), le corps est caché, `ctx.armsHold` tient le guidon. Moteur de la voiture à 1,38 fois la hauteur (`audio.engineTon`).
+- Réseau : `veh` 1 + `vt` = rang de `'moto'` dans CAR_KINDS + `vc` = teinte ; inclinaison et roues déduites du mouvement (equipement.js). Un ancien client voit un cabriolet. Une moto n'entre pas dans le passage vers la route des Alpes ni dans La Choulans.
+- Banc en jeu : `node tools/banc-moto.mjs [--quoi=moto|voiture] [--palier=moyen] [--nuit]` (pilote automatique sur une vraie rue, photos de dos, penché, à bord, garée, vue d'un autre joueur).

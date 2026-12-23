@@ -174,7 +174,7 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   if (!bike && !assist && !v.drifting) {
     // ce que les pneus tiennent en travers : freiner l'entame, lever le pied aide
     const charge = 1 - 0.28 * v.pedale + (fwd === 0 ? 0.08 : 0);
-    const tenu = (v.latMax ?? 3.3 * grip) * charge / Math.max(1, Math.abs(vF));
+    const tenu = (v.latMax ? v.latMax * sol : 3.3 * grip) * charge / Math.max(1, Math.abs(vF));
     const libre = turn * lowK;
     yawTarget = -v.steer * dir * libre * tenu / Math.hypot(libre, tenu); // (passage en douceur)
   }

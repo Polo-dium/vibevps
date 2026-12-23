@@ -352,9 +352,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       lookYaw -= lookYaw * k;
       lookPitch -= lookPitch * k;
     }
-    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6 + (v.slopeRoll ?? 0);
+    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6 + (v.slopeRoll ?? 0) * (v.moto ? 0.38 : 1); // (à moto, la tête reste à demi droite)
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(lookPitch - 0.05 + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip + (v.speed > 0 ? v.camVire = (v.camVire ?? 0) + (THREE.MathUtils.clamp((v.yawRate ?? 0) * 0.12, -0.16, 0.16) * (v.drifting ? 0 : 1) - (v.camVire ?? 0)) * (1 - Math.exp(-5 * dt)) : 0), roll);
+    camera.rotation.set(lookPitch - (v.moto ? 0.17 : 0.05) + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip + (v.speed > 0 ? v.camVire = (v.camVire ?? 0) + (THREE.MathUtils.clamp((v.yawRate ?? 0) * 0.12, -0.16, 0.16) * (v.drifting ? 0 : 1) - (v.camVire ?? 0)) * (1 - Math.exp(-5 * dt)) : 0), roll);
     if (v._fov0 == null) v._fov0 = baseFov();
     // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
     // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus
@@ -416,6 +416,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.position.set(px + jx, py + jy, pz);
     camera.rotation.order = 'YXZ';
     camera.lookAt(pos.x - sx * 3.5, v.camY + 1.0 + Math.sin(pente * Math.cos(lookYaw)) * 3.5, pos.z - sz * 3.5);
+    if (v.lean) camera.rotation.z += v.lean * 0.16; // (moto couchée : l'horizon suit un peu)
     if (v._fov0 == null) v._fov0 = baseFov();
     if (camera.near !== NEAR0) { camera.near = NEAR0; camera.updateProjectionMatrix(); }
     const fov = v._fov0 + Math.min(11, spd * spd * 0.009) - zoom*4; // (la vitesse se voit)
@@ -633,6 +634,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         }
       }
 
+      v.poser?.(dt, pos); // (moto : machine, pilote et œil posés au même instant)
       const viewPos = v.remoteControl ? v.position : pos;
       if (v.remoteControl && (v.camMode ?? 'sol') === 'sol') {
         // Vue d'aéromodélisme : la caméra reste dans les yeux du joueur
@@ -1215,7 +1217,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         const kind = vehicle.rig?.type ?? vehicle.kind;
         const vt = CAR_KINDS.indexOf(kind);
         if (vt >= 0) s.vt = vt;
-        const paint = vehicle.rig?.paint;
+        const paint = vehicle.rig?.paint ?? vehicle.paint;
         if (typeof paint === 'number') s.vc = paint & 0xffffff;
       }
       // Enceinte portable allumée : les autres l'entendent (champ optionnel)

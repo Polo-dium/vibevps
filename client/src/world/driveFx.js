@@ -22,6 +22,7 @@ const SKIDS = 600;
 const SMOKE = 90;
 
 export function createDriveFx(ctx, controls, ui) {
+  ctx.adherence = (x, z) => (ctx.dansTunnel?.(x, z) ? 1 : 1 - 0.2 * roadWetness() - (ctx.ville ? 0 : 0.25 * snowCover()));
   // --- traces de pneus ------------------------------------------------------
   const skidGeo = new THREE.PlaneGeometry(0.22, 1);
   skidGeo.rotateX(-Math.PI / 2);
@@ -119,6 +120,14 @@ export function createDriveFx(ctx, controls, ui) {
     + 'font:900 30px/1.1 system-ui,sans-serif;color:#fff;text-align:center;letter-spacing:.04em;'
     + 'text-shadow:0 0 14px #ff2fa0,0 2px 0 #000;opacity:0;transition:opacity .2s;z-index:30';
   document.body.appendChild(hud);
+  // compteur : discret, en bas au milieu (voitures et motos ; la course des Alpes a le sien)
+  const compteur = document.createElement('div');
+  compteur.id = 'compteur-auto';
+  compteur.style.cssText = 'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:none;display:none;'
+    + 'font:800 30px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;text-align:center;text-shadow:0 1px 6px #000c;z-index:20';
+  compteur.innerHTML = '<span data-noi18n></span><small style="display:block;font:600 10px/1.3 system-ui;letter-spacing:.12em;opacity:.75">KM/H</small>';
+  document.body.appendChild(compteur);
+  let affiche = -1;
   let chain = null;
   let best = Number(localStorage.getItem('lyon_drift_best') || 0);
   const verdict = (pts) => pts < 300 ? 'Petit dérapage de gone'
@@ -200,11 +209,38 @@ export function createDriveFx(ctx, controls, ui) {
       lastMark.fill(null);
     }
     wasDriving = v && !v.plane ? v : null;
+    const kmh = v && !v.plane && !v.bike && !v.hillDrift && ctx.ville !== 'route' ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
+    if (kmh !== affiche) {
+      if ((kmh < 0) !== (affiche < 0) || affiche === -1) compteur.style.display = kmh < 0 ? 'none' : 'block';
+      if (kmh >= 0) compteur.firstChild.textContent = kmh;
+      affiche = kmh;
+    }
+    if (v?.moto) {
+      // moto (motos.js pose la machine) : phare, trace et fumée de la roue arrière
+      const p = controls.position, vF = v.speed ?? 0, spd = Math.hypot(vF, v.sideSpeed ?? 0);
+      const n = Math.max(ctx.dansTunnel?.(p.x, p.z) ? 0.5 : 0, Math.min(1, ((ctx.env?.night ?? 0) - 0.25) * 2.2));
+      beam.visible = n > 0.02;
+      if (beam.visible) {
+        beam.material.opacity = 0.34 * n;
+        beam.position.set(p.x, p.y + 0.09, p.z);
+        beam.rotation.set(v.slopePitch ?? 0, v.heading, 0, 'YXZ');
+        beam.translateZ(-1);
+      }
+      const k = Math.max(THREE.MathUtils.clamp((Math.abs(v.sideSpeed ?? 0) - 2.2) / 6, 0, 1), v.handbrake && spd > 4 ? 0.7 : 0);
+      audio.skid?.(k * Math.min(1, spd / 10));
+      if (k > 0.12) {
+        const x = p.x + Math.sin(v.heading) * 0.7, z = p.z + Math.cos(v.heading) * 0.7;
+        mark(2, x, Math.max(p.y, (ctx.terrainHeight?.(x, z) ?? 0) + 0.04), z);
+        if (Math.random() < k * dt * 30) puff(x, p.y, z, v.vx ?? 0, v.vz ?? 0);
+      } else lastMark[2] = null;
+      v.lastImpact = 0;
+      return;
+    }
     if (!rig) { beam.visible = false; return; }
 
     const p = controls.position;
     // adhérence de la chaussée (carPhysics.js) : pluie, neige — sauf dans un tunnel
-    v.sol = ctx.dansTunnel?.(p.x, p.z) ? 1 : 1 - 0.2 * roadWetness() - (ctx.ville ? 0 : 0.25 * snowCover());
+    v.sol = ctx.adherence(p.x, p.z);
     const g = rig.group;
     // posée sur la pente de la chaussée (roadPose.js) : tangage et roulis du
     // sol sous les roues, lissés ; la vue intérieure suit (controls.js

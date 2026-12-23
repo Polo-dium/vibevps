@@ -46,7 +46,7 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
 
   const enVoiture = () => {
     const v = controls.vehicle;
-    return state.driving && v && !v.plane && !v.bike && !v.remoteControl ? v : null;
+    return state.driving && v && !v.plane && !v.bike && !v.moto && !v.remoteControl ? v : null;
   };
   const parDefaut = (v) => stationVoiture(hachage(v.rig?.paint ?? 7, (v.kind ?? '').length * 31), { nuit: env.night > 0.5, montagne: !!ville });
 
