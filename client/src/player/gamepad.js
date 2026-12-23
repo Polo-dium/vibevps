@@ -19,7 +19,7 @@ const BUTTON_KEYS = {
   11: 'KeyQ',   // clic du stick droit : grenade
   12: 'KeyM',   // croix haut : carte
   13: 'KeyJ',   // croix bas : jetpack
-  14: 'Digit3', // croix gauche / droite : emotes
+  14: 'Digit3', // croix gauche : roue des emotes (stick droit pour choisir) ; droite : refaire
   15: 'Digit4',
 };
 
@@ -71,7 +71,14 @@ export function createGamepad({ controls, weapon, bindings }) {
 
     // Regard : vitesse angulaire (rad/s) convertie en « pixels de souris »
     const lx = curve(gp.axes[2] ?? 0), ly = curve(gp.axes[3] ?? 0);
-    if (lx || ly) {
+    const roue = state.roue; // roue des emotes : le stick droit choisit, A valide, B ferme
+    if (roue) {
+      if (Math.hypot(gp.axes[2] ?? 0, gp.axes[3] ?? 0) > 0.45) roue.viser((gp.axes[2] ?? 0) * 100, (gp.axes[3] ?? 0) * 100);
+      if (b(0) && !was[0]) roue.valider();
+      if (b(1) && !was[1]) roue.fermer();
+      if (b(14) && !was[14]) { roue.fermer(); was[14] = true; }
+      was[0] = b(0); was[1] = b(1);
+    } else if (lx || ly) {
       const speed = 3.1 * bindings.pad.sens * (weapon.ads > 0.5 ? 0.55 : 1);
       const px = speed * dt / 0.0023;
       controls.addLook(lx * px, ly * px * 0.75 * (bindings.pad.invertY ? -1 : 1));
