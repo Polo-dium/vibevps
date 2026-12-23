@@ -218,11 +218,15 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
   // --- Ce qu'une voiture a autour d'elle (en plus des obstacles de la ville) ----
   let grille = null, autour = [], ax = Infinity, az = Infinity;
   const jets = [];
+  // (rangé au chargement : 104 000 arbres d'un coup feraient sauter le premier virage)
+  function indexer() {
+    const L = ctx.decorLeger ?? [];
+    grille = { l: ranger(L, (o) => [(o.minX + o.maxX) / 2, (o.minZ + o.maxZ) / 2]), a: ctx.arbresCasse ? ranger(ctx.treeSpots, (t) => [t[0], t[1]]) : new Map() };
+  }
   function proches(pos) {
     if (Math.abs(pos.x - ax) + Math.abs(pos.z - az) < 2) return autour;
     ax = pos.x; az = pos.z;
     const L = ctx.decorLeger ?? [], A = ctx.arbresCasse;
-    grille ??= { l: ranger(L, (o) => [(o.minX + o.maxX) / 2, (o.minZ + o.maxZ) / 2]), a: A ? ranger(ctx.treeSpots, (t) => [t[0], t[1]]) : new Map() };
     arbres ??= new Map();
     autour = [];
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
@@ -322,6 +326,7 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
       tombes.splice(i, 1);
     }
   };
+  indexer();
   ctx.updatables.push(image);
   return ctx.casse = { casser, image, vifs, tombes, chutes, get temps() { return temps; }, toutRemettre() { vifs.length = chutes.length = 0; for (const o of tombes.splice(0)) remettre(o); souches.count = rangSouche = 0; } };
 }
