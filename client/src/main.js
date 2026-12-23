@@ -43,6 +43,7 @@ import { createAirRace } from './world/airrace.js';
 import { createWeather, rainAmount, snowAmount, overcastAmount } from './world/weather.js';
 import { buildVelovStations } from './world/velov.js';
 import { buildMotos } from './world/motos.js';
+import { buildHyper } from './world/hyperVille.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { createParkour } from './world/parkour.js';
@@ -701,7 +702,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.jet ? 'jet' : car.plane ? 'prop' : 'car'); audio.engineTon?.(car.moto ? 1.38 : 1); }
+      if (!car.bike) { audio.engineStart(car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'hyper' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : 1); }
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -1852,7 +1853,7 @@ async function boot() {
   createFete(ctx, { notify: ui.toast });
 
   // Vélo'v, pétanque et bouchon : la vie lyonnaise au sol
-  if (!ctx.ville) { buildVelovStations(ctx); buildMotos(ctx); }
+  if (!ctx.ville) { buildVelovStations(ctx); buildMotos(ctx); buildHyper(ctx); }
   // courses de VTT dans la vraie ville (vtt.js) : le jetpack se coupe en montant
   if (!ctx.ville) installVtt(ctx, {
     controls, notify: ui.toast, confetti: ui.spawnConfetti, isTouch: IS_TOUCH,
@@ -3216,7 +3217,7 @@ async function boot() {
     // Moteur de la décapotable : la hauteur suit la vitesse
     if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
     else if (state.driving) {
-      const engineTopSpeed = controls.vehicle?.jet ? 220 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : 38;
+      const engineTopSpeed = controls.vehicle?.jet ? 220 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' ? 58 : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),
         controls.vehicle?.throttle

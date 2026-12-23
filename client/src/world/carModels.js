@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { habiller } from './hyperModele.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { detail } from '../render/detail.js';
@@ -655,6 +656,14 @@ const SPECS = {
     roof: [-0.12, 0.62, 1.24], wsBase: -0.82, rearGlassBase: [1.25, 0.9], spoiler: true, crown: 0.03, fender: 0.075,
     maxSpeed: 52, accel: 27, grip: 10, driftGrip: 1.3, turn: 2.3,
   },
+  // HYPERSPORTIVE (23/12/2026) : son vrai modèle est un fichier (hyperModele.js) ;
+  // ces cotes servent à la conduite, à la vue intérieure et de repli
+  hyper: {
+    L: 4.6, W: 1.96, r: 0.38, wf: -1.23, wr: 1.44, gc: 0.1, frontRake: 0.62,
+    nose: 0.44, hood: 0.6, cowl: -0.82, belt: 0.72, deckZ: 2.05, deck: 0.9, tail: 0.92,
+    roof: [-0.12, 0.62, 1.32], wsBase: -0.82, rearGlassBase: [1.25, 0.9], spoiler: true, crown: 0.03, fender: 0.075,
+    maxSpeed: 76, accel: 34, grip: 11, driftGrip: 1.3, turn: 2.3,
+  },
   // décapotable : pare-brise seul, habitacle ouvert
   cabrio: {
     L: 4.15, W: 1.8, r: 0.34, wf: -1.36, wr: 1.3, gc: 0.18, frontRake: 0.36,
@@ -712,8 +721,15 @@ function bodyParts(S, type = "berline") {
         parts.push(beam(at(S.wsBase + 0.06, 0), at(rz0, 1), 0.03, TRIM)); // fin : il passe tout près de l’œil
         parts.push(beam(at(bz, 0), at(bz, 1), 0.06, TRIM));
         parts.push(beam(at(rz1, 1), at(gz - 0.03, 0.15), 0.07, TRIM));
+        // longeron de toit : relie les montants entre eux et au ciel de toit
+        // (23/12/2026, Polo : « les montants pas reliés au plafond »)
+        parts.push(beam(at(rz0, 1).add(new THREE.Vector3(0, 0.02, -0.01)), at(rz1, 1).add(new THREE.Vector3(0, 0.02, 0.01)), 0.075, TRIM));
       }
-      const liner = new THREE.PlaneGeometry(2 * (C.hw((rz0 + rz1) / 2) - 0.32), rz1 - rz0);
+      { // traverse au-dessus du pare-brise, d'un montant à l'autre
+        const x = C.hw(rz0) - 0.26, y = yAt(rz0) - 0.065;
+        parts.push(beam(new THREE.Vector3(-x, y, rz0), new THREE.Vector3(x, y, rz0), 0.075, TRIM));
+      }
+      const liner = new THREE.PlaneGeometry(2 * (C.hw((rz0 + rz1) / 2) - 0.27), rz1 - rz0 + 0.06);
       liner.rotateX(Math.PI / 2); // face vers le bas
       liner.translate(0, ry - 0.04, (rz0 + rz1) / 2);
       parts.push(finish(liner, 0x3a3b3f, FX.TRIM));
@@ -1045,6 +1061,7 @@ export const carEye = (type) => carEyeOf(carSpec(type));
 
 // JANTES (16/12/2026) : un dessin par modèle — [dessin, teinte, étrier]
 const RIM_STYLE = {
+  hyper: ['y', 0x55585d, 0xb3261e],
   citadine: ['turbine', 0xa9aeb4, 0x3a3c40], berline: ['dix', 0xb7bcc2, 0x3a3c40],
   coupe: ['y', 0xa3a8ae, 0x9a1c18], suv: ['six', 0x666c73, 0x3a3c40],
   utilitaire: ['acier', 0x3a3c40, 0x2a2b2e], sport: ['y', 0x737980, 0xc8261c],
@@ -1667,13 +1684,14 @@ export function createCarRig(type, paint) {
     sway.add(glass);
   }
   let paint0 = paint;
-  return {
+  const rig = {
     type, spec: S, group, sway, body, wheels, material: mat,
     get paint() { return paint0; }, // relu par controls.netState : les autres voient la même teinte
     setPaint(hex) { paint0 = hex; body.setColorAt(0, new THREE.Color(hex)); body.instanceColor.needsUpdate = true; },
     setBrake(k) { mat.userData.uBrake.value = k; },
     setLights(k) { mat.userData.uLights.value = k; },
   };
+  return type === 'hyper' ? habiller(rig) : rig;
 }
 
 // UNE voiture en pièces partagée pour la voiture qu'on conduit (berlines

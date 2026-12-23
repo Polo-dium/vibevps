@@ -71,6 +71,8 @@ CAR_TYPES.forEach((t, i) => {
     rig.group.rotation.y = Math.PI / 2;
     if (NUIT) rig.setLights(1);
     scene.add(rig.group);
+    rig.setInterieur?.(P.has('dedans'));
+    if (rig.pret) window.attente = rig.pret;
     return;
   }
   const im = new THREE.InstancedMesh(geoOf(t), mat, 1);
@@ -98,6 +100,7 @@ window.CAR_TYPES = CAR_TYPES;
 window.siege = (i) => { const e = carEye(CAR_TYPES[i]); window.camAt(i, [e.x, e.y, e.z], [e.x, e.y - 0.05, e.z - 5]); cam.near = 0.03; cam.fov = 75; cam.updateProjectionMatrix(); r.render(scene, cam); };
 // caméra libre autour de la voiture i (repère de la voiture : avant en -z)
 window.camAt = (i, p, t) => { const X = carX(i); cam.position.set(X + p[2], p[1], -p[0]); cam.lookAt(X + t[2], t[1], -t[0]); r.render(scene, cam); };
+await window.attente; // (l'hypersportive est un fichier)
 window.vue(+(P.get('vue') ?? 0));
 </script>
 </body></html>
