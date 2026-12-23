@@ -18,7 +18,7 @@ const CX = -0.343; // axe du conducteur = milieu du combiné
 /** œil du conducteur dans cet habitacle (controls.js, carSeatCam) */
 export const OEIL = { x: CX, y: 1.05, z: 0.12 };
 const PLANCHE = [0, 0.7, -0.5], VOLANT = [CX, 0.825, -0.335], INCLINE = -0.36;
-const PORTE = [-0.834, 0.522, -0.14], RETRO = [0, 1.2, -0.322];
+const PORTE = [-0.834, 0.5, -0.14], RETRO = [0, 1.2, -0.322];
 const BUTEE = 1.9; // rad au volant à plein braquage
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);

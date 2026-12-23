@@ -15,6 +15,7 @@ const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersp
 // voitures de la rue : tout le modèle, roues et habitacle compris, est agrandi
 export const TAILLE = 1.08;
 const OEIL_T = { ...OEIL, x: OEIL.x * TAILLE, y: OEIL.y * TAILLE, z: OEIL.z * TAILLE };
+const RETRO_HAUT = 0.065; // m, vue intérieure seulement
 const promesses = {};
 let chargeur = null;
 const outil = () => (chargeur ??= Promise.all([
@@ -69,8 +70,11 @@ function matiere(src, feux, objet) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uHyS: uS, uHyT: uT, uHyF: feux.lights, uHyB: feux.brake, uHyD: feux.dedans ??= { value: 0 } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uHyS; uniform vec3 uHyT; varying vec3 vHy;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHy = position * uHyS + uHyT;');
+      .replace('#include <common>', `#include <common>\nuniform float uHyS; uniform vec3 uHyT; varying vec3 vHy;${caisse ? ' uniform float uHyD;' : ''}`)
+      // à bord, la portière cachait la moitié basse des rétroviseurs : ils montent de
+      // RETRO_HAUT, leur pied s'étire (rien ne change vu de dehors)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHy = position * uHyS + uHyT;${caisse ? `
+        if ( uHyD > 0.5 && abs( vHy.x ) > 0.74 && vHy.z > -0.86 && vHy.z < -0.42 ) transformed.y += ${RETRO_HAUT.toFixed(3)} / uHyS * smoothstep( 0.72, 0.8, vHy.y );` : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uHyF; uniform float uHyB; varying vec3 vHy; uniform float uHyD;')
       .replace('#include <map_fragment>', `${caisse ? `// à bord : la coque a aussi des parois et des sièges intérieurs sommaires ;
