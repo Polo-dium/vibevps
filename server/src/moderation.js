@@ -358,7 +358,7 @@ const reportQuota = new Map(); // reporter → { hour, n }
 // Renvoie { ok, message, hideTag?, mute? } ou lève { status, message }
 export function report(player, body = {}) {
   const kind = String(body.kind ?? '');
-  if (!['tag', 'joueur', 'pnj', 'appel'].includes(kind)) throw httpError(400, 'Signalement inconnu.');
+  if (!['tag', 'joueur', 'pnj', 'appel', 'idee'].includes(kind)) throw httpError(400, 'Signalement inconnu.');
   const reason = REASONS[body.reason] ? body.reason : 'autre';
   const note = String(body.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
   const now = Date.now();
@@ -407,6 +407,17 @@ export function report(player, body = {}) {
       sanction(target.id, 'mute', 1, 'signalé par plusieurs joueurs');
       out.mute = target.id;
     }
+    return out;
+  }
+  if (kind === 'idee') { // proposition d'un panneau (idees.js)
+    const x = db.prepare(`SELECT i.id, i.text, i.player_id, p.name FROM ideas i JOIN players p ON p.id = i.player_id WHERE i.id = ?`).get(Number(body.target));
+    if (!x) throw httpError(404, 'Cette proposition n’existe plus.');
+    if (x.player_id === player.id) throw httpError(400, 'C’est ta propre proposition !');
+    const cle = String(x.id);
+    if (st.alreadyReported.get('idee', cle, player.id)) return { ok: true, message: 'Déjà signalé, merci.' };
+    Object.assign(row, { target: cle, target_player: x.player_id, target_name: x.name, excerpt: JSON.stringify([{ text: x.text }]) });
+    st.addReport.run(row);
+    if (st.distinctReporters.get('idee', cle, now - 7 * DAY).n >= 3) db.prepare(`UPDATE ideas SET hidden = 1 WHERE id = ?`).run(x.id);
     return out;
   }
   if (kind === 'pnj') {

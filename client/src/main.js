@@ -12,6 +12,8 @@ import { createSommets } from './world/sommets.js';
 import { createVoyage } from './world/voyage.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
+import { boutonAbandon } from './world/departs.js';
+import { createIdees } from './ui/idees.js';
 import { createCocoVille } from './world/cocoVille.js';
 import { buildRange } from './world/range.js';
 import { buildLoot } from './world/loot.js';
@@ -1075,11 +1077,16 @@ async function boot() {
     },
     onDaily: applyDaily,
   });
+  // Panneaux « idées » et « bugs » : façade de la salle, menu ☰ → Social (ui/idees.js)
+  const idees = createIdees({ ctx, ui, net, audio, getInfo: () => { const p = ctx.playerPos?.(); return `${ctx.ville ?? 'lyon'} · ${p ? `${Math.round(p.x)}, ${Math.round(p.z)}` : '?'} · ${quality.level} · ${IS_TOUCH ? 'tactile' : 'clavier'}`; } });
+  ctx.idees = idees;
   const arcade = buildArcade(ctx, {
     onPlayGame: (game) => shell.open(game),
     onOpenCreator: () => ui.openCreator(),
+    onIdees: (kind) => idees.open(kind),
   });
   arcade.syncMachines(state.games);
+  idees.surChange(arcade.peindrePanneaux);
 
   // (monde hors de Lyon : ni stand de tir, ni pétanque, ni parkour de Bellecour)
   const range = ctx.ville ? { update() {} } : buildRange(RANGE.rot ? rotatedCtx(ctx, RANGE.rot.cx, RANGE.rot.cz, RANGE.rot.yaw) : ctx, {
@@ -2166,35 +2173,16 @@ async function boot() {
       countCalls: (on) => { state.benchCalls = on; },
     }));
   }
-  // Entrée PERMANENTE de l'arène : un portail doré au pied de Louis XIV
-  // (la zone du Roi de la colline n'y mène qu'un tour sur trois)
-  {
-    const roi = ctx.pois?.find((p) => p.id === 'roi');
-    if (roi) {
-      const gx = roi.x, gz = roi.z + 9.5;
-      const gy = ctx.terrainHeight?.(gx, gz) ?? 0;
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(1.5, 0.14, 8, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: 0.85 })
-      );
-      ring.position.set(gx, gy + 1.9, gz);
-      ring.userData.noShadow = true;
-      ring.userData.repereJeu = true; // masqué par le mode tournage
-      scene.add(ring);
-      ctx.interactables.push({
-        x: gx, z: gz, r: 2.6,
-        label: '⛈️ E — Arène de Bellecour (bots, modes, équipes)',
-        action: () => { if (!hifi.active) hifi.enter('arcade', 'Bellecour'); },
-      });
-    }
-  }
+  // Entrée de l'arène : sa borne, dans la salle d'arcade (world/departs.js) —
+  // plus d'anneau au pied de Louis XIV (23/12/2026, demande de Polo)
+  ctx.entrerArene = () => { if (!hifi.active) hifi.enter('arcade', 'Bellecour'); };
+  if (!ctx.ville) boutonAbandon(ctx);
 
   // Roi de la colline : la zone dorée tirée au sort toutes les 10 min
   if (!ctx.ville) createKoth(ctx, {
     setBanner: ui.setBanner,
     notify: ui.toast,
     onScore: (s) => submitScore('koth', s),
-    onEnterHiFi: (poi) => hifi.enter(poi.id, poi.nom),
     onLeaveHiFi: () => hifi.exit(),
     isInHiFi: () => Boolean(hifi.active),
   });
@@ -2876,7 +2864,8 @@ async function boot() {
   let nearestInteractable = null;
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
-      if (report.isOpen()) report.close();
+      if (idees.isOpen()) idees.close();
+      else if (report.isOpen()) report.close();
       if (clips.isOpen()) clips.close();
       if (quartiers.isOpen()) quartiers.close();
       if (talk.isOpen()) talk.close();
@@ -2962,6 +2951,7 @@ async function boot() {
       placeBoombox: () => toggleBoomboxPlacement(),
       admin: () => ui.toggleAdmin(),
       report: () => ctx.report?.open(),
+      idees: () => idees.open('idee'),
       quartiers: () => ctx.quartiers?.open(),
       crewInfo: () => ctx.quartiers?.crewInfo?.(),
       clip: () => ctx.clips?.open(),

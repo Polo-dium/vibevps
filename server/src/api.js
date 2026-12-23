@@ -17,6 +17,7 @@ import {
 
 setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
+import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
 import { goneState, goneAction, questStep, GONE_ITEM } from './quests.js';
 
 export const api = Router();
@@ -502,6 +503,24 @@ api.post('/report', auth, (req, res) => {
     res.status(err.status ?? 500).json({ error: err.message });
   }
 });
+
+// --- Panneaux « idées » et « bugs » (idees.js) -------------------------------
+const essai = (fn) => (req, res) => {
+  try { res.json(fn(req) ?? { ok: true }); } catch (err) { res.status(err.status ?? 500).json({ error: err.message }); }
+};
+api.get('/idees', auth, essai((req) => ({ liste: listerIdees(req.player), admin: Boolean(req.player.is_admin) })));
+api.post('/idees', auth, essai((req) => {
+  const id = proposerIdee(req.player, req.body ?? {});
+  broadcast({ t: 'idees' });
+  return { ok: true, id };
+}));
+api.post('/idees/:id/vote', auth, essai((req) => voterIdee(req.player, req.params.id, Number(req.body?.v))));
+api.post('/idees/:id/statut', auth, adminOnly, essai((req) => {
+  const { playerId, notice } = deciderIdee(req.params.id, req.body ?? {});
+  if (notice) sendToPlayer(playerId, { t: 'avis', ...notice });
+  broadcast({ t: 'idees' });
+}));
+api.post('/me/avis/:id', auth, essai((req) => avisVu(req.player.id, req.params.id)));
 
 // --- Défis quotidiens ------------------------------------------------------
 

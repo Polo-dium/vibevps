@@ -2184,3 +2184,39 @@ body.jumelles #vise-sommet { z-index: 61 !important; }
 #radio-hud b { display: block; font-size: 15px; } #radio-hud span { font-weight: 400; font-size: 12.5px; opacity: 0.8; }
 #tb-autoradio { right: 200px; bottom: 96px; width: 56px; height: 56px; font-size: 22px; }
 @media (max-height: 500px) { #tb-autoradio { right: 194px; bottom: 90px; width: 50px; height: 50px; } }
+
+/* 23/12/2026 : idées et bugs (ui/idees.js), abandon d'une course (world/departs.js) */
+.idees-panel { width: min(680px, 94vw); height: min(640px, 90vh); display: flex; flex-direction: column; gap: 10px; text-align: left; box-sizing: border-box; }
+.idees-tete { display: flex; justify-content: space-between; gap: 8px; }
+.idees-onglets { display: flex; gap: 6px; flex-wrap: wrap; }
+.idees-panel button { width: auto; margin: 0; padding: 8px 14px; min-height: 40px; font-size: 14px; touch-action: manipulation; }
+.idees-onglets button { background: #1a2433; color: #cfdae8; }
+.idees-onglets button.on { background: #ffe14d; color: #14181f; }
+#idees-form { display: flex; gap: 8px; align-items: stretch; }
+#idees-form textarea { flex: 1; min-width: 0; margin: 0; resize: none; font: 500 15px system-ui, sans-serif; }
+#idees-liste { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; }
+.idee { display: flex; gap: 12px; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
+.idee-votes { display: flex; flex-direction: column; gap: 5px; }
+.idee-votes button { min-width: 62px; padding: 6px 8px; background: #1a2433; color: #cfdae8; }
+.idee-votes button.on { background: #00c9a8; color: #06130f; }
+.idee-votes button + button.on { background: #ff6b5e; color: #1c0705; }
+.idee-votes button:disabled { opacity: 0.55; }
+.idee-corps { flex: 1; min-width: 0; font: 500 15px/1.4 system-ui, sans-serif; color: #eef3f9; overflow-wrap: anywhere; }
+.idee-corps p { margin: 0 0 6px; }
+.idee-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: #a5b3c6; }
+.idee-meta b { color: #ffe14d; }
+.idee-st { padding: 2px 8px; border-radius: 9px; background: #2b3a52; color: #e6eef8; }
+.idee-st.fait { background: #1e5a35; }
+.idees-panel .idee-signal { margin-left: auto; padding: 2px 10px; min-height: 30px; background: transparent; color: #8fa0b6; }
+.idee-rep { margin-top: 5px; color: #8fe0c8; font-size: 14px; }
+.idee-admin { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 12px; }
+.idee-admin input { flex: 1; min-width: 140px; margin: 0; padding: 6px; }
+.idee-admin select { background: #0c111b; color: #e8eef8; border-radius: 6px; }
+.idee-admin i { width: 100%; color: #8fa0b6; }
+#avis { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); z-index: 58; width: min(420px, 88vw); box-sizing: border-box; padding: 16px 18px; border-radius: 14px; background: #14202c; border: 2px solid #ffe14d; color: #eef3f9; font: 500 15px/1.4 system-ui, sans-serif; text-align: center; }
+#avis b { font-size: 18px; color: #ffe14d; }
+#avis p { margin: 8px 0 12px; overflow-wrap: anywhere; }
+#avis button { width: auto; margin: 0; min-height: 42px; padding: 8px 26px; touch-action: manipulation; pointer-events: auto; }
+#abandon-course { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 200px); transform: translateX(-50%); z-index: 22; width: auto; margin: 0; padding: 8px 14px; min-height: 40px; background: rgba(12, 18, 28, 0.78); color: #ffd7d2; border: 1px solid #ff6b5e; border-radius: 20px; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
+/* messages : à gauche du bouton ☰ (ils passaient dessous) */
+@media (pointer: coarse) { #toasts { right: calc(env(safe-area-inset-right) + 92px); } }

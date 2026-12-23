@@ -82,9 +82,14 @@ function merge(spans) {
     const foot = out.find((t) => t.kind === 'foot' && s.kind === 'road' && s.w <= 4.5 &&
       Math.abs(t.ax * s.ax + t.az * s.az) > 0.94 && Math.hypot(t.cx - s.cx, t.cz - s.cz) < 12 * MAP.k);
     if (foot) continue;
+    // (23/12/2026) deux ponts VOISINS de noms différents ne font pas un seul
+    // pont : Kitchener-Marchand (33 m au nord de l'autoroute) était avalé par
+    // celle-ci, sa rue finissait dans la Saône et La Choulans partait de l'eau
+    const ecart = (t) => Math.abs(-(s.cx - t.cx) * t.az + (s.cz - t.cz) * t.ax);
     const o = out.find((t) => t.kind === s.kind &&
       Math.abs(t.ax * s.ax + t.az * s.az) > 0.94 &&
-      Math.hypot(t.cx - s.cx, t.cz - s.cz) < 18 * MAP.k);
+      Math.hypot(t.cx - s.cx, t.cz - s.cz) < 18 * MAP.k &&
+      (key(t.n) === key(s.n) || ecart(t) < (t.wide ?? 2) + roadWidthOf(s.w) / 2 + 3));
     if (!o) { out.push({ ...s, wide: roadWidthOf(s.w) / 2 }); continue; }
     const d = Math.abs(-(s.cx - o.cx) * o.az + (s.cz - o.cz) * o.ax); // écart en travers
     o.wide = Math.max(o.wide, d / 2 + roadWidthOf(Math.max(o.w, s.w)) / 2);

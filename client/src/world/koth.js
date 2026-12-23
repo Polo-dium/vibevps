@@ -9,7 +9,7 @@ import { MAP } from './mapScale.js';
 const ROUND_MS = 10 * 60 * 1000;
 const ZONE_R = 12;
 
-export function createKoth(ctx, { setBanner, notify, onScore, onEnterHiFi, onLeaveHiFi, isInHiFi }) {
+export function createKoth(ctx, { setBanner, notify, onScore, onLeaveHiFi, isInHiFi }) {
   // Candidats stables : mêmes ids de POI chez tous les clients (même build,
   // même ville). L'ordre de cette liste fait partie du protocole implicite.
   const IDS = ['roue', 'arcade', 'musee', 'basilique', 'stand', 'bouchon', 'petanque', 'crayon'];
@@ -45,14 +45,7 @@ export function createKoth(ctx, { setBanner, notify, onScore, onEnterHiFi, onLea
   let cur = spots[0];
   let wasInside = false;
 
-  // Porte d'entrée vers la version haute fidélité du lieu : une borne au
-  // centre de la zone, qui suit la zone d'un tour à l'autre.
-  const gate = {
-    x: cur.x, z: cur.z, r: ZONE_R,
-    label: '', // rempli à chaque changement de zone
-    action: () => onEnterHiFi?.(cur),
-  };
-  if (onEnterHiFi) ctx.interactables.push(gate);
+  // (23/12/2026 : l'arène ne s'ouvre plus d'ici mais de sa borne, dans la salle d'arcade)
   // Portail de retour, à l'intérieur de la carte haute fidélité
   if (onLeaveHiFi) {
     ctx.interactables.push({
@@ -75,9 +68,6 @@ export function createKoth(ctx, { setBanner, notify, onScore, onEnterHiFi, onLea
       const y = Math.max(0, ctx.terrainHeight?.(cur.x, cur.z) ?? 0);
       zone.position.set(cur.x, y + 1.2, cur.z);
       beam.position.set(cur.x, y + 86, cur.z);
-      gate.x = cur.x;
-      gate.z = cur.z;
-      gate.label = `🏛️ E — Entrer dans ${cur.nom} en haute fidélité`;
       notify?.(`👑 ROI DE LA COLLINE : la zone est à ${cur.nom} — tiens la position !`);
     }
     zone.rotation.y += dt * 0.4;

@@ -51,6 +51,8 @@ function buildCourse(ctx) {
 
 export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
   const course = buildCourse(ctx);
+  // le premier anneau tombait derrière la salle d'arcade, d'où l'on part désormais
+  if (ctx.arcadeRepere && course.length > 6) course.shift();
 
   // Anneaux : l'actif en orange vif, le suivant en fantôme — les autres
   // cachés. Matériaux additifs partagés, zéro vraie lumière.
@@ -75,18 +77,22 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
     return m;
   });
 
-  // Portique de départ à Bellecour
-  const B = ctx.bellecourRect ?? BELLECOUR;
-  const startX = B.minX + 26 * MAP.k, startZ = B.minZ + 26 * MAP.k;
-  const gate = new THREE.Mesh(
-    new THREE.TorusGeometry(3.4, 0.3, 8, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-  );
-  gate.position.set(startX, 3.4, startZ);
-  gate.userData.noShadow = true;
-  gate.userData.repereJeu = true; // masqué par le mode tournage
-  ctx.scene.add(gate);
+  // Départ : la porte de la salle d'arcade (borne « Grand Prix », departs.js).
+  // L'ancien portique doré était planté au bord de la place et, depuis
+  // l'échelle réelle, traversait la façade de la salle.
+  const B = ctx.bellecourRect ?? BELLECOUR, rep = ctx.arcadeRepere;
+  const [startX, startZ] = rep ? rep.monde(0, rep.d / 2 + 4) : [B.minX + 26 * MAP.k, B.minZ + 26 * MAP.k];
   ctx.pois?.push({ id: 'grand-prix', nom: 'Grand Prix de Lyon', emoji: '🏁', x: startX, z: startZ });
+  // ligne de départ : à côté de la salle, du côté du premier anneau, face à lui
+  let gx = startX, gz = startZ;
+  if (rep) {
+    const [cx, cz] = rep.monde(0, 0), dx = course[0][0] - cx, dz = course[0][2] - cz, l = Math.hypot(dx, dz) || 1;
+    gx = cx + (dx / l) * 24; gz = cz + (dz / l) * 24;
+  }
+  (ctx.courses ??= {}).grandPrix = {
+    x: gx, z: gz, ry: Math.atan2(-(course[0][0] - gx), -(course[0][2] - gz)),
+    partir: () => { if (!racing) start(); }, enCours: () => racing, abandonner: () => abort('🏁 Course abandonnée.'),
+  };
 
   // Colonne de lumière vers le ciel au-dessus de l'anneau actif : visible
   // de loin par-dessus les toits — fini les anneaux introuvables.
@@ -107,12 +113,6 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
   let t0 = 0;
   let best = null;
 
-  ctx.interactables.push({
-    x: startX, z: startZ, r: 6,
-    label: 'E — Grand Prix de Lyon (course chrono)',
-    action: () => (racing ? abort('🏁 Course abandonnée.') : start()),
-  });
-
   function start() {
     reel=ctx.clips?.highlights?.begin('Grand Prix de Lyon');
     lastGate=0;
@@ -120,7 +120,7 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
     cp = 0;
     t0 = performance.now();
     showRings();
-    notify('🏁 GRAND PRIX DE LYON ! Traverse les anneaux orange — à pied, en jetpack ou en voiture. E au portique pour abandonner.');
+    notify('🏁 GRAND PRIX DE LYON ! Traverse les anneaux orange — à pied, en jetpack ou en voiture.');
     audio?.reward?.();
   }
 
@@ -148,10 +148,7 @@ export function createRace(ctx, { setBanner, notify, onFinish, audio }) {
 
   const fmt = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}.${String(Math.floor((ms % 1000) / 100))}`;
 
-  let t = 0;
   ctx.updatables.push((dt) => {
-    t += dt;
-    gate.rotation.y = Math.sin(t * 0.6) * 0.25;
     if (!racing) return;
     const elapsed = performance.now() - t0;
     if (elapsed > TIMEOUT_MS) return abort('🏁 Trop long, gone — course abandonnée. Retente ta chance !');

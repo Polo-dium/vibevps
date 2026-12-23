@@ -412,8 +412,8 @@ function buildMarteauModel() {
   const wood = PBR.wood(0x9a6a35);
   const steel = PBR.steel(0x7d848e);
   const grip = PBR.polymer(0x9b2a22);
-  k.tube(0.019, 0.06, 0.56, -0.05, wood, 0, 12, 0.023);
-  k.tube(0.025, 0.06, 0.2, -0.05, grip, 0, 12); // poignée caoutchouc
+  k.tube(0.0145, 0.06, 0.56, -0.05, wood, 0, 14, 0.0165);
+  k.tube(0.0185, 0.06, 0.2, -0.05, grip, 0, 12); // poignée caoutchouc
   k.place(new THREE.BoxGeometry(0.17, 0.062, 0.062), steel, 0, -0.05, -0.54);
   k.place(new THREE.CylinderGeometry(0.042, 0.048, 0.05, 14), steel, 0.1, -0.05, -0.54, 0, 0, Math.PI / 2);
   k.place(new THREE.CylinderGeometry(0.046, 0.046, 0.012, 14), steel, 0.13, -0.05, -0.54, 0, 0, Math.PI / 2);
@@ -426,9 +426,9 @@ function buildMarteauModel() {
 // La tavelle de Guignol : bâton de théâtre, poignée gainée, ruban rouge
 function buildBatonModel() {
   const k = kit();
-  k.tube(0.02, 0.0, 0.72, -0.03, PBR.wood(0xa87b42), 0, 10, 0.024);
-  k.tube(0.028, -0.03, 0.11, -0.03, PBR.fabric(0x54371e), 0, 10);
-  k.tube(0.026, 0.62, 0.66, -0.03, PBR.fabric(0xa62633), 0, 10);
+  k.tube(0.019, 0.0, 0.72, -0.03, PBR.wood(0xa87b42), 0, 14, 0.0165);
+  k.tube(0.019, -0.03, 0.11, -0.03, PBR.fabric(0x54371e), 0, 14);
+  k.tube(0.022, 0.62, 0.66, -0.03, PBR.fabric(0xa62633), 0, 10);
   return k.bake();
 }
 

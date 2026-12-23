@@ -119,6 +119,7 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
   const gates=gatesFor(course,(x,z)=>ctx.terrainHeight(x,z));
   const first=gates[0], finish=gates.at(-1), timer=timerFor(gates);
   ctx.pois.push({id:course.id,nom:course.name+' · Départ',emoji:'🏁',x:first.x,z:first.z});
+  (ctx.courses??={}).choulans={x:first.x,z:first.z,dx:first.dx,dz:first.dz}; // borne « Voiture » (departs.js)
   const key='lyon_hill_v1_'+course.id;
   let best=null, splits=[], delta='', until=0;
   try {

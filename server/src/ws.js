@@ -1,3 +1,4 @@
+import { avisEnAttente } from './idees.js';
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
 import { q, db } from './db.js';
@@ -125,6 +126,8 @@ export function setupWs(httpServer) {
           id: pid, x: s.x, z: s.z, ry: s.ry, heldBy: s.heldBy,
         }));
         ws.send(JSON.stringify({ t: 'hello', id, players: others, friend, planes: planeList }));
+        // idée réalisée, bug corrigé… pendant son absence (idees.js)
+        for (const a of avisEnAttente(player.id)) ws.send(JSON.stringify({ t: 'avis', ...a }));
         // un joueur immobile ne renvoie plus rien : le nouveau venu reçoit tout
         // de suite l'état complet de chacun (arme, voiture, équipement…)
         const tous = [...players].filter(([oid, o]) => oid !== id && o.txt).map(([, o]) => o.txt);

@@ -1,15 +1,16 @@
-import { TIME_ID, DRIFT_ID } from '../../../shared/choulans.js';
 import * as THREE from 'three';
 import { addBox } from './utils.js';
 import { makeTextTexture, makeGlowSprite } from './utils.js';
 import { ARCADE } from './layout.js';
 import { buildJetpackPad } from './city.js';
+import { estJouable } from '../games/shell.js';
+import { creerDeparts } from './departs.js';
 
-const BODY_MAT = new THREE.MeshLambertMaterial({ color: 0x171e30 });
-const PANEL_MAT = new THREE.MeshLambertMaterial({ color: 0x2a3550 });
+const BODY_MAT = new THREE.MeshLambertMaterial({ color: 0x2b3552, emissive: 0x0d1220 }); // (lisible dans la salle sombre)
+const PANEL_MAT = new THREE.MeshLambertMaterial({ color: 0x3a4870, emissive: 0x10172a });
 const NEONS = [0x00ffd5, 0xff3df0, 0xffe14d, 0x4dff6a, 0xff7a4d, 0x4da6ff, 0xc44dff];
 
-export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
+export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
   const { x: acx, z: acz, w, d, h, doorWidth, doorHeight } = ARCADE;
   // Pavillon construit dans un repère LOCAL (centre à l'origine, porte vers
   // +z local), puis pivoté d'un seul bloc : sur le vrai Lyon, la porte
@@ -175,23 +176,21 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
   sign.position.set(cx, doorHeight + 2.6, south + 0.05);
   ctx.scene.add(sign);
 
-  // Panneaux d'expression de chaque côté de l'entrée : les joueurs écrivent
-  // dessus À LA BOMBE (surfaces taguables, partagées comme tous les tags).
-  // À gauche les bugs, à droite les idées / demandes d'implémentation.
-  for (const [side, title, accent] of [
-    [-1, '🐛 BUGS ICI', '#ff6b5e'],
-    [1, '💡 IDÉES ICI', '#ffe14d'],
-  ]) {
+  // PANNEAUX « BUGS » ET « IDÉES » de chaque côté de l'entrée (23/12/2026,
+  // demande de Polo) : les propositions les mieux votées et leur auteur y sont
+  // écrites ; E ouvre le panneau complet (écrire, voter — ui/idees.js).
+  const panneaux = {};
+  for (const [side, kind, title, accent] of [[-1, 'bug', '🐛 BUGS', '#ff6b5e'], [1, 'idee', '💡 IDÉES', '#ffe14d']]) {
     const px = cx + side * (doorWidth / 2 + 4.6);
-    addBox(ctx, {
-      x: px, y: 0.8, z: south + 0.12, w: 6.4, h: 3.4, d: 0.22,
-      color: 0x232a36, taggable: true, collider: false,
-    });
-    // Cadre clair + titre au-dessus
-    addBox(ctx, {
-      x: px, y: 0.62, z: south + 0.09, w: 6.8, h: 3.8, d: 0.12,
-      color: 0x8d96a2, collider: false,
-    });
+    addBox(ctx, { x: px, y: 0.62, z: south + 0.09, w: 6.8, h: 3.8, d: 0.12, color: 0x8d96a2, collider: false });
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 544;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.4), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.set(px, 2.5, south + 0.17);
+    ctx.scene.add(face);
+    panneaux[kind] = { c, tex, accent, vide: kind === 'bug' ? 'Un bug ? Écris-le ici.' : 'Une idée pour le jeu ? Écris-la ici.' };
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(6.6, 1.1),
       new THREE.MeshBasicMaterial({ map: makeTextTexture(title, { color: accent }), transparent: true })
@@ -199,13 +198,39 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
     label.position.set(px, 4.9, south + 0.16);
     ctx.scene.add(label);
     ctx.interactables.push({
-      x: px, z: south + 2, r: 3.5,
-      label: side < 0 ? 'Panneau des BUGS — écris à la bombe (F)' : 'Panneau des IDÉES — écris à la bombe (F)',
-      action: () => ctx.notify?.(side < 0
-        ? '🐛 Un bug ? Tague-le sur le panneau (F pour la bombe, T pour écrire un texte) !'
-        : '💡 Une idée pour le jeu ? Tague-la sur le panneau (F pour la bombe, T pour écrire un texte) !'),
+      x: px, z: south + 2, y: 1.9, r: 3.6,
+      label: side < 0 ? 'E — 🐛 Signaler un bug, voter' : 'E — 💡 Proposer une idée, voter',
+      action: () => onIdees?.(kind),
     });
   }
+  // liste : propositions triées par votes (idees.js) ; les réalisées en bas, avec merci
+  function peindrePanneaux(liste = []) {
+    for (const [kind, P] of Object.entries(panneaux)) {
+      const g = P.c.getContext('2d'), W = 1024, H = 544;
+      g.fillStyle = '#18202c'; g.fillRect(0, 0, W, H);
+      g.textBaseline = 'middle';
+      const L = liste.filter((x) => x.kind === kind), ouverts = L.filter((x) => x.status !== 'fait' && x.status !== 'refuse').slice(0, 4);
+      const fait = L.filter((x) => x.status === 'fait').sort((u, v) => v.status_at - u.status_at)[0];
+      const coupe = (t, w) => { if (g.measureText(t).width <= w) return t; while (t.length > 1 && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
+      if (!ouverts.length) {
+        g.fillStyle = P.accent; g.textAlign = 'center'; g.font = '700 44px system-ui, sans-serif';
+        g.fillText(P.vide, W / 2, H / 2 - 30);
+      }
+      ouverts.forEach((x, i) => {
+        const y = 20 + i * 104;
+        g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(20, y, W - 40, 94);
+        const n = x.pour - x.contre;
+        g.fillStyle = P.accent; g.textAlign = 'center'; g.font = '800 42px system-ui, sans-serif'; g.fillText(`${n > 0 ? '+' : ''}${n}`, 84, y + 48);
+        g.textAlign = 'left'; g.fillStyle = '#f2f6fb'; g.font = '600 34px system-ui, sans-serif'; g.fillText(coupe(x.text, W - 200), 150, y + 34);
+        g.fillStyle = '#9fb0c6'; g.font = '500 25px system-ui, sans-serif'; g.fillText(`${x.auteur}${x.status === 'encours' ? ' · en chantier' : x.status === 'prevu' ? ' · retenue' : ''}`, 150, y + 72);
+      });
+      g.textAlign = 'left'; g.font = '600 28px system-ui, sans-serif';
+      if (fait) { g.fillStyle = '#6fe08f'; g.fillText(coupe(`✔ ${fait.text}`, W - 420), 28, H - 56); g.textAlign = 'right'; g.fillText(coupe(`merci ${fait.auteur} !`, 340), W - 28, H - 56); }
+      g.textAlign = 'center'; g.fillStyle = '#c9d6e6'; g.font = '500 24px system-ui, sans-serif'; g.fillText('Approche-toi pour écrire et voter', W / 2, H - 20);
+      P.tex.needsUpdate = true;
+    }
+  }
+  peindrePanneaux();
 
   // Ambiance intérieure : halos néon (sprites additifs — de vraies
   // PointLights éclairaient chaque pixel de la ville entière)
@@ -229,18 +254,31 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
     ictx.scene.add(strip);
   }
 
-  // Emplacements de bornes : mur nord, murs latéraux, îlot central
+  // BORNES À JOUER SUR PLACE : mur du fond (du centre vers les côtés), mur est,
+  // puis l'îlot central. Le mur OUEST est réservé aux DÉPARTS (departs.js).
   const slots = [];
-  for (let i = 0; i < 10; i++) {
-    slots.push({ x: west + 2 + i * 2.85, z: north + 1.4, ry: 0 });
-  }
-  for (let i = 0; i < 5; i++) {
-    slots.push({ x: west + 1.3, z: north + 4.5 + i * 2.7, ry: Math.PI / 2 });
-    slots.push({ x: east - 1.3, z: north + 4.5 + i * 2.7, ry: -Math.PI / 2 });
-  }
+  for (let i = 0; i < 9; i++) slots.push({ x: west + 5.4 + i * 2.85, z: north + 1.4, ry: 0 });
+  slots.sort((p, q) => Math.abs(p.x) - Math.abs(q.x));
+  for (let i = 0; i < 4; i++) slots.push({ x: east - 1.3, z: north + 4.5 + i * 2.7, ry: -Math.PI / 2 });
   for (let i = 0; i < 8; i++) {
-    slots.push({ x: west + 5 + i * 2.85, z: cz + 0.8, ry: Math.PI });
-    slots.push({ x: west + 5 + i * 2.85, z: cz + 2.6, ry: 0 });
+    slots.push({ x: west + 7.6 + i * 2.85, z: cz + 0.8, ry: Math.PI });
+    slots.push({ x: west + 7.6 + i * 2.85, z: cz + 2.6, ry: 0 });
+  }
+  for (let i = 0; i < 6; i++) slots.push({ x: west + 7.6 + i * 2.85, z: cz - 3.4, ry: Math.PI });
+
+  const enseigne = (texte, color, w2, x, y, z, ry) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, w2 / 8), new THREE.MeshBasicMaterial({ map: makeTextTexture(texte, { color, width: 1024 }), transparent: true }));
+    m.position.set(x, y, z); m.rotation.y = ry;
+    ictx.scene.add(m);
+  };
+  enseigne('À JOUER ICI', '#ff3df0', 9, cx, 3.6, north + t + 0.06, 0);
+  if (!realCtx.ville) {
+    enseigne('DÉPARTS', '#ffc94d', 9, west + t + 0.06, 4.1, cz - 0.3, Math.PI / 2);
+    creerDeparts(realCtx).forEach((d, i) => buildTotem(ictx, { ...d, x: west + 1.15, z: north + 2.4 + i * 2.5 }));
+    // sol des départs : bande ambre, pour les séparer d'un coup d'œil
+    const bande = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 15.4), new THREE.MeshBasicMaterial({ color: 0x3a2a10 }));
+    bande.rotation.x = -Math.PI / 2; bande.position.set(west + 2.35, 0.045, cz - 0.35);
+    ictx.scene.add(bande);
   }
 
   // Borne « créateur » (IA) près de l'entrée
@@ -255,23 +293,24 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
 
   // Jetpack posé dans la salle, près de l'entrée : on s'équipe et on décolle
   // direct par la porte (plus besoin d'aller jusqu'à la Confluence)
-  buildJetpackPad(ictx, cx, south - 4.5);
+  // (à droite de l'entrée : au milieu il cachait la salle)
+  buildJetpackPad(ictx, cx + 6.2, south - 3.4);
 
   const placed = new Map(); // gameId -> true
   let nextSlot = 0;
 
   function syncMachines(games) {
     for (const game of games) {
-      // Le stand de tir, le PvP et la guerre de tags ont un leaderboard
-      // mais pas de borne physique dans la salle
-      if (game.id === 'shooting-range' || game.id === 'pvp' || game.id === 'graff' ||
-          game.id === TIME_ID || game.id === DRIFT_ID || placed.has(game.id)) continue;
+      // Seuls les jeux jouables SUR PLACE ont une borne : courses, arène, pêche…
+      // n'ont qu'un classement et se lancent depuis les Départs (elles
+      // répondaient « Cette borne n'a pas de jeu jouable »)
+      if (!estJouable(game) || placed.has(game.id)) continue;
       if (nextSlot >= slots.length) return;
       const slot = slots[nextSlot++];
       placed.set(game.id, true);
       buildMachine(ictx, {
         x: slot.x, z: slot.z, ry: slot.ry,
-        title: game.title,
+        title: game.title, jeu: game.id,
         accent: NEONS[(nextSlot - 1) % NEONS.length],
         label: `E — Jouer à ${game.title}` + (game.creator ? ` (par ${game.creator})` : ''),
         action: () => onPlayGame(game),
@@ -279,10 +318,74 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator }) {
     }
   }
 
-  return { syncMachines };
+  return { syncMachines, peindrePanneaux };
 }
 
-function buildMachine(ctx, { x, z, ry, title, accent, label, action, creator = false }) {
+// BORNE DE DÉPART : un totem d'affichage, haut et plat, à grande affiche — rien à
+// voir avec un meuble d'arcade à manettes. Tourné vers l'est (mur ouest).
+function buildTotem(ctx, { titre, sous, emoji, couleur, label, ouvrir, x, z }) {
+  const g0 = new THREE.Group(), clair = new THREE.MeshBasicMaterial({ color: couleur });
+  const corps = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.9, 0.28), new THREE.MeshLambertMaterial({ color: 0xd9dee6, emissive: 0x2c3036 }));
+  corps.position.y = 1.55; g0.add(corps);
+  const pied = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.12, 0.75), new THREE.MeshLambertMaterial({ color: 0x4a525e, emissive: 0x14171b }));
+  pied.position.y = 0.09; g0.add(pied);
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 672;
+  const g = c.getContext('2d');
+  const fond = g.createLinearGradient(0, 0, 0, 672);
+  fond.addColorStop(0, couleur); fond.addColorStop(0.62, '#1a2330'); fond.addColorStop(1, '#0d131c');
+  g.fillStyle = fond; g.fillRect(0, 0, 384, 672);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(192, 190, 124, 0, 7); g.fill();
+  g.font = '150px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif'; g.fillStyle = '#10151d'; g.fillText(emoji, 192, 200);
+  let px = 74; do { g.font = `900 ${px}px system-ui, sans-serif`; px -= 3; } while (g.measureText(titre).width > 350);
+  g.fillStyle = '#fff'; g.fillText(titre, 192, 402);
+  g.font = '600 29px system-ui, sans-serif'; g.fillStyle = '#d5dfec';
+  sous.forEach((l, i) => g.fillText(l, 192, 462 + i * 38, 356));
+  g.fillStyle = couleur; g.fillRect(42, 566, 300, 70);
+  g.fillStyle = '#10151d'; g.font = '900 38px system-ui, sans-serif'; g.fillText('DÉPART ➜', 192, 603);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const affiche = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.625), new THREE.MeshBasicMaterial({ map: tex }));
+  affiche.position.set(0, 1.56, 0.146); g0.add(affiche);
+  for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.9, 0.3), clair); b.position.set(s * 0.87, 1.55, 0); g0.add(b); }
+  g0.position.set(x, 0, z); g0.rotation.y = Math.PI / 2;
+  ctx.scene.add(g0);
+  ctx.colliders.push({ minX: x - 0.4, maxX: x + 0.4, minY: 0, maxY: 3, minZ: z - 0.95, maxZ: z + 0.95 });
+  ctx.interactables.push({ x: x + 0.5, z, y: 1.5, r: 2.4, label, action: ouvrir });
+}
+
+// Écran d'une borne : une image du jeu, pas seulement son nom
+function ecranDeJeu(jeu, title, accent) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 192;
+  const g = c.getContext('2d'), col = '#' + new THREE.Color(accent).getHexString();
+  g.fillStyle = '#05070f'; g.fillRect(0, 0, 256, 192);
+  const carre = (x, y, k, s = 16) => { g.fillStyle = k; g.fillRect(x + 1, y + 1, s - 2, s - 2); };
+  if (jeu === 'tetris') {
+    ['#..##....##..#.', '##.###..####.##', '#####.#########', '####.##########'].forEach((l, j) => [...l].forEach((ch, i) => ch === '#' && carre(8 + i * 16, 124 + j * 16, ['#00d8f0', '#ff9000', '#c040f0', '#00e060', '#ff3050'][(i * 3 + j) % 5])));
+    [[6, 1], [6, 2], [7, 2], [6, 3]].forEach(([i, j]) => carre(8 + i * 16, 16 + j * 16, '#c040f0'));
+  } else if (jeu === 'pacman') {
+    g.strokeStyle = '#2a50ff'; g.lineWidth = 5; g.strokeRect(12, 40, 232, 112);
+    g.fillStyle = '#ffe000'; g.beginPath(); g.moveTo(74, 96); g.arc(74, 96, 32, 0.6, 5.68); g.fill();
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(122 + i * 22, 96, 4, 0, 7); g.fill(); }
+    g.fillStyle = '#ff4060'; g.beginPath(); g.arc(214, 92, 20, Math.PI, 0); g.lineTo(234, 116); g.lineTo(194, 116); g.fill();
+  } else if (jeu === 'snake') {
+    [[3, 8], [4, 8], [5, 8], [6, 8], [6, 7], [6, 6], [6, 5], [7, 5], [8, 5], [9, 5], [10, 5]].forEach(([i, j], n) => carre(i * 16, j * 16, n === 10 ? '#aaffaa' : '#00e060'));
+    g.fillStyle = '#ff3df0'; g.beginPath(); g.arc(216, 88, 8, 0, 7); g.fill();
+  } else if (jeu === 'breakout') {
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 7; i++) { g.fillStyle = ['#ff2050', '#ff9020', '#ffe020', '#40e060'][j]; if ((i * 7 + j * 5) % 6) g.fillRect(10 + i * 34, 22 + j * 18, 30, 13); }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(150, 128, 6, 0, 7); g.fill(); g.fillStyle = col; g.fillRect(100, 166, 64, 9);
+  } else {
+    g.fillStyle = col; g.textAlign = 'center'; g.font = 'bold 22px "Courier New", monospace';
+    const mots = title.split(' '), lignes = ['']; for (const m of mots) { if (g.measureText(`${lignes.at(-1)} ${m}`).width > 236) lignes.push(m); else lignes[lignes.length - 1] = `${lignes.at(-1)} ${m}`.trim(); }
+    lignes.slice(0, 4).forEach((l, i) => g.fillText(l, 128, 84 + i * 28, 240));
+    g.fillStyle = '#fff'; g.font = 'bold 15px "Courier New", monospace'; g.fillText(jeu ? 'PRESS START' : 'TON JEU ICI', 128, 176);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildMachine(ctx, { x, z, ry, title, accent, label, action, creator = false, jeu = null }) {
   const group = new THREE.Group();
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.9), creator ? PANEL_MAT : BODY_MAT);
@@ -297,34 +400,33 @@ function buildMachine(ctx, { x, z, ry, title, accent, label, action, creator = f
     group.add(side);
   }
 
-  // Écran
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.82, 0.62),
-    new THREE.MeshBasicMaterial({
-      map: makeTextTexture(title, {
-        color: '#' + new THREE.Color(accent).getHexString(),
-        width: 256, height: 192,
-        font: 'bold ' + (title.length > 8 ? 30 : 42) + 'px "Courier New", monospace',
-      }),
-    })
-  );
-  screen.position.set(0, 1.32, 0.452);
+  // Écran (au-dessus du pupitre ; il était à moitié enfoncé dans le meuble)
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), new THREE.MeshBasicMaterial({ map: ecranDeJeu(jeu, title, accent) }));
+  screen.position.set(0, 1.5, 0.49);
   screen.rotation.x = -0.1;
   group.add(screen);
 
-  // Marquee lumineux
+  // Fronton lumineux au nom du jeu
   const marquee = new THREE.Mesh(
     new THREE.BoxGeometry(1.14, 0.3, 0.92),
     new THREE.MeshLambertMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.55 })
   );
   marquee.position.y = 2.05;
   group.add(marquee);
+  const nom = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.275), new THREE.MeshBasicMaterial({ map: makeTextTexture(title, { color: '#' + new THREE.Color(accent).getHexString() }) }));
+  nom.position.set(0, 2.05, 0.465);
+  group.add(nom);
 
   // Panneau de commandes
   const panel = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.12, 0.42), PANEL_MAT);
   panel.position.set(0, 1.02, 0.55);
   panel.rotation.x = 0.25;
   group.add(panel);
+  // manette à boule et boutons
+  const boule = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4a4a }));
+  boule.position.set(-0.28, 1.17, 0.58); group.add(boule);
+  const boutons = new THREE.MeshBasicMaterial({ color: accent });
+  for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 10), boutons); b.position.set(0.1 + i * 0.12, 1.085, 0.56); b.rotation.x = 0.25; group.add(b); }
 
   group.position.set(x, 0, z);
   group.rotation.y = ry;
