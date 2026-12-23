@@ -1,7 +1,7 @@
 // BOÎTE DE L'HYPERSPORTIVE (PUR) : sept rapports. Lue par le moteur (audio.js)
 // et par le compte-tours (hyperInterieur.js) : l'aiguille et le son disent la
 // même chose. k = vitesse 0..1 (÷ VMAX_BOITE), gaz = 0..1.
-export const VMAX_BOITE = 58; // m/s où k vaut 1
+export const VMAX_BOITE = 53; // m/s où k vaut 1
 const R = [0, 0.15, 0.28, 0.42, 0.57, 0.74, 0.92, 1.25];
 /** → { rapport 1 à 7, regime 0 (ralenti) à 1 (rupteur) } */
 export function boiteHyper(k, gaz = 0) {

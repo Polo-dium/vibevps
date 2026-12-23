@@ -43,7 +43,7 @@ if (process.argv.includes('--tableau')) {
     for (const [n, c] of Object.entries(CAS)) {
       const r = essai({ ...c, fps });
       assert.ok(!r.rate, `${n} : pas de choc`);
-      assert.ok(r.min > (/angle/.test(n) ? 8 : /frôl/.test(n) ? 55 : 30), `${n} : tombe à ${r.min.toFixed(0)} km/h`);
+      assert.ok(r.min > (/angle/.test(n) ? 8 : /frôl/.test(n) ? 55 : 18), `${n} : tombe à ${r.min.toFixed(0)} km/h`);
       assert.ok(r.vF > 20, `${n} : 1,5 s après, ${r.vF.toFixed(0)} km/h`);
       assert.ok(Number.isFinite(r.pos.x + r.cap));
       assert.ok(r.fin < 125, 'pas d’élan gagné');

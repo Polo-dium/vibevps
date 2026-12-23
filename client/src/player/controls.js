@@ -316,12 +316,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
     const guard = waterGuard && !waterGuard(pos.x, pos.z) ? waterGuard : null;
-    const { impact, touche } = avancerCaisse(v, dt, pos, activeColliders, guard);
+    const allure = Math.hypot(v.vx, v.vz);
+    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, activeColliders, guard);
     if (touche) hitWall = true;
+    // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec
+    if (waterGuard && !waterGuard(pos.x, pos.z)) v.sec = [pos.x, pos.z];
+    else if (waterGuard && v.sec) { [pos.x, pos.z] = v.sec; v.vx *= -0.1; v.vz *= -0.1; }
     crashCd -= dt;
     if (impact > 3.5 && crashCd <= 0) {
       crashCd = 0.3;
-      v.onCrash?.(impact);
+      v.onCrash?.(impact, { voiture, frole: impact < 0.32 * allure });
     }
     v.impact = Math.max(v.impact ?? 0, impact);
   }
@@ -1154,7 +1158,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       pos.x += nx * depth;
       pos.z += nz * depth;
       const hit = impactCar(v, nx, nz, { autre: other * 0.9, voiture: true }) + other * 0.3;
-      if (hit > 2.5 && crashCd <= 0) { crashCd = 0.3; v.onCrash?.(hit); }
+      if (hit > 2.5 && crashCd <= 0) { crashCd = 0.3; v.onCrash?.(hit, { voiture: true }); }
       v.impact = Math.max(v.impact ?? 0, hit);
     },
     // Saut d'un avion en plein vol : on hérite d'une partie de sa vitesse.

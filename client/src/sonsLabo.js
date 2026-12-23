@@ -9,7 +9,7 @@ import { STATIONS } from './radios.js';
 import { TEXTES, VOIX } from '../../shared/coco-textes.js';
 
 const app = document.getElementById('app');
-const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
+const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'choc-fort-0', 'choc-fort-1', 'choc-fort-2', 'choc-tole-0', 'choc-tole-1', 'choc-tole-2', 'choc-petit-0', 'choc-petit-1', 'choc-frotte', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
 let charge = false;
 const debloquer = () => { const g = getAudioGraph(); if (g.ctx.state !== 'running') g.ctx.resume(); if (!charge) { charge = true; FICHIERS.forEach((n) => echantillon(n)); } return g; };
 addEventListener('pointerdown', debloquer, { once: true }); // les fichiers se chargent au premier toucher
@@ -127,7 +127,11 @@ bouton(s, 'Voiture qui passe (gauche → droite)', () => audio.passage(0.6, -0.9
 bouton(s, 'Voiture qui passe (droite → gauche)', () => audio.passage(0.6, 0.9));
 bouton(s, 'Passe sur chaussée mouillée', () => audio.passage(0.6, -0.9, true));
 bouton(s, 'Klaxon', () => audio.horn());
-bouton(s, 'Choc', () => audio.crash());
+bouton(s, 'Choc : mur, violent', () => audio.crash({ k: 15 }));
+bouton(s, 'Choc : mur, moyen', () => audio.crash({ k: 8 }));
+bouton(s, 'Choc : contre une voiture', () => audio.crash({ k: 11, voiture: true }));
+bouton(s, 'Choc : petit coup', () => audio.crash({ k: 4 }));
+bouton(s, 'Choc : tôle qui frotte', () => audio.crash({ k: 5, frole: true }));
 { const z = document.createElement('div'); app.append(z);
   curseur(z, 'Crissement des pneus', 0, 1, 0, (v) => audio.skid(v));
   curseur(z, 'Vent (vitesse, ski)', 0, 1, 0, (v) => audio.wind(v));
