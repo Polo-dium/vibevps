@@ -12,4 +12,4 @@ export const EQ_VTT = 64; // VTT (cap = `vry`, position du vélo = `state.engin.
 export const EQ_COURSE = 128; // en course chronométrée à VTT : personne ne peut le blesser (ws.js)
 // `vt` : modèle de la voiture conduite (rang dans cette liste, ne jamais
 // réordonner : les anciens clients liraient un autre modèle)
-export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport', 'moto'];
+export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport', 'moto', 'hyper'];

@@ -141,4 +141,4 @@ def main():
         for nom in sorted(infos):
             v = infos[nom]; f.write(f"| `{nom}` | {v['titre']} — {v['url']} | {v['genre']}, {v['duree']} |\n")
     print('total', sum(v['octets'] for v in infos.values()) // 1024, 'Ko')
-main()
+if __name__ == '__main__': main()
