@@ -29,7 +29,8 @@ await page.evaluate(async () => {
   const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1100, 830);
   document.body.append(r.domElement);
   state.pointerLocked = true;
-  const vue = createWeapon(camera, scene, [], { onAmmoChange() {}, onShot() {}, onGagDeath() {}, interludeRandom: () => 0 });
+  let hasard = 0; // 0 = gag à chaque rechargement (entractes.js)
+  const vue = createWeapon(camera, scene, [], { onAmmoChange() {}, onShot() {}, onGagDeath() {}, interludeRandom: () => hasard });
   const arms = createArms(camera);
   const step = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { vue.update(dt, false); arms.update(dt, 'weapon', false, vue.holder); } r.render(scene, camera); };
   window.vue = vue;
@@ -53,11 +54,13 @@ await page.evaluate(async () => {
   // Rechargement entier en une planche de `n` images datées
   const L0 = 560, H0 = 333; // (le bas de l'écran, là où sont les mains)
   window.recharge = (id, vide, n, ads, de, a, grand) => {
+    hasard = 0.5; vue.setAds(false);
     vue.give(id); vue.equip(id); step(60);
     const s = WE[id], dt = 1 / 120, L = L0 * (grand ? 1.65 : 1), H = H0 * (grand ? 1.65 : 1);
     const coups = vide ? s.magSide ?? s.mag : Math.min(3, s.mag - 1);
     for (let i = 0; i < coups; i++) { vue.setTrigger(true); vue.update(0.004, false); vue.setTrigger(false); for (let t = 0; t < s.fire + 0.02 && !(vide && i === coups - 1); t += dt) vue.update(dt, false); }
-    if (!vide) { step(40); if (ads) vue.setAds(true); if (ads) step(40); vue.reload(); }
+    if (ads) { vue.setAds(true); if (!vide) step(40); }
+    if (!vide) { step(40); vue.reload(); }
     const images = [];
     let t = 0;
     const total = a ?? s.reload;
@@ -73,7 +76,7 @@ await page.evaluate(async () => {
     }
     const col = grand ? 2 : 4, c = document.createElement('canvas'); c.width = L * col; c.height = H * Math.ceil(n / col);
     images.forEach((im, i) => c.getContext('2d').drawImage(im, (i % col) * L, Math.floor(i / col) * H));
-    vue.setTrigger(false); step(200);
+    vue.setTrigger(false); vue.setAds(false); step(200); hasard = 0;
     return c.toDataURL('image/jpeg', 0.85);
   };
   const WE = (await import('/src/player/weapon.js')).WEAPONS;

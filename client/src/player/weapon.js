@@ -677,6 +677,7 @@ export function createWeapon(camera, scene, shootables, {
   // l'arme par la lunette (overlay via onScope).
   // Visée à l'épaule (toutes les armes à `ads`) : 0 → 1 lissé
   let adsDown = false, adsToggle = false, ads = 0, adsLin = 0;
+  let adsBas = 0, adsV = 0; // arme descendue de l'œil pendant un rechargement (0 → 1), mise en joue VUE
   // COURSE : l'arme se couche en travers du corps quand on court sans tirer
   // (0 → 1) ; il faut `so` secondes pour la ramener avant de pouvoir tirer
   let sprintT = 0, sinceShot = 9, shotIdx = 0, reloadTotal = 1;
@@ -1540,7 +1541,13 @@ export function createWeapon(camera, scene, shootables, {
       RL.k = RL.sc.duree / (reloadTotal || 1);
       RL.t = (reloadTotal - reloading) * RL.k;
     }
-    const reloadDip = curId === 'bazooka' || R ? 0 : (1 - 0.65 * ads) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
+    // RECHARGER EN VISANT : on garde le grossissement, mais l'arme quitte l'œil le
+    // temps du geste (agrandie contre la joue, elle bouchait l'écran en basculant)
+    // et y revient juste avant la fin
+    const horsOeil = R && RL.t >= 0 && RL.sc && (rlFreeze != null || (reloading > 0 && (spec.roundReload || RL.sc.duree - RL.t > 0.2)));
+    adsBas += ((horsOeil ? 1 : 0) - adsBas) * (1 - Math.exp(-dt * 16));
+    adsV = ads * (1 - adsBas);
+    const reloadDip = curId === 'bazooka' || R ? 0 : (1 - 0.65 * adsV) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
     const swingArc = Math.sin(swing * Math.PI); // lève puis abat
     // Marteau : le bras remonte jusqu'EN HAUT de l'écran (grand moulinet)
     // avant de s'abattre. Akimbo : porte-arme centré, un pistolet par côté.
@@ -1596,7 +1603,7 @@ export function createWeapon(camera, scene, shootables, {
       }
       fut.position.z = POMPE.course * k;
       holder.userData.pompe = POMPE.course * k;
-      const a = k * (1 - 0.75 * ads);
+      const a = k * (1 - 0.75 * adsV);
       rz -= a * 0.15; reloadPitch += a * 0.1; ry += a * 0.05; pz += a * 0.03; px -= a * 0.02;
     }
     // LANCE-ROQUETTES : tube levé devant soi, la main y enfile une roquette
@@ -1607,22 +1614,22 @@ export function createWeapon(camera, scene, shootables, {
       g.position.fromArray(roquetteEcart(roqP, _roq));
       // porté SUR l'épaule : tout le tube reculé, poignée arrière près du corps
       const k = roqP >= 0 ? 1 - tubeLeve(roqP).k : 1;
-      pz += 0.17 * k * (1 - 0.55 * ads); py += 0.03 * k * (1 - ads); px += 0.015 * k * (1 - ads);
+      pz += 0.17 * k * (1 - 0.55 * adsV); py += 0.03 * k * (1 - adsV); px += 0.015 * k * (1 - adsV);
     }
     const gst = RL.sc && RL.t >= 0 ? jouerGeste() : null;
     if (gst || rlPose.some((v) => Math.abs(v) > 1e-4)) {
       // (cartouche par cartouche, on peut couper à tout moment : la pose est amortie)
       const k = spec.roundReload ? 1 - Math.exp(-dt * 15) : gst ? 1 : 1 - Math.exp(-dt * 20);
       for (let n = 0; n < 6; n++) rlPose[n] += ((gst ? gst.pose[n] : 0) - rlPose[n]) * k;
-      const a = 1 - 0.55 * ads;
+      const a = 1 - 0.55 * adsV;
       rz += rlPose[0] * a; ry += rlPose[1] * a; reloadPitch += rlPose[2] * a;
       px += rlPose[3] * a; py += rlPose[4] * a; pz += rlPose[5] * a;
     }
-    holder.userData.bascule = Math.min(1, Math.abs(rlPose[0])) * (1 - 0.55 * ads); // (l'avant-bras droit reste tourné vers l'épaule)
-    if (roqP >= 0) { const r = tubeLeve(roqP); reloadPitch = r.pitch; px += r.x * (1 - ads); py += r.y; pz += r.z; ry += r.ry; }
+    holder.userData.bascule = Math.min(1, Math.abs(rlPose[0])) * (1 - 0.55 * adsV); // (l'avant-bras droit reste tourné vers l'épaule)
+    if (roqP >= 0) { const r = tubeLeve(roqP); reloadPitch = r.pitch; px += r.x * (1 - adsV); py += r.y; pz += r.z; ry += r.ry; }
     else if (reloadDip > 0 && !spec.melee) { rz += reloadDip * 2.6; ry -= reloadDip * 1.4; }
     // À l'épaule : l'arme vient dans l'axe de l'œil, le balancement se calme
-    const calm = 1 - 0.95 * ads;
+    const calm = 1 - 0.95 * adsV;
     // VISÉE ALIGNÉE : à l'épaule, la ligne de mire (hausse → guidon) passe
     // PAR L'ŒIL et reste parallèle au regard — l'arme pique du nez de
     // l'angle qui met les deux organes de visée à la même hauteur, puis
@@ -1636,7 +1643,7 @@ export function createWeapon(camera, scene, shootables, {
       const c = Math.cos(adsPitch), s = Math.sin(adsPitch);
       adsY = -(sg[1] * c - sg[0] * s);
       adsZ = -sg[4] + sg[1] * s + sg[0] * c;
-      sc = 1 + (ADS_SCALE - 1) * ads;
+      sc = 1 + (ADS_SCALE - 1) * adsV;
     }
     // Inertie : l'arme garde un instant l'orientation d'avant (lacet et
     // tangage), surtout hanche ; presque rien à l'épaule
@@ -1652,14 +1659,14 @@ export function createWeapon(camera, scene, shootables, {
       swayYaw *= Math.exp(-dt * 5); swayPitch *= Math.exp(-dt * 5);
     }
     lastYaw = yawNow; lastPitch = pitchNow;
-    const sw = (1 - 0.85 * ads) * (1 - 0.8 * mountT);
+    const sw = (1 - 0.85 * adsV) * (1 - 0.8 * mountT);
     ry += swayYaw * sw; px += swayYaw * 0.12 * sw;
     py += swayPitch * 0.1 * sw;
     // Atterrissage : l'arme et les mains plongent puis remontent
     if (wasAir && !moveState.air) landT = 1;
     wasAir = moveState.air;
     landT = Math.max(0, landT - dt * 3.2);
-    const land = Math.sin(landT * Math.PI) * (1 - 0.7 * ads);
+    const land = Math.sin(landT * Math.PI) * (1 - 0.7 * adsV);
     py -= land * 0.035; rz += land * 0.03;
     // Sortie de l'arme : elle remonte du bas, crosse d'abord, puis se cale
     drawT = Math.max(0, drawT - dt * 3.4);
@@ -1699,12 +1706,12 @@ export function createWeapon(camera, scene, shootables, {
     if (rlFreeze != null && !spec.melee) holder.userData.reload = rlFreeze;
     if (R) holder.userData.reload = -1; // (arms.js suit alors userData.geste)
     holder.position.set(
-      (spec.akimbo || spec.dual ? 0 : 0.26 * (1 - ads)) + bobX * calm + px,
-      -0.24 + (adsY + 0.24) * ads - bobY * calm - reloadDip + lift + py,
-      -0.45 + (adsZ + 0.45) * ads + recoil * 0.06 * (1 - 0.4 * ads) + pz
+      (spec.akimbo || spec.dual ? 0 : 0.26 * (1 - adsV)) + bobX * calm + px,
+      -0.24 + (adsY + 0.24) * adsV - bobY * calm - reloadDip + lift + py,
+      -0.45 + (adsZ + 0.45) * adsV + recoil * 0.06 * (1 - 0.4 * adsV) + pz
     ).multiplyScalar(sc);
     holder.scale.setScalar(sc);
-    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
+    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * adsV) - adsPitch * adsV - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
     if (reloading > 0) interlude.animate(holder, 1 - reloading / reloadTotal, sc);
     if (interlude.cutting) interlude.cutPose(holder, sc, muzzleInHolder());
     // le regard plonge dans le canon : champ resserré, rendu à la fin
@@ -1787,7 +1794,7 @@ export function createWeapon(camera, scene, shootables, {
     setAds(down) { ext.ads = Boolean(down); }, // gâchette gauche de la manette
     get ads() { return ads; },
     // vrai quand on vise aux organes de visée (le réticule s'efface)
-    get sightsUp() { return Boolean(SIGHTS[curId]) && ads > 0.55 && state.weaponEquipped; },
+    get sightsUp() { return Boolean(SIGHTS[curId]) && adsV > 0.55 && state.weaponEquipped; },
     get canAds() { return Boolean(HANDLING[curId]?.ads); },
     // Dispersion courante (unités d'écran) : le réticule s'ouvre avec
     get spread() { return spreadNow; },
@@ -1809,6 +1816,7 @@ export function createWeapon(camera, scene, shootables, {
     get sprintPose() { return sprintT; },
     get tacPose() { return tacT; },
     get adsAmount() { return ads; },
+    get enJoue() { return adsV; }, // organes de visée devant l'œil (faux pendant un rechargement)
     // ARMURIER : accessoires / camouflages / atout (appliqué tout de suite à l'arme en main)
     setKit(kit) {
       KIT = { perk: kit?.perk ?? null, att: kit?.att ?? {}, camo: kit?.camo ?? {} };
