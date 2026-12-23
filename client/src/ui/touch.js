@@ -67,7 +67,7 @@ export function createTouchControls({
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-enquete"><b>🃏</b><span>Enquête</span></button>'}
                   <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
-                  ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button>' : ''}
+                  ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button><button id="tb-wing"><b>🦅</b><span>Wingsuit</span></button>' : ''}
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button>'}
                 </div>
@@ -806,6 +806,7 @@ export function createTouchControls({
   tap('#tb-jumelles', closeThen(touche('KeyZ')));
   tap('#tb-ski', closeThen(touche('KeyK')));
   tap('#tb-vol', closeThen(touche('KeyY')));
+  tap('#tb-wing', closeThen(touche('KeyX')));
   // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
   tap('#tb-ville', () => {
     const q = new URLSearchParams(location.search);

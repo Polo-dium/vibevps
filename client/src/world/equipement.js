@@ -6,7 +6,7 @@ import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
 import { makeVttModel, mainsPilote, PEDALES, PILOTE_Z } from './vttModele.js';
 import { SELLE, TEINTES, R as R_MOTO, mainsAuGuidon, makeMotoModel } from './motoModele.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, CAR_KINDS } from '../player/enginCodes.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, EQ_WINGSUIT, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -143,7 +143,7 @@ export const carKindOf = (vt) => CAR_KINDS[vt] ?? 'cabrio';
 
 // Recale l'équipement d'un joueur distant `r` (entrée de remotes.js) sur
 // son groupe `g` d'après les bits `eq` ; `vry` = cap du pédalo.
-export function updateEquipment(scene, r, g, eq, vry, nowSec) {
+export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) {
   // jetpack sur le dos
   if (eq & EQ_JETPACK && !r.jetpack) { r.jetpack = makeJetpackModel(); scene.add(r.jetpack); }
   if (r.jetpack) {
@@ -271,10 +271,22 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec) {
     r.routeMains ??= (() => { const [l, d] = mainsAuGuidon(0); return { l: l.main, r: d.main }; })();
   } else if (r.motoS) { r.motoS = null; g.rotation.x = g.rotation.z = 0; }
   if (r.motoR) r.motoR.visible = route;
+  // wingsuit : la position reçue est celle du ventre ; assiette dans vpx / vrz
+  const aile = Boolean(eq & EQ_WINGSUIT);
+  if (aile && !r.aile && !r.aileLoad) r.aileLoad = import('./wingsuitModele.js').then((m) => { r.aileM = m; r.aile = m.makeWingsuitModel(1 + Math.floor((r.flick ??= Math.random() * 10)) % 3); scene.add(r.aile); }).catch(() => {});
+  if (r.aile) {
+    r.aile.visible = aile;
+    if (aile) {
+      const P = r.aileM.poseAile(g.position.x, g.position.y, g.position.z, vry, vpx, vrz);
+      r.aile.position.set(P.x, P.y, P.z); r.aile.rotation.set(P.rx, P.ry, P.rz, 'YZX');
+      g.position.set(P.x, P.y, P.z); g.rotation.set(P.rx, P.ry, P.rz, 'YZX');
+      r.aileOn = true;
+    } else if (r.aileOn) { r.aileOn = false; g.rotation.set(0, vry, 0, 'XYZ'); }
+  }
   g.userData.sit = pedalo || assis || moto || route; // avatars.js : clip `sit`
-  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : null; // avatars.js : mains au guidon
+  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {
-  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto', 'motoR', 'vtt']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto', 'motoR', 'vtt', 'aile']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
 }
