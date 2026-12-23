@@ -41,6 +41,8 @@ export function donnerVisage(ctx, id, groupe, { apres } = {}) {
       masquer() { present = false; visage.regarder(null); visage.parler(null); visage.exprimer('neutre'); },
       liberer() {},
       etat: visage.etat,
+      // les yeux du personnage, dans le monde
+      tete: () => { const o = g.getObjectByName('Bip01_Head'), p = g.position.clone(); o.getWorldPosition(p); p.y += 0.1; return p; },
     };
   };
   (ctx.visages ??= {})[id] = () => (pret ??= preparer().catch((e) => { pret = null; throw e; }));

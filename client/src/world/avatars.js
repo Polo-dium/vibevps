@@ -26,7 +26,7 @@ export const CROWD_PLUS = {
 const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
-const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11']);
+const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05']); // (05 : Monsieur Gaspard)
 function pickName(name) {
   if (detail.level === 'eleve' || LIGHT.has(name)) return name;
   if (/military/.test(name)) return 'military_male_02';
@@ -1010,7 +1010,10 @@ export function upgradeInPlace(ctx, human, name, { seated = false, talk = false,
 // 70 m, une image sur trois au-delà de 25 m).
 const statics = [];
 let staticLoop = false;
-export function swapForAvatar(ctx, old, name, { seated = false, talk = false } = {}) {
+// { interieur: true } : dans une salle sans soleil ni vraie lampe (bouchon, café),
+// il sortirait presque noir — il reçoit la lumière de la pièce (émissif lu dans sa
+// propre texture). `pret(avatar)` : appelé une fois en place.
+export function swapForAvatar(ctx, old, name, { seated = false, talk = false, interieur = false, pret = null } = {}) {
   if (!avatarsEnabled() || !old) return;
   if (!staticLoop) {
     staticLoop = true;
@@ -1042,6 +1045,8 @@ export function swapForAvatar(ctx, old, name, { seated = false, talk = false } =
     const sh = ctx.shootables;
     old.traverse((o) => { const i = sh?.indexOf(o) ?? -1; if (i >= 0) sh.splice(i, 1); });
     statics.push(a);
+    if (interieur) a.group.traverse((m) => { for (const mat of [m.material].flat()) if (mat?.emissive && mat.map) { mat.emissive.setRGB(0.5, 0.42, 0.33); mat.emissiveMap = mat.map; mat.needsUpdate = true; } });
     old.userData.avatar = a;
+    pret?.(a);
   }).catch(() => {});
 }

@@ -120,12 +120,12 @@ export function buildBouquinistes(ctx, data) {
   });
   const mid = spots[spots.length >> 1];
   { // Monsieur Gaspard, debout entre deux boîtes, dos à la Saône
-    const c = Math.cos(mid.yaw), s = Math.sin(mid.yaw), a = -0.1, b = STEP / 2; // repère de la boîte : x vers la rue, z le long du quai
+    const c = Math.cos(mid.yaw), s = Math.sin(mid.yaw), a = 0.25, b = STEP / 2; // repère de la boîte : x vers la rue, z le long du quai
     const h = buildHuman({ shirt: 0x5a4a38, pants: 0x2f3138, hair: 0xb9b4aa, fem: false, veste: 0x4a3b2c, barbe: true, style: 'casquette' }).group;
     h.position.set(mid.x + a * c + b * s, mid.y, mid.z - a * s + b * c);
     h.rotation.y = mid.yaw - Math.PI / 2;
     ctx.scene.add(h);
-    swapForAvatar(ctx, h, 'male_adult_08');
+    swapForAvatar(ctx, h, 'male_adult_05');
     donnerVisage(ctx, 'bouquiniste', () => h.userData.avatar?.group);
   }
   ctx.pois?.push({ id: 'bouquinistes', nom: 'Bouquinistes du quai de la Pêcherie', emoji: '📚', x: mid.x, z: mid.z });

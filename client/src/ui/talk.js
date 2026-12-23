@@ -82,8 +82,19 @@ export function createTalk(ctx) {
       vue = visage;
       vue.montrer(hoteVisage());
       vue.exprimer?.(mine);
+      cadrer();
       vue.parler(niveau);
     }).catch(() => { if (chargement === essai) chargement = null; });
+  }
+  // Le panneau cache le bas de l'image : on tourne le regard une fois pour poser
+  // son visage au-dessus (en mode voix rien ne le cache, on ne touche à rien).
+  function cadrer() {
+    const q = !barOpen && vue?.tete?.(), o = ctx.camera?.position;
+    if (!q || !o) return;
+    const dx = q.x - o.x, dz = q.z - o.z, d = Math.hypot(dx, dz);
+    if (d > 6) return;
+    const f = Math.tan((ctx.camera.fov * Math.PI) / 360) / (ctx.camera.zoom || 1);
+    ctx.setLook?.(Math.atan2(-dx, -dz), Math.atan2(q.y - o.y, d) - Math.atan(f * 0.52));
   }
   function cacherVisage() {
     vue?.masquer();

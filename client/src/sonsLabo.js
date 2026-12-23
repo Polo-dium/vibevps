@@ -7,6 +7,7 @@ import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
 import { STATIONS } from './radios.js';
 import { TEXTES, VOIX } from '../../shared/coco-textes.js';
+import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
 const app = document.getElementById('app');
 const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
@@ -225,6 +226,10 @@ s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle 
 for (const [k, v] of Object.entries(VOIX)) {
   s = section(`🗣️ ${v.nom} (coco.png)`, 'Voix générées hors du jeu (tools/voix), une par réplique écrite.');
   for (const [id, [qui, texte]] of Object.entries(TEXTES)) if (qui === k) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`coco/${id}`).then(() => audio.voix(`coco/${id}`, { tel: /^[vi]_/.test(id) })); });
+}
+for (const [k, v] of Object.entries(VOIX_GONE)) {
+  s = section(`🗣️ ${v.nom} (Le gone de trop)`, 'Voix générées hors du jeu (tools/voix), une par réplique écrite.');
+  for (const [id, [qui, texte]] of Object.entries(TEXTES_GONE)) if (qui === k) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`gone/${id}`).then(() => audio.voix(`gone/${id}`)); });
 }
 
 s = section('🏆 Interface');

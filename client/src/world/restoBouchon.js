@@ -388,6 +388,10 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   const mDehors = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true });
   mDehors.userData.leger = true;
   mDehors.emissive.setHex(0); mDehors.emissiveMap = atlas; // la nuit, la devanture est éclairée
+  // (l'émissif de three ignore les couleurs de sommets : le bordeaux sortait blanc)
+  const nuance = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;'); };
+  mDehors.onBeforeCompile = nuance; mDehors.customProgramCacheKey = () => 'bouchon-dehors';
+  mDehors.userData.shaderPatch = nuance; mDehors.userData.shaderPatchKey = 'bouchon-dehors'; // (repris par enhance.js)
   const mVitre = sansNeige(new THREE.MeshLambertMaterial({ map: atlas, transparent: true, opacity: 0.3, depthWrite: false }));
   const salle = new THREE.Group(); salle.name = 'bouchon-salle';
   const gD = D.fin(), gX = X.fin(), gV = V.fin();
@@ -407,30 +411,19 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   const poser = (look, avatar, u, w2, yaw, opt) => {
     const h = buildHuman(opt?.seated ? { ...look, seated: true } : look).group;
     h.position.set(u, 0, -w2); h.rotation.y = yaw;
-    salle.add(h); swapForAvatar(ctx, h, avatar, opt);
+    salle.add(h); swapForAvatar(ctx, h, avatar, { interieur: true, ...opt });
     return h;
   };
   const AU = Math.PI; // vers la rue Tramassac (+z du groupe)
   const DEDE = [5.9, 7.75];
-  const patron = poser({ shirt: 0xf0ead8, pants: 0x39404e, hair: 0x6e6e6e, fem: false, veste: false, barbe: true, style: 'chauve' }, 'male_adult_03', DEDE[0], DEDE[1], AU);
-  donnerVisage(ctx, 'patron', () => patron.userData.avatar?.group, { apres: async (g) => (await import('./visage.js')).moustache(g) });
+  const patron = poser({ shirt: 0xf0ead8, pants: 0x39404e, hair: 0x6e6e6e, fem: false, veste: false, barbe: true, style: 'chauve' }, 'male_adult_03', DEDE[0], DEDE[1], AU,
+    { pret: (a) => { tablier(a.group); ctx.visages.patron().catch(() => {}); } }); // (moustache tout de suite, pas au premier bonjour)
+  donnerVisage(ctx, 'patron', () => patron.userData.avatar?.group, { apres: async (g) => { const m = (await import('./visage.js')).moustache(g); m?.material.emissive.setRGB(0.2, 0.165, 0.13); } });
   poser({ shirt: 0x4a6f8a }, 'male_adult_04', 5.0 - 0.8, 1.75, -Math.PI / 2, { seated: true });
-  poser({ shirt: 0xa04848, fem: true }, 'female_adult_02', 5.0 + 0.8, 1.75, Math.PI / 2, { seated: true });
+  poser({ shirt: 0xa04848, fem: true }, 'female_adult_03', 5.0 + 0.8, 1.75, Math.PI / 2, { seated: true });
   poser({ shirt: 0x777a52, fem: true }, 'female_adult_01', 9.6 + 0.8, 4.3, Math.PI / 2, { seated: true });
   poser({ shirt: 0x8a5f88 }, 'male_adult_01', 9.2, 5.85, 0, { talk: true }); // un habitué accoudé au zinc
 
-  // sans soleil ni vraie lampe, les personnages sortaient presque noirs : ils
-  // reçoivent la lumière de la salle (terme émissif lu dans leur propre texture)
-  const gens = [...salle.children].filter((h) => h !== dedans), eclaires = new Set();
-  const eclairer = () => {
-    for (const h of gens) {
-      const g = h.userData.avatar?.group;
-      if (!g || eclaires.has(h)) continue;
-      eclaires.add(h);
-      g.traverse((m) => { for (const mat of [m.material].flat()) if (mat?.emissive) { mat.emissive.setRGB(0.5, 0.42, 0.33); mat.emissiveMap = mat.map; mat.needsUpdate = true; } });
-      if (h === patron) { tablier(g); ctx.visages.patron().catch(() => {}); } // (moustache tout de suite, pas au premier bonjour)
-    }
-  };
   // halos des lampes et lumière sur le trottoir
   for (const [a, b, c] of lampes) { const s = makeGlowSprite(0xffb765, 0.85, 0.55); s.position.set(a, b, -c); salle.add(s); }
 
@@ -492,11 +485,10 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
     if (!p) return;
     const d = Math.hypot(p.x - o[0], p.z - o[1]), n = ctx.env?.night ?? 0;
     salle.visible = d < VU && !ctx.inHiFi;
-    if (salle.visible && eclaires.size < gens.length) eclairer();
     mDedans.color.copy(jour).lerp(nuit, Math.min(1, n * 1.2));
     // au loin, la vitre cache une salle qui n'est pas dessinée
     mVitre.opacity = salle.visible ? 0.3 + 0.7 * Math.min(1, Math.max(0, (d - VU + 14) / 12)) : 1;
-    mDehors.emissive.setRGB(0.3 * n, 0.21 * n, 0.12 * n);
+    mDehors.emissive.setRGB(0.42 * n, 0.32 * n, 0.2 * n);
     mVitre.color.setHex(0xffffff).lerp(nuitV, Math.min(1, n)); mVitre.emissive.setHex(n > 0.3 && !salle.visible ? 0x6a4420 : 0);
     const dans = dansSalle(p);
     ctx.sousBouchon = dans; // ni pluie ni neige (basilique.js le combine)

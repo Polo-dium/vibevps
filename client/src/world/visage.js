@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// VISAGE ANIMÉ SUR LE CORPS (essai du 23/12/2026, Dédé seulement) : les avatars
+// VISAGE ANIMÉ SUR LE CORPS (23/12/2026 ; qui en a un : visages.js) : les avatars
 // Rocketbox ont déjà mâchoire, lèvres, paupières, sourcils et yeux articulés.
 // Aucun fichier, aucun maillage, aucun appel de dessin de plus : on tourne et
 // on déplace une vingtaine d'os après l'animation du corps.

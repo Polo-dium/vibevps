@@ -57,7 +57,7 @@ export async function startCoco(ctx, { net, ui, controls, camera, audio, remotes
   let coco = null, front = null, geante = null, photo = null, photoDe = null, stagiaire = null, fosse = null, plat = null, platDepuis = 0;
   let chute = null, saut = 0; // { moi, t0, corde } : quelqu'un est dans la fosse
   let armee = false, armeDit = false, tArme = 0, levierS = -1, n0 = 0, piste = [], legerDit = false;
-  let kCoco = 0, tStagiaire = 0, attente = 0, dehors = false, penche = 0, bavard = 0, rangVu = '';
+  let kCoco = 0, tStagiaire = 0, attente = 0, dehors = false, penche = 0, bavard = 0, rangVu = '', idBouche = null;
   let depuis = 0, tFin = 0, faitsFin = new Set(), lampesOn = 0, quartier = 0; // mise en scène
   const avant = { p: controls.position.clone(), yaw: controls.yaw, far: camera.far };
   const inter = [];
