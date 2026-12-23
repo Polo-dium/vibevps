@@ -109,8 +109,9 @@ export function createGoneQuest(ctx, { onXp } = {}) {
       items: [
         { label: 'Fresque des Lyonnais', done: st.step > 1 || !!(st.flags & 1) },
         { label: 'Mur des Canuts', done: st.step > 1 || !!(st.flags & 2) },
-        { label: 'Guignol', done: st.step > 2 },
-        { label: 'Mère Fanchon', done: false },
+        // (la suite ne s'affiche qu'une fois découverte : pas de divulgâchage)
+        ...(st.step >= 2 ? [{ label: 'Guignol', done: st.step > 2 }] : []),
+        ...(st.step >= 3 ? [{ label: 'Café des Gones', done: false }] : []),
       ],
       hint: s.texte,
     } : null);
