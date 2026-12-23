@@ -63,7 +63,7 @@ import { buildBouquinistes } from './bouquinistes.js';
 import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
-import { markBouchon, solBouchon } from './restoBouchon.js';
+import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
 import { currentSeason } from './seasons.js';
@@ -1688,7 +1688,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
     buildMobilier(ctx, lampes, { onRoad });
     if (ctx.shopFronts) ctx.shopFronts = ctx.shopFronts.filter(notOnPartyWall(ctx)); // pas devant un mur mitoyen
-    buildVitrinesNuit(ctx, ctx.shopFronts); // la nuit, la lumière des vitrines sur le trottoir
+    buildVitrinesNuit(ctx, [...(ctx.shopFronts ?? []), ...frontsBouchon(ctx)]); // la nuit, la lumière des vitrines sur le trottoir
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
     buildSignalisation(ctx, data, { onRoad }); // sens interdits, poteaux d'incendie, boîtes aux lettres
   }

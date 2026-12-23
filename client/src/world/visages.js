@@ -7,22 +7,32 @@ import { avatarsEnabled } from './avatars.js';
 // Pour en ajouter un : `donnerVisage(ctx, id, () => groupe)` là où il est posé
 // (id = celui de `ctx.talkTo`). Prêts à faire : guide, conducteur, supporter
 // (missions.js), marchand (marches.js).
+
+// Le visage d'un avatar déjà posé, animé après chacun de ses gestes (null si le
+// personnage est sculpté)
+export async function visageDe(groupe) {
+  const { creerVisage } = await import('./visage.js');
+  const visage = groupe && creerVisage(groupe);
+  if (!visage) return null;
+  let avant = 0;
+  groupe.userData.apres = () => {
+    const t = performance.now();
+    visage.appliquer(Math.min(0.1, (t - avant) / 1000));
+    avant = t;
+  };
+  return visage;
+}
+
 export function donnerVisage(ctx, id, groupe, { apres } = {}) {
-  let present = false, visage = null, avant = 0, pret = null;
+  let present = false, visage = null, pret = null;
   const regard = () => ctx.camera?.position ?? ctx.playerPos?.();
   const preparer = async () => {
     if (!avatarsEnabled()) throw Error('Palier Bas : personnage sculpté, sans visage articulé');
-    const { creerVisage } = await import('./visage.js');
     let g = groupe();
     for (let i = 0; i < 240 && !g; i++) { await new Promise((r) => setTimeout(r, 500)); g = groupe(); }
-    visage = g && creerVisage(g);
+    visage = await visageDe(g);
     if (!visage) throw Error('Visage indisponible');
     await apres?.(g);
-    g.userData.apres = () => {
-      const t = performance.now();
-      visage.appliquer(Math.min(0.1, (t - avant) / 1000));
-      avant = t;
-    };
     return {
       montrer() { present = true; visage.regarder(regard); },
       visible: () => present,

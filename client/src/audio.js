@@ -1,3 +1,4 @@
+import { enveloppe, retardAudio } from './voixSignal.js';
 import { boiteHyper } from './player/boite.js';
 // Audio 100 % procédural : WebAudio pour les bruitages, synthèse vocale pour
 // les annonces et les PNJ. Aucun fichier audio à charger.
@@ -1245,9 +1246,12 @@ export const audio = {
       src.connect(a).connect(m).connect(b).connect(g); g.gain.value = vol * 1.25;
     } else src.connect(g);
     g.connect(master); src.start();
-    this._voix = { src, g };
+    const t0 = ctx.currentTime;
+    this._voix = { src, g, signal: enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx)) };
     return buf.duration;
   },
+  /** Ouverture de la bouche (0 à 1) de la réplique enregistrée en cours, pour world/visage.js. */
+  signalVoix() { return this._voix?.signal ?? null; },
   taire() {
     const v = this._voix; this._voix = null;
     if (v) { v.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03); try { v.src.stop(ctx.currentTime + 0.15); } catch { /* déjà finie */ } }

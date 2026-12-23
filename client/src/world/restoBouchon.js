@@ -75,6 +75,14 @@ export function markBouchon(data) {
   }
   return false;
 }
+// lumière des deux façades sur le trottoir, la nuit (portes.js buildVitrinesNuit)
+export function frontsBouchon(ctx) {
+  const f = ctx.bouchonResto && facades(ctx.bouchonResto.pts);
+  if (!f) return [];
+  return [[f.ouest, 1], [f.nord, -1]].flatMap(([{ d, l }, s]) => [0.27, 0.68].map((k) => ({
+    x: f.o[0] + d[0] * l * k, z: f.o[1] + d[1] * l * k, nx: -s * d[1], nz: s * d[0], w: l * 0.42, kind: 'salle',
+  })));
+}
 // sol de la salle : au ras du trottoir devant la porte (le coin est le point haut)
 export const solBouchon = (H) => H(COIN[0] - 0.6, COIN[1] + 1.6) + 0.14;
 
@@ -147,7 +155,7 @@ function tablier(g) {
   const N = 14, L = 9, pos = [], idx = [];
   for (let j = 0; j <= L; j++) for (let i = 0; i <= N; i++) {
     const y = 0.72 + (0.62 * j) / L, bav = y > 1.02, k = bav ? 0.62 - (y - 1.02) * 0.5 : 1.05, a = (i / N - 0.5) * 2 * k;
-    const r = 0.185 + 0.02 * Math.cos(a * 9) * (bav ? 0 : 1); // plis à la taille
+    const r = 0.235 + 0.015 * Math.cos(a * 9) * (bav ? 0 : 1); // plis à la taille
     pos.push(Math.sin(a) * r * 1.12, y, -Math.cos(a) * r * 0.92 + 0.012);
   }
   for (let j = 0; j < L; j++) for (let i = 0; i < N; i++) { const q = j * (N + 1) + i; idx.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2); }
@@ -379,6 +387,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   const mDedans = sansNeige(new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true }));
   const mDehors = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true });
   mDehors.userData.leger = true;
+  mDehors.emissive.setHex(0); mDehors.emissiveMap = atlas; // la nuit, la devanture est éclairée
   const mVitre = sansNeige(new THREE.MeshLambertMaterial({ map: atlas, transparent: true, opacity: 0.3, depthWrite: false }));
   const salle = new THREE.Group(); salle.name = 'bouchon-salle';
   const gD = D.fin(), gX = X.fin(), gV = V.fin();
@@ -419,7 +428,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
       if (!g || eclaires.has(h)) continue;
       eclaires.add(h);
       g.traverse((m) => { for (const mat of [m.material].flat()) if (mat?.emissive) { mat.emissive.setRGB(0.5, 0.42, 0.33); mat.emissiveMap = mat.map; mat.needsUpdate = true; } });
-      if (h === patron) tablier(g);
+      if (h === patron) { tablier(g); ctx.visages.patron().catch(() => {}); } // (moustache tout de suite, pas au premier bonjour)
     }
   };
   // halos des lampes et lumière sur le trottoir
@@ -476,6 +485,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   ctx.bouchonSalle = { x: monde(6, 4)[0], z: monde(6, 4)[1], y: R.sol, dedans: dansSalle }; // musique (radiosVille.js)
 
   const jour = new THREE.Color(1, 0.985, 0.95), nuit = new THREE.Color(0.86, 0.68, 0.5);
+  const nuitV = new THREE.Color(0x55606e);
   let etait = false;
   ctx.updatables.push(() => {
     const p = ctx.playerPos?.();
@@ -486,12 +496,12 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
     mDedans.color.copy(jour).lerp(nuit, Math.min(1, n * 1.2));
     // au loin, la vitre cache une salle qui n'est pas dessinée
     mVitre.opacity = salle.visible ? 0.3 + 0.7 * Math.min(1, Math.max(0, (d - VU + 14) / 12)) : 1;
+    mDehors.emissive.setRGB(0.3 * n, 0.21 * n, 0.12 * n);
     mVitre.color.setHex(0xffffff).lerp(nuitV, Math.min(1, n)); mVitre.emissive.setHex(n > 0.3 && !salle.visible ? 0x6a4420 : 0);
     const dans = dansSalle(p);
     ctx.sousBouchon = dans; // ni pluie ni neige (basilique.js le combine)
     if (dans && !etait) notify?.('🍷 Le Bouchon des Gones : ça sent la quenelle et le Côtes-du-Rhône.');
     etait = dans;
   });
-  const nuitV = new THREE.Color(0x55606e);
   return { triangles: (gD.attributes.position.count + gX.attributes.position.count + gV.attributes.position.count) / 3, monde, local, salle, patron, sol: R.sol };
 }
