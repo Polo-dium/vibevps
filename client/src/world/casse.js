@@ -111,6 +111,8 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     union.makeEmpty();
     for (const p of parts) { p.im.geometry.boundingBox ?? p.im.geometry.computeBoundingBox(); union.union(box.copy(p.im.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, p.m0))); }
     const demi = union.getSize(new THREE.Vector3()).multiplyScalar(0.5), centre = union.getCenter(new THREE.Vector3()).applyMatrix4(parts[0].m0);
+    // un mât à bras large tiendrait debout sur sa boîte : on ne garde que le mât
+    if (S.mat) { demi.x = Math.min(demi.x, 0.2); demi.z = Math.min(demi.z, 0.2); centre.x = parts[0].m0.elements[12]; centre.z = parts[0].m0.elements[14]; }
     const q0 = new THREE.Quaternion().setFromRotationMatrix(parts[0].m0);
     const base = parts[0].m0.elements[13];
     const o = { f, b, parts, q0inv: q0.clone().invert(), centre, pied: base - H(centre.x, base + 0.3, centre.z), t: temps, x: centre.x, z: centre.z };
