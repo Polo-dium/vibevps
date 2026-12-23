@@ -120,7 +120,7 @@ export function createDriveFx(ctx, controls, ui) {
     + 'font:900 30px/1.1 system-ui,sans-serif;color:#fff;text-align:center;letter-spacing:.04em;'
     + 'text-shadow:0 0 14px #ff2fa0,0 2px 0 #000;opacity:0;transition:opacity .2s;z-index:30';
   document.body.appendChild(hud);
-  // compteur : discret, en bas au milieu (voitures et motos ; la course des Alpes a le sien)
+  // compteur : discret, en bas au milieu (voitures et motos)
   const compteur = document.createElement('div');
   compteur.id = 'compteur-auto';
   compteur.style.cssText = 'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:none;display:none;'
@@ -209,7 +209,7 @@ export function createDriveFx(ctx, controls, ui) {
       lastMark.fill(null);
     }
     wasDriving = v && !v.plane ? v : null;
-    const kmh = v && !v.plane && !v.bike && !v.hillDrift && ctx.ville !== 'route' ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
+    const kmh = v && !v.plane && !v.bike && !v.hillDrift ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
     if (kmh !== affiche) {
       if ((kmh < 0) !== (affiche < 0) || affiche === -1) compteur.style.display = kmh < 0 ? 'none' : 'block';
       if (kmh >= 0) compteur.firstChild.textContent = kmh;

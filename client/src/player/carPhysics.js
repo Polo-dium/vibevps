@@ -267,3 +267,9 @@ export function impactCar(v, nx, nz, { offset = 0, petit = false, autre = 0, voi
   v.speed = v.vx * fx + v.vz * fz;
   return -vn;
 }
+
+/** vitesse de pointe RÉELLE (m/s) : là où les gaz égalent l'air et le roulement de stepCar */
+export const vitesseDePointe = (maxSpeed, acceleration) => {
+  const a = acceleration * 1.16;
+  return Math.sqrt((a - 0.55) / (a / maxSpeed ** 2 + 0.0035));
+};

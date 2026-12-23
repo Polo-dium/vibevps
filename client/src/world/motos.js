@@ -1,17 +1,14 @@
 import * as THREE from 'three';
 import { lodInstances } from '../render/instlod.js';
-import { NOMS, R, SELLE, TEINTES, geoGaree, mainsAuGuidon, makeMotoModel, materiau } from './motoModele.js';
+import { NOMS, TEINTES, geoGaree, materiau } from './motoModele.js';
+import { AIDE_MOTO, creerConduiteMoto } from './motoConduite.js';
 
 // MOTOS 🏍️ (23/12/2026, feuille de route) : garées en ville, on les prend (E),
 // on les repose où l'on veut. La physique est celle des voitures
 // (player/carPhysics.js, `moto`) : plus vive, plus rapide, elle se couche dans
 // les virages, l'arrière chasse au frein arrière. Vue de dos par défaut (le
 // pilote est son vrai personnage, selfBody.js), H = à bord, les bras de la vue
-// subjective au guidon. `poser()` est appelé par controls.js juste avant la
-// caméra : machine, pilote et œil sont posés au même instant.
-const G = 9.81, EMP = 1.44, ANGLE_MAX = 0.95;
-const TACTILE = window.matchMedia?.('(pointer: coarse)').matches;
-const AIDE = TACTILE ? 'GAZ et FREIN à droite, le joystick penche. DRIFT : frein arrière. CAM : vue à bord.' : 'Z/S gaz et frein, Q/D penche, Espace : frein arrière (l’arrière chasse), H : vue à bord, K klaxon.';
+// subjective au guidon. La conduite elle-même est dans motoConduite.js.
 
 export function buildMotos(ctx) {
   const H = (x, z, y) => { if (y != null) ctx.solY = y + 0.6; const h = ctx.terrainHeight?.(x, z) ?? 0; ctx.solY = undefined; return h; };
@@ -77,52 +74,8 @@ export function buildMotos(ctx) {
     }
   };
 
-  const rigs = [], ancre = { position: new THREE.Vector3() };
-  let cur = null, near = null, car = null, rig = null, timer = 0, tour = 0, cabre = 0, lastV = 0;
-  const eu = new THREE.Euler(0, 0, 0, 'YXZ'), va = new THREE.Vector3(), vb = new THREE.Vector3();
-  const amorti = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-
-  function poser(dt, p) {
-    const v = car, fx = -Math.sin(v.heading), fz = -Math.cos(v.heading);
-    const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0), vF = v.speed ?? 0;
-    // penchée : l'angle qui équilibre le virage, davantage en glisse
-    const lat = (v.yawRate ?? 0) * vF;
-    const but = THREE.MathUtils.clamp(Math.atan(lat / (G * 1.9)) - (v.drifting ? (v.slip ?? 0) * 0.25 : 0), -ANGLE_MAX, ANGLE_MAX);
-    v.lean = amorti(v.lean ?? 0, but, 8, dt);
-    // la roue avant s'allège à l'accélération, la fourche plonge au freinage
-    const acc = dt > 0 ? THREE.MathUtils.clamp((vF - lastV) / dt, -30, 30) : 0; lastV = vF;
-    const leve = acc > 9 && vF > 1.5 && vF < 24 && !v.drifting && Math.abs(v.lean) < 0.3 ? 0.13 : THREE.MathUtils.clamp(acc * 0.0026, -0.06, 0.03);
-    cabre = amorti(cabre, leve, leve > cabre ? 4.5 : 7, dt);
-    const hA = H(p.x + fx * EMP / 2, p.z + fz * EMP / 2, p.y), hB = H(p.x - fx * EMP / 2, p.z - fz * EMP / 2, p.y);
-    const pente = Math.atan2(hA - hB, EMP);
-    v.slopePitch = amorti(v.slopePitch ?? 0, Math.abs(pente) < 0.6 ? pente : 0, 12, dt);
-    v.slopeRoll = v.lean;
-    v.sol = ctx.adherence?.(p.x, p.z) ?? 1;
-    // cabrée : elle tourne autour du contact de la roue arrière
-    rig.position.set(p.x, p.y + Math.sin(cabre) * EMP / 2 * (cabre > 0 ? 1 : 0), p.z);
-    rig.rotation.set(v.slopePitch + cabre, v.heading, v.lean);
-    tour += (vF / R) * dt;
-    rig.userData.rouler(tour);
-    const st = (v.steer ?? 0) * THREE.MathUtils.clamp(1 - spd / 22, 0.08, 1) + (v.drifting ? (v.slip ?? 0) * 0.7 : 0);
-    rig.userData.braquer(st);
-    rig.userData.feux(Math.min(1, (ctx.env?.night ?? 0) * 1.6), v.braking);
-    ancre.position.copy(rig.position);
-    // pilote et mains
-    eu.set(rig.rotation.x, v.heading, v.lean);
-    va.set(0, SELLE.y, SELLE.z).applyEuler(eu);
-    const M = mainsAuGuidon(st), bord = !v.thirdPerson;
-    ctx.selfPose = {
-      moto: true, yaw: v.heading, anchorYaw: v.heading, x: rig.position.x + va.x, y: rig.position.y + va.y, z: rig.position.z + va.z,
-      pitch: rig.rotation.x, roll: v.lean, sit: true, full: !bord, crouch: false, armL: !bord, armR: !bord,
-      mains: bord ? null : { l: M[0].main, r: M[1].main },
-    };
-    if (bord) {
-      const monde = (m) => { vb.fromArray(m.p).applyEuler(eu); return [rig.position.x + vb.x, rig.position.y + vb.y, rig.position.z + vb.z]; };
-      vb.fromArray(M[1].axe).applyEuler(eu);
-      const axe = vb.toArray();
-      ctx.armsHold = { l: monde(M[0]), r: monde(M[1]), axe };
-    } else ctx.armsHold = null;
-  }
+  const conduite = creerConduiteMoto(ctx), { ancre } = conduite;
+  let cur = null, near = null, car = null, timer = 0;
 
   const gate = {
     x: 1e9, z: 1e9, r: 2.6, label: '',
@@ -132,20 +85,11 @@ export function buildMotos(ctx) {
       cur = near;
       ctx.colliders.remove?.(cur.box);
       ranger(cur, -60);
-      rig = rigs[cur.t] ??= makeMotoModel(cur.t);
-      ctx.scene.add(rig);
-      cabre = 0; lastV = 0;
-      car = {
-        heading: cur.yaw, speed: 0, thirdPerson: true, moto: true, kind: 'moto', paint: TEINTES[cur.t],
-        maxSpeed: 52, acceleration: 19, latMax: 25, maxReverse: 3, brake: 24, grip: 10.5, driftGrip: 2.6, turn: 2.5,
-        halfL: 1.05, halfW: 0.38, camBack: 4.5, camUp: 1.75, eye: { x: 0, y: 1.5, z: 0.24 }, poser,
-      };
+      car = conduite.nouvelle(cur.t, cur.yaw);
       ancre.position.set(cur.x, cur.y, cur.z);
-      ctx.rangerArme?.();
-      ctx.selfBodyLoad?.();
       gate.label = 'E — Descendre de la moto';
       ctx.startDrive?.(car, ancre);
-      ctx.notify?.(`🏍️ Moto, ${NOMS[cur.t]} — ${AIDE}`);
+      ctx.notify?.(`🏍️ Moto, ${NOMS[cur.t]} — ${AIDE_MOTO}`);
     },
   };
   function reposer() {
@@ -153,8 +97,7 @@ export function buildMotos(ctx) {
     cur.x = p.x; cur.z = p.z; cur.y = H(p.x, p.z, p.y); cur.yaw = car.heading;
     ranger(cur, cur.y);
     ctx.colliders.push(cur.box = boite(cur));
-    ctx.scene.remove(rig);
-    ctx.selfPose = null; ctx.armsHold = null;
+    conduite.finir();
     cur = car = null; timer = 0;
   }
   ctx.interactables.push(gate);

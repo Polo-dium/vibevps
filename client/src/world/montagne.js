@@ -896,24 +896,63 @@ export async function buildMontagne(ctx, data) {
     // (route des Alpes : chaussée pleine largeur, puis 2,4 m de fondu vers la neige)
     const bIn = data.ville === 'route' ? -0.15 : 0.8, bOut = data.ville === 'route' ? 2.4 : 0.7;
     const cross = bank ? [[-(w / 2 + bOut), bank], [-(w / 2 - bIn), col], [w / 2 - bIn, col], [w / 2 + bOut, bank]] : [[-w / 2, col], [w / 2, col]];
+    // travers en ONGLET : deux tronçons voisins partagent EXACTEMENT les mêmes
+    // sommets (chacun le sien : la neige perçait en fines lignes blanches à chaque raccord)
+    const N = pts.map((q, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const u = (e, f) => { const x = f[0] - e[0], z = f[1] - e[1], l = Math.hypot(x, z); return l > 0.01 ? [x / l, z / l] : null; };
+      const d0 = u(a, q) ?? u(q, b) ?? [1, 0], d1 = u(q, b) ?? d0;
+      let x = -(d0[1] + d1[1]), z = d0[0] + d1[0];
+      const l = Math.hypot(x, z);
+      if (l < 0.6) return [-d1[1], d1[0]]; // (demi-tour : pas d'onglet)
+      x /= l; z /= l;
+      const k = 1 / Math.max(0.7, -d1[1] * x + d1[0] * z);
+      return [x * k, z * k];
+    });
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      const nx = -(bz - az) / L, nz = (bx - ax) / L;
+      const [nx, nz] = N[i], [mx, mz] = N[i + 1];
       const Y = (x, z, t) => (flat ? yA + (yB - yA) * t : H(x, z)) + lift;
       const t0 = i / (pts.length - 1), t1 = (i + 1) / (pts.length - 1);
       const B = rb((ax + bx) / 2, (az + bz) / 2);
       for (let c = 0; c + 1 < cross.length; c++) {
         const [o0, c0] = cross[c], [o1, c1] = cross[c + 1];
-        const q = [[ax + nx * o0, az + nz * o0, t0, c0], [ax + nx * o1, az + nz * o1, t0, c1], [bx + nx * o1, bz + nz * o1, t1, c1], [bx + nx * o0, bz + nz * o0, t1, c0]];
+        const q = [[ax + nx * o0, az + nz * o0, t0, c0], [ax + nx * o1, az + nz * o1, t0, c1], [bx + mx * o1, bz + mz * o1, t1, c1], [bx + mx * o0, bz + mz * o0, t1, c0]];
         for (const k of [0, 2, 1, 0, 3, 2]) { const [x, z, t, cc] = q[k]; B.pos.push(x, Y(x, z, t), z); B.col.push(...cc); }
       }
     }
   };
+  // LA CHAUSSÉE EST LE SOL : le ruban est posé 14 à 17 cm au-dessus du relief,
+  // les roues (et les pieds) s'y enfonçaient d'autant. Index par cases de 32 m.
+  const chaussees = new Map(), CASE = 32;
+  const LIFT = data.ville === 'route' ? 0.165 : 0.14;
+  const indexer = (p, hw) => {
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const s = [p[i], p[i + 1], p[i + 2], p[i + 3], hw], m = hw + 0.4;
+      for (let a = Math.floor((Math.min(s[0], s[2]) - m) / CASE); a <= Math.floor((Math.max(s[0], s[2]) + m) / CASE); a++)
+        for (let c = Math.floor((Math.min(s[1], s[3]) - m) / CASE); c <= Math.floor((Math.max(s[1], s[3]) + m) / CASE); c++) {
+          const k = a * 65536 + c;
+          (chaussees.get(k) ?? chaussees.set(k, []).get(k)).push(s);
+        }
+    }
+  };
+  const surChaussee = (x, z) => {
+    const l = chaussees.get(Math.floor(x / CASE) * 65536 + Math.floor(z / CASE));
+    let best = 0;
+    if (l) for (const [ax, az, bx, bz, hw] of l) {
+      const ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
+      const k = (hw + 0.4 - Math.hypot(x - ax - ux * t, z - az - uz * t)) / 0.4; // (bord adouci sur 40 cm)
+      if (k > best) { best = k; if (k >= 1) return LIFT; }
+    }
+    return best * LIFT;
+  };
+  ctx.terrainHeight = (x, z) => H(x, z) + surChaussee(x, z);
   for (const r of data.roads ?? []) {
     if (r.t) continue;
+    if (!r.s && !r.b) indexer(r.p, (r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2) / 2 + (hiver ? (data.ville === 'route' ? 2.4 : 0.7) : 0));
     const w = r.s ? 1.6 : r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2;
-    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : (hiver ? ASPH_W : ASPH), r.s ? 0.1 : data.ville === 'route' ? 0.165 : 0.14, !!r.b, hiver && !r.s && !r.b ? BANK : null);
+    ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : (hiver ? ASPH_W : ASPH), r.s ? 0.1 : LIFT, !!r.b, hiver && !r.s && !r.b ? BANK : null);
   }
   // voies ferrées (Mont-Blanc Express, Montenvers, Tramway du Mont-Blanc) :
   // ballast + bande sombre des traverses et des rails

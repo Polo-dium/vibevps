@@ -14,7 +14,7 @@
 import { tubeDroit, passage } from './tunnelDroit.js';
 import { entrerTunnel } from './raccordAlpes.js';
 import { voitureArrivee } from './voitureArrivee.js';
-import { DRIVE_HELP } from './carModels.js';
+import { passable } from './machine.js';
 
 const LONG = 3600, GAL = 48;
 
@@ -75,12 +75,12 @@ export function buildTunnelLyon(ctx, { controls, state }) {
   const auto = voitureArrivee(ctx);
   ctx.entreeCadre = (e) => {
     if (!auto.entrer(e, tube.arrivee(e, 420))) return;
-    ctx.notify?.(`🏙️ Lyon — sortie du tunnel de l’Est. ${DRIVE_HELP}`, 7000);
+    ctx.notify?.(`🏙️ Lyon — sortie du tunnel de l’Est. ${auto.aide}`, 7000);
   };
   passage(ctx, tube, {
     ville: 'route', porte: 'lyon',
     pos: () => controls.position,
-    voiture: () => { const v = controls.vehicle; return state.driving && v?.rig && v.kind && !v.bike && !v.plane && !v.remoteControl ? v : null; },
+    voiture: () => { const v = controls.vehicle; return state.driving && passable(v) ? v : null; },
     repli: (v) => { state.overlayOpen = true; entrerTunnel(v.kind); },
   });
   return { x: x0, z: z0, y: y0, ux, uz, tunnel: true, obst: best.obst, relief: best.relief };

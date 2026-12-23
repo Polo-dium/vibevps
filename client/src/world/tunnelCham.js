@@ -7,7 +7,7 @@
 // à la même phase des luminaires que dans le tunnel des Chavants de la route.
 import { TUN_HW, TUN_CLE } from './tunnelDecor.js';
 import { tubeDroit, passage } from './tunnelDroit.js';
-import { DRIVE_HELP } from './carModels.js';
+import { teinteDe } from './machine.js';
 import { voitureArrivee } from './voitureArrivee.js';
 
 export function buildTunnelCham(ctx, data, H, { notify } = {}) {
@@ -58,7 +58,7 @@ export function buildTunnelCham(ctx, data, H, { notify } = {}) {
   // (cadre.js) reposé dans le tube, en route vers la sortie
   ctx.entreeCadre = (e) => {
     if (!auto.entrer(e, tube.arrivee(e))) return;
-    notify?.(`🏔️ Vallée de Chamonix — le bourg est à ${Math.round(Math.hypot(x0, z0) / 100) / 10} km. ${DRIVE_HELP}`, 7000);
+    notify?.(`🏔️ Vallée de Chamonix — le bourg est à ${Math.round(Math.hypot(x0, z0) / 100) / 10} km. ${auto.aide}`, 7000);
   };
   // RETOUR : en s'enfonçant dans le tube au volant, la route des Alpes se
   // charge cachée ; on y ressort par le tunnel des Chavants, vers Lyon
@@ -67,7 +67,7 @@ export function buildTunnelCham(ctx, data, H, { notify } = {}) {
     pos: () => ctx.playerPos?.(),
     voiture: () => auto.car,
     repli: (v) => {
-      try { sessionStorage.setItem('lyon_voyage', '1'); sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville: 'route', type: v.kind, teinte: v.rig?.paint, date: Date.now() })); } catch { /* grille habituelle */ }
+      try { sessionStorage.setItem('lyon_voyage', '1'); sessionStorage.setItem('lyon_raccord_alpes', JSON.stringify({ ville: 'route', type: v.kind, teinte: teinteDe(v), date: Date.now() })); } catch { /* grille habituelle */ }
       const q = new URLSearchParams(location.search); q.set('ville', 'route'); q.delete('arrivee');
       location.search = q.toString();
     },

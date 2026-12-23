@@ -27,3 +27,12 @@ test('dérapage : frein à main, ou appel au frein puis gaz en braquant', () => 
 test('un petit coup de volant à 110 ne fait pas changer de rue', () => {
   const v = v0(110); roule(v, 1, (t) => ({ fwd: 0.6, steer: t < 0.12 ? 1 : 0 })); assert.ok(Math.abs(v.heading) < 0.09);
 });
+
+test('la vitesse de pointe annoncée est celle que l’on atteint', async () => {
+  const { vitesseDePointe, stepCar: pas } = await import('../client/src/player/carPhysics.js');
+  for (const [m, a] of [[52 * 1.35, 19 * 1.6], [46 * 1.4, 23 * 1.2], [30 * 1.4, 12.5 * 1.2]]) {
+    const v = { heading: 0, speed: 0, maxSpeed: m, acceleration: a };
+    for (let i = 0; i < 3600; i++) pas(v, 1 / 60, { fwd: 1 });
+    assert.ok(Math.abs(v.speed - vitesseDePointe(m, a)) < 0.4, `${v.speed} / ${vitesseDePointe(m, a)}`);
+  }
+});
