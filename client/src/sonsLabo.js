@@ -238,7 +238,7 @@ for (const [k, v] of Object.entries(VOIX_GONE)) {
 }
 
 s = section('🏆 Interface');
-s = section('🗣️ Bonjours des PNJ', 'Dits par la même voix que leurs réponses libres (Pocket TTS, server/src/pocket.js).');
+s = section('🗣️ Bonjours des PNJ', 'Timbres imaginés pour chacun (Qwen3-TTS). Les réponses libres n’ont pas encore ces voix.');
 for (const [id, [, texte]] of Object.entries(TEXTES_PNJ)) bouton(s, `${id.split('_')[0]} : ${texte.length > 34 ? `${texte.slice(0, 32)}…` : texte}`, () => { debloquer(); audio.chargerVoix(`pnj/${id}`).then(() => audio.voix(`pnj/${id}`)); });
 const UI = { récompense: () => audio.reward(), niveau: () => audio.levelUp(), trophée: () => audio.trophy(), 'borne tic': () => audio.arcadeTick(), 'borne clic': () => audio.arcadeClick('a'), 'borne clic 2': () => audio.arcadeClick('b'), annonce: () => audio.announce('Doublé de gone'), 'voix PNJ': () => audio.npcSay('Bonjour mon gone !') };
 for (const [n, f] of Object.entries(UI)) bouton(s, n, f);

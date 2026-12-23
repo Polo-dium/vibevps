@@ -27,7 +27,7 @@ function arreter() {
 function jouer(n) {
   arreter();
   encours = n;
-  son.src = `/voix/essai/${String(n).padStart(2, '0')}.mp3`;
+  son.src = `/voix/essai/${String(n).padStart(2, '0')}.mp3?v=2`;
   son.play().catch(() => { arreter(); chaine(false); });
   lignes.get(n).maj(true);
 }
