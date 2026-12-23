@@ -119,7 +119,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
   function tirerCable() {
     cabine.updateMatrixWorld(true); combine.updateMatrixWorld(true);
     pa.copy(depart).applyMatrix4(cabine.matrixWorld); pb.set(0, -0.12, 0).applyMatrix4(combine.matrixWorld);
-    const creux = Math.max(0.03, 0.17 - pa.distanceTo(pb) * 0.1);
+    const creux = Math.max(0.02, 0.17 - pa.distanceTo(pb) * 0.06);
     const point = (t, o) => { o.lerpVectors(pa, pb, t); o.y -= creux * 4 * t * (1 - t); return o; };
     point(0, p0);
     for (let i = 0; i < N; i++) {
@@ -194,9 +194,10 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     if (enCours === APPEL_UTILE) apprendre();
   }
   let charge = false;
-  const charger = () => { if (charge) return; charge = true; for (const id of Object.keys(TEXTES)) if (/^[vi]_/.test(id)) audio.chargerVoix(`coco/${id}`); for (const n of ['sonne', 'decroche', 'raccroche']) audio.tel(n, 0); };
+  const charger = () => { if (charge) return; charge = true; for (const id of Object.keys(TEXTES)) if (/^[vi]_/.test(id)) audio.chargerVoix(`coco/${id}`); for (const n of ['cloche', 'decroche', 'raccroche']) audio.tel(n, 0); };
 
   // ---- L'APPEL --------------------------------------------------------------
+  let entree = false;
   let connu = lireCle(), resolu = false, appel = false, t0 = performance.now(), sonnerie = { prochaine: 0, n: 0 }, tremble = 0;
   const marque = { emoji: '🚪', color: '#ffb36b', label: 'Porte de service', hidden: !connu };
   [marque.x, marque.z] = devant(0, 1.2);
@@ -212,8 +213,23 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     if (appel) return raccrocher();
     appel = true; ctx.rangerArme?.(); audio.tel('decroche', 0.8); temoin.emissiveIntensity = 0.05;
     const premier = !connu && !resolu;
-    dire(resolu ? ['v_apres'] : premier ? APPEL : ['v_rappel'], () => { raccrocher(); if (premier) ui.toast('🚪 La porte de service est notée sur ta carte.', 7000); });
+    dire(resolu ? ['v_apres'] : premier ? APPEL : ['v_rappel'], () => { raccrocher(); proposer(premier); });
     finDit = performance.now() + 700; // (le temps de porter le combiné à l'oreille)
+  }
+  // l'appel fini, on enchaîne : y aller tout de suite, ou s'y faire guider
+  function proposer(premier) {
+    if (entree || ctx.dansCoco) return;
+    const [x, z] = devant(0, 1.2);
+    ouvrirChoix({
+      titre: resolu ? 'Refaire la mission ?' : 'On y va ?',
+      texte: premier ? 'La porte de service est notée sur ta carte.' : '',
+      options: [
+        { label: 'Y aller à pied (guide-moi)', action: () => ctx.guide?.go({ x, z, label: 'Porte de service', phone: true }) },
+        { label: 'Commencer tout de suite avec le Stagiaire', action: () => entrer('solo') },
+        { label: 'Commencer tout de suite et inviter quelqu’un', action: () => entrer('') },
+      ],
+      annuler: 'Échap — Plus tard',
+    });
   }
   function raccrocher() {
     if (!appel) return;
@@ -225,7 +241,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
   ctx.interactables.push(itTel);
 
   // ---- LES DEUX BOUTONS -----------------------------------------------------
-  let entree = false, essai = 0;
+  let essai = 0;
   const presDeMoi = () => { const p = controls.position; return remotes.list().some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14); };
   function appuyer(b) {
     if (entree) return;
@@ -283,7 +299,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     parler(now);
     if (appel) {
       const p = controls.position;
-      if (Math.hypot(p.x - px, p.z - pz) > 2.6 || controls.vehicle || ctx.dansCoco) raccrocher();
+      if (Math.hypot(p.x - px, p.z - pz) > 4.5 || controls.vehicle || ctx.dansCoco) raccrocher();
       else {
         // contre l'oreille gauche, en bord d'image ; la main le tient
         droite.set(1, 0, 0).applyQuaternion(camera.quaternion); haut.set(0, 1, 0).applyQuaternion(camera.quaternion); camera.getWorldDirection(av);
@@ -296,6 +312,7 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
         tirerCable();
       }
     }
+    itTel.r = appel ? 5 : 1.7;
     itTel.label = appel ? 'E — Raccrocher' : 'E — Décrocher';
     if (tremble > 0 && !appel) { tremble -= dt; combine.rotation.z = tremble > 0 ? 0.035 * Math.sin(now * 0.09) : 0; }
     boutons.forEach((b, i) => { const k = Math.max(0, 1 - (now - b.t) / 1600); b.o.position.z = 0.125 - 0.016 * Math.min(1, k * 3); b.m.emissiveIntensity = 0.1 + 1.5 * k; });
@@ -311,8 +328,8 @@ export function createCocoVille(ctx, { net, ui, controls, camera, audio, remotes
     if (!sonne({ connu, resolu, appel, occupe: state.overlayOpen, depuis: now - t0, d })) return;
     if (now < sonnerie.prochaine) { temoin.emissiveIntensity = tremble > 0 ? 1.6 : 0.05; return; }
     v.set(px - p.x, 0, pz - p.z).normalize(); droite.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    if (!audio.tel('sonne', volumeSonnerie(d), v.dot(droite) * 0.8)) { sonnerie.prochaine = now + 700; return; }
-    tremble = 1.25; sonnerie.n++;
+    if (!audio.tel('cloche', volumeSonnerie(d), v.dot(droite) * 0.8)) { sonnerie.prochaine = now + 700; return; }
+    tremble = 2; sonnerie.n++;
     sonnerie.prochaine = now + (sonnerie.n % SONNERIE.coups ? SONNERIE.pas : SONNERIE.pause);
   });
   const etat = { cabine: [bx, by, bz, cap], porte: [dx, dy, dz, porte.rotation.y], devant, local, decrocher, raccrocher, appuyer, entrer, get appel() { return appel; }, get connu() { return connu; }, get resolu() { return resolu; }, get dit() { return enCours; }, get sonneries() { return sonnerie.n; }, set depuis(ms) { t0 = performance.now() - ms; } };

@@ -214,7 +214,7 @@ s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle 
   const regle = (o) => () => lancer().then((q) => q.regler(o));
   bascule(s, 'attente (sas)', regle({ mus: 0.8, derive: 0, coco: 0, mach: 0.5, grand: 0 }), couper);
   for (const [n, o] of [['absurde 35 %', 0.35], ['absurde 70 %', 0.7], ['absurde 100 %', 1]]) bouton(s, n, regle({ mus: 0.8, grand: 0, derive: o, coco: o, mach: 0.5 + 0.3 * o }));
-  bouton(s, 'cabine : sonnerie', () => { debloquer(); echantillon('tel-sonne').then(() => audio.tel('sonne', 0.5)); });
+  bouton(s, 'cabine : sonnerie', () => { debloquer(); echantillon('tel-cloche').then(() => audio.tel('cloche', 0.5)); });
   bouton(s, 'cabine : décrocher', () => { debloquer(); echantillon('tel-decroche').then(() => audio.tel('decroche', 0.8)); });
   bouton(s, 'cabine : raccrocher', () => { debloquer(); echantillon('tel-raccroche').then(() => audio.tel('raccroche', 0.8)); });
   bouton(s, 'porte de service : interphone', () => { debloquer(); echantillon('interphone').then(() => audio.interphone(0.5)); });

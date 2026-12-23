@@ -2,12 +2,12 @@
 export const SONNERIE = {
   apres: 45_000, // ms de jeu avant le premier appel : on laisse arriver
   portee: 46, // m
-  pas: 3000, coups: 7, pause: 80_000, // 7 coups, puis on laisse le quartier tranquille
+  pas: 4600, coups: 6, pause: 80_000, // 7 coups, puis on laisse le quartier tranquille
 };
 export function sonne({ connu, resolu, appel, occupe, depuis, d }) {
   return !connu && !resolu && !appel && !occupe && depuis > SONNERIE.apres && d < SONNERIE.portee;
 }
-export const volumeSonnerie = (d) => 0.5 * Math.max(0, 1 - d / SONNERIE.portee) ** 1.6;
+export const volumeSonnerie = (d) => 1.5 * Math.max(0, 1 - d / SONNERIE.portee) ** 1.15;
 // l'appel, et la réplique qui dit où aller (dite = le rendez-vous est noté)
 export const APPEL = ['v_allo', 'v_chauffe', 'v_porte', 'v_ami', 'v_salut'];
 export const APPEL_UTILE = 'v_porte';

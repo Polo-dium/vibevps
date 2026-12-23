@@ -55,7 +55,15 @@ await A.face('cabine', 0.05, 0.75, 0, -0.4, -0.05); await attendre(1500);
 verif(/Décrocher/.test(await A.ev(() => document.querySelector('#prompt')?.textContent ?? '')), 'l’action est proposée'); await A.photo('3-decrocher');
 await A.ev(() => window.__game.cocoVille.decrocher()); await attendre(3500); await A.photo('4-allo');
 await A.p.waitForFunction(() => window.__game.cocoVille.connu, null, { timeout: 60_000 }); verif(true, 'le rendez-vous est donné'); await attendre(800); await A.photo('4-rendez-vous');
-await A.p.waitForFunction(() => !window.__game.cocoVille.appel, null, { timeout: 60_000 }); verif(true, 'il raccroche');
+if (a('tactile')) { // tourner la tête en partant de la pastille ne raccroche pas ; un toucher bref, si (essayé plus bas)
+  const q = await A.ev(() => { const r = document.querySelector('#prompt').getBoundingClientRect(), y = window.__game.controls.yaw; return [r.x + 12, r.y + 12, y]; });
+  const cdp = await A.p.context().newCDPSession(A.p), t = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: q[1], id: 1 }] });
+  await t('touchStart', q[0]); for (let i = 1; i < 9; i++) await t('touchMove', q[0] + i * 9); await t('touchEnd'); await attendre(500);
+  verif(await A.ev(() => window.__game.cocoVille.appel), 'glisser depuis la pastille ne raccroche pas');
+}
+await A.p.waitForFunction(() => !window.__game.cocoVille.appel, null, { timeout: 60_000 }); verif(true, 'il raccroche'); await attendre(600);
+verif(await A.ev(() => document.querySelectorAll('.pedalo-choix button').length === 4), 'il propose d’y aller'); await A.photo('4-on-y-va');
+await A.p.locator('.pedalo-choix button').nth(0).click(); await attendre(1200); verif(await A.ev(() => !!document.querySelector('#guide-hud:not(.hidden)')), 'le guidage part');
 if (!a('duo')) {
   await A.face('porte', 2.6, 1.1, 2.6, 0, -0.1); await attendre(1500);
   await A.ev(() => window.__game.cocoVille.appuyer(1)); await attendre(3200);

@@ -1151,7 +1151,7 @@ export const audio = {
     else tone(660, 0.05, { type: 'square', gain: 0.09, slideTo: 420 });
   },
 
-  // Cabine téléphonique (cocoVille.js) : 'sonne' | 'decroche' | 'raccroche'.
+  // Cabine téléphonique (cocoVille.js) : 'cloche' | 'decroche' | 'raccroche'.
   // Volume 0 = charger seulement. Rend false tant que le son n'est pas là.
   tel(quoi, vol = 1, pan = 0) { if (!ctx) return false; if (!vol) { echantillon(`tel-${quoi}`); return false; } return jouer(`tel-${quoi}`, { vol, pan, flou: 0 }); },
   interphone(vol = 0.5) { if (ctx && !jouer('interphone', { vol })) tone(410, 0.22, { type: 'square', gain: 0.06 * vol }); },

@@ -38,24 +38,30 @@ const AOShader = {
     uniform vec2 resolution;
     uniform float proj11, radius, intensity;
     varying vec2 vUv;
-    vec3 viewPos(vec2 uv) {
-      float d = texture2D(tDepth, uv).x;
-      vec4 p = projInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    // LECTURES AU PIXEL ENTIER (23/12/2026, Polo et un S26 : « bandes noires en
+    // pointillé » au sol). À demi-résolution, le centre d'un pixel tombe pile à
+    // la frontière de deux lignes de la profondeur : selon l'arrondi du GPU,
+    // une ligne sur deux lisait sa voisine, et un sol rasant se prenait pour
+    // une marche. On lit un pixel DÉSIGNÉ et on reconstruit SA position.
+    vec3 viewPos(ivec2 q) {
+      float d = texelFetch(tDepth, q, 0).x;
+      vec4 p = projInv * vec4((vec2(q) + 0.5) / resolution * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
       return p.xyz / p.w;
     }
     void main() {
-      float d = texture2D(tDepth, vUv).x;
-      vec3 P = viewPos(vUv);
+      ivec2 fin = ivec2(resolution) - 1;
+      ivec2 q = clamp(ivec2(gl_FragCoord.xy) * 2, ivec2(1), fin - 1);
+      float d = texelFetch(tDepth, q, 0).x;
+      vec3 P = viewPos(q);
       float z = -P.z;
       // Ciel, arme en main, ou trop loin : rien à assombrir
       if (d >= 0.99999 || z < 0.6 || z > 95.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
       // Normale depuis la profondeur : on garde, de chaque côté, le voisin
       // le plus proche en profondeur (évite les normales fausses aux bords)
-      vec2 px = 1.0 / resolution;
-      vec3 r = viewPos(vUv + vec2(px.x, 0.0)) - P;
-      vec3 l = P - viewPos(vUv - vec2(px.x, 0.0));
-      vec3 u = viewPos(vUv + vec2(0.0, px.y)) - P;
-      vec3 b = P - viewPos(vUv - vec2(0.0, px.y));
+      vec3 r = viewPos(q + ivec2(1, 0)) - P;
+      vec3 l = P - viewPos(q - ivec2(1, 0));
+      vec3 u = viewPos(q + ivec2(0, 1)) - P;
+      vec3 b = P - viewPos(q - ivec2(0, 1));
       vec3 dx = abs(r.z) < abs(l.z) ? r : l;
       vec3 dy = abs(u.z) < abs(b.z) ? u : b;
       vec3 n = normalize(cross(dx, dy));
@@ -70,10 +76,10 @@ const AOShader = {
       for (int i = 0; i < 8; i++) {
         float t = (float(i) + 0.5 + noise * 0.5) / 8.0;
         ang += 2.3999632; // angle d'or
-        vec2 off = vec2(cos(ang), sin(ang)) * rPx * t * px;
+        vec2 off = vec2(cos(ang), sin(ang)) * rPx * t;
         // Bord d'écran : l'échantillon est ramené DANS l'image (sinon la
         // profondeur répétée du bord se lit comme un mur → bandes sombres)
-        vec3 v = viewPos(clamp(vUv + off, px * 0.5, 1.0 - px * 0.5)) - P;
+        vec3 v = viewPos(clamp(q + ivec2(floor(off + 0.5)), ivec2(0), fin)) - P;
         float vv = dot(v, v);
         float f = max(r2 - vv, 0.0);
         sum += f * f * f * max((dot(v, n) - 0.02 - 0.015 * z) / (vv + 0.02), 0.0);

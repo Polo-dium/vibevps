@@ -121,7 +121,7 @@ export function setAvatarViewer(fn) { viewer = fn; }
 // donc le gant DANS LA TEXTURE du modèle : tous les triangles portés par les
 // os de la main et des doigts sont remplis de la couleur du gant (un peu
 // transparente : le modelé peint des doigts reste), une fois au chargement.
-const GANT = 'rgba(40, 42, 46, 0.93)';
+const GANT = 'rgba(56, 59, 65, 0.93)';
 const gantes = new Map(); // texture d'origine → copie peinte
 function ganter(scene) {
   scene.traverse((o) => {

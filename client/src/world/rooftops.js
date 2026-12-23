@@ -137,7 +137,8 @@ export function buildRooftopBar(ctx, { x, z, y, w, d, rand }) {
   const garlandGeo = new THREE.BufferGeometry();
   garlandGeo.setAttribute('position', new THREE.Float32BufferAttribute(bulbPos, 3));
   const garlandMat = new THREE.PointsMaterial({
-    color: 0xffd98a, size: 0.7, sizeAttenuation: true,
+    map: makeGlowSprite(0xffffff, 1).material.map, // (sans image, un point est un CARRÉ)
+    color: 0xffd98a, size: 0.9, sizeAttenuation: true,
     transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false,
   });
   const garland = new THREE.Points(garlandGeo, garlandMat);
