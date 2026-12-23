@@ -395,7 +395,7 @@ export async function buildMontagne(ctx, data) {
     automne: ['0.21, 0.20, 0.07', '0.33, 0.27, 0.11', '0.29, 0.165, 0.065', '0.38, 0.255, 0.115', '0.036, 0.066, 0.032', '0.15, 0.10, 0.045'],
   }[season];
   const enHiver = season === 'hiver';
-  groundMat.customProgramCacheKey = () => 'montagne-sol9-' + data.ville + '-' + season;
+  groundMat.customProgramCacheKey = () => 'montagne-sol10-' + data.ville + '-' + season;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -458,7 +458,10 @@ export async function buildMontagne(ctx, data) {
           vec3 col = mix(meadow, alpine, smoothstep(${enHiver ? '1900.0, 2400.0' : '1500.0, 2200.0'}, alt + (n1 - 0.5) * 300.0));
           ${enHiver ? '' : `// prés fauchés par parcelles, mottes et sentes de vaches ; pistes : une bande d'herbe rase plus claire
           { float pc = mH(floor(vMW.xz * 0.011 + n1 * 1.6)); col *= 0.86 + 0.26 * pc * smoothstep(1700.0, 1300.0, alt) + 0.12 * mN(vMW.xz * 0.9) * (1.0 - smoothstep(60.0, 260.0, mDist));
-            col = mix(col, vec3(${T[1]}) * 1.12, piste * 0.55); }`}
+            col = mix(col, vec3(${T[1]}), piste * 0.32);
+            // de près : brins, mousses et terre entre les touffes
+            float hf = mN(vMW.xz * 2.3) * 0.45 + mN(vMW.xz * 7.1 + 5.0) * 0.3 + mN(vMW.xz * vec2(17.0, 23.0)) * 0.25;
+            col *= mix(1.0, 0.62 + 0.76 * hf, 1.0 - smoothstep(0.04, 0.5, mPx)); }`}
           // granite gris des aiguilles (strates claires / sombres), éboulis plus clairs
           vec3 granite = mix(vec3(0.28, 0.29, 0.32), vec3(0.48, 0.48, 0.50), n2) * (0.8 + 0.35 * mF(vMW.xz * 0.045 + vMW.y * 0.012));
           vec3 scree = mix(vec3(0.44, 0.45, 0.47), vec3(0.56, 0.56, 0.58), n2);
@@ -478,7 +481,13 @@ export async function buildMontagne(ctx, data) {
           // peignait tout le centre en gris — le bourg garde sa neige tassée)
           float road = smoothstep(0.75, 0.95, B.g) * ${data.ville === 'route' ? 'smoothstep(140.0, 520.0, mDist)' : 'smoothstep(250.0, 900.0, mDist)'}, // (route des Alpes : de près le ruban 3D seul — la carte à 3,4 m par pixel bordait la chaussée de dents de scie)
           town = smoothstep(0.3, 0.5, B.g) * (1.0 - road);
-          col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);
+          ${enHiver ? 'col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);' : `// bourg : le cœur est pavé ; autour, les chalets ont leurs jardins et leurs haies
+          { float jar = smoothstep(260.0, 520.0, length(vMW.xz) + (n1 - 0.5) * 320.0), h2 = mN(vMW.xz * 0.055 + 13.0);
+            vec3 pave = vec3(0.36, 0.345, 0.325) * (0.86 + 0.28 * mix(0.5, mN(vMW.xz * 3.1), 1.0 - smoothstep(0.08, 0.6, mPx)));
+            { vec2 dl = abs(fract(vMW.xz / vec2(1.2, 0.8) + vec2(0.0, 0.0)) - 0.5); pave *= 1.0 - 0.16 * step(0.485, max(dl.x, dl.y)) * (1.0 - smoothstep(0.02, 0.1, mPx)); }
+            vec3 jard = mix(vec3(${T[0]}), vec3(${T[1]}), h2) * (0.8 + 0.4 * mix(0.5, mN(vMW.xz * 0.31 + 3.0), 1.0 - smoothstep(3.0, 9.0, mPx)));
+            jard = mix(jard, vec3(${T[4]}) * 1.7, smoothstep(0.66, 0.78, mN(vMW.xz * 0.12 + 31.0)) * 0.75); // haies, bosquets
+            col = mix(col, mix(pave, jard, jar * 0.86), town); }`}
           col = mix(col, vec3(0.30, 0.30, 0.31), road); // chaussée déneigée
           // NEIGE : sous la limite de saison, retenue par les pentes douces ;
           // sur les parois elle ne tient que dans les couloirs (bruit)
@@ -509,7 +518,7 @@ export async function buildMontagne(ctx, data) {
           // rangées de tirets sombres (les « bandes noires » de Polo, 18/12/2026).
           // Tout le détail fin s'efface dès qu'il passe sous le pixel.
           { vec2 fpx = dFdx(vMW.xz), fpy = dFdy(vMW.xz); mFin = 1.0 - smoothstep(0.05, 0.2, max(length(fpx), length(fpy))); }
-          mCorK = piste * (1.0 - smoothstep(12.0, 38.0, mDist)) * mFin;
+          mCorK = piste * clamp(snow, 0.0, 1.0) * (1.0 - smoothstep(12.0, 38.0, mDist)) * mFin;
           // stries dans la ligne de pente, ramenée à 4 directions (phase stable)
           float cang = floor(atan(vMN.z, vMN.x) / 0.7854 + 0.5) * 0.7854;
           mCor = vec2(-sin(cang), cos(cang));
