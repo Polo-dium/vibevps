@@ -49,7 +49,7 @@ export function activityCategory(poi) {
   if (/^(grand-prix|course|race|route-depart|valange|choulans|drift|sarra-)/.test(id) || /\b(course|grand prix|drift|valange cup)\b/.test(nom)) return 'Courses';
   if (/^(arcade|petanque|parkour|peche|stand|guignol|theatre|roue|concert|embarcadere|avion-rc|motoneiges)/.test(id)) return 'Loisirs';
   if (/^(cafe-|bouchon$|marche-|peniches|sucre$)/.test(id)) return 'Sorties';
-  if (/^(aeroport|ficelle|velov-|gare-|train-|remontee-)/.test(id)) return 'Mobilité';
+  if (/^(aeroport|ficelle|velov-|motos$|gare-|train-|remontee-)/.test(id)) return 'Mobilité';
   return null;
 }
 

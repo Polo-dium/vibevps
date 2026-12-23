@@ -157,6 +157,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
 
   let carLookAt = 0;
   function addLook(dx, dy) {
+    if (vehicle && !vehicle.plane && vehicle.thirdPerson) {
+      // Poursuite : on tourne AUTOUR de la voiture ; la vue se replace seule en roulant
+      lookYaw = Math.atan2(Math.sin(lookYaw - dx * 0.0032), Math.cos(lookYaw - dx * 0.0032));
+      lookPitch = THREE.MathUtils.clamp(lookPitch - dy * 0.0026, -0.75, 0.3);
+      if (dx || dy) carLookAt = performance.now();
+      return;
+    }
     if (vehicle && !vehicle.plane && !vehicle.thirdPerson) {
       // Au volant, vue intérieure : la souris tourne la TÊTE (relative à la
       // voiture) ; elle revient d'elle-même face à la route (voir carSeatCam)
@@ -327,6 +334,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // qui se recentre seule 1,2 s après le dernier mouvement.
   const NEAR0 = camera.near, SEAT_NEAR = 0.03;
   const seatEu = new THREE.Euler(), seatV = new THREE.Vector3();
+  // joystick, stick : fin près du centre, franc au bout (le clavier donne ±1)
+  const volant = (s) => Math.sign(s) * Math.min(1, Math.abs(s)) ** 1.4;
   function carSeatCam(v, dt) {
     camera.up.set(0, 1, 0);
     const e = v.eye ?? (v.bike ? { x: 0, y: 1.55, z: 0.1 } : { x: -0.38, y: 1.24, z: 0 });
@@ -343,9 +352,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       lookYaw -= lookYaw * k;
       lookPitch -= lookPitch * k;
     }
-    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6 + (v.slopeRoll ?? 0);
+    const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6 + (v.slopeRoll ?? 0) * (v.moto ? 0.38 : 1); // (à moto, la tête reste à demi droite)
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(lookPitch - 0.05 + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip, roll);
+    camera.rotation.set(lookPitch - (v.moto ? 0.17 : 0.05) + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip + (v.speed > 0 ? v.camVire = (v.camVire ?? 0) + (THREE.MathUtils.clamp((v.yawRate ?? 0) * 0.12, -0.16, 0.16) * (v.drifting ? 0 : 1) - (v.camVire ?? 0)) * (1 - Math.exp(-5 * dt)) : 0), roll);
     if (v._fov0 == null) v._fov0 = baseFov();
     // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
     // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus
@@ -367,14 +376,30 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     const framing = v.hillDrift ? 1 : v.drifting ? 0.65 : 0;
     v.driftFrame = (v.driftFrame ?? 0) + (framing-(v.driftFrame ?? 0))*(1-Math.exp(-4*dt));
     const zoom = v.driftFrame;
-    const target = v.heading - (v.speed >= 0 ? (v.slip ?? 0) * (0.5+0.22*zoom) : 0);
+    // elle devance un peu le virage (sinon elle traînait derrière le nez)…
+    const vire = v.speed > 1 && !v.drifting ? THREE.MathUtils.clamp((v.yawRate ?? 0) * 0.17, -0.3, 0.3) : 0;
+    v.camVire = (v.camVire ?? 0) + (vire - (v.camVire ?? 0)) * (1 - Math.exp(-5 * dt));
+    const target = v.heading + v.camVire - (v.speed >= 0 ? (v.slip ?? 0) * (0.5+0.22*zoom) : 0);
     if (v.camYaw == null) v.camYaw = target;
     let d = target - v.camYaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     v.camYaw += d * (1 - Math.exp(-5.5 * dt));
-    let dist = (v.camBack ?? 5.8) + Math.min(1.5, spd * 0.05) - zoom*1.05;
-    const up = (v.camUp ?? 2.1) + Math.min(0.5, spd * 0.015);
-    const sx = Math.sin(v.camYaw), sz = Math.cos(v.camYaw);
+    // …la voiture s'échappe quand on accélère et revient sur nous au freinage
+    const acc = dt > 0 ? THREE.MathUtils.clamp((spd - (v.camSpd ?? spd)) / dt, -30, 25) : 0;
+    v.camSpd = spd;
+    v.camAcc = (v.camAcc ?? 0) + (acc * 0.034 - (v.camAcc ?? 0)) * (1 - Math.exp(-4 * dt));
+    if (performance.now() - carLookAt > 1300 && spd > 2) {
+      const k = 1 - Math.exp(-3 * dt);
+      lookYaw -= lookYaw * k; lookPitch -= lookPitch * k;
+    }
+    let dist = (v.camBack ?? 5.8) + Math.min(1.1, spd * 0.035) + v.camAcc - zoom*1.05;
+    // la pente : la caméra descend avec la route derrière et regarde où elle monte
+    const pente = v.slopePitch ?? 0;
+    const up = (v.camUp ?? 2.1) - lookPitch * 3.4 - Math.tan(pente * Math.cos(lookYaw)) * dist * 0.55;
+    const cy = v.camYaw + lookYaw, sx = Math.sin(cy), sz = Math.cos(cy);
+    // hauteur lissée : les cahots de la chaussée ne secouent plus toute l'image
+    if (v.camY == null || Math.abs(v.camY - pos.y) > 1.2) v.camY = pos.y;
+    v.camY += (pos.y - v.camY) * (1 - Math.exp(-(9 + spd * 0.25) * dt));
     for (let t = 1.6; t <= dist; t += 0.5) {
       const x = pos.x + sx * t, z = pos.z + sz * t, y = pos.y + up * (t / dist);
       const inside = (colliders.nearby?.(x, z, 0.5) ?? []).some((b) =>
@@ -385,12 +410,16 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     v.impact = 0;
     const tt = performance.now() * 0.05;
     const jx = Math.sin(tt * 1.7) * v.shake, jy = Math.sin(tt * 2.3 + 1) * v.shake * 0.6;
-    camera.position.set(pos.x + sx * dist + jx, pos.y + up * Math.min(1, dist / 5) + 0.4 + jy, pos.z + sz * dist);
+    const px = pos.x + sx * dist, pz = pos.z + sz * dist, solCam = terrain ? terrain(px, pz, pos.y) : pos.y;
+    let py = v.camY + up * Math.min(1, dist / 5) + 0.4;
+    if (Math.abs(solCam - pos.y) < 4) py = Math.max(py, solCam + 0.55); // jamais sous la chaussée
+    camera.position.set(px + jx, py + jy, pz);
     camera.rotation.order = 'YXZ';
-    camera.lookAt(pos.x - sx * 3.5, pos.y + 1.0, pos.z - sz * 3.5);
+    camera.lookAt(pos.x - sx * 3.5, v.camY + 1.0 + Math.sin(pente * Math.cos(lookYaw)) * 3.5, pos.z - sz * 3.5);
+    if (v.lean) camera.rotation.z += v.lean * 0.16; // (moto couchée : l'horizon suit un peu)
     if (v._fov0 == null) v._fov0 = baseFov();
     if (camera.near !== NEAR0) { camera.near = NEAR0; camera.updateProjectionMatrix(); }
-    const fov = v._fov0 + Math.min(6, spd * 0.2) - zoom*4;
+    const fov = v._fov0 + Math.min(11, spd * spd * 0.009) - zoom*4; // (la vitesse se voit)
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 
@@ -532,7 +561,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         // main (dérapage ; simple frein sur un Vélo'v), K klaxon. Physique à
         // vitesse vectorielle et glisse : player/carPhysics.js
         const handbrake = active && (keys.has('Space') || touchHandbrake);
-        stepCar(v, dt, { fwd: active ? Math.max(-1, Math.min(1, fwd)) : 0, steer: active ? Math.max(-1, Math.min(1, strafe)) : 0, handbrake });
+        stepCar(v, dt, { fwd: active ? Math.max(-1, Math.min(1, fwd)) : 0, steer: active ? volant(strafe) : 0, handbrake });
         if (active && keys.has('KeyK')) {
           if (!v._hornAt || performance.now() - v._hornAt > 350) {
             v._hornAt = performance.now();
@@ -605,6 +634,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         }
       }
 
+      v.poser?.(dt, pos); // (moto : machine, pilote et œil posés au même instant)
       const viewPos = v.remoteControl ? v.position : pos;
       if (v.remoteControl && (v.camMode ?? 'sol') === 'sol') {
         // Vue d'aéromodélisme : la caméra reste dans les yeux du joueur
@@ -1187,7 +1217,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         const kind = vehicle.rig?.type ?? vehicle.kind;
         const vt = CAR_KINDS.indexOf(kind);
         if (vt >= 0) s.vt = vt;
-        const paint = vehicle.rig?.paint;
+        const paint = vehicle.rig?.paint ?? vehicle.paint;
         if (typeof paint === 'number') s.vc = paint & 0xffffff;
       }
       // Enceinte portable allumée : les autres l'entendent (champ optionnel)

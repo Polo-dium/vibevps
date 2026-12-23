@@ -844,6 +844,8 @@ export const audio = {
     this._cliquet %= 1;
     noise(0.012, { type: 'bandpass', freq: 3600 + Math.random() * 500, q: 5, gain: 0.03 });
   },
+  // hauteur du moteur (moto : plus aigu que la voiture, mêmes enregistrements)
+  engineTon(t) { if (this._engine) this._engine.ton = t; },
   engineUpdate(k, throttle = k) { // k = vitesse, throttle = gaz, normalisés 0..1
     if (!this._engine || !ctx) return;
     k = Math.max(0, Math.min(1, k));
@@ -906,7 +908,7 @@ export const audio = {
       const lo = GEARS[g - 1], hi = GEARS[g];
       const rpm = 0.22 + 0.78 * Math.min(1, (k - lo) / (hi - lo));
       const thr = Math.max(0, Math.min(1, Number(throttle) || 0));
-      f = 42 + rpm * 118 + g * 4;
+      f = (42 + rpm * 118 + g * 4) * (this._engine.ton ?? 1);
       this._engine.filter.frequency.setTargetAtTime(260 + rpm * 700 + thr * 900, ctx.currentTime, 0.06);
       this._engine.osc.frequency.setTargetAtTime(f, ctx.currentTime, g !== this._engine.gear ? 0.03 : 0.07);
       this._engine.osc2.frequency.setTargetAtTime(f / 2, ctx.currentTime, 0.07);
@@ -915,7 +917,7 @@ export const audio = {
       if (E.auto) {
         const t = ctx.currentTime, tc = g !== E.gear ? 0.035 : 0.07;
         // hauteur visée : ralenti ×1 → rupteur ×3,1 (un peu plus aigu à chaque rapport)
-        const P = 0.86 + rpm * 2.1 + g * 0.03;
+        const P = (0.86 + rpm * 2.1 + g * 0.03) * (E.ton ?? 1);
         const C = [0.18, 0.55, 0.95]; // régime où chaque boucle domine
         E.auto.forEach((v, i) => {
           v.s.playbackRate.setTargetAtTime((AUTO_F[0] * P) / AUTO_F[i], t, tc);

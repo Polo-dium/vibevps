@@ -56,7 +56,7 @@ export function timerFor(gates) {
   function tick(vehicle,p,time) {
     const current={ x:p.x, y:p.y, z:p.z, time };
     const previous=last;
-    const valid=vehicle && !vehicle.bike && !vehicle.plane && !vehicle.remoteControl;
+    const valid=vehicle && !vehicle.bike && !vehicle.moto && !vehicle.plane && !vehicle.remoteControl;
     const abort = next && (!valid || vehicle!==car || time-start>LIMIT_MS ||
       time-passed>30000 || Math.hypot(p.x-gates[next].x,p.z-gates[next].z)>180);
     if (!valid || car!==vehicle || !previous || abort) {
@@ -208,7 +208,7 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
     const v=off?null:vehicle();
     const prev=timer.next;
     const event=timer.tick(v,p,now);
-    const showChoice=!timer.next && v && !v.bike && !v.plane && !v.remoteControl &&
+    const showChoice=!timer.next && v && !v.bike && !v.moto && !v.plane && !v.remoteControl &&
       near<130 && (p.x-first.x)*first.dx+(p.z-first.z)*first.dz<0;
     choice.hidden=!showChoice;
     if (showChoice && choice.textContent!==title()) choice.textContent=title();
