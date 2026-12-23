@@ -77,9 +77,9 @@ export function creerMachine(ctx, { vmax = 1, acc = 1, vmaxMoto = vmax, accMoto 
       const S = carSpec(type);
       return {
         heading: cur.yaw, speed: 0, thirdPerson: true, kind: type,
-        maxSpeed: S.maxSpeed * vmax, acceleration: S.accel * acc,
+        maxSpeed: S.maxSpeed * vmax, acceleration: S.accel * acc, progressif: S.progressif,
         grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
-        halfL: S.L / 2 + 0.07, halfW: S.W / 2, eye: carEye(type), rig,
+        halfL: S.L * (S.taille ?? 1) / 2 + 0.07, halfW: S.W * (S.taille ?? 1) / 2, eye: carEye(type), rig,
       };
     },
     /** descendu là où l'on est : on pose le pied à côté, pas là où l'on était monté */

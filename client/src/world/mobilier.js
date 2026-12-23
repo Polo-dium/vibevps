@@ -9,6 +9,7 @@
 // bâtiment ni dans l'eau. Une géométrie fusionnée à couleurs de sommets par
 // objet, UN InstancedMesh chacun, `lodInstances` : 2 draw calls.
 // Placement tiré de l'index du lampadaire (hachage entier) : aucun rand().
+import { surCourse } from './routeFermee.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
@@ -150,7 +151,7 @@ export function inBelle(ctx, x, z) {
 
 export function buildMobilier(ctx, spots, { onRoad } = {}) {
   const blocked = (x, z, r) => {
-    if (ctx.waterMask?.isWater(x, z) || onRoad?.(x, z)) return true;
+    if (ctx.waterMask?.isWater(x, z) || onRoad?.(x, z) || surCourse(x, z, 5.5)) return true;
     for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, r + 1) : []) {
       if (b.maxY < 0.3) continue;
       if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return true;

@@ -56,6 +56,9 @@ import { planFourviere, terrasserRues, affinerSol, normalesFines } from './colli
 import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
+import { surCourse } from './routeFermee.js';
+import { rendreQuais } from './quaisRues.js';
+import { indexRive, hauteurTerre, casesRive, couperAuQuai, COUPE } from './solQuai.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
 import { buildJardins, lancerOccupation } from './jardins.js';
 import { buildBerges } from './berges.js';
@@ -696,6 +699,23 @@ function buildQuayEdges(ctx, mask) {
     mesh.userData.noShadow = true;
     ctx.scene.add(mesh);
   };
+  // LACS (jamais les fleuves : les bas-ports touchent le mur) : l'eau des polygones OSM s'arrête parfois 1 à 4 m avant le muret (on voyait le
+  // lit) : une bande au même niveau, 2 cm dessous, la mène jusqu'à la pierre
+  const bande = [], uvs = [];
+  for (const { pts, perps, sgn, still } of ctx.quayContours) for (let i = 0; still && i + 1 < pts.length; i++) {
+    const [x1, z1] = pts[i], [x2, z2] = pts[i + 1], a = perps[i], b = perps[i + 1], L = -5 * sgn;
+    const q = [[x1, z1], [x2, z2], [x2 + b[0] * L, z2 + b[1] * L], [x1 + a[0] * L, z1 + a[1] * L]];
+    const haut = (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) > 0;
+    for (const k of haut ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { bande.push(q[k][0], WATER_Y - 0.02, q[k][1]); uvs.push(q[k][0] / 18, -q[k][1] / 18); }
+  }
+  const eau = new THREE.BufferGeometry();
+  eau.setAttribute('position', new THREE.Float32BufferAttribute(bande, 3));
+  eau.setAttribute('normal', new THREE.Float32BufferAttribute(bande.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  eau.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const rubanEau = new THREE.Mesh(eau, riverWaterMaterial());
+  rubanEau.name = 'eau-rives';
+  rubanEau.userData.noShadow = true;
+  ctx.scene.add(rubanEau);
   mk(wallPos, 0x968f7d);
   mk(walkPos, 0x9a9383); // dallage de promenade, pierre claire
 }
@@ -1264,6 +1284,19 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       zMin: rhoneContinuation.zStart, zMax: rhoneContinuation.zEnd,
     }] : [];
     ctx.waterMask = mask;
+    // ponts relevés sur le masque d'ORIGINE, puis quais rendus à la terre sous
+    // les rues qui les longent (quaisRues.js)
+    ctx.bridgeSpans = collectBridgeSpans(ctx, data);
+    if (mask && full) {
+      const q = rendreQuais(mask, data.roads ?? [], ctx.bridgeSpans);
+      const { n, res } = mask;
+      // l'ancien masque, pour les tris qui précèdent un rand() partagé
+      mask.eauOrigine = (x, z) => {
+        const c = Math.floor((x + bound) / res), r = Math.floor((z + bound) / res);
+        return (c >= 0 && r >= 0 && c < n && r < n && q.origine[r * n + c] === 1) || mask.extensions.some((e) => e.contains(x, z));
+      };
+      ctx.quaisRendus = { mailles: q.mailles, metres: q.metres, flaques: q.flaques };
+    }
     // Vrai relief si le JSON l'a (tools/relief.mjs), sinon ellipsoïdes
     const relief = data.relief ? makeReliefFn(data.relief) : null;
     const hillsVille = relief ?? (Array.isArray(data.hills) && data.hills.length
@@ -1403,7 +1436,6 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // Les VRAIS ponts, à leur place (data.bridges ou rues qui franchissent
     // l'eau) : APRÈS le maillage du sol, le tablier devient le terrain
     await pause('Les ponts du Rhône et de la Saône…', 77);
-    ctx.bridgeSpans = collectBridgeSpans(ctx, data);
     buildRealBridges(ctx, ctx.bridgeSpans);
     // Ponts ROUTIERS au-dessus des voies ferrées (passagesSup.js) : rampes et
     // tablier deviennent le sol de la rue, la voie reste au sol dessous
@@ -1658,7 +1690,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) {
     const t0 = performance.now();
     await pause('Les carrefours et le tram…', 95);
-    const c = buildCarrefours(ctx, data);
+    const c = buildCarrefours(ctx, data, makeRoadTest((data.roads ?? []).filter((r) => r.w >= 5.5), 0.1));
     ctx.carrefours = c;
     console.info(`🚦 Carrefours : ${c.feux} feux, ${c.potelets} potelets, ${c.panneaux} lames, ${c.mats} mâts en ${Math.round(performance.now() - t0)} ms`);
   }
@@ -1809,11 +1841,16 @@ export function buildTerrainMesh(ctx, bound, data) {
     if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
   }
   const banW = new Float32Array(pos.count);
+  // sol coupé net sur la ligne du muret des quais (solQuai.js)
+  const H0 = ctx.terrainMeshHeight ?? ctx.terrainHeight;
+  const rive = ctx.waterMask && ctx.quayContours?.length ? indexRive(ctx.quayContours) : null;
+  const terre = rive && hauteurTerre(H0, rive, BED_Y), auQuai = rive && casesRive(rive, size, seg);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     // Hauteur d'affichage : peut passer sous une géométrie qui fait office
     // de sol (gradins du théâtre), voir ctx.terrainMeshHeight
-    const h = (ctx.terrainMeshHeight ?? ctx.terrainHeight)(x, z);
+    const bord = rive?.lire(x, z);
+    const h = bord && Math.abs(bord.d) < 9 ? (bord.d > COUPE ? terre(x, z, bord) : BED_Y) : H0(x, z);
     pos.setY(i, h);
     const inPark = parks.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
     if (h < -0.5) c.copy(bedC);
@@ -1865,12 +1902,14 @@ export function buildTerrainMesh(ctx, bound, data) {
     const n = affinerSol(geo, H, {
       rect: F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4),
       fin: (x, z) => F.fin(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
-      evite: (x, z, d) => (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
+      evite: (x, z, d) => auQuai?.has(Math.round((z + size / 2) / d) * seg + Math.round((x + size / 2) / d)) || (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });
     console.info(`⛰️ Sol affiné : ${n} cases en ${Math.round(performance.now() - t0)} ms`);
   }
+  const normalesQuai = rive && couperAuQuai(geo, { cases: auQuai, rive, terre, lit: BED_Y, litC: bedC.toArray() });
   geo.computeVertexNormals();
   if (ctx.fourviere) normalesFines(geo, ctx.terrainHeight);
+  normalesQuai?.();
   // UV planaires + grain procédural répété : les places et esplanades ont un
   // vrai sol dallé au lieu d'un aplat uni (multiplié par la couleur au sommet)
   const uv = geo.attributes.uv, pos2 = geo.attributes.position;
@@ -2872,9 +2911,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // la chaussée du quai OSM passe entre l'eau et les premières façades.
     if (ctx.waterMask) {
       const D = 4;
-      const nearW = (x, z) => ctx.waterMask.isWater(x, z) ||
-        ctx.waterMask.isWater(x + D, z) || ctx.waterMask.isWater(x - D, z) ||
-        ctx.waterMask.isWater(x, z + D) || ctx.waterMask.isWater(x, z - D);
+      const eau = ctx.waterMask.eauOrigine ?? ctx.waterMask.isWater;
+      const nearW = (x, z) => eau(x, z) || eau(x + D, z) || eau(x - D, z) || eau(x, z + D) || eau(x, z - D);
       // Test sur les VRAIS sommets (et le centre), pas les coins de la
       // boîte englobante : celle d'un grand bâtiment en biais (Hôtel-Dieu)
       // débordait sur le fleuve et l'immeuble entier disparaissait, ne
@@ -3858,11 +3896,11 @@ export function buildOsmRoads(ctx, data, full = false) {
       }
     }
   });
-  const onOtherRoad = (x, z, self, inset) => {
+  const onOtherRoad = (x, z, self, inset, autre = -1) => {
     const l = xGrid.get(Math.floor(x / XG) * 8192 + Math.floor(z / XG));
     if (!l) return false;
     for (const [x1, z1, x2, z2, h, ri] of l) {
-      if (ri === self) continue;
+      if (ri === self || ri === autre) continue;
       const ex = x2 - x1, ez = z2 - z1, l2 = ex * ex + ez * ez;
       if (l2 < 0.01) continue;
       const t = ((x - x1) * ex + (z - z1) * ez) / l2;
@@ -3998,13 +4036,41 @@ export function buildOsmRoads(ctx, data, full = false) {
             const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (hi - lo) / 8.7;
             walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
           }
+        } else if (full && surCourse((x1 + x2) / 2, (z1 + z2) / 2, 30)) {
+          // La Choulans : un trottoir par côté, jamais sur la chaussée d'une autre rue
+          // (en pente, le surplus de drape le faisait ressortir en dalles sur la route)
+          const nc = Math.max(1, Math.ceil(wl / 2.5)), mix = (A, B, t) => A.map((v, k) => v + (B[k] - v) * t);
+          for (const [lo, hi] of [[-(half + swR), 0.3 - half], [half - 0.3, half + swL]]) {
+            const A = onglet(road.p, i, lo, hi, half), B = onglet(road.p, i + 2, lo, hi, half);
+            for (let q = 0; q < nc; q++) {
+              const ta = q / nc, tb = (q + 1) / nc, P = mix(A, B, ta), Q = mix(A, B, tb), M = mix(P, Q, 0.5);
+              // (bord extérieur et milieu de la bande)
+              const [ex, ez] = lo < 0 ? [M[0], M[1]] : [M[2], M[3]];
+              if (onOtherRoad(ex, ez, roadIdx, 0.1) || onOtherRoad((M[0] + M[2]) / 2, (M[1] + M[3]) / 2, roadIdx, 0.1)) continue;
+              const [a1, a2, b1, b2] = drape(P[0], P[1], P[2], P[3], Q[0], Q[1], Q[2], Q[3], -0.02);
+              walk.push(P[0], a1, P[1], Q[2], b2, Q[3], Q[0], b1, Q[1], P[0], a1, P[1], P[2], a2, P[3], Q[2], b2, Q[3]);
+              const va = (uvAcc + wl * ta) / 9, vb = (uvAcc + wl * tb) / 9, uw = (hi - lo) / 8.7;
+              walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
+            }
+          }
         } else {
           strip(walk, x1, z1, x2, z2, -(half + swR), half + swL, -0.02);
           const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (2 * half + swL + swR) / 8.7;
           walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
         }
       }
-      const len = ribbon(pos, x1, z1, x2, z2, half, 0, uvAcc, roadUv);
+      // (23/12/2026) chaussée raccordée EN ONGLET : deux rectangles bout à bout laissaient
+      // un coin ouvert à l'extérieur de chaque virage (pointes claires en travers de la route)
+      let len = wl;
+      if (!full || wl < 0.1) len = ribbon(pos, x1, z1, x2, z2, half, 0, uvAcc, roadUv);
+      else {
+        const A = onglet(road.p, i, -half, half, half), B = onglet(road.p, i + 2, -half, half, half);
+        for (const k of [0, 2]) { B[k] += ((x2 - x1) / wl) * 0.05; B[k + 1] += ((z2 - z1) / wl) * 0.05; } // (recouvrement : pas de filet clair)
+        const [a1, a2, b1, b2] = drape(A[0], A[1], A[2], A[3], B[0], B[1], B[2], B[3], 0);
+        pos.push(A[0], a1, A[1], B[2], b2, B[3], B[0], b1, B[1], A[0], a1, A[1], A[2], a2, A[3], B[2], b2, B[3]);
+        const va = uvAcc / 9, vb = (uvAcc + wl) / 9;
+        roadUv.push(0, va, 1, vb, 0, vb, 0, va, 1, va, 1, vb);
+      }
       uvAcc += len;
       // terre-plein et glissière (chaussées séparées)
       const dv = road0.dv?.[org[i >> 1]] ?? 0;
@@ -4019,10 +4085,19 @@ export function buildOsmRoads(ctx, data, full = false) {
         const mx = (x1 + qx1 + x2 + qx2) / 4, mz = (z1 + qz1 + z2 + qz2) / 4;
         if (gap > 0.4 && gap <= 7 && Math.abs(d1 - d2) < 3 && !tramPres?.(mx, mz)) {
           ctx.chausseesSeparees.troncons++;
-          strip(median, x1, z1, x2, z2, sd * (half + 0.2), sd * mid, 0.03);
-          if (roadIdx < road0.dp[org[i >> 1]]) {
-            glissiere((x1 + qx1) / 2, (z1 + qz1) / 2, (x2 + qx2) / 2, (z2 + qz2) / 2);
-            ctx.chausseesSeparees.glissiere += len;
+          // (23/12/2026) par morceaux de 2,5 m : ceux qui tombent sur la chaussée d'une
+          // TROISIÈME rue sautent — la glissière barrait les carrefours (Choulans)
+          const iB = road0.dp[org[i >> 1]], nc = Math.max(1, Math.ceil(len / 2.5));
+          const ligne = (t) => [(x1 + qx1) / 2 + ((x2 + qx2 - x1 - qx1) / 2) * t, (z1 + qz1) / 2 + ((z2 + qz2 - z1 - qz1) / 2) * t];
+          let run = -1;
+          for (let q = 0; q <= nc; q++) {
+            const [gx, gz] = ligne((q + 0.5) / nc);
+            if (q < nc && !onOtherRoad(gx, gz, roadIdx, -0.6, iB)) { if (run < 0) run = q; continue; }
+            if (run < 0) continue;
+            const ta = run / nc, tb = q / nc;
+            strip(median, x1 + (x2 - x1) * ta, z1 + (z2 - z1) * ta, x1 + (x2 - x1) * tb, z1 + (z2 - z1) * tb, sd * (half + 0.2), sd * mid, 0.03);
+            if (roadIdx < iB) { glissiere(...ligne(ta), ...ligne(tb)); ctx.chausseesSeparees.glissiere += len * (tb - ta); }
+            run = -1;
           }
         }
       }
@@ -4369,7 +4444,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const inReserved = (x, z) => reserved.some(
     (r) => (r.contains ? r.contains(x, z) : x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ)
   );
-  const inWater = (x, z) => (ctx.waterMask ? ctx.waterMask.isWater(x, z) : nearRiver(data.water, x, z, 4));
+  const inWater = (x, z) => (ctx.waterMask ? (ctx.waterMask.eauOrigine ?? ctx.waterMask.isWater)(x, z) : nearRiver(data.water, x, z, 4));
 
   // Alignements le long des deux rives : on suit le tracé courbe du fleuve
   for (const band of data.water) {

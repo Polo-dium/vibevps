@@ -697,8 +697,8 @@ async function boot() {
         ui.toast('📻 Radio de bord : B (ou le bouton Radio du menu) pour l’allumer en roulant !');
       }
       car.onHorn = () => { audio.horn(); ctx.bruit?.(controls.position.x, controls.position.z, 70); };
-      car.onCrash = (k = 6) => {
-        audio.crash();
+      car.onCrash = (k = 6, o = {}) => {
+        audio.crash({ k, ...o });
         driveFx.impact(k);
         navigator.vibrate?.(Math.min(80, 20 + k * 3));
       };

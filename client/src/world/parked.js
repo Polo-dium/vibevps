@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surCourse } from './routeFermee.js';
 import { roadHalf } from './roadfit.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig, DRIVE_HELP } from './carModels.js';
@@ -142,6 +143,7 @@ export function createParkedCars(ctx, roads) {
           if (hh % 100 < 28) continue; // places libres
           const x = x1 + ux * s - uz * off * sd, z = z1 + uz * s + ux * off * sd;
           if (blocked(x, z) || blocked(x + ux * 2, z + uz * 2) || blocked(x - ux * 2, z - uz * 2)) continue;
+          if (surCourse(x, z, 13)) continue; // La Choulans : route de course
           if (onOtherRoad(x, z, ri) || onOtherRoad(x + ux * 2.1, z + uz * 2.1, ri) || onOtherRoad(x - ux * 2.1, z - uz * 2.1, ri)) continue;
           // le long de la rue, dans le sens de circulation du côté (l'avant
           // des modèles est en -z, d'où le demi-tour)

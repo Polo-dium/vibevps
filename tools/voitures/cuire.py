@@ -3,7 +3,8 @@
 # pip install numpy scipy pillow trimesh xatlas fast-simplification
 # python3 tools/voitures/cuire.py <modele-texture.glb> <dossier de sortie>
 # Une seule pièce (planche de bord, volant) : ajouter --piece=nom,triangles,
-# texture,largeur en mètres (face du modèle vers +z, recentrée).
+# texture,largeur en mètres (face du modèle vers +z, recentrée) ; un 5e champ « dos »
+# retire le revers plat d'un panneau (portière).
 # Les essieux (R) sont relevés sur CE modèle : à refaire pour un autre.
 import json,struct,io,sys,time,numpy as np,trimesh,xatlas,fast_simplification as fs
 from PIL import Image
@@ -34,22 +35,45 @@ R=[]  # x = cote gauche(-1) droite(+1)
 for cx,cy,r in ((-.509,-.0824,.1595),(.5944,-.0857,.1541)): R.append(((cx-xm)*K,(cy-y0)*K,r*K))
 print('essieux',R)
 ZI=.27*K
-from scipy.sparse import csr_matrix
-_o=np.argsort(Fs.ravel(),kind='stable'); _fi=(_o//3).astype('i4'); _dg=np.bincount(Fs.ravel(),minlength=len(Vs)); _st=np.r_[0,np.cumsum(_dg)]
 Fn=fn/(np.linalg.norm(fn,axis=1,keepdims=True)+1e-20)
-def proche(pp,nq,M=9,k=3):
-    H=np.zeros(len(pp),'i8'); W=np.zeros((len(pp),3))
+# SOURCE D'UN PIXEL (refait le 23/12/2026) : des points semés sur TOUTE la surface du
+# modèle fin (~2 mm), pas ses seuls sommets — sur les grandes facettes (aileron,
+# pare-brise) les sommets les plus proches étaient ceux d'une paroi intérieure, et la
+# texture sortait en plaques. Parmi les points proches de même orientation, on garde
+# le plus EXTÉRIEUR, puis on projette sur sa facette.
+def semer(n=7000000):
+    ar=np.linalg.norm(fn,axis=1); g=np.random.default_rng(1); f=np.sort(g.choice(len(Fs),n,p=ar/ar.sum())); a=np.sqrt(g.random(n)); b_=g.random(n)
+    w=np.c_[1-a,a*(1-b_),a*b_]; return f.astype('i4'),cKDTree((Vs[Fs[f]]*w[:,:,None]).sum(1).astype('f4'))
+SEM=[None]
+# CREUX (prises d'air, dessous des phares) : l'intérieur du modèle y est grossier et
+# taché de blanc — tout ce qui est sous la peau (fermeture morphologique du relief vu de
+# dessus, et vu de côté pour les flancs) devient noir
+from scipy.ndimage import grey_closing,median_filter
+def releve(P,a,b,h,lo,hi,r=.004,R=22):
+    n=[int((hi[i]-lo[i])/r) for i in (0,1)]; i,j_=((P[:,a]-lo[0])/r).astype(int),((P[:,b]-lo[1])/r).astype(int); k=(i>=0)&(j_>=0)&(i<n[0])&(j_<n[1])
+    H=np.full(n,-9.); np.maximum.at(H,(i[k],j_[k]),h[k]); H=median_filter(np.where(H<-8,0,H),3); y,x=np.mgrid[-R:R+1,-R:R+1]
+    return grey_closing(H,footprint=x*x+y*y<=R*R),lo,r
+RL=[]
+def creux(pp):
+    if not RL:
+        S_=np.asarray(SEM[0][1].data); A=np.c_[abs(S_[:,0]),S_[:,1:]]; RL.extend([releve(A,0,2,A[:,1],(.2,-2.3),(1.,-.95)),releve(A,2,1,A[:,0],(-.1,.25),(1.35,.98),R=30)])
+    A=np.c_[abs(pp[:,0]),pp[:,1:]]; o=np.zeros(len(pp),bool)
+    for (H,lo,r),a,b,c,s_ in ((RL[0],0,2,1,.02),(RL[1],2,1,0,.06)):
+        i,j_=((A[:,a]-lo[0])/r).astype(int),((A[:,b]-lo[1])/r).astype(int); k=(i>=0)&(j_>=0)&(i<H.shape[0])&(j_<H.shape[1]); m=np.zeros(len(pp),bool); m[k]=A[k,c]<H[i[k],j_[k]]-s_; o|=m
+    # …seulement dans les ouïes du capot et la prise d'air des portes ; la bande blanche sous l'aileron aussi
+    x,y,z=A.T; ouie=(x>.3)&(x<.62)&(z>-1.9)&(z<-1.18); flanc=(z>.42)&(z<1.02)&(y>.42)&(y<.72)&(x<.86)
+    return (o&(ouie|flanc))|((z>1.95)&(x<.6)&(y>.62)&(y<.9))
+def proche(pp,nq):
+    if SEM[0] is None: SEM[0]=semer()
+    fs_,T_=SEM[0]; H=np.zeros(len(pp),'i8'); W=np.zeros((len(pp),3))
     for a in range(0,len(pp),200000):
-        P=pp[a:a+200000]; Q=nq[a:a+200000]; _,ii=tree.query(P,k=k,workers=-1)
-        c=[]
-        for q in range(k):
-            base=_st[ii[:,q]]; dg=_dg[ii[:,q]]
-            for r_ in range(M): c.append(_fi[base+np.minimum(r_,dg-1)])
-        c=np.stack(c,1); A=Vs[Fs[c,0]]; e0=Vs[Fs[c,1]]-A; e1=Vs[Fs[c,2]]-A; d=P[:,None]-A
-        d00=(e0*e0).sum(2);d01=(e0*e1).sum(2);d11=(e1*e1).sum(2);d20=(d*e0).sum(2);d21=(d*e1).sum(2); D=d00*d11-d01*d01+1e-24
-        v_=(d11*d20-d01*d21)/D; w_=(d00*d21-d01*d20)/D; w3=np.maximum(np.stack([1-v_-w_,v_,w_],2),0); w3/=w3.sum(2,keepdims=True)
-        X=A+e0*w3[...,1:2]+e1*w3[...,2:3]; ds=np.linalg.norm(X-P[:,None],axis=2)+np.where((Fn[c]*Q[:,None]).sum(2)<.1,1.,0.)
-        m=ds.argmin(1); z=np.arange(len(P)); H[a:a+len(P)]=c[z,m]; W[a:a+len(P)]=w3[z,m]
+        P=pp[a:a+200000]; Q=nq[a:a+200000]; d,ii=T_.query(P,k=32,workers=-1); c=fs_[ii]; do=(Fn[c]*Q[:,None]).sum(2)
+        h=((T_.data[ii]-P[:,None])*Q[:,None]).sum(2) # hauteur au-dessus du pixel : l'extérieur gagne
+        m=(d-.7*np.clip(h,-.02,.02)+np.where(do<.35,.05,0.)+np.where(do<0,1.,0.)).argmin(1); z=np.arange(len(P)); f=c[z,m]
+        A=Vs[Fs[f,0]]; e0=Vs[Fs[f,1]]-A; e1=Vs[Fs[f,2]]-A; q=P-A
+        d00=(e0*e0).sum(1);d01=(e0*e1).sum(1);d11=(e1*e1).sum(1);d20=(q*e0).sum(1);d21=(q*e1).sum(1); D=d00*d11-d01*d01+1e-24
+        v_=(d11*d20-d01*d21)/D; w_=(d00*d21-d01*d20)/D; w3=np.maximum(np.stack([1-v_-w_,v_,w_],1),0); w3/=w3.sum(1,keepdims=True)
+        H[a:a+len(P)]=f; W[a:a+len(P)]=w3
     return H,W
 wm=np.zeros(len(Fs),int); cf=Vs[Fs].mean(1); uc=UV[F].mean(1); lum=COL[np.clip((uc[:,1]*len(COL)).astype(int),0,len(COL)-1),np.clip((uc[:,0]*len(COL)).astype(int),0,len(COL)-1)].mean(1)
 for i,(cz,cy,r) in enumerate(R):
@@ -58,8 +82,13 @@ for i,(cz,cy,r) in enumerate(R):
         ok=(d<r*1.004)&(Vs[:,0]*s>ZI); m=ok[Fs].all(1); dc=np.hypot(cf[:,2]-cz,cf[:,1]-cy); m&=~((lum>120)&(dc>r*.85)); wm[m]=1+i*2+(s<0)
 def nettoie(fc,frac=.02):
     m=trimesh.Trimesh(Vs,fc,process=False); lab=trimesh.graph.connected_component_labels(m.face_adjacency,node_count=len(fc)); c=np.bincount(lab); print('   composantes',sorted(c)[::-1][:6]); return fc[c[lab]>=frac*c.max()]
-def calme(m,c):
-    m=m.astype('f4'); so=c.mean(1)<70; m[:,2]=np.where(so,m[:,2]*.25,m[:,2]); m[:,1]=np.maximum(m[:,1],np.where(so,46,34)); return m.astype('u1')
+# MATIÈRES FRANCHES : laque blanche, noir satiné, rouge des feux — ni métal ni rugosité
+# en taches (Meshy les tire au jugé), chacune la sienne partout sur la voiture
+def matieres(m,c):
+    c=c.astype('f4'); l=c.mean(1); k=np.clip((l-70)/90,0,1); k=k*k*(3-2*k); rouge=(c[:,0]>90)&(c[:,1]<.55*c[:,0])
+    noir=np.array([27,28,31.])+np.clip(l-28,-10,14)[:,None]*.35; blanc=np.array([228,228,221.])+np.clip(l-222,-26,10)[:,None]*.6
+    q=noir*(1-k[:,None])+blanc*k[:,None]; rose=(c[:,0]>150)&(c[:,1]<.78*c[:,0]); rouge|=rose; q[rouge]=c[rouge]; q[rose]=(206,26,20)
+    o=np.zeros_like(q); o[:,0]=255; o[:,1]=np.where(rouge,60,92*(1-k)+72*k); return np.clip(o,0,255).astype('u1'),np.clip(q,0,255).astype('u1')
 def cuire(fc,cible,taille,nom,centre=None):
     u=np.unique(fc); mp=np.full(len(Vs),-1); mp[u]=np.arange(len(u)); a,q=fs.simplify(Vs[u].astype('f4'),mp[fc].astype('i4'),target_count=cible,agg=4)
     ar=np.linalg.norm(np.cross(a[q[:,1]]-a[q[:,0]],a[q[:,2]]-a[q[:,0]]),axis=1); q=q[ar>1e-9]
@@ -95,10 +124,15 @@ def cuire(fc,cible,taille,nom,centre=None):
     hn=hn0; loc=np.stack([(hn*tp).sum(1),(hn*bp).sum(1),(hn*np_).sum(1)],1); loc[:,2]=np.maximum(loc[:,2],.15); loc/=np.linalg.norm(loc,axis=1,keepdims=True)
     ou=distance_transform_edt(tid<0,return_distances=False,return_indices=True)
     def carte(val): m=np.zeros((S,S,3),'u1'); m[yy,xx]=val; return Image.fromarray(m[ou[0],ou[1]])
-    C,M,NM=carte(lit(COL,uvh)),carte(lit(MR,uvh) if PIECE else calme(lit(MR,uvh),lit(COL,uvh))),carte(np.round((loc*.5+.5)*255))
+    cq,mq=lit(COL,uvh),lit(MR,uvh)
+    if not PIECE and not nom.startswith('roue'): 
+        mq,cq=matieres(mq,cq); cr=creux(pp); cr&=~((cq[:,0]>90)&(cq[:,1]<.55*cq[:,0])); cq[cr]=(13,14,16); mq[cr]=(255,190,0)
+    C,M,NM=carte(cq),carte(mq),carte(np.round((loc*.5+.5)*255))
     if centre is not None: P=P-centre
     g=trimesh.Trimesh(P,idx,vertex_normals=nn,process=False); [v_.tofile(f'{OUT}/{nom}.{k_}') for k_,v_ in dict(P=P.astype('f4'),N=nn.astype('f4'),T=np.c_[t,w].astype('f4'),U=uv.astype('f4'),I=idx.astype('u4')).items()]
     C.save(f'{OUT}/{nom}_c.png');M.save(f'{OUT}/{nom}_m.png');NM.save(f'{OUT}/{nom}_n.png'); print(nom,'triangles',len(idx),'sommets',len(P),'iles',at.chart_count,'remplissage',round((tid>=0).mean(),2),round(time.time()-T0,1),'s')
+if PIECE and len(PIECE)>4: # 'dos' : retire le revers plat (tourné vers +z), jamais vu — toute la texture va au côté visible
+    c_=Vs[Fs].mean(1); k_=(Fn[:,2]>.6)&(c_[:,1]<Vs[:,1].max()-.13*np.ptp(Vs[:,1])); Fs,F,fn,Fn=Fs[~k_],F[~k_],fn[~k_],Fn[~k_]
 if PIECE: cuire(nettoie(Fs,.0002),int(PIECE[1]),int(PIECE[2]),PIECE[0]); sys.exit()
 caisse=Fs[wm==0]
 cuire(nettoie(caisse,.0005),42000,2048,'caisse')
@@ -109,11 +143,11 @@ for i,nm in enumerate(('roueAv','roueAr')):
     # le haut du pneu touchait l'aile : on reprend la moitie basse, tournee d'un demi-tour
     n0=len(Vs); q=fc[pneu]; u,iv=np.unique(q,return_inverse=True); W2=Vs[u].copy(); W2[:,2]=2*cz-W2[:,2]; W2[:,1]=2*cy-W2[:,1]; N2=Ns[u]*[1,-1,-1]
     sel=np.nonzero(wm==1+2*i)[0]
-    P0=(Vs,Fs,Ns,fn,F,tree,Fn,_fi,_dg,_st)
+    P0=(Vs,Fs,Ns,fn,F,tree,Fn)
     f2=iv.reshape(-1,3)+n0; Vs=np.r_[Vs,W2]; Ns=np.r_[Ns,N2]; Fs=np.r_[Fs,f2]; F=np.r_[F,F[sel[pneu]]]; fn=np.r_[fn,fn[sel[pneu]]*[1,-1,-1]]; Fn=fn/(np.linalg.norm(fn,axis=1,keepdims=True)+1e-20)
-    _o=np.argsort(Fs.ravel(),kind='stable'); _fi=(_o//3).astype('i4'); _dg=np.bincount(Fs.ravel(),minlength=len(Vs)); _st=np.r_[0,np.cumsum(_dg)]
     # seule la roue sert de source
     g=np.r_[fc[pneu],f2,fc[jante]]; keep=np.zeros(len(Vs),bool); keep[g]=True; T_=Vs.copy(); T_[~keep]+=1000; tree=cKDTree(T_)
+    V0,Fs0=Vs,Fs; m_=keep[Fs].all(1); Fs,F,fn,Fn=Fs[m_],F[m_],fn[m_],Fn[m_]; SEM[0]=semer(1500000)
     cuire(nettoie(g,.01),7000,1024,nm,np.array([0,cy,cz]))
-    Vs,Fs,Ns,fn,F,tree,Fn,_fi,_dg,_st=P0
+    Vs,Fs,Ns,fn,F,tree,Fn=P0
 json.dump([list(map(float,r)) for r in R],open(f'{OUT}/roues.json','w'))

@@ -124,7 +124,8 @@ function buildBasPorts(ctx, rhone, polys) {
         xa - o1, y, za, xa - o0, y, za, xe - o0, y, z
       );
       quad(top, 3.4, BASPORT_W, BASPORT_Y);         // piste côté fleuve
-      quad(lawn, 0, 3.4, BASPORT_Y + 0.02);         // pelouse contre le quai
+      // pelouse jusque sous le quai (3 m) : le muret s'écarte par endroits du bord de l'eau OSM
+      quad(lawn, -3, 3.4, BASPORT_Y + 0.02);
       // parement vertical côté eau, jusque sous la surface
       face.push(
         xa - BASPORT_W, BASPORT_Y, za, xe - BASPORT_W, -2.4, z, xe - BASPORT_W, BASPORT_Y, z,
@@ -176,7 +177,13 @@ function buildBasPorts(ctx, rhone, polys) {
   };
   ctx.basPortAt = at;
   const natural = ctx.terrainHeight;
-  ctx.terrainHeight = (x, z) => at(x, z) ?? natural(x, z);
+  ctx.terrainHeight = (x, z) => {
+    const y = at(x, z);
+    if (y != null) return y;
+    // entre la pelouse et le muret : même sol, pas un trou jusqu'au lit
+    const h = natural(x, z), xe = h < -1 ? edge.get(Math.round(z / ST)) : null;
+    return xe != null && x > xe && x < xe + 3 ? BASPORT_Y : h;
+  };
   return BASPORT_W;
 }
 

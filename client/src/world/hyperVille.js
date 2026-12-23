@@ -15,7 +15,7 @@ const PRES = detail.level === 'bas' ? 22 : detail.level === 'moyen' ? 35 : 60, L
 export function buildHyper(ctx) {
   const rep = ctx.arcadeRepere;
   if (!rep) return null;
-  const S = carSpec(TYPE), hl = S.L / 2 + 0.07, hw = S.W / 2 + 0.05;
+  const S = carSpec(TYPE), K = S.taille ?? 1, hl = S.L * K / 2 + 0.07, hw = S.W * K / 2 + 0.05;
   const H = (x, z, y) => { if (y != null) ctx.solY = y + 0.6; const h = ctx.terrainHeight?.(x, z) ?? 0; ctx.solY = undefined; return h; };
   // place libre : l'emprise, un tour de passage, et de quoi partir droit devant
   const libre = (x, z, yaw) => {
@@ -42,7 +42,7 @@ export function buildHyper(ctx) {
   const anchor = { position: new THREE.Vector3() };
   const boite = () => {
     const s = Math.abs(Math.sin(V.yaw)), c = Math.abs(Math.cos(V.yaw)), ex = s * hl + c * hw, ez = c * hl + s * hw;
-    return { minX: V.x - ex, maxX: V.x + ex, minZ: V.z - ez, maxZ: V.z + ez, minY: V.y, maxY: V.y + 1.16, car: true, obb: [V.x, V.z, V.yaw, hl, hw] };
+    return { minX: V.x - ex, maxX: V.x + ex, minZ: V.z - ez, maxZ: V.z + ez, minY: V.y, maxY: V.y + 1.24, car: true, obb: [V.x, V.z, V.yaw, hl, hw] };
   };
   let rig = null, loin = null, car = null, timer = 0, age = 0, manque = false;
   const poser = (g) => { g.position.set(V.x, V.y, V.z); g.rotation.set(V.pitch, V.yaw, V.roll, 'YXZ'); };
@@ -74,8 +74,8 @@ export function buildHyper(ctx) {
       ctx.rangerArme?.();
       car = {
         heading: V.yaw, speed: 0, thirdPerson: true, kind: TYPE,
-        maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
-        halfL: hl, halfW: S.W / 2, eye: carEye(TYPE), rig: lerig(),
+        maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: S.progressif, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
+        halfL: hl, halfW: S.W * K / 2, eye: carEye(TYPE), rig: lerig(),
       };
       rig.group.visible = true;
       if (loin) loin.visible = false;

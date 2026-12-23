@@ -11,6 +11,7 @@
 // par couleur de sommet), 2 InstancedMesh ; poteaux et boîtes : couleurs de
 // sommets, 1 InstancedMesh chacun. `lodInstances` partout, 5 draw calls.
 // Placement tiré de l'ordre du JSON et d'un hachage entier : aucun rand().
+import { surCourse } from './routeFermee.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
@@ -165,7 +166,7 @@ export function buildSignalisation(ctx, data, { onRoad } = {}) {
   const roads = data.roads ?? [];
   const gy = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
   const blocked = (x, z, r) => {
-    if (ctx.waterMask?.isWater(x, z) || ctx.onBridge?.(x, z) || onRoad?.(x, z)) return true;
+    if (ctx.waterMask?.isWater(x, z) || ctx.onBridge?.(x, z) || onRoad?.(x, z) || surCourse(x, z, 6.5)) return true;
     if (ctx.reservedAt?.(x, z) || ctx.theatre?.covers?.(x, z) || inBelle(ctx, x, z)) return true;
     for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, r + 1) : []) {
       if (b.maxY < 0.3 || b.car) continue;

@@ -74,7 +74,7 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
     const R = v.rebond, reste = angle(R.cap - v.heading);
     R.t -= dt;
     if (R.t <= 0 || Math.abs(reste) < 0.05) { v.rebond = null; v.yawRate *= 0.3; } else {
-      const tour = clamp(reste * 8, -4.2, 4.2);
+      const tour = clamp(reste * 6, -2.8, 2.8);
       v.yawRate += (tour - v.yawRate) * (1 - Math.exp(-14 * dt));
       v.heading += v.yawRate * dt;
       const sp = Math.hypot(v.vx, v.vz), gaz = fwd > 0 ? accel * fwd * Math.max(0, 1 - (sp / maxF) ** 3) * 0.6 * dt : 0;
@@ -103,11 +103,19 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 
   // 2. moteur, freins, frottements
   let braking = false;
+  // PUISSANCE QUI ARRIVE EN DOUCEUR (`progressif`, l'hypersportive) : le pied
+  // s'enfonce en ~0,5 s et la motricité borne la poussée au départ — elle tire
+  // surtout là où les autres s'essoufflent
+  let force = 1;
+  if (v.progressif) {
+    v.pied = (v.pied ?? 0) + ((fwd > 0 ? 1 : 0) - (v.pied ?? 0)) * (1 - Math.exp(-(fwd > 0 ? 2.6 : 9) * dt));
+    force = v.pied * (0.55 + 0.45 * clamp(Math.abs(vF) / 24, 0, 1));
+  }
   v.pedale = (v.pedale ?? 0) + ((fwd < 0 && vF > 0.6 || fwd > 0 && vF < -0.6 ? Math.abs(fwd) : 0) - (v.pedale ?? 0)) * (1 - Math.exp(-22 * dt));
   const frein = (v.brake ?? (bike ? 13 : 23)) * sol * v.pedale;
   if (fwd > 0) {
     if (vF < -0.6) { vF = Math.min(0, vF + frein * dt); braking = true; }
-    else vF += accel * fwd * Math.max(0, 1 - Math.max(0, vF / maxF) ** (bike || assist ? 3 : 2)) * (v.drifting ? 0.85 : 1) * dt;
+    else vF += accel * force * fwd * Math.max(0, 1 - Math.max(0, vF / maxF) ** (bike || assist ? 3 : 2)) * (v.drifting ? 0.85 : 1) * dt;
   } else if (fwd < 0) {
     if (vF > 0.6) { vF = Math.max(0, vF - frein * dt); braking = true; }
     else vF = Math.max(-maxR, vF + accel * 0.6 * fwd * dt);
@@ -219,6 +227,8 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
 // contourne : moitié tout droit, moitié de côté, cap dévié de 20° au plus.
 //   - le nez tourne tout seul vers la nouvelle route (`v.rebond`, lu par
 //     stepCar), puis le joueur reprend la main ; frein ou recul l'annulent.
+// ENCORE MOINS RENVOYÉ (23/12/2026, Polo) : de plein fouet il reste 30 % de l'élan,
+// le nez ne fait plus que le tiers du chemin, plus lentement, sans souffle du mur.
 // `petit` : poteau, borne, banc… on le CONTOURNE (cap dévié d'un quart d'angle
 // droit au plus, 82 % de l'élan). Renvoie la vitesse d'impact (son, score).
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -246,23 +256,23 @@ export function impactCar(v, nx, nz, { offset = 0, petit = false, autre = 0, voi
       : tl > 0.03 * sp ? reste : offset < 0 ? -1 : 1;
     tx = dx * cote; tz = dz * cote;
   }
-  const garde = suite ? 1 : 1 - (petit ? 0.18 : voiture ? 0.42 : 0.55) * dur ** 1.5 - 0.015;
+  const garde = suite ? 1 : 1 - (petit ? 0.2 : voiture ? 0.52 : 0.7) * dur ** 1.5 - 0.015;
   const s = Math.max(sp * garde, Math.min(sp, autre));
   // un souffle vers l'extérieur : la caisse décolle du mur au lieu de le râper
   if (voiture) { // moitié élan d'avant, moitié le long de l'autre caisse
     const mx = tx + v.vx / sp, mz = tz + v.vz / sp, l = Math.hypot(mx, mz) || 1;
     tx = mx / l; tz = mz / l;
   }
-  const dehors = voiture ? 0 : suite ? 0.02 : 0.05, k = s / Math.hypot(1, dehors);
+  const dehors = voiture ? 0 : suite ? 0.01 : 0.02, k = s / Math.hypot(1, dehors);
   v.vx = (tx + nx * dehors) * k; v.vz = (tz + nz * dehors) * k;
   if (!suite) v.contactT = 0.3;
   if (dur > 0.1 || suite) {
     let cap = Math.atan2(-(tx + nx * 0.06), -(tz + nz * 0.06));
     if (petit || voiture) { // on passe à côté puis on garde sa route
       const base = v.rebond?.base ?? v.heading;
-      cap = base + clamp(angle(cap - base), voiture ? -0.35 : -0.4, voiture ? 0.35 : 0.4);
+      cap = base + clamp(angle(cap - base), voiture ? -0.22 : -0.28, voiture ? 0.22 : 0.28);
       v.rebond = { cap, t: 0.35, base, cote: v.rebond?.cote ?? Math.sign(tx * -nz + tz * nx) };
-    } else v.rebond = { cap: dur > 0.55 && !suite ? v.heading + angle(cap - v.heading) * 0.55 : cap, t: 0.5, cote: Math.sign(tx * -nz + tz * nx) || 1 };
+    } else v.rebond = { cap: dur > 0.55 && !suite ? v.heading + angle(cap - v.heading) * 0.35 : cap, t: 0.5, cote: Math.sign(tx * -nz + tz * nx) || 1 };
   }
   v.speed = v.vx * fx + v.vz * fz;
   return -vn;

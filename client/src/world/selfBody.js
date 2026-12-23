@@ -81,9 +81,11 @@ export function createSelfBody(ctx, { controls, getName }) {
     if (!body) return;
     const g = body.group;
     const full = follow || !!ctx.selfPose?.full; // motoneige vue de dos : le pilote entier
-    const show = (firstBody || full) && (!controls.vehicle || ctx.selfPose?.moto) && !controls.flying && !state.killcam &&
+    // (Boolean : three.js ne cache un objet que sur `false` exact — `undefined` laissait le
+    // corps sans tête debout à côté de TOUTES les voitures)
+    const show = Boolean((firstBody || full) && (!controls.vehicle || ctx.selfPose?.moto) && !controls.flying && !state.killcam &&
       !state.photoMode && (!state.driving || (ctx.selfPose?.moto && full)) && // (à moto, vue à bord : l'œil est dans le buste)
-       !ctx.inPocketHidden && !ctx.hideSelfBody;
+       !ctx.inPocketHidden && !ctx.hideSelfBody);
     if (g.visible !== show) g.visible = show;
     if (!show) return;
     // ski / snowboard (glisse.js) : corps tourné comme les skis, jambes
