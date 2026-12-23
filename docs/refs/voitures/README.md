@@ -4,10 +4,12 @@ Images fournies par Polo le 23/12/2026 (générées par IA, prompts sans aucune
 marque). Elles servent d'entrée à un générateur image → 3D (Meshy) pour deux
 voitures du jeu. Rien n'est encore modélisé ni intégré.
 
-| Voiture | Trois-quarts avant | Profil gauche | Arrière |
-|---|---|---|---|
-| Sportive (bleu pétrole, filets cuivre) | `sportive-trois-quarts-avant.jpg` | `sportive-profil.jpg` | `sportive-arriere.jpg` |
-| Hypersportive (blanc nacré, carbone, filets orange) | `hypersportive-trois-quarts-avant.jpg` | `hypersportive-profil.jpg` | `hypersportive-arriere.jpg` |
+| Vue | Sportive (bleu pétrole, filets cuivre) | Hypersportive (blanc nacré, carbone, filets orange) |
+|---|---|---|
+| Trois-quarts avant | `sportive-trois-quarts-avant.jpg` | `hypersportive-trois-quarts-avant.jpg` (V2) |
+| Face | manque | `hypersportive-face.jpg` |
+| Profil gauche | `sportive-profil.jpg` (anciens feux) | `hypersportive-profil.jpg` (sans rétroviseurs) |
+| Arrière | `sportive-arriere.jpg` (V2) | `hypersportive-arriere.jpg` |
 
 ## Règles
 
@@ -16,15 +18,17 @@ voitures du jeu. Rien n'est encore modélisé ni intégré.
 - Licence Meshy : l'offre gratuite donne du CC BY 4.0 (Meshy à créditer),
   l'offre payante donne la propriété des modèles. Noter ici l'offre utilisée.
 
+## Corrigé (V2, 23/12/2026)
+
+- Sportive : feux arrière en L, à la place des barres verticales.
+- Hypersportive : ouïes avant symétriques et fermées, rétroviseurs ajoutés.
+
 ## À corriger ou surveiller
 
-- Sportive : les feux arrière à barres verticales peuvent rappeler un modèle
-  existant ; à redessiner avant la 3D.
-- Sportive : étriers de frein avec un pseudo-texte, à effacer.
-- Hypersportive : les ouïes des ailes avant ne sont pas symétriques sur le
-  trois-quarts (d'un côté on voit le pneu, de l'autre une fente).
-- Hypersportive : rétroviseurs visibles de l'arrière, absents des autres vues.
-- Il manque une vraie vue de face pour les deux.
+- Sportive : le profil montre encore les anciens feux ; ne pas le donner au
+  générateur avec la vue arrière V2 tant qu'il n'est pas refait.
+- Sportive : vue de face manquante ; pseudo-texte sur les étriers à effacer.
+- Hypersportive : profil à refaire avec les rétroviseurs.
 
 ## Modèle attendu
 
