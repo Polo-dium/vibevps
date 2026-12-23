@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choisir les voix — Lyon Arcade</title>
+<style>
+  body { margin: 0; background: #12141a; color: #e8e6e0; font: 16px/1.4 system-ui, sans-serif; padding: 16px 16px 96px; max-width: 760px; }
+  h1 { font-size: 22px; margin: 0; } h2 { font-size: 18px; margin: 26px 0 2px; } p { color: #b4b2ab; margin: 4px 0 10px; font-size: 14px; }
+  .v { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #1d212b; border: 2px solid #333a4a; border-radius: 12px; padding: 8px 10px; margin: 8px 0; }
+  .v.joue { border-color: #ffc23d; }
+  button { font: inherit; color: inherit; background: #2a3040; border: 1px solid #465069; border-radius: 9px; min-height: 44px; padding: 0 12px; cursor: pointer; }
+  .ecouter { font-weight: 700; font-size: 19px; min-width: 92px; text-align: left; }
+  .info { flex: 1 1 110px; font-size: 14px; color: #b4b2ab; }
+  .avis button[aria-pressed=true] { background: #ffc23d; color: #12141a; border-color: #ffc23d; font-weight: 700; }
+  .avis { display: flex; gap: 6px; }
+  .bas { position: fixed; left: 0; right: 0; bottom: 0; background: #0c0e13; border-top: 1px solid #333a4a; padding: 10px 16px; display: flex; gap: 8px; }
+  .bas button { flex: 1; } #copier { background: #ffc23d; color: #12141a; font-weight: 700; }
+  textarea { width: 100%; box-sizing: border-box; background: #1d212b; color: inherit; border: 1px solid #465069; border-radius: 9px; padding: 8px; font: inherit; }
+</style>
+</head>
+<body>
+<h1>🗣️ Choisir les voix</h1>
+<p>Une voix par numéro. Note-les, puis « Copier mes avis » et colle le résultat à Claude. Tes notes restent sur cet appareil.</p>
+<div id="liste"></div>
+<h2>Une remarque ?</h2>
+<textarea id="mot" rows="3" placeholder="Ex. : la 25 irait bien à Kévin"></textarea>
+<div class="bas"><button id="suite">▶ Tout enchaîner</button><button id="copier">Copier mes avis</button></div>
+<script type="module" src="/src/voixEssai.js"></script>
+</body>
+</html>

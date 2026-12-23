@@ -20,6 +20,7 @@ export default defineConfig({
         labo: fileURLToPath(new URL('./labo.html', import.meta.url)),
         gnm: fileURLToPath(new URL('./gnm/index.html', import.meta.url)), // banc du portrait de Dédé
         sons: fileURLToPath(new URL('./sons.html', import.meta.url)),
+        voix: fileURLToPath(new URL('./voix.html', import.meta.url)),
       },
     },
   },
