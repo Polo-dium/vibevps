@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { carGeometry, makeCarMaterial } from './carModels.js';
+import { carGeometry, carLights, makeCarMaterial } from './carModels.js';
+import { hyperLointaine } from './hyperModele.js';
 import { paint } from '../render/sculpt.js';
 import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
@@ -133,6 +134,7 @@ export function makeGhostCar(kind, hex) {
   im.setColorAt(0, new THREE.Color(hex));
   im.castShadow = true;
   car.add(im);
+  if (kind === 'hyper') hyperLointaine(carLights).then((m) => { if (m) { car.remove(im); car.add(m); } });
   car.visible = false;
   car.userData.key = `${kind}:${hex}`;
   return car;
