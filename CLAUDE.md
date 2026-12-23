@@ -1127,23 +1127,10 @@ npm start          # serveur de prod (sert client/dist)
     VIE DE L'ARME (weapon.js) : inertie (lacet/tangage en retard sur la
     tête, ~0 à l'épaule), sortie d'arme du bas de l'écran (`drawT`, 0,22 s
     sans tir au changement), tassement à l'atterrissage (`landT`).
-    Rechargement : `holder.userData.reload` (phase 0 → 1) + `reloadKind`
-    (`RELOAD_KIND` : mag / bullpup FAMAS / top Kar98k / tube pompe) →
-    `reloadHand` d'arms.js promène la main gauche (puits, arraché, claqué).
-    CHARGEUR AMOVIBLE (07/12/2026, demande de Polo) : les pièces modelées
-    entre `k.magOn()` / `k.magOff()` (helper `magazine()` de weaponModels2.js,
-    chargeur de l'AK) sont cuites à part (`bakeMag` : sous-groupe
-    `userData.mag` + axe de sortie et prise relevés sur la géométrie).
-    `player/reloadPath.js` = trajet COMMUN main gauche / chargeur (saisi,
-    arraché le long de son axe, lâché à 0,3 → copie qui tombe au sol et y
-    reste 6 s, `dropMag` de weapon.js ; puits vide ; plein enfoncé à 0,72 ;
-    claque). weapon.js bouge le chargeur, arms.js y colle la main
-    (`holder.userData.magPath`, repère du porte-arme). L'arme ne plonge plus
-    hors champ : elle se couche sur le flanc et monte (`magPose` ; FAMAS :
-    monte et s'éloigne, son puits est derrière la poignée). Kar98k et pompe :
-    cartouche tenue dans la main gauche (`heldRound` / `heldShell`).
-    `audio.reload(durée)` cale ses bruits sur ces phases. Banc d'essai :
-    `globalThis.__reloadT = 0.2` fige le geste (null pour rendre la main).
+    Rechargement : voir « RECHARGEMENTS, UNE IDENTITÉ PAR ARME » en fin de
+    document (`player/recharges.js`). Pièces mobiles cuites à part par `kit()` :
+    `magOn()` / `magOff()` = chargeur (`userData.mag`), `levOn()` / `levOff()` =
+    levier d'armement (`userData.levier`).
     CANON QUI CHAUFFE (07/12/2026) : `player/barrelHeat.js` — `barrelT`
     (weapon.js) monte à chaque tir (+0,018 à +0,1 selon la cadence), retombe
     de 0,1/s ; au-delà de 0,38 un manchon additif rougit la bouche (position
@@ -3561,7 +3548,8 @@ que leur tranche, la colline boisée sortait en sol nu piqueté de cèdres.
   que l'autre tire ; touche Recharger = les deux, décalés de 0,35 s. HUD
   « gauche | droite / chargeur » (4e argument de `onAmmoChange`, `ui.setAmmo(…,
   duo)`). Plus de gag ni de panne de rechargement pour cette arme. Banc :
-  `globalThis.__akimboDip = 0..1` fige la plongée du pistolet droit.
+  `globalThis.__akimboP = 0..1` fige le geste du pistolet droit. Tambours de 50
+  depuis le 23/12/2026 (voir « RECHARGEMENTS »).
 - PARAPLUIES (npcs.js) : tenus EN MAIN — poignée devant l'épaule droite, la
   main droite y vient par `group.userData.mains` ; `upgradeInPlace` appelle
   `av.adopt(g)` (avatars.js) pour que la cinématique inverse travaille dans le
@@ -3744,7 +3732,7 @@ Remplace, dans la section « Dépendance : coco.png » : la fin, le faux plantag
 - IDÉES ET BUGS : `server/src/idees.js` (tables `ideas`, `idea_votes`, `notices`), `ui/idees.js`, panneaux de la façade peints par `peindrePanneaux`. Statuts nouveau / prevu / encours / fait / refuse, décidés par un admin DANS le panneau ; tout changement prévient l'auteur (`avis`, rejoué à chaque connexion jusqu'à « Super ! »), « fait » le crédite. Texte passé par `filterChat`, ⚑ = `report` kind `idee` (3 signalements = masqué). `LYON_DATA` = dossier de base à part (tests).
 - MINI-JEUX : la manette tactile envoyait chaque appui DEUX fois (window et document) : à Tetris un quart de tour devenait un demi-tour. Un seul `dispatchEvent`, sur le document. Direction tenue = répétée ; A ou B relance après une partie. Bancs : `tools/test-bornes.mjs`, `tools/banc-bornes.mjs`.
 - PRISES EN MAIN (`tenir`, arms.js) : `GRIPS[id].r.tient = { axe, dos, pose: 'poignee' | 'manche' }` — `pos` est alors un point de l'AXE de la poignée, la main s'oriente dessus et le POIGNET se plie, l'avant-bras garde sa direction. Tous les fusils à poignée, marteau et bâton (tenus d'UNE main, dressés : `REPOS` de melee.js). Au bout d'un pivot (marteau, bâton) la main tourne EN CONTINU autour du manche pour que le poignet reste dans le prolongement de l'avant-bras (borner cet angle faisait sauter le bras pendant les balayages ; contrôle : `window.sauts(id, coup)` de banc-mains.html). Pompe et Kar98k : main sur le flanc DROIT de la crosse, avant-bras dessous, la crosse se voit jusqu'à l'épaule. Contrôle sous quatre angles : `node tools/banc-mains.mjs ak,marteau@0.45@1` (arme@instant@coup) → /tmp/mains.
-- GESTES D'ARME (`player/gestes.js`, PUR, `tools/test-gestes.mjs`) : POMPE du fusil à pompe (`userData.pompe` du modèle, cuite à part) ramenée et repoussée par la main gauche après chaque coup, douille éjectée à ce moment ; dernier coup : en fin de rechargement. LANCE-ROQUETTES chargé par la BOUCHE : la roquette est la pièce amovible (`userData.mag`), partie avec le tir ; le tube se lève (`tubeLeve`), la main gauche l'enfile (`mainRoquette`, `RELOAD_KIND` 'roquette'). Sons `audio.pompe`, `audio.rechargeRoquette`. Marteau : plus d'estoc ; bâton : estoc couché vers le réticule. LAMES vers l'avant (épée, couteau, dagues, lance) : `tient.sabre` : la main suit l'avant-bras pendant le coup (l'alignement automatique du marteau les prenait du mauvais côté). Banc : `node tools/banc-gestes.mjs <dossier> pompe,pompe*,bazooka` (vrai weapon.js, images datées).
+- GESTES D'ARME (`player/gestes.js`, PUR, `tools/test-gestes.mjs`) : POMPE du fusil à pompe (`userData.pompe` du modèle, cuite à part) ramenée et repoussée par la main gauche après chaque coup, douille éjectée à ce moment ; dernier coup : au début du rechargement. LANCE-ROQUETTES chargé par la BOUCHE : la roquette est la pièce amovible (`userData.mag`), partie avec le tir ; le tube se lève (`tubeLeve`), la main gauche l'enfile (`mainRoquette`, `RELOAD_KIND` 'roquette'). Sons `audio.pompe`, `audio.rechargeRoquette`. Marteau : plus d'estoc ; bâton : estoc couché vers le réticule. LAMES vers l'avant (épée, couteau, dagues, lance) : `tient.sabre` : la main suit l'avant-bras pendant le coup (l'alignement automatique du marteau les prenait du mauvais côté). Banc : `node tools/banc-gestes.mjs <dossier> pompe,bazooka` (vrai weapon.js, images datées).
 - POINGS FERMÉS (23/12/2026) : pose `manche:<rayon>:<biais>` (arms.js) — chaque phalange se plie jusqu'à toucher un manche de ce rayon (`fermer`), le pouce se couche par-dessus (`pouceManche`) ; `biais` = manche en travers de la paume (0,5 pour une lame tenue devant, 0,3 marteau et bâton). Mettre le VRAI rayon du manche du modèle. RPG : porté sur l'épaule (recul dans weapon.js, annulé quand le tube se lève), poignée avant éloignée, bras gauche qui vient de la gauche. `banc-gestes.mjs` accepte n'importe quelle arme (au repos).
 - DOUILLES : `EJECTION` par arme (weapon.js), corrigées du champ de l'arme (`viewmodelK`) ; doubles pistolets = la culasse de celui qui tire.
 - PONTS (`merge`, realBridges.js) : deux ponts voisins de noms différents ne fusionnent plus. Kitchener-Marchand était avalé par l'autoroute, sa rue finissait dans la Saône et La Choulans partait de l'eau. PARKOUR : absent de la vraie ville depuis l'échelle 1:1 (chaîne de toits trop courte) ; toutes les chaînes possibles sont essayées.
@@ -3835,3 +3823,13 @@ Remplace, dans ce qui précède : « Piper démarre dès la réponse produite »
 - ACCENTS (retour de Polo : « certaines ont un accent québécois ») : dans le catalogue de Pocket TTS, SEULE `estelle` vient d'une voix française, toutes les autres d'anglophones. `/voix.html` (labo) = 50 candidates numérotées (42 à 50 : les timbres imaginés dits par Pocket TTS, branche `voix-clones`, états `.safetensors` de 8 à 15 Mo) à noter, `client/src/voixEssai.json` dit qui est quel numéro (moteur, voix, vitesse) : ne pas renuméroter. Page et sons d'essai (`public/voix/essai/`) à retirer une fois le choix fait.
 - CHOIX DE POLO (23/12/2026, soir) : la cible est le timbre imaginé pour chaque PNJ (33 à 41 de `/voix.html`), puis Supertonic (23 à 32 ; il prononce « assits »), jamais une voix à accent pour un personnage principal. En attendant, `VOIX_POCKET` n'emploie que les voix sans accent, à des vitesses différentes. ÉTAPE SUIVANTE : `tools/voix/cloner.mjs` (action `clones.yml`, à lancer en poussant la branche `claude/voix-clones-essai`) fait dire les réponses libres par ces timbres ; il lui faut le secret GitHub `HF_TOKEN`, que Polo pose lui-même. Ensuite le moteur lit l'état d'une voix par `voice_url` en http local, sans clé.
 - PRONONCIATION : `shared/prononciation.js` (« gône » au o fermé, « canu ») s'applique à tout ce qui est DIT, jamais à ce qui est affiché. generer.py mesure la voyelle et garde la prise au o le plus fermé. Voix refaite sous le même nom : augmenter `VERSION_VOIX` (audio.js).
+
+### Rechargements, une identité par arme (23/12/2026, demande de Polo)
+
+- `player/recharges.js` (PUR) : une PARTITION par arme, écrite en secondes (`RECHARGES[id].vide` à sec, `.entame` s'il restait des balles) : pose de l'arme, chargeur neuf, ancien chargeur (`saut` : il part dans le monde), levier, main gauche accrochée à des ancres, bruits. `WEAPONS[id].reload` = `vide.duree` (testé). Les atouts raccourcissent : tout s'étire. weapon.js joue (`jouerGeste`), arms.js suit `holder.userData.geste` (retour à la prise en 0,14 s si le geste est coupé).
+- AK : le chargeur plein frappe l'arrêtoir, chasse le vide, s'accroche par son bec et bascule ; à sec, l'arme se retourne sur l'autre flanc pour tirer le levier. M4 : le vide tombe seul, claque sur l'arrêtoir de culasse. M16 : coup de poignet, poignée en T. MP5 : levier d'abord, « HK slap » à la fin. FAMAS : chargeur derrière la poignée, levier sous l'arche. Précision : chargeur-boîte puis verrou. Kar98k : lame-chargeur de cinq. Kar98k à lunette, bazooka, minigun : gestes d'avant.
+- Durées (s, avant → après, à sec / entamé) : AK 1,9 / 1,52 → 1,5 / 1,05 ; M4 1,6 / 1,28 → 1,3 / 0,95 ; M16 1,8 / 1,44 → 1,45 / 1,05 ; MP5 1,5 / 1,2 → 1,4 / 0,95 ; FAMAS 1,7 / 1,36 → 1,45 / 1,05 ; précision 3,0 / 2,4 → 2,3 / 1,5 ; Kar98k 2,0 / 1,6 → 1,65 ; à lunette 0,6 → 0,5 par balle.
+- POMPE cartouche par cartouche (`roundReload` 0,36 s) ; vide, la première dans la chambre (0,94 s : pompe ramenée, douille éjectée, cartouche dans la fenêtre, pompe repoussée), les autres dans le tube par-dessous ; plein vide 2,74 s (2,4 avant). Un NOUVEL appui sur la détente coupe et tire (détente restée enfoncée : on recharge jusqu'au bout, Kar98k à lunette aussi).
+- DOUBLES PISTOLETS : 2 × 50, tambour visible sous chaque poignée, rechargement 1,9 → 2,6 s par pistolet, dégâts et cadence inchangés ; accessoire « chargeur » × 1,2 seulement (`magPlus`).
+- Bruits : `audio.geste(nom)`, dix sons CC0 (`chargeur-*`, `culasse-*`, `cartouche-tube`, `pompe-recule`, `pompe-avance`), boutons sur `/sons.html`. NON ÉCOUTÉS ici.
+- Banc : `node tools/banc-gestes.mjs /tmp/g 'ak!,ak~,pompe!' [--url=…] [--images=16] [--ads] [--de=0.8 --a=1.1 --grand]` (`!` à sec, `~` entamé) = planche d'images datées. `globalThis.__reloadT` (phase 0..1) fige le geste, `__reloadVide = false` prend la version entamée. Tests : `tools/test-recharges.mjs` (vrai weapon.js, dans Node).
