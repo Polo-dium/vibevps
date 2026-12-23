@@ -39,5 +39,14 @@
 {"fam": "C", "g": "h", "moteur": "qwen", "voix": "conducteur", "note": "imaginée pour Marcel", "n": 38},
 {"fam": "C", "g": "h", "moteur": "qwen", "voix": "supporter", "note": "imaginée pour Kévin", "n": 39},
 {"fam": "C", "g": "h", "moteur": "qwen", "voix": "marchand", "note": "imaginée pour Jojo", "n": 40},
-{"fam": "C", "g": "f", "moteur": "qwen", "voix": "marchande", "note": "imaginée pour Josette", "n": 41}
+{"fam": "C", "g": "f", "moteur": "qwen", "voix": "marchande", "note": "imaginée pour Josette", "n": 41},
+{"fam": "D", "g": "h", "moteur": "pocket-clone", "voix": "patron", "note": "Dédé, en direct", "n": 42},
+{"fam": "D", "g": "f", "moteur": "pocket-clone", "voix": "patronne", "note": "Fanchon, en direct", "n": 43},
+{"fam": "D", "g": "h", "moteur": "pocket-clone", "voix": "bouquiniste", "note": "Gaspard, en direct", "n": 44},
+{"fam": "D", "g": "h", "moteur": "pocket-clone", "voix": "guignol", "note": "Guignol, en direct", "n": 45},
+{"fam": "D", "g": "f", "moteur": "pocket-clone", "voix": "guide", "note": "Lucie, en direct", "n": 46},
+{"fam": "D", "g": "h", "moteur": "pocket-clone", "voix": "conducteur", "note": "Marcel, en direct", "n": 47},
+{"fam": "D", "g": "h", "moteur": "pocket-clone", "voix": "supporter", "note": "Kévin, en direct", "n": 48},
+{"fam": "D", "g": "h", "moteur": "pocket-clone", "voix": "marchand", "note": "Jojo, en direct", "n": 49},
+{"fam": "D", "g": "f", "moteur": "pocket-clone", "voix": "marchande", "note": "Josette, en direct", "n": 50}
 ]

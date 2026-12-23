@@ -4,6 +4,7 @@
 // fichiers (client/public/voix/pnj/<pnj>_<rang>.mp3, français seulement).
 // Changer un texte = régénérer sa voix (tools/test-voix-pnj.mjs compare).
 import { VOIX as GONE } from './gone-textes.js';
+import { prononcer } from './prononciation.js';
 
 // pnj (celui de ctx.talkTo) → [français, anglais, mine]
 export const BONJOURS = {
@@ -56,7 +57,7 @@ export const BONJOURS = {
 
 const QUI = { patron: 'D', patronne: 'F', bouquiniste: 'P', guignol: 'N', guide: 'L', conducteur: 'M', supporter: 'K', marchand: 'J', marchande: 'O' };
 
-export const TEXTES = Object.fromEntries(Object.entries(BONJOURS).flatMap(([p, v]) => v.map(([fr], i) => [`${p}_${i}`, [QUI[p], fr]])));
+export const TEXTES = Object.fromEntries(Object.entries(BONJOURS).flatMap(([p, v]) => v.map(([fr], i) => [`${p}_${i}`, [QUI[p], prononcer(fr)]])));
 
 // Timbres INVENTÉS (aucune voix réelle) ; f0 = hauteur attendue, en Hz.
 // P, N et F sont ceux de la quête : leurs références viennent de `voix-gone`.

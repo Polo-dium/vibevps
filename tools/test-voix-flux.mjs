@@ -11,8 +11,9 @@ fs.writeFileSync(path.join(dir, 'pocket-tts'), `#!/bin/sh\nexec "${process.execP
 fs.writeFileSync(path.join(dir, 'pret'), '');
 process.env.POCKET_DIR = dir;
 process.env.POCKET_PORT = String(18000 + (process.pid % 2000));
-const { pocketReveiller, pocketPret, pocketArreter } = await import('../server/src/pocket.js');
+const { pocketReveiller, pocketPret, pocketArreter, VOIX_POCKET } = await import('../server/src/pocket.js');
 const { registerLine, prepareLine, ttsFile, ttsFlux } = await import('../server/src/tts.js');
+const CADENCE = Math.round(24000 * VOIX_POCKET.supporter[1]);
 
 test('la voix sort du serveur pendant qu’elle se fabrique', async () => {
   pocketReveiller('supporter');
@@ -23,11 +24,11 @@ test('la voix sort du serveur pendant qu’elle se fabrique', async () => {
   const t = Date.now();
   prepareLine(ids);
   const recus = [], quand = [];
-  await new Promise((r) => { ttsFlux(ids[0], (son, cadence) => { if (!son) return r(); recus.push(son); quand.push(Date.now() - t); assert.equal(cadence, 26400); }); });
+  await new Promise((r) => { ttsFlux(ids[0], (son, cadence) => { if (!son) return r(); recus.push(son); quand.push(Date.now() - t); assert.equal(cadence, CADENCE); }); });
   assert.ok(quand[0] < quand.at(-1) - 200, `premier son trop tard : ${quand[0]} / ${quand.at(-1)} ms`);
   const fichier = fs.readFileSync(await ttsFile(ids[0]));
   assert.deepEqual(Buffer.concat(recus), fichier.subarray(44)); // rien de perdu entre deux morceaux
-  assert.equal(fichier.readUInt32LE(24), 26400);
+  assert.equal(fichier.readUInt32LE(24), CADENCE);
   assert.equal(fichier.readUInt32LE(40), 96000);
   assert.equal(await ttsFlux(ids[0], () => assert.fail('déjà prête')), false); // → le fichier
   const deux = await ttsFile(ids[1]);

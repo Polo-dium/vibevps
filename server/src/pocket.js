@@ -20,16 +20,18 @@ const REPOS_MS = 15 * 60_000;
 const MEMOIRE_MIN = 900e6; // en dessous, le jeu passe avant : Piper
 
 // Voix du catalogue de Kyutai et vitesse de lecture (au-dessus de 1 : plus vif ET
-// plus aigu). Choisies d'après la hauteur mesurée, le timbre des voix de la quête
-// et la prononciation du français (tools/voix/comparer.py).
+// plus aigu). Provisoire, d'après l'écoute de Polo (/voix.html, 23/12/2026) : les
+// seules sans accent sont charles, javert, estelle, fantine, cosette et jane. La
+// cible est le timbre imaginé pour chacun (tools/voix/cloner.mjs).
 export const VOIX_POCKET = {
-  patron: ['jean', 1], patronne: ['eve', 1], marchand: ['paul', 1.06], marchande: ['mary', 1.04], bouquiniste: ['michael', 1],
-  guide: ['estelle', 1], guignol: ['stuart_bell', 1.12], conducteur: ['charles', 1], supporter: ['george', 1.1],
+  patron: ['javert', 1], patronne: ['fantine', 0.96], marchand: ['charles', 1.14], marchande: ['cosette', 1.05], bouquiniste: ['charles', 0.96],
+  guide: ['estelle', 1], guignol: ['javert', 1.2], conducteur: ['charles', 1.04], supporter: ['javert', 1.12],
 };
 export const NOMS_VOIX = [...new Set(Object.values(VOIX_POCKET).map((v) => v[0]))];
 
 let proc = null, pret = false, repos = null, echecs = 0, dernier = 0;
 
+const VOIX_PRETES = path.join(DIR, 'voix.txt'); // voix déjà téléchargées et essayées
 export const pocketInstalle = () => fs.existsSync(path.join(DIR, 'pret')) && fs.existsSync(BIN);
 export const pocketPret = () => pret;
 
@@ -125,7 +127,10 @@ export function poserEntete(wav, vitesse = 1) {
 }
 
 export function startPocketAutoInstall() {
-  if (process.env.POCKET_AUTO_INSTALL === '0' || pocketInstalle()) return;
+  if (process.env.POCKET_AUTO_INSTALL === '0') return;
+  let pretes = [];
+  try { pretes = fs.readFileSync(VOIX_PRETES, 'utf8').split('\n'); } catch { /* première fois */ }
+  if (pocketInstalle() && NOMS_VOIX.every((v) => pretes.includes(v))) return;
   console.log('Pocket TTS : installation des voix en arrière-plan…');
   const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'install-pocket.mjs'), DIR, ...NOMS_VOIX], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   p.stdout.on('data', (d) => process.stdout.write('[pocket] ' + d));

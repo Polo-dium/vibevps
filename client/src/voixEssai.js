@@ -7,6 +7,7 @@ const FAMILLES = {
   A: ['Moteur en place', 'Rapide : elle répond presque tout de suite. La même phrase pour toutes.'],
   B: ['Autre moteur, à l’essai', 'La même phrase. Environ une seconde d’attente de plus avant de répondre.'],
   C: ['Voix imaginées pour chaque personnage', 'Fabriquées d’avance : c’est ce qu’on viserait. Le rendu en direct pourrait être un peu différent.'],
+  D: ['Ces mêmes voix, en direct', 'Ce que donneraient vraiment les réponses dans le jeu, sans attente en plus.'],
 };
 const AVIS = { bien: '👍', accent: '🗺️ accent', non: '👎' };
 const CLE = 'lyon_avis_voix';
@@ -27,7 +28,7 @@ function arreter() {
 function jouer(n) {
   arreter();
   encours = n;
-  son.src = `/voix/essai/${String(n).padStart(2, '0')}.mp3`;
+  son.src = `/voix/essai/${String(n).padStart(2, '0')}.mp3?v=2`;
   son.play().catch(() => { arreter(); chaine(false); });
   lignes.get(n).maj(true);
 }

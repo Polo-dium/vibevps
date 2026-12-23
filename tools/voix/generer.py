@@ -78,6 +78,24 @@ def francais(f):
     return float(np.log(p.get('fr', 1e-9) + 1e-9) - np.log(p.get('en', 1e-9) + 1e-9))
 
 
+def o_ferme(f):
+    """Formants (F1, F2) de la voyelle des « gône » d'une prise : plus ils sont bas,
+    plus le o est fermé, comme à Lyon. None si le mot n'est pas retrouvé."""
+    import parselmouth
+    seg, _ = oreille.transcribe(f, language='fr', beam_size=3, word_timestamps=True)
+    m = [w for s in seg for w in (s.words or []) if re.match(r'(g(o|au|eau)n|gomm)', mots(w.word))]
+    if not m:
+        return None
+    son = parselmouth.Sound(lire(f)[0].astype(np.float64), 24000)
+    fo, ton, r = son.to_formant_burg(max_number_of_formants=5, maximum_formant=5200), son.to_pitch(), []
+    for w in m:
+        for t in np.linspace(w.start + .25 * (w.end - w.start), w.start + .6 * (w.end - w.start), 9):
+            a, b = fo.get_value_at_time(1, t), fo.get_value_at_time(2, t)
+            if ton.get_value_at_time(t) > 0 and a == a and b == b and b < 1900:
+                r.append((a, b))
+    return tuple(np.median(r, axis=0)) if len(r) > 3 else None
+
+
 def hauteur(x, sr):
     x = np.asarray(x, dtype=np.float32).squeeze()
     n, out = int(sr * .064), []
@@ -141,8 +159,10 @@ for k, v in d['voix'].items():
         continue
     invite = m.create_voice_clone_prompt(ref_audio=refs[k], ref_text=v['ref'])
     for i, (_, texte, h) in lot.items():
-        mieux = (-1, None, '')
-        for essai in range(5):
+        mieux, bonnes, gone = (-1, None, ''), [], 'gône' in texte.lower()
+        if gone and os.path.exists(f'{sortie}/{i}.mp3'):
+            print('  avant', i, o_ferme(f'{sortie}/{i}.mp3'), flush=True)
+        for essai in range(7 if gone else 5):
             w, sr = m.generate_voice_clone(text=texte, language='French', voice_clone_prompt=invite, max_new_tokens=45 + int(len(texte) * 1.5))
             f = f'/tmp/{i}_{essai}.mp3'
             s = ranger(w[0], sr, f)
@@ -151,8 +171,15 @@ for k, v in d['voix'].items():
                 n -= 0.5
             if n > mieux[0]:
                 mieux = (n, f, e, s)
-            if n >= SEUIL:
+            if n >= SEUIL and not gone:
                 break
+            if n >= SEUIL and (o := o_ferme(f)):
+                bonnes.append((o[0] + o[1] / 2, (n, f, e, s)))
+                print('  prise', i, essai, round(n, 2), [round(v) for v in o], flush=True)
+                if len(bonnes) >= 4:
+                    break
+        if bonnes:  # le « gône » au o le plus fermé
+            mieux = min(bonnes)[1]
         shutil.copy(mieux[1], f'{sortie}/{i}.mp3')
         index[i] = {'s': mieux[3], 'h': h, 'n': round(mieux[0], 2)}
         print(f'{i} {mieux[3]} s  {mieux[0]:.2f} « {mieux[2]} »  {round(time.time() - t0)} s', flush=True)

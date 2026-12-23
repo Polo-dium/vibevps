@@ -129,6 +129,8 @@ function bruitLong() {
 // sons CC0 de public/sons (tools/sons/recuperer.py, SOURCES-ECHANTILLONS.md),
 // chargés à la demande et gardés décodés. `jouer` rend false tant que le
 // fichier n'est pas là (ou a échoué) : l'appelant joue alors l'ancienne synthèse.
+// à augmenter quand une voix est refaite sous le même nom (gardée un an sinon)
+const VERSION_VOIX = '?v=2';
 const ECH = new Map(); // nom -> AudioBuffer | Promise | null (échec)
 const SANS_ECH = typeof location !== 'undefined' && /[?&]sonssynth/.test(location.search);
 export function echantillon(nom) {
@@ -136,7 +138,7 @@ export function echantillon(nom) {
   if (SANS_ECH) return Promise.resolve(null);
   const v = ECH.get(nom);
   if (v !== undefined) return Promise.resolve(v);
-  const p = fetch(`/sons/${nom}.mp3`)
+  const p = fetch(`/sons/${nom}.mp3${nom.startsWith('../voix/') ? VERSION_VOIX : ''}`)
     .then((r) => { if (!r.ok) throw new Error(nom); return r.arrayBuffer(); })
     .then((b) => ctx.decodeAudioData(b))
     .then((buf) => { ECH.set(nom, buf); return buf; })

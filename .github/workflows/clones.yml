@@ -1,0 +1,35 @@
+# Timbres des PNJ pour les réponses libres (tools/voix/cloner.mjs) → branche
+# `voix-clones`. Demande le secret HF_TOKEN (compte Hugging Face ayant accepté
+# les conditions de kyutai/pocket-tts) ; sans lui, ne fait rien.
+name: Timbres des PNJ (clones)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/voix-clones-essai]
+
+permissions:
+  contents: write
+
+jobs:
+  clones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { HF_TOKEN: '${{ secrets.HF_TOKEN }}' }
+    steps:
+      - if: ${{ env.HF_TOKEN == '' }}
+        run: echo "::error::Le secret HF_TOKEN manque (Settings → Secrets and variables → Actions)" && exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
+          node tools/install-pocket.mjs
+          git fetch -q origin voix-pnj && mkdir -p /tmp/pnj && git archive FETCH_HEAD | tar x -C /tmp/pnj
+          node tools/voix/cloner.mjs /tmp/pnj /tmp/clones
+      - env: { TOKEN: '${{ github.token }}' }
+        run: |
+          cd /tmp/clones && git init -q && git checkout -q -b voix-clones
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Timbres des PNJ ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-clones
