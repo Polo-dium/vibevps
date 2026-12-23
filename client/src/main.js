@@ -58,6 +58,7 @@ import { createDistanceCuller } from './world/culling.js';
 import { limiteGpu, definitionTenable } from './render/definition.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
+import { createCasse } from './world/casse.js';
 import { updateInstanceLods, lodEntries } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
@@ -2217,6 +2218,7 @@ async function boot() {
 
   // Ambiance sonore : vent dans les arbres, trafic qui passe, rumeur, clapot, oiseaux, cloches (ambiance.js)
   {
+    createCasse(ctx, { controls, audio, bas: quality.level === 'bas' }); // décor qui casse en voiture
     const ambiance = createAmbiance(ctx, { controls, env, state, ville: VILLE });
     ctx.ambiance = ambiance;
     ctx.updatables.push((dt) => ambiance.update(dt));

@@ -11,7 +11,7 @@ import { TEXTES as TEXTES_PNJ } from '../../shared/pnj-textes.js';
 import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
 const app = document.getElementById('app');
-const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'choc-fort-0', 'choc-fort-1', 'choc-fort-2', 'choc-tole-0', 'choc-tole-1', 'choc-tole-2', 'choc-petit-0', 'choc-petit-1', 'choc-frotte', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
+const FICHIERS = ['tonnerre-proche-0', 'tonnerre-proche-1', 'tonnerre-loin-0', 'tonnerre-loin-1', 'passe-0', 'passe-1', 'passe-mouille', 'cloche', 'coq', 'tir-ak', 'tir-pompe', 'tir-pistolet', 'tir-sniper', 'tir-fusil', 'tir-smg', 'tir-kar', 'roquette', 'explosion-0', 'explosion-1', 'recharge', 'klaxon', 'choc', 'choc-fort-0', 'choc-fort-1', 'choc-fort-2', 'choc-tole-0', 'choc-tole-1', 'choc-tole-2', 'choc-petit-0', 'choc-petit-1', 'choc-frotte', 'casse-bois-0', 'casse-bois-1', 'casse-bois-2', 'casse-metal-0', 'casse-metal-1', 'casse-metal-2', 'arbre-craque', 'arbre-chute', 'lame', 'lame-touche', 'pas-0', 'pas-1', 'pas-2', 'pas-3'];
 let charge = false;
 const debloquer = () => { const g = getAudioGraph(); if (g.ctx.state !== 'running') g.ctx.resume(); if (!charge) { charge = true; FICHIERS.forEach((n) => echantillon(n)); } return g; };
 addEventListener('pointerdown', debloquer, { once: true }); // les fichiers se chargent au premier toucher

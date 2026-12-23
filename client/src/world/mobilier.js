@@ -13,6 +13,7 @@ import { surCourse } from './routeFermee.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
+import { fiche, lier } from './casse.js';
 
 const box = (parts, w, h, d, x, y, z, hex, rx = 0) => {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -171,9 +172,10 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
       const x = x0 + ux * 1.1 + nx * 0.25, z = z0 + uz * 1.1 + nz * 0.25;
       if (!blocked(x, z, 0.3)) {
         const y = gy(x, z);
-        bins.push([x, y, z, Math.atan2(nx, nz)]);
+        const e = [x, y, z, Math.atan2(nx, nz)];
+        bins.push(e);
         // collision : on ne traverse plus la corbeille (et elle arrête les balles)
-        ctx.colliders?.push({ minX: x - 0.24, maxX: x + 0.24, minY: y, maxY: y + 1.02, minZ: z - 0.24, maxZ: z + 0.24 });
+        ctx.colliders?.push({ minX: x - 0.24, maxX: x + 0.24, minY: y, maxY: y + 1.02, minZ: z - 0.24, maxZ: z + 0.24, casse: fiche('corbeille', e) });
       }
     }
     // banc : un lampadaire sur trois en rue, deux sur trois sur les quais
@@ -186,12 +188,13 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
           !blocked(x + nx * 0.7, z + nz * 0.7, 0.2)) {
         // dos vers n : l'avant (+z local) regarde −n
         const y = gy(x, z), ry = Math.atan2(-nx, -nz);
-        benches.push([x, y, z, ry]);
+        const e = [x, y, z, ry];
+        benches.push(e);
         // collision à la hauteur de l'ASSISE (0,5 m < marche de 0,55) : on
         // bute dessus, on peut monter debout dessus ; vraie forme tournée (obb)
         const c = Math.abs(Math.cos(ry)) * 0.95 + Math.abs(Math.sin(ry)) * 0.32;
         const d = Math.abs(Math.sin(ry)) * 0.95 + Math.abs(Math.cos(ry)) * 0.32;
-        ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95] });
+        ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95], casse: e.casse = fiche('banc', e) });
       }
     }
   });
@@ -223,9 +226,10 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
       if (((h >> (6 + k * 3)) & 7) < 3) {
         // le vélo contre l'arceau, côté droit, roue avant vers la façade
         const bx = cx + nz * 0.13, bz = cz - nx * 0.13;
-        bikes.push([bx, y, bz, ry, ((h >> (15 + k)) & 7) % 5]);
+        const e = [bx, y, bz, ry, ((h >> (15 + k)) & 7) % 5];
+        bikes.push(e);
         const c2 = Math.abs(nx) * 0.88 + Math.abs(nz) * 0.18, d2 = Math.abs(nz) * 0.88 + Math.abs(nx) * 0.18;
-        ctx.colliders?.push({ minX: bx - c2, maxX: bx + c2, minY: y, maxY: y + 1.0, minZ: bz - d2, maxZ: bz + d2, obb: [bx, bz, ry, 0.88, 0.18] });
+        ctx.colliders?.push({ minX: bx - c2, maxX: bx + c2, minY: y, maxY: y + 1.0, minZ: bz - d2, maxZ: bz + d2, obb: [bx, bz, ry, 0.88, 0.18], casse: fiche('velo', e) });
       }
     });
   });
@@ -251,6 +255,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD: 90 });
+    lier(bikes, im);
     out.push(im);
   }
   for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110], [racks, rackGeometry(), 'arceaux-velos', 100]]) {
@@ -266,6 +271,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD });
+    lier(list, im);
     out.push(im);
   }
   ctx.mobilierRue = { bancs: benches.length, corbeilles: bins.length, arceaux: racks.length, velos: bikes.length, benches, bins, racks }; // (bancs d’essai)
@@ -335,7 +341,7 @@ function sitOnBenches(ctx, benches) {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         for (const b of grid.get(gk(p.x + i * CELL, p.z + j * CELL)) ?? []) {
           const d = (b[0] - p.x) ** 2 + (b[2] - p.z) ** 2;
-          if (d < best && Math.abs(b[1] - p.y) < 1.2) { best = d; near = b; }
+          if (d < best && Math.abs(b[1] - p.y) < 1.2 && !b.casse?.fait) { best = d; near = b; }
         }
       }
     }

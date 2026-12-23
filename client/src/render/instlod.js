@@ -11,6 +11,7 @@ const all = [];
 // maxD : nombre ou fonction (ex. () => ctx.viewDistance)
 export function lodInstances(im, { minD = 0, maxD = 400 } = {}) {
   const e = { im, n: im.count, mats: null, minD, maxD, px: Infinity, pz: Infinity, lastMax: -1 };
+  im.userData.lod = e;
   all.push(e);
   return e;
 }
@@ -47,6 +48,31 @@ function capture(e) {
 function keep(e, i, k, dst, cdst) {
   dst.set(e.mats.subarray(i * 16, i * 16 + 16), k * 16);
   if (cdst) cdst.set(e.cols.subarray(i * 3, i * 3 + 3), k * 3);
+  if (e.place) { e.place[i] = k; e.qui[k] = i; }
+}
+
+// Une instance qu'on déplace APRÈS la construction (décor cassé, world/casse.js) :
+// sa copie de référence, et sa place du moment dans le tampon — sans retrier.
+let dernier = null;
+export function deplacerInstance(im, i, m4) {
+  const e = im.userData.lod, tampon = im.instanceMatrix;
+  let k = i;
+  if (e) {
+    if (!e.mats) capture(e);
+    m4.toArray(e.mats, i * 16);
+    e.xs[i] = m4.elements[12]; e.zs[i] = m4.elements[14];
+    if (!e.place) { e.place = new Int32Array(e.n).fill(-1); e.qui = new Int32Array(e.n).fill(-1); if (dernier) trier(e, dernier, true); return; }
+    k = e.place[i];
+    if (k < 0 || k >= im.count || e.qui[k] !== i) return; // hors de portée : le prochain tri la prendra
+  }
+  m4.toArray(tampon.array, k * 16);
+  tampon.addUpdateRange?.(k * 16, 16);
+  tampon.needsUpdate = true;
+}
+export function lireInstance(im, i, m4) {
+  const e = im.userData.lod;
+  if (e && !e.mats) capture(e);
+  return m4.fromArray(e ? e.mats : im.instanceMatrix.array, i * 16);
 }
 
 let timer = 0;
@@ -54,56 +80,58 @@ export function updateInstanceLods(dt, p) {
   timer -= dt;
   if (timer > 0 || !p) return;
   timer = 0.35;
-  for (const e of all) {
-    if (!e.mats) capture(e);
-    const maxD = typeof e.maxD === 'function' ? e.maxD() : e.maxD;
-    // on ne refait le tri que si l'on a bougé (ou la portée changé)
-    if (Math.abs(p.x - e.px) + Math.abs(p.z - e.pz) < 6 && maxD === e.lastMax) continue;
-    e.px = p.x; e.pz = p.z; e.lastMax = maxD;
-    const lo = e.minD * e.minD, hi = maxD * maxD;
-    const dst = e.im.instanceMatrix.array, cdst = e.im.instanceColor?.array;
-    let k = 0;
-    if (e.cells) {
-      const c0x = Math.floor((p.x - maxD) / CELL), c1x = Math.floor((p.x + maxD) / CELL);
-      const c0z = Math.floor((p.z - maxD) / CELL), c1z = Math.floor((p.z + maxD) / CELL);
-      const span = (c1x - c0x + 1) * (c1z - c0z + 1);
-      if (span < e.cells.size) {
-        for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
-          const l = e.cells.get(cx * 65536 + cz);
-          if (!l) continue;
-          for (let j = 0; j < l.length; j++) {
-            const i = l[j], d2 = (e.xs[i] - p.x) ** 2 + (e.zs[i] - p.z) ** 2;
-            if (d2 < lo || d2 >= hi) continue;
-            keep(e, i, k++, dst, cdst);
-          }
-        }
-      } else {
-        for (const l of e.cells.values()) for (let j = 0; j < l.length; j++) {
+  dernier = { x: p.x, z: p.z };
+  for (const e of all) trier(e, p);
+}
+function trier(e, p, force = false) {
+  if (!e.mats) capture(e);
+  const maxD = typeof e.maxD === 'function' ? e.maxD() : e.maxD;
+  // on ne refait le tri que si l'on a bougé (ou la portée changé)
+  if (!force && Math.abs(p.x - e.px) + Math.abs(p.z - e.pz) < 6 && maxD === e.lastMax) return;
+  e.px = p.x; e.pz = p.z; e.lastMax = maxD;
+  const lo = e.minD * e.minD, hi = maxD * maxD;
+  const dst = e.im.instanceMatrix.array, cdst = e.im.instanceColor?.array;
+  let k = 0;
+  if (e.cells) {
+    const c0x = Math.floor((p.x - maxD) / CELL), c1x = Math.floor((p.x + maxD) / CELL);
+    const c0z = Math.floor((p.z - maxD) / CELL), c1z = Math.floor((p.z + maxD) / CELL);
+    const span = (c1x - c0x + 1) * (c1z - c0z + 1);
+    if (span < e.cells.size) {
+      for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
+        const l = e.cells.get(cx * 65536 + cz);
+        if (!l) continue;
+        for (let j = 0; j < l.length; j++) {
           const i = l[j], d2 = (e.xs[i] - p.x) ** 2 + (e.zs[i] - p.z) ** 2;
           if (d2 < lo || d2 >= hi) continue;
           keep(e, i, k++, dst, cdst);
         }
       }
     } else {
-      for (let i = 0; i < e.n; i++) {
-        const d2 = (e.xs[i] - p.x) ** 2 + (e.zs[i] - p.z) ** 2;
+      for (const l of e.cells.values()) for (let j = 0; j < l.length; j++) {
+        const i = l[j], d2 = (e.xs[i] - p.x) ** 2 + (e.zs[i] - p.z) ** 2;
         if (d2 < lo || d2 >= hi) continue;
         keep(e, i, k++, dst, cdst);
       }
     }
-    e.im.count = k;
-    const ma = e.im.instanceMatrix;
-    if (k) { // rien à dessiner : rien à envoyer
-      ma.clearUpdateRanges?.();
-      ma.addUpdateRange?.(0, k * 16);
-      ma.needsUpdate = true;
-      if (cdst) {
-        const ca = e.im.instanceColor;
-        ca.clearUpdateRanges?.();
-        ca.addUpdateRange?.(0, k * 3);
-        ca.needsUpdate = true;
-      }
+  } else {
+    for (let i = 0; i < e.n; i++) {
+      const d2 = (e.xs[i] - p.x) ** 2 + (e.zs[i] - p.z) ** 2;
+      if (d2 < lo || d2 >= hi) continue;
+      keep(e, i, k++, dst, cdst);
     }
-    if (e.im.frustumCulled && k) e.im.computeBoundingSphere();
   }
+  e.im.count = k;
+  const ma = e.im.instanceMatrix;
+  if (k) { // rien à dessiner : rien à envoyer
+    ma.clearUpdateRanges?.();
+    ma.addUpdateRange?.(0, k * 16);
+    ma.needsUpdate = true;
+    if (cdst) {
+      const ca = e.im.instanceColor;
+      ca.clearUpdateRanges?.();
+      ca.addUpdateRange?.(0, k * 3);
+      ca.needsUpdate = true;
+    }
+  }
+  if (e.im.frustumCulled && k) e.im.computeBoundingSphere();
 }

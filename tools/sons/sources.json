@@ -366,5 +366,69 @@
   "genre": "coup",
   "duree": "1.20 s",
   "octets": 15091
+ },
+ "casse-bois-0": {
+  "id": 115919,
+  "titre": "Chairs Break, Crash, pieces move.wav by issalcake",
+  "url": "https://freesound.org/people/issalcake/sounds/115919/",
+  "genre": "coup",
+  "duree": "1.80 s",
+  "octets": 22301
+ },
+ "casse-bois-1": {
+  "id": 115924,
+  "titre": "Two chairs crash.wav by issalcake",
+  "url": "https://freesound.org/people/issalcake/sounds/115924/",
+  "genre": "coup",
+  "duree": "1.80 s",
+  "octets": 22301
+ },
+ "casse-bois-2": {
+  "id": 115918,
+  "titre": "Chair Thrown, Crash, bolt fell out after crash.wav by issalcake",
+  "url": "https://freesound.org/people/issalcake/sounds/115918/",
+  "genre": "coup",
+  "duree": "1.50 s",
+  "octets": 18853
+ },
+ "casse-metal-0": {
+  "id": 581596,
+  "titre": "Metal drop Streetsign 1 by SamsterBirdies",
+  "url": "https://freesound.org/people/SamsterBirdies/sounds/581596/",
+  "genre": "coup",
+  "duree": "1.90 s",
+  "octets": 23555
+ },
+ "casse-metal-1": {
+  "id": 262927,
+  "titre": "Trash Can.wav by davebassguy",
+  "url": "https://freesound.org/people/davebassguy/sounds/262927/",
+  "genre": "coup",
+  "duree": "1.30 s",
+  "octets": 16345
+ },
+ "casse-metal-2": {
+  "id": 78483,
+  "titre": "Bike_Wreck.wav by 1sticky8",
+  "url": "https://freesound.org/people/1sticky8/sounds/78483/",
+  "genre": "coup",
+  "duree": "1.70 s",
+  "octets": 21360
+ },
+ "arbre-craque": {
+  "id": 520720,
+  "titre": "Wood Break.boaay by BOAAY",
+  "url": "https://freesound.org/people/BOAAY/sounds/520720/",
+  "genre": "coup",
+  "duree": "1.70 s",
+  "octets": 21360
+ },
+ "arbre-chute": {
+  "id": 438343,
+  "titre": "G26-24-Tree Crashes.wav by craigsmith",
+  "url": "https://freesound.org/people/craigsmith/sounds/438343/",
+  "genre": "coup",
+  "duree": "2.60 s",
+  "octets": 32018
  }
 }

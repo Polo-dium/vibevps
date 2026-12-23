@@ -4782,6 +4782,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const farKeep = (t) => !L || (t[3] ?? 0) > 4 * KH;
   const arbresOmbre = [];
   const arbresSon = [];
+  const rangFeuillage = new Int32Array(valid.length), hautArbre = new Float32Array(valid.length); // (casse.js : arbres abattus en voiture)
   valid.forEach((t, i) => {
     let [x, z, s, ty = 0] = t;
     // BOIS DES COLLINES (11/12/2026) : chênes, platanes et cèdres de 15 à
@@ -4804,6 +4805,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     const st = t.lidar ? Math.pow(s, 0.6) : s;
     m.makeScale(st, s, st);
     m.setPosition(x, ty + 1.2 * s, z);
+    hautArbre[i] = 6.5 * s; rangFeuillage[i] = ever[i] ? -je - 1 : jd;
     trunks.setMatrixAt(i, m);
     // ombres de ville (render/ombresVille.js) : houppier feuillu = disque [x, z, hauteur, rayon] posé au BAS
     // de la couronne — à la cime, le feuillage se retrouvait sous son propre plafond d'ombre (arbres noirs)
@@ -4859,6 +4861,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     lodInstances(everBill, { minD: LOIN, maxD: () => ctx.viewDistance ?? 2400 });
   }
   ctx.treeSpots = valid; // (bancs d'essai)
+  ctx.arbresCasse = { trunks, foliage, everFoliage, rang: rangFeuillage, haut: hautArbre, nu: bare };
   ctx.arbresOmbre = new Float32Array(arbresOmbre);
   ctx.arbresSon = new Float32Array(arbresSon);
   // canopée peinte sur le sol au loin (greens.js) : les bois vus d'en haut

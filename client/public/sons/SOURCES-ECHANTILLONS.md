@@ -4,7 +4,15 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 
 | Fichier | Son d'origine | Découpe |
 | --- | --- | --- |
+| `arbre-chute` | G26-24-Tree Crashes.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/438343/ | coup, 2.60 s |
+| `arbre-craque` | Wood Break.boaay by BOAAY — https://freesound.org/people/BOAAY/sounds/520720/ | coup, 1.70 s |
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
+| `casse-bois-0` | Chairs Break, Crash, pieces move.wav by issalcake — https://freesound.org/people/issalcake/sounds/115919/ | coup, 1.80 s |
+| `casse-bois-1` | Two chairs crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115924/ | coup, 1.80 s |
+| `casse-bois-2` | Chair Thrown, Crash, bolt fell out after crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115918/ | coup, 1.50 s |
+| `casse-metal-0` | Metal drop Streetsign 1 by SamsterBirdies — https://freesound.org/people/SamsterBirdies/sounds/581596/ | coup, 1.90 s |
+| `casse-metal-1` | Trash Can.wav by davebassguy — https://freesound.org/people/davebassguy/sounds/262927/ | coup, 1.30 s |
+| `casse-metal-2` | Bike_Wreck.wav by 1sticky8 — https://freesound.org/people/1sticky8/sounds/78483/ | coup, 1.70 s |
 | `choc` | Car Crash by squareal — https://freesound.org/people/squareal/sounds/237375/ | coup, 2.80 s |
 | `choc-fort-0` | Car Crash (with Glass) by magnuswaker — https://freesound.org/people/magnuswaker/sounds/592388/ | coup, 2.40 s |
 | `choc-fort-1` | Collision by qubodup — https://freesound.org/people/qubodup/sounds/332058/ | coup, 0.90 s |
