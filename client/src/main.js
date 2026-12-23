@@ -3157,7 +3157,7 @@ async function boot() {
       post.setDrops(dropsAmt);
     }
     aimAssist(dt);
-    opticEl.classList.toggle('on', Boolean(state.weaponEquipped && weapon.optic && weapon.adsAmount > 0.8 && !weapon.aiming));
+    opticEl.classList.toggle('on', Boolean(state.weaponEquipped && weapon.optic && weapon.enJoue > 0.8 && !weapon.aiming));
     ui.setMounted(weapon.mounted);
     ui.setSpread(state.weaponEquipped ? weapon.spread * window.innerHeight * 0.5 : 0);
     // Bras en vue subjective : masqués au volant/aux commandes (caméra

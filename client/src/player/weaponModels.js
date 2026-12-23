@@ -39,21 +39,25 @@ export function buildWeaponModel(id) {
 // Outils de modelage : tout s'exprime en (u, v) comme sur un plan d'armurier
 export function kit() {
   const parts = []; // { geo, mat, mag }
-  let inMag = false; // pièces du CHARGEUR (amovible au rechargement : voir bake)
+  let bout = null; // pièces MOBILES : 'mag' (chargeur), 'lev' (levier d'armement) — voir bake
   const place = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Matrix4().compose(
       new THREE.Vector3(x, y, z),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
       new THREE.Vector3(1, 1, 1)
     );
-    parts.push({ geo: geo.applyMatrix4(m), mat, mag: inMag });
+    parts.push({ geo: geo.applyMatrix4(m), mat, bout });
   };
   return {
     place,
     // Tout ce qui est modelé entre magOn() et magOff() forme le CHARGEUR : cuit
     // à part (sous-groupe `userData.mag`), il sort du puits au rechargement
-    magOn() { inMag = true; },
-    magOff() { inMag = false; },
+    magOn() { bout = 'mag'; },
+    magOff() { bout = null; },
+    // … et entre levOn() et levOff(), le LEVIER D'ARMEMENT (`userData.levier`) :
+    // la main le tire quand le chargeur était vide (recharges.js)
+    levOn() { bout = 'lev'; },
+    levOff() { bout = null; },
     // Pièce profilée à SECTION ARRONDIE : le bois et le polymère (crosses,
     // garde-mains, poignées) deviennent ovales — l'arrondi prend jusqu'à 42 %
     // de l'épaisseur ; l'acier garde des flancs plats aux arêtes adoucies.
@@ -101,8 +105,8 @@ export function kit() {
       //  · les faces tournées vers le bas sont plus sombres (ombre propre)
       //  · les CHANFREINS des pièces profilées s'éclaircissent par plaques :
       //    bronzage usé sur l'acier, vernis parti sur le bois, plastique lustré
-      const byMat = new Map(), magByMat = new Map();
-      parts.forEach(({ geo, mat, edge, mag }, pi) => {
+      const byMat = new Map(), magByMat = new Map(), levByMat = new Map();
+      parts.forEach(({ geo, mat, edge, bout: b }, pi) => {
         const g = geo.index ? geo.toNonIndexed() : geo;
         for (const name of Object.keys(g.attributes)) {
           if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
@@ -126,7 +130,7 @@ export function kit() {
           col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = f;
         }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        const into = mag ? magByMat : byMat;
+        const into = b === 'mag' ? magByMat : b === 'lev' ? levByMat : byMat;
         if (!into.has(mat)) into.set(mat, []);
         into.get(mat).push(g);
       });
@@ -136,6 +140,13 @@ export function kit() {
         group.add(mesh);
       }
       if (magByMat.size) group.userData.mag = bakeMag(group, magByMat);
+      if (levByMat.size) {
+        const lev = new THREE.Group();
+        lev.name = 'levier';
+        for (const [mat, geos] of levByMat) lev.add(new THREE.Mesh(mergeGeometries(geos), patina(mat)));
+        group.add(lev);
+        group.userData.levier = lev;
+      }
       return group;
     },
   };
@@ -160,6 +171,7 @@ function bakeMag(group, magByMat) {
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { y0 = Math.min(y0, p.getY(i)); y1 = Math.max(y1, p.getY(i)); x0 = Math.min(x0, p.getX(i)); }
   }
+  let zAvant = Infinity; // bec avant du haut : le chargeur de l'AK s'y accroche et bascule
   const band = (y1 - y0) * 0.18;
   const top = new THREE.Vector3(), bot = new THREE.Vector3();
   let nt = 0, nb = 0;
@@ -167,7 +179,7 @@ function bakeMag(group, magByMat) {
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i);
-      if (y > y1 - band) { top.x += p.getX(i); top.y += y; top.z += p.getZ(i); nt++; }
+      if (y > y1 - band) { top.x += p.getX(i); top.y += y; top.z += p.getZ(i); nt++; zAvant = Math.min(zAvant, p.getZ(i)); }
       if (y < y0 + band) { bot.x += p.getX(i); bot.y += y; bot.z += p.getZ(i); nb++; }
     }
   }
@@ -175,7 +187,7 @@ function bakeMag(group, magByMat) {
   const axis = bot.clone().sub(top).normalize();
   const grab = top.clone().lerp(bot, 0.62);
   grab.x = x0 - 0.012; // contre le flanc gauche du chargeur
-  return { group: mg, axis, grab, len: top.distanceTo(bot) };
+  return { group: mg, axis, grab, len: top.distanceTo(bot), pivot: new THREE.Vector3(top.x, y1, zAvant) };
 }
 
 // Variante « couleurs de sommets » d'un matériau, partagée entre les armes
@@ -278,11 +290,12 @@ function buildAkModel() {
   }
   k.box(0.17, 0.205, -0.05, -0.034, 0.034, black); // lèvres du chargeur
   k.magOff();
-  k.prof([[0.212, -0.034], [0.228, -0.034], [0.236, -0.062], [0.226, -0.066]], 0.014, black, 0, { bevel: 0.002 }); // arrêtoir
+  // arrêtoir : la palette entre pontet et chargeur, que le chargeur plein vient frapper
+  k.prof([[0.124, -0.034], [0.137, -0.034], [0.137, -0.058], [0.127, -0.074], [0.12, -0.071]], 0.018, black, 0, { bevel: 0.002 });
   // Poignée pistolet + pontet + détente
   k.prof([[0.05, -0.033], [0.103, -0.033], [0.096, -0.056], [0.066, -0.14],
     [0.025, -0.132], [0.021, -0.119], [0.044, -0.063]], 0.034, bakelite, 0, { bevel: 0.006, segments: 3 });
-  triggerGuard(k, 0.098, 0.168, -0.034, black);
+  triggerGuard(k, 0.076, 0.128, -0.034, black);
   // Bois en deux pentes avec un décroché au col et un chant sombre.
   k.prof([[0, 0.02], [0, -0.034], [-0.047, -0.039], [-0.076, -0.05],
     [-0.23, -0.099], [-0.273, -0.104], [-0.273, -0.003], [-0.256, 0.003],
@@ -291,7 +304,13 @@ function buildAkModel() {
   k.prof(roundedRect(-0.283, -0.104, -0.272, -0.002, 0.003), 0.04, black, 0, { bevel: 0.003, thick: 0.012, inset: 0.006 });
   k.place(new THREE.TorusGeometry(0.008, 0.002, 6, 14), steel, 0, -0.089, 0.194);
   // Levier d'armement, sélecteur (flanc droit), rivets
-  k.place(new THREE.CylinderGeometry(0.006, 0.007, 0.03, 10), steel, 0.036, 0.012, -0.28, 0, 0, Math.PI / 2);
+  // (fenêtre sombre du flanc droit : le porte-culasse clair y coulisse avec le levier)
+  k.box(0.168, 0.302, 0.002, 0.0175, 0.003, black, 0.0222);
+  k.levOn();
+  k.box(0.196, 0.298, 0.0035, 0.016, 0.0035, PBR.steel(0x8b9097), 0.0232);
+  k.place(new THREE.CylinderGeometry(0.0055, 0.0075, 0.032, 12), steel, 0.038, 0.01, -0.284, 0, 0, Math.PI / 2);
+  k.place(new THREE.SphereGeometry(0.0082, 12, 8), steel, 0.054, 0.01, -0.284);
+  k.levOff();
   k.prof([[0.05, -0.014], [0.2, -0.004], [0.214, -0.01], [0.2, -0.017], [0.06, -0.021]], 0.003, steel, 0.0236, { bevel: 0.001, round: 0 });
   for (const u of [0.05, 0.12, 0.26, 0.31]) {
     k.place(new THREE.CylinderGeometry(0.004, 0.004, 0.046, 8), black, 0, -0.022, -u, 0, 0, Math.PI / 2);
@@ -309,6 +328,7 @@ function buildPompeModel() {
 
   k.prof([[-0.01, -0.038], [0.22, -0.038], [0.22, 0.026], [0.2, 0.034], [0.02, 0.034], [-0.01, 0.02]], 0.05, steel, 0, { bevel: 0.004 });
   k.box(0.04, 0.16, 0.008, 0.02, 0.051, black); // fenêtre d'éjection
+  k.box(0.128, 0.208, -0.0405, -0.034, 0.03, black); // fenêtre de chargement, sous la carcasse
   k.tube(0.0135, 0.22, 0.68, 0.012, black);
   k.tube(0.0125, 0.22, 0.6, -0.022, steel);
   k.tube(0.0145, 0.585, 0.605, -0.022, black); // bouchon de magasin
@@ -355,8 +375,16 @@ function buildSniperModel() {
   k.prof(roundedRect(-0.24, 0.018, -0.091, 0.043, 0.009), 0.048, black, 0, { bevel: 0.005 });
   // Boîtier + verrou
   k.tube(0.022, 0.0, 0.3, 0.04, steel);
+  k.levOn(); // verrou : manœuvré à la main en fin de rechargement
+  k.tube(0.013, -0.045, 0.04, 0.04, PBR.steel(0x8b9097));
   k.place(new THREE.CylinderGeometry(0.005, 0.005, 0.06, 8), steel, 0.04, 0.04, -0.06, 0, 0, Math.PI / 2);
   k.place(new THREE.SphereGeometry(0.011, 10, 8), black, 0.07, 0.04, -0.06);
+  k.levOff();
+  // chargeur-boîte de 5, devant le pontet
+  k.magOn();
+  k.prof([[0.172, -0.026], [0.238, -0.026], [0.242, -0.096], [0.176, -0.101]], 0.032, black, 0, { bevel: 0.003 });
+  k.box(0.171, 0.247, -0.107, -0.097, 0.037, steel);
+  k.magOff();
   triggerGuard(k, 0.1, 0.16, -0.033, black);
   // Canon lourd + frein de bouche
   k.tube(0.012, 0.3, 0.98, 0.032, black, 0, 14, 0.0145);
@@ -384,6 +412,7 @@ function buildAkimboModel() {
   const slide = PBR.gunmetal(0x2c2e33);
   const frame = PBR.polymer(0x1d1e21);
   const black = PBR.gunmetal(0x121316);
+  const drum = PBR.polymer(0x3a3d43), jonc = PBR.gunmetal(0x565a61);
   // UN groupe par pistolet (userData.sides) : chacun plonge seul quand il
   // se recharge (weapon.js) — avant, les deux étaient cuits d'un bloc et le
   // pontet, oublié à x = 0, flottait entre les deux armes
@@ -403,6 +432,21 @@ function buildAkimboModel() {
     k.prof([[0.2, y + 0.012], [0.4, y + 0.012], [0.4, y - 0.004], [0.28, y - 0.01], [0.255, y - 0.012],
       [0.235, y - 0.11], [0.195, y - 0.113], [0.185, y - 0.1], [0.195, y - 0.02]], 0.028, frame, x, { bevel: 0.005, segments: 2 });
     triggerGuard(k, 0.255, 0.31, y - 0.006, frame, 0.006, x);
+    // CHARGEUR TAMBOUR de 50 (demande de Polo) : col droit sorti de la poignée,
+    // tambour à flancs nervurés, moyeu et clé de remontage — pièce amovible
+    k.magOn();
+    k.prof([[0.198, y - 0.1], [0.236, y - 0.1], [0.236, y - 0.146], [0.194, y - 0.146]], 0.022, black, x, { bevel: 0.002 });
+    const cu = 0.23, cv = y - 0.181;
+    const disque = (rayon, ep, mat, seg = 30) => k.place(new THREE.CylinderGeometry(rayon, rayon, ep, seg), mat, x, cv, -cu, 0, 0, Math.PI / 2);
+    disque(0.049, 0.042, drum);
+    disque(0.0512, 0.009, jonc);         // jonc du milieu
+    disque(0.04, 0.0485, drum);
+    disque(0.013, 0.054, jonc, 18);
+    for (let i = 0; i < 6; i++) {         // nervures en étoile sur les flancs
+      const a = (i / 6) * Math.PI * 2 + 0.26;
+      k.place(new THREE.BoxGeometry(0.0515, 0.005, 0.023), jonc, x, cv + Math.sin(a) * 0.026, -cu + Math.cos(a) * 0.026, -a);
+    }
+    k.magOff();
     const g = k.bake();
     root.add(g);
     root.userData.sides[side] = g;
