@@ -15,7 +15,7 @@ const FICHIERS = { pres: '/voitures/hypersportive.glb', loin: '/voitures/hypersp
 // voitures de la rue : tout le modèle, roues et habitacle compris, est agrandi
 export const TAILLE = 1.08;
 const OEIL_T = { ...OEIL, x: OEIL.x * TAILLE, y: OEIL.y * TAILLE, z: OEIL.z * TAILLE };
-const RETRO_HAUT = 0.065; // m, vue intérieure seulement
+export const RETRO_HAUT = 0.065; // m, vue intérieure seulement
 const promesses = {};
 let chargeur = null;
 const outil = () => (chargeur ??= Promise.all([
@@ -144,6 +144,7 @@ export function habiller(rig) {
   rig.setLights = (k) => { l0(k); feux.lights.value = k; };
   rig.setInterieur = (on) => { if (on !== dedans) { dedans = on; voir(); } };
   rig.habillee = false;
+  rig.glaces = () => dedans && Boolean(cabine && coque); // rétroviseurs à montrer (render/retros.js)
   rig.tableau = (dt, v, ctx) => cabine?.maj(dt, v, ctx);
   rig.cabine = chargerHyper('dedans').then((M) => {
     if (!M?.planche || !M.volant || !M.porte || !M.retro) return false;

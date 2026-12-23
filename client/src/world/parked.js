@@ -170,6 +170,7 @@ export function createParkedCars(ctx, roads) {
     lods.set(type, []);
     for (const lod of CLOSE ? [0, 1, 2] : [1, 2]) {
       const im = new THREE.InstancedMesh(carGeometry(type, lod), mat, list.length);
+      im.userData.auRetro = true; // (render/retros.js)
       list.forEach(([x, y, z, yaw, paint, pitch, roll], i) => {
         im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromEuler(eu.set(pitch, yaw, roll, 'YXZ')), one));
         // nuance propre à chaque voiture (±4 %) : deux voitures de la même
