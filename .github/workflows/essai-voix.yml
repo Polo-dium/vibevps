@@ -1,0 +1,51 @@
+# Voix des réponses libres des PNJ (Pocket TTS, server/src/pocket.js) : essai du
+# vrai chemin serveur sur 2 cœurs, puis les bonjours dits par les mêmes voix →
+# branche `voix-pocket`, à recopier dans client/public/voix/pnj/.
+# À la demande (`comparer`) : tous les moteurs et toutes les voix → `essai-voix`.
+name: Voix des PNJ (Pocket TTS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      comparer: { description: 'Comparer aussi tous les moteurs', type: boolean, default: false }
+  push:
+    branches: [claude/voix-pnj]
+    paths: [server/src/pocket.js, tools/install-pocket.mjs, tools/voix/bonjours.py, tools/voix/essai-serveur.mjs, .github/workflows/essai-voix.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  voix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { TOKEN: '${{ github.token }}', GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
+          pip install -q soundfile numpy faster-whisper supertonic
+      - name: Vrai serveur, 2 cœurs
+        run: taskset -c 0,1 node tools/voix/essai-serveur.mjs /tmp/prises
+      - name: Bonjours
+        run: |
+          node tools/voix/textes.mjs pnj > /tmp/textes.json
+          python tools/voix/bonjours.py /tmp/textes.json /tmp/prises /tmp/voix-pocket
+      - if: ${{ inputs.comparer }}
+        run: |
+          mkdir -p /tmp/pocket && cp -r server/data/pocket /tmp/pocket/p
+          node tools/install-piper.mjs /tmp/piper fr_FR-tom-medium fr_FR-siwis-medium
+          python tools/voix/comparer.py /tmp/essai-voix
+      - name: Publier
+        run: |
+          for b in voix-pocket essai-voix; do
+            [ -d /tmp/$b ] || continue
+            cd /tmp/$b && git init -q && git checkout -q -b $b
+            git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add . && git commit -q -m "Voix ($(date -u +%F))"
+            git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" $b
+          done

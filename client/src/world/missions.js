@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { donnerGestes } from './visages.js';
+import { donnerGestes, donnerVisage } from './visages.js';
 import { EN } from '../i18n.js';
 import { state, apiFetch } from '../state.js';
 import { buildHuman } from './human.js';
@@ -214,7 +214,6 @@ const TALKERS = [
   {
     id: 'guide', poi: 'basilique', avatar: 'business_female_01', title: 'Lucie, guide de Fourvière', emoji: '🧭', short: 'Lucie',
     look: { shirt: 0x2f7d5b, pants: 0x3b3f4a, skin: 0xf0cfb0, hair: 0x8a5a2b, style: 'long', fem: true, veste: 0x2a3a2e, jupe: true, barbe: false },
-    greet: 'Bonjour ! Bienvenue sur la colline qui prie. Une question sur Lyon ?',
     lines: ['La basilique, on l’appelle l’éléphant renversé : regardez ses quatre tours !',
       'Lugdunum, capitale des Gaules, c’était ici même, il y a deux mille ans.',
       'Le 8 décembre, toute la ville pose des lumignons aux fenêtres. Magique !'],
@@ -222,7 +221,6 @@ const TALKERS = [
   {
     id: 'guignol', poi: 'guignol', title: 'Guignol', emoji: '🎭', short: 'Guignol',
     look: { shirt: 0x7a3b22, pants: 0x2b2b30, skin: 0xf0cfb0, hair: 0x111111, style: 'court', fem: false, veste: 0x7a3b22, jupe: false, barbe: false },
-    greet: 'Salut les gones ! Ah c’est toi ? T’as pas vu Gnafron ? Il me doit un pot !',
     lines: ['Gnafron ? Encore au bouchon, à coup sûr !',
       'Le gendarme me cherche, fais comme si t’avais rien vu, gone.',
       'Un pot de Beaujolais, une quenelle, et le monde va mieux !'],
@@ -230,7 +228,6 @@ const TALKERS = [
   {
     id: 'conducteur', poi: 'ficelle', avatar: 'male_adult_06', title: 'Marcel, conducteur de la ficelle', emoji: '🚡', short: 'Marcel',
     look: { shirt: 0xe8e3d8, pants: 0x1f2f55, skin: 0xe8c39e, hair: 0x6b6b6b, style: 'casquette', fem: false, veste: 0x1f2f55, jupe: false, barbe: true },
-    greet: 'Bonjour ! La ficelle part toutes les deux minutes, montez donc.',
     lines: ['Trente ans que je monte et descends cette colline, je connais chaque caillou.',
       'Les deux cabines se croisent pile au milieu, c’est le contrepoids.',
       'Ça monte sec, Fourvière ! Heureusement que la ficelle est là.'],
@@ -238,7 +235,6 @@ const TALKERS = [
   {
     id: 'supporter', poi: 'roi', avatar: 'sports_male_01', title: 'Kévin, supporter de l’OL', emoji: '⚽', short: 'Kévin',
     look: { shirt: 0xf2f2f2, pants: 0x1d3c8f, skin: 0xc68e63, hair: 0x111111, style: 'casquette', fem: false, veste: false, jupe: false, barbe: false },
-    greet: 'Wesh gone ! Allez l’OL ! Tu viens au match ce soir ?',
     lines: ['Allez l’OL, allez allez l’OL !', 'Les Verts ? Connais pas. À Lyon on est rouge et bleu.',
       'Le Groupama Stadium, quand ça chante, ça fait trembler Décines !'],
   },
@@ -289,7 +285,7 @@ export function createTalkers(ctx) {
         x: spot.x, z: spot.z, r: 3.2, label: `E — Causer avec ${T.short}`,
         action: () => {
           ctx.missions?.noteNpc(T.id, spot);
-          if (ctx.talkTo?.(T.id, { title: T.title, emoji: T.emoji, greet: T.greet, fallback: pick })) return;
+          if (ctx.talkTo?.(T.id, { title: T.title, emoji: T.emoji, fallback: pick })) return;
           ctx.notify?.(`${T.emoji} ${T.short} : « ${pick()} »`);
         },
       });
@@ -298,6 +294,7 @@ export function createTalkers(ctx) {
       // Avatar réaliste (avatars.js) dès qu'il est chargé ; Guignol reste
       // la marionnette sculptée
       if (T.avatar && avatarsEnabled()) {
+        donnerVisage(ctx, T.id, () => n.h.isAvatar && n.h.group); // lèvres, regard, mines
         buildAvatar(T.avatar).then((a) => {
           a.group.position.copy(h.group.position);
           a.group.userData.baseY = y;
@@ -351,7 +348,7 @@ export function createTalkers(ctx) {
 }
 
 // --- Sprites texte (emoji / bulles) ----------------------------------------
-function makeLabelSprite(text, size) {
+export function makeLabelSprite(text, size) {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const tex = new THREE.CanvasTexture(c);
@@ -363,7 +360,7 @@ function makeLabelSprite(text, size) {
   return s;
 }
 
-function setLabel(sprite, text) {
+export function setLabel(sprite, text) {
   const c = sprite.userData.canvas;
   const g = c.getContext('2d');
   g.clearRect(0, 0, 64, 64);

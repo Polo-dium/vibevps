@@ -9,7 +9,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emote,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
-  admin, report, idees, quartiers, crewInfo, clip, invite, quality, throwNade, inArena, toggleWalkView,
+  admin, report, idees, quartiers, crewInfo, clip, enquete, invite, quality, throwNade, inArena, toggleWalkView,
 }) {
   const root = document.createElement('div');
   root.id = 'touch-ui';
@@ -65,6 +65,7 @@ export function createTouchControls({
                   <button id="tb-walk-view"><b>📷</b><span>Vue à pied</span></button>
                   <button id="tb-photo"><b>📸</b><span>Photo</span></button>
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
+                  ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-enquete"><b>🃏</b><span>Enquête</span></button>'}
                   <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
                   ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button>' : ''}
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
@@ -825,6 +826,7 @@ export function createTouchControls({
   tap('#tb-report', closeThen(() => report?.()));
   tap('#tb-qz', closeThen(() => quartiers?.()));
   tap('#tb-crew', closeThen(() => quartiers?.()));
+  tap('#tb-enquete', closeThen(() => enquete?.()));
   tap('#tb-clip', closeThen(() => clip?.()));
   tap('#tb-mic', () => {
     Promise.resolve(voice?.toggleMic()).finally(() => setTimeout(renderSettings, 50));

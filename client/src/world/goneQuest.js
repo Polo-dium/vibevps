@@ -10,6 +10,8 @@
 import { state, apiFetch } from '../state.js';
 import { EN } from '../i18n.js';
 import { REPLIQUES, MINES } from '../../../shared/gone-textes.js';
+import { ouvrirChoix } from '../ui/choix.js';
+import { makeLabelSprite, setLabel } from './missions.js';
 
 const L = (fr, en) => (EN ? en : fr);
 const seen = {};
@@ -39,16 +41,80 @@ export function createGoneQuest(ctx, { onXp } = {}) {
   // « prête » vue côté client (le serveur re-vérifie à la remise)
   const ready = () => st?.step === 3 && (st.ready || Date.now() - fetchedAt >= (st.readyIn ?? Infinity));
 
-  // Repères de la carte : les deux murs tant qu'ils ne sont pas comparés
   const poi = (id) => (ctx.pois ?? []).find((p) => p.id === id);
+  const cafe = () => {
+    const p = ctx.playerPos?.() ?? { x: 0, z: 0 };
+    return (ctx.pois ?? []).filter((q) => q.id.startsWith('cafe-'))
+      .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  };
+  const attente = () => Math.max(1, Math.ceil(((st?.readyIn ?? 0) - (Date.now() - fetchedAt)) / 60000)); // minutes
+
+  // OÙ, QUOI, QUAND (23/12/2026, Polo : « je vois pas où, quoi, quand ») : ce
+  // qu'il reste à faire à l'étape en cours. Seule source de la carte, de
+  // l'encart, du menu « Enquête » et du guidage.
+  // → { texte, buts: [{ id, nom, lieu }] }
+  function suite() {
+    if (!st) return null;
+    const GASPARD = L('Monsieur Gaspard, bouquiniste', 'Monsieur Gaspard, bookseller');
+    if (st.step === 0) {
+      return {
+        texte: L('Monsieur Gaspard a deux vieilles cartes postales et une drôle d’énigme. Il est aux boîtes vertes du quai de la Pêcherie, au bord de la Saône, jour et nuit.',
+          'Monsieur Gaspard has two old postcards and a strange riddle. Find him by the green boxes on quai de la Pêcherie, along the Saône, day and night.'),
+        buts: [{ id: 'gaspard', nom: GASPARD, lieu: poi('bouquinistes') }],
+      };
+    }
+    if (st.step === 1) {
+      const buts = [];
+      if (!(st.flags & 1)) buts.push({ id: 'fresque', nom: 'Fresque des Lyonnais', lieu: poi('fresque') });
+      if (!(st.flags & 2)) buts.push({ id: 'canuts', nom: 'Mur des Canuts', lieu: poi('mur-canuts') });
+      return { texte: L('Compare les cartes postales de Gaspard aux vrais murs peints : approche-toi du mur, puis E.', 'Compare Gaspard’s postcards with the real painted walls: walk up to the wall, then E.'), buts };
+    }
+    if (st.step === 2) return { texte: L('Au dos des cartes : « G… NOL ». Va demander à Guignol, devant son castelet.', 'On the back of the cards: “G… NOL”. Go and ask Guignol, at his puppet theatre.'), buts: [{ id: 'guignol', nom: 'Guignol', lieu: poi('guignol') }] };
+    if (st.step === 3) {
+      if (ready()) return { texte: L('La Mère Fanchon a des nouvelles pour toi, au Café des Gones.', 'Mother Fanchon has news for you at the Café des Gones.'), buts: [{ id: 'fanchon', nom: L('Mère Fanchon, Café des Gones', 'Mother Fanchon, Café des Gones'), lieu: cafe() }] };
+      const m = attente();
+      return { texte: L(`Laisse courir la rumeur : la Mère Fanchon (Café des Gones) aura des nouvelles dans ${m > 59 ? `${Math.floor(m / 60)} h ${m % 60 || ''}`.trim() : `${m} min`}.`, `Let the rumour spread: Mother Fanchon (Café des Gones) will have news in ${m} min.`), buts: [] };
+    }
+    return { texte: L('Affaire classée : tu sais qui a peint le gone de trop.', 'Case closed: you know who painted the extra kid.'), buts: [] };
+  }
+  const guider = (b) => b?.lieu && ctx.guide?.go({ x: b.lieu.x, z: b.lieu.z, label: b.nom, phone: true });
+  // d'une étape à la suivante le guidage continue tout seul, sauf si l'on suit déjà autre chose
+  const enchainer = () => {
+    const p = ctx.playerPos?.(), buts = suite()?.buts.filter((b) => b.lieu) ?? [];
+    if (!p || !buts.length || ctx.guide?.active) return;
+    guider(buts.sort((a, b) => Math.hypot(a.lieu.x - p.x, a.lieu.z - p.z) - Math.hypot(b.lieu.x - p.x, b.lieu.z - p.z))[0]);
+  };
+  function montrer() {
+    const s = suite();
+    if (!s) { ctx.notify?.(L('🃏 Connecte-toi pour suivre l’enquête.', '🃏 Log in to follow the investigation.')); return; }
+    ouvrirChoix({
+      titre: L('🃏 Le gone de trop', '🃏 One kid too many'), texte: s.texte,
+      options: s.buts.filter((b) => b.lieu).map((b) => ({ label: L(`🧭 M’y guider : ${b.nom}`, `🧭 Guide me: ${b.nom}`), action: () => guider(b) })),
+      annuler: L('Fermer', 'Close'),
+    });
+  }
+  addEventListener('lyon:enquete', montrer);
   function syncMarks() {
     ctx.mapMarks ??= [];
-    for (const [wall, bit, id] of [['fresque', 1, 'fresque'], ['canuts', 2, 'mur-canuts']]) {
-      const p = poi(id);
-      if (!p) continue;
-      if (!marks[wall]) { marks[wall] = { x: p.x, z: p.z, emoji: '🃏', label: p.nom, color: '#7dffb0', hidden: true }; ctx.mapMarks.push(marks[wall]); }
-      marks[wall].hidden = !(st?.step === 1 && !(st.flags & bit));
+    const s = suite();
+    const buts = s?.buts.filter((b) => b.lieu) ?? [];
+    for (const b of buts) {
+      if (!marks[b.id]) { marks[b.id] = { emoji: '🃏', color: '#7dffb0' }; ctx.mapMarks.push(marks[b.id]); }
+      Object.assign(marks[b.id], { x: b.lieu.x, z: b.lieu.z, label: b.nom });
     }
+    for (const id in marks) marks[id].hidden = !buts.some((b) => b.id === id);
+    // encart : une fois l'enquête acceptée, tant qu'il y a quelque chose à faire
+    ctx.setGoneQuest?.(st?.step >= 1 && buts.length ? {
+      icon: '🃏', title: L('Le gone de trop', 'One kid too many'),
+      items: [
+        { label: 'Fresque des Lyonnais', done: st.step > 1 || !!(st.flags & 1) },
+        { label: 'Mur des Canuts', done: st.step > 1 || !!(st.flags & 2) },
+        // (la suite ne s'affiche qu'une fois découverte : pas de divulgâchage)
+        ...(st.step >= 2 ? [{ label: 'Guignol', done: st.step > 2 }] : []),
+        ...(st.step >= 3 ? [{ label: 'Café des Gones', done: false }] : []),
+      ],
+      hint: s.texte,
+    } : null);
   }
 
   // Comparer la carte devant chaque mur (posé à la 1re frame : les POI des
@@ -71,6 +137,7 @@ export function createGoneQuest(ctx, { onXp } = {}) {
             ctx.notify?.(wall === 'fresque'
               ? L('🃏 Le même gone, à la même fenêtre ! Au dos de la carte, une moitié de signature : « G… »', '🃏 Same kid, same window! On the back of the card, half a signature: “G…”')
               : L('🃏 Le même gone, à la même fenêtre ! Au dos de la carte, une moitié de signature : « …NOL »', '🃏 Same kid, same window! On the back of the card, half a signature: “…NOL”'));
+            setTimeout(enchainer, 600);
             if (out.state.step === 2) {
               setTimeout(() => ctx.notify?.(L('🎭 « G… NOL » ? Ça te rappelle un certain marionnettiste du castelet…', '🎭 “G… NOL”? Rings a bell… a certain puppeteer at the puppet theatre.')), 3500);
             }
@@ -79,6 +146,38 @@ export function createGoneQuest(ctx, { onXp } = {}) {
       });
     }
     syncMarks();
+  });
+
+  // Bulle au-dessus de Gaspard et de Fanchon quand ils ont quelque chose à dire
+  // (Guignol a déjà la sienne, missions.js)
+  const bulles = {};
+  let pret = false, tb = 0, annonce = 75;
+  ctx.updatables.push((dt) => {
+    const p = ctx.playerPos?.();
+    if (!p || !st) return;
+    // une fois par visite, tant que l'enquête n'est pas commencée
+    if (annonce > 0 && (annonce -= dt) <= 0 && st.step === 0 && !ctx.inHiFi && !state.tournage && !ctx.guide?.active) {
+      ctx.notify?.(L('🃏 Une énigme t’attend : Monsieur Gaspard, le bouquiniste du quai de la Pêcherie. Menu → Enquête pour t’y faire guider.', '🃏 A riddle awaits: Monsieur Gaspard, the bookseller on quai de la Pêcherie. Menu → Investigation to be guided there.'));
+    }
+    if ((tb += dt) < 0.25) return;
+    tb = 0;
+    if (ready() !== pret) { // Fanchon vient d'avoir des nouvelles
+      pret = ready();
+      syncMarks();
+      if (pret) ctx.notify?.(L('☕ La Mère Fanchon a des nouvelles pour toi, au Café des Gones !', '☕ Mother Fanchon has news for you at the Café des Gones!'));
+    }
+    for (const [id, tete] of Object.entries(ctx.tetesPnj ?? {})) {
+      const quoi = icon(id), b = bulles[id];
+      const la = !!quoi && Math.hypot(p.x - tete.x, p.z - tete.z) < 60 && !state.tournage;
+      if (b) b.visible = la;
+      else if (la) {
+        const n = bulles[id] = makeLabelSprite(quoi, 0.9);
+        n.position.set(tete.x, tete.y + 2.45, tete.z);
+        n.userData.repereJeu = n.userData.quoi = quoi;
+        ctx.scene.add(n);
+      }
+      if (b && la && b.userData.quoi !== quoi) setLabel(b, b.userData.quoi = quoi);
+    }
   });
 
   // Ce que dit un PNJ à l'ouverture du dialogue, et les boutons proposés.
@@ -94,7 +193,8 @@ export function createGoneQuest(ctx, { onXp } = {}) {
           acts: [
             { label: L('🖼️ Voir les cartes', '🖼️ See the postcards'), run: async () => {
               await act('cards');
-              return [say('gaspardYes'), { sys: L('🃏 Deux cartes postales prêtées : compare-les devant les deux murs peints (repères 🃏 sur la carte, M).', '🃏 Two postcards lent to you: compare them in front of both painted walls (🃏 markers on the map, M).') }];
+              setTimeout(enchainer, 600);
+              return [say('gaspardYes'), { sys: L('🃏 Deux cartes postales prêtées : compare-les devant les deux murs peints. Le GPS t’y emmène ; le menu 🃏 Enquête te rappelle où tu en es.', '🃏 Two postcards lent to you: compare them in front of both painted walls. The GPS takes you there; the 🃏 menu entry reminds you where you are.') }];
             } },
             { label: L('Une autre fois', 'Another time'), run: async () => { snoozeUntil = performance.now() + 600_000; return [say('gaspardNo')]; } },
           ],
@@ -161,7 +261,7 @@ export function createGoneQuest(ctx, { onXp } = {}) {
     if (npc === 'guignol') return s === 2 || s === 3;
     return npc === 'patronne' && ready();
   };
-  const api = { beat, has, icon, load, state: () => st };
+  const api = { beat, has, icon, load, montrer, suite, state: () => st };
   ctx.goneQuest = api;
   return api;
 }

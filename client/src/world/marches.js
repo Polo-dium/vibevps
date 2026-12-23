@@ -1,3 +1,4 @@
+import { donnerVisage } from './visages.js';
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -178,6 +179,7 @@ export function buildMarches(ctx, data) {
       vendors.push(h.group);
       // marchand réaliste (avatar), qui interpelle le client
       const g0 = h.group;
+      g0.userData.femme = k % 2 === 1;
       swapForAvatar(ctx, g0, (k % 2 ? CROWD.f : CROWD.m)[vendors.length % 6], { talk: k % 2 === 0 });
     }
   }
@@ -195,14 +197,19 @@ export function buildMarches(ctx, data) {
     '🍐 « Allez ma p’tite dame, goûtez-moi ces poires ! »',
     '🧀 « Saint-Marcellin bien coulant, pour les gones gourmands ! »',
     '🍒 « Deux barquettes achetées, la troisième c’est cadeau ! »'];
+  // le visage est celui du marchand à qui l'on parle ; un même rôle (voix,
+  // mémoire de la conversation) pour tous les hommes, un autre pour les femmes
+  const devant = {};
+  for (const id of ['marchand', 'marchande']) donnerVisage(ctx, id, () => devant[id]?.userData.avatar?.group);
   for (const g of vendors) {
+    const id = g.userData.femme ? 'marchande' : 'marchand';
     ctx.interactables?.push({
-      x: g.position.x, z: g.position.z, r: 2.6, label: 'E — Causer avec le marchand',
+      x: g.position.x, z: g.position.z, r: 2.6, label: g.userData.femme ? 'E — Causer avec la marchande' : 'E — Causer avec le marchand', when: () => g.visible,
       action: () => {
         const pick = () => CRIS[Math.floor(Date.now() / 20000) % CRIS.length];
-        if (ctx.talkTo?.('marchand', {
-          title: 'Jojo, marchand du marché', emoji: '🥕',
-          greet: 'Approchez, approchez ! Qu’est-ce qui vous ferait plaisir ?', fallback: pick,
+        devant[id] = g;
+        if (ctx.talkTo?.(id, {
+          title: g.userData.femme ? 'Josette, marchande du marché' : 'Jojo, marchand du marché', emoji: '🥕', fallback: pick,
         })) return;
         ctx.notify?.(pick());
       },

@@ -6,10 +6,10 @@ name: Voix des répliques écrites
 on:
   workflow_dispatch:
     inputs:
-      lot: { description: 'coco ou gone', default: 'gone' }
+      lot: { description: 'coco, gone ou pnj', default: 'pnj' }
   push:
-    branches: [claude/bouchon-visages]
-    paths: [shared/gone-textes.js, tools/voix/**, .github/workflows/voix.yml]
+    branches: [claude/voix-pnj]
+    paths: [shared/pnj-textes.js, tools/voix/generer.py, .github/workflows/voix.yml]
 
 permissions:
   contents: write
@@ -22,8 +22,8 @@ jobs:
   voix:
     runs-on: ubuntu-latest
     env:
-      LOT: ${{ inputs.lot || 'gone' }}
-      BRANCHE: ${{ inputs.lot == 'coco' && 'voix-data' || format('voix-{0}', inputs.lot || 'gone') }}
+      LOT: ${{ inputs.lot || 'pnj' }}
+      BRANCHE: ${{ inputs.lot == 'coco' && 'voix-data' || format('voix-{0}', inputs.lot || 'pnj') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +42,8 @@ jobs:
         env: { TIMBRES: '' } # timbres à réinventer cette fois, ex. 'S,C' (vide = garder)
         run: |
           mkdir -p out && (git fetch -q origin $BRANCHE && git archive FETCH_HEAD | tar x -C out || true)
+          # timbres communs à la quête (Gaspard, Guignol, Fanchon) : mêmes références
+          if [ $LOT = pnj ]; then git fetch -q origin voix-gone && for k in P N F; do [ -f out/ref_$k.mp3 ] || git show FETCH_HEAD:ref_$k.mp3 > out/ref_$k.mp3; done; fi
           node tools/voix/textes.mjs $LOT > /tmp/textes.json
           python tools/voix/generer.py /tmp/textes.json out
       - name: Publier sur la branche du lot

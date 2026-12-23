@@ -198,6 +198,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
+          ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-course">🏁 Course Lyon → Mont Blanc</button>'}
           <button type="button" class="ghost lang-toggle" id="keys-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
           ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
@@ -220,6 +221,7 @@ export function createBindings({ toast } = {}) {
       if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
       try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     };
+    overlay.querySelector('#keys-enquete')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:enquete')); });
     overlay.querySelector('#keys-course')?.addEventListener('click', () => {
       const q = new URLSearchParams(location.search);
       q.set('ville', 'route');

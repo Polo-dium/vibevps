@@ -467,7 +467,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
     when: () => { const p = ctx.playerPos?.(); return !!p && dansSalle(p); },
     action: () => {
       const suite = () => PATRON_LINES[ligne++ % PATRON_LINES.length];
-      if (ctx.talkTo?.('patron', { title: 'Dédé, patron du Bouchon des Gones', emoji: '🍷', greet: 'Salut mon gone ! Assieds-toi, qu’est-ce que je te sers ?', fallback: suite })) return;
+      if (ctx.talkTo?.('patron', { title: 'Dédé, patron du Bouchon des Gones', emoji: '🍷', fallback: suite })) return;
       const t = suite();
       notify?.(`🍷 « ${t} »`);
       speak?.(t, { pitch: 0.6, rate: 0.95, volume: 1 });
