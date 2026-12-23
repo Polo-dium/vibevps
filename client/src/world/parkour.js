@@ -32,40 +32,45 @@ function buildCourse(ctx) {
     const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2;
     if (!inCorridor(x, z)) continue;
     if (z > B.minZ + 30 || z < B.minZ - 420) continue; // au nord de Bellecour
-    roofs.push({ x, z, y: c.maxY });
+    roofs.push({ x, z, w, d, y: c.maxY });
   }
 
   // Chaîne de toits FAISABLE À PIED : le 1er toit est libre (on y monte
   // comme on veut, jetpack compris — le chrono ne part qu'en le touchant),
   // puis chaque saut est calibré sur le vrai saut + glissade : 8 à 17 m de
   // portée, montée ≤ 1,6 m (on ne grimpe pas), descente libre mais ≤ 12 m.
-  const pts = [];
+  // (23/12/2026) À l'échelle réelle, la chaîne partie du toit le plus proche de
+  // la place s'arrêtait aussitôt et le parkour disparaissait sans un mot : on
+  // essaie tous les départs possibles et on garde la plus longue (à égalité, la
+  // plus proche). Hauteur = le vrai toit, faîtage compris.
   const startEdge = { x: (B.minX + B.maxX) / 2, z: B.minZ - 4 };
-  let cur = null;
-  for (const r of roofs) { // 1er toit : le plus proche de Bellecour
-    const d = Math.hypot(r.x - startEdge.x, r.z - startEdge.z);
-    if (d < 90 && (!cur || d < cur.d)) cur = { ...r, d };
-  }
-  if (!cur) return [];
-  const used = new Set();
-  pts.push([cur.x, cur.y + 1.7, cur.z]);
-  for (let i = 0; i < 7; i++) {
-    let best = null, bestScore = Infinity;
-    for (const r of roofs) {
-      if (used.has(r)) continue;
-      const dxz = Math.hypot(r.x - cur.x, r.z - cur.z);
-      const dy = r.y - cur.y;
-      if (dxz < 8 || dxz > 17) continue; // portée d'un saut élancé
-      if (dy > 1.6 || dy < -12) continue;
-      const northward = cur.z - r.z; // on préfère avancer vers le nord
-      const score = dxz * 0.5 + Math.abs(dy) - northward * 1.2;
-      if (score < bestScore) { bestScore = score; best = r; }
+  const dessus = (r) => { const g = ctx.solY; ctx.solY = r.y + 8; const h = ctx.terrainHeight?.(r.x, r.z) ?? 0; ctx.solY = g; return Math.max(r.y, h) + 1.7; };
+  const vide = (p, q) => Math.hypot(Math.max(0, Math.abs(p.x - q.x) - (p.w + q.w) / 2), Math.max(0, Math.abs(p.z - q.z) - (p.d + q.d) / 2));
+  const chaine = (depart) => {
+    const c = [depart], used = new Set(c);
+    for (let cur = depart, i = 0; i < 7; i++) {
+      let best = null, bestScore = Infinity;
+      for (const r of roofs) {
+        if (used.has(r)) continue;
+        const dxz = Math.hypot(r.x - cur.x, r.z - cur.z), dy = r.y - cur.y;
+        if (dxz < 8 || dxz > 17 || dy > 1.6 || dy < -12 || vide(r, cur) > 5) continue; // portée d'un saut élancé
+        const score = dxz * 0.5 + Math.abs(dy) - (cur.z - r.z) * 1.2; // on préfère avancer vers le nord
+        if (score < bestScore) { bestScore = score; best = r; }
+      }
+      if (!best) break;
+      used.add(best); c.push(best); cur = best;
     }
-    if (!best) break;
-    used.add(best);
-    pts.push([best.x, best.y + 1.7, best.z]);
-    cur = best;
+    return c;
+  };
+  let route = [], pres = Infinity;
+  for (const r of roofs) {
+    const d = Math.hypot(r.x - startEdge.x, r.z - startEdge.z);
+    if (d > 170) continue;
+    const c = chaine(r);
+    if (c.length > route.length || (c.length === route.length && d < pres)) { route = c; pres = d; }
   }
+  if (route.length < 3) return [];
+  const pts = route.map((r) => [r.x, dessus(r), r.z]);
   // Arrivée : retour au sol, au pied du dernier toit
   if (pts.length) {
     const [lx, , lz] = pts[pts.length - 1];
@@ -123,6 +128,8 @@ export function createParkour(ctx, { setBanner, notify, onFinish, audio, blocked
     label: 'E — Parkour des toits (sans jetpack !)',
     action: () => (racing ? abort('🏃 Parkour abandonné.') : start()),
   });
+
+  (ctx.courses ??= {}).parkour = { x: startX, z: startZ, partir: () => { if (!racing) start(); }, enCours: () => racing, abandonner: () => abort('🏃 Parkour abandonné.') };
 
   function start() {
     racing = true;

@@ -95,7 +95,9 @@ export function handGeometry(side, pose) {
   prims.push({ t: 'ell', c: [X(-0.024), -0.01, HZ + 0.022], r: [0.02, 0.016, 0.028], k: 0.012, slot: G });   // éminence du pouce
   prims.push({ t: 'ell', c: [0, 0.008, HZ + 0.004], r: [0.036, 0.009, 0.04], k: 0.01, slot: G });           // dos bombé
   // poignet
-  prims.push({ t: 'cone', a: [0, 0, HZ + 0.03], b: [0, 0, HZ + 0.075], r1: 0.026, r2: 0.028, k: 0.014, slot: G });
+  // (mains qui plient le poignet, voir `tenir` : bout rond centré sur le pli, caché dans la manchette)
+  const plie = pose === 'poignee' || pose === 'manche';
+  prims.push({ t: 'cone', a: [0, 0, HZ + 0.03], b: [0, 0, HZ + (plie ? 0.055 : 0.075)], r1: 0.026, r2: plie ? 0.0245 : 0.028, k: 0.014, slot: G });
   // DOIGTS : index, majeur, annulaire, auriculaire (index côté pouce)
   const xs = [-0.0285, -0.0095, 0.0095, 0.0275];
   const LEN = [[0.041, 0.024, 0.019], [0.046, 0.028, 0.021], [0.043, 0.026, 0.02], [0.034, 0.019, 0.017]];
@@ -103,12 +105,17 @@ export function handGeometry(side, pose) {
   const kz = [HZ - 0.041, HZ - 0.044, HZ - 0.042, HZ - 0.037]; // ligne des jointures (en arc)
   for (let i = 0; i < 4; i++) {
     const bird = pose === 'bird' && i === 1;
-    const trigger = pose === 'grip' && side > 0 && i === 0;
+    const trigger = (pose === 'grip' && side > 0 || pose === 'poignee') && i === 0;
     // angles ABSOLUS sous l'horizontale de chaque phalange (0 = droit devant)
     const curl = pose === 'bird' ? (bird ? [-0.06, -0.04, -0.02] : [1.5, 2.75, 3.55])
       : pose === 'fist' ? [1.45, 2.7, 3.5]
         // main au repos : doigts à demi repliés, un peu plus vers l'auriculaire
         : pose === 'repos' ? [0.34 + i * 0.09, 0.95 + i * 0.12, 1.4 + i * 0.13]
+        // poignée pistolet : doigts à plat sur le flanc, puis refermés DEVANT la
+        // poignée et sur l'autre flanc ; index allongé vers la détente
+        : pose === 'poignee' ? (trigger ? [0.16, 0.55, 1.0] : [0.4, 1.72, 2.7])
+        // manche rond (marteau, bâton) : le poing fermé tout autour
+        : pose === 'manche' ? [0.36 + i * 0.03, 1.75, 2.95]
         : trigger ? [0.2, 0.75, 1.25] : [0.55 + i * 0.05, 1.6 + i * 0.04, 2.55];
     const fan = (i - 1.5) * (pose === 'bird' && !bird ? 0.0 : 0.035); // léger éventail
     let x = X(xs[i]), y = 0.003, z = kz[i];
@@ -132,7 +139,11 @@ export function handGeometry(side, pose) {
   }
   // POUCE : métacarpien + deux phalanges, rabattu le long de l'index (prise)
   // ou replié sur les doigts du poing (geste)
-  const th = pose === 'grip' || pose === 'repos'
+  const th = pose === 'poignee' // par-dessus le dos de la poignée, couché sur l'autre flanc
+    ? [[-0.026, -0.008, HZ + 0.026], [-0.04, -0.03, HZ + 0.004], [-0.038, -0.055, HZ - 0.02], [-0.034, -0.058, HZ - 0.048]]
+    : pose === 'manche' // rabattu sur l'index, le manche dessous
+    ? [[-0.026, -0.008, HZ + 0.026], [-0.045, -0.026, HZ + 0.0], [-0.042, -0.052, HZ - 0.02], [-0.022, -0.062, HZ - 0.042]]
+    : pose === 'grip' || pose === 'repos'
     ? [[-0.026, -0.008, HZ + 0.026], [-0.043, -0.014, HZ - 0.004], [-0.041, -0.022, HZ - 0.034], [-0.026, -0.027, HZ - 0.058]]
     : [[-0.026, -0.01, HZ + 0.026], [-0.044, -0.024, HZ + 0.002], [-0.036, -0.043, HZ - 0.02], [-0.013, -0.05, HZ - 0.03]];
   const thR = [0.015, 0.0128, 0.0116, 0.0102];
@@ -259,7 +270,7 @@ function buildArm(side, { finger = false } = {}) {
     // GANT : manchette d'un seul tenant, de la main jusque PAR-DESSUS la manche
     // (il y avait un anneau de peau nue entre deux cylindres), patte de serrage
     // qui épouse le poignet
-    add(manchetteGeometry(HZ + 0.04, [[0, 0.0268, 0.0225], [0.012, 0.0295, 0.0245], [0.022, 0.0315, 0.026], [0.03, 0.0325, 0.0268], [0.042, 0.0375, 0.0308], [0.056, 0.0438, 0.036], [0.072, 0.0462, 0.0382], [0.077, 0.0472, 0.0392], [0.082, 0.0462, 0.0382], [0.084, 0.0425, 0.0342], [0.08, 0.036, 0.028]]), gloveMat);
+    add(manchetteGeometry(HZ + 0.04, [[0.016, 0.0262, 0.0218], [0.0162, 0.0302, 0.025], [0.022, 0.0315, 0.026], [0.03, 0.0325, 0.0268], [0.042, 0.0375, 0.0308], [0.056, 0.0438, 0.036], [0.072, 0.0462, 0.0382], [0.077, 0.0472, 0.0392], [0.082, 0.0462, 0.0382], [0.084, 0.0425, 0.0342], [0.08, 0.036, 0.028]]), gloveMat);
     add(manchetteGeometry(HZ + 0.058, [[0, 0.031, 0.0258], [0.0015, 0.0338, 0.0282], [0.0135, 0.0345, 0.0288], [0.015, 0.032, 0.0266]]), padMat);
   }
   if (side < 0 && !finger) { // montre tactique au poignet gauche, cadran phosphorescent
@@ -509,6 +520,70 @@ export function createArms(camera) {
     arm.position.copy(_F).sub(_D);
   }
 
+  // MAIN REFERMÉE SUR UNE POIGNÉE (23/12/2026, retour de Polo : la main droite
+  // de l'AK et du pompe passait à côté de la poignée, marteau et bâton
+  // n'étaient pas serrés). Une prise `tient: { axe, dos, pose }` décrit la main
+  // par ce qu'elle tient : `axe` = le long du manche vers le pouce, `dos` =
+  // vers où regarde le dos de la main, `pos` = un point de l'axe du manche. La
+  // main s'oriente là-dessus et le POIGNET se plie : l'avant-bras garde sa
+  // direction (celle de `rot`, ou l'épaule pour une lame au bout d'un pivot).
+  const POIGNET = new THREE.Vector3(0, 0, HAND_LOCAL_Z + 0.055);
+  const PAUME = { poignee: new THREE.Vector3(0, -0.036, HAND_LOCAL_Z - 0.056), manche: new THREE.Vector3(0, -0.032, HAND_LOCAL_Z - 0.051) };
+  const PLI_MAX = 1.45; // flexion maximale du poignet (rad)
+  const BIAIS_MAX = 0.38; // biais du manche dans la paume (rad)
+  const _tX = new THREE.Vector3(), _tY = new THREE.Vector3(), _tZ = new THREE.Vector3(), _tD = new THREE.Vector3(), _tP = new THREE.Vector3(), _tV = new THREE.Vector3();
+  const _tM = new THREE.Matrix4(), _tQ = new THREE.Quaternion();
+  const poseTenue = { 1: null, [-1]: null };
+  function lacherTenue(side) {
+    if (!poseTenue[side]) return;
+    poseTenue[side] = null;
+    const m = (side > 0 ? rightParts : leftParts).hand;
+    m.position.set(0, 0, 0); m.quaternion.identity();
+    poseHand(poseMain);
+  }
+  // `versEpaule` 0..1 : direction de l'avant-bras, de `rot` à l'épaule
+  function tenir(arm, side, grip, host, pv, versEpaule) {
+    const t = grip.tient, main = (side > 0 ? rightParts : leftParts).hand, C = PAUME[t.pose];
+    if (poseTenue[side] !== t.pose) { poseTenue[side] = t.pose; main.geometry = handGeometry(side, t.pose); }
+    _tX.fromArray(t.axe).normalize().multiplyScalar(-side); // (pouce côté −x à droite)
+    _tY.fromArray(t.dos); _tY.addScaledVector(_tX, -_tY.dot(_tX)).normalize();
+    _tZ.crossVectors(_tX, _tY);
+    _tQ.setFromRotationMatrix(_tM.makeBasis(_tX, _tY, _tZ));
+    _tP.fromArray(grip.pos);
+    if (pv) _tP.sub(pv.userData.home);
+    _tP.sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ)); // poignet, repère de l'hôte
+    _tD.set(0, 0, 1).applyEuler(_er.set(...grip.rot));
+    if (versEpaule > 0) {
+      host.updateWorldMatrix(true, false);
+      _tV.set(side * 0.27, -0.5, 0.1);
+      host.worldToLocal(camera.localToWorld(_tV)).sub(_tP).normalize();
+      _tD.lerp(_tV, versEpaule).normalize();
+    }
+    // LAME AU BOUT D'UN PIVOT : la main tourne autour du manche jusqu'à ce que le
+    // poignet soit dans le prolongement de l'avant-bras (il cassait vers
+    // l'intérieur) — tout le temps, y compris en plein coup : un angle borné faisait
+    // sauter l'avant-bras au milieu des balayages
+    if (pv) {
+      const ecart = Math.atan2(_tV.copy(_tZ).cross(_tD).dot(_tX), _tZ.dot(_tD));
+      _tV.copy(_tX);
+      _tY.applyAxisAngle(_tV, ecart); _tZ.applyAxisAngle(_tV, ecart);
+      // …et le manche traverse la paume un peu en biais, comme en vrai
+      const biais = Math.max(-BIAIS_MAX, Math.min(BIAIS_MAX, Math.atan2(_tD.dot(_tX), Math.abs(_tD.dot(_tZ)))));
+      _tV.copy(_tY); _tX.applyAxisAngle(_tV, biais); _tZ.applyAxisAngle(_tV, biais);
+      if (globalThis.__mainsLog) console.log('tour', ecart.toFixed(2), 'pli', _tD.angleTo(_tZ).toFixed(2));
+      _tQ.setFromRotationMatrix(_tM.makeBasis(_tX, _tY, _tZ));
+      _tP.fromArray(grip.pos).sub(pv.userData.home).sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ));
+    }
+    const pli = _tD.angleTo(_tZ);
+    if (pli > PLI_MAX) _tD.lerpVectors(_tZ, _tD, PLI_MAX / pli).normalize();
+    _tX.addScaledVector(_tD, -_tX.dot(_tD)).normalize();
+    _tY.crossVectors(_tD, _tX);
+    arm.quaternion.setFromRotationMatrix(_tM.makeBasis(_tX, _tY, _tD));
+    arm.position.copy(_tP).sub(_tV.copy(POIGNET).applyQuaternion(arm.quaternion));
+    main.quaternion.copy(arm.quaternion).invert().multiply(_tQ);
+    main.position.copy(POIGNET).sub(_tV.copy(POIGNET).applyQuaternion(main.quaternion));
+  }
+
   // TENIR UN OBJET DU MONDE (guidon de motoneige…) avec les bras de la vue
   // subjective — les MÊMES que ceux qui tiennent l'arme, plus jamais ceux de
   // l'avatar à côté (Polo : « je vois les mains du personnage ET les mains
@@ -520,8 +595,8 @@ export function createArms(camera) {
   const _hM = new THREE.Matrix4(), _hQ = new THREE.Quaternion();
   const geoGrip = { 1: rightParts.hand.geometry, [-1]: leftParts.hand.geometry };
   function poseHand(pose) { // 'fist' sur une poignée, 'grip' sur une arme, 'repos' les mains vides
-    rightParts.hand.geometry = pose === 'grip' ? geoGrip[1] : handGeometry(1, pose);
-    leftParts.hand.geometry = pose === 'grip' ? geoGrip[-1] : handGeometry(-1, pose);
+    if (!poseTenue[1]) rightParts.hand.geometry = pose === 'grip' ? geoGrip[1] : handGeometry(1, pose);
+    if (!poseTenue[-1]) leftParts.hand.geometry = pose === 'grip' ? geoGrip[-1] : handGeometry(-1, pose);
   }
   function holdArm(arm, side, p, axe) {
     if (arm.parent !== camera) camera.add(arm);
@@ -581,6 +656,7 @@ export function createArms(camera) {
     const tient = !!hold && !rcActive && !(mode === 'weapon' && weaponHolder);
     const pm = tient ? 'fist' : RIGHT_POSES[mode] && mode !== 'idle' && mode !== 'run' || mode === 'weapon' || rcActive ? 'grip' : 'repos';
     if (pm !== poseMain) { poseMain = pm; poseHand(pm); }
+    if (mode !== 'weapon' || !weaponHolder) { lacherTenue(1); lacherTenue(-1); }
     if (hold) camera.updateWorldMatrix(true, false);
 
     if (rcActive) {
@@ -624,6 +700,13 @@ export function createArms(camera) {
         const pv = grip.on ? pivots?.[grip.on] : null;
         const host = grip.cam ? camera : pv ?? weaponHolder;
         if (arm.parent !== host) host.add(arm);
+        const cote = arm === right ? 1 : -1;
+        if (grip.tient) {
+          const rl = weaponHolder.userData.reload ?? -1;
+          tenir(arm, cote, grip, host, pv, pv ? 1 : rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0);
+          continue;
+        }
+        lacherTenue(cote);
         arm.rotation.set(...grip.rot);
         // RECHARGEMENT : la main gauche quitte le garde-main, va au puits
         // de chargeur, tire le vide vers le bas, revient avec le plein, le
@@ -635,7 +718,7 @@ export function createArms(camera) {
         if (arm === left && rl >= 0 && !pv && !grip.cam && rk) {
           // chargeur modélisé : la main suit le VRAI chargeur (reloadPath.js)
           const mp = (rk === 'mag' || rk === 'bullpup') && weaponHolder.userData.magPath;
-          gp = mp ? magHand(grip.pos, mp, rl, _rh) : reloadHand(grip.pos, (custom?.r ?? GRIP_R).pos, rl, rk);
+          gp = mp ? magHand(grip.pos, mp, rl, _rh) : reloadHand(grip.pos, custom?.r?.ref ?? (custom?.r ?? GRIP_R).pos, rl, rk);
         }
         if (arm === left) {
           heldRound.visible = rl >= 0 && rk === 'top' && rl > 0.06 && rl < 0.56;

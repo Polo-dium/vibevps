@@ -38,12 +38,12 @@ const ATTACKS = {
     A(K([0.04, -0.14, 0.08], [-0.9, 0.1, 0.2]), K([-0.08, 0.14, -0.22], [0.7, 0.2, 0.1]), 0.26),       // remontée sous les côtes
     A(K([0.06, 0.18, 0.1], [1.4, -0.2, 0]), K([-0.06, -0.08, -0.2], [-0.8, 0.25, 0]), 0.28),           // coup de haut en bas (prise inversée)
   ],
-  // Marteau, bâton : à deux mains, grands moulinets
+  // Marteau, bâton : d'une main, grands moulinets (l'arme part DRESSÉE, voir REPOS)
   marteau: [
-    A(K([0.04, 0.3, 0.14], [1.9, -0.1, 0]), K([-0.06, -0.22, -0.16], [-0.9, 0.15, 0.1]), 0.4),       // coup de masse vertical
+    A(K([0.04, 0.3, 0.14], [1.9, -0.1, 0]), K([-0.08, -0.2, -0.24], [0.28, 0.22, 0.1]), 0.4),       // coup de masse vertical
     A(K([0.22, 0.08, 0.1], [0.2, -1.3, -1.4]), K([-0.3, -0.02, -0.14], [-0.1, 1.2, -1.4]), 0.38),      // balayage →←
     A(K([-0.26, 0.06, 0.06], [0.2, 1.2, 1.4]), K([0.2, -0.02, -0.14], [-0.1, -1.2, 1.4]), 0.38),       // revers ←→
-    A(K([0.08, -0.2, 0.1], [-1.0, -0.3, 0.3]), K([-0.08, 0.24, -0.16], [1.2, 0.3, -0.2]), 0.36),       // uppercut
+    A(K([0.08, -0.18, 0.06], [0.35, -0.35, 0.3]), K([-0.08, 0.24, -0.16], [1.2, 0.3, -0.2]), 0.36),       // uppercut
   ],
   // Lance : estocs à hauteurs variées, coup de hampe en travers
   lance: [
@@ -55,6 +55,14 @@ const ATTACKS = {
 };
 ATTACKS.baton = ATTACKS.marteau;
 ATTACKS.dagues = ATTACKS.couteau;
+
+// Pose de repos du pivot (défaut : la lame droit devant). Marteau et bâton se
+// tiennent dressés devant l'épaule droite, le manche dans le prolongement du
+// poing : couchés vers l'avant, il fallait deux mains pour y croire.
+const REPOS = {
+  marteau: K([-0.03, 0.0, -0.1], [1.36, 0.16, -0.12]),
+  baton: K([-0.05, 0.0, -0.08], [1.32, 0.24, -0.05]),
+};
 
 // Pivots (repère du porte-arme) : le poing qui tient la lame — doivent
 // correspondre aux prises GRIPS de weapon.js
@@ -202,10 +210,9 @@ export function createMeleeAnimator(camera = null) {
   }
 
   // Pose du pivot `p` à l'instant t (0 → 1) de l'attaque
-  function poseOf(atk, t, mirror, out) {
+  function poseOf(atk, t, mirror, out, rest) {
     const P = out.p, R = out.r;
     let a, b, k;
-    const rest = REST;
     if (t < 0.32) { a = rest; b = atk.wind; k = ease(t / 0.32); }
     else if (t < 0.6) { a = atk.wind; b = atk.end; k = strike((t - 0.32) / 0.28); }
     else { a = atk.end; b = rest; k = ease((t - 0.6) / 0.4); }
@@ -221,7 +228,8 @@ export function createMeleeAnimator(camera = null) {
 
   // Applique les gestes en cours aux pivots du modèle ; renvoie l'élan du
   // corps (0..1) pour un léger avancé du porte-arme
-  function update(dt, pivots) {
+  function update(dt, pivots, id) {
+    const rest = REPOS[id] ?? REST;
     let lunge = 0;
     for (const s of ['R', 'L']) {
       const h = hands[s];
@@ -232,10 +240,11 @@ export function createMeleeAnimator(camera = null) {
         trails?.[s].step(dt, false, null);
         if (!pv) continue;
         pv.position.copy(pv.userData.home);
-        pv.quaternion.identity();
+        pv.position.x += rest.p[0]; pv.position.y += rest.p[1]; pv.position.z += rest.p[2];
+        pv.quaternion.setFromEuler(tmpE.set(rest.r[0], rest.r[1], rest.r[2], 'YXZ'));
         continue;
       }
-      poseOf(h.atk, h.t, s === 'L', pose);
+      poseOf(h.atk, h.t, s === 'L', pose, rest);
       pv.position.copy(pv.userData.home);
       pv.position.x += pose.p[0]; pv.position.y += pose.p[1]; pv.position.z += pose.p[2];
       tmpE.set(pose.r[0], pose.r[1], pose.r[2], 'YXZ');

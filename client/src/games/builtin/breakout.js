@@ -7,7 +7,7 @@ export default String.raw`<!DOCTYPE html>
 <style>
   html, body { margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden; }
   body { display:flex; align-items:center; justify-content:center; }
-  canvas { max-width:100%; max-height:100%; background:#000; cursor:none; }
+  canvas { width:min(100vw, 75vh); height:auto; background:#000; cursor:none; }
 </style>
 </head>
 <body>
@@ -15,6 +15,7 @@ export default String.raw`<!DOCTYPE html>
 <script>
 (function(){
   'use strict';
+  var overAt = 0;
   var cv = document.getElementById('cv');
   var ctx = cv.getContext('2d');
   var W = 360, H = 480;
@@ -62,7 +63,7 @@ export default String.raw`<!DOCTYPE html>
     startLevel();
   }
   function doGameOver(){
-    state = 'over';
+    state = 'over'; overAt = Date.now(); // (au doigt : A ou B relance aussi, après un temps)
     if (!scoreSent) { scoreSent = true; parent.postMessage({type:'arcade:score', score: score}, '*'); }
   }
 
@@ -70,7 +71,7 @@ export default String.raw`<!DOCTYPE html>
     var code = e.code;
     if (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'ArrowUp' || code === 'ArrowDown' || code === 'Space') e.preventDefault();
     if (state === 'idle') { reset(); return; }
-    if (state === 'over') { if (code === 'Enter') reset(); return; }
+    if (state === 'over') { if (!e.repeat && (code === 'Enter' || Date.now() - overAt > 900 && code === 'Space')) reset(); return; }
     if (code === 'ArrowLeft') keys.left = true;
     else if (code === 'ArrowRight') keys.right = true;
     else if (code === 'Space') launch();
@@ -224,7 +225,7 @@ export default String.raw`<!DOCTYPE html>
       ctx.shadowBlur = 0;
       if (state === 'play' && ball.stuck) {
         ctx.fillStyle = '#ff0'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
-        ctx.fillText('ESPACE pour lancer', W / 2, PADDLE_Y - 30);
+        ctx.fillText('ESPACE ou A : lancer', W / 2, PADDLE_Y - 30);
       }
     }
 
@@ -247,7 +248,7 @@ export default String.raw`<!DOCTYPE html>
       ctx.fillStyle = '#fff'; ctx.font = 'bold 13px monospace';
       ctx.fillText('Score final : ' + score, W / 2, 258);
       ctx.fillStyle = '#ff0'; ctx.font = '12px monospace';
-      ctx.fillText('Entrée pour rejouer', W / 2, 290);
+      ctx.fillText('Entrée, A ou B : rejouer', W / 2, 290);
     }
   }
   function panel(){

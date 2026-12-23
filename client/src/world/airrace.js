@@ -74,6 +74,7 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
   gate.position.set(ap.x, gY, ap.z + 40);
   gate.userData.noShadow = true;
   gate.userData.repereJeu = true; // masqué par le mode tournage
+  gate.visible = false; // seulement aux commandes d'un avion (23/12/2026)
   ctx.scene.add(gate);
   ctx.pois?.push({ id: 'grand-prix-ciel', nom: 'Grand Prix du ciel', emoji: '✈️', x: ap.x, z: ap.z + 40 });
 
@@ -104,6 +105,8 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
     if (msg) notify(msg);
   }
 
+  (ctx.courses ??= {}).ciel = { enCours: () => racing, abandonner: () => abort('✈️ Course du ciel abandonnée.') };
+
   function showRings() {
     rings.forEach((r, i) => {
       r.visible = i === cp || i === cp + 1;
@@ -116,6 +119,7 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
   let t = 0;
   ctx.updatables.push((dt) => {
     t += dt;
+    gate.visible = !racing && Boolean(inPlane?.());
     gate.rotation.z += dt * 0.35;
     cooldown = Math.max(0, cooldown - dt);
     const p = ctx.playerPos();

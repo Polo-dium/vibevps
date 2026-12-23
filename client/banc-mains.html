@@ -1,0 +1,54 @@
+<!doctype html><meta charset="utf-8"><title>Banc des mains</title>
+<style>body{margin:0;background:#333}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// BANC DES MAINS (dev seulement, non construit) : une arme et les bras de la vue
+// subjective sous quatre angles — l'œil du joueur, flanc droit, flanc gauche,
+// trois quarts dessous. ?arme=ak ; window.montrer(id, t) (t = instant d'un coup).
+import * as THREE from 'three';
+import { createArms } from '/src/player/arms.js';
+import { buildWeaponModel } from '/src/player/weaponModels.js';
+import { GRIPS } from '/src/player/weapon.js';
+import { pivotize, createMeleeAnimator } from '/src/player/melee.js';
+const W = 1200, H = 900, r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H, false); r.setScissorTest(true); r.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa6b0);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x777068, 2.2)); const s = new THREE.DirectionalLight(0xfff0dc, 2.4); s.position.set(-1, 2, 1.4); scene.add(s);
+const cam = new THREE.PerspectiveCamera(82, 4 / 3, 0.02, 20); scene.add(cam);
+const arms = createArms(cam), holder = new THREE.Group(); cam.add(holder);
+const anim = createMeleeAnimator(cam);
+let cur = null;
+window.montrer = (id, t = null, coup = 0) => {
+  if (cur) holder.remove(cur);
+  cur = pivotize(id, buildWeaponModel(id), GRIPS[id]); holder.add(cur);
+  const deux = id === 'akimbo' || id === 'dagues';
+  holder.position.set(deux ? 0 : 0.26, -0.24, -0.45);
+  holder.userData.grips = GRIPS[id]; holder.userData.pivots = cur.userData.pivots ?? null;
+  if (t != null) { anim.attack(id, 100); const h = globalThis.__meleeHands.R; h.atk = globalThis.__meleeAtk[id][coup]; h.t = t; }
+  else for (const h of Object.values(globalThis.__meleeHands)) h.t = 1;
+  anim.update(0, holder.userData.pivots, id);
+  arms.setFill(0.1);
+  arms.update(0.016, 'weapon', false, holder); arms.update(0.016, 'weapon', false, holder);
+  scene.updateMatrixWorld(true);
+  // la main droite, au centre des vues extérieures
+  const g = GRIPS[id].r, c = new THREE.Vector3(...g.pos), pv = g.on ? cur.userData.pivots?.R : null;
+  if (pv) pv.localToWorld(c.sub(pv.userData.home)); else holder.localToWorld(c);
+  const vue = (x, y, w, h, camera) => { r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, camera); };
+  cam.setViewOffset(1200, 900, 480, 360, 720, 540); vue(0, H / 2, W / 2, H / 2, cam); cam.clearViewOffset();
+  const ext = new THREE.PerspectiveCamera(30, 4 / 3, 0.01, 10);
+  const d = [[1, 0.1, 0.15], [-1, 0.1, -0.1], [-0.75, -0.45, -0.75]], pl = [[W / 2, H / 2], [0, 0], [W / 2, 0]];
+  d.forEach((v, i) => { ext.position.copy(c).addScaledVector(new THREE.Vector3(...v).normalize(), 0.62); ext.lookAt(c); ext.updateMatrixWorld(); vue(pl[i][0], pl[i][1], W / 2, H / 2, ext); });
+};
+window.montrer(new URLSearchParams(location.search).get('arme') ?? 'ak');
+// plus grand saut de l'avant-bras et de la main (degrés) entre deux instants d'un coup
+window.sauts = (id, coup) => {
+  let m = [0, 0, 0], av = null;
+  for (let t = 0.02; t < 0.99; t += 0.02) {
+    window.montrer(id, t, coup);
+    const pv = cur.userData.pivots.R, bras = pv.children.at(-1), q = [bras, bras.children.find((c) => Math.abs(c.quaternion.w) < 0.99999) ?? bras, pv].map((o) => o.getWorldQuaternion(new THREE.Quaternion()));
+    if (av) q.forEach((x, i) => { m[i] = Math.max(m[i], x.angleTo(av[i]) * 57.3); });
+    av = q;
+  }
+  return m.map(Math.round);
+};
+window.pret = true;
+</script>

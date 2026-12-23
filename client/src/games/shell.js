@@ -7,6 +7,10 @@ import pacmanHtml from './builtin/pacman.js';
 import snakeHtml from './builtin/snake.js';
 import breakoutHtml from './builtin/breakout.js';
 
+// bornes intégrées jouables sur place (les autres entrées de la liste des jeux ne
+// sont que des classements : courses, arène, pêche…)
+export const estJouable = (g) => !g.builtin || Boolean(BUILTIN_HTML[g.id]);
+
 const BUILTIN_HTML = {
   tetris: tetrisHtml,
   pacman: pacmanHtml,
@@ -100,11 +104,20 @@ export function createGameShell({ onToast, onOpenChange, onXp, onDaily }) {
   let joyDir = null;
   let joyRadius = 46;
 
+  // Direction tenue : répétée comme une touche de clavier (une pièce de Tetris
+  // n'avançait que d'une case par coup de pouce). Jamais « haut » : à Tetris il
+  // tourne la pièce.
+  let joyRep = 0;
   function setJoyDir(code) {
     if (joyDir === code) return;
+    clearTimeout(joyRep);
     if (joyDir) sendKey(joyDir, false);
     joyDir = code;
-    if (joyDir) { sendKey(joyDir, true); audio.arcadeTick(); }
+    if (!joyDir) return;
+    sendKey(joyDir, true); audio.arcadeTick();
+    if (joyDir === 'ArrowUp') return;
+    const encore = () => { sendKey(joyDir, true); joyRep = setTimeout(encore, 70); };
+    joyRep = setTimeout(encore, 230);
   }
 
   function dirFromDelta(dx, dy) {
@@ -156,14 +169,17 @@ export function createGameShell({ onToast, onOpenChange, onXp, onDaily }) {
   }
 
   // Injecte un pont dans le jeu : un message {type:'arcade:key'} devient un
-  // vrai évènement clavier dans l'iframe (fonctionne pour tous les jeux).
+  // vrai évènement clavier dans l'iframe (fonctionne pour tous les jeux). Envoyé
+  // UNE fois, au document : il remonte jusqu'à window. (Envoyé aux deux, chaque
+  // appui comptait double au doigt : à Tetris, un quart de tour devenait un
+  // demi-tour et la chute lâchait deux pièces.)
   function withKeyBridge(html) {
     const bridge =
       '<script>(function(){' +
       'function f(c,d){' +
       'var k=c;if(c==="Space")k=" ";' +
       'var e=new KeyboardEvent(d?"keydown":"keyup",{code:c,key:k,bubbles:true,cancelable:true});' +
-      'window.dispatchEvent(e);try{document.dispatchEvent(e);}catch(_){}}' +
+      '(document.body||document).dispatchEvent(e);}' +
       'window.addEventListener("message",function(ev){var m=ev.data;' +
       'if(m&&m.type==="arcade:key"&&typeof m.code==="string"){f(m.code,!!m.down);}});' +
       '})();<\/script>';
@@ -278,6 +294,7 @@ export function createGameShell({ onToast, onOpenChange, onXp, onDaily }) {
   function close() {
     root.classList.add('hidden');
     clearRepeats();
+    clearTimeout(joyRep);
     joyTouchId = null;
     joyDir = null;
     if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';

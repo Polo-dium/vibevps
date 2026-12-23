@@ -7,7 +7,7 @@ export default String.raw`<!DOCTYPE html>
 <style>
   html, body { margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden; }
   body { display:flex; align-items:center; justify-content:center; }
-  canvas { max-width:100%; max-height:100%; image-rendering:pixelated; background:#000; }
+  canvas { width:min(100vw, 75vh); height:auto; image-rendering:pixelated; background:#000; }
 </style>
 </head>
 <body>
@@ -15,6 +15,7 @@ export default String.raw`<!DOCTYPE html>
 <script>
 (function(){
   'use strict';
+  var overAt = 0;
   var cv = document.getElementById('cv');
   var ctx = cv.getContext('2d');
   var COLS = 24, ROWS = 32, CELL = 15;
@@ -45,7 +46,7 @@ export default String.raw`<!DOCTYPE html>
   }
 
   function doGameOver(){
-    state = 'over';
+    state = 'over'; overAt = Date.now(); // (au doigt : A ou B relance aussi, après un temps)
     if (!scoreSent) { scoreSent = true; parent.postMessage({type:'arcade:score', score: score}, '*'); }
   }
 
@@ -83,7 +84,7 @@ export default String.raw`<!DOCTYPE html>
     var code = e.code;
     if (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'ArrowUp' || code === 'ArrowDown' || code === 'Space') e.preventDefault();
     if (state === 'idle') { reset(); return; }
-    if (state === 'over') { if (code === 'Enter') reset(); return; }
+    if (state === 'over') { if (!e.repeat && (code === 'Enter' || Date.now() - overAt > 900 && code === 'Space')) reset(); return; }
     if (code === 'ArrowLeft') queueDir(-1, 0);
     else if (code === 'ArrowRight') queueDir(1, 0);
     else if (code === 'ArrowUp') queueDir(0, -1);
@@ -156,7 +157,7 @@ export default String.raw`<!DOCTYPE html>
       ctx.fillStyle = '#fff'; ctx.font = 'bold 13px monospace';
       ctx.fillText('Score final : ' + score, 180, 245);
       ctx.fillStyle = '#ff0'; ctx.font = '12px monospace';
-      ctx.fillText('Entrée pour rejouer', 180, 275);
+      ctx.fillText('Entrée, A ou B : rejouer', 180, 275);
     }
   }
   function overlay(){

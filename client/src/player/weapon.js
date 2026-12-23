@@ -2,6 +2,7 @@ import { createInterlude } from './entractes.js';
 import { interludeView } from '../ui/entractes.js';
 import * as THREE from 'three';
 import { pivotize, createMeleeAnimator } from './melee.js';
+import { viewmodelK } from './fov.js';
 import { state } from '../state.js';
 import { IS_TOUCH } from './controls.js';
 import { audio } from '../audio.js';
@@ -139,17 +140,20 @@ const ADS_SCALE = 2;
 // le flanc droit de la poignée : roulis ≈ −π/2) ; main GAUCHE sous le
 // garde-main / la pompe, DEVANT la droite, paume vers le haut (roulis ≈ π).
 // pos = point visé par le poing, rot = orientation du bras (voir arms.js).
+// `tient` (arms.js) : la main se referme sur la poignée elle-même, `pos` est
+// alors un point de l'AXE de la poignée ; `ref` = repère du trajet de la main
+// gauche au rechargement par cartouches. Contrôle : tools/banc-mains.mjs.
 export const GRIPS = {
   ak: {
-    r: { pos: [0.032, -0.095, -0.075], rot: [0.7, 0.25, -1.5] },
+    r: { pos: [0, -0.083, -0.064], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' } },
     l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1] },
   },
   pompe: {
-    r: { pos: [0.026, -0.072, -0.015], rot: [0.7, 0.25, -1.5] },
+    r: { ref: [0.026, -0.072, -0.015], pos: [0, -0.058, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } },
     l: { pos: [0, -0.09, -0.42], rot: [0.2, -0.3, 3.1] },
   },
   sniper: {
-    r: { pos: [0.034, -0.1, -0.07], rot: [0.7, 0.25, -1.5] },
+    r: { ref: [0.034, -0.1, -0.07], pos: [0, -0.088, -0.059], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' } },
     l: { pos: [0, -0.075, -0.37], rot: [0.2, -0.3, 3.1] },
   },
   // Minigun : poing droit sur le bloc arrière, main gauche sous les canons
@@ -163,14 +167,16 @@ export const GRIPS = {
     r: { pos: [0.054, -0.06, -0.095], rot: [0.7, 0.25, -1.5] },
     l: { pos: [-0.014, -0.05, -0.32], rot: [0.6, -0.3, 1.5] },
   },
-  // Manches (marteau, bâton) : les deux poings de part et d'autre du manche
+  // Manches (marteau, bâton) : tenus d'UNE main, poing fermé sur la poignée
+  // gainée, arme dressée devant l'épaule (repos dans melee.js) ; la gauche en
+  // garde, comme à l'épée
   marteau: {
-    r: { pos: [-0.015, -0.03, -0.12], rot: [0.5, 0.3, -1.5], on: 'R' },
-    l: { pos: [-0.085, -0.03, -0.27], rot: [0.4, -0.3, 1.5], on: 'R' },
+    r: { pos: [-0.05, 0, -0.13], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche' } },
+    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   baton: {
-    r: { pos: [0.035, -0.03, -0.03], rot: [0.5, 0.3, -1.5], on: 'R' },
-    l: { pos: [-0.035, -0.03, -0.17], rot: [0.4, -0.3, 1.5], on: 'R' },
+    r: { pos: [0, -0.03, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche' } },
+    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   // Couteau : poing droit sur le manche, main gauche en garde devant
   // Armes à une main : la gauche reste en GARDE sur la caméra (`cam`,
@@ -216,14 +222,15 @@ export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akim
 // main droite au milieu de la poignée pistolet (paume contre le flanc droit),
 // main gauche SOUS le garde-main — ou sur la poignée avant du M4, sous le
 // fût en bois du Kar98k, derrière le bouclier pour la lance.
-const R_GRIP = [0.7, 0.25, -1.5], L_UNDER = [0.2, -0.3, 3.1], L_VERT = [0.6, -0.3, 1.5];
+const R_GRIP = [0.62, 0.42, -1.5], EN_MAIN = { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' },
+  L_UNDER = [0.2, -0.3, 3.1], L_VERT = [0.6, -0.3, 1.5];
 Object.assign(GRIPS, {
-  m16: { r: { pos: [0.029, -0.09, -0.047], rot: R_GRIP }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
-  m4: { r: { pos: [0.029, -0.09, -0.047], rot: R_GRIP }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
-  mp5: { r: { pos: [0.025, -0.092, -0.059], rot: R_GRIP }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
-  famas: { r: { pos: [0.033, -0.105, -0.066], rot: R_GRIP }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER } },
+  m16: { r: { pos: [0, -0.080, -0.036], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
+  m4: { r: { pos: [0, -0.080, -0.036], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
+  mp5: { r: { pos: [0, -0.082, -0.048], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
+  famas: { r: { pos: [0, -0.095, -0.055], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER } },
   // crosse droite : le poing enserre le col de crosse, poignet moins cassé
-  kar98k: { r: { pos: [0.03, -0.062, 0.0], rot: [0.55, 0.25, -1.5] }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
+  kar98k: { r: { ref: [0.03, -0.062, 0], pos: [0, -0.046, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
 });
 GRIPS.kar98ks = GRIPS.kar98k;
 
@@ -729,25 +736,37 @@ export function createWeapon(camera, scene, shootables, {
 
   // Douilles éjectées
   const shells = []; // { mesh, vel, spin, life, bounces }
-  const shellGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.04, 6);
+  const shellGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.04, 8);
   const shellMat = new THREE.MeshLambertMaterial({ color: 0xc9a227 });
+  const shellRouge = new THREE.MeshLambertMaterial({ color: 0xa32a22 }); // cartouche de chasse
+  // FENÊTRE D'ÉJECTION [x, y, z] et taille de la douille, par arme (repère du
+  // porte-arme). Double pistolets : la culasse du pistolet qui vient de tirer.
+  const EJECTION = { akimbo: [[0.018, 0.034, -0.27], 0.55], pompe: [[0.028, 0.014, -0.1], 1.25], mp5: [[0.03, 0, -0.2], 0.6] };
+  const _ej = new THREE.Vector3(), _ejv = new THREE.Vector3();
 
   function spawnShell() {
     if (shells.length >= MAX_SHELLS) {
       const old = shells.shift();
       scene.remove(old.mesh);
     }
-    const mesh = new THREE.Mesh(shellGeo, shellMat);
-    // Éjection depuis la culasse (à droite de l'arme)
-    const breech = new THREE.Vector3(0.05, -0.01, -0.2);
-    holder.localToWorld(breech);
-    mesh.position.copy(breech);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    const up = new THREE.Vector3(0, 1, 0);
-    const vel = right.multiplyScalar(1.6 + Math.random() * 0.8)
-      .addScaledVector(up, 2.2 + Math.random() * 0.8);
-    vel.x += (Math.random() - 0.5) * 0.6;
-    vel.z += (Math.random() - 0.5) * 0.6;
+    const [at, taille] = EJECTION[curId] ?? [[0.05, -0.01, -0.2], 1];
+    const mesh = new THREE.Mesh(shellGeo, spec.pellets ? shellRouge : shellMat);
+    mesh.scale.setScalar(taille);
+    _ej.fromArray(at);
+    if (spec.akimbo) _ej.x += 0.16 * akimboSide;
+    holder.updateWorldMatrix(true, false);
+    holder.localToWorld(_ej);
+    // l'arme est dessinée écrasée de k en x, y (fov.js) : la douille part de
+    // là où l'on VOIT la culasse
+    const k = viewmodelK() || 1;
+    camera.worldToLocal(_ej); _ej.x *= k; _ej.y *= k; camera.localToWorld(_ej);
+    mesh.position.copy(_ej);
+    // toujours vers la droite de l'arme et vers le haut, comme de vraies douilles
+    const vel = _ejv.set(1, 0, 0).applyQuaternion(camera.quaternion).clone()
+      .multiplyScalar(1.3 + Math.random() * 0.7);
+    vel.y += 1.9 + Math.random() * 0.7;
+    vel.x += (Math.random() - 0.5) * 0.4;
+    vel.z += (Math.random() - 0.5) * 0.4;
     mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     scene.add(mesh);
     shells.push({
@@ -1446,7 +1465,7 @@ export function createWeapon(camera, scene, shootables, {
     let px = 0, py = 0, pz = 0, ry = 0, rz = 0;
     // Armes blanches : seule la lame et son poing bougent (pivots de
     // melee.js) ; le porte-arme ne fait qu'un petit avancé du corps
-    const lunge = meleeAnim.update(dt, holder.userData.pivots);
+    const lunge = meleeAnim.update(dt, holder.userData.pivots, curId);
     if (holder.userData.pivots) {
       lift = 0; swingTilt = 0;
       pz = -lunge * 0.035; ry = -lunge * 0.04;

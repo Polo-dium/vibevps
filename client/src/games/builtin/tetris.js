@@ -7,7 +7,7 @@ export default String.raw`<!DOCTYPE html>
 <style>
   html, body { margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden; }
   body { display:flex; align-items:center; justify-content:center; }
-  canvas { max-width:100%; max-height:100%; image-rendering:pixelated; background:#000; }
+  canvas { width:min(100vw, 75vh); height:auto; image-rendering:pixelated; background:#000; }
 </style>
 </head>
 <body>
@@ -15,6 +15,7 @@ export default String.raw`<!DOCTYPE html>
 <script>
 (function(){
   'use strict';
+  var overAt = 0;
   var cv = document.getElementById('cv');
   var ctx = cv.getContext('2d');
   var COLS = 10, ROWS = 20, CELL = 21;
@@ -68,7 +69,7 @@ export default String.raw`<!DOCTYPE html>
     if (collide(piece.m, piece.x, piece.y)) doGameOver();
   }
   function doGameOver(){
-    state = 'over';
+    state = 'over'; overAt = Date.now(); // (au doigt : A ou B relance aussi, après un temps)
     if (!scoreSent) { scoreSent = true; parent.postMessage({type:'arcade:score', score: score}, '*'); }
   }
   function reset(){
@@ -128,7 +129,7 @@ export default String.raw`<!DOCTYPE html>
     var code = e.code;
     if (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'ArrowUp' || code === 'ArrowDown' || code === 'Space') e.preventDefault();
     if (state === 'idle') { reset(); return; }
-    if (state === 'over') { if (code === 'Enter') reset(); return; }
+    if (state === 'over') { if (!e.repeat && (code === 'Enter' || Date.now() - overAt > 900 && (code === 'Space' || code === 'ArrowUp'))) reset(); return; }
     if (code === 'ArrowLeft') move(-1);
     else if (code === 'ArrowRight') move(1);
     else if (code === 'ArrowUp') rotate();
@@ -224,7 +225,7 @@ export default String.raw`<!DOCTYPE html>
       ctx.fillText('GAME OVER', BX + COLS * CELL / 2, BY + 180);
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#fff'; ctx.font = '11px monospace';
-      ctx.fillText('Entrée pour rejouer', BX + COLS * CELL / 2, BY + 210);
+      ctx.fillText('Entrée, A ou B : rejouer', BX + COLS * CELL / 2, BY + 210);
     }
   }
 

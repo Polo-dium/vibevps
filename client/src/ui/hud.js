@@ -947,7 +947,7 @@ export function createUi() {
   }
 
   // --- Modération : dossiers ouverts, décisions de l'IA, sanctions ---
-  const KIND = { tag: '🎨 Tag', joueur: '👤 Joueur', pnj: '🤖 Réplique PNJ', appel: '⚖️ Contestation', 'tag-ia': '🚨 Tag refusé (IA)' };
+  const KIND = { tag: '🎨 Tag', joueur: '👤 Joueur', pnj: '🤖 Réplique PNJ', idee: '💡 Idée ou bug', appel: '⚖️ Contestation', 'tag-ia': '🚨 Tag refusé (IA)' };
   const when = (t) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
   async function modAct(id, action, extra = {}) {
     const errEl = adminOverlay.querySelector('#admin-err2');

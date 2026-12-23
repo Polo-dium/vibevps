@@ -9,7 +9,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emote,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
-  admin, report, quartiers, crewInfo, clip, invite, quality, throwNade, inArena, toggleWalkView,
+  admin, report, idees, quartiers, crewInfo, clip, invite, quality, throwNade, inArena, toggleWalkView,
 }) {
   const root = document.createElement('div');
   root.id = 'touch-ui';
@@ -116,6 +116,12 @@ export function createTouchControls({
                 <div class="menu-action-grid">
                   <button id="tb-qz"><b>🏴</b><span>Guerre des quartiers</span></button>
                   <button id="tb-lb"><b>🏆</b><span>Classements</span></button>
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>AMÉLIORER LE JEU</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-idees"><b>💡</b><span>Idées et bugs</span></button>
                 </div>
               </div>
               <div class="menu-group">
@@ -815,6 +821,7 @@ export function createTouchControls({
   tap('#tb-admin', closeThen(() => admin?.()));
   tap('#tb-perfs', closeThen(() => window.dispatchEvent(new Event('lyon:perfs')))); // bancPerfs.js
   tap('#tb-chrono', closeThen(afficherChronos)); // chrono du chargement (chrono.js)
+  tap('#tb-idees', closeThen(() => idees?.()));
   tap('#tb-report', closeThen(() => report?.()));
   tap('#tb-qz', closeThen(() => quartiers?.()));
   tap('#tb-crew', closeThen(() => quartiers?.()));
