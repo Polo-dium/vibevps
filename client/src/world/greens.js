@@ -399,6 +399,8 @@ function meshHeightFn(ctx) {
     const fx = (x - x0) / dx, fz = (z - z0) / dz;
     const ix = Math.min(nx - 1, Math.max(0, Math.floor(fx))), iz = Math.min(nz - 1, Math.max(0, Math.floor(fz)));
     let u = fx - ix, v = fz - iz;
+    const quai = geo.userData.quai?.lire(iz * nx + ix, u, v); // case coupée au muret (solQuai.js)
+    if (quai != null) return quai;
     // case redécoupée (colline de Fourvière, colline.js affinerSol)
     const fin = geo.userData.fin, b0 = fin?.cases.get(iz * nx + ix);
     if (b0 !== undefined) {

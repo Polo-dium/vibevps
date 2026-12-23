@@ -58,6 +58,7 @@ import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
 import { surCourse } from './routeFermee.js';
 import { rendreQuais } from './quaisRues.js';
+import { indexRive, hauteurTerre, casesRive, couperAuQuai, COUPE } from './solQuai.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
 import { buildJardins, lancerOccupation } from './jardins.js';
 import { buildBerges } from './berges.js';
@@ -697,6 +698,23 @@ function buildQuayEdges(ctx, mask) {
     mesh.userData.noShadow = true;
     ctx.scene.add(mesh);
   };
+  // LACS (jamais les fleuves : les bas-ports touchent le mur) : l'eau des polygones OSM s'arrête parfois 1 à 4 m avant le muret (on voyait le
+  // lit) : une bande au même niveau, 2 cm dessous, la mène jusqu'à la pierre
+  const bande = [], uvs = [];
+  for (const { pts, perps, sgn, still } of ctx.quayContours) for (let i = 0; still && i + 1 < pts.length; i++) {
+    const [x1, z1] = pts[i], [x2, z2] = pts[i + 1], a = perps[i], b = perps[i + 1], L = -5 * sgn;
+    const q = [[x1, z1], [x2, z2], [x2 + b[0] * L, z2 + b[1] * L], [x1 + a[0] * L, z1 + a[1] * L]];
+    const haut = (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) > 0;
+    for (const k of haut ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { bande.push(q[k][0], WATER_Y - 0.02, q[k][1]); uvs.push(q[k][0] / 18, -q[k][1] / 18); }
+  }
+  const eau = new THREE.BufferGeometry();
+  eau.setAttribute('position', new THREE.Float32BufferAttribute(bande, 3));
+  eau.setAttribute('normal', new THREE.Float32BufferAttribute(bande.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  eau.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const rubanEau = new THREE.Mesh(eau, riverWaterMaterial());
+  rubanEau.name = 'eau-rives';
+  rubanEau.userData.noShadow = true;
+  ctx.scene.add(rubanEau);
   mk(wallPos, 0x968f7d);
   mk(walkPos, 0x9a9383); // dallage de promenade, pierre claire
 }
@@ -1821,11 +1839,16 @@ export function buildTerrainMesh(ctx, bound, data) {
     if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
   }
   const banW = new Float32Array(pos.count);
+  // sol coupé net sur la ligne du muret des quais (solQuai.js)
+  const H0 = ctx.terrainMeshHeight ?? ctx.terrainHeight;
+  const rive = ctx.waterMask && ctx.quayContours?.length ? indexRive(ctx.quayContours) : null;
+  const terre = rive && hauteurTerre(H0, rive, BED_Y), auQuai = rive && casesRive(rive, size, seg);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     // Hauteur d'affichage : peut passer sous une géométrie qui fait office
     // de sol (gradins du théâtre), voir ctx.terrainMeshHeight
-    const h = (ctx.terrainMeshHeight ?? ctx.terrainHeight)(x, z);
+    const bord = rive?.lire(x, z);
+    const h = bord && Math.abs(bord.d) < 9 ? (bord.d > COUPE ? terre(x, z, bord) : BED_Y) : H0(x, z);
     pos.setY(i, h);
     const inPark = parks.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
     if (h < -0.5) c.copy(bedC);
@@ -1877,12 +1900,14 @@ export function buildTerrainMesh(ctx, bound, data) {
     const n = affinerSol(geo, H, {
       rect: F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4),
       fin: (x, z) => F.fin(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
-      evite: (x, z, d) => (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
+      evite: (x, z, d) => auQuai?.has(Math.round((z + size / 2) / d) * seg + Math.round((x + size / 2) / d)) || (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });
     console.info(`⛰️ Sol affiné : ${n} cases en ${Math.round(performance.now() - t0)} ms`);
   }
+  const normalesQuai = rive && couperAuQuai(geo, { cases: auQuai, rive, terre, lit: BED_Y, litC: bedC.toArray() });
   geo.computeVertexNormals();
   if (ctx.fourviere) normalesFines(geo, ctx.terrainHeight);
+  normalesQuai?.();
   // UV planaires + grain procédural répété : les places et esplanades ont un
   // vrai sol dallé au lieu d'un aplat uni (multiplié par la couleur au sommet)
   const uv = geo.attributes.uv, pos2 = geo.attributes.position;
