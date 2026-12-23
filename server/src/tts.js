@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { phrases } from '../../shared/phrases.js';
+import { prononcer } from '../../shared/prononciation.js';
 import { pocketPret, pocketDire, pocketInstalle, pocketReveiller, startPocketAutoInstall } from './pocket.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -57,8 +58,8 @@ export function registerLine(text, voice) {
   if (!ttsAvailable(voice)) return null;
   const now = Date.now();
   if (pending.size > 800) for (const [k, p] of pending) if (now - p.t > 30 * 60_000) pending.delete(k);
-  return phrases(text).map((bout) => {
-    const id = crypto.createHash('sha1').update(`2\n${voice}\n${bout}`).digest('hex').slice(0, 20);
+  return phrases(prononcer(text)).map((bout) => {
+    const id = crypto.createHash('sha1').update(`3\n${voice}\n${bout}`).digest('hex').slice(0, 20);
     pending.set(id, { text: bout, voice, t: now });
     return id;
   });

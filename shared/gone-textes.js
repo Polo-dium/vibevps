@@ -2,6 +2,8 @@
 // source : le jeu les affiche (world/goneQuest.js), tools/voix/generer.py en fait
 // des fichiers son (client/public/voix/gone/<clé>_<rang>.mp3, français seulement).
 // Changer un texte = régénérer sa voix (tools/test-voix-gone.mjs compare).
+import { prononcer } from './prononciation.js';
+
 // [français, anglais]
 export const REPLIQUES = {
   gaspard0: [
@@ -72,7 +74,7 @@ const DIT = {
   guignol2_1: 'Fais voir. Gé, nol. Bon, bon, bon. Oui, c’est moi le peintre ! Un gone sur deux murs, ça fait toujours rire. Tu sais tenir ta langue ?',
 };
 
-export const TEXTES = Object.fromEntries(Object.entries(REPLIQUES).flatMap(([cle, v]) => v.map(([fr], i) => [`${cle}_${i}`, [QUI[qui(cle)], DIT[`${cle}_${i}`] ?? fr]])));
+export const TEXTES = Object.fromEntries(Object.entries(REPLIQUES).flatMap(([cle, v]) => v.map(([fr], i) => [`${cle}_${i}`, [QUI[qui(cle)], prononcer(DIT[`${cle}_${i}`] ?? fr)]])));
 
 export const VOIX = {
   P: { nom: 'Monsieur Gaspard', f0: [75, 150], instruct: 'Voix d’homme français de soixante-quinze ans, érudit, douce et légèrement chevrotante, grave, articulation soignée d’ancien professeur. Bouquiniste pince-sans-rire et bienveillant, débit posé, sourire en coin.', ref: 'Bonjour. Je vends des livres au bord de la Saône depuis quarante ans. Asseyez-vous donc, j’ai une histoire pour vous.' },

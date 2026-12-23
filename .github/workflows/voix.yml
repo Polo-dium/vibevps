@@ -8,8 +8,8 @@ on:
     inputs:
       lot: { description: 'coco, gone ou pnj', default: 'pnj' }
   push:
-    branches: [claude/voix-pnj]
-    paths: [shared/pnj-textes.js, tools/voix/generer.py, .github/workflows/voix.yml]
+    branches: [claude/voix-cibles]
+    paths: [shared/pnj-textes.js, shared/gone-textes.js, shared/prononciation.js, tools/voix/generer.py, .github/workflows/voix.yml]
 
 permissions:
   contents: write
@@ -21,9 +21,13 @@ concurrency:
 jobs:
   voix:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lot: ${{ fromJSON(inputs.lot && format('["{0}"]', inputs.lot) || '["gone","pnj"]') }}
     env:
-      LOT: ${{ inputs.lot || 'pnj' }}
-      BRANCHE: ${{ inputs.lot == 'coco' && 'voix-data' || format('voix-{0}', inputs.lot || 'pnj') }}
+      LOT: ${{ matrix.lot }}
+      BRANCHE: ${{ matrix.lot == 'coco' && 'voix-data' || format('voix-{0}', matrix.lot) }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +41,7 @@ jobs:
           free -g; nproc
           (which ffmpeg && which sox) || (sudo apt-get update -q && timeout 240 sudo apt-get install -y -q ffmpeg sox) > /dev/null
           pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -q qwen-tts soundfile numpy faster-whisper
+          pip install -q qwen-tts soundfile numpy faster-whisper praat-parselmouth
       - name: Dire les répliques
         env: { TIMBRES: '' } # timbres à réinventer cette fois, ex. 'S,C' (vide = garder)
         run: |

@@ -54,5 +54,6 @@ for (const v of voix.length ? voix : ['jean']) {
   if (fs.statSync(essai).size < 10_000) throw new Error(`voix muette : ${v}`);
 }
 fs.rmSync(essai, { force: true });
+fs.writeFileSync(path.join(dir, 'voix.txt'), `${voix.join('\n')}\n`);
 fs.writeFileSync(path.join(dir, 'pret'), `${VERSION}\n`);
 console.log(`Pocket TTS ${VERSION} prêt dans ${dir}`);

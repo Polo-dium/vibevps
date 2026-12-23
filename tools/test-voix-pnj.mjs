@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BONJOURS, TEXTES } from '../shared/pnj-textes.js';
 import { EMOTIONS } from '../shared/emotions.js';
+import { prononcer } from '../shared/prononciation.js';
 import { phrases } from '../shared/phrases.js';
 import { VOIX_POCKET, poserEntete } from '../server/src/pocket.js';
 import { VOICES } from '../server/src/tts.js';
@@ -22,7 +23,7 @@ test('chaque PNJ a ses bonjours, une voix dans chaque moteur', () => {
     assert.ok(v.length >= 2 && VOIX_POCKET[id] && VOICES[id], id);
     for (const [fr, en, mine] of v) assert.ok(fr && en && EMOTIONS.includes(mine), id);
   }
-  assert.equal(new Set(Object.values(VOIX_POCKET).map((v) => v[0])).size, Object.keys(VOIX_POCKET).length, 'deux PNJ avec la même voix');
+  assert.equal(new Set(Object.values(VOIX_POCKET).map(String)).size, Object.keys(VOIX_POCKET).length, 'deux PNJ avec la même voix');
 });
 
 test('chaque bonjour a son fichier, à jour', () => {
@@ -32,6 +33,12 @@ test('chaque bonjour a son fichier, à jour', () => {
     assert.equal(index[id]?.h, createHash('sha1').update(texte).digest('hex').slice(0, 12), `voix à régénérer : ${id}`);
     assert.ok(fs.statSync(new URL(`${id}.mp3`, dossier)).size > 5000, id);
   }
+});
+
+test('la voix dit « gône », l’écran écrit « gone »', () => {
+  assert.equal(prononcer('Salut les gones, mon gone ! Gone, Bourgogne, gonelle, Mur des Canuts'), 'Salut les gônes, mon gône ! Gône, Bourgogne, gonelle, Mur des Canu');
+  assert.match(BONJOURS.patron[0][0], /mon gone/);
+  assert.match(TEXTES.patron_0[1], /mon gône/);
 });
 
 test('WAV reçu en flux : longueurs posées dans l’en-tête', () => {
