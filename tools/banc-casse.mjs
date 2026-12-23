@@ -98,6 +98,31 @@ for (const quoi of CAS) {
   await page.evaluate(() => { window.__game.controls.setPedals(0, 1); });
   await photo('3', 60);
 }
+// piétons : la voiture vise dix passants, l'un après l'autre ; distance la plus courte à la caisse
+if (!process.argv.includes('--sans-passants')) console.log('passants', JSON.stringify(await page.evaluate(async () => {
+  const g = window.__game, c = g.ctx, P = c.passersby.people, v = g.controls.vehicle, out = [];
+  c.casse.toutRemettre();
+  const T = c.pois.find((p) => /bellecour/i.test(p.id + p.name)) ?? c.pois[0];
+  g.controls.teleport(T.x + 60, c.terrainHeight(T.x + 60, T.z), T.z);
+  for (let i = 0; i < 160; i++) window.bancStep(50);
+  for (let n = 0; n < 10; n++) {
+    const p = P.filter((q) => q.h.group.visible && !(q.flee > 0) && !q.vise && Math.hypot(q.h.group.position.x - g.controls.position.x, q.h.group.position.z - g.controls.position.z) < 90)[0];
+    if (!p) break;
+    p.vise = true;
+    const a = p.h.group.position, k = n * 0.7, ux = Math.cos(k), uz = Math.sin(k), V = 14;
+    g.controls.teleport(a.x - ux * 16, c.terrainHeight(a.x - ux * 16, a.z - uz * 16), a.z - uz * 16);
+    v.heading = Math.atan2(-ux, -uz); v.vx = ux * V; v.vz = uz * V; v.speed = V; v.yawRate = 0; v.steer = 0; v.rebond = null;
+    let min = 9, saut = 0;
+    for (let i = 0; i < 40; i++) {
+      window.bancStep(33);
+      const q = g.controls.position, dx = a.x - q.x, dz = a.z - q.z, f = [-Math.sin(v.heading), -Math.cos(v.heading)];
+      const l = Math.max(0, Math.abs(dx * f[0] + dz * f[1]) - v.halfL), t = Math.max(0, Math.abs(dx * -f[1] + dz * f[0]) - v.halfW);
+      min = Math.min(min, Math.hypot(l, t)); saut = Math.max(saut, p.esq ? 1 : 0);
+    }
+    out.push([p.scene?.kind ?? (p.buddy ? 'duo' : 'marcheur'), +min.toFixed(2), saut, Math.round(Math.hypot(v.vx, v.vz))]);
+  }
+  return out;
+})));
 // coût : 28 corps en l'air, et remise en place exacte
 console.log('coût et retour', JSON.stringify(await page.evaluate(async () => {
   const c = window.__game.ctx, K = c.casse, u = c.updatables;
