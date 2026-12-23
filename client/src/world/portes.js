@@ -160,13 +160,15 @@ export function buildVitrinesNuit(ctx, fronts) {
   const uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const im = new THREE.InstancedMesh(geo, mat, fronts.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-  const UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const m = new THREE.Matrix4(), X = new THREE.Vector3(), Z = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const sol = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
   fronts.forEach((f, i) => {
-    q.setFromAxisAngle(UP, Math.atan2(f.nx, f.nz));
-    const gx = f.x + f.nx * 1.5, gz = f.z + f.nz * 1.5;
-    const gy = Math.max(0, ctx.terrainHeight?.(gx, gz) ?? 0);
-    m.compose(v.set(f.x + f.nx * 0.05, gy + 0.13, f.z + f.nz * 0.05), q, s.set(Math.max(1.5, f.w * 0.85), 1, 3.4));
+    // couchée sur la pente du trottoir (à plat, elle le traversait en éclats)
+    const W = Math.max(1.5, f.w * 0.85), gx = f.x + f.nx * 1.5, gz = f.z + f.nz * 1.5, tx = f.nz, tz = -f.nx;
+    const dx = sol(gx + tx * W / 2, gz + tz * W / 2) - sol(gx - tx * W / 2, gz - tz * W / 2);
+    const dz = (sol(f.x + f.nx * 3, f.z + f.nz * 3) - sol(f.x + f.nx * 0.5, f.z + f.nz * 0.5)) * 3.4 / 2.5;
+    m.makeBasis(X.set(tx * W, dx, tz * W), UP, Z.set(f.nx * 3.4, dz, f.nz * 3.4));
+    m.setPosition(f.x + f.nx * 0.05, sol(gx, gz) - dz * 1.45 / 3.4 + (Math.abs(dx) + Math.abs(dz) > 0.2 ? 0.21 : 0.13), f.z + f.nz * 0.05);
     im.setMatrixAt(i, m);
     im.setColorAt(i, col.set(TINT[f.kind] ?? 0xffc890));
   });

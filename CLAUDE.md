@@ -3845,3 +3845,14 @@ Remplace, dans ce qui précède : « Piper démarre dès la réponse produite »
 - DOUBLES PISTOLETS : 2 × 50, tambour visible sous chaque poignée, rechargement 1,9 → 2,6 s par pistolet, dégâts et cadence inchangés ; accessoire « chargeur » × 1,2 seulement (`magPlus`).
 - Bruits : `audio.geste(nom)`, dix sons CC0 (`chargeur-*`, `culasse-*`, `cartouche-tube`, `pompe-recule`, `pompe-avance`), boutons sur `/sons.html`. NON ÉCOUTÉS ici.
 - Banc : `node tools/banc-gestes.mjs /tmp/g 'ak!,ak~,pompe!' [--url=…] [--images=16] [--ads] [--de=0.8 --a=1.1 --grand]` (`!` à sec, `~` entamé) = planche d'images datées. `globalThis.__reloadT` (phase 0..1) fige le geste, `__reloadVide = false` prend la version entamée. Tests : `tools/test-recharges.mjs` (vrai weapon.js, dans Node).
+
+### Entrées au niveau de la rue (24/12/2026, retour de Polo : « des entrées à moitié dans le sol »)
+
+Remplace « PIED DES MURS (15/12/2026) » (`wBase` = bout le plus bas du mur, jamais au-dessus du centre de l'immeuble).
+
+- CAUSE : un seul niveau de rez-de-chaussée par mur. Dans une rue en pente la moitié haute était enterrée, et le côté amont d'un immeuble entier passait sous la rue.
+- `world/piedMurs.js` (PUR, `tools/test-pieds.mjs`) : `profilMur` compte les étages, de niveau, depuis le bout HAUT du trottoir ; `panneauxMur` descend le rez-de-chaussée travée par travée (plafond plus haut, bandeau de pierre, puis un étage glissé dessous : rangées v ≥ 60 de facade.js). Rue plate (moins de 24 cm d'écart) : un seul panneau, comme avant. Sous des devantures, pierre nue.
+- `solDevant` (buildOsmBuildings) = sol VU à 60 cm du mur : fonction de hauteur au niveau de la rue, ou maillage du terrain quand il passe au-dessus (`meshHeightFn` exportée par greens.js).
+- `wBase` = premier plancher moins un étage : tout ce qui se pose à un ÉTAGE (balcons, corniches, jardinières) s'en sert ; ce qui se pose au SOL prend le pied de sa travée (`ctx.murPieds`, 16e valeur de `ctx.murDecor`), une devanture son `seuil`.
+- Audit : `banc-photos --eval=tools/eval-pieds.js`. Travées enterrées de plus de 25 cm : 24 955 sur 107 795 → 108 ; portes 5 447 → 26 ; devantures 3 067 → 22. Restent des murs adossés à un talus plus haut qu'eux. +64 000 panneaux sur toute la ville, appels de dessin inchangés. Lieux `pied1` à `pied10`.
+- Relevé au passage, PAS corrigé : 661 travées sur 370 600 où une chaussée passe dans une façade (rues de classe 5,5, surtout Croix-Rousse et Saint-Just).
