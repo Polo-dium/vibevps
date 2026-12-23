@@ -210,7 +210,7 @@ export function createDriveFx(ctx, controls, ui) {
       lastMark.fill(null);
     }
     wasDriving = v && !v.plane ? v : null;
-    const kmh = v && !v.plane && !v.bike && !v.hillDrift ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
+    const kmh = v && !v.plane && !v.bike && !v.hillDrift && (v.thirdPerson || !rig.oeil) ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
     if (kmh !== affiche) {
       if ((kmh < 0) !== (affiche < 0) || affiche === -1) compteur.style.display = kmh < 0 ? 'none' : 'block';
       if (kmh >= 0) compteur.firstChild.textContent = kmh;
@@ -289,6 +289,7 @@ export function createDriveFx(ctx, controls, ui) {
     rig.setBrake(v.braking ? 1 : 0);
     rig.setLights(carLights.value);
     rig.setInterieur?.(!v.thirdPerson); // (hypersportive : coque dehors, habitacle dedans)
+    if (!v.thirdPerson) rig.tableau?.(dt, v, ctx);
 
     // glisse : traces, fumée, crissement
     const slipK = THREE.MathUtils.clamp((Math.abs(vR) - 1.8) / 6, 0, 1);

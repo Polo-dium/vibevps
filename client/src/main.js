@@ -130,6 +130,7 @@ import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 import { initFov, updateViewmodelFov } from './player/fov.js';
 import { markSousSol } from './world/charite.js';
 import { markCouverts } from './world/couverts.js';
+import { VMAX_BOITE } from './player/boite.js';
 
 // brume du départ (voir viewCap dans boot) : portée à l'arrivée au palier
 // Élevé, vitesse maximale de la levée (m/s). `?brume=N` pour essayer.
@@ -3217,7 +3218,7 @@ async function boot() {
     // Moteur de la décapotable : la hauteur suit la vitesse
     if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
     else if (state.driving) {
-      const engineTopSpeed = controls.vehicle?.jet ? 220 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' ? 58 : 38;
+      const engineTopSpeed = controls.vehicle?.jet ? 220 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' ? VMAX_BOITE : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),
         controls.vehicle?.throttle

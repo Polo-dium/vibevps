@@ -72,7 +72,7 @@ CAR_TYPES.forEach((t, i) => {
     if (NUIT) rig.setLights(1);
     scene.add(rig.group);
     rig.setInterieur?.(P.has('dedans'));
-    if (rig.pret) window.attente = rig.pret;
+    if (rig.pret) { window.attente = Promise.all([rig.pret, rig.cabine]); window.rigHyper = rig; }
     return;
   }
   const im = new THREE.InstancedMesh(geoOf(t), mat, 1);
@@ -97,7 +97,7 @@ const carX = (i) => (i - (CAR_TYPES.length - 1) / 2) * 6;
 window.vue = (n, i = 1) => { const [p, t] = VUES[n]; const dx = n === 3 ? 0 : carX(i) + 3; cam.position.set(p[0] + dx, p[1], p[2]); cam.lookAt(t[0] + dx, t[1], t[2]); r.render(scene, cam); window.pret = true; };
 window.CAR_TYPES = CAR_TYPES;
 // vue du conducteur (finesse 0) : œil de carEye, regard droit devant
-window.siege = (i) => { const e = carEye(CAR_TYPES[i]); window.camAt(i, [e.x, e.y, e.z], [e.x, e.y - 0.05, e.z - 5]); cam.near = 0.03; cam.fov = 75; cam.updateProjectionMatrix(); r.render(scene, cam); };
+window.siege = (i) => { const e = (CAR_TYPES[i] === 'hyper' && window.rigHyper?.oeil) || carEye(CAR_TYPES[i]); window.camAt(i, [e.x, e.y, e.z], [e.x, e.y - 0.05, e.z - 5]); cam.near = 0.03; cam.fov = 75; cam.updateProjectionMatrix(); r.render(scene, cam); };
 // caméra libre autour de la voiture i (repère de la voiture : avant en -z)
 window.camAt = (i, p, t) => { const X = carX(i); cam.position.set(X + p[2], p[1], -p[0]); cam.lookAt(X + t[2], t[1], -t[0]); r.render(scene, cam); };
 await window.attente; // (l'hypersportive est un fichier)

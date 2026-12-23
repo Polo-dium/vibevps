@@ -57,6 +57,8 @@ await page.evaluate(() => { window.__devant(-30, 34); window.__pas(12); }); awai
 await page.evaluate(async () => { window.__devant(0, 2.2); window.__pas(8); window.__game.ctx.hyper.prendre(); window.__pas(4); await new Promise((ok) => setTimeout(ok, 1500)); window.__game.controls.setPedals(1, 0); window.__pas(16); window.__game.controls.setPedals(0, 0); });
 await photo('conduite');
 await page.evaluate(() => { window.__game.controls.vehicle.thirdPerson = false; window.__pas(3); }); await photo('a-bord');
+await page.evaluate(() => { const g = window.__game; g.controls.setTouchMove?.(-1, 0); window.__pas(5); }); await photo('a-bord-virage');
+await page.evaluate(() => { window.__game.controls.setTouchMove?.(0, 0); });
 await page.evaluate(() => { window.__game.controls.vehicle.thirdPerson = true; window.__game.controls.setPedals(0, 1); window.__pas(4); }); await photo('freine');
 await page.evaluate(() => { const g = window.__game; for (let i = 0; i < 80 && Math.abs(g.controls.vehicle.speed) > 0.4; i++) window.__pas(1); g.controls.setPedals(0, 0); g.ctx.hyper.prendre(); window.__pas(10); });
 await photo('sortie');
