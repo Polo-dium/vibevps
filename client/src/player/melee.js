@@ -60,8 +60,8 @@ ATTACKS.dagues = ATTACKS.couteau;
 // tiennent dressés devant l'épaule droite, le manche dans le prolongement du
 // poing : couchés vers l'avant, il fallait deux mains pour y croire.
 const REPOS = {
-  marteau: K([-0.03, 0.03, -0.1], [1.0, 0.16, -0.12]),
-  baton: K([-0.05, 0.02, -0.08], [0.95, 0.24, -0.05]),
+  marteau: K([-0.03, 0.0, -0.1], [1.36, 0.16, -0.12]),
+  baton: K([-0.05, 0.0, -0.08], [1.32, 0.24, -0.05]),
 };
 
 // Pivots (repère du porte-arme) : le poing qui tient la lame — doivent

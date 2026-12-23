@@ -149,7 +149,7 @@ export const GRIPS = {
     l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1] },
   },
   pompe: {
-    r: { ref: [0.026, -0.072, -0.015], pos: [0, -0.05, 0.016], rot: [0.55, 0.42, -1.5], tient: { axe: [0, 0.6, -0.8], dos: [0.85, 0.2, 0.45], pose: 'poignee' } },
+    r: { ref: [0.026, -0.072, -0.015], pos: [0, -0.058, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } },
     l: { pos: [0, -0.09, -0.42], rot: [0.2, -0.3, 3.1] },
   },
   sniper: {
@@ -230,7 +230,7 @@ Object.assign(GRIPS, {
   mp5: { r: { pos: [0, -0.082, -0.048], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
   famas: { r: { pos: [0, -0.095, -0.055], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER } },
   // crosse droite : le poing enserre le col de crosse, poignet moins cassé
-  kar98k: { r: { ref: [0.03, -0.062, 0], pos: [0, -0.04, 0.016], rot: [0.55, 0.42, -1.5], tient: { axe: [0, 0.6, -0.8], dos: [0.85, 0.2, 0.45], pose: 'poignee' } }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
+  kar98k: { r: { ref: [0.03, -0.062, 0], pos: [0, -0.046, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
 });
 GRIPS.kar98ks = GRIPS.kar98k;
 

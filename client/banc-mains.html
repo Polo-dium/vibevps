@@ -39,5 +39,16 @@ window.montrer = (id, t = null, coup = 0) => {
   d.forEach((v, i) => { ext.position.copy(c).addScaledVector(new THREE.Vector3(...v).normalize(), 0.62); ext.lookAt(c); ext.updateMatrixWorld(); vue(pl[i][0], pl[i][1], W / 2, H / 2, ext); });
 };
 window.montrer(new URLSearchParams(location.search).get('arme') ?? 'ak');
+// plus grand saut de l'avant-bras et de la main (degrés) entre deux instants d'un coup
+window.sauts = (id, coup) => {
+  let m = [0, 0, 0], av = null;
+  for (let t = 0.02; t < 0.99; t += 0.02) {
+    window.montrer(id, t, coup);
+    const pv = cur.userData.pivots.R, bras = pv.children.at(-1), q = [bras, bras.children.find((c) => Math.abs(c.quaternion.w) < 0.99999) ?? bras, pv].map((o) => o.getWorldQuaternion(new THREE.Quaternion()));
+    if (av) q.forEach((x, i) => { m[i] = Math.max(m[i], x.angleTo(av[i]) * 57.3); });
+    av = q;
+  }
+  return m.map(Math.round);
+};
 window.pret = true;
 </script>

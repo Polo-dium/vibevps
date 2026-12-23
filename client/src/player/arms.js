@@ -530,6 +530,7 @@ export function createArms(camera) {
   const POIGNET = new THREE.Vector3(0, 0, HAND_LOCAL_Z + 0.055);
   const PAUME = { poignee: new THREE.Vector3(0, -0.036, HAND_LOCAL_Z - 0.056), manche: new THREE.Vector3(0, -0.032, HAND_LOCAL_Z - 0.051) };
   const PLI_MAX = 1.45; // flexion maximale du poignet (rad)
+  const BIAIS_MAX = 0.38; // biais du manche dans la paume (rad)
   const _tX = new THREE.Vector3(), _tY = new THREE.Vector3(), _tZ = new THREE.Vector3(), _tD = new THREE.Vector3(), _tP = new THREE.Vector3(), _tV = new THREE.Vector3();
   const _tM = new THREE.Matrix4(), _tQ = new THREE.Quaternion();
   const poseTenue = { 1: null, [-1]: null };
@@ -557,6 +558,21 @@ export function createArms(camera) {
       _tV.set(side * 0.27, -0.5, 0.1);
       host.worldToLocal(camera.localToWorld(_tV)).sub(_tP).normalize();
       _tD.lerp(_tV, versEpaule).normalize();
+    }
+    // LAME AU BOUT D'UN PIVOT : la main tourne autour du manche jusqu'à ce que le
+    // poignet soit dans le prolongement de l'avant-bras (il cassait vers
+    // l'intérieur) — tout le temps, y compris en plein coup : un angle borné faisait
+    // sauter l'avant-bras au milieu des balayages
+    if (pv) {
+      const ecart = Math.atan2(_tV.copy(_tZ).cross(_tD).dot(_tX), _tZ.dot(_tD));
+      _tV.copy(_tX);
+      _tY.applyAxisAngle(_tV, ecart); _tZ.applyAxisAngle(_tV, ecart);
+      // …et le manche traverse la paume un peu en biais, comme en vrai
+      const biais = Math.max(-BIAIS_MAX, Math.min(BIAIS_MAX, Math.atan2(_tD.dot(_tX), Math.abs(_tD.dot(_tZ)))));
+      _tV.copy(_tY); _tX.applyAxisAngle(_tV, biais); _tZ.applyAxisAngle(_tV, biais);
+      if (globalThis.__mainsLog) console.log('tour', ecart.toFixed(2), 'pli', _tD.angleTo(_tZ).toFixed(2));
+      _tQ.setFromRotationMatrix(_tM.makeBasis(_tX, _tY, _tZ));
+      _tP.fromArray(grip.pos).sub(pv.userData.home).sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ));
     }
     const pli = _tD.angleTo(_tZ);
     if (pli > PLI_MAX) _tD.lerpVectors(_tZ, _tD, PLI_MAX / pli).normalize();
