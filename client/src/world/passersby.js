@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { tr } from '../i18n.js';
+import { EN, tr } from '../i18n.js';
+import { audio } from '../audio.js';
+import { PASSANTS, passantAuRang } from '../../../shared/passants.js';
+import { PHRASES } from '../../../shared/passants-textes.js';
+import { donnerVisage, visageDe } from './visages.js';
 import { roadHalf } from './roadfit.js';
 import { buildHuman } from './human.js';
 import { detail } from '../render/detail.js';
@@ -29,24 +33,17 @@ import { CROWD, CROWD_PLUS, preloadAvatars, buildAvatar, avatarsEnabled } from '
 // groupe s'enfuit. Clips : avatars.js (`group.userData.clip`), chargés à la
 // demande ; les humains sculptés (palier Bas) restent simplement debout.
 //
+// ILS PARLENT (23/12/2026, demande de Polo) : petites phrases ENREGISTRÉES
+// (shared/passants-textes.js), entendues de là où ils sont, lèvres comprises ; et
+// on peut aborder N'IMPORTE LEQUEL (E) : il s'arrête, se tourne, et la causette
+// passe par ui/talk.js comme avec un PNJ (micro, IA, même voix que ses petites
+// phrases). Qui il est : shared/passants.js, d'après son avatar.
+//
 // Trottoirs : les rues OSM décalées de part et d'autre (demi-largeur +
 // 1,2 m), découpées en tronçons rangés dans une grille de 40 m.
 
 const CELL = 40;
 const NEAR = 30, FAR = 85, DROP = 110; // apparition entre NEAR et FAR, recyclage au-delà de DROP
-
-// Petites phrases des passants (bulle au-dessus de la tête quand on les
-// croise) : une bulle à la fois, toutes les ~9 s au plus.
-const BARKS = {
-  jour: ['Fait beau, on se fait une terrasse ?', 'Y a pas un bouchon dans le coin ?', 'Ça caille ce matin, gone !',
-    'T’as vu la ficelle ? Encore en retard…', 'Je file aux Halles, y a des quenelles !', 'Gnafron est déjà au comptoir, tu crois ?',
-    'Salut gone !', 'Le Rhône est haut, hein ?', 'On monte à Fourvière ce soir ?', 'Allez l’OL !',
-    'Faut que je passe chez le Mère Brazier…', 'Encore des travaux, quelle gabegie !', 'Bonjour la compagnie !'],
-  nuit: ['Ça brille, la basilique, la nuit…', 'Un dernier pot de Beaujolais ?', 'Tu rentres comment, toi ?',
-    'Bonne nuit gone !', 'Y a du monde au concert, là-haut !'],
-  pluie: ['Quel temps de chien !', 'Ça mouille, ça mouille…', 'Encore oublié mon pépin !', 'Vivement la Fête des Lumières.'],
-  fuite: ['Au secours !', 'Mais t’es fada ?!', 'Police !!'],
-};
 
 export function createPassersby(ctx, data) {
   const count = detail.level === 'eleve' ? 26 : detail.level === 'moyen' ? 14 : 6;
@@ -107,7 +104,9 @@ export function createPassersby(ctx, data) {
   const HAIRS = [0x3a2c1e, 0x111111, 0x8a5a2b, 0xd9c08a, 0x6b6b6b];
   const people = [];
   for (let i = 0; i < count; i++) {
+    const fem = i % 2 === 1;
     const h = buildHuman({
+      fem,
       shirt: SHIRTS[Math.floor(rand() * SHIRTS.length)],
       pants: PANTS[Math.floor(rand() * PANTS.length)],
       skin: SKINS[Math.floor(rand() * SKINS.length)],
@@ -115,7 +114,7 @@ export function createPassersby(ctx, data) {
     });
     h.group.visible = false;
     ctx.scene.add(h.group);
-    const p = { h, seg: null, t: 0, dir: 1, speed: 1.2, phase: rand() * 10, flee: 0, lat: 0, k: 0.95 + rand() * 0.1 };
+    const p = { h, seg: null, t: 0, dir: 1, speed: 1.2, phase: rand() * 10, flee: 0, lat: 0, rang: i, fem, k: 0.95 + rand() * 0.1 };
     h.group.scale.setScalar(p.k);
     arm(p);
     people.push(p);
@@ -141,9 +140,10 @@ export function createPassersby(ctx, data) {
   function arm(p) {
     for (const m of p.h.hitMeshes) {
       m.userData.onHit = () => {
+        if (parle) for (const q of p.scene ? p.scene.members : [p]) if (q === parle) ctx.finCauserie?.(); // la causette s'arrête là
         // tout le groupe détale
         for (const q of p.scene ? p.scene.members : [p]) { q.flee = 6; q.speed = 4.2; }
-        say(p, pickBark('fuite'));
+        dire(p, 'fuite');
       };
       ctx.shootables.push(m);
     }
@@ -206,7 +206,7 @@ export function createPassersby(ctx, data) {
   bubble.userData.noShadow = true;
   bubble.userData.repereJeu = true; // masquée par le mode tournage
   ctx.scene.add(bubble);
-  let barkT = 4, barkOwner = null, barkLeft = 0;
+  let dernier = null, barkT = 4, barkOwner = null, barkLeft = 0;
   function say(p, text) {
     text = tr(text); // version anglaise (i18n.js)
     const g = bc.getContext('2d');
@@ -229,7 +229,118 @@ export function createPassersby(ctx, data) {
     barkOwner = p;
     barkLeft = 3.6;
   }
-  const pickBark = (kind) => BARKS[kind][Math.floor(Math.random() * BARKS[kind].length)];
+
+  // --- Ce qu'ils disent -----------------------------------------------------
+  const qui = (p) => (p.h.isAvatar ? p.model : passantAuRang(p.rang >> 1, p.fem));
+  const dites = {}; // jamais deux fois la même phrase d'affilée pour un timbre
+  function phrase(p, moment) {
+    const voix = PASSANTS[qui(p)].voix, l = PHRASES[voix], cle = voix + moment;
+    const choix = l.map((_, i) => i).filter((i) => l[i][0] === moment && i !== dites[cle]);
+    const i = dites[cle] = choix[Math.floor(Math.random() * choix.length)];
+    return { l: l[i], fichier: `passants/${voix}_${i}` };
+  }
+  let son = null, numero = 0;
+  // volume et côté d'où vient la voix (fwd : regard de la caméra)
+  function situation(p, player) {
+    const g = p.h.group.position, dx = g.x - player.x, dz = g.z - player.z, d = Math.hypot(dx, dz, g.y - player.y) || 1;
+    const n = Math.hypot(fwd.x, fwd.z) || 1;
+    return [Math.min(1, 2.4 / d) * Math.max(0, 1 - d / 26), 0.8 * (dz * fwd.x - dx * fwd.z) / (d * n)];
+  }
+  function dire(p, moment) {
+    const { l, fichier } = phrase(p, moment), n = ++numero;
+    son?.couper(); son = null;
+    say(p, moment === 'abord' && EN ? l[2] : l[1]);
+    if (EN) return; // (voix françaises)
+    audio.parole(fichier, ...situation(p, ctx.playerPos())).then((s) => {
+      if (!s) return;
+      if (n !== numero || barkOwner !== p || !p.h.group.visible) { s.couper(); return; }
+      son = s;
+      barkLeft = Math.max(barkLeft, s.duree + 0.5);
+      if (p.h.isAvatar) visageDe(p.h.group).then((v) => { if (son === s) { v?.parler(s.signal); s.taire = () => v?.parler(null); } }).catch(() => {});
+    });
+  }
+  function finirPhrase() {
+    son?.taire?.();
+    son?.couper();
+    son = null; barkOwner = null; barkLeft = 0; bubble.visible = false;
+  }
+
+  // --- Aborder quelqu'un ----------------------------------------------------
+  let cible = null, parle = null;
+  const connus = new Set();
+  const visages = {};
+  for (const id of Object.keys(PASSANTS)) { donnerVisage(ctx, id, () => (parle?.h.isAvatar ? parle.h.group : null)); visages[id] = ctx.visages[id]; }
+  const duoDe = (p) => (p.buddy ? [p.buddy, p] : p.lead ? [p, ...people.filter((q) => q.buddy === p)] : [p]);
+  const abord = { x: 0, y: 0, z: 0, r: 2.6, label: '', when: () => !!cible, action: () => aborder() };
+  ctx.interactables?.push(abord);
+  function aborder() {
+    if (parle) { ctx.finCauserie?.(); relacher(); return; } // E de nouveau : au revoir
+    const p = cible;
+    if (!p) return;
+    const id = qui(p), c = PASSANTS[id];
+    finirPhrase();
+    parle = p;
+    for (const q of duoDe(p)) { q.hold = true; q.holdT = 1e9; q.h.group.userData.clip = null; }
+    if (p.prop) p.h.setProp?.(null); // il raccroche
+    ctx.visages[id] = p.h.isAvatar ? visages[id] : undefined; // (sculpté : pas de visage articulé)
+    const ouvert = ctx.talkTo?.(id, {
+      title: c.nom, emoji: '💬', passant: true, timbre: c.voix, fin: relacher,
+      salut: () => { const { l, fichier } = phrase(p, 'abord'); return { texte: EN ? l[2] : l[1], voix: EN ? null : fichier, mine: l[3] }; },
+      fallback: () => tr(phrase(p, 'jour').l[1]),
+    });
+    if (ouvert) { connus.add(id); return; }
+    // pas de causette possible (IA coupée, moins de 16 ans) : une phrase, et il repart
+    dire(p, Math.random() < 0.5 ? 'abord' : 'jour');
+    for (const q of duoDe(p)) q.holdT = 5;
+  }
+  function relacher() {
+    const p = parle;
+    if (!p) return;
+    parle = null;
+    for (const q of duoDe(p)) {
+      q.hold = false;
+      q.h.talk?.(false);
+      q.h.group.userData.clip = q.stroll ? 'stroll' : null;
+    }
+    const sc = p.scene;
+    if (sc) {
+      sc.life = Math.max(sc.life, 12); sc.turn = 0;
+      if (sc.kind === 'solo') { p.h.group.userData.clip = sc.now; if (p.prop) p.h.setProp?.('phone'); }
+    }
+  }
+  // Quelqu'un qu'on a abordé (ou qui l'accompagne) : arrêté, tourné vers toi
+  function tenir(p, dt, player) {
+    const g = p.h.group;
+    const e = Math.atan2(g.position.x - player.x, g.position.z - player.z) - g.rotation.y;
+    g.rotation.y += Math.atan2(Math.sin(e), Math.cos(e)) * Math.min(1, dt * 5);
+    const cause = p === parle && !!(ctx.pnjParle?.() || (barkOwner === p && son && !son.finie));
+    g.userData.clip = cause ? null : p === parle ? 'listen' : 'listen2';
+    g.userData.far = false;
+    p.h.talk?.(cause);
+    p.phase += dt;
+    p.h.animate(p.phase, 0);
+    if ((p.holdT -= dt) <= 0) relacher();
+  }
+  // Une fois lâché, un groupe arrêté se remet face à face
+  const retourner = (g, yaw, dt) => { const e = yaw - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(e), Math.cos(e)) * Math.min(1, dt * 4); };
+  function viser(player) {
+    if (parle) cible = parle;
+    else {
+      cible = null;
+      let bd = abord.r;
+      const n = Math.hypot(fwd.x, fwd.z) || 1;
+      if (!ctx.isDriving?.()) for (const p of people) {
+        const g = p.h.group;
+        if (!g.visible || p.flee > 0 || p.fled) continue;
+        const dx = g.position.x - player.x, dz = g.position.z - player.z, d = Math.hypot(dx, dz);
+        if (d < bd && Math.abs(g.position.y - player.y) < 1.6 && (dx * fwd.x + dz * fwd.z) / (d * n || 1) > 0.82) { bd = d; cible = p; }
+      }
+    }
+    if (!cible) return;
+    const g = cible.h.group.position, id = qui(cible), c = PASSANTS[id];
+    abord.x = g.x; abord.z = g.z; abord.y = g.y + 1.2; // (sous le visage, qu’on le voie parler)
+    abord.label = parle ? `Dire au revoir à ${c.nom}` : connus.has(id) ? `Parler à ${c.nom}` : /female/.test(id) ? 'Parler à la passante' : 'Parler au passant';
+  }
 
   const look = new THREE.Vector3();
   const fwd = new THREE.Vector3();
@@ -309,6 +420,7 @@ export function createPassersby(ctx, data) {
       g.userData.baseY = y;
       // en rond, tournés vers le centre (regard -z au repos)
       if (n > 1) g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
+      m.yaw = g.rotation.y;
       g.visible = true;
       m.h.clearTint?.();
       m.speed = 1.2;
@@ -333,9 +445,10 @@ export function createPassersby(ctx, data) {
   function updateScenes(dt, player, camDir, first) {
     for (const sc of scenes) {
       const dx = sc.x - player.x, dz = sc.z - player.z, dist = Math.hypot(dx, dz);
-      sc.life -= dt;
+      const tenu = sc.members.some((m) => m.hold);
+      if (!tenu) sc.life -= dt;
       const unseen = (dx * camDir.x + dz * camDir.z) / (dist || 1) < 0.2 || dist > 70;
-      if (first || !sc.seg || dist > DROP || (sc.life <= 0 && unseen)) {
+      if (first || !sc.seg || (dist > DROP && !tenu) || (sc.life <= 0 && unseen && !tenu)) {
         if (sc.members.some((m) => m.fled)) continue; // on attend la fin de la fuite
         placeScene(sc, player, camDir, first);
         continue;
@@ -351,21 +464,24 @@ export function createPassersby(ctx, data) {
       if (sc.kind === 'groupe') {
         // la parole tourne ; de temps en temps tout le monde rit
         if (sc.laugh > 0) sc.laugh -= dt;
-        if ((sc.turn -= dt) <= 0) {
+        if (tenu) sc.laugh = 0;
+        else if ((sc.turn -= dt) <= 0) {
           sc.turn = 3 + Math.random() * 3.5;
           sc.speaker = (sc.speaker + 1 + Math.floor(Math.random() * (sc.members.length - 1))) % sc.members.length;
           sc.alt = Math.random() < 0.5;
           if (Math.random() < 0.22) sc.laugh = 2.6;
         }
         sc.members.forEach((m, i) => {
-          if (m.fled) return;
-          const g = m.h.group, sp = i === sc.speaker;
+          if (m.fled || m.hold) return;
+          const g = m.h.group, sp = i === sc.speaker && !tenu;
+          retourner(g, m.yaw, dt);
           g.userData.clip = sc.laugh > 0 ? 'laugh' : sp ? (sc.alt ? 'talk2' : null) : (i + (sc.alt ? 1 : 0)) % 2 ? 'listen' : 'listen2';
           m.h.talk?.(sp && sc.laugh <= 0);
         });
       } else {
         const m = sc.members[0], g = m.h.group;
-        if (!m.fled) {
+        if (!m.fled && !m.hold) {
+          if (sc.wave <= 0) retourner(g, sc.yaw, dt);
           // salut au joueur qui passe tout près (une fois par scène)
           if (sc.wave > 0) {
             sc.wave -= dt;
@@ -379,6 +495,7 @@ export function createPassersby(ctx, data) {
       }
       for (const m of sc.members) {
         if (m.fled) continue;
+        if (m.hold) { tenir(m, dt, player); continue; }
         const g = m.h.group;
         if (!m.h.isAvatar && avatarNames.length && Math.abs(dx) + Math.abs(dz) > 45) upgrade(m);
         g.userData.far = far;
@@ -396,10 +513,12 @@ export function createPassersby(ctx, data) {
     const cam = ctx.camera;
     fwd.set(0, 0, -1);
     if (cam) cam.getWorldDirection(fwd);
+    viser(player);
     if (segs.length) updateScenes(dt, player, fwd, !started);
     for (const p of people) {
       // membre d'une scène : géré par elle, sauf s'il s'enfuit
       if (p.scene && !p.fled) continue;
+      if (p.hold) { tenir(p, dt, player); continue; }
       // duo : le second marche à côté du premier
       if (p.buddy) {
         const L = p.buddy, g = p.h.group;
@@ -441,6 +560,7 @@ export function createPassersby(ctx, data) {
         const d = Math.hypot(sc.x - x, sc.z - z);
         if (d < 3.2) want = Math.min(want, -0.85 * (1 - Math.max(0, d - 1.6) / 1.6));
       }
+      if (parle && Math.hypot(parle.h.group.position.x - x, parle.h.group.position.z - z) < 3) want = -0.85;
       p.lat += (want - p.lat) * Math.min(1, dt * 3);
       // pas encore réaliste : on l'échange dès qu'il est loin (invisible à l'œil)
       if (!p.h.isAvatar && avatarNames.length && Math.abs(x - player.x) + Math.abs(z - player.z) > 45) upgrade(p);
@@ -459,26 +579,31 @@ export function createPassersby(ctx, data) {
     }
     started = true;
 
-    // Bulle : suit son passant, puis une nouvelle phrase au plus proche
+    // Phrase en cours : la bulle et la voix suivent leur passant ; puis le suivant
     if (barkLeft > 0) {
       barkLeft -= dt;
       const g = barkOwner?.h.group;
-      if (barkLeft <= 0 || !g?.visible) { bubble.visible = false; barkLeft = 0; }
-      else bubble.position.set(g.position.x, g.position.y + 2.15, g.position.z);
+      if (barkLeft <= 0 || !g?.visible) finirPhrase();
+      else {
+        bubble.position.set(g.position.x, g.position.y + 2.15, g.position.z);
+        if (son && !son.finie) son.situer(...situation(barkOwner, player));
+      }
     } else if ((barkT -= dt) <= 0) {
-      barkT = 7 + Math.random() * 5;
-      let best = null, bd = 9;
+      barkT = 8 + Math.random() * 7;
+      if (parle || ctx.isDriving?.() || ctx.causerie?.()) return;
+      let best = null, bd = 10;
       for (const p of people) {
-        if (!p.seg || !p.h.group.visible) continue;
-        const d = Math.hypot(p.h.group.position.x - player.x, p.h.group.position.z - player.z);
+        // (ceux d'un groupe aussi ; pas quelqu'un qui téléphone)
+        if (!p.h.group.visible || p.prop || p.flee > 0) continue;
+        const g = p.h.group.position, d = Math.hypot(g.x - player.x, g.z - player.z, (g.y - player.y) * 3) * (p === dernier ? 2.5 : 1);
         if (d < bd) { bd = d; best = p; }
       }
       if (best) {
-        const kind = (ctx.env?.daylight ?? 1) < 0.35 ? 'nuit' : rainAmount() > 0.3 && Math.random() < 0.6 ? 'pluie' : 'jour';
-        say(best, pickBark(kind));
+        dernier = best;
+        dire(best, rainAmount() > 0.3 && Math.random() < 0.6 ? 'pluie' : (ctx.env?.daylight ?? 1) < 0.35 ? 'nuit' : 'jour');
       }
     }
   });
-  ctx.passersby = { people, scenes };
+  ctx.passersby = { people, scenes, dire, qui, get parle() { return parle; } };
   return { people };
 }

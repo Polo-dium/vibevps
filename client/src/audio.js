@@ -1292,6 +1292,24 @@ export const audio = {
     this._voix = { src, g, signal: enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx)) };
     return buf.duration;
   },
+  /** Phrase d'un passant, SITUÉE dans la rue (plusieurs à la fois, ne coupe pas la
+   *  réplique d'une salle ou d'une quête). → { situer(vol, pan), signal, finie, couper }, ou null. */
+  async parole(nom, vol = 1, pan = 0) {
+    if (!ctx) return null;
+    const buf = await Promise.resolve(this.chargerVoix(nom)).catch(() => null);
+    if (!buf?.duration) return null;
+    const src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
+    src.buffer = buf; g.gain.value = vol; p.pan.value = pan;
+    src.connect(g).connect(p).connect(master);
+    const o = { duree: buf.duration, finie: false,
+      situer(v, q) { g.gain.setTargetAtTime(v, ctx.currentTime, 0.06); p.pan.setTargetAtTime(q, ctx.currentTime, 0.06); },
+      couper() { g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04); try { src.stop(ctx.currentTime + 0.2); } catch { /* déjà finie */ } } };
+    src.onended = () => { o.finie = true; g.disconnect(); p.disconnect(); };
+    src.start();
+    const t0 = ctx.currentTime;
+    o.signal = enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx));
+    return o;
+  },
   /** Ouverture de la bouche (0 à 1) de la réplique enregistrée en cours, pour world/visage.js. */
   signalVoix() { return this._voix?.signal ?? null; },
   taire() {
