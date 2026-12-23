@@ -7,6 +7,7 @@
 //   seuil : vitesse (m/s) à partir de laquelle il lâche ; perte : part d'élan prise
 //   elan : part de la vitesse de la voiture qu'il emporte ; haut : ce qui le soulève
 //   bas : hauteur du coup, en part de la demi-hauteur (0,6 ; plus bas = il culbute)
+//   mat : poteau à bras (flèches, feux) : seul le mât compte pour le choc avec le sol
 //   son : bruit (audio.casse) ; eclats : [nombre, teintes] de petits débris
 export const SORTES = {
   chaise: { seuil: 3, perte: 0.02, elan: 1.12, haut: 0.32, son: 'bois' },
@@ -20,11 +21,11 @@ export const SORTES = {
   velo: { seuil: 4, perte: 0.05, elan: 0.9, haut: 0.25, son: 'metal' },
   banc: { seuil: 4, perte: 0.06, elan: 0.8, haut: 0.34, bas: 0.12, son: 'bois', eclats: [12, [0x6b4a2c, 0x4a3420]] },
   arceau: { seuil: 5, perte: 0.06, elan: 0.75, haut: 0.16, son: 'metal' },
-  panneau: { seuil: 5, perte: 0.07, elan: 0.8, haut: 0.12, son: 'metal' },
+  panneau: { seuil: 5, perte: 0.07, elan: 0.8, haut: 0.12, mat: true, son: 'metal' },
   potelet: { seuil: 5, perte: 0.06, elan: 0.85, haut: 0.2, son: 'metal' },
   boite: { seuil: 6, perte: 0.1, elan: 0.75, haut: 0.22, son: 'metal', eclats: [24, [0xffffff, 0xf4f1e8, 0xe6ecf5]] },
   incendie: { seuil: 8, perte: 0.18, elan: 0.6, haut: 0.25, son: 'metal' },
-  feu: { seuil: 8, perte: 0.15, elan: 0.6, haut: 0.06, son: 'metal', eclats: [10, [0xff3020, 0x30ff80, 0xffd040]] },
+  feu: { seuil: 8, perte: 0.15, elan: 0.6, haut: 0.06, mat: true, son: 'metal', eclats: [10, [0xff3020, 0x30ff80, 0xffd040]] },
   arbre: { seuil: 9, perte: 0.34, son: 'arbre' },
 };
 export const HAUT_ARBRE = 9; // m : au-delà, l'arbre tient bon
