@@ -102,7 +102,7 @@ export function buildGaresCham(ctx, { data, H, notify }) {
       const p = P(voie, d, e, 0.6), t = P(voie, d, e, h);
       ext.barre(p, t, 0.2, ACIER);
       for (const s of [-1, 1]) ext.barre([t[0], t[1] - 0.9, t[2]], P(voie, d, e + s * demi * 0.7, h + 0.26), 0.09, ACIER);
-      cols.push({ minX: p[0] - 0.16, maxX: p[0] + 0.16, minZ: p[2] - 0.16, maxZ: p[2] + 0.16, minY: p[1], maxY: p[1] + 3 });
+      cols.push({ minX: p[0] - 0.16, maxX: p[0] + 0.16, minZ: p[2] - 0.16, maxZ: p[2] + 0.16, minY: p[1], maxY: p[1] + 3, obb: [p[0], p[2], 0, 0.16, 0.16] }); // (obb : jamais posé sur son sommet)
     }
     for (let d = d0 + 9; d < d1 - 4; d += 20) { // bancs de mélèze, dos à dos
       const r = repere(voie, d), a = Math.atan2(r.tx, r.tz), p = P(voie, d, e, 0.62);
@@ -178,7 +178,7 @@ export function buildGaresCham(ctx, { data, H, notify }) {
   const RM = poserRame(vM, 0, { n: 3, livree: 'vallee', nom: 'rame-vallee' });
   const D = 2750;
   tete(vM, D, 1, 42);
-  const quaiM = P(vM, 0, cM * 4.2, 0.65);
+  const quaiM = P(vM, -5, cM * 3.4, 0.65); // entre deux poteaux de la marquise
   const capM = Math.atan2(-(-r0.tz * cM), -(r0.tx * cM)); // dos au train
   const liaison = creerLiaison(ctx, train, {
     voie: vM, D, ville: null, ici: 'Chamonix-Mont-Blanc', la: 'Lyon-Part-Dieu', tissu: 0x7d2027,
