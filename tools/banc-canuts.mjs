@@ -1,6 +1,7 @@
 // Banc des canuts : planche des soies et du foulard (page vide), sans le jeu.
+// --quoi=ville : le vrai jeu et son serveur (entrer à pied, tisser jusqu'au foulard, la nuit) ; vraie carte.
 // --quoi=atelier : la salle, la façade et une partie de tissage, sur un faux ctx (pas de ville).
-//   node tools/banc-canuts.mjs [--quoi=soies|atelier|jeu] [--url=http://localhost:5173] [--out=/tmp/canuts-img]
+//   node tools/banc-canuts.mjs [--quoi=soies|atelier|jeu|ville] [--url=http://localhost:5173] [--out=/tmp/canuts-img]
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -13,8 +14,9 @@ const page = await browser.newPage({ viewport: { width: 800, height: 500 } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message));
 page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)));
 await page.addInitScript((r) => { window.__racine = r; }, path.resolve(new URL('..', import.meta.url).pathname));
-await page.goto(`${URL_JEU}/labo.html`);
 const QUOI = arg('quoi', 'soies');
+if (QUOI === 'ville') { await ville(); await browser.close(); process.exit(0); }
+await page.goto(`${URL_JEU}/labo.html`);
 if (QUOI !== 'soies') { await atelier(); await browser.close(); process.exit(0); }
 const img = await page.evaluate(async () => {
   const src = await (await fetch('/src/world/soie.js')).text();
@@ -103,4 +105,50 @@ async function atelier() {
   console.log('serveur', JSON.stringify(await page.evaluate(() => [serveur.cm, serveur.envois])));
   await page.evaluate(() => ctx.canut.lever()); await page.waitForTimeout(400);
   await page.evaluate(() => { serveur.cm = 1200; return window.tissage.lire(); }); await page.evaluate(() => ctx.canut.casier()); await page.waitForTimeout(400); await photo('jeu-casier');
+}
+
+async function ville() {
+  const CYCLE = 600000, base = Math.floor(Date.now() / CYCLE) * CYCLE + 0.3 * CYCLE;
+  await page.setViewportSize({ width: 800, height: 450 });
+  await page.addInitScript(([t, p]) => {
+    const d0 = Date.now(), vrai = Date.now.bind(Date); Date.now = () => t + (vrai() - d0) % 60000;
+    for (const [k, v] of Object.entries({ lyon_quality: p, lyon_quality_manual: '1', lyon_lang: 'fr', lyon_tuto_done: '1', lyon_age16: '1' })) localStorage.setItem(k, v);
+  }, [base, arg('palier', 'bas')]);
+  await page.goto(`${URL_JEU}/?debug&meteo=clair&noloin&nomatieres`);
+  await page.fill('input[placeholder="Ton pseudo"]', `Banc${Math.floor(performance.now()) % 1e6}`);
+  await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
+  await page.waitForFunction(() => window.__game?.ctx?.canut && window.__game.ctx.worldBound, null, { timeout: 400000 });
+  await page.waitForTimeout(9000);
+  const photo = async (n) => { const [img, i] = await page.evaluate(() => new Promise((ok) => { const g = window.__game; g.post.render = window.__rendre; setTimeout(() => { const r = g.renderer; g.post.render(); ok([r.domElement.toDataURL('image/jpeg', 0.88), g.state.benchCalls ?? r.info.render.calls]); }, 2500); })); fs.writeFileSync(`${OUT}/${n}.jpg`, Buffer.from(img.split(',')[1], 'base64')); console.log(n, i); };
+  await page.evaluate(() => { const g = window.__game; window.__rendre = g.post.render.bind(g.post); window.W = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.voir = (u, w, yaw, pitch, haut = 0.1) => { const [x, z] = g.ctx.canut.monde(u, w); g.controls.teleport(x, (w > -0.6 ? g.ctx.canut.sol : g.ctx.terrainHeight(x, z)) + haut, z); g.ctx.setLook(yaw, pitch); }; });
+  console.log('atelier', JSON.stringify(await page.evaluate(() => { const c = window.__game.ctx; return { pois: c.pois.find((p) => p.id === 'atelier-canuts'), sol: c.canut.sol, rue: c.terrainHeight(...c.canut.monde(3.5, -3)), ateliers: c.ateliersCanuts && { fenetres: c.ateliersCanuts.fenetres, n: c.ateliersCanuts.ateliers.length } }; })));
+  await page.evaluate(() => window.voir(6.5, -9, 0, 0.16)); await photo('ville-rue');
+  // entrer à pied par la porte ; et buter contre le mur d'à côté
+  console.log('à pied', JSON.stringify(await page.evaluate(async () => {
+    const g = window.__game, A = g.ctx.canut, r = {}; g.post.render = () => {};
+    for (const [n, u] of [['porte', 3.55], ['fenetre', 1.5], ['cochere', 12.7]]) {
+      window.voir(u, -2.4, A.place.cap, 0); await window.W(300);
+      g.controls.setTouchMove(0.5, 0); await window.W(2600); g.controls.setTouchMove(0, 0); await window.W(200);
+      const p = g.controls.position, l = A.local(p.x, p.z); r[n] = [+l[0].toFixed(2), +l[1].toFixed(2), +(p.y - A.sol).toFixed(2), A.dansSalle(p)];
+    }
+    return r;
+  })));
+  await page.evaluate(() => window.voir(2.2, 1.0, -1.12, 0.02)); await photo('ville-salle');
+  // tisser pour de vrai, jusqu'au premier foulard
+  console.log('tisser', JSON.stringify(await page.evaluate(async () => {
+    const g = window.__game, A = g.ctx.canut, G = [0, 1, 2, 1]; g.post.render = () => {};
+    const [x, z] = A.monde(5.0, 1.1); g.controls.teleport(x, A.sol + 0.05, z); await window.W(600);
+    const it = A.points.metier, pres = Math.hypot(it.x - x, it.z - z) < it.r && it.when(); it.action(); await window.W(500);
+    const t0 = performance.now(); let fini = null;
+    while (performance.now() - t0 < 110000) { const p = A.partie(); if (!p) break; if (p.dans < 0.03 || p.attend) A.jouer(G[p.prochain]); if (document.querySelector('.ts-gain.on')) { fini = Math.round((performance.now() - t0) / 1000); break; } await window.W(10); }
+    return { pres, fini, partie: A.partie() };
+  })));
+  await page.evaluate(() => { window.__game.post.render = window.__rendre; }); await page.waitForTimeout(1500); await page.screenshot({ path: `${OUT}/ville-gain.jpg`, type: 'jpeg', quality: 86 });
+  console.log('debout', JSON.stringify(await page.evaluate(async () => { const g = window.__game, A = g.ctx.canut; A.lever(); await window.W(900); const p = g.controls.position, l = A.local(p.x, p.z); return { ou: l.map((v) => +v.toFixed(2)), y: +(p.y - A.sol).toFixed(2), soie: g.ctx.soiePortee, engin: g.state.engin, libre: !g.state.overlayOpen }; })));
+  // la nuit : la façade, puis l'atelier de quartier le plus proche
+  await page.evaluate(() => { globalThis.__forcePhase = 0.72; window.voir(6.5, -9, 0, 0.16); }); await page.waitForTimeout(3000); await photo('ville-nuit');
+  await page.evaluate(() => { const c = window.__game.ctx, L = c.ateliersCanuts?.ateliers ?? [], p = c.canut.monde(5, -5), a = [...L].sort((q, r) => Math.hypot(q.x - p[0], q.z - p[1]) - Math.hypot(r.x - p[0], r.z - p[1]))[0]; if (!a) return; let best = null; for (let k = 0; k < 24; k++) for (const d of [13, 17]) { const x = a.x + Math.cos(k * Math.PI / 12) * d, z = a.z + Math.sin(k * Math.PI / 12) * d; if (c.colliders.nearby(x, z, 1.5).some((q) => q.maxY > c.terrainHeight(x, z) + 1)) continue; if (c.wallFlat) { let ok = true; const W = c.wallFlat; for (let i = 0; i + 3 < W.length && ok; i += 4) { const f = (ax, az, bx, bz, px, pz) => (bx - ax) * (pz - az) - (bz - az) * (px - ax); if (Math.hypot(W[i] - x, W[i + 1] - z) > 60) continue; const ex = a.x + (x - a.x) * 0.06, ez = a.z + (z - a.z) * 0.06; if (f(x, z, ex, ez, W[i], W[i + 1]) * f(x, z, ex, ez, W[i + 2], W[i + 3]) < 0 && f(W[i], W[i + 1], W[i + 2], W[i + 3], x, z) * f(W[i], W[i + 1], W[i + 2], W[i + 3], ex, ez) < 0) ok = false; } if (!ok) continue; } best ??= [x, z]; } best ??= [a.x + 14, a.z]; const y = c.terrainHeight(...best); window.__game.controls.teleport(best[0], y + 0.1, best[1]); c.setLook(Math.atan2(-(a.x - best[0]), -(a.z - best[1])), Math.atan2(a.y - y - 1.6, Math.hypot(a.x - best[0], a.z - best[1])) * 0.75); });
+  await page.waitForTimeout(3000); await photo('ville-fenetres');
+  console.log('son du voisin', await page.evaluate(() => window.__game.ctx.ateliersCanuts?.volume));
 }
