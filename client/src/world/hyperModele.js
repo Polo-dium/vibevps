@@ -115,13 +115,14 @@ export function habiller(rig) {
   rig.habillee = false;
   rig.glaces = () => dedans && Boolean(cabine && coque); // rétroviseurs à montrer (render/retros.js)
   rig.tableau = (dt, v, ctx) => cabine?.maj(dt, v, ctx);
-  rig.cabine = chargerHyper('dedans').then((M) => {
+  // (75 Mo de textures : seulement quand on s'approche ou qu'on prend le volant)
+  rig.chargerCabine = () => (rig.cabine ??= chargerHyper('dedans').then((M) => {
     if (!M?.planche || !M.volant || !M.porte || !M.retro) return false;
     cabine = creerHabitacle(M);
     rig.sway.add(cabine.groupe);
     voir();
     return true;
-  });
+  }));
   rig.pret = chargerHyper('pres').then((M) => {
     if (!M) return false;
     coque = new THREE.Group();

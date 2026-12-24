@@ -288,6 +288,7 @@ export function createDriveFx(ctx, controls, ui) {
     rig.sway.rotation.set(susp.pitch, 0, susp.roll);
     rig.setBrake(v.braking ? 1 : 0);
     rig.setLights(carLights.value);
+    rig.chargerCabine?.();
     rig.setInterieur?.(!v.thirdPerson); // (hypersportive : coque dehors, habitacle dedans)
     if (!v.thirdPerson) rig.tableau?.(dt, v, ctx);
 

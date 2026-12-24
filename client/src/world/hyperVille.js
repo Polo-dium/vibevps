@@ -126,6 +126,7 @@ function exposer(ctx, o) {
       });
     }
     if (age > 6 && d < 120 && (loin || manque) && !rig) { o.charger(); lerig(); rig.group.visible = false; }
+    if (d < 16) rig?.chargerCabine?.();
     const pres = Boolean(rig) && (rig.habillee || manque) && d < PRES;
     if (rig) rig.group.visible = pres;
     if (loin) loin.visible = !pres && d < LOIN;

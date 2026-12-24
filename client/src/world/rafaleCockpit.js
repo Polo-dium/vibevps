@@ -65,9 +65,9 @@ function matiere(src, objet, cuve) {
           #else
           vec3 h = vec3( 0.7 );
           #endif
-          vec3 ciel = mix( h, h * vec3( 0.42, 0.6, 0.95 ), smoothstep( 0.0, 0.7, R.y ) );
-          vec3 terre = h * vec3( 0.36, 0.38, 0.34 );
-          gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( terre, ciel, smoothstep( -0.05, 0.03, R.y ) ) * 0.85, ckGlace );
+          vec3 ciel = mix( h, h * vec3( ${std ? '0.16, 0.34, 0.88' : '0.42, 0.6, 0.95'} ), smoothstep( 0.0, 0.7, R.y ) );
+          vec3 terre = h * vec3( ${std ? '0.105, 0.12, 0.093' : '0.36, 0.38, 0.34'} ); // (Élevé : image linéaire, l'écran vient après)
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( terre, ciel, smoothstep( -0.05, 0.03, R.y ) ) * ${std ? '0.7' : '0.85'}, ckGlace );
         }` : ''}`);
   };
   m.customProgramCacheKey = () => `rafale-cockpit|${std}|${cuve}`;

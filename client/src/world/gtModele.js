@@ -64,8 +64,10 @@ function matiere(src, feux, teinte, objet) {
   return m;
 }
 // vitres : à peine fumées, le ciel dedans en rasant ; invisibles du siège (faces vers dehors)
-let verre = null;
-function vitrage() {
+let verre = null, verrePlein = null;
+// (`plein` : glace presque noire, tant que l'habitacle n'est pas chargé)
+function vitrage(plein) {
+  if (plein) { if (!verrePlein) { const v = vitrage(); verrePlein = v.clone(); verrePlein.opacity = 0.93; verrePlein.defines = { NO_SNOW: '' }; verrePlein.onBeforeCompile = v.onBeforeCompile; } return verrePlein; }
   if (verre) return verre;
   verre = new THREE.MeshLambertMaterial({ color: 0x0a0e11, transparent: true, opacity: 0.5, depthWrite: false });
   verre.defines = { NO_SNOW: '' };
@@ -105,7 +107,7 @@ function plaques() {
 /** habille un rig de createCarRig('gt') */
 export function habillerGt(rig) {
   const feux = { lights: { value: 0 }, brake: { value: 0 } }, teinte = uTeinte(rig.paint);
-  let dedans = false, coque = null, cabine = null, caisse = null;
+  let dedans = false, coque = null, cabine = null, caisse = null, glaces = null;
   const voir = () => {
     const vrai = Boolean(cabine && coque);
     rig.oeil = vrai ? OEIL_GT : undefined;
@@ -126,8 +128,8 @@ export function habillerGt(rig) {
     if (!M?.caisse) return false;
     coque = new THREE.Group();
     caisse = M.caisse.clone(); caisse.material = matiere(M.caisse.material, feux, teinte, M.caisse); caisse.castShadow = caisse.receiveShadow = true;
-    const v = M.vitres.clone(); v.material = vitrage(); v.renderOrder = 2;
-    coque.add(caisse, v, ...plaques());
+    glaces = M.vitres.clone(); glaces.material = vitrage(!cabine); glaces.renderOrder = 2;
+    coque.add(caisse, glaces, ...plaques());
     for (const h of [HUB.av, HUB.ar]) for (const s of [-1, 1]) {
       const f = new THREE.Mesh(FOND, NOIR); f.scale.setScalar(HUB.r * 1.1); f.position.set(0.63 * s, h.y, h.z);
       const a = new THREE.Mesh(ARCHE, NOIR); a.scale.set(0.24, HUB.r * 1.09, HUB.r * 1.09); a.position.set(0.75 * s, h.y, h.z);
@@ -144,15 +146,17 @@ export function habillerGt(rig) {
       g.position.x = -X_ROUE * s; w.pivot.position.set(X_ROUE * s, h.y, h.z); w.roll.add(g);
     });
     rig.habillee = true; voir();
-    // l'habitacle ensuite : on le devine derrière les vitres
-    rig.cabine = chargerHyper('dedans').then((H) => {
-      if (!H?.planche || !M.garniture) return false;
-      cabine = creerHabitacle(H, { garniture: M.garniture, decal: DECAL });
-      rig.sway.add(cabine.groupe); voir();
-      return true;
-    });
-    return true;
+    return M;
   });
+  // l'habitacle (75 Mo de textures) : seulement quand on s'approche ou qu'on prend le volant ;
+  // on le voit alors derrière les vitres
+  rig.chargerCabine = () => (rig.cabine ??= rig.pret.then(async (M) => {
+    const H = M && await chargerHyper('dedans');
+    if (!H?.planche || !M.garniture) return false;
+    cabine = creerHabitacle(H, { garniture: M.garniture, decal: DECAL });
+    rig.sway.add(cabine.groupe); glaces.material = vitrage(); voir();
+    return true;
+  }));
   return rig;
 }
 
