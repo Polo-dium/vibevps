@@ -349,6 +349,10 @@ async function main() {
     way["barrier"~"^(wall|hedge)$"](${B});
     node["natural"="tree"](${B});
     node["amenity"="place_of_worship"](${B});
+    nwr["historic"~"^(castle|manor|ruins|tower|wayside_cross|monument)$"](${B});
+    nwr["sport"~"shooting"](${B}); nwr["leisure"="shooting_range"](${B});
+    nwr["tourism"~"^(viewpoint|attraction|museum)$"](${B});
+    way["highway"="raceway"](${B});
   );out geom;`);
   const data = { elements: [] };
   const vus = new Set();
@@ -389,10 +393,20 @@ async function main() {
     version: 1, ville: id, nom: V.nom, origin: [V.lat, V.lon], scale: 1, hScale: 1, bound: V.half,
     relief, far, buildings: [], roads: [], rails: [], aerialways: [], pistes: [], water: [], rivers: [], land: [], peaks: [], places: [],
   };
-  if (V.civil) Object.assign(out, { murets: [], arbres: [], eglises: [] });
+  if (V.civil) Object.assign(out, { murets: [], arbres: [], eglises: [], lieux: [] });
   for (const el of data.elements) {
     if (el.exclu) continue;
     const t = el.tags ?? {};
+    // lieux remarquables : [x, z, genre, nom] (château, stand de tir, point de vue…)
+    if (V.civil && (t.historic || t.sport || t.leisure === 'shooting_range' || t.tourism)) {
+      const g = el.type === 'node' ? [el] : el.geometry ?? (el.members ?? []).flatMap((m) => m.geometry ?? []);
+      const k = /shooting/.test(t.sport ?? '') || t.leisure === 'shooting_range' ? 'tir' : t.historic ?? t.tourism;
+      if (g.length && k) {
+        const [x, z] = toXZ(g.reduce((a, q) => a + q.lat, 0) / g.length, g.reduce((a, q) => a + q.lon, 0) / g.length).map(r1);
+        out.lieux.push([x, z, k, t.name ?? '']);
+        console.log(`  lieu : ${k} « ${t.name ?? ''} » ${x}, ${z}${t.wikipedia ? ` (${t.wikipedia})` : ''}`);
+      }
+    }
     if (el.type === 'node') {
       const [x, z] = toXZ(el.lat, el.lon).map(r1);
       if (V.civil && t.natural === 'tree') { out.arbres.push(x, z); continue; }
