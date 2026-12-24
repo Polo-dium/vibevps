@@ -4703,7 +4703,16 @@ export function buildGreenery(ctx, data, rand, full = false) {
     // bord — l'arbre était rejeté, et les montées de Fourvière sortaient en saignées nues dans le bois. On
     // cherche son pied au bord de la rue (jusqu'à un rayon de couronne + 2 m) ; le houppier la recouvre.
     const DIRS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
-    const libre = (x, z) => !onRoad(x, z) && !inWater(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
+    // les vrais arbres ne consomment aucun rand() : eau d'aujourd'hui (les quais rendus à la terre
+    // gardent leurs platanes), pas contre le muret (bouquinistes) ni sur une passerelle
+    const W = ctx.waterMask;
+    const mouille = (x, z) => {
+      if (!W) return inWater(x, z);
+      if (W.isWater(x, z)) return true;
+      const pres = W.isWater(x + 6, z) || W.isWater(x - 6, z) || W.isWater(x, z + 6) || W.isWater(x, z - 6);
+      return (pres && (ctx.rive?.lire(x, z)?.d ?? 9) < 1.9) || !!ctx.surPasserelle?.(x, z);
+    };
+    const libre = (x, z) => !onRoad(x, z) && !mouille(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
     const auBord = (x, z, r) => {
       for (let d = 2; d <= r + 2; d += 1.5) {
         for (const [ux, uz] of DIRS) if (libre(x + ux * d, z + uz * d) && libre(x + ux * (d + 0.8), z + uz * (d + 0.8))) return [x + ux * (d + 0.8), z + uz * (d + 0.8)];
@@ -4716,7 +4725,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
       const h = L.h[i];
       if (h < 4) { non('petit'); continue; }
       if (dessine(x, z)) { non('dessine'); continue; }
-      if (inWater(x, z)) { non('eau'); continue; }
+      if (mouille(x, z)) { non('eau'); continue; }
       if (inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
       if (onFicelle(x, z)) { non('ficelle'); continue; }
       if (onRoad(x, z)) {
