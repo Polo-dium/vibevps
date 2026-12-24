@@ -18,7 +18,7 @@ await p.addInitScript((q) => {
   localStorage.setItem('lyon_quality', q); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1'); localStorage.setItem('lyon_age16', '1');
   // faux micro : rejoue window.__dit = [[{ t, c, final }…]…] (une liste de résultats par événement)
   window.__ecoutes = 0;
-  window.webkitSpeechRecognition = class {
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
     start() {
       window.__ecoutes++;
       const L = window.__dit?.shift() ?? []; let k = 0;
@@ -66,7 +66,7 @@ await photo('3-geste-de-dos');
 // le regard tourne, pas le corps
 J('corps fixe', await dire(async () => { const g = window.__game, a = g.controls.netState().ry; g.controls.setLook(g.controls.yaw + 2.4, -0.1); await new Promise((r) => setTimeout(r, 900)); return [a, g.controls.netState().ry, +g.controls.yaw.toFixed(2)]; }));
 await photo('4-geste-de-face');
-await dire(() => window.__game.ctx.emotes.jouer(4)); await p.waitForTimeout(1700); await photo('5-doigt');
+await dire(() => window.__game.ctx.emotes.jouer(4)); await p.waitForTimeout(700); await photo('5-doigt');
 J('fin du doigt', await (async () => { await p.waitForTimeout(2600); return dire(() => [window.__game.ctx.emotes.enCours?.id ?? null, window.__game.controls.netState().em ?? 0, window.__game.ctx.selfPose]); })());
 await dire(() => window.__game.ctx.emotes.jouer(6)); await p.waitForTimeout(1500);
 await dire(() => window.__game.controls.setTouchMove(1, 0)); await p.waitForTimeout(700);

@@ -1,7 +1,7 @@
 // EMOTES SUR UN BANC À FOND UNI (page légère, sans la ville) : une planche par
 // personnage, chaque geste de face, de dos ou de trois quarts, images datées.
 //   node tools/banc-emotes.mjs [--url=http://localhost:5173] [--out=/tmp/emotes]
-//     [--noms=military_male_02,female_adult_01] [--gestes=doigt,assis] [--angle=0.5] [--sculpte]
+//     [--noms=military_male_02,female_adult_01] [--gestes=doigt,assis] [--angle=0.5] [--plage=2.8,3.3] [--sculpte]
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -14,7 +14,7 @@ p.on('pageerror', (e) => console.log('ERREUR', e.message));
 p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 200)); });
 await p.goto(`${arg('url', 'http://localhost:5173')}/labo.html`);
 for (const nom of arg('noms', 'military_male_02,female_adult_01').split(',')) {
-  const u = await p.evaluate(async ({ nom, liste, angle, sculpte }) => {
+  const u = await p.evaluate(async ({ nom, liste, angle, sculpte, plage }) => {
     let T = 1000; performance.now = () => T;
     const A = await import('/src/world/avatars.js'), H = await import('/src/world/human.js');
     const txt = await (await fetch('/src/world/avatars.js')).text();
@@ -37,10 +37,11 @@ for (const nom of arg('noms', 'military_male_02,female_adult_01').split(',')) {
       av.group.userData.emote = em = suivant(k, em);
       av.animate(0, 0);
       await new Promise((ok) => setTimeout(ok, j ? 50 : 1500)); // (première fois : fichier des captures)
-      const D = EMOTES[k].duree || 6;
+      const D = EMOTES[k].duree || 6, [d0, d1] = plage ?? [0, D]; // --plage=2.8,3.3 : zoom sur un passage
+      
       const t0 = T;
       for (let i = 0; i <= N; i++) {
-        const but = t0 + D * 1000 * (i + 0.6) / (N + 1);
+        const but = t0 + 1000 * (d0 + (d1 - d0) * (i + 0.6) / (N + 1));
         while (T < but) { T += 33; av.animate(T / 1000 * 3, 0); }
         const an = i === N ? Math.PI : angle; // dernière image : vue de dos
         cam.position.set(-Math.sin(an) * 3.6, 1.35, -Math.cos(an) * 3.6); cam.lookAt(0, 0.98, 0);
@@ -51,7 +52,7 @@ for (const nom of arg('noms', 'military_male_02,female_adult_01').split(',')) {
     }
     r.dispose();
     return c.toDataURL('image/jpeg', 0.85);
-  }, { nom, liste: arg('gestes', '') && arg('gestes').split(','), angle: Number(arg('angle', 0.5)), sculpte: process.argv.includes('--sculpte') });
+  }, { nom, liste: arg('gestes', '') && arg('gestes').split(','), angle: Number(arg('angle', 0.5)), sculpte: process.argv.includes('--sculpte'), plage: arg('plage') ? arg('plage').split(',').map(Number) : null });
   fs.writeFileSync(`${OUT}/${process.argv.includes('--sculpte') ? 'sculpte' : nom}.jpg`, Buffer.from(u.split(',')[1], 'base64'));
   console.log(nom, 'ok');
 }

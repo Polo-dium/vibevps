@@ -657,6 +657,14 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   const lieu = (b) => { b.updateWorldMatrix(true, false); b.getWorldPosition(_a); return group.worldToLocal(_a); };
   // (à la 1re personne les bras de son propre corps sont réduits à rien : on n'y touche pas)
   const brasVu = (ch) => { ch[0].getWorldPosition(_a); return _a.distanceTo(ch[1].getWorldPosition(_b)) > 0.08; };
+  // de quel côté pointe le coude en ce moment (vecteur unité, perpendiculaire à épaule → poignet)
+  const _cd = new THREE.Vector3(), _ax = new THREE.Vector3();
+  function coudeVers(ch, ep, po) {
+    _ax.copy(po).sub(ep).normalize();
+    _cd.copy(lieu(ch[1])).sub(ep);
+    _cd.addScaledVector(_ax, -_cd.dot(_ax));
+    return _cd.lengthSq() > 1e-6 ? _cd.normalize() : _cd.set(0, -0.3, 1).normalize();
+  }
   const MAJEUR = [1, 1, 0, 1, 1], INDEX = [1, 0, 1, 1, 1];
   // DOIGT D'HONNEUR : le bras se lève à côté de la tête (il dépasse du corps, on le voit
   // de face comme de dos), dos de la main vers l'autre, majeur dressé — la main grossit
@@ -665,10 +673,12 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     const s = side === 'l' ? -1 : 1, ch = side === 'l' ? arm.l : arm.r;
     if (!brasVu(ch)) return;
     group.getWorldQuaternion(_qg);
-    const ep = lieu(ch[0]), haut = ep.y + 0.3 + 0.07 * secousse; // (hauteur d'épaule du personnage)
+    const ep = lieu(ch[0]).clone(), haut = ep.y + 0.3 + 0.07 * secousse; // (hauteur d'épaule du personnage)
     const e = k * k * (3 - 2 * k);
-    const h0 = lieu(ch[2]).clone();
-    reach(ch, h0.x + (s * 0.4 - h0.x) * e, h0.y + (haut - h0.y) * e, h0.z + (-0.3 - h0.z) * e, s * 0.9, -1, 0.1);
+    const h0 = lieu(ch[2]).clone(), c0 = coudeVers(ch, ep, h0), q = Math.min(1, e * 2.5);
+    // (le coude quitte sa place au repos peu à peu : sinon, bras presque baissé, il
+    // s'écartait d'un coup, mains sur les hanches)
+    reach(ch, h0.x + (s * 0.4 - h0.x) * e, h0.y + (haut - h0.y) * e, h0.z + (-0.3 - h0.z) * e, c0.x + (s * 0.9 - c0.x) * q, c0.y + (-1 - c0.y) * q, c0.z + (0.1 - c0.z) * q);
     if (e > 0.25) moi?.orientHand(side, 0, 1, 0.06, s, 0, 0);
     poserDoigts(side, MAJEUR, e);
     const g = 1 + 0.42 * e;
