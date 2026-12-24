@@ -19,6 +19,8 @@
   await vol('virage', true, -100, 300, 900, 0.3, 0.1, 0.9, 200);
   await vol('bord', false, 300, 420, 200, 1.2, -0.06, 0, 180);
   await vol('bordville', false, 500, 330, 700, 0.7, -0.12, -0.5, 190);
+  await jet.userData.chargerBord();
+  for (const [nom, x, y] of [['mains', 0, 330], ['siege', -1050, -40]]) { await vol('bord', false, 300, 420, 200, 1.2, -0.06, 0.25, 180); g.controls.addLook(x, y); await vol(nom, false, 300, 420, 200, 1.2, -0.06, 0.25, 180); g.controls.addLook(-x, -y); }
   await vol('bordbas', false, 0, 60, 900, 0, -0.02, 0, 60, 0.3);
   // un autre joueur aux commandes (faux joueur), vu de l'avion : train rentré, flammes
   v.thirdPerson = false; const n = g.net;

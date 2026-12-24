@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { habiller } from './hyperModele.js';
+import { habillerGt } from './gtModele.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { detail } from '../render/detail.js';
@@ -671,6 +672,13 @@ const SPECS = {
     open: true,
     maxSpeed: 40, accel: 19, grip: 9, driftGrip: 1.4, turn: 2.2,
   },
+  // GT (24/12/2026) : coupé grand tourisme, modèle de Polo (gtModele.js) ; cotes de conduite et de repli
+  gt: {
+    L: 4.6, W: 1.92, r: 0.384, wf: -1.397, wr: 1.402, gc: 0.16, frontRake: 0.42,
+    nose: 0.6, hood: 0.88, cowl: -0.82, belt: 0.97, deckZ: 1.95, deck: 1.02, tail: 1.02,
+    roof: [-0.16, 1.05, 1.42], wsBase: -0.86, rearGlassBase: [1.8, 1.0], crown: 0.05, fender: 0.03,
+    maxSpeed: 70, accel: 14, progressif: true, grip: 10, driftGrip: 1.2, turn: 2.2,
+  },
 };
 export const CAR_TYPES = Object.keys(SPECS);
 export const carSpec = (type) => SPECS[type] ?? SPECS.berline;
@@ -1061,7 +1069,7 @@ export const carEye = (type) => carEyeOf(carSpec(type));
 
 // JANTES (16/12/2026) : un dessin par modèle — [dessin, teinte, étrier]
 const RIM_STYLE = {
-  hyper: ['y', 0x55585d, 0xb3261e],
+  hyper: ['y', 0x55585d, 0xb3261e], gt: ['cinq', 0x8d8a88, 0xb56a2e],
   citadine: ['turbine', 0xa9aeb4, 0x3a3c40], berline: ['dix', 0xb7bcc2, 0x3a3c40],
   coupe: ['y', 0xa3a8ae, 0x9a1c18], suv: ['six', 0x666c73, 0x3a3c40],
   utilitaire: ['acier', 0x3a3c40, 0x2a2b2e], sport: ['y', 0x737980, 0xc8261c],
@@ -1691,7 +1699,7 @@ export function createCarRig(type, paint) {
     setBrake(k) { mat.userData.uBrake.value = k; },
     setLights(k) { mat.userData.uLights.value = k; },
   };
-  return type === 'hyper' ? habiller(rig) : rig;
+  return type === 'hyper' ? habiller(rig) : type === 'gt' ? habillerGt(rig) : rig;
 }
 
 // UNE voiture en pièces partagée pour la voiture qu'on conduit (berlines

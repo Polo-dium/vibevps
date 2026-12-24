@@ -15,7 +15,7 @@ Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, f
 const sol = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d9094 })); sol.receiveShadow = true; s.add(sol);
 const cam = new THREE.PerspectiveCamera(45, 1200 / 700, 0.05, 900);
 const g = creerRafale(); s.add(g); window.g = g; window.THREE = THREE; window.cam = cam; window.scene = s; window.rend = r;
-await g.userData.charger();
+await g.userData.charger(); await g.userData.chargerBord();
 g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
 window.vue = (p, q2, o = {}) => {
   const { train = 0, gaz = 0, fov = 45, y = 0 } = o;

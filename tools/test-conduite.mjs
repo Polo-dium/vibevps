@@ -47,3 +47,20 @@ test('l’hypersportive monte progressivement, puis tire plus longtemps que les 
   assert.ok(t100 > 1.8 && t100 < 3, `0 → 100 en ${t100}`); assert.ok(t150 > 3 && t150 < 5, `0 → 150 en ${t150}`);
   assert.ok(v.speed * 3.6 > 175 && v.speed * 3.6 < 205, `pointe ${v.speed * 3.6}`);
 });
+
+test('la GT : 0 à 100 en trois secondes environ, pointe entre la sportive et l’hypersportive', async () => {
+  const { carSpec } = await import('../client/src/world/carModels.js');
+  const { vitesseDePointe } = await import('../client/src/player/carPhysics.js');
+  const S = carSpec('gt'), v = { heading: 0, speed: 0, maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: S.progressif };
+  let t100 = 0;
+  for (let i = 0; i < 900; i++) { stepCar(v, 1 / 60, { fwd: 1 }); if (!t100 && v.speed > 100 / 3.6) t100 = i / 60; }
+  assert.ok(t100 > 2.7 && t100 < 3.3, `0 → 100 en ${t100}`);
+  const pointe = (t) => { const s = carSpec(t); return vitesseDePointe(s.maxSpeed, s.accel); };
+  assert.ok(pointe('gt') > pointe('sport') && pointe('gt') < pointe('hyper'));
+});
+
+test('codes réseau des voitures : on ajoute à la fin, on ne réordonne jamais', async () => {
+  const { CAR_KINDS } = await import('../client/src/player/enginCodes.js');
+  assert.deepEqual(CAR_KINDS.slice(0, 10), ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport', 'moto', 'hyper', 'gt']);
+  assert.ok(CAR_KINDS.length <= 16, 'le serveur borne `vt` à 15');
+});

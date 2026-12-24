@@ -970,7 +970,7 @@ export const audio = {
       const E = this._engine, t = ctx.currentTime, thr = Math.max(0, Math.min(1, Number(throttle) || 0));
       const { rapport: g, regime: rpm } = boiteHyper(k, thr); // (la même au compte-tours)
       E.rpm = E.rpm == null ? rpm : E.rpm + (rpm - E.rpm) * (g !== E.gear ? 0.6 : 0.3);
-      const F = 54 * 6 ** E.rpm, tc = g !== E.gear ? 0.03 : 0.06;
+      const F = 54 * 6 ** E.rpm * (E.ton ?? 1), tc = g !== E.gear ? 0.03 : 0.06;
       E.osc.frequency.setTargetAtTime(F / 2, t, tc); E.osc2.frequency.setTargetAtTime(F / 4, t, tc);
       E.filter.frequency.setTargetAtTime(240 + E.rpm * 500 + thr * 500, t, 0.06);
       E.g.gain.setTargetAtTime((0.04 + E.rpm * 0.03 + thr * 0.03) * (E.auto ? 0.16 : 1), t, 0.08);

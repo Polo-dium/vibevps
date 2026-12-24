@@ -33,7 +33,7 @@ import { TUN_HW, TUN_MUR, TUN_CLE, TUN_PAS, tunnelDecor } from './tunnelDecor.js
 import { ouvrirChoix } from '../ui/choix.js';
 
 const VOITURES = [
-  ['coupe', 'le coupé', 0xc8102e], ['sport', 'la sportive', 0xf2c230], ['berline', 'la berline', 0x1d3f7a],
+  ['coupe', 'le coupé', 0xc8102e], ['sport', 'la sportive', 0xf2c230], ['gt', 'la GT', 0x265c7a], ['berline', 'la berline', 0x1d3f7a],
   ['cabrio', 'le cabriolet', 0x2a8f5a], ['suv', 'le SUV', 0xe9e7e2], ['citadine', 'la citadine', 0xff7a1a],
   ['moto', 'la moto', TEINTES[0]], // (classement et record à part)
 ];

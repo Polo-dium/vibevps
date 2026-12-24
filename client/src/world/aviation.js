@@ -618,7 +618,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     acceleration: jet ? 1.05 : 0.72,
     ceiling: jet ? 900 : 520,
   };
-  let driving = false;
+  let driving = false, tenu = false;
   let gunCooldown = 0;
   let lastBombAt = -Infinity;
   const bombs = [];
@@ -791,12 +791,14 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       updateMirageFlame(group.children[0]?.children[0], gaz, dt);
       if (group.visible) U.animer(dt, { alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
       const bord = driving && !car.thirdPerson;
-      U.setInterieur(bord);
+      U.setInterieur(bord, driving);
       if (driving) { // vitesse réelle, d'une image à l'autre (vecteur de la visée)
         if (dt > 1e-4) vraie.lerp(_v.copy(G).sub(avant).divideScalar(dt), 1 - Math.exp(-8 * dt));
         avant.copy(G);
       }
-      if (bord) U.tableau(dt, { q: group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > 3000, pois: ctx.pois, avions: ctx.autresAvions?.() });
+      if (bord) U.tableau(dt, { nuit: ctx.env?.night, q: group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > 3000, pois: ctx.pois, avions: ctx.autresAvions?.() });
+      // les deux mains du pilote, sur le manche et la manette
+      if (bord) { ctx.armsHold = U.mains(); tenu = true; } else if (tenu) { ctx.armsHold = null; tenu = false; }
     }
     if (ditch) {
       // Balistique simple : l'avion garde son élan, pique sous la gravité,
