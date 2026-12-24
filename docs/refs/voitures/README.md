@@ -51,3 +51,12 @@ voitures du jeu. Rien n'est encore modélisé ni intégré.
   allumés la nuit, carrosserie teintable, chargement après l'entrée en jeu.
 - Source : Meshy, fichiers de Polo du 23/12/2026 (2,9 M triangles, 108 Mo, non
   versionnés). Recette : `tools/voitures/`. Meshy Pro, confirmé par Polo le 23/12/2026.
+
+## Sportive (« Midnight Velocity ») : la GT du jeu (24/12/2026)
+
+- Deux fichiers Meshy de Polo (45 et 43 Mo, 1 266 750 triangles) : la MÊME forme, deux
+  textures. Retenu : « (2) » (feux en L dessinés, étriers cuivrés, vitres nettes).
+- Recette : `python3 tools/voitures/gt.py <modele> <dossier>` puis `assembler.mjs … --gt` →
+  `public/voitures/gt.glb` (1,6 Mo : caisse 40 000 triangles, roue 9 000, vitres,
+  garniture) et `gt-loin.glb` (0,4 Mo, 7 000 triangles).
+- Les modèles d'origine ne sont pas versionnés (Drive de Polo).

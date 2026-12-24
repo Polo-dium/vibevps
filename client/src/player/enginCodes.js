@@ -13,4 +13,4 @@ export const EQ_COURSE = 128; // en course chronométrée à VTT : personne ne p
 export const EQ_WINGSUIT = 256; // en wingsuit (cap = `vry`, position = le ventre `state.engin.p` ; wingsuit.js)
 // `vt` : modèle de la voiture conduite (rang dans cette liste, ne jamais
 // réordonner : les anciens clients liraient un autre modèle)
-export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport', 'moto', 'hyper'];
+export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport', 'moto', 'hyper', 'gt'];

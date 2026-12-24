@@ -118,8 +118,8 @@ for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () =
 // --- MOTEURS (boucles)
 s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
 let moteur = null; const M = { k: 0.2, gaz: 0.5 };
-for (const [nom, kind] of [['Voiture', 'car'], ['Hypersportive (V12)', 'hyper'], ['Moto', 'moto'], ['Motoneige', 'deuxtemps'], ['Avion à hélice', 'prop'], ['Jet', 'jet']]) {
-  bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind === 'moto' ? 'car' : kind); audio.engineTon(kind === 'moto' ? 1.38 : 1); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
+for (const [nom, kind] of [['Voiture', 'car'], ['Hypersportive (V12)', 'hyper'], ['GT (plus grave)', 'gt'], ['Moto', 'moto'], ['Motoneige', 'deuxtemps'], ['Avion à hélice', 'prop'], ['Jet', 'jet']]) {
+  bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind === 'moto' ? 'car' : kind === 'gt' ? 'hyper' : kind); audio.engineTon(kind === 'moto' ? 1.38 : kind === 'gt' ? 0.8 : 1); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
 }
 { let t = 0; bascule(s, 'Vélo (roue libre)', () => { t = setInterval(() => audio.roueLibre(8, false, 0.033), 33); }, () => clearInterval(t)); }
 const zm = document.createElement('div'); app.append(zm);

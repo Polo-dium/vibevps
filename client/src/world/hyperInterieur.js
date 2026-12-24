@@ -161,17 +161,21 @@ function filDuToit() {
   return [-1, 1].flatMap((s) => couture(pts.map(([x, y, z]) => [s * x, y, z])));
 }
 
-function batir() {
+function batir(gt = false) {
   const A = [], C = [], F = [], N = [], S = []; // alcantara, carbone, fil rouge, noir, sangles
   for (const s of [-1, 1]) {
-    A.push(nappe(6, 6, (u, v) => [s * 0.752, 0.28 + 0.6 * v, 0.5 + u * 0.42])); // panneau de custode, sous la vitre
+    if (!gt) A.push(nappe(6, 6, (u, v) => [s * 0.752, 0.28 + 0.6 * v, 0.5 + u * 0.42])); // panneau de custode, sous la vitre
     // baquet
     const b = siege(s * 0.343, 0.2);
     A.push(b.peau); C.push(b.coque); F.push(...b.fil); S.push(...b.sangle);
   }
   // pavillon d'un seul tenant, et son fil rouge du bas du montant à la custode
-  A.push(pavillon()); F.push(...filDuToit());
-  A.push(pave(1.5, 0.64, 0.05, 0, 0.58, 0.925)); // cloison, sous la lunette
+  if (gt) { // GT : le pavillon vient du fichier ; banquette et plage arrière sous la lunette
+    A.push(pave(1.24, 0.3, 0.42, 0, 0.34, 0.83, 0.07), pave(1.24, 0.5, 0.12, 0, 0.6, 1.03, 0.05, -0.32), pave(1.5, 0.03, 0.85, 0, 0.845, 1.5, 0.01));
+  } else {
+    A.push(pavillon()); F.push(...filDuToit());
+    A.push(pave(1.5, 0.64, 0.05, 0, 0.58, 0.925)); // cloison, sous la lunette
+  }
   // tunnel entre les baquets, sous le bout de la console
   A.push(pave(0.2, 0.26, 1.1, 0, 0.36, 0.38, 0.045)); C.push(pave(0.12, 0.012, 0.42, 0, 0.492, 0.2, 0.005));
   for (const s of [-1, 1]) F.push(...couture([[s * 0.08, 0.4915, -0.12], [s * 0.08, 0.4915, 0.86]]));
@@ -300,18 +304,21 @@ function glaceCentrale() {
   const m = glaceRetro(s, 0, 0.012, 0.4); m.position.z = 0.0306;
   return m;
 }
-function glaceCote(c) { // c = -1 : gauche ; posée sur la coque, relevée comme elle à bord
+function glaceCote(c, gt) { // c = -1 : gauche ; posée sur la coque, relevée comme elle à bord
   const w = 0.062, h = 0.033, r = 0.02, s = new THREE.Shape();
   s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.quadraticCurveTo(w, -h, w, -h + r); s.lineTo(w, h - r); s.quadraticCurveTo(w, h, w - r, h); s.lineTo(-w + r, h); s.quadraticCurveTo(-w, h, -w, h - r); s.lineTo(-w, -h + r); s.quadraticCurveTo(-w, -h, -w + r, -h);
   const m = glaceRetro(s, -c * 0.34, -0.012, 0.29);
+  if (gt) { m.position.set(c * 0.937, 1.02 - gt.decal[1], -0.258 - gt.decal[2]); m.rotation.set(0.1, -c * 0.24, 0, 'YXZ'); m.scale.set(1.18, 1.45, 1); return m; }
   m.position.set(c * 0.895, 0.881 + 0.065, -0.599); m.rotation.y = -c * 0.742;
   return m;
 }
 
-let formes = null;
-/** pieces = { planche, volant } (maillages du fichier) → { groupe, maj(dt, v, ctx) } */
-export function creerHabitacle(pieces) {
-  if (!formes) { const t = performance.now(); formes = batir(); console.info(`🏎️ Habitacle bâti en ${Math.round(performance.now() - t)} ms, ${Object.values(formes).reduce((s, g) => s + g.attributes.position.count / 3, 0)} triangles`); }
+const FORMES = {};
+/** pieces = { planche, volant } (maillages du fichier) → { groupe, maj(dt, v, ctx) } ;
+ *  gt = { garniture (maillage), decal } : le même habitacle dans la GT (gtModele.js) */
+export function creerHabitacle(pieces, gt = null) {
+  let formes = FORMES[gt ? 'gt' : 'hyper'];
+  if (!formes) { const t = performance.now(); formes = FORMES[gt ? 'gt' : 'hyper'] = batir(!!gt); console.info(`🏎️ Habitacle bâti en ${Math.round(performance.now() - t)} ms, ${Object.values(formes).reduce((s, g) => s + g.attributes.position.count / 3, 0)} triangles`); }
   const groupe = new THREE.Group();
   const carbo = matiere({ map: carbone(), color: 0xffffff }, 0.35, 0.1);
   const alc = alcantara();
@@ -327,11 +334,14 @@ export function creerHabitacle(pieces) {
   const matP = matiereModele(pieces.porte.material);
   for (const s of [1, -1]) {
     const p = pieces.porte.clone(), g = new THREE.Group(), cote = new THREE.Group();
-    p.material = matP; g.add(p); g.rotation.y = -Math.PI / 2; g.position.set(...PORTE); cote.scale.x = s; cote.add(g); groupe.add(cote);
+    p.material = matP; g.add(p); g.rotation.y = -Math.PI / 2; g.position.set(...PORTE); if (gt) { g.position.x += 0.115; g.position.y -= 0.045; } cote.scale.x = s; cote.add(g); groupe.add(cote);
   }
   const matR = matiereModele(pieces.retro.material), retro = pieces.retro.clone();
-  retro.material = matR; { const g = new THREE.Group(); g.position.set(...RETRO); g.rotation.set(0.1, -0.16, 0); g.add(retro, glaceCentrale()); groupe.add(g); }
-  groupe.add(glaceCote(-1), glaceCote(1));
+  retro.material = matR; { const g = new THREE.Group(); g.position.set(...RETRO); if (gt) { g.position.y -= 0.045; g.position.z += 0.03; } g.rotation.set(0.1, -0.16, 0); g.add(retro, glaceCentrale()); groupe.add(g); }
+  groupe.add(glaceCote(-1, gt), glaceCote(1, gt));
+  if (gt) {
+    const g = gt.garniture.clone(); g.material = alc; g.position.sub(new THREE.Vector3(...gt.decal)); groupe.add(g); groupe.position.set(...gt.decal);
+  }
 
   const combine = ecran(768, 253, 0.285, 0.094, peindreCombine), central = ecran(512, 256, 0.18, 0.09, peindreCentral);
   combine.m.position.set(-0.343, 0.1416, -0.1255); central.m.position.set(-0.0005, 0.0905, 0.0752); central.m.rotation.x = -0.415;

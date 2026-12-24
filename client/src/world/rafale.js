@@ -34,7 +34,7 @@ function matiere(src, dedans, objet) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRaf; uniform float uDedans;')
       // à bord, la verrière peinte du modèle s'efface : rafaleCockpit.js bâtit l'habitacle
-      .replace('#include <map_fragment>', `${cellule ? 'if ( uDedans > 0.5 && vRaf.y > 2.88 && abs( vRaf.x ) < 0.58 && vRaf.z > -5.4 && vRaf.z < -1.3 ) discard;' : ''}\n#include <map_fragment>`)
+      .replace('#include <map_fragment>', `${cellule ? 'if ( uDedans > 0.5 && vRaf.y > 2.88 && abs( vRaf.x ) < ( vRaf.z < -2.95 ? 0.8 : 0.58 ) && vRaf.z > ( vRaf.x > 0.3 ? -4.95 : -5.4 ) && vRaf.z < -1.3 ) discard;' : ''}\n#include <map_fragment>`)
       .replace('#include <opaque_fragment>', `${std ? '' : `
         #ifdef USE_FOG
         { // peinture satinée : un peu du ciel dans le rayon réfléchi
@@ -169,15 +169,17 @@ export function creerRafale({ repli = null } = {}) {
     corps.position.y += (lever - corps.position.y) * (1 - Math.exp(-8 * dt));
     poser();
   }
-  function setInterieur(on) {
+  // (appelé dès qu'on pilote, même en vue de poursuite : le cockpit se télécharge d'avance)
+  function setInterieur(on, pilote = on) {
+    if (pilote && !cockpit) { cockpit = creerCockpit(OEIL_RAFALE); cockpit.groupe.visible = false; corps.add(cockpit.groupe); }
     if (on === bord) return;
-    bord = on; dedans.value = on && pres ? 1 : 0;
-    if (on && !cockpit) { cockpit = creerCockpit(OEIL_RAFALE); corps.add(cockpit.groupe); }
+    bord = on; dedans.value = on && pres && cockpit?.pret ? 1 : 0;
     if (cockpit) cockpit.groupe.visible = on;
   }
   Object.assign(groupe.userData, {
     animer, poser, setInterieur, gunMuzzles: CANONS.map((p) => new THREE.Vector3(...p)),
-    tableau: (dt, e) => { if (bord) { dedans.value = pres ? 1 : 0; cockpit?.maj(dt, e); } },
+    tableau: (dt, e) => { if (bord) { dedans.value = pres && cockpit?.pret ? 1 : 0; cockpit?.maj(dt, e); } },
+    mains: () => (bord ? cockpit?.mains() ?? null : null), chargerBord: () => { setInterieur(bord, true); return cockpit.charge; },
     charger: () => Promise.all([chargerLoin(), chargerPres()]).then((r) => { proche = true; voir(); return r; }),
   });
   Object.defineProperty(groupe.userData, 'rafale', { get: () => ({ pres: !!pres, loin: !!loin, proche, train, gaz, bord }) }); // bancs

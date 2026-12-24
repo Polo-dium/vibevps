@@ -1,21 +1,21 @@
-// L'HYPERSPORTIVE EN VILLE (23/12/2026, demande de Polo : « une à Bellecour ») :
-// UN seul exemplaire, exposé sur la place près de la salle d'arcade. E pour la
-// prendre, E pour en sortir ; elle reste là où on la laisse (session, non
-// synchronisée, comme les voitures garées). Le modèle (hyperModele.js) n'est
-// téléchargé qu'une fois en jeu et à portée.
+// VOITURES D'EXPOSITION (23/12/2026, demande de Polo : « une à Bellecour ») : l'HYPERSPORTIVE,
+// un seul exemplaire près de la salle d'arcade, et trois GT (24/12/2026) : à côté d'elle, à
+// la Part-Dieu et à la Croix-Rousse. E pour la prendre, E pour en sortir ; elle reste là où
+// on la laisse (session, non synchronisée, comme les voitures garées). Les modèles
+// (hyperModele.js, gtModele.js) ne sont téléchargés qu'une fois en jeu et à portée.
 import * as THREE from 'three';
 import { carEye, carSpec, createCarRig, DRIVE_HELP } from './carModels.js';
 import { chargerHyper, hyperLointaine } from './hyperModele.js';
+import { BLEU_GT, chargerGt, gtLointaine } from './gtModele.js';
 import { roadPose } from './roadPose.js';
 import { detail } from '../render/detail.js';
 
-const TYPE = 'hyper', NACRE = 0xe9ebe6;
+const NACRE = 0xe9ebe6;
 const PRES = detail.level === 'bas' ? 22 : detail.level === 'moyen' ? 35 : 60, LOIN = 320;
 
-export function buildHyper(ctx) {
-  const rep = ctx.arcadeRepere;
-  if (!rep) return null;
-  const S = carSpec(TYPE), K = S.taille ?? 1, hl = S.L * K / 2 + 0.07, hw = S.W * K / 2 + 0.05;
+/** o : { type, teinte, x, z, yaw (où chercher une place), nom (« l’hypersportive »), id, emoji, mot (annonce), charger, lointaine } */
+function exposer(ctx, o) {
+  const TYPE = o.type, S = carSpec(TYPE), K = S.taille ?? 1, hl = S.L * K / 2 + 0.07, hw = S.W * K / 2 + 0.05;
   const H = (x, z, y) => { if (y != null) ctx.solY = y + 0.6; const h = ctx.terrainHeight?.(x, z) ?? 0; ctx.solY = undefined; return h; };
   // place libre : l'emprise, un tour de passage, et de quoi partir droit devant
   const libre = (x, z, yaw) => {
@@ -28,12 +28,12 @@ export function buildHyper(ctx) {
     }
     return true;
   };
-  const [x0, z0] = rep.monde(rep.w / 2 + 10, rep.d / 2 + 7);
+  const x0 = o.x, z0 = o.z;
   const V = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, box: null };
   const trouve = (() => {
     for (let r = 0; r < 60; r += 2.5) for (let a = 0; a < (r ? 16 : 1); a++) {
       const X = x0 + Math.cos(a * Math.PI / 8) * r, Z = z0 + Math.sin(a * Math.PI / 8) * r;
-      for (let k = 0; k < 8; k++) { const yaw = rep.yaw + 0.5 + k * Math.PI / 4; if (libre(X, Z, yaw)) { V.x = X; V.z = Z; V.yaw = yaw; return true; } }
+      for (let k = 0; k < 8; k++) { const yaw = o.yaw + k * Math.PI / 4; if (libre(X, Z, yaw)) { V.x = X; V.z = Z; V.yaw = yaw; return true; } }
     }
     return false;
   })();
@@ -42,7 +42,7 @@ export function buildHyper(ctx) {
   const anchor = { position: new THREE.Vector3() };
   const boite = () => {
     const s = Math.abs(Math.sin(V.yaw)), c = Math.abs(Math.cos(V.yaw)), ex = s * hl + c * hw, ez = c * hl + s * hw;
-    return { minX: V.x - ex, maxX: V.x + ex, minZ: V.z - ez, maxZ: V.z + ez, minY: V.y, maxY: V.y + 1.24, car: true, obb: [V.x, V.z, V.yaw, hl, hw] };
+    return { minX: V.x - ex, maxX: V.x + ex, minZ: V.z - ez, maxZ: V.z + ez, minY: V.y, maxY: V.y + S.roof[2] - 0.06, car: true, obb: [V.x, V.z, V.yaw, hl, hw] };
   };
   let rig = null, loin = null, car = null, timer = 0, age = 0, manque = false;
   const poser = (g) => { g.position.set(V.x, V.y, V.z); g.rotation.set(V.pitch, V.yaw, V.roll, 'YXZ'); };
@@ -57,8 +57,8 @@ export function buildHyper(ctx) {
   garer();
   const lerig = () => {
     if (rig) return rig;
-    rig = createCarRig(TYPE, NACRE);
-    rig.group.name = 'hypersportive';
+    rig = createCarRig(TYPE, o.teinte);
+    rig.group.name = o.id;
     rig.group.userData.noCull = rig.group.userData.noTile = true;
     poser(rig.group);
     ctx.scene.add(rig.group);
@@ -66,7 +66,7 @@ export function buildHyper(ctx) {
   };
 
   const gate = {
-    x: V.x, z: V.z, y: V.y + 0.9, r: 3.4, label: 'E — Prendre l’hypersportive', // (POI et invite d'accord)
+    x: V.x, z: V.z, y: V.y + 0.9, r: 3.4, label: `E — Prendre ${o.nom}`, // (POI et invite d'accord)
     action: () => {
       if (car) { sortir(true); return; }
       if (ctx.isDriving?.()) return;
@@ -82,7 +82,7 @@ export function buildHyper(ctx) {
       anchor.position.set(V.x, V.y, V.z);
       gate.label = 'E — Couper le moteur et sortir';
       ctx.startDrive?.(car, anchor);
-      ctx.notify?.(`🏎️ L’hypersportive, il n’y en a qu’une à Lyon — ${DRIVE_HELP}`);
+      ctx.notify?.(`${o.mot} — ${DRIVE_HELP}`);
     },
   };
   function sortir(parJoueur) {
@@ -93,12 +93,12 @@ export function buildHyper(ctx) {
     rig.setInterieur?.(false);
     ctx.scene.add(rig.group);
     garer();
-    gate.label = 'E — Prendre l’hypersportive';
+    gate.label = `E — Prendre ${o.nom}`;
     if (parJoueur) ctx.stopDrive?.(v, anchor);
   }
   ctx.interactables.push(gate);
   ctx.abortRides?.push(() => { if (car) sortir(false); });
-  ctx.pois?.push({ id: 'hypersportive', nom: 'L’hypersportive', emoji: '🏎️', x: V.x, z: V.z });
+  ctx.pois?.push({ id: o.id, nom: o.nom[0].toUpperCase() + o.nom.slice(1), emoji: o.emoji, x: V.x, z: V.z });
 
   let demande = false;
   ctx.updatables.push((dt) => {
@@ -118,17 +118,30 @@ export function buildHyper(ctx) {
     // (la version lointaine d'abord : 0,7 Mo, elle tient la place en attendant l'autre)
     if (age > 4 && d < LOIN && !demande) {
       demande = true;
-      hyperLointaine().then((m) => {
+      o.lointaine().then((m) => {
         if (!m) { manque = true; return; }
-        loin = new THREE.Group(); loin.name = 'hypersportive-loin'; loin.add(m);
+        loin = new THREE.Group(); loin.name = `${o.id}-loin`; loin.add(m);
         loin.userData.noCull = loin.userData.noTile = true; loin.visible = false;
         poser(loin); ctx.scene.add(loin);
       });
     }
-    if (age > 6 && d < 120 && (loin || manque) && !rig) { chargerHyper('pres'); lerig(); rig.group.visible = false; }
+    if (age > 6 && d < 120 && (loin || manque) && !rig) { o.charger(); lerig(); rig.group.visible = false; }
     const pres = Boolean(rig) && (rig.habillee || manque) && d < PRES;
     if (rig) rig.group.visible = pres;
     if (loin) loin.visible = !pres && d < LOIN;
   });
-  return ctx.hyper = { place: V, prendre: () => gate.action(), get rig() { return rig; }, get loin() { return loin; }, get car() { return car; } };
+  return { place: V, prendre: () => gate.action(), get rig() { return rig; }, get loin() { return loin; }, get car() { return car; } };
+}
+
+export function buildHyper(ctx) {
+  const rep = ctx.arcadeRepere;
+  if (!rep) return null;
+  const [x, z] = rep.monde(rep.w / 2 + 10, rep.d / 2 + 7);
+  ctx.hyper = exposer(ctx, { type: 'hyper', teinte: NACRE, x, z, yaw: rep.yaw + 0.5, nom: 'l’hypersportive', id: 'hypersportive', emoji: '🏎️', mot: '🏎️ L’hypersportive, il n’y en a qu’une à Lyon', charger: () => chargerHyper('pres'), lointaine: () => hyperLointaine() });
+  // la GT : à côté d'elle, puis une à la Part-Dieu et une à la Croix-Rousse
+  const gt = (id, x0, z0, yaw, teinte) => exposer(ctx, { type: 'gt', teinte, x: x0, z: z0, yaw, nom: 'la GT', id, emoji: '🚙', mot: '🚙 La GT : 0 à 100 en trois secondes', charger: () => chargerGt('pres'), lointaine: () => gtLointaine(teinte) });
+  const h = ctx.hyper?.place, lieu = (...ids) => ctx.pois?.find((p) => ids.includes(p.id));
+  ctx.gts = [h ? gt('gt', h.x - Math.cos(h.yaw) * 4.2, h.z + Math.sin(h.yaw) * 4.2, h.yaw, BLEU_GT) : null];
+  for (const [id, l, teinte] of [['gt-partdieu', lieu('place-charles-b-raudier'), 0x16181c], ['gt-croixrousse', lieu('place-de-la-croix-rousse'), 0x1f4a35]]) if (l) ctx.gts.push(gt(id, l.x + 9, l.z + 6, 0.4, teinte));
+  return ctx.hyper;
 }
