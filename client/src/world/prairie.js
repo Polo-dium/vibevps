@@ -25,7 +25,7 @@ const FLEURS = {
 
 export function buildPrairie(ctx, { H, landAt, season, normalAt, roads }) {
   const detail = ctx.detail ?? 'moyen';
-  const R = detail === 'eleve' ? 40 : detail === 'bas' ? 18 : 30, PAS = detail === 'eleve' ? 0.62 : 0.72;
+  const R = detail === 'eleve' ? 40 : detail === 'bas' ? 18 : 30, PAS = detail === 'eleve' ? 0.52 : detail === 'bas' ? 0.7 : 0.58;
   const MAX = Math.ceil((Math.PI * R * R) / (PAS * PAS) * 1.05), MAXF = Math.ceil(MAX * 0.22);
   const U = { uCam: { value: new THREE.Vector3() }, uR: { value: R }, uT: { value: 0 } };
   const patch = (m) => {
@@ -44,11 +44,11 @@ export function buildPrairie(ctx, { H, landAt, season, normalAt, roads }) {
     };
     return m;
   };
-  // touffe : 7 brins penchés, pied sombre ; normales vers le ciel
+  // touffe : 9 brins penchés en gerbe, pied sombre ; normales vers le ciel
   const brins = () => {
     const p = [], c = [];
-    for (let i = 0; i < 7; i++) {
-      const a = i * 2.4, r = 0.02 + (i % 3) * 0.035, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.014 + (i % 2) * 0.007, h = 0.2 + (i % 4) * 0.075, l = 0.05 + (i % 3) * 0.035;
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, r = 0.03 + (i % 3) * 0.06, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.013 + (i % 2) * 0.007, h = 0.13 + ((i * 5) % 7) * 0.036, l = 0.05 + (i % 3) * 0.05;
       p.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x + Math.cos(a) * l, h, z + Math.sin(a) * l);
       c.push(0.5, 0.52, 0.45, 0.5, 0.52, 0.45, 1.3, 1.25, 1);
     }
@@ -69,42 +69,52 @@ export function buildPrairie(ctx, { H, landAt, season, normalAt, roads }) {
   for (const [im, n] of [[herbe, 'prairie-herbe'], [fleurs, 'prairie-fleurs']]) { im.count = 0; im.frustumCulled = false; im.name = n; im.userData.noCull = true; im.setColorAt(0, new THREE.Color(1, 1, 1)); ctx.scene.add(im); }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
   const base = HERBE[season] ?? HERBE.ete, fl = FLEURS[season] ?? FLEURS.ete;
-  let ax = 1e9, az = 1e9;
-  const semer = (cx, cz) => {
-    let n = 0, f = 0;
-    const N = Math.ceil(R / PAS), i0 = Math.floor(cx / PAS), j0 = Math.floor(cz / PAS);
-    for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) {
-      if (i * i + j * j > N * N || n >= MAX) continue;
+  // semé rangée par rangée dans des tampons à part (2 ms par image au plus),
+  // puis montré d'un coup : jamais d'à-coup, même en voiture
+  const A = { m: new Float32Array(MAX * 16), c: new Float32Array(MAX * 3) }, F = { m: new Float32Array(MAXF * 16), c: new Float32Array(MAXF * 3) };
+  const N = Math.ceil(R / PAS);
+  let ax = 1e9, az = 1e9, W = null;
+  const semer = () => {
+    const { i0, j0 } = W, j = W.j++;
+    for (let i = -N; i <= N; i++) {
+      if (i * i + j * j > N * N || W.n >= MAX) continue;
       const ci = i0 + i, cj = j0 + j, h0 = hash(ci, cj, 1), x = (ci + h0) * PAS, z = (cj + hash(ci, cj, 2)) * PAS;
       const L = landAt(x, z);
-      if (!L || L.town > 0.28 || L.water > 0.1 || L.rock > 0.45 || L.glacier > 0.2 || (L.forest > 0.5 && h0 > 0.22)) continue;
+      if (!L || (L.town > 0.28 && (h0 > 0.4 || x * x + z * z < 270000)) || L.water > 0.1 || L.rock > 0.45 || L.glacier > 0.2 || (L.forest > 0.5 && h0 > 0.22)) continue;
       if (ctx.montagne.neigeAt(x, z) > 0.35) continue;
       const y = H(x, z), dessus = ctx.terrainHeight(x, z);
       if (dessus > y + 0.05 || y > 2650) continue; // (route, quai)
       const k = L.piste > 0.4 ? 0.62 : 0.8 + hash(ci, cj, 3) * 0.75, haut = y > 1900 ? 0.6 : 1;
       if (normalAt(x, z, 4)[1] < 0.62) continue;
       m4.compose(v.set(x, y - 0.02, z), q.setFromAxisAngle(Y, h0 * 6.28), s.set(1.25 * k, k * haut, 1.25 * k));
-      herbe.setMatrixAt(n, m4);
+      m4.toArray(A.m, W.n * 16);
       const t = 0.8 + hash(ci, cj, 4) * 0.45, sec = Math.max(0, Math.min(1, (y - 1500) / 700)) * 0.5;
-      herbe.setColorAt(n++, col.setRGB(base[0] * t * (1 + sec), base[1] * t * (1 - sec * 0.1), base[2] * t));
+      A.c.set([base[0] * t * (1 + sec), base[1] * t * (1 - sec * 0.1), base[2] * t], W.n++ * 3);
       // fleurs par taches
       const tache = hash(Math.floor(x / 7), Math.floor(z / 7), 9);
-      if (f < MAXF && L.forest < 0.4 && hash(ci, cj, 5) < (tache > 0.55 ? 0.34 : 0.05)) {
+      if (W.f < MAXF && L.forest < 0.4 && hash(ci, cj, 5) < (tache > 0.55 ? 0.3 : 0.05)) {
         const h = hash(ci, cj, 6) * 0.35 + hash(Math.floor(x / 7), Math.floor(z / 7), 10) * 0.65, rhodo = y > 1650 && y < 2250 && season === 'ete' && tache > 0.7;
         const c = rhodo ? [0.62, 0.05, 0.16] : fl.find((e) => h <= e[0])[1];
         m4.compose(v.set(x, y - 0.02, z), q, s.set(rhodo ? 2 : 1.2, haut * (0.9 + h * 0.4), rhodo ? 2 : 1.2));
-        fleurs.setMatrixAt(f, m4); fleurs.setColorAt(f++, col.setRGB(...c));
+        m4.toArray(F.m, W.f * 16); F.c.set(c, W.f++ * 3);
       }
     }
-    herbe.count = n; fleurs.count = f;
-    for (const im of [herbe, fleurs]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+  };
+  const montrer = () => {
+    for (const [im, B, k] of [[herbe, A, W.n], [fleurs, F, W.f]]) {
+      im.instanceMatrix.array.set(B.m.subarray(0, k * 16)); im.instanceColor.array.set(B.c.subarray(0, k * 3));
+      im.count = k; im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+    }
+    W = null;
   };
   ctx.updatables.push((dt) => {
     const c = ctx.camera.position;
     U.uCam.value.copy(c); U.uT.value += dt;
     const bas = c.y - H(c.x, c.z) < 45;
     herbe.visible = fleurs.visible = bas;
-    if (bas && Math.hypot(c.x - ax, c.z - az) > R * 0.14) { ax = c.x; az = c.z; semer(c.x, c.z); }
+    if (!bas) { W = null; ax = 1e9; return; }
+    if (!W && Math.hypot(c.x - ax, c.z - az) > R * 0.14) { ax = c.x; az = c.z; W = { i0: Math.floor(ax / PAS), j0: Math.floor(az / PAS), j: -N, n: 0, f: 0 }; }
+    if (W) { const t0 = performance.now(); do semer(); while (W.j <= N && performance.now() - t0 < 2); if (W.j > N) montrer(); }
   });
 
   // ---------- troupeaux : prés de la vallée et alpages, jamais sur une route

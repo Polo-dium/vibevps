@@ -395,10 +395,10 @@ export async function buildMontagne(ctx, data) {
     hiver: ['0.30, 0.38, 0.18', '0.42, 0.45, 0.24', '0.42, 0.40, 0.30', '0.52, 0.49, 0.38', '0.028, 0.062, 0.04', '0.028, 0.062, 0.04'],
     printemps: ['0.12, 0.225, 0.05', '0.22, 0.32, 0.085', '0.25, 0.25, 0.12', '0.36, 0.33, 0.19', '0.040, 0.085, 0.034', '0.10, 0.115, 0.045'],
     ete: ['0.105, 0.19, 0.045', '0.20, 0.275, 0.08', '0.20, 0.235, 0.09', '0.31, 0.30, 0.155', '0.032, 0.070, 0.030', '0.085, 0.10, 0.04'],
-    automne: ['0.21, 0.20, 0.07', '0.33, 0.27, 0.11', '0.29, 0.165, 0.065', '0.38, 0.255, 0.115', '0.036, 0.066, 0.032', '0.15, 0.10, 0.045'],
+    automne: ['0.21, 0.20, 0.07', '0.33, 0.27, 0.11', '0.265, 0.175, 0.07', '0.36, 0.262, 0.125', '0.036, 0.066, 0.032', '0.15, 0.10, 0.045'],
   }[season];
   const enHiver = season === 'hiver';
-  groundMat.customProgramCacheKey = () => 'montagne-sol9-' + data.ville + '-' + season;
+  groundMat.customProgramCacheKey = () => 'montagne-sol11-' + data.ville + '-' + season;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -448,7 +448,7 @@ export async function buildMontagne(ctx, data) {
           n2 = mix(n2, 0.5, smoothstep(5.0, 16.0, mPx));
           // forêt hors carte : sous la limite des arbres, sur les pentes douces
           float piste = B.r;
-          float forest = (1.0 - piste) * max(A.r, (1.0 - inMap) * smoothstep(1900.0, 1700.0, alt) * smoothstep(0.55, 0.75, up) * mix(step(0.45, n1), 0.72, smoothstep(9.0, 26.0, mPx)));
+          float forest = (1.0 - piste) * max(A.r, (1.0 - inMap) * smoothstep(1900.0, 1700.0, alt) * smoothstep(0.55, 0.75, up) * mix(step(0.45, n1), 0.58, smoothstep(9.0, 26.0, mPx)));
           // l'hiver, de près, le sol des forêts est de la NEIGE (les épicéas y sont en volume) :
           // la teinte sombre de la forêt ne revient qu'au loin (Polo : « la neige est un peu verte »)
           // (neige : sous la limite de saison ; au printemps les pistes gardent la leur 450 m plus bas)
@@ -461,7 +461,10 @@ export async function buildMontagne(ctx, data) {
           vec3 col = mix(meadow, alpine, smoothstep(${enHiver ? '1900.0, 2400.0' : '1500.0, 2200.0'}, alt + (n1 - 0.5) * 300.0));
           ${enHiver ? '' : `// prés fauchés par parcelles, mottes et sentes de vaches ; pistes : une bande d'herbe rase plus claire
           { float pc = mH(floor(vMW.xz * 0.011 + n1 * 1.6)); col *= 0.86 + 0.26 * pc * smoothstep(1700.0, 1300.0, alt) + 0.12 * mN(vMW.xz * 0.9) * (1.0 - smoothstep(60.0, 260.0, mDist));
-            col = mix(col, vec3(${T[1]}) * 1.12, piste * 0.55); }`}
+            col = mix(col, vec3(${T[1]}), piste * 0.32);
+            // de près : brins, mousses et terre entre les touffes
+            float hf = mN(vMW.xz * 2.3) * 0.45 + mN(vMW.xz * 7.1 + 5.0) * 0.3 + mN(vMW.xz * vec2(17.0, 23.0)) * 0.25;
+            col *= mix(1.0, 0.62 + 0.76 * hf, 1.0 - smoothstep(0.04, 0.5, mPx)); }`}
           // granite gris des aiguilles (strates claires / sombres), éboulis plus clairs
           vec3 granite = mix(vec3(0.28, 0.29, 0.32), vec3(0.48, 0.48, 0.50), n2) * (0.8 + 0.35 * mF(vMW.xz * 0.045 + vMW.y * 0.012));
           vec3 scree = mix(vec3(0.44, 0.45, 0.47), vec3(0.56, 0.56, 0.58), n2);
@@ -473,7 +476,7 @@ export async function buildMontagne(ctx, data) {
             canopy = mix(canopy, mix(0.36 + 0.34 * mN(vMW.xz * 0.045 + 7.7), 0.56, smoothstep(9.0, 30.0, mPx)), smoothstep(1.0, 3.2, mPx)); }
           vec3 forestC = mix(vec3(${T[4]}) * (0.7 + 0.6 * n2)${enHiver ? '' : ' * (0.62 + 0.76 * canopy)'}, vec3(0.50, 0.56, 0.62), smoothstep(0.5, 0.85, canopy) * 0.5 * snowA * smoothstep(250.0, 900.0, mDist));
           ${enHiver ? '' : `// mélèzes : par bouquets, clairs au printemps, en or l'automne ; de près, tapis d'aiguilles
-          { float mel = smoothstep(0.50, 0.66, mN(vMW.xz * 0.006 + 40.0)) * smoothstep(0.42, 0.62, mN(vMW.xz * 0.21 + 9.0)) * smoothstep(1000.0, 1350.0, alt);
+          { float mel = smoothstep(0.50, 0.66, mN(vMW.xz * 0.006 + 40.0)) * smoothstep(0.36, 0.72, mix(mN(vMW.xz * 0.21 + 9.0), 0.55, smoothstep(3.0, 10.0, mPx))) * smoothstep(1000.0, 1350.0, alt);
             forestC = mix(forestC, ${season === 'automne' ? 'vec3(0.42, 0.215, 0.03)' : season === 'printemps' ? 'vec3(0.11, 0.19, 0.045)' : 'vec3(0.065, 0.125, 0.036)'} * (0.7 + 0.6 * canopy), mel * 0.8);
             forestC = mix(mix(vec3(${T[5]}), vec3(0.12, 0.075, 0.045), mN(vMW.xz * 0.7)), forestC, smoothstep(45.0, 220.0, mDist)); }`}
           col = mix(col, forestC, clamp(forest, 0.0, 1.0));
@@ -481,7 +484,13 @@ export async function buildMontagne(ctx, data) {
           // peignait tout le centre en gris — le bourg garde sa neige tassée)
           float road = smoothstep(0.75, 0.95, B.g) * ${data.ville === 'route' ? 'smoothstep(140.0, 520.0, mDist)' : 'smoothstep(250.0, 900.0, mDist)'}, // (route des Alpes : de près le ruban 3D seul — la carte à 3,4 m par pixel bordait la chaussée de dents de scie)
           town = smoothstep(0.3, 0.5, B.g) * (1.0 - road);
-          col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);
+          ${enHiver ? 'col = mix(col, vec3(0.42, 0.41, 0.40), town * 0.6);' : `// bourg : le cœur est pavé ; autour, les chalets ont leurs jardins et leurs haies
+          { float jar = smoothstep(260.0, 520.0, length(vMW.xz) + (n1 - 0.5) * 320.0), h2 = mN(vMW.xz * 0.055 + 13.0);
+            vec3 pave = vec3(0.36, 0.345, 0.325) * (0.86 + 0.28 * mix(0.5, mN(vMW.xz * 3.1), 1.0 - smoothstep(0.08, 0.6, mPx)));
+            { vec2 dl = abs(fract(vMW.xz / vec2(1.2, 0.8) + vec2(0.0, 0.0)) - 0.5); pave *= 1.0 - 0.16 * step(0.485, max(dl.x, dl.y)) * (1.0 - smoothstep(0.02, 0.1, mPx)); }
+            vec3 jard = mix(vec3(${T[0]}), vec3(${T[1]}), h2) * (0.8 + 0.4 * mix(0.5, mN(vMW.xz * 0.31 + 3.0), 1.0 - smoothstep(3.0, 9.0, mPx)));
+            jard = mix(jard, vec3(${T[4]}) * 1.7, smoothstep(0.66, 0.78, mN(vMW.xz * 0.12 + 31.0)) * 0.75); // haies, bosquets
+            col = mix(col, mix(pave, jard, jar * 0.86), town); }`}
           col = mix(col, vec3(0.30, 0.30, 0.31), road); // chaussée déneigée
           // NEIGE : sous la limite de saison, retenue par les pentes douces ;
           // sur les parois elle ne tient que dans les couloirs (bruit)
@@ -498,6 +507,7 @@ export async function buildMontagne(ctx, data) {
           float glow = uGlowK * smoothstep(1400.0, 3200.0, alt);
           snowC = mix(snowC, vec3(1.0, 0.58, 0.44), glow * 0.7);
           col = mix(col, snowC, clamp(snow, 0.0, 1.0));
+          col = mix(col, mix(snowC, forestC, forest), (1.0 - inMap) * smoothstep(9.0, 26.0, mPx) * snowA * uSnow); // (horizon : ni prés ni terre sous la neige, seulement elle et les bois)
           // glaciers : blanc bleuté, crevasses en travers de la pente, séracs sur les ruptures
           float cre = smoothstep(0.70, 0.78, mN(vMW.xz * vec2(0.06, 0.25) + n1 * 2.0));
           vec3 ice = mix(vec3(0.74, 0.82, 0.90), vec3(0.36, 0.52, 0.66), cre * (0.4 + 0.6 * smoothstep(0.95, 0.7, up)));
@@ -512,7 +522,7 @@ export async function buildMontagne(ctx, data) {
           // rangées de tirets sombres (les « bandes noires » de Polo, 18/12/2026).
           // Tout le détail fin s'efface dès qu'il passe sous le pixel.
           { vec2 fpx = dFdx(vMW.xz), fpy = dFdy(vMW.xz); mFin = 1.0 - smoothstep(0.05, 0.2, max(length(fpx), length(fpy))); }
-          mCorK = piste * (1.0 - smoothstep(12.0, 38.0, mDist)) * mFin;
+          mCorK = piste * clamp(snow, 0.0, 1.0) * (1.0 - smoothstep(12.0, 38.0, mDist)) * mFin;
           // stries dans la ligne de pente, ramenée à 4 directions (phase stable)
           float cang = floor(atan(vMN.z, vMN.x) / 0.7854 + 0.5) * 0.7854;
           mCor = vec2(-sin(cang), cos(cang));

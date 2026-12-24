@@ -133,7 +133,7 @@ export function buildRemontees(ctx, data, H) {
         const u = k / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
         let y = ay + (by - ay) * u - K.sag * L * 4 * u * (1 - u);
         const dEnd = Math.min(sup[i][3] ? u * L : 1e9, sup[i + 1][3] ? (1 - u) * L : 1e9); // (près d'une gare le câble part bas : pas de bosse au-dessus d'elle)
-        y = K.sol ? H(x, z) + 1.1 : Math.max(y, H(x, z) + Math.min(K.clr, K.st - 1 + dEnd * 0.12));
+        y = K.sol ? H(x, z) + 1.1 : Math.max(y, H(x, z) + Math.min(K.clr, 3 + dEnd * 0.12));
         axis.push([x, y, z]);
       }
     }
