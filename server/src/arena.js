@@ -1,3 +1,4 @@
+import { FRAPPE, IMPACTS, SURSIS, frappePossible } from '../../shared/arena-frappe.js';
 import { ARENA, arenaBoxes, BASES, TEAM_SPAWNS, FFA_SPAWNS, MEDS, CRATE, FUTS, FUT, GUN_LADDER, DOM_POINTS, DOM_R, GF_POOL, PERCH, FOB, fobXZ, ZDOORS, ZPLANKS, ZBAR, ZBOX, ZWALL, ZPOTS, ZPERK_BIT, ZDOWN, ZFOUR, ZMODS, zmodOf, ZEGG } from '../../shared/arena-layout.js';
 import { NADE, stepNade } from '../../shared/arena-nade.js';
 import { DEMO, demoDrapeau, construireDemo, nouvelEtat, exploserDemo, rayonDemo, boitesDemo, tombes } from '../../shared/arena-demo.js';
@@ -65,7 +66,9 @@ const INTER_MS = 12000;
 const RESPAWN_MS = 3000;
 const SPAWN_SHIELD_MS = 1800;
 // (10 à 17 = armes de la 2e fournée ; grenade et quenelle hors de la plage des armes tenues)
-const WPN = { ak: 1, bazooka: 5, roquette: 113, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109, acide: 110, gnafron: 111, kamikaze: 112 };
+// (FRAPPE_SERIE : banc d'essai, frappe plus tôt — jamais en prod)
+const FRAPPE_SERIE = Number(process.env.FRAPPE_SERIE) || FRAPPE.serie;
+const WPN = { ak: 1, bazooka: 5, roquette: 113, sniper: 8, couteau: 9, dagues: 16, lance: 17, grenade: 100, quenelle: 101, fut: 102, pigeon: 103, mortier: 104, zombie: 105, bouchon: 106, singe: 107, trappe: 108, claymore: 109, acide: 110, gnafron: 111, kamikaze: 112, frappe: 114 };
 const isBlade = (w) => w === WPN.couteau || w === WPN.dagues;
 // Modes à arme imposée : ni grenades ni caisse du Gros Caillou
 const imposed = (mode) => mode === 'sniper' || mode === 'couteau' || mode === 'course';
@@ -1315,6 +1318,7 @@ export function createArena({ players, broadcast, q }) {
     } else {
       round.win = ranked[0] ? { id: ranked[0].id, name: ranked[0].name } : { draw: 1 };
     }
+    if (round.frappe) round.win = info().teams ? { team: round.frappe.team, frappe: round.frappe.name } : { id: round.frappe.by, name: round.frappe.name, frappe: round.frappe.name };
     // Classement du mode : meilleur score d'une manche (kills + 3 par drapeau)
     for (const p of humans()) {
       const e = players.get(p.id);
@@ -1335,7 +1339,7 @@ export function createArena({ players, broadcast, q }) {
     }
     round.potg = potg;
     // dernière élimination juste avant la fin (killcam finale côté client)
-    round.fk = round.lastKill && now - round.lastKill.at < 1600 ? round.lastKill : null;
+    round.fk = !round.frappe && round.lastKill && now - round.lastKill.at < 1600 ? round.lastKill : null;
     for (const p of parts.values()) p.out = false;
     const order = cfg.chain === 'meme' ? m : ROTATION[(ROTATION.indexOf(m) + 1) % ROTATION.length];
     round.next = nextMode ?? order;
@@ -1739,6 +1743,11 @@ export function createArena({ players, broadcast, q }) {
   function onStreak(k, now) {
     k.streak = (k.streak ?? 0) + 1;
     k.best = Math.max(k.best ?? 0, k.streak);
+    if (frappePossible(round.mode) && !round.frappe) {
+      if (k.streak === FRAPPE.annonce) sendArena({ t: 'aevt', k: 'frappe-presque', id: k.id, name: k.name });
+      if (k.streak >= FRAPPE_SERIE) return lancerFrappe(k, now);
+    }
+    if (round.frappe) return; // (plus de petite récompense pendant la frappe)
     if (k.streak !== 3 && k.streak !== 5 && k.streak !== 7) return;
     const tier = k.streak === 3 ? 0 : k.streak === 5 ? 1 : 2;
     const kind = STREAKS[tier].includes(k.kit?.st?.[tier]) ? k.kit.st[tier] : STREAKS[tier][0];
@@ -1765,6 +1774,38 @@ export function createArena({ players, broadcast, q }) {
         sendArena({ t: 'boom', k: 'q', p: [Math.round((x + OX) * 100) / 100, 0.1, Math.round(z * 100) / 100], in: delay });
         pending.push({ at: now + delay, x, y: 0.1, z, by: k.id, w: WPN.quenelle });
       }
+    }
+  }
+  // LA FRAPPE DES MONTS D'OR (25 d'affilée, shared/arena-frappe.js) : compte à rebours pour tous, impact,
+  // l'onde emporte les adversaires de celui qui l'a lancée, et la manche est à lui (ou à son équipe).
+  function lancerFrappe(k, now) {
+    round.frappe = { by: k.id, name: k.name, team: k.team, at: now + FRAPPE.compte, st: 0 };
+    round.endAt = Math.max(round.endAt, round.frappe.at + FRAPPE.fin + 1000);
+    sendArena({ t: 'aevt', k: 'frappe', id: k.id, name: k.name, team: k.team, in: FRAPPE.compte });
+    snapshot(now, true);
+  }
+  function tickFrappe(now) {
+    const F = round.frappe;
+    if (F.st === 0 && now >= F.at) {
+      F.st = 1;
+      sendArena({ t: 'aevt', k: 'frappe-impact', id: F.by });
+      // les façades encaissent, les fûts restants sautent
+      for (const [x, z] of IMPACTS.slice(0, 4)) brecheFacade(x, 4 + Math.random() * 5, Math.sign(z) * (ARENA.D / 2 + 3.5), 'm');
+      futs.forEach((f, i) => { if (now >= f.at && !f.queued) { f.queued = true; futQueue.push({ at: now + 200 + i * 90, i, by: F.by }); } });
+      if (round.demo) demoBlast(0, 1.5, 0, 9, WPN.frappe, F.by);
+    } else if (F.st === 1 && now >= F.at + FRAPPE.onde) {
+      F.st = 2;
+      const k = parts.get(F.by) ?? null;
+      for (const t of [...parts.values()]) {
+        if (t.id === F.by || (info().teams && t.team === F.team) || t.out || (t.bot && !t.alive)) continue;
+        t.shieldUntil = 0; t.armor = 0;
+        if (t.bot) damageBot(k, t, 1e6, now, WPN.frappe); else damageHumanBy(k, t, 1e6, now, WPN.frappe);
+      }
+    } else if (F.st === 2 && now >= F.at + FRAPPE.fin) {
+      F.st = 3;
+      const e = players.get(F.by);
+      if (e) try { q.addXp.run(150, e.playerId); } catch { /* tant pis */ }
+      endRound(now);
     }
   }
   // L'armure encaisse d'abord ; rend les dégâts qui passent à la vie
@@ -2319,6 +2360,7 @@ export function createArena({ players, broadcast, q }) {
   return {
     isBot: (id) => bots.has(id),
     _bots: () => bots, _part: (id) => parts.get(id), // (bancs d'essai)
+    _tuer: (de, bot, now) => damageBot(parts.get(de), bots.get(bot), 1e6, now, 1), _mourir: (id, now) => registerKill(null, parts.get(id), now, 1),
     shieldBlocks,
     // Bots déjà en jeu, pour le message `hello` d'un nouveau connecté
     roster: () => [...bots.values()].map((b) => ({ id: b.id, name: b.name, p: [b.x + OX, b.alive ? 0 : -60, b.z], ry: b.ry, bot: 1 })),
@@ -2376,7 +2418,10 @@ export function createArena({ players, broadcast, q }) {
         tickCrate(now);
         const top = info().teams ? Math.max(round.sc[0], round.sc[1])
           : Math.max(0, ...[...parts.values()].map((p) => p.k));
-        if (round.st === 'play' && (now >= round.endAt || top >= info().lim)) endRound(now);
+        // quelqu'un joue la frappe : la limite de score attend qu'il tombe, ou qu'il y arrive
+        const joue = SURSIS.has(round.mode) && humans().some((p) => (p.streak ?? 0) >= FRAPPE.sursis);
+        if (round.st === 'play' && round.frappe) tickFrappe(now);
+        else if (round.st === 'play' && (now >= round.endAt + (joue ? FRAPPE.prolonge : 0) || (top >= info().lim && !joue))) endRound(now);
       } else if (now >= round.endAt) {
         startRound(round.next ?? cfg.mode, now);
       }

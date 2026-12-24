@@ -335,7 +335,7 @@ export function createNades(ctx, { net, camera, controls, fx, audio, ui }) {
   });
 
   return {
-    throwNade, get inv() { return inv; },
+    throwNade, boom, get inv() { return inv; },
     // lancer d'un objet hors classe (singe à cymbales des zombies : 'k')
     throwKind(k) {
       if (!ctx.inHiFi || state.overlayOpen || state.killcam || state.arenaOut) return;

@@ -58,7 +58,7 @@ const DIFF_LABELS = ['Facile', 'Normal', 'Difficile', 'Réaliste'];
 // équipe — quelle que soit l'équipe (0 ou 1) où le serveur t'a mis. En
 // mêlée générale, tout le monde est rouge.
 const FOE_CSS = '#ff5a4d', ALLY_CSS = '#5b9bff';
-const WPN_ICON = { 110: '🧪', 111: '👑', 112: '🛢️', 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️', 113: '🚀' };
+const WPN_ICON = { 114: '🚀', 110: '🧪', 111: '👑', 112: '🛢️', 103: '🐦', 104: '💥', 105: '🧟', 106: '🍾', 107: '🐒', 108: '🕳️', 109: '🧨', 1: '🔫', 2: '🔨', 3: '💥', 4: '🌀', 5: '🚀', 6: '🔫', 7: '🏏', 8: '🎯', 9: '🔪', 10: '🔫', 11: '🔫', 12: '🔫', 13: '🔫', 14: '🎯', 15: '🗡️', 16: '🔪', 17: '🛡️', 18: '🔭', 100: '💣', 101: '🥖', 102: '🛢️', 113: '🚀' };
 // CLASSES : les armes proposées dans l'arène (2 par classe, voir `classPick`)
 const CLASS_WEAPONS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo', 'epee', 'dagues', 'lance', 'marteau'];
 
@@ -201,7 +201,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       foot = `Prochaine partie : <b>${MODE_LABELS[snap.next] ?? ''}</b> dans ${snap.left} s`;
     } else if (snap.st === 'inter') {
       const w = snap.win;
-      title = !w || w.draw ? 'Égalité !'
+      title = w?.frappe ? `🚀 ${esc(w.frappe)} a tout rasé depuis les Monts d'Or` : !w || w.draw ? 'Égalité !'
         : w.team != null ? (isAlly(w.team) ? `<span style="color:${ALLY_CSS}">Victoire de ton équipe !</span>` : `<span style="color:${FOE_CSS}">Les adversaires l'emportent</span>`)
           : `${esc(w.name)} remporte la manche`;
       foot = `Prochaine manche : <b>${MODE_LABELS[snap.next] ?? ''}</b> dans ${snap.left} s`;
@@ -518,7 +518,7 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       <div class="cls-cols">${col(0, 'Arme principale')}${col(1, 'Arme secondaire')}</div>
       <h3 class="cls-h">Atout</h3><div class="cls-row">${perks}</div>
       <h3 class="cls-h">Équipement</h3><div class="cls-row">${lethal}${tact}</div>
-      <h3 class="cls-h">Séries d’éliminations</h3><div class="cls-streaks">${streaks}</div>
+      <h3 class="cls-h">Séries d’éliminations</h3><div class="cls-streaks">${streaks}<div class="cls-tier"><i>25</i><span class="cls-frappe">🚀 Frappe des Monts d’Or <small>la manche est à toi</small></span></div></div>
       <h3 class="cls-h">Armurier</h3>${smith}
       <button type="button" id="cls-close">Fermer</button></div>`;
     classEl.querySelectorAll('button[data-id]').forEach((b) => {
@@ -1331,6 +1331,11 @@ export function createArenaMatch(ctx, { ui, net, remotes, weapon, controls, audi
       } else if (kind === 'frappe') {
         banner('<small>frappe de quenelles en approche</small>À couvert !<small>fuis les cercles rouges</small>', 2600);
       }
+    } else if (msg.k === 'frappe-presque') {
+      feed(`🚀 ${esc(msg.name)} : 20 d'affilée… plus que 5 pour la <b>frappe des Monts d'Or</b>`);
+      if (msg.id === getMyId()) { banner('<small>20 éliminations d\'affilée</small>🚀 Plus que 5<small>et les Monts d\'Or répondent</small>', 3000); audio?.announce?.('Plus que cinq'); }
+    } else if (msg.k === 'frappe') {
+      feed(`🚀 <b>${esc(msg.name)}</b> a lancé la frappe des Monts d'Or !`);
     } else if (msg.k === 'conf' || msg.k === 'deny') {
       if (msg.id === getMyId()) {
         ui.scorePop(msg.k === 'conf' ? 'Élimination confirmée' : 'Élimination refusée', msg.k === 'conf' ? 50 : 25);

@@ -77,6 +77,7 @@ import { createEmotes } from './world/emotes.js';
 import { codeEmote } from '../../shared/emotes.js';
 import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
+import { createFrappe } from './world/frappe.js';
 import { createDemolition } from './world/demolition.js';
 import { createFacadeDegats } from './world/facadeDegats.js';
 import { createFobUi } from './world/fobUi.js';
@@ -2115,6 +2116,8 @@ async function boot() {
   const nades = createNades(ctx, { net, camera, controls, fx: weapon.fx, audio, ui });
   ctx.setNadeKit = (k) => nades.setKit(k); // équipement choisi dans la classe (arenaMatch.js)
   ctx.throwNade = (k) => nades.throwNade(k);
+  ctx.boom = nades.boom;
+  ctx.frappe = createFrappe(ctx, { net, audio, controls, camera, getMyId: () => myNetId }); // 25 d'affilée : les Monts d'Or
   // Postes avancés (console, classe, Kar98k doré, mortier, échelles) et mode zombies
   createFobUi(ctx, { net, ui, controls, match: arenaMatch, remotes, audio, getMyId: () => myNetId });
   createZombies(ctx, { net, ui, controls, match: arenaMatch, weapon, audio, remotes, getMyId: () => myNetId });
@@ -2816,7 +2819,8 @@ async function boot() {
       };
       // Dans l'arène, tué par quelqu'un : killcam d'abord (3 s, bouclier
       // d'apparition côté serveur), réapparition ensuite
-      if (!(msg.sp && msg.by && killcam.start(msg.by, msg.byName, respawn))) {
+      if (ctx.frappe?.impactee()) respawn(); // emporté par la frappe : on la regarde, pas de rejeu
+      else if (!(msg.sp && msg.by && killcam.start(msg.by, msg.byName, respawn))) {
         respawn();
         ui.deathScreen(msg.byName, msg.cause);
       }

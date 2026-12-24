@@ -4029,3 +4029,11 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - RAFALE : `makeFlyablePlane` (aviation.js) exportée, options `sol` (parking sous le relief), `libre` (sans brevet), `plafond`, `pilote(car, groupe, dt)`. Sous la montagne la piste tient l'avion dans l'axe, dehors il cabre seul 2 s. Laissé loin, il rentre. Local, pas synchronisé au parking.
 - Répliques `shared/fort-textes.js`, voix par `voix-fort.yml` (relancée dès qu'on pousse ce fichier sur `claude/base-mont-thou`) ; trois timbres de plus clonés (`voix-fort-clones`, empreintes dans timbres.js).
 - Tests : `node --test tools/test-fort*.mjs`. Bancs : `node tools/banc-fort.mjs [--quoi=pied,auto,vol] [--palier=bas] [--tactile]` (joue tout le prologue à pied) ; banc-photos, lieux `ft*`.
+
+### La frappe des Monts d'Or : 25 éliminations d'affilée dans l'arène (25/12/2026, idée de Polo)
+
+- `shared/arena-frappe.js` = règles et minutage (série, compte à rebours, points d'impact). Le SERVEUR décide (arena.js `lancerFrappe`, `tickFrappe`, `round.frappe`, une par manche, arme 114 🚀) : `aevt` `frappe-presque` à 20, `frappe` { in } à 25, puis `frappe-impact` ; l'onde emporte les adversaires (jamais les coéquipiers), façades et fûts sautent, la manche est à celui qui l'a lancée (`win.frappe` = son nom). Sa mort pendant le compte à rebours n'arrête rien. Pas en zombies, course à l'armement ni 2 contre 2.
+- LIMITE DE SCORE : la mêlée s'arrêtait à 20 et le match par équipes à 25, la série était hors d'atteinte. Dès 10 d'affilée, la limite attend (`SURSIS`) et le temps aussi, d'une minute au plus.
+- `client/src/world/frappe.js` : missiles cosmétiques venus du nord-ouest, champignon = UN panneau dessiné par le shader, deux anneaux, disque de braise, voile CSS. Mort par la frappe : ni rejeu ni écran de mort, on regarde. Exception voulue par Polo à « les missiles seulement en mission » : l'arène est un mode à part.
+- Sons synthétisés `audio.corne`, `bip`, `cataclysme` (boutons sur `/sons.html`). NON ÉCOUTÉS ici.
+- Bancs : `node --test tools/test-frappe.mjs` ; `node tools/banc-frappe.mjs [--t=-3,0.6,3] [--ou=x,y,z --vers=x,y,z]` (`__frappeT` fige l'instant), `--vrai` = toute la chaîne avec un serveur lancé sous `FRAPPE_SERIE=1` (jamais en prod).
