@@ -68,6 +68,8 @@ import { createKillcam } from './world/killcam.js';
 import { createChase, canFollow } from './player/chase.js';
 import { createDaylight } from './render/daylight.js';
 import { createSelfBody } from './world/selfBody.js';
+import { createEmotes } from './world/emotes.js';
+import { codeEmote } from '../../shared/emotes.js';
 import { createBindings } from './ui/bindings.js';
 import { createNades } from './world/nades.js';
 import { createDemolition } from './world/demolition.js';
@@ -1402,6 +1404,7 @@ async function boot() {
     // marche de rayon de `worldHit`, par pas de 1,5 m, passe à travers un
     // objet aussi mince) → le serveur décide s'il saute
     onBullet: (o, d, dist) => {
+      state.tireA = performance.now(); // (un tir arrête l'emote, world/emotes.js)
       if (!ctx.inHiFi) return;
       // autres cibles de l'arène (Guignols cachés du mode zombies, zegg.js…)
       if (ctx.bulletHooks) for (const f of ctx.bulletHooks) f(o, d, dist);
@@ -2394,6 +2397,20 @@ async function boot() {
     boomModel.rotation.set(0, controls.yaw + Math.PI, 0);
     ui.toast('🔊 Enceinte posée — touche-la pour changer de piste ; à plus de 100 m, elle te revient.');
   }
+  // B / 📻 : appui bref = station (ou piste) suivante ; maintenu 0,45 s = couper ou
+  // remettre la radio de la voiture (24/12/2026, demande de Polo), couper l'enceinte
+  let radioAppui = 0, radioLong = false;
+  function radioTouche(bas) {
+    clearTimeout(radioAppui);
+    if (bas) {
+      radioLong = false;
+      radioAppui = setTimeout(() => {
+        radioLong = true;
+        if (state.boombox) { state.boombox = TRACKS.length; cycleBoombox(); } else ctx.radios?.basculer();
+      }, 450);
+    } else if (radioAppui && !radioLong && (state.boombox || !ctx.radios?.suivante())) cycleBoombox();
+    if (!bas) radioAppui = 0;
+  }
   function cycleBoombox({ tracksOnly = false } = {}) {
     if (!state.hasRadio) {
       ui.toast('🔒 Radio verrouillée : récupère-la devant la salle d’arcade pour la mission de Momo !');
@@ -2448,24 +2465,9 @@ async function boot() {
     e.stopPropagation();
   }, { capture: true, passive: false });
 
-  // --- Emotes ridicules (3/4/5 ou bouton 😜) : passent par le chat de
-  // proximité, donc visibles en bulle au-dessus de la tête pour les autres
-  const EMOTES = [
-    { text: '👋 Salut les gones !', voice: 'Salut les gones !' },
-    { text: '💃 Danse de la quenelle !', voice: 'Danse de la quenelle !' },
-    { text: '👑 VIVE LE ROI !', voice: 'Vive le roi !' },
-  ];
-  let lastEmoteAt = 0;
-  function emote(idx) {
-    const now = Date.now();
-    if (now - lastEmoteAt < 600) return; // même anti-spam que le serveur
-    lastEmoteAt = now;
-    const e = EMOTES[idx % EMOTES.length];
-    net.send({ t: 'chat', text: e.text });
-    ui.addChatLine(state.auth?.name ?? 'moi', e.text, true);
-    audio.speak(e.voice, { pitch: 1.4 + Math.random() * 0.4, rate: 1.15, volume: 0.9 });
-    navigator.vibrate?.(10);
-  }
+  // --- Emotes (3 / 4 / 5, bouton 😜, croix de la manette) : world/emotes.js
+  const emotes = createEmotes(ctx, { controls, weapon, selfBody, ui });
+  ctx.emotes = emotes;
 
   // --- Jetpack : touche J (une fois ramassé à la Confluence) range/ressort
   // le jetpack ET décolle/atterrit en un geste. Le sac et ses bonbonnes ne
@@ -2876,6 +2878,10 @@ async function boot() {
   });
 
   // --- Touches d'action ---
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Digit3') emotes.roue.relacher();
+    if (e.code === 'KeyB') radioTouche(false);
+  });
   let nearestInteractable = null;
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
@@ -2922,13 +2928,13 @@ async function boot() {
       // (dans l'arène, H = marquer un ennemi : arenaMatch.js)
       toggleWalkView();
     }
-    if (e.code === 'KeyB') {
+    if (e.code === 'KeyB' && !e.repeat) {
       if (e.shiftKey) toggleBoomboxPlacement(); // Maj+B : poser/reprendre
-      else if (state.boombox || !ctx.radios?.suivante()) cycleBoombox();
+      else radioTouche(true);
     }
-    if (e.code === 'Digit3') emote(0);
-    if (e.code === 'Digit4') emote(1);
-    if (e.code === 'Digit5') emote(2);
+    if (e.code === 'Digit3' && !e.repeat) emotes.roue.ouvrir(); // maintenu + souris, ou un chiffre
+    if (e.code === 'Digit4' && !e.repeat) emotes.repeter();
+    if (e.code === 'Digit5' && !e.repeat) emotes.jouer(codeEmote('doigt'));
     if (e.code === 'KeyF') spray.toggleMode();
     if (e.code === 'KeyG') spray.stampTag();
     if (e.code === 'KeyT') tagEditor.open();
@@ -2951,7 +2957,7 @@ async function boot() {
   // --- Contrôles tactiles (mobile) ---
   if (IS_TOUCH) {
     createTouchControls({
-      controls, weapon, spray, tagEditor, ui, voice, capture, emote,
+      controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
       throwNade: (k) => ctx.throwNade?.(k),
       toggleWalkView,
       inArena: () => Boolean(ctx.inHiFi),
@@ -2961,7 +2967,7 @@ async function boot() {
       interact: () => tryInteract(),
       map: () => poiMap.toggle(),
       radio: () => { if (state.boombox || !ctx.radios?.suivante()) cycleBoombox(); },
-      radioAuto: () => ctx.radios?.suivante(),
+      radioAuto: (bas) => radioTouche(bas),
       radiosRue: () => ctx.radios,
       placeBoombox: () => toggleBoomboxPlacement(),
       admin: () => ui.toggleAdmin(),
@@ -3436,7 +3442,8 @@ async function boot() {
       walkView = false;
       ui.toast('Personnage indisponible · retour à la première personne');
     }
-    const follow = chase.begin(dt, (walkView && selfBody.ready &&
+    emotes.update();
+    const follow = chase.begin(dt, ((walkView || emotes.vue) && selfBody.ready &&
       canFollow(ctx, state, controls, state.boombox && boomMode === 'held')) || (tournageDos && selfBody.ready), speed);
     if (follow) arms.setVisible(false);
     selfBody.update(dt, follow);

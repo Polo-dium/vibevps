@@ -1198,6 +1198,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         m: this.isMoving() ? 1 : 0,
       };
       if (crouched && !vehicle && !flying) s.cr = 1; // accroupi (champ optionnel)
+      // emote (world/emotes.js) : le corps garde le cap du début, seul le regard tourne
+      if (state.emote && !vehicle) { s.em = state.emote.em; s.ry = Math.round(state.emote.yaw * 1000) / 1000; }
       if (Math.abs(lean) > 0.05) s.ln = Math.round(lean * 10); // penché (champ optionnel)
       if (state.perkBits) s.pk = state.perkBits; // atouts visibles des autres (arène)
       // Au volant : les autres joueurs voient la voiture (champs optionnels,

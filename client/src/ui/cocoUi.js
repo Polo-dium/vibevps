@@ -40,7 +40,7 @@ const CSS = `
 body.coco-on :is(#hud-quest, #hud-compass, #help, #crosshair, #hud-info, #hud-hp, #hud-xp, #hud-daily, #intro-mission, #hud-ammo, #survie-hud) { visibility: hidden !important; }
 body.coco-on #toasts { display: none; }
 body.coco-negatif canvas { filter: invert(1) hue-rotate(35deg); }
-body.coco-on :is(#tb-fire, #tb-aim, #tb-spray, #tb-stamp, #tb-emote, #tb-hold, #tb-nade, #tb-smoke, #tb-ping, #tb-swap, #tb-holster, #tb-crouch) { visibility: hidden; }
+body.coco-on :is(#tb-fire, #tb-aim, #tb-spray, #tb-stamp, #tb-emote, #tb-hold, #tb-nade, #tb-smoke, #tb-ping, #tb-swap, #tb-holster, #tb-crouch, #tb-bas) { visibility: hidden; }
 @media (max-height: 460px) { .coco-sous { font-size: 17px; } .coco-guide button { width: 44px; height: 44px; } .coco-but { font-size: 14px; } }`;
 
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };

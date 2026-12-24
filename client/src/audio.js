@@ -227,6 +227,8 @@ function ensureRain() {
 
 export const audio = {
   silence(on) { muet = !!on; if (master && ctx) master.gain.setTargetAtTime(muet ? 0 : 0.5, ctx.currentTime, 0.08); },
+  // on parle au micro : le jeu se fait discret, sinon le haut-parleur couvre la voix (ui/talk.js)
+  discret(on) { if (master && ctx && !muet) master.gain.setTargetAtTime(on ? 0.11 : 0.5, ctx.currentTime, on ? 0.05 : 0.2); },
   // Niveau de pluie 0..1 (voir world/weather.js)
   // (bruit de pluie RETIRÉ à la demande de Polo, 13/11/2026 : la pluie reste
   // visible, elle ne s'entend plus — l'appel est gardé pour weather.js)
