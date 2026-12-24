@@ -3887,3 +3887,14 @@ Remplace « PIED DES MURS (15/12/2026) » (`wBase` = bout le plus bas du mur, ja
 - MICRO : `shared/micro.js` (PUR) — `recoller` (Android renvoie toute la phrase dans chaque morceau : ne JAMAIS ajouter bout à bout les résultats), `choisir` (cinq écoutes), `corriger` (noms d'ici à l'oreille : un nom souvent mal entendu = une entrée de `LEXIQUE` ou `PETITS`), `finie` (phrase en suspens : on réécoute). Les autres écoutes partent au modèle (`micro`, `autres`). Le son du jeu baisse pendant qu'on parle (`audio.discret`).
 - Bancs : `node tools/banc-emotes.mjs` (planches sur fond uni, `--sculpte`), `node tools/banc-emotes-jeu.mjs [--pc]` (vrai jeu au doigt, faux micro) ; tests `test-emotes`, `test-horloge`, `test-micro`.
 
+
+### Les cristaux de Chamonix (24/12/2026, Polo : « l'aspect grind : être fier d'avoir fait un truc, pouvoir le montrer »)
+
+- Parcours complet et sources : `docs/CRISTAUX.md`. Règles pures `shared/cristaux.js` (`foursDuJour(jour)` : mêmes fours pour tous, sans réseau). L'ORDRE de `MINERAUX`, `PIECES` et `SITES` est un code (base et réseau) : ajouter en FIN.
+- SERVEUR (`server/src/cristaux.js`) : décide de tout (four du jour, joueur devant d'après sa position réseau, taille de la pointe). Le stock n'est pas stocké : trouvé moins dépensé.
+- BIJOUX PORTÉS (`world/bijoux.js` `mettreBijoux(human, bj)`, un bit par pièce) : même système que le foulard (`repos` et `buste` de soie.js : poses de repos mesurées sur CHAQUE modèle). `bj` dans `hello` / `pjoin`, changement par le message `soie { id, m, bj }`. Tout nouvel objet porté passe par là ; il se voit aussi à Lyon. À la première personne : `arms.setBijoux` (bracelet à droite, montre à gauche).
+- SE REGARDER (`seRegarder`, ui/cristaux.js) : `ctx.rideFollow` promène la caméra, `ctx.selfPose.full` montre le corps, `ctx.miroir` masque les bras. Réutilisable pour toute tenue.
+- FOUR (`world/cristaux.js`) : éclats = UN nuage de points ; rocher et cristaux bâtis à moins de 700 m. Sa neige est peinte dans le modèle : ne pas lui donner celle de `snowPatch` (elle blanchissait l'intérieur de la fente). `ctx.armsHold.axeR` = axe de l'objet de la main droite quand les deux mains tiennent des choses différentes.
+- BOUTIQUE (`world/cristalliere.js`) : même recette que le Bouchon des Gones et l'atelier de Joannès (`atelier()`, lumière cuite, vrai trou pour la porte). `ctx.sousCristalliere` se combine à `ctx.sousVoute` dans aiguilleMidi.js. `garderVisage(nom)` (avatars.js) : un PNJ à nom garde son modèle au palier Moyen.
+- Objet déplacé à la main pendant une scène : `updateMatrix()` puis `updateMatrixWorld(true)`, sinon freeze.js le laisse à sa place d'avant.
+- Bancs : `node --test tools/test-cristaux.mjs` ; `node tools/banc-cristaux.mjs --jeu [--etapes=boutique,eclat,four,bijou,autres,nuit]`.

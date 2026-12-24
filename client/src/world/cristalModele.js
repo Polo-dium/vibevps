@@ -147,7 +147,7 @@ export const bouche = (neige) => garder(`bouche${neige > 0.5 ? 1 : 0}`, () => {
     c = mele(c, [0.23, 0.24, 0.25], 0.6 * Math.max(0, Math.min(1, (-b - 0.3) * 2.4)));
     if (f > 0 && f < 0.16 && Math.abs(p.x) < 1.9 && p.z > -0.2) c = mele(c, [0.82, 0.8, 0.76], 0.75 * (1 - f / 0.16)); // la veine de quartz
     if (p.z > -0.8 && Math.abs(p.x) < 1.75) c = mele(c, [0.05, 0.042, 0.038], Math.min(1, Math.max(e * 1.1, (FACE - 0.06 - z) * 3.4 * (Math.abs(p.y - FENTE) < 0.45 ? 1 : 0))));
-    if (neige > 0.5 && n.y > 0.6 && e < 0.1) c = [0.88, 0.92, 0.97];
+    if (neige > 0.5 && n.y > 0.6 && e < 0.1 && (f > 5 || Math.abs(p.y - FENTE) > 0.62)) c = [0.88, 0.92, 0.97];
     return c;
   };
   const face = (a, b, c) => { const n = b[0].clone().sub(a[0]).cross(c[0].clone().sub(a[0])).normalize(), z = (a[0].z + b[0].z + c[0].z) / 3; S.tri(a[0], b[0], c[0], coul(a, n, z), coul(b, n, z), coul(c, n, z)); };

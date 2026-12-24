@@ -25,12 +25,12 @@ const propre = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
 export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare }) {
   const M = ctx.cristaux, B = ctx.cristalliere; // (null à Lyon : on y porte ses bijoux, c'est tout)
   const vide = () => ({ jour: jourDe(Date.now()), faits: [], stock: [0, 0, 0, 0], total: [0, 0, 0, 0], fours: 0, pieces: [], bj: 0, carnet: [], records: [], vitrine: [] });
-  let etat = vide(), charge = false;
+  let etat = vide(), charge = false, S = null; // S : le four en cours d'ouverture
   const notify = (m, ms) => ctx.notify?.(m, ms);
   function recu(r) {
     if (!r?.stock) return r;
     etat = { ...vide(), ...r }; charge = true;
-    if (M && r.jour === M.jour) M.vider(r.faits);
+    if (M && r.jour === M.jour) M.vider(r.faits.filter((i) => i !== S?.f.four)); // (celui qu'on est en train d'ouvrir se vide en partant)
     if (B) { B.etat = etat; B.peindre(etat); }
     ctx.porterBijoux?.(etat.bj);
     if (r.xp != null) setXp?.(r.xp);
@@ -59,7 +59,6 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
   // ===========================================================================================
   // OUVRIR UN FOUR
   // ===========================================================================================
-  let S = null;
   const outils = (() => { // la massette et le burin
     const acier = new THREE.MeshLambertMaterial({ color: 0x59616a }), bois = new THREE.MeshLambertMaterial({ color: 0xa87444 }), use = new THREE.MeshLambertMaterial({ color: 0xaab2ba });
     for (const m of [acier, bois, use]) m.defines = { NO_SNOW: '' };
@@ -184,7 +183,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
     const q = s.trouve ?? { mineral: s.f.mineral, n: 1, mm: 60, lieu: lieuDe(s.f.four), horsLigne: true };
     // la belle pièce quitte la fente et vient dans la main
     s.belle = s.f.belle; if (s.belle) s.belle.visible = true; s.parent = s.belle?.parent; s.pose = s.belle && [s.belle.position.clone(), s.belle.quaternion.clone(), s.belle.scale.clone()];
-    if (s.belle) { s.de = s.belle.getWorldPosition(new THREE.Vector3()); ctx.scene.attach(s.belle); s.q0 = s.belle.quaternion.clone(); s.k0 = s.belle.scale.x; s.taille = Math.max(0.09, Math.min(0.23, q.mm / 1000 * 1.05)); }
+    if (s.belle) { s.de = s.belle.getWorldPosition(new THREE.Vector3()); ctx.scene.attach(s.belle); s.q0 = s.belle.quaternion.clone(); s.k0 = s.belle.scale.x; s.taille = 0.15 + Math.min(0.12, q.mm * 0.0005); /* (un peu flattée : c'est le moment) */ }
     const bravo = [q.premier && tr('Ton premier four !'), q.record ? tr('Record du massif') : q.mien && !q.premier && tr('Ta plus belle')].filter(Boolean);
     const carte = el('crx-carte', `<b></b><span class="n"></span><span class="l"></span><div class="bravo"></div><button type="button"></button>`);
     carte.children[0].textContent = `${nomMin(q.mineral)} · ${cm(q.mm)} cm`;
@@ -229,9 +228,11 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
   // SE REGARDER : la caméra fait le tour, on voit ce que les autres voient
   // ===========================================================================================
   function seRegarder() {
-    if (S || state.overlayOpen || ctx.isDriving?.() || ctx.selfPose || state.peche) return false;
+    if (S || state.overlayOpen || ctx.isDriving?.() || state.peche) return false;
+    ctx.glisse?.retirer?.(); ctx.emotes?.arreter?.();
+    if (ctx.selfPose || ctx.motoneige?.enSelle) { notify(tr('🪞 Pose d’abord les deux pieds par terre.')); return false; }
     const p = ctx.playerPos(), o = B?.dansSalle(p) ? B.centre : [p.x, p.z], c = { x: o[0], y: B?.dansSalle(p) ? B.sol : p.y, z: o[1] };
-    ctx.rangerArme?.(); ctx.glisse?.retirer?.(); ctx.selfBodyLoad?.();
+    ctx.rangerArme?.(); ctx.selfBodyLoad?.();
     const yaw = B?.dansSalle(p) ? B.cap + Math.PI : ctx.lookYaw?.() ?? camera.rotation.y, t0 = performance.now(), DUREE = 9.5;
     const R = B?.dansSalle(p) ? 1.75 : 2.5, oeil = { x: c.x, y: c.y + 1.25, z: c.z };
     let fini = false, dist = R;
@@ -301,7 +302,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
       const a = etat.pieces.find((q) => q.piece === i), met = !!(etat.bj & (1 << i)), ok = !a && peut(etat.stock, i), m = manque(etat.stock, i);
       const d = el(`crx-piece${a ? ' faite' : ok ? ' prete' : ''}${met ? ' portee' : ''}`, `<div class="im">${vignette('pieces', i, p.emoji)}</div><div class="tx"><b></b><span></span><div class="prix"></div></div>`);
       d.querySelector('b').textContent = nomPiece(i);
-      d.querySelector('span').textContent = a ? tr(met ? `Tu la portes ${p.ou}, tout le monde la voit.` : 'Dans ta poche.') : tr(`Se porte ${p.ou}`);
+      d.querySelector('span').textContent = a ? tr(met ? `Sur toi, ${p.ou} : tout le monde le voit.` : 'Dans ta poche.') : tr(`Se porte ${p.ou}`);
       if (!a) d.querySelector('.prix').innerHTML = p.prix.map((n, k) => (n ? `<i class="${m[k] ? 'manque' : 'ok'}">${vignette('mineraux', k, '💎')}${Math.min(etat.stock[k], n)}/${n}</i>` : '')).join('');
       if (a) d.append(bouton(tr(met ? 'Retirer' : 'Porter'), (b) => { b.disabled = true; envoyer('porter', { bj: etat.bj ^ (1 << i) }).then(() => { audio.eclat(); if (P) peindre(); }, () => { notify(tr('Pas de réseau, réessaie.')); b.disabled = false; }); }, met ? 'doux' : ''));
       else if (ok && chez) d.append(bouton(tr('Fabriquer'), (b) => { b.disabled = true; fabriquer(i, b); }, 'or'));
@@ -318,7 +319,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
       const q = B.replique('piece', i); setTimeout(() => B.dire(q, false), 350);
       const g = el('crx-gain', '<div class="im"></div><b></b><span></span><em></em><i></i>');
       import('../world/bijouxPhotos.js').then((m) => { g.firstChild.innerHTML = `<img alt="" src="${m.vignettes(ctx.renderer).pieces[i]}">`; }).catch(() => {});
-      g.children[1].textContent = nomPiece(i); g.children[2].textContent = `« ${q.texte} »`; g.children[3].textContent = tr('Tu la portes, et tout le monde la voit.'); g.children[4].textContent = `+${r.xpGain} XP`;
+      g.children[1].textContent = nomPiece(i); g.children[2].textContent = `« ${q.texte} »`; g.children[3].textContent = tr('C’est sur toi, et tout le monde le voit.'); g.children[4].textContent = `+${r.xpGain} XP`;
       document.body.append(g); setTimeout(() => g.classList.add('on'), 30);
       setTimeout(() => { g.classList.remove('on'); setTimeout(() => g.remove(), 500); seRegarder(); }, 5200);
     }, (e) => { b.disabled = false; notify(/^(Tu|Il)/.test(e?.message ?? '') ? e.message : tr('Pas de réseau, réessaie.')); });

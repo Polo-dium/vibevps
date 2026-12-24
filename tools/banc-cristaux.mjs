@@ -10,7 +10,7 @@ const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k
 const out = arg('out', '/tmp/cristaux-photos'), url = arg('url', 'http://localhost:5243'), [w, h] = arg('size', '1100x650').split('x').map(Number);
 fs.mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: w, height: h } });
+const p = await b.newPage({ viewport: { width: w, height: h }, hasTouch: process.argv.includes('--tactile') });
 p.on('pageerror', (e) => console.log('ERREUR', e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.type(), m.text().slice(0, 300)); });
 if (process.argv.includes('--jeu')) { await jeu(); await b.close(); process.exit(0); }
 let i = 0;
@@ -98,6 +98,8 @@ async function jeu() {
   if (E.includes('bijou')) {
     await p.evaluate(() => { window.chez(0.6, 0.9, -1.2, -0.05); }); await p.waitForTimeout(1500);
     await p.evaluate(() => window.__game.ctx.cristalliere.ouvrir('bijoux')); await p.waitForTimeout(2500); await photo('panneau');
+    for (const o of ['carnet', 'vitrine']) { await p.evaluate((q) => document.querySelector(`.crx-panneau [data-o=${q}]`).click(), o); await photo(o); }
+    await p.evaluate(() => document.querySelector('.crx-panneau [data-o=bijoux]').click());
     const f = p.locator('.crx-piece .or').first();
     if (await f.count()) { await f.click({ noWaitAfter: true }); await p.waitForTimeout(1800); await photo('fabrique'); await p.waitForTimeout(5200); await photo('regard1'); await p.waitForTimeout(8000); }
     await p.evaluate(() => window.__game.ctx.carnetCristaux.fermerPanneau());
