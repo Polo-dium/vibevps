@@ -92,9 +92,9 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
     if (S || state.overlayOpen || ctx.isDriving?.() || M.vides.has(f.four)) return;
     ctx.glisse?.retirer?.(); ctx.rangerArme?.(); document.exitPointerLock?.();
     if (ctx.voyage?.jumellesOn) ctx.voyage.jumelles(false);
-    const [x, z] = M.monde(f, 0, 1.5), y = f.y;
+    const [x, z] = M.monde(f, 0, 1.72), y = f.y;
     ctx.rideFollow(() => ({ x, y, z, eye: 1.52 }));
-    ctx.setLook?.(f.cap, -0.3);
+    ctx.setLook?.(f.cap, -0.24);
     state.overlayOpen = true; document.body.classList.add('cristal');
     const ui = el('crx-jeu', '<div class="crx-dit"></div><div class="crx-anneau"><i></i><b></b></div><div class="crx-coups"></div><button type="button" class="crx-frappe"><b></b><kbd>E</kbd></button><button type="button" class="crx-laisser"></button>');
     ui.querySelector('.crx-frappe b').textContent = tr('⛏️ FRAPPER'); ui.querySelector('.crx-laisser').textContent = tr('Laisser');
@@ -183,7 +183,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
     audio.cristal();
     const q = s.trouve ?? { mineral: s.f.mineral, n: 1, mm: 60, lieu: lieuDe(s.f.four), horsLigne: true };
     // la belle pièce quitte la fente et vient dans la main
-    s.belle = s.f.belle; s.parent = s.belle?.parent; s.pose = s.belle && [s.belle.position.clone(), s.belle.quaternion.clone(), s.belle.scale.clone()];
+    s.belle = s.f.belle; if (s.belle) s.belle.visible = true; s.parent = s.belle?.parent; s.pose = s.belle && [s.belle.position.clone(), s.belle.quaternion.clone(), s.belle.scale.clone()];
     if (s.belle) { s.de = s.belle.getWorldPosition(new THREE.Vector3()); ctx.scene.attach(s.belle); s.q0 = s.belle.quaternion.clone(); s.k0 = s.belle.scale.x; s.taille = Math.max(0.09, Math.min(0.23, q.mm / 1000 * 1.05)); }
     const bravo = [q.premier && tr('Ton premier four !'), q.record ? tr('Record du massif') : q.mien && !q.premier && tr('Ta plus belle')].filter(Boolean);
     const carte = el('crx-carte', `<b></b><span class="n"></span><span class="l"></span><div class="bravo"></div><button type="button"></button>`);
@@ -205,7 +205,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
     const large = innerWidth > innerHeight, cible = camera.localToWorld(new THREE.Vector3(large ? -0.12 : 0, large ? -0.09 : 0.02, -0.52));
     b.position.lerpVectors(s.de, cible, e); b.position.y += Math.sin(e * Math.PI) * 0.12;
     b.scale.setScalar(s.k0 + (s.taille - s.k0) * e);
-    _q0.setFromAxisAngle(HAUT, s.t * 0.7 + s.f.cap); b.quaternion.slerpQuaternions(s.q0, _q0, e);
+    _q0.setFromAxisAngle(HAUT, s.t * 0.7 + s.f.cap); b.quaternion.slerpQuaternions(s.q0, _q0, e); b.updateMatrix(); b.updateMatrixWorld(true); // (matrices figées : freeze.js)
     if (k > 0.4) ctx.armsHold = { l: [b.position.x, b.position.y - 0.035, b.position.z], r: null, axe: [0, 1, 0] };
   }
   function fermer(sec = false) {
@@ -347,7 +347,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
     const ligne = (i, titre) => {
       const s = site(i), q = f.find((x) => x.four === i), fait = M.vides.has(i);
       if (!s || !q) return;
-      const d = el(`crx-ligne${fait ? ' fait' : ''}`, `${vignette('mineraux', q.mineral, '💎')}<div><b>${propre(titre)}</b><span>${propre(lieuDe(i))}</span><span class="acc">${propre(tr(`Accès : ${s.depart}`))}</span></div>`);
+      const d = el(`crx-ligne${fait ? ' fait' : ''}`, `${vignette('mineraux', q.mineral, '💎')}<div><b>${propre(titre)}</b><span>${propre(lieuDe(i))}</span><span class="acc">${propre(tr(`Pars d’en haut : ${s.depart.replace(/'/g, '’')}`))}</span></div>`);
       d.append(fait ? el('ok', '✓') : bouton(tr('Guide-moi'), () => { M.reperer(i, true); garder(); guider(s, tr('Four à cristaux')); }));
       page.append(d);
     };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MINERAUX, foursDuJour, jourDe, lieuDe, site } from '../../../shared/cristaux.js';
-import { bouche, tapis, bellePiece, matiereCristal, matiereRoc, uEclat, FACE, FENTE } from './cristalModele.js';
+import { bouche, tapis, bellePiece, matiereCristal, matiereRoc, uEclat, FACE, FENTE, VIRE, PENTE_VIRE } from './cristalModele.js';
 import { uCape } from './bijoux.js';
 
 // LES FOURS À CRISTAUX DU JOUR (24/12/2026) : une douzaine de fissures ouvertes dans les
@@ -83,7 +83,7 @@ export function buildCristaux(ctx, { H, patch, neige = () => 1 }) {
       ctx.colliders.push(f.bloc);
       f.n = [n[0], 0.25, n[1]]; f.coul = new THREE.Color(m.id === 'fluorite' ? 0xff8fb0 : m.id === 'fume' ? 0xffd9a0 : m.id === 'gwindel' ? 0xc8ffd9 : 0xdff2ff); f.nb = q.n;
       const [ix, iz] = monde(f, 0, 1.5);
-      f.it = { x: ix, z: iz, y: f.y + 1.05, y0: f.y - 1.6, y1: f.y + 3, r: 2.4, label: `E — ⛏️ Ouvrir le four`, when: () => !api.vides.has(f.four) && !ctx.isDriving?.(), action: () => api.ouvrir?.(f) };
+      f.it = { x: ix, z: iz, y: f.y + 1.05, y0: f.y - 3.4, y1: f.y + 3, r: 3.2, label: `E — ⛏️ Ouvrir le four`, when: () => !api.vides.has(f.four) && !ctx.isDriving?.(), action: () => api.ouvrir?.(f) };
       ctx.interactables.push(f.it);
       return f;
     });
@@ -127,9 +127,9 @@ export function buildCristaux(ctx, { H, patch, neige = () => 1 }) {
   const avant = ctx.terrainHeight;
   ctx.terrainHeight = (x, z) => {
     for (const f of api.fours) {
-      if (Math.abs(x - f.x) > 4 || Math.abs(z - f.z) > 4) continue;
+      if (Math.abs(x - f.x) > 5.4 || Math.abs(z - f.z) > 5.4) continue;
       const [a, b] = local(f, x, z);
-      if (Math.abs(a) < 2.15 && b > 0.1 && b < 2.6) return Math.max(avant(x, z), f.y - 0.04);
+      if (Math.abs(a) < 4.5 && b > 0.1 && b < 2.6) return Math.max(avant(x, z), f.y - 0.04 - Math.max(0, Math.abs(a) - VIRE) * PENTE_VIRE);
     }
     return avant(x, z);
   };

@@ -87,6 +87,18 @@ test('tout le parcours tient en quelques semaines de jeu', () => { // quatre fou
   console.log('   ', quand.map((x) => x.join(' : jour ')).join(', '));
   assert.equal(quand.length, PIECES.length); assert.ok(quand[0][1] <= 2 && quand.at(-1)[1] >= 5 && quand.at(-1)[1] <= 30);
 });
+test('les routes répondent, et celles des canuts aussi', async () => {
+  const { api } = await import('../server/src/api.js'), { default: express } = await import('express');
+  const app = express(); app.use(express.json()); app.use('/api', api);
+  const srv = app.listen(0); await new Promise((r) => srv.on('listening', r));
+  const appel = (route, corps) => fetch(`http://localhost:${srv.address().port}/api${route}`, { method: corps ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t1' }, body: corps && JSON.stringify(corps) }).then(async (r) => [r.status, await r.json()]);
+  try {
+    assert.equal((await appel('/cristaux'))[1].bj, 1); assert.equal((await appel('/cristaux/porter', { bj: 0 }))[1].bj, 0); assert.equal((await appel('/cristaux/porter', { bj: 31 }))[0], 400);
+    const [code, r] = await appel('/cristaux/recolter', { four: 1, coups: 3 }); assert.equal(code, 400); assert.ok(r.error);
+    assert.equal((await appel('/cristaux/fabriquer', { piece: 4 }))[1].error, 'Il te manque des cristaux.');
+    assert.equal((await appel('/canuts/foulard', { soie: 0 }))[1].soie, 0);
+  } finally { srv.close(); srv.closeAllConnections?.(); }
+});
 test('Séraphine a un caractère, une réplique par bijou, des mines connues', () => {
   assert.equal(voixDe('cristalliere'), 'marchande'); assert.equal(REPLIQUES.piece.length, PIECES.length);
   for (const l of Object.values(REPLIQUES)) for (const [fr, en, mine] of l) assert.ok(fr && en && EMOTIONS.includes(mine), fr);

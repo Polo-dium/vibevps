@@ -238,6 +238,10 @@ api.post('/canuts/tisser', auth, (req, res) => {
 api.post('/canuts/foulard', auth, (req, res) => {
   const out = porter(req.player.id, req.body?.soie);
   if (!out) return res.status(400).json({ error: 'Cette soie n’est pas encore tissée.' });
+  annoncerSoie(req.player.id, out.soie);
+  res.json(out);
+});
+
 // Les cristaux de Chamonix (cristaux.js) : fours vidés, bijoux fabriqués et portés
 api.get('/cristaux', auth, (req, res) => res.json(etatCristaux(req.player.id)));
 const cristaux = (res, req, out) => (!out || out.erreur ? res.status(400).json({ error: out?.erreur ?? 'Tu n’as pas encore fabriqué ça.' })
@@ -261,9 +265,6 @@ api.post('/cristaux/porter', auth, (req, res) => {
   const out = porterBijoux(req.player.id, req.body?.bj);
   if (out) annoncerBijoux(req.player.id, out.bj);
   cristaux(res, req, out);
-});
-  annoncerSoie(req.player.id, out.soie);
-  res.json(out);
 });
 
 // Quêtes à étapes (quests.js) : état, puis passages d'étape validés par le

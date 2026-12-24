@@ -1,5 +1,5 @@
 /* Les cristaux de Chamonix (ui/cristaux.js) : le burin, la trouvaille, le carnet */
-body.cristal :is(#touch-ui, #crosshair, #prompt, #hud-ammo, #hud-compass, #hud-quest, #hud-info, #hud-hp, #hud-xp, #hud-daily, #hud-contact, #help, #chatfeed, #guide-hud, #bt-departs, #bt-jumelles, #glisse-hud, #moto-hud) { display: none !important; }
+body.cristal :is(#touch-ui, #crosshair, #prompt, #hud-ammo, #hud-compass, #hud-quest, #hud-info, #hud-hp, #hud-xp, #hud-daily, #hud-contact, #help, #chatfeed, #guide-hud, #bt-departs, #bt-jumelles, #glisse-hud, #moto-hud, #intro-mission, #toasts) { display: none !important; }
 .crx-jeu { position: fixed; inset: 0; z-index: 58; color: #eef6fb; font-family: system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
 .crx-dit { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 7vh); transform: translateX(-50%); width: min(620px, 84vw); text-align: center; font: 600 clamp(16px, 2.6vh + 3px, 21px)/1.35 Georgia, serif; text-shadow: 0 1px 4px #000, 0 0 14px #000; opacity: 0; transition: opacity 0.3s; }
 .crx-dit.on { opacity: 1; }

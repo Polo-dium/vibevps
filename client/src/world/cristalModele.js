@@ -123,7 +123,7 @@ export const tapis = (mineral) => garder(`tapis${mineral}`, () => {
 
 // --- la bouche du four ------------------------------------------------------------
 // Repère : z vers l'aval (vers qui regarde), y depuis la vire où l'on se tient.
-export const FACE = 0.55, FENTE = 0.98;
+export const FACE = 0.55, FENTE = 0.98, VIRE = 2.15, PENTE_VIRE = 0.62; // VIRE : demi-largeur à plat, puis elle descend vers la pente
 /** demi-hauteur de la fente en x : une bouche couchée, comme dans le massif */
 export const fente = (x) => 0.3 * Math.max(0, 1 - (x / 1.65) ** 2) ** 0.7 * (1 + 0.16 * Math.sin(x * 5.1 + 1));
 const bruit = (x, y) => Math.sin(x * 2.1 + y * 1.3) * 0.5 + Math.sin(x * 4.7 - y * 3.9 + 1.7) * 0.3 + Math.sin(x * 9.3 + y * 7.1 + 4) * 0.2;
@@ -153,10 +153,10 @@ export const bouche = (neige) => garder(`bouche${neige > 0.5 ? 1 : 0}`, () => {
   const face = (a, b, c) => { const n = b[0].clone().sub(a[0]).cross(c[0].clone().sub(a[0])).normalize(), z = (a[0].z + b[0].z + c[0].z) / 3; S.tri(a[0], b[0], c[0], coul(a, n, z), coul(b, n, z), coul(c, n, z)); };
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const k = j * (NU + 1) + i, a = P[k], b = P[k + 1], c = P[k + NU + 2], d = P[k + NU + 1]; face(a, b, c); face(a, c, d); }
   // la vire : dalle bossue, bord cassé, qui plonge sous la pente
-  const Q = [], MU = 16, MV = 9;
+  const Q = [], MU = 28, MV = 9;
   for (let j = 0; j <= MV; j++) for (let i = 0; i <= MU; i++) {
-    const u = (i / MU) * 2 - 1, t = j / MV, x = u * (2.5 + 0.2 * bruit(t * 3, u)), dehors = Math.max(0, t - 0.62) / 0.38;
-    const y = -0.02 - 0.05 * Math.abs(bruit(x, t * 4)) - dehors ** 1.4 * 3.2 - Math.max(0, Math.abs(u) - 0.86) * 12;
+    const u = (i / MU) * 2 - 1, t = j / MV, x = u * (4.9 + 0.2 * bruit(t * 3, u)), dehors = Math.max(0, t - 0.62) / 0.38;
+    const y = -0.02 - 0.05 * Math.abs(bruit(x, t * 4)) - dehors ** 1.4 * 3.2 - Math.max(0, Math.abs(x) - VIRE) * PENTE_VIRE - Math.max(0, Math.abs(u) - 0.92) * 9;
     Q.push([V(x, y, 0.2 + Math.min(t, 0.62) * 4 + dehors * 0.5 + 0.12 * bruit(u * 4, t * 3)), 0, bruit(x * 1.5, t * 5), 9]);
   }
   for (let j = 0; j < MV; j++) for (let i = 0; i < MU; i++) { const k = j * (MU + 1) + i, a = Q[k], b = Q[k + 1], c = Q[k + MU + 2], d = Q[k + MU + 1]; face(a, d, c); face(a, c, b); }
