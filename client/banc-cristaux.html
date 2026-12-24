@@ -15,7 +15,7 @@ if (vue === 'pieces') { for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(b
 if (vue === 'four') { s.add(new THREE.Mesh(bouche(Number(q.get('neige') ?? 1)), matiereRoc()), new THREE.Mesh(tapis(m), matiereCristal())); cam.position.set(1.2, 1.7, 5.4); cam.lookAt(0, 0.9, 0); }
 if (vue === 'bijoux') {
   const { buildAvatar } = await import('/src/world/avatars.js'), { mettreBijoux } = await import('/src/world/bijoux.js'), { mettreFoulard } = await import('/src/world/soie.js');
-  const noms = (q.get('avatar') ?? 'military_male_02').split('+');
+  const noms = (q.get('avatar') ?? 'military_male_02').split('~');
   await Promise.all(noms.map(async (nom, i) => { const av = await buildAvatar(nom); av.group.position.x = (i - (noms.length - 1) / 2) * 1.1; av.group.rotation.y = Number(q.get('cap') ?? Math.PI); s.add(av.group); mettreBijoux(av, Number(q.get('bj') ?? 31)); if (q.has('so')) mettreFoulard(av, Number(q.get('so'))); for (let k = 0; k < 40; k++) av.animate(k * 0.1, Number(q.get('pas') ?? 0)); }));
   cam.position.set(0, 1.35, 2.6); cam.lookAt(0, 1.1, 0);
 }

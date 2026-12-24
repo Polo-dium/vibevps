@@ -31,7 +31,7 @@ export function matiereCristal() {
         float crB = crH(crN + 7.0);
         float crP = pow(abs(sin(dot(crV, crN) * 1.7 + crB * 6.28 + uEclat * 0.35)), 14.0);
         vec3 crC = diffuseColor.rgb;
-        totalEmissiveRadiance += crC * (0.16 + 0.5 * crB * crB) + mix(crC, vec3(0.86, 0.94, 1.0), 0.55) * crF * 0.55 + vec3(1.0, 0.97, 0.92) * crP * 0.5;
+        totalEmissiveRadiance += crC * (0.1 + 0.42 * crB * crB) + mix(crC, vec3(0.7, 0.82, 0.95), 0.4) * crF * 0.5 + mix(crC, vec3(1.0, 0.97, 0.92), 0.6) * crP * 0.55;
       }`);
   };
   mat.customProgramCacheKey = () => 'cristal1';
@@ -39,13 +39,13 @@ export function matiereCristal() {
 }
 
 // --- les formes -----------------------------------------------------------------
-const TEINTES = { // [racine, pointe]
-  roche: [[0.42, 0.46, 0.5], [0.72, 0.84, 0.95]],
+export const TEINTES = { // [racine, pointe]
+  roche: [[0.2, 0.24, 0.28], [0.46, 0.6, 0.72]],
   fume: [[0.05, 0.032, 0.022], [0.2, 0.115, 0.06]],
-  fluorite: [[0.62, 0.09, 0.17], [0.95, 0.3, 0.42]],
+  fluorite: [[0.36, 0.02, 0.07], [0.8, 0.1, 0.2]],
   gwindel: [[0.09, 0.06, 0.045], [0.3, 0.2, 0.13]],
 };
-class Soupe {
+export class Soupe {
   constructor() { this.p = []; this.c = []; }
   tri(a, b, c, ca, cb, cc) { for (const [v, k] of [[a, ca], [b, cb], [c, cc]]) { this.p.push(v.x, v.y, v.z); this.c.push(k[0], k[1], k[2]); } }
   geo() {
@@ -75,7 +75,7 @@ export function pointe(S, { o, dir, R, L, teinte, r, plat = 1, roulis = 0 }) {
   }
 }
 /** un octaèdre de fluorite, faces à peine creusées de gradins */
-function octaedre(S, o, R, teinte, r) {
+export function octaedre(S, o, R, teinte, r) {
   const e = new THREE.Euler(r() * 3, r() * 3, r() * 3), P = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)].map((v) => v.applyEuler(e).multiplyScalar(R).add(o));
   const [c0, c1] = teinte;
   for (const [a, b, c] of [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]) {
@@ -111,13 +111,13 @@ export const bellePiece = (mineral) => garder(`belle${mineral}`, () => {
 /** le tapis de cristaux qui double la fente du four (repère de `bouche`, plus bas) */
 export const tapis = (mineral) => garder(`tapis${mineral}`, () => {
   const S = new Soupe(), r = aleas(77 + mineral * 5), id = MINERAUX[mineral].id, T = id === 'roche' ? TEINTES.roche : TEINTES.fume;
-  for (let i = 0; i < 74; i++) {
+  for (let i = 0; i < 170; i++) {
     const sol = i % 5 < 3, x = (r() * 2 - 1) * 1.45, m = fente(x), z = FACE - 0.15 - r() * 0.75;
     if (m < 0.06) continue;
-    const y = FENTE + (sol ? -1 : 1) * m * (0.95 + (FACE - z) * 0.05), h = (0.06 + 0.17 * r() * r()) * (0.5 + m * 1.7);
-    pointe(S, { o: V(x, y, z), dir: V((r() - 0.5) * 0.9, sol ? 1 : -1, 0.25 + r() * 0.8), R: h * (0.17 + r() * 0.08), L: h, teinte: T, r });
+    const y = FENTE + (sol ? -1 : 1) * m * (0.95 + (FACE - z) * 0.05), h = (0.07 + 0.2 * r() * r()) * (0.6 + m * 1.9);
+    pointe(S, { o: V(x, y, z), dir: V((r() - 0.5) * 0.9, sol ? 1 : -1, 0.25 + r() * 0.8), R: h * (0.19 + r() * 0.09), L: h, teinte: T, r });
   }
-  if (id === 'fluorite') for (let i = 0; i < 9; i++) { const x = (r() * 2 - 1) * 1.05; octaedre(S, V(x, FENTE - fente(x) * 0.8, FACE - 0.2 - r() * 0.45), 0.03 + r() * 0.035, TEINTES.fluorite, r); }
+  if (id === 'fluorite') for (let i = 0; i < 9; i++) { const x = (r() * 2 - 1) * 1.05; octaedre(S, V(x, FENTE - fente(x) * 0.8, FACE - 0.2 - r() * 0.45), 0.04 + r() * 0.045, TEINTES.fluorite, r); }
   return S.geo();
 });
 
@@ -129,7 +129,7 @@ export const fente = (x) => 0.3 * Math.max(0, 1 - (x / 1.65) ** 2) ** 0.7 * (1 +
 const bruit = (x, y) => Math.sin(x * 2.1 + y * 1.3) * 0.5 + Math.sin(x * 4.7 - y * 3.9 + 1.7) * 0.3 + Math.sin(x * 9.3 + y * 7.1 + 4) * 0.2;
 /** un rocher de granite fendu, et la vire devant ; `neige` : 0 à 1 sur le dessus */
 export const bouche = (neige) => garder(`bouche${neige > 0.5 ? 1 : 0}`, () => {
-  const S = new Soupe(), NU = 46, NV = 40, P = [];
+  const S = new Soupe(), NU = 46, NV = 58, P = [];
   const profil = [[0.62, -0.9], [0.6, -0.2], [FACE, 0.45], [FACE + 0.02, 0.98], [FACE, 1.5], [0.35, 2.1], [-0.1, 2.65], [-1.4, 3.05], [-3.1, 3.1], [-5.2, 2.7]];
   const lire = (t) => { const q = t * (profil.length - 1), i = Math.min(profil.length - 2, Math.floor(q)), f = q - i; return [profil[i][0] + (profil[i + 1][0] - profil[i][0]) * f, profil[i][1] + (profil[i + 1][1] - profil[i][1]) * f]; };
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
@@ -140,17 +140,17 @@ export const bouche = (neige) => garder(`bouche${neige > 0.5 ? 1 : 0}`, () => {
     const m = fente(x), e = m > 0.02 && z0 > 0 ? 1 - THREE.MathUtils.smoothstep(Math.abs(y0 - FENTE), m * 0.72, m * 1.25 + 0.03) : 0;
     z -= e * 1.05; P.push([V(x, y, z), e, b, Math.abs(y0 - FENTE) - m]);
   }
-  const coul = (q, n) => {
-    const [p, e, b, f] = q, g = 0.4 + b * 0.09;
+  const coul = (q, n, z) => { // z : profondeur moyenne de la facette (au fond de la fente, le noir)
+    const [p, e, b, f] = q, g = 0.38 + b * 0.07;
     let c = [g * 1.03, g * 0.98, g * 0.92];
-    if (b > 0.35) c = mele(c, [0.5, 0.36, 0.22], 0.5); // coulures de rouille
-    if (b < -0.5) c = mele(c, [0.24, 0.25, 0.26], 0.6);
+    c = mele(c, [0.46, 0.33, 0.2], 0.5 * Math.max(0, Math.min(1, (b - 0.15) * 2.4))); // coulures de rouille
+    c = mele(c, [0.23, 0.24, 0.25], 0.6 * Math.max(0, Math.min(1, (-b - 0.3) * 2.4)));
     if (f > 0 && f < 0.16 && Math.abs(p.x) < 1.9 && p.z > -0.2) c = mele(c, [0.82, 0.8, 0.76], 0.75 * (1 - f / 0.16)); // la veine de quartz
-    if (e > 0.25) c = mele(c, [0.09, 0.075, 0.065], Math.min(1, e * 1.1));
+    if (p.z > -0.8 && Math.abs(p.x) < 1.75) c = mele(c, [0.05, 0.042, 0.038], Math.min(1, Math.max(e * 1.1, (FACE - 0.06 - z) * 3.4 * (Math.abs(p.y - FENTE) < 0.45 ? 1 : 0))));
     if (neige > 0.5 && n.y > 0.6 && e < 0.1) c = [0.88, 0.92, 0.97];
     return c;
   };
-  const face = (a, b, c) => { const n = b[0].clone().sub(a[0]).cross(c[0].clone().sub(a[0])).normalize(), m = coul([a[0], (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3, (a[3] + b[3] + c[3]) / 3], n); S.tri(a[0], b[0], c[0], m, m, m); };
+  const face = (a, b, c) => { const n = b[0].clone().sub(a[0]).cross(c[0].clone().sub(a[0])).normalize(), z = (a[0].z + b[0].z + c[0].z) / 3; S.tri(a[0], b[0], c[0], coul(a, n, z), coul(b, n, z), coul(c, n, z)); };
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const k = j * (NU + 1) + i, a = P[k], b = P[k + 1], c = P[k + NU + 2], d = P[k + NU + 1]; face(a, b, c); face(a, c, d); }
   // la vire : dalle bossue, bord cassé, qui plonge sous la pente
   const Q = [], MU = 16, MV = 9;

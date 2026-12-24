@@ -550,5 +550,37 @@
   "genre": "boucle",
   "duree": "12.24 s",
   "octets": 123082
+ },
+ "burin": {
+  "id": 587904,
+  "titre": "Rock hits with hammer by SomeHumbleOnion",
+  "url": "https://freesound.org/people/SomeHumbleOnion/sounds/587904/",
+  "genre": "pas",
+  "duree": "3 pas",
+  "octets": 22704
+ },
+ "four-ouvre": {
+  "id": 524312,
+  "titre": "Rock destroy by Bertsz",
+  "url": "https://freesound.org/people/Bertsz/sounds/524312/",
+  "genre": "coup",
+  "duree": "2.40 s",
+  "octets": 29511
+ },
+ "cristal": {
+  "id": 639429,
+  "titre": "Crystal Twinkle by LaurenPonder",
+  "url": "https://freesound.org/people/LaurenPonder/sounds/639429/",
+  "genre": "coup",
+  "duree": "2.80 s",
+  "octets": 34526
+ },
+ "eclat": {
+  "id": 878614,
+  "titre": "Gem Sparkle by Qvantor",
+  "url": "https://freesound.org/people/Qvantor/sounds/878614/",
+  "genre": "coup",
+  "duree": "1.70 s",
+  "octets": 21360
  }
 }
