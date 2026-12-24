@@ -35,11 +35,18 @@ function cuire(g0, teinte, k = 1) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
+// dessus doré au four, taches brunes (les pieds restent couleur de pâte)
+function gratiner(g, graine) {
+  const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const h = Math.max(0, n.getY(i)), b = 0.5 + 0.5 * Math.sin(p.getX(i) * 210 + graine * 1.7) * Math.sin(p.getZ(i) * 130 + p.getX(i) * 60 + graine * 0.6), k = h * h * (0.45 + 0.9 * b * b);
+    c.setXYZ(i, c.getX(i) * (1 - 0.32 * k), c.getY(i) * (1 - 0.58 * k), c.getZ(i) * (1 - 0.8 * k));
+  }
+}
 const MAT = () => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); m.defines = { NO_SNOW: '' }; return m; };
 
-export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dansSalle }) {
-  const mat = MAT(), verreMat = new THREE.MeshBasicMaterial({ color: 0xdfeaea, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
-  verreMat.defines = { NO_SNOW: '' };
+export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dansSalle, mVerre }) {
+  const mat = MAT(), verreMat = mVerre;
   const piece = (g, teinte, k) => new THREE.Mesh(cuire(g, teinte, k), mat);
 
   // --- objets : plat, quenelles, fourchette, verre, pot ------------------------
@@ -49,8 +56,9 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
   const morceaux = []; // deux quenelles, quatre bouchées chacune
   for (let q = 0; q < 2; q++) for (let i = 0; i < BOUCHEES / 2; i++) {
     const n = BOUCHEES / 2, a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI;
-    const g = new THREE.SphereGeometry(0.03, 12, 5, 0, Math.PI * 2, a, b - a).rotateX(Math.PI / 2).scale(1, 0.92, 2.7);
-    const m = piece(g, q ? 0xe2b26a : 0xdba65c), t = piece(new THREE.CircleGeometry(0.03 * Math.sin(b), 12).scale(1, 0.92, 1).translate(0, 0, 0.081 * Math.cos(b)).rotateY(0), 0xf6e8c8);
+    const g = new THREE.SphereGeometry(0.03, 18, 7, 0, Math.PI * 2, a, b - a).rotateX(Math.PI / 2).scale(1, 0.92, 2.7);
+    const m = piece(g, 0xe2b26c), t = piece(new THREE.CircleGeometry(0.03 * Math.sin(b), 12).scale(1, 0.92, 1).translate(0, 0, 0.081 * Math.cos(b)).rotateY(0), 0xf6e8c8);
+    gratiner(m.geometry, q * 31 + i);
     if (i < n - 1) m.add(t);
     m.position.set(q ? 0.04 : -0.036, 0.04, 0); m.userData.z = 0.081 * Math.cos((a + b) / 2);
     plat.add(m); morceaux.push(m);
@@ -64,11 +72,29 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
   fourchette.add(piece(new THREE.BoxGeometry(0.009, 0.003, 0.12).translate(0, 0, 0.085), 0xc9ccd0), piece(new THREE.BoxGeometry(0.022, 0.003, 0.02).translate(0, 0, 0.015), 0xd6d9dc));
   for (const x of [-0.0095, -0.0032, 0.0032, 0.0095]) fourchette.add(piece(new THREE.BoxGeometry(0.0025, 0.0025, 0.045).translate(x, 0, -0.015), 0xd6d9dc));
   const bouchee = piece(new THREE.SphereGeometry(0.017, 9, 6).scale(1, 0.75, 1.1), 0xeccb8e); bouchee.position.set(0, 0.004, -0.024); fourchette.add(bouchee);
-  const verre = new THREE.Group(), coupe = new THREE.Mesh(TOUR([[0, 0], [0.034, 0], [0.034, 0.003], [0.005, 0.01], [0.005, 0.065], [0.03, 0.085], [0.037, 0.115], [0.034, 0.155]], 18), verreMat);
-  const liquide = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.018, 1, 16).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: LIQUIDES.rouge }));
-  liquide.position.y = 0.074; verre.add(liquide, coupe); coupe.renderOrder = 2;
+  const verre = new THREE.Group(), coupe = new THREE.Mesh(cuire(TOUR([[0, 0], [0.034, 0], [0.034, 0.003], [0.005, 0.01], [0.005, 0.065], [0.03, 0.085], [0.037, 0.115], [0.034, 0.155]], 18), 0xffffff), verreMat);
+  // le vin épouse le ballon : profil recoupé à la hauteur du moment
+  const BALLON = [[0.012, 0.069], [0.0265, 0.085], [0.0335, 0.113], [0.0325, 0.14]];
+  const liquide = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: LIQUIDES.rouge, vertexColors: true }));
+  let nVu = -1;
+  function remplir(k) {
+    liquide.visible = k > 0.01;
+    if (Math.abs(k - nVu) < 0.012) return;
+    nVu = k;
+    const h = 0.069 + 0.064 * k, pts = [[0, 0.069]];
+    for (let i = 0; i < BALLON.length; i++) {
+      const [r1, y1] = BALLON[i], [r0, y0] = BALLON[i - 1] ?? [0, 0.069];
+      if (y1 < h) { pts.push([r1, y1]); continue; }
+      const t = (h - y0) / Math.max(1e-6, y1 - y0); pts.push([r0 + (r1 - r0) * t, h], [0, h]); break;
+    }
+    liquide.geometry.dispose(); const g = liquide.geometry = TOUR(pts, 16);
+    // surface plus claire que la robe
+    const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length / 3; i++) c.fill(g.attributes.position.getY(i) > h - 1e-5 ? 1.5 : 0.85, i * 3, i * 3 + 3);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  }
+  verre.add(liquide, coupe); coupe.renderOrder = 2;
   const pot = new THREE.Group(), potVin = new THREE.Mesh(TOUR([[0, 0.032], [0.037, 0.032], [0.032, 0.13], [0.016, 0.185], [0, 0.186]], 14), new THREE.MeshBasicMaterial({ color: LIQUIDES.rouge }));
-  const potVerre = new THREE.Mesh(TOUR([[0, 0], [0.043, 0], [0.043, 0.03], [0.037, 0.13], [0.019, 0.19], [0.019, 0.265], [0.024, 0.275]], 16), verreMat); potVerre.renderOrder = 2;
+  const potVerre = new THREE.Mesh(cuire(TOUR([[0, 0], [0.043, 0], [0.043, 0.03], [0.037, 0.13], [0.019, 0.19], [0.019, 0.265], [0.024, 0.275]], 16), 0xffffff), verreMat); potVerre.renderOrder = 2;
   pot.add(potVin, potVerre);
   const filet = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0022, 1, 6).translate(0, -0.5, 0), new THREE.MeshBasicMaterial({ color: LIQUIDES.rouge }));
   const objets = [plat, fourchette, verre, pot, filet];
@@ -145,7 +171,7 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
   // --- s'asseoir, se lever ------------------------------------------------------------
   const cote = (p) => ({ // tout ce qui dépend de la place, dans la salle
     assise: V(p.u + p.s * 0.76, 0, p.w), plat: V(p.u + p.s * 0.27, 0.752, p.w - 0.03), verre: V(p.u + p.s * 0.17, 0.752, p.w + 0.24), pot: V(p.u - p.s * 0.14, 0.752, p.w + 0.18),
-    dede: [p.u + p.s * 0.12, p.w + 0.8], couloir: p.w > 3 ? 5.25 : 3.05,
+    dede: [p.u + p.s * 0.1, p.w + 0.76], cause: [p.u - p.s * 0.62, p.w + 0.94], couloir: p.w > 3 ? 5.25 : 3.05,
   });
   function asseoir(p) {
     if (place || !p || ctx.isDriving?.()) return;
@@ -153,7 +179,7 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
     ctx.rangerArme?.();
     const a = monde(p.c.assise), t = monde(p.c.plat), yaw = Math.atan2(a.x - t.x, a.z - t.z);
     ctx.rideFollow(() => ({ x: a.x, y: sol, z: a.z, eye: 1.17 }));
-    ctx.setLook?.(yaw, -0.3);
+    ctx.setLook?.(yaw, -0.19);
     ctx.selfPose = p.pose = { yaw, x: a.x + Math.sin(yaw) * 0.1, z: a.z + Math.cos(yaw) * 0.1, y: sol, sit: true };
     state.engin = p.engin = { eq: EQ_ASSIS, vry: yaw };
     audio.chargerRepas(); audio.repas('chaise', 0.6);
@@ -246,7 +272,7 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
       const enTrain = coule > 0.85;
       if (enTrain && !verse) { verse = true; audio.repas('verse', 0.8); }
       filet.visible = enTrain;
-      if (enTrain) { niveau = Math.min(1, n0 + (1 - n0) * Math.min(1, (t - 1.1) / 2)); filet.position.copy(bord).y += 0.03; filet.scale.y = Math.max(0.02, bord.y + 0.03 - (p.c.verre.y + 0.074 + 0.058 * niveau)); }
+      if (enTrain) { niveau = Math.min(1, n0 + (1 - n0) * Math.min(1, (t - 1.1) / 2)); filet.position.copy(bord).y += 0.03; filet.scale.y = Math.max(0.02, bord.y + 0.03 - (p.c.verre.y + 0.069 + 0.064 * niveau)); }
       return t > 4.3;
     };
     filet.visible = false; pot.quaternion.identity(); pot.position.copy(p.c.pot); audio.repas('verre', 0.5);
@@ -272,22 +298,27 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
       }
       if (place === p && commande.includes('plat')) {
         if (porte !== plat) { // déjà à table : il retourne en cuisine
-          if (plat.visible) tenir(plat);
+          if (plat.visible) { yield marcher([p.c.dede]); tenir(plat); }
           yield marcher(retour(p).slice(0, -1).concat([PASSE])); plat.visible = false; audio.repas('assiette', 0.35); yield attendre(0.8);
           servirChaud(); tenir(plat); yield marcher(aller(p));
         }
         commande = commande.filter((c) => c !== 'plat');
         if (place === p) {
           yield regarder(() => vers(p.c.plat.x, -p.c.plat.z));
-          poser(p); dire('apporte'); yield attendre(2.4); reste = BOUCHEES; prochain = 1.2;
-          yield regarder(joueur);
+          yield* poser(p); dire('apporte'); reste = BOUCHEES; prochain = 3.2;
+          yield marcher([p.c.cause]); yield regarder(joueur);
         }
       }
       if (commande.includes('venir')) { commande = commande.filter((c) => c !== 'venir'); yield regarder(joueur); if (place === p) gate.action(); }
       // il reste causer : service à la demande, anecdotes, puis retour au zinc
       let t = 0, silence = 3.5, anecdotes = 0;
       while (place === p) {
-        if (commande.includes('vin')) { commande = commande.filter((c) => c !== 'vin'); yield* verser(p); yield regarder(joueur); t = Math.min(t, 8); silence = 6; continue; }
+        if (commande.includes('vin')) { commande = commande.filter((c) => c !== 'vin'); if (!pot.visible && !(jour.n >= MAX_VERRES && !mineur() && refus === 0)) { // le pot est au comptoir : il va le chercher
+          yield marcher(retour(p).slice(0, -1).concat([PASSE])); yield regarder(() => vers(PASSE[0], PASSE[1] + 1)); audio.repas('verre', 0.4); yield attendre(0.5);
+          for (const m of [liquide, potVin, filet]) m.material.color.setHex(mineur() ? LIQUIDES.sirop : jour.n >= MAX_VERRES ? LIQUIDES.eau : LIQUIDES.rouge);
+          tenir(pot); yield marcher(aller(p)); if (place !== p) { tenir(null); pot.visible = false; break; }
+        } else yield marcher([p.c.dede]);
+        yield* verser(p); yield marcher([p.c.cause]); yield regarder(joueur); t = Math.min(t, 8); silence = 6; continue; }
         if (commande.includes('plat')) break;
         yield attendre(0.25); t += 0.25;
         tourner(joueur(), 0.25, 3);
@@ -297,7 +328,7 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
       }
       if (place === p && commande.includes('plat')) continue;
       // retour au comptoir (avec le plat vide)
-      if (plat.visible && reste <= 0) { tenir(plat); audio.repas('assiette', 0.4); }
+      if (plat.visible && reste <= 0) { yield marcher([p.c.dede]); yield regarder(() => vers(p.c.plat.x, -p.c.plat.z)); tenir(plat); audio.repas('assiette', 0.4); }
       yield marcher(retour(p)); ou = 'comptoir'; tenir(null);
       if (reste <= 0) plat.visible = false;
       yield (dt) => tourner(Math.PI, dt);
@@ -308,7 +339,22 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
     scenario = null;
   }
   function servirChaud() { reste = 0; for (const m of morceaux) m.visible = true; chaud = 60; }
-  function poser(p) { salle.attach(plat); plat.position.copy(p.c.plat); plat.rotation.set(0, 0, 0); tenir(null); plat.visible = true; audio.repas('assiette', 0.7); }
+  function* poser(p) {
+    salle.attach(plat); porte = null;
+    const g = corps(), P0 = plat.position.clone(), Q0 = plat.quaternion.clone(), Q1 = new THREE.Quaternion(), m = new THREE.Vector3(), M = {};
+    let t = 0;
+    yield (dt) => {
+      t += dt / 0.9;
+      const k = lisse(t);
+      plat.position.lerpVectors(P0, p.c.plat, k).y += 0.05 * Math.sin(Math.PI * Math.min(1, t)); plat.quaternion.slerpQuaternions(Q0, Q1, k);
+      for (const [c, x] of [['r', 1], ['l', -1]]) { // les poignets suivent les deux bords du plat, puis lâchent
+        g.worldToLocal(salle.localToWorld(m.copy(plat.position))); M[c] = [m.x + x * 0.2, m.y - 0.02, m.z + 0.1, -x * 0.5, 0.1, -0.85, x * 0.85, 0.1, -0.5];
+      }
+      g.userData.mains = M;
+      return t >= 1;
+    };
+    g.userData.mains = null; plat.position.copy(p.c.plat); plat.quaternion.identity(); audio.repas('assiette', 0.7);
+  }
 
   // --- on mange, on boit -----------------------------------------------------------------
   const cam = ctx.camera, _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), HAUT = new THREE.Vector3(0, 1, 0), mainR = [0, 0, 0], axeR = [0, 1, 0];
@@ -322,11 +368,11 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
     if (t0 < 0.33 && G.t >= 0.33 && m) { m.visible = false; reste--; bouchee.visible = true; audio.repas('couvert', 0.45); }
     if (t0 < 0.72 && G.t >= 0.72) bouchee.visible = false;
     // manche vers la main : bas à droite du regard ; piquée presque à la verticale, à plat vers la bouche
-    const k = lisse((G.t - 0.34) / 0.24), haut = _a.set(0.35, 0.75 - 0.95 * k, 0.55 + 0.1 * k).normalize().applyQuaternion(cam.quaternion);
+    const k = lisse((G.t - 0.34) / 0.24), haut = _a.set(0.62, 0.5 - 0.72 * k, 0.62 + 0.1 * k).normalize().applyQuaternion(cam.quaternion);
     fourchette.position.copy(p); _m.lookAt(haut, new THREE.Vector3(), HAUT); fourchette.quaternion.setFromRotationMatrix(_m);
     if (fourchette.parent !== ctx.scene) ctx.scene.add(fourchette);
     fourchette.visible = G.t < 0.98;
-    haut.toArray(axeR); p.clone().addScaledVector(haut, 0.12).toArray(mainR);
+    haut.toArray(axeR); p.clone().addScaledVector(haut, 0.135).toArray(mainR);
     ctx.armsHold = { r: mainR, l: null, axe: axeR };
     if (G.t >= 1) { finGeste(); if (reste <= 0) fini = true; }
   }
@@ -371,7 +417,7 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
       if ((sorti += dt) > 14 && !scenario) { for (const o of objets) o.visible = false; reste = 0; niveau = 0; }
     }
     if (!scenario) { const [x, z] = gate.origine; gate.x = x; gate.z = z; }
-    liquide.scale.y = Math.max(0.001, 0.058 * niveau); liquide.visible = niveau > 0.01;
+    remplir(niveau);
     if (chaud > 0 && plat.visible) {
       chaud -= dt;
       for (const s of vapeur) { const t = (s.userData.t = (s.userData.t + dt * 0.35) % 1); s.position.set(0.03 * Math.sin(t * 5 + s.id), 0.06 + t * 0.22, 0.03 * Math.cos(t * 4 + s.id)); s.scale.setScalar(0.06 + t * 0.12); s.material.opacity = 0.16 * Math.sin(Math.PI * t) * Math.min(1, chaud / 15); }
@@ -395,7 +441,7 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
     ctx.interactables.push({ x: q.x, z: q.z, y: sol + 0.62, r: 1.25, label: 'E — S’asseoir à table', when: () => !place && dansSalle(ctx.playerPos()), action: () => asseoir(p) });
   }
   return (ctx.repas = { asseoir: (i = 0) => asseoir(places[i]), lever, rouge, encore, causer, avancer: (s, pas = 1 / 30) => { for (let t = 0; t < s; t += pas) avancer(pas); }, remettre() { jour.n = 0; ecrire(); refus = 0; },
-    get etat() { return { place: place && [place.u, place.w, place.s], ou, reste, niveau, verres: jour.n, porte: porte === plat ? 'plat' : porte === pot ? 'pot' : null, commande: [...commande], geste: geste?.quoi ?? null, dit: dit?.textContent, dede: corps().position.toArray().map((v) => +v.toFixed(2)), scenario: !!scenario }; },
+    get etat() { return { place: place && [place.u, place.w, place.s], ou, reste, niveau, verres: jour.n, porte: porte === plat ? 'plat' : porte === pot ? 'pot' : null, commande: [...commande], geste: geste?.quoi ?? null, verse: filet.visible, dit: dit?.textContent, dede: corps().position.toArray().map((v) => +v.toFixed(2)), scenario: !!scenario }; },
     objets: { plat, verre, pot, fourchette }, figer(quoi, t) { geste = { quoi, t }; } });
 }
 

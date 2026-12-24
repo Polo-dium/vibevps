@@ -507,7 +507,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   ctx.interactables.push(gate);
   // s'asseoir, la quenelle, le rouge (repas.js)
   const places = TABLES.flatMap(([u, w2]) => [-1, 1].filter((s) => !pris(u, w2, s)).map((s) => ({ u, w: w2, s })));
-  createRepas(ctx, { salle, places, patron, repos: DEDE, gate, sol: R.sol, dansSalle });
+  createRepas(ctx, { salle, places, patron, repos: DEDE, gate, sol: R.sol, dansSalle, mVerre });
   // nuit de survie : une porte à clouer (survie.js)
   (ctx.refuges ??= []).push({ id: 'bouchon', nom: 'le Bouchon des Gones', x: monde(1.9, 0)[0], y: R.sol, z: monde(1.9, 0)[1], nx: -W[0], nz: -W[1], w: 1.7, h: VH, dedans: ici });
   ctx.bouchonSalle = { x: monde(6, 4)[0], z: monde(6, 4)[1], y: R.sol, dedans: dansSalle }; // musique (radiosVille.js)

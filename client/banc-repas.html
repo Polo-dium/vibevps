@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>Banc du bouchon</title>
+<style>body{margin:0;background:#222}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// BANC DU BOUCHON (dev seulement, non construit) : la salle de Dédé seule, sans la
+// ville — repas (world/repas.js), verrerie, lampes. Pas d'image tant qu'on n'appelle
+// pas window.image() ; window.pas(s) avance le temps. Voir tools/banc-repas.mjs.
+import * as THREE from 'three';
+import { detail } from '/src/render/detail.js';
+import { createArms } from '/src/player/arms.js';
+import { markBouchon, buildRestoBouchon } from '/src/world/restoBouchon.js';
+const q = new URLSearchParams(location.search);
+detail.level = q.get('palier') || 'moyen';
+const W = 960, H = 600, r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H, false); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xa9c0d6);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x777068, 1.6)); const s = new THREE.DirectionalLight(0xfff0dc, 2); s.position.set(-1, 2, 1.4); scene.add(s);
+const camera = new THREE.PerspectiveCamera(75, W / H, 0.05, 80); camera.rotation.order = 'YXZ'; scene.add(camera);
+// emprise OSM de l'immeuble d'angle Bombarde / Tramassac
+const p = [-442.8, -440, -439, -448.6, -445.8, -452.4, -450.4, -455, -452.8, -448, -454.6, -442.8, -446, -439.4, -445, -441.2];
+const data = { buildings: [{ p }] }; markBouchon(data);
+const pts = []; for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]);
+let a = 0; pts.forEach(([x, z], i) => { const n = pts[(i + 1) % pts.length]; a += x * n[1] - n[0] * z; }); if (a > 0) pts.reverse();
+const pos = new THREE.Vector3(-449, 0.15, -451);
+let yaw = 0, pitch = 0, ride = null;
+const cols = []; cols.nearby = () => cols;
+const ctx = window.ctx = { scene, camera, detail: detail.level, colliders: cols, updatables: [], interactables: [], pois: [], env: { night: q.has('nuit') ? 1 : 0, daylight: 1 }, terrainHeight: () => 0, playerPos: () => ({ x: pos.x, y: pos.y, z: pos.z }), notify: (t) => console.log('annonce', t),
+  bouchonResto: { pts, sol: 0.14, haut: 3.14 }, abortRides: [], rideFollow: (f) => { ride = f; }, rideTick: (x, y, z) => pos.set(x, y, z), setLook: (y, k) => { yaw = y; pitch = k; }, moveIntent: () => false, isDriving: () => false, shootables: [] };
+window.R = buildRestoBouchon(ctx, { notify: ctx.notify });
+const arms = createArms(camera); arms.setFill?.(0.25);
+window.oeil = (x, y, z, ya, pi) => { ride = null; pos.set(x, y - 1.62, z); yaw = ya; pitch = pi; };
+window.look = (y, k) => { yaw = y; pitch = k; };
+const t0 = performance.now(); let faux = t0; performance.now = () => faux; // temps du banc
+window.pas = (sec, dt = 1 / 30) => {
+  for (let t = 0; t < sec; t += dt) {
+    faux += dt * 1000;
+    let oeil = 1.62; const f = ride?.(); if (f) { pos.set(f.x, f.y, f.z); oeil = f.eye ?? oeil; }
+    camera.position.set(pos.x, pos.y + oeil, pos.z); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld(true);
+    for (const u of ctx.updatables) u(dt);
+  }
+};
+window.image = () => { window.pas(0.001); arms.setVisible(!!ctx.armsHold); arms.setHold(ctx.armsHold); arms.update(1 / 30, 'idle', false, null); scene.updateMatrixWorld(true); r.render(scene, camera); return document.getElementById('c').toDataURL('image/jpeg', 0.9); };
+window.pret = true;
+</script>
