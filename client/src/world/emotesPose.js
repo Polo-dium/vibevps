@@ -16,6 +16,18 @@ function poing() { // majeur tendu, posé au bout de l'avant-bras (les humains s
   g.traverse((o) => { o.userData.noShadow = true; });
   return g;
 }
+// Les bras ne sont pas enfants du tronc (human.js) : quand le buste se penche, on le fait
+// pivoter AUX HANCHES et l'on emmène les épaules avec lui — sinon les bras restent en l'air.
+const HANCHE = new THREE.Vector3(0, 0.95, 0), _v = new THREE.Vector3();
+function pencher(u, torso, bras) {
+  u.emEpaules ??= bras.map((b) => b.position.clone());
+  const q = torso.quaternion;
+  torso.position.copy(HANCHE).sub(_v.copy(HANCHE).applyQuaternion(q));
+  bras.forEach((b, i) => {
+    b.position.copy(u.emEpaules[i]).sub(HANCHE).applyQuaternion(q).add(HANCHE);
+    b.quaternion.premultiply(q);
+  });
+}
 export function poseSculpte(h, em, now = performance.now()) {
   const u = h.group.userData, m = h.mesh;
   if (!m || !h.legL) return;
@@ -26,6 +38,8 @@ export function poseSculpte(h, em, now = performance.now()) {
       u.emPose = false; m.position.y = 0;
       for (const b of [h.torso, h.armL, h.armR, h.legL, h.legR]) { b.rotation.y = b.rotation.z = 0; }
       h.torso.rotation.x = 0; m.rotation.y = 0;
+      h.torso.position.set(0, 0, 0);
+      [h.armL, h.armR].forEach((b, i) => u.emEpaules && b.position.copy(u.emEpaules[i]));
       for (const p of u.emPoings ?? []) p.visible = false;
     }
     return;
@@ -58,4 +72,5 @@ export function poseSculpte(h, em, now = performance.now()) {
     else if (id === 'danse2') { armL.rotation.set(0.5, 0, -0.9 - 0.5 * b); armR.rotation.set(2.2 + 0.4 * b, 0, 0.5); foreL.rotation.x = 1; foreR.rotation.x = 0.4 + 0.3 * a; }
     else { armL.rotation.set(2.6 + 0.35 * a, 0, -0.35); armR.rotation.set(2.6 - 0.35 * a, 0, 0.35); foreL.rotation.x = foreR.rotation.x = 0.35; }
   }
+  pencher(u, torso, [armL, armR]);
 }
