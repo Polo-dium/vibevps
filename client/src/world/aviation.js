@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
 import { MAP } from './mapScale.js';
 import { creerRafale, OEIL_RAFALE } from './rafale.js';
+import { creerSouffle, majSouffle } from '../player/chargeG.js';
+import { voileG } from '../ui/voileG.js';
+import { audio } from '../audio.js';
 
 // L'aviation lyonnaise ✈️
 // - L'avion-banderole qui tourne au-dessus de la ville, calé sur Date.now()
@@ -618,7 +621,8 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     acceleration: jet ? 1.05 : 0.72,
     ceiling: jet ? 900 : 520,
   };
-  let driving = false, tenu = false;
+  let driving = false, tenu = false, voilait = false, prevenu = false, classe = false;
+  const souffle = creerSouffle();
   let gunCooldown = 0;
   let lastBombAt = -Infinity;
   const bombs = [];
@@ -792,11 +796,20 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       if (group.visible) U.animer(dt, { alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
       const bord = driving && !car.thirdPerson;
       U.setInterieur(bord, driving);
+      if (bord !== classe) document.body.classList.toggle('jet-bord', classe = bord); // (la croix du canon remplace le réticule)
       if (driving) { // vitesse réelle, d'une image à l'autre (vecteur de la visée)
         if (dt > 1e-4) vraie.lerp(_v.copy(G).sub(avant).divideScalar(dt), 1 - Math.exp(-8 * dt));
         avant.copy(G);
       }
-      if (bord) U.tableau(dt, { nuit: ctx.env?.night, q: group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > 3000, pois: ctx.pois, avions: ctx.autresAvions?.() });
+      if (bord) U.tableau(dt, { nuit: ctx.env?.night, q: car.orientation ?? group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > 3000, regard: ctx.camera?.quaternion, tete: car.tete, G: car.pilote?.G, alerte: car.pilote?.sang < 0.72 && performance.now() % 500 < 320, pois: ctx.pois, avions: ctx.autresAvions?.() });
+      // charge : voile devant les yeux (les deux vues), ouïe et respiration (à bord)
+      if (driving && car.pilote) {
+        voileG(car.pilote); voilait = true;
+        if (car.pilote.evanoui > 0 && !prevenu) { prevenu = true; ctx.notify?.('⚫ Voile noir : virage trop serré. Relâche le manche ou réduis les gaz avant que ta vue se ferme.'); }
+        audio.engineCabine(bord, car.pilote.sang);
+        const s = bord && majSouffle(souffle, dt, car.pilote);
+        if (s) audio.masque(s);
+      } else if (voilait) { voileG(null); voilait = false; }
       // les deux mains du pilote, sur le manche et la manette
       if (bord) { ctx.armsHold = U.mains(); tenu = true; } else if (tenu) { ctx.armsHold = null; tenu = false; }
     }

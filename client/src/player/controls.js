@@ -6,6 +6,7 @@ import { spawnPoint } from '../world/layout.js';
 import { stepCar, impactCar } from './carPhysics.js';
 import { avancerCaisse } from './carCollide.js';
 import { CAR_KINDS } from './enginCodes.js';
+import { chargeG, creerPilote, majPilote } from './chargeG.js';
 
 const MOVE_SPEED = 6.5; // sprint automatique (−35 % : 10 m/s était injouable, demande de Polo 13/11/2026)
 const ACCEL = 12; // réactivité des déplacements (adoucie avec la vitesse)
@@ -483,12 +484,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         // Flèches / manche droit : tangage et roulis continus, donc loopings
         // et tonneaux complets au lieu d'une simple montée artificielle.
         const clampInput = (n) => THREE.MathUtils.clamp(n, -1, 1);
-        const throttleCmd = active ? clampInput(fwd + touchPlane.throttle) : 0;
-        const yawCmd = active ? clampInput(strafe + touchPlane.yaw) : 0;
+        const lucide = active && !(v.pilote?.evanoui > 0); // (voile noir : les mains lâchent tout, chargeG.js)
+        const throttleCmd = lucide ? clampInput(fwd + touchPlane.throttle) : 0;
+        const yawCmd = lucide ? clampInput(strafe + touchPlane.yaw) : 0;
         const pitchKeys = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
         const rollKeys = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
-        const pitchCmd = active ? clampInput(pitchKeys + touchPlane.pitch) : 0;
-        const rollCmd = active ? clampInput(rollKeys + touchPlane.roll) : 0;
+        const pitchCmd = lucide ? clampInput(pitchKeys + touchPlane.pitch) : 0;
+        const rollCmd = lucide ? clampInput(rollKeys + touchPlane.roll) : 0;
 
         v.throttle = THREE.MathUtils.clamp((v.throttle ?? 0) + throttleCmd * 0.48 * dt, 0, 1);
         const maxSpeed = v.maxSpeed ?? 68;
@@ -544,6 +546,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
 
         planeForward.set(0, 0, -1).applyQuaternion(v.orientation).normalize();
         planeUp.set(0, 1, 0).applyQuaternion(v.orientation).normalize();
+        // Rafale : ce que le pilote encaisse
+        if (v.pilote) majPilote(v.pilote, dt, grounded ? 1 : chargeG(planeUp.y, v.pitchRate, v.speed));
 
         const airflow = THREE.MathUtils.clamp(
           (v.speed - (v.stallSpeed ?? 10)) / (v.liftRange ?? 20), 0, 1
@@ -679,7 +683,14 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         // carlingue et ailes visibles autour), tête libre à la souris.
         clearRcZoom();
         const seat = v.cockpit ?? { x: 0, y: 0.2, z: 0 };
-        seatOffset.set(seat.x, seat.y, seat.z).applyQuaternion(v.orientation);
+        seatOffset.set(seat.x, seat.y, seat.z);
+        if (v.pilote) {
+          // la tête s'enfonce sous les G et tremble dans le virage
+          const G = v.pilote.G - 1, k = Math.max(0, Math.min(1, (Math.abs(G) - 2) / 6)) * 0.0022, t = performance.now() / 1000;
+          (v.tete ??= new THREE.Vector3()).set(Math.sin(t * 61) * k, -Math.max(-0.02, Math.min(0.03, G * 0.0036)) + Math.sin(t * 83 + 1) * k, Math.max(0, G) * 0.0016);
+          seatOffset.add(v.tete);
+        }
+        seatOffset.applyQuaternion(v.orientation);
         camera.position.copy(viewPos).add(seatOffset);
         headEuler.set(lookPitch, lookYaw, 0);
         headQuat.setFromEuler(headEuler);
@@ -1113,6 +1124,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           v.rollRate = 0;
           v.yawRate = 0;
           v.throttle = 0;
+          v.pilote = v.jet && !v.remoteControl ? creerPilote() : null;
           v.orientation = new THREE.Quaternion().setFromEuler(
             new THREE.Euler(0, v.heading, 0, 'YXZ')
           );
@@ -1129,6 +1141,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         throttle: vehicle.throttle ?? 0,
         speed: vehicle.speed ?? 0,
         altitude: Math.max(0, p.y - (terrain ? terrain(p.x, p.z) : 0)),
+        G: vehicle.pilote?.G,
       };
     },
     // Jetpack
