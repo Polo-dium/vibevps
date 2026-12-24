@@ -11,6 +11,7 @@ import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
+import { poseSculpte } from '../world/emotesPose.js';
 
 const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 
@@ -262,7 +263,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
       r.perks = pk ?? 0; // 1 = pied léger, 2 = fantôme (arène)
@@ -270,7 +271,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         t: now, p: [x, y, z], ry,
         veh: veh ?? 0, vry: vry ?? 0, mus: mus ?? 0,
         vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, wpn: wpn ?? 0, cr: cr ?? 0, ln: ln ?? 0,
-        eq: eq ?? 0, vt: vt ?? 0, vc: vc ?? 0,
+        eq: eq ?? 0, vt: vt ?? 0, vc: vc ?? 0, em: em ?? 0,
       });
       if (r.buffer.length > 30) r.buffer.shift();
     }
@@ -424,7 +425,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const squat = (crouching && !r.human.isAvatar ? 0.7 : 1) * sz[1];
       if (Math.abs(g.scale.y - squat) > 0.005) g.scale.y += (squat - g.scale.y) * 0.3;
       g.scale.x = sz[0]; g.scale.z = sz[2];
-      const wpnCode = veh || (eqBits & (EQ_PEDALO | EQ_VTT)) ? 0 : (b.wpn ?? a.wpn ?? 0);
+      // Emote : les mains sont prises, l'arme disparaît le temps du geste (shared/emotes.js)
+      const em = veh || dead ? 0 : (b.em ?? 0);
+      g.userData.emote = em;
+      const wpnCode = veh || em || (eqBits & (EQ_PEDALO | EQ_VTT)) ? 0 : (b.wpn ?? a.wpn ?? 0);
       if (wpnCode !== (r.weaponCode ?? 0)) {
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
         const wid = WEAPON_IDS[wpnCode - 1];
@@ -548,6 +552,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.human.animate(r.animTime, veh || dead ? 0 : speed * 2.6);
       } else {
         r.human.animate(r.animTime, veh ? 0 : speed);
+        poseSculpte(r.human, em);
       }
     }
   }

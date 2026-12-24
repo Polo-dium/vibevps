@@ -29,7 +29,7 @@ export const ACTIONS = [
   ['Ville', [
     ['KeyE', 'Interagir'], ['KeyM', 'Carte'], ['KeyJ', 'Jetpack'], ['KeyB', 'Enceinte / station de radio (voiture)'],
     ['KeyF', 'Bombe de peinture'], ['KeyG', 'Poser son tag'], ['KeyT', 'Éditeur de tags'],
-    ['KeyC', 'Mode photo'], ['Digit3', 'Emote 1'], ['Digit4', 'Emote 2'], ['Digit5', 'Emote 3'],
+    ['KeyC', 'Mode photo'], ['Digit3', 'Roue des emotes'], ['Digit4', 'Refaire la dernière emote'], ['Digit5', 'Doigt d’honneur'],
   ]],
   ['Divers', [
     ['Enter', 'Chat'], ['KeyV', 'Micro'], ['KeyL', 'Classements'], ['KeyO', 'Graphismes'],

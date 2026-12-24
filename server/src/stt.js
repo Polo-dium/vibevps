@@ -22,7 +22,8 @@ const CORES = os.cpus().length;
 const THREADS = String(process.env.WHISPER_THREADS || Math.max(1, CORES >= 4 ? CORES - 1 : CORES));
 // Vocabulaire du jeu : aide whisper à écrire « Fourvière », pas « four vierge »
 const PROMPT = 'Salut gone ! Bellecour, Fourvière, la Croix-Rousse, Saint-Jean, la Saône, le Rhône, '
-  + 'un bouchon lyonnais, une quenelle, Guignol, Gnafron, une traboule, la ficelle.';
+  + 'un bouchon lyonnais, une quenelle, Guignol, Gnafron, une traboule, la ficelle, les canuts, '
+  + 'Dédé, la Mère Fanchon, Monsieur Gaspard, Lucie, Marcel, Kévin, Momo, quelle heure est-il ?';
 
 export function sttAvailable() {
   return fs.existsSync(BIN) && fs.existsSync(MODEL);
