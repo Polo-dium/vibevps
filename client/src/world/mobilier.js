@@ -13,6 +13,7 @@ import { surCourse } from './routeFermee.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
+import { fiche, lier } from './casse.js';
 
 const box = (parts, w, h, d, x, y, z, hex, rx = 0) => {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -87,20 +88,17 @@ function binGeometry() {
 // (vers la façade), un arceau tous les 0,9 m.
 const RACK_X = [-0.9, 0, 0.9];
 function rackGeometry() {
-  const P = [];
-  for (const x of RACK_X) {
-    const r = 0.12, h = 0.82, w = 0.32;
-    const path = new THREE.CurvePath();
-    const L = (a, b) => path.add(new THREE.LineCurve3(a, b));
-    const V = (y, z) => new THREE.Vector3(x, y, z);
-    L(V(0, -w), V(h - r, -w));
-    path.add(new THREE.QuadraticBezierCurve3(V(h - r, -w), V(h, -w), V(h, -w + r)));
-    L(V(h, -w + r), V(h, w - r));
-    path.add(new THREE.QuadraticBezierCurve3(V(h, w - r), V(h, w), V(h - r, w)));
-    L(V(h - r, w), V(0, w));
-    P.push([new THREE.TubeGeometry(path, 20, 0.024, 6, false), 0x434a4a]);
-  }
-  return bake(P);
+  // UN arceau (trois par groupe) : chacun cède séparément sous une voiture
+  const r = 0.12, h = 0.82, w = 0.32;
+  const path = new THREE.CurvePath();
+  const L = (a, b) => path.add(new THREE.LineCurve3(a, b));
+  const V = (y, z) => new THREE.Vector3(0, y, z);
+  L(V(0, -w), V(h - r, -w));
+  path.add(new THREE.QuadraticBezierCurve3(V(h - r, -w), V(h, -w), V(h, -w + r)));
+  L(V(h, -w + r), V(h, w - r));
+  path.add(new THREE.QuadraticBezierCurve3(V(h, w - r), V(h, w), V(h - r, w)));
+  L(V(h - r, w), V(0, w));
+  return bake([[new THREE.TubeGeometry(path, 20, 0.024, 6, false), 0x434a4a]]);
 }
 
 // Vélo garé contre un arceau : roues, cadre, selle, guidon, garde-boue.
@@ -171,9 +169,10 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
       const x = x0 + ux * 1.1 + nx * 0.25, z = z0 + uz * 1.1 + nz * 0.25;
       if (!blocked(x, z, 0.3)) {
         const y = gy(x, z);
-        bins.push([x, y, z, Math.atan2(nx, nz)]);
+        const e = [x, y, z, Math.atan2(nx, nz)];
+        bins.push(e);
         // collision : on ne traverse plus la corbeille (et elle arrête les balles)
-        ctx.colliders?.push({ minX: x - 0.24, maxX: x + 0.24, minY: y, maxY: y + 1.02, minZ: z - 0.24, maxZ: z + 0.24 });
+        ctx.colliders?.push({ minX: x - 0.24, maxX: x + 0.24, minY: y, maxY: y + 1.02, minZ: z - 0.24, maxZ: z + 0.24, casse: fiche('corbeille', e) });
       }
     }
     // banc : un lampadaire sur trois en rue, deux sur trois sur les quais
@@ -186,12 +185,13 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
           !blocked(x + nx * 0.7, z + nz * 0.7, 0.2)) {
         // dos vers n : l'avant (+z local) regarde −n
         const y = gy(x, z), ry = Math.atan2(-nx, -nz);
-        benches.push([x, y, z, ry]);
+        const e = [x, y, z, ry];
+        benches.push(e);
         // collision à la hauteur de l'ASSISE (0,5 m < marche de 0,55) : on
         // bute dessus, on peut monter debout dessus ; vraie forme tournée (obb)
         const c = Math.abs(Math.cos(ry)) * 0.95 + Math.abs(Math.sin(ry)) * 0.32;
         const d = Math.abs(Math.sin(ry)) * 0.95 + Math.abs(Math.cos(ry)) * 0.32;
-        ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95] });
+        ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95], casse: e.casse = fiche('banc', e) });
       }
     }
   });
@@ -199,13 +199,14 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
   for (const [x, , z, ry] of ctx.bancsPlace ?? []) {
     if (blocked(x, z, 0.6)) continue;
     const y = gy(x, z), c = Math.abs(Math.cos(ry)) * 0.95 + Math.abs(Math.sin(ry)) * 0.32, d = Math.abs(Math.sin(ry)) * 0.95 + Math.abs(Math.cos(ry)) * 0.32;
-    benches.push([x, y, z, ry]);
-    ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95] });
+    const e = [x, y, z, ry];
+    benches.push(e);
+    ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95], casse: e.casse = fiche('banc', e) });
   }
   // ARCEAUX À VÉLOS : un lampadaire de rue sur quatre, à 5 m du pied, entre
   // la bordure et la façade (après bancs et corbeilles : leurs colliders
   // sont déjà là). Un vélo garé sur un arceau sur trois environ.
-  const racks = [], bikes = [];
+  const racks = [], hoops = [], bikes = [];
   spots.forEach((s, i) => {
     const f = s.f;
     if (!f || f.quai) return;
@@ -225,14 +226,16 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     // repère du groupe : x local = (nz, −nx), z local = n
     RACK_X.forEach((lx, k) => {
       const cx = x + nz * lx, cz = z - nx * lx;
+      const arc = [cx, y, cz, ry]; hoops.push(arc);
       const c = Math.abs(nx) * 0.34 + Math.abs(nz) * 0.05, d = Math.abs(nz) * 0.34 + Math.abs(nx) * 0.05;
-      ctx.colliders?.push({ minX: cx - c, maxX: cx + c, minY: y, maxY: y + 0.84, minZ: cz - d, maxZ: cz + d, obb: [cx, cz, ry, 0.34, 0.05] });
+      ctx.colliders?.push({ minX: cx - c, maxX: cx + c, minY: y, maxY: y + 0.84, minZ: cz - d, maxZ: cz + d, obb: [cx, cz, ry, 0.34, 0.05], casse: fiche('arceau', arc) });
       if (((h >> (6 + k * 3)) & 7) < 3) {
         // le vélo contre l'arceau, côté droit, roue avant vers la façade
         const bx = cx + nz * 0.13, bz = cz - nx * 0.13;
-        bikes.push([bx, y, bz, ry, ((h >> (15 + k)) & 7) % 5]);
+        const e = [bx, y, bz, ry, ((h >> (15 + k)) & 7) % 5];
+        bikes.push(e);
         const c2 = Math.abs(nx) * 0.88 + Math.abs(nz) * 0.18, d2 = Math.abs(nz) * 0.88 + Math.abs(nx) * 0.18;
-        ctx.colliders?.push({ minX: bx - c2, maxX: bx + c2, minY: y, maxY: y + 1.0, minZ: bz - d2, maxZ: bz + d2, obb: [bx, bz, ry, 0.88, 0.18] });
+        ctx.colliders?.push({ minX: bx - c2, maxX: bx + c2, minY: y, maxY: y + 1.0, minZ: bz - d2, maxZ: bz + d2, obb: [bx, bz, ry, 0.88, 0.18], casse: fiche('velo', e) });
       }
     });
   });
@@ -258,9 +261,10 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD: 90 });
+    lier(bikes, im);
     out.push(im);
   }
-  for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110], [racks, rackGeometry(), 'arceaux-velos', 100]]) {
+  for (const [list, geo, name, maxD] of [[benches, benchGeometry(), 'bancs', 150], [bins, binGeometry(), 'corbeilles', 110], [hoops, rackGeometry(), 'arceaux-velos', 100]]) {
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach(([x, y, z, ry], k) => {
@@ -273,6 +277,7 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD });
+    lier(list, im);
     out.push(im);
   }
   ctx.mobilierRue = { bancs: benches.length, corbeilles: bins.length, arceaux: racks.length, velos: bikes.length, benches, bins, racks }; // (bancs d’essai)
@@ -342,7 +347,7 @@ function sitOnBenches(ctx, benches) {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         for (const b of grid.get(gk(p.x + i * CELL, p.z + j * CELL)) ?? []) {
           const d = (b[0] - p.x) ** 2 + (b[2] - p.z) ** 2;
-          if (d < best && Math.abs(b[1] - p.y) < 1.2) { best = d; near = b; }
+          if (d < best && Math.abs(b[1] - p.y) < 1.2 && !b.casse?.fait) { best = d; near = b; }
         }
       }
     }

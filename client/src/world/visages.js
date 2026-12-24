@@ -10,9 +10,12 @@ import { avatarsEnabled } from './avatars.js';
 
 // Le visage d'un avatar déjà posé, animé après chacun de ses gestes (null si le
 // personnage est sculpté)
-export async function visageDe(groupe) {
+export function visageDe(groupe) { // (un seul visage par corps, quel que soit qui le demande)
+  return groupe ? groupe.userData.visage ??= preparerVisage(groupe) : Promise.resolve(null);
+}
+async function preparerVisage(groupe) {
   const { creerVisage } = await import('./visage.js');
-  const visage = groupe && creerVisage(groupe);
+  const visage = creerVisage(groupe);
   if (!visage) return null;
   let avant = 0;
   groupe.userData.apres = () => {

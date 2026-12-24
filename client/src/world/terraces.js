@@ -5,6 +5,7 @@ import { buildHuman } from './human.js';
 import { CROWD, preloadAvatars, buildAvatar, avatarsEnabled } from './avatars.js';
 import { detail } from '../render/detail.js';
 import { makeRand } from './layout.js';
+import { fiche, leger, lier } from './casse.js';
 
 // TERRASSES DE CAFÉ (ville OSM) : devant chaque devanture « café » ou
 // « bouchon » qui a la place (trottoir libre, pas de chaussée, pas d'eau),
@@ -152,20 +153,28 @@ export function createTerraces(ctx, spots, roads) {
     const wallYaw = Math.atan2(s.nx, s.nz); // +z local → dehors
     for (const l of [-1.1, 1.1]) {
       const cx = s.x + s.nx * 1.45 + tx * l, cz = s.z + s.nz * 1.45 + tz * l;
-      T.t.push([cx, y, cz, rand() * 6]);
-      ctx.colliders.push({ minX: cx - 0.34, maxX: cx + 0.34, minZ: cz - 0.34, maxZ: cz + 0.34, minY: y, maxY: y + 0.76 });
+      const table = [cx, y, cz, rand() * 6];
+      T.t.push(table);
+      ctx.colliders.push({ minX: cx - 0.34, maxX: cx + 0.34, minZ: cz - 0.34, maxZ: cz + 0.34, minY: y, maxY: y + 0.76, casse: fiche('table', table) });
       // deux chaises face à face, dans l'axe de la rue (un peu de désordre)
       for (const side of [-1, 1]) {
         const jit = (rand() - 0.5) * 0.25;
         const ch = { x: cx + tx * side * 0.62, y, z: cz + tz * side * 0.62, yaw: 0 };
         // dossier côté extérieur : le client regarde la table
         ch.yaw = Math.atan2(ch.x - cx, ch.z - cz) + jit;
-        T.c.push([ch.x, y, ch.z, ch.yaw]);
+        const e = [ch.x, y, ch.z, ch.yaw];
+        T.c.push(e);
+        leger(ctx, 'chaise', e, ch.x, y, ch.z, 0.2);
+        // la chaise part : son client est projeté de côté, cul par terre
+        e.surCasse = (dx, dz) => { ch.casse = [dx, dz]; };
+        e.surRemis = () => { ch.casse = null; };
         if (rand() < 0.7) chairs.push(ch);
       }
     }
     // ardoise à côté de la porte, face à la rue
-    T.b.push([s.x + s.nx * 0.5 + tx * 2.0, y, s.z + s.nz * 0.5 + tz * 2.0, wallYaw]);
+    const ardoise = [s.x + s.nx * 0.5 + tx * 2.0, y, s.z + s.nz * 0.5 + tz * 2.0, wallYaw];
+    T.b.push(ardoise);
+    leger(ctx, 'chevalet', ardoise, ardoise[0], y, ardoise[2], 0.25);
   }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const boardMat = new THREE.MeshLambertMaterial({ map: boardTexture() });
@@ -185,6 +194,7 @@ export function createTerraces(ctx, spots, roads) {
       });
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
+      lier(list, im);
       im.castShadow = true;
       ctx.scene.add(im);
       meshes.push(im);
@@ -244,6 +254,25 @@ export function createTerraces(ctx, spots, roads) {
     m.h.group.rotation.y = c.yaw;
   };
 
+  // Une voiture dans la terrasse : le client est poussé hors du chemin, retombe assis
+  // par terre, et n'est rendu à une chaise qu'une fois le joueur parti
+  function projeter(m, dt, p) {
+    const g = m.h.group;
+    if (!m.saut) {
+      const [dx, dz] = m.chair.casse, a = g.position;
+      let c = (a.x - p.x) * -dz + (a.z - p.z) * dx >= 0 ? 1 : -1;
+      if (blocked(a.x - dz * c * 2.4, a.z + dx * c * 2.4)) c = -c;
+      m.saut = { t: 0, x: a.x, y: a.y, z: a.z, dx: (dx * 0.5 - dz * c) * 2.2, dz: (dz * 0.5 + dx * c) * 2.2, r: g.rotation.y, tour: c * 2.4 };
+    }
+    const s = m.saut;
+    s.t += dt;
+    const k = Math.min(1, s.t / 0.75);
+    g.position.set(s.x + s.dx * k, s.y + 3.2 * k * (1 - k) - 0.42 * k * k, s.z + s.dz * k);
+    g.userData.baseY = g.position.y;
+    g.rotation.y = s.r + s.tour * k;
+    if (m.h.isAvatar) m.h.animate(0, 0);
+    if (s.t > 20 || Math.hypot(s.x - p.x, s.z - p.z) > 70) { m.saut = null; m.chair = null; g.visible = false; }
+  }
   let timer = 0, time = 0;
   ctx.updatables.push((dt) => {
     time += dt;
@@ -261,6 +290,7 @@ export function createTerraces(ctx, spots, roads) {
       if (crowd.length) {
         // les places les plus proches (à moins de 60 m) sont occupées
         const near = chairs
+          .filter((c) => !c.casse)
           .map((c) => ({ c, d: (c.x - p.x) ** 2 + (c.z - p.z) ** 2 }))
           .filter((o) => o.d < 3600)
           .sort((a, b) => a.d - b.d)
@@ -269,7 +299,7 @@ export function createTerraces(ctx, spots, roads) {
         const taken = new Set();
         for (const m of crowd) if (m.chair && near.includes(m.chair)) taken.add(m.chair);
         for (const m of crowd) {
-          if (m.chair && near.includes(m.chair)) continue;
+          if (m.saut || (m.chair && near.includes(m.chair))) continue;
           m.chair = near.find((c) => !taken.has(c)) ?? null;
           if (m.chair) {
             taken.add(m.chair);
@@ -282,6 +312,7 @@ export function createTerraces(ctx, spots, roads) {
     // De temps en temps, on lève son verre
     for (const m of crowd) {
       if (!m.chair) continue;
+      if (m.chair.casse || m.saut) { projeter(m, dt, p); continue; }
       if (m.h.isAvatar) {
         m.h.group.userData.far = (m.chair.x - p.x) ** 2 + (m.chair.z - p.z) ** 2 > 1600;
         m.h.animate(0, 0);

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, q, insertTagWithLimit } from './db.js';
 import { aiAvailable, generateGame } from './ai.js';
-import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCancel, NPC_IDS, MISSION_XP } from './npcTalk.js';
+import { npcTalk, npcForget, npcQuest, npcQuestDone, npcQuestCurrent, npcQuestCancel, voixDe, MISSION_XP } from './npcTalk.js';
 import { ttsAvailable, ttsFile, ttsFlux } from './tts.js';
 import { pocketReveiller } from './pocket.js';
 import { sttAvailable, transcribe, validWav } from './stt.js';
@@ -597,7 +597,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   const scene = req.body?.scene ?? {};
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
-      nuit: scene.nuit === true, pluie: scene.pluie === true, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
+      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
     });
     res.json(out);
   } catch (err) {
@@ -635,8 +635,8 @@ api.post('/npc/quest/done', auth, (req, res) => {
 
 // Dialogue ouvert : le moteur de voix se charge pendant le bonjour
 api.post('/npc/open', auth, (req, res) => {
-  const npc = String(req.body?.npc ?? '');
-  if (NPC_IDS.includes(npc)) pocketReveiller(npc);
+  const voix = voixDe(String(req.body?.npc ?? ''));
+  if (voix) pocketReveiller(voix);
   res.json({ ok: true });
 });
 

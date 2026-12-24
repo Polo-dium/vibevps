@@ -305,7 +305,7 @@ export function createTalk(ctx) {
     if (!mienne()) return;
     const approximation = aVisage(cur) ? () => (window.speechSynthesis?.speaking ? rythme() : 0) : null;
     if (approximation) animer(approximation);
-    audio.speak(text, { pitch: PITCH[npc?.id] ?? 1, rate: 1.02, volume: 1, lang: EN ? 'en' : 'fr' });
+    audio.speak(text, { pitch: PITCH[npc?.timbre ?? npc?.id] ?? 1, rate: 1.02, volume: 1, lang: EN ? 'en' : 'fr' });
     // synthèse du navigateur : on attend qu'elle se taise
     await new Promise((r) => setTimeout(r, 300));
     while ('speechSynthesis' in window && speechSynthesis.speaking) await new Promise((r) => setTimeout(r, 200));
@@ -499,7 +499,7 @@ export function createTalk(ctx) {
   function questState() {
     const m = ctx.missions?.current();
     const mine = m && m.mission.npc === npc?.id;
-    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || (m && !mine));
+    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || npc?.passant || (m && !mine));
     questBtn.textContent = mine ? '📜 Ma mission' : '📜 Mission';
   }
   questBtn.addEventListener('click', async () => {
@@ -583,7 +583,7 @@ export function createTalk(ctx) {
     if (aVisage(npc)) montrerVisage(npc);
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     log.innerHTML = '';
-    ctx.missions?.noteNpc(id);
+    if (!opts.passant) ctx.missions?.noteNpc(id);
     if (available && !EN) apiFetch('/npc/open', { method: 'POST', body: JSON.stringify({ npc: id }) }).catch(() => {}); // réveille la voix
     const back = ctx.missions?.handIn(id);
     const beat = !back && ctx.goneQuest?.beat(id);
@@ -591,7 +591,7 @@ export function createTalk(ctx) {
     acts.classList.add('hidden');
     if (back) giveBack(npc, back);
     else if (beat) showBeat(npc, beat);
-    const salut = !back && !beat && available ? bonjour(id) : null;
+    const salut = !back && !beat && available ? (opts.salut ? opts.salut() : bonjour(id)) : null;
     if (salut) {
       line('npc', salut.texte);
       const cur = npc;
@@ -628,7 +628,9 @@ export function createTalk(ctx) {
     input.value = '';
     input.blur();
     cacherVisage();
+    const fin = npc.fin;
     npc = null;
+    fin?.(); // (un passant reprend sa route)
     if (barOpen) { barOpen = false; clearInterval(veille); bar.classList.add('hidden'); tvSub.textContent = ''; } // (overlayOpen n'était pas à nous)
     else state.overlayOpen = false;
   }
@@ -648,7 +650,7 @@ export function createTalk(ctx) {
         body: JSON.stringify({
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
-          scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3 },
+          scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z },
         }),
       });
       wait.remove();
@@ -682,6 +684,11 @@ export function createTalk(ctx) {
   const voixBtn = el.querySelector('.talk-voix');
   voixBtn.addEventListener('click', () => { if (npc && !busy && state.age16 && available) { acts.classList.add('hidden'); setCompact(true); } });
 
+  ctx.causerie = () => !!npc;
+  ctx.finCauserie = close;
+  ctx.pnjParle = () => speaking; // qui l'anime gesticule pendant sa réplique
+  // `salut()` → son bonjour, `fin()` à la fermeture, `timbre` (voix de repli),
+  // `passant` : ni mission, ni place retenue (world/passersby.js)
   // ctx.talkTo('patron', { title, emoji, greet, fallback }) → true si ouvert
   ctx.talkTo = (id, opts) => {
     if (npc && barOpen) { const meme = npc.id === id; close(); if (meme) return true; } // E de nouveau : au revoir

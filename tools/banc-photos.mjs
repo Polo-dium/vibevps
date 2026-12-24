@@ -70,6 +70,17 @@ const terJs = (monter, apres = null, regard = 0, lat = -1.9) => `
 `;
 const BL = (u, v, du, dv, pitch = 0, o = {}) => { const [x, z] = versMonde(u, v), c = Math.cos(REPERE.yaw), s = Math.sin(REPERE.yaw); return { x, z, yaw: Math.atan2(-(du * c + dv * s), du * s - dv * c), pitch, ...o }; };
 const LIEUX = {
+  // pied des façades en pente (tools/eval-pieds.js, 23/12/2026) : rez-de-chaussée enterrés avant ce jour
+  pied1: { x: -40, z: -2837, yaw: -0.62, pitch: 0.05 }, // Croix-Rousse
+  pied10: { x: -945, z: -58, yaw: 2.4, pitch: 0.12 }, // Saint-Just, l'ancien pire cas (13 m sous la rue)
+  pied2: { x: -141.3, z: -1509.2, yaw: 2.472, pitch: 0.05 }, // pentes
+  pied3: { x: -486.4, z: -1522.4, yaw: 0.982, pitch: 0.05 }, // pentes, face au quai
+  pied4: { x: -546.9, z: -830.3, yaw: 0.514, pitch: 0.05 }, // Saint-Paul
+  pied5: { x: 364.7, z: -1352.9, yaw: 1.588, pitch: 0.05 }, // bas des pentes
+  pied6: { x: -1569.2, z: 313.4, yaw: 2.042, pitch: 0.05 }, // Saint-Just
+  pied7: { x: -920.4, z: 267.5, yaw: -1.268, pitch: 0.05 }, // Saint-Georges
+  pied8: { x: -480.8, z: -389.4, yaw: -2.372, pitch: 0.05 }, // Vieux Lyon
+  pied9: { x: -640.2, z: -284.9, yaw: 0.332, pitch: 0.05 }, // Fourvière
   // pentes de Fourvière : escaliers et chemins (données du 17/12/2026), bois des balmes
   pentes1: { x: -1176, z: -657, hauteur: 200, yaw: -1.57, pitch: -0.95 },
   pentes2: { x: -928, z: -586, yaw: -1.57, pitch: -0.15 },
