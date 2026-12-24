@@ -83,7 +83,7 @@ export function buildStreetSigns(ctx, roads, scale = 0.5) {
         const t = Math.max(0.08, Math.min(0.92, ((x - ax) * dx + (z - az) * dz) / l2));
         const px = ax + dx * t, pz = az + dz * t;
         const d = Math.hypot(x - px, z - pz);
-        if (!best || d < best.d) best = { d, px, pz, w: walls[wi] };
+        if (!best || d < best.d) best = { d, px, pz, t, w: walls[wi] };
       }
     }
     return best;
@@ -132,7 +132,7 @@ export function buildStreetSigns(ctx, roads, scale = 0.5) {
       const sz = z + uz * (roadHalf(r) + 3) + ux * side * (roadHalf(r) + 2.5);
       const W = nearestWall(sx, sz);
       if (!W || W.d > 7) continue;
-      const [ax, az, bx, bz, yBase, bcx, bcz] = W.w;
+      const [ax, az, bx, bz, piedA, bcx, bcz, piedB] = W.w, yBase = piedA + (piedB - piedA) * W.t; // (trottoir en pente)
       let nx = -(bz - az), nz = bx - ax;
       const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
       if (nx * (W.px - bcx) + nz * (W.pz - bcz) < 0) { nx = -nx; nz = -nz; } // vers la rue

@@ -366,5 +366,149 @@
   "genre": "coup",
   "duree": "1.20 s",
   "octets": 15091
+ },
+ "casse-bois-0": {
+  "id": 115919,
+  "titre": "Chairs Break, Crash, pieces move.wav by issalcake",
+  "url": "https://freesound.org/people/issalcake/sounds/115919/",
+  "genre": "coup",
+  "duree": "1.80 s",
+  "octets": 22301
+ },
+ "casse-bois-1": {
+  "id": 115924,
+  "titre": "Two chairs crash.wav by issalcake",
+  "url": "https://freesound.org/people/issalcake/sounds/115924/",
+  "genre": "coup",
+  "duree": "1.80 s",
+  "octets": 22301
+ },
+ "casse-bois-2": {
+  "id": 115918,
+  "titre": "Chair Thrown, Crash, bolt fell out after crash.wav by issalcake",
+  "url": "https://freesound.org/people/issalcake/sounds/115918/",
+  "genre": "coup",
+  "duree": "1.50 s",
+  "octets": 18853
+ },
+ "casse-metal-0": {
+  "id": 581596,
+  "titre": "Metal drop Streetsign 1 by SamsterBirdies",
+  "url": "https://freesound.org/people/SamsterBirdies/sounds/581596/",
+  "genre": "coup",
+  "duree": "1.90 s",
+  "octets": 23555
+ },
+ "casse-metal-1": {
+  "id": 262927,
+  "titre": "Trash Can.wav by davebassguy",
+  "url": "https://freesound.org/people/davebassguy/sounds/262927/",
+  "genre": "coup",
+  "duree": "1.30 s",
+  "octets": 16345
+ },
+ "casse-metal-2": {
+  "id": 78483,
+  "titre": "Bike_Wreck.wav by 1sticky8",
+  "url": "https://freesound.org/people/1sticky8/sounds/78483/",
+  "genre": "coup",
+  "duree": "1.70 s",
+  "octets": 21360
+ },
+ "arbre-craque": {
+  "id": 520720,
+  "titre": "Wood Break.boaay by BOAAY",
+  "url": "https://freesound.org/people/BOAAY/sounds/520720/",
+  "genre": "coup",
+  "duree": "1.70 s",
+  "octets": 21360
+ },
+ "arbre-chute": {
+  "id": 438343,
+  "titre": "G26-24-Tree Crashes.wav by craigsmith",
+  "url": "https://freesound.org/people/craigsmith/sounds/438343/",
+  "genre": "coup",
+  "duree": "2.60 s",
+  "octets": 32018
+ },
+ "chargeur-ak-sort": {
+  "id": 674742,
+  "titre": "AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd",
+  "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/",
+  "genre": "extrait",
+  "duree": "0.38 s",
+  "octets": 5374
+ },
+ "chargeur-ak-entre": {
+  "id": 674742,
+  "titre": "AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd",
+  "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/",
+  "genre": "extrait",
+  "duree": "0.44 s",
+  "octets": 6000
+ },
+ "culasse-ak": {
+  "id": 675008,
+  "titre": "AK-47 assault rifle being cocked 3x by serøutōnin--deprivəd",
+  "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/675008/",
+  "genre": "extrait",
+  "duree": "0.50 s",
+  "octets": 6941
+ },
+ "chargeur-sort": {
+  "id": 379978,
+  "titre": "Ejecting Magazine.wav by morganpurkis",
+  "url": "https://freesound.org/people/morganpurkis/sounds/379978/",
+  "genre": "extrait",
+  "duree": "0.32 s",
+  "octets": 4747
+ },
+ "chargeur-entre": {
+  "id": 379977,
+  "titre": "Inserting Magazine.wav by morganpurkis",
+  "url": "https://freesound.org/people/morganpurkis/sounds/379977/",
+  "genre": "extrait",
+  "duree": "0.42 s",
+  "octets": 6000
+ },
+ "culasse-claque": {
+  "id": 263513,
+  "titre": "AR15 Various Sounds by wadaltmon",
+  "url": "https://freesound.org/people/wadaltmon/sounds/263513/",
+  "genre": "extrait",
+  "duree": "0.30 s",
+  "octets": 4433
+ },
+ "culasse-ar": {
+  "id": 263513,
+  "titre": "AR15 Various Sounds by wadaltmon",
+  "url": "https://freesound.org/people/wadaltmon/sounds/263513/",
+  "genre": "extrait",
+  "duree": "0.52 s",
+  "octets": 6941
+ },
+ "cartouche-tube": {
+  "id": 108793,
+  "titre": "shell load.ogg by CeebFrack",
+  "url": "https://freesound.org/people/CeebFrack/sounds/108793/",
+  "genre": "extrait",
+  "duree": "0.32 s",
+  "octets": 4747
+ },
+ "pompe-recule": {
+  "id": 449614,
+  "titre": "SXP_SHOTGUN_RACK_01 by dasBUTCHER84",
+  "url": "https://freesound.org/people/dasBUTCHER84/sounds/449614/",
+  "genre": "extrait",
+  "duree": "0.20 s",
+  "octets": 3179
+ },
+ "pompe-avance": {
+  "id": 449614,
+  "titre": "SXP_SHOTGUN_RACK_01 by dasBUTCHER84",
+  "url": "https://freesound.org/people/dasBUTCHER84/sounds/449614/",
+  "genre": "extrait",
+  "duree": "0.20 s",
+  "octets": 3179
  }
 }
