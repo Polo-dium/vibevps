@@ -3835,6 +3835,15 @@ Remplace, dans ce qui précède : « Piper démarre dès la réponse produite »
 - SAISONS DE CHAMONIX : la même que Lyon (`currentSeason`, `?saison=`). La neige dépend de l'ALTITUDE partout (`uSnowLine`, `SNOW_LINE` : hiver 0, printemps 1 700, automne 2 300, été 2 900 m) : sol, toits, sapins. Teintes du sol par saison (`T`), mélèzes dorés l'automne, `prairie.js` (herbe, fleurs, troupeaux ; rien l'hiver). `ctx.montagne.neigeAt(x, z)` = la règle du shader en JS : sans neige, ni skis ni motoneige. L'hiver est inchangé. Une averse de la vallée tombe en neige en altitude (weather.js).
 - Banc : `node tools/banc-cham.mjs [--saison=ete] [--vues=…] [--ecran]` (une page, pas fixe) ; `node --test tools/test-wingsuit.mjs`.
 
+### L'atelier des canuts (24/12/2026, demande de Polo : « les canuts, faut le faire », et « ne pas négliger l'aspect grind »)
+
+- Rue Dumenge, à la Croix-Rousse : rez-de-chaussée d'un vrai immeuble, ouvert comme le Bouchon des Gones (`markCanut(data)` avant les immeubles → `b.canut`, `ctx.canutRdc`). `world/canutAtelier.js` : façade, salle à 4 m de plafond, soupente, Joannès (avatar, visage, timbre de Marcel : aucune nouvelle voix), POI 🪡 `atelier-canuts`. `world/metier.js` : les deux métiers Jacquard animés (cartons, lisses, battant, navette) ; `canutAtlas.js` : toile peinte.
+- JEU `ui/tissage.js`, règles PURES `shared/canuts.js` : quatre temps (BIS pédale, TAN battant, CLAQUE navette, PAN battant), au doigt, à la souris ou au clavier ; le métier attend pendant la leçon, puis s'accélère avec la suite. Mètres comptés À VIE par le serveur (`server/src/canuts.js`, table `canuts`, `GET /api/canuts`, `POST /canuts/tisser` { n, q } borné par le temps écoulé, `POST /canuts/foulard`), 12 XP par mètre, 60 par palier, classement `canuts`.
+- RÉCOMPENSE VISIBLE DE TOUS : cinq soies (1, 4, 10, 25, 60 m) portées en FOULARD (`world/soie.js` `mettreFoulard(humain, rang)`, un maillage de plus par porteur). Réseau : `so` dans `hello` / `pjoin`, message `soie` { id, m }. `PALIERS` : ne jamais réordonner.
+- DEHORS : `world/canutsVille.js` : quelques hautes fenêtres d'ateliers éclairées le soir dans les Pentes et à la Croix-Rousse (UN InstancedMesh, choix par hachage) et le bistanclaque de la plus proche.
+- Répliques : `shared/canuts-textes.js` (seule source) → action `voix-canuts.yml` → branche `voix-canuts` → `client/public/voix/canuts/`. Faits et sources : `docs/CANUTS.md` ; ne rien faire dire à Joannès qui n'y soit pas sourcé.
+- Bancs : `node tools/banc-canuts.mjs --quoi=soies|atelier|jeu` (sans la ville) ; lieux `canutrue`, `canutsalle`… de banc-photos ; tests `tools/test-canuts.mjs`. Sons sur `/sons.html`, NON ÉCOUTÉS ici.
+
 ### Décor qui casse en voiture (23/12/2026, demande de Polo d'après une vidéo)
 
 - Ce qu'on percute ralentit et part, au lieu d'arrêter net : tables, chaises et clients de terrasse, chevalets et étals, bancs, corbeilles, vélos garés, arceaux, panneaux, potelets, boîtes aux lettres, feux, poteaux d'incendie (geyser 14 s), arbres de moins de 9 m (`HAUT_ARBRE` ; les grands tremblent et tiennent). Restent solides : murs, voitures, lampadaires, glissières. Local, rien sur le réseau.

@@ -255,6 +255,14 @@ const LIEUX = {
   bouchonfond: { x: -449.4, z: -446.2, yaw: 2.6, pitch: -0.05 }, // la salle vers le sud
   bouchonrue: { x: -444.8, z: -446.4, yaw: 1.3, pitch: 0 }, // du comptoir vers la rue
   bouchonnord: { x: -443, z: -459, yaw: 3.0, pitch: 0.04 }, // sa façade rue de la Bombarde
+  // l'atelier du Père Joannès, rue Dumenge (canutAtelier.js)
+  canutrue: { x: 140.5, z: -2100.6, yaw: 0, pitch: 0.16 },
+  canutporte: { x: 135.4, z: -2105.6, yaw: -0.35, pitch: 0.02 },
+  canutsalle: { x: 136.5, z: -2111.4, yaw: -1.12, pitch: 0.02 }, // le pas de la porte
+  canutmetier: { x: 137.9, z: -2111.1, yaw: -1.35, pitch: 0.12 }, // les deux métiers de près
+  canutfond: { x: 138.4, z: -2115.3, yaw: 0.75, pitch: -0.06 }, // casier, registre, soupente
+  canutdos: { x: 143.6, z: -2115.4, yaw: 3.0, pitch: 0.1 }, // les métiers vus du fond
+  canutnuit: { x: 160, z: -2098, yaw: 0.9, pitch: 0.2 }, // la rue, le soir
   gaspard: { from: 'bouquinistes', dx: 2.6, dz: 1.2, yaw: 1.57, pitch: -0.03 },
   bouchon2: { x: -462, z: -446, yaw: -1.6, pitch: 0.03 }, // sa façade ouest
   chneuf2: { x: -545, z: -350, yaw: 2.9, pitch: 0.02 },
