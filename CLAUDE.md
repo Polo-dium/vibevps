@@ -3881,4 +3881,4 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - FONTAINES : l'eau remontait. Une nappe a v = 0 en HAUT, et le décalage de la texture DIMINUE ; `tools/test-fontaines.mjs` le vérifie pour chaque pièce d'eau.
 - `world/atelier.js` : `Atelier` (pièces simples fusionnées en couleurs de sommets) et `colliderTourne` (collision d'un volume tourné), à réutiliser.
 - Les bancs de la place cassent comme les autres (`fiche('banc', …)`).
-- Bancs : lieux `bellefacade`, `bellesalle` à `bellesalle3`, `belleroue`, `bellepied`, `bellenacelle`, `bellestand`, `bellerond`, `belletri`, `bellemail`, `bellenord`, `belleex`, `bellejumeau`, `bellehaut` ; `BL(u, v, du, dv)` = point de la place ; `banc-arcade.mjs --url= --base= --query=noloin,nomatieres`.
+- Bancs : lieux `bellefacade`, `bellesalle` à `bellesalle3`, `belleroue`, `bellepied`, `bellenacelle`, `bellestand`, `bellerond`, `belletri`, `bellemail`, `bellenord`, `belleex`, `bellejumeau`, `bellehaut` ; `BL(u, v, du, dv)` = point de la place ; `banc-arcade.mjs --url= --base= --query=noloin,nomatieres` ; `--eval=tools/eval-bellecour.js` (entrer, sortir, roue) et `eval-stand.js` (tirer).
