@@ -40,7 +40,7 @@ export function buildMotos(ctx) {
   const lieux = ['roue', 'opera', 'hotel-de-ville', 'saint-jean', 'belvedere-fourviere', 'gros-caillou', 'croix-rousse', 'part-dieu', 'confluences', 'tete-dor', 'crayon']
     .map((id) => ctx.pois?.find((p) => p.id === id)).filter(Boolean).map((p) => [p.x + 9, p.z + 6]);
   // (de part et d'autre de la salle d'arcade, jamais devant sa porte)
-  if (ctx.arcadeRepere) { const { monde, w, d } = ctx.arcadeRepere; lieux.unshift(monde(w / 2 + 3, d / 2 - 1), monde(-w / 2 - 3, d / 2 - 1)); }
+  if (ctx.arcadeRepere) { const { monde, w, d } = ctx.arcadeRepere; lieux.unshift(...(ctx.belleRot ? [monde(-w / 2 - 2, d / 2 + 5), monde(-w / 2 + 6, d / 2 + 15)] : [monde(w / 2 + 3, d / 2 - 1), monde(-w / 2 - 3, d / 2 - 1)])); }
   for (const [x, z] of lieux) { const s = cherche(x, z); if (s) poserLa(...s); }
   for (const [x, , z, ry] of ctx.mobilierRue?.racks ?? []) {
     if (motos.length >= 130) break;

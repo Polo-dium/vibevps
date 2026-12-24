@@ -3886,3 +3886,17 @@ Remplace « PIED DES MURS (15/12/2026) » (`wBase` = bout le plus bas du mur, ja
 - MICRO : `shared/micro.js` (PUR) — `recoller` (Android renvoie toute la phrase dans chaque morceau : ne JAMAIS ajouter bout à bout les résultats), `choisir` (cinq écoutes), `corriger` (noms d'ici à l'oreille : un nom souvent mal entendu = une entrée de `LEXIQUE` ou `PETITS`), `finie` (phrase en suspens : on réécoute). Les autres écoutes partent au modèle (`micro`, `autres`). Le son du jeu baisse pendant qu'on parle (`audio.discret`).
 - Bancs : `node tools/banc-emotes.mjs` (planches sur fond uni, `--sculpte`), `node tools/banc-emotes-jeu.mjs [--pc]` (vrai jeu au doigt, faux micro) ; tests `test-emotes`, `test-horloge`, `test-micro`.
 
+### Place Bellecour refaite : pavillon, salle d'arcade, bassins, roue, stand (23-24/12/2026, demande de Polo)
+
+Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en bandes, parterres, fontaine à vasques, ancienne salle au centre-ouest, stand à quatre murs, petite roue). La ville procédurale garde les anciens (`buildBellecour`, `buildGrandeRoue`, `buildFountain`).
+
+- LE PLAN : `shared/bellecour.js` (PUR) = SEULE source des positions, en (u, v) mètres dans le repère tourné de la place (`versMonde` / `versPlace`). Pavillons, kiosques et pelouses : emprises OSM ; arbres : LiDAR (`bellePris` garde dégagés l'esplanade et les lieux de jeu) ; bassins : projet de 2008, position DÉDUITE des vides entre les arbres ; stand, pétanque, jetpack : inventés. Déplacer un lieu = une ligne ici, et `tools/test-bellecour.mjs` dit s'il en chevauche un autre.
+- SALLE D'ARCADE = pavillon sud-est, celui de l'Office du tourisme, porte vers l'esplanade. `world/pavillon.js` `batirPavillon` (pierre, baies cintrées, fronton, zinc, verrière ; dessin inventé d'après descriptions, sert aussi au pavillon jumeau de l'ouest), `world/salleArcade.js` (parquet en point de Hongrie, lambris, caissons, lustres ; lumière CUITE, dessinée à moins de 55 m). Mêmes dimensions qu'avant (32 × 18 m) : tout ce qui se repère par `ctx.arcadeRepere.monde(x, z)` a suivi (bornes, départs, panneaux, cabine et porte de coco.png, refuge, motos, hypersportive). Ne jamais écrire de position autour de la salle autrement.
+- TAGS : ceux de l'ancienne salle et du mur du stand déménagent UNE fois avec leurs murs (db.js, `meta.place_bellecour`).
+- `world/bellecour.js` : esplanade de gorrhe (teinte `GORRHE`), promenades, bassin rond et bassin triangulaire à jets, kiosques, Saint-Exupéry, bancs (`ctx.bancsPlace`, versés dans mobilier.js).
+- GRANDE ROUE : `world/grandeRoue.js`, 55 m, 28 cabines, pylônes en A sur châssis lesté ; position sur `Date.now()`, la même chez tous. `ctx.grandeRoue` (bancs).
+- STAND OUVERT : range.js, sacs de sable et fanions, au nord-est de l'esplanade ; cibles à la même distance (records comparables).
+- FONTAINES : l'eau remontait. Une nappe a v = 0 en HAUT, et le décalage de la texture DIMINUE ; `tools/test-fontaines.mjs` le vérifie pour chaque pièce d'eau.
+- `world/atelier.js` : `Atelier` (pièces simples fusionnées en couleurs de sommets) et `colliderTourne` (collision d'un volume tourné), à réutiliser.
+- Les bancs de la place cassent comme les autres (`fiche('banc', …)`).
+- Bancs : lieux `bellefacade`, `bellesalle` à `bellesalle3`, `belleroue`, `bellepied`, `bellenacelle`, `bellestand`, `bellerond`, `belletri`, `bellemail`, `bellenord`, `belleex`, `bellejumeau`, `bellehaut` ; `BL(u, v, du, dv)` = point de la place ; `banc-arcade.mjs --url= --base= --query=noloin,nomatieres`.

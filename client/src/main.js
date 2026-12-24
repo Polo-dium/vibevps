@@ -3597,7 +3597,7 @@ async function boot() {
   loading.done();
   tutorial.start();
 
-  ui.toast('Bienvenue à Lyon ! La salle d’arcade est au nord de Bellecour.');
+  ui.toast(`Bienvenue à Lyon ! La salle d’arcade est ${ctx.belleRot ? 'dans le pavillon de pierre, au sud-est de la place Bellecour' : 'au nord de Bellecour'}.`);
   // Signale le palier auto-détecté seulement s'il a réduit la qualité (rien
   // à dire pour une machine costaud qui tourne déjà en Élevé par défaut).
   if (quality.level !== 'eleve') {

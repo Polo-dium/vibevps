@@ -24,10 +24,13 @@ import {
   buildGrandeRoue, buildFountain, buildStreetFurniture, buildMurPeint,
   buildPeniches, buildSilure, buildFourviere, buildLamps,
   buildTraboules, buildRiverWorks, composeRiverTerrain, buildConfluence,
-  buildConfluenceMuseum, buildJetpackPad, buildTerrasse,
+  buildConfluenceMuseum, buildJetpackPad, buildTerrasse, buildLouisXIV, makeGravelTexture,
   WATER_Y, BED_Y,
 } from './city.js';
 import { buildTraffic } from './traffic.js';
+import { buildPlaceBellecour, bancsBellecour } from './bellecour.js';
+import { buildGrandeRoueReelle } from './grandeRoue.js';
+import { PLAN as BELLE_PLAN, bellePris, versPlace, versMonde } from '../../../shared/bellecour.js';
 import { buildRooftopBar } from './rooftops.js';
 import { makePavesTexture, pavesReliefPatch } from '../render/paves.js';
 import { addRoof, makeRoofSlopeMaterial, dormerGeometry, chimneyGeometry } from './roofs.js';
@@ -1197,10 +1200,11 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       },
     };
 
-    // Pavillon au centre-OUEST : à bonne distance de la grande roue (20,20)
-    // et de la prairie qui occupe l'est de la place. Position tournée avec
-    // la place (portes/bornes/zones réservées suivent).
-    [ARCADE.x, ARCADE.z] = ctx.belleRot.apply(-48 * K, 3 * K);
+    // Salle d'arcade : le pavillon SUD-EST de la place, celui de l'Office du
+    // tourisme (23/12/2026, demande de Polo ; elle était au centre-ouest).
+    // Tout le plan de la place est dans shared/bellecour.js.
+    [ARCADE.x, ARCADE.z] = ctx.belleRot.apply(BELLE_PLAN.arcade.u, BELLE_PLAN.arcade.v);
+    ctx.bancsPlace = bancsBellecour(ctx.belleRot); // (versés dans mobilier.js)
     // Fresque des Lyonnais : peinte sur la VRAIE façade (angle quai
     // Saint-Vincent / rue de la Martinière, 45,7672 N 4,8274 E), choisie
     // parmi les murs OSM à la construction des bâtiments — plus de mur
@@ -1219,13 +1223,10 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         z: (45.7578 - m.lat) * 111132 * sc,
       }));
     }
-    // Stand de tir SUR la place, au nord-est entre la statue et la pelouse
-    // (x local 2→28 ; pelouse et parterres à partir de 34, rangées d'arbres
-    // nord à −40) : ses coordonnées de ville procédurale le posaient en
-    // pleine rue au sud, et sa zone réservée rasait des îlots entiers dont
-    // il ne restait que les rues.
+    // Stand de tir : coin NORD-EST de l'esplanade, le long des arbres et dans
+    // l'axe de la place (23/12/2026, Polo : « là, il est en travers, au milieu »)
     {
-      const [rx, rz] = ctx.belleRot.apply(15 * K, -22 * K);
+      const [rx, rz] = ctx.belleRot.apply(BELLE_PLAN.stand.u, BELLE_PLAN.stand.v);
       RANGE.x = rx;
       RANGE.targetsZ = rz - 8;
       RANGE.backZ = RANGE.targetsZ - 6;
@@ -1584,17 +1585,26 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Lieux de gameplay (zones déjà déblayées des bâtiments OSM)
   const BELLE = BELLE_RECT ?? BELLECOUR;
   await pause('La place Bellecour…', 92);
-  buildBellecour(belleCtx(ctx), BELLE, full);
+  if (ctx.belleRot) {
+    const bc = belleCtx(ctx);
+    buildLouisXIV(bc, -2 * MAP.k, 6 * MAP.k);
+    buildPlaceBellecour(bc, ctx, BELLE, { greens: data.greens ?? [], gravier: makeGravelTexture() });
+  } else buildBellecour(belleCtx(ctx), BELLE);
   // Jetpack sur la place, côté sud-ouest près du jardin (à l'écart du
   // cercle de spawn et du pavillon arcade) — position tournée avec la place
   const [jpX, jpZ] = ctx.belleRot
-    ? ctx.belleRot.apply(BELLE.minX + 10 * K, BELLE.maxZ - 10 * K)
+    ? ctx.belleRot.apply(...BELLE_PLAN.jetpack)
     : [full ? BELLE.minX + 10 : BELLE.maxX - 8, BELLE.maxZ - 10];
   buildJetpackPad(ctx, jpX, jpZ);
   buildMurPeint(ctx);
   if (full) console.info('🖼️ Murs peints', JSON.stringify(buildMursPeints(ctx, makeRoadTest(data.roads ?? []))));
-  buildGrandeRoue(ctx);
-  buildFountain(ctx);
+  if (ctx.belleRot) {
+    const [x, z] = ctx.belleRot.apply(BELLE_PLAN.roue.u, BELLE_PLAN.roue.v);
+    buildGrandeRoueReelle(ctx, { x, z, yaw: ctx.belleRot.yaw });
+  } else {
+    buildGrandeRoue(ctx);
+    buildFountain(ctx);
+  }
   buildStreetFurniture(ctx);
   buildPeniches(ctx, data.water);
   // Péniches amarrées du quai Augagneur (rive gauche du Rhône)
@@ -2442,7 +2452,10 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
     const B = ctx.bellecourRect ?? BELLECOUR;
     const n = ctx.bellecourRect ? Math.round(11 * MAP.k) : 8;
     const rot = ctx.belleRot ? ctx.belleRot.apply : (x, z) => [x, z];
-    for (let i = 0; i < n; i++) {
+    // vraie place : autour de l'esplanade, dans le mail et aux bassins (autant de lampadaires
+    // qu'avant : le mobilier des rues se tire d'après leur rang)
+    if (ctx.belleRot && n === 22) for (const [u, v] of BELLE_PLAN.lampes) spots.push(rot(u, v));
+    else for (let i = 0; i < n; i++) {
       const x = B.minX + 6 + i * ((B.maxX - B.minX - 12) / (n - 1));
       spots.push(rot(x, B.minZ + 1.5), rot(x, B.maxZ - 1.5));
     }
@@ -2524,7 +2537,9 @@ function osmTraboules(ctx, hillDef) {
         const [x, z] = (RANGE.rot?.apply ?? ((px, pz) => [px, pz]))(RANGE.x + RANGE.width / 2 + 3, RANGE.counterZ + 4);
         return { x, z, ry: Math.PI + (RANGE.rot?.yaw ?? 0) };
       })(),
-      b: { x: ARCADE.x + 12, z: ARCADE.z, ry: Math.PI / 2 },
+      b: RANGE.rot
+        ? (([x, z]) => ({ x, z, ry: Math.atan2(-Math.cos(RANGE.rot.yaw), Math.sin(RANGE.rot.yaw)) }))(versMonde(...BELLE_PLAN.traboule))
+        : { x: ARCADE.x + 12, z: ARCADE.z, ry: Math.PI / 2 },
       loreAB: '🚪 Raccourci de gone : du stand de tir à la salle d’arcade.',
       loreBA: '🚪 Sortie secrète de l’arcade, côté stand de tir.',
     },
@@ -2674,8 +2689,9 @@ function reservedRects() {
   }
   const rects = [
     placeRect,
-    { minX: ARCADE.x - ARCADE.w / 2 - 9, maxX: ARCADE.x + ARCADE.w / 2 + 9, minZ: ARCADE.z - ARCADE.d / 2 - 11, maxZ: ARCADE.z + ARCADE.d / 2 + 11 },
-    { minX: RANGE.x - RANGE.width / 2 - 7, maxX: RANGE.x + RANGE.width / 2 + 7, minZ: RANGE.backZ - 7, maxZ: RANGE.counterZ + 10 },
+    // (sur la vraie place, déjà couverte par placeRect : leur boîte droite mordrait sur les îlots voisins)
+    ...(BELLE_YAW != null ? [] : [{ minX: ARCADE.x - ARCADE.w / 2 - 9, maxX: ARCADE.x + ARCADE.w / 2 + 9, minZ: ARCADE.z - ARCADE.d / 2 - 11, maxZ: ARCADE.z + ARCADE.d / 2 + 11 },
+    { minX: RANGE.x - RANGE.width / 2 - 7, maxX: RANGE.x + RANGE.width / 2 + 7, minZ: RANGE.backZ - 7, maxZ: RANGE.counterZ + 10 }]),
   ];
   // Mur peint autonome (ville sans façade cible) : on lui dégage la place
   if (!MUR_PEINT.onFacade) {
@@ -4667,15 +4683,21 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // ARBRES RÉELS (17/12/2026, world/arbresLidar.js) : là où le LiDAR de la
   // Métropole couvre la carte, les arbres inventés laissent la place aux
   // vrais — position, hauteur et largeur de couronne relevées. Restent
-  // dessinés à la main : Bellecour (rangées, stand de tir) et les places
-  // habillées (plans de squares.js).
+  // dessinés à la main : les places habillées (plans de squares.js).
+  // BELLECOUR prend ses VRAIS arbres (23/12/2026) : doubles rangées au nord et
+  // à l'est, mail de tilleuls au sud, platanes de l'ouest ; `bellePris`
+  // (shared/bellecour.js) garde l'esplanade et les lieux de jeu dégagés.
   const L = ctx.arbresLidar;
   if (L && full) {
     const tL = performance.now();
     const B = ctx.bellecourRect, plans = Object.values(ctx.placePlans ?? {});
     const bx = L.box, inLidar = (x, z) => x > bx.x0 + 20 && x < bx.x1 - 20 && z > bx.z0 + 20 && z < bx.z1 - 20;
-    const inBelle = (x, z) => B && x > B.minX - 3 && x < B.maxX + 3 && z > B.minZ - 3 && z < B.maxZ + 3;
-    const dessine = (x, z) => inBelle(x, z) || plans.some((p) => p.has?.(x, z));
+    const surPlace = (x, z) => { // [u, v] dans la place (marge de la zone réservée comprise), sinon null
+      if (!B || !ctx.belleRot) return null;
+      const [u, v] = versPlace(x, z, ctx.belleRot);
+      return u > B.minX - 4.5 && u < B.maxX + 4.5 && v > B.minZ - 4.5 && v < B.maxZ + 4.5 ? [u, v] : null;
+    };
+    const dessine = (x, z) => plans.some((p) => p.has?.(x, z));
     const garde = valid.filter((t) => !inLidar(t[0], t[1]) || dessine(t[0], t[1]));
     const retires = valid.length - garde.length;
     let poses = 0;
@@ -4701,11 +4723,13 @@ export function buildGreenery(ctx, data, rand, full = false) {
       if (h < 4) { non('petit'); continue; }
       if (dessine(x, z)) { non('dessine'); continue; }
       if (inWater(x, z)) { non('eau'); continue; }
-      if (inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
+      const surB = surPlace(x, z);
+      if (surB && bellePris(...surB, 1.2, L.r[i])) { non('bellecour'); continue; }
+      if (!surB && inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
       if (onFicelle(x, z)) { non('ficelle'); continue; }
       if (onRoad(x, z)) {
         const b = h >= 7 ? auBord(x, z, Math.min(7, L.r[i])) : null;
-        if (!b || dessine(b[0], b[1]) || (inReserved(b[0], b[1]) && !inPark(b[0], b[1]))) { non('rue'); continue; }
+        if (!b || dessine(b[0], b[1]) || (inReserved(b[0], b[1]) && !inPark(b[0], b[1]) && !surPlace(b[0], b[1]))) { non('rue'); continue; }
         x = b[0]; z = b[1]; deplaces++;
       }
       if (ctx.onTram?.(x, z)) { non('voie'); continue; }

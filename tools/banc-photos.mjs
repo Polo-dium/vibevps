@@ -19,6 +19,7 @@
 // Playwright + Chrome (rendu logiciel SwiftShader en headless : lent, ~1 à
 // 3 s par image en Élevé, mais fidèle). Écrit <out>/<lieu>-<heure>.jpg et
 // <out>/stats.json (draw calls, triangles, portée par lieu).
+import { REPERE, versMonde } from '../shared/bellecour.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -67,6 +68,7 @@ const terJs = (monter, apres = null, regard = 0, lat = -1.9) => `
     g.controls.setLook(g.controls.yaw + ${regard} * Math.PI / 2, -0.06);
   }
 `;
+const BL = (u, v, du, dv, pitch = 0, o = {}) => { const [x, z] = versMonde(u, v), c = Math.cos(REPERE.yaw), s = Math.sin(REPERE.yaw); return { x, z, yaw: Math.atan2(-(du * c + dv * s), du * s - dv * c), pitch, ...o }; };
 const LIEUX = {
   // pied des façades en pente (tools/eval-pieds.js, 23/12/2026) : rez-de-chaussée enterrés avant ce jour
   pied1: { x: -40, z: -2837, yaw: -0.62, pitch: 0.05 }, // Croix-Rousse
@@ -291,6 +293,12 @@ const LIEUX = {
   darse: { x: -1226, z: 1686, hauteur: 9, yaw: -2.13, pitch: -0.105 },
   orange: { x: -1412, z: 2042, hauteur: 5, yaw: -2.04, pitch: 0.045 },
   vert: { x: -1340, z: 2563, hauteur: 5, yaw: -1.84, pitch: 0.035 },
+  // place Bellecour refaite (23/12/2026) : repère (u, v) de shared/bellecour.js, regard vers (du, dv)
+  bellehaut: { x: 20, z: 190, yaw: 0, pitch: -0.55, hauteur: 120 }, bellehautest: { x: 190, z: 40, yaw: 1.5, pitch: -0.5, hauteur: 90 },
+  bellesol: BL(-24, 26, 1, -0.25, 0.1), bellefacade: BL(101.5, 5, 0, 1, 0.08), belleporte: BL(91, 21, 0.62, 1, 0.12), bellearriere: BL(80, 62, 1, -0.75, 0.1),
+  bellesalle: BL(101.5, 34.6, 0.12, 1, 0.08), bellesalle2: BL(88, 47.5, 1, -0.55, 0.06), bellesalle3: BL(114, 36.5, -1, 0.62, 0.1), bellejumeau: BL(-68, 14, -0.45, 1, 0.08),
+  belleroue: BL(6, -8, 1, -0.16, 0.36), bellepied: BL(40, -2, 1, -0.72, 0.3), bellenacelle: { ...BL(58, -18, -1, 0, -0.16), js: 'const r = g.ctx.grandeRoue, i = [...Array(28).keys()].sort((a, b) => r.cabine(b)[0] - r.cabine(a)[0])[0]; r.monter(i); await new Promise((f) => setTimeout(f, 300));' },
+  bellestand: BL(94, -24, 0, -1, -0.02), bellestand2: BL(70, -30, 1, -0.45, 0), bellerond: BL(-36, 72, -1, 0.4, -0.02), belletri: BL(60, 63, -1, 0.72, -0.08), bellemail: BL(0, 64, -1, 0.02, 0.05), bellenord: BL(-96, -72, 1, 0.02, 0.06), belleex: BL(-100, 46, -1, 0.66, 0.16),
   bellecour: { from: 'roi', dx: -150, dz: 70, to: 'roi', pitch: 0.03 },
   saintjean: { from: 'place-saint-jean', dx: -30, dz: 0, to: 'saint-jean', pitch: 0.16 },
   fourviere: { from: 'belvedere-fourviere', dx: 2, dz: 6, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
