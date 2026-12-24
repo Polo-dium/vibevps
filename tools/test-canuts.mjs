@@ -51,7 +51,7 @@ test('Joannès a un caractère, des mines connues, et une histoire par mètre', 
 const CARTE = new URL('../client/public/lyon-osm.json', import.meta.url);
 test('l’immeuble de la rue Dumenge est sur la carte', { skip: !fs.existsSync(CARTE) && 'vraie carte absente' }, async () => {
   const { rescaleOsm } = await import('../shared/osmScale.js');
-  const data = rescaleOsm(JSON.parse(fs.readFileSync(CARTE)));
+  const lu = JSON.parse(fs.readFileSync(CARTE)), data = rescaleOsm(lu) ?? lu;
   const src = fs.readFileSync(new URL('../client/src/world/canutAtelier.js', import.meta.url), 'utf8');
   // (canutAtelier.js charge three.js et le DOM : on relit ses deux points de façade)
   const [A, B] = ['A0', 'B0'].map((k) => JSON.parse(src.match(new RegExp(`${k} = (\\[[^\\]]+\\])`))[1]));

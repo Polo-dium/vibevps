@@ -156,7 +156,7 @@ export function mettreFoulard(human, rang) {
       if (!a) return null;
       f.matrix.copy(a.mat).multiply(_m.makeTranslation(0, 0.012, 0));
       a.os.add(f);
-    } else { f.matrix.makeTranslation(0, 1.535, -0.03); g.add(f); } // (palier Bas : humain sculpté)
+    } else { f.matrix.makeScale(1.32, 1.12, 1.3).setPosition(0, 1.575, -0.025); g.add(f); } // (palier Bas : humain sculpté)
     g.userData.foulard = f;
   }
   f.material = matiere(rang); f.visible = true;
