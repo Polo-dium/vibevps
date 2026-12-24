@@ -5,6 +5,8 @@ import { q, db } from './db.js';
 import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
+import { creerLasers } from './laser.js';
+import { LASER } from '../../shared/guidage.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
@@ -39,6 +41,7 @@ const PING_MS = 25000;
 
 /** @type {Map<string, object>} */
 const players = new Map();
+const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // guidage laser du Rafale (laser.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
 let silureRound = -1, silureHp = 0, silureDead = false; // HP partagée du silure
@@ -130,6 +133,7 @@ export function setupWs(httpServer) {
           id: pid, x: s.x, z: s.z, ry: s.ry, heldBy: s.heldBy,
         }));
         ws.send(JSON.stringify({ t: 'hello', id, players: others, friend, planes: planeList }));
+        laser.accueillir(id, entry);
         // idée réalisée, bug corrigé… pendant son absence (idees.js)
         for (const a of avisEnAttente(player.id)) ws.send(JSON.stringify({ t: 'avis', ...a }));
         // un joueur immobile ne renvoie plus rien : le nouveau venu reçoit tout
@@ -195,7 +199,7 @@ export function setupWs(httpServer) {
       }
 
       if (msg.t === 'coco') { coco.handle(id, msg); return; }
-      if (coco.has(id) && ['hit', 'shot', 'bomb', 'ouch'].includes(msg.t)) return; // aucun combat dans le local
+      if (coco.has(id) && ['hit', 'shot', 'bomb', 'ouch', 'laser', 'largue'].includes(msg.t)) return; // aucun combat dans le local
       // Trajectoire de balle, relayée aux autres pour les traceurs
       if (msg.t === 'shot') {
         const now = Date.now();
@@ -238,6 +242,8 @@ export function setupWs(httpServer) {
         return;
       }
 
+      if (msg.t === 'laser') { laser.poser(id, me, msg); return; }
+      if (msg.t === 'largue') { if (Date.now() - (me.lastJetAt ?? 0) < 3000) laser.larguer(id, me, msg); return; }
       // Bombe du Mirage : le client transmet uniquement le point d'impact,
       // puis le serveur applique lui-même le rayon létal exact de 50 m à
       // tous les joueurs. Une bombe déjà lâchée reste valide si le pilote
@@ -286,6 +292,9 @@ export function setupWs(httpServer) {
             kills: me.kills,
           });
         }
+        // au but sur un point laser de son crew : le poseur touche sa part
+        const poseur = laser.impact(id, me, p, awarded);
+        if (poseur && awarded) { try { q.addXp.run(LASER.xp * awarded, poseur); } catch (err) { console.error('XP du laser :', err); } }
         if (awarded) {
           try {
             broadcast({ t: 'leaderboard', gameId: 'pvp', rows: q.leaderboard.all('pvp') });
@@ -642,6 +651,7 @@ export function setupWs(httpServer) {
     ws.on('close', () => {
       if (id) { arena.leave(id); coco.leave(id); }
       if (id && players.delete(id)) {
+        laser.partir(id);
         // Un avion resté entre les mains d'un joueur qui se déconnecte
         // redevient libre — sans position connue (il était en vol), les
         // autres clients le font réapparaître à son parking d'origine.
@@ -694,6 +704,7 @@ export function setupWs(httpServer) {
       ws.ping();
     }
   }, PING_MS);
+  setInterval(() => laser.tick(), 2000);
 
   // Régénération de vie hors combat : +20 pv/s après 5 s sans dégâts.
   // Envoyé uniquement au joueur concerné (pas de flash chez les autres).

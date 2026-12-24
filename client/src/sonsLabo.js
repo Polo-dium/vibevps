@@ -171,7 +171,7 @@ for (const [n, f] of Object.entries(UNS)) bouton(s, n, f);
 s = section('💥 Explosions et arène');
 const EXP = {
   explosion: () => audio.explosion(), roquette: () => audio.rocket(), 'gravats (petit)': () => audio.rubble(0.2), 'gravats (gros)': () => audio.rubble(1),
-  mortier: () => audio.mortarThump(), sifflement: () => audio.whistle(), 'néon cassé': () => audio.neonPop(), 'bouteille brisée': () => audio.verre(1), 'alarme de voiture': () => audio.alarme(1), acouphène: () => audio.tinnitus(1),
+  mortier: () => audio.mortarThump(), sifflement: () => audio.whistle(), 'laser posé': () => audio.bipLaser(0), 'laser allié': () => audio.bipLaser(1), 'fenêtre de largage': () => audio.bipLaser(2), 'néon cassé': () => audio.neonPop(), 'bouteille brisée': () => audio.verre(1), 'alarme de voiture': () => audio.alarme(1), acouphène: () => audio.tinnitus(1),
   'marquage': () => audio.ping(false), 'marquage ennemi': () => audio.ping(true), sirène: () => audio.siren(1, 4), 'choc sourd': () => audio.thud(),
   'bombe de peinture ▶': () => audio.hissStart(), 'bombe ⏹': () => audio.hissStop(),
 };

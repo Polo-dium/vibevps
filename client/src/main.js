@@ -10,6 +10,7 @@ import { makeParachuteModel } from './world/equipement.js';
 import { buildRealCity } from './world/cityReal.js';
 import { buildMontagne } from './world/montagne.js';
 import { createSommets } from './world/sommets.js';
+import { createGuidage } from './world/guidage.js';
 import { createVoyage } from './world/voyage.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
@@ -1756,6 +1757,8 @@ async function boot() {
   });
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
+  // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
+  if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
   try {
     const carnet = createCristaux(ctx, { apiFetch, camera, setXp: (xp) => { ui.setXp(xp); progress.refresh(); }, confetti: (n) => ui.spawnConfetti(n), fanfare: () => audio.reward() });
