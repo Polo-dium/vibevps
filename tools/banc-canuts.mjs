@@ -129,7 +129,7 @@ async function ville() {
     const g = window.__game, A = g.ctx.canut, r = {}; g.post.render = () => {}; g.state.pointerLocked = true;
     for (const [n, u] of [['porte', 3.55], ['fenetre', 1.5], ['cochere', 12.7]]) {
       window.voir(u, -2.4, A.place.cap, 0); await window.W(300);
-      g.controls.setTouchMove(0.5, 0); await window.W(2600); g.controls.setTouchMove(0, 0); await window.W(200);
+      g.controls.setTouchMove(0.6, 0); await window.W(6000); g.controls.setTouchMove(0, 0); await window.W(200);
       const p = g.controls.position, l = A.local(p.x, p.z); r[n] = [+l[0].toFixed(2), +l[1].toFixed(2), +(p.y - A.sol).toFixed(2), A.dansSalle(p)];
     }
     return r;
