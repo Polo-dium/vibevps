@@ -4,7 +4,20 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 
 | Fichier | Son d'origine | Découpe |
 | --- | --- | --- |
+| `arbre-chute` | G26-24-Tree Crashes.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/438343/ | coup, 2.60 s |
+| `arbre-craque` | Wood Break.boaay by BOAAY — https://freesound.org/people/BOAAY/sounds/520720/ | coup, 1.70 s |
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
+| `casse-bois-0` | Chairs Break, Crash, pieces move.wav by issalcake — https://freesound.org/people/issalcake/sounds/115919/ | coup, 1.80 s |
+| `casse-bois-1` | Two chairs crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115924/ | coup, 1.80 s |
+| `casse-bois-2` | Chair Thrown, Crash, bolt fell out after crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115918/ | coup, 1.50 s |
+| `casse-metal-0` | Metal drop Streetsign 1 by SamsterBirdies — https://freesound.org/people/SamsterBirdies/sounds/581596/ | coup, 1.90 s |
+| `casse-metal-1` | Trash Can.wav by davebassguy — https://freesound.org/people/davebassguy/sounds/262927/ | coup, 1.30 s |
+| `casse-metal-2` | Bike_Wreck.wav by 1sticky8 — https://freesound.org/people/1sticky8/sounds/78483/ | coup, 1.70 s |
+| `cartouche-tube` | shell load.ogg by CeebFrack — https://freesound.org/people/CeebFrack/sounds/108793/ | extrait, 0.32 s |
+| `chargeur-ak-entre` | AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/ | extrait, 0.44 s |
+| `chargeur-ak-sort` | AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/ | extrait, 0.38 s |
+| `chargeur-entre` | Inserting Magazine.wav by morganpurkis — https://freesound.org/people/morganpurkis/sounds/379977/ | extrait, 0.42 s |
+| `chargeur-sort` | Ejecting Magazine.wav by morganpurkis — https://freesound.org/people/morganpurkis/sounds/379978/ | extrait, 0.32 s |
 | `choc` | Car Crash by squareal — https://freesound.org/people/squareal/sounds/237375/ | coup, 2.80 s |
 | `choc-fort-0` | Car Crash (with Glass) by magnuswaker — https://freesound.org/people/magnuswaker/sounds/592388/ | coup, 2.40 s |
 | `choc-fort-1` | Collision by qubodup — https://freesound.org/people/qubodup/sounds/332058/ | coup, 0.90 s |
@@ -17,6 +30,9 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `choc-tole-2` | Metal Hit 2  by dslrguide — https://freesound.org/people/dslrguide/sounds/321482/ | coup, 1.00 s |
 | `cloche` | BELL.wav by kgeshev — https://freesound.org/people/kgeshev/sounds/378799/ | coup, 4.39 s |
 | `coq` | Rooster Crow 1 by BenjaminNelan — https://freesound.org/people/BenjaminNelan/sounds/435508/ | coup, 1.98 s |
+| `culasse-ak` | AK-47 assault rifle being cocked 3x by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/675008/ | extrait, 0.50 s |
+| `culasse-ar` | AR15 Various Sounds by wadaltmon — https://freesound.org/people/wadaltmon/sounds/263513/ | extrait, 0.52 s |
+| `culasse-claque` | AR15 Various Sounds by wadaltmon — https://freesound.org/people/wadaltmon/sounds/263513/ | extrait, 0.30 s |
 | `eau` | Water_Lapping_River.wav by ceich93 — https://freesound.org/people/ceich93/sounds/318064/ | boucle, 8.60 s |
 | `explosion-0` | Explosion_01.wav by tommccann — https://freesound.org/people/tommccann/sounds/235968/ | coup, 4.50 s |
 | `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |
@@ -30,6 +46,8 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `passe-1` | One car passing by by JPBILLINGSLEYJR — https://freesound.org/people/JPBILLINGSLEYJR/sounds/465397/ | entier, 9.00 s |
 | `passe-mouille` | Passing Car (Wet road) by Breviceps — https://freesound.org/people/Breviceps/sounds/462862/ | entier, 5.70 s |
 | `pompe-arme` | rack 12-guage shotgun.mp3 by zekybomb — https://freesound.org/people/zekybomb/sounds/677662/ | coup, 0.62 s |
+| `pompe-avance` | SXP_SHOTGUN_RACK_01 by dasBUTCHER84 — https://freesound.org/people/dasBUTCHER84/sounds/449614/ | extrait, 0.20 s |
+| `pompe-recule` | SXP_SHOTGUN_RACK_01 by dasBUTCHER84 — https://freesound.org/people/dasBUTCHER84/sounds/449614/ | extrait, 0.20 s |
 | `recharge` | Assault Rifle Reload by Kodack — https://freesound.org/people/Kodack/sounds/256912/ | coup, 2.97 s |
 | `roquette` | Rocket Launch by Jarusca — https://freesound.org/people/Jarusca/sounds/521377/ | coup, 1.40 s |
 | `roquette-calee` | Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/ | extrait, 0.60 s |

@@ -1,0 +1,22 @@
+# Essai du moteur des réponses libres, comme sur le serveur du jeu : téléchargement
+# des timbres, première seconde de son, mémoire. Aucune clé.
+name: Moteur des voix (essai)
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/passants-parlent]
+    paths: [server/src/pocket.js, server/src/timbres.js, tools/voix/essai-serveur.mjs, .github/workflows/moteur-voix.yml]
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
+          POCKET_AUTO_INSTALL=0 PIPER_AUTO_INSTALL=0 node tools/voix/essai-serveur.mjs /tmp/essai
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: essai-voix, path: /tmp/essai }

@@ -30,7 +30,7 @@ for (const id of ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks
     const s = SIGHTS[id];
     assert.equal(Boolean(s), !['pompe', 'sniper', 'kar98ks'].includes(id));
     const mobile = objet.userData.mag;
-    assert.equal(Boolean(mobile), ['ak', 'm4', 'm16', 'famas', 'mp5'].includes(id));
+    assert.equal(Boolean(mobile), ['ak', 'm4', 'm16', 'famas', 'mp5', 'sniper'].includes(id));
     if (mobile) {
       assert.ok(mobile.group.parent === objet);
       assert.ok(mobile.grab.toArray().every(Number.isFinite));
