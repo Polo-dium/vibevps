@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Banc des cristaux</title><style>body{margin:0;background:#9fb4c8;overflow:hidden}canvas{display:block}</style>
 <script type="module">
 // BANC DES CRISTAUX : modèles hors de la montagne, éclairés comme le jeu de jour.
-//   ?vue=pieces | four | bijoux   &mineral=0..3  &avatar=nom  &bj=bits  &cam=x,y,z,x,y,z  (tools/banc-cristaux.mjs)
+//   ?vue=pieces | four | bijoux | boutique   &mineral=0..3  &avatar=nom  &bj=bits  &cam=x,y,z,x,y,z  (tools/banc-cristaux.mjs)
 import * as THREE from 'three';
 import { bellePiece, bouche, tapis, matiereCristal, matiereRoc } from '/src/world/cristalModele.js';
 const q = new URLSearchParams(location.search), n = (k, d) => q.get(k)?.split(',').map(Number) ?? d;
@@ -9,7 +9,7 @@ const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true
 R.setSize(innerWidth, innerHeight); R.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(R.domElement);
 const s = new THREE.Scene(); s.background = new THREE.Color(0x9fb4c8);
 s.add(new THREE.HemisphereLight(0xdfeaff, 0x766d60, 1.1)); const soleil = new THREE.DirectionalLight(0xfff0d8, 2); soleil.position.set(3, 5, 6); s.add(soleil);
-const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 100), c = n('cam', null);
+const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 100); let c = n('cam', null);
 const vue = q.get('vue') ?? 'pieces', m = Number(q.get('mineral') ?? 0);
 if (vue === 'pieces') { for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(bellePiece(i), matiereCristal()); b.position.x = (i - 1.5) * 1.15; s.add(b); } cam.position.set(0, 1.0, 3.6); cam.lookAt(0, 0.42, 0); }
 if (vue === 'four') { s.add(new THREE.Mesh(bouche(Number(q.get('neige') ?? 1)), matiereRoc()), new THREE.Mesh(tapis(m), matiereCristal())); cam.position.set(1.2, 1.7, 5.4); cam.lookAt(0, 0.9, 0); }
@@ -18,6 +18,19 @@ if (vue === 'bijoux') {
   const noms = (q.get('avatar') ?? 'military_male_02').split('~');
   await Promise.all(noms.map(async (nom, i) => { const av = await buildAvatar(nom); av.group.position.x = (i - (noms.length - 1) / 2) * 1.1; av.group.rotation.y = Number(q.get('cap') ?? Math.PI); s.add(av.group); mettreBijoux(av, Number(q.get('bj') ?? 31)); if (q.has('so')) mettreFoulard(av, Number(q.get('so'))); for (let k = 0; k < 40; k++) av.animate(k * 0.1, Number(q.get('pas') ?? 0)); }));
   cam.position.set(0, 1.35, 2.6); cam.lookAt(0, 1.1, 0);
+}
+if (vue === 'boutique') { // chez Séraphine, seule sur la neige ; cam dans le repère du chalet ; &nuit=0..1
+  const { buildCristalliere } = await import('/src/world/cristalliere.js');
+  const nuit = Number(q.get('nuit') ?? 0), ctx = { scene: s, camera: cam, updatables: [], colliders: [], interactables: [], pois: [], env: { night: nuit }, shootables: [], detail: 'moyen' };
+  soleil.intensity = 2 * (1 - nuit); s.children[0].intensity = 1.1 - 0.85 * nuit; if (nuit > 0.5) s.background.set(0x141c2c);
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xe6edf5 })); s.add(sol);
+  ctx.terrainHeight = () => 0; const A = buildCristalliere(ctx, { H: () => 0, hiver: !q.has('ete') }), W = (x, y, z) => { const [a, b] = A.monde(x, z); return new THREE.Vector3(a, A.sol + y, b); };
+  sol.position.set(A.centre[0], 0, A.centre[1]); soleil.target.position.copy(W(0, 0, 0)); soleil.position.copy(W(4, 6, 8)); s.add(soleil.target);
+  A.peindre({ vitrine: [{ mineral: 0, mm: 183, name: 'Polo' }, { mineral: 1, mm: 121, name: 'Ana' }], stock: [3, 1, 0, 0], pieces: [{ piece: 0 }], faits: [] });
+  if (q.has('avatar')) await new Promise((r) => setTimeout(r, 6000));
+  cam.position.copy(W(c[0], c[1], c[2])); ctx.playerPos = () => ({ x: cam.position.x, y: cam.position.y - 1.62, z: cam.position.z });
+  for (let k = 0; k < 60; k++) for (const f of ctx.updatables) f(0.05);
+  cam.fov = Number(q.get('fov') ?? 62); cam.updateProjectionMatrix(); cam.lookAt(W(c[3], c[4], c[5])); c = null; window.tri = A.triangles;
 }
 if (c) { cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); }
 R.render(s, cam); window.pret = { tri: R.info.render.triangles };

@@ -68,6 +68,7 @@ export function createTouchControls({
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-enquete"><b>🃏</b><span>Enquête</span></button>'}
                   <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
                   ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button><button id="tb-wing"><b>🦅</b><span>Wingsuit</span></button>' : ''}
+                  ${/[?&]ville=chamonix/.test(location.search) ? '<button id="tb-cristaux"><b>💎</b><span>Cristaux</span></button>' : ''}
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button>'}
                 </div>
@@ -848,6 +849,7 @@ export function createTouchControls({
   tap('#tb-qz', closeThen(() => quartiers?.()));
   tap('#tb-crew', closeThen(() => quartiers?.()));
   tap('#tb-enquete', closeThen(() => enquete?.()));
+  tap('#tb-cristaux', closeThen(() => window.dispatchEvent(new Event('lyon:cristaux')))); // carnet (ui/cristaux.js)
   tap('#tb-clip', closeThen(() => clip?.()));
   tap('#tb-mic', () => {
     Promise.resolve(voice?.toggleMic()).finally(() => setTimeout(renderSettings, 50));

@@ -213,3 +213,6 @@ export function mettreBijoux(human, bj = 0, { sauf = 0 } = {}) {
     for (const m of B[k] ?? []) m.visible = met;
   }
 }
+
+/** les cinq pièces à leurs cotes moyennes, pour l'étal de Séraphine (cristalliere.js) : [nom, géométrie, matière] */
+export const pourEtal = () => { const mc = matiereCristal(); return [['bracelet', braceletGeo(), mc], ['montre', montreGeo(), mc], ['pendentif', pendentifGeo(0.13), mc], ['cape', capeGeo(0.27, 0.13), matiereCape()], ['col', colGeo(0.27, 0.13), mc], ['couronne', couronneGeo(0.095, 0.115), mc]]; };

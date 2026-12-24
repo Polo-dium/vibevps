@@ -49,6 +49,7 @@ import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
+import { createCristaux } from './ui/cristaux.js';
 import { createParkour } from './world/parkour.js';
 import { createInvasion } from './world/invasion.js';
 import { createFishing } from './world/fishing.js';
@@ -1751,6 +1752,12 @@ async function boot() {
   });
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
+  // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
+  try {
+    const carnet = createCristaux(ctx, { apiFetch, camera, setXp: (xp) => { ui.setXp(xp); progress.refresh(); }, confetti: (n) => ui.spawnConfetti(n), fanfare: () => audio.reward() });
+    addEventListener('lyon:cristaux', () => carnet.ouvrir());
+    net.on('bijou', (msg) => { if (msg.p !== state.auth?.name) ui.toast(`💎 ${msg.p} a fini une pièce rare chez Séraphine : ${msg.nom} !`, 6000); });
+  } catch (e) { console.warn('[cristaux]', e); }
   try { createSommets(ctx, { controls, notify: ui.toast, audio, confetti: (n) => ui.spawnConfetti(n) }); } catch (e) { console.warn('[sommets]', e); }
 
   // La Quenelle dorée : chasse au trésor toutes les 5 min, calée sur
@@ -2279,6 +2286,7 @@ async function boot() {
   const arms = createArms(camera);
   ctx.setSleeve = (t, c) => arms.setSleeve(t, c); // manches de la vue subjective = tenue du personnage (selfBody.js)
   if (ctx.mancheJoueur) arms.setSleeve(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
+  ctx.setBijoux = (bj) => arms.setBijoux(bj); // bracelet et montre de cristal aux poignets
   ctx.flipOff = () => arms.flipOff();
 
   const jetpackRaycaster = new THREE.Raycaster();
@@ -3179,7 +3187,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || (controls.vehicle.moto && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView || (controls.vehicle.moto && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)

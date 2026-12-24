@@ -1147,6 +1147,16 @@ export const audio = {
     const [nom, v, f] = [['metier-bis', 0.75, 170], ['metier-tan', 0.55, 260], ['metier-claque', 0.7, 900], ['metier-pan', 1, 210]][n];
     if (!jouer(nom, { vol: v * vol, pan, flou: 0.05 })) tone(f, 0.07, { type: 'triangle', gain: 0.12 * v * vol });
   },
+  // CRISTAUX DE CHAMONIX (ui/cristaux.js) : burin dans le granite (k 0 à 2), le four qui
+  // s'ouvre, la pointe que l'on sort, l'éclat repéré au loin
+  burin(k = 0, juste = true, vol = 1) {
+    if (!ctx) return;
+    if (!jouer(`burin-${k % 3}`, { vol: (juste ? 0.85 : 0.5) * vol, rate: juste ? 1 : 0.8, flou: 0.03 })) tone(juste ? 2100 : 700, 0.09, { type: 'triangle', gain: 0.2 * vol });
+    if (juste) tone(3400 + k * 260, 0.22, { type: 'sine', gain: 0.03 * vol }); // (l'acier qui chante quand le coup est net)
+  },
+  fourOuvre(vol = 1) { if (ctx && !jouer('four-ouvre', { vol: 0.9 * vol })) tone(90, 0.6, { type: 'sawtooth', gain: 0.12 * vol }); },
+  cristal(vol = 1) { if (ctx && !jouer('cristal', { vol: 0.8 * vol, flou: 0.02 })) [1568, 2093, 2637].forEach((f, i) => tone(f, 0.7, { type: 'sine', gain: 0.05 * vol, at: i * 0.09 })); },
+  eclat(vol = 1) { if (ctx && !jouer('eclat', { vol: 0.55 * vol, flou: 0.03 })) tone(2960, 0.5, { type: 'sine', gain: 0.05 * vol }); },
   coq(vol = 1, pan = 0) { // horloge astronomique de Saint-Jean
     if (!ctx || jouer('coq', { vol, pan, flou: 0.02 })) return;
     [[520, 0], [780, 0.16], [1040, 0.34], [700, 0.8]].forEach(([f, at]) => tone(f, 0.22, { type: 'sawtooth', gain: 0.05 * vol, at }));

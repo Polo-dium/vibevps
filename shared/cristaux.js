@@ -18,7 +18,7 @@ export const MINERAUX = [
   { id: 'gwindel', nom: 'Gwindel', pluriel: 'gwindels', en: 'Gwindel', court: 'gwindel', teinte: 0x8d7a68, eclat: 'changeant', haut: 3150, bas: 9999, granite: true, jour: 1, n: 1, cm: [3, 12], xp: 90 },
 ];
 
-// Ce que Séraphin sait faire. Le rang est le bit porté (`bj`) : ne pas réordonner.
+// Ce que Séraphine sait faire. Le rang est le bit porté (`bj`) : ne pas réordonner.
 // `prix` dans l'ordre des minéraux.
 export const PIECES = [
   { id: 'bracelet', emoji: '📿', nom: 'Bracelet de cristal de roche', en: 'Rock crystal bracelet', prix: [3, 0, 0, 0], xp: 40, ou: 'au poignet droit' },
@@ -80,7 +80,7 @@ export function foursDuJour(jour) {
   cache.set(jour, out);
   return out;
 }
-/** Deux pistes offertes par Séraphin chaque jour : la plus facile et une plus belle. */
+/** Deux pistes offertes par Séraphine chaque jour : la plus facile et une plus belle. */
 export function pistesDuJour(jour) {
   const f = foursDuJour(jour), a = f[jour % 2]; // (les deux faciles, à tour de rôle)
   const b = f.filter((q) => q.mineral > 0).sort((p, q) => alea(p.four, jour, 92) - alea(q.four, jour, 92))[0];
