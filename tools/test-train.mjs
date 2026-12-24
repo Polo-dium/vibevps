@@ -85,7 +85,7 @@ test('la vraie vallée : gares, crémaillère, quais au-dessus du sol', { skip: 
   // où l'on descend : ni poteau, ni banc, ni train (on se retrouvait posé sur un poteau)
   const { touchesXZ } = await import('../client/src/player/colShape.js');
   for (const [x, y, z] of [[G.quai.x, G.quai.y, G.quai.z], M.bas, M.haut, [M.terrasse.x, M.terrasse.y, M.terrasse.z]])
-    for (const c of ctx.colliders) assert.ok(!(y + 1.7 > c.minY && y < c.maxY && touchesXZ({ ...c, obb: undefined }, x, z, 0.45)), `obstacle à l'arrivée en ${x.toFixed(0)}, ${z.toFixed(0)}`);
+    for (const c of ctx.colliders) assert.ok(!(y + 1.7 > c.minY && y < c.maxY && touchesXZ(c, x, z, 0.45)), `obstacle à l'arrivée en ${x.toFixed(0)}, ${z.toFixed(0)}`);
   // tout le trajet, jusqu'en haut
   M.monter(true);
   const T = ctx.trainVoyage; let t = 0;
