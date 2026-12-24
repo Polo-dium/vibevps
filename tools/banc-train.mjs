@@ -1,6 +1,6 @@
 // LE TRAIN SANS ÉCRAN, joué en entier dans le cadre (monde.html) : quai de
 // Lyon, tunnel, Chamonix, on descend ; avec --retour, le trajet inverse.
-//   node tools/banc-train.mjs [--url=…] [--out=dossier] [--palier=bas] [--retour] [--depuis=chamonix] [--nocadre]
+//   node tools/banc-train.mjs [--url=…] [--out=dossier] [--palier=bas] [--retour] [--depuis=chamonix] [--nocadre] [--query=noloin&nomatieres] (mémoire : deux mondes à la fois)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -13,7 +13,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined),
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: 720, height: 405 } });
 page.on('pageerror', (e) => console.log('erreur de la page :', e.message));
 page.on('console', (m) => { const t = m.text(); if (m.type() === 'warning' && /\[[a-zà-ÿ ]+\]/i.test(t)) console.log(t.slice(0, 400)); });
 await page.addInitScript(([p]) => {
@@ -21,7 +21,7 @@ await page.addInitScript(([p]) => {
 }, [arg('palier', 'bas')]);
 const t0 = Date.now(), s = () => ((Date.now() - t0) / 1000).toFixed(0).padStart(4) + ' s';
 const depuis = arg('depuis', 'lyon') === 'chamonix' ? '&ville=chamonix' : '';
-await page.goto(`${URL}/${SEUL ? '' : 'monde.html'}?debug&meteo=clair${SEUL ? '&nocadre' : ''}${depuis}`);
+await page.goto(`${URL}/${SEUL ? '' : 'monde.html'}?debug&meteo=clair&${arg('query', 'noloin&nomatieres')}${SEUL ? '&nocadre' : ''}${depuis}`);
 const jeu = () => (SEUL ? [page.mainFrame()] : page.frames().filter((f) => f !== page.mainFrame()));
 let A = null;
 for (let k = 0; k < 100 && !A; k++) { A = jeu()[0]; await page.waitForTimeout(200); }
