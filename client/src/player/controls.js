@@ -1222,6 +1222,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       // engin vu de dos (motoneige) : la caméra tourne autour, les autres doivent voir l'engin à SA place
       if (!vehicle && state.engin?.p) s.p = state.engin.p.map((v) => Math.round(v * 100) / 100);
       if (!vehicle && state.engin?.vry != null) s.vry = Math.round(state.engin.vry * 1000) / 1000;
+      if (!vehicle && state.engin?.tang != null) { s.vpx = Math.round(state.engin.tang * 1000) / 1000; s.vrz = Math.round(state.engin.bank * 1000) / 1000; } // wingsuit : assiette du corps
       if (vehicle && !vehicle.remoteControl && !vehicle.plane && !vehicle.bike) {
         const kind = vehicle.rig?.type ?? vehicle.kind;
         const vt = CAR_KINDS.indexOf(kind);

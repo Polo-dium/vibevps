@@ -100,7 +100,7 @@ export function createSelfBody(ctx, { controls, getName }) {
     // qu'on tourne la tête)
     const back = full || pose?.x != null ? 0 : 0.3 * (pose?.anchorYaw != null ? Math.max(0, Math.cos(controls.yaw - ay)) : 1);
     g.position.set((pose?.x ?? p.x) + Math.sin(ay) * back, pose?.y ?? p.y, (pose?.z ?? p.z) + Math.cos(ay) * back);
-    g.rotation.order = 'YXZ';
+    g.rotation.order = pose?.ordre ?? 'YXZ'; // (wingsuit : à plat ventre, on se penche autour de la trajectoire)
     g.rotation.set(pose?.pitch ?? 0, yaw, pose?.roll ?? 0);
     g.userData.sit = !!pose?.sit; // assis sur la selle (clip `sit`)
     const v = dt > 0 ? Math.hypot(p.x - lastX, p.z - lastZ) / dt : 0;
@@ -127,9 +127,10 @@ export function createSelfBody(ctx, { controls, getName }) {
         if (m.length >= 9) body.orientHand?.(c, m[3], m[4], m[5], m[6], m[7], m[8]);
       }
     }
+    if (pose?.mains?.jambes) { g.updateMatrixWorld(true); body.ecarter?.(pose.mains.jambes); }
     if (body.gripHand) {
-      body.gripHand('l', pose?.mains?.l ? 1 : 0);
-      body.gripHand('r', pose?.mains?.r ? 1 : 0);
+      body.gripHand('l', pose?.mains?.l && !pose.mains.ouvertes ? 1 : 0);
+      body.gripHand('r', pose?.mains?.r && !pose.mains.ouvertes ? 1 : 0);
     }
     // Le tri des avatars lit la matrice du modèle avant le rendu.
     body.model.updateWorldMatrix(true, false);

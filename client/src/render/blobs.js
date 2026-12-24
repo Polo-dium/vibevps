@@ -42,6 +42,7 @@ export function createBlobShadows(scene, { groups, getViewer }) {
         continue;
       }
       seen.add(gr);
+      if (gr.rotation.order === 'YZX') continue; // en wingsuit, en plein ciel
       if (n >= MAX || !gr.visible || gr.parent.visible === false) continue;
       const e = gr.matrixWorld.elements;
       const dx = e[12] - v.x, dz = e[14] - v.z;

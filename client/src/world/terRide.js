@@ -39,7 +39,7 @@ function nomGare(x, z) {
 
 // places assises (repère de la voiture, avant en −z) : baies en vis-à-vis,
 // 2 + 2 de part et d'autre du couloir ; f = sens du regard (±1 en z)
-function places(L) {
+export function places(L) {
   const baies = [];
   for (let k = 0; k < 7; k++) baies.push(-5.25 + k * 1.75);
   for (const s of [1, -1]) baies.push(s * 9.3, s * 11.05);
@@ -52,7 +52,7 @@ function places(L) {
 }
 
 // HABITACLE : une géométrie à couleurs de sommets + verres, réglettes, écrans
-function habitacle(L, doorZ) {
+export function habitacle(L, doorZ, tissu = 0x2e4f86) {
   const geo = [];
   const col = (g, hex) => {
     const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
@@ -68,7 +68,7 @@ function habitacle(L, doorZ) {
     geo.push(col(g, hex));
   };
   const Lz = L / 2 - 0.1;
-  const MUR = 0xd9dad3, HAUT = 0xeceeea, SOL = 0x3b4149, TISSU = 0x2e4f86, TETIERE = 0xc5ccd6, PIED = 0x2a2c30;
+  const MUR = 0xd9dad3, HAUT = 0xeceeea, SOL = 0x3b4149, TISSU = tissu, TETIERE = 0xc5ccd6, PIED = 0x2a2c30;
   box(HALF * 2, 0.04, L - 0.2, 0, FLOOR - 0.02, 0, SOL); // plancher
   box(HALF * 2, 0.04, L - 0.2, 0, CEIL + 0.02, 0, HAUT); // plafond
   // corniches du plafond (gorges d'éclairage)
@@ -211,13 +211,32 @@ function mergeAll(gs, withColor = true, withUv = false) {
   return g;
 }
 
-function dans(p, x, z) {
+export function dans(p, x, z) {
   let c = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const [xi, zi] = p[i], [xj, zj] = p[j];
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
   }
   return c;
+}
+
+// quelques voyageurs assis (humains sculptés : 1 draw call chacun) ; `occupees` reçoit leurs places
+export function asseoirPassagers(group, seats, occupees) {
+  const choix = [[0.82, -1.2], [-0.36, -4.7], [0.36, 4.05], [-0.82, 2.3], [0.82, 9.85]];
+  const habits = [[0x7a3b3b, 0x2f3540], [0x3f5f4a, 0x4a3f35], [0xc9b27a, 0x303846], [0x5a6170, 0x222831], [0x8a5a9a, 0x3b3b44]];
+  choix.forEach(([x, z], k) => {
+    const p = seats.reduce((b, s) => (Math.hypot(s.x - x, s.z - z) < Math.hypot(b.x - x, b.z - z) ? s : b), seats[0]);
+    if (occupees.has(p)) return;
+    occupees.add(p);
+    const h = buildHuman({ shirt: habits[k][0], pants: habits[k][1], skin: [0xe8c39e, 0xc69472, 0x8d5a3c, 0xf1d2b6, 0xd8a77f][k], hair: [0x2a2018, 0x6b4a2a, 0x111111, 0xb8a27a, 0x3a2c1e][k], seated: true });
+    h.legL.rotation.x = h.legR.rotation.x = 1.35;
+    h.kneeL.rotation.x = h.kneeR.rotation.x = -1.35;
+    h.armL.rotation.x = h.armR.rotation.x = 0.35;
+    h.foreL.rotation.x = h.foreR.rotation.x = 1.05;
+    h.group.position.set(p.x, FLOOR - 0.27, p.z); // comme aux terrasses (assise à ~45 cm)
+    h.group.rotation.y = p.f > 0 ? Math.PI : 0; // les humains regardent −z au repos
+    group.add(h.group);
+  });
 }
 
 export function buildTerRide(ctx) {
@@ -402,25 +421,8 @@ export function buildTerRide(ctx) {
   }
   ctx.abortRides?.push(() => { if (ride) sortir(); });
 
-  // quelques voyageurs assis (humains sculptés : 1 draw call chacun)
   const occupees = new Set();
-  function passagers(group) {
-    const choix = [[0.82, -1.2], [-0.36, -4.7], [0.36, 4.05], [-0.82, 2.3], [0.82, 9.85]];
-    const habits = [[0x7a3b3b, 0x2f3540], [0x3f5f4a, 0x4a3f35], [0xc9b27a, 0x303846], [0x5a6170, 0x222831], [0x8a5a9a, 0x3b3b44]];
-    choix.forEach(([x, z], k) => {
-      const p = seats.reduce((b, s) => (Math.hypot(s.x - x, s.z - z) < Math.hypot(b.x - x, b.z - z) ? s : b), seats[0]);
-      if (occupees.has(p)) return;
-      occupees.add(p);
-      const h = buildHuman({ shirt: habits[k][0], pants: habits[k][1], skin: [0xe8c39e, 0xc69472, 0x8d5a3c, 0xf1d2b6, 0xd8a77f][k], hair: [0x2a2018, 0x6b4a2a, 0x111111, 0xb8a27a, 0x3a2c1e][k], seated: true });
-      h.legL.rotation.x = h.legR.rotation.x = 1.35;
-      h.kneeL.rotation.x = h.kneeR.rotation.x = -1.35;
-      h.armL.rotation.x = h.armR.rotation.x = 0.35;
-      h.foreL.rotation.x = h.foreR.rotation.x = 1.05;
-      h.group.position.set(p.x, FLOOR - 0.27, p.z); // comme aux terrasses (assise à ~45 cm)
-      h.group.rotation.y = p.f > 0 ? Math.PI : 0; // les humains regardent −z au repos
-      group.add(h.group);
-    });
-  }
+  const passagers = (group) => asseoirPassagers(group, seats, occupees);
 
   let timer = 0;
   ctx.updatables.push((dt) => {

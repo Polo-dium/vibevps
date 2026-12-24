@@ -756,6 +756,7 @@ export function buildRail(ctx, data, { onRoad = () => false, onWalk = onRoad } =
     boxes.length = 0;
     glass.emissiveIntensity = 0.85 * Math.min(1, Math.max(0, (ctx.env?.night ?? 0) * 1.6 - 0.2));
     for (const r of runs) {
+      if (ctx.trainVoyage?.ligne === r.ln) continue; // (la voie est prise par le train de Chamonix, trainVoyage.js)
       const { s, dirS } = etat(r, now);
       const [hx, hz] = r.ln.a.at(s);
       if (p && Math.hypot(hx - p.x, hz - p.z) > 900 && ctx.terRide?.r !== r) continue;

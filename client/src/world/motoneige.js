@@ -56,7 +56,8 @@ export function buildMotoneiges(ctx, data, H, landAt) {
   const libre = (x, z, pente = 0.4) => {
     if (Math.abs(x) > half - 80 || Math.abs(z) > half - 80) return false;
     const L = landAt(x, z);
-    if (!L || L.water > 0.05) return false;
+    if (!L || L.water > 0.05 || ctx.montagne?.emprise?.(x, z)) return false;
+    if ((ctx.montagne?.neigeAt?.(x, z) ?? 1) < 0.6) return false; // (pas de neige, pas de motoneige)
     const [gx, gz] = grad(x, z, 2);
     if (Math.hypot(gx, gz) > pente) return false;
     const y = H(x, z);
@@ -391,7 +392,10 @@ body.moto-drive .moto-btn { display: flex; }
       if (frein) vf *= Math.exp(-2.4 * dt);
       vl *= Math.exp(-(frein ? 1.6 : 6.5) * dt);
       // gaz coupés : la chenille freine fort, et à l'arrêt elle TIENT la pente
-      const v = Math.hypot(vf, vl), fr = ((Math.abs(thr) < 0.05 ? 4.6 : 0.4) + 0.0012 * v * v) * dt;
+      // hors de la neige (été, bas des glaciers) : la chenille racle l'herbe, on se traîne
+      const nk = ctx.montagne?.neigeAt?.(R.x, R.z) ?? 1, racle = nk < 0.3 ? (0.3 - nk) * 45 * Math.min(1, Math.hypot(vf, vl) / 4) : 0;
+      if (racle > 4 && (R.sansT = (R.sansT ?? 0) - dt) <= 0) { R.sansT = 14; ctx.notify?.('🌱 Plus de neige : la chenille racle l’herbe. Fais demi-tour vers le haut !', 4500); }
+      const v = Math.hypot(vf, vl), fr = ((Math.abs(thr) < 0.05 ? 4.6 : 0.4) + racle + 0.0012 * v * v) * dt;
       const kf = v > fr ? (v - fr) / v : 0;
       vf *= kf; vl *= kf;
       if (Math.abs(thr) < 0.05 && v < 1.2 && sl < 1) { vf = 0; vl = 0; }

@@ -59,7 +59,8 @@ export function createSommets(ctx, { controls, notify, audio, confetti }) {
   const departs = () => {
     const out = [{ label: '🏘️ Chamonix (centre)', p: ctx.villeSpawn }];
     const midi = pk(/^Aiguille du Midi$/);
-    if (midi) out.push({ label: '🚡 Aiguille du Midi · 3 842 m', p: { x: midi.x, z: midi.z } });
+    if (midi) out.push({ label: '🗼 Aiguille du Midi · terrasse, 3 842 m (wingsuit)', p: ctx.aiguille?.terrasse ?? { x: midi.x, z: midi.z } });
+    if (ctx.aiguille) out.push({ label: '🎿 Aiguille du Midi · départ à ski', p: ctx.aiguille.sortieSki });
     for (const [re, nom] of [[/Brévent/, 'Le Brévent'], [/Flégère/, 'La Flégère'], [/Grands Montets|Bochard/, 'Grands Montets (Bochard)']]) {
       const g = gareHaute(re);
       if (g) out.push({ label: `🚠 ${nom} · ${Math.round(H(g.x, g.z)).toLocaleString('fr-FR')} m`, p: g });
@@ -69,12 +70,14 @@ export function createSommets(ctx, { controls, notify, audio, confetti }) {
   };
   function aller(p) {
     if (!p) { notify?.('🔒 Monte une première fois au sommet du Mont Blanc (à pied, à ski, en parapente, au jetpack…) : il deviendra un point de départ.', 7000); return; }
-    const y = H(p.x, p.z) + 0.6;
+    const y = (p.y ?? H(p.x, p.z)) + (p.ry != null && p.y != null ? 0.05 : 0.6); // (terrasse : au-dessus du relief)
     if (ctx.glisse?.etat?.mode === 'vol') ctx.glisse.decoller(); // voile repliée
+    const perche = p.y != null && p.y - H(p.x, p.z) > 1.5;
+    if (perche) ctx.glisse?.retirer?.();
     const ski = ctx.glisse?.etat?.mode;
     controls.teleport(p.x, y, p.z, p.ry);
     if (ski) ctx.glisse.placer?.(p.x, p.z);
-    notify?.('⛰️ Te voilà ! K : skis / snowboard, Y : parapente.', 4500);
+    notify?.(perche ? '⛰️ 3 842 m ! E ou X au portillon jaune : wingsuit. Y : parapente. L’ascenseur descend au musée.' : '⛰️ Te voilà ! K : skis / snowboard, Y : parapente, X : wingsuit.', 5500);
   }
   const ouvrir = () => ouvrirChoix({
     titre: '⛰️ Points de départ',

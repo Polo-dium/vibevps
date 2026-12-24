@@ -13,7 +13,8 @@ export function fermerChoix() {
   state.overlayOpen = false;
 }
 // options : [{ label, action }] ; texte : ligne sous le titre (facultative)
-export function ouvrirChoix({ titre, texte, options, annuler = 'Échap — Laisser tomber' }) {
+// lecture : texte long (panneau du musée), aligné à gauche, paragraphes gardés
+export function ouvrirChoix({ titre, texte, options, annuler = 'Échap — Laisser tomber', lecture = false }) {
   fermerChoix();
   const panneau = document.createElement('div');
   panneau.className = 'pedalo-choix';
@@ -24,6 +25,7 @@ export function ouvrirChoix({ titre, texte, options, annuler = 'Échap — Laiss
   if (texte) {
     const p = document.createElement('div');
     p.style.cssText = 'color:#d8e3ec;font:500 14px system-ui,sans-serif;text-align:center;margin:-2px 0 4px';
+    if (lecture) { p.style.cssText = 'color:#eef3f6;font:500 16px/1.5 system-ui,sans-serif;text-align:left;margin:2px 0 6px;white-space:pre-line;max-height:58vh;overflow:auto;touch-action:pan-y'; panneau.style.maxWidth = 'min(620px, 92vw)'; panneau.style.bottom = '12%'; }
     p.textContent = texte;
     panneau.append(p);
   }
