@@ -1,5 +1,5 @@
 /* Le métier à tisser (ui/tissage.js) : signes en haut des gestes, trois grandes touches */
-body.tisse #touch-ui, body.tisse #crosshair, body.tisse #prompt, body.tisse #hud-ammo, body.tisse #compass, body.tisse #hud-quest { display: none !important; }
+body.tisse :is(#touch-ui, #crosshair, #prompt, #hud-ammo, #hud-compass, #hud-quest, #hud-info, #hud-hp, #hud-xp, #hud-daily, #hud-contact, #help, #chatfeed) { display: none !important; }
 .tissage { position: fixed; inset: 0; z-index: 58; pointer-events: none; font-family: Georgia, 'Times New Roman', serif; color: #f6ecd2; user-select: none; -webkit-user-select: none; }
 .tissage button { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .ts-haut { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 10px); transform: translateX(-50%); width: min(560px, 74vw); display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: rgba(24, 15, 8, 0.8); border-radius: 12px; pointer-events: auto; }

@@ -53,7 +53,7 @@ export function buildAteliersEclaires(ctx, { onRoad }) {
     const mx = (L[i] + L[i + 2]) / 2, mz = (L[i + 1] + L[i + 3]) / 2;
     if (choix.length >= MAX) break;
     if (choix.some((c) => Math.hypot(c.x - mx, c.z - mz) < ECART)) continue;
-    choix.push({ x: mx, z: mz, i });
+    choix.push({ x: mx, z: mz, nx: L[i + 7], nz: L[i + 8], i });
   }
   // places des fenêtres
   const M = [], C = [], m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
