@@ -5,18 +5,22 @@ import { ARCADE } from './layout.js';
 import { buildJetpackPad } from './city.js';
 import { estJouable } from '../games/shell.js';
 import { creerDeparts } from './departs.js';
+import { batirPavillon } from './pavillon.js';
+import { decorerSalle } from './salleArcade.js';
+import { PLAN } from '../../../shared/bellecour.js';
 
-const BODY_MAT = new THREE.MeshLambertMaterial({ color: 0x2b3552, emissive: 0x0d1220 }); // (lisible dans la salle sombre)
-const PANEL_MAT = new THREE.MeshLambertMaterial({ color: 0x3a4870, emissive: 0x10172a });
-const NEONS = [0x00ffd5, 0xff3df0, 0xffe14d, 0x4dff6a, 0xff7a4d, 0x4da6ff, 0xc44dff];
+// (23/12/2026, retour de Polo : « très violet et bleu » → meubles anthracite, accents chauds)
+const BODY_MAT = new THREE.MeshLambertMaterial({ color: 0x35332f, emissive: 0x141210 }); // (lisible dans la salle)
+const PANEL_MAT = new THREE.MeshLambertMaterial({ color: 0x57504a, emissive: 0x1c1916 });
+const NEONS = [0xffa52e, 0xff4a34, 0x4fd68a, 0xffd84a, 0xff7a3d, 0x2fc4b2, 0xf4ead2];
 
 export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
   const { x: acx, z: acz, w, d, h, doorWidth, doorHeight } = ARCADE;
   // Pavillon construit dans un repère LOCAL (centre à l'origine, porte vers
-  // +z local), puis pivoté d'un seul bloc : sur le vrai Lyon, la porte
-  // regarde la statue du Roi (est de la place) et le bâtiment suit l'axe de
-  // Bellecour (belleRot). Sans OSM, orientation historique inchangée.
-  const yaw = realCtx.belleRot ? realCtx.belleRot.yaw + Math.PI / 2 : 0;
+  // +z local), puis pivoté d'un seul bloc : sur le vrai Lyon, à la place de
+  // l'Office du tourisme (shared/bellecour.js), porte vers l'esplanade.
+  // Sans OSM, orientation historique inchangée.
+  const yaw = realCtx.belleRot ? realCtx.belleRot.yaw + PLAN.arcade.tour : 0;
   const yCos = Math.cos(yaw), ySin = Math.sin(yaw);
   const toWorld = (x, z) => [acx + x * yCos + z * ySin, acz - x * ySin + z * yCos];
   const shell = new THREE.Group();
@@ -103,99 +107,42 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
     else if (!interiorVisible && dist < 40) { interiorVisible = true; interior.visible = true; }
   });
 
-  // PAVILLON LYONNAIS : pierre de taille, soubassement, grandes baies
-  // cintrées (vitrées, elles s'allument néon la nuit), corniche ; toit en
-  // croupe de zinc cerné d'un liseré néon. Les murs restent des boîtes
-  // taguables à collision (mêmes dimensions qu'avant).
-  const facade = makePavilionFacade();
-  const lit = [];
-  const wallMat = (len) => {
-    const m = new THREE.MeshLambertMaterial({
-      map: facade.map.clone(), emissiveMap: facade.emissive.clone(),
-      emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0,
-    });
-    for (const tx of [m.map, m.emissiveMap]) {
-      tx.wrapS = THREE.RepeatWrapping;
-      tx.repeat.set(Math.max(1, Math.round(len / 4.2)), 1);
-      tx.needsUpdate = true;
-    }
-    lit.push(m);
-    return m;
-  };
-  const plainStone = new THREE.MeshLambertMaterial({ color: 0xc9b896 });
-  addBox(ctx, { x: cx, z: north + t / 2, w, h, d: t, material: wallMat(w), taggable: true });
-  addBox(ctx, { x: west + t / 2, z: cz, w: t, h, d, material: wallMat(d), taggable: true });
-  addBox(ctx, { x: east - t / 2, z: cz, w: t, h, d, material: wallMat(d), taggable: true });
-  // Façade sud avec porte
-  const sideW = (w - doorWidth) / 2;
-  addBox(ctx, { x: west + sideW / 2, z: south - t / 2, w: sideW, h, d: t, material: wallMat(sideW), taggable: true });
-  addBox(ctx, { x: east - sideW / 2, z: south - t / 2, w: sideW, h, d: t, material: wallMat(sideW), taggable: true });
-  addBox(ctx, { x: cx, y: doorHeight, z: south - t / 2, w: doorWidth, h: h - doorHeight, d: t, material: plainStone, taggable: true });
-  // Toit plat (collision, corniche) + croupe de zinc par-dessus
-  addBox(ctx, { x: cx, y: h, z: cz, w: w + 1, h: 0.5, d: d + 1, color: 0xd8ccb0 });
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4),
-    new THREE.MeshStandardMaterial({ color: 0x6f7a86, roughness: 0.45, metalness: 0.6 })
-  );
-  roof.scale.set(w + 0.6, 3.2, d + 0.6);
-  roof.position.set(cx, h + 0.5 + 1.6, cz);
-  roof.castShadow = true;
-  ctx.scene.add(roof);
-  // Liseré néon au bord du toit (rose côté porte, cyan ailleurs)
-  const neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.4, 1.9) });
-  const neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 1.9, 1.8) });
-  for (const [x0, z0, len, rot, mat] of [
-    [cx, south + 0.52, w + 1.05, 0, neonPink], [cx, north - 0.52, w + 1.05, 0, neonCyan],
-    [west - 0.52, cz, d + 1.05, Math.PI / 2, neonCyan], [east + 0.52, cz, d + 1.05, Math.PI / 2, neonCyan],
-  ]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.09), mat);
-    bar.position.set(x0, h + 0.5, z0);
-    bar.rotation.y = rot;
-    ctx.scene.add(bar);
-  }
-  // Baies : éteintes le jour, néon la nuit
-  ctx.updatables.push(() => {
-    const n = realCtx.env?.night ?? 0;
-    for (const m of lit) m.emissiveIntensity = 0.15 + 1.1 * n;
+  // LE BÂTIMENT (23/12/2026) : pavillon ancien de world/pavillon.js, mêmes dimensions qu'avant
+  // (les tags posés sur les anciens murs suivent), et sa salle à l'ancienne (salleArcade.js)
+  const BAIES = { avant: [-13.4, 13.4], flancs: [-5.4, 0, 5.4], arriere: [-11.4, -6.9, 6.9, 11.4] };
+  batirPavillon(realCtx, {
+    x: acx, z: acz, yaw, w, d, h, porte: doorWidth, haut: doorHeight, ...BAIES, texte: 'LYON ARCADE', nom: 'salle-arcade',
+    medaillon: (mettre) => { // une manette en relief dans le fronton
+      const s = new THREE.Shape(); s.moveTo(-0.2, 0.17); s.lineTo(0.2, 0.17); s.bezierCurveTo(0.42, 0.17, 0.47, -0.2, 0.38, -0.25); s.bezierCurveTo(0.27, -0.29, 0.2, -0.1, 0.12, -0.1); s.lineTo(-0.12, -0.1); s.bezierCurveTo(-0.2, -0.1, -0.27, -0.29, -0.38, -0.25); s.bezierCurveTo(-0.47, -0.2, -0.42, 0.17, -0.2, 0.17);
+      mettre(new THREE.ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false, curveSegments: 8 }), 0, 0, 0, 0xf2e8d0);
+      for (const [a, b] of [[0.17, 0.05], [0.05, 0.17]]) mettre(new THREE.BoxGeometry(a, b, 0.04), -0.2, 0.03, 0.09, 0x7c5f26);
+      for (const [a, b] of [[0.16, 0.08], [0.24, 0]]) mettre(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 10).rotateX(Math.PI / 2), a, b, 0.09, 0x9c2a20);
+    },
   });
-
-  // Sol intérieur
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(w - t * 2, d - t * 2),
-    new THREE.MeshLambertMaterial({ color: 0x10131f })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(cx, 0.03, cz);
-  ictx.scene.add(floor);
-
-  // Enseigne au-dessus de la porte
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 2.2),
-    new THREE.MeshBasicMaterial({ map: makeTextTexture('LYON ARCADE', { color: '#ff3df0' }), transparent: true })
-  );
-  sign.position.set(cx, doorHeight + 2.6, south + 0.05);
-  ctx.scene.add(sign);
+  decorerSalle(ictx, { w, d, t, ...BAIES, nuit: () => realCtx.env?.night ?? 0 });
 
   // PANNEAUX « BUGS » ET « IDÉES » de chaque côté de l'entrée (23/12/2026,
   // demande de Polo) : les propositions les mieux votées et leur auteur y sont
   // écrites ; E ouvre le panneau complet (écrire, voter — ui/idees.js).
   const panneaux = {};
   for (const [side, kind, title, accent] of [[-1, 'bug', '🐛 BUGS', '#ff6b5e'], [1, 'idee', '💡 IDÉES', '#ffe14d']]) {
-    const px = cx + side * (doorWidth / 2 + 4.6);
-    addBox(ctx, { x: px, y: 0.62, z: south + 0.09, w: 6.8, h: 3.8, d: 0.12, color: 0x8d96a2, collider: false });
+    const px = cx + side * (doorWidth / 2 + 4.95);
+    // vitrine d'affichage : cadre de bois vert, filet de laiton
+    addBox(ctx, { x: px, y: 1.02, z: south + 0.12, w: 6.8, h: 3.8, d: 0.22, color: 0x2c4034, collider: false });
+    addBox(ctx, { x: px, y: 1.13, z: south + 0.13, w: 6.56, h: 3.58, d: 0.22, color: 0xb98d3a, collider: false });
     const c = document.createElement('canvas');
     c.width = 1024; c.height = 544;
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.4), new THREE.MeshBasicMaterial({ map: tex }));
-    face.position.set(px, 2.5, south + 0.17);
+    face.position.set(px, 2.92, south + 0.25);
     ctx.scene.add(face);
-    panneaux[kind] = { c, tex, accent, vide: kind === 'bug' ? 'Un bug ? Écris-le ici.' : 'Une idée pour le jeu ? Écris-la ici.' };
+    panneaux[kind] = { c, tex, accent: kind === 'bug' ? '#a5282b' : '#8f6410', vide: kind === 'bug' ? 'Un bug ? Écris-le ici.' : 'Une idée pour le jeu ? Écris-la ici.' };
     const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.6, 1.1),
-      new THREE.MeshBasicMaterial({ map: makeTextTexture(title, { color: accent }), transparent: true })
+      new THREE.PlaneGeometry(4.4, 0.78),
+      new THREE.MeshBasicMaterial({ map: makeTextTexture(title, { color: '#efcf86', bg: '#040605', font: 'bold 78px Georgia, serif', height: 92 }) })
     );
-    label.position.set(px, 4.9, south + 0.16);
+    label.position.set(px, 5.3, south + 0.05);
     ctx.scene.add(label);
     ctx.interactables.push({
       x: px, z: south + 2, y: 1.9, r: 3.6,
@@ -207,7 +154,8 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
   function peindrePanneaux(liste = []) {
     for (const [kind, P] of Object.entries(panneaux)) {
       const g = P.c.getContext('2d'), W = 1024, H = 544;
-      g.fillStyle = '#18202c'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#cdbf9f'; g.fillRect(0, 0, W, H); // papier d'affiche (23/12/2026 : c'était un écran noir)
+      g.strokeStyle = 'rgba(120,90,40,0.35)'; g.lineWidth = 3; g.strokeRect(9, 9, W - 18, H - 18);
       g.textBaseline = 'middle';
       const L = liste.filter((x) => x.kind === kind), ouverts = L.filter((x) => x.status !== 'fait' && x.status !== 'refuse').slice(0, 4);
       const fait = L.filter((x) => x.status === 'fait').sort((u, v) => v.status_at - u.status_at)[0];
@@ -218,40 +166,25 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
       }
       ouverts.forEach((x, i) => {
         const y = 20 + i * 104;
-        g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(20, y, W - 40, 94);
+        g.fillStyle = 'rgba(90,60,20,0.09)'; g.fillRect(20, y, W - 40, 94);
         const n = x.pour - x.contre;
         g.fillStyle = P.accent; g.textAlign = 'center'; g.font = '800 42px system-ui, sans-serif'; g.fillText(`${n > 0 ? '+' : ''}${n}`, 84, y + 48);
-        g.textAlign = 'left'; g.fillStyle = '#f2f6fb'; g.font = '600 34px system-ui, sans-serif'; g.fillText(coupe(x.text, W - 200), 150, y + 34);
-        g.fillStyle = '#9fb0c6'; g.font = '500 25px system-ui, sans-serif'; g.fillText(`${x.auteur}${x.status === 'encours' ? ' · en chantier' : x.status === 'prevu' ? ' · retenue' : ''}`, 150, y + 72);
+        g.textAlign = 'left'; g.fillStyle = '#2b2118'; g.font = '600 34px system-ui, sans-serif'; g.fillText(coupe(x.text, W - 200), 150, y + 34);
+        g.fillStyle = '#75644a'; g.font = '500 25px system-ui, sans-serif'; g.fillText(`${x.auteur}${x.status === 'encours' ? ' · en chantier' : x.status === 'prevu' ? ' · retenue' : ''}`, 150, y + 72);
       });
       g.textAlign = 'left'; g.font = '600 28px system-ui, sans-serif';
-      if (fait) { g.fillStyle = '#6fe08f'; g.fillText(coupe(`✔ ${fait.text}`, W - 420), 28, H - 56); g.textAlign = 'right'; g.fillText(coupe(`merci ${fait.auteur} !`, 340), W - 28, H - 56); }
-      g.textAlign = 'center'; g.fillStyle = '#c9d6e6'; g.font = '500 24px system-ui, sans-serif'; g.fillText('Approche-toi pour écrire et voter', W / 2, H - 20);
+      if (fait) { g.fillStyle = '#2d7a45'; g.fillText(coupe(`✔ ${fait.text}`, W - 420), 28, H - 56); g.textAlign = 'right'; g.fillText(coupe(`merci ${fait.auteur} !`, 340), W - 28, H - 56); }
+      g.textAlign = 'center'; g.fillStyle = '#8a7754'; g.font = '500 24px system-ui, sans-serif'; g.fillText('Approche-toi pour écrire et voter', W / 2, H - 20);
       P.tex.needsUpdate = true;
     }
   }
   peindrePanneaux();
 
-  // Ambiance intérieure : halos néon (sprites additifs — de vraies
-  // PointLights éclairaient chaque pixel de la ville entière)
-  for (const [lx, lz, color] of [
-    [cx - 9, cz, 0x00ffd5],
-    [cx + 9, cz, 0xff3df0],
-    [cx, cz - 4, 0x4da6ff],
-  ]) {
-    const glow = makeGlowSprite(color, 10, 0.5);
-    glow.position.set(lx, h - 2, lz);
+  // Halos chauds sous les lustres (sprites additifs, aucune vraie lumière)
+  for (const lx of [-9, 0, 9]) {
+    const glow = makeGlowSprite(0xffb765, 6, 0.32);
+    glow.position.set(cx + lx, 5.7, cz - 0.3);
     ictx.scene.add(glow);
-  }
-  // Bandes lumineuses au plafond
-  for (const lz of [cz - 5, cz, cz + 5]) {
-    const strip = new THREE.Mesh(
-      new THREE.PlaneGeometry(w - 4, 0.5),
-      new THREE.MeshBasicMaterial({ color: 0x9ef7ff })
-    );
-    strip.rotation.x = Math.PI / 2;
-    strip.position.set(cx, h - 0.6, lz);
-    ictx.scene.add(strip);
   }
 
   // BORNES À JOUER SUR PLACE : mur du fond (du centre vers les côtés), mur est,
@@ -267,13 +200,13 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
   for (let i = 0; i < 6; i++) slots.push({ x: west + 7.6 + i * 2.85, z: cz - 3.4, ry: Math.PI });
 
   const enseigne = (texte, color, w2, x, y, z, ry) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, w2 / 8), new THREE.MeshBasicMaterial({ map: makeTextTexture(texte, { color, width: 1024 }), transparent: true }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, w2 / 8), new THREE.MeshBasicMaterial({ map: makeTextTexture(texte, { color, width: 1024, bg: '#040504' }) }));
     m.position.set(x, y, z); m.rotation.y = ry;
     ictx.scene.add(m);
   };
-  enseigne('À JOUER ICI', '#ff3df0', 9, cx, 3.6, north + t + 0.06, 0);
+  enseigne('À JOUER ICI', '#ff9a3c', 9, cx, 3.6, north + t + 0.1, 0);
   if (!realCtx.ville) {
-    enseigne('DÉPARTS', '#ffc94d', 9, west + t + 0.06, 4.1, cz - 0.3, Math.PI / 2);
+    enseigne('DÉPARTS', '#ffc94d', 9, west + t + 0.1, 6.35, cz - 0.3, Math.PI / 2);
     creerDeparts(realCtx).forEach((d, i) => buildTotem(ictx, { ...d, x: west + 1.15, z: north + 2.4 + i * 2.5 }));
     // sol des départs : bande ambre, pour les séparer d'un coup d'œil
     const bande = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 15.4), new THREE.MeshBasicMaterial({ color: 0x3a2a10 }));
@@ -438,63 +371,4 @@ function buildMachine(ctx, { x, z, ry, title, accent, label, action, creator = f
     minZ: z - 0.65, maxZ: z + 0.65,
   });
   ctx.interactables.push({ x, z, r: 2.3, label, action });
-}
-
-// Façade de pavillon (un module de ~4,2 m × 9 m) : pierre de taille,
-// soubassement, baie cintrée vitrée, clé de voûte, corniche. Carte émissive
-// assortie : seule la baie s'allume (dégradé rose → cyan, comme des néons
-// d'arcade vus à travers la vitre).
-function makePavilionFacade() {
-  const W = 128, H = 256;
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  const e = document.createElement('canvas');
-  e.width = W; e.height = H;
-  const ge = e.getContext('2d');
-  ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-  const yOf = (m) => H - (m / 9) * H; // mètres → pixels (0 en bas)
-  g.fillStyle = '#cbbb98'; g.fillRect(0, 0, W, H);
-  // Assises de pierre
-  g.strokeStyle = 'rgba(90,75,55,0.35)'; g.lineWidth = 1;
-  for (let m = 0.8; m < 8.3; m += 0.55) { g.beginPath(); g.moveTo(0, yOf(m)); g.lineTo(W, yOf(m)); g.stroke(); }
-  // Soubassement plus sombre
-  g.fillStyle = '#9d8f74'; g.fillRect(0, yOf(0.8), W, H - yOf(0.8));
-  // Pilastres de chaque côté
-  g.fillStyle = 'rgba(255,248,230,0.25)';
-  g.fillRect(0, yOf(8.3), 10, yOf(0.8) - yOf(8.3));
-  g.fillRect(W - 10, yOf(8.3), 10, yOf(0.8) - yOf(8.3));
-  // Baie cintrée : encadrement, vitrage, petits bois
-  const bx0 = 22, bx1 = W - 22, by0 = yOf(1.2), byT = yOf(5.6), r = (bx1 - bx0) / 2;
-  const arch = (ctx2) => {
-    ctx2.beginPath();
-    ctx2.moveTo(bx0, by0); ctx2.lineTo(bx0, byT);
-    ctx2.arc((bx0 + bx1) / 2, byT, r, Math.PI, 0);
-    ctx2.lineTo(bx1, by0); ctx2.closePath();
-  };
-  g.fillStyle = '#e8dcc0'; g.save(); g.translate(0, 0); arch(g); g.lineWidth = 10; g.strokeStyle = '#e8dcc0'; g.stroke(); g.restore();
-  const glass = g.createLinearGradient(0, byT - r, 0, by0);
-  glass.addColorStop(0, '#2c3550'); glass.addColorStop(1, '#151a29');
-  g.fillStyle = glass; arch(g); g.fill();
-  g.strokeStyle = 'rgba(30,26,22,0.9)'; g.lineWidth = 3;
-  g.beginPath(); g.moveTo((bx0 + bx1) / 2, byT - r); g.lineTo((bx0 + bx1) / 2, by0);
-  for (let m = 2.4; m < 5.6; m += 1.1) { g.moveTo(bx0, yOf(m)); g.lineTo(bx1, yOf(m)); }
-  g.stroke();
-  // Clé de voûte + corniche
-  g.fillStyle = '#efe4c8'; g.fillRect((bx0 + bx1) / 2 - 6, byT - r - 10, 12, 14);
-  g.fillStyle = '#e2d6b8'; g.fillRect(0, 0, W, yOf(8.3));
-  g.fillStyle = 'rgba(80,65,45,0.4)'; g.fillRect(0, yOf(8.3), W, 3);
-  // Émissif : la baie seule, néon rose en haut → cyan en bas
-  const neon = ge.createLinearGradient(0, byT - r, 0, by0);
-  neon.addColorStop(0, '#d0359c'); neon.addColorStop(1, '#1fa3b8');
-  ge.fillStyle = neon; arch(ge); ge.fill();
-  ge.strokeStyle = '#000'; ge.lineWidth = 3;
-  ge.beginPath(); ge.moveTo((bx0 + bx1) / 2, byT - r); ge.lineTo((bx0 + bx1) / 2, by0);
-  for (let m = 2.4; m < 5.6; m += 1.1) { ge.moveTo(bx0, yOf(m)); ge.lineTo(bx1, yOf(m)); }
-  ge.stroke();
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const emissive = new THREE.CanvasTexture(e);
-  emissive.colorSpace = THREE.SRGBColorSpace;
-  return { map, emissive };
 }

@@ -4,9 +4,10 @@ import { ARCADE } from './layout.js';
 // La radio est volontairement placée devant la salle d'arcade : un repère
 // facile à décrire par Momo, mais assez loin de la Grande Roue pour créer une
 // vraie petite mission. Le point reste identique dans les deux modes de ville.
-export const RADIO_SPOT = { x: ARCADE.x - 10, z: ARCADE.z + 14 };
+export const RADIO_SPOT = { x: ARCADE.x - 10, z: ARCADE.z + 14 }; // (vraie ville : recalé devant la porte à la construction)
 
 export function buildRadioPickup(ctx, { hasItem, onPickup }) {
+  if (ctx.arcadeRepere && ctx.belleRot) [RADIO_SPOT.x, RADIO_SPOT.z] = ctx.arcadeRepere.monde(-14.5, ctx.arcadeRepere.d / 2 + 8);
   const groundY = ctx.terrainHeight?.(RADIO_SPOT.x, RADIO_SPOT.z) ?? 0;
   const group = new THREE.Group();
   const model = buildRadioModel();

@@ -195,6 +195,13 @@ export function buildMobilier(ctx, spots, { onRoad } = {}) {
       }
     }
   });
+  // bancs dessinés d'une place (Bellecour, world/bellecour.js) : même lot, même assise
+  for (const [x, , z, ry] of ctx.bancsPlace ?? []) {
+    if (blocked(x, z, 0.6)) continue;
+    const y = gy(x, z), c = Math.abs(Math.cos(ry)) * 0.95 + Math.abs(Math.sin(ry)) * 0.32, d = Math.abs(Math.sin(ry)) * 0.95 + Math.abs(Math.cos(ry)) * 0.32;
+    benches.push([x, y, z, ry]);
+    ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + 0.5, minZ: z - d, maxZ: z + d, obb: [x, z, ry, 0.32, 0.95] });
+  }
   // ARCEAUX À VÉLOS : un lampadaire de rue sur quatre, à 5 m du pied, entre
   // la bordure et la façade (après bancs et corbeilles : leurs colliders
   // sont déjà là). Un vélo garé sur un arceau sur trois environ.

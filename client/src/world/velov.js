@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
 import { MAP } from './mapScale.js';
+import { PLAN } from '../../../shared/bellecour.js';
 
 // Vélo'v 🚲 : les vélos rouges en libre-service. Des stations aux points connus de
 // la ville, chaque vélo s'emprunte (E), se conduit en vue subjective (guidon et
@@ -131,7 +132,8 @@ export function buildVelovStations(ctx) {
   ].filter(Boolean);
   const stations = cibles.map(cherche).filter(Boolean)
     .filter((s, i, l) => !l.slice(0, i).some((t) => Math.hypot(t[0] - s[0], t[1] - s[1]) < 12));
-  stations.push([-18 * MAP.k, 34 * MAP.k, 0]);
+  // (vraie ville : bord sud de l'esplanade, l'ancienne place tombe dans le mail de tilleuls)
+  stations.push(ctx.belleRot ? [...ctx.belleRot.apply(...PLAN.navette), ctx.belleRot.yaw] : [-18 * MAP.k, 34 * MAP.k, 0]);
 
   const velos = [], docks = [];
   const boite = (v) => { const c = Math.abs(Math.cos(v.yaw)), s = Math.abs(Math.sin(v.yaw)), a = c * 0.22 + s * 0.85, b = s * 0.22 + c * 0.85; return { minX: v.x - a, maxX: v.x + a, minZ: v.z - b, maxZ: v.z + b, minY: v.y, maxY: v.y + 0.95, obb: [v.x, v.z, v.yaw, 0.85, 0.22] }; };

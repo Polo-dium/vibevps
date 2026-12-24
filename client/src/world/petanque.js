@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildHuman } from './human.js';
 import { CROWD, upgradeInPlace } from './avatars.js';
+import { PLAN } from '../../../shared/bellecour.js';
 
 // Pétanque à Bellecour 🎯 : une MÈNE en tête-à-tête contre Dédé le bouliste
 // (3 boules chacun), l'honneur des gones.
@@ -25,8 +26,8 @@ export function createPetanque(ctx, { camera, notify, onScore, audio }) {
   // coin sud-est, droit.
   const R = ctx.belleRot;
   const yaw = R?.yaw ?? 0;
-  const K = ctx.map?.k ?? 1;
-  const [tx, tz] = R ? R.apply(-10 * K, B.maxZ - 16 * K) : [B.maxX - 24, B.maxZ - 12];
+  // (23/12/2026 : entre deux rangées de tilleuls du mail, à côté du bassin rond)
+  const [tx, tz] = R ? R.apply(PLAN.petanque.u, PLAN.petanque.v) : [B.maxX - 24, B.maxZ - 12];
   const ty = Math.max(0, ctx.terrainHeight?.(tx, tz) ?? 0);
   const c = Math.cos(yaw), s = Math.sin(yaw);
   // repère local du clos (x = grand axe) → monde
