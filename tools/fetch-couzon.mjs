@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 const LAT0 = 45.8385, LON0 = 4.799; // origine de montsdor (tools/fetch-ville.mjs)
 const M_LAT = 111320, M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
-const ZONE = { x0: 2060, x1: 2500, z0: -2080, z1: -1500 };
+const ZONE = { x0: 1980, x1: 2520, z0: -2160, z1: -1440 }; // multiples de 180 m depuis le coin du monde (toutes les finesses du sol)
 const WMS = 'https://data.geopf.fr/wms-r/wms';
 const lat = (z) => LAT0 - z / M_LAT, lon = (x) => LON0 + x / M_LON;
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
