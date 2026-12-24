@@ -9,6 +9,7 @@ import { rainAmount } from '../world/weather.js';
 import { emotionA } from '../../../shared/emotions.js';
 import { phrases } from '../../../shared/phrases.js';
 import { BONJOURS } from '../../../shared/pnj-textes.js';
+import { recoller, choisir, corriger, finie } from '../../../shared/micro.js';
 import { enveloppe, rythme, retardAudio } from '../voixSignal.js';
 import { recevoirFlux } from '../voixFlux.js';
 
@@ -20,6 +21,10 @@ const PITCH = { marchande: 1.15, patron: 0.6, patronne: 1.25, marchand: 0.9, bou
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 const TACTILE = !!window.matchMedia?.('(pointer: coarse)').matches;
+// Écoute CONTINUE sur ordinateur (c'est nous qui jugeons la phrase finie, au silence) ;
+// sur Android elle répète tout, sur iOS elle ne rend rien : une phrase à la fois, qu'on relance.
+const CONTINU = !TACTILE && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+const SILENCE = 1100, SILENCE_SUSPENS = 2600, ECOUTE_MAX = 25000; // ms
 // banc : `?voixtest` fait comme si l'IA du serveur était là (la barre du mode voix s'affiche sans clé)
 const BANC_VOIX = new URLSearchParams(location.search).has('voixtest');
 
@@ -182,7 +187,7 @@ export function createTalk(ctx) {
     micState();
   }
   bar.querySelector('.tv-mic').onclick = () => {
-    if (recog) { try { recog.stop(); } catch { /* */ } return; } // fini de parler : envoi
+    if (recog) { recog.voulu = true; try { recog.stop(); } catch { /* */ } return; } // fini de parler : envoi
     stopVoice(); speaking = false; relance = 0;
     listenNative();
   };
@@ -346,25 +351,46 @@ export function createTalk(ctx) {
   }
 
   // --- Micro NATIF : résultats intermédiaires écrits en direct dans le
-  // champ, envoi automatique à la fin de la phrase
-  let recog = null;
-  function listenNative() {
+  // champ, envoi automatique à la fin de la phrase. `shared/micro.js` recolle
+  // les morceaux, choisit la meilleure écoute et rattrape les noms d'ici.
+  let recog = null, oral = null; // oral : { texte, autres } de la phrase dite, tant qu'on n'y touche pas
+  input.addEventListener('input', () => { oral = null; }); // retouchée au clavier : c'est du texte
+  // noms propres du moment : à qui l'on parle, et les lieux voisins
+  function contexte() {
+    const p = ctx.playerPos?.(), l = [npc?.title?.replace(/^(?:La |Le |Monsieur |Mère )+/i, '') ?? ''];
+    if (p) l.push(...(ctx.pois ?? []).map((q) => [Math.hypot(q.x - p.x, q.z - p.z), q.nom]).filter((q) => q[0] < 900 && q[1] && q[1].length < 34).sort((a, b) => a[0] - b[0]).slice(0, 14).map((q) => q[1].replace(/\s*\(.*$/, '')));
+    return l.filter(Boolean);
+  }
+  function listenNative(avant = '', relances = 0) {
     if (!SR || recog || busy || !npc) return;
     stopVoice();
-    const r = new SR();
+    audio.discret(true);
+    const r = new SR(), noms = EN ? [] : contexte();
     recog = r;
     r.lang = EN ? 'en-US' : 'fr-FR';
     r.interimResults = true;
-    r.continuous = false;
-    let finalText = '';
+    r.continuous = CONTINU;
+    r.maxAlternatives = 5;
+    const arret = () => { try { r.stop(); } catch { /* */ } };
+    let texte = avant, autres = [], silence = avant ? setTimeout(arret, 3500) : 0; // (relancée : il avait peut-être fini)
+    const fin = setTimeout(arret, ECOUTE_MAX);
     r.onresult = (e) => {
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-        else interim += e.results[i][0].transcript;
+      // tout relire à chaque fois : Android renvoie la phrase entière dans chaque morceau
+      const seg = [], sur = [];
+      for (const q of e.results) {
+        const alts = Array.from(q, (x) => ({ t: x.transcript, c: x.confidence }));
+        if (!alts.length) continue;
+        const m = EN || !q.isFinal ? { texte: alts[0].t.trim(), autres: [] } : choisir(alts, noms);
+        seg.push(m.texte); sur.push(m);
       }
-      input.value = (finalText + interim).trim();
+      texte = recoller([avant, ...seg]);
+      if (!EN) texte = corriger(texte, noms);
+      // les autres écoutes ne valent que pour une phrase d'un seul tenant
+      autres = sur.length === 1 && !avant ? sur[0].autres : [];
+      input.value = texte.slice(0, 240);
       sousTitre('me', input.value);
+      clearTimeout(silence);
+      if (CONTINU) silence = setTimeout(arret, finie(texte) ? SILENCE : SILENCE_SUSPENS);
     };
     r.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -374,19 +400,24 @@ export function createTalk(ctx) {
       }
     };
     r.onend = () => {
+      clearTimeout(fin); clearTimeout(silence);
       if (recog === r) recog = null;
+      const dit = input.value.trim();
+      // coupé au milieu (« je voudrais aller à… ») : on réécoute la suite, deux fois au plus
+      if (npc && !busy && dit && !r.voulu && !CONTINU && !EN && !finie(dit) && dit !== avant && relances < 2) { listenNative(dit, relances + 1); return; }
+      audio.discret(false);
       micState();
-      if (npc && !busy && input.value.trim()) form.requestSubmit();
+      if (npc && !busy && dit) { oral = { texte: dit, autres }; form.requestSubmit(); }
       // mode voix : rien entendu → on réécoute une fois, puis on attend le 🎤
       else if (barOpen && npc && !busy && !speaking && relance++ < 1) setTimeout(() => { if (barOpen && !recog && !busy && !speaking) listenNative(); }, 200);
     };
-    try { r.start(); } catch { recog = null; }
+    try { r.start(); } catch { recog = null; audio.discret(false); }
     micState();
   }
   function setHandsFree(on) {
     handsFree = on;
     try { localStorage.setItem('lyon_talk_voice', on ? '1' : '0'); } catch { /* stockage indisponible */ }
-    if (!on && recog) { recog.onend = null; recog.abort(); recog = null; }
+    if (!on && recog) { recog.onend = null; recog.abort(); recog = null; audio.discret(false); }
     micState();
   }
   function micState() {
@@ -446,7 +477,8 @@ export function createTalk(ctx) {
       wait.remove();
       if (!res.ok) { line('sys', out.error ?? 'Micro indisponible.'); return; }
       if (!out.text) { line('sys', 'Je t’ai pas compris, réessaie.'); return; }
-      input.value = out.text;
+      input.value = EN ? out.text : corriger(out.text, contexte());
+      oral = { texte: input.value, autres: [] };
       form.requestSubmit();
     } catch {
       wait.remove();
@@ -622,6 +654,7 @@ export function createTalk(ctx) {
   function close() {
     if (!npc) return;
     if (recog) { recog.onend = null; recog.abort(); recog = null; }
+    audio.discret(false); oral = null;
     stopRec(true);
     stopVoice();
     el.classList.add('hidden');
@@ -639,6 +672,8 @@ export function createTalk(ctx) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy || !npc) return;
+    const dit = oral?.texte === text ? oral : null; // (dite au micro : le modèle le sait, avec les autres écoutes)
+    oral = null;
     input.value = '';
     line('me', text);
     const wait = line('npc wait', '…');
@@ -650,6 +685,7 @@ export function createTalk(ctx) {
         body: JSON.stringify({
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
+          ...(dit ? { micro: true, autres: dit.autres } : {}),
           scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z },
         }),
       });
