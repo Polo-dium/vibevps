@@ -1,5 +1,6 @@
 import { state } from '../state.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from './avatars.js';
+import { mettreFoulard } from './soie.js';
 import * as THREE from 'three';
 
 // MANCHE DU PERSONNAGE : un morceau de la texture de SON avant-bras, pour
@@ -70,11 +71,14 @@ export function createSelfBody(ctx, { controls, getName }) {
       av.group.visible = false;
       ctx.scene.add(av.group);
       body = av;
+      mettreFoulard(av, ctx.soiePortee ?? 0);
       ctx.mancheJoueur = mancheDe(av);
       if (ctx.mancheJoueur) ctx.setSleeve?.(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
     }).catch(() => { failed = true; }).finally(() => { loading = false; });
   }
   if (firstBody) load();
+  // la soie gagnée à l'atelier des canuts, au cou (ui/tissage.js)
+  ctx.porterSoie = (rang) => { ctx.soiePortee = rang; if (body) mettreFoulard(body, rang); };
 
   // À appeler à chaque image, après controls.update
   function update(dt, follow = false) {

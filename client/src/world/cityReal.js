@@ -67,6 +67,8 @@ import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
 import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
+import { HAUT as HAUT_CANUT, frontsCanut, markCanut, solCanut } from './canutAtelier.js';
+import { buildAteliersEclaires } from './canutsVille.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
 import { currentSeason } from './seasons.js';
@@ -1487,6 +1489,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) ctx.railCanopies = markRailCanopies(data);
   if (full) console.info('🚇 Passages', JSON.stringify(ctx.passages = markPassages(data))); // halles de gare, rues couvertes, porches (passages.js)
   if (full) markBouchon(data); // le Bouchon des Gones, au bas du Chemin Neuf (restoBouchon.js)
+  if (full) markCanut(data); // l'atelier de canut de la rue Dumenge (canutAtelier.js)
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
   buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
@@ -1502,6 +1505,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
   if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
+  // hautes fenêtres d'ateliers de canuts, éclairées tard, et leur bistanclaque (canutsVille.js)
+  if (full) { try { ctx.ateliersCanuts = buildAteliersEclaires(ctx, { onRoad: makeRoadTest(data.roads ?? [], 0) }); } catch (e) { console.warn('ateliers :', e); } }
   ctx.murDecor = null;
   // immeubles 1900 d'angle : corniches, dôme et balcons des rotondes (rotondes.js)
   if (full) { try { console.info('🏛️ Rotondes', JSON.stringify(buildRotondes(ctx))); } catch (e) { console.warn('rotondes :', e); } }
@@ -1721,7 +1726,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
     buildMobilier(ctx, lampes, { onRoad });
     if (ctx.shopFronts) ctx.shopFronts = ctx.shopFronts.filter(notOnPartyWall(ctx)); // pas devant un mur mitoyen
-    buildVitrinesNuit(ctx, [...(ctx.shopFronts ?? []), ...frontsBouchon(ctx)]); // la nuit, la lumière des vitrines sur le trottoir
+    buildVitrinesNuit(ctx, [...(ctx.shopFronts ?? []), ...frontsBouchon(ctx), ...frontsCanut(ctx)]); // la nuit, la lumière des vitrines sur le trottoir
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
     buildSignalisation(ctx, data, { onRoad }); // sens interdits, poteaux d'incendie, boîtes aux lettres
   }
@@ -3075,10 +3080,15 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     const solResto = b.resto ? solBouchon(ctx.terrainHeight) : 0;
     const etageR = b.resto ? (y1 - solResto) / Math.max(1, Math.round((y1 - solResto) / FLOOR_M)) : 0;
     if (b.resto) ctx.bouchonResto = { pts, sol: solResto, haut: solResto + etageR };
+    // ATELIER DE CANUT : même principe, sous un plafond de 4 m (canutAtelier.js)
+    const solC = b.canut ? solCanut(ctx.terrainHeight) : 0, nC = b.canut ? Math.max(1, Math.round((y1 - solC - HAUT_CANUT) / FLOOR_M)) : 0;
+    if (b.canut) ctx.canutRdc = { pts, sol: solC, haut: solC + HAUT_CANUT, teinte: wallColor.getHex() };
+    const rdc = b.resto || b.canut; // rez-de-chaussée bâti ailleurs
+    const solRdc = b.resto ? solResto : solC + HAUT_CANUT - (nC && (y1 - solC - HAUT_CANUT) / nC);
     // HALLE OUVERTE / IMMEUBLE SUR PILOTIS (passages.js) : murs seulement
     // au-dessus de `yMurBas` — bandeau de 1,2 m sous le toit d'une halle,
     // étages au-dessus d'un rez-de-chaussée ouvert de 4,8 m sur une rue
-    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : b.resto ? ctx.bouchonResto.haut : y0;
+    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : b.resto ? ctx.bouchonResto.haut : b.canut ? ctx.canutRdc.haut : y0;
     // Murs (contour + cours)
     for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
       const ring = rings[ri];
@@ -3104,15 +3114,15 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // rez-de-chaussée et les vitrines flottaient sur une marche de béton
       // de 0,5 à 4 m (8 % des façades). On ne fait que DESCENDRE (jamais
       // sous la jupe) : un tablier de pont voisin ne remonte rien.
-      const wBase = b.resto ? solResto : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
+      const wBase = rdc ? solRdc : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
       // Nombres ENTIERS de fenêtres : plus jamais de dernier étage coupé
       // (la cellule s'étire légèrement au lieu d'être tronquée)
       // Étages comptés DEPUIS LE TROTTOIR (yBase), pas depuis le bas de la
       // jupe enterrée : le rez-de-chaussée (rangée v ∈ [0;1[) est au niveau
       // de la rue — portes cochères et fenêtres basses (render/facade.js)
       // au lieu de fenêtres d'étage à moitié sous terre
-      const vTop = Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
-      const vBot = b.resto ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = b.resto ? yMurBas : y0;
+      const vTop = b.canut ? nC + 1 : Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
+      const vBot = rdc ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = rdc ? yMurBas : y0;
       // Mur trop étroit pour une fenêtre, ou tout petit édicule : pierre
       // pleine (u < 0 = « mur aveugle » pour le shader)
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
@@ -3138,7 +3148,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         u0 = 8192 + (x1 * ax + z1 * az) / FLOOR_M;
         u = u0 + len / FLOOR_M;
       }
-      if (full && !blind && ring === pts && !b.resto)
+      if (full && !blind && ring === pts && !rdc)
         fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, wBase, y1 - wBase, u0, u - u0, vTop, wallColor);
       tile.wp.push(
         x1, yPied, z1, x2, yPied, z2, x2, y1, z2,
@@ -3163,7 +3173,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         if (vTop >= 3) C.push(x1, z1, x2, z2, wBase + fh, nx, nz, wallColor.r, wallColor.g, wallColor.b, 1);
       }
       // jardinières et descentes d'eau (fenetres.js) : 15 valeurs par mur
-      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5 && !b.resto) {
+      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5 && !rdc) {
         const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
         (ctx.murDecor ??= []).push(x1, z1, x2, z2, wBase, y1, vTop, nx, nz, ringH[ri][i], ringH[ri][(i + 1) % ring.length],
           proj ? u0 : -1, wallColor.r, wallColor.g, wallColor.b);
@@ -3196,7 +3206,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // Rez-de-chaussée actif sur une partie déterministe des façades : baie,
       // porte, enseigne et store. Le polygonOffset du matériau évite tout
       // scintillement avec le mur existant.
-      if (ring === pts && full && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48) {
+      if (ring === pts && full && !b.canut && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48) {
         const ys0 = wBase + 0.08;
         const ys1 = Math.min(wBase + 3.15, y1 - 0.15);
         const units = Math.max(1, Math.round(len / (4.5 * Math.sqrt(K)))); // ~6,4 m par boutique à 1:1

@@ -1,0 +1,61 @@
+/* Le métier à tisser (ui/tissage.js) : signes en haut des gestes, trois grandes touches */
+body.tisse #touch-ui, body.tisse #crosshair, body.tisse #prompt, body.tisse #hud-ammo, body.tisse #compass, body.tisse #hud-quest { display: none !important; }
+.tissage { position: fixed; inset: 0; z-index: 58; pointer-events: none; font-family: Georgia, 'Times New Roman', serif; color: #f6ecd2; user-select: none; -webkit-user-select: none; }
+.tissage button { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.ts-haut { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 10px); transform: translateX(-50%); width: min(560px, 74vw); display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: rgba(24, 15, 8, 0.8); border-radius: 12px; pointer-events: auto; }
+.ts-soie { flex: none; width: 46px; height: 46px; border-radius: 8px; background-size: 46px; box-shadow: inset 0 0 0 2px rgba(255, 236, 190, 0.35); }
+.ts-txt { flex: 1; min-width: 0; }
+.ts-txt b { font-size: 21px; margin-right: 10px; font-variant-numeric: tabular-nums; }
+.ts-txt span { font-size: 14px; color: #e0cfa6; }
+.ts-jauge { height: 6px; margin-top: 6px; border-radius: 4px; background: rgba(255, 240, 205, 0.18); overflow: hidden; }
+.ts-jauge i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #c78f34, #ffd77e); transition: width 0.25s; }
+.ts-fin { flex: none; font: 600 14px system-ui, sans-serif; color: #f6ecd2; background: rgba(255, 240, 205, 0.14); border: 0; border-radius: 9px; padding: 11px 13px; cursor: pointer; }
+.ts-dit { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 84px); transform: translateX(-50%); width: min(640px, 82vw); text-align: center; font-size: clamp(15px, 2.4vh + 4px, 20px); line-height: 1.35; text-shadow: 0 1px 4px #000, 0 0 12px #000; opacity: 0; transition: opacity 0.35s; }
+.ts-dit.on { opacity: 1; }
+.ts-piste { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 25vh); transform: translateX(-50%); width: min(680px, 92vw); height: 78px; background: linear-gradient(90deg, rgba(24, 15, 8, 0.35), rgba(24, 15, 8, 0.82) 18%, rgba(24, 15, 8, 0.82) 70%, rgba(24, 15, 8, 0)); border-radius: 14px; }
+.ts-cadre { position: absolute; left: 24%; top: 50%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border: 3px solid #ffe2a0; border-radius: 16px; box-shadow: 0 0 14px rgba(255, 205, 110, 0.35); }
+.ts-cadre.attend { animation: ts-bat 0.7s infinite alternate; }
+@keyframes ts-bat { to { box-shadow: 0 0 26px 6px rgba(255, 205, 110, 0.75); } }
+.ts-signe { position: absolute; left: 0; top: 9px; width: 60px; height: 60px; margin-left: -30px; text-align: center; will-change: transform; background: #7d4a12; color: #fff4da; }
+.ts-signe svg { width: 34px; height: 34px; margin-top: 4px; }
+.ts-signe b { display: block; margin-top: -4px; font: 800 12px system-ui, sans-serif; letter-spacing: 0.03em; }
+.ts-signe path, .ts-geste path { fill: currentColor; }
+.ts-signe path.t, .ts-geste path.t { fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.ts-signe path.n, .ts-geste path.n { fill: none; stroke: #2b1708; stroke-width: 3; }
+.ts-pedale { background: #96590f; border-radius: 50%; }
+.ts-battant { background: #1d6a64; border-radius: 8px; }
+.ts-navette { background: #9c2540; border-radius: 26px 8px; }
+.ts-signe.juste { animation: ts-juste 0.26s forwards; }
+.ts-signe.bon { animation: ts-juste 0.26s forwards; filter: saturate(0.6); }
+.ts-signe.rate { opacity: 0.25 !important; }
+@keyframes ts-juste { to { opacity: 0; scale: 1.7; } }
+.ts-mot { position: absolute; left: 24%; bottom: 100%; margin-bottom: 8px; transform: translateX(-50%); white-space: nowrap; font: 800 22px system-ui, sans-serif; text-shadow: 0 1px 4px #000; opacity: 0; }
+.ts-mot.on { animation: ts-mot 0.7s forwards; }
+.ts-mot.juste { color: #ffe08a; }
+.ts-mot.bon { color: #cfe7d8; }
+@keyframes ts-mot { 0% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; } }
+.ts-suite { position: absolute; right: 12px; bottom: 100%; margin-bottom: 6px; font: 800 20px system-ui, sans-serif; color: #ffe08a; text-shadow: 0 1px 4px #000; }
+.ts-bas { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 3vh); transform: translateX(-50%); display: flex; gap: 12px; width: min(680px, 92vw); height: 19vh; min-height: 84px; }
+.ts-geste { position: relative; flex: 1; border: 3px solid rgba(255, 236, 190, 0.32); border-radius: 18px; color: #fff4da; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ts-geste.ts-pedale { border-radius: 18px 18px 46px 46px; } .ts-geste.ts-navette { border-radius: 46px 18px; }
+.ts-geste svg { width: min(56px, 9vh); height: min(56px, 9vh); }
+.ts-geste b { font: 800 15px system-ui, sans-serif; letter-spacing: 0.05em; }
+.ts-geste kbd { position: absolute; right: 12px; top: 8px; font: 700 15px system-ui, sans-serif; opacity: 0.6; }
+.ts-geste.vise { border-color: #ffe2a0; box-shadow: 0 0 20px rgba(255, 205, 110, 0.6); }
+.ts-geste.on { animation: ts-appui 0.18s; }
+@keyframes ts-appui { 0% { transform: scale(0.93); filter: brightness(1.6); } 100% { transform: none; } }
+@media (pointer: coarse) { .ts-geste kbd { display: none; } }
+@media (max-height: 460px) { .ts-dit { top: calc(env(safe-area-inset-top) + 76px); } .ts-piste { height: 66px; bottom: 27vh; } .ts-signe { top: 3px; } .ts-cadre { width: 66px; height: 66px; margin: -33px 0 0 -33px; } }
+.ts-gain { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(0.8); z-index: 59; width: min(340px, 82vw); padding: 18px; text-align: center; background: rgba(24, 15, 8, 0.93); border: 2px solid #d6a546; border-radius: 16px; color: #f6ecd2; font-family: Georgia, serif; opacity: 0; transition: 0.45s; pointer-events: none; }
+.ts-gain.on { opacity: 1; transform: translate(-50%, -50%); }
+.ts-carre { width: 150px; height: 150px; margin: 0 auto 12px; border-radius: 10px; background-size: 75px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5); }
+.ts-gain b { display: block; font-size: 21px; } .ts-gain span { display: block; margin: 6px 0; font-size: 15px; color: #e0cfa6; } .ts-gain i { font: 800 16px system-ui, sans-serif; color: #ffd77e; }
+.ts-casier { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60; width: min(640px, 92vw); max-height: 88vh; overflow: auto; padding: 16px 18px; background: rgba(24, 15, 8, 0.95); border-radius: 16px; color: #f6ecd2; font-family: Georgia, serif; text-align: center; box-sizing: border-box; }
+.ts-casier h3 { margin: 0 0 4px; font-size: 22px; color: #ffd77e; } .ts-casier p { margin: 0 0 12px; font-size: 15px; color: #e0cfa6; }
+.ts-liste { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ts-liste button { padding: 9px; background: rgba(255, 240, 205, 0.08); border: 3px solid transparent; border-radius: 12px; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.ts-liste i { display: grid; place-items: center; height: 74px; border-radius: 7px; background-size: 74px; font: 400 34px system-ui; color: #b7a581; }
+.ts-liste b { display: block; margin-top: 7px; font-size: 14px; line-height: 1.2; } .ts-liste span { font-size: 13px; color: #e0cfa6; }
+.ts-liste .porte { border-color: #ffd77e; } .ts-liste .porte b::before { content: '✓ '; }
+.ts-liste .pasencore i { opacity: 0.28; filter: grayscale(0.7); }
+.ts-fermer { margin-top: 12px; padding: 11px 26px; border: 0; border-radius: 10px; background: #7d4a12; color: #fff4da; font: 700 15px system-ui, sans-serif; cursor: pointer; }

@@ -63,6 +63,12 @@ M = {
   'tel-decroche': (616840, 'coup', dict(max=0.8)),
   'tel-raccroche': (513849, 'coup', dict(max=1.3)),
   'interphone': (479977, 'coup', dict(max=0.45)),
+  # métier à bras (canuts) : un coup par temps du geste, et l'atelier entendu de la rue
+  'metier-bis': (582994, 'extrait', dict(t0=3.93, dur=0.26)),
+  'metier-tan': (582994, 'extrait', dict(t0=3.57, dur=0.26)),
+  'metier-claque': (582994, 'extrait', dict(t0=4.25, dur=0.25)),
+  'metier-pan': (582994, 'extrait', dict(t0=4.67, dur=0.42)),
+  'metier-loin': (582994, 'boucle', dict(t0=2.5, dur=11.64, fx=0.25)),
   'roule': (320228, 'boucle', dict(t0=18, dur=6)),
 }
 def curl(u, dest=None):

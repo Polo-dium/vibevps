@@ -4,6 +4,7 @@ import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { buildVelovModel } from '../world/velov.js';
+import { mettreFoulard } from '../world/soie.js';
 import { updateEquipment, disposeEquipment, makeGhostCar, carKindOf } from '../world/equipement.js';
 import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
@@ -20,7 +21,7 @@ const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null } = {}) {
   const remotes = new Map();
 
-  function spawn(id, name, p, ry) {
+  function spawn(id, name, p, ry, so = 0) {
     if (remotes.has(id)) return;
     const baseColor = hashColor(name);
     const human = buildHuman({
@@ -59,13 +60,18 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     }
 
     remotes.set(id, {
-      human, name, baseColor, bubble, nameplate, team: -1,
+      human, name, baseColor, bubble, nameplate, team: -1, so, // so : foulard de soie (shared/canuts.js)
       buffer: [{ t: performance.now() / 1000, p, ry }],
       flashUntil: 0,
       bubbleUntil: 0,
       animTime: Math.random() * 10,
       prevPos: new THREE.Vector3(p[0], p[1], p[2]),
     });
+    if (so) mettreFoulard(human, so);
+  }
+  function foulard(id, so) {
+    const r = remotes.get(id);
+    if (r) { r.so = so; mettreFoulard(r.human, so); }
   }
 
   function swapIn(id, old, av) {
@@ -98,6 +104,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     scene.remove(og);
     scene.add(g);
     r.human = av;
+    if (r.so) mettreFoulard(av, r.so);
     if (r.team >= 0) av.setBand(TEAM_COLORS[r.team].getHex());
     av.setRim?.(r.team === 0 ? RIM_FOE : null, RIM_K);
     if (r.zombie) av.setZombie?.(true);
@@ -233,9 +240,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   });
 
   net.on('hello', (msg) => {
-    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry);
+    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so);
   });
-  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry));
+  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so));
+  net.on('soie', (msg) => foulard(msg.id, msg.m)); // une soie gagnée ou choisie à l'atelier
   net.on('pleave', (msg) => remove(msg.id));
   net.on('hp', (msg) => {
     if (!msg.regen) flash(msg.id); // (pas d'éclair pour un soin)

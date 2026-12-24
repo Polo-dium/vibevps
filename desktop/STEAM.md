@@ -135,6 +135,8 @@ couleur + version grisée) :
 | ACH_ZROI | Le Réveil du Roi | The King Awakens | Réveiller Louis XIV en mode zombies |
 | ACH_PECHE1 | Premier poisson | First Catch | Sortir un poisson de la Saône, du Rhône ou du lac |
 | ACH_SILURE | Le monstre du Rhône | The Rhône Monster | Sortir un poisson d'un mètre ou plus |
+| ACH_CANUT1 | Apprenti canut | Weaver's Apprentice | Tisser son premier mètre de soie chez Joannès |
+| ACH_CANUT5 | Maître canut | Master Canut | Tisser soixante mètres de soie |
 | ACH_LVL5 | Gone confirmé | Seasoned Gone | Niveau 5 |
 | ACH_LVL10 | Légende de Lyon | Legend of Lyon | Niveau 10 |
 

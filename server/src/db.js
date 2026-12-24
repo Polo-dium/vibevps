@@ -100,6 +100,7 @@ const BUILTINS = [
   ['route-alpes-moto', 'LYON → MONT BLANC · MOTO'], // le même tracé, à moto
   ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)
   ['invasion', 'INVASION DES GONES'], // zombies dégommés en une nuit
+  ['canuts', 'LES CANUTS · CM DE SOIE'], // longueur tissée, à vie (canuts.js)
   ['peche', 'CONCOURS DE PÊCHE'], // taille du poisson en cm
   ['koth', 'ROI DE LA COLLINE'], // secondes tenues dans la zone en un tour
 ];

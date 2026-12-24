@@ -7,6 +7,7 @@ import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
+import { soieDe } from './canuts.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
@@ -103,9 +104,10 @@ export function setupWs(httpServer) {
           lastBombAt: 0,
           lastChatAt: 0,
           lastDamagedAt: 0,
+          so: soieDe(player.id),
         };
         const others = [...players.entries()].map(([oid, o]) => ({
-          id: oid, name: o.name, p: o.p, ry: o.ry,
+          id: oid, name: o.name, p: o.p, ry: o.ry, so: o.so || undefined, // foulard de soie (canuts.js)
         }));
         others.push(...arena.roster()); // les bots de l'arène sont des « joueurs »
 
@@ -132,7 +134,7 @@ export function setupWs(httpServer) {
         // de suite l'état complet de chacun (arme, voiture, équipement…)
         const tous = [...players].filter(([oid, o]) => oid !== id && o.txt).map(([, o]) => o.txt);
         if (tous.length) ws.send(`{"t":"states","s":[${tous.join(',')}]}`);
-        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0 }, id);
+        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0, so: entry.so || undefined }, id);
         if (friend) {
           const friendEntry = players.get(friend.id);
           if (friendEntry?.ws.readyState === friendEntry.ws.OPEN) {
@@ -735,6 +737,11 @@ export function setSanctionHook(fn) { sanctionHook = fn; }
 // Message à toutes les connexions d'un COMPTE (playerId)
 export function sendToPlayer(playerId, obj) {
   for (const e of players.values()) if (e.playerId === playerId) sendTo(e, obj);
+}
+
+/** le foulard de soie d'un joueur a changé (canuts.js) : tout le monde le voit */
+export function annoncerSoie(playerId, rang) {
+  for (const [id, e] of players) if (e.playerId === playerId) { e.so = rang; broadcast({ t: 'soie', id, m: rang }); }
 }
 
 // Compte banni : coupé tout de suite

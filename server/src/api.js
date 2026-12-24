@@ -10,7 +10,7 @@ import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
-import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook, annoncerSoie } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
   report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
@@ -20,6 +20,7 @@ setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hour
 import { bumpDaily, getDailyStatus } from './daily.js';
 import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
 import { goneState, goneAction, questStep, GONE_ITEM } from './quests.js';
+import { etatCanuts, tisser, porter } from './canuts.js';
 
 export const api = Router();
 
@@ -222,6 +223,21 @@ api.post('/quests/arsenal', auth, (req, res) => {
     xp: player.xp,
     xpGain,
   });
+});
+
+// L'atelier des canuts (canuts.js) : mètres de soie tissés et foulard porté
+api.get('/canuts', auth, (req, res) => res.json(etatCanuts(req.player.id)));
+api.post('/canuts/tisser', auth, (req, res) => {
+  const out = tisser(req.player.id, req.body?.n, req.body?.q);
+  if (out.palier) annoncerSoie(req.player.id, out.soie);
+  if (out.metre) broadcast({ t: 'leaderboard', gameId: 'canuts', rows: q.leaderboard.all('canuts') });
+  res.json({ ...out, xp: q.playerById.get(req.player.id).xp });
+});
+api.post('/canuts/foulard', auth, (req, res) => {
+  const out = porter(req.player.id, req.body?.soie);
+  if (!out) return res.status(400).json({ error: 'Cette soie n’est pas encore tissée.' });
+  annoncerSoie(req.player.id, out.soie);
+  res.json(out);
 });
 
 // Quêtes à étapes (quests.js) : état, puis passages d'étape validés par le

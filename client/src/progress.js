@@ -24,6 +24,8 @@ export const ACHIEVEMENTS = [
   { id: 'zroi', icon: '👑', name: 'Le Réveil du Roi', desc: 'Réveiller Louis XIV en mode zombies', test: (p) => (p.best?.zroi ?? 0) >= 1 },
   { id: 'peche1', icon: '🎣', name: 'Premier poisson', desc: 'Sortir un poisson de la Saône, du Rhône ou du lac', test: (p) => (p.best?.peche ?? 0) >= 1 },
   { id: 'silure', icon: '🐟', name: 'Le monstre du Rhône', desc: 'Sortir un poisson d’un mètre ou plus', test: (p) => (p.best?.peche ?? 0) >= 100 },
+  { id: 'canut1', icon: '🧵', name: 'Apprenti canut', desc: 'Tisser son premier mètre de soie chez Joannès', test: (p) => (p.best?.canuts ?? 0) >= 100 },
+  { id: 'canut5', icon: '🪡', name: 'Maître canut', desc: 'Tisser soixante mètres de soie, à vie', test: (p) => (p.best?.canuts ?? 0) >= 6000 },
   { id: 'lvl5', icon: '⭐', name: 'Gone confirmé', desc: 'Atteindre le niveau 5', test: (p) => levelOf(p.xp) >= 5 },
   { id: 'lvl10', icon: '🌟', name: 'Légende de Lyon', desc: 'Atteindre le niveau 10', test: (p) => levelOf(p.xp) >= 10 },
 ];

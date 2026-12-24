@@ -47,6 +47,8 @@ import { buildHyper } from './world/hyperVille.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
+import { buildAtelierCanut } from './world/canutAtelier.js';
+import { createTissage } from './ui/tissage.js';
 import { createParkour } from './world/parkour.js';
 import { createInvasion } from './world/invasion.js';
 import { createFishing } from './world/fishing.js';
@@ -1884,6 +1886,10 @@ async function boot() {
     const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
     ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
     if (!ctx.resto) buildBouchon(ctx, o);
+    try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
+      ctx.canut = buildAtelierCanut(ctx, o);
+      createTissage(ctx, { apiFetch, notify: ui.toast, setXp: (xp) => { ui.setXp(xp); progress.refresh(); } });
+    } catch (e) { console.warn('atelier des canuts :', e); }
   }
 
   // Pigeons des places, reflets dorés sur l'eau la nuit, et la SAISON
