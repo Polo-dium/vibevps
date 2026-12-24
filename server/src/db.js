@@ -103,6 +103,8 @@ const BUILTINS = [
   ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)
   ['invasion', 'INVASION DES GONES'], // zombies dégommés en une nuit
   ['canuts', 'LES CANUTS · CM DE SOIE'], // longueur tissée, à vie (canuts.js)
+  ['cristaux', 'CRISTALLIERS DE CHAMONIX'], // cristaux rapportés, à vie (cristaux.js)
+  ['bijoux', 'LES BIJOUX DU MASSIF'], // pièces fabriquées chez Séraphine, sur 5
   ['peche', 'CONCOURS DE PÊCHE'], // taille du poisson en cm
   ['koth', 'ROI DE LA COLLINE'], // secondes tenues dans la zone en un tour
 ];

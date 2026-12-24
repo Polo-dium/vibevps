@@ -9,6 +9,7 @@ import { STATIONS } from './radios.js';
 import { TEXTES, VOIX } from '../../shared/coco-textes.js';
 import { TEXTES as TEXTES_PNJ } from '../../shared/pnj-textes.js';
 import { TEXTES as TEXTES_CANUTS } from '../../shared/canuts-textes.js';
+import { TEXTES as TEXTES_CRISTAUX } from '../../shared/cristaux-textes.js';
 import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
 const app = document.getElementById('app');
@@ -245,6 +246,12 @@ s = section('🪡 L’atelier des canuts', 'Le vrai métier à bras (échantillo
 { let t = null; bascule(s, 'bistanclaque-pan', () => { let k = 0; t = setInterval(() => audio.metier(k++ % 4), 400); }, () => clearInterval(t)); }
 { let src = null; bascule(s, 'de la rue', async () => { const g = debloquer(), buf = await g.echantillon('metier-loin'); if (!buf?.duration) return; src = g.ctx.createBufferSource(); const f = g.ctx.createBiquadFilter(), v = g.ctx.createGain(); src.buffer = buf; src.loop = true; src.loopStart = 0.3; src.loopEnd = buf.duration - 0.3; f.type = 'lowpass'; f.frequency.value = 1500; v.gain.value = 0.4; src.connect(f).connect(v).connect(g.master); src.start(0, 0.3); }, () => { src?.stop(); src = null; }); }
 for (const [id, [, texte]] of Object.entries(TEXTES_CANUTS)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`canuts/${id}`).then(() => audio.voix(`canuts/${id}`)); });
+
+// --- LES CRISTAUX DE CHAMONIX
+s = section('💎 Les cristaux de Chamonix', 'Burin, four et cristaux : enregistrements CC0. Puis les répliques de Séraphine (timbre de Josette).');
+['1er coup', '2e coup', '3e coup'].forEach((n, k) => bouton(s, `burin, ${n}`, () => audio.burin(k)));
+bouton(s, 'burin, à côté', () => audio.burin(1, false)); bouton(s, 'le four s’ouvre', () => audio.fourOuvre()); bouton(s, 'la pointe sort', () => audio.cristal()); bouton(s, 'un éclat repéré', () => audio.eclat());
+for (const [id, [, texte]] of Object.entries(TEXTES_CRISTAUX)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`cristaux/${id}`).then(() => audio.voix(`cristaux/${id}`)); });
 
 s = section('🏆 Interface');
 s = section('🗣️ Bonjours des PNJ', 'Timbres imaginés pour chacun (Qwen3-TTS). Les réponses libres n’ont pas encore ces voix.');

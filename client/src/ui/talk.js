@@ -531,7 +531,7 @@ export function createTalk(ctx) {
   function questState() {
     const m = ctx.missions?.current();
     const mine = m && m.mission.npc === npc?.id;
-    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || npc?.passant || (m && !mine));
+    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || npc?.passant || npc?.sansMission || (m && !mine));
     questBtn.textContent = mine ? '📜 Ma mission' : '📜 Mission';
   }
   questBtn.addEventListener('click', async () => {

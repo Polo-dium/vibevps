@@ -119,27 +119,41 @@ function foulardGeo() {
   return forme;
 }
 
-// Base du cou dans la pose de REPOS (matrices de liaison du squelette) : le foulard
-// tombe juste quelle que soit la pose du moment. → matrice foulard → os du buste
+// Ce que l'on porte se pose d'après le squelette au REPOS (matrices de liaison) : cela
+// tombe juste quelle que soit la pose du moment. `repos(model)` : les os au repos,
+// `attacher(os, origine, x, y, z)` : matrice d'un repère EN MÈTRES → cet os. Sert aussi
+// aux bijoux de cristal (bijoux.js).
 const _m = new THREE.Matrix4();
-function attache(model) {
+export function repos(model) {
   let sk = null;
   model.traverse((o) => { if (o.isSkinnedMesh && !sk && o.skeleton?.bones.some((b) => b.name === 'Bip01_Neck')) sk = o; });
   if (!sk) return null;
-  const { bones, boneInverses } = sk.skeleton;
-  const P = (n) => { const i = bones.findIndex((b) => b.name === n); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(_m.copy(boneInverses[i]).invert()); };
-  const cou = P('Bip01_Neck'), tete = P('Bip01_Head'), bas = P('Bip01_Spine'), bg = P('Bip01_L_UpperArm'), bd = P('Bip01_R_UpperArm');
-  const nom = ['Bip01_Spine2', 'Bip01_Spine1', 'Bip01_Spine'].find((n) => bones.some((b) => b.name === n));
+  const { bones, boneInverses } = sk.skeleton, rang = (n) => bones.findIndex((b) => b.name === n);
+  const P = (n) => { const i = rang(n); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(_m.copy(boneInverses[i]).invert()); };
+  const ech = (m) => new THREE.Vector3().setFromMatrixScale(m).x || 1;
+  model.updateWorldMatrix(true, true);
+  // mètres → unités de liaison (échelle du modèle ; ne dépend pas de la pose)
+  const kDe = (i) => (model.parent ? ech(model.parent.matrixWorld) : 1) / ech(_m.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]));
+  return {
+    sk, P, existe: (n) => rang(n) >= 0, unite: (n) => kDe(rang(n)),
+    attacher(nom, o, x, y, z) {
+      const i = rang(nom), k = kDe(i);
+      const rep = new THREE.Matrix4().makeBasis(x.clone().multiplyScalar(k), y.clone().multiplyScalar(k), z.clone().multiplyScalar(k)).setPosition(o);
+      return { os: bones[i], mat: new THREE.Matrix4().multiplyMatrices(boneInverses[i], rep), rep };
+    },
+  };
+}
+/** le buste au repos : { nom de l'os, cou, x (droite), y (haut), z (arrière) } */
+export function buste(R) {
+  const cou = R.P('Bip01_Neck'), tete = R.P('Bip01_Head'), bas = R.P('Bip01_Spine'), bg = R.P('Bip01_L_UpperArm'), bd = R.P('Bip01_R_UpperArm');
+  const nom = ['Bip01_Spine2', 'Bip01_Spine1', 'Bip01_Spine'].find(R.existe);
   if (!cou || !tete || !bas || !bg || !bd || !nom) return null;
   const x = bd.clone().sub(bg).normalize(), y = tete.clone().sub(bas); y.addScaledVector(x, -y.dot(x)).normalize();
-  const z = x.clone().cross(y); // vers l'arrière
-  const i = bones.findIndex((b) => b.name === nom);
-  // mètres → unités de liaison (échelle du modèle ; ne dépend pas de la pose)
-  model.updateWorldMatrix(true, true);
-  const ech = (m) => new THREE.Vector3().setFromMatrixScale(m).x || 1;
-  const k = (model.parent ? ech(model.parent.matrixWorld) : 1) / ech(_m.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]));
-  const rep = new THREE.Matrix4().makeBasis(x.multiplyScalar(k), y.multiplyScalar(k), z.multiplyScalar(k)).setPosition(cou);
-  return { os: bones[i], mat: new THREE.Matrix4().multiplyMatrices(boneInverses[i], rep) };
+  return { nom, cou, tete, x, y, z: x.clone().cross(y), larg: bd.distanceTo(bg) };
+}
+function attache(model) {
+  const R = repos(model), B = R && buste(R);
+  return B ? R.attacher(B.nom, B.cou, B.x, B.y, B.z) : null;
 }
 
 /** Met (rang 1 à 5), change ou retire (0) le foulard d'un humain : avatar ou sculpté. */

@@ -28,6 +28,8 @@ const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
 const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05']); // (05 : Monsieur Gaspard)
+/** un PNJ à nom garde son visage à tous les paliers (hors Bas) */
+export const garderVisage = (name) => { LIGHT.add(name); return name; };
 function pickName(name) {
   if (detail.level === 'eleve' || LIGHT.has(name)) return name;
   if (/military/.test(name)) return 'military_male_02';

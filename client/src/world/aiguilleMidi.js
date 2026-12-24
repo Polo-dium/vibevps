@@ -551,7 +551,7 @@ export function buildAiguille(ctx, data, { H, lum }) {
     musee?.voir(d < 90 && Math.abs(c.y - YA) < 40);
     // à couvert (halle, musée, galerie, cabine) : ni flocons ni gouttes
     const p = ctx.playerPos?.();
-    ctx.sousVoute = !!ctx.trainVoyage || !!p && d < 90 && (asc.on || (p.y > YA - 1 && p.y < YA + 6 && (dansRect(p.x, p.z, [HX0, HX1, HZ0 + 3, HZ1]) || dansRect(p.x, p.z, [M.x0, M.x1, M.z0, M.z1]) || Math.hypot(p.x - C.x, p.z - C.z) < RP - 1)));
+    ctx.sousVoute = !!ctx.trainVoyage || !!ctx.sousCristalliere || !!p && d < 90 && (asc.on || (p.y > YA - 1 && p.y < YA + 6 && (dansRect(p.x, p.z, [HX0, HX1, HZ0 + 3, HZ1]) || dansRect(p.x, p.z, [M.x0, M.x1, M.z0, M.z1]) || Math.hypot(p.x - C.x, p.z - C.z) < RP - 1)));
     const nuit = ctx.env?.night ?? 0;
     vMat.emissiveIntensity = Math.max(0, nuit - 0.2) * 0.9;
     t += dt;

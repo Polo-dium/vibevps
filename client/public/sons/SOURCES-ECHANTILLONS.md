@@ -7,6 +7,8 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `arbre-chute` | G26-24-Tree Crashes.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/438343/ | coup, 2.60 s |
 | `arbre-craque` | Wood Break.boaay by BOAAY — https://freesound.org/people/BOAAY/sounds/520720/ | coup, 1.70 s |
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
+
+| `burin` | Rock hits with hammer by SomeHumbleOnion — https://freesound.org/people/SomeHumbleOnion/sounds/587904/ | pas, 3 pas |
 | `cartouche-tube` | shell load.ogg by CeebFrack — https://freesound.org/people/CeebFrack/sounds/108793/ | extrait, 0.32 s |
 | `casse-bois-0` | Chairs Break, Crash, pieces move.wav by issalcake — https://freesound.org/people/issalcake/sounds/115919/ | coup, 1.80 s |
 | `casse-bois-1` | Two chairs crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115924/ | coup, 1.80 s |
@@ -30,13 +32,16 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `choc-tole-2` | Metal Hit 2  by dslrguide — https://freesound.org/people/dslrguide/sounds/321482/ | coup, 1.00 s |
 | `cloche` | BELL.wav by kgeshev — https://freesound.org/people/kgeshev/sounds/378799/ | coup, 4.39 s |
 | `coq` | Rooster Crow 1 by BenjaminNelan — https://freesound.org/people/BenjaminNelan/sounds/435508/ | coup, 1.98 s |
+| `cristal` | Crystal Twinkle by LaurenPonder — https://freesound.org/people/LaurenPonder/sounds/639429/ | coup, 2.80 s |
 | `culasse-ak` | AK-47 assault rifle being cocked 3x by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/675008/ | extrait, 0.50 s |
 | `culasse-ar` | AR15 Various Sounds by wadaltmon — https://freesound.org/people/wadaltmon/sounds/263513/ | extrait, 0.52 s |
 | `culasse-claque` | AR15 Various Sounds by wadaltmon — https://freesound.org/people/wadaltmon/sounds/263513/ | extrait, 0.30 s |
 | `eau` | Water_Lapping_River.wav by ceich93 — https://freesound.org/people/ceich93/sounds/318064/ | boucle, 8.60 s |
+| `eclat` | Gem Sparkle by Qvantor — https://freesound.org/people/Qvantor/sounds/878614/ | coup, 1.70 s |
 | `explosion-0` | Explosion_01.wav by tommccann — https://freesound.org/people/tommccann/sounds/235968/ | coup, 4.50 s |
 | `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |
 | `feuilles` | Leaves Rustling in Wind - Zoom H6.wav by lunchmoney — https://freesound.org/people/lunchmoney/sounds/378725/ | boucle, 8.60 s |
+| `four-ouvre` | Rock destroy by Bertsz — https://freesound.org/people/Bertsz/sounds/524312/ | coup, 2.40 s |
 | `interphone` | R04-26-Apartment Buzzer.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/479977/ | coup, 0.45 s |
 | `klaxon` | Car Honking by MicktheMicGuy — https://freesound.org/people/MicktheMicGuy/sounds/434878/ | coup, 0.85 s |
 | `lame` | swosh swinging sword 37.flac by qubodup — https://freesound.org/people/qubodup/sounds/60024/ | coup, 0.50 s |

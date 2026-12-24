@@ -26,6 +26,9 @@ export const ACHIEVEMENTS = [
   { id: 'silure', icon: '🐟', name: 'Le monstre du Rhône', desc: 'Sortir un poisson d’un mètre ou plus', test: (p) => (p.best?.peche ?? 0) >= 100 },
   { id: 'canut1', icon: '🧵', name: 'Apprenti canut', desc: 'Tisser son premier mètre de soie chez Joannès', test: (p) => (p.best?.canuts ?? 0) >= 100 },
   { id: 'canut5', icon: '🪡', name: 'Maître canut', desc: 'Tisser soixante mètres de soie, à vie', test: (p) => (p.best?.canuts ?? 0) >= 6000 },
+  { id: 'cristal1', icon: '💎', name: 'Premier four', desc: 'Rapporter un cristal des parois de Chamonix', test: (p) => (p.best?.cristaux ?? 0) >= 1 },
+  { id: 'bijou1', icon: '📿', name: 'Fait main', desc: 'Fabriquer un bijou chez Séraphine, à Chamonix', test: (p) => (p.best?.bijoux ?? 0) >= 1 },
+  { id: 'bijou5', icon: '👑', name: 'La parure du massif', desc: 'Fabriquer les cinq bijoux de cristal', test: (p) => (p.best?.bijoux ?? 0) >= 5 },
   { id: 'lvl5', icon: '⭐', name: 'Gone confirmé', desc: 'Atteindre le niveau 5', test: (p) => levelOf(p.xp) >= 5 },
   { id: 'lvl10', icon: '🌟', name: 'Légende de Lyon', desc: 'Atteindre le niveau 10', test: (p) => levelOf(p.xp) >= 10 },
 ];

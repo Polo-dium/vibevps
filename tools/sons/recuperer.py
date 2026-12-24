@@ -26,6 +26,11 @@ M = {
   'passe-mouille': (462862, 'entier', dict(max=5.7)),
   'cloche': (378799, 'coup', dict(max=4.4)),
   'coq': (435508, 'coup', dict(max=2.2)),
+  # les cristaux de Chamonix (world/cristaux.js, ui/cristaux.js)
+  'burin': (587904, 'pas', dict(n=3, dur=0.55)),
+  'four-ouvre': (524312, 'coup', dict(max=2.4)),
+  'cristal': (639429, 'coup', dict(max=2.8)),
+  'eclat': (878614, 'coup', dict(max=1.7)),
   'tir-ak': (163457, 'coup', dict(max=0.6)),
   'tir-pompe': (163455, 'coup', dict(max=0.7)),
   'tir-pistolet': (163456, 'coup', dict(max=0.46)),

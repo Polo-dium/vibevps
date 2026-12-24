@@ -4,6 +4,8 @@ import { PBR } from '../render/materials.js';
 import { sculpt, paint } from '../render/sculpt.js';
 import { mainRoquette } from './gestes.js';
 import { viewmodelK } from './fov.js';
+import { braceletGeo, montreGeo } from '../world/bijoux.js';
+import { matiereCristal } from '../world/cristalModele.js';
 
 // Avant-bras low-poly en vue subjective : purement cosmétique. Les deux bras
 // sont de VRAIS miroirs l'un de l'autre (une seule pose canonique « droite »,
@@ -648,6 +650,7 @@ export function createArms(camera) {
   // axe : [x, y, z] monde = axe de la poignée }. Le poing se pose paume à
   // plat sur la poignée, l'avant-bras arrive de l'épaule.
   let hold = null, poseMain = 'grip';
+  const bijouxBras = [];
   const _hT = new THREE.Vector3(), _hS = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
   const _hM = new THREE.Matrix4(), _hQ = new THREE.Quaternion();
   const geoGrip = { 1: rightParts.hand.geometry, [-1]: leftParts.hand.geometry };
@@ -829,7 +832,7 @@ export function createArms(camera) {
     }
 
     if (hold) {
-      if (hold.r) holdArm(right, 1, hold.r, hold.axe); else right.visible = false;
+      if (hold.r) holdArm(right, 1, hold.r, hold.axeR ?? hold.axe); else right.visible = false; // (axeR : la massette, le burin dans l'autre main)
       if (hold.l) holdArm(left, -1, hold.l, hold.axe); else left.visible = false;
       return;
     }
@@ -874,6 +877,18 @@ export function createArms(camera) {
         p.sleeveMat.map = tex; p.sleeveMat.color.set(0xffffff); p.sleeveMat.needsUpdate = true;
         if (cuff != null) p.cuffMat.color.set(cuff);
       }
+    },
+    // bijoux de Séraphine aux poignets (world/bijoux.js) : bracelet à droite ; à gauche la
+    // montre au cadran fumé prend la place de la montre tactique
+    setBijoux(bj) {
+      const M = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0));
+      [[1, right, braceletGeo], [2, left, montreGeo]].forEach(([bit, bras, geo], i) => {
+        if (bj & bit && !bijouxBras[i]) {
+          const m = bijouxBras[i] = new THREE.Mesh(geo().clone().applyMatrix4(new THREE.Matrix4().makeScale(0.0455, 0.042, 0.0385)).applyMatrix4(M).translate(0, 0, HAND_LOCAL_Z + 0.152), matiereCristal());
+          m.userData.noShadow = true; m.frustumCulled = false; m.name = i ? 'bras-montre' : 'bras-bracelet'; bras.add(m);
+        }
+        if (bijouxBras[i]) bijouxBras[i].visible = !!(bj & bit);
+      });
     },
     // lumière d'appoint des bras (voir ARM_FILL)
     setFill(v) { ARM_FILL.value = v; },

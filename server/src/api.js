@@ -10,7 +10,7 @@ import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
-import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook, annoncerSoie } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, positionDe } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
   report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
@@ -21,6 +21,8 @@ import { bumpDaily, getDailyStatus } from './daily.js';
 import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
 import { goneState, goneAction, questStep, GONE_ITEM } from './quests.js';
 import { etatCanuts, tisser, porter } from './canuts.js';
+import { etatCristaux, recolter, fabriquer, porterBijoux } from './cristaux.js';
+import { PIECES } from '../../shared/cristaux.js';
 
 export const api = Router();
 
@@ -240,6 +242,31 @@ api.post('/canuts/foulard', auth, (req, res) => {
   res.json(out);
 });
 
+// Les cristaux de Chamonix (cristaux.js) : fours vidés, bijoux fabriqués et portés
+api.get('/cristaux', auth, (req, res) => res.json(etatCristaux(req.player.id)));
+const cristaux = (res, req, out) => (!out || out.erreur ? res.status(400).json({ error: out?.erreur ?? 'Tu n’as pas encore fabriqué ça.' })
+  : res.json({ ...out, xp: q.playerById.get(req.player.id).xp }));
+api.post('/cristaux/recolter', auth, (req, res) => {
+  const out = recolter(req.player.id, req.body ?? {}, positionDe(req.player.id));
+  if (!out.erreur) broadcast({ t: 'leaderboard', gameId: 'cristaux', rows: q.leaderboard.all('cristaux') });
+  cristaux(res, req, out);
+});
+api.post('/cristaux/fabriquer', auth, (req, res) => {
+  const out = fabriquer(req.player.id, req.body?.piece);
+  if (!out.erreur) {
+    annoncerBijoux(req.player.id, out.bj);
+    broadcast({ t: 'leaderboard', gameId: 'bijoux', rows: q.leaderboard.all('bijoux') });
+    // la cape et la couronne se fêtent : tout le monde l'apprend
+    if (out.fait >= 3) broadcast({ t: 'bijou', p: req.player.name, m: out.fait, nom: PIECES[out.fait].nom });
+  }
+  cristaux(res, req, out);
+});
+api.post('/cristaux/porter', auth, (req, res) => {
+  const out = porterBijoux(req.player.id, req.body?.bj);
+  if (out) annoncerBijoux(req.player.id, out.bj);
+  cristaux(res, req, out);
+});
+
 // Quêtes à étapes (quests.js) : état, puis passages d'étape validés par le
 // serveur. « Le Gone de trop » : cards → half (fresque|canuts) → choose
 // (secret|parle) → finish (après le délai).
@@ -364,6 +391,8 @@ api.post('/scores', auth, (req, res) => {
   const { gameId, score, accuracy } = req.body ?? {};
   const game = q.gameById.get(String(gameId ?? ''));
   if (!game) return res.status(404).json({ error: 'Borne introuvable.' });
+  // (ces totaux-là, seul le serveur les compte : canuts.js, cristaux.js)
+  if (['canuts', 'cristaux', 'bijoux'].includes(game.id)) return res.status(400).json({ error: 'Ce score se gagne autrement.' });
 
   const s = Math.floor(Number(score));
   if (!Number.isFinite(s) || s < 0 || s > 1_000_000_000) {

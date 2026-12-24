@@ -37,6 +37,8 @@ import { toitDeQuai } from './garesCham.js';
 import { buildAiguille } from './aiguilleMidi.js';
 import { buildWingsuit } from './wingsuit.js';
 import { buildPrairie } from './prairie.js';
+import { buildCristaux } from './cristaux.js';
+import { buildCristalliere } from './cristalliere.js';
 
 const TILE = 1000; // carreau de terrain (m)
 const LODS = [20, 40, 80];
@@ -1247,6 +1249,9 @@ export async function buildMontagne(ctx, data) {
   try { if (!hiver) buildPrairie(ctx, { H, landAt, season, snowLine, normalAt, roads: data.roads }); } catch (e) { console.warn('[prairie]', e); }
   try { if (hiver && data.ville !== 'route') buildGuirlandes(ctx, data, H, landAt); } catch (e) { console.warn('[guirlandes]', e); }
   try { if (data.ville !== 'route') buildLampesBourg(ctx, data, H, landAt); } catch (e) { console.warn('[lampes]', e); }
+  // fours à cristaux du jour (cristaux.js), et la boutique de Séraphine (cristalliere.js)
+  try { if (data.ville === 'chamonix') buildCristaux(ctx, { H, patch: (m) => snowPatch(m, { value: 0 }, lum), neige: (y) => (y > Math.max(snowLine, 1) || hiver ? 1 : 0) }); } catch (e) { console.warn('[cristaux]', e); }
+  try { if (data.ville === 'chamonix') buildCristalliere(ctx, { H, patch: (m) => snowPatch(m, snowU, lum), hiver }); } catch (e) { console.warn('[cristallière]', e); }
   try { buildFumees(ctx, fumees, hiver); } catch (e) { console.warn('[fumees]', e); }
   ctx.montagne.stats = { remontees: ctx.remontees?.lines.length ?? 0, chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
   console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
