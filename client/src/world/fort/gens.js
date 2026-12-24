@@ -24,8 +24,8 @@ const POSTES = {
 const INVITES = { mornant: 'Parler à l’adjudant-chef', brindas: 'Parler au général', zita: 'Parler à Zita', octave: 'Parler à Octave', vernaison: 'Parler au professeur', soucieu: 'Parler au docteur' };
 // ceux qui travaillent, sans rien dire : [salle, corps, x, y, z, cap, posture]
 const FIGURANTS = [
-  ['commande', 'fort_male_01', AX - 8.95, YB - 0.45, -298.9, 0, 'assis'],
-  ['commande', 'fort_male_01', AX + 10.3, YB - 0.9, -303.4, 0, 'assis'],
+  ['commande', 'fort_male_01', AX - 14.2, YB - 0.45, -298.65, -0.5, 'assis'],
+  ['commande', 'fort_male_01', AX + 8.8, YB - 0.9, -303.15, 0.25, 'assis'],
   ['commande', 'fort_female_01', AX - 5.9, YB, -295.6, 0.35, 'debout'],
   ['galerie', 'fort_male_01', -262, YB, CZ - 3.4, -E, 'ronde'],
   ['mess', 'fort_male_01', -126.4, YB, -276, 0, 'debout'],
@@ -100,5 +100,5 @@ export function peuplerFort(ctx, fort) {
       const vx = 1.15 * o.s; G.position.x += vx * dt; G.rotation.y = o.s > 0 ? -E : E; G.userData.allure = 1.15 * 2.6; if ((o.s > 0 && G.position.x > o.x1) || (o.s < 0 && G.position.x < o.x0)) { o.s = -o.s; o.pause = 4; }
     }
   });
-  return { gens, muets, dire, jouer, causer, signaler, passer, occupe: () => !!parle, POSTES };
+  return { gens, muets, dire, jouer, causer, signaler, passer, occupe: () => !!parle, POSTES, FIGURANTS };
 }

@@ -125,6 +125,7 @@ const LIEUX = {
   ftportail: { x: -399, z: -268, yaw: -1.4, pitch: 0.08 },
   ftbouche: { x: -180, z: 170, yaw: 0.22, pitch: 0.12 },
   fthaut: { x: 0, z: 0, js: "const F = g.ctx.fort; F.faire('haut');  g.controls.teleport(-370, 527.35, -264, -1.62); g.controls.setLook(-1.62, 0.0);" },
+  ftassis: { x: 0, z: 0, js: "const F = g.ctx.fort; F.faire('commande'); g.controls.teleport(-206.6, 495.6, -298.0, 0); g.controls.setLook(1.35, -0.12); await new Promise((r) => setTimeout(r, 4000));" },
   ftmornant: { x: 0, z: 0, js: "const F = g.ctx.fort; F.faire('haut'); const [x, y, z, c] = F.gens.POSTES.mornant.p, d = 1.7; g.controls.teleport(x - Math.sin(c) * d, y + 0.05, z - Math.cos(c) * d, 0); g.controls.setLook(c + Math.PI, 0.02); for (let i = 0; i < 60 && !F.gens.gens.mornant.av; i++) await new Promise((r) => setTimeout(r, 300));" },
   ftbrindas: { x: 0, z: 0, js: "const F = g.ctx.fort; F.faire('commande'); const [x, y, z, c] = F.gens.POSTES.brindas.p, d = 1.7; g.controls.teleport(x - Math.sin(c) * d, y + 0.05, z - Math.cos(c) * d, 0); g.controls.setLook(c + Math.PI, 0.02); for (let i = 0; i < 60 && !F.gens.gens.brindas.av; i++) await new Promise((r) => setTimeout(r, 300));" },
   ftzita: { x: 0, z: 0, js: "const F = g.ctx.fort; F.faire('hangar'); const [x, y, z, c] = F.gens.POSTES.zita.p, d = 2.0; g.controls.teleport(x - Math.sin(c) * d, y + 0.05, z - Math.cos(c) * d, 0); g.controls.setLook(c + Math.PI, 0.02); for (let i = 0; i < 60 && !F.gens.gens.zita.av; i++) await new Promise((r) => setTimeout(r, 300));" },

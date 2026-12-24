@@ -54,7 +54,7 @@ cv2.circle(o, (200, 322), 7, OR, -1, cv2.LINE_AA); wr(f, o)
 t = neuf('Business_Male_03', 'Fort_Male_04'); f = glob.glob(t + '*body*')[0]
 i = rd(f); L = i.mean(2); S = i.max(2) - i.min(2)
 k = ((1 - ss(0.24, 0.36, L)) * (1 - ss(0.10, 0.18, S)))[..., None]; k[425:] = 0
-o = np.ascontiguousarray((i * (1 - k) + k * ((0.05 + L[..., None] * 1.25) * np.array([0.62, 0.86, 1.45]))).astype(np.float32))
+o = np.ascontiguousarray((i * (1 - k) + k * ((0.04 + L[..., None] * 0.95) * np.array([0.62, 0.86, 1.45]))).astype(np.float32))
 g = o[428:512, 180:330]; o[428:512, 180:330] = np.where((g.max(2) - g.min(2) > 0.05)[..., None], g.mean(2, keepdims=True) * np.array([0.22, 0.22, 0.26]), g)  # cravate noire
 for y in (400, 408, 416):
     for x0, x1 in ((6, 128), (384, 506)): cv2.rectangle(o, (x0, y), (x1, y + 3), OR, -1)
@@ -63,8 +63,8 @@ def etoile(x, y, r):
 for x in (52, 68, 84, 428, 444, 460): etoile(x, 388, 6)
 C = ((0.80, 0.25, 0.15), (0.93, 0.90, 0.82), (0.15, 0.45, 0.62), OR, (0.25, 0.5, 0.3), (0.55, 0.12, 0.2))
 for r in range(3):
-    for a in range(4): cv2.rectangle(o, (304 + a * 9, 292 + r * 6), (311 + a * 9, 296 + r * 6), C[(a * 5 + r * 3) % 6], -1)
-cv2.circle(o, (196, 300), 7, OR, -1, cv2.LINE_AA); wr(f, o)
+    for a in range(4): cv2.rectangle(o, (280 + a * 9, 292 + r * 6), (287 + a * 9, 296 + r * 6), C[(a * 5 + r * 3) % 6], -1)
+cv2.circle(o, (222, 302), 7, OR, -1, cv2.LINE_AA); wr(f, o)
 h = glob.glob(t + '*head*')[0]; wr(h, rd(glob.glob(R + 'Business_Male_07/Textures/*head*')[0]))
 for q in glob.glob(t + '*opacity*'): m = cv2.imread(q, cv2.IMREAD_UNCHANGED); m[..., 3] = 0; cv2.imwrite(q, m)
 

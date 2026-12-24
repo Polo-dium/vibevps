@@ -57,6 +57,10 @@ const ok = (nom, v, attendu = true) => { const bon = attendu instanceof RegExp ?
 const photo = async (n) => page.screenshot({ path: path.join(OUT, `${n}.jpg`), type: 'jpeg', quality: 88 });
 const f = (code) => page.evaluate(`(async () => { const g = window.__game, ctx = g.ctx, F = ctx.fort, b = window.__b, CZ = -262, AX = -195, W = (ms) => new Promise((r) => setTimeout(r, ms)); ${code} })()`);
 
+// personne ne doit être debout dans un meuble ni assis dans le vide
+ok('personne ne traverse un meuble', await f(`for (const p of ['haut', 'galerie', 'commande', 'labo', 'infirmerie', 'mess', 'hangar', 'boule']) F.faire(p); const L = [];
+  for (const [n, x, y, z] of [...Object.entries(F.gens.POSTES).map(([k, P]) => [k, ...P.p]), ...F.gens.FIGURANTS.map((q) => [q[0], q[2], q[3], q[4]])]) for (const c of ctx.colliders.nearby(x, z, 2)) {
+    if (c.seg || c.maxY < y + 0.15 || c.minY > y + 1.7) continue; if (Math.hypot(Math.max(c.minX - x, 0, x - c.maxX), Math.max(c.minZ - z, 0, z - c.maxZ)) < 0.3) L.push(n); } return L`), []);
 const depuis = Number(arg('depuis', 0)); // 1 : reprendre au hangar
 if (QUOI.includes('pied')) {
   if (!depuis) {
