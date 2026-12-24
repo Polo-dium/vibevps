@@ -1,6 +1,6 @@
 // LE TRAIN SANS ÉCRAN, joué en entier dans le cadre (monde.html) : quai de
 // Lyon, tunnel, Chamonix, on descend ; avec --retour, le trajet inverse.
-//   node tools/banc-train.mjs [--url=…] [--out=dossier] [--palier=bas] [--retour] [--depuis=chamonix] [--nocadre] [--entiere] [--query=…] (mémoire : deux mondes à la fois)
+//   node tools/banc-train.mjs [--url=…] [--out=dossier] [--palier=bas] [--retour] [--abrege] [--depuis=chamonix] [--nocadre] [--entiere] [--query=…] (mémoire : deux mondes à la fois)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -62,6 +62,12 @@ async function trajet(re, vers) {
     trouT = Math.max(trouT, Date.now() - dernier); dernier = Date.now();
     if (k % 12 === 0) console.log(s(), f.length, 'page(s)', JSON.stringify(e));
     if (!e) continue;
+    // --abrege : on saute le milieu du trajet (la pente et les virages sont vus aux deux bouts)
+    if (process.argv.includes('--abrege')) await f[0].evaluate(() => {
+      const T = window.__game?.ctx?.trainVoyage;
+      if (!T || T.fige != null || T.etat !== 'route' || T.abrege) return;
+      if (T.sens > 0 && T.d > 130 && T.D > 500) { T.abrege = true; T.d = T.D - 60; } else if (T.sens < 0 && T.d < 1490 && T.D > 500) { T.abrege = true; T.d = 260; }
+    }).catch(() => {});
     const une = async (nom, si) => { if (si && !vu.has(nom)) { vu.add(nom); await clic(nom); console.log(s(), '→', nom, JSON.stringify(e)); } };
     if (e.ville !== vers) { await une('roule', e.T && e.T.d > 120); await une('tunnel', e.T?.fige != null); } else {
       if (!ech) { ech = Date.now(); console.log(s(), '→ ÉCHANGÉ', ((ech - t1) / 1000).toFixed(0), 's après le départ ; pire trou', trouT, 'ms'); await clic('echange'); }

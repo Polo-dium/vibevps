@@ -286,7 +286,7 @@ export function creerLiaison(ctx, train, { voie, D, ville, ici, la, infos = [], 
     bouche.visible = true;
     surRoute?.(true);
     const T = train.embarquer({
-      voie, sens: 1, d: 0, vmax: Math.min(30, vmax), cote, tissu, attente: 2.6, liaison: true, presse: false, ligne,
+      voie, D, sens: 1, d: 0, vmax: Math.min(30, vmax), cote, tissu, attente: 2.6, liaison: true, presse: false, ligne,
       abandon: () => { cacher(false); bouche.visible = false; surRoute?.(false); if (cadre.enCadre) cadre.annuler(); },
       pas(dt) {
         if (T.d > D + TROU && !tube.visible) { T.fige = D + TROU; cacher(true); }
@@ -307,7 +307,7 @@ export function creerLiaison(ctx, train, { voie, D, ville, ici, la, infos = [], 
     const base = TROU + v * 2.6, d = D + (Math.ceil(base / PAS - ph) + ph) * PAS - av;
     bouche.visible = true; surRoute?.(true);
     const T = train.embarquer({
-      voie, sens: -1, d, v, fin: 0, fige: D + TROU, vmax, cote: -cote, tissu, siege: e.siege, regard: [e.dl ?? 0.62 * cote, e.lp ?? 0], liaison: true, ligne,
+      voie, D, sens: -1, d, v, fin: 0, fige: D + TROU, vmax, cote: -cote, tissu, siege: e.siege, regard: [e.dl ?? 0.62 * cote, e.lp ?? 0], liaison: true, ligne,
       abandon: () => { cacher(false); bouche.visible = false; surRoute?.(false); },
       pas() {
         if (T.fige != null) {
