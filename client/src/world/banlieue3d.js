@@ -117,9 +117,10 @@ export function buildBanlieue3D(ctx, data, bound) {
       // retour au repère monde (q = R·p)
       const wx = ca * cqx + sa * cqz, wz = -sa * cqx + ca * cqz;
       if (outside(wx, wz) < IN) continue;
-      // hors de portée du piéton (mur invisible à bound − 40) : de près ces
-      // boîtes ne trompent personne, on ne les voit qu'à plus de 60 m
-      if (Math.abs(wx) < bound + 20 && Math.abs(wz) < bound + 20) continue;
+      // à portée du piéton (mur invisible à bound − 40) ces boîtes ne trompent personne : dans
+      // cette bande elles ne sortent du sol que vues d'en haut. (24/12/2026, Polo : « texture
+      // manquante en fond de map » : 600 m de rues peintes sans une maison, vus du Rafale)
+      const bord = Math.abs(wx) < bound + 20 && Math.abs(wz) < bound + 20;
       // même quartier au centre du lot (le bord des quartiers est bruité)
       const back = lotAt(wx, wz, east);
       if (!back || back.dcx !== lot.dcx || back.dcz !== lot.dcz || back.lix !== lix || back.liz !== liz) continue;
@@ -135,7 +136,7 @@ export function buildBanlieue3D(ctx, data, bound) {
       const roof = typ === 1
         ? [0.52, 0.5, 0.47].map((v) => v * (0.9 + 0.2 * h2))
         : (h2 < 0.6 ? [0.5, 0.51, 0.53] : [0.47, 0.516, 0.572]);
-      items.push({ x: wx, z: wz, y0: y0 - 1.5, an, sx: hx * 2, sz: hz * 2, H: H + 1.5, roof, typ, h2 });
+      items.push({ x: wx, z: wz, y0: y0 - 1.5, an, sx: hx * 2, sz: hz * 2, H: H + 1.5, roof, typ, h2, bord });
     }
   }
   if (!items.length) return null;
@@ -150,17 +151,19 @@ export function buildBanlieue3D(ctx, data, bound) {
     keep.push(idx[i], idx[i + 1], idx[i + 2]);
   }
   box.setIndex(keep);
-  const U = { uBanNight: { value: 0 } };
+  const U = { uBanNight: { value: 0 }, uHaut: { value: 0 } };
+  box.setAttribute('aBord', new THREE.InstancedBufferAttribute(Float32Array.from(items, (i) => (i.bord ? 1 : 0)), 1));
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBx;\nvarying vec3 vBn;\nvarying float vBk;')
+      .replace('#include <common>', '#include <common>\nattribute float aBord;\nuniform float uHaut;\nvarying vec3 vBx;\nvarying vec3 vBn;\nvarying float vBk;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       // repère local en MÈTRES (échelle de l'instance) et normale locale
       vec3 bS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       vBx = position * bS;
       vBn = normal;
+      transformed.y *= mix(1.0, uHaut, aBord);
       vBk = instanceMatrix[3].x * 0.013 + instanceMatrix[3].z * 0.017;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -210,7 +213,7 @@ export function buildBanlieue3D(ctx, data, bound) {
     mesh.setMatrixAt(i, m);
     col.setRGB(it.roof[0], it.roof[1], it.roof[2]);
     mesh.setColorAt(i, col);
-    if (Math.abs(it.x) < walk + 40 && Math.abs(it.z) < walk + 40) {
+    if (!it.bord && Math.abs(it.x) < walk + 40 && Math.abs(it.z) < walk + 40) {
       const ex = Math.abs(Math.cos(it.an)) * it.sx / 2 + Math.abs(Math.sin(it.an)) * it.sz / 2;
       const ez = Math.abs(Math.sin(it.an)) * it.sx / 2 + Math.abs(Math.cos(it.an)) * it.sz / 2;
       ctx.colliders?.push({
@@ -227,8 +230,10 @@ export function buildBanlieue3D(ctx, data, bound) {
   mesh.userData.noCull = true;
   ctx.scene.add(mesh);
   ctx.updatables?.push(() => {
+    const y = ctx.camera?.position.y ?? 0, k = Math.max(0, Math.min(1, (y - 45) / 65));
+    U.uHaut.value = k * k * (3 - 2 * k);
     U.uBanNight.value = Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.25) / 0.5));
   });
-  ctx.banlieue3d = { count: items.length, bars: items.filter((i) => i.typ === 1).length };
+  ctx.banlieue3d = { count: items.length, bars: items.filter((i) => i.typ === 1).length, bord: items.filter((i) => i.bord).length };
   return mesh;
 }

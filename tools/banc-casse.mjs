@@ -2,6 +2,7 @@
 // BANC DU DÉCOR QUI CASSE (world/casse.js) : une voiture lancée dans chaque sorte
 // d'objet de la vraie ville, à pas fixe ; mesure (vitesse perdue, corps en mouvement,
 // temps de calcul), photos à l'impact et après, puis remise en place.
+//   --quoi=poste : les bancs d'Antonin-Poncet ; --ponts : une voiture traverse chaque pont routier d'un quai à l'autre
 //   npm run dev, puis node tools/banc-casse.mjs [--palier=moyen] [--quoi=terrasse,banc,…] [--url=] [--out=]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +49,23 @@ console.log(JSON.stringify(await page.evaluate(async () => {
   let petits = 0; for (const h of c.arbresCasse.haut) if (h <= 9) petits++;
   return { cassables: n, arbres: c.arbresCasse.haut.length, petits };
 })));
+if (process.argv.includes('--ponts')) console.log('ponts', JSON.stringify(await page.evaluate(async () => {
+  const g = window.__game, c = g.ctx, M = await import('/src/world/carModels.js'), S = M.carSpec('berline'), R = [];
+  for (const d of c.realBridges) for (const k of [-0.45, 0.45]) {
+    if (g.controls.vehicle) c.stopDrive(g.controls.vehicle, { position: g.controls.position });
+    const w = k * d.halfW, at = (u) => [d.cx + d.ax * u - d.az * w, d.cz + d.az * u + d.ax * w], s = k < 0 ? 1 : -1, ux = d.ax * s, uz = d.az * s, cap = Math.atan2(-ux, -uz);
+    const u0 = -s * (d.L2 - 6), [x0, z0] = at(u0);
+    g.controls.teleport(x0, c.terrainHeight(x0, z0) + 0.05, z0, cap); window.bancStep(33);
+    const v = { heading: cap, speed: 0, thirdPerson: true, kind: 'berline', maxSpeed: S.maxSpeed, acceleration: S.accel, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn, halfL: S.L / 2, halfW: S.W / 2, eye: M.carEye('berline'), rig: M.takeSharedRig(c.scene, 'berline', 0x3366aa) };
+    c.startDrive(v, { position: new (g.camera.position.constructor)(x0, 0, z0) }); window.bancStep(33);
+    v.vx = ux * 14; v.vz = uz * 14; v.speed = 14; v.yawRate = 0; v.steer = 0; v.drifting = false; v.driftCharge = 0;
+    let bas = 9, u = u0, n = 0;
+    for (; n < 900 && s * u < d.L2 + 8; n++) { v.heading = cap; g.controls.setPedals(0.4, 0); window.bancStep(33); const p = g.controls.position; bas = Math.min(bas, p.y); u = (p.x - d.cx) * d.ax + (p.z - d.cz) * d.az; }
+    R.push([d.n, k < 0 ? 'aller' : 'retour', s * u >= d.L2 + 6 ? 'passe' : `ARRÊT à ${Math.round(s * u)} / ${Math.round(d.L2)}`, +bas.toFixed(2)].join(' '));
+  }
+  if (g.controls.vehicle) c.stopDrive(g.controls.vehicle, { position: g.controls.position });
+  return R;
+}), null, 1));
 const CAS = arg('quoi') === 'rien' ? [] : arg('quoi', 'terrasse,banc,panneau,incendie,feu,arbre,grand,corbeille,velo').split(',');
 for (const quoi of CAS) {
   const r = await page.evaluate(async (quoi) => {
@@ -56,6 +74,7 @@ for (const quoi of CAS) {
     let cibles;
     if (quoi === 'terrasse') cibles = c.terraces.kept.map((s) => ({ x: s.x + s.nx * 1.5, z: s.z + s.nz * 1.5, dirs: [[-s.nz, s.nx], [s.nz, -s.nx]] }));
     else if (quoi === 'arbre' || quoi === 'grand') cibles = c.treeSpots.map((t, i) => ({ x: t[0], z: t[1], h: c.arbresCasse.haut[i], y: t[3] })).filter((t) => (quoi === 'arbre' ? t.h < 8.5 && t.h > 5 : t.h > 13) && t.y < 1 && Math.hypot(t.x, t.z) < 900);
+    else if (quoi === 'poste') cibles = c.mobilierRue.benches.filter((b) => b.casse && Math.hypot(b[0] - 174, b[2] - 164) < 60).map((b) => ({ x: b[0], z: b[2] }));
     else cibles = [...c.colliders.boxes, ...c.decorLeger].filter((q) => q.casse?.sorte === quoi && Math.hypot(q.minX, q.minZ) < 1200).map((q) => ({ x: (q.minX + q.maxX) / 2, z: (q.minZ + q.maxZ) / 2 }));
     // une approche dégagée de 16 m (rien de solide sur le passage)
     const libre = (x, z) => !c.waterMask?.isWater(x, z) && !c.colliders.nearby(x, z, 1.4).some((q) => !q.casse && !q.poly && q.maxY > c.terrainHeight(x, z) + 0.4 && x > q.minX - 1.1 && x < q.maxX + 1.1 && z > q.minZ - 1.1 && z < q.maxZ + 1.1);

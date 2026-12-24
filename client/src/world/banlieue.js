@@ -148,7 +148,7 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
     avg = mix(BN_PARKING, BN_TOLE, 0.55);
   }
   bati = mix(bati, avg, smoothstep(0.15 * L, 0.6 * L, fw));
-  vec3 ville = mix(bati, BN_RUE, street);
+  vec3 ville = mix(bati, BN_RUE, street) * mix(1.0, 0.7, dense); // (première couronne : un ton plus sombre, elle sortait en sable clair contre la ville)
   // campagne : champs en patchwork (orientés par quartier), haies, bois
   vec2 fq = q / 230.0, fi = floor(fq);
   float hf = bnH(fi + 41.0);

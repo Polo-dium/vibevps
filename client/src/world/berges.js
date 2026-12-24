@@ -135,7 +135,7 @@ function buildBasPorts(ctx, rhone, polys) {
         xa - BASPORT_W, BASPORT_Y, za, xa - BASPORT_W, -2.4, za, xe - BASPORT_W, -2.4, z
       );
     }
-    if (Math.round(z) % 11 === 0) trees.push([xe - 1.7, z]);
+    if (Math.round(z) % 11 === 0 && !ctx.surTablier?.(xe - 1.7, z, 1)) trees.push([xe - 1.7, z]);
     prev = [z, xe];
   }
   if (!top.length) return 0;
@@ -182,7 +182,8 @@ function buildBasPorts(ctx, rhone, polys) {
   const natural = ctx.terrainHeight;
   ctx.terrainHeight = (x, z) => {
     const y = at(x, z);
-    if (y != null) return y;
+    // (là où un pont passe au-dessus, c'est son tablier qui porte : sinon on tombait de la chaussée)
+    if (y != null) return ctx.surTablier?.(x, z, 0) ? natural(x, z) : y;
     // entre la pelouse et le muret : même sol, pas un trou jusqu'au lit
     const h = natural(x, z), xe = h < -1 ? edge.get(Math.round(z / ST)) : null;
     return xe != null && x > xe && x < xe + 3 ? BASPORT_Y : h;

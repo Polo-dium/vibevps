@@ -1570,7 +1570,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         const x = pts[i][0] + perps[i][0] * sgn * 2.4, z = pts[i][1] + perps[i][1] * sgn * 2.4;
         if (Math.abs(x) > bound - 8 || Math.abs(z) > bound - 8) continue;
         if (ctx.waterMask?.isWater(x, z) || onRoad(x, z) || ctx.onTram?.(x, z) || ctx.theatre?.covers(x, z)) continue;
-        if (ctx.basPortAt?.(x, z) || ctx.surPasserelle?.(x, z)) continue;
+        if (ctx.basPortAt?.(x, z) || ctx.surPasserelle?.(x, z) || ctx.surTablier?.(x, z, 1)) continue;
         const ty = ctx.terrainHeight?.(x, z) ?? 0;
         if (ty < -0.5) continue;
         let hit = false;
@@ -1661,12 +1661,11 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         { z: -168 * K, nom: 'LE QUAI DES GONES', track: 11 },
         { z: 268 * K, nom: 'LA PÉNICHE ARCADE', track: 9 },
       ];
-      const halfW = riverHalf(widest);
+      const place = placeAuQuai(ctx, data, widest);
       for (const b of bars) {
-        // En retrait de l'avenue du quai (voitures garées comprises)
-        const bx = riverCx(widest, b.z) - halfW - 27 * K;
-        if (ctx.waterMask?.isWater(bx, b.z)) continue; // jamais les pieds dans l'eau
-        buildTerrasse(ctx, bx, b.z, Math.PI / 2, b.nom, b.track);
+        const p = place(b.z);
+        if (p) buildTerrasse(ctx, p.x, p.z, p.ry, b.nom, b.track, undefined, p.y);
+        else console.info(`🍷 ${b.nom} : pas de place libre au quai`);
       }
     }
     const basP = data.poi?.basilica ?? [-369 * K, -244.5 * K];
@@ -1737,7 +1736,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   }
   await pause('Les lampadaires…', 96);
   const lampes = lampSpotsOsm(ctx, data, full, zConf);
-  buildLamps(ctx, lampes, { furniture: !full });
+  // (sur un tablier : seulement les lampadaires du pont lui-même ; la liste garde ses rangs, mobilier.js s'en sert)
+  buildLamps(ctx, ctx.surTablier ? lampes.filter((s) => !s.f || !ctx.surTablier(s[0], s[1])) : lampes, { furniture: !full });
   if (full) {
     await pause('Bancs et devantures…', 96);
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
@@ -2420,6 +2420,46 @@ function makeSidewalkTexture() {
 
 // Lampadaires du mode OSM : quais des deux fleuves (le long du tracé courbe
 // réel), tour de Bellecour, et un échantillon des grands axes routiers.
+// PLACE D'UNE BUVETTE DE QUAI (24/12/2026, Polo : « une buvette au milieu de la route »). Elle
+// était posée à distance fixe de l'axe du fleuve, donc en pleine chaussée ou sur un rond-point.
+// Ici : de part et d'autre de l'endroit voulu, le premier rectangle de 15 × 9 m (long côté
+// parallèle à la berge) sans rue, voie, eau, arbre, mur ni tablier, et à plat. Rien que des
+// données communes à tous les appareils (ni voitures garées, ni objets mobiles).
+function placeAuQuai(ctx, data, fleuve) {
+  const rue = makeRoadTest(data.roads ?? [], 2.4), A = ctx.arbresSon ?? [], pris = [];
+  const eau = (x, z) => !!ctx.waterMask?.isWater(x, z);
+  const libre = (cx, cz, ux, uz) => {
+    if (pris.some(([x, z]) => Math.hypot(x - cx, z - cz) < 60)) return false;
+    let bas = Infinity, haut = -Infinity;
+    for (let a = -8.5; a <= 8.5; a += 1.7) for (let b = -5.5; b <= 5.5; b += 1.57) {
+      const x = cx + ux * a - uz * b, z = cz + uz * a + ux * b;
+      if (eau(x, z) || rue(x, z) || ctx.onTram?.(x, z) || ctx.basPortAt?.(x, z) || ctx.surPasserelle?.(x, z) || ctx.surTablier?.(x, z, 2)) return false;
+      const h = ctx.terrainHeight(x, z); bas = Math.min(bas, h); haut = Math.max(haut, h);
+      for (const o of ctx.colliders.nearby?.(x, z, 1.2) ?? []) if (!o.car && !o.casse && !o.poly && o.maxY - o.minY > 0.4 && touchesXZ(o, x, z, 0.8)) return false;
+    }
+    if (haut - bas > 0.35) return false;
+    for (let i = 0; i < A.length; i += 3) {
+      const dx = A[i] - cx, dz = A[i + 1] - cz;
+      if (Math.abs(dx * ux + dz * uz) < 8.6 && Math.abs(-dx * uz + dz * ux) < 5.6) return false;
+    }
+    return haut;
+  };
+  return (z0) => {
+    // rive droite près de l'endroit voulu, puis rive gauche, puis de plus en plus loin
+    for (const [cote, k0, k1] of [[-1, 0, 60], [1, 0, 60], [-1, 61, 200], [1, 61, 200]]) for (let k = k0; k <= k1; k++) {
+      const z = z0 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 5, tx = riverCx(fleuve, z + 8) - riverCx(fleuve, z - 8), l = Math.hypot(tx, 16), ux = tx / l, uz = 16 / l;
+      let x = riverCx(fleuve, z);
+      for (let n = 0; n < 200 && eau(x, z); n++) x += cote * 2;
+      for (let d = 10; d <= 46; d += 2) {
+        const y = libre(x + cote * d, z, ux, uz);
+        // (long côté = x local de la terrasse ; comptoir côté fleuve, enseigne lisible de la rue)
+        if (y !== false) { pris.push([x + cote * d, z]); return { x: x + cote * d, z, y: Math.max(0, y), ry: Math.atan2(-cote * uz, cote * ux) }; }
+      }
+    }
+    return null;
+  };
+}
+
 function lampSpotsOsm(ctx, data, full = false, zConf = null) {
   // espacement : 26 m à l'ancienne échelle (52 m réels) → ~37 m à 1:1
   const LSP = Math.sqrt(MAP.k);
@@ -4610,7 +4650,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // pas sur une chaussée (même tirage aléatoire consommé)
   const onRoad0 = makeRoadTest(data.roads ?? [], 0.8);
   // ni sous un tablier de pont routier (passagesSup.js)
-  const onRoad = (x, z) => onRoad0(x, z) || !!ctx.passageSupAt?.(x, z, 1.5);
+  const onRoad = (x, z) => onRoad0(x, z) || !!ctx.passageSupAt?.(x, z, 1.5) || !!ctx.surTablier?.(x, z, 1);
   const valid = [];
   for (const [x, z] of spots) {
     if (inWater(x, z) || inReserved(x, z)) continue;

@@ -149,7 +149,7 @@ export function inBelle(ctx, x, z) {
 
 export function buildMobilier(ctx, spots, { onRoad } = {}) {
   const blocked = (x, z, r) => {
-    if (ctx.waterMask?.isWater(x, z) || onRoad?.(x, z) || surCourse(x, z, 5.5)) return true;
+    if (ctx.waterMask?.isWater(x, z) || onRoad?.(x, z) || surCourse(x, z, 5.5) || ctx.surTablier?.(x, z)) return true;
     for (const b of ctx.colliders?.nearby ? ctx.colliders.nearby(x, z, r + 1) : []) {
       if (b.maxY < 0.3) continue;
       if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return true;

@@ -291,6 +291,15 @@ const LIEUX = {
   // Coordonnées en mètres dans Lyon 1:1, indépendantes du déplacement du POI.
   arches: { x: -229, z: -224, hauteur: 0.1, yaw: 2.56, pitch: -0.035 },
   justice: { x: -135, z: -402, hauteur: 3.6, yaw: 1.80, pitch: -0.07 },
+  // retours du 24/12/2026 : bout du pont de la Guillotière (bassin des berges), pont Churchill, buvettes des quais
+  fondcarte: { x: 497, z: -787, hauteur: 518, yaw: -1.25, pitch: -0.5 },
+  fondcarte2: { x: 497, z: -787, hauteur: 518, yaw: -0.6, pitch: -0.3 },
+  guillofin: { x: 545, z: 135, hauteur: '+3', yaw: -1.95, pitch: -0.12 },
+  guillocote: { x: 588, z: 178, hauteur: 5, yaw: 0.15, pitch: -0.12 },
+  churchill: { x: 880, z: -2285, hauteur: '+12', yaw: 1.1, pitch: -0.25 },
+  gnafron: { x: 318, z: 172, hauteur: '+5', yaw: -2.5, pitch: -0.16 },
+  quaidesgones: { x: 706, z: -318, hauteur: '+6', yaw: 0.98, pitch: -0.2 },
+  peniche: { x: 426, z: 512, hauteur: '+6', yaw: 2.32, pitch: -0.2 },
   bonaparte: { x: -241, z: -185, hauteur: 4.8, yaw: 0.13, pitch: -0.105 },
   guillotiere: { x: 439, z: -102, hauteur: 4.5, yaw: -2.35, pitch: -0.095 },
   quairhone: { x: 425, z: -30, hauteur: 32, yaw: -2.0, pitch: -0.45 }, // (17/12/2026) rive gauche du Rhône vue d'en haut, depuis le fleuve
