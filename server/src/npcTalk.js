@@ -10,6 +10,7 @@ import { PASSANTS } from '../../shared/passants.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
 import { consigneHeure } from '../../shared/horloge.js';
+import { consigneTable } from '../../shared/repas-regles.js';
 import { consigneMicro, phraseMicro } from '../../shared/micro.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
@@ -212,7 +213,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
   // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {

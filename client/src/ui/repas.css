@@ -1,0 +1,12 @@
+/* À table chez Dédé (world/repas.js) : sous-titre et trois demandes, en bas, sans fond de panneau */
+#repas { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 24; width: min(620px, 62vw); display: grid; gap: 9px; justify-items: center; pointer-events: none; font: 500 15px/1.35 system-ui, sans-serif; color: #fff; }
+#repas[hidden] { display: none; }
+#repas .r-dit { min-height: 1.4em; text-align: center; text-wrap: balance; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,0.7); font-size: 16px; }
+#repas .r-choix { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; }
+#repas button { pointer-events: auto; touch-action: manipulation; display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 14px; border: 1px solid rgba(255,236,206,0.35); border-radius: 21px; background: rgba(38,20,14,0.72); color: #fff3e0; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
+#repas button[hidden] { display: none; }
+#repas button:active { background: rgba(120,34,40,0.9); }
+#repas button.appel { background: #7c1f2c; border-color: #ffd9a0; }
+#repas kbd { font: 700 11px/1 system-ui, sans-serif; padding: 3px 6px; border-radius: 6px; background: rgba(255,255,255,0.16); }
+@media (pointer: coarse) { #repas kbd { display: none; } }
+@media (max-height: 430px) { #repas { width: min(560px, 56vw); gap: 6px; } #repas button { min-height: 38px; padding: 0 11px; font-size: 13px; } #repas .r-dit { font-size: 14px; } }

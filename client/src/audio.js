@@ -1282,6 +1282,9 @@ export const audio = {
   // Cabine téléphonique (cocoVille.js) : 'cloche' | 'decroche' | 'raccroche'.
   // Volume 0 = charger seulement. Rend false tant que le son n'est pas là.
   tel(quoi, vol = 1, pan = 0) { if (!ctx) return false; if (!vol) { echantillon(`tel-${quoi}`); return false; } return jouer(`tel-${quoi}`, { vol, pan, flou: 0 }); },
+  /** À table chez Dédé (world/repas.js) : chaise, assiette, couvert, verre, verse, gorgee. */
+  repas(quoi, vol = 1) { if (!ctx) return false; return jouer(`repas-${quoi}${quoi === 'couvert' ? '-' + Math.floor(Math.random() * 3) : ''}`, { vol, flou: 0.04 }); },
+  chargerRepas() { for (const n of ['chaise', 'assiette', 'couvert-0', 'couvert-1', 'couvert-2', 'verre', 'verse', 'gorgee']) echantillon('repas-' + n); },
   interphone(vol = 0.5) { if (ctx && !jouer('interphone', { vol })) tone(410, 0.22, { type: 'square', gain: 0.06 * vol }); },
 
   // VOIX ENREGISTRÉE d'une réplique écrite (public/voix, tools/voix) : une à la

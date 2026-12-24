@@ -59,6 +59,7 @@ import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
 import { surCourse } from './routeFermee.js';
 import { rendreQuais, rendreLitSec } from './quaisRues.js';
+import { kiosques, H_KIOSQUE } from './kiosques.js';
 import { indexRive, hauteurTerre, casesRive, couperAuQuai, COUPE } from './solQuai.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
 import { buildJardins, lancerOccupation } from './jardins.js';
@@ -2893,6 +2894,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   const toitsMap = full ? ctx.toitsReels ?? null : null;
   const toitsStats = { trouves: 0, pentes: 0, couleurs: 0 };
   const toitsListe = [];
+  const kiosque = full ? kiosques(data.buildings, (b) => b.monument || b.resto || !!toitsMap?.get(cleBatiment(b))) : null;
+  ctx.kiosques = kiosque?.size;
   for (let bi = 0; bi < data.buildings.length; bi++) {
     if (bi && bi % 1500 === 0) await ctx.buildPause?.('Les immeubles… ' + Math.round((100 * bi) / data.buildings.length) + ' %', 80);
     const b = data.buildings[bi];
@@ -2900,7 +2903,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // VRAIS TOITS (world/toitsReels.js) : hauteur de façade réelle de la
     // Métropole — aucun rand() n'en dépend, la séquence reste identique
     const tr = toitsMap ? toitsMap.get(cleBatiment(b)) ?? null : null;
-    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; }
+    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; } else if (kiosque?.has(bi)) h = Math.min(h, H_KIOSQUE);
     const pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
     if (pts.length < 3) continue;

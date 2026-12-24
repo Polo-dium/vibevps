@@ -6,6 +6,7 @@ import { makeGlowSprite } from './utils.js';
 import { donnerVisage } from './visages.js';
 import { PATRON_LINES } from './bouchon.js';
 import { MARQUES, TITRE, dessinerAtlas } from './restoAtlas.js';
+import { createRepas } from './repas.js';
 
 // LE BOUCHON DES GONES, POUR DE VRAI (23/12/2026, demande de Polo) : en bas de
 // la montée du Chemin Neuf, à l'angle des rues de la Bombarde et Tramassac, le
@@ -144,9 +145,14 @@ function atelier(lum) {
 
 const TOUR = (pts, n = 10) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n);
 // pot lyonnais : 46 cl, cul de verre épais ; verre à pied ; ballon ; bouteille
-const POT = () => TOUR([[0, 0], [0.042, 0], [0.042, 0.03], [0.036, 0.13], [0.018, 0.19], [0.018, 0.27], [0.022, 0.275]], 9);
+const POT = () => TOUR([[0, 0], [0.043, 0], [0.043, 0.03], [0.037, 0.13], [0.019, 0.19], [0.019, 0.265], [0.024, 0.275]], 14);
 const BOUTEILLE = () => TOUR([[0, 0], [0.038, 0], [0.038, 0.19], [0.014, 0.245], [0.014, 0.31], [0, 0.31]], 7);
-const VERRE = () => TOUR([[0, 0], [0.026, 0], [0.026, 0.004], [0.004, 0.012], [0.004, 0.06], [0.03, 0.09], [0.032, 0.13], [0.026, 0.15]], 8);
+const VERRE = () => TOUR([[0, 0], [0.032, 0], [0.032, 0.003], [0.005, 0.01], [0.005, 0.065], [0.029, 0.085], [0.036, 0.115], [0.033, 0.155]], 14);
+// le vin dedans (le verre est transparent : on voit au travers, dessus comme dessous)
+const VIN_POT = () => TOUR([[0, 0.032], [0.037, 0.032], [0.032, 0.13], [0.022, 0.165], [0, 0.166]], 12);
+const VIN_VERRE = () => TOUR([[0, 0.074], [0.02, 0.074], [0.032, 0.1], [0.033, 0.118], [0, 0.119]], 12);
+// l'intérieur d'une pièce tournée ouverte : mêmes faces, retournées
+const DEDANS = (g0) => { const g = g0.toNonIndexed(), n = g.attributes.normal; for (const k in g.attributes) { const a = g.attributes[k], m = a.itemSize; for (let i = 0; i < a.count; i += 3) for (let j = 0; j < m; j++) { const t = a.array[(i + 1) * m + j]; a.array[(i + 1) * m + j] = a.array[(i + 2) * m + j]; a.array[(i + 2) * m + j] = t; } } for (let i = 0; i < n.array.length; i++) n.array[i] *= -1; return g; };
 
 // Tablier du patron : bavette et taille, pris dans le buste (il suit ses gestes)
 function tablier(g) {
@@ -192,6 +198,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
 
   // --- lumière de la salle, cuite ---------------------------------------------
   const TABLES = [[5.0, 1.75], [7.7, 1.75], [10.4, 1.75], [6.2, 4.3], [9.6, 4.3]];
+  const pris = (u, w2, s) => (u === 5.0) || (u === 9.6 && s > 0); // places déjà occupées
   const CPT = { u0: 4.0, u1: 10.6, w: 6.65, l: 0.62 };
   const lampes = [...TABLES.map(([u, w]) => [u, 1.95, w]), [5, 2.2, 7], [7.3, 2.2, 7], [9.6, 2.2, 7], [2.3, 2.3, 4.6]];
   const lum = ([x, y, z], n) => {
@@ -207,7 +214,7 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
     for (const [a, b, c] of lampes) s += Math.exp(-((x - a) ** 2 + (y - b) ** 2 * 0.6 + (z + c) ** 2) / 1.5);
     return 0.4 * Math.min(1.3, s);
   };
-  const D = atelier(lum), X = atelier(null), V = atelier(null);
+  const D = atelier(lum), X = atelier(null), V = atelier(null), W2 = atelier(lum); // W2 : la verrerie, transparente
 
   // --- façades ----------------------------------------------------------------
   const BOIS = 0x9c3644, OR = 0xd8b25a, PIERRE = 0xe0cfa6;
@@ -344,7 +351,10 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   // tireuse et pots sur le zinc
   D.geo(TOUR([[0, 0], [0.05, 0], [0.05, 0.02], [0.03, 0.05], [0.03, 0.42], [0.05, 0.45], [0, 0.5]], 10).translate(8.3, 1.11, -w), OR);
   for (const x of [-0.12, 0.12]) D.boite(8.3 + x - 0.012, 8.3 + x + 0.012, 1.42, 1.6, -w - 0.012, -w + 0.012, 0x1f1712);
-  const pose = (x, y, z) => { D.geo(POT().translate(x, y, z), 0x6a1a24); D.geo(VERRE().translate(x + 0.17, y, z + 0.06), 0x9d3a44); D.geo(VERRE().translate(x - 0.15, y, z - 0.05), 0xb9c4c4); };
+  const pose = (x, y, z) => {
+    for (const [g, dx, dz] of [[POT, 0, 0], [VERRE, 0.17, 0.06], [VERRE, -0.15, -0.05]]) W2.geo(g().translate(x + dx, y, z + dz), 0xffffff);
+    D.geo(VIN_POT().translate(x, y, z), 0x5e1420); D.geo(VIN_VERRE().translate(x + 0.17, y, z + 0.06), 0x7a1c2a);
+  };
   pose(5.1, 1.11, -w + 0.05); pose(9.7, 1.11, -w + 0.06);
   // tables : nappe vichy, pot, assiettes ; chaises de bistrot
   const chaise = (u, w2, s) => { // s : côté de la table (−1 / +1 le long de u)
@@ -364,13 +374,22 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
     }
     D.boite(u - 0.035, u + 0.035, 0, H - 0.02, -w2 - 0.035, -w2 + 0.035, 0x1e1e20, { sans: 'HB' });
     D.boite(u - 0.24, u + 0.24, 0, 0.035, -w2 - 0.24, -w2 + 0.24, 0x1e1e20, { sans: 'B' });
-    pose(u, H, -w2 + 0.1);
-    for (const s of [-1, 1]) { D.geo(new THREE.CylinderGeometry(0.115, 0.08, 0.016, 14).translate(u + s * 0.28, H + 0.01, -w2 - 0.06), 0xf3eee2); D.geo(new THREE.SphereGeometry(0.06, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.2, 0.5, 0.8).translate(u + s * 0.28, H + 0.017, -w2 - 0.06), s > 0 ? 0xc98a3c : 0xd9b36a); chaise(u, w2, s); }
+    if (pris(u, w2, -1) || pris(u, w2, 1)) pose(u, H, -w2 + 0.1);
+    for (const s of [-1, 1]) {
+      chaise(u, w2, s);
+      if (!pris(u, w2, s)) { // place libre : une serviette, les couverts (repas.js apporte le reste)
+        D.boite(u + s * 0.27 - 0.05, u + s * 0.27 + 0.05, H, H + 0.006, -w2 - 0.31, -w2 - 0.21, 0xf5efe2, { sans: 'B' });
+        D.boite(u + s * 0.27 - 0.085, u + s * 0.27 + 0.085, H + 0.006, H + 0.01, -w2 - 0.265, -w2 - 0.255, 0xc9ccd0, { sans: 'B' });
+        continue;
+      }
+      D.geo(new THREE.CylinderGeometry(0.115, 0.08, 0.016, 14).translate(u + s * 0.28, H + 0.01, -w2 - 0.06), 0xf3eee2); D.geo(new THREE.SphereGeometry(0.06, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.2, 0.5, 0.8).translate(u + s * 0.28, H + 0.017, -w2 - 0.06), s > 0 ? 0xc98a3c : 0xd9b36a);
+    }
   }
   // suspensions au-dessus des tables et du comptoir
   const tole = TOUR([[0.16, 0], [0.13, 0.05], [0.05, 0.11], [0.02, 0.15], [0.02, 0.18]], 14);
   for (const [a, b, c] of lampes) {
     D.geo(tole.clone().translate(a, b, -c), 0x7a1f2a);
+    D.geo(DEDANS(tole).translate(a, b, -c), 0xfff3dc); // émail blanc : l'abat-jour vu de dessous n'avait pas d'intérieur
     D.geo(new THREE.SphereGeometry(0.055, 10, 6).translate(a, b + 0.02, -c), 0xffffff); // l'ampoule sature toute seule (lampe au centre)
     D.boite(a - 0.006, a + 0.006, b + 0.18, PLAF, -c - 0.006, -c + 0.006, 0x15110d, { sans: 'HB' });
   }
@@ -395,6 +414,17 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   const mVitre = sansNeige(new THREE.MeshLambertMaterial({ map: atlas, transparent: true, opacity: 0.3, depthWrite: false }));
   const salle = new THREE.Group(); salle.name = 'bouchon-salle';
   const gD = D.fin(), gX = X.fin(), gV = V.fin();
+  // verrerie : une seule nappe transparente, double face, plus franche au bord (Fresnel)
+  const mVerre = sansNeige(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+  mVerre.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBord;').replace('#include <project_vertex>', '#include <project_vertex>\n  vBord = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz)));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBord;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= 0.16 + 0.84 * pow(vBord, 2.2); diffuseColor.rgb = min(diffuseColor.rgb * 1.7, vec3(1.0));');
+  };
+  mVerre.customProgramCacheKey = () => 'bouchon-verre';
+  const verrerie = new THREE.Mesh(W2.fin(), mVerre);
+  verrerie.name = 'bouchon-verrerie'; verrerie.renderOrder = 2;
+  for (const k of ['noCull', 'noTile', 'noShadow']) verrerie.userData[k] = true;
+  salle.add(verrerie);
   const dedans = new THREE.Mesh(gD, mDedans), dehors = new THREE.Mesh(gX, mDehors), vitres = new THREE.Mesh(gV, mVitre);
   for (const [m, n] of [[dedans, 'bouchon-dedans'], [dehors, 'bouchon-devanture'], [vitres, 'bouchon-vitres']]) { m.name = n; m.userData.noCull = true; m.userData.noTile = true; }
   dehors.castShadow = dehors.receiveShadow = true;
@@ -409,7 +439,8 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
 
   // --- gens --------------------------------------------------------------------
   const poser = (look, avatar, u, w2, yaw, opt) => {
-    const h = buildHuman(opt?.seated ? { ...look, seated: true } : look).group;
+    const hum = buildHuman(opt?.seated ? { ...look, seated: true } : look), h = hum.group;
+    h.userData.hum = hum;
     h.position.set(u, 0, -w2); h.rotation.y = yaw;
     salle.add(h); swapForAvatar(ctx, h, avatar, { interieur: true, ...opt });
     return h;
@@ -462,8 +493,8 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
   ctx.pois?.push({ id: 'bouchon', nom: 'Le Bouchon des Gones', emoji: '🍷', x: px, z: pz });
   const dansSalle = (p) => p.y > R.sol - 1 && p.y < R.sol + HAUT && ici(p.x, p.z);
   let ligne = 0;
-  ctx.interactables.push({
-    x: cx, z: cz, y: R.sol + 1.35, r: 2.3, label: 'E — Causer avec Dédé',
+  const gate = {
+    origine: [cx, cz], x: cx, z: cz, y: R.sol + 1.35, r: 2.3, label: 'E — Causer avec Dédé',
     when: () => { const p = ctx.playerPos?.(); return !!p && dansSalle(p); },
     action: () => {
       const suite = () => PATRON_LINES[ligne++ % PATRON_LINES.length];
@@ -472,7 +503,11 @@ export function buildRestoBouchon(ctx, { notify, speak } = {}) {
       notify?.(`🍷 « ${t} »`);
       speak?.(t, { pitch: 0.6, rate: 0.95, volume: 1 });
     },
-  });
+  };
+  ctx.interactables.push(gate);
+  // s'asseoir, la quenelle, le rouge (repas.js)
+  const places = TABLES.flatMap(([u, w2]) => [-1, 1].filter((s) => !pris(u, w2, s)).map((s) => ({ u, w: w2, s })));
+  createRepas(ctx, { salle, places, patron, repos: DEDE, gate, sol: R.sol, dansSalle });
   // nuit de survie : une porte à clouer (survie.js)
   (ctx.refuges ??= []).push({ id: 'bouchon', nom: 'le Bouchon des Gones', x: monde(1.9, 0)[0], y: R.sol, z: monde(1.9, 0)[1], nx: -W[0], nz: -W[1], w: 1.7, h: VH, dedans: ici });
   ctx.bouchonSalle = { x: monde(6, 4)[0], z: monde(6, 4)[1], y: R.sol, dedans: dansSalle }; // musique (radiosVille.js)
