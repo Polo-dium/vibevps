@@ -717,10 +717,11 @@ async function boot() {
       if (!car.remoteControl) {
         // On descend côté conducteur ; avec une radiocommande, le joueur n'a
         // jamais quitté son emplacement au sol.
+        const { cote = 2, avant = 0 } = car.sortie ?? {}, C = Math.cos(car.heading), S = Math.sin(car.heading);
         controls.teleport(
-          group.position.x + Math.cos(car.heading) * 2,
+          group.position.x + C * cote - S * avant,
           group.position.y,
-          group.position.z - Math.sin(car.heading) * 2
+          group.position.z - S * cote - C * avant
         );
         // Saut d'un avion en plein vol : chute libre à 9,81 m/s² avec une
         // partie de l'élan de l'appareil — ESPACE ouvre le parachute.

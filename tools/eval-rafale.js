@@ -22,12 +22,12 @@
   await vol('bordbas', false, 0, 60, 900, 0, -0.02, 0, 60, 0.3);
   // un autre joueur aux commandes (faux joueur), vu de l'avion : train rentré, flammes
   v.thirdPerson = false; const n = g.net;
-  n.inject({ t: 'pjoin', p: { id: 9001, name: 'Pilote', p: [0, 300, 0], ry: 0 } });
+  n.inject({ t: 'pjoin', id: 9001, name: 'Pilote', p: [0, 300, 0], ry: 0 });
   for (let i = 0; i < 60; i++) { mettre(300, 420, 200, 1.2, 0, 0, 180); n.inject({ t: 'states', s: [[9001, 300 - Math.sin(1.35) * 34, 421, 200 - Math.cos(1.35) * 34 - i * 0.001, 1.2, 100, 2, 1.2 + 0.5, 0, 0.1, 0.5, 1]] }); await W(60); }
   await photo('autre'); res.push(['radar', g.ctx.autresAvions().length]);
   // reposer : l'avion se gare là où on l'arrête, on en descend à côté
   mettre(px + 13, sol(px + 13, pz + 40) + 0.02, pz + 40, 0, 0, 0, 0, 0); await W(700); it.action(); await W(1200);
   res.push(['garé', !!g.controls.vehicle, JSON.stringify(jet.userData.rafale), [jet.position, pos].map((q) => q.toArray().map((k) => +k.toFixed(1)))]);
-  g.controls.teleport(px, sol(px, pz + 34) + 0.1, pz + 34, 0); await W(1500); await photo('gare');
+  g.controls.setLook(-2.2, 0.12); await W(1500); await photo('gare');
   return res;
 })()
