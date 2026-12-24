@@ -17,6 +17,8 @@ import { tickFontaines, panache } from './fontaines.js';
 import { currentSeason } from './seasons.js';
 import { PLAN, versPlace } from '../../../shared/bellecour.js';
 
+// teinte du sable (valeurs linéaires) : la gorrhe est rose et poudreuse, le stabilisé du jeu sortait orange vif
+const GORRHE = new THREE.Color(0.66, 0.89, 1.42);
 const plan = (u0, u1, v0, v1, y) => new THREE.PlaneGeometry(u1 - u0, v1 - v0).rotateX(-Math.PI / 2).translate((u0 + u1) / 2, y, (v0 + v1) / 2);
 const uvMetres = (g, k) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / k; uv[i * 2 + 1] = p.getZ(i) / k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
 const anneau = (pts, trous = []) => { const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))); for (const t of trous) s.holes.push(new THREE.Path(t.map(([x, y]) => new THREE.Vector2(x, y)))); return s; };
@@ -42,7 +44,7 @@ export function buildPlaceBellecour(ctx, realCtx, B, { greens = [], gravier }) {
   // (décalage CONSTANT : avec un facteur de pente, le sol passait devant tout ce qui est posé à plat)
   const cale = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -60 };
   const W = 0.32; // bordure de granit
-  poser(uvMetres(plan(E.u0, E.u1, E.v0, E.v1, 0.03), 6.4), withMatiere(new THREE.MeshLambertMaterial({ map: gravier, color: 0xd2dcf0, ...cale }), 'sol', { size: 3.5, bump: 0.55, mix: 0.8, chroma: 0.2 }), 'gorrhe-bellecour');
+  poser(uvMetres(plan(E.u0, E.u1, E.v0, E.v1, 0.03), 6.4), withMatiere(new THREE.MeshLambertMaterial({ map: gravier, color: GORRHE, ...cale }), 'sol', { size: 3.5, bump: 0.55, mix: 0.8, chroma: 0.2 }), 'gorrhe-bellecour');
   const clair = [[B.minX, B.maxX, B.minZ, E.v0 - W], [B.minX, B.maxX, E.v1 + W, B.maxZ], [B.minX, E.u0 - W, E.v0 - W, E.v1 + W], [E.u1 + W, B.maxX, E.v0 - W, E.v1 + W]];
   poser(uvMetres(mergeGeometries(clair.map((q) => plan(...q, 0.03))), 5), withMatiere(new THREE.MeshLambertMaterial({ color: 0xb3a78c, ...cale }), 'sol', { size: 3, bump: 0.5, mix: 0.85, chroma: 0.15 }), 'promenade-bellecour');
   const bord = [[E.u0 - W, E.u1 + W, E.v0 - W, E.v0], [E.u0 - W, E.u1 + W, E.v1, E.v1 + W], [E.u0 - W, E.u0, E.v0, E.v1], [E.u1, E.u1 + W, E.v0, E.v1]];

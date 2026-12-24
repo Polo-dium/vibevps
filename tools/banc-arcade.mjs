@@ -12,7 +12,7 @@ p.on('pageerror', (e) => { erreurs++; console.log('ERREUR', e.message); });
 p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load|net::|favicon/.test(m.text())) console.log('console', m.text().slice(0, 200)); });
 fs.mkdirSync('/tmp/arcade', { recursive: true });
 await p.addInitScript((q) => { localStorage.setItem('lyon_quality', q); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_tuto_done', '1'); localStorage.setItem('lyon_lang', 'fr'); globalThis.__forcePhase = 0.35; }, opt('palier', 'bas'));
-await p.goto(`${opt('url', 'http://localhost:5173')}/?debug&nocadre&meteo=clair`);
+await p.goto(`${opt('url', 'http://localhost:5173')}/?debug&nocadre&meteo=clair&${opt('query', '').replace(/,/g, '&')}`);
 const c = p.locator('input[placeholder="Ton pseudo"]'); await c.waitFor(); const nom = 'Borne' + Date.now() % 10000; await c.fill(nom); await p.locator('#name-go').click();
 await p.waitForFunction(() => window.__game?.cocoVille && window.__game.ctx.vtt);
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
