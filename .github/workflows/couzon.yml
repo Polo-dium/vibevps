@@ -1,0 +1,33 @@
+# Relief à 1 m de la carrière de Couzon (IGN), publié sur la branche
+# `couzon-data` ; à recopier dans client/public/couzon.json.
+name: Carrière de Couzon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/couzon]
+    paths: [tools/fetch-couzon.mjs, .github/workflows/couzon.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  couzon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p out && node tools/fetch-couzon.mjs out/couzon.json
+      - name: Publier sur la branche couzon-data
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b couzon-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Couzon ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" couzon-data
