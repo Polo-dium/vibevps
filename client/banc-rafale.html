@@ -1,0 +1,35 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Banc du Rafale</title>
+<style>body{margin:0;background:#9fb4c8}canvas{display:block}</style><body><script type="module">
+// Banc du Rafale : le modèle seul sur un tarmac. ?palier=eleve|moyen|bas  ?train=0..1  ?gaz=0..1  ?loin
+import * as THREE from 'three';
+const Q = new URLSearchParams(location.search);
+const { detail } = await import('/src/render/detail.js');
+detail.level = Q.get('palier') || 'moyen';
+const { creerRafale } = await import('/src/world/rafale.js');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1200, 700); r.shadowMap.enabled = true;
+r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0xa8c0da); s.fog = new THREE.FogExp2(0xbfd0e2, 0.0006);
+if (detail.high) { const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity = 0.5; }
+s.add(new THREE.HemisphereLight(0xcfe0f5, 0x8a8578, 1.3)); const sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.position.set(12, 20, -9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, far: 60 }); s.add(sun);
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d9094 })); sol.receiveShadow = true; s.add(sol);
+const cam = new THREE.PerspectiveCamera(45, 1200 / 700, 0.05, 900);
+const g = creerRafale(); s.add(g); window.g = g; window.THREE = THREE; window.cam = cam; window.scene = s; window.rend = r;
+await g.userData.charger();
+g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+window.vue = (p, q2, o = {}) => {
+  const { train = 0, gaz = 0, fov = 45, y = 0 } = o;
+  g.position.y = y; g.userData.poser({ train, gaz, t: 1.3 });
+  const q = g.quaternion.setFromEuler(new THREE.Euler(o.tang ?? 0, o.cap ?? 0, o.roul ?? 0, 'YXZ'));
+  g.userData.setInterieur(!!o.bord);
+  if (o.bord) {
+    g.updateMatrixWorld(true);
+    g.userData.tableau(1, { q, p: { x: 0, z: 0 }, vitesse: o.v ?? 180, alt: o.alt ?? 420, gaz, vel: new THREE.Vector3(0.02, -0.03, -1).applyQuaternion(q).multiplyScalar(180), bombe: true, pois: [{ x: 900, z: -1200, emoji: '⛪', nom: 'Basilique' }, { x: -700, z: 300, emoji: '🎡', nom: 'Grande roue' }, { x: 200, z: 1700, emoji: '🏟️', nom: 'Stade' }], avions: [{ x: -500, z: -900 }] });
+    cam.near = 0.03; cam.fov = fov; cam.updateProjectionMatrix(); cam.position.copy(g.localToWorld(new THREE.Vector3(...p))); cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(q2[1] ?? 0, q2[0] ?? 0, 0, 'YXZ')));
+    r.render(s, cam); return r.domElement.toDataURL('image/jpeg', 0.9);
+  } cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...p); cam.lookAt(...q2); r.render(s, cam);
+  return r.domElement.toDataURL('image/jpeg', 0.88);
+};
+window.infos = () => ({ tri: r.info.render.triangles, appels: r.info.render.calls });
+window.pret = true;
+</script></body></html>
