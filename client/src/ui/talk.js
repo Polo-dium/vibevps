@@ -531,7 +531,7 @@ export function createTalk(ctx) {
   function questState() {
     const m = ctx.missions?.current();
     const mine = m && m.mission.npc === npc?.id;
-    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || npc?.passant || (m && !mine));
+    questBtn.classList.toggle('hidden', !ctx.missions || !state.auth || npc?.passant || npc?.sansMission || (m && !mine));
     questBtn.textContent = mine ? '📜 Ma mission' : '📜 Mission';
   }
   questBtn.addEventListener('click', async () => {
@@ -676,6 +676,7 @@ export function createTalk(ctx) {
     oral = null;
     input.value = '';
     line('me', text);
+    ctx.surParole?.(npc.id, text); // (« un rouge ! », world/repas.js)
     const wait = line('npc wait', '…');
     busy = true; barState();
     const cur = npc;
@@ -686,12 +687,13 @@ export function createTalk(ctx) {
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
           ...(dit ? { micro: true, autres: dit.autres } : {}),
-          scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z },
+          scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
         }),
       });
       wait.remove();
       if (npc !== cur) return;
       flagLine(line('npc', out.reply), cur, out.reply);
+      ctx.surReponse?.(cur.id, out.reply);
       sayAloud(out.reply, out.tts, out.emotions).then(() => {
         if (voix() && npc === cur) listenNative(); // à toi de répondre
       });

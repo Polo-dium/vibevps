@@ -24,10 +24,13 @@ import {
   buildGrandeRoue, buildFountain, buildStreetFurniture, buildMurPeint,
   buildPeniches, buildSilure, buildFourviere, buildLamps,
   buildTraboules, buildRiverWorks, composeRiverTerrain, buildConfluence,
-  buildConfluenceMuseum, buildJetpackPad, buildTerrasse,
+  buildConfluenceMuseum, buildJetpackPad, buildTerrasse, buildLouisXIV, makeGravelTexture,
   WATER_Y, BED_Y,
 } from './city.js';
 import { buildTraffic } from './traffic.js';
+import { buildPlaceBellecour, bancsBellecour } from './bellecour.js';
+import { buildGrandeRoueReelle } from './grandeRoue.js';
+import { PLAN as BELLE_PLAN, bellePris, versPlace, versMonde } from '../../../shared/bellecour.js';
 import { buildRooftopBar } from './rooftops.js';
 import { makePavesTexture, pavesReliefPatch } from '../render/paves.js';
 import { addRoof, makeRoofSlopeMaterial, dormerGeometry, chimneyGeometry } from './roofs.js';
@@ -58,7 +61,8 @@ import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
 import { surCourse } from './routeFermee.js';
-import { rendreQuais } from './quaisRues.js';
+import { rendreQuais, rendreLitSec } from './quaisRues.js';
+import { kiosques, H_KIOSQUE } from './kiosques.js';
 import { indexRive, hauteurTerre, casesRive, couperAuQuai, COUPE } from './solQuai.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
 import { buildJardins, lancerOccupation } from './jardins.js';
@@ -68,6 +72,8 @@ import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
 import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
+import { HAUT as HAUT_CANUT, frontsCanut, markCanut, solCanut } from './canutAtelier.js';
+import { buildAteliersEclaires } from './canutsVille.js';
 import { createParkedCars } from './parked.js';
 import { buildStreetSigns } from './streetsigns.js';
 import { currentSeason } from './seasons.js';
@@ -689,6 +695,7 @@ function buildQuayEdges(ctx, mask) {
       );
     }
   }
+  ctx.rive = indexRive(ctx.quayContours); // distance signée au muret (solQuai.js)
   if (!wallPos.length) return;
   const mk = (arr, color) => {
     const geo = new THREE.BufferGeometry();
@@ -1197,10 +1204,11 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       },
     };
 
-    // Pavillon au centre-OUEST : à bonne distance de la grande roue (20,20)
-    // et de la prairie qui occupe l'est de la place. Position tournée avec
-    // la place (portes/bornes/zones réservées suivent).
-    [ARCADE.x, ARCADE.z] = ctx.belleRot.apply(-48 * K, 3 * K);
+    // Salle d'arcade : le pavillon SUD-EST de la place, celui de l'Office du
+    // tourisme (23/12/2026, demande de Polo ; elle était au centre-ouest).
+    // Tout le plan de la place est dans shared/bellecour.js.
+    [ARCADE.x, ARCADE.z] = ctx.belleRot.apply(BELLE_PLAN.arcade.u, BELLE_PLAN.arcade.v);
+    ctx.bancsPlace = bancsBellecour(ctx.belleRot); // (versés dans mobilier.js)
     // Fresque des Lyonnais : peinte sur la VRAIE façade (angle quai
     // Saint-Vincent / rue de la Martinière, 45,7672 N 4,8274 E), choisie
     // parmi les murs OSM à la construction des bâtiments — plus de mur
@@ -1219,13 +1227,10 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         z: (45.7578 - m.lat) * 111132 * sc,
       }));
     }
-    // Stand de tir SUR la place, au nord-est entre la statue et la pelouse
-    // (x local 2→28 ; pelouse et parterres à partir de 34, rangées d'arbres
-    // nord à −40) : ses coordonnées de ville procédurale le posaient en
-    // pleine rue au sud, et sa zone réservée rasait des îlots entiers dont
-    // il ne restait que les rues.
+    // Stand de tir : coin NORD-EST de l'esplanade, le long des arbres et dans
+    // l'axe de la place (23/12/2026, Polo : « là, il est en travers, au milieu »)
     {
-      const [rx, rz] = ctx.belleRot.apply(15 * K, -22 * K);
+      const [rx, rz] = ctx.belleRot.apply(BELLE_PLAN.stand.u, BELLE_PLAN.stand.v);
       RANGE.x = rx;
       RANGE.targetsZ = rz - 8;
       RANGE.backZ = RANGE.targetsZ - 6;
@@ -1290,14 +1295,17 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // les rues qui les longent (quaisRues.js)
     ctx.bridgeSpans = collectBridgeSpans(ctx, data);
     if (mask && full) {
+      const { n, res } = mask, origine = mask.grid.slice();
+      const sec = rendreLitSec(mask, data.waterPolys, data.water.filter((b) => b.cx).map((b) => ({
+        cx: (z) => riverCx(b, z), half: riverHalf(b), zMin: b.zMin, zMax: b.zMax,
+      })), { garde: (x, z) => mask.extensions.some((e) => e.contains(x, z)) });
       const q = rendreQuais(mask, data.roads ?? [], ctx.bridgeSpans);
-      const { n, res } = mask;
       // l'ancien masque, pour les tris qui précèdent un rand() partagé
       mask.eauOrigine = (x, z) => {
         const c = Math.floor((x + bound) / res), r = Math.floor((z + bound) / res);
-        return (c >= 0 && r >= 0 && c < n && r < n && q.origine[r * n + c] === 1) || mask.extensions.some((e) => e.contains(x, z));
+        return (c >= 0 && r >= 0 && c < n && r < n && origine[r * n + c] === 1) || mask.extensions.some((e) => e.contains(x, z));
       };
-      ctx.quaisRendus = { mailles: q.mailles, metres: q.metres, flaques: q.flaques };
+      ctx.quaisRendus = { mailles: q.mailles, metres: q.metres, flaques: q.flaques, sec };
     }
     // Vrai relief si le JSON l'a (tools/relief.mjs), sinon ellipsoïdes
     const relief = data.relief ? makeReliefFn(data.relief) : null;
@@ -1488,6 +1496,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) ctx.railCanopies = markRailCanopies(data);
   if (full) console.info('🚇 Passages', JSON.stringify(ctx.passages = markPassages(data))); // halles de gare, rues couvertes, porches (passages.js)
   if (full) markBouchon(data); // le Bouchon des Gones, au bas du Chemin Neuf (restoBouchon.js)
+  if (full) markCanut(data); // l'atelier de canut de la rue Dumenge (canutAtelier.js)
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
   buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
@@ -1503,6 +1512,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
   if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
+  // hautes fenêtres d'ateliers de canuts, éclairées tard, et leur bistanclaque (canutsVille.js)
+  if (full) { try { ctx.ateliersCanuts = buildAteliersEclaires(ctx, { onRoad: makeRoadTest(data.roads ?? [], 0) }); } catch (e) { console.warn('ateliers :', e); } }
   if (/[?&]debug/.test(location.search)) Object.assign(ctx, { auditMurs: ctx.murDecor, auditPieds: ctx.murPieds }); // tools/eval-pieds.js
   ctx.murDecor = ctx.murPieds = null;
   // immeubles 1900 d'angle : corniches, dôme et balcons des rotondes (rotondes.js)
@@ -1544,6 +1555,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // nu. Plantés ici sur la VRAIE berge (ctx.quayContours, comme les
   // lampadaires), sur la promenade à 2,4 m du parapet, tous les 10 m, par
   // ctx.extraTreeSpots (aucun rand() décalé).
+  // Passerelles piétonnes des fleuves, AVANT les arbres et les lampadaires : leurs
+  // rampes descendent sur la place du quai, rien ne doit y pousser (24/12/2026)
+  if (full) buildPasserelles(ctx, data, { onRoad: makeRoadTest((data.roads ?? []).filter((r) => r.w >= 5.5), 0.4) });
   if (full && ctx.quayContours?.length) {
     const onRoad = makeRoadTest(data.roads ?? [], 1.2);
     const quai = [];
@@ -1556,7 +1570,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         const x = pts[i][0] + perps[i][0] * sgn * 2.4, z = pts[i][1] + perps[i][1] * sgn * 2.4;
         if (Math.abs(x) > bound - 8 || Math.abs(z) > bound - 8) continue;
         if (ctx.waterMask?.isWater(x, z) || onRoad(x, z) || ctx.onTram?.(x, z) || ctx.theatre?.covers(x, z)) continue;
-        if (ctx.basPortAt?.(x, z)) continue;
+        if (ctx.basPortAt?.(x, z) || ctx.surPasserelle?.(x, z)) continue;
         const ty = ctx.terrainHeight?.(x, z) ?? 0;
         if (ty < -0.5) continue;
         let hit = false;
@@ -1584,17 +1598,26 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Lieux de gameplay (zones déjà déblayées des bâtiments OSM)
   const BELLE = BELLE_RECT ?? BELLECOUR;
   await pause('La place Bellecour…', 92);
-  buildBellecour(belleCtx(ctx), BELLE, full);
+  if (ctx.belleRot) {
+    const bc = belleCtx(ctx);
+    buildLouisXIV(bc, -2 * MAP.k, 6 * MAP.k);
+    buildPlaceBellecour(bc, ctx, BELLE, { greens: data.greens ?? [], gravier: makeGravelTexture() });
+  } else buildBellecour(belleCtx(ctx), BELLE);
   // Jetpack sur la place, côté sud-ouest près du jardin (à l'écart du
   // cercle de spawn et du pavillon arcade) — position tournée avec la place
   const [jpX, jpZ] = ctx.belleRot
-    ? ctx.belleRot.apply(BELLE.minX + 10 * K, BELLE.maxZ - 10 * K)
+    ? ctx.belleRot.apply(...BELLE_PLAN.jetpack)
     : [full ? BELLE.minX + 10 : BELLE.maxX - 8, BELLE.maxZ - 10];
   buildJetpackPad(ctx, jpX, jpZ);
   buildMurPeint(ctx);
   if (full) console.info('🖼️ Murs peints', JSON.stringify(buildMursPeints(ctx, makeRoadTest(data.roads ?? []))));
-  buildGrandeRoue(ctx);
-  buildFountain(ctx);
+  if (ctx.belleRot) {
+    const [x, z] = ctx.belleRot.apply(BELLE_PLAN.roue.u, BELLE_PLAN.roue.v);
+    buildGrandeRoueReelle(ctx, { x, z, yaw: ctx.belleRot.yaw });
+  } else {
+    buildGrandeRoue(ctx);
+    buildFountain(ctx);
+  }
   buildStreetFurniture(ctx);
   buildPeniches(ctx, data.water);
   // Péniches amarrées du quai Augagneur (rive gauche du Rhône)
@@ -1662,9 +1685,6 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildPlacesLyon(ctx, data.scale ?? 0.5);
     // Fêtes de la ville selon la vraie date (marché de Noël place Carnot…)
     buildCalendarEvents(ctx, data.scale ?? 0.5);
-    // Passerelles piétonnes de la Saône (Palais de Justice, Saint-Georges,
-    // Saint-Vincent) — absentes des rues OSM du jeu
-    buildPasserelles(ctx, data);
     // Le théâtre et son concert permanent (un morceau de l'album par jour)
     buildTheatre(ctx, ctx.theatre);
     buildConcert(ctx, ctx.theatre);
@@ -1723,7 +1743,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const onRoad = makeRoadTest(data.roads ?? [], 0.4);
     buildMobilier(ctx, lampes, { onRoad });
     if (ctx.shopFronts) ctx.shopFronts = ctx.shopFronts.filter(notOnPartyWall(ctx)); // pas devant un mur mitoyen
-    buildVitrinesNuit(ctx, [...(ctx.shopFronts ?? []), ...frontsBouchon(ctx)]); // la nuit, la lumière des vitrines sur le trottoir
+    buildVitrinesNuit(ctx, [...(ctx.shopFronts ?? []), ...frontsBouchon(ctx), ...frontsCanut(ctx)]); // la nuit, la lumière des vitrines sur le trottoir
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
     buildSignalisation(ctx, data, { onRoad }); // sens interdits, poteaux d'incendie, boîtes aux lettres
   }
@@ -1846,7 +1866,7 @@ export function buildTerrainMesh(ctx, bound, data) {
   const banW = new Float32Array(pos.count);
   // sol coupé net sur la ligne du muret des quais (solQuai.js)
   const H0 = ctx.terrainMeshHeight ?? ctx.terrainHeight;
-  const rive = ctx.waterMask && ctx.quayContours?.length ? indexRive(ctx.quayContours) : null;
+  const rive = ctx.waterMask && ctx.quayContours?.length ? ctx.rive ?? indexRive(ctx.quayContours) : null;
   const terre = rive && hauteurTerre(H0, rive, BED_Y), auQuai = rive && casesRive(rive, size, seg);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -2416,7 +2436,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
         acc = 0;
         const x = pts[i][0] + perps[i][0] * sgn * 3.5;
         const z = pts[i][1] + perps[i][1] * sgn * 3.5;
-        if (!ctx.waterMask?.isWater(x, z)) {
+        if (!ctx.waterMask?.isWater(x, z) && !ctx.surPasserelle?.(x, z)) {
           // sens du quai et côté terre (mobilier.js : bancs face à l'eau)
           const tx = pts[i][0] - pts[i - 1][0], tz = pts[i][1] - pts[i - 1][1], tl = Math.hypot(tx, tz) || 1;
           const sp = [x, z];
@@ -2442,7 +2462,10 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
     const B = ctx.bellecourRect ?? BELLECOUR;
     const n = ctx.bellecourRect ? Math.round(11 * MAP.k) : 8;
     const rot = ctx.belleRot ? ctx.belleRot.apply : (x, z) => [x, z];
-    for (let i = 0; i < n; i++) {
+    // vraie place : autour de l'esplanade, dans le mail et aux bassins (autant de lampadaires
+    // qu'avant : le mobilier des rues se tire d'après leur rang)
+    if (ctx.belleRot && n === 22) for (const [u, v] of BELLE_PLAN.lampes) spots.push(rot(u, v));
+    else for (let i = 0; i < n; i++) {
       const x = B.minX + 6 + i * ((B.maxX - B.minX - 12) / (n - 1));
       spots.push(rot(x, B.minZ + 1.5), rot(x, B.maxZ - 1.5));
     }
@@ -2524,7 +2547,9 @@ function osmTraboules(ctx, hillDef) {
         const [x, z] = (RANGE.rot?.apply ?? ((px, pz) => [px, pz]))(RANGE.x + RANGE.width / 2 + 3, RANGE.counterZ + 4);
         return { x, z, ry: Math.PI + (RANGE.rot?.yaw ?? 0) };
       })(),
-      b: { x: ARCADE.x + 12, z: ARCADE.z, ry: Math.PI / 2 },
+      b: RANGE.rot
+        ? (([x, z]) => ({ x, z, ry: Math.atan2(-Math.cos(RANGE.rot.yaw), Math.sin(RANGE.rot.yaw)) }))(versMonde(...BELLE_PLAN.traboule))
+        : { x: ARCADE.x + 12, z: ARCADE.z, ry: Math.PI / 2 },
       loreAB: '🚪 Raccourci de gone : du stand de tir à la salle d’arcade.',
       loreBA: '🚪 Sortie secrète de l’arcade, côté stand de tir.',
     },
@@ -2674,8 +2699,9 @@ function reservedRects() {
   }
   const rects = [
     placeRect,
-    { minX: ARCADE.x - ARCADE.w / 2 - 9, maxX: ARCADE.x + ARCADE.w / 2 + 9, minZ: ARCADE.z - ARCADE.d / 2 - 11, maxZ: ARCADE.z + ARCADE.d / 2 + 11 },
-    { minX: RANGE.x - RANGE.width / 2 - 7, maxX: RANGE.x + RANGE.width / 2 + 7, minZ: RANGE.backZ - 7, maxZ: RANGE.counterZ + 10 },
+    // (sur la vraie place, déjà couverte par placeRect : leur boîte droite mordrait sur les îlots voisins)
+    ...(BELLE_YAW != null ? [] : [{ minX: ARCADE.x - ARCADE.w / 2 - 9, maxX: ARCADE.x + ARCADE.w / 2 + 9, minZ: ARCADE.z - ARCADE.d / 2 - 11, maxZ: ARCADE.z + ARCADE.d / 2 + 11 },
+    { minX: RANGE.x - RANGE.width / 2 - 7, maxX: RANGE.x + RANGE.width / 2 + 7, minZ: RANGE.backZ - 7, maxZ: RANGE.counterZ + 10 }]),
   ];
   // Mur peint autonome (ville sans façade cible) : on lui dégage la place
   if (!MUR_PEINT.onFacade) {
@@ -2889,6 +2915,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   const toitsMap = full ? ctx.toitsReels ?? null : null;
   const toitsStats = { trouves: 0, pentes: 0, couleurs: 0 };
   const toitsListe = [];
+  const kiosque = full ? kiosques(data.buildings, (b) => b.monument || b.resto || !!toitsMap?.get(cleBatiment(b))) : null;
+  ctx.kiosques = kiosque?.size;
   for (let bi = 0; bi < data.buildings.length; bi++) {
     if (bi && bi % 1500 === 0) await ctx.buildPause?.('Les immeubles… ' + Math.round((100 * bi) / data.buildings.length) + ' %', 80);
     const b = data.buildings[bi];
@@ -2896,7 +2924,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // VRAIS TOITS (world/toitsReels.js) : hauteur de façade réelle de la
     // Métropole — aucun rand() n'en dépend, la séquence reste identique
     const tr = toitsMap ? toitsMap.get(cleBatiment(b)) ?? null : null;
-    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; }
+    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; } else if (kiosque?.has(bi)) h = Math.min(h, H_KIOSQUE);
     const pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
     if (pts.length < 3) continue;
@@ -2925,13 +2953,22 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // la chaussée du quai OSM passe entre l'eau et les premières façades.
     if (ctx.waterMask) {
       const D = 4;
-      const eau = ctx.waterMask.eauOrigine ?? ctx.waterMask.isWater;
-      const nearW = (x, z) => eau(x, z) || eau(x + D, z) || eau(x - D, z) || eau(x, z + D) || eau(x, z - D);
+      const pres = (eau) => {
+        const nearW = (x, z) => eau(x, z) || eau(x + D, z) || eau(x - D, z) || eau(x, z + D) || eau(x, z - D);
+        return nearW(cx, cz) || pts.some(([x, z]) => nearW(x, z));
+      };
       // Test sur les VRAIS sommets (et le centre), pas les coins de la
       // boîte englobante : celle d'un grand bâtiment en biais (Hôtel-Dieu)
       // débordait sur le fleuve et l'immeuble entier disparaissait, ne
       // laissant que les allées de ses cours.
-      if (nearW(cx, cz) || pts.some(([x, z]) => nearW(x, z))) continue;
+      // (24/12/2026) immeubles que l'ancien lit trop large effaçait (Saint-Paul, quai
+      // Saint-Vincent) : rebâtis, avec leur propre tirage — les autres ne changent pas
+      const M = ctx.waterMask;
+      if (pres(M.eauOrigine ?? M.isWater)) {
+        if (!M.eauOrigine || pres(M.isWater)) continue;
+        rand = tirageRendus;
+        ctx.immeublesDesQuais = (ctx.immeublesDesQuais ?? 0) + 1;
+      }
     }
 
     // Sens horaire (vu de dessus) pour des normales de murs vers l'extérieur
@@ -3089,10 +3126,15 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     const solResto = b.resto ? solBouchon(ctx.terrainHeight) : 0;
     const etageR = b.resto ? (y1 - solResto) / Math.max(1, Math.round((y1 - solResto) / FLOOR_M)) : 0;
     if (b.resto) ctx.bouchonResto = { pts, sol: solResto, haut: solResto + etageR };
+    // ATELIER DE CANUT : même principe, sous un plafond de 4 m (canutAtelier.js)
+    const solC = b.canut ? solCanut(ctx.terrainHeight) : 0, nC = b.canut ? Math.max(1, Math.round((y1 - solC - HAUT_CANUT) / FLOOR_M)) : 0;
+    if (b.canut) ctx.canutRdc = { pts, sol: solC, haut: solC + HAUT_CANUT, teinte: wallColor.getHex() };
+    const rdc = b.resto || b.canut; // rez-de-chaussée bâti ailleurs
+    const solRdc = b.resto ? solResto : solC + HAUT_CANUT - (nC && (y1 - solC - HAUT_CANUT) / nC);
     // HALLE OUVERTE / IMMEUBLE SUR PILOTIS (passages.js) : murs seulement
     // au-dessus de `yMurBas` — bandeau de 1,2 m sous le toit d'une halle,
     // étages au-dessus d'un rez-de-chaussée ouvert de 4,8 m sur une rue
-    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : b.resto ? ctx.bouchonResto.haut : y0;
+    const yMurBas = b.auvent ? y1 - 1.2 : b.pilotis ? Math.min(y1 - 3, yBase + b.pilotis) : b.resto ? ctx.bouchonResto.haut : b.canut ? ctx.canutRdc.haut : y0;
     // Murs (contour + cours)
     for (let ri = 0; ri < rings.length; ri++) for (let i = 0; i < rings[ri].length; i++) {
       const ring = rings[ri];
@@ -3118,7 +3160,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // rez-de-chaussée et les vitrines flottaient sur une marche de béton
       // de 0,5 à 4 m (8 % des façades). On ne fait que DESCENDRE (jamais
       // sous la jupe) : un tablier de pont voisin ne remonte rien.
-      const wBas = b.resto ? solResto : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
+      const wBas = rdc ? solRdc : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
       // Nombres ENTIERS de fenêtres : plus jamais de dernier étage coupé
       // (la cellule s'étire légèrement au lieu d'être tronquée)
       // Étages comptés DEPUIS LE TROTTOIR (yBase), pas depuis le bas de la
@@ -3152,16 +3194,16 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       }
       // RUE EN PENTE (23/12/2026, piedMurs.js) : les étages de niveau comptés
       // depuis le bout HAUT du trottoir (`wBase`), le rez-de-chaussée descendu
-      // travée par travée. Murs aveugles et bouchon : comme avant.
+      // travée par travée. Murs aveugles, bouchon et atelier de canut : comme avant.
       const travees = proj ? 1 : u - u0;
-      const boutiques = ring === pts && full && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
+      const boutiques = ring === pts && full && !b.canut && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
       const px = -(z2 - z1) / len * 0.6, pz = (x2 - x1) / len * 0.6; // 60 cm devant le mur (contour comme cours)
-      const P = full && !blind && !b.resto ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
+      const P = full && !blind && !rdc ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
       const wBase = P ? P.haut : wBas;
-      const vTop = P ? P.vTop : Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
-      const vBot = b.resto ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = b.resto ? yMurBas : y0;
+      const vTop = P ? P.vTop : b.canut ? nC + 1 : Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
+      const vBot = rdc ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = rdc ? yMurBas : y0;
       const piedA = P && !P.plat ? P.g[0] : wBase, piedB = P && !P.plat ? P.g[travees - 1] : wBase;
-      if (full && !blind && ring === pts && !b.resto)
+      if (full && !blind && ring === pts && !rdc)
         fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, wBase, y1 - wBase, u0, u - u0, vTop, wallColor);
       const panneau = (ta, tb, ya, yb, ua, ub, va, vb) => {
         const xa = x1 + (x2 - x1) * ta, za = z1 + (z2 - z1) * ta, xb = tb === 1 ? x2 : x1 + (x2 - x1) * tb, zb = tb === 1 ? z2 : z1 + (z2 - z1) * tb;
@@ -3190,7 +3232,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         if (vTop >= 3) C.push(x1, z1, x2, z2, wBase + fh, nx, nz, wallColor.r, wallColor.g, wallColor.b, 1);
       }
       // jardinières, descentes d'eau et portes (fenetres.js) : 16 valeurs par mur
-      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5 && !b.resto) {
+      if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5 && !rdc) {
         const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
         (ctx.murDecor ??= []).push(x1, z1, x2, z2, wBase, y1, vTop, nx, nz, ringH[ri][i], ringH[ri][(i + 1) % ring.length],
           proj ? u0 : -1, wallColor.r, wallColor.g, wallColor.b, P && !P.plat ? (ctx.murPieds ??= []).length : -1);
@@ -4667,15 +4709,21 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // ARBRES RÉELS (17/12/2026, world/arbresLidar.js) : là où le LiDAR de la
   // Métropole couvre la carte, les arbres inventés laissent la place aux
   // vrais — position, hauteur et largeur de couronne relevées. Restent
-  // dessinés à la main : Bellecour (rangées, stand de tir) et les places
-  // habillées (plans de squares.js).
+  // dessinés à la main : les places habillées (plans de squares.js).
+  // BELLECOUR prend ses VRAIS arbres (23/12/2026) : doubles rangées au nord et
+  // à l'est, mail de tilleuls au sud, platanes de l'ouest ; `bellePris`
+  // (shared/bellecour.js) garde l'esplanade et les lieux de jeu dégagés.
   const L = ctx.arbresLidar;
   if (L && full) {
     const tL = performance.now();
     const B = ctx.bellecourRect, plans = Object.values(ctx.placePlans ?? {});
     const bx = L.box, inLidar = (x, z) => x > bx.x0 + 20 && x < bx.x1 - 20 && z > bx.z0 + 20 && z < bx.z1 - 20;
-    const inBelle = (x, z) => B && x > B.minX - 3 && x < B.maxX + 3 && z > B.minZ - 3 && z < B.maxZ + 3;
-    const dessine = (x, z) => inBelle(x, z) || plans.some((p) => p.has?.(x, z));
+    const surPlace = (x, z) => { // [u, v] dans la place (marge de la zone réservée comprise), sinon null
+      if (!B || !ctx.belleRot) return null;
+      const [u, v] = versPlace(x, z, ctx.belleRot);
+      return u > B.minX - 4.5 && u < B.maxX + 4.5 && v > B.minZ - 4.5 && v < B.maxZ + 4.5 ? [u, v] : null;
+    };
+    const dessine = (x, z) => plans.some((p) => p.has?.(x, z));
     const garde = valid.filter((t) => !inLidar(t[0], t[1]) || dessine(t[0], t[1]));
     const retires = valid.length - garde.length;
     let poses = 0;
@@ -4687,7 +4735,16 @@ export function buildGreenery(ctx, data, rand, full = false) {
     // bord — l'arbre était rejeté, et les montées de Fourvière sortaient en saignées nues dans le bois. On
     // cherche son pied au bord de la rue (jusqu'à un rayon de couronne + 2 m) ; le houppier la recouvre.
     const DIRS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
-    const libre = (x, z) => !onRoad(x, z) && !inWater(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
+    // les vrais arbres ne consomment aucun rand() : eau d'aujourd'hui (les quais rendus à la terre
+    // gardent leurs platanes), pas contre le muret (bouquinistes) ni sur une passerelle
+    const W = ctx.waterMask;
+    const mouille = (x, z) => {
+      if (!W) return inWater(x, z);
+      if (W.isWater(x, z)) return true;
+      const pres = W.isWater(x + 6, z) || W.isWater(x - 6, z) || W.isWater(x, z + 6) || W.isWater(x, z - 6);
+      return (pres && (ctx.rive?.lire(x, z)?.d ?? 9) < 1.9) || !!ctx.surPasserelle?.(x, z);
+    };
+    const libre = (x, z) => !onRoad(x, z) && !mouille(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
     const auBord = (x, z, r) => {
       for (let d = 2; d <= r + 2; d += 1.5) {
         for (const [ux, uz] of DIRS) if (libre(x + ux * d, z + uz * d) && libre(x + ux * (d + 0.8), z + uz * (d + 0.8))) return [x + ux * (d + 0.8), z + uz * (d + 0.8)];
@@ -4700,12 +4757,14 @@ export function buildGreenery(ctx, data, rand, full = false) {
       const h = L.h[i];
       if (h < 4) { non('petit'); continue; }
       if (dessine(x, z)) { non('dessine'); continue; }
-      if (inWater(x, z)) { non('eau'); continue; }
-      if (inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
+      if (mouille(x, z)) { non('eau'); continue; }
+      const surB = surPlace(x, z);
+      if (surB && bellePris(...surB, 1.2, L.r[i])) { non('bellecour'); continue; }
+      if (!surB && inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }
       if (onFicelle(x, z)) { non('ficelle'); continue; }
       if (onRoad(x, z)) {
         const b = h >= 7 ? auBord(x, z, Math.min(7, L.r[i])) : null;
-        if (!b || dessine(b[0], b[1]) || (inReserved(b[0], b[1]) && !inPark(b[0], b[1]))) { non('rue'); continue; }
+        if (!b || dessine(b[0], b[1]) || (inReserved(b[0], b[1]) && !inPark(b[0], b[1]) && !surPlace(b[0], b[1]))) { non('rue'); continue; }
         x = b[0]; z = b[1]; deplaces++;
       }
       if (ctx.onTram?.(x, z)) { non('voie'); continue; }

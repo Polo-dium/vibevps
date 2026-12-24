@@ -19,6 +19,7 @@
 // Playwright + Chrome (rendu logiciel SwiftShader en headless : lent, ~1 à
 // 3 s par image en Élevé, mais fidèle). Écrit <out>/<lieu>-<heure>.jpg et
 // <out>/stats.json (draw calls, triangles, portée par lieu).
+import { REPERE, versMonde } from '../shared/bellecour.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -67,6 +68,7 @@ const terJs = (monter, apres = null, regard = 0, lat = -1.9) => `
     g.controls.setLook(g.controls.yaw + ${regard} * Math.PI / 2, -0.06);
   }
 `;
+const BL = (u, v, du, dv, pitch = 0, o = {}) => { const [x, z] = versMonde(u, v), c = Math.cos(REPERE.yaw), s = Math.sin(REPERE.yaw); return { x, z, yaw: Math.atan2(-(du * c + dv * s), du * s - dv * c), pitch, ...o }; };
 const LIEUX = {
   // pied des façades en pente (tools/eval-pieds.js, 23/12/2026) : rez-de-chaussée enterrés avant ce jour
   pied1: { x: -40, z: -2837, yaw: -0.62, pitch: 0.05 }, // Croix-Rousse
@@ -255,7 +257,15 @@ const LIEUX = {
   bouchonfond: { x: -449.4, z: -446.2, yaw: 2.6, pitch: -0.05 }, // la salle vers le sud
   bouchonrue: { x: -444.8, z: -446.4, yaw: 1.3, pitch: 0 }, // du comptoir vers la rue
   bouchonnord: { x: -443, z: -459, yaw: 3.0, pitch: 0.04 }, // sa façade rue de la Bombarde
-  gaspard: { from: 'bouquinistes', dx: 2.6, dz: 1.2, yaw: 1.57, pitch: -0.03 },
+  // l'atelier du Père Joannès, rue Dumenge (canutAtelier.js)
+  canutrue: { x: 140.5, z: -2100.6, yaw: 0, pitch: 0.16 },
+  canutporte: { x: 135.4, z: -2105.6, yaw: -0.35, pitch: 0.02 },
+  canutsalle: { x: 136.5, z: -2111.4, yaw: -1.12, pitch: 0.02 }, // le pas de la porte
+  canutmetier: { x: 137.9, z: -2111.1, yaw: -1.35, pitch: 0.12 }, // les deux métiers de près
+  canutfond: { x: 138.4, z: -2115.3, yaw: 0.75, pitch: -0.06 }, // casier, registre, soupente
+  canutdos: { x: 143.6, z: -2115.4, yaw: 3.0, pitch: 0.1 }, // les métiers vus du fond
+  canutnuit: { x: 160, z: -2098, yaw: 0.9, pitch: 0.2 }, // la rue, le soir
+  gaspard: { from: 'bouquinistes', dx: 1.6, dz: 0.4, yaw: 1.45, pitch: -0.03 },
   bouchon2: { x: -462, z: -446, yaw: -1.6, pitch: 0.03 }, // sa façade ouest
   chneuf2: { x: -545, z: -350, yaw: 2.9, pitch: 0.02 },
   gourg: { x: -640, z: -36, yaw: -0.95, pitch: -0.12 }, // montée du Gourguillon, moitié haute
@@ -291,6 +301,12 @@ const LIEUX = {
   darse: { x: -1226, z: 1686, hauteur: 9, yaw: -2.13, pitch: -0.105 },
   orange: { x: -1412, z: 2042, hauteur: 5, yaw: -2.04, pitch: 0.045 },
   vert: { x: -1340, z: 2563, hauteur: 5, yaw: -1.84, pitch: 0.035 },
+  // place Bellecour refaite (23/12/2026) : repère (u, v) de shared/bellecour.js, regard vers (du, dv)
+  bellehaut: { x: 20, z: 190, yaw: 0, pitch: -0.55, hauteur: 120 }, bellehautest: { x: 190, z: 40, yaw: 1.5, pitch: -0.5, hauteur: 90 },
+  bellesol: BL(-24, 26, 1, -0.25, 0.1), bellefacade: BL(101.5, 5, 0, 1, 0.08), belleporte: BL(91, 21, 0.62, 1, 0.12), bellearriere: BL(80, 62, 1, -0.75, 0.1),
+  bellesalle: BL(101.5, 34.6, 0.12, 1, 0.08), bellesalle2: BL(88, 47.5, 1, -0.55, 0.06), bellesalle3: BL(114, 36.5, -1, 0.62, 0.1), bellejumeau: BL(-68, 14, -0.45, 1, 0.08),
+  belleroue: BL(6, -8, 1, -0.16, 0.36), bellepied: BL(40, -2, 1, -0.72, 0.3), bellenacelle: { ...BL(58, -18, -1, 0, -0.16), js: 'const r = g.ctx.grandeRoue, i = [...Array(28).keys()].sort((a, b) => r.cabine(b)[0] - r.cabine(a)[0])[0]; r.monter(i); await new Promise((f) => setTimeout(f, 300));' },
+  bellestand: BL(94, -24, 0, -1, -0.02), bellestand2: BL(70, -30, 1, -0.45, 0), bellerond: BL(-36, 72, -1, 0.4, -0.02), belletri: BL(60, 63, -1, 0.72, -0.08), bellemail: BL(0, 64, -1, 0.02, 0.05), bellenord: BL(-96, -72, 1, 0.02, 0.06), belleex: BL(-100, 46, -1, 0.66, 0.16),
   bellecour: { from: 'roi', dx: -150, dz: 70, to: 'roi', pitch: 0.03 },
   saintjean: { from: 'place-saint-jean', dx: -30, dz: 0, to: 'saint-jean', pitch: 0.16 },
   fourviere: { from: 'belvedere-fourviere', dx: 2, dz: 6, to: 'hotel-dieu', pitch: -0.1 }, // à la balustrade
@@ -403,6 +419,13 @@ const LIEUX = {
   // assis sur le banc de bancrue (interaction « S'asseoir » de mobilier.js)
   assis: { x: 75.65, z: 144.95, yaw: 2.87, pitch: 0, js: "const gate = g.ctx.interactables.find((i) => /asseoir/i.test(i.label)); for (const u of g.ctx.updatables) { try { u(0.3); } catch {} } gate?.action();" },
   bancquai: { x: -218.76, z: -490.88, yaw: -1.762, pitch: -0.15 },
+  // quais de Saône au ras du contour OSM (quaisRues.js rendreLitSec), rampes des passerelles, bouquinistes
+  passpalais: { x: -252, z: -446, yaw: -1.95, pitch: -0.04 }, // la place devant le Palais, bout de la passerelle
+  passpalaisair: { x: -228, z: -470, hauteur: 34, yaw: 3.0, pitch: -0.5 },
+  passest: { x: -52, z: -378, yaw: 1.25, pitch: 0.02 },
+  bouquins: { x: -50, z: -742, yaw: 2.95, pitch: -0.12 },
+  bouquinsair: { x: -95, z: -760, hauteur: 22, yaw: -1.9, pitch: -0.45 },
+  saintpaul: { x: -170, z: -830, hauteur: 32, yaw: 1.45, pitch: -0.32 },
   // plaques de fonte (regards.js) et arceaux à vélos (mobilier.js), 15/12/2026
   // pas de porte des commerces (devantures.js), 15/12/2026
   ardoise: { x: -117.75, z: -128.94, yaw: 0.098, pitch: -0.22 },
@@ -513,6 +536,8 @@ for (const depart of serie ? [HEURES[0]] : HEURES) {
   fs.writeFileSync(path.join(OUT, 'pois.json'), JSON.stringify(pois, null, 1));
   // --eval=fichier.js : expression évaluée dans la page, monde prêt (diagnostic)
   if (arg('eval', '')) console.log('eval', JSON.stringify(await page.evaluate(fs.readFileSync(arg('eval', ''), 'utf8')), null, 1));
+  // un script peut laisser des images : window.__vues = { nom: dataURL jpeg }
+  for (const [nom, d] of Object.entries(await page.evaluate(() => window.__vues ?? {}))) fs.writeFileSync(path.join(OUT, `${nom}.jpg`), Buffer.from(d.split(',')[1], 'base64'));
   // --ecran : capture de la PAGE juste après --eval (HUD et panneaux HTML compris ; les photos des lieux ne prennent que le canvas)
   if (process.argv.includes('--ecran')) await page.screenshot({ path: path.join(OUT, 'ecran.png') });
   for (const heure of serie ? HEURES : [depart]) {

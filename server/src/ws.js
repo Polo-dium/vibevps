@@ -7,6 +7,8 @@ import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
+import { soieDe } from './canuts.js';
+import { bijouxDe } from './cristaux.js';
 import { emValide } from '../../shared/emotes.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
@@ -104,9 +106,10 @@ export function setupWs(httpServer) {
           lastBombAt: 0,
           lastChatAt: 0,
           lastDamagedAt: 0,
+          so: soieDe(player.id), bj: bijouxDe(player.id),
         };
         const others = [...players.entries()].map(([oid, o]) => ({
-          id: oid, name: o.name, p: o.p, ry: o.ry,
+          id: oid, name: o.name, p: o.p, ry: o.ry, so: o.so || undefined, bj: o.bj || undefined, // ce qu'il porte : foulard (canuts.js), bijoux (cristaux.js)
         }));
         others.push(...arena.roster()); // les bots de l'arène sont des « joueurs »
 
@@ -133,7 +136,7 @@ export function setupWs(httpServer) {
         // de suite l'état complet de chacun (arme, voiture, équipement…)
         const tous = [...players].filter(([oid, o]) => oid !== id && o.txt).map(([, o]) => o.txt);
         if (tous.length) ws.send(`{"t":"states","s":[${tous.join(',')}]}`);
-        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0 }, id);
+        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0, so: entry.so || undefined, bj: entry.bj || undefined }, id);
         if (friend) {
           const friendEntry = players.get(friend.id);
           if (friendEntry?.ws.readyState === friendEntry.ws.OPEN) {
@@ -161,9 +164,9 @@ export function setupWs(httpServer) {
         // pour un AVION chez les autres)
         me.veh = Math.min(3, Math.max(0, Math.floor(Number(msg.veh) || 0)));
         // Ce qu'on utilise, vu par les autres (champs optionnels, bornés) :
-        // `eq` bits (1 jetpack, 2 parachute, 4 pédalo), `vt` modèle de la
+        // `eq` bits (1 jetpack, 2 parachute, 4 pédalo… 256 wingsuit : enginCodes.js), `vt` modèle de la
         // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
-        me.eq = Math.min(255, Math.max(0, Math.floor(Number(msg.eq) || 0)));
+        me.eq = Math.min(511, Math.max(0, Math.floor(Number(msg.eq) || 0)));
         me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
         me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
@@ -737,6 +740,18 @@ export function setSanctionHook(fn) { sanctionHook = fn; }
 // Message à toutes les connexions d'un COMPTE (playerId)
 export function sendToPlayer(playerId, obj) {
   for (const e of players.values()) if (e.playerId === playerId) sendTo(e, obj);
+}
+
+/** ce que porte un joueur a changé : foulard (`m`, canuts.js), bijoux (`bj`, cristaux.js) */
+function annoncerTenue(playerId, k, v) {
+  for (const [id, e] of players) if (e.playerId === playerId) { e[k] = v; broadcast({ t: 'soie', id, m: e.so, bj: e.bj }); }
+}
+export const annoncerSoie = (playerId, rang) => annoncerTenue(playerId, 'so', rang);
+export const annoncerBijoux = (playerId, bj) => annoncerTenue(playerId, 'bj', bj);
+/** où est ce joueur, d'après ses propres états (Chamonix décalé de 60 km) ; null : hors ligne */
+export function positionDe(playerId) {
+  for (const e of players.values()) if (e.playerId === playerId) return e.p;
+  return null;
 }
 
 // Compte banni : coupé tout de suite

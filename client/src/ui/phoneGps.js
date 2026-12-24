@@ -47,7 +47,7 @@ export function activityCategory(poi) {
   const id = String(poi.id ?? '').toLowerCase();
   const nom = String(poi.nom ?? '').toLowerCase();
   if (/^(grand-prix|course|race|route-depart|valange|choulans|drift|sarra-)/.test(id) || /\b(course|grand prix|drift|valange cup)\b/.test(nom)) return 'Courses';
-  if (/^(arcade|petanque|parkour|peche|stand|guignol|theatre|roue|concert|embarcadere|avion-rc|motoneiges)/.test(id)) return 'Loisirs';
+  if (/^(arcade|petanque|parkour|peche|stand|guignol|theatre|roue|concert|embarcadere|avion-rc|motoneiges|atelier-canuts)/.test(id)) return 'Loisirs';
   if (/^(cafe-|bouchon$|marche-|peniches|sucre$)/.test(id)) return 'Sorties';
   if (/^(aeroport|ficelle|velov-|motos$|gare-|train-|remontee-)/.test(id)) return 'Mobilité';
   return null;

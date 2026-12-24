@@ -1,5 +1,6 @@
 import './ui/entractes.css';
 import './ui/styles.css';
+import './ui/repas.css';
 import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
 import * as net from './net.js';
@@ -47,6 +48,9 @@ import { buildHyper } from './world/hyperVille.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
+import { buildAtelierCanut } from './world/canutAtelier.js';
+import { createTissage } from './ui/tissage.js';
+import { createCristaux } from './ui/cristaux.js';
 import { createParkour } from './world/parkour.js';
 import { createInvasion } from './world/invasion.js';
 import { createFishing } from './world/fishing.js';
@@ -677,7 +681,7 @@ async function boot() {
       ui.spawnConfetti(24);
       ui.toast(type === 'rc'
         ? '🎓 Brevet d’aéromodélisme obtenu ! Les avions de l’aérodrome te sont ouverts.'
-        : '🎓 Brevet de pilote obtenu ! Le Mirage 2000 t’attend sur le tarmac.');
+        : '🎓 Brevet de pilote obtenu ! Le Rafale t’attend sur le tarmac.');
     },
     // Conduite des décapotables (voir world/traffic.js)
     startDrive: (car, group) => {
@@ -717,10 +721,11 @@ async function boot() {
       if (!car.remoteControl) {
         // On descend côté conducteur ; avec une radiocommande, le joueur n'a
         // jamais quitté son emplacement au sol.
+        const { cote = 2, avant = 0 } = car.sortie ?? {}, C = Math.cos(car.heading), S = Math.sin(car.heading);
         controls.teleport(
-          group.position.x + Math.cos(car.heading) * 2,
+          group.position.x + C * cote - S * avant,
           group.position.y,
-          group.position.z - Math.sin(car.heading) * 2
+          group.position.z - S * cote - C * avant
         );
         // Saut d'un avion en plein vol : chute libre à 9,81 m/s² avec une
         // partie de l'élan de l'appareil — ESPACE ouvre le parachute.
@@ -1449,6 +1454,7 @@ async function boot() {
   ctx.updatables.push((dt) => gore.update(dt));
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
+    sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
     getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière
     onHitRemote: (id, hit, headshot) => {
@@ -1458,7 +1464,7 @@ async function boot() {
       ui.hitmarker(headshot);
       navigator.vibrate?.(headshot ? 30 : 18);
       // Les mitrailleuses de bord ne dépendent jamais de l'arme rangée du
-      // personnage. Le Mirage frappe un peu plus fort que le coucou.
+      // personnage. Le Rafale frappe un peu plus fort que le coucou.
       let dmg = hit?.jetpack ? 9
         : hit?.aircraft ? (hit.jet ? 32 : 25)
           : weapon.damageAt(hit?.distance ?? 0); // (les dégâts baissent avec la distance)
@@ -1472,6 +1478,7 @@ async function boot() {
       net.send(melee ? { t: 'hit', target: id, dmg, m: 1 } : { t: 'hit', target: id, dmg });
     },
   });
+  ctx.autresAvions = remotes.avions; // radar du Rafale
   if (window.__game) window.__game.remotes = remotes; // hook de debug
   const planeRaycaster = new THREE.Raycaster();
   ctx.onPlaneVolley = (origins, direction, aircraft) => {
@@ -1613,7 +1620,7 @@ async function boot() {
     navigator.vibrate?.([70, 30, 120]);
     net.send({ t: 'bomb', p: point.toArray() });
   };
-  // Le bazooka reprend exactement la silhouette de l'explosion du Mirage,
+  // Le bazooka reprend exactement la silhouette de l'explosion du jet,
   // mais à environ un cinquième de sa taille et sur une durée plus courte.
   ctx.onRocketExplosion = (point) => {
     ctx.bruit?.(point.x, point.z, 80);
@@ -1749,6 +1756,12 @@ async function boot() {
   });
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
+  // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
+  try {
+    const carnet = createCristaux(ctx, { apiFetch, camera, setXp: (xp) => { ui.setXp(xp); progress.refresh(); }, confetti: (n) => ui.spawnConfetti(n), fanfare: () => audio.reward() });
+    addEventListener('lyon:cristaux', () => carnet.ouvrir());
+    net.on('bijou', (msg) => { if (msg.p !== state.auth?.name) ui.toast(`💎 ${msg.p} a fini une pièce rare chez Séraphine : ${msg.nom} !`, 6000); });
+  } catch (e) { console.warn('[cristaux]', e); }
   try { createSommets(ctx, { controls, notify: ui.toast, audio, confetti: (n) => ui.spawnConfetti(n) }); } catch (e) { console.warn('[sommets]', e); }
 
   // La Quenelle dorée : chasse au trésor toutes les 5 min, calée sur
@@ -1888,6 +1901,10 @@ async function boot() {
     const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
     ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
     if (!ctx.resto) buildBouchon(ctx, o);
+    try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
+      ctx.canut = buildAtelierCanut(ctx, o);
+      createTissage(ctx, { apiFetch, notify: ui.toast, setXp: (xp) => { ui.setXp(xp); progress.refresh(); } });
+    } catch (e) { console.warn('atelier des canuts :', e); }
   }
 
   // Pigeons des places, reflets dorés sur l'eau la nuit, et la SAISON
@@ -2247,6 +2264,7 @@ async function boot() {
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
   ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
+  ctx.lookPitch = () => controls.pitch; // caméra qui tourne autour (wingsuit.js)
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)
   ctx.moveIntent = () => controls.moveIntent();
   ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
@@ -2272,6 +2290,7 @@ async function boot() {
   const arms = createArms(camera);
   ctx.setSleeve = (t, c) => arms.setSleeve(t, c); // manches de la vue subjective = tenue du personnage (selfBody.js)
   if (ctx.mancheJoueur) arms.setSleeve(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
+  ctx.setBijoux = (bj) => arms.setBijoux(bj); // bracelet et montre de cristal aux poignets
   ctx.flipOff = () => arms.flipOff();
 
   const jetpackRaycaster = new THREE.Raycaster();
@@ -3027,19 +3046,21 @@ async function boot() {
 
   function findNearestInteractable() {
     const p = controls.position;
-    let best = null, bestDist = Infinity;
+    let best = null, bestDist = Infinity, basse = null;
     pres.length = 0;
     for (const it of ctx.interactables) {
       // (options : `y0`/`y1` = étage où l'objet est à portée, `when()` = actif ?)
       if ((it.y0 != null && p.y < it.y0) || (it.y1 != null && p.y > it.y1) || (it.when && !it.when())) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z);
+      // `basse` : invite de fond (pêcher), seulement si rien d'autre n'est à portée
+      if (it.basse) { if (d < it.r) basse = it; continue; }
       if (d < it.r + 2.5 && pres.length < 12) pres.push(it);
       if (d < it.r && d < bestDist) {
         best = it;
         bestDist = d;
       }
     }
-    return best;
+    return best ?? basse;
   }
   // Où dessiner le rond d'une interaction (hud.js setPrompt) : sur l'objet
   // (`it.y` = hauteur du point ; sinon à hauteur de main au-dessus des pieds).
@@ -3061,7 +3082,7 @@ async function boot() {
   function montrerInteractions(it) {
     const ou = it ? viser(it) : null;
     const autres = state.overlayOpen || controls.vehicle ? [] : pres.filter((o) => o !== it).map(viser).filter((q) => q && !q.hors).slice(0, 4);
-    ui.setPrompt(it && !ou?.hors ? it.label : null, controls.vehicle ? null : ou, autres);
+    ui.setPrompt(it && !ou?.hors ? it.label : null, controls.vehicle ? null : ou, autres, !!it?.basse);
   }
 
   let stepTimer = 0;
@@ -3172,7 +3193,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || (controls.vehicle.moto && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.glisse?.batons && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView || (controls.vehicle.moto && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)
@@ -3596,7 +3617,7 @@ async function boot() {
   loading.done();
   tutorial.start();
 
-  ui.toast('Bienvenue à Lyon ! La salle d’arcade est au nord de Bellecour.');
+  ui.toast(`Bienvenue à Lyon ! La salle d’arcade est ${ctx.belleRot ? 'dans le pavillon de pierre, au sud-est de la place Bellecour' : 'au nord de Bellecour'}.`);
   // Signale le palier auto-détecté seulement s'il a réduit la qualité (rien
   // à dire pour une machine costaud qui tourne déjà en Élevé par défaut).
   if (quality.level !== 'eleve') {

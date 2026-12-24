@@ -15,7 +15,7 @@ export function createTutorial({ isTouch = false } = {}) {
     },
     {
       title: 'Trouve la salle d’arcade',
-      detail: 'Pars au nord de Bellecour. Son enseigne néon se voit de loin.',
+      detail: 'Le beau pavillon de pierre, au sud-est de la place Bellecour : « LYON ARCADE » est au-dessus de la porte.',
     },
   ];
 

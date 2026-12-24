@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 import { rescaleOsm } from '../../shared/osmScale.js';
+import { demenagerTag } from '../../shared/bellecour.js';
 import { collineFourviere, reliefVille } from '../../shared/fourviere.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -98,8 +99,12 @@ const BUILTINS = [
   ['route-mont-blanc', 'LYON → MONT BLANC'], // course de la route des Alpes, même barème (1er tracé, 4,6 km)
   ['route-alpes', 'LYON → MONT BLANC'], // tracé long à trois tunnels (19/12/2026), même barème
   ['route-alpes-moto', 'LYON → MONT BLANC · MOTO'], // le même tracé, à moto
+  ['wingsuit', 'WINGSUIT À CHAMONIX'], // points d'un vol (distance, proximité, vitesse)
   ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)
   ['invasion', 'INVASION DES GONES'], // zombies dégommés en une nuit
+  ['canuts', 'LES CANUTS · CM DE SOIE'], // longueur tissée, à vie (canuts.js)
+  ['cristaux', 'CRISTALLIERS DE CHAMONIX'], // cristaux rapportés, à vie (cristaux.js)
+  ['bijoux', 'LES BIJOUX DU MASSIF'], // pièces fabriquées chez Séraphine, sur 5
   ['peche', 'CONCOURS DE PÊCHE'], // taille du poisson en cm
   ['koth', 'ROI DE LA COLLINE'], // secondes tenues dans la zone en un tour
 ];
@@ -168,6 +173,21 @@ if (!db.prepare(`SELECT v FROM meta WHERE k = 'relief_fourviere'`).get()) {
     })();
     console.log(`⛰️ Colline de Fourvière : ${n} tags remis à la hauteur du nouveau relief`);
   } catch (e) { console.warn('Tags de Fourvière non recalés (nouvel essai au prochain démarrage) :', e.message); }
+}
+
+// PLACE BELLECOUR REFAITE (23/12/2026, shared/bellecour.js) : la salle d'arcade a déménagé et le mur
+// du stand de tir a disparu — les tags posés dessus suivent, une seule fois.
+if (!db.prepare(`SELECT v FROM meta WHERE k = 'place_bellecour'`).get()) {
+  const maj = db.prepare(`UPDATE tags SET px = @px, py = @py, pz = @pz, qx = @qx, qy = @qy, qz = @qz, qw = @qw WHERE id = @id`);
+  let n = 0;
+  db.transaction(() => {
+    for (const t of db.prepare(`SELECT id, px, py, pz, qx, qy, qz, qw FROM tags`).all()) {
+      const b = demenagerTag(t);
+      if (b) { maj.run({ ...b, id: t.id }); n++; }
+    }
+    db.prepare(`INSERT INTO meta (k, v) VALUES ('place_bellecour', '1')`).run();
+  })();
+  console.log(`🏛️ Place Bellecour : ${n} tags déplacés avec leurs murs`);
 }
 
 const MAX_TAGS = 600;

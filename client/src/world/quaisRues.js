@@ -66,3 +66,71 @@ export function rendreQuais(mask, roads, spans = [], { marge = 2.6, loin = 32 } 
   }
   return { mailles: rendues.size, metres: Math.round(metres), flaques, origine };
 }
+
+// LIT À SEC (24/12/2026, captures de Polo : bouquinistes au-dessus de l'eau, passerelle
+// du Palais de Justice arrêtée avant le quai). Le lit des fleuves est « consolidé » le
+// long d'une ligne centrale lissée (reinforceRiverWater) : il débordait de 4 à 18 m sur
+// la rive par endroits, là où la nappe d'eau, elle, suit le contour OSM — on voyait le
+// fond brun entre l'eau et le muret, et tout ce qui se pose au bord de l'eau (boîtes,
+// passerelles) tombait dedans. Les mailles que le contour ne couvre pas à 80 % sont
+// rendues à la terre : le muret est au bord de l'eau, jamais derrière. Fleuves
+// seulement (les lacs ont leur bordure), et pas dans le prolongement du Rhône au sud
+// de la carte. `axes` : [{ cx(z), half, zMin, zMax }].
+export function rendreLitSec(mask, polys, axes, { couvert = 0.8, large = 120, fleuve = 1800, garde = null } = {}) {
+  const { grid, n, res, bound } = mask, SUB = 4, part = new Float32Array(n * n);
+  const lignes = new Map(); // ligne de balayage → intervalles d'eau
+  const bassin = new Uint8Array(n * n); // mailles d'un petit plan d'eau (darse, lac) et leur bord : intactes
+  for (const ring of polys) {
+    const xs = new Map(), m = ring.length;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const petit = Math.max(x1 - x0, z1 - z0) < fleuve;
+    for (let i = 0; i < m; i++) {
+      let [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % m];
+      if (az === bz) continue;
+      if (az > bz) [ax, az, bx, bz] = [bx, bz, ax, az];
+      // lignes z = -bound + (k + 0,5) × res / SUB comprises dans [az ; bz[
+      const k0 = Math.max(0, Math.ceil(((az + bound) * SUB) / res - 0.5)), k1 = Math.min(n * SUB - 1, Math.ceil(((bz + bound) * SUB) / res - 0.5) - 1);
+      for (let k = k0; k <= k1; k++) {
+        const x = ax + ((bx - ax) * (-bound + ((k + 0.5) * res) / SUB - az)) / (bz - az);
+        if (xs.has(k)) xs.get(k).push(x); else xs.set(k, [x]);
+      }
+    }
+    for (const [k, l] of xs) {
+      l.sort((a, b) => a - b);
+      const t = lignes.get(k) ?? lignes.set(k, []).get(k);
+      for (let i = 0; i + 1 < l.length; i += 2) {
+        t.push([l[i], l[i + 1]]);
+        if (!petit) continue;
+        const r = Math.floor(k / SUB), a = Math.max(0, Math.floor((l[i] + bound) / res) - 1), b = Math.min(n - 1, Math.floor((l[i + 1] + bound) / res) + 1);
+        for (let q = Math.max(0, r - 1); q <= Math.min(n - 1, r + 1); q++) bassin.fill(1, q * n + a, q * n + b + 1);
+      }
+    }
+  }
+  for (const [k, t] of lignes) {
+    t.sort((a, b) => a[0] - b[0]);
+    const ligne = Math.floor(k / SUB) * n;
+    let fin = -Infinity;
+    for (const [a0, b] of t) {
+      const a = (Math.max(a0, fin) + bound) / res, z = (b + bound) / res; // en mailles, chevauchements comptés une fois
+      fin = Math.max(fin, b);
+      for (let c = Math.max(0, Math.floor(a)); c < n && c < z; c++) part[ligne + c] += Math.max(0, Math.min(z, c + 1) - Math.max(a, c)) / SUB;
+    }
+  }
+  let mailles = 0;
+  for (const { cx, half, zMin = -bound, zMax = bound } of axes) {
+    for (let r = Math.max(0, Math.floor((zMin + bound) / res)); r < n && -bound + (r + 0.5) * res <= zMax + res; r++) {
+      const z = -bound + (r + 0.5) * res, x = cx(z);
+      const c0 = Math.max(0, Math.floor((x - half - large + bound) / res)), c1 = Math.min(n - 1, Math.floor((x + half + large + bound) / res));
+      let mouille = false;
+      for (let c = c0; c <= c1 && !mouille; c++) mouille = part[r * n + c] >= couvert;
+      if (!mouille) continue; // pas de contour sur cette ligne : le lit consolidé reste
+      for (let c = c0; c <= c1; c++) {
+        const k = r * n + c;
+        if (grid[k] !== 1 || part[k] >= couvert || bassin[k] || garde?.(-bound + (c + 0.5) * res, z)) continue;
+        grid[k] = 0; mailles++;
+      }
+    }
+  }
+  return mailles;
+}

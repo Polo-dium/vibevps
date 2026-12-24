@@ -67,7 +67,8 @@ export function createTouchControls({
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-enquete"><b>🃏</b><span>Enquête</span></button>'}
                   <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
-                  ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button>' : ''}
+                  ${/[?&]ville=/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button><button id="tb-wing"><b>🦅</b><span>Wingsuit</span></button>' : ''}
+                  ${/[?&]ville=chamonix/.test(location.search) ? '<button id="tb-cristaux"><b>💎</b><span>Cristaux</span></button>' : ''}
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button>'}
                 </div>
@@ -626,7 +627,7 @@ export function createTouchControls({
       {
         id: 'brevet-avion', emoji: '🛩️', title: 'Brevet de pilote',
         found: state.inventory.includes('brevet-avion'), active: false,
-        hint: 'Décolle un avion à hélice (il ouvre le Mirage)',
+        hint: 'Décolle un avion à hélice (il ouvre le Rafale)',
         action: '',
       },
     ];
@@ -826,6 +827,7 @@ export function createTouchControls({
   tap('#tb-jumelles', closeThen(touche('KeyZ')));
   tap('#tb-ski', closeThen(touche('KeyK')));
   tap('#tb-vol', closeThen(touche('KeyY')));
+  tap('#tb-wing', closeThen(touche('KeyX')));
   // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
   tap('#tb-ville', () => {
     const q = new URLSearchParams(location.search);
@@ -847,6 +849,7 @@ export function createTouchControls({
   tap('#tb-qz', closeThen(() => quartiers?.()));
   tap('#tb-crew', closeThen(() => quartiers?.()));
   tap('#tb-enquete', closeThen(() => enquete?.()));
+  tap('#tb-cristaux', closeThen(() => window.dispatchEvent(new Event('lyon:cristaux')))); // carnet (ui/cristaux.js)
   tap('#tb-clip', closeThen(() => clip?.()));
   tap('#tb-mic', () => {
     Promise.resolve(voice?.toggleMic()).finally(() => setTimeout(renderSettings, 50));

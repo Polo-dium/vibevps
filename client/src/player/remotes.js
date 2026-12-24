@@ -3,7 +3,10 @@ import { hashColor, makeGlowSprite } from '../world/utils.js';
 import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
+import { creerRafale } from '../world/rafale.js';
 import { buildVelovModel } from '../world/velov.js';
+import { mettreFoulard } from '../world/soie.js';
+import { mettreBijoux } from '../world/bijoux.js';
 import { updateEquipment, disposeEquipment, makeGhostCar, carKindOf } from '../world/equipement.js';
 import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
@@ -18,10 +21,10 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0 } = {}) {
   const remotes = new Map();
 
-  function spawn(id, name, p, ry) {
+  function spawn(id, name, p, ry, so = 0, bj = 0) {
     if (remotes.has(id)) return;
     const baseColor = hashColor(name);
     const human = buildHuman({
@@ -60,13 +63,24 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     }
 
     remotes.set(id, {
-      human, name, baseColor, bubble, nameplate, team: -1,
+      human, name, baseColor, bubble, nameplate, team: -1, so, bj, // so : foulard de soie (shared/canuts.js) ; bj : bijoux de cristal (shared/cristaux.js)
       buffer: [{ t: performance.now() / 1000, p, ry }],
       flashUntil: 0,
       bubbleUntil: 0,
       animTime: Math.random() * 10,
       prevPos: new THREE.Vector3(p[0], p[1], p[2]),
     });
+    if (so) mettreFoulard(human, so);
+    if (bj) mettreBijoux(human, bj);
+  }
+  function tenue(id, { m, bj }) { // ce qu'il porte a changé
+    const r = remotes.get(id);
+    if (r && bj != null) { r.bj = bj; mettreBijoux(r.human, bj); }
+    if (r && m != null) foulard(id, m);
+  }
+  function foulard(id, so) {
+    const r = remotes.get(id);
+    if (r) { r.so = so; mettreFoulard(r.human, so); }
   }
 
   function swapIn(id, old, av) {
@@ -99,6 +113,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     scene.remove(og);
     scene.add(g);
     r.human = av;
+    if (r.so) mettreFoulard(av, r.so);
+    if (r.bj) mettreBijoux(av, r.bj);
     if (r.team >= 0) av.setBand(TEAM_COLORS[r.team].getHex());
     av.setRim?.(r.team === 0 ? RIM_FOE : null, RIM_K);
     if (r.zombie) av.setZombie?.(true);
@@ -234,9 +250,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   });
 
   net.on('hello', (msg) => {
-    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry);
+    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj);
   });
-  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry));
+  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj));
+  net.on('soie', (msg) => tenue(msg.id, msg)); // une soie, un bijou gagné ou choisi
   net.on('pleave', (msg) => remove(msg.id));
   net.on('hp', (msg) => {
     if (!msg.regen) flash(msg.id); // (pas d'éclair pour un soin)
@@ -344,7 +361,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       g.rotation.y = a.ry + dry * alpha;
 
       // Véhicule visible quand le joueur conduit : sa voiture (1), son avion
-      // ou son Mirage (2), son Vélo'v (3)
+      // ou son Rafale (2), son Vélo'v (3)
       const vehCode = b.veh ?? a.veh ?? 0;
       const jetCode = b.vjet ?? a.vjet ?? 0;
       const veh = vehCode > 0;
@@ -366,7 +383,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         scene.add(r.plane);
       }
       if (vehCode === 2 && jetCode && !r.jet) {
-        r.jet = makeGhostMirage(r.baseColor);
+        r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
         scene.add(r.jet);
       }
       // 3 = Vélo'v : le vélo apparaît sous l'avatar, qui reste visible
@@ -386,7 +403,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const eqBits = b.eq ?? 0;
       r.motoTeinte = aMoto ? b.vc || 0 : null;
       const vryA = a.vry ?? 0, vryL = aMoto ? vryA + Math.atan2(Math.sin((b.vry ?? 0) - vryA), Math.cos((b.vry ?? 0) - vryA)) * alpha : b.vry ?? 0; // (moto : cap interpolé, l'inclinaison s'en déduit)
-      updateEquipment(scene, r, g, eqBits, vryL, nowSec);
+      updateEquipment(scene, r, g, eqBits, vryL, nowSec, b.vpx ?? 0, b.vrz ?? 0);
 
       // Arme tenue en main : on voit un autre joueur la sortir, la ranger,
       // et l'éclair de bouche quand il tire (voir muzzleFlash/net.on('shot')).
@@ -487,6 +504,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (r.jet.visible) {
           r.jet.position.copy(g.position);
           r.jet.rotation.set(vpx, vry, vrz, 'YXZ');
+          // train et postcombustion déduits du vol (rien de plus sur le réseau)
+          const o = getListenerPos?.() ?? g.position, va = frameDt > 0 && r.jetAvant ? g.position.distanceTo(r.jetAvant) / frameDt : 0;
+          (r.jetAvant ??= g.position.clone()).copy(g.position);
+          r.jetV = (r.jetV ?? va) + (va - (r.jetV ?? va)) * Math.min(1, frameDt * 3);
+          r.jet.userData.animer(frameDt, { alt: Math.max(0, g.position.y - sol(g.position.x, g.position.z)), vitesse: r.jetV, gaz: Math.min(1, 0.1 + r.jetV / 200), tangage: vpx, d: g.position.distanceTo(o) });
         }
       }
 
@@ -603,11 +625,12 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     return out;
   }
 
+  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions };
 }
 
 const ONE3 = [1, 1, 1];
@@ -615,10 +638,6 @@ const ONE3 = [1, 1, 1];
 // Avion fantôme des pilotes distants (veh: 2), teinté à leur couleur
 function makeGhostPlane(tint) {
   return buildPlaneModel(tint.clone().multiplyScalar(0.9).getHex());
-}
-
-function makeGhostMirage(tint) {
-  return buildMirageModel(tint.clone().multiplyScalar(0.85).getHex());
 }
 
 // Cabriolet affiché sous les joueurs distants qui conduisent — le modèle des

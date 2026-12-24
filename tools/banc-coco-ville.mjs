@@ -22,7 +22,7 @@ async function joueur(nom, leger) {
   p.on('console', (m) => { if (/coco|shader|THREE.*rror/i.test(m.text()) && m.type() === 'error') { erreurs++; console.log(`[${nom}] ${m.text().slice(0, 500)}`); } });
   if (leger) await p.route('**/lyon-osm.json*', (r) => r.abort());
   await p.addInitScript((pal) => { localStorage.setItem('lyon_quality', pal); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1'); }, leger ? 'bas' : arg('palier', 'bas'));
-  await p.goto(`${URL0}?debug&nocadre`, { timeout: 180_000 });
+  await p.goto(`${URL0}?debug&nocadre&${arg("query", "")}`, { timeout: 180_000 });
   const champ = p.locator('input[placeholder="Ton pseudo"]'); await champ.waitFor({ timeout: 300_000 });
   await champ.fill(nom); await p.locator('#name-go').click();
   await p.waitForFunction(() => window.__game?.cocoVille && window.__game.state?.auth, null, { timeout: 300_000 }); await attendre(3000);

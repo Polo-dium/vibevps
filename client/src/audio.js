@@ -735,7 +735,7 @@ export const audio = {
     });
   },
 
-  // Moteurs persistants. Le Mirage mélange souffle large, corps grave,
+  // Moteurs persistants. Le Rafale mélange souffle large, corps grave,
   // sifflement discret et petits craquements de postcombustion.
   _engine: null,
   engineStart(kind = 'car') {
@@ -1141,6 +1141,22 @@ export const audio = {
     return jouer(mouille ? 'passe-mouille' : `passe-${hasard(2)}`, { vol, pan, panFin: -pan, flou: 0.08 });
   },
   cloche(vol = 1, pan = 0, rate = 1, at = 0) { return !!ctx && jouer('cloche', { vol, pan, rate, at, flou: 0 }); },
+  // métier à tisser : 0 pédale, 1 battant repoussé, 2 navette, 3 battant ramené (bis, tan, claque, pan)
+  metier(n, vol = 1, pan = 0) {
+    if (!ctx) return;
+    const [nom, v, f] = [['metier-bis', 0.75, 170], ['metier-tan', 0.55, 260], ['metier-claque', 0.7, 900], ['metier-pan', 1, 210]][n];
+    if (!jouer(nom, { vol: v * vol, pan, flou: 0.05 })) tone(f, 0.07, { type: 'triangle', gain: 0.12 * v * vol });
+  },
+  // CRISTAUX DE CHAMONIX (ui/cristaux.js) : burin dans le granite (k 0 à 2), le four qui
+  // s'ouvre, la pointe que l'on sort, l'éclat repéré au loin
+  burin(k = 0, juste = true, vol = 1) {
+    if (!ctx) return;
+    if (!jouer(`burin-${k % 3}`, { vol: (juste ? 0.85 : 0.5) * vol, rate: juste ? 1 : 0.8, flou: 0.03 })) tone(juste ? 2100 : 700, 0.09, { type: 'triangle', gain: 0.2 * vol });
+    if (juste) tone(3400 + k * 260, 0.22, { type: 'sine', gain: 0.03 * vol }); // (l'acier qui chante quand le coup est net)
+  },
+  fourOuvre(vol = 1) { if (ctx && !jouer('four-ouvre', { vol: 0.9 * vol })) tone(90, 0.6, { type: 'sawtooth', gain: 0.12 * vol }); },
+  cristal(vol = 1) { if (ctx && !jouer('cristal', { vol: 0.8 * vol, flou: 0.02 })) [1568, 2093, 2637].forEach((f, i) => tone(f, 0.7, { type: 'sine', gain: 0.05 * vol, at: i * 0.09 })); },
+  eclat(vol = 1) { if (ctx && !jouer('eclat', { vol: 0.55 * vol, flou: 0.03 })) tone(2960, 0.5, { type: 'sine', gain: 0.05 * vol }); },
   coq(vol = 1, pan = 0) { // horloge astronomique de Saint-Jean
     if (!ctx || jouer('coq', { vol, pan, flou: 0.02 })) return;
     [[520, 0], [780, 0.16], [1040, 0.34], [700, 0.8]].forEach(([f, at]) => tone(f, 0.22, { type: 'sawtooth', gain: 0.05 * vol, at }));
@@ -1282,6 +1298,9 @@ export const audio = {
   // Cabine téléphonique (cocoVille.js) : 'cloche' | 'decroche' | 'raccroche'.
   // Volume 0 = charger seulement. Rend false tant que le son n'est pas là.
   tel(quoi, vol = 1, pan = 0) { if (!ctx) return false; if (!vol) { echantillon(`tel-${quoi}`); return false; } return jouer(`tel-${quoi}`, { vol, pan, flou: 0 }); },
+  /** À table chez Dédé (world/repas.js) : chaise, assiette, couvert, verre, verse, gorgee. */
+  repas(quoi, vol = 1) { if (!ctx) return false; return jouer(`repas-${quoi}${quoi === 'couvert' ? '-' + Math.floor(Math.random() * 3) : ''}`, { vol, flou: 0.04 }); },
+  chargerRepas() { for (const n of ['chaise', 'assiette', 'couvert-0', 'couvert-1', 'couvert-2', 'verre', 'verse', 'gorgee']) echantillon('repas-' + n); },
   interphone(vol = 0.5) { if (ctx && !jouer('interphone', { vol })) tone(410, 0.22, { type: 'square', gain: 0.06 * vol }); },
 
   // VOIX ENREGISTRÉE d'une réplique écrite (public/voix, tools/voix) : une à la

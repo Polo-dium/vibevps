@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit } from './monuments.js';
 import { lyonXZ } from './squares.js';
 import { MAP } from './mapScale.js';
+import { touchesXZ } from '../player/colShape.js';
 
 // PASSERELLES PIÉTONNES DE LA SAÔNE (ville OSM) — les données OSM du jeu
 // n'ont que les rues carrossables : les passerelles manquaient. Chacune est
@@ -23,6 +24,7 @@ const DECK = 2.0;   // hauteur du tablier au-dessus du quai
 const CAMBER = 0.7; // bombement au milieu
 const OVER = 2.6;   // le tablier mord sur chaque quai (palier des escaliers)
 const STEP = 0.45;  // giron des marches
+const RAMPES = [16, 14, 12, 10]; // longueurs essayées pour la rampe d'un bout (m)
 const STAIR_U = [0.9, 2.6]; // bande du quai (depuis l'eau) occupée par les escaliers
 
 export function insidePoly(r, x, z) {
@@ -143,7 +145,7 @@ function rod(k, key, a, b, r, color) {
 
 // Tablier bombé, poutres de rive, garde-corps, escaliers, colliders.
 // Renvoie y(u), la hauteur du dessus du tablier.
-function deck(k, ends, yA, yB, { plank, steel, lanterns }) {
+function deck(k, ends, yA, yB, { plank, steel, lanterns, rampes = [0, 0] }) {
   const u0 = ends[0], u1 = ends[1];
   const yOf = (u) => {
     const t = (u - u0) / (u1 - u0);
@@ -160,7 +162,7 @@ function deck(k, ends, yA, yB, { plank, steel, lanterns }) {
     k.add('plain', new THREE.BoxGeometry(len, 0.18, DW * 2), { u: um, y: ym - 0.09, rz: tilt, color: plank });
     // aux deux bouts, garde-corps ouvert là où partent les escaliers
     const band = STAIR_U[1] - STAIR_U[0];
-    const open = a < u0 + band || b > u1 - band;
+    const open = (a < u0 + band && !rampes[0]) || (b > u1 - band && !rampes[1]);
     for (const s of [-1, 1]) {
       // poutre de rive + main courante + barreaudage
       k.add('steel', new THREE.BoxGeometry(len, 0.45, 0.16), { u: um, y: ym - 0.25, v: s * (DW + 0.05), rz: tilt, color: steel });
@@ -183,8 +185,11 @@ function deck(k, ends, yA, yB, { plank, steel, lanterns }) {
   // bouts du tablier : garde-corps en travers, escaliers de part et
   // d'autre qui descendent LE LONG du quai (sur le trottoir, jamais vers
   // la chaussée), dans la bande STAIR_U depuis le bord de l'eau
-  for (const [ue, dir, y] of [[u0, -1, yA], [u1, 1, yB]]) {
+  // …ou, dès que le quai est assez large, une RAMPE dans l'axe qui rejoint la place
+  // (24/12/2026, Polo : « que la passerelle rejoigne le sol directement »)
+  for (const [ue, dir, y, R] of [[u0, -1, yA, rampes[0]], [u1, 1, yB, rampes[1]]]) {
     const g = y - DECK; // niveau du quai
+    if (R) { rampe(k, ue, dir, y, R, { plank, steel }); continue; }
     k.add('steel', new THREE.BoxGeometry(0.09, 0.07, DW * 2), { u: ue, y: y + 1.1, color: steel });
     k.add('steel', new THREE.BoxGeometry(0.04, 0.04, DW * 2), { u: ue, y: y + 0.55, color: steel });
     k.solid(Math.min(ue, ue - dir * 0.12), Math.max(ue, ue - dir * 0.12), y, y + 1.1, -DW, DW);
@@ -204,6 +209,46 @@ function deck(k, ends, yA, yB, { plank, steel, lanterns }) {
     }
   }
   return yOf;
+}
+
+// Rampe maçonnée d'un bout de tablier au sol : R = { l, y } (longueur, sol à l'arrivée).
+// Murs de pierre pleins, dalle, garde-corps ; tranches d'un mètre pour marcher dessus.
+function rampe(k, ue, dir, y, R, { plank, steel }) {
+  const n = Math.ceil(R.l), pas = R.l / n, h = (t) => y + (R.y - y) * t, bas = R.y - 0.4;
+  const profil = new THREE.Shape([[0, bas], [R.l, bas], [R.l, R.y + 0.02], [0, y - 0.18]].map(([a, b]) => new THREE.Vector2(dir * a, b)));
+  const mur = new THREE.ExtrudeGeometry(profil, { depth: DW * 2, bevelEnabled: false }).translate(ue, 0, -DW);
+  k.add('stone', mur, { color: 0xb9b0a0 });
+  const tilt = Math.atan2(R.y - y, R.l) * dir, len = Math.hypot(R.l, R.y - y), um = ue + (dir * R.l) / 2, ym = (y + R.y) / 2;
+  k.add('plain', new THREE.BoxGeometry(len + 0.05, 0.2, DW * 2), { u: um, y: ym - 0.08, rz: tilt, color: plank });
+  for (const s of [-1, 1]) {
+    k.add('stone', new THREE.BoxGeometry(len, 0.3, 0.26), { u: um, y: ym + 0.06, v: s * (DW + 0.03), rz: tilt, color: 0xcfc7b6 });
+    k.add('steel', new THREE.BoxGeometry(len, 0.07, 0.09), { u: um, y: ym + 1.1, v: s * DW, rz: tilt, color: steel });
+    k.add('steel', new THREE.BoxGeometry(len, 0.04, 0.04), { u: um, y: ym + 0.62, v: s * DW, rz: tilt, color: steel });
+    for (let i = 0; i <= n; i += 2) k.add('steel', new THREE.BoxGeometry(0.07, 1.1, 0.07), { u: ue + dir * Math.min(R.l - 0.05, i * pas), y: h(i / n) + 0.55, v: s * DW, color: steel });
+  }
+  for (let i = 0; i < n; i++) {
+    const a = ue + dir * i * pas, b = ue + dir * (i + 1) * pas, top = h((i + 0.5) / n), lo = Math.min(a, b), hi = Math.max(a, b);
+    for (const [v0, v1, haut] of [[-DW, DW, top], [-DW - 0.06, -DW + 0.06, top + 1.1], [DW - 0.06, DW + 0.06, top + 1.1]]) {
+      const c = k.world((lo + hi) / 2, (v0 + v1) / 2), P = [[lo, v0], [hi, v0], [hi, v1], [lo, v1]].map((q) => k.world(...q)), X = P.map((q) => q[0]), Z = P.map((q) => q[1]);
+      k.ctx.colliders.push({ minX: Math.min(...X), maxX: Math.max(...X), minZ: Math.min(...Z), maxZ: Math.max(...Z), minY: bas, maxY: haut,
+        obb: [c[0], c[1], Math.atan2(-k.a[0], -k.a[1]), (hi - lo) / 2, (v1 - v0) / 2] });
+    }
+  }
+}
+
+// Place pour une rampe au bout d'un tablier : ni eau, ni chaussée, ni obstacle, ni talus.
+function placeRampe(ctx, k, ue, dir, onRoad) {
+  const H = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0), g0 = H(...k.world(ue, 0));
+  for (const l of RAMPES) {
+    let ok = true;
+    for (let s = 0; s <= l + 1.5 && ok; s += 1) for (const v of [-DW - 0.5, 0, DW + 0.5]) {
+      const [x, z] = k.world(ue + dir * s, v);
+      if (ctx.waterMask?.isWater(x, z) || onRoad?.(x, z) || ctx.onTram?.(x, z) || ctx.basPortAt?.(x, z) != null || Math.abs(H(x, z) - g0) > 0.8
+        || (ctx.colliders.nearby?.(x, z, 1) ?? []).some((b) => b.maxY > g0 + 0.3 && b.minY < g0 + 2 && touchesXZ(b, x, z, 0.4))) { ok = false; break; }
+    }
+    if (ok) return { l, y: H(...k.world(ue + dir * l, 0)) };
+  }
+  return null;
 }
 
 // Passerelle suspendue : portiques sur chaque quai, deux câbles porteurs
@@ -339,7 +384,7 @@ function styleOf(name, structure) {
   return { type: 'poutre', opts: { steel: 0x6f7a84, cable: 0x6f7a84, plank: 0x8d7a64 } };
 }
 
-function buildOne(ctx, mats, c, type, opts, nom, id) {
+function buildOne(ctx, mats, c, type, opts, nom, id, onRoad) {
   const ground = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
   // u vers l'est (ou le sud quand la passerelle traverse un bras est-ouest)
   if (c.ax < -0.2 || (Math.abs(c.ax) <= 0.2 && c.az < 0)) c = { ...c, ax: -c.ax, az: -c.az };
@@ -347,7 +392,14 @@ function buildOne(ctx, mats, c, type, opts, nom, id) {
   const [ax0, az0] = k.world(-c.half - OVER, 0);
   const [ax1, az1] = k.world(c.half + OVER, 0);
   const yA = ground(ax0, az0) + DECK, yB = ground(ax1, az1) + DECK;
-  const o = { ...opts, lanterns: true };
+  const o = { ...opts, lanterns: true, rampes: [placeRampe(ctx, k, -c.half - OVER, -1, onRoad), placeRampe(ctx, k, c.half + OVER, 1, onRoad)] };
+  (ctx.passerelles ??= []).push({ nom, x: c.cx, z: c.cz, ax: c.ax, az: c.az, rampes: o.rampes.map((r) => r?.l ?? 0),
+    // emprise (tablier, rampes, escaliers) : ni lampadaire ni arbre dessus
+    sur: (x, z) => {
+      const dx = x - c.cx, dz = z - c.cz, u = dx * c.ax + dz * c.az, v = Math.abs(-dx * c.az + dz * c.ax), e = u < 0 ? 0 : 1, l = o.rampes[e]?.l ?? 0;
+      return Math.abs(u) < c.half + OVER + l + 1 && v < (l || Math.abs(u) < c.half - 1 ? DW + 1 : DW + 4.4);
+    } });
+  ctx.surPasserelle ??= (x, z) => ctx.passerelles.some((p) => p.sur(x, z));
   if (type === 'haubans') cableStayed(k, c, yA, yB, o);
   else if (type === 'poutre') girder(k, c, yA, yB, o);
   else suspension(k, c, yA, yB, o);
@@ -355,7 +407,7 @@ function buildOne(ctx, mats, c, type, opts, nom, id) {
   ctx.pois?.push({ id, nom, emoji: '🌉', x: c.cx, z: c.cz });
 }
 
-export function buildPasserelles(ctx, data) {
+export function buildPasserelles(ctx, data, { onRoad } = {}) {
   const scale = data.scale ?? 0.5;
   const mask = ctx.waterMask;
   if (!mask) return;
@@ -381,7 +433,7 @@ export function buildPasserelles(ctx, data) {
       const { type, opts } = styleOf(sp.n, sp.s);
       const nom = sp.n ?? 'Passerelle';
       buildOne(ctx, mats, { cx: sp.cx, cz: sp.cz, ax: sp.ax, az: sp.az, half: sp.half }, type, opts, nom,
-        'passerelle-' + (sp.n ? nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-') : i));
+        'passerelle-' + (sp.n ? nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-') : i), onRoad);
     });
     return;
   }
@@ -399,6 +451,6 @@ export function buildPasserelles(ctx, data) {
       [x, z] = lyonXZ(lat, lon, scale);
     }
     const c = crossing(mask, data.waterPolys, x, z);
-    if (c) buildOne(ctx, mats, c, type, opts, nom, id);
+    if (c) buildOne(ctx, mats, c, type, opts, nom, id, onRoad);
   }
 }

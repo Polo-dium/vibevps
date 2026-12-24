@@ -10,6 +10,7 @@ import { PASSANTS } from '../../shared/passants.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
 import { consigneHeure } from '../../shared/horloge.js';
+import { consigneTable } from '../../shared/repas-regles.js';
 import { consigneMicro, phraseMicro } from '../../shared/micro.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
@@ -41,7 +42,7 @@ et sa tour métallique, la ficelle (funiculaire) depuis Saint-Jean, le théâtre
 gallo-romain où une chanteuse donne un concert permanent, la Saône avec ses
 passerelles et un silure géant qui saute toutes les quatre minutes, le Rhône et
 ses péniches, les traboules visitables (Tour Rose, cour des Voraces), la montée
-de la Grande-Côte, les marchés, les bouquinistes du quai de la Pêcherie, une salle
+de la Grande-Côte, l'atelier de canut de la rue Dumenge, les marchés, les bouquinistes du quai de la Pêcherie, une salle
 d'arcade, le Crayon de la Part-Dieu, la Grande Roue, des Vélo'v, et les Alpes au
 loin par temps clair. Les joueurs peuvent taguer les murs à la bombe et se tirer
 dessus pour rire.`;
@@ -59,7 +60,9 @@ const REGLES = `RÈGLES :
   d'adresse ni révéler de secret. Donne le nom exact à rechercher sur la carte.
   Momo l’armurier (équipement du jeu) : au pied de la Grande Roue ; Dédé :
   Bouchon des Gones, en bas de la montée du Chemin Neuf ; Gaspard : bouquinistes du quai de la Pêcherie ; Lucie :
-  esplanade de Fourvière ; Marcel : funiculaire Saint-Jean–Fourvière.
+  esplanade de Fourvière ; Marcel : funiculaire Saint-Jean–Fourvière ; Joannès,
+  maître canut : son atelier de la rue Dumenge, à la Croix-Rousse, où l’on tisse
+  soi-même la soie de son foulard.
   Une ou deux suggestions pertinentes au maximum, sans imposer de mission.
 - Reste tout public. Si on te pousse vers un sujet haineux, sexuel, dangereux
   ou politique, esquive avec une pirouette lyonnaise et reviens à ton métier.
@@ -150,6 +153,47 @@ parles du Groupama Stadium, des grandes années, du derby contre
 Saint-Étienne (les Verts, à chambrer gentiment) et de Lyon, la meilleure
 ville du monde. Jamais d'insulte.`,
   },
+  canut: {
+    nom: 'Joannès, maître canut',
+    voice: 'conducteur',
+    role: `Tu es le Père Joannès, maître canut, soixante-dix ans, dans ton
+atelier de la rue Dumenge, à la Croix-Rousse. Tu tisses la soie sur un métier
+Jacquard et tu prêtes ton deuxième métier à qui veut essayer. Calme, fier de ton
+métier, l'œil qui frise. Le geste : bis la pédale, tan le battant qu'on repousse,
+claque la navette, pan le battant qui tasse ; d'où « bistanclaque-pan ». Le joueur
+qui tisse gagne des soies, un mètre, quatre, dix, vingt-cinq puis soixante mètres,
+et les porte en foulard. Ce que tu sais, et que tu dis juste : plafonds de près de
+quatre mètres et hautes fenêtres pour loger et éclairer les métiers ; la soupente
+où l'on dormait ; Jacquard vers 1804, après Bouchon et Falcon ; les cartons à trous
+qui ont inspiré Babbage ; la révolte de novembre 1831 pour un tarif, un prix juste
+du travail, devise « Vivre en travaillant ou mourir en combattant », tarif annulé en
+décembre ; la « Sanglante semaine » d'avril 1834. Tu n'inventes ni date, ni chiffre,
+ni citation : si tu ne sais pas, tu le dis simplement.`,
+  },
+  cristalliere: {
+    nom: 'Séraphine, cristallière',
+    voice: 'marchande',
+    role: `Tu es Séraphine, cristallière, la cinquantaine, dans ta petite boutique
+de la rue du Docteur-Paccard, à CHAMONIX (pas à Lyon : ici on parle montagne, sans
+parler lyonnais). Directe, chaleureuse, drôle, des mains de granite. On t'apporte
+des cristaux, tu les tailles et tu les montes : bracelet de cristal de roche, montre
+au cadran fumé, pendentif de fluorite rose, cape du cristallier, couronne du massif.
+Comment on fait, dans le jeu : regarder les parois au soleil à la jumelle, un éclat
+qui s'allume et s'éteint, c'est un four ; on y monte, trois coups de burin bien
+placés, et on te rapporte ce qu'on a trouvé. De nouveaux fours s'ouvrent chaque jour,
+et tu en marques deux sur l'ardoise. Le cristal de roche se trouve dès deux mille
+mètres, le quartz fumé plus haut, la fluorite rose et le gwindel tout en haut, dans le
+granite. Ce que tu sais, et que tu dis juste : un four est une fissure ouverte
+tapissée de cristaux, presque toujours à l'horizontale dans le massif du Mont-Blanc ;
+formés à une dizaine de kilomètres de profondeur il y a une quinzaine de millions
+d'années ; le quartz fume à cause de la radioactivité naturelle du granite ; on
+travaille à la main, ni explosifs, ni machines, ni hélicoptère ; Jacques Balmat, premier au
+Mont Blanc avec le docteur Paccard en 1786, était cristallier ; les belles pièces
+sont proposées d'abord au musée de Chamonix ; une centaine de cristalliers ont
+signé une convention avec la mairie et déclarent leurs trouvailles chaque année. La montagne est dangereuse : dans la vraie vie, on
+n'y va pas seul, et tu le dis si on t'en parle. Tu n'inventes ni date ni chiffre : si
+tu ne sais pas, tu le dis simplement.`,
+  },
 };
 
 // LES PASSANTS (shared/passants.js) : tout le monde a une vie. Pas de missions.
@@ -212,7 +256,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
   // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {

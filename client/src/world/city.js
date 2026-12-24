@@ -7,7 +7,7 @@ import { addBox, addInvisibleWall, makeTextTexture } from './utils.js';
 import { buildTraffic } from './traffic.js';
 import { buildHuman } from './human.js';
 import { CROWD, upgradeInPlace } from './avatars.js';
-import { buildRoyalStatue, buildSaintExupery } from './statue.js';
+import { buildRoyalStatue } from './statue.js';
 import { buildStoneBridge } from './bridge.js';
 import { audio } from '../audio.js';
 import { createMusicSource, gainForDistance } from '../music.js';
@@ -18,6 +18,7 @@ import {
 import { MAP } from './mapScale.js';
 import { batirFontaine, tickFontaines } from './fontaines.js';
 import { roadWetness } from '../render/road.js';
+import { PLAN } from '../../../shared/bellecour.js';
 
 // Teintes réalistes des façades lyonnaises : ocres, crèmes, roses, saumons
 const PALETTE = [
@@ -476,7 +477,7 @@ function getFlatRoofMat() {
 }
 
 // Gravier stabilisé rose de la place Bellecour
-function makeGravelTexture() {
+export function makeGravelTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
@@ -1205,8 +1206,8 @@ export function buildStreetFurniture(ctx) {
   const woodMat = new THREE.MeshLambertMaterial({ color: 0x5d4632 });
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x2c2f36 });
   const benchSpots = [
-    [-14, BELLECOUR.minZ + 4], [4, BELLECOUR.minZ + 4],
-    [-14, BELLECOUR.maxZ - 4], [4, BELLECOUR.maxZ - 4],
+    // (vraie ville : les bancs de la place sont ceux de world/bellecour.js)
+    ...(ctx.belleRot ? [] : [[-14, BELLECOUR.minZ + 4], [4, BELLECOUR.minZ + 4], [-14, BELLECOUR.maxZ - 4], [4, BELLECOUR.maxZ - 4]]),
     [SAONE.maxX + 6, 30], [SAONE.maxX + 6, -40],
     [RHONE.minX - 6, 50], [RHONE.minX - 6, -30],
   ];
@@ -1225,7 +1226,7 @@ export function buildStreetFurniture(ctx) {
   }
 
   // Stations Vélo'v de la place : vrais vélos empruntables (world/velov.js)
-  ctx.velovSpots = [[34, BELLECOUR.maxZ + 3], [-38, BELLECOUR.minZ - 3]];
+  ctx.velovSpots = ctx.belleRot ? PLAN.velov.map(([u, v]) => ctx.belleRot.apply(u, v)) : [[34, BELLECOUR.maxZ + 3], [-38, BELLECOUR.minZ - 3]];
 }
 
 function makeRoadTexture() {
@@ -1474,7 +1475,8 @@ export function buildTerrasse(ctx, x, z, ry, nom, trackId, rand = makeRand(nom.l
   });
 }
 
-export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
+// (petite place de la ville procédurale ; la vraie : world/bellecour.js)
+export function buildBellecour(ctx, rect = BELLECOUR) {
   const w = rect.maxX - rect.minX, d = rect.maxZ - rect.minZ;
   const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
   // Gravier stabilisé rose-rouge caractéristique de la place
@@ -1492,117 +1494,9 @@ export function buildBellecour(ctx, rect = BELLECOUR, real = false) {
   // Statue équestre de Louis XIV (le « Roi de bronze » de Bellecour)
   const K = MAP.k; // gabarit de la place réglé à l'échelle 0,5
   buildLouisXIV(ctx, -2 * K, 6 * K);
-  if (!real) return;
-
-  // --- Version à l'échelle (vrai Lyon) : allées, jardin ouest, bancs -----
-  const pathMat = withMatiere(new THREE.MeshLambertMaterial({ color: 0xd8cfba }), 'sol', { size: 3, bump: 0.5, mix: 0.8, chroma: 0.1 });
-  const mkPath = (px, pz, pw, pd) => {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), pathMat);
-    p.name = 'allee-bellecour'; // gardée hors de bakeSmallDecor (matière de près)
-    p.rotation.x = -Math.PI / 2;
-    p.position.set(px, 0.035, pz);
-    ctx.scene.add(p);
-  };
-  mkPath(cx, cz, w, 8); // grande allée est-ouest
-  mkPath(cx - w / 4, cz, 7, d);
-  mkPath(cx + w / 4, cz, 7, d);
-
-  // PRAIRIE À L'EST de la place (comme en vrai) : grande pelouse, parterres
-  // fleuris et la statue de Saint-Exupéry
-  const rand = makeRand(1900);
-  // Pelouse TONDUE EN BANDES (deux verts alternés) : se lit comme du gazon
-  // sans texture. Le gazon ne roussit pas à l'automne → noSeason. Tout ce
-  // petit décor est fusionné avant le premier rendu (bakeSmallDecor).
-  const evergreen = (color) => {
-    const m = new THREE.MeshLambertMaterial({ color });
-    m.userData.noSeason = true;
-    return m;
-  };
-  // grain d'herbe photo de près (render/matieres.js) : les bandes sont
-  // fusionnées en 2 maillages nommés, que bakeSmallDecor laisse tels quels
-  const lawnMats = [evergreen(0x55803f), evergreen(0x4c7538)]
-    .map((m) => withMatiere(m, 'herbe', { size: 2.5, bump: 0.45, mix: 0.85, chroma: 0.2 }));
-  const lawnD = d - 10, bandes = Math.max(6, Math.round(lawnD / 5));
-  const bandGeos = [[], []];
-  for (let i = 0; i < bandes; i++) {
-    const g = new THREE.PlaneGeometry(30 * K, lawnD / bandes);
-    g.rotateX(-Math.PI / 2);
-    g.translate(rect.maxX - 17 * K, 0.03, cz - lawnD / 2 + (i + 0.5) * (lawnD / bandes));
-    bandGeos[i % 2].push(g);
-  }
-  bandGeos.forEach((list, k) => {
-    if (!list.length) return;
-    const lawn = new THREE.Mesh(mergeGeometries(list), lawnMats[k]);
-    lawn.name = 'pelouse-bellecour';
-    lawn.receiveShadow = true;
-    ctx.scene.add(lawn);
-  });
-  // Parterres à la française : bordure de buis, terre, et massifs de fleurs
-  // en anneaux de couleur (petits dômes à 20 triangles, matériaux partagés)
-  const buisMat = evergreen(0x3d6431);
-  const terreMat = new THREE.MeshLambertMaterial({ color: 0x5b4636 });
-  const fleurMats = [0xd94f6b, 0xe8c33a, 0xf2efe6, 0xc23bb0].map((c) => new THREE.MeshLambertMaterial({ color: c }));
-  const fleurGeo = new THREE.IcosahedronGeometry(0.3, 0);
-  const feuilleGeo = new THREE.IcosahedronGeometry(0.34, 0);
-  for (const bz of [cz - 17 * K, cz + 17 * K]) {
-    const bx = rect.maxX - 17 * K;
-    const terre = new THREE.Mesh(new THREE.BoxGeometry(21, 0.3, 11), terreMat);
-    terre.position.set(bx, 0.15, bz);
-    ctx.scene.add(terre);
-    for (const [ox, oz, w2, d2] of [[0, -5.75, 22, 0.5], [0, 5.75, 22, 0.5], [-10.75, 0, 0.5, 11], [10.75, 0, 0.5, 11]]) {
-      const buis = new THREE.Mesh(new THREE.BoxGeometry(w2, 0.55, d2), buisMat);
-      buis.position.set(bx + ox, 0.28, bz + oz);
-      ctx.scene.add(buis);
-    }
-    for (let ix = 0; ix < 22; ix++) {
-      for (let iz = 0; iz < 11; iz++) {
-        const fx = (ix - 10.5) * 0.93 + (rand() - 0.5) * 0.3, fz = (iz - 5) * 0.93 + (rand() - 0.5) * 0.3;
-        // anneaux elliptiques : cœur, deux couronnes, bord
-        const e = Math.hypot(fx / 10.2, fz / 5.2);
-        const ring = e < 0.3 ? 0 : e < 0.58 ? 1 : e < 0.84 ? 2 : 3;
-        const feuille = rand() < 0.18;
-        const f = new THREE.Mesh(feuille ? feuilleGeo : fleurGeo, feuille ? buisMat : fleurMats[ring]);
-        const k = 0.8 + rand() * 0.45;
-        f.scale.set(k, k * 0.75, k);
-        f.rotation.y = rand() * 6.28;
-        f.position.set(bx + fx, 0.36 + k * 0.1, bz + fz);
-        ctx.scene.add(f);
-      }
-    }
-  }
-  // Colonne Saint-Exupéry et son Petit Prince (vraie statue à Bellecour)
-  const sx = rect.maxX - 17 * K, sz = cz;
-  addBox(ctx, { x: sx, y: 0, z: sz, w: 1.6, h: 0.6, d: 1.6, color: 0xb0a896 });
-  const colonne = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.45, 0.55, 5.2, 10),
-    new THREE.MeshLambertMaterial({ color: 0xcac2b0 })
-  );
-  colonne.position.set(sx, 3.2, sz);
-  ctx.scene.add(colonne);
-  // Aviateur assis au sommet + Petit Prince doré, sculptés (world/statue.js),
-  // un peu agrandis pour se lire depuis la place
-  const saintEx = buildSaintExupery();
-  saintEx.position.set(sx, 5.8, sz);
-  saintEx.scale.setScalar(1.5);
-  saintEx.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  ctx.scene.add(saintEx);
-  ctx.pois?.push({ id: 'saintex', nom: 'Saint-Exupéry et le Petit Prince', emoji: '✈️', x: sx, z: sz });
-  ctx.interactables.push({
-    x: sx, z: sz, r: 5,
-    label: 'E — Saluer Saint-Exupéry',
-    action: () => ctx.notify?.('✈️ Antoine de Saint-Exupéry, gone de Lyon. « Dessine-moi un mouton. »'),
-  });
-
-  // Bancs le long de la grande allée
-  for (let i = 0; i < 8; i++) {
-    const bxp = rect.minX + 20 * K + i * ((w - 40 * K) / 7);
-    for (const s of [-1, 1]) {
-      addBox(ctx, { x: bxp, y: 0, z: cz + s * 6.4, w: 2.4, h: 0.55, d: 0.7, color: 0x7a5c3d });
-    }
-  }
 }
 
-function buildLouisXIV(ctx, x, z) {
+export function buildLouisXIV(ctx, x, z) {
   ctx.pois?.push({ id: 'roi', nom: 'Statue de Louis XIV', emoji: '👑', x, z });
   const stone = new THREE.MeshLambertMaterial({ color: 0x9b9384 });
   const stoneLight = new THREE.MeshLambertMaterial({ color: 0xb0a896 });

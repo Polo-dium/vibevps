@@ -183,6 +183,9 @@ export function riverWaterMaterial() {
         // le rayon réfléchi rasant y rencontre la lisière (≈ 4° au-dessus de
         // l'horizon à 300 m) et pas le ciel — sinon le fond du lac sortait
         // en bande beige, comme une plage
+        // éclat du soleil et de la lune borné : une ride pile dans l'axe valait des
+        // centaines, et le bloom en faisait un carré lumineux posé sur l'eau
+        reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.8));
         float wStill = stillW(vWaterPos.xz);
         float sky = smoothstep(-0.04, 0.3, rdir.y - 0.07 * wStill);
         // CIEL REFLÉTÉ EN DÉGRADÉ (16/12/2026) : la carte d'environnement a un

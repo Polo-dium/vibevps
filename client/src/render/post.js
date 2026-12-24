@@ -238,6 +238,9 @@ export function createPost(renderer, scene, camera) {
   scenePass.handoff = ao;
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.55, 1.0);
+  // un pixel isolé très brillant (reflet du soleil) s'étalait en CARRÉ dans les petites
+  // images du bloom : entrée bornée
+  bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = clamp( texture2D( tDiffuse, vUv ), 0.0, 9.0 );');
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader);

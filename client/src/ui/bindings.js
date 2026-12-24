@@ -23,7 +23,7 @@ export const ACTIONS = [
     ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
-    ['KeyX', 'Construire (zombies)'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
+    ['KeyX', 'Construire (zombies) / wingsuit (montagne)'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
     ['Tab', 'Tableau des scores (arène)'],
   ]],
   ['Ville', [
@@ -199,6 +199,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
+          ${/[?&]ville=chamonix/.test(location.search) ? '<button type="button" class="ghost" id="keys-cristaux">💎 Carnet des cristaux</button>' : ''}
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-course">🏁 Course Lyon → Mont Blanc</button>'}
           <button type="button" class="ghost lang-toggle" id="keys-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
           ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
@@ -222,6 +223,7 @@ export function createBindings({ toast } = {}) {
       try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     };
     overlay.querySelector('#keys-enquete')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:enquete')); });
+    overlay.querySelector('#keys-cristaux')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:cristaux')); });
     overlay.querySelector('#keys-course')?.addEventListener('click', () => {
       const q = new URLSearchParams(location.search);
       q.set('ville', 'route');

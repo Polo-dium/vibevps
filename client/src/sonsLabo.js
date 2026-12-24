@@ -8,6 +8,8 @@ import { setRoadWetness } from './render/road.js';
 import { STATIONS } from './radios.js';
 import { TEXTES, VOIX } from '../../shared/coco-textes.js';
 import { TEXTES as TEXTES_PNJ } from '../../shared/pnj-textes.js';
+import { TEXTES as TEXTES_CANUTS } from '../../shared/canuts-textes.js';
+import { TEXTES as TEXTES_CRISTAUX } from '../../shared/cristaux-textes.js';
 import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
 const app = document.getElementById('app');
@@ -223,6 +225,7 @@ s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle 
   bouton(s, 'cabine : sonnerie', () => { debloquer(); echantillon('tel-cloche').then(() => audio.tel('cloche', 0.5)); });
   bouton(s, 'cabine : décrocher', () => { debloquer(); echantillon('tel-decroche').then(() => audio.tel('decroche', 0.8)); });
   bouton(s, 'cabine : raccrocher', () => { debloquer(); echantillon('tel-raccroche').then(() => audio.tel('raccroche', 0.8)); });
+  for (const [n, t] of [['chaise', 'tirer la chaise'], ['assiette', 'poser le plat'], ['couvert', 'la fourchette'], ['verse', 'verser le rouge'], ['verre', 'poser le verre'], ['gorgee', 'une gorgée']]) bouton(s, `chez Dédé : ${t}`, () => { debloquer(); audio.chargerRepas(); setTimeout(() => audio.repas(n, 0.9), 250); });
   bouton(s, 'porte de service : interphone', () => { debloquer(); echantillon('interphone').then(() => audio.interphone(0.5)); });
   bouton(s, 'finale', regle({ mus: 1, grand: 1, derive: 0, coco: 0, mach: 0.35 }));
   for (const [n, f] of Object.entries({ 'lampe (clac)': (q) => q.lampe(), 'coupure de courant': (q) => q.coupure(), 'dalle stable': (q) => q.dalle(2), 'bon levier': (q) => q.levier(true), 'mauvais levier': (q) => q.levier(false), 'le mur s\'ouvre': (q) => q.battants(), 'on nous regarde': (q) => q.geante(), 'dalle qui cède': (q) => q.dalleCede(), 'chute (2,2 s)': (q) => q.chute(2.2), 'fond de la fosse': (q) => q.impact(), serpent: (q) => q.siffle(), 'porte rouillée': (q) => q.grince(), tigre: (q) => q.grogne(1.2), morsure: (q) => q.mord(), 'dalles réveillées': (q) => q.arme(), 'corde en tas': (q) => q.tasDeCorde(), 'trop tard': (q) => q.mort(), corde: (q) => q.corde(), 'porte timide ose': (q) => q.timide(true), 'porte timide se ferme': (q) => q.timide(false), 'pièce qui se retourne': (q) => q.tourne(), 'tout en négatif': (q) => q.negatif(true), 'ordinateur qui avale': (q) => q.avale(), 'supprimer ?': (q) => q.question(), 'Gardien à plat': (q) => q.plat(), 'il tombe': (q) => q.tombe() })) bouton(s, n, () => lancer().then((q) => { q.maj(); f(q); }));
@@ -236,6 +239,19 @@ for (const [k, v] of Object.entries(VOIX_GONE)) {
   s = section(`🗣️ ${v.nom} (Le gone de trop)`, 'Voix générées hors du jeu (tools/voix), une par réplique écrite.');
   for (const [id, [qui, texte]] of Object.entries(TEXTES_GONE)) if (qui === k) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`gone/${id}`).then(() => audio.voix(`gone/${id}`)); });
 }
+
+// --- L'ATELIER DES CANUTS
+s = section('🪡 L’atelier des canuts', 'Le vrai métier à bras (échantillons CC0). « de la rue » = ce qu’on entend sous une fenêtre éclairée. Puis les répliques du Père Joannès.');
+['BIS (la pédale)', 'TAN (le battant repoussé)', 'CLAQUE (la navette)', 'PAN (le battant tasse)'].forEach((n, k) => bouton(s, n, () => audio.metier(k)));
+{ let t = null; bascule(s, 'bistanclaque-pan', () => { let k = 0; t = setInterval(() => audio.metier(k++ % 4), 400); }, () => clearInterval(t)); }
+{ let src = null; bascule(s, 'de la rue', async () => { const g = debloquer(), buf = await g.echantillon('metier-loin'); if (!buf?.duration) return; src = g.ctx.createBufferSource(); const f = g.ctx.createBiquadFilter(), v = g.ctx.createGain(); src.buffer = buf; src.loop = true; src.loopStart = 0.3; src.loopEnd = buf.duration - 0.3; f.type = 'lowpass'; f.frequency.value = 1500; v.gain.value = 0.4; src.connect(f).connect(v).connect(g.master); src.start(0, 0.3); }, () => { src?.stop(); src = null; }); }
+for (const [id, [, texte]] of Object.entries(TEXTES_CANUTS)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`canuts/${id}`).then(() => audio.voix(`canuts/${id}`)); });
+
+// --- LES CRISTAUX DE CHAMONIX
+s = section('💎 Les cristaux de Chamonix', 'Burin, four et cristaux : enregistrements CC0. Puis les répliques de Séraphine (timbre de Josette).');
+['1er coup', '2e coup', '3e coup'].forEach((n, k) => bouton(s, `burin, ${n}`, () => audio.burin(k)));
+bouton(s, 'burin, à côté', () => audio.burin(1, false)); bouton(s, 'le four s’ouvre', () => audio.fourOuvre()); bouton(s, 'la pointe sort', () => audio.cristal()); bouton(s, 'un éclat repéré', () => audio.eclat());
+for (const [id, [, texte]] of Object.entries(TEXTES_CRISTAUX)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`cristaux/${id}`).then(() => audio.voix(`cristaux/${id}`)); });
 
 s = section('🏆 Interface');
 s = section('🗣️ Bonjours des PNJ', 'Timbres imaginés pour chacun (Qwen3-TTS). Les réponses libres n’ont pas encore ces voix.');

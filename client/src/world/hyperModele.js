@@ -7,6 +7,7 @@
 // qu'un rig ordinaire. Fichier absent : la carrosserie de l'atelier reste.
 import * as THREE from 'three';
 import { detail } from '../render/detail.js';
+import { chargerGlb } from '../render/glb.js';
 import { creerHabitacle, OEIL } from './hyperInterieur.js';
 import { pharesHyper } from './hyperPhares.js';
 
@@ -17,42 +18,10 @@ export const TAILLE = 1.08;
 const OEIL_T = { ...OEIL, x: OEIL.x * TAILLE, y: OEIL.y * TAILLE, z: OEIL.z * TAILLE };
 export const RETRO_HAUT = 0.065; // m, vue intérieure seulement
 const promesses = {};
-let chargeur = null;
-const outil = () => (chargeur ??= Promise.all([
-  import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js'),
-]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)));
-
-// quelques sommets du modèle allégé ont une normale ou une tangente NULLE :
-// normalisée par la carte graphique, elle donne un pixel invalide que le bloom
-// du palier Élevé étale en écran noir. On la refait d'après les triangles.
-function reparer(geo) {
-  const P = geo.attributes.position, N = geo.attributes.normal, T = geo.attributes.tangent, I = geo.index;
-  const court = (a, i) => Math.hypot(a.getX(i), a.getY(i), a.getZ(i)) < 0.5;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), somme = new Map();
-  for (let i = 0; i < N.count; i++) if (court(N, i)) somme.set(i, new THREE.Vector3());
-  if (somme.size && I) {
-    for (let t = 0; t < I.count; t += 3) {
-      const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)];
-      if (!v.some((i) => somme.has(i))) continue;
-      a.fromBufferAttribute(P, v[0]); b.fromBufferAttribute(P, v[1]).sub(a); c.fromBufferAttribute(P, v[2]).sub(a);
-      b.cross(c);
-      for (const i of v) somme.get(i)?.add(b);
-    }
-  }
-  for (const [i, n] of somme) { if (n.lengthSq() < 1e-16) n.set(0, 1, 0); n.normalize(); N.setXYZ(i, n.x, n.y, n.z); }
-  if (T) for (let i = 0; i < T.count; i++) if (court(T, i)) {
-    a.fromBufferAttribute(N, i); b.set(Math.abs(a.y) > 0.9 ? 1 : 0, Math.abs(a.y) > 0.9 ? 0 : 1, 0).cross(a).normalize();
-    T.setXYZW(i, b.x, b.y, b.z, 1);
-  }
-}
 
 /** 'pres' | 'loin' | 'dedans' → { nom : maillage } (null si le fichier manque) */
 export function chargerHyper(finesse) {
-  return (promesses[finesse] ??= outil().then((l) => l.loadAsync(FICHIERS[finesse])).then((g) => {
-    const m = {};
-    g.scene.traverse((o) => { if (o.isMesh) { reparer(o.geometry); m[o.name] = o; } });
-    return m;
-  }).catch((e) => { console.warn('🏎️ Hypersportive non chargée :', e?.message); promesses[finesse] = null; return null; }));
+  return (promesses[finesse] ??= chargerGlb(FICHIERS[finesse]).catch((e) => { console.warn('🏎️ Hypersportive non chargée :', e?.message); promesses[finesse] = null; return null; }));
 }
 
 // phares et feux : les glaces avant sont dans hyperPhares.js ; le bandeau rouge arrière est

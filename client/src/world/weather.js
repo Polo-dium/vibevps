@@ -218,8 +218,11 @@ export function createWeather(ctx, { audio, camera } = {}) {
 
   ctx.updatables.push((dt) => {
     const now = Date.now();
-    snow = !ctx.inHiFi && dayWeather(now) === 'neige';
-    const amount = snow ? snowAmount(now) : rainAmount(now);
+    // en montagne, l'averse de la vallée tombe en flocons plus haut (limite de la saison)
+    const M = ctx.montagne, neigeux = dayWeather(now) === 'neige';
+    const haut = !neigeux && M?.snowLine !== undefined && camera.position.y > Math.max(1500, M.snowLine - 150);
+    snow = !ctx.inHiFi && (neigeux || haut);
+    const amount = snow && !haut ? snowAmount(now) : rainAmount(now);
     mat.color.setHex(snow ? 0xeef4fb : 0xaec4d4);
     // neige au sol (patch global de la brume, render/atmosphere.js)
     const day = ctx.env?.daylight ?? 1;

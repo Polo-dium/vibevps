@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_Y } from './city.js';
 import { riverCx, makeRand } from './layout.js';
-import { edgeDist, insidePoly } from './passerelles.js';
+import { edgeDist as bordOsm, insidePoly } from './passerelles.js';
+import { auMuret } from './solQuai.js';
 import { MAP } from './mapScale.js';
 import { bareCrownGeometry, bareCrownMaterial, planeBarkTexture } from './trees.js';
 import { currentSeason } from './seasons.js';
@@ -102,6 +103,8 @@ function bargeGeometry(kind) {
 // clair côté fleuve, bande de pelouse plantée contre le mur de quai,
 // bordure de pierre. Posée sur les premiers mètres du lit (polygones OSM),
 // praticable via ctx.terrainHeight. Renvoie sa largeur (0 si absente).
+// rive est, depuis le milieu du fleuve : le mur de quai s'il est en avant du contour OSM
+const edgeDist = (ctx, polys, x, z) => Math.min(bordOsm(polys, x, z, 1, 0), ctx.rive ? auMuret(ctx.rive, x, z, 1, 0) : Infinity);
 const BASPORT_W = 7;
 const BASPORT_Y = -0.45; // ~1,15 m au-dessus de l'eau, marche de 45 cm depuis le quai
 function buildBasPorts(ctx, rhone, polys) {
@@ -113,7 +116,7 @@ function buildBasPorts(ctx, rhone, polys) {
   for (let z = Z0; z <= Z1; z += ST) {
     const cx = riverCx(rhone, z);
     if (!polys.some((r) => insidePoly(r, cx, z))) { prev = null; continue; }
-    const e = edgeDist(polys, cx, z, 1, 0);
+    const e = edgeDist(ctx, polys, cx, z);
     if (!Number.isFinite(e) || e < BASPORT_W + 20) { prev = null; continue; }
     const xe = cx + e;
     edge.set(Math.round(z / ST), xe);
@@ -206,7 +209,7 @@ export function buildBerges(ctx, data) {
     const kind = Math.floor(rand() * 3);
     const cx = riverCx(rhone, zc);
     if (!polys.some((r) => insidePoly(r, cx, zc))) continue;
-    const e = edgeDist(polys, cx, zc, 1, 0);
+    const e = edgeDist(ctx, polys, cx, zc);
     if (!Number.isFinite(e)) continue;
     // sens du courant (tangente au tracé)
     const tx = riverCx(rhone, zc + 6) - riverCx(rhone, zc - 6), tz = 12;

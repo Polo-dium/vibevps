@@ -36,6 +36,17 @@ export function indexRive(contours) {
   return { lire, segs };
 }
 
+// Distance de l'eau (x, z) au muret dans la direction (dx, dz) : on avance de la distance
+// signée à chaque pas (jamais au-delà du mur). Infinity : pas de muret avant `max`.
+export function auMuret(rive, x, z, dx, dz, max = 260) {
+  for (let t = 0, i = 0; t < max && i < 120; i++) {
+    const r = rive.lire(x + dx * t, z + dz * t);
+    if (r && r.d > -0.02) return t;
+    t += r ? Math.max(0.05, -r.d * 0.98) : PRES * 0.8;
+  }
+  return Infinity;
+}
+
 // Hauteur du sol côté terre, y compris là où le masque d'eau (mailles de 4 m)
 // mord sur le quai : on la prend un peu plus loin derrière le muret.
 export function hauteurTerre(H, rive, lit) {

@@ -28,6 +28,8 @@ const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
 const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05']); // (05 : Monsieur Gaspard)
+/** un PNJ à nom garde son visage à tous les paliers (hors Bas) */
+export const garderVisage = (name) => { LIGHT.add(name); return name; };
 function pickName(name) {
   if (detail.level === 'eleve' || LIGHT.has(name)) return name;
   if (/military/.test(name)) return 'military_male_02';
@@ -441,7 +443,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
         if (q.length >= 9) moi.orientHand(c, q[3], q[4], q[5], q[6], q[7], q[8]);
       }
     }
-    moi.gripHand('l', m?.l ? 1 : 0); moi.gripHand('r', m?.r ? 1 : 0);
+    if (m?.jambes) moi.ecarter(m.jambes);
+    moi.gripHand('l', m?.l && !m.ouvertes ? 1 : 0); moi.gripHand('r', m?.r && !m.ouvertes ? 1 : 0);
     tenait = !!m;
   }
   // ARME EN MAIN (joueurs distants et bots, voir player/remotes.js) : après
@@ -975,6 +978,18 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       hand.parent.getWorldQuaternion(_qp).invert();
       hand.quaternion.copy(_qp.multiply(_qw));
     },
+    // jambes tendues et écartées (wingsuit) : k = écart en travers pour 1 m de jambe
+    ecarter(k) {
+      if (rag.on) return;
+      group.getWorldQuaternion(_qg);
+      for (const [c, s] of [['L', -1], ['R', 1]]) {
+        const j = [bone(`Bip01_${c}_Thigh`), bone(`Bip01_${c}_Calf`), bone(`Bip01_${c}_Foot`)];
+        if (!j.every(Boolean)) return;
+        aimBone(j[0], j[1], s * k, -1, 0.02); aimBone(j[1], j[2], s * k, -1, 0.1);
+        const o = bone(`Bip01_${c}_Toe0`);
+        if (o) aimBone(j[2], o, s * k * 0.6, -0.9, 0.35); // pointes tendues
+      }
+    },
     // doigts refermés (0 → 1) sur ce que la main tient : guidon, volant
     gripHand(side, k) {
       const hand = (side === 'l' ? arm.l : arm.r)?.[2];
@@ -1141,7 +1156,7 @@ export function swapForAvatar(ctx, old, name, { seated = false, talk = false, in
         const d2 = (w.x - p.x) ** 2 + (w.z - p.z) ** 2;
         if (d2 > 4900) continue;
         a.group.userData.far = d2 > 625;
-        a.animate(0, 0);
+        a.animate(0, a.group.userData.allure ?? 0); // (`allure` : il marche, world/repas.js)
       }
     });
   }

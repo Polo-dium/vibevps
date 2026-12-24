@@ -12,7 +12,7 @@ p.on('pageerror', (e) => { erreurs++; console.log('ERREUR', e.message); });
 p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load|net::|favicon/.test(m.text())) console.log('console', m.text().slice(0, 200)); });
 fs.mkdirSync('/tmp/arcade', { recursive: true });
 await p.addInitScript((q) => { localStorage.setItem('lyon_quality', q); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_tuto_done', '1'); localStorage.setItem('lyon_lang', 'fr'); globalThis.__forcePhase = 0.35; }, opt('palier', 'bas'));
-await p.goto('http://localhost:5173/?debug&nocadre&meteo=clair');
+await p.goto(`${opt('url', 'http://localhost:5173')}/?debug&nocadre&meteo=clair&${opt('query', '').replace(/,/g, '&')}`);
 const c = p.locator('input[placeholder="Ton pseudo"]'); await c.waitFor(); const nom = 'Borne' + Date.now() % 10000; await c.fill(nom); await p.locator('#name-go').click();
 await p.waitForFunction(() => window.__game?.cocoVille && window.__game.ctx.vtt);
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +42,7 @@ await p.locator('.idee').first().waitFor(); await attendre(500); await photo('id
 ok('idée écrite, au nom du joueur', await etat(() => /tramway/.test(document.querySelector('.idee')?.textContent) && /Borne/.test(document.querySelector('.idee-meta b').textContent)));
 await p.locator('#idees-close').click(); await attendre(1500); await photo('facade-idee');
 // l'admin la marque faite → l'auteur (ici lui-même) est prévenu, puis plus jamais
-execSync(`node -e "require('better-sqlite3')('data/vibevps.db').prepare('UPDATE players SET is_admin = 1 WHERE name = ?').run('${nom}')"`, { cwd: 'server' });
+execSync(`node -e "require('better-sqlite3')('${opt('base', 'data/vibevps.db')}').prepare('UPDATE players SET is_admin = 1 WHERE name = ?').run('${nom}')"`, { cwd: 'server' });
 await ouvrir('Proposer une idée'); await attendre(900);
 const mienne = p.locator('.idee', { has: p.locator('.idee-meta b', { hasText: nom }) }).first();
 await mienne.locator('select').selectOption('fait'); await mienne.locator('input').fill('Ligne T1, en ligne aujourd’hui'); await photo('idees-admin'); await mienne.locator('.idee-admin button').first().click();

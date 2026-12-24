@@ -16,7 +16,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined),
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: 720, height: 405 } });
 page.on('pageerror', (e) => console.log('erreur de la page :', e.message));
 await page.addInitScript(([p]) => {
   localStorage.setItem('lyon_quality', p); localStorage.setItem('lyon_quality_manual', '1');
@@ -36,7 +36,7 @@ const bilan = (suite) => {
   trous = []; phaseT = suite;
 };
 const t0 = Date.now();
-await page.goto(`${URL}/monde.html?debug&meteo=clair`);
+await page.goto(`${URL}/monde.html?debug&meteo=clair&${arg('query', 'noloin&nomatieres')}`);
 const jeu = () => page.frames().filter((f) => f !== page.mainFrame());
 let A = null;
 for (let k = 0; k < 100 && !A; k++) { A = jeu()[0]; await page.waitForTimeout(200); }

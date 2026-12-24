@@ -26,6 +26,11 @@ M = {
   'passe-mouille': (462862, 'entier', dict(max=5.7)),
   'cloche': (378799, 'coup', dict(max=4.4)),
   'coq': (435508, 'coup', dict(max=2.2)),
+  # les cristaux de Chamonix (world/cristaux.js, ui/cristaux.js)
+  'burin': (587904, 'pas', dict(n=3, dur=0.55)),
+  'four-ouvre': (524312, 'coup', dict(max=2.4)),
+  'cristal': (639429, 'coup', dict(max=2.8)),
+  'eclat': (878614, 'coup', dict(max=1.7)),
   'tir-ak': (163457, 'coup', dict(max=0.6)),
   'tir-pompe': (163455, 'coup', dict(max=0.7)),
   'tir-pistolet': (163456, 'coup', dict(max=0.46)),
@@ -83,7 +88,22 @@ M = {
   'tel-decroche': (616840, 'coup', dict(max=0.8)),
   'tel-raccroche': (513849, 'coup', dict(max=1.3)),
   'interphone': (479977, 'coup', dict(max=0.45)),
+  # métier à bras (canuts) : un coup par temps du geste, et l'atelier entendu de la rue
+  'metier-bis': (582994, 'extrait', dict(t0=3.93, dur=0.26)),
+  'metier-tan': (582994, 'extrait', dict(t0=3.57, dur=0.26)),
+  'metier-claque': (582994, 'extrait', dict(t0=4.25, dur=0.25)),
+  'metier-pan': (582994, 'extrait', dict(t0=4.67, dur=0.42)),
+  'metier-loin': (582994, 'boucle', dict(t0=2.5, dur=11.64, fx=0.25)),
   'roule': (320228, 'boucle', dict(t0=18, dur=6)),
+  # repas chez Dédé (24/12/2026, world/repas.js)
+  'repas-couvert-0': (463902, 'extrait', dict(t0=1.05, dur=0.6)),
+  'repas-couvert-1': (463902, 'extrait', dict(t0=2.18, dur=0.5)),
+  'repas-couvert-2': (463902, 'extrait', dict(t0=3.65, dur=0.6)),
+  'repas-verse': (44775, 'extrait', dict(t0=3.5, dur=2.6)),
+  'repas-verre': (218333, 'extrait', dict(t0=1.66, dur=0.4)),
+  'repas-assiette': (370298, 'coup', dict(max=1.0)),
+  'repas-gorgee': (320139, 'extrait', dict(t0=1.5, dur=0.8)),
+  'repas-chaise': (219677, 'extrait', dict(t0=0.3, dur=1.0)),
 }
 def curl(u, dest=None):
     a = ['curl', '-s', '-m', '60', '-A', 'Mozilla/5.0', '-L', u]
