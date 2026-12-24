@@ -164,7 +164,7 @@ export function createDriveFx(ctx, controls, ui) {
       for (let i = 0; i < 4; i++) lever(i);
     }
     wasDriving = v && !v.plane ? v : null;
-    const kmh = v && !v.plane && !v.bike && !v.hillDrift && (v.thirdPerson || !rig.oeil) ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
+    const kmh = v && !v.plane && !v.bike && !v.hillDrift && (v.thirdPerson || !rig?.oeil) ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
     if (kmh !== affiche) {
       if ((kmh < 0) !== (affiche < 0) || affiche === -1) compteur.style.display = kmh < 0 ? 'none' : 'block';
       if (kmh >= 0) compteur.firstChild.textContent = kmh;
