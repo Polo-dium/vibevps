@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeTextTexture } from './utils.js';
 import { MAP } from './mapScale.js';
+import { creerRafale, OEIL_RAFALE } from './rafale.js';
 
 // L'aviation lyonnaise ✈️
 // - L'avion-banderole qui tourne au-dessus de la ville, calé sur Date.now()
@@ -94,6 +95,7 @@ export function buildPlaneModel(color = 0xd23b3b) {
 
 // Mirage 2000 low-poly : fuselage long, aile delta, entrées d'air latérales
 // et tuyère. Le nez pointe vers -z, comme les autres véhicules du jeu.
+// (n'est plus que le repli du Rafale, world/rafale.js, tant que son fichier n'est pas là)
 export function buildMirageModel(color = 0xb8c5d2) {
   const group = new THREE.Group();
   const body = new THREE.MeshPhongMaterial({
@@ -421,7 +423,7 @@ export function buildAirport(ctx) {
   colors.forEach((c, i) => {
     makeFlyablePlane(ctx, ax - 17, az - 22 + i * 22, -Math.PI / 2, c, { id: `plane-${i}` });
   });
-  // Le Mirage est garé plus loin sur le tarmac pour rester accessible sans
+  // Le Rafale est garé plus loin sur le tarmac pour rester accessible sans
   // bloquer les trois avions à hélice.
   makeFlyablePlane(ctx, ax - 18, az + 70, -Math.PI / 2, 0xb7c4cf, { id: 'mirage', jet: true });
   // Petit terrain d'aéromodélisme sur le bord du tarmac.
@@ -589,28 +591,28 @@ function makeRemoteControlPlane(ctx, px, pz, ry) {
 // caméra de poursuite), mais la branche `plane` de controls.js donne les gaz
 // et l'altitude. Le modèle suit le joueur pendant le vol.
 function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
-  const group = jet ? buildMirageModel(color) : buildPlaneModel(color);
+  const group = jet ? creerRafale({ repli: buildMirageModel(color) }) : buildPlaneModel(color);
+  const boite = jet ? jetBox : planeBox, R_PORTE = jet ? 6 : 4.2;
   const gy = ctx.terrainHeight?.(px, pz) ?? 0;
   group.position.set(px, gy, pz);
   group.rotation.y = ry;
   ctx.scene.add(group);
 
-  let box = planeBox(px, pz, gy);
+  let box = boite(px, pz, gy, ry);
   ctx.colliders.push(box);
 
   const car = {
     heading: ry, speed: 0,
     pitch: 0, roll: 0, throttle: 0,
     plane: true, jet, thirdPerson: true,
-    camBack: jet ? 18 : 13, camUp: jet ? 6.5 : 5.2,
+    camBack: jet ? 23 : 13, camUp: jet ? 6.8 : 5.2, camVise: jet ? 2.3 : 1.1,
+    groundPitchMax: jet ? 0.2 : undefined, // plus cabré, les tuyères touchent la piste
     // Siège du pilote, dans la verrière : capot/nez visibles devant, ailes
     // sur les côtés, tableau de bord au premier plan (vue embarquée).
     // L'œil reste DANS la verrière (faces arrière éliminées → vue dégagée)
     // et sous l'aile haute du coucou pour la garder visible en plafond.
-    // L'œil doit rester AU-DESSUS du dos du fuselage (~1,65) : plus bas, on
-    // se retrouve dans la peau de la carlingue (DoubleSide sur le Mirage).
-    // Sur le Mirage, la tête loge dans la bulle posée sur le fuselage.
-    cockpit: jet ? { x: 0, y: 1.78, z: -1.35 } : { x: 0, y: 1.74, z: -0.5 },
+    // Rafale : siège sous la verrière (world/rafaleCockpit.js, visée tête haute).
+    cockpit: jet ? OEIL_RAFALE : { x: 0, y: 1.74, z: -0.5 },
     maxSpeed: jet ? 220 : 68,
     acceleration: jet ? 1.05 : 0.72,
     ceiling: jet ? 900 : 520,
@@ -619,16 +621,16 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
   let gunCooldown = 0;
   let lastBombAt = -Infinity;
   const bombs = [];
-  const gunDirection = new THREE.Vector3();
+  const gunDirection = new THREE.Vector3(), vraie = new THREE.Vector3(), avant = new THREE.Vector3(), _v = new THREE.Vector3();
   // Avion abandonné en plein vol : il continue seul sur sa trajectoire
-  // (balistique) puis explose à l'impact, comme la bombe du Mirage.
+  // (balistique) puis explose à l'impact, comme la bombe du jet.
   let ditch = null;
 
   function park() {
     driving = false;
     car.trigger = false;
     ctx.ejectPlane = null;
-    gate.label = jet ? 'E — Piloter le Mirage 2000' : "E — Piloter l'avion";
+    gate.label = jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion";
     // L'avion se pose là où on l'a laissé (au sol, même si on saute en vol)
     const gx = group.position.x, gz = group.position.z;
     const ground = ctx.terrainHeight?.(gx, gz) ?? 0;
@@ -636,7 +638,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     group.rotation.set(0, car.heading, 0);
     gate.x = gx;
     gate.z = gz;
-    box = planeBox(gx, gz, group.position.y);
+    box = boite(gx, gz, group.position.y, car.heading);
     ctx.colliders.push(box);
     // Les autres joueurs doivent voir l'avion à son nouvel endroit et
     // pouvoir le prendre à leur tour.
@@ -661,7 +663,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     remoteHeld = false;
     group.userData.forceHidden = false;
     group.visible = true;
-    gate.r = 4.2;
+    gate.r = R_PORTE;
     const gx = x ?? px, gz = z ?? pz, gry = heading ?? ry;
     const ground = ctx.terrainHeight?.(gx, gz) ?? 0;
     group.position.set(gx, ground, gz);
@@ -669,9 +671,9 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     car.heading = gry;
     gate.x = gx;
     gate.z = gz;
-    gate.label = jet ? 'E — Piloter le Mirage 2000' : "E — Piloter l'avion";
+    gate.label = jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion";
     ctx.colliders.remove?.(box);
-    box = planeBox(gx, gz, ground);
+    box = boite(gx, gz, ground, gry);
     ctx.colliders.push(box);
   }
   if (id) {
@@ -680,18 +682,18 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
   }
 
   const gate = {
-    x: px, z: pz, r: 4.2,
-    label: jet ? 'E — Piloter le Mirage 2000' : "E — Piloter l'avion",
+    x: px, z: pz, r: R_PORTE,
+    label: jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion",
     action: () => {
       if (!driving) {
-        // École de pilotage : RC → avion à hélice → Mirage. Les brevets sont
+        // École de pilotage : RC → avion à hélice → Rafale. Les brevets sont
         // des objets d'inventaire persistants (suivent le compte).
         if (!jet && !ctx.hasInventoryItem?.('brevet-rc')) {
           ctx.notify?.('🎓 Apprends d’abord à voler : décolle l’avion radiocommandé du terrain d’aéromodélisme (bord du tarmac) et essaie toutes les commandes.');
           return;
         }
         if (jet && !ctx.hasInventoryItem?.('brevet-avion')) {
-          ctx.notify?.('🎓 Le Mirage 2000 ne se prête pas aux débutants : décolle d’abord un avion à hélice pour obtenir ton brevet de pilote.');
+          ctx.notify?.('🎓 Le Rafale ne se prête pas aux débutants : décolle d’abord un avion à hélice pour obtenir ton brevet de pilote.');
           return;
         }
         driving = true;
@@ -706,7 +708,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
         ctx.notify?.(jet
-          ? '✈️ Mirage 2000 : 790 km/h · double TIR · BOMBE (rayon létal 50 m) · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi pour monter !'
+          ? '✈️ Rafale : 790 km/h · double TIR · BOMBE (rayon létal 50 m) · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi pour monter !'
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {
         const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;
@@ -751,7 +753,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       new THREE.MeshLambertMaterial({ color: 0x2d3431 })
     );
     mesh.rotation.x = Math.PI / 2;
-    mesh.position.copy(group.localToWorld(new THREE.Vector3(0, -0.15, 0.55)));
+    mesh.position.copy(group.localToWorld(jet ? new THREE.Vector3(0, 1.1, 0.4) : new THREE.Vector3(0, -0.15, 0.55)));
     const velocity = new THREE.Vector3(0, 0, -1)
       .applyQuaternion(group.quaternion)
       .multiplyScalar(Math.max(35, car.speed * 0.96));
@@ -781,9 +783,19 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       group.userData.prop.rotation.z += dt * (driving ? 10 + car.speed : 1.2);
     }
     if (jet) {
-      // Une petite veilleuse au ralenti, puis une postcombustion dont longueur,
-      // largeur et luminosité suivent directement la manette des gaz.
-      updateMirageFlame(group, driving ? 0.06 + car.throttle * 0.94 : 0, dt);
+      // Postcombustion d'après la manette, train qui rentre en montant ; à bord,
+      // l'habitacle et sa visée tête haute (world/rafale.js, rafaleCockpit.js).
+      const U = group.userData, G = group.position, oeil = ctx.camera?.position;
+      const gaz = driving ? 0.06 + car.throttle * 0.94 : 0, alt = driving ? Math.max(0, G.y - (ctx.terrainHeight?.(G.x, G.z) ?? 0)) : 0;
+      updateMirageFlame(group.children[0]?.children[0], gaz, dt);
+      if (group.visible) U.animer(dt, { alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
+      const bord = driving && !car.thirdPerson;
+      U.setInterieur(bord);
+      if (driving) { // vitesse réelle, d'une image à l'autre (vecteur de la visée)
+        if (dt > 1e-4) vraie.lerp(_v.copy(G).sub(avant).divideScalar(dt), 1 - Math.exp(-8 * dt));
+        avant.copy(G);
+      }
+      if (bord) U.tableau(dt, { q: group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > 3000, pois: ctx.pois, avions: ctx.autresAvions?.() });
     }
     if (ditch) {
       // Balistique simple : l'avion garde son élan, pique sous la gravité,
@@ -794,7 +806,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;
       if (group.position.y <= groundHere + 0.4) {
         // Impact : même champignon (et même rayon létal serveur) que la
-        // bombe du Mirage, puis l'avion réapparaît à son parking d'origine.
+        // bombe du jet, puis l'avion réapparaît à son parking d'origine.
         ctx.onPlaneBomb?.(new THREE.Vector3(
           group.position.x, groundHere + 0.3, group.position.z
         ));
@@ -804,9 +816,9 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
         group.rotation.set(0, ry, 0);
         gate.x = px;
         gate.z = pz;
-        gate.r = 4.2;
-        gate.label = jet ? 'E — Piloter le Mirage 2000' : "E — Piloter l'avion";
-        box = planeBox(px, pz, gy);
+        gate.r = R_PORTE;
+        gate.label = jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion";
+        box = boite(px, pz, gy, ry);
         ctx.colliders.push(box);
         if (id) ctx.onPlanePark?.(id, px, pz, ry);
       }
@@ -816,7 +828,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     const q = ctx.playerPos?.();
     if (!q) return;
     // Brevet de pilote : délivré au premier vrai décollage en avion à hélice
-    // (12 m sol), il ouvre l'accès au Mirage.
+    // (12 m sol), il ouvre l'accès au Rafale.
     if (!jet && !ctx.hasInventoryItem?.('brevet-avion') &&
         q.y > (ctx.terrainHeight?.(q.x, q.z) ?? 0) + 12) {
       ctx.onBrevet?.('avion');
@@ -838,6 +850,11 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
   });
 }
 
+// Rafale : le fuselage tourné (on passe sous les ailes, on tourne autour du nez)
+function jetBox(x, z, y, cap) {
+  const L = 6.6, W = 1.15, c = Math.abs(Math.cos(cap)), s = Math.abs(Math.sin(cap)), ex = L * s + W * c, ez = L * c + W * s;
+  return { minX: x - ex, maxX: x + ex, minY: y, maxY: y + 3.3, minZ: z - ez, maxZ: z + ez, obb: [x, z, cap, L, W] };
+}
 function planeBox(x, z, y) {
   return { minX: x - 3.2, maxX: x + 3.2, minY: y, maxY: y + 2.3, minZ: z - 3.2, maxZ: z + 3.2 };
 }

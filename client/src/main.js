@@ -677,7 +677,7 @@ async function boot() {
       ui.spawnConfetti(24);
       ui.toast(type === 'rc'
         ? '🎓 Brevet d’aéromodélisme obtenu ! Les avions de l’aérodrome te sont ouverts.'
-        : '🎓 Brevet de pilote obtenu ! Le Mirage 2000 t’attend sur le tarmac.');
+        : '🎓 Brevet de pilote obtenu ! Le Rafale t’attend sur le tarmac.');
     },
     // Conduite des décapotables (voir world/traffic.js)
     startDrive: (car, group) => {
@@ -1449,6 +1449,7 @@ async function boot() {
   ctx.updatables.push((dt) => gore.update(dt));
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
+    sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
     getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière
     onHitRemote: (id, hit, headshot) => {
@@ -1458,7 +1459,7 @@ async function boot() {
       ui.hitmarker(headshot);
       navigator.vibrate?.(headshot ? 30 : 18);
       // Les mitrailleuses de bord ne dépendent jamais de l'arme rangée du
-      // personnage. Le Mirage frappe un peu plus fort que le coucou.
+      // personnage. Le Rafale frappe un peu plus fort que le coucou.
       let dmg = hit?.jetpack ? 9
         : hit?.aircraft ? (hit.jet ? 32 : 25)
           : weapon.damageAt(hit?.distance ?? 0); // (les dégâts baissent avec la distance)
@@ -1472,6 +1473,7 @@ async function boot() {
       net.send(melee ? { t: 'hit', target: id, dmg, m: 1 } : { t: 'hit', target: id, dmg });
     },
   });
+  ctx.autresAvions = remotes.avions; // radar du Rafale
   if (window.__game) window.__game.remotes = remotes; // hook de debug
   const planeRaycaster = new THREE.Raycaster();
   ctx.onPlaneVolley = (origins, direction, aircraft) => {
@@ -1613,7 +1615,7 @@ async function boot() {
     navigator.vibrate?.([70, 30, 120]);
     net.send({ t: 'bomb', p: point.toArray() });
   };
-  // Le bazooka reprend exactement la silhouette de l'explosion du Mirage,
+  // Le bazooka reprend exactement la silhouette de l'explosion du jet,
   // mais à environ un cinquième de sa taille et sur une durée plus courte.
   ctx.onRocketExplosion = (point) => {
     ctx.bruit?.(point.x, point.z, 80);

@@ -735,7 +735,7 @@ export const audio = {
     });
   },
 
-  // Moteurs persistants. Le Mirage mélange souffle large, corps grave,
+  // Moteurs persistants. Le Rafale mélange souffle large, corps grave,
   // sifflement discret et petits craquements de postcombustion.
   _engine: null,
   engineStart(kind = 'car') {

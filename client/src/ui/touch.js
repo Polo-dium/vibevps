@@ -626,7 +626,7 @@ export function createTouchControls({
       {
         id: 'brevet-avion', emoji: '🛩️', title: 'Brevet de pilote',
         found: state.inventory.includes('brevet-avion'), active: false,
-        hint: 'Décolle un avion à hélice (il ouvre le Mirage)',
+        hint: 'Décolle un avion à hélice (il ouvre le Rafale)',
         action: '',
       },
     ];

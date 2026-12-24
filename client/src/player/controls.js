@@ -669,7 +669,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
             .addScaledVector(planeUp, up);
           planeCamTarget.copy(viewPos)
             .addScaledVector(planeForward, 8)
-            .addScaledVector(planeUp, 1.1);
+            .addScaledVector(planeUp, v.camVise ?? 1.1);
           camera.lookAt(planeCamTarget);
         } else {
           chaseCam(v, dt);

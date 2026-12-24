@@ -3,6 +3,7 @@ import { hashColor, makeGlowSprite } from '../world/utils.js';
 import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
+import { creerRafale } from '../world/rafale.js';
 import { buildVelovModel } from '../world/velov.js';
 import { updateEquipment, disposeEquipment, makeGhostCar, carKindOf } from '../world/equipement.js';
 import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
@@ -18,7 +19,7 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0 } = {}) {
   const remotes = new Map();
 
   function spawn(id, name, p, ry) {
@@ -344,7 +345,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       g.rotation.y = a.ry + dry * alpha;
 
       // Véhicule visible quand le joueur conduit : sa voiture (1), son avion
-      // ou son Mirage (2), son Vélo'v (3)
+      // ou son Rafale (2), son Vélo'v (3)
       const vehCode = b.veh ?? a.veh ?? 0;
       const jetCode = b.vjet ?? a.vjet ?? 0;
       const veh = vehCode > 0;
@@ -366,7 +367,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         scene.add(r.plane);
       }
       if (vehCode === 2 && jetCode && !r.jet) {
-        r.jet = makeGhostMirage(r.baseColor);
+        r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
         scene.add(r.jet);
       }
       // 3 = Vélo'v : le vélo apparaît sous l'avatar, qui reste visible
@@ -487,6 +488,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (r.jet.visible) {
           r.jet.position.copy(g.position);
           r.jet.rotation.set(vpx, vry, vrz, 'YXZ');
+          // train et postcombustion déduits du vol (rien de plus sur le réseau)
+          const o = getListenerPos?.() ?? g.position, va = frameDt > 0 && r.jetAvant ? g.position.distanceTo(r.jetAvant) / frameDt : 0;
+          (r.jetAvant ??= g.position.clone()).copy(g.position);
+          r.jetV = (r.jetV ?? va) + (va - (r.jetV ?? va)) * Math.min(1, frameDt * 3);
+          r.jet.userData.animer(frameDt, { alt: Math.max(0, g.position.y - sol(g.position.x, g.position.z)), vitesse: r.jetV, gaz: Math.min(1, 0.1 + r.jetV / 200), tangage: vpx, d: g.position.distanceTo(o) });
         }
       }
 
@@ -603,11 +609,12 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     return out;
   }
 
+  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions };
 }
 
 const ONE3 = [1, 1, 1];
@@ -615,10 +622,6 @@ const ONE3 = [1, 1, 1];
 // Avion fantôme des pilotes distants (veh: 2), teinté à leur couleur
 function makeGhostPlane(tint) {
   return buildPlaneModel(tint.clone().multiplyScalar(0.9).getHex());
-}
-
-function makeGhostMirage(tint) {
-  return buildMirageModel(tint.clone().multiplyScalar(0.85).getHex());
 }
 
 // Cabriolet affiché sous les joueurs distants qui conduisent — le modèle des
