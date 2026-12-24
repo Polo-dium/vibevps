@@ -2,7 +2,7 @@ import { touchesXZ } from './colShape.js';
 
 // Seulement en balade. Les interactions et le réseau gardent le point de vue des yeux.
 export function canFollow(ctx, state, controls, heldRadio) {
-  return !(ctx.inHiFi || ctx.hideSelfBody || ctx.inPocketHidden || controls.vehicle ||
+  return !(ctx.inHiFi || ctx.hideSelfBody || ctx.grimpe || ctx.inPocketHidden || controls.vehicle ||
     controls.flying || controls.parachuteOpen || state.driving || state.killcam ||
     state.photoMode || state.tournage || state.weaponEquipped || state.tagMode ||
     state.rangeSession || heldRadio);

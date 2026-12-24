@@ -225,6 +225,15 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     return true;
   }
 
+  // ce qui arrête les pas sans être une boîte : lit des fleuves, falaises
+  // (`waterGuard(x, z, y des pieds)` ; `.paroi` = vaut aussi en l'air)
+  function garder(dt) {
+    if (waterGuard(pos.x, pos.z, pos.y)) return;
+    const ax = Math.sign(vel.x) * 0.35, az = Math.sign(vel.z) * 0.35;
+    if (vel.x && waterGuard(pos.x + vel.x * dt + ax, pos.z, pos.y)) vel.x = 0;
+    if (vel.z && waterGuard(pos.x + vel.x * dt, pos.z + vel.z * dt + az, pos.y)) vel.z = 0;
+  }
+
   function resolveAxis(axis, delta) {
     if (delta === 0) return;
     pos[axis] += delta;
@@ -327,13 +336,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   let casse = null; // { casser, proches, pousser } (world/casse.js)
   // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
-    const guard = waterGuard && !waterGuard(pos.x, pos.z) ? waterGuard : null;
+    const guard = waterGuard && !waterGuard(pos.x, pos.z, pos.y) ? (x, z) => waterGuard(x, z, pos.y) : null;
     const allure = Math.hypot(v.vx, v.vz);
     const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...activeColliders, ...casse.proches(pos)] : activeColliders, guard, undefined, casse?.casser);
     casse?.pousser(v, pos);
     if (touche) hitWall = true;
     // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec
-    if (waterGuard && !waterGuard(pos.x, pos.z)) v.sec = [pos.x, pos.z];
+    if (waterGuard && !waterGuard(pos.x, pos.z, pos.y)) v.sec = [pos.x, pos.z];
     else if (waterGuard && v.sec) { [pos.x, pos.z] = v.sec; v.vx *= -0.1; v.vz *= -0.1; }
     crashCd -= dt;
     if (impact > 3.5 && crashCd <= 0) {
@@ -755,6 +764,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       resolveAxis('y', vel.y * dt);
       const gLev = terrain ? terrain(pos.x, pos.z, pos.y) : 0;
       if (pos.y <= gLev) { pos.y = gLev; vel.y = 0; onGround = true; }
+      if (waterGuard?.paroi) garder(dt); // (falaise : on ne passe pas à travers en jetpack)
       resolveAxis('x', vel.x * dt);
       resolveAxis('z', vel.z * dt);
 
@@ -967,14 +977,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     }
     // Parapet des quais : à pied, on ne descend pas dans le lit du fleuve en
     // marchant (on peut toujours y sauter exprès, et on en ressort à pied)
-    if (waterGuard && onGround) {
-      const here = waterGuard(pos.x, pos.z);
-      if (!here) {
-        const ax = Math.sign(vel.x) * 0.35, az = Math.sign(vel.z) * 0.35;
-        if (vel.x && waterGuard(pos.x + vel.x * dt + ax, pos.z)) vel.x = 0;
-        if (vel.z && waterGuard(pos.x, pos.z + vel.z * dt + az)) vel.z = 0;
-      }
-    }
+    if (waterGuard && (onGround || waterGuard.paroi)) garder(dt);
     resolveAxis('x', vel.x * dt);
     resolveAxis('z', vel.z * dt);
 

@@ -4,7 +4,7 @@
 // Lyon au loin, réduit à ~12 000 volumes à leur vraie place, et les Alpes de l'horizon de Lyon.
 // Chamonix a son propre moteur (montagne.js : neige, glaciers, chalets) ; on n'en reprend que la lecture
 // du relief et la lumière des versants. Base militaire réelle ABSENTE des données (fetch-ville.mjs) :
-// celle du jeu sera inventée. Bord de Saône (falaise de Couzon) : à faire avec la photo de Polo.
+// celle du jeu sera inventée. Carrière de Couzon et son grand bloc, relevés au laser : couzon.js.
 import * as THREE from 'three';
 import { decodeGrid, sampler } from './montagne.js';
 import { createLumiere, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
@@ -18,6 +18,10 @@ import { preparerCote } from './coteVerdun.js';
 import { buildBarolliere, BAROLLIERE } from './barolliere.js';
 import { packMapGeo } from '../ui/mapGeo.js';
 import { STAND, buildPanneauStand } from './standVerdun.js';
+import { decoderCouzon, RECT } from './couzonRelief.js';
+import { buildCouzon, BIV } from './couzon.js';
+import { createGrimpe } from './grimpe.js';
+import { buildBivouac } from './bivouac.js';
 
 const TILE = 900, LODS = [10, 20, 45, 90], LOD_D = [420, 1700, 4000];
 const LIFT = 0.11; // ruban de chaussée au-dessus du sol
@@ -38,7 +42,9 @@ export async function buildMontsDor(ctx, data) {
 
   // ---------- course et château d'abord : leurs terrains sont mis à plat dans le relief
   const cote = preparerCote(data);
-  const R = creerRelief(near, Hf, data.roads, { pads: [BAROLLIERE.terrasse, STAND.terrain, ...(cote?.pads ?? [])] });
+  let couzon = null; // (fichier absent : la carrière garde le relief de 10 m, sans bloc ni parois)
+  try { const r = await fetch('/couzon.bin'); if (r.ok) couzon = decoderCouzon(await r.arrayBuffer()); } catch (e) { console.warn('[Couzon]', e); }
+  const R = creerRelief(near, Hf, data.roads, { fin: couzon, pads: [BAROLLIERE.terrasse, STAND.terrain, ...(cote?.pads ?? [])] });
   const { H } = R;
   ctx.groundAt = H;
   await pause('Le relief des Monts d’Or…', 72);
@@ -165,6 +171,7 @@ export async function buildMontsDor(ctx, data) {
     const q = 4, s = pas / q;
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
       const a = j * (m + 1) + i, b = a + 1, d = a + m + 1, c = d + 1, x = x0 + i * pas, z = z0 + j * pas;
+      if (couzon && x >= RECT.x0 && x < RECT.x1 && z >= RECT.z0 && z < RECT.z1) continue; // (sol au mètre près : couzon.js)
       let fin = false;
       if (pas === LODS[0] && (R.touche(x + 5, z + 5) || R.touche(x, z) || R.touche(x + pas - 0.01, z + pas - 0.01))) {
         const k = (j + 1) * W + i + 1, e = [h[k], h[k + 1], h[k + W], h[k + W + 1]];
@@ -387,8 +394,21 @@ export async function buildMontsDor(ctx, data) {
   await pause('Le château de la Barollière…', 88);
   try { buildBarolliere(ctx, H); } catch (e) { console.error('[Barollière]', e); }
   buildPanneauStand(ctx, H, { x: -1749.5, z: -341, yaw: 2.2 });
+  let site = null;
+  if (couzon) {
+    await pause('La carrière de Couzon…', 89);
+    try { site = buildCouzon(ctx, couzon, H, { solMat, lum }); } catch (e) { console.error('[Couzon]', e); }
+    if (site) {
+      try { site.bivouac = buildBivouac(ctx, H, BIV); } catch (e) { console.error('[bivouac]', e); }
+      try { site.grimpe = createGrimpe(ctx, site, H); } catch (e) { console.error('[escalade]', e); }
+      ctx.pois?.push({ id: 'couzon', nom: 'Le Bloc debout — carrière de Couzon', emoji: '🧗', x: 2288, z: -1698 });
+    }
+    // on ne traverse pas une falaise (ni ne se retrouve en haut d'un pas) : pieds, jetpack et roues
+    if (site) ctx.waterGuard = (x, z, y = -1e9) => couzon.dans(x, z) && H(x, z) > y + 1.1;
+    if (site) ctx.waterGuard.paroi = true;
+  }
   await pause('Les bois…', 90);
-  const libre = (x, z, m) => R.bordRoute(x, z) > m && !maisons.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
+  const libre = (x, z, m) => R.bordRoute(x, z) > m && !maisons.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !(site && couzon.dans(x, z) && (site.pente(x, z) > 0.75 || site.pente(x + 2, z + 2) > 1.2 || couzon.surBloc(x, z) || (x > 2236 && x < 2284 && z > -1732 && z < -1636))) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
   const bois = buildArbres(ctx, { H, landAt, season, half, libre, isoles: data.arbres });
 
   // ---------- chaque image
@@ -398,6 +418,7 @@ export async function buildMontsDor(ctx, data) {
     const p = cam();
     suivreSol(p.x, p.z, tout);
     bois.suivre(p);
+    site?.suivre(p, tout);
     if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 20) {
       at = { x: p.x, z: p.z };
       maisons.approcher(p.x, p.z);
@@ -439,7 +460,7 @@ export async function buildMontsDor(ctx, data) {
     const G = { forest: 'w', scrub: 'w', cemetery: 'c', orchard: 'a', vineyard: 'a' };
     ctx.mapGeo = { ...packMapGeo({ ...data, bridges: [], roads: data.roads.filter((r) => !r.s), paths: data.roads.filter((r) => r.s && !r.t), greens: data.land.filter((l) => G[l.k]).map((l) => ({ k: G[l.k], p: l.p })) }, ctx), eau: { n, res, bound: half, grid } };
   } catch (e) { console.warn('[carte]', e); }
-  ctx.montsDor = { stand: { range: STAND.range, y: H(STAND.terrain.x, STAND.terrain.z) }, R, maisons, bois, tuiles, cote, stats: () => ({ maisons: maisons.n, ...bois.stats() }) };
+  ctx.montsDor = { couzon: site, stand: { range: STAND.range, y: H(STAND.terrain.x, STAND.terrain.z) }, R, maisons, bois, tuiles, cote, stats: () => ({ maisons: maisons.n, ...bois.stats() }) };
   console.info('🍇 Monts d’Or', JSON.stringify(ctx.montsDor.stats()));
   return ctx.montagne;
 }
