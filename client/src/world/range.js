@@ -31,8 +31,10 @@ export function buildRange(ctx, { onSessionEnd, onEquipWeapon }) {
   addInvisibleWall(ctx, { x: cx, z: backZ, w: width, h: 1.95, d: 1.1 });
   // pas de tir : plancher et trois parapets à hauteur d'appui
   const D = new Atelier();
-  D.pave(west + 1, east - 1, 0.015, 0.05, counterZ - 0.5, counterZ + 2.7, 0x8f6f4c);
-  for (let x = west + 1.5; x < east - 1; x += 0.5) D.pave(x - 0.012, x + 0.012, 0.05, 0.053, counterZ - 0.5, counterZ + 2.7, 0x5c4630);
+  // (lames de teintes voisines, bois grisé : des joints fins papillotaient de loin)
+  const LAMES = [0x7d6c56, 0x6e5e4a, 0x86745c, 0x75644f];
+  D.pave(west + 0.94, east - 0.94, 0.01, 0.055, counterZ - 0.56, counterZ + 2.76, 0x4e4335);
+  for (let x = west + 1, i = 0; x < east - 1.01; x += 0.5, i++) D.pave(x + 0.012, Math.min(x + 0.488, east - 1), 0.03, 0.075, counterZ - 0.5, counterZ + 2.7, LAMES[(i * 7) % 4 ^ (i & 1)]);
   for (const x of [-8.2, 0, 8.2]) {
     mur(cx + x - 2.3, cx + x + 2.3, counterZ, 5, 2);
     addInvisibleWall(ctx, { x: cx + x, z: counterZ, w: 4.6, h: 1, d: 0.75 });
