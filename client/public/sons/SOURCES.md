@@ -29,3 +29,15 @@ Fabriqués par `tools/sons/hyper.py` (hauteur aplatie, boucles recousues de ~6 s
 | `hyper-ralenti.mp3` (54 Hz) | « Supercar rev » — freesound.org/people/richwise/sounds/478756/ | richwise |
 | `hyper-mi.mp3` (110 Hz), `hyper-demarrage.mp3` | « V12 Engine - Short Rev » — freesound.org/people/Janosch-JR/sounds/484191/ | Janosch-JR |
 | `hyper-gaz.mp3` (250 Hz) | « Acceleration of a Sports Car Engine like Ferrari or Lamborghini or Porsche » — freesound.org/people/florianreichelt/sounds/457560/ | florianreichelt |
+
+## Rafale et masque du pilote
+
+Fabriqués par `tools/sons/rafale.py`, tous CC0, freesound.org :
+
+| Fichier | Source | Auteur |
+| --- | --- | --- |
+| `rafale-bord.mp3` | « Jet Fighter Views (Cockpit, Outside)… » — freesound.org/people/qubodup/sounds/162445/ (F/A-18F, US Navy) | qubodup |
+| `rafale-ralenti.mp3`, `rafale-demarre.mp3` | « F16 fighter jet start up » — freesound.org/people/ikbenraar/sounds/322178/ | ikbenraar |
+| `rafale-plein.mp3` | « Idle F-22 Jet Plane » — freesound.org/people/qubodup/sounds/187734/ | qubodup |
+| `rafale-allume.mp3`, `rafale-pc.mp3` | « Eurofighter afterburner woomph » — freesound.org/people/surrey_film/sounds/162242/ | surrey_film |
+| `masque-inspire-0/1/2.mp3`, `masque-expire-0/1/2.mp3` | « Mask breathing 2 » — freesound.org/people/Diramus/sounds/426298/ | Diramus |

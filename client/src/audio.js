@@ -37,6 +37,9 @@ function chargerHyperSon() {
     .then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
     .then((b) => ctx.decodeAudioData(b)))).catch(() => { hyperBufs = null; return null; }));
 }
+// Rafale : quatre boucles enregistrées [fichier, durée] (tools/sons/rafale.py, CC0)
+const JET = { bord: ['rafale-bord', 8], ralenti: ['rafale-ralenti', 6], plein: ['rafale-plein', 7], pc: ['rafale-pc', 4.2] };
+const MASQUE = { inspire: ['masque-inspire-0', 'masque-inspire-1', 'masque-inspire-2'], expire: ['masque-expire-0', 'masque-expire-1', 'masque-expire-2'] };
 let noiseBuffer = null;
 let frVoice = null, enVoice = null;
 
@@ -789,8 +792,29 @@ export const audio = {
       this._engine = {
         kind, src, filter, g, bodySrc, bodyFilter, bodyGain,
         osc: whine, osc2: rumble, whineGain, rumbleGain,
-        nextCrackle: ctx.currentTime + 0.25,
+        nextCrackle: ctx.currentTime + 0.25, n: 0.1, bord: 1, conscience: 1,
       };
+      // VRAI MOTEUR (24/12/2026, demande de Polo) : ralenti d'un F-16, plein régime
+      // d'un F-22, postcombustion d'un Eurofighter, bruit de cabine d'un F/A-18 ; la
+      // synthèse ci-dessus ne sert plus que si les fichiers manquent.
+      const E = this._engine;
+      [...MASQUE.inspire, ...MASQUE.expire, 'rafale-allume'].forEach((n) => echantillon(n));
+      Promise.all([...Object.values(JET).map(([n]) => echantillon(n)), echantillon('rafale-demarre')]).then((bufs) => {
+        if (this._engine !== E || bufs.some((b) => !b)) return;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.3;
+        const out = ctx.createGain(); out.gain.value = 0.0001; lp.connect(out).connect(master);
+        const lpB = ctx.createBiquadFilter(); lpB.type = 'lowpass'; lpB.frequency.value = 5000; lpB.Q.value = 0.3; lpB.connect(master);
+        E.jet = {};
+        E.auto = Object.entries(JET).map(([nom, [, duree]], i) => {
+          const s = ctx.createBufferSource(); s.buffer = bufs[i]; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + duree;
+          const g = ctx.createGain(); g.gain.value = 0; s.connect(g).connect(nom === 'bord' ? lpB : lp); s.start(0, 0.3 + Math.random() * duree * 0.8);
+          return (E.jet[nom] = { s, g });
+        });
+        E.autoLp = lp; E.autoOut = out; E.lpB = lpB;
+        // mise en route, puis le ralenti prend le relais
+        const d = ctx.createBufferSource(), dg = ctx.createGain(); d.buffer = bufs[4]; dg.gain.value = 0.8;
+        d.connect(dg).connect(lp); d.start(); E.extra = [d]; E.eveil = ctx.currentTime + 4;
+      });
       return;
     }
     if (kind === 'deuxtemps') {
@@ -910,6 +934,34 @@ export const audio = {
     this._cliquet %= 1;
     noise(0.012, { type: 'bandpass', freq: 3600 + Math.random() * 500, q: 5, gain: 0.03 });
   },
+  // Rafale à bord (verrière fermée : le moteur est derrière, étouffé) ou vu du dehors ;
+  // `conscience` 1 → 0 : l'ouïe part avec la vue quand le sang quitte la tête
+  engineCabine(bord, conscience = 1) { if (this._engine) { this._engine.bord = bord ? 1 : 0; this._engine.conscience = conscience; } },
+  _rafale(k, gaz) {
+    const E = this._engine, t = ctx.currentTime, J = E.jet, dt = Math.min(0.1, t - (E.tJet ?? t)); E.tJet = t;
+    // les turbines mettent du temps à monter
+    E.n += (0.2 + 0.8 * gaz - E.n) * (1 - Math.exp(-dt / 0.9));
+    const n = E.n, x = Math.max(0, Math.min(1, (n - 0.28) / 0.42)), pc = Math.max(0, Math.min(1, (gaz - 0.9) / 0.06)), ouie = 0.25 + 0.75 * Math.max(0, E.conscience);
+    if (pc >= 1 && !E.allume) { E.allume = true; jouer('rafale-allume', { vol: E.bord ? 0.3 : 0.7 }); } else if (gaz < 0.85) E.allume = false;
+    const va = (v, g, r) => { v.g.gain.setTargetAtTime(g, t, 0.1); v.s.playbackRate.setTargetAtTime(r, t, 0.1); };
+    va(J.ralenti, Math.cos(x * Math.PI / 2) * (t < (E.eveil ?? 0) ? 0.15 : 1), 0.94 + n * 0.5);
+    va(J.plein, Math.sin(x * Math.PI / 2), 0.8 + n * 0.28);
+    va(J.pc, pc * 0.95, 0.95 + k * 0.1);
+    va(J.bord, E.bord * (0.12 + k * 0.42 + n * 0.1) * ouie, 0.8 + k * 0.24 + n * 0.08);
+    E.autoLp.frequency.setTargetAtTime((E.bord ? 420 + n * 700 : 2600 + n * 7000) * ouie, t, 0.12);
+    E.lpB.frequency.setTargetAtTime(500 + 5500 * Math.max(0, E.conscience) ** 1.5, t, 0.12);
+    E.autoOut.gain.setTargetAtTime((E.bord ? 0.16 + n * 0.2 : 0.2 + n * 0.32) * ouie, t, 0.12);
+    // la synthèse se tait
+    for (const g of [E.g, E.bodyGain, E.whineGain, E.rumbleGain]) g.gain.setTargetAtTime(0, t, 0.2);
+  },
+  // respiration du pilote dans son masque : { quoi: 'inspire' | 'expire', force, place }
+  _pris: {},
+  masque({ quoi, force, place }) {
+    const l = MASQUE[quoi]; let i = Math.floor(Math.random() * l.length); if (i === this._pris[quoi]) i = (i + 1) % l.length; this._pris[quoi] = i;
+    const b = ECH.get(l[i]);
+    if (!ctx || !b?.duration) { echantillon(l[i]); return; }
+    jouer(l[i], { vol: (quoi === 'inspire' ? 1.5 : 1.15) * force, rate: Math.max(0.9, Math.min(1.75, b.duration / place)), flou: 0.05 });
+  },
   // hauteur du moteur (moto : plus aigu que la voiture, mêmes enregistrements)
   engineTon(t) { if (this._engine) this._engine.ton = t; },
   engineUpdate(k, throttle = k) { // k = vitesse, throttle = gaz, normalisés 0..1
@@ -917,6 +969,7 @@ export const audio = {
     k = Math.max(0, Math.min(1, k));
     if (this._engine.kind === 'jet') {
       const power = Math.max(0, Math.min(1, Number(throttle) || 0));
+      if (this._engine.jet) { this._rafale(k, power); return; }
       this._engine.filter.frequency.setTargetAtTime(650 + k * 650 + power * 900, ctx.currentTime, 0.12);
       this._engine.g.gain.setTargetAtTime(0.032 + k * 0.015 + power * 0.065, ctx.currentTime, 0.12);
       this._engine.bodyFilter.frequency.setTargetAtTime(155 + power * 210, ctx.currentTime, 0.14);

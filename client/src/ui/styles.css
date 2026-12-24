@@ -2087,7 +2087,7 @@ body.car-drive #prompt {
   body.car-drive #prompt { border-color: var(--neon); }
 }
 /* Au volant : pas de réticule (on ne tire pas depuis la voiture) */
-body.car-drive #crosshair, body.car-drive #optic-dot { display: none !important; }
+body.car-drive #crosshair, body.car-drive #optic-dot, body.jet-bord #crosshair { display: none !important; }
 /* ZOMBIES v2 : barre de vie du boss (le Grand Gnafron), en haut au centre */
 #zboss-bar {
   position: fixed; top: 92px; left: 50%; transform: translateX(-50%); z-index: 22;

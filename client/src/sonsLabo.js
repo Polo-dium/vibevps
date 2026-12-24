@@ -2,6 +2,7 @@
 // l'ambiance (ambiance.js) jouée sur une FAUSSE scène pilotée par des curseurs
 // (arbres autour, voitures qui passent, eau, vitesse, nuit) — le vrai code,
 // sans la carte.
+import { creerPilote, majPilote, creerSouffle, majSouffle } from './player/chargeG.js';
 import { audio, getAudioGraph, echantillon } from './audio.js';
 import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
@@ -118,8 +119,15 @@ for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () =
 // --- MOTEURS (boucles)
 s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
 let moteur = null; const M = { k: 0.2, gaz: 0.5 };
-for (const [nom, kind] of [['Voiture', 'car'], ['Hypersportive (V12)', 'hyper'], ['GT (plus grave)', 'gt'], ['Moto', 'moto'], ['Motoneige', 'deuxtemps'], ['Avion à hélice', 'prop'], ['Jet', 'jet']]) {
-  bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind === 'moto' ? 'car' : kind === 'gt' ? 'hyper' : kind); audio.engineTon(kind === 'moto' ? 1.38 : kind === 'gt' ? 0.8 : 1); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
+for (const [nom, kind] of [['Voiture', 'car'], ['Hypersportive (V12)', 'hyper'], ['GT (plus grave)', 'gt'], ['Moto', 'moto'], ['Motoneige', 'deuxtemps'], ['Avion à hélice', 'prop'], ['Rafale (vu du dehors)', 'jet']]) {
+  bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind === 'moto' ? 'car' : kind === 'gt' ? 'hyper' : kind); if (kind === 'jet') audio.engineCabine(false); audio.engineTon(kind === 'moto' ? 1.38 : kind === 'gt' ? 0.8 : 1); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
+}
+{ // Rafale : dedans / dehors, et la respiration selon la charge
+  bascule(s, 'Rafale (dans le cockpit)', () => { audio.engineStop(); moteur = 'rafale'; audio.engineStart('jet'); audio.engineCabine(true); }, () => { if (moteur === 'rafale') { audio.engineStop(); moteur = null; } });
+  const p = creerPilote(), r = creerSouffle(); let id = 0, G = 1;
+  for (const q of ['inspire', 'expire']) bouton(s, `Masque : ${q}`, () => audio.masque({ quoi: q, force: 0.8, place: 2 }));
+  bascule(s, 'Respiration du pilote', () => { id = setInterval(() => { majPilote(p, 0.033, G); if (moteur === 'rafale') audio.engineCabine(true, p.sang); const e = majSouffle(r, 0.033, p); if (e) audio.masque(e); }, 33); }, () => clearInterval(id));
+  const z = document.createElement('div'); app.append(z); curseur(z, 'Charge du pilote (G)', -3, 10, 1, (v) => { G = v; }, 0.5);
 }
 { let t = 0; bascule(s, 'Vélo (roue libre)', () => { t = setInterval(() => audio.roueLibre(8, false, 0.033), 33); }, () => clearInterval(t)); }
 const zm = document.createElement('div'); app.append(zm);

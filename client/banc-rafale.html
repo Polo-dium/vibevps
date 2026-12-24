@@ -24,8 +24,8 @@ window.vue = (p, q2, o = {}) => {
   g.userData.setInterieur(!!o.bord);
   if (o.bord) {
     g.updateMatrixWorld(true);
-    g.userData.tableau(1, { q, p: { x: 0, z: 0 }, vitesse: o.v ?? 180, alt: o.alt ?? 420, gaz, vel: new THREE.Vector3(0.02, -0.03, -1).applyQuaternion(q).multiplyScalar(180), bombe: true, pois: [{ x: 900, z: -1200, emoji: '⛪', nom: 'Basilique' }, { x: -700, z: 300, emoji: '🎡', nom: 'Grande roue' }, { x: 200, z: 1700, emoji: '🏟️', nom: 'Stade' }], avions: [{ x: -500, z: -900 }] });
     cam.near = 0.03; cam.fov = fov; cam.updateProjectionMatrix(); cam.position.copy(g.localToWorld(new THREE.Vector3(...p))); cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(q2[1] ?? 0, q2[0] ?? 0, 0, 'YXZ')));
+    g.userData.tableau(1, { regard: cam.quaternion, G: o.G ?? 1, alerte: o.G > 7, tir: o.tir, q, p: { x: 0, z: 0 }, vitesse: o.v ?? 180, alt: o.alt ?? 420, gaz, vel: new THREE.Vector3(0.02, -0.03, -1).applyQuaternion(q).multiplyScalar(180), bombe: true, pois: [{ x: 900, z: -1200, emoji: '⛪', nom: 'Basilique' }, { x: -700, z: 300, emoji: '🎡', nom: 'Grande roue' }, { x: 200, z: 1700, emoji: '🏟️', nom: 'Stade' }], avions: [{ x: -500, z: -900 }] });
     r.render(s, cam); return r.domElement.toDataURL('image/jpeg', 0.9);
   } cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...p); cam.lookAt(...q2); r.render(s, cam);
   return r.domElement.toDataURL('image/jpeg', 0.88);

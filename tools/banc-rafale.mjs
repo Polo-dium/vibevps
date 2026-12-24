@@ -12,6 +12,8 @@ export const VUES = {
   cockpit: [[-3.2, 3.9, -6], [0, 2.6, -3.6]], tuyeres: [[1.8, 2.4, 10.2], [0, 1.7, 7]], vol: [[-8, 1.5, 13], [0, 3.2, 0], { train: 1, gaz: 1, y: 1.5 }], ventre: [[-7, -1, -8], [0, 4, 0], { train: 1, gaz: 0.5, y: 4 }], repli: [[-6, 0.9, -7], [0, 1.6, 0], { train: 0.5 }],
   // à bord : [œil dans l'avion], [tourner la tête : lacet, tangage]
   bord: [[0, 3.3, -3.42], [0, 0], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordvirage: [[0, 3.3, -3.42], [0, 0], { bord: 1, train: 1, gaz: 1, y: 420, fov: 75, tang: 0.12, roul: 0.7 }],
+  // le viseur suit la tête : à gauche, à droite et en l'air dans un virage serré
+  regardgauche: [[0, 3.3, -3.42], [0.75, 0.05], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], regardvirage: [[0, 3.3, -3.42], [-0.35, 0.45], { bord: 1, train: 1, gaz: 1, y: 420, fov: 75, tang: 0.1, roul: -1.15, G: 8.4, tir: 1 }],
   bordbas: [[0, 3.3, -3.42], [0, -0.55], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordgauche: [[0, 3.3, -3.42], [1.1, -0.25], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordarriere: [[0, 3.3, -3.42], [2.5, -0.1], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }],
 };
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

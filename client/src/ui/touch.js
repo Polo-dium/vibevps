@@ -403,7 +403,7 @@ export function createTouchControls({
         const rcCamLabels = { sol: 'PILOTE SOL', poursuite: 'POURSUITE', fpv: 'FPV' };
         const cameraMode = isRc ? ` · ${rcCamLabels[controls.vehicle?.camMode ?? 'sol']}` : '';
         planeInstruments.textContent =
-          `GAZ ${Math.round(f.throttle * 100)}% · ${Math.round(f.speed * 3.6)} km/h · ALT ${Math.round(f.altitude)} m${cameraMode}`;
+          `GAZ ${Math.round(f.throttle * 100)}% · ${Math.round(f.speed * 3.6)} km/h · ALT ${Math.round(f.altitude)} m${f.G == null ? '' : ` · ${f.G.toFixed(1).replace('.', ',')} G`}${cameraMode}`;
       }
     }
     // Armes spéciales : TIR miroir de l'akimbo, bouton de zoom du sniper

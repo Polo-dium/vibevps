@@ -1,19 +1,16 @@
 // POSTE DE PILOTAGE DU RAFALE (24/12/2026, modèles de Polo : Meshy → tools/avions/
 // cockpit.py), téléchargé quand on s'installe dans l'avion : cuve et planche de bord,
 // minimanche et manette des gaz qui bougent, siège éjectable. Par-dessus, le vivant :
-// trois écrans, horizon de secours, rétroviseurs de l'arceau, et une VISÉE TÊTE HAUTE
-// dont l'horizon et l'échelle de tangage tombent sur le vrai monde (calculés pour l'œil
-// du pilote). Tout est exprimé depuis l'ŒIL (0, 0, 0), nez en −z, en mètres.
+// trois écrans, horizon de secours, rétroviseurs de l'arceau, et le VISEUR DE CASQUE
+// (viseur.js) qui suit la tête du pilote. Tout est exprimé depuis l'ŒIL (0, 0, 0), nez en −z, en mètres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chargerGlb } from '../render/glb.js';
 import { detail } from '../render/detail.js';
+import { creerViseur } from './viseur.js';
 
 const FICHIER = '/avions/rafale-cockpit.glb';
-const VTH = { l: 0.5, h: 0.42, d: 0.62, px: 640 }; // visée : largeur, hauteur, distance à l'œil
-const HV = Math.round(VTH.px * VTH.h / VTH.l), HA = 128; // toile : la visée, puis l'horizon de secours
 const HORIZON = [0.203, -0.235, -0.9325];
-const PX_M = VTH.px / VTH.l, PX_RAD = PX_M * VTH.d, VERT = '#2bff8e';
 // relevés sur le modèle (cockpit.py) : pivots, écrans [centre, largeur, hauteur, pente]
 const MANCHE = [0.4, -0.735, -0.435], MANETTE = [-0.4, -0.72, -0.4];
 const ECRANS = [[-0.2475, -0.422, -0.8905, 0.161, 0.18, 0.206], [-0.0015, -0.5055, -0.8514, 0.181, 0.19, 0.179], [0.2475, -0.4225, -0.8892, 0.161, 0.179, 0.199]];
@@ -104,71 +101,28 @@ export function creerCockpit(oeil) {
   rasant(glace.material, '0.16', '0.8'); glace.renderOrder = 5; groupe.add(glace);
 
   const toile = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.generateMipmaps = false; x.minFilter = THREE.LinearFilter; return { c, g, x }; };
-  // visée tête haute : droite devant l'œil, traits verts sur fond transparent
-  // (même toile, tout en bas : l'horizon de secours de la planche)
-  const V = toile(VTH.px, HV + HA), morceau = (g, u0, v0, u1, v1) => { const uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i)); return g; };
-  const HT = HV + HA;
-  const vth = new THREE.Mesh(mergeGeometries([
-    morceau(new THREE.PlaneGeometry(VTH.l, VTH.h), 0, HA / HT, 1, 1).translate(0, 0, -VTH.d),
-    morceau(new THREE.PlaneGeometry(0.062, 0.078), 0, 0, 102 / VTH.px, HA / HT).rotateX(-0.215).translate(...HORIZON),
-  ]), new THREE.MeshBasicMaterial({ map: V.x, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-  vth.renderOrder = 6; vth.material.defines = { NO_SNOW: '' }; groupe.add(vth);
+  const morceau = (g, u0, v0, u1, v1) => { const uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i)); return g; };
+  // horizon de secours : petit instrument à droite de la planche
+  const V = toile(128, 160);
+  const mh = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.078).rotateX(-0.215).translate(...HORIZON), new THREE.MeshBasicMaterial({ map: V.x, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+  mh.renderOrder = 6; mh.material.defines = { NO_SNOW: '' }; groupe.add(mh);
+  // viseur de casque : il suit la tête (viseur.js)
+  const viseur = creerViseur(); groupe.add(viseur.groupe);
   // écrans : une seule toile, trois carrés
   const E = toile(1536, 512);
   const me = new THREE.Mesh(mergeGeometries(ECRANS.map(([x, y, z, w, h, a], i) => morceau(new THREE.PlaneGeometry(w, h), i / 3, 0, (i + 1) / 3, 1).translate(0, 0, 0.002).rotateX(-a).translate(x, y, z))), new THREE.MeshBasicMaterial({ map: E.x, fog: false, toneMapped: false })); me.material.defines = { NO_SNOW: '' }; groupe.add(me);
   groupe.traverse(marquer);
 
   let tv = 1, te = 1;
-  const eul = new THREE.Euler(), inv = new THREE.Quaternion(), vl = new THREE.Vector3();
+  const eul = new THREE.Euler(), vl = new THREE.Vector3();
   const nb = (n, k = 3) => String(Math.max(0, Math.round(n))).padStart(k, '0');
 
-  function dessinerVth({ q, vitesse, alt, gaz, vel, bombe, tir }) {
-    const { g, c } = V, W = c.width, H = HV, X = W / 2, Y = H / 2;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, c.height);
-    g.strokeStyle = g.fillStyle = VERT; g.lineWidth = 3; g.shadowColor = 'rgba(0,40,20,0.55)'; g.shadowBlur = 3; g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  function dessinerHorizon({ q }) {
+    const { g } = V;
     eul.setFromQuaternion(q, 'YXZ');
-    const tang = eul.x, roul = eul.z, cap = ((-eul.y * 180 / Math.PI) % 360 + 360) % 360;
-    // échelle de tangage : 0° tombe sur l'horizon réel
-    g.save(); g.beginPath(); g.rect(W * 0.14, H * 0.13, W * 0.72, H * 0.76); g.clip();
-    g.translate(X, Y); g.rotate(roul); g.font = '700 21px ui-monospace, Menlo, monospace';
-    for (let d = -90; d <= 90; d += 5) {
-      const y = (tang - (d * Math.PI) / 180) * PX_RAD;
-      if (Math.abs(y) > H) continue;
-      const w = d === 0 ? 210 : d % 10 ? 46 : 84, trou = d === 0 ? 46 : 40;
-      g.setLineDash(d < 0 ? [9, 7] : []);
-      g.beginPath(); for (const s of [-1, 1]) { g.moveTo(s * trou, y); g.lineTo(s * (trou + w), y); if (d) g.lineTo(s * (trou + w), y + Math.sign(d) * 8); } g.stroke();
-      if (d && d % 10 === 0) for (const s of [-1, 1]) g.fillText(String(Math.abs(d)), s * (trou + w + 20), y);
-    }
-    g.setLineDash([]); g.restore();
-    // vecteur vitesse : là où l'avion va vraiment
-    if (vitesse > 8 && vel) {
-      vl.copy(vel).applyQuaternion(inv.copy(q).invert());
-      if (vl.z < -1) {
-        const fx = X + Math.max(-150, Math.min(150, (vl.x / -vl.z) * PX_RAD)), fy = Y - Math.max(-150, Math.min(150, (vl.y / -vl.z) * PX_RAD));
-        g.beginPath(); g.arc(fx, fy, 9, 0, 7); g.moveTo(fx - 9, fy); g.lineTo(fx - 25, fy); g.moveTo(fx + 9, fy); g.lineTo(fx + 25, fy); g.moveTo(fx, fy - 9); g.lineTo(fx, fy - 18); g.stroke();
-      }
-    }
-    // canon : réticule de tir
-    g.beginPath(); g.moveTo(X - 7, Y); g.lineTo(X + 7, Y); g.moveTo(X, Y - 7); g.lineTo(X, Y + 7); g.stroke();
-    if (tir) { g.beginPath(); g.arc(X, Y, 32, 0, 7); g.stroke(); }
-    // cap
-    g.save(); g.beginPath(); g.rect(W * 0.24, 0, W * 0.52, 64); g.clip(); g.font = '700 22px ui-monospace, Menlo, monospace';
-    for (let k = -4; k <= 4; k++) {
-      const d = Math.round(cap / 10) * 10 + k * 10, x = X + (d - cap) * 7.4, v = ((d % 360) + 360) % 360;
-      g.beginPath(); g.moveTo(x, 44); g.lineTo(x, v % 30 ? 38 : 33); g.stroke();
-      if (v % 30 === 0) g.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'O' }[v] ?? String(v / 10).padStart(2, '0'), x, 20);
-    }
-    g.restore(); g.beginPath(); g.moveTo(X, 48); g.lineTo(X - 7, 58); g.lineTo(X + 7, 58); g.closePath(); g.stroke();
-    // vitesse (km/h) à gauche, altitude (m) à droite
-    g.font = '700 31px ui-monospace, Menlo, monospace';
-    g.strokeRect(6, Y - 64, 88, 42); g.fillText(nb(vitesse * 3.6), 50, Y - 41);
-    g.strokeRect(W - 94, Y - 64, 88, 42); g.fillText(nb(alt), W - 50, Y - 41);
-    g.font = '700 19px ui-monospace, Menlo, monospace';
-    g.fillText('KM/H', 53, Y - 10); g.fillText('M', W - 53, Y - 10);
-    g.fillText(gaz > 0.9 ? 'PC' : `GAZ ${Math.round(gaz * 100)}`, 62, H - 104); g.fillText(bombe ? 'BOMBE' : 'BOMBE ···', W - 66, H - 104);
-    // horizon de secours (petit instrument à droite de la planche)
-    g.save(); g.shadowBlur = 0; g.beginPath(); g.roundRect(1, HV + 1, 100, HA - 2, 16); g.clip(); g.translate(51, HV + HA / 2);
-    g.save(); g.rotate(roul); g.translate(0, tang * 150);
+    g.setTransform(1.25, 0, 0, 1.25, 0, 0); g.clearRect(0, 0, 103, 128);
+    g.save(); g.beginPath(); g.roundRect(1, 1, 100, 126, 16); g.clip(); g.translate(51, 64);
+    g.save(); g.rotate(eul.z); g.translate(0, eul.x * 150);
     g.fillStyle = '#3f9fdc'; g.fillRect(-200, -500, 400, 500); g.fillStyle = '#9a5f2c'; g.fillRect(-200, 0, 400, 500);
     g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-90, 0); g.lineTo(90, 0); for (const d of [-20, -10, 10, 20]) { g.moveTo(-14, d * 2.62); g.lineTo(14, d * 2.62); } g.stroke(); g.restore();
     g.strokeStyle = '#111'; g.lineWidth = 7; g.beginPath(); g.moveTo(-34, 0); g.lineTo(-12, 0); g.moveTo(12, 0); g.lineTo(34, 0); g.stroke();
@@ -248,7 +202,8 @@ export function creerCockpit(oeil) {
     maj(dt, e) {
       tv += dt; te += dt; U.uNuit.value = e.nuit ?? 0;
       commandes(dt, e);
-      if (tv > 1 / 24) { tv = 0; dessinerVth(e); }
+      viseur.maj(dt, e);
+      if (tv > 1 / 24) { tv = 0; dessinerHorizon(e); }
       if (te > 0.2) { te = 0; dessinerEcrans(e); }
     },
   };
