@@ -13,7 +13,7 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle
 const page = await browser.newPage({ viewport: { width: 800, height: 500 } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message));
 page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)));
-await page.addInitScript((r) => { window.__racine = r; }, path.resolve(new URL('..', import.meta.url).pathname));
+await page.addInitScript((r) => { window.__racine = r; try { localStorage.setItem('lyon_lang', 'fr'); } catch { /* */ } }, path.resolve(new URL('..', import.meta.url).pathname));
 const QUOI = arg('quoi', 'soies');
 if (QUOI === 'ville') { await ville(); await browser.close(); process.exit(0); }
 await page.goto(`${URL_JEU}/labo.html`);

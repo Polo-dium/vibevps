@@ -163,7 +163,7 @@ export function createTissage(ctx, { apiFetch, notify, setXp }) {
     const e = S.file[0];
     S.attend = S.lecon > 0 && S.H >= e.t;
     if (S.attend) S.H = e.t; // la partition s'arrête sur le geste attendu
-    else if (S.H > e.t + BON) coup(e, 0);
+    else if (S.H > e.t + BON + Math.max(0, dt - 0.05)) coup(e, 0); // (appareil lent : on laisse une image de plus)
     const L = S.ui.piste.clientWidth, x0 = L * 0.24, v = (L - x0) / DEVANT;
     for (const q of S.file) { const d = q.t - S.H; q.c.style.transform = `translate3d(${(x0 + d * v).toFixed(1)}px,0,0)`; q.c.style.opacity = d > DEVANT ? 0 : 1; }
     S.ui.touches.forEach((b, i) => b.classList.toggle('vise', S.lecon > 0 && GESTES[i] === TEMPS[S.file[0].k]));

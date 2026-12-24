@@ -91,7 +91,7 @@ export function buildAtelierCanut(ctx, { notify } = {}) {
 
   const FEN = [[0.8, 2.2], [4.95, 6.35], [7.0, 8.4], [9.05, 10.45]], PORTE = [2.85, 4.25];
   const VB = 0.72, VH = 3.32, PH = 2.42; // appui, linteau, haut de la porte
-  const OURD = [3.35, 4.3];
+  const OURD = [2.35, 4.3];
   const METIERS = [[9.15, 2.0], [6.25, 2.0]]; // [u, w] : celui de Joannès, le tien
 
   // --- lumière cuite : le jour des fenêtres, puis les lampes --------------------
