@@ -91,6 +91,7 @@ export function buildAtelierCanut(ctx, { notify } = {}) {
 
   const FEN = [[0.8, 2.2], [4.95, 6.35], [7.0, 8.4], [9.05, 10.45]], PORTE = [2.85, 4.25];
   const VB = 0.72, VH = 3.32, PH = 2.42; // appui, linteau, haut de la porte
+  const OURD = [3.35, 4.3];
   const METIERS = [[9.15, 2.0], [6.25, 2.0]]; // [u, w] : celui de Joannès, le tien
 
   // --- lumière cuite : le jour des fenêtres, puis les lampes --------------------
@@ -218,6 +219,17 @@ export function buildAtelierCanut(ctx, { notify } = {}) {
   const COUL = [0x7c1f33, 0xc79a3a, 0x1f4167, 0x1f5344, 0xe6dcc4, 0x8a3f6b];
   for (let i = 0; i < 9; i++) D.geo(new THREE.CylinderGeometry(0.022, 0.028, 0.13, 8).translate(6.6 + (i % 3) * 0.13, 0.9, -7.2 - Math.floor(i / 3) * 0.13), COUL[(i * 5) % 6]);
   D.geo(new THREE.CylinderGeometry(0.24, 0.27, 0.8, 14).translate(9.7, 0.5, -7.5), 0x2a2a2c); D.geo(new THREE.CylinderGeometry(0.29, 0.29, 0.04, 14).translate(9.7, 0.92, -7.5), 0x38383b); D.geo(new THREE.CylinderGeometry(0.07, 0.07, 1.3, 8).translate(9.7, 1.58, -7.62), 0x2a2a2c); D.quad([[9.6, 0.3, -7.235], [9.8, 0.3, -7.235], [9.8, 0.46, -7.235], [9.6, 0.46, -7.235]], MARQUES.blanc, 0xff8a3a, 2.4);
+  // L'OURDISSOIR : la grande cage tournante où l'on enroule, fil à fil, la chaîne à monter
+  const [ou, ow] = OURD, tour = (r, y, e, c) => D.geo(new THREE.TorusGeometry(r, e, 5, 20).rotateX(Math.PI / 2).translate(ou, y, -ow), c);
+  D.boite(ou - 0.035, ou + 0.035, 0, 2.2, -ow - 0.035, -ow + 0.035, 0x6b4a2c, { marque: MARQUES.chene });
+  for (const c of [[0.72, 0.05], [0.05, 0.72]]) D.boite(ou - c[0], ou + c[0], 0, 0.09, -ow - c[1], -ow + c[1], 0x6b4a2c, { marque: MARQUES.chene });
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, x = Math.cos(a) * 0.62, z = Math.sin(a) * 0.62;
+    D.boite(ou + x - 0.02, ou + x + 0.02, 0.2, 2.06, -ow + z - 0.02, -ow + z + 0.02, 0xa07a4e, { marque: MARQUES.chene });
+    for (const y of [0.3, 1.95]) D.geo(new THREE.BoxGeometry(0.62, 0.035, 0.03).translate(0.31, 0, 0).rotateY(a).translate(ou, y, -ow), 0x8b6238);
+  }
+  for (const y of [0.22, 2.04]) tour(0.62, y, 0.018, 0x8b6238);
+  [[0.52, 0xe9dfc6], [0.8, 0xe9dfc6], [1.08, 0x9c2f43], [1.36, 0xe9dfc6], [1.64, 0xd9b45c]].forEach(([y, c]) => D.geo(new THREE.CylinderGeometry(0.648, 0.648, 0.13, 20, 1, true).rotateZ(0.05).translate(ou, y, -ow), c));
   // coffre à rouleaux de soie sous la première fenêtre
   D.boite(0.75, 2.25, 0, 0.42, -EP - 0.62, -EP - 0.08, 0x6b4a2c, { marque: MARQUES.chene });
   [[0, 0x7c1f33], [1, 0x1f4167], [2, 0xd9ab4a], [3, 0x1f5344]].forEach(([i, c]) => D.geo(new THREE.CylinderGeometry(0.055, 0.055, 0.5, 10).rotateX(Math.PI / 2).translate(0.98 + i * 0.35, 0.475, -EP - 0.35), c));
@@ -268,7 +280,7 @@ export function buildAtelierCanut(ctx, { notify } = {}) {
       g.save(); g.beginPath(); g.rect(i * 128 + 3, 0, 122, 512); g.clip(); g.translate(i * 128, 0);
       const ok = cm >= p.cm;
       g.fillStyle = g.createPattern(toile(i + 1), 'repeat'); g.save(); g.scale(0.5, 0.5); g.fillRect(0, 0, 256, 1024); g.restore();
-      if (!ok) { g.fillStyle = 'rgba(214,204,184,0.86)'; g.fillRect(0, 0, 128, 512); }
+      if (!ok) { g.fillStyle = 'rgba(214,204,184,0.68)'; g.fillRect(0, 0, 128, 512); }
       g.fillStyle = ok ? 'rgba(20,12,6,0.78)' : 'rgba(60,44,28,0.85)'; g.fillRect(8, 418, 112, 72);
       g.textAlign = 'center'; g.fillStyle = '#f3e3b4'; g.font = '700 30px Georgia, serif'; g.fillText(`${enMetres(p.cm)} m`, 64, 452, 104); g.font = 'italic 17px Georgia, serif'; g.fillText(ok ? 'à toi' : 'à tisser', 64, 476, 104);
       g.restore();
@@ -314,7 +326,7 @@ export function buildAtelierCanut(ctx, { notify } = {}) {
   };
   for (const [u, w] of METIERS) { bloc(u - 1.12, u + 1.12, w, w + 2.62, 3.1); bloc(u - 0.78, u + 0.78, w - 0.64, w - 0.26, 0.9); }
   bloc(0.3, FIN, SOUP.w - 0.02, LARG, SOUP.y + 0.9, SOUP.y - 0.24); // (la soupente se regarde, on n'y monte pas)
-  bloc(5.6, 7.2, 7.0, 7.75, 0.8); bloc(9.4, 10.0, 7.2, 7.8, 1); bloc(FIN - 0.36, FIN, 6.1, 7.7, 2); bloc(0.75, 2.25, EP + 0.08, EP + 0.62, 0.55); bloc(5.0, 5.56, SOUP.w - 0.45, SOUP.w, 2);
+  bloc(OURD[0] - 0.62, OURD[0] + 0.62, OURD[1] - 0.62, OURD[1] + 0.62, 2.1); bloc(5.6, 7.2, 7.0, 7.75, 0.8); bloc(9.4, 10.0, 7.2, 7.8, 1); bloc(FIN - 0.36, FIN, 6.1, 7.7, 2); bloc(0.75, 2.25, EP + 0.08, EP + 0.62, 0.55); bloc(5.0, 5.56, SOUP.w - 0.45, SOUP.w, 2);
   // sol plat pour qui a les pieds à ce niveau
   const emprise = [[0.05, -0.02], [FIN + 0.1, -0.02], [FIN + 0.1, LARG + 0.1], [0.05, LARG + 0.1]].map(([a, b]) => monde(a, b));
   const seuil = [[PORTE[0] - 0.3, -0.62], [PORTE[1] + 0.3, -0.62], [PORTE[1] + 0.3, 0], [PORTE[0] - 0.3, 0]].map(([a, b]) => monde(a, b));
