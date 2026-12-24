@@ -1,0 +1,16 @@
+/* Guidage laser (world/guidage.js) : visée aux jumelles, repère du pilote */
+#laser-visee { position: fixed; left: 50%; top: calc(50% + 24px); transform: translateX(-50%); z-index: 61; display: none; pointer-events: none; text-align: center; color: #fff; font: 700 15px ui-monospace, Menlo, monospace; text-shadow: 0 1px 4px #000; white-space: nowrap; }
+#laser-visee small { display: block; margin-top: 2px; font: 600 12px system-ui, sans-serif; opacity: .85; }
+#bt-laser { position: fixed; right: max(26px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 26px); z-index: 62; display: none; width: 92px; height: 92px; border-radius: 50%; border: 3px solid #ff5a4a; background: rgba(60, 6, 4, .78); color: #fff; font: 800 14px system-ui, sans-serif; touch-action: manipulation; }
+#bt-laser-fin { position: fixed; right: max(26px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 18px); z-index: 62; display: none; width: 54px; height: 54px; border-radius: 50%; border: 2px solid #3fae9a; background: rgba(8, 20, 24, .8); color: #fff; font: 700 20px system-ui, sans-serif; touch-action: manipulation; }
+#bt-laser:active { background: #ff5a4a; }
+#bt-laser:disabled { opacity: .45; }
+#laser-vol { position: fixed; left: 0; top: 0; z-index: 24; display: none; pointer-events: none; color: #2bff8e; text-align: center; font: 700 13px ui-monospace, Menlo, monospace; text-shadow: 0 0 3px #00150a, 0 1px 4px #00150a; will-change: transform; }
+#laser-vol i { display: block; width: 34px; height: 34px; margin: -17px auto 6px; box-sizing: border-box; border: 2.5px solid currentColor; transform: rotate(45deg); box-shadow: 0 0 0 1px rgba(0, 21, 10, .55); }
+#laser-vol b { display: block; font-size: 17px; letter-spacing: .06em; }
+#laser-vol.larguer { color: #ffd34d; }
+#laser-vol.larguer i { background: rgba(255, 211, 77, .28); }
+#laser-vol.larguer b { animation: laser-bat .42s steps(2) infinite; }
+#laser-vol.bord i { border-radius: 50%; opacity: .7; }
+@keyframes laser-bat { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { #laser-vol.larguer b { animation: none; } }

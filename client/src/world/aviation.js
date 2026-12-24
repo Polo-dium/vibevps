@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { creerBombe, orienterBombe } from './guidage.js';
+import { pasBombe } from '../../../shared/guidage.js';
 import { makeTextTexture } from './utils.js';
 import { MAP } from './mapScale.js';
 import { creerRafale, OEIL_RAFALE } from './rafale.js';
@@ -626,7 +628,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
   let gunCooldown = 0;
   let lastBombAt = -Infinity;
   const bombs = [];
-  const gunDirection = new THREE.Vector3(), vraie = new THREE.Vector3(), avant = new THREE.Vector3(), _v = new THREE.Vector3();
+  const gunDirection = new THREE.Vector3(), vraie = new THREE.Vector3(), avant = new THREE.Vector3(), _v = new THREE.Vector3(), _pas = new THREE.Vector3();
   // Avion abandonné en plein vol : il continue seul sur sa trajectoire
   // (balistique) puis explose à l'impact, comme la bombe du jet.
   let ditch = null;
@@ -753,33 +755,36 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       return;
     }
     lastBombAt = now;
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.3, 1.35, 8),
-      new THREE.MeshLambertMaterial({ color: 0x2d3431 })
-    );
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.copy(group.localToWorld(jet ? new THREE.Vector3(0, 1.1, 0.4) : new THREE.Vector3(0, -0.15, 0.55)));
+    const mesh = creerBombe();
+    mesh.position.copy(group.localToWorld(new THREE.Vector3(0, 1.1, 0.4)));
     const velocity = new THREE.Vector3(0, 0, -1)
       .applyQuaternion(group.quaternion)
       .multiplyScalar(Math.max(35, car.speed * 0.96));
     velocity.y -= 5;
     ctx.scene.add(mesh);
-    bombs.push({ mesh, velocity, life: 14 });
+    // guidée si un laser de son crew est à portée (world/guidage.js), sinon chute libre
+    const p = mesh.position.toArray(), v = velocity.toArray(), c = ctx.guidage?.larguer(p, v) ?? null;
+    bombs.push({ mesh, p, v, c, life: 14, age: 0 });
   };
 
   ctx.updatables.push((dt) => {
     for (let i = bombs.length - 1; i >= 0; i--) {
-      const bomb = bombs[i];
-      bomb.life -= dt;
-      bomb.velocity.y -= 18 * dt;
-      bomb.mesh.position.addScaledVector(bomb.velocity, dt);
-      bomb.mesh.rotateY(dt * 4);
+      const bomb = bombs[i], o = _v.copy(bomb.mesh.position);
+      bomb.life -= dt; bomb.age += dt;
+      pasBombe(bomb.p, bomb.v, bomb.c, dt);
+      bomb.mesh.position.fromArray(bomb.p);
+      orienterBombe(bomb.mesh, bomb.v);
+      // un toit ou une façade arrête la bombe (la marche de rayon part 1 m en arrière)
+      const pas = o.distanceTo(bomb.mesh.position), dir = _pas.copy(bomb.mesh.position).sub(o).divideScalar(pas || 1);
+      const mur = bomb.age > 0.4 && pas > 0 ? ctx.worldHit?.(o.addScaledVector(dir, -1), dir, pas + 1) ?? Infinity : Infinity;
+      if (mur <= pas + 1) bomb.mesh.position.copy(o).addScaledVector(dir, mur);
       const ground = ctx.terrainHeight?.(bomb.mesh.position.x, bomb.mesh.position.z) ?? 0;
-      if (bomb.mesh.position.y <= ground + 0.22 || bomb.life <= 0) {
+      if (mur <= pas + 1 || bomb.mesh.position.y <= ground + 0.22 || bomb.life <= 0) {
         const impact = bomb.mesh.position.clone();
         impact.y = Math.max(ground + 0.25, impact.y);
         ctx.scene.remove(bomb.mesh);
         bombs.splice(i, 1);
+        ctx.guidage?.fini();
         if (bomb.life > 0) ctx.onPlaneBomb?.(impact);
       }
     }

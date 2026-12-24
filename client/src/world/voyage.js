@@ -325,7 +325,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     appliquerZoom();
     masque.style.display = mire.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('jumelles', on);
-    if (on) notify?.('🔭 Jumelles — vise un sommet' + (ville ? '' : ' (le Mont Blanc est à l\'est, au-dessus de l\'horizon)') + '. Z : ranger.', 4500);
+    if (on) notify?.('🔭 Jumelles — vise un sommet' + (ville ? '' : ' (le Mont Blanc est à l\'est) ou pose un laser pour le Rafale de ton crew') + '. Z : ranger.', 4500);
   }
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.target?.matches?.('input,textarea,[contenteditable]') || state.overlayOpen || ctx.inHiFi || state.driving) return;

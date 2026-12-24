@@ -3977,3 +3977,11 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - TOURS DE LA PART-DIEU : au palier Élevé elles disparaissaient au-delà de la portée de vue (2 400 m), le Crayon restait seul vu de Fourvière. `buildOsmBuildings` range tout immeuble de plus de `HAUTE` 85 m dans une tuile à part (`haute`), dessinée jusqu'à 7 km avec la brume des repères (`enRepere` : copie du matériau, fonctions de `userData` recopiées à la main). Une tour OSM ≥ 60 m que le relevé des toits de 2018 mesure à moins de la moitié (bâtie depuis) garde sa hauteur OSM. Le socle rond du Crayon est marqué `monument` avec lui.
 - GOUTTES SUR L'OBJECTIF (post.js `dropLayer`) : rayon nul = `smoothstep(0, 0)`, la case entière devenait un carré réfracté. Toujours sortir avant quand un rayon peut valoir 0, et ne jamais inverser les bornes d'un smoothstep.
 - FLAMME DU RAFALE : `pow` d'un nombre négatif = NaN, carrés noirs au palier Élevé.
+
+### Guidage laser du Rafale (24/12/2026, idée de Polo)
+
+- AU SOL : dans les jumelles (Z, ☰ → Jumelles), clic ou bouton 🎯 LASER = point laser sur ce qu'on vise (≤ 1,6 km, allumé 2 min, un par joueur). Tout le crew le voit (carte M, point rouge, message) ; sans crew, soi seul, et son propre laser marche. Un joueur d'un autre crew à moins de 60 m est prévenu, sans savoir par qui. Lyon seulement.
+- EN VOL : losange `#laser-vol` (les deux vues, bord d'écran compris) : APPROCHE, LARGUE, DÉPASSÉ, PLUS HAUT, puis IMPACT dans N s. Bombe (K, bouton BOMBE) guidée sur ce laser, sinon chute libre comme avant. Au but à moins de 15 m : le laser est consommé, le poseur touche 25 XP par élimination (`LASER` dans shared/guidage.js).
+- `shared/guidage.js` (PUR) = vol de la bombe et fenêtre de largage, les mêmes chez le pilote, chez ceux d'en dessous (ils voient la bombe tomber, message `largue`) et dans les tests. `server/src/laser.js` valide et relaie ; les dégâts restent ceux de `bomb` (ws.js). Client : `world/guidage.js` (`ctx.guidage`), modèle `creerBombe`.
+- Toute bombe s'arrête désormais sur les toits et les façades (elle les traversait jusqu'au sol).
+- Bancs : `node --test tools/test-guidage.mjs` ; `node tools/banc-laser.mjs [--tactile]` (trois joueurs sur un vrai serveur). Le banc avance l'horloge à la main : il lui faut un client non minifié.

@@ -347,6 +347,12 @@ export const audio = {
       tone(f * 2, 0.43, { type: 'square', gain: 0.012 * vol * fade, at: i * 0.45 });
     }
   },
+  // Guidage laser : 0 = posé (télémètre), 1 = un allié en pose un, 2 = fenêtre de largage
+  bipLaser(k = 0) {
+    ensure();
+    if (k === 2) return tone(1560, 0.09, { type: 'square', gain: 0.035 });
+    (k ? [880, 1175] : [2100, 2100, 2800]).forEach((f, i) => tone(f, k ? 0.13 : 0.05, { type: k ? 'triangle' : 'sine', gain: 0.08, at: i * (k ? 0.14 : 0.07) }));
+  },
   // Sifflement d'un obus qui tombe (≈ 0,9 s)
   whistle(vol = 1) {
     ensure();
