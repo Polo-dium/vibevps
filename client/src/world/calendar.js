@@ -2,23 +2,17 @@
 // suivent la VRAIE date du joueur — décor posé au chargement s'il est de
 // saison, annoncé dans « Aujourd'hui à Lyon ». Même règle que le reste du
 // monde partagé : la date suffit, aucun trafic réseau.
-// Ajouter une fête : une entrée [id, nom, emoji, début 'MM-JJ', fin 'MM-JJ',
-// lieu, constructeur(ctx, scale) ou null tant qu'elle n'est pas bâtie].
+// Ajouter une fête : une entrée de shared/fetes.js (les PNJ la connaissent alors aussi),
+// et son constructeur(ctx, scale) dans DECORS.
 import { buildMarcheNoel } from './noel.js';
 import { dayWeatherLabel } from './weather.js';
+import { FETES_LYON, dansPlage } from '../../../shared/fetes.js';
 
-const EVENTS = [
-  ['marche-noel', 'Marché de Noël', '🎄', '11-20', '12-27', 'place Carnot', buildMarcheNoel],
-  // à venir : la Vogue des marrons (boulevard de la Croix-Rousse), la Fête
-  // des Lumières (projections sur les façades, lumignons aux fenêtres)
-  ['vogue-marrons', 'Vogue des marrons', '🌰', '10-01', '11-11', 'boulevard de la Croix-Rousse', null],
-  ['fete-lumieres', 'Fête des Lumières', '🕯️', '12-05', '12-08', 'toute la ville', null],
-];
+// à venir : décors de la Vogue des marrons et de la Fête des Lumières
+const DECORS = { 'marche-noel': buildMarcheNoel };
+const EVENTS = FETES_LYON.map((f) => [...f, DECORS[f[0]] ?? null]);
 
 const md = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function inRange(day, a, b) {
-  return a <= b ? day >= a && day <= b : day >= a || day <= b; // fêtes à cheval sur le 1er janvier
-}
 
 export function activeEvents(date = new Date()) {
   // ?fete=marche-noel force une fête (essais, captures)
@@ -26,7 +20,7 @@ export function activeEvents(date = new Date()) {
   try { forced = new URLSearchParams(location.search).get('fete'); } catch { /* */ }
   const day = md(date);
   return EVENTS
-    .filter(([id, , , a, b]) => id === forced || inRange(day, a, b))
+    .filter(([id, , , a, b]) => id === forced || dansPlage(day, a, b))
     .map(([id, nom, emoji, , , lieu, build]) => ({ id, nom, emoji, lieu, build }));
 }
 
