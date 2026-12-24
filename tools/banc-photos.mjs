@@ -118,6 +118,17 @@ const LIEUX = {
   orroute: { x: 0, z: 0, js: 'const C = g.ctx.course.data, i = 560, x = C.xs[i], z = C.zs[i], y = Math.atan2(C.xs[i] - C.xs[i + 6], C.zs[i] - C.zs[i + 6]); g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.2, z, y); g.controls.setLook(y, -0.05);' },
   orroute2: { x: 0, z: 0, js: 'const C = g.ctx.course.data, i = 1080, x = C.xs[i], z = C.zs[i], y = Math.atan2(C.xs[i] - C.xs[i + 6], C.zs[i] - C.zs[i + 6]); g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.2, z, y); g.controls.setLook(y, -0.05);' },
   orstand: { x: -1753, z: -309, yaw: Math.PI / 2, pitch: -0.05 },
+  // carrière de Couzon (les vues des photos de Polo : d'avion, du sud, d'en face)
+  czavion: { x: 2392, z: -1672, yaw: 1.72, pitch: -0.42, hauteur: 300 },
+  czsud: { x: 2247, z: -1622, yaw: -0.18, pitch: 0.2 },
+  czface: { x: 2322, z: -1706, yaw: Math.PI / 2, pitch: 0.12, hauteur: 214 },
+  czpied: { x: 2291, z: -1690, yaw: 1.15, pitch: 0.42 },
+  czfente: { x: 2256.4, z: -1691, yaw: 0.0, pitch: 0.42 },
+  czhaut: { x: 2267.4, z: -1709.8, yaw: 0.5, pitch: -0.12 },
+  czbiv: { x: 2263.4, z: -1717.4, yaw: -2.75, pitch: -0.12 },
+  czfleur: { x: 2268.4, z: -1715.8, yaw: -0.95, pitch: -0.28 },
+  czloin: { x: 2760, z: -1500, yaw: 1.25, pitch: -0.12, hauteur: 300 },
+  czdessus: { x: 2290, z: -1690, yaw: 1.2, pitch: -1.25, hauteur: 380 },
   orepingle: { x: -1722, z: -339, yaw: 1.75, pitch: -0.02 },
   orlyon: { x: -60, z: 420, hauteur: '+70', yaw: Math.PI + 0.12, pitch: -0.1 }, // Lyon depuis le Mont Thou
   oralpes: { x: 500, z: 300, hauteur: '+60', yaw: -1.6, pitch: -0.05 }, // les Alpes, au-dessus de la Saône

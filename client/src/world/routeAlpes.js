@@ -800,6 +800,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       entrerTunnel();
       return;
     }
+    { const v = R.phase === 'attente' && lat > 260 ? 'none' : 'flex'; if (hud.style.display !== v) hud.style.display = v; } // (loin de la route : pas de chrono à l'écran)
     if (R.phase === 'attente') {
       if (car && s >= sDepart && s < sDepart + 30 && lat < 12) {
         R.phase = 'course'; R.t0 = performance.now(); R.next = 0; R.splits = [];

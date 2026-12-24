@@ -10,8 +10,9 @@ const lisse = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)
 export const LARGEUR = (r) => (r.s ? 1.5 : r.w >= 8 ? 8 : r.w >= 7 ? 7 : r.w >= 5.5 ? 5.6 : r.w >= 4.5 ? 4.5 : 3);
 
 /** near : { n, res, half, h } ; loin(x, z) : relief hors de l'emprise ; roads : voies OSM ;
- *  pads : [{ x, z, ux, uz, hl, hw, y?, talus? }] terrains mis à plat */
-export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR } = {}) {
+ *  pads : [{ x, z, ux, uz, hl, hw, y?, talus? }] terrains mis à plat ; fin : { poids, lire } relief au
+ *  mètre d'un site (carrière de Couzon : les routes y sont déjà terrassées, on n'y retouche pas) */
+export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR, fin = null } = {}) {
   const { n, res, half, h } = near;
   // relief lissé (deux passes de moyenne 3 × 3) : une pente régulière n'est pas changée
   let L = h;
@@ -30,7 +31,11 @@ export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR } 
     return u >= v ? g[k] + (g[k + 1] - g[k]) * u + (g[k + n + 1] - g[k + 1]) * v : g[k] + (g[k + n + 1] - g[k + n]) * u + (g[k + n] - g[k]) * v;
   };
   const dans = (x, z) => Math.abs(x) < half && Math.abs(z) < half;
-  const nu = (x, z) => (dans(x, z) ? lire(h, x, z) : loin(x, z));
+  const nu = (x, z) => {
+    if (!dans(x, z)) return loin(x, z);
+    const k = fin?.poids(x, z) ?? 0;
+    return k >= 1 ? fin.lire(x, z) : k > 0 ? lire(h, x, z) * (1 - k) + fin.lire(x, z) * k : lire(h, x, z);
+  };
   // tronçons rangés par cases (chacun dans toutes celles que touchent sa chaussée et son talus)
   const cases = new Map();
   const segs = [];
@@ -56,6 +61,8 @@ export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR } 
   const H = (x, z) => {
     let y = nu(x, z);
     if (!dans(x, z)) return y;
+    const garde = 1 - (fin?.poids(x, z) ?? 0);
+    if (garde <= 0) return y;
     const l = proches(x, z);
     if (l) {
       let w = 0, sw = 0, sy = 0;
@@ -70,7 +77,7 @@ export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR } 
         if (k > w) w = k;
         sw += q; sy += q * lire(L, px, pz);
       }
-      if (w > 0) y += (sy / sw - y) * w;
+      if (w > 0) y += (sy / sw - y) * w * garde;
     }
     for (const p of P) {
       const dx = x - p.x, dz = z - p.z;
