@@ -181,7 +181,7 @@ export function buildGaresCham(ctx, { data, H, notify }) {
   const quaiM = P(vM, -5, cM * 3.4, 0.65); // entre deux poteaux de la marquise
   const capM = Math.atan2(-(-r0.tz * cM), -(r0.tx * cM)); // dos au train
   const liaison = creerLiaison(ctx, train, {
-    voie: vM, D, ville: null, ici: 'Chamonix-Mont-Blanc', la: 'Lyon-Part-Dieu', tissu: 0x7d2027,
+    voie: vM, D, ville: null, ici: 'Chamonix-Mont-Blanc', la: 'Lyon-Part-Dieu',
     // vers Chamonix le Mont Blanc est à droite de la marche ; au retour, à gauche
     cote: -1, vmax: 33,
     infos: ['🏙️ Retour à Lyon : tags, arène, bornes d’arcade, avions…', '🥖 3 h 40 de train en vrai, avec un changement à Saint-Gervais. Ici, on a un très long tunnel.', '🏔️ Le relief que tu viens de voir est le vrai (IGN).'],

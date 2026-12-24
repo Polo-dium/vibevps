@@ -34,7 +34,7 @@ let A = null;
 for (let k = 0; k < 100 && !A; k++) { A = jeu()[0]; await page.waitForTimeout(200); }
 await A.fill('input[placeholder="Ton pseudo"]', `Train${Date.now() % 1e6}`);
 await A.click('#name-go', { noWaitAfter: true, timeout: 120000 });
-const pret = (f) => f.waitForFunction(() => window.__game?.ctx?.worldBound && window.__game.ctx.voyage, null, { timeout: 600000 });
+const pret = (f) => f.waitForFunction(() => window.__game?.ctx?.worldBound && window.__game.ctx.voyage && window.__game.ctx.rideFollow && window.__game.ctx.rangerArme, null, { timeout: 600000 });
 await pret(A);
 console.log(s(), 'monde de départ prêt');
 let photo = 0;

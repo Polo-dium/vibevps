@@ -265,7 +265,11 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     if (arrivee === 'train') {
       let e = {};
       try { e = JSON.parse(sessionStorage.getItem('lyon_train') || '{}') ?? {}; } catch { /* place par défaut */ }
-      if (l) l.arriver(e); else if (gares[0]) controls.teleport(gares[0].x, (gares[0].y ?? H(gares[0].x, gares[0].z)) + 0.2, gares[0].z, gares[0].yaw);
+      // à la première image seulement : ce qui porte le joueur (`ctx.rideFollow`,
+      // regard) n'est branché par main.js qu'après ce module
+      let fait = !l;
+      if (l) ctx.updatables.push(() => { if (!fait) { fait = true; l.arriver(e); } });
+      else if (gares[0]) controls.teleport(gares[0].x, (gares[0].y ?? H(gares[0].x, gares[0].z)) + 0.2, gares[0].z, gares[0].yaw);
     }
   } else if (arrivee) {
     const gr = gares.find((g) => g.id === arrivee) ?? gares[0];

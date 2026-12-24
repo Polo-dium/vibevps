@@ -116,8 +116,8 @@ export function tubeVoie(voie, d0, d1, sens = 1) {
 
 // ------------------------------------------------------------ le voyageur
 export function creerTrain(ctx) {
-  const sieges = places(LV), occ = new Set(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), v3 = new THREE.Vector3(), P = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
-  let cab = null, T = null;
+  const sieges = places(LV), cabines = new Map(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), v3 = new THREE.Vector3(), P = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  let cab = null, occ = null, T = null;
   const lire = () => {
     const d = T.fige ?? T.d, s = T.sens, [ax, az] = T.voie.at(d - 8 * s), [bx, bz] = T.voie.at(d + 8 * s), ya = T.voie.y(d - 8 * s), yb = T.voie.y(d + 8 * s);
     P.x = (ax + bx) / 2; P.z = (az + bz) / 2; P.y = (ya + yb) / 2 + RAIL; P.yaw = Math.atan2(-(bx - ax), -(bz - az)); P.pitch = Math.atan2(yb - ya, 16);
@@ -136,13 +136,19 @@ export function creerTrain(ctx) {
   // voie, sens (+1 : d croît), d, fin, vmax ; cote : fenêtre à droite (+1) ou à gauche (−1)
   function embarquer(o) {
     ctx.glisse?.retirer?.(); ctx.rangerArme?.();
-    if (!cab) {
-      cab = habitacle(LV, PORTES, o.tissu);
-      cab.group.name = 'train-habitacle'; cab.group.userData.noCull = true;
-      asseoirPassagers(cab.group, sieges, occ);
-      cab.group.traverse((m) => { m.layers.enable(COUCHE); m.frustumCulled = false; });
-      ctx.scene.add(cab.group);
+    // une cabine par couleur de sièges : la ligne de Lyon garde la sienne d'un
+    // monde à l'autre (rien ne doit changer sous le tunnel), le Montenvers a la sienne
+    let c = cabines.get(o.tissu);
+    if (!c) {
+      c = { cab: habitacle(LV, PORTES, o.tissu), occ: new Set() };
+      cabines.set(o.tissu, c);
+      c.cab.group.name = 'train-habitacle'; c.cab.group.userData.noCull = true;
+      asseoirPassagers(c.cab.group, sieges, c.occ);
+      c.cab.group.traverse((m) => { m.layers.enable(COUCHE); m.frustumCulled = false; });
+      ctx.scene.add(c.cab.group);
     }
+    if (cab && cab !== c.cab) cab.group.visible = false;
+    ({ cab, occ } = c);
     ctx.scene.traverse((l) => { if (l.isLight) l.layers.enable(COUCHE); });
     const siege = o.siege ? { x: o.siege[0], z: o.siege[1] } : sieges.filter((p) => p.f === -1 && Math.sign(p.x) === (o.cote ?? 1) && Math.abs(p.x) > 0.6 && !occ.has(p)).sort((a, b) => Math.abs(a.z - 4.05) - Math.abs(b.z - 4.05))[0];
     T = { sens: 1, d: 0, v: 0, vmax: 26, acc: 1.05, frein: 1.35, fin: null, attente: 0, fige: null, etat: 'route', clack: 0, t: 0, ...o, siege };
