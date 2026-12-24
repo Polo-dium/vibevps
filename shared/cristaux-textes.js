@@ -40,13 +40,13 @@ export const REPLIQUES = {
     ['Ils se sont formés à dix kilomètres sous terre, il y a à peu près quinze millions d’années. C’est la montagne qui te les a montés jusqu’ici.', 'They formed ten kilometres underground, about fifteen million years ago. The mountain itself carried them up to you.', 'tendresse'],
     ['Le quartz devient fumé à cause de la radioactivité naturelle du granite. Et plus on monte, plus il est foncé. Retiens ça.', 'Quartz turns smoky because of the granite’s natural radioactivity. And the higher you go, the darker it gets. Remember that.', 'malice'],
     ['Une massette, un burin, une tringle avec un crochet. Rien d’autre. Ni explosifs, ni machines, ni hélicoptère.', 'A club hammer, a chisel, a rod with a hook. Nothing else. No explosives, no machines, no helicopter.', 'neutre'],
-    ['Les anciens tapaient la roche à coups de pic. Quand ça sonnait creux, ils ouvraient.', 'The old hands tapped the rock with a pick. When it rang hollow, they opened it.', 'malice'],
+    ['Une veine blanche, du quartz, qui court dans le granite : c’est elle que tu suis. Le four est souvent juste à côté.', 'A white vein, quartz, running through the granite: that’s what you follow. The pocket is often right beside it.', 'malice'],
     ['Jacques Balmat, le premier en haut du Mont Blanc avec le docteur Paccard, en 1786. Tu sais ce qu’il faisait dans la vie ? Cristallier.', 'Jacques Balmat, first to the top of Mont Blanc with Doctor Paccard, in 1786. Know what he did for a living? Crystal hunter.', 'fierte'],
     ['Autrefois, nos cristaux partaient par Genève. On en faisait des boutons, des tabatières, des boucles de chaussures.', 'In the old days our crystals left by way of Geneva. They became buttons, snuffboxes, shoe buckles.', 'neutre'],
     ['Un gwindel, c’est un quartz tordu sur lui-même, comme un peigne qu’on aurait vrillé. Et pourquoi il se tord, ça, on se le demande encore.', 'A gwindel is a quartz twisted on itself, like a comb someone wrung. And why it twists, well, we still wonder.', 'surprise'],
     ['Les glaciers baissent, et la roche qui sort de la glace montre des fours que personne avait vus. Je m’en réjouis pas. J’aimais mieux la glace.', 'The glaciers are sinking, and the rock coming out of the ice shows pockets nobody had seen. I’m not glad of it. I liked the ice better.', 'tristesse'],
     ['Les belles pièces, on les propose d’abord au musée de Chamonix. C’est la règle, et elle est bonne.', 'The fine pieces are offered to the Chamonix museum first. That’s the rule, and it’s a good one.', 'neutre'],
-    ['On est à peu près quatre-vingt-dix cristalliers dans la vallée. On signe une charte avec la mairie, et chaque année, on raconte ce qu’on a trouvé.', 'There are about ninety of us crystal hunters in the valley. We sign a charter with the town, and every year we report what we found.', 'neutre'],
+    ['On est une centaine à avoir signé avec la mairie. Et chaque année, on déclare ce qu’on a trouvé. Même quand on n’a rien trouvé.', 'About a hundred of us have signed up with the town hall. And every year we declare what we found. Even when we found nothing.', 'malice'],
   ],
 };
 

@@ -108,7 +108,7 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
     f(X, z, sens, BOIS); f(D, z - sens * EP, -sens, CLAIR);
   }
   for (const [x, z] of [[X0, Z0], [X1, Z0], [X0, Z1], [X1, Z1]]) X.boite(x - 0.1, x + 0.1, BAS, HM, z - 0.1, z + 0.1, SOMBRE, { marque: MARQUES.chene, sans: 'HB' });
-  X.boite(X0 - 0.06, X1 + 0.06, HM - 0.12, HM + 0.06, Z1, Z1 + 0.1, SOMBRE, { marque: MARQUES.chene }); X.boite(X0 - 0.05, X1 + 0.05, BAS - 0.05, BAS + 0.03, Z1, Z1 + 0.07, SOMBRE);
+  X.boite(X0 - 0.06, X1 + 0.06, HM - 0.12, HM + 0.06, Z1, Z1 + 0.1, SOMBRE, { marque: MARQUES.chene }); for (const [a, b] of [[X0 - 0.05, PORTE[0] - 0.1], [PORTE[1] + 0.1, X1 + 0.05]]) X.boite(a, b, BAS - 0.05, BAS + 0.03, Z1, Z1 + 0.07, SOMBRE);
 
   // --- le toit ------------------------------------------------------------------------------
   const AVX = 0.8, AV = Z1 + 1.0, AR = Z0 - 0.45, hx = (x) => HF - Math.abs(x) * PENTE;
@@ -160,7 +160,7 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
     for (const [u0, u1, h0, h1] of [[e0, e1, g0, g0 + 0.06], [e0, e1, g1 - 0.06, g1], [e0, e0 + 0.06, g0, g1], [e1 - 0.06, e1, g0, g1], [(e0 + e1) / 2 - 0.02, (e0 + e1) / 2 + 0.02, g0, g1]]) X.boite(zx - 0.03, zx + 0.03, h0, h1, u0, u1, VERT);
     X.boite(-2.25, 2.25, HM + 0.1, HM + 0.62, Z1 + 0.02, Z1 + 0.1, SOMBRE, { marque: MARQUES.chene }); // le bois de l'enseigne
     // lanterne à droite de la porte, bouquet de sapin
-    X.boite(2.62, 2.66, 2.02, 2.06, Z1, Z1 + 0.34, 0x26282b); X.boite(2.54, 2.74, 1.9, 1.94, Z1 + 0.24, Z1 + 0.44, 0x26282b); X.boite(2.57, 2.71, 1.66, 1.9, Z1 + 0.27, Z1 + 0.41, 0xffdc9a); X.boite(2.55, 2.73, 1.62, 1.66, Z1 + 0.25, Z1 + 0.43, 0x26282b);
+    X.boite(2.62, 2.66, 2.02, 2.06, Z1, Z1 + 0.34, 0x26282b); X.boite(2.54, 2.74, 1.9, 1.94, Z1 + 0.24, Z1 + 0.44, 0x26282b); D.boite(2.57, 2.71, 1.66, 1.9, Z1 + 0.27, Z1 + 0.41, 0xffd48a, { k: 2.6 }); X.boite(2.55, 2.73, 1.62, 1.66, Z1 + 0.25, Z1 + 0.43, 0x26282b);
   }
 
   // --- dedans ---------------------------------------------------------------------------------
@@ -192,7 +192,8 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
   D.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6).translate(EB.x0 + 0.12, EB.y + 0.37, -0.55), 0x2b2d30); D.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6).rotateZ(1.25).translate(EB.x0 + 0.36, EB.y + 0.8, -0.55), 0x2b2d30); D.geo(new THREE.ConeGeometry(0.13, 0.14, 16, 1, true).translate(EB.x0 + 0.6, EB.y + 0.86, -0.55), 0x2f6b58); D.geo(new THREE.SphereGeometry(0.05, 10, 8).translate(EB.x0 + 0.6, EB.y + 0.82, -0.55), 0xfff0c8); // lampe d'atelier
   D.geo(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14).translate(EB.x1 + 0.28, 0.5, 0.35), 0x8d5f37); for (let i = 0; i < 3; i++) { const a = i * 2.094; D.geo(new THREE.CylinderGeometry(0.018, 0.022, 0.5, 6).translate(EB.x1 + 0.28 + Math.cos(a) * 0.12, 0.25, 0.35 + Math.sin(a) * 0.12), 0x7a5230); } // tabouret
   // corde, piolet et tringle à crochet, pendus au mur
-  D.geo(new THREE.TorusGeometry(0.17, 0.03, 7, 22).rotateY(Math.PI / 2).translate(EB.x0 + 0.05, 1.75, 0.95), 0xc4552f); D.geo(new THREE.TorusGeometry(0.15, 0.028, 7, 22).rotateY(Math.PI / 2).translate(EB.x0 + 0.09, 1.72, 0.95), 0xd96a3a);
+  for (let i = 0; i < 7; i++) D.geo(new THREE.TorusGeometry(0.15 + 0.035 * Math.sin(i * 2.4), 0.0115, 5, 26).scale(0.86, 1.22, 1).rotateZ(Math.sin(i * 5) * 0.12).rotateY(Math.PI / 2 + Math.sin(i * 3.1) * 0.12).translate(EB.x0 + 0.045 + (i % 3) * 0.014, 1.72 - 0.012 * i, 1.0), i % 3 ? 0xb8452a : 0xe0b49a);
+  D.boite(EB.x0 + 0.03, EB.x0 + 0.11, 1.62, 1.7, 0.95, 1.05, 0xb8452a); D.geo(new THREE.CylinderGeometry(0.0115, 0.0115, 0.42, 6).rotateX(0.08).translate(EB.x0 + 0.08, 1.33, 0.93), 0xb8452a);
   D.boite(EB.x0 + 0.02, EB.x0 + 0.05, 1.3, 2.2, 1.48, 1.52, 0xa87c4c); D.geo(new THREE.TorusGeometry(0.24, 0.016, 5, 12, 1.3).rotateZ(0.95).rotateY(Math.PI / 2).translate(EB.x0 + 0.04, 1.96, 1.5), 0x767d85);
   D.boite(EB.x0 + 0.02, EB.x0 + 0.04, 0.95, 2.35, 1.86, 1.88, 0x5b6168); D.geo(new THREE.TorusGeometry(0.05, 0.01, 5, 10, 3.6).rotateY(Math.PI / 2).translate(EB.x0 + 0.03, 2.35, 1.82), 0x5b6168);
   // L'ÉTAL des bijoux, à droite : velours, coussins, porte-colliers ; la cape sur son mannequin
@@ -237,7 +238,7 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
   const E = Object.fromEntries(pourEtal().map(([n, g, m]) => [n, { g, m }])), poseE = (n, M) => pieces.push(E[n].g.clone().applyMatrix4(M));
   poseE('couronne', T(ET.x0 + 0.28, ET.y + 0.115, -0.88, 1, -Math.PI / 2)); poseE('pendentif', T(ET.x0 + 0.32, ET.y + 0.33, -0.32, 1.05, Math.PI / 2));
   for (const [n, z] of [['bracelet', 0.1], ['montre', 0.48]]) pieces.push(E[n].g.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(ET.x0 + 0.26, ET.y + 0.06, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.35)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0))), new THREE.Vector3(0.05, 0.05, 0.05))));
-  const C0 = T(mx, 1.45, mz, 1, Math.PI + 0.5); // (dos tourné vers la salle : c'est le dos qui est beau)
+  const C0 = T(mx, 1.45, mz, 1, -0.83); // (dos tourné vers la salle : c'est le dos qui est beau)
   pieces.push(E.col.g.clone().applyMatrix4(C0));
   mettre(mergeGeometries(pieces), matiereCristal(), 'cristalliere-cristaux', G).userData.noShadow = true;
   const cape = mettre(E.cape.g, E.cape.m, 'cristalliere-cape'); cape.applyMatrix4(C0); cape.userData.noShadow = true;
@@ -250,14 +251,14 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
     for (const [q, [x, y, w, h]] of rects) { const W = [[x / 1024, 1 - (y + h) / 1024], [(x + w) / 1024, 1 - (y + h) / 1024], [(x + w) / 1024, 1 - y / 1024], [x / 1024, 1 - y / 1024]]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...q[i]); U.push(...W[i]); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g;
   };
-  const xd = X1 - EP - 0.03, surDroit = (za, zb, y0, y1) => [[xd, y0, zb], [xd, y0, za], [xd, y1, za], [xd, y1, zb]].map((p) => [p[0], p[1], p[2]]); // (mur de droite, vu de la salle : z décroît vers la droite)
+  const xd = X1 - EP - 0.03; // (mur de droite, vu de la salle : z croît vers la droite)
   const ec = [];
   for (let i = 0; i < 4; i++) { const a = VT.x0 + i * NICHE + 0.05, b = a + NICHE - 0.1; ec.push([[[a, VT.y0 - 0.215, vz + 0.008], [b, VT.y0 - 0.215, vz + 0.008], [b, VT.y0 - 0.015, vz + 0.008], [a, VT.y0 - 0.015, vz + 0.008]], [i * 256, 128, 256, 66]]); }
-  ec.push([[[xd, 1.32, 0.72], [xd, 1.32, -0.42], [xd, 2.26, -0.42], [xd, 2.26, 0.72]], [512, 200, 512, 424]]); // les prix, au-dessus de l'étal
-  ec.push([[[xd, 1.32, 2.1], [xd, 1.32, 0.86], [xd, 2.26, 0.86], [xd, 2.26, 2.1]], [0, 200, 512, 388]]); // l'ardoise, près de la porte
+  ec.push([[[xd, 1.32, -0.84], [xd, 1.32, 0.3], [xd, 2.26, 0.3], [xd, 2.26, -0.84]], [512, 200, 512, 424]]); // les prix, au-dessus de l'étal
+  ec.push([[[xd, 1.36, 0.42], [xd, 1.36, 1.2], [xd, 1.95, 1.2], [xd, 1.95, 0.42]], [0, 200, 512, 388]]); // l'ardoise, près de la porte
   const mTab = sansNeige(new THREE.MeshBasicMaterial({ map: tt }));
   mettre(cote(ec), mTab, 'cristalliere-ecrits').userData.noShadow = true;
-  const mEns = new THREE.MeshLambertMaterial({ map: tt }); patch?.(mEns); mEns.userData.leger = true;
+  const mEns = new THREE.MeshLambertMaterial({ map: tt, emissiveMap: tt, emissive: 0x000000 }); patch?.(mEns); mEns.userData.leger = true;
   mettre(cote([[[[-2.2, HM + 0.13, Z1 + 0.108], [2.2, HM + 0.13, Z1 + 0.108], [2.2, HM + 0.59, Z1 + 0.108], [-2.2, HM + 0.59, Z1 + 0.108]], [0, 0, 1024, 108]]]), mEns, 'cristalliere-enseigne', G).userData.noShadow = true;
   const COUL = ['#dff1ff', '#8a6248', '#ff8fae', '#b6a38e'];
   const gemme = (g, x, y, r, k) => { g.fillStyle = COUL[k]; g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); if (k === 2) { g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); } else if (k === 3) { g.moveTo(x - r * 0.9, y + r * 0.6); g.lineTo(x - r * 0.3, y - r); g.lineTo(x + r, y - r * 0.5); g.lineTo(x + r * 0.35, y + r); } else { g.moveTo(x, y - r * 1.15); g.lineTo(x + r * 0.55, y - r * 0.35); g.lineTo(x + r * 0.55, y + r); g.lineTo(x - r * 0.55, y + r); g.lineTo(x - r * 0.55, y - r * 0.35); } g.closePath(); g.fill(); g.stroke(); };
@@ -351,7 +352,7 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
     cause = true;
     const fini = () => { cause = false; };
     const vide = !(api.etat?.fours > 0), salut = () => (vide ? replique('vide') : replique('bonjour'));
-    if (ctx.talkTo?.('cristalliere', { title: 'Séraphine, cristallière', emoji: '💎', timbre: 'marchande', salut, fallback: () => replique('savoir').texte, fin: fini })) return;
+    if (ctx.talkTo?.('cristalliere', { title: 'Séraphine, cristallière', emoji: '💎', timbre: 'marchande', sansMission: true, salut, fallback: () => replique('savoir').texte, fin: fini })) return;
     dire(vide ? replique(Math.random() < 0.5 ? 'lecon' : 'vide') : replique('savoir'));
     setTimeout(fini, 7000);
   });
@@ -369,7 +370,7 @@ export function buildCristalliere(ctx, { H, patch, hiver = false }) {
     C.copy(JOUR).lerp(NUIT, Math.min(1, n * 1.2)); mDedans.color.copy(C); mTab.color.copy(C);
     mVitre.opacity = salle.visible ? 0.2 + 0.8 * Math.min(1, Math.max(0, (d - VU + 14) / 12)) : 1;
     mVitre.color.setHex(0xffffff).lerp(C.setHex(0x5a4a3a), Math.min(1, n)); mVitre.emissive.setHex(n > 0.25 && mVitre.opacity > 0.9 ? 0x9a6428 : 0);
-    halo.material.opacity = 0.75 * n; halo.visible = n > 0.05 && d < 260; flaque.material.opacity = 0.42 * Math.min(1, n * 1.3); flaque.visible = n > 0.05 && d < 160;
+    mEns.emissive.setScalar(0.5 * n); halo.material.opacity = 0.75 * n; halo.visible = n > 0.05 && d < 260; flaque.material.opacity = 0.42 * Math.min(1, n * 1.3); flaque.visible = n > 0.05 && d < 160;
     const dans = dansSalle(p);
     ctx.sousCristalliere = dans; // ni pluie ni neige (aiguilleMidi.js le combine)
     if (dans && !etait && performance.now() - salue > 90_000 && !cause) { // on entre : elle dit bonjour, et la leçon la première fois
