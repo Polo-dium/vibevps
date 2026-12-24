@@ -3498,7 +3498,7 @@ async function boot() {
     blobs?.update();
     killcam.update(); // après controls/remotes : rejoue la scène si besoin
     ui.setCompass(camera.rotation.y);
-    tutorial.update(controls.position, ARCADE);
+    if (!VILLE) tutorial.update(controls.position, ARCADE);
     banc?.marque('lumière et interface');
     freezer.update(); // après toutes les animations de la frame, avant le rendu
     // avatars hors champ ou trop loin : pas envoyés au GPU (marge plus large

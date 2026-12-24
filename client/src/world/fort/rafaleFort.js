@@ -39,7 +39,7 @@ export function garerRafale(ctx, fort) {
 /** trois véhicules du fort, garés le long du hangar : décor */
 export function vehiculesDuFort(ctx, fort, O) {
   const g = fort.pieces.hangar.g, mat = makeCarMaterial({ lights: 'off' });
-  for (const [type, x, z, cap, teinte] of [['suv', AX + 17.5, -146.5, Math.PI / 2, 0x3a4a45], ['suv', AX + 17.5, -142.6, Math.PI / 2, 0x3a4a45], ['utilitaire', AX - 17.2, -140.5, -Math.PI / 2, 0xd4602a]]) {
+  for (const [type, x, z, cap, teinte] of [['suv', AX + 17.5, -146.5, Math.PI / 2, 0x3a4a45], ['suv', AX + 17.5, -142.6, Math.PI / 2, 0x3a4a45], ['utilitaire', AX - 18.5, -132.6, -Math.PI / 2, 0xd4602a]]) {
     const m = new THREE.InstancedMesh(carGeometry(type, 0), mat, 1); m.setMatrixAt(0, new THREE.Matrix4().makeRotationY(cap).setPosition(x, YB, z)); m.setColorAt(0, new THREE.Color(teinte)); m.frustumCulled = false; m.userData.noShadow = true; m.name = `fort-${type}`; g.add(m);
     O.bloc(x - 2.3, x + 2.3, YB, YB + 1.8, z - 0.95, z + 0.95);
   }

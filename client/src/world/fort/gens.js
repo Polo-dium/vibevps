@@ -45,7 +45,7 @@ export function peuplerFort(ctx, fort) {
       const o = poser(g, P.look, P.corps, P.p); gens[id] = Object.assign(o, { id, P, cap: P.p[3] });
       const m = makeLabelSprite('❗', 0.55); m.position.set(P.p[0], P.p[1] + 2.15, P.p[2]); m.userData.repereJeu = true; m.visible = false; g.add(m); o.bulle = m; if (signes[id]) signaler(id, signes[id]);
       donnerVisage(ctx, `fort_${id}`, () => o.av?.group ?? null);
-      ctx.interactables.push({ x: P.p[0], z: P.p[2], y: P.p[1] + 1.45, y0: P.p[1] - 1.2, y1: P.p[1] + 2.4, r: 3.2, when: () => !muets.has(id), get label() { return parle?.qui === id ? 'E — …' : `E — ${INVITES[id]}`; }, action: () => { if (parle) return passer(); fort.emettre('parler', id); } });
+      ctx.interactables.push({ x: P.p[0], z: P.p[2], y: P.p[1] + 1.45, y0: P.p[1] - 1.2, y1: P.p[1] + 2.4, r: 3.2, when: () => !muets.has(id), get label() { return parle?.qui === id ? 'E — …' : `E — ${INVITES[id]}`; }, action: () => { const autre = parle && parle.qui !== id && !fort.histoire?.enScene(); if (parle && !autre) return passer(); if (autre) passer(); setTimeout(() => fort.emettre('parler', id), autre ? 220 : 0); } });
     }
     for (const [p, corps, x, y, z, cap, posture] of FIGURANTS) if (p === piece) { const o = poser(g, TENUE, corps, [x, y, z, cap], posture === 'assis'); if (posture === 'ronde') rondes.push(Object.assign(o, { x0: -270, x1: -218, s: 1, pause: 0 })); }
   };

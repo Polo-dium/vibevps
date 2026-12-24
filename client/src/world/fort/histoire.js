@@ -35,7 +35,7 @@ export function creerHistoire(ctx, fort, P) {
   // la balise du radar
   const AZ = 0.62, BAL = [RADOME.x + Math.sin(-AZ) * -8.2, YR + 1.9, CZ - Math.cos(AZ) * 8.2]; const lBal = lueur(0xff3a22, ...BAL, 1.5);
   const inter = (x, y, z, r, label, action, when) => ctx.interactables.push({ x, z, y, y0: y - 3, y1: y + 2, r, label, action, when });
-  inter(OU[0], OU[1], OU[2], 1.7, T('E — Prendre la clé de Zita', 'E — Take Zita’s wrench'), () => { S.cle = 2; audio.reward?.(); garder(); }, () => S.cle === 1);
+  inter(OU[0], OU[1], OU[2], 2.4, T('E — Prendre la clé de Zita', 'E — Take Zita’s wrench'), () => { S.cle = 2; audio.reward?.(); garder(); }, () => S.cle === 1);
   // ---------- caler l'antenne : verrouiller deux fois quand elle passe sur la balise
   let prises = 0, attente = 0;
   const ecart = () => { // de −π à π : 0 = l'antenne regarde la balise ; avant : négatif
@@ -106,23 +106,23 @@ export function creerHistoire(ctx, fort, P) {
     if (f < MISSION) return { icon: '🛡️', title: T('Le visiteur', 'The visitor'), items: [{ label: T('Parler à l’adjudant-chef Mornant', 'Talk to Warrant Officer Mornant'), done: f >= BADGE }, { label: T('Voir la commandante Brindas', 'See Commander Brindas'), done: false }],
       hint: f === VISITE ? T('au poste de garde, passé le portail', 'at the guard post, past the gate') : T('monte-charge, galerie, puis la salle de commandement au nord de la place', 'lift, gallery, then the command room north of the plaza') };
     if (f === PRET) return { icon: '🛡️', title: T('Tout est au vert', 'All green'), items: [{ label: T('Prévenir la commandante', 'Report to the commander'), done: false }], hint: T('salle de commandement', 'command room') };
-    const hint = S.souche === 1 ? T('l’échantillon : l’infirmerie, en face du laboratoire', 'the sample: the infirmary, across from the laboratory') : S.cle === 2 ? T('rends sa clé à Zita, près du Rafale', 'give Zita her wrench, by the Rafale') : S.cle === 1 ? T('la clé : vigie du hangar, escalier jaune', 'the wrench: hangar lookout, yellow stairs') : S.radar === 1 ? T('sous la boule : verrouille quand l’antenne passe la balise rouge', 'under the ball: lock when the antenna sweeps the red beacon') : T('boule : ascenseur de verre · hangar : au sud · laboratoire : couloir à l’est', 'ball: glass lift · hangar: south · laboratory: east corridor');
+    const hint = S.souche === 1 ? T('l’échantillon : l’infirmerie, en face du laboratoire', 'the sample: the infirmary, across from the laboratory') : S.cle === 2 ? T('rends sa clé à Zita, près du Rafale', 'give Zita her wrench, by the Rafale') : S.cle === 1 ? T('la clé : vigie du hangar, escalier jaune', 'the wrench: hangar lookout, yellow stairs') : S.radar === 1 ? T('sous la boule : verrouille quand l’antenne passe la balise rouge', 'under the ball: lock when the antenna sweeps the red beacon') : [S.radar !== 2 && T('boule : ascenseur de verre', 'ball: glass lift'), S.cle !== 3 && T('hangar : au sud', 'hangar: south'), S.souche !== 2 && T('laboratoire : couloir à l’est', 'laboratory: east corridor')].filter(Boolean).join(' · ');
     return { icon: '🛡️', title: T('Un fort en ordre de marche', 'A fort in working order'), items: [{ label: T('La boule, avec Octave', 'The ball, with Octave'), done: S.radar === 2 }, { label: T('Le hangar, avec Zita', 'The hangar, with Zita'), done: S.cle === 3 }, { label: T('Le laboratoire', 'The laboratory'), done: S.souche === 2 }], hint };
   };
 
   fort.sur('parler', (id) => { if (!joue) Promise.resolve(DIT[id]?.()).catch((e) => console.error('[fort] histoire', e)); });
   fort.sur('refus', (porte) => { if (!joue && porte === 'sas') P.jouer('refus'); else if (porte === 'silo') ctx.notify?.(T('🔒 Badge de niveau 2 demandé. Vois avec la commandante.', '🔒 Level 2 badge required. Ask the commander.'), 3500); });
-  let doux = 0, qx = 0, qz = 0;
+  let doux = 12, qx = 0, qz = 0;
   ctx.updatables.push((dt) => {
     const q = pos(); if (!q) return; attente -= dt; doux -= dt; const v = Math.hypot(q.x - qx, q.z - qz) / Math.max(dt, 1e-3); qx = q.x; qz = q.z;
     // l'encart ne se montre que chez nous
     const pres = fort.dedans || Math.hypot(q.x + 384, q.z - CZ) < 60; if (montre !== pres) { montre = pres; ctx.setLieuQuest?.(pres ? encart() : null); }
     if (!fort.dedans) { jauge(null); return; }
-    if (S.radar === 1 && Math.hypot(q.x - RADOME.x, q.y - YR, q.z - CZ) < 9) { jauge(Math.max(-1, Math.min(1, ecart() / Math.PI)), prises); lBal.material.opacity = 0.55 + 0.45 * Math.cos(ecart()); } else if (S.radar === 1) jauge(null);
+    if (S.radar === 1 && !joue && Math.hypot(q.x - RADOME.x, q.y - YR, q.z - CZ) < 9) { jauge(Math.max(-1, Math.min(1, ecart() / Math.PI)), prises); lBal.material.opacity = 0.55 + 0.45 * Math.cos(ecart()); } else if (S.radar === 1) jauge(null);
     // l'échantillon n'aime pas la course
-    if (S.souche === 1 && doux <= 0 && v > 6 && v < 12 && !joue) { doux = 25; P.jouer('souche_attente'); }
+    if (S.souche === 1 && doux <= 0 && v > 6 && v < 12 && !joue) { doux = 1e9; P.jouer('souche_attente'); }
     if (points.length) { const s = marche === 1 ? 0.0022 : marche === 2 ? 0.02 : 0; for (const p of points) { if (marche === 1) { p.a += (Math.random() - 0.5) * dt * 3; p.x += Math.cos(p.a) * s * dt * 4; p.z += Math.sin(p.a) * s * dt * 4; } else if (marche === 2) { const dx = 0.27 - p.x, dz = 0.97 - p.z, d = Math.hypot(dx, dz) || 1; p.x += (dx / d) * s * dt; p.z += (dz / d) * s * dt; } } fort.echos.length = 0; const W = ctx.worldBound ?? 4500; for (const p of points) fort.echos.push([p.x * W, p.z * W, '', marche === 2 ? '#ff5a48' : '#ffd27a']); }
   });
   maj();
-  return { etat: S, scene, recommencer: () => { S = Object.assign(S, NEUF); prises = 0; garder(); }, aller: (d) => { Object.assign(S, d); garder(); verifier(); }, alerte };
+  return { etat: S, scene, enScene: () => joue, recommencer: () => { S = Object.assign(S, NEUF); prises = 0; garder(); }, aller: (d) => { Object.assign(S, d); garder(); verifier(); }, alerte };
 }

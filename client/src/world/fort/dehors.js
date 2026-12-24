@@ -32,6 +32,7 @@ export function batirDehors(ctx, H, O) {
   const peau = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, fog: false }); peau.defines = { NO_SNOW: '' }; peau.onBeforeCompile = patch(true); peau.customProgramCacheKey = () => 'fort-boule-dedans';
   const boule = new THREE.Mesh(ico, coque), dedans = new THREE.Mesh(ico, peau);
   for (const m of [boule, dedans]) { m.position.set(X, YC, Z); m.userData.noCull = m.userData.noTile = true; G.add(m); }
+  { const g = new THREE.Group(); g.name = 'fort-boule-coque'; g.userData.dansInterieur = g.userData.noCull = true; g.add(dedans); ctx.scene.add(g); } // (dessinée du dedans : render/interieurs.js ne garde que ce qui est marqué)
   boule.name = 'fort-boule'; boule.castShadow = true; dedans.name = 'fort-boule-dedans'; dedans.visible = false;
 
   // ---------- son socle : tour évasée, chemin de ronde, cage de l'ascenseur
@@ -62,7 +63,7 @@ export function batirDehors(ctx, H, O) {
 
   // ---------- le portail : tête de béton dans la pente, ailes, auvent, projecteurs
   { const x0 = PORTAIL.x - 0.9, W = 10.5, HT = 10.4, sh = new THREE.Shape(); sh.moveTo(-W, -1.5); sh.lineTo(W, -1.5); sh.lineTo(W, HT - 3.2); sh.lineTo(6.6, HT); sh.lineTo(-6.6, HT); sh.lineTo(-W, HT - 3.2); sh.closePath();
-    const t = new THREE.Path(); t.moveTo(-5.07, -0.12); t.lineTo(-5.07, 3.7); t.bezierCurveTo(-5.05, 5.45, -2.7, 6.52, 0, 6.52); t.bezierCurveTo(2.7, 6.52, 5.05, 5.45, 5.07, 3.7); t.lineTo(5.07, -0.12); t.closePath(); // (un doigt plus large que la voûte du dedans) sh.holes.push(t);
+    const t = new THREE.Path(); t.moveTo(-5.07, -0.12); t.lineTo(-5.07, 3.7); t.bezierCurveTo(-5.05, 5.45, -2.7, 6.52, 0, 6.52); t.bezierCurveTo(2.7, 6.52, 5.05, 5.45, 5.07, 3.7); t.lineTo(5.07, -0.12); t.closePath(); sh.holes.push(t); // (un doigt plus large que la voûte du dedans)
     A.add(new THREE.ExtrudeGeometry(sh, { depth: 9, bevelEnabled: false, curveSegments: 10 }).rotateY(Math.PI / 2).translate(x0, YA, CZ), BETON); // (l'axe z de l'extrusion devient +x : vers la montagne)
     for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(12, 7, 1).translate(-6, 1.5, 0).rotateY(s * 0.42).translate(x0 + 0.6, YA, CZ + s * (W - 0.2)); A.add(g, BETON2); O.seg(x0, CZ + s * W, x0 - 11 * Math.cos(0.42), CZ + s * (W + 11 * Math.sin(0.42)), YA - 1, YA + 5); O.bloc(x0, x0 + 9, YA - 1, YA + HT, CZ + s * 5, CZ + s * W); }
     O.bloc(x0, x0 + 9, YA + 6.4, YA + HT, CZ - 5, CZ + 5);

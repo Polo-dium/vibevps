@@ -17,7 +17,7 @@ const page = await browser.newPage({ viewport: { width: 854, height: 480 }, hasT
 let erreurs = 0;
 page.on('pageerror', (e) => { erreurs++; console.log('ERREUR', e.message); });
 page.on('console', (m) => { if (m.type() === 'error' && /fort/.test(m.text())) { erreurs++; console.log('CONSOLE', m.text().slice(0, 300)); } });
-await page.addInitScript((p) => { for (const [k, v] of Object.entries({ lyon_quality: p, lyon_quality_manual: '1', lyon_lang: 'fr', lyon_tuto_done: '1' })) localStorage.setItem(k, v); }, arg('palier', 'bas'));
+await page.addInitScript((p) => { for (const [k, v] of Object.entries({ lyon_quality: p, lyon_quality_manual: '1', lyon_lang: 'fr', lyon_tuto_done: '1', lyon_arcade_tutorial_v1: '3' })) localStorage.setItem(k, v); }, arg('palier', 'bas'));
 await page.goto(`${arg('url', 'http://127.0.0.1:5173')}/?debug&meteo=clair&ville=montsdor&nocadre`);
 await page.fill('input[placeholder="Ton pseudo"]', `Fort${Date.now() % 1e6}`);
 await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
@@ -49,7 +49,7 @@ await page.evaluate(() => {
       }
       return `rien (${ctx.interactables.filter((it) => Math.hypot(it.x - P().x, it.z - P().z) < it.r + 2 && Math.abs((it.y ?? P().y) - P().y) < 4).map((it) => it.label)})`;
     },
-    async fini() { await W(400); for (let i = 0; i < 400 && F.gens.occupe(); i++) { F.gens.passer(); await W(220); } await W(500); },
+    async fini() { await W(400); for (let i = 0; i < 400 && (F.gens.occupe() || F.histoire.enScene()); i++) { F.gens.passer(); await W(220); } await W(500); },
     async attend(f, s = 90) { for (let i = 0; i < s * 5; i++) { if (f()) return true; await W(200); } return false; },
   };
 });
@@ -71,13 +71,13 @@ if (QUOI.includes('pied')) {
   await f('await b.e(/commandante/)'); await page.waitForTimeout(2000); await photo('5-brindas'); await f('await b.fini()'); ok('mission reçue', await f('return F.histoire.etat.etape'), 2);
   }
   if (depuis) await f("F.histoire.aller({ etape: 2, radar: 0, cle: 0, souche: 0 }); g.controls.teleport(AX, 496.05, -293, 0); await W(4000);");
-  ok('vers le hangar', await f('return b.va([AX, -285], [AX, CZ - 22], [-206, CZ - 8], [-207, CZ + 6], [AX, CZ + 21], [AX, -204], [AX + 9, -166])')); await photo('6-hangar');
+  ok('vers le hangar', await f('return b.va([AX, -285], [AX, CZ - 22], [-206, CZ - 8], [-207, CZ + 6], [AX, CZ + 21], [AX, -204], [AX + 9, -165])')); await photo('6-hangar');
   ok('Zita', await f('return b.e(/Zita/)'), /Zita/); await page.waitForTimeout(1500); await photo('7-zita'); await f('await b.fini()');
   ok('escalier de la vigie', await f('return b.va([AX - 14, -140], [-217.8, -146.5], [-217.8, -163], [-214.6, -178])')); ok('la clé', await f('return b.e(/clé/)'), /clé/); await photo('8-vigie');
-  ok('retour chez Zita', await f('return b.va([-217.8, -163], [-217.8, -146.5], [AX - 14, -140], [AX + 9, -152], [AX + 9, -161])')); await f('await b.e(/Zita/); await b.fini()'); ok('hangar au vert', await f('return F.histoire.etat.cle'), 3);
-  ok('au laboratoire', await f('return b.va([AX, -200], [AX, CZ + 21], [-184, CZ + 7], [-174, CZ], [-155, CZ], [-155, -268.5], [-155, -274], [-153, -277.4])')); await f('await b.e(/professeur/)'); await page.waitForTimeout(1500); await photo('9-labo'); await f('await b.fini()');
+  ok('retour chez Zita', await f('return b.va([-217.8, -163], [-217.8, -146.5], [AX - 14, -140], [AX + 9, -152], [AX + 8.2, -161.6])')); await f('await b.e(/Zita/); await b.fini()'); ok('hangar au vert', await f('return F.histoire.etat.cle'), 3);
+  ok('au laboratoire', await f('return b.va([AX, -200], [AX, CZ + 20], [-192, CZ + 6], [-183, CZ], [-174, CZ], [-155, CZ], [-155, -268.5], [-155, -274], [-153, -277.4])')); await f('await b.e(/professeur/)'); await page.waitForTimeout(1500); await photo('9-labo'); await f('await b.fini()');
   ok('à l’infirmerie', await f('return b.va([-155, -274], [-155, -264], [-155, -255.5], [-158.6, -252.6])')); await f('await b.e(/docteur/)'); await page.waitForTimeout(1500); await photo('10-infirmerie'); await f('await b.fini()'); ok('labo au vert', await f('return F.histoire.etat.souche'), 2);
-  ok('ascenseur de verre', await f('return b.va([-155, -260], [-174, CZ], [-184, CZ + 6], [AX, CZ + 7.5], [-201.5, CZ + 3], [-198.6, CZ], [AX - 0.5, CZ])')); await f('await b.e(/boule/)'); await page.waitForTimeout(6000); await photo('11-verre');
+  ok('ascenseur de verre', await f('return b.va([-155, -260], [-174, CZ], [-184, CZ], [-190, CZ + 6], [AX, CZ + 7], [-201.5, CZ + 3], [-198.6, CZ], [AX - 0.5, CZ])')); await f('await b.e(/boule/)'); await page.waitForTimeout(6000); await photo('11-verre');
   ok('en haut', await f('return b.attend(() => F.verre.v === 0 && F.e.verre > 600, 150)')); ok('sous la boule', await f('return b.va([-191.2, CZ], [-184.6, CZ], [-183.2, CZ - 4], [-179.4, CZ - 4.2])'));
   await f('await b.e(/Octave/)'); await page.waitForTimeout(1500); await photo('12-octave'); await f('await b.fini(); await b.va([-177.2, CZ - 4.6])');
   ok('antenne verrouillée deux fois', await f(`for (let i = 0; i < 900 && F.histoire.etat.radar !== 2; i++) { const a = -((Date.now() % 10000) / 10000) * Math.PI * 2, d = Math.atan2(Math.sin(-(a + 0.62)), Math.cos(-(a + 0.62))); if (Math.abs(d) < 0.3) { await b.e(/Verrouiller/, 1); await W(900); } await W(40); } await b.fini(); return F.histoire.etat.radar`), 2); await photo('13-boule');
