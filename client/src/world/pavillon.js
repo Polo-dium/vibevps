@@ -130,8 +130,9 @@ export function batirPavillon(ctx, o) {
     pb(f, 'stone', a - larg / 2 + 0.14, a + larg / 2 - 0.14, 1.6, 5.6, e, e + 0.03, PIERRE);
   };
   // soubassement, bandes de refends, entablement, attique ; `av` = avant-corps décalé de `s0`
-  const ceinture = (f, a0, a1, s0 = 0) => {
-    pb(f, 'stone', a0, a1, 0, 0.78, s0, s0 + 0.16, SOCLE); pb(f, 'stone', a0, a1, 0.78, 0.92, s0, s0 + 0.22, CLAIR);
+  const ceinture = (f, a0, a1, s0 = 0, passage = 0) => {
+    // (le soubassement s'arrête de part et d'autre de la porte)
+    for (const [b0, b1] of passage ? [[a0, -passage], [passage, a1]] : [[a0, a1]]) { pb(f, 'stone', b0, b1, 0, 0.78, s0, s0 + 0.16, SOCLE); pb(f, 'stone', b0, b1, 0.78, 0.92, s0, s0 + 0.22, CLAIR); }
     pb(f, 'stone', a0, a1, 6.42, 6.78, s0, s0 + 0.14, CLAIR); pb(f, 'stone', a0, a1, 6.78, 6.86, s0, s0 + 0.2, CLAIR);
     pb(f, 'stone', a0, a1, 6.86, 7.24, s0, s0 + 0.1, PIERRE);
     pb(f, 'stone', a0, a1, 7.24, 7.34, s0, s0 + 0.24, CLAIR);
@@ -166,7 +167,7 @@ export function batirPavillon(ctx, o) {
     k.box('stone', c - 0.46, c + 0.46, 6.12, 6.42, v - 0.46, v + 0.46, CLAIR);
     colliderTourne(ctx, monde, yaw, [a0, a1, y0, y0 + 6.4, HD, HD + SA + 0.55]);
   }
-  ceinture(F.av, -AC - 0.06, AC + 0.06, SA + 0.12);
+  ceinture(F.av, -AC - 0.06, AC + 0.06, SA + 0.12, porte / 2);
   // (faux plafond du porche entre les piles)
   pb(F.av, 'stone', -porte / 2, porte / 2, 6.3, 6.42, 0, SA + 0.12, CLAIR);
   if (texte) {
