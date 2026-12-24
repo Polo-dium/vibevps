@@ -1907,6 +1907,8 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 .cls-row button:disabled { opacity: 0.38; }
 .cls-streaks { display: flex; flex-direction: column; gap: 6px; }
 .cls-tier { display: flex; gap: 6px; align-items: stretch; }
+.cls-frappe { flex: 1; padding: 7px 10px; border: 1px dashed rgba(255, 90, 60, 0.6); color: #ffb9a6; }
+.cls-frappe small { display: block; font-size: 11px; opacity: 0.75; }
 .cls-tier i { font-style: normal; font: 700 18px var(--hud-font, inherit); color: #f0b648; width: 26px; display: flex; align-items: center; justify-content: center; }
 .cls-smith { border-top: 1px solid rgba(238, 241, 238, 0.1); padding-top: 8px; margin-top: 6px; }
 .cls-smith h4 { margin: 0 0 6px; font-size: 14px; }

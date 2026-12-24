@@ -347,6 +347,17 @@ export const audio = {
       tone(f * 2, 0.43, { type: 'square', gain: 0.012 * vol * fade, at: i * 0.45 });
     }
   },
+  // FRAPPE DES MONTS D'OR (world/frappe.js) : corne d'alerte qui monte et redescend, bip du compte à rebours, cataclysme
+  corne(vol = 1) {
+    ensure();
+    for (let i = 0; i < 2; i++) { const at = i * 3.4; tone(196, 1.7, { type: 'sawtooth', gain: 0.05 * vol, slideTo: 523, at }); tone(198, 1.7, { type: 'square', gain: 0.02 * vol, slideTo: 527, at }); tone(523, 1.7, { type: 'sawtooth', gain: 0.05 * vol, slideTo: 196, at: at + 1.68 }); tone(527, 1.7, { type: 'square', gain: 0.02 * vol, slideTo: 198, at: at + 1.68 }); }
+  },
+  bip(s = 1) { ensure(); tone(s === 1 ? 1320 : 880, s === 1 ? 0.45 : 0.12, { type: 'square', gain: 0.07 }); },
+  cataclysme() {
+    ensure(); this.explosion(); this.thunder(1);
+    setTimeout(() => { this.explosion(); this.rubble(1, 0); }, 260); setTimeout(() => this.thunder(0.6), 900);
+    tone(58, 3.2, { type: 'sine', gain: 0.5, slideTo: 22 }); noise(4.5, { type: 'lowpass', freq: 130, gain: 0.55, at: 0.05 });
+  },
   // Guidage laser : 0 = posé (télémètre), 1 = un allié en pose un, 2 = fenêtre de largage
   bipLaser(k = 0) {
     ensure();
