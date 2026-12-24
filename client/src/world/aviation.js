@@ -595,10 +595,14 @@ function makeRemoteControlPlane(ctx, px, pz, ry) {
 // Avion pilotable : même recette que les voitures (ctx.startDrive/stopDrive,
 // caméra de poursuite), mais la branche `plane` de controls.js donne les gaz
 // et l'altitude. Le modèle suit le joueur pendant le vol.
-function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
+// `sol` : hauteur du parking quand il est SOUS le relief (hangar du fort) ; `libre` : pas de brevet
+// demandé ; `plafond` ; `label` ; `pilote(car, groupe, dt)` : appelé à chaque image de vol (aide au
+// décollage). → { groupe, car, auVol(), ramener() }
+export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null } = {}) {
   const group = jet ? creerRafale({ repli: buildMirageModel(color) }) : buildPlaneModel(color);
   const boite = jet ? jetBox : planeBox, R_PORTE = jet ? 6 : 4.2;
-  const gy = ctx.terrainHeight?.(px, pz) ?? 0;
+  const gy = sol ?? ctx.terrainHeight?.(px, pz) ?? 0, INVITE = label ?? (jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion");
+  const solEn = (x, z) => (sol != null && Math.hypot(x - px, z - pz) < 12 ? sol : ctx.terrainHeight?.(x, z) ?? 0);
   group.position.set(px, gy, pz);
   group.rotation.y = ry;
   ctx.scene.add(group);
@@ -621,7 +625,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     cockpit: jet ? OEIL_RAFALE : { x: 0, y: 1.74, z: -0.5 },
     maxSpeed: jet ? 220 : 68,
     acceleration: jet ? 1.05 : 0.72,
-    ceiling: jet ? 900 : 520,
+    ceiling: plafond ?? (jet ? 900 : 520),
   };
   let driving = false, tenu = false, voilait = false, prevenu = false, classe = false;
   const souffle = creerSouffle();
@@ -637,11 +641,11 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     driving = false;
     car.trigger = false;
     ctx.ejectPlane = null;
-    gate.label = jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion";
+    gate.label = INVITE;
     // L'avion se pose là où on l'a laissé (au sol, même si on saute en vol)
     const gx = group.position.x, gz = group.position.z;
     const ground = ctx.terrainHeight?.(gx, gz) ?? 0;
-    group.position.y = Math.max(0, ground);
+    group.position.y = Math.max(0, ground); poserBorne(group.position.y);
     group.rotation.set(0, car.heading, 0);
     gate.x = gx;
     gate.z = gz;
@@ -672,13 +676,13 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     group.visible = true;
     gate.r = R_PORTE;
     const gx = x ?? px, gz = z ?? pz, gry = heading ?? ry;
-    const ground = ctx.terrainHeight?.(gx, gz) ?? 0;
-    group.position.set(gx, ground, gz);
+    const ground = solEn(gx, gz);
+    group.position.set(gx, ground, gz); poserBorne(ground);
     group.rotation.set(0, gry, 0);
     car.heading = gry;
     gate.x = gx;
     gate.z = gz;
-    gate.label = jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion";
+    gate.label = INVITE;
     ctx.colliders.remove?.(box);
     box = boite(gx, gz, ground, gry);
     ctx.colliders.push(box);
@@ -690,20 +694,20 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
 
   const gate = {
     x: px, z: pz, r: R_PORTE,
-    label: jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion",
+    label: INVITE,
     action: () => {
       if (!driving) {
         // École de pilotage : RC → avion à hélice → Rafale. Les brevets sont
         // des objets d'inventaire persistants (suivent le compte).
-        if (!jet && !ctx.hasInventoryItem?.('brevet-rc')) {
+        if (!libre && !jet && !ctx.hasInventoryItem?.('brevet-rc')) {
           ctx.notify?.('🎓 Apprends d’abord à voler : décolle l’avion radiocommandé du terrain d’aéromodélisme (bord du tarmac) et essaie toutes les commandes.');
           return;
         }
-        if (jet && !ctx.hasInventoryItem?.('brevet-avion')) {
+        if (!libre && jet && !ctx.hasInventoryItem?.('brevet-avion')) {
           ctx.notify?.('🎓 Le Rafale ne se prête pas aux débutants : décolle d’abord un avion à hélice pour obtenir ton brevet de pilote.');
           return;
         }
-        driving = true;
+        driving = true; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
         ctx.colliders.remove?.(box);
         // Éjection d'urgence (avion criblé en dogfight) : main.js appelle
         // ce hook, qui rejoue exactement le saut en plein vol.
@@ -741,6 +745,8 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       }
     },
   };
+  const poserBorne = (y) => { if (sol != null) { gate.y0 = y - 2; gate.y1 = y + 5; } }; // (sinon on l'emprunterait du haut de la montagne)
+  poserBorne(gy);
   ctx.interactables.push(gate);
 
   ctx.abortRides?.push(() => {
@@ -838,7 +844,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
         gate.x = px;
         gate.z = pz;
         gate.r = R_PORTE;
-        gate.label = jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion";
+        gate.label = INVITE; poserBorne(gy);
         box = boite(px, pz, gy, ry);
         ctx.colliders.push(box);
         if (id) ctx.onPlanePark?.(id, px, pz, ry);
@@ -854,6 +860,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
         q.y > (ctx.terrainHeight?.(q.x, q.z) ?? 0) + 12) {
       ctx.onBrevet?.('avion');
     }
+    pilote?.(car, group, dt);
     group.position.set(q.x, q.y, q.z);
     if (car.orientation) group.quaternion.copy(car.orientation);
     else group.rotation.set(car.pitch ?? 0, car.heading, car.roll ?? 0, 'YXZ');
@@ -869,6 +876,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
       ctx.onPlaneVolley?.(origins, gunDirection, car);
     }
   });
+  return { groupe: group, car, auVol: () => driving || !!ditch, ramener: () => { if (!driving && !ditch) applyRemotePark(); } };
 }
 
 // Rafale : le fuselage tourné (on passe sous les ailes, on tourne autour du nez)

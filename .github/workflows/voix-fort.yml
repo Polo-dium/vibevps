@@ -1,0 +1,79 @@
+# Répliques du fort des Gones (shared/fort-textes.js) : une machine par timbre, rassemblées sur la
+# branche `voix-fort` ; à recopier dans client/public/voix/fort/ sans les `ref_*`. Puis les trois
+# timbres nouveaux (Mornant, Brindas, Zita) sont préparés pour les réponses libres, sur la branche
+# `voix-fort-clones` (empreintes à reporter dans server/src/timbres.js) — demande HF_TOKEN.
+name: Voix du fort des Gones
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/base-mont-thou]
+    paths: [shared/fort-textes.js, .github/workflows/voix-fort.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voix-fort
+  cancel-in-progress: true
+
+jobs:
+  dire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { timbre: [A, G, Z, K, P, M] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          (which ffmpeg && which sox) || for i in 1 2 3; do (sudo apt-get update -q && timeout 300 sudo apt-get install -y -q ffmpeg sox) > /dev/null && break; done
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts soundfile numpy faster-whisper praat-parselmouth
+      - run: |
+          mkdir -p out && (git fetch -q origin voix-fort && git archive FETCH_HEAD | tar x -C out || true)
+          case ${{ matrix.timbre }} in K|P|M) git fetch -q origin voix-pnj && git show FETCH_HEAD:ref_${{ matrix.timbre }}.mp3 > out/ref_${{ matrix.timbre }}.mp3;; esac
+          node tools/voix/textes.mjs fort ${{ matrix.timbre }} > /tmp/textes.json
+          python tools/voix/generer.py /tmp/textes.json out
+          mkdir envoi && mv out/index.json envoi/index-${{ matrix.timbre }}.json && cp out/ref_${{ matrix.timbre }}.mp3 envoi/
+          for i in $(node -p "Object.keys(require('/tmp/textes.json').textes).join(' ')"); do cp out/$i.mp3 envoi/; done
+      - uses: actions/upload-artifact@v4
+        with: { name: 'voix-${{ matrix.timbre }}', path: envoi }
+  publier:
+    needs: dire
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: tout, merge-multiple: true }
+      - env: { TOKEN: '${{ github.token }}' }
+        run: |
+          cd tout && node -e "const fs=require('fs');const o={};for(const f of fs.readdirSync('.').filter(f=>/^index-/.test(f))){Object.assign(o,JSON.parse(fs.readFileSync(f)));fs.unlinkSync(f)}fs.writeFileSync('index.json',JSON.stringify(o,Object.keys(o).sort().concat('s','h','n'),0))"
+          git init -q && git checkout -q -b voix-fort
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Voix du fort des Gones ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-fort
+  cloner:
+    needs: publier
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { HF_TOKEN: '${{ secrets.HF_TOKEN }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
+          node tools/install-pocket.mjs
+          git fetch -q origin voix-fort && mkdir -p /tmp/fort && git archive FETCH_HEAD | tar x -C /tmp/fort
+          node tools/voix/cloner.mjs /tmp/fort /tmp/clones fort
+          cd /tmp/clones && sha256sum *.safetensors
+      - env: { TOKEN: '${{ github.token }}' }
+        run: |
+          cd /tmp/clones && git init -q && git checkout -q -b voix-fort-clones
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Timbres du fort ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-fort-clones

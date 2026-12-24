@@ -840,7 +840,7 @@ async function boot() {
   // Interpolation de toute l'ambiance (ciel, brume, lumières, soleil/lune)
   // selon la phase du cycle. Appelée à chaque frame : uniquement des lerps.
   const _envColor = new THREE.Color();
-  const _lightDir = new THREE.Vector3(0, 1, 0);
+  const _lightDir = new THREE.Vector3(0, 1, 0), _csDirClos = new THREE.Vector3();
   const ARENA_KEY_DIR = new THREE.Vector3(-0.42, 0.86, -0.3).normalize();
   function updateEnvironment() {
     const phase = envPhase();
@@ -1015,6 +1015,13 @@ async function boot() {
     else if (elev >= 0.02) _lightDir.copy(env.sunDir);
     else _lightDir.copy(env.sunDir).multiplyScalar(-1);
     env.lightDir = _lightDir;
+    // LIEU CLOS (fort du Mont Thou, world/fort) : ni soleil ni nuit, la lumière de la salle
+    if (ctx.lieuClos?.k > 0.002) {
+      const L = ctx.lieuClos, k = L.k;
+      hemi.color.lerp(L.hemi, k); hemi.groundColor.lerp(_envColor.copy(L.hemi).multiply(L.sol), k); hemi.intensity += (L.i - hemi.intensity) * k;
+      sun.intensity *= 1 - k; fill.intensity += (L.cleI - fill.intensity) * k; fill.color.lerp(L.cle, k);
+      renderer.toneMappingExposure += (L.expo - renderer.toneMappingExposure) * k;
+    }
     envMap.update(u.topColor.value, u.horizonColor.value, _lightDir, ctx.inHiFi ? 0.15 : daylight);
     // Halo du soleil dans la brume, plus marqué au ras de l'horizon (aube,
     // crépuscule) où l'on regarde à travers le plus d'air
@@ -1693,9 +1700,10 @@ async function boot() {
   // Momo l'armurier, au pied de la Grande Roue : quête persistante qui
   // s'appuie sur les armes déjà enregistrées dans l'inventaire du compte.
   // Encart de quête partagé : mission d'un PNJ d'abord, sinon l'arsenal
-  let weaponQuestHud = null, missionQuestHud = null, goneQuestHud = null;
-  const showQuest = () => ui.setQuest(missionQuestHud ?? goneQuestHud ?? weaponQuestHud);
+  let weaponQuestHud = null, missionQuestHud = null, goneQuestHud = null, lieuQuestHud = null;
+  const showQuest = () => ui.setQuest(lieuQuestHud ?? missionQuestHud ?? goneQuestHud ?? weaponQuestHud);
   ctx.setGoneQuest = (q) => { goneQuestHud = q; showQuest(); };
+  ctx.setLieuQuest = (q) => { lieuQuestHud = q; showQuest(); }; // histoire du lieu où l'on se trouve (fort)
   ctx.setMissionQuest = (q) => { missionQuestHud = q; showQuest(); };
   buildWeaponQuest(ctx, {
     getStatus: () => state.arsenalQuest,
@@ -3355,6 +3363,7 @@ async function boot() {
     // Rebond : à l'opposé du soleil (ou de la lune), presque à l'horizontale
     fill.position.set(-env.lightDir.x, 0.35, -env.lightDir.z).normalize()
       .multiplyScalar(100).add(controls.position);
+    if (ctx.lieuClos?.k > 0.002) fill.position.sub(controls.position).lerp(_csDirClos.copy(ctx.lieuClos.dir).multiplyScalar(100), ctx.lieuClos.k).add(controls.position);
     fill.target.position.copy(controls.position);
 
     // AU VOLANT (voiture, Vélo'v) : aucune invite tant que l'on roule — le
@@ -3489,7 +3498,7 @@ async function boot() {
     blobs?.update();
     killcam.update(); // après controls/remotes : rejoue la scène si besoin
     ui.setCompass(camera.rotation.y);
-    tutorial.update(controls.position, ARCADE);
+    if (!VILLE) tutorial.update(controls.position, ARCADE);
     banc?.marque('lumière et interface');
     freezer.update(); // après toutes les animations de la frame, avant le rendu
     // avatars hors champ ou trop loin : pas envoyés au GPU (marge plus large
