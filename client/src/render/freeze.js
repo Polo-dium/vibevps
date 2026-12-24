@@ -84,16 +84,21 @@ export function createFreezer(scene) {
     for (const o of libres) o.updateMatrixWorld();
     passe.rendu = false;
   };
-  // objets ajoutés ou retirés ensuite sous un objet figé
-  const add = base.add, remove = base.remove;
+  // objets ajoutés ou retirés ensuite sous un objet figé (`attach` compris : three y
+  // range l'enfant sans passer par `add`, il gardait sa place à l'écran pour toujours)
+  const add = base.add, remove = base.remove, attach = base.attach;
   figes.add(scene);
+  const adopter = (parent, o) => {
+    if (figes.has(o)) { o.matrixWorldNeedsUpdate = true; bouges.push(o); } else if (figes.has(parent)) libres.add(o);
+  };
   base.add = function (...l) {
     const r = add.apply(this, l);
-    for (const o of l) {
-      if (!o?.isObject3D) continue;
-      if (figes.has(o)) { o.matrixWorldNeedsUpdate = true; bouges.push(o); }
-      else if (figes.has(this)) libres.add(o);
-    }
+    for (const o of l) if (o?.isObject3D) adopter(this, o);
+    return r;
+  };
+  base.attach = function (o) {
+    const r = attach.call(this, o);
+    adopter(this, o);
     return r;
   };
   base.remove = function (...l) {

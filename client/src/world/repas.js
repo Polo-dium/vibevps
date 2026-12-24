@@ -431,7 +431,11 @@ export function createRepas(ctx, { salle, places, patron, repos, gate, sol, dans
   function avancerSiUtile(dt) {
     if (place || scenario || plat.visible || pot.visible || verre.visible || duree > 0) avancer(Math.min(dt, 0.1));
     const h = patron.userData.hum; // palier Bas : personnage sculpté, marche à la main
-    if (h && !patron.userData.avatar) { const v = patron.userData.allure ?? 0; h.animate?.((patron.userData.phase = (patron.userData.phase ?? 0) + dt * v * 1.1), v); }
+    if (h && !patron.userData.avatar) { const v = patron.userData.allure ?? 0; h.animate?.((patron.userData.phase = (patron.userData.phase ?? 0) + dt * v * 1.1), v);
+      const deux = porte === plat, un = porte === pot; // bras à demi pliés sous le plat, tendu quand il verse
+      if (deux || un) { const k = un && pot.parent === salle ? 1.05 : 0.42; h.armR.rotation.x = k; h.foreR.rotation.x = k > 1 ? 0.35 : 1.0; }
+      if (deux) { h.armL.rotation.x = 0.42; h.foreL.rotation.x = 1.0; }
+    }
   }
 
   // --- les chaises libres ------------------------------------------------------------------
