@@ -68,6 +68,16 @@ test('liaison : au départ, la voiture s’arrête dans le tube et le tube défi
   assert.notEqual(L.tube.children.at(-2).material.map.offset.x, u0);
 });
 
+test('gare sans voie sur la carte (Vaise) : on part déjà dans le tube, jamais d’écran', async () => {
+  const { liaisonLyon } = await import('../client/src/world/gareLyon.js');
+  const ctx = monde(() => 12), train = creerTrain(ctx), L = liaisonLyon(ctx, train, { nom: 'Lyon-Vaise', x: -2120, z: -2467 });
+  L.partir(); pas(ctx, 2);
+  const T = ctx.trainVoyage;
+  assert.ok(T.fige != null && T.etat === 'route'); assert.equal(ctx.camera.layers.mask, 1 << 5, 'la ville n’est pas dessinée');
+  pas(ctx, 200); assert.ok(T.v > 7, 'il roule'); assert.equal(ctx.trainVoyage, T);
+  assert.equal(liaisonLyon(ctx, train, { nom: 'sans position' }), null);
+});
+
 const carte = new URL('../client/public/villes/chamonix.json', import.meta.url);
 test('la vraie vallée : gares, crémaillère, quais au-dessus du sol', { skip: !fs.existsSync(carte) }, async () => {
   const d = JSON.parse(fs.readFileSync(carte)), r = d.relief, b = Buffer.from(r.data, 'base64'), u = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
