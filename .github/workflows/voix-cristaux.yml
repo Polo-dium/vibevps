@@ -1,0 +1,57 @@
+# Répliques de Séraphine, cristallière à Chamonix (shared/cristaux-textes.js), dites par le
+# timbre de Josette : trois machines, rassemblées sur la branche `voix-cristaux` ; à
+# recopier dans client/public/voix/cristaux/ sans les `ref_*`.
+name: Voix des cristaux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/cristaux]
+    paths: [shared/cristaux-textes.js, .github/workflows/voix-cristaux.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voix-cristaux
+  cancel-in-progress: true
+
+jobs:
+  dire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          (which ffmpeg && which sox) || for i in 1 2 3; do (sudo apt-get update -q && timeout 300 sudo apt-get install -y -q ffmpeg sox) > /dev/null && break; done
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts soundfile numpy faster-whisper praat-parselmouth
+      - run: |
+          mkdir -p out && (git fetch -q origin voix-cristaux && git archive FETCH_HEAD | tar x -C out || true)
+          git fetch -q origin voix-pnj && git show FETCH_HEAD:ref_O.mp3 > out/ref_O.mp3
+          node tools/voix/textes.mjs cristaux O | node -e "const d=JSON.parse(require('fs').readFileSync(0));d.textes=Object.fromEntries(Object.entries(d.textes).filter((_, i) => i % 3 === ${{ matrix.part }}));console.log(JSON.stringify(d))" > /tmp/textes.json
+          python tools/voix/generer.py /tmp/textes.json out
+          mkdir envoi && mv out/index.json envoi/index-${{ matrix.part }}.json
+          for i in $(node -p "Object.keys(require('/tmp/textes.json').textes).join(' ')"); do cp out/$i.mp3 envoi/; done
+      - uses: actions/upload-artifact@v4
+        with: { name: 'voix-${{ matrix.part }}', path: envoi }
+  publier:
+    needs: dire
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: tout, merge-multiple: true }
+      - env: { TOKEN: '${{ github.token }}' }
+        run: |
+          cd tout && node -e "const fs=require('fs');const o={};for(const f of fs.readdirSync('.').filter(f=>/^index-/.test(f))){Object.assign(o,JSON.parse(fs.readFileSync(f)));fs.unlinkSync(f)}fs.writeFileSync('index.json',JSON.stringify(o,Object.keys(o).sort().concat('s','h','n'),0))"
+          git init -q && git checkout -q -b voix-cristaux
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Voix des cristaux ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-cristaux
