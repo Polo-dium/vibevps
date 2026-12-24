@@ -1,6 +1,6 @@
 // LE TRAIN SANS ÉCRAN, joué en entier dans le cadre (monde.html) : quai de
 // Lyon, tunnel, Chamonix, on descend ; avec --retour, le trajet inverse.
-//   node tools/banc-train.mjs [--url=…] [--out=dossier] [--palier=bas] [--retour] [--depuis=chamonix] [--nocadre] [--query=noloin&nomatieres] (mémoire : deux mondes à la fois)
+//   node tools/banc-train.mjs [--url=…] [--out=dossier] [--palier=bas] [--retour] [--depuis=chamonix] [--nocadre] [--entiere] [--query=…] (mémoire : deux mondes à la fois)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -19,9 +19,16 @@ page.on('console', (m) => { const t = m.text(); if (m.type() === 'warning' && /\
 await page.addInitScript(([p]) => {
   localStorage.setItem('lyon_quality', p); localStorage.setItem('lyon_quality_manual', '1'); localStorage.setItem('lyon_lang', 'fr'); localStorage.setItem('lyon_tuto_done', '1');
 }, [arg('palier', 'bas')]);
+// Deux mondes dans la même page : plus de 3 Go avec la ville entière, trop pour une
+// petite machine. Par défaut on ne garde que Lyon autour de la Part-Dieu (--entiere sinon).
+if (!process.argv.includes('--entiere')) await page.route('**/lyon-osm.json*', async (r) => {
+  const j = await (await r.fetch()).json(), k = (j.scale ?? 1) > 0.9 ? 1 : 0.5, X = 2151 * k, Z = -311 * k, R = 900 * k;
+  j.buildings = j.buildings.filter((b) => Math.hypot(b.p[0] - X, b.p[1] - Z) < R);
+  await r.fulfill({ json: j });
+});
 const t0 = Date.now(), s = () => ((Date.now() - t0) / 1000).toFixed(0).padStart(4) + ' s';
 const depuis = arg('depuis', 'lyon') === 'chamonix' ? '&ville=chamonix' : '';
-await page.goto(`${URL}/${SEUL ? '' : 'monde.html'}?debug&meteo=clair&${arg('query', 'noloin&nomatieres')}${SEUL ? '&nocadre' : ''}${depuis}`);
+await page.goto(`${URL}/${SEUL ? '' : 'monde.html'}?debug&meteo=clair&${arg('query', 'noloin&nomatieres&nolidar&notoits')}${SEUL ? '&nocadre' : ''}${depuis}`);
 const jeu = () => (SEUL ? [page.mainFrame()] : page.frames().filter((f) => f !== page.mainFrame()));
 let A = null;
 for (let k = 0; k < 100 && !A; k++) { A = jeu()[0]; await page.waitForTimeout(200); }
