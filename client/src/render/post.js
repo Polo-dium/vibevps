@@ -85,11 +85,14 @@ const GradeShader = {
       float r = (0.08 + 0.12 * dropHash(id + 7.7)) * smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.72, 1.0, ph));
       r *= 1.0 - slider * 0.35 * sp;
       r *= smoothstep(-0.55, -0.3, c.y); // (sort de sa case en douceur)
+      // rayon nul : smoothstep(0, 0) n'est pas défini et remplissait TOUTE la case
+      // (carrés plantés sur l'image dans l'arène, palier Élevé, vus le 24/12/2026)
+      if (r < 1e-3) return vec3(0.0);
       vec2 d = f - c;
       d.y *= 1.0 - 0.45 * slider * sp; // (étirée en glissant)
       d.x *= 1.0 + 0.25 * slider * sp;
       float dist = length(d);
-      float m = smoothstep(r, r * 0.7, dist);
+      float m = 1.0 - smoothstep(r * 0.7, r, dist);
       return vec3(d / max(r, 1e-3) * m, m);
     }
     void main() {
