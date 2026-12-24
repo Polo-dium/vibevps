@@ -10,16 +10,22 @@
 // carte sans ces lignes = rien.
 import * as THREE from 'three';
 import { chainTracks, arc } from './tram.js';
-import { Maille } from './aiguilleOutils.js';
+import { Maille, bruit3 } from './aiguilleOutils.js';
 import { creerTrain, creerLiaison, profilVoie, tubeVoie } from './trainVoyage.js';
 import { rame } from './rames.js';
 
 const ACIER = [0.27, 0.3, 0.33], BETON = [0.52, 0.51, 0.48], PIERRE = [0.42, 0.4, 0.37], CLAIR = [0.74, 0.73, 0.7], JAUNE = [0.85, 0.62, 0.05], BOIS = [0.33, 0.2, 0.11], NOIR = [0.05, 0.05, 0.055], TOIT = [0.24, 0.25, 0.27];
 
 const milieu = (p) => { let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; } return [x / (p.length / 2), z / (p.length / 2)]; };
-/** Toits de quai d'OSM remplacés ici par de vraies marquises (montagne.js en faisait des chalets). */
+/** Auvents et abris de quai d'OSM remplacés ici par de vraies marquises (montagne.js en faisait des chalets). */
 export function toitDeQuai(data, b) {
-  if (b.k !== 'roof') return false;
+  if (b.k === 'train_station') return false;
+  if (b.k !== 'roof') { // abri tout en longueur : moins de 4,5 m de large
+    if (b.p.length > 10) return false;
+    let m = 1e9;
+    for (let i = 0; i + 3 < b.p.length; i += 2) m = Math.min(m, Math.hypot(b.p[i + 2] - b.p[i], b.p[i + 3] - b.p[i + 1]));
+    if (m > 4.5) return false;
+  }
   const [x, z] = milieu(b.p), g = (data.buildings ?? []).filter((o) => o.k === 'train_station' && /Chamonix/.test(o.n ?? ''));
   return g.some((o) => { const q = milieu(o.p); return Math.hypot(q[0] - x, q[1] - z) < 45; });
 }
@@ -51,7 +57,13 @@ export function buildGaresCham(ctx, { data, H, notify }) {
       const a = d0 + ((d1 - d0) * k) / n, b = d0 + ((d1 - d0) * (k + 1)) / n;
       const Q = (d, e, y = top) => P(voie, d, e, y), G = (d, e) => { const q = P(voie, d, e); return [q[0], Math.min(H(q[0], q[2]) - 0.5, q[1] + top - jupe), q[2]]; };
       const bande = (u, v, c, y = top) => { const q = [Q(a, u, y), Q(b, u, y), Q(b, v, y), Q(a, v, y)]; if (s > 0) q.reverse(); ext.quad(...q, c); };
-      bande(e0, e0 + s * 0.32, dalle); bande(e0 + s * 0.32, e0 + s * 0.42, JAUNE); bande(e0 + s * 0.42, e1, sol);
+      bande(e0, e0 + s * 0.32, dalle); bande(e0 + s * 0.32, e0 + s * 0.42, JAUNE);
+      // grandes dalles, chacune sa nuance
+      const e2 = e0 + s * 0.42, m = Math.max(1, Math.round(Math.abs(e1 - e2) / 1.5)), h = Math.max(1, Math.round((b - a) / 1.5));
+      for (let i = 0; i < m; i++) for (let j = 0; j < h; j++) {
+        const u = e2 + ((e1 - e2) * i) / m, v = e2 + ((e1 - e2) * (i + 1)) / m, d = a + ((b - a) * j) / h, f = a + ((b - a) * (j + 1)) / h, l = 0.88 + 0.24 * bruit3(d * 3.7, u * 5.3, k, 3);
+        const q = [Q(d, u), Q(f, u), Q(f, v), Q(d, v)]; if (s > 0) q.reverse(); ext.quad(...q, sol.map((c) => c * l));
+      }
       for (const [e, dir] of [[e0, -s], [e1, s]]) { const q = [Q(a, e), Q(b, e), G(b, e), G(a, e)]; if (dir > 0) q.reverse(); ext.quad(...q, soutien); }
     }
     for (const d of [d0, d1]) { const q = [P(voie, d, e0, top), P(voie, d, e1, top)], b = q.map((p) => [p[0], Math.min(H(p[0], p[2]) - 0.5, p[1] - jupe), p[2]]); ext.quad(q[0], q[1], b[1], b[0], soutien); ext.quad(q[1], q[0], b[0], b[1], soutien); }
@@ -251,6 +263,22 @@ export function buildGaresCham(ctx, { data, H, notify }) {
   groupe.add(M);
   scene.add(groupe);
 
+  // ni épicéa sur les voies de la vallée, ni sur les quais
+  if (ctx.montagne) {
+    const cases = new Map(), C8 = 12, cle = (i, j) => (i + 4000) * 8192 + j + 4000;
+    for (const r of data.rails ?? []) if (!r.t) for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const g = r.p.slice(i, i + 4), i0 = Math.floor((Math.min(g[0], g[2]) - 6) / C8), i1 = Math.floor((Math.max(g[0], g[2]) + 6) / C8), j0 = Math.floor((Math.min(g[1], g[3]) - 6) / C8), j1 = Math.floor((Math.max(g[1], g[3]) + 6) / C8);
+      for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) { const k = cle(a, b); (cases.get(k) ?? cases.set(k, []).get(k)).push(g); }
+    }
+    const deja = ctx.montagne.sansArbres;
+    ctx.montagne.sansArbres = (x, z) => {
+      for (const [ax, az, bx, bz] of cases.get(cle(Math.floor(x / C8), Math.floor(z / C8))) ?? []) {
+        const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < 30) return true;
+      }
+      return quais.some((q) => dansQuai(q, x, z) != null) || !!deja?.(x, z);
+    };
+  }
   const avant = ctx.terrainHeight;
   ctx.terrainHeight = (x, z) => {
     const h = avant(x, z), y = ctx.solY;

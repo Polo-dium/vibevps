@@ -86,7 +86,7 @@ function tubeDecor() {
     g.fillStyle = q; g.fillRect(150, y - 330, 724, 660);
     g.fillStyle = '#fff4dc'; g.fillRect(464, y - 9, 96, 18);
     // plaque de repérage, une fois par motif
-    for (const x of [150, 804]) { g.fillStyle = '#1f7a4a'; g.fillRect(x, h(1.75) - 17, 70, 34); g.fillStyle = '#e9f4ec'; g.fillRect(x + 13, h(1.75) - 4, 44, 8); } // (motif symétrique : le même dans les deux sens)
+    for (const x of [150, 804]) { g.fillStyle = '#12452b'; g.fillRect(x + 12, h(1.75) - 11, 46, 22); g.fillStyle = '#9fb5a6'; g.fillRect(x + 20, h(1.75) - 3, 30, 6); } // (motif symétrique : le même dans les deux sens)
   }
   // radier : ballast sombre et les deux rails
   const r0 = Y(PT), r1 = Y(PT - 2 * HW);
