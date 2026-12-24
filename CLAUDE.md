@@ -3922,6 +3922,7 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
   Répliques : `shared/repas-textes.js`, lot de voix `repas` (le timbre des bonjours de Dédé). Bruits CC0 `sons/repas-*.mp3`, boutons « chez Dédé » sur `/sons.html`. NON ÉCOUTÉS ici.
 - SALLE DU BOUCHON : abat-jour émaillés dedans, verres et pots vraiment transparents (`mVerre`, Fresnel) avec leur vin.
 - Bancs : `node tools/banc-repas.mjs` (la salle seule, `client/banc-repas.html`, ~1 min) ; lieux `passpalais`, `passpalaisair`, `passest`, `bouquins`, `bouquinsair`, `saintpaul` ; tests `test-quais.mjs`, `test-repas.mjs`.
+- CARRÉS LUMINEUX SUR L'EAU (captures de Polo) : une ride pile dans l'axe du soleil rendait des valeurs énormes, que le bloom étalait en carré. Éclat direct de l'eau borné (water.js) et entrée du bloom bornée à 9 (post.js).
 - PIÈGE (render/freeze.js) : `parent.attach(objet)` ne passe pas par `add` ; l'objet n'était plus suivi et gardait sa place à l'écran (assiette, verre). `attach` est désormais enregistré comme `add` ; `tools/test-matrices.mjs`.
 - Essai dans le vrai jeu : `node tools/banc-photos.mjs --lieux=bouchondede --tactile --eval=tools/eval-repas.js --ecran` ; invite de pêche : `--lieux=bouquins --tactile --eval=tools/eval-peche-invite.js`.
 

@@ -794,6 +794,7 @@ body:has(.overlay:not(.hidden)) #intro-mission { display: none; }
 /* Jetpack : HOLD (maintien d'altitude) au-dessus du bouton SAUT — on
    l'atteint naturellement en glissant le doigt vers le haut depuis SAUT */
 #tb-hold { display: none; }
+#touch-ui.fly-mode #tb-stamp { visibility: hidden; } /* HOLD se pose dessus */
 #touch-ui.fly-mode #tb-hold {
   display: block; position: fixed; z-index: 23;
   bottom: calc(200px + env(safe-area-inset-bottom));
