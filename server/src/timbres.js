@@ -9,7 +9,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 const COMMIT = 'a45e19bc2a9f563fed2ad2b89e5a2aef6535491e';
-const SOURCE = process.env.TIMBRES_SOURCE || `https://raw.githubusercontent.com/Polo-dium/vibevps/${COMMIT}`;
+// Le fort des Gones (24/12/2026, branche `voix-fort-clones`) : trois timbres de plus.
+const COMMIT_FORT = '2cde59858d2d87101c3d1ce9d0aefdff1682dc85', DU_FORT = new Set(['mornant', 'brindas', 'zita']);
+const source = (v) => process.env.TIMBRES_SOURCE || `https://raw.githubusercontent.com/Polo-dium/vibevps/${DU_FORT.has(v) ? COMMIT_FORT : COMMIT}`;
 export const EMPREINTES = {
   patron: '688b63535bc6e41ed6715aca15ab339d86b1cdaf023bb68934796edadf338743',
   patronne: 'a9152bec5f32cdcce4782ba7f88476127bbdbc53d8d5411f935305e424ec46a4',
@@ -20,6 +22,9 @@ export const EMPREINTES = {
   supporter: '491f50c85172472094cbe49a9e04effd1af9f51cc39c9a78ee315cebc64e9493',
   marchand: '89ac5244d6065de589b542505c7f1a9da21e7c003d312c713da7daa1257adabd',
   marchande: 'bc143b894f4520fb7c3417a97520f3a33e3c9dceb1641185e087e7011a35a9bc',
+  mornant: 'f0f78072dab2c0518a38ed9052e80e3d5c655b9328a2fc1133128e093a7c8907',
+  brindas: '28ffd44cb1c8548e774afb540b88e7cd9f4c4c74bc4e3f977cd6ec573efdc7bf',
+  zita: 'bf3ae36b0ffcfbc9f96cca13831ac785910b7012a2cd6eec7ffafce5f29ee831',
 };
 
 export function creerTimbres(dossier) {
@@ -58,7 +63,7 @@ export function creerTimbres(dossier) {
         let n = 0;
         for (const v of manquants) {
           try {
-            const res = await fetch(`${SOURCE}/${v}.safetensors`, { signal: AbortSignal.timeout(180_000) });
+            const res = await fetch(`${source(v)}/${v}.safetensors`, { signal: AbortSignal.timeout(180_000) });
             if (!res.ok) throw new Error(`réponse ${res.status}`);
             const b = Buffer.from(await res.arrayBuffer());
             if (createHash('sha256').update(b).digest('hex') !== EMPREINTES[v]) throw new Error('empreinte inattendue');

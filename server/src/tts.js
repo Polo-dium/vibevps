@@ -39,6 +39,9 @@ export const VOICES = {
   guignol: { model: 'fr_FR-tom-medium', lengthScale: 0.88 },
   conducteur: { model: 'fr_FR-gilles-low', lengthScale: 1.0 },
   supporter: { model: 'fr_FR-upmc-medium', speaker: 1, lengthScale: 0.85 },
+  mornant: { model: 'fr_FR-tom-medium', lengthScale: 1.08 },
+  brindas: { model: 'fr_FR-siwis-medium', lengthScale: 1.02 },
+  zita: { model: 'fr_FR-siwis-medium', lengthScale: 0.88 },
 };
 export const VOICE_MODELS = [...new Set(Object.values(VOICES).map((v) => v.model))];
 

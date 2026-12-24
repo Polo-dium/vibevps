@@ -14,6 +14,10 @@ import * as FX from './effets.js';
 import { batirDehors } from './dehors.js';
 import { audio } from '../../audio.js';
 import { state } from '../../state.js';
+import { nomDuLieu } from './textes.js';
+import { peuplerFort } from './gens.js';
+import { creerHistoire } from './histoire.js';
+import { garerRafale, vehiculesDuFort } from './rafaleFort.js';
 
 const { YA, YB, YR, AX, CZ, SALLES, PORTES, LIEUX } = P;
 // pièce bâtie → fonction ; voisines : [pièce, porte qui les sépare]
@@ -112,7 +116,7 @@ export function buildFort(ctx, H) {
   const quand = (f) => () => { const q = pos(); return !!q && f(q); };
   const inter = (x, y, z, r, label, action, when) => { const it = { x, z, y: y + 1.15, y0: y - 1, y1: y + 3, r, label, action, when }; ctx.interactables.push(it); return it; };
   const surPlateau = (q) => Math.abs(q.x + 284) < 8 && Math.abs(q.z - CZ) < 8 && Math.abs(q.y - e.monte) < 1.5, dansCabine = (q) => Math.hypot(q.x - AX, q.z - CZ) < 2.7 && Math.abs(q.y - e.verre) < 1.5;
-  const boutonM = inter(-280.4, YA, CZ + 5.7, 2.6, 'E — Descendre au fort', () => aller(monte, e.monte > YB + 15 ? YB : YA), quand((q) => surPlateau(q) && monte.v === 0));
+  const boutonM = inter(-280.4, YA, CZ + 5.7, 4.2, 'E — Descendre au fort', () => aller(monte, e.monte > YB + 15 ? YB : YA), quand((q) => surPlateau(q) && monte.v === 0));
   const appelH = inter(-293.6, YA, CZ + 4.4, 2.4, 'E — Appeler le monte-charge', () => aller(monte, YA), quand((q) => q.y > YA - 2 && monte.v === 0 && e.monte < YA - 1));
   const appelB = inter(-274.4, YB, CZ + 5.2, 2.4, 'E — Appeler le monte-charge', () => aller(monte, YB), quand((q) => q.y < YB + 4 && monte.v === 0 && e.monte > YB + 1));
   const boutonV = inter(AX, YB, CZ + 2.05, 2.3, 'E — Monter à la boule', () => aller(verre, e.verre > YB + 50 ? YB : YR), quand((q) => dansCabine(q) && verre.v === 0));
@@ -175,6 +179,7 @@ export function buildFort(ctx, H) {
       if (!r.g.visible) continue;
       const U = r.mat.userData.U, n = nuitDuFort[id]; for (let i = 0; i < 3; i++) { r.vise[i] = n ? n[i] : 1; r.lum[i] += (r.vise[i] - r.lum[i]) * (1 - Math.exp(-dt * 5)); } U.uLum.value.setRGB(...r.lum); U.uAl.value = fort.alerteK; U.uJus.value = 0.35 + 0.65 * Math.max(0, Math.sin(temps * 3.7)) ** 2;
     }
+    fort.vues = vues;
     const cote = (p) => vues.size && [...vues].some((id) => (VOISINS[id] ?? []).some(([, k]) => k === p.id) || (p.id === 'portail' && id === 'haut') || (p.id === 'sas' && id === 'haut') || (p.id === 'piste' && id === 'piste'));
     for (const p of Object.values(fort.portes)) if (p.vue) { p.vue.g.visible = (p.k < 0.995 || p.genre === 'vitree') && (cote(p) || (!ici && loin < 220 && (p.id === 'portail' || p.id === 'piste'))); const U = p.vue.mat.userData.U; U.uAl.value = fort.alerteK; }
     plateau.visible = vues.has('puits'); cabine.visible = vues.has('cage') || vues.has('place') || (q.y > YR - 12 && Math.hypot(q.x - AX, q.z - CZ) < 60);
@@ -193,7 +198,7 @@ export function buildFort(ctx, H) {
     const o = OUV[ici]; ouverture = o && (!o.porte || fort.portes[o.porte].k > PASSE) ? o : null; if (ici === 'hangar' && fort.portes.piste.k > PASSE) ouverture = OUV.piste;
     sons.maj(dt, { dedans: fort.dedans, vaste: ici === 'place' || ici === 'hangar' || ici === 'piste' ? 1 : 0, moteur: Math.min(1, Math.max(Math.abs(vM) / 4.2 * (Math.abs(q.x + 284) < 20 ? 1 : 0.2), Math.abs(vV) / 11 * (Math.hypot(q.x - AX, q.z - CZ) < 12 ? 0.7 : 0))) * (fort.dedans ? 1 : 0), alerte: fort.sirene ? 1 : 0, temps });
     // nom de la salle, une fois en y entrant
-    if (s && !s.dehors && s.nom !== vuAvant && fort.dedans && (texte -= dt) <= 0 && s.id !== 'versCommande') { vuAvant = s.nom; texte = 2.5; ctx.afficherLieu?.(s.nom); } if (!s) vuAvant = null;
+    if (s && !s.dehors && s.nom !== vuAvant && fort.dedans && (texte -= dt) <= 0 && s.id !== 'versCommande') { vuAvant = s.nom; texte = 2.5; nomDuLieu(s.nom); } if (!s) vuAvant = null;
   });
   const CT = new THREE.Color();
 
@@ -212,5 +217,8 @@ export function buildFort(ctx, H) {
   const dansAvant = ctx.dansTunnel; ctx.dansTunnel = (x, z) => fort.dedans || !!dansAvant?.(x, z);
   const pocheAvant = ctx.inPocket; ctx.inPocket = (x, z) => fort.dedans || !!pocheAvant?.(x, z);
   ctx.fort = fort;
+  fort.gens = peuplerFort(ctx, fort);
+  fort.histoire = creerHistoire(ctx, fort, fort.gens);
+  fort.rafale = null; fort.sur('piece', (id) => { if (id === 'hangar') { fort.rafale = garerRafale(ctx, fort); vehiculesDuFort(ctx, fort, O); } });
   return fort;
 }
