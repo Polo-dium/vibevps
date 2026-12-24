@@ -219,7 +219,7 @@ export function creerTrain(ctx) {
 // voie(d) : d = 0 au milieu du quai, croissant vers le tunnel, dont la bouche
 // est à `D`. `quai()` → [[x, y, z], cap] où poser le voyageur.
 const TROU = 30; // m après la bouche : la fenêtre ne voit plus que le tube
-export function creerLiaison(ctx, train, { voie, D, ville, ici, la, infos = [], quai, cote = 1, tissu, vmax = 34, surRoute, ligne }) {
+export function creerLiaison(ctx, train, { voie, D, ville, ici, la, infos = [], quai, cote = 1, tissu, vmax = 34, surRoute, ligne, depart = 0 }) { // depart : abscisse où l'on monte
   const { prof, per, PT, mobile } = tubeDecor();
   const camera = ctx.camera;
   // le tube qui défile, dans le repère de la voiture, et le jour au bout
@@ -286,7 +286,7 @@ export function creerLiaison(ctx, train, { voie, D, ville, ici, la, infos = [], 
     bouche.visible = true;
     surRoute?.(true);
     const T = train.embarquer({
-      voie, D, sens: 1, d: 0, vmax: Math.min(30, vmax), cote, tissu, attente: 2.6, liaison: true, presse: false, ligne,
+      voie, D, sens: 1, d: depart, vmax: Math.min(30, vmax), cote, tissu, attente: 2.6, liaison: true, presse: false, ligne,
       abandon: () => { cacher(false); bouche.visible = false; surRoute?.(false); if (cadre.enCadre) cadre.annuler(); },
       pas(dt) {
         if (T.d > D + TROU && !tube.visible) { T.fige = D + TROU; cacher(true); }
