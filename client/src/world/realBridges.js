@@ -43,8 +43,11 @@ function spansOf(p, w, meta, mask, polys) {
     // milieu de l'eau le long de l'axe : bords exacts sur les polygones
     const mx = (ax0 + bx) / 2, mz = (az0 + bz) / 2;
     if (!polys.some((r) => insidePoly(r, mx, mz))) return;
-    const e1 = edgeDist(polys, mx, mz, ax, az), e2 = edgeDist(polys, mx, mz, -ax, -az);
+    let e1 = edgeDist(polys, mx, mz, ax, az), e2 = edgeDist(polys, mx, mz, -ax, -az);
     if (!Number.isFinite(e1) || !Number.isFinite(e2)) return;
+    // way taguée pont, eau plus longue que le tronçon relevé (rive en biais, bretelle qui
+    // quitte le pont) : on garde le tronçon, fitToWater le prolonge jusqu'au quai
+    if (meta.souple) { e1 = Math.min(e1, len / 2 + 6); e2 = Math.min(e2, len / 2 + 6); }
     const water = e1 + e2;
     // une rue de quai qui longe le fleuve n'est pas un pont : le
     // franchissement doit tenir dans le tronçon
@@ -174,6 +177,16 @@ function reversePts(p) {
   return r;
 }
 
+// Tracé redécoupé tous les `pas` m : les tronçons OSM font jusqu'à 120 m, et l'eau n'est testée qu'en leur milieu
+function redecoupe(p, pas = 5) {
+  const r = [p[0], p[1]];
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const k = Math.max(1, Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / pas));
+    for (let j = 1; j <= k; j++) r.push(p[i] + ((p[i + 2] - p[i]) * j) / k, p[i + 1] + ((p[i + 3] - p[i + 1]) * j) / k);
+  }
+  return r;
+}
+
 export function collectBridgeSpans(ctx, data) {
   const mask = ctx.waterMask, polys = data.waterPolys;
   if (!mask || !polys?.length) return [];
@@ -182,8 +195,30 @@ export function collectBridgeSpans(ctx, data) {
   // rues qui franchissent l'eau : rattrape un pont mal tagué, et c'est la
   // seule source des anciens JSON. merge() dédoublonne (le premier garde
   // son nom).
-  for (const b of chainWays(data.bridges ?? [])) spans.push(...spansOf(b.p, b.w, { kind: b.kind, n: b.n, s: b.s }, mask, polys));
+  // (24/12/2026, Polo passé au travers d'un pont) une chaussée sur deux du pont Churchill et de
+  // l'autoroute à la Mulatière était écartée à un mètre près : aucun tablier dessous, on tombait
+  // dans le fleuve. Un pont routier sans franchissement relevé est repris en détail.
+  const repris = [];
+  for (const b of chainWays(data.bridges ?? [])) {
+    const meta = { kind: b.kind, n: b.n, s: b.s }, S = spansOf(b.p, b.w, meta, mask, polys);
+    spans.push(...S);
+    if (!S.length && b.kind === 'road') repris.push([b, spansOf(redecoupe(b.p), b.w, { ...meta, souple: true }, mask, polys)]);
+  }
   for (const r of data.roads) spans.push(...spansOf(r.p, r.w, { kind: 'road', untagged: true }, mask, polys));
+  // le détail ne sert que si une bonne part de la chaussée resterait sans tablier : un pont à deux
+  // chaussées proches en a déjà un pour les deux
+  const couvert = merge(spans), manque = (w) => {
+    let n = 0, vide = 0;
+    const p = redecoupe(w.p);
+    for (let i = 0; i < p.length; i += 2) {
+      if (!mask.isWater(p[i], p[i + 1])) continue;
+      n++;
+      if (!couvert.some((s) => s.kind === 'road' && Math.abs((p[i] - s.cx) * s.ax + (p[i + 1] - s.cz) * s.az) <= s.half + 30 &&
+        Math.abs(-(p[i] - s.cx) * s.az + (p[i + 1] - s.cz) * s.ax) <= Math.max(4.75 * MAP.road, s.wide + 1.6 * MAP.k) - 1)) vide++;
+    }
+    return n && vide / n > 0.3;
+  };
+  for (const [w, S] of repris) if (manque(w)) spans.push(...S);
   const merged = merge(spans);
   // Trottoirs d'un pont routier tracés à part dans OSM (footway bridge=yes
   // nommée « Pont Wilson ») : ce ne sont pas des passerelles
@@ -218,8 +253,9 @@ export function buildRealBridges(ctx, spans) {
   const seen = new Set();
   for (const s of roads) {
     fitToWater(ctx.waterMask, s);
-    const L2 = s.half + OVER;
     const halfW = Math.max(4.75 * MAP.road, s.wide + 1.6 * MAP.k); // chaussée + trottoirs
+    enjamber(natural, s, halfW);
+    const L2 = s.half + OVER;
     const hump = Math.min(1.6, Math.max(0.6, 0.4 + s.half * 0.024));
     const base = Math.max(ground(s.cx - s.ax * L2, s.cz - s.az * L2), ground(s.cx + s.ax * L2, s.cz + s.az * L2)) + 0.04;
     const top = base;
@@ -290,10 +326,20 @@ export function buildRealBridges(ctx, spans) {
     }
     return natural(x, z);
   };
-  // Les rubans de rue OSM ne sont plus tracés sur l'eau d'un pont
-  ctx.onBridge = (x, z) => ctx.waterMask.isWater(x, z) && [...decks, ...feet].some((d) => {
-    const [u, v] = local(d, x, z);
-    return Math.abs(u) <= d.L2 + 1 && Math.abs(v) <= d.halfW + 2;
+  // Les rubans de rue OSM ne sont plus tracés sur l'eau d'un pont, ni sur un creux qu'il enjambe
+  ctx.onBridge = (x, z) => {
+    const eau = ctx.waterMask.isWater(x, z);
+    if (!eau && !dgrid.has(Math.floor(x / DG) * 65536 + Math.floor(z / DG))) return false;
+    if (!eau && natural(x, z) > -0.3) return false;
+    return (eau ? [...decks, ...feet] : decks).some((d) => {
+      const [u, v] = local(d, x, z);
+      return Math.abs(u) <= d.L2 + 1 && Math.abs(v) <= d.halfW + 2;
+    });
+  };
+  // sous les pieds : un tablier routier (ni arbre, ni lampadaire de quai, ni banc, ni buvette)
+  ctx.surTablier = (x, z, m = 0.5) => decks.some((d) => {
+    const dx = x - d.cx, dz = z - d.cz;
+    return Math.abs(dx * d.ax + dz * d.az) <= d.L2 + m && Math.abs(-dx * d.az + dz * d.ax) <= d.halfW + m;
   });
   ctx.realBridges = decks;
   // marquage au sol de tous les tabliers : UN maillage
@@ -326,6 +372,25 @@ function fitToWater(mask, s) {
   };
   const up = reach(1), un = reach(-1);
   const shift = (up - un) / 2;
+  s.cx += s.ax * shift; s.cz += s.az * shift;
+  s.half = (up + un) / 2;
+}
+
+// CREUX DERRIÈRE LE QUAI (24/12/2026) : rive gauche, le pont de la Guillotière passe aussi
+// au-dessus du bassin des berges du Rhône, un plan d'eau à part, derrière la promenade basse.
+// Le tablier s'arrêtait au fleuve, la chaussée continuait dessinée sur un trou de 2,60 m.
+// Chaque bout avance tant que le sol est en creux sous lui, 45 m au plus.
+function enjamber(sol, s, halfW) {
+  const bout = (sign) => {
+    let fin = s.half + OVER;
+    for (let u = fin; u <= s.half + OVER + 45; u += 1) {
+      let bas = 0;
+      for (const v of [-0.7, -0.35, 0, 0.35, 0.7]) bas = Math.min(bas, sol(s.cx + s.ax * sign * u - s.az * halfW * v, s.cz + s.az * sign * u + s.ax * halfW * v));
+      if (bas < -0.12) fin = u; else if (u - fin > 5) break;
+    }
+    return fin - OVER > s.half ? fin - OVER + 2 : s.half;
+  };
+  const up = bout(1), un = bout(-1), shift = (up - un) / 2;
   s.cx += s.ax * shift; s.cz += s.az * shift;
   s.half = (up + un) / 2;
 }

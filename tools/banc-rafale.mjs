@@ -14,7 +14,10 @@ export const VUES = {
   bord: [[0, 3.3, -3.42], [0, 0], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordvirage: [[0, 3.3, -3.42], [0, 0], { bord: 1, train: 1, gaz: 1, y: 420, fov: 75, tang: 0.12, roul: 0.7 }],
   // le viseur suit la tête : à gauche, à droite et en l'air dans un virage serré
   regardgauche: [[0, 3.3, -3.42], [0.75, 0.05], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], regardvirage: [[0, 3.3, -3.42], [-0.35, 0.45], { bord: 1, train: 1, gaz: 1, y: 420, fov: 75, tang: 0.1, roul: -1.15, G: 8.4, tir: 1 }],
-  bordbas: [[0, 3.3, -3.42], [0, -0.55], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordgauche: [[0, 3.3, -3.42], [1.1, -0.25], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordarriere: [[0, 3.3, -3.42], [2.5, -0.1], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }],
+  bordbas: [[0, 3.3, -3.42], [0, -0.55], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }], bordgauche: [[0, 3.3, -3.42], [1.1, -0.25], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }],
+  // jours entre la cuve et le siège : regards bas et de côté, à grand champ (retour de Polo, 24/12/2026)
+  jour0: [[0, 3.3, -3.42], [0.6, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour1: [[0, 3.3, -3.42], [1.0, -0.9], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour2: [[0, 3.3, -3.42], [1.5, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour3: [[0, 3.3, -3.42], [-0.6, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour4: [[0, 3.3, -3.42], [-1.0, -0.9], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour5: [[0, 3.3, -3.42], [-1.5, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour6: [[0, 3.3, -3.42], [0, -1.1], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour7: [[0, 3.3, -3.42], [2.2, -0.6], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }],
+  bordarriere: [[0, 3.3, -3.42], [2.5, -0.1], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }],
 };
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await b.newPage({ viewport: { width: 1200, height: 700 } });

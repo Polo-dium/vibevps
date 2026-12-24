@@ -3978,6 +3978,16 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - GOUTTES SUR L'OBJECTIF (post.js `dropLayer`) : rayon nul = `smoothstep(0, 0)`, la case entière devenait un carré réfracté. Toujours sortir avant quand un rayon peut valoir 0, et ne jamais inverser les bornes d'un smoothstep.
 - FLAMME DU RAFALE : `pow` d'un nombre négatif = NaN, carrés noirs au palier Élevé.
 
+### Ponts, buvettes, bancs, cockpit et fond de carte (24/12/2026, captures de Polo)
+
+- PONTS (`realBridges.js`) : `enjamber` prolonge chaque tablier tant que le sol est en creux derrière le quai (45 m au plus) : le pont de la Guillotière passe au-dessus du bassin des berges du Rhône, sa chaussée y était dessinée sur un trou. Un pont routier OSM sans franchissement relevé est repris en détail (`redecoupe`, `souple`) s'il reste sans tablier : une chaussée sur deux manquait au pont Churchill et à l'autoroute à la Mulatière. `ctx.surTablier(x, z, marge)` : ni arbre, ni lampadaire de quai, ni banc, ni buvette ; et c'est lui qui porte au-dessus des bas-ports.
+- Contrôle : `node tools/banc-casse.mjs --ponts --quoi=rien` (une voiture traverse les 21 ponts dans les deux sens). À passer après tout changement des ponts, des quais ou du masque d'eau.
+- BUVETTES DES QUAIS : `placeAuQuai` (cityReal.js) cherche un rectangle libre et plat au bord de l'eau (données communes seulement). Collisions à la vraie forme, clôture ouverte côté rue.
+- BANCS DES PLACES (squares.js) : versés dans `ctx.bancsPlace` → mobilier.js : on s'y assoit, une voiture les casse. Tout nouveau mobilier de rue passe par là ou porte une `fiche` de casse.js.
+- COCKPIT DU RAFALE : derrière le siège, la cuve est prolongée par son propre morceau en miroir (`arriere`) et fermée par une cloison. Vues `jour0` à `jour7` de banc-rafale.mjs.
+- BANLIEUE PROCHE (banlieue3d.js) : dans la bande où l'on marche, les immeubles ne sortent du sol que vus d'au-dessus de 45 à 110 m (`uHaut`, `aBord`) ; avant, 600 m de rues peintes sans une maison.
+- Le banc photo au palier Élevé dépasse la mémoire de cette machine vu d'avion : donner sa portée de 2 400 m au palier Bas le temps de l'essai.
+
 ### Guidage laser du Rafale (24/12/2026, idée de Polo)
 
 - AU SOL : dans les jumelles (Z, ☰ → Jumelles), clic ou bouton 🎯 LASER = point laser sur ce qu'on vise (≤ 1,6 km, allumé 2 min, un par joueur). Tout le crew le voit (carte M, point rouge, message) ; sans crew, soi seul, et son propre laser marche. Un joueur d'un autre crew à moins de 60 m est prévenu, sans savoir par qui. Lyon seulement.

@@ -1151,15 +1151,6 @@ function grosCaillou(ctx, x, z, stone) {
   ctx.colliders.push({ minX: x - 1.5, maxX: x + 1.5, minZ: z - 1.5, maxZ: z + 1.5, minY: y + 0.55, maxY: y + 2.4 });
 }
 
-function benchGeometry() {
-  const parts = [];
-  const box = (w, h, d, x, y, z) => parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
-  box(1.8, 0.06, 0.45, 0, 0.45, 0);
-  box(1.8, 0.4, 0.05, 0, 0.72, -0.22);
-  for (const sx of [-0.8, 0.8]) box(0.06, 0.45, 0.45, sx, 0.22, 0);
-  return mergeGeometries(parts);
-}
-
 // Habille les places planifiées ; renvoie les jets animés (Buren)
 function dressPlans(ctx, mats) {
   const plans = ctx.placePlans ?? {};
@@ -1340,19 +1331,9 @@ function dressPlans(ctx, mats) {
   if (c) c.castShadow = false;
   addMesh(tiles, mats.tile, 'places-buren');
   addMesh(bands, mats.band, 'places-calepinage');
-  if (benches.length) {
-    const im = new THREE.InstancedMesh(benchGeometry(), mats.bench, benches.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
-    benches.forEach(([x, z, ry], i) => {
-      const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
-      im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, ry), one));
-      ctx.colliders.push({ minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.9, maxZ: z + 0.9, minY: y, maxY: y + 0.5 });
-    });
-    im.name = 'places-bancs';
-    im.castShadow = true;
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    ctx.scene.add(im);
-  }
+  // bancs : versés dans le lot des bancs de rue (mobilier.js, bâti ensuite) — on s'y assoit et une
+  // voiture les met en planches. (24/12/2026, Polo : ceux d'Antonin-Poncet, devant la poste, ne
+  // cassaient pas : ils avaient leur propre maillage, hors du décor cassable)
+  (ctx.bancsPlace ??= []).push(...benches.map(([x, z, ry]) => [x, 0, z, ry]));
   return burenJets;
 }

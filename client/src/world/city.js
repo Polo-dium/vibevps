@@ -1358,7 +1358,7 @@ export function makeSkylineTexture() {
 // Bar à terrasse de quai : plancher bois, tables + parasols, guirlande,
 // PNJ installés, et une enceinte qui joue une boucle procédurale (volume
 // selon la distance — voir music.js, coût quasi nul de loin).
-export function buildTerrasse(ctx, x, z, ry, nom, trackId, rand = makeRand(nom.length * 97 + 31)) {
+export function buildTerrasse(ctx, x, z, ry, nom, trackId, rand = makeRand(nom.length * 97 + 31), y = 0) {
   const g = new THREE.Group();
   const bois = new THREE.MeshLambertMaterial({ color: 0x8a6640 });
   const boisFonce = new THREE.MeshLambertMaterial({ color: 0x5f4429 });
@@ -1372,7 +1372,7 @@ export function buildTerrasse(ctx, x, z, ry, nom, trackId, rand = makeRand(nom.l
 
   // Plancher + petite clôture
   add(new THREE.BoxGeometry(15, 0.3, 9), bois, 0, 0.15, 0);
-  for (const [fx, fz, fw, fd] of [[0, -4.4, 15, 0.18], [-7.4, 0, 0.18, 9], [7.4, 0, 0.18, 9]]) {
+  for (const [fx, fz, fw, fd] of [[-4.7, -4.4, 5.6, 0.18], [4.7, -4.4, 5.6, 0.18], [-7.4, 0, 0.18, 9], [7.4, 0, 0.18, 9]]) {
     add(new THREE.BoxGeometry(fw, 0.9, fd), boisFonce, fx, 0.75, fz);
   }
 
@@ -1447,15 +1447,20 @@ export function buildTerrasse(ctx, x, z, ry, nom, trackId, rand = makeRand(nom.l
   barman.group.rotation.y = Math.PI; // face aux clients
   g.add(barman.group);
 
-  g.position.set(x, 0, z);
+  g.position.set(x, y, z);
   g.rotation.y = ry;
   ctx.scene.add(g);
 
-  // Collider : le plancher, une marche de 0,3 m qu'on grimpe tout seul
-  // (boîte carrée englobante : la terrasse peut être orientée)
-  ctx.colliders.push({
-    minX: x - 7.6, maxX: x + 7.6, minY: 0, maxY: 0.3, minZ: z - 7.6, maxZ: z + 7.6,
-  });
+  // Collisions à la vraie forme (24/12/2026 : une voiture roulait dans la terrasse) : le plancher,
+  // une marche de 0,3 m qu'on grimpe tout seul, la clôture sur trois côtés et le comptoir
+  const co = Math.cos(ry), si = Math.sin(ry);
+  const bloc = (px, pz, w, d, y0, y1) => {
+    const bx = x + px * co + pz * si, bz = z - px * si + pz * co, ex = (Math.abs(co) * w + Math.abs(si) * d) / 2, ez = (Math.abs(si) * w + Math.abs(co) * d) / 2;
+    ctx.colliders.push({ minX: bx - ex, maxX: bx + ex, minY: y + y0, maxY: y + y1, minZ: bz - ez, maxZ: bz + ez, obb: [bx, bz, ry, d / 2, w / 2] });
+  };
+  bloc(0, 0, 15, 9, 0, 0.3);
+  for (const [px, pz, w, d] of [[-4.7, -4.4, 5.6, 0.18], [4.7, -4.4, 5.6, 0.18], [-7.4, 0, 0.18, 9], [7.4, 0, 0.18, 9]]) bloc(px, pz, w, d, 0.3, 1.2);
+  bloc(0, 3.6, 5.4, 1.1, 0.3, 1.45);
 
   // Musique d'ambiance : démarre à l'approche, volume selon la distance
   const src = createMusicSource();

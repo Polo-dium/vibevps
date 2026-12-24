@@ -71,6 +71,50 @@ function matiere(src, objet, cuve) {
   return m;
 }
 
+// DERRIÈRE LE SIÈGE (24/12/2026, Polo : « texture manquante entre le siège et la partie avant ») :
+// la cuve du modèle s'arrête net (bord ébréché) à 23 cm derrière l'œil, on voyait la ville de chaque côté du
+// siège. Sa section ne change plus sur ses 55 derniers centimètres : on les reprend EN MIROIR à
+// partir de ce bord (même matière, même peinture, raccord exact), jusqu'à une cloison.
+const BORD = 0.2, MIROIR = -0.35, CLOISON = 2 * BORD - MIROIR - 0.005; // z, depuis l'œil
+function arriere(cuve) {
+  const g = cuve.geometry, P = g.attributes.position, ix = g.index, k = cuve.scale.z, t = cuve.position.z, z = (i) => P.getZ(i) * k + t;
+  const nv = new Map(), idx = [], A = Object.fromEntries(['position', 'normal', 'uv'].map((n) => [n, []]));
+  const som = (i) => {
+    let j = nv.get(i);
+    if (j === undefined) {
+      nv.set(i, (j = nv.size));
+      A.position.push(P.getX(i), P.getY(i), (2 * BORD - z(i) - t) / k);
+      const N = g.attributes.normal, uv = g.attributes.uv;
+      A.normal.push(N.getX(i), N.getY(i), -N.getZ(i)); A.uv.push(uv.getX(i), uv.getY(i));
+    }
+    return j;
+  };
+  for (let i = 0; i < ix.count; i += 3) {
+    const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2);
+    if (Math.max(z(a), z(b), z(c)) > MIROIR && Math.min(z(a), z(b), z(c)) < BORD) idx.push(som(a), som(c), som(b));
+  }
+  const G = new THREE.BufferGeometry().setIndex(idx);
+  for (const [n, l] of Object.entries(A)) G.setAttribute(n, new THREE.Float32BufferAttribute(l, n === 'uv' ? 2 : 3));
+  const o = new THREE.Mesh(G, cuve.material); o.name = 'cuve-arriere'; o.position.copy(cuve.position); o.scale.copy(cuve.scale); o.quaternion.copy(cuve.quaternion);
+  return o;
+}
+function cloison() {
+  const L = [], boite = (w, h, d, x, y, zz, c, rx = 0) => {
+    const b = new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, zz), n = b.attributes.position.count, q = new THREE.Color(c), col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) q.toArray(col, i * 3);
+    b.setAttribute('color', new THREE.BufferAttribute(col, 3)); L.push(b);
+  };
+  boite(1.3, 0.62, 0.03, 0, -0.68, CLOISON, 0x4a4f54);
+  for (const x of [-0.42, -0.14, 0.14, 0.42]) boite(0.035, 0.46, 0.03, x, -0.68, CLOISON - 0.02, 0x6a7176);
+  for (const y of [-0.46, -0.9]) boite(1.16, 0.035, 0.03, 0, y, CLOISON - 0.02, 0x6a7176);
+  // plage arrière, sous la verrière : elle remonte vers le dos du fuselage
+  boite(1.2, 0.03, 0.62, 0, -0.29, CLOISON + 0.27, 0x43484c, -0.42);
+  for (const x of [-0.3, 0.3]) boite(0.2, 0.05, 0.3, x, -0.27, CLOISON + 0.24, 0x5c6367, -0.42);
+  const m = new THREE.Mesh(mergeGeometries(L), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x14171a }));
+  m.material.defines = { NO_SNOW: '' }; m.name = 'cloison';
+  return m;
+}
+
 export function creerCockpit(oeil) {
   const groupe = new THREE.Group(); groupe.name = 'rafale-cockpit'; groupe.position.set(oeil.x, oeil.y, oeil.z);
   const marquer = (o) => { Object.assign(o.userData, { noShadow: true, noCull: true, noTile: true }); o.frustumCulled = false; };
@@ -79,7 +123,8 @@ export function creerCockpit(oeil) {
     if (!M?.cuve) return false;
     const piece = (nom) => { const o = M[nom].clone(); o.material = matiere(M[nom].material, M[nom], nom === 'cuve'); return o; };
     const pivot = (o, p) => { const g = new THREE.Group(); g.position.set(...p); g.add(o); groupe.add(g); return g; };
-    groupe.add(piece('cuve'), piece('siege'));
+    const cuve = piece('cuve');
+    groupe.add(cuve, piece('siege'), arriere(cuve), cloison());
     manche = pivot(piece('manche'), MANCHE); manette = pivot(piece('manette'), MANETTE);
     groupe.traverse(marquer); pret = true;
     return true;
