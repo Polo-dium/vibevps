@@ -255,7 +255,7 @@ const LIEUX = {
   bouchonfond: { x: -449.4, z: -446.2, yaw: 2.6, pitch: -0.05 }, // la salle vers le sud
   bouchonrue: { x: -444.8, z: -446.4, yaw: 1.3, pitch: 0 }, // du comptoir vers la rue
   bouchonnord: { x: -443, z: -459, yaw: 3.0, pitch: 0.04 }, // sa façade rue de la Bombarde
-  gaspard: { from: 'bouquinistes', dx: 2.6, dz: 1.2, yaw: 1.57, pitch: -0.03 },
+  gaspard: { from: 'bouquinistes', dx: 1.6, dz: 0.4, yaw: 1.45, pitch: -0.03 },
   bouchon2: { x: -462, z: -446, yaw: -1.6, pitch: 0.03 }, // sa façade ouest
   chneuf2: { x: -545, z: -350, yaw: 2.9, pitch: 0.02 },
   gourg: { x: -640, z: -36, yaw: -0.95, pitch: -0.12 }, // montée du Gourguillon, moitié haute
@@ -403,6 +403,13 @@ const LIEUX = {
   // assis sur le banc de bancrue (interaction « S'asseoir » de mobilier.js)
   assis: { x: 75.65, z: 144.95, yaw: 2.87, pitch: 0, js: "const gate = g.ctx.interactables.find((i) => /asseoir/i.test(i.label)); for (const u of g.ctx.updatables) { try { u(0.3); } catch {} } gate?.action();" },
   bancquai: { x: -218.76, z: -490.88, yaw: -1.762, pitch: -0.15 },
+  // quais de Saône au ras du contour OSM (quaisRues.js rendreLitSec), rampes des passerelles, bouquinistes
+  passpalais: { x: -252, z: -446, yaw: -1.95, pitch: -0.04 }, // la place devant le Palais, bout de la passerelle
+  passpalaisair: { x: -228, z: -470, hauteur: 34, yaw: 3.0, pitch: -0.5 },
+  passest: { x: -52, z: -378, yaw: 1.25, pitch: 0.02 },
+  bouquins: { x: -50, z: -742, yaw: 2.95, pitch: -0.12 },
+  bouquinsair: { x: -95, z: -760, hauteur: 22, yaw: -1.9, pitch: -0.45 },
+  saintpaul: { x: -170, z: -830, hauteur: 32, yaw: 1.45, pitch: -0.32 },
   // plaques de fonte (regards.js) et arceaux à vélos (mobilier.js), 15/12/2026
   // pas de porte des commerces (devantures.js), 15/12/2026
   ardoise: { x: -117.75, z: -128.94, yaw: 0.098, pitch: -0.22 },

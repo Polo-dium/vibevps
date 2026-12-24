@@ -4,6 +4,7 @@ import { roadHalf } from './roadfit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { riverCx, makeRand } from './layout.js';
 import { edgeDist, insidePoly } from './passerelles.js';
+import { auMuret } from './solQuai.js';
 import { buildHuman } from './human.js';
 import { CROWD, swapForAvatar } from './avatars.js';
 import { MAP } from './mapScale.js';
@@ -35,7 +36,7 @@ function quaiSaintAntoine(ctx, data) {
   for (let z = -296 * MAP.k; z < -232 * MAP.k; z += SW + 0.8) {
     const cx = riverCx(saone, z);
     if (!polys.some((r) => insidePoly(r, cx, z))) continue;
-    const e = edgeDist(polys, cx, z, 1, 0);
+    const e = Math.min(edgeDist(polys, cx, z, 1, 0), ctx.rive ? auMuret(ctx.rive, cx, z, 1, 0) : Infinity);
     if (!Number.isFinite(e)) continue;
     const tx = riverCx(saone, z + 4) - riverCx(saone, z - 4);
     // étal adossé à l'allée, face au parapet (le client vient du quai)

@@ -380,7 +380,7 @@ export function createUi() {
   // null : rien à viser (descendre d'un véhicule…), le texte reste en bas.
   let promptTxt = null;
   const pastilles = Array.from({ length: 4 }, () => { const p = document.createElement('i'); p.className = 'pastille'; hud.appendChild(p); return p; });
-  function setPrompt(text, ou = null, autres = []) {
+  function setPrompt(text, ou = null, autres = [], discret = false) {
     if (text !== promptTxt) {
       promptTxt = text;
       promptEl.classList.toggle('hidden', !text);
@@ -391,6 +391,7 @@ export function createUi() {
     }
     if (text) {
       promptEl.classList.toggle('pose', !!ou);
+      promptEl.classList.toggle('discret', discret);
       promptEl.classList.toggle('vu', !ou || ou.k > 0.45);
       promptEl.style.transform = ou ? `translate(${ou.x.toFixed(1)}px, ${ou.y.toFixed(1)}px)` : '';
       if (ou) promptEl.style.setProperty('--k', ou.k.toFixed(2));

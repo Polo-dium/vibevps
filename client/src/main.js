@@ -3027,19 +3027,21 @@ async function boot() {
 
   function findNearestInteractable() {
     const p = controls.position;
-    let best = null, bestDist = Infinity;
+    let best = null, bestDist = Infinity, basse = null;
     pres.length = 0;
     for (const it of ctx.interactables) {
       // (options : `y0`/`y1` = étage où l'objet est à portée, `when()` = actif ?)
       if ((it.y0 != null && p.y < it.y0) || (it.y1 != null && p.y > it.y1) || (it.when && !it.when())) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z);
+      // `basse` : invite de fond (pêcher), seulement si rien d'autre n'est à portée
+      if (it.basse) { if (d < it.r) basse = it; continue; }
       if (d < it.r + 2.5 && pres.length < 12) pres.push(it);
       if (d < it.r && d < bestDist) {
         best = it;
         bestDist = d;
       }
     }
-    return best;
+    return best ?? basse;
   }
   // Où dessiner le rond d'une interaction (hud.js setPrompt) : sur l'objet
   // (`it.y` = hauteur du point ; sinon à hauteur de main au-dessus des pieds).
@@ -3061,7 +3063,7 @@ async function boot() {
   function montrerInteractions(it) {
     const ou = it ? viser(it) : null;
     const autres = state.overlayOpen || controls.vehicle ? [] : pres.filter((o) => o !== it).map(viser).filter((q) => q && !q.hors).slice(0, 4);
-    ui.setPrompt(it && !ou?.hors ? it.label : null, controls.vehicle ? null : ou, autres);
+    ui.setPrompt(it && !ou?.hors ? it.label : null, controls.vehicle ? null : ou, autres, !!it?.basse);
   }
 
   let stepTimer = 0;

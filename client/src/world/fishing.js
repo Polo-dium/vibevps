@@ -399,12 +399,12 @@ export function createFishing(ctx, { notify, onCatch, audio, isTouch = false }) 
     return (4 + Math.random() * 10) * crepu * pluie * (cible?.eau === 'lac' ? 0.85 : 1);
   };
 
-  // eau devant soi : direction du regard ± 40°, de 1,5 à 10 m
+  // eau devant soi : direction du regard ± 23°, de 1 à 5 m
   const eauDevant = (p) => {
     const yaw = Math.atan2(-cam.matrixWorld.elements[8], -cam.matrixWorld.elements[10]);
-    for (const off of [0, -0.35, 0.35, -0.7, 0.7]) {
+    for (const off of [0, -0.4, 0.4]) {
       const a = yaw + off, dx = Math.sin(a), dz = Math.cos(a);
-      for (let d = 1.5; d <= 10; d += 1) {
+      for (let d = 1; d <= 5; d += 0.8) {
         const x = p.x + dx * d, z = p.z + dz * d;
         if (isWater(x, z)) return { x, z, d, dx, dz };
       }
@@ -565,7 +565,8 @@ export function createFishing(ctx, { notify, onCatch, audio, isTouch = false }) 
     manche.frustumCulled = false;
     canne.root.add(manche);
   }
-  let timer = 0;
+  let timer = 0, calme = 0;
+  const la = { x: 0, y: 0, z: 0 }; // dernière position relevée
   const fishPos = { x: 0, z: 0 };
   ctx.updatables.push((dt) => {
     majRouet();
@@ -582,20 +583,24 @@ export function createFishing(ctx, { notify, onCatch, audio, isTouch = false }) 
       timer -= dt;
       if (timer > 0) return;
       timer = 0.25;
-      gate.x = gate.z = 1e9;
+      gate.x = gate.z = 1e9; gate.basse = true;
       const p = ctx.playerPos?.();
+      // DISCRET (24/12/2026, Polo : « à chaque fois qu'on se déplace, ils gênent ») :
+      // l'invite n'apparaît qu'à l'arrêt depuis une demi-seconde, au bord même, les
+      // pieds posés — jamais en marchant ni en volant le long de la berge
+      if (p) { const bouge = Math.hypot(p.x - la.x, p.y - la.y, p.z - la.z) > 0.12; la.x = p.x; la.y = p.y; la.z = p.z; calme = bouge ? 0 : calme + 1; }
+      if (calme < 2 || state.flying) return;
       if (!p || !peutPecher() || p.y - WATER_Y < 0.3 || p.y - WATER_Y > 22) return;
       const e = eauDevant(p);
       if (!e) return;
-      // posée au bord de l'eau : un banc ou une interaction plus proche garde la main
-      gate.x = p.x + e.dx * Math.min(e.d, 2.5); gate.z = p.z + e.dz * Math.min(e.d, 2.5);
-      gate.r = Math.min(e.d, 2.5) + 0.6;
-      const c = carnet();
-      gate.label = `E — Pêcher dans ${NOM_EAU[eauDe(e.x, e.z)]} 🎣${c.n ? ` (carnet : ${c.n})` : ''}`;
+      // posée SUR l'eau, au pied du quai : bas dans l'image ; `basse` = tout le reste passe devant
+      gate.x = e.x + e.dx * 1.2; gate.z = e.z + e.dz * 1.2; gate.y = WATER_Y + 0.2;
+      gate.r = e.d + 1.8;
+      gate.label = 'E — Pêcher 🎣';
       return;
     }
     const p = ctx.playerPos();
-    gate.x = p.x; gate.z = p.z; gate.r = 3;
+    gate.x = p.x; gate.z = p.z; gate.r = 3; gate.basse = false; gate.y = null;
     t += dt; anim += dt;
     if (!peutPecher() || Math.hypot(p.x - origine.x, p.z - origine.z) > 6) return arreter('🎣 Ligne remontée.');
     // pose de la canne : lancer (armé, fouetté), ferrage, combat
