@@ -362,7 +362,7 @@ export function createPassersby(ctx, data) {
   // Réapparition : un tronçon à bonne distance, de préférence hors du champ
   // de vision (derrière le joueur ou de côté)
   function respawn(p, player, camDir, first) {
-    p.yPrev = undefined;
+    p.yPrev = undefined; p.ox = p.oz = 0; p.esq = null;
     upgrade(p);
     const cand = nearbySegs(player.x, player.z, first ? 8 : NEAR, FAR);
     if (!cand.length) { p.seg = null; p.h.group.visible = false; return; }
@@ -456,6 +456,8 @@ export function createPassersby(ctx, data) {
       for (const m of sc.members) {
         if (m.flee > 0 && !m.fled) {
           m.fled = true; m.seg = sc.seg; m.t = sc.t; m.dir = Math.random() < 0.5 ? 1 : -1; m.lat = 0;
+          const S = sc.seg, q = m.h.group.position; // (il quitte sa place pour la ligne du trottoir : sans à-coup)
+          m.ox = q.x - S.a[0] - (S.b[0] - S.a[0]) * m.t; m.oz = q.z - S.a[1] - (S.b[1] - S.a[1]) * m.t;
           m.h.group.userData.clip = null; m.h.setProp?.(null); m.h.talk?.(false);
         }
       }
@@ -504,6 +506,48 @@ export function createPassersby(ctx, data) {
     }
   }
 
+  // UNE VOITURE LUI FONCE DESSUS (23/12/2026) : il saute de côté en criant, puis
+  // détale. Personne n'est jamais renversé : on commence ~1 s avant l'impact.
+  function esquiver() {
+    const v = ctx.drivenCar?.(), sp = v ? Math.hypot(v.vx, v.vz) : 0;
+    if (sp < 4) return;
+    const ux = v.vx / sp, uz = v.vz / sp;
+    for (const p of people) {
+      const g = p.h.group;
+      if (!g.visible || p.esq || p.saute > 0 || Math.abs(g.position.y - v.y) > 2) continue;
+      const dx = g.position.x - v.x, dz = g.position.z - v.z, devant = dx * ux + dz * uz, cote = dx * -uz + dz * ux;
+      if (devant < -1 || devant > 3 + sp * 1.05 || Math.abs(cote) > v.hw + 0.95) continue;
+      let c = Math.sign(cote) || 1;
+      const l = v.hw + 1.5 - Math.abs(cote), sur = (s) => blocked(g.position.x - uz * s * l, g.position.z + ux * s * l);
+      let k = l;
+      if (sur(c) && !sur(-c)) { c = -c; k = v.hw + 1.5 + Math.abs(cote); }
+      p.esq = { t: 0, x: -uz * c * k, z: ux * c * k };
+      p.saute = 1.4;
+      if (p === parle) ctx.finCauserie?.();
+      for (const q of p.scene ? p.scene.members : [p]) { q.flee = Math.max(q.flee, 5); q.speed = 4.2; }
+      if (barkLeft <= 0 || barkOwner !== p) dire(p, 'fuite');
+    }
+  }
+  // Écart de position ajouté après coup (saut, ou raccord avec le trottoir)
+  function decaler(p, dt) {
+    const g = p.h.group;
+    if (p.saute > 0) p.saute -= dt;
+    let haut = 0;
+    if (p.esq) {
+      const e = p.esq, k0 = Math.min(1, e.t / 0.42), k = Math.min(1, (e.t += dt) / 0.42), f = k * (2 - k) - k0 * (2 - k0);
+      p.ox = (p.ox ?? 0) + e.x * f; p.oz = (p.oz ?? 0) + e.z * f;
+      haut = 0.42 * Math.sin(Math.PI * k);
+      if (k >= 1) p.esq = null;
+    } else if (p.ox || p.oz) {
+      const f = Math.exp(-dt * 0.7);
+      p.ox *= f; p.oz *= f;
+      if (Math.abs(p.ox) + Math.abs(p.oz) < 0.02) p.ox = p.oz = 0;
+    }
+    if (!p.ox && !p.oz && !haut) return;
+    g.position.x += p.ox; g.position.z += p.oz; g.position.y += haut;
+    g.userData.baseY = g.position.y;
+  }
+
   let started = false;
   ctx.updatables.push((dt) => {
     const player = ctx.playerPos?.();
@@ -512,6 +556,7 @@ export function createPassersby(ctx, data) {
     const cam = ctx.camera;
     fwd.set(0, 0, -1);
     if (cam) cam.getWorldDirection(fwd);
+    esquiver();
     viser(player);
     if (segs.length) updateScenes(dt, player, fwd, !started);
     for (const p of people) {
@@ -576,6 +621,7 @@ export function createPassersby(ctx, data) {
       g.userData.far = Math.abs(x - player.x) + Math.abs(z - player.z) > 40;
       p.h.animate(p.phase, p.speed * 2.6);
     }
+    for (const p of people) if (p.h.group.visible && (p.esq || p.ox || p.oz || p.saute > 0) && (!p.scene || p.fled)) decaler(p, dt);
     started = true;
 
     // Phrase en cours : la bulle et la voix suivent leur passant ; puis le suivant

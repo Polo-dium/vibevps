@@ -201,6 +201,15 @@ La base du Mont Thou est une installation de fiction, située dans une version r
 - [ ] **Récompenses durables** : camouflages originaux (pierre dorée, forêt des Monts d'Or, nuit de la Saône, neige alpine, variantes d'officier), tenues, écussons, livrée de véhicules, décorations et trophées exposables chez soi, titres visibles uniquement si le joueur souhaite les afficher, accès à un espace vétérans autorisé du fort fictif et contrats de soutien avancés. Les camouflages ne doivent pas être plus difficiles à détecter en PvP ; pas de bonus d'arme indispensable lié au grade ni de pay-to-win. Les couleurs, noms et seuils définitifs sont à choisir avec Polo.
 - [ ] **MVP** : un joueur avant guérison et un vétéran après guérison dans la même zone nocturne ; invitation/acceptation d'aide, phase partagée le temps de l'intervention, défense de deux objectifs, score attribué côté serveur, retour au Lyon paisible et déblocage d'un premier camouflage. Tester aussi un troisième joueur non consentant, déconnexion/reconnexion et invitations annulées ; mesurer FPS, RAM et trafic réseau, absence d'effets fantômes ou de récompenses dupliquées. Déployer ensuite grades, contrats et cosmétiques après validation du plaisir et de l'équité.
 
+### Idées de Polo, soirée du 23/12/2026 (à l'oral, notées telles quelles)
+
+- **Avoir une raison de revenir** : « il ne faut pas négliger l'aspect grind pour avoir des équipements : être fier d'avoir fait un truc, pouvoir le montrer ». Premiers chantiers : ateliers de canuts (tissage, motifs de soie), puis cristaux de Chamonix (ramassage, skins à fabriquer).
+- **Saint-Étienne**, ville minière : métaux particuliers à rapporter, histoires de supporters entre les deux villes. Gros chantier, après Chamonix (même recette de monde séparé).
+- **La forêt des champis** : un PNJ vend des champignons ; la vue se trouble, les yeux se ferment, on se réveille dans une forêt démesurée aux animaux absurdes (le passage cache le chargement). Drogues INVENTÉES, aventures à y faire, message de prévention. Classification d'âge à surveiller pour Steam et consoles.
+- **Métro** : bouches de métro et court trajet en rame d'une station à l'autre, sans creuser tous les tunnels. **Bus** sur les grands axes pour animer la ville.
+- **Le Rafale** à la place du Mirage (images de référence en préparation par Polo, puis Meshy).
+- **Deux clips** : un trailer d'une minute, « la ville qui te parle », et un clip à part « avant / après » de la première carte à aujourd'hui, pour les réseaux et paulboutarin.com.
+
 ## Méthode de décision
 Pour chaque idée : plaisir attendu, effort, dépendances, coût, impact FPS/serveur, test d'acceptation. Commencer par un prototype minimal jouable. Tester avec les proches avant ouverture publique. Les cases ne sont cochées qu'après validation. Claude et les autres contributeurs peuvent proposer des modifications par PR.
 

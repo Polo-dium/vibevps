@@ -386,7 +386,7 @@ function foretMap(ctx, N) {
 // --- Hauteur EXACTE du maillage du sol (triangles du PlaneGeometry) ---------
 // Les allées se posent sur ce que l'on voit, pas sur la fonction de hauteur
 // (entre deux sommets distants de ~13 m, elles s'écarteraient de 50 cm).
-function meshHeightFn(ctx) {
+export function meshHeightFn(ctx) {
   const geo = ctx.terrainMesh?.geometry;
   const prm = geo?.parameters;
   if (!prm) return (x, z) => ctx.terrainHeight?.(x, z) ?? 0;

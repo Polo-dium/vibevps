@@ -12,8 +12,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
+import { fiche, lier } from './casse.js';
 
 const MAXD = 80;
+const CASSE = { easel: 'chevalet', flowers: 'fleurs', press: 'presse', books: 'livres', planter: 'bac' }; // (casse.js)
 
 // géométrie à couleurs de sommets ; repère : x le long de la façade, z vers
 // la rue, y vers le haut, origine au sol
@@ -214,9 +216,10 @@ export function buildDevantures(ctx, { onRoad } = {}) {
       if (blocked(x + ux * a + s.nx * b, z + uz * a + s.nz * b, 0.12)) return false;
     }
     const y = gy(x, z), ry = Math.atan2(s.nx, s.nz);
-    lists[kind].push([x, y, z, ry]);
+    const e = [x, y, z, ry];
+    lists[kind].push(e);
     const c = Math.abs(ux) * hw + Math.abs(s.nx) * hd, d = Math.abs(uz) * hw + Math.abs(s.nz) * hd;
-    ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + h, minZ: z - d, maxZ: z + d, obb: [x, z, ry, hd, hw] });
+    ctx.colliders?.push({ minX: x - c, maxX: x + c, minY: y, maxY: y + h, minZ: z - d, maxZ: z + d, obb: [x, z, ry, hd, hw], casse: fiche(CASSE[kind], e) });
     return true;
   };
   fronts.forEach((s, i) => {
@@ -251,6 +254,7 @@ export function buildDevantures(ctx, { onRoad } = {}) {
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD: MAXD });
+    lier(list, im);
     out[name] = list.length;
   };
   add(lists.easel, easelFrame(), mat, 'devant-chevalets');

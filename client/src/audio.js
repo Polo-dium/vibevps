@@ -180,8 +180,20 @@ const CHOCS = {
   petit: [['choc-petit-0', 0.55], ['choc-petit-1', 0.6], ['choc-tole-0', 0.55]],
   frotte: [['choc-frotte', 0.45], ['choc-petit-1', 0.45]],
 };
-let dernierChoc = '';
-const TOT = ['tir-ak', 'tir-fusil', 'tir-smg', 'tir-pistolet', 'tir-pompe', 'tir-sniper', 'tir-kar', 'recharge', 'pompe-arme', 'roquette-enfile', 'roquette-calee', 'pas-0', 'pas-1', 'pas-2', 'pas-3', 'explosion-0', 'explosion-1', 'lame', 'lame-touche'];
+// décor qui casse (world/casse.js) : [échantillon, volume]
+const CASSES = {
+  bois: [['casse-bois-0', 0.7], ['casse-bois-1', 0.65], ['casse-bois-2', 0.7]],
+  metal: [['casse-metal-0', 0.6], ['casse-metal-1', 0.55], ['casse-metal-2', 0.6]],
+  arbre: [['arbre-craque', 0.95]], chute: [['arbre-chute', 0.85]], tronc: [['choc-petit-0', 0.7], ['choc-petit-1', 0.7]],
+};
+let dernierChoc = '', dernierCasse = '', finCasse = 0;
+const TOT = ['tir-ak', 'tir-fusil', 'tir-smg', 'tir-pistolet', 'tir-pompe', 'tir-sniper', 'tir-kar', 'recharge', 'pompe-arme', 'roquette-enfile', 'roquette-calee', 'pas-0', 'pas-1', 'pas-2', 'pas-3', 'explosion-0', 'explosion-1', 'lame', 'lame-touche', 'chargeur-ak-sort', 'chargeur-ak-entre', 'culasse-ak', 'chargeur-sort', 'chargeur-entre', 'culasse-claque', 'culasse-ar', 'cartouche-tube', 'pompe-recule', 'pompe-avance'];
+// bruits de rechargement : [échantillon, volume, hauteur du repli, claquements]
+const GESTES = {
+  'ak-sort': ['chargeur-ak-sort', 0.75, 900, 1], 'ak-entre': ['chargeur-ak-entre', 0.9, 700, 2], 'ak-culasse': ['culasse-ak', 0.95, 1300, 2],
+  sort: ['chargeur-sort', 0.7, 1100, 1], entre: ['chargeur-entre', 0.8, 800, 2], culasse: ['culasse-claque', 0.8, 1500, 1], 'culasse-ar': ['culasse-ar', 0.8, 1400, 2],
+  cartouche: ['cartouche-tube', 0.7, 1600, 1], 'pompe-recule': ['pompe-recule', 0.6, 1500, 1], 'pompe-avance': ['pompe-avance', 0.65, 2100, 1],
+};
 let totFait = false;
 function precharger() { if (totFait || !ctx) return; totFait = true; setTimeout(() => TOT.forEach((n) => echantillon(n)), 1500); }
 
@@ -451,8 +463,19 @@ export const audio = {
   },
 
 
-  // `d` = durée du rechargement : les bruits tombent sur les gestes de
-  // reloadPath.js (arrêtoir 0,14, chargeur arraché, enfoncé 0,72, claque, culasse)
+  // BRUITS DE RECHARGEMENT, un par geste (recharges.js dit quand) : chargeur
+  // qui sort, qui entre, culasse, cartouche, pompe en deux temps
+  geste(nom, vol = 1, rate = 1) {
+    if (!ctx) return;
+    const e = GESTES[nom];
+    if (!e || jouer(e[0], { vol: vol * e[1], rate, flou: 0.02 })) return;
+    const [, , f, n] = e; // repli synthétisé : claquement(s) sec(s) à l'instant du choc
+    for (let i = 0; i < n; i++) {
+      noise(0.045, { type: 'bandpass', freq: f, gain: 0.12 * vol, at: (0.06 + 0.16 * i) / rate });
+      tone(f * 0.55, 0.035, { type: 'square', gain: 0.07 * vol, at: (0.06 + 0.16 * i) / rate });
+    }
+  },
+  // `d` = durée du rechargement (armes sans partition : minigun)
   reload(d = 1.45) {
     if (!ctx) return;
     { const b = ECH.get('recharge'); if (b && b.duration && jouer('recharge', { vol: 0.7, rate: Math.max(0.8, Math.min(1.6, b.duration / (d * 1.05))), flou: 0 })) return; }
@@ -716,7 +739,7 @@ export const audio = {
   // sifflement discret et petits craquements de postcombustion.
   _engine: null,
   engineStart(kind = 'car') {
-    if (ctx) Object.values(CHOCS).flat().forEach(([n]) => echantillon(n)); // les chocs prêts avant le premier mur
+    if (ctx) for (const l of [CHOCS, CASSES]) Object.values(l).flat().forEach(([n]) => echantillon(n)); // les chocs prêts avant le premier mur
     ensure();
     if (this._engine?.kind === kind) return;
     if (this._engine) this.engineStop();
@@ -1146,6 +1169,20 @@ export const audio = {
     if (jouer('choc', { vol: 0.8 })) return;
     noise(0.22, { freq: 900, gain: 0.25, q: 0.6 });
     tone(90, 0.18, { type: 'square', gain: 0.14, slideTo: 45 });
+  },
+
+  // Chaise, panneau, vélo, arbre… percuté. Une terrasse entière lâche dix objets d'un
+  // coup : trois sons au plus par quart de seconde.
+  casse(sorte, k = 0.6) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (finCasse > t + 0.17 && sorte !== 'arbre' && sorte !== 'chute') return;
+    finCasse = Math.max(finCasse, t) + 0.085;
+    const liste = CASSES[sorte] ?? CASSES.bois, reste = liste.length > 1 ? liste.filter(([n]) => n !== dernierCasse) : liste;
+    const [nom, vol] = reste[Math.floor(Math.random() * reste.length)];
+    dernierCasse = nom;
+    if (jouer(nom, { vol: vol * (0.4 + 0.6 * k), rate: 0.94 + Math.random() * 0.16 })) return;
+    noise(0.18, { freq: sorte === 'metal' ? 2600 : 900, gain: 0.18, q: 0.8 });
   },
 
   // Passage de traboule : souffle grave + glissando mystérieux
