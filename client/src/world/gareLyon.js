@@ -8,6 +8,12 @@ import { creerLiaison } from './trainVoyage.js';
 import { dans } from './terRide.js';
 
 const D = 250; // m entre le milieu du quai et la bouche
+const INFOS = [
+  '🏔️ Chamonix, 1 035 m, au pied du Mont Blanc (4 807 m) : le relief est le vrai (IGN).',
+  '🗼 Le téléphérique monte à l’aiguille du Midi : un musée, une terrasse… et un portillon pour la wingsuit.',
+  '🚂 À côté de la gare, le train du Montenvers grimpe jusqu’à la mer de Glace.',
+  '⛰️ Gravis le Mont Blanc : il devient un point de départ pour tes descentes.',
+];
 
 export function liaisonLyon(ctx, train, gare) {
   const lignes = ctx.railLines ?? [];
@@ -17,7 +23,7 @@ export function liaisonLyon(ctx, train, gare) {
     for (const [a, b] of q.pts) { x += a; z += b; }
     x /= q.pts.length; z /= q.pts.length;
     const loin = Math.hypot(x - gare.x, z - gare.z);
-    if (loin > 380) continue;
+    if (!(loin <= 380)) continue; // (gare sans position : aucun quai, surtout pas le premier venu)
     for (const l of lignes) {
       const [s, d] = l.a.project(x, z);
       if (d > 11 || Math.abs(l.prof.y(s) + 0.55 - q.top) > 1.6) continue;
@@ -29,7 +35,16 @@ export function liaisonLyon(ctx, train, gare) {
       }
     }
   }
-  if (!best) return null;
+  // gare hors des voies de la carte (Vaise : ni quai ni rail à moins de 600 m) : on
+  // monte à bord déjà sous terre, à l'entrée du tube — jamais d'écran de trajet
+  if (!best) {
+    if (!Number.isFinite(gare.x)) return null;
+    const y0 = ctx.terrainHeight?.(gare.x, gare.z) ?? 0;
+    return creerLiaison(ctx, train, {
+      voie: { at: (d) => [gare.x, gare.z - d], y: () => y0 - 40 }, D, ville: 'chamonix', ici: gare.nom, la: 'Chamonix-Mont-Blanc', cote: 1, vmax: 30,
+      infos: INFOS, depart: D + 32, quai: () => [[gare.x, y0 + 0.1, gare.z], 0],
+    });
+  }
   const { q, l, s, sens } = best;
   const voie = { at: (d) => l.a.at(s + sens * d), y: (d) => l.prof.y(s + sens * d) };
   // tête de tunnel : un cadre de béton en travers de la voie
@@ -45,12 +60,7 @@ export function liaisonLyon(ctx, train, gare) {
   ctx.scene.add(tete);
   const liaison = creerLiaison(ctx, train, {
     voie, D, ville: 'chamonix', ici: gare.nom, la: 'Chamonix-Mont-Blanc', cote: 1, vmax: 30, ligne: l,
-    infos: [
-      '🏔️ Chamonix, 1 035 m, au pied du Mont Blanc (4 807 m) : le relief est le vrai (IGN).',
-      '🗼 Le téléphérique monte à l’aiguille du Midi : un musée, une terrasse… et un portillon pour la wingsuit.',
-      '🚂 À côté de la gare, le train du Montenvers grimpe jusqu’à la mer de Glace.',
-      '⛰️ Gravis le Mont Blanc : il devient un point de départ pour tes descentes.',
-    ],
+    infos: INFOS,
     surRoute: (on) => { tete.visible = on; },
     // descendre : le bord du quai au droit de la voiture, sinon son milieu
     quai: (tr) => {
