@@ -90,6 +90,15 @@ M = {
   'metier-pan': (582994, 'extrait', dict(t0=4.67, dur=0.42)),
   'metier-loin': (582994, 'boucle', dict(t0=2.5, dur=11.64, fx=0.25)),
   'roule': (320228, 'boucle', dict(t0=18, dur=6)),
+  # repas chez Dédé (24/12/2026, world/repas.js)
+  'repas-couvert-0': (463902, 'extrait', dict(t0=1.05, dur=0.6)),
+  'repas-couvert-1': (463902, 'extrait', dict(t0=2.18, dur=0.5)),
+  'repas-couvert-2': (463902, 'extrait', dict(t0=3.65, dur=0.6)),
+  'repas-verse': (44775, 'extrait', dict(t0=3.5, dur=2.6)),
+  'repas-verre': (218333, 'extrait', dict(t0=1.66, dur=0.4)),
+  'repas-assiette': (370298, 'coup', dict(max=1.0)),
+  'repas-gorgee': (320139, 'extrait', dict(t0=1.5, dur=0.8)),
+  'repas-chaise': (219677, 'extrait', dict(t0=0.3, dur=1.0)),
 }
 def curl(u, dest=None):
     a = ['curl', '-s', '-m', '60', '-A', 'Mozilla/5.0', '-L', u]

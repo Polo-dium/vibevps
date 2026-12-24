@@ -61,7 +61,8 @@ import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
 import { collectBridgeSpans, buildRealBridges } from './realBridges.js';
 import { surCourse } from './routeFermee.js';
-import { rendreQuais } from './quaisRues.js';
+import { rendreQuais, rendreLitSec } from './quaisRues.js';
+import { kiosques, H_KIOSQUE } from './kiosques.js';
 import { indexRive, hauteurTerre, casesRive, couperAuQuai, COUPE } from './solQuai.js';
 import { buildPentes, planGrandeCote } from './pentes.js';
 import { buildJardins, lancerOccupation } from './jardins.js';
@@ -694,6 +695,7 @@ function buildQuayEdges(ctx, mask) {
       );
     }
   }
+  ctx.rive = indexRive(ctx.quayContours); // distance signée au muret (solQuai.js)
   if (!wallPos.length) return;
   const mk = (arr, color) => {
     const geo = new THREE.BufferGeometry();
@@ -1293,14 +1295,17 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // les rues qui les longent (quaisRues.js)
     ctx.bridgeSpans = collectBridgeSpans(ctx, data);
     if (mask && full) {
+      const { n, res } = mask, origine = mask.grid.slice();
+      const sec = rendreLitSec(mask, data.waterPolys, data.water.filter((b) => b.cx).map((b) => ({
+        cx: (z) => riverCx(b, z), half: riverHalf(b), zMin: b.zMin, zMax: b.zMax,
+      })), { garde: (x, z) => mask.extensions.some((e) => e.contains(x, z)) });
       const q = rendreQuais(mask, data.roads ?? [], ctx.bridgeSpans);
-      const { n, res } = mask;
       // l'ancien masque, pour les tris qui précèdent un rand() partagé
       mask.eauOrigine = (x, z) => {
         const c = Math.floor((x + bound) / res), r = Math.floor((z + bound) / res);
-        return (c >= 0 && r >= 0 && c < n && r < n && q.origine[r * n + c] === 1) || mask.extensions.some((e) => e.contains(x, z));
+        return (c >= 0 && r >= 0 && c < n && r < n && origine[r * n + c] === 1) || mask.extensions.some((e) => e.contains(x, z));
       };
-      ctx.quaisRendus = { mailles: q.mailles, metres: q.metres, flaques: q.flaques };
+      ctx.quaisRendus = { mailles: q.mailles, metres: q.metres, flaques: q.flaques, sec };
     }
     // Vrai relief si le JSON l'a (tools/relief.mjs), sinon ellipsoïdes
     const relief = data.relief ? makeReliefFn(data.relief) : null;
@@ -1550,6 +1555,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // nu. Plantés ici sur la VRAIE berge (ctx.quayContours, comme les
   // lampadaires), sur la promenade à 2,4 m du parapet, tous les 10 m, par
   // ctx.extraTreeSpots (aucun rand() décalé).
+  // Passerelles piétonnes des fleuves, AVANT les arbres et les lampadaires : leurs
+  // rampes descendent sur la place du quai, rien ne doit y pousser (24/12/2026)
+  if (full) buildPasserelles(ctx, data, { onRoad: makeRoadTest((data.roads ?? []).filter((r) => r.w >= 5.5), 0.4) });
   if (full && ctx.quayContours?.length) {
     const onRoad = makeRoadTest(data.roads ?? [], 1.2);
     const quai = [];
@@ -1562,7 +1570,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
         const x = pts[i][0] + perps[i][0] * sgn * 2.4, z = pts[i][1] + perps[i][1] * sgn * 2.4;
         if (Math.abs(x) > bound - 8 || Math.abs(z) > bound - 8) continue;
         if (ctx.waterMask?.isWater(x, z) || onRoad(x, z) || ctx.onTram?.(x, z) || ctx.theatre?.covers(x, z)) continue;
-        if (ctx.basPortAt?.(x, z)) continue;
+        if (ctx.basPortAt?.(x, z) || ctx.surPasserelle?.(x, z)) continue;
         const ty = ctx.terrainHeight?.(x, z) ?? 0;
         if (ty < -0.5) continue;
         let hit = false;
@@ -1677,9 +1685,6 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildPlacesLyon(ctx, data.scale ?? 0.5);
     // Fêtes de la ville selon la vraie date (marché de Noël place Carnot…)
     buildCalendarEvents(ctx, data.scale ?? 0.5);
-    // Passerelles piétonnes de la Saône (Palais de Justice, Saint-Georges,
-    // Saint-Vincent) — absentes des rues OSM du jeu
-    buildPasserelles(ctx, data);
     // Le théâtre et son concert permanent (un morceau de l'album par jour)
     buildTheatre(ctx, ctx.theatre);
     buildConcert(ctx, ctx.theatre);
@@ -1861,7 +1866,7 @@ export function buildTerrainMesh(ctx, bound, data) {
   const banW = new Float32Array(pos.count);
   // sol coupé net sur la ligne du muret des quais (solQuai.js)
   const H0 = ctx.terrainMeshHeight ?? ctx.terrainHeight;
-  const rive = ctx.waterMask && ctx.quayContours?.length ? indexRive(ctx.quayContours) : null;
+  const rive = ctx.waterMask && ctx.quayContours?.length ? ctx.rive ?? indexRive(ctx.quayContours) : null;
   const terre = rive && hauteurTerre(H0, rive, BED_Y), auQuai = rive && casesRive(rive, size, seg);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -2431,7 +2436,7 @@ function lampSpotsOsm(ctx, data, full = false, zConf = null) {
         acc = 0;
         const x = pts[i][0] + perps[i][0] * sgn * 3.5;
         const z = pts[i][1] + perps[i][1] * sgn * 3.5;
-        if (!ctx.waterMask?.isWater(x, z)) {
+        if (!ctx.waterMask?.isWater(x, z) && !ctx.surPasserelle?.(x, z)) {
           // sens du quai et côté terre (mobilier.js : bancs face à l'eau)
           const tx = pts[i][0] - pts[i - 1][0], tz = pts[i][1] - pts[i - 1][1], tl = Math.hypot(tx, tz) || 1;
           const sp = [x, z];
@@ -2910,6 +2915,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   const toitsMap = full ? ctx.toitsReels ?? null : null;
   const toitsStats = { trouves: 0, pentes: 0, couleurs: 0 };
   const toitsListe = [];
+  const kiosque = full ? kiosques(data.buildings, (b) => b.monument || b.resto || !!toitsMap?.get(cleBatiment(b))) : null;
+  ctx.kiosques = kiosque?.size;
   for (let bi = 0; bi < data.buildings.length; bi++) {
     if (bi && bi % 1500 === 0) await ctx.buildPause?.('Les immeubles… ' + Math.round((100 * bi) / data.buildings.length) + ' %', 80);
     const b = data.buildings[bi];
@@ -2917,7 +2924,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // VRAIS TOITS (world/toitsReels.js) : hauteur de façade réelle de la
     // Métropole — aucun rand() n'en dépend, la séquence reste identique
     const tr = toitsMap ? toitsMap.get(cleBatiment(b)) ?? null : null;
-    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; }
+    if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; } else if (kiosque?.has(bi)) h = Math.min(h, H_KIOSQUE);
     const pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
     if (pts.length < 3) continue;
@@ -2946,13 +2953,22 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // la chaussée du quai OSM passe entre l'eau et les premières façades.
     if (ctx.waterMask) {
       const D = 4;
-      const eau = ctx.waterMask.eauOrigine ?? ctx.waterMask.isWater;
-      const nearW = (x, z) => eau(x, z) || eau(x + D, z) || eau(x - D, z) || eau(x, z + D) || eau(x, z - D);
+      const pres = (eau) => {
+        const nearW = (x, z) => eau(x, z) || eau(x + D, z) || eau(x - D, z) || eau(x, z + D) || eau(x, z - D);
+        return nearW(cx, cz) || pts.some(([x, z]) => nearW(x, z));
+      };
       // Test sur les VRAIS sommets (et le centre), pas les coins de la
       // boîte englobante : celle d'un grand bâtiment en biais (Hôtel-Dieu)
       // débordait sur le fleuve et l'immeuble entier disparaissait, ne
       // laissant que les allées de ses cours.
-      if (nearW(cx, cz) || pts.some(([x, z]) => nearW(x, z))) continue;
+      // (24/12/2026) immeubles que l'ancien lit trop large effaçait (Saint-Paul, quai
+      // Saint-Vincent) : rebâtis, avec leur propre tirage — les autres ne changent pas
+      const M = ctx.waterMask;
+      if (pres(M.eauOrigine ?? M.isWater)) {
+        if (!M.eauOrigine || pres(M.isWater)) continue;
+        rand = tirageRendus;
+        ctx.immeublesDesQuais = (ctx.immeublesDesQuais ?? 0) + 1;
+      }
     }
 
     // Sens horaire (vu de dessus) pour des normales de murs vers l'extérieur
@@ -4719,7 +4735,16 @@ export function buildGreenery(ctx, data, rand, full = false) {
     // bord — l'arbre était rejeté, et les montées de Fourvière sortaient en saignées nues dans le bois. On
     // cherche son pied au bord de la rue (jusqu'à un rayon de couronne + 2 m) ; le houppier la recouvre.
     const DIRS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
-    const libre = (x, z) => !onRoad(x, z) && !inWater(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
+    // les vrais arbres ne consomment aucun rand() : eau d'aujourd'hui (les quais rendus à la terre
+    // gardent leurs platanes), pas contre le muret (bouquinistes) ni sur une passerelle
+    const W = ctx.waterMask;
+    const mouille = (x, z) => {
+      if (!W) return inWater(x, z);
+      if (W.isWater(x, z)) return true;
+      const pres = W.isWater(x + 6, z) || W.isWater(x - 6, z) || W.isWater(x, z + 6) || W.isWater(x, z - 6);
+      return (pres && (ctx.rive?.lire(x, z)?.d ?? 9) < 1.9) || !!ctx.surPasserelle?.(x, z);
+    };
+    const libre = (x, z) => !onRoad(x, z) && !mouille(x, z) && !ctx.onTram?.(x, z) && !onFicelle(x, z);
     const auBord = (x, z, r) => {
       for (let d = 2; d <= r + 2; d += 1.5) {
         for (const [ux, uz] of DIRS) if (libre(x + ux * d, z + uz * d) && libre(x + ux * (d + 0.8), z + uz * (d + 0.8))) return [x + ux * (d + 0.8), z + uz * (d + 0.8)];
@@ -4732,7 +4757,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
       const h = L.h[i];
       if (h < 4) { non('petit'); continue; }
       if (dessine(x, z)) { non('dessine'); continue; }
-      if (inWater(x, z)) { non('eau'); continue; }
+      if (mouille(x, z)) { non('eau'); continue; }
       const surB = surPlace(x, z);
       if (surB && bellePris(...surB, 1.2, L.r[i])) { non('bellecour'); continue; }
       if (!surB && inReserved(x, z) && !inPark(x, z)) { non('reserve'); continue; }

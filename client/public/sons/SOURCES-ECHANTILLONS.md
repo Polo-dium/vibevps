@@ -7,13 +7,13 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `arbre-chute` | G26-24-Tree Crashes.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/438343/ | coup, 2.60 s |
 | `arbre-craque` | Wood Break.boaay by BOAAY — https://freesound.org/people/BOAAY/sounds/520720/ | coup, 1.70 s |
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
+| `cartouche-tube` | shell load.ogg by CeebFrack — https://freesound.org/people/CeebFrack/sounds/108793/ | extrait, 0.32 s |
 | `casse-bois-0` | Chairs Break, Crash, pieces move.wav by issalcake — https://freesound.org/people/issalcake/sounds/115919/ | coup, 1.80 s |
 | `casse-bois-1` | Two chairs crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115924/ | coup, 1.80 s |
 | `casse-bois-2` | Chair Thrown, Crash, bolt fell out after crash.wav by issalcake — https://freesound.org/people/issalcake/sounds/115918/ | coup, 1.50 s |
 | `casse-metal-0` | Metal drop Streetsign 1 by SamsterBirdies — https://freesound.org/people/SamsterBirdies/sounds/581596/ | coup, 1.90 s |
 | `casse-metal-1` | Trash Can.wav by davebassguy — https://freesound.org/people/davebassguy/sounds/262927/ | coup, 1.30 s |
 | `casse-metal-2` | Bike_Wreck.wav by 1sticky8 — https://freesound.org/people/1sticky8/sounds/78483/ | coup, 1.70 s |
-| `cartouche-tube` | shell load.ogg by CeebFrack — https://freesound.org/people/CeebFrack/sounds/108793/ | extrait, 0.32 s |
 | `chargeur-ak-entre` | AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/ | extrait, 0.44 s |
 | `chargeur-ak-sort` | AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/ | extrait, 0.38 s |
 | `chargeur-entre` | Inserting Magazine.wav by morganpurkis — https://freesound.org/people/morganpurkis/sounds/379977/ | extrait, 0.42 s |
@@ -54,6 +54,10 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `pompe-avance` | SXP_SHOTGUN_RACK_01 by dasBUTCHER84 — https://freesound.org/people/dasBUTCHER84/sounds/449614/ | extrait, 0.20 s |
 | `pompe-recule` | SXP_SHOTGUN_RACK_01 by dasBUTCHER84 — https://freesound.org/people/dasBUTCHER84/sounds/449614/ | extrait, 0.20 s |
 | `recharge` | Assault Rifle Reload by Kodack — https://freesound.org/people/Kodack/sounds/256912/ | coup, 2.97 s |
+| `repas-assiette` | plate.wav by Closetwalrus — https://freesound.org/people/Closetwalrus/sounds/370298/ | coup, 1.00 s |
+| `repas-chaise` | Wooden Chair Move.mp3 by harrietniamh — https://freesound.org/people/harrietniamh/sounds/219677/ | extrait, 1.00 s |
+| `repas-gorgee` | Drink Sip and Swallow by OwlStorm — https://freesound.org/people/OwlStorm/sounds/320139/ | extrait, 0.80 s |
+| `repas-verse` | pouring_wine.aif by Heigh-hoo — https://freesound.org/people/Heigh-hoo/sounds/44775/ | extrait, 2.60 s |
 | `roquette` | Rocket Launch by Jarusca — https://freesound.org/people/Jarusca/sounds/521377/ | coup, 1.40 s |
 | `roquette-calee` | Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/ | extrait, 0.60 s |
 | `roquette-enfile` | Inserting a rocket into an RPG-7 rocket launcher; full sequence by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/ | extrait, 0.95 s |

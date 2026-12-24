@@ -1154,7 +1154,7 @@ export function swapForAvatar(ctx, old, name, { seated = false, talk = false, in
         const d2 = (w.x - p.x) ** 2 + (w.z - p.z) ** 2;
         if (d2 > 4900) continue;
         a.group.userData.far = d2 > 625;
-        a.animate(0, 0);
+        a.animate(0, a.group.userData.allure ?? 0); // (`allure` : il marche, world/repas.js)
       }
     });
   }

@@ -3909,3 +3909,18 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - `world/atelier.js` : `Atelier` (pièces simples fusionnées en couleurs de sommets) et `colliderTourne` (collision d'un volume tourné), à réutiliser.
 - Les bancs de la place cassent comme les autres (`fiche('banc', …)`).
 - Bancs : lieux `bellefacade`, `bellesalle` à `bellesalle3`, `belleroue`, `bellepied`, `bellenacelle`, `bellestand`, `bellerond`, `belletri`, `bellemail`, `bellenord`, `belleex`, `bellejumeau`, `bellehaut` ; `BL(u, v, du, dv)` = point de la place ; `banc-arcade.mjs --url= --base= --query=noloin,nomatieres`.
+
+
+### Quais de Saône et repas chez Dédé (24/12/2026, retours de Polo sur tablette)
+
+- L'EAU S'ARRÊTE LÀ OÙ LA CARTE LE DIT : le masque du lit (`reinforceRiverWater`) était élargi de 4 à 18 m par rapport aux polygones d'eau OSM — d'où des bouquinistes au-dessus de l'eau, une bande de lit à sec, une passerelle trop courte et 64 immeubles effacés au bord du quai. `rendreLitSec` (`world/quaisRues.js`, PUR, appelé AVANT `rendreQuais`) rend à la terre toute maille couverte à moins de 80 % par la carte (~6 900 mailles). `mask.eauOrigine` reste l'ancien masque pour les tris qui précèdent un `rand()` partagé.
+- VRAI MURET : `ctx.rive` (`buildQuayEdges`) et `auMuret(rive, x, z, dx, dz)` (`solQuai.js`) = distance au parapet dans une direction. Bouquinistes, marché, berges et passerelles s'en servent : ne plus calculer un décalage depuis le masque de 4 m.
+- PASSERELLES (`passerelles.js`) : une RAMPE de 10 à 16 m descend jusqu'au quai (`rampe`, `placeRampe` ; escalier seulement si la place manque), `ctx.surPasserelle(x, z)` écarte arbres et lampadaires. `buildPasserelles` passe avant les arbres des quais.
+- IMMEUBLES DES QUAIS revenus : tirés avec leur propre graine (`tirageRendus`), la séquence partagée ne bouge pas. `world/kiosques.js` (PUR) : petit volume isolé sans hauteur connue = un seul niveau (il sortait en tour de sept étages).
+- PÊCHE : l'invite n'apparaît qu'à l'arrêt (0,5 s), à moins de 5 m de l'eau, en petit (`#prompt.discret`), et cède la place à toute autre interaction (`gate.basse`).
+- REPAS (`world/repas.js`, `ctx.repas`) : E sur une chaise libre du Bouchon. Dédé suit un SCÉNARIO écrit en générateur (chaque `yield` rend une fonction `(dt) → fini ?`) : passe-plat, quenelle posée, deux pas en arrière pour causer, pot de rouge à la demande (bouton, touche 1 ou voix), retour au zinc. Bouchées et gorgées automatiques. `shared/repas-regles.js` (PUR) : 4 verres par jour (`lyon_rouge`), puis « je crois que t'as assez bu » et de l'eau ; sirop pour les moins de 16 ans ; `consigneTable` prévient aussi le modèle de langue. Local : les autres voient seulement le joueur assis.
+  Répliques : `shared/repas-textes.js`, lot de voix `repas` (le timbre des bonjours de Dédé). Bruits CC0 `sons/repas-*.mp3`, boutons « chez Dédé » sur `/sons.html`. NON ÉCOUTÉS ici.
+- SALLE DU BOUCHON : abat-jour émaillés dedans, verres et pots vraiment transparents (`mVerre`, Fresnel) avec leur vin.
+- Bancs : `node tools/banc-repas.mjs` (la salle seule, `client/banc-repas.html`, ~1 min) ; lieux `passpalais`, `passpalaisair`, `passest`, `bouquins`, `bouquinsair`, `saintpaul` ; tests `test-quais.mjs`, `test-repas.mjs`.
+- PIÈGE (render/freeze.js) : `parent.attach(objet)` ne passe pas par `add` ; l'objet n'était plus suivi et gardait sa place à l'écran (assiette, verre). `attach` est désormais enregistré comme `add` ; `tools/test-matrices.mjs`.
+- Essai dans le vrai jeu : `node tools/banc-photos.mjs --lieux=bouchondede --tactile --eval=tools/eval-repas.js --ecran` ; invite de pêche : `--lieux=bouquins --tactile --eval=tools/eval-peche-invite.js`.

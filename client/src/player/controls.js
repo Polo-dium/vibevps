@@ -978,7 +978,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     camera.rotation.order = 'YXZ';
     // (state.rollDecor : la pièce penche, cocoPng.js)
     // (state.viewRoll : petit roulis de la caméra à chaque coup de feu, weapon.js)
-    camera.rotation.set(pitch, yaw, -s1 * 0.006 * bobAmt + (state.viewRoll ?? 0) - lean * 0.14 + (state.rollDecor ?? 0));
+    camera.rotation.set(pitch, yaw, -s1 * 0.006 * bobAmt + (state.viewRoll ?? 0) - lean * 0.14 + (state.rollDecor ?? 0) + (state.tangage || 0)); // (tangage : un verre de trop chez Dédé, repas.js)
   }
 
   return {

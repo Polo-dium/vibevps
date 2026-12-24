@@ -4,7 +4,9 @@ import { donnerVisage } from './visages.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { riverCx, makeRand } from './layout.js';
-import { edgeDist, insidePoly } from './passerelles.js';
+import { BED_Y } from './city.js';
+import { insidePoly } from './passerelles.js';
+import { auMuret, hauteurTerre } from './solQuai.js';
 import { MAP } from './mapScale.js';
 
 // LES BOUQUINISTES DU QUAI DE LA PÊCHERIE (ville OSM) : sur la rive
@@ -12,7 +14,8 @@ import { MAP } from './mapScale.js';
 // posées contre le parapet. Le jour (et le week-end en vrai…) elles sont
 // ouvertes : couvercle relevé, livres alignés, quelques cartes postales ;
 // le soir elles se referment. Tout est instancié : 4 draw calls.
-// Placement déterministe le long du vrai bord de l'eau (polygones OSM).
+// Placement déterministe contre le MURET du quai (ctx.rive, solQuai.js) : posées
+// d'après le contour OSM, elles flottaient au-dessus de l'eau (24/12/2026).
 
 const BW = 2.0, BD = 0.75; // boîte : longueur le long du quai, profondeur
 
@@ -50,10 +53,11 @@ function booksTexture() {
 
 export function buildBouquinistes(ctx, data) {
   const polys = data.waterPolys;
-  if (!ctx.waterMask || !polys?.length) return 0;
+  if (!ctx.waterMask || !ctx.rive || !polys?.length) return 0;
   const saone = [...data.water].sort((a, b) => a.minX - b.minX)[0];
   if (!saone?.cx) return 0;
-  const ground = (x, z) => Math.max(0, ctx.terrainHeight(x, z));
+  const sol = hauteurTerre(ctx.terrainHeight, ctx.rive, BED_Y);
+  const ground = (x, z) => Math.max(0, sol(x, z));
   const rand = makeRand(8821);
   // Quai de la Pêcherie : du pont de la Feuillée vers le sud (Presqu'île)
   const Z0 = -480 * MAP.k, Z1 = -315 * MAP.k, STEP = BW + 0.9;
@@ -61,18 +65,18 @@ export function buildBouquinistes(ctx, data) {
   for (let z = Z0; z < Z1; z += STEP) {
     const cx = riverCx(saone, z);
     if (!polys.some((r) => insidePoly(r, cx, z))) continue;
-    const e = edgeDist(polys, cx, z, 1, 0); // bord de l'eau côté Presqu'île
-    if (!Number.isFinite(e)) continue;
-    const x = cx + e + 1.15; // contre le parapet, sur le trottoir du quai
+    const e = auMuret(ctx.rive, cx, z, 1, 0); // muret côté Presqu'île
+    const mur = Number.isFinite(e) ? ctx.rive.lire(cx + e, z) : null;
+    if (!mur) continue;
+    // dos au couvre-mur (55 cm), sur la promenade, l'arrière vers la rivière
+    const x = mur.px + mur.nx * 1.0, zb = mur.pz + mur.nz * 1.0;
     if (ctx.onBridge?.(x - 2, z) || (ctx.realBridges ?? []).some((d) => Math.hypot(d.cx - x, d.cz - z) < d.halfW + 14)) continue;
-    if (polys.some((r) => insidePoly(r, x, z))) continue;
     // pas sur un escalier de passerelle ni un collider existant
     if ((ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 1.5) : []).some((b) =>
       x + 1.1 > b.minX && x - 1.1 < b.maxX && z + 1.1 > b.minZ && z - 1.1 < b.maxZ)) continue;
     if (rand() < 0.12) continue; // une place vide de temps en temps
-    // le quai suit la rive : orientation de la tangente
-    const tx = riverCx(saone, z + 4) - riverCx(saone, z - 4);
-    spots.push({ x, z, y: ground(x, z), yaw: Math.atan2(tx, 8) });
+    // le quai suit la rive : l'avant de la boîte (+x local) regarde la rue
+    spots.push({ x, z: zb, y: ground(x, zb), yaw: Math.atan2(-mur.nz, mur.nx), nx: mur.nx, nz: mur.nz });
   }
   if (!spots.length) return 0;
 
@@ -104,8 +108,9 @@ export function buildBouquinistes(ctx, data) {
     q.setFromAxisAngle(UP, s.yaw);
     m.compose(v.set(s.x, s.y, s.z), q, one);
     for (const mesh of Object.values(meshes)) mesh.setMatrixAt(i, m);
-    const hx = 0.45, hz = 1.05;
-    ctx.colliders.push({ minX: s.x - hx, maxX: s.x + hx, minZ: s.z - hz, maxZ: s.z + hz, minY: s.y, maxY: s.y + 1.3 });
+    const c = Math.abs(s.nx), t = Math.abs(s.nz), hx = c * 0.45 + t * 1.05, hz = t * 0.45 + c * 1.05;
+    ctx.colliders.push({ minX: s.x - hx, maxX: s.x + hx, minZ: s.z - hz, maxZ: s.z + hz, minY: s.y, maxY: s.y + 1.3,
+      obb: [s.x, s.z, Math.atan2(-s.nz, s.nx), 1.05, 0.45] });
   });
   for (const [k, mesh] of Object.entries(meshes)) {
     mesh.castShadow = true;
@@ -119,19 +124,21 @@ export function buildBouquinistes(ctx, data) {
     meshes.closed.visible = !open;
   });
   const mid = spots[spots.length >> 1];
-  { // Monsieur Gaspard, debout entre deux boîtes, dos à la Saône
-    const c = Math.cos(mid.yaw), s = Math.sin(mid.yaw), a = 0.25, b = STEP / 2; // repère de la boîte : x vers la rue, z le long du quai
+  let G; // Monsieur Gaspard, debout devant l'intervalle de deux boîtes, dos à la Saône
+  {
+    const c = Math.cos(mid.yaw), s = Math.sin(mid.yaw), a = 0.85, b = STEP / 2; // repère de la boîte : x vers la rue, z le long du quai
     const h = buildHuman({ shirt: 0x5a4a38, pants: 0x2f3138, hair: 0xb9b4aa, fem: false, veste: 0x4a3b2c, barbe: true, style: 'casquette' }).group;
     h.position.set(mid.x + a * c + b * s, mid.y, mid.z - a * s + b * c);
     h.rotation.y = mid.yaw - Math.PI / 2;
     ctx.scene.add(h);
+    G = h.position;
     (ctx.tetesPnj ??= {}).bouquiniste = h.position; // bulle de quête (goneQuest.js)
     swapForAvatar(ctx, h, 'male_adult_05');
     donnerVisage(ctx, 'bouquiniste', () => h.userData.avatar?.group);
   }
-  ctx.pois?.push({ id: 'bouquinistes', nom: 'Bouquinistes du quai de la Pêcherie', emoji: '📚', x: mid.x, z: mid.z });
+  ctx.pois?.push({ id: 'bouquinistes', nom: 'Bouquinistes du quai de la Pêcherie', emoji: '📚', x: G.x + mid.nx * 1.4, z: G.z + mid.nz * 1.4 });
   ctx.interactables?.push({
-    x: mid.x, z: mid.z, r: 3, label: 'E — Fouiller chez le bouquiniste',
+    x: G.x, z: G.z, y: G.y + 1.35, r: 3.4, label: 'E — Parler à Monsieur Gaspard, bouquiniste',
     action: () => {
       const T = ['« Les Mystères de Lyon », édition de 1890 — 3 €, pour toi gone.',
         'Un vieux Guignol illustré… Gnafron a l’air déjà pompette.',
