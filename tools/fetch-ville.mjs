@@ -28,6 +28,18 @@ const VILLES = {
     zoom: 13, farZoom: 10, res: 20, farRes: 250,
     ign: true, // côté français : RGE ALTI de l'IGN (aiguilles nettes)
   },
+  // LES MONTS D'OR (24/12/2026, demande de Polo) : Limonest, Mont Verdun, Mont
+  // Thou, Mont Cindre, Poleymieux, la Saône à Couzon. `loin` = la vraie ville de
+  // Lyon (branche osm-data) réduite à des volumes, vue de là-haut. Les emprises
+  // militaires sont EXCLUES (bâtiments, voies, clôtures) et leur relief lissé :
+  // la base du jeu sera inventée, ailleurs et de zéro (docs/VISION).
+  montsdor: {
+    nom: 'les Monts d’Or', lat: 45.8385, lon: 4.7990,
+    half: 4500, osmHalf: 4500,
+    far: 36000,
+    zoom: 14, farZoom: 10, res: 10, farRes: 200,
+    ign: true, civil: true, loin: { lat: 45.7578, lon: 4.8320 },
+  },
 };
 
 const id = process.argv[2] ?? 'chamonix';
@@ -233,6 +245,60 @@ function buildingHeight(t) {
   return 8;
 }
 
+function dedans(p, x, z) {
+  let c = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
+  }
+  return c;
+}
+// relief lissé dans une emprise : les mailles de dedans prennent peu à peu la
+// moyenne de leurs voisines, le bord ne bouge pas (surface tendue)
+function lisser(g, test) {
+  const b = Buffer.from(g.data, 'base64');
+  const a = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const f = Float32Array.from(a), cases = [];
+  for (let j = 1; j < g.n - 1; j++) for (let i = 1; i < g.n - 1; i++) if (test(-g.half + i * g.res, -g.half + j * g.res)) cases.push(j * g.n + i);
+  for (let k = 0; k < 1500; k++) for (const c of cases) f[c] = (f[c - 1] + f[c + 1] + f[c - g.n] + f[c + g.n]) / 4;
+  for (const c of cases) a[c] = Math.round(f[c]);
+  g.data = Buffer.from(a.buffer).toString('base64');
+}
+// LYON VU DE LOIN : chaque immeuble de la carte du jeu = un pavé orienté
+// [x, z, demi-longueur, demi-largeur, cap ×100, hauteur], dans le repère de CE monde
+async function villeAuLoin(origin) {
+  const res = await fetch('https://raw.githubusercontent.com/Polo-dium/vibevps/osm-data/lyon-osm.json');
+  if (!res.ok) throw new Error(`carte de Lyon : HTTP ${res.status}`);
+  const d = await res.json(), s = 1 / (d.scale ?? 1), sh = 1 / (d.hScale ?? 1);
+  // l'origine de la carte de Lyon, telle qu'écrite dans son fichier
+  const [olat, olon] = d.origin ?? [V.loin.lat, V.loin.lon];
+  const [ox, oz] = [(olon - origin[1]) * M_PER_LON, (origin[0] - olat) * M_PER_LAT];
+  const out = [];
+  for (const b of d.buildings) {
+    const p = b.p;
+    let aire = 0, cx = 0, cz = 0, L = 0, ux = 1, uz = 0;
+    const n = p.length / 2;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, x0 = p[i * 2], z0 = p[i * 2 + 1], x1 = p[j * 2], z1 = p[j * 2 + 1];
+      aire += x0 * z1 - x1 * z0; cx += x0; cz += z0;
+      const l = Math.hypot(x1 - x0, z1 - z0);
+      if (l > L) { L = l; ux = (x1 - x0) / l; uz = (z1 - z0) / l; }
+    }
+    aire = Math.abs(aire / 2) * s * s; cx /= n; cz /= n;
+    const h = (b.h ?? 12) * sh;
+    if (aire < 140 && h < 30) continue;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
+      a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v);
+    }
+    const um = (a0 + a1) / 2, vm = (b0 + b1) / 2;
+    const x = (cx + um * ux - vm * uz) * s + ox, z = (cz + um * uz + vm * ux) * s + oz;
+    out.push(Math.round(x), Math.round(z), Math.round((a1 - a0) / 2 * s), Math.round((b1 - b0) / 2 * s), Math.round(Math.atan2(uz, ux) * 100), Math.round(h));
+  }
+  console.log(`  Lyon au loin : ${out.length / 6} volumes`);
+  return out;
+}
+
 async function main() {
   const t0 = Date.now();
   console.log(`Monde « ${V.nom} » : ${V.half * 2 / 1000} km de côté, horizon ${V.far / 1000} km`);
@@ -276,6 +342,18 @@ async function main() {
     node["place"~"^(town|village|hamlet|locality)$"](${B});
   );out geom;`,
   ];
+  if (V.civil) QS.push(`[out:json][timeout:180];(
+    way["landuse"="military"](${B}); relation["landuse"="military"](${B});
+    way["military"](${B}); relation["military"](${B});
+    way["landuse"~"^(vineyard|orchard|quarry|cemetery)$"](${B});
+    way["barrier"~"^(wall|hedge)$"](${B});
+    node["natural"="tree"](${B});
+    node["amenity"="place_of_worship"](${B});
+    nwr["historic"~"^(castle|manor|ruins|tower|wayside_cross|monument)$"](${B});
+    nwr["sport"~"shooting"](${B}); nwr["leisure"="shooting_range"](${B});
+    nwr["tourism"~"^(viewpoint|attraction|museum)$"](${B});
+    way["highway"="raceway"](${B});
+  );out geom;`);
   const data = { elements: [] };
   const vus = new Set();
   for (const q of QS) for (const el of (await overpass(q)).elements) {
@@ -284,15 +362,55 @@ async function main() {
   }
   console.log(`  OSM : ${data.elements.length} éléments`);
 
+  // EMPRISES MILITAIRES : tout ce qui y touche est écarté, relief lissé dessus
+  const milit = [];
+  if (V.civil) for (const el of data.elements) {
+    const t = el.tags ?? {};
+    if (t.landuse !== 'military' && !t.military) continue;
+    el.exclu = true;
+    if (el.type === 'way' && el.geometry?.length >= 4) milit.push(ptsOf(el.geometry));
+    if (el.type === 'relation') for (const r of rings((el.members ?? []).filter((m) => m.role !== 'inner' && m.geometry).map((m) => m.geometry))) milit.push(ptsOf(r));
+  }
+  const dansMilit = (x, z) => milit.some((p) => dedans(p, x, z));
+  if (milit.length) {
+    lisser(relief, dansMilit);
+    let n0 = 0;
+    for (const el of data.elements) {
+      if (el.type === 'way' && (el.tags?.highway || el.tags?.building || el.tags?.barrier) && el.geometry) {
+        const p = ptsOf(el.geometry);
+        let dans = 0;
+        for (let i = 0; i < p.length; i += 2) if (dansMilit(p[i], p[i + 1])) dans++;
+        // une route publique qui longe la clôture reste ; le reste part
+        if (dans > (el.tags.highway && /^(primary|secondary|tertiary|unclassified|residential)$/.test(el.tags.highway) && el.tags.access !== 'private' && el.tags.access !== 'no' ? p.length / 2 * 0.6 : 0)) { el.exclu = true; n0++; }
+      }
+      if (el.type === 'node' && dansMilit(...toXZ(el.lat, el.lon))) el.exclu = true;
+    }
+    console.log(`  zones exclues : ${milit.length}, ${n0} objets écartés`);
+  }
+
   const out = {
     attribution: '© OpenStreetMap contributors (ODbL) · relief : IGN RGE ALTI (Licence Ouverte 2.0) et Terrarium / AWS Open Data (SRTM, ASTER…)',
     version: 1, ville: id, nom: V.nom, origin: [V.lat, V.lon], scale: 1, hScale: 1, bound: V.half,
     relief, far, buildings: [], roads: [], rails: [], aerialways: [], pistes: [], water: [], rivers: [], land: [], peaks: [], places: [],
   };
+  if (V.civil) Object.assign(out, { murets: [], arbres: [], eglises: [], lieux: [] });
   for (const el of data.elements) {
+    if (el.exclu) continue;
     const t = el.tags ?? {};
+    // lieux remarquables : [x, z, genre, nom] (château, stand de tir, point de vue…)
+    if (V.civil && (t.historic || t.sport || t.leisure === 'shooting_range' || t.tourism)) {
+      const g = el.type === 'node' ? [el] : el.geometry ?? (el.members ?? []).flatMap((m) => m.geometry ?? []);
+      const k = /shooting/.test(t.sport ?? '') || t.leisure === 'shooting_range' ? 'tir' : t.historic ?? t.tourism;
+      if (g.length && k) {
+        const [x, z] = toXZ(g.reduce((a, q) => a + q.lat, 0) / g.length, g.reduce((a, q) => a + q.lon, 0) / g.length).map(r1);
+        out.lieux.push([x, z, k, t.name ?? '']);
+        console.log(`  lieu : ${k} « ${t.name ?? ''} » ${x}, ${z}${t.wikipedia ? ` (${t.wikipedia})` : ''}`);
+      }
+    }
     if (el.type === 'node') {
       const [x, z] = toXZ(el.lat, el.lon).map(r1);
+      if (V.civil && t.natural === 'tree') { out.arbres.push(x, z); continue; }
+      if (V.civil && t.amenity) { if (/christian/.test(t.religion ?? 'christian')) out.eglises.push([x, z, t.name ?? '']); continue; }
       if (t.natural === 'peak' && t.name) out.peaks.push([x, z, Math.round(parseFloat(t.ele) || 0), t.name]);
       else if (t.place && t.name) out.places.push([x, z, t.name, t.place]);
       continue;
@@ -311,6 +429,7 @@ async function main() {
         if (t.building !== 'yes') b.k = t.building;
         if (t['roof:shape']) b.rs = t['roof:shape'];
         if (t.name) b.n = t.name;
+        if (V.civil && t.amenity === 'place_of_worship') b.k = 'church';
         out.buildings.push(b);
       }
       continue;
@@ -323,6 +442,7 @@ async function main() {
       if (t.bridge && t.bridge !== 'no') r.b = 1;
       if (/^(motorway|trunk)/.test(t.highway)) r.m = 1;
       if (t.name) r.n = t.name;
+      if (V.civil && t.ref) r.ref = t.ref;
       const ln = parseInt(t.lanes, 10);
       if (ln >= 1 && ln <= 8) r.ln = ln;
       if (t.highway === 'track' || t.highway === 'path' || t.highway === 'footway') r.s = 1; // chemin
@@ -354,9 +474,11 @@ async function main() {
       out.rivers.push({ p: ptsOf(el.geometry), w: wd > 0 ? wd : t.waterway === 'river' ? 18 : 3, n: t.name });
       continue;
     }
-    const k = landKind(t);
+    if (V.civil && t.barrier && el.geometry) { out.murets.push({ k: t.barrier === 'hedge' ? 'h' : 'm', p: ptsOf(el.geometry) }); continue; }
+    const k = (V.civil && /^(vineyard|orchard|quarry|cemetery)$/.test(t.landuse ?? '') ? t.landuse : null) ?? landKind(t);
     if (k) for (const { p, holes } of polys()) out.land.push(holes ? { k, p, holes } : { k, p });
   }
+  if (V.loin) out.loin = await villeAuLoin(out.origin);
   fs.mkdirSync(OUT.replace(/\/[^/]+$/, ''), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out));
   const mo = (fs.statSync(OUT).size / 1e6).toFixed(1);

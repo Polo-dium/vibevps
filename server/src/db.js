@@ -98,6 +98,8 @@ const BUILTINS = [
   ['parkour', 'PARKOUR DES TOITS'], // 36000 − dixièmes, comme les courses
   ['route-mont-blanc', 'LYON → MONT BLANC'], // course de la route des Alpes, même barème (1er tracé, 4,6 km)
   ['route-alpes', 'LYON → MONT BLANC'], // tracé long à trois tunnels (19/12/2026), même barème
+  ['cote-verdun', 'COURSE DE CÔTE · MONTS D’OR'], // Limonest → Mont Verdun (24/12/2026), même barème
+  ['cote-verdun-moto', 'COURSE DE CÔTE · MONTS D’OR · MOTO'],
   ['route-alpes-moto', 'LYON → MONT BLANC · MOTO'], // le même tracé, à moto
   ['wingsuit', 'WINGSUIT À CHAMONIX'], // points d'un vol (distance, proximité, vitesse)
   ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)

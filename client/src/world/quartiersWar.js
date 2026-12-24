@@ -86,6 +86,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
     return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
   };
   (ctx.mapUnderlays ??= []).push((g, sx, sz, view) => {
+    if (ctx.ville) return; // (hors de Lyon : pas de quartiers)
     if (!grid) buildGrid((ctx.worldBound ?? 1000) + 10);
     const w = Math.max(1, sx(CELL) - sx(0)) + 0.6;
     for (const [x, z, id] of grid) {
@@ -95,6 +96,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
     }
   });
   (ctx.mapOverlays ??= []).push((g, sx, sz) => {
+    if (ctx.ville) return;
     g.textAlign = 'center';
     for (const q of QUARTIERS) {
       const owner = qs.o?.[q.id];

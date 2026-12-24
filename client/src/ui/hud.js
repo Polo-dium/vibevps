@@ -580,7 +580,7 @@ export function createUi() {
             <div class="home-river"></div>
             <div class="home-player">▲</div>
           </div>
-          <div class="home-title">${villeHome === 'chamonix' ? 'CHAMONIX <span>VIBE</span>' : villeHome === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'LYON <span>ARCADE</span>'}</div>
+          <div class="home-title">${villeHome === 'montsdor' ? 'LES MONTS <span>D’OR</span>' : villeHome === 'chamonix' ? 'CHAMONIX <span>VIBE</span>' : villeHome === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'LYON <span>ARCADE</span>'}</div>
           <p class="sub">Lyon en low-poly, ${window.lyonDesktop ? "en multijoueur" : "direct dans ton navigateur"} : tague Bellecour,
           pilote un avion, joue aux bornes et défie les gones.</p>
           <div class="home-features" aria-label="Fonctionnalités du jeu">

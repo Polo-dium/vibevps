@@ -8,6 +8,14 @@
 import { ouvrirChoix } from '../ui/choix.js';
 import { voitureArrivee } from './voitureArrivee.js';
 
+/** le monde des Monts d'Or (world/montsdor.js) remplace Lyon : la page se recharge */
+export function partirMontsDor() {
+  const q = new URLSearchParams(location.search);
+  q.set('ville', 'montsdor'); q.delete('arrivee');
+  try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ }
+  location.search = q.toString();
+}
+
 export function creerDeparts(ctx) {
   const poi = (id) => ctx.pois?.find((p) => p.id === id);
   const loin = (x, z) => { const p = ctx.playerPos(), d = Math.hypot(p.x - x, p.z - z); return d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`; };
@@ -61,12 +69,13 @@ export function creerDeparts(ctx) {
       })),
     },
     {
-      id: 'voiture', titre: 'VOITURE', sous: ['La montée de Choulans', 'La route du Mont Blanc'], emoji: '🏎️', couleur: '#ffb02e',
+      id: 'voiture', titre: 'VOITURE', sous: ['Choulans, Monts d’Or', 'La route du Mont Blanc'], emoji: '🏎️', couleur: '#ffb02e',
       label: 'E — 🏎️ Courses en voiture',
       ouvrir: () => {
         const t = ctx.voyage?.depart;
         choisir('🏎️ Courses en voiture', 'Laquelle ?', [
           choulans(),
+          { nom: '🍇 Course de côte des Monts d’Or', texte: '3 km de virages au-dessus de Limonest, jusqu’au Mont Verdun. En voiture ou à moto.', emmener: 'Partir pour Limonest', aller: () => partirMontsDor() },
           ctx.voyage && { nom: '🏔️ Lyon → Mont Blanc', texte: '12 km de route des Alpes, trois tunnels. En voiture ou à moto : sur la grille, le panneau « Choisir » propose les deux.', x: t?.x, z: t?.z, emmener: 'Aller à la ligne de départ', aller: () => ctx.voyage.partir('route', 'Lyon') },
         ]);
       },

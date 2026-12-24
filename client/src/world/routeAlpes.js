@@ -86,6 +86,8 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const C = data.course;
   const { xs, zs, step, L, sDepart, sArrivee, portes } = C;
   const n = xs.length;
+  // (la même course sert à la montée du Mont Verdun, coteVerdun.js : textes, records et réglages à elle)
+  const RG = C.reglage ?? REGLAGE, KL = C.cles ?? CLES, JX = C.jeux ?? JEUX, TX = C.textes ?? null;
   const Hsurf = (x, z) => ctx.montagne?.H?.(x, z) ?? ctx.terrainHeight(x, z);
   const iOf = (s) => Math.max(0, Math.min(n - 1, Math.round(s / step)));
   // ---------- TUNNELS (19/12/2026) : la chaussée passe SOUS le relief. `solTunnel`
@@ -132,7 +134,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     courb[i] = -Math.asin(Math.max(-1, Math.min(1, cr))) / (10 * step);
   }
   const yawAt = (i) => { const [ux, uz] = tan(i); return Math.atan2(-ux, -uz); };
-  const HALFW = ROAD_W / 2;
+  const HALFW = (C.largeur ?? ROAD_W) / 2;
   const scene0 = new THREE.Group();
   scene0.name = 'course';
   scene.add(scene0);
@@ -180,7 +182,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     dam.wrapS = THREE.RepeatWrapping;
     for (const s of [sDepart, sArrivee]) {
       const i = iOf(s), [ux, uz] = tan(i);
-      const g = new THREE.PlaneGeometry(ROAD_W, 1.1, 8, 1);
+      const g = new THREE.PlaneGeometry(HALFW * 2, 1.1, 8, 1);
       g.rotateX(-Math.PI / 2);
       const p = g.attributes.position;
       const yaw = Math.atan2(ux, uz); // le plan regarde le long de la route
@@ -208,6 +210,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
 
   // ---------- glissières : extérieur des virages, au-dessus des talus, au lac
   const lakeQ = (x, z) => {
+    if (!C.lake) return 9;
     const k = C.lake, dx = x - k.x, dz = z - k.z;
     return Math.hypot((dx * k.ux + dz * k.uz) / k.ax, (dx * k.rx + dz * k.rz) / k.az);
   };
@@ -223,7 +226,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       rails[side][i] = ext || talus || lac ? 1 : 0;
     }
   }
-  const nearStart = (i) => Math.abs(i * step - sDepart) < 40 || Math.abs(i * step - sArrivee) < 40 || inTunI(i, 16);
+  const nearStart = (i) => Math.abs(i * step - sDepart) < 40 || Math.abs(i * step - sArrivee) < 40 || inTunI(i, 16) || !!C.croise?.[i];
   for (const r of rails) {
     // dilatation ±12 m, puis on retire les tronçons de moins de 30 m
     const d = Uint8Array.from(r);
@@ -296,7 +299,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       const i = iOf(s), [ux, uz] = tan(i);
       for (const sg of [1, -1]) {
         const side = sg > 0 ? 0 : 1;
-        if (rails[side][i] || inTunI(i, 4)) continue; // la glissière fait office de balise ; rien dans les tunnels
+        if (rails[side][i] || inTunI(i, 4) || C.croise?.[i]) continue; // la glissière fait office de balise ; rien dans les tunnels
         const x = xs[i] + uz * sg * (HALFW + 1.4), z = zs[i] - ux * sg * (HALFW + 1.4);
         spots.push([x, H(x, z), z, yawAt(i)]);
       }
@@ -375,7 +378,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     const s = Math.max(sDepart + 30, h0.s - (h0.village ? 230 : 170));
     panneau(s, -1, HALFW + 3, texte(h0.nom.toUpperCase().split(' — ').slice(0, 2), { w: 1024, h: 384, bord: '#c4161c', taille: h0.village ? 100 : 120 }), 1.9, 0.72);
   }
-  panneau(sDepart + 45, -1, HALFW + 3, texte(['Chamonix-Mont-Blanc', `${((sArrivee - sDepart) / 1000).toFixed(1).replace('.', ',')} km`], { w: 1024, h: 384, fond: '#1d6b3a', coul: '#fff', bord: '#fff', taille: 96 }), 2.2, 0.82);
+  panneau(sDepart + 45, -1, HALFW + 3, texte([TX?.direction ?? 'Chamonix-Mont-Blanc', `${((sArrivee - sDepart) / 1000).toFixed(1).replace('.', ',')} km`], { w: 1024, h: 384, fond: '#1d6b3a', coul: '#fff', bord: '#fff', taille: 96 }), 2.2, 0.82);
 
   // ---------- arches gonflables : départ, points de passage, arrivée
   const arche = (s, coul, lignes, damier = false) => {
@@ -389,9 +392,12 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     g.add(tube);
     const tex = texte(lignes, { w: 1600, h: 200, fond: '#ffffff', damier, coul: '#121212', taille: 96 });
     // banderole suspendue sous le sommet de l'arche (dans le tube elle disparaissait)
-    const ban = new THREE.Mesh(new THREE.PlaneGeometry(R * 1.3, 1.5), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
-    ban.position.set(0, R * 0.92 - 0.62 - 0.85, 0);
-    g.add(ban);
+    // (une plaque par sens : d'un seul plan double face, le pilote lisait DÉPART à l'envers)
+    for (const ry of [0, Math.PI]) {
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(R * 1.3, 1.5), new THREE.MeshLambertMaterial({ map: tex }));
+      ban.position.set(0, R * 0.92 - 0.62 - 0.85, ry ? -0.02 : 0.02); ban.rotation.y = ry;
+      g.add(ban);
+    }
     // les pieds sur le sol de chaque côté
     g.position.set(x, y - 0.2, z);
     g.rotation.y = Math.atan2(ux, uz); // x local = en travers de la route
@@ -403,9 +409,9 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     }
     return g;
   };
-  arche(sDepart, 0x1f6fd6, ['DÉPART', 'LYON → MONT BLANC']);
+  arche(sDepart, 0x1f6fd6, TX?.depart ?? ['DÉPART', 'LYON → MONT BLANC']);
   portes.forEach((s, k) => arche(s, 0xf08a1c, [`POINT DE PASSAGE ${k + 1}/${portes.length}`]));
-  arche(sArrivee, 0xc4161c, ['ARRIVÉE', 'CHAMONIX-MONT-BLANC'], true);
+  arche(sArrivee, 0xc4161c, TX?.arrivee ?? ['ARRIVÉE', 'CHAMONIX-MONT-BLANC'], true);
 
   // ---------- église du village (clocher à bulbe savoyard)
   if (C.eglise) {
@@ -601,7 +607,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const sEntree = (TUN[0]?.i0 ?? 0) * step + 96;
   const iGrille = iOf(cadre.enAttente && depuisLyon ? sEntree : (C.sGrille ?? sDepart - 45));
   const cur = { x: xs[iGrille], z: zs[iGrille], yaw: yawAt(iGrille) };
-  const M = creerMachine(ctx, REGLAGE);
+  const M = creerMachine(ctx, RG);
   let car = null;
   const picto = () => (M.moto ? '🏍️' : '🏎️');
   const poser = () => {
@@ -679,7 +685,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     action: () => ouvrirChoix({
       titre: '🏁 Ta machine pour la course',
       options: VOITURES.map(([t, nom], k) => ({
-        label: `${nom[0].toUpperCase()}${nom.slice(1)} · ${vitesseMax(t, ...(t === 'moto' ? [REGLAGE.vmaxMoto, REGLAGE.accMoto] : [REGLAGE.vmax, REGLAGE.acc]))} km/h${k === choix ? ' ✓' : ''}`,
+        label: `${nom[0].toUpperCase()}${nom.slice(1)} · ${vitesseMax(t, ...(t === 'moto' ? [RG.vmaxMoto, RG.accMoto] : [RG.vmax, RG.acc]))} km/h${k === choix ? ' ✓' : ''}`,
         action: () => {
           choix = k; forcee = null;
           try { localStorage.setItem('lyon_route_voiture', t); } catch { /* rien */ }
@@ -691,8 +697,8 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
       })),
     }),
   });
-  ctx.pois?.push({ id: 'route-depart', nom: 'Départ de la course', emoji: '🏁', x: xs[iOf(sDepart)], z: zs[iOf(sDepart)] });
-  ctx.pois?.push({ id: 'route-arrivee', nom: 'Arrivée — Chamonix', emoji: '🏔️', x: xs[iOf(sArrivee)], z: zs[iOf(sArrivee)] });
+  ctx.pois?.push({ id: 'route-depart', nom: TX?.poiDepart ?? 'Départ de la course', emoji: '🏁', x: xs[iOf(sDepart)], z: zs[iOf(sDepart)] });
+  ctx.pois?.push({ id: 'route-arrivee', nom: TX?.poiArrivee ?? 'Arrivée — Chamonix', emoji: '🏔️', x: xs[iOf(sArrivee)], z: zs[iOf(sArrivee)] });
 
   // ---------- chrono
   const hud = document.createElement('div');
@@ -705,7 +711,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
   const cat = () => (M.moto ? 'moto' : 'auto');
   const R = { phase: 'attente', t0: 0, ms: 0, next: 0, splits: [], idx: iGrille, dT: 0 };
   const majRec = () => { elRec.textContent = rec?.best ? `record ${fmt(rec.best)}` : ''; };
-  const chargerRec = () => { try { rec = JSON.parse(localStorage.getItem(CLES[cat()]) || 'null'); } catch { rec = null; } majRec(); };
+  const chargerRec = () => { try { rec = JSON.parse(localStorage.getItem(KL[cat()]) || 'null'); } catch { rec = null; } majRec(); };
   chargerRec();
   const consigne = () => {
     elT.textContent = '0:00,0';
@@ -744,15 +750,15 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     R.phase = 'fini';
     const ms = R.ms;
     const record = !rec?.best || ms < rec.best;
-    if (record) { rec = { best: ms, splits: R.splits.slice() }; try { localStorage.setItem(CLES[cat()], JSON.stringify(rec)); } catch { /* rien */ } }
+    if (record) { rec = { best: ms, splits: R.splits.slice() }; try { localStorage.setItem(KL[cat()], JSON.stringify(rec)); } catch { /* rien */ } }
     majRec();
     elT.textContent = fmt(ms);
     elPC.textContent = '🏁 ARRIVÉE';
     (audio.trophy ?? audio.reward)?.call(audio);
-    submitScore?.(JEUX[cat()], 36000 - Math.round(ms / 100));
+    submitScore?.(JX[cat()], 36000 - Math.round(ms / 100));
     // pas de panneau : on continue de rouler, le tunnel des Chavants mène à Chamonix
-    notify?.(`🏁 ${fmt(ms)}${record ? ' — RECORD ! 🎉' : ` (record ${fmt(rec.best)})`} · Continue dans le tunnel : Chamonix est au bout. ↩ pour recommencer.`, 9000);
-    elPC.textContent = '🏁 ARRIVÉE · tunnel → Chamonix';
+    notify?.(`🏁 ${fmt(ms)}${record ? ' — RECORD ! 🎉' : ` (record ${fmt(rec.best)})`} · ${TX?.fin ?? 'Continue dans le tunnel : Chamonix est au bout. ↩ pour recommencer.'}`, 9000);
+    elPC.textContent = TX?.court ?? '🏁 ARRIVÉE · tunnel → Chamonix';
   };
   const tFin = TUN.find((t) => !t.ouvert1);
   if (prolonge) {

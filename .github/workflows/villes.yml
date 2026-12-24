@@ -6,8 +6,12 @@ name: Villes hors de Lyon
 
 on:
   workflow_dispatch:
+    inputs:
+      villes:
+        description: 'Mondes à refaire (les autres gardent leur version publiée)'
+        default: 'chamonix montsdor'
   push:
-    branches: [claude/3d-arcade-map-vps-5v3opg, claude/places-main-2]
+    branches: [donnees/villes] # (pousser l'outil sur cette branche refait les données ; une fusion en production n'y touche pas)
     paths: [tools/fetch-ville.mjs, .github/workflows/villes.yml]
 
 permissions:
@@ -22,8 +26,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Chamonix
-        run: node tools/fetch-ville.mjs chamonix out/chamonix.json
+      # la branche est réécrite en entier : on repart des mondes déjà publiés
+      - name: Reprendre les mondes déjà publiés
+        run: |
+          mkdir -p out
+          git fetch -q --depth 1 origin villes-data
+          git archive FETCH_HEAD | tar x -C out
+          ls -l out
+      - name: Refaire les mondes demandés
+        env:
+          VILLES: ${{ inputs.villes || 'montsdor' }}
+        run: for v in $VILLES; do node tools/fetch-ville.mjs "$v" "out/$v.json"; done
       - name: Publier sur la branche villes-data
         run: |
           cd out
