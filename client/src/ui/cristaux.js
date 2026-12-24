@@ -327,7 +327,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
   const date = (t) => new Date(t).toLocaleDateString(EN ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short' });
   function carnet(page) {
     const t = etat.total.reduce((a, b) => a + b, 0);
-    page.append(el('crx-texte', propre(t ? tr(`${t} cristaux rapportés de ${etat.fours} fours.`) : tr('Rien encore. Regarde les parois à la jumelle (🔭) : un éclat, puis plus rien, puis un éclat. C’est un four.'))));
+    page.append(el('crx-texte', propre(t ? tr(`${t} ${t > 1 ? 'cristaux rapportés' : 'cristal rapporté'}, ${etat.fours} ${etat.fours > 1 ? 'fours ouverts' : 'four ouvert'}.`) : tr('Rien encore. Regarde les parois à la jumelle (🔭) : un éclat, puis plus rien, puis un éclat. C’est un four.'))));
     for (const r of etat.carnet) {
       const beau = etat.records.some((q) => q.mineral === r.mineral && q.mm === r.mm);
       page.append(el(`crx-ligne${beau ? ' beau' : ''}`, `${vignette('mineraux', r.mineral, '💎')}<div><b>${beau ? '★ ' : ''}${propre(nomMin(r.mineral))} · ${cm(r.mm)} cm</b><span>${propre(r.lieu)}</span></div><small>${date(r.quand)}<br>× ${r.n}</small>`));
@@ -343,7 +343,7 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
   }
   function pistes(page) {
     const jour = M.jour, f = foursDuJour(jour), h = finDuJour(Date.now()) / 3.6e6, reste = f.filter((q) => !M.vides.has(q.four)).length;
-    page.append(el('crx-texte', propre(tr(`${reste} fours t’attendent aujourd’hui dans le massif. De nouveaux s’ouvrent dans ${h >= 1 ? `${Math.floor(h)} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` : `${Math.ceil(h * 60)} min`}.`))));
+    page.append(el('crx-texte', propre(tr(`${reste > 1 ? `${reste} fours t’attendent` : reste ? 'Un four t’attend encore' : 'Plus un seul four'} aujourd’hui dans le massif. De nouveaux s’ouvrent dans ${h >= 1 ? `${Math.floor(h)} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` : `${Math.ceil(h * 60)} min`}.`))));
     const donnees = pistesDuJour(jour), autres = [...M.reperes].filter((i) => !donnees.includes(i));
     const ligne = (i, titre) => {
       const s = site(i), q = f.find((x) => x.four === i), fait = M.vides.has(i);
