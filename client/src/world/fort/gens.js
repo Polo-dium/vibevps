@@ -15,17 +15,18 @@ const E = Math.PI / 2, TENUE = { shirt: 0x33454f, pants: 0x33454f, hair: 0x2a232
 // salle, corps, place [x, y, z, cap], tenue du repli sculpté (palier Bas)
 const POSTES = {
   mornant: { piece: 'haut', corps: 'fort_male_01', p: [-332.6, YA, CZ + 3.4, E], look: { ...TENUE, style: 'casquette' } },
-  brindas: { piece: 'commande', corps: 'fort_female_01', p: [AX + 3.6, YB, -295.9, Math.PI], look: { shirt: 0x1f2f55, pants: 0x1f2f55, hair: 0x14100e, fem: true, jupe: false, veste: true, style: 'chignon' } },
+  brindas: { piece: 'commande', corps: 'fort_male_04', p: [AX + 3.6, YB, -295.9, Math.PI], look: { shirt: 0x1f2f55, pants: 0x1f2f55, hair: 0xc9c5bd, veste: true, style: 'court' } },
   zita: { piece: 'hangar', corps: 'fort_female_02', p: [AX + 7.4, YB, -163.5, 0.5], look: { shirt: 0xe8c62c, pants: 0x1c4f96, hair: 0xc9a56a, fem: true, jupe: false, style: 'court' } },
   octave: { piece: 'boule', corps: 'male_adult_11', p: [RADOME.x + 1.2, YR, CZ - 5.6, 2.2], look: { shirt: 0x2b2a28, pants: 0x4d6d8c, hair: 0x8a5a35 } },
-  vernaison: { piece: 'labo', corps: 'fort_male_02', p: [-151.4, YB, -279.4, 2.6], look: { shirt: 0xe9ebe6, pants: 0x2b2b28, hair: 0xb8b6b0, veste: true, style: 'chauve' } },
+  vernaison: { piece: 'labo', corps: 'fort_male_02', p: [-151.8, YB, -276.9, 2.7], look: { shirt: 0xe9ebe6, pants: 0x2b2b28, hair: 0xb8b6b0, veste: true, style: 'chauve' } },
   soucieu: { piece: 'infirmerie', corps: 'fort_male_03', p: [-160.4, YB, -253.4, -0.6], look: { shirt: 0xe9ebe6, pants: 0xe2e4de, hair: 0xb8b6b0, veste: true } },
 };
-const INVITES = { mornant: 'Parler à l’adjudant-chef', brindas: 'Parler à la commandante', zita: 'Parler à Zita', octave: 'Parler à Octave', vernaison: 'Parler au professeur', soucieu: 'Parler au docteur' };
+const INVITES = { mornant: 'Parler à l’adjudant-chef', brindas: 'Parler au général', zita: 'Parler à Zita', octave: 'Parler à Octave', vernaison: 'Parler au professeur', soucieu: 'Parler au docteur' };
 // ceux qui travaillent, sans rien dire : [salle, corps, x, y, z, cap, posture]
 const FIGURANTS = [
   ['commande', 'fort_male_01', AX - 8.95, YB - 0.45, -298.9, 0, 'assis'],
   ['commande', 'fort_male_01', AX + 10.3, YB - 0.9, -303.4, 0, 'assis'],
+  ['commande', 'fort_female_01', AX - 5.9, YB, -295.6, 0.35, 'debout'],
   ['galerie', 'fort_male_01', -262, YB, CZ - 3.4, -E, 'ronde'],
   ['mess', 'fort_male_01', -126.4, YB, -276, 0, 'debout'],
 ];

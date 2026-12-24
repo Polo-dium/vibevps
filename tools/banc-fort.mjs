@@ -68,7 +68,7 @@ if (QUOI.includes('pied')) {
   ok('on passe le sas, on monte sur le plateau', await f('return b.va([-322, CZ], [-300, CZ], [-283, CZ + 3])')); ok('bouton du monte-charge', await f('return b.e(/Descendre/)'), /Descendre/);
   await page.waitForTimeout(2500); await photo('3-monte-charge'); ok('arrivé en bas', await f('return b.attend(() => Math.abs(F.e.monte - 496) < 0.01, 120)')); ok('les pieds sur le plateau', await f('return Math.abs(g.controls.position.y - 496) < 0.3'));
   ok('galerie, place, commandement', await f('return b.va([-262, CZ], [-216, CZ], [-206, CZ - 8], [AX, CZ - 21], [AX, -293], [AX + 1.6, -294.4])')); await photo('4-commande');
-  await f('await b.e(/commandante/)'); await page.waitForTimeout(2000); await photo('5-brindas'); await f('await b.fini()'); ok('mission reçue', await f('return F.histoire.etat.etape'), 2);
+  await f('await b.e(/général/)'); await page.waitForTimeout(2000); await photo('5-brindas'); await f('await b.fini()'); ok('mission reçue', await f('return F.histoire.etat.etape'), 2);
   }
   if (depuis) await f("F.histoire.aller({ etape: 2, radar: 0, cle: 0, souche: 0 }); g.controls.teleport(AX, 496.05, -293, 0); await W(4000);");
   ok('vers le hangar', await f('return b.va([AX, -285], [AX, CZ - 22], [-206, CZ - 8], [-207, CZ + 6], [AX, CZ + 21], [AX, -204], [AX + 9, -165])')); await photo('6-hangar');
@@ -83,7 +83,7 @@ if (QUOI.includes('pied')) {
   ok('antenne verrouillée deux fois', await f(`for (let i = 0; i < 900 && F.histoire.etat.radar !== 2; i++) { const a = -((Date.now() % 10000) / 10000) * Math.PI * 2, d = Math.atan2(Math.sin(-(a + 0.62)), Math.cos(-(a + 0.62))); if (Math.abs(d) < 0.3) { await b.e(/Verrouiller/, 1); await W(900); } await W(40); } await b.fini(); return F.histoire.etat.radar`), 2); await photo('13-boule');
   ok('tout est au vert', await f('return F.histoire.etat.etape'), 3);
   ok('redescendre', await f('await b.va([-183.2, CZ - 4], [-184.6, CZ], [-191.2, CZ], [AX - 0.5, CZ]); await b.e(/Redescendre/); return b.attend(() => F.verre.v === 0 && F.e.verre < 497, 150)'));
-  ok('au commandement', await f('return b.va([-198.6, CZ], [-201.5, CZ - 5], [AX, CZ - 21], [AX, -293], [AX + 1.6, -294.4])')); await f('b.e(/commandante/)'); await f('await W(1200); for (let i = 0; i < 3; i++) { F.gens.passer(); await W(1400); } g.controls.setLook(0, 0.12); await W(3500);'); await photo('14-alerte');
+  ok('au commandement', await f('return b.va([-198.6, CZ], [-201.5, CZ - 5], [AX, CZ - 21], [AX, -293], [AX + 1.6, -294.4])')); await f('b.e(/général/)'); await f('await W(1200); for (let i = 0; i < 3; i++) { F.gens.passer(); await W(1400); } g.controls.setLook(0, 0.12); await W(3500);'); await photo('14-alerte');
   await f('await b.fini()'); await page.waitForTimeout(2500); await photo('15-a-suivre'); await page.waitForTimeout(8000); ok('prologue fini, badge 2', await f('return [F.histoire.etat.etape, F.badge, F.alerte]'), [4, 2, 0]);
 }
 if (QUOI.includes('auto')) { // en voiture : portail, sas (badge), plateau qui part tout seul, galerie

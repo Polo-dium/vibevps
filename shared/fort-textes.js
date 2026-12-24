@@ -9,7 +9,7 @@ import { VOIX as PNJ } from './pnj-textes.js';
 
 export const GENS = {
   mornant: { nom: 'Adjudant-chef Mornant', emoji: '🪖', voix: 'A', timbre: 'mornant' },
-  brindas: { nom: 'Commandante Brindas', emoji: '🎖️', voix: 'I', timbre: 'brindas' },
+  brindas: { nom: 'Général Brindas', emoji: '🎖️', voix: 'G', timbre: 'brindas' },
   zita: { nom: 'Zita, mécanicienne', emoji: '🔧', voix: 'Z', timbre: 'zita' },
   octave: { nom: 'Octave, radariste', emoji: '📡', voix: 'K', timbre: 'supporter' },
   vernaison: { nom: 'Professeur Vernaison', emoji: '🧪', voix: 'P', timbre: 'bouquiniste' },
@@ -21,11 +21,11 @@ export const SCENES = {
   sas: [
     ['mornant', 'Halte-là ! Ah, un gone. Ça va, respire. Adjudant-chef Mornant, je garde cette porte, et la cafetière.', 'Halt! Oh, a gone. It’s fine, breathe. Warrant Officer Mornant. I guard this door, and the coffee pot.', 'surprise'],
     ['mornant', 'Officiellement, ici, il n’y a rien. Une boule pour la météo, et des champignons. Retiens bien : des champignons.', 'Officially, there is nothing here. A ball for the weather, and mushrooms. Remember: mushrooms.', 'malice'],
-    ['mornant', 'Tiens, ton badge. La commandante Brindas t’attend en bas. Le monte-charge est tout au fond.', 'Here, your badge. Commander Brindas is waiting for you below. The lift is at the far end.', 'joie'],
+    ['mornant', 'Tiens, ton badge. Le général Brindas t’attend en bas. Le monte-charge est tout au fond.', 'Here, your badge. General Brindas is waiting for you below. The lift is at the far end.', 'joie'],
   ],
   refus: [['mornant', 'Eh, oh ! Sans badge, la porte ne bouge pas. Viens me voir au comptoir.', 'Hey! No badge, no door. Come and see me at the desk.', 'colere']],
   mission: [
-    ['brindas', 'Approche. Commandante Irène Brindas. Bienvenue au fort des Gones.', 'Come closer. Commander Irène Brindas. Welcome to Fort des Gones.', 'neutre'],
+    ['brindas', 'Approche. Général Brindas. Bienvenue au fort des Gones.', 'Come closer. General Brindas. Welcome to Fort des Gones.', 'neutre'],
     ['brindas', 'Tu as vu ce qui sort dans les rues de Lyon, certaines nuits. Nous, on les compte, avec la boule, là-haut.', 'You’ve seen what comes out in the streets of Lyon, some nights. We count them, with the ball up there.', 'neutre'],
     ['brindas', 'Et depuis trois nuits, ils sont de plus en plus nombreux. Avant ce soir, je veux un fort en ordre de marche.', 'And for three nights now, there have been more and more. Before tonight, I want this fort ready.', 'tristesse'],
     ['brindas', 'Trois choses à vérifier. La boule, avec Octave. Le hangar, avec Zita. Et le laboratoire du professeur Vernaison. Dans l’ordre que tu veux.', 'Three things to check. The ball, with Octave. The hangar, with Zita. And Professor Vernaison’s laboratory. In any order you like.', 'fierte'],
@@ -41,7 +41,7 @@ export const SCENES = {
   radar_un: [['octave', 'Et d’une ! Encore une.', 'That’s one! One more.', 'joie']],
   radar_ok: [
     ['octave', 'Verrouillée ! Regarde-moi ce signal, c’est propre.', 'Locked! Look at that signal, so clean.', 'fierte'],
-    ['octave', 'Attends. C’est quoi, tous ces points ? Ils sont des centaines. Et ils marchent. Il faut le dire à la commandante.', 'Wait. What are all these dots? There are hundreds of them. And they’re walking. The commander has to know.', 'surprise'],
+    ['octave', 'Attends. C’est quoi, tous ces points ? Ils sont des centaines. Et ils marchent. Il faut le dire au général.', 'Wait. What are all these dots? There are hundreds of them. And they’re walking. The general has to know.', 'surprise'],
   ],
   // le hangar
   cle: [
@@ -68,7 +68,7 @@ export const SCENES = {
   // la fin du prologue
   alerte: [
     ['brindas', 'Tout est au vert. Beau travail. Maintenant, regarde le mur.', 'Everything is green. Good work. Now, look at the wall.', 'fierte'],
-    ['octave', 'Commandante ! Les points se sont arrêtés. Tous. En même temps.', 'Commander! The dots have stopped. All of them. At the same time.', 'surprise', 'radio'],
+    ['octave', 'Mon général ! Les points se sont arrêtés. Tous. En même temps.', 'General! The dots have stopped. All of them. At the same time.', 'surprise', 'radio'],
     ['brindas', 'Et maintenant ?', 'And now?', 'neutre'],
     ['octave', 'Maintenant, ils repartent. Au pas. Droit sur Lyon.', 'Now they’re moving again. In step. Straight for Lyon.', 'tristesse', 'radio'],
     ['brindas', 'Jusqu’ici, ils erraient. Cette nuit, quelqu’un les appelle.', 'Until now, they were wandering. Tonight, someone is calling them.', 'colere'],
@@ -109,9 +109,9 @@ export const TEXTES = Object.fromEntries([
 ]);
 export const VOIX = {
   A: { nom: 'Mornant', f0: [80, 150], instruct: 'Voix d’homme français de cinquante-huit ans, adjudant-chef à l’ancienne, grave, rocailleuse et bien posée, autoritaire mais débonnaire, sourire sous la moustache, débit franc, accent français naturel.', ref: 'Allez, on se tient droit, on respire, et on avance. Moi, trente ans que je garde des portes, et pas une ne s’est jamais plainte.' },
-  I: { nom: 'Brindas', f0: [160, 245], instruct: 'Voix de femme française de quarante-cinq ans, commandante, medium et ferme, calme, précise, autorité naturelle sans jamais crier, une pointe d’inquiétude retenue, articulation nette, débit posé, accent français standard.', ref: 'Écoutez-moi bien. Nous avons peu de temps, mais nous avons une équipe. Chacun fait sa part, et ce soir, tout le monde rentre.' },
+  G: { nom: 'Général Brindas', f0: [75, 140], instruct: 'Voix d’homme français de soixante ans, général, grave, profonde et bien timbrée, légèrement usée, calme absolu, autorité naturelle sans jamais crier, une pointe d’inquiétude retenue, articulation nette, débit lent et posé, accent français standard.', ref: 'Écoutez-moi bien. Nous avons peu de temps, mais nous avons une équipe. Chacun fait sa part, et ce soir, tout le monde rentre.' },
   Z: { nom: 'Zita', f0: [175, 280], instruct: 'Voix de femme française de trente ans, mécanicienne, vive, gouailleuse et chaleureuse, légèrement voilée, rire dans la voix, débit rapide et décontracté, accent français naturel.', ref: 'Alors toi, ma belle, tu vas me faire le plaisir de démarrer. J’ai changé tes bougies, j’ai refait ton huile, qu’est-ce qu’il te faut de plus ?' },
   K: PNJ.K, P: PNJ.P, M: PNJ.M,
 };
 // Timbres à cloner pour les réponses libres (tools/voix/cloner.mjs, 3e argument) : nom → [voix, extraits]
-export const CLONES = { mornant: ['A', ['sas_0', 'sas_1', 'sas_2']], brindas: ['I', ['mission_1', 'mission_3']], zita: ['Z', ['cle_0', 'cle_1', 'cle_ok_1']] };
+export const CLONES = { mornant: ['A', ['sas_0', 'sas_1', 'sas_2']], brindas: ['G', ['mission_1', 'mission_3']], zita: ['Z', ['cle_0', 'cle_1', 'cle_ok_1']] };

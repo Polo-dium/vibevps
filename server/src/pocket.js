@@ -27,7 +27,7 @@ const MEMOIRE_MIN = 900e6; // en dessous, le jeu passe avant : Piper
 export const VOIX_POCKET = {
   patron: ['javert', 1], patronne: ['fantine', 0.96], marchand: ['charles', 1.14], marchande: ['cosette', 1.05], bouquiniste: ['charles', 0.96],
   guide: ['estelle', 1], guignol: ['javert', 1.2], conducteur: ['charles', 1.04], supporter: ['javert', 1.12],
-  mornant: ['javert', 0.96], brindas: ['fantine', 1], zita: ['cosette', 1.08],
+  mornant: ['javert', 0.96], brindas: ['javert', 0.92], zita: ['cosette', 1.08],
 };
 export const NOMS_VOIX = [...new Set(Object.values(VOIX_POCKET).map((v) => v[0]))];
 

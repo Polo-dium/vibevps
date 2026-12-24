@@ -103,15 +103,15 @@ export function creerHistoire(ctx, fort, P) {
   let montre = null; // encart affiché
   const encart = () => {
     const f = S.etape; if (f >= FINI) return null;
-    if (f < MISSION) return { icon: '🛡️', title: T('Le visiteur', 'The visitor'), items: [{ label: T('Parler à l’adjudant-chef Mornant', 'Talk to Warrant Officer Mornant'), done: f >= BADGE }, { label: T('Voir la commandante Brindas', 'See Commander Brindas'), done: false }],
+    if (f < MISSION) return { icon: '🛡️', title: T('Le visiteur', 'The visitor'), items: [{ label: T('Parler à l’adjudant-chef Mornant', 'Talk to Warrant Officer Mornant'), done: f >= BADGE }, { label: T('Voir le général Brindas', 'See General Brindas'), done: false }],
       hint: f === VISITE ? T('au poste de garde, passé le portail', 'at the guard post, past the gate') : T('monte-charge, galerie, puis la salle de commandement au nord de la place', 'lift, gallery, then the command room north of the plaza') };
-    if (f === PRET) return { icon: '🛡️', title: T('Tout est au vert', 'All green'), items: [{ label: T('Prévenir la commandante', 'Report to the commander'), done: false }], hint: T('salle de commandement', 'command room') };
+    if (f === PRET) return { icon: '🛡️', title: T('Tout est au vert', 'All green'), items: [{ label: T('Prévenir le général', 'Report to the general'), done: false }], hint: T('salle de commandement', 'command room') };
     const hint = S.souche === 1 ? T('l’échantillon : l’infirmerie, en face du laboratoire', 'the sample: the infirmary, across from the laboratory') : S.cle === 2 ? T('rends sa clé à Zita, près du Rafale', 'give Zita her wrench, by the Rafale') : S.cle === 1 ? T('la clé : vigie du hangar, escalier jaune', 'the wrench: hangar lookout, yellow stairs') : S.radar === 1 ? T('sous la boule : verrouille quand l’antenne passe la balise rouge', 'under the ball: lock when the antenna sweeps the red beacon') : [S.radar !== 2 && T('boule : ascenseur de verre', 'ball: glass lift'), S.cle !== 3 && T('hangar : au sud', 'hangar: south'), S.souche !== 2 && T('laboratoire : couloir à l’est', 'laboratory: east corridor')].filter(Boolean).join(' · ');
     return { icon: '🛡️', title: T('Un fort en ordre de marche', 'A fort in working order'), items: [{ label: T('La boule, avec Octave', 'The ball, with Octave'), done: S.radar === 2 }, { label: T('Le hangar, avec Zita', 'The hangar, with Zita'), done: S.cle === 3 }, { label: T('Le laboratoire', 'The laboratory'), done: S.souche === 2 }], hint };
   };
 
   fort.sur('parler', (id) => { if (!joue) Promise.resolve(DIT[id]?.()).catch((e) => console.error('[fort] histoire', e)); });
-  fort.sur('refus', (porte) => { if (!joue && porte === 'sas') P.jouer('refus'); else if (porte === 'silo') ctx.notify?.(T('🔒 Badge de niveau 2 demandé. Vois avec la commandante.', '🔒 Level 2 badge required. Ask the commander.'), 3500); });
+  fort.sur('refus', (porte) => { if (!joue && porte === 'sas') P.jouer('refus'); else if (porte === 'silo') ctx.notify?.(T('🔒 Badge de niveau 2 demandé. Vois avec le général.', '🔒 Level 2 badge required. Ask the general.'), 3500); });
   let doux = 12, qx = 0, qz = 0;
   ctx.updatables.push((dt) => {
     const q = pos(); if (!q) return; attente -= dt; doux -= dt; const v = Math.hypot(q.x - qx, q.z - qz) / Math.max(dt, 1e-3); qx = q.x; qz = q.z;

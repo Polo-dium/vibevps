@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { timbre: [A, I, Z, K, P, M] }
+      matrix: { timbre: [A, G, Z, K, P, M] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

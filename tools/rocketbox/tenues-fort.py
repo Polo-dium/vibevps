@@ -1,6 +1,6 @@
 # Tenues du fort des Gones, peintes sur les textures Rocketbox (MIT) avant conversion :
 #   ROOT=$(pwd) AVATARS="Professions/Military_Male_02 Professions/Business_Female_01 Professions/Medical_Male_03
-#     Professions/Medical_Male_01 Professions/Construction_Female_01" bash tools/rocketbox/download.sh
+#     Professions/Medical_Male_01 Professions/Construction_Female_01 Professions/Business_Male_03 Professions/Business_Male_07" bash tools/rocketbox/download.sh
 #   python3 tools/rocketbox/tenues-fort.py && node tools/rocketbox/convert.cjs Fort_Male_01,Fort_Male_02,…
 # Treillis bleu nuit sans camouflage ni drapeau, écusson du fort ; tailleur marine à galons ; cheveux gris.
 import glob, os, shutil
@@ -49,6 +49,24 @@ o = np.ascontiguousarray((i * (1 - k) + k * ((0.055 + L[..., None] * 1.35) * np.
 for x in (36, 43, 50, 473, 466, 459): cv2.rectangle(o, (x, 140), (x + 3, 256), OR, -1)
 for a, c in enumerate(((0.80, 0.25, 0.15), (0.93, 0.90, 0.82), (0.15, 0.55, 0.62), OR)): cv2.rectangle(o, (303 + a * 8, 318), (310 + a * 8, 325), c, -1)
 cv2.circle(o, (200, 322), 7, OR, -1, cv2.LINE_AA); wr(f, o)
+
+# le général : costume marine à étoiles, et le visage marqué d'un autre modèle (même dépliage), cheveux ras blancs
+t = neuf('Business_Male_03', 'Fort_Male_04'); f = glob.glob(t + '*body*')[0]
+i = rd(f); L = i.mean(2); S = i.max(2) - i.min(2)
+k = ((1 - ss(0.24, 0.36, L)) * (1 - ss(0.10, 0.18, S)))[..., None]; k[425:] = 0
+o = np.ascontiguousarray((i * (1 - k) + k * ((0.05 + L[..., None] * 1.25) * np.array([0.62, 0.86, 1.45]))).astype(np.float32))
+g = o[428:512, 180:330]; o[428:512, 180:330] = np.where((g.max(2) - g.min(2) > 0.05)[..., None], g.mean(2, keepdims=True) * np.array([0.22, 0.22, 0.26]), g)  # cravate noire
+for y in (400, 408, 416):
+    for x0, x1 in ((6, 128), (384, 506)): cv2.rectangle(o, (x0, y), (x1, y + 3), OR, -1)
+def etoile(x, y, r):
+    cv2.fillPoly(o, [np.array([(x + (r if q % 2 == 0 else r * 0.42) * np.sin(q * np.pi / 5), y - (r if q % 2 == 0 else r * 0.42) * np.cos(q * np.pi / 5)) for q in range(10)], np.int32)], OR, cv2.LINE_AA)
+for x in (52, 68, 84, 428, 444, 460): etoile(x, 388, 6)
+C = ((0.80, 0.25, 0.15), (0.93, 0.90, 0.82), (0.15, 0.45, 0.62), OR, (0.25, 0.5, 0.3), (0.55, 0.12, 0.2))
+for r in range(3):
+    for a in range(4): cv2.rectangle(o, (304 + a * 9, 292 + r * 6), (311 + a * 9, 296 + r * 6), C[(a * 5 + r * 3) % 6], -1)
+cv2.circle(o, (196, 300), 7, OR, -1, cv2.LINE_AA); wr(f, o)
+h = glob.glob(t + '*head*')[0]; wr(h, rd(glob.glob(R + 'Business_Male_07/Textures/*head*')[0]))
+for q in glob.glob(t + '*opacity*'): m = cv2.imread(q, cv2.IMREAD_UNCHANGED); m[..., 3] = 0; cv2.imwrite(q, m)
 
 for a, b in (('Medical_Male_03', 'Fort_Male_02'), ('Medical_Male_01', 'Fort_Male_03')):
     f = glob.glob(neuf(a, b) + '*head*')[0]; i = rd(f)
