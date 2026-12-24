@@ -46,9 +46,9 @@ body.tisse :is(#touch-ui, #crosshair, #prompt, #hud-ammo, #hud-compass, #hud-que
 @keyframes ts-appui { 0% { transform: scale(0.93); filter: brightness(1.6); } 100% { transform: none; } }
 @media (pointer: coarse) { .ts-geste kbd { display: none; } }
 @media (max-height: 460px) { .ts-dit { top: calc(env(safe-area-inset-top) + 76px); } .ts-piste { height: 66px; bottom: 27vh; } .ts-signe { top: 3px; } .ts-cadre { width: 66px; height: 66px; margin: -33px 0 0 -33px; } }
-.ts-gain { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(0.8); z-index: 59; width: min(340px, 82vw); padding: 18px; text-align: center; background: rgba(24, 15, 8, 0.93); border: 2px solid #d6a546; border-radius: 16px; color: #f6ecd2; font-family: Georgia, serif; opacity: 0; transition: 0.45s; pointer-events: none; }
+.ts-gain { position: fixed; left: 50%; top: max(calc(env(safe-area-inset-top) + 190px), 40%); transform: translate(-50%, -50%) scale(0.8); z-index: 59; width: min(430px, 82vw); padding: 14px 18px 14px 128px; min-height: 124px; box-sizing: border-box; text-align: left; background: rgba(24, 15, 8, 0.93); border: 2px solid #d6a546; border-radius: 16px; color: #f6ecd2; font-family: Georgia, serif; opacity: 0; transition: 0.45s; pointer-events: none; }
 .ts-gain.on { opacity: 1; transform: translate(-50%, -50%); }
-.ts-carre { width: 150px; height: 150px; margin: 0 auto 12px; border-radius: 10px; background-size: 75px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5); }
+.ts-carre { position: absolute; left: 14px; top: 50%; width: 98px; height: 98px; margin-top: -49px; border-radius: 10px; background-size: 56px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5); }
 .ts-gain b { display: block; font-size: 21px; } .ts-gain span { display: block; margin: 6px 0; font-size: 15px; color: #e0cfa6; } .ts-gain i { font: 800 16px system-ui, sans-serif; color: #ffd77e; }
 .ts-casier { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60; width: min(640px, 92vw); max-height: 88vh; overflow: auto; padding: 16px 18px; background: rgba(24, 15, 8, 0.95); border-radius: 16px; color: #f6ecd2; font-family: Georgia, serif; text-align: center; box-sizing: border-box; }
 .ts-casier h3 { margin: 0 0 4px; font-size: 22px; color: #ffd77e; } .ts-casier p { margin: 0 0 12px; font-size: 15px; color: #e0cfa6; }
@@ -59,3 +59,6 @@ body.tisse :is(#touch-ui, #crosshair, #prompt, #hud-ammo, #hud-compass, #hud-que
 .ts-liste .porte { border-color: #ffd77e; } .ts-liste .porte b::before { content: '✓ '; }
 .ts-liste .pasencore i { opacity: 0.28; filter: grayscale(0.7); }
 .ts-fermer { margin-top: 12px; padding: 11px 26px; border: 0; border-radius: 10px; background: #7d4a12; color: #fff4da; font: 700 15px system-ui, sans-serif; cursor: pointer; }
+/* les annonces du jeu passent sous le bandeau du métier et sous la phrase de Joannès */
+body.tisse #toasts { top: calc(env(safe-area-inset-top) + 150px); max-width: 26vw; }
+@media (max-height: 460px) { .ts-gain { top: calc(env(safe-area-inset-top) + 178px); min-height: 106px; padding: 9px 16px 9px 112px; } .ts-carre { width: 82px; height: 82px; margin-top: -41px; } .ts-gain span { margin: 3px 0; font-size: 14px; } }
