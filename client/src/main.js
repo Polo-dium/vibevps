@@ -2247,6 +2247,7 @@ async function boot() {
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
   ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
+  ctx.lookPitch = () => controls.pitch; // caméra qui tourne autour (wingsuit.js)
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)
   ctx.moveIntent = () => controls.moveIntent();
   ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
@@ -3172,7 +3173,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || (controls.vehicle.moto && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.glisse?.batons && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView || (controls.vehicle.moto && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)

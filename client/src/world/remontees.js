@@ -95,6 +95,9 @@ function pylonGeo() {
 
 export function buildRemontees(ctx, data, H) {
   const lines = [];
+  // gare bâtie ailleurs (aiguille du Midi : aiguilleMidi.js) : hauteur du câble,
+  // point d'arrivée ; pas de bâtiment générique ici
+  const gareDe = (x, z) => (ctx.montagne?.gares ?? []).find((g) => Math.hypot(g.x - x, g.z - z) < g.r);
   const camPos = () => ctx.camera?.position ?? new THREE.Vector3();
   // lignes coupées en plusieurs ways OSM (au milieu d'une portée) : raboutées
   // bout à bout, sinon chaque morceau avait ses « gares » perchées dans le vide
@@ -118,7 +121,8 @@ export function buildRemontees(ctx, data, H) {
     const sup = [];
     for (let i = 0; i < a.p.length; i += 2) {
       const x = a.p[i], z = a.p[i + 1], end = i === 0 || i === a.p.length - 2;
-      sup.push([x, z, H(x, z) + (end ? K.st : K.pyl), end]);
+      if (!end && (ctx.montagne?.gares ?? []).some((g) => g.sansPylone && Math.hypot(g.x - x, g.z - z) < g.sansPylone)) continue; // (portée d'un seul jet au départ d'une gare perchée)
+      sup.push([x, z, (end && gareDe(x, z)?.y) || H(x, z) + (end ? K.st : K.pyl), end]);
     }
     // câble échantillonné tous les 10 m (axe de la ligne)
     const axis = [];
@@ -128,7 +132,8 @@ export function buildRemontees(ctx, data, H) {
       for (let k = 0; k < n; k++) {
         const u = k / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
         let y = ay + (by - ay) * u - K.sag * L * 4 * u * (1 - u);
-        y = K.sol ? H(x, z) + 1.1 : Math.max(y, H(x, z) + K.clr);
+        const dEnd = Math.min(sup[i][3] ? u * L : 1e9, sup[i + 1][3] ? (1 - u) * L : 1e9); // (près d'une gare le câble part bas : pas de bosse au-dessus d'elle)
+        y = K.sol ? H(x, z) + 1.1 : Math.max(y, H(x, z) + Math.min(K.clr, 3 + dEnd * 0.12));
         axis.push([x, y, z]);
       }
     }
@@ -200,6 +205,7 @@ export function buildRemontees(ctx, data, H) {
     for (const l of lines) {
       const S = STA[l.k] ?? STA.chair_lift;
       for (const [pt, nxt] of [[l.a0, l.up.t[Math.min(3, l.up.t.length - 1)]], [l.a1, l.up.t[Math.max(0, l.up.t.length - 4)]]]) {
+        if (gareDe(pt[0], pt[2])) continue;
         const x = pt[0], z = pt[2], g = Math.min(H(x, z), H(x + 6, z), H(x - 6, z), H(x, z + 6), H(x, z - 6));
         const yaw = Math.atan2(nxt[0] - x, nxt[2] - z); // +z local vers la ligne
         const top = l.K.sol ? g + 2.6 : pt[1] + S[2];
@@ -417,9 +423,19 @@ export function buildRemontees(ctx, data, H) {
     ctx.rideFollow?.(null);
     ctx.hideSelfBody = false;
     state.engin = null;
+    const haut = ride.dir > 0, gare = gareDe(end[0], end[2]);
+    if (gare?.arrivee) {
+      // descendu sur le quai d'une vraie gare (pas de neige sous les pieds : la glisse attend)
+      const a = gare.arrivee;
+      ctx.glisse?.retirer?.();
+      ctx.rideTick?.(a.x, a.y + 0.05, a.z);
+      ctx.setLook?.(a.yaw, 0);
+      ctx.notify?.(gare.texte, 9000);
+      ctx.onRemonteeArrivee?.(l, haut);
+      return;
+    }
     ctx.rideTick?.(best.x, best.y + 0.3, best.z);
-    const haut = ride.dir > 0;
-    ctx.notify?.(haut ? `${l.K.emoji} Arrivé en haut (${Math.round(end[1])} m) — K : skis / snowboard, Y : parapente` : `${l.K.emoji} Retour en bas.`, 6000);
+    ctx.notify?.(haut ? `${l.K.emoji} Arrivé en haut (${Math.round(end[1])} m) — ${ctx.montagne?.neigeAt && ctx.montagne.neigeAt(best.x, best.z) < 0.4 ? '' : 'K : skis / snowboard, '}Y : parapente, X : wingsuit` : `${l.K.emoji} Retour en bas.`, 6000);
     ctx.glisse?.reprendre?.();
     ctx.onRemonteeArrivee?.(l, haut);
   }
@@ -446,12 +462,13 @@ export function buildRemontees(ctx, data, H) {
 
   // ---------- gares : une interaction en bas et une en haut
   for (const l of lines) {
-    const H0 = Math.round(H(l.a0[0], l.a0[2])), H1 = Math.round(H(l.a1[0], l.a1[2]));
+    const g0 = gareDe(l.a0[0], l.a0[2]), g1 = gareDe(l.a1[0], l.a1[2]);
+    const H0 = Math.round(g0?.alt ?? H(l.a0[0], l.a0[2])), H1 = Math.round(g1?.alt ?? H(l.a1[0], l.a1[2]));
     const dirUp = H1 >= H0 ? 1 : -1; // le bout le plus haut
-    for (const [pt, dir] of [[l.a0, 1], [l.a1, -1]]) {
+    for (const [pt, dir, gare] of [[l.a0, 1, g0], [l.a1, -1, g1]]) {
       const monte = dir === dirUp;
       ctx.interactables.push({
-        x: pt[0], z: pt[2], r: l.K === KINDS.cable_car ? 18 : 12,
+        x: pt[0], z: pt[2], r: gare?.rayon ?? (l.K === KINDS.cable_car ? 18 : 12), ...(gare?.y0 ? { y0: gare.y0, y1: gare.y1, y: gare.alt + 1.3 } : {}),
         label: `E — ${l.K.emoji} ${l.K.nom} « ${l.n} » ${monte ? '↑ monter' : '↓ descendre'} (${monte ? Math.max(H0, H1) : Math.min(H0, H1)} m)`,
         when: () => !ride.l && !ctx.motoneige?.enSelle,
         action: () => monter(l, dir),

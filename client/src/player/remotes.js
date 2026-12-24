@@ -386,7 +386,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const eqBits = b.eq ?? 0;
       r.motoTeinte = aMoto ? b.vc || 0 : null;
       const vryA = a.vry ?? 0, vryL = aMoto ? vryA + Math.atan2(Math.sin((b.vry ?? 0) - vryA), Math.cos((b.vry ?? 0) - vryA)) * alpha : b.vry ?? 0; // (moto : cap interpolé, l'inclinaison s'en déduit)
-      updateEquipment(scene, r, g, eqBits, vryL, nowSec);
+      updateEquipment(scene, r, g, eqBits, vryL, nowSec, b.vpx ?? 0, b.vrz ?? 0);
 
       // Arme tenue en main : on voit un autre joueur la sortir, la ranger,
       // et l'éclair de bouche quand il tire (voir muzzleFlash/net.on('shot')).

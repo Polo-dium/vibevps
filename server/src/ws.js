@@ -161,9 +161,9 @@ export function setupWs(httpServer) {
         // pour un AVION chez les autres)
         me.veh = Math.min(3, Math.max(0, Math.floor(Number(msg.veh) || 0)));
         // Ce qu'on utilise, vu par les autres (champs optionnels, bornés) :
-        // `eq` bits (1 jetpack, 2 parachute, 4 pédalo), `vt` modèle de la
+        // `eq` bits (1 jetpack, 2 parachute, 4 pédalo… 256 wingsuit : enginCodes.js), `vt` modèle de la
         // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
-        me.eq = Math.min(255, Math.max(0, Math.floor(Number(msg.eq) || 0)));
+        me.eq = Math.min(511, Math.max(0, Math.floor(Number(msg.eq) || 0)));
         me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
         me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
