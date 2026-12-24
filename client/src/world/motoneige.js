@@ -177,7 +177,7 @@ export function buildMotoneiges(ctx, data, H, landAt) {
   const ped = { gaz: 0, frein: 0 };
   let boutons = null;
   const css = document.createElement('style');
-  css.textContent = `body.moto-drive #tb-jump, body.moto-drive #tb-spray, body.moto-drive #tb-crouch, body.moto-drive #tb-emote, body.moto-drive #tb-stamp, body.moto-drive #tb-hold { display: none !important; }
+  css.textContent = `body.moto-drive #tb-jump, body.moto-drive #tb-spray, body.moto-drive #tb-crouch, body.moto-drive #tb-bas, body.moto-drive #tb-emote, body.moto-drive #tb-stamp, body.moto-drive #tb-hold { display: none !important; }
 .moto-btn { position: fixed; z-index: 24; display: none; align-items: center; justify-content: center; flex-direction: column; padding: 0; line-height: 1; border-radius: 50%; border: 2px solid #5dd6b6; background: rgba(20, 28, 40, 0.72); color: #7df5d3; font: 700 17px system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
 .moto-btn small { font-size: 9px; font-weight: 600; opacity: 0.75; margin-top: 3px; }
 body.moto-drive .moto-btn { display: flex; }

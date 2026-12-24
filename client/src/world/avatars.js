@@ -2,6 +2,7 @@ import { passe } from '../render/freeze.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { detail } from '../render/detail.js';
+import { emoteDe } from '../../../shared/emotes.js';
 
 // AVATARS RÉALISTES (Microsoft Rocketbox, licence MIT — voir
 // client/public/avatars/LICENSE-rocketbox.md) : passants et PNJ causeurs.
@@ -225,6 +226,17 @@ function loadVie(sex) {
   }
   return vie.get(sex);
 }
+// EMOTES (shared/emotes.js) : fichier à part lui aussi, chargé quand quelqu'un en fait
+// une (560 Ko, tools/rocketbox/emotes.mjs)
+const emo = new Map(), emoPret = {};
+function loadEmo(sex) {
+  if (!emo.has(sex)) {
+    emo.set(sex, getLoader().then((l) => l.loadAsync(`/avatars/emo_${sex}.glb`)).then((g) => {
+      emoPret[sex] = Object.fromEntries(g.animations.map((c) => [c.name, c]));
+    }).catch((err) => { console.warn('Emotes indisponibles :', err?.message ?? err); emoPret[sex] = {}; }));
+  }
+  return emo.get(sex);
+}
 export const VIE_CLIPS = ['talk2', 'listen', 'listen2', 'laugh', 'phone', 'sms', 'look', 'wait', 'stroll', 'photo', 'wave'];
 
 // Précharge : ces avatars (et leurs animations) arrivent l'un après l'autre
@@ -332,12 +344,31 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   // Marche : la vitesse de lecture suit la vitesse au sol (la marche
   // Rocketbox fait ~1,35 m/s). speed > 0.3 → marche, sinon repos/causette.
   // `speed` arrive au format de human.js (m/s × 2,6) : on le ramène.
+  // EMOTE en cours : `group.userData.emote` = code réseau `em` (0 = aucune)
+  let emVu = 0, em = null, emT0 = 0, emLast = 0;
+  function suivreEmote(now) {
+    const v = group.userData.emote | 0;
+    if (v !== emVu) {
+      emVu = v;
+      const avant = em;
+      em = emoteDe(v); emT0 = now;
+      if (avant?.pose && avant !== em) relacherEmote();
+      if (em?.clip) {
+        if (emoPret[sexe]) act['e:' + em.clip]?.reset(); else loadEmo(sexe);
+      }
+    }
+    if (em?.clip && emoPret[sexe] && !act['e:' + em.clip]) {
+      const c = emoPret[sexe][em.clip];
+      if (c) act['e:' + em.clip] = mixer.clipAction(c);
+    }
+  }
   function animate(_phase, speed) {
     if (rag.on) return; // mort : le squelette appartient au ragdoll
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const v = speed / 2.6;
+    suivreEmote(now);
     // clip demandé par le passant (vie des rues) : chargé à la demande
     const want = group.userData.clip;
     if (want && !act[want]) {
@@ -351,6 +382,10 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     }
     if (seated) { /* reste assis */ } else if (group.userData.sit && act.sit) {
       to(act.sit, 0.3); // joueur distant assis dans son pédalo (equipement.js)
+    } else if (em?.clip && act['e:' + em.clip]) {
+      to(act['e:' + em.clip], 0.2);
+    } else if (em) {
+      to(act.idle, 0.2); // geste os par os (poserEmote), ou capture encore en chargement
     } else if (group.userData.crouch && act.crouch) {
       // accroupi (capture de mouvement : le bassin descend vraiment)
       to(act.crouch, 0.18);
@@ -386,6 +421,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     acc = 0;
     if (!adopte) group.position.y = group.userData.baseY ?? group.position.y;
     tenirMains();
+    if (em?.pose || emLast) poserEmote(now);
     group.userData.apres?.(); // visage animé (world/visage.js)
   }
   // MAINS SUR CE QU'ON TIENT, chez les AUTRES joueurs (guidon de motoneige :
@@ -467,6 +503,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   }
   function ragStart(dx, dz) {
     if (!rag.ok) return false;
+    if (modelY != null) { model.position.y = modelY; modelY = null; assisK = 0; } // (mort assis par terre)
+    if (em?.pose || flipOn) { relacherEmote(); flipOn = false; }
     group.updateWorldMatrix(true, true);
     const P = rag.p, Q = rag.q;
     RAG_BONES.forEach((b, i) => { b.getWorldPosition(_a); P[i * 3] = _a.x; P[i * 3 + 1] = _a.y; P[i * 3 + 2] = _a.z; });
@@ -606,43 +644,119 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     _h.copy(_t).multiplyScalar(d).sub(_e); // coude → poignet
     aimBone(ch[1], ch[2], _h.x, _h.y, _h.z);
   }
-  // DOIGT D'HONNEUR (deux éliminations d'affilée sur le même adversaire) :
-  // le bras gauche se lève, avant-bras dressé, et un poing au majeur tendu
-  // vient coiffer la main (les doigts du squelette ne sont pas pilotés un à
-  // un : la pièce rapportée fait le geste, lisible de loin).
-  let flipT = 0, flipLast = 0, flipProp = null;
+  // DOIGTS (24/12/2026) : `forme` = ce que fait chaque doigt, 1 = replié, 0 = tendu,
+  // rangés pouce, index, majeur, annulaire, auriculaire. Mêmes os que gripHand.
+  function poserDoigts(side, forme, k) {
+    const h = (side === 'l' ? arm.l : arm.r)[2];
+    const F = (h.userData.phalanges ??= (() => { const l = []; h.traverse((b) => { const m = b !== h && /Finger(\d)(\d?)/i.exec(b.name); if (m) l.push([b, b.quaternion.clone(), +m[1]]); }); return l; })());
+    for (const [b, q0, n] of F) {
+      _q.setFromAxisAngle(_Z, (n === 0 ? 0.55 : 1.42) * forme[n]);
+      b.quaternion.copy(q0).multiply(_q);
+    }
+  }
+  const lieu = (b) => { b.updateWorldMatrix(true, false); b.getWorldPosition(_a); return group.worldToLocal(_a); };
+  // (à la 1re personne les bras de son propre corps sont réduits à rien : on n'y touche pas)
+  const brasVu = (ch) => { ch[0].getWorldPosition(_a); return _a.distanceTo(ch[1].getWorldPosition(_b)) > 0.08; };
+  // de quel côté pointe le coude en ce moment (vecteur unité, perpendiculaire à épaule → poignet)
+  const _cd = new THREE.Vector3(), _ax = new THREE.Vector3();
+  function coudeVers(ch, ep, po) {
+    _ax.copy(po).sub(ep).normalize();
+    _cd.copy(lieu(ch[1])).sub(ep);
+    _cd.addScaledVector(_ax, -_cd.dot(_ax));
+    return _cd.lengthSq() > 1e-6 ? _cd.normalize() : _cd.set(0, -0.3, 1).normalize();
+  }
+  const MAJEUR = [1, 1, 0, 1, 1], INDEX = [1, 0, 1, 1, 1];
+  // DOIGT D'HONNEUR : le bras se lève à côté de la tête (il dépasse du corps, on le voit
+  // de face comme de dos), dos de la main vers l'autre, majeur dressé — la main grossit
+  // un peu : lisible à 30 m. `k` 0 → 1.
+  function doigt(side, k, secousse) {
+    const s = side === 'l' ? -1 : 1, ch = side === 'l' ? arm.l : arm.r;
+    if (!brasVu(ch)) return;
+    group.getWorldQuaternion(_qg);
+    const ep = lieu(ch[0]).clone(), haut = ep.y + 0.3 + 0.07 * secousse; // (hauteur d'épaule du personnage)
+    const e = k * k * (3 - 2 * k);
+    const h0 = lieu(ch[2]).clone(), c0 = coudeVers(ch, ep, h0), q = Math.min(1, e * 2.5);
+    // (le coude quitte sa place au repos peu à peu : sinon, bras presque baissé, il
+    // s'écartait d'un coup, mains sur les hanches)
+    reach(ch, h0.x + (s * 0.4 - h0.x) * e, h0.y + (haut - h0.y) * e, h0.z + (-0.3 - h0.z) * e, c0.x + (s * 0.9 - c0.x) * q, c0.y + (-1 - c0.y) * q, c0.z + (0.1 - c0.z) * q);
+    if (e > 0.25) moi?.orientHand(side, 0, 1, 0.06, s, 0, 0);
+    poserDoigts(side, MAJEUR, e);
+    const g = 1 + 0.42 * e;
+    ch[2].scale.setScalar(g);
+    const maj = ch[2].userData.maj ??= ch[2].getObjectByName(`Bip01_${side.toUpperCase()}_Finger2`) ?? null;
+    maj?.scale.setScalar(1 + 0.22 * e);
+  }
+  function finDoigt(side) {
+    const ch = side === 'l' ? arm.l : arm.r;
+    ch[2].scale.setScalar(1);
+    ch[2].userData.maj?.scale.setScalar(1);
+    poserDoigts(side, [0, 0, 0, 0, 0], 0);
+  }
+  // Dans l'arène, deux éliminations d'affilée sur le même adversaire : la main gauche seule
+  // (la droite garde l'arme), 1,7 s, vu par tous (remotes.js)
+  let flipT = 0, flipLast = 0, flipOn = false;
   function poseFlip() {
-    if (flipT <= 0 || rag.on) { if (flipProp) flipProp.visible = false; return; }
+    if (flipT <= 0 || rag.on) { if (flipOn) { flipOn = false; finDoigt('l'); } return; }
     const now = performance.now();
     flipT -= Math.min(0.1, (now - flipLast) / 1000);
     flipLast = now;
-    if (!flipProp) {
-      flipProp = new THREE.Group();
-      const skin = new THREE.MeshLambertMaterial({ color: 0xcf9f7c });
-      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), skin);
-      fist.scale.set(1.2, 0.95, 0.95);
-      // rangée de phalanges repliées (le poing se lit comme un poing) et
-      // majeur EXAGÉRÉ, lisible à 30 m
-      const knuckles = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.07, 3, 8), skin);
-      knuckles.rotation.z = Math.PI / 2;
-      knuckles.position.set(0, 0.035, -0.035);
-      const majeur = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.13, 3, 8), skin);
-      majeur.position.y = 0.12;
-      flipProp.add(fist, knuckles, majeur);
-      flipProp.traverse((o) => { o.frustumCulled = false; });
-      group.add(flipProp);
+    flipOn = true;
+    const t = 1.7 - Math.max(0, flipT);
+    doigt('l', Math.min(1, t / 0.22) * Math.min(1, Math.max(0, flipT) / 0.22), secousses(t - 0.3));
+  }
+  // deux coups de poignet secs
+  const secousses = (t) => (t > 0 && t < 0.72 ? Math.max(0, Math.sin((t / 0.36) * Math.PI * 2 - 0.6)) : 0);
+
+  // EMOTES ÉCRITES OS PAR OS (shared/emotes.js `pose`), après l'animation de repos
+  const jambe = {
+    l: [bone('Bip01_L_Thigh'), bone('Bip01_L_Calf'), bone('Bip01_L_Foot')],
+    r: [bone('Bip01_R_Thigh'), bone('Bip01_R_Calf'), bone('Bip01_R_Foot')],
+  };
+  const canSit = [...jambe.l, ...jambe.r].every(Boolean);
+  let assisK = 0, modelY = null;
+  function poserEmote(now) {
+    const t = (now - emT0) / 1000, dt = Math.min(0.2, (now - (emLast || now)) / 1000);
+    emLast = now;
+    if (!canPose) return;
+    const pose = em?.pose;
+    if (pose === 'doigt') {
+      // la droite d'abord, puis l'autre : pas de jaloux
+      const fin = Math.min(1, Math.max(0, (em.duree - t) / 0.3));
+      doigt('r', Math.min(1, t / 0.24) * fin, secousses(t - 0.32));
+      if (t > 1.15) doigt('l', Math.min(1, (t - 1.15) / 0.24) * fin, secousses(t - 1.45));
+    } else if (pose === 'montrer' && brasVu(arm.r)) {
+      group.getWorldQuaternion(_qg);
+      const k = Math.min(1, t / 0.28) * Math.min(1, Math.max(0, (em.duree - t) / 0.35)), e = k * k * (3 - 2 * k);
+      const ep = lieu(arm.r[0]).clone(), h0 = lieu(arm.r[2]).clone(), v = 0.03 * secousses(t - 0.4);
+      reach(arm.r, h0.x + (ep.x + 0.02 - h0.x) * e, h0.y + (ep.y + 0.08 + v - h0.y) * e, h0.z + (ep.z - 0.7 - h0.z) * e, 0.6, -1, 0);
+      if (e > 0.25) moi?.orientHand('r', 0.02, 0.1, -1, -0.75, 0.65, 0);
+      poserDoigts('r', INDEX, e);
     }
-    const t = 1 - Math.max(0, flipT) / 1.7;
-    const up = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.15);
+    assisK += ((pose === 'assis' && canSit ? 1 : 0) - assisK) * (1 - Math.exp(-dt * 9));
+    if (assisK > 0.01) assis(assisK);
+    else if (modelY != null) { model.position.y = modelY; modelY = null; }
+    if (!em?.pose && modelY == null) emLast = 0; // tout est relâché
+  }
+  function relacherEmote() { finDoigt('l'); finDoigt('r'); }
+  // Assis en tailleur : le bassin descend, genoux ouverts, chevilles croisées, mains sur les genoux
+  function assis(k) {
+    if (modelY == null) modelY = model.position.y;
+    model.position.y = modelY;
+    group.updateMatrixWorld(true);
+    const hL = lieu(jambe.l[0]).clone(), hR = lieu(jambe.r[0]).clone();
+    const bas = 0.17; // hauteur des hanches, assis
+    model.position.y = modelY - (hL.y - bas) * k / Math.max(1e-3, group.scale.y);
+    group.updateMatrixWorld(true);
     group.getWorldQuaternion(_qg);
-    // (repère du groupe : -z = devant, -x = à gauche du personnage)
-    aimBone(arm.l[0], arm.l[1], -0.3, -0.55 + 0.8 * up, -0.75);
-    aimBone(arm.l[1], arm.l[2], -0.05, -0.3 + 1.3 * up, -0.35);
-    arm.l[2].updateWorldMatrix(true, false);
-    arm.l[2].getWorldPosition(_a);
-    group.worldToLocal(_a);
-    flipProp.position.set(_a.x, _a.y + 0.05, _a.z);
-    flipProp.visible = flipT > 0 && up > 0.5;
+    const e = k * k * (3 - 2 * k);
+    for (const [c, s, h, av] of [['l', -1, hL, 0.2], ['r', 1, hR, 0.36]]) {
+      const f0 = lieu(jambe[c][2]).clone(); // pied au repos (déjà descendu)
+      reach(jambe[c], f0.x + (-s * 0.13 - f0.x) * e, f0.y + (0.09 - f0.y) * e, f0.z + (-av - f0.z) * e, s * 1.0, 0.42, -0.35);
+      const g = lieu(jambe[c][1]).clone();
+      if (!brasVu(arm[c])) continue;
+      const m0 = lieu(arm[c][2]).clone();
+      reach(arm[c], m0.x + (g.x - s * 0.02 - m0.x) * e, m0.y + (g.y + 0.09 - m0.y) * e, m0.z + (g.z + 0.05 - m0.z) * e, s * 0.8, -0.5, 0.6);
+    }
   }
   // MORT-VIVANT (mode zombies de l'arène) : peau verdâtre et vêtements
   // délavés, crasse et taches de sang (patch du shader des matériaux de

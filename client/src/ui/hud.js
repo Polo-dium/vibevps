@@ -50,8 +50,8 @@ export function createUi() {
       clic tirer · clic droit viser à l'épaule · Tab scores (arène) · <b>N commandes (touches, manette)</b><br>
       Arène : A grenade · W fumigène (touches physiques Q et Z d'un clavier anglais)<br>
       F bombe de peinture (clic = graffiti, molette = couleur) · G poser ton tag<br>
-      T éditeur de tags · 1 arme · 2 changer d'arme · R recharger · 3/4/5 emotes<br>
-      M carte · B enceinte · J jetpack (ranger/sortir) · L classements/succès · C photo · O graphismes · P admin
+      T éditeur de tags · 1 arme · 2 changer d'arme · R recharger · 3 emotes (maintenu + souris) · 5 🖕<br>
+      M carte · B enceinte / radio (maintenu : couper) · J jetpack (ranger/sortir) · L classements/succès · C photo · O graphismes · P admin
     </div>`;
   document.body.appendChild(hud);
   const vignette = document.createElement('div');

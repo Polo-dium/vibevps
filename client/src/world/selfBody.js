@@ -107,6 +107,7 @@ export function createSelfBody(ctx, { controls, getName }) {
     lastX = p.x; lastZ = p.z;
     speed += (Math.min(v, 12) - speed) * Math.min(1, dt * 10);
     g.userData.crouch = pose ? !!pose.crouch : controls.crouched;
+    g.userData.emote = pose?.emote ?? 0; // (world/emotes.js)
     g.userData.baseY = pose?.y ?? p.y;
     body.animate(0, pose ? 0 : (controls.onGround ? speed : 0) * 2.6);
     for (const [bone, scale, n] of hidden) {

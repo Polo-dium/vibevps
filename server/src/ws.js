@@ -7,6 +7,7 @@ import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
+import { emValide } from '../../shared/emotes.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
@@ -180,6 +181,7 @@ export function setupWs(httpServer) {
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
         me.cr = msg.cr ? 1 : 0; // accroupi (optionnel)
+        me.em = emValide(msg.em); // emote en cours (shared/emotes.js), optionnel
         // atouts visibles des autres (bits : 1 = pied léger, 2 = fantôme) et
         // penché (−1..1 → −10..10), champs optionnels
         me.pk = Math.min(7, Math.max(0, Math.floor(Number(msg.pk) || 0)));

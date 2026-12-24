@@ -9,6 +9,8 @@ import { goneContext } from './quests.js';
 import { PASSANTS } from '../../shared/passants.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
+import { consigneHeure } from '../../shared/horloge.js';
+import { consigneMicro, phraseMicro } from '../../shared/micro.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
 const DODGE = [
@@ -193,6 +195,8 @@ export async function npcTalk(player, npc, message, scene = {}) {
 
   const now = Date.now();
   const qd = gate(player);
+  const autres = (scene.micro && Array.isArray(scene.autres) ? scene.autres : []).slice(0, 3)
+    .map((a) => String(a ?? '').replace(/[«»\s]+/g, ' ').trim().slice(0, 240)).filter((a) => a && a !== text && !blocked(a));
 
   const key = `${player.id}:${npc}`;
   const convo = convos.get(key) ?? { msgs: [], t: now };
@@ -207,7 +211,8 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const mission = m && m.npc === npc
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
+  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {
@@ -218,7 +223,8 @@ export async function npcTalk(player, npc, message, scene = {}) {
       thinking: { type: 'disabled' },
       output_config: { effort: 'low' },
       system,
-      messages: msgs,
+      // (les autres écoutes du micro ne restent pas dans l'historique)
+      messages: autres.length ? [...msgs.slice(0, -1), { role: 'user', content: phraseMicro(text, autres) }] : msgs,
     });
   } catch (err) {
     qd.n--; dayCount--; // un échec ne coûte rien au joueur

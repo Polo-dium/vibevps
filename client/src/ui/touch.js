@@ -7,7 +7,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 // Contrôles tactiles : joystick gauche (déplacement), glisser à droite (regard),
 // boutons d'action. Activé uniquement sur écran tactile.
 export function createTouchControls({
-  controls, weapon, spray, tagEditor, ui, voice, capture, emote,
+  controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
   admin, report, idees, quartiers, crewInfo, clip, enquete, invite, quality, throwNade, inArena, toggleWalkView,
 }) {
@@ -37,7 +37,7 @@ export function createTouchControls({
     <button class="tbtn plane-camera" id="tb-camera">CAM</button>
     <div class="car-pedals" id="car-pedals">
       <button class="tbtn car-pedal" id="tb-horn">📯</button>
-      <button class="tbtn car-pedal" id="tb-autoradio" aria-label="Station de radio suivante">📻</button>
+      <button class="tbtn car-pedal" id="tb-autoradio" aria-label="Radio : appui bref, station suivante ; maintenu, couper ou remettre">📻</button>
       <button class="tbtn car-pedal" id="tb-hbrake">DRIFT</button>
       <button class="tbtn car-pedal" id="tb-brake">FREIN<small>arrière</small></button>
       <button class="tbtn car-pedal" id="tb-gas">GAZ</button>
@@ -184,7 +184,8 @@ export function createTouchControls({
       <button class="tbtn tbtn-nade" id="tb-nade">💣</button>
       <button class="tbtn" id="tb-aim">VISER</button>
       <button class="tbtn" id="tb-crouch">BAS</button>
-      <button class="tbtn" id="tb-emote">😜</button>
+      <button class="tbtn" id="tb-emote" aria-label="Emotes : glisse vers un geste, ou touche">😜</button>
+      <button class="tbtn" id="tb-bas" aria-label="S'accroupir, se relever">BAS</button>
       <button class="tbtn" id="tb-stamp">🖼</button>
       <button class="tbtn" id="tb-spray">TAG</button>
       <button class="tbtn" id="tb-use">E</button>
@@ -364,7 +365,9 @@ export function createTouchControls({
     const up = (e) => { e.preventDefault?.(); hb.classList.remove('on'); controls.setHandbrake(false); };
     hb.addEventListener('touchend', up, { passive: false });
     hb.addEventListener('touchcancel', up, { passive: true });
-    root.querySelector('#tb-autoradio').addEventListener('touchstart', (e) => { e.preventDefault(); radioAuto?.(); }, { passive: false });
+    const ar = root.querySelector('#tb-autoradio'); // appui bref : station suivante ; maintenu : couper / remettre
+    ar.addEventListener('touchstart', (e) => { e.preventDefault(); radioAuto?.(true); }, { passive: false });
+    for (const t of ['touchend', 'touchcancel']) ar.addEventListener(t, (e) => { e.preventDefault?.(); radioAuto?.(false); }, { passive: false });
     root.querySelector('#tb-horn').addEventListener('touchstart', (e) => { e.preventDefault(); controls.horn(); }, { passive: false });
   }
   let wasCar = false;
@@ -412,6 +415,7 @@ export function createTouchControls({
     root.classList.toggle('arena-mode', Boolean(editing || inArena?.()));
     root.querySelector('#tb-aim')?.classList.toggle('active', weapon.ads > 0.5);
     root.querySelector('#tb-crouch')?.classList.toggle('active', Boolean(controls.crouched));
+    root.querySelector('#tb-bas')?.classList.toggle('active', Boolean(controls.crouched));
     root.classList.toggle('fly-mode', Boolean(controls.flying));
     root.querySelector('#tb-hold')?.classList.toggle('active', Boolean(controls.hovering));
     requestAnimationFrame(syncPlaneUi);
@@ -428,7 +432,7 @@ export function createTouchControls({
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
     use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'],
-    nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'], holster: ['#tb-holster'],
+    bas: ['#tb-bas'], nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'], holster: ['#tb-holster'],
   };
   let layout = null;
   try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch { /* défaut */ }
@@ -719,8 +723,23 @@ export function createTouchControls({
     if (spray.setColor(Number(button.dataset.sprayColor))) renderSprayPalette();
   });
 
-  let emoteIdx = 0;
-  bind('#tb-emote', () => emote?.(emoteIdx++ % 3)); // fait défiler les emotes
+  { // ROUE DES EMOTES (ui/roue.js) : garder le doigt et glisser vers un geste, ou toucher deux fois
+    const b = root.querySelector('#tb-emote');
+    let doigt = null;
+    b.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      doigt = { id: t.identifier, x: t.clientX, y: t.clientY };
+      emotes?.roue.ouvrir();
+    }, { passive: false });
+    b.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) if (doigt && t.identifier === doigt.id) emotes?.roue.viser(t.clientX - doigt.x, t.clientY - doigt.y);
+      e.preventDefault();
+    }, { passive: false });
+    const fin = (e) => { for (const t of e.changedTouches) if (doigt && t.identifier === doigt.id) { doigt = null; emotes?.roue.relacher(); } };
+    b.addEventListener('touchend', (e) => { e.preventDefault(); fin(e); }, { passive: false });
+    b.addEventListener('touchcancel', fin, { passive: true });
+  }
   // SAUT : en vol (jetpack ou avion) le maintien = poussée, sinon saut
   // simple. En jetpack, GLISSER le doigt vers le haut depuis ce bouton
   // enclenche HOLD : l'altitude est maintenue, on circule librement.
@@ -786,6 +805,7 @@ export function createTouchControls({
   bind('#tb-ping', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', key: 'h' })));
   bind('#tb-aim', () => weapon.toggleAds());
   bind('#tb-crouch', () => controls.toggleCrouch());
+  bind('#tb-bas', () => controls.toggleCrouch()); // le même, sans arme en main (24/12/2026)
   bind('#tb-spray', () => spray.toggleMode()); // mode bombe de peinture
   bind('#tb-stamp', () => spray.stampTag());
   tap('#tb-color', () => setSprayPaletteOpen(sprayPalette.classList.contains('hidden')));

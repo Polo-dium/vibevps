@@ -5,7 +5,9 @@ import { lyonXZ } from './squares.js';
 // LES RADIOS DANS LE JEU (22/12/2026, demande de Polo) :
 // - AUTORADIO de toutes les voitures conduites (B ou 📻) : station de la
 //   voiture, ou celle qu'on a choisie (gardée d'une fois sur l'autre) ; les
-//   autres joueurs l'entendent (champ réseau `mus` existant) ;
+//   autres joueurs l'entendent (champ réseau `mus` existant). COUPER / REMETTRE
+//   (24/12/2026, demande de Polo) : 📻 ou B maintenu, ou le bouton du bandeau ;
+//   retenu d'une voiture à l'autre, un appui bref la rallume ;
 // - VOITURES DES PNJ : une sur deux environ a la radio, étouffée par les
 //   vitres, on l'entend quand elle passe ou attend au feu ;
 // - TERRASSES et Café des Gones : bouchon le jour, blues le soir ;
@@ -21,8 +23,11 @@ const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch { /* stocka
 
 export function createRadiosVille(ctx, { controls, state, env, ville, parle: enTrainDeParler }) {
   const moi = creerPoste(), auto = creerPoste(), lieu = creerPoste();
-  let choix = lire('lyon_radio'); // null = station de la voiture ; '0' = éteinte
-  choix = choix == null || !(+choix >= 0 && +choix <= STATIONS.length) ? null : +choix;
+  // `lyon_radio` : station choisie, '0' = coupée ; `lyon_radio_avant` : celle d'avant la coupure
+  const valide = (v) => (+v >= 1 && +v <= STATIONS.length ? +v : null);
+  let coupee = lire('lyon_radio') === '0', choix = valide(lire('lyon_radio')) ?? valide(lire('lyon_radio_avant')); // null = station de la voiture
+  const retenir = () => { ecrire('lyon_radio', coupee ? '0' : String(choix ?? '')); ecrire('lyon_radio_avant', String(choix ?? '')); document.body.classList.toggle('radio-coupee', coupee); };
+  document.body.classList.toggle('radio-coupee', coupee);
   let rue = lire('lyon_radios_rue') !== '0';
   let vehicule = null, maStation = 0, tick = 0;
   let suivie = null, endroit = null, titreVu = '';
@@ -36,9 +41,15 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
   function montrer(st, titre) {
     hud.textContent = '';
     const b = document.createElement('b'), s = document.createElement('span');
-    b.textContent = st ? `${st.emoji} ${st.nom}` : '📻 —';
+    b.textContent = st ? `${st.emoji} ${st.nom}` : '🔇 Radio coupée';
     s.textContent = st ? `${titre} · ${st.genre}` : '';
-    hud.append(b, s);
+    const c = document.createElement('button');
+    c.textContent = st ? '🔇 Couper' : '📻 Rallumer';
+    c.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true }); // (ni regard ni volant pour ce doigt)
+    c.onclick = () => basculer();
+    const t = document.createElement('i');
+    t.textContent = st ? 'B : suivante · B maintenu : couper' : 'B : rallumer';
+    hud.append(b, s, c, t);
     hud.classList.add('on');
     clearTimeout(cache);
     cache = setTimeout(() => hud.classList.remove('on'), 4500);
@@ -50,17 +61,30 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
   };
   const parDefaut = (v) => stationVoiture(hachage(v.rig?.paint ?? 7, (v.kind ?? '').length * 31), { nuit: env.night > 0.5, montagne: !!ville });
 
-  // Station suivante (… → 10 → éteinte → 1)
-  function suivante() {
-    const v = enVoiture();
-    if (!v) return false;
-    maStation = (maStation + 1) % (STATIONS.length + 1);
-    choix = maStation;
-    ecrire('lyon_radio', String(choix));
-    const o = moi.regler(maStation, maStation ? NIVEAU.moi : 0, { recherche: true });
+  const voulue = (v) => (coupee ? 0 : choix ?? parDefaut(v));
+  function mettre(v, recherche) {
+    retenir();
+    maStation = voulue(v);
+    const o = moi.regler(maStation, maStation ? NIVEAU.moi : 0, { recherche });
     titreVu = o?.titre ?? '';
     montrer(stationDe(maStation), titreVu);
     return true;
+  }
+  // Station suivante (… → 10 → 1) ; radio coupée : on la rallume où elle était
+  function suivante() {
+    const v = enVoiture();
+    if (!v) return false;
+    if (coupee) return basculer();
+    choix = (maStation % STATIONS.length) + 1;
+    return mettre(v, true);
+  }
+  // Couper / remettre, tout de suite
+  function basculer() {
+    const v = enVoiture();
+    if (!v) return false;
+    coupee = !coupee;
+    navigator.vibrate?.(14);
+    return mettre(v, false);
   }
 
   // --- Lieux fixes -----------------------------------------------------------
@@ -134,7 +158,7 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
     const v = enVoiture();
     if (v !== vehicule) {
       vehicule = v;
-      maStation = v ? (choix ?? parDefaut(v)) : 0;
+      maStation = v ? voulue(v) : 0;
       titreVu = '';
     }
     // l'enceinte portable, si elle joue déjà, garde la place
@@ -164,7 +188,7 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
   }
 
   return {
-    update, suivante, enVoiture: () => !!enVoiture(),
+    update, suivante, basculer, enVoiture: () => !!enVoiture(),
     get rue() { return rue; },
     basculerRue() { rue = !rue; ecrire('lyon_radios_rue', rue ? '1' : '0'); return rue; },
     /** ce que l'autoradio du joueur affiche sur un écran de bord (null = éteint) */
