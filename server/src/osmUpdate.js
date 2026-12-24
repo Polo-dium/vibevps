@@ -88,7 +88,7 @@ export function startToitsAutoUpdate(target) {
 // ville publiée sur la branche `villes-data` est récupérée au démarrage puis
 // toutes les 6 h dans server/data/villes/ (hors git). VILLES_AUTO_UPDATE=0
 // pour couper.
-export const VILLES = ['chamonix'];
+export const VILLES = ['chamonix', 'montsdor'];
 const VILLES_URL = 'https://raw.githubusercontent.com/Polo-dium/vibevps/villes-data/';
 export function startVillesAutoUpdate(dir) {
   if (process.env.VILLES_AUTO_UPDATE === '0') return;

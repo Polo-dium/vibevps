@@ -156,7 +156,7 @@ export function createGoneQuest(ctx, { onXp } = {}) {
     const p = ctx.playerPos?.();
     if (!p || !st) return;
     // une fois par visite, tant que l'enquête n'est pas commencée
-    if (annonce > 0 && (annonce -= dt) <= 0 && st.step === 0 && !ctx.inHiFi && !state.tournage && !ctx.guide?.active) {
+    if (annonce > 0 && (annonce -= dt) <= 0 && st.step === 0 && !ctx.inHiFi && !ctx.ville && !state.tournage && !ctx.guide?.active) {
       ctx.notify?.(L('🃏 Une énigme t’attend : Monsieur Gaspard, le bouquiniste du quai de la Pêcherie. Menu → Enquête pour t’y faire guider.', '🃏 A riddle awaits: Monsieur Gaspard, the bookseller on quai de la Pêcherie. Menu → Investigation to be guided there.'));
     }
     if ((tb += dt) < 0.25) return;

@@ -59,18 +59,19 @@ export function flattenColored(source, { material } = {}) {
 // Bellecour, qui suit l'axe de la Presqu'île. Les colliders restent des
 // boîtes alignées sur les axes : un mur long est donc découpé en cellules
 // d'environ 1 m AVANT rotation (sinon sa boîte englobante barrerait tout).
-export function rotatedCtx(ctx, cx, cz, yaw) {
+// `y` : sol du constructeur (tout est relevé d'autant).
+export function rotatedCtx(ctx, cx, cz, yaw, y = 0) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const apply = (x, z) => [cx + (x - cx) * c + (z - cz) * s, cz - (x - cx) * s + (z - cz) * c];
   const group = new THREE.Group();
   const [ox, oz] = apply(0, 0);
   group.rotation.y = yaw;
-  group.position.set(ox, 0, oz);
+  group.position.set(ox, y, oz);
   ctx.scene.add(group);
   const pushBox = (b) => {
     const pts = [[b.minX, b.minZ], [b.maxX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.maxZ]].map(([x, z]) => apply(x, z));
     ctx.colliders.push({
-      ...b,
+      ...b, ...(y ? { minY: (b.minY ?? 0) + y, maxY: b.maxY + y } : null),
       minX: Math.min(...pts.map((p) => p[0])), maxX: Math.max(...pts.map((p) => p[0])),
       minZ: Math.min(...pts.map((p) => p[1])), maxZ: Math.max(...pts.map((p) => p[1])),
     });

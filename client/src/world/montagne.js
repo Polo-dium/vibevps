@@ -47,7 +47,7 @@ const LOD_D = [4200, 11000]; // au-delà : finesse suivante
 const SKIRT = 60;
 
 // ------------------------------------------------------------ relief
-function decodeGrid(g) {
+export function decodeGrid(g) {
   if (g.h) return g; // grille déjà en mètres (monde généré : world/routeAlpes.js)
   const bin = atob(g.data);
   const u8 = new Uint8Array(bin.length);
@@ -58,7 +58,7 @@ function decodeGrid(g) {
   return { n: g.n, res: g.res, half: g.half, h: f };
 }
 // interpolation à deux triangles par maille (même découpe que les carreaux)
-function sampler(G) {
+export function sampler(G) {
   const { n, res, half, h } = G;
   return (x, z) => {
     const fx = (x + half) / res, fz = (z + half) / res;
@@ -81,7 +81,7 @@ const SNOW_LINE = { hiver: 0, printemps: 1700, ete: 2900, automne: 2300 };
 const LIGNE = { value: 0 }; // (uniforme partagé : posé par buildMontagne)
 
 // rectangle d'aire minimale d'un contour (côtés pris dans les arêtes)
-function minRect(p) {
+export function minRect(p) {
   let best = null;
   for (let i = 0; i < p.length; i += 2) {
     const j = (i + 2) % p.length;

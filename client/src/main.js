@@ -184,10 +184,10 @@ async function boot() {
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
   // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
-  const VILLE = ['chamonix', 'route'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
+  const VILLE = ['chamonix', 'route', 'montsdor'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
   // positions envoyées par un joueur d'un autre monde, décalées (net.js) : on
   // ne voit que les joueurs du même monde
-  const VILLE_OFFSET = VILLE === 'route' ? 120000 : 60000;
+  const VILLE_OFFSET = VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
   const villePromise = VILLE === 'route'
     ? new Promise((resolve, reject) => {
         // (worker : ~1,2 s de calcul qui ne figent plus la page — ni celle qui
@@ -263,7 +263,7 @@ async function boot() {
   const inviteFriend = new URLSearchParams(location.search).get('ami');
 
   // État partagé du monde
-  loading.set(VILLE ? 'Les autres skieurs arrivent…' : 'Chargement de Bellecour…', 68);
+  loading.set(VILLE === 'montsdor' ? 'Les pilotes arrivent…' : VILLE ? 'Les autres skieurs arrivent…' : 'Chargement de Bellecour…', 68);
   let worldState;
   try {
     const result = await worldStatePromise;
@@ -526,7 +526,7 @@ async function boot() {
     // montagne : on voit les sommets à 40 km, la brume est celle de l'air pur
     if (ctx.ville) {
       ctx.viewDistance = Math.max(preset.viewDistance, 2000);
-      const density = fogDensityFor(60000);
+      const density = fogDensityFor(VILLE === 'montsdor' ? 2400 : 60000); // (Monts d'Or : altitudes absolues, où la brume en hauteur est divisée par sept ; Lyon à 9 km se lit dans la brume, la plaine s'y fond)
       ctx.fogBaseDensity = density;
       if (scene.fog instanceof THREE.FogExp2) scene.fog.density = density;
       else scene.fog = new THREE.FogExp2(scene.fog?.color ?? skyColor, density);
@@ -746,7 +746,7 @@ async function boot() {
 
   // Vrai Lyon (données OpenStreetMap) si le fichier a été généré sur le
   // serveur avec tools/fetch-osm.mjs, sinon ville procédurale.
-  loading.set(VILLE === 'route' ? 'On sculpte les montagnes…' : VILLE ? 'Le massif du Mont Blanc sort de la brume…' : 'Construction des quais et des rues…', 74);
+  loading.set(VILLE === 'route' ? 'On sculpte les montagnes…' : VILLE === 'montsdor' ? 'On taille la pierre dorée…' : VILLE ? 'Le massif du Mont Blanc sort de la brume…' : 'Construction des quais et des rues…', 74);
   await nextPaint();
   const osmData = await osmPromise;
   const villeData = VILLE ? await villePromise : null;
@@ -755,7 +755,8 @@ async function boot() {
     ctx.detail = quality.level;
     ctx.camera = camera;
     ctx.buildPause = async (label, pct) => { loading.set(label, pct); await yieldTask(); };
-    await buildMontagne(ctx, villeData);
+    if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
+    else await buildMontagne(ctx, villeData);
     if (villeData.course) {
       await ctx.buildPause('La course…', 94);
       const { buildCourse } = await import('./world/routeAlpes.js');
@@ -767,7 +768,9 @@ async function boot() {
     camera.updateProjectionMatrix();
     net.setWorldOffset(VILLE_OFFSET);
     applyViewDistance(quality.preset);
-    ui.toast(villeData.course
+    ui.toast(VILLE === 'montsdor'
+      ? '🍇 Les Monts d’Or ! Course de côte de Limonest : E pour prendre ta machine, franchis la ligne, le chrono part. Relief IGN, cartes © OpenStreetMap'
+      : villeData.course
       ? '🏁 Course Lyon → Mont Blanc ! Prends ta machine (E ; voiture ou moto au panneau), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
       : `🏔️ Bienvenue à ${villeData.nom} — relief : Terrarium (AWS), données © OpenStreetMap`, 9000);
   } else if (osmData?.buildings?.length > 50) {
@@ -1103,7 +1106,10 @@ async function boot() {
   idees.surChange(arcade.peindrePanneaux);
 
   // (monde hors de Lyon : ni stand de tir, ni pétanque, ni parkour de Bellecour)
-  const range = ctx.ville ? { update() {} } : buildRange(RANGE.rot ? rotatedCtx(ctx, RANGE.rot.cx, RANGE.rot.cz, RANGE.rot.yaw) : ctx, {
+  // (sauf le stand de tir de la montée du Mont Verdun : world/standVerdun.js)
+  const stand = ctx.montsDor?.stand;
+  if (stand) Object.assign(RANGE, stand.range);
+  const range = ctx.ville && !stand ? { update() {} } : buildRange(RANGE.rot ? rotatedCtx(ctx, RANGE.rot.cx, RANGE.rot.cz, RANGE.rot.yaw, stand?.y ?? 0) : ctx, {
     onEquipWeapon: () => weapon.toggle(true),
     onSessionEnd: async ({ score, hits, shots, accuracy }) => {
       ui.setRange(null);
@@ -3628,9 +3634,18 @@ async function boot() {
   }
   suivreDemarrage({ renderer, quality, gpuName, montrer: new URLSearchParams(location.search).has('chrono') });
   loading.done();
-  tutorial.start();
+  // MONTS D'OR : la salle d'arcade, Momo et le castelet de Bellecour tomberaient en pleine forêt (et leurs
+  // invites avec) — le reste du monde garde ses bornes à Lyon
+  if (VILLE === 'montsdor') {
+    const ici = (o) => Math.hypot(o.x, o.z) < 150, vider = (L) => { for (let i = L.length - 1; i >= 0; i--) if (ici(L[i])) L.splice(i, 1); };
+    vider(ctx.interactables);
+    for (const id of ['arcade', 'armurier', 'guignol']) { const i = ctx.pois.findIndex((q) => q.id === id); if (i >= 0) ctx.pois.splice(i, 1); }
+    for (let i = ctx.pois.length - 1; i >= 0; i--) if (/^jetpack/.test(ctx.pois[i].id)) ctx.pois.splice(i, 1);
+    for (const o of scene.children) if (o.isGroup && (o.position.x || o.position.z) && ici(o.position)) o.visible = false;
+  }
+  if (!VILLE) tutorial.start(); // (« Prends tes marques à Bellecour » : à Lyon seulement)
 
-  ui.toast(`Bienvenue à Lyon ! La salle d’arcade est ${ctx.belleRot ? 'dans le pavillon de pierre, au sud-est de la place Bellecour' : 'au nord de Bellecour'}.`);
+  if (!VILLE) ui.toast(`Bienvenue à Lyon ! La salle d’arcade est ${ctx.belleRot ? 'dans le pavillon de pierre, au sud-est de la place Bellecour' : 'au nord de Bellecour'}.`);
   // Signale le palier auto-détecté seulement s'il a réduit la qualité (rien
   // à dire pour une machine costaud qui tourne déjà en Élevé par défaut).
   if (quality.level !== 'eleve') {

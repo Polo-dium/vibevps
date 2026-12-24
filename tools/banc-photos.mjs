@@ -108,6 +108,22 @@ const LIEUX = {
   choulans1: { x: -1460, z: -67, yaw: 3.14, pitch: -0.1 }, // carrefour en pente, voitures (capture de Polo)
   bellecourpolo: { x: -8, z: 11, yaw: 0, pitch: -0.35 }, // stabilisé de Bellecour (capture de Polo, bandes noires)
   burdeau: { x: -40, z: -1381, yaw: 1.4, pitch: -0.2 }, // rue Burdeau (23 %) : voitures garées penchées sur la pente
+  // MONTS D'OR (--query=ville=montsdor, world/montsdor.js) : mètres réels, Limonest à l'ouest
+  ordepart: { x: 0, z: 0, js: 'const s = g.ctx.villeSpawn; g.controls.teleport(s.x, s.y, s.z, s.ry); g.controls.setLook(s.ry + 0.35, -0.05);' },
+  orair: { x: -2350, z: 420, hauteur: '+230', yaw: -0.95, pitch: -0.3 }, // Limonest et la montée
+  orlacets: { x: -1900, z: -420, hauteur: '+150', yaw: -1.35, pitch: -0.5 },
+  orchateau: { x: -1588, z: -20, hauteur: '+14', yaw: -0.85, pitch: -0.1 },
+  orchateau2: { x: -1534, z: -61, yaw: -0.785, pitch: 0.12 }, // sur la terrasse, face au portail
+  orcour: { x: -1512, z: -83, yaw: -1.6, pitch: 0.2 },
+  orroute: { x: 0, z: 0, js: 'const C = g.ctx.course.data, i = 560, x = C.xs[i], z = C.zs[i], y = Math.atan2(C.xs[i] - C.xs[i + 6], C.zs[i] - C.zs[i + 6]); g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.2, z, y); g.controls.setLook(y, -0.05);' },
+  orroute2: { x: 0, z: 0, js: 'const C = g.ctx.course.data, i = 1080, x = C.xs[i], z = C.zs[i], y = Math.atan2(C.xs[i] - C.xs[i + 6], C.zs[i] - C.zs[i + 6]); g.controls.teleport(x, g.ctx.terrainHeight(x, z) + 0.2, z, y); g.controls.setLook(y, -0.05);' },
+  orstand: { x: -1753, z: -309, yaw: Math.PI / 2, pitch: -0.05 },
+  orepingle: { x: -1722, z: -339, yaw: 1.75, pitch: -0.02 },
+  orlyon: { x: -60, z: 420, hauteur: '+70', yaw: Math.PI + 0.12, pitch: -0.1 }, // Lyon depuis le Mont Thou
+  oralpes: { x: 500, z: 300, hauteur: '+60', yaw: -1.6, pitch: -0.05 }, // les Alpes, au-dessus de la Saône
+  orvillage: { x: -82, z: 2999, yaw: 0.4, pitch: 0.02 }, // Saint-Didier
+  orpoley: { x: 60, z: -2010, hauteur: '+40', yaw: 0.6, pitch: -0.35 }, // Poleymieux
+  orbois: { x: -700, z: -560, yaw: 1.2, pitch: 0 },
   // CHAMONIX (?ville=chamonix, world/montagne.js) : mètres réels, Mont Blanc au sud (z ≈ +10 km)
   chamonix: { x: -7.7, z: 17.1, js: 'const s = g.ctx.villeSpawn; g.controls.setLook(s.ry, 0.15);' }, // le bourg (départ du jeu), vue vers le Mont Blanc
   chamair: { x: 600, z: -2600, hauteur: '+420', yaw: Math.PI + 0.25, pitch: -0.12 }, // la vallée d'en haut, le massif en face

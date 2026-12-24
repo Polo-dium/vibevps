@@ -11,7 +11,7 @@ on:
         description: 'Mondes à refaire (les autres gardent leur version publiée)'
         default: 'chamonix montsdor'
   push:
-    branches: [claude/monts-dor]
+    branches: [donnees/villes] # (pousser l'outil sur cette branche refait les données ; une fusion en production n'y touche pas)
     paths: [tools/fetch-ville.mjs, .github/workflows/villes.yml]
 
 permissions:
