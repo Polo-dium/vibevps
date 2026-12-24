@@ -22,6 +22,8 @@ import { decoderCouzon, RECT } from './couzonRelief.js';
 import { buildCouzon, BIV } from './couzon.js';
 import { createGrimpe } from './grimpe.js';
 import { buildBivouac } from './bivouac.js';
+import { TERRAINS as FORT_TERRAINS, PERCES as FORT_PERCES, sansArbre as fortSansArbre } from './fort/plan.js';
+import { buildFort } from './fort/index.js';
 
 const TILE = 900, LODS = [10, 20, 45, 90], LOD_D = [420, 1700, 4000];
 const LIFT = 0.11; // ruban de chaussée au-dessus du sol
@@ -44,7 +46,7 @@ export async function buildMontsDor(ctx, data) {
   const cote = preparerCote(data);
   let couzon = null; // (fichier absent : la carrière garde le relief de 10 m, sans bloc ni parois)
   try { const r = await fetch('/couzon.bin'); if (r.ok) couzon = decoderCouzon(await r.arrayBuffer()); } catch (e) { console.warn('[Couzon]', e); }
-  const R = creerRelief(near, Hf, data.roads, { fin: couzon, pads: [BAROLLIERE.terrasse, STAND.terrain, ...(cote?.pads ?? [])] });
+  const R = creerRelief(near, Hf, data.roads, { fin: couzon, pads: [BAROLLIERE.terrasse, STAND.terrain, ...FORT_TERRAINS, ...(cote?.pads ?? [])] });
   const { H } = R;
   ctx.groundAt = H;
   await pause('Le relief des Monts d’Or…', 72);
@@ -85,7 +87,8 @@ export async function buildMontsDor(ctx, data) {
 
   // ---------- matériau du sol
   const S = T[season] ?? T.ete, [lyx, lyz] = [(4.8320 - data.origin[1]) * 77548, (data.origin[0] - 45.7578) * 111132];
-  const U = { ...lum.U, uA: { value: texOf(cA) }, uB: { value: texOf(cB) }, uHalf: { value: half }, uNuitV: { value: 0 } };
+  const U = { ...lum.U, uA: { value: texOf(cA) }, uB: { value: texOf(cB) }, uHalf: { value: half }, uNuitV: { value: 0 },
+    uPA: { value: FORT_PERCES.map((p) => new THREE.Vector3(p.x0, p.y0, p.z0)) }, uPB: { value: FORT_PERCES.map((p) => new THREE.Vector3(p.x1, p.y1, p.z1)) } };
   const solMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   solMat.userData.noSeason = true;
   solMat.userData.shaderPatchKey = `or-sol-${season}`;
@@ -97,13 +100,14 @@ export async function buildMontsDor(ctx, data) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vMW; varying vec3 vMN; varying float vMD;
-        uniform sampler2D uA, uB; uniform float uHalf, uNuitV;
+        uniform sampler2D uA, uB; uniform float uHalf, uNuitV; uniform vec3 uPA[2], uPB[2];
         float mH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mH(i), mH(i + vec2(1, 0)), f.x), mix(mH(i + vec2(0, 1)), mH(i + vec2(1, 1)), f.x), f.y); }
         vec2 mLumV; vec4 orK = vec4(0.0); vec3 orEm = vec3(0.0);
         ${LUM_PARS}`)
       .replace('#include <map_fragment>', `
+        for (int k = 0; k < 2; k++) if (all(greaterThan(vMW, uPA[k])) && all(lessThan(vMW, uPB[k]))) discard; // (portail et piste du fort)
         {
           mLumV = mLum(vMW);
           vec2 uv = (vMW.xz + uHalf) / (2.0 * uHalf), w = vMW.xz;
@@ -407,8 +411,10 @@ export async function buildMontsDor(ctx, data) {
     if (site) ctx.waterGuard = (x, z, y = -1e9) => couzon.dans(x, z) && H(x, z) > y + 1.1;
     if (site) ctx.waterGuard.paroi = true;
   }
+  await pause('Le fort des Gones…', 89.5);
+  try { buildFort(ctx, H); } catch (e) { console.error('[fort]', e); }
   await pause('Les bois…', 90);
-  const libre = (x, z, m) => R.bordRoute(x, z) > m && !maisons.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !(site && couzon.dans(x, z) && (site.pente(x, z) > 0.75 || site.pente(x + 2, z + 2) > 1.2 || couzon.surBloc(x, z) || (x > 2236 && x < 2284 && z > -1732 && z < -1636))) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
+  const libre = (x, z, m) => R.bordRoute(x, z) > m && !maisons.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !fortSansArbre(x, z, m) && !(site && couzon.dans(x, z) && (site.pente(x, z) > 0.75 || site.pente(x + 2, z + 2) > 1.2 || couzon.surBloc(x, z) || (x > 2236 && x < 2284 && z > -1732 && z < -1636))) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
   const bois = buildArbres(ctx, { H, landAt, season, half, libre, isoles: data.arbres });
 
   // ---------- chaque image

@@ -646,7 +646,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         }
       } else {
         resolveAxis('y', vel.y * dt);
-        if (pos.y <= gLevel) { pos.y = gLevel; vel.y = 0; onGround = true; }
+        if (pos.y <= gLevel || (state.plancher < 0 && pos.y - gLevel < 0.5)) { pos.y = gLevel; vel.y = 0; onGround = true; }
         const ceiling = v.ceiling ?? 520;
         if (v.plane && pos.y > ceiling) { pos.y = ceiling; vel.y = Math.min(vel.y, 0); }
         if (v.plane) {
@@ -954,6 +954,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Sol : terrain (colline de Fourvière, lit des fleuves en contrebas) ou 0
     const groundLevel = terrain ? terrain(pos.x, pos.z, pos.y) : 0;
     if (pos.y <= groundLevel) { pos.y = groundLevel; vel.y = 0; onGround = true; }
+    // plancher qui descend (ascenseurs du fort) : les pieds le suivent
+    else if (state.plancher < 0 && wasGrounded && vel.y <= 0 && pos.y - groundLevel < 0.5) { pos.y = groundLevel; vel.y = 0; onGround = true; }
     if (!onGround) {
       airTime += dt;
     } else {

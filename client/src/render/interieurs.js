@@ -36,6 +36,7 @@ export function createInterieurs(ctx, { scene, camera }) {
 
   // pyramide œil → porte ; false si la porte est hors du champ de la caméra
   function parLaPorte(I) {
+    if (!I.porte) return false; // (rien ne donne sur le jour)
     const [x, y, z] = I.porte, tx = -I.nz, tz = I.nx, d = I.demi + 0.4;
     sph.center.set(x, y + I.h / 2, z); sph.radius = Math.hypot(d, I.h / 2 + 0.4);
     champ.setFromProjectionMatrix(mat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
