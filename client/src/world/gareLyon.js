@@ -17,7 +17,7 @@ export function liaisonLyon(ctx, train, gare) {
     for (const [a, b] of q.pts) { x += a; z += b; }
     x /= q.pts.length; z /= q.pts.length;
     const loin = Math.hypot(x - gare.x, z - gare.z);
-    if (loin > 380) continue;
+    if (!(loin <= 380)) continue; // (gare sans position : aucun quai, surtout pas le premier venu)
     for (const l of lignes) {
       const [s, d] = l.a.project(x, z);
       if (d > 11 || Math.abs(l.prof.y(s) + 0.55 - q.top) > 1.6) continue;

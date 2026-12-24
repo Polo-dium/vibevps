@@ -231,13 +231,14 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
     for (const gr of GARES_LYON) {
       const [x, z] = lyonXZ(...gr.ll);
       const proches = quais.filter((q) => Math.hypot(q.x - x, q.z - z) < 380);
-      gares.push({ ...gr, x, z, quais: proches });
+      const gare = { ...gr, x, z, quais: proches };
+      gares.push(gare);
       for (const q of [{ x, z, top: null }, ...proches]) {
         ctx.interactables.push({
           x: q.x, z: q.z, r: q.top == null ? 30 : 22,
           label: `E — 🏔️ Train pour Chamonix-Mont-Blanc (depuis ${gr.nom})`,
           when: () => !ctx.trainVoyage,
-          action: () => { const l = liaisonDepuis(gr); if (l) l.partir(); else partir('chamonix', gr.nom); },
+          action: () => { const l = liaisonDepuis(gare); if (l) l.partir(); else partir('chamonix', gr.nom); },
         });
       }
       ctx.pois?.push({ id: 'train-chamonix-' + gr.id, nom: `${gr.nom} · train pour Chamonix`, emoji: '🏔️', x, z });
