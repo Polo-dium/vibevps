@@ -27,7 +27,6 @@ try {
       onAmmoChange() {}, onShot() { shots++; }, onGagDeath() { deaths++; },
       interludeRandom: () => 0,
     });
-    const { magHand } = await import('/src/player/reloadPath.js');
     const beforeArms = camera.children.length;
     const arms = createArms(camera);
     const [right, left] = camera.children.slice(beforeArms);
@@ -40,10 +39,10 @@ try {
         vue.update(1 / 60, false);
         arms.update(1 / 60, 'weapon', false, vue.holder);
         vue.holder.updateMatrixWorld(true);
-        const { reload, grips, magPath } = vue.holder.userData;
+        const { reload, grips, geste } = vue.holder.userData;
+        if (geste) contact(left, geste.pos); // (recharges.js)
         if (reload >= 0) {
           contact(right, grips?.r?.pos ?? [0.025, -0.06, -0.06]);
-          if (magPath) contact(left, magHand(grips?.l?.pos ?? [-0.02, -0.02, -0.38], magPath, reload, []));
         }
         vue.holder.traverse(o => {
           if (!o.matrixWorld.elements.every(Number.isFinite)) throw Error('Pose invalide');

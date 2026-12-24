@@ -2182,6 +2182,13 @@ body.jumelles #vise-sommet { z-index: 61 !important; }
 }
 #radio-hud.on { opacity: 1; transform: translate(-50%, 0); }
 #radio-hud b { display: block; font-size: 15px; } #radio-hud span { font-weight: 400; font-size: 12.5px; opacity: 0.8; }
+#radio-hud.on { pointer-events: auto; }
+#radio-hud button { margin: 6px 0 1px; padding: 7px 16px; border-radius: 9px; border: 1px solid rgba(244, 237, 224, 0.35); background: rgba(244, 237, 224, 0.12); color: inherit; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+#radio-hud i { display: block; font: 400 11.5px system-ui, sans-serif; opacity: 0.65; }
+@media (pointer: coarse) { #radio-hud i { display: none; } }
+@media (pointer: fine) { #radio-hud button { display: none; } } /* souris capturée au volant : c'est la touche B */
+body.radio-coupee #tb-autoradio { color: #ff8d7d; border-color: #ff8d7d; background: rgba(60, 14, 12, 0.6); }
+body.radio-coupee #tb-autoradio::after { content: ''; position: absolute; left: 14%; right: 14%; top: 50%; height: 3px; border-radius: 2px; background: #ff6f5e; transform: rotate(-42deg); }
 #tb-autoradio { right: 200px; bottom: 96px; width: 56px; height: 56px; font-size: 22px; }
 @media (max-height: 500px) { #tb-autoradio { right: 194px; bottom: 90px; width: 50px; height: 50px; } }
 
@@ -2220,3 +2227,26 @@ body.jumelles #vise-sommet { z-index: 61 !important; }
 #abandon-course { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 200px); transform: translateX(-50%); z-index: 22; width: auto; margin: 0; padding: 8px 14px; min-height: 40px; background: rgba(12, 18, 28, 0.78); color: #ffd7d2; border: 1px solid #ff6b5e; border-radius: 20px; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
 /* messages : à gauche du bouton ☰ (ils passaient dessous) */
 @media (pointer: coarse) { #toasts { right: calc(env(safe-area-inset-right) + 92px); } }
+
+/* 24/12/2026 : s'accroupir sans arme en main (à gauche de SAUT), roue des emotes (ui/roue.js) */
+#tb-bas {
+  position: fixed; z-index: 22; width: 54px; height: 54px; font-size: 12px;
+  right: calc(190px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom));
+}
+#tb-bas.active { background: rgba(240, 182, 72, 0.4); border-color: #f0b648; color: #fff; }
+#touch-ui:is(.armed-mode, .plane-mode, .car-mode, .fly-mode):not(.layout-edit) #tb-bas { display: none; }
+@media (pointer: coarse) and (max-height: 480px) { #tb-bas { right: calc(157px + env(safe-area-inset-right)); width: 48px; height: 48px; } }
+#roue { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; touch-action: none; background: radial-gradient(circle at 50% 50%, rgba(8, 10, 14, 0.5), rgba(8, 10, 14, 0) 62%); }
+#roue.hidden { display: none; }
+.roue-anneau { --r: min(150px, 35vh); position: relative; width: 0; height: 0; }
+.roue-anneau button {
+  --t: min(68px, 17vh); position: absolute; width: var(--t); height: var(--t); left: calc(var(--x) * var(--r) - var(--t) / 2); top: calc(var(--y) * var(--r) - var(--t) / 2);
+  border-radius: 50%; border: 2px solid rgba(244, 237, 224, 0.28); background: rgba(18, 21, 27, 0.86); color: #f4ede0; cursor: pointer; padding: 0;
+  transition: transform 0.1s, border-color 0.1s, background 0.1s; -webkit-tap-highlight-color: transparent;
+}
+.roue-anneau button b { font-size: min(32px, 8vh); line-height: 1; font-weight: 400; }
+.roue-anneau button i { position: absolute; right: -2px; top: -3px; font: 700 11px/17px system-ui, sans-serif; width: 17px; border-radius: 9px; background: rgba(8, 10, 14, 0.92); opacity: 0.75; }
+.roue-anneau button.on { transform: scale(1.24); border-color: #f0b648; background: rgba(120, 82, 20, 0.92); z-index: 1; }
+.roue-coeur { position: absolute; width: calc(var(--r) * 1.3); left: calc(var(--r) * -0.65); top: 0; transform: translateY(-50%); text-align: center; color: #f4ede0; text-shadow: 0 1px 5px #000; pointer-events: none; }
+.roue-coeur b { display: block; font-size: min(38px, 9vh); font-weight: 400; } .roue-coeur span { font: 700 min(15px, 4vh)/1.2 system-ui, sans-serif; }
+@media (pointer: coarse) { .roue-anneau button i { display: none; } }

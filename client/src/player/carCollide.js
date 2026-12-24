@@ -5,7 +5,7 @@
 import { impactCar as choc } from './carPhysics.js';
 import { closestOn } from './colShape.js';
 
-export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = choc) {
+export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = choc, casser = null) {
     const hl = v.halfL ?? (v.bike ? 0.9 : 2.15), hw = v.halfW ?? (v.bike ? 0.35 : 0.9);
     const r = hw * 0.97;
     const a = Math.max(0, hl - r);
@@ -47,6 +47,12 @@ export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = c
           let nx = cx - px, nz = cz - pz;
           const d = Math.hypot(nx, nz), lim = r + extra;
           if (d >= lim) continue;
+          if (b.casse) { // décor cassable (world/casse.js) : il part, on garde presque tout son élan
+            if (b.casse.fait) continue;
+            const perte = casser?.(b, v, pos) ?? 0;
+            if (perte) { v.vx *= 1 - perte; v.vz *= 1 - perte; v.speed *= 1 - perte; continue; }
+            if (b.casse.leger) continue; // trop lentement : il ne gêne pas
+          }
           if (d < 1e-4) {
             // centre DANS une boîte : sortie par l'axe le moins enfoncé
             const ex = Math.min(cx - b.minX, b.maxX - cx), ez = Math.min(cz - b.minZ, b.maxZ - cz);

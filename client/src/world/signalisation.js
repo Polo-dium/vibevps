@@ -15,6 +15,7 @@ import { surCourse } from './routeFermee.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lodInstances } from '../render/instlod.js';
+import { fiche, lier } from './casse.js';
 import { roadHalf } from './roadfit.js';
 import { inBelle } from './mobilier.js';
 
@@ -203,7 +204,7 @@ export function buildSignalisation(ctx, data, { onRoad } = {}) {
   });
 
   const interdits = [], uniques = [], hydrants = [], boxes = [];
-  const pole = (x, y, z) => ctx.colliders?.push({ minX: x - 0.06, maxX: x + 0.06, minY: y, maxY: y + 2.9, minZ: z - 0.06, maxZ: z + 0.06 });
+  const pole = (x, y, z, e) => ctx.colliders?.push({ minX: x - 0.06, maxX: x + 0.06, minY: y, maxY: y + 2.9, minZ: z - 0.06, maxZ: z + 0.06, casse: fiche('panneau', e) });
 
   roads.forEach((r, ri) => {
     const p = r.p, n = p.length >> 1;
@@ -238,8 +239,9 @@ export function buildSignalisation(ctx, data, { onRoad } = {}) {
             const x = ex + ux * d + lx * s * off, z = ez + uz * d + lz * s * off;
             if (blocked(x, z, 0.12)) continue;
             const y = gy(x, z);
-            (exit ? interdits : uniques).push([x, y, z, yaw]);
-            pole(x, y, z);
+            const e = [x, y, z, yaw];
+            (exit ? interdits : uniques).push(e);
+            pole(x, y, z, e);
           }
         }
       }
@@ -270,11 +272,13 @@ export function buildSignalisation(ctx, data, { onRoad } = {}) {
         if (blocked(x, z, kind === 'b' ? 0.35 : 0.25)) continue;
         const y = gy(x, z);
         if (kind === 'h') {
-          hydrants.push([x, y, z, Math.atan2(-nx, -nz)]); // grosse prise vers la chaussée
-          ctx.colliders?.push({ minX: x - 0.2, maxX: x + 0.2, minY: y, maxY: y + 0.95, minZ: z - 0.2, maxZ: z + 0.2 });
+          const e = [x, y, z, Math.atan2(-nx, -nz)];
+          hydrants.push(e); // grosse prise vers la chaussée
+          ctx.colliders?.push({ minX: x - 0.2, maxX: x + 0.2, minY: y, maxY: y + 0.95, minZ: z - 0.2, maxZ: z + 0.2, casse: fiche('incendie', e) });
         } else {
-          boxes.push([x, y, z, Math.atan2(nx, nz)]); // fente vers le trottoir
-          ctx.colliders?.push({ minX: x - 0.25, maxX: x + 0.25, minY: y, maxY: y + 1.55, minZ: z - 0.25, maxZ: z + 0.25 });
+          const e = [x, y, z, Math.atan2(nx, nz)];
+          boxes.push(e); // fente vers le trottoir
+          ctx.colliders?.push({ minX: x - 0.25, maxX: x + 0.25, minY: y, maxY: y + 1.55, minZ: z - 0.25, maxZ: z + 0.25, casse: fiche('boite', e) });
         }
       }
       acc += sl;
@@ -304,6 +308,7 @@ export function buildSignalisation(ctx, data, { onRoad } = {}) {
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD });
+    lier(list, im);
     out.push(im);
   }
   ctx.signalisation = { interdits: interdits.length, uniques: uniques.length, poteaux: hydrants.length, boites: boxes.length, list: { interdits, uniques, hydrants, boxes } };

@@ -39,7 +39,7 @@ export function buildAteliersEclaires(ctx, { onRoad }) {
   const L = ctx.murDecor;
   if (!L?.length) return null;
   const party = partyTest(ctx), choix = [], tous = [];
-  for (let i = 0; i < L.length; i += 15) {
+  for (let i = 0; i < L.length; i += 16) {
     const x1 = L[i], z1 = L[i + 1], x2 = L[i + 2], z2 = L[i + 3], y0 = L[i + 4], y1 = L[i + 5], et = L[i + 6], nx = L[i + 7], nz = L[i + 8];
     const len = Math.hypot(x2 - x1, z2 - z1), mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
     if (len < 8 || len > 22 || et < 4 || L[i + 11] >= 0 || mz > -1150 || mz < -2500 || Math.abs(mx) > 520) continue;

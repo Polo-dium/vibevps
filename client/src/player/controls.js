@@ -313,11 +313,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // le choc est décentré). Les bordures basses (< 35 cm) ne bloquent pas : la
   // résolution verticale fait monter dessus.
   let crashCd = 0;
+  let casse = null; // { casser, proches, pousser } (world/casse.js)
   // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
     const guard = waterGuard && !waterGuard(pos.x, pos.z) ? waterGuard : null;
     const allure = Math.hypot(v.vx, v.vz);
-    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, activeColliders, guard);
+    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...activeColliders, ...casse.proches(pos)] : activeColliders, guard, undefined, casse?.casser);
+    casse?.pousser(v, pos);
     if (touche) hitWall = true;
     // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec
     if (waterGuard && !waterGuard(pos.x, pos.z)) v.sec = [pos.x, pos.z];
@@ -1082,6 +1084,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // saut tenu (clavier ESPACE, bouton SAUT maintenu) : saut chargé à ski
     jumpHeld() { return keys.has('Space') || jumpTouchHeld; },
     setJumpHeld(on) { jumpTouchHeld = !!on; },
+    setCasse(c) { casse = c; },
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;
@@ -1195,6 +1198,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         m: this.isMoving() ? 1 : 0,
       };
       if (crouched && !vehicle && !flying) s.cr = 1; // accroupi (champ optionnel)
+      // emote (world/emotes.js) : le corps garde le cap du début, seul le regard tourne
+      if (state.emote && !vehicle) { s.em = state.emote.em; s.ry = Math.round(state.emote.yaw * 1000) / 1000; }
       if (Math.abs(lean) > 0.05) s.ln = Math.round(lean * 10); // penché (champ optionnel)
       if (state.perkBits) s.pk = state.perkBits; // atouts visibles des autres (arène)
       // Au volant : les autres joueurs voient la voiture (champs optionnels,

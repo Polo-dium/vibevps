@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { roadHalf, sidewalkDefault } from './roadfit.js';
 import { CYCLE_FEU, VERT, ORANGE } from './reglesTrafic.js';
 import { lodInstances } from '../render/instlod.js';
+import { fiche, lier, leger } from './casse.js';
 
 // MOBILIER DE CARREFOUR (10/12/2026, d'après la photo de Polo prise au-dessus
 // de la fosse aux ours) : ce qui fait « vraie ville » au niveau de la rue.
@@ -226,7 +227,7 @@ export function buildCarrefours(ctx, data, surRue = null) {
       place(bodies, feux, i, f);
       place(lenses, feux, i, f);
       lenses.setColorAt(i, col.setRGB(f.phase, 0, 0));
-      ctx.colliders.push({ minX: f.x - 0.12, maxX: f.x + 0.12, minZ: f.z - 0.12, maxZ: f.z + 0.12, minY: f.y, maxY: f.y + 3.2 });
+      ctx.colliders.push({ minX: f.x - 0.12, maxX: f.x + 0.12, minZ: f.z - 0.12, maxZ: f.z + 0.12, minY: f.y, maxY: f.y + 3.2, casse: fiche('feu', f) });
     });
     for (const im of [bodies, lenses]) {
       im.frustumCulled = false;
@@ -235,6 +236,7 @@ export function buildCarrefours(ctx, data, surRue = null) {
     }
     lodInstances(bodies, { maxD: 260 });
     lodInstances(lenses, { maxD: 260 });
+    lier(feux, bodies); lier(feux, lenses);
     ctx.updatables.push(() => {
       lensMat.uniforms.uTime.value = (Date.now() % (CYCLE * 1000 * 1000)) / 1000;
       lensMat.uniforms.uNight.value = ctx.env?.night ?? 0;
@@ -249,10 +251,11 @@ export function buildCarrefours(ctx, data, surRue = null) {
       geoAt(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 6), 0, 0.68, 0), // bague
     ]);
     const im = new THREE.InstancedMesh(g, lambert(0x23302a), potelets.length);
-    potelets.forEach((p, i) => place(im, potelets, i, p));
+    potelets.forEach((p, i) => { place(im, potelets, i, p); leger(ctx, 'potelet', p, p.x, p.y, p.z, 0.08); });
     im.frustumCulled = false;
     ctx.scene.add(im);
     lodInstances(im, { maxD: 110 });
+    lier(potelets, im);
   }
 
   // --- Panneaux directionnels : atlas de libellés (flèche à droite / à gauche)
@@ -312,16 +315,18 @@ export function buildCarrefours(ctx, data, surRue = null) {
       lambert(0x8d9499), panneaux.filter((p) => p.pole).length
     );
     const col = new THREE.Color();
-    let pi = 0;
+    let pi = 0, mat = null; // mat : fiche commune au mât et à ses lames (casse.js)
     panneaux.forEach((p, i) => {
       // la lame va du mât vers la destination : son +x local = direction de la rue
       const o = { x: p.x, y: p.y + 2.55 - p.level * 0.3, z: p.z, yaw: Math.atan2(-p.dirz, p.dirx) };
       place(blades, panneaux, i, o);
       blades.setColorAt(i, col.setRGB(p.k, 0, 0));
       if (p.pole) {
+        mat = { parts: [[poles, pi]] };
         place(poles, panneaux, pi++, { x: p.x, y: p.y, z: p.z });
-        ctx.colliders.push({ minX: p.x - 0.1, maxX: p.x + 0.1, minZ: p.z - 0.1, maxZ: p.z + 0.1, minY: p.y, maxY: p.y + 3 });
+        ctx.colliders.push({ minX: p.x - 0.1, maxX: p.x + 0.1, minZ: p.z - 0.1, maxZ: p.z + 0.1, minY: p.y, maxY: p.y + 3, casse: fiche('panneau', mat) });
       }
+      mat?.parts.push([blades, i]);
     });
     for (const im of [blades, poles]) { im.frustumCulled = false; ctx.scene.add(im); }
     lodInstances(blades, { maxD: 160 });

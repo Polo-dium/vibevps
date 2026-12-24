@@ -19,6 +19,7 @@ export function ligneEtat(id, e) {
     e.ln ?? 0, // penché
     e.eq ?? 0, // équipement visible (jetpack, parachute, pédalo)
     e.vt ?? 0, e.vc ?? 0, // modèle et teinte de la voiture conduite
+    e.em ?? 0, // emote (shared/emotes.js)
   ];
   return texteLigne(l);
 }

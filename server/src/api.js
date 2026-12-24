@@ -614,6 +614,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
       nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
+      micro: req.body?.micro === true, autres: req.body?.autres, // phrase dite au micro (shared/micro.js)
     });
     res.json(out);
   } catch (err) {

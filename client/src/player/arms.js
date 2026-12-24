@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PBR } from '../render/materials.js';
 import { sculpt, paint } from '../render/sculpt.js';
-import { magHand } from './reloadPath.js';
 import { mainRoquette } from './gestes.js';
 import { viewmodelK } from './fov.js';
 
@@ -430,19 +429,16 @@ export function createArms(camera) {
   const right = rightParts.group;
   const left = leftParts.group;
   camera.add(right, left);
-  // Cartouche tenue entre les doigts de la main gauche (Kar98k : poussée par
-  // le dessus ; pompe : glissée sous le boîtier) pendant le rechargement
+  // Cartouche tenue entre les doigts de la main gauche (Kar98k à lunette :
+  // poussée par le dessus) ; les autres objets apportés sont posés par weapon.js
   const roundGeo = (() => {
     const etui = new THREE.CylinderGeometry(0.0062, 0.0066, 0.056, 10);
     const balle = new THREE.ConeGeometry(0.0058, 0.024, 10);
     balle.translate(0, 0.04, 0);
     return mergeGeometries([etui, balle]);
   })();
-  const shellGeo = new THREE.CylinderGeometry(0.0105, 0.0105, 0.062, 12); // cartouche de chasse
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a043, metalness: 0.9, roughness: 0.35 });
-  const red = new THREE.MeshStandardMaterial({ color: 0xa32a22, metalness: 0.1, roughness: 0.55 });
   const heldRound = new THREE.Mesh(roundGeo, brass);
-  const heldShell = new THREE.Mesh(shellGeo, red);
   // BRAS au-delà du coude : visible seulement quand la main se tend loin devant
   // (roquette enfilée, estoc) — sinon on verrait le bout ouvert de la manche
   const hautBras = {};
@@ -452,7 +448,7 @@ export function createArms(camera) {
     m.visible = false;
     p.group.add(m);
   }
-  for (const m of [heldRound, heldShell]) {
+  for (const m of [heldRound]) {
     m.visible = false;
     m.position.set(0.012, 0.022, HAND_LOCAL_Z - 0.012); // pincée devant le poing
     m.rotation.set(Math.PI / 2, 0, 0.5);
@@ -507,19 +503,11 @@ export function createArms(camera) {
     if (fingerT <= 0) { fingerArm.visible = false; left.visible = viewVisible; }
   }
 
-  // Trajet de la main gauche au rechargement (repère du porte-arme)
+  // Cartouche poussée par le dessus (Kar98k à lunette, balle par balle). Les
+  // autres rechargements : `holder.userData.geste` (recharges.js, weapon.js)
   const _rh = [0, 0, 0];
-  function reloadHand(g, r, t, kind) {
-    const magZ = r[2] + (kind === 'bullpup' ? 0.19 : -0.13), magY = r[1] - 0.05; // FAMAS : chargeur derrière la poignée
-    let key;
-    if (kind === 'top') {        // cartouche poussée par le dessus (Kar98k)
-      key = [[0, g], [0.35, [r[0] - 0.03, r[1] + 0.07, r[2] - 0.1]], [0.6, [r[0] - 0.02, r[1] + 0.02, r[2] - 0.11]], [1, g]];
-    } else if (kind === 'tube') { // fusil à pompe : cartouche glissée sous le boîtier
-      key = [[0, g], [0.3, [-0.05, -0.2, magZ + 0.05]], [0.52, [0, -0.1, magZ - 0.05]], [0.78, g], [1, g]]; // (puis on arme la pompe)
-    } else {                      // chargeur : saisir, arracher, remettre, claquer
-      key = [[0, g], [0.18, [0, magY - 0.04, magZ]], [0.38, [-0.07, magY - 0.32, magZ + 0.08]],
-        [0.58, [-0.04, magY - 0.22, magZ + 0.04]], [0.72, [0, magY - 0.02, magZ]], [0.78, [0, magY + 0.01, magZ]], [1, g]];
-    }
+  function parDessus(g, r, t) {
+    const key = [[0, g], [0.35, [r[0] - 0.03, r[1] + 0.07, r[2] - 0.1]], [0.6, [r[0] - 0.02, r[1] + 0.02, r[2] - 0.11]], [1, g]];
     let i = 1;
     while (i < key.length - 1 && t > key[i][0]) i++;
     const [t0, a] = key[i - 1], [t1, b] = key[i];
@@ -527,6 +515,24 @@ export function createArms(camera) {
     k = k * k * (3 - 2 * k);
     for (let j = 0; j < 3; j++) _rh[j] = a[j] + (b[j] - a[j]) * k;
     return _rh;
+  }
+  // MAIN GAUCHE SUR SA PARTITION : `geste` = { pos, roulis, bras }. Coupé net
+  // (tir pendant qu'on glisse des cartouches), la main revient en 0,14 s.
+  const suivi = { pos: [0, 0, 0], roulis: 0, bras: 0, k: 0, arme: null };
+  const _gg = { pos: [0, 0, 0], rot: [0, 0, 0] };
+  function mainGeste(h, grip, dt) {
+    const g = h.userData.geste;
+    if (suivi.arme !== h.userData.grips) { suivi.arme = h.userData.grips; suivi.k = 0; }
+    if (g) {
+      for (let j = 0; j < 3; j++) suivi.pos[j] = g.pos[j];
+      suivi.roulis = g.roulis; suivi.bras = g.bras; suivi.k = 1;
+    } else if (suivi.k > 0) suivi.k = Math.max(0, suivi.k - dt / 0.14);
+    if (suivi.k <= 0 || (!g && hold?.l)) return null; // (motoneige : la main retourne droit au guidon)
+    const k = suivi.k * suivi.k * (3 - 2 * suivi.k), fut = g ? 0 : h.userData.pompe ?? 0;
+    for (let j = 0; j < 3; j++) { const p = grip.pos[j] + (j === 2 ? fut : 0); _gg.pos[j] = p + (suivi.pos[j] - p) * k; _gg.rot[j] = grip.rot[j]; }
+    _gg.rot[2] = grip.rot[2] + (suivi.roulis - grip.rot[2]) * k;
+    _gg.bras = suivi.bras * k;
+    return _gg;
   }
 
   // IK de l'avant-bras d'une arme blanche (voir update) — repère monde
@@ -691,7 +697,7 @@ export function createArms(camera) {
     const boomboxActive = mode === 'boombox';
     const rcActive = mode === 'radiocommande';
     rcRadio.visible = rcActive;
-    heldRound.visible = heldShell.visible = hautBras[1].visible = hautBras[-1].visible = false; // (le mode arme les rallume)
+    heldRound.visible = hautBras[1].visible = hautBras[-1].visible = false; // (le mode arme les rallume)
     // La radio se porte d'une seule main : le bras droit reste totalement
     // hors champ, le gauche est tendu vers l'extérieur.
     right.visible = viewVisible && !boomboxActive;
@@ -754,30 +760,34 @@ export function createArms(camera) {
         const cote = arm === right ? 1 : -1;
         if (grip.tient) {
           const rl = weaponHolder.userData.reload ?? -1;
-          if (arm === left) heldRound.visible = heldShell.visible = false;
+          if (arm === left) heldRound.visible = false;
           if (pv) hautBras[cote].visible = pv.position.z < pv.userData.home.z - 0.12;
           else if (grip.long) hautBras[cote].visible = true;
           if (arm === left && rl >= 0 && weaponHolder.userData.reloadKind === 'roquette') { hautBras[-1].visible = true; tenir(arm, cote, mainRoquette(grip, rl), host, null, 1); }
-          else tenir(arm, cote, grip, host, pv, pv ? 1 : rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0);
+          else tenir(arm, cote, grip, host, pv, pv ? 1 : Math.max(rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0, 0.6 * (weaponHolder.userData.bascule ?? 0)));
           continue;
         }
         lacherTenue(cote);
         arm.rotation.set(...grip.rot);
-        // RECHARGEMENT : la main gauche quitte le garde-main, va au puits
-        // de chargeur, tire le vide vers le bas, revient avec le plein, le
-        // claque et regagne sa prise (balle par balle : le pouce au-dessus
-        // de la culasse à chaque cartouche)
+        // RECHARGEMENT balle par balle : le pouce au-dessus de la culasse à
+        // chaque cartouche
         let gp = grip.pos;
         const rl = weaponHolder.userData.reload ?? -1;
         const rk = weaponHolder.userData.reloadKind;
         if (arm === left && rl >= 0 && !pv && !grip.cam && rk) {
-          // chargeur modélisé : la main suit le VRAI chargeur (reloadPath.js)
-          const mp = (rk === 'mag' || rk === 'bullpup') && weaponHolder.userData.magPath;
-          gp = mp ? magHand(grip.pos, mp, rl, _rh) : reloadHand(grip.pos, custom?.r?.ref ?? (custom?.r ?? GRIP_R).pos, rl, rk);
+          gp = parDessus(grip.pos, custom?.r?.ref ?? (custom?.r ?? GRIP_R).pos, rl);
         }
         if (arm === left) {
           heldRound.visible = rl >= 0 && rk === 'top' && rl > 0.06 && rl < 0.56;
-          heldShell.visible = rl >= 0 && rk === 'tube' && rl > 0.04 && rl < 0.5;
+        }
+        const gst = arm === left && !pv && !grip.cam ? mainGeste(weaponHolder, grip, dt) : null;
+        if (gst) {
+          arm.rotation.set(...gst.rot);
+          _fist.set(0, 0, HAND_LOCAL_Z).applyEuler(arm.rotation);
+          arm.position.set(gst.pos[0] - _fist.x, gst.pos[1] - _fist.y, gst.pos[2] - _fist.z);
+          if (gst.bras > 0.001) ikArm(arm, weaponHolder, gst, -1, gst.bras * 0.8, gst.pos);
+          hautBras[-1].visible = true;
+          continue;
         }
         const fut = arm === left ? weaponHolder.userData.pompe ?? 0 : 0; // la main suit la pompe
         _fist.set(0, 0, HAND_LOCAL_Z).applyEuler(arm.rotation);
