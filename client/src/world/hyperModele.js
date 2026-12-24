@@ -6,6 +6,7 @@
 // tout le reste du jeu (conduite, effets, arrivées par les tunnels) ne voit
 // qu'un rig ordinaire. Fichier absent : la carrosserie de l'atelier reste.
 import * as THREE from 'three';
+import { dessousAuto } from './dessousAuto.js';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
 import { creerHabitacle, OEIL } from './hyperInterieur.js';
@@ -136,6 +137,7 @@ export function habiller(rig) {
       coque.add(f, a);
     }
     rig.sway.add(coque);
+    { const [ombre, plancher] = dessousAuto(rig.spec.L, rig.spec.W, 0.15); rig.group.add(ombre); coque.add(plancher); }
     const mats = {};
     rig.wheels.forEach((w, i) => {
       const nom = i < 2 ? 'roueAv' : 'roueAr', h = i < 2 ? HUB.av : HUB.ar, s = Math.sign(w.pivot.position.x);

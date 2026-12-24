@@ -713,7 +713,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
         ctx.notify?.(jet
-          ? '✈️ Rafale : 790 km/h · double TIR · BOMBE (rayon létal 50 m) · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi pour monter !'
+          ? `✈️ Rafale : 790 km/h · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {
         const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;

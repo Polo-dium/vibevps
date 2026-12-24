@@ -5,6 +5,7 @@
 // l'hypersportive (hyperInterieur.js) sous l'envers de SA caisse (« garniture ») : montants
 // et découpes des vitres tombent juste. La laque est teintable, comme les voitures de rue.
 import * as THREE from 'three';
+import { dessousAuto } from './dessousAuto.js';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
 import { chargerHyper } from './hyperModele.js';
@@ -136,6 +137,7 @@ export function habillerGt(rig) {
       coque.add(f, a);
     }
     rig.sway.add(coque);
+    { const [ombre, plancher] = dessousAuto(rig.spec.L, rig.spec.W, 0.21); rig.group.add(ombre); coque.add(plancher); }
     const mat = matiere(M.roue.material, feux, teinte, M.roue);
     rig.wheels.forEach((w, i) => {
       const h = i < 2 ? HUB.av : HUB.ar, s = Math.sign(w.pivot.position.x);

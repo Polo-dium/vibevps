@@ -60,6 +60,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   let lookYaw = 0, lookPitch = 0;
   const headEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const headQuat = new THREE.Quaternion();
+  const orbite = { yaw: 0, pitch: 0, retour: false }; // caméra de poursuite de l'avion
   const seatOffset = new THREE.Vector3();
   // Vue « pilote au sol » : zoom auto fluide jusqu'à ×3 quand le modèle
   // s'éloigne. camera.zoom multiplie aussi l'écart angulaire à l'axe : les
@@ -151,12 +152,17 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   window.addEventListener('blur', () => keys.clear());
   window.addEventListener('mousedown', (e) => {
     if (e.button === 0 && vehicle?.plane) vehicle.trigger = true;
+    if (e.button === 2 && vehicle?.plane) recentrerVue(); // clic droit : la vue revient à sa place
   });
   window.addEventListener('mouseup', (e) => {
     if (e.button === 0 && vehicle?.plane) vehicle.trigger = false;
   });
 
   let carLookAt = 0;
+  function recentrerVue() {
+    if (!vehicle) return;
+    if (vehicle.plane && vehicle.thirdPerson) { orbite.yaw = Math.atan2(Math.sin(orbite.yaw), Math.cos(orbite.yaw)); orbite.retour = true; } else { lookYaw = 0; lookPitch = 0; }
+  }
   function addLook(dx, dy) {
     if (vehicle && !vehicle.plane && vehicle.thirdPerson) {
       // Poursuite : on tourne AUTOUR de la voiture ; la vue se replace seule en roulant
@@ -182,6 +188,10 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (cockpitView) {
         lookYaw = THREE.MathUtils.clamp(lookYaw - dx * 0.0023, -2.7, 2.7);
         lookPitch = THREE.MathUtils.clamp(lookPitch - dy * 0.0023, -1.05, 1.2);
+      } else if (vehicle.thirdPerson) {
+        // poursuite : on tourne autour de l'avion, la place choisie reste (recentrer : double appui)
+        orbite.yaw -= dx * 0.0032; orbite.pitch = THREE.MathUtils.clamp(orbite.pitch - dy * 0.0026, -1.3, 1.1);
+        orbite.retour = false;
       }
       return;
     }
@@ -667,13 +677,22 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         if (v.plane && v.orientation) {
           // Caméra solidaire de la cellule : elle suit tangage et roulis,
           // indispensable pour lire un looping ou un tonneau.
+          // ORBITE (addLook) : la même distance, le côté qu'on veut ; loin de
+          // l'arrière, on vise l'avion lui-même et non plus sa route.
+          if (orbite.retour) {
+            const k = Math.exp(-7 * dt); orbite.yaw *= k; orbite.pitch *= k;
+            if (Math.abs(orbite.yaw) + Math.abs(orbite.pitch) < 0.004) { orbite.yaw = orbite.pitch = 0; orbite.retour = false; }
+          }
+          const vise = v.camVise ?? 1.1, arriere = Math.max(0, Math.cos(orbite.yaw)) ** 2 * Math.max(0, Math.cos(orbite.pitch)) ** 2;
+          const R = Math.hypot(back, up - vise), el = Math.max(-1.45, Math.min(1.45, Math.atan2(up - vise, back) - orbite.pitch)), cy = orbite.yaw;
           camera.up.copy(planeUp);
-          camera.position.copy(viewPos)
-            .addScaledVector(planeForward, -back)
-            .addScaledVector(planeUp, up);
+          seatOffset.set(Math.sin(cy) * Math.cos(el) * R, vise + Math.sin(el) * R, Math.cos(cy) * Math.cos(el) * R).applyQuaternion(v.orientation);
+          camera.position.copy(viewPos).add(seatOffset);
+          const sol = (terrain ? terrain(camera.position.x, camera.position.z) : -1e9) + 0.6;
+          if ((cy || orbite.pitch) && camera.position.y < sol) camera.position.y = sol; // (jamais sous la piste)
           planeCamTarget.copy(viewPos)
-            .addScaledVector(planeForward, 8)
-            .addScaledVector(planeUp, v.camVise ?? 1.1);
+            .addScaledVector(planeForward, 8 * arriere)
+            .addScaledVector(planeUp, vise);
           camera.lookAt(planeCamTarget);
         } else {
           chaseCam(v, dt);
@@ -1075,10 +1094,14 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (!vehicle?.plane) return;
       addLook(dx, dy);
     },
+    // double appui : la caméra revient derrière l'avion (ou la tête droit devant)
+    recentrerVue,
+    get orbite() { return orbite; },
     togglePlaneCamera() {
       if (!vehicle?.plane) return null;
       lookYaw = 0;
       lookPitch = 0; // la tête se recentre à chaque changement de vue
+      orbite.yaw = orbite.pitch = 0; orbite.retour = false;
       if (vehicle.remoteControl) {
         // Avion RC : trois vues en cycle — pilote au sol (réaliste, on suit
         // le modèle du regard), poursuite, puis caméra embarquée.
@@ -1113,6 +1136,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       clearRcZoom();
       lookYaw = 0;
       lookPitch = 0;
+      orbite.yaw = orbite.pitch = 0; orbite.retour = false;
       if (v) {
         skydive = false;
         parachute = false;

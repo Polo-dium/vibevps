@@ -214,6 +214,7 @@ export function createTouchControls({
   let fireLast = null;
   let planeLeftId = null;
   let planeRightId = null;
+  let planeLook = null, dernierAppui = -1e9; // doigt qui tourne la caméra de l'avion
   const planeAxes = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
 
   function planeMode() { return Boolean(controls.vehicle?.plane); }
@@ -264,10 +265,19 @@ export function createTouchControls({
     for (const t of e.changedTouches) {
       if (isButton(t.target)) continue;
       if (planeMode()) {
-        if (t.clientX < window.innerWidth / 2 && planeLeftId === null) {
+        // Le haut de l'écran et la colonne du milieu tournent la CAMÉRA (tête du pilote, ou
+        // tour de l'avion en poursuite), sans jamais toucher aux manches (24/12/2026, Polo :
+        // regarder autour de soi faisait plonger l'avion). Double appui = vue de départ.
+        const fx = t.clientX / window.innerWidth;
+        if (t.clientY < window.innerHeight * 0.46 || (fx > 0.36 && fx < 0.64)) {
+          if (planeLook) continue;
+          planeLook = { id: t.identifier, x: t.clientX, y: t.clientY, x0: t.clientX, y0: t.clientY, t: performance.now() };
+          continue;
+        }
+        if (fx < 0.5 && planeLeftId === null) {
           planeLeftId = t.identifier;
           movePlaneStick(t, planeLeft, planeLeftKnob, 'left');
-        } else if (planeRightId === null) {
+        } else if (fx >= 0.5 && planeRightId === null) {
           planeRightId = t.identifier;
           movePlaneStick(t, planeRight, planeRightKnob, 'right');
         }
@@ -294,7 +304,10 @@ export function createTouchControls({
 
   document.addEventListener('touchmove', (e) => {
     for (const t of e.changedTouches) {
-      if (t.identifier === planeLeftId) {
+      if (planeLook && t.identifier === planeLook.id) {
+        controls.planeLook((t.clientX - planeLook.x) * 2.6, (t.clientY - planeLook.y) * 2.6);
+        planeLook.x = t.clientX; planeLook.y = t.clientY;
+      } else if (t.identifier === planeLeftId) {
         movePlaneStick(t, planeLeft, planeLeftKnob, 'left');
       } else if (t.identifier === planeRightId) {
         movePlaneStick(t, planeRight, planeRightKnob, 'right');
@@ -326,6 +339,11 @@ export function createTouchControls({
 
   function endTouch(e) {
     for (const t of e.changedTouches) {
+      if (planeLook && t.identifier === planeLook.id) {
+        const bref = performance.now() - planeLook.t < 260 && Math.hypot(t.clientX - planeLook.x0, t.clientY - planeLook.y0) < 16;
+        if (bref && planeLook.t - dernierAppui < 420) { controls.recentrerVue(); dernierAppui = -1e9; } else dernierAppui = bref ? planeLook.t : -1e9;
+        planeLook = null;
+      }
       if (t.identifier === planeLeftId) resetPlaneStick('left');
       if (t.identifier === planeRightId) resetPlaneStick('right');
       if (t.identifier === joyTouchId) {
@@ -395,6 +413,7 @@ export function createTouchControls({
     if (wasPlane && !isPlane) {
       resetPlaneStick('left');
       resetPlaneStick('right');
+      planeLook = null;
     }
     wasPlane = isPlane;
     if (isPlane) {
@@ -934,34 +953,6 @@ export function createTouchControls({
     if (controls.vehicle?.rcPlane) rcPlane?.();
     else interact();
   });
-  // Glisser depuis le haut de l'écran : la tête du pilote suit le doigt
-  // (vue embarquée des avions ; sans effet dans les autres vues).
-  const lookZone = root.querySelector('#plane-look');
-  let lookTouch = null;
-  lookZone.addEventListener('touchstart', (e) => {
-    if (lookTouch) return;
-    const t = e.changedTouches[0];
-    lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
-  }, { passive: true });
-  lookZone.addEventListener('touchmove', (e) => {
-    if (!lookTouch) return;
-    for (const t of e.changedTouches) {
-      if (t.identifier !== lookTouch.id) continue;
-      controls.planeLook((t.clientX - lookTouch.x) * 2.6, (t.clientY - lookTouch.y) * 2.6);
-      lookTouch.x = t.clientX;
-      lookTouch.y = t.clientY;
-    }
-    e.preventDefault();
-  }, { passive: false });
-  const endLook = (e) => {
-    if (!lookTouch) return;
-    for (const t of e.changedTouches) {
-      if (t.identifier === lookTouch.id) lookTouch = null;
-    }
-  };
-  lookZone.addEventListener('touchend', endLook, { passive: true });
-  lookZone.addEventListener('touchcancel', endLook, { passive: true });
-
   bind('#tb-camera', () => {
     if (controls.vehicle && !controls.vehicle.plane) {
       const m = controls.toggleCarCamera();

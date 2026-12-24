@@ -1206,10 +1206,11 @@ export function buildStreetFurniture(ctx) {
   const woodMat = new THREE.MeshLambertMaterial({ color: 0x5d4632 });
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x2c2f36 });
   const benchSpots = [
-    // (vraie ville : les bancs de la place sont ceux de world/bellecour.js)
-    ...(ctx.belleRot ? [] : [[-14, BELLECOUR.minZ + 4], [4, BELLECOUR.minZ + 4], [-14, BELLECOUR.maxZ - 4], [4, BELLECOUR.maxZ - 4]]),
-    [SAONE.maxX + 6, 30], [SAONE.maxX + 6, -40],
-    [RHONE.minX - 6, 50], [RHONE.minX - 6, -30],
+    // (vraie ville : les bancs sont ceux de world/bellecour.js et mobilier.js. Les quatre
+    // des anciens quais y restaient plantés au milieu des places, en blocs incassables :
+    // c'est dans l'un d'eux que Polo rentrait à Bellecour, 24/12/2026)
+    ...(ctx.belleRot ? [] : [[-14, BELLECOUR.minZ + 4], [4, BELLECOUR.minZ + 4], [-14, BELLECOUR.maxZ - 4], [4, BELLECOUR.maxZ - 4],
+      [SAONE.maxX + 6, 30], [SAONE.maxX + 6, -40], [RHONE.minX - 6, 50], [RHONE.minX - 6, -30]]),
   ];
   for (const [bx, bz] of benchSpots) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.5), woodMat);
