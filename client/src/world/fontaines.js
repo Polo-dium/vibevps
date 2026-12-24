@@ -90,7 +90,10 @@ function materiauVoile() {
 }
 // à appeler à chaque image (une fois pour toutes les fontaines)
 export function tickFontaines(dt) {
-  if (voile) voile.offset.y = (voile.offset.y + dt * 0.9) % 1;
+  // (24/12/2026, retour de Polo : « l'eau avait l'air de remonter ») une nappe est tournée du HAUT vers
+  // le BAS, v y grandit donc en descendant : un filet lu à v + décalage descend quand le décalage
+  // DIMINUE. Il augmentait. Toute pièce d'eau doit avoir v = 0 en haut (tools/test-fontaines.mjs).
+  if (voile) voile.offset.y = (voile.offset.y - dt * 0.9) % 1;
 }
 
 // nappe qui tombe du bord d'une vasque (r0, y0) jusqu'à l'eau (r1, y1)
@@ -107,7 +110,7 @@ function nappe(r0, y0, r1, y1, seg = 28) {
   return g;
 }
 // panache : origine au pied (l'échelle en y l'anime sans le décoller)
-function panache(h, r) {
+export function panache(h, r) {
   return new THREE.LatheGeometry([[r * 0.3, 0], [r * 0.42, h * 0.45], [r * 0.8, h * 0.8], [r, h * 0.93], [r * 0.55, h], [0.0001, h * 1.03]].map(([a, b]) => new THREE.Vector2(a, b)), 8);
 }
 
@@ -155,7 +158,9 @@ export function batirFontaine(kind, { pool, jet }, o = {}) {
       m.rotation.y = a;
       group.add(m);
       // filet du mascaron à la vasque, nappe de la vasque au bassin
-      N.push(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 6, 1, true).translate(0, 1.56, 0.98).rotateY(a));
+      const filet = new THREE.CylinderGeometry(0.035, 0.05, 0.3, 6, 1, true), fuv = filet.attributes.uv;
+      for (let i = 0; i < fuv.count; i++) fuv.setY(i, 1 - fuv.getY(i)); // (un cylindre a v = 1 en haut)
+      N.push(filet.translate(0, 1.56, 0.98).rotateY(a));
       N.push(nappe(0.58, 1.42, 0.7, 0.9, 16).scale(1, 1, 0.8).translate(0, 0, 1.05).rotateY(a));
     }
     // ÉDICULE : stylobate, quatre piles à colonnettes, arcades, entablement
