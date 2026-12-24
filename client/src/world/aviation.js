@@ -606,6 +606,7 @@ function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id } = {}) {
     pitch: 0, roll: 0, throttle: 0,
     plane: true, jet, thirdPerson: true,
     camBack: jet ? 23 : 13, camUp: jet ? 6.8 : 5.2, camVise: jet ? 2.3 : 1.1,
+    sortie: jet ? { cote: -2.6, avant: 4.2 } : undefined, // au pied du cockpit, à gauche
     groundPitchMax: jet ? 0.2 : undefined, // plus cabré, les tuyères touchent la piste
     // Siège du pilote, dans la verrière : capot/nez visibles devant, ailes
     // sur les côtés, tableau de bord au premier plan (vue embarquée).
