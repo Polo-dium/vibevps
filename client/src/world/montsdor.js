@@ -67,6 +67,14 @@ export async function buildMontsDor(ctx, data) {
     for (const r of [p, ...(holes ?? [])]) { for (let i = 0; i < r.length; i += 2) { const a = (r[i] + half) * px, b = (r[i + 1] + half) * px; i ? g.lineTo(a, b) : g.moveTo(a, b); } g.closePath(); }
     g.fill('evenodd');
   }
+  { // LA CLAIRIÈRE DU FORT : là où l'on a coupé les arbres (vue sur Lyon, couloir d'envol), de l'herbe
+    const i0 = Math.floor((-330 + half) * px), j0 = Math.floor((-330 + half) * px), w = Math.ceil(260 * px), h = Math.ceil(760 * px), a = gA.getImageData(i0, j0, w, h), b = gB.getImageData(i0, j0, w, h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = (i0 + i + 0.5) / px - half, z = (j0 + j + 0.5) / px - half; if (!fortSansArbre(x, z, -3)) continue;
+      const q = (j * w + i) * 4; a.data[q] = 26; a.data[q + 1] = 60; b.data[q] = 230;
+    }
+    gA.putImageData(a, i0, j0); gB.putImageData(b, i0, j0);
+  }
   const imgA = gA.getImageData(0, 0, LS, LS).data, imgB = gB.getImageData(0, 0, LS, LS).data;
   const landAt = (x, z) => {
     const i = Math.floor((x + half) * px), j = Math.floor((z + half) * px);

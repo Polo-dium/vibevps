@@ -150,7 +150,7 @@ export function buildFort(ctx, H) {
     // ascenseurs
     const vM = bouger(monte, 'monte', YB, YA, 4.2, 2.2, dt), vV = bouger(verre, 'verre', YB, YR, 11, 3.2, dt); plateau.position.y = e.monte; cabine.position.y = e.verre;
     state.plancher = surPlateau(q) ? vM : dansCabine(q) ? vV : 0;
-    if ((state.driving || ctx.drivenCar?.()) && surPlateau(q) && monte.v === 0 && Math.abs(q.x + 284) < 5) { const v = ctx.drivenCar?.(); autoM = !v || Math.hypot(v.vx ?? 0, v.vz ?? 0) < 1.2 ? autoM + dt : 0; if (autoM > 1.1) { autoM = -8; aller(monte, e.monte > YB + 15 ? YB : YA); } } else if (!surPlateau(q)) autoM = 0;
+    if ((state.driving || ctx.drivenCar?.()) && surPlateau(q) && monte.v === 0 && Math.abs(q.x + 284) < 7.7) { const v = ctx.drivenCar?.(); autoM = !v || Math.hypot(v.vx ?? 0, v.vz ?? 0) < 1.2 ? autoM + dt : 0; if (autoM > 1.1) { autoM = -8; aller(monte, e.monte > YB + 15 ? YB : YA); } } else if (!surPlateau(q)) autoM = 0;
     if ((state.driving || ctx.drivenCar?.()) && monte.v === 0) { if (q.y > YA - 2 && q.x > -312 && q.x < -292.5 && Math.abs(q.z - CZ) < 5 && e.monte < YA - 1) aller(monte, YA); if (q.y < YB + 4 && q.x > -275.5 && q.x < -258 && Math.abs(q.z - CZ) < 6 && e.monte > YB + 1) aller(monte, YB); }
     boutonM.label = e.monte > YB + 15 ? 'E — Descendre au fort' : 'E — Remonter au jour'; boutonM.y = e.monte + 1; boutonM.y0 = e.monte - 1; boutonM.y1 = e.monte + 3; boutonV.label = e.verre > YB + 50 ? 'E — Redescendre au fort' : 'E — Monter à la boule'; boutonV.y = e.verre + 1.05; boutonV.y0 = e.verre - 1; boutonV.y1 = e.verre + 3;
     // portes

@@ -22,7 +22,7 @@ for f, corps in ((glob.glob(t + '*body*')[0], 1), (glob.glob(t + '*head*')[0], 0
     i = rd(f); h, s, _ = cv2.split(cv2.cvtColor(i, cv2.COLOR_RGB2HSV)); L = i.mean(2)
     lisse = cv2.bilateralFilter(cv2.medianBlur((L * 255).astype(np.uint8), 13).astype(np.float32) / 255, 9, 0.12, 6)
     fin = cv2.GaussianBlur(L, (0, 0), 1) - cv2.GaussianBlur(L, (0, 0), 5)
-    n = (0.40 + 1.25 * lisse + 0.30 * fin)[..., None] * np.array([0.21, 0.27, 0.32])
+    n = (0.40 + 1.25 * lisse + 0.30 * fin)[..., None] * np.array([0.31, 0.39, 0.45])
     if corps:
         m = np.zeros_like(L); m[433:, :110] = 1; m[433:, 389:] = 1; m = m[..., None]  # les mains
         b = cv2.GaussianBlur(((h > 25) & (h < 48) & (s > 0.17) & (L > 0.42)).astype(np.float32), (0, 0), 2)[..., None]  # chaussures

@@ -86,6 +86,13 @@ if (QUOI.includes('pied')) {
   ok('au commandement', await f('return b.va([-198.6, CZ], [-201.5, CZ - 5], [AX, CZ - 21], [AX, -293], [AX + 1.6, -294.4])')); await f('b.e(/commandante/)'); await f('await W(1200); for (let i = 0; i < 3; i++) { F.gens.passer(); await W(1400); } g.controls.setLook(0, 0.12); await W(3500);'); await photo('14-alerte');
   await f('await b.fini()'); await page.waitForTimeout(2500); await photo('15-a-suivre'); await page.waitForTimeout(8000); ok('prologue fini, badge 2', await f('return [F.histoire.etat.etape, F.badge, F.alerte]'), [4, 2, 0]);
 }
+if (QUOI.includes('auto')) { // en voiture : portail, sas (badge), plateau qui part tout seul, galerie
+  const r = await f(`F.histoire.aller({ etape: 4 }); const { createCarRig } = await import('/src/world/carModels.js'); const rig = createCarRig('suv', 0x3a4a45); ctx.scene.add(rig.group); rig.group.position.set(-400, 527.3, CZ);
+    const v = { heading: -Math.PI / 2, speed: 0, kind: 'suv', maxSpeed: 30, accel: 14, grip: 4, turn: 1.6 }; window.__v = v; g.controls.teleport(-400, 527.4, CZ, -1.57); ctx.startDrive(v, rig.group); await W(800);
+    const K = (on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', bubbles: true })), J = []; const roule = async (x, s) => { for (let i = 0; i < s * 20; i++) { const p = g.controls.position; v.heading = -Math.PI / 2 + Math.max(-0.3, Math.min(0.3, (p.z - CZ) * 0.05)) * 1; K(p.x < x - 1.5 && Math.hypot(v.vx ?? 0, v.vz ?? 0) < 9); if (p.x > x - 1.5) break; await W(50); } K(false); J.push(b.ou()); };
+    await roule(-322, 40); await roule(-285, 40); await b.attend(() => Math.abs(F.e.monte - 496) < 0.01, 90); await W(800); J.push(b.ou()); await roule(-220, 60); return J;`);
+  console.log(JSON.stringify(r)); ok('la voiture descend au fort', Math.abs(r.at(-1)[1] - 496) < 0.6 && r.at(-1)[0] > -230); await photo('30-auto');
+}
 if (QUOI.includes('vol')) {
   await f("F.faire('place'); F.faire('sasHangar'); F.faire('hangar'); F.faire('piste'); g.controls.teleport(AX - 4, 496.1, -160.5, 0);"); await page.waitForTimeout(9000); await photo('20-rafale');
   ok('à bord', await f('return b.e(/Rafale/)'), /Piloter/); await page.waitForTimeout(1500); console.log(JSON.stringify(await f('const A = F.rafale; return { vol: A?.auVol(), pilote: !!g.state.driving, car: A && [A.car.speed, A.car.heading], g: A?.groupe.position.toArray(), p: b.ou() }')));

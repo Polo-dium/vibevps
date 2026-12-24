@@ -121,7 +121,7 @@ const LIEUX = {
   // carrière de Couzon (les vues des photos de Polo : d'avion, du sud, d'en face)
   // le fort des Gones (ville=montsdor) : world/fort/plan.js donne les cotes
   ftair: { x: -300, z: -130, yaw: -0.75, pitch: -0.12, hauteur: 645 },
-  ftboule: { x: -212, z: -226, yaw: -0.62, pitch: 0.22 },
+  ftboule: { x: -223, z: -216, yaw: -0.76, pitch: 0.16 },
   ftportail: { x: -399, z: -268, yaw: -1.4, pitch: 0.08 },
   ftbouche: { x: -180, z: 170, yaw: 0.22, pitch: 0.12 },
   fthaut: { x: 0, z: 0, js: "const F = g.ctx.fort; F.faire('haut');  g.controls.teleport(-370, 527.35, -264, -1.62); g.controls.setLook(-1.62, 0.0);" },
