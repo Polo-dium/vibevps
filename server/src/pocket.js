@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { creerTimbres } from './timbres.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIR = process.env.POCKET_DIR || path.join(ROOT, 'server', 'data', 'pocket');
@@ -19,15 +20,20 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const REPOS_MS = 15 * 60_000;
 const MEMOIRE_MIN = 900e6; // en dessous, le jeu passe avant : Piper
 
-// Voix du catalogue de Kyutai et vitesse de lecture (au-dessus de 1 : plus vif ET
-// plus aigu). Provisoire, d'après l'écoute de Polo (/voix.html, 23/12/2026) : les
-// seules sans accent sont charles, javert, estelle, fantine, cosette et jane. La
-// cible est le timbre imaginé pour chacun (tools/voix/cloner.mjs).
+// Le timbre de chacun est celui de timbres.js. Ces voix du catalogue de Kyutai
+// [nom, vitesse : au-dessus de 1, plus vif ET plus aigu] ne servent que tant qu'il
+// n'est pas téléchargé, ou si le moteur le refuse. Seules sans accent : charles,
+// javert, estelle, fantine, cosette et jane.
 export const VOIX_POCKET = {
   patron: ['javert', 1], patronne: ['fantine', 0.96], marchand: ['charles', 1.14], marchande: ['cosette', 1.05], bouquiniste: ['charles', 0.96],
   guide: ['estelle', 1], guignol: ['javert', 1.2], conducteur: ['charles', 1.04], supporter: ['javert', 1.12],
 };
 export const NOMS_VOIX = [...new Set(Object.values(VOIX_POCKET).map((v) => v[0]))];
+
+const timbres = creerTimbres(path.join(DIR, 'timbres'));
+const refuses = new Set(); // timbres que le moteur n'a pas su lire
+// Ce qui dira la réplique : fait partie de l'empreinte d'un son gardé (tts.js)
+export const signature = (voix) => (timbres.pret(voix) && !refuses.has(voix) ? 'timbre' : String(VOIX_POCKET[voix]));
 
 let proc = null, pret = false, repos = null, echecs = 0, dernier = 0;
 
@@ -85,12 +91,24 @@ process.on('exit', () => proc?.kill('SIGKILL'));
 // `surSon(octets, cadence)` reçoit le son (16 bits, mono) au fil de sa fabrication.
 export async function pocketDire(texte, voix, surSon) {
   veiller();
-  const corps = new FormData();
-  corps.set('text', texte);
-  const [nom, vitesse] = VOIX_POCKET[voix] ?? VOIX_POCKET.patron;
-  corps.set('voice_url', nom);
-  const res = await fetch(`${BASE}/tts`, { method: 'POST', body: corps, signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`réponse ${res.status}`);
+  const demander = (nom) => {
+    const corps = new FormData();
+    corps.set('text', texte);
+    corps.set('voice_url', nom);
+    return fetch(`${BASE}/tts`, { method: 'POST', body: corps, signal: AbortSignal.timeout(20_000) });
+  };
+  let vitesse = 1, res = null;
+  const timbre = refuses.has(voix) ? null : await timbres.adresse(voix);
+  if (timbre) {
+    res = await demander(timbre);
+    if (!res.ok) { console.error(`Pocket TTS : timbre ${voix} refusé (${res.status}), voix du catalogue.`); refuses.add(voix); res = null; }
+  }
+  if (!res) {
+    const [nom, v] = VOIX_POCKET[voix] ?? VOIX_POCKET.patron;
+    vitesse = v;
+    res = await demander(nom);
+    if (!res.ok) throw new Error(`réponse ${res.status}`);
+  }
   const bouts = [];
   let tete = Buffer.alloc(0), reste = null; // reste : octet orphelin d'un échantillon coupé en deux
   for await (const b of res.body) {
@@ -128,6 +146,7 @@ export function poserEntete(wav, vitesse = 1) {
 
 export function startPocketAutoInstall() {
   if (process.env.POCKET_AUTO_INSTALL === '0') return;
+  timbres.installer().then((n) => { if (n) console.log(`Timbres des PNJ : ${n} téléchargés.`); }, (e) => console.error('Timbres des PNJ :', e.message));
   let pretes = [];
   try { pretes = fs.readFileSync(VOIX_PRETES, 'utf8').split('\n'); } catch { /* première fois */ }
   if (pocketInstalle() && NOMS_VOIX.every((v) => pretes.includes(v))) return;

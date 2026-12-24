@@ -42,7 +42,8 @@ import { createPassersby } from './passersby.js';
 import { createCyclistes } from './cyclistes.js';
 import { createTerraces } from './terraces.js';
 import { buildPlacesLyon, planPlacesLyon, markPlaceMonuments, lyonXZ } from './squares.js';
-import { buildGreens, paintCanopy } from './greens.js';
+import { buildGreens, paintCanopy, meshHeightFn } from './greens.js';
+import { panneauxMur, profilMur } from './piedMurs.js';
 import { MURS, buildMursPeints } from './mursPeints.js';
 import { marquerConfluence, batirConfluence } from './confluence.js';
 import { marquerSerres, batirParc, ileSouvenirXZ } from './teteDor.js';
@@ -1502,7 +1503,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
   if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
-  ctx.murDecor = null;
+  if (/[?&]debug/.test(location.search)) Object.assign(ctx, { auditMurs: ctx.murDecor, auditPieds: ctx.murPieds }); // tools/eval-pieds.js
+  ctx.murDecor = ctx.murPieds = null;
   // immeubles 1900 d'angle : corniches, dôme et balcons des rotondes (rotondes.js)
   if (full) { try { console.info('🏛️ Rotondes', JSON.stringify(buildRotondes(ctx))); } catch (e) { console.warn('rotondes :', e); } }
   await pause('Les rues et les trottoirs…', 85);
@@ -2759,6 +2761,17 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   const reserved = reservedRects();
   const onRoadAt = makeRoadTest(data.roads ?? []);
   rotPris.clear();
+  // sol VU devant un mur : la chaussée ou le trottoir (fonction de hauteur, au
+  // niveau de la rue), ou le maillage du terrain quand il passe au-dessus
+  const solMaille = full ? meshHeightFn(ctx) : null;
+  const solDevant = (x, z) => {
+    const avant = ctx.solY;
+    ctx.solY = -1e9;
+    const a = ctx.terrainHeight?.(x, z) ?? 0;
+    ctx.solY = avant;
+    return Math.max(0, a, solMaille?.(x, z) ?? 0);
+  };
+  const compte = ctx.mursStats = { murs: 0, panneaux: 0 };
   const facadeTex = makeFacadeTexture();
   facadeTex.wrapS = facadeTex.wrapT = THREE.RepeatWrapping;
   // Fenêtres émissives : allumées la nuit via emissiveIntensity animé
@@ -3041,7 +3054,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     const rotonde = balSide && !vieuxLyon && !nearBelle && !b.auvent && !b.pilotis ? angleRotonde(pts, balSide, h, onRoadAt, ctx) : null;
     if (rotonde) {
       const { x: rx, z: rz, R } = rotonde;
-      const wB = Math.max(yLow, Math.min(yBase, ctx.terrainHeight?.(rx, rz) ?? yBase));
+      // sol devant l'angle (piedMurs.js : jamais enterrée côté amont)
+      const wB = Math.min(y1 - FLOOR_M, solDevant(rx + rotonde.bx * (R + 0.6), rz + rotonde.bz * (R + 0.6)));
       const yT = y1 + ROT_TAMBOUR; // le tambour dépasse la corniche d'un étage
       const N = 18, circ = 2 * Math.PI * R;
       const cells = Math.max(3, Math.round(circ / FLOOR_M));
@@ -3104,15 +3118,13 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // rez-de-chaussée et les vitrines flottaient sur une marche de béton
       // de 0,5 à 4 m (8 % des façades). On ne fait que DESCENDRE (jamais
       // sous la jupe) : un tablier de pont voisin ne remonte rien.
-      const wBase = b.resto ? solResto : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
+      const wBas = b.resto ? solResto : full ? Math.min(yBase, Math.max(yLow, Math.min(ringH[ri][i], ringH[ri][(i + 1) % ring.length]))) : yBase;
       // Nombres ENTIERS de fenêtres : plus jamais de dernier étage coupé
       // (la cellule s'étire légèrement au lieu d'être tronquée)
       // Étages comptés DEPUIS LE TROTTOIR (yBase), pas depuis le bas de la
       // jupe enterrée : le rez-de-chaussée (rangée v ∈ [0;1[) est au niveau
       // de la rue — portes cochères et fenêtres basses (render/facade.js)
       // au lieu de fenêtres d'étage à moitié sous terre
-      const vTop = Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
-      const vBot = b.resto ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = b.resto ? yMurBas : y0;
       // Mur trop étroit pour une fenêtre, ou tout petit édicule : pierre
       // pleine (u < 0 = « mur aveugle » pour le shader)
       // (11/12/2026, banc photo : le Palais Saint-Pierre et d'autres longues
@@ -3138,14 +3150,29 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         u0 = 8192 + (x1 * ax + z1 * az) / FLOOR_M;
         u = u0 + len / FLOOR_M;
       }
+      // RUE EN PENTE (23/12/2026, piedMurs.js) : les étages de niveau comptés
+      // depuis le bout HAUT du trottoir (`wBase`), le rez-de-chaussée descendu
+      // travée par travée. Murs aveugles et bouchon : comme avant.
+      const travees = proj ? 1 : u - u0;
+      const boutiques = ring === pts && full && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
+      const px = -(z2 - z1) / len * 0.6, pz = (x2 - x1) / len * 0.6; // 60 cm devant le mur (contour comme cours)
+      const P = full && !blind && !b.resto ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
+      const wBase = P ? P.haut : wBas;
+      const vTop = P ? P.vTop : Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
+      const vBot = b.resto ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = b.resto ? yMurBas : y0;
+      const piedA = P && !P.plat ? P.g[0] : wBase, piedB = P && !P.plat ? P.g[travees - 1] : wBase;
       if (full && !blind && ring === pts && !b.resto)
         fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, wBase, y1 - wBase, u0, u - u0, vTop, wallColor);
-      tile.wp.push(
-        x1, yPied, z1, x2, yPied, z2, x2, y1, z2,
-        x1, yPied, z1, x2, y1, z2, x1, y1, z1
-      );
-      tile.wuv.push(u0, vBot, u, vBot, u, vTop, u0, vBot, u, vTop, u0, vTop);
-      for (let k = 0; k < 6; k++) tile.wc.push(wallColor.r, wallColor.g, wallColor.b);
+      const panneau = (ta, tb, ya, yb, ua, ub, va, vb) => {
+        const xa = x1 + (x2 - x1) * ta, za = z1 + (z2 - z1) * ta, xb = tb === 1 ? x2 : x1 + (x2 - x1) * tb, zb = tb === 1 ? z2 : z1 + (z2 - z1) * tb;
+        tile.wp.push(xa, ya, za, xb, ya, zb, xb, yb, zb, xa, ya, za, xb, yb, zb, xa, yb, za);
+        tile.wuv.push(ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb);
+        for (let k = 0; k < 6; k++) tile.wc.push(wallColor.r, wallColor.g, wallColor.b);
+        compte.panneaux++;
+      };
+      compte.murs++;
+      if (P) panneauxMur(P, travees, y0, y1, u0, u, panneau, boutiques);
+      else panneau(0, 1, yPied, y1, u0, u, vBot, vTop);
       if (balSide && !blind && ring === pts && balF > 0.35 && len > 0.8) {
         const fh = (y1 - wBase) / vTop;
         const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
@@ -3162,18 +3189,19 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         C.push(x1, z1, x2, z2, y1, nx, nz, wallColor.r, wallColor.g, wallColor.b, 0);
         if (vTop >= 3) C.push(x1, z1, x2, z2, wBase + fh, nx, nz, wallColor.r, wallColor.g, wallColor.b, 1);
       }
-      // jardinières et descentes d'eau (fenetres.js) : 15 valeurs par mur
+      // jardinières, descentes d'eau et portes (fenetres.js) : 16 valeurs par mur
       if (balSide && !blind && ring === pts && len > 0.8 && y1 - wBase > 4.5 && !b.resto) {
         const nx = (balSide * (z2 - z1)) / len, nz = (-balSide * (x2 - x1)) / len;
         (ctx.murDecor ??= []).push(x1, z1, x2, z2, wBase, y1, vTop, nx, nz, ringH[ri][i], ringH[ri][(i + 1) % ring.length],
-          proj ? u0 : -1, wallColor.r, wallColor.g, wallColor.b);
+          proj ? u0 : -1, wallColor.r, wallColor.g, wallColor.b, P && !P.plat ? (ctx.murPieds ??= []).length : -1);
+        if (P && !P.plat) for (let k = 0; k < travees; k++) ctx.murPieds.push(P.g[k], P.h[k]); // seuils des portes cochères
       }
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de
       // balles se recalent dessus (main.js `snapToWall`)
       (ctx.wallFlat ??= []).push(x1, z1, x2, z2, yPied, y1);
       // Murs extérieurs : supports des plaques de rue (streetsigns.js)
-      if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, wBase, cx, cz]);
+      if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, piedA, cx, cz, piedB]);
 
       // Façade candidate pour la Fresque des Lyonnais (voir buildMurPeint)
       const FT = ctx.fresqueTarget;
@@ -3181,7 +3209,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         const dist = Math.hypot((x1 + x2) / 2 - FT.x, (z1 + z2) / 2 - FT.z);
         const score = len - dist * 0.35;
         if (dist < 30 * K && (!ctx.fresqueWall || score > ctx.fresqueWall.score)) {
-          ctx.fresqueWall = { x1, z1, x2, z2, len, yBase: wBase, h: y1 - wBase, score };
+          ctx.fresqueWall = { x1, z1, x2, z2, len, yBase: wBas, h: y1 - wBas, score };
         }
       }
 
@@ -3190,21 +3218,28 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         const dist = Math.hypot((x1 + x2) / 2 - T.x, (z1 + z2) / 2 - T.z);
         // candidats : le choix final (façade dégagée sur une rue) se fait
         // dans buildMursPeints, quand toutes les façades sont connues
-        if (dist < 45 * K) ((ctx.murCands ??= {})[T.id] ??= []).push({ x1, z1, x2, z2, len, yBase: wBase, h: y1 - wBase, dist });
+        if (dist < 45 * K) ((ctx.murCands ??= {})[T.id] ??= []).push({ x1, z1, x2, z2, len, yBase: wBas, h: y1 - wBas, dist });
       }
 
       // Rez-de-chaussée actif sur une partie déterministe des façades : baie,
       // porte, enseigne et store. Le polygonOffset du matériau évite tout
       // scintillement avec le mur existant.
-      if (ring === pts && full && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48) {
-        const ys0 = wBase + 0.08;
-        const ys1 = Math.min(wBase + 3.15, y1 - 0.15);
+      if (boutiques) {
         const units = Math.max(1, Math.round(len / (4.5 * Math.sqrt(K)))); // ~6,4 m par boutique à 1:1
         // Un quad par module : chacun son commerce (case de l'atlas)
         for (let k = 0; k < units; k++) {
           const ta = k / units, tb = (k + 1) / units;
           const ax = x1 + (x2 - x1) * ta, az = z1 + (z2 - z1) * ta;
           const bx = x1 + (x2 - x1) * tb, bz = z1 + (z2 - z1) * tb;
+          // seuil de CETTE boutique : son trottoir, un peu relevé vers l'amont
+          let seuil = wBase;
+          if (P && !P.plat) {
+            const S = (t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), e = (tb - ta) * 0.1;
+            const m = S((ta + tb) / 2);
+            seuil = Math.min(y1 - 3.3, Math.max(m, Math.min(m + 0.22, Math.max(S(ta + e), S(tb - e)) - 0.35)));
+          }
+          const ys0 = seuil + 0.08;
+          const ys1 = Math.min(seuil + 3.15, y1 - 0.15);
           shopPos.push(
             ax, ys0, az, bx, ys0, bz, bx, ys1, bz,
             ax, ys0, az, bx, ys1, bz, ax, ys1, az
@@ -3228,7 +3263,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
             const nl = Math.hypot(nx, nz) || 1;
             nx /= nl; nz /= nl;
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
-            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind, wall: [x1, z1, x2, z2] });
+            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, y: seuil, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind, wall: [x1, z1, x2, z2] });
           }
           // Volumes de la devanture (world/devantures plus bas) : store
           // banne sur ~1 commerce sur 3, enseigne en drapeau sur ~1 sur 5.
@@ -3241,7 +3276,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
             nx /= nl; nz /= nl;
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
             (ctx.shopVolumes ??= []).push({
-              x: mx, z: mz, nx, nz, y: wBase, w: Math.hypot(bx - ax, bz - az),
+              x: mx, z: mz, nx, nz, y: seuil, w: Math.hypot(bx - ax, bz - az),
               shop, awning: hh % 3 === 0, flag: hh % 5 === 0, wall: [x1, z1, x2, z2],
             });
           }
@@ -4782,6 +4817,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   const farKeep = (t) => !L || (t[3] ?? 0) > 4 * KH;
   const arbresOmbre = [];
   const arbresSon = [];
+  const rangFeuillage = new Int32Array(valid.length), hautArbre = new Float32Array(valid.length); // (casse.js : arbres abattus en voiture)
   valid.forEach((t, i) => {
     let [x, z, s, ty = 0] = t;
     // BOIS DES COLLINES (11/12/2026) : chênes, platanes et cèdres de 15 à
@@ -4804,6 +4840,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     const st = t.lidar ? Math.pow(s, 0.6) : s;
     m.makeScale(st, s, st);
     m.setPosition(x, ty + 1.2 * s, z);
+    hautArbre[i] = 6.5 * s; rangFeuillage[i] = ever[i] ? -je - 1 : jd;
     trunks.setMatrixAt(i, m);
     // ombres de ville (render/ombresVille.js) : houppier feuillu = disque [x, z, hauteur, rayon] posé au BAS
     // de la couronne — à la cime, le feuillage se retrouvait sous son propre plafond d'ombre (arbres noirs)
@@ -4859,6 +4896,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     lodInstances(everBill, { minD: LOIN, maxD: () => ctx.viewDistance ?? 2400 });
   }
   ctx.treeSpots = valid; // (bancs d'essai)
+  ctx.arbresCasse = { trunks, foliage, everFoliage, rang: rangFeuillage, haut: hautArbre, nu: bare };
   ctx.arbresOmbre = new Float32Array(arbresOmbre);
   ctx.arbresSon = new Float32Array(arbresSon);
   // canopée peinte sur le sol au loin (greens.js) : les bois vus d'en haut

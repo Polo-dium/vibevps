@@ -83,6 +83,11 @@ export function buildM16Model() {
   k.prof(roundedRect(0.02, 0.024, 0.3, 0.036, 0.004), 0.034, black, 0, { bevel: 0.003 });
   k.box(0.13, 0.2, 0.0, 0.016, 0.042, dark); // fenêtre d'éjection
   k.place(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 10), dark, 0.024, 0.0, -0.06, 0, 0, Math.PI / 2); // assistance de culasse
+  // poignée d'armement en T, à l'arrière sous la poignée de transport
+  k.levOn();
+  k.prof(roundedRect(-0.016, 0.02, 0.004, 0.031, 0.003), 0.046, dark, 0, { bevel: 0.002 });
+  k.box(0.004, 0.05, 0.022, 0.029, 0.012, dark);
+  k.levOff();
   // poignée de transport + hausse
   k.prof([[0.03, 0.036], [0.05, 0.036], [0.065, 0.07], [0.215, 0.07], [0.235, 0.036], [0.255, 0.036], [0.23, 0.084], [0.05, 0.084]], 0.022, black, 0, { bevel: 0.003 });
   // hausse : œilleton (anneau) entre deux oreilles — on voit le guidon au travers
@@ -206,8 +211,10 @@ export function buildMp5Model() {
   k.tube(0.0125, 0.24, 0.52, 0.043, black, 0, 14);
   k.tube(0.0135, 0.515, 0.527, 0.043, dark, 0, 14);
   k.box(0.4, 0.5, 0.039, 0.047, 0.004, dark, -0.0125);                 // lumière du levier
+  k.levOn();
   k.place(new THREE.CylinderGeometry(0.0055, 0.0055, 0.03, 8), dark, -0.028, 0.043, -0.47, 0, 0, Math.PI / 2); // levier (à gauche, vers l'avant)
   k.place(new THREE.SphereGeometry(0.008, 8, 6), dark, -0.044, 0.043, -0.47);
+  k.levOff();
   // hausse à tambour sur son embase
   k.box(0.02, 0.07, 0.03, 0.04, 0.03, black);
   k.place(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 14), dark, 0, 0.052, -0.045);
@@ -282,7 +289,9 @@ export function buildFamasModel() {
   k.box(0.296, 0.326, 0.1, 0.104, 0.022, dark);
   k.box(0.3085, 0.3115, 0.104, 0.116, 0.003, SIGHT);                   // guidon : pointe 2 mm sous la ligne
   ears(k, dark, 0.302, 0.318, 0.1, 0.123, 0.0075);
+  k.levOn();
   k.prof([[0.1, 0.03], [0.18, 0.03], [0.17, 0.052], [0.11, 0.052]], 0.014, dark, 0, { bevel: 0.002 }); // levier d'armement sous l'arche
+  k.levOff();
   // canon, bagues de lance-grenades, cache-flamme
   k.tube(0.0095, 0.4, 0.64, 0, dark);
   k.tube(0.0125, 0.47, 0.6, 0, steel, 0, 12);
@@ -326,10 +335,12 @@ export function buildKar98kModel(scoped = false) {
   for (const s of [-1, 1]) k.box(0.257, 0.265, 0.043, 0.048, 0.01, steel, s * 0.007);
   // boîte de culasse, culasse, levier coudé à boule (flanc droit), sûreté
   k.tube(0.016, 0.0, 0.14, 0.01, steel, 0, 12);
-  k.tube(0.012, -0.05, 0.0, 0.01, bright, 0, 10);
+  k.levOn();
+  k.tube(0.012, -0.05, 0.03, 0.01, bright, 0, 10);
   k.place(new THREE.CylinderGeometry(0.005, 0.005, 0.045, 8), bright, 0.03, 0.006, 0.03, 0, 0, Math.PI / 2 - 0.5);
   k.place(new THREE.SphereGeometry(0.011, 10, 8), bright, 0.05, -0.006, 0.03);
   k.box(-0.062, -0.05, 0.01, 0.03, 0.008, steel);
+  k.levOff();
   // magasin interne (plancher), pontet, détente
   k.box(0.1, 0.19, -0.04, -0.033, 0.03, steel);
   triggerGuard(k, 0.03, 0.1, -0.058, steel);

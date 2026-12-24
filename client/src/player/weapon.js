@@ -8,7 +8,7 @@ import { IS_TOUCH } from './controls.js';
 import { audio } from '../audio.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { createImpacts } from '../render/impacts.js';
-import { magHand, magState, MAG_DROP } from './reloadPath.js';
+import { CHAMBRE, RECHARGES, TAMBOUR, TUBE, geste, lire, tambour, transforme } from './recharges.js';
 import { POMPE, pompeRecul, roquetteEcart, roquetteVisible, tubeLeve } from './gestes.js';
 import { createBarrelHeat, muzzleOf } from './barrelHeat.js';
 
@@ -18,6 +18,8 @@ const ROCKET_SPEED = 55; // m/s (la roquette du bazooka, bien visible)
 const MAX_SHELLS = 36;
 const MAX_ROCKETS = 10;
 
+// `reload` = durée À SEC, celle de la partition de recharges.js (`duree` ; un
+// test les compare) ; plus courte quand il restait des balles.
 // L'arsenal, du marteau au bazooka. Les armes (sauf l'AK de départ) se
 // ramassent sur la map (voir world/loot.js). `dmg` est une INDICATION envoyée
 // au serveur, qui borne et rythme les dégâts : un tricheur n'y gagne rien.
@@ -26,7 +28,7 @@ const MAX_ROCKETS = 10;
 export const WEAPONS = {
   ak: {
     nom: 'AK-47', emoji: '🔫',
-    fire: 0.1, mag: 30, reload: 1.9, range: 120, dmg: 30,
+    fire: 0.1, mag: 30, reload: 1.5, range: 120, dmg: 30,
   },
   marteau: {
     nom: 'Marteau', emoji: '🔨',
@@ -34,7 +36,9 @@ export const WEAPONS = {
   },
   pompe: {
     nom: 'Fusil à pompe', emoji: '💥',
-    fire: 0.95, mag: 6, reload: 2.4, range: 34, dmg: 50, pellets: 6,
+    // CARTOUCHE PAR CARTOUCHE (`roundReload` s chacune) ; vide, la première va dans
+    // la chambre et coûte `chambre` s de plus. Tirer interrompt.
+    fire: 0.95, mag: 6, reload: CHAMBRE + 5 * TUBE, roundReload: TUBE, chambre: CHAMBRE - TUBE, range: 34, dmg: 50, pellets: 6,
   },
   minigun: {
     nom: 'Minigun', emoji: '🌀',
@@ -46,11 +50,13 @@ export const WEAPONS = {
   },
   akimbo: {
     nom: 'Double pistolets', emoji: '🔫🔫',
-    // La cadence de la minigun (0,05 s = 1200 coups/min), 30 balles DANS
-    // CHAQUE pistolet (mag = total affiché). Deux détentes indépendantes :
+    // La cadence de la minigun (0,05 s = 1200 coups/min), un TAMBOUR DE 50
+    // SOUS CHAQUE pistolet (23/12/2026 ; mag = total affiché). Rechargement
+    // rallongé (1,9 → 2,6 s) : 5 s de feu puis 2,6 s, le même rapport que
+    // l'AK (3 s puis 1,5 s). Deux détentes indépendantes :
     // clic gauche = pistolet droit, clic droit (ou bouton TIR gauche en
     // tactile) = pistolet gauche ; les deux maintenues = tir alterné.
-    fire: 0.05, mag: 60, magSide: 30, reload: 1.9, range: 70, dmg: 13, akimbo: true,
+    fire: 0.05, mag: 100, magSide: 50, magPlus: 1.2, reload: 2.6, range: 70, dmg: 13, akimbo: true,
   },
   baton: {
     nom: 'Bâton de Guignol', emoji: '🏏',
@@ -68,19 +74,19 @@ export const WEAPONS = {
     // One-shot : MAINTENIR le tir met en joue (lunette ×6/×12, molette ou
     // bouton pour basculer), RELÂCHER déclenche le coup. Le serveur borne :
     // au-delà de 55 dégâts, 1,4 s minimum entre deux touches.
-    fire: 1.5, mag: 5, reload: 3.0, range: 420, dmg: 100, sniper: true,
+    fire: 1.5, mag: 5, reload: 2.3, range: 420, dmg: 100, sniper: true,
   },
   // --- Arsenal de l'arène (classes) ---------------------------------------
-  mp5: { nom: 'MP5', emoji: '🔫', fire: 0.075, mag: 30, reload: 1.5, range: 60, dmg: 22 },        // mitraillette : cadence, courte portée
-  m16: { nom: 'M16', emoji: '🔫', fire: 0.115, mag: 30, reload: 1.8, range: 150, dmg: 28 },       // précis, posé
-  m4: { nom: 'M4', emoji: '🔫', fire: 0.085, mag: 30, reload: 1.6, range: 110, dmg: 25 },         // polyvalent
-  famas: { nom: 'FAMAS', emoji: '🔫', fire: 0.065, mag: 25, reload: 1.7, range: 100, dmg: 21 },   // le clairon : très rapide, petit chargeur
+  mp5: { nom: 'MP5', emoji: '🔫', fire: 0.075, mag: 30, reload: 1.4, range: 60, dmg: 22 },        // mitraillette : cadence, courte portée
+  m16: { nom: 'M16', emoji: '🔫', fire: 0.115, mag: 30, reload: 1.45, range: 150, dmg: 28 },       // précis, posé
+  m4: { nom: 'M4', emoji: '🔫', fire: 0.085, mag: 30, reload: 1.3, range: 110, dmg: 25 },         // polyvalent
+  famas: { nom: 'FAMAS', emoji: '🔫', fire: 0.065, mag: 25, reload: 1.45, range: 100, dmg: 21 },   // le clairon : très rapide, petit chargeur
   // Kar98k : plus vif que le gros fusil de précision. DEUX balles au corps,
   // UNE à la tête (`headKill`). Sans lunette : les 5 cartouches d'un coup
   // (lame-chargeur). Avec lunette ×2,5 / ×6 (`kar98ks`) : la lunette barre la
   // culasse, on recharge BALLE PAR BALLE (`roundReload` s par cartouche).
-  kar98k: { nom: 'Kar98k', emoji: '🎯', fire: 0.95, mag: 5, reload: 2.0, range: 300, dmg: 55, headKill: true },
-  kar98ks: { nom: 'Kar98k à lunette', emoji: '🔭', fire: 0.95, mag: 5, reload: 0.6, roundReload: 0.6, range: 380, dmg: 55,
+  kar98k: { nom: 'Kar98k', emoji: '🎯', fire: 0.95, mag: 5, reload: 1.65, range: 300, dmg: 55, headKill: true },
+  kar98ks: { nom: 'Kar98k à lunette', emoji: '🔭', fire: 0.95, mag: 5, reload: 0.5, roundReload: 0.5, range: 380, dmg: 55,
     headKill: true, sniper: true, scope: [2.5, 6] },
   epee: { nom: 'Épée', emoji: '🗡️', fire: 0.5, mag: 0, reload: 0, range: 4.9, dmg: 55, melee: true },
   dagues: { nom: 'Doubles dagues', emoji: '🔪🔪', fire: 0.2, mag: 0, reload: 0, range: 3.7, dmg: 30, melee: true, dual: true },
@@ -211,12 +217,9 @@ export const GRIPS = {
 // main.js et remotes.js) : indice+1, 0 réservé à « pas d'arme en main ».
 // Ordre figé — ne jamais réordonner (casserait la compat avec les clients
 // déjà connectés), n'ajouter qu'à la fin.
-// Geste de la main gauche au rechargement (arms.js reloadHand) : chargeur
-// arraché puis claqué, cartouche par le dessus, ou glissée sous le boîtier
-const RELOAD_KIND = {
-  ak: 'mag', mp5: 'mag', m16: 'mag', m4: 'mag', famas: 'bullpup', sniper: 'mag',
-  kar98k: 'top', kar98ks: 'top', pompe: 'tube', bazooka: 'roquette',
-};
+// Gestes à part (arms.js) : cartouche poussée par le dessus, roquette enfilée.
+// Tous les autres rechargements sont dans recharges.js.
+const RELOAD_KIND = { kar98ks: 'top', bazooka: 'roquette' };
 
 export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akimbo', 'baton', 'sniper', 'couteau',
   'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks'];
@@ -316,8 +319,6 @@ export function createWeapon(camera, scene, shootables, {
   }
   modelFor('ak').visible = true;
   holder.userData.grips = GRIPS.ak; // l'AK de départ n'appelle pas select()
-  holder.userData.reloadKind = 'mag';
-  holder.userData.magPath = magPathOf('ak');
 
   // Caractéristiques EFFECTIVES de l'arme en main (accessoires, atout)
   let ZPERK = { reload: 1, fire: 1 };
@@ -328,20 +329,23 @@ export function createWeapon(camera, scene, shootables, {
     const base = WEAPONS[id];
     const a = attOf(id);
     const out = { ...base };
-    if (a.chargeur && base.mag && !base.melee && !base.roundReload) {
-      out.mag = Math.round(base.mag * 1.5);
-      if (base.magSide) out.magSide = Math.round(base.magSide * 1.5);
+    if (a.chargeur && base.mag && !base.melee) {
+      const plus = base.magPlus ?? 1.5; // (les tambours sont déjà grands)
+      out.mag = Math.round(base.mag * plus);
+      if (base.magSide) out.magSide = Math.round(base.magSide * plus);
       out.reload = base.reload * 1.12;
     }
     if (a.silencieux && SILENCEABLE.has(id)) out.range = base.range * 0.9;
     if (KIT.perk === 'mains') {
       out.reload = out.reload * 0.7;
       if (out.roundReload) out.roundReload *= 0.7;
+      if (out.chambre) out.chambre *= 0.7;
     }
     // POTS du mode zombies (world/zpots.js) : rechargement, cadence
     if (ZPERK.reload !== 1 && !base.melee) {
       out.reload *= ZPERK.reload;
       if (out.roundReload) out.roundReload *= ZPERK.reload;
+      if (out.chambre) out.chambre *= ZPERK.reload;
     }
     if (ZPERK.fire !== 1 && !base.melee && out.fire) out.fire *= ZPERK.fire;
     // gratinée : chargeur ×1,5 (les dégâts doublés sont comptés par le serveur)
@@ -391,49 +395,94 @@ export function createWeapon(camera, scene, shootables, {
     });
   }
 
-  // CHARGEUR AMOVIBLE (weaponModels.js `bakeMag`) : au rechargement il sort
-  // du puits dans la main gauche, tombe au sol, et le plein remonte s'y
-  // enfoncer (trajet commun avec arms.js : reloadPath.js). Relevé ramené
-  // dans le repère du porte-arme, que lisent les bras.
-  const _mv = new THREE.Vector3(), _mi = new THREE.Matrix4(), _m3 = new THREE.Matrix3(), _mh = [0, 0, 0];
-  function magPathOf(id) {
-    const m = models[id], mag = m?.userData.mag;
-    if (!mag || !(RELOAD_KIND[id] === 'mag' || RELOAD_KIND[id] === 'bullpup')) return null;
-    if (!mag.holderPath) {
-      m.updateMatrix();
-      mag.holderPath = {
-        grab: mag.grab.clone().applyMatrix4(m.matrix).toArray(),
-        axis: mag.axis.clone().transformDirection(m.matrix).toArray(),
-      };
+  // RECHARGEMENT (recharges.js : une partition par arme). Pièces mobiles du
+  // modèle : le chargeur (`userData.mag`), le levier d'armement
+  // (`userData.levier`), la pompe. Le chargeur PLEIN est une 2e copie de la même
+  // géométrie : on le voit dans la main pendant que le vide est encore en place.
+  const RL = { sc: null, t: -1, prec: -1, k: 0, debut: 0 }; // scène en cours, instant (s de la partition)
+  const _bg = [0, 0, 0], _pivotNul = [0, 0, 0];
+  const rlPose = [0, 0, 0, 0, 0, 0]; // pose de l'arme rendue par la partition
+  const REP = { prise: null, roulis: 0, grab: _bg, pivot: _pivotNul, lev: null, course: 0, pompe: 0 };
+  // Cartouches et lame-chargeur, montrées dans la main (jamais chez les autres)
+  const objets = {};
+  function objetMain(id) {
+    if (objets[id]) return objets[id];
+    const laiton = new THREE.MeshStandardMaterial({ color: 0xc9a043, metalness: 0.9, roughness: 0.35 });
+    const g = objets[id] = new THREE.Group();
+    const piece = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.userData.noShadow = true; g.add(m); };
+    if (id === 'pompe') { // cartouche de chasse : tube rouge, culot de laiton vers l'arrière
+      piece(new THREE.CylinderGeometry(0.0115, 0.0115, 0.05, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb32a20, metalness: 0.05, roughness: 0.5 }), 0, 0, -0.008);
+      piece(new THREE.CylinderGeometry(0.0122, 0.0122, 0.016, 14).rotateX(Math.PI / 2), laiton, 0, 0, 0.024);
+    } else { // lame-chargeur du Kar98k : cinq cartouches sur leur clinquant
+      const etui = new THREE.CylinderGeometry(0.0056, 0.006, 0.054, 10).rotateX(-Math.PI / 2);
+      const balle = new THREE.ConeGeometry(0.005, 0.024, 10).rotateX(-Math.PI / 2);
+      for (let n = 0; n < 5; n++) { piece(etui, laiton, 0, 0.0125 * n, 0); piece(balle, laiton, 0, 0.0125 * n, -0.039); }
+      piece(new THREE.BoxGeometry(0.014, 0.066, 0.004), new THREE.MeshStandardMaterial({ color: 0x7d848c, metalness: 0.8, roughness: 0.4 }), 0, 0.025, 0.029);
     }
-    return mag.holderPath;
+    g.visible = false;
+    holder.add(g);
+    return g;
   }
-  function seatMag(id) {
+  // l'objet apporté par la main pour cette arme (chargeur plein ou cartouche)
+  function neufDe(id) {
     const mag = models[id]?.userData.mag;
-    if (mag) { mag.group.position.set(0, 0, 0); mag.group.visible = true; }
+    if (!mag) return id === 'pompe' || id === 'kar98k' ? objetMain(id) : null;
+    if (!mag.neuf) {
+      mag.neuf = new THREE.Group();
+      for (const c of mag.group.children) mag.neuf.add(new THREE.Mesh(c.geometry, c.material));
+      mag.neuf.visible = false;
+      models[id].add(mag.neuf);
+    }
+    return mag.neuf;
   }
-  let magPrevT = -1;
+  function poserObjet(o, pivot, v) {
+    o.rotation.set(v[3], 0, v[4], 'ZYX'); // (rx puis rz, comme `transforme`)
+    transforme([0, 0, 0], pivot, v, _mh);
+    o.position.fromArray(_mh);
+  }
+  // Tout remettre en place (rechargement fini, coupé, arme changée)
+  function rangerGeste(id) {
+    const m = models[id];
+    if (m?.userData.mag?.group && !WEAPONS[id].rocket) { m.userData.mag.group.position.set(0, 0, 0); m.userData.mag.group.rotation.set(0, 0, 0); m.userData.mag.group.visible = true; }
+    if (m?.userData.mag?.neuf) m.userData.mag.neuf.visible = false;
+    if (m?.userData.levier) m.userData.levier.position.z = 0;
+    if (objets[id]) objets[id].visible = false;
+    RL.sc = null; RL.t = RL.prec = -1;
+    holder.userData.geste = null;
+  }
+  const _mh = [0, 0, 0];
   const _roq = [0, 0, 0];
-  function updateMag(rl) {
-    const m = models[curId], mag = m?.userData.mag, path = holder.userData.magPath;
-    if (!mag || !path) { magPrevT = -1; return; }
-    // l'ancien chargeur est lâché : il part au sol (copie dans le monde)
-    if (magPrevT >= 0 && magPrevT < MAG_DROP && rl >= MAG_DROP) dropMag(mag.group, path);
-    magPrevT = rl;
-    const st = rl >= 0 ? magState(rl) : 'in';
-    if (st === 'in') { mag.group.position.set(0, 0, 0); mag.group.visible = true; return; }
-    if (st === 'none') { mag.group.visible = false; return; }
-    magHand(path.grab, path, rl, _mh);
-    _mv.set(_mh[0] - path.grab[0], _mh[1] - path.grab[1], _mh[2] - path.grab[2]);
-    m.updateMatrix();
-    _m3.setFromMatrix4(_mi.copy(m.matrix).invert());
-    mag.group.position.copy(_mv.applyMatrix3(_m3));
-    mag.group.visible = true;
+  // Les pièces et la main à l'instant RL.t ; rend la pose de l'arme (ou null)
+  function jouerGeste() {
+    const m = models[curId], sc = RL.sc;
+    if (!sc || RL.t < 0) return null;
+    const mag = m.userData.mag, lev = m.userData.levier, prise = GRIPS[curId].l;
+    REP.prise = prise.pos; REP.roulis = prise.rot[2];
+    REP.grab = mag?.group ? (mag.grabA ??= mag.grab.toArray()) : sc.grab ?? _pivotNul;
+    REP.pivot = mag?.group ? (mag.pivotA ??= mag.pivot.toArray()) : _pivotNul;
+    REP.lev = sc.poignee ?? null; REP.course = sc.course ?? 0; REP.pompe = holder.userData.pompe ?? 0;
+    const g = geste(sc, RL.t, REP);
+    const o = neufDe(curId);
+    if (mag?.group) {
+      // le vide saute : une copie part dans le monde
+      if (sc.saut && RL.prec < sc.saut.t && RL.t >= sc.saut.t) dropMag(mag.group, sc.saut.v, sc.saut.tour);
+      mag.group.visible = !g.parti;
+      if (g.vieux && !g.parti && RL.t < sc.saut.t) poserObjet(mag.group, REP.pivot, g.vieux);
+      else { mag.group.position.set(0, 0, 0); mag.group.rotation.set(0, 0, 0); }
+      if (g.vu && !o.visible) o.children.forEach((c, n) => { c.material = mag.group.children[n].material; }); // (camouflage du moment)
+    }
+    if (o) { o.visible = g.vu; if (g.vu) poserObjet(o, REP.pivot, g.neuf); }
+    if (lev) lev.position.z = REP.course * g.levier;
+    // bruits : chacun à son instant (hauteur suivie : atouts qui accélèrent)
+    for (const [t, nom, vol = 1, h = 1] of sc.sons ?? []) if (RL.prec < t && RL.t >= t && globalThis.__reloadT == null) audio.geste?.(nom, vol, h * Math.min(1.35, RL.k || 1));
+    RL.prec = RL.t;
+    holder.userData.geste = g.main;
+    return g;
   }
   // Chargeurs vides au sol : ils tombent, rebondissent, restent 6 s
   const droppedMags = []; // { obj, vel, spin, life, rest, flat }
   const MAX_DROPPED = 4;
-  function dropMag(grp, path) {
+  function dropMag(grp, v, tour) { // v, tour : vitesse et rotation (repère de l'arme)
     if (droppedMags.length >= MAX_DROPPED) scene.remove(droppedMags.shift().obj);
     holder.updateWorldMatrix(true, true);
     const obj = new THREE.Group();
@@ -445,12 +494,12 @@ export function createWeapon(camera, scene, shootables, {
     grp.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale);
     obj.scale.divideScalar(holder.scale.x || 1); // (à l'épaule le porte-arme est agrandi : ADS_SCALE)
     scene.add(obj);
-    const vel = new THREE.Vector3(...path.axis).transformDirection(holder.matrixWorld).multiplyScalar(1.3);
-    vel.y -= 0.6;
+    const vel = new THREE.Vector3(...v), force = vel.length();
+    vel.transformDirection(holder.matrixWorld).multiplyScalar(force);
     const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * Math.PI * 2, Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1)));
     droppedMags.push({
       obj, vel, flat, life: 6, rest: false,
-      spin: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 4 - 2, Math.random() * 6 - 3),
+      spin: new THREE.Vector3(...tour).multiplyScalar(0.8 + Math.random() * 0.4),
     });
   }
   function updateDroppedMags(dt, groundY) {
@@ -598,39 +647,37 @@ export function createWeapon(camera, scene, shootables, {
   holder.add(flash);
   let akimboSide = 1; // double pistolets : dernier canon parti (1 = droit)
   let triggerLeftDown = false; // détente du pistolet GAUCHE (akimbo)
-  const akimboAmmo = { 1: 30, '-1': 30 }; // 30 balles dans CHAQUE pistolet
+  const akimboAmmo = { 1: 50, '-1': 50 }; // un tambour de 50 sous CHAQUE pistolet
   // CHAQUE pistolet se recharge SEUL (21/12/2026, demande de Polo) : vide,
   // il plonge hors champ, revient plein ~`reload` s plus tard ; l'autre
   // continue de tirer. `akimboRl[côté]` = temps restant, `akimboRlT` = durée.
   const akimboRl = { 1: 0, '-1': 0 };
   const akimboRlT = { 1: 1, '-1': 1 };
-  const AKIMBO_BASE = { r: [...GRIPS.akimbo.r.pos], l: [...GRIPS.akimbo.l.pos] };
+  const priseNue = (g) => ({ pos: [...g.pos], axe: [...g.tient.axe], dos: [...g.tient.dos] });
+  const AKIMBO_BASE = { r: priseNue(GRIPS.akimbo.r), l: priseNue(GRIPS.akimbo.l) };
+  const _aq = new THREE.Quaternion(), _ae = new THREE.Euler(), _av = new THREE.Vector3(), _ac = new THREE.Vector3();
   function refillAkimbo() {
-    akimboAmmo[1] = spec.magSide ?? 30;
-    akimboAmmo['-1'] = spec.magSide ?? 30;
+    akimboAmmo[1] = akimboAmmo['-1'] = spec.magSide ?? 0;
+    for (const g of Object.values(models.akimbo?.userData.sides ?? {})) if (g.userData.mag) g.userData.mag.group.visible = true;
     akimboRl[1] = akimboRl['-1'] = 0;
   }
   function akimboHud() {
-    return { l: akimboAmmo['-1'], r: akimboAmmo[1], rl: akimboRl['-1'] > 0, rr: akimboRl[1] > 0, mag: spec.magSide ?? 30 };
+    return { l: akimboAmmo['-1'], r: akimboAmmo[1], rl: akimboRl['-1'] > 0, rr: akimboRl[1] > 0, mag: spec.magSide };
   }
   function akimboReload(side, k = 1) {
-    if (akimboRl[side] > 0 || akimboAmmo[side] >= (spec.magSide ?? 30)) return false;
+    if (akimboRl[side] > 0 || akimboAmmo[side] >= spec.magSide) return false;
     akimboRl[side] = akimboRlT[side] = spec.reload * k;
-    audio.reload(akimboRl[side]);
+    // le tambour vide tombe tout de suite ; le plein revient avec le pistolet
+    const mag = models.akimbo?.userData.sides[side].userData.mag;
+    if (mag?.group.visible) { dropMag(mag.group, [side * 0.2, 0.9, -1.5], [5, 0, side * 3]); mag.group.visible = false; }
+    audio.geste?.('sort', 0.7, 0.9);
     return true;
   }
-  // pistolet qui plonge : 0 en main → 1 hors champ → 0 (plein)
-  function akimboDip(side) {
-    if (akimboRl[side] <= 0) return 0;
-    const p = 1 - akimboRl[side] / akimboRlT[side];
-    const e = (x) => x * x * (3 - 2 * x);
-    return p < 0.22 ? e(p / 0.22) : p > 0.74 ? e((1 - p) / 0.26) : 1;
-  }
-
   // Fusil de précision : la mise en joue zoome la caméra et remplace
   // l'arme par la lunette (overlay via onScope).
   // Visée à l'épaule (toutes les armes à `ads`) : 0 → 1 lissé
   let adsDown = false, adsToggle = false, ads = 0, adsLin = 0;
+  let adsBas = 0, adsV = 0; // arme descendue de l'œil pendant un rechargement (0 → 1), mise en joue VUE
   // COURSE : l'arme se couche en travers du corps quand on court sans tirer
   // (0 → 1) ; il faut `so` secondes pour la ramener avant de pouvoir tirer
   let sprintT = 0, sinceShot = 9, shotIdx = 0, reloadTotal = 1;
@@ -920,7 +967,7 @@ export function createWeapon(camera, scene, shootables, {
     interlude.cancel();
     if (reloading > 0) {
       reloading = 0;
-      seatMag(curId);
+      rangerGeste(curId);
       onAmmoChange(ammo, false, spec);
     }
   }
@@ -941,12 +988,28 @@ export function createWeapon(camera, scene, shootables, {
       // balle par balle : la durée dépend de ce qui manque
       // RECHARGEMENT TACTIQUE : chargeur pas encore vide (une balle reste
       // chambrée, pas de culasse à ramener) → 20 % plus court qu'à sec
-      reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload * (ammo > 0 ? 0.8 : 1);
-      reloadTotal = reloading;
-      interlude.start(curId);
-      if (!spec.roundReload) (spec.rocket ? audio.rechargeRoquette : audio.reload)(reloading);
+      lancer();
       onAmmoChange(ammo, true, spec);
     }
+  }
+  // Début d'un rechargement : partition selon l'arme et selon qu'elle est vide
+  let detenteLachee = false; // cartouche par cartouche : il faut un NOUVEL appui pour couper
+  function lancer() {
+    const vide = ammo <= 0, R = RECHARGES[curId];
+    if (spec.roundReload) {
+      reloading = spec.roundReload * (spec.mag - ammo) + (vide ? spec.chambre ?? 0 : 0);
+      // (la pompe finit d'abord sa course si l'on recharge juste après un coup)
+      if (pompeT >= 0) reloading += Math.max(0, POMPE.attente + POMPE.duree - pompeT);
+      RL.debut = ammo;
+    } else {
+      RL.sc = R ? (vide ? R.vide : R.entame ?? R.vide) : null;
+      reloading = spec.reload * (vide ? 1 : RL.sc ? RL.sc.duree / R.vide.duree : 0.8);
+      if (!RL.sc) (spec.rocket ? audio.rechargeRoquette : audio.reload)(reloading);
+    }
+    RL.prec = -1;
+    detenteLachee = false;
+    reloadTotal = reloading;
+    interlude.start(curId);
   }
 
   function toggle(force) {
@@ -964,7 +1027,7 @@ export function createWeapon(camera, scene, shootables, {
     if (!WEAPONS[id] || id === curId) return;
     setAiming(false);
     interlude.hide();
-    seatMag(curId); // rechargement interrompu : le chargeur reprend sa place
+    rangerGeste(curId); // rechargement interrompu : tout reprend sa place
     if (models[curId]?.userData.pompe) models[curId].userData.pompe.position.z = 0;
     pompeT = -1; pompeDouille = false; holder.userData.pompe = 0;
     modelFor(curId).visible = false;
@@ -983,8 +1046,6 @@ export function createWeapon(camera, scene, shootables, {
     holder.userData.grips = GRIPS[id] ?? null;
     holder.userData.pivots = models[id].userData.pivots ?? null; // lames (melee.js)
     holder.userData.reloadKind = RELOAD_KIND[id] ?? null; // geste de la main gauche (arms.js)
-    holder.userData.magPath = magPathOf(id); // chargeur modélisé : il sort vraiment du puits
-    magPrevT = -1;
     barrelT *= 0.3; // (l'arme qu'on sort est plus froide)
     heatFx.attach(heats(id) ? models[id] : null);
     toggle(true);
@@ -1168,10 +1229,7 @@ export function createWeapon(camera, scene, shootables, {
     if (spec.akimbo) onAmmoChange(ammo, false, spec);
     else if (ammo <= 0) {
       // balle par balle : la durée dépend de ce qui manque
-      reloading = spec.roundReload ? spec.roundReload * (spec.mag - ammo) : spec.reload;
-      reloadTotal = reloading;
-      interlude.start(curId);
-      if (!spec.roundReload) (spec.rocket ? audio.rechargeRoquette : audio.reload)(reloading);
+      lancer();
       onAmmoChange(0, true, spec);
     }
   }
@@ -1350,25 +1408,37 @@ export function createWeapon(camera, scene, shootables, {
     if (spec.akimbo) {
       for (const side of [1, -1]) {
         if (akimboRl[side] <= 0) continue;
+        const mi = akimboRlT[side] * (1 - TAMBOUR.plein), avant = akimboRl[side];
         akimboRl[side] -= dt;
+        if (avant > mi && akimboRl[side] <= mi) { // (hors champ : le tambour plein s'enclenche)
+          const mag = models[curId]?.userData.sides?.[side].userData.mag;
+          if (mag) mag.group.visible = true;
+          audio.geste?.('entre', 0.8, 0.85);
+        }
         if (akimboRl[side] <= 0) {
           akimboRl[side] = 0;
-          akimboAmmo[side] = spec.magSide ?? 30;
+          akimboAmmo[side] = spec.magSide;
           ammo = akimboAmmo[1] + akimboAmmo['-1'];
           onAmmoChange(ammo, false, spec);
         }
       }
-      // le pistolet qui se recharge plonge sous l'écran, sa main avec lui
+      // le pistolet qui se recharge plonge sous l'écran, sa main avec lui, puis
+      // remonte de biais (le tambour neuf vers l'œil) et se redresse
       const sides = models[curId]?.userData.sides;
       for (const side of [1, -1]) {
-        const d = side > 0 && globalThis.__akimboDip != null ? globalThis.__akimboDip : akimboDip(side), g = sides?.[side]; // (__akimboDip : banc, plongée figée du pistolet droit)
-        if (g) { g.position.y = -0.42 * d; g.position.z = 0.1 * d; g.rotation.x = -0.5 * d; }
-        const key = side > 0 ? 'r' : 'l', base = AKIMBO_BASE[key], pos = GRIPS.akimbo[key].pos;
-        // (la poignée suit la bascule du pistolet autour de l'origine du modèle)
-        const c = Math.cos(-0.5 * d), sn = Math.sin(-0.5 * d);
-        pos[0] = base[0];
-        pos[1] = base[1] * c - base[2] * sn - 0.42 * d;
-        pos[2] = base[1] * sn + base[2] * c + 0.1 * d;
+        const g = sides?.[side], key = side > 0 ? 'r' : 'l', base = AKIMBO_BASE[key], prise = GRIPS.akimbo[key];
+        const p = side > 0 && globalThis.__akimboP != null ? globalThis.__akimboP // (banc : geste figé du pistolet droit)
+          : akimboRl[side] > 0 ? 1 - akimboRl[side] / akimboRlT[side] : 1;
+        const { bas, montre } = tambour(p);
+        _aq.setFromEuler(_ae.set(-0.5 * bas + 0.32 * montre, 0, -side * 0.95 * montre, 'XYZ'));
+        // (tourné autour de sa propre poignée)
+        const t = [-side * 0.02 * montre, -0.42 * bas + 0.06 * montre, 0.1 * bas];
+        _ac.set(side * 0.16, -0.05, -0.22);
+        if (g) { g.quaternion.copy(_aq); g.position.copy(_av.copy(_ac).applyQuaternion(_aq)).negate().add(_ac); g.position.x += t[0]; g.position.y += t[1]; g.position.z += t[2]; }
+        _av.fromArray(base.pos).sub(_ac).applyQuaternion(_aq).add(_ac);
+        prise.pos[0] = _av.x + t[0]; prise.pos[1] = _av.y + t[1]; prise.pos[2] = _av.z + t[2];
+        _av.fromArray(base.axe).applyQuaternion(_aq).toArray(prise.tient.axe);
+        _av.fromArray(base.dos).applyQuaternion(_aq).toArray(prise.tient.dos);
       }
     }
     const wasReloading = reloading > 0;
@@ -1377,8 +1447,9 @@ export function createWeapon(camera, scene, shootables, {
       // tirer interrompt le rechargement s'il reste de quoi tirer
       reloading -= dt;
       const have = Math.min(spec.mag, spec.mag - Math.ceil(Math.max(0, reloading) / spec.roundReload));
-      if (have > ammo) { ammo = have; audio.roundIn?.(); onAmmoChange(ammo, reloading > 0, spec); }
-      if (reloading <= 0 || (triggerDown && ammo > 0)) { reloading = 0; onAmmoChange(ammo, false, spec); }
+      if (have > ammo) { ammo = have; if (!RECHARGES[curId]) audio.roundIn?.(); onAmmoChange(ammo, reloading > 0, spec); }
+      if (!triggerDown) detenteLachee = true;
+      if (reloading <= 0 || (triggerDown && detenteLachee && ammo > 0)) { reloading = 0; onAmmoChange(ammo, false, spec); }
     } else if (reloading > 0) {
       reloading -= dt;
       if (reloading <= 0) {
@@ -1389,6 +1460,7 @@ export function createWeapon(camera, scene, shootables, {
     }
 
     if (wasReloading && reloading <= 0) {
+      rangerGeste(curId);
       interlude.finish(ammo === spec.mag);
       if (interlude.blocked) waitRelease = true;
     }
@@ -1450,18 +1522,32 @@ export function createWeapon(camera, scene, shootables, {
     bobTime += dt * (isMoving ? 10 : 2);
     const bobX = Math.sin(bobTime) * (isMoving ? 0.01 : 0.002);
     const bobY = Math.abs(Math.cos(bobTime)) * (isMoving ? 0.008 : 0.002);
-    // Chargeur modélisé : l'arme ne plonge plus hors champ, elle se COUCHE
-    // sur le flanc (puits tourné vers l'œil) et vient vers le centre, le temps
-    // que la main gauche arrache le chargeur et en enfonce un plein
+    // RECHARGEMENT : où en est la partition de l'arme (recharges.js) ?
     const rlFreeze = globalThis.__reloadT; // ?debug : rechargement figé à cette phase (banc d'essai)
-    const magPose = (reloading > 0 || rlFreeze != null) && !spec.roundReload && !spec.melee && holder.userData.magPath
-      ? (() => {
-        const p = rlFreeze ?? 1 - reloading / (reloadTotal || 1);
-        const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-        return sm(0, 0.12, p) * (1 - sm(0.8, 1, p)) * (1 - 0.55 * ads);
-      })()
-      : 0;
-    const reloadDip = curId === 'bazooka' ? 0 : magPose ? 0.025 * magPose : (1 - 0.65 * ads) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
+    const R = RECHARGES[curId];
+    if (rlFreeze != null && R) {
+      RL.sc = globalThis.__reloadVide === false ? R.entame ?? R.premiere : R.vide ?? R.chambre;
+      RL.t = rlFreeze * RL.sc.duree; RL.k = 1;
+    } else if (reloading > 0 && R && spec.roundReload) {
+      // cartouche par cartouche : laquelle, et à quel instant de son geste
+      const rr = spec.roundReload, manque = spec.mag - RL.debut, vide = RL.debut <= 0;
+      const reste = Math.min(manque, Math.ceil(reloading / rr - 1e-6)), n = manque - reste;
+      const d = rr + (n === 0 && vide ? spec.chambre ?? 0 : 0);
+      const sc = n === 0 && vide ? R.chambre : n === 0 || (n === 1 && vide) ? R.premiere : R.suite;
+      if (RL.n !== n || RL.sc !== sc) { RL.n = n; RL.sc = sc; RL.prec = -1; }
+      RL.k = sc.duree / d;
+      RL.t = Math.max(0, d - (reloading - (reste - 1) * rr)) * RL.k;
+    } else if (reloading > 0 && RL.sc) {
+      RL.k = RL.sc.duree / (reloadTotal || 1);
+      RL.t = (reloadTotal - reloading) * RL.k;
+    }
+    // RECHARGER EN VISANT : on garde le grossissement, mais l'arme quitte l'œil le
+    // temps du geste (agrandie contre la joue, elle bouchait l'écran en basculant)
+    // et y revient juste avant la fin
+    const horsOeil = R && RL.t >= 0 && RL.sc && (rlFreeze != null || (reloading > 0 && (spec.roundReload || RL.sc.duree - RL.t > 0.2)));
+    adsBas += ((horsOeil ? 1 : 0) - adsBas) * (1 - Math.exp(-dt * 16));
+    adsV = ads * (1 - adsBas);
+    const reloadDip = curId === 'bazooka' || R ? 0 : (1 - 0.65 * adsV) * (reloading > 0 ? Math.sin(Math.min(1, reloading / (spec.roundReload ? spec.reload || RELOAD_TIME : reloadTotal || 1)) * Math.PI) * 0.16 : 0);
     const swingArc = Math.sin(swing * Math.PI); // lève puis abat
     // Marteau : le bras remonte jusqu'EN HAUT de l'écran (grand moulinet)
     // avant de s'abattre. Akimbo : porte-arme centré, un pistolet par côté.
@@ -1497,22 +1583,27 @@ export function createWeapon(camera, scene, shootables, {
       boltT = Math.max(0, boltT - dt / 0.85);
       const b = Math.sin(Math.min(1, (1 - boltT) * 1.25) * Math.PI); // lève – tire – repousse
       rz += b * 0.42; pz += b * 0.07; py -= b * 0.03;
+      const lev = models[curId]?.userData.levier;
+      if (lev && !RL.sc) lev.position.z = 0.075 * b; // la culasse suit
     }
     let reloadPitch = 0;
     // POMPE : ramenée puis repoussée par la main gauche (gestes.js)
     const fut = models[curId]?.userData.pompe;
     if (fut) {
-      if (reloading > 0 && pompeDouille && pompeT < 0 && 1 - reloading / (reloadTotal || 1) > 0.8) { pompeT = POMPE.attente; pompeSon = false; }
       if (pompeT >= 0) {
         pompeT += dt;
         if (!pompeSon && pompeT >= POMPE.attente) { pompeSon = true; audio.pompe?.(); }
         if (pompeDouille && pompeT >= POMPE.attente + POMPE.douille) { pompeDouille = false; spawnShell(); }
         if (pompeT > POMPE.attente + POMPE.duree) pompeT = -1;
       }
-      const k = globalThis.__pompeK ?? (pompeT >= 0 ? pompeRecul(pompeT) : 0); // (__pompeK : banc, pompe figée)
+      let k = globalThis.__pompeK ?? (pompeT >= 0 ? pompeRecul(pompeT) : 0); // (__pompeK : banc, pompe figée)
+      if (RL.sc?.pompe && RL.t >= 0) { // chargement par la chambre : la partition tient la pompe
+        k = lire(RL.sc.pompe, RL.t, 1)[0];
+        if (pompeDouille && RL.t >= RL.sc.douille) { pompeDouille = false; spawnShell(); }
+      }
       fut.position.z = POMPE.course * k;
       holder.userData.pompe = POMPE.course * k;
-      const a = k * (1 - 0.75 * ads);
+      const a = k * (1 - 0.75 * adsV);
       rz -= a * 0.15; reloadPitch += a * 0.1; ry += a * 0.05; pz += a * 0.03; px -= a * 0.02;
     }
     // LANCE-ROQUETTES : tube levé devant soi, la main y enfile une roquette
@@ -1523,17 +1614,22 @@ export function createWeapon(camera, scene, shootables, {
       g.position.fromArray(roquetteEcart(roqP, _roq));
       // porté SUR l'épaule : tout le tube reculé, poignée arrière près du corps
       const k = roqP >= 0 ? 1 - tubeLeve(roqP).k : 1;
-      pz += 0.17 * k * (1 - 0.55 * ads); py += 0.03 * k * (1 - ads); px += 0.015 * k * (1 - ads);
+      pz += 0.17 * k * (1 - 0.55 * adsV); py += 0.03 * k * (1 - adsV); px += 0.015 * k * (1 - adsV);
     }
-    if (magPose > 0 && holder.userData.reloadKind === 'bullpup') {
-      // FAMAS : le puits est DERRIÈRE la poignée — l'arme monte et s'éloigne
-      // pour que la crosse (et le chargeur) entre dans le champ
-      rz -= magPose * 0.6; ry += magPose * 0.45; px -= magPose * 0.12; py += magPose * 0.17; pz -= magPose * 0.14; reloadPitch = magPose * 0.22;
-    } else if (magPose > 0) { rz -= magPose * 0.75; ry += magPose * 0.3; px -= magPose * 0.08; py += magPose * 0.07; pz += magPose * 0.04; reloadPitch = magPose * 0.1; }
-    else if (roqP >= 0) { const r = tubeLeve(roqP); reloadPitch = r.pitch; px += r.x * (1 - ads); py += r.y; pz += r.z; ry += r.ry; }
+    const gst = RL.sc && RL.t >= 0 ? jouerGeste() : null;
+    if (gst || rlPose.some((v) => Math.abs(v) > 1e-4)) {
+      // (cartouche par cartouche, on peut couper à tout moment : la pose est amortie)
+      const k = spec.roundReload ? 1 - Math.exp(-dt * 15) : gst ? 1 : 1 - Math.exp(-dt * 20);
+      for (let n = 0; n < 6; n++) rlPose[n] += ((gst ? gst.pose[n] : 0) - rlPose[n]) * k;
+      const a = 1 - 0.55 * adsV;
+      rz += rlPose[0] * a; ry += rlPose[1] * a; reloadPitch += rlPose[2] * a;
+      px += rlPose[3] * a; py += rlPose[4] * a; pz += rlPose[5] * a;
+    }
+    holder.userData.bascule = Math.min(1, Math.abs(rlPose[0])) * (1 - 0.55 * adsV); // (l'avant-bras droit reste tourné vers l'épaule)
+    if (roqP >= 0) { const r = tubeLeve(roqP); reloadPitch = r.pitch; px += r.x * (1 - adsV); py += r.y; pz += r.z; ry += r.ry; }
     else if (reloadDip > 0 && !spec.melee) { rz += reloadDip * 2.6; ry -= reloadDip * 1.4; }
     // À l'épaule : l'arme vient dans l'axe de l'œil, le balancement se calme
-    const calm = 1 - 0.95 * ads;
+    const calm = 1 - 0.95 * adsV;
     // VISÉE ALIGNÉE : à l'épaule, la ligne de mire (hausse → guidon) passe
     // PAR L'ŒIL et reste parallèle au regard — l'arme pique du nez de
     // l'angle qui met les deux organes de visée à la même hauteur, puis
@@ -1547,7 +1643,7 @@ export function createWeapon(camera, scene, shootables, {
       const c = Math.cos(adsPitch), s = Math.sin(adsPitch);
       adsY = -(sg[1] * c - sg[0] * s);
       adsZ = -sg[4] + sg[1] * s + sg[0] * c;
-      sc = 1 + (ADS_SCALE - 1) * ads;
+      sc = 1 + (ADS_SCALE - 1) * adsV;
     }
     // Inertie : l'arme garde un instant l'orientation d'avant (lacet et
     // tangage), surtout hanche ; presque rien à l'épaule
@@ -1563,14 +1659,14 @@ export function createWeapon(camera, scene, shootables, {
       swayYaw *= Math.exp(-dt * 5); swayPitch *= Math.exp(-dt * 5);
     }
     lastYaw = yawNow; lastPitch = pitchNow;
-    const sw = (1 - 0.85 * ads) * (1 - 0.8 * mountT);
+    const sw = (1 - 0.85 * adsV) * (1 - 0.8 * mountT);
     ry += swayYaw * sw; px += swayYaw * 0.12 * sw;
     py += swayPitch * 0.1 * sw;
     // Atterrissage : l'arme et les mains plongent puis remontent
     if (wasAir && !moveState.air) landT = 1;
     wasAir = moveState.air;
     landT = Math.max(0, landT - dt * 3.2);
-    const land = Math.sin(landT * Math.PI) * (1 - 0.7 * ads);
+    const land = Math.sin(landT * Math.PI) * (1 - 0.7 * adsV);
     py -= land * 0.035; rz += land * 0.03;
     // Sortie de l'arme : elle remonte du bas, crosse d'abord, puis se cale
     drawT = Math.max(0, drawT - dt * 3.4);
@@ -1608,14 +1704,14 @@ export function createWeapon(camera, scene, shootables, {
         : 1 - reloading / (reloadTotal || spec.reload || RELOAD_TIME))
       : -1;
     if (rlFreeze != null && !spec.melee) holder.userData.reload = rlFreeze;
-    updateMag(holder.userData.reload);
+    if (R) holder.userData.reload = -1; // (arms.js suit alors userData.geste)
     holder.position.set(
-      (spec.akimbo || spec.dual ? 0 : 0.26 * (1 - ads)) + bobX * calm + px,
-      -0.24 + (adsY + 0.24) * ads - bobY * calm - reloadDip + lift + py,
-      -0.45 + (adsZ + 0.45) * ads + recoil * 0.06 * (1 - 0.4 * ads) + pz
+      (spec.akimbo || spec.dual ? 0 : 0.26 * (1 - adsV)) + bobX * calm + px,
+      -0.24 + (adsY + 0.24) * adsV - bobY * calm - reloadDip + lift + py,
+      -0.45 + (adsZ + 0.45) * adsV + recoil * 0.06 * (1 - 0.4 * adsV) + pz
     ).multiplyScalar(sc);
     holder.scale.setScalar(sc);
-    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * ads) - adsPitch * ads - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
+    holder.rotation.set(recoil * 0.09 * (1 - 0.6 * adsV) - adsPitch * adsV - reloadDip * 0.8 + reloadPitch - swingTilt + swayPitch * sw - dr * 0.9 + spPitch, ry, rz + punch * 2.5);
     if (reloading > 0) interlude.animate(holder, 1 - reloading / reloadTotal, sc);
     if (interlude.cutting) interlude.cutPose(holder, sc, muzzleInHolder());
     // le regard plonge dans le canon : champ resserré, rendu à la fin
@@ -1698,7 +1794,7 @@ export function createWeapon(camera, scene, shootables, {
     setAds(down) { ext.ads = Boolean(down); }, // gâchette gauche de la manette
     get ads() { return ads; },
     // vrai quand on vise aux organes de visée (le réticule s'efface)
-    get sightsUp() { return Boolean(SIGHTS[curId]) && ads > 0.55 && state.weaponEquipped; },
+    get sightsUp() { return Boolean(SIGHTS[curId]) && adsV > 0.55 && state.weaponEquipped; },
     get canAds() { return Boolean(HANDLING[curId]?.ads); },
     // Dispersion courante (unités d'écran) : le réticule s'ouvre avec
     get spread() { return spreadNow; },
@@ -1720,6 +1816,7 @@ export function createWeapon(camera, scene, shootables, {
     get sprintPose() { return sprintT; },
     get tacPose() { return tacT; },
     get adsAmount() { return ads; },
+    get enJoue() { return adsV; }, // organes de visée devant l'œil (faux pendant un rechargement)
     // ARMURIER : accessoires / camouflages / atout (appliqué tout de suite à l'arme en main)
     setKit(kit) {
       KIT = { perk: kit?.perk ?? null, att: kit?.att ?? {}, camo: kit?.camo ?? {} };

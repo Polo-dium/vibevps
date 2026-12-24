@@ -1,0 +1,57 @@
+# Petites phrases des passants (shared/passants-textes.js), une machine par timbre
+# (~12 phrases chacune), rassemblées sur la branche `voix-passants` ; à recopier dans
+# client/public/voix/passants/ sans les `ref_*`. Timbres : ceux de `voix-pnj`.
+name: Voix des passants
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/passants-parlent]
+    paths: [shared/passants-textes.js, .github/workflows/voix-passants.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voix-passants
+  cancel-in-progress: true
+
+jobs:
+  dire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { timbre: [D, F, P, L, M, K, J, O] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          (which ffmpeg && which sox) || (sudo apt-get update -q && timeout 240 sudo apt-get install -y -q ffmpeg sox) > /dev/null
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts soundfile numpy faster-whisper praat-parselmouth
+      - run: |
+          mkdir -p out && (git fetch -q origin voix-passants && git archive FETCH_HEAD | tar x -C out || true)
+          git fetch -q origin voix-pnj && git show FETCH_HEAD:ref_${{ matrix.timbre }}.mp3 > out/ref_${{ matrix.timbre }}.mp3
+          node tools/voix/textes.mjs passants ${{ matrix.timbre }} > /tmp/textes.json
+          python tools/voix/generer.py /tmp/textes.json out
+          mkdir envoi && mv out/index.json envoi/index-${{ matrix.timbre }}.json
+          for i in $(node -p "Object.keys(require('/tmp/textes.json').textes).join(' ')"); do cp out/$i.mp3 envoi/; done
+      - uses: actions/upload-artifact@v4
+        with: { name: 'voix-${{ matrix.timbre }}', path: envoi }
+  publier:
+    needs: dire
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: tout, merge-multiple: true }
+      - env: { TOKEN: '${{ github.token }}' }
+        run: |
+          cd tout && node -e "const fs=require('fs');const o={};for(const f of fs.readdirSync('.').filter(f=>/^index-/.test(f))){Object.assign(o,JSON.parse(fs.readFileSync(f)));fs.unlinkSync(f)}fs.writeFileSync('index.json',JSON.stringify(o,Object.keys(o).sort().concat('s','h','n'),0))"
+          git init -q && git checkout -q -b voix-passants
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Voix des passants ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-passants

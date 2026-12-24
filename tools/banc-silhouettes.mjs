@@ -101,7 +101,7 @@ try {
       vue.give(id);
       vue.equip(id);
       // Échantillonner le mouvement de chaque sous-groupe mobile.
-      if (vue.holder.userData.magPath) {
+      if (id !== 'kar98ks') { // (toutes les armes à partition : recharges.js)
         for (const t of [0, 0.25, 0.5, 0.75, 1]) {
           globalThis.__reloadT = t;
           vue.update(1 / 60, false);
