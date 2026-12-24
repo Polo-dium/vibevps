@@ -1141,6 +1141,12 @@ export const audio = {
     return jouer(mouille ? 'passe-mouille' : `passe-${hasard(2)}`, { vol, pan, panFin: -pan, flou: 0.08 });
   },
   cloche(vol = 1, pan = 0, rate = 1, at = 0) { return !!ctx && jouer('cloche', { vol, pan, rate, at, flou: 0 }); },
+  // métier à tisser : 0 pédale, 1 battant repoussé, 2 navette, 3 battant ramené (bis, tan, claque, pan)
+  metier(n, vol = 1, pan = 0) {
+    if (!ctx) return;
+    const [nom, v, f] = [['metier-bis', 0.75, 170], ['metier-tan', 0.55, 260], ['metier-claque', 0.7, 900], ['metier-pan', 1, 210]][n];
+    if (!jouer(nom, { vol: v * vol, pan, flou: 0.05 })) tone(f, 0.07, { type: 'triangle', gain: 0.12 * v * vol });
+  },
   coq(vol = 1, pan = 0) { // horloge astronomique de Saint-Jean
     if (!ctx || jouer('coq', { vol, pan, flou: 0.02 })) return;
     [[520, 0], [780, 0.16], [1040, 0.34], [700, 0.8]].forEach(([f, at]) => tone(f, 0.22, { type: 'sawtooth', gain: 0.05 * vol, at }));

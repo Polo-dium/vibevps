@@ -41,6 +41,11 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `klaxon` | Car Honking by MicktheMicGuy — https://freesound.org/people/MicktheMicGuy/sounds/434878/ | coup, 0.85 s |
 | `lame` | swosh swinging sword 37.flac by qubodup — https://freesound.org/people/qubodup/sounds/60024/ | coup, 0.50 s |
 | `lame-touche` | Sword Hit by qubodup — https://freesound.org/people/qubodup/sounds/442769/ | coup, 0.75 s |
+| `metier-bis` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | extrait, 0.26 s |
+| `metier-claque` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | extrait, 0.25 s |
+| `metier-loin` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | boucle, 12.24 s |
+| `metier-pan` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | extrait, 0.42 s |
+| `metier-tan` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | extrait, 0.26 s |
 | `pas` | Footsteps on concrete by florianreichelt — https://freesound.org/people/florianreichelt/sounds/459964/ | pas, 4 pas |
 | `passe-0` | Car passing by.wav by hinzebeat — https://freesound.org/people/hinzebeat/sounds/171447/ | entier, 5.40 s |
 | `passe-1` | One car passing by by JPBILLINGSLEYJR — https://freesound.org/people/JPBILLINGSLEYJR/sounds/465397/ | entier, 9.00 s |

@@ -87,8 +87,9 @@ export function frontsBouchon(ctx) {
 export const solBouchon = (H) => H(COIN[0] - 0.6, COIN[1] + 1.6) + 0.14;
 
 // ------------------------------------------------------------------ atelier
+// (sert aussi à l'atelier de canut : `BLANC` = la case unie de SON atlas)
 const BLANC = MARQUES.blanc;
-function atelier(lum) {
+export function atelier(lum, BLANC = MARQUES.blanc) {
   const pos = [], nor = [], uvs = [], col = [], c = new THREE.Color();
   // quadrilatère a (bas gauche) b (bas droite) c (haut droite) d (haut gauche), vu de face
   function quad(P, marque = BLANC, teinte = 0xffffff, k = 1) {
