@@ -82,6 +82,12 @@ await dire(async () => {
 await p.waitForTimeout(16000);
 await photo('6-les-autres');
 J('chez les autres', await dire(() => { const g = window.__game; return [9001, 9002, 9003, 9004].map((id) => { const h = g.remotes.getHuman(id); return [h.isAvatar ? 'avatar' : 'sculpté', h.group.userData.emote]; }); }));
+// (une photo peut tomber sur un temps mort de la danse : amplitude des mains sur 4 s, en cm)
+J('mains en mouvement', await dire(async () => {
+  const g = window.__game, M = [9001, 9002, 9003, 9004].map((id) => { const o = g.remotes.getHuman(id).group, l = []; o.traverse((b) => { if (/^Bip01_[LR]_Hand$/.test(b.name)) l.push([b, [1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]]); }); return l; });
+  for (let i = 0; i < 80; i++) { for (const l of M) for (const [b, lo, hi] of l) { const e = b.matrixWorld.elements; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], e[12 + k]); hi[k] = Math.max(hi[k], e[12 + k]); } } await new Promise((r) => setTimeout(r, 50)); }
+  return M.map((l) => Math.round(100 * Math.max(...l.map(([, lo, hi]) => Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])))));
+}));
 await dire(() => clearInterval(window.__autres));
 // --- la radio
 await dire(async () => {
