@@ -1,5 +1,6 @@
 import './ui/entractes.css';
 import './ui/styles.css';
+import './ui/repas.css';
 import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
 import * as net from './net.js';

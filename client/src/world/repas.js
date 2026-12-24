@@ -5,7 +5,6 @@ import { EN } from '../i18n.js';
 import { EQ_ASSIS } from '../player/enginCodes.js';
 import { REPAS } from '../../../shared/repas-textes.js';
 import { MAX_VERRES, compteDuJour, demandeRouge, accepte, proposeRouge } from '../../../shared/repas-regles.js';
-import '../ui/repas.css';
 
 // LE REPAS CHEZ DÉDÉ (24/12/2026, demande de Polo) : on s'assied à une table libre du
 // Bouchon des Gones ; Dédé va chercher la quenelle au passe-plat, l'apporte, reste

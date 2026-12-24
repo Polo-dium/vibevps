@@ -11,7 +11,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 const page = await b.newPage({ viewport: { width: 980, height: 620 } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message)); page.on('console', (m) => { if (m.type() === 'error' || /annonce/.test(m.text())) console.log(m.text().slice(0, 300)); });
 await page.goto(`${URL_}/banc-repas.html?palier=${arg('palier', 'moyen')}${process.argv.includes('--nuit') ? '&nuit' : ''}`, { timeout: 150000 });
-await page.waitForFunction(() => window.pret, null, { timeout: 60000 });
+await page.waitForFunction(() => window.pret && window.ctx.repas, null, { timeout: 60000 });
 if (arg('palier', 'moyen') !== 'bas') await page.waitForFunction(() => !!window.R.patron.userData.avatar, null, { timeout: 90000 }).catch(() => console.log('avatar de Dédé absent'));
 const photo = async (nom) => { if (seul.length && !seul.includes(nom)) return; fs.writeFileSync(`${OUT}/${nom}.jpg`, Buffer.from((await page.evaluate(() => window.image())).split(',')[1], 'base64')); console.log('✔', nom, JSON.stringify(await page.evaluate(() => window.ctx.repas.etat))); };
 const ev = (f, ...a) => page.evaluate(f, ...a);
