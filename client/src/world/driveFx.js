@@ -4,13 +4,14 @@ import { carLights, wheelSlots } from './carModels.js';
 import { roadPose } from './roadPose.js';
 import { roadWetness } from '../render/road.js';
 import { snowCover } from './weather.js';
+import { creerTraces } from './tracesPneus.js';
 
 // LA VOITURE QU'ON CONDUIT, VUE ET ENTENDUE (lit controls.vehicle, ne touche
 // pas à la physique — player/carPhysics.js) :
 //   · la voiture « en pièces » (createCarRig) suit le joueur : roues qui
 //     tournent et braquent, caisse qui plonge au freinage, s'assied à
 //     l'accélération et prend du roulis en virage / en glisse, feux stop ;
-//   · TRACES DE PNEUS au sol (UN InstancedMesh en anneau, 600 bandes) et
+//   · TRACES DE PNEUS au sol (tracesPneus.js : rubans continus) et
 //     FUMÉE des pneus (UN nuage de points) quand ça glisse ou freine fort ;
 //   · crissement (audio.skid) dosé par la glisse ;
 //   · SCORE DE DRIFT : la glisse tenue rapporte des points (angle × vitesse),
@@ -18,58 +19,13 @@ import { snowCover } from './weather.js';
 //     record perso dans localStorage lyon_drift_best.
 // Phares et feux de toutes les voitures : carLights, d'après la nuit.
 
-const SKIDS = 600;
 const SMOKE = 90;
 
 export function createDriveFx(ctx, controls, ui) {
   ctx.adherence = (x, z) => (ctx.dansTunnel?.(x, z) ? 1 : 1 - 0.2 * roadWetness() - (ctx.ville ? 0 : 0.25 * snowCover()));
   // --- traces de pneus ------------------------------------------------------
-  const skidGeo = new THREE.PlaneGeometry(0.22, 1);
-  skidGeo.rotateX(-Math.PI / 2);
-  const skidMat = new THREE.MeshBasicMaterial({
-    color: 0x0c0c0d, transparent: true, opacity: 0.55, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-  // (18/12/2026, Polo : « les bandes noires restent ») : chaque trace
-  // s'efface en ~40 s (heure de naissance par instance, fondu dans le shader)
-  const skidBorn = new Float32Array(SKIDS).fill(-1e6);
-  const bornAttr = new THREE.InstancedBufferAttribute(skidBorn, 1);
-  skidGeo.setAttribute('aBorn', bornAttr);
-  const skidNow = { value: 0 };
-  skidMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSkidNow = skidNow;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBorn;\nuniform float uSkidNow;\nvarying float vSkidK;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkidK = clamp(1.0 - (uSkidNow - aBorn - 20.0) / 20.0, 0.0, 1.0);');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSkidK;')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= vSkidK;\nif (gl_FragColor.a < 0.004) discard;');
-  };
-  skidMat.customProgramCacheKey = () => 'skid-fade';
-  const skids = new THREE.InstancedMesh(skidGeo, skidMat, SKIDS);
-  skids.count = 0;
-  skids.frustumCulled = false;
-  skids.userData.noShadow = true;
-  skids.renderOrder = 1;
-  ctx.scene.add(skids);
-  let skidHead = 0;
-  const lastMark = [null, null, null, null];
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
-  function mark(k, x, y, z) {
-    const prev = lastMark[k];
-    lastMark[k] = { x, y, z };
-    if (!prev) return;
-    const dx = x - prev.x, dz = z - prev.z, len = Math.hypot(dx, dz);
-    if (len < 0.05 || len > 3) return;
-    _e.set(0, Math.atan2(dx, dz), 0);
-    _m.compose(_p.set((x + prev.x) / 2, Math.max(y, prev.y), (z + prev.z) / 2), _q.setFromEuler(_e), _s.set(1, 1, len + 0.04));
-    skids.setMatrixAt(skidHead, _m);
-    skidBorn[skidHead] = skidNow.value;
-    bornAttr.needsUpdate = true;
-    skidHead = (skidHead + 1) % SKIDS;
-    skids.count = Math.min(SKIDS, skids.count + 1);
-    skids.instanceMatrix.needsUpdate = true;
-  }
+  const traces = creerTraces(ctx);
+  const mark = traces.marquer, lever = traces.lever;
 
   // --- fumée des pneus -----------------------------------------------------
   const sPos = new Float32Array(SMOKE * 3), sAge = new Float32Array(SMOKE).fill(1);
@@ -179,9 +135,7 @@ export function createDriveFx(ctx, controls, ui) {
   const wp = new THREE.Vector3();
 
   ctx.updatables.push((dt) => {
-    skidNow.value = performance.now() / 1000;
-    // toutes effacées : plus rien à dessiner
-    if (skids.count && skidNow.value - skidBorn[(skidHead + SKIDS - 1) % SKIDS] > 41) { skids.count = 0; skidHead = 0; }
+    traces.maj(dt);
     carLights.value = 0.15 + 0.85 * Math.min(1, (ctx.env?.night ?? 0) * 1.3);
     smokeMat.uniforms.uScale.value = (innerHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(40));
     smokeMat.uniforms.uLight.value = 0.35 + 0.65 * (ctx.env?.daylight ?? 1);
@@ -207,7 +161,7 @@ export function createDriveFx(ctx, controls, ui) {
       wasDriving.rig?.setLights(0);
       wasDriving.rig?.setInterieur?.(false);
       beam.visible = false;
-      lastMark.fill(null);
+      for (let i = 0; i < 4; i++) lever(i);
     }
     wasDriving = v && !v.plane ? v : null;
     const kmh = v && !v.plane && !v.bike && !v.hillDrift && (v.thirdPerson || !rig.oeil) ? Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6) : -1;
@@ -231,9 +185,9 @@ export function createDriveFx(ctx, controls, ui) {
       audio.skid?.(k * Math.min(1, spd / 10));
       if (k > 0.12) {
         const x = p.x + Math.sin(v.heading) * 0.7, z = p.z + Math.cos(v.heading) * 0.7;
-        mark(2, x, Math.max(p.y, (ctx.terrainHeight?.(x, z) ?? 0) + 0.04), z);
+        mark(2, x, p.y, z, Math.min(1, k * 1.6), v.heading, 0.075);
         if (Math.random() < k * dt * 30) puff(x, p.y, z, v.vx ?? 0, v.vz ?? 0);
-      } else lastMark[2] = null;
+      } else lever(2);
       v.lastImpact = 0;
       return;
     }
@@ -299,14 +253,14 @@ export function createDriveFx(ctx, controls, ui) {
     const k = v.bike ? 0 : Math.max(slipK, brakeK, hbK);
     audio.skid?.(k * Math.min(1, spd / 10));
     const slots = wheelSlots(rig.type);
-    const ground = (x, z) => (ctx.terrainHeight?.(x, z) ?? 0) + 0.04;
+    // (une trace commencée ne s'arrête qu'à fond de glisse retombée : pas de pointillés)
     slots.forEach(([x, , z], i) => {
       const rear = i >= 2;
-      if (k > 0.12 && (rear || brakeK > 0)) {
+      if (k > (traces.pose(i) ? 0.03 : 0.12) && spd > 1.2 && (rear || brakeK > 0)) {
         wp.set(x, 0, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, v.heading).add(p);
-        mark(i, wp.x, Math.max(p.y, ground(wp.x, wp.z)), wp.z);
+        mark(i, wp.x, p.y, wp.z, Math.min(1, 0.25 + k * 1.3), v.heading);
         if (rear && Math.random() < k * dt * 30) puff(wp.x, p.y, wp.z, v.vx ?? 0, v.vz ?? 0);
-      } else lastMark[i] = null;
+      } else lever(i);
     });
 
     // La Choulans a son propre compteur (progression réelle, portes).

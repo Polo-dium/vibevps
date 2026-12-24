@@ -4,18 +4,20 @@
 //
 // - Ce sont les INSTANCES elles-mêmes qui bougent (render/instlod.js
 //   `deplacerInstance`) : aucun maillage ni appel de dessin de plus, à part les
-//   éclats (UN nuage de points) et les souches (UN InstancedMesh).
+//   éclats (UN nuage de points), les souches et les planches (deux InstancedMesh, trois avec
+//   les pieds de banc).
 // - Un objet cassable est une fiche `e` = { parts: [[im, rang]…] }, remplie par
 //   `lier(liste, im)`. Avec un obstacle : `casse: fiche(sorte, e)` sur le collider ;
 //   sans obstacle : `leger(ctx, …)`.
-// - Au plus 28 corps en mouvement (12 au palier Bas), endormis dès qu'ils se posent ;
+// - Au plus 44 corps en mouvement (16 au palier Bas), endormis dès qu'ils se posent ;
 //   tout revient en place une fois loin et hors du regard. Local : rien sur le réseau.
 // `?nocasse` coupe.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { deplacerInstance, lireInstance } from '../render/instlod.js';
 import { closestOn } from '../player/colShape.js';
 import { surCourse } from './routeFermee.js';
-import { SORTES, HAUT_ARBRE, creerCorps, frapper, avancer, creerChute, avancerChute } from './casseCorps.js';
+import { SORTES, PLANCHES, hautCassable, perteArbre, creerCorps, frapper, avancer, creerChute, avancerChute } from './casseCorps.js';
 
 /** chaque élément de `liste` retient l'instance qui le dessine (plusieurs maillages possibles) */
 export const lier = (liste, im, fiche = (e) => e) => liste.forEach((e, k) => { (fiche(e).parts ??= []).push([im, k]); });
@@ -32,7 +34,7 @@ const ranger = (liste, xz) => {
 
 export function createCasse(ctx, { controls, audio, bas = false }) {
   if (new URLSearchParams(location.search).has('nocasse')) return null;
-  const MAX = bas ? 12 : 28, SOUCHES = 24;
+  const MAX = bas ? 16 : 44, SOUCHES = 24;
   const H = (x, y, z) => { const avant = ctx.solY; ctx.solY = y; const h = ctx.terrainHeight?.(x, z) ?? 0; ctx.solY = avant; return h; };
   const vifs = [], tombes = []; // corps en mouvement ; tout ce qui n'est plus à sa place
   const chutes = [];
@@ -117,6 +119,7 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     const base = parts[0].m0.elements[13];
     const o = { f, b, parts, q0inv: q0.clone().invert(), centre, pied: base - H(centre.x, base + 0.3, centre.z), t: temps, x: centre.x, z: centre.z };
     if (!f.leger) ctx.colliders.remove?.(b);
+    if (S.planches) { disloquer(o, S, v, pos, sp, dx, dz, f); return S.perte; }
     tombes.push(o);
     if (S.eclats) gerbe(S.eclats[0], S.eclats[1], centre.x, centre.y, centre.z, v.vx * 0.5, v.vz * 0.5, 0.25);
     f.e.surCasse?.(dx, dz);
@@ -133,6 +136,62 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     vifs.push(o);
     return S.perte;
   }
+  // --- Un banc qui vole en éclats : l'instance disparaît, ses planches et ses pieds partent ---
+  const NP = bas ? 36 : 110, NF = 12;
+  const planches = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), NP);
+  const fonte = (() => {
+    const P = []; for (const [w, h, d, y, z, rx] of [[0.055, 0.44, 0.055, 0.22, 0.17, 0], [0.055, 0.9, 0.055, 0.45, -0.24, -0.24], [0.05, 0.05, 0.5, 0.405, -0.02, 0], [0.06, 0.04, 0.46, 0.66, 0, 0], [0.045, 0.2, 0.045, 0.55, 0.2, 0]]) P.push(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(0, y - 0.45, z + 0.02));
+    return new THREE.InstancedMesh(mergeGeometries(P), new THREE.MeshLambertMaterial({ color: 0x263029 }), NF);
+  })();
+  const NUL = new THREE.Matrix4().makeScale(0, 0, 0), places = new Map([[planches, { n: NP, k: 0, qui: [] }], [fonte, { n: NF, k: 0, qui: [] }]]);
+  for (const [im, nom] of [[planches, 'planches'], [fonte, 'pieds-de-banc']]) {
+    for (let i = 0; i < im.count; i++) { im.setMatrixAt(i, NUL); if (im === planches) im.setColorAt(i, teinte.setHex(0xffffff)); }
+    im.name = nom; im.frustumCulled = false; im.castShadow = true; im.visible = false; Object.assign(im.userData, { noCull: true, noTile: true }); ctx.scene.add(im);
+  }
+  const MB = new THREE.Matrix4(), QB = new THREE.Quaternion(), QI = new THREE.Quaternion(), EB = new THREE.Euler(), PB = new THREE.Vector3(), SB = new THREE.Vector3();
+  // une pièce : [im, demi-dimensions, centre et quaternion dans le monde, échelle, teinte]
+  function piece(im, demi, p, q, ech, hex) {
+    const P = places.get(im), k = P.k; P.k = (P.k + 1) % P.n;
+    const vieux = P.qui[k]; if (vieux) { retirer(vieux); }
+    const m0 = MB.compose(p, q, ech).clone();
+    im.visible = true; if (hex != null) { im.setColorAt(k, teinte.setHex(hex)); im.instanceColor.needsUpdate = true; }
+    const o = { f: {}, b: null, piece: true, parts: [{ im, k, m0 }], q0inv: q.clone().invert(), centre: p.clone(), pied: 0, t: temps, x: p.x, z: p.z, c: creerCorps(demi, p.toArray(), q.toArray()) };
+    P.qui[k] = o; tombes.push(o);
+    if (vifs.length >= MAX) endormir(vifs[0]);
+    vifs.push(o);
+    return o;
+  }
+  function retirer(o) {
+    let i = vifs.indexOf(o); if (i >= 0) vifs.splice(i, 1);
+    i = tombes.indexOf(o); if (i >= 0) tombes.splice(i, 1);
+    remettre(o);
+  }
+  function disloquer(o, S, v, pos, sp, dx, dz, f) {
+    const p0 = o.parts[0], L = PLANCHES[S.planches], q0 = QB.setFromRotationMatrix(p0.m0).clone();
+    for (const pt of o.parts) deplacerInstance(pt.im, pt.k, NUL);
+    o.c = null; tombes.push(o);
+    gerbe(S.eclats[0], S.eclats[1], o.centre.x, o.centre.y, o.centre.z, v.vx * 0.5, v.vz * 0.5, 0.35, 0, 0.09);
+    f.e.surCasse?.(dx, dz);
+    audio.casse?.(S.son, Math.min(1, 0.35 + sp / 16));
+    navigator.vibrate?.(45);
+    // chaque pièce part selon sa distance au point d'impact : au milieu elle file devant la
+    // voiture, au bout elle tournoie sur place
+    const lancer = (o2, bras) => {
+      const c = o2.c, k = Math.max(0.35, 1 - bras * 0.45), F = Math.min(19, sp * S.elan * (0.55 + Math.random() * 0.6) * k), ec = (Math.random() - 0.5) * 0.7;
+      frapper(c, [c.p[0] - dx * 0.1 + R(0.25), c.p[1] - 0.06, c.p[2] - dz * 0.1 + R(0.25)], [(dx - dz * ec) * F, 1.2 + F * (0.12 + Math.random() * 0.3), (dz + dx * ec) * F]);
+    };
+    const bras = (p) => Math.abs((p.x - pos.x) * -dz + (p.z - pos.z) * dx);
+    for (const [w, h, d, x, y, z, rx, hex, cassee] of L) {
+      const bouts = cassee && !bas ? (() => { const c = (Math.random() - 0.5) * 0.7 * w; return [[-w / 2, c], [c, w / 2]]; })() : [[-w / 2, w / 2]];
+      for (const [a, b] of bouts) {
+        const l = b - a; if (l < 0.12) continue;
+        PB.set(x + (a + b) / 2, y, z).applyMatrix4(p0.m0);
+        QI.setFromEuler(EB.set(rx, 0, 0)).premultiply(q0);
+        lancer(piece(planches, [l / 2, h / 2, d / 2], PB, QI, SB.set(l, h, d), hex), bras(PB));
+      }
+    }
+    for (const x of [-0.78, 0.78]) { PB.set(x, 0.45, -0.02).applyMatrix4(p0.m0); lancer(piece(fonte, [0.03, 0.45, 0.25], PB, q0, S1, null), bras(PB) + 0.6); }
+  }
   function endormir(o) { const i = vifs.indexOf(o); if (i >= 0) vifs.splice(i, 1); if (o.c && !o.c.pose) { o.c.p[1] = H(o.c.p[0], o.c.p[1], o.c.p[2]) + o.pied + Math.min(...o.c.demi); poser(o); } }
   function poser(o) {
     const { p, q } = o.c;
@@ -141,6 +200,11 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     for (const pt of o.parts) deplacerInstance(pt.im, pt.k, M.multiplyMatrices(T, pt.m0));
   }
   function remettre(o) {
+    if (o.piece) { // une planche : elle rend sa place
+      const { im, k } = o.parts[0], P = places.get(im);
+      if (P.qui[k] === o) { P.qui[k] = null; deplacerInstance(im, k, NUL); if (!P.qui.some(Boolean)) im.visible = false; }
+      return;
+    }
     for (const pt of o.parts) deplacerInstance(pt.im, pt.k, pt.m0);
     o.f.fait = false;
     if (o.b && !o.f.leger) ctx.colliders.push(o.b);
@@ -185,7 +249,7 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
   }
   function abattre(f, v, sp) {
     const i = f.arbre, [x, z, , ty = 0] = ctx.treeSpots[i], h = ctx.arbresCasse.haut[i];
-    if (h > HAUT_ARBRE) { // il tient bon : il tremble et se déplume
+    if (h > hautCassable(sp)) { // il tient bon : il tremble et se déplume
       if (!secousses.some((s) => s.i === i)) { secousses.push({ i, t: 0, k: Math.min(1, sp / 20), dx: v.vx / sp, dz: v.vz / sp, parts: pieces(i) }); feuillage(i, 26, 0, 0, 1.6); audio.casse?.('tronc', Math.min(1, sp / 16)); }
       return 0;
     }
@@ -210,7 +274,7 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     feuillage(i, 20, v.vx * 0.15, v.vz * 0.15, 1.2);
     audio.casse?.('arbre', Math.min(1, sp / 18));
     navigator.vibrate?.(60);
-    return SORTES.arbre.perte;
+    return perteArbre(h);
   }
   function pencher(parts, x, y, z, axe, a) {
     T.makeTranslation(x, y, z).multiply(M.makeRotationAxis(axe, a)).multiply(M1.makeTranslation(-x, -y, -z));
@@ -330,5 +394,5 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
   };
   indexer();
   ctx.updatables.push(image);
-  return ctx.casse = { casser, image, vifs, tombes, chutes, get temps() { return temps; }, toutRemettre() { vifs.length = chutes.length = 0; for (const o of tombes.splice(0)) remettre(o); souches.count = rangSouche = 0; } };
+  return ctx.casse = { casser, image, vifs, tombes, chutes, get temps() { return temps; }, planches, toutRemettre() { vifs.length = chutes.length = 0; for (const o of tombes.splice(0)) remettre(o); souches.count = rangSouche = 0; } };
 }

@@ -19,7 +19,8 @@ export const SORTES = {
   bac: { seuil: 5, perte: 0.12, elan: 0.6, haut: 0.18, son: 'bois', eclats: [18, [0x3b2c20, 0x46703a]] },
   corbeille: { seuil: 3.5, perte: 0.03, elan: 1.05, haut: 0.32, son: 'metal', eclats: [8, [0xf5f5f0, 0x4f7f3f]] },
   velo: { seuil: 4, perte: 0.05, elan: 0.9, haut: 0.25, son: 'metal' },
-  banc: { seuil: 4, perte: 0.06, elan: 0.8, haut: 0.34, bas: 0.12, son: 'bois', eclats: [12, [0x6b4a2c, 0x4a3420]] },
+  // (le banc vole en planches : `planches`, pièces en mètres dans son repère — x le long, z vers l'avant)
+  banc: { seuil: 3, perte: 0.07, elan: 0.85, haut: 0.34, bas: 0.12, son: 'bois', eclats: [18, [0x8b6a44, 0x6b4a2c, 0xc7a473]], planches: 'banc' },
   arceau: { seuil: 5, perte: 0.06, elan: 0.75, haut: 0.16, son: 'metal' },
   panneau: { seuil: 5, perte: 0.07, elan: 0.8, haut: 0.12, mat: true, son: 'metal' },
   potelet: { seuil: 5, perte: 0.06, elan: 0.85, haut: 0.2, son: 'metal' },
@@ -28,7 +29,21 @@ export const SORTES = {
   feu: { seuil: 8, perte: 0.15, elan: 0.6, haut: 0.06, mat: true, son: 'metal', eclats: [10, [0xff3020, 0x30ff80, 0xffd040]] },
   arbre: { seuil: 9, perte: 0.34, son: 'arbre' },
 };
-export const HAUT_ARBRE = 9; // m : au-delà, l'arbre tient bon
+// ARBRES : un jeune (9 m) cède toujours ; lancé, on couche plus grand, jusqu'à 18 m vers
+// 95 km/h (24/12/2026, Polo : « les arbres non plus » ne cassaient pas — ceux de Bellecour
+// font 10 à 16 m et tenaient tous). Au-dessus de ce que la vitesse permet, il tremble.
+export const HAUT_ARBRE = 9;
+export const hautCassable = (v) => Math.min(18, HAUT_ARBRE + Math.max(0, v - 9) * 0.52);
+/** part d'élan laissée dans le tronc : un gros platane arrête presque la voiture */
+export const perteArbre = (h) => 0.3 + 0.38 * Math.min(1, Math.max(0, (h - 7) / 11));
+
+// PLANCHES d'un objet qui se disloque : [largeur, hauteur, épaisseur, x, y, z, inclinaison, teinte, cassée]
+export const PLANCHES = {
+  banc: [
+    ...[0, 1, 2, 3].map((i) => [1.86, 0.035, 0.085, 0, 0.44, 0.17 - i * 0.11, 0, [0x8b6a44, 0x80613d, 0x93714a, 0x86663f][i], i === 1 || i === 2]),
+    ...[0, 1, 2].map((i) => [1.86, 0.085, 0.035, 0, 0.58 + i * 0.12, -0.22 - i * 0.03, -0.24, [0x80613d, 0x93714a, 0x86663f][i], i === 1]),
+  ],
+};
 
 const G = 13; // (un peu plus que la vraie : les objets ne flottent pas)
 const REBOND = 0.28, FROTTE = 0.55, PAS = 1 / 60;

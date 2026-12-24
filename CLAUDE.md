@@ -3129,7 +3129,7 @@ Avec la carte complète, `node tools/banc-photos.mjs --reflets --pas-fixe --size
   `v.slopePitch` / `v.slopeRoll` lus aussi par la vue intérieure
   `carSeatCam` : l'œil suit la caisse). Avant : caisses à plat sur les
   pentes, roues dans le bitume d'un côté et en l'air de l'autre. TRACES DE
-  PNEUS : s'effacent en ~40 s (`aBorn` par instance, fondu dans le shader).
+  PNEUS : voir `world/tracesPneus.js` (24/12/2026).
   VUE INTÉRIEURE : œil au moins 24 cm au-dessus de la ligne de caisse
   (`carEyeOf`) — dans la sportive (pavillon 1,2 → 1,24 m) il tombait au ras
   de la planche de bord et le capot peint remplissait le bas du pare-brise.
@@ -3854,13 +3854,16 @@ Remplace, dans ce qui précède : « Piper démarre dès la réponse produite »
 
 ### Décor qui casse en voiture (23/12/2026, demande de Polo d'après une vidéo)
 
-- Ce qu'on percute ralentit et part, au lieu d'arrêter net : tables, chaises et clients de terrasse, chevalets et étals, bancs, corbeilles, vélos garés, arceaux, panneaux, potelets, boîtes aux lettres, feux, poteaux d'incendie (geyser 14 s), arbres de moins de 9 m (`HAUT_ARBRE` ; les grands tremblent et tiennent). Restent solides : murs, voitures, lampadaires, glissières. Local, rien sur le réseau.
+- Ce qu'on percute ralentit et part, au lieu d'arrêter net : tables, chaises et clients de terrasse, chevalets et étals, bancs, corbeilles, vélos garés, arceaux, panneaux, potelets, boîtes aux lettres, feux, poteaux d'incendie (geyser 14 s), arbres (`hautCassable(vitesse)` : 9 m toujours, jusqu'à 18 m vers 95 km/h ; plus grand, il tremble et tient). Restent solides : murs, voitures, lampadaires, glissières. Local, rien sur le réseau.
 - `world/casseCorps.js` (PUR) : `SORTES` = seuil de vitesse, part d'élan prise, bruit, éclats ; `creerCorps` / `avancer` (boîte, huit coins, sommeil, un mât ne se pose jamais debout), `creerChute` (arbre). Pas de Jolt.
-- `world/casse.js` (`ctx.casse`, `?nocasse`) : déplace les INSTANCES d'origine (`deplacerInstance`, `lireInstance` d'instlod.js), donc aucun appel de dessin de plus hors un nuage d'éclats et les souches ; 28 objets en mouvement au plus (12 au palier Bas). Tout se remet en place une fois loin ET hors du regard.
+- `world/casse.js` (`ctx.casse`, `?nocasse`) : déplace les INSTANCES d'origine (`deplacerInstance`, `lireInstance` d'instlod.js), donc aucun appel de dessin de plus hors un nuage d'éclats et les souches ; 44 objets en mouvement au plus (16 au palier Bas). Tout se remet en place une fois loin ET hors du regard.
 - RENDRE UN OBJET CASSABLE : `lier(entrées, maillage)` pour ses InstancedMesh, et `casse: fiche(sorte, entrée)` sur son collider (`leger(…)` s'il n'en a pas). Une nouvelle sorte = une ligne dans `SORTES` + un bruit (`audio.casse`, bouton sur `/sons.html`).
 - La Choulans n'est pas touchée : aucun arbre à moins de 10 m de sa course ne casse. À faire un jour, à sa demande : les murs réels qui y manquent (`docs/DECOR-CASSABLE.md`).
 - Les passants sautent de côté devant la voiture puis détalent (`esquiver`, passersby.js) : personne n'est jamais renversé.
 - Banc : `node tools/banc-casse.mjs [--quoi=terrasse,banc,panneau,arbre,grand,incendie|rien] [--palier=bas] [--query=noloin&nomatieres]` ; tests `tools/test-casse.mjs`.
+
+- UN OBJET QUI SE DISLOQUE (banc) : `planches: 'banc'` dans sa sorte + ses pièces en mètres dans `PLANCHES` (casseCorps.js) ; l'instance disparaît, planches et pieds de fonte partent chacun de leur côté (`disloquer`, deux InstancedMesh réutilisés).
+- PIÈGE : le décor de la ville PROCÉDURALE (city.js) ne doit rien poser dans la vraie ville. Quatre bancs pleins des anciens quais y traînaient, dont un à Bellecour : c'est lui qui « ne cassait pas ».
 
 ### Rechargements, une identité par arme (23/12/2026, demande de Polo)
 
@@ -3961,3 +3964,10 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - VISEUR DE CASQUE : `world/viseur.js`. Panneau accroché à la TÊTE (vitesse, altitude, G, cap du regard, flèche « NEZ » tête tournée) ; horizon, échelle, vecteur vitesse et croix du canon = traits en volume posés sur le vrai monde, coupés aux bords du viseur par le shader : aucun redessin quand la tête bouge. S'efface quand on regarde la planche de bord. Réticule du jeu caché à bord (`body.jet-bord`).
 - SONS : `tools/sons/rafale.py` (CC0 : F-16, F-22, Eurofighter, F/A-18, masque à gaz) → quatre boucles + mise en route + allumage de la postcombustion ; `audio.engineCabine(bord, conscience)` étouffe à bord et quand la vue part. RESPIRATION : `majSouffle` (rythme et force selon l'essoufflement, qui met 8 s à passer) → `audio.masque`. Boutons et curseur de G sur `/sons.html`. NON ÉCOUTÉ ici.
 - Banc : `node tools/banc-g.mjs [--palier=…] [--sanssons]` (vol réel dans la ville, relevé de G, photos avec le voile, niveaux des sons).
+
+### Retours du 24/12/2026 : carré noir, caméra de l'avion, traces de pneus
+
+- CARRÉ NOIR AU DÉMARRAGE : la fenêtre changeait de taille pendant la construction de la ville, avant les écouteurs `resize`. main.js appelle `onResize()` en arrivant, puis compare deux fois par seconde la taille du canevas à `viewSize()`.
+- CAMÉRA DES AVIONS : en tactile, le haut de l'écran (46 %) et la colonne du milieu ne tournent QUE la caméra (`planeLook`, touch.js), jamais les manches, quelle que soit la moitié touchée. En poursuite, `orbite` (controls.js) tourne autour de l'avion et garde la place choisie ; double appui, clic droit ou changement de vue = retour derrière (`recentrerVue`). En cockpit, le même geste remet la tête droite.
+- TRACES DE PNEUS : `world/tracesPneus.js` `creerTraces(ctx)` (`marquer`, `lever`, `maj`), un ruban par roue dont chaque tronçon partage exactement les bords du précédent, posé sur le sol, 1 800 tronçons en anneau, 1 appel de dessin, 40 s. Au loin et en rasant une trace fait un dixième de pixel de haut : le vertex shader l'épaissit EN TRAVERS du trait, en pixels, et la pâlit (élargir sa largeur au sol ne suffisait pas : des pointillés). Toute trace fine posée au sol a ce défaut. Test : `tools/test-traces.mjs`.
+- DESSOUS DES VOITURES IMPORTÉES : `world/dessousAuto.js` (plancher sombre qui porte ombre + tache de contact). La caisse de Meshy est une peau sans fond : le soleil passait dessous et la voiture semblait flotter. À poser sur tout prochain modèle.

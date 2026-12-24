@@ -3037,6 +3037,16 @@ async function boot() {
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
   window.visualViewport?.addEventListener('resize', onResize);
+  // CARRÉ NOIR AU DÉMARRAGE (24/12/2026, capture de Polo) : la fenêtre avait changé de taille
+  // (écran partagé, Fold déplié) pendant la construction de la ville, avant ces écouteurs —
+  // l'image gardait la moitié de l'écran jusqu'au plein écran. On se recale en arrivant,
+  // puis deux fois par seconde si la taille ne correspond plus.
+  onResize();
+  setInterval(() => {
+    if (tailleTournage || document.hidden) return;
+    const { w, h } = viewSize(), c = renderer.domElement.style;
+    if (w > 1 && h > 1 && (Math.abs(parseFloat(c.width) - w) > 1 || Math.abs(parseFloat(c.height) - h) > 1)) onResize();
+  }, 500);
 
   // --- Boucle principale ---
   const clock = new THREE.Clock();
