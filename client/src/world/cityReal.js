@@ -2825,6 +2825,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   });
   ctx.updatables.push(() => {
     wallMat.emissiveIntensity = Math.max(0, (ctx.env?.night ?? 0) * 1.1 - 0.1) * 0.8;
+    const hautes = reperes.get(wallMat);
+    if (hautes) hautes.emissiveIntensity = wallMat.emissiveIntensity;
   });
   const roofMat = makeFlatRoofMaterial();
   // Pans de toit (zinc à lucarnes / tuiles canal) : voir world/roofs.js
@@ -2842,8 +2844,27 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   // moins de draw calls pour une carte 4× plus vaste)
   const TILE = full ? 200 : 80; // 200 m : ~3× moins de draw calls qu'à 120 m, vue d'avion comprise
   const tiles = new Map(); // key -> { wp, wuv, wc, rp, rc }
-  const tileOf = (x, z) => {
-    const key = Math.floor(x / TILE) + ',' + Math.floor(z / TILE);
+  // TOURS VISIBLES DE LOIN (24/12/2026, Polo : « on voit que le Crayon, non ?
+  // pas les autres tours ? ») : au palier Élevé, les tuiles s'arrêtent à la
+  // portée de vue (2 400 m) — depuis Fourvière, la Part-Dieu est à 2,2–2,8 km.
+  // Un immeuble de plus de HAUTE m va dans une tuile à part, dessinée jusqu'à
+  // HAUTE_VUE, avec la brume allégée des repères (landmarkFog).
+  const HAUTE = 85, HAUTE_VUE = 7000;
+  const reperes = new Map();
+  const enRepere = (m) => {
+    let c = reperes.get(m);
+    if (!c) {
+      c = m.clone();
+      c.userData = { ...m.userData }; // clone() perd les fonctions
+      if (Object.hasOwn(m, 'onBeforeCompile')) c.userData.shaderPatch ??= m.onBeforeCompile;
+      if (Object.hasOwn(m, 'customProgramCacheKey')) c.userData.shaderPatchKey ??= m.customProgramCacheKey();
+      landmarkFog(new THREE.Mesh(undefined, c), 0.35);
+      reperes.set(m, c);
+    }
+    return c;
+  };
+  const tileOf = (x, z, haute = false) => {
+    const key = Math.floor(x / TILE) + ',' + Math.floor(z / TILE) + (haute ? ',1' : '');
     let t = tiles.get(key);
     if (!t) {
       t = { wp: [], wuv: [], wc: [], rp: [], rc: [], sp: [], suv: [], sc: [], sa: [], dm: [], ch: [] };
@@ -2923,7 +2944,10 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     let h = Math.max(3, b.h);
     // VRAIS TOITS (world/toitsReels.js) : hauteur de façade réelle de la
     // Métropole — aucun rand() n'en dépend, la séquence reste identique
-    const tr = toitsMap ? toitsMap.get(cleBatiment(b)) ?? null : null;
+    let tr = toitsMap ? toitsMap.get(cleBatiment(b)) ?? null : null;
+    // Tour bâtie APRÈS le relevé des toits de 2018 (Silex², 129 m) : le fichier
+    // y mesure le chantier (12 m) — OSM fait foi
+    if (tr && b.h >= 60 && tr.h < b.h * 0.5) tr = null;
     if (tr) { h = Math.max(3, tr.h); toitsStats.trouves++; } else if (kiosque?.has(bi)) h = Math.min(h, H_KIOSQUE);
     const pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
@@ -2994,7 +3018,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     }).filter((ring) => ring.length >= 3);
     const rings = [pts, ...holes];
 
-    const tile = tileOf(cx, cz);
+    const tile = tileOf(cx, cz, full && h > HAUTE);
     // Front bâti de Bellecour : les immeubles qui bordent la place adoptent
     // le style uniforme de la vraie place (façades crème alignées ~6 étages,
     // toits de zinc) — l'écrin haussmannien caractéristique.
@@ -3612,14 +3636,15 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
   const _Y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color(), _white = new THREE.Color(0xffffff);
   for (const [key, t] of tiles) {
-    const [kx, kz] = key.split(',').map(Number);
+    const [kx, kz, haute] = key.split(',').map(Number);
     const cx = (kx + 0.5) * TILE, cz = (kz + 0.5) * TILE;
     const meshes = [];
     if (t.wp.length > 0) {
       // géométrie compacte (render/compact.js) : 4 sommets par pan de mur,
       // normales et couleurs en 16 bits — même image, ~50 % de mémoire
       const geo = soupGeometry(t.wp, [['uv', t.wuv, 2], ['color', t.wc, 3]]);
-      const mesh = new THREE.Mesh(geo, wallMat);
+      const mesh = new THREE.Mesh(geo, haute ? enRepere(wallMat) : wallMat);
+      if (haute) mesh.userData.noCull = true;
       mesh.userData.taggable = true;
       mesh.userData.cityTile = true;
       ctx.taggables.push(mesh);
@@ -3628,14 +3653,16 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     }
     if (t.rp.length > 0) {
       const geo = soupGeometry(t.rp, [['color', t.rc, 3]]);
-      const mesh = new THREE.Mesh(geo, roofMat);
+      const mesh = new THREE.Mesh(geo, haute ? enRepere(roofMat) : roofMat);
+      if (haute) mesh.userData.noCull = true;
       mesh.userData.cityTile = true;
       ctx.scene.add(mesh);
       meshes.push(mesh);
     }
     if (t.sp.length > 0) {
       const geo = soupGeometry(t.sp, [['uv', t.suv, 2], ['color', t.sc, 3], ['atlas', t.sa, 1]]);
-      const mesh = new THREE.Mesh(geo, slopeMat);
+      const mesh = new THREE.Mesh(geo, haute ? enRepere(slopeMat) : slopeMat);
+      if (haute) mesh.userData.noCull = true;
       mesh.userData.cityTile = true;
       ctx.scene.add(mesh);
       meshes.push(mesh);
@@ -3664,7 +3691,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     const props = [];
     inst(t.dm, dormerGeometry(mergeGeometries), propMat, false, 'lucarnes');
     inst(t.ch, chimneyGeometry(mergeGeometries), propMat, true, 'cheminées');
-    if (meshes.length || props.length) tileCulling.push({ cx, cz, meshes, props, shown: true, propsShown: true });
+    if (meshes.length || props.length) tileCulling.push({ cx, cz, haute: Boolean(haute), meshes, props, shown: true, propsShown: true });
   }
   // MÉMOIRE (17/12/2026) : les sommets des tuiles sont maintenant dans les
   // tampons de three. Les fermetures de cette fonction (mises à jour par
@@ -3717,10 +3744,10 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     const pHide = (pv + 60) ** 2, pShow = pv ** 2;
     for (const t of tileCulling) {
       const d2 = (t.cx - p.x) ** 2 + (t.cz - p.z) ** 2;
-      if (t.shown && d2 > hide) {
+      if (t.shown && d2 > (t.haute ? HAUTE_VUE ** 2 : hide)) {
         t.shown = false;
         for (const m of t.meshes) m.visible = false;
-      } else if (!t.shown && d2 < show) {
+      } else if (!t.shown && d2 < (t.haute ? HAUTE_VUE ** 2 : show)) {
         t.shown = true;
         for (const m of t.meshes) m.visible = true;
       }
@@ -4464,6 +4491,13 @@ function findCrayon(data) {
     area += P[i] * P[j + 1] - P[j] * P[i + 1];
   }
   for (const b of parts) b.monument = true;
+  // son socle a le même contour rond : le relevé de 2018 lui donne la hauteur de
+  // TOUTE la tour (une 2e tour de verre dans la première)
+  for (const b of data.buildings) {
+    if (b.monument || b.p.length < 60) continue;
+    const [x, z] = cen(b);
+    if (Math.hypot(x - best.x, z - best.z) < 3) b.monument = true;
+  }
   return { x: best.x, z: best.z, top, body, R: Math.sqrt(Math.abs(area) / 2 / Math.PI) };
 }
 

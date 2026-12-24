@@ -87,7 +87,7 @@ function flammes() {
         float f = pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 1.6 );
         float choc = 0.55 + 0.45 * pow( 0.5 + 0.5 * cos( vS * 26.0 ), 2.0 );
         vec3 c = vC > 0.8 ? mix( vec3( 0.55, 0.42, 1.0 ), vec3( 1.0, 0.42, 0.12 ), smoothstep( 0.02, 0.5, vS ) ) : mix( vec3( 0.75, 0.9, 1.3 ), vec3( 1.2, 0.72, 0.4 ), smoothstep( 0.1, 0.75, vS ) );
-        float a = f * pow( 1.0 - vS, 1.7 ) * mix( 1.0, choc, uP ) * mix( 0.12, vC > 0.8 ? 0.42 : 0.8, uP );
+        float a = f * pow( max( 0.0, 1.0 - vS ), 1.7 ) * mix( 1.0, choc, uP ) * mix( 0.12, vC > 0.8 ? 0.42 : 0.8, uP );
         gl_FragColor = vec4( c * a * 1.15, min( 1.0, a * 1.25 ) );
         #include <colorspace_fragment>
       }`,
