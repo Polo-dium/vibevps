@@ -4037,3 +4037,14 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - `client/src/world/frappe.js` : missiles cosmétiques venus du nord-ouest, champignon = UN panneau dessiné par le shader, deux anneaux, disque de braise, voile CSS. Mort par la frappe : ni rejeu ni écran de mort, on regarde. Exception voulue par Polo à « les missiles seulement en mission » : l'arène est un mode à part.
 - Sons synthétisés `audio.corne`, `bip`, `cataclysme` (boutons sur `/sons.html`). NON ÉCOUTÉS ici.
 - Bancs : `node --test tools/test-frappe.mjs` ; `node tools/banc-frappe.mjs [--t=-3,0.6,3] [--ou=x,y,z --vers=x,y,z]` (`__frappeT` fige l'instant), `--vrai` = toute la chaîne avec un serveur lancé sous `FRAPPE_SERIE=1` (jamais en prod).
+
+### Acte I du fort : « Le dernier rempart » (25/12/2026, « yes go » de Polo)
+
+- Monts d'Or, après le prologue : le général → tenir le portail pendant que neuf habitants montent (trois vagues, ~3 min) → la boule, trois salves d'engins à arrêter au-dessus de Lyon (~1 min 30) → le jour se lève. Tout est local (rien sur le réseau, pas encore à deux). Mode d'emploi et suite : `docs/FORT.md`.
+- `world/fort/rempart.js`, `interception.js`, `rempartRegles.js` (PUR). ON NE TUE PERSONNE : fléchettes, ronflements (`audio.ronfle`), jamais `gore`. Un habitant touché part chez le docteur, il ne meurt pas.
+- `state.phaseImposee` = heure du ciel pour ce joueur seul (envPhase) : la remettre à null en fin de mission. Le crépuscule juste après 0,5 est plus SOMBRE que la nuit : le combat se joue entre 0,43 et 0,47.
+- `state.tirAppui` = une fonction : TIR (tactile, manette) l'appelle au lieu de tirer ; la remettre à null.
+- Hauteur des pieds près du fort : `pied(p)` ; « x plus grand que le portail » ne veut PAS dire dedans (le chemin sud passe devant).
+- XP une seule fois par `POST /quests/rempart` (`finirUneFois`, quests.js).
+- `voix-fort.yml` : la branche qui le déclenche est écrite dedans ; `cloner` à la main seulement (timbres.js pointe un commit de `voix-fort-clones`).
+- Banc : `node tools/banc-rempart.mjs [--de=portail|boule] [--palier=moyen] [--tactile]` (tireur automatique ; `acte1.tick` et `ciel.tick` avancent la mission plus vite que le rendu). ~5 min au palier Bas, trop long d'une traite au Moyen : le lancer en fond.

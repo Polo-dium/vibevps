@@ -390,6 +390,7 @@ async function boot() {
   // sur 80 % du temps, la demi-orbite sous l'horizon sur les 20 % restants.
   function envPhase() {
     if (globalThis.__forcePhase != null) return globalThis.__forcePhase; // (débogage)
+    if (state.phaseImposee != null) return state.phaseImposee; // (une mission a son heure, world/fort/rempart.js)
     const raw = (Date.now() % DAY_CYCLE_MS) / DAY_CYCLE_MS;
     return raw < DAY_SHARE
       ? (raw / DAY_SHARE) * 0.5
@@ -2083,6 +2084,8 @@ async function boot() {
   });
 
   // Invasion des gones zombies, une nuit sur trois
+  ctx.gagnerXp = (xp) => { ui.setXp(xp); progress.refresh(); };
+  ctx.morsure = (dmg = 8, by = 'un marcheur') => { net.send({ t: 'ouch', dmg, by }); ui.damageFlash(); navigator.vibrate?.(35); }; // (missions)
   createInvasion(ctx, {
     notify: ui.toast,
     setBanner: ui.setBanner,
@@ -2289,6 +2292,8 @@ async function boot() {
   ctx.moveIntent = () => controls.moveIntent();
   ctx.moveAxes = () => (state.overlayOpen ? { fwd: 0, strafe: 0 } : controls.moveAxes());
   ctx.jumpHeld = () => !state.overlayOpen && controls.jumpHeld(); // saut chargé à ski (glisse.js)
+  ctx.degainer = () => { if (!state.weaponEquipped) weapon.toggle(true); };
+  ctx.kick = (p, y) => controls.kick(p, y);
   ctx.rangerArme = () => { if (state.weaponEquipped) weapon.toggle(false); }; // pédalo, manèges calmes
   if (window.__game) Object.assign(window.__game, { weapon, npcs }); // bancs (?debug)
 
@@ -2795,7 +2800,7 @@ async function boot() {
       if (!msg.sp && hifi.active) hifi.exit();
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
-        : ctx.villeSpawn ?? spawnPoint(ctx.map?.k ?? 1);
+        : ctx.repriseMission?.() ?? ctx.villeSpawn ?? spawnPoint(ctx.map?.k ?? 1);
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {

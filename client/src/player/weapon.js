@@ -1773,6 +1773,7 @@ export function createWeapon(camera, scene, shootables, {
     cycle,
     // side 'r' (défaut) = détente principale, 'l' = pistolet gauche akimbo
     setTrigger(down, side = 'r') {
+      if (state.tirAppui) { if (down && !ext.r) state.tirAppui(); ext.r = Boolean(down); return; } // (poste de tir d'une mission)
       if (side === 'l') ext.l = Boolean(down);
       else ext.r = Boolean(down);
     },

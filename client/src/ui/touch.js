@@ -923,6 +923,8 @@ export function createTouchControls({
       spray.setPaint(true);
     } else if (controls.flying) {
       jetpackGuns?.setTrigger(true);
+    } else if (state.tirAppui) {
+      state.tirAppui(); // (poste de tir d'une mission : world/fort/interception.js)
     } else if (state.peche) {
       state.pecheAppui?.(); // canne en main : TIR = ferrer / mouliner, pas sortir l'arme
     } else if (performance.now() - (state.pecheFin || -1e9) < 1500) {
