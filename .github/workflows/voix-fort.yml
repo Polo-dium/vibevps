@@ -7,7 +7,7 @@ name: Voix du fort des Gones
 on:
   workflow_dispatch:
   push:
-    branches: [claude/base-mont-thou]
+    branches: [claude/mission-1]
     paths: [shared/fort-textes.js, .github/workflows/voix-fort.yml]
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { timbre: [A, G, Z, K, P, M] }
+      matrix: { timbre: [A, G, Z, E, K, P, M] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,7 +56,8 @@ jobs:
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add . && git commit -q -m "Voix du fort des Gones ($(date -u +%F))"
           git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" voix-fort
-  cloner:
+  cloner: # (à la main seulement : timbres.js pointe un commit précis de voix-fort-clones)
+    if: github.event_name == 'workflow_dispatch'
     needs: publier
     runs-on: ubuntu-latest
     timeout-minutes: 60

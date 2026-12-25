@@ -14,6 +14,7 @@ export const GENS = {
   octave: { nom: 'Octave, radariste', emoji: '📡', voix: 'K', timbre: 'supporter' },
   vernaison: { nom: 'Professeur Vernaison', emoji: '🧪', voix: 'P', timbre: 'bouquiniste' },
   soucieu: { nom: 'Docteur Soucieu', emoji: '🩺', voix: 'M', timbre: 'conducteur' },
+  inconnue: { nom: 'Voix inconnue', emoji: '📻', voix: 'E' }, // le Couvre-Feu : on ne la voit pas (acte I)
 };
 
 export const SCENES = {
@@ -74,6 +75,52 @@ export const SCENES = {
     ['brindas', 'Jusqu’ici, ils erraient. Cette nuit, quelqu’un les appelle.', 'Until now, they were wandering. Tonight, someone is calling them.', 'colere'],
     ['brindas', 'Garde ton badge. La prochaine fois que cette sirène sonne, j’aurai besoin de toi.', 'Keep your badge. The next time this siren sounds, I will need you.', 'fierte'],
   ],
+
+  // --- acte I : « Le dernier rempart » ------------------------------------------------------------
+  // Les marcheurs sont des malades : on les endort, on ne tue personne. Le Couvre-Feu, faction inventée,
+  // croit Lyon perdue et veut « l'éteindre ».
+  r_brief: [
+    ['brindas', 'Tu tombes bien. Ils marchent sur Lyon, et nous sommes sur leur route.', 'Good timing. They are marching on Lyon, and we stand in their way.', 'neutre'],
+    ['brindas', 'Devant eux, il y a des gens. Neuf habitants des villages, à pied, qui montent vers nous. Je les veux tous derrière cette porte.', 'Ahead of them, there are people. Nine villagers, on foot, climbing towards us. I want every one of them behind that door.', 'tristesse'],
+    ['soucieu', 'Un mot, mon général. Ces marcheurs ne sont pas des monstres. Ce sont des malades. Alors pas de balles : des fléchettes qui endorment.', 'A word, General. These walkers are no monsters. They are ill. So no bullets: darts that send them to sleep.', 'tendresse', 'radio'],
+    ['brindas', 'Tu as entendu le docteur. Cette nuit, on ne tue personne. File au portail, Mornant t’attend.', 'You heard the doctor. Tonight, nobody gets killed. Get to the gate, Mornant is waiting.', 'fierte'],
+  ],
+  r_relance: [['brindas', 'Au portail, vite ! Mornant ne tiendra pas tout seul.', 'To the gate, quick! Mornant can’t hold it alone.', 'colere']],
+  r_portail: [
+    ['mornant', 'Te voilà ! Tiens, des fléchettes du docteur. Une, il bâille. Deux, il ronfle.', 'There you are! Here, the doctor’s darts. One, he yawns. Two, he snores.', 'malice'],
+    ['mornant', 'Les habitants montent par le chemin. Ne laisse aucun marcheur les toucher. Moi, je tiens la porte.', 'The villagers are coming up the track. Don’t let a single walker touch them. I’ll hold the door.', 'neutre'],
+  ],
+  r_vague1: [['mornant', 'Les voilà ! Trois, sur le chemin ! Couvre-les !', 'Here they come! Three, on the track! Cover them!', 'surprise', 'radio']],
+  r_vague2: [['mornant', 'Encore trois ! Et derrière, ça grouille !', 'Three more! And it’s crawling behind them!', 'surprise', 'radio']],
+  r_vague3: [['mornant', 'Les derniers ! Et un gros morceau avec. Vise, et ne lâche rien !', 'The last ones! And a big fellow with them. Aim, and don’t give up!', 'colere', 'radio']],
+  r_touche: [['soucieu', 'Il en a touché un ! Amenez-le-moi, vite. Je le soignerai aussi.', 'It touched one of them! Bring him to me, quick. I’ll treat him too.', 'tristesse', 'radio']],
+  r_rentre: [['mornant', 'Tout le monde est dedans ! Toi aussi, rentre ! Je ferme !', 'Everyone’s in! You too, get inside! I’m closing!', 'colere', 'radio']],
+  r_ferme: [['mornant', 'Porte fermée. Écoute-les ronfler, dehors. On dirait la chambrée.', 'Door closed. Listen to them snore out there. Sounds like the barracks.', 'malice', 'radio']],
+  r_ciel: [
+    ['octave', 'Mon général ! J’ai autre chose. Dans le ciel, cette fois. Et ça file droit sur Lyon !', 'General! I’ve got something else. In the sky, this time. And it’s heading straight for Lyon!', 'surprise', 'radio'],
+    ['inconnue', 'Ici le Couvre-Feu. Votre ville est perdue, et vous le savez. Cette nuit, nous l’éteignons.', 'This is the Curfew. Your city is lost, and you know it. Tonight, we put it out.', 'neutre', 'radio'],
+    ['brindas', 'Pas tant que je serai debout. Toi, monte à la boule. Octave a besoin de tes yeux.', 'Not while I’m standing. You, get up to the ball. Octave needs your eyes.', 'colere', 'radio'],
+  ],
+  r_boule: [
+    ['octave', 'Enfin ! Le calculateur s’affole, il voit des fantômes partout. Mais toi, tu les verras pour de bon !', 'At last! The computer is going crazy, it sees ghosts everywhere. But you, you’ll see them for real!', 'surprise'],
+    ['octave', 'Va sur le balcon, face à Lyon. Vise une lueur. Quand le cercle devient vert, tire : l’intercepteur fait le reste.', 'Go to the balcony, facing Lyon. Aim at a glow. When the circle turns green, fire: the interceptor does the rest.', 'neutre'],
+    ['octave', 'Lyon a son bouclier, la Cloche. Elle encaisse deux coups. Pas trois.', 'Lyon has its shield, the Bell. It can take two hits. Not three.', 'tristesse'],
+  ],
+  r_salve2: [['octave', 'Deuxième salve ! Ils arrivent de partout !', 'Second salvo! They’re coming from everywhere!', 'surprise', 'radio']],
+  r_salve3: [['octave', 'Dernière salve ! C’est tout ce qu’il leur reste ! Tiens bon !', 'Last salvo! That’s all they have left! Hold on!', 'colere', 'radio']],
+  r_rate: [['octave', 'Celui-là est passé ! La Cloche a tenu. Mais pas trois fois !', 'That one got through! The Bell held. But not three times!', 'tristesse', 'radio']],
+  r_echec: [['octave', 'La Cloche va lâcher ! Je la recharge, on reprend la salve. Respire, et vise.', 'The Bell is about to give! I’m recharging it, we take that salvo again. Breathe, and aim.', 'tristesse', 'radio']],
+  r_fin: [
+    ['octave', 'Plus rien. Plus rien dans le ciel ! Regarde : elle est toujours là.', 'Nothing. Nothing left in the sky! Look: she’s still there.', 'joie', 'radio'],
+    ['brindas', 'Regarde-la bien. Elle dort. Elle ne sait même pas ce que tu viens de faire.', 'Take a good look at her. She’s asleep. She doesn’t even know what you just did.', 'tendresse', 'radio'],
+    ['octave', 'Mon général, les marcheurs se sont arrêtés. Et le signal qui les appelait, je sais d’où il vient.', 'General, the walkers have stopped. And the signal that was calling them: I know where it comes from.', 'surprise', 'radio'],
+    ['inconnue', 'Vous l’avez sauvée pour rien. Au prochain couvre-feu, nous viendrons nous-mêmes.', 'You saved her for nothing. At the next curfew, we will come ourselves.', 'neutre', 'radio'],
+    ['brindas', 'Qu’ils viennent. Nous, cette nuit, on a des gens à nourrir, et des malades à guérir.', 'Let them come. Tonight, we have people to feed, and sick people to heal.', 'fierte', 'radio'],
+  ],
+  r_apres: [
+    ['brindas', 'Les habitants sont au chaud, et Lyon est debout. Les marcheurs dorment à l’infirmerie, et le docteur sourit. Je ne l’avais jamais vu sourire.', 'The villagers are warm, and Lyon is standing. The walkers are asleep in the infirmary, and the doctor is smiling. I had never seen him smile.', 'fierte'],
+    ['brindas', 'Repose-toi. Quand Octave aura fini de remonter ce signal, on ira frapper à leur porte.', 'Get some rest. Once Octave has traced that signal, we’ll go and knock on their door.', 'malice'],
+  ],
 };
 
 export const SALUTS = {
@@ -111,6 +158,7 @@ export const VOIX = {
   A: { nom: 'Mornant', f0: [80, 150], instruct: 'Voix d’homme français de cinquante-huit ans, adjudant-chef à l’ancienne, grave, rocailleuse et bien posée, autoritaire mais débonnaire, sourire sous la moustache, débit franc, accent français naturel.', ref: 'Allez, on se tient droit, on respire, et on avance. Moi, trente ans que je garde des portes, et pas une ne s’est jamais plainte.' },
   G: { nom: 'Général Brindas', f0: [75, 140], instruct: 'Voix d’homme français de soixante ans, général, grave, profonde et bien timbrée, légèrement usée, calme absolu, autorité naturelle sans jamais crier, une pointe d’inquiétude retenue, articulation nette, débit lent et posé, accent français standard.', ref: 'Écoutez-moi bien. Nous avons peu de temps, mais nous avons une équipe. Chacun fait sa part, et ce soir, tout le monde rentre.' },
   Z: { nom: 'Zita', f0: [175, 280], instruct: 'Voix de femme française de trente ans, mécanicienne, vive, gouailleuse et chaleureuse, légèrement voilée, rire dans la voix, débit rapide et décontracté, accent français naturel.', ref: 'Alors toi, ma belle, tu vas me faire le plaisir de démarrer. J’ai changé tes bougies, j’ai refait ton huile, qu’est-ce qu’il te faut de plus ?' },
+  E: { nom: 'La Voix du Couvre-Feu', f0: [150, 230], instruct: 'Voix de femme française de cinquante ans, grave et douce, très calme, presque tendre, froide au fond, chaque mot posé avec soin, débit lent, aucune colère, accent français standard.', ref: 'Bonsoir. Je vous parle sans haine. Il y a des lumières que l’on garde trop longtemps allumées, et qui finissent par brûler la maison.' },
   K: PNJ.K, P: PNJ.P, M: PNJ.M,
 };
 // Timbres à cloner pour les réponses libres (tools/voix/cloner.mjs, 3e argument) : nom → [voix, extraits]
