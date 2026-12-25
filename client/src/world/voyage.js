@@ -272,7 +272,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       if (l) ctx.updatables.push(() => { if (!fait) { fait = true; l.arriver(e); } });
       else if (gares[0]) controls.teleport(gares[0].x, (gares[0].y ?? H(gares[0].x, gares[0].z)) + 0.2, gares[0].z, gares[0].yaw);
     }
-  } else if (arrivee) {
+  } else if (arrivee && arrivee !== 'air') { // (en vol : world/parLesAirs.js)
     const gr = gares.find((g) => g.id === arrivee) ?? gares[0];
     if (gr) {
       const q = gr.quais?.length ? gr.quais.reduce((a, b) => (Math.hypot(a.x - gr.x, a.z - gr.z) < Math.hypot(b.x - gr.x, b.z - gr.z) ? a : b)) : null;
@@ -281,7 +281,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
       setTimeout(() => notify?.(`🚉 Terminus : ${gr.nom}. ${ville ? 'Bienvenue au pied du Mont Blanc !' : 'Bon retour à Lyon, gone !'}`, 7000), 600);
     }
   }
-  if (arrivee) {
+  if (arrivee && arrivee !== 'air') {
     const q = new URLSearchParams(location.search);
     q.delete('arrivee');
     history.replaceState(null, '', `${location.pathname}${q.toString() ? '?' + q : ''}${location.hash}`);

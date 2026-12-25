@@ -876,7 +876,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
       ctx.onPlaneVolley?.(origins, gunDirection, car);
     }
   });
-  return { groupe: group, car, auVol: () => driving || !!ditch, ramener: () => { if (!driving && !ditch) applyRemotePark(); } };
+  return { groupe: group, car, auVol: () => driving || !!ditch, piloter: () => { if (!driving && !ditch) gate.action(); }, ramener: () => { if (!driving && !ditch) applyRemotePark(); } };
 }
 
 // Rafale : le fuselage tourné (on passe sous les ailes, on tourne autour du nez)

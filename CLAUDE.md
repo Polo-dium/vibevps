@@ -4048,3 +4048,13 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - XP une seule fois par `POST /quests/rempart` (`finirUneFois`, quests.js).
 - `voix-fort.yml` : la branche qui le déclenche est écrite dedans ; `cloner` à la main seulement (timbres.js pointe un commit de `voix-fort-clones`).
 - Banc : `node tools/banc-rempart.mjs [--de=portail|boule] [--palier=moyen] [--tactile]` (tireur automatique ; `acte1.tick` et `ciel.tick` avancent la mission plus vite que le rendu). ~5 min au palier Bas, trop long d'une traite au Moyen : le lancer en fond.
+
+### Lyon ↔ Monts d'Or par les airs (25/12/2026, Polo parti en vol au nord de Lyon : « les Monts d'Or étaient pas déjà en ligne ? »)
+
+- `shared/airs.js` (PUR) : les deux mondes sont deux morceaux de la même vraie carte, Monts d'Or = Lyon + `DECALAGE` (2559, 168, 8968) ; seuils `AIRS` par monde (annonce, charge, passe), `etape`. Tests `tools/test-airs.mjs`.
+- `world/parLesAirs.js` (main.js, après createVoyage ; les deux mondes, `ctx.parLesAirs`) : au jetpack ou en avion, plein nord (plein sud au retour), l'autre monde se charge caché (cadre.js), nuage `#nuage-airs`, et l'on reprend au même point, même cap, même vitesse, même appareil (`arriver`, `releve`, `porte: 'air'`). Pas prêt : on continue de voler. Demi-tour de 20 s = préparation annulée.
+  Derrière le nuage, le monde quitté lâche sa carte graphique (`quitter` : `forceContextLoss`) AVANT que l'autre s'affiche : ~1,5 Go de moins au moment de l'échange. À reprendre pour les tunnels et le train si un appareil manque de mémoire. Hors cadre ou `deviceMemory` ≤ 4 : la page change (`?arrivee=air`, état dans `lyon_airs`).
+- Vitesse mesurée remise à zéro après une téléportation, sinon on était renvoyé aussitôt d'où l'on venait.
+- Au sol : panneau MONTS D'OR au bout nord-ouest de Lyon (E), POI `monts-dor` ; étiquette sur la carte des deux mondes.
+- `makeFlyablePlane` rend aussi `piloter()` (monter à bord d'où que l'on soit).
+- Banc : `node tools/banc-airs.mjs [--seul]` (aller au jetpack, retour en Rafale ; Lyon allégé, deux mondes complets ne tiennent pas dans 8 Go).
