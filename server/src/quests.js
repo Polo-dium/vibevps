@@ -37,6 +37,13 @@ const qq = {
 // étape d'une quête quelconque, sans la créer (0 = jamais commencée)
 export const questStep = (playerId, quest) => qq.get.get(playerId, quest)?.step ?? 0;
 
+/** quête d'une seule étape : vrai la première fois seulement */
+export const REMPART_XP = 200;
+export function finirUneFois(playerId, quest) {
+  qq.create.run(playerId, quest, Date.now());
+  return qq.advance.run(1, Date.now(), playerId, quest, 0).changes > 0;
+}
+
 export const GONE_XP = { choose: 40, finish: 80 };
 export const GONE_ITEM = 'carte-gone';
 const delayMs = () => {

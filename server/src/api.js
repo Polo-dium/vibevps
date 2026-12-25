@@ -19,7 +19,7 @@ import {
 setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
 import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
-import { goneState, goneAction, questStep, GONE_ITEM } from './quests.js';
+import { goneState, goneAction, questStep, GONE_ITEM, finirUneFois, REMPART_XP } from './quests.js';
 import { etatCanuts, tisser, porter } from './canuts.js';
 import { etatCristaux, recolter, fabriquer, porterBijoux } from './cristaux.js';
 import { PIECES } from '../../shared/cristaux.js';
@@ -272,6 +272,12 @@ api.post('/cristaux/porter', auth, (req, res) => {
 // (secret|parle) → finish (après le délai).
 api.get('/quests', auth, (req, res) => {
   res.json({ gone: goneState(req.player.id), coco: questStep(req.player.id, 'coco') });
+});
+// Acte I du fort des Gones : une récompense, une seule fois (l'histoire elle-même est gardée sur l'appareil)
+api.post('/quests/rempart', auth, (req, res) => {
+  const xpGain = finirUneFois(req.player.id, 'rempart') ? REMPART_XP : 0;
+  if (xpGain) q.addXp.run(xpGain, req.player.id);
+  res.json({ ok: true, xpGain, xp: q.playerById.get(req.player.id).xp });
 });
 api.post('/quests/gone', auth, (req, res) => {
   try {

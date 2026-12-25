@@ -31,13 +31,23 @@ anglais ; pousser ce fichier sur la branche du fort relance l'action « Voix du 
 à recopier dans `client/public/voix/fort/` sans les `ref_*`. `tools/test-fort-histoire.mjs` échoue si une réplique
 a changé sans sa voix. Nouveau personnage : `GENS`, `SALUTS`, `POSTES` (gens.js) et `DU_FORT` (server/src/npcTalk.js).
 
-## Écrire l'acte I
-1. Les répliques dans `SCENES`.
-2. Les étapes dans `histoire.js` : `S.etape` au-delà de `FINI`, ce que chacun répond (`DIT`), l'encart (`encart`).
-3. `S` est gardé sur l'appareil (`lyon_fort`). Une récompense qui compte devra passer par le serveur, comme `quests.js`.
-4. Règles de la vision : projectiles et intercepteurs dans la mission seulement, jamais dans le jeu libre ; interactions
+## Acte I : « Le dernier rempart » (écrit le 25/12/2026)
+Le général (`S.r` 0 → 1) → le portail, trois vagues, neuf habitants à couvrir (1 → 2) → la boule, trois salves au-dessus
+de Lyon (2 → 3) → le général, puis rejouable au pupitre. Code : `rempart.js` (mission), `interception.js` (ciel),
+`rempartRegles.js` (vagues, chemins, heures, trajectoires : pur). Ce que l'histoire a posé pour la suite :
+- les marcheurs sont des MALADES : on les endort avec les fléchettes du docteur, ceux qu'ils touchent sont soignés ;
+- le COUVRE-FEU, faction inventée, croit Lyon perdue et veut « l'éteindre » ; on n'en connaît qu'une voix (`inconnue`) ;
+- la CLOCHE, bouclier inventé de Lyon ; Octave sait d'où vient le signal qui appelle les marcheurs.
+
+## Écrire l'acte II
+1. Les répliques dans `SCENES`, puis les voix (action « Voix du fort des Gones » : y mettre le nom de la branche).
+2. Un module comme `rempart.js` : `parler(id)` (vrai s'il a répondu), `signes()`, `encart()`, branché dans `histoire.js`.
+3. `S` est gardé sur l'appareil (`lyon_fort`) ; une récompense passe par le serveur (`finirUneFois`, quests.js).
+4. Outils prêts : `state.phaseImposee` (l'heure du ciel, pour ce joueur seul), `state.tirAppui` (TIR, clic et gâchette
+   vont à la mission), `ctx.repriseMission` (où l'on se relève), `ctx.morsure`, `ctx.degainer`, `ctx.kick`.
+5. Règles de la vision : projectiles et intercepteurs dans la mission seulement, jamais dans le jeu libre ; interactions
    d'arcade, sans procédure réaliste ; on protège les habitants et l'on soigne.
 
 ## Vérifier
-`node --test tools/test-fort*.mjs` ; `node tools/banc-fort.mjs --quoi=pied,auto,vol` joue le prologue à pied, descend
+`node --test tools/test-fort*.mjs tools/test-rempart.mjs` ; `node tools/banc-rempart.mjs [--de=portail|boule]` joue l'acte I ; `node tools/banc-fort.mjs --quoi=pied,auto,vol` joue le prologue à pied, descend
 en voiture et décolle ; `ctx.fort.histoire.recommencer()` remet à zéro.

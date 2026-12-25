@@ -347,6 +347,12 @@ export const audio = {
       tone(f * 2, 0.43, { type: 'square', gain: 0.012 * vol * fade, at: i * 0.45 });
     }
   },
+  // mission du fort : un marcheur s'endort (deux ronflements), tir refusé
+  ronfle(vol = 1) {
+    if (!ctx || vol < 0.03) return;
+    for (let i = 0; i < 2; i++) { noise(0.62, { type: 'bandpass', freq: 210, q: 5, gain: 0.55 * vol, at: 0.25 + i * 1.35 }); tone(74, 0.6, { type: 'sawtooth', gain: 0.05 * vol, slideTo: 58, at: 0.25 + i * 1.35 }); tone(520, 0.5, { type: 'sine', gain: 0.025 * vol, slideTo: 330, at: 0.98 + i * 1.35 }); }
+  },
+  dud() { ensure(); tone(190, 0.09, { type: 'square', gain: 0.06 }); tone(140, 0.12, { type: 'square', gain: 0.06, at: 0.09 }); },
   // FRAPPE DES MONTS D'OR (world/frappe.js) : corne d'alerte qui monte et redescend, bip du compte à rebours, cataclysme
   corne(vol = 1) {
     ensure();
