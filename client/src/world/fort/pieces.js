@@ -1,12 +1,13 @@
 // LES SALLES DU FORT (24/12/2026) — bâties à la demande, une par image (world/fort/index.js). Chaque
 // fonction rend { mesh, enseignes, mat, extra? }. Plan et cotes : plan.js. Tout est inventé.
+import { ombresObjets } from './objets.js';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Coque, matiereFort, M, teinte as O_teinte } from './bati.js';
 import { T, CHAUD, NEUTRE, FROID } from './outils.js';
 import { AX, CZ, YA, YB, YR, SALLES, PLACE, RADOME, SOMMET } from './plan.js';
 
-const finir = (C, E, mat, nom, extra = {}) => ({ mesh: C.fin(mat, `fort-${nom}`), enseignes: E.fin(`fort-${nom}-signes`), mat, ...extra });
+const finir = (C, E, mat, nom, extra = {}) => ({ mesh: C.fin(mat, `fort-${nom}`), enseignes: E.fin(`fort-${nom}-signes`), mat, coque: C, ...extra });
 const arc = (a, haut, cle, n = 14) => { // piédroits puis anse de panier, de −a à +a
   const p = [[-a, 0], [-a, haut * 0.5], [-a, haut]];
   for (let i = 1; i < n; i++) { const t = Math.PI * (1 - i / n); p.push([Math.cos(t) * a, haut + Math.sin(t) * (cle - haut)]); }
@@ -311,10 +312,11 @@ export function infirmerie(ctx, O, E) {
   O.mur(C, 'x+', S.x0, S.z0, S.z1, y, y + h, M.uni, mu); O.mur(C, 'x-', S.x1, S.z0, S.z1, y, y + h, M.uni, mu); O.mur(C, 'z+', S.z0, S.x0, S.x1, y, y + h, M.uni, mu, { trous: [[-156.6, -153.4, 3]] }); O.mur(C, 'z-', S.z1, S.x0, S.x1, y, y + h, M.uni, mu);
   C.plan([S.x0, y + h, S.z0], [S.x1 - S.x0, 0, 0], [0, 0, S.z1 - S.z0], M.uni, 0xd5d8d6, { pas: 2 }); O.bloc(S.x0, S.x1, y + h, y + h + 0.5, S.z0, S.z1); C.plan([S.x0, y, S.z1], [S.x1 - S.x0, 0, 0], [0, 0, S.z0 - S.z1], M.carreau, 0x9fb3a6, { pas: 1.3 }); pl.dessiner(C);
   for (const s of [[S.x0 + 0.01, 1], [S.x1 - 0.01, -1]]) C.plan(s[1] > 0 ? [s[0], y, S.z1] : [s[0], y, S.z0], [0, 0, s[1] > 0 ? S.z0 - S.z1 : S.z1 - S.z0], [0, 1.25, 0], M.carreau, 0x7ea58c, { pas: 1.6 });
-  // lits
+  // lits : dessinés à la main dans un maillage à part, que de vrais modèles remplacent (objets.js) ; potence et écran restent
+  const R = new Coque({ lampes: pl.lampes, amb: C.amb, plans: C.plans });
   [-166.4 + 1.3, -161.4, -157.8].forEach((x, i) => { const z = S.z1 - 1.35;
-    C.pave(x - 0.5, x + 0.5, y + 0.42, y + 0.5, z - 1.05, z + 1.05, M.tole, T.blanc, { sans: '' }); C.pave(x - 0.47, x + 0.47, y + 0.5, y + 0.66, z - 1, z + 1, M.uni, 0xf0f1ec, { sans: 'B', pas: 0.5 }); C.pave(x - 0.48, x + 0.48, y + 0.64, y + 0.69, z - 1.02, z + 0.35, M.uni, [0x5e9a8a, 0x5e7f9a, 0x9a7a5e][i], { sans: 'B', pas: 0.5 }); C.pave(x - 0.33, x + 0.33, y + 0.66, y + 0.78, z + 0.5, z + 0.92, M.uni, 0xffffff, { sans: 'B' });
-    for (const a of [-0.46, 0.46]) for (const b of [-0.98, 0.98]) C.tube([x + a, y, z + b], [x + a, y + (b > 0 ? 1.15 : 0.8), z + b], 0.022, M.tole, T.acier, 5); C.tube([x - 0.46, y + 1.13, z + 0.98], [x + 0.46, y + 1.13, z + 0.98], 0.022, M.tole, T.acier, 5); O.ombre(E, x, y, z, 1.2, 2.3); O.bloc(x - 0.5, x + 0.5, y, y + 0.7, z - 1.05, z + 1.05, { noClimb: false });
+    R.pave(x - 0.5, x + 0.5, y + 0.42, y + 0.5, z - 1.05, z + 1.05, M.tole, T.blanc, { sans: '' }); R.pave(x - 0.47, x + 0.47, y + 0.5, y + 0.66, z - 1, z + 1, M.uni, 0xf0f1ec, { sans: 'B', pas: 0.5 }); R.pave(x - 0.48, x + 0.48, y + 0.64, y + 0.69, z - 1.02, z + 0.35, M.uni, [0x5e9a8a, 0x5e7f9a, 0x9a7a5e][i], { sans: 'B', pas: 0.5 }); R.pave(x - 0.33, x + 0.33, y + 0.66, y + 0.78, z + 0.5, z + 0.92, M.uni, 0xffffff, { sans: 'B' });
+    for (const a of [-0.46, 0.46]) for (const b of [-0.98, 0.98]) R.tube([x + a, y, z + b], [x + a, y + (b > 0 ? 1.15 : 0.8), z + b], 0.022, M.tole, T.acier, 5); R.tube([x - 0.46, y + 1.13, z + 0.98], [x + 0.46, y + 1.13, z + 0.98], 0.022, M.tole, T.acier, 5); O.ombre(E, x, y, z, 1.2, 2.3); O.bloc(x - 0.52, x + 0.52, y, y + 0.7, z - 1.2, z + 1.1, { noClimb: false });
     C.tube([x + 0.8, y, z + 0.8], [x + 0.8, y + 1.9, z + 0.8], 0.02, M.tole, T.acier, 5); C.pave(x + 0.72, x + 0.88, y + 1.62, y + 1.86, z + 0.77, z + 0.83, M.uni, 0xd6ecec, { sans: '' }); O.ecran(C, E, x, y + 1.85, S.z1 - 0.1, 0, 0.8, 0.47, i === 1 ? O.images.coeur : O.images.courbes); });
   // rideaux sur rail entre les lits, chariots, étagères du fond, comptoir de soins
   for (const x of [-163.25, -159.6, -155.9]) { C.tube([x, y + 2.35, S.z1 - 2.7], [x, y + 2.35, S.z1], 0.02, M.tole, T.acier, 5); for (let k = 0; k < 9; k++) { const z = S.z1 - 2.6 + k * 0.17, d = k % 2 ? 0.05 : -0.05; for (const f of [1, -1]) C.plan(f > 0 ? [x + d, y + 0.35, z + 0.17] : [x + d, y + 0.35, z], [-2 * d * (f > 0 ? 1 : 0) + (f > 0 ? 0 : -2 * d), 0, f > 0 ? -0.17 : 0.17], [0, 1.98, 0], M.uni, 0x8fc0ae, { pas: 1e9 }); } }
@@ -324,7 +326,8 @@ export function infirmerie(ctx, O, E) {
   { const x = -149.8, z = S.z1 - 3.0; C.geo(new THREE.TorusGeometry(1.25, 0.42, 14, 40).scale(1, 1, 1.2).translate(x, y + 1.55, z), M.tole, 0xe6eae8); C.geo(new THREE.TorusGeometry(0.86, 0.03, 6, 40).translate(x, y + 1.55, z - 0.3), M.lueur, [0.4, 1.5, 1.2]); C.pave(x - 0.36, x + 0.36, y + 0.86, y + 0.98, z - 2.6, z + 0.9, M.uni, 0xf0f1ec, { sans: '', pas: 0.6 }); C.pave(x - 0.25, x + 0.25, y, y + 0.86, z - 2.2, z - 0.8, M.tole, 0xd5dad8, { sans: 'B' }); O.bloc(x - 1.6, x + 1.6, y, y + 3, z - 0.5, z + 0.5); O.bloc(x - 0.4, x + 0.4, y, y + 1, z - 2.6, z, { noClimb: false }); O.ombre(E, x, y, z, 3, 1.4); }
   O.table(C, E, -163.5, y, -254.6, 0, 2.6, 1); O.chaise(C, -163.5, y, -255.8, Math.PI); O.ecran(C, E, -164, y + 1.12, -254.5, Math.PI, 0.9, 0.52, O.images.coeur, { pied: true }); O.armoire(C, E, S.x1 - 0.05, y, -254.6, Math.PI / 2, 7, 0xb9ccbf, 2.1);
   E.poser(E.case('croix', 200, 200, (g) => { g.fillStyle = '#2f8a50'; g.fillRect(70, 10, 60, 180); g.fillRect(10, 70, 180, 60); }), [-149.5, y + 3.1, S.z0 + 0.02], Math.PI, 1.3, 1.3); E.poser(E.texte('UN CACHOU ET ÇA REPART', { encre: '#3b5b48', w: 700, h: 90, famille: 'Georgia, serif' }), [-161.5, y + 3.6, S.z0 + 0.02], Math.PI, 4.6, 0.6);
-  return finir(C, E, mat, 'infirmerie');
+  ombresObjets(ctx, 'infirmerie', O, E);
+  return finir(C, E, mat, 'infirmerie', { secours: R.fin(mat, 'fort-lits') });
 }
 
 // ---------- MESS « LE POT DU FORT »
@@ -432,6 +435,7 @@ export function hangar(ctx, O, E) {
     const x = -186, z = -147, cp = 0.35; C.ici(x, y, z, cp); C.pave(-0.8, 0.8, 0.35, 0.95, -1.5, 1.5, M.tole, T.jaune, { sans: '', pas: 1 }); C.pave(-0.7, 0.7, 0.95, 1.35, -1.45, -0.3, M.tole, T.jaune, { sans: 'B' }); C.pave(-0.5, 0.5, 0.95, 1.1, 0.3, 0.8, M.uni, T.noir); C.pave(-0.5, 0.5, 1.1, 1.6, 0.75, 0.88, M.uni, T.noir); C.tube([0.2, 1.3, -0.25], [0.2, 1.55, 0.0], 0.03, M.uni, T.noir, 5); for (const a of [-0.8, 0.8]) for (const b of [-1, 1]) C.geo(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16).rotateZ(Math.PI / 2).translate(a, 0.42, b), M.uni, 0x1b1d1f); C.ici(null); O.ombre(E, x, y, z, 2, 3.3, cp); O.bloc(x - 1.2, x + 1.2, y, y + 1.4, z - 1.5, z + 1.5, { noClimb: false }); }
   E.poser(E.texte('FORT DES GONES', { encre: '#e9e3d2', w: 1000, h: 130, famille: 'Georgia, serif' }), [AX, y + 12.4, S.z0 + 0.03], Math.PI, 19, 2.4); E.poser(E.texte('PISTE → LYON', { encre: '#e2a81e', w: 700, h: 110 }), [AX, y + 12.6, S.z1 - 0.03], 0, 13, 2);
   E.poser(E.texte('ATELIER DE ZITA', { fond: '#8c3a22', encre: '#f7e6c0', w: 560, h: 90, sous: 'rendez les clés de 13' }), [S.x1 - 0.03, y + 3.4, -194], Math.PI / 2, 4.4, 0.7);
+  ombresObjets(ctx, 'hangar', O, E);
   return finir(C, E, mat, 'hangar');
 }
 

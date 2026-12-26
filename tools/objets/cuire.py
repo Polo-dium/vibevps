@@ -1,17 +1,17 @@
-"""OBJETS SIMREADY (NVIDIA, CC BY 4.0) → JEU. python3 tools/objets/cuire.py <brut> <sortie> <lot>
+"""OBJETS SIMREADY (NVIDIA, CC BY 4.0) → JEU. MESHOPT=<…/meshopt_simplifier.js> python3 tools/objets/cuire.py <brut> <sortie> <lot>
 Des modèles de 0,1 à 2,5 millions de triangles ; le jeu en garde quelques milliers et UNE image par lot :
  1. on ne garde que ce qui se voit de dehors (rayons), sans la visserie, puis allègement par quadriques ;
  2. dépliage commun à tout le lot (xatlas) ;
  3. chaque pixel va lire le modèle D'ORIGINE (rayon le long de la normale) : couleur de la matière, creux
     (occlusion), relief vu d'en haut ; alpha = brillance (moins de 0,5 : peinture, plastique ; plus : métal).
 Sortie : <lot>.bin (en-tête JSON + sommets quantifiés) et <lot>.webp, lus par client/src/world/fort/objets.js."""
-import glob, io, json, os, struct, sys, time
+import glob, json, os, struct, subprocess, sys, tempfile, time
 import numpy as np, trimesh, xatlas, fast_simplification
 from PIL import Image
 from pxr import Usd, UsdGeom, UsdShade, Gf
 LOTS = {
     # nom : (triangles, visserie retirée sous … m, tour en degrés autour de la verticale)
-    'infirmerie': (1024, {'lit': ('bed_hospital_standard_a02', 6500, 0.030), 'radio': ('Xray_machine_XrayArmRack_a01', 4200, 0.030), 'table': ('Xray_machine_buckyTable_a01', 1500, 0.030)}),
+    'infirmerie': (1024, {'lit': ('bed_hospital_standard_a02', 6500, 0.030), 'radio': ('Xray_machine_XrayArmRack_a01', 7000, 0.030), 'table': ('Xray_machine_buckyTable_a01', 1500, 0.030)}),
     'atelier': (1024, {'leve': ('equipment_liftTable_scissorMobile_a01', 4800, 0.028), 'servante': ('equipment_rolling_tool_cabinet_a01', 3600, 0.022), 'moteur': ('engineAssembly_v12_engine_a01', 9500, 0.030)}),
 }
 rng = np.random.default_rng(26)
@@ -91,10 +91,18 @@ def alleger(V, T, but, vis):
     for _ in range(2): t = vs[T].any(1); vs[T[t]] = True
     gard &= vs[T].any(1); G = T[gard]; u, inv = np.unique(G, return_inverse=True); P = V[u]; G = inv.reshape(-1, 3)
     print('   pièces', n, '→', int((vue & grand).sum()), '· triangles', len(T), '→', len(G), end=' ')
-    for cible, agr in ((max(but * 5, 30000), 4), (but, 5)):
-        if len(G) > cible: P, G = fast_simplification.simplify(P.astype(np.float32), G.astype(np.int32), target_count=int(cible), agg=agr); P = P.astype(np.float64)
+    if len(G) > but * 12: P, G = fast_simplification.simplify(P.astype(np.float32), G.astype(np.int32), target_count=int(but * 12), agg=3); P = P.astype(np.float64)
+    print('→', len(G), end=' ')
+    with tempfile.TemporaryDirectory() as d:
+        n = np.zeros_like(P); f = np.cross(P[G[:, 1]] - P[G[:, 0]], P[G[:, 2]] - P[G[:, 0]])
+        for k in range(3): np.add.at(n, G[:, k], f)
+        P.astype('<f4').tofile(f'{d}/p.f32'); G.astype('<u4').tofile(f'{d}/i.u32'); norm(n).astype('<f4').tofile(f'{d}/n.f32')
+        print(subprocess.run(['node', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'simplifier.mjs'), os.environ['MESHOPT'], d, str(but)], capture_output=True, text=True, check=True).stdout.strip(), end=' ')
+        G = np.fromfile(f'{d}/o.u32', '<u4').reshape(-1, 3).astype(np.int64)
+    m2 = trimesh.Trimesh(P, G, process=False); A = m2.area; v = visibles(m2, 260, 520); print(f'· vus {v.sum()}, {A:.1f} → {m2.area_faces[v].sum():.1f} m²', end=' '); G = G[v] # (l'envers et l'intérieur prenaient l'essentiel de l'image)
+    u, inv = np.unique(G, return_inverse=True); P = P[u]; G = inv.reshape(-1, 3)
     a = np.linalg.norm(np.cross(P[G[:, 1]] - P[G[:, 0]], P[G[:, 2]] - P[G[:, 0]]), axis=1); G = G[a > 1e-9]
-    print('→', len(G)); return P, G, V, T[gard]
+    print('→', len(G)); return P, G, gard
 
 def aretes(P, G, angle=42):
     """sommets dédoublés aux arêtes vives, normales pondérées par l'aire et l'angle"""
@@ -125,11 +133,14 @@ def pixels(uv, G, S):
 def cuire(P, N, G, uv, S, H, HT, HUV, HMA, mats, tri, W, img):
     hm = trimesh.Trimesh(H, HT, process=False); fn = hm.face_normals; j, i = np.nonzero(tri >= 0); f = tri[j, i]; w = W[j, i][:, :, None]
     p = (P[G[f]] * w).sum(1); n = norm((N[G[f]] * w).sum(1)); ep = 0.018 + 0.012 * np.linalg.norm(hm.extents)
-    o = p + n * ep; t = hm.ray.intersects_first(o, -n); q = np.zeros_like(p); dist = np.full(len(p), 1e9); ok = t >= 0
+    q = np.zeros_like(p); dist = np.full(len(p), 1e9); t = np.full(len(p), -1); o = p + n * ep
     def plan(t, o, d): a = H[HT[t, 0]]; nn = fn[t]; return ((a - o) * nn).sum(1) / np.where(np.abs((d * nn).sum(1)) < 1e-9, 1e-9, (d * nn).sum(1))
-    dist[ok] = plan(t[ok], o[ok], -n[ok]); raté = ~ok | (dist > 2.4 * ep)
+    for e in (0.12 * ep, 0.35 * ep, ep): # (de tout près d'abord : de loin le rayon partait parfois d'une autre pièce)
+        r = np.nonzero(t < 0)[0]
+        if not len(r): break
+        oo = p[r] + n[r] * e; a = hm.ray.intersects_first(oo, -n[r]); g = np.nonzero(a >= 0)[0]; d = plan(a[g], oo[g], -n[r][g]); bon = (d < 2.4 * e) & ((fn[a[g]] * n[r][g]).sum(1) > 0.15); g = g[bon]; t[r[g]] = a[g]; dist[r[g]] = d[bon] + (ep - e)
+    raté = t < 0
     if raté.any(): # le plus proche, à défaut
-        c = trimesh.proximity.ProximityQuery(trimesh.Trimesh(H, HT, process=False)) if raté.sum() < 1 else None
         from scipy.spatial import cKDTree
         cen = H[HT].mean(1); t[raté] = cKDTree(cen).query(p[raté])[1]; dist[raté] = ep
     q = o - n * dist[:, None]; hn = fn[t] * np.sign((fn[t] * n).sum(1))[:, None]; hn[raté] = n[raté]
@@ -159,8 +170,8 @@ def cuire(P, N, G, uv, S, H, HT, HUV, HMA, mats, tri, W, img):
 def lot(brut, sortie, nom):
     S, OBJ = LOTS[nom]; t0 = time.time(); L = []; at = xatlas.Atlas()
     for n, (src, but, vis) in OBJ.items():
-        print(nom, n); V, T, UV, MA, mats = charger(brut, src); P, G, H, _ = alleger(V, T, but, vis); P2, N2, G2 = aretes(P, G); L.append((n, P2, N2, G2, V, T, UV, MA, mats)); at.add_mesh(P2.astype(np.float32), G2.astype(np.uint32), N2.astype(np.float32))
-    co = xatlas.ChartOptions(); co.max_iterations = 2; co.normal_deviation_weight = 1.4; po = xatlas.PackOptions(); po.resolution = S; po.padding = 3; po.bilinear = True; po.create_image = False
+        print(nom, n); V, T, UV, MA, mats = charger(brut, src); P, G, g = alleger(V, T, but, vis); P2, N2, G2 = aretes(P, G); L.append((n, P2, N2, G2, V, T[g], UV[g], MA[g], mats)); at.add_mesh(P2.astype(np.float32), G2.astype(np.uint32), N2.astype(np.float32))
+    co = xatlas.ChartOptions(); co.max_iterations = 2; co.normal_deviation_weight = 1.0; co.max_cost = 5.0; co.normal_seam_weight = 0.4; po = xatlas.PackOptions(); po.resolution = S; po.padding = 2; po.bilinear = True; po.create_image = False
     # densité : la plus forte qui tient dans UNE image
     a, b = 40.0, 700.0
     for _ in range(9):
@@ -174,7 +185,9 @@ def lot(brut, sortie, nom):
     # pixels vides : couleur des voisins (sinon un liseré noir revient avec les réductions)
     from scipy.ndimage import distance_transform_edt
     vide = img[..., :3].sum(-1) == 0; ij = distance_transform_edt(vide, return_distances=False, return_indices=True); img = img[tuple(ij)]
-    im = np.concatenate([srgb(img[..., :3]), img[..., 3:]], -1); os.makedirs(sortie, exist_ok=True)
+    import cv2
+    m8 = (srgb(img[..., :3]) * 255 + .5).astype(np.uint8); m8 = cv2.medianBlur(m8, 3) # (points isolés)
+    im = np.concatenate([m8 / 255, img[..., 3:]], -1); os.makedirs(sortie, exist_ok=True)
     Image.fromarray((im * 255 + .5).astype(np.uint8), 'RGBA').save(f'{sortie}/{nom}.webp', quality=86, alpha_quality=80, method=6, exact=True)
     h = json.dumps(tete, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); open(f'{sortie}/{nom}.bin', 'wb').write(struct.pack('<4sI', b'OBJ1', len(h)) + h + octets)
     print(nom, os.path.getsize(f'{sortie}/{nom}.bin') // 1024, 'Ko +', os.path.getsize(f'{sortie}/{nom}.webp') // 1024, 'Ko')

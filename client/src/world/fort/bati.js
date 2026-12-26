@@ -7,7 +7,7 @@ import { decGLSL } from '../decale.js';
 import * as THREE from 'three';
 
 export const M = { beton: 0, cire: 1, roche: 2, tole: 3, lueur: 4, uni: 5, carreau: 6, grille: 7, bois: 8, voyant: 9 };
-const K = 4; // plage des couleurs cuites (0 à 4), rangées sur 16 bits
+export const K = 4; // plage des couleurs cuites (0 à 4), rangées sur 16 bits
 
 const GRIS = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); GRIS.needsUpdate = true;
 const COMMUN = { uT: { value: 0 }, uTexB: { value: GRIS }, uTexR: { value: GRIS }, uOeil: { value: new THREE.Vector3() } };
@@ -114,6 +114,26 @@ export function matiereFort(reglage = {}) {
   if (p.plafond != null) U.uPl.value = p.plafond;
   if (p.couleur) U.uLc.value.setRGB(...p.couleur);
   if (p.mur) U.uMur.value.setRGB(...p.mur);
+  return m;
+}
+
+/** objets importés (objets.js) : image (couleur + brillance dans l'alpha : au-delà de 0,5, métal), éclairement de la salle
+ *  cuit par sommet, mêmes alerte et reflets que ses murs */
+export function matiereObjet(salle, tex) {
+  const U = salle.userData.U, m = new THREE.MeshBasicMaterial({ map: tex, fog: false }); m.userData = { noSeason: true }; m.defines = { NO_SNOW: '' };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 cuit; varying vec3 vP, vNf, vCuit; varying vec2 vQ, vFx;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvP = (modelMatrix * vec4(transformed, 1.0)).xyz' + decGLSL() + '; vNf = mat3(modelMatrix) * normal; vCuit = cuit; vQ = vFx = vec2(0.0);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', `{
+      vec4 t = texture2D(map, vMapUv); vec3 alb = t.rgb, c = alb * vCuit * ${K.toFixed(1)} * uLum * mix(vec3(1.0), vec3(0.95, 0.16, 0.10) * (0.35 + 0.85 * uJus), uAl);
+      float met = step(0.5, t.a), poli = met > 0.5 ? (t.a - 0.52) / 0.46 : t.a / 0.46, flou = 0.10 + 0.9 * (1.0 - clamp(poli, 0.0, 1.0));
+      vec3 v = normalize(vP - uOeil), n = normalize(vNf); if (dot(v, n) > 0.0) n = -n;
+      float f = pow(1.0 - max(0.0, -dot(v, n)), 5.0); vec3 k = mix(vec3(0.04) + 0.6 * f * poli, alb * 1.3 + 0.10 + 0.5 * f, met), r = reflect(v, n);
+      vec3 env = r.y > 0.0 ? fReflet(vP, r, flou) : uMur * 0.7 + vCuit * 0.25;
+      diffuseColor = vec4(c * mix(1.0, 0.55, met) + env * k * (0.25 + 0.75 * poli) * uLum * mix(vec3(1.0), vec3(1.2, 0.10, 0.06) * uJus, uAl), 1.0); }`);
+  };
+  m.customProgramCacheKey = () => 'fort-objet';
   return m;
 }
 
