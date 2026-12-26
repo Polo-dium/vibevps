@@ -121,7 +121,11 @@ export function creerHistoire(ctx, fort, P) {
 
   const repondre = async (id) => { if (S.etape >= FINI && await acte1.parler(id)) return; await DIT[id]?.(); };
   fort.sur('parler', (id) => { if (!joue) repondre(id).catch((e) => console.error('[fort] histoire', e)); });
-  fort.sur('refus', (porte) => { if (!joue && porte === 'sas') P.jouer('refus'); else if (porte === 'silo') ctx.notify?.(T('🔒 Badge de niveau 2 demandé. Vois avec le général.', '🔒 Level 2 badge required. Ask the general.'), 3500); });
+  // entré par la piste souterraine (en avion) : on n'est pas passé au poste de garde, et la salle de commandement
+  // restait close sans un mot (Polo, 26/12/2026) — dedans, le badge de visiteur se donne à la première porte
+  const parLaPiste = (porte) => S.etape === VISITE && (porte === 'commande' || porte === 'labo' || (porte === 'sas' && (pos()?.x ?? -999) > -315));
+  fort.sur('refus', (porte) => { if (parLaPiste(porte)) { S.etape = BADGE; audio.reward?.(); garder(); ctx.notify?.(T('🪪 On t’a vu atterrir : badge de visiteur. Les portes s’ouvrent devant toi, le général Brindas t’attend au commandement.', '🪪 We saw you land: visitor badge. Doors open as you approach; General Brindas awaits you in the command room.'), 7000); return; }
+    if (!joue && porte === 'sas') P.jouer('refus'); else if (porte === 'silo') ctx.notify?.(T('🔒 Badge de niveau 2 demandé. Vois avec le général.', '🔒 Level 2 badge required. Ask the general.'), 3500); });
   let doux = 12, qx = 0, qz = 0;
   ctx.updatables.push((dt) => {
     const q = pos(); if (!q) return; attente -= dt; doux -= dt; const v = Math.hypot(q.x - qx, q.z - qz) / Math.max(dt, 1e-3); qx = q.x; qz = q.z;
