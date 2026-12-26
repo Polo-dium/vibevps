@@ -8,7 +8,7 @@ France : Géoplateforme de l'IGN (BD ORTHO, RGE ALTI ; Licence Ouverte 2.0). Sui
   python3 tools/alpes/alpes.py sortie/
 
 alpes.pak : 'ALP1', u32 longueur du JSON d'index, JSON, puis les carreaux.
-  carreau = u32 n, n octets (129 × 129 hauteurs u16 en décimètres + 1000 m, écarts ligne à ligne, zlib), puis webp 512 × 512
+  carreau = u32 n, n octets (131 × 131 hauteurs, une maille de marge, u16 en décimètres + 1000 m, écarts ligne à ligne, zlib), puis webp 512 × 512
 alpes-loin.bin : 'ALL1', u32 n, zlib des hauteurs tous les 512 m, puis webp de tout le rectangle
 Repère du jeu : x = est, z = sud, origine Bellecour (couronne.py). Hauteurs NGF (le jeu retire les 168 m de Lyon).
 """
@@ -95,20 +95,24 @@ def main(out):
     P = np.pad(H, FIN // 2, mode='edge'); k = FIN; h = P[:P.shape[0] // k * k, :P.shape[1] // k * k].reshape(P.shape[0] // k, k, P.shape[1] // k, k); G = 0.5 * h.mean((1, 3)) + 0.5 * h.max((1, 3))
     assert G.shape == (NZ * PH + 1, NX * PH + 1), G.shape
     # ---------- photo
-    I = par(ign_photo, tous); part = {t: float(fr[t[1] * n:(t[1] + 1) * n, t[0] * n:(t[0] + 1) * n].mean()) for t in tous}; dehors = [t for t in tous if part[t] < 0.999]
-    S2 = par(eox_photo, dehors); a, b = [], []
-    M = {t: np.asarray(Image.fromarray((w[t[1] * n:(t[1] + 1) * n, t[0] * n:(t[0] + 1) * n] * 255).astype('u1')).resize((PX, PX), Image.BILINEAR)).astype('f4') / 255 for t in dehors}
-    for t in dehors:
-        m = M[t] > 0.99
+    I = par(ign_photo, tous); R = np.zeros((NZ * PX, NX * PX), 'bool')
+    # la photo de l'IGN s'arrête à la frontière, en blanc pur (les glaciers aussi sont blancs : on ne prend que les grands aplats)
+    for (i, j), p in I.items(): R[j * PX:(j + 1) * PX, i * PX:(i + 1) * PX] = p.min(-1) >= 252
+    lab, nb = ndimage.label(ndimage.binary_opening(R, iterations=2)); t_ = np.bincount(lab.ravel()); t_[0] = 0; vide = ndimage.binary_dilation((t_ > 20000)[lab], iterations=6); C.log('hors photo', round(float(vide.mean()), 3), 'aplats', int((t_ > 20000).sum()))
+    M_ = np.clip(ndimage.distance_transform_edt(~vide) / 40, 0, 1).astype('f4'); M = {t: M_[t[1] * PX:(t[1] + 1) * PX, t[0] * PX:(t[0] + 1) * PX] for t in tous}; dehors = [t for t in tous if M[t].min() < 1]
+    S2 = par(eox_photo, sorted(set(dehors) | {(i, j) for i, j in tous if 20 < i < 30 and j % 4 == 0})); a, b = [], []
+    for t in S2:
+        m = (M[t] > 0.99) & (I[t].min(-1) < 235) & (S2[t].min(-1) < 235)
         if m.sum() > 2000: a.append(S2[t][m][::17]); b.append(I[t][m][::17])
-    a, b = np.concatenate(a).astype('f4'), np.concatenate(b).astype('f4'); qs = np.linspace(0, 100, 33); LUT = [np.interp(np.arange(256), np.maximum.accumulate(np.percentile(a[:, c], qs) + np.arange(33) * 1e-3), np.percentile(b[:, c], qs)) for c in range(3)]
+    # couleurs du satellite ramenées à celles de la photo aérienne : moyenne et écart, canal par canal (un étalement par rangs brûlait les vallées)
+    a, b = np.concatenate(a).astype('f4'), np.concatenate(b).astype('f4'); k = np.clip(b.std(0) / a.std(0), 0.6, 1.6); C.log('couleurs', a.mean(0), b.mean(0), k)
     for t in dehors:
-        s = np.stack([LUT[c][S2[t][..., c]] for c in range(3)], -1); m = M[t][..., None]; I[t] = np.clip(I[t] * m + s * (1 - m), 0, 255).astype('u1')
+        q = S2[t].astype('f4'); s = b.mean(0) + (q - a.mean(0)) * k; h_ = np.clip((q.min(-1, keepdims=True) - 170) / 60, 0, 1); s = s * (1 - h_) + q * h_; m = M[t][..., None]; I[t] = np.clip(I[t] * m + s * (1 - m), 0, 255).astype('u1')
     # ---------- carreaux
-    idx, corps, pos = [], [], 0
+    idx, corps, pos = [], [], 0; GP = np.pad(G, 1, mode='edge')
     for i, j in tous:
         if -2 <= i - 10 <= 1 and -2 <= j - 10 <= 1: idx.append([pos, 0]); continue # (la couronne : 16 km autour de Bellecour)
-        z = coder(G[j * PH:(j + 1) * PH + 1, i * PH:(i + 1) * PH + 1]); f = io.BytesIO(); Image.fromarray(I[(i, j)]).save(f, 'webp', quality=58, method=6)
+        z = coder(GP[j * PH:(j + 1) * PH + 3, i * PH:(i + 1) * PH + 3]); f = io.BytesIO(); Image.fromarray(I[(i, j)]).save(f, 'webp', quality=58, method=6)
         c = struct.pack('<I', len(z)) + z + f.getvalue(); corps.append(c); idx.append([pos, len(c)]); pos += len(c)
     J = json.dumps(dict(v=1, t=T, nx=NX, nz=NZ, x0=X0, z0=Z0, px=PX, ph=PH, lat0=C.LAT0, lon0=C.LON0, kx=C.KX, kz=C.KZ, idx=idx), separators=(',', ':')).encode()
     with open(f'{out}/alpes.pak', 'wb') as f: f.write(b'ALP1' + struct.pack('<I', len(J)) + J); [f.write(c) for c in corps]
@@ -118,7 +122,7 @@ def main(out):
     im = Image.fromarray(R).resize((4096, round(4096 * NZ / NX)), Image.LANCZOS); f = io.BytesIO(); im.save(f, 'webp', quality=72, method=6)
     Gm = 0.4 * ndimage.uniform_filter(G, q) + 0.6 * ndimage.maximum_filter(G, q); z = coder(np.where(Gm - G > 60, Gm, G)[::q, ::q]); open(f'{out}/alpes-loin.bin', 'wb').write(b'ALL1' + struct.pack('<I', len(z)) + z + f.getvalue())
     im.resize((1500, 900)).save(f'{out}/apercu.jpg', quality=85); g = np.clip(G[::2, ::2] / 4800 * 255, 0, 255).astype('u1'); Image.fromarray(g).resize((1500, 900)).save(f'{out}/relief.jpg', quality=85)
-    i, j = int((157600 - X0) // T), int((-8400 - Z0) // T); Image.fromarray(np.hstack([I[(i - 1, j)], I[(i, j)], I[(i + 1, j)]])).save(f'{out}/montblanc.jpg', quality=88)
+    i, j = int((157600 - X0) // T), int((-8400 - Z0) // T); Image.fromarray(np.hstack([I[(i - 1, j)], I[(i, j)], I[(i + 1, j)], I[(i + 2, j)]])).save(f'{out}/montblanc.jpg', quality=88)
     gx, gz = (157600 - X0) / 64, (-8400 - Z0) / 64; s = G[int(gz) - 40:int(gz) + 40, int(gx) - 40:int(gx) + 40]; stats = dict(montblanc=float(s.max()), fr=float(fr.mean()), dehors=len(dehors), taille={f_: os.path.getsize(f'{out}/{f_}') for f_ in os.listdir(out)})
     json.dump(stats, open(f'{out}/stats.json', 'w')); C.log(stats)
     if not 4700 < stats['montblanc'] < 4830: raise SystemExit('Mont Blanc introuvable')
