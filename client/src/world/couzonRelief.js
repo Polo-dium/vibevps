@@ -49,7 +49,8 @@ const fraicheur = (x, z, estBloc, nx) => (estBloc ? lisse(0.15, -0.6, nx) : liss
 /** PAROI dressée le long d'une ligne : grille colonnes × rangées de points en relief.
  *  La pierre est à gauche de la ligne, le vide à droite (normale sortante = (−dz, dx)).
  *  Rend { n, m, ferme, pos, coul, yb, yt, cx, cz, nx, nz, point(s, y), recul(s, y) } */
-export function dresserParoi(H, ligne, { ferme = false, m = 64, estBloc = false } = {}) {
+export function dresserParoi(...a) { const it = dresserParoiG(...a); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+export function* dresserParoiG(H, ligne, { ferme = false, m = 64, estBloc = false } = {}) {
   const n = ligne.length, N = (i) => (ferme ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i)));
   const cx = new Float32Array(n), cz = new Float32Array(n), nx = new Float32Array(n), nz = new Float32Array(n), yb = new Float32Array(n), yt = new Float32Array(n), s = new Float32Array(n + 1);
   const R = estBloc ? 2 : 3;
@@ -62,6 +63,7 @@ export function dresserParoi(H, ligne, { ferme = false, m = 64, estBloc = false 
   // du bord d'en haut au pied : on suit la pente raide de part et d'autre de la ligne
   const PAS = 0.5, dInt = new Float32Array(n), dExt = new Float32Array(n);
   for (let i = 0; i < n; i++) {
+    if (!(i & 15)) yield;
     const h = (d) => H(cx[i] + nx[i] * d, cz[i] + nz[i] * d);
     let a = 0, b = 0;
     for (let k = 0, mou = 0; k < 26 && mou < 3; k++) { const q = h(-(k + 1) * PAS) - h(-k * PAS); if (q > 0.75) { a = (k + 1) * PAS; mou = 0; } else mou++; }
@@ -74,6 +76,7 @@ export function dresserParoi(H, ligne, { ferme = false, m = 64, estBloc = false 
   for (let t = 0; t < 2; t++) flou(couche, estBloc ? 30 : 45);
   const col = m + 1, D = new Float32Array(n * col);
   for (let i = 0; i < n; i++) for (let j = 0; j <= m; j++) {
+    if (!j && !(i & 7)) yield;
     const y = yb[i] + ((yt[i] - yb[i]) * j) / m;
     let d = dInt[i];
     for (let q = dExt[i]; q >= dInt[i]; q -= 0.25) if (H(cx[i] + nx[i] * q, cz[i] + nz[i] * q) >= y) { d = q; break; }
@@ -83,6 +86,7 @@ export function dresserParoi(H, ligne, { ferme = false, m = 64, estBloc = false 
   // ce que le laser ne dit pas : bancs, joints, dalles en retrait, surplombs
   const pos = new Float32Array(n * col * 3), coul = new Float32Array(n * col * 4), relief = new Float32Array(n * col);
   for (let i = 0; i < n; i++) {
+    if (!(i & 7)) yield;
     const S = s[i], bout = ferme ? 1 : Math.min(1, i / 8, (n - 1 - i) / 8), hp = yt[i] - yb[i];
     const pan = Math.floor(S / 6.5 + 0.8 * bruit(S * 0.05, 3, 7)), dalle = (h2(pan, 5, estBloc ? 3 : 2) - 0.5) * (estBloc ? 0.7 : 1.4);
     for (let j = 0; j <= m; j++) {

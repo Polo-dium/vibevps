@@ -112,15 +112,8 @@ function gabarit(b, aire, r) {
 }
 
 /** @returns { meshes, dans(x, z), pres(x, z) } */
-export function buildBati(ctx, data, { H, landAt, materiau, coeurs, sauter = () => false, half }) {
-  const cases = new Map(), CASE = 32; // emprises par cases de 32 m : arbres, murs de collision à l'approche
-  const lots = new Map();
-  const lot = (x, z) => {
-    const k = Math.floor((x + half) / TUILE) * 1000 + Math.floor((z + half) / TUILE);
-    let B = lots.get(k);
-    if (!B) lots.set(k, (B = { p: [], n: [], c: [], u: [], i: [], x: 0, z: 0, k: 0 }));
-    return B;
-  };
+export function* buildBati(ctx, data, { H, landAt, materiau, coeurs, sauter = () => false, half }) {
+  const meshes = [], cases = new Map(), CASE = 32; // emprises par cases de 32 m : arbres, murs de collision à l'approche
   let B = null;
   const quad = (a, b, c, d, col, ua, ub, uc, ud) => { // a b c d dans le sens trigo vu de dehors
     const o = B.p.length / 3, e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
@@ -133,8 +126,22 @@ export function buildBati(ctx, data, { H, landAt, materiau, coeurs, sauter = () 
   const UNI = [0, -99];
   const colonnes = [];
   let nB = 0;
+  // carreau par carreau ; dans Lyon (orDansLyon.js), toujours le plus proche du joueur, et il paraît aussitôt
+  const parCarreau = new Map();
   for (const [ib, b] of (data.buildings ?? []).entries()) {
+    if (!(ib & 1023)) yield;
     if (sauter(b, ib)) continue;
+    const n = b.p.length; let x = 0, z = 0; for (let i = 0; i < n; i += 2) { x += b.p[i]; z += b.p[i + 1]; } x /= n / 2; z /= n / 2;
+    const k = Math.floor((x + half) / TUILE) * 1000 + Math.floor((z + half) / TUILE), L = parCarreau.get(k); if (L) L.push(b); else parCarreau.set(k, [b]);
+  }
+  const suivant = () => {
+    let best = null, dm = Infinity; const p = ctx.monde && ctx.playerPos?.();
+    for (const k of parCarreau.keys()) { const d = p ? Math.hypot((Math.floor(k / 1000) + 0.5) * TUILE - half - p.x, ((k % 1000) + 0.5) * TUILE - half - p.z) : -1; if (d < dm) { dm = d; best = k; } if (!p) break; }
+    const L = parCarreau.get(best); parCarreau.delete(best); return L;
+  };
+  while (parCarreau.size) { let ib = 0; const lotDuCarreau = { p: [], n: [], c: [], u: [], i: [], x: 0, z: 0, k: 0 };
+  for (const b of suivant()) {
+    if (!(ib++ & 7)) yield;
     // contour sans doublon ni fermeture, sens trigo (aire > 0 dans le plan x, z → normale sortante = (dz, −dx))
     let ring = [];
     for (let i = 0; i < b.p.length; i += 2) { const q = ring.at(-1); if (!q || Math.hypot(q[0] - b.p[i], q[1] - b.p[i + 1]) > 0.12) ring.push([b.p[i], b.p[i + 1]]); }
@@ -158,7 +165,7 @@ export function buildBati(ctx, data, { H, landAt, materiau, coeurs, sauter = () 
     const base = lo - 0.5, pied = Math.max(lo, hi - 1.6), eg = pied + g.h; // (adossée à la pente : la gouttière reste au-dessus du sol amont)
     const style = (vieux ? 0 : 8) + Math.floor(h0 * 8);
     const mur = vieux ? PIERRE[Math.floor(h1 * 40) % 4] : g.genre === 'plat' ? [0.74 + h0 * 0.16, 0.73 + h0 * 0.14, 0.70 + h0 * 0.12] : ENDUIT[Math.floor(h1 * 70) % 7];
-    B = lot(cx, cz); B.x += cx; B.z += cz; B.k++; nB++;
+    B = lotDuCarreau; B.x += cx; B.z += cz; B.k++; nB++;
     const nEt = Math.max(1, Math.round((eg - pied) / ETAGE)), vH = nEt, vB = -(pied - base) / ETAGE;
     const c = { ring, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, y0: base, y1: eg };
     for (const [x, z] of ring) { c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.z0 = Math.min(c.z0, z); c.z1 = Math.max(c.z1, z); }
@@ -252,20 +259,20 @@ export function buildBati(ctx, data, { H, landAt, materiau, coeurs, sauter = () 
       }
     }
   }
-  const meshes = [];
-  for (const L of lots.values()) {
+  yield; const L = lotDuCarreau; if (L.k) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(L.p), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Int16Array.from(L.n, (v) => Math.round(v * 32767)), 3, true));
-    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(L.c, (v) => Math.round(Math.min(1, v) ** 2.0 * 255)), 3, true));
+    yield; g.setAttribute('normal', new THREE.BufferAttribute(Int16Array.from(L.n, (v) => Math.round(v * 32767)), 3, true));
+    yield; g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(L.c, (v) => Math.round(Math.min(1, v) ** 2.0 * 255)), 3, true));
     g.setAttribute('uv2o', new THREE.BufferAttribute(new Float32Array(L.u), 2));
-    g.setIndex(L.p.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(L.i), 1) : new THREE.BufferAttribute(new Uint16Array(L.i), 1));
+    yield; g.setIndex(L.p.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(L.i), 1) : new THREE.BufferAttribute(new Uint16Array(L.i), 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, materiau);
     m.name = 'maisons'; m.castShadow = m.receiveShadow = true;
     m.userData.c = [L.x / L.k, L.z / L.k]; m.userData.noTile = m.userData.noCull = true;
     ctx.scene.add(m); ctx.taggables?.push(m); meshes.push(m);
     L.p.length = L.n.length = L.c.length = L.u.length = L.i.length = 0;
+  }
   }
   const dedans = (ring, x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [ax, az] = ring[i], [bx, bz] = ring[j]; if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) c = !c; } return c; };
   /** un bâtiment à moins de `m` mètres ? */

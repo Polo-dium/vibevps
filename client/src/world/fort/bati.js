@@ -3,6 +3,7 @@
 // chaque sommet d'après les plafonniers de la salle (plus une ombre dans les angles), et le shader ajoute la
 // matière (béton banché, roche, sol ciré, tôle, carrelage) et le REFLET des plafonniers dans les sols cirés :
 // le rayon réfléchi est coupé avec le plafond, dont on connaît le dessin des lampes. Uv en mètres.
+import { decGLSL } from '../decale.js';
 import * as THREE from 'three';
 
 export const M = { beton: 0, cire: 1, roche: 2, tole: 3, lueur: 4, uni: 5, carreau: 6, grille: 7, bois: 8, voyant: 9 };
@@ -102,7 +103,7 @@ export function matiereFort(reglage = {}) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 cuit; attribute vec2 fx; varying vec3 vP, vNf, vCuit; varying vec2 vQ, vFx;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwP = instanceMatrix * wP;\n#endif\nwP = modelMatrix * wP; vP = wP.xyz; vNf = mat3(modelMatrix) * normal; vCuit = cuit; vFx = fx; vQ = uv;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwP = instanceMatrix * wP;\n#endif\nwP = modelMatrix * wP; vP = wP.xyz' + decGLSL() + '; vNf = mat3(modelMatrix) * normal; vCuit = cuit; vFx = fx; vQ = uv;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', CORPS);
   };
   m.customProgramCacheKey = () => 'fort';

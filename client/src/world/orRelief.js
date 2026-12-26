@@ -12,16 +12,18 @@ export const LARGEUR = (r) => (r.s ? 1.5 : r.w >= 8 ? 8 : r.w >= 7 ? 7 : r.w >= 
 /** near : { n, res, half, h } ; loin(x, z) : relief hors de l'emprise ; roads : voies OSM ;
  *  pads : [{ x, z, ux, uz, hl, hw, y?, talus? }] terrains mis à plat ; fin : { poids, lire } relief au
  *  mètre d'un site (carrière de Couzon : les routes y sont déjà terrassées, on n'y retouche pas) */
-export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR, fin = null } = {}) {
+export function creerRelief(...a) { const it = creerReliefG(...a); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+/** le même par tranches (`yield` = « tu peux rendre la main ») : world/orDansLyon.js */
+export function* creerReliefG(near, loin, roads, { pads = [], largeur = LARGEUR, fin = null } = {}) {
   const { n, res, half, h } = near;
   // relief lissé (deux passes de moyenne 3 × 3) : une pente régulière n'est pas changée
   let L = h;
   for (let k = 0; k < 2; k++) {
     const o = Float32Array.from(L);
-    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+    for (let j = 1; j < n - 1; j++) { if (!(j & 31)) yield; for (let i = 1; i < n - 1; i++) {
       const c = j * n + i;
       o[c] = (L[c] * 4 + (L[c - 1] + L[c + 1] + L[c - n] + L[c + n]) * 2 + L[c - n - 1] + L[c - n + 1] + L[c + n - 1] + L[c + n + 1]) / 16;
-    }
+    } }
     L = o;
   }
   const lire = (g, x, z) => {
@@ -39,7 +41,9 @@ export function creerRelief(near, loin, roads, { pads = [], largeur = LARGEUR, f
   // tronçons rangés par cases (chacun dans toutes celles que touchent sa chaussée et son talus)
   const cases = new Map();
   const segs = [];
+  let nr = 0;
   for (const r of roads) {
+    if (!(++nr & 63)) yield;
     if (r.t || r.b) continue;
     const hw = largeur(r) / 2;
     for (let i = 0; i + 3 < r.p.length; i += 2) {

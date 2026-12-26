@@ -7,8 +7,9 @@
 // celle du jeu sera inventée. Carrière de Couzon et son grand bloc, relevés au laser : couzon.js.
 import * as THREE from 'three';
 import { decodeGrid, sampler } from './montagne.js';
-import { createLumiere, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
-import { creerRelief, LARGEUR } from './orRelief.js';
+import { createLumiereG, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
+import { decGLSL, derouler } from './decale.js';
+import { creerReliefG, LARGEUR } from './orRelief.js';
 import { buildBati, materiauBati } from './orBati.js';
 import { buildArbres } from './orArbres.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
@@ -36,7 +37,11 @@ const T = {
 };
 
 export async function buildMontsDor(ctx, data) {
-  const pause = ctx.buildPause ?? (async () => {});
+  // DANS LYON (26/12/2026, orDansLyon.js) : `ctx.monde` = le vrai ctx, `ctx.souffle` = rendre la main entre deux
+  // tranches ; ni Lyon au loin, ni Alpes, ni course : la vraie ville est là. Sinon : seul sur sa page.
+  const dansLyon = !!ctx.monde, souffle = ctx.souffle ?? null, faire = (it) => derouler(it, souffle);
+  const pause = dansLyon ? async (quoi) => { const w = souffle(); if (w) await w; if (quoi) ctx.jalon(quoi); } : ctx.buildPause ?? (async () => {});
+  let maisons = null, bois = null, site = null, couzonPret = !dansLyon; const routes = []; // (posés au fil de la construction)
   const scene = ctx.scene, half = data.bound, season = currentSeason();
   ctx.ville = data.ville;
   ctx.worldBound = half;
@@ -46,11 +51,13 @@ export async function buildMontsDor(ctx, data) {
   const cote = preparerCote(data);
   let couzon = null; // (fichier absent : la carrière garde le relief de 10 m, sans bloc ni parois)
   try { const r = await fetch('/couzon.bin'); if (r.ok) couzon = decoderCouzon(await r.arrayBuffer()); } catch (e) { console.warn('[Couzon]', e); }
-  const R = creerRelief(near, Hf, data.roads, { fin: couzon, pads: [BAROLLIERE.terrasse, STAND.terrain, ...FORT_TERRAINS, ...(cote?.pads ?? [])] });
+  ctx.souffle?.repartir();
+  const R = await faire(creerReliefG(near, Hf, data.roads, { fin: couzon, pads: [BAROLLIERE.terrasse, STAND.terrain, ...FORT_TERRAINS, ...(cote?.pads ?? [])] }));
   const { H } = R;
   ctx.groundAt = H;
   await pause('Le relief des Monts d’Or…', 72);
 
+  await pause('carte');
   // ---------- carte d'occupation : A = bois / friche et vergers / roche ; B = prés / village / vignes
   const LS = 2048, px = LS / (2 * half);
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = LS; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, LS, LS); g.globalCompositeOperation = 'lighter'; return [c, g]; };
@@ -60,6 +67,7 @@ export async function buildMontsDor(ctx, data) {
     meadow: [gB, 'rgb(255,0,0)'], town: [gB, 'rgb(0,255,0)'], cemetery: [gB, 'rgb(0,160,0)'], vineyard: [gB, 'rgb(0,0,255)'],
   };
   for (const { k, p, holes } of data.land ?? []) {
+    await pause();
     const L = LAND[k];
     if (!L) continue;
     const g = L[0];
@@ -83,10 +91,11 @@ export async function buildMontsDor(ctx, data) {
     return { bois: imgA[k] / 255, fruit: imgA[k + 1] / 255, roche: imgA[k + 2] / 255, pre: imgB[k] / 255, ville: imgB[k + 1] / 255, vigne: imgB[k + 2] / 255 };
   };
   const texOf = (c) => { const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.flipY = false; return t; };
-  const lum = createLumiere(ctx, near, half);
+  await pause('lumière');
+  const lum = await faire(createLumiereG(ctx, near, half));
   const dir = new THREE.Vector3(0.5, 0.6, 0.42).normalize();
   const soleil = () => { const s = ctx.env?.sunDir; if (s) { dir.copy(s); if (s.y < 0.02) dir.multiplyScalar(-1); } return dir; };
-  lum.bakeNow(soleil());
+  if (dansLyon) lum.doux = true; else lum.bakeNow(soleil());
   ctx.montagne = {
     H, data, season, snowLine: 1e9, landAt: (x, z) => { const L = landAt(x, z); return L && { forest: L.bois, glacier: 0, rock: L.roche, piste: 0, meadow: L.pre, town: L.ville, water: 0 }; },
     neigeAt: () => 0, lum, relief: R,
@@ -104,7 +113,7 @@ export async function buildMontsDor(ctx, data) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMW; varying vec3 vMN; varying float vMD;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvMW = (modelMatrix * vec4(transformed, 1.0)).xyz; vMN = objectNormal; vMD = -mvPosition.z;');
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvMW = (modelMatrix * vec4(transformed, 1.0)).xyz${decGLSL()}; vMN = objectNormal; vMD = -mvPosition.z;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vMW; varying vec3 vMN; varying float vMD;
@@ -170,20 +179,22 @@ export async function buildMontsDor(ctx, data) {
   solMat.customProgramCacheKey = () => solMat.userData.shaderPatchKey;
   withMatiere(solMat, 'sol', { size: 3.5, bump: 0.5, chroma: 0.25, far: 70, layers: [{ name: 'herbe', w: 'orK.x', size: 2.6, bump: 0.7, chroma: season === 'hiver' ? 0.12 : 0.35 }, { name: 'sousbois', w: 'orK.y', size: 3, bump: 0.8, chroma: 0.4 }] });
 
+  await pause('sol');
   // ---------- terrain : carreaux de 900 m à quatre finesses ; de près, les cases touchées par une
   // route ou une terrasse sont redécoupées en 4 × 4 (2,5 m) : talus et accotements nets
   const NT = Math.ceil((2 * half) / TILE), T0 = -NT * TILE / 2;
   const terrain = new THREE.Group(); terrain.name = 'or-terrain'; scene.add(terrain);
-  const carreau = (ti, tj, pas) => {
+  const carreau = function* (ti, tj, pas) {
     const x0 = T0 + ti * TILE, z0 = T0 + tj * TILE, m = Math.round(TILE / pas);
     const pos = [], nor = [], idx = [], W = m + 3, h = new Float32Array(W * W);
-    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) h[j * W + i] = H(x0 + (i - 1) * pas, z0 + (j - 1) * pas);
+    for (let j = 0; j < W; j++) { if (!(j & 3)) yield; for (let i = 0; i < W; i++) h[j * W + i] = H(x0 + (i - 1) * pas, z0 + (j - 1) * pas); }
     const pt = (x, y, z, nx, ny, nz) => { const l = Math.hypot(nx, ny, nz); pos.push(x, y, z); nor.push(nx / l, ny / l, nz / l); return pos.length / 3 - 1; };
     for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const k = (j + 1) * W + i + 1; pt(x0 + i * pas, h[k], z0 + j * pas, h[k - 1] - h[k + 1], 2 * pas, h[k - W] - h[k + W]); }
     const q = 4, s = pas / q;
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      if (!i && !(j & 1)) yield;
       const a = j * (m + 1) + i, b = a + 1, d = a + m + 1, c = d + 1, x = x0 + i * pas, z = z0 + j * pas;
-      if (couzon && x >= RECT.x0 && x < RECT.x1 && z >= RECT.z0 && z < RECT.z1) continue; // (sol au mètre près : couzon.js)
+      if (couzon && couzonPret && x >= RECT.x0 && x < RECT.x1 && z >= RECT.z0 && z < RECT.z1) continue; // (sol au mètre près : couzon.js)
       let fin = false;
       if (pas === LODS[0] && (R.touche(x + 5, z + 5) || R.touche(x, z) || R.touche(x + pas - 0.01, z + pas - 0.01))) {
         const k = (j + 1) * W + i + 1, e = [h[k], h[k + 1], h[k + W], h[k + W + 1]];
@@ -217,24 +228,34 @@ export async function buildMontsDor(ctx, data) {
   const dTuile = (t, x, z) => Math.hypot(Math.max(0, Math.abs(t.x - x) - TILE / 2), Math.max(0, Math.abs(t.z - z) - TILE / 2));
   const poser = (t, lod) => {
     if (t.lod === lod) return;
-    t.geos[lod] ??= carreau(t.i, t.j, LODS[lod]);
+    if (!t.geos[lod]) { const it = carreau(t.i, t.j, LODS[lod]); let r; do r = it.next(); while (!r.done); t.geos[lod] = r.value; }
     if (!t.mesh) { t.mesh = new THREE.Mesh(t.geos[lod], solMat); t.mesh.receiveShadow = true; t.mesh.name = 'or-sol'; t.mesh.userData.noTile = t.mesh.userData.noCull = true; terrain.add(t.mesh); } else t.mesh.geometry = t.geos[lod];
     t.lod = lod;
   };
   // au plus un carreau refait par image (le plus proche d'abord), sauf au départ et après une téléportation
-  const suivreSol = (x, z, tout) => {
+  let chantier = null; // dans Lyon : un carreau se refait par tranches de quelques ms
+  const choisir = (x, z, chacun) => { // le carreau le plus proche dont la finesse n'est pas la bonne
     let best = null;
     for (const t of tuiles) {
       const d = dTuile(t, x, z), l = d < LOD_D[0] ? 0 : d < LOD_D[1] ? 1 : d < LOD_D[2] ? 2 : 3;
       if (t.lod === l || (t.lod === l - 1 && d < LOD_D[l - 1] + 140)) continue;
-      if (tout) poser(t, l); else if (!best || d < best.d) best = { t, l, d };
+      if (chacun) poser(t, l); else { const k = d + (t.lod < 0 ? 0 : 9000); if (!best || k < best.k) best = { t, l, k }; } // (d'abord ce qui manque)
     }
-    if (best) poser(best.t, best.l);
+    return best;
+  };
+  const suivreSol = (x, z, tout) => {
+    if (dansLyon) {
+      const t0 = performance.now();
+      do {
+        if (!chantier) { const b = choisir(x, z); if (!b) break; if (b.t.geos[b.l]) { poser(b.t, b.l); continue; } chantier = { ...b, it: carreau(b.t.i, b.t.j, LODS[b.l]) }; }
+        const r = chantier.it.next(); if (r.done) { chantier.t.geos[chantier.l] = r.value; poser(chantier.t, chantier.l); chantier = null; }
+      } while (performance.now() - t0 < 2.5);
+    } else { const b = choisir(x, z, tout); if (b) poser(b.t, b.l); }
     if (!tout) for (const t of tuiles) if (t.geos[0] && t.lod > 1 && dTuile(t, x, z) > 2200) { t.geos[0].dispose(); t.geos[0] = null; }
   };
 
   // ---------- relief lointain (36 km), troué sous le monde fin
-  {
+  if (!dansLyon) {
     const G = far, n = G.n, pos = [], nor = [], idx = [], dans = half - G.res;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = -G.half + i * G.res, z = -G.half + j * G.res, nx = Hf(x - G.res, z) - Hf(x + G.res, z), nz = Hf(x, z - G.res) - Hf(x, z + G.res), l = Math.hypot(nx, 2 * G.res, nz);
@@ -250,11 +271,36 @@ export async function buildMontsDor(ctx, data) {
     const m = new THREE.Mesh(g, solMat); m.name = 'or-horizon'; m.frustumCulled = false; m.userData.noTile = m.userData.noCull = m.userData.noShadow = true; scene.add(m);
   }
 
+  // ---------- chaque image
+  const cam = () => ctx.camera?.position ?? { x: 0, y: 0, z: 0 };
+  let at = null;
+  const suivre = (tout) => {
+    const p = cam();
+    suivreSol(p.x, p.z, tout);
+    bois?.suivre(p, 3, dansLyon);
+    site?.suivre(p, tout);
+    if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 20) {
+      at = { x: p.x, z: p.z };
+      maisons?.approcher(p.x, p.z);
+      const h = Math.max(0, p.y - H(p.x, p.z)), dM = 3600 + h * 4, dR = 2300 + h * 3;
+      if (maisons) for (const m of maisons.meshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dM;
+      for (const m of routes) { const B = m.userData.B; m.visible = Math.hypot(B.x - p.x, B.z - p.z) < (B.s ? 900 : dR) + TILE * 0.6; }
+    }
+  };
+  const bati = materiauBati(), lyonU = { uNuitL: { value: 0 } };
+  const image = () => {
+    const p = cam(), saut = at && Math.hypot(p.x - at.x, p.z - at.z) > 400;
+    suivre(saut && !dansLyon);
+    const nuit = Math.max(0, (ctx.env?.night ?? 0) - 0.2) * 1.25;
+    bati.U.uOrNuit.value = nuit; U.uNuitV.value = nuit; lyonU.uNuitL.value = nuit; if (lyonU.basilique) lyonU.basilique.emissiveIntensity = nuit * 0.5;
+    lum.update(soleil());
+  };
+  if (dansLyon) { ctx.terrainHeight = H; ctx.updatables.push(image); await ctx.solPret(Hf); } // (le sol d'abord : on peut déjà s'y poser)
+
   // ---------- villages
   await pause('Les villages de pierre dorée…', 78);
   const coeurs = data.places.filter((p) => p[3] === 'village' || p[3] === 'hamlet').map((p) => [p[0], p[1], p[3] === 'village' ? 330 : 170]);
-  const bati = materiauBati();
-  const maisons = buildBati(ctx, data, { H, landAt, materiau: bati.mat, coeurs, half, sauter: (b) => BAROLLIERE.sauter(b) });
+  const mm = await faire(buildBati(ctx, data, { H, landAt, materiau: bati.mat, coeurs, half, sauter: (b) => BAROLLIERE.sauter(b) })); maisons = mm; at = null;
 
   // ---------- routes et chemins
   await pause('Les routes…', 82);
@@ -263,6 +309,7 @@ export async function buildMontsDor(ctx, data) {
     const ENR = [0.062, 0.062, 0.066], VIEUX = [0.092, 0.090, 0.088], TERRE = [0.24, 0.185, 0.115];
     for (const r of data.roads) {
       if (r.t || r.b) continue;
+      if (souffle) { const s = souffle(); if (s) await s; }
       const p = r.p, w = LARGEUR(r) / 2, col = r.s ? TERRE : r.w >= 7 || r.ref ? ENR : r.w <= 3 ? [0.17, 0.15, 0.12] : VIEUX, lift = r.s ? 0.06 : LIFT + (r.ref ? 0.012 : 0);
       const pts = [];
       for (let i = 0; i + 3 < p.length; i += 2) {
@@ -289,8 +336,8 @@ export async function buildMontsDor(ctx, data) {
   const pMat = rMat.clone();
   withMatiere(rMat, 'asphalte', { size: 3, bump: 0.6, far: 60, chroma: 0.3 });
   withMatiere(pMat, 'sol', { size: 3, bump: 0.6, far: 50, chroma: 0.3 });
-  const routes = [];
   for (const B of rubans.values()) {
+    await pause();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
@@ -304,6 +351,7 @@ export async function buildMontsDor(ctx, data) {
   const base = (x, z) => { const y = H(x, z); if (Math.abs(x) > half || Math.abs(z) > half) return y; const d = R.bordRoute(x, z); return d < 0 ? y + LIFT * Math.min(1, -d / 0.4) : y; };
   ctx.terrainHeight = base;
 
+  await pause('murets');
   // ---------- murs de pierre sèche et haies (relevés un à un dans OpenStreetMap)
   {
     const M = { p: [], n: [], c: [], i: [] }, box = (ax, az, bx, bz, e, ha, col) => {
@@ -314,7 +362,7 @@ export async function buildMontsDor(ctx, data) {
       f([[bx + nx, yb - 0.4, bz + nz], [bx + nx, yb + ha, bz + nz], [ax + nx, ya + ha, az + nz], [ax + nx, ya - 0.4, az + nz]], [-uz, 0, ux]);
       f([[ax - nx, ya + ha, az - nz], [ax + nx, ya + ha, az + nz], [bx + nx, yb + ha, bz + nz], [bx - nx, yb + ha, bz - nz]], [0, 1, 0]);
     };
-    for (const { k, p } of data.murets ?? []) for (let i = 0; i + 3 < p.length; i += 2) {
+    for (const { k, p } of data.murets ?? []) { if (souffle) { const s = souffle(); if (s) await s; } for (let i = 0; i + 3 < p.length; i += 2) {
       const [ax, az, bx, bz] = [p[i], p[i + 1], p[i + 2], p[i + 3]], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(l / 8)), h = k === 'h' ? 1.7 : 1.35, e = k === 'h' ? 0.45 : 0.24;
       if (Math.max(Math.abs(ax), Math.abs(az)) > half - 10 || BAROLLIERE.dedans((ax + bx) / 2, (az + bz) / 2) || STAND.dedans((ax + bx) / 2, (az + bz) / 2, 4)) continue;
       for (let s = 0; s < n; s++) {
@@ -324,7 +372,7 @@ export async function buildMontsDor(ctx, data) {
         const y = Math.min(H(cx, cz), H(dx, dz));
         ctx.colliders.push({ minX: Math.min(cx, dx) - e, maxX: Math.max(cx, dx) + e, minZ: Math.min(cz, dz) - e, maxZ: Math.max(cz, dz) + e, minY: y - 0.5, maxY: Math.max(H(cx, cz), H(dx, dz)) + h, seg: [cx, cz, dx, dz] });
       }
-    }
+    } }
     if (M.p.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(M.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(M.c, 3)); g.setIndex(M.i);
@@ -333,6 +381,7 @@ export async function buildMontsDor(ctx, data) {
     }
   }
 
+  await pause('eaux');
   // ---------- eaux (Saône, étangs) : au niveau de leur point le plus bas
   {
     const pos = [], idx = [];
@@ -342,19 +391,23 @@ export async function buildMontsDor(ctx, data) {
       if (pts.length < 4) continue;
       const o = pos.length / 3;
       for (const q of pts) pos.push(q.x, y + 0.35, q.y);
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) idx.push(o + a, o + b, o + c);
+      if (dansLyon) await pause();
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) { const s = (pts[b].x - pts[a].x) * (pts[c].y - pts[a].y) - (pts[b].y - pts[a].y) * (pts[c].x - pts[a].x); idx.push(o + a, o + (s > 0 ? c : b), o + (s > 0 ? b : c)); } // (face au ciel)
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x4c5f56, roughness: 0.16, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const mat = new (dansLyon ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial)({ ...(dansLyon ? { color: new THREE.Color(0.22, 0.30, 0.32) } : { color: 0x4c5f56, roughness: 0.16, metalness: 0 }), /* (dans Lyon : la teinte des fleuves peints au-delà) */ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     mat.defines = { NO_SNOW: '' };
+    if (dansLyon) mat.onBeforeCompile = (sh) => { // (la Saône du jeu s'arrête où commence celle de la ville)
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vEz;').replace('#include <project_vertex>', '#include <project_vertex>\nvEz = (modelMatrix * vec4(transformed, 1.0)).z;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEz;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (vEz > ${(-ctx.monde.worldBound).toFixed(1)}) discard;`);
+    };
     const m = new THREE.Mesh(g, mat); m.name = 'or-eaux'; m.userData.noCull = m.userData.noTile = m.userData.noShadow = true; scene.add(m);
   }
 
   // ---------- LYON AU LOIN : un pavé par immeuble, à sa place et à sa hauteur
   await pause('Lyon, tout en bas…', 86);
-  const lyonU = { uNuitL: { value: 0 } };
-  {
+  if (!dansLyon) {
     const L = data.loin ?? [], n = L.length / 6, geo = new THREE.BoxGeometry(2, 1, 2).translate(0, 0.5, 0);
     geo.setIndex([...geo.index.array].filter((_, i) => ((i / 6) | 0) !== 3)); // (sans fond)
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -393,7 +446,7 @@ export async function buildMontsDor(ctx, data) {
     lyonU.basilique = P;
   }
   // ALPES : l'horizon calculé depuis Lyon, sans ses deux plans proches (le vrai relief est là)
-  loadHorizon().then((d) => {
+  if (!dansLyon) loadHorizon().then((d) => {
     if (!d) return;
     const a = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
     for (let i = 0; i < d.n * 2; i++) a[i * 4] = 0;
@@ -405,11 +458,10 @@ export async function buildMontsDor(ctx, data) {
   // ---------- château, puis bois (ils s'écartent de tout ce qui précède)
   await pause('Le château de la Barollière…', 88);
   try { buildBarolliere(ctx, H); } catch (e) { console.error('[Barollière]', e); }
-  buildPanneauStand(ctx, H, { x: -1749.5, z: -341, yaw: 2.2 });
-  let site = null;
+  if (!dansLyon) buildPanneauStand(ctx, H, { x: -1749.5, z: -341, yaw: 2.2 });
   if (couzon) {
     await pause('La carrière de Couzon…', 89);
-    try { site = buildCouzon(ctx, couzon, H, { solMat, lum }); } catch (e) { console.error('[Couzon]', e); }
+    try { site = await faire(buildCouzon(ctx, couzon, H, { solMat, lum })); } catch (e) { console.error('[Couzon]', e); }
     if (site) {
       try { site.bivouac = buildBivouac(ctx, H, BIV); } catch (e) { console.error('[bivouac]', e); }
       try { site.grimpe = createGrimpe(ctx, site, H); } catch (e) { console.error('[escalade]', e); }
@@ -418,45 +470,28 @@ export async function buildMontsDor(ctx, data) {
     // on ne traverse pas une falaise (ni ne se retrouve en haut d'un pas) : pieds, jetpack et roues
     if (site) ctx.waterGuard = (x, z, y = -1e9) => couzon.dans(x, z) && H(x, z) > y + 1.1;
     if (site) ctx.waterGuard.paroi = true;
+    if (dansLyon) { // la carrière est là : le relief de 10 m qui tenait sa place s'ouvre
+      couzonPret = true; chantier = null;
+      for (const t of tuiles) if (Math.abs(t.x - (RECT.x0 + RECT.x1) / 2) < (TILE + RECT.x1 - RECT.x0) / 2 && Math.abs(t.z - (RECT.z0 + RECT.z1) / 2) < (TILE + RECT.z1 - RECT.z0) / 2) { for (const g of t.geos) g?.dispose(); t.geos = []; const l = t.lod; t.lod = -1; if (l >= 0) { await pause(); poser(t, l); } }
+    }
   }
   await pause('Le fort des Gones…', 89.5);
   try { buildFort(ctx, H); } catch (e) { console.error('[fort]', e); }
   await pause('Les bois…', 90);
-  const libre = (x, z, m) => R.bordRoute(x, z) > m && !maisons.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !fortSansArbre(x, z, m) && !(site && couzon.dans(x, z) && (site.pente(x, z) > 0.75 || site.pente(x + 2, z + 2) > 1.2 || couzon.surBloc(x, z) || (x > 2236 && x < 2284 && z > -1732 && z < -1636))) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
-  const bois = buildArbres(ctx, { H, landAt, season, half, libre, isoles: data.arbres });
+  const libre = (x, z, m) => R.bordRoute(x, z) > m && !mm.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !fortSansArbre(x, z, m) && !(site && couzon.dans(x, z) && (site.pente(x, z) > 0.75 || site.pente(x + 2, z + 2) > 1.2 || couzon.surBloc(x, z) || (x > 2236 && x < 2284 && z > -1732 && z < -1636))) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
+  const bb = await faire(buildArbres(ctx, { H, landAt, season, half, libre, isoles: data.arbres })); bois = bb;
 
-  // ---------- chaque image
-  const cam = () => ctx.camera?.position ?? { x: 0, y: 0, z: 0 };
-  let at = null;
-  const suivre = (tout) => {
-    const p = cam();
-    suivreSol(p.x, p.z, tout);
-    bois.suivre(p);
-    site?.suivre(p, tout);
-    if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 20) {
-      at = { x: p.x, z: p.z };
-      maisons.approcher(p.x, p.z);
-      const h = Math.max(0, p.y - H(p.x, p.z)), dM = 3600 + h * 4, dR = 2300 + h * 3;
-      for (const m of maisons.meshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dM;
-      for (const m of routes) { const B = m.userData.B; m.visible = Math.hypot(B.x - p.x, B.z - p.z) < (B.s ? 900 : dR) + TILE * 0.6; }
-    }
-  };
   const depart = cote?.depart ?? { x: 0, z: 0, yaw: 0 };
-  if (ctx.camera) ctx.camera.position.set(depart.x, H(depart.x, depart.z) + 1.6, depart.z);
-  suivre(true);
-  ctx.updatables.push(() => {
-    const p = cam(), saut = at && Math.hypot(p.x - at.x, p.z - at.z) > 400;
-    suivre(saut);
-    const nuit = Math.max(0, (ctx.env?.night ?? 0) - 0.2) * 1.25;
-    bati.U.uOrNuit.value = nuit; U.uNuitV.value = nuit; lyonU.uNuitL.value = nuit; lyonU.basilique.emissiveIntensity = nuit * 0.5;
-    lum.update(soleil());
-  });
+  if (ctx.camera && !dansLyon) ctx.camera.position.set(depart.x, H(depart.x, depart.z) + 1.6, depart.z);
+  if (!dansLyon) suivre(true);
+  if (!dansLyon) ctx.updatables.push(image);
   ctx.villeSpawn = { x: depart.x, y: base(depart.x, depart.z) + 0.2, z: depart.z, ry: depart.yaw };
   for (const [x, z, k, nom] of data.lieux ?? []) if (nom && k === 'viewpoint') ctx.pois?.push({ id: `or-${nom}`, nom, emoji: '🔭', x, z });
   for (const [x, z, alt, nom] of data.peaks ?? []) if (alt > 0) ctx.pois?.push({ id: `or-${nom}`, nom: `${nom} · ${alt} m`, emoji: '⛰️', x, z });
   for (const [x, z, nom, k] of data.places) if (k === 'village' && Math.abs(x) < half && Math.abs(z) < half) ctx.pois?.push({ id: `or-${nom}`, nom, emoji: '🏘️', x, z });
   data.course = cote?.course ?? null;
   // CARTE (touche M) et guidage : mêmes tracés que Lyon ; l'eau est un masque pour la carte seule
+  await pause('plan');
   try {
     const n = Math.floor(half / 5), grid = new Uint8Array(n * n), res = 10, xs = [];
     for (const w of data.water ?? []) {

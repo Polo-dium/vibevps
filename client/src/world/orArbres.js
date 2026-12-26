@@ -19,7 +19,7 @@ const hash = (x, z, s = 0) => {
 const C = 100, N = 7; // carré (m), valeurs par arbre : x, y, z, hauteur, largeur, persistant, teinte
 const PAS = C / 14; // ~7,1 m entre deux semis
 
-export function buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }) {
+export function* buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }) {
   const niveau = ctx.detail ?? 'moyen';
   const R2 = niveau === 'eleve' ? 1250 : niveau === 'bas' ? 520 : 900;
   const nu = season === 'hiver';
@@ -58,6 +58,7 @@ export function buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }
   };
   // arbres relevés un à un (OpenStreetMap) : ajoutés à leur carré
   for (let i = 0; i + 1 < isoles.length; i += 2) {
+    if (!(i & 15)) yield;
     const x = isoles[i], z = isoles[i + 1];
     if (Math.abs(x) > half - 5 || Math.abs(z) > half - 5 || !libre(x, z, 0.4)) continue;
     const ci = Math.floor((x + half) / C), cj = Math.floor((z + half) / C), k = ci * 4096 + cj, a = carre(ci, cj), b = new Float32Array(a.length + N), v = hash(x * 4, z * 4, 9);
@@ -72,14 +73,18 @@ export function buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }
   const cMat = fonduProche(nu ? bareCrownMaterial().clone() : treeFoliageMaterial(0x5b8a3f), nu ? 'nu' : 'feuillu');
   const eMat = fonduProche(everFoliageMaterial(), 'cedre');
   tMat.userData.noSeason = eMat.userData.noSeason = true;
-  const loinC = imposteurArbre(ctx.renderer, [
+  yield;
+  // (dans Lyon, la photo de l'arbre est déjà prise : une photo de moins au vol, et de la mémoire en moins)
+  const loinC = ctx.photosArbres?.feuillu ?? imposteurArbre(ctx.renderer, [
     { geo: tGeo, y: 1.2, map: ecorce, coul: nu ? new THREE.Color(0.6, 0.55, 0.54) : new THREE.Color(1, 0.55, 0.6) },
     { geo: cGeo, y: 3.6, sy: 0.95, map: cMat.map, test: cMat.map ? 0.5 : 0, neige: nu ? NEIGE_NU : 1 },
   ], { color: cMat.color, noSeason: nu, densite: nu ? 0.95 : 1.1 });
-  const loinE = imposteurArbre(ctx.renderer, [
+  yield;
+  const loinE = ctx.photosArbres?.persistant ?? imposteurArbre(ctx.renderer, [
     { geo: tGeo, y: 1.2, map: ecorce, coul: new THREE.Color(1, 0.44, 0.47) },
     { geo: eGeo, y: 3.7, sy: 1.1, map: eMat.map, test: eMat.map ? 0.5 : 0, neige: eMat.map ? NEIGE_CEDRE : 1 },
   ], { noSeason: true });
+  yield;
   const CAP1 = 2600, CAP2 = niveau === 'eleve' ? 46000 : niveau === 'bas' ? 9000 : 26000;
   const inst = (g, m, n, nom, ombre) => {
     const im = new THREE.InstancedMesh(g, m, n);
@@ -161,6 +166,7 @@ export function buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }
   {
     const P3 = 19, m = Math.floor((2 * half) / P3), D = [], E = [];
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      if (!(i & 63)) yield;
       const x = -half + (i + hash(i, j, 11)) * P3, z = -half + (j + hash(i, j, 12)) * P3, L = landAt(x, z);
       if (!L || L.bois < 0.55 || hash(i, j, 13) > 0.92 || !libre(x, z, 3)) continue;
       const v = hash(i, j, 14), e = hash(i, j, 15) < 0.13;
@@ -170,9 +176,9 @@ export function buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }
       if (!T.length) continue;
       const im = inst(L3.geo, L3.mat, T.length, 'bois-horizon', false);
       im.count = T.length;
-      T.forEach(([x, y, z, s, w, t], k) => { teinte(e, t); poser(im, k, w, s, x, y, z); });
+      for (let k = 0; k < T.length; k++) { if (!(k & 1023)) yield; const [x, y, z, s, w, t] = T[k]; teinte(e, t); poser(im, k, w, s, x, y, z); }
       im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
-      lodInstances(im, { minD: R2 - 40, maxD: niveau === 'bas' ? 2600 : 5200 });
+      lodInstances(im, { minD: R2 - 40, maxD: niveau === 'bas' ? 2600 : 5200, vers: ctx.monde ? (p) => { const [x, , z] = ctx.ici(p.x, 0, p.z); return { x, z }; } : null });
     }
     // ambiance sonore : feuilles et oiseaux (ambiance.js)
     ctx.arbresSon = Float32Array.from([...D.map((t) => [t[0], t[2], 0]), ...E.map((t) => [t[0], t[2], 1])].flat());
@@ -192,9 +198,9 @@ export function buildArbres(ctx, { H, landAt, season, half, libre, isoles = [] }
     }
     for (const [k, l] of poses) if (!garde.has(k)) { for (const b of l) ctx.colliders.remove?.(b); poses.delete(k); }
   };
-  const suivre = (p, ms = 3) => {
+  const suivre = (p, ms = 3, doux = false) => { // (doux : jamais tout d'un coup)
     if (Math.hypot(p.x - at1.x, p.z - at1.y) > 9) { at1.set(p.x, p.z); pres(p.x, p.z); troncs(p.x, p.z); }
-    if (!W && Math.hypot(p.x - at2.x, p.z - at2.y) > 45) { const saut = Math.hypot(p.x - at2.x, p.z - at2.y) > 500; at2.set(p.x, p.z); anneau(p.x, p.z, saut ? 1e9 : ms); }
+    if (!W && Math.hypot(p.x - at2.x, p.z - at2.y) > 45) { const saut = Math.hypot(p.x - at2.x, p.z - at2.y) > 500; at2.set(p.x, p.z); anneau(p.x, p.z, saut && !doux ? 1e9 : ms); }
     if (W) loin(performance.now());
   };
   return { suivre, stats: () => ({ pres: tronc.count, loin: lc.count + le.count, carres: carres.size }) };

@@ -22,6 +22,7 @@
 //   - NOMS DES SOMMETS (Mont Blanc, Aiguille du Midi…) en étiquettes.
 // Aucun module lyonnais : main.js appelle buildMontagne à la place de
 // buildRealCity (?ville=chamonix).
+import { decodeGrid } from './orGrille.js';
 import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
 import { buildRemontees } from './remontees.js';
@@ -47,16 +48,7 @@ const LOD_D = [4200, 11000]; // au-delà : finesse suivante
 const SKIRT = 60;
 
 // ------------------------------------------------------------ relief
-export function decodeGrid(g) {
-  if (g.h) return g; // grille déjà en mètres (monde généré : world/routeAlpes.js)
-  const bin = atob(g.data);
-  const u8 = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const a = new Uint16Array(u8.buffer);
-  const f = new Float32Array(a.length);
-  for (let i = 0; i < a.length; i++) f[i] = a[i] / g.scale + g.base;
-  return { n: g.n, res: g.res, half: g.half, h: f };
-}
+export { decodeGrid } from './orGrille.js';
 // interpolation à deux triangles par maille (même découpe que les carreaux)
 export function sampler(G) {
   const { n, res, half, h } = G;
