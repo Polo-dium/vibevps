@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/objets/liste.py /tmp/sortie
+      - run: pip install -q usd-core && python3 tools/objets/liste.py /tmp/sortie && python3 tools/objets/apercu.py /tmp/sortie/apercu
       - name: Publier
         run: |
           cd /tmp/sortie && git init -q && git checkout -q -b objets-data && git add -A
