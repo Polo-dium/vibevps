@@ -104,7 +104,7 @@ export function creerViseur() {
     // charge : encadrée et doublée d'un avertissement quand le voile arrive
     g.font = '700 29px ui-monospace, Menlo, monospace';
     g.fillText(`${G < 0 ? '−' : ''}${Math.abs(G).toFixed(1).replace('.', ',')} G`, 50, Y0 + 34);
-    { const M = mach(vitesse, Math.max(0, alt)); if (M >= 0.8) g.fillText(`M ${M.toFixed(2).replace('.', ',')}`, 50, Y0 + 56); } // (vol.js)
+    { const M = mach(vitesse, Math.max(0, alt)); if (M >= 0.8) g.fillText(`M ${M.toFixed(2).replace('.', ',')}`, 50, Y0 + 66); } // (vol.js)
     if (alerte) { g.strokeRect(4, Y0 + 14, 94, 40); g.font = '800 34px ui-monospace, Menlo, monospace'; g.fillText('RELÂCHE', X, Y0 - 104); }
     g.font = '700 19px ui-monospace, Menlo, monospace';
     g.fillText('KM/H', 53, Y0 - 10); g.fillText('M', PX - 53, Y0 - 10);

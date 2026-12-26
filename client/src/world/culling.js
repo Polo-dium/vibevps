@@ -140,3 +140,39 @@ export function createDistanceCuller(scene, playerPos) {
 
   return { update, audit, count: items.length };
 }
+
+/** EN ALTITUDE (26/12/2026, tablette de Polo : 24 à 39 images/s au-dessus de Lyon) : les monuments, les ponts, les poches
+ *  hors carte (traboules, cafés, crypte), marqués `noCull`, partaient tous au GPU, à 7 600 m comme au sol (~200 dessins).
+ *  Au-dessus de 500 m on les retire dès qu'ils sont plus loin que 30 fois leur rayon ; la ville légère montre leur volume.
+ *  Par le masque de CALQUES, pas par `visible` : beaucoup gèrent eux-mêmes leur visibilité. */
+export function loinEnVol(d, r, vue) { return d - r > Math.max(vue, r * 30); }
+export function createHautVol(scene, playerPos) {
+  let liste = null, t = 0, actif = false;
+  const box = new THREE.Box3(), sph = new THREE.Sphere();
+  function relever() {
+    liste = [];
+    for (const o of scene.children) {
+      const seul = o.isMesh && !o.userData.noCull; // grands maillages d'un bloc : les ponts de pierre seulement
+      if (o.isLight || o.isCamera || o.isInstancedMesh || o.isBatchedMesh || o.isPoints || o.isLine || o.userData.lod || o.userData.eau || o.userData.tileOf || o.userData.lot) continue;
+      if (seul ? o.material?.name !== 'pierre-pont' : !o.userData.noCull) continue;
+      if (/^(couronne|lyon-loin|region|mer-de-nuages|campagne|ciel|horizon|banlieue)/.test(o.name) || o.userData.animer || o.userData.setInterieur) continue;
+      let libre = false; o.traverse((m) => { if (m.isMesh && m.frustumCulled === false && !m.isInstancedMesh) libre = true; }); if (libre) continue; // (suit l'œil)
+      box.setFromObject(o); if (box.isEmpty()) continue; box.getBoundingSphere(sph); if (!(sph.radius < 260)) continue;
+      const e = o.matrixWorld.elements; liste.push({ o, ox: sph.center.x - e[12], oy: sph.center.y - e[13], oz: sph.center.z - e[14], r: sph.radius, cache: null });
+    }
+  }
+  const montrer = (it) => { for (const [m, k] of it.cache) if (m.layers.mask === 0) m.layers.mask = k; it.cache = null; };
+  return {
+    update(dt, vue) {
+      if ((t -= dt) > 0) return; t = 0.25;
+      const haut = vol.h > 500; if (!haut && !actif) return;
+      if (!haut) { actif = false; for (const it of liste) if (it.cache) montrer(it); return; }
+      actif = true; if (!liste) relever(); const p = playerPos(); if (!p) return;
+      for (const it of liste) {
+        const e = it.o.matrixWorld.elements, loin = loinEnVol(Math.hypot(e[12] + it.ox - p.x, e[13] + it.oy - p.y, e[14] + it.oz - p.z), it.r, vue);
+        if (loin && !it.cache) { it.cache = []; it.o.traverse((m) => { if (m.layers.mask) { it.cache.push([m, m.layers.mask]); m.layers.mask = 0; } }); } else if (!loin && it.cache) montrer(it);
+      }
+    },
+    stats: () => ({ suivis: liste?.length ?? 0, caches: liste?.filter((i) => i.cache).length ?? 0 }),
+  };
+}

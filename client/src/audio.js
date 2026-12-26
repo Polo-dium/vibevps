@@ -592,8 +592,28 @@ export const audio = {
   /** le mur du son : dehors un double claquement sec, à bord un coup sourd dans la cellule */
   mur(bord) {
     ensure();
-    if (!bord) { for (const [at, vol] of [[0.04, 0.85], [0.15, 0.6]]) jouer('tonnerre-proche-0', { vol, rate: 1.7, at, flou: 0.02 }); return; }
-    noise(0.35, { type: 'lowpass', freq: 160, gain: 0.55 }); tone(46, 0.4, { type: 'sine', gain: 0.3, slideTo: 28 });
+    if (!bord) { this.bang(0.9); return; }
+    // (à bord on n'entend PAS le bang : on vole plus vite que lui. Juste la cellule qui tressaille)
+    noise(0.35, { type: 'lowpass', freq: 220, gain: 0.7 }); tone(62, 0.4, { type: 'sine', gain: 0.35, slideTo: 34 }); jouer('casse-metal-1', { vol: 0.12, rate: 0.55 });
+  },
+  /** bang supersonique : deux détonations sèches à un dixième de seconde (nez, queue), puis l'écho sur les collines */
+  bang(k = 1) {
+    ensure();
+    for (const [at, vol] of [[0, 1.25], [0.11, 1.05]]) { jouer('explosion-0', { vol: vol * k, rate: 1.5, at, flou: 0.02 }); jouer('tonnerre-proche-0', { vol: 0.8 * vol * k, rate: 1.7, at, flou: 0.02 }); }
+    jouer('tonnerre-loin-0', { vol: 0.55 * k, rate: 1.1, at: 0.5 });
+    noise(0.09, { type: 'lowpass', freq: 900, gain: 0.6 * k }); tone(70, 0.3, { type: 'sine', gain: 0.45 * k, slideTo: 30 });
+  },
+  /** avions qui passent au loin (world/patrouille.js) : souffle des réacteurs, postcombustion ; volume, côté, Doppler, loin 0..1 */
+  survol() {
+    const o = { maj() {}, fin() { o.fini = true; } }; if (!ctx || SANS_ECH) return o;
+    Promise.all(['plein', 'pc'].map((n) => echantillon(JET[n][0]))).then((B) => {
+      if (o.fini || !B.every((q) => q?.duration)) return;
+      const lp = ctx.createBiquadFilter(), g = ctx.createGain(), pn = ctx.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 400; g.gain.value = 0; lp.connect(g).connect(pn).connect(master);
+      const V = B.map((q, i) => { const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = q; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + JET[i ? 'pc' : 'plein'][1]; v.gain.value = i ? 0 : 1; s.connect(v).connect(lp); s.start(0, 0.3); return { s, v }; });
+      o.maj = (vol, pan, ton, loin, dt, pc = 0) => { const t = ctx.currentTime; g.gain.setTargetAtTime(vol * 0.9, t, 0.05); pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.08); lp.frequency.setTargetAtTime(350 + 7000 * (1 - loin) ** 3, t, 0.08); for (const { s } of V) s.playbackRate.setTargetAtTime(ton, t, 0.05); V[1].v.gain.setTargetAtTime(pc, t, 0.1); };
+      o.fin = () => { if (o.fini) return; o.fini = true; g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); setTimeout(() => { for (const { s } of V) s.stop(); pn.disconnect(); }, 1500); };
+    });
+    return o;
   },
   thunder(prox = 0.7) {
     ensure();

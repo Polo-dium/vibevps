@@ -1,3 +1,4 @@
+import { vol } from '../render/instlod.js'; // (300 m au-dessus d'eux : ils attendront)
 import * as THREE from 'three';
 import { buildHuman } from './human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from './avatars.js';
@@ -488,7 +489,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     if (!active) return;
     // Les gones zombies sortent des traboules de LYON : pas question qu'ils
     // apparaissent autour du joueur pendant sa visite en haute fidélité.
-    if (ctx.inHiFi || ctx.dansCoco || ctx.courseVtt) { // (course de VTT : on finit sa descente)
+    if (ctx.inHiFi || ctx.dansCoco || ctx.courseVtt || vol.h > 300) { // (course de VTT : on finit sa descente)
       while (zombies.length) despawn(zombies[0]); return; }
 
     // VAGUES : la nuit se corse toutes les 75 s
