@@ -7,6 +7,12 @@ export const AIRS = {
   lyon: { vers: 'montsdor', sens: -1, annonce: 1700, charge: 2300, passe: 4200, x: [-6800, 1700] },
   montsdor: { vers: null, sens: 1, annonce: 1500, charge: 1900, passe: 4750, x: [-800, 5900] },
 };
+// LA CARTE CONTINUE (client/src/world/orDansLyon.js), en coordonnées de Lyon : le carré des Monts d'Or (9 km), et la
+// campagne au vrai relief qui le relie à la ville puis retombe dans la plaine
+export const CARRE = { x0: -4500 - DECALAGE.x, x1: 4500 - DECALAGE.x, z0: -4500 - DECALAGE.z, z1: 4500 - DECALAGE.z };
+export const REGION = { x0: CARRE.x0 - 2600, x1: CARRE.x1 + 3400, z0: CARRE.z0 - 2600 };
+/** distance d'un point de Lyon au carré des Monts d'Or (0 dedans) */
+export const distanceCarre = (x, z) => Math.hypot(Math.max(0, CARRE.x0 - x, x - CARRE.x1), Math.max(0, CARRE.z0 - z, z - CARRE.z1));
 export const versOr = ([x, y, z]) => [x + DECALAGE.x, y + DECALAGE.y, z + DECALAGE.z];
 export const versLyon = ([x, y, z]) => [x - DECALAGE.x, y - DECALAGE.y, z - DECALAGE.z];
 /** où l'on en est : 0 rien, 1 on approche, 2 préparer l'autre monde, 3 on peut passer */

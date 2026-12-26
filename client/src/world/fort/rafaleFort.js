@@ -10,8 +10,10 @@ import { EN } from '../../i18n.js';
 export function garerRafale(ctx, fort) {
   const [x, y, z, cap] = LIEUX.avion;
   let sorti = 1e9, dit = false;
-  const A = makeFlyablePlane(ctx, x, z, cap, 0xb8c5d2, {
-    jet: true, sol: y, libre: true, plafond: 1900, label: 'E — Piloter le Rafale du fort',
+  // (l'avion vole dans le monde entier : dans Lyon, il est posé dans SON repère — decale.js)
+  const [wx, wy, wz] = ctx.dehors?.(x, y, z) ?? [x, y, z], ici = (p) => { const q = ctx.ici?.(p.x, p.y, p.z); return q ? { x: q[0], y: q[1], z: q[2] } : p; };
+  const A = makeFlyablePlane(ctx.monde ?? ctx, wx, wz, cap, 0xb8c5d2, {
+    jet: true, sol: wy, libre: true, plafond: 1900 - y + wy, label: 'E — Piloter le Rafale du fort',
     pilote(car, g, dt) {
       const q = ctx.playerPos(), dedans = q.z < BOUCHE.z + 2 && q.y < YB + 11 && Math.abs(q.x - AX) < 24;
       fort.envol = dedans;
@@ -29,9 +31,9 @@ export function garerRafale(ctx, fort) {
   let t = 0;
   ctx.updatables.push((dt) => {
     if (A.auVol()) return; if (fort.envol) fort.envol = false; dit = false;
-    const G = A.groupe, q = ctx.playerPos?.(); if (!q) return; const chez = Math.hypot(G.position.x - x, G.position.z - z) < 30 && G.position.y < YB + 11;
+    const G = A.groupe, q = ctx.playerPos?.(); if (!q) return; const g = ici(G.position), chez = Math.hypot(g.x - x, g.z - z) < 30 && g.y < YB + 11;
     G.userData.forceHidden = chez && !fort.vues?.has('hangar') && !fort.vues?.has('piste'); if (G.userData.forceHidden) G.visible = false; else if (chez) G.visible = true;
-    if (!chez && (t += dt) > 3) { t = 0; if (Math.hypot(q.x - G.position.x, q.z - G.position.z) > 420) A.ramener(); } // (Zita l'a fait rentrer)
+    if (!chez && (t += dt) > 3) { t = 0; if (Math.hypot(q.x - g.x, q.z - g.z) > 420) A.ramener(); } // (Zita l'a fait rentrer)
   });
   return A;
 }

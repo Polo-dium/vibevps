@@ -155,6 +155,12 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
   mesh.userData.noCull = true;
   mesh.userData.noTile = true;
   ctx.scene.add(mesh);
+  // le vrai relief des Monts d'Or est là (orDansLyon.js) : sa silhouette proche se retire, k = 1 → 0
+  const px0 = px.slice(0, n * 4);
+  mesh.userData.voiler = (k, a0, a1) => { // azimuts en tours, 0 = nord
+    for (let i = 0; i < n; i++) { const a = ((i / n - a0) % 1 + 1) % 1, l = ((a1 - a0) % 1 + 1) % 1; if (a > l) continue; const bord = Math.min(1, Math.min(a, l - a) * 40), v = 1 - (1 - k) * bord; px[i * 4] = Math.round(px0[i * 4] * v); }
+    tex.needsUpdate = true;
+  };
 
   const fogCol = new THREE.Color();
   ctx.updatables.push(() => {

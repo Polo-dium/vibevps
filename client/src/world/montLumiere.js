@@ -29,7 +29,8 @@ export const LUM_LIGHTS = `
   reflectedLight.directDiffuse *= mLumV.r;
   reflectedLight.indirectDiffuse *= mix(1.0, mLumV.g, 0.8);`;
 
-export function createLumiere(ctx, grid, half) {
+export function createLumiere(...a) { const it = createLumiereG(...a); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+export function* createLumiereG(ctx, grid, half) {
   const N = ctx.detail === 'bas' ? 384 : 576;
   const cell = (2 * half) / N;
   // altitudes ramenées à la grille de la texture (centre des cases)
@@ -37,6 +38,7 @@ export function createLumiere(ctx, grid, half) {
   const { n, res, half: gh, h } = grid;
   let hMax = -Infinity;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (!i && !(j & 63)) yield;
     const x = -half + (i + 0.5) * cell, z = -half + (j + 0.5) * cell;
     const gi = Math.min(n - 1, Math.max(0, Math.round((x + gh) / res))), gj = Math.min(n - 1, Math.max(0, Math.round((z + gh) / res)));
     const v = h[gj * n + gi];
@@ -56,6 +58,7 @@ export function createLumiere(ctx, grid, half) {
     for (let k = 0; k < 8; k++) DIRS.push([Math.cos((k * Math.PI) / 4 + 0.3), Math.sin((k * Math.PI) / 4 + 0.3)]);
     const STEPS = [1.5, 3, 6, 12, 24, 48]; // en cases de la grille fine (60 m … 1,9 km)
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      if (!i && !(j & 7)) yield;
       const ci = i * 2, cj = j * 2, h0 = hs[cj * N + ci];
       let occ = 0;
       for (const [dx, dz] of DIRS) {
@@ -71,6 +74,7 @@ export function createLumiere(ctx, grid, half) {
       ao[j * M + i] = 1 - occ / 8;
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (!i && !(j & 31)) yield;
       const fx = Math.min(M - 1.001, i / 2), fz = Math.min(M - 1.001, j / 2), a = Math.floor(fx), b = Math.floor(fz), u = fx - a, v = fz - b;
       const k = b * M + a;
       const val = (ao[k] * (1 - u) + ao[k + 1] * u) * (1 - v) + (ao[k + M] * (1 - u) + ao[k + M + 1] * u) * v;
@@ -137,9 +141,11 @@ export function createLumiere(ctx, grid, half) {
   };
   const U = { uLum: { value: tex }, uLumHalf: { value: half }, uLumMix: { value: 1 } };
   const api = {
-    U, tex,
+    U, tex, doux: false,
     // dir = direction VERS l'astre qui éclaire (monde, normalisée)
     update(dir, budget = 2.5) {
+      // monde bâti par tranches (orDansLyon.js) : la première ombre aussi se fait en douceur
+      if (api.doux) { if (!job) start(dir); work(budget); if (!job) api.doux = false; return; }
       // saut d'heure (voyage, banc photo, réglage) : tout de suite, sans tranche
       if (cur.dot(dir) < 0.995) { fondre = false; start(dir); work(Infinity); fondre = true; return; }
       if (fonduMs) U.uLumMix.value = Math.min(1, (performance.now() - pubT) / fonduMs);

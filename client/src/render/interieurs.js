@@ -29,6 +29,9 @@ export function volume(o) {
   return v;
 }
 
+// (un monde posé dans un autre — orDansLyon.js — compte par ses pièces, pas d'un bloc)
+function* enfants(s) { for (const o of s.children) { yield o; if (o.userData.sousScene && o.visible) yield* o.children; } }
+
 export function createInterieurs(ctx, { scene, camera }) {
   const champ = new THREE.Frustum(), mat = new THREE.Matrix4();
   const oeil = new THREE.Vector3(), c = new THREE.Vector3(), coins = [0, 1, 2, 3].map(() => new THREE.Vector3()), plans = [0, 1, 2, 3].map(() => new THREE.Plane());
@@ -69,7 +72,7 @@ export function createInterieurs(ctx, { scene, camera }) {
       stats.porte = !!p;
       if (p === 'tout') return;
       stats.actif = true;
-      for (const o of scene.children) {
+      for (const o of enfants(scene)) {
         if (!o.visible || o.isLight || o === camera || o.userData.dansInterieur) continue;
         // ciel, horizon, astres : seulement par la porte
         if (o.renderOrder <= -4 || o.renderOrder >= 900) { if (!p) { o.visible = false; caches.push(o); } continue; }

@@ -63,9 +63,11 @@ export function createParLesAirs(ctx, { controls, jetpack }) {
   ctx.updatables.push((dt) => {
     if (voile !== vise) { voile += Math.sign(vise - voile) * Math.min(Math.abs(vise - voile), dt * (vise ? 2.4 : 0.85)); nuage.style.opacity = voile.toFixed(3); }
     if (parti) { if (voile >= 1 && parti !== 2) { parti = 2; const e = releve(); if (double) { quitter(); cadre.passer(e); } else { try { sessionStorage.setItem(CLE, JSON.stringify(e)); } catch { /* arrivée par défaut */ } const r = new URLSearchParams(search); r.set('arrivee', 'air'); if (cadre.enCadre) r.set('cadre', '1'); location.search = r.toString(); } } return; }
-    if ((t += dt) < 0.25) return; const p = controls.position; const dz = p.z - pz; vn = Math.abs(dz) > 260 * t + 30 ? 0 : vn + ((dz * A.sens) / t - vn) * 0.5; pz = p.z; /* (téléporté : pas une vitesse) */ const pas = t; t = 0;
+    if ((t += dt) < 0.25) return; const continu = ctx.carteContinue && ctx.carteContinue.etat !== 'echec'; // (une seule carte : on y va pour de vrai)
+    const p = controls.position; const dz = p.z - pz; vn = Math.abs(dz) > 260 * t + 30 ? 0 : vn + ((dz * A.sens) / t - vn) * 0.5; pz = p.z; /* (téléporté : pas une vitesse) */ const pas = t; t = 0;
     const s = appareil() && !ctx.inHiFi && !ctx.inPocket?.(p.x, p.z) && !state.tournage ? etape(monde, p.x, p.z) : 0;
     if (s === 0) { if (demande && (retour += pas) > 20) { demande = pret = false; retour = 0; dit = 0; cadre.annuler(); } else if (!demande && p.z * A.sens < A.annonce - 400) dit = 0; return; }
+    if (continu) { if (vn > 3) dire(1, T('🍇 Droit devant : les Monts d’Or.', '🍇 Straight ahead: the Monts d’Or.'), 5000); return; }
     retour = 0;
     if (s >= 1 && vn > 3) dire(1, versNord ? T('🍇 Droit devant : les Monts d’Or. Continue plein nord, on y va en vol.', '🍇 Straight ahead: the Monts d’Or. Keep flying north.') : T('🏙️ Droit devant : Lyon. Continue plein sud.', '🏙️ Straight ahead: Lyon. Keep flying south.'));
     if (s >= 2 && vn > 3 && !demande && double) { demande = true; pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } cadre.precharger(search); }
@@ -90,7 +92,7 @@ export function createParLesAirs(ctx, { controls, jetpack }) {
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
       const G = new THREE.Group(), bois = new THREE.MeshLambertMaterial({ color: 0x4a3222 }), face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32 }), m = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.08), [bois, bois, bois, bois, face, face]); m.position.y = 2.25; G.add(m); for (const a of [-1.1, 1.1]) { const q2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.9, 8), bois); q2.position.set(a, 1.4, -0.09); G.add(q2); }
       G.name = 'panneau-monts-dor'; G.position.set(x, y, z); G.rotation.y = Math.atan2(-ux, -uz); ctx.scene.add(G); ctx.colliders.push({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 0.6, maxZ: z + 0.6, minY: y, maxY: y + 2.9 });
-      ctx.interactables.push({ x, z, y: y + 1.6, r: best.w + 5, label: T('E — 🍇 Partir pour les Monts d’Or', 'E — 🍇 Go to the Monts d’Or'), when: () => !controls.flying, action: partirMontsDor });
+      ctx.interactables.push({ x, z, y: y + 1.6, r: best.w + 5, label: T('E — 🍇 Partir pour les Monts d’Or', 'E — 🍇 Go to the Monts d’Or'), when: () => !controls.flying, action: async () => { if (!(await ctx.carteContinue?.emmener())) partirMontsDor(); } });
       ctx.pois?.push({ id: 'monts-dor', nom: 'Les Monts d’Or — le panneau', emoji: '🍇', x, z }); etat.panneau = { x, y, z, ux, uz };
     }
   }

@@ -1,7 +1,7 @@
 // Lyon ↔ Monts d'Or en volant : même point de la vraie carte, seuils cohérents. node --test tools/test-airs.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AIRS, DECALAGE, etape, versLyon, versOr } from '../shared/airs.js';
+import { AIRS, CARRE, DECALAGE, REGION, distanceCarre, etape, versLyon, versOr } from '../shared/airs.js';
 
 const gps = (o, x, z) => [o[0] - z / 111320, o[1] + x / (111320 * Math.cos((o[0] * Math.PI) / 180))];
 test('un point de Lyon garde sa place sur la vraie carte', () => {
@@ -27,4 +27,9 @@ test('après un passage, on n’est pas aussitôt renvoyé d’où l’on vient'
 test('on ne prépare rien au-dessus du centre de Lyon', () => {
   assert.equal(etape('lyon', 0, 0), 0); assert.equal(etape('lyon', 0, 3000), 0); assert.equal(etape('lyon', 3000, -4600), 0);
   assert.equal(etape('lyon', -1000, -2400), 2); assert.equal(etape('lyon', -1000, -4300), 3);
+});
+test('le carré des Monts d’Or, vu de Lyon', () => {
+  const [x, , z] = versLyon([0, 0, 0]);
+  assert.equal(distanceCarre(x, z), 0); assert.ok(distanceCarre(0, 0) > 3500);
+  assert.ok(REGION.x0 < CARRE.x0 && REGION.x1 > CARRE.x1 && REGION.z0 < CARRE.z0);
 });

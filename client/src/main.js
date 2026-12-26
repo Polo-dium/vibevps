@@ -13,6 +13,7 @@ import { createSommets } from './world/sommets.js';
 import { createGuidage } from './world/guidage.js';
 import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
+import { createOrDansLyon } from './world/orDansLyon.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
 import { boutonAbandon } from './world/departs.js';
@@ -757,7 +758,7 @@ async function boot() {
   if (villeData?.relief) {
     ctx.detail = quality.level;
     ctx.camera = camera;
-    ctx.buildPause = async (label, pct) => { loading.set(label, pct); await yieldTask(); };
+    ctx.buildPause = async (label, pct) => { (window.__etapes ??= []).push([label, Math.round(performance.now())]); loading.set(label, pct); await yieldTask(); };
     if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
     else await buildMontagne(ctx, villeData);
     if (villeData.course) {
@@ -1775,6 +1776,7 @@ async function boot() {
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
+  try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }

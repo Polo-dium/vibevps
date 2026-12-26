@@ -4058,3 +4058,15 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - Au sol : panneau MONTS D'OR au bout nord-ouest de Lyon (E), POI `monts-dor` ; étiquette sur la carte des deux mondes.
 - `makeFlyablePlane` rend aussi `piloter()` (monter à bord d'où que l'on soit).
 - Banc : `node tools/banc-airs.mjs [--seul]` (aller au jetpack, retour en Rafale ; Lyon allégé, deux mondes complets ne tiennent pas dans 8 Go).
+
+### Une seule carte : Lyon et les Monts d'Or (26/12/2026, Polo : « que ce soit la continuité de la map et que la map charge au besoin »)
+
+Remplace le nuage et la deuxième page de la section précédente (gardés pour les appareils à moins de 8 Go, l'iPhone, l'iPad, et `?deuxmondes`).
+
+- `world/orDansLyon.js` (`ctx.carteContinue`) bâtit les Monts d'Or DANS la scène de Lyon, à leur vraie place, quand on y va : en avion (plus de 25 m du sol), au jetpack au nord de z = −900, à pied au nord de z = −1 900, ou par le panneau. États : repos → charge → `sol` (on peut s'y poser) → `pret`. À plus de 4,3 km pendant 90 s : la carte graphique est rendue, tout revient pièce par pièce.
+- PAS DE GEL : données lues dans un worker ; la construction est faite de générateurs (`function*`, un `yield` partout où un tour de boucle peut durer) déroulés par `derouler(it, souffle)`, 4 à 7 ms par image ; un objet entre dans la scène à raison d'UN par image, shaders compilés avant (variante de la photo de la ville lointaine comprise : `ctx.compilerPhoto`). Toute nouvelle étape de montsdor.js doit suivre cette règle : `C.mesures()` donne les tranches trop longues et leur étape.
+- `world/decale.js` : `decaleCtx` = un ctx dont les coordonnées sont celles des Monts d'Or (Lyon + `DECALAGE`) ; collisions, interactions, caméra, `solY`, trajets, mains sont traduits. Un module des Monts d'Or ne connaît que ce ctx ; `ctx.monde` = le vrai (absent sur la page seule). PIÈGES : un shader qui lit une position monde ajoute `decGLSL()` ; une série instanciée ajoute `modelMatrix[3]` ; les objets passent par `ctx.scene.add` du ctx décalé, jamais par la scène.
+- Entre les deux : `campagne-nord`, vrai relief lointain peint comme la banlieue, cousu au bord de Lyon et passé sous le carré des Monts d'Or.
+- Restent sur la page seule (`?ville=montsdor`, borne de la salle d'arcade) : chrono de la course de côte, stand de tir. La carte M ne dessine toujours que Lyon ; un joueur de la page seule ne voit pas ceux de la carte continue.
+- FORT : affiches rangées par rectangles libres dans l'atlas (`Enseignes`, bati.js) : il débordait, les dernières salles visitées n'en avaient pas.
+- Banc : `node tools/banc-continu.mjs [--palier=moyen --leger=6] [--budget=700] [--sans-vues] [--eval=tools/eval-continu-fort.mjs]` (fort visité, général, décollage, retour à Lyon). Mesuré (rendu logiciel, Bas) : tranches de 101 ms au pire (le fort), 16 sur 646 au-dessus de 12 ms ; ~+290 Mo de mémoire vive et ~+260 Mo de carte graphique. PAS mesuré sur un vrai appareil.

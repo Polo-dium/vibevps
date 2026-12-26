@@ -256,8 +256,10 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // (ni dans une poche — traboules, café, crypte : bâties hors carte, le mur en éjectait)
     if (B && pp && (pp.y ?? 0) < 60 && !ctx.inHiFi && !ctx.inPocket?.(pp.x, pp.z) && !ctx.dansTunnel?.(pp.x, pp.z)) {
       const lim = B - 40;
-      if (pp.x > lim) pp.x = lim; else if (pp.x < -lim) pp.x = -lim;
-      if (pp.z > lim) pp.z = lim; else if (pp.z < -lim) pp.z = -lim;
+      if (!ctx.carteContinue?.borner(pp, lim)) { // (au nord, la campagne continue jusqu'aux Monts d'Or : orDansLyon.js)
+        if (pp.x > lim) pp.x = lim; else if (pp.x < -lim) pp.x = -lim;
+        if (pp.z > lim) pp.z = lim; else if (pp.z < -lim) pp.z = -lim;
+      }
     }
     // palier Élevé : pas de ville en rendu plat, mais près de l'eau le même
     // cube (plan proche à 40 m) sert de REFLET aux fleuves (render/water.js)
@@ -326,6 +328,12 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     }
   }
   ctx.updatables.push(update);
+  // un morceau de monde arrivé en jeu (orDansLyon.js) : sa variante « photo » se compile avec l'autre, en fond
+  ctx.compilerPhoto = (feuilles, progs) => {
+    if (!enabled && !reflectHigh) return;
+    const avant = renderer.getRenderTarget(); renderer.setRenderTarget(rts[1 - front], 0);
+    try { compilerLot(renderer, feuilles, cams[0], scene, progs); } finally { renderer.setRenderTarget(avant); }
+  };
   return {
     // reflets des fleuves au palier Élevé (sans ville en rendu plat)
     setReflectHigh(v) { reflectHigh = !!v; },

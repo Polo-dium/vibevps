@@ -2041,6 +2041,7 @@ function buildCountryside(ctx, bound, rand) {
   const hills = new THREE.InstancedMesh(geo, mat, matrices.length);
   matrices.forEach((matrix, i) => hills.setMatrixAt(i, matrix));
   hills.instanceMatrix.needsUpdate = true;
+  hills.name = 'campagne-collines';
   hills.userData.skippedForWater = N - matrices.length;
   hills.userData.noShadow = true;
   ctx.scene.add(hills);
@@ -4922,6 +4923,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     { geo: trunkGeo, y: 1.2, map: ecorce, coul: new THREE.Color(1, 0.44, 0.47) },
     { geo: everFoliage.geometry, y: 3.7, sy: 1.1, map: everMat.map, test: everMat.map ? 0.5 : 0, neige: everMat.map ? NEIGE_CEDRE : 1 },
   ], { noSeason: true });
+  ctx.photosArbres = { feuillu: billF, persistant: billE }; // (les mêmes pour les bois des Monts d'Or, orArbres.js)
   const billGeo = billF.geo, everGeo = billE.geo, billMat = billF.mat;
   const billboards = new THREE.InstancedMesh(billGeo, billMat, Math.max(1, nDec));
   billboards.userData.noShadow = true;

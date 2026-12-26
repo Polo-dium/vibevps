@@ -9,8 +9,8 @@
 const all = [];
 
 // maxD : nombre ou fonction (ex. () => ctx.viewDistance)
-export function lodInstances(im, { minD = 0, maxD = 400 } = {}) {
-  const e = { im, n: im.count, mats: null, minD, maxD, px: Infinity, pz: Infinity, lastMax: -1 };
+export function lodInstances(im, { minD = 0, maxD = 400, vers = null } = {}) { // vers(p) : position du joueur dans le repère de la série
+  const e = { im, n: im.count, mats: null, minD, maxD, vers, px: Infinity, pz: Infinity, lastMax: -1 };
   (im.userData ??= {}).lod = e;
   all.push(e);
   return e;
@@ -84,6 +84,7 @@ export function updateInstanceLods(dt, p) {
   for (const e of all) trier(e, p);
 }
 function trier(e, p, force = false) {
+  if (e.vers) p = e.vers(p);
   if (!e.mats) capture(e);
   const maxD = typeof e.maxD === 'function' ? e.maxD() : e.maxD;
   // on ne refait le tri que si l'on a bougé (ou la portée changé)

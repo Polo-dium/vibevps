@@ -62,7 +62,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
   // carte d'occupation, près des chalets) ; ils ressortent quand on y revient
   let townT = 0, inTown = true;
   const enVille = () => {
-    if (!ctx.ville) return true;
+    if (!ctx.ville) return !ctx.carteContinue?.dedans(ctx.playerPos?.()); // (les Monts d'Or ont leurs propres marcheurs : le fort)
     if (ctx.ville !== 'chamonix') return false;
     if ((townT -= 1) <= 0) {
       townT = 30;

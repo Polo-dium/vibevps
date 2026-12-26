@@ -33,7 +33,7 @@ export function fonduProche(mat, cle) {
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         vLoin = 0.0;
         #ifdef USE_INSTANCING
-        { vec3 oeil = - ( vec4( viewMatrix[ 3 ].xyz, 0.0 ) * viewMatrix ).xyz; vLoin = distance( oeil.xz, instanceMatrix[ 3 ].xz ); }
+        { vec3 oeil = - ( vec4( viewMatrix[ 3 ].xyz, 0.0 ) * viewMatrix ).xyz; vLoin = distance( oeil.xz, instanceMatrix[ 3 ].xz + modelMatrix[ 3 ].xz ); }
         #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLoin;')
@@ -197,7 +197,7 @@ export function imposteurArbre(renderer, pieces, { color = null, noSeason = fals
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vLoin; varying vec2 vAt;')
       .replace('#include <defaultnormal_vertex>', `
-        vec3 iP = instanceMatrix[ 3 ].xyz;
+        vec3 iP = instanceMatrix[ 3 ].xyz + modelMatrix[ 3 ].xyz; // (série posée dans un groupe décalé : orDansLyon.js)
         float iX = length( instanceMatrix[ 0 ].xyz ), iY = length( instanceMatrix[ 1 ].xyz );
         vec3 iC = iP + vec3( 0.0, ${f(ph.cy)} * iY, 0.0 );
         vec3 iO = - ( vec4( viewMatrix[ 3 ].xyz, 0.0 ) * viewMatrix ).xyz;

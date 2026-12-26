@@ -4,7 +4,8 @@
 // bivouac.js. Trois couches : le sol au mètre près autour des ruptures (4 m ailleurs, 12 m au loin), les
 // parois posées 30 cm devant lui (bancs, joints, surplombs), la végétation relevée par le laser.
 import * as THREE from 'three';
-import { RECT, BLOC, dresserParoi, h2 } from './couzonRelief.js';
+import { RECT, BLOC, dresserParoiG, h2 } from './couzonRelief.js';
+import { decGLSL } from './decale.js';
 import { LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
 import { withMatiere } from '../render/matieres.js';
 import { lodInstances } from '../render/instlod.js';
@@ -13,13 +14,13 @@ import { treeTrunkGeometry, planeBarkTexture } from './trees.js';
 
 const GRAND = 4, FIN = 1, LOIN = 12, BOUT = 180; // mailles (m), côté d'un morceau de sol
 
-export function buildCouzon(ctx, C, H, { solMat, lum }) {
+export function* buildCouzon(ctx, C, H, { solMat, lum }) {
   const niveau = ctx.detail ?? 'moyen', G = new THREE.Group();
   G.name = 'couzon'; ctx.scene.add(G);
 
   // ---------- parois
-  const falaise = dresserParoi(H, C.falaise, { m: 64 });
-  const bloc = dresserParoi(H, C.bloc, { ferme: true, m: 40, estBloc: true });
+  const falaise = yield* dresserParoiG(H, C.falaise, { m: 64 });
+  const bloc = yield* dresserParoiG(H, C.bloc, { ferme: true, m: 40, estBloc: true });
   // le fond de la fissure ne voit presque pas le ciel
   const fissure = (x, y, z) => { const a = THREE.MathUtils.smoothstep(z, -1727.5, -1720) * (1 - THREE.MathUtils.smoothstep(z, -1702, -1694)); return a * (1 - THREE.MathUtils.smoothstep(y, 214, 243)); };
   for (const [P, k] of [[falaise, 0], [bloc, 1]]) for (let i = 0; i < P.pos.length / 3; i++) {
@@ -33,7 +34,7 @@ export function buildCouzon(ctx, C, H, { solMat, lum }) {
   roc.userData.shaderPatch = (sh) => {
     Object.assign(sh.uniforms, lum.U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 roc; varying vec4 vRoc; varying vec3 vMW;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvRoc = roc; vMW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRoc = roc; vMW = (modelMatrix * vec4(transformed, 1.0)).xyz' + decGLSL() + ';');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vRoc; varying vec3 vMW; vec2 mLumV;
         float cH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -79,16 +80,17 @@ export function buildCouzon(ctx, C, H, { solMat, lum }) {
     g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   };
-  const poserPans = (P, taille) => {
+  const poserPans = function* (P, taille) {
     const n = P.ferme ? P.n : P.n - 1;
     for (let a = 0; a < n; a += taille) {
+      yield;
       const b = Math.min(n, a + taille), i = P.N((a + b) >> 1), m = new THREE.Mesh(undefined, roc);
       m.name = 'couzon-roche'; m.castShadow = m.receiveShadow = true; m.userData.noTile = m.userData.noCull = true;
       const p = { m, x: P.cx[i], z: P.cz[i], fin: null, gros: P.ferme ? morceau(P, a, b, 2, 2) : morceau(P, a, b, 4, 4), faire: () => morceau(P, a, b, 1, 1), etat: 0 };
       m.geometry = p.gros; G.add(m); pans.push(p); ctx.taggables?.push(m);
     }
   };
-  poserPans(falaise, 48); poserPans(bloc, 60);
+  yield* poserPans(falaise, 48); yield* poserPans(bloc, 60);
 
   // ---------- sol : morceaux de 180 m
   const sols = [];
@@ -139,6 +141,7 @@ export function buildCouzon(ctx, C, H, { solMat, lum }) {
     return g;
   };
   for (let z = RECT.z0; z < RECT.z1; z += BOUT) for (let x = RECT.x0; x < RECT.x1; x += BOUT) {
+    yield;
     const m = new THREE.Mesh(faireSol(x, z, LOIN), solMat);
     m.name = 'or-sol'; m.receiveShadow = true; m.userData.noTile = m.userData.noCull = true;
     G.add(m);
@@ -187,9 +190,10 @@ export function buildCouzon(ctx, C, H, { solMat, lum }) {
     const im = new THREE.InstancedMesh(geo, mat, Math.max(1, liste.length)), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
     liste.forEach(([x, y, z, k, a, t, w = 1, bas = 0], i) => { im.setMatrixAt(i, M.compose(v.set(x, y, z), q.setFromEuler(e.set(bas, a, bas * 0.7)), s.set(k * w, k, k * w))); im.setColorAt(i, c.setRGB(...t)); });
     im.count = liste.length; im.name = nom; im.castShadow = ombre; im.receiveShadow = true; im.frustumCulled = false; im.userData.noCull = true; if (!ombre) im.userData.noShadow = true;
-    G.add(im); lodInstances(im, { minD, maxD });
+    G.add(im); lodInstances(im, { minD, maxD, vers: ctx.monde ? (p) => { const [x, , z] = ctx.ici(p.x, 0, p.z); return { x, z }; } : null });
     return im;
   };
+  yield;
   const cailloux = [];
   const semer = (n, x0, x1, z0, z1, a, b, g0) => { for (let i = 0; i < n; i++) { const x = x0 + h2(i, 1, g0) * (x1 - x0), z = z0 + h2(i, 2, g0) * (z1 - z0), k = a + (b - a) * h2(i, 3, g0) ** 3; if (C.surBloc(x, z) || pente(x, z) > 1.1) continue; const t = 0.7 + 0.5 * h2(i, 4, g0), o = h2(i, 5, g0) < 0.3 ? [1.35, 1.05, 0.8] : [1, 1, 1]; cailloux.push([x, H(x, z) + k * 0.12, z, k, h2(i, 6, g0) * 6.3, o.map((q) => q * t), 1, (h2(i, 7, g0) - 0.5) * 1.2]); } };
   const pente = (x, z) => Math.hypot(H(x + 1, z) - H(x - 1, z), H(x, z + 1) - H(x, z - 1)) / 2;
@@ -213,6 +217,7 @@ export function buildCouzon(ctx, C, H, { solMat, lum }) {
   }
   for (const [dx, dz] of [[-2.5, 1.6], [0.7, 2.7], [1.9, -1.9]]) arbres.push([BIV.x + dx, H(BIV.x + dx, BIV.z + dz), BIV.z + dz, 1.25, dx, [0.17, 0.25, 0.10], 1.2, 2.75]); // les chênes du hamac
   for (let z = -2060; z < -1500; z += 3.4) for (let x = 2030; x < 2470; x += 3.4) {
+    if (x === 2030) yield;
     const i = Math.round(x * 3), j = Math.round(z * 3), X = x + (h2(i, j, 41) - 0.5) * 2.6, Z = z + (h2(i, j, 42) - 0.5) * 2.6, hv = C.vegAt(X, Z);
     if (hv < 0.8 || C.surBloc(X, Z) || h2(i, j, 43) > 0.62) continue;
     const d = falaise.proche(X, Z).d; // près de la paroi et dans la carrière ; ailleurs les bois ordinaires suffisent
@@ -231,6 +236,7 @@ export function buildCouzon(ctx, C, H, { solMat, lum }) {
   const houppes = arbres.flatMap(([x, y, z, k, a, t, w, haut = 2.6]) => [0, 1, 2].map((i) => [x + Math.cos(a + i * 2.1) * 0.62 * k, y + (haut + (i === 2 ? 0.55 : 0)) * k, z + Math.sin(a + i * 2.1) * 0.62 * k, Math.min(1.25, k * 1.1), a + i, t, w])), tout = [...buis, ...houppes];
   const feuillu = bushGeometry().clone(), cf = feuillu.attributes.color;
   if (cf) { const c = Float32Array.from({ length: cf.count * 3 }, (_, i) => Math.max(0.78, cf.array[Math.floor(i / 3) * cf.itemSize + (i % 3)])); feuillu.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  yield;
   pose(feuillu, feuilles, tout, 'couzon-buissons', PRES, niveau !== 'bas');
   pose(clumpFarGeometry(), touffe, tout.map((q) => [...q.slice(0, 3), q[3] * 0.96, q[4], q[5].map((v) => v * 0.75), 1.2]), 'couzon-touffes', 1500, false);
   pose(clumpFarGeometry(), touffe, accroches.map((q) => [...q.slice(0, 5), q[5].map((v) => v * 0.62), 1.2]), 'couzon-accroches', 500, false);
