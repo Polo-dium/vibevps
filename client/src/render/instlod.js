@@ -7,6 +7,9 @@
 // Réévalué 2 à 3 fois par seconde (assez pour un avion à 200 km/h).
 
 const all = [];
+// hauteur de vol au-dessus de la ville (0 au sol ; world/couronne.js) : à 800 m d'altitude, les bancs et les stores
+// d'en dessous sont à 800 m, pas à 0 — ils partaient tous au GPU pour moins d'un pixel
+export const vol = { h: 0 };
 
 // maxD : nombre ou fonction (ex. () => ctx.viewDistance)
 export function lodInstances(im, { minD = 0, maxD = 400, vers = null } = {}) { // vers(p) : position du joueur dans le repère de la série
@@ -88,9 +91,10 @@ function trier(e, p, force = false) {
   if (!e.mats) capture(e);
   const maxD = typeof e.maxD === 'function' ? e.maxD() : e.maxD;
   // on ne refait le tri que si l'on a bougé (ou la portée changé)
-  if (!force && Math.abs(p.x - e.px) + Math.abs(p.z - e.pz) < 6 && maxD === e.lastMax) return;
-  e.px = p.x; e.pz = p.z; e.lastMax = maxD;
-  const lo = e.minD * e.minD, hi = maxD * maxD;
+  if (!force && Math.abs(p.x - e.px) + Math.abs(p.z - e.pz) < 6 && maxD === e.lastMax && Math.abs(vol.h - (e.ph ?? 0)) < 12) return;
+  e.px = p.x; e.pz = p.z; e.lastMax = maxD; e.ph = vol.h;
+  const lo = e.minD * e.minD - vol.h * vol.h, hi = maxD * maxD - vol.h * vol.h;
+  if (hi <= 0) { e.im.count = 0; return; }
   const dst = e.im.instanceMatrix.array, cdst = e.im.instanceColor?.array;
   let k = 0;
   if (e.cells) {

@@ -12,6 +12,9 @@ import { BED_Y, WATER_Y } from './city.js';
 import { state } from '../state.js';
 import { cadre } from '../cadre.js';
 import { currentSeason } from './seasons.js';
+import { CHAMPS, MASQUE, TUILE_VILLE } from './lyonLoin.js';
+import { vol } from '../render/instlod.js';
+import { setFarCut } from '../render/atmosphere.js';
 
 const ZERO = 168; // altitude (NGF) du sol plat de Lyon dans le jeu (shared/airs.js : même référence)
 const PLAINE = BED_Y - 0.6, TUILE = 1024;
@@ -25,7 +28,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   const B = ctx.worldBound, solLyon = ctx.terrainHeight;
   const C = { etat: 'repos', erreur: null, ms: 0, triangles: 0 };
   const G = new THREE.Group(); G.name = 'couronne'; Object.assign(G.userData, { noCull: true, noTile: true }); scene.add(G); G.updateMatrixWorld(true);
-  const mettre = (o) => { Object.assign(o.userData, { noCull: true, noTile: true, noShadow: true }); THREE.Object3D.prototype.add.call(G, o); };
+  const GL = new THREE.Group(); GL.name = 'lyon-loin'; Object.assign(GL.userData, { noCull: true, noTile: true, horsPanorama: true }); scene.add(GL); GL.updateMatrixWorld(true); // (la vraie ville, en léger, au-delà de la portée de vue : lyonLoin.js)
+  const mettre = (o) => { Object.assign(o.userData, { noCull: true, noTile: true, noShadow: true }); THREE.Object3D.prototype.add.call(o.userData.lyon ? GL : G, o); };
   const tranches = []; const souffle = creerSouffle(() => globalThis.__orBudget ?? (state.driving ? 4 : 5), (ms) => { if (tranches.length < 20000) tranches.push(ms); });
   const file = []; let attente = false; const vus = new Set();
   let D = null, L0, L1, N, PAS, alt, niv;
@@ -33,7 +37,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   // ---------- hauteurs
   const U = {
     uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
-    uCB: { value: B }, uCOr: { value: new THREE.Vector4(0, 0, 0, 0) }, uCCar: { value: new THREE.Vector4(0, 0, 0, 0) }, // (repris par les Monts d'Or : le sol jusqu'au bout du raccord, le bâti dans leur carré ; x0, x1, z0, z1)
+    uCB: { value: B }, uCOr: { value: new THREE.Vector4(0, 0, 0, 0) }, uCCar: { value: new THREE.Vector4(0, 0, 0, 0) }, uLy: { value: new THREE.Vector4(0, 0, 0, 0) }, uLyM: { value: null }, // (uLy : la vraie ville est dessinée dans ce cercle — x, z, rayon ; repris par les Monts d'Or : le sol jusqu'au bout du raccord, le bâti dans leur carré ; x0, x1, z0, z1)
   };
   const lireG = (g, x, z) => { const u = Math.max(0, Math.min(N - 1.001, (x + L1) / PAS)), v = Math.max(0, Math.min(N - 1.001, (z + L1) / PAS)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * N + i; return (g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + N] * (1 - a) + g[k + N + 1] * a) * b - ZERO; };
   const dehors = (x, z) => Math.max(Math.abs(x), Math.abs(z)) - B;
@@ -60,7 +64,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- matière du sol : photo aérienne (nette jusqu'à 8 km, floue au-delà), grain de près, nuit, fleuves percés
   const PARS = `
-    uniform sampler2D uCPres, uCLoin, uCEau; uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr; varying vec3 vCW;
+    uniform sampler2D uCPres, uCLoin, uCEau; uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
     float cH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + 1.0), f.x), f.y); }
     float cEau(vec2 p) { return texture2D(uCEau, p / (2.0 * uCDemi.y) + 0.5).r * 255.0 - 127.5; } // distance à l'eau (m), négative dedans
@@ -86,7 +90,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS.replace('float cH(', `${TON}\n    float cH(`)}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           ${trou && !nom ? 'if (uCOr.y > uCOr.x && vCW.x > uCOr.x && vCW.x < uCOr.y && vCW.z > uCOr.z && vCW.z < uCOr.w) discard;' : ''}
-          float cSd = cEau(vCW.xz); if (cSd < 1.5) discard;`)
+          ${nom === 'lyon' ? 'if (distance(vCW.xz, uLy.xy) + uLy.w * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) < uLy.z) discard;' : ''}
+          float cSd = cEau(vCW.xz); if (cSd < ${nom === 'lyon' ? '-7.0' : '1.5'}) discard;`) // (dans Lyon la berge des deux cartes diffère de quelques mètres : la photo passe sous l'eau, sinon un filet de ciel)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 cSol = cPhoto(vCW.xz); cSol = mix(cSol, vec3(0.055, 0.075, 0.035), 0.55 * smoothstep(26.0, 6.0, cSd)); // (berges plantées)
           diffuseColor.rgb = cSol * mix(1.0, 0.32, uCNuit);`);
@@ -152,12 +157,17 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     q(h[0], f1, h[1], h[0], f0, f1, h[2], f0, h[3], h[2], f1, f0, h[1], f1, h[2], h[3], f0, h[0]);
     return new Float32Array(p);
   }
+  const matiereBati = (lyon) => {
   const mBati = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  mBati.defines = { NO_SNOW: '' };
+  mBati.defines = lyon ? { NO_SNOW: '', LYON: '' } : { NO_SNOW: '' };
   mBati.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 iP; attribute float iY; attribute vec4 iD, iC; uniform vec4 uCCar; varying vec3 vBc; varying vec4 vBf; varying float vBh;`)
+      attribute vec2 iP; attribute float iY; attribute vec4 iD, iC; uniform vec4 uCCar;
+      #ifdef LYON
+      attribute vec4 iW; attribute vec2 iT; uniform sampler2D uLyM; varying vec3 vBw;
+      #endif
+       varying vec3 vBc; varying vec4 vBf; varying float vBh;`)
       .replace('#include <begin_vertex>', `
         float bG = floor(iC.x * 255.0 + 0.5), bPente = step(4.0, bG); vec4 bD = iD * 255.0; float bL = bD.x, bW = bD.y * 0.5, bA = bD.z / 256.0 * 3.14159265, bHt = bD.w * 0.5;
         vec2 bO = iP * 0.5; float toit = step(1.2, position.y), faite = step(1.8, position.y);
@@ -166,16 +176,30 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         float debord = toit * (1.0 - faite) * bPente * 0.35; q.x += sign(position.x) * debord; q.z += sign(position.z) * debord;
         float bc = cos(bA), bs = sin(bA); vec3 transformed = vec3(q.x * bc - q.z * bs + bO.x, q.y + iY, q.x * bs + q.z * bc + bO.y);
         if (uCCar.y > uCCar.x && bO.x > uCCar.x && bO.x < uCCar.y && bO.y > uCCar.z && bO.y < uCCar.w) transformed = vec3(0.0, -900.0, 0.0);
+        #ifdef LYON
+        vBw = pow(iW.xyz, vec3(2.2)); if (texelFetch(uLyM, ivec2(iT + 0.5), 0).r > 0.5) transformed = vec3(0.0, -900.0, 0.0); // (sa vraie tuile est dessinée)
+        #endif
         vBc = pow(iC.yzw, vec3(2.2)); float bN = step(0.49, abs(position.z)) ; vBf = vec4(0.0, q.y, toit, mod(bG, 4.0)); vBh = fract(sin(dot(iP, vec2(12.9898, 78.233))) * 43758.5453);
         vBf.x = gl_VertexID < 24 ? ((gl_VertexID / 6) % 2 == 0 ? q.x : q.z) : 0.0;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uCNuit; varying vec3 vBc; varying vec4 vBf; varying float vBh; float cH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`)
+      uniform float uCNuit; varying vec3 vBc; varying vec4 vBf;
+      #ifdef LYON
+      varying vec3 vBw;
+      #endif
+      varying float vBh; float cH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float bLum = 0.0;
+        #ifdef LYON
+        if (vBf.z > 0.5) diffuseColor.rgb = vBc * vec3(0.60, 0.58, 0.57); // (la vraie couverture a ses tuiles et ses joints sombres : relevé sur les mêmes vues)
+        #else
         if (vBf.z > 0.5) diffuseColor.rgb = pow(vBc, vec3(0.86)) * vec3(1.16, 1.06, 0.95) * mix(1.0, 0.5, uCNuit);
+        #endif
         else {
           vec3 e = vBh < 0.30 ? vec3(0.62, 0.55, 0.43) : vBh < 0.55 ? vec3(0.60, 0.57, 0.52) : vBh < 0.75 ? vec3(0.66, 0.50, 0.36) : vBh < 0.9 ? vec3(0.50, 0.50, 0.49) : vec3(0.68, 0.64, 0.58);
           if (vBf.w > 1.5) e = mix(vec3(0.46, 0.47, 0.49), e, 0.25);
+          #ifdef LYON
+          e = vBw * 0.80;
+          #endif
           vec2 u = vec2(vBf.x / 2.9, vBf.y / 3.0), f = fract(u); float px = max(length(dFdx(u)), length(dFdy(u))), net = 1.0 - smoothstep(0.35, 1.0, px);
           float fen = smoothstep(0.24, 0.28, f.x) * smoothstep(0.76, 0.72, f.x) * smoothstep(0.26, 0.30, f.y) * smoothstep(0.86, 0.82, f.y) * step(0.0, vBf.y);
           if (vBf.w > 1.5) fen = smoothstep(0.42, 0.46, f.y) * smoothstep(0.88, 0.84, f.y) * step(0.0, vBf.y);
@@ -189,10 +213,14 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.70, 0.38) * bLum * uCNuit * 0.9;');
   };
-  mBati.customProgramCacheKey = () => 'couronne-bati'; mBati.userData.noSeason = true;
+  mBati.customProgramCacheKey = () => `couronne-bati${lyon ? '-lyon' : ''}`; mBati.userData.noSeason = true;
+  return mBati; };
+  const mBati = matiereBati(false);
   const tuiles = []; let BD = null; // BD : { n, P (Int16 x, z), O (octets) }
   const pris = (x, z, r) => ctx.colliders.nearby(x, z, r + 4).some((c) => !c.car && !c.couronne && (c.maxY ?? 9) > (c.minY ?? 0) + 1.2 && c.minX < x + r && c.maxX > x - r && c.minZ < z + r && c.maxZ > z - r); // (déjà bâti par la carte : gare, tunnel…)
   const baseDe = (x, z) => { const h = ctx.terrainHeight(x, z); return dehors(x, z) < 0 ? h : C.hauteurRaccord?.(x, z) ?? maille(x, z); };
+  // l'aérodrome de l'Est (aviation.js) est dans la carte, sans mur : ni maison ni route sur la piste, et ses bouts dégagés
+  const A = ctx.airport, surPiste = (x, z, r = 0) => !!A && Math.abs(x - A.x + 8) < 44 + r && Math.abs(z - A.z) < 142 + r || !!A && Math.abs(x - A.x) < 24 + r && Math.abs(z - A.z) < 330 + r;
   function* batirBati(tampon) {
     const V = new DataView(tampon), n = V.getUint32(4, true), P = new Int16Array(n * 2), O = new Uint8Array(tampon), T = new Map();
     for (let i = 0; i < n; i++) { if (!(i & 4095)) yield; const o = 8 + i * 12; P[i * 2] = V.getInt16(o, true); P[i * 2 + 1] = V.getInt16(o + 2, true); const k = Math.floor((P[i * 2] / 2 + 8192) / TUILE) * 32 + Math.floor((P[i * 2 + 1] / 2 + 8192) / TUILE); (T.get(k) ?? T.set(k, []).get(k)).push(i); }
@@ -202,7 +230,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       const iP = new Int16Array(l.length * 2), iY = new Float32Array(l.length), iD = new Uint8Array(l.length * 4), iC = new Uint8Array(l.length * 4), seuil = [0, 0]; let m = 0, hMax = 0;
       for (let q = 0; q < l.length; q++) {
         if (!(q & 63)) yield; const i = l[q], o = 8 + i * 12, x = P[i * 2] / 2, z = P[i * 2 + 1] / 2, a = O[o + 4], b = O[o + 5] / 2, an = (O[o + 6] / 256) * Math.PI, h = O[o + 7] / 2, d = dehors(x, z);
-        if (d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
+        if (surPiste(x, z, Math.max(a, b) / 2) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
         const c = Math.cos(an), s = Math.sin(an); let y = 1e9; for (const [u, v] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) y = Math.min(y, baseDe(x + u * a * c - v * b * s, z + u * a * s + v * b * c));
         iP[m * 2] = P[i * 2]; iP[m * 2 + 1] = P[i * 2 + 1]; iY[m] = y; iD.set(O.subarray(o + 4, o + 8), m * 4); iC.set(O.subarray(o + 8, o + 12), m * 4); m++; hMax = Math.max(hMax, y + h);
         const vol = a * b * h; if (vol > 900) seuil[0] = m; if (vol > 5000) seuil[1] = m;
@@ -215,7 +243,38 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     }
   }
   const poids = qualite?.() === 'bas' ? 0.55 : qualite?.() === 'moyen' ? 0.8 : 1;
-  function trierTuiles(x, y, z) { for (const t of tuiles) { const d = Math.max(0, Math.hypot(t.tx - x, t.tz - z) - TUILE * 0.6), k = d / poids; const n = k < 1700 ? t.n : k < 4200 ? t.seuil[0] : k < 11000 ? t.seuil[1] : 0; t.M.visible = n > 0 && !cache; if (n) t.M.geometry.instanceCount = n; } for (const [M, a, b] of rubans) M.visible = Math.hypot(a - x, b - z) - 1450 < 3600 * poids; }
+  function trierTuiles(x, y, z) { for (const t of tuiles) { const d = Math.max(0, Math.hypot(t.tx - x, t.tz - z) - TUILE * 0.6), k = d / poids; if (t.lyon) { const dx = Math.abs(t.tx - x) + TUILE / 2, dz = Math.abs(t.tz - z) + TUILE / 2; if (Math.hypot(dx, dz) < (ctx.viewDistance ?? 0) - TUILE_VILLE) { t.M.visible = false; continue; } } // (toute en vraie ville)
+      const n = k < 1700 ? t.n : k < 4200 ? t.seuil[0] : k < 11000 ? t.seuil[1] : 0; t.M.visible = n > 0 && !cache; if (n) t.M.geometry.instanceCount = n; } for (const [M, a, b] of rubans) M.visible = Math.hypot(a - x, b - z) - 1450 < 3600 * poids; }
+
+  // ---------- LYON VU DE LOIN (lyonLoin.js) : sol en photo sur le vrai relief, immeubles en pavés
+  const carnet = ctx.lyonLoin ?? null;
+  function* batirLyon() {
+    if (!carnet) return; const n = 200, pas = (2 * B) / n, w = n + 1, H = new Float32Array(w * w), mat = peindre(new THREE.MeshLambertMaterial({ color: 0xffffff }), { trou: false, nom: 'lyon' }), eau = ctx.waterMask;
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { if (!(i & 31)) yield; const x = Math.max(-B + 1, Math.min(B - 1, i * pas - B)), z = Math.max(-B + 1, Math.min(B - 1, j * pas - B)); H[j * w + i] = eau?.isWater(x, z) ? WATER_Y - 0.6 : solLyon(x, z) - 0.3; }
+    const T = 25; for (let tj = 0; tj < n; tj += T) for (let ti = 0; ti < n; ti += T) {
+      yield; const pos = [], nor = [], idx = [], q = T + 1, h = (a, b) => H[Math.max(0, Math.min(n, b)) * w + Math.max(0, Math.min(n, a))];
+      for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const a = ti + i, b = tj + j, nx = h(a - 1, b) - h(a + 1, b), nz = h(a, b - 1) - h(a, b + 1), l = Math.hypot(nx, 2 * pas, nz); pos.push(a * pas - B, h(a, b), b * pas - B); nor.push(nx / l, (2 * pas) / l, nz / l); }
+      for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) { const k = j * q + i; idx.push(k, k + q, k + 1, k + 1, k + q, k + q + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.name = `lyon-loin-sol-${ti / T}-${tj / T}`; m.userData.lyon = true; sols.push({ m, x: (ti + T / 2) * pas - B, z: (tj + T / 2) * pas - B, r: T * pas * 0.7072 }); file.push(m); C.triangles += idx.length / 3;
+    }
+    const M = new THREE.DataTexture(carnet.masque, MASQUE, MASQUE, THREE.RedFormat); M.needsUpdate = true; U.uLyM.value = M;
+    const E = carnet.L, F = CHAMPS, K = new Map(), mur = matiereBati(true), base = new THREE.BufferAttribute(geoMaison(), 3); C.paves = E.length / F;
+    for (let i = 0; i < E.length; i += F) { if (!(i % (F * 2048))) yield; const k = Math.floor(E[i] / TUILE + 32) * 64 + Math.floor(E[i + 1] / TUILE + 32); (K.get(k) ?? K.set(k, []).get(k)).push(i); }
+    for (const [k, l] of K) {
+      yield; l.sort((a, b) => E[b + 2] * E[b + 3] * E[b + 6] - E[a + 2] * E[a + 3] * E[a + 6]); const m = l.length, tx = (Math.floor(k / 64) - 31.5) * TUILE, tz = ((k % 64) - 31.5) * TUILE;
+      const iP = new Int16Array(m * 2), iY = new Float32Array(m), iD = new Uint8Array(m * 4), iC = new Uint8Array(m * 4), iW = new Uint8Array(m * 4), iT = new Uint8Array(m * 2), seuil = [0, 0]; let hMax = 0;
+      l.forEach((e, q) => {
+        const o = (v) => Math.max(0, Math.min(255, Math.round(v))), c = E[e + 8], c2 = E[e + 9], vol = E[e + 2] * E[e + 3] * E[e + 6]; iP[q * 2] = Math.round(E[e] * 2); iP[q * 2 + 1] = Math.round(E[e + 1] * 2); iY[q] = E[e + 5]; hMax = Math.max(hMax, E[e + 5] + E[e + 6]);
+        iD.set([o(E[e + 2]), o(E[e + 3] * 2), Math.round((((E[e + 4] / Math.PI) % 1) + 1) * 256) % 256, o(E[e + 6] * 2)], q * 4); iC.set([E[e + 7], c >> 16, (c >> 8) & 255, c & 255], q * 4); iW.set([c2 >> 16, (c2 >> 8) & 255, c2 & 255, 0], q * 4); iT[q * 2] = E[e + 10] % MASQUE; iT[q * 2 + 1] = Math.floor(E[e + 10] / MASQUE); if (vol > 700) seuil[0] = q + 1; if (vol > 4000) seuil[1] = q + 1;
+      });
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', base); for (const [nom, t, d, nrm] of [['iP', iP, 2], ['iY', iY, 1], ['iD', iD, 4, true], ['iC', iC, 4, true], ['iW', iW, 4, true], ['iT', iT, 2]]) g.setAttribute(nom, new THREE.InstancedBufferAttribute(t, d, !!nrm));
+      g.instanceCount = m; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx, hMax / 2, tz), TUILE * 0.75 + hMax / 2 + 60);
+      const O = new THREE.Mesh(g, mur); O.name = `lyon-loin-bati-${tx}-${tz}`; O.visible = false; O.userData.lyon = true; tuiles.push({ M: O, tx, tz, n: m, seuil, lyon: true }); file.push(O);
+    }
+    E.length = 0; file.push('lyon');
+  }
+  const sols = [];
 
   // ---------- bois : les mêmes arbres que les collines de Lyon, autour de l'œil
   let bois = null, arbres = [], plante = null, px0 = 1e9, pz0 = 1e9;
@@ -261,9 +320,11 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       for (let i = 2; i + 1 < r.length; i += 2) { if (P.length) { const [a, b] = P[P.length - 1], l = Math.hypot(r[i] - a, r[i + 1] - b), n = Math.ceil(l / 22); for (let q = 1; q < n; q++) P.push([a + ((r[i] - a) * q) / n, b + ((r[i + 1] - b) * q) / n]); } P.push([r[i], r[i + 1]]); }
       if (P.length < 2) continue; const m = P[P.length >> 1], k = Math.floor((m[0] + 8192) / TR) * 16 + Math.floor((m[1] + 8192) / TR); if (!T.has(k)) T.set(k, { p: [], a: [], i: [], x: (Math.floor((m[0] + 8192) / TR) + 0.5) * TR - 8192, z: (Math.floor((m[1] + 8192) / TR) + 0.5) * TR - 8192 });
       const G2 = T.get(k); let s = 0;
+      let coupe = true;
       P.forEach(([x, z], q) => {
+        if (surPiste(x, z, w)) { coupe = true; return; }
         const a = P[Math.max(0, q - 1)], b = P[Math.min(P.length - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (q) s += Math.hypot(x - P[q - 1][0], z - P[q - 1][1]);
-        const o = G2.p.length / 3; for (const e of [-1, 1]) { const X = x + nx * w * e, Z = z + nz * w * e; G2.p.push(X, Math.max(baseDe(X, Z), baseDe(x, z)) + (dehors(X, Z) < 0 ? 0.07 : 0.22), Z); G2.a.push(e, s, w); } if (q) G2.i.push(o - 2, o - 1, o, o - 1, o + 1, o);
+        const o = G2.p.length / 3; for (const e of [-1, 1]) { const X = x + nx * w * e, Z = z + nz * w * e; G2.p.push(X, Math.max(baseDe(X, Z), baseDe(x, z)) + (dehors(X, Z) < 0 ? 0.07 : 0.22), Z); G2.a.push(e, s, w); } if (!coupe) G2.i.push(o - 2, o - 1, o, o - 1, o + 1, o); coupe = false;
       });
     }
     for (const t of T.values()) {
@@ -277,7 +338,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   function* batirLampes() {
     const pos = [], col = [];
     for (const r of D.routes) { if (!(pos.length % 97)) yield; const imp = r[0], pas = imp < 3 ? 34 : imp < 5 ? 44 : 60, off = r[1] / 4 + 1; let acc = 0, c = 1;
-      for (let i = 2; i + 3 < r.length; i += 2) { const dx = r[i + 2] - r[i], dz = r[i + 3] - r[i + 1], l = Math.hypot(dx, dz); if (l < 0.1) continue; let t = pas - acc; for (; t < l; t += pas) { c = -c; const x = r[i] + (dx * t - dz * off * c) / l, z = r[i + 1] + (dz * t + dx * off * c) / l; if (dehors(x, z) < 0) continue; const h = hach(Math.round(x), Math.round(z)), K = h < 0.3 ? [0.82, 0.88, 1] : h < 0.7 ? [1, 0.62, 0.25] : [1, 0.78, 0.48], k = (imp < 4 ? 1 : 0.7) * (0.7 + 0.5 * h); pos.push(x, baseDe(x, z) + 6, z); col.push(K[0] * k, K[1] * k, K[2] * k); } acc = l - (t - pas); } }
+      for (let i = 2; i + 3 < r.length; i += 2) { const dx = r[i + 2] - r[i], dz = r[i + 3] - r[i + 1], l = Math.hypot(dx, dz); if (l < 0.1) continue; let t = pas - acc; for (; t < l; t += pas) { c = -c; const x = r[i] + (dx * t - dz * off * c) / l, z = r[i + 1] + (dz * t + dx * off * c) / l; if (dehors(x, z) < 0 || surPiste(x, z)) continue; const h = hach(Math.round(x), Math.round(z)), K = h < 0.3 ? [0.82, 0.88, 1] : h < 0.7 ? [1, 0.62, 0.25] : [1, 0.78, 0.48], k = (imp < 4 ? 1 : 0.7) * (0.7 + 0.5 * h); pos.push(x, baseDe(x, z) + 6, z); col.push(K[0] * k, K[1] * k, K[2] * k); } acc = l - (t - pas); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); C.lampes = pos.length / 3;
     const M = new THREE.ShaderMaterial({ uniforms: { uN: U.uCNuit, uS: (C.uS = { value: 500 }), uCCar: U.uCCar }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute vec3 color; uniform float uN, uS; uniform vec4 uCCar; varying vec3 vC; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z, px = clamp(2.6 * uS / max(d, 1.0), 1.5, 9.0), a = exp(-d / 6500.0) * uN * min(1.0, px / 2.0); if (uCCar.y > uCCar.x && position.x > uCCar.x && position.x < uCCar.y && position.z > uCCar.z && position.z < uCCar.w) a = 0.0; vC = color * a; gl_PointSize = a > 0.003 ? px : 0.0; gl_Position = projectionMatrix * mv; }',
@@ -301,13 +362,14 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     { const c = document.createElement('canvas'); c.width = c.height = 2048; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bo, 0, 0); bois = new Uint8Array(2048 * 2048); for (let j = 0; j < 2048; j += 128) { const s = g.getImageData(0, j, 2048, 128).data; for (let i = 0; i < 2048 * 128; i++) bois[j * 2048 + i] = s[i * 4]; const w = souffle(); if (w) await w; } c.width = c.height = 1; }
     for (const t of [U.uCPres.value, U.uCLoin.value, U.uCEau.value]) { renderer.initTexture(t); await new Promise((r) => setTimeout(r, 30)); } souffle.repartir();
     await derouler(batirSol(), souffle); await derouler(batirEau(), souffle); file.push('anciens'); preparerBois();
-    await derouler(batirBati(tampon), souffle); await derouler(batirRoutes(), souffle); await derouler(batirLampes(), souffle); D.routes = null;
+    await derouler(batirLyon(), souffle); await derouler(batirBati(tampon), souffle); await derouler(batirRoutes(), souffle); await derouler(batirLampes(), souffle); D.routes = null;
     C.etat = 'pret'; C.ms = Math.round(performance.now() - t0);
   })().catch((e) => { console.error('[couronne]', e); C.erreur = String(e?.stack ?? e); C.etat = 'echec'; }));
 
   function poser() {
     if (attente || !file.length) return; const o = file[0];
     if (o === 'anciens') { file.shift(); anciens(); return; }
+    if (o === 'lyon') { file.shift(); C.lyon = true; if (C.dessous) { C.dessous.removeFromParent(); C.dessous.geometry.dispose(); C.dessous = null; } return; }
     if (!vus.has(o.material.uuid + !!o.isInstancedMesh)) {
       vus.add(o.material.uuid + !!o.isInstancedMesh); attente = true; const progs = new Set(); ctx.compilerPhoto?.([o], progs); const a = renderer.getRenderTarget();
       renderer.setRenderTarget(cible?.() ?? null); try { compilerLot(renderer, [o], camera, scene, progs); } finally { renderer.setRenderTarget(a); } attendrePrets(renderer, progs, 8000).then(() => { attente = false; }); return;
@@ -319,7 +381,17 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   C.cacher = (sol, carre) => { U.uCOr.value.set(...(sol ?? [0, 0, 0, 0])); U.uCCar.value.set(...(carre ?? [0, 0, 0, 0])); px0 = 1e9; };
   /** la hauteur du sol a changé dans une région : on y repose les bâtiments */
   C.refaire = async (dans) => { for (const t of tuiles) { if (!dans(t.tx, t.tz)) continue; const a = t.M.geometry.attributes, P = a.iP.array, Q = a.iD.array; for (let i = 0; i < t.n; i++) { if (!(i & 63)) { const w = souffle(); if (w) await w; } const x = P[i * 2] / 2, z = P[i * 2 + 1] / 2; if (dehors(x, z) <= 0) continue; const L = Q[i * 4] / 2, W = Q[i * 4 + 1] / 4, an = (Q[i * 4 + 2] / 256) * Math.PI, c = Math.cos(an), s = Math.sin(an); let y = 1e9; for (const [u, v] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) y = Math.min(y, baseDe(x + u * L * c - v * W * s, z + u * L * s + v * W * c)); a.iY.array[i] = y; } a.iY.needsUpdate = true; } };
-  let t = 0, depuis = 0, cache = false, plan = null;
+  let t = 0, depuis = 0, cache = false, plan = null, tH = 0;
+  /** en l'air (avion, jetpack haut, parachute) : plus de 110 m au-dessus du sol, jusqu'à 60 m en redescendant */
+  C.enVol = false; C.lyon = false; C.clair = 0;
+  /** la vraie ville s'arrête à `r` mètres de l'œil, la légère prend la suite (appelé à chaque image) */
+  function couper(p) {
+    const on = C.lyon && !cache && !ctx.villePhoto?.(); if (GL.visible !== on) GL.visible = on; C.lyonVisible = on; if (!on) return false;
+    const r = Math.max(200, (ctx.viewDistance ?? 800) - 90), W = Math.min(160, r * 0.14); U.uLy.value.set(p.x, p.z, r - W / 2, W); setFarCut(p, -(r - W / 2), ctx.camera?.position ?? camera.position, W);
+    if (carnet.sale) { carnet.sale = false; U.uLyM.value.needsUpdate = true; }
+    for (const s of sols) s.m.visible = Math.hypot(s.x - p.x, s.z - p.z) + s.r > r - W; return true;
+  }
+  C.couper = couper;
   const v2 = new THREE.Vector2();
   ctx.updatables.push((dt) => {
     const p = controls.position; depuis += dt;
@@ -329,7 +401,9 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     U.uCNuit.value = lisse(0.25, 0.75, ctx.env?.night ?? 0); if (C.points) { C.points.visible = U.uCNuit.value > 0.02; renderer.getDrawingBufferSize(v2); C.uS.value = v2.y / 2 / Math.tan((camera.fov * Math.PI) / 360); }
     // la photo aérienne sous Lyon : vue de l'extérieur ou de très haut seulement (dedans, elle cacherait celle de farCity.js)
     if (C.dessous) C.dessous.visible = dehors(p.x, p.z) > 250 || p.y > 1100;
-    if ((t += dt) < 0.4) return; t = 0; trierTuiles(p.x, p.y, p.z);
+    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0), v = !ctx.inHiFi && h > (C.enVol ? 60 : 110); vol.h = v ? h : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
+    if (C.lyon && C.clair < 1) { C.clair = Math.min(1, C.clair + dt / 4); ctx.refairePortee?.(); } // (la brume se lève en quatre secondes, pas d'un coup)
+    if ((t += dt) < (C.enVol ? 0.2 : 0.4)) return; t = 0; trierTuiles(p.x, p.y, p.z);
     if (arbres.length && !plan && Math.hypot(p.x - px0, p.z - pz0) > 260 && Math.max(Math.abs(p.x), Math.abs(p.z)) > B - 2200) { px0 = p.x; pz0 = p.z; plan = derouler(planter(p.x, p.z), souffle).catch((e) => console.error(e)).then(() => { plan = null; }); }
   });
   C.stats = () => ({ etat: C.etat, ms: C.ms, erreur: C.erreur, file: file.length, triangles: C.triangles, batiments: C.batiments, colliders: C.colliders, arbres: C.arbres, lampes: C.lampes, tranches: tranches.length, pires: [...tranches].sort((a, b) => b - a).slice(0, 8).map(Math.round) });

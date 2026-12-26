@@ -528,6 +528,7 @@ async function boot() {
   // rythme — ce qui sort de la brume est déjà prêt. `?nobrume` = l'ancien
   // départ, portée complète d'emblée.
   let viewCap = null;
+  const VOL_PORTEE = Number(new URLSearchParams(location.search).get('vol')) || 1000, SOL_PORTEE = Number(new URLSearchParams(location.search).get('sol')) || 1700; // (?vol= ?sol= : essais)
   let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
     if (!ctx.worldBound) return; // monde procédural : rien à borner
@@ -542,16 +543,21 @@ async function boot() {
     }
     let view = Math.min(preset.viewDistance * viewScale, ctx.worldBound * 2);
     if (viewCap && preset.viewDistance >= 1500) view = Math.min(view, viewCap);
+    // VILLE LÉGÈRE (couronne.js, lyonLoin.js) : au-delà de la portée il y a de nouveau une ville, on peut
+    // donc raccourcir la vraie — beaucoup en l'air (on la survole vite et on la voit tout entière)
+    const loin = ctx.couronne?.lyon ? ctx.couronne : null;
+    if (loin) view = Math.min(view, loin.enVol ? (preset.viewDistance >= 1500 ? VOL_PORTEE : preset.viewDistance) : preset.viewDistance >= 1500 ? SOL_PORTEE : Infinity);
     ctx.viewDistance = view;
     // Rendu plat au-delà de la portée (paliers sans grande portée) : ce qui
     // est loin est net, la brume peut donc être celle d'une portée bien plus
     // longue (world/farCity.js)
-    const farOn = !!farCity && preset.viewDistance < 1500 && !new URLSearchParams(location.search).has('noloin');
+    const farOn = !!farCity && preset.viewDistance < 1500 && !loin?.enVol && !new URLSearchParams(location.search).has('noloin');
     farCity?.setEnabled(farOn);
-    farCity?.setReflectHigh(preset.viewDistance >= 1500 && !new URLSearchParams(location.search).has('noreflet'));
+    farCity?.setReflectHigh(preset.viewDistance >= 1500 && !loin?.enVol && !new URLSearchParams(location.search).has('noreflet'));
     // Densité de RÉFÉRENCE du palier : la pluie la multiplie sans l'écraser
     // (voir world/weather.js), d'où le passage par ctx.
-    const density = fogDensityFor(farOn ? Math.max(view, FAR_FOG_VIEW) : view);
+    const density = loin && !farOn ? 1 / (1 / fogDensityFor(preset.viewDistance >= 1500 ? preset.viewDistance * viewScale : FAR_FOG_VIEW) * (1 - loin.clair) + (1 / fogDensityFor(FAR_FOG_VIEW)) * loin.clair)
+      : fogDensityFor(farOn ? Math.max(view, FAR_FOG_VIEW) : view);
     ctx.fogBaseDensity = density;
     if (scene.fog instanceof THREE.FogExp2) scene.fog.density = density;
     else scene.fog = new THREE.FogExp2(scene.fog?.color ?? skyColor, density);
@@ -2024,7 +2030,7 @@ async function boot() {
   let tileTimer = 0;
   const cullGrandes = (dt) => {
     if ((tileTimer -= dt) > 0) return;
-    tileTimer = 0.5;
+    tileTimer = ctx.couronne?.enVol ? 0.15 : 0.5; // (en avion : 100 m toutes les demi-secondes)
     cullTiles(controls.position, ctx.viewDistance ?? 99999);
   };
   ctx.updatables.push(cullGrandes);
@@ -2033,6 +2039,7 @@ async function boot() {
   const cullInst = (dt) => updateInstanceLods(dt, controls.position);
   ctx.updatables.push(cullInst);
   cullers.push(cullInst);
+  ctx.refairePortee = () => applyViewDistance(quality.preset); // (world/couronne.js : ville légère prête, décollage, atterrissage)
   if (window.__game) window.__game.culler = culler; // hook de debug (?debug)
   // Ville lointaine : photo à 360° de ce qui est au-delà de la portée de vue
   if (ctx.worldBound) {
