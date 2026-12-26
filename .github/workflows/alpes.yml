@@ -1,0 +1,34 @@
+# Relief et photo de Lyon au Mont Blanc (tools/alpes/alpes.py), d’après la Géoplateforme de
+# l'IGN, joignable d'ici seulement. Publié sur `alpes-data` (historique écrasé).
+name: Alpes vues du ciel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [donnees/alpes]
+    paths: [tools/alpes/**, .github/workflows/alpes.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  alpes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy scipy pillow shapely
+      - run: python3 tools/alpes/alpes.py sortie
+      - name: Publier sur la branche alpes-data
+        run: |
+          cd sortie
+          git init -q
+          git checkout -q -b alpes-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Alpes ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" alpes-data
