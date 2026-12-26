@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { creerBombe, orienterBombe } from './guidage.js';
 import { pasBombe } from '../../../shared/guidage.js';
 import { makeTextTexture } from './utils.js';
+import { CAP, PLACES, Y as Y_BRON } from '../../../shared/bron.js';
+import { BORD, HELICE, RAFALE, mach } from '../player/vol.js';
 import { MAP } from './mapScale.js';
 import { creerRafale, OEIL_RAFALE } from './rafale.js';
 import { creerSouffle, majSouffle } from '../player/chargeG.js';
@@ -313,7 +315,18 @@ export function buildBannerPlane(ctx) {
 }
 
 // --- L'aérodrome de l'Est + avions pilotables ------------------------------
+/** vraie ville avec le pays autour (couronne.js) : l'aérodrome est à Bron, à sa vraie place (bron.js bâtit le décor) */
+export const aBron = (ctx) => !ctx.ville && !!ctx.worldBound && !!ctx.terrainMesh && !new URLSearchParams(location.search).has('nocouronne');
+function buildBron(ctx) {
+  const [ax, az] = PLACES.arrivee; ctx.airport = { x: ax, z: az, bron: true, cap: CAP.est };
+  ctx.pois?.push({ id: 'aeroport', nom: 'Aérodrome de Lyon-Bron', emoji: '✈️', x: ax, z: az });
+  [0xd23b3b, 0x2e6fd8, 0x3da05a].forEach((c, i) => makeFlyablePlane(ctx, ...PLACES[`plane-${i}`], CAP.est, c, { id: `plane-${i}`, sol: Y_BRON }));
+  makeFlyablePlane(ctx, ...PLACES.mirage, CAP.est, 0xb7c4cf, { id: 'mirage', jet: true, sol: Y_BRON });
+  makeRemoteControlPlane(ctx, ...PLACES.rc, CAP.est, Y_BRON);
+}
+
 export function buildAirport(ctx) {
+  if (aBron(ctx)) { buildBron(ctx); return; }
   const bound = ctx.worldBound ?? 140;
   const big = bound > 600;
   const ax = big ? bound - 280 * MAP.k : 132; // bien à l'EST de la ville
@@ -435,10 +448,10 @@ export function buildAirport(ctx) {
   makeRemoteControlPlane(ctx, ax - 29, az - 45, -Math.PI / 2);
 }
 
-function makeRemoteControlPlane(ctx, px, pz, ry) {
+function makeRemoteControlPlane(ctx, px, pz, ry, sol = null) {
   const group = buildRcPlaneModel();
   group.scale.setScalar(1.5); // envergure ~1,5 m : le modèle se voit de loin
-  const ground = ctx.terrainHeight?.(px, pz) ?? 0;
+  const ground = sol ?? ctx.terrainHeight?.(px, pz) ?? 0;
   const launch = new THREE.Vector3(px, ground + 0.04, pz);
   let launchHeading = ry;
   group.position.copy(launch);
@@ -520,7 +533,7 @@ function makeRemoteControlPlane(ctx, px, pz, ry) {
   function startAt(x = px, z = pz, heading = ry) {
     if (controlling) return;
     launchHeading = heading;
-    launch.set(x, (ctx.terrainHeight?.(x, z) ?? 0) + 0.04, z);
+    launch.set(x, (sol != null && x === px && z === pz ? sol : ctx.terrainHeight?.(x, z) ?? 0) + 0.04, z);
     controlling = true;
     resetModel();
     refreshGateLabel();
@@ -623,12 +636,12 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
     // et sous l'aile haute du coucou pour la garder visible en plafond.
     // Rafale : siège sous la verrière (world/rafaleCockpit.js, visée tête haute).
     cockpit: jet ? OEIL_RAFALE : { x: 0, y: 1.74, z: -0.5 },
-    maxSpeed: jet ? 220 : 68,
+    maxSpeed: jet ? RAFALE.sol : 68, // (Rafale : la vraie, selon l'altitude — player/vol.js)
     acceleration: jet ? 1.05 : 0.72,
-    ceiling: plafond ?? (jet ? 900 : 520),
+    ceiling: plafond ?? (jet ? RAFALE.plafond : HELICE.plafond),
   };
   let driving = false, tenu = false, voilait = false, prevenu = false, classe = false;
-  const souffle = creerSouffle();
+  const souffle = creerSouffle(), mur = jet ? murDuSon(group) : null; let bordDit = 0;
   let gunCooldown = 0;
   let lastBombAt = -Infinity;
   const bombs = [];
@@ -690,6 +703,8 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
   if (id) {
     ctx.planes ??= {};
     ctx.planes[id] = { applyRemoteTake, applyRemotePark };
+    // reposé dans la campagne avant que son relief ne soit chargé : remis au niveau du sol (bron.js)
+    const avant = ctx.recalerAvions; ctx.recalerAvions = () => { avant?.(); if (!driving && !ditch && !remoteHeld) applyRemotePark(group.position.x, group.position.z, group.rotation.y); };
   }
 
   const gate = {
@@ -719,7 +734,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
         ctx.notify?.(jet
-          ? `✈️ Rafale : 790 km/h · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
+          ? `✈️ Rafale : gaz au-delà de 85 % = postcombustion, tu passes le mur du son · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {
         const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;
@@ -749,8 +764,9 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
   poserBorne(gy);
   ctx.interactables.push(gate);
 
-  ctx.abortRides?.push(() => {
-    if (driving) park();
+  ctx.abortRides?.push(() => { // (mort, voyage du menu : lâché en vol, il rentre à sa place au lieu de tomber dans la ville)
+    if (!driving) return; const haut = group.position.y > (ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0) + 5;
+    park(); if (haut) { applyRemotePark(); if (id) ctx.onPlanePark?.(id, px, pz, ry); }
   });
 
   car.dropBomb = () => {
@@ -861,6 +877,13 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
       ctx.onBrevet?.('avion');
     }
     pilote?.(car, group, dt);
+    // bord du pays : prévenu, puis ramené (vol.js)
+    const r = Math.hypot(q.x, q.z);
+    if (r > BORD.dit && ctx.worldBound && !ctx.ville) {
+      if (performance.now() - bordDit > 20000) { bordDit = performance.now(); ctx.notify?.('🧭 Tu sors du pays de Lyon : fais demi-tour, ou l’avion le fera pour toi.'); }
+      if (r > BORD.tourne && car.orientation) { let e = Math.atan2(q.x, q.z) - car.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); car.orientation.premultiply(_tour.setFromAxisAngle(_haut, Math.sign(e) * Math.min(Math.abs(e), 0.55 * dt))); }
+    }
+    mur?.maj(dt, mach(car.speed, Math.max(0, q.y)), car.thirdPerson, ctx);
     group.position.set(q.x, q.y, q.z);
     if (car.orientation) group.quaternion.copy(car.orientation);
     else group.rotation.set(car.pitch ?? 0, car.heading, car.roll ?? 0, 'YXZ');
@@ -877,6 +900,22 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
     }
   });
   return { groupe: group, car, auVol: () => driving || !!ditch, piloter: () => { if (!driving && !ditch) gate.action(); }, ramener: () => { if (!driving && !ditch) applyRemotePark(); } };
+}
+
+const _tour = new THREE.Quaternion(), _haut = new THREE.Vector3(0, 1, 0);
+// LE MUR DU SON : un disque de vapeur se forme autour des ailes en approchant de Mach 1, claque et se dissout derrière
+function murDuSon(group) {
+  const g = new THREE.ConeGeometry(5.2, 6.5, 40, 6, true).rotateX(-Math.PI / 2).translate(0, 1.6, 1.4), U = { uK: { value: 0 }, uT: { value: 0 } };
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vP, vN, vV; void main() { vP = position; vec4 v = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-v.xyz); gl_Position = projectionMatrix * v; }',
+    fragmentShader: 'varying vec3 vP, vN, vV; uniform float uK, uT; void main() { float z = clamp((vP.z + 1.85) / 6.5, 0.0, 1.0), a = atan(vP.y - 1.6, vP.x), f = 0.75 + 0.25 * sin(a * 9.0 + uT * 23.0) * sin(a * 5.0 - uT * 31.0); float bord = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(vec3(0.95, 0.97, 1.0), uK * f * smoothstep(0.0, 0.25, z) * (1.0 - smoothstep(0.45, 1.0, z)) * (0.35 + 0.65 * bord)); }' }));
+  m.name = 'mur-du-son'; m.visible = false; m.renderOrder = 6; Object.assign(m.userData, { noShadow: true, noCull: true }); group.add(m);
+  let sup = false, t = 9;
+  return { maj(dt, M, dehors, ctx) {
+    if (!sup && M >= 1) { sup = true; t = 0; audio.mur?.(!dehors); ctx.notify?.('💥 MACH 1 — tu passes le mur du son.'); } else if (sup && M < 0.96) sup = false;
+    t += dt; const k = Math.max(0, 1 - Math.abs(M - 0.985) / 0.05) * (sup ? Math.exp(-t * 1.6) : 1) + (t < 0.5 ? 1 - t * 2 : 0);
+    U.uK.value = Math.min(1, k); U.uT.value = performance.now() / 1000 % 100; m.visible = dehors && k > 0.02;
+  } };
 }
 
 // Rafale : le fuselage tourné (on passe sous les ailes, on tourne autour du nez)

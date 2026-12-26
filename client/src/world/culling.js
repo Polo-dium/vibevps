@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { vol } from '../render/instlod.js';
 
+/** écart de hauteur qui compte dans la distance : rien au sol ; en l'air, celui de l'OBJET — jusqu'au 26/12/2026 on
+ *  prenait la hauteur du joueur, et l'avion qu'il pilotait s'effaçait au-dessus de 860 m (capture de Polo) */
+export const ecartHauteur = (enHauteur, yJoueur, yObjet) => (enHauteur > 0 ? Math.min(enHauteur, Math.abs(yJoueur - yObjet)) : 0);
+
 // MASQUAGE PAR DISTANCE DU PETIT DÉCOR
 //
 // Mesuré sur le Grand Lyon : les bâtiments ne coûtent que ~35 draw calls
@@ -64,6 +68,7 @@ export function createDistanceCuller(scene, playerPos) {
       // décalage centre ↔ origine MONDE de l'objet (matrixWorld, tenue à
       // jour à chaque frame : vaut aussi pour les éléments d'un ensemble)
       ox: sphere.center.x - o.matrixWorld.elements[12],
+      oy: sphere.center.y - o.matrixWorld.elements[13],
       oz: sphere.center.z - o.matrixWorld.elements[14],
       r: sphere.radius,
       shown: o.visible,
@@ -91,7 +96,7 @@ export function createDistanceCuller(scene, playerPos) {
     for (const it of items) {
       const cx = it.o.matrixWorld.elements[12] + it.ox;
       const cz = it.o.matrixWorld.elements[14] + it.oz;
-      const d = Math.hypot(cx - p.x, cz - p.z, vol.h) - it.r;
+      const d = Math.hypot(cx - p.x, cz - p.z, ecartHauteur(vol.h, p.y, it.o.matrixWorld.elements[13] + it.oy)) - it.r;
       const view = sizeView(view0, it.r, it.n);
       if (d > view + HYST) {
         if (it.o.visible) { it.o.visible = false; it.owned = true; }

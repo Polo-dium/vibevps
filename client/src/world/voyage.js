@@ -208,7 +208,7 @@ function departCourse(ctx, H) {
 export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch }) {
   const ville = ctx.ville;
   const H = (x, z) => ctx.terrainHeight?.(x, z) ?? 0;
-  const arrivee = new URLSearchParams(location.search).get('arrivee');
+  let arrivee = new URLSearchParams(location.search).get('arrivee'); if (arrivee === 'bron' || arrivee === 'fort') arrivee = null; // (voyages.js)
   const quais = (ctx.quaisInfo ?? []).map((q) => {
     let x = 0, z = 0;
     for (const [a, b] of q.pts) { x += a; z += b; }

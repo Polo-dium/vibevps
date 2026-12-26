@@ -37,7 +37,7 @@ export function createParLesAirs(ctx, { controls, jetpack }) {
     const [x, , z] = e.p, y = Math.max(e.p[1], (ctx.terrainHeight?.(x, z) ?? 0) + 45); voile = 1; vise = 0;
     if (e.t === 'jetpack') { controls.teleport(x, y, z, e.yaw); ctx.setLook?.(e.yaw, e.pitch); if (!controls.flying) jetpack(); controls.setHover(true); /* (le doigt posé appartenait à l'autre page : on tient l'altitude) */ }
     else {
-      const jet = e.t === 'jet', F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, jet ? 0xb8c5d2 : 0xd8432f, { jet, libre: true, plafond: versNord ? undefined : jet ? 1900 : 1400 }); // (altitudes vraies là-haut)
+      const jet = e.t === 'jet', F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, jet ? 0xb8c5d2 : 0xd8432f, { jet, libre: true }); // (altitudes vraies là-haut)
       F.groupe.position.set(x, y, z); F.piloter(); controls.teleport(x, y, z);
       const v = controls.vehicle; if (v) { v.speed = e.v ?? 60; v.throttle = e.g ?? 0.8; v.thirdPerson = e.tp !== false; if (e.o) { v.orientation.fromArray(e.o); const r = new THREE.Euler().setFromQuaternion(v.orientation, 'YXZ'); v.heading = r.y; v.pitch = r.x; v.roll = r.z; } }
     }
@@ -64,7 +64,7 @@ export function createParLesAirs(ctx, { controls, jetpack }) {
     if (voile !== vise) { voile += Math.sign(vise - voile) * Math.min(Math.abs(vise - voile), dt * (vise ? 2.4 : 0.85)); nuage.style.opacity = voile.toFixed(3); }
     if (parti) { if (voile >= 1 && parti !== 2) { parti = 2; const e = releve(); if (double) { quitter(); cadre.passer(e); } else { try { sessionStorage.setItem(CLE, JSON.stringify(e)); } catch { /* arrivée par défaut */ } const r = new URLSearchParams(search); r.set('arrivee', 'air'); if (cadre.enCadre) r.set('cadre', '1'); location.search = r.toString(); } } return; }
     if ((t += dt) < 0.25) return; const continu = ctx.carteContinue && ctx.carteContinue.etat !== 'echec'; // (une seule carte : on y va pour de vrai)
-    const p = controls.position; const dz = p.z - pz; vn = Math.abs(dz) > 260 * t + 30 ? 0 : vn + ((dz * A.sens) / t - vn) * 0.5; pz = p.z; /* (téléporté : pas une vitesse) */ const pas = t; t = 0;
+    const p = controls.position; const dz = p.z - pz; vn = Math.abs(dz) > 620 * t + 30 ? 0 : vn + ((dz * A.sens) / t - vn) * 0.5; pz = p.z; /* (téléporté : pas une vitesse) */ const pas = t; t = 0;
     const s = appareil() && !ctx.inHiFi && !ctx.inPocket?.(p.x, p.z) && !state.tournage ? etape(monde, p.x, p.z) : 0;
     if (s === 0) { if (demande && (retour += pas) > 20) { demande = pret = false; retour = 0; dit = 0; cadre.annuler(); } else if (!demande && p.z * A.sens < A.annonce - 400) dit = 0; return; }
     if (continu) { if (vn > 3) dire(1, T('🍇 Droit devant : les Monts d’Or.', '🍇 Straight ahead: the Monts d’Or.'), 5000); return; }

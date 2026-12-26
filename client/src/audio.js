@@ -589,6 +589,12 @@ export const audio = {
   // (1 = tout près). Près : déchirure sèche puis coup sourd ; loin : pas de
   // craquement, le grondement monte lentement. Dans tous les cas un ROULEMENT
   // long dont le filtre descend, repris 3 à 5 fois (échos sur les collines).
+  /** le mur du son : dehors un double claquement sec, à bord un coup sourd dans la cellule */
+  mur(bord) {
+    ensure();
+    if (!bord) { for (const [at, vol] of [[0.04, 0.85], [0.15, 0.6]]) jouer('tonnerre-proche-0', { vol, rate: 1.7, at, flou: 0.02 }); return; }
+    noise(0.35, { type: 'lowpass', freq: 160, gain: 0.55 }); tone(46, 0.4, { type: 'sine', gain: 0.3, slideTo: 28 });
+  },
   thunder(prox = 0.7) {
     ensure();
     prox = Math.max(0, Math.min(1, Number(prox) || 0));

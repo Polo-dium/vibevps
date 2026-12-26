@@ -9,8 +9,12 @@ import { MAP } from './mapScale.js';
 const RING_R = 15;
 const TIMEOUT_MS = 6 * 60 * 1000;
 
+// (26/12/2026) l'aérodrome est parti à Bron : la course reste au-dessus de Lyon, à l'est, là où elle a toujours commencé —
+// mêmes anneaux, mêmes records ; les trois derniers passent au-dessus des toits
+const base = (ctx) => (ctx.airport?.bron ? { x: ctx.worldBound - 280 * MAP.k, z: 280 * MAP.k, haut: 45 } : { haut: 0, ...(ctx.airport ?? { x: 132, z: 60 }) });
+
 function buildCourse(ctx) {
-  const ap = ctx.airport ?? { x: 132, z: 60 };
+  const ap = base(ctx);
   const poi = (id) => ctx.pois?.find((p) => p.id === id);
   const g = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
   const pts = [];
@@ -32,13 +36,13 @@ function buildCourse(ctx) {
     add(b.cx ? b.cx(z) : 0, z, 70);
   }
   add(ap.x - 80 * K, ap.z + 170 * K, 80); // retour plein est
-  add(ap.x, ap.z + 70 * K, 32); // longue finale dans l'axe
-  add(ap.x, ap.z - 30 * K, 22); // ligne d'arrivée au-dessus de la piste
+  add(ap.x, ap.z + 70 * K, 32 + ap.haut); // longue finale dans l'axe
+  add(ap.x, ap.z - 30 * K, 22 + ap.haut); // ligne d'arrivée au-dessus de la piste
   return pts;
 }
 
 export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane }) {
-  const ap = ctx.airport ?? { x: 132, z: 60 };
+  const ap = base(ctx);
   const course = buildCourse(ctx);
 
   const ringGeo = new THREE.TorusGeometry(RING_R, 1.1, 8, 28);
@@ -63,7 +67,7 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
 
   // Portique de départ doré, en travers de l'axe de piste : le chrono part
   // quand un AVION le traverse (aucune touche, on est aux commandes).
-  const gY = Math.max(0, ctx.terrainHeight?.(ap.x, ap.z + 40) ?? 0) + 34;
+  const gY = Math.max(0, ctx.terrainHeight?.(ap.x, ap.z + 40) ?? 0) + 34 + ap.haut * 2;
   const gate = new THREE.Mesh(
     new THREE.TorusGeometry(16, 1.3, 8, 28),
     new THREE.MeshBasicMaterial({
@@ -105,7 +109,7 @@ export function createAirRace(ctx, { setBanner, notify, onFinish, audio, inPlane
     if (msg) notify(msg);
   }
 
-  (ctx.courses ??= {}).ciel = { enCours: () => racing, abandonner: () => abort('✈️ Course du ciel abandonnée.') };
+  (ctx.courses ??= {}).ciel = { x: ap.x, z: ap.z + 40, enCours: () => racing, abandonner: () => abort('✈️ Course du ciel abandonnée.') };
 
   function showRings() {
     rings.forEach((r, i) => {

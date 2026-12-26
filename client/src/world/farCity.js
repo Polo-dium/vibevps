@@ -256,7 +256,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // (ni dans une poche — traboules, café, crypte : bâties hors carte, le mur en éjectait)
     if (B && pp && (pp.y ?? 0) < 60 && !ctx.inHiFi && !ctx.inPocket?.(pp.x, pp.z) && !ctx.dansTunnel?.(pp.x, pp.z)) {
       const lim = B - 40;
-      if (!ctx.carteContinue?.borner(pp, lim)) { // (au nord, la campagne continue jusqu'aux Monts d'Or : orDansLyon.js)
+      if (!ctx.carteContinue?.borner(pp, lim) && !(pp.x > B && ctx.bron?.borner(pp))) { // (au nord, la campagne continue jusqu'aux Monts d'Or : orDansLyon.js)
         if (pp.x > lim) pp.x = lim; else if (pp.x < -lim) pp.x = -lim;
         if (pp.z > lim) pp.z = lim; else if (pp.z < -lim) pp.z = -lim;
       }

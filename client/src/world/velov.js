@@ -128,7 +128,7 @@ export function buildVelovStations(ctx) {
     poi('roue')?.map((v, i) => v + [14, 10][i]), poi('musee')?.map((v, i) => v + [18, 0][i]),
     F ? [-800, -522] : null, F ? [-431, -236] : null, F ? [-806, -72] : null, F ? [-1236, 106] : null,
     poi('hotel-de-ville'), poi('saint-jean'), poi('opera'), poi('crayon'),
-    ctx.airport ? [ctx.airport.x - 40, ctx.airport.z - 60] : null,
+    ctx.airport && !ctx.airport.bron ? [ctx.airport.x - 40, ctx.airport.z - 60] : null,
   ].filter(Boolean);
   const stations = cibles.map(cherche).filter(Boolean)
     .filter((s, i, l) => !l.slice(0, i).some((t) => Math.hypot(t[0] - s[0], t[1] - s[1]) < 12));

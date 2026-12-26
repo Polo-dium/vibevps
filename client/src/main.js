@@ -15,6 +15,10 @@ import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
 import { createCouronne } from './world/couronne.js';
+import { createHauteCiel } from './world/hauteCiel.js';
+import { createBron } from './world/bron.js';
+import { createVoyages } from './world/voyages.js';
+import { indigo, meteoEnBas } from './world/hauteur.js';
 import { completerEaux } from './world/eauxBord.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
@@ -850,7 +854,7 @@ async function boot() {
 
   // en montagne le ciel enveloppe l'horizon des Alpes (45 km)
   const sky = buildSky(scene, ctx.ville ? 70000 : ctx.worldBound ? ctx.worldBound * 1.7 : 470);
-  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0)));
+  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0), Math.max(ctx.auDessus ?? 0, Math.min(1, (ctx.dansNuage ?? 0) * 2.2))));
 
   // Interpolation de toute l'ambiance (ciel, brume, lumières, soleil/lune)
   // selon la phase du cycle. Appelée à chaque frame : uniquement des lerps.
@@ -892,11 +896,12 @@ async function boot() {
     const stormTarget = Math.min(1, Math.max(rainAmount() * 1.25, snowAmount() * 0.7));
     storm = Math.abs(stormTarget - storm) > 0.5 ? stormTarget
       : storm + Math.sign(stormTarget - storm) * Math.min(Math.abs(stormTarget - storm), 0.002);
-    env.storm = storm;
+    // au-dessus des nuages (hauteCiel.js), le mauvais temps reste en bas
+    const enBas = meteoEnBas(ctx.auDessus), brut = (ctx.cielBrut ??= { storm: 0, overcast: 0 }); brut.storm = storm; env.storm = storm * enBas;
     // Force du vent sur le fleuve, commune à tous les joueurs. Les rafales
     // suivent le couvert du jour, même entre deux averses.
     env.vent = overcast * (0.65 + 0.35 * Math.sin(Date.now() / 17000));
-    const sk = storm * 0.9, sLum = 0.12 + 0.88 * daylight;
+    const sk = env.storm * 0.9, sLum = 0.12 + 0.88 * daylight;
     if (sk > 0.001) {
       u.topColor.value.lerp(_stormColor.copy(ENV_STORM.top).multiplyScalar(sLum), sk);
       u.midColor.value.lerp(_stormColor.copy(ENV_STORM.mid).multiplyScalar(sLum), sk);
@@ -906,27 +911,32 @@ async function boot() {
     {
       const t = overcastAmount();
       overcast += Math.sign(t - overcast) * Math.min(Math.abs(t - overcast), Math.abs(t - overcast) > 0.6 ? 1 : 0.0004);
-      env.overcast = overcast;
+      brut.overcast = overcast; env.overcast = overcast * enBas;
     }
-    const ok = overcast * 0.85 * (1 - sk);
+    const ok = env.overcast * 0.85 * (1 - sk);
     if (ok > 0.001) {
       u.topColor.value.lerp(_stormColor.copy(ENV_GRIS.top).multiplyScalar(sLum), ok);
       u.midColor.value.lerp(_stormColor.copy(ENV_GRIS.mid).multiplyScalar(sLum), ok);
       u.horizonColor.value.lerp(_stormColor.copy(ENV_GRIS.horizon).multiplyScalar(sLum), ok * 0.8);
     }
     u.sunDir.value.copy(env.sunDir);
-    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - overcast * 0.9);
+    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9);
+    // l'air se raréfie : le zénith fonce avec l'altitude
+    { const h = ctx.ville ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
+    ctx.cielTeinte = u.sunTint.value; ctx.cielHorizon = u.horizonColor.value;
     // Cœur HDR du soleil + lune du dôme : mêmes directions que les astres 3D
     // (la lune orbite exactement à l'opposé du soleil).
     u.dayAmount.value = daylight;
     u.moonDir.value.copy(env.sunDir).multiplyScalar(-1).normalize();
 
     // Brume + fond raccordés à l'horizon
+    const dansNuage = Math.min(1, (ctx.dansNuage ?? 0) * 2.2);
     _envColor.copy(ENV_NIGHT.fog).lerp(ENV_DAY.fog, daylight).lerp(DUSK_TINT, dusk * 0.18);
     if (sk > 0.001) _envColor.lerp(_stormColor.copy(ENV_STORM.fog).multiplyScalar(sLum), sk * 0.8);
     if (ok > 0.001) _envColor.lerp(_stormColor.copy(ENV_GRIS.fog).multiplyScalar(sLum), ok);
     scene.fog.color.copy(_envColor);
     scene.background.copy(_envColor);
+    if (dansNuage > 0.001) for (const c of [u.topColor, u.midColor, u.horizonColor]) c.value.lerp(_envColor, dansNuage); // (en traversant la couche : blanc partout, hauteCiel.js)
 
     // Lumières
     hemi.color.copy(ENV_NIGHT.hemiSky).lerp(ENV_DAY.hemiSky, daylight);
@@ -947,7 +957,7 @@ async function boot() {
       const slot = Math.floor(now / 14000);
       const h = ((slot * 2654435761) >>> 8 & 1023) / 1023;
       let flash = 0;
-      if (storm > 0.6 && h < 0.36) {
+      if (env.storm > 0.6 && h < 0.36) {
         const t = (now % 14000) / 1000 - (2 + h * 20); // instant de l'éclair dans la tranche
         if (t > 0 && t < 0.5) {
           flash = Math.max(Math.exp(-t * 16), t > 0.16 ? 0.75 * Math.exp(-(t - 0.16) * 12) : 0);
@@ -1042,7 +1052,7 @@ async function boot() {
     // crépuscule) où l'on regarde à travers le plus d'air
     setAtmosphere(env.sunDir, u.sunTint.value, ctx.inHiFi ? 0 : daylight * (0.75 + 0.5 * dusk));
     post.setNight(env.night);
-    post.setStorm(storm);
+    post.setStorm(env.storm);
     post.setArena(ctx.inHiFi ? 1 : 0);
     if (Boolean(ctx.inHiFi) !== arenaDef) { arenaDef = Boolean(ctx.inHiFi); applyRenderScale(); }
 
@@ -1785,9 +1795,18 @@ async function boot() {
     notify: ui.toast,
   });
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
+  ctx.voyages = createVoyages(ctx, {
+    controls, depart: spawnPoint(ctx.map?.k ?? 1),
+    jetpackOff: () => {
+      if (state.driving) { controls.setVehicle(null); state.driving = false; audio.engineStop(); }
+      if (controls.flying) { controls.setFlying(false); state.flying = false; jetpackGuns.setTrigger(false); audio.jetStop(); }
+    },
+  });
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
   try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
+  if (ctx.couronne) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
+  if (ctx.couronne) try { ctx.bron = createBron(ctx, { renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[bron]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
@@ -3318,7 +3337,7 @@ async function boot() {
     // Moteur de la décapotable : la hauteur suit la vitesse
     if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
     else if (state.driving) {
-      const engineTopSpeed = controls.vehicle?.jet ? 220 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
+      const engineTopSpeed = controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),
         controls.vehicle?.throttle
