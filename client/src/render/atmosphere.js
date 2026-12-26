@@ -115,6 +115,10 @@ C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 		vec3 fcD = fogCutCam + vFogDir - fogCut.xyz;
 		float fcA = max( abs( fcD.x ), abs( fcD.z ) );
 		if ( fcA > fogCut.w && fcA > abs( fcD.y ) ) discard;
+	} else if ( fogCut.w < 0.0 ) {
+		// ville légère au-delà (world/couronne.js) : cercle, fondu par un semis de pixels
+		vec3 fcD = fogCutCam + vFogDir - fogCut.xyz;
+		if ( length( fcD.xz ) + fogCut.y * ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) > - fogCut.w ) discard;
 	}
 	#endif
 	#if ( defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG ) ) && !defined( NO_SNOW )
@@ -149,9 +153,11 @@ C.fog_fragment = C.fog_fragment.replace(
 );
 
 // Coupure de la ville lointaine : p = point de prise (null = aucune)
-export function setFarCut(p, near = 0, cam = null) {
+// near négatif : cercle de rayon −near autour de p, fondu sur `fondu` mètres (world/couronne.js)
+export function setFarCut(p, near = 0, cam = null, fondu = 0) {
   if (cam) { farCutCam.x = cam.x; farCutCam.y = cam.y; farCutCam.z = cam.z; }
-  if (!p || !(near > 0)) { farCutState.w = 0; return; }
+  if (!p || !near) { farCutState.w = 0; return; }
+  if (near < 0) { farCutState.x = p.x; farCutState.y = fondu; farCutState.z = p.z; farCutState.w = near; return; }
   farCutState.x = p.x; farCutState.y = p.y; farCutState.z = p.z; farCutState.w = near;
 }
 export function getFarCut() { return farCutState.w; }

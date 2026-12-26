@@ -1,3 +1,5 @@
+import { creerCarnet } from './lyonLoin.js';
+import { vol } from '../render/instlod.js';
 import { soupGeometry } from '../render/compact.js';
 import { makeShopfrontTexture, shopCellUv, vitrinePatch } from './vitrines.js';
 import { buildLanternes } from './lanternes.js';
@@ -2890,6 +2892,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   // moins de draw calls pour une carte 4× plus vaste)
   const TILE = full ? 200 : 80; // 200 m : ~3× moins de draw calls qu'à 120 m, vue d'avion comprise
   const tiles = new Map(); // key -> { wp, wuv, wc, rp, rc }
+  const carnet = full ? (ctx.lyonLoin = creerCarnet()) : null, _srgb = new THREE.Color(), srgbDe = (c) => { _srgb.copy(c).convertLinearToSRGB(); return [_srgb.r, _srgb.g, _srgb.b]; };
   // TOURS VISIBLES DE LOIN (24/12/2026, Polo : « on voit que le Crayon, non ?
   // pas les autres tours ? ») : au palier Élevé, les tuiles s'arrêtent à la
   // portée de vue (2 400 m) — depuis Fourvière, la Part-Dieu est à 2,2–2,8 km.
@@ -3424,6 +3427,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     if (roofKind === 'plat' && (!holes.length || modern)) roofColor.set(FLAT_TINTS[hash2(bi * 23 + 11) % FLAT_TINTS.length]);
     if (b.auvent) roofColor.set(0xa3abb0); // couverture métallique / verrière de la halle
     if (photo) { roofColor.copy(photo.couleur); toitsStats.couleurs++; }
+    // la même, réduite à des pavés, pour quand sa tuile n'est plus dessinée (lyonLoin.js)
+    if (carnet && h <= HAUTE) carnet.noter(cx, cz, pts, holes, yBase, y1 - yBase, (modern ? 2 : 0) + (roofKind === 'plat' ? 0 : 4), srgbDe(roofColor), srgbDe(wallColor));
     if (reel) {
       // corniche simple (Élevé) sans toit, puis les pans réels
       addRoof(tile, pts.map(([x, z]) => [x, z]), y1, { kind: 'aucun', stoneColor: acroCol, cornice: withCornice && h > 7 * KH && footA > 40 * K2 });
@@ -3740,6 +3745,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     inst(t.dm, dormerGeometry(mergeGeometries), propMat, false, 'lucarnes');
     inst(t.ch, chimneyGeometry(mergeGeometries), propMat, true, 'cheminées');
     if (meshes.length || props.length) tileCulling.push({ cx, cz, haute: Boolean(haute), meshes, props, shown: true, propsShown: true });
+    if (!haute && meshes.length) carnet?.tuile(cx, cz, true);
   }
   // MÉMOIRE (17/12/2026) : les sommets des tuiles sont maintenant dans les
   // tampons de three. Les fermetures de cette fonction (mises à jour par
@@ -3789,15 +3795,17 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // revient dès qu'on prend de la hauteur. Hystérésis courte (60 m) : avec
     // celle des tuiles (200 m), les lucarnes restaient dessinées à 650 m.
     const pv = Math.min(view, (p.y ?? 0) > 30 ? PROPS_VIEW : 230);
-    const pHide = (pv + 60) ** 2, pShow = pv ** 2;
+    const pHide = (pv + 60) ** 2 - vol.h ** 2, pShow = pv ** 2 - vol.h ** 2; // (vol : vus d'avion, ils sont loin aussi)
     for (const t of tileCulling) {
       const d2 = (t.cx - p.x) ** 2 + (t.cz - p.z) ** 2;
       if (t.shown && d2 > (t.haute ? HAUTE_VUE ** 2 : hide)) {
         t.shown = false;
         for (const m of t.meshes) m.visible = false;
+        if (!t.haute) carnet?.tuile(t.cx, t.cz, false);
       } else if (!t.shown && d2 < (t.haute ? HAUTE_VUE ** 2 : show)) {
         t.shown = true;
         for (const m of t.meshes) m.visible = true;
+        if (!t.haute) carnet?.tuile(t.cx, t.cz, true);
       }
       if (t.propsShown && d2 > pHide) {
         t.propsShown = false;
