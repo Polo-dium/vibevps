@@ -1,0 +1,21 @@
+# Objets SimReady de NVIDIA (CC BY 4.0) : catalogue, puis conversion de quelques-uns pour le jeu.
+# Se lance en poussant la branche donnees/objets ; résultat sur la branche objets-data.
+name: Objets 3D NVIDIA
+on:
+  workflow_dispatch:
+  push:
+    branches: [donnees/objets]
+permissions:
+  contents: write
+jobs:
+  liste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/objets/liste.py /tmp/sortie
+      - name: Publier
+        run: |
+          cd /tmp/sortie && git init -q && git checkout -q -b objets-data && git add -A
+          git -c user.name=objets -c user.email=objets@users.noreply.github.com commit -qm "Catalogue SimReady"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" objets-data
