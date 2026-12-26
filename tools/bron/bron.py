@@ -75,7 +75,7 @@ def main(out):
     J = dict(v=1, centre=[round(CX, 1), round(CZ, 1)], carre=CARRE, pistes=[], batis=[], osm=[], relief=None)
     for g, p in wfs('piste_d_aerodrome', CHAMP, None):
         C.log({k: v for k, v in p.items() if v and k in ('nature', 'fonction', 'cleabs')})
-        for q in C.polys(C.en_jeu(g)): J['pistes'].append(dict(n=p.get('nature'), f=p.get('fonction'), p=plat(q.simplify(0.4))))
+        for q in C.polys(C.en_jeu(g)): J['pistes'].append(dict(n=p.get('nature'), f=p.get('fonction'), p=plat(q.simplify(0.4)), trous=[[round(v, 1) for c in list(r.coords)[:-1] for v in c[:2]] for r in q.simplify(0.4).interiors]))
     # ---------- bâtiments de l'aérodrome (contours vrais, toits en couleur)
     x0, z0, x1, z1 = CARRE; ech = 4096 / (x1 - x0)
     for g, p in wfs('batiment', CHAMP, ['hauteur', 'usage_1', 'nature', 'construction_legere', 'nombre_d_etages']):
