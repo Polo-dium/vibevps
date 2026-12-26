@@ -16,6 +16,7 @@ jobs:
       - run: pip install -q pillow && python3 tools/objets/brut.py /tmp/sortie bed_hospital_standard_a02 Xray_machine_XrayArmRack_a01 Xray_machine_buckyTable_a01 equipment_liftTable_scissorMobile_a01 equipment_rolling_tool_cabinet_a01 engineAssembly_v12_engine_a01
       - name: Publier
         run: |
-          cd /tmp/sortie && git init -q && git checkout -q -b objets-data && git add -A
+          cd /tmp/sortie && if [ -d brut ]; then tar c brut | xz -T0 -3 | split -b 45m - brut.tar.xz. && rm -rf brut; fi
+          git init -q && git checkout -q -b objets-data && git add -A
           git -c user.name=objets -c user.email=objets@users.noreply.github.com commit -qm "Catalogue SimReady"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" objets-data
