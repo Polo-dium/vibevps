@@ -1,0 +1,14 @@
+{
+ "batiments": 125031,
+ "morceaux": 160323,
+ "routes": 43648,
+ "eau": 61,
+ "fichiers": {
+  "bati.bin": 1923884,
+  "bois.png": 291424,
+  "couronne.json": 2184743,
+  "eau.png": 173384,
+  "sol-loin.webp": 260710,
+  "sol-pres.webp": 2522018
+ }
+}
