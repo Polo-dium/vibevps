@@ -199,7 +199,8 @@ export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (max(abs(vBanW.x), abs(vBanW.y)) < uCouTrou) discard;')
       .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace(
         'if ( fcA > fogCut.w && fcA > abs( fcD.y ) ) discard;',
-        'if ( fcA > fogCut.w && fcA > abs( fcD.y ) && max( abs( vBanW.x ), abs( vBanW.y ) ) < uBanCut ) discard;'))
+        'if ( fcA > fogCut.w && fcA > abs( fcD.y ) && max( abs( vBanW.x ), abs( vBanW.y ) ) < uBanCut ) discard;').replace(
+        '> - fogCut.w ) discard;', '> - fogCut.w && max( abs( vBanW.x ), abs( vBanW.y ) ) < uBanCut ) discard;'))
       .replace('#include <common>', '#include <common>\n' + GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float banLum = 0.0;

@@ -247,7 +247,7 @@ export function* buildCouzon(ctx, C, H, { solMat, lum }) {
   // ---------- finesse selon la distance : un morceau refait par image au plus
   const D1 = niveau === 'bas' ? 110 : niveau === 'eleve' ? 260 : 180, D2 = niveau === 'bas' ? 160 : 280;
   const suivre = (p, tout) => {
-    const d = Math.hypot(Math.max(0, RECT.x0 - p.x, p.x - RECT.x1), Math.max(0, RECT.z0 - p.z, p.z - RECT.z1)), vu = d < 5200;
+    const d = Math.hypot(Math.max(0, RECT.x0 - p.x, p.x - RECT.x1), Math.max(0, RECT.z0 - p.z, p.z - RECT.z1)), vu = d < 5200 + (ctx.monde ? Math.max(0, p.y - 260) * 12 : 0); // (d'avion : son sol n'est dessiné que par elle, un trou clair sinon)
     if (G.visible !== vu) G.visible = vu;
     if (!vu) return;
     let fait = 0;

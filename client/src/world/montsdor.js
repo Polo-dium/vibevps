@@ -289,7 +289,7 @@ export async function buildMontsDor(ctx, data) {
     if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 20) {
       at = { x: p.x, z: p.z };
       maisons?.approcher(p.x, p.z);
-      const h = Math.max(0, p.y - H(p.x, p.z)), dM = 3600 + h * 4, dR = 2300 + h * 3;
+      const h = Math.max(0, p.y - H(p.x, p.z)), dM = 3600 + h * 4, dR = 2300 + h * (dansLyon ? 0.6 : 3); // (dans Lyon la photo aérienne les montre déjà)
       if (maisons) for (const m of maisons.meshes) m.visible = Math.hypot(m.userData.c[0] - p.x, m.userData.c[1] - p.z) < dM;
       for (const m of routes) { const B = m.userData.B; m.visible = Math.hypot(B.x - p.x, B.z - p.z) < (B.s ? 900 : dR) + TILE * 0.6; }
     }

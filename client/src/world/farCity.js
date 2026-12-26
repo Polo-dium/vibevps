@@ -171,7 +171,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     stats.tris = Math.max(stats.tris, renderer.info.render.triangles);
     stats.shots++;
     renderer.setRenderTarget(prevRT);
-    if (cut > 0) setFarCut(U.uPA.value, cut, p);
+    if (cut > 0) setFarCut(U.uPA.value, cut, p); else if (cut < 0) ctx.couronne?.couper?.(p);
     scene.background = bg;
     renderer.setClearColor(clear, prevAlpha);
     renderer.autoClear = prevAuto;
@@ -275,7 +275,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     const pa = fading >= 0 ? U.uPB.value : U.uPA.value;
     const far = Math.hypot(p.x - pa.x, p.z - pa.z) > MOVE * 1.5;
     if (sphere.visible && !far) setFarCut(pa, (fading >= 0 ? nears[1 - front] : nears[front]) + 2, p);
-    else setFarCut(null);
+    else if (!ctx.couronne?.couper?.(p)) setFarCut(null); // (au-delà : la ville légère de couronne.js)
     if (!on) { if (lastMode) setWaterReflection(null, null, 0); lastMode = null; return; }
     const mode = enabled ? 'loin' : 'reflet';
     if (mode !== lastMode) { lastMode = mode; lastP = null; job = null; U.uOn.value = 0; setWaterReflection(null, null, 0); }
@@ -328,6 +328,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     }
   }
   ctx.updatables.push(update);
+  ctx.villePhoto = () => sphere.visible; // la photo est affichée : pas de ville légère en plus
   // un morceau de monde arrivé en jeu (orDansLyon.js) : sa variante « photo » se compile avec l'autre, en fond
   ctx.compilerPhoto = (feuilles, progs) => {
     if (!enabled && !reflectHigh) return;

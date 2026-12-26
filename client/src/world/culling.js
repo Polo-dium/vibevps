@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { vol } from '../render/instlod.js';
 
 // MASQUAGE PAR DISTANCE DU PETIT DÉCOR
 //
@@ -90,7 +91,7 @@ export function createDistanceCuller(scene, playerPos) {
     for (const it of items) {
       const cx = it.o.matrixWorld.elements[12] + it.ox;
       const cz = it.o.matrixWorld.elements[14] + it.oz;
-      const d = Math.hypot(cx - p.x, cz - p.z) - it.r;
+      const d = Math.hypot(cx - p.x, cz - p.z, vol.h) - it.r;
       const view = sizeView(view0, it.r, it.n);
       if (d > view + HYST) {
         if (it.o.visible) { it.o.visible = false; it.owned = true; }

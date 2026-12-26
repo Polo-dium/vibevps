@@ -24,7 +24,20 @@ const SNOWLINE = { hiver: 1100, printemps: 1700, ete: 2900, automne: 2200 };
 export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
   const n = data.n, L = data.bins.length;
   const px = Uint8Array.from(atob(data.data), (c) => c.charCodeAt(0));
-  const tex = new THREE.DataTexture(px, n, L, THREE.RGBAFormat, THREE.UnsignedByteType);
+  // ANGLES LISSÉS (26/12/2026, captures en Rafale : crêtes en marches d'escalier). Le fichier range chaque valeur
+  // sur 256 niveaux ; là où le relief varie doucement, on moyenne les voisins qui ne diffèrent que d'un niveau —
+  // une vraie marche (une crête derrière une autre) reste nette.
+  const vf = new Float32Array(px.length), demi = new Uint16Array(px.length);
+  for (let l = 0; l < L; l++) for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) {
+    const v = px[(l * n + i) * 4 + k]; let s = v, m = 1;
+    for (const d of [-1, 1]) { let u = v; for (let q = 1; q <= 14; q++) { const w = px[(l * n + ((i + d * q + n) % n)) * 4 + k]; if (Math.abs(w - u) > 1 || Math.abs(w - v) > 3) break; u = w; const p = 15 - q; s += (w * p) / 15; m += p / 15; } }
+    vf[(l * n + i) * 4 + k] = s / m / 255;
+  }
+  // distance LISSÉE sur ±9° (canal libre) : vue d'en haut, chaque crête descend selon sa distance, et là où la crête
+  // la plus haute saute de 8 à 30 km la silhouette faisait une marche
+  for (let l = 0; l < L; l++) { let s = 0; const W = 52, at = (i) => vf[(l * n + ((i % n) + n) % n) * 4 + 2]; for (let i = -W; i <= W; i++) s += at(i); for (let i = 0; i < n; i++) { vf[(l * n + i) * 4 + 3] = s / (2 * W + 1); s += at(i + W + 1) - at(i - W); } }
+  for (let i = 0; i < vf.length; i++) demi[i] = THREE.DataUtils.toHalfFloat(vf[i]);
+  const tex = new THREE.DataTexture(demi, n, L, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
@@ -91,7 +104,7 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
           float distKm = 4.0 * exp(t.b * log(65.0));
           float ex = mix(1.0, uExag, smoothstep(30.0, 120.0, distKm));
           // angle vu depuis l'œil du joueur (Fourvière : la plaine plonge)
-          float ang = t.r * 6.0 - 1.0 - degrees(uEyeDrop / (distKm * 1000.0));
+          float ang = t.r * 6.0 - 1.0 - degrees(uEyeDrop / (4000.0 * exp(t.a * log(65.0))));
           float top = ang > 0.0 ? ang * ex : ang;
           float cover = smoothstep(-pxw, pxw, top - e);
           if (cover <= 0.0) continue;
@@ -156,9 +169,8 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
   mesh.userData.noTile = true;
   ctx.scene.add(mesh);
   // le vrai relief des Monts d'Or est là (orDansLyon.js) : sa silhouette proche se retire, k = 1 → 0
-  const px0 = px.slice(0, n * 4);
   mesh.userData.voiler = (k, a0, a1) => { // azimuts en tours, 0 = nord
-    for (let i = 0; i < n; i++) { const a = ((i / n - a0) % 1 + 1) % 1, l = ((a1 - a0) % 1 + 1) % 1; if (a > l) continue; const bord = Math.min(1, Math.min(a, l - a) * 40), v = 1 - (1 - k) * bord; px[i * 4] = Math.round(px0[i * 4] * v); }
+    for (let i = 0; i < n; i++) { const a = ((i / n - a0) % 1 + 1) % 1, l = ((a1 - a0) % 1 + 1) % 1; if (a > l) continue; const bord = Math.min(1, Math.min(a, l - a) * 40), v = 1 - (1 - k) * bord; demi[i * 4] = THREE.DataUtils.toHalfFloat(vf[i * 4] * v); }
     tex.needsUpdate = true;
   };
 
