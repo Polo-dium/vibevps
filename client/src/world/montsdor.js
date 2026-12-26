@@ -90,7 +90,8 @@ export async function buildMontsDor(ctx, data) {
     const k = (j * LS + i) * 4;
     return { bois: imgA[k] / 255, fruit: imgA[k + 1] / 255, roche: imgA[k + 2] / 255, pre: imgB[k] / 255, ville: imgB[k + 1] / 255, vigne: imgB[k + 2] / 255 };
   };
-  const texOf = (c) => { const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.flipY = false; return t; };
+  cA.width = cB.width = 1; // (les images relevées suffisent : 32 Mo de toiles rendus)
+  const texOf = (d) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer), LS, LS, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
   await pause('lumière');
   const lum = await faire(createLumiereG(ctx, near, half));
   const dir = new THREE.Vector3(0.5, 0.6, 0.42).normalize();
@@ -104,7 +105,7 @@ export async function buildMontsDor(ctx, data) {
 
   // ---------- matériau du sol
   const S = T[season] ?? T.ete, [lyx, lyz] = [(4.8320 - data.origin[1]) * 77548, (data.origin[0] - 45.7578) * 111132];
-  const U = { ...lum.U, uA: { value: texOf(cA) }, uB: { value: texOf(cB) }, uHalf: { value: half }, uNuitV: { value: 0 },
+  const U = { ...lum.U, uA: { value: texOf(imgA) }, uB: { value: texOf(imgB) }, uHalf: { value: half }, uNuitV: { value: 0 },
     uPA: { value: FORT_PERCES.map((p) => new THREE.Vector3(p.x0, p.y0, p.z0)) }, uPB: { value: FORT_PERCES.map((p) => new THREE.Vector3(p.x1, p.y1, p.z1)) } };
   const solMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   solMat.userData.noSeason = true;

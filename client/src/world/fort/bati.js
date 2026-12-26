@@ -243,23 +243,33 @@ export class Coque {
 }
 
 // ---------- enseignes et affichettes : UN atlas pour tout le fort
-const AW = 2048, AH = 2048;
+const AW = 2048, AH = 2560;
 export class Enseignes {
   constructor() {
     this.c = document.createElement('canvas'); this.c.width = AW; this.c.height = AH; this.g = this.c.getContext('2d');
     this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 4;
     this.mat = new THREE.MeshBasicMaterial({ map: this.t, transparent: true, alphaTest: 0.02, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.mat.defines = { NO_SNOW: '' };
-    this.x = 0; this.y = 0; this.h = 0; this.cases = new Map();
+    this.libres = [{ x: 0, y: 0, w: AW + 2, h: AH + 2 }]; this.cases = new Map();
   }
   /** réserve w × h pixels et appelle peindre(g, w, h) ; rend [u0, v0, u1, v1] */
   case(cle, w, h, peindre) {
     if (this.cases.has(cle)) return this.cases.get(cle);
-    if (this.x + w > AW) { this.x = 0; this.y += this.h + 2; this.h = 0; }
-    if (this.y + h > AH) { console.warn('[fort] atlas des enseignes plein', cle); return [0, 0, 0.001, 0.001]; }
-    const g = this.g; g.save(); g.translate(this.x, this.y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); peindre(g, w, h); g.restore();
-    const r = [this.x / AW, 1 - (this.y + h) / AH, (this.x + w) / AW, 1 - this.y / AH];
-    this.x += w + 2; this.h = Math.max(this.h, h); this.t.needsUpdate = true; this.cases.set(cle, r);
+    // rectangles libres : le plus juste où ça tient (rangées l'une après l'autre, l'atlas débordait :
+    // les dernières salles visitées restaient sans affiches)
+    let R = null, dm = Infinity; const W = w + 2, HH = h + 2;
+    for (const q of this.libres) { const d = Math.min(q.w - W, q.h - HH); if (q.w >= W && q.h >= HH && d < dm) { dm = d; R = { x: q.x, y: q.y }; } }
+    if (!R) { console.warn('[fort] atlas des enseignes plein', cle); return [0, 0, 0.001, 0.001]; }
+    const L = [], bouts = (q) => { // ce qui reste de chaque rectangle entamé
+      if (R.x >= q.x + q.w || R.x + W <= q.x || R.y >= q.y + q.h || R.y + HH <= q.y) return L.push(q);
+      if (R.x > q.x) L.push({ ...q, w: R.x - q.x }); if (R.x + W < q.x + q.w) L.push({ ...q, x: R.x + W, w: q.x + q.w - R.x - W });
+      if (R.y > q.y) L.push({ ...q, h: R.y - q.y }); if (R.y + HH < q.y + q.h) L.push({ ...q, y: R.y + HH, h: q.y + q.h - R.y - HH });
+    };
+    this.libres.forEach(bouts);
+    this.libres = L.filter((a, i) => !L.some((b, k) => k !== i && a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h && (k < i || a.w !== b.w || a.h !== b.h)));
+    const g = this.g; g.save(); g.translate(R.x, R.y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); peindre(g, w, h); g.restore();
+    const r = [R.x / AW, 1 - (R.y + h) / AH, (R.x + w) / AW, 1 - R.y / AH];
+    this.t.needsUpdate = true; this.cases.set(cle, r);
     return r;
   }
   texte(txt, { fond = null, encre = '#f3efe2', bord = null, w = 512, h = 96, police = 800, taille = 0.62, famille = 'system-ui, sans-serif', sous = null } = {}) {
