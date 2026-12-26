@@ -1,3 +1,4 @@
+import { AIR_U } from '../render/air.js';
 import * as THREE from 'three';
 import { roadHalf } from './roadfit.js';
 
@@ -54,7 +55,7 @@ export function buildCityGlow(ctx, roads) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeBoundingSphere();
   const U = {
-    uNight: { value: 0 },
+    uNight: { value: 0 }, uNuit: AIR_U.uNuit, // (sous les nuages, vues d'avion : presque rien ne passe)
     uScale: { value: 1 },   // hauteur de l'image / 2 / tan(champ / 2) × définition
   };
   const mat = new THREE.ShaderMaterial({
@@ -63,7 +64,7 @@ export function buildCityGlow(ctx, roads) {
     blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       attribute vec3 color;
-      uniform float uNight, uScale;
+      uniform float uNight, uScale, uNuit;
       varying vec3 vCol;
       varying float vA;
       void main() {
@@ -71,7 +72,7 @@ export function buildCityGlow(ctx, roads) {
         float d = -mv.z;
         // relais des vrais lampadaires : rien avant 120 m, plein à 220 m ;
         // perspective aérienne : s'éteint doucement vers 5 km
-        float a = smoothstep(120.0, 220.0, d) * exp(-d / 5200.0) * uNight;
+        float a = smoothstep(120.0, 220.0, d) * exp(-d / 5200.0) * uNight * uNuit;
         // globe + halo d'environ 2,2 m vus à distance, jamais sous 1,6 px
         float px = clamp(2.2 * uScale / max(d, 1.0), 1.6, 6.0);
         vA = a * min(1.0, px / 2.0);

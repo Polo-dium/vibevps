@@ -921,7 +921,7 @@ async function boot() {
       u.horizonColor.value.lerp(_stormColor.copy(ENV_GRIS.horizon).multiplyScalar(sLum), ok * 0.8);
     }
     u.sunDir.value.copy(env.sunDir);
-    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9);
+    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9) * (1 - Math.min(1, daylight * 1.5)); // (au crépuscule, vu de très haut, des étoiles en plein bleu)
     // l'air se raréfie : le zénith fonce avec l'altitude
     { const h = ctx.ville ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
     ctx.cielTeinte = u.sunTint.value; ctx.cielHorizon = u.horizonColor.value;

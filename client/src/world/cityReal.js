@@ -2700,6 +2700,7 @@ function belleCtx(ctx) {
   ctx.belleGroup = group; // petit décor cuit avant le premier rendu (main.js)
   return {
     ...ctx,
+    get onRoi() { return ctx.onRoi; }, get notify() { return ctx.notify; }, // (branchés plus tard : utils.js, rotatedCtx)
     scene: group,
     colliders: {
       push(b) {

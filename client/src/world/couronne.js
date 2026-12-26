@@ -13,7 +13,8 @@ import { state } from '../state.js';
 import { cadre } from '../cadre.js';
 import { currentSeason } from './seasons.js';
 import { CHAMPS, MASQUE, TUILE_VILLE } from './lyonLoin.js';
-import { vol, porteeAuSol } from '../render/instlod.js';
+import { AIR_U, AIR_PARS, airDe } from '../render/air.js';
+import { vol, porteeAuSol, hauteurComptee } from '../render/instlod.js';
 import { setFarCut } from '../render/atmosphere.js';
 import { CHAMP, Y as Y_BRON, champ, local } from '../../../shared/bron.js';
 
@@ -37,13 +38,13 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- hauteurs
   const U = { uPlat: { value: new THREE.Vector3(1, 1, 1) },
-    uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCBron: { value: null }, uCBr: { value: new THREE.Vector4(1e7, 1e7, 1, 1) }, uHaut: { value: 0 }, uAir: { value: new THREE.Color(0.8, 0.85, 0.9) }, uOeil: { value: new THREE.Vector3() }, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
+    uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCBron: { value: null }, uCBr: { value: new THREE.Vector4(1e7, 1e7, 1, 1) }, ...AIR_U, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
     uCB: { value: B }, uCOr: { value: new THREE.Vector4(0, 0, 0, 0) }, uCCar: { value: new THREE.Vector4(0, 0, 0, 0) }, uLy: { value: new THREE.Vector4(0, 0, 0, 0) }, uLyM: { value: null }, // (uLy : la vraie ville est dessinée dans ce cercle — x, z, rayon ; repris par les Monts d'Or : le sol jusqu'au bout du raccord, le bâti dans leur carré ; x0, x1, z0, z1)
   };
   U.uCBron.value = C.blanc = new THREE.DataTexture(new Uint8Array([90, 95, 80, 255]), 1, 1); C.blanc.needsUpdate = true;
   // l'air entre l'œil et le sol, vu de très haut : la même loi que la région au-delà (hauteCiel.js), sans couture à 16 km
-  const AIR = '{ float aD = distance(vCW.xz, uOeil.xz); gl_FragColor.rgb = mix(gl_FragColor.rgb, uAir, uHaut * (1.0 - exp(-aD * aD / 1.8e9))); }';
-  C.air = { uHaut: U.uHaut, uAir: U.uAir, uOeil: U.uOeil };
+  const AIR = airDe('vCW');
+  C.air = { uAirHaut: U.uAirHaut, uAirTon: U.uAirTon, uAirOeil: U.uAirOeil };
   const lireG = (g, x, z) => { const u = Math.max(0, Math.min(N - 1.001, (x + L1) / PAS)), v = Math.max(0, Math.min(N - 1.001, (z + L1) / PAS)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * N + i; return (g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + N] * (1 - a) + g[k + N + 1] * a) * b - ZERO; };
   const dehors = (x, z) => Math.max(Math.abs(x), Math.abs(z)) - B;
   /** niveau de l'eau : celui du jeu au bord de Lyon, le vrai plus loin */
@@ -69,7 +70,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- matière du sol : photo aérienne (nette jusqu'à 8 km, floue au-delà), grain de près, nuit, fleuves percés
   const PARS = `
-    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; uniform float uHaut; uniform vec3 uAir, uOeil; uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
+    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; ${AIR_PARS} uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
     float cH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + 1.0), f.x), f.y); }
     float cEau(vec2 p) { return texture2D(uCEau, p / (2.0 * uCDemi.y) + 0.5).r * 255.0 - 127.5; } // distance à l'eau (m), négative dedans
@@ -177,7 +178,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       #ifdef LYON
       attribute vec4 iW; attribute vec2 iT; uniform sampler2D uLyM; varying vec3 vBw;
       #endif
-       varying vec3 vBc; varying vec4 vBf; varying float vBh;`)
+       varying vec3 vBc; varying vec4 vBf; varying float vBh; varying vec3 vBo;`)
       .replace('#include <begin_vertex>', `
         float bG = floor(iC.x * 255.0 + 0.5), bPente = step(4.0, bG); vec4 bD = iD * 255.0; float bL = bD.x, bW = bD.y * 0.5, bA = bD.z / 256.0 * 3.14159265, bHt = bD.w * 0.5;
         vec2 bO = iP * 0.5; float toit = step(1.2, position.y), faite = step(1.8, position.y);
@@ -190,9 +191,9 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         vBw = pow(iW.xyz, vec3(2.2)); if (texelFetch(uLyM, ivec2(iT + 0.5), 0).r > 0.5) transformed = vec3(0.0, -900.0, 0.0); // (sa vraie tuile est dessinée)
         #endif
         vBc = pow(iC.yzw, vec3(2.2)); float bN = step(0.49, abs(position.z)) ; vBf = vec4(0.0, q.y, toit, mod(bG, 4.0)); vBh = fract(sin(dot(iP, vec2(12.9898, 78.233))) * 43758.5453);
-        vBf.x = gl_VertexID < 24 ? ((gl_VertexID / 6) % 2 == 0 ? q.x : q.z) : 0.0;`);
+        vBo = transformed; vBf.x = gl_VertexID < 24 ? ((gl_VertexID / 6) % 2 == 0 ? q.x : q.z) : 0.0;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uCNuit; varying vec3 vBc; varying vec4 vBf;
+      uniform float uCNuit, uNuit; ${AIR_PARS} varying vec3 vBc, vBo; varying vec4 vBf;
       #ifdef LYON
       varying vec3 vBw;
       #endif
@@ -221,7 +222,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
           float al = step(0.72 + 0.2 * step(1.5, vBf.w), cH2(floor(u) + vBh * 91.0)); bLum = mix(0.035, fen * al, net);
           diffuseColor.rgb = e * mix(1.0, 0.45, uCNuit);
         }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.70, 0.38) * bLum * uCNuit * 0.9;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.70, 0.38) * bLum * uCNuit * 0.9 * uNuit;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${airDe('vBo')}`);
   };
   mBati.customProgramCacheKey = () => `couronne-bati${lyon ? '-lyon' : ''}`; mBati.userData.noSeason = true;
   return mBati; };
@@ -255,7 +257,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     }
   }
   const poids = qualite?.() === 'bas' ? 0.55 : qualite?.() === 'moyen' ? 0.8 : 1;
-  function trierTuiles(x, y, z) { for (const t of tuiles) { const d = Math.max(0, Math.hypot(t.tx - x, t.tz - z) - TUILE * 0.6), k = d / poids; if (t.lyon) { const dx = Math.abs(t.tx - x) + TUILE / 2, dz = Math.abs(t.tz - z) + TUILE / 2; if (Math.hypot(dx, dz) < (ctx.viewDistance ?? 0) - TUILE_VILLE) { t.M.visible = false; continue; } } // (toute en vraie ville)
+  function trierTuiles(x, y, z) { for (const t of tuiles) { const d = Math.max(0, Math.hypot(t.tx - x, t.tz - z, y > 400 ? y * 0.8 : 0) - TUILE * 0.6), k = d / poids; if (t.lyon) { const dx = Math.abs(t.tx - x) + TUILE / 2, dz = Math.abs(t.tz - z) + TUILE / 2; if (Math.hypot(dx, dz) < (ctx.viewDistance ?? 0) - TUILE_VILLE) { t.M.visible = false; continue; } } // (toute en vraie ville)
       const n = k < 1700 ? t.n : k < 4200 ? t.seuil[0] : k < 11000 ? t.seuil[1] : 0; t.M.visible = n > 0 && !cache; if (n) t.M.geometry.instanceCount = n; } for (const [M, a, b] of rubans) M.visible = Math.hypot(a - x, b - z) - 1450 < 3600 * poids; }
 
   // ---------- LYON VU DE LOIN (lyonLoin.js) : sol en photo sur le vrai relief, immeubles en pavés
@@ -315,13 +317,14 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aR; varying vec3 vR, vRw;').replace('#include <project_vertex>', '#include <project_vertex>\nvR = aR; vRw = vec3(position.xz, -mvPosition.z);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vR, vRw; uniform float uCNuit; uniform vec4 uCCar;`)
+      varying vec3 vR, vRw; ${AIR_PARS} uniform float uCNuit; uniform vec4 uCCar;`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uCCar.y > uCCar.x && vRw.x > uCCar.x && vRw.x < uCCar.y && vRw.y > uCCar.z && vRw.y < uCCar.w) discard;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float rx = abs(vR.x) * vR.z, rp = max(length(dFdx(vR.xy * vec2(vR.z, 1.0))), length(dFdy(vR.xy * vec2(vR.z, 1.0)))), rn = 1.0 - smoothstep(0.12, 0.6, rp);
         vec3 rc = mix(vec3(0.155, 0.155, 0.165), vec3(0.42, 0.40, 0.37), smoothstep(vR.z - 1.75, vR.z - 1.65, rx) * step(vRw.z, 900.0));
         if (vR.z > 4.4) rc = mix(rc, vec3(0.72), rn * (1.0 - smoothstep(0.06, 0.10, rx)) * step(0.55, fract(vR.y / 9.0)));
-        diffuseColor.rgb = rc * mix(1.0, 0.36, uCNuit);`);
+        diffuseColor.rgb = rc * mix(1.0, 0.36, uCNuit);`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${airDe('vec3(vRw.x, 0.0, vRw.y)')}`);
   };
   mRoute.customProgramCacheKey = () => 'couronne-route';
   const rubans = [];
@@ -352,8 +355,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     for (const r of D.routes) { if (!(pos.length % 97)) yield; const imp = r[0], pas = imp < 3 ? 34 : imp < 5 ? 44 : 60, off = r[1] / 4 + 1; let acc = 0, c = 1;
       for (let i = 2; i + 3 < r.length; i += 2) { const dx = r[i + 2] - r[i], dz = r[i + 3] - r[i + 1], l = Math.hypot(dx, dz); if (l < 0.1) continue; let t = pas - acc; for (; t < l; t += pas) { c = -c; const x = r[i] + (dx * t - dz * off * c) / l, z = r[i + 1] + (dz * t + dx * off * c) / l; if (dehors(x, z) < 0 || surPiste(x, z, 0, -60, 1800, -330, 120)) continue; const h = hach(Math.round(x), Math.round(z)), K = h < 0.3 ? [0.82, 0.88, 1] : h < 0.7 ? [1, 0.62, 0.25] : [1, 0.78, 0.48], k = (imp < 4 ? 1 : 0.7) * (0.7 + 0.5 * h); pos.push(x, baseDe(x, z) + 6, z); col.push(K[0] * k, K[1] * k, K[2] * k); } acc = l - (t - pas); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); C.lampes = pos.length / 3;
-    const M = new THREE.ShaderMaterial({ uniforms: { uN: U.uCNuit, uS: (C.uS = { value: 500 }), uCCar: U.uCCar }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute vec3 color; uniform float uN, uS; uniform vec4 uCCar; varying vec3 vC; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z, px = clamp(2.6 * uS / max(d, 1.0), 1.5, 9.0), a = exp(-d / 6500.0) * uN * min(1.0, px / 2.0); if (uCCar.y > uCCar.x && position.x > uCCar.x && position.x < uCCar.y && position.z > uCCar.z && position.z < uCCar.w) a = 0.0; vC = color * a; gl_PointSize = a > 0.003 ? px : 0.0; gl_Position = projectionMatrix * mv; }',
+    const M = new THREE.ShaderMaterial({ uniforms: { uNuit: AIR_U.uNuit, uN: U.uCNuit, uS: (C.uS = { value: 500 }), uCCar: U.uCCar }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute vec3 color; uniform float uN, uS, uNuit; uniform vec4 uCCar; varying vec3 vC; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z, px = clamp(2.6 * uS / max(d, 1.0), 1.5, 9.0), a = exp(-d / 6500.0) * uN * uNuit * min(1.0, px / 2.0); if (uCCar.y > uCCar.x && position.x > uCCar.x && position.x < uCCar.y && position.z > uCCar.z && position.z < uCCar.w) a = 0.0; vC = color * a; gl_PointSize = a > 0.003 ? px : 0.0; gl_Position = projectionMatrix * mv; }',
       fragmentShader: 'varying vec3 vC; void main() { vec2 q = gl_PointCoord - 0.5; float r = clamp(1.0 - dot(q, q) * 4.0, 0.0, 1.0); gl_FragColor = vec4(vC * (0.35 + 1.1 * r * r), 1.0); }' });
     const p = new THREE.Points(g, M); p.name = 'couronne-lampes'; p.visible = false; C.points = p; file.push(p);
   }
@@ -420,7 +423,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       // elle est peinte sans lumière : on lui donne celle que reçoit un sol plat, sinon un carré de 7 km se détachait vu de 15 km (capture de Polo, 26/12/2026)
       if (C.dessous.visible) { const v = U.uPlat.value.set(0, 0, 0); lampes ??= scene.children.filter((o) => o.isDirectionalLight || o.isHemisphereLight || o.isAmbientLight); for (const l of lampes) { if (!l.visible) continue; let k = l.intensity / Math.PI; if (l.isDirectionalLight) k *= Math.max(0, dirL.copy(l.position).sub(l.target.position).normalize().y); v.x += l.color.r * k; v.y += l.color.g * k; v.z += l.color.b * k; } }
     }
-    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0), v = !ctx.inHiFi && h > (C.enVol ? 60 : 110); vol.h = v ? h : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
+    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0), v = !ctx.inHiFi && h > (C.enVol ? 60 : 110); vol.h = v ? hauteurComptee(h) : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
     if (C.lyon && C.clair < 1) { C.clair = Math.min(1, C.clair + dt / 4); ctx.refairePortee?.(); } // (la brume se lève en quatre secondes, pas d'un coup)
     if ((t += dt) < (C.enVol ? 0.2 : 0.4)) return; t = 0; trierTuiles(p.x, p.y, p.z);
     if (arbres.length && !plan && Math.hypot(p.x - px0, p.z - pz0) > 260 && Math.max(Math.abs(p.x), Math.abs(p.z)) > B - 2200) { px0 = p.x; pz0 = p.z; plan = derouler(planter(p.x, p.z), souffle).catch((e) => console.error(e)).then(() => { plan = null; }); }

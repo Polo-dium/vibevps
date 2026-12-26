@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { BED_Y } from './city.js';
 import { lisse } from './hauteur.js';
+import { AIR_U, AIR_PARS, airDe } from '../render/air.js';
 import { creerMer, EPAISSEUR } from './merNuages.js';
 
 export const NUAGES = 2100, REGION = 65536; // altitude du milieu de la couche ; demi-côté de la photo (m)
@@ -29,14 +30,14 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
         Object.assign(sh.uniforms, V);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRg;').replace('#include <project_vertex>', '#include <project_vertex>\nvRg = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vRg; uniform sampler2D uReg; uniform float uCNuit, uCHiver, uHaut; uniform vec3 uAir, uOeil; ${C.glslTon}`)
+          varying vec3 vRg; uniform sampler2D uReg; uniform float uCNuit, uCHiver; ${AIR_PARS} ${C.glslTon}`)
           .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (max(abs(vRg.x), abs(vRg.z)) < ${bord.toFixed(1)}) discard;
             { // le bord se dissout dans le ciel, par un semis de pixels
-              float rD = max(distance(vRg.xz, uOeil.xz), max(abs(vRg.x), abs(vRg.z))); if (smoothstep(40000.0, 63000.0, rD) > 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; }`)
+              float rD = max(distance(vRg.xz, uAirOeil.xz), max(abs(vRg.x), abs(vRg.z))); if (smoothstep(40000.0, 63000.0, rD) > 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; }`)
           .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 rP = texture2D(uReg, vRg.xz / ${(2 * REGION).toFixed(1)} + 0.5).rgb; diffuseColor.rgb = cTon(rP) * mix(1.0, 0.32, uCNuit);`)
           // villes et bourgs la nuit : ce qui est gris et clair sur la photo
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat rV = smoothstep(0.03, 0.10, min(rP.b, rP.r)) * (1.0 - smoothstep(0.015, 0.045, max(rP.r, rP.g) - rP.b)); totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * rV * uCNuit * 0.05;')
-          .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n{ float aD = distance(vRg.xz, uOeil.xz); gl_FragColor.rgb = mix(gl_FragColor.rgb, uAir, max(uHaut, 0.35) * (1.0 - exp(-aD * aD / 1.8e9))); }');
+          .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + airDe('vRg'));
       };
       mat.customProgramCacheKey = () => 'region-haute';
       const m = new THREE.Mesh(new THREE.CircleGeometry(88000, 48).rotateX(-Math.PI / 2), mat); m.position.y = PLAINE; m.name = 'region'; m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 2; // (dernier des sols : presque tout est caché)
@@ -61,7 +62,7 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
     mer.visible = a > 0.01 && S.dans < 0.97 && M.cuire(renderer); // (cuit par tranches en montant) if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));
     if (vole && couv > 0.3) M.cuire(renderer);
     if (scene.fog) U.uLoin.value.copy(scene.fog.color);
-    const A = ctx.couronne?.air; if (A) { A.uHaut.value = actif ? lisse(900, 3000, y) : 0; A.uOeil.value.copy(camera.position); if (scene.fog) A.uAir.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, A.uHaut.value * 0.8); if (ctx.horizon) ctx.horizon.userData.haut = A.uHaut.value; }
+    { const A = AIR_U; A.uNuit.value = 1 - 0.93 * S.k * Math.min(1, couv * 1.2); A.uAirHaut.value = actif ? lisse(900, 3000, y) : 0; A.uAirOeil.value.copy(camera.position); if (scene.fog) A.uAirTon.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, A.uAirHaut.value * 0.8); if (ctx.horizon) ctx.horizon.userData.haut = A.uAirHaut.value; }
     if (mer.visible) {
       const jour = ctx.env?.daylight ?? 1, s = ctx.env?.sunDir; U.uT.value = (Date.now() / 1000) % 86400; U.uA.value = a; U.uC.value = Math.min(0.92, 0.2 + couv * 0.85);
       if (s) U.uSoleil.value.copy(s).setY(Math.max(0.12, Math.abs(s.y))).normalize();

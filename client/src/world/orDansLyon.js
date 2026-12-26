@@ -11,6 +11,7 @@ import { DECALAGE as D, REGION, CARRE, distanceCarre } from '../../../shared/air
 import { creerSouffle, decaleCtx, derouler } from './decale.js';
 import { banlieuePatch } from './banlieue.js';
 import { compilerLot, attendrePrets } from '../render/prechauffe.js';
+import { voilerAir } from '../render/air.js';
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { BED_Y } from './city.js';
@@ -43,7 +44,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
   function poserSuivant() {
     if (attente || !file.length) return;
     const o = file[0], neuves = [];
-    o.traverse((m) => { if (!m.material) return; for (const mat of Array.isArray(m.material) ? m.material : [m.material]) { const k = cleDe(m, mat); if (!vus.has(k)) { vus.add(k); neuves.push(m); } } });
+    o.traverse((m) => { if (!m.material) return; for (const mat of Array.isArray(m.material) ? m.material : [m.material]) { if (!renderer.properties.get(mat).currentProgram) voilerAir(mat); /* (vus de 14 km ils se détachaient en carré brun) */ const k = cleDe(m, mat); if (!vus.has(k)) { vus.add(k); neuves.push(m); } } });
     if (neuves.length) { // le programme d'abord, sans bloquer ; l'objet au tour suivant
       attente = true; const progs = new Set(); ctx.compilerPhoto?.(neuves, progs); const avant = renderer.getRenderTarget();
       renderer.setRenderTarget(cible?.() ?? null); try { compilerLot(renderer, neuves, camera, scene, progs); } finally { renderer.setRenderTarget(avant); }
@@ -76,7 +77,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     yield;
     R = { xs, zs, h, n, m };
-    const mat = ctx.couronne?.etat !== 'echec' && ctx.couronne?.sol(0, -B - 900) != null ? Object.assign(ctx.couronne.matiere(), { couronne: true }) : banlieuePatch(new THREE.MeshLambertMaterial({ color: 0xffffff }), ctx); if (!mat.couronne) mat.defines = { FAR_CUT: '' };
+    const mat = ctx.couronne?.etat !== 'echec' && ctx.couronne?.sol(0, -B - 900) != null ? Object.assign(ctx.couronne.matiere(), { couronne: true, userData: { noSeason: true, air: true } }) : banlieuePatch(new THREE.MeshLambertMaterial({ color: 0xffffff }), ctx); if (!mat.couronne) mat.defines = { FAR_CUT: '' };
     const M = new THREE.Mesh(g, mat); M.name = 'campagne-nord'; M.receiveShadow = true; Object.assign(M.userData, { noCull: true, noTile: true, noShadow: true });
     M.position.set(D.x, D.y, D.z); // (dans le groupe décalé : il parle, lui, en coordonnées de Lyon)
     return M;

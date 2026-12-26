@@ -30,3 +30,17 @@ test('nuages : champ qui se répète, contrasté', async () => {
   let s = 0, m = 255, M = 0; for (let i = 0; i < r.value.length; i += 4) { const v = r.value[i]; s += v; m = Math.min(m, v); M = Math.max(M, v); }
   const moy = s / (64 * 64); assert.ok(moy > 70 && moy < 190 && M - m > 150, `${moy} ${m} ${M}`);
 });
+
+test('air : le sol se voile avec la distance, un sommet se voit de plus loin que la plaine', async () => {
+  const { airK } = await import('../client/src/render/air.js');
+  assert.ok(airK(5000, 3000, 0) < 0.1); assert.ok(airK(60000, 3000, 0) > 0.6); assert.ok(airK(120000, 10000, 4700) < airK(120000, 10000, 0) - 0.2);
+});
+
+test('au-dessus de 620 m de Lyon, plus rien de la vraie ville', async () => {
+  const { porteeAuSol, hauteurComptee } = await import('../client/src/render/instlod.js');
+  assert.equal(hauteurComptee(120), 120); assert.ok(porteeAuSol(1000, hauteurComptee(400)) > 700); assert.equal(porteeAuSol(1000, hauteurComptee(640)), 0);
+});
+
+test('la foudre de Louis XIV est reliée : une copie du contexte lit onRoi sur le vrai', async () => {
+  const fs = await import('node:fs'); for (const f of ['utils.js', 'cityReal.js']) { const s = fs.readFileSync(new URL(`../client/src/world/${f}`, import.meta.url), 'utf8'); for (const m of s.matchAll(/^ {4}\.\.\.ctx,\n(.*\n)?(.*\n)?(.*\n)?/gm)) assert.match(m[0], /get onRoi/, f); }
+});
