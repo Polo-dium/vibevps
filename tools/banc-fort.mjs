@@ -18,7 +18,7 @@ let erreurs = 0;
 page.on('pageerror', (e) => { erreurs++; console.log('ERREUR', e.message); });
 page.on('console', (m) => { if (m.type() === 'error' && /fort/.test(m.text())) { erreurs++; console.log('CONSOLE', m.text().slice(0, 300)); } });
 await page.addInitScript((p) => { for (const [k, v] of Object.entries({ lyon_quality: p, lyon_quality_manual: '1', lyon_lang: 'fr', lyon_tuto_done: '1', lyon_arcade_tutorial_v1: '3' })) localStorage.setItem(k, v); }, arg('palier', 'bas'));
-await page.goto(`${arg('url', 'http://127.0.0.1:5173')}/?debug&meteo=clair&ville=montsdor&nocadre`);
+await page.goto(`${arg('url', 'http://127.0.0.1:5173')}/?debug&meteo=clair&ville=montsdor&nocadre${process.argv.includes('--objets') ? '&objets' : ''}`);
 await page.fill('input[placeholder="Ton pseudo"]', `Fort${Date.now() % 1e6}`);
 await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
 await page.waitForFunction(() => window.__game?.ctx?.fort && window.__game.ctx.worldBound, null, { timeout: 400000 });

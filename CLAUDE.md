@@ -4059,6 +4059,13 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - `makeFlyablePlane` rend aussi `piloter()` (monter à bord d'où que l'on soit).
 - Banc : `node tools/banc-airs.mjs [--seul]` (aller au jetpack, retour en Rafale ; Lyon allégé, deux mondes complets ne tiennent pas dans 8 Go).
 
+### Objets NVIDIA dans le fort, essai (26/12/2026, « go » de Polo)
+
+- Six objets de la bibliothèque SimReady de NVIDIA (CC BY 4.0 : crédit OBLIGATOIRE, `client/public/objets/SOURCES.md` + ligne de la carte M) : lits, table et bras de radio à l'infirmerie ; table élévatrice, moteur V12 et servantes dans l'atelier de Zita. Pas de chariot élévateur dans la bibliothèque. Écarter tout objet qui porte une marque ou un logo.
+- RECETTE : action `objets.yml` (branche `donnees/objets`, seule à joindre Hugging Face) → `tools/objets/cuire.py` + `simplifier.mjs` : pièces visibles seulement, quadriques puis meshoptimizer (`Prune`, `Permissive`), faces cachées retirées, UNE image par lot (couleur et creux relus sur l'original ; alpha = brillance, plus de 0,5 = métal). 5,3 M → 30 000 triangles, ~1,5 Mo en tout.
+- `world/fort/objets.js` : chargés quand la salle est bâtie, jamais au palier Bas (`?objets` les impose) ; les lits dessinés (`secours`) restent tant que les modèles ne sont pas là. Lumière cuite par sommet avec les plafonniers de la salle (`r.coque.eclat`), alerte et reflets par `matiereObjet` (bati.js). Un objet de plus = une ligne dans `poses`.
+- Lieux du banc : `ftlit`, `ftlit2`, `ftradio`, `ftradio2`, `ftmoteur`, `ftmoteur2`, `ftatelier`, `ftservante` (`--query='ville=montsdor&objets'`). `tools/test-objets.mjs`.
+
 ### Une seule carte : Lyon et les Monts d'Or (26/12/2026, Polo : « que ce soit la continuité de la map et que la map charge au besoin »)
 
 Remplace le nuage et la deuxième page de la section précédente (gardés pour les appareils à moins de 8 Go, l'iPhone, l'iPad, et `?deuxmondes`).

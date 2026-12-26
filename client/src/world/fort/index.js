@@ -5,6 +5,7 @@
 // Une seule règle de sol : `solFort` (plan.js) d'après la hauteur des pieds — dessus on est sur la
 // montagne, dedans on est dans le fort, sans téléportation. Les salles sont bâties une par image quand
 // on approche, et seules celles qu'on peut voir (portes ouvertes) sont dessinées.
+import { meublerObjets } from './objets.js';
 import * as THREE from 'three';
 import * as P from './plan.js';
 import { chargerTextures, Enseignes, horloge, matiereFort } from './bati.js';
@@ -49,9 +50,9 @@ export function buildFort(ctx, H) {
     const t = performance.now(); let r;
     E.debut();
     if (id === 'cage') { const mat = matiereFort({ mur: [0.1, 0.09, 0.08] }); r = { mesh: FX.creerCage(mat), mat }; } else r = PIECES[id](ctx, O, E);
-    r.g = new THREE.Group(); r.g.name = `fort-${id}`; r.g.visible = false; for (const m of [r.mesh, r.enseignes]) if (m) r.g.add(m);
+    r.g = new THREE.Group(); r.g.name = `fort-${id}`; r.g.visible = false; for (const m of [r.mesh, r.enseignes, r.secours]) if (m) r.g.add(m);
     r.ms = performance.now() - t; r.tri = r.mesh.geometry.index.count / 3; r.lum = [1, 1, 1]; r.vise = [1, 1, 1]; G.add(r.g);
-    fort.pieces[id] = r; meubler[id]?.(r); emettre('piece', id);
+    fort.pieces[id] = r; meubler[id]?.(r); meublerObjets(ctx, id, r, O); emettre('piece', id);
     return r;
   };
 
