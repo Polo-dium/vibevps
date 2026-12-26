@@ -85,7 +85,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCW;').replace('#include <project_vertex>', '#include <project_vertex>\nvCW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS.replace('float cH(', `${TON}\n    float cH(`)}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-          ${trou ? 'if (uCOr.y > uCOr.x && vCW.x > uCOr.x && vCW.x < uCOr.y && vCW.z > uCOr.z && vCW.z < uCOr.w) discard;' : ''}
+          ${trou && !nom ? 'if (uCOr.y > uCOr.x && vCW.x > uCOr.x && vCW.x < uCOr.y && vCW.z > uCOr.z && vCW.z < uCOr.w) discard;' : ''}
           float cSd = cEau(vCW.xz); if (cSd < 1.5) discard;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 cSol = cPhoto(vCW.xz); cSol = mix(cSol, vec3(0.055, 0.075, 0.035), 0.55 * smoothstep(26.0, 6.0, cSd)); // (berges plantées)
@@ -104,7 +104,10 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     C.grille = { H, K };
     { // sous Lyon : la photo, là où ses tuiles lointaines ne sont plus dessinées (vu de très haut)
       const mat = peindre(new THREE.MeshBasicMaterial({ color: 0xffffff }), { nom: 'plat' }); // (sans lumière : les ombres de ville le prendraient pour un fond de vallée)
-      const g = new THREE.PlaneGeometry(2 * B, 2 * B).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, mat); m.position.y = PLAINE; m.name = 'couronne-dessous'; m.visible = false; C.dessous = m; file.push(m); }
+      // (et un ourlet qui plonge sous les voisins : vu de haut, on voyait le ciel sous leur bord)
+      const g = new THREE.PlaneGeometry(2, 2, 3, 3).rotateX(-Math.PI / 2), gp = g.attributes.position;
+      for (let q = 0; q < 16; q++) { const c = (e) => [-B - 700, -B, B, B + 700][e], a = q % 4, b = (q / 4) | 0; gp.setXYZ(q, c(a), a % 3 && b % 3 ? 0 : -30, c(b)); }
+      const m = new THREE.Mesh(g, mat); m.position.y = PLAINE; m.name = 'couronne-dessous'; m.visible = false; C.dessous = m; file.push(m); }
     const T = 32; // mailles par carreau
     for (let tj = 0; tj < N - 1; tj += T) for (let ti = 0; ti < N - 1; ti += T) {
       yield; const pos = [], nor = [], idx = [], w = T + 1;

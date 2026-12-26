@@ -518,7 +518,7 @@ export async function buildMontsDor(ctx, data) {
     const G = { forest: 'w', scrub: 'w', cemetery: 'c', orchard: 'a', vineyard: 'a' };
     ctx.mapGeo = { ...packMapGeo({ ...data, bridges: [], roads: data.roads.filter((r) => !r.s), paths: data.roads.filter((r) => r.s && !r.t), greens: data.land.filter((l) => G[l.k]).map((l) => ({ k: G[l.k], p: l.p })) }, ctx), eau: { n, res, bound: half, grid } };
   } catch (e) { console.warn('[carte]', e); }
-  ctx.montsDor = { couzon: site, stand: { range: STAND.range, y: H(STAND.terrain.x, STAND.terrain.z) }, R, maisons, bois, tuiles, cote, stats: () => ({ maisons: maisons.n, ...bois.stats() }) };
+  ctx.montsDor = { couzon: site, stand: { range: STAND.range, y: H(STAND.terrain.x, STAND.terrain.z) }, R, maisons, bois, tuiles, cote, solPret: () => tuiles.every((t) => t.mesh), stats: () => ({ maisons: maisons.n, ...bois.stats() }) };
   console.info('🍇 Monts d’Or', JSON.stringify(ctx.montsDor.stats()));
   return ctx.montagne;
 }

@@ -164,7 +164,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
     }
     if (!actif) return;
     const vu = C.etat !== 'charge' && !ctx.inHiFi && !ctx.dansCoco && !dort && d < 3400 + Math.max(0, h) * 4; if (groupe.visible !== vu) groupe.visible = vu;
-    if (C.aCacher !== undefined) { const on = vu && !!C.raccord?.parent; if (on !== C.cachee) { C.cachee = on; ctx.couronne.cacher(...(on ? [[REGION.x0, REGION.x1, REGION.z0, -B], [CARRE.x0, CARRE.x1, CARRE.z0, CARRE.z1]] : [])); } }
+    if (C.aCacher !== undefined) { const on = vu && !!C.raccord?.parent && (d < 400 || (C.solPret ||= !!(ctx.montsDor ?? C.O?.montsDor)?.solPret?.())); /* (vu de loin, la campagne reste tant que leur sol n'est pas posé en entier : un trou bleu ciel) */ if (on !== C.cachee) { C.cachee = on; ctx.couronne.cacher(...(on ? [[REGION.x0, REGION.x1, REGION.z0, -B], [CARRE.x0, CARRE.x1, CARRE.z0, CARRE.z1]] : [])); } }
     let q = performance.now(); if (!dort) { poserSuivant(); if (globalThis.__orBudget) for (let k = 0; k < 8; k++) poserSuivant(); /* (bancs) */ const w = performance.now() - q; if (w > C.pose) C.pose = w; q += w; }
     if (d < 3600 || C.etat !== 'pret') for (const f of C.O.taches) { try { f(dt); } catch (e) { if (!f.dit) { f.dit = true; console.error('[monts d’or]', e); } } }
     q = performance.now() - q; if (q > C.suivi) C.suivi = q;
