@@ -7,6 +7,7 @@
 // État : GET /api/quartiers au démarrage puis message `qz` (diffusé à chaque
 // changement de propriétaire, recalculé au plus toutes les 3 s).
 import { QUARTIERS, QUARTIER, quartierAt } from '../../../shared/quartiers.js';
+import { vol } from '../render/instlod.js';
 import { state, apiFetch } from '../state.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,7 +64,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
     if (id !== here) {
       const first = here === undefined;
       here = id;
-      if (!first && id && !state.overlayOpen) showBanner(id);
+      if (!first && id && !state.overlayOpen && !(vol.h > 250)) showBanner(id); // (d'avion on en traverse un par seconde)
     }
   }
 

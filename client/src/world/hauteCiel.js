@@ -6,39 +6,14 @@
 import * as THREE from 'three';
 import { BED_Y } from './city.js';
 import { lisse } from './hauteur.js';
+import { creerMer, EPAISSEUR } from './merNuages.js';
 
-export const NUAGES = 2100, REGION = 65536; // altitude du dessus de la couche ; demi-côté de la photo (m)
+export const NUAGES = 2100, REGION = 65536; // altitude du milieu de la couche ; demi-côté de la photo (m)
 
 export function createHauteCiel(ctx, { scene, camera, renderer }) {
   const S = { k: 0, dans: 0, region: null, etat: 'repos' };
-  // ---------- mer de nuages : un disque, sa houle dans le shader (aucun triangle à sculpter)
-  const U = { uP: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uC: { value: 1 }, uSoleil: { value: new THREE.Vector3(0, 1, 0) }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) } };
-  const mer = new THREE.Mesh(new THREE.CircleGeometry(62000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: /* glsl */`
-      varying vec3 vW; uniform vec3 uP, uSoleil, uLum, uOmbre, uLoin; uniform float uT, uA, uC;
-      // (hachage entier : en flottants, des cassures droites apparaissent loin de l'origine — sky.js)
-      float h(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n & 65535u) / 65535.0; }
-      float b(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
-      const mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
-      // houle : grands moutons (dessus ronds, creux nets), puis bourgeons ; chaque octave s'efface quand elle tient sous le pixel
-      float houle(vec2 p, float px) { float v = 0.0, a = 0.5, f = 1.0 / 2600.0; for (int i = 0; i < 5; i++) { float n = b(p * f + 17.0 * float(i)); float q = abs(2.0 * n - 1.0); n = mix(n, 1.0 - (1.0 - q) * (1.0 - q), 0.28); v += a * mix(0.60, n, 1.0 - smoothstep(0.25, 0.8, px * f)); p = R * p; f *= 2.3; a *= 0.52; } return v; }
-      void main() {
-        vec2 p = vW.xz + vec2(uT * 9.0, uT * 2.0); float d = distance(vW, uP), px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));
-        float e = max(70.0, px * 1.5), v = houle(p, px), vx = houle(p + vec2(e, 0.0), px), vz = houle(p + vec2(0.0, e), px);
-        vec3 n = normalize(vec3((v - vx) * 1500.0 / e, 1.0, (v - vz) * 1500.0 / e));
-        float l = clamp(dot(n, uSoleil) * 0.95 + 0.12, 0.0, 1.0), creux = smoothstep(0.30, 0.86, v);
-        vec3 c = mix(uOmbre * (0.45 + 0.55 * creux), uLum, l * (0.12 + 0.88 * creux));
-        float brume = 1.0 - exp(-d * d / (2.0 * 21000.0 * 21000.0)); c = mix(c, uLoin, brume);
-        // trouées quand la couverture n'est pas pleine ; tout près, la nappe se dissout (on la traverse)
-        float dens = smoothstep(1.0 - uC, 1.25 - uC, v + 0.22); dens = mix(dens, 1.0, brume * step(0.4, uC));
-        gl_FragColor = vec4(c, dens * uA * smoothstep(30.0, 420.0, d) * (1.0 - smoothstep(52000.0, 61500.0, length(vW.xz - uP.xz))));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }));
-  mer.name = 'mer-de-nuages'; mer.visible = false; mer.frustumCulled = false; mer.renderOrder = 3; Object.assign(mer.userData, { noCull: true, noTile: true, noShadow: true, noSeason: true }); scene.add(mer);
+  // ---------- mer de nuages en volume (merNuages.js)
+  const M = creerMer(), U = M.U, mer = M.mesh; scene.add(mer);
 
   // ---------- la région : une couronne de 16 à 65 km, à plat, sous la photo ; remplace le disque de campagne peint
   const bord = 16384 - 90, PLAINE = BED_Y - 0.6;
@@ -80,17 +55,18 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
     const couv = Math.max(ctx.cielBrut?.overcast ?? 0, ctx.cielBrut?.storm ?? 0);
     S.k = actif ? lisse(NUAGES - 60, NUAGES + 420, y) : 0; ctx.auDessus = S.k;
     // dans la couche : blanc tout autour (weather.js épaissit la brume)
-    S.dans = actif && couv > 0.35 ? Math.max(0, 1 - Math.abs(y - NUAGES) / 170) * Math.min(1, (couv - 0.35) * 3) : 0; ctx.dansNuage = S.dans;
+    S.dans = actif && couv > 0.35 ? Math.max(0, 1 - Math.abs(y - NUAGES) / (EPAISSEUR + 40)) * Math.min(1, (couv - 0.35) * 3) : 0; ctx.dansNuage = S.dans;
     { const v = Math.min(0.86, S.dans * 1.7), on = v > 0.01; if (on !== (voile.style.display !== 'none')) voile.style.display = on ? '' : 'none'; if (on) { const j = 0.12 + 0.88 * (ctx.env?.daylight ?? 1); voile.style.opacity = v.toFixed(2); voile.style.background = `rgb(${Math.round(206 * j)},${Math.round(212 * j)},${Math.round(219 * j)})`; } }
     const a = actif ? lisse(NUAGES - 700, NUAGES - 120, y) * lisse(0.3, 0.6, couv) : 0;
-    mer.visible = a > 0.01 && S.dans < 0.97; if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));
-    U.uP.value.copy(camera.position); if (scene.fog) U.uLoin.value.copy(scene.fog.color);
+    mer.visible = a > 0.01 && S.dans < 0.97 && M.cuire(renderer); // (cuit par tranches en montant) if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));
+    if (vole && couv > 0.3) M.cuire(renderer);
+    if (scene.fog) U.uLoin.value.copy(scene.fog.color);
     const A = ctx.couronne?.air; if (A) { A.uHaut.value = actif ? lisse(900, 3000, y) : 0; A.uOeil.value.copy(camera.position); if (scene.fog) A.uAir.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, A.uHaut.value * 0.8); if (ctx.horizon) ctx.horizon.userData.haut = A.uHaut.value; }
     if (mer.visible) {
-      const jour = ctx.env?.daylight ?? 1, s = ctx.env?.sunDir; U.uT.value = (Date.now() / 1000) % 86400; U.uA.value = a; U.uC.value = Math.min(1, 0.25 + couv * 0.85);
+      const jour = ctx.env?.daylight ?? 1, s = ctx.env?.sunDir; U.uT.value = (Date.now() / 1000) % 86400; U.uA.value = a; U.uC.value = Math.min(0.92, 0.2 + couv * 0.85);
       if (s) U.uSoleil.value.copy(s).setY(Math.max(0.12, Math.abs(s.y))).normalize();
       U.uLum.value.set(0xfff6ea).lerp(c0.set(ctx.cielTeinte ?? 0xffe0b0), 0.35).multiplyScalar(0.16 + 0.84 * jour); U.uOmbre.value.setRGB(0.50, 0.58, 0.74).multiplyScalar(0.12 + 0.88 * jour);
-      mer.position.set(camera.position.x, NUAGES, camera.position.z);
+      M.poser(camera.position, NUAGES);
     }
     if (S.etat === 'repos' && vole && ctx.couronne?.etat === 'pret' && ctx.couronne.lyon) region();
     if (S.region) {

@@ -10,3 +10,23 @@ test('manche au ventre : la charge ne dépasse jamais celle de 790 km/h', () => 
 test('à Mach 1, aucun pas de collision ne dépasse 2,6 m (à 60 images/s)', () => { assert.ok(531 / 60 / V.pas(531 / 60) <= 2.6); assert.equal(V.pas(1), 1); });
 test('haute altitude : le ciel fonce, la météo reste en bas', () => { assert.equal(indigo(1000), 0); assert.ok(indigo(15000) > 0.7); assert.equal(meteoEnBas(0), 1); assert.equal(meteoEnBas(1), 0); assert.equal(meteoEnBas(undefined), 1); });
 test('l’avion qu’on pilote n’est jamais masqué par l’altitude', async () => { const { ecartHauteur } = await import('../client/src/world/culling.js'); assert.equal(ecartHauteur(900, 930, 931), 1); assert.equal(ecartHauteur(0, 930, 0), 0); assert.equal(ecartHauteur(900, 930, 30), 900); });
+
+test('en altitude, la vraie ville se referme : rien au-dessus de la portée', async () => {
+  const { porteeAuSol } = await import('../client/src/render/instlod.js');
+  assert.equal(porteeAuSol(1000, 0), 1000); assert.ok(Math.abs(porteeAuSol(1000, 600) - 800) < 1e-6); assert.equal(porteeAuSol(1000, 2700), 0);
+});
+
+test('patrouille : tous les 3 ou 4 jours, tracé sans saut, bang après le passage', async () => {
+  const { rondeA, poseRonde, poseFond, emission, RONDE, FOND } = await import('../client/src/world/patrouilleTrace.js');
+  const J = 600000, jours = []; for (let n = 0; n < 70; n++) if (rondeA((n + RONDE.phase) * J + 1000) != null) jours.push(n);
+  const ecarts = jours.slice(1).map((n, i) => n - jours[i]); assert.ok(ecarts.length > 15 && ecarts.every((e) => e === 3 || e === 4));
+  let a = poseRonde(0); for (let s = 0.05; s < RONDE.duree; s += 0.05) { const b = poseRonde(s); assert.ok(Math.abs(Math.hypot(b[0] - a[0], b[2] - a[2]) - RONDE.v * 0.05) < 0.5, `saut à ${s}`); a = b; }
+  const passe = FOND.long / FOND.v, pose = (s, o) => poseFond(s, 1, o); assert.equal(emission(pose, passe, 40, 2, 0), null); // au-dessus de nous : encore rien
+  const e = emission(pose, passe + 0.6, 40, 2, 0); assert.ok(e && e.d < 400);
+});
+
+test('nuages : champ qui se répète, contrasté', async () => {
+  const { cuireChamp } = await import('../client/src/world/merNuages.js'); const f = cuireChamp(64); let r; do r = f.next(); while (!r.done);
+  let s = 0, m = 255, M = 0; for (let i = 0; i < r.value.length; i += 4) { const v = r.value[i]; s += v; m = Math.min(m, v); M = Math.max(M, v); }
+  const moy = s / (64 * 64); assert.ok(moy > 70 && moy < 190 && M - m > 150, `${moy} ${m} ${M}`);
+});

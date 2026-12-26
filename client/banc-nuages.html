@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}</style><canvas id="c" width="750" height="555"></canvas>
+<script type="module">
+import * as THREE from 'three'; import { creerMer } from '/src/world/merNuages.js';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), preserveDrawingBuffer: true }); r.toneMapping = THREE.ACESFilmicToneMapping; r.setSize(750, 555, false);
+const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, 750 / 555, 1, 72000), M = creerMer(); s.add(M.mesh); M.mesh.visible = true; while (!M.cuire(r));
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(130000, 130000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4a4a34 })); s.add(sol);
+window.vue = ({ y = 4000, cap = -1.2, tan = -0.25, sun = [0.5, 0.6, 0.4], c = 1, lum = [1, 0.965, 0.92], ombre = [0.5, 0.58, 0.74], loin = [0.72, 0.8, 0.88], ciel = 0x5a84bc, x = 0 }) => {
+  s.background = new THREE.Color(ciel); cam.position.set(x, y, 0); cam.rotation.set(tan, cap, 0, 'YXZ'); M.U.uSoleil.value.set(...sun).normalize(); M.U.uA.value = 1; M.U.uC.value = c; M.U.uLum.value.setRGB(...lum); M.U.uOmbre.value.setRGB(...ombre); M.U.uLoin.value.setRGB(...loin); M.poser(cam.position, 2100); r.render(s, cam); return r.domElement.toDataURL('image/jpeg', 0.92); };
+window.pret = true;
+</script>

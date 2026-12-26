@@ -121,7 +121,7 @@ export function buildSky(scene, radius = 470) {
             col += vec3(0.9) * stMw * starAmount * smoothstep(0.05, 0.3, h);
           }
           // COUCHE NUAGEUSE : plan à « altitude 1 », coordonnées dir.xz / dir.y
-          if (dir.y > 0.02) {
+          if (dir.y > 0.02 && cloudCover > 0.01) {
             vec2 uv = dir.xz / (dir.y + 0.12) * 1.6 + vec2(cloudTime * 0.012, cloudTime * 0.004);
             // même répartition que l'ancien bruit (moyenne 0,47, écart 0,098) :
             // les seuils de couverture restent valables

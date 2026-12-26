@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { vol } from './instlod.js';
 
 // OMBRES DE VILLE (21/12/2026, demande de Polo : « rendu AAAA en restant
 // jouable sur petites machines ») : les ombres du soleil à l'échelle de TOUTE
@@ -367,7 +368,7 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
         bake(wu, wv, wu + 2 * half, wv + 2 * half, true);
         MAP.value = rtS.texture;
         ready = true;
-      } else if (k > 0.01) {
+      } else if (k > 0.01 && vol.h < 700) { // (d'avion, plus haut, la vraie ville n'est plus dessinée)
         // saut (téléportation, réapparition, heure imposée) : la fenêtre est
         // refaite d'un coup, sinon on verrait un tour entier d'ombres périmées
         const jump = Math.abs(toU(pos.x) - half - wu) > half * 0.6 || Math.abs(toV(pos.z) - half - wv) > half * 0.6 || dir.dot(d) < 0.9995;

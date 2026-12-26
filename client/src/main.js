@@ -34,6 +34,7 @@ import { createMusicSource, TRACKS, gainForDistance } from './music.js';
 import { createPoiMap } from './ui/map.js';
 import { packMapGeo } from './ui/mapGeo.js';
 import { createGuide } from './world/guide.js';
+import { createPatrouille } from './world/patrouille.js';
 import { createMissions, createTalkers } from './world/missions.js';
 import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
@@ -68,12 +69,12 @@ import { createPigeons } from './world/pigeons.js';
 import { createReflections } from './world/reflections.js';
 import { applySeason } from './world/seasons.js';
 import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
-import { createDistanceCuller } from './world/culling.js';
+import { createDistanceCuller, createHautVol } from './world/culling.js';
 import { limiteGpu, definitionTenable } from './render/definition.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
 import { createCasse } from './world/casse.js';
-import { updateInstanceLods, lodEntries } from './render/instlod.js';
+import { updateInstanceLods, lodEntries, porteeAuSol } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
 import { createHiFi } from './world/hifi.js';
@@ -1790,7 +1791,7 @@ async function boot() {
       // en vol (jetpack, avion, parachute) : le guidage passe au cap direct
       const vol = controls.flying || controls.skydiving || controls.parachuteOpen || !!(v?.plane && !v.remoteControl);
       const d = vol ? camera.getWorldDirection(guideVue) : null;
-      return { x: p.x, z: p.z, yaw: controls.yaw, vol, pieds: p.y, regard: d ? Math.atan2(-d.x, -d.z) : controls.yaw };
+      return { x: p.x, z: p.z, yaw: controls.yaw, vol, avion: !!v?.plane, pieds: p.y, regard: d ? Math.atan2(-d.x, -d.z) : controls.yaw };
     },
     notify: ui.toast,
   });
@@ -2042,7 +2043,8 @@ async function boot() {
   // une fois AVANT le rendu de préchauffage, qui sinon dessinait — et
   // envoyait au GPU — tout le petit décor et toutes les tuiles du champ)
   const cullers = (ctx.cullers ??= []);
-  const cullDecor = (dt) => culler.update(dt, ctx.viewDistance);
+  const hautVol = ctx.ville ? null : createHautVol(scene, () => controls.position); // (monuments, ponts, poches : tout ce que le tri ci-dessus laisse)
+  const cullDecor = (dt) => { culler.update(dt, ctx.viewDistance); hautVol?.update(dt, ctx.viewDistance ?? 1000); };
   ctx.updatables.push(cullDecor);
   cullers.push(cullDecor);
   // tuiles des grands maillages : masquées au-delà de la portée de vue
@@ -2050,7 +2052,7 @@ async function boot() {
   const cullGrandes = (dt) => {
     if ((tileTimer -= dt) > 0) return;
     tileTimer = ctx.couronne?.enVol ? 0.15 : 0.5; // (en avion : 100 m toutes les demi-secondes)
-    cullTiles(controls.position, ctx.viewDistance ?? 99999);
+    cullTiles(controls.position, porteeAuSol(ctx.viewDistance ?? 99999) || -1e9);
   };
   ctx.updatables.push(cullGrandes);
   cullers.push(cullGrandes);
@@ -2343,7 +2345,10 @@ async function boot() {
     navigator.vibrate?.([90, 60, 140]); // le tonnerre gronde (son dans city.js)
     npcs.enrage(18);
     ui.toast('⚡ La foudre royale ! La Garde est à tes trousses, cours gone !');
+    setTimeout(() => ctx.patrouille?.repondre(), 1700); // l'éclair passé, deux Rafale à fond (world/patrouille.js)
   };
+
+  if (!VILLE) createPatrouille(ctx, { camera, notify: ui.toast });
 
   // Capture d'écran stylée : touche C (desktop) ou bouton 📸 (tactile)
   const capture = createCapture({ renderer, scene, camera, onToast: ui.toast });

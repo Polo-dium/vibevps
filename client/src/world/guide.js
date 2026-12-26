@@ -55,14 +55,16 @@ export function createGuide(ctx, { getPlayer, notify }) {
   const mini = creerMiniGps(hud.querySelector('canvas'), ctx);
   function setGlasses(on) {
     glasses = !!on;
-    if (phone) hud.classList.toggle('phone-gps', !glasses);
     placer();
   }
   // LE TÉLÉPHONE EST DANS LA MAIN DROITE (22/12/2026, Polo) : en bas, un peu à
   // droite du centre, juste à gauche des boutons tactiles. Sans la place (écran
   // en hauteur), il remonte sous le haut de l'écran.
   function placer() {
-    const tel = phone && !glasses && !hud.classList.contains('hidden');
+    // aux commandes d'un avion : ni téléphone devant le viseur ni carte des rues — une ligne en haut à gauche, sa croix
+    // au-dessus de la zone qui tourne la caméra (elle prenait le doigt : on ne pouvait plus l'enlever, 26/12/2026)
+    const avion = !!getPlayer()?.avion; hud.classList.toggle('en-avion', avion); hud.classList.toggle('phone-gps', phone && !glasses && !avion);
+    const tel = phone && !glasses && !avion && !hud.classList.contains('hidden');
     document.body.classList.toggle('gps-tel', tel);
     if (!tel) { hud.style.cssText = ''; return; }
     const W = innerWidth, H = innerHeight, h = Math.min(236, H * 0.5), w = Math.round(h * 0.66);
@@ -132,7 +134,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     beam.material.opacity = 0.45 + Math.sin(t * 3) * 0.15;
     beam.visible = !ctx.inHiFi && !state.tournage; // la colonne dorée reste pour tous, lunettes ou pas
     // l'écran suit le regard : 20 fois par seconde (le reste du guidage : 5)
-    if (phone && !glasses && route && (tm += dt) > 0.05) {
+    if (phone && !glasses && route && !hud.classList.contains('en-avion') && (tm += dt) > 0.05) {
       const p = getPlayer();
       if (p) mini.dessiner(p, p.regard ?? p.yaw ?? 0, route, idx, target, tm);
       tm = 0;
