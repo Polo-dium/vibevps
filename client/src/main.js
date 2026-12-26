@@ -14,6 +14,8 @@ import { createGuidage } from './world/guidage.js';
 import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
+import { createCouronne } from './world/couronne.js';
+import { completerEaux } from './world/eauxBord.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
 import { boutonAbandon } from './world/departs.js';
@@ -51,6 +53,7 @@ import { buildHyper } from './world/hyperVille.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
+import { buildSaintPaulPlace } from './world/saintPaul.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
 import { createCristaux } from './ui/cristaux.js';
@@ -226,6 +229,7 @@ async function boot() {
       // Tunnels routiers (Croix-Rousse, Fourvière, trémies) : jamais en
       // surface — ni chaussée, ni circulation, ni voitures garées (11/12/2026)
       // volumes ENTERRÉS (parking sous Antonin-Poncet) : jamais en surface
+      if (data?.buildings) completerEaux(data);
       if (data?.buildings) markSousSol(data);
       // … sauf les voies COUVERTES par un bâtiment, au niveau du sol :
       // autoroute sous le centre d'échanges de Perrache, voies sous la halle
@@ -814,7 +818,8 @@ async function boot() {
       ? 'Le GRAND Lyon chargé, de la Confluence à la Croix-Rousse — données © OpenStreetMap'
       : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
       (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : '') +
-      (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : ''));
+      (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : '') +
+      (ctx.couronne ? ' · pays autour : IGN' : ''));
     // nouveau monde : l'annoncer une fois par appareil
     try {
       if (!localStorage.getItem('lyon_vu_chamonix')) {
@@ -1776,6 +1781,7 @@ async function boot() {
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
+  try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
@@ -1925,6 +1931,7 @@ async function boot() {
     const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
     ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
     if (!ctx.resto) buildBouchon(ctx, o);
+    try { ctx.saintPaulPlace = buildSaintPaulPlace(ctx, o); } catch (e) { console.warn('Saint-Paul :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } // la gare et la maison de 1516
     try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
       ctx.canut = buildAtelierCanut(ctx, o);
       createTissage(ctx, { apiFetch, notify: ui.toast, setXp: (xp) => { ui.setXp(xp); progress.refresh(); } });

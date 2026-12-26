@@ -376,7 +376,7 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
     const p = ctx.playerPos?.();
     if (!p) return;
     const inside = dedans(p);
-    ctx.sousVoute = inside || !!ctx.sousCathedrale || !!ctx.sousBouchon || !!ctx.sousAtelier || !!ctx.fortDedans; // (ni neige au sol ni pluie : world/weather.js)
+    ctx.sousVoute = inside || !!ctx.sousCathedrale || !!ctx.sousBouchon || !!ctx.sousGare || !!ctx.sousAtelier || !!ctx.fortDedans; // (ni neige au sol ni pluie : world/weather.js)
     if (inside !== wasIn) {
       wasIn = inside;
       state.sanctuary = inside;

@@ -6,6 +6,7 @@
 // du relief et la lumière des versants. Base militaire réelle ABSENTE des données (fetch-ville.mjs) :
 // celle du jeu sera inventée. Carrière de Couzon et son grand bloc, relevés au laser : couzon.js.
 import * as THREE from 'three';
+import { DECALAGE } from '../../../shared/airs.js';
 import { decodeGrid, sampler } from './montagne.js';
 import { createLumiereG, LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
 import { decGLSL, derouler } from './decale.js';
@@ -107,9 +108,11 @@ export async function buildMontsDor(ctx, data) {
   const S = T[season] ?? T.ete, [lyx, lyz] = [(4.8320 - data.origin[1]) * 77548, (data.origin[0] - 45.7578) * 111132];
   const U = { ...lum.U, uA: { value: texOf(imgA) }, uB: { value: texOf(imgB) }, uHalf: { value: half }, uNuitV: { value: 0 },
     uPA: { value: FORT_PERCES.map((p) => new THREE.Vector3(p.x0, p.y0, p.z0)) }, uPB: { value: FORT_PERCES.map((p) => new THREE.Vector3(p.x1, p.y1, p.z1)) } };
+  // (dans Lyon : la photo aérienne de couronne.js reprend au loin et le long du bord, d'un seul tenant avec le pays autour)
+  const photo = dansLyon && ctx.monde.couronne?.etat === 'pret' ? ctx.monde.couronne : null; if (photo) Object.assign(U, photo.uniformesPhoto());
   const solMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   solMat.userData.noSeason = true;
-  solMat.userData.shaderPatchKey = `or-sol-${season}`;
+  solMat.userData.shaderPatchKey = `or-sol-${season}${photo ? '-photo' : ''}`;
   solMat.userData.shaderPatch = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -123,7 +126,7 @@ export async function buildMontsDor(ctx, data) {
         float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mH(i), mH(i + vec2(1, 0)), f.x), mix(mH(i + vec2(0, 1)), mH(i + vec2(1, 1)), f.x), f.y); }
         vec2 mLumV; vec4 orK = vec4(0.0); vec3 orEm = vec3(0.0);
-        ${LUM_PARS}`)
+        ${LUM_PARS} ${photo ? photo.glslPhoto : ''}`)
       .replace('#include <map_fragment>', `
         for (int k = 0; k < 2; k++) if (all(greaterThan(vMW, uPA[k])) && all(lessThan(vMW, uPB[k]))) discard; // (portail et piste du fort)
         {
@@ -170,6 +173,9 @@ export async function buildMontsDor(ctx, data) {
           float banc = mix(mN(vec2(vMW.y * 1.5 + g2 * 1.4, (w.x + w.y) * 0.02)), 0.5, smoothstep(0.3, 1.4, mPx));
           vec3 dor = mix(vec3(0.33, 0.215, 0.095), vec3(0.62, 0.46, 0.255), banc) * (0.72 + 0.5 * g3);
           col = mix(col, mix(dor, col, 0.25 * bois), roc);
+          ${photo ? `{ vec2 pl = w - vec2(${DECALAGE.x.toFixed(1)}, ${DECALAGE.z.toFixed(1)}), bo = vec2(uHalf) - abs(w);
+            float kp = max(smoothstep(500.0, 1700.0, vMD) * 0.9, smoothstep(420.0, 60.0, min(bo.x, bo.y))) * smoothstep(uCDemi.x - 100.0, uCDemi.x - 1300.0, max(abs(pl.x), abs(pl.y)));
+            if (kp > 0.004) { col = mix(col, cPhotoPres(pl) * mix(1.0, 0.34, uCNuit), kp); roc *= 1.0 - kp; bois *= 1.0 - kp; } }` : ''}
           orK = vec4(max(0.0, 1.0 - bois) * (1.0 - roc) * (1.0 - B.b), bois * (1.0 - lointain) * (1.0 - roc), roc, 0.0);
           diffuseColor.rgb = col;
         }`)
@@ -386,7 +392,9 @@ export async function buildMontsDor(ctx, data) {
   // ---------- eaux (Saône, étangs) : au niveau de leur point le plus bas
   {
     const pos = [], idx = [];
+    const airePts = (p) => { let s = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; s += p[i] * p[j + 1] - p[j] * p[i + 1]; } return Math.abs(s / 2); };
     for (const w of data.water ?? []) {
+      if (dansLyon && ctx.monde.couronne?.etat === 'pret' && airePts(w.p) > 9000) continue; // (la Saône vient d'un seul tenant de couronne.js)
       const pts = []; let y = Infinity;
       for (let i = 0; i < w.p.length; i += 2) { pts.push(new THREE.Vector2(w.p[i], w.p[i + 1])); y = Math.min(y, H(w.p[i], w.p[i + 1])); }
       if (pts.length < 4) continue;
@@ -510,7 +518,7 @@ export async function buildMontsDor(ctx, data) {
     const G = { forest: 'w', scrub: 'w', cemetery: 'c', orchard: 'a', vineyard: 'a' };
     ctx.mapGeo = { ...packMapGeo({ ...data, bridges: [], roads: data.roads.filter((r) => !r.s), paths: data.roads.filter((r) => r.s && !r.t), greens: data.land.filter((l) => G[l.k]).map((l) => ({ k: G[l.k], p: l.p })) }, ctx), eau: { n, res, bound: half, grid } };
   } catch (e) { console.warn('[carte]', e); }
-  ctx.montsDor = { couzon: site, stand: { range: STAND.range, y: H(STAND.terrain.x, STAND.terrain.z) }, R, maisons, bois, tuiles, cote, stats: () => ({ maisons: maisons.n, ...bois.stats() }) };
+  ctx.montsDor = { couzon: site, stand: { range: STAND.range, y: H(STAND.terrain.x, STAND.terrain.z) }, R, maisons, bois, tuiles, cote, solPret: () => tuiles.every((t) => t.mesh), stats: () => ({ maisons: maisons.n, ...bois.stats() }) };
   console.info('🍇 Monts d’Or', JSON.stringify(ctx.montsDor.stats()));
   return ctx.montagne;
 }

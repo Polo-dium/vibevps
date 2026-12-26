@@ -54,6 +54,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
 
   // ---------- le raccord : relief vrai entre Lyon et le carré des Monts d'Or, fondu dans la plaine au bord
   let R = null; // { xs, zs, h }
+  const loinDe = (x, z) => ctx.couronne?.sol(x, z) ?? PLAINE; // (hors du raccord : la vraie campagne de couronne.js, sinon la plaine)
   const lyonAuBord = (x) => { const xb = Math.max(-B + 2, Math.min(B - 2, x)), h = Math.max(PLAINE, solLyon(xb, -B + 2)); return h + (PLAINE - h) * lisse(0, 320, Math.abs(x) - B); };
   function* batirRaccord(Hf) {
     const xs = [], zs = [];
@@ -62,8 +63,8 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
     const n = xs.length, m = zs.length, h = new Float32Array(n * m), pos = new Float32Array(n * m * 3), idx = [];
     for (let j = 0; j < m; j++) { if (!(j & 1)) yield; for (let i = 0; i < n; i++) {
       const x = xs[i], z = zs[j], bord = Math.min(lisse(0, 1900, x - REGION.x0), lisse(0, 1900, REGION.x1 - x), lisse(0, 1900, z - REGION.z0));
-      let y = PLAINE + (Math.max(PLAINE + 0.4, Hf(x + D.x, z + D.z) - D.y) - PLAINE) * bord;
-      const k = lisse(0, 340, -B - z); if (k < 1) y = lyonAuBord(x) * (1 - k) + y * k;
+      const autour = bord < 1 ? loinDe(x, z) : 0; let y = autour + (Math.max(PLAINE + 0.4, Hf(x + D.x, z + D.z) - D.y) - autour) * bord;
+      const k = lisse(0, 340, -B - z); if (k < 1 && ctx.couronne?.sol(x, z) != null) y = ctx.couronne.sol(x, z) * (1 - k) + y * k; else if (k < 1) y = lyonAuBord(x) * (1 - k) + y * k;
       h[j * n + i] = y; const fond = Math.min(x - CARRE.x0, CARRE.x1 - x, z - CARRE.z0, CARRE.z1 - z); // (> 0 : sous le vrai sol)
       pos.set([x, fond > 0 ? y - 0.6 - 25 * lisse(40, 210, fond) : y, z], (j * n + i) * 3);
     } }
@@ -75,7 +76,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     yield;
     R = { xs, zs, h, n, m };
-    const mat = banlieuePatch(new THREE.MeshLambertMaterial({ color: 0xffffff }), ctx); mat.defines = { FAR_CUT: '' };
+    const mat = ctx.couronne?.etat !== 'echec' && ctx.couronne?.sol(0, -B - 900) != null ? Object.assign(ctx.couronne.matiere(), { couronne: true }) : banlieuePatch(new THREE.MeshLambertMaterial({ color: 0xffffff }), ctx); if (!mat.couronne) mat.defines = { FAR_CUT: '' };
     const M = new THREE.Mesh(g, mat); M.name = 'campagne-nord'; M.receiveShadow = true; Object.assign(M.userData, { noCull: true, noTile: true, noShadow: true });
     M.position.set(D.x, D.y, D.z); // (dans le groupe décalé : il parle, lui, en coordonnées de Lyon)
     return M;
@@ -111,7 +112,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
   async function charger() {
     if (C.etat !== 'repos') return C.fini; C.etat = 'charge'; const t0 = performance.now();
     C.fini = (async () => {
-      const [data, { buildMontsDor }] = await Promise.all([lireDonnees(), import('./montsdor.js')]);
+      const [data, { buildMontsDor }] = await Promise.all([lireDonnees(), import('./montsdor.js'), ctx.couronne?.charger()]); // (la campagne d'abord : le raccord s'y cale)
       const O = C.O = decaleCtx(ctx, D, { groupe }); O.souffle = souffle; O.jalon = (q) => { C.jalon = q; };
       souffle.repartir();
       O.solPret = async (Hf) => { // le sol existe : la carte s'ouvre
@@ -123,6 +124,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
         const garde = (x, z, y = -1e9) => (z < -B ? auCarre(x, z) && !!O.waterGuard?.(x + D.x, z + D.z, y + D.y) : !!gardeLyon?.(x, z, y));
         Object.defineProperty(garde, 'paroi', { get: () => pos().z < -B }); controls.setWaterGuard(garde); ctx.waterGuard = garde;
         groupe.add(M); C.raccord = M; C.etat = 'sol'; degager();
+        if (ctx.couronne?.sol(0, -B - 900) != null) { ctx.couronne.hauteurRaccord = (x, z) => (z < -B && x > REGION.x0 && x < REGION.x1 && z > REGION.z0 && !auCarre(x, z) ? raccord(x, z) : null); C.aCacher = true; ctx.couronne.refaire((x, z) => z < -B + 600 && x > REGION.x0 - 600 && x < REGION.x1 + 600); }
       };
       await buildMontsDor(O, data);
       C.etat = 'pret'; C.ms = Math.round(performance.now() - t0);
@@ -162,6 +164,7 @@ export function createOrDansLyon(ctx, { renderer, scene, camera, controls, cible
     }
     if (!actif) return;
     const vu = C.etat !== 'charge' && !ctx.inHiFi && !ctx.dansCoco && !dort && d < 3400 + Math.max(0, h) * 4; if (groupe.visible !== vu) groupe.visible = vu;
+    if (C.aCacher !== undefined) { const on = vu && !!C.raccord?.parent && (d < 400 || (C.solPret ||= !!(ctx.montsDor ?? C.O?.montsDor)?.solPret?.())); /* (vu de loin, la campagne reste tant que leur sol n'est pas posé en entier : un trou bleu ciel) */ if (on !== C.cachee) { C.cachee = on; ctx.couronne.cacher(...(on ? [[REGION.x0, REGION.x1, REGION.z0, -B], [CARRE.x0, CARRE.x1, CARRE.z0, CARRE.z1]] : [])); } }
     let q = performance.now(); if (!dort) { poserSuivant(); if (globalThis.__orBudget) for (let k = 0; k < 8; k++) poserSuivant(); /* (bancs) */ const w = performance.now() - q; if (w > C.pose) C.pose = w; q += w; }
     if (d < 3600 || C.etat !== 'pret') for (const f of C.O.taches) { try { f(dt); } catch (e) { if (!f.dit) { f.dit = true; console.error('[monts d’or]', e); } } }
     q = performance.now() - q; if (q > C.suivi) C.suivi = q;
