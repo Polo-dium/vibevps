@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """L'AÉRODROME DE LYON-BRON (26/12/2026, Polo : « l'aérodrome au milieu de la ville c'est bizarre, à voir si on pourra
-le déplacer à l'aérodrome de Bron ») : le vrai, à 8 km à l'est de Bellecour, juste après le bord net de la couronne.
+le déplacer à l'aérodrome de Bron ») : le vrai, à 9 km à l'est de Bellecour, juste après le bord net de la couronne.
 
 Photo aérienne à 2 m, pistes et voies de circulation, bâtiments de l'aérodrome à leur vrai contour (Géoplateforme de
 l'IGN, Licence Ouverte 2.0), aires de stationnement et tour (OpenStreetMap, ODbL), et les maisons de la couronne
@@ -68,6 +68,9 @@ def main(out):
     # ---------- photo
     P = photo(CARRE, 4096); Image.fromarray(P).resize((2048, 2048), Image.LANCZOS).save(f'{out}/sol-bron.webp', quality=74, method=6)
     r0 = (CX - 1100, CZ - 1100, CX + 1100, CZ + 1100); Image.fromarray(photo(r0, 2048)).save(f'{out}/apercu.jpg', quality=82)
+    # ---------- la région vue de très haut (vol au-dessus de 1 500 m) : 131 km de côté
+    try: Image.fromarray(photo((-65536, -65536, 65536, 65536), 4096, 512)).resize((2048, 2048), Image.LANCZOS).save(f'{out}/region.webp', quality=78, method=6)
+    except Exception as e: C.log('région', str(e)[:200])
     # ---------- pistes
     J = dict(v=1, centre=[round(CX, 1), round(CZ, 1)], carre=CARRE, pistes=[], batis=[], osm=[], relief=None)
     for g, p in wfs('piste_d_aerodrome', CHAMP, None):
