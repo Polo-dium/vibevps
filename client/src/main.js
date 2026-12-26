@@ -14,6 +14,8 @@ import { createGuidage } from './world/guidage.js';
 import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
+import { createCouronne } from './world/couronne.js';
+import { completerEaux } from './world/eauxBord.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
 import { boutonAbandon } from './world/departs.js';
@@ -226,6 +228,7 @@ async function boot() {
       // Tunnels routiers (Croix-Rousse, Fourvière, trémies) : jamais en
       // surface — ni chaussée, ni circulation, ni voitures garées (11/12/2026)
       // volumes ENTERRÉS (parking sous Antonin-Poncet) : jamais en surface
+      if (data?.buildings) completerEaux(data);
       if (data?.buildings) markSousSol(data);
       // … sauf les voies COUVERTES par un bâtiment, au niveau du sol :
       // autoroute sous le centre d'échanges de Perrache, voies sous la halle
@@ -1776,6 +1779,7 @@ async function boot() {
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
+  try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)

@@ -182,7 +182,7 @@ vec3 banlieue(vec2 p, float fw, out float lum) {
 // n'efface le disque QUE là-dessous (où la photo montre le vrai sol) ; au-delà
 // la banlieue est toujours dessinée (la photo n'a rien à cette distance).
 export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
-  const U = { uBanNight: { value: 0 }, uBanCut: { value: cut }, uRiv: riverUniform() };
+  const U = { uBanNight: { value: 0 }, uBanCut: { value: cut }, uRiv: riverUniform(), uCouTrou: bord(ctx).uCouTrou };
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -194,7 +194,9 @@ export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
       #endif
       vBanW = (modelMatrix * banP).xz;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBanCut;')
+      .replace('#include <common>', '#include <common>\nuniform float uBanCut, uCouTrou;')
+      // sous la couronne de Lyon (couronne.js), plus de disque peint
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (max(abs(vBanW.x), abs(vBanW.y)) < uCouTrou) discard;')
       .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace(
         'if ( fcA > fogCut.w && fcA > abs( fcD.y ) ) discard;',
         'if ( fcA > fogCut.w && fcA > abs( fcD.y ) && max( abs( vBanW.x ), abs( vBanW.y ) ) < uBanCut ) discard;'))
@@ -225,29 +227,33 @@ export function banlieuePatch(material, ctx, { cut = 0 } = {}) {
 // effacé à moins de ~250 m de l'œil : de près, un lotissement peint à plat
 // ne trompe personne (on y garde la prairie). Chaîné sur userData.shaderPatch
 // (matières de près, carte des espaces verts : voir greens.js / matieres.js).
+// la couronne (couronne.js) remplace ce tissu inventé par la photo aérienne, une fois chargée
+const bord = (ctx) => (ctx.banlieueBord ??= { uCouPhoto: { value: null }, uCouK: { value: 0 }, uCouTrou: { value: 0 }, uCouHiver: { value: 0 } });
 export function banlieueTerrain(mat, ctx) {
-  const U = { uBanNight: { value: 0 }, uRiv: riverUniform() };
+  const U = { uBanNight: { value: 0 }, uRiv: riverUniform(), ...bord(ctx) };
   const prev = mat.userData.shaderPatch;
   const patch = (sh) => {
     prev?.(sh);
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBan;\nvarying vec2 vBanW;\nvarying float vBanK;')
+      .replace('#include <common>', '#include <common>\nattribute float aBan;\nuniform float uCouK;\nvarying vec2 vBanW;\nvarying float vBanK;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
       vec3 banWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vBanW = banWp.xz;
       #ifdef USE_FOG
-      vBanK = aBan * smoothstep(150.0, 400.0, length(banWp - fogCam));
+      vBanK = aBan * mix(smoothstep(150.0, 400.0, length(banWp - fogCam)), 1.0, uCouK);
       #else
       vBanK = aBan;
       #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + GLSL + '\nvarying float vBanK;')
+      .replace('#include <common>', '#include <common>\n' + GLSL + '\nvarying float vBanK; uniform sampler2D uCouPhoto; uniform float uCouK, uCouHiver;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       float banLum = 0.0;
       if (vBanK > 0.004) {
         float banFw = max(length(vec2(dFdx(vBanW.x), dFdy(vBanW.x))), length(vec2(dFdx(vBanW.y), dFdy(vBanW.y))));
-        vec3 banC = banlieue(vBanW, banFw, banLum);
+        vec3 banC;
+        if (uCouK > 0.5) { banC = texture2D(uCouPhoto, vBanW / 16384.0 + 0.5).rgb; banC = pow(banC, vec3(0.86)) * vec3(1.13, 1.06, 0.93); float bl = dot(banC, vec3(0.3, 0.6, 0.1)), bv = smoothstep(0.0, 0.05, banC.g - max(banC.r, banC.b) * 0.96); banC = mix(mix(vec3(bl), banC, 1.16), bl * vec3(1.16, 1.02, 0.80), uCouHiver * bv * 0.35); banC *= 1.0 + (bnN(vBanW * 1.3) - 0.5) * 0.30 * (1.0 - smoothstep(0.3, 1.3, banFw)) + (bnN(vBanW * 0.21) - 0.5) * 0.24 * (1.0 - smoothstep(1.5, 6.0, banFw)); } // (mêmes tons que cTon de couronne.js)
+        else banC = banlieue(vBanW, banFw, banLum);
         diffuseColor.rgb = mix(diffuseColor.rgb, banC * mix(1.0, 0.3, uBanNight), vBanK);
         banLum *= vBanK;
       }`)

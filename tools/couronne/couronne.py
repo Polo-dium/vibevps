@@ -21,6 +21,7 @@ from shapely.validation import make_valid
 LAT0, LON0 = 45.7578, 4.8320
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132.0
 PRES, LOIN = 8192, 16384            # demi-côtés (m) : bâti et photo nette ; relief, eau et photo floue
+LYON = box(-3469.9, -3469.9, 3469.9, 3469.9)  # carré de la carte (`bound`) : il a déjà son eau
 OSM = (45.7310, 4.8080, 45.7880, 4.8620)  # emprise déjà bâtie du jeu (fetch-osm) : S, O, N, E
 WFS, WMS = 'https://data.geopf.fr/wfs/ows', 'https://data.geopf.fr/wms-r/wms'
 T0 = time.time()
@@ -130,7 +131,7 @@ def main(out):
     dedans = sd2 < -6; prox = ndimage.distance_transform_edt(~dedans, return_distances=False, return_indices=True)
     niv = ndimage.gaussian_filter(np.where(dedans, alt, 0)[tuple(prox)], 14); Nv = ndimage.map_coordinates(niv, [J, I], order=1, mode='nearest')
     b64 = lambda a: base64.b64encode(np.clip(np.round((a - 100) * 20), 0, 65535).astype('<u2').tobytes()).decode()
-    simple = [[[round(v) for xy in list(r.coords)[:-1] for v in xy] for r in [q.exterior, *q.interiors]] for p in E for q in polys(p.buffer(10).simplify(4 if p.area < 3e5 else 7))]
+    simple = [[[round(v) for xy in list(r.coords)[:-1] for v in xy] for r in [q.exterior, *q.interiors]] for p in E for q in polys(p.buffer(10).simplify(4 if p.area < 3e5 else 7).difference(LYON)) if q.area > 60]
     # ---------- photo aérienne
     photo = wms('ORTHOIMAGERY.ORTHOPHOTOS', PRES, 8192, 'image/jpeg'); log('photo', photo.shape)
     Image.fromarray(photo).resize((3072, 3072), Image.LANCZOS).save(f'{out}/sol-pres.webp', quality=72, method=6)

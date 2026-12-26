@@ -172,7 +172,8 @@ export function place(ctx, O, E) {
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; C.tube([AX + Math.cos(a) * RL, YL + 0.4, CZ + Math.sin(a) * RL], [AX + Math.cos(a) * 9.5, y + 19.4, CZ + Math.sin(a) * 9.5], 0.025, M.uni, T.noir, 4); }
   C.tour(AX, CZ, [[R - 1.45, y + H1 + 0.47], [R - 1.3, y + H1 + 0.6]], M.lueur, CHAUD.map((v) => v * 1.6), { seg: 72, dedans: true });
   // sol : résine et rose des directions
-  C.tour(AX, CZ, [[R + 0.2, y], [15, y], [11, y], [7, y], [3.6, y]], M.cire, T.sol, { seg: 96 });
+  C.tour(AX, CZ, [[R + 0.2, y - 0.008], [17.6, y - 0.005], [15, y], // (un rien plus bas au bord : les sols des salles voisines s'y superposent)
+    [11, y], [7, y], [3.6, y]], M.cire, T.sol, { seg: 96 });
   for (const [r0, r1, c] of [[16.6, 16.8, T.jaune], [6.2, 6.5, T.orange], [6.9, 7.0, 0xcfc9b8]]) C.tour(AX, CZ, [[r1, y + 0.012], [r0, y + 0.012]], M.uni, c, { seg: 96 });
   C.tour(AX, CZ, [[3.7, y + 0.006], [2.5, y + 0.006]], M.tole, T.acier, { seg: 48 });
   const dir = (txt, a, c = '#efe7cf') => { const x = AX + Math.cos(a) * 9.6, z = CZ + Math.sin(a) * 9.6; E.poser(E.texte(txt, { encre: c, w: 620, h: 100 }), [x, y + 0.02, z], Math.atan2(-Math.cos(a), -Math.sin(a)), 5.6, 0.9, { sol: true }); };
@@ -234,7 +235,8 @@ export function couloir(ctx, O, E) {
   O.mur(C, 'x-', S.x1, S.z0, S.z1, y, y + h, M.beton, T.clair, { trous: [[CZ - 2, CZ + 2, 3.6]] });
   C.plan([S.x0, y + h, S.z0], [S.x1 - S.x0, 0, 0], [0, 0, 8], M.beton, T.clair, { pas: 1.8 }); O.bloc(S.x0, S.x1, y + h, y + h + 0.5, S.z0, S.z1);
   C.plan([S.x0, y, S.z1], [S.x1 - S.x0, 0, 0], [0, 0, -8], M.cire, T.sol, { pas: 1.2 }); pl.dessiner(C);
-  for (const s of [-1, 1]) for (const [a, b] of [[S.x0 + 1.5, -156.9], [-153.1, -127.9], [-124.1, S.x1]]) { C.pave(a, b, y + 1.0, y + 1.34, CZ + s * 3.985 - 0.015, CZ + s * 3.985 + 0.015, M.uni, s < 0 ? T.bleu : T.vert, { sans: '', pas: 1.5 }); C.pave(a, b, y, y + 0.12, CZ + s * 3.97 - 0.03, CZ + s * 3.97 + 0.03, M.uni, T.noir, { sans: 'B', pas: 2 }); }
+  // (le dos des bandes affleure le mur du labo et de l'infirmerie, de l'autre côté : il y clignotait en noir)
+  for (const s of [-1, 1]) for (const [a, b] of [[S.x0 + 1.5, -156.9], [-153.1, -127.9], [-124.1, S.x1 - 0.02]]) { C.pave(a, b, y + 1.0, y + 1.34, CZ + s * 3.985 - 0.015, CZ + s * 3.985 + 0.015, M.uni, s < 0 ? T.bleu : T.vert, { sans: s < 0 ? 'N' : 'S', pas: 1.5 }); C.pave(a, b, y, y + 0.12, CZ + s * 3.97 - 0.03, CZ + s * 3.97 + 0.03, M.uni, T.noir, { sans: s < 0 ? 'BN' : 'BS', pas: 2 }); }
   for (const [x, s, nom, c] of [[-155, -1, 'LABORATOIRE', '#1d5f73'], [-126, -1, 'MESS', '#a8481f'], [-155, 1, 'INFIRMERIE', '#2f6b43'], [-126, 1, 'CHAMBRÉE', '#4b5056']]) { O.cadre(C, 'z', CZ + s * 4.1, x, y, 3.2, 3, 0.5, T.sombre); E.poser(E.texte(nom, { fond: c, w: 512, h: 84 }), [x, y + 3.75, CZ + s * 3.98], s < 0 ? Math.PI : 0, 3, 0.5); }
   O.cadre(C, 'x', S.x1, CZ, y, 4, 3.6, 0.6, T.orange); E.poser(E.texte('SILO · BADGE ORANGE', { fond: '#d4602a', w: 560, h: 84 }), [S.x1 - 0.02, y + 4.35, CZ], Math.PI / 2, 3.6, 0.54);
   O.banc(C, E, -140.5, y, CZ - 3.6, 0, 2.6); O.armoire(C, E, -170.5, y, CZ + 3.95, 0, 6);
