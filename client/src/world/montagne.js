@@ -23,6 +23,7 @@
 // Aucun module lyonnais : main.js appelle buildMontagne à la place de
 // buildRealCity (?ville=chamonix).
 import { decodeGrid } from './orGrille.js';
+import { voilerAir } from '../render/air.js';
 import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
 import { buildRemontees } from './remontees.js';
@@ -608,6 +609,7 @@ export async function buildMontagne(ctx, data) {
     const t = { ti, tj, cx: T0 + (ti + 0.5) * TILE, cz: T0 + (tj + 0.5) * TILE, lod: -1, mesh: null, geos: [] };
     tiles.push(t);
   }
+  voilerAir(groundMat); // (survolé : le même air que les Alpes autour, alpes.js)
   function setLod(t, lod) {
     if (t.lod === lod) return;
     if (!t.geos[lod]) t.geos[lod] = tileGeometry(t.ti, t.tj, LODS[lod]);
@@ -623,8 +625,9 @@ export async function buildMontagne(ctx, data) {
   }
   const camPos = () => ctx.camera?.position ?? new THREE.Vector3();
   const updateTiles = (cx, cz) => {
+    const haut = ctx.alpes?.enVol ? Math.max(0, camPos().y - H(cx, cz) - 300) : 0; // (vu de haut, le pas de 40 m suffit)
     for (const t of tiles) {
-      const d = Math.max(0, Math.hypot(t.cx - cx, t.cz - cz) - TILE * 0.7);
+      const d = Math.max(0, Math.hypot(t.cx - cx, t.cz - cz, haut) - TILE * 0.7);
       setLod(t, d < LOD_D[0] ? 0 : d < LOD_D[1] ? 1 : 2);
     }
   };
@@ -632,7 +635,7 @@ export async function buildMontagne(ctx, data) {
   let lastTile = new THREE.Vector2(0, 0);
   ctx.updatables.push(() => {
     const p = camPos();
-    if (Math.hypot(p.x - lastTile.x, p.z - lastTile.y) > 120) { lastTile.set(p.x, p.z); updateTiles(p.x, p.z); }
+    if (Math.hypot(p.x - lastTile.x, p.z - lastTile.y) > (ctx.alpes?.enVol ? 400 : 120)) { lastTile.set(p.x, p.z); updateTiles(p.x, p.z); }
   });
 
   await pause('L’horizon des Alpes…', 74);
@@ -1181,7 +1184,8 @@ export async function buildMontagne(ctx, data) {
   ctx.updatables.push(() => {
     const p = camPos();
     // en altitude, la forêt lointaine suffit (rien de proche à planter)
-    if (Math.hypot(p.x - treeAt.x, p.z - treeAt.y) > 60) { treeAt.set(p.x, p.z); plantAround(p.x, p.z); }
+    const hs = p.y - H(p.x, p.z); if (hs > 1500) { if (farT.count || nearT.count) { nearT.count = farT.count = 0; treeAt.set(1e9, 1e9); } return; } // (survolé très haut : la forêt peinte suffit)
+    if (Math.hypot(p.x - treeAt.x, p.z - treeAt.y) > (hs > 250 ? 220 : 60)) { treeAt.set(p.x, p.z); plantAround(p.x, p.z); }
   });
 
   // ---------- portée : chalets et routes cachés au loin ; nuit

@@ -174,7 +174,7 @@ export function riverWaterMaterial() {
   mat.onBeforeCompile = (shader) => {
     prev(shader);
     Object.assign(shader.uniforms, { uAirHaut: AIR_U.uAirHaut, uAirTon: AIR_U.uAirTon, uAirOeil: AIR_U.uAirOeil }); // (air.js : les fleuves restaient noirs vus de très haut)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_PARS}`).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${airDe('vWaterPos')}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_PARS}`).replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${airDe('vWaterPos')}`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         vec3 vdir = normalize(vWaterPos - cameraPosition);

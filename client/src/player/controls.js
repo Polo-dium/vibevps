@@ -1,4 +1,4 @@
-import { baseFov } from './fov.js';
+import { baseFov, setLoupe } from './fov.js';
 import * as THREE from 'three';
 import { closestOn, touchesXZ, WALL_R } from './colShape.js';
 import { state } from '../state.js';
@@ -675,7 +675,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       }
 
       if (v.plane) { // vu de derrière, en altitude : le plan proche recule, le lointain ne papillote plus (couronne.js)
-        const nv = v.thirdPerson && !v.remoteControl && pos.y - gLevel > 150 ? 1.5 : NEAR0;
+        const haut = !v.remoteControl && pos.y - gLevel > 150, nv = !haut ? NEAR0 : v.thirdPerson ? 3 : 1; setLoupe(haut && !v.thirdPerson ? 10 : 1, v.groupe);
         if (camera.near !== nv) { camera.near = nv; camera.updateProjectionMatrix(); }
       }
       v.poser?.(dt, pos); // (moto : machine, pilote et œil posés au même instant)
@@ -1142,7 +1142,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;
-      if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = baseFov(); camera.near = NEAR0; camera.updateProjectionMatrix(); }
+      setLoupe(1); if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = baseFov(); camera.near = NEAR0; camera.updateProjectionMatrix(); }
       if (vehicle && !vehicle.plane) {
         // garée : plus de vitesse ni de glisse résiduelle au prochain départ
         vehicle.driftFrame = 0; vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;

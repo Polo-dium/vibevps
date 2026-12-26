@@ -3,6 +3,7 @@ import { creerBombe, orienterBombe } from './guidage.js';
 import { pasBombe } from '../../../shared/guidage.js';
 import { makeTextTexture } from './utils.js';
 import { CAP, PLACES, Y as Y_BRON } from '../../../shared/bron.js';
+import { presDuBord, retour, versLyon } from '../../../shared/alpes.js';
 import { BORD, HELICE, RAFALE, mach } from '../player/vol.js';
 import { MAP } from './mapScale.js';
 import { creerRafale, OEIL_RAFALE } from './rafale.js';
@@ -878,8 +879,12 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
     }
     pilote?.(car, group, dt);
     // bord du pays : prévenu, puis ramené (vol.js)
-    const r = Math.hypot(q.x, q.z);
-    if (r > BORD.dit && ctx.worldBound && !ctx.ville) {
+    const r = Math.hypot(q.x, q.z), al = ctx.alpes?.etat === 'pret' ? ctx.alpes.repere : null; // (avec les Alpes, le pays va du Forez au Cervin)
+    if (al) {
+      const [lx, lz] = versLyon(al, q.x, q.z), cap = retour(lx, lz);
+      if (presDuBord(lx, lz) && performance.now() - bordDit > 20000) { bordDit = performance.now(); ctx.notify?.('🧭 Le pays s’arrête par là : fais demi-tour, ou l’avion le fera pour toi.'); }
+      if (cap != null && car.orientation) { let e = cap - car.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); car.orientation.premultiply(_tour.setFromAxisAngle(_haut, Math.sign(e) * Math.min(Math.abs(e), 0.55 * dt))); }
+    } else if (r > BORD.dit && ctx.worldBound && !ctx.ville) {
       if (performance.now() - bordDit > 20000) { bordDit = performance.now(); ctx.notify?.('🧭 Tu sors du pays de Lyon : fais demi-tour, ou l’avion le fera pour toi.'); }
       if (r > BORD.tourne && car.orientation) { let e = Math.atan2(q.x, q.z) - car.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); car.orientation.premultiply(_tour.setFromAxisAngle(_haut, Math.sign(e) * Math.min(Math.abs(e), 0.55 * dt))); }
     }

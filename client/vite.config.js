@@ -6,6 +6,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:3000',
+      '/alpes': 'http://localhost:3000', // (paquet découpé par le serveur : server/src/alpes.js)
       '/ws': { target: 'ws://localhost:3000', ws: true },
     },
   },

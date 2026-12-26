@@ -17,7 +17,8 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
   const M = creerMer(), U = M.U, mer = M.mesh; scene.add(mer);
 
   // ---------- la région : une couronne de 16 à 65 km, à plat, sous la photo ; remplace le disque de campagne peint
-  const bord = 16384 - 90, PLAINE = BED_Y - 0.6;
+  const bord = 16384 - 90, PLAINE = BED_Y - 0.6, DY = ctx.ville ? 168 : 0; // (à Chamonix les altitudes sont absolues)
+  const loinDeLyon = () => (ctx.ville ? 1e6 : Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z)));
   async function region() {
     S.etat = 'charge';
     try {
@@ -37,7 +38,7 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
           .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 rP = texture2D(uReg, vRg.xz / ${(2 * REGION).toFixed(1)} + 0.5).rgb; diffuseColor.rgb = cTon(rP) * mix(1.0, 0.32, uCNuit);`)
           // villes et bourgs la nuit : ce qui est gris et clair sur la photo
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat rV = smoothstep(0.03, 0.10, min(rP.b, rP.r)) * (1.0 - smoothstep(0.015, 0.045, max(rP.r, rP.g) - rP.b)); totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * rV * uCNuit * 0.05;')
-          .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + airDe('vRg'));
+          .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n' + airDe('vRg'));
       };
       mat.customProgramCacheKey = () => 'region-haute';
       const m = new THREE.Mesh(new THREE.CircleGeometry(88000, 48).rotateX(-Math.PI / 2), mat); m.position.y = PLAINE; m.name = 'region'; m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 2; // (dernier des sols : presque tout est caché)
@@ -51,7 +52,7 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
   const voile = document.createElement('div'); voile.id = 'voile-nuage'; voile.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;display:none'; document.body.append(voile);
   const c0 = new THREE.Color();
   ctx.updatables.push((dt) => {
-    const y = camera.position.y, actif = !ctx.inHiFi && !ctx.dansCoco, vole = actif && y > 450;
+    const al = ctx.alpes?.montre ?? false, y = camera.position.y - DY, actif = !ctx.inHiFi && !ctx.dansCoco && (!ctx.ville || !!ctx.alpes?.enVol), vole = actif && y > 450;
     // couverture du jour, telle qu'on la verrait d'en bas (sans la correction d'altitude)
     const couv = Math.max(ctx.cielBrut?.overcast ?? 0, ctx.cielBrut?.storm ?? 0);
     S.k = actif ? lisse(NUAGES - 60, NUAGES + 420, y) : 0; ctx.auDessus = S.k;
@@ -63,15 +64,21 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
     if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));
     if (vole && couv > 0.3) M.cuire(renderer);
     if (scene.fog) U.uLoin.value.copy(scene.fog.color);
-    { const A = AIR_U; A.uNuit.value = 1 - 0.93 * S.k * Math.min(1, couv * 1.2); A.uAirHaut.value = actif ? lisse(900, 3000, y) : 0; A.uAirOeil.value.copy(camera.position); if (scene.fog) A.uAirTon.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, A.uAirHaut.value * 0.8); if (ctx.horizon) ctx.horizon.userData.haut = A.uAirHaut.value; }
+    { const A = AIR_U; A.uNuit.value = 1 - 0.93 * S.k * Math.min(1, couv * 1.2); A.uAirHaut.value = actif ? Math.max(lisse(900, 3000, y), al ? lisse(13000, 21000, loinDeLyon()) : 0) : ctx.ville && al ? 1 : 0; A.uAirOeil.value.copy(camera.position); if (scene.fog) A.uAirTon.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, Math.min(1, A.uAirHaut.value * 2));
+      ctx.fogAltitude = al && !ctx.ville ? 1 - 0.96 * Math.min(1, A.uAirHaut.value * 1.6) : 1; // (la brume du jeu laisse la place à l'air : sinon le pays de Lyon porte les deux, et les Alpes une seule)
+      if (ctx.horizon) ctx.horizon.userData.haut = A.uAirHaut.value; }
     if (mer.visible) {
       const jour = ctx.env?.daylight ?? 1, s = ctx.env?.sunDir; U.uT.value = (Date.now() / 1000) % 86400; U.uA.value = a; U.uC.value = Math.min(0.92, 0.2 + couv * 0.85);
       if (s) U.uSoleil.value.copy(s).setY(Math.max(0.12, Math.abs(s.y))).normalize();
       U.uLum.value.set(0xfff6ea).lerp(c0.set(ctx.cielTeinte ?? 0xffe0b0), 0.35).multiplyScalar(0.16 + 0.84 * jour); U.uOmbre.value.setRGB(0.50, 0.58, 0.74).multiplyScalar(0.12 + 0.88 * jour);
-      M.poser(camera.position, NUAGES);
+      M.poser(camera.position, NUAGES + DY); M.rayon(al ? 165000 : 62000); { const r = ctx.alpes?.repere; if (r) U.uDec.value.set(-r.tx, -r.tz); } // (les mêmes nuages au-dessus de la même montagne, d'une page à l'autre)
     }
-    if (S.etat === 'repos' && vole && ctx.couronne?.etat === 'pret' && ctx.couronne.lyon) region();
-    if (S.region) {
+    if (S.etat === 'repos' && vole && ctx.couronne?.etat === 'pret' && ctx.couronne.lyon && (!ctx.alpes || ctx.alpes.etat === 'echec')) region(); // (repli : les Alpes ne sont pas sur ce serveur)
+    if (ctx.alpes?.etat === 'pret') { // vrai relief jusqu'au Cervin : ni disque de campagne, ni silhouette peinte
+      S.far0 ??= camera.far; const camp = scene.getObjectByName('campagne') ?? null; if (camp) camp.visible = !al; if (ctx.horizon && al) ctx.horizon.userData.voile = Math.max(ctx.horizon.userData.voile ?? 0, lisse(250, 420, y), loinDeLyon() > 17000 ? 1 : 0);
+      const mh = ctx.ville ? (S.mh ??= scene.getObjectByName('montagne-horizon')) : null; if (mh) mh.visible = !al;
+      const far = al ? 240000 : S.far0; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+    } else if (S.region) {
       S.region.visible = actif && y > 150; const camp = scene.getObjectByName('campagne'); if (camp) camp.visible = !S.region.visible;
       const far = S.region.visible ? 72000 : S.far0; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
     }

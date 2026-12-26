@@ -9,7 +9,8 @@ import { api } from './api.js';
 import { setupWs } from './ws.js';
 import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
-import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES } from './osmUpdate.js';
+import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES, startAlpesAutoUpdate } from './osmUpdate.js';
+import { creerAlpes } from './alpes.js';
 import { envoyerGz } from './fichiersGz.js';
 import { startVoixAutoInstall, ttsAvailable } from './tts.js';
 import { startWhisperAutoInstall, sttAvailable } from './stt.js';
@@ -115,6 +116,11 @@ app.get('/villes/:id.json', async (req, res) => {
   if (file) res.type('application/json').sendFile(file);
   else res.status(404).end();
 });
+
+// Relief et photo des Alpes, carreau par carreau (server/src/alpes.js)
+const dataAlpes = path.join(__dirname, '..', 'data', 'alpes');
+startAlpesAutoUpdate(dataAlpes);
+creerAlpes([dataAlpes, path.join(__dirname, '..', '..', 'client', 'public', 'alpes')]).monter(app);
 
 // Clips du concert déposés sur le serveur (tools/fetch-clip.mjs, hors git) :
 // prioritaires sur ceux du dépôt, sans jamais bloquer le git pull du cron

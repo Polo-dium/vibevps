@@ -36,7 +36,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     human.group.add(nameplate);
     human.group.position.set(p[0], p[1], p[2]);
     human.group.rotation.y = ry;
-    scene.add(human.group);
+    scene.add(human.group); human.group.userData.garderLoin = true;
 
     // headshot = impact au-dessus du cou (tête : 1,50 → 1,82 m)
     for (const mesh of human.hitMeshes) {
@@ -111,7 +111,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     av.animate = av.animateArmed; // bras en position de tir quand l'arme est sortie
     g.visible = og.visible;
     scene.remove(og);
-    scene.add(g);
+    scene.add(g); g.userData.garderLoin = true;
     r.human = av;
     if (r.so) mettreFoulard(av, r.so);
     if (r.bj) mettreBijoux(av, r.bj);
@@ -375,21 +375,21 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (!aMoto && r.car?.userData.key !== `${kind}:${hex}`) {
           if (r.car) scene.remove(r.car);
           r.car = makeGhostCar(kind, hex);
-          scene.add(r.car);
+          scene.add(r.car); r.car.userData.garderLoin = true;
         }
       }
       if (vehCode === 2 && !jetCode && !r.plane) {
         r.plane = makeGhostPlane(r.baseColor);
-        scene.add(r.plane);
+        scene.add(r.plane); r.plane.userData.garderLoin = true;
       }
       if (vehCode === 2 && jetCode && !r.jet) {
         r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
-        scene.add(r.jet);
+        scene.add(r.jet); r.jet.userData.garderLoin = true;
       }
       // 3 = Vélo'v : le vélo apparaît sous l'avatar, qui reste visible
       if (vehCode === 3 && !r.bike) {
         r.bike = buildVelovModel();
-        scene.add(r.bike);
+        scene.add(r.bike); r.bike.userData.garderLoin = true;
       }
       if (r.bike) {
         r.bike.visible = vehCode === 3;

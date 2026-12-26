@@ -208,7 +208,7 @@ function departCourse(ctx, H) {
 export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch }) {
   const ville = ctx.ville;
   const H = (x, z) => ctx.terrainHeight?.(x, z) ?? 0;
-  let arrivee = new URLSearchParams(location.search).get('arrivee'); if (arrivee === 'bron' || arrivee === 'fort') arrivee = null; // (voyages.js)
+  let arrivee = new URLSearchParams(location.search).get('arrivee'); const parLeCiel = arrivee === 'alpes'; if (arrivee === 'bron' || arrivee === 'fort' || parLeCiel) arrivee = null; // (voyages.js)
   const quais = (ctx.quaisInfo ?? []).map((q) => {
     let x = 0, z = 0;
     for (const [a, b] of q.pts) { x += a; z += b; }
@@ -259,7 +259,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
   // arrivée par le train : sur le quai
   if (arrivee === 'route') {
     setTimeout(() => notify?.('🏁 Arrivé par la route ! Bienvenue à Chamonix, au pied du Mont Blanc. Le train ramène à Lyon (gare).', 7000), 600);
-  } else if (arrivee === 'train' || (cadre.enAttente && !arrivee && ville !== 'route')) {
+  } else if (arrivee === 'train' || (cadre.enAttente && !arrivee && !parLeCiel && ville !== 'route')) {
     // à bord : on est déjà assis dans le tunnel, la gare est devant
     const l = ville ? liaison : liaisonDepuis(gares.find((g) => g.id === 'part-dieu') ?? gares[0]);
     if (!ville && l) { const avant = ctx.entreeCadre; ctx.entreeCadre = (e) => (e?.porte === 'train' ? l.arriver(e) : avant?.(e)); }

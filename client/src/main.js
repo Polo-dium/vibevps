@@ -15,6 +15,8 @@ import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
 import { createCouronne } from './world/couronne.js';
+import { createAlpes } from './world/alpes.js';
+import { createVersChamonix } from './world/versChamonix.js';
 import { createHauteCiel } from './world/hauteCiel.js';
 import { createBron } from './world/bron.js';
 import { createVoyages } from './world/voyages.js';
@@ -705,6 +707,7 @@ async function boot() {
     },
     // Conduite des décapotables (voir world/traffic.js)
     startDrive: (car, group) => {
+      if (car.plane) car.groupe = group; // (habitacle dessiné à la loupe en altitude : player/fov.js)
       // Entrer dans un véhicule range toujours le jetpack. Sans cette remise
       // à zéro, son état de vol (son + particules, et anciennement ses
       // bonbonnes en vue subjective) pouvait rester actif dans un avion.
@@ -923,7 +926,7 @@ async function boot() {
     u.sunDir.value.copy(env.sunDir);
     u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9) * (1 - Math.min(1, daylight * 1.5)); // (au crépuscule, vu de très haut, des étoiles en plein bleu)
     // l'air se raréfie : le zénith fonce avec l'altitude
-    { const h = ctx.ville ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
+    { const h = ctx.ville && !ctx.alpes?.enVol ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
     ctx.cielTeinte = u.sunTint.value; ctx.cielHorizon = u.horizonColor.value;
     // Cœur HDR du soleil + lune du dôme : mêmes directions que les astres 3D
     // (la lune orbite exactement à l'opposé du soleil).
@@ -1806,10 +1809,12 @@ async function boot() {
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
   try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
-  if (ctx.couronne) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
+  try { ctx.alpes = createAlpes(ctx, { renderer, scene, camera, controls, qualite: () => quality.level }); } catch (e) { console.warn('[alpes]', e); }
+  if (ctx.couronne || ctx.alpes) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
   if (ctx.couronne) try { ctx.bron = createBron(ctx, { renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[bron]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
+  if (ctx.alpes) try { ctx.versChamonix = createVersChamonix(ctx, { controls, camera }); } catch (e) { console.warn('[vers Chamonix]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
@@ -3683,7 +3688,7 @@ async function boot() {
     // puis on prévient le cadre et la boucle s'arrête jusqu'à l'échange
     let vues = 0;
     const attendre = () => {
-      if (++vues < 45) { requestAnimationFrame(attendre); return; }
+      if (++vues < 45 || (ctx.attendrePret?.() && vues < 2400)) { requestAnimationFrame(attendre); return; }
       cadre.pause = true;
       cadre.pret();
     };

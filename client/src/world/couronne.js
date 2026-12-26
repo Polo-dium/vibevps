@@ -13,7 +13,7 @@ import { state } from '../state.js';
 import { cadre } from '../cadre.js';
 import { currentSeason } from './seasons.js';
 import { CHAMPS, MASQUE, TUILE_VILLE } from './lyonLoin.js';
-import { AIR_U, AIR_PARS, airDe } from '../render/air.js';
+import { AIR_U, AIR_PARS, airDe, TON_PHOTO as TON } from '../render/air.js';
 import { vol, porteeAuSol, hauteurComptee } from '../render/instlod.js';
 import { setFarCut } from '../render/atmosphere.js';
 import { CHAMP, Y as Y_BRON, champ, local } from '../../../shared/bron.js';
@@ -56,6 +56,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     let y = lireG(alt, x, z);
     if (d < 1100) y += (Math.max(WATER_Y + 1, solLyon(bx, bz)) - lireG(alt, bx, bz)) * (1 - lisse(0, 1100, d));
     y = Math.max(y, eauY(x, z) + 1.1); if (x > 7000) y += (Y_BRON - y) * champ(x, z); // (aérodrome de Bron : à plat)
+    if (ctx.alpes) return y; // (les Alpes prennent la suite au même niveau : alpes.js)
     const bout = lisse(12600, L1 - 60, Math.max(Math.abs(x), Math.abs(z)));
     return y + (PLAINE + 0.5 - y) * bout;
   };
@@ -86,8 +87,6 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       return cTon(b);
     }`;
   // la photo est sombre et bleutée à côté des couleurs du jeu : un peu plus claire, plus chaude ; l'herbe d'été passe l'hiver
-  const TON = `
-    vec3 cTon(vec3 b) { b = pow(b, vec3(0.86)) * vec3(1.13, 1.06, 0.93); float l = dot(b, vec3(0.3, 0.6, 0.1)), vert = smoothstep(0.0, 0.05, b.g - max(b.r, b.b) * 0.96); b = mix(vec3(l), b, 1.16); return mix(b, vec3(l) * vec3(1.16, 1.02, 0.80), uCHiver * vert * 0.35); }`;
   C.glslTon = TON;
   C.glslPhoto = `uniform sampler2D uCPres; uniform float uCNuit, uCHiver; uniform vec2 uCDemi; ${TON} vec3 cPhotoPres(vec2 p) { return cTon(texture2D(uCPres, p / (2.0 * uCDemi.x) + 0.5).rgb); }`;
   C.uniformesBron = () => ({ uCBron: U.uCBron, uCBr: U.uCBr });
@@ -105,7 +104,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 cSol = cPhoto(vCW.xz); cSol = mix(cSol, vec3(0.055, 0.075, 0.035), 0.55 * smoothstep(26.0, 6.0, cSd)); // (berges plantées)
           diffuseColor.rgb = cSol * mix(1.0, 0.32, uCNuit)${nom === 'plat' ? ' * uPlat' : ''};`)
-        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${AIR}`);
+        .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${AIR}`);
     };
     mat.customProgramCacheKey = () => `couronne-sol${trou ? 't' : ''}${nom}`; mat.userData.noSeason = true; mat.defines = { ...mat.defines };
     return mat;
@@ -223,7 +222,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
           diffuseColor.rgb = e * mix(1.0, 0.45, uCNuit);
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.70, 0.38) * bLum * uCNuit * 0.9 * uNuit;')
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${airDe('vBo')}`);
+      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${airDe('vBo')}`);
   };
   mBati.customProgramCacheKey = () => `couronne-bati${lyon ? '-lyon' : ''}`; mBati.userData.noSeason = true;
   return mBati; };
@@ -324,7 +323,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         vec3 rc = mix(vec3(0.155, 0.155, 0.165), vec3(0.42, 0.40, 0.37), smoothstep(vR.z - 1.75, vR.z - 1.65, rx) * step(vRw.z, 900.0));
         if (vR.z > 4.4) rc = mix(rc, vec3(0.72), rn * (1.0 - smoothstep(0.06, 0.10, rx)) * step(0.55, fract(vR.y / 9.0)));
         diffuseColor.rgb = rc * mix(1.0, 0.36, uCNuit);`)
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${airDe('vec3(vRw.x, 0.0, vRw.y)')}`);
+      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${airDe('vec3(vRw.x, 0.0, vRw.y)')}`);
   };
   mRoute.customProgramCacheKey = () => 'couronne-route';
   const rubans = [];
@@ -423,7 +422,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       // elle est peinte sans lumière : on lui donne celle que reçoit un sol plat, sinon un carré de 7 km se détachait vu de 15 km (capture de Polo, 26/12/2026)
       if (C.dessous.visible) { const v = U.uPlat.value.set(0, 0, 0); lampes ??= scene.children.filter((o) => o.isDirectionalLight || o.isHemisphereLight || o.isAmbientLight); for (const l of lampes) { if (!l.visible) continue; let k = l.intensity / Math.PI; if (l.isDirectionalLight) k *= Math.max(0, dirL.copy(l.position).sub(l.target.position).normalize().y); v.x += l.color.r * k; v.y += l.color.g * k; v.z += l.color.b * k; } }
     }
-    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0), v = !ctx.inHiFi && h > (C.enVol ? 60 : 110); vol.h = v ? hauteurComptee(h) : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
+    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0) + (dehors(p.x, p.z) > 12000 ? 3000 : 0), v = !ctx.inHiFi && h > (C.enVol ? 60 : 110); vol.h = v ? hauteurComptee(h) : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
     if (C.lyon && C.clair < 1) { C.clair = Math.min(1, C.clair + dt / 4); ctx.refairePortee?.(); } // (la brume se lève en quatre secondes, pas d'un coup)
     if ((t += dt) < (C.enVol ? 0.2 : 0.4)) return; t = 0; trierTuiles(p.x, p.y, p.z);
     if (arbres.length && !plan && Math.hypot(p.x - px0, p.z - pz0) > 260 && Math.max(Math.abs(p.x), Math.abs(p.z)) > B - 2200) { px0 = p.x; pz0 = p.z; plan = derouler(planter(p.x, p.z), souffle).catch((e) => console.error(e)).then(() => { plan = null; }); }
