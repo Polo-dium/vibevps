@@ -7,6 +7,7 @@ import { stepCar, impactCar } from './carPhysics.js';
 import { avancerCaisse } from './carCollide.js';
 import { CAR_KINDS } from './enginCodes.js';
 import { chargeG, creerPilote, majPilote } from './chargeG.js';
+import * as VOL from './vol.js';
 
 const MOVE_SPEED = 6.5; // sprint automatique (−35 % : 10 m/s était injouable, demande de Polo 13/11/2026)
 const ACCEL = 12; // réactivité des déplacements (adoucie avec la vitesse)
@@ -512,22 +513,24 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         const rollCmd = lucide ? clampInput(rollKeys + touchPlane.roll) : 0;
 
         v.throttle = THREE.MathUtils.clamp((v.throttle ?? 0) + throttleCmd * 0.48 * dt, 0, 1);
-        const maxSpeed = v.maxSpeed ?? 68;
-        const targetSpeed = v.throttle * maxSpeed;
+        const hSol = craftPos.y - gLevel, maxSpeed = v.jet ? VOL.pointe(hSol) : v.maxSpeed ?? 68;
+        const targetSpeed = v.jet ? VOL.visee(v.throttle, hSol) : v.throttle * maxSpeed;
         const speedResponse = targetSpeed > v.speed ? (v.acceleration ?? 0.72) : 0.42;
-        v.speed += (targetSpeed - v.speed) * (1 - Math.exp(-speedResponse * dt));
-        v.speed = THREE.MathUtils.clamp(v.speed, 0, maxSpeed * 1.06);
+        let gain = (targetSpeed - v.speed) * (1 - Math.exp(-speedResponse * dt));
+        if (v.jet && gain > 0) gain = Math.min(gain, VOL.poussee(v.speed, v.throttle) * dt);
+        v.speed = THREE.MathUtils.clamp(v.speed + gain, 0, maxSpeed * 1.06);
+        const tenue = v.jet ? VOL.autorite(v.speed) : 1; // (charge bornée au-delà de 790 km/h)
 
         const grounded = craftPos.y <= gLevel + 0.16;
         const authority = THREE.MathUtils.clamp(v.speed / (v.controlSpeed ?? 18), 0.12, 1);
         const rateResponse = 1 - Math.exp(-5.5 * dt);
         v.pitchRate = (v.pitchRate ?? 0) +
-          (pitchCmd * 1.5 * authority - (v.pitchRate ?? 0)) * rateResponse;
+          (pitchCmd * 1.5 * authority * tenue - (v.pitchRate ?? 0)) * rateResponse;
         // Manche à droite = aile droite qui descend, donc rotation Z négative.
         v.rollRate = (v.rollRate ?? 0) +
           (-rollCmd * 2.45 * authority - (v.rollRate ?? 0)) * rateResponse;
         v.yawRate = (v.yawRate ?? 0) +
-          (-yawCmd * 0.95 * authority - (v.yawRate ?? 0)) * rateResponse;
+          (-yawCmd * 0.95 * authority * tenue - (v.yawRate ?? 0)) * rateResponse;
         if (grounded) {
           // Sur la piste, le train impose encore un repère horizontal.
           v.pitch = (v.pitch ?? 0) + v.pitchRate * dt;
@@ -645,13 +648,21 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           }
         }
       } else {
-        resolveAxis('y', vel.y * dt);
+        // avion : la course de l'image en plusieurs pas près du sol (à Mach 1 on sauterait un immeuble)
+        const nPas = v.plane && pos.y - gLevel < 320 ? VOL.pas(vel.length() * dt) : 1, dtP = dt / nPas;
+        for (let k = 1; k < nPas && !hitWall; k++) {
+          activeColliders = colliders.nearby ? colliders.nearby(pos.x, pos.z, 4) : colliders;
+          resolveAxis('y', vel.y * dtP); const g = terrain ? terrain(pos.x, pos.z) : 0; if (pos.y <= g) { pos.y = g; vel.y = 0; onGround = true; }
+          resolveAxis('x', vel.x * dtP); resolveAxis('z', vel.z * dtP);
+        }
+        if (nPas > 1) activeColliders = colliders.nearby ? colliders.nearby(pos.x, pos.z, 4) : colliders;
+        resolveAxis('y', vel.y * dtP);
         if (pos.y <= gLevel || (state.plancher < 0 && pos.y - gLevel < 0.5)) { pos.y = gLevel; vel.y = 0; onGround = true; }
         const ceiling = v.ceiling ?? 520;
         if (v.plane && pos.y > ceiling) { pos.y = ceiling; vel.y = Math.min(vel.y, 0); }
         if (v.plane) {
-          resolveAxis('x', vel.x * dt);
-          resolveAxis('z', vel.z * dt);
+          resolveAxis('x', vel.x * dtP);
+          resolveAxis('z', vel.z * dtP);
           if (hitWall && Math.abs(v.speed) > 2.5) {
             v.speed *= 0.15; // rebond de tôle
             v.onCrash?.();
@@ -663,6 +674,10 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         }
       }
 
+      if (v.plane) { // vu de derrière, en altitude : le plan proche recule, le lointain ne papillote plus (couronne.js)
+        const nv = v.thirdPerson && !v.remoteControl && pos.y - gLevel > 150 ? 1.5 : NEAR0;
+        if (camera.near !== nv) { camera.near = nv; camera.updateProjectionMatrix(); }
+      }
       v.poser?.(dt, pos); // (moto : machine, pilote et œil posés au même instant)
       const viewPos = v.remoteControl ? v.position : pos;
       if (v.remoteControl && (v.camMode ?? 'sol') === 'sol') {
@@ -1171,6 +1186,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         speed: vehicle.speed ?? 0,
         altitude: Math.max(0, p.y - (terrain ? terrain(p.x, p.z) : 0)),
         G: vehicle.pilote?.G,
+        mach: vehicle.jet ? VOL.mach(vehicle.speed ?? 0, Math.max(0, p.y)) : null,
+        pc: !!vehicle.jet && (vehicle.throttle ?? 0) > VOL.RAFALE.SEC,
       };
     },
     // Jetpack

@@ -1,0 +1,34 @@
+# L’aérodrome de Lyon-Bron (tools/bron/bron.py), d’après la Géoplateforme de
+# l'IGN, joignable d'ici seulement. Publié sur `bron-data` (historique écrasé), recopié dans client/public/bron/.
+name: Aérodrome de Bron
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [donnees/bron]
+    paths: [tools/bron/**, .github/workflows/bron.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  bron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy scipy pillow shapely
+      - run: python3 tools/bron/bron.py sortie
+      - name: Publier sur la branche bron-data
+        run: |
+          cd sortie
+          git init -q
+          git checkout -q -b bron-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Aérodrome de Bron ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" bron-data

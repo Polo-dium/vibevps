@@ -69,6 +69,14 @@ export function createTouchControls({
                   <button id="tb-jumelles"><b>🔭</b><span>Jumelles</span></button>
                   ${/[?&]ville=(chamonix|route)/.test(location.search) ? '<button id="tb-ski"><b>🎿</b><span>Skis / snow</span></button><button id="tb-vol"><b>🪂</b><span>Parapente</span></button><button id="tb-wing"><b>🦅</b><span>Wingsuit</span></button>' : ''}
                   ${/[?&]ville=chamonix/.test(location.search) ? '<button id="tb-cristaux"><b>💎</b><span>Cristaux</span></button>' : ''}
+                </div>
+              </div>
+              <div class="menu-group">
+                <h4>VOYAGE INSTANTANÉ</h4>
+                <div class="menu-action-grid">
+                  <button id="tb-v-bellecour"><b>🏙️</b><span>Bellecour</span></button>
+                  <button id="tb-v-bron"><b>✈️</b><span>Aérodrome de Bron</span></button>
+                  <button id="tb-v-fort"><b>🛡️</b><span>Base du Mont Thou</span></button>
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button><button id="tb-montsdor"><b>🍇</b><span>Monts d’Or</span></button>'}
                 </div>
@@ -422,7 +430,7 @@ export function createTouchControls({
         const rcCamLabels = { sol: 'PILOTE SOL', poursuite: 'POURSUITE', fpv: 'FPV' };
         const cameraMode = isRc ? ` · ${rcCamLabels[controls.vehicle?.camMode ?? 'sol']}` : '';
         planeInstruments.textContent =
-          `GAZ ${Math.round(f.throttle * 100)}% · ${Math.round(f.speed * 3.6)} km/h · ALT ${Math.round(f.altitude)} m${f.G == null ? '' : ` · ${f.G.toFixed(1).replace('.', ',')} G`}${cameraMode}`;
+          `GAZ ${Math.round(f.throttle * 100)}% · ${Math.round(f.speed * 3.6)} km/h · ALT ${Math.round(f.altitude)} m${f.G == null ? '' : ` · ${f.G.toFixed(1).replace('.', ',')} G`}${f.mach >= 0.8 ? ` · MACH ${f.mach.toFixed(2).replace('.', ',')}` : ''}${f.pc ? ' · PC' : ''}${cameraMode}`;
       }
     }
     // Armes spéciales : TIR miroir de l'akimbo, bouton de zoom du sniper
@@ -863,6 +871,7 @@ export function createTouchControls({
     q.set('ville', 'montsdor'); q.delete('arrivee');
     try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
   });
+  for (const id of ['bellecour', 'bron', 'fort']) tap(`#tb-v-${id}`, closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: id })))); // world/voyages.js
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));

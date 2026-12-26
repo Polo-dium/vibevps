@@ -15,6 +15,7 @@ import { currentSeason } from './seasons.js';
 import { CHAMPS, MASQUE, TUILE_VILLE } from './lyonLoin.js';
 import { vol } from '../render/instlod.js';
 import { setFarCut } from '../render/atmosphere.js';
+import { CHAMP, Y as Y_BRON, champ, local } from '../../../shared/bron.js';
 
 const ZERO = 168; // altitude (NGF) du sol plat de Lyon dans le jeu (shared/airs.js : même référence)
 const PLAINE = BED_Y - 0.6, TUILE = 1024;
@@ -36,9 +37,13 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- hauteurs
   const U = {
-    uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
+    uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCBron: { value: null }, uCBr: { value: new THREE.Vector4(1e7, 1e7, 1, 1) }, uHaut: { value: 0 }, uAir: { value: new THREE.Color(0.8, 0.85, 0.9) }, uOeil: { value: new THREE.Vector3() }, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
     uCB: { value: B }, uCOr: { value: new THREE.Vector4(0, 0, 0, 0) }, uCCar: { value: new THREE.Vector4(0, 0, 0, 0) }, uLy: { value: new THREE.Vector4(0, 0, 0, 0) }, uLyM: { value: null }, // (uLy : la vraie ville est dessinée dans ce cercle — x, z, rayon ; repris par les Monts d'Or : le sol jusqu'au bout du raccord, le bâti dans leur carré ; x0, x1, z0, z1)
   };
+  U.uCBron.value = C.blanc = new THREE.DataTexture(new Uint8Array([90, 95, 80, 255]), 1, 1); C.blanc.needsUpdate = true;
+  // l'air entre l'œil et le sol, vu de très haut : la même loi que la région au-delà (hauteCiel.js), sans couture à 16 km
+  const AIR = '{ float aD = distance(vCW.xz, uOeil.xz); gl_FragColor.rgb = mix(gl_FragColor.rgb, uAir, uHaut * (1.0 - exp(-aD * aD / 1.8e9))); }';
+  C.air = { uHaut: U.uHaut, uAir: U.uAir, uOeil: U.uOeil };
   const lireG = (g, x, z) => { const u = Math.max(0, Math.min(N - 1.001, (x + L1) / PAS)), v = Math.max(0, Math.min(N - 1.001, (z + L1) / PAS)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * N + i; return (g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + N] * (1 - a) + g[k + N + 1] * a) * b - ZERO; };
   const dehors = (x, z) => Math.max(Math.abs(x), Math.abs(z)) - B;
   /** niveau de l'eau : celui du jeu au bord de Lyon, le vrai plus loin */
@@ -49,7 +54,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     if (d <= 0) return solLyon(bx, bz);
     let y = lireG(alt, x, z);
     if (d < 1100) y += (Math.max(WATER_Y + 1, solLyon(bx, bz)) - lireG(alt, bx, bz)) * (1 - lisse(0, 1100, d));
-    y = Math.max(y, eauY(x, z) + 1.1);
+    y = Math.max(y, eauY(x, z) + 1.1); if (x > 7000) y += (Y_BRON - y) * champ(x, z); // (aérodrome de Bron : à plat)
     const bout = lisse(12600, L1 - 60, Math.max(Math.abs(x), Math.abs(z)));
     return y + (PLAINE + 0.5 - y) * bout;
   };
@@ -64,16 +69,18 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- matière du sol : photo aérienne (nette jusqu'à 8 km, floue au-delà), grain de près, nuit, fleuves percés
   const PARS = `
-    uniform sampler2D uCPres, uCLoin, uCEau; uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
+    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; uniform float uHaut; uniform vec3 uAir, uOeil; uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
     float cH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + 1.0), f.x), f.y); }
     float cEau(vec2 p) { return texture2D(uCEau, p / (2.0 * uCDemi.y) + 0.5).r * 255.0 - 127.5; } // distance à l'eau (m), négative dedans
     vec3 cPhoto(vec2 p) {
       vec3 b = texture2D(uCLoin, p / (2.0 * uCDemi.y) + 0.5).rgb; vec2 a = abs(p);
       float k = smoothstep(uCDemi.x - 40.0, uCDemi.x - 700.0, max(a.x, a.y)); if (k > 0.0) b = mix(b, texture2D(uCPres, p / (2.0 * uCDemi.x) + 0.5).rgb, k);
+      vec2 e = (p - uCBr.xy) / uCBr.zw, w = min(e, 1.0 - e); float kb = smoothstep(0.0, 0.06, min(w.x, w.y)); if (kb > 0.0) b = mix(b, texture2D(uCBron, e).rgb, kb); // (photo à 2 m autour de l'aérodrome)
       float px = max(length(dFdx(p)), length(dFdy(p)));
       // grain de près : la photo ne fait que quelques mètres par pixel
       float g = (cN(p * 0.9) - 0.5) * (1.0 - smoothstep(0.4, 1.6, px)) * 0.34 + (cN(p * 0.17) - 0.5) * (1.0 - smoothstep(2.0, 8.0, px)) * 0.22;
+      if (px < 0.3) g += (cN(p * 5.3) - 0.5) * (1.0 - smoothstep(0.06, 0.3, px)) * 0.34 + (cN(p * vec2(23.0, 17.0)) - 0.5) * (1.0 - smoothstep(0.02, 0.09, px)) * 0.38; // (herbe rase, au ras des roues)
       b *= 1.0 + g;
       return cTon(b);
     }`;
@@ -82,6 +89,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     vec3 cTon(vec3 b) { b = pow(b, vec3(0.86)) * vec3(1.13, 1.06, 0.93); float l = dot(b, vec3(0.3, 0.6, 0.1)), vert = smoothstep(0.0, 0.05, b.g - max(b.r, b.b) * 0.96); b = mix(vec3(l), b, 1.16); return mix(b, vec3(l) * vec3(1.16, 1.02, 0.80), uCHiver * vert * 0.35); }`;
   C.glslTon = TON;
   C.glslPhoto = `uniform sampler2D uCPres; uniform float uCNuit, uCHiver; uniform vec2 uCDemi; ${TON} vec3 cPhotoPres(vec2 p) { return cTon(texture2D(uCPres, p / (2.0 * uCDemi.x) + 0.5).rgb); }`;
+  C.uniformesBron = () => ({ uCBron: U.uCBron, uCBr: U.uCBr });
+  C.photoBron = async (px) => { if (U.uCBron.value !== C.blanc) return; const r = await fetch('/bron/sol-bron.webp'); if (!r.ok) throw new Error(`sol-bron ${r.status}`); const im = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: px, resizeHeight: px, resizeQuality: 'high' }), t = new THREE.Texture(im); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); U.uCBron.value = t; U.uCBr.value.set(6656, 1536, 4096, 4096); };
   C.uniformesPhoto = () => ({ uCPres: U.uCPres, uCNuit: U.uCNuit, uCHiver: U.uCHiver, uCDemi: U.uCDemi });
   const peindre = (mat, { trou = true, nom = '' } = {}) => {
     mat.onBeforeCompile = (sh) => {
@@ -94,7 +103,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
           float cSd = cEau(vCW.xz); if (cSd < ${nom === 'lyon' ? '-7.0' : '1.5'}) discard;`) // (dans Lyon la berge des deux cartes diffère de quelques mètres : la photo passe sous l'eau, sinon un filet de ciel)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 cSol = cPhoto(vCW.xz); cSol = mix(cSol, vec3(0.055, 0.075, 0.035), 0.55 * smoothstep(26.0, 6.0, cSd)); // (berges plantées)
-          diffuseColor.rgb = cSol * mix(1.0, 0.32, uCNuit);`);
+          diffuseColor.rgb = cSol * mix(1.0, 0.32, uCNuit);`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${AIR}`);
     };
     mat.customProgramCacheKey = () => `couronne-sol${trou ? 't' : ''}${nom}`; mat.userData.noSeason = true; mat.defines = { ...mat.defines };
     return mat;
@@ -219,8 +229,10 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   const tuiles = []; let BD = null; // BD : { n, P (Int16 x, z), O (octets) }
   const pris = (x, z, r) => ctx.colliders.nearby(x, z, r + 4).some((c) => !c.car && !c.couronne && (c.maxY ?? 9) > (c.minY ?? 0) + 1.2 && c.minX < x + r && c.maxX > x - r && c.minZ < z + r && c.maxZ > z - r); // (déjà bâti par la carte : gare, tunnel…)
   const baseDe = (x, z) => { const h = ctx.terrainHeight(x, z); return dehors(x, z) < 0 ? h : C.hauteurRaccord?.(x, z) ?? maille(x, z); };
-  // l'aérodrome de l'Est (aviation.js) est dans la carte, sans mur : ni maison ni route sur la piste, et ses bouts dégagés
-  const A = ctx.airport, surPiste = (x, z, r = 0) => !!A && Math.abs(x - A.x + 8) < 44 + r && Math.abs(z - A.z) < 142 + r || !!A && Math.abs(x - A.x) < 24 + r && Math.abs(z - A.z) < 330 + r;
+  // aérodrome de Bron (bron.js) : il apporte ses propres bâtiments ; ni route ni lampadaire de la couronne sur le terrain
+  const surPiste = (x, z, r = 0, u0 = -430, u1 = 1800, v0 = -640, v1 = 190) => { if (!ctx.airport?.bron || x < 7300 || x > 9900 || z < 1500 || z > 5100) return false; const [u, v] = local(x, z); return u > u0 && u < u1 && v > v0 && v < v1; };
+  /** les maisons au-delà de 8 km à l'est (public/bron) à la suite des autres : même format */
+  const coller = ([a, b]) => { if (!b) return a; const n = new DataView(a).getUint32(4, true), m = new DataView(b).getUint32(4, true), t = new Uint8Array(8 + (n + m) * 12); t.set(new Uint8Array(a, 0, 8 + n * 12)); t.set(new Uint8Array(b, 8, m * 12), 8 + n * 12); new DataView(t.buffer).setUint32(4, n + m, true); return t.buffer; };
   function* batirBati(tampon) {
     const V = new DataView(tampon), n = V.getUint32(4, true), P = new Int16Array(n * 2), O = new Uint8Array(tampon), T = new Map();
     for (let i = 0; i < n; i++) { if (!(i & 4095)) yield; const o = 8 + i * 12; P[i * 2] = V.getInt16(o, true); P[i * 2 + 1] = V.getInt16(o + 2, true); const k = Math.floor((P[i * 2] / 2 + 8192) / TUILE) * 32 + Math.floor((P[i * 2 + 1] / 2 + 8192) / TUILE); (T.get(k) ?? T.set(k, []).get(k)).push(i); }
@@ -230,7 +242,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       const iP = new Int16Array(l.length * 2), iY = new Float32Array(l.length), iD = new Uint8Array(l.length * 4), iC = new Uint8Array(l.length * 4), seuil = [0, 0]; let m = 0, hMax = 0;
       for (let q = 0; q < l.length; q++) {
         if (!(q & 63)) yield; const i = l[q], o = 8 + i * 12, x = P[i * 2] / 2, z = P[i * 2 + 1] / 2, a = O[o + 4], b = O[o + 5] / 2, an = (O[o + 6] / 256) * Math.PI, h = O[o + 7] / 2, d = dehors(x, z);
-        if (surPiste(x, z, Math.max(a, b) / 2) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
+        if (surPiste(x, z) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
         const c = Math.cos(an), s = Math.sin(an); let y = 1e9; for (const [u, v] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) y = Math.min(y, baseDe(x + u * a * c - v * b * s, z + u * a * s + v * b * c));
         iP[m * 2] = P[i * 2]; iP[m * 2 + 1] = P[i * 2 + 1]; iY[m] = y; iD.set(O.subarray(o + 4, o + 8), m * 4); iC.set(O.subarray(o + 8, o + 12), m * 4); m++; hMax = Math.max(hMax, y + h);
         const vol = a * b * h; if (vol > 900) seuil[0] = m; if (vol > 5000) seuil[1] = m;
@@ -322,7 +334,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       const G2 = T.get(k); let s = 0;
       let coupe = true;
       P.forEach(([x, z], q) => {
-        if (surPiste(x, z, w)) { coupe = true; return; }
+        if (surPiste(x, z, w, -60, 1760, -60, 60)) { coupe = true; return; }
         const a = P[Math.max(0, q - 1)], b = P[Math.min(P.length - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (q) s += Math.hypot(x - P[q - 1][0], z - P[q - 1][1]);
         const o = G2.p.length / 3; for (const e of [-1, 1]) { const X = x + nx * w * e, Z = z + nz * w * e; G2.p.push(X, Math.max(baseDe(X, Z), baseDe(x, z)) + (dehors(X, Z) < 0 ? 0.07 : 0.22), Z); G2.a.push(e, s, w); } if (!coupe) G2.i.push(o - 2, o - 1, o, o - 1, o + 1, o); coupe = false;
       });
@@ -338,7 +350,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   function* batirLampes() {
     const pos = [], col = [];
     for (const r of D.routes) { if (!(pos.length % 97)) yield; const imp = r[0], pas = imp < 3 ? 34 : imp < 5 ? 44 : 60, off = r[1] / 4 + 1; let acc = 0, c = 1;
-      for (let i = 2; i + 3 < r.length; i += 2) { const dx = r[i + 2] - r[i], dz = r[i + 3] - r[i + 1], l = Math.hypot(dx, dz); if (l < 0.1) continue; let t = pas - acc; for (; t < l; t += pas) { c = -c; const x = r[i] + (dx * t - dz * off * c) / l, z = r[i + 1] + (dz * t + dx * off * c) / l; if (dehors(x, z) < 0 || surPiste(x, z)) continue; const h = hach(Math.round(x), Math.round(z)), K = h < 0.3 ? [0.82, 0.88, 1] : h < 0.7 ? [1, 0.62, 0.25] : [1, 0.78, 0.48], k = (imp < 4 ? 1 : 0.7) * (0.7 + 0.5 * h); pos.push(x, baseDe(x, z) + 6, z); col.push(K[0] * k, K[1] * k, K[2] * k); } acc = l - (t - pas); } }
+      for (let i = 2; i + 3 < r.length; i += 2) { const dx = r[i + 2] - r[i], dz = r[i + 3] - r[i + 1], l = Math.hypot(dx, dz); if (l < 0.1) continue; let t = pas - acc; for (; t < l; t += pas) { c = -c; const x = r[i] + (dx * t - dz * off * c) / l, z = r[i + 1] + (dz * t + dx * off * c) / l; if (dehors(x, z) < 0 || surPiste(x, z, 0, -60, 1800, -330, 120)) continue; const h = hach(Math.round(x), Math.round(z)), K = h < 0.3 ? [0.82, 0.88, 1] : h < 0.7 ? [1, 0.62, 0.25] : [1, 0.78, 0.48], k = (imp < 4 ? 1 : 0.7) * (0.7 + 0.5 * h); pos.push(x, baseDe(x, z) + 6, z); col.push(K[0] * k, K[1] * k, K[2] * k); } acc = l - (t - pas); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); C.lampes = pos.length / 3;
     const M = new THREE.ShaderMaterial({ uniforms: { uN: U.uCNuit, uS: (C.uS = { value: 500 }), uCCar: U.uCCar }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute vec3 color; uniform float uN, uS; uniform vec4 uCCar; varying vec3 vC; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z, px = clamp(2.6 * uS / max(d, 1.0), 1.5, 9.0), a = exp(-d / 6500.0) * uN * min(1.0, px / 2.0); if (uCCar.y > uCCar.x && position.x > uCCar.x && position.x < uCCar.y && position.z > uCCar.z && position.z < uCCar.w) a = 0.0; vC = color * a; gl_PointSize = a > 0.003 ? px : 0.0; gl_Position = projectionMatrix * mv; }',
@@ -354,7 +366,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   C.charger = () => (C.promesse ??= (async () => {
     C.etat = 'charge'; const t0 = performance.now(), q = qualite?.();
     const px = Math.min(renderer.capabilities.maxTextureSize, q === 'bas' ? 1024 : q === 'moyen' ? 2048 : 3072);
-    const [d, tampon, pres, loin, eau, bo] = await Promise.all([fetch('/couronne/couronne.json').then((r) => { if (!r.ok) throw new Error(`couronne ${r.status}`); return r.json(); }), fetch('/couronne/bati.bin').then((r) => r.arrayBuffer()), image('sol-pres.webp', px), image('sol-loin.webp'), image('eau.png'), image('bois.png')]);
+    const [d, tampon, pres, loin, eau, bo] = await Promise.all([fetch('/couronne/couronne.json').then((r) => { if (!r.ok) throw new Error(`couronne ${r.status}`); return r.json(); }), Promise.all(['/couronne/bati.bin', '/bron/bati-est.bin'].map((f, i) => fetch(f).then((r) => (r.ok || !i ? r.arrayBuffer() : null)).catch((e) => { if (!i) throw e; return null; }))).then(coller), image('sol-pres.webp', px), image('sol-loin.webp'), image('eau.png'), image('bois.png')]);
     D = d; L0 = d.pres; L1 = d.loin; N = d.n; PAS = (2 * L1) / (N - 1); await souffle();
     const dec = (s) => { const u = u16(s), f = new Float32Array(u.length); for (let i = 0; i < f.length; i++) f[i] = u[i] / 20 + 100; return f; }; alt = dec(d.relief); await souffle(); niv = dec(d.niveau); d.relief = d.niveau = null;
     const tex = (im, srgb, mip = true, fmt = THREE.RGBAFormat) => { const t = new THREE.Texture(im); t.format = fmt; t.flipY = false; t.premultiplyAlpha = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.anisotropy = mip ? 4 : 1; t.needsUpdate = true; return t; };

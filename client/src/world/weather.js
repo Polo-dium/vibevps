@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_FOG } from './arenaNeon.js';
 import { currentSeason } from './seasons.js';
+import { meteoEnBas } from './hauteur.js';
 import { setSnowCover, setFogShape } from '../render/atmosphere.js';
 
 // Pluie lyonnaise partagée 🌧 : les averses sont calées sur Date.now(),
@@ -222,7 +223,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
     const M = ctx.montagne, neigeux = dayWeather(now) === 'neige';
     const haut = !neigeux && M?.snowLine !== undefined && camera.position.y > Math.max(1500, M.snowLine - 150);
     snow = !ctx.inHiFi && (neigeux || haut);
-    const amount = snow && !haut ? snowAmount(now) : rainAmount(now);
+    const bas = meteoEnBas(ctx.auDessus), amount = (snow && !haut ? snowAmount(now) : rainAmount(now)) * bas; // (au-dessus des nuages : rien ne tombe)
     mat.color.setHex(snow ? 0xeef4fb : 0xaec4d4);
     // neige au sol (patch global de la brume, render/atmosphere.js)
     const day = ctx.env?.daylight ?? 1;
@@ -238,7 +239,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
     if (ctx.scene.fog?.isFogExp2) {
       const base = ctx.fogBaseDensity ?? (baseFog ??= ctx.scene.fog.density);
       // arène : brume épaisse de la nuit néon (world/arenaNeon.js)
-      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG * (ctx.arenaFogMul ?? 1) : base * mistFactor(now) * (1 + amount * (snow ? 0.8 : 1.4));
+      ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG * (ctx.arenaFogMul ?? 1) : base * (1 + (mistFactor(now) - 1) * bas) * (1 + amount * (snow ? 0.8 : 1.4)) * (1 + 90 * (ctx.dansNuage ?? 0) ** 2); // (dansNuage : on traverse la couche)
       setFogShape(ctx.inHiFi ? 0 : 1); // ville : brume en d³ (render/atmosphere.js)
     }
     for (const c of clouds) {

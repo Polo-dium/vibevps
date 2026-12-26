@@ -218,6 +218,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       const p = getPlayer();
       const d = p ? Math.hypot(s.x - p.x, s.z - p.z) : 0;
       selT.textContent = `${s.label}${s.r ? ' (à peu près)' : ''} · ${d > 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`}`;
+      overlay.querySelector('#map-go').textContent = ctx.voyages?.vers(s.x, s.z) ? '⚡ Y aller' : '🧭 Guider'; // (trop loin à pied : voyages.js)
       rdvBtn.textContent = ctx.myCrew?.() ? '📍 RDV crew' : '📍 RDV';
     }
     draw();
@@ -234,6 +235,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   overlay.querySelector('#map-sel-x').addEventListener('click', () => select(null));
   overlay.querySelector('#map-go').addEventListener('click', () => {
     if (!sel) return;
+    const loin = ctx.voyages?.vers(sel.x, sel.z); if (loin) { toggle(false); ctx.voyages.aller(loin); return; }
     if (!ctx.guide) return;
     ctx.guide.go({ x: sel.x, z: sel.z, label: sel.label.replace(/ \(à peu près\)$/, ''), phone: true, glasses: gps.snapshot().glasses });
     const unlocked = gps.record(sel.gpsId);

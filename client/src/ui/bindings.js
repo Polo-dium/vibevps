@@ -197,6 +197,9 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-radios">🎶 Musique de la ville</button>
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
+          <button type="button" class="ghost" data-voyage="bellecour">🏙️ Bellecour</button>
+          <button type="button" class="ghost" data-voyage="bron">✈️ Aérodrome de Bron</button>
+          <button type="button" class="ghost" data-voyage="fort">🛡️ Base du Mont Thou</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
           ${/[?&]ville=chamonix/.test(location.search) ? '<button type="button" class="ghost" id="keys-cristaux">💎 Carnet des cristaux</button>' : ''}
@@ -222,6 +225,7 @@ export function createBindings({ toast } = {}) {
       if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');
       try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     };
+    overlay.querySelectorAll('[data-voyage]').forEach((b) => { b.onclick = () => { toggle(false); dispatchEvent(new CustomEvent('lyon:voyage', { detail: b.dataset.voyage })); }; }); // world/voyages.js
     overlay.querySelector('#keys-enquete')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:enquete')); });
     overlay.querySelector('#keys-cristaux')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:cristaux')); });
     overlay.querySelector('#keys-course')?.addEventListener('click', () => {

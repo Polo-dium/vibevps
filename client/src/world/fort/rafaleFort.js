@@ -13,7 +13,7 @@ export function garerRafale(ctx, fort) {
   // (l'avion vole dans le monde entier : dans Lyon, il est posé dans SON repère — decale.js)
   const [wx, wy, wz] = ctx.dehors?.(x, y, z) ?? [x, y, z], ici = (p) => { const q = ctx.ici?.(p.x, p.y, p.z); return q ? { x: q[0], y: q[1], z: q[2] } : p; };
   const A = makeFlyablePlane(ctx.monde ?? ctx, wx, wz, cap, 0xb8c5d2, {
-    jet: true, sol: wy, libre: true, plafond: 1900 - y + wy, label: 'E — Piloter le Rafale du fort',
+    jet: true, sol: wy, libre: true, label: 'E — Piloter le Rafale du fort',
     pilote(car, g, dt) {
       const q = ctx.playerPos(), dedans = q.z < BOUCHE.z + 2 && q.y < YB + 11 && Math.abs(q.x - AX) < 24;
       fort.envol = dedans;

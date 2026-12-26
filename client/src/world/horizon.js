@@ -53,6 +53,7 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
     uDay: { value: 1 },
     uVis: { value: 70 },
     uEdge: { value: 1 },
+    uHaut: { value: 0 }, uVoile: { value: 0 }, // vu de très haut (hauteCiel.js) : les crêtes proches s'effacent, les lointaines sortent de la brume sans socle
     uGround: { value: 0 },
     uGroundE: { value: -90 },
     uSnowLine: { value: SNOWLINE[season] ?? 2000 },
@@ -78,7 +79,7 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
       uniform sampler2D uHz;
       uniform float uLayers;
       uniform vec3 uHorizon, uSunCol, uSunDir;
-      uniform float uDay, uVis, uSnowLine, uExag, uEyeDrop, uEdge, uGround, uGroundE;
+      uniform float uDay, uVis, uSnowLine, uExag, uEyeDrop, uEdge, uGround, uGroundE, uHaut, uVoile;
       varying vec3 vW;
       float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
       float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
@@ -106,7 +107,7 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
           // angle vu depuis l'œil du joueur (Fourvière : la plaine plonge)
           float ang = t.r * 6.0 - 1.0 - degrees(uEyeDrop / (4000.0 * exp(t.a * log(65.0))));
           float top = ang > 0.0 ? ang * ex : ang;
-          float cover = smoothstep(-pxw, pxw, top - e);
+          float cover = smoothstep(-pxw, pxw, top - e) * (1.0 - uHaut * (1.0 - smoothstep(35.0, 70.0, distKm)));
           if (cover <= 0.0) continue;
           // altitude représentée par ce pixel : on descend sous la crête
           float ridgeAlt = t.g * 4900.0;
@@ -146,18 +147,20 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
           // pied des montagnes plus noyé que les crêtes (brume de vallée)
           haze = max(haze, (1.0 - smoothstep(0.0, 0.6, top - e + 0.15)) * 0.55 * smoothstep(20.0, 80.0, distKm));
           c = mix(c, uHorizon, clamp(haze, 0.0, 0.97));
+          c = mix(c, uHorizon, 0.92 * uHaut * (1.0 - smoothstep(1300.0, 3300.0, altHere)));
+          cover *= mix(1.0, smoothstep(350.0, 1700.0, altHere), uHaut);
           col = mix(col, c, cover);
           alpha = max(alpha, cover);
         }
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(col, alpha);
+        gl_FragColor = vec4(col, alpha * (1.0 - uVoile));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
   // cylindre centré sur l'œil : de −4° à +9°, au-delà de toute la ville
   const R = Math.max(5000, (ctx.worldBound ?? 3000) * 2);
-  const y0 = -R * Math.tan((4 * Math.PI) / 180), y1 = R * Math.tan((9 * Math.PI) / 180);
+  const y0 = -R * Math.tan((9 * Math.PI) / 180), y1 = R * Math.tan((9 * Math.PI) / 180);
   const geo = new THREE.CylinderGeometry(R, R, y1 - y0, 128, 1, true);
   geo.translate(0, (y0 + y1) / 2, 0);
   const mesh = new THREE.Mesh(geo, mat);
@@ -183,6 +186,7 @@ export function buildHorizon(ctx, data, { season = 'hiver' } = {}) {
     mesh.visible = !ctx.inHiFi;
     const fog = ctx.scene.fog;
     if (fog?.color) U.uHorizon.value.copy(fogCol.copy(fog.color));
+    U.uHaut.value = mesh.userData.haut ?? 0; U.uVoile.value = mesh.userData.voile ?? 0; if (U.uVoile.value > 0.99) mesh.visible = false;
     U.uDay.value = THREE.MathUtils.clamp(ctx.env?.daylight ?? 1, 0, 1);
     if (ctx.env?.sunDir) U.uSunDir.value.copy(ctx.env.sunDir);
     // visibilité (km) : 70 par beau temps, quelques km dans le gris / la pluie

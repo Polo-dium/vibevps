@@ -87,7 +87,7 @@ export function creerDeparts(ctx) {
         const g = ctx.courses?.grandPrix, a = ctx.airport;
         choisir('🏁 Grands Prix', 'Lequel ?', [
           g && { nom: '🏁 Grand Prix de Lyon', menu: 'Grand Prix de Lyon · à pied, en jetpack ou en voiture', direct: () => { ctx.guide?.stop?.(); aller(g.x, g.z, g.ry); g.partir(); } },
-          a && { nom: '✈️ Grand Prix du ciel', menu: 'Grand Prix du ciel · en avion', texte: 'Décolle : l’anneau de départ apparaît au-dessus de la piste.', x: a.x, z: a.z, emmener: 'M’emmener à l’aérodrome', aller: () => aller(a.x, a.z + 12, 0) },
+          a && { nom: '✈️ Grand Prix du ciel', menu: 'Grand Prix du ciel · en avion', texte: a.bron ? 'Prends un avion à Bron et file vers Lyon : l’anneau de départ, doré, flotte à l’est de la ville.' : 'Décolle : l’anneau de départ apparaît au-dessus de la piste.', x: a.x, z: a.z, emmener: 'M’emmener à l’aérodrome', aller: () => (a.bron && ctx.voyages ? ctx.voyages.aller('bron') : aller(a.x, a.z + 12, 0)) },
         ]);
       },
     },
