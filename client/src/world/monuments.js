@@ -278,7 +278,7 @@ export function vitreTexture() {
 
 // UV d'une géométrie ramenées à 0..1 sur sa boîte (x, y) : une baie de
 // n'importe quelle taille reçoit la vitre entière
-function normUV(g) {
+export function normUV(g) {
   g.computeBoundingBox();
   const b = g.boundingBox, p = g.attributes.position;
   const w = Math.max(1e-6, b.max.x - b.min.x), h = Math.max(1e-6, b.max.y - b.min.y);
@@ -957,7 +957,7 @@ function porchChurch(k, L, W, o) {
   const {
     stone = 0xe6d8bf, nave = 11, aisle = 6.5, roof = TILE_ROOF, gothic = false,
     tower = 14, tw = 3.2, spire = 'pyramide', spireH = 6, spireTint = null,
-    lantern = null, brick = false, towerAt = 'porche',
+    lantern = null, brick = false, towerAt = 'porche', couronne = false,
   } = o;
   // towerAt 'chevet' : clocher dressé sur le chœur, juste avant l'abside
   // (Saint-Georges : abside, chœur et clocher bâtis d'abord, 1844-1859 ; la
@@ -1083,6 +1083,15 @@ function porchChurch(k, L, W, o) {
       const a = (q * Math.PI) / 2;
       k.add('stone', gableGeo(tw * 0.6, 2.2, 0.35), { u: tc + Math.sin(a) * tw * 0.72, y: top + 0.2, v: Math.cos(a) * tw * 0.72, ry: a, color: stone });
     }
+    if (couronne) { // couronne de pierre ajourée aux deux tiers de la flèche, balustrade et pinacles d'angle (photo de Polo, 26/12/2026)
+      const yc = top + spireH * 0.6, r = tw * 0.85 * 0.4 + 0.24;
+      for (const [y, h] of [[yc - 0.12, 0.16], [yc + 0.62, 0.1]]) k.add('stone', new THREE.CylinderGeometry(r + 0.06, r, h, 8), { u: tc, y, ry: Math.PI / 8, color: 0xfaf4e6 });
+      for (let q = 0; q < 8; q++) { const a = (q * Math.PI) / 4, u = tc + Math.sin(a) * r, v = Math.cos(a) * r;
+        k.add('stone', gableGeo(0.55, 0.62, 0.1), { u, y: yc + 0.62, v, ry: a, color: 0xfaf4e6 }); for (const s of [-1, 1]) k.add('stone', new THREE.BoxGeometry(0.08, 0.72, 0.08), { u: u + Math.cos(a) * s * 0.17, y: yc + 0.26, v: v - Math.sin(a) * s * 0.17, ry: a, color: 0xfaf4e6 });
+        const b = a + Math.PI / 8, R = r * 1.12; k.add('stone', new THREE.ConeGeometry(0.11, 1.9, 4), { u: tc + Math.sin(b) * R, y: yc + 0.75, v: Math.cos(b) * R, ry: b, color: 0xfaf4e6 }); }
+      for (let q = 0; q < 4; q++) { const a = (q * Math.PI) / 2; for (let j = -5; j <= 5; j++) k.add('stone', new THREE.BoxGeometry(0.1, 0.6, 0.1), { u: tc + Math.sin(a) * tw + Math.cos(a) * j * tw / 5.5, y: top + 0.5, v: Math.cos(a) * tw - Math.sin(a) * j * tw / 5.5, color: stone }); k.add('stone', new THREE.BoxGeometry(tw * 2, 0.12, 0.2), { u: tc + Math.sin(a) * tw, y: top + 0.85, v: Math.cos(a) * tw, ry: a, color: stone }); }
+      for (const [du, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { k.add('stone', new THREE.BoxGeometry(0.5, 2.2, 0.5), { u: tc + du * (tw - 0.15), y: top + 1.1, v: dv * (tw - 0.15), color: stone }); k.add('stone', new THREE.ConeGeometry(0.42, 2.4, 4), { u: tc + du * (tw - 0.15), y: top + 3.4, v: dv * (tw - 0.15), ry: Math.PI / 4, color: 0xfaf4e6 }); }
+    }
     k.add('gold', new THREE.BoxGeometry(0.14, 1.3, 0.14), { u: tc, y: top + spireH + 0.5 });
     k.add('gold', new THREE.BoxGeometry(0.14, 0.14, 0.8), { u: tc, y: top + spireH + 0.7 });
   }
@@ -1123,8 +1132,8 @@ function porchChurch(k, L, W, o) {
 
 function buildSaintPaul(k, fr) {
   porchChurch(k, Math.min(fr.L, 32), Math.min(fr.W, 15), {
-    stone: 0xe2d4b8, nave: 11, aisle: 6.5, tower: 15, tw: 2.6, spire: 'fleche', spireH: 9, spireTint: SLATE,
-    lantern: 'octo',
+    stone: 0xe2d4b8, nave: 11, aisle: 6.5, tower: 15, tw: 2.6, spire: 'fleche', spireH: 13, spireTint: SLATE,
+    lantern: 'octo', couronne: true,
   });
 }
 

@@ -72,6 +72,7 @@ import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
 import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
+import { marquerSaintPaul } from './saintPaul.js';
 import { HAUT as HAUT_CANUT, frontsCanut, markCanut, solCanut } from './canutAtelier.js';
 import { buildAteliersEclaires } from './canutsVille.js';
 import { createParkedCars } from './parked.js';
@@ -1427,6 +1428,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.terrainMeshHeight = (x, z) => theatre.meshGround(x, z, ctx.terrainHeight(x, z));
     ctx.theatre = theatre;
     EXTRA_RECTS.push(theatre.rect);
+    ctx.saintPaul = full ? marquerSaintPaul(data) : null; // gare et maison de 1516 (saintPaul.js) : le sol passe sous le hall
+    ctx.solNaturelSP = ctx.terrainHeight;
     await pause('Le relief des collines…', 75);
     buildTerrainMesh(ctx, bound, data);
     // rand DÉDIÉ : ne pas consommer le générateur partagé ici, sinon tout
@@ -1921,10 +1924,12 @@ export function buildTerrainMesh(ctx, bound, data) {
     // mailles de 3 m sous les rues en pente, autour de la basilique et des bouches
     // du funiculaire (colline.js) ; le sol passe 8 cm sous les rubans de rue
     const F = ctx.fourviere, T = ctx.theatre?.rect, t0 = performance.now();
-    const H = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0);
+    const SP = ctx.saintPaul?.gare;
+    const H0 = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0);
+    const H = SP ? (x, z) => SP.abaisse(x, z, H0(x, z) - (SP.pave(x, z) ? 0.12 : 0)) : H0;
     const n = affinerSol(geo, H, {
-      rect: F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4),
-      fin: (x, z) => F.fin(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
+      rect: F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!SP?.fin(x, z),
+      fin: (x, z) => F.fin(x, z) || !!SP?.pres(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
       evite: (x, z, d) => auQuai?.has(Math.round((z + size / 2) / d) * seg + Math.round((x + size / 2) / d)) || (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });
     console.info(`⛰️ Sol affiné : ${n} cases en ${Math.round(performance.now() - t0)} ms`);
@@ -3207,6 +3212,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const [x2, z2] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) continue;
+      const nu = !!b.nu && ring === pts && Math.hypot((x1 + x2 - b.nu[0] - b.nu[2]) / 2, (z1 + z2 - b.nu[1] - b.nu[3]) / 2) < 0.4; // façade posée devant (saintPaul.js)
+      if (nu) ctx.saintPaul.maison.haut = y1;
       if (b.auvent || b.pilotis) {
         const vT = b.auvent ? -0.6 : 1 + Math.max(1, Math.round((y1 - yMurBas) / FLOOR_M));
         const [ua, ub] = b.auvent ? [-0.9, -0.6] : [0, Math.max(1, Math.round(len / FLOOR_M))];
@@ -3246,7 +3253,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // tronçons alignés se raccordent fenêtre à fenêtre. Les retours de
       // pilastre (< 0,9 m) restent en pierre pleine.
       const proj = !modern && !small && len < 2.2 * K && len >= 0.9 * K && ring.length > 16;
-      const blind = !proj && (len < (modern ? 1.6 : 2.2) * K || small);
+      const blind = !proj && (len < (modern ? 1.6 : 2.2) * K || small || nu);
       let u0 = blind ? -0.9 : modern ? 2048 : 0;
       let u = blind ? -0.6 : u0 + Math.max(1, Math.round(len / FLOOR_M));
       if (proj) {
@@ -3261,7 +3268,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // depuis le bout HAUT du trottoir (`wBase`), le rez-de-chaussée descendu
       // travée par travée. Murs aveugles, bouchon et atelier de canut : comme avant.
       const travees = proj ? 1 : u - u0;
-      const boutiques = ring === pts && full && !b.canut && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
+      const boutiques = ring === pts && full && !b.canut && !nu && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
       const px = -(z2 - z1) / len * 0.6, pz = (x2 - x1) / len * 0.6; // 60 cm devant le mur (contour comme cours)
       const P = full && !blind && !rdc ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
       const wBase = P ? P.haut : wBas;

@@ -53,6 +53,7 @@ import { buildHyper } from './world/hyperVille.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
+import { buildSaintPaulPlace } from './world/saintPaul.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
 import { createCristaux } from './ui/cristaux.js';
@@ -1929,6 +1930,7 @@ async function boot() {
     const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
     ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
     if (!ctx.resto) buildBouchon(ctx, o);
+    try { ctx.saintPaulPlace = buildSaintPaulPlace(ctx, o); } catch (e) { console.warn('Saint-Paul :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } // la gare et la maison de 1516
     try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
       ctx.canut = buildAtelierCanut(ctx, o);
       createTissage(ctx, { apiFetch, notify: ui.toast, setXp: (xp) => { ui.setXp(xp); progress.refresh(); } });

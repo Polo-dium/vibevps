@@ -388,6 +388,16 @@ const LIEUX = {
   hdv: { from: 'hotel-de-ville', dx: -105, dz: 12, to: 'hotel-de-ville', pitch: 0.12 }, // façade des Terreaux de l'Hôtel de Ville (pierre de taille, 21/12/2026)
   stpierre: { from: 'palais-saint-pierre', dx: -30, dz: -95, to: 'palais-saint-pierre', pitch: 0.1 }, // Palais Saint-Pierre depuis les Terreaux (21/12/2026)
   stpierreair: { from: 'palais-saint-pierre', dx: -110, dz: -110, hauteur: 75, to: 'palais-saint-pierre', pitch: -0.4 },
+  // Saint-Paul d'après les photos de Polo (26/12/2026)
+  gspface: { x: -352, z: -902, vers: [-381, -914], pitch: 0.16 }, // la gare, comme sur sa photo
+  gspporte: { x: -368, z: -911, vers: [-381, -912.6], pitch: 0.1 },
+  gsphall: { x: -384, z: -911.5, hauteur: 6.0, vers: [-394, -911], pitch: 0.02 },
+  gsphall2: { x: -393, z: -906, hauteur: 6.0, vers: [-383, -914], pitch: 0.02 },
+  gspvoies: { x: -418, z: -924, vers: [-404, -910], pitch: 0.12 },
+  gspair: { x: -345, z: -885, hauteur: 34, vers: [-395, -915], pitch: -0.42 },
+  bourg: { x: -304.6, z: -804.6, vers: [-313.4, -803.2], pitch: 0.72 }, // la maison de 1516
+  bourg2: { x: -303.4, z: -808.2, vers: [-313.4, -803.6], pitch: 0.28 },
+  bourgpres: { x: -308.6, z: -804.6, hauteur: 7.2, vers: [-313.2, -803.4], pitch: 0.12 },
   hdvair: { from: 'hotel-de-ville', dx: -120, dz: 70, hauteur: 60, to: 'hotel-de-ville', pitch: -0.3 },
   saintnizier: { from: 'saint-nizier', dx: 10, dz: 90, to: 'saint-nizier', pitch: 0.1 },
   pentes: { from: 'escalier-montee-de-la-grande-cote', dx: 0, dz: 0, to: 'place-des-terreaux', pitch: -0.05 },
@@ -523,6 +533,7 @@ const LIEUX = {
   vitrine: { x: -353.8, z: -486.4, yaw: 2.087, pitch: -0.06 },
   vitrine2: { x: -358.3, z: -488.5, yaw: -2.953, pitch: -0.06 },
 };
+for (const l of Object.values(LIEUX)) if (l.vers) l.yaw = Math.atan2(l.x - l.vers[0], l.z - l.vers[1]); // `vers` : le point regardé
 const choisis = (arg('lieux', '') || Object.keys(LIEUX).join(',')).split(',');
 
 // main.js envPhase : les premiers 80 % du cycle sont en plein jour.
