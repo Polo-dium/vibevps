@@ -38,6 +38,7 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
   /** o : { car, group, sortir(), urgence } ; faux si ce n'est pas possible (l'ancien saut prend le relais) */
   O.lancer = (o) => {
     if (E || !o.car.jet || !o.car.orientation || ctx.inHiFi) return false;
+    const L = ctx.updatables; if (L[L.length - 1] !== tick) { L.splice(L.indexOf(tick), 1); L.push(tick); } // (après l'avion : posés au même instant que lui)
     pieces(o.group); o.group.userData.poste?.(true); ctx.selfBodyLoad?.();
     E = { ...o, t: 0, dedans: !o.car.thirdPerson, siegeEnl: false, s: { p: [0, 0, 0], v: [0, 0, 0] }, q: new THREE.Quaternion(), cap: o.car.heading, cote: Math.random() < 0.5 ? -1 : 1, V0: new THREE.Vector3(), Pa: new THREE.Vector3(), cam: new THREE.Vector3(), vise: new THREE.Vector3(), prises: null };
     O.enCours = true; O.phase = 'poignee'; state.ejection = true; if (E.dedans) E.car.regard = { yaw: 0, pitch: -1.02 }; else ctx.cameraLibre = filmer;
@@ -84,10 +85,10 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
     controls.teleport(s.p[0], Math.max(s.p[1] - 1.62, sol(s.p[0], s.p[2]) + 0.4), s.p[2], E.cap); ctx.setLook?.(E.cap, -0.75); controls.startSkydive(s.v[0], h < 6 ? 0 : s.v[1], s.v[2]); E = null;
     if (urgence || h < 420) { controls.openParachute(); ui?.toast?.(T('🪂 Séparation du siège : voile ouverte. Dirige-toi avec le joystick.', '🪂 Seat separated: canopy open. Steer with the stick.')); } else ui?.toast?.(T('🪂 Séparé du siège, chute libre ! ESPACE (ou SAUT) ouvre le parachute.', '🪂 Clear of the seat, free fall! SPACE (or JUMP) opens the parachute.'));
   }
-  function annuler() { if (!E) return; E.car.regard = null; E.group.userData.poste?.(false); siege.groupe.visible = false; frein.visible = false; casque.visible = false; siege.feu.maj(0, 0); if (E.siegeEnl) ctx.rideFollow(null); ctx.selfPose = null; ctx.cameraLibre = null; state.ejection = false; O.enCours = false; E = null; }
+  function annuler() { if (!E) return; E.car.regard = null; E.group.userData.poste?.(false); siege.groupe.visible = false; if (!debris.length) verriere.visible = false; frein.visible = false; casque.visible = false; siege.feu.maj(0, 0); if (E.siegeEnl) ctx.rideFollow(null); ctx.selfPose = null; ctx.cameraLibre = null; state.ejection = false; O.enCours = false; E = null; }
   ctx.abortRides?.push(annuler);
 
-  ctx.updatables.push((dt) => {
+  const tick = (dt) => {
     const t0 = performance.now() / 1000; panache.maj(dt, t0, innerHeight * Math.min(2, devicePixelRatio) * 0.8, ctx.env?.daylight ?? 1);
     for (let i = debris.length - 1; i >= 0; i--) { // verrière et siège vide : ils tombent
       const d = debris[i]; d.t += dt;
@@ -107,13 +108,15 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
       }
       if (passe(TEMPS.tire)) { audio?.crash?.({ k: 2.5 }); if (E.dedans) E.car.regard = { yaw: 0, pitch: 0.30 }; }
       if (passe(TEMPS.verriere)) { O.phase = 'verriere'; detacherVerriere(); }
-      if (!E.dedans && t > TEMPS.verriere) { g.updateMatrix(); g.updateMatrixWorld(true); siege.groupe.parent !== scene && scene.add(siege.groupe); siege.groupe.visible = true; g.userData.siegeVisible?.(false); local(g, 0, 0, 0, siege.groupe.position); g.getWorldQuaternion(siege.groupe.quaternion); siege.groupe.updateMatrix(); siege.groupe.updateMatrixWorld(true); pilote(); }
+      if (!E.dedans && t < TEMPS.verriere) { g.userData.verriere?.(false); verriere.parent !== scene && scene.add(verriere); verriere.visible = true; g.updateMatrix(); g.updateMatrixWorld(true); local(g, ...CHARNIERE, verriere.position); g.getWorldQuaternion(verriere.quaternion); } // (encore fermée)
+      if (!E.dedans) { g.updateMatrix(); g.updateMatrixWorld(true); siege.groupe.parent !== scene && scene.add(siege.groupe); siege.groupe.visible = true; g.userData.siegeVisible?.(false); local(g, 0, 0, 0, siege.groupe.position); g.getWorldQuaternion(siege.groupe.quaternion); siege.groupe.updateMatrix(); siege.groupe.updateMatrixWorld(true); pilote(); }
       return;
     }
     if (!E.siegeEnl) { O.phase = 'depart'; partir(); E.q0 = E.q.clone(); }
-    const k = t - TEMPS.depart; v1.set(0, 1, 0).applyQuaternion(E.q); pasSiege(E.s, v1.toArray(), k, Math.min(dt, 0.05));
+    // (à l'image du départ, il est encore dans l'avion : tous deux avancent à partir de la suivante)
+    const neuf = !E.parti, k = t - TEMPS.depart; E.parti = true; if (neuf) dt = 0; v1.set(0, 1, 0).applyQuaternion(E.q); pasSiege(E.s, v1.toArray(), k, Math.min(dt, 0.05));
     if (E.s.p[1] < sol(E.s.p[0], E.s.p[2]) + 1.4) { E.s.p[1] = sol(E.s.p[0], E.s.p[2]) + 1.7; return finir(); }
-    E.Pa.addScaledVector(E.V0, dt); E.V0.y -= 9.81 * dt * 0.4; // (l'avion, pour la caméra)
+    E.Pa.addScaledVector(E.V0, Math.min(dt, 0.05)); E.V0.y -= 9.81 * dt * 0.4; // (l'avion, pour la caméra)
     // le siège se redresse, un peu ballotté
     e1.set(0.10 * Math.sin(k * 5.3) * Math.exp(-k * 0.5) - 0.12, E.cap, 0.13 * Math.sin(k * 4.1 + 1) * Math.exp(-k * 0.4), 'YXZ'); E.q.slerp(q1.setFromEuler(e1), 1 - Math.exp(-(k < 0.35 ? 0.2 : 2.4) * dt)); e1.order = 'XYZ';
     const G = siege.groupe; G.position.fromArray(E.s.p); G.quaternion.copy(E.q); G.updateMatrix(); G.updateMatrixWorld(true); pilote();
@@ -122,6 +125,7 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
     if (passe(TEMPS.frein)) { O.phase = 'frein'; frein.parent !== scene && scene.add(frein); audio?.crash?.({ k: 2, frole: true }); }
     if (t > TEMPS.frein) { const o = lisse(TEMPS.frein, TEMPS.frein + 0.35, t); frein.visible = true; v1.set(0, 0.2, 0.7).applyMatrix4(G.matrixWorld); frein.position.copy(v1); v2.fromArray(E.s.v).multiplyScalar(-1).normalize(); frein.quaternion.setFromUnitVectors(HAUT, v2); frein.scale.set(0.3 + 0.7 * o, 0.4 + 0.6 * o, 0.3 + 0.7 * o); }
     if (t > TEMPS.separation || (t > 2.6 && E.s.v[1] < -4 && E.s.p[1] - sol(E.s.p[0], E.s.p[2]) < 90)) finir();
-  });
+  };
+  ctx.updatables.push(tick);
   return (ctx.ejection = O);
 }

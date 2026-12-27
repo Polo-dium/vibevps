@@ -123,6 +123,8 @@ export function ouvrirBancPerfs(o) {
     { id: 'msaa', nom: 'anticrénelage ×2 au lieu de ×4', si: () => post.enabled && post.echantillons > 2, faire: (on) => post.regler({ samples: on ? 2 : 4 }) },
     { id: 'compact', nom: 'couleur compacte de la scène (4 octets au lieu de 8)', si: () => post.enabled, faire: (on) => post.regler({ compact: !on }) },
     { id: 'clips', nom: 'enregistrement des clips (F8)', si: () => ctx.clipsActifs?.(), faire: (on) => { state.clipsCoupes = on; } },
+    { id: 'nuages', nom: 'nuages en volume (en vol)', si: () => !!ctx.nuages?.mesh?.visible, faire: calque((m) => m === ctx.nuages.mesh) },
+    { id: 'chutes', nom: 'pluie ou neige', si: () => !!ctx.scene?.getObjectByName('precipitations')?.visible, faire: calque((m) => m.name === 'precipitations' || m.name === 'impacts-pluie') },
     { id: 'repete', nom: 'décor répété (arbres, voitures, mobilier, balcons…)', faire: calque((m) => m.isInstancedMesh) },
     { id: 'ordre', nom: 'nouvel ordre de dessin (du plus proche au plus loin)', faire: (on) => ctx.ordreProche?.(!on) },
     { id: 'gens', nom: 'personnages', faire: calque((m) => m.isSkinnedMesh) },

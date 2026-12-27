@@ -62,8 +62,8 @@ export function creerNuages() {
           // vers le soleil : trois relevés
           float ep = forme(p + uSoleil * 70.0, r, lod) * 90.0 + forme(p + uSoleil * 210.0, r, lod + 0.5) * 190.0 + forme(p + uSoleil * 520.0, r, lod + 1.0) * 420.0;
           float h = clamp((p.y - uY0) / (uY1 - uY0), 0.0, 1.0), da = 1.0 - exp(-D * ds * 0.016), poids = tr * da;
-          float s = (0.86 * exp(-ep * 0.030) + 0.20 * exp(-ep * 0.0060)) * (1.0 - 0.4 * exp(-D * 10.0)) * phase; // lumière simple + rediffusée ; bords fins un peu moins blancs
-          lum += poids * s; amb += poids * (0.26 + 0.74 * h * sqrt(h)) * (0.3 + 0.7 * exp(-ep * 0.012)); dist += poids * t; tr *= 1.0 - da; if (tr < 0.02) { tr = 0.0; break; }
+          float s = (0.86 * exp(-ep * 0.030) + 0.27 * exp(-ep * 0.0040)) * (1.0 - 0.4 * exp(-D * 10.0)) * phase; // lumière simple + rediffusée ; bords fins un peu moins blancs
+          lum += poids * s; amb += poids * (0.46 + 0.54 * h * sqrt(h)) * (0.45 + 0.55 * exp(-ep * 0.010)); dist += poids * t; tr *= 1.0 - da; if (tr < 0.02) { tr = 0.0; break; }
         }
         float al = 1.0 - tr; if (al < 0.004) return;
         al *= 1.0 - smoothstep(uMax * 0.72, uMax * 0.98, dist / max(1.0 - tr, 0.004));
