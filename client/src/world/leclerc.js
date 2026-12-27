@@ -59,6 +59,7 @@ export function creerLeclerc() {
       if (sale && pres.visible && roues) train();
     },
     recul() { rec = 1; },
+    canonVisible(on) { tube.visible = on; }, // (dans le viseur, il barrait la vue)
     /** bout du canon et direction, dans le monde */
     bouche(p, dir) { g.updateMatrix(); g.updateMatrixWorld(true); C.updateWorldMatrix(true, false); p.set(0, 0, BOUT - CANON[2]).applyMatrix4(C.matrixWorld); return dir.set(0, 0, -1).transformDirection(C.matrixWorld); },
     pivot: (p) => { g.updateMatrixWorld(true); C.updateWorldMatrix(true, false); return p.setFromMatrixPosition(C.matrixWorld); },

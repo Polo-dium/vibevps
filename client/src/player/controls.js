@@ -341,7 +341,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   function moveCar(v, dt) {
     const guard = waterGuard && !waterGuard(pos.x, pos.z, pos.y) ? (x, z) => waterGuard(x, z, pos.y) : null;
     const allure = Math.hypot(v.vx, v.vz), libres = v.ecraser ? activeColliders.filter((b) => !(b.car && v.ecraser(b))) : activeColliders;
-    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...libres, ...casse.proches(pos)] : libres, guard, undefined, casse?.casser);
+    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...libres, ...casse.proches(pos)] : libres, guard, undefined, v.char && casse ? (b, w, p) => 0.2 * casse.casser(b, { ...w, vx: w.vx * 2.5, vz: w.vz * 2.5 }, p) : casse?.casser); // (un char couche arbres et mobilier sans presque ralentir)
     casse?.pousser(v, pos);
     if (touche) hitWall = true;
     // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec

@@ -4199,3 +4199,15 @@ Remplace le nuage et la deuxième page de la section précédente (gardés pour 
 - Un avion est diffusé à plein débit jusqu'à 5 km (`AIR`, etats.js), et un pilote reçoit ainsi les véhicules ; les piétons restent à 220 m.
 - EXERCICE AÉRIEN (menu ☰ → Jouer, menu N) : adversaire LOCAL du même genre, il vise, tire, lâche ses leurres ; touché, on ne perd rien. C'est le seul moyen d'essayer tout seul.
 - Bancs : `tools/test-missiles.mjs` ; `node tools/banc-missiles.mjs [--appareil=tigre] [--tactile]` (exercice, puis duel avec un faux joueur du serveur). Sons sur `/sons.html`, NON ÉCOUTÉS ici.
+
+### Modèles de Polo : AK, cockpit du Tigre, char Leclerc (27/12/2026)
+
+- AK EN FICHIER (`player/armesGlb.js`, `public/armes/`, recette `tools/armes/ak.py`) : l'arme modelée par le code s'affiche d'abord, `habillerArme(modele, id, { loin })` la remplace en gardant `userData.mag` et `userData.levier` (les gestes ne changent pas). `VISEE_FICHIER` (weapon.js) = organes de visée du fichier ; `SIGHTS` reste celui de l'arme du code (testé). Balle = douille + ogive assemblées, au bord du chargeur ; la douille sert aussi aux éjections. Camos : la photo (bois et acier dans la même image) s'efface. Autres joueurs et armes au sol : `ak-loin.glb`. Le mur d'armes de l'arène garde l'arme du code.
+- `render/glb.js` `geometriePlate(o)` : géométrie en mètres d'un maillage compressé (positions entières + échelle sur le nœud) — obligatoire pour un InstancedMesh ou tout code qui lit les sommets.
+- COCKPIT DU TIGRE (`world/tigreCockpit.js`, `public/avions/tigre-cockpit.glb`, `tools/avions/cockpit-tigre.py`) : cuve, manche, pas général, siège ; tout depuis l'œil. Écrans = deux toiles (assiette ; rotor, couple, armement). Il remplace la planche provisoire.
+- CHAR LECLERC (`world/chars.js`, modèle `world/leclerc.js`, conduite PURE `player/charPhysics.js`, `tools/chars/leclerc.py`) : un à Bron (`PLACES.char`), un sur Bellecour (`place()` : emplacement libre, le même chez tous). Véhicule ordinaire (`ctx.startDrive`) avec trois crochets lus par controls.js : `conduire` (à la place de stepCar), `regarder` (la visée), `cadrer` (la caméra), plus `ecraser(b)` pour les voitures garées. Tourelle à son rythme vers le point regardé ; le rond = où l'obus tombera.
+  Chenilles : UN maillon et UN galet du modèle, instanciés le long de l'enveloppe des roues ; `avancer(gauche, droite)` en mètres.
+  Réseau : `veh` 1, `vt` = rang de `'char'`, tourelle et canon dans `vpx` / `vrz` ; obus = `shot` avec `o: 1` (relayé à 1 500 m, seulement si `vt` = 10). Dégâts : `toucher(ctx, p, 7, { obus: true })`, 100 au premier touché.
+  `ctx.ecraserGaree(b)` / `ctx.ecraserGarees(x, z, r)` (parked.js) retirent une voiture garée ; l'épave aplatie est locale, 45 s, huit au plus.
+- PIÈGE : `Object.assign(cible, { get x() … })` lit l'accesseur UNE fois : `Object.defineProperty`.
+- Bancs : `banc-ciel.mjs --eval=` `tools/eval-ak.js`, `eval-tigre-bord.js` (Chamonix), `eval-char.js` (Bron : palier Bas, le Moyen y manque de mémoire ici), `eval-char-ville.js`. Tests : `tools/test-char.mjs`.
