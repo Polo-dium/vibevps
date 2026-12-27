@@ -4191,3 +4191,11 @@ Remplace le nuage et la deuxième page de la section précédente (gardés pour 
 - PAS DANS LA NEIGE : `ctx.neigeSous(p)` 0 / 1 (fine, ville) / 2 (croûte, montagne) → `audio.footstep(k, neige)` et `stepAt(…, neige)` ; `pas-neige-0..7`, `pas-neige-fine-0..4` (CC0, recuperer.py option `neige`). NON ÉCOUTÉ ici.
 - MAINS PRISES (`state.mainsPrises`, `body.mains-prises`) : wingsuit, parapente, chute, parachute, éjection : ni arme, ni bombe, ni boutons d'action. Toute nouvelle activité à deux mains s'ajoute à cette condition (main.js).
 - Écume du fleuve : motif lu sur une composante qui varie (`.y`), l'ancienne valait toujours ~1. Gouttes sur l'objectif : pas sous la neige (`ctx.tombeNeige`). Sentiers d'altitude non dessinés l'hiver. Benne du téléphérique refaite, vitres claires.
+
+### Missiles guidés, alerte et leurres (27/12/2026, demande de Polo : « un peu à la Battlefield »)
+
+- Rafale et Tigre l'un contre l'autre, et contre tout véhicule : `shared/missiles.js` (PUR : vol du missile, réserves, cadence des bips, adversaire d'exercice), `server/src/missiles.js` (le serveur fait voler et juge ; messages en tête du fichier), `client/src/world/missiles.js` + `ui/missiles.css` (`ctx.missiles`). R / bouton MISSILE, F ou A / bouton LEURRES, pris en capture seulement aux commandes. Quatre missiles (un de plus toutes les 9 s), deux salves de leurres (16 s chacune).
+- Avion touché : 70 points, donc éjection (≤ 35) ; voiture : 100. Sorti de son appareil, on n'est plus une cible. Un mur ou une colline arrête le missile : c'est le TIREUR qui le voit et le dit (`mmur`), le serveur n'a pas la carte. Voitures du trafic : locales (`ctx.detruireVoiture`).
+- Un avion est diffusé à plein débit jusqu'à 5 km (`AIR`, etats.js), et un pilote reçoit ainsi les véhicules ; les piétons restent à 220 m.
+- EXERCICE AÉRIEN (menu ☰ → Jouer, menu N) : adversaire LOCAL du même genre, il vise, tire, lâche ses leurres ; touché, on ne perd rien. C'est le seul moyen d'essayer tout seul.
+- Bancs : `tools/test-missiles.mjs` ; `node tools/banc-missiles.mjs [--appareil=tigre] [--tactile]` (exercice, puis duel avec un faux joueur du serveur). Sons sur `/sons.html`, NON ÉCOUTÉS ici.

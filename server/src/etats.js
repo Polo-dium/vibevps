@@ -5,6 +5,7 @@
 //  - une ligne identique à la précédente n'est pas renvoyée (joueur immobile) ;
 //  - les zéros de fin sont omis : le client lit chaque champ avec `?? 0`.
 export const NEAR = 220; // plein débit en deçà, toutes les 2 s au-delà
+export const AIR = 5000; // …sauf un avion, vu de tous, et les véhicules vus d'un avion : à 220 m près, un chasseur n'était qu'une image toutes les 2 s
 const c2 = (v) => Math.round(v * 100) / 100, c3 = (v) => Math.round(v * 1000) / 1000;
 
 export function ligneEtat(id, e) {
@@ -30,15 +31,16 @@ export function texteLigne(l) {
   return JSON.stringify(n === l.length ? l : l.slice(0, n));
 }
 
-// Message destiné à qui se trouve en (x, z) : `lignes` = [{ x, z, frais, txt }]
-export function messageZone(lignes, x, z, loin) {
+// Message destiné à qui se trouve en (x, z) : `lignes` = [{ x, z, frais, txt, v: véhicule }] ; `vole` : il est en avion
+export function messageZone(lignes, x, z, loin, vole = false) {
   let s = '';
   for (let i = 0; i < lignes.length; i++) {
     const r = lignes[i];
     if (!loin) {
       if (!r.frais) continue;
       const dx = r.x - x, dz = r.z - z;
-      if (dx * dx + dz * dz >= NEAR * NEAR) continue;
+      const R = r.v === 2 || (vole && r.v) ? AIR : NEAR;
+      if (dx * dx + dz * dz >= R * R) continue;
     }
     s += s ? ',' + r.txt : r.txt;
   }

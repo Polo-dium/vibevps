@@ -382,6 +382,25 @@ export const audio = {
     if (k === 2) return tone(1560, 0.09, { type: 'square', gain: 0.035 });
     (k ? [880, 1175] : [2100, 2100, 2800]).forEach((f, i) => tone(f, k ? 0.13 : 0.05, { type: k ? 'triangle' : 'sine', gain: 0.08, at: i * (k ? 0.14 : 0.07) }));
   },
+  // MISSILES GUIDÉS (world/missiles.js). k : 0 acquisition, 1 verrouillé, 3 refusé
+  bipVerrou(k = 0) {
+    ensure();
+    if (k === 3) return tone(190, 0.16, { type: 'square', gain: 0.05 });
+    tone(k ? 1180 : 740, k ? 0.13 : 0.06, { type: 'square', gain: k ? 0.022 : 0.026 });
+  },
+  // l'avertisseur de la cible : 1 on te vise, 2 verrouillé, 3 missile (d'autant plus aigu et fort qu'il est près, s secondes)
+  alerteMissile(k = 1, s = 9) {
+    ensure();
+    if (k === 1) return tone(620, 0.12, { type: 'triangle', gain: 0.09 });
+    if (k === 2) { tone(980, 0.09, { type: 'square', gain: 0.05 }); return tone(1240, 0.09, { type: 'square', gain: 0.05, at: 0.1 }); }
+    const u = Math.max(0, Math.min(1, 1 - s / 5));
+    tone(1500 + 900 * u, 0.055, { type: 'square', gain: 0.06 + 0.055 * u }); tone(750 + 450 * u, 0.055, { type: 'sawtooth', gain: 0.03 + 0.04 * u });
+  },
+  // départ d'un missile : claquement du rail, moteur-fusée qui s'éloigne
+  missile(vol = 1) { ensure(); jouer('roquette', { vol, rate: 0.82 }); noise(1.5, { type: 'lowpass', freq: 700, gain: 0.3 * vol, at: 0.04 }); tone(130, 1.1, { type: 'sawtooth', gain: 0.07 * vol, slideTo: 48 }); },
+  // salve de leurres : cinq coups sourds et leur feu qui crépite
+  leurres(vol = 1) { ensure(); for (let i = 0; i < 5; i++) { tone(150, 0.09, { type: 'square', gain: 0.09 * vol, slideTo: 60, at: i * 0.11 }); noise(0.34, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.13 * vol, at: i * 0.11 }); } },
+  explosionLoin(vol = 1) { ensure(); if (!jouer(`explosion-${hasard(2)}`, { vol, rate: 0.75 + 0.25 * vol })) noise(1, { type: 'lowpass', freq: 200, gain: 0.5 * vol }); },
   // Sifflement d'un obus qui tombe (≈ 0,9 s)
   whistle(vol = 1) {
     ensure();

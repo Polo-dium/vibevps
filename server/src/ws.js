@@ -6,6 +6,7 @@ import { bumpDaily } from './daily.js';
 import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
 import { creerLasers } from './laser.js';
+import { creerMissiles } from './missiles.js';
 import { LASER } from '../../shared/guidage.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
@@ -42,6 +43,7 @@ const PING_MS = 25000;
 /** @type {Map<string, object>} */
 const players = new Map();
 const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // guidage laser du Rafale (laser.js)
+const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
 let silureRound = -1, silureHp = 0, silureDead = false; // HP partagée du silure
@@ -185,6 +187,7 @@ export function setupWs(httpServer) {
         me.vrz = Number.isFinite(vrz) ? vrz : 0;
         me.vjet = me.veh === 2 ? (msg.vjet === 2 ? 2 : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = hélicoptère
         if (me.vjet) me.lastJetAt = Date.now();
+        missiles.suivre(me, p, Date.now());
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
         me.cr = msg.cr ? 1 : 0; // accroupi (optionnel)
@@ -199,7 +202,7 @@ export function setupWs(httpServer) {
       }
 
       if (msg.t === 'coco') { coco.handle(id, msg); return; }
-      if (coco.has(id) && ['hit', 'shot', 'bomb', 'ouch', 'laser', 'largue'].includes(msg.t)) return; // aucun combat dans le local
+      if (coco.has(id) && ['hit', 'shot', 'bomb', 'ouch', 'laser', 'largue', 'mlock', 'mtir'].includes(msg.t)) return; // aucun combat dans le local
       // Trajectoire de balle, relayée aux autres pour les traceurs
       if (msg.t === 'shot') {
         const now = Date.now();
@@ -244,6 +247,10 @@ export function setupWs(httpServer) {
 
       if (msg.t === 'laser') { laser.poser(id, me, msg); return; }
       if (msg.t === 'largue') { if (Date.now() - (me.lastJetAt ?? 0) < 3000) laser.larguer(id, me, msg); return; }
+      if (msg.t === 'mlock') { missiles.viser(id, me, msg); return; }
+      if (msg.t === 'mtir') { missiles.tirer(id, me, msg); return; }
+      if (msg.t === 'mleurre') { missiles.leurrer(id, me); return; }
+      if (msg.t === 'mmur') { missiles.mur(id, msg); return; }
       // Bombe du Mirage : le client transmet uniquement le point d'impact,
       // puis le serveur applique lui-même le rayon létal exact de 50 m à
       // tous les joueurs. Une bombe déjà lâchée reste valide si le pilote
@@ -684,8 +691,9 @@ export function setupWs(httpServer) {
       const frais = e.dirty && (txt !== e.txt || e.p[0] > 15000);
       e.dirty = false;
       e.txt = txt;
-      if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt });
+      if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt, v: e.veh });
     }
+    try { missiles.tick(Date.now()); } catch (err) { console.error('Missiles :', err); }
     try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
@@ -725,7 +733,7 @@ function sendStatesByZone(lignes, farTurn) {
   if (!wss) return;
   for (const [, e] of players) {
     if (e.ws.readyState !== e.ws.OPEN || e.ws.bufferedAmount > RETARD_MAX) continue;
-    const m = messageZone(lignes, e.p[0], e.p[2], farTurn);
+    const m = messageZone(lignes, e.p[0], e.p[2], farTurn, e.veh === 2);
     if (m) e.ws.send(m);
   }
 }
@@ -742,6 +750,23 @@ function broadcastNear(p, range, obj, exceptId = null) {
 
 function sendTo(entry, obj) {
   if (entry?.ws.readyState === entry.ws.OPEN) entry.ws.send(JSON.stringify(obj));
+}
+
+/** un missile a touché : même barème et mêmes messages qu'une balle (avion à 35 points ou moins : son pilote s'éjecte) */
+function blesserParMissile(id, cibleId, degats, now) {
+  const me = players.get(id), target = players.get(cibleId); if (!target) return;
+  target.hp -= degats; target.lastDamagedAt = now; const mort = target.hp <= 0;
+  if (mort) target.hp = 100; else broadcast({ t: 'hp', id: cibleId, hp: target.hp, by: id, mis: 1 });
+  if (me) {
+    me.kills += 1;
+    try {
+      q.addScore.run(me.playerId, 'pvp', me.kills, null, now); q.addXp.run(50, me.playerId); q.bumpKills.run(me.playerId);
+      broadcast({ t: 'leaderboard', gameId: 'pvp', rows: q.leaderboard.all('pvp') });
+      const daily = bumpDaily(me.playerId, 'kill'); if (daily) sendTo(me, { t: 'daily', ...daily });
+    } catch (err) { console.error('Score de missile non enregistré :', err); }
+  }
+  if (mort) broadcast({ t: 'death', id: cibleId, by: me ? id : null, byName: me?.name ?? 'un missile', victimName: target.name, kills: me?.kills ?? 0 });
+  else broadcast({ t: 'mabat', id: cibleId, by: id, byName: me?.name ?? '?', victimName: target.name });
 }
 
 // Sanction posée depuis ws.js (silence automatique) : fournie par api.js
