@@ -727,7 +727,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         ctx.colliders.remove?.(box);
         // Éjection d'urgence (avion criblé en dogfight) : main.js appelle
         // ce hook, qui rejoue exactement le saut en plein vol.
-        ctx.ejectPlane = () => { if (driving) gate.action(); };
+        ctx.ejectPlane = (urgence = false) => { if (driving) { gate.urgence = urgence; try { gate.action(); } finally { gate.urgence = false; } } };
         gate.label = 'E — Sauter de l’avion';
         car.speed = 0;
         ctx.startDrive?.(car, group); if (discret) setTimeout(() => { car.dejaDit = true; }, 5000); // (il volait déjà dans la page d'avant : pas de mode d'emploi à chaque échange)
@@ -743,6 +743,9 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
           // Saut en plein vol : le pilote part en chute libre (voir
           // controls.startSkydive côté main.js) et l'avion, livré à
           // lui-même, poursuit sa trajectoire jusqu'au crash.
+          // Rafale : siège éjectable (ejection.js), qui rappellera cette fonction quand le siège quittera l'avion
+          if (jet && !gate.ejecte && ctx.ejection?.lancer({ car, group, urgence: gate.urgence, sortir: () => { gate.ejecte = true; try { gate.action(); } finally { gate.ejecte = false; } } })) return;
+          if (ctx.ejection?.enCours && !gate.ejecte) return; // (déjà en train)
           ctx.stopDrive?.(car, group); // téléporte le joueur À L'ALTITUDE actuelle
           driving = false;
           car.trigger = false;
@@ -839,7 +842,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         if (s) audio.masque(s);
       } else if (voilait) { voileG(null); voilait = false; }
       // les deux mains du pilote, sur le manche et la manette
-      if (bord) { ctx.armsHold = U.mains(); tenu = true; } else if (tenu) { ctx.armsHold = null; tenu = false; }
+      if (bord) { const p = ctx.playerPos?.(); if (p && car.orientation) { G.set(p.x, p.y, p.z); group.quaternion.copy(car.orientation); } ctx.armsHold = U.mains(); tenu = true; } // (l'avion d'abord : ses mains avaient une image de retard) else if (tenu) { ctx.armsHold = null; tenu = false; }
     }
     if (ditch) {
       // Balistique simple : l'avion garde son élan, pique sous la gravité,
@@ -854,7 +857,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         ctx.onPlaneBomb?.(new THREE.Vector3(
           group.position.x, groundHere + 0.3, group.position.z
         ));
-        ditch = null;
+        ditch = null; group.userData.poste?.(false);
         car.heading = ry;
         group.position.set(px, gy, pz);
         group.rotation.set(0, ry, 0);

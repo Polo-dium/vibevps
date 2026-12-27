@@ -22,7 +22,7 @@
 //   - NOMS DES SOMMETS (Mont Blanc, Aiguille du Midi…) en étiquettes.
 // Aucun module lyonnais : main.js appelle buildMontagne à la place de
 // buildRealCity (?ville=chamonix).
-import { decodeGrid } from './orGrille.js';
+import { decodeGrid, reparerBord } from './orGrille.js';
 import { voilerAir } from '../render/air.js';
 import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
@@ -249,13 +249,13 @@ export async function buildMontagne(ctx, data) {
   const half = data.bound;
   ctx.ville = data.ville;
   ctx.worldBound = half;
-  const near = decodeGrid(data.relief), far = decodeGrid(data.far);
+  const near = data.relief.h ? decodeGrid(data.relief) : reparerBord(decodeGrid(data.relief)), far = decodeGrid(data.far);
   const Hn = sampler(near), Hf = sampler(far);
   // relief nu (grille) ; H = relief + bosses de neige des glaciers (bosses.js)
-  const H0 = (x, z) => (Math.abs(x) < half && Math.abs(z) < half ? Hn(x, z) : Hf(x, z));
+  const H0 = (x, z) => (Math.abs(x) <= half && Math.abs(z) <= half ? Hn(x, z) : Hf(x, z));
   let bosseAt = null;
   const H = (x, z) => {
-    const b = Math.abs(x) < half && Math.abs(z) < half ? Hn(x, z) : Hf(x, z);
+    const b = Math.abs(x) <= half && Math.abs(z) <= half ? Hn(x, z) : Hf(x, z);
     return bosseAt ? bosseAt(x, z, b) : b;
   };
   ctx.groundAt = H;
@@ -587,7 +587,7 @@ export async function buildMontagne(ctx, data) {
     for (const e of edges) {
       const base = k;
       for (const v of e) {
-        pos.set([pos[v * 3], pos[v * 3 + 1] - SKIRT, pos[v * 3 + 2]], k * 3);
+        pos.set([pos[v * 3], pos[v * 3 + 1] - (Math.max(Math.abs(pos[v * 3]), Math.abs(pos[v * 3 + 2])) > half - 1 ? 8 : SKIRT), pos[v * 3 + 2]], k * 3); // (au bord du massif, les Alpes prennent la suite)
         nor.set([nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]], k * 3);
         k++;
       }
@@ -610,6 +610,10 @@ export async function buildMontagne(ctx, data) {
     tiles.push(t);
   }
   voilerAir(groundMat); // (survolé : le même air que les Alpes autour, alpes.js)
+  // En vol, une rangée entière de carreaux change de finesse d'un coup (quelques millisecondes chacun) : faits un peu par
+  // image, au plus près d'abord ; en attendant, l'ancienne finesse reste affichée (27/12/2026)
+  let aRaffiner = [], fines = [];
+  function raffiner(ms) { const t0 = performance.now(); while (aRaffiner.length && performance.now() - t0 < ms) { const t = aRaffiner.shift(); if (t.veut !== t.lod) setLod(t, t.veut); } }
   function setLod(t, lod) {
     if (t.lod === lod) return;
     if (!t.geos[lod]) t.geos[lod] = tileGeometry(t.ti, t.tj, LODS[lod]);
@@ -619,23 +623,25 @@ export async function buildMontagne(ctx, data) {
       t.mesh.userData.montagne = 1;
       terrain.add(t.mesh);
     } else t.mesh.geometry = t.geos[lod];
-    // la finesse la plus fine ne se garde que sur les carreaux proches
-    if (lod !== 0 && t.geos[0] && Math.hypot(t.cx - camPos().x, t.cz - camPos().z) > LOD_D[0] * 1.6) { t.geos[0].dispose(); t.geos[0] = null; }
     t.lod = lod;
+    // la finesse la plus fine ne se garde que sur les 140 derniers carreaux qui l'ont eue
+    if (lod === 0) { const i = fines.indexOf(t); if (i >= 0) fines.splice(i, 1); fines.push(t); if (fines.length > 140) { const k = fines.findIndex((u) => u.lod !== 0); if (k >= 0) { const [u] = fines.splice(k, 1); u.geos[0].dispose(); u.geos[0] = null; } } }
   }
   const camPos = () => ctx.camera?.position ?? new THREE.Vector3();
-  const updateTiles = (cx, cz) => {
+  const updateTiles = (cx, cz, tout = false) => {
     const haut = ctx.alpes?.enVol ? Math.max(0, camPos().y - H(cx, cz) - 300) : 0; // (vu de haut, le pas de 40 m suffit)
     for (const t of tiles) {
       const d = Math.max(0, Math.hypot(t.cx - cx, t.cz - cz, haut) - TILE * 0.7);
-      setLod(t, d < LOD_D[0] ? 0 : d < LOD_D[1] ? 1 : 2);
+      t.veut = d < LOD_D[0] ? 0 : d < LOD_D[1] ? 1 : 2; t.d = d;
     }
+    aRaffiner = tiles.filter((t) => t.veut !== t.lod).sort((a, b) => a.d - b.d); if (tout) raffiner(Infinity);
   };
-  updateTiles(0, 0);
+  updateTiles(0, 0, true);
   let lastTile = new THREE.Vector2(0, 0);
   ctx.updatables.push(() => {
     const p = camPos();
-    if (Math.hypot(p.x - lastTile.x, p.z - lastTile.y) > (ctx.alpes?.enVol ? 400 : 120)) { lastTile.set(p.x, p.z); updateTiles(p.x, p.z); }
+    if (Math.hypot(p.x - lastTile.x, p.z - lastTile.y) > (ctx.alpes?.enVol ? 400 : 120)) { const saut = Math.hypot(p.x - lastTile.x, p.z - lastTile.y) > 3000; lastTile.set(p.x, p.z); updateTiles(p.x, p.z, saut && !ctx.alpes?.enVol); }
+    if (aRaffiner.length) raffiner(ctx.alpes?.enVol ? 4 : 6);
   });
 
   await pause('L’horizon des Alpes…', 74);
@@ -1125,44 +1131,48 @@ export async function buildMontagne(ctx, data) {
     return Math.max(L.forest, 0.03) * lim;
   };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), v3 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-  let treeAt = new THREE.Vector2(1e9, 1e9);
-  const plantAround = (cx, cz) => {
-    let n1 = 0, n2 = 0;
-    const step1 = 6.5, step2 = 9.5;
-    const go = (step, R, rmin, im, cap, n0) => {
-      let n = n0;
-      // Du PLUS PRÈS au plus loin, par anneaux carrés autour de la caméra : en
-      // forêt dense le plafond d'instances est atteint, et le balayage ligne à
-      // ligne laissait tout le sud vide — de grands pans de forêt surgissaient
-      // d'un coup dans la descente (Polo, en motoneige).
-      const ic = Math.floor(cx / step), jc = Math.floor(cz / step), rMax = Math.ceil(R / step) + 1;
-      const cell = (i, j) => {
-        const hx = hash(i, j), hz = hash(j + 7919, i + 104729);
-        const x = (i + hx) * step, z = (j + hz) * step;
-        const d = Math.hypot(x - cx, z - cz);
-        if (d > R || d < rmin) return;
-        const k = treeOk(x, z);
-        if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) return;
+  // PAR PARCELLES (27/12/2026, à-coups de Polo en Rafale dans la vallée) : toute la forêt à 2 200 m à la ronde était
+  // retirée au sort d'un bloc tous les 60 à 220 m — à Mach 1, deux fois par seconde, ~200 000 cases. Chaque parcelle de
+  // 16 × 16 cases est calculée UNE fois, gardée, et recopiée ; les nouvelles se font un peu par image, au plus près d'abord.
+  let treeAt = new THREE.Vector2(1e9, 1e9), interdit = null;
+  const PC = 16, foret = (step, im, cap, max) => {
+    const S = PC * step, gardees = new Map(); let L = [], sale = false, reste = 0, bati = 0;
+    const parcelle = (ci, cj) => {
+      const M = [], C = teinteArbre ? [] : null;
+      for (let j = cj * PC; j < (cj + 1) * PC; j++) for (let i = ci * PC; i < (ci + 1) * PC; i++) {
+        const hx = hash(i, j), hz = hash(j + 7919, i + 104729), x = (i + hx) * step, z = (j + hz) * step, k = treeOk(x, z);
+        if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) continue;
         const sc = 0.75 + hash(i + 31, j + 17) * 0.75;
-        m4.compose(v3.set(x, H(x, z) - 0.2, z), q.setFromAxisAngle(Y, hx * 6.28), s3.set(sc, sc * (0.9 + hz * 0.35), sc));
-        if (teinteArbre) im.setColorAt(n, teinteArbre(i, j, x, z));
-        im.setMatrixAt(n++, m4);
-      };
-      for (let r = Math.max(0, Math.floor(rmin / step / 1.5) - 1); r <= rMax && n < cap; r++) {
-        if (!r) { cell(ic, jc); continue; }
-        for (let t = -r; t <= r && n < cap - 4; t++) {
-          cell(ic + t, jc - r); cell(ic + t, jc + r);
-          if (t > -r && t < r) { cell(ic - r, jc + t); cell(ic + r, jc + t); }
-        }
+        m4.compose(v3.set(x, H(x, z) - 0.2, z), q.setFromAxisAngle(Y, hx * 6.28), s3.set(sc, sc * (0.9 + hz * 0.35), sc)); for (let e = 0; e < 16; e++) M.push(m4.elements[e]);
+        if (C) { const c = teinteArbre(i, j, x, z); C.push(c.r, c.g, c.b); }
       }
-      return n;
+      return { m: new Float32Array(M), c: C && new Float32Array(C), vu: 0 };
     };
-    n1 = go(step1, R1, 0, nearT, CAP1, 0);
-    n2 = go(step2, R2, R1 * 0.92, farT, CAP2, 0);
-    nearT.count = n1; farT.count = n2;
-    nearT.instanceMatrix.needsUpdate = farT.instanceMatrix.needsUpdate = true;
-    if (teinteArbre) for (const im of [nearT, farT]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    ctx.montagne.arbres = [n1, n2];
+    return {
+      get reste() { return reste; }, get n() { return im.count; }, vider() { gardees.clear(); L = []; im.count = 0; },
+      /** parcelles voulues : entre rmin et R du point, des plus proches aux plus lointaines */
+      viser(cx, cz, R, rmin) {
+        const c0 = Math.floor(cx / S), d0 = Math.floor(cz / S), r = Math.ceil(R / S) + 1; L = [];
+        for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot((c0 + i + 0.5) * S - cx, (d0 + j + 0.5) * S - cz); if (d < R && d >= rmin) L.push([d, c0 + i, d0 + j]); }
+        L.sort((u, v) => u[0] - v[0]); sale = true; reste = 1;
+      },
+      avancer(ms) {
+        if (!reste && !sale) return; const t0 = performance.now(); let fait = 0; reste = 0;
+        for (const [, i, j] of L) { const cle = i * 65536 + j; if (gardees.has(cle)) continue; if (performance.now() - t0 > ms) { reste++; continue; } gardees.set(cle, parcelle(i, j)); fait++; }
+        if (fait) sale = true; if (!sale || (reste && t0 - bati < 250)) return; // (recopiées quatre fois par seconde au plus)
+        let n = 0; const A = im.instanceMatrix.array;
+        if (teinteArbre && !im.instanceColor) im.setColorAt(0, cT.setRGB(1, 1, 1));
+        for (const [, i, j] of L) { const P = gardees.get(i * 65536 + j); if (!P) continue; P.vu = t0; const m = P.m.length / 16; if (n + m > cap) break; A.set(P.m, n * 16); if (P.c) im.instanceColor.array.set(P.c, n * 3); n += m; }
+        im.count = n; sale = false; bati = t0;
+        for (const [a, k] of [[im.instanceMatrix, 16], [im.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
+        if (gardees.size > max) for (const [k, P] of gardees) if (P.vu !== t0) { gardees.delete(k); if (gardees.size <= max * 0.8) break; }
+      },
+    };
+  };
+  const pres1 = foret(6.5, nearT, CAP1, 400), loin2 = foret(9.5, farT, CAP2, 2600);
+  const plantAround = (cx, cz) => {
+    if (interdit !== ctx.montagne.sansArbres) { interdit = ctx.montagne.sansArbres; pres1.vider(); loin2.vider(); }
+    pres1.viser(cx, cz, R1, 0); loin2.viser(cx, cz, R2, R1 * 0.92);
   };
   // tronc le plus proche (même tirage que la plantation proche, pas de 6,5 m) :
   // les skieurs s'y cognent (glisse.js) → [x, z, distance] ou null
@@ -1185,7 +1195,9 @@ export async function buildMontagne(ctx, data) {
     const p = camPos();
     // en altitude, la forêt lointaine suffit (rien de proche à planter)
     const hs = p.y - H(p.x, p.z); if (hs > 1500) { if (farT.count || nearT.count) { nearT.count = farT.count = 0; treeAt.set(1e9, 1e9); } return; } // (survolé très haut : la forêt peinte suffit)
-    if (Math.hypot(p.x - treeAt.x, p.z - treeAt.y) > (hs > 250 ? 220 : 60)) { treeAt.set(p.x, p.z); plantAround(p.x, p.z); }
+    const d = Math.hypot(p.x - treeAt.x, p.z - treeAt.y), v = ctx.alpes?.enVol ? ctx.vitesseMonde : null; // (à Mach 1 on plante devant soi)
+    if (d > (hs > 250 || v ? 220 : 60) + (v ? Math.hypot(v.x, v.z) * 1.2 : 0)) { treeAt.set(p.x, p.z); plantAround(p.x + (v?.x ?? 0) * 1.2, p.z + (v?.z ?? 0) * 1.2); }
+    const ms = d > 1500 ? 60 : 2.2; pres1.avancer(ms); loin2.avancer(ms); ctx.montagne.arbres = [nearT.count, farT.count]; // (arrivée, téléportation : presque tout de suite)
   });
 
   // ---------- portée : chalets et routes cachés au loin ; nuit
@@ -1202,7 +1214,7 @@ export async function buildMontagne(ctx, data) {
     const sd = ctx.env?.sunDir;
     U.uDayK.value = sd ? Math.min(1, Math.max(0, sd.y * 8)) : 1;
     U.uGlowK.value = sd ? Math.min(1, Math.max(0, 1 - Math.abs(sd.y - 0.1) / 0.3)) * U.uDayK.value : 0;
-    lum.update(sunNow());
+    lum.update(sunNow(), ctx.alpes?.enVol ? 1.2 : 2.5);
   });
 
   await pause('Les sommets…', 90);

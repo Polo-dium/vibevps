@@ -9,7 +9,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
   jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
-  admin, report, idees, quartiers, crewInfo, clip, enquete, invite, quality, throwNade, inArena, toggleWalkView,
+  admin, report, idees, quartiers, crewInfo, clip, enquete, invite, quality, throwNade, inArena, toggleWalkView, cinema,
 }) {
   const root = document.createElement('div');
   root.id = 'touch-ui';
@@ -63,6 +63,7 @@ export function createTouchControls({
                 <div class="menu-action-grid">
                   <button id="tb-map"><b>🗺️</b><span>Carte</span></button>
                   <button id="tb-walk-view"><b>📷</b><span>Vue à pied</span></button>
+                  <button id="tb-cinema"><b>🎥</b><span>Caméra cinéma</span></button>
                   <button id="tb-photo"><b>📸</b><span>Photo</span></button>
                   <button id="tb-clip"><b>🎬</b><span>Clip vidéo</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-enquete"><b>🃏</b><span>Enquête</span></button>'}
@@ -849,6 +850,7 @@ export function createTouchControls({
   tap('#tb-tag', closeThen(() => tagEditor.open()));
   tap('#tb-chat', closeThen(() => ui.openChat()));
   tap('#tb-walk-view', closeThen(toggleWalkView));
+  tap('#tb-cinema', closeThen(() => cinema?.()));
   // jumelles, skis, parapente : mêmes touches que le clavier (voyage.js, glisse.js)
   const touche = (code) => () => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
   tap('#tb-jumelles', closeThen(touche('KeyZ')));
@@ -970,6 +972,7 @@ export function createTouchControls({
     else interact();
   });
   bind('#tb-camera', () => {
+    if (document.body.classList.contains('cinema')) return document.querySelector('#cinema-ui [data-c=suite]')?.click(); // plan suivant
     if (controls.vehicle && !controls.vehicle.plane) {
       const m = controls.toggleCarCamera();
       if (m) ui.toast(m === 'poursuite' ? '📷 Caméra poursuite' : '📷 Vue intérieure');

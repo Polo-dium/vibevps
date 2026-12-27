@@ -141,6 +141,7 @@ export function createSelfBody(ctx, { controls, getName }) {
       body.gripHand('l', pose?.mains?.l && !pose.mains.ouvertes ? 1 : 0);
       body.gripHand('r', pose?.mains?.r && !pose.mains.ouvertes ? 1 : 0);
     }
+    pose?.apres?.(body); // (casque du pilote éjecté)
     // Le tri des avatars lit la matrice du modèle avant le rendu.
     body.model.updateWorldMatrix(true, false);
   }

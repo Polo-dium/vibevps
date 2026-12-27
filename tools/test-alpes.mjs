@@ -33,3 +33,9 @@ test('un seul gros monde à la fois : Lyon → ciel → Chamonix → ciel → Ly
   assert.equal(prochain('chamonix', 158000, -18000, -300, 0), null); assert.equal(prochain('chamonix', 138000, -16000, -300, 0).vers, 'ciel'); assert.equal(prochain('chamonix', 130000, -15000, 300, 0), null);
   assert.deepEqual(prochain('ciel', 138000, -16000, -300, 0), null); assert.deepEqual(prochain('ciel', 100000, -12000, -300, 0), { vers: 'lyon', passer: true });
 });
+
+test('bord du relief de Chamonix : le dernier rang prolonge le pays', async () => {
+  const { reparerBord } = await import('../client/src/world/orGrille.js'); const n = 6, h = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = i * 10 + j * 3 + (i === 0 || j === 0 || i === n - 1 || j === n - 1 ? 400 : 0);
+  reparerBord({ n, h }); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) assert.ok(Math.abs(h[j * n + i] - (i * 10 + j * 3)) < 1e-3);
+});

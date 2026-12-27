@@ -25,10 +25,12 @@ test('patrouille : tous les 3 ou 4 jours, tracé sans saut, bang après le passa
   const e = emission(pose, passe + 0.6, 40, 2, 0); assert.ok(e && e.d < 400);
 });
 
-test('nuages : champ qui se répète, contrasté', async () => {
-  const { cuireChamp } = await import('../client/src/world/merNuages.js'); const f = cuireChamp(64); let r; do r = f.next(); while (!r.done);
-  let s = 0, m = 255, M = 0; for (let i = 0; i < r.value.length; i += 4) { const v = r.value[i]; s += v; m = Math.min(m, v); M = Math.max(M, v); }
-  const moy = s / (64 * 64); assert.ok(moy > 70 && moy < 190 && M - m > 150, `${moy} ${m} ${M}`);
+test('nuages en volume : bruits sans couture, contrastés, couverture bien étalée', async () => {
+  const { cuire } = await import('../client/src/world/nuagesBruit.js'); const f = cuire(24, 64); let r; do r = f.next(); while (!r.done); const { V, W, n, m } = r.value;
+  const v = (i, j, k, c) => V[(((k % n) * n + (j % n)) * n + (i % n)) * 2 + c]; let couture = 0, dedans = 0, mn = 255, mx = 0;
+  for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) { couture += Math.abs(v(n - 1, j, k, 0) - v(0, j, k, 0)); dedans += Math.abs(v(11, j, k, 0) - v(12, j, k, 0)); for (let i = 0; i < n; i++) { mn = Math.min(mn, v(i, j, k, 0)); mx = Math.max(mx, v(i, j, k, 0)); } }
+  assert.ok(couture < dedans * 1.5, `couture ${couture} / ${dedans}`); assert.ok(mx - mn > 200);
+  let s = 0; for (let i = 0; i < m * m; i++) s += W[i * 4]; const moy = s / (m * m); assert.ok(moy > 118 && moy < 138, `${moy}`); // (un rang : la moitié du ciel au-dessus de la moitié)
 });
 
 test('air : le sol se voile avec la distance, un sommet se voit de plus loin que la plaine', async () => {

@@ -112,7 +112,7 @@ function trappes(mat) {
 export function creerRafale({ repli = null } = {}) {
   const groupe = new THREE.Group(), corps = new THREE.Group(), dedans = { value: 0 }, jambes = [], feu = flammes();
   groupe.add(corps);
-  let pres = null, loin = null, cockpit = null, train = 0, gaz = 0, t = Math.random() * 10, proche = false, bord = false, demande = {};
+  let pres = null, loin = null, cockpit = null, train = 0, gaz = 0, t = Math.random() * 10, proche = false, bord = false, ouvert = false, demande = {};
   if (repli) corps.add(repli);
   feu.groupe.visible = false; corps.add(feu.groupe);
   const pneu = new THREE.MeshLambertMaterial({ color: 0x17181a }), gris = new THREE.MeshLambertMaterial({ color: 0x5f656b });
@@ -170,14 +170,17 @@ export function creerRafale({ repli = null } = {}) {
     poser();
   }
   // (appelé dès qu'on pilote, même en vue de poursuite : le cockpit se télécharge d'avance)
+  function maj() { const v = bord || ouvert; dedans.value = v && pres && cockpit?.pret ? 1 : 0; if (cockpit) cockpit.groupe.visible = v; }
+  // éjection (ejection.js) : le poste reste ouvert, vu de dehors ; `vide` = siège et verrière partis pour de bon
+  function poste(on, vide = false) { if (on || vide) { ouvert = true; if (!vide) cockpit?.siege(true, true); } else { ouvert = false; cockpit?.siege(true, true); } maj(); }
   function setInterieur(on, pilote = on) {
     if (pilote && !cockpit) { cockpit = creerCockpit(OEIL_RAFALE); cockpit.groupe.visible = false; corps.add(cockpit.groupe); }
     if (on === bord) return;
-    bord = on; dedans.value = on && pres && cockpit?.pret ? 1 : 0;
-    if (cockpit) cockpit.groupe.visible = on;
+    bord = on; maj();
   }
   Object.assign(groupe.userData, {
     animer, poser, setInterieur, gunMuzzles: CANONS.map((p) => new THREE.Vector3(...p)),
+    poste, siege: () => cockpit?.pieceSiege() ?? null, verriere: (on) => cockpit?.siege(undefined, on), siegeVisible: (on) => cockpit?.siege(on), poignee: (k) => cockpit?.poignee(k),
     tableau: (dt, e) => { if (bord) { dedans.value = pres && cockpit?.pret ? 1 : 0; cockpit?.maj(dt, e); } },
     mains: () => (bord ? cockpit?.mains() ?? null : null), chargerBord: () => { setInterieur(bord, true); return cockpit.charge; },
     charger: () => Promise.all([chargerLoin(), chargerPres()]).then((r) => { proche = true; voir(); return r; }),

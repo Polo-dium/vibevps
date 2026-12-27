@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chargerGlb } from '../render/glb.js';
 import { detail } from '../render/detail.js';
 import { creerViseur } from './viseur.js';
+import { creerPoignee, POIGNEE } from './siegeEjectable.js';
 
 const FICHIER = '/avions/rafale-cockpit.glb';
 const HORIZON = [0.203, -0.235, -0.9325];
@@ -118,13 +119,13 @@ function cloison() {
 export function creerCockpit(oeil) {
   const groupe = new THREE.Group(); groupe.name = 'rafale-cockpit'; groupe.position.set(oeil.x, oeil.y, oeil.z);
   const marquer = (o) => { Object.assign(o.userData, { noShadow: true, noCull: true, noTile: true }); o.frustumCulled = false; };
-  let manche = null, manette = null, pret = false;
+  let manche = null, manette = null, pret = false, siege = null; const poignee = creerPoignee(); groupe.add(poignee);
   const charge = chargerCockpit().then((M) => {
     if (!M?.cuve) return false;
     const piece = (nom) => { const o = M[nom].clone(); o.material = matiere(M[nom].material, M[nom], nom === 'cuve'); return o; };
     const pivot = (o, p) => { const g = new THREE.Group(); g.position.set(...p); g.add(o); groupe.add(g); return g; };
     const cuve = piece('cuve');
-    groupe.add(cuve, piece('siege'), arriere(cuve), cloison());
+    siege = piece('siege'); groupe.add(cuve, siege, arriere(cuve), cloison());
     manche = pivot(piece('manche'), MANCHE); manette = pivot(piece('manette'), MANETTE);
     groupe.traverse(marquer); pret = true;
     return true;
@@ -235,7 +236,10 @@ export function creerCockpit(oeil) {
   }
 
   return {
-    groupe, charge, get pret() { return pret; },
+    groupe, charge, get pret() { return pret; }, pieceSiege: () => siege,
+    /** éjection : siège et verrière montrés ou partis ; poignée tirée (0 → 1) */
+    siege(s, v) { if (s != null) { if (siege) siege.visible = s; poignee.visible = s; if (s) this.poignee(0); } if (v != null) bulle.visible = v; },
+    poignee(k) { poignee.position.set(POIGNEE[0], POIGNEE[1] + 0.07 * k, POIGNEE[2] + 0.05 * k); },
     /** où poser les deux mains (monde) : manette des gaz à gauche, manche à droite */
     mains() {
       if (!pret) return null;
