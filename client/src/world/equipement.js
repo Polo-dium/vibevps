@@ -7,7 +7,9 @@ import { pedaloGeometry, pedaloPalette, SIEGE_PEDALO } from './lacLoisirs.js';
 import { makeGlowSprite } from './utils.js';
 import { makeVttModel, mainsPilote, PEDALES, PILOTE_Z } from './vttModele.js';
 import { SELLE, TEINTES, R as R_MOTO, mainsAuGuidon, makeMotoModel } from './motoModele.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, EQ_WINGSUIT, CAR_KINDS } from '../player/enginCodes.js';
+import { makeParapente, mainsFreins, OEIL } from './parapente.js';
+import { sellette } from './postures.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, EQ_WINGSUIT, EQ_PARAPENTE, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -176,9 +178,26 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) 
     }
   }
   // voile au-dessus de la tête
-  if (eq & EQ_PARACHUTE && !r.chute) { r.chute = makeParachuteModel(); scene.add(r.chute); }
+  const para = Boolean(eq & EQ_PARAPENTE), rond = Boolean(eq & EQ_PARACHUTE) && !para;
+  // parapente : la vraie voile, le pilote assis dans sa sellette, les mains aux freins (déduits du virage)
+  if (para && !r.para) { r.para = makeParapente(); r.paraB = 0; r.paraY = vry; scene.add(r.para); }
+  if (r.para) {
+    r.para.visible = para;
+    if (para) {
+      const d = Math.atan2(Math.sin(vry - r.paraY), Math.cos(vry - r.paraY)); r.paraY = vry;
+      r.paraB += (Math.max(-0.5, Math.min(0.5, -d * 40)) - r.paraB) * 0.06;
+      const b = r.paraB; r.para.userData.freiner(Math.max(0, -b * 1.4), Math.max(0, b * 1.4));
+      g.rotation.set(0, vry, -b * 0.6, 'YXZ');
+      g.position.sub(tmp.set(0, OEIL, 0).applyEuler(g.rotation)); g.position.y += OEIL;
+      r.para.position.copy(g.position); r.para.rotation.copy(g.rotation);
+      g.userData.posture = sellette(nowSec, b); // (mains : en fin de fonction)
+    }
+  }
+  if (r.paraOn && !para) { g.userData.posture = null; g.rotation.z = 0; }
+  r.paraOn = para;
+  if (rond && !r.chute) { r.chute = makeParachuteModel(); scene.add(r.chute); }
   if (r.chute) {
-    r.chute.visible = Boolean(eq & EQ_PARACHUTE);
+    r.chute.visible = rond;
     if (r.chute.visible) {
       r.chute.position.set(g.position.x, g.position.y + 5.2, g.position.z);
       r.chute.rotation.y = g.rotation.y;
@@ -286,9 +305,9 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) 
     } else if (r.aileOn) { r.aileOn = false; g.rotation.set(0, vry, 0, 'XYZ'); }
   }
   g.userData.sit = pedalo || assis || moto || route; // avatars.js : clip `sit`
-  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : null; // avatars.js : mains au guidon
+  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : para ? mainsFreins(r.para.userData.mains) : null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {
-  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'moto', 'motoR', 'vtt', 'aile']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
+  for (const k of ['jetpack', 'chute', 'pedalo', 'canne', 'para', 'moto', 'motoR', 'vtt', 'aile']) if (r[k]) { scene.remove(r[k]); r[k] = null; }
 }

@@ -11,6 +11,7 @@ export const EQ_MOTONEIGE = 32; // motoneige (cap = `vry`, position de la selle 
 export const EQ_VTT = 64; // VTT (cap = `vry`, position du vélo = `state.engin.p` ; vtt.js)
 export const EQ_COURSE = 128; // en course chronométrée à VTT : personne ne peut le blesser (ws.js)
 export const EQ_WINGSUIT = 256; // en wingsuit (cap = `vry`, position = le ventre `state.engin.p` ; wingsuit.js)
+export const EQ_PARAPENTE = 512; // avec EQ_PARACHUTE : voile de parapente, assis dans la sellette (cap = `vry` ; glisse.js)
 // `vt` : modèle de la voiture conduite (rang dans cette liste, ne jamais
 // réordonner : les anciens clients liraient un autre modèle)
 export const CAR_KINDS = ['cabrio', 'citadine', 'berline', 'coupe', 'suv', 'utilitaire', 'sport', 'moto', 'hyper', 'gt'];

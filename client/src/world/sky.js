@@ -10,6 +10,7 @@ export function buildSky(scene, radius = 470) {
     sunDir: { value: new THREE.Vector3(-90, 130, 50).normalize() },
     sunTint: { value: new THREE.Color(0xffe0b0) },
     starAmount: { value: 0 },
+    astres: { value: 1 }, // 0 dans la couche de nuages : ni disque du soleil, ni lune
     dayAmount: { value: 1 },
     moonDir: { value: new THREE.Vector3(0.5, 0.4, -0.3).normalize() },
     // COUCHE NUAGEUSE (plafond projeté sur un plan, bruit fractal qui dérive
@@ -26,21 +27,24 @@ export function buildSky(scene, radius = 470) {
       fog: false,
       uniforms,
       vertexShader: `
-        varying vec3 vPos;
+        varying vec3 vPos, vOeil;
         void main() {
           vPos = position;
+          // direction VRAIE depuis l'œil : le dôme ne monte pas avec lui (Chamonix) ou reste 160 m dessous
+          // (Lyon) — vu depuis son centre, le disque du soleil était à 3° du soleil 3D : deux soleils en vol
+          vOeil = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;
           // au fond de l'image, dessiné APRÈS la ville : ses sept couches de bruit ne sont
           // calculées que là où l'on voit le ciel (avant : tout l'écran, puis recouvert)
           gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
         }`,
       fragmentShader: `
-        varying vec3 vPos;
+        varying vec3 vPos, vOeil;
         uniform vec3 topColor;
         uniform vec3 midColor;
         uniform vec3 horizonColor;
         uniform vec3 sunDir;
         uniform vec3 sunTint;
-        uniform float starAmount;
+        uniform float starAmount, astres;
         uniform float dayAmount;
         uniform vec3 moonDir;
         uniform float cloudCover;
@@ -84,41 +88,47 @@ export function buildSky(scene, radius = 470) {
           p *= 17.0;
           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
         }
+        // une étoile ronde au milieu de certaines cases (elle remplissait la case : des carrés)
+        float etoile(vec3 d, float k, float seuil) {
+          vec3 p = d * k, c = floor(p); float n = hash(c);
+          return step(seuil, n) * smoothstep(0.62, 0.12, length(p - c - 0.5)) * (0.35 + 0.65 * fract(n * 913.7));
+        }
         void main() {
-          vec3 dir = normalize(vPos);
+          vec3 dir = normalize(vPos), vrai = normalize(vOeil);
           float h = max(dir.y, 0.0);
           // Dégradé en deux temps : horizon -> mi-hauteur -> zénith
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
           col = mix(col, topColor, smoothstep(0.28, 0.85, h));
           // Voile chaud autour du soleil, surtout près de l'horizon
-          float s = pow(max(dot(dir, sunDir), 0.0), 6.0);
+          float s = pow(max(dot(vrai, sunDir), 0.0), 6.0);
           col = mix(col, sunTint, s * 0.5 * (1.0 - smoothstep(0.0, 0.5, h)) + s * 0.15);
           // DISQUE du soleil : cœur brûlant + petite couronne, le jour
-          float sunDot = dot(dir, sunDir);
+          float sunDot = dot(vrai, sunDir);
           float disc = smoothstep(0.99955, 0.99985, sunDot);
           float corona = pow(max(sunDot, 0.0), 900.0);
-          col += (vec3(1.0, 0.92, 0.72) * disc * 1.6 + sunTint * corona * 0.8) * dayAmount;
+          col += (vec3(1.0, 0.92, 0.72) * disc * 1.6 + sunTint * corona * 0.8) * dayAmount * astres;
           // LUNE : disque pâle avec un « grignotage » qui suggère la phase
-          float moonDot = dot(dir, moonDir);
+          float moonDot = dot(vrai, moonDir);
           float moon = smoothstep(0.99965, 0.99985, moonDot);
-          float bite = smoothstep(0.99965, 0.99985, dot(dir, normalize(moonDir + vec3(0.006, 0.004, 0.0))));
-          col += vec3(0.86, 0.9, 0.98) * max(0.0, moon - bite * 0.55) * (1.0 - dayAmount);
-          col += vec3(0.5, 0.55, 0.7) * pow(max(moonDot, 0.0), 700.0) * 0.3 * (1.0 - dayAmount);
+          float bite = smoothstep(0.99965, 0.99985, dot(vrai, normalize(moonDir + vec3(0.006, 0.004, 0.0))));
+          col += vec3(0.86, 0.9, 0.98) * max(0.0, moon - bite * 0.55) * (1.0 - dayAmount) * astres;
+          col += vec3(0.5, 0.55, 0.7) * pow(max(moonDot, 0.0), 700.0) * 0.3 * (1.0 - dayAmount) * astres;
           // Étoiles la nuit (seuil sur un bruit fixe : elles ne scintillent pas)
           if (starAmount > 0.01 && h > 0.05) {
-            float st = step(0.9975, hash(floor(dir * 220.0)));
-            col += vec3(st) * starAmount * smoothstep(0.05, 0.3, h);
-            // VOIE LACTÉE : une écharpe laiteuse inclinée, granuleuse — un
-            // cœur dense et brillant dans un voile plus large et diffus
-            float bd = dot(dir, normalize(vec3(0.55, 0.25, 0.8)));
+            float voir = starAmount * smoothstep(0.05, 0.3, h);
+            col += vec3(etoile(vrai, 220.0, 0.9955)) * voir;
+            // VOIE LACTÉE : une écharpe laiteuse inclinée, à grumeaux doux et voies sombres
+            // (27/12/2026 : son grain et ses étoiles étaient des facettes triangulaires)
+            const vec3 axe = vec3(0.5484, 0.2493, 0.7982), tr = vec3(0.8241, 0.0, -0.5662), lg = cross(axe, tr);
+            float bd = dot(vrai, axe);
+            vec2 gu = vec2(atan(dot(vrai, tr), dot(vrai, lg)) * 3.0, bd * 7.0);
+            float grum = fbm(gu * 1.6, 4), voie = fbm(gu * vec2(1.1, 2.3) + 7.3, 4);
+            bd += grum * 0.12;
             float band = exp(-bd * bd * 18.0);
-            float core = exp(-bd * bd * 60.0);
-            float grain = 0.62 + 0.38 * hash(floor(dir * 120.0));
-            col += (vec3(0.5, 0.56, 0.72) * band * 0.3 + vec3(0.72, 0.76, 0.9) * core * grain * 0.34)
-              * starAmount * smoothstep(0.05, 0.3, h);
-            // Sur-densité d'étoiles dans l'écharpe
-            float stMw = step(0.985, hash(floor(dir * 300.0))) * band;
-            col += vec3(0.9) * stMw * starAmount * smoothstep(0.05, 0.3, h);
+            float core = exp(-bd * bd * 60.0) * (0.85 + 1.1 * grum) * (1.0 - 0.75 * smoothstep(0.02, 0.3, voie));
+            col += (vec3(0.5, 0.56, 0.72) * band * 0.13 + vec3(0.72, 0.76, 0.9) * core * 0.17) * voir;
+            // sur-densité d'étoiles dans l'écharpe
+            col += vec3(0.8) * etoile(vrai, 300.0, 0.982) * band * voir;
           }
           // COUCHE NUAGEUSE : plan à « altitude 1 », coordonnées dir.xz / dir.y
           if (dir.y > 0.02 && cloudCover > 0.01) {

@@ -388,6 +388,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       to(act['e:' + em.clip], 0.2);
     } else if (em) {
       to(act.idle, 0.2); // geste os par os (poserEmote), ou capture encore en chargement
+    } else if (group.userData.posture) {
+      to(act.idle, 0.2); // jambes et buste posés os par os (tenirPosture)
     } else if (group.userData.crouch && act.crouch) {
       // accroupi (capture de mouvement : le bassin descend vraiment)
       to(act.crouch, 0.18);
@@ -422,6 +424,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     mixer.update(acc);
     acc = 0;
     if (!adopte) group.position.y = group.userData.baseY ?? group.position.y;
+    tenirPosture();
     tenirMains();
     if (em?.pose || emLast) poserEmote(now);
     group.userData.apres?.(); // visage animé (world/visage.js)
@@ -431,6 +434,36 @@ export async function buildAvatar(name0, { seated = false } = {}) {
   // `ctx.selfPose.mains` — poignet [x, y, z] + sens des doigts + sens
   // auriculaire → index, repère du groupe). Après l'animation.
   let moi = null, tenait = false;
+  // POSTURE (27/12/2026) : skis (en chaise), parapente (assis dans la sellette), chez soi et chez
+  // les autres. `group.userData.posture` = { bas, recul : bassin descendu / reculé (m) ; dos, tete :
+  // penchés vers l'avant (rad) ; pieds : { l, r } chevilles [x, y, z] ; genou : vers où plient les
+  // genoux ; pointe : sens cheville → orteils }, tout dans le repère du groupe (−z devant).
+  let bassin = null; // hauteur du bassin donnée par le clip : le mixeur ne réécrit pas une valeur qui n'a pas changé
+  function tenirPosture() {
+    const o = group.userData.posture, B = bone('Bip01');
+    if (!B) return;
+    if (bassin) { if (B.position.distanceToSquared(bassin.pose) < 1e-12) B.position.copy(bassin.avant); if (!o) bassin = null; }
+    if (!o || rag.on) return;
+    const os = (n) => bone(`Bip01_${n}`);
+    const L = [os('L_Thigh'), os('L_Calf'), os('L_Foot')], R = [os('R_Thigh'), os('R_Calf'), os('R_Foot')], dos = os('Spine'), cou = os('Neck'), tete = os('Head');
+    if (![...L, ...R, dos, cou, tete].every(Boolean)) return;
+    group.updateMatrixWorld(true);
+    group.getWorldQuaternion(_qg);
+    const avant = B.position.clone();
+    B.parent.worldToLocal(group.localToWorld(group.worldToLocal(B.getWorldPosition(_a)).add(_b.set(0, -(o.bas ?? 0), o.recul ?? 0))));
+    B.position.copy(_a);
+    bassin = { avant, pose: B.position.clone() };
+    B.updateWorldMatrix(true, true);
+    // (le bassin prend une part de l'inclinaison, le dos le reste : pas de cassure à la taille)
+    for (const [b, k] of [[dos, 0.55], [os('Spine1'), 1]]) if (b) aimBone(b, cou, 0, Math.cos((o.dos ?? 0) * k), -Math.sin((o.dos ?? 0) * k));
+    aimBone(cou, tete, 0, Math.cos(o.tete ?? 0), -Math.sin(o.tete ?? 0));
+    const g = o.genou ?? [0, 0.15, -1], pt = o.pointe ?? [0, -0.5, -1];
+    for (const [ch, p, s] of [[L, o.pieds.l, 'L'], [R, o.pieds.r, 'R']]) {
+      reach(ch, p[0], p[1], p[2], g[0] * (s === 'L' ? -1 : 1), g[1], g[2]);
+      const t = os(`${s}_Toe0`);
+      if (t) aimBone(ch[2], t, pt[0], pt[1], pt[2]);
+    }
+  }
   function tenirMains() {
     const m = group.userData.mains;
     if (!moi || (!m && !tenait)) return;
