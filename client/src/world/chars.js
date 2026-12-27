@@ -20,7 +20,7 @@ const tourne = (a) => Math.atan2(Math.sin(a), Math.cos(a)), borne = (v, a, b) =>
 
 export function buildChars(ctx) {
   if (!aBron(ctx)) return null; const l = [creerChar(ctx, ...PLACES.char, CAP.est, Y_BRON)], rep = ctx.arcadeRepere;
-  if (rep) { const [x, z] = rep.monde(rep.w / 2 + 24, rep.d / 2 + 26), p = place(ctx, x, z, rep.yaw); if (p) l.push(creerChar(ctx, ...p)); }
+  if (rep) { const [x, z] = rep.monde(rep.w / 2 + 30, rep.d / 2 + 46), p = place(ctx, x, z, rep.yaw); if (p) l.push(creerChar(ctx, ...p)); }
   ctx.leclerc = l[0]; return (ctx.leclercs = l);
 }
 /** emplacement libre et plat le plus proche : l'emprise du char, et de quoi partir droit devant (murs et arbres : les mêmes chez tous) */
