@@ -102,6 +102,7 @@ import { createGamepad } from './player/gamepad.js';
 import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
 import { batchCityTiles } from './render/tileBatches.js';
+import { createCarres } from './render/carres.js';
 import { chronoMark, suivreDemarrage } from './chrono.js';
 import { createPrechauffeFond, compilerObjets, objetsProches } from './render/prechauffe.js';
 import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
@@ -557,7 +558,11 @@ async function boot() {
     // donc raccourcir la vraie — beaucoup en l'air (on la survole vite et on la voit tout entière)
     const loin = ctx.couronne?.lyon ? ctx.couronne : null;
     if (loin) view = Math.min(view, loin.enVol ? (preset.viewDistance >= 1500 ? VOL_PORTEE : preset.viewDistance) : preset.viewDistance >= 1500 ? SOL_PORTEE : Infinity);
+    const court = preset.viewDistance >= 1500 && (loin || (ctx.couronne && !ctx.couronne.erreur)); // la ville légère est là ou arrive : inutile d'envoyer plus loin au départ
+    if (court) view = Math.min(view, SOL_PORTEE);
     ctx.viewDistance = view;
+    // portée où l'on va, au sol : sans la brume du départ (render/carres.js)
+    ctx.porteeVisee = Math.min(preset.viewDistance * viewScale, ctx.worldBound * 2, court ? SOL_PORTEE : Infinity);
     // Rendu plat au-delà de la portée (paliers sans grande portée) : ce qui
     // est loin est net, la brume peut donc être celle d'une portée bien plus
     // longue (world/farCity.js)
@@ -2050,7 +2055,7 @@ async function boot() {
   await yieldTask();
   {
     const r = new URLSearchParams(location.search).has('notiles') ? { split: 0 } // (comparaison de perf)
-      : tileBigMeshes(scene, { lists: [ctx.taggables, ctx.shootables] });
+      : tileBigMeshes(scene, { lists: [ctx.taggables, ctx.shootables], garder: (o) => o === ctx.terrainMesh || new URLSearchParams(location.search).has('sanscarres') });
     if (r.split) console.log(`Tuiles : ${r.split} maillages de ville découpés en ${r.made} tuiles.`);
   }
   (window.__etapes ??= []).push(['Après les tuiles', Math.round(performance.now())]);
@@ -2107,6 +2112,7 @@ async function boot() {
       reach: Math.min(quality.preset.viewDistance, 1500) + 120,
       sweepRows: quality.level === 'bas' ? 2 : quality.level === 'moyen' ? 4 : 8,
       reveal: [() => ctx.revealBuildingTiles?.(0, 1), () => revealTiles()],
+      liberer: (m) => ctx.carres?.loin(m) ?? false,
       trees: () => ctx.arbresOmbre, // houppiers feuillus (cityReal.js)
     });
     ctx.cityShadows = cityShadows;
@@ -3217,6 +3223,14 @@ async function boot() {
     post.shock(_shk.x * 0.5 + 0.5, _shk.y * 0.5 + 0.5, 1 - d / 45);
   };
   batchCityTiles(ctx, renderer, quality);
+  let carresHaut = false;
+  // la ville par carrés : ce qui est loin quitte la mémoire (render/carres.js) — après les lots du palier Moyen
+  try {
+    ctx.carres = createCarres(ctx, {
+      scene, renderer, position: () => controls.position, portee: () => ((carresHaut = !!ctx.couronne?.enVol && controls.position.y > (carresHaut ? 700 : 950)) ? ctx.viewDistance : ctx.porteeVisee) ?? 2400, // (haut dans le ciel, la vraie ville n'est dessinée que de près)
+      photo: (m) => (m ? !!ctx.buildingTileMeshes?.has(m) || m.userData.tileOf === ctx.terrainMesh : quality.preset.viewDistance < 1500),
+    });
+  } catch (e) { console.warn('[carrés]', e); }
   let shadowFrame = false, shadowTick = 0;
   const _shR = new THREE.Vector3(), _shU = new THREE.Vector3(), _shC = new THREE.Vector3();
   // Temps PROCESSEUR d'une frame (JS + envoi des commandes au GPU), lissé :
@@ -3597,6 +3611,7 @@ async function boot() {
     // préchauffe en fond (render/prechauffe.js) : une tranche invisible par
     // image tant que tout le décor n'est pas passé une fois au GPU — 2 s
     // après l'arrivée, pas dans l'arène ni en tournage
+    if (cityShadows?.ready !== false && performance.now() - loopStart > 1500 && !state.tournage && !document.hidden && !ctx.inHiFi) ctx.carres?.update(); // (l'arène est à 20 km : la ville y reste prête)
     if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > 2000) {
       prechauffeFond.step(controls.position);
     }
@@ -3701,7 +3716,7 @@ async function boot() {
     for (const o of shown) o.visible = false;
     for (const o of unculled) o.frustumCulled = true;
     if (!complet) {
-      prechauffeFond = createPrechauffeFond({ renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null });
+      prechauffeFond = createPrechauffeFond({ renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null, loin: (o) => ctx.carres?.loin(o) ?? false });
       if (window.__game) window.__game.prechauffe = prechauffeFond;
       window.__prechauffe = prechauffeFond.stats; // chrono.js
     }

@@ -227,7 +227,7 @@ export function ouvrirBancPerfs(o) {
         `Fluidité Lyon Arcade — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}${ctx.ville ? ` · ${ctx.ville}` : ''}`,
         `Appareil : ${gpuName} · ${navigator.hardwareConcurrency ?? '?'} cœurs · ${navigator.deviceMemory ?? '?'} Go`,
         `Palier ${quality.label} · image ${b.width}×${b.height} (écran ${innerWidth}×${innerHeight} × ${devicePixelRatio}) · ${avant}${[...q.keys()].length ? ` · ${[...q.keys()].join(',')}` : ''}`,
-        `Mémoire : ${renderer.info.memory.geometries} géométries, ${renderer.info.memory.textures} textures, ${renderer.info.programs?.length ?? '?'} shaders${performance.memory ? `, tas ${Math.round(performance.memory.usedJSHeapSize / 1e6)} Mo` : ''}`,
+        `Mémoire : ${renderer.info.memory.geometries} géométries, ${renderer.info.memory.textures} textures, ${renderer.info.programs?.length ?? '?'} shaders${performance.memory ? `, tas ${Math.round(performance.memory.usedJSHeapSize / 1e6)} Mo` : ''}${ctx.carres ? ((c) => `, ${c.dorment} carrés endormis sur ${c.carres} (${c.brut} Mo rangés dans ${c.serre}), réveil le plus long ${c.pire} ms${c.echec ? `, ÉCHEC ${c.echec}` : ''}`)(ctx.carres.stats()) : ''}`,
         ...res.map(texteDe),
       ].join('\n');
       try { localStorage.setItem(KEY, JSON.stringify([{ texte: txt }, ...lire()].slice(0, 5))); } catch { /* plein */ }

@@ -3471,21 +3471,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const [x2, z2] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) continue;
-      const chunks = Math.max(1, Math.ceil(len / 4));
-      for (let k = 0; k < chunks; k++) {
-        const ax = x1 + ((x2 - x1) * k) / chunks;
-        const az = z1 + ((z2 - z1) * k) / chunks;
-        const bx = x1 + ((x2 - x1) * (k + 1)) / chunks;
-        const bz = z1 + ((z2 - z1) * (k + 1)) / chunks;
-        ctx.colliders.push({
-          minX: Math.min(ax, bx) - 0.25, maxX: Math.max(ax, bx) + 0.25,
-          minY: yMurBas, maxY: y1,
-          minZ: Math.min(az, bz) - 0.25, maxZ: Math.max(az, bz) + 0.25,
-          // tracé réel du tronçon : les voitures s'y cognent (controls.js
-          // moveCar) au lieu de la boîte droite, large devant un mur en biais
-          seg: [ax, az, bx, bz],
-        });
-      }
+      ctx.colliders.pushMur(x1, z1, x2, z2, yMurBas, y1); // (grid.js : à plat, la boîte se fabrique quand on approche)
     }
 
     // Plateforme de toit : on peut marcher / atterrir dessus (jetpack).

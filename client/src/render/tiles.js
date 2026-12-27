@@ -16,7 +16,7 @@ import * as THREE from 'three';
 // draw calls pour 0,5 M de triangles en moins — trop cher côté processeur.
 const allTiles = [];
 
-export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 520, lists = [] } = {}) {
+export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 520, lists = [], garder = () => true } = {}) {
   let split = 0, made = 0;
   for (const o of [...scene.children]) {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) continue;
@@ -106,6 +106,9 @@ export function tileBigMeshes(scene, { minTris = 30000, minRadius = 350, size = 
     }
     scene.remove(o);
     o.userData.tiles = tiles;
+    // l'original ne sera plus jamais dessiné : ses sommets (une 2e copie de toute la ville) sont rendus à la mémoire,
+    // sauf ceux qu'on relit encore (le sol)
+    if (!garder(o)) { if (!g.boundingBox) g.computeBoundingBox(); g.setIndex(null); for (const n of names) g.deleteAttribute(n); }
     // listes de cibles (tags, tirs) : les tuiles remplacent l'original
     for (const list of lists) {
       const i = list?.indexOf?.(o) ?? -1;

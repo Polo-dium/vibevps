@@ -104,7 +104,7 @@ export function objetsProches(scene, centre, portee) {
   return out;
 }
 
-export function createPrechauffeFond({ renderer, scene, camera, cible }) {
+export function createPrechauffeFond({ renderer, scene, camera, cible, loin = null }) {
   const vus = new WeakSet(); // géométries déjà dessinées une fois
   let file = null; // enfants de la scène à préparer, du plus proche au plus loin
   let compile = null; // compilation en fond (avant les tranches) : { q, progs, att, ok }
@@ -125,7 +125,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible }) {
       if (!l) o.traverse((c) => { if (c.isLight) l = true; });
       if (l) gardes.add(o);
     }
-    const enfants = scene.children.filter((o) => !garde(o) && feuilles(o, []).length);
+    const enfants = scene.children.filter((o) => !garde(o) && !loin?.(o) && feuilles(o, []).length); // (loin : carrés qui vont s'endormir, carres.js)
     const sph = new THREE.Sphere(), p = new THREE.Vector3();
     const dist = new Map();
     for (const o of enfants) {
