@@ -208,7 +208,7 @@ const erodeMat = new THREE.ShaderMaterial({
 // du joueur (portée de vue + marge). Hors fenêtre, un balayage lent (quelques
 // lignes par image) garde le reste de la ville à peu près à l'heure : c'est
 // ce que voient la photo de la ville lointaine et les vols.
-export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 600, sweepRows = 4, reveal = [], trees = null }) {
+export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 600, sweepRows = 4, reveal = [], trees = null, liberer = null }) {
   const gl = renderer.getContext();
   const ok = renderer.capabilities.isWebGL2 !== false &&
     (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
@@ -265,10 +265,19 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     const rtRaw = new THREE.WebGLRenderTarget(size, size, { ...opts, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     renderer.setRenderTarget(rtRaw);
     renderer.setClearColor(0x000000, 1);
-    renderer.autoClear = true;
-    renderer.render(scene, cam);
-    stats.calls = renderer.info.render.calls;
-    stats.tris = renderer.info.render.triangles;
+    // CARRÉ PAR CARRÉ (27/12/2026) : cette seule vue envoyait TOUTE la ville à la carte graphique d'un coup (~500 Mo).
+    // En six passages dans la même image ; ce qui est loin du joueur est rendu aussitôt (`liberer`, render/carres.js)
+    const carres = liberer ? scene.children.filter((o) => o.visible && (o.userData.tileOf || o.userData.cityTile)) : [], N = carres.length ? 6 : 1;
+    const autres = N > 1 ? scene.children.filter((o) => o.visible && !o.isLight && !o.userData.tileOf && !o.userData.cityTile) : [];
+    stats.calls = stats.tris = 0;
+    for (let k = 0; k < N; k++) {
+      carres.forEach((o, i) => { o.visible = i % N === k; }); if (k === 1) for (const o of autres) o.visible = false;
+      renderer.autoClear = k === 0;
+      renderer.render(scene, cam);
+      stats.calls += renderer.info.render.calls; stats.tris += renderer.info.render.triangles;
+      carres.forEach((o, i) => { if (i % N === k && liberer(o)) { o.geometry.dispose(); stats.liberes = (stats.liberes ?? 0) + 1; } });
+    }
+    for (const o of autres) o.visible = true; for (const o of carres) o.visible = true;
     // HOUPPIERS : les arbres sont des instances (hors du rendu ci-dessus) —
     // un disque au bas de la couronne par arbre feuillu (`trees` : x, z,
     // hauteur, rayon), par-dessus la ville (la profondeur garde le plus haut)
@@ -355,6 +364,7 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
   function startWindow(pos) { wu = toU(pos.x) - half; wv = toV(pos.z) - half; band = 0; }
   const api = {
     size, cell, rtH, rtS, stats, reach,
+    get ready() { return ready; },
     // d = direction VERS la lumière (monde), k = force 0..1, pos = joueur ;
     // near = cadre de la vraie carte d'ombre { x, z, r, keep }
     // ao = force de l'occlusion du ciel 0..1
