@@ -1,6 +1,7 @@
 // LYON ↔ CHAMONIX EN VOL (27/12/2026, Polo : « connecter Chamonix et les Alpes ») : 158 km, cinq minutes plein gaz.
-// Les deux pages montrent les MÊMES Alpes (alpes.js) : pendant qu'on survole la Savoie, l'autre monde se charge caché
-// (cadre.js) ; prêt, l'avion y est reposé au même endroit du ciel, même cap, même vitesse, et les pages sont échangées.
+// Toutes les pages montrent les MÊMES Alpes (alpes.js) : pendant qu'on vole, la suivante se charge cachée (cadre.js) ;
+// prête, l'avion y est reposé au même endroit du ciel, même cap, même vitesse, et les pages sont échangées. Trois pages :
+// Lyon → « ciel » (les Alpes et l'avion, rien d'autre : cielSeul.js) → Chamonix — jamais deux gros mondes en mémoire.
 // Rien ne presse : tant qu'il n'est pas prêt, on continue au-dessus des montagnes. Hors du cadre, ou sur un appareil à
 // peu de mémoire, la page change derrière un nuage. Au-dessus de Chamonix : sauter, parachute, skis.
 // Repères dans le ciel : sommets, lacs et villes, avec leur distance.
@@ -8,7 +9,7 @@ import * as THREE from 'three';
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { AIR_U, airK } from '../render/air.js';
-import { etapeVol, lieu, passer, versLyon, versMonde, MONT } from '../../../shared/alpes.js';
+import { etapeVol, lieu, passer, prochain, versLyon, versMonde, MONT } from '../../../shared/alpes.js';
 import { makeFlyablePlane } from './aviation.js';
 import { EN } from '../i18n.js';
 
@@ -21,10 +22,10 @@ export const REPERES = [
 ];
 
 export function createVersChamonix(ctx, { controls, camera }) {
-  const monde = ctx.ville ?? 'lyon', autre = monde === 'lyon' ? 'chamonix' : 'lyon', R = ctx.alpes.repere, estPorte = (e) => e?.porte === 'alpes';
-  const q = new URLSearchParams(location.search), parCiel = q.get('arrivee') === 'alpes';
-  for (const k of ['cadre', 'ville', 'arrivee', 'raccord']) q.delete(k); if (autre === 'chamonix') q.set('ville', 'chamonix'); q.set('arrivee', 'alpes'); const search = `?${q}`;
-  const V = { demande: false, pret: false, passe: false };
+  const monde = ctx.ville ?? 'lyon', R = ctx.alpes.repere, estPorte = (e) => e?.porte === 'alpes', parCiel = new URLSearchParams(location.search).get('arrivee') === 'alpes';
+  /** adresse d'un monde où l'on arrive en vol */
+  const adresse = (vers) => { const q = new URLSearchParams(location.search); for (const k of ['cadre', 'ville', 'arrivee', 'raccord']) q.delete(k); if (vers !== 'lyon') q.set('ville', vers); q.set('arrivee', 'alpes'); return `?${q}`; };
+  const V = { demande: null, pret: false, passe: false };
   const avion = () => { const v = controls.vehicle; return v?.plane && !v.remoteControl ? v : null; };
 
   // page chargée cachée : les Alpes d'abord, sinon l'échange se verrait
@@ -34,18 +35,18 @@ export function createVersChamonix(ctx, { controls, camera }) {
   let nuage = null, voile = 0, vise = 0;
   const poserNuage = () => { nuage ??= Object.assign(document.createElement('div'), { id: 'nuage-alpes' }); nuage.style.cssText = 'position:fixed;inset:0;z-index:25;pointer-events:none;opacity:0;background:radial-gradient(60% 80% at 30% 40%,#fff,rgba(255,255,255,0) 70%),#dfe7f0'; document.body.append(nuage); };
 
-  function releve() {
+  function releve(autre) {
     const v = avion(), p = controls.position; if (!v) return null;
     return { porte: 'alpes', jet: !!v.jet, p: passer(monde, autre, [p.x, p.y, p.z]), o: v.orientation?.toArray(), v: v.speed, g: v.throttle, tp: v.thirdPerson !== false, cap: v.heading, date: Date.now() };
   }
   function arriver(e) {
     if (!Array.isArray(e?.p)) return; const [x, , z] = e.p, y = Math.max(e.p[1], (ctx.terrainHeight?.(x, z) ?? 0) + 60);
-    ctx.alpes.charger(); const F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, e.jet === false ? 0xd8432f : 0xb8c5d2, { jet: e.jet !== false, libre: true });
+    ctx.alpes.charger(); const F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, e.jet === false ? 0xd8432f : 0xb8c5d2, { jet: e.jet !== false, libre: true, discret: true });
     F.groupe.position.set(x, y, z); controls.teleport(x, y, z); F.piloter(); controls.teleport(x, y, z); const v = controls.vehicle; if (!v) return;
     v.speed = e.v ?? 250; v.throttle = e.g ?? 0.8; v.thirdPerson = e.tp !== false;
     if (e.o) { v.orientation = new THREE.Quaternion().fromArray(e.o); const r = new THREE.Euler().setFromQuaternion(v.orientation, 'YXZ'); v.heading = r.y; v.pitch = r.x; v.roll = r.z; }
     if (nuage || voile) { voile = 1; vise = 0; }
-    setTimeout(() => ctx.notify?.(monde === 'chamonix' ? T('🏔️ Chamonix droit devant ! Saute quand tu veux (E) : ESPACE ouvre le parachute, puis K pour chausser les skis.', '🏔️ Chamonix ahead! Jump any time (E): SPACE opens the parachute, then K for skis.') : T('🏙️ Cap sur Lyon : le Rhône te ramène à la maison.', '🏙️ Heading for Lyon: follow the Rhône home.'), 9000), 1500);
+    if (monde !== 'ciel') setTimeout(() => ctx.notify?.(monde === 'chamonix' ? T('🏔️ Chamonix droit devant ! Saute quand tu veux (E) : ESPACE ouvre le parachute, puis K pour chausser les skis.', '🏔️ Chamonix ahead! Jump any time (E): SPACE opens the parachute, then K for skis.') : T('🏙️ Cap sur Lyon : le Rhône te ramène à la maison.', '🏙️ Heading for Lyon: follow the Rhône home.'), 9000), 1500);
   }
   const avant = ctx.entreeCadre; ctx.entreeCadre = (e) => (estPorte(e) ? arriver(e) : avant?.(e));
   if (parCiel) {
@@ -58,19 +59,28 @@ export function createVersChamonix(ctx, { controls, camera }) {
   }
 
   // ---------- passage
-  const double = cadre.enCadre && (navigator.deviceMemory ?? 8) > 4; let t = 0, px = 0, vx = 0, oubli = 0, dit = false, dit2 = false;
-  cadre.sur('pret', (m) => { if (V.demande) V.pret = (m.search ?? search) === search; });
+  const double = cadre.enCadre && (navigator.deviceMemory ?? 8) > 4; let t = 0, px = 0, pz = 0, vx = 0, vz = 0, oubli = 0, dit = parCiel, cible = null;
+  cadre.sur('pret', (m) => { if (V.demande && (m.search ?? '') === adresse(V.demande)) V.pret = true; });
+  const oublier = () => { V.demande = null; V.pret = false; oubli = 0; cadre.annuler(); };
   ctx.updatables.push((dt) => {
     if (nuage && voile !== vise) { voile += Math.sign(vise - voile) * Math.min(Math.abs(vise - voile), dt * (vise ? 2 : 0.8)); nuage.style.opacity = voile.toFixed(3); }
-    if (V.passe === 1 && voile >= 1) { V.passe = 2; const e = releve(); try { sessionStorage.setItem(CLE, JSON.stringify(e)); sessionStorage.setItem('lyon_voyage', '1'); } catch { /* arrivée au sol */ } location.search = search; return; }
-    const v = avion(); if (V.passe || (t += dt) < 0.25) return; const pas = t; t = 0; if (!v || ctx.alpes.etat !== 'pret' || state.tournage) { if (V.demande && !v && (oubli += pas) > 25) { V.demande = V.pret = false; oubli = 0; cadre.annuler(); } return; }
-    const p = controls.position, [lx, lz] = versLyon(R, p.x, p.z), dx = (lx - px) / pas; px = lx; if (Math.abs(dx) < 900) vx += (dx - vx) * 0.4;
+    if (V.passe === 1 && voile >= 1) { V.passe = 2; const e = releve(cible); try { sessionStorage.setItem(CLE, JSON.stringify(e)); sessionStorage.setItem('lyon_voyage', '1'); } catch { /* arrivée au sol */ } location.search = adresse(cible); return; }
+    const v = avion(); if (V.passe || (t += dt) < 0.25) return; const pas = t; t = 0; if (!v || ctx.alpes.etat !== 'pret' || state.tournage) { if (V.demande && !v && (oubli += pas) > 25) oublier(); return; }
+    const p = controls.position, [lx, lz] = versLyon(R, p.x, p.z), dx = (lx - px) / pas, dz = (lz - pz) / pas; px = lx; pz = lz; if (Math.hypot(dx, dz) < 900) { vx += (dx - vx) * 0.4; vz += (dz - vz) * 0.4; }
     if (monde === 'lyon' && !dit && p.y > 900) { dit = true; ctx.notify?.(T('🏔️ Les Alpes sont au bout du nez : cap à l’est, Chamonix est à 158 km, cinq minutes plein gaz.', '🏔️ The Alps are open: head east, Chamonix is 158 km away, five minutes at full throttle.'), 8000); }
-    const s = etapeVol(monde, lx, lz, vx); if (!s) { if (V.demande && (oubli += pas) > 40) { V.demande = V.pret = false; oubli = 0; cadre.annuler(); } return; } oubli = 0;
-    if (!double) { if (s === 2) { poserNuage(); V.passe = 1; vise = 1; } return; }
-    if (!V.demande) { V.demande = true; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } cadre.precharger(search); if (!dit2) { dit2 = true; ctx.notify?.(monde === 'lyon' ? T('🏔️ Chamonix se prépare derrière les crêtes, garde le cap.', '🏔️ Chamonix is getting ready behind the ridges, hold your heading.') : T('🏙️ Lyon se prépare au bout de la plaine. Quelques à-coups, c’est normal.', '🏙️ Lyon is getting ready beyond the plain. A few hitches are normal.'), 7000); } }
-    if (s === 2 && V.pret) { V.passe = 3; cadre.passer(releve()); }
+    if (!double) { if (etapeVol(monde, lx, lz, vx) === 2) { cible = monde === 'chamonix' ? 'lyon' : 'chamonix'; poserNuage(); V.passe = 1; vise = 1; } return; }
+    const s = prochain(monde, lx, lz, vx, vz); if (!s) { if (V.demande && (oubli += pas) > 30) oublier(); return; } oubli = 0;
+    if (V.demande !== s.vers) { V.demande = s.vers; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } ctx.alpes.alleger?.(); cadre.precharger(adresse(s.vers)); if (s.vers === 'lyon') ctx.notify?.(T('🏙️ Lyon se prépare au bout de la plaine. Quelques à-coups, c’est normal.', '🏙️ Lyon is getting ready beyond the plain. A few hitches are normal.'), 6000); }
+    if (s.passer && V.pret) { V.passe = 3; cadre.passer(releve(s.vers)); }
   });
+  // page « ciel » ouverte telle quelle (rechargement) : on y est forcément en vol ; posé dans la montagne, on sait comment rentrer
+  if (monde === 'ciel') {
+    let fait = parCiel, solDit = 0;
+    ctx.updatables.push((dt) => {
+      if (!fait && ctx.alpes.etat === 'pret') { fait = true; arriver({ porte: 'alpes', p: [70000, 4200, -8000], jet: true, v: 250, g: 0.7, cap: -1.47, o: [0, -0.671, 0, 0.7416] }); }
+      if (!controls.vehicle && !controls.skydiving && !controls.flying && ctx.alpes.etat === 'pret' && fait) { if (solDit < 3 && (solDit += dt) >= 3) ctx.notify?.(T('🏔️ Posé en pleine montagne ! Pour rentrer : menu ☰ → Jouer → Bellecour ou Chamonix.', '🏔️ Down in the wild! To get back: menu ☰ → Play → Bellecour or Chamonix.'), 9000); } else solDit = 0;
+    }); ctx.alpes.charger();
+  }
 
   // ---------- repères
   const boite = document.createElement('div'); boite.id = 'reperes-ciel'; boite.style.cssText = 'position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;display:none'; document.body.append(boite);
@@ -92,5 +102,5 @@ export function createVersChamonix(ctx, { controls, camera }) {
       r.e.style.transform = `translate(${x.toFixed(1)}px,${(y - 10).toFixed(1)}px) translate(-50%,-100%)`;
     }
   });
-  return Object.assign(V, { releve, arriver, search, monde, MONT });
+  return Object.assign(V, { releve, arriver, adresse, monde, MONT });
 }

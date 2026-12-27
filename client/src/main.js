@@ -15,6 +15,7 @@ import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
 import { createCouronne } from './world/couronne.js';
+import { buildCielSeul } from './world/cielSeul.js';
 import { createAlpes } from './world/alpes.js';
 import { createVersChamonix } from './world/versChamonix.js';
 import { createHauteCiel } from './world/hauteCiel.js';
@@ -197,11 +198,11 @@ async function boot() {
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
   // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
-  const VILLE = ['chamonix', 'route', 'montsdor'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
+  const VILLE = ['chamonix', 'route', 'montsdor', 'ciel'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
   // positions envoyées par un joueur d'un autre monde, décalées (net.js) : on
   // ne voit que les joueurs du même monde
-  const VILLE_OFFSET = VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
-  const villePromise = VILLE === 'route'
+  const VILLE_OFFSET = VILLE === 'ciel' ? 600000 : VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
+  const villePromise = VILLE === 'ciel' ? Promise.resolve({ ville: 'ciel', relief: 1, nom: 'Alpes' }) : VILLE === 'route'
     ? new Promise((resolve, reject) => {
         // (worker : ~1,2 s de calcul qui ne figent plus la page — ni celle qui
         // roule dans le tunnel pendant que celle-ci se charge cachée, cadre.js)
@@ -777,7 +778,8 @@ async function boot() {
     ctx.detail = quality.level;
     ctx.camera = camera;
     ctx.buildPause = async (label, pct) => { (window.__etapes ??= []).push([label, Math.round(performance.now())]); loading.set(label, pct); await yieldTask(); };
-    if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
+    if (VILLE === 'ciel') buildCielSeul(ctx);
+    else if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
     else await buildMontagne(ctx, villeData);
     if (villeData.course) {
       await ctx.buildPause('La course…', 94);
@@ -790,7 +792,7 @@ async function boot() {
     camera.updateProjectionMatrix();
     net.setWorldOffset(VILLE_OFFSET);
     applyViewDistance(quality.preset);
-    ui.toast(VILLE === 'montsdor'
+    ui.toast(VILLE === 'ciel' ? '🏔️ Au-dessus des Alpes — relief et photo : IGN ; Sentinel-2 cloudless par EOX, données Copernicus modifiées 2016-2017' : VILLE === 'montsdor'
       ? '🍇 Les Monts d’Or ! Course de côte de Limonest : E pour prendre ta machine, franchis la ligne, le chrono part. Relief IGN, cartes © OpenStreetMap'
       : villeData.course
       ? '🏁 Course Lyon → Mont Blanc ! Prends ta machine (E ; voiture ou moto au panneau), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
@@ -3704,6 +3706,13 @@ async function boot() {
       requestAnimationFrame(() => requestAnimationFrame(() => { cadre.affiche(); setTimeout(() => net.liberer(), 700); }));
     });
   }
+  // page quittée (monde.html) : elle rend tout, tout de suite — retirée telle quelle, le navigateur gardait ses 1,5 Go
+  cadre.sur('mourir', () => {
+    cadre.pause = true; const essai = (f) => { try { f(); } catch { /* la page part avec */ } };
+    essai(() => net.fermer()); essai(() => audio.fermer()); essai(() => renderer.forceContextLoss());
+    essai(() => scene.traverse((o) => { const g = o.geometry; if (g) { for (const a of [...Object.values(g.attributes ?? {}), g.index]) if (a) { a.array = null; if (a.data) a.data.array = null; } } if (o.instanceMatrix) o.instanceMatrix.array = null; if (o.instanceColor) o.instanceColor.array = null; for (const m of [o.material].flat()) for (const k in m ?? {}) if (m[k]?.isTexture) essai(() => { m[k].image?.close?.(); m[k].source.data = null; }); }));
+    essai(() => scene.clear()); for (const k of Object.keys(ctx)) essai(() => { ctx[k] = null; }); window.__game = window.__osm = null;
+  });
   suivreDemarrage({ renderer, quality, gpuName, montrer: new URLSearchParams(location.search).has('chrono') });
   loading.done();
   // MONTS D'OR : la salle d'arcade, Momo et le castelet de Bellecour tomberaient en pleine forêt (et leurs

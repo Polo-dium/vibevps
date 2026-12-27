@@ -17,7 +17,7 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
   const M = creerMer(), U = M.U, mer = M.mesh; scene.add(mer);
 
   // ---------- la région : une couronne de 16 à 65 km, à plat, sous la photo ; remplace le disque de campagne peint
-  const bord = 16384 - 90, PLAINE = BED_Y - 0.6, DY = ctx.ville ? 168 : 0; // (à Chamonix les altitudes sont absolues)
+  const bord = 16384 - 90, PLAINE = BED_Y - 0.6, DY = 168 + (ctx.alpes?.repere.ty ?? -168); // (à Chamonix les altitudes sont absolues)
   const loinDeLyon = () => (ctx.ville ? 1e6 : Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z)));
   async function region() {
     S.etat = 'charge';
@@ -52,7 +52,7 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
   const voile = document.createElement('div'); voile.id = 'voile-nuage'; voile.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;display:none'; document.body.append(voile);
   const c0 = new THREE.Color();
   ctx.updatables.push((dt) => {
-    const al = ctx.alpes?.montre ?? false, y = camera.position.y - DY, actif = !ctx.inHiFi && !ctx.dansCoco && (!ctx.ville || !!ctx.alpes?.enVol), vole = actif && y > 450;
+    const al = ctx.alpes?.montre ?? false, y = camera.position.y - DY, actif = !ctx.inHiFi && !ctx.dansCoco && (!ctx.ville || ctx.ville === 'ciel' || !!ctx.alpes?.enVol), vole = actif && y > 450;
     // couverture du jour, telle qu'on la verrait d'en bas (sans la correction d'altitude)
     const couv = Math.max(ctx.cielBrut?.overcast ?? 0, ctx.cielBrut?.storm ?? 0);
     S.k = actif ? lisse(NUAGES - 60, NUAGES + 420, y) : 0; ctx.auDessus = S.k;

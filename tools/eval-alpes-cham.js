@@ -1,0 +1,18 @@
+// Arrivée à Chamonix en Rafale (versChamonix.js), survol, saut, parachute, sol, skis.
+(async () => {
+  const g = window.__game, c = g.controls, x = g.ctx, att = (ms) => new Promise((r) => setTimeout(r, ms)), out = [], R = x.alpes.repere, Eu = g.camera.rotation.constructor;
+  const photo = (nom) => new Promise((ok) => { const p = g.post, r = p.render; p.render = (...a) => { r.apply(p, a); p.render = r; const i = g.renderer.info.render; out.push(`${nom} ${i.calls} appels ${(i.triangles / 1e6).toFixed(2)} M, prets ${x.alpes.stats().prets}`); (window.__photos ??= {})[nom] = g.renderer.domElement.toDataURL('image/jpeg', 0.9); ok(); }; });
+  x.versChamonix.passe = 9; await photo('sol-avant'); await x.alpes.charger(); out.push(JSON.stringify(x.alpes.stats()));
+  x.versChamonix.arriver({ p: [-22000, 4200, 3000], jet: true, v: 250, g: 0.6, cap: -1.5, o: [0, 0, 0, 1] }); await att(300); const v = c.vehicle;
+  // écart de hauteur au raccord entre le massif et les Alpes autour
+  { let m = 0, s = 0, n = 0; for (let k = -11000; k <= 11000; k += 500) for (const [a, b] of [[k, 11499], [k, -11499], [11499, k], [-11499, k]]) { const q = Math.abs(a) > 11498 ? [Math.sign(a) * 11501, b] : [a, Math.sign(b) * 11501], d = Math.abs(x.terrainHeight(a, b) - x.terrainHeight(...q)); m = Math.max(m, d); s += d; n++; } out.push(`raccord avant carreaux : ${(s / n).toFixed(1)} m en moyenne, ${m.toFixed(0)} au pire`); }
+  const V = [['approche', -22000, 4200, 3000, 2000, 2500, 8000, 1], ['arrivee', -13500, 3600, 1500, 3000, 2600, 9000, 1], ['bourg', -3000, 2500, -3000, 1500, 1500, 2500, 1], ['aiguilles', -2500, 4300, 3000, 4500, 3600, 9000, 0], ['retour', 6000, 5600, 8000, -12000, 1500, -2000, 1], ['italie', 0, 6000, 4000, 8000, 3000, 22000, 1]];
+  for (const [nom, X, Y, Z, a, b, d, dos] of V) { v.thirdPerson = !!dos; const cap = Math.atan2(-(a - X), -(d - Z)), tang = Math.atan2(b - Y, Math.hypot(a - X, d - Z)); for (let i = 0; i < 80; i++) { c.position.set(X, Y, Z); v.speed = 200; v.orientation.setFromEuler(new Eu(tang, cap, 0, 'YXZ')); await att(70); if (i > 45 && !x.alpes.stats().enCours) break; } await photo(nom); }
+  { let m = 0, s = 0, n = 0; for (let k = -11000; k <= 11000; k += 500) for (const [a, b] of [[k, 11499], [k, -11499], [11499, k], [-11499, k]]) { const q = Math.abs(a) > 11498 ? [Math.sign(a) * 11501, b] : [a, Math.sign(b) * 11501], d = Math.abs(x.terrainHeight(a, b) - x.terrainHeight(...q)); m = Math.max(m, d); s += d; n++; } out.push(`raccord : ${(s / n).toFixed(1)} m en moyenne, ${m.toFixed(0)} au pire`); }
+  // saut : E, parachute, sol, skis
+  c.position.set(3500, 3400, 6500); v.orientation.setFromEuler(new Eu(0, 0.6, 0, 'YXZ')); v.speed = 120; await att(400); x.ejectPlane?.(); await att(900); out.push(`chute : ${c.skydiving}, véhicule ${!!c.vehicle}, y ${c.position.y.toFixed(0)}`);
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' })); g.state.pointerLocked = true; c.openParachute?.(); await att(700); dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ' })); await photo('parachute');
+  out.push(`parachute ${c.parachuting ?? c.parachute} vy ${c.velocity?.y?.toFixed?.(1)}`); const sol = x.terrainHeight(c.position.x, c.position.z); c.position.y = sol + 25; for (let i = 0; i < 200 && c.skydiving; i++) await att(100); out.push(`posé : ${!c.skydiving}, y - sol ${(c.position.y - x.terrainHeight(c.position.x, c.position.z)).toFixed(2)}`); await att(600); await photo('pose');
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k' })); await att(1500); await photo('skis'); out.push(`skis ${JSON.stringify(x.glisse?.mode ?? x.glisse?.etat ?? Object.keys(x.glisse ?? {}))}`, JSON.stringify(x.alpes.stats()));
+  return out.join('\n');
+})()

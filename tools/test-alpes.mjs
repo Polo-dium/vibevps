@@ -1,7 +1,7 @@
 // Les Alpes entre Lyon et Chamonix (shared/alpes.js) : node --test tools/test-alpes.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BORNES, CHAMONIX, LYON, NX, NZ, X0, X1, Z0, Z1, decoder, etapeVol, lieu, lireEntete, passer, repere, retour, versLyon, versMonde } from '../shared/alpes.js';
+import { BORNES, CHAMONIX, LYON, NX, NZ, X0, X1, Z0, Z1, decoder, etapeVol, prochain, lieu, lireEntete, passer, repere, retour, versLyon, versMonde } from '../shared/alpes.js';
 
 test('un avion garde sa place en changeant de monde', () => {
   for (const p of [[90000, 5000, -3000], [150000, 2800, -12000], [-20000, 900, 30000]]) { const q = passer('lyon', 'chamonix', p), r = passer('chamonix', 'lyon', q); p.forEach((v, i) => assert.ok(Math.abs(v - r[i]) < 1e-6)); assert.ok(Math.abs(q[1] - p[1] - LYON.alt) < 1e-9); }
@@ -24,4 +24,12 @@ test('étapes : préparer en s’éloignant, passer une fois près', () => {
   assert.equal(etapeVol('chamonix', 157000, -18000, -300), 0); assert.equal(etapeVol('chamonix', 130000, -15000, -300), 1); assert.equal(etapeVol('chamonix', 100000, -10000, -300), 2);
   // aussitôt arrivé d'un côté, on n'est pas renvoyé de l'autre
   assert.notEqual(etapeVol('chamonix', 128000, -15000, 300), 2); assert.equal(etapeVol('lyon', 110000, -10000, -300), 0);
+});
+test('un seul gros monde à la fois : Lyon → ciel → Chamonix → ciel → Lyon, sans aller-retour de pages', () => {
+  assert.equal(prochain('lyon', 12000, 0, 300, 0), null); assert.deepEqual(prochain('lyon', 24000, 0, 300, 0), { vers: 'ciel', passer: false }); assert.equal(prochain('lyon', 40000, -2000, 300, -20).passer, true);
+  assert.equal(prochain('lyon', 90000, 0, -300, 0), null); // on rentre : rien à préparer
+  assert.equal(prochain('ciel', 30000, -2000, 300, -20), null); // l'est, trop tôt pour Chamonix
+  assert.deepEqual(prochain('ciel', 80000, -9000, 300, -20), { vers: 'chamonix', passer: false }); assert.deepEqual(prochain('ciel', 130000, -15000, 300, -20), { vers: 'chamonix', passer: true });
+  assert.equal(prochain('chamonix', 158000, -18000, -300, 0), null); assert.equal(prochain('chamonix', 138000, -16000, -300, 0).vers, 'ciel'); assert.equal(prochain('chamonix', 130000, -15000, 300, 0), null);
+  assert.deepEqual(prochain('ciel', 138000, -16000, -300, 0), null); assert.deepEqual(prochain('ciel', 100000, -12000, -300, 0), { vers: 'lyon', passer: true });
 });

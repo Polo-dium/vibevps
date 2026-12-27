@@ -612,7 +612,7 @@ function makeRemoteControlPlane(ctx, px, pz, ry, sol = null) {
 // `sol` : hauteur du parking quand il est SOUS le relief (hangar du fort) ; `libre` : pas de brevet
 // demandé ; `plafond` ; `label` ; `pilote(car, groupe, dt)` : appelé à chaque image de vol (aide au
 // décollage). → { groupe, car, auVol(), ramener() }
-export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null } = {}) {
+export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null, discret = false } = {}) {
   const group = jet ? creerRafale({ repli: buildMirageModel(color) }) : buildPlaneModel(color);
   const boite = jet ? jetBox : planeBox, R_PORTE = jet ? 6 : 4.2;
   const gy = sol ?? ctx.terrainHeight?.(px, pz) ?? 0, INVITE = label ?? (jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion");
@@ -730,11 +730,11 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         ctx.ejectPlane = () => { if (driving) gate.action(); };
         gate.label = 'E — Sauter de l’avion';
         car.speed = 0;
-        ctx.startDrive?.(car, group);
+        ctx.startDrive?.(car, group); if (discret) setTimeout(() => { car.dejaDit = true; }, 5000); // (il volait déjà dans la page d'avant : pas de mode d'emploi à chaque échange)
         // Les autres joueurs doivent le voir disparaître (je l'emmène) et ne
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
-        ctx.notify?.(jet
+        if (!discret || car.dejaDit) ctx.notify?.(jet
           ? `✈️ Rafale : gaz au-delà de 85 % = postcombustion, tu passes le mur du son · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {

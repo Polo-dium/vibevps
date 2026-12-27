@@ -21,8 +21,8 @@ const separer = (o, d = 0) => { const n = new DataView(o.buffer, o.byteOffset + 
 const photo = (o) => createImageBitmap(new Blob([o], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 
 export function createAlpes(ctx, { renderer, scene, camera, controls, qualite }) {
-  const monde = ctx.ville ?? 'lyon'; if (!['lyon', 'chamonix'].includes(monde) || !ctx.worldBound || typeof DecompressionStream === 'undefined' || new URLSearchParams(location.search).has('noalpes')) return null;
-  const R = repere(monde), aLyon = monde === 'lyon', S = { etat: 'repos', montre: false, erreur: null, ms: 0, repere: R, prets: 0 };
+  const monde = ctx.ville ?? 'lyon'; if (!['lyon', 'chamonix', 'ciel'].includes(monde) || !ctx.worldBound || typeof DecompressionStream === 'undefined' || new URLSearchParams(location.search).has('noalpes')) return null;
+  const R = repere(monde), aLyon = monde !== 'chamonix', ciel = monde === 'ciel', S = { etat: 'repos', montre: false, erreur: null, ms: 0, repere: R, prets: 0 };
   const G = new THREE.Group(); G.name = 'alpes'; G.visible = false; Object.assign(G.userData, { noCull: true, noTile: true, noShadow: true, horsPanorama: true }); scene.add(G); G.updateMatrixWorld(true);
   const mettre = (o) => { Object.assign(o.userData, { noCull: true, noTile: true, noShadow: true }); o.renderOrder = 2; THREE.Object3D.prototype.add.call(G, o); };
   let version = '', existe = '', H = null, places = [], enCours = 0; const palier = () => qualite?.() ?? 'moyen';
@@ -60,7 +60,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
           // neige de la saison : plus bas près du Mont-Blanc, ni sur les parois ni sous les sapins
           float aLg = mix(uLig.y, uLig.x, smoothstep(14000.0, 60000.0, distance(aL, vec2(${cx.toFixed(1)}, ${cz.toFixed(1)}))));
           float aS = smoothstep(aLg - 200.0, aLg + 450.0, aAlt + (aN(aL * 0.0021) - 0.5) * 420.0 + (aN(aL * 0.013) - 0.5) * 160.0), aLum = dot(aP, vec3(0.3, 0.6, 0.1));
-          aS *= smoothstep(0.34, 0.60, vAn) * mix(0.16, 1.0, smoothstep(0.022, 0.085, aLum)) * mix(1.0 - smoothstep(-0.03, 0.02, aP.b - max(aP.r, aP.g) * 1.12), 1.0, smoothstep(700.0, 1100.0, aAlt)); // (lacs ; plus haut, le bleu de la photo n'est que de l'ombre)
+          aS *= smoothstep(0.34, 0.60, vAn) * mix(0.16, 1.0, smoothstep(0.030, 0.105, aLum)) * mix(1.0 - smoothstep(-0.03, 0.02, aP.b - max(aP.r, aP.g) * 1.12), 1.0, smoothstep(700.0, 1100.0, aAlt)); // (lacs ; plus haut, le bleu de la photo n'est que de l'ombre)
           aC = mix(aC, vec3(0.62, 0.67, 0.74) * (1.0 + aG * 0.4) * mix(1.0, aDet, 0.55), aS * 0.94);
           diffuseColor.rgb = min(aC, vec3(0.80, 0.84, 0.90)) * mix(1.0, 0.32, uCNuit);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat aMx = max(aP.r, max(aP.g, aP.b)), aV = smoothstep(0.10, 0.20, aMx) * (1.0 - smoothstep(0.17, 0.30, (aMx - min(aP.r, min(aP.g, aP.b))) / (aMx + 0.001))) * (1.0 - smoothstep(700.0, 1100.0, aAlt)); { vec2 aQ = floor(aL / 62.0); float aE = 1.0 - smoothstep(9.0, 26.0, aPx); aV *= mix(0.42, step(0.62, aH(aQ)) * 9.0 * (1.0 - smoothstep(3.0, 9.0, length((fract(aL / 62.0) - 0.25 - 0.5 * vec2(aH(aQ + 3.0), aH(aQ + 7.0))) * 62.0))), aE); } totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * aV * uCNuit * uNuit * 0.075;')
@@ -85,7 +85,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
   /** hauteur du sol des Alpes dans ce monde, ou null (pas chargées, hors du rectangle, ou ailleurs : Lyon, Chamonix) */
   S.hauteur = (x, z) => {
     if (S.etat !== 'pret') return null; const [lx, lz] = versLyon(R, x, z);
-    if (!dedans(lx, lz) || (aLyon && Math.max(Math.abs(lx), Math.abs(lz)) < TROU) || (!aLyon && Math.max(Math.abs(x), Math.abs(z)) < CHAMONIX.demi)) return null;
+    if (!dedans(lx, lz) || (aLyon && ctx.couronne && Math.max(Math.abs(lx), Math.abs(lz)) < TROU) || (!aLyon && Math.max(Math.abs(x), Math.abs(z)) < CHAMONIX.demi)) return null;
     const a = altitude(lx, lz); return a == null ? null : a + R.ty;
   };
   // raccord avec le sol qui occupe le trou : même hauteur au bord, puis la vraie en un kilomètre
@@ -190,8 +190,18 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
   const masquer = (cle, tri) => { const M = []; for (const o of scene.children) { if (o === G || o.isLight || o.isCamera || o.isSprite || o.userData.garderLoin || !tri(o)) continue; o.traverse((m) => { if (m.layers.mask) { M.push([m, m.layers.mask]); m.layers.mask = 0; } }); } caches[cle] = M; };
   const rendre = (cle) => { for (const [m, k] of caches[cle] ?? []) if (m.layers.mask === 0) m.layers.mask = k; caches[cle] = null; };
   const PAYS = /^(couronne|lyon-loin|bron|monts-dor)/, CIEL = /^(ciel|mer-de-nuages|nuages|horizon|alpes|campagne|region|pluie|neige)/;
+  /** deux mondes vont tenir à la fois dans la mémoire de la carte graphique : celui qu'on ne voit plus la rend (three.js
+   *  renvoie tout seul, à la demande, ce qu'on reverrait en faisant demi-tour) */
+  S.alleger = () => {
+    const vus = new Set(); let n = 0; const jeter = (o) => { if (o && !vus.has(o)) { vus.add(o); o.dispose(); n++; } };
+    for (const cle of ['ville', 'pays']) for (const [m] of caches[cle] ?? []) {
+      if (!m.geometry || m.isBatchedMesh || m.isSkinnedMesh) continue; jeter(m.geometry); if (m.isInstancedMesh) jeter(m);
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) for (const t of [mat?.map, mat?.normalMap, mat?.emissiveMap, mat?.roughnessMap]) if (t?.isTexture && !(t.image instanceof ImageBitmap)) jeter(t);
+    }
+    S.allege = n; return n;
+  };
   function eloigner(d) {
-    if (!aLyon) return; const g = controls.vehicle?.groupe;
+    if (!aLyon || ciel || (ctx.prechauffeEnCours?.() && !caches.ville)) return; const g = controls.vehicle?.groupe;
     if (!caches.ville && d > 15500) masquer('ville', (o) => o !== g && !PAYS.test(o.name) && !CIEL.test(o.name) && o.renderOrder >= 0 && o.renderOrder < 900); else if (caches.ville && d < 14500) rendre('ville');
     if (!caches.pays && d > 76000) masquer('pays', (o) => PAYS.test(o.name)); else if (caches.pays && d < 72000) rendre('pays');
   }
@@ -203,7 +213,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
     S.enVol = !ailleurs && (avion || !!controls.skydiving);
     if (S.etat === 'repos' && S.enVol && p.y - R.ty > (aLyon ? 330 : 0)) S.charger();
     // à Lyon : en l'air, ou posé quelque part dans les Alpes ; à Chamonix : dès qu'on y est arrivé en volant, et jusqu'à la fin
-    const h = p.y + (aLyon ? 0 : 1e6), on = S.etat === 'pret' && !ailleurs && (h > 250 || loin); S.montre = on; if (G.visible !== on) G.visible = on;
+    const h = p.y + (aLyon ? 0 : 1e6), on = S.etat === 'pret' && !ailleurs && (ciel || h > 250 || loin); S.montre = on; if (G.visible !== on) G.visible = on;
     eloigner(on ? Math.max(Math.abs(p.x), Math.abs(p.z)) : 0); if (!on) return;
     U.uTrou.value = aLyon && ctx.couronne?.etat === 'pret' && !caches.pays ? 1 : 0; U.uCNuit.value = lisse(0.25, 0.75, ctx.env?.night ?? 0); U.uCHiver.value = saison === 'hiver' ? 1 : saison === 'automne' ? 0.5 : 0;
     if (aPoser.length) { const [P, i, j, B, im, cle] = aPoser.shift(); if (P.cle === cle) remplir(P, i, j, B, im); else im.close?.(); }

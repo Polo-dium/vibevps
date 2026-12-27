@@ -45,4 +45,15 @@ export function etapeVol(monde, x, z, vx) {
   if (monde === 'lyon') return d < 34000 ? 2 : x > 34000 && vx > 20 && d < 125000 ? 1 : 0;
   return dl < 118000 && vx < 0 ? 2 : d > 17000 && vx < -20 ? 1 : 0;
 }
+/** QUEL MONDE ENSUITE ? Lyon (1,5 Go) et Chamonix (1 Go) ne tiennent pas ensemble dans la mémoire d'un onglet : entre les
+ *  deux on vole dans une page légère, « ciel », qui n'a que les Alpes et l'avion. Chaque page prépare donc la suivante
+ *  seulement quand la précédente est partie. x, z, vx, vz : repère de Lyon. → { vers, passer } ou null */
+export function prochain(monde, x, z, vx, vz) {
+  const f = (cx, cz) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; return { d, v: (dx * vx + dz * vz) / d }; }; // v > 0 : on s'éloigne
+  const L = f(0, 0), C = f(MONT[0], MONT[1]);
+  if (monde === 'lyon') return L.d > 23000 && L.v > 20 ? { vers: 'ciel', passer: L.d > 29000 } : null;
+  if (monde === 'chamonix') return C.d > 14000 && C.v > 20 ? { vers: 'ciel', passer: C.d > 17500 } : null;
+  const l = L.v < -20 && L.d < 125000 ? { vers: 'lyon', passer: L.d < 105000 } : null, c = C.v < -20 && C.d < 105000 ? { vers: 'chamonix', passer: C.d < 33000 } : null;
+  return l && c ? (L.v < C.v ? l : c) : l ?? c;
+}
 export const MONT = lieu(CHAMONIX.lat, CHAMONIX.lon);
