@@ -172,7 +172,7 @@ export function createWeather(ctx, { audio, camera, renderer, palier, habitacle 
     // en montagne, l'averse de la vallée tombe en flocons plus haut (limite de la saison)
     const M = ctx.montagne, neigeux = dayWeather(now) === 'neige';
     const haut = !neigeux && M?.snowLine !== undefined && camera.position.y > Math.max(1500, M.snowLine - 150);
-    snow = !ctx.inHiFi && (neigeux || haut);
+    snow = !ctx.inHiFi && (neigeux || haut); ctx.tombeNeige = snow;
     const bas = meteoEnBas(ctx.auDessus), amount = (snow && !haut ? snowAmount(now) : rainAmount(now)) * bas; // (au-dessus des nuages : rien ne tombe)
     // neige au sol (patch global de la brume, render/atmosphere.js)
     const day = ctx.env?.daylight ?? 1;

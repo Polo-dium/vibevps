@@ -4,6 +4,7 @@ import './ui/repas.css';
 import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
 import * as net from './net.js';
+import { createBoiteNoire } from './boiteNoire.js';
 import { cadre } from './cadre.js';
 import { buildCity } from './world/city.js';
 import { makeParachuteModel } from './world/equipement.js';
@@ -56,7 +57,7 @@ import { installVtt } from './world/vtt.js';
 import { installHillClimb } from './world/choulans.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
-import { createWeather, rainAmount, snowAmount, overcastAmount } from './world/weather.js';
+import { createWeather, rainAmount, snowAmount, snowCover, overcastAmount } from './world/weather.js';
 import { buildVelovStations } from './world/velov.js';
 import { buildMotos } from './world/motos.js';
 import { buildHyper } from './world/hyperVille.js';
@@ -542,6 +543,7 @@ async function boot() {
   // départ, portée complète d'emblée.
   let viewCap = null;
   const VOL_PORTEE = Number(new URLSearchParams(location.search).get('vol')) || 1000, SOL_PORTEE = Number(new URLSearchParams(location.search).get('sol')) || 1700; // (?vol= ?sol= : essais)
+  let volK = 1; // part de la portée gardée en avion : resserrée quand c'est le processeur qui peine, la ville légère prend la suite
   let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
     if (!ctx.worldBound) return; // monde procédural : rien à borner
@@ -559,7 +561,7 @@ async function boot() {
     // VILLE LÉGÈRE (couronne.js, lyonLoin.js) : au-delà de la portée il y a de nouveau une ville, on peut
     // donc raccourcir la vraie — beaucoup en l'air (on la survole vite et on la voit tout entière)
     const loin = ctx.couronne?.lyon ? ctx.couronne : null;
-    if (loin) view = Math.min(view, loin.enVol ? (preset.viewDistance >= 1500 ? VOL_PORTEE : preset.viewDistance) : preset.viewDistance >= 1500 ? SOL_PORTEE : Infinity);
+    if (loin) view = Math.min(view, loin.enVol ? (preset.viewDistance >= 1500 ? VOL_PORTEE * volK : preset.viewDistance) : preset.viewDistance >= 1500 ? SOL_PORTEE : Infinity);
     const court = preset.viewDistance >= 1500 && (loin || (ctx.couronne && !ctx.couronne.erreur)); // la ville légère est là ou arrive : inutile d'envoyer plus loin au départ
     if (court) view = Math.min(view, SOL_PORTEE);
     ctx.viewDistance = view;
@@ -651,7 +653,7 @@ async function boot() {
     taggables: [],
     interactables: [],
     shootables: [],
-    updatables: [], // animations du monde (eau, péniches, grande roue…)
+    updatables: Object.assign([], { push(...f) { for (const q of f) q.nomBoite ??= `${(window.__etapes?.at(-1)?.[0] ?? '').replace(/…/g, '')} `; return Array.prototype.push.apply(this, f); } }), // animations du monde (eau, péniches, grande roue…) ; nées à telle étape (boiteNoire.js)
     pois: [], // points d'intérêt (remplis par le décor, révélés sur la carte M)
     env, // jour/nuit (lu par la météo, le marché de Noël…)
     toast: (m) => ui.toast(m),
@@ -1524,6 +1526,7 @@ async function boot() {
     gore,
     sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
+    neigeSous: (p) => ctx.neigeSous?.(p) ?? 0,
     getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière
     onHitRemote: (id, hit, headshot) => {
       lastHit = { id, headshot, at: performance.now() };
@@ -2287,6 +2290,8 @@ async function boot() {
       figer: (on) => { state.definitionFigee = on; return `définition ×${renderScale.toFixed(1)}, portée ${Math.round(ctx.viewDistance ?? 0)} m, occlusion ${aoOn && post.enabled ? 'oui' : 'non'}, clips ${clips.auto ? 'oui' : 'non'}`; },
     },
   }));
+  // BOÎTE NOIRE : enregistre toute seule, engins compris (boiteNoire.js)
+  const boite = ctx.boite = createBoiteNoire({ ctx, controls, renderer, quality, state, gpu: () => gpuName, definition: () => renderScale, monde: ({ chamonix: 'Chamonix', ciel: 'les Alpes', route: 'route des Alpes', montsdor: 'Monts d’Or' })[VILLE] ?? 'Lyon', enAttente: () => cadre.enAttente && (cadre.pause || !cadre.entre), suivante: () => cadre.suivante }); cadre.avantPasser = boite.ranger;
   ctx.clipsActifs = () => clips.auto;
   window.addEventListener('lyon:perfs', () => ctx.mesurerFluidite());
   if (/^perfs/.test(new URLSearchParams(location.search).get('banc') ?? '')) setTimeout(() => ctx.mesurerFluidite(), 8000);
@@ -3276,6 +3281,14 @@ async function boot() {
     if (nv >= full - 1) fin();
     else if (nv > viewCap + 10) { viewCap = nv; applyViewDistance(quality.preset); }
   }
+  // neige sous les pieds : 0 non, 1 fine (ville), 2 croûte de montagne (audio.footstep)
+  const neigeSous = ctx.neigeSous = (p) => {
+    if (ctx.inHiFi || ctx.sousVoute || ctx.sousBouchon || ctx.inPocket?.(p.x, p.z) || ctx.dansTunnel?.(p.x, p.z)) return 0;
+    const M = ctx.montagne;
+    if (M?.neigeAt && Math.abs(p.y - (M.H?.(p.x, p.z) ?? p.y)) < 1.2 && M.neigeAt(p.x, p.z) > 0.4 && (M.landAt?.(p.x, p.z)?.water ?? 0) < 0.4) return 2;
+    return !M || VILLE === 'montsdor' ? (snowCover() > 0.3 && !ctx.refuges?.some((r) => r.dedans?.(p.x, p.z)) ? 1 : 0) : 0;
+  };
+  let mainsAvant = false, shadowVol = 0;
   const _oeilP = new THREE.Vector3(), _oeilQ = new THREE.Quaternion(), _portes = []; let _oeilF = null; // (caméra libre)
   function loop() {
     requestAnimationFrame(loop);
@@ -3285,7 +3298,7 @@ async function boot() {
     renderer.info.autoReset = !ui.diagOn && !state.benchCalls;
     if (ui.diagOn) renderer.info.reset();
     const dt = Math.min(clock.getDelta(), 0.05);
-    const banc = state.banc; // mesure de fluidité (bancPerfs.js)
+    const banc = state.banc ?? boite; // mesure de fluidité (bancPerfs.js), sinon la boîte noire (boiteNoire.js)
     banc?.marque();
 
     gamepad.update(dt);
@@ -3294,6 +3307,11 @@ async function boot() {
     // pendant le vol : les mains restent exclusivement sur les manettes.
     if (controls.flying && state.weaponEquipped) weapon.toggle(false);
     if (controls.flying && state.tagMode) spray.setMode(false);
+    // wingsuit, parapente, chute, parachute : les deux mains sont prises, ni arme ni bombe (et les boutons s'effacent)
+    const prises = state.mainsPrises = !!(ctx.wingsuit?.vole || ctx.glisse?.etat?.mode === 'vol' || (controls.skydiving && !controls.onGround) || ctx.ejection?.enCours);
+    if (prises && state.weaponEquipped) weapon.toggle(false);
+    if (prises && state.tagMode) spray.setMode(false);
+    if (prises !== mainsAvant) { mainsAvant = prises; document.body.classList.toggle('mains-prises', prises); document.body.classList.toggle('voile-saut', prises && !ctx.wingsuit?.vole && ctx.glisse?.etat?.mode !== 'vol'); }
     // Une radio allumée est réellement tenue : aucun raccourci ne peut faire
     // apparaître une arme ou une bombe de peinture dans la seconde main.
     if (state.boombox && boomMode === 'held' && !controls.flying && !controls.vehicle) {
@@ -3312,7 +3330,7 @@ async function boot() {
     // elles sèchent
     {
       const p = controls.position;
-      const dry = state.driving || (ctx.inPocket?.(p.x, p.z) ?? false) || !!ctx.sousVoute;
+      const dry = state.driving || ctx.tombeNeige || (ctx.inPocket?.(p.x, p.z) ?? false) || !!ctx.sousVoute;
       const rain = dry ? 0 : ctx.inHiFi ? 0.7 : Math.max(0, Math.min(1, (env.storm ?? 0) * 1.3)); // (arène : léger, une impression)
       const sprinting = controls.speed() > 5.7 * (state.moveScale ?? 1) && controls.onGround;
       const goal = sprinting ? rain * 0.15 : rain;
@@ -3386,7 +3404,7 @@ async function boot() {
     banc?.marque('autres joueurs et PNJ');
     if (banc?.upd) {
       for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }
-    } else for (const u of ctx.updatables) u(dt);
+    } else banc.animer(dt);
     if (mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     banc?.marque('animations du monde');
 
@@ -3424,7 +3442,7 @@ async function boot() {
     if (controls.onGround && speed > 1.2 && !state.driving) {
       stepTimer -= dt;
       if (stepTimer <= 0) {
-        audio.footstep(Math.min(1, speed / 10) * (ctx.inHiFi && state.perkBits & 1 ? 0.35 : 1)); // (pied léger)
+        audio.footstep(Math.min(1, speed / 10) * (ctx.inHiFi && state.perkBits & 1 ? 0.35 : 1), neigeSous(controls.position)); // (pied léger)
         stepTimer = Math.max(0.27, Math.min(0.7, 3.3 / speed));
       }
     } else {
@@ -3446,7 +3464,10 @@ async function boot() {
     // joueur que ces images-là, l'ombre reste juste entre deux)
     shadowTick = (shadowTick + 1) % 4;
     const highUp = camera.position.y - Math.max(0, ctx.terrainHeight?.(camera.position.x, camera.position.z) ?? 0) > 35;
-    const shadowNow = highUp ? shadowTick === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
+    // (27/12/2026) avion ou hélicoptère décollé, au ras des toits : une image sur 3 — 24 à 29 ms de calcul relevées sur la tablette
+    const vole = controls.vehicle?.plane && !controls.vehicle.remoteControl && !controls.onGround && camera.position.y - Math.max(0, ctx.terrainHeight?.(camera.position.x, camera.position.z) ?? 0) > 11;
+    if (++shadowVol > 2) shadowVol = 0;
+    const shadowNow = highUp ? shadowTick === 0 : vole ? shadowVol === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
     renderer.shadowMap.autoUpdate = false;
     if (shadowNow && !banc?.coupes.ombres) {
       renderer.shadowMap.needsUpdate = true;
@@ -3508,6 +3529,7 @@ async function boot() {
       // Résolution dynamique : si ça rame, on baisse la définition interne
       // par petits crans (jusqu'à 0,6×) ; quand ça respire, on remonte
       // doucement. Invisible sur une machine à l'aise, salvateur ailleurs.
+      if (ctx.couronne?.enVol && controls.vehicle?.plane && !document.hidden) { const k = cpuMs > 14 && fpsValue < 50 ? Math.max(0.58, volK - 0.14) : cpuMs < 8.5 ? Math.min(1, volK + 0.07) : volK; if (Math.abs(k - volK) > 0.01) { volK = k; applyViewDistance(quality.preset); } }
       dynCooldown -= 1;
       if (dynCooldown <= 0 && !document.hidden && !state.tournage && !state.definitionFigee) {
         // Palier Bas : on vise 55-60 (seuil de baisse à 50) et la définition
@@ -3750,6 +3772,7 @@ async function boot() {
     };
     requestAnimationFrame(attendre);
     cadre.sur('entrer', (m) => {
+      cadre.entre = true; boite.entrer();
       cadre.pause = false;
       clock.getDelta();
       // (cette page est désormais LE monde visible : un rechargement ne doit pas repartir cachée)

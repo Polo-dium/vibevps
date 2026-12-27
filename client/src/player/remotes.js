@@ -22,7 +22,7 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0 } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0, neigeSous = null } = {}) {
   const remotes = new Map();
 
   function spawn(id, name, p, ry, so = 0, bj = 0) {
@@ -557,7 +557,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
               const pan = (dx * rx + dz * rz) / d, front = (dx * fx + dz * fz) / d;
               const k = 1 - d / range;
               // sur un toit de conteneur : pas métalliques
-              audio.stepAt?.(k * k * (run ? 1 : 0.55), pan * 0.85, Math.max(0, -front), g.position.y > 2.2);
+              audio.stepAt?.(k * k * (run ? 1 : 0.55), pan * 0.85, Math.max(0, -front), g.position.y > 2.2, neigeSous?.(g.position) ?? 0);
             }
           }
         }

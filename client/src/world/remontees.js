@@ -60,9 +60,29 @@ function cableCarGeo() {
   piece(box(1.4, 0.5, 2.6, 0, -0.1, 0), [0.25, 0.26, 0.28], p); // chariot
   piece(box(0.18, 4.2, 0.18, 0, -2.3, 0), [0.3, 0.3, 0.32], p); // suspente
   piece(box(3.0, 0.25, 0.25, 0, -4.4, 0), [0.3, 0.3, 0.32], p);
-  piece(box(3.6, 0.9, 5.2, 0, -8.15, 0), [0.78, 0.12, 0.12], p); // bas de caisse rouge
-  piece(box(3.5, 2.4, 5.1, 0, -6.5, 0), [0.12, 0.16, 0.2], p); // vitrage (on voit dehors depuis dedans)
-  piece(box(3.6, 0.5, 5.2, 0, -5.05, 0), [0.82, 0.14, 0.13], p); // toit
+  // caisse (27/12/2026 : vue de l'autre benne, c'était une boîte à trois couleurs) — bas galbé, bandeau clair, baies
+  // à montants, sièges et voyageurs devinés derrière, toit à bords fuyants, châssis dessous
+  const rouge = [0.74, 0.09, 0.08], blanc = [0.86, 0.87, 0.88], noir = [0.07, 0.08, 0.09], gris = [0.32, 0.33, 0.35];
+  const tronc = (w0, d0, w1, d1, y0, y1, c) => { // tronc de pyramide : bas w0 × d0, haut w1 × d1
+    const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) { const h = a.getY(i) > 0; a.setXYZ(i, a.getX(i) * (h ? w1 : w0), h ? y1 : y0, a.getZ(i) * (h ? d1 : d0)); }
+    g.computeVertexNormals(); piece(g, c, p);
+  };
+  tronc(2.7, 4.3, 3.6, 5.2, -8.75, -8.3, gris); // dessous qui remonte
+  tronc(3.6, 5.2, 3.64, 5.24, -8.3, -7.35, rouge);
+  piece(box(3.68, 0.13, 5.28, 0, -7.6, 0), blanc, p); // bandeau
+  tronc(3.64, 5.24, 3.52, 5.1, -7.35, -7.22, noir);
+  piece(box(3.36, 1.62, 4.94, 0, -6.42, 0), [0.17, 0.22, 0.26], p); // vitrage, en retrait
+  for (const sx of [-1, 1]) for (let k = 0; k <= 4; k++) piece(box(0.1, 1.66, k % 4 ? 0.09 : 0.16, sx * 1.72, -6.42, -2.48 + 1.24 * k), k % 4 ? noir : rouge, p);
+  for (const sz of [-1, 1]) for (const x of [-1.66, -0.6, 0.6, 1.66]) piece(box(Math.abs(x) > 1 ? 0.16 : 0.08, 1.66, 0.1, x, -6.42, sz * 2.52), Math.abs(x) > 1 ? rouge : noir, p);
+  for (const sx of [-1, 1]) { piece(box(0.04, 0.05, 4.9, sx * 1.7, -6.32, 0), noir, p); piece(box(0.03, 2.35, 0.04, sx * 1.84, -6.95, 0), noir, p); } // coulissants, joint de porte
+  for (const [x, z, h] of [[-0.9, -1.5, 0], [0.7, -0.9, 0.1], [-0.4, 0.7, -0.08], [1.0, 1.4, 0.04], [-1.1, 1.9, 0.02]]) for (const s of [-1, 1]) piece(box(0.4, 0.95 + h, 0.02, x, -6.85 + h / 2, s * 2.475), [0.09, 0.1, 0.13], p); // silhouettes
+  piece(box(3.6, 0.16, 5.18, 0, -5.52, 0), rouge, p);
+  tronc(3.6, 5.18, 2.9, 4.5, -5.44, -5.12, [0.66, 0.67, 0.69]); // toit
+  piece(box(0.5, 0.75, 0.5, 0, -4.78, 0), gris, p);
+  for (const x of [-0.95, 0.95]) piece(box(0.14, 0.14, 4.0, x, -8.8, 0), noir, p); // longerons
+  for (const z of [-1.5, 0, 1.5]) piece(box(2.3, 0.1, 0.12, 0, -8.8, z), noir, p);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) piece(box(0.16, 0.5, 0.16, sx * 1.84, -7.95, sz * 2.3), noir, p); // tampons
   return merge(p);
 }
 function gondolaGeo() {
@@ -315,10 +335,13 @@ export function buildRemontees(ctx, data, H) {
   for (const k of Object.keys(GEO)) {
     const g = new THREE.Group();
     const shell = new THREE.Mesh(GEO[k], cabMat); // vu de dedans : faces arrière invisibles, on voit dehors
-    g.add(shell);
+    if (k !== 'cable_car') g.add(shell); // (la benne du téléphérique a son propre intérieur complet)
     // plancher et montants (visibles de l'intérieur)
     const inner = new THREE.MeshLambertMaterial({ color: 0x3a3d42, side: THREE.DoubleSide });
     if (k === 'cable_car') {
+      // (verre clair : deux faces à 13 % posaient un voile bleu sur la vallée, plus lumineux qu'elle le soir)
+      const vitrage = new THREE.MeshBasicMaterial({ color: 0x9fc4d8, transparent: true, opacity: 0.045, depthWrite: false });
+      ctx.updatables.push(() => { if (g.visible) vitrage.color.setRGB(0.35, 0.55, 0.69).multiplyScalar(0.12 + 0.88 * (ctx.env?.daylight ?? 1)); });
       // BENNE HABITÉE (19/12/2026, Polo : « bouger à l'intérieur, le bas en
       // métal, le haut vitré, des vitres ouvertes pour mieux voir ») : allège
       // de tôle jusqu'à 1 m, montants, vitres basses fixes et hautes
@@ -362,7 +385,7 @@ export function buildRemontees(ctx, data, H) {
       }
       g.add(new THREE.Mesh(merge(m), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
       const merge1 = (list) => { const out = []; for (const b of list) piece(b, [1, 1, 1], out); return merge(out); };
-      g.add(new THREE.Mesh(merge1(gl), new THREE.MeshBasicMaterial({ color: 0x9fc4d8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide })));
+      g.add(new THREE.Mesh(merge1(gl), vitrage));
       g.add(new THREE.Mesh(merge1(lu), new THREE.MeshBasicMaterial({ color: 0xfff1d0 })));
       // plafond clair, éclairé par ses réglettes (en Lambert il sortait brun : seul le sol l'éclaire)
       g.add(new THREE.Mesh(merge1([box(2 * W + 0.1, 0.06, 2 * D + 0.1, 0, F + PL + 0.03, 0)]), new THREE.MeshBasicMaterial({ color: 0xaeb1b4, side: THREE.DoubleSide })));

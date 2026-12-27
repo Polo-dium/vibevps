@@ -632,6 +632,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     heading: ry, speed: 0,
     pitch: 0, roll: 0, throttle: 0,
     plane: true, jet, helico, thirdPerson: true,
+    onFigure: helico ? (n) => { audio?.ping?.(); ctx.notify?.(`🚁 ${n} !`, 2200); } : undefined,
     camBack: helico ? 19 : jet ? 23 : 13, camUp: helico ? 7.2 : jet ? 6.8 : 5.2, camVise: helico ? 4.9 : jet ? 2.3 : 1.1,
     sortie: jet || helico ? { cote: -2.6, avant: 4.2 } : undefined, // au pied du cockpit, à gauche
     groundPitchMax: jet ? 0.2 : undefined, // plus cabré, les tuyères touchent la piste
@@ -738,7 +739,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
         // Les autres joueurs doivent le voir disparaître (je l'emmène) et ne
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
-        if (!discret || car.dejaDit) ctx.notify?.(helico ? `🚁 Tigre : attends que le rotor prenne ses tours. ${'ontouchstart' in window ? 'Gauche : monter, descendre, pivoter · droite : pencher pour avancer ou virer' : 'Z/S : monter, descendre · Q/D : pivoter · flèches : pencher pour avancer ou virer'}. Lâche tout : il s’arrête et tient sa place. TIR : le canon suit ton regard · ${'ontouchstart' in window ? 'ROQ.' : 'K'} : roquettes · H/CAM : à bord.` : jet
+        if (!discret || car.dejaDit) ctx.notify?.(helico ? `🚁 Tigre : attends que le rotor prenne ses tours. ${'ontouchstart' in window ? 'Gauche : monter, descendre, pivoter · droite : pencher pour avancer ou virer' : 'Z/S : monter, descendre · Q/D : pivoter · flèches : pencher pour avancer ou virer'}. Manche TIRÉ À FOND : salto arrière, looping si tu files · à fond de côté : tonneau. Lâche tout : il se redresse, s’arrête et tient sa place. TIR : le canon suit ton regard · ${'ontouchstart' in window ? 'ROQ.' : 'K'} : roquettes · H/CAM : à bord.` : jet
           ? `✈️ Rafale : gaz au-delà de 85 % = postcombustion, tu passes le mur du son · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {

@@ -248,6 +248,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     }));
   }
 
+  let vit = 0, avantP = null;
   function update(dt) {
     const p = ctx.camera?.position;
     if (!p) return;
@@ -304,7 +305,9 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
         return;
       }
       const moved = lastP ? Math.hypot(p.x - lastP.x, p.z - lastP.z, (p.y - lastP.y) * 0.5) : Infinity;
-      if (moved > (enabled ? MOVE : MOVE_REFLET) || now - lastT > (enabled ? EVERY : EVERY_REFLET)) job = { face: 0, part: 0, parts: enabled ? PARTS : PARTS_REFLET, n: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
+      // en vol ou en voiture, une photo tous les 110 m = une photo en continu : au plus une toutes les ~7 s (reflets seulement)
+      vit += ((avantP ? Math.hypot(p.x - avantP.x, p.z - avantP.z) / Math.max(dt, 1e-3) : 0) - vit) * Math.min(1, dt * 1.5); (avantP ??= new THREE.Vector3()).copy(p);
+      if (moved > (enabled ? MOVE : Math.max(MOVE_REFLET, Math.min(vit, 300) * 7)) || now - lastT > (enabled ? EVERY : EVERY_REFLET)) job = { face: 0, part: 0, parts: enabled ? PARTS : PARTS_REFLET, n: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
       return;
     }
     // un quart de face par image ; ni ciel (+Y) ni sol (−Y) : vides

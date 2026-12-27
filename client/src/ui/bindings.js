@@ -199,6 +199,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-radios">🎶 Musique de la ville</button>
           <button type="button" class="ghost" id="keys-cinema">🎥 Caméra cinéma (F9)</button>
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
+          <button type="button" class="ghost" id="keys-boite">✈️ Boîte noire</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
           <button type="button" class="ghost" data-voyage="bellecour">🏙️ Bellecour</button>
           <button type="button" class="ghost" data-voyage="bron">✈️ Aérodrome de Bron</button>
@@ -222,6 +223,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-radios').onclick = () => { window.dispatchEvent(new Event('lyon:radios')); };
     overlay.querySelector('#keys-cinema').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:cinema')); };
     overlay.querySelector('#keys-perfs').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:perfs')); };
+    overlay.querySelector('#keys-boite').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:boite')); };
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
     overlay.querySelector('#keys-ville').onclick = () => {

@@ -54,6 +54,8 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `metier-pan` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | extrait, 0.42 s |
 | `metier-tan` | Wooden hand Loom .mp3 by snapcam — https://freesound.org/people/snapcam/sounds/582994/ | extrait, 0.26 s |
 | `pas` | Footsteps on concrete by florianreichelt — https://freesound.org/people/florianreichelt/sounds/459964/ | pas, 4 pas |
+| `pas-neige` | Footsteps or Walking in Hard Crunchy Snow by mshahen — https://freesound.org/people/mshahen/sounds/559459/ | pas, 8 pas |
+| `pas-neige-fine` | Footsteps_Mountain_Boots_Snow_Walk_Mono.wav by Nox_Sound — https://freesound.org/people/Nox_Sound/sounds/613849/ | pas, 5 pas |
 | `passe-0` | Car passing by.wav by hinzebeat — https://freesound.org/people/hinzebeat/sounds/171447/ | entier, 5.40 s |
 | `passe-1` | One car passing by by JPBILLINGSLEYJR — https://freesound.org/people/JPBILLINGSLEYJR/sounds/465397/ | entier, 9.00 s |
 | `passe-mouille` | Passing Car (Wet road) by Breviceps — https://freesound.org/people/Breviceps/sounds/462862/ | entier, 5.70 s |

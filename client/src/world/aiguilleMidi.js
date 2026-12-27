@@ -274,7 +274,7 @@ export function buildAiguille(ctx, data, { H, lum }) {
       const t0 = -0.4 + i * pas, t1 = Math.min(LG, t0 + pas);
       for (let k = 0; k + 1 < prof.length; k++) {
         const gr = (t, q) => { const h = bruit3(t * 0.9, q * 1.7, 3, 5), l = lum0(t) * (0.62 + 0.45 * h) * (0.62 + 0.38 * prof[q][1] / 3); return [0.44 * l, 0.47 * l, 0.52 * l]; };
-        const bo = (t, q) => { const b = q > 0 && q < prof.length - 1 ? (bruit3(t * 1.3, q * 2.1, 9, 8) - 0.5) * 0.24 : 0; return gal(t, prof[q][0] * (1 + b * 0.5), YA + prof[q][1] + (q > 1 && q < prof.length - 2 ? b : 0)); };
+        const bo = (t, q) => { const b = q > 0 && q < prof.length - 1 ? (bruit3(t * 1.3, q * 2.1, 9, 8) - 0.5) * 0.24 * doux(t, 2.4, 4.2) : 0; /* (lisse dans le cadre de béton : il ressortait dans la voûte) */ return gal(t, prof[q][0] * (1 + b * 0.5), YA + prof[q][1] + (q > 1 && q < prof.length - 2 ? b : 0)); };
         interieur.quadC(bo(t0, k), bo(t0, k + 1), bo(t1, k + 1), bo(t1, k), gr(t0, k), gr(t0, k + 1), gr(t1, k + 1), gr(t1, k));
       }
       const l0 = 0.17 + lum0(t0) * 0.1, l1 = 0.17 + lum0(t1) * 0.1;

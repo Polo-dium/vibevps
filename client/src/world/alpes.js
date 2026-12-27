@@ -6,7 +6,7 @@
 // Le pays de Lyon (couronne.js) et le massif de Chamonix (montagne.js) gardent leur place : le sol y est troué.
 //   ctx.alpes = { etat, montre, charger(), hauteur(x, z), repere, stats() }
 import * as THREE from 'three';
-import { AIR_U, AIR_PARS, TON_PHOTO } from '../render/air.js';
+import { AIR_U, AIR_PARS, NEIGE_U, NEIGE_PARS, TON_PHOTO } from '../render/air.js';
 import { TUILE, NX, NZ, X0, Z0, X1, Z1, TROU, CHAMONIX, repere, versLyon, decoder } from '../../../shared/alpes.js';
 import { currentSeason } from './seasons.js';
 import { lisse } from './hauteur.js';
@@ -32,7 +32,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
   const masque = new THREE.DataTexture(new Uint8Array(NX * NZ), NX, NZ, THREE.RedFormat); masque.magFilter = masque.minFilter = THREE.NearestFilter; masque.needsUpdate = true;
   const saison = currentSeason(), LIGNE = { hiver: 900, printemps: 1900, ete: 2950, automne: 2300 }[saison], LIGNE_CHAM = { hiver: 200, printemps: 1700, ete: 2900, automne: 2100 }[saison];
   const U = { uLoin: { value: vide }, uMasq: { value: masque }, uRep: { value: new THREE.Vector4(R.sx, R.sz, R.tx, R.tz) }, uRepY: { value: R.ty }, uTrou: { value: 0 }, uTrouC: { value: aLyon ? 0 : CHAMONIX.demi - 45 },
-    uCNuit: { value: 0 }, uCHiver: { value: 0 }, uLig: { value: new THREE.Vector2(LIGNE, LIGNE_CHAM) }, ...AIR_U };
+    uCNuit: { value: 0 }, uCHiver: { value: 0 }, uLig: { value: new THREE.Vector2(LIGNE, LIGNE_CHAM) }, ...AIR_U, ...NEIGE_U };
   const C0 = repere('chamonix'), cx = -C0.tx / C0.sx, cz = -C0.tz / C0.sz;
   function matiere(fin) {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false }); m.defines = { NO_SNOW: '' }; m.userData.noSeason = true; m.userData.air = true;
@@ -42,7 +42,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
         .replace('#include <project_vertex>', '#include <project_vertex>\nvAw = (modelMatrix * vec4(transformed, 1.0)).xyz; vAp = position.xz; vAn = normal.y;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vAw; varying vec2 vAp; varying float vAn; uniform sampler2D uLoin, uMasq; uniform vec4 uRep; uniform vec2 uLig; uniform float uRepY, uTrou, uTrouC, uCNuit, uCHiver; ${fin ? 'uniform sampler2D uFin; uniform float uFk;' : ''}
-        ${AIR_PARS} ${TON_PHOTO}
+        ${AIR_PARS} ${NEIGE_PARS} ${TON_PHOTO}
         float aH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float aN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(aH(i), aH(i + vec2(1, 0)), f.x), mix(aH(i + vec2(0, 1)), aH(i + 1.0), f.x), f.y); }
         float aM(vec2 p) { return texture2D(uMasq, (p - vec2(${X0.toFixed(1)}, ${Z0.toFixed(1)})) / vec2(${(NX * TUILE).toFixed(1)}, ${(NZ * TUILE).toFixed(1)})).r; }`)
@@ -65,6 +65,9 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
           diffuseColor.rgb = min(aC, vec3(0.80, 0.84, 0.90)) * mix(1.0, 0.32, uCNuit);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat aMx = max(aP.r, max(aP.g, aP.b)), aV = smoothstep(0.10, 0.20, aMx) * (1.0 - smoothstep(0.17, 0.30, (aMx - min(aP.r, min(aP.g, aP.b))) / (aMx + 0.001))) * (1.0 - smoothstep(700.0, 1100.0, aAlt)); { vec2 aQ = floor(aL / 62.0); float aE = 1.0 - smoothstep(9.0, 26.0, aPx); aV *= mix(0.42, step(0.62, aH(aQ)) * 9.0 * (1.0 - smoothstep(3.0, 9.0, length((fract(aL / 62.0) - 0.25 - 0.5 * vec2(aH(aQ + 3.0), aH(aQ + 7.0))) * 62.0))), aE); } totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * aV * uCNuit * uNuit * 0.075;')
         .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+          { // neige du jour : la même que sur le pays de Lyon, qui s'éclaircit par plaques entre 25 et 70 km
+            float aD = length(aL) + (aN(aL * 0.00021) - 0.5) * 34000.0 + (aN(aL * 0.0011) - 0.5) * 9000.0, aLac = smoothstep(-0.03, 0.02, aP.b - max(aP.r, aP.g) * 1.12) * (1.0 - smoothstep(700.0, 1100.0, aAlt));
+            gl_FragColor.rgb = neigeVue(gl_FragColor.rgb, vAn, neigeBois(aC * 1.7) * (1.0 - aS) * (1.0 - aLac) * (1.0 - smoothstep(30000.0, 62000.0, max(aD, length(aL) * 0.6))) * (0.93 + 0.14 * (aN(aL * 0.011) - 0.5))); }
           { float aB = min(min(aL.x - ${X0.toFixed(1)}, ${X1.toFixed(1)} - aL.x), min(aL.y - ${Z0.toFixed(1)}, ${Z1.toFixed(1)} - aL.y)); // le relief s'arrête dans la brume, pas en falaise
             vec3 aQ = vec3(vAw.x, vAw.y - uRepY, vAw.z); float aK = airK(vAw) / max(uAirHaut, 0.001); aK = max(aK, clamp(1.0 - uAirHaut * 3.0, 0.0, 1.0)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirTon, max(aK, 1.0 - smoothstep(0.0, 26000.0, aB))); }`)
         .replace('uniform float uRepY', 'uniform float uNuit, uRepY');

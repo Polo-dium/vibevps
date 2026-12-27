@@ -515,9 +515,15 @@ export function createControls(camera, domElement, colliders, terrain = null) {
 
         if (v.helico) { // hélicoptère : player/volHelico.js
           v.cmd = { collectif: throttleCmd, lacet: yawCmd, tangage: pitchCmd, roulis: rollCmd };
+          if (!v.q || Math.abs(v.orientation.x * v.q[0] + v.orientation.y * v.q[1] + v.orientation.z * v.q[2] + v.orientation.w * v.q[3]) < 1 - 1e-10) { v.q = v.orientation.lengthSq() > 0.5 ? v.orientation.toArray() : null; v.cap = undefined; } // (posé ailleurs : départ, autre monde)
+          const enAir = craftPos.y - gLevel > 0.16; planeDesired.set(0, 2.3, 0).applyQuaternion(v.orientation);
           pasHelico(v, craftVel, v.cmd, dt, craftPos.y - gLevel);
-          v.orientation.setFromEuler(planeEuler.set(v.pitch, v.heading, v.roll, 'YXZ'));
-          (v.camQuat ??= new THREE.Quaternion()).setFromEuler(planeEuler.set(v.pitch * 0.25, v.heading, v.roll * 0.35, 'YXZ')); // (vue de dos : la caméra ne plonge pas avec le nez)
+          v.orientation.fromArray(v.q);
+          if (enAir) { craftPos.add(planeDesired); craftPos.sub(planeDesired.set(0, 2.3, 0).applyQuaternion(v.orientation)); if (craftPos.y < gLevel) craftPos.y = gLevel; } // (il tourne autour de son centre, pas de ses roues)
+          // vue de dos : la caméra garde l'horizon et le cap — un looping ou un tonneau se regarde, il ne se subit pas
+          const cal = 1 - (v.voltige ?? 0); v.camT = (v.camT ?? 0) + ((v.pitch * 0.25 * cal) - (v.camT ?? 0)) * Math.min(1, dt * 6); v.camR = (v.camR ?? 0) + ((Math.abs(v.roll) < 1.4 ? v.roll : 0) * 0.35 * cal - (v.camR ?? 0)) * Math.min(1, dt * 6);
+          (v.camQuat ??= new THREE.Quaternion()).setFromEuler(planeEuler.set(v.camT, v.cap, v.camR, 'YXZ'));
+          if (v.figure) v.onFigure?.(v.figure);
           const Q = v.thirdPerson ? v.camQuat : v.orientation; planeForward.set(0, 0, -1).applyQuaternion(Q); planeUp.set(0, 1, 0).applyQuaternion(Q);
         } else {
         v.throttle = THREE.MathUtils.clamp((v.throttle ?? 0) + throttleCmd * 0.48 * dt, 0, 1);
@@ -721,10 +727,11 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           const R = Math.hypot(back, up - vise), el = Math.max(-1.45, Math.min(1.45, Math.atan2(up - vise, back) - orbite.pitch)), cy = orbite.yaw;
           camera.up.copy(planeUp);
           seatOffset.set(Math.sin(cy) * Math.cos(el) * R, vise + Math.sin(el) * R, Math.cos(cy) * Math.cos(el) * R).applyQuaternion(v.camQuat ?? v.orientation);
+          if (v.helico && v.camQuat) { planeDesired.set(0, 2.3, 0).applyQuaternion(v.orientation).sub(planeCamTarget.set(0, 2.3, 0).applyQuaternion(v.camQuat)); seatOffset.add(planeDesired); } else planeDesired.set(0, 0, 0); // (l'œil suit son centre : ses roues montent quand il se retourne)
           camera.position.copy(viewPos).add(seatOffset);
           const sol = (terrain ? terrain(camera.position.x, camera.position.z) : -1e9) + 0.6;
           if ((cy || orbite.pitch) && camera.position.y < sol) camera.position.y = sol; // (jamais sous la piste)
-          planeCamTarget.copy(viewPos)
+          planeCamTarget.copy(viewPos).add(planeDesired)
             .addScaledVector(planeForward, 8 * arriere)
             .addScaledVector(planeUp, vise);
           camera.lookAt(planeCamTarget);

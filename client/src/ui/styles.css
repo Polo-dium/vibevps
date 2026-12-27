@@ -2262,3 +2262,13 @@ body.radio-coupee #tb-autoradio::after { content: ''; position: absolute; left: 
 body.aircraft-touch-mode #hud-info { top: calc(40px + env(safe-area-inset-top)); }
 body.aircraft-touch-mode #toasts { top: calc(58px + env(safe-area-inset-top)); max-width: min(200px, 30vw); }
 body.aircraft-touch-mode #toasts .toast { font-size: 11px; padding: 6px 9px; }
+
+/* 27/12/2026 : mains prises (wingsuit, parapente, chute, parachute ; main.js) : ni tir, ni tag, ni emote */
+body.mains-prises #touch-actions .tbtn { display: none !important; }
+body.mains-prises.voile-saut #touch-actions #tb-jump { display: block !important; }
+body.mains-prises :is(#crosshair, #optic-dot, #hud-ammo, #tb-fire2, #tb-zoom) { display: none !important; }
+/* aux commandes d'un avion : niveau et vitalité passaient sous le manche gauche */
+body.aircraft-touch-mode :is(#hud-xp, #hud-daily) { display: none; }
+body.aircraft-touch-mode #hud-hp { bottom: auto; top: calc(104px + env(safe-area-inset-top)); }
+/* jumelles : rien du jeu dans les oculaires */
+body.jumelles :is(#touch-actions, #prompt, .pastille, #crosshair, #hud-hp, #hud-xp, #hud-daily, #hud-compass, #hud-ammo, #hud-quest) { visibility: hidden !important; }

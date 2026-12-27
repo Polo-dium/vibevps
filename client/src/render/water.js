@@ -247,9 +247,11 @@ export function riverWaterMaterial() {
           // elle peignait une bande blanche de 5 m (darse de la Confluence,
           // 18/12/2026)
           trail *= smoothstep(0.12, 0.4, d0 - wake);
-          float n = texture2D(waveMap, p * 0.21 - waveTime * vec2(0.0, 0.09)).z;
+          // (27/12/2026 : le motif lisait la composante « vers le haut » de la carte, toujours proche de 1 — l'écume
+          // sortait en aplat blanc de 10 m devant chaque avancée de quai, bien visible d'hélicoptère)
+          float n = texture2D(waveMap, p * vec2(0.31, 0.15) - waveTime * vec2(0.0, 0.09)).y;
           float m = texture2D(waveMap, p * 0.07 + waveTime * vec2(0.01, -0.03)).x;
-          float foam = max(edge, trail) * smoothstep(0.36, 0.7, n * 0.6 + m * 0.5);
+          float foam = max(edge, trail) * smoothstep(0.55, 0.74, n * 0.62 + m * 0.5) * 0.7;
           foam *= 1.0 - smoothstep(60.0, 260.0, wDist);
           reflectedLight.indirectDiffuse += vec3(0.85, 0.9, 0.88) * foam * (1.0 - 0.75 * waterNight);
         }
