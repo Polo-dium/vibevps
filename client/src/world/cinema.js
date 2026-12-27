@@ -62,8 +62,12 @@ export function createCinema(ctx, { controls, ui, corps }) {
   function couper() { for (let i = 0; i < 6; i++) { nom = tirer(); plan = PLANS[genre][nom]; if (nom === 'passage' && S.v < 3) continue; if (genre === 'avion' && nom === 'dessus' && S.P.y - sol(S.P.x, S.P.z) < 4) continue; cote = -cote; t = 0; cache = 0; vu = 0; S.m = {}; qs.copy(q); plan.pose(S, 0, cote, E); relever(); if (degage()) return; } essais++; }
   function relever() { const h = sol(E.pos.x, E.pos.z) + (genre === 'avion' ? 1.6 : 0.32); if (E.pos.y < h) E.pos.y = h; }
 
+  // étiquettes flottantes et balises : hors de l'image, le temps du rendu (comme au tournage)
+  const reperes = [], caches = []; let trouve = 0;
+  function chercher() { reperes.length = 0; ctx.scene.traverse((o) => { if (o.userData.repereJeu || (o.isSprite && (o.material.depthTest === false || o.userData.etiquette))) reperes.push(o); }); }
+  filmer.fin = () => { for (const o of caches) o.visible = true; caches.length = 0; };
   function filmer(cam, dt) {
-    if (!on) return; if (!plan) couper(); T0 += dt;
+    if (!on) return; if ((trouve -= dt) < 0) { trouve = 12; chercher(); } for (const o of reperes) if (o.visible) { o.visible = false; caches.push(o); } if (!plan) couper(); T0 += dt;
     const f = plan.pose(S, t, cote, E); relever();
     if ((vu -= dt) < 0) { vu = 0.2; bouche = !degage(); } cache = bouche ? cache + dt : 0;
     const D = E.pos.distanceTo(S.P), tremble = 0.0016 * f; // caméra d'épaule : à peine vivante

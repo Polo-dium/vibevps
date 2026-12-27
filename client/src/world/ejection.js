@@ -45,11 +45,11 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
   };
 
   function detacherVerriere() {
-    const g = E.group; g.userData.verriere?.(false); verriere.removeFromParent(); g.updateMatrixWorld(true); scene.add(verriere); verriere.visible = true;
+    const g = E.group; g.userData.verriere?.(false); verriere.removeFromParent(); g.updateMatrix(); g.updateMatrixWorld(true); scene.add(verriere); verriere.visible = true;
     debris.push(verriere.d = { o: verriere, base: g, t: 0, libre: false, v: new THREE.Vector3(), w: new THREE.Vector3(-5, 1.6 * E.cote, 1.1 * E.cote), fin: 9 }); audio?.crash?.({ k: 5 });
   }
   function partir() { // le siège quitte l'avion ; le jeu passe du pilote au passager du siège
-    const { group: g, s, q } = E; g.updateMatrixWorld(true); g.getWorldPosition(E.Pa); g.getWorldQuaternion(q); local(g, 0, 0, 0, v1); s.p = v1.toArray();
+    const { group: g, s, q } = E; g.updateMatrix(); g.updateMatrixWorld(true); g.getWorldPosition(E.Pa); g.getWorldQuaternion(q); local(g, 0, 0, 0, v1); s.p = v1.toArray();
     E.V0.set(0, 0, -1).applyQuaternion(q).multiplyScalar(Math.max(8, E.car.speed)); s.v = E.V0.toArray(); E.car.regard = null;
     g.userData.siegeVisible?.(false); siege.groupe.removeFromParent(); scene.add(siege.groupe); siege.groupe.visible = true; E.siegeEnl = true;
     E.sortir(); ctx.rideFollow(suivre); ctx.cameraLibre = filmer; audio?.rocket?.(1);
@@ -59,7 +59,7 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
   /** caméra de dehors : d'abord avec l'avion, puis avec le siège */
   function filmer(cam) {
     if (!E) { ctx.cameraLibre = null; return; } const t = E.t - TEMPS.depart, c = E.cote;
-    if (t < 0) { E.group.updateMatrixWorld(true); local(E.group, 4.6 * c, 1.3, -5.2 + 0.8 * E.t, E.cam); local(E.group, 0, -0.1, 0.1, E.vise); }
+    if (t < 0) { E.group.updateMatrix(); E.group.updateMatrixWorld(true); local(E.group, 4.6 * c, 1.3, -5.2 + 0.8 * E.t, E.cam); local(E.group, 0, -0.1, 0.1, E.vise); }
     else {
       const P = v1.fromArray(E.s.p), k = lisse(0.25, 1.15, t), a = E.cap + 0.35 * t * c, R = 5.2 + 0.9 * t; // l'avion au premier plan, puis on tourne autour du siège
       v2.copy(E.Pa); q1.copy(E.q0 ?? E.q); v3.set(4.6 * c, 1.3 + OEIL_RAFALE.y, -4.4 + OEIL_RAFALE.z).applyQuaternion(q1).add(v2); // (l'endroit de la caméra, porté par l'avion)
@@ -92,7 +92,7 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
     for (let i = debris.length - 1; i >= 0; i--) { // verrière et siège vide : ils tombent
       const d = debris[i]; d.t += dt;
       if (!d.libre) { // verrière : elle s'ouvre sur sa charnière arrière, puis le vent l'emporte
-        d.base.updateMatrixWorld(true); local(d.base, ...CHARNIERE, d.o.position); d.base.getWorldQuaternion(d.o.quaternion); const k = Math.min(1, d.t / 0.2); d.o.quaternion.multiply(q2.setFromAxisAngle(v1.set(1, 0, 0), k * k * 0.95));
+        d.base.updateMatrix(); d.base.updateMatrixWorld(true); local(d.base, ...CHARNIERE, d.o.position); d.base.getWorldQuaternion(d.o.quaternion); const k = Math.min(1, d.t / 0.2); d.o.quaternion.multiply(q2.setFromAxisAngle(v1.set(1, 0, 0), k * k * 0.95));
         if (k >= 1) { d.libre = true; d.v.set(0, 0, -1).applyQuaternion(d.base.quaternion).multiplyScalar(Math.max(8, E?.car.speed ?? 60)).add(v1.set(0, 17, 0).applyQuaternion(d.base.quaternion)); }
       } else { d.v.multiplyScalar(Math.exp(-(d.o === verriere ? 1.5 : 0.25) * dt)); d.v.y -= 9.81 * dt; d.o.position.addScaledVector(d.v, dt); d.o.quaternion.multiply(q2.setFromEuler(e1.set(d.w.x * dt, d.w.y * dt, d.w.z * dt))); }
       if (d.t > d.fin || d.o.position.y < sol(d.o.position.x, d.o.position.z) - 1) { d.o.visible = false; debris.splice(i, 1); }
@@ -102,12 +102,12 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
     if (t < TEMPS.depart) {
       const tire = lisse(TEMPS.poignee, TEMPS.tire, t); g.userData.poignee?.(tire);
       if (E.dedans) { // les mains vont des commandes à la poignée
-        g.updateMatrixWorld(true); const k = lisse(0, TEMPS.poignee, t), M = ctx.armsHold ?? g.userData.mains?.(); if (M) { const P = (E.prises ??= { l: [...M.l], r: [...M.r], axe: [1, 0, 0], axeR: [1, 0, 0] });
+        g.updateMatrix(); g.updateMatrixWorld(true); const k = lisse(0, TEMPS.poignee, t), M = ctx.armsHold ?? g.userData.mains?.(); if (M) { const P = (E.prises ??= { l: [...M.l], r: [...M.r], axe: [1, 0, 0], axeR: [1, 0, 0] });
           for (const [c, x] of [['l', -0.034], ['r', 0.034]]) { local(g, POIGNEE[0] + x, POIGNEE[1] + 0.055 + 0.07 * tire, POIGNEE[2] + 0.05 * tire, v1); P[c] = v2.fromArray(M[c]).lerp(v1, k).toArray(); } v1.set(1, 0, 0).transformDirection(g.matrixWorld).toArray(P.axe); P.axeR = P.axe; ctx.armsHold = P; }
       }
       if (passe(TEMPS.tire)) { audio?.crash?.({ k: 2.5 }); if (E.dedans) E.car.regard = { yaw: 0, pitch: 0.30 }; }
       if (passe(TEMPS.verriere)) { O.phase = 'verriere'; detacherVerriere(); }
-      if (!E.dedans && t > TEMPS.verriere) { g.updateMatrixWorld(true); siege.groupe.parent !== scene && scene.add(siege.groupe); siege.groupe.visible = true; g.userData.siegeVisible?.(false); local(g, 0, 0, 0, siege.groupe.position); g.getWorldQuaternion(siege.groupe.quaternion); siege.groupe.updateMatrixWorld(true); pilote(); }
+      if (!E.dedans && t > TEMPS.verriere) { g.updateMatrix(); g.updateMatrixWorld(true); siege.groupe.parent !== scene && scene.add(siege.groupe); siege.groupe.visible = true; g.userData.siegeVisible?.(false); local(g, 0, 0, 0, siege.groupe.position); g.getWorldQuaternion(siege.groupe.quaternion); siege.groupe.updateMatrix(); siege.groupe.updateMatrixWorld(true); pilote(); }
       return;
     }
     if (!E.siegeEnl) { O.phase = 'depart'; partir(); E.q0 = E.q.clone(); }
@@ -116,7 +116,7 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
     E.Pa.addScaledVector(E.V0, dt); E.V0.y -= 9.81 * dt * 0.4; // (l'avion, pour la caméra)
     // le siège se redresse, un peu ballotté
     e1.set(0.10 * Math.sin(k * 5.3) * Math.exp(-k * 0.5) - 0.12, E.cap, 0.13 * Math.sin(k * 4.1 + 1) * Math.exp(-k * 0.4), 'YXZ'); E.q.slerp(q1.setFromEuler(e1), 1 - Math.exp(-(k < 0.35 ? 0.2 : 2.4) * dt)); e1.order = 'XYZ';
-    const G = siege.groupe; G.position.fromArray(E.s.p); G.quaternion.copy(E.q); G.updateMatrixWorld(true); pilote();
+    const G = siege.groupe; G.position.fromArray(E.s.p); G.quaternion.copy(E.q); G.updateMatrix(); G.updateMatrixWorld(true); pilote();
     const feu = k < TEMPS.fusee ? 1 : Math.max(0, 1 - (k - TEMPS.fusee) / 0.14); siege.feu.maj(feu * lisse(0.02, 0.34, k), t0); // (le jet grandit à mesure que le siège sort du poste)
     if (feu > 0.05) for (let i = 0; i < 4; i++) { v1.set((i % 2 ? 0.13 : -0.13), -1.5 - i * 0.35, 0.12).applyMatrix4(G.matrixWorld); v2.fromArray(E.s.v).multiplyScalar(0.72).addScaledVector(v3.set(0, 1, 0).applyQuaternion(E.q), -26); v2.x += (Math.random() - 0.5) * 7; v2.z += (Math.random() - 0.5) * 7; panache.souffler(v1, v2, t0 - i * 0.004, 0.9 + Math.random() * 0.6, 1.5 + Math.random(), 1); }
     if (passe(TEMPS.frein)) { O.phase = 'frein'; frein.parent !== scene && scene.add(frein); audio?.crash?.({ k: 2, frole: true }); }

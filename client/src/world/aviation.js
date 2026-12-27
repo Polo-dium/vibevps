@@ -842,7 +842,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         if (s) audio.masque(s);
       } else if (voilait) { voileG(null); voilait = false; }
       // les deux mains du pilote, sur le manche et la manette
-      if (bord) { const p = ctx.playerPos?.(); if (p && car.orientation) { G.set(p.x, p.y, p.z); group.quaternion.copy(car.orientation); } ctx.armsHold = U.mains(); tenu = true; } // (l'avion d'abord : ses mains avaient une image de retard) else if (tenu) { ctx.armsHold = null; tenu = false; }
+      if (bord) { const p = ctx.playerPos?.(); if (p && car.orientation) { G.set(p.x, p.y, p.z); group.quaternion.copy(car.orientation); group.updateMatrix(); } ctx.armsHold = U.mains(); tenu = true; } // (l'avion d'abord : ses mains avaient une image de retard) else if (tenu) { ctx.armsHold = null; tenu = false; }
     }
     if (ditch) {
       // Balistique simple : l'avion garde son élan, pique sous la gravité,
@@ -901,7 +901,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
     gunCooldown -= dt;
     if (car.trigger && gunCooldown <= 0) {
       gunCooldown = jet ? 0.075 : 0.09;
-      group.updateMatrixWorld(true);
+      group.updateMatrix(); group.updateMatrixWorld(true); // (matrices figées : render/freeze.js)
       const origins = group.userData.gunMuzzles.map((p) => group.localToWorld(p.clone()));
       gunDirection.set(0, 0, -1).applyQuaternion(group.quaternion).normalize();
       ctx.onPlaneVolley?.(origins, gunDirection, car);

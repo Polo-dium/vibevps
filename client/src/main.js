@@ -382,7 +382,7 @@ async function boot() {
   // lumière de fin d'averse. Uniquement des lerps de plus par frame.
   const ENV_STORM = {
     top: new THREE.Color(0x2c333d), mid: new THREE.Color(0x56606b),
-    horizon: new THREE.Color(0xd2bc98), fog: new THREE.Color(0x8a9199),
+    horizon: new THREE.Color(0xb4b3aa), fog: new THREE.Color(0x8a9199),
     hemiSky: new THREE.Color(0x9aa6b4), sun: new THREE.Color(0xffd9a8),
   };
   // CIEL COUVERT LYONNAIS (« gris », sans averse) : plafond gris perle,
@@ -1958,7 +1958,8 @@ async function boot() {
 
   // Ambiance : averses partagées (Date.now), mouettes/traînées/fumées, et
   // la Fête des Lumières une nuit sur trois.
-  createWeather(ctx, { audio, camera });
+  createWeather(ctx, { audio, camera, renderer, palier: () => quality.level,
+    habitacle: () => { const v = controls.vehicle; return v && !v.thirdPerson && !v.moto && !v.bike && !v.remoteControl && !ctx.cameraLibre ? (v.plane ? 2.4 : 1.7) : 0; } }); // (à bord : ni pluie ni neige entre l'œil et la vitre)
   createSkylife(ctx);
   createFete(ctx, { notify: ui.toast });
 
@@ -3640,7 +3641,7 @@ async function boot() {
     } finally {
       interieurs.apres();
       chase.end(); // les entrées entre deux images repartent des yeux
-      if (libre) { for (const c of _portes) c.visible = true; camera.position.copy(_oeilP); camera.quaternion.copy(_oeilQ); [camera.fov, camera.near, camera.zoom] = _oeilF; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
+      if (libre) { libre.fin?.(); for (const c of _portes) c.visible = true; camera.position.copy(_oeilP); camera.quaternion.copy(_oeilQ); [camera.fov, camera.near, camera.zoom] = _oeilF; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
     }
     banc?.marque('envoi du rendu');
     clips.capture(); // image tout juste rendue → encodeur (clips.js)

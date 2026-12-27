@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ARENA_FOG } from './arenaNeon.js';
 import { currentSeason } from './seasons.js';
 import { meteoEnBas } from './hauteur.js';
+import { creerPrecipitations } from './precipitations.js';
+import { WATER_Y } from './city.js';
 import { setSnowCover, setFogShape } from '../render/atmosphere.js';
 
 // Pluie lyonnaise partagée 🌧 : les averses sont calées sur Date.now(),
@@ -70,7 +72,7 @@ export function mistFactor(now = Date.now()) {
 // averse (main.js updateEnvironment). Les averses ont leur propre ciel d'orage.
 export function overcastAmount(now = Date.now()) {
   const t = dayWeather(now);
-  return t === 'gris' ? 1 : t === 'brume' ? 0.5 : t === 'neige' ? 0.55 : t === 'pluie' ? 0.45 : 0;
+  return t === 'gris' ? 1 : t === 'brume' ? 0.5 : t === 'neige' ? 0.55 + 0.4 * snowAmount(now) : t === 'pluie' ? 0.45 : 0;
 }
 // Chaussée humide sans pluie (couvert lyonnais) : plancher de mouillé
 export function dampFloor(now = Date.now()) {
@@ -114,68 +116,16 @@ function sharedRain(now, k = 1) {
   return Math.max(win(a, 0.13 * k), win(b, 0.08 * k));
 }
 
-const DROPS = 460; // gouttes simultanées (boîte locale autour de la caméra)
-const BOX = 38; // demi-largeur de la boîte de pluie
-const H = 26; // hauteur balayée
-
-export function createWeather(ctx, { audio, camera } = {}) {
+export function createWeather(ctx, { audio, camera, renderer, palier, habitacle } = {}) {
   // Les jours de NEIGE (dayWeather), l'averse devient flocons blancs qui
   // tombent lentement, sans bruit ; le type du jour est relu à chaque image.
   let snow = dayWeather() === 'neige';
-  const positions = new Float32Array(DROPS * 2 * 3);
-  const drops = [];
-  for (let i = 0; i < DROPS; i++) {
-    drops.push({
-      x: (Math.random() * 2 - 1) * BOX,
-      y: Math.random() * H,
-      z: (Math.random() * 2 - 1) * BOX,
-      r: Math.random(),
-      sway: Math.random() * Math.PI * 2,
-    });
+  const chutes = creerPrecipitations(ctx.scene), _fwd = new THREE.Vector3(), taille = new THREE.Vector2(); // gouttes, flocons, impacts (precipitations.js)
+  const eauY = WATER_Y + 0.03, solIci = { y: 0, eau: false };
+  function sol(x, z) { // où tombe la goutte : sol, chaussée, eau, dalle de l'arène ; rien sous un toit
+    if (ctx.inHiFi) { solIci.y = 0.05; solIci.eau = false; return solIci; }
+    const y = ctx.terrainHeight?.(x, z) ?? 0; solIci.eau = !!ctx.waterMask?.isWater?.(x, z) && y < eauY; solIci.y = solIci.eau ? eauY : y + 0.03; return solIci;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  // alpha par goutte : moins de pluie au CENTRE du regard (17/12/2026,
-  // Polo : les traits passaient devant la cible), intacte sur les côtés
-  const fades = new Float32Array(DROPS * 2 * 4).fill(1);
-  geo.setAttribute('color', new THREE.BufferAttribute(fades, 4));
-  const mat = new THREE.LineBasicMaterial({
-    color: snow ? 0xeef4fb : 0xaec4d4, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false, vertexColors: true,
-  });
-  const _fwd = new THREE.Vector3();
-  const rain = new THREE.LineSegments(geo, mat);
-  rain.frustumCulled = false;
-  rain.visible = false;
-  rain.userData.noShadow = true;
-  ctx.scene.add(rain);
-
-  // Éclaboussures au sol : 70 petites couronnes pâles (Points, 1 draw call)
-  const SPLASH = 70;
-  const sPos = new Float32Array(SPLASH * 3);
-  const sLife = new Float32Array(SPLASH);
-  const splashGeo = new THREE.BufferGeometry();
-  splashGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-  const splashTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 32;
-    const g = c.getContext('2d');
-    g.strokeStyle = 'rgba(255,255,255,0.9)';
-    g.lineWidth = 3;
-    g.beginPath(); g.ellipse(16, 20, 11, 5, 0, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,0.8)';
-    g.fillRect(15, 6, 2, 9);
-    return new THREE.CanvasTexture(c);
-  })();
-  const splashMat = new THREE.PointsMaterial({
-    size: 0.22, map: splashTex, color: 0xcfe0ee, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
-  });
-  const splash = new THREE.Points(splashGeo, splashMat);
-  splash.frustumCulled = false;
-  splash.visible = false;
-  splash.userData.noShadow = true;
-  ctx.scene.add(splash);
 
   // Gros nuages d'averse : des sprites doux gris sombre très haut, en
   // grappes — 30 sprites au total, coût GPU dérisoire. Ils se lèvent avec
@@ -224,7 +174,6 @@ export function createWeather(ctx, { audio, camera } = {}) {
     const haut = !neigeux && M?.snowLine !== undefined && camera.position.y > Math.max(1500, M.snowLine - 150);
     snow = !ctx.inHiFi && (neigeux || haut);
     const bas = meteoEnBas(ctx.auDessus), amount = (snow && !haut ? snowAmount(now) : rainAmount(now)) * bas; // (au-dessus des nuages : rien ne tombe)
-    mat.color.setHex(snow ? 0xeef4fb : 0xaec4d4);
     // neige au sol (patch global de la brume, render/atmosphere.js)
     const day = ctx.env?.daylight ?? 1;
     // à couvert (basilique, traboules, crypte) : ni neige au sol, ni pluie
@@ -252,74 +201,10 @@ export function createWeather(ctx, { audio, camera } = {}) {
         if (c.sp.position.x > bound * 1.1) c.sp.position.x = -bound * 1.1;
       }
     }
-    if (amount <= 0.01 || abri) {
-      splash.visible = false;
-      rain.visible = false;
-      return;
-    }
-    rain.visible = true;
-    mat.opacity = (snow ? 0.55 : 0.36) * amount;
-    // Éclaboussures : les gouttes éclatent au sol autour du joueur
-    splash.visible = !snow;
-    if (!snow) {
-      const pp = ctx.playerPos?.() ?? camera.position;
-      splashMat.opacity = 0.5 * amount;
-      for (let i = 0; i < SPLASH; i++) {
-        sLife[i] -= dt;
-        if (sLife[i] <= 0) {
-          sLife[i] = 0.12 + Math.random() * 0.16;
-          const a = Math.random() * Math.PI * 2, r = 1 + Math.sqrt(Math.random()) * 13;
-          const x = pp.x + Math.cos(a) * r, z = pp.z + Math.sin(a) * r;
-          // sol : relief en ville, dalle de l'arène (carte hors relief) sinon
-          const y = ctx.inHiFi ? 0.06 : (ctx.terrainHeight?.(x, z) ?? 0);
-          sPos[i * 3] = x; sPos[i * 3 + 1] = y + 0.05; sPos[i * 3 + 2] = z;
-        }
-      }
-      splashGeo.attributes.position.needsUpdate = true;
-    }
-    // Gouttes et flocons ANCRÉS DANS LE MONDE (10/12/2026, remarque de Polo :
-    // ils suivaient la caméra, sans parallaxe quand on se déplace) : chaque
-    // particule vit en coordonnées monde (d.x, d.y, d.z) et tombe dans un
-    // vent commun ; seul l'AFFICHAGE est replié dans une boîte de 2·BOX
-    // autour de l'œil (modulo), si bien qu'en marchant on les traverse.
-    const cam = camera.position;
-    const y0 = cam.y - H * 0.45;
-    rain.position.set(cam.x, y0, cam.z);
-    const wrap = (v, n) => ((v % n) + n) % n;
-    const tw = Date.now() / 1000;
-    // vent : la neige dérive et ondule, la pluie tombe un peu en biais
-    const wx = snow ? 0.9 + 0.5 * Math.sin(tw * 0.13) : 2.4, wz = snow ? 0.4 * Math.cos(tw * 0.11) : 0.8;
-    camera.getWorldDirection(_fwd);
-    const ey = cam.y - y0; // hauteur de l'œil dans la boîte
-    for (let i = 0; i < DROPS; i++) {
-      const d = drops[i];
-      const vy = snow ? 1.1 + d.r * 0.8 : 34 + d.r * 14;
-      d.y -= vy * dt;
-      d.x += wx * dt;
-      d.z += wz * dt;
-      if (snow) { d.sway += dt * 1.3; d.x += Math.cos(d.sway) * 0.35 * dt; d.z += Math.sin(d.sway * 0.7) * 0.25 * dt; }
-      // repli autour de l'œil (une particule qui sort par un côté rentre par l'autre)
-      const lx = wrap(d.x - cam.x + BOX, 2 * BOX) - BOX;
-      const lz = wrap(d.z - cam.z + BOX, 2 * BOX) - BOX;
-      const ly = wrap(d.y - y0, H);
-      // trait orienté selon la vitesse (pluie : 0,7 m ; flocon : point court)
-      const k = snow ? 0.12 / vy : 0.7 / vy;
-      const o = i * 6;
-      positions[o] = lx; positions[o + 1] = ly; positions[o + 2] = lz;
-      positions[o + 3] = lx - wx * k; positions[o + 4] = ly + vy * k; positions[o + 5] = lz - wz * k;
-      // dans un cône de ~20° autour du regard et à moins de ~25 m : effacée
-      // aux trois quarts (la neige garde tout : elle ne gêne pas la visée)
-      let fa = 1;
-      if (!snow) {
-        const ry = ly - ey, dd = Math.hypot(lx, ry, lz) || 1;
-        const cosA = (lx * _fwd.x + ry * _fwd.y + lz * _fwd.z) / dd;
-        fa = 1 - 0.78 * smooth(0.93, 0.995, cosA) * (1 - smooth(10, 28, dd));
-      }
-      const q = i * 8;
-      fades[q + 3] = fa; fades[q + 7] = fa;
-    }
-    geo.attributes.position.needsUpdate = true;
-    geo.attributes.color.needsUpdate = true;
+    if (amount <= 0.01 || abri) return chutes.couper();
+    camera.getWorldDirection(_fwd); renderer?.getDrawingBufferSize(taille); const pieds = ctx.playerPos?.() ?? camera.position, v = habitacle?.(), H = ctx.cityShadows?.hauteurs;
+    chutes.maj(dt, { palier: palier?.() ?? 'moyen', k: amount, neige: snow, jour: ctx.inHiFi ? 0.35 : day, pieds, avant: _fwd, vitesse: ctx.vitesseMonde, habitacle: v ?? 0, cone: ctx.inHiFi ? 0.78 : 0.25,
+      carte: ctx.inHiFi ? null : H, hauteur: taille.y || innerHeight, sol, impacts: ctx.inHiFi || pieds.y - (ctx.terrainHeight?.(pieds.x, pieds.z) ?? 0) < 45 });
   });
 }
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
