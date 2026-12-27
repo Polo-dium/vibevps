@@ -80,6 +80,9 @@ M = {
   'lame': (60024, 'coup', dict(max=0.5)),
   'lame-touche': (442769, 'coup', dict(max=0.75)),
   'pas': (459964, 'pas', dict(n=4, dur=0.32)),
+  # neige : croûte dure qui craque (montagne), bottes dans une neige plus fine (ville)
+  'pas-neige': (559459, 'pas', dict(n=8, dur=0.55, neige=True)),
+  'pas-neige-fine': (613849, 'pas', dict(n=5, dur=0.42, neige=True)),
   # hélicoptère : passage de pales d'un UH-60 en stationnaire ; cabine d'un Robinson ; mise en route
   'helico-dehors': (854493, 'boucle', dict(t0=0.32, dur=1.9, fx=0.3)),
   'helico-bord': (862786, 'boucle', dict(t0=24, dur=9, fx=0.6)),
@@ -164,6 +167,17 @@ def boucle(x, t0=5, dur=8, fx=0.8):
     y = y / (np.sqrt(np.mean(y * y)) + 1e-9) * 0.09 # même niveau efficace pour toutes les boucles
     p = int(0.3 * SR)
     return np.concatenate([y[-p:], y, y[:p]])
+def coupeBas(x, hz=110): # sans le grondement du micro
+    X = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / SR); return np.fft.irfft(X * np.clip((f - hz * 0.6) / (hz * 0.4), 0, 1), len(x))
+def pasNeige(x, n, dur): # tous les pas de la prise, puis les plus craquants, ramenés au même niveau
+    l = pas(coupeBas(x), 60, dur); note = []
+    for y in l:
+        S = np.abs(np.fft.rfft(y)) ** 2; f = np.fft.rfftfreq(len(y), 1 / SR); e = env(y)
+        note.append(S[f > 1800].sum() / S.sum() + 0.5 * min(1, np.mean(e[8:30]) / 0.25)) # (un claquement sec sans craquement derrière : non)
+    out = []
+    for i in sorted(range(len(l)), key=lambda i: -note[i])[:n]:
+        y = l[i] / (np.sqrt(np.mean(l[i] ** 2)) + 1e-9) * 0.095; out.append(np.tanh(y * 1.15) / 1.15)
+    return out
 def pas(x, n=4, dur=0.32):
     e = env(x); pk = np.sort(e)[-20:].mean(); out = []; j = 0
     while j < len(e) - 5 and len(out) < n + 2:
@@ -182,7 +196,7 @@ def main():
         sid, genre, o = M[nom]
         mp3, titre, url = page(sid); x = lire(sid, mp3)
         if genre == 'pas':
-            l = pas(x, **o); tailles = [ecrire(f'{nom}-{i}', y) for i, y in enumerate(l)]
+            neige = o.pop('neige', False); l = pasNeige(x, **o) if neige else pas(x, **o); tailles = [ecrire(f'{nom}-{i}', y) for i, y in enumerate(l)]
             d = f'{len(l)} pas'; t = sum(tailles)
         else:
             y = {'coup': coup, 'extrait': extrait, 'entier': entier, 'boucle': boucle}[genre](x, **o)

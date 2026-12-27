@@ -638,5 +638,21 @@
   "genre": "extrait",
   "duree": "9.00 s",
   "octets": 108818
+ },
+ "pas-neige": {
+  "id": 559459,
+  "titre": "Footsteps or Walking in Hard Crunchy Snow by mshahen",
+  "url": "https://freesound.org/people/mshahen/sounds/559459/",
+  "genre": "pas",
+  "duree": "8 pas",
+  "octets": 60544
+ },
+ "pas-neige-fine": {
+  "id": 613849,
+  "titre": "Footsteps_Mountain_Boots_Snow_Walk_Mono.wav by Nox_Sound",
+  "url": "https://freesound.org/people/Nox_Sound/sounds/613849/",
+  "genre": "pas",
+  "duree": "5 pas",
+  "octets": 30000
  }
 }

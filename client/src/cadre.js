@@ -27,9 +27,10 @@ export const cadre = {
   // boucle s'arrête dès que le monde est prêt
   enAttente: dansCadre && q.get('cadre') === 'attente',
   pause: false,
-  precharger: (search) => post({ t: 'precharger', search }),
-  annuler: () => post({ t: 'annuler' }),
-  passer: (etat) => post({ t: 'passer', etat }),
+  suivante: null, // monde demandé, qui se charge derrière (boiteNoire.js)
+  precharger: (search) => { cadre.suivante = search || 'Lyon'; post({ t: 'precharger', search }); },
+  annuler: () => { cadre.suivante = null; post({ t: 'annuler' }); },
+  passer: (etat) => { cadre.avantPasser?.(); post({ t: 'passer', etat }); },
   pret: () => post({ t: 'pret' }),
   affiche: () => post({ t: 'affiche' }),
   sur: (t, fn) => { (ecoute[t] ??= []).push(fn); },

@@ -177,6 +177,10 @@ export function createTouchControls({
                   <button id="tb-perfs">MESURER</button>
                 </div>
                 <div class="setting-row">
+                  <div><b>✈️ Boîte noire</b><small>Tes 15 dernières minutes, en vol ou en voiture : où ça a figé, et pourquoi</small></div>
+                  <button id="tb-boite">LIRE</button>
+                </div>
+                <div class="setting-row">
                   <div><b>⏱️ Temps de chargement</b><small>Où passe le temps sur cet appareil (5 derniers)</small></div>
                   <button id="tb-chrono">VOIR</button>
                 </div>
@@ -489,6 +493,11 @@ export function createTouchControls({
         });
         el.classList.toggle('sel', editing && selected === slot);
       }
+    }
+    // BAS jamais déplacé alors que SAUT l'a été : il se range à sa gauche au lieu de passer dessous
+    if (layout?.jump && !layout.bas) {
+      const b = root.querySelector('#tb-bas'), J = layout.jump, d = (J[3] ?? 72) * J[2], x = J[0] * window.innerWidth, y = J[1] * window.innerHeight, X = window.innerWidth - 190 - 27, Y = window.innerHeight - 14 - 27;
+      if (Math.hypot(x - X, y - Y) < d / 2 + 31) Object.assign(b.style, { position: 'fixed', right: 'auto', bottom: 'auto', left: `${Math.round(Math.max(8, x - d / 2 - 62))}px`, top: `${Math.round(Math.min(window.innerHeight - 62, y + d / 2 - 54))}px` });
     }
   }
   const slotOf = (el) => Object.keys(SLOTS).find((s) => SLOTS[s].some((sel) => el?.closest?.(sel)));
@@ -886,6 +895,7 @@ export function createTouchControls({
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));
   tap('#tb-perfs', closeThen(() => window.dispatchEvent(new Event('lyon:perfs')))); // bancPerfs.js
+  tap('#tb-boite', closeThen(() => window.dispatchEvent(new Event('lyon:boite')))); // boiteNoire.js
   tap('#tb-chrono', closeThen(afficherChronos)); // chrono du chargement (chrono.js)
   tap('#tb-idees', closeThen(() => idees?.()));
   tap('#tb-report', closeThen(() => report?.()));

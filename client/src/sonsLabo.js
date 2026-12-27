@@ -190,6 +190,9 @@ s = section('🚶 Pas');
 bouton(s, 'mon pas', () => audio.footstep(1));
 bouton(s, 'pas d\'un autre (gauche)', () => audio.stepAt(1, -0.8, 0, false));
 bouton(s, 'pas d\'un autre (droite, derrière)', () => audio.stepAt(1, 0.8, 1, false));
+bouton(s, '❄️ mon pas, neige de montagne', () => audio.footstep(0.6, 2));
+bouton(s, '❄️ mon pas, neige fine en ville', () => audio.footstep(0.6, 1));
+bouton(s, '❄️ course dans la neige (3 s)', () => { for (let i = 0; i < 9; i++) setTimeout(() => audio.footstep(1, 2), i * 340); });
 bouton(s, 'pas sur métal', () => audio.stepAt(1, 0, 0, true));
 
 s = section('🚆 Train, pêche, ville');

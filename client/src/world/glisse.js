@@ -554,7 +554,7 @@ export function buildGlisse(ctx, data, H) {
       M.hudT -= dt;
       if (M.hudT <= 0) {
         M.hudT = 0.2;
-        hud.textContent = `🪂 ${Math.round(M.spd * 3.6)} km/h · ${M.vy >= 0 ? '↑ +' : '↓ '}${M.vy.toFixed(1).replace('.', ',')} m/s · ${Math.round(M.y)} m · sol −${Math.round(M.y - g)} m`;
+        hud.textContent = `🪂 ${Math.round(M.spd * 3.6)} km/h · ${M.vy >= 0 ? '↑' : '↓'} ${Math.abs(M.vy).toFixed(1).replace('.', ',')} m/s · altitude ${Math.round(M.y)} m · sol ${Math.max(0, Math.round(M.y - g))} m plus bas`;
       }
     } else {
       // ski / snowboard

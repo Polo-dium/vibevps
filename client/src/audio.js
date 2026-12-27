@@ -197,6 +197,13 @@ const GESTES = {
   sort: ['chargeur-sort', 0.7, 1100, 1], entre: ['chargeur-entre', 0.8, 800, 2], culasse: ['culasse-claque', 0.8, 1500, 1], 'culasse-ar': ['culasse-ar', 0.8, 1400, 2],
   cartouche: ['cartouche-tube', 0.7, 1600, 1], 'pompe-recule': ['pompe-recule', 0.6, 1500, 1], 'pompe-avance': ['pompe-avance', 0.65, 2100, 1],
 };
+// pas dans la neige (enregistrés) : jamais deux fois le même de suite
+let pasAvant = -1;
+function pasNeige(genre, vol, pan, rate) {
+  const n = genre > 1 ? 8 : 5; let i = hasard(n); if (i === pasAvant) i = (i + 1) % n;
+  if (!jouer(genre > 1 ? `pas-neige-${i}` : `pas-neige-fine-${i}`, { vol, pan, rate, flou: 0.07 })) return false;
+  pasAvant = i; return true;
+}
 let totFait = false;
 function precharger() { if (totFait || !ctx) return; totFait = true; setTimeout(() => TOT.forEach((n) => echantillon(n)), 1500); }
 
@@ -241,8 +248,10 @@ export const audio = {
     if (rainNodes && ctx) rainNodes.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
   },
   // Pas : intensité 0..1 selon la vitesse
-  footstep(intensity = 1) {
+  // `neige` : 0 = sol dur, 1 = neige fine (ville), 2 = croûte qui craque (montagne)
+  footstep(intensity = 1, neige = 0) {
     if (!ctx) return;
+    if (neige && pasNeige(neige, 0.42 + 0.3 * intensity, 0, 0.98 + 0.1 * intensity)) return;
     if (jouer(`pas-${hasard(4)}`, { vol: 0.22 + 0.3 * intensity, flou: 0.08 })) return;
     noise(0.07, { freq: 320 + Math.random() * 180, gain: 0.07 + 0.09 * intensity });
   },
@@ -250,8 +259,9 @@ export const audio = {
   // atténué par la distance), `pan` −1 (gauche) … 1 (droite), `behind` 0..1
   // (derrière soi : plus sourd — on sait d'où ça vient, devant ou derrière).
   // Deux couches : talon (bruit grave) + frottement de semelle (aigu bref).
-  stepAt(vol, pan = 0, behind = 0, metal = false) {
+  stepAt(vol, pan = 0, behind = 0, metal = false, neige = 0) {
     if (!ctx || vol < 0.01) return;
+    if (neige && pasNeige(neige, vol * (0.9 - 0.35 * behind), pan, 1 - 0.1 * behind)) return;
     if (!metal && jouer(`pas-${hasard(4)}`, { vol: vol * (0.6 - 0.25 * behind), pan, flou: 0.08, rate: 1 - 0.1 * behind })) return;
     const t = ctx.currentTime;
     const out = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();

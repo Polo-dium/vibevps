@@ -1007,6 +1007,8 @@ export async function buildMontagne(ctx, data) {
   for (const r of data.roads ?? []) {
     if (r.t) continue;
     if (!r.s && !r.b) indexer(r.p, (r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2) / 2 + (hiver ? (data.ville === 'route' ? 2.4 : 0.7) : 0));
+    // l'hiver, plus haut que les alpages, un sentier est sous la neige (la voie normale du Mont Blanc sortait en ruban bleu)
+    if (r.s && hiver && H(r.p[0], r.p[1]) + H(r.p.at(-2), r.p.at(-1)) > 3800) continue;
     const w = r.s ? 1.6 : r.w >= 8 ? 8.5 : r.w >= 7 ? 7 : r.w >= 5.5 ? 6 : r.w >= 4.5 ? 4.5 : 3.2;
     ribbon(r.p, w, r.s ? (season === 'hiver' ? DIRT_W : DIRT) : (hiver ? ASPH_W : ASPH), r.s ? 0.1 : LIFT, !!r.b, hiver && !r.s && !r.b ? BANK : null);
   }

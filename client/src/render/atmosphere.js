@@ -16,7 +16,7 @@ const sunState = { x: 0, y: 1, z: 0, w: 0 }; // direction monde + intensité
 const sunColor = { r: 1, g: 0.88, b: 0.69 };
 
 // NEIGE AU SOL (07/12/2026) : x = couverture 0..1, y = lumière du jour
-const snowState = { x: 0, y: 1 };
+export const snowState = { x: 0, y: 1 };
 // FORME DE LA BRUME (11/12/2026, demande de Polo : « la brume est un peu
 // trop importante pour la ville ») : x ∈ [0;1] fait passer la loi de
 // FogExp2 de exp(−(d·ρ)²) à exp(−(d·ρ)³). À la portée de vue (d·ρ ≈ 1,5)
@@ -140,6 +140,9 @@ C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 		#endif
 		float sL = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
 		vec3 sCol = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( sL * 2.6, 0.0, 1.0 ) );
+		#ifdef AIR_VOILE
+		sCol = mix( sCol, uAirTon, airK( vAirP ) ); // (la neige se voile avec la distance comme le reste : render/air.js)
+		#endif
 		gl_FragColor.rgb = mix( gl_FragColor.rgb, sCol, sUp );
 	}
 	#endif`);

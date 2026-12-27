@@ -13,7 +13,7 @@ import { state } from '../state.js';
 import { cadre } from '../cadre.js';
 import { currentSeason } from './seasons.js';
 import { CHAMPS, MASQUE, TUILE_VILLE } from './lyonLoin.js';
-import { AIR_U, AIR_PARS, airDe, TON_PHOTO as TON } from '../render/air.js';
+import { AIR_U, AIR_PARS, airDe, NEIGE_U, NEIGE_PARS, TON_PHOTO as TON } from '../render/air.js';
 import { vol, porteeAuSol, hauteurComptee } from '../render/instlod.js';
 import { setFarCut } from '../render/atmosphere.js';
 import { CHAMP, Y as Y_BRON, champ, local } from '../../../shared/bron.js';
@@ -38,7 +38,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- hauteurs
   const U = { uPlat: { value: new THREE.Vector3(1, 1, 1) },
-    uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCBron: { value: null }, uCBr: { value: new THREE.Vector4(1e7, 1e7, 1, 1) }, ...AIR_U, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
+    uCPres: { value: null }, uCLoin: { value: null }, uCEau: { value: null }, uCBron: { value: null }, uCBr: { value: new THREE.Vector4(1e7, 1e7, 1, 1) }, ...AIR_U, ...NEIGE_U, uCNuit: { value: 0 }, uCHiver: { value: 0 }, uCDemi: { value: new THREE.Vector2(8192, 16384) },
     uCB: { value: B }, uCOr: { value: new THREE.Vector4(0, 0, 0, 0) }, uCCar: { value: new THREE.Vector4(0, 0, 0, 0) }, uLy: { value: new THREE.Vector4(0, 0, 0, 0) }, uLyM: { value: null }, // (uLy : la vraie ville est dessinée dans ce cercle — x, z, rayon ; repris par les Monts d'Or : le sol jusqu'au bout du raccord, le bâti dans leur carré ; x0, x1, z0, z1)
   };
   U.uCBron.value = C.blanc = new THREE.DataTexture(new Uint8Array([90, 95, 80, 255]), 1, 1); C.blanc.needsUpdate = true;
@@ -71,7 +71,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- matière du sol : photo aérienne (nette jusqu'à 8 km, floue au-delà), grain de près, nuit, fleuves percés
   const PARS = `
-    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; ${AIR_PARS} uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
+    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; ${AIR_PARS} ${NEIGE_PARS} uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
     float cH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + 1.0), f.x), f.y); }
     float cEau(vec2 p) { return texture2D(uCEau, p / (2.0 * uCDemi.y) + 0.5).r * 255.0 - 127.5; } // distance à l'eau (m), négative dedans
@@ -104,9 +104,9 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 cSol = cPhoto(vCW.xz); cSol = mix(cSol, vec3(0.055, 0.075, 0.035), 0.55 * smoothstep(26.0, 6.0, cSd)); // (berges plantées)
           diffuseColor.rgb = cSol * mix(1.0, 0.32, uCNuit)${nom === 'plat' ? ' * uPlat' : ''};`)
-        .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${AIR}`);
+        .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\ngl_FragColor.rgb = neigeVue(gl_FragColor.rgb, ${nom === 'plat' ? '1.0' : '(vec4(normal, 0.0) * viewMatrix).y'}, neigeBois(cSol) * (0.93 + 0.14 * (cN(vCW.xz * 0.011) - 0.5)));\n${AIR}`);
     };
-    mat.customProgramCacheKey = () => `couronne-sol${trou ? 't' : ''}${nom}`; mat.userData.noSeason = true; mat.defines = { ...mat.defines };
+    mat.customProgramCacheKey = () => `couronne-sol${trou ? 't' : ''}${nom}`; mat.userData.noSeason = true; mat.defines = { ...mat.defines, NO_SNOW: '' };
     return mat;
   };
   let mSol = null; C.matiere = () => peindre(new THREE.MeshLambertMaterial({ color: 0xffffff }), { trou: false });
@@ -149,14 +149,16 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- fleuves : la même eau que dans Lyon
   function* batirEau() {
-    for (const P of D.eau) {
+    let lot = null; // (~40 petits plans d'eau = ~40 dessins de plus par image : réunis par paquets)
+    const clore = () => { if (!lot) return; const g = new THREE.BufferGeometry(), n = lot.pos.length / 3, nor = new Float32Array(n * 3); for (let i = 1; i < nor.length; i += 3) nor[i] = 1; g.setAttribute('position', new THREE.Float32BufferAttribute(lot.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setIndex(lot.idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, riverWaterMaterial()); m.name = 'couronne-eau'; m.userData.eau = true; file.push(m); C.triangles += lot.idx.length / 3; lot = null; };
+    for (const P of [...D.eau].sort((a, b) => (Math.sign(a[0][0]) * 2 + Math.sign(a[0][1])) - (Math.sign(b[0][0]) * 2 + Math.sign(b[0][1])))) {
       yield; const an = P.map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push(new THREE.Vector2(r[i], r[i + 1])); return o; });
-      const F = THREE.ShapeUtils.triangulateShape(an[0], an.slice(1)), V = an.flat(), pos = new Float32Array(V.length * 3), nor = new Float32Array(V.length * 3), idx = [];
-      V.forEach((v, i) => { pos.set([v.x, eauY(v.x, v.y) + 0.012, v.y], i * 3); nor[i * 3 + 1] = 1; });
-      for (const [a, b, c] of F) { const s = (V[b].x - V[a].x) * (V[c].y - V[a].y) - (V[b].y - V[a].y) * (V[c].x - V[a].x); idx.push(a, s > 0 ? c : b, s > 0 ? b : c); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(V.length * 2), 2)); g.setIndex(idx); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, riverWaterMaterial()); m.name = 'couronne-eau'; m.userData.eau = true; file.push(m); C.triangles += idx.length / 3;
+      const F = THREE.ShapeUtils.triangulateShape(an[0], an.slice(1)), V = an.flat(); lot ??= { pos: [], idx: [] }; const { pos, idx } = lot, o = pos.length / 3;
+      for (const v of V) pos.push(v.x, eauY(v.x, v.y) + 0.012, v.y);
+      for (const [a, b, c] of F) { const s = (V[b].x - V[a].x) * (V[c].y - V[a].y) - (V[b].y - V[a].y) * (V[c].x - V[a].x); idx.push(o + a, o + (s > 0 ? c : b), o + (s > 0 ? b : c)); }
+      if (pos.length > 36000) clore();
     }
+    clore();
   }
 
   // ---------- bâti : un parallélépipède (et son toit) par corps de bâtiment, 16 octets chacun
@@ -192,7 +194,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
         vBc = pow(iC.yzw, vec3(2.2)); float bN = step(0.49, abs(position.z)) ; vBf = vec4(0.0, q.y, toit, mod(bG, 4.0)); vBh = fract(sin(dot(iP, vec2(12.9898, 78.233))) * 43758.5453);
         vBo = transformed; vBf.x = gl_VertexID < 24 ? ((gl_VertexID / 6) % 2 == 0 ? q.x : q.z) : 0.0;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uCNuit, uNuit; ${AIR_PARS} varying vec3 vBc, vBo; varying vec4 vBf;
+      uniform float uCNuit, uNuit; ${AIR_PARS} ${NEIGE_PARS} varying vec3 vBc, vBo; varying vec4 vBf;
       #ifdef LYON
       varying vec3 vBw;
       #endif
@@ -222,7 +224,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
           diffuseColor.rgb = e * mix(1.0, 0.45, uCNuit);
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.70, 0.38) * bLum * uCNuit * 0.9 * uNuit;')
-      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${airDe('vBo')}`);
+      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\ngl_FragColor.rgb = neigeVue(gl_FragColor.rgb, vBf.z > 0.5 ? 1.0 : 0.0, 0.94);\n${airDe('vBo')}`);
   };
   mBati.customProgramCacheKey = () => `couronne-bati${lyon ? '-lyon' : ''}`; mBati.userData.noSeason = true;
   return mBati; };
@@ -422,7 +424,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       // elle est peinte sans lumière : on lui donne celle que reçoit un sol plat, sinon un carré de 7 km se détachait vu de 15 km (capture de Polo, 26/12/2026)
       if (C.dessous.visible) { const v = U.uPlat.value.set(0, 0, 0); lampes ??= scene.children.filter((o) => o.isDirectionalLight || o.isHemisphereLight || o.isAmbientLight); for (const l of lampes) { if (!l.visible) continue; let k = l.intensity / Math.PI; if (l.isDirectionalLight) k *= Math.max(0, dirL.copy(l.position).sub(l.target.position).normalize().y); v.x += l.color.r * k; v.y += l.color.g * k; v.z += l.color.b * k; } }
     }
-    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0) + (dehors(p.x, p.z) > 12000 ? 3000 : 0), v = !ctx.inHiFi && h > (C.enVol ? 60 : 110); vol.h = v ? hauteurComptee(h) : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
+    if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0) + (dehors(p.x, p.z) > 12000 ? 3000 : 0), av = controls.vehicle?.plane && !controls.vehicle.remoteControl, v = !ctx.inHiFi && h > (av ? (C.enVol ? 4 : 9) : C.enVol ? 60 : 110); /* (aux commandes, dès qu'on a quitté le sol : au ras des toits, la vraie ville restait dessinée jusqu'à 1 700 m) */ vol.h = v ? hauteurComptee(h) : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
     if (C.lyon && C.clair < 1) { C.clair = Math.min(1, C.clair + dt / 4); ctx.refairePortee?.(); } // (la brume se lève en quatre secondes, pas d'un coup)
     if ((t += dt) < (C.enVol ? 0.2 : 0.4)) return; t = 0; trierTuiles(p.x, p.y, p.z);
     if (arbres.length && !plan && Math.hypot(p.x - px0, p.z - pz0) > 260 && Math.max(Math.abs(p.x), Math.abs(p.z)) > B - 2200) { px0 = p.x; pz0 = p.z; plan = derouler(planter(p.x, p.z), souffle).catch((e) => console.error(e)).then(() => { plan = null; }); }

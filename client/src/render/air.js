@@ -3,6 +3,7 @@
 // un carré brun de 7 km se détachait vu de 14 km. L'air se raréfie en montant : un sommet se voit de bien plus loin
 // que la plaine à la même distance.
 import * as THREE from 'three';
+import { snowState } from './atmosphere.js';
 
 export const AIR_U = {
   uAirHaut: { value: 0 },                                   // 0 au sol (la brume du jeu suffit) → 1 en altitude
@@ -17,10 +18,18 @@ export const AIR_PARS = `uniform float uAirHaut; uniform vec3 uAirTon, uAirOeil;
 /** à poser après <colorspace_fragment> : le dôme du ciel écrit sa couleur telle quelle, sans ton ni espace de couleur —
  *  mêlé avant, l'air sortait presque blanc devant un ciel bleu ; `pos` = varying de la position dans le monde */
 export const airDe = (pos) => `{ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirTon, airK(${pos})); }`;
+/** NEIGE DU JOUR vue d'avion (27/12/2026) : même blanc que la neige au sol du jeu (atmosphere.js), mais posée AVANT l'air
+ *  (celle du jeu passe après : la campagne restait blanche jusqu'à l'horizon) et dosée par la photo — bois et haies
+ *  percent. Lyon, le pays autour et les Alpes la partagent : elle s'arrêtait net au bord du pays de Lyon.
+ *  Matériau marqué NO_SNOW. `up` : normale vers le ciel ; `m` : ce que le sol en garde */
+export const NEIGE_U = { uNeige: { value: snowState } };
+export const NEIGE_PARS = `uniform vec2 uNeige;
+  float neigeBois(vec3 p) { return mix(0.42, 1.0, smoothstep(0.015, 0.075, dot(p, vec3(0.3, 0.6, 0.1)))); }
+  vec3 neigeVue(vec3 c, float up, float m) { float k = smoothstep(0.34, 0.82, up) * uNeige.x * m, l = dot(c, vec3(0.299, 0.587, 0.114)); return mix(c, vec3(0.9, 0.94, 1.0) * uNeige.y * mix(0.6, 1.0, clamp(l * 2.6, 0.0, 1.0)), k); }`;
 /** même voile sur un matériau quelconque qui ne le porte pas (Monts d'Or…), AVANT sa première compilation */
 export function voilerAir(mat) {
   if (!mat || mat.userData.air || !(mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshBasicMaterial || mat.isMeshPhongMaterial)) return mat;
-  mat.userData.air = true;
+  mat.userData.air = true; mat.defines = { ...mat.defines, AIR_VOILE: '' };
   const avant = mat.onBeforeCompile, cle = mat.customProgramCacheKey.bind(mat), k = cle(), patch = mat.userData.shaderPatch;
   const p = (base) => function voile(sh, r) {
     base?.call(mat, sh, r); Object.assign(sh.uniforms, { uAirHaut: AIR_U.uAirHaut, uAirTon: AIR_U.uAirTon, uAirOeil: AIR_U.uAirOeil });
