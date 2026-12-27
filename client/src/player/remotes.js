@@ -3,6 +3,7 @@ import { hashColor, makeGlowSprite } from '../world/utils.js';
 import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
+import { creerTigre } from '../world/tigre.js';
 import { creerRafale } from '../world/rafale.js';
 import { buildVelovModel } from '../world/velov.js';
 import { mettreFoulard } from '../world/soie.js';
@@ -179,6 +180,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.car) scene.remove(r.car);
     if (r.plane) scene.remove(r.plane);
     if (r.jet) scene.remove(r.jet);
+    if (r.helico) scene.remove(r.helico);
     disposeEquipment(scene, r);
     r.music?.stop();
     scene.remove(r.human.group);
@@ -382,7 +384,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.plane = makeGhostPlane(r.baseColor);
         scene.add(r.plane); r.plane.userData.garderLoin = true;
       }
-      if (vehCode === 2 && jetCode && !r.jet) {
+      if (vehCode === 2 && jetCode === 2 && !r.helico) { r.helico = creerTigre(); scene.add(r.helico); r.helico.userData.garderLoin = true; }
+      if (vehCode === 2 && jetCode === 1 && !r.jet) {
         r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
         scene.add(r.jet); r.jet.userData.garderLoin = true;
       }
@@ -499,8 +502,12 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
           r.plane.userData.prop.rotation.z += frameDt * 25;
         }
       }
+      if (r.helico) {
+        r.helico.visible = vehCode === 2 && jetCode === 2;
+        if (r.helico.visible) { r.helico.position.copy(g.position); r.helico.rotation.set(vpx, vry, vrz, 'YXZ'); r.helico.userData.animer(frameDt, { rotor: 1, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
+      }
       if (r.jet) {
-        r.jet.visible = vehCode === 2 && Boolean(jetCode);
+        r.jet.visible = vehCode === 2 && jetCode === 1;
         if (r.jet.visible) {
           r.jet.position.copy(g.position);
           r.jet.rotation.set(vpx, vry, vrz, 'YXZ');
@@ -625,7 +632,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     return out;
   }
 
-  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
+  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 
   const ids = () => [...remotes.keys()]; // (mode tournage)

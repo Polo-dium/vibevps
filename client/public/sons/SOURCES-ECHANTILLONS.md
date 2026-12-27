@@ -7,7 +7,6 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `arbre-chute` | G26-24-Tree Crashes.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/438343/ | coup, 2.60 s |
 | `arbre-craque` | Wood Break.boaay by BOAAY — https://freesound.org/people/BOAAY/sounds/520720/ | coup, 1.70 s |
 | `branches` | forest light wind through bare trees winter GREAT FOR FALLING SNOW.flac by kyles — https://freesound.org/people/kyles/sounds/637566/ | boucle, 8.60 s |
-
 | `burin` | Rock hits with hammer by SomeHumbleOnion — https://freesound.org/people/SomeHumbleOnion/sounds/587904/ | pas, 3 pas |
 | `cartouche-tube` | shell load.ogg by CeebFrack — https://freesound.org/people/CeebFrack/sounds/108793/ | extrait, 0.32 s |
 | `casse-bois-0` | Chairs Break, Crash, pieces move.wav by issalcake — https://freesound.org/people/issalcake/sounds/115919/ | coup, 1.80 s |
@@ -42,6 +41,9 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |
 | `feuilles` | Leaves Rustling in Wind - Zoom H6.wav by lunchmoney — https://freesound.org/people/lunchmoney/sounds/378725/ | boucle, 8.60 s |
 | `four-ouvre` | Rock destroy by Bertsz — https://freesound.org/people/Bertsz/sounds/524312/ | coup, 2.40 s |
+| `helico-bord` | Helicopter interior of a Robinson by geoffvt — https://freesound.org/people/geoffvt/sounds/862786/ | boucle, 9.60 s |
+| `helico-dehors` | UH‑60 Black Hawk Helicopter Hover Loop 1 by qubodup — https://freesound.org/people/qubodup/sounds/854493/ | boucle, 2.50 s |
+| `helico-demarre` | Helicoptere_Start, idle.wav by nicotep — https://freesound.org/people/nicotep/sounds/559340/ | extrait, 9.00 s |
 | `interphone` | R04-26-Apartment Buzzer.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/479977/ | coup, 0.45 s |
 | `klaxon` | Car Honking by MicktheMicGuy — https://freesound.org/people/MicktheMicGuy/sounds/434878/ | coup, 0.85 s |
 | `lame` | swosh swinging sword 37.flac by qubodup — https://freesound.org/people/qubodup/sounds/60024/ | coup, 0.50 s |

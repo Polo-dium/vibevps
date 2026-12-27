@@ -183,7 +183,7 @@ export function setupWs(httpServer) {
         const vpx = Number(msg.vpx), vrz = Number(msg.vrz);
         me.vpx = Number.isFinite(vpx) ? vpx : 0;
         me.vrz = Number.isFinite(vrz) ? vrz : 0;
-        me.vjet = me.veh === 2 && msg.vjet ? 1 : 0;
+        me.vjet = me.veh === 2 ? (msg.vjet === 2 ? 2 : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = hélicoptère
         if (me.vjet) me.lastJetAt = Date.now();
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
@@ -584,7 +584,7 @@ export function setupWs(httpServer) {
         const planeId = String(msg.id ?? '').slice(0, MAX_PLANE_ID_LEN);
         if (!planeId) return;
         const x = Number(msg.x), z = Number(msg.z), ry = Number(msg.ry);
-        if (![x, z, ry].every((v) => Number.isFinite(v) && Math.abs(v) < 2000)) return;
+        if (![x, z, ry].every((v) => Number.isFinite(v) && Math.abs(v) < 40000)) return; // (Bron est à 9 km : refusé, l'avion reposé restait « pris » pour les autres)
         let entry = planes.get(planeId);
         if (!entry) { entry = { x: null, z: null, ry: null, heldBy: null }; planes.set(planeId, entry); }
         entry.x = x; entry.z = z; entry.ry = ry; entry.heldBy = null;

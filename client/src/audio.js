@@ -868,6 +868,19 @@ export const audio = {
       });
       return;
     }
+    if (kind === 'helico') { // rotor : boucles enregistrées (dehors, cabine), et par-dessous un claquement de pales réglé sur le régime
+      const src = ctx.createBufferSource(); src.buffer = noiseBuffer; src.loop = true; const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 260; filter.Q.value = 1.2;
+      const bat = ctx.createGain(); bat.gain.value = 0.5; const osc = ctx.createOscillator(), prof = ctx.createGain(); osc.type = 'sawtooth'; osc.frequency.value = 4; prof.gain.value = -0.5; osc.connect(prof).connect(bat.gain);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, ctx.currentTime); src.connect(filter).connect(bat).connect(g).connect(master);
+      const osc2 = ctx.createOscillator(), whineGain = ctx.createGain(); osc2.type = 'triangle'; osc2.frequency.value = 220; whineGain.gain.value = 0.0001; osc2.connect(whineGain).connect(master); src.start(); osc.start(); osc2.start();
+      const E = this._engine = { kind, src, filter, g, osc, osc2, whineGain, bord: 0, conscience: 1, n: 0, tH: ctx.currentTime };
+      jouer('helico-demarre', { vol: 0.35 });
+      Promise.all(['helico-dehors', 'helico-bord'].map((n) => echantillon(n))).then((bufs) => {
+        if (this._engine !== E || bufs.some((b) => !b)) return; const out = ctx.createGain(); out.gain.value = 1; out.connect(master); E.autoOut = out; E.hel = {};
+        E.auto = [['dehors', 1.9], ['bord', 9]].map(([nom, duree], i) => { const s = ctx.createBufferSource(); s.buffer = bufs[i]; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + duree; const v = ctx.createGain(); v.gain.value = 0; s.connect(v).connect(out); s.start(0, 0.3); return (E.hel[nom] = { s, g: v }); });
+      });
+      return;
+    }
     if (kind === 'deuxtemps') {
       // DEUX-TEMPS de motoneige (Polo : « un variateur, pas de rapports, et
       // que ça hurle ») : deux dents de scie désaccordées + un carré à
@@ -1039,6 +1052,12 @@ export const audio = {
         });
         this._engine.nextCrackle = ctx.currentTime + 0.08 + Math.random() * (0.28 - power * 0.15);
       }
+      return;
+    }
+    if (this._engine.kind === 'helico') { // k = vitesse, throttle = effort du rotor ; il prend ses tours en ~3 s
+      const E = this._engine, t = ctx.currentTime, c = Math.max(0, Math.min(1, Number(throttle) || 0)); E.n = Math.min(1, E.n + Math.min(0.1, t - E.tH) / 3.2); E.tH = t; const n = E.n, dehors = E.bord ? 0.3 : 1;
+      E.osc.frequency.setTargetAtTime(3 + 18.5 * n, t, 0.1); E.filter.frequency.setTargetAtTime(180 + 160 * c + 120 * k, t, 0.1); E.g.gain.setTargetAtTime(n * (0.05 + 0.075 * c) * (E.bord ? 0.75 : 1), t, 0.1); E.osc2.frequency.setTargetAtTime(180 + 720 * n, t, 0.3); E.whineGain.gain.setTargetAtTime(0.0035 * n, t, 0.2);
+      if (E.hel) for (const [nom, v] of [['dehors', dehors * n * n * (0.42 + 0.34 * c)], ['bord', (E.bord ? 1 : 0) * n * (0.42 + 0.2 * c + 0.15 * k)]]) { E.hel[nom].g.gain.setTargetAtTime(v, t, 0.12); E.hel[nom].s.playbackRate.setTargetAtTime(0.55 + 0.42 * n + 0.05 * c, t, 0.15); }
       return;
     }
     if (this._engine.kind === 'deuxtemps') {

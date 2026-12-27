@@ -37,12 +37,13 @@ export function createVersChamonix(ctx, { controls, camera }) {
 
   function releve(autre) {
     const v = avion(), p = controls.position; if (!v) return null;
-    return { porte: 'alpes', jet: !!v.jet, p: passer(monde, autre, [p.x, p.y, p.z]), o: v.orientation?.toArray(), v: v.speed, g: v.throttle, tp: v.thirdPerson !== false, cap: v.heading, date: Date.now() };
+    return { porte: 'alpes', jet: !!v.jet, hel: !!v.helico, p: passer(monde, autre, [p.x, p.y, p.z]), o: v.orientation?.toArray(), v: v.speed, g: v.throttle, tp: v.thirdPerson !== false, cap: v.heading, date: Date.now() };
   }
   function arriver(e) {
     if (!Array.isArray(e?.p)) return; const [x, , z] = e.p, y = Math.max(e.p[1], (ctx.terrainHeight?.(x, z) ?? 0) + 60);
-    ctx.alpes.charger(); const F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, e.jet === false ? 0xd8432f : 0xb8c5d2, { jet: e.jet !== false, libre: true, discret: true });
+    ctx.alpes.charger(); const F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, e.jet === false ? 0xd8432f : 0xb8c5d2, { jet: e.jet !== false && !e.hel, helico: !!e.hel, libre: true, discret: true });
     F.groupe.position.set(x, y, z); controls.teleport(x, y, z); F.piloter(); controls.teleport(x, y, z); const v = controls.vehicle; if (!v) return;
+    if (e.hel) { v.rotor = 1; const c = e.cap ?? 0; controls.vitesse.set(-Math.sin(c) * (e.v ?? 0), 0, -Math.cos(c) * (e.v ?? 0)); }
     v.speed = e.v ?? 250; v.throttle = e.g ?? 0.8; v.thirdPerson = e.tp !== false;
     if (e.o) { v.orientation = new THREE.Quaternion().fromArray(e.o); const r = new THREE.Euler().setFromQuaternion(v.orientation, 'YXZ'); v.heading = r.y; v.pitch = r.x; v.roll = r.z; }
     if (nuage || voile) { voile = 1; vise = 0; }

@@ -1,7 +1,7 @@
 import { state } from '../state.js';
 import { EN, setLang } from '../i18n.js';
 import { afficherChronos } from '../chrono.js';
-import { fovH, setFovH, fovDefaultH, FOV_MIN, FOV_MAX } from '../player/fov.js';
+import { fovBordH, fovH, setFovBordH, setFovH, fovDefaultH, FOV_BORD_MAX, FOV_MIN, FOV_MAX } from '../player/fov.js';
 
 // COMMANDES RECONFIGURABLES (clavier) + réglages de la manette.
 //
@@ -188,6 +188,8 @@ export function createBindings({ toast } = {}) {
           <section><h3>Affichage</h3>
             <label class="pad-opt">Champ de vision <b id="fov-v" data-noi18n>${fovH()}°</b>
               <input type="range" id="fov-r" min="${FOV_MIN}" max="${FOV_MAX}" step="1" value="${fovH()}"></label>
+            <label class="pad-opt">Champ à bord <b id="fovb-v" data-noi18n>${fovBordH()}°</b>
+              <input type="range" id="fovb-r" min="${FOV_MIN}" max="${FOV_BORD_MAX}" step="1" value="${fovBordH()}"></label>
             <p class="pad-state">Comme CoD : 60 à 120 (${fovDefaultH()} par défaut). Plus large = on voit plus sur les côtés ; l'arme garde sa taille.</p>
           </section>
         </div>
@@ -252,6 +254,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#fov-r').oninput = (e) => {
       overlay.querySelector('#fov-v').textContent = `${setFovH(Number(e.target.value))}°`;
     };
+    overlay.querySelector('#fovb-r').oninput = (e) => { overlay.querySelector('#fovb-v').textContent = `${setFovBordH(Number(e.target.value))}°`; };
     overlay.querySelector('#pad-inv').onchange = (e) => { pad.invertY = e.target.checked; savePad(); };
   }
   function toggle(show = !open) {

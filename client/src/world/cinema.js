@@ -47,8 +47,8 @@ export function createCinema(ctx, { controls, ui, corps }) {
 
   function sujet(dt) {
     const v = controls.vehicle, p = controls.position, g = v?.plane ? 'avion' : v ? 'auto' : 'pied'; if (g !== genre) { genre = g; tirer = tirage(Object.keys(PLANS[g])); plan = null; der.set(1e9, 0, 0); }
-    S.L = g === 'avion' ? (v.jet ? 15.3 : v.remoteControl ? 2.2 : 9) : g === 'auto' ? (v.moto || v.bike ? 2.3 : 4.5) : 1.75;
-    S.P.set(p.x, p.y + (g === 'avion' ? (v.jet ? 2.1 : 1) : g === 'auto' ? 0.7 : 0.95), p.z);
+    S.L = g === 'avion' ? (v.jet ? 15.3 : v.helico ? 14 : v.remoteControl ? 2.2 : 9) : g === 'auto' ? (v.moto || v.bike ? 2.3 : 4.5) : 1.75;
+    S.P.set(p.x, p.y + (g === 'avion' ? (v.jet || v.helico ? 2.1 : 1) : g === 'auto' ? 0.7 : 0.95), p.z);
     if (ctx.selfPose?.x != null && g === 'pied') S.P.set(ctx.selfPose.x, ctx.selfPose.y + 0.95, ctx.selfPose.z);
     const saut = der.distanceToSquared(S.P) > (60 + 900 * dt) ** 2; if (saut) { plan = null; S.V.set(0, 0, 0); } else if (dt > 0) S.V.lerp(v0.copy(S.P).sub(der).divideScalar(dt), 1 - Math.exp(-5 * dt)); der.copy(S.P); S.v = S.V.length();
     if (g === 'avion' && v.orientation) q.copy(v.orientation); else { const cap = v ? v.heading ?? controls.yaw : S.v > 0.8 ? Math.atan2(-S.V.x, -S.V.z) : ctx.selfPose?.yaw ?? controls.yaw; q.setFromEuler(eu.set(v?.slopePitch ?? 0, cap, v?.slopeRoll ?? 0)); }

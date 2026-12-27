@@ -154,7 +154,7 @@ import { createClips } from './clips.js';
 import { createDriveFx } from './world/driveFx.js';
 import { rescaleOsm } from '../../shared/osmScale.js';
 import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
-import { initFov, updateViewmodelFov } from './player/fov.js';
+import { initFov, setFovBordH, updateViewmodelFov } from './player/fov.js';
 import { markSousSol } from './world/charite.js';
 import { markCouverts } from './world/couverts.js';
 import { VMAX_BOITE } from './player/boite.js';
@@ -751,7 +751,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
+      if (!car.bike) { audio.engineStart(car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -1515,6 +1515,7 @@ async function boot() {
     window.__game.lodEntries = lodEntries; // empreinte du monde (bancs)
     window.__game.weapon = weapon;
     window.__game.net = net;
+    Object.assign(window.__game, { state, fovBord: setFovBordH });
   }
   let lastHit = { id: null, headshot: false, at: 0 }; // pour le son d'élimination
   const gore = createGore(scene, { groundAt: (x, z) => ctx.terrainHeight?.(x, z) ?? 0 });
@@ -1550,7 +1551,7 @@ async function boot() {
   const planeRaycaster = new THREE.Raycaster();
   ctx.onPlaneVolley = (origins, direction, aircraft) => {
     if (state.overlayOpen || state.photoMode || state.sanctuary) return;
-    const range = aircraft.jet ? 520 : 280;
+    const range = aircraft.helico ? 700 : aircraft.jet ? 520 : 280;
     const hitObjects = new Set();
     let relayEnd = null;
     for (const origin of origins) {
@@ -1563,7 +1564,7 @@ async function boot() {
         const hit = hits[0];
         end = hit.point.clone();
         hit.aircraft = true;
-        hit.jet = Boolean(aircraft.jet);
+        hit.jet = Boolean(aircraft.jet || aircraft.helico);
         if (!hitObjects.has(hit.object)) {
           hitObjects.add(hit.object);
           hit.object.userData.onHit?.(hit);
@@ -3042,7 +3043,7 @@ async function boot() {
       else capture.toggleMode(true);
     }
     if (e.code === 'KeyJ') toggleJetpack();
-    if (e.code === 'KeyK' && controls.vehicle?.jet) controls.dropPlaneBomb();
+    if (e.code === 'KeyK' && (controls.vehicle?.jet || controls.vehicle?.helico)) controls.dropPlaneBomb();
     if (e.code === 'F9') { e.preventDefault(); if (!e.repeat) ctx.cinema?.basculer(); }
     if (e.code === 'KeyH' && ctx.cinema?.on) ctx.cinema.suivant();
     else if (e.code === 'KeyH' && controls.vehicle?.plane) {
@@ -3395,7 +3396,7 @@ async function boot() {
     // Moteur de la décapotable : la hauteur suit la vitesse
     if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
     else if (state.driving) {
-      const engineTopSpeed = controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
+      const engineTopSpeed = controls.vehicle?.helico ? 82 : controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),
         controls.vehicle?.throttle

@@ -20,6 +20,9 @@ const D = Math.PI / 180;
 const toV = (h) => (2 * Math.atan(Math.tan((h * D) / 2) / (4 / 3))) / D;
 const toH = (v) => (2 * Math.atan(Math.tan((v * D) / 2) * (4 / 3))) / D;
 
+// CHAMP À BORD (27/12/2026, Polo : « pousser la fov jusqu'à 170 dans le cockpit ») : réglage à part, avions et voitures vus de
+// l'intérieur. Au-delà de ~150 le milieu de l'image devient minuscule (projection plate) : c'est voulu, à chacun son goût.
+export const FOV_BORD_MAX = 170; const KEY_BORD = 'lyon_fov_bord'; let bordH = null, reel = false;
 let refV = 75, userH = null, cam = null;
 let canApply = () => true;
 
@@ -32,9 +35,15 @@ export function initFov(camera, ref, { applicable } = {}) {
   const q = Number(new URLSearchParams(location.search).get('fov'));
   if (q >= FOV_MIN && q <= FOV_MAX) s = q;
   userH = s >= FOV_MIN && s <= FOV_MAX ? s : null;
+  let b = NaN; try { b = Number(localStorage.getItem(KEY_BORD)); } catch { /* */ } const qb = Number(new URLSearchParams(location.search).get('fovbord')); if (qb) b = qb; bordH = b >= FOV_MIN && b <= FOV_BORD_MAX ? b : null;
   camera.fov = baseFov();
   camera.updateProjectionMatrix();
 }
+
+/** champ VERTICAL à bord ; null = pas réglé (celui d'à pied) */
+export const bordFov = () => (bordH != null ? toV(bordH) : null);
+export const fovBordH = () => Math.round(bordH ?? fovH());
+export function setFovBordH(h) { bordH = Math.max(FOV_MIN, Math.min(FOV_BORD_MAX, Math.round(h))); try { localStorage.setItem(KEY_BORD, String(bordH)); } catch { /* */ } return bordH; }
 
 /** Champ VERTICAL de base (réglage du joueur, sinon celui d'origine). */
 export function baseFov() { return userH != null ? toV(userH) : refV; }
@@ -93,7 +102,7 @@ function sansNeige(o) {
  *  porte la caméra (armes changées, objets ajoutés) et calcule k. */
 export function updateViewmodelFov() {
   if (!cam) return;
-  k = Math.abs(cam.fov - refV) < 0.01 ? 1
+  k = reel || Math.abs(cam.fov - refV) < 0.01 ? 1
     : Math.tan((cam.fov * D) / 2) / Math.tan((refV * D) / 2);
   for (const c of cam.children) c.traverse((o) => { if (o.material) sansNeige(o); });
   if (k === 1 && loupe === 1) return;
@@ -106,11 +115,12 @@ export function updateViewmodelFov() {
 
 /** En vol à bord : le plan proche recule à 1 m pour que des montagnes à 100 km ne papillotent plus ; l'habitacle, à 30 cm
  *  de l'œil, est agrandi `n` fois autour de l'œil le temps du dessin — projeté, c'est exactement la même image. */
-export function setLoupe(n, groupe) {
-  loupe = n; if (n === 1 || !groupe) return;
+export function setLoupe(n, groupe, aBord = false) {
+  reel = aBord; loupe = n; // (à bord d'un avion, les mains gardent l'échelle des commandes qu'elles tiennent)
+  if (n === 1 || !groupe) return;
   groupe.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && !o.userData.vmFov) { o.userData.vmLoupe = true; hook(o); } });
 }
 
 /** Facteur d'écrasement en x, y des objets portés par la caméra (1 au champ d'origine) :
  *  pour poser une main de la vue subjective sur un objet du MONDE (guidon), viser (x / k, y / k, z). */
-export const viewmodelK = () => k;
+export const viewmodelK = () => (reel ? 1 : k);
