@@ -362,9 +362,11 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
   let wu = 0, wv = 0; // coin de la fenêtre en cours (figé le temps d'un tour)
   const half = Math.ceil(reach / cell);
   function startWindow(pos) { wu = toU(pos.x) - half; wv = toV(pos.z) - half; band = 0; }
+  const hauteurs = { tex: rtH.texture, bound, base: BASE };
   const api = {
     size, cell, rtH, rtS, stats, reach,
     get ready() { return ready; },
+    get hauteurs() { return ready ? hauteurs : null; }, // (pluie et neige : rien sous un toit, world/precipitations.js)
     // d = direction VERS la lumière (monde), k = force 0..1, pos = joueur ;
     // near = cadre de la vraie carte d'ombre { x, z, r, keep }
     // ao = force de l'occlusion du ciel 0..1

@@ -19,7 +19,7 @@ export const VUES = {
   jour0: [[0, 3.3, -3.42], [0.6, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour1: [[0, 3.3, -3.42], [1.0, -0.9], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour2: [[0, 3.3, -3.42], [1.5, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour3: [[0, 3.3, -3.42], [-0.6, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour4: [[0, 3.3, -3.42], [-1.0, -0.9], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour5: [[0, 3.3, -3.42], [-1.5, -0.7], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour6: [[0, 3.3, -3.42], [0, -1.1], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }], jour7: [[0, 3.3, -3.42], [2.2, -0.6], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 98 }],
   bordarriere: [[0, 3.3, -3.42], [2.5, -0.1], { bord: 1, train: 1, gaz: 0.7, y: 420, fov: 75 }],
 };
-const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await b.newPage({ viewport: { width: 1200, height: 700 } });
 page.on('pageerror', (e) => console.log('ERREUR', e.message)); page.on('console', (m) => { if (m.type() !== 'log') console.log(m.text().slice(0, 400)); });
 await page.goto(`${arg('url', 'http://localhost:5173')}/banc-rafale.html?palier=${arg('palier', 'moyen')}${arg('query', '')}`, { timeout: 150000 });
@@ -30,4 +30,4 @@ for (const [nom, v] of Object.entries(VUES)) {
   console.log('✔', nom, JSON.stringify(await page.evaluate(() => window.infos())));
 }
 if (arg('eval', '')) console.log(JSON.stringify(await page.evaluate(fs.readFileSync(arg('eval'), 'utf8'))));
-await b.close();
+for (const [k, v] of Object.entries(await page.evaluate(() => window.__S ?? {}))) fs.writeFileSync(`${OUT}/${k}.jpg`, Buffer.from(v.split(',')[1], 'base64')); await b.close();

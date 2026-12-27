@@ -19,6 +19,8 @@ import { buildCielSeul } from './world/cielSeul.js';
 import { createAlpes } from './world/alpes.js';
 import { createVersChamonix } from './world/versChamonix.js';
 import { createHauteCiel } from './world/hauteCiel.js';
+import { createEjection } from './world/ejection.js';
+import { createCinema } from './world/cinema.js';
 import { createBron } from './world/bron.js';
 import { createVoyages } from './world/voyages.js';
 import { indigo, meteoEnBas } from './world/hauteur.js';
@@ -380,7 +382,7 @@ async function boot() {
   // lumière de fin d'averse. Uniquement des lerps de plus par frame.
   const ENV_STORM = {
     top: new THREE.Color(0x2c333d), mid: new THREE.Color(0x56606b),
-    horizon: new THREE.Color(0xd2bc98), fog: new THREE.Color(0x8a9199),
+    horizon: new THREE.Color(0xb4b3aa), fog: new THREE.Color(0x8a9199),
     hemiSky: new THREE.Color(0x9aa6b4), sun: new THREE.Color(0xffd9a8),
   };
   // CIEL COUVERT LYONNAIS (« gris », sans averse) : plafond gris perle,
@@ -772,7 +774,7 @@ async function boot() {
           if (group.quaternion) fwd.applyQuaternion(group.quaternion);
           fwd.multiplyScalar((car.speed ?? 0) * 0.6);
           controls.startSkydive(fwd.x, Math.min(0, fwd.y), fwd.z);
-          ui.toast('🪂 Chute libre ! ESPACE (ou SAUTER) pour ouvrir le parachute…');
+          if (!ctx.ejection?.enCours) ui.toast('🪂 Chute libre ! ESPACE (ou SAUTER) pour ouvrir le parachute…');
         }
       }
     },
@@ -873,7 +875,7 @@ async function boot() {
 
   // en montagne le ciel enveloppe l'horizon des Alpes (45 km)
   const sky = buildSky(scene, ctx.ville ? 70000 : ctx.worldBound ? ctx.worldBound * 1.7 : 470);
-  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0), Math.max(ctx.auDessus ?? 0, Math.min(1, (ctx.dansNuage ?? 0) * 2.2))));
+  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0), ctx.auDessus ?? 0, ctx.cumulusPeints ?? 1));
 
   // Interpolation de toute l'ambiance (ciel, brume, lumières, soleil/lune)
   // selon la phase du cycle. Appelée à chaque frame : uniquement des lerps.
@@ -949,16 +951,12 @@ async function boot() {
     u.moonDir.value.copy(env.sunDir).multiplyScalar(-1).normalize();
 
     // Brume + fond raccordés à l'horizon
-    const dansNuage = Math.min(1, (ctx.dansNuage ?? 0) * 2.2);
-    u.astres.value = 1 - dansNuage;
+    u.astres.value = 1;
     _envColor.copy(ENV_NIGHT.fog).lerp(ENV_DAY.fog, daylight).lerp(DUSK_TINT, dusk * 0.18);
     if (sk > 0.001) _envColor.lerp(_stormColor.copy(ENV_STORM.fog).multiplyScalar(sLum), sk * 0.8);
     if (ok > 0.001) _envColor.lerp(_stormColor.copy(ENV_GRIS.fog).multiplyScalar(sLum), ok);
     scene.fog.color.copy(_envColor);
     scene.background.copy(_envColor);
-    // (le dôme écrit ses couleurs telles quelles : sans la cible HDR du palier Élevé, on lui donne le gris déjà encodé)
-    if (dansNuage > 0.001 && !post.sceneTarget?.()) _envColor.convertLinearToSRGB();
-    if (dansNuage > 0.001) for (const c of [u.topColor, u.midColor, u.horizonColor, u.sunTint]) c.value.lerp(_envColor, dansNuage); // (en traversant la couche : blanc partout, hauteCiel.js)
 
     // Lumières
     hemi.color.copy(ENV_NIGHT.hemiSky).lerp(ENV_DAY.hemiSky, daylight);
@@ -1098,7 +1096,7 @@ async function boot() {
     halo.position.copy(sunMesh.position);
     halo.scale.setScalar(220 * astroScale);
     // (ciel couvert ou dans la couche : plus de disque à travers les nuages)
-    const net = 1 - Math.min(1, Math.max(env.overcast ?? 0, env.storm ?? 0, ctx.dansNuage ?? 0) * 1.25);
+    const net = 1 - Math.min(1, Math.max(env.overcast ?? 0, env.storm ?? 0) * 1.25);
     sunMesh.material.opacity = net; if (net < 0.02) sunMesh.visible = false;
     halo.material.opacity = Math.max(0, Math.min(1, elev * 3 + 0.25)) * (0.25 + 0.75 * net);
     halo.visible = sunMesh.visible;
@@ -1838,6 +1836,8 @@ async function boot() {
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
   try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
   try { ctx.alpes = createAlpes(ctx, { renderer, scene, camera, controls, qualite: () => quality.level }); } catch (e) { console.warn('[alpes]', e); }
+  createEjection(ctx, { scene, camera, controls, audio, ui }); // siège éjectable du Rafale
+  createCinema(ctx, { controls, ui, corps: () => selfBody.load() }); // caméra cinéma (F9)
   if (ctx.couronne || ctx.alpes) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
   if (ctx.couronne) try { ctx.bron = createBron(ctx, { renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[bron]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
@@ -1958,7 +1958,8 @@ async function boot() {
 
   // Ambiance : averses partagées (Date.now), mouettes/traînées/fumées, et
   // la Fête des Lumières une nuit sur trois.
-  createWeather(ctx, { audio, camera });
+  createWeather(ctx, { audio, camera, renderer, palier: () => quality.level,
+    habitacle: () => { const v = controls.vehicle; return v && !v.thirdPerson && !v.moto && !v.bike && !v.remoteControl && !ctx.cameraLibre ? (v.plane ? 2.4 : 1.7) : 0; } }); // (à bord : ni pluie ni neige entre l'œil et la vitre)
   createSkylife(ctx);
   createFete(ctx, { notify: ui.toast });
 
@@ -2181,6 +2182,7 @@ async function boot() {
   // Lieux en haute fidélité : la zone du Roi de la colline sert de porte
   // d'entrée. `ctx.teleport` est le seul crochet dont hifi.js a besoin.
   ctx.teleport = (x, y, z, ry) => controls.teleport(x, y, z, ry);
+  ctx.vitesseMonde = controls.vitesse; // (m/s, monde)
   const hifi = createHiFi(ctx, { notify: ui.toast });
   if (window.__game) window.__game.hifi = hifi; // hook de debug (?debug)
   // Matchs de l'arène : bots, modes, équipes — arbitrés par le serveur
@@ -2865,7 +2867,7 @@ async function boot() {
         // part en balistique et explose, la voile s'ouvre toute seule.
         if (msg.hp <= 35 && controls.vehicle?.plane &&
             !controls.vehicle.remoteControl && ctx.ejectPlane) {
-          ctx.ejectPlane();
+          ctx.ejectPlane(true);
           controls.openParachute();
           ui.toast('💥 Avion criblé ! Éjection d’urgence — voile déployée.');
           audio.crash();
@@ -3041,7 +3043,9 @@ async function boot() {
     }
     if (e.code === 'KeyJ') toggleJetpack();
     if (e.code === 'KeyK' && controls.vehicle?.jet) controls.dropPlaneBomb();
-    if (e.code === 'KeyH' && controls.vehicle?.plane) {
+    if (e.code === 'F9') { e.preventDefault(); if (!e.repeat) ctx.cinema?.basculer(); }
+    if (e.code === 'KeyH' && ctx.cinema?.on) ctx.cinema.suivant();
+    else if (e.code === 'KeyH' && controls.vehicle?.plane) {
       const camMode = controls.togglePlaneCamera();
       const camLabels = {
         sol: '📷 Vue du pilote au sol',
@@ -3089,7 +3093,7 @@ async function boot() {
     createTouchControls({
       controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
       throwNade: (k) => ctx.throwNade?.(k),
-      toggleWalkView,
+      toggleWalkView, cinema: () => ctx.cinema?.basculer(),
       inArena: () => Boolean(ctx.inHiFi),
       jetpack: () => toggleJetpack(),
       jetpackGuns,
@@ -3271,6 +3275,7 @@ async function boot() {
     if (nv >= full - 1) fin();
     else if (nv > viewCap + 10) { viewCap = nv; applyViewDistance(quality.preset); }
   }
+  const _oeilP = new THREE.Vector3(), _oeilQ = new THREE.Quaternion(), _portes = []; let _oeilF = null; // (caméra libre)
   function loop() {
     requestAnimationFrame(loop);
     if (cadre.pause) return; // monde prêt, caché derrière un autre (cadre.js)
@@ -3340,8 +3345,10 @@ async function boot() {
           : (state.boombox && boomMode === 'held') ? 'boombox' : 'idle';
     // bras lisibles la nuit et dans l'arène (lumière d'appoint, arms.js)
     arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
-    arms.setHold(ctx.armsHold);
-    arms.update(dt, armMode, controls.isMoving(), weapon.holder);
+    // (en avion, les prises sont posées par aviation.js, plus bas dans l'image : lues ici, elles avaient une image de
+    //  retard — 3 m à 700 km/h, et les mains disparaissaient en vol)
+    const mainsTard = !!controls.vehicle?.plane && !rcSolView;
+    if (!mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     jetpackGuns.update(dt);
     // Enceinte : posée au sol, dans le panier du Vélo'v, ou tenue en main
     // (jamais flottante devant la caméra en jetpack/avion). Posée, son
@@ -3379,6 +3386,7 @@ async function boot() {
     if (banc?.upd) {
       for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }
     } else for (const u of ctx.updatables) u(dt);
+    if (mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     banc?.marque('animations du monde');
 
     // L'arme range la bombe (et inversement)
@@ -3597,13 +3605,16 @@ async function boot() {
     const follow = chase.begin(dt, ((walkView || emotes.vue) && selfBody.ready &&
       canFollow(ctx, state, controls, state.boombox && boomMode === 'held')) || (tournageDos && selfBody.ready), speed);
     if (follow) arms.setVisible(false);
-    selfBody.update(dt, follow);
+    selfBody.update(dt, follow || !!ctx.cinema?.on);
     blobs?.update();
     killcam.update(); // après controls/remotes : rejoue la scène si besoin
     ui.setCompass(camera.rotation.y);
     if (!VILLE) tutorial.update(controls.position, ARCADE);
     banc?.marque('lumière et interface');
     freezer.update(); // après toutes les animations de la frame, avant le rendu
+    // CAMÉRA LIBRE (éjection, caméra cinéma) : l'œil du joueur est emprunté le temps du rendu, puis remis
+    const libre = ctx.cameraLibre && !state.killcam && !state.photoMode ? ctx.cameraLibre : null;
+    if (libre) { _portes.length = 0; for (const c of camera.children) if (c.visible && !c.isLight) { c.visible = false; _portes.push(c); } _oeilP.copy(camera.position); _oeilQ.copy(camera.quaternion); _oeilF = [camera.fov, camera.near, camera.zoom]; libre(camera, dt); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
     // avatars hors champ ou trop loin : pas envoyés au GPU (marge plus large
     // au palier Élevé, où ils portent une ombre qui peut entrer dans l'image)
     camera.updateMatrixWorld();
@@ -3618,6 +3629,7 @@ async function boot() {
     if (viewCap) leverBrume();
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     if (!state.tournage) retros.render(); // (avant la brume : l'œil y est reposé juste après)
+    ctx.nuages?.rendre(quality.level, dt); // (world/nuagesVol.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
@@ -3629,6 +3641,7 @@ async function boot() {
     } finally {
       interieurs.apres();
       chase.end(); // les entrées entre deux images repartent des yeux
+      if (libre) { libre.fin?.(); for (const c of _portes) c.visible = true; camera.position.copy(_oeilP); camera.quaternion.copy(_oeilQ); [camera.fov, camera.near, camera.zoom] = _oeilF; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
     }
     banc?.marque('envoi du rendu');
     clips.capture(); // image tout juste rendue → encodeur (clips.js)

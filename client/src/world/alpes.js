@@ -132,18 +132,19 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
     const m = new THREE.Mesh(geos[1], mat); m.name = 'alpes-pres'; m.visible = false; mettre(m);
     return { m, geos, pos, nor, U: U1, h: new Float32Array(N * N), cle: -1, pret: false, f: 1 };
   }
-  function remplir(P, i, j, B, im) { // B : 131 × 131 hauteurs, une maille de marge
+  // (par tranches : un carreau d'un bloc coûtait 15 à 80 ms, une fois par seconde à Mach 1 — les à-coups du vol, 27/12/2026)
+  function* remplir(P, i, j, B, im) { // B : 131 × 131 hauteurs, une maille de marge
     const A = P.pos.array, Q = P.nor.array, ox = X0 + i * TUILE, oz = Z0 + j * TUILE; let mn = 1e9, mx = -1e9; const bordTrou = aLyon ? Math.max(Math.abs(ox + TUILE / 2), Math.abs(oz + TUILE / 2)) < TROU + TUILE : Math.hypot((ox + TUILE / 2) * R.sx + R.tx, (oz + TUILE / 2) * R.sz + R.tz) < CHAMONIX.demi * 1.42 + TUILE;
     if (bordTrou) { const avant = altitudeBrute; altitudeBrute = (x, z) => { const u = (x - ox) / PAS + 1, v = (z - oz) / PAS + 1; return u >= 0 && v >= 0 && u <= MARGE - 1 && v <= MARGE - 1 ? bil(B, MARGE, u, v, MARGE) : avant(x, z); };
-      const E = new Float32Array(B.length); for (let b = 0; b < MARGE; b++) for (let a = 0; a < MARGE; a++) E[b * MARGE + a] = raccord(ox + (a - 1) * PAS, oz + (b - 1) * PAS, B[b * MARGE + a]); altitudeBrute = avant; B = E; }
-    for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
+      const E = new Float32Array(B.length), locale = altitudeBrute; for (let b = 0; b < MARGE; b++) { for (let a = 0; a < MARGE; a++) E[b * MARGE + a] = raccord(ox + (a - 1) * PAS, oz + (b - 1) * PAS, B[b * MARGE + a]); if (b % 8 === 7) { altitudeBrute = avant; yield; altitudeBrute = locale; } } altitudeBrute = avant; B = E; }
+    for (let b = 0; b < N; b++) { if (b % 24 === 23) yield; for (let a = 0; a < N; a++) {
       const k = b * N + a, q = (b + 1) * MARGE + a + 1, y = B[q], dx = (RELIEF * (B[q + 1] - B[q - 1])) / (2 * PAS), dz = (RELIEF * (B[q + MARGE] - B[q - MARGE])) / (2 * PAS), l = Math.hypot(dx, 1, dz);
       A[k * 3] = (a * PAS - TUILE / 2) * R.sx; A[k * 3 + 1] = P.h[k] = y; A[k * 3 + 2] = (b * PAS - TUILE / 2) * R.sz; Q[k * 4] = (-dx / l) * 127; Q[k * 4 + 1] = 127 / l; Q[k * 4 + 2] = (-dz / l) * 127; if (y < mn) mn = y; if (y > mx) mx = y;
-    }
+    } }
     [(t) => t, (t) => (N - 1) * N + t, (t) => t * N, (t) => t * N + N - 1].forEach((f, e) => { for (let t = 0; t < N; t++) { const k = f(t), s = NV + e * N + t; A[s * 3] = A[k * 3]; A[s * 3 + 1] = A[k * 3 + 1] - JUPE; A[s * 3 + 2] = A[k * 3 + 2]; Q.copyWithin(s * 4, k * 4, k * 4 + 4); } });
     P.pos.needsUpdate = P.nor.needsUpdate = true; for (const g of P.geos) { g.boundingSphere.center.set(0, (mn + mx) / 2, 0); g.boundingSphere.radius = Math.hypot(TUILE / 2, TUILE / 2, (mx - mn) / 2 + JUPE); }
-    let t = P.U.uFin.value; if (t === vide) { t = P.U.uFin.value = new THREE.Texture(im); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = palier() === 'bas' ? 2 : 6; } else { t.image?.close?.(); t.image = im; }
-    t.needsUpdate = true; renderer.initTexture(t);
+    yield; let t = P.U.uFin.value; if (t === vide) { t = P.U.uFin.value = new THREE.Texture(im); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = palier() === 'bas' ? 2 : 6; } else { t.image?.close?.(); t.image = im; }
+    t.needsUpdate = true; renderer.initTexture(t); yield;
     P.m.position.set((ox + TUILE / 2) * R.sx + R.tx, R.ty, (oz + TUILE / 2) * R.sz + R.tz); P.m.updateMatrixWorld(true); P.U.uFk.value = 0; P.pret = true; P.m.visible = true; masque.image.data[j * NX + i] = 255; masque.needsUpdate = true;
   }
   const lacher = (P) => { if (P.cle < 0) return; masque.image.data[P.cle] = 0; masque.needsUpdate = true; carreaux.delete(P.cle); P.cle = -1; P.pret = false; P.m.visible = false; };
@@ -152,7 +153,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
     const cle = j * NX + i; P.cle = cle; P.pret = false; carreaux.set(cle, P); enCours++;
     try { const o = await lire(`/alpes/t/${i}_${j}.bin?v=${version}`), [z, w] = separer(o), [a, im] = await Promise.all([ouvrir(z), photo(w)]); if (P.cle !== cle) { im.close?.(); return; } aPoser.push([P, i, j, decoder(a, MARGE), im, cle]); } catch (e) { if (P.cle === cle) { carreaux.delete(cle); P.cle = -1; } echecs.set(cle, performance.now()); S.erreur = String(e); } finally { enCours--; }
   }
-  const aPoser = [];
+  const aPoser = []; let pose = null; // carreaux reçus ; celui qu'on est en train de poser
   const distance = (lx, lz, i, j) => { const x0 = X0 + i * TUILE, z0 = Z0 + j * TUILE; return Math.hypot(Math.max(x0 - lx, 0, lx - x0 - TUILE), Math.max(z0 - lz, 0, lz - z0 - TUILE)); };
   /** carreau tout entier sous le massif de Chamonix (sa page a mieux) */
   const cache = (i, j) => { if (aLyon) return false; let m = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) m = Math.max(m, Math.abs((X0 + (i + a) * TUILE) * R.sx + R.tx), Math.abs((Z0 + (j + b) * TUILE) * R.sz + R.tz)); return m < CHAMONIX.demi - 45; };
@@ -216,7 +217,8 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
     const h = p.y + (aLyon ? 0 : 1e6), on = S.etat === 'pret' && !ailleurs && (ciel || h > 250 || loin); S.montre = on; if (G.visible !== on) G.visible = on;
     eloigner(on ? Math.max(Math.abs(p.x), Math.abs(p.z)) : 0); if (!on) return;
     U.uTrou.value = aLyon && ctx.couronne?.etat === 'pret' && !caches.pays ? 1 : 0; U.uCNuit.value = lisse(0.25, 0.75, ctx.env?.night ?? 0); U.uCHiver.value = saison === 'hiver' ? 1 : saison === 'automne' ? 0.5 : 0;
-    if (aPoser.length) { const [P, i, j, B, im, cle] = aPoser.shift(); if (P.cle === cle) remplir(P, i, j, B, im); else im.close?.(); }
+    if (!pose && aPoser.length) { const [P, i, j, B, im, cle] = aPoser.shift(); if (P.cle === cle) pose = [remplir(P, i, j, B, im), P, cle]; else im.close?.(); }
+    if (pose) { const t0 = performance.now(); do { if (pose[1].cle !== pose[2] || pose[0].next().done) { pose = null; break; } } while (performance.now() - t0 < 2.5); }
     for (const P of places) if (P.pret && P.U.uFk.value < 1) P.U.uFk.value = Math.min(1, P.U.uFk.value + dt * 1.6);
     if ((t += dt) > 0.25) { t = 0; trier(); }
   });

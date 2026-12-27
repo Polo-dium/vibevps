@@ -100,6 +100,7 @@ export function updateViewmodelFov() {
   _S.makeScale(k * loupe, k * loupe, loupe); _L.makeScale(loupe, loupe, loupe);
   for (const c of cam.children) c.traverse((o) => {
     if (!o.userData.vmFov && (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !o.isSkinnedMesh) hook(o);
+    if (loupe !== 1) o.frustumCulled = false; // (à 40 cm de l'œil, devant un plan proche à 1 m : le tri effaçait les mains du pilote)
   });
 }
 

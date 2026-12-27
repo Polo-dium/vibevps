@@ -733,6 +733,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           (v.tete ??= new THREE.Vector3()).set(Math.sin(t * 61) * k, -Math.max(-0.02, Math.min(0.03, G * 0.0036)) + Math.sin(t * 83 + 1) * k, Math.max(0, G) * 0.0016);
           seatOffset.add(v.tete);
         }
+        if (v.regard) { const k = 1 - Math.exp(-9 * dt); lookYaw += (v.regard.yaw - lookYaw) * k; lookPitch += (v.regard.pitch - lookPitch) * k; } // (éjection : les yeux vont à la poignée)
         seatOffset.applyQuaternion(v.orientation);
         camera.position.copy(viewPos).add(seatOffset);
         headEuler.set(lookPitch, lookYaw, 0);
@@ -1231,6 +1232,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       vel.set(vx, vy, vz);
     },
     get skydiving() { return skydive; },
+    get vitesse() { return vel; },
     get parachuteOpen() { return parachute; },
     // Éjection d'urgence : la voile s'ouvre toute seule.
     openParachute() {
