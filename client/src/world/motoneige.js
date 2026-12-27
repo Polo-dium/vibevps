@@ -496,7 +496,7 @@ body.moto-drive .moto-btn { display: flex; }
     // neige : traces enfoncées de la chenille et des skis, gerbe derrière
     // (plein gaz : énorme ; elle retombe avec le régime, jamais d'un coup)
     const gerbe = R.air ? 0 : (thr > 0.05 ? 26 + 60 * thr * (0.4 + 0.6 * (1 - vr)) : 0) + Math.min(46, vAv * 1.5) * (0.35 + R.rpm);
-    ctx.glisse?.fx?.step(dt, { x: R.x - fx * 1.0, y: R.pose.y, z: R.z - fz * 1.0, fx, fz, vx: R.vx, vz: R.vz, air: R.air, chenille: true, brake: (frein || thr < -0.3) && vAv > 3, crash: false, impact: recu, roost: gerbe });
+    ctx.glisse?.fx?.step(dt, { x: R.x - fx * 1.0, y: R.pose.y, z: R.z - fz * 1.0, fx, fz, vx: R.vx, vz: R.vz, air: R.air, chenille: true, patins: 1.95, brake: (frein || thr < -0.3) && vAv > 3, crash: false, impact: recu, roost: gerbe });
     if (phare) phare.material.opacity = 0.5 * Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.25) * 3));
     if (state.engin) { state.engin.vry = R.yaw; state.engin.p = [R.x, R.pose.y, R.z]; }
     gate.x = c.x; gate.z = c.z; gate.label = 'E — Descendre de la motoneige';

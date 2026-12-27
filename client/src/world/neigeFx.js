@@ -141,10 +141,11 @@ export function createNeigeFx(ctx, H) {
         [0, 0.19 * wide, rib ? [0.16, 0.21, 0.36, 0.62] : [0.24, 0.3, 0.46, 0.44]],
         [-0.215 * wide, 0.035, [0.1, 0.14, 0.27, 0.6]],
         [0.215 * wide, 0.04, [1, 1, 1, 0.75]],
-        [-0.5, 0.075, [0.2, 0.26, 0.43, 0.5]], [0.5, 0.075, [0.2, 0.26, 0.43, 0.5]],
-        [-0.415, 0.02, [1, 1, 1, 0.6]], [0.585, 0.02, [1, 1, 1, 0.6]],
+        // (les patins sont DEVANT : leur trace naît sous eux, pas derrière la machine — `s.patins` = leur avance sur la chenille)
+        [-0.5, 0.075, [0.2, 0.26, 0.43, 0.5], s.patins], [0.5, 0.075, [0.2, 0.26, 0.43, 0.5], s.patins],
+        [-0.415, 0.02, [1, 1, 1, 0.6], s.patins], [0.585, 0.02, [1, 1, 1, 0.6], s.patins],
       ] : s.board ? [[0, 0.15 * wide]] : [[-0.17, 0.05 * wide], [0.17, 0.05 * wide]];
-      const cur = strips.map(([o, hw]) => [[s.x + rx * (o - hw), s.z + rz * (o - hw)], [s.x + rx * (o + hw), s.z + rz * (o + hw)]]);
+      const cur = strips.map(([o, hw, , av = 0]) => { const x = s.x + s.fx * av, z = s.z + s.fz * av; return [[x + rx * (o - hw), z + rz * (o - hw)], [x + rx * (o + hw), z + rz * (o + hw)]]; });
       if (prev && prev.length === cur.length && v > 0.4) for (let i = 0; i < cur.length; i++) quad(prev[i][0], prev[i][1], cur[i][1], cur[i][0], strips[i][2]);
       prev = cur; lastX = s.x; lastZ = s.z;
     },

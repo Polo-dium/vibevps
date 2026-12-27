@@ -36,12 +36,12 @@ export function* cuireChamp(n = N) {
 
 export function creerMer() {
   const vide = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); vide.needsUpdate = true;
-  const U = { uR: { value: 62000 }, uDec: { value: new THREE.Vector2() }, uP: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uC: { value: 1 }, uSoleil: { value: new THREE.Vector3(0, 1, 0) }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) }, uCh: { value: vide }, uY: { value: 0 } };
+  const U = { uR: { value: 62000 }, uDec: { value: new THREE.Vector2() }, uP: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uDans: { value: 0 }, uGris: { value: new THREE.Color(0.6, 0.64, 0.68) }, uC: { value: 1 }, uSoleil: { value: new THREE.Vector3(0, 1, 0) }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) }, uCh: { value: vide }, uY: { value: 0 } };
   const m = new THREE.Mesh(new THREE.CircleGeometry(62000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60, // (à 30 km la profondeur ne distingue plus 500 m : l'eau d'en bas passait devant)
     vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */`
-      varying vec3 vW; uniform vec3 uP, uSoleil, uLum, uOmbre, uLoin; uniform float uT, uA, uC, uY, uR; uniform vec2 uDec; uniform sampler2D uCh;
+      varying vec3 vW; uniform vec3 uP, uSoleil, uLum, uOmbre, uLoin; uniform vec3 uGris; uniform float uT, uA, uC, uY, uR, uDans; uniform vec2 uDec; uniform sampler2D uCh;
       const float E = ${EPAISSEUR.toFixed(1)};
       // sommet des nuages (0..1) à la verticale d'un point ; lod = flou selon la distance
       float som(vec2 p, float lod) { p += uDec + vec2(uT * 9.0, uT * 2.0); return textureLod(uCh, p / ${TUILE.toFixed(1)}, lod).r * 0.82 + textureLod(uCh, vec2(p.y, -p.x) / 2150.0 + 0.37, lod + 2.0).g * 0.18; }
@@ -57,7 +57,8 @@ export function creerMer() {
           float da = (1.0 - a) * (1.0 - exp(-dens * pas * 0.012)); a += da; hm += da * y; ht += da * s; q += (p - vW) * da; if (a > 0.97) break;
         }
         // très loin et en rasant : la nappe est pleine
-        float plein = max(smoothstep(9000.0, 26000.0, loin), smoothstep(0.07, 0.025, abs(d.y))) * smoothstep(0.35, 0.7, uC); a = max(a, plein * 0.98);
+        float plein = max(smoothstep(9000.0, 26000.0, loin), smoothstep(0.07, 0.025, abs(d.y))) * smoothstep(0.35, 0.7, uC), dedans = smoothstep(0.05, 0.4, uDans); // dans la couche : gris partout, plus de trouée au-dessus de soi
+        plein = max(plein, dedans); a = max(a, plein * 0.98);
         if (a < 0.01) discard;
         hm /= max(a, 0.01); ht /= max(a, 0.01); if (plein > 0.0) { hm = mix(hm, 0.55 + 0.4 * (ht - 0.5), plein * 0.7); }
         // lumière : ce qui dépasse vers le soleil fait de l'ombre ; les creux s'assombrissent
@@ -66,6 +67,7 @@ export function creerMer() {
         vec3 c = mix(uOmbre * (0.55 + 0.45 * smoothstep(0.05, 0.6, hm)), uLum, l);
         c += uLum * 0.16 * pow(max(dot(d, uSoleil), 0.0), 6.0) * (1.0 - l); // liseré à contre-jour
         c = mix(c, uLoin, 1.0 - exp(-loin * loin / (2.0 * 21000.0 * 21000.0)));
+        c = mix(c, uGris, dedans * 0.9);
         gl_FragColor = vec4(c, a * uA * (1.0 - smoothstep(uR * 0.84, uR * 0.99, length(vW.xz - uP.xz))));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -82,6 +84,6 @@ export function creerMer() {
     /** jusqu'où va la mer (m) : plus loin quand de vraies montagnes en sortent */
     rayon(r) { if (U.uR.value !== r) { U.uR.value = r; m.scale.set(r / 62000, 1, r / 62000); } },
     /** le disque se tient sur la face de la dalle par où entre le regard */
-    poser(p, y) { U.uP.value.copy(p); U.uY.value = y; m.position.set(p.x, p.y > y ? Math.min(y + EPAISSEUR, p.y - 1.5) : Math.max(y - EPAISSEUR, p.y + 1.5), p.z); },
+    poser(p, y) { U.uP.value.copy(p); U.uY.value = y; m.position.set(p.x, p.y > y ? Math.min(y + EPAISSEUR, p.y - 40) : Math.max(y - EPAISSEUR, p.y + 40), p.z); }, // (40 m : à 1,5 m de l'œil le plan proche de la caméra le coupait au-dessus de 14° — une bande grise en travers du ciel)
   };
 }

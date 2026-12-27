@@ -58,7 +58,8 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
     S.k = actif ? lisse(NUAGES - 60, NUAGES + 420, y) : 0; ctx.auDessus = S.k;
     // dans la couche : blanc tout autour (weather.js épaissit la brume)
     S.dans = actif && couv > 0.35 ? Math.max(0, 1 - Math.abs(y - NUAGES) / (EPAISSEUR + 40)) * Math.min(1, (couv - 0.35) * 3) : 0; ctx.dansNuage = S.dans;
-    { const v = Math.min(0.86, S.dans * 1.7), on = v > 0.01; if (on !== (voile.style.display !== 'none')) voile.style.display = on ? '' : 'none'; if (on) { const j = 0.12 + 0.88 * (ctx.env?.daylight ?? 1); voile.style.opacity = v.toFixed(2); voile.style.background = `rgb(${Math.round(206 * j)},${Math.round(212 * j)},${Math.round(219 * j)})`; } }
+    { const v = Math.min(0.86, S.dans * 1.7), on = v > 0.01; if (on !== (voile.style.display !== 'none')) voile.style.display = on ? '' : 'none'; if (on) { const j = 0.12 + 0.88 * (ctx.env?.daylight ?? 1); voile.style.opacity = v.toFixed(2); U.uGris.value.setRGB(206 / 255 * j, 212 / 255 * j, 219 / 255 * j, THREE.SRGBColorSpace); voile.style.background = `rgb(${Math.round(206 * j)},${Math.round(212 * j)},${Math.round(219 * j)})`; } }
+    U.uDans.value = S.dans;
     const a = actif ? lisse(NUAGES - 700, NUAGES - 120, y) * lisse(0.3, 0.6, couv) : 0;
     mer.visible = a > 0.01 && S.dans < 0.97 && M.cuire(renderer); // (cuit par tranches en montant)
     if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));

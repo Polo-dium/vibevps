@@ -436,15 +436,18 @@ function buildAkimboModel() {
     // tambour à flancs nervurés, moyeu et clé de remontage — pièce amovible
     k.magOn();
     k.prof([[0.198, y - 0.1], [0.236, y - 0.1], [0.236, y - 0.146], [0.194, y - 0.146]], 0.022, black, x, { bevel: 0.002 });
-    const cu = 0.23, cv = y - 0.181;
-    const disque = (rayon, ep, mat, seg = 30) => k.place(new THREE.CylinderGeometry(rayon, rayon, ep, seg), mat, x, cv, -cu, 0, 0, Math.PI / 2);
-    disque(0.049, 0.042, drum);
-    disque(0.0512, 0.009, jonc);         // jonc du milieu
-    disque(0.04, 0.0485, drum);
-    disque(0.013, 0.054, jonc, 18);
-    for (let i = 0; i < 6; i++) {         // nervures en étoile sur les flancs
+    // (27/12/2026, retour de Polo : « pas dans le bon axe ») les cartouches roulent autour de l'axe du
+    // tambour, couchées comme dans le canon : il est donc PARALLÈLE au canon, face ronde vers l'œil
+    const cu = 0.216, cv = y - 0.181;
+    const disque = (rayon, ep, mat, seg = 30) => k.place(new THREE.CylinderGeometry(rayon, rayon, ep, seg), mat, x, cv, -cu, Math.PI / 2);
+    disque(0.047, 0.05, drum);
+    disque(0.0495, 0.01, jonc);          // jonc du milieu
+    disque(0.038, 0.057, drum);
+    disque(0.012, 0.063, jonc, 18);      // moyeu
+    k.place(new THREE.BoxGeometry(0.03, 0.007, 0.006), black, x, cv, -cu + 0.0335, 0, 0, 0.6); // clé de remontage
+    for (let i = 0; i < 6; i++) {         // nervures en étoile sur les deux faces
       const a = (i / 6) * Math.PI * 2 + 0.26;
-      k.place(new THREE.BoxGeometry(0.0515, 0.005, 0.023), jonc, x, cv + Math.sin(a) * 0.026, -cu + Math.cos(a) * 0.026, -a);
+      k.place(new THREE.BoxGeometry(0.021, 0.005, 0.0605), jonc, x + Math.cos(a) * 0.0245, cv + Math.sin(a) * 0.0245, -cu, 0, 0, a);
     }
     k.magOff();
     const g = k.bake();

@@ -43,7 +43,7 @@ import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
-import { createArms } from './player/arms.js';
+import { createArms, handGeometry } from './player/arms.js';
 import { createRemotePlayers } from './player/remotes.js';
 import { createVoice } from './player/voice.js';
 import { createTouchControls } from './ui/touch.js';
@@ -304,6 +304,8 @@ async function boot() {
   const renderer = new THREE.WebGLRenderer({
     antialias: !IS_TOUCH && quality.level !== 'bas', powerPreference: 'high-performance',
   });
+  // (relire le journal de chaque programme force le pilote à finir sa compilation sur-le-champ : à-coups au passage d'un monde à l'autre)
+  renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
   function viewSize() {
     const vv = window.visualViewport;
     return {
@@ -597,6 +599,9 @@ async function boot() {
     new THREE.SphereGeometry(24, 20, 20),
     new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, depthWrite: false, transparent: true })
   );
+  // au FOND de l'image, comme le ciel : leur sphère, à quelques kilomètres, passait devant les sommets plus lointains
+  const auFond = (m) => { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\ngl_Position.z = gl_Position.w * 0.999999;'); }; m.customProgramCacheKey = () => 'astre-au-fond'; };
+  auFond(sunMesh.material);
   sunMesh.renderOrder = -8;
   sunMesh.position.set(-360, 520, 200);
   scene.add(sunMesh);
@@ -606,6 +611,7 @@ async function boot() {
     depthWrite: false,
     fog: false,
   }));
+  auFond(halo.material);
   halo.renderOrder = -7;
   halo.scale.set(220, 220, 1);
   halo.position.copy(sunMesh.position);
@@ -614,6 +620,7 @@ async function boot() {
     new THREE.SphereGeometry(16, 16, 16),
     new THREE.MeshBasicMaterial({ color: 0xf2f5ff, fog: false, depthWrite: false, transparent: true })
   );
+  auFond(moonMesh.material);
   moonMesh.renderOrder = -8;
   moonMesh.visible = false;
   scene.add(moonMesh);
@@ -622,6 +629,7 @@ async function boot() {
     transparent: true, opacity: 0.42,
     depthWrite: false, fog: false,
   }));
+  auFond(moonHalo.material);
   moonHalo.renderOrder = -7;
   moonHalo.visible = false;
   scene.add(moonHalo);
@@ -926,7 +934,7 @@ async function boot() {
       u.horizonColor.value.lerp(_stormColor.copy(ENV_GRIS.horizon).multiplyScalar(sLum), ok * 0.8);
     }
     u.sunDir.value.copy(env.sunDir);
-    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9) * (1 - Math.min(1, daylight * 1.5)); // (au crépuscule, vu de très haut, des étoiles en plein bleu)
+    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9) * (1 - Math.min(1, daylight * 1.5)) * THREE.MathUtils.clamp((-0.02 - (env.sunDir?.y ?? -1)) / 0.12, 0, 1); // (rien tant que le soleil est levé ; au crépuscule, vu de très haut, des étoiles en plein bleu)
     // l'air se raréfie : le zénith fonce avec l'altitude
     { const h = ctx.ville && !ctx.alpes?.enVol ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
     ctx.cielTeinte = u.sunTint.value; ctx.cielHorizon = u.horizonColor.value;
@@ -937,12 +945,15 @@ async function boot() {
 
     // Brume + fond raccordés à l'horizon
     const dansNuage = Math.min(1, (ctx.dansNuage ?? 0) * 2.2);
+    u.astres.value = 1 - dansNuage;
     _envColor.copy(ENV_NIGHT.fog).lerp(ENV_DAY.fog, daylight).lerp(DUSK_TINT, dusk * 0.18);
     if (sk > 0.001) _envColor.lerp(_stormColor.copy(ENV_STORM.fog).multiplyScalar(sLum), sk * 0.8);
     if (ok > 0.001) _envColor.lerp(_stormColor.copy(ENV_GRIS.fog).multiplyScalar(sLum), ok);
     scene.fog.color.copy(_envColor);
     scene.background.copy(_envColor);
-    if (dansNuage > 0.001) for (const c of [u.topColor, u.midColor, u.horizonColor]) c.value.lerp(_envColor, dansNuage); // (en traversant la couche : blanc partout, hauteCiel.js)
+    // (le dôme écrit ses couleurs telles quelles : sans la cible HDR du palier Élevé, on lui donne le gris déjà encodé)
+    if (dansNuage > 0.001 && !post.sceneTarget?.()) _envColor.convertLinearToSRGB();
+    if (dansNuage > 0.001) for (const c of [u.topColor, u.midColor, u.horizonColor, u.sunTint]) c.value.lerp(_envColor, dansNuage); // (en traversant la couche : blanc partout, hauteCiel.js)
 
     // Lumières
     hemi.color.copy(ENV_NIGHT.hemiSky).lerp(ENV_DAY.hemiSky, daylight);
@@ -1074,13 +1085,17 @@ async function boot() {
     // apparente est la même partout sur la carte, et coïncide exactement
     // avec le disque du dôme de ciel (qui suit lui aussi le joueur) — sinon
     // la parallaxe faisait voir DEUX soleils loin de Bellecour.
-    const eye = ctx.playerPos();
+    // (depuis la CAMÉRA : en avion ou vue de dos elle n'est pas au joueur)
+    const eye = camera.position;
     sunMesh.position.copy(eye).addScaledVector(env.sunDir, astroRadius);
     sunMesh.scale.setScalar(astroScale);
     sunMesh.visible = elev > -0.12 && !ctx.inHiFi;
     halo.position.copy(sunMesh.position);
     halo.scale.setScalar(220 * astroScale);
-    halo.material.opacity = Math.max(0, Math.min(1, elev * 3 + 0.25));
+    // (ciel couvert ou dans la couche : plus de disque à travers les nuages)
+    const net = 1 - Math.min(1, Math.max(env.overcast ?? 0, env.storm ?? 0, ctx.dansNuage ?? 0) * 1.25);
+    sunMesh.material.opacity = net; if (net < 0.02) sunMesh.visible = false;
+    halo.material.opacity = Math.max(0, Math.min(1, elev * 3 + 0.25)) * (0.25 + 0.75 * net);
     halo.visible = sunMesh.visible;
     moonMesh.position.copy(eye).addScaledVector(env.sunDir, -astroRadius);
     moonMesh.scale.setScalar(astroScale * 1.5);
@@ -1430,6 +1445,10 @@ async function boot() {
   opticEl.id = 'optic-dot';
   document.body.appendChild(opticEl);
 
+  // chargé CACHÉ derrière le monde où l'on vole ou roule (cadre.js) : on rend la main entre les gros morceaux
+  // (armes, mains sculptées : des blocs de 200 ms à 1 s, sentis en plein vol — 27/12/2026)
+  const souffler = () => (cadre.enAttente ? yieldTask() : null);
+  if (cadre.enAttente) await souffler();
   const weapon = createWeapon(camera, scene, ctx.shootables, {
     onGagDeath: () => net.send({ t: 'ouch', cause: 'curiosite', dmg: 100 }),
     interludeJam: () => !ctx.inHiFi && !state.driving, // pas de panne en match
@@ -1692,6 +1711,7 @@ async function boot() {
   if (!ctx.ville) spray.loadExisting(state.tags);
   else globalThis.__villeHorsLyon = true;
   const tagEditor = createTagEditor({ onToast: ui.toast });
+  if (cadre.enAttente) await yieldTask();
   const npcs = createNpcs(ctx, {
     getPlayerPos: () => controls.position,
     onNpcHit: () => {
@@ -1707,6 +1727,7 @@ async function boot() {
   });
 
   // Armes à ramasser sur la map, du marteau au bazooka (voir world/loot.js)
+  if (cadre.enAttente) await yieldTask();
   const loot = buildLoot(ctx, {
     onPickup: (id) => {
       audio.reward();
@@ -2362,7 +2383,10 @@ async function boot() {
 
   // Avant-bras en vue subjective. En jetpack, ils portent aussi les deux
   // mitraillettes dont les bouches servent d'origine réelle aux traceurs.
+  if (cadre.enAttente) for (const c of [1, -1]) for (const pose of ['grip', 'bird', 'repos', 'fist']) { await souffler(); handGeometry(c, pose); }
+  if (cadre.enAttente) await souffler();
   const arms = createArms(camera);
+  if (cadre.enAttente) await souffler();
   ctx.setSleeve = (t, c) => arms.setSleeve(t, c); // manches de la vue subjective = tenue du personnage (selfBody.js)
   if (ctx.mancheJoueur) arms.setSleeve(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
   ctx.setBijoux = (bj) => arms.setBijoux(bj); // bracelet et montre de cristal aux poignets
@@ -3612,7 +3636,8 @@ async function boot() {
   // arme ramassée ou le premier joueur armé croisé gelait l'image.
   {
     const warm = new THREE.Group();
-    for (const id of WEAPON_IDS) {
+    for (const id of VILLE === 'ciel' ? [] : WEAPON_IDS) { // (la page du ciel n'est qu'un passage en avion)
+      if (cadre.enAttente) await souffler();
       const m = buildWeaponModel(id);
       m.traverse((o) => { o.frustumCulled = false; });
       warm.add(m);

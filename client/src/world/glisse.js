@@ -20,7 +20,9 @@ import * as THREE from 'three';
 import { handGeometry, forearmGeometry } from '../player/arms.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
-import { EQ_PARACHUTE } from '../player/enginCodes.js';
+import { EQ_PARACHUTE, EQ_PARAPENTE } from '../player/enginCodes.js';
+import { makeParapente, OEIL, JOUR } from './parapente.js';
+import { chaise, cheville, sellette } from './postures.js';
 import { closestOn, touchesXZ } from '../player/colShape.js';
 import { createNeigeFx } from './neigeFx.js';
 
@@ -126,6 +128,7 @@ export function buildGlisse(ctx, data, H) {
   hud.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:rgba(10,18,30,.62);color:#fff;font:600 15px system-ui,sans-serif;pointer-events:none;z-index:30;display:none;white-space:nowrap;text-shadow:0 1px 2px #000';
   document.body.appendChild(hud);
 
+  const tactile = () => matchMedia('(pointer: coarse)').matches; // (pas de noms de touches sur une tablette)
   // ---------- skis / planche sous les pieds (18/12/2026 : vraies formes —
   // taille de guêpe, spatule et talon relevés, fixations ; planche à nez et
   // talon arrondis, fixations à coque haute)
@@ -258,29 +261,23 @@ export function buildGlisse(ctx, data, H) {
     }
   }
 
-  // ---------- voile de parapente : caissons en arc + suspentes
-  const wing = new THREE.Group();
-  {
-    const N = 11, span = 10, R = 6.2;
-    const cols = [0xf2c230, 0xe8432a, 0xffffff, 0x2a6fd6];
-    for (let i = 0; i < N; i++) {
-      const a = ((i + 0.5) / N - 0.5) * (span / R);
-      const cell = new THREE.Mesh(new THREE.BoxGeometry(span / N + 0.02, 0.32, 2.5), new THREE.MeshLambertMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide }));
-      cell.position.set(Math.sin(a) * R, 7.2 - (1 - Math.cos(a)) * R, -0.3);
-      cell.rotation.z = -a;
-      wing.add(cell);
-    }
-    const pts = [];
-    for (let i = 0; i <= N; i += 2) {
-      const a = (i / N - 0.5) * (span / R);
-      for (const z of [-1.2, 0.6]) pts.push(Math.sin(a) * R, 7.05 - (1 - Math.cos(a)) * R, z, Math.sign(Math.sin(a)) * 0.25, 1.25, 0);
-    }
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    wing.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x333333 })));
+  // ---------- parapente : voile, suspentes et sellette (parapente.js), bâti au premier décollage
+  let wing = null;
+  const sortirVoile = () => { if (!wing) { wing = makeParapente(); scene.add(wing); } wing.visible = true; ctx.selfBodyLoad?.(); };
+  const _o = new THREE.Vector3(), _e = new THREE.Euler();
+  // Posée à l'instant où la caméra lit la position (comme les skis) : elle avait une image de retard
+  // sur l'œil, et le corps restait droit quand la voile penchait. Tout se balance autour de l'œil.
+  function poserVoile() {
+    const roulis = -M.bank * 0.6, W = M.frein;
+    wing.userData.freiner(W[0], W[1]); JOUR.value = ctx.env?.daylight ?? 1;
+    _e.set(0, M.yaw, roulis, 'YXZ');
+    wing.rotation.copy(_e);
+    wing.position.set(0, -OEIL, 0).applyEuler(_e); wing.position.x += M.x; wing.position.y += M.y + OEIL; wing.position.z += M.z;
+    const m = wing.userData.mains, monde = (q) => _o.fromArray(q).applyEuler(_e).add(wing.position).toArray();
+    ctx.selfPose = { yaw: M.yaw, anchorYaw: M.yaw, x: wing.position.x, y: wing.position.y, z: wing.position.z, roll: roulis, posture: sellette(performance.now() / 1000, M.bank), crouch: false };
+    ctx.armsHold = state.weaponEquipped ? null : { l: monde(m.l), r: monde(m.r), axe: _o.set(1, 0, 0).applyEuler(_e).toArray() };
+    return roulis;
   }
-  wing.visible = false;
-  scene.add(wing);
 
   // poudreuse soulevée et traces laissées dans la neige (neigeFx.js)
   const neigeFx = createNeigeFx(ctx, H);
@@ -289,13 +286,13 @@ export function buildGlisse(ctx, data, H) {
   const M = {
     mode: null, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, air: false, bank: 0, spd: 10, hudT: 0, piste: null,
     // figures et chutes (18/12/2026) : saut chargé, salto (flip), vrille (spin)
-    charge: 0, held: false, flip: 0, flipV: 0, spin: 0, spinV: 0, airT: 0, crash: 0, wob: 0, roll: 0, takeoffY: 0,
+    tuck: 0, frein: [0, 0], charge: 0, held: false, flip: 0, flipV: 0, spin: 0, spinV: 0, airT: 0, crash: 0, wob: 0, roll: 0, takeoffY: 0,
   };
   const grad = (x, z) => [(H(x + 1.5, z) - H(x - 1.5, z)) / 3, (H(x, z + 1.5) - H(x, z - 1.5)) / 3];
   const follow = () => {
     if (!M.mode) return null;
-    if (M.mode === 'vol') return { x: M.x, y: M.y, z: M.z, eye: 1.55, yaw: M.yaw };
-    const crouch = Math.max(M.charge * 0.45, M.crash > 0 ? 0.9 : 0);
+    if (M.mode === 'vol') return { x: M.x, y: M.y, z: M.z, eye: OEIL, yaw: M.yaw, roll: poserVoile() * 0.5 };
+    const crouch = Math.max(M.charge * 0.45, M.tuck * 0.24, M.crash > 0 ? 0.9 : 0); // (la tête descend avec le corps en recherche de vitesse)
     // Skis et corps se posent ICI, à l'instant où la caméra lit la position :
     // la caméra est placée AVANT la physique de l'image (controls.update), les
     // skis l'étaient APRÈS — ils avaient une image d'avance, soit 70 cm à
@@ -428,11 +425,13 @@ export function buildGlisse(ctx, data, H) {
     finRun();
     M.mode = null;
     M.flip = M.spin = M.roll = M.charge = 0; M.crash = 0;
+    if (was === 'vol') ctx.armsHold = null;
+    M.tuck = 0;
     ctx.selfPose = null; state.pitchMin = null;
     ctx.hideSelfBody = false;
     audio.wind?.(0);
     figure.style.opacity = '0';
-    feet.visible = false; wing.visible = false; batons.visible = false;
+    feet.visible = false; if (wing) wing.visible = false; batons.visible = false;
     ctx.rideFollow?.(null);
     ctx.rideTick?.(M.x, H(M.x, M.z) + 0.2, M.z);
     state.engin = null;
@@ -447,7 +446,7 @@ export function buildGlisse(ctx, data, H) {
     const pp = ctx.playerPos?.() ?? ctx.camera.position;
     if (!M.mode && pp.y - H(pp.x, pp.z) > 1.6) return void ctx.notify?.('🎿 Pas de neige sous tes pieds : rejoins d’abord la pente.', 4000);
     if (!M.mode && neige(pp.x, pp.z) < 0.35) return void ctx.notify?.(SANS_NEIGE, 6500);
-    if (!M.mode) { start('ski'); feet.visible = true; skis.visible = true; board.visible = false; ctx.notify?.('🎿 Skis chaussés ! Q/D carver, S chasse-neige. SAUT : sauter (maintenu = plus haut) ; en l\'air Z/S = salto, Q/D = cork. K : snowboard.', 8000); return; }
+    if (!M.mode) { start('ski'); feet.visible = true; skis.visible = true; board.visible = false; ctx.notify?.(tactile() ? '🎿 Skis chaussés ! Joystick : côtés = tourner, arrière = chasse-neige. SAUT : sauter (maintenu = plus haut) ; en l\'air, joystick = figures. 🎿 : snowboard.' : '🎿 Skis chaussés ! Q/D carver, S chasse-neige. SAUT : sauter (maintenu = plus haut) ; en l\'air Z/S = salto, Q/D = cork. K : snowboard.', 8000); return; }
     if (M.mode === 'ski') { M.mode = 'board'; skis.visible = false; board.visible = true; ctx.notify?.('🏂 Snowboard ! K : retirer.'); return; }
     stop('🥾 À pied.');
   }
@@ -466,17 +465,17 @@ export function buildGlisse(ctx, data, H) {
     if (!M.mode) start('vol');
     M.mode = 'vol'; M.yaw = yaw; M.spd = 10; M.air = true; M.vy = 0;
     M.y = Math.max(M.y, wasSki ? -1e9 : h0, H(M.x, M.z)) + 1.5;
-    wing.visible = true;
-    state.engin = { eq: EQ_PARACHUTE, vry: yaw };
-    ctx.notify?.('🪂 Décollage ! Q/D virer, Z accélérateur, S freins. Cherche les thermiques. Y : se poser.', 7000);
+    M.frein = [0, 0]; sortirVoile();
+    state.engin = { eq: EQ_PARACHUTE | EQ_PARAPENTE, vry: yaw };
+    ctx.notify?.(tactile() ? '🪂 Décollage ! Joystick : côtés = virer, avant = accélérer, arrière = freiner. Cherche les thermiques.' : '🪂 Décollage ! Q/D virer, Z accélérateur, S freins. Cherche les thermiques. Y : se poser.', 7000);
   }
   // voile ouverte en plein vol (wingsuit.js) : l'élan se perd en deux secondes
   function ouvrirVoile({ x, y, z, yaw, spd = 10, vy = 0 }) {
     start('vol');
     Object.assign(M, { mode: 'vol', x, y, z, yaw, spd, air: true, vy: 0, bank: 0, elan: vy });
-    wing.visible = true;
-    state.engin = { eq: EQ_PARACHUTE, vry: yaw };
-    ctx.notify?.('🪂 Sous voile ! Q/D virer, S freins. Pose-toi où tu veux.', 5000);
+    M.frein = [0, 0]; sortirVoile();
+    state.engin = { eq: EQ_PARACHUTE | EQ_PARAPENTE, vry: yaw };
+    ctx.notify?.(tactile() ? '🪂 Sous voile ! Joystick : côtés = virer, arrière = freiner. Pose-toi où tu veux.' : '🪂 Sous voile ! Q/D virer, S freins. Pose-toi où tu veux.', 5000);
   }
   // NEIGE SOUS LES SKIS : l'été on ne chausse qu'en altitude (montagne.js, neigeAt)
   const neige = (x, z) => ctx.montagne?.neigeAt?.(x, z) ?? 1;
@@ -550,10 +549,7 @@ export function buildGlisse(ctx, data, H) {
         (ctx.rideTick ?? ctx.teleport)?.(M.x, g + 0.05, M.z);
         return;
       }
-      wing.visible = true;
-      wing.position.set(M.x, M.y, M.z);
-      wing.rotation.set(0, M.yaw, 0);
-      wing.rotateZ(M.bank * 0.6);
+      { const k = Math.min(1, dt * 5), b = ax.fwd < -0.3 ? 0.85 : 0; M.frein = [-1, 1].map((c, i) => M.frein[i] + (Math.min(1, b + Math.max(0, turn * c) * 0.7) - M.frein[i]) * k); } // une main descend du côté où l'on tourne, les deux pour freiner
       if (state.engin) state.engin.vry = M.yaw;
       M.hudT -= dt;
       if (M.hudT <= 0) {
@@ -710,7 +706,18 @@ export function buildGlisse(ctx, data, H) {
       neigeFx.step(dt, { x: pieds.x, y: pieds.y, z: pieds.z, fx: -Math.sin(vis), fz: -Math.cos(vis), vx: M.vx, vz: M.vz, air: M.air, board, brake: ctl.fwd < -0.3, crash: M.crash > 0 });
       // corps : jambes immobiles, genoux pliés (accroupi en saut chargé, en schuss, en chute)
       const vv = Math.hypot(M.vx, M.vz);
-      const corps = { yaw: vis + (board ? 1.35 : 0), anchorYaw: vis, y: pieds.y + 0.02, crouch: M.charge > 0.15 || vv > 22 || M.crash > 0 || (M.air && M.airT > 0.3) };
+      // EN CHAISE (27/12/2026, Polo : « il est un genou à terre ») : le clip « accroupi » d'un soldat posait un genou dans la neige
+      const kt = Math.max(M.crash > 0 ? 1 : 0, M.charge, M.air && M.airT > 0.3 ? 0.75 : 0, M.air ? 0 : sm(9, 24, vv) * (1 - 0.5 * Math.min(1, Math.abs(turn))));
+      M.tuck += ((M.air ? 0 : kt) - M.tuck) * Math.min(1, dt * 5);
+      M.plie = (M.plie ?? 0) + (kt - (M.plie ?? 0)) * Math.min(1, dt * 7);
+      const cap = board ? 1.35 : 0;
+      const pied = (c) => { // fixations : dans le repère des skis (écart des skis compris) ou de la planche
+        const g = board ? null : skiG[c < 0 ? 0 : 1];
+        const q = board ? cheville(0, 0.12, c * 0.26, cap, sp0, sr0) : cheville(c * 0.12 + (g?.g.position.x ?? 0), 0.12, 0.12, 0, sp0, sr0);
+        return q;
+      };
+      const corps = { yaw: vis + cap, anchorYaw: vis, x: pieds.x, y: pieds.y, z: pieds.z, crouch: false, posture: chaise(M.plie, { l: pied(-1), r: pied(1) }) };
+      corps.posture.vol = M.air;
       M.pose = [pieds.x, pieds.y, pieds.z, M.flip + sp0, vis, M.roll * 0.5 + sr0, corps]; // appliquée par follow()
       if (!ctx.selfPose) ctx.selfPose = corps;
       ctx.hideSelfBody = M.air && (Math.abs(M.flip) > 0.4 || Math.abs(M.spin) > 0.6);
