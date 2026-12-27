@@ -1,0 +1,21 @@
+/* Char Leclerc (world/chars.js) */
+#char-hud { position: fixed; inset: 0; z-index: 20; pointer-events: none; display: none; }
+#char-hud.on { display: block; }
+#char-point { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 3px #000; }
+#char-rond { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: conic-gradient(#ffb040 var(--k, 360deg), rgba(255, 255, 255, .25) 0); -webkit-mask: radial-gradient(circle, transparent 12.5px, #000 13px, #000 16px, transparent 16.8px); mask: radial-gradient(circle, transparent 12.5px, #000 13px, #000 16px, transparent 16.8px); }
+#char-rond.pret { background: #7dff9b; }
+#char-tour { position: absolute; left: 50%; bottom: calc(54px + env(safe-area-inset-bottom)); width: 26px; height: 40px; margin-left: -13px; border: 2px solid rgba(255, 255, 255, .55); border-radius: 5px; }
+#char-tour u { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 4px; background: #7dff9b; }
+#char-tour u::before { content: ''; position: absolute; left: 6px; bottom: 12px; width: 3px; height: 17px; background: #7dff9b; }
+#char-optique { display: none; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0 min(41vh, 41vw), rgba(4, 7, 5, .97) min(43vh, 43vw)); }
+#char-optique::before, #char-optique::after { content: ''; position: absolute; background: rgba(20, 26, 20, .8); }
+#char-optique::before { left: calc(50% - min(30vh, 30vw)); width: min(60vh, 60vw); top: 50%; height: 1px; -webkit-mask: linear-gradient(90deg, #000 44%, transparent 0 56%, #000 0); mask: linear-gradient(90deg, #000 44%, transparent 0 56%, #000 0); }
+#char-optique::after { left: 50%; width: 1px; top: 56%; height: min(20vh, 20vw); }
+#char-hud.dedans #char-optique { display: block; }
+#char-obus { display: none; }
+body.char-drive #char-obus { display: flex; flex-direction: column; align-items: center; justify-content: center; position: fixed; z-index: 24; right: calc(22px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #ffb040; background: rgba(20, 28, 40, .72); color: #ffcf8a; font: 700 16px/1 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+#char-obus small { font-size: 10px; font-weight: 600; margin-top: 4px; opacity: .85; }
+body.char-drive #char-obus.pret { border-color: #7dff9b; color: #c9ffd6; }
+body.char-drive #tb-hbrake { display: none; }
+body.char-drive.cinema #char-hud, body.char-drive.cinema #char-obus { display: none; }
+@media (max-height: 500px) { body.char-drive #char-obus { width: 72px; height: 72px; bottom: calc(144px + env(safe-area-inset-bottom)); } }

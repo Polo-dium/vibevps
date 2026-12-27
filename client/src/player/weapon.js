@@ -11,6 +11,7 @@ import { createImpacts } from '../render/impacts.js';
 import { CHAMBRE, RECHARGES, TAMBOUR, TUBE, geste, lire, tambour, transforme } from './recharges.js';
 import { POMPE, pompeRecul, roquetteEcart, roquetteVisible, tubeLeve } from './gestes.js';
 import { createBarrelHeat, muzzleOf } from './barrelHeat.js';
+import { aUnModele, balle, habillerArme } from './armesGlb.js';
 
 const RELOAD_TIME = 1.6;
 const TRACER_SPEED = 260; // m/s (visuel)
@@ -126,6 +127,7 @@ const HANDLING = {
 // 5e valeur : distance RÉELLE de l'œil à la hausse (joue posée sur la crosse).
 // La ligne passe 2 mm au-dessus de la pointe du guidon (il affleure sous le
 // point visé sans le cacher) et par le haut du cran / le centre de l'œilleton.
+const VISEE_FICHIER = { ak: [0.287, 0.0575, 0.7236, 0.0608, 0.36] }; // organes de visée du modèle en fichier (armesGlb.js)
 export const SIGHTS = {
   // (œil à 42 cm de la hausse : joue sur la crosse, DERRIÈRE le couvercle de
   // culasse — à 30 cm il le surplombait de 1,5 cm et n'en voyait qu'une plaque)
@@ -314,6 +316,8 @@ export function createWeapon(camera, scene, shootables, {
       models[id] = pivotize(id, buildWeaponModel(id), GRIPS[id]);
       holder.add(models[id]);
       models[id].visible = false;
+      // le modèle en fichier prend la place de l'arme modelée (armesGlb.js)
+      if (aUnModele(id)) setTimeout(() => habillerArme(models[id], id, { apres: () => { rangerGeste(id); dressModel(id); if (curId === id) heatFx.attach(heats(id) ? models[id] : null); } }), 1500);
     }
     return models[id];
   }
@@ -385,6 +389,7 @@ export function createWeapon(camera, scene, shootables, {
         // la teinte REMPLACE la couleur (bois et acier compris) ; la patine
         // cuite en couleurs de sommets et les textures restent dessous
         c.color.set(camo.color).multiplyScalar(camo.metal ? 1.25 : 1.1);
+        if (orig.userData.photo) { c.map = null; if (camo.metal) c.metalnessMap = c.roughnessMap = null; } // (modèle en fichier : bois et acier sont dans la même image)
         if (c.map && !camo.metal) c.color.multiplyScalar(1.3);
         if (camo.metal && c.isMeshStandardMaterial) { c.metalness = 1; c.roughness = Math.min(c.roughness, 0.3); }
         if (camo.metal) goldSheen(c, orig);
@@ -792,7 +797,7 @@ export function createWeapon(camera, scene, shootables, {
   const shellRouge = new THREE.MeshLambertMaterial({ color: 0xa32a22 }); // cartouche de chasse
   // FENÊTRE D'ÉJECTION [x, y, z] et taille de la douille, par arme (repère du
   // porte-arme). Double pistolets : la culasse du pistolet qui vient de tirer.
-  const EJECTION = { akimbo: [[0.018, 0.034, -0.27], 0.55], pompe: [[0.028, 0.014, -0.1], 1.25], mp5: [[0.03, 0, -0.2], 0.6] };
+  const EJECTION = { ak: [[0.02, 0.022, -0.24], 1], akimbo: [[0.018, 0.034, -0.27], 0.55], pompe: [[0.028, 0.014, -0.1], 1.25], mp5: [[0.03, 0, -0.2], 0.6] };
   const _ej = new THREE.Vector3(), _ejv = new THREE.Vector3();
 
   function spawnShell() {
@@ -801,7 +806,7 @@ export function createWeapon(camera, scene, shootables, {
       scene.remove(old.mesh);
     }
     const [at, taille] = EJECTION[curId] ?? [[0.05, -0.01, -0.2], 1];
-    const mesh = new THREE.Mesh(shellGeo, spec.pellets ? shellRouge : shellMat);
+    const vraie = spec.pellets ? null : balle(), mesh = vraie ? new THREE.Mesh(vraie.douille.geo, vraie.douille.mat) : new THREE.Mesh(shellGeo, spec.pellets ? shellRouge : shellMat); // (la douille de Polo)
     mesh.scale.setScalar(taille);
     _ej.fromArray(at);
     if (spec.akimbo) _ej.x += 0.16 * akimboSide;
@@ -1635,7 +1640,7 @@ export function createWeapon(camera, scene, shootables, {
     // l'angle qui met les deux organes de visée à la même hauteur, puis
     // descend de ce qu'il faut pour que la hausse soit dans l'axe. Sans
     // relevé de mire (SIGHTS) : ancienne pose, un peu sous l'œil.
-    const sg = SIGHTS[curId];
+    const sg = (models[curId]?.userData.fichier && VISEE_FICHIER[curId]) || SIGHTS[curId];
     let adsY = -0.165, adsZ = -0.35, adsPitch = 0, sc = 1;
     if (sg) {
       // hausse au point (0, 0, −œil) ; ligne hausse → guidon dans l'axe

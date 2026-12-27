@@ -941,7 +941,7 @@ function geoRoquette() { // corps sombre et flamme derrière
   return (_geoR = mergeGeometries([peindre(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 8).rotateX(Math.PI / 2), [0.12, 0.13, 0.12]), peindre(new THREE.ConeGeometry(0.13, 2.6, 8).rotateX(Math.PI / 2).translate(0, 0, 1.9), [3, 1.5, 0.45])]));
 }
 /** souffle d'une roquette : ce qui se tient à moins de 5 m est touché */
-function toucher(ctx, p) { const w = new THREE.Vector3(), vus = new Set(); for (const o of ctx.shootables ?? []) { if (!o.userData?.onHit || vus.size > 6 || o.getWorldPosition(w).distanceTo(p) > 5 || vus.has(o.userData.onHit)) continue; vus.add(o.userData.onHit); o.userData.onHit({ object: o, point: w.clone(), distance: 0, aircraft: true, jet: true }); } }
+export function toucher(ctx, p, R = 5, plus = null) { const w = new THREE.Vector3(), vus = new Set(); for (const o of ctx.shootables ?? []) { if (!o.userData?.onHit || vus.size > 6 || o.getWorldPosition(w).distanceTo(p) > R || vus.has(o.userData.onHit)) continue; vus.add(o.userData.onHit); o.userData.onHit({ object: o, point: w.clone(), distance: 0, aircraft: true, jet: true, ...plus }); } }
 const _tour = new THREE.Quaternion(), _haut = new THREE.Vector3(0, 1, 0);
 // LE MUR DU SON : un disque de vapeur se forme autour des ailes en approchant de Mach 1, claque et se dissout derrière
 function murDuSon(group) {

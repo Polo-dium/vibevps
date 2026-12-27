@@ -487,6 +487,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   // Accrochage avec la voiture du joueur : deux cercles par voiture (avant /
   // arrière), on repousse le joueur (contrôles) et la voiture du trafic pile.
   function bumpPlayer(car, p, drive) {
+    if (drive.char) return; // (chars.js l'écrase)
     if (Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 9 || Math.abs((p.y ?? 0) - (car.y ?? 0)) > 1.8) return;
     const ca = [-Math.sin(car.ry), -Math.cos(car.ry)], pa = [-Math.sin(drive.heading), -Math.cos(drive.heading)];
     let best = null;

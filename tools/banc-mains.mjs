@@ -11,7 +11,7 @@ await p.waitForFunction(() => window.pret, null, { timeout: 120000 });
 fs.mkdirSync('/tmp/mains', { recursive: true });
 for (const a of (process.argv[2] ?? 'ak,pompe,marteau,baton').split(',')) {
   const [id, t, n] = a.split('@');
-  const u = await p.evaluate(([id, t, n]) => { window.__mainsLog = 1; window.montrer(id, t == null ? null : +t, +(n ?? 0)); return document.getElementById('c').toDataURL('image/jpeg', 0.88); }, [id, t, n]);
+  const u = await p.evaluate(async ([id, t, n]) => { window.__mainsLog = 1; await window.montrer(id, t == null ? null : +t, +(n ?? 0)); return document.getElementById('c').toDataURL('image/jpeg', 0.88); }, [id, t, n]);
   fs.writeFileSync(`/tmp/mains/${a}.jpg`, Buffer.from(u.split(',')[1], 'base64'));
 }
 await nav.close();

@@ -654,5 +654,29 @@
   "genre": "pas",
   "duree": "5 pas",
   "octets": 30000
+ },
+ "char-ralenti": {
+  "id": 572294,
+  "titre": "tank_engine.wav by monosfera",
+  "url": "https://freesound.org/people/monosfera/sounds/572294/",
+  "genre": "boucle",
+  "duree": "6.60 s",
+  "octets": 66657
+ },
+ "char-roule": {
+  "id": 329800,
+  "titre": "t26_moving_01.wav by greatmganga",
+  "url": "https://freesound.org/people/greatmganga/sounds/329800/",
+  "genre": "boucle",
+  "duree": "8.60 s",
+  "octets": 86772
+ },
+ "char-tir": {
+  "id": 127845,
+  "titre": "Tank fire Mixed.wav by GaryQ",
+  "url": "https://freesound.org/people/GaryQ/sounds/127845/",
+  "genre": "coup",
+  "duree": "4.20 s",
+  "octets": 51140
  }
 }

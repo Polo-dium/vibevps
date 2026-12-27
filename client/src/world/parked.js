@@ -219,6 +219,10 @@ function driveAnyParked(ctx, placed, lods, carBox) {
     }
   }
   const NAME = { citadine: 'la citadine', berline: 'la berline', coupe: 'le coupé', sport: 'la sportive', suv: 'le SUV', utilitaire: 'l’utilitaire' };
+  // char (chars.js) : la voiture disparaît d'ici, une épave aplatie la remplace là-bas
+  const retirer = (c) => { unfile(c); ctx.colliders.remove?.(c.box); setRef(c, 0, -60, 0, 0); if (near === c) near = null; return { type: c.type, paint: c.paint, x: c.x, y: c.y, z: c.z, yaw: c.yaw }; };
+  ctx.ecraserGaree = (b) => { const c = (grid.get(gk((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2)) ?? []).find((k) => k.box === b); return c ? retirer(c) : null; };
+  ctx.ecraserGarees = (x, z, r) => { const l = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of [...(grid.get(gk(x + i * CELL, z + j * CELL)) ?? [])]) if (Math.hypot(c.x - x, c.z - z) < r) l.push(retirer(c)); return l; };
   let near = null, cur = null, car = null;
   const anchor = { position: new THREE.Vector3() };
   const gate = {

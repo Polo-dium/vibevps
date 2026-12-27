@@ -62,6 +62,7 @@ import { createWeather, rainAmount, snowAmount, snowCover, overcastAmount } from
 import { buildVelovStations } from './world/velov.js';
 import { buildMotos } from './world/motos.js';
 import { buildHyper } from './world/hyperVille.js';
+import { buildChars } from './world/chars.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
@@ -683,7 +684,7 @@ async function boot() {
     // voiture conduite (trafic : distances, accrochages) — controls existe au moment de l'appel
     drivenCar: () => {
       const v = controls.vehicle;
-      return v && !v.plane && !v.bike ? { x: controls.position.x, y: controls.position.y, z: controls.position.z, heading: v.heading, vx: v.vx ?? 0, vz: v.vz ?? 0, hl: v.halfL ?? 2.15, hw: v.halfW ?? 0.9 } : null;
+      return v && !v.plane && !v.bike ? { x: controls.position.x, y: controls.position.y, z: controls.position.z, heading: v.heading, vx: v.vx ?? 0, vz: v.vz ?? 0, hl: v.halfL ?? 2.15, hw: v.halfW ?? 0.9, char: v.char } : null;
     },
     ordreProche,
     bumpVehicle: (nx, nz, depth, other) => controls.bumpVehicle(nx, nz, depth, other),
@@ -754,7 +755,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
+      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -1538,6 +1539,7 @@ async function boot() {
       // Les mitrailleuses de bord ne dépendent jamais de l'arme rangée du
       // personnage. Le Rafale frappe un peu plus fort que le coucou.
       let dmg = hit?.jetpack ? 9
+        : hit?.obus ? 100
         : hit?.aircraft ? (hit.jet ? 32 : 25)
           : weapon.damageAt(hit?.distance ?? 0); // (les dégâts baissent avec la distance)
       // Tir à la tête : ×1,5, borné au plafond serveur des armes légères
@@ -1550,6 +1552,7 @@ async function boot() {
       net.send(melee ? { t: 'hit', target: id, dmg, m: 1 } : { t: 'hit', target: id, dmg });
     },
   });
+  ctx.netSend = (m) => net.send(m); ctx.autresJoueurs = () => remotes.ids().map((id) => remotes.getPos(id)).filter(Boolean);
   ctx.autresAvions = remotes.avions; // radar du Rafale
   if (window.__game) window.__game.remotes = remotes; // hook de debug
   const planeRaycaster = new THREE.Raycaster();
@@ -1971,7 +1974,7 @@ async function boot() {
   createFete(ctx, { notify: ui.toast });
 
   // Vélo'v, pétanque et bouchon : la vie lyonnaise au sol
-  if (!ctx.ville) { buildVelovStations(ctx); buildMotos(ctx); buildHyper(ctx); }
+  if (!ctx.ville) { buildVelovStations(ctx); buildMotos(ctx); buildHyper(ctx); buildChars(ctx); }
   // courses de VTT dans la vraie ville (vtt.js) : le jetpack se coupe en montant
   if (!ctx.ville) installVtt(ctx, {
     controls, notify: ui.toast, confetti: ui.spawnConfetti, isTouch: IS_TOUCH,
@@ -2783,6 +2786,7 @@ async function boot() {
   });
   net.on('shot', (msg) => {
     if (msg.melee) return; // coup de couteau d'un bot : pas de traceur
+    if (msg.o) { ctx.obusDesAutres?.(msg.a, msg.b); return; } // obus de char
     if (killcam.active) return; // pendant le rejeu, seuls les tirs d'alors s'affichent
     weapon.fx.spawnTracer(msg.a, msg.b, Boolean(msg.aircraft));
     weapon.fx.spawnImpact(msg.b);
@@ -3417,7 +3421,7 @@ async function boot() {
     // Moteur de la décapotable : la hauteur suit la vitesse
     if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
     else if (state.driving) {
-      const engineTopSpeed = controls.vehicle?.helico ? 82 : controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
+      const engineTopSpeed = controls.vehicle?.char ? 20 : controls.vehicle?.helico ? 82 : controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),
         controls.vehicle?.throttle

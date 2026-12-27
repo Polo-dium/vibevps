@@ -1,13 +1,13 @@
 // LE TIGRE (27/12/2026, modèle de Polo : Meshy → tools/avions/tigre.py) : l'hélicoptère du jeu. Même interface que
 // rafale.js. Cellule, rotor (4 pales, moyeu), rotor de queue et tourelle sont des pièces à part : ils tournent pour de vrai.
 // À bord : place avant, à travers la VRAIE verrière du modèle (les vitres peintes s'effacent dans le shader, `VITRES`) ;
-// planche PROVISOIRE à deux écrans, en attendant le cockpit que Polo prépare.
+// poste de pilotage de Polo dans tigreCockpit.js.
 //   creerTigre() → groupe ; nez en −z, roues à y = 0, axe du rotor à x = z = 0, 1 unité = 1 m.
 //   userData : animer(dt, { rotor, d }), setInterieur(on), tableau(dt, e), mains(), viser(direction monde), bouches(), gunMuzzles
 import * as THREE from 'three';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
-import { creerViseur } from './viseur.js';
+import { creerCockpitTigre } from './tigreCockpit.js';
 
 const FICHIERS = { pres: '/avions/tigre.glb', loin: '/avions/tigre-loin.glb' }, promesses = {};
 const charger = (f) => (promesses[f] ??= chargerGlb(FICHIERS[f]).catch((e) => { console.warn('🚁 Tigre non chargé :', e?.message); promesses[f] = null; return null; }));
@@ -45,27 +45,6 @@ function disque(R, normale) {
   if (normale === 'y') m.rotation.x = -Math.PI / 2; else m.rotation.y = Math.PI / 2; m.renderOrder = 4; Object.assign(m.userData, { noShadow: true, noCull: true }); m.visible = false; return { m, U };
 }
 
-// ---------- planche provisoire : casquette, deux écrans, manche à droite, pas général à gauche ; tout depuis l'œil
-function creerPlanche() {
-  const g = new THREE.Group(), noir = new THREE.MeshLambertMaterial({ color: 0x1d2022 }), gris = new THREE.MeshLambertMaterial({ color: 0x33383b }); for (const m of [noir, gris]) m.defines = { NO_SNOW: '' };
-  const b = (w, h, d, x, y, z, m = noir, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
-  b(0.62, 0.30, 0.06, 0, -0.44, -0.66, gris, -0.32); b(0.66, 0.025, 0.15, 0, -0.272, -0.655, noir, -0.06); b(0.16, 0.26, 0.09, 0, -0.74, -0.58, noir, -0.2);
-  for (const c of [-1, 1]) { b(0.13, 0.05, 0.75, c * 0.34, -0.60, -0.18, gris); b(0.02, 0.012, 0.6, c * 0.275, -0.57, -0.2, noir); }
-  b(0.44, 0.07, 0.42, 0, -0.80, -0.05, new THREE.MeshLambertMaterial({ color: 0x3c4136 }));
-  const ecran = (x) => { const c = document.createElement('canvas'); c.width = 300; c.height = 260; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(0.245, 0.212), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, fog: false })); o.position.set(x, -0.445, -0.615); o.rotation.x = -0.32; g.add(o); return { c, x: c.getContext('2d'), t }; };
-  const E = [ecran(-0.145), ecran(0.145)], levier = (x, z, h) => { const p = new THREE.Group(), t = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, h, 10).translate(0, h / 2, 0), gris), k = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.075, 4, 12).translate(0, h + 0.03, 0), noir); p.add(t, k); p.position.set(x, -0.575, z); g.add(p); return p; };
-  const manche = levier(0.335, -0.36, 0.10), pas = levier(-0.335, -0.30, 0.09); pas.rotation.x = -0.9;
-  const viseur = creerViseur({ arme: 'ROQ.', seuil: 0.06 }); g.add(viseur.groupe); g.traverse((o) => { o.frustumCulled = false; Object.assign(o.userData, { noShadow: true, noCull: true }); });
-  let te = 9; const v = new THREE.Vector3(), prise = { l: [0, 0, 0], r: [0, 0, 0], axe: [1, 0, 0], axeR: [0, 1, 0] };
-  const cadran = (X, titre) => { X.fillStyle = '#05100c'; X.fillRect(0, 0, 300, 260); X.strokeStyle = '#1f6d4c'; X.strokeRect(5, 5, 290, 250); X.fillStyle = '#69f0ae'; X.font = '700 17px monospace'; X.textAlign = 'center'; X.fillText(titre, 150, 28); };
-  return { g, maj(dt, e) {
-    manche.rotation.x += (-(e.cmd?.tangage ?? 0) * -0.25 - manche.rotation.x) * Math.min(1, dt * 9); manche.rotation.z += (-(e.cmd?.roulis ?? 0) * 0.25 - manche.rotation.z) * Math.min(1, dt * 9); pas.rotation.x += (-0.9 + (e.cmd?.collectif ?? 0) * 0.28 - pas.rotation.x) * Math.min(1, dt * 6);
-    viseur.maj(dt, e); if ((te += dt) < 0.12) return; te = 0;
-    { const X = E[0].x; cadran(X, 'ROTOR'); const n = e.rotor ?? 0, l = e.gaz ?? 0; for (const [x, k, t] of [[85, n, 'TOURS'], [215, l, 'COUPLE']]) { X.lineWidth = 13; X.strokeStyle = '#12382a'; X.beginPath(); X.arc(x, 118, 45, 2.4, 7.0); X.stroke(); X.strokeStyle = k > 0.93 && t === 'COUPLE' ? '#ffb040' : '#69f0ae'; X.beginPath(); X.arc(x, 118, 45, 2.4, 2.4 + 4.6 * k); X.stroke(); X.font = '700 24px monospace'; X.fillText(Math.round(k * 100), x, 127); X.font = '14px monospace'; X.fillText(t, x, 184); } X.lineWidth = 2; X.font = '700 18px monospace'; X.fillText(`ROQUETTES ${e.bombe ? 'PRÊTES' : '…'}`, 150, 232); E[0].t.needsUpdate = true; }
-    { const X = E[1].x; cadran(X, `CAP ${String(Math.round(((-(e.cap ?? 0) * 180) / Math.PI % 360 + 360) % 360)).padStart(3, '0')}`); X.save(); X.beginPath(); X.rect(60, 42, 180, 150); X.clip(); X.translate(150, 117); X.rotate(e.roulis ?? 0); X.translate(0, (e.tangage ?? 0) * 190); X.fillStyle = '#2f6fb0'; X.fillRect(-200, -300, 400, 300); X.fillStyle = '#7a4f28'; X.fillRect(-200, 0, 400, 300); X.fillStyle = '#fff'; X.fillRect(-200, -1, 400, 2); for (const d of [-20, -10, 10, 20]) X.fillRect(-22, -d * 3.3, 44, 1.5); X.restore(); X.fillStyle = '#ffd34d'; X.fillRect(105, 116, 30, 3); X.fillRect(165, 116, 30, 3); X.fillStyle = '#69f0ae'; X.font = '700 19px monospace'; X.fillText(`${Math.round((e.vitesse ?? 0) * 3.6)} KM/H   ${Math.round(e.alt ?? 0)} M`, 150, 226); E[1].t.needsUpdate = true; }
-  }, mains() { g.updateWorldMatrix(true, true); v.set(0, 0.125, 0).applyMatrix4(pas.matrixWorld).toArray(prise.l); v.set(0, 0.125, 0).applyMatrix4(manche.matrixWorld).toArray(prise.r); v.set(0.2, 1, 0).transformDirection(pas.matrixWorld).toArray(prise.axe); v.set(-0.1, 1, -0.1).transformDirection(manche.matrixWorld).toArray(prise.axeR); return prise; } };
-}
-
 export function creerTigre() {
   const groupe = new THREE.Group(), dedans = { value: 0 }, A = { rotor: new THREE.Group(), queue: new THREE.Group(), canon: new THREE.Group() }, tube = new THREE.Group(); for (const k in A) { A[k].position.set(...AXES[k]); groupe.add(A[k]); } A.canon.add(tube); A.canon.rotation.order = 'YXZ';
   const D = disque(R_ROTOR, 'y'), Q = disque(R_QUEUE, 'x'); D.m.position.set(0, AXES.rotor[1] + 0.05, 0); Q.m.position.set(...AXES.queue); groupe.add(D.m, Q.m);
@@ -92,7 +71,7 @@ export function creerTigre() {
     viser(dir) { if (!dir) { but[0] = but[1] = 0; return null; } v.copy(dir).applyQuaternion(q.copy(groupe.quaternion).invert()); but[0] = Math.max(-1.6, Math.min(1.6, Math.atan2(-v.x, -v.z))); but[1] = Math.max(-0.75, Math.min(0.42, Math.asin(Math.max(-1, Math.min(1, v.y / (v.length() || 1)))))); return dir.set(-Math.sin(but[0]) * Math.cos(but[1]), Math.sin(but[1]), -Math.cos(but[0]) * Math.cos(but[1])).applyQuaternion(groupe.quaternion); },
     bouches: () => { groupe.updateMatrix(); groupe.updateMatrixWorld(true); return [tube.localToWorld(new THREE.Vector3(...BOUT))]; },
     gunMuzzles: [new THREE.Vector3(AXES.canon[0], AXES.canon[1], AXES.canon[2] - 1.7)],
-    setInterieur(on) { if (on && !planche) { planche = creerPlanche(); planche.g.position.set(OEIL_TIGRE.x, OEIL_TIGRE.y, OEIL_TIGRE.z); groupe.add(planche.g); } bord = on; dedans.value = on && pres ? 1 : 0; if (planche) planche.g.visible = on; },
+    setInterieur(on) { if (on && !planche) { planche = creerCockpitTigre(); planche.groupe.position.set(OEIL_TIGRE.x, OEIL_TIGRE.y, OEIL_TIGRE.z); groupe.add(planche.groupe); } bord = on; dedans.value = on && pres ? 1 : 0; if (planche) planche.groupe.visible = on; },
     tableau(dt, e) { if (bord) { dedans.value = pres ? 1 : 0; planche.maj(dt, e); } }, mains: () => (bord ? planche.mains() : null),
     charger: () => Promise.all([chargerLoin(), chargerPres()]).then((r) => { proche = true; voir(); return r; }),
   });

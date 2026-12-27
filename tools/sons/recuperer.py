@@ -56,6 +56,10 @@ M = {
   'pompe-avance': (449614, 'extrait', dict(t0=0.28, dur=0.2)),
   'roquette-enfile': (725401, 'extrait', dict(t0=3.95, dur=0.95)),
   'roquette-calee': (725401, 'extrait', dict(t0=5.95, dur=0.6)),
+  # char Leclerc (world/chars.js)
+  'char-ralenti': (572294, 'boucle', dict(t0=56.0, dur=6.0)),
+  'char-roule': (329800, 'boucle', dict(t0=3.0, dur=8.0)),
+  'char-tir': (127845, 'coup', dict(max=4.2)),
   'klaxon': (434878, 'coup', dict(max=0.85)),
   'choc': (237375, 'coup', dict(max=2.8)),
   # chocs en voiture (23/12/2026) : violents contre un mur, tôle contre tôle, petits coups, frottement

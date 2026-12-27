@@ -15,6 +15,9 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `casse-metal-0` | Metal drop Streetsign 1 by SamsterBirdies — https://freesound.org/people/SamsterBirdies/sounds/581596/ | coup, 1.90 s |
 | `casse-metal-1` | Trash Can.wav by davebassguy — https://freesound.org/people/davebassguy/sounds/262927/ | coup, 1.30 s |
 | `casse-metal-2` | Bike_Wreck.wav by 1sticky8 — https://freesound.org/people/1sticky8/sounds/78483/ | coup, 1.70 s |
+| `char-ralenti` | tank_engine.wav by monosfera — https://freesound.org/people/monosfera/sounds/572294/ | boucle, 6.60 s |
+| `char-roule` | t26_moving_01.wav by greatmganga — https://freesound.org/people/greatmganga/sounds/329800/ | boucle, 8.60 s |
+| `char-tir` | Tank fire Mixed.wav by GaryQ — https://freesound.org/people/GaryQ/sounds/127845/ | coup, 4.20 s |
 | `chargeur-ak-entre` | AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/ | extrait, 0.44 s |
 | `chargeur-ak-sort` | AK-47 Assault Rifle being unloaded and reloaded by serøutōnin--deprivəd — https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674742/ | extrait, 0.38 s |
 | `chargeur-entre` | Inserting Magazine.wav by morganpurkis — https://freesound.org/people/morganpurkis/sounds/379977/ | extrait, 0.42 s |

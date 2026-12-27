@@ -4,6 +4,7 @@ import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { creerTigre } from '../world/tigre.js';
+import { creerLeclerc } from '../world/leclerc.js';
 import { creerRafale } from '../world/rafale.js';
 import { buildVelovModel } from '../world/velov.js';
 import { mettreFoulard } from '../world/soie.js';
@@ -12,6 +13,7 @@ import { updateEquipment, disposeEquipment, makeGhostCar, carKindOf } from '../w
 import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
 import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
+import { habillerArme } from './armesGlb.js';
 import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
@@ -181,6 +183,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.plane) scene.remove(r.plane);
     if (r.jet) scene.remove(r.jet);
     if (r.helico) scene.remove(r.helico);
+    if (r.char) scene.remove(r.char);
     disposeEquipment(scene, r);
     r.music?.stop();
     scene.remove(r.human.group);
@@ -367,14 +370,15 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const vehCode = b.veh ?? a.veh ?? 0;
       const jetCode = b.vjet ?? a.vjet ?? 0;
       const veh = vehCode > 0;
-      const aMoto = vehCode === 1 && carKindOf(b.vt ?? 0) === 'moto';
+      const aMoto = vehCode === 1 && carKindOf(b.vt ?? 0) === 'moto', aChar = vehCode === 1 && carKindOf(b.vt ?? 0) === 'char';
+      if (aChar && !r.char) { r.char = creerLeclerc(); scene.add(r.char); Object.assign(r.char.userData, { garderLoin: true, noCull: true }); }
       r.inVehicle = veh && vehCode !== 3 && !aMoto; // à vélo, on reste une cible
       // le VRAI modèle et la vraie teinte (champs `vt` / `vc` ; anciens
       // clients : cabriolet à la couleur du joueur)
       if (vehCode === 1) {
         const kind = carKindOf(b.vt ?? 0);
         const hex = b.vc || r.baseColor.getHex();
-        if (!aMoto && r.car?.userData.key !== `${kind}:${hex}`) {
+        if (!aMoto && !aChar && r.car?.userData.key !== `${kind}:${hex}`) {
           if (r.car) scene.remove(r.car);
           r.car = makeGhostCar(kind, hex);
           scene.add(r.car); r.car.userData.garderLoin = true;
@@ -453,7 +457,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
         const wid = WEAPON_IDS[wpnCode - 1];
         if (wid) {
-          r.weapon = buildWeaponModel(wid);
+          r.weapon = buildWeaponModel(wid); habillerArme(r.weapon, wid, { loin: true });
           if (r.human.isAvatar) {
             r.weapon.position.set(0, 0, 0); // support déjà calé sur la main, pointé devant
             // lance et bouclier : le bouclier (réglé pour la vue subjective,
@@ -488,10 +492,17 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const vpx = (a.vpx ?? 0) + dvpx * alpha;
       const vrz = (a.vrz ?? 0) + dvrz * alpha;
       if (r.car) {
-        r.car.visible = vehCode === 1 && !aMoto;
+        r.car.visible = vehCode === 1 && !aMoto && !aChar;
         if (r.car.visible) {
           r.car.position.copy(g.position);
           r.car.rotation.y = vry;
+        }
+      }
+      if (r.char) { // char : chenilles d'après le déplacement, tourelle et canon dans vpx / vrz
+        r.char.visible = aChar;
+        if (aChar) {
+          const U = r.char.userData, P = r.char.position, cap0 = r.char.rotation.y, f = -(g.position.x - P.x) * Math.sin(vry) - (g.position.z - P.z) * Math.cos(vry), w = Math.atan2(Math.sin(vry - cap0), Math.cos(vry - cap0)) * 1.3; if (Math.abs(f) < 4) U.avancer(f - w, f + w);
+          P.copy(g.position); r.char.rotation.set(0, vry, 0, 'YXZ'); U.tourelle = vpx; U.elevation = vrz; U.animer(frameDt, P.distanceTo(getListenerPos?.() ?? P));
         }
       }
       if (r.plane) {

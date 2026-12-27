@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeRand, RANGE } from './layout.js';
 import { WEAPONS, buildWeaponModel } from '../player/weapon.js';
+import { habillerArme } from '../player/armesGlb.js';
 import { QUEST_HAMMER_SPOT } from './weaponQuest.js';
 import { scaledSpot } from './mapScale.js';
 
@@ -67,7 +68,7 @@ export function buildLoot(ctx, { onPickup }) {
   function addSpot(id, x, z, phase) {
     const y = ctx.terrainHeight?.(x, z) ?? 0;
     const group = new THREE.Group();
-    const model = buildWeaponModel(id);
+    const model = buildWeaponModel(id); habillerArme(model, id, { loin: true });
     model.scale.setScalar(2.4);
     group.add(model);
     const glow = new THREE.Sprite(glowMat);
