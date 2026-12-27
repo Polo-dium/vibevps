@@ -20,7 +20,7 @@ export const ACTIONS = [
     ['AltLeft', 'Glissade'],
   ]],
   ['Combat', [
-    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger'], ['KeyI', 'Inspecter l\'arme'],
+    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
     ['KeyX', 'Construire (zombies) / wingsuit (montagne)'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
@@ -28,7 +28,7 @@ export const ACTIONS = [
   ]],
   ['Ville', [
     ['KeyE', 'Interagir'], ['KeyM', 'Carte'], ['KeyJ', 'Jetpack'], ['KeyB', 'Enceinte / station de radio (voiture)'],
-    ['KeyF', 'Bombe de peinture'], ['KeyG', 'Poser son tag'], ['KeyT', 'Éditeur de tags'],
+    ['KeyF', 'Bombe de peinture / leurres (Rafale, Tigre)'], ['KeyG', 'Poser son tag'], ['KeyT', 'Éditeur de tags'],
     ['KeyC', 'Mode photo'], ['Digit3', 'Roue des emotes'], ['Digit4', 'Refaire la dernière emote'], ['Digit5', 'Doigt d’honneur'],
   ]],
   ['Divers', [
@@ -204,6 +204,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" data-voyage="bellecour">🏙️ Bellecour</button>
           <button type="button" class="ghost" data-voyage="bron">✈️ Aérodrome de Bron</button>
           <button type="button" class="ghost" data-voyage="fort">🛡️ Base du Mont Thou</button>
+          <button type="button" class="ghost" id="keys-exercice">⚔️ Exercice aérien</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
           ${/[?&]ville=chamonix/.test(location.search) ? '<button type="button" class="ghost" id="keys-cristaux">💎 Carnet des cristaux</button>' : ''}
@@ -226,6 +227,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-boite').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:boite')); };
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
+    overlay.querySelector('#keys-exercice').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:exercice')); };
     overlay.querySelector('#keys-ville').onclick = () => {
       const q = new URLSearchParams(location.search);
       if (q.has('ville')) q.delete('ville'); else q.set('ville', 'chamonix');

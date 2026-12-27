@@ -14,6 +14,7 @@ let worldDX = 0;
 export function setWorldOffset(dx) { worldDX = dx; }
 function unshift(msg) {
   if (msg.t === 'states') for (const row of msg.s ?? []) row[1] -= worldDX;
+  if (msg.t === 'mup') for (const m of msg.m ?? []) m[1] -= worldDX;
   if (Array.isArray(msg.p) && typeof msg.p[0] === 'number') msg.p[0] -= worldDX;
   for (const pl of msg.players ?? []) if (Array.isArray(pl.p)) pl.p[0] -= worldDX;
 }

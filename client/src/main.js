@@ -12,6 +12,7 @@ import { buildRealCity } from './world/cityReal.js';
 import { buildMontagne } from './world/montagne.js';
 import { createSommets } from './world/sommets.js';
 import { createGuidage } from './world/guidage.js';
+import { createMissiles } from './world/missiles.js';
 import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
@@ -1849,6 +1850,8 @@ async function boot() {
   if (ctx.alpes) try { ctx.versChamonix = createVersChamonix(ctx, { controls, camera }); } catch (e) { console.warn('[vers Chamonix]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
+  // missiles guidés, alerte et leurres du Rafale et du Tigre (world/missiles.js)
+  try { createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[missiles]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
   try {
     const carnet = createCristaux(ctx, { apiFetch, camera, setXp: (xp) => { ui.setXp(xp); progress.refresh(); }, confetti: (n) => ui.spawnConfetti(n), fanfare: () => audio.reward() });
@@ -2875,7 +2878,7 @@ async function boot() {
             !controls.vehicle.remoteControl && ctx.ejectPlane) {
           ctx.ejectPlane(true);
           controls.openParachute();
-          ui.toast('💥 Avion criblé ! Éjection d’urgence — voile déployée.');
+          ui.toast(msg.mis ? '💥 Touché par un missile ! Éjection d’urgence — voile déployée.' : '💥 Avion criblé ! Éjection d’urgence — voile déployée.');
           audio.crash();
         }
       }

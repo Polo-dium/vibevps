@@ -1,0 +1,32 @@
+/* Missiles guidés et leurres (world/missiles.js) */
+#mis-cible { position: fixed; left: 0; top: 0; z-index: 24; display: none; pointer-events: none; color: #2bff8e; font: 700 13px ui-monospace, Menlo, monospace; text-shadow: 0 0 3px #00150a, 0 1px 4px #00150a; will-change: transform; --t: 112px; }
+#mis-cible i { position: absolute; left: calc(var(--t) / -2); top: calc(var(--t) / -2); width: var(--t); height: var(--t); box-sizing: border-box; background: linear-gradient(currentColor, currentColor) 0 0, linear-gradient(currentColor, currentColor) 0 0, linear-gradient(currentColor, currentColor) 100% 0, linear-gradient(currentColor, currentColor) 100% 0, linear-gradient(currentColor, currentColor) 0 100%, linear-gradient(currentColor, currentColor) 0 100%, linear-gradient(currentColor, currentColor) 100% 100%, linear-gradient(currentColor, currentColor) 100% 100%; background-repeat: no-repeat; background-size: 34% 3px, 3px 34%; filter: drop-shadow(0 0 1px #00150a); }
+#mis-cible b, #mis-cible span { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; }
+#mis-cible b { bottom: calc(var(--t) / 2 + 6px); font-size: 15px; letter-spacing: .05em; }
+#mis-cible span { top: calc(var(--t) / 2 + 6px); }
+#mis-cible.pris { color: #ff5146; }
+#mis-cible.pris i { outline: 2px solid currentColor; outline-offset: -7px; }
+#mis-alerte { position: fixed; left: 50%; top: 23%; z-index: 25; display: none; transform: translateX(-50%); pointer-events: none; padding: 7px 18px; border: 2px solid currentColor; border-radius: 4px; background: rgba(30, 6, 4, .66); color: #ffc24d; text-align: center; white-space: nowrap; font: 800 19px ui-monospace, Menlo, monospace; letter-spacing: .04em; }
+#mis-alerte span { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; color: #fff; letter-spacing: 0; }
+#mis-alerte.n1, #mis-alerte.n2, #mis-alerte.n3 { display: block; }
+#mis-alerte.n1 { font-size: 15px; background: rgba(12, 14, 16, .55); }
+#mis-alerte.n2 { color: #ff8a3c; }
+#mis-alerte.n3 { color: #ff4438; font-size: 24px; background: rgba(70, 4, 2, .78); animation: mis-bat .3s steps(2) infinite; }
+@keyframes mis-bat { 50% { border-color: #fff; } }
+#mis-soute { position: fixed; right: 18px; bottom: 18px; z-index: 22; display: none; padding: 7px 12px; border-radius: 6px; background: rgba(5, 10, 22, .66); color: #d9eff8; font: 700 14px ui-monospace, Menlo, monospace; }
+#mis-soute kbd { padding: 1px 6px; border: 1px solid rgba(255, 255, 255, .5); border-radius: 4px; font: inherit; }
+body.arme-guidee #mis-soute { display: block; }
+.mis-bt { position: fixed; z-index: 23; display: none; width: 76px; height: 76px; padding: 0; border-radius: 50%; border: 2px solid #8fc3d9; color: #e6f4fa; font: 800 12px system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; --p: 100%; background: linear-gradient(to top, rgba(120, 190, 225, .34) var(--p), transparent var(--p)), rgba(8, 16, 26, .62); }
+.mis-bt small { display: block; margin-top: 3px; font: 700 13px ui-monospace, Menlo, monospace; letter-spacing: 1px; }
+body.arme-guidee .mis-bt { display: block; }
+#bt-missile { right: calc(47px + env(safe-area-inset-right)); bottom: calc(258px + env(safe-area-inset-bottom)); }
+#bt-leurre { left: calc(47px + env(safe-area-inset-left)); bottom: calc(258px + env(safe-area-inset-bottom)); border-color: #ffb52e; }
+#bt-missile.pret { border-color: #ff5146; color: #fff; box-shadow: 0 0 0 4px rgba(255, 81, 70, .4); }
+.mis-bt.vide { opacity: .5; }
+#bt-leurre.danger { opacity: 1; border-color: #fff; background: rgba(214, 40, 24, .88); animation: mis-pouls .32s steps(2) infinite; }
+@keyframes mis-pouls { 50% { box-shadow: 0 0 0 7px rgba(255, 80, 60, .55); } }
+.mis-bt:active { filter: brightness(1.5); }
+@media (max-height: 500px) { #bt-missile, #bt-leurre { bottom: calc(230px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 11px; } }
+/* caméra cinéma : on range tout */
+body.cinema :is(#mis-cible, #mis-soute, .mis-bt) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #mis-alerte.n3, #bt-leurre.danger { animation: none; } }

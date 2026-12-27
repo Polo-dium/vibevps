@@ -211,6 +211,8 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
     }
   }
   ctx.trafficNear = nearPools; ctx.trafficMoving = moving; // (bancs d'essai)
+  /** voiture du trafic détruite (missile) : elle ne revient que plus tard, ailleurs */
+  ctx.detruireVoiture = (car) => { setCar(car, 0, 0, 0, -60); car.seg = null; car.wait = 9; car.speed = 0; car.y = -60; };
   let eye = null; // position du joueur, posée à chaque tour
   const _hide = new THREE.Matrix4().makeTranslation(0, -60, 0), _tmp = new THREE.Matrix4(), _tc = new THREE.Color();
   function nearRelease(car) {
