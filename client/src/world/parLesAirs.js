@@ -25,7 +25,7 @@ export function createParLesAirs(ctx, { controls, jetpack }) {
   nuage.style.cssText = 'position:fixed;inset:0;z-index:25;pointer-events:none;opacity:0;background:radial-gradient(60% 80% at 30% 40%,#fff,rgba(255,255,255,0) 70%),radial-gradient(70% 70% at 75% 60%,#f4f7fb,rgba(255,255,255,0) 72%),#dfe7f0';
   document.body.append(nuage); let voile = 0, vise = 0;
 
-  const appareil = () => { const v = controls.vehicle; return v?.plane && !v.remoteControl ? (v.jet ? 'jet' : 'avion') : controls.flying ? 'jetpack' : null; };
+  const appareil = () => { const v = controls.vehicle; return v?.plane && !v.remoteControl ? (v.helico ? 'helico' : v.jet ? 'jet' : 'avion') : controls.flying ? 'jetpack' : null; };
   function releve() {
     const p = controls.position, v = controls.vehicle, t = appareil();
     return { porte: 'air', t, p: (versNord ? versOr : versLyon)([p.x, p.y, p.z]), yaw: controls.yaw, pitch: controls.pitch ?? 0, ...(v ? { o: v.orientation?.toArray(), v: v.speed, g: v.throttle, tp: v.thirdPerson !== false, cap: v.heading } : {}), date: Date.now() };
@@ -37,9 +37,9 @@ export function createParLesAirs(ctx, { controls, jetpack }) {
     const [x, , z] = e.p, y = Math.max(e.p[1], (ctx.terrainHeight?.(x, z) ?? 0) + 45); voile = 1; vise = 0;
     if (e.t === 'jetpack') { controls.teleport(x, y, z, e.yaw); ctx.setLook?.(e.yaw, e.pitch); if (!controls.flying) jetpack(); controls.setHover(true); /* (le doigt posé appartenait à l'autre page : on tient l'altitude) */ }
     else {
-      const jet = e.t === 'jet', F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, jet ? 0xb8c5d2 : 0xd8432f, { jet, libre: true }); // (altitudes vraies là-haut)
+      const jet = e.t === 'jet', F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, jet ? 0xb8c5d2 : 0xd8432f, { jet, helico: e.t === 'helico', libre: true }); // (altitudes vraies là-haut)
       F.groupe.position.set(x, y, z); F.piloter(); controls.teleport(x, y, z);
-      const v = controls.vehicle; if (v) { v.speed = e.v ?? 60; v.throttle = e.g ?? 0.8; v.thirdPerson = e.tp !== false; if (e.o) { v.orientation.fromArray(e.o); const r = new THREE.Euler().setFromQuaternion(v.orientation, 'YXZ'); v.heading = r.y; v.pitch = r.x; v.roll = r.z; } }
+      const v = controls.vehicle; if (v) { if (e.t === 'helico') { v.rotor = 1; const c = e.cap ?? 0; controls.vitesse.set(-Math.sin(c) * (e.v ?? 0), 0, -Math.cos(c) * (e.v ?? 0)); } v.speed = e.v ?? 60; v.throttle = e.g ?? 0.8; v.thirdPerson = e.tp !== false; if (e.o) { v.orientation.fromArray(e.o); const r = new THREE.Euler().setFromQuaternion(v.orientation, 'YXZ'); v.heading = r.y; v.pitch = r.x; v.roll = r.z; } }
     }
     setTimeout(() => ctx.notify?.(versNord ? T('🏙️ Retour au-dessus de Lyon.', '🏙️ Back above Lyon.') : T('🍇 Les Monts d’Or ! Droit devant, la boule du Mont Thou. Retour à Lyon : plein sud.', '🍇 The Monts d’Or! Ahead, the ball of Mont Thou. Back to Lyon: due south.'), 7000), 900);
   }

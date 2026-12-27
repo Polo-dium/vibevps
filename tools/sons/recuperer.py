@@ -80,6 +80,10 @@ M = {
   'lame': (60024, 'coup', dict(max=0.5)),
   'lame-touche': (442769, 'coup', dict(max=0.75)),
   'pas': (459964, 'pas', dict(n=4, dur=0.32)),
+  # hélicoptère : passage de pales d'un UH-60 en stationnaire ; cabine d'un Robinson ; mise en route
+  'helico-dehors': (854493, 'boucle', dict(t0=0.32, dur=1.9, fx=0.3)),
+  'helico-bord': (862786, 'boucle', dict(t0=24, dur=9, fx=0.6)),
+  'helico-demarre': (559340, 'extrait', dict(t0=2, dur=9)),
   'feuilles': (378725, 'boucle', dict(t0=8, dur=8)),
   'branches': (637566, 'boucle', dict(t0=15, dur=8)),
   'ville': (330427, 'boucle', dict(t0=60, dur=10)),

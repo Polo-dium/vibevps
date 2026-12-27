@@ -17,4 +17,4 @@ export function borner(x, z) {
   return monde(Math.max(CLOTURE.u0, Math.min(CLOTURE.u1, u)), Math.max(CLOTURE.v0, Math.min(CLOTURE.v1, v)));
 }
 // places de parking (sur les vraies aires, devant l'aérogare) : nez vers la piste
-export const PLACES = { arrivee: [8357, 3409], 'plane-0': [8377, 3353], 'plane-1': [8381, 3387], 'plane-2': [8390, 3418], mirage: [8397, 3449], rc: [8363, 3372], navette: [8349, 3421], tour: [8306, 3156] };
+export const PLACES = { arrivee: [8357, 3409], 'plane-0': [8377, 3353], 'plane-1': [8381, 3387], 'plane-2': [8390, 3418], mirage: [8397, 3449], tigre: [8369, 3439], rc: [8363, 3372], navette: [8349, 3421], tour: [8306, 3156] };

@@ -4170,3 +4170,14 @@ Remplace le nuage et la deuxième page de la section précédente (gardés pour 
 - PLUIE, NEIGE, IMPACTS (`world/precipitations.js`) : tout dans le shader, boîte repliée autour de la caméra qui rend ; traits selon la vitesse relative ; couronnes et ronds au sol, larges sur l'eau ; rien sous un toit (`ctx.cityShadows.hauteurs`, stocké + `base`) ni dans l'habitacle. Banc : `tools/eval-pluie.js`. Toujours PAS de bruit de pluie.
 - Mesure de fluidité : lignes « nuages en volume » et « pluie ou neige ». Rien de tout cela n'est mesuré sur un vrai GPU.
 - Tests : `tools/test-ejection.mjs`, `tools/test-cinema.mjs`.
+
+### Hélicoptère Tigre, champ de vision à bord (27/12/2026, modèle de Polo)
+
+- MODÈLE : `client/public/avions/tigre.glb` (de près : cellule, rotor, rotor de queue, tourelle) et `tigre-loin.glb`, cuits par `tools/avions/tigre.py` puis `tools/voitures/assembler.mjs --tigre`. Origine sur l'axe du rotor, roues à y = 0 ; axes dans `AXES` (`world/tigre.js`). Remplacer un fichier = nouveau nom.
+- `world/tigre.js` `creerTigre()` : rotors (pales puis disque flou selon le régime), tourelle qui suit le centre de l'écran, vitres peintes effacées par le shader à bord. La PLANCHE DE BORD EST PROVISOIRE (deux écrans peints, manche cyclique, pas général) en attendant les modèles de Polo.
+- VOL : `player/volHelico.js` (PUR, `tools/test-helico.mjs`) : commandes lâchées = il freine et tient le stationnaire ; mêmes commandes que l'avion (gaz = pas général, manche = inclinaison). `vjet` 2 sur le réseau = hélicoptère. Il se pose et décolle sur place, change de monde comme un avion, attend à Bron (`PLACES.tigre`, shared/bron.js), sans licence.
+- ARMES : canon de nez (TIR) et roquettes alternées des deux paniers (ROQ., K).
+- `creerViseur({ arme, seuil })` : libellé de l'arme et regard à partir duquel le viseur s'efface.
+- CHAMP DE VISION À BORD (`player/fov.js`) : réglage SÉPARÉ de celui à pied, 60 à 170 (`lyon_fov_bord`, `?fovbord=N`, ☰ → Réglages et menu N), voitures, avions et hélicoptère en vue intérieure ; jamais en vue de dos. Tant qu'il n'est pas réglé, il suit celui à pied. À bord les mains gardent leur vraie échelle (`reel`), elles tiennent les commandes du modèle. Au-delà de ~150 le centre devient minuscule et les bords s'étirent (projection plane), c'est normal.
+- aviation.js : en quittant la vue intérieure, `ctx.armsHold` doit repasser à null (un commentaire avalait la ligne : les mains restaient figées).
+- Sons `helico-*` (CC0, freesound), NON ÉCOUTÉS ici, boutons sur `/sons.html`. Bancs : `banc-ciel.mjs --query=ville=chamonix --eval=tools/eval-tigre.js`.

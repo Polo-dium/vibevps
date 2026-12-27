@@ -1,6 +1,6 @@
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
-import { fovH, setFovH } from '../player/fov.js';
+import { fovBordH, fovH, setFovBordH, setFovH } from '../player/fov.js';
 import { afficherChronos } from '../chrono.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 
@@ -159,6 +159,10 @@ export function createTouchControls({
                 <div class="setting-row setting-fov">
                   <div><b>🔭 Champ de vision <span id="tb-fov-v" data-noi18n></span></b><small>Plus large = on voit plus sur les côtés (comme CoD, 60 à 120)</small></div>
                   <input type="range" id="tb-fov" min="60" max="120" step="1">
+                </div>
+                <div class="setting-row setting-fov">
+                  <div><b>🧑‍✈️ Champ à bord <span id="tb-fovb-v" data-noi18n></span></b><small>Cockpits et voitures vus de l’intérieur, 60 à 170. Au-delà de 150, tout devient minuscule au milieu</small></div>
+                  <input type="range" id="tb-fovb" min="60" max="170" step="1">
                 </div>
                 <div class="setting-row">
                   <div><b>🎛️ Disposition des boutons</b><small>Déplace et redimensionne TIR, SAUT, VISER…</small></div>
@@ -401,7 +405,8 @@ export function createTouchControls({
   let wasCar = false;
   function syncPlaneUi() {
     const isPlane = planeMode();
-    const isJet = Boolean(controls.vehicle?.jet);
+    const isJet = Boolean(controls.vehicle?.jet || controls.vehicle?.helico); // (Tigre : même bouton, des roquettes)
+    const bb = root.querySelector('#tb-bomb'), tb = controls.vehicle?.helico ? 'ROQ.' : 'BOMBE'; if (bb.textContent !== tb) bb.textContent = tb;
     const isRc = Boolean(controls.vehicle?.rcPlane);
     root.classList.toggle('plane-mode', isPlane);
     // au volant d'une voiture : le bouton CAM bascule poursuite / intérieur
@@ -822,6 +827,9 @@ export function createTouchControls({
     show();
     r.addEventListener('input', () => { setFovH(Number(r.value)); show(); });
     for (const ev of ['touchstart', 'touchmove']) r.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    const rb = root.querySelector('#tb-fovb'), vb = root.querySelector('#tb-fovb-v'), showB = () => { rb.value = fovBordH(); vb.textContent = `${fovBordH()}°`; };
+    showB(); rb.addEventListener('input', () => { setFovBordH(Number(rb.value)); showB(); });
+    for (const ev of ['touchstart', 'touchmove']) rb.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   }
   // arme suivante, toujours à portée de pouce l'arme en main (17/12/2026,
   // Polo : sans clavier on ne pouvait pas prendre le bazooka de la démolition)

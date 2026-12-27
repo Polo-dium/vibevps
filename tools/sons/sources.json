@@ -614,5 +614,29 @@
   "genre": "coup",
   "duree": "1.70 s",
   "octets": 21360
+ },
+ "helico-dehors": {
+  "id": 854493,
+  "titre": "UH‑60 Black Hawk Helicopter Hover Loop 1 by qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/854493/",
+  "genre": "boucle",
+  "duree": "2.50 s",
+  "octets": 25645
+ },
+ "helico-bord": {
+  "id": 862786,
+  "titre": "Helicopter interior of a Robinson by geoffvt",
+  "url": "https://freesound.org/people/geoffvt/sounds/862786/",
+  "genre": "boucle",
+  "duree": "9.60 s",
+  "octets": 96698
+ },
+ "helico-demarre": {
+  "id": 559340,
+  "titre": "Helicoptere_Start, idle.wav by nicotep",
+  "url": "https://freesound.org/people/nicotep/sounds/559340/",
+  "genre": "extrait",
+  "duree": "9.00 s",
+  "octets": 108818
  }
 }

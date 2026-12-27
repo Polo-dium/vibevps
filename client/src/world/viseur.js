@@ -47,8 +47,9 @@ function matiereTraits(uK) {
   return m;
 }
 
-/** `groupe` : à poser sur l'ŒIL du pilote, dans le repère de l'avion */
-export function creerViseur() {
+/** `groupe` : à poser sur l'ŒIL du pilote, dans le repère de l'avion ; `arme` : ce que lâche le second bouton ;
+ *  `seuil` : regard baissé (rad) à partir duquel tout s'efface (planche plus haute = plus tôt) */
+export function creerViseur({ arme = 'BOMBE', seuil = 0.3 } = {}) {
   const groupe = new THREE.Group(); groupe.name = 'rafale-viseur';
   const uK = { value: 1 }, mat = matiereTraits(uK);
   const teinter = (g, hex, a) => { const c = new THREE.Color(hex), n = g.attributes.position.count, t = new Float32Array(n * 4); for (let i = 0; i < n; i++) t.set([c.r, c.g, c.b, a], i * 4); g.setAttribute('color', new THREE.BufferAttribute(t, 4)); return g; };
@@ -108,7 +109,7 @@ export function creerViseur() {
     if (alerte) { g.strokeRect(4, Y0 + 14, 94, 40); g.font = '800 34px ui-monospace, Menlo, monospace'; g.fillText('RELÂCHE', X, Y0 - 104); }
     g.font = '700 19px ui-monospace, Menlo, monospace';
     g.fillText('KM/H', 53, Y0 - 10); g.fillText('M', PX - 53, Y0 - 10);
-    g.fillText(gaz > 0.9 ? 'PC' : `GAZ ${Math.round(gaz * 100)}`, 62, PY - 104); g.fillText(bombe ? 'BOMBE' : 'BOMBE ···', PX - 66, PY - 104);
+    g.fillText(gaz > 0.9 ? 'PC' : `GAZ ${Math.round(gaz * 100)}`, 62, PY - 104); g.fillText(bombe ? arme : `${arme} ···`, PX - 66, PY - 104);
     // tête tournée : une flèche rappelle où est le nez de l'avion
     if (nez) {
       g.save(); g.translate(X + nez[0] * 205, Y0 - nez[1] * 150); g.rotate(Math.atan2(-nez[1], nez[0]));
@@ -127,7 +128,7 @@ export function creerViseur() {
       panneau.quaternion.copy(tete);
       // vers la planche de bord : on s'efface
       eul.setFromQuaternion(tete, 'YXZ');
-      const bas = Math.max(0, Math.min(1, (-eul.x - 0.3) / 0.16)) * (Math.abs(eul.y) < 1.9 ? 1 : 0), k = 1 - bas;
+      const bas = Math.max(0, Math.min(1, (-eul.x - seuil) / 0.16)) * (Math.abs(eul.y) < 1.9 ? 1 : 0), k = 1 - bas;
       uK.value = k; panneau.material.opacity = k; groupe.visible = k > 0.01;
       eul.setFromQuaternion(e.regard ?? e.q, 'YXZ');
       echelle.quaternion.setFromAxisAngle(Y, eul.y).premultiply(inv);

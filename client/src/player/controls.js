@@ -1,4 +1,4 @@
-import { baseFov, setLoupe } from './fov.js';
+import { baseFov, bordFov, setLoupe } from './fov.js';
 import * as THREE from 'three';
 import { closestOn, touchesXZ, WALL_R } from './colShape.js';
 import { state } from '../state.js';
@@ -7,6 +7,7 @@ import { stepCar, impactCar } from './carPhysics.js';
 import { avancerCaisse } from './carCollide.js';
 import { CAR_KINDS } from './enginCodes.js';
 import { chargeG, creerPilote, majPilote } from './chargeG.js';
+import { pasHelico } from './volHelico.js';
 import * as VOL from './vol.js';
 
 const MOVE_SPEED = 6.5; // sprint automatique (−35 % : 10 m/s était injouable, demande de Polo 13/11/2026)
@@ -385,7 +386,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     if (v._fov0 == null) v._fov0 = baseFov();
     // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
     // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus
-    const fov = v._fov0 + 6 + Math.min(5, spd * 0.15);
+    const fov = (bordFov() ?? v._fov0 + 6) + (bordFov() > 125 ? 0 : Math.min(5, spd * 0.15));
     if (Math.abs(camera.fov - fov) > 0.05 || camera.near !== SEAT_NEAR) {
       camera.fov = fov; camera.near = SEAT_NEAR; camera.updateProjectionMatrix();
     }
@@ -512,6 +513,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         const pitchCmd = lucide ? clampInput(pitchKeys + touchPlane.pitch) : 0;
         const rollCmd = lucide ? clampInput(rollKeys + touchPlane.roll) : 0;
 
+        if (v.helico) { // hélicoptère : player/volHelico.js
+          v.cmd = { collectif: throttleCmd, lacet: yawCmd, tangage: pitchCmd, roulis: rollCmd };
+          pasHelico(v, craftVel, v.cmd, dt, craftPos.y - gLevel);
+          v.orientation.setFromEuler(planeEuler.set(v.pitch, v.heading, v.roll, 'YXZ'));
+          (v.camQuat ??= new THREE.Quaternion()).setFromEuler(planeEuler.set(v.pitch * 0.25, v.heading, v.roll * 0.35, 'YXZ')); // (vue de dos : la caméra ne plonge pas avec le nez)
+          const Q = v.thirdPerson ? v.camQuat : v.orientation; planeForward.set(0, 0, -1).applyQuaternion(Q); planeUp.set(0, 1, 0).applyQuaternion(Q);
+        } else {
         v.throttle = THREE.MathUtils.clamp((v.throttle ?? 0) + throttleCmd * 0.48 * dt, 0, 1);
         const hSol = craftPos.y - gLevel, maxSpeed = v.jet ? VOL.pointe(hSol) : v.maxSpeed ?? 68;
         const targetSpeed = v.jet ? VOL.visee(v.throttle, hSol) : v.throttle * maxSpeed;
@@ -586,6 +594,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           craftVel.y -= (1 - airflow) * 14 * dt;
         } else if (craftVel.y < 0) {
           craftVel.y = 0;
+        }
         }
         wantJump = false;
       } else {
@@ -675,8 +684,9 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       }
 
       if (v.plane) { // vu de derrière, en altitude : le plan proche recule, le lointain ne papillote plus (couronne.js)
-        const haut = !v.remoteControl && pos.y - gLevel > 150, nv = !haut ? NEAR0 : v.thirdPerson ? 3 : 1; setLoupe(haut && !v.thirdPerson ? 10 : 1, v.groupe);
-        if (camera.near !== nv) { camera.near = nv; camera.updateProjectionMatrix(); }
+        const haut = !v.remoteControl && pos.y - gLevel > 150, nv = !haut ? NEAR0 : v.thirdPerson ? 3 : 1; setLoupe(haut && !v.thirdPerson ? 10 : 1, v.groupe, !v.thirdPerson && !v.remoteControl);
+        const cf = v.thirdPerson || v.remoteControl ? baseFov() : bordFov() ?? baseFov();
+        if (camera.near !== nv || Math.abs(camera.fov - cf) > 0.01) { camera.near = nv; camera.fov = cf; camera.updateProjectionMatrix(); }
       }
       v.poser?.(dt, pos); // (moto : machine, pilote et œil posés au même instant)
       const viewPos = v.remoteControl ? v.position : pos;
@@ -710,7 +720,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           const vise = v.camVise ?? 1.1, arriere = Math.max(0, Math.cos(orbite.yaw)) ** 2 * Math.max(0, Math.cos(orbite.pitch)) ** 2;
           const R = Math.hypot(back, up - vise), el = Math.max(-1.45, Math.min(1.45, Math.atan2(up - vise, back) - orbite.pitch)), cy = orbite.yaw;
           camera.up.copy(planeUp);
-          seatOffset.set(Math.sin(cy) * Math.cos(el) * R, vise + Math.sin(el) * R, Math.cos(cy) * Math.cos(el) * R).applyQuaternion(v.orientation);
+          seatOffset.set(Math.sin(cy) * Math.cos(el) * R, vise + Math.sin(el) * R, Math.cos(cy) * Math.cos(el) * R).applyQuaternion(v.camQuat ?? v.orientation);
           camera.position.copy(viewPos).add(seatOffset);
           const sol = (terrain ? terrain(camera.position.x, camera.position.z) : -1e9) + 0.6;
           if ((cy || orbite.pitch) && camera.position.y < sol) camera.position.y = sol; // (jamais sous la piste)
@@ -1107,7 +1117,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (vehicle?.plane) vehicle.trigger = Boolean(on);
     },
     dropPlaneBomb() {
-      if (vehicle?.plane && vehicle.jet) vehicle.dropBomb?.();
+      if (vehicle?.plane && (vehicle.jet || vehicle.helico)) vehicle.dropBomb?.();
     },
     // Regard du pilote au doigt (mobile) : mêmes offsets de cou que la
     // souris — n'agit qu'en vue embarquée d'un avion (voir addLook).
@@ -1143,7 +1153,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;
-      setLoupe(1); if (vehicle?._fov0 != null || camera.near !== NEAR0) { if (vehicle?._fov0 != null) camera.fov = baseFov(); camera.near = NEAR0; camera.updateProjectionMatrix(); }
+      setLoupe(1); if (vehicle?._fov0 != null || vehicle?.plane || camera.near !== NEAR0) { if (vehicle?._fov0 != null || vehicle?.plane) camera.fov = baseFov(); camera.near = NEAR0; camera.updateProjectionMatrix(); }
       if (vehicle && !vehicle.plane) {
         // garée : plus de vitesse ni de glisse résiduelle au prochain départ
         vehicle.driftFrame = 0; vehicle.vx = null; vehicle.speed = 0; vehicle.camYaw = null; vehicle.lookSlip = 0; vehicle._fov0 = null;
@@ -1271,7 +1281,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         if (vehicle.plane) {
           s.vpx = Math.round((vehicle.pitch ?? 0) * 1000) / 1000;
           s.vrz = Math.round((vehicle.roll ?? 0) * 1000) / 1000;
-          s.vjet = vehicle.jet ? 1 : 0;
+          s.vjet = vehicle.jet ? 1 : vehicle.helico ? 2 : 0; // (2 = hélicoptère)
         }
       }
       // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde
