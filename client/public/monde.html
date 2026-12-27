@@ -67,7 +67,11 @@
     visible.contentWindow?.focus();
     try { history.replaceState(null, '', location.pathname + visible.dataset.search); } catch { /* rien */ }
     // l'ancien monde part une image plus tard (le nouveau est déjà dessus)
-    requestAnimationFrame(() => requestAnimationFrame(() => { ancien.remove(); visible.style.zIndex = 2; }));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      ancien.style.visibility = 'hidden'; visible.style.zIndex = 2;
+      // il rend tout de suite sa mémoire (carte graphique, puis page) : retiré tel quel, il la gardait jusqu'au prochain ménage
+      dire(ancien, { t: 'mourir' }); setTimeout(() => { ancien.src = 'about:blank'; setTimeout(() => ancien.remove(), 1500); }, 250);
+    }));
   }
 })();
 </script>

@@ -78,6 +78,9 @@ export function rotatedCtx(ctx, cx, cz, yaw, y = 0) {
   };
   return {
     ...ctx,
+    // branchés APRÈS la construction (main.js) : lus sur le vrai ctx, une copie les gardait vides — la foudre de
+    // Louis XIV ne réveillait ni la Garde Royale ni les Rafale (26/12/2026)
+    get onRoi() { return ctx.onRoi; }, get notify() { return ctx.notify; },
     scene: group,
     rot: { yaw, apply, group },
     colliders: {
@@ -263,6 +266,7 @@ export function scaledCtx(ctx, ox, oy, oz, k, kh) {
   const inv = new THREE.Vector3();
   return {
     ...ctx,
+    get onRoi() { return ctx.onRoi; }, get notify() { return ctx.notify; },
     scene: group,
     scaled: { k, kh, group, fx, fy, fz },
     colliders: {

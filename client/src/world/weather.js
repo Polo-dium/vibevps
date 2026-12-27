@@ -237,7 +237,7 @@ export function createWeather(ctx, { audio, camera } = {}) {
     // de vue) : on la relit à chaque fois au lieu de la figer une fois pour
     // toutes, sinon la pluie verrouille la brume d'un ancien palier.
     if (ctx.scene.fog?.isFogExp2) {
-      const base = ctx.fogBaseDensity ?? (baseFog ??= ctx.scene.fog.density);
+      const base = (ctx.fogAltitude ?? 1) * ctx.fogBaseDensity || (baseFog ??= ctx.scene.fog.density);
       // arène : brume épaisse de la nuit néon (world/arenaNeon.js)
       ctx.scene.fog.density = ctx.inHiFi ? ARENA_FOG * (ctx.arenaFogMul ?? 1) : base * (1 + (mistFactor(now) - 1) * bas) * (1 + amount * (snow ? 0.8 : 1.4)) * (1 + 90 * (ctx.dansNuage ?? 0) ** 2); // (dansNuage : on traverse la couche)
       setFogShape(ctx.inHiFi ? 0 : 1); // ville : brume en d³ (render/atmosphere.js)

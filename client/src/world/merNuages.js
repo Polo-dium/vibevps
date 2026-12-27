@@ -36,15 +36,15 @@ export function* cuireChamp(n = N) {
 
 export function creerMer() {
   const vide = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); vide.needsUpdate = true;
-  const U = { uP: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uC: { value: 1 }, uSoleil: { value: new THREE.Vector3(0, 1, 0) }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) }, uCh: { value: vide }, uY: { value: 0 } };
+  const U = { uR: { value: 62000 }, uDec: { value: new THREE.Vector2() }, uP: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uC: { value: 1 }, uSoleil: { value: new THREE.Vector3(0, 1, 0) }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) }, uCh: { value: vide }, uY: { value: 0 } };
   const m = new THREE.Mesh(new THREE.CircleGeometry(62000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60, // (à 30 km la profondeur ne distingue plus 500 m : l'eau d'en bas passait devant)
     vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */`
-      varying vec3 vW; uniform vec3 uP, uSoleil, uLum, uOmbre, uLoin; uniform float uT, uA, uC, uY; uniform sampler2D uCh;
+      varying vec3 vW; uniform vec3 uP, uSoleil, uLum, uOmbre, uLoin; uniform float uT, uA, uC, uY, uR; uniform vec2 uDec; uniform sampler2D uCh;
       const float E = ${EPAISSEUR.toFixed(1)};
       // sommet des nuages (0..1) à la verticale d'un point ; lod = flou selon la distance
-      float som(vec2 p, float lod) { p += vec2(uT * 9.0, uT * 2.0); return textureLod(uCh, p / ${TUILE.toFixed(1)}, lod).r * 0.82 + textureLod(uCh, vec2(p.y, -p.x) / 2150.0 + 0.37, lod + 2.0).g * 0.18; }
+      float som(vec2 p, float lod) { p += uDec + vec2(uT * 9.0, uT * 2.0); return textureLod(uCh, p / ${TUILE.toFixed(1)}, lod).r * 0.82 + textureLod(uCh, vec2(p.y, -p.x) / 2150.0 + 0.37, lod + 2.0).g * 0.18; }
       void main() {
         vec3 d = normalize(vW - uP); float loin = distance(vW, uP), haut = sign(uP.y - uY); // 1 : vu d'en haut
         // la dalle : on y entre par le disque, on en sort de l'autre côté (borné : en rasant, elle n'en finit pas)
@@ -66,7 +66,7 @@ export function creerMer() {
         vec3 c = mix(uOmbre * (0.55 + 0.45 * smoothstep(0.05, 0.6, hm)), uLum, l);
         c += uLum * 0.16 * pow(max(dot(d, uSoleil), 0.0), 6.0) * (1.0 - l); // liseré à contre-jour
         c = mix(c, uLoin, 1.0 - exp(-loin * loin / (2.0 * 21000.0 * 21000.0)));
-        gl_FragColor = vec4(c, a * uA * (1.0 - smoothstep(52000.0, 61500.0, length(vW.xz - uP.xz))));
+        gl_FragColor = vec4(c, a * uA * (1.0 - smoothstep(uR * 0.84, uR * 0.99, length(vW.xz - uP.xz))));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -79,6 +79,8 @@ export function creerMer() {
       if (four === true) return true; four ??= cuireChamp(); const r = four.next(); if (!r.done) return false;
       const t = new THREE.DataTexture(r.value, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; renderer.initTexture(t); U.uCh.value = t; four = true; return true;
     },
+    /** jusqu'où va la mer (m) : plus loin quand de vraies montagnes en sortent */
+    rayon(r) { if (U.uR.value !== r) { U.uR.value = r; m.scale.set(r / 62000, 1, r / 62000); } },
     /** le disque se tient sur la face de la dalle par où entre le regard */
     poser(p, y) { U.uP.value.copy(p); U.uY.value = y; m.position.set(p.x, p.y > y ? Math.min(y + EPAISSEUR, p.y - 1.5) : Math.max(y - EPAISSEUR, p.y + 1.5), p.z); },
   };

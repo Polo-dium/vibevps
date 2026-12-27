@@ -54,18 +54,19 @@ export function setFovH(h) {
 // --- Champ de l'arme -------------------------------------------------------
 const _S = new THREE.Matrix4(), _M = new THREE.Matrix4();
 const saved = new WeakMap();
-let k = 1;
+let k = 1, loupe = 1; // loupe : tout ce qui touche l'œil est dessiné N fois plus grand et plus loin (même image, plan proche reculé d'autant)
+const _L = new THREE.Matrix4();
 
 function hook(o) {
   o.userData.vmFov = true;
   const before = o.onBeforeRender, after = o.onAfterRender;
   o.onBeforeRender = function (r, s, c, g, m, gr) {
     before.call(this, r, s, c, g, m, gr);
-    if (c !== cam || k === 1 || this.userData.noVmFov) return;
+    if (c !== cam || (k === 1 && loupe === 1) || ((this.userData.noVmFov || this.userData.vmLoupe) && loupe === 1)) return;
     let keep = saved.get(this);
     if (!keep) saved.set(this, (keep = new THREE.Matrix4()));
     keep.copy(this.matrixWorld);
-    _M.copy(c.matrixWorld).multiply(_S).multiply(c.matrixWorldInverse);
+    _M.copy(c.matrixWorld).multiply(this.userData.vmLoupe || this.userData.noVmFov ? _L : _S).multiply(c.matrixWorldInverse);
     this.matrixWorld.premultiply(_M);
     this.userData.vmFovOn = true;
   };
@@ -95,11 +96,18 @@ export function updateViewmodelFov() {
   k = Math.abs(cam.fov - refV) < 0.01 ? 1
     : Math.tan((cam.fov * D) / 2) / Math.tan((refV * D) / 2);
   for (const c of cam.children) c.traverse((o) => { if (o.material) sansNeige(o); });
-  if (k === 1) return;
-  _S.makeScale(k, k, 1);
+  if (k === 1 && loupe === 1) return;
+  _S.makeScale(k * loupe, k * loupe, loupe); _L.makeScale(loupe, loupe, loupe);
   for (const c of cam.children) c.traverse((o) => {
     if (!o.userData.vmFov && (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !o.isSkinnedMesh) hook(o);
   });
+}
+
+/** En vol à bord : le plan proche recule à 1 m pour que des montagnes à 100 km ne papillotent plus ; l'habitacle, à 30 cm
+ *  de l'œil, est agrandi `n` fois autour de l'œil le temps du dessin — projeté, c'est exactement la même image. */
+export function setLoupe(n, groupe) {
+  loupe = n; if (n === 1 || !groupe) return;
+  groupe.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && !o.userData.vmFov) { o.userData.vmLoupe = true; hook(o); } });
 }
 
 /** Facteur d'écrasement en x, y des objets portés par la caméra (1 au champ d'origine) :

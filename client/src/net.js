@@ -42,6 +42,8 @@ export function send(obj) {
 let retenu = false, voulu = false;
 export function retenir() { retenu = true; }
 export function liberer() { if (!retenu) return; retenu = false; if (voulu) { voulu = false; open(); } }
+/** page quittée : on se tait pour de bon */
+export function fermer() { retenu = true; voulu = false; if (sendTimer) clearInterval(sendTimer); if (ws) { ws.onclose = ws.onmessage = ws.onerror = null; ws.close(); ws = null; } }
 export function connect(stateProvider, extra = {}) {
   getLocalState = stateProvider;
   joinExtra = extra;

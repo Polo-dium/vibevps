@@ -229,6 +229,8 @@ function ensureRain() {
 }
 
 export const audio = {
+  /** page quittée : un contexte audio ouvert garderait toute la page en mémoire */
+  fermer() { ctx?.close?.(); },
   silence(on) { muet = !!on; if (master && ctx) master.gain.setTargetAtTime(muet ? 0 : 0.5, ctx.currentTime, 0.08); },
   // on parle au micro : le jeu se fait discret, sinon le haut-parleur couvre la voix (ui/talk.js)
   discret(on) { if (master && ctx && !muet) master.gain.setTargetAtTime(on ? 0.11 : 0.5, ctx.currentTime, on ? 0.05 : 0.2); },

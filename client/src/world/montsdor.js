@@ -5,6 +5,7 @@
 // Chamonix a son propre moteur (montagne.js : neige, glaciers, chalets) ; on n'en reprend que la lecture
 // du relief et la lumière des versants. Base militaire réelle ABSENTE des données (fetch-ville.mjs) :
 // celle du jeu sera inventée. Carrière de Couzon et son grand bloc, relevés au laser : couzon.js.
+import { voilerAir } from '../render/air.js';
 import * as THREE from 'three';
 import { DECALAGE } from '../../../shared/airs.js';
 import { decodeGrid, sampler } from './montagne.js';
@@ -185,6 +186,7 @@ export async function buildMontsDor(ctx, data) {
   solMat.onBeforeCompile = solMat.userData.shaderPatch;
   solMat.customProgramCacheKey = () => solMat.userData.shaderPatchKey;
   withMatiere(solMat, 'sol', { size: 3.5, bump: 0.5, chroma: 0.25, far: 70, layers: [{ name: 'herbe', w: 'orK.x', size: 2.6, bump: 0.7, chroma: season === 'hiver' ? 0.12 : 0.35 }, { name: 'sousbois', w: 'orK.y', size: 3, bump: 0.8, chroma: 0.4 }] });
+  voilerAir(solMat); // (ses carreaux entrent plus tard dans leur groupe : la file d'orDansLyon.js ne les voit pas)
 
   await pause('sol');
   // ---------- terrain : carreaux de 900 m à quatre finesses ; de près, les cases touchées par une

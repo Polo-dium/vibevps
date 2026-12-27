@@ -15,6 +15,9 @@ import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
 import { createCouronne } from './world/couronne.js';
+import { buildCielSeul } from './world/cielSeul.js';
+import { createAlpes } from './world/alpes.js';
+import { createVersChamonix } from './world/versChamonix.js';
 import { createHauteCiel } from './world/hauteCiel.js';
 import { createBron } from './world/bron.js';
 import { createVoyages } from './world/voyages.js';
@@ -195,11 +198,11 @@ async function boot() {
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
   // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
-  const VILLE = ['chamonix', 'route', 'montsdor'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
+  const VILLE = ['chamonix', 'route', 'montsdor', 'ciel'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
   // positions envoyées par un joueur d'un autre monde, décalées (net.js) : on
   // ne voit que les joueurs du même monde
-  const VILLE_OFFSET = VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
-  const villePromise = VILLE === 'route'
+  const VILLE_OFFSET = VILLE === 'ciel' ? 600000 : VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
+  const villePromise = VILLE === 'ciel' ? Promise.resolve({ ville: 'ciel', relief: 1, nom: 'Alpes' }) : VILLE === 'route'
     ? new Promise((resolve, reject) => {
         // (worker : ~1,2 s de calcul qui ne figent plus la page — ni celle qui
         // roule dans le tunnel pendant que celle-ci se charge cachée, cadre.js)
@@ -705,6 +708,7 @@ async function boot() {
     },
     // Conduite des décapotables (voir world/traffic.js)
     startDrive: (car, group) => {
+      if (car.plane) car.groupe = group; // (habitacle dessiné à la loupe en altitude : player/fov.js)
       // Entrer dans un véhicule range toujours le jetpack. Sans cette remise
       // à zéro, son état de vol (son + particules, et anciennement ses
       // bonbonnes en vue subjective) pouvait rester actif dans un avion.
@@ -774,7 +778,8 @@ async function boot() {
     ctx.detail = quality.level;
     ctx.camera = camera;
     ctx.buildPause = async (label, pct) => { (window.__etapes ??= []).push([label, Math.round(performance.now())]); loading.set(label, pct); await yieldTask(); };
-    if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
+    if (VILLE === 'ciel') buildCielSeul(ctx);
+    else if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
     else await buildMontagne(ctx, villeData);
     if (villeData.course) {
       await ctx.buildPause('La course…', 94);
@@ -787,7 +792,7 @@ async function boot() {
     camera.updateProjectionMatrix();
     net.setWorldOffset(VILLE_OFFSET);
     applyViewDistance(quality.preset);
-    ui.toast(VILLE === 'montsdor'
+    ui.toast(VILLE === 'ciel' ? '🏔️ Au-dessus des Alpes — relief et photo : IGN ; Sentinel-2 cloudless par EOX, données Copernicus modifiées 2016-2017' : VILLE === 'montsdor'
       ? '🍇 Les Monts d’Or ! Course de côte de Limonest : E pour prendre ta machine, franchis la ligne, le chrono part. Relief IGN, cartes © OpenStreetMap'
       : villeData.course
       ? '🏁 Course Lyon → Mont Blanc ! Prends ta machine (E ; voiture ou moto au panneau), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
@@ -921,9 +926,9 @@ async function boot() {
       u.horizonColor.value.lerp(_stormColor.copy(ENV_GRIS.horizon).multiplyScalar(sLum), ok * 0.8);
     }
     u.sunDir.value.copy(env.sunDir);
-    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9);
+    u.starAmount.value = ctx.tournageSansEtoiles ? 0 : THREE.MathUtils.clamp(env.night * 1.3 - 0.3, 0, 1) * (1 - env.overcast * 0.9) * (1 - Math.min(1, daylight * 1.5)); // (au crépuscule, vu de très haut, des étoiles en plein bleu)
     // l'air se raréfie : le zénith fonce avec l'altitude
-    { const h = ctx.ville ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
+    { const h = ctx.ville && !ctx.alpes?.enVol ? 0 : indigo(camera.position.y); if (h > 0.001) { u.topColor.value.lerp(_stormColor.setRGB(0.012, 0.035, 0.13).multiplyScalar(0.2 + 0.8 * daylight), h); u.midColor.value.lerp(_stormColor.setRGB(0.07, 0.17, 0.42).multiplyScalar(0.15 + 0.85 * daylight), h * 0.75); } }
     ctx.cielTeinte = u.sunTint.value; ctx.cielHorizon = u.horizonColor.value;
     // Cœur HDR du soleil + lune du dôme : mêmes directions que les astres 3D
     // (la lune orbite exactement à l'opposé du soleil).
@@ -1806,10 +1811,12 @@ async function boot() {
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
   try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
-  if (ctx.couronne) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
+  try { ctx.alpes = createAlpes(ctx, { renderer, scene, camera, controls, qualite: () => quality.level }); } catch (e) { console.warn('[alpes]', e); }
+  if (ctx.couronne || ctx.alpes) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
   if (ctx.couronne) try { ctx.bron = createBron(ctx, { renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[bron]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
+  if (ctx.alpes) try { ctx.versChamonix = createVersChamonix(ctx, { controls, camera }); } catch (e) { console.warn('[vers Chamonix]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
@@ -3683,7 +3690,7 @@ async function boot() {
     // puis on prévient le cadre et la boucle s'arrête jusqu'à l'échange
     let vues = 0;
     const attendre = () => {
-      if (++vues < 45) { requestAnimationFrame(attendre); return; }
+      if (++vues < 45 || (ctx.attendrePret?.() && vues < 2400)) { requestAnimationFrame(attendre); return; }
       cadre.pause = true;
       cadre.pret();
     };
@@ -3699,6 +3706,13 @@ async function boot() {
       requestAnimationFrame(() => requestAnimationFrame(() => { cadre.affiche(); setTimeout(() => net.liberer(), 700); }));
     });
   }
+  // page quittée (monde.html) : elle rend tout, tout de suite — retirée telle quelle, le navigateur gardait ses 1,5 Go
+  cadre.sur('mourir', () => {
+    cadre.pause = true; const essai = (f) => { try { f(); } catch { /* la page part avec */ } };
+    essai(() => net.fermer()); essai(() => audio.fermer()); essai(() => renderer.forceContextLoss());
+    essai(() => scene.traverse((o) => { const g = o.geometry; if (g) { for (const a of [...Object.values(g.attributes ?? {}), g.index]) if (a) { a.array = null; if (a.data) a.data.array = null; } } if (o.instanceMatrix) o.instanceMatrix.array = null; if (o.instanceColor) o.instanceColor.array = null; for (const m of [o.material].flat()) for (const k in m ?? {}) if (m[k]?.isTexture) essai(() => { m[k].image?.close?.(); m[k].source.data = null; }); }));
+    essai(() => scene.clear()); for (const k of Object.keys(ctx)) essai(() => { ctx[k] = null; }); window.__game = window.__osm = null;
+  });
   suivreDemarrage({ renderer, quality, gpuName, montrer: new URLSearchParams(location.search).has('chrono') });
   loading.done();
   // MONTS D'OR : la salle d'arcade, Momo et le castelet de Bellecour tomberaient en pleine forêt (et leurs

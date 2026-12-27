@@ -10,6 +10,9 @@ const all = [];
 // hauteur de vol au-dessus de la ville (0 au sol ; world/couronne.js) : à 800 m d'altitude, les bancs et les stores
 // d'en dessous sont à 800 m, pas à 0 — ils partaient tous au GPU pour moins d'un pixel
 export const vol = { h: 0 };
+/** hauteur COMPTÉE : au-delà de 150 m elle pèse presque double — à 620 m il ne reste que la ville légère (28 images/s
+ *  relevées à 826 m au-dessus de Lyon, de nuit, 26/12/2026) */
+export const hauteurComptee = (h) => (h > 150 ? 150 + (h - 150) * 1.8 : h);
 /** portée AU SOL quand on est en l'air : le cercle que coupe la sphère de portée `v` autour de l'œil (0 = plus rien) */
 export const porteeAuSol = (v, h = vol.h) => (h > 0 ? (h < v ? Math.sqrt(v * v - h * h) : 0) : v);
 

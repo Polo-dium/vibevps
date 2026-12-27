@@ -3,6 +3,7 @@ import { creerBombe, orienterBombe } from './guidage.js';
 import { pasBombe } from '../../../shared/guidage.js';
 import { makeTextTexture } from './utils.js';
 import { CAP, PLACES, Y as Y_BRON } from '../../../shared/bron.js';
+import { presDuBord, retour, versLyon } from '../../../shared/alpes.js';
 import { BORD, HELICE, RAFALE, mach } from '../player/vol.js';
 import { MAP } from './mapScale.js';
 import { creerRafale, OEIL_RAFALE } from './rafale.js';
@@ -611,7 +612,7 @@ function makeRemoteControlPlane(ctx, px, pz, ry, sol = null) {
 // `sol` : hauteur du parking quand il est SOUS le relief (hangar du fort) ; `libre` : pas de brevet
 // demandé ; `plafond` ; `label` ; `pilote(car, groupe, dt)` : appelé à chaque image de vol (aide au
 // décollage). → { groupe, car, auVol(), ramener() }
-export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null } = {}) {
+export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null, discret = false } = {}) {
   const group = jet ? creerRafale({ repli: buildMirageModel(color) }) : buildPlaneModel(color);
   const boite = jet ? jetBox : planeBox, R_PORTE = jet ? 6 : 4.2;
   const gy = sol ?? ctx.terrainHeight?.(px, pz) ?? 0, INVITE = label ?? (jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion");
@@ -729,11 +730,11 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
         ctx.ejectPlane = () => { if (driving) gate.action(); };
         gate.label = 'E — Sauter de l’avion';
         car.speed = 0;
-        ctx.startDrive?.(car, group);
+        ctx.startDrive?.(car, group); if (discret) setTimeout(() => { car.dejaDit = true; }, 5000); // (il volait déjà dans la page d'avant : pas de mode d'emploi à chaque échange)
         // Les autres joueurs doivent le voir disparaître (je l'emmène) et ne
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
-        ctx.notify?.(jet
+        if (!discret || car.dejaDit) ctx.notify?.(jet
           ? `✈️ Rafale : gaz au-delà de 85 % = postcombustion, tu passes le mur du son · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {
@@ -878,8 +879,12 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, id, sol 
     }
     pilote?.(car, group, dt);
     // bord du pays : prévenu, puis ramené (vol.js)
-    const r = Math.hypot(q.x, q.z);
-    if (r > BORD.dit && ctx.worldBound && !ctx.ville) {
+    const r = Math.hypot(q.x, q.z), al = ctx.alpes?.etat === 'pret' ? ctx.alpes.repere : null; // (avec les Alpes, le pays va du Forez au Cervin)
+    if (al) {
+      const [lx, lz] = versLyon(al, q.x, q.z), cap = retour(lx, lz);
+      if (presDuBord(lx, lz) && performance.now() - bordDit > 20000) { bordDit = performance.now(); ctx.notify?.('🧭 Le pays s’arrête par là : fais demi-tour, ou l’avion le fera pour toi.'); }
+      if (cap != null && car.orientation) { let e = cap - car.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); car.orientation.premultiply(_tour.setFromAxisAngle(_haut, Math.sign(e) * Math.min(Math.abs(e), 0.55 * dt))); }
+    } else if (r > BORD.dit && ctx.worldBound && !ctx.ville) {
       if (performance.now() - bordDit > 20000) { bordDit = performance.now(); ctx.notify?.('🧭 Tu sors du pays de Lyon : fais demi-tour, ou l’avion le fera pour toi.'); }
       if (r > BORD.tourne && car.orientation) { let e = Math.atan2(q.x, q.z) - car.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); car.orientation.premultiply(_tour.setFromAxisAngle(_haut, Math.sign(e) * Math.min(Math.abs(e), 0.55 * dt))); }
     }

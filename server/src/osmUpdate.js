@@ -114,3 +114,24 @@ export function startVillesAutoUpdate(dir) {
   run();
   setInterval(run, EVERY_MS).unref();
 }
+
+// Relief et photo entre Lyon et Chamonix (tools/alpes/alpes.py, branche `alpes-data`, ~40 Mo) : récupérés au démarrage
+// puis vérifiés toutes les 6 h (ETag : rien n'est retéléchargé si rien n'a changé). ALPES_AUTO_UPDATE=0 pour couper.
+const ALPES_URL = 'https://raw.githubusercontent.com/Polo-dium/vibevps/alpes-data/';
+export function startAlpesAutoUpdate(dir) {
+  if (process.env.ALPES_AUTO_UPDATE === '0') return;
+  const run = async () => {
+    for (const [nom, tete] of [['alpes.pak', 'ALP1'], ['alpes-loin.bin', 'ALL1']]) {
+      const target = `${dir}/${nom}`, marque = `${target}.etag`;
+      try {
+        const etag = fs.existsSync(target) && fs.existsSync(marque) ? fs.readFileSync(marque, 'utf8') : '';
+        const res = await fetch(`${ALPES_URL}${nom}`, { headers: etag ? { 'If-None-Match': etag } : {}, signal: AbortSignal.timeout(300_000) });
+        if (res.status === 304) continue; if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = Buffer.from(await res.arrayBuffer()); if (buf.subarray(0, 4).toString() !== tete) throw new Error('fichier inattendu');
+        fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${target}.tmp`, buf); fs.renameSync(`${target}.tmp`, target); fs.writeFileSync(marque, res.headers.get('etag') ?? '');
+        console.log(`Alpes : ${nom} mis à jour (${(buf.length / 1e6).toFixed(1)} Mo).`);
+      } catch (err) { console.warn(`Mise à jour des Alpes (${nom}) ignorée : ${err.message}`); }
+    }
+  };
+  run(); setInterval(run, EVERY_MS).unref();
+}

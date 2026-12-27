@@ -12,7 +12,7 @@ const TIPS = [
 // astuces de montagne — sinon on croyait être revenu sur Lyon (Polo, 18/12/2026)
 const VILLE = new URLSearchParams(location.search).get('ville');
 const OR = VILLE === 'montsdor'; // les Monts d'Or : mêmes cartes, autres mots
-const MONTAGNE = VILLE === 'chamonix' || VILLE === 'route' || OR;
+const MONTAGNE = VILLE === 'chamonix' || VILLE === 'route' || VILLE === 'ciel' || OR;
 const TIPS_MONTAGNE = OR ? [
   'E pour prendre ta machine · franchis la ligne : le chrono part',
   'Retour arrière (ou ↩) : reprendre au départ',
