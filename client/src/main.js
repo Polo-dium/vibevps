@@ -2563,9 +2563,11 @@ async function boot() {
       ui.toast('🔒 Radio verrouillée : récupère-la devant la salle d’arcade pour la mission de Momo !');
       return;
     }
-    state.boombox = tracksOnly
-      ? (state.boombox % TRACKS.length) + 1
-      : (state.boombox + 1) % (TRACKS.length + 1);
+    do {
+      state.boombox = tracksOnly
+        ? (state.boombox % TRACKS.length) + 1
+        : (state.boombox + 1) % (TRACKS.length + 1);
+    } while (TRACKS[state.boombox - 1]?.absent);
     if (state.boombox === 0) {
       boombox.stop();
       boomModel.visible = false;

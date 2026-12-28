@@ -1,5 +1,5 @@
 import { getAudioGraph } from './audio.js';
-import { enOnde } from './radios.js';
+import { enOnde, enAntenne } from './radios.js';
 
 // Un POSTE de radio : un <audio> calé sur l'horloge commune de la station
 // (radios.js), un passe-bas (musique étouffée derrière une vitre ou un mur),
@@ -50,6 +50,7 @@ export function creerPoste() {
     get element() { return el; }, // (bancs d'essai)
     // À appeler plusieurs fois par seconde ; n = 0 : éteint
     regler(n, volume, { coupe = 18000, cote = 0, recherche = false } = {}) {
+      if (!enAntenne(n)) n = 0;
       const muet = !n || volume < 0.003;
       if (muet && !el) { station = n; return null; }
       preparer();

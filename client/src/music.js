@@ -28,8 +28,9 @@ export const TRACKS = [
   { id: 2, nom: 'Disco 80s' },
   { id: 3, nom: 'Boom-bap 90s' },
   { id: 4, nom: REAL_TRACKS[4].nom },
-  // puis les dix radios de Vibe Lyon (radios.js), codes 5 à 14
-  ...STATIONS.map((s) => ({ id: MUS_RADIO + s.n, nom: `${s.emoji} ${s.nom}` })),
+  // puis les radios de Vibe Lyon (radios.js), codes 5 à 14
+  ...STATIONS.map((s) => ({ absent: !s.titres.length, // (l'id est le rang dans cette liste : une station retirée y reste, on la saute)
+     id: MUS_RADIO + s.n, nom: `${s.emoji} ${s.nom}` })),
 ];
 
 // Notes en demi-tons MIDI (69 = la 440). `null` = silence.
