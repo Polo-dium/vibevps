@@ -756,7 +756,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : ['hyper', 'gt', 'f1'].includes(car.kind) ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : car.kind === 'f1' ? 1.75 : 1); } // (GT : le même moteur, plus grave)
+      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'f1' ? 'f1' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);

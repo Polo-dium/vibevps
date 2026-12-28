@@ -3,7 +3,7 @@
 //
 // Le jeu tourne presque quatre fois plus serré qu'un vrai avion (manche au
 // ventre à 790 km/h : 34 G calculés). ECHELLE ramène la manœuvre à ce qu'un
-// pilote encaisse : ~9,6 G à fond, 7 à 540 km/h, 5 à 400. On lève le pied ou on
+// pilote encaisse : 9,6 G à 790 km/h, 12 au-delà de 1 000, 7 à 540, 5 à 400. On lève le pied ou on
 // relâche le manche, exactement comme en vrai.
 export const ECHELLE = 3.9, G0 = 9.81;
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -12,8 +12,9 @@ const borne = (v, a, b) => Math.max(a, Math.min(b, v));
  *  dans le « haut » de l'avion, tangage en rad/s, vitesse en m/s) */
 export const chargeG = (haut, tangage, vitesse) => haut + (vitesse * tangage) / (G0 * ECHELLE);
 
-// Tolérance avec pantalon anti-G : rien sous 5,2 G, gris vers 7, noir vers 8,6.
-export const SEUIL = 5.2, NOIR = 8.6, DUREE_EVANOUI = 2.6;
+// Tolérance (28/12/2026, Polo : « pas 9 mais 12 ») : rien sous 7,6 G, gris et vue en tunnel vers 9 ou 10,
+// voile noir complet à 12, tenus trois secondes.
+export const SEUIL = 7.6, NOIR = 11.4, DUREE_EVANOUI = 2.6;
 
 export function creerPilote() {
   return { G: 1, max: 1, sang: 1, rouge: 0, evanoui: 0, effort: 0 };
@@ -26,7 +27,7 @@ export function majPilote(p, dt, g) {
   p.max = Math.max(p.G, p.max);
   const cible = borne(1 - (p.G - SEUIL) / (NOIR - SEUIL), -0.4, 1);
   p.sang += (cible - p.sang) * (1 - Math.exp(-dt / (cible < p.sang ? 1.7 : 1.3)));
-  const r = borne((-p.G - 2) / 4, 0, 1);
+  const r = borne((-p.G - 3) / 5, 0, 1);
   p.rouge += (r - p.rouge) * (1 - Math.exp(-dt / (r > p.rouge ? 1.5 : 0.9)));
   if (p.evanoui > 0) { p.evanoui = Math.max(0, p.evanoui - dt); p.sang = Math.min(p.sang, 0.02); if (!p.evanoui) p.sang = 0.05; }
   else if (p.sang <= 0) { p.sang = 0; p.evanoui = DUREE_EVANOUI; }
