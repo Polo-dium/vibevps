@@ -196,6 +196,7 @@ export function createBindings({ toast } = {}) {
         <div class="keys-actions">
           <button type="button" class="ghost" id="keys-reset">Touches par défaut</button>
           <button type="button" class="ghost" id="keys-idees">💡 Idées et bugs</button>
+          <button type="button" class="ghost" id="keys-compte">👤 Mon compte</button>
           <button type="button" class="ghost" id="keys-tenue">🪖 Tenue</button>
           <button type="button" class="ghost" id="keys-radios">🎶 Musique de la ville</button>
           <button type="button" class="ghost" id="keys-cinema">🎥 Caméra cinéma (F9)</button>
@@ -223,6 +224,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-reset').onclick = () => { user = {}; save(); render(); toast?.('⌨️ Touches remises par défaut.'); };
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
     overlay.querySelector('#keys-idees').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:idees')); };
+    overlay.querySelector('#keys-compte').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:compte')); };
     overlay.querySelector('#keys-tenue').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:tenue')); };
     overlay.querySelector('#keys-radios').onclick = () => { window.dispatchEvent(new Event('lyon:radios')); };
     overlay.querySelector('#keys-cinema').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:cinema')); };

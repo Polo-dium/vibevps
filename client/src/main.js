@@ -49,6 +49,7 @@ import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
 import { createArms } from './player/arms.js';
+import { ouvrirCompte } from './ui/compte.js';
 import { createTenues, mainsDeLaTenue, tenue } from './tenues.js';
 import { createRemotePlayers } from './player/remotes.js';
 import { createVoice } from './player/voice.js';
@@ -1740,6 +1741,7 @@ async function boot() {
 
   // La garde royale, au pied de Louis XIV (world/gardeRoyale.js) ; ses coups d'épée sont bornés par le serveur
   createTenues(ctx, { notify: ui.toast, reward: () => audio.reward() });
+  window.addEventListener('lyon:compte', () => ouvrirCompte(ui.toast));
   const garde = createGarde(ctx, {
     onVictoire: () => ctx.tenues.gagner('garde_royal'),
     onHit: () => { audio.hitmarker(); ui.hitmarker(); navigator.vibrate?.(14); },

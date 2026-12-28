@@ -151,6 +151,10 @@ export function createTouchControls({
             </section>
             <section class="menu-page hidden" data-menu-page="settings">
               <div class="settings-list">
+                <div class="setting-row">
+                  <div><b>👤 Mon compte</b><small>Retrouver tenues, records et objets sur tous tes appareils</small></div>
+                  <button id="tb-compte">OUVRIR</button>
+                </div>
                 <div class="setting-row setting-resolution">
                   <div><b>🖥️ Qualité d’image</b><small>Plus bas = plus fluide, plus haut = plus beau</small></div>
                   <div class="quality-choices">
@@ -835,6 +839,7 @@ export function createTouchControls({
   bind('#tb-hold', () => controls.setHover(!controls.hovering));
   bind('#tb-use', () => interact());
   tap('#tb-layout', () => openLayoutEditor());
+  tap('#tb-compte', closeThen(() => window.dispatchEvent(new Event('lyon:compte'))));
   { // champ de vision (player/fov.js)
     const r = root.querySelector('#tb-fov'), v = root.querySelector('#tb-fov-v');
     const show = () => { r.value = fovH(); v.textContent = `${fovH()}°`; };

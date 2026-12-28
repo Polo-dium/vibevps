@@ -23,6 +23,7 @@ import { goneState, goneAction, questStep, GONE_ITEM, finirUneFois, REMPART_XP }
 import { etatCanuts, tisser, porter } from './canuts.js';
 import { etatCristaux, recolter, fabriquer, porterBijoux } from './cristaux.js';
 import { PIECES } from '../../shared/cristaux.js';
+import { routesComptes, creerFrein } from './comptes.js';
 
 export const api = Router();
 
@@ -88,41 +89,47 @@ function validPin(pin) {
   return typeof pin === 'string' && pin.length >= 4 && pin.length <= 24;
 }
 
+const session = (p) => ({ id: p.id, name: p.name, token: p.token, inventory: playerInventory(p), arsenalQuest: p.arsenal_quest ?? 0 });
+/** un nouveau joueur → { joueur } ou { status, error } */
+function creerJoueur(nom, pin) {
+  const name = String(nom ?? '').trim();
+  if (!/^[\p{L}\p{N} _.-]{2,16}$/u.test(name)) return { status: 400, error: 'Pseudo invalide (2 à 16 caractères).' };
+  if (q.playerByName.get(name)) return { status: 409, error: 'Ce pseudo est déjà pris.' };
+  if (badName(name)) return { status: 400, error: 'Ce pseudo n’est pas accepté ici, choisis-en un autre.' };
+  const id = crypto.randomUUID(), token = crypto.randomBytes(24).toString('hex');
+  q.createPlayer.run(id, name, token, Date.now());
+  if (pin) q.setPin.run(hashPin(id, pin), id);
+  return { joueur: q.playerByToken.get(token) };
+}
+const freinCode = creerFrein(8), freinPseudo = creerFrein(60);
+
 api.post('/register', (req, res) => {
   const name = String(req.body?.name ?? '').trim();
   const pin = String(req.body?.pin ?? '').trim();
-  if (!/^[\p{L}\p{N} _.-]{2,16}$/u.test(name)) {
-    return res.status(400).json({ error: 'Pseudo invalide (2 à 16 caractères).' });
-  }
   if (pin && !validPin(pin)) {
     return res.status(400).json({ error: 'Code secret : 4 à 24 caractères.' });
   }
-  const ipBan = banOf(null, ipHash(clientIp(req)));
+  const ip = ipHash(clientIp(req)), ipBan = banOf(null, ip);
   if (ipBan) return res.status(403).json({ error: ipBan, banned: true });
   const existing = q.playerByName.get(name);
-  if (existing) {
+  if (existing?.pin_hash) {
     // Pseudo protégé + bon code secret → c'est une CONNEXION
-    if (pin && existing.pin_hash && existing.pin_hash === hashPin(existing.id, pin)) {
-      return res.json({
-        id: existing.id, name: existing.name, token: existing.token,
-        inventory: playerInventory(existing),
-        arsenalQuest: existing.arsenal_quest ?? 0,
-      });
-    }
-    return res.status(409).json({
-      error: existing.pin_hash
-        ? 'Ce pseudo est protégé — entre son code secret pour le récupérer.'
-        : 'Ce pseudo est déjà pris.',
-    });
+    const qui = `${ip}:${existing.id}`;
+    if (pin && (freinCode.bloque(qui) || freinPseudo.bloque(existing.id))) return res.status(429).json({ error: 'Trop d’essais. Réessaie dans un quart d’heure.' });
+    if (pin && existing.pin_hash === hashPin(existing.id, pin)) return res.json(session(existing));
+    if (pin) { freinCode.rate(qui); freinPseudo.rate(existing.id); }
+    return res.status(409).json({ error: pin ? 'Ce n’est pas le bon code secret.' : 'Ce pseudo est protégé — entre son code secret pour le récupérer.' });
   }
-  if (badName(name)) {
-    return res.status(400).json({ error: 'Ce pseudo n’est pas accepté ici, choisis-en un autre.' });
-  }
-  const id = crypto.randomUUID();
-  const token = crypto.randomBytes(24).toString('hex');
-  q.createPlayer.run(id, name, token, Date.now());
-  if (pin) q.setPin.run(hashPin(id, pin), id);
-  res.json({ id, name, token, inventory: [], arsenalQuest: 0 });
+  if (existing?.google_id) return res.status(409).json({ error: 'Ce pseudo est protégé : connecte-toi avec Google pour le récupérer.' });
+  const neuf = creerJoueur(name, pin);
+  if (neuf.error) return res.status(neuf.status).json({ error: neuf.error });
+  res.json(session(neuf.joueur));
+});
+
+routesComptes(api, {
+  auth, session, creerJoueur, inventaire: playerInventory,
+  joueurDe: (req) => { const h = req.headers.authorization || ''; return h.startsWith('Bearer ') ? q.playerByToken.get(h.slice(7)) ?? null : null; },
+  bannis: (req, joueur = null) => banOf(joueur, joueur ? null : ipHash(clientIp(req))),
 });
 
 // Protéger (ou changer le code de) son pseudo une fois connecté
@@ -140,7 +147,8 @@ api.get('/me', auth, (req, res) => {
     id: req.player.id,
     name: req.player.name,
     admin: Boolean(req.player.is_admin),
-    protected: Boolean(req.player.pin_hash),
+    protected: Boolean(req.player.pin_hash || req.player.google_id),
+    code: Boolean(req.player.pin_hash), google: Boolean(req.player.google_id),
     inventory: playerInventory(req.player),
     arsenalQuest: req.player.arsenal_quest ?? 0,
     age16: Boolean(req.player.age16),
