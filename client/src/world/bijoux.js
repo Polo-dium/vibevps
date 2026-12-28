@@ -135,7 +135,7 @@ function matiereCape() {
 
 // --- mesures d'un modèle : poignets, dos, tour de tête (casque compris) -----------
 const mesures = new WeakMap();
-function mesurer(R, B) {
+export function mesurer(R, B) {
   const cle = R.sk.geometry;
   if (mesures.has(cle)) return mesures.get(cle);
   const u = 1 / R.unite(B.nom), inv = new THREE.Matrix4().makeBasis(B.x, B.y, B.z).setPosition(B.cou).invert(); // liaison → mètres, repère du buste

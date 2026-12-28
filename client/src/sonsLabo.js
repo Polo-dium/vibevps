@@ -229,6 +229,10 @@ s = section('📻 Radios de Vibe Lyon', 'Les 26 morceaux, rangés par station. �
   }
 }
 
+s = section('🌸 La fleur de Couzon (acte II du fort)', 'Quatre notes (sol, la, si, ré), puis la guitare de Zéphyrin.');
+[['Sol', 392], ['La', 440], ['Si', 493.88], ['Ré', 587.33]].forEach(([n, f]) => bouton(s, n, () => audio.fleur(f, 0.5, 0.55)));
+bouton(s, 'Elle chante', () => [392, 440, 493.88, 587.33, 493.88, 587.33].forEach((f, i) => setTimeout(() => audio.fleur(i > 3 ? f * 2 : f, 0.4, 1.6), i * 520)));
+bouton(s, 'Guitare', () => audio.guitare([392, 493.88, 587.33, 783.99], 0.5));
 s = section('🥥 Laboratoire de coco.png', 'La musique d\'attente se dérègle avec l\'absurdité ; « finale » = la fin, rejouée juste.');
 {
   let k = null, m = null, minuteur = 0;
