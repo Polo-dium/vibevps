@@ -185,7 +185,7 @@ function atlas({ coul, neige, W, P }, densite) {
 }
 
 // → { geo, mat } : instances à poser avec la matrice (x, sol, z, échelles sx, s, sx)
-export function imposteurArbre(renderer, pieces, { color = null, noSeason = false, densite = 1.1 } = {}) {
+export function imposteurArbre(renderer, pieces, { color = null, noSeason = false, densite = 1.1, apres = null, cle = '' } = {}) {
   const ph = photographier(renderer, pieces);
   const geo = new THREE.PlaneGeometry(2, 2);
   const mat = new THREE.MeshLambertMaterial({ map: atlas(ph, densite), alphaTest: 0.5, color: color ?? 0xffffff });
@@ -225,7 +225,8 @@ export function imposteurArbre(renderer, pieces, { color = null, noSeason = fals
         vec3 nC = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) ) * 2.6, 0.0, 1.0 ) );
         gl_FragColor.rgb = mix( gl_FragColor.rgb, nC, nA );
         #include <fog_fragment>`);
+    apres?.(sh); // (retouches d'un autre monde : sapins.js)
   };
-  mat.customProgramCacheKey = () => `arbre-loin-${f(ph.cy)}-${f(ph.R)}`;
+  mat.customProgramCacheKey = () => `arbre-loin-${f(ph.cy)}-${f(ph.R)}${cle}`;
   return { geo, mat, R: ph.R, cy: ph.cy };
 }
