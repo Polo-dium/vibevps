@@ -48,7 +48,7 @@ export function creerBivouaqueurs(ctx, P, H, { x: X, z: Z }, fleur) {
     o.habiller = () => swapForAvatar(ctx, h, garderVisage(corps), { seated, pret: (a) => { o.av = a; try { pret(a); } catch (e) { console.warn('[bivouac]', e); } } });
     return o;
   };
-  const zx = fleur.x - 1.5, zz = fleur.z + 1.15;
+  const zx = fleur.x - 2.1, zz = fleur.z + 0.35; // (à côté du sentier, pas dessus ; couzon.js y laisse la place)
   const zephyrin = poser('zephyrin', 'male_adult_03', { shirt: 0x6a4a86, pants: 0x4d6d8c, hair: 0x9a9184, barbe: true, style: 'long' }, zx, zz, cap(zx, zz, X, Z), false, (a) => { chauffer(a); coiffer(a); if (matCheveux) chauds.push(Object.assign(matCheveux, { doux: 0.22 })); import('../visage.js').then((v) => chauds.push(Object.assign(v.moustache(a.group, 0xb9ae9c)?.material ?? {}, { doux: 0.22 }))); });
   const lx = X + 0.1, lz = Z + 1.35;
   const lucette = poser('lucette', 'female_adult_09', { shirt: 0x7a6a52, pants: 0x2b2b28, hair: 0x6b5a48, fem: true, style: 'chignon' }, lx, lz, cap(lx, lz, fleur.x, fleur.z), true, (a) => { chauffer(a); mettreFoulard(a, 1); a.setZombie?.(malade); });
