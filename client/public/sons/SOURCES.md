@@ -49,4 +49,4 @@ Fabriqués par `tools/sons/f1.py` (hauteur aplatie, boucles recousues), tous en 
 | Fichier | Son d'origine | Auteur |
 | --- | --- | --- |
 | `f1-gaz.mp3` (700 Hz) | « MSchFerr.aif » : V10 de 2003 dans la ligne opposée de Suzuka — freesound.org/s/14830/ | (voir la page) |
-| `f1-mi.mp3` (500 Hz), `f1-demarrage.mp3`, `f1-v8-ralenti.mp3` (285 Hz), `f1-v8-gaz.mp3` (570 Hz) | « F-1raceCar-IdleAndRaceStartDemo.wav » : V8 de 2012, départ arrêté — freesound.org/s/181187/ | (voir la page) |
+| `f1-mi.mp3` (500 Hz), `f1-ralenti.mp3`, `f1-v8-gaz.mp3` (570 Hz) | « F-1raceCar-IdleAndRaceStartDemo.wav » : V8 de 2012, départ arrêté — freesound.org/s/181187/ | (voir la page) |
