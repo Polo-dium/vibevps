@@ -4229,3 +4229,9 @@ Remplace le nuage et la deuxième page de la section précédente (gardés pour 
 - HORLOGE DE L'EXPÉDITEUR : `tv` (ms, en FIN de ligne de `states`, avions seulement) → `creerHorloge` (remotes.js) : à Mach 1, dater les positions à leur arrivée les faisait sauter de plusieurs mètres. `remotes.enVol()` = position et vitesse des avions.
 - Banc : `banc-ciel.mjs --query=ville=chamonix --eval=tools/eval-escorte.js` (faux joueur, horloge virtuelle).
 - F1 : flanc intérieur des pneus rendu à la roue (on voyait la route à travers) ; fichiers `f1-2-*.glb`. La ROUGE est en V8 (`engineStart('f1v8')`, `f1-v8-*.mp3`, V8 de 2012, CC0), l'azur garde le V10.
+
+### Gants des pilotes de F1, bras à bord (28/12/2026, modèles de Polo)
+
+- `tools/pilotes/gants.py` : `cuire` (gant Meshy → 7 000 triangles, étiquettes gribouillées remplacées par une pièce unie), `os` (17 os : main, manchette, 5 × 3 phalanges → `avatars/gant_{rouge,bleu,noir}.glb`, ~390 Ko), `prise` (doigts et pouce refermés jusqu'au contact sur la poignée du volant ; sortie à recopier dans `PRISE_VOLANT` de `world/gants.js`). Une main GAUCHE, la droite est son miroir. `gant_noir` (rouge recoloré) est prêt, pas branché : tenue des armes plus tard.
+- `piloteAssis(nom, true)` (sa propre voiture ; les autres joueurs gardent les mains de l'avatar) : les gants sont posés SUR le volant et tournent avec lui, le poignet de l'avatar vise le leur, ses mains sont retirées (`sansMains`), sa manche resserrée entre dans la manchette, qui s'oriente vers le coude. Fichier absent = mains de l'avatar.
+- À BORD (`sansTete`) : buste, cou et casque retirés, bras entiers refermés en arrondi à l'épaule (`EPAULE`, `ROND`), limite coupée au pixel par `aGarde`, ombre peinte sous l'aisselle éclaircie. Ne plus couper les bras par une distance à l'œil : dès 70° de champ on voyait l'intérieur des manches.

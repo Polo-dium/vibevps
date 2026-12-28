@@ -9,6 +9,7 @@ import { dessousAuto } from './dessousAuto.js';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
 import { buildAvatar } from './avatars.js';
+import { PRISE_VOLANT, paireDeGants } from './gants.js';
 import { boiteHyper } from '../player/boite.js';
 
 export const F1_AZUR = 0x3f9fd8, F1_ROUGE = 0xd3141f, VMAX_F1 = 72; // m/s où la boîte est au bout
@@ -85,47 +86,99 @@ function ecranVolant() {
 
 // mains à « neuf heures et quart » : poignet derrière la poignée, pouce en haut, et ça tourne avec
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _f = new THREE.Vector3(), _s = new THREE.Vector3(), _r = new THREE.Quaternion(), _e = new THREE.Euler();
-function mainsAuVolant(angle, out = { coude: [0.05, -1, 0.5] }) {
+function mainsAuVolant(angle, out = { coude: [0.05, -1, 0.5] }, gants = null) {
   _r.setFromEuler(_e.set(INCLINE, 0, angle, 'XYZ'));
   for (const [c, s] of [['l', -1], ['r', 1]]) {
+    if (gants) { // le poignet là où le gant l'attend
+      const e = gants[c].elements; _p.set(e[12], e[13], e[14]).applyQuaternion(_r); _f.set(e[0], e[1], e[2]).applyQuaternion(_r); _s.set(e[4], e[5], e[6]).applyQuaternion(_r);
+      out[c] = [(_p.x + VOLANT[0]) / ECH, (_p.y + VOLANT[1]) / ECH, (_p.z + VOLANT[2]) / ECH, _f.x, _f.y, _f.z, _s.x, _s.y, _s.z]; continue;
+    }
     _p.set(s * 0.152, -0.02, 0.078).applyQuaternion(_r); _f.set(-s * 0.32, 0.1, -0.94).applyQuaternion(_r); _s.set(-s * 0.18, 1, 0.1).applyQuaternion(_r);
     out[c] = [(_p.x + VOLANT[0]) / ECH, (_p.y + VOLANT[1]) / ECH, (_p.z + VOLANT[2]) / ECH, _f.x, _f.y, _f.z, _s.x, _s.y, _s.z];
   }
   return out;
 }
-// à bord : ni casque, ni cou, ni haut du buste devant les yeux — les mêmes sommets, moins de triangles
-const coupes = new Map();
-function sansTete(mesh) {
-  const src = mesh.geometry;
+// à bord : ni casque, ni buste (minerve et poitrine boucheraient la vue), mais des bras ENTIERS, refermés en
+// arrondi à l'épaule : coupés plus bas, on voyait l'intérieur des manches dès que le champ s'élargissait
+// (tablette de Polo, 28/12/2026). `aGarde` ≥ 0 = gardé ; la limite est coupée au pixel, donc nette.
+const coupes = new Map(), PRES = 0.1, EPAULE = 25, ROND = 8, TAILLE = 90; // (repère des Rocketbox : cm, z en haut, bras en A)
+function sansTete(mesh, src) {
   if (!coupes.has(src)) {
-    const P = src.attributes.position, I = src.index, g = new THREE.BufferGeometry(), ix = [], haut = new Uint8Array(P.count);
+    const os = mesh.skeleton.bones, rang = (n) => os.findIndex((b) => b.name === n), lieu = (k) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[k]).invert());
+    const bras = os.map((b) => /UpperArm|Forearm|Hand|Finger/.test(b.name)), H = [['L', 1], ['R', -1]].map(([c]) => { const k = rang(`Bip01_${c}_UpperArm`), a = lieu(k); return { k, a, e: lieu(rang(`Bip01_${c}_Forearm`)).sub(a) }; });
+    const J = src.attributes.skinIndex.clone(), P = src.attributes.position.clone(), N = src.attributes.normal.clone(), I = src.index, g = new THREE.BufferGeometry(), ix = [], G = new Float32Array(J.count), Z = new Float32Array(J.count), v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Vector3();
     for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
-    for (let i = 0; i < P.count; i++) haut[i] = P.getZ(i) > (Math.abs(P.getX(i)) < 21 ? 112 : 139) ? 1 : 0; // (repère des Rocketbox : cm, z en haut)
-    for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(haut[a] || haut[b] || haut[c])) ix.push(a, b, c); }
-    // (miettes laissées par la coupe : on ne garde que les grands morceaux, sommets soudés)
-    const de = new Int32Array(P.count).map((_, i) => i), tete = (i) => { while (de[i] !== i) i = de[i] = de[de[i]]; return i; }, unir = (a, b) => { de[tete(a)] = tete(b); };
-    const vus = new Map(); for (const i of new Set(ix)) { const k = `${P.getX(i).toFixed(2)},${P.getY(i).toFixed(2)},${P.getZ(i).toFixed(2)}`; if (vus.has(k)) unir(i, vus.get(k)); else vus.set(k, i); }
-    for (let t = 0; t < ix.length; t += 3) { unir(ix[t], ix[t + 1]); unir(ix[t], ix[t + 2]); }
-    const n = new Map(); for (let t = 0; t < ix.length; t += 3) { const k = tete(ix[t]); n.set(k, (n.get(k) ?? 0) + 1); }
-    g.setIndex(ix.filter((_, i) => n.get(tete(ix[i - i % 3])) > 60)); g.boundingSphere = src.boundingSphere; coupes.set(src, g);
+    for (let i = 0; i < J.count; i++) {
+      v.fromBufferAttribute(P, i); const X = Math.abs(v.x), B = v.x * H[0].a.x > 0 ? H[0] : H[1];
+      if (v.z < 98 || X < 18.5) { G[i] = TAILLE - v.z; if (X > 30) G[i] = 9; continue; } // jambes ; mains, bras baissés
+      G[i] = X - EPAULE; Z[i] = THREE.MathUtils.smoothstep(46 - X, 0, 6); for (let q = 0; q < 4; q++) if (!bras[J.getComponent(i, q)]) J.setComponent(i, q, B.k); // le haut du bras ne suit plus que le bras
+      const u = Math.min(1, Math.max(0, (EPAULE + ROND - X) / ROND)), k = Math.sqrt(1 - u * u); if (u <= 0) continue;
+      c.copy(B.e).multiplyScalar((v.x - B.a.x) / B.e.x).add(B.a); c.x = v.x; v.sub(c).multiplyScalar(k).add(c); P.setXYZ(i, v.x, v.y, v.z);
+      n.fromBufferAttribute(N, i).multiplyScalar(k); n.x -= Math.sign(v.x) * u; n.normalize(); N.setXYZ(i, n.x, n.y, n.z);
+    }
+    for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), d = I.getX(t + 2); if (G[a] >= 0 || G[b] >= 0 || G[d] >= 0) ix.push(a, b, d); }
+    g.setAttribute('skinIndex', J); g.setAttribute('position', P); g.setAttribute('normal', N);
+    g.setAttribute('aGarde', new THREE.BufferAttribute(G, 1)); g.setAttribute('aHaut', new THREE.BufferAttribute(Z, 1)); g.setIndex(ix); g.boundingSphere = src.boundingSphere; g.boundingBox = src.boundingBox; coupes.set(src, g);
   }
   return coupes.get(src);
 }
-/** pilote assis dans le repère de la caisse → { groupe, maj(dt, angle du volant), tete(visible) } ou null */
-export async function piloteAssis(nom) {
+// avec les gants de Polo (gants.js) : les mains de l'avatar s'effacent, sa manche entre dans la manchette
+const manchots = new Map(), MANCHE = 0.03; // (part de l'avant-bras)
+function sansMains(mesh) {
+  const src = mesh.geometry;
+  if (!manchots.has(src)) {
+    const J = src.attributes.skinIndex, W = src.attributes.skinWeight, I = src.index, g = new THREE.BufferGeometry(), B = mesh.skeleton.bones.map((b) => /Hand|Finger/.test(b.name)), main = new Uint8Array(J.count), ix = [];
+    for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+    const bras = mesh.skeleton.bones.map((b) => /Forearm/.test(b.name)), W2 = W.clone();
+    for (let i = 0; i < J.count; i++) {
+      let s = 0, a = 0; for (let c = 0; c < 4; c++) { const j = J.getComponent(i, c), k = W.getComponent(i, c); if (B[j]) s += k; if (bras[j]) a += k; }
+      main[i] = s > 0.5 ? 1 : 0;
+      if (s > 0 && s <= 0.5 && a < 0.1) for (let c = 0; c < 4; c++) W2.setComponent(i, c, B[J.getComponent(i, c)] ? 0 : W.getComponent(i, c) / (1 - s)); // (cuisse un peu liée à la main d'à côté : échardes)
+    }
+    g.setAttribute('skinWeight', W2);
+    // … et les derniers centimètres de la manche, cachés dans la manchette du gant
+    const os = (n) => { const k = mesh.skeleton.bones.findIndex((b) => b.name === n); return k < 0 ? null : new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[k]).invert()); }, P = src.attributes.position.clone(), v = new THREE.Vector3();
+    g.setAttribute('position', P);
+    for (const c of 'LR') { const a = os(`Bip01_${c}_Forearm`), b = os(`Bip01_${c}_Hand`); if (!a || !b) continue; const e = b.clone().sub(a), L = e.length(); e.divideScalar(L); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).sub(b); const t = v.dot(e); if (t < -0.36 * L || t > 0.5 * L || v.addScaledVector(e, -t).length() > 0.4 * L) continue; if (t > -MANCHE * L) main[i] = 1; const k = 1 - 0.3 * THREE.MathUtils.smoothstep(t, -0.36 * L, -0.16 * L); v.multiplyScalar(k).addScaledVector(e, t).add(b); P.setXYZ(i, v.x, v.y, v.z); } } // (… resserrés pour y entrer)
+    for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(main[a] || main[b] || main[c])) ix.push(a, b, c); }
+    g.setIndex(ix); g.boundingSphere = src.boundingSphere; g.boundingBox = src.boundingBox; manchots.set(src, g);
+  }
+  return manchots.get(src);
+}
+/** pilote assis dans le repère de la caisse → { groupe, maj(dt, angle du volant), tete(visible) } ou null ; `gants` : vraies mains (sa propre voiture) */
+export async function piloteAssis(nom, gants = false) {
   const a = await buildAvatar(PILOTE_F1[nom]).catch(() => null);
   if (!a) return null;
-  const g = a.group, plein = a.mesh.geometry; g.scale.setScalar(ECH);
-  // (à bord : ce qui est à moins de 34 cm de l'œil — épaules, haut des bras — s'efface net)
+  const P = gants ? await paireDeGants(nom === 'rouge' ? 'rouge' : 'bleu', PRISE_VOLANT[nom === 'rouge' ? 'rouge' : 'bleu']) : null;
+  const g = a.group, plein = P ? sansMains(a.mesh) : a.mesh.geometry; g.scale.setScalar(ECH);
+  // (à bord : buste effacé, et rien ne touche l'œil)
   const pres = { value: 0 };
   for (const m of [].concat(a.mesh.material)) {
     const f = m.onBeforeCompile, k = m.customProgramCacheKey?.bind(m);
-    m.onBeforeCompile = (sh, r) => { f?.call(m, sh, r); sh.uniforms.uF1P = pres; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uF1P;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( length( vViewPosition ) < uF1P ) discard;'); };
-    m.customProgramCacheKey = () => `${k?.() ?? ''}|f1p`; m.needsUpdate = true;
+    m.onBeforeCompile = (sh, r) => { f?.call(m, sh, r); sh.uniforms.uF1P = pres; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGarde, aHaut; varying float vGarde, vHaut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGarde = aGarde; vHaut = aHaut;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uF1P; varying float vGarde, vHaut;').replace('#include <map_fragment>', '#include <map_fragment>\n// (haut des manches : l\'ombre peinte sous l\'aisselle faisait un trou noir vue de l\'œil)\nif ( uF1P > 0.0 && vHaut > 0.0 && diffuseColor.r > 1.7 * max( diffuseColor.g, diffuseColor.b ) ) diffuseColor.rgb *= mix( 1.0, clamp( 0.42 / max( diffuseColor.r, 0.02 ), 1.0, 9.0 ), vHaut );').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( uF1P > 0.0 && ( vGarde < 0.0 || length( vViewPosition ) < uF1P ) ) discard;'); };
+    m.customProgramCacheKey = () => `${k?.() ?? ''}|f1p2`; m.needsUpdate = true;
   }
-  g.userData.posture = POSTURE; g.userData.mains = mainsAuVolant(0); g.userData.garderLoin = true;
-  let t = 0;
-  return { groupe: g, a, maj(dt, angle) { t += dt; mainsAuVolant(angle, g.userData.mains); a.animate(t, 0); }, tete(on) { pres.value = on ? 0 : 0.34; a.mesh.geometry = on ? plein : sansTete({ geometry: plein }); } };
+  g.userData.posture = POSTURE; g.userData.mains = mainsAuVolant(0); if (P) g.userData.mains.coude = [-0.06, -1, 0.3]; // (coudes serrés : ils sortiraient de la coque)
+  g.userData.garderLoin = true;
+  let t = 0, groupe = g, tourner = null, os = null;
+  if (P) { // les gants tiennent le volant ; le poignet et la manche de l'avatar suivent
+    groupe = new THREE.Group(); const gv = new THREE.Group(); tourner = new THREE.Group(); gv.position.set(...VOLANT); gv.rotation.x = INCLINE; tourner.add(P.groupe); gv.add(tourner); groupe.add(g, gv); a.mesh.geometry = plein;
+    os = { l: null, r: null }; g.traverse((b) => { const m = /^Bip01_([LR])_Forearm$/.exec(b.name); if (m) os[m[1].toLowerCase()] = b; });
+  }
+  const cl = new THREE.Vector3(), cr = new THREE.Vector3();
+  return { groupe, a, gants: P, maj(dt, angle) {
+    t += dt; mainsAuVolant(angle, g.userData.mains, P?.poignets); a.animate(t, 0);
+    if (P) { tourner.rotation.z = angle; if (os.l && os.r) P.manchettes(os.l.getWorldPosition(cl), os.r.getWorldPosition(cr)); }
+  }, tete(on) { pres.value = on ? 0 : PRES; a.mesh.geometry = on ? plein : sansTete(a.mesh, plein); } };
+}
+
+// miettes de l'ancien intérieur restées en l'air sous le volant de la rouge (deux échardes)
+function ebarber(m) {
+  const g = m.geometry; if (g.userData.net) return; g.userData.net = true; m.updateMatrixWorld(true);
+  const P = g.attributes.position, I = g.index, v = new THREE.Vector3(), k = new Uint8Array(P.count), ix = [];
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); k[i] = Math.abs(v.x) < 0.145 && v.y > 0.54 && v.y < 0.575 && v.z > -0.435 && v.z < -0.385 ? 1 : 0; }
+  for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(k[a] && k[b] && k[c])) ix.push(a, b, c); }
+  g.setIndex(ix);
 }
 
 /** habille un rig de createCarRig('f1') */
@@ -149,11 +202,12 @@ export function habillerF1(rig) {
   };
   /** le pilote monte (true) ou descend (false) */
   rig.pilote = (on) => {
-    if (on && !pilote && !rig._pil) rig._pil = piloteAssis(nom).then((p) => { pilote = p; if (!p) return; p.groupe.visible = rig._aBord; p.tete(!dedans); rig.sway.add(p.groupe); });
+    if (on && !pilote && !rig._pil) rig._pil = piloteAssis(nom, true).then((p) => { pilote = p; if (!p) return; p.groupe.visible = rig._aBord; p.tete(!dedans); rig.sway.add(p.groupe); });
     rig._aBord = on; if (pilote) pilote.groupe.visible = on;
   };
   rig.pret = Promise.all([chargerF1(nom), chargerF1('pieces')]).then(([M, P]) => {
     if (!M?.caisse || !P?.volant) return false;
+    if (nom === 'rouge') ebarber(M.caisse);
     rig.body.visible = false;
     const poser = (o, peint, parent) => { const m = o.clone(); m.material = matiere(o.material, peint); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
     poser(M.caisse, 1, rig.sway);

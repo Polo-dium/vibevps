@@ -15,6 +15,10 @@ test('les pilotes ont les mêmes os, dans le même ordre, que les avatars du jeu
   const os = (n) => { const j = glb(`avatars/${n}.glb`); return j.skins[0].joints.map((i) => j.nodes[i].name); };
   const ref = os('military_male_02'); for (const n of ['pilote_azur', 'pilote_rouge']) assert.deepEqual(os(n), ref);
 });
+test('les gants : 17 os, moins de 450 Ko, et une prise par gant', async () => {
+  for (const n of ['rouge', 'bleu', 'noir']) { const j = glb(`avatars/gant_${n}.glb`), os = j.skins[0].joints.map((i) => j.nodes[i].name); assert.equal(os.length, 17); assert.ok(['Main', 'Manchette', 'D00', 'D42'].every((k) => os.includes(k))); assert.ok(fs.statSync(new URL(`../client/public/avatars/gant_${n}.glb`, import.meta.url)).size < 450e3); }
+  const t = fs.readFileSync(new URL('../client/src/world/gants.js', import.meta.url), 'utf8'); for (const n of ['rouge', 'bleu']) { const m = new RegExp(`${n}: \\{ pose: (\\[[^\\]]+\\]), doigts: (\\[\\[.*?\\]\\]) \\}`).exec(t); assert.equal(JSON.parse(m[1]).length, 16); assert.equal(JSON.parse(m[2]).length, 15); }
+});
 test('elle passe 250 km/h, et s’arrête net', () => {
   const v = vitesseDePointe(S.maxSpeed, S.accel) * 3.6; assert.ok(v > 250 && v < 275, `${v}`);
   const c = { heading: 0, speed: 0, kind: 'f1', maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: true, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn, brake: S.brake };
