@@ -35,6 +35,8 @@ import { buildFumees } from './fumees.js';
 import { buildBosses } from './bosses.js';
 import { buildMotoneiges } from './motoneige.js';
 import { buildTunnelCham } from './tunnelCham.js';
+import { MASQ_U, MASQ_PARS } from '../render/autorouteMasque.js';
+import { autorouteDisponible, parLeTunnel } from './autoroutePrevue.js';
 import { toitDeQuai } from './garesCham.js';
 import { buildAiguille } from './aiguilleMidi.js';
 import { buildWingsuit } from './wingsuit.js';
@@ -248,6 +250,8 @@ export async function buildMontagne(ctx, data) {
   const scene = ctx.scene;
   const half = data.bound;
   ctx.ville = data.ville;
+  ctx.sansAutoroute = data.ville === 'chamonix' && (parLeTunnel() || !(await autorouteDisponible()));
+  if (data.ville === 'chamonix' && !ctx.sansAutoroute) data.roads = data.roads.filter((r) => !(r.w >= 8 && /route blanche/i.test(r.n ?? ''))); // (autoroute.js la dessine, avec ses viaducs et ses tunnels)
   ctx.worldBound = half;
   const near = data.relief.h ? decodeGrid(data.relief) : reparerBord(decodeGrid(data.relief)), far = decodeGrid(data.far);
   const Hn = sampler(near), Hf = sampler(far);
@@ -393,21 +397,22 @@ export async function buildMontagne(ctx, data) {
     automne: ['0.21, 0.20, 0.07', '0.33, 0.27, 0.11', '0.265, 0.175, 0.07', '0.36, 0.262, 0.125', '0.036, 0.066, 0.032', '0.15, 0.10, 0.045'],
   }[season];
   const enHiver = season === 'hiver';
-  groundMat.customProgramCacheKey = () => 'montagne-sol11-' + data.ville + '-' + season;
+  const troue = data.ville === 'chamonix'; // (l'autoroute a son propre sol : autoroute.js)
+  groundMat.customProgramCacheKey = () => 'montagne-sol12-' + data.ville + '-' + season;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
   // apparaissaient et disparaissaient avec les chutes de neige
   groundMat.defines = { NO_SNOW: '' };
   groundMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, troue ? MASQ_U : {});
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMW;\nvarying vec3 vMN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vMW; varying vec3 vMN;
-        uniform sampler2D uLandA, uLandB; uniform float uHalf, uSnowLine, uSnow;
+        uniform sampler2D uLandA, uLandB; uniform float uHalf, uSnowLine, uSnow; ${troue ? MASQ_PARS : ''}
         uniform vec4 uTunA[4]; uniform vec2 uTunB[4]; uniform vec4 uTubA[3]; uniform vec4 uTubB[3];
         float mH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -424,7 +429,8 @@ export async function buildMontagne(ctx, data) {
           return s + sin(dot(p, mCor) * 21.0) * 0.011 * mCorK;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${true ? `for (int i = 0; i < 4; i++) {
+        ${true ? `${troue ? 'if (sousAutoroute(vMW.xz)) discard;' : ''}
+        for (int i = 0; i < 4; i++) {
           vec2 q = vMW.xz - uTunA[i].xy;
           if (abs(dot(q, uTunA[i].zw)) < uTunB[i].x && abs(dot(q, vec2(-uTunA[i].w, uTunA[i].z))) < uTunB[i].y) discard;
         }
@@ -1023,7 +1029,10 @@ export async function buildMontagne(ctx, data) {
   // des Alpes n'avait JAMAIS son ruban, seulement la chaussée peinte en dents de scie)
   const rMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   snowPatch(rMat, { value: 0 }, lum); // ombre des versants sur la chaussée aussi (pas de neige)
-  rMat.customProgramCacheKey = () => 'montagne-route';
+  if (data.ville === 'chamonix') { // la vieille chaussée s'efface sous la vraie autoroute
+    const avantR = rMat.onBeforeCompile; rMat.onBeforeCompile = (sh, r) => { avantR.call(rMat, sh, r); Object.assign(sh.uniforms, MASQ_U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMq;').replace('#include <project_vertex>', '#include <project_vertex>\nvMq = (modelMatrix * vec4(transformed, 1.0)).xz;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vMq; ${MASQ_PARS}`).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (sousAutoroute(vMq)) discard;'); }; rMat.userData.shaderPatch = rMat.onBeforeCompile;
+  }
+  rMat.customProgramCacheKey = () => 'montagne-route2-' + data.ville;
   const rMeshes = [];
   for (const B of rBuckets.values()) {
     const g = new THREE.BufferGeometry();
@@ -1289,6 +1298,7 @@ export async function buildMontagne(ctx, data) {
   }
   ctx.villeSpawn = { x: sp[0], y: H(sp[0], sp[1]) + 0.2, z: sp[1], ry };
   try { if (data.ville !== 'route') buildMotoneiges(ctx, data, H, landAt); } catch (e) { console.warn('[motoneiges]', e); }
-  try { if (data.ville === 'chamonix') ctx.tunnelCham = buildTunnelCham(ctx, data, H, { notify: ctx.notify }); } catch (e) { console.warn('[tunnel des Chavants]', e); }
+  // l'autoroute passe par ce tunnel : il ne mène à la route des Alpes que si l'on en vient (autoroutePrevue.js)
+  try { if (data.ville === 'chamonix' && ctx.sansAutoroute) ctx.tunnelCham = buildTunnelCham(ctx, data, H, { notify: ctx.notify }); } catch (e) { console.warn('[tunnel des Chavants]', e); }
   return ctx.montagne;
 }

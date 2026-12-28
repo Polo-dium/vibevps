@@ -6,6 +6,7 @@
 // Le pays de Lyon (couronne.js) et le massif de Chamonix (montagne.js) gardent leur place : le sol y est troué.
 //   ctx.alpes = { etat, montre, charger(), hauteur(x, z), repere, stats() }
 import * as THREE from 'three';
+import { MASQ_U, MASQ_PARS } from '../render/autorouteMasque.js';
 import { AIR_U, AIR_PARS, NEIGE_U, NEIGE_PARS, TON_PHOTO } from '../render/air.js';
 import { TUILE, NX, NZ, X0, Z0, X1, Z1, TROU, CHAMONIX, repere, versLyon, decoder } from '../../../shared/alpes.js';
 import { currentSeason } from './seasons.js';
@@ -22,7 +23,7 @@ const photo = (o) => createImageBitmap(new Blob([o], { type: 'image/webp' }), { 
 
 export function createAlpes(ctx, { renderer, scene, camera, controls, qualite }) {
   const monde = ctx.ville ?? 'lyon'; if (!['lyon', 'chamonix', 'ciel'].includes(monde) || !ctx.worldBound || typeof DecompressionStream === 'undefined' || new URLSearchParams(location.search).has('noalpes')) return null;
-  const R = repere(monde), aLyon = monde !== 'chamonix', ciel = monde === 'ciel', S = { etat: 'repos', montre: false, erreur: null, ms: 0, repere: R, prets: 0 };
+  const R = repere(monde), aLyon = monde !== 'chamonix', ciel = monde === 'ciel', S = { etat: 'repos', montre: false, erreur: null, ms: 0, repere: R, prets: 0, poses: 0 };
   const G = new THREE.Group(); G.name = 'alpes'; G.visible = false; Object.assign(G.userData, { noCull: true, noTile: true, noShadow: true, horsPanorama: true }); scene.add(G); G.updateMatrixWorld(true);
   const mettre = (o) => { Object.assign(o.userData, { noCull: true, noTile: true, noShadow: true }); o.renderOrder = 2; THREE.Object3D.prototype.add.call(G, o); };
   let version = '', existe = '', H = null, places = [], enCours = 0; const palier = () => qualite?.() ?? 'moyen';
@@ -34,28 +35,33 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
   const U = { uLoin: { value: vide }, uMasq: { value: masque }, uRep: { value: new THREE.Vector4(R.sx, R.sz, R.tx, R.tz) }, uRepY: { value: R.ty }, uTrou: { value: 0 }, uTrouC: { value: aLyon ? 0 : CHAMONIX.demi - 45 },
     uCNuit: { value: 0 }, uCHiver: { value: 0 }, uLig: { value: new THREE.Vector2(LIGNE, LIGNE_CHAM) }, ...AIR_U, ...NEIGE_U };
   const C0 = repere('chamonix'), cx = -C0.tx / C0.sx, cz = -C0.tz / C0.sz;
-  function matiere(fin) {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false }); m.defines = { NO_SNOW: '' }; m.userData.noSeason = true; m.userData.air = true;
+  /** `ruban` : le sol de l'autoroute (autoroute.js), sa photo déroulée le long de la route, le même ton que le reste */
+  function matiere(fin, ruban = false) {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: ruban }); m.defines = { NO_SNOW: '' }; m.userData.noSeason = true; m.userData.air = true;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U, fin ?? {});
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAw; varying vec2 vAp; varying float vAn;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvAw = (modelMatrix * vec4(transformed, 1.0)).xyz; vAp = position.xz; vAn = normal.y;');
+      Object.assign(sh.uniforms, U, ruban ? {} : MASQ_U, fin ?? {});
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${ruban ? 'attribute vec2 aRub;' : ''} varying vec3 vAw; varying vec2 vAp; varying float vAn;`)
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvAw = (modelMatrix * vec4(transformed, 1.0)).xyz; vAp = ' + (ruban ? 'aRub' : 'position.xz') + '; vAn = normal.y;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vAw; varying vec2 vAp; varying float vAn; uniform sampler2D uLoin, uMasq; uniform vec4 uRep; uniform vec2 uLig; uniform float uRepY, uTrou, uTrouC, uCNuit, uCHiver; ${fin ? 'uniform sampler2D uFin; uniform float uFk;' : ''}
-        ${AIR_PARS} ${NEIGE_PARS} ${TON_PHOTO}
+        ${AIR_PARS} ${NEIGE_PARS} ${TON_PHOTO} ${ruban ? '' : MASQ_PARS}
         float aH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float aN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(aH(i), aH(i + vec2(1, 0)), f.x), mix(aH(i + vec2(0, 1)), aH(i + 1.0), f.x), f.y); }
         float aM(vec2 p) { return texture2D(uMasq, (p - vec2(${X0.toFixed(1)}, ${Z0.toFixed(1)})) / vec2(${(NX * TUILE).toFixed(1)}, ${(NZ * TUILE).toFixed(1)})).r; }`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           vec2 aL = (vAw.xz - uRep.zw) / uRep.xy; // repère de Lyon
+          ${ruban ? '' : `if (sousAutoroute(vAw.xz)) discard;
           if (uTrou > 0.5 && max(abs(aL.x), abs(aL.y)) < ${(TROU - 20).toFixed(1)}) discard;
-          if (uTrouC > 0.5 && max(abs(vAw.x), abs(vAw.z)) < uTrouC) discard;
+          if (uTrouC > 0.5 && max(abs(vAw.x), abs(vAw.z)) < uTrouC) discard;`}
           ${fin ? '' : '{ const float E = 420.0; if (min(min(aM(aL + vec2(E, E)), aM(aL + vec2(-E, E))), min(aM(aL + vec2(E, -E)), aM(aL - vec2(E, E)))) > 0.5) discard; }'}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 aP = texture2D(uLoin, (aL - vec2(${X0.toFixed(1)}, ${Z0.toFixed(1)})) / vec2(${(NX * TUILE).toFixed(1)}, ${(NZ * TUILE).toFixed(1)})).rgb;
-          float aDet = 1.0; ${fin ? `vec3 aP1 = texture2D(uFin, vAp / ${TUILE.toFixed(1)} + 0.5).rgb; aDet = mix(1.0, clamp(dot(aP1, vec3(0.3, 0.6, 0.1)) / (dot(aP, vec3(0.3, 0.6, 0.1)) + 0.01), 0.55, 1.35), uFk); aP = mix(aP, aP1, uFk);` : ''}
+          float aDet = 1.0; ${fin ? `vec3 aP1 = texture2D(uFin, ${ruban ? 'vec2(vAp.x, vAp.y * 0.5 + 0.5)' : `vAp / ${TUILE.toFixed(1)} + 0.5`}).rgb; aDet = mix(1.0, clamp(dot(aP1, vec3(0.3, 0.6, 0.1)) / (dot(aP, vec3(0.3, 0.6, 0.1)) + 0.01), 0.55, 1.35), uFk); aP = mix(aP, aP1, uFk${ruban ? ' * (1.0 - 0.6 * smoothstep(0.86, 1.0, abs(vAp.y)))' : ''});` : ''}
           float aPx = max(length(dFdx(aL)), length(dFdy(aL))), aG = 0.0; // grain de près : la photo ne fait que 16 m par pixel
           if (aPx < 9.0) aG += (aN(aL * 0.13) - 0.5) * (1.0 - smoothstep(3.0, 9.0, aPx)) * 0.26; if (aPx < 1.6) aG += (aN(aL * 0.8) - 0.5) * (1.0 - smoothstep(0.4, 1.6, aPx)) * 0.34;
+          ${ruban ? `{ // de près : herbe rase, mottes et cailloux (la photo ne descend pas sous le mètre)
+            vec2 aQ2 = vec2(vAp.x * 1024.0, sign(vAp.y) * pow(abs(vAp.y), 1.35) * 200.0); float p1 = 1.0 - smoothstep(0.03, 0.16, aPx), p2 = 1.0 - smoothstep(0.12, 0.6, aPx), n1 = aN(aQ2 * vec2(9.0, 13.0)), n2 = aN(aQ2 * 2.3 + 7.0), n3 = aN(aQ2 * 0.45 + 3.0);
+            aG += p1 * (n1 - 0.5) * 0.75 + p2 * ((n2 - 0.5) * 0.42 + (n3 - 0.5) * 0.25); float touffe = smoothstep(0.52, 0.78, n2 * 0.6 + n3 * 0.5) * p2; aP = mix(aP, aP * vec3(0.72, 0.86, 0.58), touffe * 0.7); aP = mix(aP, aP * vec3(1.18, 1.10, 0.92), smoothstep(0.66, 0.9, n1) * p1 * 0.5); }` : ''}
           vec3 aC = cTon(aP) * (1.0 + aG); float aAlt = vAw.y - uRepY;
           // neige de la saison : plus bas près du Mont-Blanc, ni sur les parois ni sous les sapins
           float aLg = mix(uLig.y, uLig.x, smoothstep(14000.0, 60000.0, distance(aL, vec2(${cx.toFixed(1)}, ${cz.toFixed(1)}))));
@@ -63,17 +69,21 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
           aS *= smoothstep(0.34, 0.60, vAn) * mix(0.16, 1.0, smoothstep(0.030, 0.105, aLum)) * mix(1.0 - smoothstep(-0.03, 0.02, aP.b - max(aP.r, aP.g) * 1.12), 1.0, smoothstep(700.0, 1100.0, aAlt)); // (lacs ; plus haut, le bleu de la photo n'est que de l'ombre)
           aC = mix(aC, vec3(0.62, 0.67, 0.74) * (1.0 + aG * 0.4) * mix(1.0, aDet, 0.55), aS * 0.94);
           diffuseColor.rgb = min(aC, vec3(0.80, 0.84, 0.90)) * mix(1.0, 0.32, uCNuit);`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat aMx = max(aP.r, max(aP.g, aP.b)), aV = smoothstep(0.10, 0.20, aMx) * (1.0 - smoothstep(0.17, 0.30, (aMx - min(aP.r, min(aP.g, aP.b))) / (aMx + 0.001))) * (1.0 - smoothstep(700.0, 1100.0, aAlt)); { vec2 aQ = floor(aL / 62.0); float aE = 1.0 - smoothstep(9.0, 26.0, aPx); aV *= mix(0.42, step(0.62, aH(aQ)) * 9.0 * (1.0 - smoothstep(3.0, 9.0, length((fract(aL / 62.0) - 0.25 - 0.5 * vec2(aH(aQ + 3.0), aH(aQ + 7.0))) * 62.0))), aE); } totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * aV * uCNuit * uNuit * 0.075;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat aMx = max(aP.r, max(aP.g, aP.b)), aV = smoothstep(0.10, 0.20, aMx) * (1.0 - smoothstep(0.17, 0.30, (aMx - min(aP.r, min(aP.g, aP.b))) / (aMx + 0.001))) * (1.0 - smoothstep(700.0, 1100.0, aAlt)); { vec2 aQ = floor(aL / 62.0); float aE = 1.0 - smoothstep(9.0, 26.0, aPx); aV *= mix(0.42, step(0.62, aH(aQ)) * 9.0 * (1.0 - smoothstep(3.0, 9.0, length((fract(aL / 62.0) - 0.25 - 0.5 * vec2(aH(aQ + 3.0), aH(aQ + 7.0))) * 62.0))), aE); } totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * aV * uCNuit * uNuit * ' + (ruban ? '0.0' : '0.075') + ';')
         .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
           { // neige du jour : la même que sur le pays de Lyon, qui s'éclaircit par plaques entre 25 et 70 km
             float aD = length(aL) + (aN(aL * 0.00021) - 0.5) * 34000.0 + (aN(aL * 0.0011) - 0.5) * 9000.0, aLac = smoothstep(-0.03, 0.02, aP.b - max(aP.r, aP.g) * 1.12) * (1.0 - smoothstep(700.0, 1100.0, aAlt));
             gl_FragColor.rgb = neigeVue(gl_FragColor.rgb, vAn, neigeBois(aC * 1.7) * (1.0 - aS) * (1.0 - aLac) * (1.0 - smoothstep(30000.0, 62000.0, max(aD, length(aL) * 0.6))) * (0.93 + 0.14 * (aN(aL * 0.011) - 0.5))); }
-          { float aB = min(min(aL.x - ${X0.toFixed(1)}, ${X1.toFixed(1)} - aL.x), min(aL.y - ${Z0.toFixed(1)}, ${Z1.toFixed(1)} - aL.y)); // le relief s'arrête dans la brume, pas en falaise
-            vec3 aQ = vec3(vAw.x, vAw.y - uRepY, vAw.z); float aK = airK(vAw) / max(uAirHaut, 0.001); aK = max(aK, clamp(1.0 - uAirHaut * 3.0, 0.0, 1.0)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirTon, max(aK, 1.0 - smoothstep(0.0, 26000.0, aB))); }`)
+          ${ruban ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirTon, airK(vAw));' : `{ float aB = min(min(aL.x - ${X0.toFixed(1)}, ${X1.toFixed(1)} - aL.x), min(aL.y - ${Z0.toFixed(1)}, ${Z1.toFixed(1)} - aL.y)); // le relief s'arrête dans la brume, pas en falaise
+            vec3 aQ = vec3(vAw.x, vAw.y - uRepY, vAw.z); float aK = airK(vAw) / max(uAirHaut, 0.001); aK = max(aK, clamp(1.0 - uAirHaut * 3.0, 0.0, 1.0)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirTon, max(aK, 1.0 - smoothstep(0.0, 26000.0, aB))); }`}`)
         .replace('uniform float uRepY', 'uniform float uNuit, uRepY');
     };
-    m.customProgramCacheKey = () => `alpes-${fin ? 'fin' : 'loin'}`; return m;
+    m.customProgramCacheKey = () => `alpes-${ruban ? 'ruban' : fin ? 'fin' : 'loin'}`; return m;
   }
+
+  /** le relief fin est-il arrivé ici (repère du monde) ? */
+  S.fin = (x, z) => { const [lx, lz] = versLyon(R, x, z); return !!carreaux.get(Math.floor((lz - Z0) / TUILE) * NX + Math.floor((lx - X0) / TUILE))?.pret; };
+  S.matiere = matiere; S.vide = vide;
 
   // ---------- hauteurs (repère du monde courant)
   const carreaux = new Map(); // « i,j » → place
@@ -148,7 +158,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
     P.pos.needsUpdate = P.nor.needsUpdate = true; for (const g of P.geos) { g.boundingSphere.center.set(0, (mn + mx) / 2, 0); g.boundingSphere.radius = Math.hypot(TUILE / 2, TUILE / 2, (mx - mn) / 2 + JUPE); }
     yield; let t = P.U.uFin.value; if (t === vide) { t = P.U.uFin.value = new THREE.Texture(im); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = palier() === 'bas' ? 2 : 6; } else { t.image?.close?.(); t.image = im; }
     t.needsUpdate = true; renderer.initTexture(t); yield;
-    P.m.position.set((ox + TUILE / 2) * R.sx + R.tx, R.ty, (oz + TUILE / 2) * R.sz + R.tz); P.m.updateMatrixWorld(true); P.U.uFk.value = 0; P.pret = true; P.m.visible = true; masque.image.data[j * NX + i] = 255; masque.needsUpdate = true;
+    P.m.position.set((ox + TUILE / 2) * R.sx + R.tx, R.ty, (oz + TUILE / 2) * R.sz + R.tz); P.m.updateMatrixWorld(true); P.U.uFk.value = 0; P.pret = true; P.m.visible = true; S.poses++; masque.image.data[j * NX + i] = 255; masque.needsUpdate = true;
   }
   const lacher = (P) => { if (P.cle < 0) return; masque.image.data[P.cle] = 0; masque.needsUpdate = true; carreaux.delete(P.cle); P.cle = -1; P.pret = false; P.m.visible = false; };
   const echecs = new Map();
@@ -205,7 +215,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
     S.allege = n; return n;
   };
   function eloigner(d) {
-    if (!aLyon || ciel || (ctx.prechauffeEnCours?.() && !caches.ville)) return; const g = controls.vehicle?.groupe;
+    if (!aLyon || ciel || (ctx.autoroute?.sur && !caches.ville) || (ctx.prechauffeEnCours?.() && !caches.ville)) return; const g = controls.vehicle?.groupe;
     if (!caches.ville && d > 15500) masquer('ville', (o) => o !== g && !PAYS.test(o.name) && !CIEL.test(o.name) && o.renderOrder >= 0 && o.renderOrder < 900); else if (caches.ville && d < 14500) rendre('ville');
     if (!caches.pays && d > 76000) masquer('pays', (o) => PAYS.test(o.name)); else if (caches.pays && d < 72000) rendre('pays');
   }
@@ -215,7 +225,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
   ctx.updatables.push((dt) => {
     const p = camera.position, v = controls.vehicle, avion = !!(v?.plane && !v.remoteControl), ailleurs = ctx.inHiFi || ctx.dansCoco || ctx.inPocket?.(p.x, p.z), loin = aLyon && Math.max(Math.abs(p.x), Math.abs(p.z)) > TROU;
     S.enVol = !ailleurs && (avion || !!controls.skydiving);
-    if (S.etat === 'repos' && S.enVol && p.y - R.ty > (aLyon ? 330 : 0)) S.charger();
+    if (S.etat === 'repos' && ((S.enVol && p.y - R.ty > (aLyon ? 330 : 0)) || ctx.autoroute?.sur)) S.charger();
     // à Lyon : en l'air, ou posé quelque part dans les Alpes ; à Chamonix : dès qu'on y est arrivé en volant, et jusqu'à la fin
     const h = p.y + (aLyon ? 0 : 1e6), on = S.etat === 'pret' && !ailleurs && (ciel || h > 250 || loin); S.montre = on; if (G.visible !== on) G.visible = on;
     eloigner(on ? Math.max(Math.abs(p.x), Math.abs(p.z)) : 0); if (!on) return;

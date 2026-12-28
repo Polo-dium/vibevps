@@ -76,6 +76,7 @@ export function creerDeparts(ctx) {
         choisir('🏎️ Courses en voiture', 'Laquelle ?', [
           choulans(),
           { nom: '🍇 Course de côte des Monts d’Or', texte: '3 km de virages au-dessus de Limonest, jusqu’au Mont Verdun. En voiture ou à moto.', emmener: 'Partir pour Limonest', aller: () => partirMontsDor() },
+          ctx.courses?.a40 && { nom: '🏁 Bellecour – Chamonix par l’autoroute', menu: 'Bellecour – Chamonix · la vraie autoroute, 221 km', direct: () => ctx.courses.a40.choisir() },
           ctx.voyage && { nom: '🏔️ Lyon → Mont Blanc', texte: '12 km de route des Alpes, trois tunnels. En voiture ou à moto : sur la grille, le panneau « Choisir » propose les deux.', x: t?.x, z: t?.z, emmener: 'Aller à la ligne de départ', aller: () => ctx.voyage.partir('route', 'Lyon') },
         ]);
       },
