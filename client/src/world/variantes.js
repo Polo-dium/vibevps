@@ -7,7 +7,6 @@
 //   varier(human, 'garde_royal', 2)            le n° 2
 //   varier(human, 'soldat', varianteDe(pseudo)) celui de ce pseudo, le même chez tous
 import * as THREE from 'three';
-import { yieldTask } from '../ui/loading.js';
 import { buste, repos } from './soie.js';
 
 // Repères du visage, en cm, depuis l'os de la tête : bouche (hauteur, avancée), sourcils, yeux, dessous du nez
@@ -53,6 +52,7 @@ export function varianteDe(texte, nom = 'soldat') {
   const R = L.map((v, i) => i).filter((i) => nom === 'soldat' || !/noire|brune/.test(L[i].peau)); return R[(h >>> 0) % R.length]; // (mains nues : celles de la vue subjective sont claires, mains.js)
 }
 
+const souffler = () => globalThis.scheduler?.yield?.() ?? new Promise((r) => setTimeout(r, 0));
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bosse = (d2) => Math.exp(-d2);
 const alea = (x, y, z) => { let h = (Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -105,7 +105,7 @@ function repere(nom, model) {
   return { sk: R.sk, M, Mi: M.clone().invert(), k, ceinture: taille, epaule: ep };
 }
 const caches = new Map(); // « modèle » → { P : positions en cm depuis la bouche, tete, main : poids par sommet, base : pixels }
-function relever(nom, model) {
+export function relever(nom, model) {
   if (caches.has(nom)) return caches.get(nom);
   const rep = repere(nom, model); if (!rep) return null;
   const g = rep.sk.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = pos.count, v = new THREE.Vector3();
@@ -183,7 +183,7 @@ async function peindre(nom, C, tex, V) {
       const q = yy * W + xx, deja = vu[q]; if (deja === 2 || (deja && m < 0)) continue; if (deja) { D[q * 4] = B.data[q * 4]; D[q * 4 + 1] = B.data[q * 4 + 1]; D[q * 4 + 2] = B.data[q * 4 + 2]; } vu[q] = m < 0 ? 1 : 2;
       texel(q * 4, P[i * 3] * u + P[j * 3] * v + P[k * 3] * w, P[i * 3 + 1] * u + P[j * 3 + 1] * v + P[k * 3 + 1] * w, P[i * 3 + 2] * u + P[j * 3 + 2] * v + P[k * 3 + 2] * w, th); D[q * 4] = px[0]; D[q * 4 + 1] = px[1]; D[q * 4 + 2] = px[2]; D[q * 4 + 3] = px[3];
     }
-    if (performance.now() - t0 > 5) { await yieldTask(); t0 = performance.now(); } // (jamais une image figée : on peint par petits bouts)
+    if (performance.now() - t0 > 5) { await souffler(); t0 = performance.now(); } // (jamais une image figée : on peint par petits bouts)
   }
   const t = new THREE.DataTexture(D, W, H); // (même sens que l'image d'origine : les octets partent tels quels)
   t.flipY = fy; t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = tex.anisotropy; t.channel = tex.channel; t.needsUpdate = true;

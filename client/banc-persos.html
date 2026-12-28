@@ -12,7 +12,7 @@ const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antial
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb0c0); window.scene = scene;
 scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x776a58, 1.6)); const s = new THREE.DirectionalLight(0xfff0dc, 2.6); s.position.set(-1.5, 2, -2.2); scene.add(s);
 const sol = new THREE.Mesh(new THREE.CircleGeometry(14, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8b8378 })); scene.add(sol);
-let gens = [];
+let gens = window.gens = [];
 window.ranger = async (L, pas = 0.8) => {
   for (const g of gens) scene.remove(g.group); gens = [];
   for (const [i, [nom, v]] of L.entries()) { garderVisage(nom); const h = await buildAvatar(nom); h.group.position.x = -(i - (L.length - 1) / 2) * pas; h.nom = nom; scene.add(h.group); if (v != null && V) await V.varier(h, nom, v); h.animate(0, 0); h.group.updateMatrixWorld(true); gens.push(h); }

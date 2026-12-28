@@ -479,7 +479,8 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       }
     }
     if (m?.jambes) moi.ecarter(m.jambes);
-    moi.gripHand('l', m?.l && !m.ouvertes ? 1 : 0); moi.gripHand('r', m?.r && !m.ouvertes ? 1 : 0);
+    const pr = m?.ouvertes ? 0 : m?.prise ?? 1; // (`prise` : doigts à demi pliés, sur des cordes ou des touches)
+    moi.gripHand('l', m?.l ? pr : 0); moi.gripHand('r', m?.r ? pr : 0);
     tenait = !!m;
   }
   // ARME EN MAIN (joueurs distants et bots, voir player/remotes.js) : après

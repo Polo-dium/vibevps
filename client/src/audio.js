@@ -1528,6 +1528,9 @@ export const audio = {
     this._voix = { src, g, signal: enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx)) };
     return buf.duration;
   },
+  // artistes de la rue (tools/sons/musiciens.py) : la pièce dans le chapeau, un cran de la statue
+  piece(vol = 0.5) { jouer(`piece-${Math.floor(Math.random() * 3)}`, { vol }); },
+  cliquet(vol = 0.3, pan = 0) { jouer('cliquet', { vol, pan, flou: 0.12 }); },
   /** Phrase d'un passant, SITUÉE dans la rue (plusieurs à la fois, ne coupe pas la
    *  réplique d'une salle ou d'une quête). → { situer(vol, pan), signal, finie, couper }, ou null. */
   async parole(nom, vol = 1, pan = 0) {
