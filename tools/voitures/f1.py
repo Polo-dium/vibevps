@@ -41,7 +41,7 @@ for nom,(f,ess,zi) in AUTOS.items():
     if nom=='rouge': # les mêmes roues pour les deux (jantes les mieux venues), à l'échelle de chacune
         for k,n in ((0,'roueAv'),(1,'roueAr')):
             x,y,R=ess[k]; une=M.garder(roue[k]&(Z<0),.001); ct=np.array([0,(y-y0)*K,x*K])
-            oeil=[(X_,Y_,ct[2]+Z_) for X_ in(.05,.35,1.7,3.) for Y_ in(.3,.9,1.8) for Z_ in(-1.6,-.5,0,.5,1.6)]
+            oeil=[(X_,Y_,ct[2]+Z_) for X_ in(.05,.35,1.7,3.) for Y_ in(-1.2,.3,.9,1.8) for Z_ in(-1.6,-.5,0,.5,1.6)] # (d'en dessous aussi : la bande de roulement qui touchait le sol manquait, un trou qui tournait avec la roue)
             def gomme(p,q,mr): return np.repeat(q.mean(1,keepdims=True),3,1),mr # (des taches rouges, reflets de la carrosserie)
             M.cuire(M.voisins(M.vus(oeil,une,px=1800),3)&une,8000,1024,n,OUT,pts=2500000,part=.001,centre=ct,ep=.006,retouche=gomme)
 if 'baquet' in quoi:

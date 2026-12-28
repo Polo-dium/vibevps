@@ -25,8 +25,8 @@ const ECH = 0.93; // (gabarit de pilote : il doit tenir dans la coque)
 const POSTURE = { bas: 0.62, recul: -0.33, dos: -0.86, tete: 0.02, pieds: { l: [-0.085, 0.24, -1.03], r: [0.085, 0.24, -1.03] }, genou: [0.1, 1, 0], pointe: [0, 0.35, -1] };
 
 const promesses = {};
-export function chargerF1(quoi) {
-  return (promesses[quoi] ??= chargerGlb(`/voitures/f1-2-${quoi}.glb`).catch((e) => { console.warn('🏎️ Formule 1 non chargée :', e?.message); promesses[quoi] = null; return null; }));
+export function chargerF1(quoi, n = 2) { // (n : numéro du fichier, changé à chaque modèle refait — les navigateurs gardent l'ancien un an)
+  return (promesses[quoi] ??= chargerGlb(`/voitures/f1-${n}-${quoi}.glb`).catch((e) => { console.warn('🏎️ Formule 1 non chargée :', e?.message); promesses[quoi] = null; return null; }));
 }
 
 // laque et carbone : PBR au palier Élevé ; ailleurs, vernis qui renvoie le ciel sur ce qui est peint
@@ -152,7 +152,7 @@ export function habillerF1(rig) {
     if (on && !pilote && !rig._pil) rig._pil = piloteAssis(nom).then((p) => { pilote = p; if (!p) return; p.groupe.visible = rig._aBord; p.tete(!dedans); rig.sway.add(p.groupe); });
     rig._aBord = on; if (pilote) pilote.groupe.visible = on;
   };
-  rig.pret = Promise.all([chargerF1(nom), chargerF1('pieces')]).then(([M, P]) => {
+  rig.pret = Promise.all([chargerF1(nom), chargerF1('pieces', 3)]).then(([M, P]) => {
     if (!M?.caisse || !P?.volant) return false;
     rig.body.visible = false;
     const poser = (o, peint, parent) => { const m = o.clone(); m.material = matiere(o.material, peint); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };

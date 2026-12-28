@@ -43,7 +43,7 @@ export function buildRadioPickup(ctx, { hasItem, onPickup }) {
     t += dt;
     group.rotation.y = t * 1.2;
     group.position.y = groundY + 1.05 + Math.sin(t * 2) * 0.12;
-    const p = ctx.playerPos?.();
+    const p = ctx.isDriving?.() ? null : ctx.playerPos?.();
     if (!p || Math.hypot(p.x - RADIO_SPOT.x, p.z - RADIO_SPOT.z) >= 1.8 ||
         Math.abs(p.y - groundY) >= 2.2) return;
     picked = true;

@@ -106,7 +106,7 @@ export function buildLoot(ctx, { onPickup }) {
   ctx.updatables.push((dt) => {
     t += dt;
     const now = performance.now() / 1000;
-    const p = ctx.playerPos?.();
+    const p = ctx.isDriving?.() ? null : ctx.playerPos?.(); // (au volant on roule dessus sans rien ramasser)
     for (const s of spots) {
       if (s.hiddenUntil > 0) {
         if (now >= s.hiddenUntil) {
