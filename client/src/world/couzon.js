@@ -212,7 +212,7 @@ export function* buildCouzon(ctx, C, H, { solMat, lum }) {
   };
   for (let z = -1724; z < -1696; z += 1.55) for (let x = 2259; x < 2277; x += 1.55) { // la petite forêt du sommet
     const i = Math.round(x * 7), j = Math.round(z * 7), X = x + (h2(i, j, 31) - 0.5) * 1.2, Z = z + (h2(i, j, 32) - 0.5) * 1.2;
-    if (!C.surBloc(X, Z) || !C.surBloc(X + 0.9, Z) || !C.surBloc(X - 0.9, Z) || Math.hypot(X - BIV.x, Z - BIV.z) < 3.7 || Math.hypot(X - BIV.x - 4.6, Z - BIV.z + 3.6) < 1.5 || Math.abs((Z - BIV.z) * 0.79 + (X - BIV.x) * 0.61) < 0.9 && X > BIV.x || h2(i, j, 33) > 0.6) continue;
+    if (!C.surBloc(X, Z) || !C.surBloc(X + 0.9, Z) || !C.surBloc(X - 0.9, Z) || Math.hypot(X - BIV.x, Z - BIV.z) < 3.7 || Math.hypot(X - BIV.x - 4.6, Z - BIV.z + 3.6) < 1.5 || Math.hypot(X - BIV.x - 2.5, Z - BIV.z + 3.25) < 1.25 || Math.abs((Z - BIV.z) * 0.79 + (X - BIV.x) * 0.61) < 0.9 && X > BIV.x || h2(i, j, 33) > 0.6) continue;
     pousse(X, Z, 1 + 3.8 * h2(i, j, 34) ** 1.4, true);
   }
   for (const [dx, dz] of [[-2.5, 1.6], [0.7, 2.7], [1.9, -1.9]]) arbres.push([BIV.x + dx, H(BIV.x + dx, BIV.z + dz), BIV.z + dz, 1.25, dx, [0.17, 0.25, 0.10], 1.2, 2.75]); // les chênes du hamac

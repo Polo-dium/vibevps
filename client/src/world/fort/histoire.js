@@ -11,10 +11,12 @@ import { audio } from '../../audio.js';
 import { EN } from '../../i18n.js';
 import { carton, jauge } from './textes.js';
 import { creerRempart } from './rempart.js';
+import { creerFleur } from './fleur.js';
+import { ouvrirChoix } from '../../ui/choix.js';
 
 const CLE = 'lyon_fort', T = (fr, en) => (EN ? en : fr);
 export const PROLOGUE = { VISITE: 0, BADGE: 1, MISSION: 2, PRET: 3, FINI: 4 };
-const NEUF = { acte: 0, etape: 0, radar: 0, cle: 0, souche: 0, r: 0, rVu: 0 };
+const NEUF = { acte: 0, etape: 0, radar: 0, cle: 0, souche: 0, r: 0, rVu: 0, c: 0, cE: 0, cZ: 0, cVu: 0 }; // (r : acte I ; c : acte II, voir fleurRegles.js)
 
 export function creerHistoire(ctx, fort, P) {
   let S; try { S = { ...NEUF, ...JSON.parse(localStorage.getItem(CLE) || '{}') }; } catch { S = { ...NEUF }; }
@@ -26,6 +28,7 @@ export function creerHistoire(ctx, fort, P) {
 
   // ---------- acte I
   const acte1 = creerRempart(ctx, fort, P, fort.base, { etat: () => S, garder: () => garder(), scene: (n, f) => scene(n, f) });
+  const acte2 = creerFleur(ctx, fort, P, fort.base, { etat: () => S, garder: () => garder(), scene: (n, f) => scene(n, f) });
 
   // ---------- objets du prologue
   const G = new THREE.Group(); G.userData.dansInterieur = G.userData.noCull = true; ctx.scene.add(G);
@@ -93,8 +96,10 @@ export function creerHistoire(ctx, fort, P) {
     ctx.notify?.(T('🪪 Badge de niveau 2 : la porte du silo te reconnaît. Le Rafale aussi.', '🪪 Level 2 badge: the silo door knows you. So does the Rafale.'), 7000);
   }
 
-  { // l'acte I se rejoue, au pupitre
-    inter(AX - 2.2, YB - 0.45 + 1.1, -299.4, 2.2, T('E — Rejouer « Le dernier rempart »', 'E — Replay “The last rampart”'), () => { S.r = 1; garder(); ctx.notify?.(T('🚨 Rejoins Mornant au portail.', '🚨 Join Mornant at the gate.'), 5000); }, () => S.r === 3 && !!S.rVu && !acte1.phase && !joue);
+  { // les actes se rejouent, au pupitre
+    const un = () => { S.r = 1; garder(); ctx.notify?.(T('🚨 Rejoins Mornant au portail.', '🚨 Join Mornant at the gate.'), 5000); };
+    const deux = () => { acte2.rejouer(); ctx.notify?.(T('🌸 Le général t’attend, juste à côté.', '🌸 The general is waiting, right beside you.'), 5000); };
+    inter(AX - 2.2, YB - 0.45 + 1.1, -299.4, 2.2, T('E — Rejouer un acte', 'E — Replay an act'), () => ouvrirChoix({ titre: T('🎬 Rejouer un acte', '🎬 Replay an act'), options: [{ label: T('Acte I — Le dernier rempart', 'Act I — The last rampart'), action: un }, ...(S.c === 4 ? [{ label: T('Acte II — La fleur qui chante', 'Act II — The singing flower'), action: deux }] : [])] }), () => S.r === 3 && !!S.rVu && !acte1.phase && !joue && (S.c === 0 || S.c === 4));
   }
 
   // ---------- encart, signes, badge : tout découle de S
@@ -105,13 +110,13 @@ export function creerHistoire(ctx, fort, P) {
     P.signaler('octave', m && S.radar === 0 ? '❗' : m && S.radar === 1 ? '📡' : null); P.signaler('zita', m && (S.cle === 0 || S.cle === 2) ? '❗' : null);
     P.signaler('vernaison', m && S.souche === 0 ? '❗' : null); P.signaler('soucieu', S.souche === 1 ? '❗' : null);
     cle.visible = lCle.visible = S.cle === 1; fiole.visible = lFiole.visible = S.souche === 2; lBal.visible = S.radar === 1;
-    if (f >= FINI) for (const [id, s] of Object.entries(acte1.signes())) P.signaler(id, s);
+    if (f >= FINI) { const s1 = acte1.signes(), s2 = acte2.signes(); for (const id of new Set([...Object.keys(s1), ...Object.keys(s2)])) P.signaler(id, s1[id] ?? s2[id] ?? null); }
     P.muets.clear(); if (S.radar === 1) P.muets.add('octave'); else jauge(null);
     montre = null;
   }
   let montre = null; // encart affiché
   const encart = () => {
-    const f = S.etape; if (f >= FINI) return acte1.encart();
+    const f = S.etape; if (f >= FINI) return acte1.encart() ?? acte2.encart();
     if (f < MISSION) return { icon: '🛡️', title: T('Le visiteur', 'The visitor'), items: [{ label: T('Parler à l’adjudant-chef Mornant', 'Talk to Warrant Officer Mornant'), done: f >= BADGE }, { label: T('Voir le général Brindas', 'See General Brindas'), done: false }],
       hint: f === VISITE ? T('au poste de garde, passé le portail', 'at the guard post, past the gate') : T('monte-charge, galerie, puis la salle de commandement au nord de la place', 'lift, gallery, then the command room north of the plaza') };
     if (f === PRET) return { icon: '🛡️', title: T('Tout est au vert', 'All green'), items: [{ label: T('Prévenir le général', 'Report to the general'), done: false }], hint: T('salle de commandement', 'command room') };
@@ -119,7 +124,7 @@ export function creerHistoire(ctx, fort, P) {
     return { icon: '🛡️', title: T('Un fort en ordre de marche', 'A fort in working order'), items: [{ label: T('La boule, avec Octave', 'The ball, with Octave'), done: S.radar === 2 }, { label: T('Le hangar, avec Zita', 'The hangar, with Zita'), done: S.cle === 3 }, { label: T('Le laboratoire', 'The laboratory'), done: S.souche === 2 }], hint };
   };
 
-  const repondre = async (id) => { if (S.etape >= FINI && await acte1.parler(id)) return; await DIT[id]?.(); };
+  const repondre = async (id) => { if (S.etape >= FINI && (await acte1.parler(id) || await acte2.parler(id))) return; await DIT[id]?.(); };
   fort.sur('parler', (id) => { if (!joue) repondre(id).catch((e) => console.error('[fort] histoire', e)); });
   // entré par la piste souterraine (en avion) : on n'est pas passé au poste de garde, et la salle de commandement
   // restait close sans un mot (Polo, 26/12/2026) — dedans, le badge de visiteur se donne à la première porte
@@ -130,7 +135,7 @@ export function creerHistoire(ctx, fort, P) {
   ctx.updatables.push((dt) => {
     const q = pos(); if (!q) return; attente -= dt; doux -= dt; const v = Math.hypot(q.x - qx, q.z - qz) / Math.max(dt, 1e-3); qx = q.x; qz = q.z;
     // l'encart ne se montre que chez nous
-    const pres = fort.dedans || Math.hypot(q.x + 384, q.z - CZ) < 60; if (montre !== pres) { montre = pres; ctx.setLieuQuest?.(pres || acte1.phase ? encart() : null); }
+    const pres = fort.dedans || Math.hypot(q.x + 384, q.z - CZ) < 60 || acte2.dehors(q), cle = pres ? (fort.dedans ? 2 : 1) : 0; if (montre !== cle) { montre = cle; ctx.setLieuQuest?.(pres || acte1.phase ? encart() : null); }
     if (!fort.dedans) { jauge(null); return; }
     if (S.radar === 1 && !joue && Math.hypot(q.x - RADOME.x, q.y - YR, q.z - CZ) < 9) { jauge(Math.max(-1, Math.min(1, ecart() / Math.PI)), prises); lBal.material.opacity = 0.55 + 0.45 * Math.cos(ecart()); } else if (S.radar === 1) jauge(null);
     // l'échantillon n'aime pas la course
@@ -138,5 +143,5 @@ export function creerHistoire(ctx, fort, P) {
     if (points.length) { const s = marche === 1 ? 0.0022 : marche === 2 ? 0.02 : 0; for (const p of points) { if (marche === 1) { p.a += (Math.random() - 0.5) * dt * 3; p.x += Math.cos(p.a) * s * dt * 4; p.z += Math.sin(p.a) * s * dt * 4; } else if (marche === 2) { const dx = 0.27 - p.x, dz = 0.97 - p.z, d = Math.hypot(dx, dz) || 1; p.x += (dx / d) * s * dt; p.z += (dz / d) * s * dt; } } fort.echos.length = 0; const W = ctx.worldBound ?? 4500; for (const p of points) fort.echos.push([p.x * W, p.z * W, '', marche === 2 ? '#ff5a48' : '#ffd27a']); }
   });
   maj();
-  return { etat: S, scene, acte1, rafraichir: maj, enScene: () => joue, recommencer: () => { acte1.quitter(); S = Object.assign(S, NEUF, { rFois: 0 }); prises = 0; garder(); }, aller: (d) => { Object.assign(S, d); garder(); verifier(); }, alerte };
+  return { etat: S, scene, acte1, acte2, rafraichir: maj, enScene: () => joue, recommencer: () => { acte1.quitter(); acte2.quitter(); S = Object.assign(S, NEUF, { rFois: 0 }); prises = 0; garder(); }, aller: (d) => { Object.assign(S, d); garder(); verifier(); }, alerte };
 }

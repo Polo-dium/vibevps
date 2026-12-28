@@ -6,6 +6,7 @@
 // Ajouter une scène : une entrée ici, puis `jouer('ma_scene')` (client/src/world/fort/histoire.js).
 import { prononcer } from './prononciation.js';
 import { VOIX as PNJ } from './pnj-textes.js';
+import { VOIX as COCO } from './coco-textes.js';
 
 export const GENS = {
   mornant: { nom: 'Adjudant-chef Mornant', emoji: '🪖', voix: 'A', timbre: 'mornant' },
@@ -15,6 +16,10 @@ export const GENS = {
   vernaison: { nom: 'Professeur Vernaison', emoji: '🧪', voix: 'P', timbre: 'bouquiniste' },
   soucieu: { nom: 'Docteur Soucieu', emoji: '🩺', voix: 'M', timbre: 'conducteur' },
   inconnue: { nom: 'Voix inconnue', emoji: '📻', voix: 'E' }, // le Couvre-Feu : on ne la voit pas (acte I)
+  // acte II : une image (la même que dans coco.png), l'homme au hamac du bloc de Couzon, une marcheuse
+  coco: { nom: 'Coco', emoji: '🥥', voix: 'C' },
+  zephyrin: { nom: 'Zéphyrin', emoji: '🎸', voix: 'H' },
+  lucette: { nom: 'Lucette', emoji: '🌸', voix: 'R' },
 };
 
 export const SCENES = {
@@ -121,6 +126,75 @@ export const SCENES = {
     ['brindas', 'Les habitants sont au chaud, et Lyon est debout. Les marcheurs dorment à l’infirmerie, et le docteur sourit. Je ne l’avais jamais vu sourire.', 'The villagers are warm, and Lyon is standing. The walkers are asleep in the infirmary, and the doctor is smiling. I had never seen him smile.', 'fierte'],
     ['brindas', 'Repose-toi. Quand Octave aura fini de remonter ce signal, on ira frapper à leur porte.', 'Get some rest. Once Octave has traced that signal, we’ll go and knock on their door.', 'malice'],
   ],
+
+  // --- acte II : « La fleur qui chante » -----------------------------------------------------------
+  // L'appel qui fait marcher les malades est caché dans une image que toutes les machines ont : Coco. Seule la
+  // fleur de Zéphyrin (bivouac.js) le couvre. Elle ne vient pas d'ici : l'acte III ouvre l'autre Lyon.
+  c_brief: [
+    ['brindas', 'Octave a remonté le signal, celui qui appelle les marcheurs. Il passe par nos propres écrans. Regarde.', 'Octave traced the signal, the one that calls the walkers. It runs through our own screens. Look.', 'neutre'],
+    ['octave', 'Mon général, c’est une noix de coco. Elle est sur tous mes écrans. Et elle me regarde.', 'General, it’s a coconut. It’s on all my screens. And it’s looking at me.', 'surprise', 'radio'],
+    ['coco', 'Bonsoir. Coco. Je suis une image. Il y en a une de moi dans toutes les machines de Lyon. Ne me demandez pas pourquoi.', 'Good evening. Coco. I am a picture. There is one of me in every machine in Lyon. Do not ask me why.', 'neutre', 'radio'],
+    ['coco', 'Le Couvre-Feu a caché son appel dans mes pixels. Je trouve ça très mal élevé.', 'The Curfew hid its call inside my pixels. I find that very rude.', 'colere', 'radio'],
+    ['brindas', 'Et comment on le fait taire ?', 'And how do we silence it?', 'neutre'],
+    ['coco', 'Avec une chanson. Il y a une fleur qui chante, par ici. Quand elle chante, moi, je ne grésille plus.', 'With a song. There is a flower that sings, around here. When it sings, I stop crackling.', 'malice', 'radio'],
+    ['brindas', 'Une fleur. Qui chante.', 'A flower. That sings.', 'surprise'],
+    ['coco', 'C’est local.', 'It is local.', 'neutre', 'radio'],
+    ['brindas', 'Trouve-moi cette fleur. En Rafale ou par la route, comme tu préfères. Octave te guidera.', 'Find me that flower. By Rafale or by road, as you like. Octave will guide you.', 'fierte'],
+  ],
+  c_relance: [['brindas', 'La fleur, d’abord. Octave a marqué les endroits où il entend de la musique.', 'The flower first. Octave has marked the places where he hears music.', 'neutre']],
+  c_depart: [['octave', 'J’ai trois échos, dans les Monts d’Or. Survole-les, ou passe par la route. Moi, j’écoute.', 'I have three echoes, in the Monts d’Or. Fly over them, or take the road. I’ll be listening.', 'joie', 'radio']],
+  c_vol: [
+    ['octave', 'Qu’est-ce que tu as fait à mon Rafale ? Son altimètre compte en baguettes !', 'What did you do to my Rafale? Its altimeter is counting in baguettes!', 'surprise', 'radio'],
+    ['coco', 'C’est moi, je déborde un peu. L’avion vole très bien. Ce sont les cadrans qui mentent.', 'That is me, I am spilling over a little. The plane flies perfectly. It is the dials that lie.', 'malice', 'radio'],
+  ],
+  c_un: [
+    ['octave', 'Et d’un ! Tu entends ? On dirait une guitare.', 'That’s one! Do you hear it? It sounds like a guitar.', 'joie', 'radio'],
+    ['vernaison', 'Une plante qui chante ? Impossible. Les plantes n’ont pas de bouche. J’ai vérifié.', 'A singing plant? Impossible. Plants have no mouth. I checked.', 'surprise', 'radio'],
+  ],
+  c_deux: [
+    ['soucieu', 'Impossible, impossible… J’en ai entendu parler, moi. Une vieille dame en donnait les graines, dans la forêt aux champignons.', 'Impossible, impossible… I have heard of it. An old lady used to give out the seeds, in the mushroom forest.', 'tendresse', 'radio'],
+    ['mornant', 'Les champignons ! Je vous l’avais dit, les champignons ! Personne ne m’écoute !', 'The mushrooms! I told you, the mushrooms! Nobody ever listens to me!', 'colere', 'radio'],
+  ],
+  c_trois: [
+    ['octave', 'Je l’ai ! Ça vient de Couzon, du grand bloc debout. Tout en haut, dans les arbres.', 'Got it! It comes from Couzon, the big standing rock. Right at the top, in the trees.', 'fierte', 'radio'],
+    ['octave', 'On peut grimper. On peut aussi tomber du ciel, c’est plus rapide.', 'You can climb. You can also drop from the sky, that’s quicker.', 'malice', 'radio'],
+  ],
+  c_zeph: [
+    ['zephyrin', 'Eh, doucement, tu marches sur la sieste. Moi, c’est Zéphyrin. Je suis revenu pour elle.', 'Hey, easy, you’re stepping on the nap. I’m Zéphyrin. I came back for her.', 'tendresse'],
+    ['zephyrin', 'La fleur. J’ai eu la graine au printemps quatre-vingt-treize. On m’a dit : pas trop d’eau, beaucoup de musique.', 'The flower. I got the seed in the spring of ninety-three. They told me: not too much water, plenty of music.', 'joie'],
+    ['coco', 'C’est faux. Elle est arrivée en quatre-vingt-dix-huit, en même temps que moi.', 'That is wrong. It arrived in ninety-eight, at the same time as me.', 'neutre', 'radio'],
+    ['zephyrin', 'Quatre-vingt-treize, quatre-vingt-dix-huit… Avec elle, les années, ça glisse.', 'Ninety-three, ninety-eight… With her, years kind of slide.', 'malice'],
+    ['zephyrin', 'La dame, sur le rondin, elle est malade, comme les autres. Mais ici, elle ne mord pas. Elle écoute.', 'The lady on the log is ill, like the others. But up here, she doesn’t bite. She listens.', 'tristesse'],
+    ['zephyrin', 'La fleur ne chante pour de bon que si on lui répond. Elle joue, tu rejoues. Mais jamais de mi mineur. La dernière fois, la falaise est descendue.', 'The flower only really sings if you answer. She plays, you play it back. But never an E minor. Last time, the cliff came down.', 'malice'],
+  ],
+  c_faux: [['zephyrin', 'Aïe. Ça, c’était presque un mi mineur. Écoute-la encore.', 'Ouch. That was nearly an E minor. Listen to her again.', 'surprise']],
+  c_faux2: [['zephyrin', 'Elle boude un peu. Tranquille. On a toute la nuit.', 'She’s sulking a bit. Take it easy. We’ve got all night.', 'tendresse']],
+  c_bon1: [['zephyrin', 'Voilà ! Elle change de couleur, tu as vu ?', 'There! She’s changing colour, see?', 'joie']],
+  c_bon2: [['zephyrin', 'Encore une, la dernière. Elle t’aime bien.', 'One more, the last one. She likes you.', 'joie']],
+  c_chante: [
+    ['lucette', 'Où est-ce que je suis ? J’avais des courses à faire.', 'Where am I? I had some shopping to do.', 'surprise'],
+    ['zephyrin', 'Elle parle ! Ça fait un mois qu’elle grogne, et elle parle !', 'She’s talking! A month of growling, and she’s talking!', 'surprise'],
+    ['lucette', 'Il y avait une musique dans ma tête, toute la nuit. Elle me disait de marcher. Là, elle s’est arrêtée.', 'There was music in my head, all night long. It told me to walk. Now it has stopped.', 'tendresse'],
+    ['octave', 'Tout s’est arrêté sur ma carte ! Tous les marcheurs, autour de Couzon ! Ils ont levé la tête !', 'Everything has stopped on my map! All the walkers around Couzon! They looked up!', 'surprise', 'radio'],
+    ['lucette', 'J’ai tellement sommeil. Dites à mon mari que…', 'I’m so sleepy. Tell my husband that…', 'tristesse'],
+    ['soucieu', 'Elle est revenue. Quelques secondes, mais elle est revenue. Alors on peut tous les ramener.', 'She came back. For a few seconds, but she came back. Then we can bring them all back.', 'tendresse', 'radio'],
+    ['zephyrin', 'Prends un pétale pour ton docteur. Un seul, hein. Et dis-lui merci, à la fleur.', 'Take a petal for your doctor. Just one, all right? And say thank you to the flower.', 'tendresse'],
+  ],
+  c_petale: [['coco', 'Rapporte-le au laboratoire. Un pétale, ça chante une nuit. Pas deux.', 'Take it to the laboratory. A petal sings for one night. Not two.', 'neutre', 'radio']],
+  c_zeph_libre: [['zephyrin', 'Tu veux le hamac ? Je te le prête. Enfin, non.', 'Want the hammock? I’ll lend it to you. Actually, no.', 'malice']],
+  c_labo: [
+    ['vernaison', 'Ne touchez à… Ah. Donnez. Doucement. Dans la cuve.', 'Don’t touch… Ah. Give it here. Gently. Into the tank.', 'surprise'],
+    ['vernaison', 'Elle ralentit. Elle bat en mesure. Trois temps ! La souche zéro danse la valse !', 'It’s slowing down. It’s beating in time. Three beats! Strain zero is waltzing!', 'joie'],
+    ['soucieu', 'Un pétale en calme une seule. Pour toute la ville, il m’en faudrait un champ entier.', 'One petal soothes a single one. For the whole city, I would need an entire field.', 'tristesse', 'radio'],
+    ['vernaison', 'Et il y a un problème. J’ai regardé ce pétale de près. Cette fleur n’a pas poussé ici. Elle n’a poussé nulle part.', 'And there is a problem. I looked closely at this petal. This flower did not grow here. It did not grow anywhere.', 'neutre'],
+    ['coco', 'Je t’avais dit que c’était local. Je n’ai jamais dit que c’était normal.', 'I told you it was local. I never said it was normal.', 'malice', 'radio'],
+    ['coco', 'Il y a un autre Lyon, derrière celui-ci. Là-bas, il y en a tout un champ. Et moi, je suis une image. Une image, ça se traverse.', 'There is another Lyon, behind this one. Over there, there is a whole field of them. And I am a picture. A picture can be walked through.', 'neutre', 'radio'],
+    ['inconnue', 'Remettez cette fleur où elle était. Vous ne savez pas ce qu’elle réveille.', 'Put that flower back where it was. You do not know what it awakens.', 'neutre', 'radio'],
+  ],
+  c_apres: [
+    ['brindas', 'Une fleur qui chante, une noix qui parle, et le docteur qui pleure de joie. J’ai connu des guerres plus simples.', 'A singing flower, a talking coconut, and the doctor crying with joy. I have known simpler wars.', 'malice'],
+    ['brindas', 'Va dormir un peu. Quand la noix sera prête, on passera de l’autre côté.', 'Go and get some sleep. When the coconut is ready, we will cross to the other side.', 'fierte'],
+  ],
 };
 
 export const SALUTS = {
@@ -159,7 +233,9 @@ export const VOIX = {
   G: { nom: 'Général Brindas', f0: [75, 140], instruct: 'Voix d’homme français de soixante ans, général, grave, profonde et bien timbrée, légèrement usée, calme absolu, autorité naturelle sans jamais crier, une pointe d’inquiétude retenue, articulation nette, débit lent et posé, accent français standard.', ref: 'Écoutez-moi bien. Nous avons peu de temps, mais nous avons une équipe. Chacun fait sa part, et ce soir, tout le monde rentre.' },
   Z: { nom: 'Zita', f0: [175, 280], instruct: 'Voix de femme française de trente ans, mécanicienne, vive, gouailleuse et chaleureuse, légèrement voilée, rire dans la voix, débit rapide et décontracté, accent français naturel.', ref: 'Alors toi, ma belle, tu vas me faire le plaisir de démarrer. J’ai changé tes bougies, j’ai refait ton huile, qu’est-ce qu’il te faut de plus ?' },
   E: { nom: 'La Voix du Couvre-Feu', f0: [150, 230], instruct: 'Voix de femme française de cinquante ans, grave et douce, très calme, presque tendre, froide au fond, chaque mot posé avec soin, débit lent, aucune colère, accent français standard.', ref: 'Bonsoir. Je vous parle sans haine. Il y a des lumières que l’on garde trop longtemps allumées, et qui finissent par brûler la maison.' },
-  K: PNJ.K, P: PNJ.P, M: PNJ.M,
+  H: { nom: 'Zéphyrin', f0: [95, 180], instruct: 'Voix d’homme français de cinquante-cinq ans, vieux hippie, douce, un peu voilée et traînante, très détendue, sourire permanent, débit lent et rêveur, accent français standard.', ref: 'Oh là, doucement. Assieds-toi dans l’herbe, écoute le vent. Moi, je joue trois accords, je fais une sieste, et la journée est réussie.' },
+  R: { nom: 'Lucette', f0: [165, 270], instruct: 'Voix de femme française de soixante-cinq ans, douce et un peu fragile, qui se réveille d’un long sommeil, étonnée, polie, débit lent, accent français standard.', ref: 'Excusez-moi, je crois que je me suis endormie. J’avais mon panier, et ma liste. Il me fallait du pain, et des poireaux.' },
+  K: PNJ.K, P: PNJ.P, M: PNJ.M, C: COCO.C,
 };
 // Timbres à cloner pour les réponses libres (tools/voix/cloner.mjs, 3e argument) : nom → [voix, extraits]
 export const CLONES = { mornant: ['A', ['sas_0', 'sas_1', 'sas_2']], brindas: ['G', ['mission_1', 'mission_3']], zita: ['Z', ['cle_0', 'cle_1', 'cle_ok_1']] };

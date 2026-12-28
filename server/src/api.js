@@ -281,9 +281,9 @@ api.post('/cristaux/porter', auth, (req, res) => {
 api.get('/quests', auth, (req, res) => {
   res.json({ gone: goneState(req.player.id), coco: questStep(req.player.id, 'coco') });
 });
-// Acte I du fort des Gones : une récompense, une seule fois (l'histoire elle-même est gardée sur l'appareil)
-api.post('/quests/rempart', auth, (req, res) => {
-  const xpGain = finirUneFois(req.player.id, 'rempart') ? REMPART_XP : 0;
+// Actes du fort des Gones : une récompense par acte, une seule fois (l'histoire elle-même est gardée sur l'appareil)
+for (const acte of ['rempart', 'fleur']) api.post(`/quests/${acte}`, auth, (req, res) => {
+  const xpGain = finirUneFois(req.player.id, acte) ? REMPART_XP : 0;
   if (xpGain) q.addXp.run(xpGain, req.player.id);
   res.json({ ok: true, xpGain, xp: q.playerById.get(req.player.id).xp });
 });

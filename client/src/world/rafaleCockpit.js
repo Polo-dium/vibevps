@@ -8,6 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chargerGlb } from '../render/glb.js';
 import { detail } from '../render/detail.js';
 import { creerViseur } from './viseur.js';
+import { state } from '../state.js';
+import { cadrans } from './fort/fleurRegles.js';
 import { creerPoignee, POIGNEE } from './siegeEjectable.js';
 
 const FICHIER = '/avions/rafale-cockpit.glb';
@@ -176,6 +178,7 @@ export function creerCockpit(oeil) {
     V.x.needsUpdate = true;
   }
 
+  let imCoco = null;
   function dessinerEcrans({ q, p, gaz, pois, avions, bombe, vitesse, alt }) {
     const { g } = E;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#04080c'; g.fillRect(0, 0, 1536, 512); g.setTransform(1, 0, 0, 1, 256, 0);
@@ -198,7 +201,7 @@ export function creerCockpit(oeil) {
     for (const a of avions ?? []) { const [x, y] = place(a.x, a.z); if (Math.hypot(x, y) > 236) continue; g.fillStyle = '#ff6a5a'; g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + 11, y + 11); g.lineTo(x - 11, y + 11); g.fill(); }
     g.fillStyle = '#e9fff6'; g.beginPath(); g.moveTo(0, -24); g.lineTo(16, 19); g.lineTo(0, 10); g.lineTo(-16, 19); g.fill();
     g.restore();
-    g.fillStyle = '#6fe0c0'; g.font = '700 25px ui-monospace, Menlo, monospace'; g.textAlign = 'left'; g.fillText('CARTE 3 KM', 272, 26);
+    g.fillStyle = '#6fe0c0'; g.font = '700 25px ui-monospace, Menlo, monospace'; g.textAlign = 'left'; g.fillText(state.cadransFous == null ? 'CARTE 3 KM' : 'CARTE DES VINS', 272, 26);
     // gauche : moteurs (dessinés dans un carré de 256, agrandi deux fois)
     g.setTransform(2, 0, 0, 2, 0, -512);
     const cadre = (x, titre) => { g.fillStyle = '#071017'; g.fillRect(x, 256, 256, 256); g.fillStyle = '#6fe0c0'; g.textAlign = 'left'; g.font = '700 23px ui-monospace, Menlo, monospace'; g.fillText(titre, x + 12, 282); };
@@ -217,6 +220,12 @@ export function creerCockpit(oeil) {
     g.textAlign = 'left'; g.font = '700 23px ui-monospace, Menlo, monospace';
     const ligne = (y, a, b, ok) => { g.fillStyle = '#9fe9d3'; g.fillText(a, 780, y); g.textAlign = 'right'; g.fillStyle = ok ? '#5fe6b4' : '#ff9a3c'; g.fillText(b, 1012, y); g.textAlign = 'left'; };
     ligne(330, 'CANON', 'PRÊT', true); ligne(376, 'BOMBE', bombe ? 'PRÊTE' : 'ATTENTE', bombe); ligne(422, 'TRAIN', alt < 9 || (alt < 45 && vitesse < 75) ? 'SORTI' : 'RENTRÉ', true); ligne(468, 'SOL', `${nb(alt)} M`, alt > 60);
+    if (state.cadransFous != null) { // Coco déborde (acte II du fort) : les écrans changent de sujet, l'avion ne change rien
+      const t = state.cadransFous, fou = cadrans(t, alt, vitesse); imCoco ??= Object.assign(new Image(), { src: '/coco.png' });
+      cadre(768, 'LE MENU'); g.textAlign = 'left'; g.font = '700 23px ui-monospace, Menlo, monospace'; ligne(330, 'QUENELLE', 'PRÊTE', true); ligne(376, 'BOMBE', 'GLACÉE', true); ligne(422, 'TRAIN', '14 H 07', true); ligne(468, 'SOL', String(fou.alt), alt > 60);
+      g.setTransform(2, 0, 0, 2, 0, -512); cadre(0, 'FOURNEAUX'); g.textAlign = 'center'; g.fillStyle = '#ffd257'; g.font = '700 40px system-ui, sans-serif'; g.fillText('🔥 🔥', 128, 372); g.font = '600 17px ui-monospace, Menlo, monospace'; g.fillText(`${fou.vit} ${fou.uVit}`, 128, 452);
+      g.setTransform(1, 0, 0, 1, 0, 0); if (imCoco.naturalWidth) for (let y = 0; y < 16; y++) g.drawImage(imCoco, 0, y * 32, 512, 32, 578 + (Math.random() < 0.14 ? (Math.random() - 0.5) * 80 : Math.sin(t * 4 + y) * 2), 96 + y * 23, 380, 23.4);
+    }
     E.x.needsUpdate = true;
   }
 

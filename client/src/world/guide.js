@@ -66,7 +66,10 @@ export function createGuide(ctx, { getPlayer, notify }) {
     const avion = !!getPlayer()?.avion; hud.classList.toggle('en-avion', avion); hud.classList.toggle('phone-gps', phone && !glasses && !avion);
     const tel = phone && !glasses && !avion && !hud.classList.contains('hidden');
     document.body.classList.toggle('gps-tel', tel);
-    if (!tel) { hud.style.cssText = ''; return; }
+    if (!tel) { // en avion : sous l'encart de quête quand il y en a un (la ligne le recouvrait)
+      hud.style.cssText = ''; const r = avion ? document.getElementById('hud-quest')?.getBoundingClientRect() : null; if (r?.height && r.left < innerWidth * 0.4) hud.style.top = `${Math.round(r.bottom + 6)}px`;
+      return;
+    }
     const W = innerWidth, H = innerHeight, h = Math.min(236, H * 0.5), w = Math.round(h * 0.66);
     let lim = W - 12;
     for (const b of document.querySelectorAll('#touch-ui button, .car-pedals button, .moto-btn, .vtt-btn')) {
