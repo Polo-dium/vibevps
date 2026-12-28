@@ -81,7 +81,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     for (const [category, pois] of groups) {
       const h = document.createElement('h3'); h.textContent = category; activities.append(h);
       for (const poi of pois) {
-        const known = found.has(poi.id), { x, z } = montre(poi);
+        const known = found.has(poi.id) || poi.connu, { x, z } = montre(poi);
         const b = document.createElement('button');
         b.textContent = `${poi.emoji ?? '📍'} ${tr(poi.nom)}${known ? '' : ' · à découvrir'}`;
         if (p) {
@@ -265,7 +265,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     for (const poi of ctx.pois ?? []) {
       const sc = score(poi.nom, poi.id + (/sarra|velo|race|course/i.test(poi.id) ? ' course depart' : ''));
       if (!sc) continue;
-      const known = found.has(poi.id);
+      const known = found.has(poi.id) || poi.connu;
       // pas encore découvert : seulement « par ici » (décalé, cercle de 110 m)
       const h = hash(poi.id), a = (h % 628) / 100, d = known ? 0 : 25 + (h % 50);
       out.push({ sc: sc + 0.5, label: `${poi.emoji} ${tr(poi.nom)}`, gpsId: 'poi:'+poi.id, kind: known ? 'lieu' : 'à découvrir', x: poi.x + Math.cos(a) * d, z: poi.z + Math.sin(a) * d, r: known ? 0 : 110 });
@@ -445,7 +445,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   const idle = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
   setTimeout(function step() {
     if (prepIt === 'fini') return;
-    if (!ctx.mapGeo && !ctx.waterMask) { setTimeout(step, 3000); return; }
+    if ((!ctx.mapGeo && !ctx.waterMask) || ctx.allureRapide) { setTimeout(step, 3000); return; } // (jamais en roulant vite)
     idle(() => { if (prepIt !== 'fini' && !prepare(6)) setTimeout(step, 30); }, { timeout: 500 });
   }, 30000);
   // trace un tracé du paquet en chemin (polyligne ou polygone)

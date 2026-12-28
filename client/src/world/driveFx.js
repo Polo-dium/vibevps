@@ -128,6 +128,18 @@ export function createDriveFx(ctx, controls, ui) {
     return m;
   })();
 
+  // --- OMBRE DE CONTACT sous la voiture lancée (28/12/2026) : la carte d'ombre n'est plus refaite qu'une image sur
+  // deux, celle de la voiture sautillerait ; on la retire de la carte et on pose cette tache douce à la place
+  const tache = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const q = c.getContext('2d'), im = q.createImageData(64, 128);
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = Math.max(0, Math.abs(i - 31.5) / 32 - 0.56) / 0.44, w = Math.max(0, Math.abs(j - 63.5) / 64 - 0.72) / 0.28, d = Math.min(1, Math.hypot(u, w)); im.data[(j * 64 + i) * 4 + 3] = 255 * (1 - d * d * (3 - 2 * d)); }
+    q.putImageData(im, 0, 0); const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x000000, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    m.name = 'ombre-voiture'; m.visible = false; m.renderOrder = 2; m.frustumCulled = false; m.userData.noCull = true; ctx.scene.add(m); return m;
+  })();
+  let sansOmbre = null; // pièces retirées de la carte d'ombre
+  const ombreDe = (rig) => { if (sansOmbre && sansOmbre.rig !== rig) { for (const m of sansOmbre.L) m.castShadow = true; sansOmbre = null; tache.visible = false; } if (rig && !sansOmbre) { sansOmbre = { rig, L: [] }; rig.group.traverse((m) => { if (m.castShadow) { m.castShadow = false; sansOmbre.L.push(m); } }); } };
+
   // --- suspension (ressort amorti) -----------------------------------------
   const susp = { pitch: 0, pv: 0, roll: 0, rv: 0, lastVF: 0 };
   const pose = {};
@@ -191,6 +203,7 @@ export function createDriveFx(ctx, controls, ui) {
       v.lastImpact = 0;
       return;
     }
+    ombreDe(rig && ctx.allureRapide ? rig : null);
     if (!rig) { beam.visible = false; return; }
 
     const p = controls.position;
@@ -210,6 +223,7 @@ export function createDriveFx(ctx, controls, ui) {
     } else v.slopePitch = v.slopeRoll = 0;
     g.position.set(p.x, p.y, p.z);
     g.rotation.set(v.slopePitch, v.heading, v.slopeRoll, 'YXZ');
+    if (sansOmbre) { tache.visible = true; tache.position.copy(g.position); tache.position.y += 0.035; tache.quaternion.copy(g.quaternion); tache.scale.set((rig.spec.W ?? 1.8) * 1.16, 1, (rig.spec.L ?? 4.2) * 1.08); tache.material.opacity = 0.3 + 0.32 * (ctx.env?.daylight ?? 1); }
     const vF = v.speed ?? 0, vR = v.sideSpeed ?? 0, spd = Math.hypot(vF, vR);
     {
       const tun = ctx.dansTunnel?.(p.x, p.z) ? 0.5 : 0;

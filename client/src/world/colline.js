@@ -127,7 +127,7 @@ export function terrasserRues(roads, H, rect) {
 // `tresFin(x, z)` : cases découpées en KF × KF (mailles de ~1 m, piste de VTT) ;
 // contre une voisine en K × K, leur bord suit la ligne brisée de celle-ci.
 const K = 4, KF = 16;
-export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2, tresFin = null }) {
+export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2, tresFin = null, zone = null }) { // (zone : seules les cases qu'elle garde sont examinées)
   const { width: W, widthSegments: S } = geo.parameters, step = W / S, N1 = S + 1, half = W / 2;
   const pos = geo.attributes.position, old = pos.count;
   const c0 = (v) => Math.max(0, Math.floor((v + half) / step)), c1 = (v) => Math.min(S - 1, Math.floor((v + half) / step));
@@ -139,6 +139,7 @@ export function affinerSol(geo, H, { rect, fin, evite, trou, tol = 2, tresFin = 
   };
   for (let iz = c0(rect.z0); iz <= c1(rect.z1); iz++) for (let ix = c0(rect.x0); ix <= c1(rect.x1); ix++) {
     const x = -half + ix * step, z = -half + iz * step;
+    if (zone && !zone(x, z, step)) continue;
     if (evite?.(x, z, step)) continue;
     let ok = false;
     for (let q = 0; q < 25 && !ok; q++) {

@@ -5,6 +5,7 @@ import { makeShopfrontTexture, shopCellUv, vitrinePatch } from './vitrines.js';
 import { buildLanternes } from './lanternes.js';
 import { buildMobilier, buildTreeGrates } from './mobilier.js';
 import { buildSignalisation } from './signalisation.js';
+import { buildEntreeAutoroute } from './entreeAutoroute.js';
 import { buildCharite } from './charite.js';
 import { withMatiere, swapMap } from '../render/matieres.js';
 import * as THREE from 'three';
@@ -59,6 +60,7 @@ import { buildCityGlow } from './nappe.js';
 import { planFicelles, buildFicelles } from './funicular.js';
 import { planPiste } from './pisteVtt.js';
 import { aplanirChoulans, planChoulans, refaireChoulans } from './choulansRoute.js';
+import { planAxes, mursAxes, garderGlissieres } from './grandsAxes.js';
 import { planFourviere, terrasserRues, affinerSol, normalesFines } from './colline.js';
 import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
@@ -1407,6 +1409,12 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       composeRiverTerrain(ctx, data.water, [], null);
     }
     if (ctx.choulansPlan) ctx.terrainHeight = aplanirChoulans(ctx.choulansPlan, ctx.terrainHeight);
+    // GRANDS AXES PENCHÉS EN TRAVERS (grandsAxes.js) : hors de Fourvière, déjà terrassée, et de La Choulans
+    if (full && ctx.fourviere && !/[?&]axespenches/.test(location.search)) try {
+      const F = ctx.fourviere.rect, base = ctx.terrainHeight, dedans = (x, z) => x > F.x0 - 20 && x < F.x1 + 20 && z > F.z0 - 20 && z < F.z1 + 20;
+      const A = planAxes(data.roads ?? [], base, { passe: (x, z) => !!mask?.isWater(x, z), exclu: (r) => { for (let i = 0; i < r.p.length; i += 2) if (dedans(r.p[i], r.p[i + 1]) || ctx.choulansPlan?.dedans(r.p[i], r.p[i + 1], 6)) return true; return false; } });
+      if (A) { ctx.grandsAxes = A; ctx.terrainHeight = (x, z) => A.hauteur(x, z, base); }
+    } catch (e) { console.warn('grands axes :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     // ROUTES DES BOIS (21/12/2026) : une montée des collines sans aucune façade en vis-à-vis des deux
     // côtés (roadfit.js, `road.fd` infinis) gardait deux trottoirs de ville de 2 m — vues d'en haut, les
     // montées de Fourvière sortaient en larges rubans clairs dans le bois. Simple accotement de 50 cm.
@@ -1620,7 +1628,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     : [full ? BELLE.minX + 10 : BELLE.maxX - 8, BELLE.maxZ - 10];
   buildJetpackPad(ctx, jpX, jpZ);
   buildMurPeint(ctx);
-  if (full) console.info('🖼️ Murs peints', JSON.stringify(buildMursPeints(ctx, makeRoadTest(data.roads ?? []))));
+  if (full) console.info('🖼️ Murs peints', JSON.stringify(buildMursPeints(ctx, makeRoadTest(data.roads ?? [], 0, true))));
   if (ctx.belleRot) {
     const [x, z] = ctx.belleRot.apply(BELLE_PLAN.roue.u, BELLE_PLAN.roue.v);
     buildGrandeRoueReelle(ctx, { x, z, yaw: ctx.belleRot.yaw });
@@ -1756,6 +1764,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     buildVitrinesNuit(ctx, [...(ctx.shopFronts ?? []), ...frontsBouchon(ctx), ...frontsCanut(ctx)]); // la nuit, la lumière des vitrines sur le trottoir
     if (!/[?&]nodevant/.test(location.search)) buildDevantures(ctx, { onRoad }); // ce que les commerces sortent sur le trottoir
     buildSignalisation(ctx, data, { onRoad }); // sens interdits, poteaux d'incendie, boîtes aux lettres
+    if (!/[?&]noautoroute/.test(location.search)) try { console.info('🛣️ Panneaux de l’autoroute :', buildEntreeAutoroute(ctx, makeRoadTest(data.roads ?? [], 0.7))); } catch (e) { console.warn('entrée autoroute :', e); }
   }
   await pause('Les lanternes des ruelles…', 96);
   if (full) buildLanternes(ctx, data); // ruelles éclairées par des lanternes à console (lanternes.js)
@@ -1931,12 +1940,13 @@ export function buildTerrainMesh(ctx, bound, data) {
     // mailles de 3 m sous les rues en pente, autour de la basilique et des bouches
     // du funiculaire (colline.js) ; le sol passe 8 cm sous les rubans de rue
     const F = ctx.fourviere, T = ctx.theatre?.rect, t0 = performance.now();
-    const SP = ctx.saintPaul?.gare, CH = ctx.choulansPlan;
-    const H0 = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0) - (CH ? CH.creux(x, z) : 0);
+    const SP = ctx.saintPaul?.gare, CH = ctx.choulansPlan, AX = ctx.grandsAxes, zF = { ...F.rect, z1: F.rect.z1 + (CH ? 130 : 0) }, bord = size / 2;
+    const H0 = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0) - (CH ? CH.creux(x, z) : 0) - (AX ? AX.creux(x, z) : 0);
     const H = SP ? (x, z) => SP.abaisse(x, z, H0(x, z) - (SP.pave(x, z) ? 0.12 : 0)) : H0;
     const n = affinerSol(geo, H, {
-      rect: CH ? { ...F.rect, z1: F.rect.z1 + 130 } : F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!SP?.fin(x, z) || !!CH?.dedans(x, z, 2.2),
-      fin: (x, z) => F.fin(x, z) || !!CH?.dedans(x, z, 9) || !!SP?.pres(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
+      rect: AX ? { x0: -bord, x1: bord, z0: -bord, z1: bord } : zF, zone: AX ? (x, z, d) => (x + d > zF.x0 && x < zF.x1 && z + d > zF.z0 && z < zF.z1) || AX.zone(x, z, d) : null,
+      trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!AX?.tresFin(x, z) || !!SP?.fin(x, z) || !!CH?.dedans(x, z, 2.2),
+      fin: (x, z) => F.fin(x, z) || !!AX?.fin(x, z) || !!CH?.dedans(x, z, 9) || !!SP?.pres(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
       evite: (x, z, d) => auQuai?.has(Math.round((z + size / 2) / d) * seg + Math.round((x + size / 2) / d)) || (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });
     console.info(`⛰️ Sol affiné : ${n} cases en ${Math.round(performance.now() - t0)} ms`);
@@ -2809,13 +2819,16 @@ function footprintMinWidth(pts) {
 }
 
 // Index des chaussées OSM : (x, z) est-il sur une rue ?
-export function makeRoadTest(roads, margin = 0) {
+// (28/12/2026, captures de Polo : des platanes au milieu des quais) : un tronçon n'était rangé que dans les cases
+// touchées par son AXE — en bord de case, la moitié d'une chaussée de 14 m passait pour libre. `ancien` garde ce
+// défaut là où un tirage de hasard partagé ou un choix de mur (tags) en dépend.
+export function makeRoadTest(roads, margin = 0, ancien = false) {
   const C = 20, grid = new Map();
   for (const r of roads) {
     for (let i = 0; i + 3 < r.p.length; i += 2) {
-      const s = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], roadHalf(r) + margin];
-      for (let x = Math.floor(Math.min(s[0], s[2]) / C); x <= Math.floor(Math.max(s[0], s[2]) / C); x++) {
-        for (let z = Math.floor(Math.min(s[1], s[3]) / C); z <= Math.floor(Math.max(s[1], s[3]) / C); z++) {
+      const s = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], roadHalf(r) + margin], e = ancien ? 0 : s[4];
+      for (let x = Math.floor((Math.min(s[0], s[2]) - e) / C); x <= Math.floor((Math.max(s[0], s[2]) + e) / C); x++) {
+        for (let z = Math.floor((Math.min(s[1], s[3]) - e) / C); z <= Math.floor((Math.max(s[1], s[3]) + e) / C); z++) {
           const k = x + ',' + z;
           if (!grid.has(k)) grid.set(k, []);
           grid.get(k).push(s);
@@ -2839,7 +2852,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   let rand = tirage;
   const K = MAP.k, KH = MAP.kh, K2 = K * K; // seuils réglés à l'échelle 0,5 / 0,6
   const reserved = reservedRects();
-  const onRoadAt = makeRoadTest(data.roads ?? []);
+  const onRoadAt = makeRoadTest(data.roads ?? [], 0, true);
   rotPris.clear();
   // sol VU devant un mur : la chaussée ou le trottoir (fonction de hauteur, au
   // niveau de la rue), ou le maillage du terrain quand il passe au-dessus
@@ -4080,7 +4093,11 @@ export function buildOsmRoads(ctx, data, full = false) {
     }
     return [bx, bz];
   };
-  const glissiere = (x1, z1, x2, z2) => {
+  // (28/12/2026) les morceaux sont gardés puis posés une fois connus : à un carrefour, plusieurs bretelles se prenaient
+  // l'une l'autre pour chaussée d'en face et semaient des bouts de béton en éventail (pont de Lattre, capture de Polo)
+  const morceauxGba = [];
+  const glissiere = (x1, z1, x2, z2, cap) => { const l = Math.hypot(x2 - x1, z2 - z1); if (l >= 0.2 && Math.abs(((x2 - x1) * cap[0] + (z2 - z1) * cap[1]) / l) > 0.94) morceauxGba.push([x1, z1, x2, z2]); };
+  const poserGba = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1);
     if (len < 0.2 || (full && [0, 0.5, 1].some((t) => ctx.choulansPlan?.dedans(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 0.45)))) return;
     const nx = -(z2 - z1) / len, nz = (x2 - x1) / len;
@@ -4249,7 +4266,7 @@ export function buildOsmRoads(ctx, data, full = false) {
             if (run < 0) continue;
             const ta = run / nc, tb = q / nc;
             strip(median, x1 + (x2 - x1) * ta, z1 + (z2 - z1) * ta, x1 + (x2 - x1) * tb, z1 + (z2 - z1) * tb, sd * (half + 0.2), sd * mid, 0.03);
-            if (roadIdx < iB) { glissiere(...ligne(ta), ...ligne(tb)); ctx.chausseesSeparees.glissiere += len * (tb - ta); }
+            if (roadIdx < iB) { glissiere(...ligne(ta), ...ligne(tb), [(x2 - x1) / len, (z2 - z1) / len]); ctx.chausseesSeparees.glissiere += len * (tb - ta); }
             run = -1;
           }
         }
@@ -4413,9 +4430,13 @@ export function buildOsmRoads(ctx, data, full = false) {
     ctx.scene.add(mesh);
     return mesh;
   };
+  for (const g of garderGlissieres(morceauxGba)) poserGba(...g);
   if (full && ctx.choulansPlan) {
     try { console.info('🏁 La Choulans', JSON.stringify(refaireChoulans(ctx, ctx.choulansPlan, { yAt, plaques, route: pos, routeUv: roadUv, lignes: lines, bord: curb, trottoir: walk, trottoirUv: walkUv,
       soupes: [[pos, roadUv], [walk, walkUv, 1], [cobble, null, 1], [sentier, null, 1], [median, null, 1], [gba], [curb, null, 1], [gutter, null, 1], [zebra, zebraUv], [lines]] }))); } catch (e) { console.warn('choulans :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
+  }
+  if (full && ctx.grandsAxes) {
+    try { console.info('🧱 Grands axes', JSON.stringify(ctx.grandsAxesStats = mursAxes(ctx, ctx.grandsAxes, yAt))); } catch (e) { console.warn('grands axes :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
   }
   const sidewalkTex = makeSidewalkTexture();
   // matière de près (render/matieres.js) : asphalte coulé à gravillons
@@ -4660,9 +4681,11 @@ export function buildGreenery(ctx, data, rand, full = false) {
 
   // Filtre : pas dans l'eau, pas dans une zone de jeu, pas dans un bâtiment,
   // pas sur une chaussée (même tirage aléatoire consommé)
-  const onRoad0 = makeRoadTest(data.roads ?? [], 0.8);
+  const onRoad0 = makeRoadTest(data.roads ?? [], 0.8), onRoadA = makeRoadTest(data.roads ?? [], 0.8, true);
   // ni sous un tablier de pont routier (passagesSup.js)
   const onRoad = (x, z) => onRoad0(x, z) || !!ctx.passageSupAt?.(x, z, 1.5) || !!ctx.surTablier?.(x, z, 1);
+  // (les arbres INVENTÉS consomment les mêmes tirages qu'avant ; ceux qui tombent sur une rue partent après les teintes)
+  const onRoadT = (x, z) => onRoadA(x, z) || !!ctx.passageSupAt?.(x, z, 1.5) || !!ctx.surTablier?.(x, z, 1);
   const valid = [];
   for (const [x, z] of spots) {
     if (inWater(x, z) || inReserved(x, z)) continue;
@@ -4676,7 +4699,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     if (hit || ctx.emprisesConfluence?.some(b =>
       x > b.minX - 1 && x < b.maxX + 1 && z > b.minZ - 1 && z < b.maxZ + 1)) continue;
     const sc = 0.85 + rand() * 0.5;
-    if (!onRoad(x, z)) valid.push([x, z, sc, Math.max(0, ty)]);
+    if (!onRoadT(x, z)) valid.push([x, z, sc, Math.max(0, ty)]);
   }
   // Parcs (jardin du Rosaire…) : plantés dru, sans passer par le filtre des
   // zones réservées (le parc EST une zone réservée aux bâtiments)
@@ -4686,7 +4709,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
     for (let i = 0; i < 120; i++) {
       const x = r.minX + rand() * (r.maxX - r.minX);
       const z = r.minZ + rand() * (r.maxZ - r.minZ);
-      if (inWater(x, z) || onFicelle(x, z) || onRoad(x, z)) continue;
+      if (inWater(x, z) || onFicelle(x, z) || onRoadT(x, z)) continue;
       const ty = ctx.terrainHeight?.(x, z) ?? 0;
       if (ty < -0.5) continue;
       valid.push([x, z, 0.8 + rand() * 0.6, Math.max(0, ty)]);
@@ -4726,7 +4749,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
       const x = r.minX + prand() * (r.maxX - r.minX);
       const z = r.minZ + prand() * (r.maxZ - r.minZ);
       const sc = 0.8 + prand() * 0.6;
-      if (inWater(x, z) || onFicelle(x, z) || ctx.pentesCovers?.(x, z) || onRoad(x, z)) continue;
+      if (inWater(x, z) || onFicelle(x, z) || ctx.pentesCovers?.(x, z) || onRoadT(x, z)) continue;
       const ty = ctx.terrainHeight?.(x, z) ?? 0;
       if (ty < -0.5) continue;
       valid.push([x, z, sc, Math.max(0, ty)]);
@@ -4791,6 +4814,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
   // leurs, la séquence ne bouge pas
   const hsl = valid.map((t, i) => { const rr = i < nBase ? rand : frand; return [0.28 + rr() * 0.06, 0.32 + rr() * 0.12]; });
   valid.forEach((t, i) => { t.base = i < nBase; t.hsl = hsl[i]; });
+  if (full) { let k = 0; for (const t of valid) if (!onRoad(t[0], t[1])) valid[k++] = t; valid.length = k; }
 
   // ARBRES RÉELS (17/12/2026, world/arbresLidar.js) : là où le LiDAR de la
   // Métropole couvre la carte, les arbres inventés laissent la place aux

@@ -176,3 +176,16 @@ export function mettreFoulard(human, rang) {
   f.material = matiere(rang); f.visible = true;
   return f;
 }
+
+// L'ÉCHARPE DE KÉVIN (28/12/2026) : la même forme, tricotée à rayures rouges et bleues, sans écusson ni nom
+let tricot = null;
+export function mettreEcharpe(human) {
+  const f = mettreFoulard(human, 1); if (!f) return null;
+  if (!tricot) {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d'), T = ['#c3202f', '#17337f', '#c3202f', '#eceae2', '#17337f', '#c3202f', '#17337f', '#eceae2'];
+    T.forEach((t, i) => { g.fillStyle = t; g.fillRect(0, i * 32, 64, 32); }); g.globalAlpha = 0.16; for (let y = 0; y < 256; y += 4) for (let x = (y / 4) % 2 ? 2 : 0; x < 64; x += 4) { g.fillStyle = (x + y) % 8 ? '#000' : '#fff'; g.fillRect(x, y, 2, 3); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    tricot = new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }); tricot.userData.noSeason = true;
+  }
+  f.material = tricot; f.name = 'echarpe'; f.matrix.scale(new THREE.Vector3(1.22, 1.14, 1.2)); return f;
+}

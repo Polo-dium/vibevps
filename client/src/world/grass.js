@@ -248,7 +248,7 @@ export function buildGrass(ctx, scene, { detail = 'moyen', lawnMeshes = [], skip
       U.uTime.value = (performance.now() - t0) / 1000;
       U.uCam.value.copy(pos);
       // en hauteur (toits, avion) : pas d'herbe
-      const hidden = pos.y - (ctx.terrainHeight?.(pos.x, pos.z) ?? 0) > 12 || ctx.inHiFi || ctx.inPocket?.(pos.x, pos.z);
+      const hidden = ctx.allureRapide || pos.y - (ctx.terrainHeight?.(pos.x, pos.z) ?? 0) > 12 || ctx.inHiFi || ctx.inPocket?.(pos.x, pos.z);
       im.visible = !hidden;
       if (hidden) return;
       if (Math.hypot(pos.x - lastX, pos.z - lastZ) > 2.5) rebuild(pos.x, pos.z);

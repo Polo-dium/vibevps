@@ -249,6 +249,8 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
   }
 
   let vit = 0, avantP = null;
+  // lancé en voiture, une photo tous les 100 m = une photo toutes les deux secondes
+  const pasPhoto = () => (ctx.allureRapide ? MOVE * 2.2 : MOVE);
   function update(dt) {
     const p = ctx.camera?.position;
     if (!p) return;
@@ -274,7 +276,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     // effacerait la ville le temps de la nouvelle photo)
     // pendant un fondu, la nouvelle photo (B, prise près du joueur) fait foi
     const pa = fading >= 0 ? U.uPB.value : U.uPA.value;
-    const far = Math.hypot(p.x - pa.x, p.z - pa.z) > MOVE * 1.5;
+    const far = Math.hypot(p.x - pa.x, p.z - pa.z) > pasPhoto() * 1.5;
     if (sphere.visible && !far) setFarCut(pa, (fading >= 0 ? nears[1 - front] : nears[front]) + 2, p);
     else if (!ctx.couronne?.couper?.(p)) setFarCut(null); // (au-delà : la ville légère de couronne.js)
     if (!on) { if (lastMode) setWaterReflection(null, null, 0); lastMode = null; return; }
@@ -307,7 +309,8 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       const moved = lastP ? Math.hypot(p.x - lastP.x, p.z - lastP.z, (p.y - lastP.y) * 0.5) : Infinity;
       // en vol ou en voiture, une photo tous les 110 m = une photo en continu : au plus une toutes les ~7 s (reflets seulement)
       vit += ((avantP ? Math.hypot(p.x - avantP.x, p.z - avantP.z) / Math.max(dt, 1e-3) : 0) - vit) * Math.min(1, dt * 1.5); (avantP ??= new THREE.Vector3()).copy(p);
-      if (moved > (enabled ? MOVE : Math.max(MOVE_REFLET, Math.min(vit, 300) * 7)) || now - lastT > (enabled ? EVERY : EVERY_REFLET)) job = { face: 0, part: 0, parts: enabled ? PARTS : PARTS_REFLET, n: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
+      if (reflOnly && ctx.allureRapide) return; // (en voiture lancée, le reflet des quais garde sa dernière photo)
+      if (moved > (enabled ? pasPhoto() : Math.max(MOVE_REFLET, Math.min(vit, 300) * 7)) || now - lastT > (enabled ? EVERY : EVERY_REFLET)) job = { face: 0, part: 0, parts: enabled ? PARTS : PARTS_REFLET, n: 0, p: p.clone(), near: enabled ? Math.max(200, (ctx.viewDistance ?? 800) * 0.8) : 40 };
       return;
     }
     // un quart de face par image ; ni ciel (+Y) ni sol (−Y) : vides
