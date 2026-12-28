@@ -451,7 +451,7 @@ function souvenir(k, niveau, contour) {
   for (const v of [-2.2, 0, 2.2]) k.add('metal', figure, { u: 5, y: 3, v, color: blanc });
   // Un poilu veille devant les porteurs (modèle de Polo, 28/12/2026). Ton : le silence. Faits : même page.
   sentinelle(ctx, { nom: 'poilu', avatar: 'poilu', x: x + 1.3 * sc, y, z: z + 2.7 * sc, cap: Math.PI / 2, clips: [null, null, 'look'],
-    look: { shirt: 0x7d93a3, pants: 0x7d93a3, hair: 0x3a2c1e, veste: true },
+    look: { shirt: 0x7d93a3, pants: 0x7d93a3, hair: 0x3a2c1e, veste: false },
     etiquette: { label: 'E — Se recueillir', titre: 'Île du Souvenir', texte: 'Ici sont gravés les noms de 10 600 Lyonnais morts pendant la Première Guerre mondiale.\n\nLe monument est de l’architecte Tony Garnier. Les porteurs, qui soutiennent une dalle couverte d’un linceul, sont du sculpteur Jean-Baptiste Larrivé ; son frère Auguste a achevé l’œuvre après sa mort.\n\nCe soldat en capote bleu horizon veille sur eux.' } });
   return k.build({ metal: opaque() }, 'Île du Souvenir');
 }

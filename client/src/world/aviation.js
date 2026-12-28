@@ -329,8 +329,8 @@ function buildBron(ctx) {
   makeFlyablePlane(ctx, ...PLACES.mirage, CAP.est, 0xb7c4cf, { id: 'mirage', jet: true, sol: Y_BRON });
   { // un pilote de chasse au pied de son avion, un soldat qui garde l'aérodrome (modèles de Polo, world/sentinelles.js)
     const [x, z] = PLACES.mirage, c = Math.cos(CAP.est), s = Math.sin(CAP.est), a = (avant, cote) => ({ x: x - s * avant + c * cote, y: Y_BRON, z: z - c * avant - s * cote });
-    sentinelle(ctx, { nom: 'pilote-de-chasse', avatar: 'aviateur', ...a(5.6, -3.4), cap: CAP.est + 2.5, look: { shirt: 0x4a5540, pants: 0x4a5540, hair: 0x2a2320, style: 'casquette' } });
-    sentinelle(ctx, { nom: 'soldat-de-garde', avatar: 'soldat', ...a(-9.5, 6.5), cap: CAP.est + 3.0, clips: [null, 'look', 'wait'], look: { shirt: 0x56603f, pants: 0x56603f, hair: 0x2a2320, style: 'casquette' } });
+    sentinelle(ctx, { nom: 'pilote-de-chasse', avatar: 'aviateur', ...a(5.6, -3.4), cap: CAP.est + 2.5, look: { shirt: 0x4a5540, pants: 0x4a5540, hair: 0x2a2320, style: 'casquette', veste: false } });
+    sentinelle(ctx, { nom: 'soldat-de-garde', avatar: 'soldat', ...a(-9.5, 6.5), cap: CAP.est + 3.0, clips: [null, 'look', 'wait'], look: { shirt: 0x56603f, pants: 0x56603f, hair: 0x2a2320, style: 'casquette', veste: false } });
   }
   makeFlyablePlane(ctx, ...PLACES.tigre, CAP.est, 0x4c5a44, { id: 'tigre', helico: true, sol: Y_BRON });
   makeRemoteControlPlane(ctx, ...PLACES.rc, CAP.est, Y_BRON);
