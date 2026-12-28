@@ -34,7 +34,7 @@ for f in (glob.glob(t + '*body*')[0], glob.glob(t + '*head*')[0]):
     n = (L[..., None] / 0.42) * MARINE * 0.86
     i = i * (1 - b) + n * b
     if corps:
-        bande(i, 172, 340, 268, 11); texte(i, 'POLICE', 300, 243, 11); texte(i, 'POLICE', 254, 100, 20, True); bande(i, 176, 332, 128, 11)
+        bande(i, 172, 340, 268, 11); texte(i, 'POLICE', 288, 243, 9); texte(i, 'POLICE', 254, 100, 20, True); bande(i, 176, 332, 128, 11)
         for x in (74, 436): texte(i, 'POLICE', x, 268, 6)
     wr(f, i)
 

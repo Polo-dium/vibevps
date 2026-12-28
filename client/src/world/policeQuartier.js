@@ -46,7 +46,7 @@ export function createPoliceQuartier(ctx, { net, remotes, controls, quartiers, g
     /** pistolet tenu à deux mains, bras tendus */
     a.viser = (on) => {
       a.arme = on; if (on && !a.pistolet) {
-        const m = buildWeaponModel('akimbo'), p = m.userData.sides?.[1] ?? m; p.removeFromParent(); p.traverse((o) => { if (o.userData.mag) o.visible = false; }); if (p.userData.mag) p.userData.mag.visible = false;
+        const m = buildWeaponModel('akimbo'), p = m.userData.sides?.[1] ?? m; p.removeFromParent(); if (p.userData.mag) p.userData.mag.group.visible = false; // (sans le gros tambour des doubles pistolets)
         a.pistolet = new THREE.Group(); p.position.set(-0.16, 0, 0); a.pistolet.add(p); a.pistolet.position.set(0.02, 1.42, -0.3); a.eclair = makeGlowSprite(0xfff0b0, 0.55, 0); a.eclair.position.set(0, 0.03, -0.5); a.pistolet.add(a.eclair);
         a.mains = { r: [0.045, 1.345, -0.47, 0, 0.12, -1, 0, 1, 0.12], l: [-0.03, 1.33, -0.48, 0.25, 0.12, -1, 0, 1, 0.12], prise: 0.9 };
       }
