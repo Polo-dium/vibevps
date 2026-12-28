@@ -31,10 +31,10 @@ for f in (glob.glob(t + '*body*')[0], glob.glob(t + '*head*')[0]):
     if corps:  # écussons et pattes d'épaule recouverts par le tissu voisin
         for x0, y0, x1, y1 in ((56, 254, 94, 282), (418, 252, 452, 288), (198, 186, 228, 202), (284, 186, 314, 202)):
             i[y0:y1, x0:x1] = i[y1:y1 + (y1 - y0), x0:x1][::-1]; b[y0:y1, x0:x1] = 1; L = i.mean(2)
-    n = (L[..., None] / 0.42) * MARINE * 0.62
+    n = (L[..., None] / 0.42) * MARINE * 0.86
     i = i * (1 - b) + n * b
     if corps:
-        bande(i, 172, 340, 268, 11); texte(i, 'POLICE', 300, 243, 9); texte(i, 'POLICE', 254, 100, 20, True); bande(i, 176, 332, 128, 11)
+        bande(i, 172, 340, 268, 11); texte(i, 'POLICE', 300, 243, 11); texte(i, 'POLICE', 254, 100, 20, True); bande(i, 176, 332, 128, 11)
         for x in (74, 436): texte(i, 'POLICE', x, 268, 6)
     wr(f, i)
 
@@ -44,7 +44,7 @@ f = glob.glob(t + '*body*')[0]; i = rd(f); L = i.mean(2); s = i.max(2) - i.min(2
 mains = np.zeros_like(L); mains[418:, :132] = 1; mains[418:, 384:] = 1
 i[116:142, 216:296] = i[142:168, 216:296][::-1]; i[240:256, 192:224] = i[256:272, 192:224][::-1]; L = i.mean(2)
 clair = cv2.GaussianBlur(((L > 0.45) & (mains < 1)).astype(np.float32), (0, 0), 1); m = ((1 - mains) * (1 - clair))[..., None]
-i = i * (1 - m) + (0.09 + 2.3 * L[..., None]) * MARINE * 1.25 * m
-texte(i, 'POLICE', 256, 128, 17, True); bande(i, 186, 326, 152, 10); bande(i, 172, 236, 278, 10); bande(i, 276, 342, 278, 10); texte(i, 'POLICE', 206, 256, 7)
+i = i * (1 - m) + (0.13 + 3.0 * L[..., None]) * MARINE * 1.25 * m
+texte(i, 'POLICE', 256, 128, 17, True); bande(i, 186, 326, 152, 10); bande(i, 172, 236, 278, 10); bande(i, 276, 342, 278, 10); texte(i, 'POLICE', 205, 254, 11)
 wr(f, i)
-f = glob.glob(t + '*hat*')[0]; i = rd(f); i[384:428, 268:350] = i[336:380, 268:350]; L = i.mean(2, keepdims=True); i = (0.10 + 2.3 * L) * MARINE * 1.25; texte(i, 'POLICE', 308, 406, 16); wr(f, i)
+f = glob.glob(t + '*hat*')[0]; i = rd(f); i[384:428, 268:350] = i[336:380, 268:350]; L = i.mean(2, keepdims=True); i = (0.14 + 3.0 * L) * MARINE * 1.25; texte(i, 'POLICE', 308, 406, 16); wr(f, i)

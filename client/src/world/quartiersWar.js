@@ -206,11 +206,12 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
   function onTagSaved(res) {
     if (!res?.quartier || !QUARTIER[res.quartier]) return;
     if (!res.crew) ui.toast(`🎨 Tag à ${QUARTIER[res.quartier].nom} — rejoins un crew (${WHERE}) pour qu’il compte !`);
-    else if (res.bonus) ui.toast(`🏴 +XP × 1,5 : ${QUARTIER[res.quartier].nom} est à ton crew`);
+    else if (res.bonus) { ctx.policeQuartier?.complice(); ui.toast(`🏴 +XP × 1,5 : ${QUARTIER[res.quartier].nom} est à ton crew`); }
   }
 
   return {
     update, open, close, isOpen: () => !el.classList.contains('hidden'), onTagSaved, get crew() { return myCrew; },
+    tenu: (q) => qs.o?.[q] ?? null, // le crew qui tient ce quartier (policeQuartier.js)
     crewInfo: () => (myCrew ? QUARTIER[myCrew] : null), // menu ☰ → Social
   };
 }

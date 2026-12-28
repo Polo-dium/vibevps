@@ -12,6 +12,7 @@ import { TEXTES as TEXTES_PNJ } from '../../shared/pnj-textes.js';
 import { TEXTES as TEXTES_CANUTS } from '../../shared/canuts-textes.js';
 import { TEXTES as TEXTES_GARDE } from '../../shared/garde-textes.js';
 import { TEXTES as TEXTES_CRISTAUX } from '../../shared/cristaux-textes.js';
+import { DE, POLICE } from '../../shared/police-textes.js';
 import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
 const app = document.getElementById('app');
@@ -125,6 +126,12 @@ s = section('🎸 Artistes de la rue', 'Musique écrite pour le jeu. Chaque inst
   bouton(s, 'Une pièce', () => audio.piece()); bouton(s, 'La statue (un cran)', () => audio.cliquet(0.5));
 }
 
+// --- POLICE DE QUARTIER (shared/police-textes.js)
+s = section('👮 Police de quartier', 'En face, ou à la radio : l’annonce de la patrouille puis ce qu’elle voit.');
+{
+  const suite = async (noms, tel) => { if (tel) audio.radioClic(); for (const n of noms) { const o = await audio.parole(`police/${n}`, 0.9, 0, { tel }); if (o) await new Promise((r) => setTimeout(r, o.duree * 1000 + 60)); } if (tel) audio.radioClic(0.6); };
+  for (const [m, L] of Object.entries(POLICE)) L.forEach(([, fr], i) => bouton(s, `${m} ${i + 1} · ${fr.slice(0, 34)}…`, () => (m.startsWith('radio') ? suite([`ici_${Object.keys(DE)[Math.floor(Math.random() * 20)]}`, `${m}_${i}`], true) : suite([`${m}_${i}`]))));
+}
 // --- MOTEURS (boucles)
 s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
 let moteur = null; const M = { k: 0.2, gaz: 0.5 };
