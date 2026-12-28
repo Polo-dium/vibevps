@@ -20,7 +20,7 @@ STATION = {
  'soleil': "7 Soleil Guillotière|49 Place du Pont|50 Mangue et piment|51 Balcon d'en face|52 Sono du quartier|53 Cousine au mariage",
  'hangar': "8 Hangar 69|11 Toit ouvert|12 Sucre brut|13 Confluence|14 Ligne acide|15 Charpente métallique|16 Dix mille ombres|17 Quatre heures du mat|18 Lever de rideau",
  'postale': "9 Carte postale|54 Mon scooter bleu|55 Le facteur est amoureux|56 Dimanche à la vogue|57 Téléphone en panne|58 Un été sans toi",
- 'montblanc': "10 Route du Mont Blanc|60 Mer de Glace|62 Tempête au col|63 Le sommet reste pur",  # (59 et 61 : titres à relever dans le tableau)
+ 'montblanc': "10 Route du Mont Blanc|59 Premiers lacets|60 Mer de Glace|61 Feu de chalet|62 Tempête au col|63 Le sommet reste pur",
 }
 def slug(t): return re.sub(r'[^a-z0-9]+', '-', unicodedata.normalize('NFD', t).encode('ascii', 'ignore').decode().lower()).strip('-')
 def court(t): return slug(re.sub(r'\s*\((?:version|v)?\s*[ab]\)\s*$|\s+[-–—]\s*(?:version\s*)?[ab]$', '', t, flags=re.I)).replace('-', '')

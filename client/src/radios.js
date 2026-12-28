@@ -15,6 +15,7 @@ export const STATIONS = [
       ["Tunnel sous Fourvière", '19-tunnel-sous-fourviere.mp3', 178.2],
       ["Néons mouillés", '20-neons-mouilles.mp3', 177.6],
       ["Plein phare", '21-plein-phare.mp3', 183.6],
+      ["Quai désert", '23-quai-desert.mp3', 192.7],
     ],
   },
   {
@@ -29,6 +30,7 @@ export const STATIONS = [
     n: 3, id: 'bouchon', nom: "Le Bouchon", emoji: '🎻', genre: "jazz manouche",
     titres: [
       ["Nappe à carreaux", '29-nappe-a-carreaux.mp3', 162.3],
+      ["Quenelle swing", '30-quenelle-swing.mp3', 114.8],
       ["Mâchon du matin", '33-machon-du-matin.mp3', 162.6],
     ],
   },
@@ -37,13 +39,18 @@ export const STATIONS = [
     titres: [
       ["L'ardoise", '35-l-ardoise.mp3', 214.8],
       ["Pluie sur le Rhône", '36-pluie-sur-le-rhone.mp3', 246.8],
+      ["Chaises sur les tables", '37-chaises-sur-les-tables.mp3', 236.1],
+      ["Dernier métro raté", '38-dernier-metro-rate.mp3', 204.3],
     ],
   },
   {
     n: 5, id: 'dub', nom: "Traboule Dub", emoji: '🌿', genre: "dub et ska",
     titres: [
+      ["Traboule Dub", '05-traboule-dub.mp3', 189.6],
       ["Écho des pierres", '40-echo-des-pierres.mp3', 182.8],
+      ["Passage secret", '41-passage-secret.mp3', 213.6],
       ["Ska du Vieux Lyon", '42-ska-du-vieux-lyon.mp3', 138.8],
+      ["Sieste sur les quais", '43-sieste-sur-les-quais.mp3', 161.2],
     ],
   },
   {
@@ -51,16 +58,21 @@ export const STATIONS = [
     titres: [
       ["Garage Fourvière", '06-garage-fourviere.mp3', 119.9],
       ["Contrôle technique", '44-controle-technique.mp3', 148.8],
+      ["Bouchon sur l'A7", '45-bouchon-sur-l-a7.mp3', 208.7],
       ["Répète à la cave", '46-repete-a-la-cave.mp3', 153.6],
+      ["Feu orange", '47-feu-orange.mp3', 147.8],
       ["Ficelle en folie", '48-ficelle-en-folie.mp3', 169.2],
     ],
   },
   {
     n: 7, id: 'soleil', nom: "Soleil Guillotière", emoji: '🌞', genre: "musiques du soleil",
     titres: [
+      ["Soleil Guillotière", '07-soleil-guillotiere.mp3', 210.9],
       ["Place du Pont", '49-place-du-pont.mp3', 197.2],
       ["Mangue et piment", '50-mangue-et-piment.mp3', 196.3],
+      ["Balcon d'en face", '51-balcon-d-en-face.mp3', 228.3],
       ["Sono du quartier", '52-sono-du-quartier.mp3', 183.1],
+      ["Cousine au mariage", '53-cousine-au-mariage.mp3', 271.8],
     ],
   },
   {
@@ -69,20 +81,25 @@ export const STATIONS = [
       ["Toit ouvert", '11-toit-ouvert.mp3', 217.4],
       ["Ligne acide", '14-ligne-acide.mp3', 198.4],
       ["Dix mille ombres", '16-dix-mille-ombres.mp3', 207.4],
+      ["Lever de rideau", '18-lever-de-rideau.mp3', 204.2],
     ],
   },
   {
     n: 9, id: 'postale', nom: "Carte postale", emoji: '📮', genre: "yéyé et rétro",
     titres: [
+      ["Carte postale", '09-carte-postale.mp3', 92.8],
       ["Mon scooter bleu", '54-mon-scooter-bleu.mp3', 187.6],
       ["Dimanche à la vogue", '56-dimanche-a-la-vogue.mp3', 166.0],
+      ["Téléphone en panne", '57-telephone-en-panne.mp3', 201.5],
     ],
   },
   {
     n: 10, id: 'montblanc', nom: "Route du Mont Blanc", emoji: '🏔️', genre: "folk rock",
     titres: [
       ["Route du Mont Blanc", '10-route-du-mont-blanc.mp3', 194.9],
+      ["Premiers lacets", '59-premiers-lacets.mp3', 123.6],
       ["Mer de Glace", '60-mer-de-glace.mp3', 233.1],
+      ["Feu de chalet", '61-feu-de-chalet.mp3', 165.1],
       ["Tempête au col", '62-tempete-au-col.mp3', 182.4],
       ["Le sommet reste pur", '63-le-sommet-reste-pur.mp3', 221.4],
     ],
