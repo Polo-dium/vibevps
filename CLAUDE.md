@@ -4050,6 +4050,17 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 - `voix-fort.yml` : la branche qui le déclenche est écrite dedans ; `cloner` à la main seulement (timbres.js pointe un commit de `voix-fort-clones`).
 - Banc : `node tools/banc-rempart.mjs [--de=portail|boule] [--palier=moyen] [--tactile]` (tireur automatique ; `acte1.tick` et `ciel.tick` avancent la mission plus vite que le rendu). ~5 min au palier Bas, trop long d'une traite au Moyen : le lancer en fond.
 
+### Acte II du fort : « La fleur qui chante » (28/12/2026, scénario Coco de Polo)
+
+- Parcours et ce que l'histoire a posé : `docs/FORT.md`. `world/fort/fleur.js` (mission, `ctx.fort.histoire.acte2`), `zephyrin.js` (Zéphyrin, Lucette, feu de camp), `fleurRegles.js` (PUR). État `S.c`, `cE`, `cZ`, `cVu` dans `lyon_fort`.
+- `state.cadransFous` = secondes écoulées, ou null : viseur, écrans du Rafale et bandeau tactile affichent `cadrans(t, alt, vitesse)` (baguettes, Vélo'v…, conversions JUSTES). L'avion, lui, ne change jamais : ne pas y toucher aux commandes.
+- `ctx.bivouacCouzon` { centre, fleur, note(couleur, s), chanter(s), mission } : la mission prend la main sur le « E » de la fleur par `mission.label()` / `mission.action()`.
+- Le jeu de notes : quatre pétales = couleur ET forme ET chiffre ; jamais de mi (« la falaise est descendue »). Notes `audio.fleur`, `audio.guitare` (synthèse voulue : une fleur qui chante), boutons sur `/sons.html`. NON ÉCOUTÉ ici.
+- Aucun équipement obligatoire : route ou avion pour les échos ; escalade, jetpack ou parachute pour le bloc ; Zita ramène au laboratoire.
+- L'encart suit le joueur dans les Monts d'Or (`acte2.dehors`), pas dans Lyon. Heure de nuit imposée au bivouac seulement.
+- Voix : timbres de Coco (`voix-data`), Zéphyrin H et Lucette R (inventés) dans `shared/fort-textes.js`. XP : `POST /quests/fleur`, une fois.
+- Banc : `node tools/banc-fleur.mjs --de=debut|vol|bloc|labo [--palier=moyen]` ; ne pas éditer le client pendant qu'il tourne.
+
 ### Lyon ↔ Monts d'Or par les airs (25/12/2026, Polo parti en vol au nord de Lyon : « les Monts d'Or étaient pas déjà en ligne ? »)
 
 - `shared/airs.js` (PUR) : les deux mondes sont deux morceaux de la même vraie carte, Monts d'Or = Lyon + `DECALAGE` (2559, 168, 8968) ; seuils `AIRS` par monde (annonce, charge, passe), `etape`. Tests `tools/test-airs.mjs`.
@@ -4278,3 +4289,14 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - GOOGLE : `shared/compte-config.js` `GOOGLE_CLIENT_ID` (public ; vide = pas de bouton), `compte/google.js` (bouton dessiné par Google, chargé à l'ouverture du panneau), `server/src/jetonGoogle.js` vérifie le jeton. On ne garde qu'une empreinte de l'identifiant : ni adresse, ni nom, ni photo. Absent de la version Steam.
 - MON COMPTE : ☰ → Réglages, menu N, accueil (`ui/compte.js`, évènement `lyon:compte`).
 - Bancs : `tools/test-sauvegarde.mjs`, `tools/test-comptes.mjs`, `node tools/banc-compte.mjs` (deux appareils, jeu construit).
+
+### L'autoroute de Lyon à Chamonix (28/12/2026, demande de Polo)
+
+- LA VRAIE ROUTE, roulable de bout en bout : quais du Rhône, A42, A40 « des Titans », N205, Route Blanche. 221 km, ~38 min à fond en F1. Guide court : `docs/AUTOROUTE.md`. Elle ne remplace pas la course « Route des Alpes » (routeAlpes.js), qui reste à part.
+- DONNÉES (`client/public/autoroute/`, 8 Mo, chargées kilomètre par kilomètre) : `tools/autoroute/autoroute.py` lancé par `.github/workflows/autoroute.yml` (IGN : BD TOPO, RGE ALTI, BD ORTHO, Licence Ouverte) → branche `autoroute-data`, à recopier SANS `controle.png` puis `VERSION` + 1 dans autoroute.js. Un profil tous les 16 m : chaussées, 21 rangs de sol en travers, tunnels, ponts ; photo déroulée le long de la route ; arbres et maisons ; `dessus` = ponts qui passent au-dessus. Deux boucles d'échangeur à 6 et 7 km sont coupées par une courbe (`RACCOURCIS`).
+- `world/autorouteTrace.js` (PUR, `tools/test-autoroute.mjs`) : s = abscisse depuis Bellecour, d = écart à l'axe de NOTRE chaussée (positif à droite vers Chamonix, l'autre est à −ec). `T.a(s)`, `T.projeter(x, z)`, `T.pose` (deux étages : tube ou montagne, tablier ou vallée). `de` = largeur DESSINÉE, `dc` = largeur du relevé : ne réduire que `de`.
+- `world/autoroute.js` (`ctx.autoroute`) : morceaux de 1 024 m bâtis par tranches, un repère par morceau (à 150 km de l'origine les flottants ne suffisent plus), sol, chaussée (marquage DESSINÉ par le shader), un maillage d'ouvrages, tubes, arbres instanciés, ~6 appels par kilomètre. Barrières en `seg` posées seulement autour du joueur. `render/autorouteMasque.js` : petite carte qui troue le sol lointain (Alpes, pays de Lyon, massif) sous le ruban ; tout nouveau sol lointain doit y passer.
+- TROIS PAGES (`autoroutePassage.js`), comme les avions : Lyon (jusqu'à ~2 km après l'entrée, s = 4 448) → « ciel » → Chamonix, sans écran dans le cadre, fondu sinon ; dans les deux sens. À Chamonix, `La Route Blanche` d'OSM n'est plus dessinée et le tunnel des Chavants appartient à l'autoroute, SAUF si l'on arrive de la course Route des Alpes (`autoroutePrevue.js`, `ctx.sansAutoroute`).
+- `v.longue` (carPhysics.js) : sur l'autoroute, la vitesse de pointe monte de 30 % et l'air freine moins (F1 375 km/h, hypersportive 264, coupé 195). Nulle part ailleurs.
+- CHRONO (`chronoChamonix.js`, `ctx.chronoChamonix`) : départ quai Jules-Courmont (E, POI 🏁) ou borne VOITURE de la salle d'arcade ; neuf passages, une photo à chacun, résumé à l'arrivée. Records `lyon_bellecour_chamonix[_f1|_moto]`, classements `bellecour-chamonix[-f1|-moto]` (72 000 − dixièmes).
+- Bancs : `node tools/banc-autoroute.mjs --ville=ciel|lyon|chamonix --lieux=km:écart:vue --pilote=km` (vues r, h, H, c, g, d ; `--couronne` à Lyon), `node tools/banc-autoroute-cadre.mjs` (aller-retour complet par bonds, chrono compris). `?noautoroute` coupe tout.

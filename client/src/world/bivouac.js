@@ -87,7 +87,7 @@ export function buildBivouac(ctx, H, { x: X, z: Z }) {
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.name = 'bivouac-objets'; m.userData.noCull = m.userData.noTile = true; G.add(m);
 
   // ---------- LA FLEUR : spirale de tige, sept pétales qui respirent, cœur lumineux
-  const fx = 4.6, fz = -3.6, FX = X + fx, FZ = Z + fz, FY = H(FX, FZ), U = { uT: { value: 0 }, uNuit: { value: 0 }, uChant: { value: 0 } };
+  const fx = 4.6, fz = -3.6, FX = X + fx, FZ = Z + fz, FY = H(FX, FZ), U = { uT: { value: 0 }, uNuit: { value: 0 }, uChant: { value: 0 }, uNote: { value: new THREE.Vector4(0, 0, 0, 0) } };
   const fl = [], F = (geo, r, v, b, part) => { if (geo.index) geo = geo.toNonIndexed(); const n = geo.attributes.position.count, c = new Float32Array(n * 3), q = new Float32Array(n); for (let i = 0; i < n; i++) { c.set([r, v, b], i * 3); q[i] = part; } geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.setAttribute('part', new THREE.BufferAttribute(q, 1)); geo.deleteAttribute('uv'); fl.push(geo); };
   const tige = []; for (let i = 0; i <= 16; i++) { const u = i / 16; tige.push(new THREE.Vector3(Math.sin(u * 7) * 0.09 * (1 - u * 0.4), u * 0.95, Math.cos(u * 7) * 0.09 * (1 - u * 0.4))); }
   F(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tige), 30, 0.02, 6), 0.12, 0.34, 0.20, 0);
@@ -103,12 +103,12 @@ export function buildBivouac(ctx, H, { x: X, z: Z }) {
         vPart = part; vF = position;
         float sw = sin(uT * 1.1) * 0.05 * position.y * position.y; transformed.x += sw; transformed.z += cos(uT * 0.8) * 0.03 * position.y;
         if (part > 0.5 && part < 2.5) { float r = length(position.xz - vec2(0.02, 0.05)); transformed.y += r * r * (1.4 * sin(uT * 1.6 + part * 6.0) * (0.5 + uChant)); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPart; varying vec3 vF; uniform float uT, uNuit, uChant;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPart; varying vec3 vF; uniform float uT, uNuit, uChant; uniform vec4 uNote;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 iris = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + uT * 0.35 + length(vF.xz) * 11.0 + vPart * 2.0);
-        if (vPart > 0.5 && vPart < 2.5) diffuseColor.rgb = mix(vec3(0.85, 0.16, 0.50), iris, 0.6);`)
+        if (vPart > 0.5 && vPart < 2.5) diffuseColor.rgb = mix(mix(vec3(0.85, 0.16, 0.50), iris, 0.6), uNote.rgb, uNote.a);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vPart > 2.5 ? vec3(1.0, 0.72, 0.25) * (0.7 + 0.8 * uNuit + uChant) : vPart > 0.5 ? diffuseColor.rgb * (0.10 + 0.75 * uNuit + 0.6 * uChant) : vec3(0.0);`);
+        totalEmissiveRadiance += vPart > 2.5 ? vec3(1.0, 0.72, 0.25) * (0.7 + 0.8 * uNuit + uChant) : vPart > 0.5 ? diffuseColor.rgb * (0.10 + 0.75 * uNuit + 0.6 * uChant + 0.35 * uNote.a) * (1.0 - 0.45 * uNote.a) : vec3(0.0);`);
   };
   fm.customProgramCacheKey = () => 'fleur-couzon';
   const fleur = new THREE.Mesh(mergeGeometries(fl), fm); fleur.position.set(FX, FY - 0.02, FZ); fleur.scale.setScalar(0.95); fleur.name = 'fleur-couzon'; fleur.castShadow = true; fleur.userData.noCull = fleur.userData.noTile = true; G.add(fleur);
@@ -118,11 +118,12 @@ export function buildBivouac(ctx, H, { x: X, z: Z }) {
   const lm = new THREE.PointsMaterial({ size: 0.13, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffe6a0, opacity: 0 }), lu = new THREE.Points(pg, lm);
   lu.userData.noCull = lu.userData.noTile = true; G.add(lu);
 
-  let chant = 0;
+  let chant = 0, note = 0, noteD = 1; const api = ctx.bivouacCouzon = { centre: { x: X, z: Z }, fleur: { x: FX, y: FY + 0.95, z: FZ }, mission: null, chanter(d = 3.5) { chant = d / 3.5; }, note(c, d) { const q = new THREE.Color(c); U.uNote.value.set(q.r, q.g, q.b, 0.9); note = noteD = d; } }; // (acte II du fort : fort/fleur.js)
   const cueillie = () => { try { return localStorage.getItem('lyon_fleur_couzon') === '1'; } catch { return false; } };
   ctx.fleurCouzon = cueillie();
   ctx.interactables.push(
-    { x: FX, z: FZ, r: 2, y: FY + 0.95, y0: FY - 3, y1: FY + 4, get label() { return cueillie() ? 'E — Écouter la fleur' : 'E — Cueillir un pétale'; }, action: () => {
+    { x: FX, z: FZ, r: 2, y: FY + 0.95, y0: FY - 3, y1: FY + 4, get label() { return api.mission?.label() ?? (cueillie() ? 'E — Écouter la fleur' : 'E — Cueillir un pétale'); }, action: () => {
+      if (api.mission?.action()) return;
       chant = 1; [0, 0.22, 0.46, 0.8].forEach((t, i) => audio.cloche?.(0.10, 0, [2.0, 2.52, 3.0, 4.0][i], t));
       if (cueillie()) { ctx.notify?.('Elle fredonne. On dirait un air de guitare.'); return; }
       try { localStorage.setItem('lyon_fleur_couzon', '1'); } catch { /* stockage indisponible */ }
@@ -134,7 +135,7 @@ export function buildBivouac(ctx, H, { x: X, z: Z }) {
     const p = ctx.camera.position, d = Math.hypot(p.x - X, p.z - Z), vu = d < 260;
     if (G.visible !== vu) G.visible = vu;
     if (!vu) return;
-    U.uT.value += dt; chant = Math.max(0, chant - dt / 3.5); U.uChant.value = chant;
+    U.uT.value += dt; chant = Math.max(0, chant - dt / 3.5); U.uChant.value = Math.min(1, chant); if (note > 0) { note -= dt; U.uNote.value.w = 0.9 * Math.max(0, Math.min(1, (note / noteD) * 2)); }
     const nuit = Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.3) * 2)); U.uNuit.value = nuit;
     lu.visible = nuit > 0.05 || chant > 0.05; lm.opacity = Math.max(nuit, chant) * 0.9;
     if (!lu.visible || d > 90) return;

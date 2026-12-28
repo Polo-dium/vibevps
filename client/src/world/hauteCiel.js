@@ -62,7 +62,7 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
     mer.visible = a > 0.01 && M.pret; ctx.cumulusPeints = mer.visible ? 1 - a : 1;
     if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));
     if (scene.fog) V.uLoin.value.copy(scene.fog.color);
-    { const A = AIR_U; A.uNuit.value = 1 - 0.93 * S.k * Math.min(1, couv * 1.2); A.uAirHaut.value = actif ? Math.max(lisse(900, 3000, y), al ? lisse(13000, 21000, loinDeLyon()) : 0) : ctx.ville && al ? 1 : 0; A.uAirOeil.value.copy(camera.position); if (scene.fog) A.uAirTon.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, Math.min(1, A.uAirHaut.value * 2));
+    { const A = AIR_U; A.uNuit.value = 1 - 0.93 * S.k * Math.min(1, couv * 1.2); A.uAirHaut.value = actif ? Math.max(lisse(900, 3000, y), al ? (ctx.ville === 'ciel' ? 1 : lisse(13000, 21000, loinDeLyon())) : 0) : ctx.ville && al ? 1 : 0; A.uAirOeil.value.copy(camera.position); if (scene.fog) A.uAirTon.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, Math.min(1, A.uAirHaut.value * 2));
       ctx.fogAltitude = al && !ctx.ville ? 1 - 0.96 * Math.min(1, A.uAirHaut.value * 1.6) : 1; // (la brume du jeu laisse la place à l'air : sinon le pays de Lyon porte les deux, et les Alpes une seule)
       if (ctx.horizon) ctx.horizon.userData.haut = A.uAirHaut.value; }
     if (mer.visible) {

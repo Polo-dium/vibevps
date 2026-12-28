@@ -39,7 +39,20 @@ de Lyon (2 → 3) → le général, puis rejouable au pupitre. Code : `rempart.j
 - le COUVRE-FEU, faction inventée, croit Lyon perdue et veut « l'éteindre » ; on n'en connaît qu'une voix (`inconnue`) ;
 - la CLOCHE, bouclier inventé de Lyon ; Octave sait d'où vient le signal qui appelle les marcheurs.
 
-## Écrire l'acte II
+## Acte II : « La fleur qui chante » (écrit le 28/12/2026)
+D'après l'acte 1 de `docs/CAMPAGNE-COCO-VACCIN.md` (« Coco et les anomalies »), fondu dans cette histoire. Après le mot
+du général de l'acte I : `S.c` 0 → 1 (briefing, Coco sur le mur-écran) → deux échos à écouter dans les Monts d'Or, dans
+l'ordre qu'on veut, en Rafale, en voiture ou à pied (`S.cE`, 1 | 2) → 2 : le Bloc debout de Couzon, Zéphyrin (`S.cZ`), trois
+airs à rejouer → 3 : le pétale au laboratoire → 4 ; `S.cVu` = le mot de la fin. Points de reprise : chacune de ces valeurs.
+Code : `fleur.js` (mission), `zephyrin.js` (les gens du bivouac, le feu), `fleurRegles.js` (PUR), la fleur elle-même dans
+`world/bivouac.js` (`ctx.bivouacCouzon`). Ce que l'histoire a posé pour la suite :
+- l'appel du Couvre-Feu est caché dans `coco.png`, l'image que toutes les machines ont ; Coco le trouve « très mal élevé » ;
+- la fleur le couvre : autour d'elle, les marcheurs s'arrêtent ; un pétale en calme un, une nuit ;
+- Lucette, marcheuse, est revenue quelques secondes : ON PEUT LES RAMENER ;
+- la fleur « n'a poussé nulle part » : elle vient d'un AUTRE LYON, qu'on atteindra en traversant l'image (acte III) ;
+- Zéphyrin tient la graine de « la vieille de la forêt aux champignons » ; Coco et lui ne sont pas d'accord sur l'année.
+
+## Écrire l'acte III
 1. Les répliques dans `SCENES`, puis les voix (action « Voix du fort des Gones » : y mettre le nom de la branche).
 2. Un module comme `rempart.js` : `parler(id)` (vrai s'il a répondu), `signes()`, `encart()`, branché dans `histoire.js`.
 3. `S` est gardé sur l'appareil (`lyon_fort`) ; une récompense passe par le serveur (`finirUneFois`, quests.js).
@@ -49,5 +62,5 @@ de Lyon (2 → 3) → le général, puis rejouable au pupitre. Code : `rempart.j
    d'arcade, sans procédure réaliste ; on protège les habitants et l'on soigne.
 
 ## Vérifier
-`node --test tools/test-fort*.mjs tools/test-rempart.mjs` ; `node tools/banc-rempart.mjs [--de=portail|boule]` joue l'acte I ; `node tools/banc-fort.mjs --quoi=pied,auto,vol` joue le prologue à pied, descend
+`node --test tools/test-fort*.mjs tools/test-rempart.mjs tools/test-fleur.mjs` ; `node tools/banc-rempart.mjs [--de=portail|boule]` joue l'acte I ; `node tools/banc-fleur.mjs --de=debut|vol|bloc|labo` joue l'acte II ; `node tools/banc-fort.mjs --quoi=pied,auto,vol` joue le prologue à pied, descend
 en voiture et décolle ; `ctx.fort.histoire.recommencer()` remet à zéro.

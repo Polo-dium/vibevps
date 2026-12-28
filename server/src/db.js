@@ -101,6 +101,9 @@ const BUILTINS = [
   ['cote-verdun', 'COURSE DE CÔTE · MONTS D’OR'], // Limonest → Mont Verdun (24/12/2026), même barème
   ['cote-verdun-moto', 'COURSE DE CÔTE · MONTS D’OR · MOTO'],
   ['route-alpes-moto', 'LYON → MONT BLANC · MOTO'], // le même tracé, à moto
+  ['bellecour-chamonix', 'BELLECOUR – CHAMONIX · AUTOROUTE'], // la vraie autoroute, 221 km (28/12/2026) : 72000 − dixièmes
+  ['bellecour-chamonix-f1', 'BELLECOUR – CHAMONIX · F1'],
+  ['bellecour-chamonix-moto', 'BELLECOUR – CHAMONIX · MOTO'],
   ['wingsuit', 'WINGSUIT À CHAMONIX'], // points d'un vol (distance, proximité, vitesse)
   ['ski-chamonix', 'DESCENTES DE CHAMONIX'], // points d'une descente (dénivelé, figures, vitesse)
   ['invasion', 'INVASION DES GONES'], // zombies dégommés en une nuit

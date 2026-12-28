@@ -51,7 +51,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
   const bike = Boolean(v.bike);
   const assist = !bike && !!v.hillDrift;
-  const maxF = v.maxSpeed ?? 38;
+  const longue = clamp(v.longue ?? 0, 0, 1); // sur l'autoroute (world/autoroute.js) : dernier rapport long et moins d'air — 360 km/h en F1, 195 en coupé
+  const maxF = (v.maxSpeed ?? 38) * (1 + 0.3 * longue);
   // réglage « nerveux » (10/12/2026, retour de Polo : conduite pataude) :
   // reprises, volant et lacet plus vifs, pivot dès les basses vitesses
   const accel = (v.acceleration ?? 18) * 1.16;
@@ -120,7 +121,7 @@ export function stepCar(v, dt, { fwd = 0, steer = 0, handbrake = false } = {}) {
     if (vF > 0.6) { vF = Math.max(0, vF - frein * dt); braking = true; }
     else vF = Math.max(-maxR, vF + accel * 0.6 * fwd * dt);
   }
-  const drag = (0.55 + (fwd > 0 && !bike ? 0.0035 : 0.008) * vF * vF) * dt; // roulement + air (+ frein moteur)
+  const drag = (0.55 + (fwd > 0 && !bike ? 0.0035 : 0.008) * (fwd > 0 ? 1 - 0.6 * longue : 1) * vF * vF) * dt; // roulement + air (+ frein moteur)
   vF -= Math.sign(vF) * Math.min(Math.abs(vF), drag);
   if (handbrake && !bike) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5.5 * dt);
   else if (handbrake && bike) { vF -= Math.sign(vF) * Math.min(Math.abs(vF), 18 * dt); braking = true; }

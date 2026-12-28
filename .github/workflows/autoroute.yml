@@ -1,0 +1,34 @@
+# L'autoroute de Lyon à Chamonix (tools/autoroute/autoroute.py), d'après la Géoplateforme de l'IGN, joignable
+# d'ici seulement. Publié sur `autoroute-data` (historique écrasé), à recopier dans client/public/autoroute/.
+name: Autoroute de Lyon à Chamonix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/autoroute-chamonix]
+    paths: [tools/autoroute/autoroute.py, .github/workflows/autoroute.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  autoroute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy scipy pillow shapely
+      - run: python3 tools/autoroute/autoroute.py sortie
+      - name: Publier sur la branche autoroute-data
+        run: |
+          cd sortie
+          git init -q
+          git checkout -q -b autoroute-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Autoroute ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" autoroute-data

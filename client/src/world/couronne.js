@@ -13,6 +13,7 @@ import { state } from '../state.js';
 import { cadre } from '../cadre.js';
 import { currentSeason } from './seasons.js';
 import { CHAMPS, MASQUE, TUILE_VILLE } from './lyonLoin.js';
+import { MASQ_U, MASQ_PARS } from '../render/autorouteMasque.js';
 import { AIR_U, AIR_PARS, airDe, NEIGE_U, NEIGE_PARS, TON_PHOTO as TON } from '../render/air.js';
 import { vol, porteeAuSol, hauteurComptee } from '../render/instlod.js';
 import { setFarCut } from '../render/atmosphere.js';
@@ -94,11 +95,12 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   C.uniformesPhoto = () => ({ uCPres: U.uCPres, uCNuit: U.uCNuit, uCHiver: U.uCHiver, uCDemi: U.uCDemi });
   const peindre = (mat, { trou = true, nom = '' } = {}) => {
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U);
+      Object.assign(sh.uniforms, U, MASQ_U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCL; flat varying vec3 vCO;').replace('#include <project_vertex>', '#include <project_vertex>\nvCL = transformed; vCO = modelMatrix[3].xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uPlat;\n${PARS.replace('float cH(', `${TON}\n    float cH(`)}`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uPlat; ${nom ? '' : MASQ_PARS}\n${PARS.replace('float cH(', `${TON}\n    float cH(`)}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           vCW = vCL + vCO;
+          ${nom ? '' : 'if (sousAutoroute(vCW.xz)) discard;'}
           ${trou && !nom ? 'if (uCOr.y > uCOr.x && vCW.x > uCOr.x && vCW.x < uCOr.y && vCW.z > uCOr.z && vCW.z < uCOr.w) discard;' : ''}
           ${nom === 'lyon' ? 'if (distance(vCW.xz, uLy.xy) + uLy.w * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) < uLy.z) discard;' : ''}
           float cSd = cEau(vCW.xz); if (cSd < ${nom === 'lyon' ? '-7.0' : '1.5'}) discard;`) // (dans Lyon la berge des deux cartes diffère de quelques mètres : la photo passe sous l'eau, sinon un filet de ciel)
@@ -318,11 +320,11 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   // ---------- routes : rubans posés sur le sol (chaussée vraie, ligne d'axe de près), par carreaux de 2 km
   const mRoute = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); mRoute.userData.noSeason = true;
   mRoute.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, MASQ_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aR; varying vec3 vR, vRw;').replace('#include <project_vertex>', '#include <project_vertex>\nvR = aR; vRw = vec3(position.xz, -mvPosition.z);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vR, vRw; ${AIR_PARS} uniform float uCNuit; uniform vec4 uCCar;`)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uCCar.y > uCCar.x && vRw.x > uCCar.x && vRw.x < uCCar.y && vRw.y > uCCar.z && vRw.y < uCCar.w) discard;')
+      varying vec3 vR, vRw; ${AIR_PARS} ${MASQ_PARS} uniform float uCNuit; uniform vec4 uCCar;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uCCar.y > uCCar.x && vRw.x > uCCar.x && vRw.x < uCCar.y && vRw.y > uCCar.z && vRw.y < uCCar.w) discard;\nif (sousAutoroute(vRw.xy)) discard;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float rx = abs(vR.x) * vR.z, rp = max(length(dFdx(vR.xy * vec2(vR.z, 1.0))), length(dFdy(vR.xy * vec2(vR.z, 1.0)))), rn = 1.0 - smoothstep(0.12, 0.6, rp);
         vec3 rc = mix(vec3(0.155, 0.155, 0.165), vec3(0.42, 0.40, 0.37), smoothstep(vR.z - 1.75, vR.z - 1.65, rx) * step(vRw.z, 900.0));
