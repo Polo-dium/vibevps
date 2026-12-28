@@ -4,7 +4,7 @@ import { flattenColored, makeGlowSprite } from './utils.js';
 import { treeCrownGeometry, treeFoliageMaterial } from './trees.js';
 import { makeRand } from './layout.js';
 import { makeFacadeTexture, makeFacadeEmissive } from './cityReal.js';
-import { buildRoyalStatue } from './statue.js';
+import { statueLouisXIV } from './louisxiv.js';
 import { facadeShaderPatch } from '../render/facade.js';
 import { craterPatch, cutPatch } from './facadeDegats.js';
 import { roadShaderPatch } from '../render/road.js';
@@ -390,10 +390,8 @@ export function buildBellecourArena(ctx, group, OFFSET) {
   put(box(7.2, 2.9, 5.2, 0xbdb49e), 0, 2.45, 0);
   put(box(6.6, 0.12, 4.6, 0xa9a08b), 0, 2.45, 0.34);
   put(box(7.9, 0.4, 5.9, 0xd3ccb9), 0, 4.1, 0);
-  const king = buildRoyalStatue();
+  const king = statueLouisXIV();
   king.position.set(0, 4.3, 0);
-  king.scale.setScalar(1.3);
-  king.traverse((o) => { if (o.isMesh) shadow(o); });
   group.add(king);
 
   // --- Le dépôt de conteneurs ----------------------------------------------

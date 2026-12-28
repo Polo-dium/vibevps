@@ -7,7 +7,8 @@ import { addBox, addInvisibleWall, makeTextTexture } from './utils.js';
 import { buildTraffic } from './traffic.js';
 import { buildHuman } from './human.js';
 import { CROWD, upgradeInPlace } from './avatars.js';
-import { buildRoyalStatue } from './statue.js';
+import { EMPRISES, ETIQUETTE, HAUT_PIEDESTAL, piedestalLouisXIV, statueLouisXIV } from './louisxiv.js';
+import { ouvrirChoix } from '../ui/choix.js';
 import { buildStoneBridge } from './bridge.js';
 import { audio } from '../audio.js';
 import { createMusicSource, gainForDistance } from '../music.js';
@@ -1499,60 +1500,22 @@ export function buildBellecour(ctx, rect = BELLECOUR) {
 
   // Statue équestre de Louis XIV (le « Roi de bronze » de Bellecour)
   const K = MAP.k; // gabarit de la place réglé à l'échelle 0,5
-  buildLouisXIV(ctx, -2 * K, 6 * K);
+  ctx.statueRoi = { ...buildLouisXIV(ctx, -2 * K, 6 * K), yaw: 0 }; // (la garde royale s'y poste)
 }
 
 export function buildLouisXIV(ctx, x, z) {
   ctx.pois?.push({ id: 'roi', nom: 'Statue de Louis XIV', emoji: '👑', x, z });
-  const stone = new THREE.MeshLambertMaterial({ color: 0x9b9384 });
-  const stoneLight = new THREE.MeshLambertMaterial({ color: 0xb0a896 });
+  // Piédestal de marbre, bornes, étiquette et bronze : world/louisxiv.js. Le Roi regarde le NORD (−z),
+  // comme en vrai ; tout est écrit cheval vers +x, puis tourné d'un quart de tour.
+  const CAP = Math.PI / 2, ped = piedestalLouisXIV();
+  ped.position.set(x, 0, z); ped.rotation.y = CAP; ctx.scene.add(ped);
+  let y0 = 0;
+  for (const [hx, hz, y1] of EMPRISES) { ctx.colliders.push({ minX: x - hz, maxX: x + hz, minY: y0, maxY: y1, minZ: z - hx, maxZ: z + hx }); y0 = y1 > 1 ? y1 - 0.4 : 0; }
+  ctx.interactables.push({ x: x + 5.9, z, y: 1.1, r: 2.2, label: 'E — Lire l’étiquette du Roi', action: () => ouvrirChoix({ ...ETIQUETTE, lecture: true, options: [], annuler: 'Fermer' }) });
 
-  // --- Piédestal monumental (double base étagée + fût + corniche) ---
-  const ped = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.6, 4.8), stoneLight);
-  base.position.y = 0.3;
-  ped.add(base);
-  const base2 = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.5, 4.0), stone);
-  base2.position.y = 0.85;
-  ped.add(base2);
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.8, 3.1), stone);
-  shaft.position.y = 2.5;
-  ped.add(shaft);
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.45, 3.7), stoneLight);
-  cornice.position.y = 4.1;
-  ped.add(cornice);
-  ped.position.set(x, 0, z);
-  ctx.scene.add(ped);
-  ctx.colliders.push({ minX: x - 3.4, maxX: x + 3.4, minY: 0, maxY: 4.3, minZ: z - 2.4, maxZ: z + 2.4 });
-
-  // Plaque gravée sur le fût (face sud)
-  const plaque = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.8, 1.1),
-    new THREE.MeshBasicMaterial({ map: makeTextTexture('LOUIS XIV', { color: '#d8c98e' }), transparent: true })
-  );
-  plaque.position.set(x, 2.5, z + 1.57);
-  ctx.scene.add(plaque);
-
-  // Bornes de pierre en ellipse autour du monument
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const px = x + Math.cos(a) * 5.6, pz = z + Math.sin(a) * 4.4;
-    const borne = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.85, 8), stoneLight);
-    borne.position.set(px, 0.42, pz);
-    ctx.scene.add(borne);
-    const boule = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), stone);
-    boule.position.set(px, 0.95, pz);
-    ctx.scene.add(boule);
-  }
-
-  // --- Statue de bronze (cheval + cavalier), agrandie, au sommet ---
-  const st = new THREE.Group();
-  st.position.set(x, 4.3, z);
-  st.scale.setScalar(1.3);
-
-  // Cheval et cavalier sculptés d'un seul tenant (world/statue.js)
-  st.add(buildRoyalStatue());
-  st.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  let cible = null; // (le maillage léger, seul testé par les balles)
+  const st = statueLouisXIV({ apres: (m) => { cible = m; toucher(m); } });
+  st.position.set(x, HAUT_PIEDESTAL, z); st.rotation.y = CAP;
   ctx.scene.add(st);
 
   // --- LA COLÈRE DU ROI : éclairs en zigzag + grand flash ----------------
@@ -1598,9 +1561,10 @@ export function buildLouisXIV(ctx, x, z) {
   let roiHits = 0;
   let roiCooldownUntil = 0;
   let roiAnim = -1; // temps d'animation en cours (-1 = inactif)
-  const BASE_Y = 4.3; // hauteur de la statue sur le piédestal monumental
+  const BASE_Y = HAUT_PIEDESTAL;
   const baseRotY = st.rotation.y;
-  st.traverse((o) => {
+  st.rotation.order = 'YXZ';
+  function toucher(o) {
     if (!o.isMesh) return;
     o.userData.onHit = () => {
       const now = performance.now();
@@ -1615,8 +1579,13 @@ export function buildLouisXIV(ctx, x, z) {
         ctx.onRoi?.();
       }
     };
+    // la statue sculptée (attente du fichier) laisse sa place au bronze
+    if (o === cible) for (const v of sculptes) { const i = ctx.shootables.indexOf(v); if (i >= 0) ctx.shootables.splice(i, 1); }
+    else sculptes.push(o);
     ctx.shootables.push(o);
-  });
+  }
+  const sculptes = [];
+  st.traverse(toucher);
   ctx.updatables.push((dt) => {
     if (roiAnim < 0) return;
     const prev = roiAnim;
@@ -1633,7 +1602,7 @@ export function buildLouisXIV(ctx, x, z) {
     }
     const k = Math.sin((roiAnim / D) * Math.PI);
     st.position.y = BASE_Y + k * 0.9; // le cheval se cabre
-    st.rotation.z = k * 0.38;
+    st.rotation.z = k * 0.38; // (ordre YXZ : le nez monte, quel que soit le cap)
     st.rotation.y = baseRotY + Math.sin(roiAnim * 14) * 0.05; // frémissement
     // Éclairs stroboscopiques pendant la première seconde + flash qui décroît
     for (const b of bolts.children) {
@@ -1641,6 +1610,7 @@ export function buildLouisXIV(ctx, x, z) {
     }
     flash.material.opacity = Math.max(0, 0.95 - roiAnim * 0.9) * (0.55 + Math.random() * 0.45);
   });
+  return { x, z };
 }
 
 function buildBuildings(ctx, rand) {

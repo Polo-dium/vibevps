@@ -27,7 +27,7 @@ export const CROWD_PLUS = {
 const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
-const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge']); // (05 : Monsieur Gaspard)
+const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge', 'soldat']); // (05 : Monsieur Gaspard)
 /** un PNJ à nom garde son visage à tous les paliers (hors Bas) */
 export const garderVisage = (name) => { LIGHT.add(name); return name; };
 function pickName(name) {
@@ -42,9 +42,10 @@ function pickName(name) {
 // Distribution des avatars des JOUEURS et des bots : des militaires en
 // treillis (Rocketbox « Professions »). Le même pseudo donne toujours le
 // même personnage, chez tout le monde — y compris pour soi (corps à la 1re
-// personne, killcam). Hors palier Élevé, pickName les ramène tous au modèle
-// le plus léger (military_male_02 : 8 000 triangles, 2 textures).
-const PLAYER_CAST = ['military_male_02', 'military_male_04', 'military_female_01', 'military_male_01'];
+// personne, killcam). Hors palier Élevé, pickName ramène les autres au modèle
+// le plus léger (military_male_02 : 8 000 triangles, 2 textures) ; le soldat de
+// Polo (13 000 triangles, 1 texture) reste lui-même.
+const PLAYER_CAST = ['military_male_02', 'soldat', 'military_female_01', 'military_male_01']; // (soldat : modèle de Polo, il a déjà ses gants)
 export function avatarFor(pseudo) {
   let h = 0;
   for (const ch of String(pseudo)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
@@ -198,7 +199,7 @@ function loadModel(name) {
           if (o.material.length === 1) o.material = o.material[0];
         }
       });
-      if (PLAYER_CAST.includes(name)) { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
+      if (PLAYER_CAST.includes(name) && name !== 'soldat') { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));
   }

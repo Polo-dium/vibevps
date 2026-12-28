@@ -28,6 +28,8 @@ const FIGURANTS = [
   ['commande', 'fort_male_01', AX + 8.8, YB - 0.9, -303.15, 0.25, 'assis'],
   ['commande', 'fort_female_01', AX - 5.9, YB, -295.6, 0.35, 'debout'],
   ['galerie', 'fort_male_01', -262, YB, CZ - 3.4, -E, 'ronde'],
+  ['hangar', 'aviateur', AX - 3.6, YB, -153.2, -2.4, 'debout'], // (les deux modèles de Polo, 28/12/2026)
+  ['haut', 'soldat', -345.5, YA, CZ - 3.6, E, 'debout'],
   ['mess', 'fort_male_01', -126.4, YB, -276, 0, 'debout'],
 ];
 

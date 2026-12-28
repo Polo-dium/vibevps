@@ -200,7 +200,7 @@ export const GRIPS = {
     l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: true, dos: [-1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
   },
   epee: {
-    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0155:0.5' } },
+    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.021:0.5' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
   lance: {
