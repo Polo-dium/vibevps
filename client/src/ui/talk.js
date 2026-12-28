@@ -623,6 +623,10 @@ export function createTalk(ctx) {
     acts.classList.add('hidden');
     if (back) giveBack(npc, back);
     else if (beat) showBeat(npc, beat);
+    if (!back && !beat) for (const d of opts.demandes ?? []) { // les mêmes demandes, au bouton
+      const btn = document.createElement('button'); btn.textContent = d.label; btn.onclick = () => { close(); d.run(); };
+      acts.append(btn); acts.classList.remove('hidden');
+    }
     const salut = !back && !beat && available ? (opts.salut ? opts.salut() : bonjour(id)) : null;
     if (salut) {
       line('npc', salut.texte);
@@ -672,6 +676,9 @@ export function createTalk(ctx) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy || !npc) return;
+    // « vous avez des armes ? » : reconnu sans modèle de langue, le vendeur répond et montre (shared/boutiques-demandes.js)
+    const vise = npc.demande?.(text);
+    if (vise) { input.value = ''; close(); vise(); return; }
     const dit = oral?.texte === text ? oral : null; // (dite au micro : le modèle le sait, avec les autres écoutes)
     oral = null;
     input.value = '';

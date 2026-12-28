@@ -3,7 +3,7 @@
 // dits au micro, tapés ou choisis au bouton (tools/test-demandes.mjs). Rien de reconnu → null, et la causette continue.
 //   vers : l'endroit que le vendeur montre (`O.lieux[vers]`, boutiquesMeubles.js) ; dire : sa réplique enregistrée
 //   (boutiques-textes.js) ; bouton : [français, anglais], absent = seulement à la voix.
-const VOIR = String.raw`(?:montre|montrer|voir|regarder?|vend(?:ez|s|re)?|avez|as|auriez|cherche|acheter|achete|prendre|choisir|veux|voudrais|besoin|ou (?:sont|est|je)|show|see|look|sell|have|got|buy|want|need|where)`;
+const VOIR = String.raw`(?:montre[zr]?|voir|regarder?|vend(?:ez|s|re)?|avez|as|auriez|cherche|acheter|achete|prendre|choisir|veux|voudrais|besoin|ou (?:sont|est|je)|show|see|look|sell|have|got|buy|want|need|where)`;
 const PIERRES = String.raw`(?:cristal|cristaux|quartz|fluorites?|gwindels?|pierres?|gemmes?|crystals?|gems?|stones?)`;
 const ADIEU = String.raw`^(?:(?:bon|ok|allez|alors|merci|bien|eh|well|okay|thanks?|thank you)[ ,]*)*(?:au revoir|a (?:la prochaine|bientot|plus|tout a l heure)|adieu|ciao|salut (?:et merci|merci)|bonne (?:journee|soiree|nuit)|je (?:m en vais|file|y vais|dois y aller)|(?:good ?)?bye(?: bye)?|see you.*|i (?:have to|must|gotta) go)(?:[ ,]*(?:et )?(?:merci|monsieur|madame|bonne (?:journee|soiree)|thanks?|thank you|beaucoup))*$`;
 const adieu = { id: 'adieu', mots: [ADIEU], dire: 'adieu' };

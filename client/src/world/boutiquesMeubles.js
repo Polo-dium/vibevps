@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { ouvrirChoix } from '../ui/choix.js';
 import { ouvrirEssayage } from '../ui/essayage.js';
 import { tablier } from './restoBouchon.js';
+import { creerSertissage } from './sertissage.js';
+import { geoPierre } from './pierre.js';
+import { bellePiece, matiereCristal } from './cristalModele.js';
 
 const cyl = (r, h, n = 14, r2 = r) => new THREE.CylinderGeometry(r2, r, h, n);
 const tour = (pts, n = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n);
@@ -49,6 +52,7 @@ export const MEUBLES = {
     const essai = { group: null, nom: null, tour: 0 };
     K.O.essayer = async (nom) => { essai.nom = nom; if (!nom) { if (essai.group) K.salle.remove(essai.group.group); essai.group = null; return; } const a = await K.buildAvatar(nom, { exact: true }).catch(() => null); if (!a || essai.nom !== nom) return; if (essai.group) K.salle.remove(essai.group.group); essai.group = a; a.group.position.set(ex, 0.16, ez); a.group.userData.baseY = 0.16; a.group.traverse((m) => { for (const q of [m.material].flat()) if (q?.emissive && q.map) { q.emissive.setRGB(0.5, 0.44, 0.36); q.emissiveMap = q.map; q.needsUpdate = true; } }); K.salle.add(a.group); };
     K.O.estrade = K.O.monde(ex, ez);
+    K.O.lieux.estrade = [ex, 1.9, ez];
     K.O.point(ex, 1.2, ez + 0.4, 2.4, 'E — Essayer des vêtements', () => ouvrirEssayage(K.ctx, K.O, K.dire));
     return (dt) => { if (!essai.group) return; essai.tour += dt * 0.7; essai.group.group.rotation.y = Math.PI + Math.sin(essai.tour) * 1.1; essai.group.animate(dt, 0); };
   },
@@ -80,6 +84,7 @@ export const MEUBLES = {
     const px = x0 + 1.6, plateau = new THREE.Group(); plateau.position.set(px, 1.07, zc - 0.3); plateau.visible = false; K.salle.add(plateau); let modele = null, commande = null;
     const PLATS = [['Le Grand Gone', 'grand'], ['Les Quenuggets', 'nuggets'], ['Les frites du Rhône', 'frites'], ['Le shake praline', 'shake']];
     const commander = () => ouvrirChoix({ titre: '🍔 Que veux-tu commander ?', texte: 'Tout est offert par la maison.', annuler: 'Rien, je regarde', options: PLATS.map(([n, id]) => ({ label: n, action: () => { commande = id; K.audio.pop?.(); K.notify?.(`🧾 ${n} : ta commande se prépare au comptoir.`); setTimeout(() => { if (commande !== id) return; if (modele) plateau.remove(modele); modele = repasWagdo(id, K.mats); plateau.add(modele); plateau.visible = true; K.dire('pret'); }, 4200); } })) });
+    K.O.lieux.borne = [bx - 0.1, 2.0, bz.at(-1)];
     for (const z of bz) K.O.point(bx - 0.2, 1.35, z, 1.7, 'E — Commander', commander, () => !plateau.visible);
     K.O.point(px, 1.2, zc - 0.2, 2.0, 'E — Manger', () => { plateau.visible = false; const id = commande; commande = null; import('./wagdoRepas.js').then(({ manger }) => manger(K.ctx, id, K.notify)); }, () => plateau.visible);
     K.O.servir = (id) => { commande = id; if (modele) plateau.remove(modele); modele = repasWagdo(id, K.mats); plateau.add(modele); plateau.visible = true; };
@@ -101,11 +106,26 @@ export const MEUBLES = {
     comptoir(K, x0 + 1.2, x1, zc - 0.6, zc, 0.96, 0xc8a27a, 0x8a5c38, 'bois'); caisse(K, x1 - 0.6, 1.01, zc - 0.32, Math.PI);
     // la meule du rémouleur, à gauche du comptoir
     const mx = x0 + 0.62, mz = zc + 0.35; D.geo(cyl(0.3, 0.08, 28).rotateZ(Math.PI / 2), 0xb7a98c, mat(mx, 0.86, mz)); D.geo(cyl(0.035, 0.42, 10).rotateZ(Math.PI / 2), 0x2a2a2e, mat(mx, 0.86, mz)); for (const s of [-0.16, 0.16]) for (const t of [-0.32, 0.32]) D.geo(new THREE.BoxGeometry(0.05, 0.95, 0.06).toNonIndexed(), 0x6b4226, mat(mx + s, 0.45, mz + t * 0.62, 0, 0, t * 0.62)); D.boite(mx - 0.22, mx + 0.22, 0.4, 0.54, mz - 0.22, mz + 0.22, 0x4a5a5c); bloc(mx - 0.25, mx + 0.25, mz - 0.4, mz + 0.4, 1.1);
-    K.cadre('aff_couteau', 'fond', x0 + 0.75, 1.9, 0.66, 0.99); // établi derrière le comptoir : manches, outils
+    K.cadre('aff_couteau', 'g', Z + 0.75, 1.75, 0.66, 0.99); // établi derrière le comptoir : manches, outils
     D.boite(x0 + 1.6, x1 - 0.3, 0.86, 0.92, Z, Z + 0.55, 0x8a5c38, { marque: MARQUES.bois }); D.boite(x0 + 1.65, x1 - 0.35, 0, 0.86, Z, Z + 0.5, 0x4a3220); bloc(x0 + 1.6, x1, Z, Z + 0.55, 0.95); for (let i = 0; i < 9; i++) { const x = x0 + 1.85 + i * 0.32; if (x > x1 - 0.5) break; if (i % 3 === 1) D.boite(x - 0.06, x + 0.06, 0.92, 0.95 + r() * 0.05, Z + 0.15, Z + 0.4, MANCHES[i % 6]); else D.geo(cyl(0.05, 0.13, 12), 0x9a8a6a, mat(x, 0.985, Z + 0.22)), [0, 1, 2].forEach((k) => D.geo(cyl(0.008, 0.2, 6), [0x7a2a24, 0xc98a3c, 0x2f4a6b][k], mat(x + k * 0.025 - 0.025, 1.1, Z + 0.22, 0, (k - 1) * 0.15))); }
     for (let e = 0; e < 2; e++) { D.boite(x0 + 1.6, x1 - 0.3, 1.5 + e * 0.5, 1.53 + e * 0.5, Z, Z + 0.24, 0x8a5c38); for (let i = 0; i < 10; i++) { const x = x0 + 1.8 + i * 0.36; if (x > x1 - 0.5) break; D.boite(x - 0.13, x + 0.13, 1.53 + e * 0.5, 1.59 + e * 0.5 + (i % 3) * 0.035, Z + 0.04, Z + 0.2, [0x2c3a34, 0x5a2a24, 0xc9b88a, 0x23303f][(i + e) % 4]); } }
-    K.vendeur((x0 + x1) / 2 + 0.5, zc - 1.0, Math.PI); K.parler((x0 + x1) / 2 + 0.5, zc + 0.5, 1.8);
+    const vx = (x0 + x1) / 2 + 0.5, vz = zc - 1.0, sx = vx - 1.25, vend = K.vendeur(vx, vz, Math.PI); K.parler(vx + 0.35, zc + 0.5, 1.5);
+    // l'arrière-boutique : une porte de bois à lucarne, et derrière, un bout d'atelier
+    const [pa, pc, ph] = K.at, W = K.atelier(null, MARQUES.blanc), P = K.atelier(null, MARQUES.blanc), E = [0x8a6a4a, 0x5a4636];
+    W.boite(pa - 0.35, pc + 1.0, -0.02, 0, Z - 1.35, Z, 0x6a5540, { marque: MARQUES.bois, k: 0.6 }); W.boite(pa - 0.35, pc + 1.0, 0, 2.4, Z - 1.4, Z - 1.35, E[0], { marque: MARQUES.bois, k: 0.85 }); W.boite(pa - 0.4, pa - 0.35, 0, 2.4, Z - 1.35, Z, E[0], { k: 0.6 }); W.boite(pc + 0.95, pc + 1.0, 0, 2.4, Z - 1.35, Z, E[0], { k: 0.6 }); W.boite(pa - 0.35, pc + 1.0, 2.4, 2.45, Z - 1.4, Z, E[1], { k: 0.45 });
+    W.boite(pa - 0.3, pc + 0.2, 0.82, 0.88, Z - 1.35, Z - 0.98, 0x9a6a42, { marque: MARQUES.bois }); W.boite(pa - 0.05, pa + 0.12, 0.88, 1.0, Z - 1.25, Z - 1.1, 0x4a5058); for (let i = 0; i < 6; i++) W.boite(pa - 0.15 + i * 0.17, pa - 0.12 + i * 0.17, 1.35, 1.6 + (i % 3) * 0.05, Z - 1.35, Z - 1.33, [0xb8bec6, 0x7a2a24, 0xc98a3c][i % 3]); W.geo(cyl(0.11, 0.1, 16, 0.04), 0xe8c890, mat((pa + pc) / 2, 2.1, Z - 0.8));
+    for (const [a, b, y2, y3] of [[pa - 0.09, pa, 0, ph + 0.09], [pc, pc + 0.09, 0, ph + 0.09], [pa, pc, ph, ph + 0.09]]) D.boite(a, b, y2, y3, Z - 0.1, Z + 0.035, 0x5a3a24, { marque: MARQUES.bois });
+    { const l = pc - pa - 0.02; for (const [a, b, y2, y3, d] of [[0, l, 0.02, 1.25, 0.04], [0, 0.17, 1.25, 1.75, 0.04], [l - 0.17, l, 1.25, 1.75, 0.04], [0, l, 1.75, ph - 0.01, 0.04], [0.12, l - 0.12, 0.2, 1.08, 0.055]]) P.boite(a, b, y2, y3, -d / 2, d / 2, d > 0.05 ? 0x7a5234 : 0x6b4428, { marque: MARQUES.bois }); P.geo(new THREE.SphereGeometry(0.03, 10, 8), 0xd8b45a, mat(l - 0.08, 1.0, 0.055)); }
+    const feuille = new THREE.Group(), lueur = new THREE.MeshBasicMaterial({ color: 0xffffff }), verre = new THREE.Mesh(new THREE.PlaneGeometry(pc - pa - 0.35, 0.5), lueur); { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), q = g.createRadialGradient(16, 12, 2, 16, 16, 24); q.addColorStop(0, '#ffe2a8'); q.addColorStop(1, '#8a5a28'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); lueur.map = new THREE.CanvasTexture(c); lueur.map.colorSpace = THREE.SRGBColorSpace; lueur.side = THREE.DoubleSide; lueur.defines = { NO_SNOW: '' }; }
+    verre.position.set((pc - pa - 0.02) / 2, 1.5, 0); feuille.position.set(pa + 0.01, 0, Z - 0.03); feuille.add(K.mesh(P.fin(), K.mats.dedans, 'coutellerie-porte'), verre); K.salle.add(feuille, K.mesh(W.fin(), K.mats.dedans, 'coutellerie-atelier'));
+    // le plateau de velours du sertisseur, sur le comptoir : les quatre cristaux, et leur taille
+    D.boite(sx - 0.24, sx + 0.24, 1.01, 1.03, zc - 0.44, zc - 0.12, 0x6b4226, { marque: MARQUES.bois }); D.quad([[sx - 0.22, 1.031, zc - 0.14], [sx + 0.22, 1.031, zc - 0.14], [sx + 0.22, 1.031, zc - 0.42], [sx - 0.22, 1.031, zc - 0.42]], MARQUES.feutre, 0xffffff, 1.3);
+    for (let i = 0; i < 4; i++) { const b = K.mesh(bellePiece(i), matiereCristal(), 'plateau-cristal'), g = K.mesh(geoPierre(i), matiereCristal(), 'plateau-pierre'); b.position.set(sx - 0.16 + i * 0.107, 1.03, zc - 0.35); b.scale.setScalar(i === 3 ? 0.07 : 0.085); g.position.set(sx - 0.16 + i * 0.107, 1.032, zc - 0.2); g.rotation.x = -Math.PI / 2; g.scale.setScalar(0.021); K.salle.add(b, g); }
+    const serti = creerSertissage(K, vend, { poste: [vx, vz], porte: { x: (pa + pc) / 2, z: Z, feuille, lueur }, comptoir: [sx + 0.3] }); K.O.sertir = serti.ouvrir; K.O.serti = serti;
+    K.O.lieux.mur = [0, 1.35, -3.2]; K.O.lieux.comptoir = [sx, 1.35, zc - 0.28];
+    K.O.point(sx, 1.15, zc + 0.45, 1.25, 'E — Faire sertir un cristal', () => serti.ouvrir());
     K.O.point(0, 1.0, -3.2, 1.9, 'E — Choisir une lame', () => { const A = [{ id: 'couteau', nom: '🔪 Le couteau droit' }, { id: 'papillon', nom: '🦋 Le couteau papillon' }, { id: 'karambit', nom: '🪝 Le karambit' }, { id: 'dagues', nom: '⚔️ Les deux dagues' }, { id: 'epee', nom: '🗡️ L’épée' }]; ouvrirChoix({ titre: '🔪 Quelle lame ?', texte: 'C’est la maison qui offre. Une fois en main, garde les mains libres trois secondes : tu joues avec.', annuler: 'Je regarde seulement', options: A.map((a) => ({ label: a.nom, action: () => { K.ctx.prendreArme?.(a.id); K.dire('pris'); } })) }); });
+    return (dt) => serti.animer(dt);
   },
 
   // ================================================================ LE LUTHIER
@@ -132,6 +152,7 @@ export const MEUBLES = {
     K.cadre('aff_musique0', 'fond', x1 - 0.6, 1.85, 0.62, 0.93); K.cadre('aff_musique1', 'd', zc + 0.55, 1.85, 0.62, 0.93);
     K.vendeur((x0 + x1) / 2, zc - 1.1, Math.PI); K.parler((x0 + x1) / 2, zc + 0.5, 1.9);
     K.O.piano = { x: X - 0.98, z: pz }; K.O.mur = [x0 + 0.3, 1.3, -2.9];
+    K.O.lieux.piano = [X - 0.2, 1.4, pz]; K.O.lieux.guitare = [x0 + 0.3, 1.75, -2.9];
     K.O.point(X - 0.5, 0.95, pz, 1.7, 'E — Jouer du piano', () => K.ctx.jouerInstrument?.('piano'), () => !!K.ctx.jouerInstrument);
     K.O.point(x0 + 0.35, 1.25, -2.9, 2.0, 'E — Prendre une guitare', () => { K.ctx.jouerInstrument?.('guitare'); K.dire('pris'); }, () => !!K.ctx.jouerInstrument);
   },

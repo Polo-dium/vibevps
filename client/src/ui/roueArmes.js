@@ -37,6 +37,7 @@ export function createRoueArmes({ weapon, libre }) {
       const a = (i / N) * Math.PI * 2, b = document.createElement('button'), c = document.createElement('canvas'), p = paire.indexOf(id);
       b.style.setProperty('--x', Math.sin(a).toFixed(4)); b.style.setProperty('--y', (-Math.cos(a)).toFixed(4)); b.setAttribute('aria-label', id);
       b.append(c); poserSilhouette(c, id); if (p >= 0) { const r = document.createElement('i'); r.textContent = p + 1; b.append(r); }
+      { const m = weapon.pierreDe?.(id) ?? -1; if (m >= 0) { const e = document.createElement('em'); e.className = `ra-pierre m${m}`; b.append(e); } } // pierre sertie
       if (id === weapon.id && state.weaponEquipped) b.classList.add('enmain'); b.dataset.n = i; return b;
     }));
     btns = [...anneau.children]; ouverte = true; vx = vy = 0; sel = -2; nom.textContent = ''; montrer(-1);

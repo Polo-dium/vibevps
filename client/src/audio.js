@@ -1363,6 +1363,12 @@ export const audio = {
     if (!jouer(`burin-${k % 3}`, { vol: (juste ? 0.85 : 0.5) * vol, rate: juste ? 1 : 0.8, flou: 0.03 })) tone(juste ? 2100 : 700, 0.09, { type: 'triangle', gain: 0.2 * vol });
     if (juste) tone(3400 + k * 260, 0.22, { type: 'sine', gain: 0.03 * vol }); // (l'acier qui chante quand le coup est net)
   },
+  /** l'atelier du coutelier, porte fermée : petits coups de marteau (0), lime (1), pierre qui prend sa place (2) */
+  sertir(k = 0, vol = 1) {
+    if (!ctx) return;
+    if (k === 1) { if (!jouer('choc-frotte', { vol: 0.16 * vol, rate: 1.9, flou: 0.08 })) noise(0.3, { type: 'bandpass', freq: 3200, gain: 0.05 * vol }); return; }
+    if (!jouer(k === 2 ? 'eclat' : `burin-${Math.floor(Math.random() * 3)}`, { vol: (k === 2 ? 0.4 : 0.26) * vol, rate: k === 2 ? 1.2 : 1.55, flou: 0.05 })) tone(k === 2 ? 1900 : 1200, 0.05, { type: 'triangle', gain: 0.08 * vol });
+  },
   fourOuvre(vol = 1) { if (ctx && !jouer('four-ouvre', { vol: 0.9 * vol })) tone(90, 0.6, { type: 'sawtooth', gain: 0.12 * vol }); },
   cristal(vol = 1) { if (ctx && !jouer('cristal', { vol: 0.8 * vol, flou: 0.02 })) [1568, 2093, 2637].forEach((f, i) => tone(f, 0.7, { type: 'sine', gain: 0.05 * vol, at: i * 0.09 })); },
   eclat(vol = 1) { if (ctx && !jouer('eclat', { vol: 0.55 * vol, flou: 0.03 })) tone(2960, 0.5, { type: 'sine', gain: 0.05 * vol }); },

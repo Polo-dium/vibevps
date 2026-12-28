@@ -9,6 +9,9 @@ import { buildAvatar, swapForAvatar } from './avatars.js';
 import { donnerVisage } from './visages.js';
 import { audio } from '../audio.js';
 import { EN } from '../i18n.js';
+import { DEMANDES, demande } from '../../../shared/boutiques-demandes.js';
+import { ouvrirChoix } from '../ui/choix.js';
+import { visageDe } from './visages.js';
 import { REPLIQUES, VENDEURS } from '../../../shared/boutiques-textes.js';
 
 // LES BOUTIQUES OÙ L'ON ENTRE (28/12/2026, demande de Polo : « des vraies échoppes, à la GTA ») : derrière une vraie
@@ -22,7 +25,8 @@ const EP = 0.3, PLAF = HAUT - 0.08, VU = 60, PRES = 150;
 const STYLES = {
   mode: { bois: 0x3a3040, filet: 0xf3d7b2, porte: 0, sol: 'parquet', mur: 'enduit', teinteMur: 0xffffff },
   wagdo: { bois: 0x8f1f22, filet: 0xffc93a, porte: 1, sol: 'damier', mur: 'metro', teinteMur: 0xffffff },
-  couteaux: { bois: 0x2c3436, filet: 0xb89a5a, porte: -1, sol: 'parquet', mur: 'bois', teinteMur: 0xd8c4a8 },
+  couteaux: { bois: 0x2c3436, filet: 0xb89a5a, porte: -1, sol: 'parquet', mur: 'bois', teinteMur: 0xd8c4a8, atelier: [0.75, 0.9, 2.05] },
+  // (atelier : porte d'arrière-boutique dans le mur du fond — milieu depuis la gauche, largeur, hauteur)
   musique: { bois: 0x1f3a34, filet: 0xf0c878, porte: 1, sol: 'parquet', mur: 'brique', teinteMur: 0xffffff },
 };
 const NOMS = { mode: ['La Friperie des Pentes', '👗'], wagdo: ['Wagdo', '🍔'], couteaux: ['À la Fine Lame, coutellerie', '🔪'], musique: ['Aux Six Cordes, luthier', '🎸'] };
@@ -60,7 +64,7 @@ export function buildBoutiques(ctx, { notify } = {}) {
       if (d < PRES && !b.salle && !bati && !ctx.inHiFi) { bati = true; b.meubler(); }
       const vu = !!b.salle && d < VU && !ctx.inHiFi;
       if (b.salle) b.salle.visible = vu; b.fond.visible = !vu;
-      if (vu) { b.animer?.(dt, d); if (b.dedans(p)) ici = b; }
+      if (vu) { b.animer?.(dt, d); b.gestes(dt); if (b.dedans(p)) ici = b; }
     }
     ctx.sousBoutique = !!ici; // ni pluie ni neige (basilique.js le combine)
     if (ici && ici !== dans && !ici.vue) { ici.vue = true; notify?.(`${NOMS[ici.id][1]} ${NOMS[ici.id][0]}`); }
@@ -126,9 +130,36 @@ function creer(ctx, b, notify) {
     const q = replique(cle), moi = ++tour; notify?.(`${W.emoji} « ${q.texte} »`, 2200 + q.texte.length * 55);
     if (q.voix) audio.chargerVoix(q.voix)?.then?.(() => { if (moi !== tour || !audio.voix(q.voix)) return; ctx.visages?.[`boutique_${b.id}`]?.().then((v) => { v.montrer(); v.exprimer(q.mine); v.parler(audio.signalVoix()); setTimeout(() => { if (moi === tour) { v.parler(null); v.masquer(); } }, 9000); }).catch(() => {}); }).catch?.(() => {});
   };
-  const O = { id: b.id, x: b.x, z: b.z, b, G, fond, monde, local, dedans, porte: { c: cp, w: PW }, dire, salle: null };
+  // --- « vous avez des armes ? » : il répond, tend le bras vers l'endroit, et un repère doré y attend -------------
+  let vend = null, geste = null;
+  const corps = () => vend?.userData.avatar?.group ?? vend;
+  function orienter(d) {
+    if (d.id === 'cristaux' && O.sertir) { if (!O.occupe) O.sertir(); return; } // (il parle lui-même : world/sertissage.js)
+    dire(d.dire); const l = d.vers && O.lieux[d.vers]; if (l) montrer(l);
+  }
+  function montrer([x, y, z]) {
+    marque ??= (() => { const m = mesh(new THREE.OctahedronGeometry(0.075).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9 }), `boutique-${b.id}-repere`); m.material.defines = { NO_SNOW: '' }; O.salle.add(m); return m; })();
+    marque.position.set(x, y + 0.3, z); marque.userData.y = y + 0.3; marque.userData.t = 0; marque.visible = true;
+    const g = corps(); if (!g || O.occupe) return;
+    const dx = x - g.position.x, dz = z - g.position.z, cap0 = vend.rotation.y, vise = Math.atan2(-dx, -dz), e = Math.atan2(Math.sin(vise - cap0), Math.cos(vise - cap0));
+    geste = { t: 0, cap0, cap: cap0 + Math.max(-1.1, Math.min(1.1, e)), but: new THREE.Vector3(x, y, z) };
+    visageDe(vend.userData.avatar?.group).then((v) => { if (!v) return; const w = O.salle.localToWorld(new THREE.Vector3(x, y, z)); setTimeout(() => v.regarder(() => w), 250); setTimeout(() => v.regarder(() => ctx.camera?.position ?? null), 2300); }).catch(() => {});
+  }
+  let marque = null; const _d = new THREE.Vector3(), _s = new THREE.Vector3();
+  const gestes = (dt) => {
+    if (marque?.visible) { const u = marque.userData, p = ctx.playerPos(), [a, c] = local(p.x, p.z); u.t += dt; marque.rotation.y += dt * 2; marque.position.y = u.y + 0.05 * Math.sin(u.t * 3); if (u.t > 25 || (u.t > 1.5 && Math.hypot(a - marque.position.x, c - marque.position.z) < 1.1) || ctx.boutiqueIci !== O) marque.visible = false; }
+    if (!geste) return; const g = corps(), G0 = geste; if (O.occupe) { geste = null; return; } // (il a les mains prises)
+    G0.t += dt; const fin = G0.t > 3.4, k = Math.min(1, dt * 7); g.rotation.y += ((fin ? G0.cap0 : G0.cap) - g.rotation.y) * k;
+    if (fin) { g.userData.mains = null; if (G0.t > 4.4) { g.rotation.y = G0.cap0; geste = null; } return; }
+    if (G0.t < 0.25) return;
+    g.updateMatrix(); _d.copy(G0.but).applyMatrix4(g.matrix.clone().invert()); const s = _d.x >= 0 ? 1 : -1; _d.sub(_s.set(0.19 * s, 1.42, 0)).normalize();
+    const m = [0.19 * s + _d.x * 0.54, 1.42 + _d.y * 0.54, _d.z * 0.54, _d.x, _d.y, _d.z], h = -_d.y, n = Math.hypot(_d.x * h, 1 + _d.y * h, _d.z * h); // (pouce en l'air)
+    g.userData.mains = { [s > 0 ? 'r' : 'l']: [...m, (_d.x * h) / n, (1 + _d.y * h) / n, (_d.z * h) / n], ouvertes: true };
+  };
+  const O = { id: b.id, lieux: {}, gestes, x: b.x, z: b.z, b, G, fond, monde, local, dedans, porte: { c: cp, w: PW }, dire, salle: null };
   /** point d'interaction dans la salle */
-  O.point = (x, y, z, r, label, action, when) => { const [wx, wz] = monde(x, z), it = { x: wx, z: wz, y: b.sol + y, r, label, action, when: () => { const p = ctx.playerPos?.(); return !!p && dedans(p) && (!when || when()); } }; ctx.interactables.push(it); return it; };
+  O.montrer = montrer; O.demander = orienter;
+  O.point = (x, y, z, r, label, action, when, libre = false) => { const [wx, wz] = monde(x, z), it = { x: wx, z: wz, y: b.sol + y, r, label, action, when: () => { if (O.occupe && !libre) return false; const p = ctx.playerPos?.(); return !!p && dedans(p) && (!when || when()); } }; ctx.interactables.push(it); return it; };
   O.meubler = () => {
     const salle = O.salle = new THREE.Group(); salle.name = `boutique-${b.id}-salle`;
     const lampes = []; { const nx = Math.max(2, Math.round((x1 - x0) / 2.6)), nz = Math.max(2, Math.round(b.prof / 2.4)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) lampes.push([x0 + ((x1 - x0) * (i + 0.5)) / nx, PLAF - 0.05, -EP + ((Z + EP) * (j + 0.5)) / nz]); }
@@ -142,19 +173,28 @@ function creer(ctx, b, notify) {
     const nappe = (a, u, v, marque, pas = 1.25, t = 0xffffff, k = 1) => { const lu = Math.hypot(...u), lv = Math.hypot(...v), n = Math.max(1, Math.round(lu / pas)), m = Math.max(1, Math.round(lv / pas)), P = (i, j) => [0, 1, 2].map((q) => a[q] + (u[q] * i) / n + (v[q] * j) / m); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) D.quad([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], MARQUES[marque], t, k); };
     const l = x1 - x0, p = b.prof, h = PLAF;
     nappe([x0, 0, -0.16], [l, 0, 0], [0, 0, -p + 0.16], S.sol, S.sol === 'damier' ? 1.6 : 1.5); nappe([x0, h, Z], [l, 0, 0], [0, 0, p - 0.16], 'enduit', 1.6, 0xffffff, 1.15);
-    nappe([x0, 0, Z], [l, 0, 0], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x0, 0, -0.16], [0, 0, -p + 0.16], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x1, 0, Z], [0, 0, p - 0.16], [0, h, 0], S.mur, 1.25, S.teinteMur);
+    const at = S.atelier && [x0 + S.atelier[0] - S.atelier[1] / 2, x0 + S.atelier[0] + S.atelier[1] / 2, S.atelier[2]];
+    for (const [a, c, y] of at ? [[x0, at[0], 0], [at[1], x1, 0], [at[0], at[1], at[2]]] : [[x0, x1, 0]]) nappe([a, y, Z], [c - a, 0, 0], [0, h - y, 0], S.mur, 1.25, S.teinteMur); nappe([x0, 0, -0.16], [0, 0, -p + 0.16], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x1, 0, Z], [0, 0, p - 0.16], [0, h, 0], S.mur, 1.25, S.teinteMur);
     const face = (a, c, y2, y3) => { if (c - a > 0.02 && y3 - y2 > 0.02) nappe([c, y2, -EP], [a - c, 0, 0], [0, y3 - y2, 0], 'enduit', 1.25, S.teinteMur, 0.9); };
     let t = x0; for (const [a, c, bas] of [...baies.map(([a, c]) => [a, c, VB]), [porte[0], porte[1], 0]].sort((q, r) => q[0] - r[0])) { face(t, a, 0, h); face(a, c, VH, h); if (bas) { face(a, c, 0, bas); D.boite(a, c, bas - 0.03, bas, -EP - 0.16, -0.1, S.bois, { k: 1.3 }); } t = c; } face(t, x1, 0, h);
     for (const [xx, s] of [[porte[0], 1], [porte[1], -1]]) { const e = xx + s * 0.05; for (const [q, r, y2, y3] of [[-EP - 0.8, -EP, 0.02, 0.32], [-EP - 0.8, -EP, 2.2, 2.32], [-EP - 0.8, -EP - 0.72, 0.32, 2.2], [-EP - 0.08, -EP, 0.32, 2.2]]) D.boite(e - 0.02, e + 0.02, y2, y3, q, r, S.bois, { k: 1.4 }); Ve.quad([[e, 0.32, -EP - 0.05], [e, 0.32, -EP - 0.75], [e, 2.2, -EP - 0.75], [e, 2.2, -EP - 0.05]]); D.boite(e + s * 0.05 - 0.012, e + s * 0.05 + 0.012, 0.95, 1.35, -EP - 0.72, -EP - 0.69, 0xc9a548); }
     for (const [a, , c] of lampes) { D.boite(a - 0.34, a + 0.34, PLAF - 0.05, PLAF, c - 0.06, c + 0.06, 0xffffff, { k: 3, sans: 'H' }); }
-    for (const [q, r, s2, t2] of [[x0, x1, Z, Z + 0.02], [x0, x0 + 0.02, Z, -EP], [x1 - 0.02, x1, Z, -EP]]) D.boite(q, r, 0, 0.12, s2, t2, S.bois, { k: 1.2 });
+    for (const [q, r, s2, t2] of [...(at ? [[x0, at[0], Z, Z + 0.02], [at[1], x1, Z, Z + 0.02]] : [[x0, x1, Z, Z + 0.02]]), [x0, x0 + 0.02, Z, -EP], [x1 - 0.02, x1, Z, -EP]]) D.boite(q, r, 0, 0.12, s2, t2, S.bois, { k: 1.2 });
 
     const poser = (look, avatar, x, z, yaw, opt = {}) => { const hum = buildHuman(look), g = hum.group; g.userData.hum = hum; g.position.set(x, opt.y ?? 0, z); g.rotation.y = yaw; salle.add(g); swapForAvatar(ctx, g, avatar, { interieur: true, exact: true, ...opt }); return g; };
     const kit = { THREE, ctx, O, D, Ve, bloc, nappe, MARQUES, x0, x1, Z, EP, PLAF, salle, mats: M, audio, notify, mesh, baies, porte, VB, dire, atelier, lum, buildAvatar,
       // un tableau / une affiche : centre, largeur, hauteur, sur quel mur ('fond', 'g', 'd')
       cadre(marque, mur, c, y, w, hh, bord = 0x2a201a, k = 1.2) { for (const [e, d, m, tt] of [[0.035, 0.02, 'blanc', bord], [0, 0.028, marque, 0xffffff]]) { const a = w / 2 + e, y2 = y - hh / 2 - e, y3 = y + hh / 2 + e; D.quad(mur === 'fond' ? [[c - a, y2, Z + d], [c + a, y2, Z + d], [c + a, y3, Z + d], [c - a, y3, Z + d]] : mur === 'g' ? [[x0 + d, y2, c + a], [x0 + d, y2, c - a], [x0 + d, y3, c - a], [x0 + d, y3, c + a]] : [[x1 - d, y2, c - a], [x1 - d, y2, c + a], [x1 - d, y3, c + a], [x1 - d, y3, c - a]], MARQUES[m], tt, k); } },
-      vendeur(x, z, yaw, opt = {}) { const g = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar) }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
-      parler(x, z, r = 2.1) { O.point(x, 1.35, z, r, `E — Parler à ${W.nom.split(',')[0]}`, () => { if (!ctx.talkTo?.(`boutique_${b.id}`, { title: W.nom, emoji: W.emoji, timbre: W.timbre, sansMission: true, salut: () => replique('salut'), fallback: () => replique('salut').texte })) dire('salut'); }); },
+      at, visage: () => visageDe(vend?.userData.avatar?.group),
+      vendeur(x, z, yaw, opt = {}) { const g = vend = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar) }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
+      parler(x, z, r = 2.1) {
+        const boutons = (DEMANDES[b.id] ?? []).filter((d) => d.bouton).map((d) => ({ label: d.bouton[EN ? 1 : 0], run: () => orienter(d) }));
+        O.point(x, 1.35, z, r, `E — Parler à ${W.nom.split(',')[0]}`, () => {
+          if (ctx.talkTo?.(`boutique_${b.id}`, { title: W.nom, emoji: W.emoji, timbre: W.timbre, sansMission: true, salut: () => replique('salut'), fallback: () => replique('salut').texte, demandes: boutons, demande: (t) => { const d = demande(b.id, t); return d && (() => orienter(d)); } })) return;
+          if (state.overlayOpen) return; // sans modèle de langue : les demandes, au bouton
+          dire('salut'); ouvrirChoix({ titre: `${W.emoji} ${W.nom}`, options: boutons.map((d) => ({ label: d.label, action: d.run })), annuler: EN ? 'Just looking' : 'Je regarde seulement' });
+        });
+      },
       poser };
     O.dire = dire; O.animer = MEUBLES[b.id](kit) ?? null;
     salle.add(mesh(D.fin(), M.dedans, `boutique-${b.id}-dedans`)); const gv = Ve.fin(); if (gv.attributes.position.count) salle.add(mesh(gv, M.verre, `boutique-${b.id}-verre`, { renderOrder: 2 }));

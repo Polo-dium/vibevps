@@ -15,6 +15,8 @@ import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
 import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import { habillerArme } from './armesGlb.js';
+import { majPierre, poserPierre } from '../world/pierre.js';
+import { pierreDe } from '../../../shared/sertissage.js';
 import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
@@ -31,7 +33,7 @@ const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0, neigeSous = null } = {}) {
   const remotes = new Map();
 
-  function spawn(id, name, p, ry, so = 0, bj = 0, bot = false) {
+  function spawn(id, name, p, ry, so = 0, bj = 0, bot = false, st = 0) {
     if (remotes.has(id)) return;
     const baseColor = hashColor(name);
     const human = buildHuman({
@@ -72,7 +74,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
     remotes.set(id, {
       bot, tn: 0, // tn : tenue (shared/tenues.js)
-      human, name, baseColor, bubble, nameplate, team: -1, so, bj, // so : foulard de soie (shared/canuts.js) ; bj : bijoux de cristal (shared/cristaux.js)
+      human, name, baseColor, bubble, nameplate, team: -1, so, bj, st, // st : pierres serties sur ses lames (shared/sertissage.js) ; so : foulard de soie (shared/canuts.js) ; bj : bijoux de cristal (shared/cristaux.js)
       buffer: [{ t: performance.now() / 1000, p, ry }],
       flashUntil: 0,
       bubbleUntil: 0,
@@ -88,8 +90,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     const r = remotes.get(id); r.tn = tn; if (!avatarsEnabled()) return;
     visage(buildAvatar(tenueDe(tn).avatar, { exact: true }), tenueDe(tn).avatar, r.name).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
   }
-  function tenue(id, { m, bj }) { // ce qu'il porte a changé
+  function tenue(id, { m, bj, st }) { // ce qu'il porte a changé
     const r = remotes.get(id);
+    if (r && st != null) { r.st = st; if (r.weapon) majPierre(r.weapon, pierreDe(st, WEAPON_IDS[r.weaponCode - 1])); }
     if (r && bj != null) { r.bj = bj; mettreBijoux(r.human, bj); }
     if (r && m != null) foulard(id, m);
   }
@@ -267,9 +270,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   });
 
   net.on('hello', (msg) => {
-    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj, pl.bot);
+    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj, pl.bot, pl.st);
   });
-  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj, msg.bot));
+  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj, msg.bot, msg.st));
   net.on('soie', (msg) => tenue(msg.id, msg)); // une soie, un bijou gagné ou choisi
   net.on('pleave', (msg) => remove(msg.id));
   net.on('hp', (msg) => {
@@ -471,7 +474,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
         const wid = WEAPON_IDS[wpnCode - 1];
         if (wid) {
-          r.weapon = buildWeaponModel(wid); habillerArme(r.weapon, wid, { loin: true });
+          r.weapon = poserPierre(buildWeaponModel(wid), wid); majPierre(r.weapon, pierreDe(r.st, wid)); habillerArme(r.weapon, wid, { loin: true });
           if (r.human.isAvatar) {
             r.weapon.position.set(0, 0, 0); // support déjà calé sur la main, pointé devant
             // lance et bouclier : le bouclier (réglé pour la vue subjective,
