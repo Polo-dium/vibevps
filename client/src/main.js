@@ -81,6 +81,7 @@ import { createParkour } from './world/parkour.js';
 import { createInvasion } from './world/invasion.js';
 import { createFishing } from './world/fishing.js';
 import { createPigeons } from './world/pigeons.js';
+import { animauxLyon, animauxPays } from './world/animaux/regions.js';
 import { createReflections } from './world/reflections.js';
 import { applySeason } from './world/seasons.js';
 import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
@@ -667,7 +668,8 @@ async function boot() {
     updatables: Object.assign([], { push(...f) { for (const q of f) q.nomBoite ??= `${(window.__etapes?.at(-1)?.[0] ?? '').replace(/…/g, '')} `; return Array.prototype.push.apply(this, f); } }), // animations du monde (eau, péniches, grande roue…) ; nées à telle étape (boiteNoire.js)
     pois: [], // points d'intérêt (remplis par le décor, révélés sur la carte M)
     env, // jour/nuit (lu par la météo, le marché de Noël…)
-    toast: (m) => ui.toast(m),
+    toast: (m, ms) => ui.toast(m, ms),
+    accroupi: () => controls.crouched, // (on approche les bêtes à couvert : world/animaux)
     worldBound: null,
     waterBands: null,
     env, // cycle jour/nuit lisible par le décor (halos de lampadaires…)
@@ -1867,6 +1869,7 @@ async function boot() {
   if (ctx.alpes) try { ctx.versChamonix = createVersChamonix(ctx, { controls, camera }); } catch (e) { console.warn('[vers Chamonix]', e); }
   // la vraie autoroute de Lyon à Chamonix, roulable (world/autoroute.js)
   if (ctx.alpes) try { ctx.autoroute = createAutoroute(ctx, { renderer, scene, camera, controls, qualite: () => quality.level }); if (ctx.autoroute) { ctx.autoroute.passage = createPassage(ctx, { controls }); ctx.chronoChamonix = createChronoChamonix(ctx, { controls, submitScore: (id, sc) => ctx.submitScore?.(id, sc) }); } } catch (e) { console.warn('[autoroute]', e); }
+  if (!VILLE) animauxPays(ctx); // vaches et moutons du pays autour de Lyon et des bords de l'autoroute
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // missiles guidés, alerte et leurres du Rafale et du Tigre (world/missiles.js)
@@ -2029,6 +2032,7 @@ async function boot() {
   // Pigeons des places, reflets dorés sur l'eau la nuit, et la SAISON
   // réelle appliquée d'un passage sur tous les verts de la ville.
   createPigeons(ctx);
+  if (!ctx.ville && osmData?.roads) animauxLyon(ctx, osmData); // chats, chiens en laisse, renards (world/animaux)
   createReflections(ctx);
   {
     const saison = applySeason(ctx);

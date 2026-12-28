@@ -4,11 +4,9 @@
 //     pleins), sur les prés et les alpages libres de neige ; marguerites et
 //     boutons d'or l'été, crocus au printemps, touffes blondes l'automne,
 //     rhododendrons entre 1 650 et 2 250 m ;
-//   - TROUPEAUX de vaches aux mêmes endroits chez tous (hachage).
+//   (les troupeaux : world/animaux)
 // Rien l'hiver. Palier Bas : champ plus court.
 import * as THREE from 'three';
-import { Maille } from './aiguilleOutils.js';
-import { lodInstances } from '../render/instlod.js';
 
 const hash = (x, z, s = 0) => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 974634777)) | 0;
@@ -23,7 +21,7 @@ const FLEURS = {
   automne: [[0.6, [0.42, 0.24, 0.55]], [1, [0.62, 0.42, 0.16]]],
 };
 
-export function buildPrairie(ctx, { H, landAt, season, normalAt, roads }) {
+export function buildPrairie(ctx, { H, landAt, season, normalAt }) {
   const detail = ctx.detail ?? 'moyen';
   const R = detail === 'eleve' ? 40 : detail === 'bas' ? 18 : 30, PAS = detail === 'eleve' ? 0.52 : detail === 'bas' ? 0.7 : 0.58;
   const MAX = Math.ceil((Math.PI * R * R) / (PAS * PAS) * 1.05), MAXF = Math.ceil(MAX * 0.22);
@@ -117,50 +115,7 @@ export function buildPrairie(ctx, { H, landAt, season, normalAt, roads }) {
     if (W) { const t0 = performance.now(); do semer(); while (W.j <= N && performance.now() - t0 < 2); if (W.j > N) montrer(); }
   });
 
-  // ---------- troupeaux : prés de la vallée et alpages, jamais sur une route
-  const vaches = [];
-  const rue = (x, z) => { for (const r of roads ?? []) { if (r.t) continue; for (let i = 0; i + 1 < r.p.length; i += 2) if (Math.abs(r.p[i] - x) < 14 && Math.abs(r.p[i + 1] - z) < 14) return true; } return false; };
-  const C = 620, nC = 11;
-  for (let cj = -nC; cj < nC; cj++) for (let ci = -nC; ci < nC; ci++) {
-    if (hash(ci, cj, 21) > 0.42 || vaches.length > 420) continue;
-    for (let e = 0; e < 5; e++) {
-      const x = (ci + hash(ci, cj, 30 + e)) * C, z = (cj + hash(ci, cj, 40 + e)) * C, L = landAt(x, z), y = H(x, z);
-      if (!L || y > 2150 || L.forest > 0.1 || L.town > 0.15 || L.rock > 0.2 || L.water > 0.05 || L.glacier > 0.05 || normalAt(x, z, 12)[1] < 0.9 || ctx.montagne.neigeAt(x, z) > 0.1 || rue(x, z)) continue;
-      const n = 4 + Math.floor(hash(ci, cj, 22) * 7), cap = hash(ci, cj, 23) * 6.28;
-      for (let k = 0; k < n; k++) {
-        const a = hash(ci * 31 + k, cj, 24) * 6.28, r = 4 + hash(ci, cj * 31 + k, 25) * 20, vx = x + Math.cos(a) * r, vz = z + Math.sin(a) * r, l = landAt(vx, vz);
-        if (!l || l.forest > 0.2 || l.town > 0.2 || l.water > 0.05 || normalAt(vx, vz, 6)[1] < 0.84 || rue(vx, vz) || vaches.some((o) => Math.hypot(o.x - vx, o.z - vz) < 2.6)) continue;
-        vaches.push({ x: vx, z: vz, yaw: cap + (hash(ci + k, cj, 26) - 0.5) * 2.2, broute: hash(ci, cj + k, 27) < 0.66 });
-      }
-      break;
-    }
-  }
-  const geoVache = (broute) => { // tarine : robe fauve, extrémités sombres, cloche
-    const m = new Maille(), fa = [0.36, 0.17, 0.065], cl = [0.52, 0.32, 0.17], so = [0.035, 0.028, 0.024], or = [0.62, 0.42, 0.08];
-    const E = (x, y, z, a, b, c, col, rx = 0) => m.geometrie(new THREE.SphereGeometry(1, 9, 7), new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(a, b, c)), col);
-    E(0, 1.02, 0.05, 0.36, 0.36, 0.86, fa); E(0, 0.86, 0.1, 0.33, 0.28, 0.66, cl); E(0, 1.1, 0.72, 0.29, 0.28, 0.27, fa);
-    const [ty, tz, cy, cz, rx] = broute ? [0.36, -1.28, 0.78, -0.98, 0.95] : [1.3, -1.25, 1.2, -0.92, -0.35];
-    E(0, cy, cz, 0.16, 0.2, 0.36, fa, rx); E(0, ty, tz, 0.13, 0.15, 0.24, fa, broute ? 0.9 : 0.25); E(0, ty - 0.07, tz - (broute ? 0.1 : 0.2), 0.1, 0.09, 0.09, so);
-    for (const s of [-1, 1]) { m.barre([s * 0.08, ty + 0.12, tz + 0.05], [s * 0.2, ty + 0.27, tz + 0.02], 0.035, [0.7, 0.66, 0.55]); E(s * 0.17, ty + 0.07, tz + 0.08, 0.09, 0.03, 0.05, fa); for (const z of [-0.52, 0.62]) { m.barre([s * 0.19, 0.85, z], [s * 0.18, 0.08, z], 0.13, fa); m.barre([s * 0.18, 0.1, z], [s * 0.18, 0, z], 0.14, so); } }
-    m.barre([0, 1.15, 0.94], [0, 0.45, 1.02], 0.045, so); E(0, cy - 0.24, cz - 0.02, 0.07, 0.08, 0.07, or); E(0, 0.62, 0.42, 0.13, 0.1, 0.15, [0.62, 0.42, 0.36]);
-    return m.geo();
-  };
-  const vm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  vm.defines = { NO_SNOW: '' };
-  for (const b of [true, false]) {
-    const l = vaches.filter((e) => e.broute === b);
-    if (!l.length) continue;
-    const im = new THREE.InstancedMesh(geoVache(b), vm, l.length);
-    l.forEach((e, k) => {
-      const y = H(e.x, e.z), n = normalAt(e.x, e.z, 1.5);
-      q.setFromUnitVectors(Y, v.set(n[0], n[1], n[2])).multiply(new THREE.Quaternion().setFromAxisAngle(Y, e.yaw));
-      im.setMatrixAt(k, m4.compose(v.set(e.x, y - 0.03, e.z), q, s.setScalar(0.94 + hash(k, 3, 28) * 0.14)));
-      ctx.colliders.push({ minX: e.x - 1.1, maxX: e.x + 1.1, minZ: e.z - 1.1, maxZ: e.z + 1.1, minY: y - 0.3, maxY: y + 1.4, obb: [e.x, e.z, e.yaw, 0.95, 0.36] });
-    });
-    im.castShadow = true; im.name = 'vaches-alpage';
-    ctx.scene.add(im);
-    lodInstances(im, { maxD: 420 });
-  }
-  ctx.montagne.prairie = { herbe, fleurs, vaches };
+  // (les troupeaux : world/animaux, vraies bêtes qui broutent, marchent et s'écartent)
+  ctx.montagne.prairie = { herbe, fleurs };
   return ctx.montagne.prairie;
 }

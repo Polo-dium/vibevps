@@ -67,6 +67,8 @@ export function createAutoroute(ctx, { renderer, scene, camera, controls, qualit
     const pieds = ctx.solY; return T.pose(o.s, o.d, o.p, pieds === undefined ? undefined : pieds, A.sousTerre);
   };
   ctx.terrainHeight = (x, z) => poser(x, z) ?? sol0(x, z);
+  /** un arbre à moins de 9 m (troupeaux : animaux/regions.js) */
+  A.boise = (x, z, s) => { const L = morceaux.get(Math.floor(s / (T.km * T.pas)))?.arb; if (!L) return false; let n = 0; for (let i = 0; i < L.length; i += 7) if (Math.abs(L[i] - x) < 14 && Math.abs(L[i + 2] - z) < 14 && ++n > 1) return true; return false; };
   A.dansTunnel = (x, z) => { if (!A.sousTerre || A.etat !== 'pret') return false; const o = projeter(x, z, {}); return !!o && T.tunnel(o.s) && T.tube(o.d, o.p) !== 0; };
   { const avant = ctx.dansTunnel; ctx.dansTunnel = (x, z) => A.dansTunnel(x, z) || !!avant?.(x, z); }
   /** hors de la ville et sur le ruban : pas de mur invisible, mais on ne quitte pas les abords à pied */

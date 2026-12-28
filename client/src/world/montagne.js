@@ -41,6 +41,7 @@ import { toitDeQuai } from './garesCham.js';
 import { buildAiguille } from './aiguilleMidi.js';
 import { buildWingsuit } from './wingsuit.js';
 import { buildPrairie } from './prairie.js';
+import { animauxMontagne } from './animaux/regions.js';
 import { buildCristaux } from './cristaux.js';
 import { buildCristalliere } from './cristalliere.js';
 
@@ -1266,6 +1267,7 @@ export async function buildMontagne(ctx, data) {
   try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
   try { if (data.ville !== 'route') buildWingsuit(ctx, H); } catch (e) { console.warn('[wingsuit]', e); }
   try { if (!hiver) buildPrairie(ctx, { H, landAt, season, snowLine, normalAt, roads: data.roads }); } catch (e) { console.warn('[prairie]', e); }
+  animauxMontagne(ctx, { H, landAt, season, data }); // chamois, bouquetins, biches, vaches…
   try { if (hiver && data.ville !== 'route') buildGuirlandes(ctx, data, H, landAt); } catch (e) { console.warn('[guirlandes]', e); }
   try { if (data.ville !== 'route') buildLampesBourg(ctx, data, H, landAt); } catch (e) { console.warn('[lampes]', e); }
   // fours à cristaux du jour (cristaux.js), et la boutique de Séraphine (cristalliere.js)
