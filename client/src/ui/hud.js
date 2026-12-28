@@ -1,3 +1,5 @@
+import { adopter, ouvrirCompte, recharger } from './compte.js';
+import { boutonGoogle, envoyerJeton } from '../compte/google.js';
 import { scoreText } from '../../../shared/choulans.js';
 import { state, apiFetch } from '../state.js';
 import { EN, setLang } from '../i18n.js';
@@ -547,16 +549,24 @@ export function createUi() {
     let me = null;
     const saved = localStorage.getItem('vibevps_auth');
     if (saved) {
-      try {
-        state.auth = JSON.parse(saved);
-        me = await apiFetch('/me');
+      try { state.auth = JSON.parse(saved); } catch { state.auth = null; }
+      // (le serveur redémarre à chaque mise à jour : une panne passagère ne doit JAMAIS faire oublier le compte)
+      for (let essai = 0; state.auth && !me && essai < 4; essai++) {
+        try {
+          me = await apiFetch('/me');
+        } catch (e) {
+          if (e.status === 401) { state.auth = null; break; } // le serveur ne connaît pas ce joueur
+          if (e.status === 403) break; // suspendu : la connexion au monde l'explique
+          await new Promise((ok) => setTimeout(ok, 700 * (essai + 1)));
+        }
+      }
+      if (!state.auth) localStorage.removeItem('vibevps_auth');
+      else if (!me) me = { name: state.auth.name, protected: true, horsLigne: true };
+      else {
         state.isAdmin = Boolean(me.admin);
         state.inventory = Array.isArray(me.inventory) ? me.inventory : [];
         state.arsenalQuest = Number(me.arsenalQuest) || 0;
         state.age16 = Boolean(me.age16);
-      } catch {
-        state.auth = null;
-        localStorage.removeItem('vibevps_auth');
       }
     }
 
@@ -591,12 +601,7 @@ export function createUi() {
             <button id="home-play">▶ JOUER</button>
             <div class="home-links">
               <a href="#" id="home-switch">changer de compte</a>
-              <a href="#" id="home-protect">🔒 protéger mon pseudo</a>
-            </div>
-            <div id="home-pinrow" class="hidden">
-              <input type="password" id="home-newpin" aria-label="Nouveau code secret" autocomplete="new-password" placeholder="Choisis un code secret (4 car. min)" maxlength="24">
-              <div class="err" id="home-pinerr"></div>
-              <button id="home-pinsave">ENREGISTRER LE CODE</button>
+              <a href="#" id="home-protect">🔒 protéger mon compte</a>
             </div>
           </div>
           <div id="home-form" class="hidden">
@@ -606,6 +611,7 @@ export function createUi() {
             sur n'importe quel appareil, personne ne peut te le piquer.</p>
             <div class="err" id="name-err"></div>
             <button id="name-go">ENTRER DANS LA VILLE</button>
+            <div id="home-google"></div>
           </div>
           <button class="ghost" id="home-invite">🔗 Inviter des gones à jouer</button>
           ${window.lyonDesktop ? '<button class="ghost" id="home-quit" title="Quitter le jeu">🚪 Quitter</button>' : ''}
@@ -632,32 +638,13 @@ export function createUi() {
         const play = overlay.querySelector('#home-play');
         play.textContent = `▶ JOUER — ${me.name}`;
         play.onclick = () => done(state.auth);
-        // Déjà protégé : on n'affiche pas le lien code secret
-        if (me.protected) overlay.querySelector('#home-protect').classList.add('hidden');
-        overlay.querySelector('#home-protect').onclick = (e) => {
-          e.preventDefault();
-          overlay.querySelector('#home-pinrow').classList.toggle('hidden');
-          setTimeout(() => overlay.querySelector('#home-newpin').focus(), 30);
-        };
-        overlay.querySelector('#home-pinsave').onclick = async () => {
-          const pinErr = overlay.querySelector('#home-pinerr');
-          pinErr.textContent = '';
-          try {
-            await apiFetch('/me/pin', {
-              method: 'POST',
-              body: JSON.stringify({ pin: overlay.querySelector('#home-newpin').value }),
-            });
-            overlay.querySelector('#home-pinrow').classList.add('hidden');
-            overlay.querySelector('#home-protect').classList.add('hidden');
-            toast('🔒 Pseudo protégé ! Retiens bien ton code secret.');
-          } catch (e2) {
-            pinErr.textContent = e2.message;
-          }
-        };
+        if (me.protected) overlay.querySelector('#home-protect').textContent = '👤 mon compte';
+        overlay.querySelector('#home-protect').onclick = (e) => { e.preventDefault(); ouvrirCompte(toast); };
         overlay.querySelector('#home-switch').onclick = (e) => {
           e.preventDefault();
           resumeEl.classList.add('hidden');
           formEl.classList.remove('hidden');
+          montrerGoogle();
           setTimeout(() => input.focus(), 30);
         };
       } else {
@@ -667,20 +654,32 @@ export function createUi() {
 
       overlay.querySelector('#home-invite').onclick = () => invite();
 
+      // la progression du compte arrive sur cet appareil : le jeu l'a déjà lue, on recharge une fois
+      const entrer = async (reponse) => {
+        const { auth, neuf } = await adopter(reponse, { apporter: Boolean(me) && !me.protected });
+        state.isAdmin = false;
+        if (neuf) recharger(); else done(auth);
+      };
+      let jeton = null; // Google a répondu, il ne manque que le pseudo
+      const parGoogle = async (j) => {
+        err.textContent = ''; jeton = j;
+        try {
+          const rep = await envoyerJeton(j, { pseudo: input.value.trim() || undefined });
+          if (rep.nouveau) { err.textContent = 'Google, c’est bon ! Choisis ton pseudo, puis entre dans la ville.'; pinInput.classList.add('hidden'); input.focus(); return; }
+          await entrer(rep);
+        } catch (e) { err.textContent = e.message; if (e.status === 401) jeton = null; }
+      };
+      const montrerGoogle = () => { state.auth = null; boutonGoogle(overlay.querySelector('#home-google'), parGoogle); };
+      if (!me) montrerGoogle();
+
       const go = async () => {
         err.textContent = '';
+        if (jeton) return void parGoogle(jeton);
         try {
-          const response = await apiFetch('/register', {
+          entrer(await apiFetch('/register', {
             method: 'POST',
             body: JSON.stringify({ name: input.value, pin: pinInput.value }),
-          });
-          const { inventory = [], arsenalQuest = 0, ...auth } = response;
-          state.auth = auth;
-          state.inventory = Array.isArray(inventory) ? inventory : [];
-          state.arsenalQuest = Number(arsenalQuest) || 0;
-          state.isAdmin = false;
-          localStorage.setItem('vibevps_auth', JSON.stringify(auth));
-          done(auth);
+          }));
         } catch (e) {
           err.textContent = e.message;
         }

@@ -2272,3 +2272,12 @@ body.aircraft-touch-mode :is(#hud-xp, #hud-daily) { display: none; }
 body.aircraft-touch-mode #hud-hp { bottom: auto; top: calc(104px + env(safe-area-inset-top)); }
 /* jumelles : rien du jeu dans les oculaires */
 body.jumelles :is(#touch-actions, #prompt, .pastille, #crosshair, #hud-hp, #hud-xp, #hud-daily, #hud-compass, #hud-ammo, #hud-quest) { visibility: hidden !important; }
+
+/* mon compte (ui/compte.js) */
+.compte-panel { width: min(420px, 92vw); max-height: 92vh; overflow: auto; }
+.compte-panel > * { margin-top: 8px; }
+.compte-panel button { width: 100%; }
+#cp-code, #cp-choix { display: flex; flex-direction: column; gap: 8px; }
+#cp-choix.hidden { display: none; }
+#cp-google, #home-google { display: flex; justify-content: center; min-height: 0; margin-top: 10px; }
+#cp-google.hidden { display: none; }

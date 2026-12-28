@@ -30,6 +30,6 @@ export async function apiFetch(path, options = {}) {
   if (state.auth?.token) headers.Authorization = `Bearer ${state.auth.token}`;
   const res = await fetch(`/api${path}`, { ...options, headers });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Erreur ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(body.error ?? `Erreur ${res.status}`), { status: res.status, corps: body });
   return body;
 }

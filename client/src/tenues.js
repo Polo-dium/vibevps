@@ -1,6 +1,6 @@
 // LA TENUE DU JOUEUR : ce qu'il porte, ce qu'il a gagné, le panneau pour en changer (shared/tenues.js). Le corps
 // (world/selfBody.js, killcam.js), les bras de la première personne (player/mains.js) et les autres joueurs
-// (`tn`, player/remotes.js) suivent. Gardé sur l'appareil : `lyon_tenue`, `lyon_tenues`.
+// (`tn`, player/remotes.js) suivent. Gardé avec le compte (shared/sauvegarde.js) : `lyon_tenue`, `lyon_tenues`.
 import { TENUES, codeTenue, tenueDe, silence, SILENCE } from '../../shared/tenues.js';
 import { state } from './state.js';
 import { porterMains } from './player/mains.js';
