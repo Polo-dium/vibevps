@@ -166,6 +166,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     if (vehicle.plane && vehicle.thirdPerson) { orbite.yaw = Math.atan2(Math.sin(orbite.yaw), Math.cos(orbite.yaw)); orbite.retour = true; } else { lookYaw = 0; lookPitch = 0; }
   }
   function addLook(dx, dy) {
+    if (vehicle?.regarder) { vehicle.regarder(dx, dy); return; } // (char : la tourelle suit le regard, chars.js)
     if (vehicle && !vehicle.plane && vehicle.thirdPerson) {
       // Poursuite : on tourne AUTOUR de la voiture ; la vue se replace seule en roulant
       lookYaw = Math.atan2(Math.sin(lookYaw - dx * 0.0032), Math.cos(lookYaw - dx * 0.0032));
@@ -339,8 +340,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
     const guard = waterGuard && !waterGuard(pos.x, pos.z, pos.y) ? (x, z) => waterGuard(x, z, pos.y) : null;
-    const allure = Math.hypot(v.vx, v.vz);
-    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...activeColliders, ...casse.proches(pos)] : activeColliders, guard, undefined, casse?.casser);
+    const allure = Math.hypot(v.vx, v.vz), libres = v.ecraser ? activeColliders.filter((b) => !(b.car && v.ecraser(b))) : activeColliders;
+    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...libres, ...casse.proches(pos)] : libres, guard, undefined, v.char && casse ? (b, w, p) => 0.2 * casse.casser(b, { ...w, vx: w.vx * 2.5, vz: w.vz * 2.5 }, p) : casse?.casser); // (un char couche arbres et mobilier sans presque ralentir)
     casse?.pousser(v, pos);
     if (touche) hitWall = true;
     // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec
@@ -608,7 +609,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         // main (dérapage ; simple frein sur un Vélo'v), K klaxon. Physique à
         // vitesse vectorielle et glisse : player/carPhysics.js
         const handbrake = active && (keys.has('Space') || touchHandbrake);
-        stepCar(v, dt, { fwd: active ? Math.max(-1, Math.min(1, fwd)) : 0, steer: active ? volant(strafe) : 0, handbrake });
+        (v.conduire ?? stepCar)(v, dt, { fwd: active ? Math.max(-1, Math.min(1, fwd)) : 0, steer: active ? volant(strafe) : 0, handbrake });
         if (active && keys.has('KeyK')) {
           if (!v._hornAt || performance.now() - v._hornAt > 350) {
             v._hornAt = performance.now();
@@ -696,6 +697,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       }
       v.poser?.(dt, pos); // (moto : machine, pilote et œil posés au même instant)
       const viewPos = v.remoteControl ? v.position : pos;
+      if (v.cadrer) { clearRcZoom(); v.cadrer(dt, camera, pos); return; }
       if (v.remoteControl && (v.camMode ?? 'sol') === 'sol') {
         // Vue d'aéromodélisme : la caméra reste dans les yeux du joueur
         // resté au sol avec la radiocommande, et suit le modèle du regard.
@@ -1234,7 +1236,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Accrochage venu d'ailleurs (trafic) : poussée + choc sur la voiture
     bumpVehicle(nx, nz, depth, other = 0) {
       const v = vehicle;
-      if (!v || v.plane || v.vx == null) return;
+      if (!v || v.plane || v.vx == null || v.char) return; // (un char ne se pousse pas)
       pos.x += nx * depth;
       pos.z += nz * depth;
       const hit = impactCar(v, nx, nz, { autre: other * 0.9, voiture: true }) + other * 0.3;
@@ -1305,6 +1307,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         const kind = vehicle.rig?.type ?? vehicle.kind;
         const vt = CAR_KINDS.indexOf(kind);
         if (vt >= 0) s.vt = vt;
+        if (vehicle.char) { s.vpx = Math.round(vehicle.tourelle * 1000) / 1000 || 0; s.vrz = Math.round(vehicle.elevation * 1000) / 1000 || 0; } // tourelle et canon
         const paint = vehicle.rig?.paint ?? vehicle.paint;
         if (typeof paint === 'number') s.vc = paint & 0xffffff;
       }

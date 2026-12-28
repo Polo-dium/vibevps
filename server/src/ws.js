@@ -215,7 +215,8 @@ export function setupWs(httpServer) {
         const aircraft = me.veh === 2 && msg.aircraft ? 1 : 0;
         // `s` : tir silencieux (silencieux monté : pas de point rouge au radar)
         // relayé aux joueurs à moins de 300 m (traceurs, sons : 120 m)
-        broadcastNear(me.p, 300, { t: 'shot', id, a, b, aircraft, s: msg.s ? 1 : undefined }, id);
+        const obus = msg.o && me.veh === 1 && me.vt === 10; // char (CAR_KINDS) : l'obus se voit et s'entend de loin
+        broadcastNear(me.p, obus ? 1500 : 300, { t: 'shot', id, a, b, aircraft, s: msg.s ? 1 : undefined, o: obus ? 1 : undefined }, id);
         return;
       }
 

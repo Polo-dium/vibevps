@@ -80,6 +80,8 @@ await page.evaluate(async () => {
     return c.toDataURL('image/jpeg', 0.85);
   };
   const WE = (await import('/src/player/weapon.js')).WEAPONS;
+  { const { RoomEnvironment } = await import('/node_modules/three/examples/jsm/environments/RoomEnvironment.js').catch(() => ({})); if (RoomEnvironment) scene.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; scene.environmentIntensity = 0.7; }
+  vue.update(0.016, false); await new Promise((f) => setTimeout(f, 4500)); // (l'AK en fichier remplace l'arme modelée, armesGlb.js)
 });
 const SUITES = {
   pompe: [[0.19, 0.28, 0.37, 0.5], 1],

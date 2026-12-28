@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createArms } from '/src/player/arms.js';
 import { buildWeaponModel } from '/src/player/weaponModels.js';
+import { habillerArme } from '/src/player/armesGlb.js';
 import { GRIPS } from '/src/player/weapon.js';
 import { POMPE, roquetteEcart, roquetteVisible, tubeLeve } from '/src/player/gestes.js';
 import { pivotize, createMeleeAnimator } from '/src/player/melee.js';
@@ -19,9 +20,9 @@ const arms = createArms(cam), holder = new THREE.Group(); cam.add(holder);
 const anim = createMeleeAnimator(cam);
 let cur = null;
 // (phase de rechargement du lance-roquettes : t 0..1 ; pompe ramenée : t 0..1)
-window.montrer = (id, t = null, coup = 0) => {
+window.montrer = async (id, t = null, coup = 0) => {
   if (cur) holder.remove(cur);
-  cur = pivotize(id, buildWeaponModel(id), GRIPS[id]); holder.add(cur);
+  cur = pivotize(id, buildWeaponModel(id), GRIPS[id]); await habillerArme(cur, id); holder.add(cur);
   const deux = id === 'akimbo' || id === 'dagues';
   holder.position.set(deux ? 0 : 0.26, -0.24, -0.45);
   holder.userData.grips = GRIPS[id]; holder.userData.pivots = cur.userData.pivots ?? null;
@@ -48,12 +49,12 @@ window.montrer = (id, t = null, coup = 0) => {
   const d = [[1, 0.1, 0.15], [-1, 0.1, -0.1], [-0.75, -0.45, -0.75]], pl = [[W / 2, H / 2], [0, 0], [W / 2, 0]];
   d.forEach((v, i) => { ext.position.copy(c).addScaledVector(new THREE.Vector3(...v).normalize(), 0.62); ext.lookAt(c); ext.updateMatrixWorld(); vue(pl[i][0], pl[i][1], W / 2, H / 2, ext); });
 };
-window.montrer(new URLSearchParams(location.search).get('arme') ?? 'ak');
+await window.montrer(new URLSearchParams(location.search).get('arme') ?? 'ak');
 // plus grand saut de l'avant-bras et de la main (degrés) entre deux instants d'un coup
-window.sauts = (id, coup) => {
+window.sauts = async (id, coup) => {
   let m = [0, 0, 0], av = null;
   for (let t = 0.02; t < 0.99; t += 0.02) {
-    window.montrer(id, t, coup);
+    await window.montrer(id, t, coup);
     const pv = cur.userData.pivots.R, bras = pv.children.at(-1), q = [bras, bras.children.find((c) => Math.abs(c.quaternion.w) < 0.99999) ?? bras, pv].map((o) => o.getWorldQuaternion(new THREE.Quaternion()));
     if (av) q.forEach((x, i) => { m[i] = Math.max(m[i], x.angleTo(av[i]) * 57.3); });
     av = q;

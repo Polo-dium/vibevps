@@ -16,7 +16,10 @@ const fait=async(sortie,noms,tc,tm)=>{const d=new Document(),buf=d.createBuffer(
 if(process.argv.includes('--habitacle')){await fait(S+'/hyper-cabine.glb',[['planche','planche'],['volant','volant'],['porte','porte'],['retro','retro']],2048,1024);process.exit()}
 if(process.argv.includes('--rafale')){await fait(S+'/rafale.glb',[['cellule','cellule'],['trainAv','trainAv'],['trainG','trainG']],2048,1024);await fait(S+'/rafale-loin.glb',[['loin','cellule']],1024,512);process.exit()}
 if(process.argv.includes('--tigre')){await fait(S+'/tigre.glb',['cellule','rotor','queue','canon'].map(n=>[n,n]),2048,1024);await fait(S+'/tigre-loin.glb',[['loin','cellule']],1024,512);process.exit()}
+if(process.argv.includes('--leclerc')){await fait(S+'/leclerc.glb',['caisse','tourelle','canon','galet','maillon'].map(n=>[n,n]),2048,1024);await fait(S+'/leclerc-loin.glb',[['loin-caisse','caisse'],['loin-tourelle','tourelle']],1024,512);process.exit()}
+if(process.argv.includes('--cockpit-tigre')){await fait(S+'/tigre-cockpit.glb',['cuve','manche','pas','siege'].map(n=>[n,n]),2048,1024);process.exit()}
 if(process.argv.includes('--cockpit')){await fait(S+'/rafale-cockpit.glb',['cuve','manche','manette','siege'].map(n=>[n,n]),2048,1024);process.exit()}
+if(process.argv.includes('--ak')){await fait(S+'/ak.glb',['corps','levier','chargeur'].map(n=>[n,n]),2048,1024);await fait(S+'/ak-loin.glb',[['loin','corps'],['chargeur_loin','chargeur']],512,256);await fait(S+'/balle.glb',[['douille','douille'],['ogive','ogive']],256,256);process.exit()}
 if(process.argv.includes('--gt')){await fait(S+'/gt.glb',['caisse','vitres','roue','garniture'].map(n=>[n,n]),2048,1024);await fait(S+'/gt-loin.glb',[['caisse_loin','caisse']],1024,512);process.exit()}
 await fait(S+'/hypersportive.glb',[['caisse','caisse'],['roueAv','roueAv'],['roueAr','roueAr']],2048,1024);
 await fait(S+'/hypersportive-loin.glb',[['caisse_loin','caisse']],1024,512);

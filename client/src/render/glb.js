@@ -37,3 +37,10 @@ export async function chargerGlb(url) {
   g.scene.traverse((o) => { if (o.isMesh) { reparer(o.geometry); m[o.name] = o; } });
   return m;
 }
+
+/** géométrie en mètres d'un maillage du fichier : la compression range les positions en entiers, avec une échelle sur le nœud */
+export function geometriePlate(o) {
+  o.updateWorldMatrix(true, false); const g = new THREE.BufferGeometry(), s = o.geometry; g.setIndex(s.index);
+  for (const k of ['position', 'normal', 'uv', 'tangent']) { const a = s.attributes[k]; if (!a) continue; const t = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) t[i * a.itemSize + c] = a.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(t, a.itemSize)); }
+  return g.applyMatrix4(o.matrixWorld);
+}

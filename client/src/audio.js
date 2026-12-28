@@ -759,6 +759,8 @@ export const audio = {
   },
 
   // Départ de roquette : whoosh soufflé (vol : roquette d'un autre, au loin)
+  /** canon de char (enregistré) ; de loin, sourd */
+  tirChar(vol = 1) { ensure(); if (!jouer('char-tir', { vol: 0.95 * vol, rate: 0.8 + 0.2 * vol, flou: 0.05 })) this.explosion(); },
   rocket(vol = 1) {
     ensure();
     if (jouer('roquette', { vol: 0.9 * vol })) return;
@@ -908,6 +910,12 @@ export const audio = {
         if (this._engine !== E || bufs.some((b) => !b)) return; const out = ctx.createGain(); out.gain.value = 1; out.connect(master); E.autoOut = out; E.hel = {};
         E.auto = [['dehors', 1.9], ['bord', 9]].map(([nom, duree], i) => { const s = ctx.createBufferSource(); s.buffer = bufs[i]; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + duree; const v = ctx.createGain(); v.gain.value = 0; s.connect(v).connect(out); s.start(0, 0.3); return (E.hel[nom] = { s, g: v }); });
       });
+      return;
+    }
+    if (kind === 'char') { // diesel au ralenti et chenilles qui roulent (deux boucles enregistrées), un grondement dessous
+      const osc = ctx.createOscillator(), osc2 = ctx.createOscillator(), filter = ctx.createBiquadFilter(), g = ctx.createGain(); osc.type = 'sawtooth'; osc2.type = 'triangle'; osc.frequency.value = 34; osc2.frequency.value = 17; filter.type = 'lowpass'; filter.frequency.value = 160; g.gain.setValueAtTime(0.0001, ctx.currentTime); osc.connect(filter); osc2.connect(filter); filter.connect(g).connect(master); osc.start(); osc2.start();
+      const E = this._engine = { kind, osc, osc2, filter, g, n: 0 };
+      Promise.all(['char-ralenti', 'char-roule', 'char-tir'].map((n) => echantillon(n))).then((bufs) => { if (this._engine !== E || !bufs[0] || !bufs[1]) return; const out = ctx.createGain(); out.gain.value = 1; out.connect(master); E.autoOut = out; E.auto = [6, 8].map((d, i) => { const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = bufs[i]; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + d; v.gain.value = 0; s.connect(v).connect(out); s.start(0, 0.3); return { s, g: v }; }); });
       return;
     }
     if (kind === 'deuxtemps') {
@@ -1088,6 +1096,10 @@ export const audio = {
       E.osc.frequency.setTargetAtTime(3 + 18.5 * n, t, 0.1); E.filter.frequency.setTargetAtTime(180 + 160 * c + 120 * k, t, 0.1); E.g.gain.setTargetAtTime(n * (0.05 + 0.075 * c) * (E.bord ? 0.75 : 1), t, 0.1); E.osc2.frequency.setTargetAtTime(180 + 720 * n, t, 0.3); E.whineGain.gain.setTargetAtTime(0.0035 * n, t, 0.2);
       if (E.hel) for (const [nom, v] of [['dehors', dehors * n * n * (0.42 + 0.34 * c)], ['bord', (E.bord ? 1 : 0) * n * (0.42 + 0.2 * c + 0.15 * k)]]) { E.hel[nom].g.gain.setTargetAtTime(v, t, 0.12); E.hel[nom].s.playbackRate.setTargetAtTime(0.55 + 0.42 * n + 0.05 * c, t, 0.15); }
       return;
+    }
+    if (this._engine.kind === 'char') { // k = vitesse, throttle = gaz (ou pivot)
+      const E = this._engine, t = ctx.currentTime, thr = Math.max(0, Math.min(1, Number(throttle) || 0)); E.n += (Math.max(k * 0.9, thr * 0.65) - E.n) * 0.06; E.osc.frequency.setTargetAtTime(32 + 34 * E.n, t, 0.1); E.osc2.frequency.setTargetAtTime(16 + 17 * E.n, t, 0.1); E.filter.frequency.setTargetAtTime(130 + 260 * E.n, t, 0.1); E.g.gain.setTargetAtTime(0.03 + 0.05 * E.n, t, 0.1);
+      if (E.auto) { const [a, b] = E.auto; a.g.gain.setTargetAtTime(0.75 + 0.35 * E.n, t, 0.1); a.s.playbackRate.setTargetAtTime(0.85 + 0.65 * E.n, t, 0.12); b.g.gain.setTargetAtTime(Math.min(1, k * 3) * (0.55 + 0.6 * k), t, 0.1); b.s.playbackRate.setTargetAtTime(0.72 + 0.5 * k, t, 0.12); } return;
     }
     if (this._engine.kind === 'deuxtemps') {
       // k = RÉGIME (0 ralenti → 1 plein régime), décidé par le variateur (motoneige.js)
