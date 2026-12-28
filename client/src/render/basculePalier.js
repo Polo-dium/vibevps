@@ -4,7 +4,7 @@ import { compilerLot } from './prechauffe.js';
 // Moyen la scène quitte la cible HDR pour l'écran : une AUTRE variante de chaque shader (sortie, ton). Elles se
 // compilaient toutes au premier dessin. Ici on les demande d'avance, ~3 ms par image, le pilote travaille en
 // parallèle, et le palier ne change qu'une fois tout prêt (ou au bout de `ATTENTE`).
-const PAR_IMAGE = 3, LOT = 24, ATTENTE = 30000;
+const PAR_IMAGE = 3, LOT = 8, ATTENTE = 30000;
 export function creerBascule({ renderer, scene, camera, quality, cible, soleil, presets = (n) => quality.presetDe(n) }) {
   let q = null, i = 0, progs = null, fin = null, t0 = 0; const B = { vers: null, stats: null };
   const annuler = B.annuler = () => { q = progs = fin = null; B.vers = null; };

@@ -150,3 +150,16 @@ function trier(e, p, force = false) {
   }
   if (e.im.frustumCulled && k) e.im.computeBoundingSphere();
 }
+
+// SÉRIES VIDES (28/12/2026) : une InstancedMesh à `count` 0 coûte quand même son dessin à three.js (programme, uniformes,
+// tampons) — une trentaine par image à Bellecour, ombres en plus. On la retire par son masque de calques (sa visibilité
+// appartient à d'autres) et on la rend à l'image même où elle se remplit.
+const suivies = [], caches = new WeakMap(); let relu = 0;
+export function masquerVides(scene, dt) {
+  if ((relu -= dt) <= 0) { relu = 3; suivies.length = 0; scene.traverse((o) => { if (o.isInstancedMesh) suivies.push(o); }); }
+  let n = 0;
+  for (const o of suivies) {
+    if (o.count === 0) { n++; if (o.layers.mask) { caches.set(o, o.layers.mask); o.layers.mask = 0; } } else if (o.layers.mask === 0 && caches.has(o)) { o.layers.mask = caches.get(o); caches.delete(o); }
+  }
+  return n;
+}

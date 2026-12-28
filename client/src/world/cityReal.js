@@ -1411,9 +1411,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     if (ctx.choulansPlan) ctx.terrainHeight = aplanirChoulans(ctx.choulansPlan, ctx.terrainHeight);
     // GRANDS AXES PENCHÉS EN TRAVERS (grandsAxes.js) : hors de Fourvière, déjà terrassée, et de La Choulans
     if (full && ctx.fourviere && !/[?&]axespenches/.test(location.search)) try {
-      const F = ctx.fourviere.rect, base = ctx.terrainHeight, dedans = (x, z) => x > F.x0 - 20 && x < F.x1 + 20 && z > F.z0 - 20 && z < F.z1 + 20;
+      const tA = performance.now(), F = ctx.fourviere.rect, base = ctx.terrainHeight, dedans = (x, z) => x > F.x0 - 20 && x < F.x1 + 20 && z > F.z0 - 20 && z < F.z1 + 20;
       const A = planAxes(data.roads ?? [], base, { passe: (x, z) => !!mask?.isWater(x, z), exclu: (r) => { for (let i = 0; i < r.p.length; i += 2) if (dedans(r.p[i], r.p[i + 1]) || ctx.choulansPlan?.dedans(r.p[i], r.p[i + 1], 6)) return true; return false; } });
-      if (A) { ctx.grandsAxes = A; ctx.terrainHeight = (x, z) => A.hauteur(x, z, base); }
+      if (A) { A.ms = Math.round(performance.now() - tA); ctx.grandsAxes = A; ctx.terrainHeight = (x, z) => A.hauteur(x, z, base); }
     } catch (e) { console.warn('grands axes :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     // ROUTES DES BOIS (21/12/2026) : une montée des collines sans aucune façade en vis-à-vis des deux
     // côtés (roadfit.js, `road.fd` infinis) gardait deux trottoirs de ville de 2 m — vues d'en haut, les
@@ -1945,7 +1945,7 @@ export function buildTerrainMesh(ctx, bound, data) {
     const H = SP ? (x, z) => SP.abaisse(x, z, H0(x, z) - (SP.pave(x, z) ? 0.12 : 0)) : H0;
     const n = affinerSol(geo, H, {
       rect: AX ? { x0: -bord, x1: bord, z0: -bord, z1: bord } : zF, zone: AX ? (x, z, d) => (x + d > zF.x0 && x < zF.x1 && z + d > zF.z0 && z < zF.z1) || AX.zone(x, z, d) : null,
-      trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!AX?.tresFin(x, z) || !!SP?.fin(x, z) || !!CH?.dedans(x, z, 2.2),
+      trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!SP?.fin(x, z) || !!CH?.dedans(x, z, 2.2),
       fin: (x, z) => F.fin(x, z) || !!AX?.fin(x, z) || !!CH?.dedans(x, z, 9) || !!SP?.pres(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
       evite: (x, z, d) => auQuai?.has(Math.round((z + size / 2) / d) * seg + Math.round((x + size / 2) / d)) || (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });

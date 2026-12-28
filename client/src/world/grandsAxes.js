@@ -66,7 +66,7 @@ export function presLoin(P) {
  *  araser, compté depuis le bord de la chaussée (0 : pas de butte). `H(d)` : le sol à d mètres du bord, `y` la chaussée */
 export function butte(H, y, max = 20) { let haut = false; for (let d = 1.5; d <= max; d += 1) { const h = H(d); if (h > y + 0.55) haut = true; else if (haut && h > -0.5 && Math.abs(H(d + 1.5) - h) < 0.5) return d + 0.5; } return 0; }
 
-/** à faire AVANT les immeubles et les rues : rend { hauteur(x, z), axes, zone, fin, tresFin, creux } ou null */
+/** à faire AVANT les immeubles et les rues : rend { hauteur(x, z), axes, zone, fin, creux } ou null */
 export function planAxes(roads, H0, { passe, exclu }) {
   const pris = []; let metres = 0;
   for (const r of roads) { if (r.w < 7 || r.t || r.b || r.ps || r.p.length < 4 || exclu(r)) continue; const d = devers(r, H0, passe); if (d.long > 12 && d.pire > 0.16) { pris.push(r); r.devers = d.pire; metres += d.long; } }
@@ -104,9 +104,16 @@ export function planAxes(roads, H0, { passe, exclu }) {
   return {
     plans, hauteur, metres: Math.round(metres), rues: pris.length,
     zone: (x, z, pas) => !!(pres(x, z) || pres(x + pas, z) || pres(x, z + pas) || pres(x + pas, z + pas)),
-    fin: (x, z) => !!pres(x, z)?.some((n) => { const p = plans[n].pres16(x, z); return p && p.d < plans[n].W[p.i] + plans[n].plat[p.l > 0 ? 1 : 0][p.i] + 5; }),
-    tresFin: (x, z) => !!pres(x, z)?.some((n) => { const P = plans[n], p = P.pres16(x, z); if (!p) return false; const c = p.l > 0 ? 1 : 0, b = P.W[p.i] + P.plat[c][p.i]; return p.d < b + 1.2 && p.d > b - 3 && P.raide[c][p.i]; }),
-    creux: (x, z) => { let m = 0; for (const n of pres(x, z) ?? []) { const p = plans[n].pres16(x, z); if (p) m = Math.max(m, 0.12 * borne((plans[n].W[p.i] + plans[n].plat[p.l > 0 ? 1 : 0][p.i] - p.d) / 0.7, 0, 1)); } return m; },
+    fin: (x, z) => !!pres(x, z)?.some((n) => { const p = plans[n].pres16(x, z); return p && p.d < plans[n].W[p.i] + plans[n].plat[p.l > 0 ? 1 : 0][p.i] + 8; }),
+    // MAILLAGE du sol seulement (mailles de 3,75 m) : sous la chaussée 12 cm plus bas, et derrière un mur il ne remonte que
+    // 3,8 m plus loin — sinon le premier triangle traversait le mur ; la terre que l'on voit en haut est posée par `murs`
+    creux: (x, z) => {
+      let m = 0; for (const n of pres(x, z) ?? []) {
+        const P = plans[n], p = P.pres16(x, z); if (!p) continue; const c = p.l > 0 ? 1 : 0, d = p.d - P.W[p.i] - P.plat[c][p.i]; m = Math.max(m, 0.12 * borne(-d / 0.7, 0, 1));
+        if (!P.raide[c][p.i] || d <= 0) continue; const r = P.raccord[c][p.i], S = (v) => { const k = borne(v / r, 0, 1); return k * k * (3 - 2 * k); }, a = S(d), b = S(d - 3.8); if (a < 0.02 || b > 0.999) continue; m = Math.max(m, Math.max(0, hauteur(x, z) - P.Y[p.i]) * (1 - b / a));
+      }
+      return m;
+    },
   };
 }
 
@@ -119,7 +126,7 @@ export function mursAxes(ctx, A, H) {
     const r = murs(ctx, P, H, y0, M, 'axes'); T.metres += r.murs.mur; T.murs += r.colliders; reserves.push(r.reserve);
   }
   const avant = ctx.choulansReserve; ctx.choulansReserve = (x, z) => !!avant?.(x, z) || reserves.some((f) => f(x, z));
-  return { ...T, metres: Math.round(T.metres), penches: A.metres, rues: A.rues, axes: A.plans.length };
+  return { ...T, metres: Math.round(T.metres), penches: A.metres, rues: A.rues, axes: A.plans.length, ms: A.ms };
 }
 
 /** GLISSIÈRES entre deux chaussées : on raboute les morceaux qui se suivent ; une file de moins de `mini` mètres, ou

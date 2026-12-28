@@ -263,7 +263,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     }
   }
   const poids = qualite?.() === 'bas' ? 0.55 : qualite?.() === 'moyen' ? 0.8 : 1;
-  function trierTuiles(x, y, z) { for (const t of tuiles) { const d = Math.max(0, Math.hypot(t.tx - x, t.tz - z, y > 400 ? y * 0.8 : 0) - TUILE * 0.6), k = d / poids; if (t.lyon) { const dx = Math.abs(t.tx - x) + TUILE / 2, dz = Math.abs(t.tz - z) + TUILE / 2; if (Math.hypot(dx, dz) < (ctx.viewDistance ?? 0) - TUILE_VILLE) { t.M.visible = false; continue; } } // (toute en vraie ville)
+  // au ras des rues, les maisons à plus de 5 km sont derrière les immeubles : 70 dessins par image pour rien (28/12/2026)
+  function trierTuiles(x, y, z) { const ras = !ctx.ville && y < 30 && Math.max(Math.abs(x), Math.abs(z)) < (ctx.worldBound ?? 0) - 500; for (const t of tuiles) { const d = Math.max(0, Math.hypot(t.tx - x, t.tz - z, y > 400 ? y * 0.8 : 0) - TUILE * 0.6), k = (d / poids) * (ras && !t.lyon ? 2.2 : 1); if (t.lyon) { const dx = Math.abs(t.tx - x) + TUILE / 2, dz = Math.abs(t.tz - z) + TUILE / 2; if (Math.hypot(dx, dz) < (ctx.viewDistance ?? 0) - TUILE_VILLE) { t.M.visible = false; continue; } } // (toute en vraie ville)
       const n = k < 1700 ? t.n : k < 4200 ? t.seuil[0] : k < 11000 ? t.seuil[1] : 0; t.M.visible = n > 0 && !cache; if (n) t.M.geometry.instanceCount = n; } for (const [M, a, b] of rubans) M.visible = Math.hypot(a - x, b - z) - 1450 < 3600 * poids; }
 
   // ---------- LYON VU DE LOIN (lyonLoin.js) : sol en photo sur le vrai relief, immeubles en pavés

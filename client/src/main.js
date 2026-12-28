@@ -93,7 +93,7 @@ import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
 import { createCasse } from './world/casse.js';
 import { createHeurts } from './world/heurts.js';
-import { updateInstanceLods, lodEntries, porteeAuSol } from './render/instlod.js';
+import { updateInstanceLods, lodEntries, porteeAuSol, masquerVides } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
 import { createHiFi } from './world/hifi.js';
@@ -3693,6 +3693,7 @@ async function boot() {
     // image tant que tout le décor n'est pas passé une fois au GPU — 2 s
     // après l'arrivée, pas dans l'arène ni en tournage
     if (cityShadows?.ready !== false && performance.now() - loopStart > 1500 && !state.tournage && !document.hidden && !ctx.inHiFi) ctx.carres?.update(); // (l'arène est à 20 km : la ville y reste prête)
+    masquerVides(scene, dt);
     bascule.image();
     if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > 2000) {
       prechauffeFond.step(controls.position);
