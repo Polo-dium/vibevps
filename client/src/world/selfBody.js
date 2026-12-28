@@ -1,55 +1,11 @@
 import { state } from '../state.js';
-import { buildAvatar, avatarsEnabled, avatarFor } from './avatars.js';
+import { buildAvatar, avatarsEnabled } from './avatars.js';
+import { suivreTenue, tenue } from '../tenues.js';
 import { mettreFoulard } from './soie.js';
 import { mettreBijoux } from './bijoux.js';
-import * as THREE from 'three';
-
-// MANCHE DU PERSONNAGE : un morceau de la texture de SON avant-bras, pour
-// que les bras de la vue subjective (arms.js) portent la même tenue que le
-// corps que voient les autres (treillis, blouson…). Rend { tex, cuff } ou null.
-function mancheDe(av) {
-  let best = null, bestN = 0, bestUV = null;
-  av.model.traverse((o) => {
-    if (!o.isSkinnedMesh) return;
-    const g = o.geometry, uv = g.attributes.uv, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-    const bi = o.skeleton?.bones.findIndex((b) => /R_Forearm$/i.test(b.name)) ?? -1;
-    if (!uv || !si || !sw || bi < 0) return;
-    const us = [], vs = []; let first = -1;
-    for (let i = 0; i < uv.count; i++) {
-      let w = 0;
-      for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === bi) w += sw.getComponent(i, c);
-      if (w > 0.7) { us.push(uv.getX(i)); vs.push(uv.getY(i)); if (first < 0) first = i; }
-    }
-    if (us.length > bestN) { bestN = us.length; best = o; bestUV = [us, vs, first]; }
-  });
-  if (!best || bestN < 6) return null;
-  const mats = [].concat(best.material);
-  let mat = mats[0];
-  if (mats.length > 1 && best.geometry.index) { // le matériau du groupe qui contient ces sommets
-    const idx = best.geometry.index.array, at = idx.indexOf(bestUV[2]);
-    const gr = best.geometry.groups.find((q) => at >= q.start && at < q.start + q.count);
-    mat = mats[gr?.materialIndex ?? 0] ?? mat;
-  }
-  const img = mat?.map?.image;
-  if (!img?.width) return null;
-  const q = (a, t) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(t * b.length))]; };
-  const u0 = q(bestUV[0], 0.2), u1 = q(bestUV[0], 0.8), v0 = q(bestUV[1], 0.2), v1 = q(bestUV[1], 0.8);
-  if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return null;
-  const W = img.width, H = img.height, fy = mat.map.flipY;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d');
-  try {
-    x.drawImage(img, u0 * W, (fy ? 1 - v1 : v0) * H, (u1 - u0) * W, (v1 - v0) * H, 0, 0, 128, 128);
-    const d = x.getImageData(0, 0, 128, 128).data; let r = 0, g = 0, b = 0;
-    for (let i = 0; i < d.length; i += 64) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-    const n = d.length / 64, tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(2, 2);
-    return { tex, cuff: new THREE.Color(r / n / 255 * 0.55, g / n / 255 * 0.55, b / n / 255 * 0.55).convertSRGBToLinear() };
-  } catch { return null; }
-}
 
 // TON PROPRE CORPS, à la première personne : le même personnage que celui
-// que les autres voient (avatarFor(pseudo)). En baissant les yeux, on voit
+// que les autres voient (sa tenue : tenues.js). En baissant les yeux, on voit
 // son torse et ses jambes marcher, courir, s'accroupir — et son ombre au
 // sol. La tête et les bras de l'avatar sont escamotés (os à l'échelle ~0) :
 // les bras visibles restent ceux de l'arme (player/arms.js), au premier plan.
@@ -59,11 +15,14 @@ export function createSelfBody(ctx, { controls, getName }) {
   let lastX = 0, lastZ = 0, speed = 0;
   const firstBody = avatarsEnabled();
   const hidden = [];
-  let loading = false, failed = false;
-  function load() {
-    if (loading || body || failed) return;
+  let loading = false, failed = false, again = false;
+  function load(refaire = false) {
+    if (loading || failed || (body && !refaire)) return;
     loading = true;
-    buildAvatar(avatarFor(getName())).then((av) => {
+    const voulue = tenue().avatar;
+    buildAvatar(voulue).then((av) => {
+      if (voulue !== tenue().avatar) { again = true; return; } // changé pendant le chargement
+      if (body) { ctx.scene.remove(body.group); hidden.length = 0; }
       for (const n of ['Bip01_Neck', 'Bip01_Head', 'Bip01_L_Clavicle', 'Bip01_R_Clavicle']) {
         const bone = av.bone(n);
         if (bone) hidden.push([bone, bone.scale.clone(), n]);
@@ -74,10 +33,9 @@ export function createSelfBody(ctx, { controls, getName }) {
       body = av;
       mettreFoulard(av, ctx.soiePortee ?? 0);
       mettreBijoux(av, ctx.bijouxPortes ?? 0);
-      ctx.mancheJoueur = mancheDe(av);
-      if (ctx.mancheJoueur) ctx.setSleeve?.(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
-    }).catch(() => { failed = true; }).finally(() => { loading = false; });
+    }).catch(() => { failed = true; }).finally(() => { loading = false; if (again) { again = false; load(true); } });
   }
+  suivreTenue(() => { if (body || loading) { if (loading) again = true; else load(true); } });
   if (firstBody) load();
   // la soie gagnée à l'atelier des canuts, au cou (ui/tissage.js)
   ctx.porterSoie = (rang) => { ctx.soiePortee = rang; if (body) mettreFoulard(body, rang); };

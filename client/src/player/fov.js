@@ -108,7 +108,7 @@ export function updateViewmodelFov() {
   if (k === 1 && loupe === 1) return;
   _S.makeScale(k * loupe, k * loupe, loupe); _L.makeScale(loupe, loupe, loupe);
   for (const c of cam.children) c.traverse((o) => {
-    if (!o.userData.vmFov && (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !o.isSkinnedMesh) hook(o);
+    if (!o.userData.vmFov && (o.isMesh || o.isPoints || o.isLine || o.isSprite) && (!o.isSkinnedMesh || o.userData.vmPeau)) hook(o); // (vmPeau : les bras de la vue subjective, mains.js)
     if (loupe !== 1) o.frustumCulled = false; // (à 40 cm de l'œil, devant un plan proche à 1 m : le tri effaçait les mains du pilote)
   });
 }

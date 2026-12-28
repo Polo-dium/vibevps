@@ -1301,6 +1301,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       // emote (world/emotes.js) : le corps garde le cap du début, seul le regard tourne
       if (state.emote && !vehicle) { s.em = state.emote.em; s.ry = Math.round(state.emote.yaw * 1000) / 1000; }
       if (Math.abs(lean) > 0.05) s.ln = Math.round(lean * 10); // penché (champ optionnel)
+      if (state.tenue) s.tn = state.tenue; // tenue portée (shared/tenues.js)
       if (state.perkBits) s.pk = state.perkBits; // atouts visibles des autres (arène)
       // Au volant : les autres joueurs voient la voiture (champs optionnels,
       // ignorés par les anciens clients/serveurs). 2 = avion.

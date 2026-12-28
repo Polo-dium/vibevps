@@ -19,6 +19,7 @@ import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { poseSculpte } from '../world/emotesPose.js';
+import { TENUES, tenueDe } from '../../../shared/tenues.js';
 
 const DELAI_VOL = 0.19; // (avions : l'instant exact est connu, on lisse mieux)
 const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
@@ -29,7 +30,7 @@ const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0, neigeSous = null } = {}) {
   const remotes = new Map();
 
-  function spawn(id, name, p, ry, so = 0, bj = 0) {
+  function spawn(id, name, p, ry, so = 0, bj = 0, bot = false) {
     if (remotes.has(id)) return;
     const baseColor = hashColor(name);
     const human = buildHuman({
@@ -64,10 +65,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     // Personnage réaliste (avatars Rocketbox) : l'humain sculpté tient la
     // place le temps du chargement, puis on l'échange (sauf palier Bas)
     if (avatarsEnabled()) {
-      buildAvatar(avatarFor(name)).then((av) => swapIn(id, human, av)).catch(() => {});
+      buildAvatar(bot ? avatarFor(name) : TENUES[0].avatar).then((av) => { if (!remotes.get(id)?.tn) swapIn(id, human, av); }).catch(() => {}); // (les bots gardent leur variété)
     }
 
     remotes.set(id, {
+      bot, tn: 0, // tn : tenue (shared/tenues.js)
       human, name, baseColor, bubble, nameplate, team: -1, so, bj, // so : foulard de soie (shared/canuts.js) ; bj : bijoux de cristal (shared/cristaux.js)
       buffer: [{ t: performance.now() / 1000, p, ry }],
       flashUntil: 0,
@@ -77,6 +79,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     });
     if (so) mettreFoulard(human, so);
     if (bj) mettreBijoux(human, bj);
+  }
+  function habiller(id, tn) { // il a changé de tenue (shared/tenues.js)
+    const r = remotes.get(id); r.tn = tn; if (!avatarsEnabled()) return;
+    buildAvatar(tenueDe(tn).avatar).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
   }
   function tenue(id, { m, bj }) { // ce qu'il porte a changé
     const r = remotes.get(id);
@@ -257,9 +263,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   });
 
   net.on('hello', (msg) => {
-    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj);
+    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj, pl.bot);
   });
-  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj));
+  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj, msg.bot));
   net.on('soie', (msg) => tenue(msg.id, msg)); // une soie, un bijou gagné ou choisi
   net.on('pleave', (msg) => remove(msg.id));
   net.on('hp', (msg) => {
@@ -281,15 +287,16 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('akill', (msg) => {
     fall(msg.v, msg.by);
     if (msg.by == null || msg.tk || msg.by === msg.v) return;
-    if (lastVictimOf.get(msg.by) === msg.v && !remotes.get(msg.v)?.zombie) remotes.get(msg.by)?.human.flipOff?.();
+    if (lastVictimOf.get(msg.by) === msg.v && !remotes.get(msg.v)?.zombie && !tenueDe(remotes.get(msg.by)?.tn).sobre) remotes.get(msg.by)?.human.flipOff?.();
     lastVictimOf.set(msg.by, msg.v);
   });
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv, tn] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
+      if (!r.bot && (tn ?? 0) !== r.tn) habiller(id, tn ?? 0);
       r.perks = pk ?? 0; // 1 = pied léger, 2 = fantôme (arène)
       if (veh !== 2 || !tv) r.horloge = null;
       r.buffer.push({

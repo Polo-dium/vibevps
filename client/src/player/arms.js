@@ -6,6 +6,7 @@ import { mainRoquette } from './gestes.js';
 import { viewmodelK } from './fov.js';
 import { braceletGeo, montreGeo } from '../world/bijoux.js';
 import { matiereCristal } from '../world/cristalModele.js';
+import { creerBras, suivreMains } from './mains.js';
 
 // Avant-bras low-poly en vue subjective : purement cosmétique. Les deux bras
 // sont de VRAIS miroirs l'un de l'autre (une seule pose canonique « droite »,
@@ -258,6 +259,7 @@ function manchetteGeometry(z0, prof, NA = 28) {
   return g;
 }
 
+const RIEN = new THREE.BufferGeometry(); RIEN.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
 function buildArm(side, { finger = false } = {}) {
   const group = new THREE.Group();
   const sleeveMat = withFill(PBR.fabric(SLEEVE));
@@ -304,9 +306,10 @@ function buildArm(side, { finger = false } = {}) {
     add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.002, 16), DIAL, 0, 0.047, zWrist + 0.082);
   }
   // Main : UNE géométrie sculptée (paume, doigts, pouce fondus), 1 draw call
-  const hand = new THREE.Mesh(handGeometry(side, finger ? 'bird' : 'grip'), handMat);
+  const hand = new THREE.Mesh(RIEN, handMat);
   group.add(hand);
-  for (const [mat, geos] of parts) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
+  const anciens = []; // pièces dessinées à la main : le repli quand le bras du personnage manque (mains.js)
+  for (const [mat, geos] of parts) { const m = new THREE.Mesh(mergeGeometries(geos), mat); anciens.push(m); m.visible = false; group.add(m); }
 
   // Équipement propre au jetpack : une petite manette serrée dans la main
   // et une mitraillette fixée sur le côté EXTÉRIEUR de l'avant-bras. Tout
@@ -356,7 +359,20 @@ function buildArm(side, { finger = false } = {}) {
   flash.position.copy(muzzle.position);
   jetGear.add(flash);
   group.add(jetGear);
-  return { group, jetGear, muzzle, flash, hand, sleeveMat, cuffMat };
+  let repli = false;
+  const bras = { group, jetGear, muzzle, flash, hand, sleeveMat, cuffMat, rig: null, pose: finger ? 'bird' : 'grip',
+    /** referme la main : `poser('grip')`, 'manche:0.018:0.3'… */
+    poser(p) { bras.pose = p; if (bras.rig) bras.rig.poser(p); else if (repli) hand.geometry = handGeometry(side, p); },
+    /** fichier absent : les bras dessinés à la main */
+    replier() { if (bras.rig) return; repli = true; for (const m of anciens) m.visible = true; bras.poser(bras.pose); },
+    /** le bras d'un personnage (scène de mains.js) à la place des pièces dessinées */
+    habiller(scene) {
+      if (bras.rig) { bras.rig.bras.removeFromParent(); bras.rig.main.removeFromParent(); bras.rig.peau.skeleton.dispose(); }
+      bras.rig = creerBras(scene, side > 0, withFill); group.add(bras.rig.bras); hand.add(bras.rig.main);
+      hand.geometry = RIEN; for (const m of anciens) m.visible = false;
+      bras.rig.poser(bras.pose);
+    } };
+  return bras;
 }
 
 // Poignée pistolet / garde-main de l'AK, repères locaux au porte-arme (voir
@@ -471,7 +487,7 @@ export function createArms(camera) {
   // DOIGT D'HONNEUR (arène : deux éliminations d'affilée sur le même
   // adversaire) : un bras gauche à part, majeur dressé, qui monte devant
   // l'écran 1,7 s pendant que la main gauche lâche l'arme.
-  const fingerArm = buildArm(-1, { finger: true }).group;
+  const fingerParts = buildArm(-1, { finger: true }), fingerArm = fingerParts.group;
   fingerArm.visible = false;
   camera.add(fingerArm);
   let fingerT = 0;
@@ -586,8 +602,8 @@ export function createArms(camera) {
   }
   // `versEpaule` 0..1 : direction de l'avant-bras, de `rot` à l'épaule
   function tenir(arm, side, grip, host, pv, versEpaule) {
-    const t = grip.tient, main = (side > 0 ? rightParts : leftParts).hand, C = paume(t.pose), mb = side * (lireManche(t.pose)?.b ?? 0);
-    if (poseTenue[side] !== t.pose) { poseTenue[side] = t.pose; main.geometry = handGeometry(side, t.pose); }
+    const t = grip.tient, parts = side > 0 ? rightParts : leftParts, main = parts.hand, C = paume(t.pose), mb = side * (lireManche(t.pose)?.b ?? 0);
+    if (poseTenue[side] !== t.pose) { poseTenue[side] = t.pose; parts.poser(t.pose); }
     _tX.fromArray(t.axe).normalize().multiplyScalar(-side); // (pouce côté −x à droite)
     _tY.fromArray(t.dos); _tY.addScaledVector(_tX, -_tY.dot(_tX)).normalize();
     _tZ.crossVectors(_tX, _tY);
@@ -643,26 +659,41 @@ export function createArms(camera) {
     main.position.copy(POIGNET).sub(_tV.copy(POIGNET).applyQuaternion(main.quaternion));
   }
 
+  // MAIN QUI PORTE LE GARDE-MAIN (28/12/2026) : posé dans la paume, les doigts passent dessous en travers et
+  // remontent sur l'autre flanc, le pouce reste sur le sien. `w` 1 → 0 : la main s'en va vers son geste.
+  const SOUS = new THREE.Vector3(0, -0.0135, HAND_LOCAL_Z - 0.03), QG = (() => {
+    const f = new THREE.Vector3(0.66, 0.1, -0.75).normalize(), y = new THREE.Vector3(-0.12, -1, 0), z = f.clone().negate(); y.addScaledVector(z, -y.dot(z)).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+  })();
+  function porter(grip, w, dz) {
+    if (!leftParts.rig || w <= 0) { lacherTenue(-1); return; }
+    const pose = w > 0.45 ? 'garde' : 'grip', main = leftParts.hand; if (poseTenue[-1] !== pose) { poseTenue[-1] = pose; leftParts.poser(pose); }
+    _tP.set(0, grip.fut, grip.pos[2] + 0.02 + dz).sub(_tV.copy(SOUS).sub(POIGNET).applyQuaternion(QG)); // poignet voulu
+    _tV.copy(POIGNET).applyQuaternion(left.quaternion).add(left.position); _tP.lerpVectors(_tV, _tP, w);
+    left.position.copy(_tP).sub(_tV.copy(POIGNET).applyQuaternion(left.quaternion));
+    main.quaternion.identity().slerp(_qp.copy(left.quaternion).invert().multiply(QG), w);
+    main.position.copy(POIGNET).sub(_tV.copy(POIGNET).applyQuaternion(main.quaternion));
+  }
+
   // TENIR UN OBJET DU MONDE (guidon de motoneige…) avec les bras de la vue
   // subjective — les MÊMES que ceux qui tiennent l'arme, plus jamais ceux de
   // l'avatar à côté (Polo : « je vois les mains du personnage ET les mains
   // qui tiennent les armes »). `hold` = { l, r : [x, y, z] monde (ou null),
   // axe : [x, y, z] monde = axe de la poignée }. Le poing se pose paume à
   // plat sur la poignée, l'avant-bras arrive de l'épaule.
+  const GUIDON = 'manche:0.017:0';
   let hold = null, poseMain = 'grip';
   const bijouxBras = [];
   const _hT = new THREE.Vector3(), _hS = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
   const _hM = new THREE.Matrix4(), _hQ = new THREE.Quaternion();
-  const geoGrip = { 1: rightParts.hand.geometry, [-1]: leftParts.hand.geometry };
-  function poseHand(pose) { // 'fist' sur une poignée, 'grip' sur une arme, 'repos' les mains vides
-    if (!poseTenue[1]) rightParts.hand.geometry = pose === 'grip' ? geoGrip[1] : handGeometry(1, pose);
-    if (!poseTenue[-1]) leftParts.hand.geometry = pose === 'grip' ? geoGrip[-1] : handGeometry(-1, pose);
+  function poseHand(pose) { // refermée sur une poignée, 'grip' sur une arme, 'repos' les mains vides
+    if (!poseTenue[1]) rightParts.poser(pose);
+    if (!poseTenue[-1]) leftParts.poser(pose);
   }
   function holdArm(arm, side, p, axe) {
     if (arm.parent !== camera) camera.add(arm);
     const k = viewmodelK() || 1;
     camera.worldToLocal(_hT.fromArray(p));
-    _hT.y += 0.028; // la paume est posée SUR la poignée
     _hT.x /= k; _hT.y /= k; // (les objets portés par la caméra sont écrasés de k : fov.js)
     _hS.set(side * 0.25, -0.5, 0.16);
     _hZ.subVectors(_hS, _hT).normalize(); // +z du bras : du poing vers l'épaule
@@ -671,7 +702,7 @@ export function createArms(camera) {
     _hY.crossVectors(_hZ, _hX);
     if (_hY.y < 0) { _hX.negate(); _hY.negate(); } // dos de la main vers le haut
     arm.quaternion.setFromRotationMatrix(_hM.makeBasis(_hX, _hY, _hZ));
-    _hS.set(0, 0, HAND_LOCAL_Z).applyQuaternion(arm.quaternion);
+    _hS.set(...centreManche(GUIDON)).applyQuaternion(arm.quaternion); // (la poignée passe dans le poing)
     arm.position.copy(_hT).sub(_hS);
     arm.visible = viewVisible;
   }
@@ -714,7 +745,7 @@ export function createArms(camera) {
     }
 
     const tient = !!hold && !rcActive && !(mode === 'weapon' && weaponHolder);
-    const pm = tient ? 'fist' : RIGHT_POSES[mode] && mode !== 'idle' && mode !== 'run' || mode === 'weapon' || rcActive ? 'grip' : 'repos';
+    const pm = tient ? GUIDON : RIGHT_POSES[mode] && mode !== 'idle' && mode !== 'run' || mode === 'weapon' || rcActive ? 'grip' : 'repos';
     if (pm !== poseMain) { poseMain = pm; poseHand(pm); }
     if (mode !== 'weapon' || !weaponHolder) { lacherTenue(1); lacherTenue(-1); }
     if (hold) camera.updateWorldMatrix(true, false);
@@ -770,7 +801,8 @@ export function createArms(camera) {
           else tenir(arm, cote, grip, host, pv, pv ? 1 : Math.max(rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0, 0.6 * (weaponHolder.userData.bascule ?? 0)));
           continue;
         }
-        lacherTenue(cote);
+        const porte = arm === left && grip.fut != null && !pv; // (la main gauche porte le garde-main : porter())
+        if (!porte) lacherTenue(cote);
         arm.rotation.set(...grip.rot);
         // RECHARGEMENT balle par balle : le pouce au-dessus de la culasse à
         // chaque cartouche
@@ -790,6 +822,7 @@ export function createArms(camera) {
           arm.position.set(gst.pos[0] - _fist.x, gst.pos[1] - _fist.y, gst.pos[2] - _fist.z);
           if (gst.bras > 0.001) ikArm(arm, weaponHolder, gst, -1, gst.bras * 0.8, gst.pos);
           hautBras[-1].visible = true;
+          if (porte) porter(grip, 1 - suivi.k, 0);
           continue;
         }
         const fut = arm === left ? weaponHolder.userData.pompe ?? 0 : 0; // la main suit la pompe
@@ -808,7 +841,8 @@ export function createArms(camera) {
           if (hold?.l && one > 0.5) { holdArm(left, -1, hold.l, hold.axe); continue; } // (motoneige : la gauche garde le guidon)
           arm.position.y -= one * 0.22; arm.position.z += one * 0.3;
           arm.visible = arm.visible && one < 0.55;
-        }
+          if (porte) lacherTenue(-1);
+        } else if (porte) porter(grip, rl >= 0 && rk ? 0 : 1, fut);
         if (pv) {
           arm.position.sub(pv.userData.home);
           // En plein geste, l'avant-bras ne tourne pas avec la lame : il
@@ -867,24 +901,24 @@ export function createArms(camera) {
     left.rotation.set(cur.l.rot.x - swing * 0.22 * amp, cur.l.rot.y, cur.l.rot.z);
   }
 
+  // les bras du personnage choisi (mains.js) dès que son fichier est là
+  suivreMains((S) => {
+    if (!S) { for (const p of [rightParts, leftParts, fingerParts]) p.replier(); return; }
+    for (const p of [rightParts, leftParts, fingerParts]) p.habiller(S);
+    for (const m of Object.values(hautBras)) m.scale.setScalar(0); // (sa manche est assez longue)
+  });
+
   return {
     update(...args) { update(...args); updateFinger(args[0]); },
     flipOff() { fingerT = 1.7; },
     setHold(h) { hold = h || null; },
-    // manches aux couleurs du personnage (selfBody.js : morceau de la texture de SON avant-bras)
-    setSleeve(tex, cuff) {
-      for (const p of [rightParts, leftParts]) {
-        p.sleeveMat.map = tex; p.sleeveMat.color.set(0xffffff); p.sleeveMat.needsUpdate = true;
-        if (cuff != null) p.cuffMat.color.set(cuff);
-      }
-    },
     // bijoux de Séraphine aux poignets (world/bijoux.js) : bracelet à droite ; à gauche la
     // montre au cadran fumé prend la place de la montre tactique
     setBijoux(bj) {
       const M = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0));
       [[1, right, braceletGeo], [2, left, montreGeo]].forEach(([bit, bras, geo], i) => {
         if (bj & bit && !bijouxBras[i]) {
-          const m = bijouxBras[i] = new THREE.Mesh(geo().clone().applyMatrix4(new THREE.Matrix4().makeScale(0.0455, 0.042, 0.0385)).applyMatrix4(M).translate(0, 0, HAND_LOCAL_Z + 0.152), matiereCristal());
+          const m = bijouxBras[i] = new THREE.Mesh(geo().clone().applyMatrix4(new THREE.Matrix4().makeScale(0.061, 0.056, 0.05)).applyMatrix4(M).translate(0, 0, HAND_LOCAL_Z + 0.152), matiereCristal());
           m.userData.noShadow = true; m.frustumCulled = false; m.name = i ? 'bras-montre' : 'bras-bracelet'; bras.add(m);
         }
         if (bijouxBras[i]) bijouxBras[i].visible = !!(bj & bit);

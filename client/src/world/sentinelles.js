@@ -12,7 +12,7 @@ export function sentinelle(ctx, o) {
   garderVisage(o.avatar);
   let h = null, demande = false, t = o.x % 7, age = 0;
   if (o.etiquette) ctx.interactables?.push({ x: o.x, z: o.z, y: o.y + 1.4, r: 2.6, label: o.etiquette.label, when: () => Boolean(h), action: () => ouvrirChoix({ ...o.etiquette, lecture: true, options: [], annuler: 'Fermer' }) });
-  const S = { get corps() { return h; }, x: o.x, z: o.z };
+  const S = { nom: o.nom, get corps() { return h; }, x: o.x, z: o.z };
   ctx.updatables.push((dt) => {
     const p = ctx.playerPos?.(); if (!p) return; age += dt; const d = Math.hypot(p.x - o.x, p.z - o.z, p.y - o.y);
     if (!demande) {

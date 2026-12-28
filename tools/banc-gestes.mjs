@@ -4,6 +4,7 @@
 // RECHARGEMENTS (recharges.js) : `ak!` = à sec, `ak~` = il restait des balles ; une
 // planche <dossier>/recharge_<arme>_vide|entame.jpg, images datées
 //   node tools/banc-gestes.mjs /tmp/g 'ak!,ak~,pompe!' --images=12 [--ads] [--de=0.8 --a=1.1] [--grand]
+//   --qui=soldat|garde_royal|poilu : les bras (player/mains.js)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -16,7 +17,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 const page = await b.newPage({ viewport: { width: 1100, height: 830 } });
 page.on('pageerror', (e) => console.log('ERR', e.message));
 await page.goto(`${URL_JEU}/src/player/weaponModels.js`);
-await page.evaluate(async () => {
+await page.evaluate(async (qui) => {
   const T = await import('/@id/three');
   const { createWeapon } = await import('/src/player/weapon.js');
   const { createArms } = await import('/src/player/arms.js');
@@ -31,6 +32,7 @@ await page.evaluate(async () => {
   state.pointerLocked = true;
   let hasard = 0; // 0 = gag à chaque rechargement (entractes.js)
   const vue = createWeapon(camera, scene, [], { onAmmoChange() {}, onShot() {}, onGagDeath() {}, interludeRandom: () => hasard });
+  await (await import('/src/player/mains.js')).porterMains(qui); // (tenue du joueur)
   const arms = createArms(camera);
   const step = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { vue.update(dt, false); arms.update(dt, 'weapon', false, vue.holder); } r.render(scene, camera); };
   window.vue = vue;
@@ -82,7 +84,7 @@ await page.evaluate(async () => {
   const WE = (await import('/src/player/weapon.js')).WEAPONS;
   { const { RoomEnvironment } = await import('/node_modules/three/examples/jsm/environments/RoomEnvironment.js').catch(() => ({})); if (RoomEnvironment) scene.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; scene.environmentIntensity = 0.7; }
   vue.update(0.016, false); await new Promise((f) => setTimeout(f, 4500)); // (l'AK en fichier remplace l'arme modelée, armesGlb.js)
-});
+}, opt('qui', 'soldat'));
 const SUITES = {
   pompe: [[0.19, 0.28, 0.37, 0.5], 1],
   bazooka: [[0.03, 0.5, 0.75, 1.0, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7], 1],

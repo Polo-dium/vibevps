@@ -16,7 +16,7 @@ r.setSize(W, H, false); r.setScissorTest(true); r.toneMapping = THREE.ACESFilmic
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa6b0);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x777068, 2.2)); const s = new THREE.DirectionalLight(0xfff0dc, 2.4); s.position.set(-1, 2, 1.4); scene.add(s);
 const cam = new THREE.PerspectiveCamera(82, 4 / 3, 0.02, 20); scene.add(cam);
-const arms = createArms(cam), holder = new THREE.Group(); cam.add(holder);
+const arms = createArms(cam), qui = new URLSearchParams(location.search).get('qui') ?? 'soldat'; if (qui !== 'non') await (await import('/src/player/mains.js')).porterMains(qui); const holder = new THREE.Group(); cam.add(holder);
 const anim = createMeleeAnimator(cam);
 let cur = null;
 // (phase de rechargement du lance-roquettes : t 0..1 ; pompe ramenée : t 0..1)
@@ -40,8 +40,8 @@ window.montrer = async (id, t = null, coup = 0) => {
   arms.update(0.016, 'weapon', false, holder); arms.update(0.016, 'weapon', false, holder);
   scene.updateMatrixWorld(true);
   // la main droite, au centre des vues extérieures
-  const g = GRIPS[id].r, c = new THREE.Vector3(...g.pos), pv = g.on ? cur.userData.pivots?.R : null;
-  if (pv) pv.localToWorld(c.sub(pv.userData.home)); else holder.localToWorld(c);
+  const g = GRIPS[id][window.cote ?? 'r'], c = new THREE.Vector3(...g.pos), pv = g.on ? cur.userData.pivots?.[g.on] : null;
+  if (pv) pv.localToWorld(c.sub(pv.userData.home)); else (g.cam ? cam : holder).localToWorld(c);
   const vue = (x, y, w, h, camera) => { r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, camera); };
   if (id === 'bazooka' || window.entier) vue(0, H / 2, W / 2, H / 2, cam);
   else { cam.setViewOffset(1200, 900, 480, 360, 720, 540); vue(0, H / 2, W / 2, H / 2, cam); cam.clearViewOffset(); }
