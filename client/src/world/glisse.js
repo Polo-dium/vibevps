@@ -17,7 +17,7 @@
 //     de soi, suspentes ; les autres voient une voile (EQ_PARACHUTE).
 //   - HUD : vitesse, altitude, piste ou variomètre.
 import * as THREE from 'three';
-import { handGeometry, forearmGeometry } from '../player/arms.js';
+import { brasTenant, suivreMains } from '../player/mains.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EQ_PARACHUTE, EQ_PARAPENTE } from '../player/enginCodes.js';
@@ -199,11 +199,7 @@ export function buildGlisse(ctx, data, H) {
   // jeu (arms.js) sont masqués pendant ce temps (main.js lit ctx.glisse.batons).
   const batons = new THREE.Group();
   const bras = [];
-  let mancheBaton = null, mancheOk = false;
   {
-    const gant = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x17191d });
-    const manche = new THREE.MeshLambertMaterial({ color: 0x4d5864 });
-    mancheBaton = manche;
     const poignee = new THREE.MeshLambertMaterial({ color: 0x3a3d44 });
     const bague = new THREE.MeshLambertMaterial({ color: 0xd8402c });
     const tube = new THREE.MeshLambertMaterial({ color: 0xcdd2da });
@@ -212,20 +208,16 @@ export function buildGlisse(ctx, data, H) {
       const B = new THREE.Group();
       const pivot = new THREE.Group();
       pivot.rotation.z = -c * Math.PI / 2; // poing « pouce en haut » : le bâton passe dedans à la verticale
-      const main = new THREE.Mesh(handGeometry(c, 'fist'), gant);
-      main.position.z = 0.35; // (la paume de handGeometry est à z = −0,35)
-      pivot.add(main);
-      const ga = forearmGeometry(c, 0.75, 0).clone().rotateX(Math.PI / 2); // avant-bras modelé (arms.js), du poignet (origine) vers −y
-      const av = new THREE.Mesh(ga, manche); // avant-bras : du poignet vers le bas de l'écran
-      av.position.set(0, 0, 0.07);
-      av.quaternion.setFromUnitVectors(V(0, -1, 0), V(c * 0.16, -0.5, 1).normalize());
+      // le bras de la tenue du joueur (player/mains.js) : du poignet vers le bas de l'écran
+      const vers = V(c * 0.16, -0.5, 1).applyQuaternion(new THREE.Quaternion().setFromEuler(pivot.rotation).invert());
+      suivreMains((S) => { if (!S) return; pivot.clear(); pivot.add(brasTenant(S, c > 0, 0.018, vers).groupe); });
       const P = new THREE.Group();
       const gs = new THREE.CylinderGeometry(0.0105, 0.007, 1.2, 8); gs.translate(0, -1.2 / 2 + 0.03, 0);
       const gb = new THREE.CylinderGeometry(0.0115, 0.011, 0.16, 8); gb.translate(0, -0.2, 0);
       const gg = new THREE.CylinderGeometry(0.019, 0.015, 0.15, 10); gg.translate(0, -0.012, 0);
       const gr = new THREE.CylinderGeometry(0.05, 0.05, 0.008, 12); gr.translate(0, -1.08, 0);
       P.add(new THREE.Mesh(gs, tube), new THREE.Mesh(gb, bague), new THREE.Mesh(gg, poignee), new THREE.Mesh(gr, dark));
-      B.add(pivot, av, P);
+      B.add(pivot, P);
       batons.add(B);
       bras.push({ B, P, c, x: 0.3, y: -0.27, z: -0.55, tilt: -0.32, splay: 0.24 });
     }
@@ -237,7 +229,6 @@ export function buildGlisse(ctx, data, H) {
   // phase de poussée (0 → 1) : 0–0,3 on plante devant, 0,3–0,75 on pousse, puis on ramène
   const reachOf = (ph) => (ph < 0.3 ? sm(0, 0.3, ph) : ph < 0.75 ? 1 - sm(0.3, 0.75, ph) : 0);
   function poserBatons(dt, o) {
-    if (!mancheOk && ctx.mancheJoueur) { mancheOk = true; mancheBaton.map = ctx.mancheJoueur.tex; mancheBaton.color.set(0xffffff); mancheBaton.needsUpdate = true; } // manches = tenue du personnage (selfBody.js)
     const k = Math.min(1, dt * 9), t = performance.now() / 1000;
     for (const b of bras) {
       const c = b.c;

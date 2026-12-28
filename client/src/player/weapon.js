@@ -152,24 +152,25 @@ const ADS_SCALE = 2;
 // `tient` (arms.js) : la main se referme sur la poignée elle-même, `pos` est
 // alors un point de l'AXE de la poignée ; `ref` = repère du trajet de la main
 // gauche au rechargement par cartouches. Contrôle : tools/banc-mains.mjs.
+// `fut` : hauteur du dessous du garde-main — la main gauche le porte dans la paume, doigts en travers (arms.js)
 export const GRIPS = {
   ak: {
     r: { pos: [0, -0.083, -0.064], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' } },
-    l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1] },
+    l: { pos: [0, -0.085, -0.46], rot: [0.2, -0.3, 3.1], fut: -0.029 },
   },
   pompe: {
     r: { ref: [0.026, -0.072, -0.015], pos: [0, -0.058, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } },
-    l: { pos: [0, -0.09, -0.42], rot: [0.2, -0.3, 3.1] },
+    l: { pos: [0, -0.09, -0.42], rot: [0.2, -0.3, 3.1], fut: -0.051 },
   },
   sniper: {
     r: { ref: [0.034, -0.1, -0.07], pos: [0, -0.088, -0.059], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' } },
-    l: { pos: [0, -0.075, -0.37], rot: [0.2, -0.3, 3.1] },
+    l: { pos: [0, -0.075, -0.37], rot: [0.2, -0.3, 3.1], fut: -0.034 },
   },
   // Minigun : poing droit sur le bloc arrière, main gauche sous les canons
   // (sur la poignée de transport, l'avant-bras barrait tout l'écran)
   minigun: {
     r: { pos: [0.06, -0.04, 0.0], rot: [0.6, 0.3, -1.5] },
-    l: { pos: [0, -0.1, -0.3], rot: [0.2, -0.3, 3.1] },
+    l: { pos: [0, -0.1, -0.3], rot: [0.2, -0.3, 3.1], fut: -0.045 },
   },
   // Bazooka : deux poignées verticales sous le tube (gauche = l'avant)
   bazooka: {
@@ -232,12 +233,12 @@ export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akim
 const R_GRIP = [0.62, 0.42, -1.5], EN_MAIN = { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' },
   L_UNDER = [0.2, -0.3, 3.1], L_VERT = [0.6, -0.3, 1.5];
 Object.assign(GRIPS, {
-  m16: { r: { pos: [0, -0.080, -0.036], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER } },
+  m16: { r: { pos: [0, -0.080, -0.036], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.083, -0.45], rot: L_UNDER, fut: -0.041 } },
   m4: { r: { pos: [0, -0.080, -0.036], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [-0.014, -0.088, -0.39], rot: L_VERT } },
-  mp5: { r: { pos: [0, -0.082, -0.048], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER } },
-  famas: { r: { pos: [0, -0.095, -0.055], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER } },
+  mp5: { r: { pos: [0, -0.082, -0.048], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.089, -0.4], rot: L_UNDER, fut: -0.054 } },
+  famas: { r: { pos: [0, -0.095, -0.055], rot: R_GRIP, tient: EN_MAIN }, l: { pos: [0, -0.094, -0.29], rot: L_UNDER, fut: -0.061 } },
   // crosse droite : le poing enserre le col de crosse, poignet moins cassé
-  kar98k: { r: { ref: [0.03, -0.062, 0], pos: [0, -0.046, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER } },
+  kar98k: { r: { ref: [0.03, -0.062, 0], pos: [0, -0.046, 0.02], rot: [0.75, 0.62, -1.5], tient: { axe: [0, 0.95, -0.3], dos: [1, 0, 0.12], pose: 'poignee' } }, l: { pos: [0, -0.074, -0.3], rot: L_UNDER, fut: -0.068 } },
 });
 GRIPS.kar98ks = GRIPS.kar98k;
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WATER_Y } from './city.js';
 import { sculpt, paint } from '../render/sculpt.js';
-import { handGeometry } from '../player/arms.js';
+import { brasTenant, suivreMains } from '../player/mains.js';
 import { fleuveAt } from '../../../shared/quartiers.js';
 import { rainAmount } from './weather.js';
 import { state } from '../state.js';
@@ -208,16 +208,6 @@ function canneModel() {
   j2.add(tip);
   j1.add(j2);
   root.add(j1);
-  // main droite serrée sur la poignée (main sculptée des bras du jeu)
-  const main = new THREE.Mesh(handGeometry(1, 'fist'), new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const pivot = new THREE.Group();
-  pivot.position.y = 0.16;
-  pivot.rotation.y = 2.5; // poing fermé, jointures vers l'œil (banc de 5 angles)
-  main.rotation.z = Math.PI / 2;
-  main.position.set(-0.02, 0, 0.38);
-  pivot.add(main);
-  root.add(pivot);
-  root.userData.pivot = pivot; // banc d'essai
   root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
   return { root, j1, j2, tip, manivelle };
 }
@@ -551,19 +541,11 @@ export function createFishing(ctx, { notify, onCatch, audio, isTouch = false }) 
   const tipW = new THREE.Vector3(), base = new THREE.Quaternion(), qx = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
   base.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.14, 0.72, -0.68).normalize());
   canne.root.position.set(0.2, -0.3, -0.42);
-  // avant-bras : du poignet de la main vers le bas de l'écran (manche du
-  // treillis, comme les bras du jeu), porté par la canne
+  // main droite refermée sur la poignée, bras de la tenue du joueur (player/mains.js) vers le bas de l'écran
   {
-    canne.root.updateMatrixWorld(true);
-    const poignet = canne.root.worldToLocal(canne.root.userData.pivot.children[0].localToWorld(new THREE.Vector3(0, 0, -0.27)));
-    const vers = new THREE.Vector3(0.55, -0.75, 0.35).normalize().applyQuaternion(base.clone().invert());
-    const L = 0.75, g = new THREE.CylinderGeometry(0.05, 0.042, L, 10);
-    g.translate(0, L / 2, 0);
-    const manche = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x3c4a5e }));
-    manche.position.copy(poignet);
-    manche.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vers);
-    manche.frustumCulled = false;
-    canne.root.add(manche);
+    let bras = null; const prise = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 2.5, Math.PI / 2, 'YXZ'));
+    const vers = new THREE.Vector3(0.55, -0.75, 0.35).normalize().applyQuaternion(base.clone().invert()).applyQuaternion(prise.clone().invert());
+    suivreMains((S) => { if (!S) return; bras?.removeFromParent(); bras = brasTenant(S, true, 0.016, vers).groupe; bras.position.set(0, 0.16, 0); bras.quaternion.copy(prise); canne.root.add(bras); });
   }
   let timer = 0, calme = 0;
   const la = { x: 0, y: 0, z: 0 }; // dernière position relevée

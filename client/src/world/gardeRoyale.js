@@ -25,7 +25,7 @@ const COUPS = [
 ];
 const V3 = (a) => new THREE.Vector3(...a);
 
-export function createGarde(ctx, { onHit = null, onCoup = null } = {}) {
+export function createGarde(ctx, { onHit = null, onCoup = null, onVictoire = null } = {}) {
   const R = ctx.statueRoi; if (!R) return null;
   const c = Math.cos(R.yaw), s = Math.sin(R.yaw), monde = (x, z) => [R.x + c * x + s * z, R.z - s * x + c * z]; // (repère de la place : −z = nord)
   // deux postes devant le Roi (au nord), deux cachettes contre le piédestal
@@ -82,6 +82,7 @@ export function createGarde(ctx, { onHit = null, onCoup = null } = {}) {
     dire('tombe', G, true); tomber(G);
   }
   function tomber(G) {
+    if (gens.every((q) => q === G || q.etat === 'tombe')) setTimeout(() => onVictoire?.(), 1800); // les quatre à terre
     const g = G.corps.group, p = ctx.playerPos(), dx = g.position.x - p.x, dz = g.position.z - p.z, l = Math.hypot(dx, dz) || 1; G.etat = 'tombe'; G.t = 0; g.userData.mains = null; G.epee.visible = false; G.rag = Boolean(G.corps.ragdollStart?.(dx / l, dz / l));
   }
 

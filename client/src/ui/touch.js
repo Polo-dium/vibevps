@@ -1,3 +1,4 @@
+import { tenue } from '../tenues.js';
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { fovBordH, fovH, setFovBordH, setFovH } from '../player/fov.js';
@@ -638,6 +639,7 @@ export function createTouchControls({
 
   function renderInventory() {
     const specialItems = [
+      { id: 'tenue', emoji: tenue().emoji, title: `Tenue : ${tenue().nom}`, found: true, active: false, hint: 'Soldat, garde royal, poilu', action: 'CHANGER' },
       {
         id: 'jetpack', emoji: '🚀', title: 'Jetpack',
         found: state.hasJetpack, active: controls.flying,
@@ -756,7 +758,8 @@ export function createTouchControls({
     e.preventDefault();
     const id = button.dataset.inventoryAction;
     closeMenu();
-    if (id === 'jetpack') jetpack?.();
+    if (id === 'tenue') window.dispatchEvent(new Event('lyon:tenue'));
+    else if (id === 'jetpack') jetpack?.();
     else if (id === 'rc-plane') rcPlane?.();
     else if (id === 'radio') radio?.();
     else if (id.startsWith('weapon:')) weapon.equip(id.slice(7));

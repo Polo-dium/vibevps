@@ -13,6 +13,7 @@ import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
 import { bijouxDe } from './cristaux.js';
 import { emValide } from '../../shared/emotes.js';
+import { tnValide } from '../../shared/tenues.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
 
 const TICK_MS = 66; // ~15 Hz
@@ -187,6 +188,7 @@ export function setupWs(httpServer) {
         me.vrz = Number.isFinite(vrz) ? vrz : 0;
         me.vjet = me.veh === 2 ? (msg.vjet === 2 ? 2 : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = hélicoptère
         me.tv = me.veh === 2 ? Math.min(999999, Math.max(0, Math.floor(Number(msg.tv) || 0))) : 0; // horloge de l'expéditeur
+        me.tn = tnValide(msg.tn); // tenue (shared/tenues.js), optionnel
         if (me.vjet) me.lastJetAt = Date.now();
         missiles.suivre(me, p, Date.now());
         // Arme tenue en main (optionnel, borné) : les autres la voient sur

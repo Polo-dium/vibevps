@@ -1,3 +1,4 @@
+import { tenue } from '../tenues.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EMOTES, suivant, codeEmote } from '../../../shared/emotes.js';
@@ -16,6 +17,7 @@ export function createEmotes(ctx, { controls, weapon, selfBody, ui }) {
   function jouer(n) {
     const E = EMOTES[n];
     if (!E || performance.now() - dernierA < 350) return false;
+    if (tenue().sobre && !['salut', 'bravo', 'montrer', 'assis'].includes(E.id)) { ui.toast('Pas dans cette tenue.'); return false; } // (le poilu ne plaisante pas)
     if (!libre() || !controls.onGround) { ui.toast('😜 Les emotes, c’est les deux pieds par terre.'); return false; }
     arreter(false);
     dernierA = performance.now();

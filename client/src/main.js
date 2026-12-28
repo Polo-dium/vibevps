@@ -48,7 +48,8 @@ import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
-import { createArms, handGeometry } from './player/arms.js';
+import { createArms } from './player/arms.js';
+import { createTenues, mainsDeLaTenue, tenue } from './tenues.js';
 import { createRemotePlayers } from './player/remotes.js';
 import { createVoice } from './player/voice.js';
 import { createTouchControls } from './ui/touch.js';
@@ -1462,6 +1463,7 @@ async function boot() {
   if (cadre.enAttente) await souffler();
   const weapon = createWeapon(camera, scene, ctx.shootables, {
     onGagDeath: () => net.send({ t: 'ouch', cause: 'curiosite', dmg: 100 }),
+    interludeRandom: () => (tenue().sobre ? 0.5 : Math.random()), // (ni gag ni panne en poilu)
     interludeJam: () => !ctx.inHiFi && !state.driving, // pas de panne en match
     onAmmoChange: (ammo, reloading, spec, duo) => ui.setAmmo(ammo, reloading, state.weaponEquipped, spec, duo),
     onShot: (a, b, silenced) => {
@@ -1737,7 +1739,9 @@ async function boot() {
   });
 
   // La garde royale, au pied de Louis XIV (world/gardeRoyale.js) ; ses coups d'épée sont bornés par le serveur
+  createTenues(ctx, { notify: ui.toast, reward: () => audio.reward() });
   const garde = createGarde(ctx, {
+    onVictoire: () => ctx.tenues.gagner('garde_royal'),
     onHit: () => { audio.hitmarker(); ui.hitmarker(); navigator.vibrate?.(14); },
     onCoup: () => net.send({ t: 'ouch', dmg: 12, by: 'la Garde Royale' }),
   });
@@ -2409,14 +2413,12 @@ async function boot() {
 
   // Avant-bras en vue subjective. En jetpack, ils portent aussi les deux
   // mitraillettes dont les bouches servent d'origine réelle aux traceurs.
-  if (cadre.enAttente) for (const c of [1, -1]) for (const pose of ['grip', 'bird', 'repos', 'fist']) { await souffler(); handGeometry(c, pose); }
+  mainsDeLaTenue(); // les bras du personnage (player/mains.js) arrivent en fond
   if (cadre.enAttente) await souffler();
   const arms = createArms(camera);
   if (cadre.enAttente) await souffler();
-  ctx.setSleeve = (t, c) => arms.setSleeve(t, c); // manches de la vue subjective = tenue du personnage (selfBody.js)
-  if (ctx.mancheJoueur) arms.setSleeve(ctx.mancheJoueur.tex, ctx.mancheJoueur.cuff);
   ctx.setBijoux = (bj) => arms.setBijoux(bj); // bracelet et montre de cristal aux poignets
-  ctx.flipOff = () => arms.flipOff();
+  ctx.flipOff = () => { if (!tenue().sobre) arms.flipOff(); };
 
   const jetpackRaycaster = new THREE.Raycaster();
   const jetpackDirection = new THREE.Vector3();
