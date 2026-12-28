@@ -7,6 +7,8 @@ import { estJouable } from '../games/shell.js';
 import { creerDeparts } from './departs.js';
 import { batirPavillon } from './pavillon.js';
 import { decorerSalle } from './salleArcade.js';
+import { creerMur } from './murPionniers.js';
+import { poserGeek } from './geek.js';
 import { PLAN } from '../../../shared/bellecour.js';
 
 // (23/12/2026, retour de Polo : « très violet et bleu » → meubles anthracite, accents chauds)
@@ -251,7 +253,12 @@ export function buildArcade(realCtx, { onPlayGame, onOpenCreator, onIdees }) {
     }
   }
 
-  return { syncMachines, peindrePanneaux };
+  // LE VIEUX DE LA SALLE et LE MUR DES PIONNIERS (28/12/2026, demandes de Polo) : un raté de décor ne ferme pas la salle
+  let geek = null, pionniers = null;
+  try { geek = poserGeek(ictx, realCtx, { x: -6.7, z: 7.45 }); } catch (e) { console.error('[Jean-Mi]', e); }
+  if (!realCtx.ville) try { pionniers = creerMur(realCtx, realCtx.arcadeRepere, { surIdees: () => onIdees?.('idee') }); } catch (e) { console.error('[mur des pionniers]', e); }
+
+  return { syncMachines, peindrePanneaux, pionniers, geek };
 }
 
 // BORNE DE DÉPART : un totem d'affichage, haut et plat, à grande affiche — rien à

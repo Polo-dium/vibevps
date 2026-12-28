@@ -106,6 +106,8 @@ const LIEUX = {
   choulans: { x: -1018, z: 414, yaw: 0, pitch: -0.12 }, // montée de Choulans (capture de Polo, 18/12)
   choulansair: { x: -1018, z: 414, hauteur: 90, yaw: 0, pitch: -1.5 }, // la montée vue d'en haut
   choulans1: { x: -1460, z: -67, yaw: 3.14, pitch: -0.1 }, // carrefour en pente, voitures (capture de Polo)
+  // mur des pionniers, à côté de la salle d'arcade (murPionniers.js), et le bureau de Jean-Mi (geek.js), 28/12/2026
+  pionniers: { x: 67.3, z: 64.2, yaw: 2.56, pitch: 0.03 }, pionniersdos: { x: 58.3, z: 78.3, yaw: -0.51, pitch: 0.03 }, pionniersloin: { x: 78.1, z: 51.3, yaw: 2.75, pitch: 0.06 },
   bellecourpolo: { x: -8, z: 11, yaw: 0, pitch: -0.35 }, // stabilisé de Bellecour (capture de Polo, bandes noires)
   burdeau: { x: -40, z: -1381, yaw: 1.4, pitch: -0.2 }, // rue Burdeau (23 %) : voitures garées penchées sur la pente
   // MONTS D'OR (--query=ville=montsdor, world/montsdor.js) : mètres réels, Limonest à l'ouest

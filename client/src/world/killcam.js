@@ -1,3 +1,4 @@
+import { bomber } from '../tags/signature.js';
 import * as THREE from 'three';
 import { state } from '../state.js';
 import { buildHuman } from './human.js';
@@ -47,41 +48,12 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
   let tagsRead = false;
   const plain = (n) => String(n ?? '').replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
   net.on('tag', (msg) => { if (msg.tag?.author) tagOf.set(plain(msg.tag.author), msg.tag.image); });
-  const sprayed = new Map();
-  function sprayName(name) {
-    const key = plain(name) || '?';
-    if (sprayed.has(key)) return sprayed.get(key);
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 256;
-    const g = c.getContext('2d');
-    let h = 0;
-    for (const ch of key) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-    const hue = h % 360, txt = String(name ?? '?').replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 12) || '?';
-    g.font = `900 ${txt.length > 8 ? 74 : 96}px Impact, "Arial Black", sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.translate(256, 120); g.rotate(-0.08);
-    g.lineWidth = 22; g.strokeStyle = '#101014'; g.strokeText(txt, 0, 0);       // contour noir
-    g.lineWidth = 10; g.strokeStyle = `hsl(${(hue + 180) % 360} 90% 60%)`; g.strokeText(txt, 0, 0);
-    g.fillStyle = `hsl(${hue} 95% 58%)`; g.fillText(txt, 0, 0);
-    // coulures de peinture
-    const w = g.measureText(txt).width;
-    g.fillStyle = `hsl(${hue} 95% 52%)`;
-    for (let i = 0; i < 6; i++) {
-      const x = -w / 2 + ((h >> (i * 3)) % 97) / 97 * w, len = 20 + ((h >> i) % 50);
-      g.fillRect(x, 28, 5, len);
-      g.beginPath(); g.arc(x + 2.5, 28 + len, 4.5, 0, Math.PI * 2); g.fill();
-    }
-    const url = c.toDataURL('image/png');
-    sprayed.set(key, url);
-    return url;
-  }
   function signatureOf(name) {
     if (!tagsRead) {
       tagsRead = true;
       for (const t of state.tags ?? []) if (t.author) tagOf.set(plain(t.author), t.image);
     }
-    return tagOf.get(plain(name)) ?? sprayName(name);
+    return tagOf.get(plain(name)) ?? bomber(name).url;
   }
   net.on('shot', (msg) => {
     if (msg.melee || !Array.isArray(msg.a) || !Array.isArray(msg.b)) return;

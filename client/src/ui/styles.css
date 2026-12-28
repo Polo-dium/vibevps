@@ -1458,6 +1458,8 @@ html, body {
 #talk .talk-line.npc { background: rgba(255, 255, 255, 0.07); align-self: flex-start; }
 #talk .talk-line.me { background: rgba(0, 255, 213, 0.16); align-self: flex-end; }
 #talk .talk-line.sys { color: #ffb86b; font-size: 13px; align-self: center; }
+#talk .talk-line.fiche { align-self: stretch; max-width: none; background: rgba(255, 184, 107, 0.1); border: 1px solid rgba(255, 184, 107, 0.35); color: #ffe3c2; font-size: 14px; }
+#talk .talk-line.fiche button { display: block; margin-top: 8px; background: rgba(0, 255, 213, 0.16); border: 1px solid rgba(0, 255, 213, 0.6); color: #d8fff8; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
 #talk .talk-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 6px 10px 2px; }
 #talk .talk-acts.hidden { display: none; }
 #talk .talk-acts button { background: rgba(255, 211, 77, 0.16); border: 1px solid rgba(255, 211, 77, 0.6); color: #ffe9a8; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }

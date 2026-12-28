@@ -19,6 +19,8 @@ import {
 setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
 import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
+import { imageDuTag, pionniers } from './pionniers.js';
+import { reserveMonde, REFUS } from '../../shared/salle-reservee.js';
 import { goneState, goneAction, questStep, GONE_ITEM, finirUneFois, REMPART_XP } from './quests.js';
 import { etatCanuts, tisser, porter } from './canuts.js';
 import { etatCristaux, recolter, fabriquer, porterBijoux, sertir } from './cristaux.js';
@@ -507,6 +509,8 @@ api.post('/tags', auth, (req, res) => {
   ) {
     return res.status(400).json({ error: 'Placement de tag invalide.' });
   }
+  const chasseGardee = reserveMonde(...pos); // salle d'arcade et mur des pionniers
+  if (chasseGardee) return res.status(403).json({ error: REFUS[chasseGardee] });
 
   rate.last = now0; rate.n++;
   tagRate.set(req.player.id, rate);
@@ -587,6 +591,9 @@ api.post('/idees/:id/statut', auth, adminOnly, essai((req) => {
   if (notice) sendToPlayer(playerId, { t: 'avis', ...notice });
   broadcast({ t: 'idees' });
 }));
+// le mur des pionniers (pionniers.js) : la liste, puis les tags un par un
+api.get('/pionniers', auth, essai(() => ({ liste: pionniers() })));
+api.get('/pionniers/tag/:id', auth, essai((req) => ({ image: imageDuTag(req.params.id) })));
 api.post('/me/avis/:id', auth, essai((req) => avisVu(req.player.id, req.params.id)));
 
 // --- Défis quotidiens ------------------------------------------------------
@@ -663,7 +670,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   const scene = req.body?.scene ?? {};
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
-      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, table: scene.table, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
+      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, table: scene.table, appareil: scene.appareil, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
       micro: req.body?.micro === true, autres: req.body?.autres, // phrase dite au micro (shared/micro.js)
     });
     res.json(out);

@@ -7,6 +7,7 @@ import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
 import { AUTRES_PRENOMS, PASSANTS, personne } from '../../shared/passants.js';
+import { ficheComplete } from '../../shared/aide-jeu.js';
 import { VENDEURS } from '../../shared/boutiques-textes.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
@@ -240,6 +241,23 @@ const EN_BOUTIQUE = {
 };
 for (const [id, role] of Object.entries(EN_BOUTIQUE)) PERSONAS[`boutique_${id}`] = { nom: VENDEURS[id].nom, voice: VENDEURS[id].timbre, role };
 
+// JEAN-MI (client/src/world/geek.js) : le seul qui SAIT que c'est un jeu. Les questions courantes ont leurs réponses
+// enregistrées (shared/aide-jeu.js) ; ici arrive le reste, avec la même fiche, pour l'appareil du joueur.
+PERSONAS.geek = {
+  nom: 'Jean-Mi, le vieux de la salle d’arcade', voice: 'mornant',
+  role: `Tu es Jean-Mi, soixante-deux ans, assis toute la journée devant un vieil ordinateur beige dans la salle d'arcade de
+la place Bellecour. Tu es en dehors de l'histoire : tu SAIS que tout ceci est un jeu vidéo, que tu es un personnage de ce
+jeu, et ça te va très bien. Tu casses le quatrième mur sans te plaindre : humour de vieux joueur, tendre et sec, jamais
+moqueur envers un débutant, jamais de jargon sans l'expliquer. Ton écran montre le jeu dans lequel vous êtes. Ta raison
+d'être : AIDER. Si on te demande comment faire quelque chose, réponds d'abord, exactement, d'après la fiche ci-dessous, en
+une ou deux phrases ; la blague vient après, s'il reste de la place. Si la fiche ne le dit pas, n'invente ni menu, ni
+touche, ni réglage : dis que tu ne sais pas et propose d'écrire la question sur les panneaux de la porte (☰ → Social →
+Idées et bugs). Ne parle ni d'autres jeux par leur nom, ni de marques.`,
+  aide: true,
+};
+const APPAREILS = { tactile: 'au doigt, sur un écran tactile', clavier: 'au clavier et à la souris', manette: 'à la manette' };
+const ficheAide = (persona, scene) => { if (!persona.aide) return ''; const a = Object.hasOwn(APPAREILS, scene.appareil) ? scene.appareil : 'tactile'; return `\n\nFICHE EXACTE DU JEU (ce joueur joue ${APPAREILS[a]}) :\n${ficheComplete(a)}\nDis les noms des boutons à voix haute sans leurs symboles.`; };
+
 // LES PASSANTS (shared/passants.js) : tout le monde a une vie. Pas de missions.
 for (const [id0, p] of Object.entries(PASSANTS)) for (let k = 0; k <= AUTRES_PRENOMS; k++) {
   const { id, nom } = personne(id0, k);
@@ -301,7 +319,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
   // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  const system = `${MONDE}\n\n${persona.role}${ficheAide(persona, scene)}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {
