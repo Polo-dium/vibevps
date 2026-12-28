@@ -36,6 +36,10 @@ function fermer(J, r, m) { // chaque phalange se plie jusqu'à toucher le cuir
 }
 /** pose → { doigts : [index…auriculaire][3 angles], ecart : [4], pouce : [3 points visés] } ; `droite` : l'index vise la détente */
 export function geste(pose, droite, M) {
+  if (pose.includes('>')) { // « A>B@k » : à mi-chemin entre deux gestes (jeuCouteau.js)
+    const [a, r] = pose.split('>'), [b, k] = r.split('@'), A = geste(a, droite, M), B = geste(b, droite, M), mix = (x, y) => (Array.isArray(x) ? x.map((v, i) => mix(v, y[i])) : x + (y - x) * +k);
+    return { doigts: mix(A.doigts, B.doigts), ecart: mix(A.ecart, B.ecart), pouce: mix(A.pouce, B.pouce) };
+  }
   const m = lireManche(pose), P = (x, y, z) => [-0.295 - z, -x, -y]; // (points notés dans le repère du bras droit)
   const doigts = [], ecart = [];
   for (let i = 0; i < 4; i++) {
@@ -44,6 +48,8 @@ export function geste(pose, droite, M) {
       : pose === 'fist' ? [1.35, 2.75, 3.6]
         : pose === 'repos' ? [0.34 + i * 0.09, 0.95 + i * 0.12, 1.4 + i * 0.13]
           : pose === 'garde' ? [0.12 + i * 0.03, 1.3, 1.75]
+          : pose === 'ouverte' ? [0.1 + i * 0.07, 0.4 + i * 0.1, 0.68 + i * 0.1] // la lame est en l'air
+          : pose === 'index' ? (i ? [0.95 + i * 0.1, 1.95 + i * 0.06, 2.6] : [0.02, 0.2, 0.42]) // elle tourne autour de l'index
           : pose === 'poignee' ? (detente ? [0.16, 0.55, 1.0] : [0.4, 1.72, 2.7])
             : m ? fermer(M.J[i + 1], M.r[i + 1], m)
               : detente ? [0.2, 0.75, 1.25] : [0.55 + i * 0.05, 1.6 + i * 0.04, 2.55]);
@@ -55,6 +61,7 @@ export function geste(pose, droite, M) {
     pouce = [autour(0.043, m.r + t, 0.35), autour(0.041, m.r + t + 0.003, 1.25), autour(0.024, m.r + t + 0.012, 2.05)];
   } else if (pose === 'poignee') pouce = [P(-0.04, -0.03, -0.346), P(-0.038, -0.055, -0.37), P(-0.034, -0.058, -0.398)];
   else if (pose === 'garde') pouce = [[0.05, 0.052, 0.018], [0.06, 0.057, 0.055], [0.07, 0.05, 0.085]]; // debout contre le flanc du garde-main
+  else if (pose === 'ouverte' || pose === 'index') pouce = [[0.045, 0.058, 0.014], [0.07, 0.078, 0.022], [0.092, 0.084, 0.03]];
   else if (pose === 'grip' || pose === 'repos') pouce = [P(-0.043, -0.014, -0.354), P(-0.041, -0.022, -0.384), P(-0.026, -0.027, -0.408)];
   else pouce = [P(-0.044, -0.024, -0.348), P(-0.036, -0.043, -0.37), P(-0.013, -0.05, -0.38)];
   return { doigts, ecart, pouce };
@@ -84,7 +91,7 @@ export function creerBras(scene, droite, habiller = (m) => m.clone()) {
   peau.material = matiere(peau.material, habiller); peau.frustumCulled = false; peau.userData.vmPeau = true; peau.receiveShadow = false;
   const D = Array.from({ length: 5 }, (_, f) => [0, 1, 2].map((i) => os[`D${f}${i}`])), repos = D.map((d) => d.map((b) => b.quaternion.clone()));
   let vue = null;
-  return { bras, main, peau, matiere: peau.material,
+  return { bras, main, peau, matiere: peau.material, doigts: D,
     poser(pose) {
       if (pose === vue) return; vue = pose;
       const g = geste(pose, droite, M);

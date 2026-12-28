@@ -12,6 +12,8 @@ import { CHAMBRE, RECHARGES, TAMBOUR, TUBE, geste, lire, tambour, transforme } f
 import { POMPE, pompeRecul, roquetteEcart, roquetteVisible, tubeLeve } from './gestes.js';
 import { createBarrelHeat, muzzleOf } from './barrelHeat.js';
 import { aUnModele, balle, habillerArme } from './armesGlb.js';
+import { JOUABLES, createJeu } from './jeuCouteau.js';
+import { creerPaire } from './paire.js';
 
 const RELOAD_TIME = 1.6;
 const TRACER_SPEED = 260; // m/s (visuel)
@@ -66,10 +68,13 @@ export const WEAPONS = {
   },
   couteau: {
     nom: 'Couteau', emoji: '🔪',
-    // Réservé au mode « couteaux » de l'arène (prêté le temps de la manche) :
+    // Le mode « couteaux » de l'arène, et dans la poche de tout le monde en ville :
     // rapide, courte allonge, deux coups au corps.
     fire: 0.3, mag: 0, reload: 0, range: 3.8, dmg: 55, melee: true,
   },
+  // Les mains libres, on joue avec (jeuCouteau.js) ; mêmes coups que le couteau
+  papillon: { nom: 'Couteau papillon', emoji: '🦋', fire: 0.28, mag: 0, reload: 0, range: 3.7, dmg: 50, melee: true },
+  karambit: { nom: 'Karambit', emoji: '🪝', fire: 0.28, mag: 0, reload: 0, range: 3.6, dmg: 50, melee: true },
   sniper: {
     nom: 'Fusil de précision', emoji: '🎯',
     // One-shot : MAINTENIR le tir met en joue (lunette ×6/×12, molette ou
@@ -196,6 +201,15 @@ export const GRIPS = {
     r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0165:0.5' } },
     l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
   },
+  papillon: {
+    r: { pos: [0, 0, -0.012], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0145:0.5' } },
+    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+  },
+  // lame vers le petit doigt : le pouce regarde le joueur, l'index est dans l'anneau
+  karambit: {
+    r: { pos: [0, 0.002, 0.017], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, 1], fixe: true, dos: [1, 0, 0], pose: 'manche:0.0135:0' } },
+    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+  },
   dagues: {
     r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
     l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: true, dos: [-1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
@@ -225,7 +239,7 @@ export const GRIPS = {
 const RELOAD_KIND = { kar98ks: 'top', bazooka: 'roquette' };
 
 export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akimbo', 'baton', 'sniper', 'couteau',
-  'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks'];
+  'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks', 'papillon', 'karambit'];
 // PRISES DE L'ARSENAL DE L'ARÈNE, relevées sur chaque modèle (weaponModels2.js) :
 // main droite au milieu de la poignée pistolet (paume contre le flanc droit),
 // main gauche SOUS le garde-main — ou sur la poignée avant du M4, sous le
@@ -309,9 +323,16 @@ export function createWeapon(camera, scene, shootables, {
   camera.add(holder);
   const models = {};
   const meleeAnim = createMeleeAnimator(camera);
+  const jeu = createJeu({ son: (id) => audio.lameJouee?.(id) });
+  let jeuK = 0; // l'arme se rapproche du centre le temps d'un tour
   let curId = 'ak';
   let spec = WEAPONS.ak;
-  const owned = ['ak'];
+  const owned = ['ak', 'couteau', 'papillon', 'karambit']; // (les trois couteaux sont dans la poche de tout le monde)
+  // LA PAIRE (28/12/2026, Polo : « que deux armes en main, mais celles qu'on veut ») : le bouton d'armes et la touche 2
+  // n'alternent qu'entre ces deux-là ; en prendre une autre (roue, sac, ramassage) remplace celle qu'on tient.
+  const PAIRE = 'lyon_paire';
+  const paire = creerPaire((() => { try { return JSON.parse(localStorage.getItem(PAIRE)); } catch { return null; } })());
+  const garderPaire = () => { try { localStorage.setItem(PAIRE, JSON.stringify(paire.ids)); } catch { /* plein */ } };
   function modelFor(id) {
     if (!models[id]) {
       models[id] = pivotize(id, buildWeaponModel(id), GRIPS[id]);
@@ -951,11 +972,23 @@ export function createWeapon(camera, scene, shootables, {
       if (ownedBackup && owned.length > 1) {
         if (!state.weaponEquipped) toggle(true);
         select(curId === owned[1] ? owned[0] : owned[1]);
-      } else cycle();
+      } else if (!e.repeat) tenue2 = setTimeout(() => { tenue2 = 0; state.roueArmes?.ouvrir(); }, 260);
     }
     if (e.code === 'KeyR') reload();
-    if (e.code === 'KeyI' && state.weaponEquipped && !spec.melee && reloading <= 0 && !aiming) inspectT = INSPECT;
+    if (e.code === 'KeyI') inspecter();
   });
+  // (la touche 2 agit au relâcher : maintenue, elle ouvre la roue des armes — ui/roueArmes.js)
+  let tenue2 = 0;
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'Digit2') return;
+    if (tenue2) { clearTimeout(tenue2); tenue2 = 0; if (!state.overlayOpen) cycle(); } else state.roueArmes?.relacher();
+  });
+  // INSPECTER l'arme en main (touche I, ou la roue des armes relâchée en son centre) ; un couteau, on en joue
+  function inspecter() {
+    if (!state.weaponEquipped || reloading > 0 || aiming || interlude.blocked) return false;
+    if (JOUABLES.has(curId)) { if (!jeu.actif) jeu.tirer(); return true; }
+    inspectT = INSPECT; adsToggle = false; return true;
+  }
   // Molette : arme suivante / précédente (main.js décide quand la molette
   // sert à autre chose : bombe de peinture, photo, construction, lunette)
   let wheelAt = 0;
@@ -964,8 +997,8 @@ export function createWeapon(camera, scene, shootables, {
     if (now - wheelAt < 170 || owned.length < 2) return false; // (pavés tactiles : rafales d'événements)
     wheelAt = now;
     if (!state.weaponEquipped) { toggle(true); return true; }
-    const i = owned.indexOf(curId);
-    select(owned[(i + (dir > 0 ? 1 : owned.length - 1)) % owned.length]);
+    const l = permises(), j = l.indexOf(curId);
+    select(l[(j + (dir > 0 ? 1 : l.length - 1)) % l.length], !state.trajetCalme);
     return true;
   }
 
@@ -1018,9 +1051,15 @@ export function createWeapon(camera, scene, shootables, {
     interlude.start(curId);
   }
 
+  // TRAJETS CALMES (train, télécabine : `state.trajetCalme`, main.js) : assis, on ne sort que ses couteaux
+  const permises = () => (state.trajetCalme ? owned.filter((id) => JOUABLES.has(id)) : [...owned]);
   function toggle(force) {
     setAiming(false); // ranger/sortir l'arme désarme toujours la lunette
     const was = state.weaponEquipped;
+    if (!was && (force ?? true) && state.trajetCalme && !JOUABLES.has(curId)) {
+      const l = permises(), id = paire.ids.find((x) => l.includes(x)) ?? l[0]; if (!id) return;
+      select(id, false); return;
+    }
     state.weaponEquipped = force ?? !state.weaponEquipped;
     holder.visible = state.weaponEquipped;
     interlude.pause(!holder.visible);
@@ -1029,8 +1068,9 @@ export function createWeapon(camera, scene, shootables, {
   }
 
   // Équipe une arme possédée (ramassée : voir give)
-  function select(id) {
+  function select(id, garder = true) { // garder = false : la paire ne change pas
     if (!WEAPONS[id] || id === curId) return;
+    if (!ownedBackup && garder) { paire.prendre(id); garderPaire(); }
     setAiming(false);
     interlude.hide();
     rangerGeste(curId); // rechargement interrompu : tout reprend sa place
@@ -1057,14 +1097,20 @@ export function createWeapon(camera, scene, shootables, {
     toggle(true);
     drawT = 1; // changement d'arme : la nouvelle sort du bas de l'écran
     cooldown = Math.max(cooldown, 0.22);
-    onWeaponChange?.(spec);
+    if (!muet) onWeaponChange?.(spec);
+    if (id === 'papillon') jeu.start('ouvre', id); // il s'ouvre d'un coup de poignet
   }
 
+  // L'autre arme de la paire (en arène : la suivante de la classe imposée)
+  function autre() {
+    if (state.trajetCalme) { const l = permises(); return l.length > 1 ? l[(l.indexOf(curId) + 1) % l.length] : null; }
+    if (ownedBackup) return owned.length > 1 ? owned[(owned.indexOf(curId) + 1) % owned.length] : null;
+    return paire.autre(curId, owned);
+  }
   function cycle() {
-    if (owned.length < 2) return;
     if (!state.weaponEquipped) { toggle(true); return; }
-    const next = owned[(owned.indexOf(curId) + 1) % owned.length];
-    select(next);
+    const n = autre();
+    if (n) select(n, !state.trajetCalme);
   }
 
   // Ramassage d'une arme sur la map : ajoutée à l'inventaire et équipée
@@ -1094,8 +1140,14 @@ export function createWeapon(camera, scene, shootables, {
     }
   }
 
+  /** au démarrage, l'inventaire rendu : la première arme de la paire est prête, mais rangée */
+  function restaurer() {
+    const id = paire.ids.find((x) => owned.includes(x)); if (!id || id === curId || state.weaponEquipped || ownedBackup) return;
+    muet = true; select(id); muet = false; toggle(false);
+  }
+  let muet = false;
   function equip(id) {
-    if (!owned.includes(id)) return false;
+    if (!permises().includes(id)) return false;
     if (id === curId) toggle(true);
     else select(id);
     return true;
@@ -1571,6 +1623,11 @@ export function createWeapon(camera, scene, shootables, {
       lift = 0; swingTilt = 0;
       pz = -lunge * 0.035; ry = -lunge * 0.04;
     }
+    // Mains libres : on joue avec le couteau (jeuCouteau.js) ; un coup, une visée, un panneau, et ça s'arrête
+    holder.userData.jeu = JOUABLES.has(curId) && holder.userData.pivots
+      ? jeu.update(dt, curId, holder.userData.pivots.R, GRIPS[curId].r, !triggerDown && !meleeAnim.busy && !state.overlayOpen && !state.tagMode && !(state.oneHandHold > 0)) : null;
+    jeuK += ((holder.userData.jeu ? 1 : 0) - jeuK) * (1 - Math.exp(-dt * 7));
+    px -= 0.09 * jeuK; py += 0.045 * jeuK; pz -= 0.02 * jeuK;
     // INSPECTION : coupée par le tir, la visée, le rechargement, la course
     if (inspectT > 0) {
       inspectT -= dt;
@@ -1770,6 +1827,12 @@ export function createWeapon(camera, scene, shootables, {
   return {
     update,
     toggle,
+    inspecter,
+    restaurer,
+    get arsenal() { return permises(); },
+    get autreId() { return state.weaponEquipped ? autre() : curId; }, // ce que sort le bouton d'armes
+    get paireIds() { return ownedBackup ? owned.slice(0, 2) : [...paire.ids]; },
+    get jeu() { return jeu; },
     cancelReload,
     reload,
     give,

@@ -362,7 +362,7 @@ function buildArm(side, { finger = false } = {}) {
   let repli = false;
   const bras = { group, jetGear, muzzle, flash, hand, sleeveMat, cuffMat, rig: null, pose: finger ? 'bird' : 'grip',
     /** referme la main : `poser('grip')`, 'manche:0.018:0.3'… */
-    poser(p) { bras.pose = p; if (bras.rig) bras.rig.poser(p); else if (repli) hand.geometry = handGeometry(side, p); },
+    poser(p) { bras.pose = p; if (bras.rig) bras.rig.poser(p); else if (repli) { const q = p.split('>')[+(p.split('@')[1] ?? 0) > 0.5 ? 1 : 0].split('@')[0]; hand.geometry = handGeometry(side, q === 'ouverte' || q === 'index' ? 'repos' : q); } },
     /** fichier absent : les bras dessinés à la main */
     replier() { if (bras.rig) return; repli = true; for (const m of anciens) m.visible = true; bras.poser(bras.pose); },
     /** le bras d'un personnage (scène de mains.js) à la place des pièces dessinées */
@@ -603,7 +603,8 @@ export function createArms(camera) {
   // `versEpaule` 0..1 : direction de l'avant-bras, de `rot` à l'épaule
   function tenir(arm, side, grip, host, pv, versEpaule) {
     const t = grip.tient, parts = side > 0 ? rightParts : leftParts, main = parts.hand, C = paume(t.pose), mb = side * (lireManche(t.pose)?.b ?? 0);
-    if (poseTenue[side] !== t.pose) { poseTenue[side] = t.pose; parts.poser(t.pose); }
+    const doigts = t.doigts ?? t.pose; // (`doigts` : la main s'ouvre sans changer de prise — jeuCouteau.js)
+    if (poseTenue[side] !== doigts) { poseTenue[side] = doigts; parts.poser(doigts); }
     _tX.fromArray(t.axe).normalize().multiplyScalar(-side); // (pouce côté −x à droite)
     _tY.fromArray(t.dos); _tY.addScaledVector(_tX, -_tY.dot(_tX)).normalize();
     _tZ.crossVectors(_tX, _tY);
@@ -626,7 +627,8 @@ export function createArms(camera) {
     // PRISE DE SABRE (`sabre` : épée, couteau, dagues, lance — la lame part
     // devant, presque dans l'axe du bras) : le manche traverse la paume en
     // biais ; pendant le coup, la main suit l'avant-bras, pas la lame
-    if (t.sabre) {
+    if (t.fixe) tourMain[side] = null; // la main garde son orientation, liée au pivot
+    else if (t.sabre) {
       const w = Math.min(1, Math.acos(Math.min(1, Math.abs(pv.quaternion.w))) * 2 / 0.7);
       if (w > 0) {
         _tQ.slerp(_qa.setFromUnitVectors(_Z, _tV.copy(_tD).negate()).multiply(_qr.setFromEuler(_er.set(0, 0, grip.rot[2]))), w);
@@ -785,7 +787,8 @@ export function createArms(camera) {
       // Armes blanches : `on` accroche la main au PIVOT de sa lame (melee.js,
       // prise exprimée dans le repère du porte-arme, pivot au repos sans
       // rotation) ; `cam` la laisse en garde sur la caméra.
-      const custom = weaponHolder.userData?.grips;
+      const jeu = weaponHolder.userData?.jeu; // le joueur s'amuse avec son couteau (jeuCouteau.js)
+      const custom = jeu ? { r: jeu.prise, l: weaponHolder.userData.grips.l } : weaponHolder.userData?.grips;
       const pivots = weaponHolder.userData?.pivots;
       for (const [arm, grip] of [[right, custom?.r ?? GRIP_R], [left, custom?.l ?? GRIP_L]]) {
         const pv = grip.on ? pivots?.[grip.on] : null;
@@ -799,6 +802,7 @@ export function createArms(camera) {
           else if (grip.long) hautBras[cote].visible = true;
           if (arm === left && rl >= 0 && weaponHolder.userData.reloadKind === 'roquette') { hautBras[-1].visible = true; tenir(arm, cote, mainRoquette(grip, rl), host, null, 1); }
           else tenir(arm, cote, grip, host, pv, pv ? 1 : Math.max(rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0, 0.6 * (weaponHolder.userData.bascule ?? 0)));
+          if (jeu && arm === right) jeu.apres(pv, rightParts);
           continue;
         }
         const porte = arm === left && grip.fut != null && !pv; // (la main gauche porte le garde-main : porter())

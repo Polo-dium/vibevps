@@ -25,3 +25,9 @@ export function emission(pose, t, ox, oy, oz, tmin = 0) {
   const P = []; for (let e = t; e > Math.max(tmin, t - 30); e -= 0.05) { pose(e, P); const d = Math.hypot(P[0] - ox, P[1] - oy, P[2] - oz); if (e + d / SON <= t) return { e, d, p: P }; }
   return null;
 }
+/** volume du passage (28/12/2026, Polo : « un grondement léger, sauf quand ils sont vraiment proches ») : un fond discret
+ *  au loin, qui ne monte vraiment qu'à moins de ~600 m */
+export function volumeSurvol(d, fond = false) {
+  if (fond) return Math.min(1, 900 / (d + 260)); // la réponse du Roi, elle, doit faire peur
+  const pres = Math.max(0, Math.min(1, (620 - d) / 400)); return 0.1 * Math.min(1, 900 / Math.max(300, d)) + 0.5 * pres * pres * (3 - 2 * pres);
+}

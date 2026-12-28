@@ -57,7 +57,14 @@ ATTACKS.baton = [
   ...ATTACKS.marteau,
   A(K([0.02, 0.04, 0.16], [0.16, 0.12, 0]), K([-0.17, 0.13, -0.42], [0.126, 0.083, 0]), 0.36),
 ];
-ATTACKS.dagues = ATTACKS.couteau;
+ATTACKS.dagues = ATTACKS.papillon = ATTACKS.couteau;
+// Karambit, lame vers le petit doigt : crochets qui tirent, griffe de bas en haut
+ATTACKS.karambit = [
+  A(K([0.14, 0.05, 0.08], [-0.1, -1.0, -0.5]), K([-0.24, -0.03, -0.18], [-0.35, 1.05, -0.7]), 0.26),
+  A(K([-0.16, 0.0, 0.02], [-0.2, 1.0, 0.7]), K([0.16, 0.05, -0.16], [-0.2, -0.75, 0.6]), 0.26),
+  A(K([0.04, -0.14, 0.1], [-0.75, 0.15, 0.1]), K([-0.08, 0.15, -0.24], [0.75, 0.3, -0.1]), 0.27),
+  A(K([0.05, 0.18, 0.08], [0.7, 0.1, 0]), K([-0.07, -0.08, -0.24], [-0.85, 0.3, 0]), 0.27),
+];
 
 // Pose de repos du pivot (défaut : la lame droit devant). Marteau et bâton se
 // tiennent dressés devant l'épaule droite, le manche dans le prolongement du
@@ -65,6 +72,7 @@ ATTACKS.dagues = ATTACKS.couteau;
 const REPOS = {
   marteau: K([-0.03, 0.0, -0.1], [1.36, 0.16, -0.12]),
   baton: K([-0.05, 0.0, -0.08], [1.32, 0.24, -0.05]),
+  karambit: K([-0.05, 0.035, -0.02], [-0.12, 0.42, 0.12]),
 };
 
 // Pivots (repère du porte-arme) : le poing qui tient la lame — doivent
@@ -102,6 +110,7 @@ function wrap(model, at, parts) {
     }
   });
   pivot.userData.tip = tip;
+  pivot.userData.lame = parts[0]; // (jeuCouteau.js la fait tourner dans la main)
   return pivot;
 }
 
@@ -258,5 +267,5 @@ export function createMeleeAnimator(camera = null) {
     return lunge;
   }
 
-  return { attack, update, get busy() { return hands.R.t < 1 || hands.L.t < 1; } };
+  return { attack, update, repos: (id) => REPOS[id] ?? REST, get busy() { return hands.R.t < 1 || hands.L.t < 1; } };
 }

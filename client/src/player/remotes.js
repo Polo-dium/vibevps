@@ -601,7 +601,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.human.setArmed(Boolean(r.weapon) && !dead,
           wk === 'akimbo' || wk === 'dagues' ? 'double'
             : wk === 'lance' ? 'lance'
-              : wk === 'epee' || wk === 'couteau' || wk === 'marteau' || wk === 'baton' ? 'melee' : 'fusil',
+              : ['epee', 'couteau', 'papillon', 'karambit', 'marteau', 'baton'].includes(wk) ? 'melee' : 'fusil',
           GRIPS[wk] ?? null);
         const lp = getListenerPos?.();
         g.userData.far = lp ? g.position.distanceToSquared(lp) > 1600 : false;

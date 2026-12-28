@@ -20,7 +20,7 @@ export const ACTIONS = [
     ['AltLeft', 'Glissade'],
   ]],
   ['Combat', [
-    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
+    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'L\'autre arme · maintenu : roue des armes (relâchée au centre : inspecter)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
     ['KeyX', 'Construire (zombies) / wingsuit (montagne) / rejoindre un joueur en vol'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],

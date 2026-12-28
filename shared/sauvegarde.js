@@ -37,7 +37,7 @@ export const REGLES = [
   [/^lyon_contrats$/, duJour('day', (A, B) => ({ ...A, p: listeMax(A.p, B.p) }))],
   [/^lyon_reperes$/, duJour('jour', (A, B) => ({ ...A, l: [...new Set([...(A.l ?? []), ...(B.l ?? [])])].slice(0, 600) }))],
   [/^lyon_rouge$/, duJour('j', (A, B) => ({ ...A, n: Math.max(nb(A.n), nb(B.n)) }))],
-  [/^lyon_(tenue|kit|class|mission|radio|radio_avant|route_voiture|moto_vue|wing_vue)$/, recent],
+  [/^lyon_(tenue|paire|kit|class|mission|radio|radio_avant|route_voiture|moto_vue|wing_vue)$/, recent],
 ];
 export const VALEUR_MAX = 12000, SAC_MAX = 56000; // (octets : un envoi « keepalive » est plafonné à 64 Ko)
 export const regleDe = (cle) => REGLES.find(([r]) => r.test(cle)) ?? null;
