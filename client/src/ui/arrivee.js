@@ -3,7 +3,7 @@
 // la hauteur de la caméra, s'efface sur la VRAIE ville au même cadrage, et on plonge jusqu'à ses pieds. Lieux proposés :
 // Bellecour, son quartier, Bron, le fort, et ceux qu'on a déjà découverts (la ville se mérite). Le point choisi est retenu
 // (`lyon_depart`) et sert aussi de point de retour après une mort en ville (`ctx.pointDepart`).
-import { Vector3 } from 'three';
+import { Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, Vector3 } from 'three';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EN } from '../i18n.js';
@@ -15,9 +15,12 @@ import { creerCiel } from './ciel.js';
 const HAUT = 430, T = (fr, en) => (EN ? en : fr), lisse = (a, b, u) => { const k = Math.max(0, Math.min(1, (u - a) / (b - a))); return k * k * (3 - 2 * k); };
 const PAS_LA = /^(boutique|jetpack|piece|crypte|traboule|caisse|hangar|secret|coco)/; // sous un toit, ou à trouver soi-même
 
-const _o = new Vector3(), _h = new Vector3(0, 1, 0);
+const _o = new Vector3(), _h = new Vector3(0, 1, 0), _d = new Vector3();
 const abrite = (ctx, x, y, z) => (ctx.worldHit?.(_o.set(x, y + 1.9, z), _h, 90) ?? 90) < 89;
-/** un endroit dehors où poser les pieds, au plus près d'un lieu */
+/** ce qu'on verrait devant soi à cet endroit, en regardant à `ry` (m) */
+const vueLibre = (ctx, P, ry) => ctx.worldHit?.(_o.set(P.x, P.y + 1.6, P.z), _d.set(-Math.sin(ry), 0.04, -Math.cos(ry)).normalize(), 70) ?? 70;
+const versLeLarge = (ctx, P) => { let md = vueLibre(ctx, P, P.ry); if (md < 14) for (let i = 1; i < 12; i++) { const d = vueLibre(ctx, P, i * 0.5236); if (d > md + 1) { md = d; P.ry = i * 0.5236; } } return P; };
+/** un endroit dehors où poser les pieds, au plus près d'un lieu : on le regarde, et jamais le nez au mur */
 export function solLibre(ctx, x, z, r0 = 0) {
   let repli = null;
   for (let r = r0; r < 75; r += 3) for (let i = 0, n = r ? 14 : 1; i < n; i++) {
@@ -25,9 +28,9 @@ export function solLibre(ctx, x, z, r0 = 0) {
     const y = ctx.terrainHeight(X, Z); let pente = 0; for (const [q, w] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) pente = Math.max(pente, Math.abs(ctx.terrainHeight(X + q, Z + w) - y)); if (pente > 0.8) continue;
     if ((ctx.colliders?.nearby?.(X, Z, 2) ?? []).some((b) => b.maxY > y + 0.35 && b.minY < y + 2 && touchesXZ(b, X, Z, 0.9))) continue;
     if (ctx.refuges?.some((f) => f.dedans?.(X, Z)) || abrite(ctx, X, y, Z)) continue; // (jamais sous un toit : on tomberait à travers)
-    const P = { x: X, y, z: Z, ry: r > 1 ? Math.atan2(X - x, Z - z) : 0 }; if (occ === 2) { repli ??= P; continue; } return P; // (chaussée : seulement s'il n'y a rien d'autre)
+    const P = { x: X, y, z: Z, ry: r > 1 ? Math.atan2(X - x, Z - z) : 0 }; if (occ === 2 || (r > 1 && r < 60 && vueLibre(ctx, P, P.ry) < 14)) { repli ??= P; continue; } return versLeLarge(ctx, P); // (chaussée : seulement s'il n'y a rien d'autre)
   }
-  return repli ?? { x, y: ctx.terrainHeight(x, z), z, ry: 0 };
+  return repli ? versLeLarge(ctx, repli) : { x, y: ctx.terrainHeight(x, z), z, ry: 0 };
 }
 /** le lieu qui représente un quartier : le plus proche de son centre */
 export function lieuDuQuartier(ctx, id) {
@@ -36,7 +39,7 @@ export function lieuDuQuartier(ctx, id) {
   return mieux && md < 700 ? mieux : { x: Q.x, z: Q.z, nom: Q.nom, emoji: '🏴' };
 }
 
-export function createArrivee(ctx, { controls, camera, depart, voyages, trouves, premier = null }) {
+export function createArrivee(ctx, { controls, camera, scene, depart, voyages, trouves, premier = null }) {
   let ciel = premier, ouvert = null; const lire = () => { try { return localStorage.getItem('lyon_depart') || 'bellecour'; } catch { return 'bellecour'; } };
   function points() {
     const L = [{ id: 'bellecour', nom: 'Bellecour', sous: T('le cœur de la ville', 'the heart of the city'), emoji: '📍', x: depart.x, z: depart.z, grand: true, pose: { x: depart.x, z: depart.z, ry: depart.ry } }];
@@ -65,7 +68,7 @@ export function createArrivee(ctx, { controls, camera, depart, voyages, trouves,
       const v = ciel.vue, b = { cx: P.x, cz: P.z, mpp: P.loin ? 4.2 : 2.6 }, sauve = { ...v }; Object.assign(v, b); borner(); const but = { ...v }; Object.assign(v, sauve); ciel.vers(but, d);
     }
     async function sauter() {
-      if (part || !choisi) return; part = true; const P = choisi; el.classList.add('part'); try { localStorage.setItem('lyon_depart', P.id); } catch { /* navigation privée */ }
+      if (part || !choisi) return; part = true; ouvert.part = true; const P = choisi; el.classList.add('part'); try { localStorage.setItem('lyon_depart', P.id); } catch { /* navigation privée */ }
       let dehors = true;
       if (P.loin) {
         go.textContent = T('Le paysage se charge…', 'Loading the landscape…'); el.classList.add('attend'); const avant = controls.position.clone(); const ok = await voyages.aller(P.loin); el.classList.remove('attend');
@@ -74,9 +77,15 @@ export function createArrivee(ctx, { controls, camera, depart, voyages, trouves,
       if (dehors) await plonger(P); else await new Promise((r) => { ciel.el.classList.add('fond'); setTimeout(r, 500); });
       ecoute.abort(); el.remove(); ciel.oter(); ciel = null; ouvert = null; state.overlayOpen = false; fini(true);
     }
+    // la ville ne se dessine que jusqu'à sa portée : pendant la chute, la même photo est posée à plat DESSOUS, on ne voit pas le bord
+    function tapis() {
+      if (!scene || !ciel.img.naturalWidth) return null; const t = new Texture(ciel.img); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
+      const m = new Mesh(new PlaneGeometry(2 * ciel.DEMI, 2 * ciel.DEMI).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: t, color: 0xd8d8d8, fog: false })); m.name = 'tapis-ciel'; m.position.y = -9; m.userData.noCull = true; m.userData.noTile = true; m.frustumCulled = false; scene.add(m);
+      return () => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); t.dispose(); };
+    }
     // la photo descend jusqu'à la hauteur de la caméra, se dissout sur la vraie ville, et on tombe
     function plonger(P) {
-      const C = controls.position.clone(), ry = controls.yaw, tour = ((ry + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI, fov0 = camera.fov, oeil = 1.62, tan = Math.tan((fov0 * Math.PI) / 360); let t = 0, n = 0, tombe = 0; const etat = { h: HAUT }; const corps = ctx.hideSelfBody; ctx.hideSelfBody = true;
+      const C = controls.position.clone(), ry = controls.yaw, tour = ((ry + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI, fov0 = camera.fov, oeil = 1.62, tan = Math.tan((fov0 * Math.PI) / 360); let t = 0, n = 0, tombe = 0, oterTapis = P.loin ? null : tapis(); const etat = { h: HAUT }; const corps = ctx.hideSelfBody; ctx.hideSelfBody = true;
       const mpp = (h) => (2 * h * tan) / innerHeight, vise = { cx: C.x, cz: C.z };
       return new Promise((ok) => {
         ctx.cameraLibre = (cam, dt) => {
@@ -84,6 +93,7 @@ export function createArrivee(ctx, { controls, camera, depart, voyages, trouves,
           const p = -Math.PI / 2 * (1 - lisse(0.58, 1, u)); cam.position.set(C.x, C.y + h, C.z); cam.rotation.set(p, tour * lisse(0.12, 0.9, u), 0, 'YXZ'); cam.quaternion.setFromEuler(cam.rotation); cam.fov = fov0 + 15 * Math.sin(Math.PI * Math.min(1, u * 1.08)) * (u < 0.93 ? 1 : (1 - u) / 0.07);
           audio.wind?.(u > 0 && u < 0.97 ? Math.min(1, u * 2.4) : 0);
           if (tombe > 0) { Object.assign(ciel.vue, vise, { mpp: mpp(h) }); ciel.poser(); ciel.el.style.opacity = String(1 - lisse(0, 0.42, tombe)); }
+          if (u > 0.52 && oterTapis) { oterTapis(); oterTapis = null; }
           if (u >= 1) { ctx.cameraLibre = null; ctx.hideSelfBody = corps; audio.wind?.(0); audio.footstep?.(); navigator.vibrate?.(35); ok(); }
         };
         if (P.loin) { Object.assign(ciel.vue, vise, { mpp: mpp(HAUT) }); ciel.el.classList.add('nuage'); } else ciel.vers({ ...vise, mpp: mpp(HAUT) }, 1000);
@@ -105,5 +115,5 @@ export function createArrivee(ctx, { controls, camera, depart, voyages, trouves,
     const der = lire(); choisir(L.find((p) => p.id === der && !p.loin) ?? L[0], 1600); return promesse;
   }
   // le crew arrive un instant après le monde : son quartier est relu à l'ouverture
-  return { ouvrir, get ouvert() { return ouvert; }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
+  return { ouvrir, get ouvert() { return ouvert; }, get enChoix() { return !!ouvert && !ouvert.part; }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
 }

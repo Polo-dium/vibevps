@@ -6,6 +6,7 @@ import { state } from '../state.js';
 import { cadrans } from '../world/fort/fleurRegles.js';
 import { fovBordH, fovH, setFovBordH, setFovH } from '../player/fov.js';
 import { afficherChronos } from '../chrono.js';
+import { toutTelecharger } from './telecharger.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 
 // Contrôles tactiles : joystick gauche (déplacement), glisser à droite (regard),
@@ -190,6 +191,10 @@ export function createTouchControls({
                 <div class="setting-row">
                   <div><b>✈️ Boîte noire</b><small>Tes 15 dernières minutes, en vol ou en voiture : où ça a figé, et pourquoi</small></div>
                   <button id="tb-boite">LIRE</button>
+                </div>
+                <div class="setting-row">
+                  <div><b>⬇️ Tout télécharger</b><small>Personnages, voix, musiques pris d’avance : moins d’attente en jeu</small></div>
+                  <button id="tb-tele">CHOISIR</button>
                 </div>
                 <div class="setting-row">
                   <div><b>⏱️ Temps de chargement</b><small>Où passe le temps sur cet appareil (5 derniers)</small></div>
@@ -939,6 +944,7 @@ export function createTouchControls({
   tap('#tb-admin', closeThen(() => admin?.()));
   tap('#tb-perfs', closeThen(() => window.dispatchEvent(new Event('lyon:perfs')))); // bancPerfs.js
   tap('#tb-boite', closeThen(() => window.dispatchEvent(new Event('lyon:boite')))); // boiteNoire.js
+  tap('#tb-tele', closeThen(() => toutTelecharger((m) => ui?.toast?.(m, 6000)))); // (ui/telecharger.js)
   tap('#tb-chrono', closeThen(afficherChronos)); // chrono du chargement (chrono.js)
   tap('#tb-idees', closeThen(() => idees?.()));
   tap('#tb-report', closeThen(() => report?.()));

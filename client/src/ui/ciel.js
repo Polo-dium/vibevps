@@ -20,7 +20,7 @@ export function creerCiel() {
   img.onerror = () => el.classList.add('sans'); img.src = `/photo/lyon-${saison === 'hiver' ? 'hiver' : 'ete'}-v1.webp`;
   V.mpp = couvrir(); V.cz = 150; poser(); addEventListener('resize', poser);
   return {
-    el, vue: V, DEMI, poser, couvrir, suivre: (f) => { suivre = f; },
+    el, img, vue: V, DEMI, poser, couvrir, suivre: (f) => { suivre = f; },
     px: (x) => innerWidth / 2 + (x - V.cx) / V.mpp, py: (z) => innerHeight / 2 + (z - V.cz) / V.mpp,
     /** la lente dérive s'arrête en douceur */
     calmer() { const m = getComputedStyle(derive).transform; derive.style.animation = 'none'; derive.style.transform = m; void derive.offsetWidth; derive.style.transition = 'transform 1s ease'; derive.style.transform = 'none'; },

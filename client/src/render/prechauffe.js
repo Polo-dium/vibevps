@@ -111,7 +111,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
   let fini = false;
   const stats = { tranches: 0, objets: 0, mo: 0, ms: 0, debut: performance.now(), fin: 0 };
   let total = 0, fait = 0; // octets de la file (avancement, pour la brume du départ)
-  let budget = 1.5e6; // octets par tranche, ajusté au temps mesuré
+  let viser = BUDGET_MS, budget = 1.5e6; // octets par tranche, ajusté au temps mesuré
 
   // lumières (et groupes qui en portent) et caméra : jamais masquées, les
   // variantes de shader dépendent du nombre de lumières
@@ -197,7 +197,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     fait += n;
     if (ms > (stats.pire?.ms ?? 0)) stats.pire = { ms: Math.round(ms), objets: lot.length, mo: Math.round(n / 1e5) / 10, nom: lot[0].name || lot[0].userData?.tileOf?.name || lot[0].type };
     // budget suivant : viser BUDGET_MS par image
-    budget = Math.min(16e6, Math.max(2e5, budget * Math.min(2, Math.max(0.4, BUDGET_MS / Math.max(0.5, ms)))));
+    budget = Math.min(16e6, Math.max(2e5, budget * Math.min(2, Math.max(0.4, viser / Math.max(0.5, ms)))));
     return true;
   }
 
@@ -207,7 +207,9 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     // part des octets déjà passés (0 → 1), du plus proche au plus loin
     get avancement() { return fini ? 1 : total > 0 ? Math.min(1, fait / total) : 0; },
     // à appeler une fois par image, AVANT le rendu normal
-    step(pos) {
+    // presse : quelque chose couvre l'écran (carte d'arrivée) — on prend bien plus de temps par image, personne ne le voit
+    step(pos, presse = false) {
+      viser = presse ? 24 : BUDGET_MS;
       if (fini) return;
       if (!file) preparer(pos);
       if (!compile) {
@@ -224,7 +226,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
         try {
           // par petits lots (un seul relevé des lumières par lot, voir
           // compilerLot), tant qu'il reste du temps dans les ~4 ms
-          while (compile.q.length && performance.now() - t0 < 4) {
+          while (compile.q.length && performance.now() - t0 < (presse ? 18 : 4)) {
             compilerLot(renderer, compile.q.splice(0, 48), camera, scene, compile.progs);
           }
         } finally { renderer.setRenderTarget(prev); }

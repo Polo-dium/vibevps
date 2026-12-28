@@ -3740,8 +3740,8 @@ async function boot() {
     if (cityShadows?.ready !== false && performance.now() - loopStart > 1500 && !state.tournage && !document.hidden && !ctx.inHiFi) ctx.carres?.update(); // (l'arène est à 20 km : la ville y reste prête)
     masquerVides(scene, dt);
     bascule.image();
-    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > 2000) {
-      prechauffeFond.step(controls.position);
+    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > (ctx.arrivee?.enChoix ? 300 : 2000)) {
+      prechauffeFond.step(controls.position, !!ctx.arrivee?.enChoix); // (carte d'arrivée ouverte : on ne voit pas la ville, on se dépêche)
     }
     if (viewCap) leverBrume();
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
@@ -3898,7 +3898,7 @@ async function boot() {
   }
   // OÙ TOMBER ? (28/12/2026) : la carte vue du ciel, on choisit son point, on y est jeté
   if (!VILLE) {
-    ctx.arrivee = createArrivee(ctx, { controls, camera, depart: spawnPoint(ctx.map?.k ?? 1), voyages: ctx.voyages, trouves: () => poiMap.found, premier: ciel });
+    ctx.arrivee = createArrivee(ctx, { controls, camera, scene, depart: spawnPoint(ctx.map?.k ?? 1), voyages: ctx.voyages, trouves: () => poiMap.found, premier: ciel });
     if (window.__game) window.__game.arrivee = ctx.arrivee;
     if (ciel) { ciel = null; try { await ctx.arrivee.ouvrir(); } catch (e) { console.warn('Carte d’arrivée :', e); document.getElementById('ciel')?.remove(); document.getElementById('arrivee')?.remove(); document.body.classList.remove('au-ciel'); ctx.cameraLibre = null; state.overlayOpen = false; } }
   }

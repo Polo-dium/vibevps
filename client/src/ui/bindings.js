@@ -1,6 +1,7 @@
 import { state } from '../state.js';
 import { EN, setLang } from '../i18n.js';
 import { afficherChronos } from '../chrono.js';
+import { toutTelecharger } from './telecharger.js';
 import { fovBordH, fovH, setFovBordH, setFovH, fovDefaultH, FOV_BORD_MAX, FOV_MIN, FOV_MAX } from '../player/fov.js';
 
 // COMMANDES RECONFIGURABLES (clavier) + réglages de la manette.
@@ -203,6 +204,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-cinema">🎥 Caméra cinéma (F9)</button>
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
           <button type="button" class="ghost" id="keys-boite">✈️ Boîte noire</button>
+          <button type="button" class="ghost" id="keys-tele">⬇️ Tout télécharger</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
           <button type="button" class="ghost" data-voyage="ciel">🪂 Où tomber ?</button>
           <button type="button" class="ghost" data-voyage="bellecour">🏙️ Bellecour</button>
@@ -233,6 +235,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-cinema').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:cinema')); };
     overlay.querySelector('#keys-perfs').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:perfs')); };
     overlay.querySelector('#keys-boite').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:boite')); };
+    overlay.querySelector('#keys-tele').onclick = () => { toggle(false); toutTelecharger((m) => toast?.(m, 6000)); };
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
     overlay.querySelector('#keys-escorte').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:escorte')); };
