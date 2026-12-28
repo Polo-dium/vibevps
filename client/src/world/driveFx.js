@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio.js';
 import { carLights, wheelSlots } from './carModels.js';
-import { roadPose } from './roadPose.js';
+import { leveeDe, roadPose } from './roadPose.js';
 import { roadWetness } from '../render/road.js';
 import { snowCover } from './weather.js';
 import { creerTraces } from './tracesPneus.js';
@@ -189,7 +189,7 @@ export function createDriveFx(ctx, controls, ui) {
       beam.visible = n > 0.02;
       if (beam.visible) {
         beam.material.opacity = 0.34 * n;
-        beam.position.set(p.x, p.y + 0.09, p.z);
+        beam.position.set(p.x, p.y + 0.09 + (v.levee ?? 0), p.z);
         beam.rotation.set(v.slopePitch ?? 0, v.heading, 0, 'YXZ');
         beam.translateZ(-1);
       }
@@ -220,8 +220,12 @@ export function createDriveFx(ctx, controls, ui) {
       const k = 1 - Math.exp(-12 * dt);
       v.slopePitch = (v.slopePitch ?? 0) + ((ok ? pose.pitch : 0) - (v.slopePitch ?? 0)) * k;
       v.slopeRoll = (v.slopeRoll ?? 0) + ((ok ? pose.roll : 0) - (v.slopeRoll ?? 0)) * k;
-    } else v.slopePitch = v.slopeRoll = 0;
-    g.position.set(p.x, p.y, p.z);
+      // le ruban d'une rue est dessiné 5 à 35 cm au-dessus du sol (pentes, bosses entre deux essieux) : la caisse monte
+      // juste assez pour qu'aucune roue ne s'y enfonce — une Formule 1 est à 4 cm du sol (28/12/2026, Polo : « je traversais la route »)
+      const s = rig.spec ?? {}, hl = (s.wb ?? (s.L ?? 4.2) * 0.62) / 2, hw = (s.W ?? 1.8) * 0.42, haut = leveeDe(H, p, v.heading, v.slopePitch, v.slopeRoll, hl, hw);
+      v.levee = (v.levee ?? haut) + (haut - (v.levee ?? haut)) * (1 - Math.exp(-(haut > (v.levee ?? 0) ? 26 : 9) * dt));
+    } else v.slopePitch = v.slopeRoll = v.levee = 0;
+    g.position.set(p.x, p.y + v.levee, p.z);
     g.rotation.set(v.slopePitch, v.heading, v.slopeRoll, 'YXZ');
     if (sansOmbre) { tache.visible = true; tache.position.copy(g.position); tache.position.y += 0.035; tache.quaternion.copy(g.quaternion); tache.scale.set((rig.spec.W ?? 1.8) * 1.16, 1, (rig.spec.L ?? 4.2) * 1.08); tache.material.opacity = 0.3 + 0.32 * (ctx.env?.daylight ?? 1); }
     const vF = v.speed ?? 0, vR = v.sideSpeed ?? 0, spd = Math.hypot(vF, vR);
