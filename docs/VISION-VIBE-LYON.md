@@ -250,3 +250,5 @@ Pour chaque idée : plaisir attendu, effort, dépendances, coût, impact FPS/ser
 ## Journal des décisions
 - 2026-12-22 : brainstorming initial ; priorité proposée aux mesures de performance et au plaisir de jeu. Ordre à valider avec Polo.
 - 2026-12-22 : un seul document pour la vision et la feuille de route. Circulation traitée avant la sensation de conduite : on ne règle pas un volant au milieu de voitures qui se rentrent dedans.
+
+- Téléphone pliable : fait le 29/12/2026 (carte, GPS, crew, appels, passants). À y ajouter : l'assistant (Claude Haiku), la musique, les missions payées, et le modèle 3D de Polo s'il en fait un.

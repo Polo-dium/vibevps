@@ -4409,3 +4409,14 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
   ui/talk.js : `autonome` (s'ouvre sans IA et sans la case des 16 ans), `repondre(texte)`, `joker()`, `demandes` à `reponse` : à reprendre pour tout PNJ qui répond seul. En mode voix, une action `doux` (menu, GPS) part d'elle-même ; un voyage attend toujours un bouton. Persona serveur `geek` : même fiche, pour l'appareil du joueur (`scene.appareil`).
 - SON ÉCRAN : `public/clips/ecran-jeanmi.{mp4,webm}` (20 s, 400 × 300, ~0,6 Mo, images du film de Polo), chargé à moins de 17 m dans la salle, en pause au-delà. Pas de second rendu 3D. Nouvelle vidéo = nouveau nom.
 - Banc SANS la ville : `node tools/banc-salle.mjs <dossier> --url=… [--n=7]`. Tests : `tools/test-pionniers.mjs`, `tools/test-geek.mjs`.
+
+### Le téléphone pliable (29/12/2026, idée de Polo)
+
+- Trois tenues : `petit` (plié, main droite : GPS, appel), `bas` (ouvert, à plat devant soi, le jeu continue), `haut` (ouvert, plein écran, `state.overlayOpen`). `ctx.telephone` (`ui/telephone.js`) ; touche 7 (maintenue : ranger), M = la carte, 📱 en tactile. Un choix « ⛶ Plein écran » reste pour la carte (`lyon_carte_taille`).
+- L'OBJET (`player/pliable.js`) est porté par la caméra et placé en PIXELS ; son écran est du HTML calé sur le verre par une `matrix3d` (`calage`). Coordonnées d'un toucher dans une page inclinée : `offsetX / offsetY`, jamais `clientX − rect`. Remplacer le modèle par celui de Polo : garder `TEL` (cotes), les deux moitiés sur charnière et `calage`.
+- Mains prises (arme, volant, vol, arène, 3e personne) : même page à plat (`plat`), sans l'objet. Sortir une arme le replie.
+- La carte (`ui/map.js`) déménage dans la page (`ouvrir(show, hote)`) : chercher ses éléments dans `frameEl`, plus dans `overlay`. Le bandeau du guidage (`world/guide.js`) s'installe sur le petit écran ; `go({ suivre })` = destination qui bouge.
+- APPELS entre membres d'un crew : `server/src/telephone.js` (sonnerie, 25 s, 8 au plus, son crew seulement ; messages `tel`), voix par les liaisons de `player/voice.js` (`enAppel(ids, muet)` : micro ouvert vers eux SEULS si celui de proximité est coupé). « Ne pas me déranger » : `lyon_tel_silence`.
+- UN PASSANT MONTRE LE CHEMIN : `lieuDemande` (`shared/telephone.js`) reconnaît « où est la basilique ? », le serveur le dit au modèle (`scene.lieu`), `montrerLieu` ouvre le téléphone bas, fait glisser la carte, pose l'épingle et lance le GPS.
+- Vu des autres : `EQ_TELEPHONE` 1024 (`state.telEq`), geste des passants ; rien sur un humain sculpté (palier Bas).
+- Bancs : `tools/test-telephone.mjs`, `client/banc-telephone.html`.

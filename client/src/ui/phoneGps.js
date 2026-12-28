@@ -30,12 +30,11 @@ export function createGpsProgress(storage, getAccount) {
   return { snapshot, record, setGlasses };
 }
 
-// Taille de la carte : plein écran d'abord (demande de Polo, 17/12/2026),
-// puis le dernier choix du joueur.
+// La carte : dans le téléphone pliable (28/12/2026, ui/telephone.js), ou en plein écran si le joueur l'a choisi.
 const TAILLE = 'lyon_carte_taille';
 export function mapSize(storage) {
   return {
-    get() { try { return storage.getItem(TAILLE) === 'telephone'; } catch { return false; } },
+    get() { try { return storage.getItem(TAILLE) !== 'plein'; } catch { return true; } },
     set(small) { try { storage.setItem(TAILLE, small ? 'telephone' : 'plein'); } catch { /* plein */ } },
   };
 }

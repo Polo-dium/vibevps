@@ -714,7 +714,7 @@ export function createTalk(ctx) {
     ctx.surParole?.(npc.id, text); // (« un rouge ! », world/repas.js)
     const wait = line('npc wait', '…');
     busy = true; barState();
-    const cur = npc;
+    const cur = npc, endroit = cur.passant ? ctx.telephone?.lieuDemande(text) : null; // (il le montrera sur ton téléphone)
     try {
       const out = await apiFetch('/npc/talk', {
         method: 'POST',
@@ -722,13 +722,14 @@ export function createTalk(ctx) {
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
           ...(dit ? { micro: true, autres: dit.autres } : {}),
-          scene: { ...(cur.appareil ? { appareil: cur.appareil() } : {}), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
+          scene: { ...(endroit ? { lieu: { nom: endroit.nom, m: Math.round(endroit.m) } } : {}), ...(cur.appareil ? { appareil: cur.appareil() } : {}), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
         }),
       });
       wait.remove();
       if (npc !== cur) return;
       flagLine(line('npc', out.reply), cur, out.reply);
       ctx.surReponse?.(cur.id, out.reply);
+      if (endroit) { if (!barOpen && SR) montrerBarre(); ctx.telephone.montrerLieu(endroit); }
       sayAloud(out.reply, out.tts, out.emotions).then(() => {
         if (voix() && npc === cur) listenNative(); // à toi de répondre
       });

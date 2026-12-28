@@ -49,6 +49,7 @@ export function geste(pose, droite, M) {
         : pose === 'repos' ? [0.34 + i * 0.09, 0.95 + i * 0.12, 1.4 + i * 0.13]
           : pose === 'garde' ? [0.12 + i * 0.03, 1.3, 1.75]
           : pose === 'ouverte' ? [0.1 + i * 0.07, 0.4 + i * 0.1, 0.68 + i * 0.1] // la lame est en l'air
+          : pose === 'telephone' ? [0.2 + i * 0.05, 0.5 + i * 0.07, 0.95 + i * 0.08] // à plat derrière l'appareil (pliable.js)
           : pose === 'index' ? (i ? [0.95 + i * 0.1, 1.95 + i * 0.06, 2.6] : [0.02, 0.2, 0.42]) // elle tourne autour de l'index
           : pose === 'poignee' ? (detente ? [0.16, 0.55, 1.0] : [0.4, 1.72, 2.7])
             : m ? fermer(M.J[i + 1], M.r[i + 1], m)
@@ -61,6 +62,7 @@ export function geste(pose, droite, M) {
     pouce = [autour(0.043, m.r + t, 0.35), autour(0.041, m.r + t + 0.003, 1.25), autour(0.024, m.r + t + 0.012, 2.05)];
   } else if (pose === 'poignee') pouce = [P(-0.04, -0.03, -0.346), P(-0.038, -0.055, -0.37), P(-0.034, -0.058, -0.398)];
   else if (pose === 'garde') pouce = [[0.05, 0.052, 0.018], [0.06, 0.057, 0.055], [0.07, 0.05, 0.085]]; // debout contre le flanc du garde-main
+  else if (pose === 'telephone') pouce = [[0.046, 0.05, 0.026], [0.07, 0.058, 0.044], [0.095, 0.05, 0.047]]; // il passe devant le bord
   else if (pose === 'ouverte' || pose === 'index') pouce = [[0.045, 0.058, 0.014], [0.07, 0.078, 0.022], [0.092, 0.084, 0.03]];
   else if (pose === 'grip' || pose === 'repos') pouce = [P(-0.043, -0.014, -0.354), P(-0.041, -0.022, -0.384), P(-0.026, -0.027, -0.408)];
   else pouce = [P(-0.044, -0.024, -0.348), P(-0.036, -0.043, -0.37), P(-0.013, -0.05, -0.38)];
@@ -125,6 +127,13 @@ export function brasTenant(scene, droite, rayon, vers, habiller) {
   b.poser(`manche:${rayon}:0`); main.add(b.main); main.position.set(0, y, 0.087 - Z_POIGNET); // (0,087 m du poignet au centre du manche)
   b.bras.position.z = -Z_POIGNET; av.add(b.bras); av.position.set(0, y, 0.087); av.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), vers.clone().normalize());
   g.add(main, av); return { groupe: g, peau: b.peau };
+}
+
+/** main et avant-bras dans une pose, origine au POIGNET (repère du bras : −z doigts, +y dos) ; `vers` : le coude */
+export function brasPose(scene, droite, pose, vers, habiller) {
+  const b = creerBras(scene, droite, habiller), g = new THREE.Group(), av = new THREE.Group();
+  b.poser(pose); b.main.position.z = b.bras.position.z = -Z_POIGNET; av.add(b.bras); av.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), vers.clone().normalize());
+  g.add(b.main, av); return { groupe: g, peau: b.peau, poser: b.poser };
 }
 
 // ---------- la tenue du joueur : une seule source, tout ce qui montre ses mains s'y abonne ----------

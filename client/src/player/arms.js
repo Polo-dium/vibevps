@@ -64,7 +64,7 @@ const DIAL = new THREE.MeshBasicMaterial({ color: 0x1f4d3a });
 // bras, plus fort sur les faces tournées vers l'œil (normale de vue z).
 // Intensité pilotée par main.js (`arms.setFill`) selon la nuit et l'arène.
 const ARM_FILL = { value: 0.06 };
-function withFill(src) {
+export function withFill(src) {
   const m = src.clone();
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uArmFill = ARM_FILL;

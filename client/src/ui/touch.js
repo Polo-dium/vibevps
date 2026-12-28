@@ -13,7 +13,7 @@ import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 // boutons d'action. Activé uniquement sur écran tactile.
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
-  jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
+  jetpack, jetpackGuns, rcPlane, interact, map, telephone, radio, radioAuto, radiosRue, placeBoombox,
   admin, report, idees, quartiers, crewInfo, clip, enquete, invite, quality, throwNade, inArena, toggleWalkView, cinema,
 }) {
   const root = document.createElement('div');
@@ -49,6 +49,7 @@ export function createTouchControls({
     </div>
     <div class="touch-top" id="touch-top">
       <button class="tbtn tbtn-small" id="tb-menu">☰</button>
+      <button class="tbtn tbtn-small" id="tb-tel" aria-label="Téléphone : carte, crew, appels">📱</button>
       <div id="touch-menu" class="hidden">
         <div class="touch-menu-shell">
           <header class="touch-menu-head">
@@ -490,7 +491,7 @@ export function createTouchControls({
   const LAYOUT_KEY = 'lyon_touch_layout';
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
-    use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'],
+    use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'], tel: ['#tb-tel'],
     bas: ['#tb-bas'], nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'], holster: ['#tb-holster'],
   };
   let layout = null;
@@ -764,6 +765,7 @@ export function createTouchControls({
   const closeThen = (fn) => () => { closeMenu(); fn?.(); };
 
   bind('#tb-menu', () => setMenuOpen(true));
+  bind('#tb-tel', () => telephone?.());
   addEventListener('lyon:menu', (e) => { setMenuOpen(true); if (e.detail && !menu.classList.contains('hidden')) showMenuPage(e.detail); }); // (world/geek.js : « ouvre les réglages »)
   tap('#tb-menu-close', closeMenu);
   menu.addEventListener('touchstart', (e) => {

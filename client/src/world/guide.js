@@ -61,6 +61,8 @@ export function createGuide(ctx, { getPlayer, notify }) {
   // droite du centre, juste à gauche des boutons tactiles. Sans la place (écran
   // en hauteur), il remonte sous le haut de l'écran.
   function placer() {
+    // le téléphone pliable (ui/telephone.js) prend le bandeau et sa carte sur son petit écran
+    const pl = ctx.telephone && phone && !glasses && !!target && !getPlayer()?.avion; hud.classList.toggle('dans-tel', !!pl); if (ctx.telephone?.gps(hud, !!pl)) { hud.style.cssText = ''; hud.classList.remove('phone-gps', 'en-avion'); document.body.classList.add('gps-tel'); return; }
     // aux commandes d'un avion : ni téléphone devant le viseur ni carte des rues — une ligne en haut à gauche, sa croix
     // au-dessus de la zone qui tourne la caméra (elle prenait le doigt : on ne pouvait plus l'enlever, 26/12/2026)
     const avion = !!getPlayer()?.avion; hud.classList.toggle('en-avion', avion); hud.classList.toggle('phone-gps', phone && !glasses && !avion);
@@ -103,7 +105,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     phone = t.phone === true;
     glasses = t.glasses === true;
     hud.classList.toggle('phone-gps', phone && !glasses);
-    target = { x: t.x, z: t.z, label: t.label ?? 'Destination', passage: t.passage };
+    target = { x: t.x, z: t.z, label: t.label ?? 'Destination', passage: t.passage, suivre: t.suivre };
     const y = Math.max(0, ctx.terrainHeight?.(t.x, t.z) ?? 0);
     solBut = y;
     beam.position.set(t.x, y + 45, t.z);
@@ -151,9 +153,11 @@ export function createGuide(ctx, { getPlayer, notify }) {
     if (bascule.maj(p.vol, p.pieds - Math.max(0, ctx.terrainHeight?.(p.x, p.z) ?? 0), pas)) {
       plan();
     }
+    // quelqu'un qu'on rejoint (ui/telephone.js) : la destination marche avec lui
+    const q = target.suivre?.(); if (q && Math.hypot(q.x - target.x, q.z - target.z) > 12) { target.x = mark.x = q.x; target.z = mark.z = q.z; solBut = Math.max(0, ctx.terrainHeight?.(q.x, q.z) ?? 0); beam.position.set(q.x, solBut + 45, q.z); if (performance.now() - lastRoute > 2500) { plan(); return; } }
     const dy = (p.pieds ?? 0) - solBut;
     const dT = Math.hypot(target.x - p.x, target.z - p.z);
-    if (!target.passage && arrive(dT, dy, bascule.aerien, ARRIVE)) { stop(`🏁 Tu es arrivé : ${target.label}`); return; }
+    if (!target.passage && arrive(dT, dy, bascule.aerien, ARRIVE)) { stop(target.suivre ? `🤝 Tu as rejoint ${target.label} !` : `🏁 Tu es arrivé : ${target.label}`); return; }
     if (bascule.aerien) {
       // la flèche se lit sur l'image : cap de la caméra (en avion, on regarde ailleurs)
       route[0] = [p.x, p.z];

@@ -57,6 +57,7 @@ import { ouvrirCompte } from './ui/compte.js';
 import { createTenues, mainsDeLaTenue, tenue } from './tenues.js';
 import { createRemotePlayers } from './player/remotes.js';
 import { createVoice } from './player/voice.js';
+import { createTelephone } from './ui/telephone.js';
 import { createTouchControls } from './ui/touch.js';
 import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
@@ -3048,6 +3049,15 @@ async function boot() {
     onState: (on) => ui.setMicState?.(on),
   });
 
+  if (window.__game) window.__game.voice = voice;
+  // le téléphone pliable : carte, GPS, crew et appels (ui/telephone.js)
+  ctx.monId = () => myNetId;
+  createTelephone(ctx, {
+    camera, controls, carte: poiMap, voice, getPos: (id) => remotes.getPos(id), colorOf: (id) => remotes.colorOf(id), toast: ui.toast, isTouch: IS_TOUCH,
+    occupe: () => !!(ctx.inHiFi || ctx.dansCoco || state.mainsPrises || (state.boombox && boomMode === 'held') || ctx.motoneige?.enSelle || ctx.glisse?.batons || walkView || emotes.vue),
+    raccourcis: [{ emoji: '📷', nom: 'Photo', run: () => capture.toggleMode(true) }, { emoji: '🏴', nom: 'Quartiers', run: () => ctx.quartiers?.open() }, ...(VILLE ? [] : [{ emoji: '🪂', nom: 'Où tomber ?', run: () => ctx.arrivee?.ouvrir() }]), { emoji: '🏆', nom: 'Classements', run: () => ui.toggleLeaderboards() }, { emoji: '💡', nom: 'Idées et bugs', run: () => idees.open('idee') }],
+  });
+
   // --- Réseau ---
   // Les autres joueurs doivent voir l'arme qu'on tient : petit entier
   // (voir WEAPON_IDS dans weapon.js), 0 = rien en main.
@@ -3181,7 +3191,7 @@ async function boot() {
       jetpackGuns,
       rcPlane: () => toggleRcPlane(),
       interact: () => tryInteract(),
-      map: () => poiMap.toggle(),
+      map: () => poiMap.toggle(), telephone: () => ctx.telephone?.basculer(),
       radio: () => { if (state.boombox || !ctx.radios?.suivante()) cycleBoombox(); },
       radioAuto: (bas) => radioTouche(bas),
       radiosRue: () => ctx.radios,
@@ -3429,7 +3439,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.telephone?.en3d && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)

@@ -1319,7 +1319,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       // voie tout ce qu'on utilise ») — bits : 1 jetpack en vol, 2 parachute
       // ouvert, 4 pédalo (state.engin, cap dans vry). Voiture : modèle (`vt`,
       // rang dans CAR_KINDS de world/equipement.js) et teinte (`vc`).
-      const eq = (flying ? 1 : 0) | (parachute ? 2 : 0) | (state.engin?.eq ?? 0);
+      const eq = (flying ? 1 : 0) | (parachute ? 2 : 0) | (state.engin?.eq ?? 0) | (state.telEq ?? 0);
       if (eq) s.eq = eq;
       // engin vu de dos (motoneige) : la caméra tourne autour, les autres doivent voir l'engin à SA place
       if (!vehicle && state.engin?.p) s.p = state.engin.p.map((v) => Math.round(v * 100) / 100);

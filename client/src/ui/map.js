@@ -98,15 +98,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     }
     if (!groups.size) activities.textContent = 'Aucune activité répertoriée ici.';
   }
-  function poserTaille(small) {
-    frameEl.classList.toggle('phone-mode', small);
-    sizeBtn.textContent = small ? 'Agrandir' : 'Rétrécir';
-  }
-  poserTaille(taille.get());
-  sizeBtn.addEventListener('click', () => {
-    const small = !frameEl.classList.contains('phone-mode');
-    taille.set(small); poserTaille(small);
-    resize(); changed(true);
+  sizeBtn.addEventListener('click', () => { // plein écran ⇄ téléphone pliable
+    const tel = hote != null; toggle(false); taille.set(!tel); toggle(true);
   });
   actBtn.addEventListener('click', () => showActivities(activities.classList.contains('hidden')));
   glassesBtn.addEventListener('click', () => {
@@ -149,29 +142,27 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   }
 
   // --- Entrées : glisser, pincer, molette, toucher --------------------------------
-  const ptrs = new Map();
+  const ptrs = new Map(), ici = (e) => ({ x: e.offsetX, y: e.offsetY }); // (repère de la page, juste même inclinée dans le téléphone)
   let drag = null, pinch = null, tapStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    ptrs.set(e.pointerId, ici(e));
     if (ptrs.size === 1) {
-      drag = { x: e.clientX, y: e.clientY, cx: v.cx, cz: v.cz };
-      tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+      drag = { ...ici(e), cx: v.cx, cz: v.cz };
+      tapStart = { ...ici(e), t: performance.now() };
     } else if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()];
-      const r = canvas.getBoundingClientRect();
-      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mpp: v.mpp, x: wx(mx), z: wz(my) };
       drag = null; tapStart = null;
     }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!ptrs.has(e.pointerId)) return;
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const q = ici(e); ptrs.set(e.pointerId, q);
     if (pinch && ptrs.size >= 2) {
       const [a, b] = [...ptrs.values()];
-      const r = canvas.getBoundingClientRect();
-      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       v.mpp = pinch.mpp * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
       clampView();
       v.cx = pinch.x - (mx - W / 2) * v.mpp;
@@ -179,8 +170,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       clampView();
       changed();
     } else if (drag) {
-      v.cx = drag.cx - (e.clientX - drag.x) * v.mpp;
-      v.cz = drag.cz - (e.clientY - drag.y) * v.mpp;
+      v.cx = drag.cx - (q.x - drag.x) * v.mpp;
+      v.cz = drag.cz - (q.y - drag.y) * v.mpp;
       clampView();
       changed();
     }
@@ -188,10 +179,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   const up = (e) => {
     if (!ptrs.has(e.pointerId)) return;
     ptrs.delete(e.pointerId);
-    if (tapStart && ptrs.size === 0 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 8 && performance.now() - tapStart.t < 600) {
-      const r = canvas.getBoundingClientRect();
-      tap(e.clientX - r.left, e.clientY - r.top);
-    }
+    const q = ici(e);
+    if (tapStart && ptrs.size === 0 && Math.hypot(q.x - tapStart.x, q.y - tapStart.y) < 8 && performance.now() - tapStart.t < 600) tap(q.x, q.y);
     if (ptrs.size < 2) pinch = null;
     if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y, cx: v.cx, cz: v.cz }; } else drag = null;
     tapStart = null;
@@ -200,14 +189,13 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const r = canvas.getBoundingClientRect();
-    zoomAt(e.deltaY < 0 ? 1.25 : 1 / 1.25, e.clientX - r.left, e.clientY - r.top);
+    zoomAt(e.deltaY < 0 ? 1.25 : 1 / 1.25, e.offsetX, e.offsetY);
   }, { passive: false });
-  overlay.querySelector('#map-zi').addEventListener('click', () => zoomAt(1.6));
-  overlay.querySelector('#map-zo').addEventListener('click', () => zoomAt(1 / 1.6));
-  overlay.querySelector('#map-x').addEventListener('click', () => toggle(false));
-  overlay.querySelector('#map-me').addEventListener('click', () => { const p = getPlayer(); if (p) centerOn(p.x, p.z, Math.min(v.mpp, 1.2)); });
-  overlay.querySelector('#map-qz').addEventListener('click', () => { toggle(false); ctx.quartiers?.open(); });
+  frameEl.querySelector('#map-zi').addEventListener('click', () => zoomAt(1.6));
+  frameEl.querySelector('#map-zo').addEventListener('click', () => zoomAt(1 / 1.6));
+  frameEl.querySelector('#map-x').addEventListener('click', () => toggle(false));
+  frameEl.querySelector('#map-me').addEventListener('click', () => { const p = getPlayer(); if (p) centerOn(p.x, p.z, Math.min(v.mpp, 1.2)); });
+  frameEl.querySelector('#map-qz').addEventListener('click', () => { toggle(false); ctx.quartiers?.open(); });
 
   // --- Sélection : lieu touché ou trouvé ------------------------------------------
   let sel = null; // { x, z, label, r (cercle approximatif) }
@@ -218,7 +206,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       const p = getPlayer();
       const d = p ? Math.hypot(s.x - p.x, s.z - p.z) : 0;
       selT.textContent = `${s.label}${s.r ? ' (à peu près)' : ''} · ${d > 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`}`;
-      overlay.querySelector('#map-go').textContent = ctx.voyages?.vers(s.x, s.z) ? '⚡ Y aller' : '🧭 Guider'; // (trop loin à pied : voyages.js)
+      frameEl.querySelector('#map-go').textContent = ctx.voyages?.vers(s.x, s.z) ? '⚡ Y aller' : '🧭 Guider'; // (trop loin à pied : voyages.js)
       rdvBtn.textContent = ctx.myCrew?.() ? '📍 RDV crew' : '📍 RDV';
     }
     draw();
@@ -232,8 +220,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     const x = wx(px), z = wz(py);
     select({ x, z, label: streetNear(x, z) ?? 'Point choisi' });
   }
-  overlay.querySelector('#map-sel-x').addEventListener('click', () => select(null));
-  overlay.querySelector('#map-go').addEventListener('click', () => {
+  frameEl.querySelector('#map-sel-x').addEventListener('click', () => select(null));
+  frameEl.querySelector('#map-go').addEventListener('click', () => {
     if (!sel) return;
     const loin = ctx.voyages?.vers(sel.x, sel.z); if (loin) { toggle(false); ctx.voyages.aller(loin); return; }
     if (!ctx.guide) return;
@@ -325,34 +313,45 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   }
 
   // --- Ouverture ------------------------------------------------------------------
-  let open = false;
+  let open = false, hote = null, vol = 0, cadrer = false; // hote : la page du téléphone pliable (ui/telephone.js) ; null : plein écran
   ctx.closeMap = () => toggle(false);
   function toggle(force) {
-    const show = force ?? !open;
-    if (show === open) return;
-    open = show;
-    overlay.classList.toggle('hidden', !open);
-    state.overlayOpen = open;
+    const T = ctx.telephone; if (T && (hote || (taille.get() && !open))) return T.carte(force);
+    ouvrir(force ?? !open);
+  }
+  function ouvrir(show, dans = null) {
+    if (show === open && dans === hote) return;
+    open = show; if (show) hote = dans; vol++;
+    frameEl.classList.toggle('dans-tel', !!hote); sizeBtn.textContent = hote ? '⛶ Plein écran' : '📱 Téléphone';
+    if (open) (hote ?? overlay).append(frameEl);
+    overlay.classList.toggle('hidden', !open || !!hote);
+    if (!hote) state.overlayOpen = open;
     if (open) {
       refreshPhone();
       showActivities(false);
-      document.exitPointerLock?.();
+      if (!hote) document.exitPointerLock?.();
       resize();
       const p = getPlayer();
       // à l'ouverture : centrée sur soi, le quartier autour (≈ 1,3 km)
-      if (p && !sel) { v.cx = p.x; v.cz = p.z; v.mpp = 1300 / Math.min(W, H); clampView(); }
+      if (p && !sel) { v.cx = p.x; v.cz = p.z; v.mpp = (hote ? 900 : 1300) / Math.min(W, H); clampView(); cadrer = !!hote && !wrap.clientWidth; } // (téléphone encore plié : cadrée quand la page a sa taille)
       changed(true);
       loop();
-    } else {
-      resEl.classList.add('hidden');
-    }
+    } else { resEl.classList.add('hidden'); hote = null; }
+  }
+  /** la carte glisse toute seule jusqu'à un endroit (un passant le montre sur ton téléphone) et y pose l'épingle */
+  function voler(s, ms = 1900) {
+    const a = { ...v }, moi = ++vol, t0 = performance.now(), loin = Math.max(v.mpp, Math.hypot(s.x - v.cx, s.z - v.cz) / Math.min(W, H) * 1.3); select(null);
+    return new Promise((ok) => { const pas = () => {
+      if (moi !== vol || !open) return ok(false); const u = Math.min(1, (performance.now() - t0) / ms), k = u * u * (3 - 2 * u), m = Math.sin(Math.PI * u);
+      v.cx = a.cx + (s.x - a.cx) * k; v.cz = a.cz + (s.z - a.cz) * k; v.mpp = Math.exp(Math.log(a.mpp) * (1 - k) + Math.log(0.8) * k) * (1 - m) + loin * m; clampView(); changed();
+      if (u < 1) requestAnimationFrame(pas); else { changed(true); select(s); audio.click?.(); ok(true); } }; pas(); });
   }
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyM' && !state.chatOpen && document.activeElement !== qEl) {
-      if (open) toggle(false);
+    if (e.code === 'KeyM' && !state.chatOpen && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) {
+      if (open) toggle(hote && !state.overlayOpen ? true : false); // (téléphone tenu bas : on le lève)
       else if (!state.overlayOpen) toggle(true);
     }
-    if (e.code === 'Escape' && open) toggle(false);
+    if (e.code === 'Escape' && open && state.overlayOpen) toggle(false);
   });
   window.addEventListener('resize', () => { if (open) { resize(); changed(true); } });
   function resize() {
@@ -825,5 +824,5 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     }
   });
 
-  return { toggle, centerOn, select, get found() { return found; } };
+  return { toggle, ouvrir, voler, resize: () => { if (!open) return; resize(); if (cadrer) { cadrer = false; v.mpp = 900 / Math.min(W, H); clampView(); } changed(true); }, activites: () => showActivities(true), centerOn, select, get open() { return open; }, get found() { return found; } };
 }

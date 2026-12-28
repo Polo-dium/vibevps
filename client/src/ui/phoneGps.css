@@ -1,10 +1,4 @@
-/* Téléphone GPS (prototype 2D) : la carte existante conserve le plein écran. */
-#map-frame.phone-mode { width:min(94vw, 430px); height:min(90vh, 760px); border:5px solid #293849; border-radius:28px; padding:12px; box-shadow:0 12px 50px #000b; }
-#map-frame.phone-mode #map-title { flex-wrap:wrap; gap:6px; }
-#map-frame.phone-mode #map-search { order:3; flex:1 0 100%; }
-#map-frame.phone-mode #map-count, #map-frame.phone-mode #map-hint { display:none; }
-#map-frame.phone-mode #map-sel { flex-wrap:wrap; width:max-content; max-width:94%; }
-#map-frame.phone-mode #map-sel-t { flex:1 0 100%; }
+/* La carte et ses activités ; son habillage dans le téléphone pliable : telephone.css */
 #phone-nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
 #phone-nav button, #phone-activities button { color:#e8f6ff; background:#1b2b3c; border:1px solid #41627a; border-radius:8px; padding:8px; cursor:pointer; font:600 12px system-ui; }
 #phone-nav button[disabled] { opacity:.65; cursor:default; }
@@ -23,8 +17,7 @@
 #guide-hud.phone-gps canvas { order:4; display:block; width:100%; height:auto; border-radius:9px; }
 #guide-hud:not(.phone-gps) canvas { display:none; }
 body.gps-tel #prompt:not(.pose) { left:32%; } /* l'invite « E — … » laisse la place au téléphone */
-@media (max-height:500px) { #map-frame.phone-mode { height:96vh; } #guide-hud.phone-gps canvas { aspect-ratio:300 / 330; object-fit:cover; } }
-
+@media (max-height:500px) { 
 /* Aux commandes d'un avion (26/12/2026) : une ligne discrète, au-dessus de #touch-ui (20) pour que la croix réponde */
 #guide-hud.en-avion { top:calc(92px + env(safe-area-inset-top)); left:calc(14px + env(safe-area-inset-left)); transform:none; z-index:30; max-width:min(270px,42vw); font-size:12px; padding:2px 2px 2px 9px; }
 #guide-hud.en-avion button { min-width:40px; min-height:36px; font-size:16px; color:#fff; touch-action:manipulation; }

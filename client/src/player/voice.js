@@ -11,7 +11,8 @@ const VOICE_RANGE = 28; // portée d'audibilité (mètres)
 export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState }) {
   const peers = new Map(); // remoteId -> { pc, transceiver, audio, makingOffer, ignoreOffer, polite }
   let localStream = null;
-  let micOn = false;
+  let micOn = false; // chat de proximité
+  const appel = new Set(); let muet = false; // au téléphone (ui/telephone.js) : entendus partout, et eux seuls nous entendent si le micro de proximité est coupé
 
   function emitState() { onState?.(micOn); }
 
@@ -29,10 +30,6 @@ export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState 
 
     // On veut recevoir la voix dès maintenant ; on émettra quand le micro s'allume
     entry.transceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
-    if (localStream && micOn) {
-      entry.transceiver.direction = 'sendrecv';
-      entry.transceiver.sender.replaceTrack(localStream.getAudioTracks()[0]);
-    }
 
     pc.onnegotiationneeded = async () => {
       try {
@@ -65,6 +62,7 @@ export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState 
     };
 
     peers.set(remoteId, entry);
+    if (localStream) emettre(remoteId, entry);
     return entry;
   }
 
@@ -101,26 +99,30 @@ export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState 
     peers.delete(id);
   }
 
+  const parle = (id) => micOn || (appel.has(id) && !muet);
+  /** envoie (ou coupe) sa voix vers ce joueur, selon le micro de proximité et l'appel en cours */
+  function emettre(id, entry) {
+    const oui = parle(id), piste = (oui && localStream?.getAudioTracks()[0]) || null, sens = piste ? 'sendrecv' : 'recvonly';
+    if (entry.transceiver.direction !== sens) entry.transceiver.direction = sens;
+    if (entry.transceiver.sender.track !== piste) entry.transceiver.sender.replaceTrack(piste)?.catch?.(() => {});
+  }
+  /** le micro n'est ouvert que s'il sert : proximité, ou un appel où l'on n'est pas muet */
+  async function accorder() {
+    const besoin = micOn || (appel.size > 0 && !muet);
+    if (besoin && !localStream) {
+      if (!navigator.mediaDevices?.getUserMedia) { onToast?.('Micro indisponible : le site doit être servi en HTTPS (le navigateur bloque le micro en HTTP simple).'); return false; }
+      try { localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      catch (err) { onToast?.('Micro refusé : ' + (err?.message ?? 'accès bloqué')); return false; }
+      if (!(micOn || (appel.size > 0 && !muet))) return accorder(); // (raccroché pendant la demande)
+    } else if (!besoin && localStream) { for (const t of localStream.getTracks()) t.stop(); localStream = null; }
+    for (const [id, entry] of peers) emettre(id, entry);
+    return true;
+  }
+
   async function enableMic() {
     if (micOn) return;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      onToast?.('Micro indisponible : le site doit être servi en HTTPS (le navigateur bloque le micro en HTTP simple).');
-      return;
-    }
-    try {
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-    } catch (err) {
-      onToast?.('Micro refusé : ' + (err?.message ?? 'accès bloqué'));
-      return;
-    }
     micOn = true;
-    const track = localStream.getAudioTracks()[0];
-    for (const entry of peers.values()) {
-      entry.transceiver.direction = 'sendrecv';
-      await entry.transceiver.sender.replaceTrack(track).catch(() => {});
-    }
+    if (!await accorder()) { micOn = false; accorder(); return; }
     onToast?.('🎤 Micro activé — les joueurs proches t’entendent.');
     emitState();
   }
@@ -128,16 +130,14 @@ export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState 
   function disableMic() {
     if (!micOn) return;
     micOn = false;
-    for (const entry of peers.values()) {
-      entry.transceiver.sender.replaceTrack(null).catch?.(() => {});
-      entry.transceiver.direction = 'recvonly';
-    }
-    if (localStream) {
-      for (const t of localStream.getTracks()) t.stop();
-      localStream = null;
-    }
+    accorder();
     onToast?.('🔇 Micro coupé.');
     emitState();
+  }
+  /** les correspondants de l'appel en cours ([] : raccroché) ; false si le micro est refusé */
+  function enAppel(ids, coupe = false) {
+    appel.clear(); for (const i of ids) { appel.add(i); ensurePeer(i); } muet = coupe;
+    return accorder();
   }
 
   function toggleMic() { micOn ? disableMic() : enableMic(); }
@@ -148,6 +148,7 @@ export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState 
     for (const [id, entry] of peers) {
       if (!entry.audio) continue;
       const p = getRemotePos(id);
+      if (appel.has(id)) { entry.audio.volume = 1; continue; } // au téléphone : la distance ne compte pas
       if (!p) { entry.audio.volume = 0; continue; }
       const dx = p.x - me.x, dz = p.z - me.z;
       const dist = Math.hypot(dx, dz);
@@ -162,5 +163,7 @@ export function createVoice({ getMyId, getMyPos, getRemotePos, onToast, onState 
   net.on('pjoin', (msg) => ensurePeer(msg.id));
   net.on('pleave', (msg) => removePeer(msg.id));
 
-  return { toggleMic, enableMic, disableMic, update, isOn: () => micOn };
+  /** bancs : ce que chaque liaison envoie et reçoit */
+  const etat = () => [...peers].map(([id, e]) => ({ id, lien: e.pc.connectionState, envoie: !!e.transceiver.sender.track, volume: e.audio?.volume ?? null }));
+  return { etat, toggleMic, enableMic, disableMic, enAppel, update, isOn: () => micOn };
 }

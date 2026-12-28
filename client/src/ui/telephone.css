@@ -1,0 +1,35 @@
+/* Le téléphone pliable (ui/telephone.js) : la page est calée sur le verre de l'objet par une matrix3d */
+.tel { --nuit: #0d1722; --carte: #17283a; --trait: #2c4560; --clair: #eaf3fb; --sable: #ffc861; position: fixed; left: 0; top: 0; z-index: 46; transform-origin: 0 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border-radius: 9px; background: radial-gradient(120% 90% at 18% 0%, #1d3d58, var(--nuit) 62%); color: var(--clair); font: 500 13px/1.25 system-ui, sans-serif; letter-spacing: 0; pointer-events: auto; user-select: none; -webkit-user-select: none; will-change: transform; }
+.tel.hidden, .tel .hidden { display: none; }
+.tel.plat { border-radius: 16px; box-shadow: 0 0 0 5px #20262e, 0 12px 34px #000a; }
+.tel button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.tel header { flex: none; display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 4px; touch-action: none; }
+.tel header button { min-width: 38px; height: 32px; font-size: 16px; border-radius: 8px; } .tel header button:active { background: #ffffff1f; }
+.tel time { font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 5px; } .tel-titre { flex: 1; text-align: center; font-weight: 650; }
+.tel-pose { font-size: 20px !important; }
+.tel main { flex: 1; min-height: 0; position: relative; } .tel-app { position: absolute; inset: 0; display: none; padding: 6px 10px 10px; overflow: auto; touch-action: pan-y; } .tel-app.on { display: block; } .tel-app[data-app="carte"] { padding: 0; overflow: hidden; }
+#tel::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 10px; margin-left: -5px; pointer-events: none; background: linear-gradient(90deg, transparent, #ffffff0d 45%, #0000001f 55%, transparent); } /* le pli */
+/* accueil */
+.tel-grille { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 6px; padding-top: 4%; } .tel-grille button { display: grid; justify-items: center; gap: 5px; padding: 2px; }
+.tel-grille i { width: 50px; height: 50px; display: grid; place-items: center; font: 25px/1 system-ui; border-radius: 14px; background: linear-gradient(160deg, #2b4b68, #1a2d41); box-shadow: inset 0 1px #ffffff24; } .tel-grille button:active i { filter: brightness(1.35); } .tel-grille span { font-size: 12px; text-align: center; }
+/* crew */
+.tel-crew { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0 8px; } .tel-crew b { font-size: 15px; } .tel-crew button, .tel-gros { background: #23614a !important; border-radius: 9px; padding: 9px 12px; font-weight: 650; } .tel-crew button:disabled { opacity: 0.4; }
+.tel ul { list-style: none; margin: 0; padding: 0; } .tel li { display: flex; align-items: center; gap: 9px; padding: 5px 0; border-top: 1px solid #ffffff14; } .tel li i { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 15px/1 system-ui; color: #fff; text-shadow: 0 1px 2px #000a; } .tel li span { flex: 1; min-width: 0; display: grid; } .tel li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tel small { color: #a9bccd; font-size: 11.5px; }
+.tel li button { width: 42px; height: 40px; border-radius: 10px; background: var(--carte); font-size: 17px; } .tel li button:disabled { opacity: 0.35; } .tel li.tel-vide { color: #a9bccd; padding: 14px 0; } .tel label { display: flex; align-items: center; gap: 7px; padding: 10px 0 2px; color: #a9bccd; } .tel p { margin: 8px 0 14px; }
+/* appel */
+.tel-appel { flex: none; margin: 0 6px 6px; padding: 8px; border-radius: 12px; background: #143a2e; display: grid; gap: 8px; } #tel .tel-appel { grid-template-columns: 1fr auto; align-items: center; }
+.tel-qui { display: flex; align-items: center; gap: 8px; min-width: 0; } .tel-qui i { font: 20px/1 system-ui; } .tel-qui span { display: grid; min-width: 0; } .tel-qui b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; } .tel-temps { font-variant-numeric: tabular-nums; }
+.tel-btns { display: flex; flex-wrap: wrap; gap: 6px; } .tel-btns button { flex: 1; min-height: 38px; padding: 0 9px; border-radius: 10px; background: #ffffff1f; font-weight: 650; white-space: nowrap; } .tel-btns .oui { background: #2aa160; } .tel-btns .non { background: #c03a36; } .tel-btns .muet.on { background: #8a6a1c; } .tel-btns button:disabled { opacity: 0.4; } .tel-touches { text-align: center; }
+/* petit écran : le GPS, l'appel */
+#tel-mini header { height: 28px; } #tel-mini header time { flex: 1; font-size: 12px; } #tel-mini header button { min-width: 32px; height: 28px; font-size: 14px; } #tel-mini main { overflow: hidden; } #tel-mini .rej, #tel-mini .oui, #tel-mini .oui + .non { flex: 1 0 100%; } #tel-mini .rej { order: -1; } #tel-mini .tel-appel { padding: 6px; gap: 6px; margin: 0 5px 5px; } #tel-mini .tel-qui i { font-size: 15px; } #tel-mini .tel-btns button { min-height: 34px; }
+#guide-hud.dans-tel { position: static; transform: none !important; width: 100% !important; height: 100%; max-width: none; box-sizing: border-box; border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0 6px 6px; margin: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px 5px; } #guide-hud.dans-tel.hidden { display: none; }
+#guide-hud.dans-tel button { display: none; } #guide-hud.dans-tel span { order: 3; flex: 1 0 100%; font-size: 11px; line-height: 1.15; } #guide-hud.dans-tel b { flex: 1; font-size: 15px; } #guide-hud.dans-tel canvas { order: 4; display: block; width: 100%; flex: 1; min-height: 0; height: auto; border-radius: 8px; object-fit: cover; }
+/* la carte dans le téléphone */
+#map-frame.dans-tel { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; background: none; padding: 0; }
+.dans-tel #map-title { position: absolute; z-index: 3; left: 6px; right: 6px; top: 4px; margin: 0; gap: 6px; pointer-events: none; } .dans-tel #map-title > * { pointer-events: auto; } .dans-tel #map-title > b, .dans-tel #map-count, .dans-tel #map-hint, .dans-tel #map-x, .dans-tel #map-qz, .dans-tel #map-zi, .dans-tel #map-zo { display: none; }
+.dans-tel #map-q { background: #0d1722e6; border-color: var(--trait); height: 34px; } .dans-tel #map-zoom-btns button { background: #0d1722e6; height: 34px; }
+.dans-tel #map-wrap { border: 0; border-radius: 0; } .dans-tel #phone-nav { position: absolute; z-index: 3; left: 6px; top: 44px; margin: 0; gap: 5px; } .dans-tel #phone-glasses[disabled] { display: none; } .dans-tel #phone-nav button { background: #0d1722d9; border-color: var(--trait); padding: 6px 8px; font-size: 11.5px; }
+.dans-tel #phone-activities { padding-top: 80px; } .dans-tel #map-sel { flex-wrap: wrap; width: max-content; max-width: 94%; bottom: 8px; } .dans-tel #map-sel-t { flex: 1 0 100%; }
+body.gps-tel #prompt:not(.pose) { left: 32%; }
+body.tel-ouvert #intro-mission { display: none; }
+body.tel-haut #touch-ui, body.tel-haut #crosshair { visibility: hidden; }

@@ -8,6 +8,7 @@ import { createCoco } from './coco.js';
 import { creerLasers } from './laser.js';
 import { creerMissiles } from './missiles.js';
 import { LASER } from '../../shared/guidage.js';
+import { creerTelephone } from './telephone.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
 import { creerPoliceQuartier } from './policeQuartier.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
@@ -46,6 +47,7 @@ const PING_MS = 25000;
 const players = new Map();
 const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // guidage laser du Rafale (laser.js)
 const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
+const tel = creerTelephone({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // appels entre membres d'un crew (telephone.js)
 const police = creerPoliceQuartier({ players, sendTo: (e, o) => sendTo(e, o), broadcast, broadcastNear, occupe: (id) => Boolean(coco?.has(id)) }); // police de quartier (policeQuartier.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
@@ -175,7 +177,7 @@ export function setupWs(httpServer) {
         // Ce qu'on utilise, vu par les autres (champs optionnels, bornés) :
         // `eq` bits (1 jetpack, 2 parachute, 4 pédalo… 256 wingsuit, 512 parapente : enginCodes.js), `vt` modèle de la
         // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
-        me.eq = Math.min(1023, Math.max(0, Math.floor(Number(msg.eq) || 0)));
+        me.eq = Math.min(2047, Math.max(0, Math.floor(Number(msg.eq) || 0)));
         me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
         me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
@@ -631,6 +633,7 @@ export function setupWs(httpServer) {
         ws.send(JSON.stringify({ t: 'hp', id, hp: me.hp, regen: true }));
         return;
       }
+      if (msg.t === 'tel') { tel.recevoir(id, msg); return; }
       if (msg.t === 'rdv') {
         const now = Date.now();
         if (now - (me.lastRdvAt ?? 0) < 8000) return;
@@ -687,7 +690,7 @@ export function setupWs(httpServer) {
     });
 
     ws.on('close', () => {
-      if (id) { police.partir(id); arena.leave(id); coco.leave(id); }
+      if (id) { tel.parti(id); police.partir(id); arena.leave(id); coco.leave(id); }
       if (id && players.delete(id)) {
         laser.partir(id);
         // Un avion resté entre les mains d'un joueur qui se déconnecte
@@ -725,6 +728,7 @@ export function setupWs(httpServer) {
       if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt, v: e.veh });
     }
     try { missiles.tick(Date.now()); } catch (err) { console.error('Missiles :', err); }
+    try { tel.tick(); } catch (err) { console.error('Téléphone :', err); }
     try { police.tick(Date.now()); } catch (err) { console.error('Police de quartier :', err); }
     try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
     // Arène : simulation des bots au même rythme, états joints au même message
