@@ -31,7 +31,7 @@ test('réunir deux fois ne change plus rien', () => {
 });
 test('toute clé gardée par le jeu est classée : au joueur, ou à l’appareil', () => {
   // à l'appareil (réglages, mémoire de session, bancs) : une NOUVELLE clé doit être rangée ici ou dans REGLES
-  const APPAREIL = new Set(`lyon_quality lyon_quality_manual lyon_definition lyon_fov lyon_fov_bord lyon_keys lyon_pad lyon_touch_layout lyon_lang lyon_bob lyon_gore lyon_clips lyon_race_clips lyon_ambiance lyon_radios_rue
+  const APPAREIL = new Set(`lyon_quality lyon_quality_manual lyon_ultra_propose lyon_definition lyon_fov lyon_fov_bord lyon_keys lyon_pad lyon_touch_layout lyon_lang lyon_bob lyon_gore lyon_clips lyon_race_clips lyon_ambiance lyon_radios_rue
     lyon_talk_voice lyon_talk_compact lyon_age16 lyon_perfs lyon_chrono lyon_diag lyon_boite lyon_boite_vie lyon_carte_taille lyon_avis_voix lyon_vu_course lyon_vu_chamonix lyon_voyage lyon_raccord_alpes lyon_goldkar lyon_deux_roues
     lyon_alpes lyon_airs lyon_train lyon_sauve_de lyon_sauve_t vibevps_auth lyon_vtt_ lyon_hill_v1_ vibevps_gps_v1`.split(/\s+/));
   const vus = new Set(), voir = (d) => { for (const f of readdirSync(d)) { const p = `${d}/${f}`; if (statSync(p).isDirectory()) voir(p); else if (f.endsWith('.js')) for (const m of readFileSync(p, 'utf8').matchAll(/['"`]((?:lyon|vibevps)_[a-z0-9_]+)/g)) vus.add(m[1]); } };

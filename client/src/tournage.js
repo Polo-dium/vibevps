@@ -687,7 +687,7 @@ export function startTournage({ controls, camera, renderer, quality, freezer, hi
     bouton.hidden = true;
     const prises = []; // une vidéo par plan : fichiers légers, faciles à envoyer et à monter
     // Palier Élevé le temps du tournage, sans que la garde de fluidité le redescende
-    const avant = { fov: camera.fov, niveau: quality.level, manuel: localStorage.getItem('lyon_quality_manual') };
+    const avant = { fov: camera.fov, niveau: quality.palier ?? quality.level, manuel: localStorage.getItem('lyon_quality_manual') };
     localStorage.setItem('lyon_quality_manual', '1');
     quality.set('eleve');
     figerDefinition(parImage ? 1 : DEFINITION);
