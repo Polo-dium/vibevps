@@ -1,3 +1,4 @@
+import { AVANT, appuyer, avancer, creerBond, enSuspens, planer, sauter } from './bond.js';
 import { baseFov, bordFov, setLoupe } from './fov.js';
 import * as THREE from 'three';
 import { closestOn, touchesXZ, WALL_R } from './colShape.js';
@@ -38,6 +39,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // réglé lorsque le pouce revient au centre.
   const touchPlane = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
   let wantJump = false;
+  const bond = creerBond(); let sautAvant = false; // sauts enchaînés
   let jumpTouchHeld = false;
   // Mode véhicule : quand il est défini, update() conduit au lieu de marcher
   // ({ heading, speed, onHorn, onCrash } — la position reste `pos`)
@@ -929,7 +931,14 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Accélération horizontale exponentielle (nerveuse mais fluide).
     // En glissade, le cap est verrouillé et l'élan bonus s'éteint tout seul.
     // En l'air, on garde son élan : le saut s'engage, il ne se pilote presque plus
-    const k = 1 - Math.exp(-ACCEL * (onGround ? 1 : 0.3) * dt);
+    // SAUTS ENCHAÎNÉS (bond.js) : pousser de côté courbe le saut sans le freiner ; à l'impact, l'élan attend un
+    // onzième de seconde qu'on ressaute
+    const sautTenu = active && keys.has('Space'); if (active && (wantJump || (sautTenu && !sautAvant))) appuyer(bond); sautAvant = sautTenu;
+    avancer(bond, dt, onGround);
+    const course = MOVE_SPEED * (state.moveScale ?? 1), enVol = !onGround && active && !diving && !downed;
+    const plane = enVol && planer(vel, yaw, strafe, fwd, course, dt);
+    const garde = plane || (enVol && bond.n > 0 && fwd > -0.3) || (onGround && active && slide <= 0 && !crouched && enSuspens(bond) && Math.hypot(vel.x, vel.z) > course * 0.7 && fwd > -0.3 && (fwd || strafe));
+    const k = garde ? 0 : 1 - Math.exp(-ACCEL * (onGround ? 1 : 0.3) * dt);
     if (slide > 0) {
       slide -= dt;
       // Fin de glissade à 1,0× (jamais sous la vitesse de course) : on se
@@ -943,11 +952,12 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       vel.z += (dz * moveSpeed - vel.z) * k;
     }
 
-    if (active && (keys.has('Space') || wantJump) && onGround && (!crouched || canStandUp()) && !downed) {
+    if (active && (keys.has('Space') || wantJump || (onGround && bond.appui <= AVANT)) && onGround && (!crouched || canStandUp()) && !downed) {
       crouched = false;
       crouchTouch = false;
       bodyH = HEIGHT;
-      vel.y = JUMP_SPEED;
+      const elan = sauter(bond, Math.hypot(vel.x, vel.z), MOVE_SPEED * (state.moveScale ?? 1));
+      vel.y = JUMP_SPEED * (elan?.vy ?? 1); if (elan) { vel.x *= elan.k; vel.z *= elan.k; }
       onGround = false;
       slide = 0;
       tacCharge = TAC_MAX; // le saut recharge le sprint tactique
@@ -1011,7 +1021,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         tacCharge = TAC_MAX;
         landDip = 0.2;
       // Atterrissage d'un vrai saut, ZQSD encore vers l'avant → glissade
-      } else if (!wasGrounded && airTime > 0.22 && fwd > 0.4 &&
+      } else if (!wasGrounded && airTime > 0.22 && fwd > 0.4 && bond.appui > AVANT &&
           Math.hypot(vel.x, vel.z) > 6) {
         slide = SLIDE_TIME;
         slideDir.set(vel.x, 0, vel.z).normalize();

@@ -58,6 +58,7 @@ import { buildEsplanade } from './esplanade.js';
 import { buildCityGlow } from './nappe.js';
 import { planFicelles, buildFicelles } from './funicular.js';
 import { planPiste } from './pisteVtt.js';
+import { aplanirChoulans, planChoulans, refaireChoulans } from './choulansRoute.js';
 import { planFourviere, terrasserRues, affinerSol, normalesFines } from './colline.js';
 import { collineFourviere } from '../../../shared/fourviere.js';
 import { buildPasserelles } from './passerelles.js';
@@ -1333,6 +1334,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     const basY0 = hillsBase(basX, basZ);
     if (colline) {
       const F = ctx.fourviere = planFourviere(hillsBase);
+      if (!/[?&]anciennechoulans/.test(location.search)) ctx.choulansPlan = planChoulans(data.roads ?? []); // chaussée et murs de La Choulans (choulansRoute.js)
       F.rues = terrasserRues(data.roads ?? [], hillsBase, colline.rect);
       F.rect = colline.rect;
       F.ficelles = planFicelles();
@@ -1404,6 +1406,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
       ctx.terrainHeight = ground;
       composeRiverTerrain(ctx, data.water, [], null);
     }
+    if (ctx.choulansPlan) ctx.terrainHeight = aplanirChoulans(ctx.choulansPlan, ctx.terrainHeight);
     // ROUTES DES BOIS (21/12/2026) : une montée des collines sans aucune façade en vis-à-vis des deux
     // côtés (roadfit.js, `road.fd` infinis) gardait deux trottoirs de ville de 2 m — vues d'en haut, les
     // montées de Fourvière sortaient en larges rubans clairs dans le bois. Simple accotement de 50 cm.
@@ -1530,6 +1533,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // (escaliers OSM de la gare des Minimes : ils barraient la tranchée)
   if (ctx.fourviere) data.steps = (data.steps ?? []).filter((s) => { for (let i = 0; i < s.p.length; i += 2) if (ctx.surFicelle(s.p[i], s.p[i + 1])) return false; return true; });
   if (full) buildPentes(ctx, data);
+  if (ctx.choulansReserve) { const avant = ctx.surFicelle; ctx.surFicelle = (x, z) => avant?.(x, z) || ctx.choulansReserve(x, z); } // (ni arbre ni clôture sur la course)
   // Emprise réelle des grandes places (squares.js) AVANT les arbres : les
   // platanes des squares (Carnot, Sathonay) passent par ctx.extraTreeSpots.
   // Et AVANT les jardins des collines : une place publique n'est pas un
@@ -1927,12 +1931,12 @@ export function buildTerrainMesh(ctx, bound, data) {
     // mailles de 3 m sous les rues en pente, autour de la basilique et des bouches
     // du funiculaire (colline.js) ; le sol passe 8 cm sous les rubans de rue
     const F = ctx.fourviere, T = ctx.theatre?.rect, t0 = performance.now();
-    const SP = ctx.saintPaul?.gare;
-    const H0 = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0);
+    const SP = ctx.saintPaul?.gare, CH = ctx.choulansPlan;
+    const H0 = (x, z) => ctx.terrainHeight(x, z) - 0.08 * Math.min(1, F.rues.surRue(x, z) * 1.5) - (F.piste.sur(x, z, 0.4) ? 0.09 : 0) - (CH ? CH.creux(x, z) : 0);
     const H = SP ? (x, z) => SP.abaisse(x, z, H0(x, z) - (SP.pave(x, z) ? 0.12 : 0)) : H0;
     const n = affinerSol(geo, H, {
-      rect: F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!SP?.fin(x, z),
-      fin: (x, z) => F.fin(x, z) || !!SP?.pres(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
+      rect: CH ? { ...F.rect, z1: F.rect.z1 + 130 } : F.rect, trou: F.ficelles.trou, tresFin: (x, z) => F.piste.sur(x, z, 4) || !!SP?.fin(x, z) || !!CH?.dedans(x, z, 2.2),
+      fin: (x, z) => F.fin(x, z) || !!CH?.dedans(x, z, 9) || !!SP?.pres(x, z) || F.ficelles.fin(x, z) || Math.abs(F.rues.ecart(x, z)) > 0.7,
       evite: (x, z, d) => auQuai?.has(Math.round((z + size / 2) / d) * seg + Math.round((x + size / 2) / d)) || (T && x + d > T.minX && x < T.maxX && z + d > T.minZ && z < T.maxZ) || ctx.waterMask?.isWater(x, z),
     });
     console.info(`⛰️ Sol affiné : ${n} cases en ${Math.round(performance.now() - t0)} ms`);
@@ -4078,7 +4082,7 @@ export function buildOsmRoads(ctx, data, full = false) {
   };
   const glissiere = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1);
-    if (len < 0.2) return;
+    if (len < 0.2 || (full && [0, 0.5, 1].some((t) => ctx.choulansPlan?.dedans(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 0.45)))) return;
     const nx = -(z2 - z1) / len, nz = (x2 - x1) / len;
     // pied enterré de 10 cm sous le sol de l'axe (même point = même hauteur
     // d'un tronçon au suivant : pas de marches)
@@ -4409,6 +4413,10 @@ export function buildOsmRoads(ctx, data, full = false) {
     ctx.scene.add(mesh);
     return mesh;
   };
+  if (full && ctx.choulansPlan) {
+    try { console.info('🏁 La Choulans', JSON.stringify(refaireChoulans(ctx, ctx.choulansPlan, { yAt, plaques, route: pos, routeUv: roadUv, lignes: lines, bord: curb, trottoir: walk, trottoirUv: walkUv,
+      soupes: [[pos, roadUv], [walk, walkUv, 1], [cobble, null, 1], [sentier, null, 1], [median, null, 1], [gba], [curb, null, 1], [gutter, null, 1], [zebra, zebraUv], [lines]] }))); } catch (e) { console.warn('choulans :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
+  }
   const sidewalkTex = makeSidewalkTexture();
   // matière de près (render/matieres.js) : asphalte coulé à gravillons
   addMesh(walk, withMatiere(new THREE.MeshLambertMaterial({ map: sidewalkTex }), 'trottoir', { size: 2.5, bump: 0.5, mix: 0.9 }), walkUv);
