@@ -338,7 +338,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const L = persona.passant && scene.lieu && typeof scene.lieu.nom === 'string' ? { nom: scene.lieu.nom.replace(/[«»\s]+/g, ' ').trim().slice(0, 60), m: Math.round(Number(scene.lieu.m) / 50) * 50 } : null;
   const pointe = L?.nom && !blocked(L.nom) && L.m >= 0 && L.m < 200000 ? `\nLe joueur cherche « ${L.nom} » : il te tend son téléphone, tu fais glisser la carte et tu poses le point GPS dessus, à ${L.m >= 1000 ? `${(L.m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.max(50, L.m)} m`} d'ici. Dis-le en une ou deux phrases courtes, sans inventer de trajet ni de rue.` : '';
   // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
-  const system = `${MONDE}\n\n${persona.role}${ficheAide(persona, scene)}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${pointe}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  const system = `${MONDE}\n\n${persona.role}${ficheAide(persona, scene)}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${persona.duo ? '\nVous êtes deux : deux à quatre lignes en tout, chacune commençant par « R: » ou « S: », rien d’autre.' : ''}${mission}${pointe}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {
