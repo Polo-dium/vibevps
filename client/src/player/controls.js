@@ -374,7 +374,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // œil dans le repère de la caisse, penchée sur la pente (driveFx.js)
     seatEu.set(v.slopePitch ?? 0, v.heading, v.slopeRoll ?? 0, 'YXZ');
     seatV.set(e.x, e.y, e.z).applyEuler(seatEu);
-    camera.position.set(pos.x + seatV.x, pos.y + seatV.y, pos.z + seatV.z);
+    camera.position.set(pos.x + seatV.x, pos.y + seatV.y + (v.levee ?? 0), pos.z + seatV.z);
     const spd = Math.hypot(v.vx ?? 0, v.vz ?? 0);
     const slip = v.speed >= 0 && spd > 3 ? (v.slip ?? 0) : 0;
     const want = THREE.MathUtils.clamp(slip * (v.drifting ? 0.85 : 0.45), -1.1, 1.1);

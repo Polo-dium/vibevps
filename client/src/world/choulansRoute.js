@@ -38,10 +38,30 @@ export function planChoulans(roads, points = choulans.points) {
     for (let p = a - 2; p <= a + 2; p++) for (let q = b - 2; q <= b + 2; q++) { const t = G.get(cle(p, q)); if (t) for (const i of t) { const d = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } } }
     if (bi < 0) return null; const dx = x - X[bi], dz = z - Z[bi], av = dx * ux[bi] + dz * uz[bi]; out.i = bi; out.l = -dx * uz[bi] + dz * ux[bi]; out.d = Math.abs(av) > PAS * 1.2 ? Math.sqrt(bd) : Math.abs(out.l); return out;
   };
-  return { N, X, Z, ux, uz, D, R, W, sens, boite: [x0 + 24, x1 - 24, z0 + 24, z1 - 24], pres16, pres, surTroncon, siennes, debut: 0,
+  const sep = prevoirSeparateur({ N, X, Z, ux, uz, D, W }, roads, siennes);
+  return { sep, surSep: (x, z) => { if (!sep) return false; const p = pres16(x, z); return !!p && p.i >= sep.i0 - 2 && p.i <= sep.i1 + 2 && p.l < 0 && p.d < 15.5; },
+    N, X, Z, ux, uz, D, R, W, sens, boite: [x0 + 24, x1 - 24, z0 + 24, z1 - 24], pres16, pres, surTroncon, siennes, debut: 0,
     dedans: (x, z, m = 0) => { const p = pres16(x, z); return !!p && p.d < W[p.i] + m; },
     /** (et un peu sous la chaussée d'à côté, dont le sol a été raccordé) de combien abaisser le SOL (maillage seulement) pour qu'il ne perce jamais la chaussée */
     creux: (x, z) => { const p = pres16(x, z); return p ? 0.24 * borne((W[p.i] + 1.95 - p.d) / 0.7, 0, 1) + 0.2 * borne((W[p.i] + 11 - p.d) / 1.5, 0, 1) : 0; } };
+}
+
+/** LE MUR DE BÉTON entre la chaussée qui monte et celle qui descend (28/12/2026, Polo : « il fait tout le long, jusqu'au
+ *  croisement où soit on prend Choulans, soit on va en direction de Sainte-Foy ») : i0 → i1 (points de l'axe) et `l`,
+ *  sa position de côté (< 0 : à gauche en montant) ; `f` : largeur du pied (les deux chaussées se touchent par endroits) */
+export function prevoirSeparateur(P, roads, siennes = new Set()) {
+  const noms = new Set([...siennes].map((r) => r.n).filter(Boolean)), S = []; if (!noms.size) return null;
+  for (const r of roads) { if (siennes.has(r) || !r.o || r.w < 5.5 || !noms.has(r.n)) continue; for (let k = 0; k + 3 < r.p.length; k += 2) { const [ax, az, bx, bz] = r.p.slice(k, k + 4), l = Math.hypot(bx - ax, bz - az); if (l > 0.1) S.push({ ax, az, l, ux: ((bx - ax) / l) * Math.sign(r.o), uz: ((bz - az) / l) * Math.sign(r.o), dx: (bx - ax) / l, dz: (bz - az) / l, h: roadHalf(r) }); } }
+  const E = new Float32Array(P.N).fill(NaN); // l'espace entre les deux bordures
+  for (let i = 0; i < P.N; i++) for (const s of S) {
+    if (s.ux * P.ux[i] + s.uz * P.uz[i] > -0.4) continue; const t = borne((P.X[i] - s.ax) * s.dx + (P.Z[i] - s.az) * s.dz, 0, s.l), x = s.ax + s.dx * t - P.X[i], z = s.az + s.dz * t - P.Z[i], d = Math.hypot(x, z), l = -x * P.uz[i] + z * P.ux[i];
+    if (l > 0 || d > 25 || Math.abs(l) < d * 0.8) continue; const e = d - s.h - P.W[i]; if (e > -0.8 && e < 16.5 && !(E[i] < e)) E[i] = e;
+  }
+  let a0 = 0, b0 = -1; for (let a = 0; a < P.N;) { if (Number.isNaN(E[a])) { a++; continue; } let b = a, q = a; while (q + 1 < P.N && q - b < 6) { q++; if (!Number.isNaN(E[q])) b = q; } if (b - a > b0 - a0) { a0 = a; b0 = b; } a = b + 1; }
+  if (b0 - a0 < 20) return null; for (let i = a0 + 1; i <= b0; i++) if (Number.isNaN(E[i])) E[i] = E[i - 1];
+  const l = new Float32Array(P.N), f = new Float32Array(P.N), T = lisser([...E].map((v, i) => (i >= a0 && i <= b0 ? borne(v / 2, -0.3, 1.25) : 0)).slice(a0, b0 + 1), 4);
+  for (let i = a0; i <= b0; i++) { l[i] = -(P.W[i] + T[i - a0]); f[i] = borne((T[i - a0] + 0.42) / 0.75, 0.55, 1); }
+  return { i0: a0, i1: b0, l, f, espace: E };
 }
 
 /** le sol à plat en travers, d'un pied de mur à l'autre (colline.js ne terrasse que l'emprise de Fourvière) : rend la
@@ -119,8 +139,28 @@ export function refaireChoulans(ctx, P, S) {
     if (!libre[k][i] || !libre[k][i + 1]) continue; const c = (j, l, dy) => pt(j, s * (P.W[j] + l), dy), q = (a, b, c2, d) => (s > 0 ? quad(S.bord, a, b, c2, d) : quad(S.bord, b, a, d, c2));
     q(c(i, 0, 0), c(i, 0.02, 0.09), c(i + 1, 0, 0), c(i + 1, 0.02, 0.09)); q(c(i, 0.02, 0.09), c(i, 0.24, 0.09), c(i + 1, 0.02, 0.09), c(i + 1, 0.24, 0.09)); q(c(i, 0.24, 0.09), c(i, 0.26, -0.3), c(i + 1, 0.24, 0.09), c(i + 1, 0.26, -0.3));
   }
+  const separateur = P.sep && S.gba ? murCentral(ctx, P, H, M, S.gba) : 0;
   const stats = murs(ctx, P, H, y0, M); balises(ctx, P, H, autreRue);
-  return (ctx.choulansRoute = { coupes, longueur: Math.round(P.D[P.N - 1] - P.D[P.debut]), ...stats });
+  return (ctx.choulansRoute = { coupes, longueur: Math.round(P.D[P.N - 1] - P.D[P.debut]), separateur, ...stats });
+}
+
+// le mur central (profil routier en béton, 82 cm), d'un seul tenant, posé au bord de notre chaussée ; son pied descend
+// jusqu'à la chaussée d'à côté, plus basse par endroits
+const PROFIL = [[-0.3, 0], [-0.1, 0.3], [-0.08, 0.82], [0.08, 0.82], [0.1, 0.3], [0.3, 0]];
+function murCentral(ctx, P, H, M, gba) {
+  const { i0, i1, l, f } = P.sep, A = Math.max(i0, P.debut + 2), haut = (i) => M[0].sorte[i] === 3; let L = 0;
+  const C = []; for (let i = A; i <= i1; i++) {
+    const at = (m) => [P.X[i] - P.uz[i] * (l[i] + m), P.Z[i] + P.ux[i] * (l[i] + m)], [x, z] = at(0), y = H(x, z) - 0.1, bas = Math.min(y, H(...at(-0.9)) - 0.15), e = borne((Math.min(i - A, i1 - i) + 1.2) / 4, 0.3, 1); // (bouts abaissés)
+    C.push({ x, z, y, P: [[-0.3, bas - y], ...PROFIL].map(([o, h]) => { const [px, pz] = at(o * f[i]); return [px, y + (h > 0 ? h * e : h), pz]; }) });
+  }
+  const bout = (Q, s) => { for (let k = 1; k + 1 < Q.length; k++) gba.push(...Q[0], ...(s > 0 ? [...Q[k], ...Q[k + 1]] : [...Q[k + 1], ...Q[k]])); };
+  for (let j = 0; j + 1 < C.length; j++) {
+    const a = C[j], b = C[j + 1], i = A + j; if (haut(i) && haut(i + 1)) { if (j && !haut(i - 1)) bout(a.P, 1); continue; } // (un vrai mur de soutènement sépare déjà)
+    for (let k = 0; k + 1 < a.P.length; k++) gba.push(...a.P[k], ...b.P[k + 1], ...a.P[k + 1], ...a.P[k], ...b.P[k], ...b.P[k + 1]);
+    if (!j) bout(a.P, -1); if (j + 2 === C.length) bout(b.P, 1); L += PAS;
+    ctx.colliders.push({ minX: Math.min(a.x, b.x) - 0.3, maxX: Math.max(a.x, b.x) + 0.3, minZ: Math.min(a.z, b.z) - 0.3, maxZ: Math.max(a.z, b.z) + 0.3, minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) + 0.85, seg: [a.x, a.z, b.x, b.z] });
+  }
+  return L;
 }
 
 // ---------- murs
@@ -142,6 +182,7 @@ function prevoirMurs(ctx, P, H, y0, autreRue) {
     const L2 = haut.map((v, i) => { let t = 0, k = 0; for (let j = Math.max(0, i - 4); j <= Math.min(P.N - 1, i + 4); j++) if (S2[j]) { t += S2[j] === 3 ? Math.max(1.4, haut[j]) : haut[j] || 0.9; k++; } return k ? t / k : v; });
     // pas de bout de mur de moins de 9 m
     for (let a = 0; a < P.N;) { if (!S2[a]) { a++; continue; } let b = a; while (b + 1 < P.N && S2[b + 1]) b++; if (P.D[b] - P.D[a] < 9) for (let i = a; i <= b; i++) S2[i] = 0; a = b + 1; }
+    if (s < 0 && P.sep) for (let i = P.sep.i0; i <= P.sep.i1; i++) if (S2[i] !== 3) S2[i] = 0; // (le mur de béton central y est)
     sortie.push({ off, sorte: S2, haut: L2 });
   }
   return sortie;

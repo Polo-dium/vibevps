@@ -239,6 +239,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   const baseDe = (x, z) => { const h = ctx.terrainHeight(x, z); return dehors(x, z) < 0 ? h : C.hauteurRaccord?.(x, z) ?? maille(x, z); };
   // aérodrome de Bron (bron.js) : il apporte ses propres bâtiments ; ni route ni lampadaire de la couronne sur le terrain
   const surPiste = (x, z, r = 0, u0 = -430, u1 = 1800, v0 = -640, v1 = 190) => { if (!ctx.airport?.bron || x < 7300 || x > 9900 || z < 1500 || z > 5100) return false; const [u, v] = local(x, z); return u > u0 && u < u1 && v > v0 && v < v1; };
+  const surBouche = (x, z, r) => { for (let q = 0; q < 8; q++) if (ctx.tunnelFv.bouche(x + Math.cos(q * 0.785) * r * 0.8, z + Math.sin(q * 0.785) * r * 0.8)) return true; return false; }; // (tunnel de Fourvière, côté ouest)
   /** les maisons au-delà de 8 km à l'est (public/bron) à la suite des autres : même format */
   const coller = ([a, b]) => { if (!b) return a; const n = new DataView(a).getUint32(4, true), m = new DataView(b).getUint32(4, true), t = new Uint8Array(8 + (n + m) * 12); t.set(new Uint8Array(a, 0, 8 + n * 12)); t.set(new Uint8Array(b, 8, m * 12), 8 + n * 12); new DataView(t.buffer).setUint32(4, n + m, true); return t.buffer; };
   function* batirBati(tampon) {
@@ -250,7 +251,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       const iP = new Int16Array(l.length * 2), iY = new Float32Array(l.length), iD = new Uint8Array(l.length * 4), iC = new Uint8Array(l.length * 4), seuil = [0, 0]; let m = 0, hMax = 0;
       for (let q = 0; q < l.length; q++) {
         if (!(q & 63)) yield; const i = l[q], o = 8 + i * 12, x = P[i * 2] / 2, z = P[i * 2 + 1] / 2, a = O[o + 4], b = O[o + 5] / 2, an = (O[o + 6] / 256) * Math.PI, h = O[o + 7] / 2, d = dehors(x, z);
-        if (surPiste(x, z) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
+        if (surPiste(x, z) || ctx.tunnelFv?.bouche(x, z) || ctx.tunnelFv && d < 0 && surBouche(x, z, Math.max(a, b) / 2) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
         const c = Math.cos(an), s = Math.sin(an); let y = 1e9; for (const [u, v] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) y = Math.min(y, baseDe(x + u * a * c - v * b * s, z + u * a * s + v * b * c));
         iP[m * 2] = P[i * 2]; iP[m * 2 + 1] = P[i * 2 + 1]; iY[m] = y; iD.set(O.subarray(o + 4, o + 8), m * 4); iC.set(O.subarray(o + 8, o + 12), m * 4); m++; hMax = Math.max(hMax, y + h);
         const vol = a * b * h; if (vol > 900) seuil[0] = m; if (vol > 5000) seuil[1] = m;
@@ -429,7 +430,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     const p = controls.position; depuis += dt;
     if (C.etat === 'repos') { if (depuis > 6 && !cadre.enAttente && !cadre.pause && !ctx.inHiFi && !ctx.dansCoco && !(ctx.prechauffeEnCours?.())) C.charger(); return; }
     poser(); if (globalThis.__orBudget) for (let k = 0; k < 8; k++) poser();
-    cache = !!(ctx.inHiFi || ctx.dansCoco || ctx.sousVoute || ctx.dansTunnel?.(p.x, p.z)); if (G.visible === cache) G.visible = !cache;
+    cache = !!(ctx.inHiFi || ctx.dansCoco || (ctx.sousVoute || ctx.dansTunnel?.(p.x, p.z)) && !ctx.tunnelFv?.presOuest?.()); // (à la sortie ouest de Fourvière, on revoit déjà le pays)
+    if (G.visible === cache) G.visible = !cache;
     U.uCNuit.value = lisse(0.25, 0.75, ctx.env?.night ?? 0); if (C.points) { C.points.visible = U.uCNuit.value > 0.02; renderer.getDrawingBufferSize(v2); C.uS.value = v2.y / 2 / Math.tan((camera.fov * Math.PI) / 360); }
     // la photo aérienne sous Lyon : vue de l'extérieur ou de très haut seulement (dedans, elle cacherait celle de farCity.js)
     if (C.dessous) {

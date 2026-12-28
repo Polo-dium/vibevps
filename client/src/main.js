@@ -259,6 +259,7 @@ async function boot() {
       // autoroute sous le centre d'échanges de Perrache, voies sous la halle
       // de la gare (couverts.js) — elles perdent `t`
       if (data?.buildings) console.info('🚧 Voies couvertes', JSON.stringify(markCouverts(data)));
+      if (data?.roads) data.tunnelsRoute = data.roads.filter((r) => r.t && r.m); // (celui de Fourvière est bâti : tunnelFourviere.js)
       if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
       chronoMark('carte reçue');
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
