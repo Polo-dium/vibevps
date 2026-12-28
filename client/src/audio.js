@@ -33,11 +33,14 @@ const AUTO_F = [43.6, 65.7, 76.4];
 const HYPER = [['hyper-ralenti', 5.9992, 54], ['hyper-mi', 5.9954, 110], ['hyper-gaz', 5.9839, 250]];
 // FORMULE 1 (tools/sons/f1.py, CC0) : le V10 de 2003 enregistré à Suzuka en haut, un V8 de 2012 plus bas
 const F1_SON = [['f1-mi', 5.9989, 500], ['f1-gaz', 5.9962, 700]];
+// … et la rouge, tout en V8 de 2012 : ralenti, montée, pied au plancher
+const F1_V8 = [['f1-v8-ralenti', 5.9847, 285], ['f1-mi', 5.9989, 500], ['f1-v8-gaz', 5.9757, 570]];
+const BOUCLES = { hyper: HYPER, f1: F1_SON, f1v8: F1_V8 };
 const hyperBufs = {};
-function chargerHyperSon(f1) {
-  return (hyperBufs[f1] ??= Promise.all([...(f1 ? F1_SON : HYPER).map((h) => h[0]), f1 ? 'f1-demarrage' : 'hyper-demarrage'].map((n) => fetch(`/sons/${n}.mp3`)
+function chargerHyperSon(quoi) {
+  return (hyperBufs[quoi] ??= Promise.all([...BOUCLES[quoi].map((h) => h[0]), quoi === 'hyper' ? 'hyper-demarrage' : 'f1-demarrage'].map((n) => fetch(`/sons/${n}.mp3`)
     .then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
-    .then((b) => ctx.decodeAudioData(b)))).catch(() => { hyperBufs[f1] = null; return null; }));
+    .then((b) => ctx.decodeAudioData(b)))).catch(() => { hyperBufs[quoi] = null; return null; }));
 }
 // Rafale : quatre boucles enregistrées [fichier, durée] (tools/sons/rafale.py, CC0)
 const JET = { bord: ['rafale-bord', 8], ralenti: ['rafale-ralenti', 6], plein: ['rafale-plein', 7], pc: ['rafale-pc', 4.2] };
@@ -828,8 +831,8 @@ export const audio = {
   engineStart(kind = 'car') {
     if (ctx) for (const l of [CHOCS, CASSES]) Object.values(l).flat().forEach(([n]) => echantillon(n)); // les chocs prêts avant le premier mur
     ensure();
-    const f1 = kind === 'f1'; if (f1) kind = 'hyper'; // même boîte à sept rapports, autres enregistrements
-    if (this._engine?.kind === kind && Boolean(this._engine.f1) === f1) return;
+    const f1 = kind === 'f1' || kind === 'f1v8' ? kind : ''; if (f1) kind = 'hyper'; // même boîte à sept rapports, autres enregistrements
+    if (this._engine?.kind === kind && (this._engine.f1 ?? '') === f1) return;
     if (this._engine) this.engineStop();
     if (kind === 'jet') {
       const src = ctx.createBufferSource();
@@ -1011,12 +1014,12 @@ export const audio = {
     }
     if (kind === 'hyper') {
       E.f1 = f1;
-      chargerHyperSon(f1).then((bufs) => {
+      chargerHyperSon(f1 || 'hyper').then((bufs) => {
         if (!bufs || this._engine !== E) return;
         const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200; lp.Q.value = 0.4;
         const out = ctx.createGain(); out.gain.value = 0.0001;
         lp.connect(out).connect(master);
-        E.auto = (f1 ? F1_SON : HYPER).map(([, duree], i) => {
+        E.auto = BOUCLES[f1 || 'hyper'].map(([, duree], i) => {
           const sv = ctx.createBufferSource(); sv.buffer = bufs[i]; sv.loop = true; sv.loopStart = 0.3; sv.loopEnd = 0.3 + duree;
           const gg = ctx.createGain(); gg.gain.value = 0;
           sv.connect(gg).connect(lp); sv.start(0, 0.3 + Math.random() * duree * 0.8);
@@ -1138,12 +1141,19 @@ export const audio = {
       const E = this._engine, t = ctx.currentTime, thr = Math.max(0, Math.min(1, Number(throttle) || 0));
       const { rapport: g, regime: rpm } = boiteHyper(k, thr); // (la même au compte-tours)
       E.rpm = E.rpm == null ? rpm : E.rpm + (rpm - E.rpm) * (g !== E.gear ? 0.6 : 0.3);
-      const F = (E.f1 ? 290 * 2.65 ** E.rpm : 54 * 6 ** E.rpm) * (E.ton ?? 1), // (F1 : 7 000 à 18 500 tr/min)
+      const F = (E.f1 ? (E.f1 === 'f1v8' ? 232 : 290) * 2.65 ** E.rpm : 54 * 6 ** E.rpm) * (E.ton ?? 1), // (F1 : 7 000 à 18 500 tr/min)
         tc = g !== E.gear ? 0.03 : 0.06;
       E.osc.frequency.setTargetAtTime(F / 2, t, tc); E.osc2.frequency.setTargetAtTime(F / 4, t, tc);
       E.filter.frequency.setTargetAtTime(240 + E.rpm * 500 + thr * 500, t, 0.06);
       E.g.gain.setTargetAtTime((0.04 + E.rpm * 0.03 + thr * 0.03) * (E.auto ? 0.16 : 1), t, 0.08);
-      if (E.auto && E.f1) {
+      if (E.auto && E.f1 === 'f1v8') {
+        // V8 : le ralenti s'efface vite, la montée tient le milieu, le départ pied au plancher prend le haut
+        const a = Math.max(0, Math.min(1, (E.rpm - 0.12 + thr * 0.1) / 0.28)), b = Math.max(0, Math.min(1, (E.rpm - 0.58 + thr * 0.18) / 0.3));
+        const w = [Math.cos(a * Math.PI / 2), Math.sin(a * Math.PI / 2) * Math.cos(b * Math.PI / 2), Math.sin(b * Math.PI / 2)];
+        E.auto.forEach((v, i) => { v.s.playbackRate.setTargetAtTime(F / F1_V8[i][2], t, tc); v.g.gain.setTargetAtTime(w[i], t, 0.05); });
+        E.autoLp.frequency.setTargetAtTime(1300 + E.rpm * 3800 + thr * 8000, t, 0.05);
+        E.autoOut.gain.setTargetAtTime((0.14 + E.rpm * 0.12 + thr * 0.26) * (t < (E.eveil ?? 0) ? 0.35 : 1), t, 0.06);
+      } else if (E.auto && E.f1) {
         // le V8 en bas, le V10 qui hurle dès les deux tiers du compte-tours (plus tôt pied au plancher)
         const b = Math.max(0, Math.min(1, (E.rpm - 0.42 + thr * 0.18) / 0.3)), w = [Math.cos(b * Math.PI / 2), Math.sin(b * Math.PI / 2)];
         E.auto.forEach((v, i) => { v.s.playbackRate.setTargetAtTime(F / F1_SON[i][2], t, tc); v.g.gain.setTargetAtTime(w[i], t, 0.05); });

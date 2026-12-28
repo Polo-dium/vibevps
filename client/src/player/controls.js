@@ -527,6 +527,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           if (v.figure) v.onFigure?.(v.figure);
           const Q = v.thirdPerson ? v.camQuat : v.orientation; planeForward.set(0, 0, -1).applyQuaternion(Q); planeUp.set(0, 1, 0).applyQuaternion(Q);
         } else {
+        // PATROUILLE : le pilote automatique tient l'avion (world/escorte.js)
+        const guide = v.guide && craftPos.y - gLevel > 0.5 && v.guide(dt, craftPos, v, craftVel, { tangage: pitchCmd, roulis: rollCmd, lacet: yawCmd }, lucide);
+        if (guide) {
+          planeEuler.setFromQuaternion(v.orientation, 'YXZ'); v.pitch = planeEuler.x; v.heading = planeEuler.y; v.roll = planeEuler.z;
+          v.pitchRate = v.rollRate = v.yawRate = 0; planeForward.set(0, 0, -1).applyQuaternion(v.orientation).normalize(); planeUp.set(0, 1, 0).applyQuaternion(v.orientation).normalize();
+          if (v.pilote) majPilote(v.pilote, dt, 1);
+        } else {
         v.throttle = THREE.MathUtils.clamp((v.throttle ?? 0) + throttleCmd * 0.48 * dt, 0, 1);
         const hSol = craftPos.y - gLevel, maxSpeed = v.jet ? VOL.pointe(hSol) : v.maxSpeed ?? 68;
         const targetSpeed = v.jet ? VOL.visee(v.throttle, hSol) : v.throttle * maxSpeed;
@@ -601,6 +608,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           craftVel.y -= (1 - airflow) * 14 * dt;
         } else if (craftVel.y < 0) {
           craftVel.y = 0;
+        }
         }
         }
         wantJump = false;
@@ -1291,6 +1299,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           s.vpx = Math.round((vehicle.pitch ?? 0) * 1000) / 1000;
           s.vrz = Math.round((vehicle.roll ?? 0) * 1000) / 1000;
           s.vjet = vehicle.jet ? 1 : vehicle.helico ? 2 : 0; // (2 = hélicoptère)
+          s.tv = Math.round(performance.now()) % 1000000; // (instant de la mesure : vol régulier chez les autres)
         }
       }
       // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde

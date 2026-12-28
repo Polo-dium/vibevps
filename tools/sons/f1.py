@@ -33,8 +33,15 @@ def passeHaut(x, hz): return sosfiltfilt(butter(4, hz, 'hp', fs=SR, output='sos'
 
 if __name__ == '__main__':
     os.makedirs(TMP, exist_ok=True)
-    x = passeHaut(prendre(14830, 1.45, 3.1), 170); f = piste(x, 560, 960); print('  V10', [round(float(f(u))) for u in (0.05, 0.4, 0.8, 1.2, 1.6)])
-    finir(coudre(aplatir(x, f, 700), graine=5, lo=0.3, hi=0.5), 'f1-gaz')
-    x = passeHaut(prendre(181187, 7.6, 12.6), 120); f = piste(x, 420, 640); print('  V8', [round(float(f(u))) for u in (0.1, 1, 2, 3, 4, 4.9)])
-    finir(coudre(aplatir(x, f, 500), graine=3), 'f1-mi')
+    if 'v8' not in sys.argv:
+        x = passeHaut(prendre(14830, 1.45, 3.1), 170); f = piste(x, 560, 960); print('  V10', [round(float(f(u))) for u in (0.05, 0.4, 0.8, 1.2, 1.6)])
+        finir(coudre(aplatir(x, f, 700), graine=5, lo=0.3, hi=0.5), 'f1-gaz')
+        x = passeHaut(prendre(181187, 7.6, 12.6), 120); f = piste(x, 420, 640); print('  V8', [round(float(f(u))) for u in (0.1, 1, 2, 3, 4, 4.9)])
+        finir(coudre(aplatir(x, f, 500), graine=3), 'f1-mi')
+    # la rouge, tout en V8 (28/12/2026, demande de Polo) : son ralenti et son départ pied au plancher
+    x = passeHaut(prendre(181187, 0.2, 4.7), 70); f = piste(x, 245, 325); print('  V8 ralenti', [round(float(f(u))) for u in (0.1, 1, 2, 3, 4)])
+    finir(coudre(aplatir(x, f, 285), graine=7), 'f1-v8-ralenti')
+    x = passeHaut(prendre(181187, 6.95, 8.05), 130); f = piste(x, 470, 610); print('  V8 à fond', [round(float(f(u))) for u in (0.1, 0.3, 0.5, 0.7, 0.95)])
+    finir(coudre(aplatir(x, f, 570), graine=9, lo=0.25, hi=0.4), 'f1-v8-gaz')
+    if 'v8' in sys.argv: sys.exit()
     x = prendre(181187, 6.02, 8.3); n = int(0.6 * SR); x = x / np.abs(x).max() * 0.85; x[-n:] *= np.linspace(1, 0, n); x[:200] *= np.linspace(0, 1, 200); ecrire('f1-demarrage', x, 128)

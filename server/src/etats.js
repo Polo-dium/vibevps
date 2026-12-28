@@ -21,6 +21,7 @@ export function ligneEtat(id, e) {
     e.eq ?? 0, // équipement visible (jetpack, parachute, pédalo)
     e.vt ?? 0, e.vc ?? 0, // modèle et teinte de la voiture conduite
     e.em ?? 0, // emote (shared/emotes.js)
+    e.tv ?? 0, // horloge de l'expéditeur, en avion (player/escorte.js)
   ];
   return texteLigne(l);
 }

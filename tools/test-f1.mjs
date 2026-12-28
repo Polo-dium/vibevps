@@ -8,8 +8,8 @@ const S = Object.fromEntries([...src.match(/SPECS\.f1 = \{([\s\S]*?)\n\};/)[1].m
 test('le code réseau de la F1 est à la suite des autres, sous le plafond du serveur', () => { assert.equal(CAR_KINDS[11], 'f1'); assert.ok(CAR_KINDS.length <= 16); });
 test('les pièces des voitures sont là, sous des noms fixes', () => {
   const noms = (f) => glb(f).nodes.map((n) => n.name);
-  for (const n of ['azur', 'rouge']) { assert.ok(noms(`voitures/f1-${n}.glb`).includes('caisse')); assert.ok(noms(`voitures/f1-${n}-loin.glb`).includes('caisse')); }
-  assert.deepEqual(['baquet', 'roueAr', 'roueAv', 'volant'].filter((k) => !noms('voitures/f1-pieces.glb').includes(k)), []);
+  for (const n of ['azur', 'rouge']) { assert.ok(noms(`voitures/f1-2-${n}.glb`).includes('caisse')); assert.ok(noms(`voitures/f1-2-${n}-loin.glb`).includes('caisse')); }
+  assert.deepEqual(['baquet', 'roueAr', 'roueAv', 'volant'].filter((k) => !noms('voitures/f1-2-pieces.glb').includes(k)), []);
 });
 test('les pilotes ont les mêmes os, dans le même ordre, que les avatars du jeu', () => {
   const os = (n) => { const j = glb(`avatars/${n}.glb`); return j.skins[0].joints.map((i) => j.nodes[i].name); };

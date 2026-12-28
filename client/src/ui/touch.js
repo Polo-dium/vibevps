@@ -79,6 +79,7 @@ export function createTouchControls({
                   <button id="tb-v-bron"><b>✈️</b><span>Aérodrome de Bron</span></button>
                   <button id="tb-v-fort"><b>🛡️</b><span>Base du Mont Thou</span></button>
                   <button id="tb-exercice"><b>⚔️</b><span>Exercice aérien</span></button>
+                  <button id="tb-escorte"><b>🤝</b><span>Rejoindre en vol</span></button>
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
                   ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button><button id="tb-montsdor"><b>🍇</b><span>Monts d’Or</span></button>'}
                 </div>
@@ -876,6 +877,7 @@ export function createTouchControls({
   tap('#tb-vol', closeThen(touche('KeyY')));
   tap('#tb-wing', closeThen(touche('KeyX')));
   // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
+  tap('#tb-escorte', closeThen(() => window.dispatchEvent(new Event('lyon:escorte')))); // escorte.js
   tap('#tb-exercice', closeThen(() => window.dispatchEvent(new Event('lyon:exercice')))); // missiles.js
   tap('#tb-ville', () => {
     const q = new URLSearchParams(location.search);

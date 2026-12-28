@@ -76,7 +76,7 @@ export function creerMachine(ctx, { vmax = 1, acc = 1, vmaxMoto = vmax, accMoto 
       ctx.rangerArme?.();
       const S = carSpec(type);
       return {
-        heading: cur.yaw, speed: 0, thirdPerson: true, kind: type,
+        heading: cur.yaw, speed: 0, thirdPerson: true, kind: type, v8: type === 'f1' && teinte === 0xd3141f, // (la F1 rouge : V8)
         maxSpeed: S.maxSpeed * vmax, acceleration: S.accel * acc, progressif: S.progressif,
         grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
         halfL: S.L * (S.taille ?? 1) / 2 + 0.07, halfW: S.W * (S.taille ?? 1) / 2, eye: carEye(type), rig,

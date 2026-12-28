@@ -119,7 +119,7 @@ for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () =
 // --- MOTEURS (boucles)
 s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
 let moteur = null; const M = { k: 0.2, gaz: 0.5 };
-for (const [nom, kind] of [['Voiture', 'car'], ['Hypersportive (V12)', 'hyper'], ['GT (plus grave)', 'gt'], ['Formule 1 (V10 de 2003)', 'f1'], ['Moto', 'moto'], ['Motoneige', 'deuxtemps'], ['Char Leclerc', 'char'], ['Avion à hélice', 'prop'], ['Rafale (vu du dehors)', 'jet'], ['Tigre (vu du dehors)', 'helico']]) {
+for (const [nom, kind] of [['Voiture', 'car'], ['Hypersportive (V12)', 'hyper'], ['GT (plus grave)', 'gt'], ['Formule 1 azur (V10 de 2003)', 'f1'], ['Formule 1 rouge (V8)', 'f1v8'], ['Moto', 'moto'], ['Motoneige', 'deuxtemps'], ['Char Leclerc', 'char'], ['Avion à hélice', 'prop'], ['Rafale (vu du dehors)', 'jet'], ['Tigre (vu du dehors)', 'helico']]) {
   bascule(s, nom, () => { audio.engineStop(); moteur = kind; audio.engineStart(kind === 'moto' ? 'car' : kind === 'gt' ? 'hyper' : kind); if (kind === 'jet') audio.engineCabine(false); audio.engineTon(kind === 'moto' ? 1.38 : kind === 'gt' ? 0.8 : 1); }, () => { if (moteur === kind) { audio.engineStop(); moteur = null; } });
 }
 { // Tigre : à bord

@@ -186,6 +186,7 @@ export function setupWs(httpServer) {
         me.vpx = Number.isFinite(vpx) ? vpx : 0;
         me.vrz = Number.isFinite(vrz) ? vrz : 0;
         me.vjet = me.veh === 2 ? (msg.vjet === 2 ? 2 : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = hélicoptère
+        me.tv = me.veh === 2 ? Math.min(999999, Math.max(0, Math.floor(Number(msg.tv) || 0))) : 0; // horloge de l'expéditeur
         if (me.vjet) me.lastJetAt = Date.now();
         missiles.suivre(me, p, Date.now());
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
@@ -601,6 +602,14 @@ export function setupWs(httpServer) {
       }
 
       // Rendez-vous posé sur la carte : relayé à TOUT le monde (balise 90 s)
+      // PATROUILLE à plusieurs : prévenir le joueur qu'on rejoint (client world/escorte.js)
+      if (msg.t === 'patr') {
+        const o = players.get(msg.id), now = Date.now();
+        if (!o || msg.id === id || me.veh !== 2 || now - (me.lastPatrAt ?? 0) < 400) return;
+        me.lastPatrAt = now;
+        if (o.ws.readyState === o.ws.OPEN) o.ws.send(JSON.stringify({ t: 'patr', id, name: me.name, on: msg.on ? 1 : 0 }));
+        return;
+      }
       if (msg.t === 'rdv') {
         const now = Date.now();
         if (now - (me.lastRdvAt ?? 0) < 8000) return;
