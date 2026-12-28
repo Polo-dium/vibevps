@@ -135,7 +135,7 @@ export function creerHistoire(ctx, fort, P) {
   ctx.updatables.push((dt) => {
     const q = pos(); if (!q) return; attente -= dt; doux -= dt; const v = Math.hypot(q.x - qx, q.z - qz) / Math.max(dt, 1e-3); qx = q.x; qz = q.z;
     // l'encart ne se montre que chez nous
-    const pres = fort.dedans || Math.hypot(q.x + 384, q.z - CZ) < 60 || acte2.dehors(q); if (montre !== pres) { montre = pres; ctx.setLieuQuest?.(pres || acte1.phase ? encart() : null); }
+    const pres = fort.dedans || Math.hypot(q.x + 384, q.z - CZ) < 60 || acte2.dehors(q), cle = pres ? (fort.dedans ? 2 : 1) : 0; if (montre !== cle) { montre = cle; ctx.setLieuQuest?.(pres || acte1.phase ? encart() : null); }
     if (!fort.dedans) { jauge(null); return; }
     if (S.radar === 1 && !joue && Math.hypot(q.x - RADOME.x, q.y - YR, q.z - CZ) < 9) { jauge(Math.max(-1, Math.min(1, ecart() / Math.PI)), prises); lBal.material.opacity = 0.55 + 0.45 * Math.cos(ecart()); } else if (S.radar === 1) jauge(null);
     // l'échantillon n'aime pas la course

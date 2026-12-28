@@ -49,7 +49,7 @@ export function creerBivouaqueurs(ctx, P, H, { x: X, z: Z }, fleur) {
     return o;
   };
   const zx = fleur.x - 1.5, zz = fleur.z + 1.15;
-  const zephyrin = poser('zephyrin', 'male_adult_09', { shirt: 0x6a4a86, pants: 0x4d6d8c, hair: 0x9a9184, barbe: true, style: 'long' }, zx, zz, cap(zx, zz, X, Z), false, (a) => { chauffer(a); coiffer(a); import('../visage.js').then((v) => v.moustache(a.group, 0xa79c8b)); });
+  const zephyrin = poser('zephyrin', 'male_adult_03', { shirt: 0x6a4a86, pants: 0x4d6d8c, hair: 0x9a9184, barbe: true, style: 'long' }, zx, zz, cap(zx, zz, X, Z), false, (a) => { chauffer(a); coiffer(a); if (matCheveux) chauds.push(Object.assign(matCheveux, { doux: 0.22 })); import('../visage.js').then((v) => chauds.push(Object.assign(v.moustache(a.group, 0xb9ae9c)?.material ?? {}, { doux: 0.22 }))); });
   const lx = X + 0.1, lz = Z + 1.35;
   const lucette = poser('lucette', 'female_adult_09', { shirt: 0x7a6a52, pants: 0x2b2b28, hair: 0x6b5a48, fem: true, style: 'chignon' }, lx, lz, cap(lx, lz, fleur.x, fleur.z), true, (a) => { chauffer(a); mettreFoulard(a, 1); a.setZombie?.(malade); });
   let malade = true, vu = false, t = 0;
@@ -72,7 +72,7 @@ export function creerBivouaqueurs(ctx, P, H, { x: X, z: Z }, fleur) {
       let e = vise - g.rotation.y; e = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(e) > 0.03) g.rotation.y += e * (1 - Math.exp(-dt * 4));
       t += dt; const n = Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.15) * 2)), v = 0.86 + 0.09 * Math.sin(t * 9.1) + 0.06 * Math.sin(t * 17.3 + 1);
       feu.visible = n > 0.02; if (feu.visible) { flammes.forEach((f, i) => { f.s.scale.setScalar(f.k * (v + 0.05 * Math.sin(t * (11 + i * 4)))); f.s.material.opacity = 0.8 * n * v; f.s.position.y = yF + f.h + 0.03 * Math.sin(t * (7 + i * 3)); }); rond.material.opacity = 0.5 * n * v; }
-      for (const m of chauds) m.emissive.setRGB(0.19 * n * v, 0.115 * n * v, 0.065 * n * v);
+      for (const m of chauds) { const k = n * v * (m.doux ?? 1); m.emissive?.setRGB(0.19 * k, 0.115 * k, 0.065 * k); }
       if (zephyrin.bulle.visible) zephyrin.bulle.position.y = zephyrin.y + 2.2 + 0.05 * Math.sin(performance.now() / 380);
     },
   };
