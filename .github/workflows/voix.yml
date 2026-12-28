@@ -6,7 +6,7 @@ name: Voix des répliques écrites
 on:
   workflow_dispatch:
     inputs:
-      lot: { description: 'coco, gone, pnj ou repas', default: 'pnj' }
+      lot: { description: 'coco, gone, pnj, repas, garde, artistes…', default: 'pnj' }
   push:
     branches: [claude/voix-cibles]
     paths: [shared/pnj-textes.js, shared/gone-textes.js, shared/prononciation.js, tools/voix/generer.py, .github/workflows/voix.yml]
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: voix
+  group: voix-${{ inputs.lot || 'cibles' }} # (deux lots lancés à la fois ne s'annulent plus)
   cancel-in-progress: true
 
 jobs:

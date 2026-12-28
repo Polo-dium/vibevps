@@ -10,11 +10,13 @@ import { GARDE } from '../../../shared/garde-textes.js';
 import { avatarsEnabled, buildAvatar, garderVisage } from './avatars.js';
 import { buildHuman } from './human.js';
 import { visageDe } from './visages.js';
+import { varier } from './variantes.js';
 import { touchesXZ } from '../player/colShape.js';
 import { buildWeaponModel } from '../player/weaponModels.js';
 import { habillerArme } from '../player/armesGlb.js';
 
 const AVATAR = garderVisage('garde_royal');
+const HOMMES = [0, 1, 2, 5]; // La Tulipe, La Violette, et deux renforts qui ne leur ressemblent pas (variantes.js)
 const PV = 75, VITESSE = 5.0, PORTEE = 1.75, COUP = 0.62, PAUSE = 1.15, LAISSE = 80;
 // GESTES : poignet (repère du garde : −z devant, +x à droite), direction de la lame. en garde → armé → frappe
 const EN_GARDE = [[0.27, 1.13, -0.36], [-0.12, 0.78, -0.62]];
@@ -67,7 +69,7 @@ export function createGarde(ctx, { onHit = null, onCoup = null, onVictoire = nul
       const h = av ? await buildAvatar(AVATAR).catch(() => null) : null;
       G.corps = h ?? buildHuman({ shirt: 0x23345f, pants: 0xa32a2c, hair: 0x2a2018, veste: false }); const g = G.corps.group; g.name = `garde-royal-${G.i}`; g.userData.noTile = g.userData.noCull = true;
       G.epee = epee(); if (h) g.add(G.epee); else { G.epee.position.set(0.02, -0.5, -0.06); G.epee.rotation.set(-1.15, 0, 0); G.corps.armR.add(G.epee); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.23, 0.1, 3), new THREE.MeshLambertMaterial({ color: 0x14141a })); t.position.y = 1.8; t.rotation.y = Math.PI; g.add(t); }
-      ctx.scene.add(g); placer(G); if (h) visageDe(g).then((v) => { G.visage = v; v?.regarder(() => (calme || ctx.playerPos().distanceTo(g.position) < 9 ? ctx.camera?.position ?? ctx.playerPos() : null)); }).catch(() => {});
+      ctx.scene.add(g); placer(G); if (h) varier(h, AVATAR, HOMMES[G.i]).catch(() => {}); if (h) visageDe(g).then((v) => { G.visage = v; v?.regarder(() => (calme || ctx.playerPos().distanceTo(g.position) < 9 ? ctx.camera?.position ?? ctx.playerPos() : null)); }).catch(() => {});
       for (const m of G.corps.hitMeshes) { m.userData.onHit = () => touche(G); ctx.shootables.push(m); }
       G.corps.hitMeshes[0].userData.aimPoint = (o) => (g.visible && G.etat !== 'tombe' ? o.copy(g.position).setY(g.position.y + 1.15) : null);
     }

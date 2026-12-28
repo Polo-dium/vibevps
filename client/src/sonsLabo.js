@@ -117,6 +117,14 @@ const st = document.createElement('p'); st.id = 'stats'; app.append(st);
 s = section('🐦 Sons ponctuels de l\'ambiance', 'Lance d\'abord « Ambiance » une fois (ils passent par son bus).');
 for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () => { if (!amb) semer(); F.on = true; amb.update(1); amb.test[k](); });
 
+// --- MUSICIENS DE RUE : chaque instrument seul, ou l'orchestre (tools/sons/musiciens.py)
+s = section('🎸 Artistes de la rue', 'Musique écrite pour le jeu. Chaque instrument a sa piste ; lancés ensemble, ils jouent ensemble.');
+{
+  const joues = new Map(), lancer = (n) => { const el = new Audio(`/sons/musique-${n}.mp3`), autre = [...joues].find(([k]) => k.startsWith('valse') && n.startsWith('valse'))?.[1]; el.volume = 0.7; if (autre) el.currentTime = autre.currentTime; joues.set(n, el); el.play().catch(() => {}); }, couper = (n) => { joues.get(n)?.pause(); joues.delete(n); };
+  for (const [nom, n] of [['Quai du soir (guitare seule)', 'quai-guitare'], ['Valse : accordéon', 'valse-accordeon'], ['Valse : guitare', 'valse-guitare'], ['Valse : contrebasse', 'valse-contrebasse']]) bascule(s, nom, () => lancer(n), () => couper(n));
+  bouton(s, 'Une pièce', () => audio.piece()); bouton(s, 'La statue (un cran)', () => audio.cliquet(0.5));
+}
+
 // --- MOTEURS (boucles)
 s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
 let moteur = null; const M = { k: 0.2, gaz: 0.5 };

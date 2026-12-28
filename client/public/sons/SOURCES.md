@@ -50,3 +50,7 @@ Fabriqués par `tools/sons/f1.py` (hauteur aplatie, boucles recousues), tous en 
 | --- | --- | --- |
 | `f1-gaz.mp3` (700 Hz) | « MSchFerr.aif » : V10 de 2003 dans la ligne opposée de Suzuka — freesound.org/s/14830/ | (voir la page) |
 | `f1-mi.mp3` (500 Hz), `f1-ralenti.mp3`, `f1-v8-gaz.mp3` (570 Hz) | « F-1raceCar-IdleAndRaceStartDemo.wav » : V8 de 2012, départ arrêté — freesound.org/s/181187/ | (voir la page) |
+
+`musique-*.mp3`, `piece-*.mp3`, `cliquet.mp3` (28/12/2026) : musiciens de rue et statue vivante. Partitions
+originales écrites pour le jeu, instruments entièrement synthétisés par `tools/sons/musiciens.py` (graine fixe).
+Aucun enregistrement, aucune mélodie existante.

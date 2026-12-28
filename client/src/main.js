@@ -61,6 +61,7 @@ import { createTouchControls } from './ui/touch.js';
 import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
 import { createGarde } from './world/gardeRoyale.js';
+import { createArtistes } from './world/artistes.js';
 import { createQuenelle } from './world/quenelle.js';
 import { installVtt } from './world/vtt.js';
 import { installHillClimb } from './world/choulans.js';
@@ -76,6 +77,7 @@ import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
 import { buildBoutiques } from './world/boutiques.js';
 import { createInstrument } from './ui/instrument.js';
+import { createGuitareTenue } from './world/guitareTenue.js';
 import { buildSaintPaulPlace } from './world/saintPaul.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
@@ -1759,6 +1761,7 @@ async function boot() {
   });
 
   // La garde royale, au pied de Louis XIV (world/gardeRoyale.js) ; ses coups d'épée sont bornés par le serveur
+  createGuitareTenue(ctx, { remotes, camera });
   createInstrument(ctx, { net, remotes, camera, notify: ui.toast }); // piano du luthier, guitare partout
   addEventListener('lyon:sansguitare', () => ui.toast('🎸 Il te faut d’abord une guitare : le luthier « Aux Six Cordes » en offre, tout près de Bellecour.', 6000));
   createTenues(ctx, { notify: ui.toast, reward: () => audio.reward() });
@@ -2396,6 +2399,7 @@ async function boot() {
     // Radios de Vibe Lyon : autoradio, voitures des PNJ, terrasses, Le Sucre
     ctx.radios = createRadiosVille(ctx, { controls, state, env, ville: VILLE, parle: () => talk.isOpen() });
     ctx.updatables.push((dt) => ctx.radios.update(dt));
+    try { createArtistes(ctx, { parle: () => talk.isOpen() }); } catch (e) { console.warn('Artistes de rue :', e); } // musiciens, statue vivante
     window.addEventListener('lyon:radios', () => ui.toast(ctx.radios.basculerRue() ? '🎶 Musique de la ville : allumée.' : '🎶 Musique de la ville : coupée.'));
   }
 
@@ -3420,6 +3424,7 @@ async function boot() {
     arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
     // (en avion, les prises sont posées par aviation.js, plus bas dans l'image : lues ici, elles avaient une image de
     //  retard — 3 m à 700 km/h, et les mains disparaissaient en vol)
+    ctx.guitareEnMain?.vue(walkView && selfBody.ready, dt);
     const mainsTard = !!controls.vehicle?.plane && !rcSolView;
     if (!mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     jetpackGuns.update(dt);

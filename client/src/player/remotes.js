@@ -19,6 +19,7 @@ import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { poseSculpte } from '../world/emotesPose.js';
+import { varianteDe, varier } from '../world/variantes.js';
 import { TENUES, tenueDe } from '../../../shared/tenues.js';
 
 const DELAI_VOL = 0.19; // (avions : l'instant exact est connu, on lisse mieux)
@@ -65,7 +66,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     // Personnage réaliste (avatars Rocketbox) : l'humain sculpté tient la
     // place le temps du chargement, puis on l'échange (sauf palier Bas)
     if (avatarsEnabled()) {
-      buildAvatar(bot ? avatarFor(name) : TENUES[0].avatar).then((av) => { if (!remotes.get(id)?.tn) swapIn(id, human, av); }).catch(() => {}); // (les bots gardent leur variété)
+      const nom = bot ? avatarFor(name) : TENUES[0].avatar;
+      visage(buildAvatar(nom), nom, name).then((av) => { if (!remotes.get(id)?.tn) swapIn(id, human, av); }).catch(() => {}); // (les bots gardent leur variété)
     }
 
     remotes.set(id, {
@@ -80,9 +82,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (so) mettreFoulard(human, so);
     if (bj) mettreBijoux(human, bj);
   }
+  // chacun son visage, le même chez tous (variantes.js) ; en cas de pépin, le modèle tel quel
+  const visage = async (promesse, nom, pseudo) => { const av = await promesse; await varier(av, nom, varianteDe(pseudo, nom), { joueur: true }).catch(() => {}); return av; };
   function habiller(id, tn) { // il a changé de tenue (shared/tenues.js)
     const r = remotes.get(id); r.tn = tn; if (!avatarsEnabled()) return;
-    buildAvatar(tenueDe(tn).avatar, { exact: true }).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
+    visage(buildAvatar(tenueDe(tn).avatar, { exact: true }), tenueDe(tn).avatar, r.name).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
   }
   function tenue(id, { m, bj }) { // ce qu'il porte a changé
     const r = remotes.get(id);

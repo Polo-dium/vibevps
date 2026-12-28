@@ -307,7 +307,7 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) 
     } else if (r.aileOn) { r.aileOn = false; g.rotation.set(0, vry, 0, 'XYZ'); }
   }
   g.userData.sit = pedalo || assis || moto || route; // avatars.js : clip `sit`
-  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : para ? mainsFreins(r.para.userData.mains) : null; // avatars.js : mains au guidon
+  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : para ? mainsFreins(r.para.userData.mains) : g.userData.guitare ?? null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {

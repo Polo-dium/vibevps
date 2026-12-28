@@ -222,6 +222,7 @@ La base du Mont Thou est une installation de fiction, située dans une version r
 - **La forêt des champis** : un PNJ vend des champignons ; la vue se trouble, les yeux se ferment, on se réveille dans une forêt démesurée aux animaux absurdes (le passage cache le chargement). Drogues INVENTÉES, aventures à y faire, message de prévention. Classification d'âge à surveiller pour Steam et consoles.
 - **Métro** : bouches de métro et court trajet en rame d'une station à l'autre, sans creuser tous les tunnels. **Bus** sur les grands axes pour animer la ville.
 - **Le Rafale** à la place du Mirage (images de référence en préparation par Polo, puis Meshy).
+- **Le Baron Wag, roi de la frite** (Polo, 28/12/2026) : un jeu de plateforme en 2D sur les toits de Lyon, la vraie ville en 3D derrière ; on saute d'un toit à l'autre, on descend par les cheminées. Se lance d'une borne d'arcade ; la petite histoire donne une adresse, et c'est celle du Wagdo. Personnages et décors à nous, rien de Nintendo. « Faut que ce soit vraiment agréable, sinon on n'y jouera pas » : commencer par le saut.
 - **Deux clips** : un trailer d'une minute, « la ville qui te parle », et un clip à part « avant / après » de la première carte à aujourd'hui, pour les réseaux et paulboutarin.com.
 
 ## Méthode de décision

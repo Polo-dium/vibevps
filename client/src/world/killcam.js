@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { state } from '../state.js';
 import { buildHuman } from './human.js';
 import { buildAvatar, avatarsEnabled, } from './avatars.js';
+import { varianteDe, varier } from './variantes.js';
 import { suivreTenue, tenue } from '../tenues.js';
 
 // KILLCAM 🎥 — à ta mort dans l'arène, on te REJOUE la scène par-dessus
@@ -109,7 +110,8 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
   // (avatar chargé en fond ; sculpté en attendant, ou au palier Bas)
   let ghost = null;
   if (avatarsEnabled()) {
-    const charger = () => buildAvatar(tenue().avatar, { exact: true }).then((av) => {
+    const charger = () => buildAvatar(tenue().avatar, { exact: true }).then(async (av) => {
+      await varier(av, tenue().avatar, varianteDe(getName?.() ?? '', tenue().avatar), { joueur: true }).catch(() => {});
       if (active) return; // pas d'échange en plein rejeu
       if (ghost) ctx.scene.remove(ghost.group);
       av.group.visible = false;

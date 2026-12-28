@@ -1,6 +1,7 @@
 // LES GENS DU FORT (24/12/2026) : six personnages qui parlent, quelques-uns qui travaillent. Leurs corps
 // ne sont chargés qu'avec leur salle. `jouer(scene)` enchaîne des répliques écrites (shared/fort-textes.js) :
 // voix enregistrée, lèvres, mine, sous-titre ; `causer(id)` ouvre la conversation libre.
+import { varier } from '../variantes.js';
 import { YA, YB, YR, AX, CZ, RADOME } from './plan.js';
 import { buildHuman } from '../human.js';
 import { garderVisage, swapForAvatar } from '../avatars.js';
@@ -38,7 +39,7 @@ export function peuplerFort(ctx, fort) {
   const poser = (g, look, corps, [x, y, z, cap], seated) => {
     const h = buildHuman({ ...look, seated }).group; h.position.set(x, y, z); h.rotation.y = cap; h.userData.baseY = y; g.add(h);
     const o = { g: h, av: null, get groupe() { return h.userData.avatar?.group ?? h; } };
-    swapForAvatar(ctx, h, garderVisage(corps), { seated, pret: (a) => { o.av = a; a.group.traverse((m) => { m.userData.noShadow = true; }); } });
+    swapForAvatar(ctx, h, garderVisage(corps), { seated, pret: (a) => { o.av = a; a.group.traverse((m) => { m.userData.noShadow = true; }); if (corps === 'soldat') varier(a, corps, 2).catch(() => {}); } });
     return o;
   };
   const rondes = [];

@@ -11,7 +11,7 @@ const NOMS = ['do', 'ré', 'mi', 'fa', 'sol', 'la', 'si'];
 export function createInstrument(ctx, { net, remotes, camera, notify }) {
   let ouvert = null; const possede = () => { try { return localStorage.getItem('lyon_guitare') === '1'; } catch { return false; } };
   const envoyer = (i, n) => net.send({ t: 'zik', i, n });
-  const accord = (k, haut = false) => { gratter(k, { vol: 0.34 }, haut); envoyer(0, k + (haut ? 8 : 0)); ouvert?.vibrer(k); ctx.guitareEnMain?.gratter(); };
+  const accord = (k, haut = false) => { gratter(k, { vol: 0.34 }, haut); envoyer(0, k + (haut ? 8 : 0)); ouvert?.vibrer(k); ctx.guitareEnMain?.gratter(k); };
   const note = (m) => { jouerNote('piano', m, { vol: 0.5, pan: (m - 68) / 40 }); envoyer(1, m); ouvert?.vibrer(m); };
   function fermer() { if (!ouvert) return; ouvert.el.remove(); ouvert.touches.abort(); if (ouvert.quoi === 'piano') state.overlayOpen = false; ouvert = null; state.instrument = null; ctx.guitareEnMain?.montrer(false); }
   function jouer(quoi) {
@@ -44,7 +44,7 @@ export function createInstrument(ctx, { net, remotes, camera, notify }) {
   net.on('zik', (msg) => { // un autre joue : volume et côté d'après sa place
     const p = remotes.getPos(msg.id); if (!p) return; const c = camera.position, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d > 55) return;
     const v = (1 - d / 55) ** 2, e = camera.matrixWorld.elements, o = { vol: 0.34 * v, pan: d > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * e[0] + dz * e[2]) / d)) : 0, flou: d > 22 ? 5200 - d * 60 : 0 };
-    if (msg.i === 1) jouerNote('piano', msg.n, { ...o, vol: 0.5 * v }); else gratter(msg.n % 8, o, msg.n > 7);
+    if (msg.i === 1) jouerNote('piano', msg.n, { ...o, vol: 0.5 * v }); else { gratter(msg.n % 8, o, msg.n > 7); ctx.guitareEnMain?.autre(msg.id, msg.n % 8); }
   });
   addEventListener('lyon:guitare', () => jouer('guitare'));
   ctx.jouerInstrument = jouer; ctx.instrument = { jouer, fermer, possede, accord, note, get ouvert() { return ouvert?.quoi ?? null; } };
