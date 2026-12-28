@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Banc : avatars côte à côte</title><body style="margin:0;background:#b8c4d0"><script type="module">
+import * as THREE from 'three';
+import { detail } from '/src/render/detail.js';
+import { buildAvatar } from '/src/world/avatars.js';
+const Q = new URLSearchParams(location.search), noms = Q.get('noms').split(','), C = 6, W = 260, H = 430, L = Math.ceil(noms.length / C);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(C * W, L * H); document.body.append(r.domElement); r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true);
+const s = new THREE.Scene(); s.background = new THREE.Color(0xb8c4d0); s.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 2)); const d = new THREE.DirectionalLight(0xfff0dd, 2); d.position.set(2, 4, -5); s.add(d);
+const cam = new THREE.PerspectiveCamera(26, W / H, 0.1, 50);
+for (let i = 0; i < noms.length; i++) { const a = await buildAvatar(noms[i], {}); for (let k = 0; k < 8; k++) a.animate(0.1, 0); s.add(a.group); cam.position.set(1.1, 1.25, -4); cam.lookAt(0, 0.93, 0); s.updateMatrixWorld(true); const x = (i % C) * W, y = (L - 1 - Math.floor(i / C)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(s, cam); s.remove(a.group); }
+window.pret = 1;
+</script>

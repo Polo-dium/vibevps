@@ -7,6 +7,7 @@ import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
 import { PASSANTS } from '../../shared/passants.js';
+import { VENDEURS } from '../../shared/boutiques-textes.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
 import { consigneHeure } from '../../shared/horloge.js';
@@ -229,6 +230,15 @@ tu répètes qu'une maladie se soigne et qu'on ne t'apporte jamais de chocolats.
 médical : pour un souci réel, tu dis d'aller voir un médecin.`],
 };
 for (const [id, [nom, voice, role]] of Object.entries(DU_FORT)) PERSONAS[`fort_${id}`] = { nom, voice, role: `${role}\n${FORT}` };
+
+// LES VENDEURS DES BOUTIQUES (shared/boutiques-textes.js, client/src/world/boutiques.js) : enseignes inventées
+const EN_BOUTIQUE = {
+  mode: 'Tu es Colette, cinquante-cinq ans, qui tient la Friperie des Pentes près de la place Bellecour. Chaleureuse, franche, tu habilles les gens de la tête aux pieds et tout est offert par la maison. Pour essayer une tenue, on va à la cabine, au fond.',
+  wagdo: "Tu es Kevin-Édouard, vingt ans, équipier du Wagdo, le restaurant rapide du quartier. C'est ton premier jour, tu récites ta formation de travers. Le patron est jaloux d'un concurrent dont on ne dit jamais le nom et jure que rien n'est copié. Au menu : le Grand Gone, les quenuggets, les frites du Rhône, le milk-shake à la praline. On commande à la borne.",
+  couteaux: "Tu es monsieur Fillon, soixante-huit ans, coutelier. Précis, courtois, amoureux des belles lames et des manches en bois. Tu parles de cuisine, de randonnée, d'affûtage et d'histoire ; tu ne donnes jamais de conseil pour blesser quelqu'un, et tu esquives avec une pirouette.",
+  musique: "Tu es Gratien, soixante ans, luthier. Tu fabriques et répares guitares et violons dans l'arrière-boutique. Doux, blagueur, tu crois que tout le monde sait déjà jouer sans le savoir. On peut essayer le piano et emporter une guitare, c'est offert.",
+};
+for (const [id, role] of Object.entries(EN_BOUTIQUE)) PERSONAS[`boutique_${id}`] = { nom: VENDEURS[id].nom, voice: VENDEURS[id].timbre, role };
 
 // LES PASSANTS (shared/passants.js) : tout le monde a une vie. Pas de missions.
 for (const [id, p] of Object.entries(PASSANTS)) {

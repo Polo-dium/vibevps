@@ -1,7 +1,7 @@
 // VITRINES (14/12/2026, « la ville au ras du sol ») : les devantures des
 // rez-de-chaussée (un quad de ~6,4 × 3 m par commerce, cityReal.js) étaient
 // une image de 192 × 128 px étirée, vitrine plate peinte avec son reflet.
-//   - ATLAS 1024 × 1024 : 8 commerces en cases de 512 × 256 (~80 px par
+//   - ATLAS 2048 × 2048 (1024 au palier Bas) : 32 commerces en cases de 512 × 256 (~80 px par
 //     mètre, proportions du quad), pilastres de pierre, bandeau à lettres
 //     dorées, vitrine, porte vitrée à imposte, soubassement à panneaux ;
 //     l'intérieur de la vitrine est peint SANS reflet (fond, étagères,
@@ -15,9 +15,10 @@
 //     l'intérieur (carte émissive, relue au même décalage) s'allume.
 // Rien d'autre ne change : mêmes UV, même maillage, aucun draw call.
 import * as THREE from 'three';
+import { peintres } from './vitrinesPeintes.js';
 
 export const CW = 512, CH = 256; // une case
-const COLS = 2, ROWS = 4;
+const COLS = 4, ROWS = 8; // 32 commerces (vitrinesPeintes.js)
 // Rectangle de la vitrine dans la case (px, origine en haut à gauche)
 export const VIT = { x0: 40, x1: 330, y0: 66, y1: 214 };
 
@@ -151,6 +152,7 @@ const PAINT = {
     }
   },
 };
+Object.assign(PAINT, peintres({ hash, shelves, goodsOnShelves, box }));
 
 function drawShop(g, e, ox, oy, S, k) {
   const W = CW, H = CH;
@@ -236,18 +238,20 @@ function drawShop(g, e, ox, oy, S, k) {
   g.restore(); e.restore();
 }
 
-export function makeShopfrontTexture(SHOPS) {
+export function makeShopfrontTexture(SHOPS, { reduit = false } = {}) {
   const W = CW * COLS, H = CH * ROWS;
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const emi = document.createElement('canvas');
   emi.width = W; emi.height = H;
+  // la lumière de la nuit (et tout l'atlas au palier Bas) à demi-définition : quatre fois moins de mémoire
+  const moitie = (c) => { const d = document.createElement('canvas'); d.width = W / 2; d.height = H / 2; d.getContext('2d').drawImage(c, 0, 0, W / 2, H / 2); return d; };
   const g = canvas.getContext('2d'), e = emi.getContext('2d');
   SHOPS.forEach((S, k) => drawShop(g, e, (k % COLS) * CW, Math.floor(k / COLS) * CH, S, k));
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(reduit ? moitie(canvas) : canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const emiTex = new THREE.CanvasTexture(emi);
+  const emiTex = new THREE.CanvasTexture(moitie(emi));
   emiTex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.emissive = emiTex;
   return tex;

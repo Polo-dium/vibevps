@@ -213,6 +213,8 @@ async function boot() {
   const lidarPromise = chargerArbresLidar();
   // vrais toits et hauteurs de façade (Métropole de Lyon, world/toitsReels.js)
   const toitsPromise = chargerToits();
+  // vrais commerces : type et place, sans les noms (world/commerces.js) ; `?nocommerces` = l'ancien tirage
+  const commercesPromise = /[?&]nocommerces\b/.test(location.search) ? null : fetch('/commerces-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
   // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
@@ -845,9 +847,10 @@ async function boot() {
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     ctx.arbresLidar = await lidarPromise;
     ctx.toitsReels = await toitsPromise;
+    ctx.commercesJson = await commercesPromise;
     await buildRealCity(ctx, osmData);
     ctx.arbresLidar = null; // copiés dans les instances : la mémoire est rendue
-    ctx.toitsReels = null;
+    ctx.toitsReels = ctx.commercesJson = null; if (ctx.commerces) ctx.commerces = { stats: ctx.commerces.stats };
     if (new URLSearchParams(location.search).has('debug')) window.__osm = osmData; // bancs : drapeaux posés sur les données
     // carte (touche M) : emprises, rues, parcs… rangés à plat une fois
     try { ctx.mapGeo = packMapGeo(osmData, ctx); } catch (e) { console.warn('[carte]', e); }
