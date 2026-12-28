@@ -200,7 +200,13 @@ function loadModel(name) {
         }
       });
       // Kévin, supporter : l'avatar d'origine est un nageur torse nu → un maillot blanc à manches rouge et bleue
-      if (name === 'sports_male_01') { try { ganter(g.scene, /Spine|Clavicle|Neck/i, 'rgba(240,240,236,0.94)'); ganter(g.scene, /L_UpperArm/i, 'rgba(196,30,42,0.94)'); ganter(g.scene, /R_UpperArm/i, 'rgba(24,62,150,0.94)'); ganter(g.scene, /Pelvis|Thigh/i, 'rgba(22,38,84,0.95)'); } catch { /* tant pis */ } }
+      // (les os voisins d'abord ensemble, puis chaque pièce par-dessus : aucune couture de peau nue)
+      if (name === 'sports_male_01') {
+        try {
+          for (const [os, teinte] of [[/Foot|Toe/i, 'rgba(34,34,38,0.96)'], [/Pelvis|Thigh|Spine/i, 'rgba(22,38,84,0.95)'], [/Spine|Clavicle|UpperArm/i, 'rgba(240,240,236,0.95)'],
+            [/L_UpperArm/i, 'rgba(196,30,42,0.95)'], [/R_UpperArm/i, 'rgba(24,62,150,0.95)']]) ganter(g.scene, os, teinte);
+        } catch { /* tant pis */ }
+      }
       if (PLAYER_CAST.includes(name) && name !== 'soldat') { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));
