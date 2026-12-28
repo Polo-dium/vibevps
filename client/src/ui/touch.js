@@ -759,6 +759,7 @@ export function createTouchControls({
   const closeThen = (fn) => () => { closeMenu(); fn?.(); };
 
   bind('#tb-menu', () => setMenuOpen(true));
+  addEventListener('lyon:menu', (e) => { setMenuOpen(true); if (e.detail && !menu.classList.contains('hidden')) showMenuPage(e.detail); }); // (world/geek.js : « ouvre les réglages »)
   tap('#tb-menu-close', closeMenu);
   menu.addEventListener('touchstart', (e) => {
     if (e.target === menu) { e.preventDefault(); closeMenu(); }

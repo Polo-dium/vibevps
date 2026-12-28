@@ -1855,6 +1855,7 @@ async function boot() {
   const rdv = createRdv(ctx, { send: (m) => net.send(m), notify: ui.toast, myName: () => state.auth?.name });
   net.on('rdv', (msg) => rdv.receive(msg, remotes.colorOf(msg.id)));
 
+  ctx.ouvrirCarte = () => poiMap.toggle();
   const poiMap = createPoiMap(ctx, {
     getPlayer: () => ({ x: controls.position.x, z: controls.position.z, yaw: controls.yaw }),
     getOthers: () => remotes.list(),
@@ -2281,6 +2282,9 @@ async function boot() {
   });
   // Commandes : touches reconfigurables (menu N) et manette
   const bindings = createBindings({ toast: ui.toast });
+  // l'aide de la salle d'arcade (world/geek.js) nomme les touches du joueur et ouvre les vrais menus
+  ctx.nomTouche = (code) => bindings.label(bindings.keyOf(code));
+  ctx.ouvrirCommandes = (page = 'settings') => (IS_TOUCH && !state.gamepadActive ? dispatchEvent(new CustomEvent('lyon:menu', { detail: page })) : bindings.toggle(true));
   const gamepad = createGamepad({ controls, weapon, bindings });
   ctx.openBindings = () => bindings.toggle(true);
   const killcam = createKillcam(ctx, { camera, remotes, controls, net, fx: weapon.fx, getName: () => state.auth?.name ?? '' });

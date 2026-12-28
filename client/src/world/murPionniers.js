@@ -87,7 +87,7 @@ export function creerMur(ctx, rep, { surIdees } = {}) {
     try { g.letterSpacing = `${Math.round(HH * 0.016)}px`; } catch { /* vieux navigateur */ }
     g.fillText(t, W / 2, y); const l = Math.min(W * 0.8, g.measureText(t).width); try { g.letterSpacing = '0px'; } catch { /* */ }
     g.fillStyle = 'rgba(43,39,34,0.75)'; g.fillRect(W / 2 - l / 2, y + HH * 0.062, l, HH * 0.006);
-    g.font = `500 italic ${Math.round(HH * 0.036)}px Georgia, serif`; g.fillText(sous, W / 2, y + HH * 0.094);
+    g.fillStyle = '#3a342b'; g.font = `600 italic ${Math.round(HH * 0.044)}px Georgia, serif`; g.fillText(sous, W / 2, y + HH * 0.1);
   }
   async function peindre() {
     const moi = ++numero, moitie = liste.length <= 10 ? [liste, []] : [liste.slice(0, Math.ceil(liste.length / 2)), liste.slice(Math.ceil(liste.length / 2))];
@@ -101,12 +101,15 @@ export function creerMur(ctx, rep, { surIdees } = {}) {
       const cols = L2.length <= 3 ? L2.length : L2.length <= 8 ? Math.ceil(L2.length / 2) : L2.length <= 15 ? 5 : 6, rangs = Math.ceil(L2.length / cols);
       const cw = (W * 0.96) / cols, hy = HH * 0.235, ch = (HH * 0.75) / rangs, r = hasard(77 + i);
       L2.forEach((p, k) => {
-        const reste = L2.length - Math.floor(k / cols) * cols, n = Math.min(cols, reste), cx = W / 2 + ((k % cols) - (n - 1) / 2) * cw, cy = hy + Math.floor(k / cols) * ch, ligne = p.idee ? 2 : 1;
-        const bas = Math.min(ch * 0.3, HH * 0.105), zw = cw * 0.9, zh = ch - bas - ch * 0.05, img = tags[k] ?? bomber(p.nom).c, [sx, sy, sw, sh] = utile(img), q = Math.min(zw / sw, zh / sh);
+        const reste = L2.length - Math.floor(k / cols) * cols, n = Math.min(cols, reste), cx = W / 2 + ((k % cols) - (n - 1) / 2) * cw, cy = hy + Math.floor(k / cols) * ch;
+        const u = Math.min(ch * 0.095, HH * 0.05, cw * 0.1), bas = u * 3.6, zw = cw * 0.92, zh = ch - bas - ch * 0.03, img = tags[k] ?? bomber(p.nom).c, [sx, sy, sw, sh] = utile(img), q = Math.min((zw * 0.94) / sw, zh / sh); // (u : corps du nom)
         g.save(); g.translate(cx + (r() - 0.5) * cw * 0.04, cy + zh / 2); g.rotate((r() - 0.5) * 0.12);
         g.shadowColor = 'rgba(30,24,16,0.35)'; g.shadowBlur = HH * 0.008; g.drawImage(img, sx, sy, sw, sh, (-sw * q) / 2, (-sh * q) / 2, sw * q, sh * q); g.restore();
-        g.textAlign = 'center'; g.fillStyle = '#2b2722'; g.font = `700 ${Math.round(bas * 0.4)}px Georgia, serif`; g.fillText(coupe(g, p.nom, zw), cx, cy + zh + bas * 0.3);
-        if (ligne > 1) { g.fillStyle = '#4a5a38'; g.font = `italic 500 ${Math.round(bas * 0.33)}px Georgia, serif`; g.fillText(coupe(g, `✔ ${p.idee}`, zw), cx, cy + zh + bas * 0.78); }
+        g.textAlign = 'center'; g.fillStyle = '#241f19'; g.font = `700 ${Math.round(u)}px Georgia, serif`; g.fillText(coupe(g, p.nom, zw), cx, cy + zh + u * 0.75);
+        if (p.idee) { // son idée, sur deux lignes au plus
+          g.fillStyle = '#3f5230'; g.font = `italic 600 ${Math.round(u * 0.8)}px Georgia, serif`; const mots = `✔ ${p.idee}`.split(' '); let l1 = ''; while (mots.length && g.measureText(`${l1} ${mots[0]}`).width <= zw) l1 += `${l1 ? ' ' : ''}${mots.shift()}`;
+          g.fillText(l1 || coupe(g, mots.join(' '), zw), cx, cy + zh + u * 1.75); if (l1 && mots.length) g.fillText(coupe(g, mots.join(' '), zw), cx, cy + zh + u * 2.65);
+        }
       });
       f.t.needsUpdate = true;
     }

@@ -217,6 +217,7 @@ export function createTalk(ctx) {
   el.querySelector('.talk-gate-no').onclick = () => {
     ageNo = true;
     try { localStorage.setItem('lyon_age16', '0'); } catch { /* */ }
+    if (npc?.autonome) { showGate(false); return; } // (il continue avec ses réponses à lui)
     close(); // il répondra avec ses répliques fixes au prochain E
   };
 
@@ -609,11 +610,28 @@ export function createTalk(ctx) {
     }
   }
 
+  // Réponse toute prête { texte, voix, mine, fiche, action: { label, run, doux } } : dite, écrite, et un bouton qui ouvre le
+  // bon menu. En mode voix (pas de bouton), une action `doux` part d'elle-même une fois la phrase finie.
+  function repondre(r, question) {
+    const cur = npc;
+    if (question) line('me', question);
+    line('npc', r.texte);
+    if (r.fiche) {
+      const d = line('sys fiche', r.fiche); d.dataset.noi18n = '';
+      if (r.action) { const b = document.createElement('button'); b.textContent = r.action.label; b.onclick = () => { close(); setTimeout(r.action.run, 30); }; d.append(b); log.scrollTop = log.scrollHeight; }
+    }
+    direEcrite(r).then(() => {
+      if (npc !== cur) return;
+      if (barOpen && r.action?.doux) { close(); setTimeout(r.action.run, 30); } else if (voix() && !busy && !speaking) listenNative();
+    });
+  }
+
   function open(id, opts) {
     npc = { id, ...opts };
     mine = 'neutre';
     if (aVisage(npc)) montrerVisage(npc);
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
+    el.querySelector('.talk-ai').classList.toggle('hidden', !available && !!opts.autonome); // (ses réponses à lui sont écrites)
     log.innerHTML = '';
     if (!opts.passant) ctx.missions?.noteNpc(id);
     if (available && !EN) apiFetch('/npc/open', { method: 'POST', body: JSON.stringify({ npc: id }) }).catch(() => {}); // réveille la voix
@@ -624,10 +642,10 @@ export function createTalk(ctx) {
     if (back) giveBack(npc, back);
     else if (beat) showBeat(npc, beat);
     if (!back && !beat) for (const d of opts.demandes ?? []) { // les mêmes demandes, au bouton
-      const btn = document.createElement('button'); btn.textContent = d.label; btn.onclick = () => { close(); d.run(); };
+      const btn = document.createElement('button'); btn.textContent = d.label; btn.onclick = () => { if (d.reponse) { if (!busy) repondre(d.reponse(), d.label); } else { close(); d.run(); } };
       acts.append(btn); acts.classList.remove('hidden');
     }
-    const salut = !back && !beat && available ? (opts.salut ? opts.salut() : bonjour(id)) : null;
+    const salut = !back && !beat && (available || opts.autonome) ? (opts.salut ? opts.salut() : bonjour(id)) : null;
     if (salut) {
       line('npc', salut.texte);
       const cur = npc;
@@ -635,12 +653,12 @@ export function createTalk(ctx) {
       (salut.voix ? direEcrite(salut) : Promise.resolve()).then(() => { if (npc === cur && voix() && !busy && !speaking) listenNative(); });
     }
     questState();
-    showGate(available && !state.age16);
+    showGate(available && !state.age16 && !opts.autonome);
     // sans IA (ou moins de 16 ans), le panneau ne sert qu'à la quête : pas de saisie
-    if (!available || (ageNo && !state.age16)) { form.classList.add('hidden'); gate.classList.add('hidden'); }
+    if (!opts.autonome && (!available || (ageNo && !state.age16))) { form.classList.add('hidden'); gate.classList.add('hidden'); }
     // MODE VOIX : conversation libre seulement (une remise de mission ou une
     // étape de quête à boutons se lit dans le panneau)
-    if (compact && SR && available && state.age16 && !back && !beat) {
+    if (compact && SR && (opts.autonome || (available && state.age16)) && !back && !beat) {
       montrerBarre();
       if (salut) sousTitre('npc', salut.texte);
       return;
@@ -650,7 +668,7 @@ export function createTalk(ctx) {
     document.exitPointerLock?.();
     micState();
     // mode conversation : on écoute tout de suite (pas de clavier sur mobile)
-    if (!state.age16 && available) return; // la case d'âge d'abord
+    if (!state.age16 && available && !opts.autonome) return; // la case d'âge d'abord
     if (handsFree) { if (!speaking) setTimeout(listenNative, 250); }
     else setTimeout(() => input.focus(), 30);
   }
@@ -676,6 +694,16 @@ export function createTalk(ctx) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy || !npc) return;
+    // il sait répondre seul (Jean-Mi, world/geek.js) : réplique enregistrée, fiche écrite, bouton ; le modèle de langue
+    // ne sert qu'au reste, s'il est là et permis
+    if (npc.repondre) {
+      const r = npc.repondre(text), libre = available && state.age16;
+      if (r || !libre) {
+        input.value = ''; oral = null; repondre(r ?? npc.joker(), text);
+        if (!r && available && !ageNo && !barOpen) showGate(true); // (pour causer librement)
+        return;
+      }
+    }
     // « vous avez des armes ? » : reconnu sans modèle de langue, le vendeur répond et montre (shared/boutiques-demandes.js)
     const vise = npc.demande?.(text);
     if (vise) { input.value = ''; close(); vise(); return; }
@@ -694,7 +722,7 @@ export function createTalk(ctx) {
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
           ...(dit ? { micro: true, autres: dit.autres } : {}),
-          scene: { nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
+          scene: { ...(cur.appareil ? { appareil: cur.appareil() } : {}), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
         }),
       });
       wait.remove();
@@ -727,7 +755,7 @@ export function createTalk(ctx) {
   });
   el.querySelector('.talk-close').addEventListener('click', close);
   const voixBtn = el.querySelector('.talk-voix');
-  voixBtn.addEventListener('click', () => { if (npc && !busy && state.age16 && available) { acts.classList.add('hidden'); setCompact(true); } });
+  voixBtn.addEventListener('click', () => { if (npc && !busy && (npc.autonome || (state.age16 && available))) { acts.classList.add('hidden'); setCompact(true); } });
 
   ctx.causerie = () => !!npc;
   ctx.finCauserie = close;
@@ -742,9 +770,9 @@ export function createTalk(ctx) {
     // une étape de quête à répliques fixes
     const m = ctx.missions?.current();
     const fixed = (m && m.stage === 'back' && m.mission.npc === id) || !!ctx.goneQuest?.has(id);
-    if (!available && !fixed) return false;
+    if (!available && !fixed && !opts.autonome) return false;
     // a répondu « moins de 16 ans » : répliques fixes (sauf mission / quête)
-    if (ageNo && !state.age16 && !fixed) return false;
+    if (ageNo && !state.age16 && !fixed && !opts.autonome) return false;
     open(id, opts);
     return true;
   };
