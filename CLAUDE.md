@@ -4365,6 +4365,13 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - LA PHOTO : `tools/photo-ville.mjs` puis `tools/photo-ville.py` → `public/photo/lyon-<hiver|ete>-vN.webp` ; à refaire quand la ville change vraiment, sous un NOUVEAU numéro. Le jeu s'appelle « VIBE LYON » à l'accueil et au chargement ; « LYON ARCADE » reste l'enseigne de la salle.
 - PILOTES (`world/piloteBord.js`) : un appareil OCCUPÉ vu de dehors (`animer(dt, { occupe: true })`, moins de 110 m) perd sa verrière peinte : `verre()` (rafale.js) et `vitre()` (tigre.js) disent où sont les vitres, la même coque redessinée ne garde qu'elles, en verre ; derrière, le vrai poste, borné à la coque (`borner`), et l'aviateur mains aux commandes. Un nouvel appareil (hélicoptère de police à venir) = son gabarit de vitres. Banc : `client/banc-verriere.html`.
 - PRÉNOMS : le même visage deux fois dans la rue = deux personnes (`personne(id, k)`, shared/passants.js), chacune sa causette.
+- PHOTO DU CIEL (`public/photo/lyon-hiver|ete-v1.webp`, 1,8 Mo) : prise DANS le jeu, `node tools/photo-ville.mjs` (144 carreaux, ~25 min ici) puis `python3 tools/photo-ville.py` (hors de la ville bâtie : la vraie photo de la ville légère). À refaire quand la ville change beaucoup, sous un NOUVEAU nom (`-v2`).
+- Pendant la chute la même photo est posée à plat sous la ville (`tapis`, arrivee.js) : on ne voit plus le bord de la portée. `solLibre` choisit un endroit d'où l'on voit le lieu, jamais le nez au mur (`vueLibre`).
+- Carte ouverte : la ville n'est rendue qu'une image sur cinq (`couvre`) et la préchauffe en fond prend 14 ms par image au lieu de 6 (`enChoix`).
+
+### Tout télécharger (28/12/2026)
+
+- `ui/telecharger.js` (☰ → Réglages, menu N) : prend d'avance les fichiers du jeu, déjà servis « à garder un an » (aucun service worker). Liste et poids : `/fichiers.json`, écrit à la compilation par vite.config.js (absent en dev). Avec ou sans la musique (~133 / ~276 Mo). Ne change rien au temps de construction de la ville ni à la première image. Test : `tools/test-telecharger.mjs`.
 
 ### Police de quartier (28/12/2026, demande de Polo : « que les flics de ton quartier te préviennent, ou viennent t'aider »)
 
