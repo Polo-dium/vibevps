@@ -40,7 +40,7 @@ export function lieuDuQuartier(ctx, id) {
 }
 
 export function createArrivee(ctx, { controls, camera, scene, depart, voyages, trouves, premier = null }) {
-  let ciel = premier, ouvert = null; const lire = () => { try { return localStorage.getItem('lyon_depart') || 'bellecour'; } catch { return 'bellecour'; } };
+  let ciel = premier, ouvert = null, passe = 0; const lire = () => { try { return localStorage.getItem('lyon_depart') || 'bellecour'; } catch { return 'bellecour'; } };
   function points() {
     const L = [{ id: 'bellecour', nom: 'Bellecour', sous: T('le cœur de la ville', 'the heart of the city'), emoji: '📍', x: depart.x, z: depart.z, grand: true, pose: { x: depart.x, z: depart.z, ry: depart.ry } }];
     const crew = ctx.myCrew?.(), lieu = crew && lieuDuQuartier(ctx, crew); if (lieu) L.push({ id: 'quartier', nom: QUARTIER[crew].nom, sous: T('ton quartier', 'your neighbourhood'), emoji: '🏴', x: lieu.x, z: lieu.z, grand: true, teinte: QUARTIER[crew].couleur });
@@ -115,5 +115,5 @@ export function createArrivee(ctx, { controls, camera, scene, depart, voyages, t
     const der = lire(); choisir(L.find((p) => p.id === der && !p.loin) ?? L[0], 1600); return promesse;
   }
   // le crew arrive un instant après le monde : son quartier est relu à l'ouverture
-  return { ouvrir, get ouvert() { return ouvert; }, get enChoix() { return !!ouvert && !ouvert.part; }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
+  return { ouvrir, get ouvert() { return ouvert; }, /** la photo cache la ville : une image sur cinq suffit derrière, la carte reste vive et la ville se prépare plus vite */ couvre: () => !!ouvert && !ouvert.part && ciel.el.classList.contains('la') && ++passe % 5 !== 0, get enChoix() { return !!ouvert && !ouvert.part; }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
 }

@@ -3754,7 +3754,7 @@ async function boot() {
     interieurs.avant();
     try {
       for (let i = (banc?.charge ?? 1) - 1; i > 0; i--) { const o = renderer.shadowMap.needsUpdate; post.render(); renderer.shadowMap.needsUpdate = o; } // (rendus répétés de la mesure)
-      post.render();
+      if (!ctx.arrivee?.couvre()) post.render();
     } finally {
       interieurs.apres();
       chase.end(); // les entrées entre deux images repartent des yeux
