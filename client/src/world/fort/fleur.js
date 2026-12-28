@@ -86,7 +86,7 @@ export function creerFleur(ctx, fort, P, H, { etat, garder, scene }) {
     ouvrirChoix({ titre: T('🌸 Rapporter le pétale au laboratoire', '🌸 Take the petal to the laboratory'), texte: T('Zita peut venir te chercher en hélicoptère.', 'Zita can pick you up by helicopter.'), annuler: T('Échap — Je rentre par mes propres moyens', 'Esc — I’ll make my own way back'), options: [{ label: T('Monter avec Zita', 'Ride with Zita'), action: rentrer }] });
   }
   async function rentrer() {
-    const c = carton(T('Un peu plus tard', 'A little later'), T('Au laboratoire du fort', 'In the fort laboratory'), 2600); setTimeout(() => { heure(null); fort.aller('labo'); }, 1300); await c;
+    const c = carton(T('Un peu plus tard', 'A little later'), T('Au laboratoire du fort', 'In the fort laboratory'), 2600); setTimeout(() => { heure(null); fort.aller('labo'); ctx.setLook?.(-1.3, 0); }, 1300); await c;
   }
 
   // ---------- la nuit, pour le joueur seul, là-haut

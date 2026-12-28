@@ -41,7 +41,7 @@ export function creerBivouaqueurs(ctx, P, H, { x: X, z: Z }, fleur) {
   const G = new THREE.Group(); G.name = 'bivouac-gens'; G.userData.noCull = G.userData.noTile = true; G.visible = false; ctx.scene.add(G);
   const pos = () => ctx.playerPos?.(), cap = (x, z, bx, bz) => Math.atan2(-(bx - x), -(bz - z));
   const poser = (id, corps, look, x, z, c, seated, pret) => {
-    const y = H(x, z), h = buildHuman({ ...look, seated }).group; h.position.set(x, y, z); h.rotation.y = c; h.userData.baseY = y; G.add(h);
+    const y = H(x, z), hu = buildHuman({ ...look, seated }), h = hu.group; if (seated) { hu.legL.rotation.x = hu.legR.rotation.x = 1.45; hu.kneeL.rotation.x = hu.kneeR.rotation.x = -1.35; } h.position.set(x, y, z); h.rotation.y = c; h.userData.baseY = y; G.add(h);
     const o = { id, av: null, x, y, z, cap: c, dort: false, P: { p: [x, y, z, c] }, get groupe() { return h.userData.avatar?.group ?? h; } };
     const b = makeLabelSprite('❗', 0.5); b.position.set(x, y + (seated ? 1.75 : 2.2), z); b.userData.repereJeu = true; b.visible = false; G.add(b); o.bulle = b;
     donnerVisage(ctx, `fort_${id}`, () => o.av?.group ?? null); P.gens[id] = o;
@@ -71,7 +71,7 @@ export function creerBivouaqueurs(ctx, P, H, { x: X, z: Z }, fleur) {
       const g = zephyrin.groupe, d = Math.hypot(q.x - zx, q.z - zz), vise = d < 7 && Math.abs(q.y - zephyrin.y) < 3 ? cap(zx, zz, q.x, q.z) : zephyrin.cap;
       let e = vise - g.rotation.y; e = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(e) > 0.03) g.rotation.y += e * (1 - Math.exp(-dt * 4));
       t += dt; const n = Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.15) * 2)), v = 0.86 + 0.09 * Math.sin(t * 9.1) + 0.06 * Math.sin(t * 17.3 + 1);
-      feu.visible = n > 0.02; if (feu.visible) { flammes.forEach((f, i) => { f.s.scale.setScalar(f.k * (v + 0.05 * Math.sin(t * (11 + i * 4)))); f.s.material.opacity = 0.8 * n * v; f.s.position.y = yF + f.h + 0.03 * Math.sin(t * (7 + i * 3)); }); rond.material.opacity = 0.8 * n * v; }
+      feu.visible = n > 0.02; if (feu.visible) { flammes.forEach((f, i) => { f.s.scale.setScalar(f.k * (v + 0.05 * Math.sin(t * (11 + i * 4)))); f.s.material.opacity = 0.8 * n * v; f.s.position.y = yF + f.h + 0.03 * Math.sin(t * (7 + i * 3)); }); rond.material.opacity = 0.5 * n * v; }
       for (const m of chauds) m.emissive.setRGB(0.19 * n * v, 0.115 * n * v, 0.065 * n * v);
       if (zephyrin.bulle.visible) zephyrin.bulle.position.y = zephyrin.y + 2.2 + 0.05 * Math.sin(performance.now() / 380);
     },
