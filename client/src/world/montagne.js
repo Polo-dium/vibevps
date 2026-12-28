@@ -41,6 +41,8 @@ import { toitDeQuai } from './garesCham.js';
 import { buildAiguille } from './aiguilleMidi.js';
 import { buildWingsuit } from './wingsuit.js';
 import { buildPrairie } from './prairie.js';
+import { creerSapins } from './sapins.js';
+import { buildFrontDeNeige } from './frontDeNeige.js';
 import { buildCristaux } from './cristaux.js';
 import { buildCristalliere } from './cristalliere.js';
 
@@ -1081,56 +1083,16 @@ export async function buildMontagne(ctx, data) {
   }
 
   await pause('Les forêts d’épicéas…', 86);
-  // ---------- épicéas autour de la caméra (deux finesses)
-  const spruceGeo = (lod) => {
-    const parts = [];
-    // au loin : sans fonds ni tronc
-    if (!lod) {
-      const trunk = new THREE.CylinderGeometry(0.12, 0.25, 2.2, 5, 1, true); trunk.translate(0, 1.1, 0);
-      parts.push([trunk, [0.25, 0.17, 0.1]]);
-    }
-    const tiers = lod ? 1 : 4;
-    for (let t = 0; t < tiers; t++) {
-      const r = lod ? 2.1 : 2.4 - t * 0.5, hgt = lod ? 10 : 3.6 - t * 0.35, y = lod ? 0.3 : 1.4 + t * 2.0;
-      const cone = new THREE.ConeGeometry(r, hgt, lod ? 5 : 7, 1, !!lod); // (de près : avec son dessous — vu d'en bas dans la pente, on voyait à travers)
-      cone.translate(0, y + hgt / 2, 0);
-      parts.push([cone, t % 2 ? [0.09, 0.17, 0.11] : [0.07, 0.14, 0.09]]);
-    }
-    const geos = parts.map(([g, c]) => {
-      g = g.toNonIndexed();
-      const n = g.attributes.position.count, cols = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) cols.set(c, i * 3);
-      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      g.deleteAttribute('uv');
-      return g;
-    });
-    const out = new THREE.BufferGeometry();
-    const total = geos.reduce((s, g) => s + g.attributes.position.count, 0);
-    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), C = new Float32Array(total * 3);
-    let o = 0;
-    for (const g of geos) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
-    out.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    out.setAttribute('color', new THREE.BufferAttribute(C, 3));
-    return out;
-  };
-  const tMat = snowPatch(new THREE.MeshLambertMaterial({ vertexColors: true }), snowU, lum);
+  // ---------- épicéas et mélèzes autour de la caméra (sapins.js : en volume de près, en photo au-delà)
   const detailLevel = ctx.detail ?? 'moyen';
   const R1 = detailLevel === 'eleve' ? 520 : detailLevel === 'bas' ? 220 : 380;
   const R2 = detailLevel === 'eleve' ? 2200 : detailLevel === 'bas' ? 900 : 1500;
-  const CAP1 = 9000, CAP2 = 40000;
-  const nearT = new THREE.InstancedMesh(spruceGeo(0), tMat, CAP1), farT = new THREE.InstancedMesh(spruceGeo(1), tMat, CAP2);
-  for (const im of [nearT, farT]) { im.frustumCulled = false; im.count = 0; scene.add(im); }
-  nearT.castShadow = true;
-  nearT.name = 'epiceas'; farT.name = 'epiceas-loin';
-  tMat.userData.noSeason = true; // (la saison est déjà dans ces teintes)
-  // MÉLÈZES parmi les épicéas (hors hiver) : vert tendre, ou or l'automne
-  const cT = new THREE.Color(), MEL = { printemps: [2.3, 2.2, 0.9], ete: [1.75, 1.65, 0.8], automne: [6.2, 2.35, 0.42] }[season];
-  const teinteArbre = MEL ? (i, j, x, z) => {
-    const v = 0.82 + hash(i + 3, j + 77) * 0.42, bouquet = hash(Math.floor(x / 90), Math.floor(z / 90) + 501);
-    if (hash(i + 5, j + 11) < (bouquet > 0.62 ? 0.62 : 0.09)) return cT.setRGB(MEL[0] * v, MEL[1] * v, MEL[2] * v);
-    return cT.setRGB(1.25 * v, 1.28 * v, 0.95 * v);
-  } : null;
+  const CAP1 = 9000, CAP2 = 40000, sapins = creerSapins(ctx, { scene, saison: season, palier: detailLevel, lum, habiller: (m) => snowPatch(m, { value: 0 }, lum) });
+  const nearT = [sapins.loin(0, CAP1, 'epiceas'), sapins.loin(1, CAP1 >> 1, 'melezes')], farT = [sapins.loin(0, CAP2, 'epiceas-loin'), sapins.loin(1, CAP2 >> 1, 'melezes-loin')];
+  // MÉLÈZES parmi les épicéas : vert tendre, or l'automne, nus et roux l'hiver (par bouquets, plus nombreux en montant)
+  const cT = new THREE.Color(); // (la couleur est dans les rameaux ; ici, la nuance de chacun)
+  const estMeleze = (i, j, x, z) => hash(i + 5, j + 11) < (hash(Math.floor(x / 90), Math.floor(z / 90) + 501) > (season === 'hiver' ? 0.56 : 0.62) ? 0.62 : 0.09);
+  const teinteArbre = (i, j, mel) => { const v = 0.78 + hash(i + 3, j + 77) * 0.4, w = hash(i + 9, j + 41); return mel ? cT.setRGB(v * (1.02 + w * 0.12), v, v * (0.9 + w * 0.08)) : cT.setRGB(v * (0.94 + w * 0.12), v, v * 0.98); };
   const treeOk = (x, z) => {
     const L = landAt(x, z);
     if (!L || ctx.montagne.sansArbres?.(x, z)) return 0; // (têtes de tunnel de la route des Alpes)
@@ -1146,21 +1108,23 @@ export async function buildMontagne(ctx, data) {
   // retirée au sort d'un bloc tous les 60 à 220 m — à Mach 1, deux fois par seconde, ~200 000 cases. Chaque parcelle de
   // 16 × 16 cases est calculée UNE fois, gardée, et recopiée ; les nouvelles se font un peu par image, au plus près d'abord.
   let treeAt = new THREE.Vector2(1e9, 1e9), interdit = null;
-  const PC = 16, foret = (step, im, cap, max) => {
+  const PC = 16, foret = (step, ims, cap, max) => {
     const S = PC * step, gardees = new Map(); let L = [], sale = false, reste = 0, bati = 0;
     const parcelle = (ci, cj) => {
-      const M = [], C = teinteArbre ? [] : null;
+      const M = [], C = [], E = [];
       for (let j = cj * PC; j < (cj + 1) * PC; j++) for (let i = ci * PC; i < (ci + 1) * PC; i++) {
         const hx = hash(i, j), hz = hash(j + 7919, i + 104729), x = (i + hx) * step, z = (j + hz) * step, k = treeOk(x, z);
         if (k <= 0 || hash(i * 3 + 1, j * 5 + 2) > k) continue;
         const sc = 0.75 + hash(i + 31, j + 17) * 0.75;
         m4.compose(v3.set(x, H(x, z) - 0.2, z), q.setFromAxisAngle(Y, hx * 6.28), s3.set(sc, sc * (0.9 + hz * 0.35), sc)); for (let e = 0; e < 16; e++) M.push(m4.elements[e]);
-        if (C) { const c = teinteArbre(i, j, x, z); C.push(c.r, c.g, c.b); }
+        const e = estMeleze(i, j, x, z), c = teinteArbre(i, j, e); C.push(c.r, c.g, c.b); E.push(e ? 1 : 0);
       }
-      return { m: new Float32Array(M), c: C && new Float32Array(C), vu: 0 };
+      return { m: new Float32Array(M), c: new Float32Array(C), mel: new Uint8Array(E), vu: 0 };
     };
     return {
-      get reste() { return reste; }, get n() { return im.count; }, vider() { gardees.clear(); L = []; im.count = 0; },
+      /** les parcelles à moins de r mètres du point (null si l'une manque encore) */
+      autour(x, z, r) { const o = []; for (let j = Math.floor((z - r) / S); j <= Math.floor((z + r) / S); j++) for (let i = Math.floor((x - r) / S); i <= Math.floor((x + r) / S); i++) { const P = gardees.get(i * 65536 + j); if (!P) return null; o.push(P); } return o; },
+      get reste() { return reste; }, get n() { return ims[0].count + ims[1].count; }, vider() { gardees.clear(); L = []; for (const im of ims) im.count = 0; },
       /** parcelles voulues : entre rmin et R du point, des plus proches aux plus lointaines */
       viser(cx, cz, R, rmin) {
         const c0 = Math.floor(cx / S), d0 = Math.floor(cz / S), r = Math.ceil(R / S) + 1; L = [];
@@ -1171,18 +1135,16 @@ export async function buildMontagne(ctx, data) {
         if (!reste && !sale) return; const t0 = performance.now(); let fait = 0; reste = 0;
         for (const [, i, j] of L) { const cle = i * 65536 + j; if (gardees.has(cle)) continue; if (performance.now() - t0 > ms) { reste++; continue; } gardees.set(cle, parcelle(i, j)); fait++; }
         if (fait) sale = true; if (!sale || (reste && t0 - bati < 250)) return; // (recopiées quatre fois par seconde au plus)
-        let n = 0; const A = im.instanceMatrix.array;
-        if (teinteArbre && !im.instanceColor) im.setColorAt(0, cT.setRGB(1, 1, 1));
-        for (const [, i, j] of L) { const P = gardees.get(i * 65536 + j); if (!P) continue; P.vu = t0; const m = P.m.length / 16; if (n + m > cap) break; A.set(P.m, n * 16); if (P.c) im.instanceColor.array.set(P.c, n * 3); n += m; }
-        im.count = n; sale = false; bati = t0;
-        for (const [a, k] of [[im.instanceMatrix, 16], [im.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
+        const n = [0, 0]; sale = false; bati = t0;
+        for (const [, i, j] of L) { const P = gardees.get(i * 65536 + j); if (!P) continue; P.vu = t0; for (let k = 0; k < P.mel.length; k++) { const e = P.mel[k], im = ims[e], q = n[e]; if (q >= (e ? cap >> 1 : cap)) continue; const A = im.instanceMatrix.array, B = im.instanceColor.array, o = k * 16, p = q * 16; for (let t = 0; t < 16; t++) A[p + t] = P.m[o + t]; B[q * 3] = P.c[k * 3]; B[q * 3 + 1] = P.c[k * 3 + 1]; B[q * 3 + 2] = P.c[k * 3 + 2]; n[e]++; } }
+        ims.forEach((im, e) => { im.count = n[e]; for (const [a, k] of [[im.instanceMatrix, 16], [im.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n[e]) * k); a.needsUpdate = true; } });
         if (gardees.size > max) for (const [k, P] of gardees) if (P.vu !== t0) { gardees.delete(k); if (gardees.size <= max * 0.8) break; }
       },
     };
   };
   const pres1 = foret(6.5, nearT, CAP1, 400), loin2 = foret(9.5, farT, CAP2, 2600);
   const plantAround = (cx, cz) => {
-    if (interdit !== ctx.montagne.sansArbres) { interdit = ctx.montagne.sansArbres; pres1.vider(); loin2.vider(); }
+    if (interdit !== ctx.montagne.sansArbres) { interdit = ctx.montagne.sansArbres; pres1.vider(); loin2.vider(); sapins.refaire(); }
     pres1.viser(cx, cz, R1, 0); loin2.viser(cx, cz, R2, R1 * 0.92);
   };
   // tronc le plus proche (même tirage que la plantation proche, pas de 6,5 m) :
@@ -1205,10 +1167,10 @@ export async function buildMontagne(ctx, data) {
   ctx.updatables.push(() => {
     const p = camPos();
     // en altitude, la forêt lointaine suffit (rien de proche à planter)
-    const hs = p.y - H(p.x, p.z); if (hs > 1500) { if (farT.count || nearT.count) { nearT.count = farT.count = 0; treeAt.set(1e9, 1e9); } return; } // (survolé très haut : la forêt peinte suffit)
+    const hs = p.y - H(p.x, p.z); if (hs > 1500) { if (pres1.n || loin2.n) { for (const im of [...nearT, ...farT]) im.count = 0; treeAt.set(1e9, 1e9); } sapins.image(0, 0, 0, null, false); return; } // (survolé très haut : la forêt peinte suffit)
     const d = Math.hypot(p.x - treeAt.x, p.z - treeAt.y), v = ctx.alpes?.enVol ? ctx.vitesseMonde : null; // (à Mach 1 on plante devant soi)
     if (d > (hs > 250 || v ? 220 : 60) + (v ? Math.hypot(v.x, v.z) * 1.2 : 0)) { treeAt.set(p.x, p.z); plantAround(p.x + (v?.x ?? 0) * 1.2, p.z + (v?.z ?? 0) * 1.2); }
-    const ms = d > 1500 ? 60 : 2.2; pres1.avancer(ms); loin2.avancer(ms); ctx.montagne.arbres = [nearT.count, farT.count]; // (arrivée, téléportation : presque tout de suite)
+    const ms = d > 1500 ? 60 : 2.2; pres1.avancer(ms); loin2.avancer(ms); sapins.image(1 / 60, p.x, p.z, () => pres1.autour(p.x, p.z, sapins.rayon), hs < 260); ctx.montagne.arbres = [pres1.n, loin2.n, sapins.ims[0].count, sapins.ims[1].count]; // (arrivée, téléportation : presque tout de suite)
   });
 
   // ---------- portée : chalets et routes cachés au loin ; nuit
@@ -1263,6 +1225,7 @@ export async function buildMontagne(ctx, data) {
   // l'aiguille du Midi (rocher, gare haute, passerelle, terrasse, musée) : AVANT les remontées, qui s'y arrêtent
   try { if (data.ville === 'chamonix') buildAiguille(ctx, data, { H, lum }); } catch (e) { console.warn('[aiguille du Midi]', e); }
   try { buildRemontees(ctx, data, H); } catch (e) { console.warn('[remontées]', e); }
+  try { buildFrontDeNeige(ctx, { H, data, landAt, season, matiere: (m) => snowPatch(m, { value: 0 }, lum) }); } catch (e) { console.warn('[front de neige]', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
   try { buildGlisse(ctx, data, H); } catch (e) { console.warn('[glisse]', e); }
   try { if (data.ville !== 'route') buildWingsuit(ctx, H); } catch (e) { console.warn('[wingsuit]', e); }
   try { if (!hiver) buildPrairie(ctx, { H, landAt, season, snowLine, normalAt, roads: data.roads }); } catch (e) { console.warn('[prairie]', e); }
