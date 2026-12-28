@@ -23,7 +23,7 @@ export const RECONSTRUIRE = /* glsl */`
     //    e f g h      (f = pixel de base, g à droite, j dessous…)
     //    i j k l
     //      n o
-    #define AG(x, y) texelFetch(src, clamp(b + ivec2(x, y), ivec2(0), fin), 0).rgb
+    #define AG(i_, j_) texelFetch(src, clamp(b + ivec2(i_, j_), ivec2(0), fin), 0).rgb
     vec3 cb = AG(0, -1), cc = AG(1, -1);
     vec3 ce = AG(-1, 0), cf = AG(0, 0), cg = AG(1, 0), ch = AG(2, 0);
     vec3 ci = AG(-1, 1), cj = AG(0, 1), ck = AG(1, 1), cl = AG(2, 1);
@@ -41,9 +41,9 @@ export const RECONSTRUIRE = /* glsl */`
     float a = s > 1e-6 ? r / s : 0.0;      // 0 = pas de sens, 1 = arête franche
     a *= smoothstep(0.0004, 0.006, s);      // (dans le bruit, rien à suivre)
     a *= a;
-    vec2 k = vec2(1.0 + 0.32 * a, 1.0 - 0.48 * a); // serré en travers, long le long
+    vec2 k = vec2(1.0 + 0.15 * a, 1.0 - 0.35 * a); // serré en travers, long le long
     vec3 som = vec3(0.0); float poids = 0.0;
-    #define AGP(x, y, c) { vec2 o = vec2(float(x), float(y)) - f; vec2 e = vec2(dot(o, t), dot(o, vec2(-t.y, t.x))) * k; float g = agNoyau(min(dot(e, e), 4.0)); som += c * g; poids += g; }
+    #define AGP(i_, j_, c_) { vec2 o = vec2(float(i_), float(j_)) - f; vec2 e = vec2(dot(o, t), dot(o, vec2(-t.y, t.x))) * k; float g = agNoyau(min(dot(e, e), 4.0)); som += c_ * g; poids += g; }
     AGP(0, -1, cb) AGP(1, -1, cc)
     AGP(-1, 0, ce) AGP(0, 0, cf) AGP(1, 0, cg) AGP(2, 0, ch)
     AGP(-1, 1, ci) AGP(0, 1, cj) AGP(1, 1, ck) AGP(2, 1, cl)
@@ -100,10 +100,11 @@ const MEMOIRE = /* glsl */`
   uniform vec2 petite, grande, decal, tan0, tan1, plans;
   uniform mat3 vers; // repère de l'œil de maintenant → celui de l'image d'avant
   uniform vec3 bouge; // œil de maintenant, dans le repère d'avant
-  uniform float coupe;
+  uniform float coupe, etroit, large;
   varying vec2 vUv;
   ${RECONSTRUIRE}
-  float loin(ivec2 q) { float d = texelFetch(tDepth, q, 0).x; return plans.x * plans.y / (plans.y - d * (plans.y - plans.x)); }
+  float prof(ivec2 q) { return texelFetch(tDepth, clamp(q, ivec2(0), ivec2(petite) - 1), 0).x; }
+  float loin(float d) { return plans.x * plans.y / (plans.y - d * (plans.y - plans.x)); }
   vec3 ycc(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), dot(c, vec3(-0.25, 0.5, -0.25))); }
   vec3 rvb(vec3 y) { float t = y.x - y.z; return vec3(t + y.y, y.x + y.z, t - y.y); }
   // la grande image d'avant, relue sans flou (Catmull-Rom en 5 lectures)
@@ -127,10 +128,15 @@ const MEMOIRE = /* glsl */`
       ivec2 q = clamp(b + ivec2(i, j), ivec2(0), fin);
       vec3 c = texelFetch(tDiffuse, q, 0).rgb, y = ycc(c);
       vec2 o = (vec2(b + ivec2(i, j)) + 0.5 - p) * ech; // distance en pixels de la GRANDE image
-      float g = exp(-1.1 * dot(o, o));
+      float g = exp(-etroit * dot(o, o));
       som += c * g; poids += g; m1 += y; m2 += y * y; mn = min(mn, y); mx = max(mx, y);
-      z = min(z, loin(q));
+      z = min(z, prof(b + ivec2(i, j)));
     }
+    // la profondeur d'un plan varie en ligne droite à l'écran : on l'interpole au point exact (un sol
+    // rasant relu d'après le pixel voisin devenait flou dès qu'on avançait) ; à un bord, la plus proche
+    vec2 h0 = p - 0.5, hf = fract(h0); ivec2 hb = ivec2(floor(h0));
+    float zi = loin(mix(mix(prof(hb), prof(hb + ivec2(1, 0)), hf.x), mix(prof(hb + ivec2(0, 1)), prof(hb + 1), hf.x), hf.y));
+    z = loin(z); if (zi < z * 1.25 + 0.05) z = zi;
     // d'où vient ce point : même place à l'écran si on le porte, sinon d'après sa distance
     vec2 e = vUv * 2.0 - 1.0; vec2 av = vUv; float attendu = z;
     if (z > 1.4) {
@@ -146,7 +152,7 @@ const MEMOIRE = /* glsl */`
     else {
       // bornes : les couleurs présentes autour, resserrées sur leur dispersion
       vec3 mu = m1 / 9.0, ec = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
-      vec3 lo = max(mn, mu - 1.35 * ec), hi = min(mx, mu + 1.35 * ec), h = ycc(avant(av));
+      vec3 lo = max(mn, mu - large * ec), hi = min(mx, mu + large * ec), h = ycc(avant(av));
       vec3 borne = clamp(h, lo, hi); float ecart = length(h - borne);
       float vit = length((av - vUv) * grande);
       // plus un vrai pixel est tombé près, plus on l'écoute ; davantage aussi si la mémoire se trompait
@@ -163,7 +169,7 @@ export class MemoirePass extends Pass {
     this.needsSwap = false; this.enabled = false; this.camera = camera; this.w = this.h = 0; this.i = 0; this.coupe = true; this.profondeur = null;
     this.tampons = []; this.avant = { p: new THREE.Vector3(), q: new THREE.Quaternion(), tan: new THREE.Vector2() };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tAvant: { value: null }, petite: { value: new THREE.Vector2() }, grande: { value: new THREE.Vector2() }, decal: { value: new THREE.Vector2() }, tan0: { value: new THREE.Vector2() }, tan1: { value: new THREE.Vector2() }, plans: { value: new THREE.Vector2() }, vers: { value: new THREE.Matrix3() }, bouge: { value: new THREE.Vector3() }, coupe: { value: 1 } },
+      uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tAvant: { value: null }, petite: { value: new THREE.Vector2() }, grande: { value: new THREE.Vector2() }, decal: { value: new THREE.Vector2() }, tan0: { value: new THREE.Vector2() }, tan1: { value: new THREE.Vector2() }, plans: { value: new THREE.Vector2() }, vers: { value: new THREE.Matrix3() }, bouge: { value: new THREE.Vector3() }, coupe: { value: 1 }, etroit: { value: 1.1 }, large: { value: 1.35 } },
       vertexShader: VERT, fragmentShader: MEMOIRE, depthTest: false, depthWrite: false,
     }));
   }

@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Banc : agrandissement d'image</title><body style="margin:0;background:#111"><div id="d" style="position:fixed;left:0;top:0"></div>
+<script type="module">
+// BANC DE L'AGRANDISSEMENT (render/agrandir.js) : petite scène à détails fins, la vraie chaîne d'image (post.js).
+// window.comparer({ k, pas, objet }) → écarts à la pleine définition et images, à l'arrêt ou en mouvement.
+import * as THREE from 'three';
+import { createPost } from '/src/render/post.js';
+const LOD = Number(new URLSearchParams(location.search).get('lod') ?? 0); if (LOD) THREE.ShaderChunk.map_fragment = THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', `texture2D( map, vMapUv, ${LOD.toFixed(2)} )`);
+const W = 800, H = 500, renderer = new THREE.WebGLRenderer(); renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.toneMapping = THREE.ACESFilmicToneMapping; document.querySelector('#d').append(renderer.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, W / H, 0.1, 3000); scene.background = new THREE.Color(0x7fa8d8); scene.add(cam, new THREE.HemisphereLight(0xffffff, 0x887766, 1.6)); const sol = new THREE.DirectionalLight(0xfff0d8, 2); sol.position.set(3, 6, 4); scene.add(sol);
+let g0 = 7; const al = () => (g0 = (g0 * 16807) % 2147483647) / 2147483647;
+const toile = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+const paves = toile(512, 512, (g) => { g.fillStyle = '#4d463e'; g.fillRect(0, 0, 512, 512); for (let y = 0; y < 16; y++) for (let x = 0; x < 12; x++) { const v = 90 + al() * 60; g.fillStyle = `rgb(${v},${v * 0.93},${v * 0.85})`; g.fillRect(x * 42.7 + (y % 2) * 21 + 2, y * 32 + 2, 38, 28); } }); paves.repeat.set(60, 60);
+const facade = toile(512, 512, (g) => { g.fillStyle = '#c9a583'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = i * 128 + 34, y = j * 128 + 22; g.fillStyle = '#e8dcc6'; g.fillRect(x - 6, y - 6, 72, 98); g.fillStyle = '#27313c'; g.fillRect(x, y, 60, 86); g.fillStyle = '#f2ead8'; g.fillRect(x + 28, y, 4, 86); g.fillRect(x, y + 28, 60, 3); g.fillRect(x, y + 57, 60, 3); g.fillStyle = '#5b7f96'; for (let q = 0; q < 20; q++) { g.fillRect(x - 30, y + q * 4.3, 22, 2.4); } } g.fillStyle = '#222'; g.font = 'bold 26px Georgia'; g.fillText('CAFÉ DES GONES', 130, 508); });
+const F = (x, z, ry, l) => { const t = facade.clone(); t.repeat.set(l / 14, 1); const m = new THREE.Mesh(new THREE.BoxGeometry(l, 14, 8), new THREE.MeshLambertMaterial({ map: t })); m.position.set(x, 7, z); m.rotation.y = ry; scene.add(m); };
+const s = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: paves })); scene.add(s);
+for (let i = 0; i < 5; i++) { F(-12, -8 - i * 24, Math.PI / 2, 22); F(14, -8 - i * 24, Math.PI / 2, 22); } F(0, -130, 0, 60);
+const fer = new THREE.MeshLambertMaterial({ color: 0x222428 }), bar = new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6); for (let i = 0; i < 160; i++) { const b = new THREE.Mesh(bar, fer); b.position.set(-6, 0.55, -2 - i * 0.14); scene.add(b); } const lisse = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 23), fer); lisse.position.set(-6, 1.1, -13); scene.add(lisse);
+const auto = new THREE.Group(); for (const [w, h, d, y, c] of [[1.8, 0.7, 4.2, 0.65, 0xb02020], [1.5, 0.6, 2.2, 1.25, 0x202830]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), new THREE.MeshLambertMaterial({ color: c })); m.position.y = y; auto.add(m); } auto.position.set(0, 0, -9); scene.add(auto);
+const arme = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.5), new THREE.MeshLambertMaterial({ map: paves })); arme.position.set(0.2, -0.17, -0.45); cam.add(arme);
+const post = createPost(renderer, scene, cam); post.setEnabled(true); post.setAO(false); post.reglages.grain.value = 0;
+const mode = (k, ag, mem) => { renderer.setPixelRatio(k); post.setMemoire(mem); post.setSize(W, H, ag ? [W, H] : null); };
+const poser = (u, o) => { cam.position.set(1.5 + u * (o.lat ?? 0), 1.7, 6 - u * (o.av ?? 0)); cam.rotation.set(0, u * (o.tour ?? 0) + (o.cap ?? 0), 0); auto.position.x = -5 + (o.objet ?? 0) * u; cam.updateMatrixWorld(true); };
+const lire = () => { const q = document.createElement('canvas'); q.width = W; q.height = H; const g = q.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'low'; g.drawImage(renderer.domElement, 0, 0, W, H); return [q, g.getImageData(0, 0, W, H).data]; };
+const L = (d, i) => 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+const ec = (a, b) => { let q = 0; for (let i = 0; i < a.length; i += 4) q += (L(a, i) - L(b, i)) ** 2; return +(10 * Math.log10(65025 / (q / (W * H)))).toFixed(2); }, net = (d) => { let q = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = (y * W + x) * 4; q += Math.abs(4 * L(d, i) - L(d, i - 4) - L(d, i + 4) - L(d, i - W * 4) - L(d, i + W * 4)); } return +(q / (W * H)).toFixed(2); };
+window.comparer = (o = {}) => { // o.n images de mouvement (0 = à l'arrêt), puis relevé de la dernière
+  post.regler({ samples: 4 }); post.reglages.sharpness.value = 0.55; const R = {}, k = o.k ?? 0.6, n = o.n ?? 0, ref = (() => { mode(3, false, false); poser(1, o); post.render(); return lire(); })(); // (référence : trois fois plus de pixels, réduite)
+  for (const [nom, q, ag, mem] of [['plein', 1, false, false], ['etire', k, false, false], ['simple', k, true, false], ['memoire', k, true, true]]) { mode(q, ag, mem); post.regler({ samples: mem ? o.ech ?? 4 : 4 }); if (mem) Object.entries(o.u ?? {}).forEach(([a, b]) => { post.memoire.quad.material.uniforms[a].value = b; }); post.reglages.sharpness.value = mem ? o.net ?? 0.55 : 0.55; if (mem) for (let i = 0; i < (n || 40); i++) { poser(n ? (i + 1) / n : 1, o); post.render(); } else { poser(1, o); post.render(); } R[nom] = lire(); }
+  // stabilité : écart moyen entre deux images de suite, caméra immobile (scintillement)
+  let vib = null; if (!n) { post.render(); vib = ec(lire()[1], R.memoire[1]); }
+  const res = Object.fromEntries(Object.entries(R).map(([a, b]) => [a, [ec(b[1], ref[1]), net(b[1])]])); res.ref = net(ref[1]); if (vib != null) res.vib = vib; window.images = { ref: ref[0], ...Object.fromEntries(Object.entries(R).map(([a, b]) => [a, b[0]])) }; return res; };
+window.pret = true;
+</script>

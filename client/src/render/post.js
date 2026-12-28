@@ -291,6 +291,7 @@ export function createPost(renderer, scene, camera) {
     get agrandi() { return agrandir.enabled ? 'simple' : memoire.enabled ? 'mémoire' : null; },
     /** avec ou sans la mémoire des images précédentes (à faire suivre d'un setSize) */
     setMemoire(on) { avecMemoire = !!on; },
+    get memoire() { return memoire; }, // (bancs)
     oublier() { memoire.coupe = true; },
     setBloom(on) { bloom.enabled = on; }, // (mesure de fluidité : bancPerfs.js)
     // Réglages qui suivent l'heure : la nuit, le bloom s'ouvre un peu. Les
