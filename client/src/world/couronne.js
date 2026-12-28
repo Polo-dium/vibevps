@@ -298,6 +298,13 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- bois : les mêmes arbres que les collines de Lyon, autour de l'œil
   let bois = null, arbres = [], plante = null, px0 = 1e9, pz0 = 1e9;
+  let verts = null, maisons = null;
+  /** ce qu'il y a là : { bois, vert, bati (une maison à moins de ~65 m), eau } (animaux/regions.js) */
+  C.pays = (x, z) => {
+    if (!bois || !verts || !BD) return null; const i = Math.floor(((x + L1) / (2 * L1)) * 1024), j = Math.floor(((z + L1) / (2 * L1)) * 1024); if (i < 0 || j < 0 || i > 1023 || j > 1023) return null;
+    if (!maisons) { maisons = new Uint8Array(512 * 512); const k = 512 / (2 * L1); for (let n = 0; n < BD.n; n++) { const a = Math.floor((BD.P[n * 2] / 2 + L1) * k), b = Math.floor((BD.P[n * 2 + 1] / 2 + L1) * k); if (a >= 0 && b >= 0 && a < 512 && b < 512) maisons[b * 512 + a] = 1; } }
+    const a = i >> 1, b = j >> 1; return { bois: auBois(x, z), vert: verts[j * 1024 + i] === 1, bati: maisons[b * 512 + a] === 1 };
+  };
   const auBois = (x, z) => { const i = Math.floor((x + 8192) / 8), j = Math.floor((z + 8192) / 8); return i >= 0 && j >= 0 && i < 2048 && j < 2048 && bois[j * 2048 + i] > 90; };
   function preparerBois() {
     const F = ctx.photosArbres; if (!F || !bois) return; const cap = Math.round(9000 * poids);
@@ -377,10 +384,11 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     const px = Math.min(renderer.capabilities.maxTextureSize, q === 'bas' ? 1024 : q === 'moyen' ? 2048 : 3072);
     const [d, tampon, pres, loin, eau, bo] = await Promise.all([fetch('/couronne/couronne.json').then((r) => { if (!r.ok) throw new Error(`couronne ${r.status}`); return r.json(); }), Promise.all(['/couronne/bati.bin', '/bron/bati-est.bin'].map((f, i) => fetch(f).then((r) => (r.ok || !i ? r.arrayBuffer() : null)).catch((e) => { if (!i) throw e; return null; }))).then(coller), image('sol-pres.webp', px), image('sol-loin.webp'), image('eau.png'), image('bois.png')]);
     D = d; L0 = d.pres; L1 = d.loin; N = d.n; PAS = (2 * L1) / (N - 1); await souffle();
-    const dec = (s) => { const u = u16(s), f = new Float32Array(u.length); for (let i = 0; i < f.length; i++) f[i] = u[i] / 20 + 100; return f; }; alt = dec(d.relief); await souffle(); niv = dec(d.niveau); d.relief = d.niveau = null;
+    const dec = (s) => { const u = u16(s), f = new Float32Array(u.length); for (let i = 0; i < f.length; i++) f[i] = u[i] / 20 + 100; return f; }; const al = dec(d.relief); await souffle(); niv = dec(d.niveau); alt = al; /* (les deux ensemble : une lecture entre les deux plantait) */ d.relief = d.niveau = null;
     const tex = (im, srgb, mip = true, fmt = THREE.RGBAFormat) => { const t = new THREE.Texture(im); t.format = fmt; t.flipY = false; t.premultiplyAlpha = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.anisotropy = mip ? 4 : 1; t.needsUpdate = true; return t; };
     U.uCPres.value = tex(pres, true); U.uCLoin.value = tex(loin, true); U.uCEau.value = tex(eau, false, false, THREE.RedFormat); U.uCHiver.value = currentSeason() === 'hiver' ? 1 : currentSeason() === 'automne' ? 0.5 : 0;
     { const c = document.createElement('canvas'); c.width = c.height = 2048; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bo, 0, 0); bois = new Uint8Array(2048 * 2048); for (let j = 0; j < 2048; j += 128) { const s = g.getImageData(0, j, 2048, 128).data; for (let i = 0; i < 2048 * 128; i++) bois[j * 2048 + i] = s[i * 4]; const w = souffle(); if (w) await w; } c.width = c.height = 1; }
+    { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(loin, 0, 0, 1024, 1024); const s = g.getImageData(0, 0, 1024, 1024).data; verts = new Uint8Array(1024 * 1024); for (let i = 0; i < verts.length; i++) { const r = s[i * 4], v = s[i * 4 + 1], b = s[i * 4 + 2]; verts[i] = v > b + 5 && v > r - 14 && v > 62 && v < 150 ? 1 : 0; } c.width = c.height = 1; await souffle(); } // (prés et champs verts de la photo : animaux/)
     for (const t of [U.uCPres.value, U.uCLoin.value, U.uCEau.value]) { renderer.initTexture(t); await new Promise((r) => setTimeout(r, 30)); } souffle.repartir();
     await derouler(batirSol(), souffle); await derouler(batirEau(), souffle); file.push('anciens'); preparerBois();
     await derouler(batirLyon(), souffle); await derouler(batirBati(tampon), souffle); await derouler(batirRoutes(), souffle); await derouler(batirLampes(), souffle); D.routes = null;

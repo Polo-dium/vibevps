@@ -14,6 +14,7 @@ import { decGLSL, derouler } from './decale.js';
 import { creerReliefG, LARGEUR } from './orRelief.js';
 import { buildBati, materiauBati } from './orBati.js';
 import { buildArbres } from './orArbres.js';
+import { animauxOr } from './animaux/regions.js';
 import { buildHorizon, loadHorizon } from './horizon.js';
 import { withMatiere } from '../render/matieres.js';
 import { currentSeason } from './seasons.js';
@@ -491,6 +492,7 @@ export async function buildMontsDor(ctx, data) {
   await pause('Les bois…', 90);
   const libre = (x, z, m) => R.bordRoute(x, z) > m && !mm.pres(x, z, m * 0.8 + 0.6) && !BAROLLIERE.dedans(x, z) && !STAND.dedans(x, z, m) && !fortSansArbre(x, z, m) && !(site && couzon.dans(x, z) && (site.pente(x, z) > 0.75 || site.pente(x + 2, z + 2) > 1.2 || couzon.surBloc(x, z) || (x > 2236 && x < 2284 && z > -1732 && z < -1636))) && !(cote?.pads ?? []).some((p) => Math.abs((x - p.x) * p.ux + (z - p.z) * p.uz) < p.hl + 3 && Math.abs((z - p.z) * p.ux - (x - p.x) * p.uz) < p.hw + 3);
   const bb = await faire(buildArbres(ctx, { H, landAt, season, half, libre, isoles: data.arbres })); bois = bb;
+  animauxOr(ctx, { H, landAt, season, data, libre, D: dansLyon ? DECALAGE : null }); // vaches, moutons, cochons, sangliers, biches
 
   const depart = cote?.depart ?? { x: 0, z: 0, yaw: 0 };
   if (ctx.camera && !dansLyon) ctx.camera.position.set(depart.x, H(depart.x, depart.z) + 1.6, depart.z);

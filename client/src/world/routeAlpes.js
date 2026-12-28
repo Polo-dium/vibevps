@@ -461,31 +461,7 @@ export function buildCourse(ctx, data, { controls, notify, submitScore, isTouch 
     ctx.pois?.push({ id: 'route-eglise', nom: 'Église du village', emoji: '⛪', x, z });
   }
 
-  // ---------- vaches tarines (fauves, mufle sombre, cloche)
-  if (C.vaches?.length) {
-    const fauve = 0x9a6a3e, clair = 0xd9c3a0, sombre = 0x2a211b;
-    const geo = mergeGeometries([
-      boite(0.62, 0.62, 1.55, fauve, 0, 1.0, 0),
-      boite(0.5, 0.2, 1.3, clair, 0, 0.66, 0),
-      boite(0.34, 0.36, 0.5, fauve, 0, 1.15, -0.95),
-      boite(0.26, 0.2, 0.16, sombre, 0, 1.02, -1.22),
-      boite(0.5, 0.06, 0.06, clair, 0, 1.36, -0.92),
-      boite(0.14, 0.14, 0.1, 0xc9a43a, 0, 0.78, -0.82),
-      ...[[-0.2, -0.55], [0.2, -0.55], [-0.2, 0.55], [0.2, 0.55]].map(([a, b]) => boite(0.13, 0.7, 0.13, fauve, a, 0.35, b)),
-      boite(0.05, 0.5, 0.05, sombre, 0, 0.95, 0.8),
-    ]);
-    const im = new THREE.InstancedMesh(geo, vcMat, C.vaches.length);
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
-    C.vaches.forEach(({ x, z, yaw }, k) => {
-      const y = H(x, z);
-      im.setMatrixAt(k, M.compose(P.set(x, y, z), Q.setFromAxisAngle(Y, yaw), S));
-      ctx.colliders.push({ minX: x - 1, maxX: x + 1, minZ: z - 1, maxZ: z + 1, minY: y, maxY: y + 1.4, obb: [x, z, yaw, 0.9, 0.35] });
-    });
-    im.castShadow = true;
-    im.name = 'vaches';
-    scene0.add(im);
-    lodInstances(im, { maxD: 300 });
-  }
+  // (vaches des hameaux : world/animaux, d'après C.vaches)
 
   // ---------- tunnels : tube (voûte éclairée, chaussée), têtes en béton, galerie
   // de sortie, murs en collision, trous dans le sol aux têtes

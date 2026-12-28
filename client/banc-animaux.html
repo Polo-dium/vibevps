@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Banc des bêtes</title><style>body{margin:0}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// BANC DES BÊTES (dev seulement) : ?noms=vache,mouton&pose=debout|marche|galop|broute|couche|assis&f=0
+import * as THREE from 'three';
+import { creerRendu, poseBroute, MOTIFS } from '/src/world/animaux/rendu.js';
+import { PATRONS, reperes } from '/src/world/animaux/modeles.js';
+import { ROBES } from '/src/world/animaux/regles.js';
+const q = new URLSearchParams(location.search), W = 1400, H = 520, r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H, false); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const S = new THREE.Scene(); S.background = new THREE.Color(0x9fb8cc); S.add(new THREE.HemisphereLight(0xcfe0ff, 0x6a6a50, 1.5)); const s = new THREE.DirectionalLight(0xfff0dc, 2.4); s.position.set(-6, 9, -5); s.castShadow = true; Object.assign(s.shadow.camera, { left: -14, right: 14, top: 9, bottom: -9 }); s.shadow.mapSize.set(2048, 2048); S.add(s);
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6f8048 })); sol.receiveShadow = true; S.add(sol);
+const R = creerRendu(S, { palier: 'eleve' }), noms = (q.get('noms') ?? Object.keys(PATRONS).join(',')).split(','), pose = q.get('pose') ?? 'debout', yaw = +(q.get('yaw') ?? 0.9);
+let x = 0; const L = noms.map((n0, i) => { const [nom, v] = n0.split(':'), P = reperes(nom), rb = ROBES[nom]?.[+(v ?? 0)] ?? {}; x += P.l * 0.62 + (i ? 0.12 * P.l : 0); const px = x; x += P.l * 0.72;
+  const [cb, tb] = poseBroute(nom); return { nom, x: px, y: 0, z: 0, d: +(q.get('f') ?? 0) * 40, yaw, phase: 0.2 + i * 0.13, amp: pose === 'marche' || pose === 'galop' ? 1 : 0, galop: pose === 'galop' ? 1 : 0, cou: pose === 'broute' ? cb : 0, tete: pose === 'broute' ? tb : 0, regard: +(q.get('regard') ?? 0), couche: pose === 'couche' ? 1 : 0, assis: pose === 'assis' ? 1 : 0, queue: 0.2, graine: i * 0.137, ...rb, motif: MOTIFS[rb.motif ?? 'uni'] }; });
+const hm = Math.max(...L.map((b) => reperes(b.nom).h)), cam = new THREE.PerspectiveCamera(20, W / H, 0.05, 200), D = Math.max(x / 2 / Math.tan((10 * Math.PI) / 180) / (W / H), hm * 0.8 / Math.tan((10 * Math.PI) / 180)) * 1.0;
+cam.position.set(x / 2, hm * 0.9 + D * 0.12, -D); cam.lookAt(x / 2, hm * 0.55, 0); L.forEach((b) => { b.x = x - b.x; });
+window.image = () => { for (let k = 0; k < 3; k++) R.poser(L, 0.1); r.render(S, cam); };
+L.forEach((b) => R.lot(b.nom)); const t = setInterval(() => { if (R.pret) { clearInterval(t); image(); window.pret = true; } }, 50);
+</script>
