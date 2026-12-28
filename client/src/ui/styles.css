@@ -1940,6 +1940,7 @@ body:has(#killcam:not(.hidden)) #hud-nades { opacity: 0; }
 /* arme suivante : dès qu'on a l'arme en main, en ville comme dans l'arène */
 #touch-ui:is(.armed-mode, .swap-mode) #tb-swap, #touch-ui.armed-mode #tb-holster { display: block; }
 #touch-ui.swap-mode #tb-holster { display: block; visibility: hidden; } /* (sa place reste : rien ne bouge quand on sort l'arme) */
+#touch-ui.sans-tir #tb-fire { visibility: hidden; }
 #tb-swap::after, #tb-holster::after { display: none; }
 #tb-swap { padding: 0; } #tb-swap canvas { display: block; width: 84%; margin: 0 auto; pointer-events: none; filter: drop-shadow(0 1px 2px #000); }
 #touch-ui.car-mode #tb-swap, #touch-ui.plane-mode #tb-swap, #touch-ui.car-mode #tb-holster, #touch-ui.plane-mode #tb-holster, body.moto-drive #tb-holster { display: none; }

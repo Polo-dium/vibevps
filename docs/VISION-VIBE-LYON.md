@@ -223,6 +223,17 @@ La base du Mont Thou est une installation de fiction, située dans une version r
 - **Métro** : bouches de métro et court trajet en rame d'une station à l'autre, sans creuser tous les tunnels. **Bus** sur les grands axes pour animer la ville.
 - **Le Rafale** à la place du Mirage (images de référence en préparation par Polo, puis Meshy).
 - **Le Baron Wag, roi de la frite** (Polo, 28/12/2026) : un jeu de plateforme en 2D sur les toits de Lyon, la vraie ville en 3D derrière ; on saute d'un toit à l'autre, on descend par les cheminées. Se lance d'une borne d'arcade ; la petite histoire donne une adresse, et c'est celle du Wagdo. Personnages et décors à nous, rien de Nintendo. « Faut que ce soit vraiment agréable, sinon on n'y jouera pas » : commencer par le saut.
+- **Soirée du 28/12/2026, à l'oral** (dans l'ordre où Polo les a données) :
+  - _Police de quartier_ : les flics de ton quartier te préviennent quand un autre quartier vient taguer ou courir chez toi, et viennent t'aider si on t'attaque (en chantier, branche `claude/police-quartier`). Plus tard, un vrai système de police.
+  - _Arrivée à la Battlefield_ : la carte vue du ciel, on choisit son point (Bellecour, un lieu clé de son quartier, Bron, le fort…) et on est jeté dessus ; toute l'introduction est à revoir avec.
+  - _Coutelier et armurier_ : les cristaux de Chamonix incrustés sur les lames ; un armurier pour modifier les armes. On demande de vive voix (« vous avez des armes ? », « je peux utiliser mes cristaux ? ») et le vendeur t'oriente vers le mur ou la vitrine ; pour une incrustation il prend l'arme, part dans l'arrière-boutique et revient avec.
+  - _Répliques enregistrées d'abord_ : tout ce qui se répète est écrit et enregistré ; le modèle de langue seulement quand le joueur parle, si possible juste pour choisir la bonne réplique.
+  - _Mur des pionniers_ : l'extérieur de la salle d'arcade n'est plus taguable, il porte les tags des premiers joueurs qui ont proposé des idées (table `ideas`), en remerciement. Les façades sont pleines de baies et de pilastres : il faudra un mur à part, tout contre.
+  - _Le vieux geek de la salle d'arcade_ : il sait que c'est un jeu, casse le quatrième mur, explique les menus et débloque les joueurs. Sur son écran, une vraie séquence du jeu (vidéo enregistrée : le faire jouer pour de vrai serait trop lourd).
+  - _Téléphone pliable_ : tenu en main, on le déplie, on le lève en grand ou on le garde à plat ; les passants y posent un point GPS ; appeler les membres de son crew hors du chat de proximité, bouton « rejoindre » qui lance le GPS.
+  - _Tout télécharger_ : garder la carte sur l'appareil, et préparer plus de shaders au chargement, pour moins de saccades.
+  - _Les tours de couteau vus des autres_, et de vrais modèles pour les couteaux (le papillon en trois pièces).
+  - _Le dileur_ : des délires de plus en plus forts avant la forêt des champis ; y retourner après la quête laisse des traces longues (visions, PNJ méfiants), qu'on soigne chez un psy qui raconte les autres plutôt que toi. La prévention passe par l'histoire, jamais par une pancarte ; Polo garde la main sur le ton, et on ne perd jamais ses heures de jeu.
 - **Deux clips** : un trailer d'une minute, « la ville qui te parle », et un clip à part « avant / après » de la première carte à aujourd'hui, pour les réseaux et paulboutarin.com.
 
 ## Méthode de décision

@@ -1,3 +1,4 @@
+import { state } from '../state.js';
 import * as THREE from 'three';
 import { atelier } from './restoBouchon.js';
 import { MARQUES, TITRE, dessinerBoutiques } from './boutiquesAtlas.js';
@@ -63,6 +64,8 @@ export function buildBoutiques(ctx, { notify } = {}) {
     }
     ctx.sousBoutique = !!ici; // ni pluie ni neige (basilique.js le combine)
     if (ici && ici !== dans && !ici.vue) { ici.vue = true; notify?.(`${NOMS[ici.id][1]} ${NOMS[ici.id][0]}`); }
+    // on entre : le vendeur salue, à voix haute, sans qu'on ait rien à toucher (une fois par visite, deux minutes d'écart)
+    if (ici && ici !== dans && !state.overlayOpen && performance.now() - (ici.salue ?? -1e9) > 12e4) { ici.salue = performance.now(); setTimeout(() => { if (ctx.boutiqueIci === ici && !state.overlayOpen) ici.dire?.('salut'); }, 700); }
     dans = ici; ctx.boutiqueIci = ici;
   });
   return V;
@@ -153,7 +156,7 @@ function creer(ctx, b, notify) {
       vendeur(x, z, yaw, opt = {}) { const g = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar) }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
       parler(x, z, r = 2.1) { O.point(x, 1.35, z, r, `E — Parler à ${W.nom.split(',')[0]}`, () => { if (!ctx.talkTo?.(`boutique_${b.id}`, { title: W.nom, emoji: W.emoji, timbre: W.timbre, sansMission: true, salut: () => replique('salut'), fallback: () => replique('salut').texte })) dire('salut'); }); },
       poser };
-    O.animer = MEUBLES[b.id](kit) ?? null;
+    O.dire = dire; O.animer = MEUBLES[b.id](kit) ?? null;
     salle.add(mesh(D.fin(), M.dedans, `boutique-${b.id}-dedans`)); const gv = Ve.fin(); if (gv.attributes.position.count) salle.add(mesh(gv, M.verre, `boutique-${b.id}-verre`, { renderOrder: 2 }));
     G.add(salle);
   };
