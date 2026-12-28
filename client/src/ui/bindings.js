@@ -20,7 +20,7 @@ export const ACTIONS = [
     ['AltLeft', 'Glissade'],
   ]],
   ['Combat', [
-    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
+    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'L\'autre arme · maintenu : roue des armes (relâchée au centre : inspecter)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
     ['KeyX', 'Construire (zombies) / wingsuit (montagne) / rejoindre un joueur en vol'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
@@ -198,6 +198,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-idees">💡 Idées et bugs</button>
           <button type="button" class="ghost" id="keys-compte">👤 Mon compte</button>
           <button type="button" class="ghost" id="keys-tenue">🪖 Tenue</button>
+          <button type="button" class="ghost" id="keys-guitare">🎸 Guitare</button>
           <button type="button" class="ghost" id="keys-radios">🎶 Musique de la ville</button>
           <button type="button" class="ghost" id="keys-cinema">🎥 Caméra cinéma (F9)</button>
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
@@ -225,6 +226,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
     overlay.querySelector('#keys-idees').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:idees')); };
     overlay.querySelector('#keys-compte').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:compte')); };
+    overlay.querySelector('#keys-guitare').onclick = () => { toggle(false); window.dispatchEvent(new Event(localStorage.getItem('lyon_guitare') === '1' ? 'lyon:guitare' : 'lyon:sansguitare')); };
     overlay.querySelector('#keys-tenue').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:tenue')); };
     overlay.querySelector('#keys-radios').onclick = () => { window.dispatchEvent(new Event('lyon:radios')); };
     overlay.querySelector('#keys-cinema').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:cinema')); };

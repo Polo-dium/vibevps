@@ -612,6 +612,14 @@ export function setupWs(httpServer) {
         if (o.ws.readyState === o.ws.OPEN) o.ws.send(JSON.stringify({ t: 'patr', id, name: me.name, on: msg.on ? 1 : 0 }));
         return;
       }
+      if (msg.t === 'zik') { // il joue du piano ou de la guitare (client ui/instrument.js) : aux voisins
+        const now = Date.now(), i = msg.i === 1 ? 1 : 0, n = Math.floor(Number(msg.n));
+        if (!(n >= 0 && n < (i ? 109 : 16))) return;
+        if (now - (me.zikT ?? 0) > 1000) { me.zikT = now; me.zikN = 0; }
+        if (++me.zikN > 24) return;
+        broadcastNear(me.p, 60, { t: 'zik', id, i, n }, id);
+        return;
+      }
       if (msg.t === 'miam') { // un repas du Wagdo (client world/wagdoRepas.js) : +50, une fois toutes les 20 s
         const now = Date.now();
         if (now - (me.lastMiamAt ?? 0) < 20000 || me.hp <= 0 || me.downed) return;

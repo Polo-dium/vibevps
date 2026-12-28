@@ -12,6 +12,7 @@ import { PBR, profileGeo, profileRoundness, roundedRect } from '../render/materi
 // l'avant (u > 0 → z < 0), v = hauteur.
 
 import { buildMp5Model, buildM16Model, buildM4Model, buildFamasModel, buildKar98kModel, buildEpeeModel, buildDaguesModel, buildLanceModel } from './weaponModels2.js';
+import { buildKarambitModel, buildPapillonModel } from './couteaux.js';
 
 export function buildWeaponModel(id) {
   switch (id) {
@@ -32,6 +33,8 @@ export function buildWeaponModel(id) {
     case 'sniper': return buildSniperModel();
     case 'baton': return buildBatonModel();
     case 'couteau': return buildCouteauModel();
+    case 'papillon': return buildPapillonModel();
+    case 'karambit': return buildKarambitModel();
     default: return buildAkModel();
   }
 }

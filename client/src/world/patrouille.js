@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio.js';
 import { creerRafale } from './rafale.js';
-import { JOUR, RONDE, FOND, rondeA, poseRonde, poseFond, emission } from './patrouilleTrace.js';
+import { JOUR, RONDE, FOND, rondeA, poseRonde, poseFond, emission, volumeSurvol } from './patrouilleTrace.js';
 
 export function createPatrouille(ctx, { camera, notify }) {
   const E = { vol: null, avions: null }, P = [], Q = [], oeil = new THREE.Vector3(), droite = new THREE.Vector3(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -48,7 +48,7 @@ export function createPatrouille(ctx, { camera, notify }) {
     if (fond && !V.bang) { V.bang = true; audio.bang(Math.min(1, 420 / Math.max(200, e.d)) * (ctx.sousVoute ? 0.35 : 1)); ctx.scareBirds?.(oeil.x, oeil.z, 60); ctx.kick?.(0.012, 0.006); navigator.vibrate?.([40, 70, 40]); }
     V.pose(e.e - 0.05, Q); const v = (Math.hypot(Q[0] - oeil.x, Q[1] - oeil.y, Q[2] - oeil.z) - e.d) / 0.05; // vitesse d'approche
     droite.set(1, 0, 0).applyQuaternion(camera.quaternion); const pan = ((e.p[0] - oeil.x) * droite.x + (e.p[2] - oeil.z) * droite.z) / Math.max(1, e.d);
-    son.maj(Math.min(1, (fond ? 900 : 700) / (e.d + 260)) * (ctx.sousVoute ? 0.25 : 1), pan * 0.8, Math.max(0.6, Math.min(1.5, 340 / Math.max(204, 340 - v))), Math.min(1, e.d / 5000), dt, fond ? 1 : 0.15);
+    son.maj(volumeSurvol(e.d, fond) * (ctx.sousVoute ? 0.25 : 1), pan * 0.8, Math.max(0.6, Math.min(1.5, 340 / Math.max(204, 340 - v))), Math.min(1, e.d / 5000), dt, fond ? 1 : 0.15);
   });
   ctx.patrouille = { repondre, ronde: () => lancer('ronde'), finir, get vol() { return E.vol; }, get avions() { return E.avions; } };
   return ctx.patrouille;

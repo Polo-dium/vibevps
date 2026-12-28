@@ -20,7 +20,7 @@ export function createSelfBody(ctx, { controls, getName }) {
     if (loading || failed || (body && !refaire)) return;
     loading = true;
     const voulue = tenue().avatar;
-    buildAvatar(voulue).then((av) => {
+    buildAvatar(voulue, { exact: true }).then((av) => {
       if (voulue !== tenue().avatar) { again = true; return; } // changé pendant le chargement
       if (body) { ctx.scene.remove(body.group); hidden.length = 0; }
       for (const n of ['Bip01_Neck', 'Bip01_Head', 'Bip01_L_Clavicle', 'Bip01_R_Clavicle']) {

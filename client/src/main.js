@@ -52,6 +52,7 @@ import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
 import { createArms } from './player/arms.js';
+import { createRoueArmes } from './ui/roueArmes.js';
 import { ouvrirCompte } from './ui/compte.js';
 import { createTenues, mainsDeLaTenue, tenue } from './tenues.js';
 import { createRemotePlayers } from './player/remotes.js';
@@ -74,6 +75,7 @@ import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
 import { buildBoutiques } from './world/boutiques.js';
+import { createInstrument } from './ui/instrument.js';
 import { buildSaintPaulPlace } from './world/saintPaul.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
@@ -1490,7 +1492,7 @@ async function boot() {
     onRocketExplosion: (point) => ctx.onRocketExplosion?.(point),
     onRocketFired: (a, b) => ctx.onRocketFired?.(a, b), // (démolition : world/demolition.js)
     getGroundY: () => controls.position.y,
-    onWeaponChange: (spec) => ui.toast(`${spec.emoji} ${spec.nom} en main ! (2 pour changer d'arme)`),
+    onWeaponChange: (spec) => ui.toast(`${spec.emoji} ${spec.nom}`, 1500),
     // Les tirs s'arrêtent sur les murs et le sol (boîtes de collision) :
     // marche de rayon grossière, appelée une fois par coup tiré
     worldHit: worldHitDistance,
@@ -1536,6 +1538,9 @@ async function boot() {
   for (const item of state.inventory) {
     if (item.startsWith('weapon:')) weapon.give(item.slice(7), { equip: false });
   }
+  weapon.restaurer(); // ses deux armes de la dernière fois (player/paire.js)
+  // roue des armes : appui long sur le bouton d'armes, 2 maintenu, Y maintenu (ui/roueArmes.js)
+  const roueArmes = createRoueArmes({ weapon, libre: () => !state.overlayOpen && !state.chatOpen && !state.photoMode && !state.sansArme && !controls.flying && !(controls.vehicle && !state.weaponEquipped) });
   if (window.__game) { // hooks de debug (?debug)
     window.__game.lodEntries = lodEntries; // empreinte du monde (bancs)
     window.__game.weapon = weapon;
@@ -1754,6 +1759,8 @@ async function boot() {
   });
 
   // La garde royale, au pied de Louis XIV (world/gardeRoyale.js) ; ses coups d'épée sont bornés par le serveur
+  createInstrument(ctx, { net, remotes, camera, notify: ui.toast }); // piano du luthier, guitare partout
+  addEventListener('lyon:sansguitare', () => ui.toast('🎸 Il te faut d’abord une guitare : le luthier « Aux Six Cordes » en offre, tout près de Bellecour.', 6000));
   createTenues(ctx, { notify: ui.toast, reward: () => audio.reward() });
   window.addEventListener('lyon:compte', () => ouvrirCompte(ui.toast));
   const garde = createGarde(ctx, {
@@ -3353,6 +3360,10 @@ async function boot() {
     // wingsuit, parapente, chute, parachute : les deux mains sont prises, ni arme ni bombe (et les boutons s'effacent)
     const prises = state.mainsPrises = !!(ctx.wingsuit?.vole || ctx.glisse?.etat?.mode === 'vol' || (controls.skydiving && !controls.onGround) || ctx.ejection?.enCours);
     if (prises && state.weaponEquipped) weapon.toggle(false);
+    // assis dans un train ou une cabine : on peut jouer avec son couteau (jeuCouteau.js), rien d'autre
+    state.trajetCalme = Boolean(ctx.terRide || ctx.trainVoyage || (ctx.remontees?.ride?.l && ctx.hideSelfBody));
+    state.sansArme = prises || Boolean(ctx.hideSelfBody && !state.trajetCalme) || Boolean(ctx.motoneige?.enSelle && !state.weaponEquipped) || (state.boombox && boomMode === 'held');
+    roueArmes.update();
     if (prises && state.tagMode) spray.setMode(false);
     if (prises !== mainsAvant) { mainsAvant = prises; document.body.classList.toggle('mains-prises', prises); document.body.classList.toggle('voile-saut', prises && !ctx.wingsuit?.vole && ctx.glisse?.etat?.mode !== 'vol'); }
     // Une radio allumée est réellement tenue : aucun raccourci ne peut faire
@@ -3390,7 +3401,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)

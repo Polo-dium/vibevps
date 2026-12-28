@@ -4,6 +4,7 @@
 // RECHARGEMENTS (recharges.js) : `ak!` = à sec, `ak~` = il restait des balles ; une
 // planche <dossier>/recharge_<arme>_vide|entame.jpg, images datées
 //   node tools/banc-gestes.mjs /tmp/g 'ak!,ak~,pompe!' --images=12 [--ads] [--de=0.8 --a=1.1] [--grand]
+// COUTEAUX (jeuCouteau.js) : `karambit%helice` = un tour, `papillon%` = au repos → <dossier>/tour_<arme>_<tour>.jpg
 //   --qui=soldat|garde_royal|poilu : les bras (player/mains.js)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +28,7 @@ await page.evaluate(async (qui) => {
   const camera = new T.PerspectiveCamera(75, 1100 / 830, 0.05, 150);
   camera.position.y = 1.62;
   scene.add(camera, new T.HemisphereLight(0xfffaff, 0xa39c89, 2.6));
+  { const s = new T.DirectionalLight(0xfff0dc, 2); s.position.set(-1, 2, 1.4); scene.add(s); }
   const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1100, 830);
   document.body.append(r.domElement);
   state.pointerLocked = true;
@@ -81,6 +83,16 @@ await page.evaluate(async (qui) => {
     vue.setTrigger(false); vue.setAds(false); step(200); hasard = 0;
     return c.toDataURL('image/jpeg', 0.85);
   };
+  window.tour = (id, nom, n, grand, plein) => {
+    vue.give(id); vue.equip(id); globalThis.__jeu = null; step(90);
+    const L = L0 * (grand ? 1.65 : 1), H = H0 * (grand ? 1.65 : 1), col = grand ? 2 : 4, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = L * col; c.height = H * Math.ceil(n / col);
+    for (let i = 0; i < n; i++) {
+      const u = nom ? (i + 0.5) / n : 0; if (nom) globalThis.__jeu = [nom, u]; step(nom && !i ? 60 : 1);
+      if (plein) g.drawImage(r.domElement, 0, 0, 1100, 830, (i % col) * L, Math.floor(i / col) * H, L, H); else g.drawImage(r.domElement, 350, 300, 750, 446, (i % col) * L, Math.floor(i / col) * H, L, H);
+      g.fillStyle = '#fff'; g.font = 'bold 16px sans-serif'; g.fillText(u.toFixed(2), (i % col) * L + 8, Math.floor(i / col) * H + 17);
+    }
+    globalThis.__jeu = null; return c.toDataURL('image/jpeg', 0.86);
+  };
   const WE = (await import('/src/player/weapon.js')).WEAPONS;
   { const { RoomEnvironment } = await import('/node_modules/three/examples/jsm/environments/RoomEnvironment.js').catch(() => ({})); if (RoomEnvironment) scene.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; scene.environmentIntensity = 0.7; }
   vue.update(0.016, false); await new Promise((f) => setTimeout(f, 4500)); // (l'AK en fichier remplace l'arme modelée, armesGlb.js)
@@ -91,6 +103,10 @@ const SUITES = {
   repos: [[0], 0], akimbo: [[0.02, 0.4], 1], baton: [[0.02], 1], marteau: [[0.02], 1],
 };
 for (const id of (args[1] ?? 'pompe,bazooka,akimbo').split(',')) {
+  if (id.includes('%')) {
+    const [arme, nom] = id.split('%'), u = await page.evaluate((a) => window.tour(...a), [arme, nom, Number(opt('images', nom ? 12 : 1)), process.argv.includes('--grand'), process.argv.includes('--plein')]);
+    fs.writeFileSync(`${OUT}/tour_${arme}_${nom || 'repos'}.jpg`, Buffer.from(u.split(',')[1], 'base64')); console.log(id); continue;
+  }
   if (/[!~]$/.test(id)) {
     const vide = id.endsWith('!'), arme = id.slice(0, -1), nb = (v) => (v == null ? null : Number(v));
     const u = await page.evaluate((a) => window.recharge(...a), [arme, vide, Number(opt('images', 12)), process.argv.includes('--ads'), nb(opt('de')), nb(opt('a')), process.argv.includes('--grand')]);

@@ -1,4 +1,6 @@
+import { poserSilhouette } from './silhouettes.js';
 import { tenue } from '../tenues.js';
+import { aLaGuitare } from './instrument.js';
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { cadrans } from '../world/fort/fleurRegles.js';
@@ -204,7 +206,7 @@ export function createTouchControls({
     </div>
     <div class="touch-actions" id="touch-actions">
       <button class="tbtn tbtn-nade" id="tb-holster" aria-label="Ranger l'arme">✋</button>
-      <button class="tbtn tbtn-nade" id="tb-swap" aria-label="Arme suivante">🔁</button>
+      <button class="tbtn tbtn-nade" id="tb-swap" aria-label="Armes : touche pour changer, garde appuyé pour la roue"><canvas></canvas></button>
       <button class="tbtn tbtn-nade" id="tb-ping">📍</button>
       <button class="tbtn tbtn-nade" id="tb-smoke">💨</button>
       <button class="tbtn tbtn-nade" id="tb-nade">💣</button>
@@ -458,6 +460,8 @@ export function createTouchControls({
     // Jetpack : bouton HOLD visible en vol, allumé quand l'altitude est tenue
     // Arme en main : VISER et BAS prennent la place des emotes et du tampon
     root.classList.toggle('armed-mode', Boolean(editing || (state.weaponEquipped && !isPlane && !controls.flying)));
+    root.classList.toggle('swap-mode', Boolean(!state.weaponEquipped && !isPlane && !controls.flying && !controls.vehicle && !state.sansArme && !state.tagMode));
+    poserSilhouette(root.querySelector('#tb-swap canvas'), weapon.autreId ?? weapon.id);
     root.classList.toggle('no-ads', !weapon.canAds);
     root.classList.toggle('arena-mode', Boolean(editing || inArena?.()));
     root.querySelector('#tb-aim')?.classList.toggle('active', weapon.ads > 0.5);
@@ -645,7 +649,8 @@ export function createTouchControls({
 
   function renderInventory() {
     const specialItems = [
-      { id: 'tenue', emoji: tenue().emoji, title: `Tenue : ${tenue().nom}`, found: true, active: false, hint: 'Soldat, garde royal, poilu', action: 'CHANGER' },
+      { id: 'tenue', emoji: tenue().emoji, title: `Tenue : ${tenue().nom}`, found: true, active: false, hint: 'Soldat, garde royal, poilu, tenues de ville', action: 'CHANGER' },
+      { id: 'guitare', emoji: '🎸', title: 'Guitare', found: aLaGuitare(), active: state.instrument === 'guitare', hint: 'À prendre chez le luthier, au sud de Bellecour', action: state.instrument === 'guitare' ? 'RANGER' : 'JOUER' },
       {
         id: 'jetpack', emoji: '🚀', title: 'Jetpack',
         found: state.hasJetpack, active: controls.flying,
@@ -686,7 +691,7 @@ export function createTouchControls({
     const weapons = weapon.inventory.map((item) => ({
       id: `weapon:${item.id}`, emoji: item.emoji, title: item.nom,
       found: true, active: item.equipped,
-      hint: item.id === 'ak' ? 'Équipement de départ' : 'Ramassée dans la ville',
+      hint: ['ak', 'couteau', 'papillon', 'karambit'].includes(item.id) ? 'Équipement de départ' : 'Ramassée dans la ville',
       action: item.equipped ? 'ÉQUIPÉE' : 'ÉQUIPER',
     }));
     inventoryGrid.innerHTML = [...specialItems, ...weapons].map((item) => `
@@ -765,6 +770,7 @@ export function createTouchControls({
     const id = button.dataset.inventoryAction;
     closeMenu();
     if (id === 'tenue') window.dispatchEvent(new Event('lyon:tenue'));
+    else if (id === 'guitare') window.dispatchEvent(new Event('lyon:guitare'));
     else if (id === 'jetpack') jetpack?.();
     else if (id === 'rc-plane') rcPlane?.();
     else if (id === 'radio') radio?.();
@@ -854,7 +860,27 @@ export function createTouchControls({
   }
   // arme suivante, toujours à portée de pouce l'arme en main (17/12/2026,
   // Polo : sans clavier on ne pouvait pas prendre le bazooka de la démolition)
-  bind('#tb-swap', () => weapon.cycle());
+  // BOUTON D'ARMES (28/12/2026, demande de Polo) : mains vides il montre l'arme et la sort ; ensuite, un appui bref
+  // alterne entre les deux armes de la paire, un appui long (ou un doigt qui glisse) ouvre la roue
+  {
+    const b = root.querySelector('#tb-swap'); let doigt = null;
+    b.addEventListener('touchstart', (e) => {
+      e.preventDefault(); if (doigt || root.classList.contains('layout-edit')) return;
+      const t = e.changedTouches[0]; doigt = { id: t.identifier, x: t.clientX, y: t.clientY, attente: setTimeout(() => { if (doigt) doigt.roue = state.roueArmes?.ouvrir(); }, 300) };
+    }, { passive: false });
+    b.addEventListener('touchmove', (e) => {
+      e.preventDefault(); const t = [...e.changedTouches].find((q) => q.identifier === doigt?.id); if (!t) return;
+      const dx = t.clientX - doigt.x, dy = t.clientY - doigt.y;
+      if (!doigt.roue && Math.hypot(dx, dy) > 26) { clearTimeout(doigt.attente); doigt.roue = state.roueArmes?.ouvrir(); }
+      if (doigt.roue) state.roueArmes.viser(dx, dy);
+    }, { passive: false });
+    const fin = (e, annule) => {
+      if (![...e.changedTouches].some((q) => q.identifier === doigt?.id)) return; const d = doigt; doigt = null; clearTimeout(d.attente);
+      if (d.roue) { if (annule) state.roueArmes.fermer(); else state.roueArmes.relacher(); } else if (!annule) weapon.cycle();
+    };
+    b.addEventListener('touchend', (e) => { e.preventDefault(); fin(e, false); }, { passive: false });
+    b.addEventListener('touchcancel', (e) => fin(e, true), { passive: true });
+  }
   // ranger l'arme sans passer par le menu (19/12/2026, demande de Polo)
   bind('#tb-holster', () => { if (state.weaponEquipped) weapon.toggle(false); });
   bind('#tb-nade', () => throwNade?.('f'));

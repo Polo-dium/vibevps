@@ -7,7 +7,7 @@ import { porterMains } from './player/mains.js';
 import { garderVisage } from './world/avatars.js';
 import { ouvrirChoix } from './ui/choix.js';
 
-for (const t of TENUES) garderVisage(t.avatar);
+for (const t of TENUES) if (!t.boutique) garderVisage(t.avatar);
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* navigation privée */ } };
 const gagnees = new Set(['soldat', ...lire('lyon_tenues', [])]), suivent = new Set();
 state.tenue = gagnees.has(lire('lyon_tenue', 'soldat')) ? codeTenue(lire('lyon_tenue', 'soldat')) : 0;

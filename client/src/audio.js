@@ -492,13 +492,19 @@ export const audio = {
   // Coups de mêlée : sifflement de la lame (bruit filtré qui glisse) + tintement
   swingOf(id) {
     if (!ctx) return false;
-    { const R = { epee: 0.9, dagues: 1.35, lance: 0.75, couteau: 1.5, marteau: 0.65, baton: 0.8 }[id]; if (R && jouer('lame', { rate: R, vol: 0.6 })) return true; }
+    { const R = { epee: 0.9, dagues: 1.35, lance: 0.75, couteau: 1.5, papillon: 1.6, karambit: 1.65, marteau: 0.65, baton: 0.8 }[id]; if (R && jouer('lame', { rate: R, vol: 0.6 })) return true; }
     const S = { epee: [0.26, 700, 0.2, 1900], dagues: [0.12, 1500, 0.12, 2900], lance: [0.3, 450, 0.2, 1300] }[id];
     if (!S) return false;
     noise(S[0], { type: 'bandpass', freq: S[1], q: 2.5, gain: S[2] });
     noise(S[0] * 0.6, { type: 'bandpass', freq: S[1] * 2.2, q: 3, gain: S[2] * 0.6, at: S[0] * 0.35 });
     tone(S[3], 0.12, { type: 'triangle', gain: 0.035, at: S[0] * 0.5, slideTo: S[3] * 0.92 });
     return true;
+  },
+  /** un tour de couteau (player/jeuCouteau.js) : souffle léger de la lame, cliquetis des manches du papillon */
+  lameJouee(id) {
+    if (!ctx) return;
+    if (id === 'papillon') { noise(0.03, { type: 'bandpass', freq: 3600 + Math.random() * 900, q: 6, gain: 0.11 }); tone(2500 + Math.random() * 500, 0.05, { type: 'triangle', gain: 0.02 }); }
+    else jouer('lame', { rate: 1.9 + Math.random() * 0.3, vol: 0.09 });
   },
   // Balle qui ricoche sur le bouclier : impact sec + tôle qui vibre
   shieldBlock(vol = 1) {

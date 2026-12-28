@@ -109,7 +109,7 @@ export function createKillcam(ctx, { camera, remotes, controls, net, fx, getName
   // (avatar chargé en fond ; sculpté en attendant, ou au palier Bas)
   let ghost = null;
   if (avatarsEnabled()) {
-    const charger = () => buildAvatar(tenue().avatar).then((av) => {
+    const charger = () => buildAvatar(tenue().avatar, { exact: true }).then((av) => {
       if (active) return; // pas d'échange en plein rejeu
       if (ghost) ctx.scene.remove(ghost.group);
       av.group.visible = false;

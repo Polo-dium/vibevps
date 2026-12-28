@@ -82,7 +82,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   }
   function habiller(id, tn) { // il a changé de tenue (shared/tenues.js)
     const r = remotes.get(id); r.tn = tn; if (!avatarsEnabled()) return;
-    buildAvatar(tenueDe(tn).avatar).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
+    buildAvatar(tenueDe(tn).avatar, { exact: true }).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
   }
   function tenue(id, { m, bj }) { // ce qu'il porte a changé
     const r = remotes.get(id);
@@ -601,7 +601,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.human.setArmed(Boolean(r.weapon) && !dead,
           wk === 'akimbo' || wk === 'dagues' ? 'double'
             : wk === 'lance' ? 'lance'
-              : wk === 'epee' || wk === 'couteau' || wk === 'marteau' || wk === 'baton' ? 'melee' : 'fusil',
+              : ['epee', 'couteau', 'papillon', 'karambit', 'marteau', 'baton'].includes(wk) ? 'melee' : 'fusil',
           GRIPS[wk] ?? null);
         const lp = getListenerPos?.();
         g.userData.far = lp ? g.position.distanceToSquared(lp) > 1600 : false;

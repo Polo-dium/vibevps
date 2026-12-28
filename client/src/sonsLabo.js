@@ -164,7 +164,8 @@ for (const id of ARMES) bouton(s, id, () => audio.shotOf(id));
 s = section('🔫 Tirs entendus de loin', 'Le même tir à volume réduit (autre joueur à ~60 m).');
 for (const id of ['ak', 'mp5', 'm4', 'famas', 'pompe', 'sniper']) bouton(s, id, () => audio.shotOf(id, 0.3));
 s = section('🗡️ Armes blanches et maniement');
-for (const id of ['couteau', 'epee', 'dagues', 'lance', 'marteau', 'baton']) bouton(s, 'coup ' + id, () => audio.swingOf(id));
+for (const id of ['couteau', 'papillon', 'karambit', 'epee', 'dagues', 'lance', 'marteau', 'baton']) bouton(s, 'coup ' + id, () => audio.swingOf(id));
+for (const id of ['couteau', 'papillon', 'karambit']) bouton(s, 'jeu ' + id, () => audio.lameJouee(id));
 const UNS = {
   'lame au but': () => audio.bladeHit(), 'bouclier': () => audio.shieldBlock(), 'rechargement': () => audio.reload(), 'pompe actionnée': () => audio.pompe(), 'AK : chargeur chassé': () => audio.geste('ak-sort'), 'AK : chargeur calé': () => audio.geste('ak-entre'), 'AK : levier d’armement': () => audio.geste('ak-culasse'), 'chargeur qui sort': () => audio.geste('sort'), 'chargeur qui entre': () => audio.geste('entre'), 'culasse qui claque': () => audio.geste('culasse'), 'culasse tirée': () => audio.geste('culasse-ar'), 'cartouche au tube': () => audio.geste('cartouche'), 'pompe en arrière': () => audio.geste('pompe-recule'), 'pompe en avant': () => audio.geste('pompe-avance'), 'roquette enfilée': () => audio.rechargeRoquette(),
   'chargeur au sol': () => audio.magDrop(), 'cartouche': () => audio.roundIn(), 'tir (ancien)': () => audio.gunshot(), 'pompe (ancien)': () => audio.shotgun(),

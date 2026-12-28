@@ -4329,3 +4329,13 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - ENTRÉE DE L'AUTOROUTE (`world/entreeAutoroute.js`) : bout du quai Charles-de-Gaulle, rive gauche, (2367 ; −3067). Tracé bleu et nom toujours visibles sur la carte, lieu connu d'avance (`poi.connu`), panneaux bleus depuis Bellecour.
 - KÉVIN : vrai survêtement (`male_adult_10`) et écharpe tricotée (`mettreEcharpe`, soie.js) ; l'ancien était un nageur torse nu peint. Ne plus habiller quelqu'un avec `ganter`.
 - Banc : drapeaux `globalThis.__sansAllure`, `__solK`. Vite sans rechargement (`hmr: false, watch: null`) pendant un banc.
+
+### Deux armes, une roue, des couteaux qui tournent (28/12/2026, demandes de Polo)
+
+- LA PAIRE (`player/paire.js`, PUR ; clé `lyon_paire`, suivie par le compte) : deux armes seulement s'alternent (bouton d'armes, touche 2, Y) ; en prendre une autre — roue, sac, molette, ramassage — remplace celle qu'on TIENT. L'arène garde ses classes imposées (`setLoadout`).
+- BOUTON D'ARMES (`#tb-swap`) : montre la silhouette de ce qu'il va sortir, mains vides comprises (`swap-mode` ; ✋ garde sa place, invisible, pour que RIEN ne bouge dans la grille). Bref = l'autre arme ; long (0,3 s) ou doigt qui glisse = `ui/roueArmes.js`. Clavier : 2 maintenu + souris ; manette : Y maintenu + stick droit. ROUE RELÂCHÉE AU CENTRE = `weapon.inspecter()` (aussi touche I, toutes les armes). `ui/silhouettes.js` : le vrai modèle aplati dans un canvas 2D, aucun rendu WebGL ; une nouvelle arme n'a rien à dessiner.
+- COUTEAUX (`player/couteaux.js`) : papillon et karambit, codes 19 et 20, en FIN de `WEAPON_IDS` ; les trois couteaux sont à tout le monde en ville. Le karambit se tient lame vers le petit doigt (`tient.fixe` : la main reste liée au pivot).
+- JOUER AVEC (`player/jeuCouteau.js`) : au bout de 2,6 s sans rien faire, même en marchant, un TOUR tiré au sort ; toute action le coupe. Un tour = une fonction du temps (`TOURS`), testée : elle part de la prise et y revient. La lame suit l'os de l'index (`apres`, appelé par arms.js une fois la main posée). `mains.js` : gestes `ouverte` et `index`, et `A>B@k` = à mi-chemin entre deux gestes.
+- TRAJETS CALMES (`state.trajetCalme` : TER, train de Chamonix, cabine de remontée) : assis, seuls les couteaux sortent. `state.sansArme` = le bouton s'efface.
+- RAFALE EN RONDE : `volumeSurvol` (patrouilleTrace.js), fond discret au loin, fort à moins de ~600 m ; la réponse du Roi ne change pas.
+- Bancs : `node --test tools/test-couteaux.mjs` ; `node tools/banc-gestes.mjs <dossier> 'karambit%helice,papillon%flip,couteau%' [--images=8] [--grand]` (un tour en planche ; `globalThis.__jeu = [tour, u]` le fige).

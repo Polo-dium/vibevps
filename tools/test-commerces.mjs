@@ -39,6 +39,11 @@ test('vraie carte : 9 commerces sur 10 sur une façade, quatre boutiques où ent
 test('vendeurs : une voix par réplique, un avatar qui existe ; tenues : codes réseau stables', () => {
   for (const [k, v] of Object.entries(VENDEURS)) { assert.ok(REPLIQUES[`${k}_salut`].length > 1); assert.ok(fs.existsSync(new URL(`../client/public/avatars/${v.avatar}.glb`, import.meta.url))); }
   const voix = new URL('../client/public/voix/boutiques/', import.meta.url); if (fs.existsSync(voix)) for (const k in TEXTES) assert.ok(fs.existsSync(new URL(`${k}.mp3`, voix)), k);
-  assert.deepEqual(TENUES.slice(0, 4).map((t) => t.id), ['soldat', 'garde_royal', 'poilu', 'ville_polo']); assert.equal(tnValide(codeTenue('ville_capuche')), 15); assert.equal(tnValide(99), 0);
+  assert.deepEqual(TENUES.slice(0, 4).map((t) => t.id), ['soldat', 'garde_royal', 'poilu', 'ville_chemise']); assert.equal(tnValide(codeTenue('ville_tailleur')), 25); assert.equal(tnValide(99), 0);
   for (const t of TENUES) assert.ok(fs.existsSync(new URL(`../client/public/avatars/${t.avatar}.glb`, import.meta.url)), t.avatar);
+});
+test('instruments : une corde et une touche sonnent à la bonne hauteur, sans claquer', async () => {
+  const src = fs.readFileSync(new URL('../client/src/instruments.js', import.meta.url), 'utf8').replace(/import .*audio\.js';/, 'const getAudioGraph = () => ({});'), M = await import('data:text/javascript,' + encodeURIComponent(src));
+  for (const f of [M.corde, M.touche]) for (const hz of [110, 220, 329.63]) { const a = f(hz, 22050, 1.2), P = 22050 / hz; let best = 0, bl = 0; for (let l = Math.floor(P * 0.85); l < P * 1.15; l++) { let s = 0; for (let i = 3000; i < 9000; i++) s += a[i] * a[i + l]; if (s > best) { best = s; bl = l; } } assert.ok(Math.abs(bl / P - 1) < 0.02, `${hz} : ${22050 / bl}`); assert.ok(Math.abs(a[0]) < 0.02 && Math.abs(a.at(-1)) < 0.02); assert.ok(a.every(Number.isFinite)); }
+  assert.equal(M.ACCORDS.length, 8);
 });

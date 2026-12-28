@@ -14,7 +14,8 @@ const MIN = { demi: 2.9, prof: 6.5 };
 export function choisirBoutiques(C, H) {
   const out = [];
   for (const V of VOULUES) {
-    const cand = C.modules.filter((m) => m.sorte === V.sorte && m.w >= 4.4 && Math.hypot(m.x, m.z) < 900).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    const cand = C.modules.filter((m) => m.sorte === V.sorte && m.w >= 4 && Math.hypot(m.x, m.z) < 900).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    if (!cand.length) console.info?.('🛍️ aucun', V.sorte, JSON.stringify(C.modules.filter((m) => m.sorte === V.sorte).slice(0, 4).map((m) => [Math.round(m.x), Math.round(m.z), +m.w.toFixed(1)])));
     for (const m of cand) {
       if (m.mur.entree) continue;
       const ux = m.nz, uz = -m.nx, dans = (a, p) => C.bati(m.x + ux * a - m.nx * p, m.z + uz * a - m.nz * p);
@@ -41,6 +42,7 @@ export function choisirBoutiques(C, H) {
         const facade = (a[0] === W.x1 && a[1] === W.z1 && a[2] === W.x2 && a[3] === W.z2);
         const B = facade ? [-m.w / 2, m.w / 2, -9, 9] : [a0 - 0.05, a1 + 0.05, -prof - 0.05, -0.02]; let t0 = 0, t1 = 1; // Liang-Barsky
         for (const [d, lo, hi, o] of [[p1 - p0, B[0], B[1], p0], [q1 - q0, B[2], B[3], q0]]) { if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) t1 = -1; continue; } const u = (lo - o) / d, v = (hi - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+        if (!facade && q0 + (q1 - q0) * t0 > -0.9 && q0 + (q1 - q0) * t1 > -0.9) continue; // (la façade d'à côté, un peu en retrait)
         if (t1 - t0 > 0.002) C.percer(a, { t0, t1, y0: facade ? e.sol : e.sol - 3, y1: e.sol + e.haut });
       }
       break;

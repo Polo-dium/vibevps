@@ -261,8 +261,9 @@ export async function preloadAvatars(names) {
 // passants et les PNJ utilisent (group, hitMeshes, animate, clearTint,
 // shirtMat pour le flash de dégâts) + talk(on) pour gesticuler.
 // { seated: true } : assis à une table (clip `sit`, terrasses).
-export async function buildAvatar(name0, { seated = false } = {}) {
-  const name = pickName(name0);
+// { exact: true } : CE modèle, même hors palier Élevé (une tenue choisie, un vendeur)
+export async function buildAvatar(name0, { seated = false, exact = false } = {}) {
+  const name = exact ? name0 : pickName(name0);
   const [gltf, clips] = await Promise.all([loadModel(name), loadAnims(isFem(name) ? 'f' : 'm')]);
   const model = cloneSkinned(gltf.scene);
   // les modèles regardent +z ; convention du jeu : regard vers -z au repos
@@ -1177,7 +1178,7 @@ let staticLoop = false;
 // { interieur: true } : dans une salle sans soleil ni vraie lampe (bouchon, café),
 // il sortirait presque noir — il reçoit la lumière de la pièce (émissif lu dans sa
 // propre texture). `pret(avatar)` : appelé une fois en place.
-export function swapForAvatar(ctx, old, name, { seated = false, talk = false, interieur = false, pret = null } = {}) {
+export function swapForAvatar(ctx, old, name, { seated = false, talk = false, interieur = false, exact = false, pret = null } = {}) {
   if (!avatarsEnabled() || !old) return;
   if (!staticLoop) {
     staticLoop = true;
@@ -1195,7 +1196,7 @@ export function swapForAvatar(ctx, old, name, { seated = false, talk = false, in
       }
     });
   }
-  buildAvatar(name, { seated }).then((a) => {
+  buildAvatar(name, { seated, exact }).then((a) => {
     const parent = old.parent;
     if (!parent) return;
     a.group.position.copy(old.position);

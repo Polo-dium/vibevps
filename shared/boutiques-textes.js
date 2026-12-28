@@ -6,7 +6,7 @@ import { prononcer } from './prononciation.js';
 
 export const VENDEURS = {
   mode: { nom: 'Colette, de la Friperie des Pentes', emoji: '👗', timbre: 'marchande', voix: 'O', avatar: 'female_adult_02' },
-  wagdo: { nom: 'Kevin-Édouard, équipier du Wagdo', emoji: '🍔', timbre: 'supporter', voix: 'K', avatar: 'male_adult_02' },
+  wagdo: { nom: 'Kevin-Édouard, équipier du Wagdo', emoji: '🍔', timbre: 'supporter', voix: 'K', avatar: 'male_adult_06' },
   couteaux: { nom: 'Monsieur Fillon, coutelier', emoji: '🔪', timbre: 'bouquiniste', voix: 'P', avatar: 'male_adult_03' },
   musique: { nom: 'Gratien, luthier', emoji: '🎸', timbre: 'conducteur', voix: 'M', avatar: 'male_adult_05' },
 };

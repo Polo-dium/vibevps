@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ouvrirChoix } from '../ui/choix.js';
 import { ouvrirEssayage } from '../ui/essayage.js';
-import { state } from '../state.js';
+import { tablier } from './restoBouchon.js';
 
 const cyl = (r, h, n = 14, r2 = r) => new THREE.CylinderGeometry(r2, r, h, n);
 const tour = (pts, n = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n);
@@ -47,7 +47,7 @@ export const MEUBLES = {
     const [va, vb] = K.baies[0] ?? [-2, -1]; K.mannequins = [];
     [['male_adult_03', va + 0.55], [vb - va > 1.8 ? 'female_adult_04' : null, vb - 0.5]].forEach(([nom, x]) => { if (!nom) return; D.geo(cyl(0.36, 0.1, 24), 0xe9e2d2, mat(x, 0.05, -0.95)); K.bloc(x - 0.3, x + 0.3, -1.25, -0.65, 1.8); K.poser({ shirt: 0x6a4a3a, pants: 0x2b2b30, fem: /^fe/.test(nom) }, nom, x, -0.95, Math.PI + (x < 0 ? -0.15 : 0.2), { y: 0.1 }); });
     const essai = { group: null, nom: null, tour: 0 };
-    K.O.essayer = async (nom) => { essai.nom = nom; if (!nom) { if (essai.group) K.salle.remove(essai.group.group); essai.group = null; return; } const a = await K.buildAvatar(nom).catch(() => null); if (!a || essai.nom !== nom) return; if (essai.group) K.salle.remove(essai.group.group); essai.group = a; a.group.position.set(ex, 0.16, ez); a.group.userData.baseY = 0.16; a.group.traverse((m) => { for (const q of [m.material].flat()) if (q?.emissive && q.map) { q.emissive.setRGB(0.5, 0.44, 0.36); q.emissiveMap = q.map; q.needsUpdate = true; } }); K.salle.add(a.group); };
+    K.O.essayer = async (nom) => { essai.nom = nom; if (!nom) { if (essai.group) K.salle.remove(essai.group.group); essai.group = null; return; } const a = await K.buildAvatar(nom, { exact: true }).catch(() => null); if (!a || essai.nom !== nom) return; if (essai.group) K.salle.remove(essai.group.group); essai.group = a; a.group.position.set(ex, 0.16, ez); a.group.userData.baseY = 0.16; a.group.traverse((m) => { for (const q of [m.material].flat()) if (q?.emissive && q.map) { q.emissive.setRGB(0.5, 0.44, 0.36); q.emissiveMap = q.map; q.needsUpdate = true; } }); K.salle.add(a.group); };
     K.O.estrade = K.O.monde(ex, ez);
     K.O.point(ex, 1.2, ez + 0.4, 2.4, 'E — Essayer des vêtements', () => ouvrirEssayage(K.ctx, K.O, K.dire));
     return (dt) => { if (!essai.group) return; essai.tour += dt * 0.7; essai.group.group.rotation.y = Math.PI + Math.sin(essai.tour) * 1.1; essai.group.animate(dt, 0); };
@@ -75,7 +75,7 @@ export const MEUBLES = {
       for (const s of [-1, 1]) { const c = z + s * 0.72; D.boite(x - 0.55, x + 0.55, 0.12, 0.44, c - 0.2, c + 0.2, ROUGE); D.boite(x - 0.55, x + 0.55, 0.44, 0.5, c - 0.21, c + 0.21, 0xc9383a); D.boite(x - 0.55, x + 0.55, 0.5, 1.02, c + (s > 0 ? 0.13 : -0.21), c + (s > 0 ? 0.21 : -0.13), 0xc9383a); bloc(x - 0.55, x + 0.55, c - 0.21, c + 0.21, s ? 0.5 : 0.5); }
       D.geo(cyl(0.035, 0.1, 10), 0xc9302f, mat(x - 0.4, 0.81, z)); D.geo(cyl(0.035, 0.1, 10), OR, mat(x - 0.31, 0.81, z)); }
     K.cadre('aff_baron', 'g', -1.5, 1.75, 0.95, 1.42, OR, 1.35); K.cadre('aff_baron', 'd', zc + 0.9, 1.85, 0.62, 0.93, OR, 1.25);
-    const v = K.vendeur(xc + 0.2, zc - 1.0, Math.PI, { pret: (a) => casquette(a.group) }); K.parler(xc + 0.2, zc + 0.5, 1.9); void v;
+    const v = K.vendeur(xc + 0.2, zc - 1.0, Math.PI, { pret: (a) => { casquette(a.group); tablier(a.group, 0x7a1a1d, 0x35090b); } }); K.parler(xc + 0.2, zc + 0.5, 1.9); void v;
     // commander → la commande arrive sur le comptoir → on mange
     const px = x0 + 1.6, plateau = new THREE.Group(); plateau.position.set(px, 1.07, zc - 0.3); plateau.visible = false; K.salle.add(plateau); let modele = null, commande = null;
     const PLATS = [['Le Grand Gone', 'grand'], ['Les Quenuggets', 'nuggets'], ['Les frites du Rhône', 'frites'], ['Le shake praline', 'shake']];
@@ -105,7 +105,7 @@ export const MEUBLES = {
     D.boite(x0 + 1.6, x1 - 0.3, 0.86, 0.92, Z, Z + 0.55, 0x8a5c38, { marque: MARQUES.bois }); D.boite(x0 + 1.65, x1 - 0.35, 0, 0.86, Z, Z + 0.5, 0x4a3220); bloc(x0 + 1.6, x1, Z, Z + 0.55, 0.95); for (let i = 0; i < 9; i++) { const x = x0 + 1.85 + i * 0.32; if (x > x1 - 0.5) break; if (i % 3 === 1) D.boite(x - 0.06, x + 0.06, 0.92, 0.95 + r() * 0.05, Z + 0.15, Z + 0.4, MANCHES[i % 6]); else D.geo(cyl(0.05, 0.13, 12), 0x9a8a6a, mat(x, 0.985, Z + 0.22)), [0, 1, 2].forEach((k) => D.geo(cyl(0.008, 0.2, 6), [0x7a2a24, 0xc98a3c, 0x2f4a6b][k], mat(x + k * 0.025 - 0.025, 1.1, Z + 0.22, 0, (k - 1) * 0.15))); }
     for (let e = 0; e < 2; e++) { D.boite(x0 + 1.6, x1 - 0.3, 1.5 + e * 0.5, 1.53 + e * 0.5, Z, Z + 0.24, 0x8a5c38); for (let i = 0; i < 10; i++) { const x = x0 + 1.8 + i * 0.36; if (x > x1 - 0.5) break; D.boite(x - 0.13, x + 0.13, 1.53 + e * 0.5, 1.59 + e * 0.5 + (i % 3) * 0.035, Z + 0.04, Z + 0.2, [0x2c3a34, 0x5a2a24, 0xc9b88a, 0x23303f][(i + e) % 4]); } }
     K.vendeur((x0 + x1) / 2 + 0.5, zc - 1.0, Math.PI); K.parler((x0 + x1) / 2 + 0.5, zc + 0.5, 1.8);
-    K.O.point(0, 1.0, -3.2, 1.9, 'E — Choisir une lame', () => { const A = K.ctx.lames?.() ?? [{ id: 'couteau', nom: 'Le couteau de poche' }]; ouvrirChoix({ titre: '🔪 Quelle lame ?', texte: 'Choisis, c’est la maison qui offre.', annuler: 'Je regarde seulement', options: A.map((a) => ({ label: a.nom, action: () => { K.ctx.prendreArme?.(a.id); K.dire('pris'); } })) }); });
+    K.O.point(0, 1.0, -3.2, 1.9, 'E — Choisir une lame', () => { const A = [{ id: 'couteau', nom: '🔪 Le couteau droit' }, { id: 'papillon', nom: '🦋 Le couteau papillon' }, { id: 'karambit', nom: '🪝 Le karambit' }, { id: 'dagues', nom: '⚔️ Les deux dagues' }, { id: 'epee', nom: '🗡️ L’épée' }]; ouvrirChoix({ titre: '🔪 Quelle lame ?', texte: 'C’est la maison qui offre. Une fois en main, garde les mains libres trois secondes : tu joues avec.', annuler: 'Je regarde seulement', options: A.map((a) => ({ label: a.nom, action: () => { K.ctx.prendreArme?.(a.id); K.dire('pris'); } })) }); });
   },
 
   // ================================================================ LE LUTHIER
@@ -156,4 +156,3 @@ export function repasWagdo(id, mats) {
   if (id === 'shake') { dans(tour([[0, 0], [0.032, 0], [0.043, 0.13], [0, 0.13]], 22), 0xe8557a, 0, 0.018); dans(new THREE.SphereGeometry(0.043, 20, 8, 0, 7, 0, Math.PI / 2).scale(1, 0.7, 1), 0xfff4f0, 0, 0.148); dans(cyl(0.0045, 0.12, 8).rotateZ(0.16), 0xc9302f, 0.012, 0.2); for (let i = 0; i < 9; i++) dans(new THREE.SphereGeometry(0.0045, 6, 5), 0xc42058, Math.cos(i * 2.2) * 0.026, 0.171, Math.sin(i * 2.2) * 0.026); }
   g.add(manger); return g;
 }
-void state;

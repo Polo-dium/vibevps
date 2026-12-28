@@ -10,7 +10,7 @@
 export const GOLD_BONUS = 10;
 
 const GUNS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'kar98ks', 'sniper', 'akimbo'];
-const BLADES = new Set(['epee', 'dagues', 'lance', 'marteau', 'couteau', 'baton']);
+const BLADES = new Set(['epee', 'dagues', 'lance', 'marteau', 'couteau', 'papillon', 'karambit', 'baton']);
 
 // Modèles : `test(ev)` dit si l'élimination compte, `n` = objectif
 // (ev : { wid, code, hs, far, air, multi, revenge })

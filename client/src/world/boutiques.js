@@ -91,7 +91,7 @@ function creer(ctx, b, notify) {
     Vi.quad([[a, VB, -0.06], [c, VB, -0.06], [c, VH, -0.06], [a, VH, -0.06]], MARQUES.vitre);
   }
   for (const [x, s] of [[porte[0], -1], [porte[1], 1]]) X.boite(Math.min(x, x + s * 0.12), Math.max(x, x + s * 0.12), 0, 2.5, -EP, 0.06, B, { sans: 'N' });
-  X.boite(porte[0], porte[1], VH, 2.5, -EP, 0.04, B); X.boite(porte[0], porte[1], -0.06, 0.012, -EP, 0.2, 0xb9b2a2);
+  X.boite(porte[0], porte[1], VH - 0.01, 2.5, -EP + 0.02, 0.04, B); X.boite(porte[0], porte[1], -0.06, 0.012, -EP, 0.2, 0xb9b2a2);
   const pente = b.sol - b.seuil, marches = pente > 0.3 ? Math.ceil(pente / 0.17) - 1 : 0, MP = 0.3; // marches de pierre devant la porte
   for (let i = 0; i < marches; i++) X.boite(porte[0] - 0.05, porte[1] + 0.05, -pente - 0.3, -(pente * (i + 1)) / (marches + 1), 0.05 + i * MP, 0.2 + (i + 1) * MP, 0xb9b2a2, { sans: 'NB' });
   const dehors = mesh(X.fin(), M.dehors, `boutique-${b.id}-devanture`, { castShadow: true, receiveShadow: true }); dehors.userData.noShadow = false;
@@ -138,15 +138,15 @@ function creer(ctx, b, notify) {
     // un plan carrelé par cases d'environ `pas` mètres : a, u et v = vecteurs (longueurs réelles)
     const nappe = (a, u, v, marque, pas = 1.25, t = 0xffffff, k = 1) => { const lu = Math.hypot(...u), lv = Math.hypot(...v), n = Math.max(1, Math.round(lu / pas)), m = Math.max(1, Math.round(lv / pas)), P = (i, j) => [0, 1, 2].map((q) => a[q] + (u[q] * i) / n + (v[q] * j) / m); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) D.quad([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], MARQUES[marque], t, k); };
     const l = x1 - x0, p = b.prof, h = PLAF;
-    nappe([x0, 0, 0.1], [l, 0, 0], [0, 0, -p - 0.1], S.sol, S.sol === 'damier' ? 1.6 : 1.5); nappe([x0, h, Z], [l, 0, 0], [0, 0, p], 'enduit', 1.6, 0xffffff, 1.15);
-    nappe([x0, 0, Z], [l, 0, 0], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x0, 0, 0], [0, 0, -p], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x1, 0, Z], [0, 0, p], [0, h, 0], S.mur, 1.25, S.teinteMur);
+    nappe([x0, 0, -0.16], [l, 0, 0], [0, 0, -p + 0.16], S.sol, S.sol === 'damier' ? 1.6 : 1.5); nappe([x0, h, Z], [l, 0, 0], [0, 0, p - 0.16], 'enduit', 1.6, 0xffffff, 1.15);
+    nappe([x0, 0, Z], [l, 0, 0], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x0, 0, -0.16], [0, 0, -p + 0.16], [0, h, 0], S.mur, 1.25, S.teinteMur); nappe([x1, 0, Z], [0, 0, p - 0.16], [0, h, 0], S.mur, 1.25, S.teinteMur);
     const face = (a, c, y2, y3) => { if (c - a > 0.02 && y3 - y2 > 0.02) nappe([c, y2, -EP], [a - c, 0, 0], [0, y3 - y2, 0], 'enduit', 1.25, S.teinteMur, 0.9); };
     let t = x0; for (const [a, c, bas] of [...baies.map(([a, c]) => [a, c, VB]), [porte[0], porte[1], 0]].sort((q, r) => q[0] - r[0])) { face(t, a, 0, h); face(a, c, VH, h); if (bas) { face(a, c, 0, bas); D.boite(a, c, bas - 0.03, bas, -EP - 0.16, -0.1, S.bois, { k: 1.3 }); } t = c; } face(t, x1, 0, h);
     for (const [xx, s] of [[porte[0], 1], [porte[1], -1]]) { const e = xx + s * 0.05; for (const [q, r, y2, y3] of [[-EP - 0.8, -EP, 0.02, 0.32], [-EP - 0.8, -EP, 2.2, 2.32], [-EP - 0.8, -EP - 0.72, 0.32, 2.2], [-EP - 0.08, -EP, 0.32, 2.2]]) D.boite(e - 0.02, e + 0.02, y2, y3, q, r, S.bois, { k: 1.4 }); Ve.quad([[e, 0.32, -EP - 0.05], [e, 0.32, -EP - 0.75], [e, 2.2, -EP - 0.75], [e, 2.2, -EP - 0.05]]); D.boite(e + s * 0.05 - 0.012, e + s * 0.05 + 0.012, 0.95, 1.35, -EP - 0.72, -EP - 0.69, 0xc9a548); }
     for (const [a, , c] of lampes) { D.boite(a - 0.34, a + 0.34, PLAF - 0.05, PLAF, c - 0.06, c + 0.06, 0xffffff, { k: 3, sans: 'H' }); }
     for (const [q, r, s2, t2] of [[x0, x1, Z, Z + 0.02], [x0, x0 + 0.02, Z, -EP], [x1 - 0.02, x1, Z, -EP]]) D.boite(q, r, 0, 0.12, s2, t2, S.bois, { k: 1.2 });
 
-    const poser = (look, avatar, x, z, yaw, opt = {}) => { const hum = buildHuman(look), g = hum.group; g.userData.hum = hum; g.position.set(x, opt.y ?? 0, z); g.rotation.y = yaw; salle.add(g); swapForAvatar(ctx, g, avatar, { interieur: true, ...opt }); return g; };
+    const poser = (look, avatar, x, z, yaw, opt = {}) => { const hum = buildHuman(look), g = hum.group; g.userData.hum = hum; g.position.set(x, opt.y ?? 0, z); g.rotation.y = yaw; salle.add(g); swapForAvatar(ctx, g, avatar, { interieur: true, exact: true, ...opt }); return g; };
     const kit = { THREE, ctx, O, D, Ve, bloc, nappe, MARQUES, x0, x1, Z, EP, PLAF, salle, mats: M, audio, notify, mesh, baies, porte, VB, dire, atelier, lum, buildAvatar,
       // un tableau / une affiche : centre, largeur, hauteur, sur quel mur ('fond', 'g', 'd')
       cadre(marque, mur, c, y, w, hh, bord = 0x2a201a, k = 1.2) { for (const [e, d, m, tt] of [[0.035, 0.02, 'blanc', bord], [0, 0.028, marque, 0xffffff]]) { const a = w / 2 + e, y2 = y - hh / 2 - e, y3 = y + hh / 2 + e; D.quad(mur === 'fond' ? [[c - a, y2, Z + d], [c + a, y2, Z + d], [c + a, y3, Z + d], [c - a, y3, Z + d]] : mur === 'g' ? [[x0 + d, y2, c + a], [x0 + d, y2, c - a], [x0 + d, y3, c - a], [x0 + d, y3, c + a]] : [[x1 - d, y2, c - a], [x1 - d, y2, c + a], [x1 - d, y3, c + a], [x1 - d, y3, c - a]], MARQUES[m], tt, k); } },

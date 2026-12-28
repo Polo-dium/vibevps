@@ -155,7 +155,7 @@ const VIN_VERRE = () => TOUR([[0, 0.074], [0.02, 0.074], [0.032, 0.1], [0.033, 0
 const DEDANS = (g0) => { const g = g0.toNonIndexed(), n = g.attributes.normal; for (const k in g.attributes) { const a = g.attributes[k], m = a.itemSize; for (let i = 0; i < a.count; i += 3) for (let j = 0; j < m; j++) { const t = a.array[(i + 1) * m + j]; a.array[(i + 1) * m + j] = a.array[(i + 2) * m + j]; a.array[(i + 2) * m + j] = t; } } for (let i = 0; i < n.array.length; i++) n.array[i] *= -1; return g; };
 
 // Tablier du patron : bavette et taille, pris dans le buste (il suit ses gestes)
-function tablier(g) {
+export function tablier(g, teinte = 0xf1ebdc, lueur = 0x6b6152) {
   const os = g.getObjectByName('Bip01_Spine1') ?? g.getObjectByName('Bip01_Spine');
   if (!os) return;
   const N = 14, L = 9, pos = [], idx = [];
@@ -167,7 +167,7 @@ function tablier(g) {
   for (let j = 0; j < L; j++) for (let i = 0; i < N; i++) { const q = j * (N + 1) + i; idx.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf1ebdc, emissive: 0x6b6152, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: teinte, emissive: lueur, side: THREE.DoubleSide }));
   m.material.defines = { NO_SNOW: '' }; m.name = 'tablier';
   g.add(m); g.updateWorldMatrix(true, true); os.attach(m);
 }
