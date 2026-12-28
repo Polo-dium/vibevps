@@ -21,6 +21,9 @@ import { createCouronne } from './world/couronne.js';
 import { buildCielSeul } from './world/cielSeul.js';
 import { createAlpes } from './world/alpes.js';
 import { createVersChamonix } from './world/versChamonix.js';
+import { createAutoroute } from './world/autoroute.js';
+import { createPassage } from './world/autoroutePassage.js';
+import { createChronoChamonix } from './world/chronoChamonix.js';
 import { createHauteCiel } from './world/hauteCiel.js';
 import { createEjection } from './world/ejection.js';
 import { createCinema } from './world/cinema.js';
@@ -1862,6 +1865,8 @@ async function boot() {
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
   try { ctx.parLesAirs = createParLesAirs(ctx, { controls, jetpack: () => demarrerJetpack() }); } catch (e) { console.warn('[airs]', e); }
   if (ctx.alpes) try { ctx.versChamonix = createVersChamonix(ctx, { controls, camera }); } catch (e) { console.warn('[vers Chamonix]', e); }
+  // la vraie autoroute de Lyon à Chamonix, roulable (world/autoroute.js)
+  if (ctx.alpes) try { ctx.autoroute = createAutoroute(ctx, { renderer, scene, camera, controls, qualite: () => quality.level }); if (ctx.autoroute) { ctx.autoroute.passage = createPassage(ctx, { controls }); ctx.chronoChamonix = createChronoChamonix(ctx, { controls, submitScore: (id, sc) => ctx.submitScore?.(id, sc) }); } } catch (e) { console.warn('[autoroute]', e); }
   // guidage laser : posé aux jumelles, suivi par la bombe du Rafale d'un allié (world/guidage.js)
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // missiles guidés, alerte et leurres du Rafale et du Tigre (world/missiles.js)
@@ -3687,6 +3692,7 @@ async function boot() {
       if (libre) { libre.fin?.(); for (const c of _portes) c.visible = true; camera.position.copy(_oeilP); camera.quaternion.copy(_oeilQ); [camera.fov, camera.near, camera.zoom] = _oeilF; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
     }
     banc?.marque('envoi du rendu');
+    ctx.chronoChamonix?.apresRendu(renderer.domElement); // (photo d'un beau passage)
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
     if (ui.diagOn) {
       // (moyenne sur la fenêtre d'affichage : la carte d'ombre n'est

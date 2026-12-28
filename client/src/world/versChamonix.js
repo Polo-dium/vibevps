@@ -76,10 +76,10 @@ export function createVersChamonix(ctx, { controls, camera }) {
   });
   // page « ciel » ouverte telle quelle (rechargement) : on y est forcément en vol ; posé dans la montagne, on sait comment rentrer
   if (monde === 'ciel') {
-    let fait = parCiel, solDit = 0;
+    let fait = parCiel || new URLSearchParams(location.search).get('arrivee') === 'autoroute' || !!ctx.parLaRoute, solDit = 0; // (par l'autoroute : autoroutePassage.js)
     ctx.updatables.push((dt) => {
       if (!fait && ctx.alpes.etat === 'pret') { fait = true; arriver({ porte: 'alpes', p: [70000, 4200, -8000], jet: true, v: 250, g: 0.7, cap: -1.47, o: [0, -0.671, 0, 0.7416] }); }
-      if (!controls.vehicle && !controls.skydiving && !controls.flying && ctx.alpes.etat === 'pret' && fait) { if (solDit < 3 && (solDit += dt) >= 3) ctx.notify?.(T('🏔️ Posé en pleine montagne ! Pour rentrer : menu ☰ → Jouer → Bellecour ou Chamonix.', '🏔️ Down in the wild! To get back: menu ☰ → Play → Bellecour or Chamonix.'), 9000); } else solDit = 0;
+      if (!controls.vehicle && !ctx.autoroute?.sur && !controls.skydiving && !controls.flying && ctx.alpes.etat === 'pret' && fait) { if (solDit < 3 && (solDit += dt) >= 3) ctx.notify?.(T('🏔️ Posé en pleine montagne ! Pour rentrer : menu ☰ → Jouer → Bellecour ou Chamonix.', '🏔️ Down in the wild! To get back: menu ☰ → Play → Bellecour or Chamonix.'), 9000); } else solDit = 0;
     }); ctx.alpes.charger();
   }
 

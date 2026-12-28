@@ -28,6 +28,8 @@ IMG = (1024, 256)
 DEPART, ARRIVEE = (45.7566, 4.8372), (45.9225, 6.8655)
 COULOIR = [(45.7578, 4.832), (45.79, 4.87), (45.82, 4.95), (45.85, 5.06), (45.89, 5.17), (45.96, 5.27), (46.04, 5.31), (46.08, 5.42), (46.12, 5.52), (46.15, 5.61), (46.15, 5.70),
            (46.11, 5.83), (46.10, 5.94), (46.14, 6.08), (46.16, 6.22), (46.12, 6.32), (46.07, 6.41), (46.06, 6.58), (45.99, 6.64), (45.93, 6.66), (45.905, 6.72), (45.895, 6.80), (45.922, 6.865)]
+# deux boucles d'échangeur (rayon 35 m, à 6 et 7 km) coupées par une courbe douce : on ne quitte plus l'autoroute à 40 km/h
+RACCOURCIS = [((4131, -3282), (4378, -3207)), ((4570, -2952), (4871, -2902))]
 VITE = {'Type autoroutier': 130, 'Route à 2 chaussées': 90, 'Bretelle': 60}
 
 
@@ -72,7 +74,8 @@ def routes():
     ch = ['nature', 'importance', 'position_par_rapport_au_sol', 'nombre_de_voies', 'largeur_de_chaussee', 'sens_de_circulation', 'cpx_numero', 'nom_1_droite', 'acces_vehicule_leger', 'vitesse_moyenne_vl', 'cpx_toponyme_route_nommee']
     for R in par(lambda b: wfs('troncon_de_route', *b, ch), Q):
         for k, g, p in R: vus[k] = (g, p)
-    C.log('tronçons', len(vus)); S = []
+    C.log('tronçons', len(vus)); S = []; global DESSUS
+    DESSUS = [(jeu(l), p) for g, p in vus.values() if nombre(p['position_par_rapport_au_sol'], 0) > 0 and p['nature'] not in ('Sentier', 'Chemin', 'Escalier') for l in lignes(g)]
     for g, p in vus.values():
         if str(p['importance']) not in '1234' and p['nature'] not in VITE: continue
         for l in lignes(g): S.append((jeu(l), p))
@@ -116,6 +119,12 @@ def tracer(S, R):
     pr = [S[i][1] for i in range(len(S))]; rapide = np.array([pr[i]['nature'] in ('Type autoroutier', 'Route à 2 chaussées') for i in a]); k = ndimage.gaussian_filter1d(rapide.astype('f8'), 30)[:, None]
     f = lambda sig: np.stack([ndimage.gaussian_filter1d(X[:, c], sig / q, mode='nearest') for c in (0, 1)], 1)
     X = f(9) * (1 - k) + f(26) * k
+    for A, B in RACCOURCIS:
+        i, j = (int(np.argmin(np.hypot(*(X - np.array(p)).T))) for p in (A, B))
+        if not (2 < i < j < len(X) - 3 and np.hypot(*(X[i] - A)) < 60 and np.hypot(*(X[j] - B)) < 60): C.log('raccourci introuvable', A, B); continue
+        ta, tb = (v / np.hypot(*v) for v in (X[i] - X[i - 2], X[j + 2] - X[j])); D = np.hypot(*(X[j] - X[i])); m = max(8, int(D / q)); t = np.linspace(0, 1, m + 1)[:, None]
+        N = (2 * t**3 - 3 * t**2 + 1) * X[i] + (t**3 - 2 * t**2 + t) * D * 1.1 * ta + (-2 * t**3 + 3 * t**2) * X[j] + (t**3 - t**2) * D * 1.1 * tb
+        X = np.concatenate([X[:i], N, X[j + 1:]]); y = np.concatenate([y[:i], np.linspace(y[i], y[j], m + 1), y[j + 1:]]); a = np.concatenate([a[:i], np.full(m + 1, a[j + 3]), a[j + 1:]]); C.log('raccourci', i * q, j * q, round(D))
     # abscisses refaites sur la courbe lissée, profils tous les PAS mètres
     L = np.r_[0, np.cumsum(np.hypot(*np.diff(X, axis=0).T))]; n = int(L[-1] / PAS); u = np.arange(n) * PAS; X = np.stack([np.interp(u, L, X[:, 0]), np.interp(u, L, X[:, 1])], 1); y = np.interp(u, L, y); a = a[np.minimum(np.searchsorted(L, u), len(a) - 1)]
     return X, y, a, pr
@@ -203,6 +212,16 @@ def main(out):
     droite = ch / 2 + 0.6 + 2.6 * dbl_                      # bord de plate-forme, à droite ; à gauche : l'autre chaussée comprise
     gauche = np.where(dbl_ > 0.02, ec + ch / 2 + 0.6 + 2.6 * dbl_, droite); gauche = np.maximum(gauche, droite)
     demi = lisser(np.minimum(DEMI, np.maximum(gauche + 14, 0.72 * ndimage.minimum_filter1d(np.minimum(ray, 3000), 15))), 60)
+    # ---------- les routes qui passent par-dessus : [abscisse, angle avec la nôtre, largeur, hauteur du tablier]
+    from shapely.geometry import LineString as Ligne; axe = Ligne(X); AU = []
+    for l, p in DESSUS:
+        if len(l) < 2 or np.hypot(*(l[-1, :2] - l[0, :2])) < 6: continue
+        e = Ligne(l[:, :2]).intersection(axe)
+        for pt_ in ([] if e.is_empty else [e] if e.geom_type == 'Point' else [w for w in getattr(e, 'geoms', []) if w.geom_type == 'Point']):
+            i = int(np.argmin(np.hypot(X[:, 0] - pt_.x, X[:, 1] - pt_.y))); k_ = int(np.argmin(np.hypot(l[:, 0] - pt_.x, l[:, 1] - pt_.y))); k_ = min(max(k_, 1), len(l) - 1); v = l[k_, :2] - l[k_ - 1, :2]; v /= np.hypot(*v) or 1; si = float(v @ dr[i])
+            if abs(si) < 0.4 or tun[i] or pont[i]: continue
+            z_ = l[k_, 2]; h_ = z_ - y[i] if np.isfinite(z_) and 4 < z_ - y[i] < 40 else 7.0; AU.append([round(i * PAS + float((np.array([pt_.x, pt_.y]) - X[i]) @ g[i]), 1), round(math.atan2(si, float(v @ g[i])), 3), round(max(4.0, nombre(p['largeur_de_chaussee'], 5) + 2.4), 1), round(float(np.clip(h_, 5.9, 22)), 1)])
+    AU.sort(); AU = [w for n_, w in enumerate(AU) if n_ == 0 or w[0] - AU[n_ - 1][0] > 7]; C.log('ponts par-dessus', len(AU))
     # ---------- morceau par morceau : relief, photo, arbres, maisons
     nk = math.ceil(n / KM); veg, bat = {}, {}
     pll = [C.ll(*X[min(n - 1, i)]) for i in range(0, n + 60, 60)]; Q = cases(pll, 0.006, 0.02); C.log('cases du bord', len(Q))
@@ -283,7 +302,7 @@ def main(out):
         z = zlib.compress(struct.pack('<IIff', len(A_), len(B_), *cc) + A_.tobytes() + B_.tobytes(), 9); E.append(z); ix.append([p, len(z)]); p += len(z)
     with open(f'{out}/decor.bin', 'wb') as f: f.write(b''.join(E))
     pl = lambda m, mn: [[int(i * PAS), int(j * PAS), round(float(fond[i:j].max())), round(float(X[(i + j) // 2][0])), round(float(X[(i + j) // 2][1])), num[(i + j) // 2]] for i, j in plages(m) if (j - i) * PAS >= mn]
-    J = dict(v=1, n=n, pas=PAS, km=KM, morceaux=nk, decor=ix, tunnels=pl(tun, 32), ponts=pl(pont, 48), arbres=sum(len(m[2]) for m in M), batiments=sum(len(m[3]) for m in M), rayonMin=round(float(ray[60:-60].min())), numeros=[[int(i * PAS), num[i]] for i in range(n) if i == 0 or num[i] != num[i - 1]])
+    J = dict(v=1, n=n, pas=PAS, km=KM, morceaux=nk, decor=ix, tunnels=pl(tun, 32), ponts=pl(pont, 48), arbres=sum(len(m[2]) for m in M), batiments=sum(len(m[3]) for m in M), dessus=AU, rayonMin=round(float(ray[60:-60].min())), numeros=[[int(i * PAS), num[i]] for i in range(n) if i == 0 or num[i] != num[i - 1]])
     json.dump(J, open(f'{out}/index.json', 'w'), separators=(',', ':')); C.log('fini', J['arbres'], J['batiments'], 'tunnels', len(J['tunnels']), 'ponts', len(J['ponts']))
     # contrôle : un plan et un profil
     im = Image.new('RGB', (1800, 1100), 'white'); q = ImageDraw.Draw(im); x0, x1, a0, a1 = X[:, 0].min(), X[:, 0].max(), X[:, 1].min(), X[:, 1].max(); e = min(1760 / (x1 - x0), 680 / (a1 - a0)); q.line([(20 + (p[0] - x0) * e, 20 + (p[1] - a0) * e) for p in X[::4]], fill=(200, 40, 30), width=2)
