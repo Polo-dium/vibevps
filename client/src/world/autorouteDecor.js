@@ -26,9 +26,9 @@ export function matiereChaussee() {
         float ec = vV.z, ch = vV.w, X = vV.x, s = vV.y, dbl = step(4.0, ec), autre = dbl * step(X, -0.5 * ec), x = mix(X, -(X + ec), autre), h = 0.5 * ch;
         float px = max(length(vec2(dFdx(X), dFdy(X))), 1e-3), ps = max(length(vec2(dFdx(s), dFdy(s))), 1e-3), n = max(1.0, floor(ch / 3.5 + 0.5)), lw = ch / n;
         // enrobé : gravillons de près, bandes de roulement plus sombres, reprises de chantier
-        float g = (rN(vec2(X, s) * 23.0) - 0.5) * (1.0 - smoothstep(0.02, 0.09, max(px, ps))), nn = rN(vec2(X * 0.35, s * 0.045 + autre * 40.0)), pl = step(0.72, rN(vec2(floor((x + h) / lw) * 7.3 + autre * 31.0, floor(s / 128.0) * 3.7)));
+        float g = (rN(vec2(X, s) * 38.0) - 0.5) * (1.0 - smoothstep(0.012, 0.06, max(px, ps))), nn = rN(vec2(X * 0.35, s * 0.045 + autre * 40.0)), pl = step(0.72, rN(vec2(floor((x + h) / lw) * 7.3 + autre * 31.0, floor(s / 128.0) * 3.7)));
         float vx = (fract((x + h) / lw) - 0.5) * lw, roul = smoothstep(0.55, 0.0, abs(abs(vx) - 0.85)) * step(abs(x), h);
-        vec3 c = vec3(0.128, 0.130, 0.137) * (0.92 + 0.22 * nn) * mix(1.0, 0.80, pl) * (1.0 - 0.13 * roul) * (1.0 + g * 0.9);
+        vec3 c = vec3(0.128, 0.130, 0.137) * (0.92 + 0.22 * nn) * mix(1.0, 0.80, pl) * (1.0 - 0.13 * roul) * (1.0 + g * 0.75);
         c = mix(c, vec3(0.165, 0.165, 0.168) * (0.94 + 0.16 * nn + g * 0.7), smoothstep(h + 0.15, h + 0.35, x) * dbl); // bande d'arrêt, plus claire
         float tpc = dbl * smoothstep(-h - 0.75, -h - 0.95, x) * (1.0 - vW.x) * (1.0 - vW.y); // terre-plein
         float bord = max(smoothstep(0.0, 0.25, X - vW.z), smoothstep(0.0, 0.25, -X - vW.w)) * (1.0 - vW.x) * (1.0 - vW.y);
@@ -131,6 +131,20 @@ export function* batirLot(T, s0, s1, au, sol) {
   }
   yield;
   return L;
+}
+
+const ENROBE = [0.17, 0.172, 0.18], HERBE = [0.20, 0.23, 0.115];
+/** les routes qui passent par-dessus, à leur vraie place : [abscisse, angle, largeur, hauteur] (index.json `dessus`) */
+export function* batirDessus(T, J, s0, s1, au, sol, L) {
+  for (const [s, an, w, h] of J.dessus ?? []) {
+    if (s < s0 || s >= s1 || T.tunnel(s) || T.pont(s)) continue; const a = au(s), p = a.p, c = Math.cos(an), n = Math.sin(an), q = (u, e, y) => a.P(u * n + e * c, y, u * c - e * n), g = Math.sign(n) > 0 ? 1 : -1; if (p.de < p.ga + 20) continue;
+    const u0 = -(p.ga + 7.5) / Math.abs(n), u1 = (p.dr + 7.5) / Math.abs(n), W = w / 2, b = h - 1.05, bo = (x0, x1, e0, e1, y0, y1, col, haut = col) => { const A = (u, e, y) => q(u * g, e, y); L.quad(A(x0, e0, y0), A(x1, e0, y0), A(x1, e0, y1), A(x0, e0, y1), col); L.quad(A(x1, e1, y0), A(x0, e1, y0), A(x0, e1, y1), A(x1, e1, y1), col); L.quad(A(x1, e0, y0), A(x1, e1, y0), A(x1, e1, y1), A(x1, e0, y1), col); L.quad(A(x0, e1, y0), A(x0, e0, y0), A(x0, e0, y1), A(x0, e1, y1), col); L.quad(A(x0, e0, y1), A(x1, e0, y1), A(x1, e1, y1), A(x0, e1, y1), haut); L.quad(A(x0, e1, y0), A(x1, e1, y0), A(x1, e0, y0), A(x0, e0, y0), [0.24, 0.24, 0.23]); };
+    bo(u0, u1, -W, W, b, h, BETON, ENROBE); for (const e of [-W, W - 0.12]) { bo(u0, u1, e, e + 0.12, h, h + 0.22, BETON2); for (const y of [0.5, 0.75, 1.0]) bo(u0, u1, e + 0.03, e + 0.09, h + y, h + y + 0.05, ACIER); }
+    const piles = [(p.dr + 1.6) / Math.abs(n), -(p.ga + 1.6) / Math.abs(n)]; if (p.ec - p.ch > 2.4) piles.push(-p.ec / 2 / Math.abs(n)); for (const u of piles) for (const e of w > 7 ? [-W * 0.55, W * 0.55] : [0]) bo(u - 0.35, u + 0.35, e - 0.45, e + 0.45, -1.2, b, BETON2); yield;
+    for (const [ub, sg] of [[u1, 1], [u0, -1]]) { // remblai d'approche : il redescend vers le terrain
+      let av = null; const N = 6; for (let k = 0; k <= N; k++) { const u = ub + sg * k * 13, d = u * Math.abs(n), dd = Math.max(-p.de + 2, Math.min(p.de - 2, d)), y0 = sol(s, dd, p) - p.y, y = Math.max(y0 + 0.1, h - (k * 13) * 0.075 * (k ? 1 : 0)), t = Math.max(0, y - y0) * 1.5 + 0.6, A = (e, yy) => q(u * g, e, yy), R = [A(-W - t, y0 - 0.5), A(-W, y), A(W, y), A(W + t, y0 - 0.5)]; if (av) { const V = sg > 0 ? [av, R] : [R, av]; for (let j = 0; j < 3; j++) L.quad(V[0][j], V[1][j], V[1][j + 1], V[0][j + 1], j === 1 ? ENROBE : HERBE); } else L.quad(...(sg > 0 ? [R[3], R[0], R[1], R[2]] : [R[0], R[3], R[2], R[1]]), BETON2); av = R; if (y <= y0 + 0.15 && k) break; } }
+    yield;
+  }
 }
 
 /** tubes d'un kilomètre (un par chaussée), et têtes de béton là où l'on entre ou sort */

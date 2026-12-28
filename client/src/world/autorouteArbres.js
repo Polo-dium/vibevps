@@ -37,7 +37,7 @@ export function creerArbres(ctx, { G, mettre, renderer, palier }) {
     const [ox, oy, oz] = M.O, max = PLAFOND[palier()] ?? 1500, n = Dc.arbres.length / 4, L = new Float32Array(Math.min(n, max) * N), p = {}; let m = 0, f = 0, e = 0; const saut = n > max ? max / n : 1;
     const solDe = (s, d) => { T.a(s, p); if (Math.abs(d) < p.de - 2) return T.sol(s, d, p); const x = p.x - p.tz * d, z = p.z + p.tx * d; return autour(x, z) ?? T.sol(s, Math.sign(d) * (p.de - 1), p); };
     for (let i = 0; i < n && m < L.length / N; i++) {
-      if ((i & 63) === 63) yield; const s = M.s0 + Dc.arbres[i * 4], d = Dc.arbres[i * 4 + 1], h = Dc.arbres[i * 4 + 2], c = Dc.arbres[i * 4 + 3], v = hash(M.k * 4096 + i, 5); if (Math.abs(d) > 70 && v > saut) continue; if (s > T.fin) continue;
+      if ((i & 63) === 63) yield; const s = M.base + Dc.arbres[i * 4], d = Dc.arbres[i * 4 + 1], h = Dc.arbres[i * 4 + 2], c = Dc.arbres[i * 4 + 3], v = hash(M.k * 4096 + i, 5); if (Math.abs(d) > 70 && v > saut) continue; if (s > M.s1 || s < M.s0 || (M.massif && Math.abs(d) > T.de[Math.round(s / T.pas)] - 1)) continue; // (dans le massif de Chamonix, montagne.js plante déjà les siens)
       const y = solDe(s, d); if ((T.fl[Math.round(s / T.pas)] & PONT) && y + h > p.y - 2 && Math.abs(d + p.ec / 2) < p.ga + 6) continue;
       const q = Math.max(0.55, Math.min(5, h / (c ? 7.4 : 6.6))); L.set([p.x - p.tz * d, y - 0.15, p.z + p.tx * d, q, c ? q ** 0.8 * 0.72 : q ** 0.85 * (0.85 + v * 0.3), c, hash(M.k * 4096 + i, 9)], m++ * N); if (c) e++; else f++;
     }
@@ -47,7 +47,7 @@ export function creerArbres(ctx, { G, mettre, renderer, palier }) {
       for (let i = 0; i < m; i++) { if ((i & 255) === 255) yield; const o = i * N; if (L[o + 5] !== ever) continue; teinte(ever, L[o + 6]); poser(im, j++, L[o + 4] * (ever ? 1.05 : 1), L[o + 3] * 0.98, L[o] - ox, L[o + 1] - oy, L[o + 2] - oz); }
       im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 820); im.name = `autoroute-bois-${ever}`; mettre(M.g, im); im.updateMatrixWorld(true); yield;
     }
-    const B = Dc.maisons, nb = B.length / 10; if (nb && !(ctx.couronne && Math.max(Math.abs(ox), Math.abs(oz)) < 16000)) {
+    const B = Dc.maisons, nb = B.length / 10; if (nb && !M.massif && !(ctx.couronne && Math.max(Math.abs(ox), Math.abs(oz)) < 16000)) {
       const clo = []; for (let i = 0; i < nb; i++) if (B[i * 10 + 6] === 1 && B[i * 10 + 2] > 13) clo.push(i);
       const im = maisons(nb + clo.length), iT = im.geometry.attributes.iT.array, X = [(M.s0 + M.s1) / 2]; void X; let k = 0; const [cx, cz] = M.centre(Dc);
       const une = (x, z, Lg, l, a, h, pente, r, g, b) => { const c = Math.cos(a), s = Math.sin(a); let y = 1e9; for (const [u, v] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { const px = x + (u * Lg * c - v * l * s) / 2, pz = z + (u * Lg * s + v * l * c) / 2; y = Math.min(y, M.hauteur(px, pz)); } const m4 = im.instanceMatrix.array, o = k * 16; m4.fill(0, o, o + 16); m4[o] = c; m4[o + 2] = s; m4[o + 5] = 1; m4[o + 8] = -s; m4[o + 10] = c; m4[o + 12] = x - ox; m4[o + 13] = y - 0.6 - oy; m4[o + 14] = z - oz; m4[o + 15] = 1; iT.set([Lg, h + 0.6, l, pente], k * 4); im.instanceColor.array.set([r / 255, g / 255, b / 255], k * 3); k++; };
@@ -66,7 +66,7 @@ export function creerArbres(ctx, { G, mettre, renderer, palier }) {
   let ux = 1e9, uz = 1e9;
   return {
     maj(T, morceaux, decor, J, autour, { ms, occupe, p }) {
-      if (decor) for (const M of morceaux.values()) if (M.pret && M.aPlanter) {
+      if (decor) for (const M of morceaux.values()) if (M.pret && M.aPlanter && ((M.attend ??= performance.now()) < performance.now() - 8000 || !ctx.alpes.montre || [[0, 0], [600, 600], [-600, 600], [600, -600], [-600, -600]].every(([a, b]) => ctx.alpes.fin(M.O[0] + a, M.O[2] + b)))) { // (les versants d'abord : semés sur le relief de loin, les arbres flottaient)
         M.aPlanter = false; const [d, l] = J.decor[M.k] ?? [0, 0]; if (!l) continue;
         const o2 = {}; M.hauteur = (x, z) => { const o = T.projeter(x, z, 205, null, o2); return o && Math.abs(o.d) < o.p.de - 2 ? T.sol(o.s, o.d, o.p) : autour(x, z) ?? M.O[1]; };
         const i0 = M.k * T.km, ic = i0 + ((Math.min(T.n - 1, i0 + T.km) - i0 + 1) >> 1); M.centre = () => [T.xz[ic * 2], T.xz[ic * 2 + 1]];

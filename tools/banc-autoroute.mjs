@@ -14,7 +14,11 @@ await page.addInitScript((p) => { for (const [k, v] of Object.entries({ lyon_qua
 await page.goto(`${URL}/?debug&nocadre&noclips&meteo=${arg('meteo', 'clair')}${VILLE === 'lyon' ? '' : `&ville=${VILLE}`}&arrivee=autoroute${arg('query', '') ? `&${arg('query', '')}` : ''}`);
 await page.fill('input[placeholder="Ton pseudo"]', `Auto${Date.now() % 1e6}`, { timeout: 60000 }); await page.click('#name-go', { noWaitAfter: true, timeout: 120000 });
 for (let k = 0; ; k++) { await page.waitForTimeout(1000); const e = await page.evaluate(() => [window.__game?.ctx?.autoroute?.etat ?? null, window.__game?.ctx?.alpes?.etat ?? null, window.__game?.ctx?.ville ?? null, window.__game?.ctx?.autoroute?.erreur ?? null]); if (e[0] === 'pret' || e[0] === 'echec') break; if (k % 15 === 14) dit('attente', JSON.stringify(e)); if (k > 240) throw new Error('trop long'); } dit('route prête', JSON.stringify(await page.evaluate(() => window.__game.ctx.autoroute.stats())));
+for (let k = 0; k < 40 && !(await page.evaluate(() => !!window.__game.controls.vehicle)); k++) await page.waitForTimeout(500); // (arrivée par défaut)
+if (!a('passages')) await page.evaluate(() => { window.__game.ctx.autoroute.passage.passe = 9; });
 if (a('nuit')) await page.evaluate(() => { globalThis.__forcePhase = 0.75; }); else await page.evaluate((p) => { globalThis.__forcePhase = p; }, Number(arg('phase', '0.2')));
+if (!a('hud')) await page.addStyleTag({ content: 'body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}' });
+if (a('couronne')) for (let k = 0; k < 120; k++) { const e = await page.evaluate(() => { const c = window.__game.ctx.couronne; c?.charger?.(); globalThis.__orBudget = 1; return [c?.etat, c?.stats?.().file]; }); if (e[0] === 'pret' && !e[1]) { dit('pays de Lyon prêt'); break; } await page.waitForTimeout(1000); }
 const L = arg('lieux', '').split(',').filter(Boolean);
 for (const [n, l] of L.entries()) {
   const [s, d = '0', vue = 'r'] = l.split(':');
@@ -35,7 +39,7 @@ const PI = arg('pilote', ''); if (PI) for (const s0 of PI.split(',').map(Number)
       const vise = T.a(o.s + sens * (12 + V * 0.55), {}), dv = sens > 0 ? 1.75 : -vise.ec - 1.75, tx = vise.x - vise.tz * dv, tz = vise.z + vise.tx * dv, cap = Math.atan2(-(tx - c.position.x), -(tz - c.position.z)); let e = cap - v.heading; e = Math.atan2(Math.sin(e), Math.cos(e));
       // rayon devant : on lève le pied
       const p2 = T.a(o.s + sens * (30 + V * 1.6), {}); let da = Math.atan2(p2.tz, p2.tx) - Math.atan2(o.p.tz, o.p.tx); da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da))); const lim = da > 0.02 ? Math.sqrt((30 * (30 + V * 1.6)) / da) : 999; const gaz = V < lim ? 1 : 0, fr = V > lim * 1.04 ? 1 : 0;
-      c.setPedals?.(gaz, fr); c.setTouchMove?.(-Math.max(-1, Math.min(1, e * 5)), 0); c.update(dt); for (const f of g.ctx.updatables) f(dt); await (k % 30 === 29 ? new Promise((r) => setTimeout(r, 0)) : null);
+      c.setPedals?.(gaz, fr); g.state.pointerLocked = true; g.state.overlayOpen = false; c.setTouchMove?.(0, -Math.max(-1, Math.min(1, e * 6))); c.update(dt); for (const f of g.ctx.updatables) f(dt); await (k % 30 === 29 ? new Promise((r) => setTimeout(r, 0)) : null);
       const w = Math.hypot(c.vehicle?.vx ?? 0, c.vehicle?.vz ?? 0); if (avant != null && avant - w > 3) chocs++; avant = w; vm = Math.max(vm, w); dmax = Math.max(dmax, Math.abs(o.d - (sens > 0 ? 1.75 : -o.p.ec - 1.75))); const h = c.position.y - T.chaussee(o.d, o.p); sol = Math.max(sol, Math.abs(h)); if (k % 120 === 0) J.push([Math.round(o.s), Math.round(w * 3.6), +o.d.toFixed(1), +h.toFixed(2), T.tunnel(o.s) ? 'T' : T.pont(o.s) ? 'P' : '']);
     }
     c.setPedals?.(0, 0); c.setTouchMove?.(0, 0); return { km: +((A.s - s0 * 1000) / 1000).toFixed(2), vmax: Math.round(vm * 3.6), chocs, ecartMax: +dmax.toFixed(1), solMax: +sol.toFixed(2), J };

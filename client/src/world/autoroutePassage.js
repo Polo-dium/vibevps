@@ -9,9 +9,11 @@ import { passable, teinteDe, DEUX_ROUES } from './machine.js';
 import { EN } from '../i18n.js';
 
 const CLE = 'lyon_autoroute', T_ = (fr, en) => (EN ? en : fr), PORTE = 'autoroute';
+/** page ouverte en arrivant par la route (lu dès le chargement du module : voyage.js retire `arrivee` de l'adresse) */
+export const PAR_LA_ROUTE = new URLSearchParams(globalThis.location?.search ?? '').get('arrivee') === PORTE;
 
 export function createPassage(ctx, { controls }) {
-  const A = ctx.autoroute, monde = A.monde, arrive = new URLSearchParams(location.search).get('arrivee') === PORTE;
+  const A = ctx.autoroute, monde = A.monde, arrive = PAR_LA_ROUTE;
   const adresse = (vers) => { const q = new URLSearchParams(location.search); for (const k of ['cadre', 'ville', 'arrivee', 'raccord']) q.delete(k); if (vers !== 'lyon') q.set('ville', vers); q.set('arrivee', PORTE); return `?${q}`; };
   const V = voitureArrivee(ctx), S = { demande: null, pret: false, passe: 0, V, adresse };
   /** machine au volant qui peut changer de page (voiture de l'atelier ou moto) */
@@ -27,7 +29,8 @@ export function createPassage(ctx, { controls }) {
   function poser(e) {
     const vF = e.vF ?? 0, av = Math.min(0.4, Math.max(0, (Date.now() - (e.date ?? Date.now())) / 1000)), s = Math.max(A.debut + 5, Math.min(A.fin - 5, e.s + vF * av)); A.immediat(s, vF < 0 ? -1 : 1);
     const q = A.point(s, e.d ?? 0, 1), p = q.p, vL = e.vL ?? 0;
-    const car = V.entrer({ type: e.type ?? 'coupe', teinte: e.teinte, tp: e.tp }, { x: q.x, y: q.y, z: q.z, yaw: q.cap + (e.dh ?? 0), vx: p.tx * vF - p.tz * vL, vz: p.tz * vF + p.tx * vL, vF: Math.abs(vF) }); if (e.chrono) ctx.chronoChamonix?.reprendre?.(e.chrono); return car;
+    A.sousTerre = A.T.tunnel(s); A.sur = true; A.ici = p; // (dans un tunnel : posé sur la chaussée, pas sur la montagne)
+    const car = V.entrer({ type: e.type ?? 'coupe', teinte: e.teinte, tp: e.tp }, { x: q.x, y: q.y, z: q.z, yaw: q.cap + (e.dh ?? 0), vx: p.tx * vF - p.tz * vL, vz: p.tz * vF + p.tx * vL, vF: Math.abs(vF) }); if (car && Math.abs(vF) > 15) car.longue = 1; if (e.chrono) ctx.chronoChamonix?.reprendre?.(e.chrono); return car;
   }
   S.poser = poser; S.releve = releve;
   /** départ direct sur la route : { type, teinte, s, d, vF } */
@@ -49,7 +52,7 @@ export function createPassage(ctx, { controls }) {
   cadre.sur('pret', (m) => { if (S.demande && (m.search ?? '') === adresse(S.demande)) S.pret = true; });
   /** quelle page vient ensuite ? { vers, demander, passer, force } — s, sens */
   S.prochain = (s, sens) => {
-    const L = A.debutLyon ?? 0, F = A.T.fin, M = F - (A.longMassif ?? 14000);
+    const L = 4448, F = A.fin, M = A.massif ?? F - 14400;
     if (monde === 'lyon') return sens > 0 && s > A.debut + 250 ? { vers: 'ciel', passer: s > A.debut + 2200, force: s > A.debut + 5200 } : null;
     if (monde === 'chamonix') return sens < 0 && s < M + 4000 ? { vers: 'ciel', passer: s < M - 1500, force: s < M - 4500 } : null;
     return sens > 0 ? (s > F - 80000 ? { vers: 'chamonix', passer: s > M - 26000, force: s > M - 3000 } : null) : s < 62000 ? { vers: 'lyon', passer: s < L + 21000, force: s < L + 3500 } : null;

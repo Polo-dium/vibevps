@@ -39,14 +39,15 @@ export const arriveeDe = (J, fin) => { const i = J.numeros.findIndex((n) => n[1]
 export function createChronoChamonix(ctx, { controls, submitScore }) {
   const A = ctx.autoroute, monde = A.monde; let P = null, FIN = 0, rec = null, hud = null, el = null, tHud = 0, avantS = null, aPhoto = null, entree = 0;
   const C = { phase: 'repos', ms: 0, next: 0, splits: [], type: null, cat: 'auto', photos: [] };
-  const charger = async () => { await A.charger(); if (!P && A.J) { P = passages(A.J, A.T.fin); FIN = arriveeDe(A.J, A.T.fin); } return !!P; };
+  const charger = async () => { await A.charger(); if (!P && A.J) { P = passages(A.J, A.T.fin); FIN = arriveeDe(A.J, A.T.fin) - 60; } return !!P; };
   const lireRec = () => { try { rec = JSON.parse(localStorage.getItem(CLES[C.cat]) || 'null'); } catch { rec = null; } };
   const garderPhotos = () => { try { sessionStorage.setItem('lyon_a40_photos', JSON.stringify(C.photos)); } catch { /* sans photos */ } };
 
   function afficher(on) {
-    if (!on) { hud?.remove(); hud = null; return; } if (hud) return; hud = document.createElement('div'); hud.id = 'chrono-a40';
-    hud.style.cssText = 'position:fixed;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:24;padding:6px 14px;border-radius:12px;background:rgba(10,18,30,.72);color:#fff;font:600 13px system-ui,sans-serif;text-align:center;display:flex;gap:12px;align-items:center;white-space:nowrap;pointer-events:none';
+    document.body.classList.toggle('chrono-a40', on); if (!on) { hud?.remove(); hud = null; return; } if (hud) return; hud = document.createElement('div'); hud.id = 'chrono-a40';
+    hud.style.cssText = 'position:fixed;left:50%;top:max(42px,calc(env(safe-area-inset-top) + 34px));transform:translateX(-50%);z-index:24;padding:6px 14px;border-radius:12px;background:rgba(10,18,30,.72);color:#fff;font:600 13px system-ui,sans-serif;text-align:center;display:flex;gap:12px;align-items:center;white-space:nowrap;pointer-events:none';
     hud.innerHTML = '<span data-noi18n style="font:800 22px ui-monospace,monospace"></span><span style="display:flex;flex-direction:column;line-height:1.25;text-align:left"><span></span><span style="opacity:.75;font-size:12px"></span></span><button title="Abandonner" style="pointer-events:auto;border:0;border-radius:8px;background:#ffffff22;color:#fff;font:700 14px system-ui;padding:4px 9px">✕</button>';
+    if (!document.getElementById('style-a40')) document.head.append(Object.assign(document.createElement('style'), { id: 'style-a40', textContent: 'body.chrono-a40 #intro-mission{display:none!important}' }));
     document.body.append(hud); const s = hud.querySelectorAll('span'); el = { t: s[0], a: s[2], b: s[3] }; hud.querySelector('button').onclick = (e) => { e.stopPropagation(); abandonner(); };
   }
   function abandonner(texte) { if (C.phase === 'repos') return; C.phase = 'repos'; afficher(false); ctx.guide?.stop?.(); ctx.notify?.(texte ?? T_('Chrono abandonné. La route, elle, continue !', 'Run abandoned. The road goes on!'), 4000); }
@@ -88,7 +89,7 @@ export function createChronoChamonix(ctx, { controls, submitScore }) {
     if (C.phase === 'grille') { if (!v) { if (Math.hypot(p.x - C.x0, p.z - C.z0) > 25) abandonner(); } else if (Math.hypot(p.x - C.x0, p.z - C.z0) > 2) C.phase = 'course'; el.t.textContent = fmt(0); el.a.textContent = T_('🏁 Dès que tu roules', '🏁 As soon as you move'); el.b.textContent = rec?.best ? `record ${fmt(rec.best)}` : ''; return; }
     C.ms += reel; if (v?.plane || controls.flying || controls.skydiving) return abandonner(T_('En l’air, ça ne compte plus : chrono abandonné.', 'Flying does not count: run abandoned.'));
     if (A.sur) {
-      if (entree) { entree = 0; ctx.guide?.stop?.(); } const s = A.s; if (avantS != null && Math.abs(s - avantS) > 900) return abandonner(T_('Téléporté : chrono abandonné.', 'Teleported: run abandoned.'));
+      if (entree) { entree = 0; ctx.guide?.stop?.(); } const s = A.s; if (avantS != null && Math.abs(s - avantS) > 900 && !globalThis.__chronoLibre) return abandonner(T_('Téléporté : chrono abandonné.', 'Teleported: run abandoned.'));
       if (avantS != null) { P.forEach((q, k) => { if (avantS < q.photo && s >= q.photo && !C.photos[k]) aPhoto = k; }); while (C.next < P.length && s >= P[C.next].s) franchir(P[C.next]); if (s >= FIN && C.next >= P.length) return arriver(); } avantS = s;
     }
     if ((tHud -= dt) <= 0) { tHud = 0.1; const q = P[C.next], s = A.sur ? A.s : null, but = q?.s ?? FIN; el.t.textContent = fmt(C.ms); el.a.textContent = s == null ? T_('Rejoins l’autoroute', 'Get to the motorway') : `${q?.nom ?? 'Chamonix'} · ${((but - s) / 1000).toFixed(1).replace('.', ',')} km`; el.b.textContent = `${s == null ? '' : `Chamonix ${Math.max(0, Math.round((FIN - s) / 1000))} km`}${rec?.best ? ` · record ${fmt(rec.best)}` : ''}`; }
