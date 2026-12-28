@@ -1,3 +1,4 @@
+import { creerHorloge } from './escorte.js';
 import * as THREE from 'three';
 import { hashColor, makeGlowSprite } from '../world/utils.js';
 import { buildHuman } from '../world/human.js';
@@ -19,6 +20,7 @@ import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { poseSculpte } from '../world/emotesPose.js';
 
+const DELAI_VOL = 0.19; // (avions : l'instant exact est connu, on lisse mieux)
 const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
@@ -285,12 +287,13 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
       r.perks = pk ?? 0; // 1 = pied léger, 2 = fantôme (arène)
+      if (veh !== 2 || !tv) r.horloge = null;
       r.buffer.push({
-        t: now, p: [x, y, z], ry,
+        t: veh === 2 && tv ? (r.horloge ??= creerHorloge())(tv, now) : now, p: [x, y, z], ry,
         veh: veh ?? 0, vry: vry ?? 0, mus: mus ?? 0,
         vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, wpn: wpn ?? 0, cr: cr ?? 0, ln: ln ?? 0,
         eq: eq ?? 0, vt: vt ?? 0, vc: vc ?? 0, em: em ?? 0,
@@ -305,7 +308,6 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     const nowSec = performance.now() / 1000;
     const frameDt = Math.min(0.1, nowSec - lastFrame);
     lastFrame = nowSec;
-    const renderTime = nowSec - INTERP_DELAY;
 
     // La nuit, les autres joueurs luisent de leur couleur (émissif, pas de
     // vraie lumière) : repérables dans les rues sombres, comme en néon.
@@ -345,6 +347,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const buf = r.buffer;
       if (buf.length === 0) continue;
       let a = buf[0], b = buf[buf.length - 1];
+      const vole = b.veh === 2, renderTime = nowSec - (vole ? DELAI_VOL : INTERP_DELAY);
       for (let i = buf.length - 1; i >= 0; i--) {
         if (buf[i].t <= renderTime) {
           a = buf[i];
@@ -353,7 +356,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         }
       }
       const span = b.t - a.t;
-      const alpha = span > 0 ? Math.min(1, (renderTime - a.t) / span) : 1;
+      const alpha = span > 0 ? Math.min(vole && span < 0.4 ? 2.5 : 1, (renderTime - a.t) / span) : 1; // (en vol, on prolonge un peu plutôt que de s'arrêter net)
       const g = r.human.group;
       g.position.set(
         a.p[0] + (b.p[0] - a.p[0]) * alpha,
@@ -649,13 +652,27 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     return out;
   }
 
+  // joueurs en vol (world/escorte.js) : position affichée de près, prolongée de loin ; vitesse mesurée sur 0,4 s au moins
+  function enVol(seul) {
+    const out = [], now = performance.now() / 1000;
+    for (const [id, r] of remotes) {
+      if (seul != null && id !== seul) continue;
+      const B = r.buffer, b = B[B.length - 1]; if (b?.veh !== 2) continue;
+      let i = B.length - 1; while (i > 0 && b.t - B[i].t < 0.4) i--; const a = B[i], dt = b.t - a.t; if (a.veh !== 2) continue;
+      const v = dt > 0.05 ? b.p.map((x, k) => (x - a.p[k]) / dt) : [0, 0, 0], age = Math.min(4, Math.max(0, now - b.t)), g = r.human.group;
+      const p = age > 0.6 ? b.p.map((x, k) => x + v[k] * age) : [g.position.x, g.position.y, g.position.z];
+      out.push({ id, nom: r.name, p, v, cap: b.vry, tangage: b.vpx, roulis: b.vrz, vjet: b.vjet });
+    }
+    return out;
+  }
+  const nom = (id) => remotes.get(id)?.name;
   const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const vehicules = () => { const l = []; for (const [id, r] of remotes) { const b = r.buffer[r.buffer.length - 1]; if (b?.veh > 0 && !(b.eq & 192)) l.push({ id, name: r.name, pos: r.human.group.position, veh: b.veh, vjet: b.vjet }); } return l; }; // (missiles guidés)
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules };
+  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom };
 }
 
 const ONE3 = [1, 1, 1];

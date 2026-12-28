@@ -26,7 +26,7 @@ const POSTURE = { bas: 0.62, recul: -0.33, dos: -0.86, tete: 0.02, pieds: { l: [
 
 const promesses = {};
 export function chargerF1(quoi) {
-  return (promesses[quoi] ??= chargerGlb(`/voitures/f1-${quoi}.glb`).catch((e) => { console.warn('🏎️ Formule 1 non chargée :', e?.message); promesses[quoi] = null; return null; }));
+  return (promesses[quoi] ??= chargerGlb(`/voitures/f1-2-${quoi}.glb`).catch((e) => { console.warn('🏎️ Formule 1 non chargée :', e?.message); promesses[quoi] = null; return null; }));
 }
 
 // laque et carbone : PBR au palier Élevé ; ailleurs, vernis qui renvoie le ciel sur ce qui est peint

@@ -75,7 +75,7 @@ function exposer(ctx, o) {
       ctx.colliders.remove?.(V.box);
       ctx.rangerArme?.();
       car = {
-        heading: V.yaw, speed: 0, thirdPerson: true, kind: TYPE,
+        heading: V.yaw, speed: 0, thirdPerson: true, kind: TYPE, v8: TYPE === 'f1' && o.teinte === F1_ROUGE,
         maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: S.progressif, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn, brake: S.brake,
         halfL: hl, halfW: S.W * K / 2, eye: carEye(TYPE), rig: lerig(),
       };

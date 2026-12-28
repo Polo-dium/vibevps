@@ -20,8 +20,8 @@ if(process.argv.includes('--leclerc')){await fait(S+'/leclerc.glb',['caisse','to
 if(process.argv.includes('--cockpit-tigre')){await fait(S+'/tigre-cockpit.glb',['cuve','manche','pas','siege'].map(n=>[n,n]),2048,1024);process.exit()}
 if(process.argv.includes('--cockpit')){await fait(S+'/rafale-cockpit.glb',['cuve','manche','manette','siege'].map(n=>[n,n]),2048,1024);process.exit()}
 if(process.argv.includes('--ak')){await fait(S+'/ak.glb',['corps','levier','chargeur'].map(n=>[n,n]),2048,1024);await fait(S+'/ak-loin.glb',[['loin','corps'],['chargeur_loin','chargeur']],512,256);await fait(S+'/balle.glb',[['douille','douille'],['ogive','ogive']],256,256);process.exit()}
-if(process.argv.includes('--f1')){for(const n of ['azur','rouge'])if(fs.existsSync(`${E}/${n}.P`)){await fait(`${S}/f1-${n}.glb`,[[n,'caisse']],2048,1024);await fait(`${S}/f1-${n}-loin.glb`,[[n+'_loin','caisse']],1024,512)}
- await fait(S+'/f1-pieces.glb',['roueAv','roueAr','baquet','volant'].map(n=>[n,n]),1024,512);process.exit()}
+if(process.argv.includes('--f1')){for(const n of ['azur','rouge'])if(fs.existsSync(`${E}/${n}.P`)){await fait(`${S}/f1-2-${n}.glb`,[[n,'caisse']],2048,1024);await fait(`${S}/f1-2-${n}-loin.glb`,[[n+'_loin','caisse']],1024,512)}
+ await fait(S+'/f1-2-pieces.glb',['roueAv','roueAr','baquet','volant'].map(n=>[n,n]),1024,512);process.exit()}
 if(process.argv.includes('--gt')){await fait(S+'/gt.glb',['caisse','vitres','roue','garniture'].map(n=>[n,n]),2048,1024);await fait(S+'/gt-loin.glb',[['caisse_loin','caisse']],1024,512);process.exit()}
 await fait(S+'/hypersportive.glb',[['caisse','caisse'],['roueAv','roueAv'],['roueAr','roueAr']],2048,1024);
 await fait(S+'/hypersportive-loin.glb',[['caisse_loin','caisse']],1024,512);

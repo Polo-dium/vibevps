@@ -23,7 +23,7 @@ export const ACTIONS = [
     ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
-    ['KeyX', 'Construire (zombies) / wingsuit (montagne)'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
+    ['KeyX', 'Construire (zombies) / wingsuit (montagne) / rejoindre un joueur en vol'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
     ['Tab', 'Tableau des scores (arène)'],
   ]],
   ['Ville', [
@@ -205,6 +205,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" data-voyage="bron">✈️ Aérodrome de Bron</button>
           <button type="button" class="ghost" data-voyage="fort">🛡️ Base du Mont Thou</button>
           <button type="button" class="ghost" id="keys-exercice">⚔️ Exercice aérien</button>
+          <button type="button" class="ghost" id="keys-escorte">🤝 Rejoindre en vol</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
           ${/[?&]ville=chamonix/.test(location.search) ? '<button type="button" class="ghost" id="keys-cristaux">💎 Carnet des cristaux</button>' : ''}
@@ -227,6 +228,7 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-boite').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:boite')); };
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
+    overlay.querySelector('#keys-escorte').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:escorte')); };
     overlay.querySelector('#keys-exercice').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:exercice')); };
     overlay.querySelector('#keys-ville').onclick = () => {
       const q = new URLSearchParams(location.search);
