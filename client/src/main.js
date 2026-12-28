@@ -3476,7 +3476,8 @@ async function boot() {
     banc?.marque('autres joueurs et PNJ');
     if (banc?.upd) {
       for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }
-    } else banc.animer(dt);
+    } else if (banc.animer) banc.animer(dt);
+    else for (const u of ctx.updatables) u(dt); // (la mesure de fluidité, hors de son tour : elle plantait la boucle depuis l'arrivée de la boîte noire)
     if (mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     banc?.marque('animations du monde');
 
