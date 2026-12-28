@@ -10,6 +10,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/panoramax/releve.py
+      - run: python3 tools/panoramax/apercu.py
       - uses: actions/upload-artifact@v4
         with: { name: releve-photos, path: out }
