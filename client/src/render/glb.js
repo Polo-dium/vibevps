@@ -31,6 +31,12 @@ export function reparer(geo) {
   }
 }
 
+/** fichier → scène du modèle (os compris) */
+export async function chargerScene(url) {
+  const g = await (await outil()).loadAsync(url);
+  g.scene.traverse((o) => { if (o.isMesh) reparer(o.geometry); });
+  return g.scene;
+}
 /** fichier → { nom : maillage } */
 export async function chargerGlb(url) {
   const g = await (await outil()).loadAsync(url), m = {};
