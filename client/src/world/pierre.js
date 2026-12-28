@@ -38,17 +38,19 @@ export function geoPierre(mineral) {
   const g = mergeGeometries(L); g.computeBoundingSphere(); faites.set(mineral, g); return g;
 }
 
-// où elle se pose : [demi-épaisseur en x, v (hauteur), u (vers la pointe), rayon], des deux côtés
+// où elle se pose : [demi-épaisseur en x, v (hauteur), u (vers la pointe), rayon], des deux côtés ; au talon de la lame
+// quand la main couvre la garde, sinon on ne la verrait jamais à la première personne
 const PLACES = {
-  couteau: [0.0168, -0.027, 0.0935, 0.0105], papillon: [0.0078, 0.0076, 0.078, 0.0068], karambit: [0.0035, -0.002, 0.06, 0.0092],
-  epee: [0.0165, 0, 0.0925, 0.0135], dagues: [0.0095, 0, 0.051, 0.0112],
+  couteau: [0.0032, -0.027, 0.1185, 0.0115], papillon: [0.0026, 0, 0.1045, 0.0082], karambit: [0.0035, -0.002, 0.06, 0.0092],
+  epee: [0.0165, 0, 0.0925, 0.0135], dagues: [0.0042, 0, 0.0815, 0.0112],
 };
 export function poserPierre(modele, id) {
   const P = PLACES[id]; if (!P || !modele) return modele;
   for (const hote of id === 'dagues' ? modele.children.slice(0, 2) : [modele]) {
     const G = new THREE.Group(); G.name = 'pierre'; G.visible = false;
     for (const s of [-1, 1]) { const o = new THREE.Mesh(new THREE.BufferGeometry(), matiereCristal()); o.position.set(s * P[0], P[1], -P[2]); o.rotation.y = (s * Math.PI) / 2; o.scale.setScalar(P[3]); o.userData.noShadow = true; o.name = 'pierre-serti'; G.add(o); }
-    hote.add(G);
+    const lame = hote.userData.papillon?.lame; // (le papillon : sur la lame, qui tourne)
+    if (lame) { G.position.copy(lame.position).negate(); lame.add(G); } else hote.add(G);
   }
   return modele;
 }

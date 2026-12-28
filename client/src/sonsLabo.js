@@ -278,6 +278,7 @@ for (const [id, [, texte]] of Object.entries(TEXTES_CANUTS)) bouton(s, texte.len
 
 // --- LES CRISTAUX DE CHAMONIX
 s = section('💎 Les cristaux de Chamonix', 'Burin, four et cristaux : enregistrements CC0. Puis les répliques de Séraphine (timbre de Josette).');
+['coutelier : petit marteau', 'coutelier : lime', 'coutelier : la pierre se cale'].forEach((n, k) => bouton(s, n, () => audio.sertir(k)));
 ['1er coup', '2e coup', '3e coup'].forEach((n, k) => bouton(s, `burin, ${n}`, () => audio.burin(k)));
 bouton(s, 'burin, à côté', () => audio.burin(1, false)); bouton(s, 'le four s’ouvre', () => audio.fourOuvre()); bouton(s, 'la pointe sort', () => audio.cristal()); bouton(s, 'un éclat repéré', () => audio.eclat());
 for (const [id, [, texte]] of Object.entries(TEXTES_CRISTAUX)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`cristaux/${id}`).then(() => audio.voix(`cristaux/${id}`)); });

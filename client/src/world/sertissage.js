@@ -12,7 +12,7 @@ import { LAMES, PRIX, pierreDe, rangLame } from '../../../shared/sertissage.js';
 import { buildWeaponModel } from '../player/weaponModels.js';
 import { majPierre, poserPierre } from './pierre.js';
 
-const VITESSE = 1.35, TRAVAIL = 4.6, PERLES = ['⚪', '🟤', '🌸', '🌀'];
+const VITESSE = 1.65, TRAVAIL = 2.7, PERLES = ['⚪', '🟤', '🌸', '🌀'];
 const T = (f, e) => (EN ? e : f);
 /** `poste` = [x, z] du vendeur, `porte` = { x, z, feuille (groupe qui pivote), lueur (matière de la lucarne) } */
 export function creerSertissage(K, vendeur, { poste, porte, comptoir }) {
