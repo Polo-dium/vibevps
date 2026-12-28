@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { AOPass } from './ao.js';
-import { AgrandirPass, MemoirePass } from './agrandir.js';
+import { AgrandirPass } from './agrandir.js';
 
 // RENDU « CINÉ » (palier Élevé uniquement) : la scène passe par un
 // composeur au lieu d'aller droit à l'écran.
@@ -214,9 +214,7 @@ class ScenePass extends Pass {
     renderer.autoClear = false; // (un seul effacement, comme RenderPass)
     renderer.setRenderTarget(this.target);
     renderer.clear();
-    this.memoire?.trembler(this.target.width, this.target.height); // (agrandir.js)
     renderer.render(this.scene, this.camera);
-    this.memoire?.reposer();
     renderer.autoClear = autoClear;
     if (this.handoff?.enabled) { this.handoff.source = this.target; return; }
     this.copy.material.uniforms.tDiffuse.value = this.target.texture;
@@ -253,17 +251,16 @@ export function createPost(renderer, scene, camera) {
   // lit alors la grande image et travaille au pixel de l'écran (netteté et grain fins)
   const agrandir = new AgrandirPass();
   composer.addPass(agrandir);
-  const memoire = new MemoirePass(camera); memoire.profondeur = () => scenePass.target.depthTexture; scenePass.memoire = memoire;
-  composer.addPass(memoire);
-  let avecMemoire = true;
   const grade = new ShaderPass(GradeShader);
   const lireGrade = grade.render;
-  grade.render = function (r, w, lu, ...a) { return lireGrade.call(this, r, w, agrandir.enabled ? agrandir.cible : memoire.enabled ? memoire.cible : lu, ...a); };
+  grade.render = function (r, w, lu, ...a) { return lireGrade.call(this, r, w, agrandir.enabled ? agrandir.cible : lu, ...a); };
   composer.addPass(grade);
 
   let enabled = false;
   let arenaOn = false;
   let shockAt = -1e9;
+  // (image reconstruite : un peu plus d'accentuation, elle se fait au pixel de l'écran)
+  const nettete = () => { grade.uniforms.sharpness.value = arenaOn ? 1.0 : agrandir.enabled ? 0.7 : 0.55; };
   const api = {
     get enabled() { return enabled; },
     setEnabled(on) { enabled = on; },
@@ -274,7 +271,7 @@ export function createPost(renderer, scene, camera) {
       composer.setSize(w, h);
       const pr = renderer.getPixelRatio();
       const g = enabled && sortie && sortie[0] > w * pr * 1.04 ? sortie : null, [W, H] = g ?? [Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr))];
-      agrandir.regler(...(g && !avecMemoire ? g : [])); memoire.regler(...(g && avecMemoire ? g : []));
+      agrandir.regler(g?.[0], g?.[1]); nettete();
       if (g) {
         const c = renderer.domElement; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
         renderer.setViewport(0, 0, W / pr, H / pr); // (écran entier, dans l'unité du moteur)
@@ -288,11 +285,7 @@ export function createPost(renderer, scene, camera) {
     regler(o) { scenePass.regler(o); },
     get echantillons() { return scenePass.samples; },
     get reglages() { return grade.uniforms; }, // (bancs)
-    get agrandi() { return agrandir.enabled ? 'simple' : memoire.enabled ? 'mémoire' : null; },
-    /** avec ou sans la mémoire des images précédentes (à faire suivre d'un setSize) */
-    setMemoire(on) { avecMemoire = !!on; },
-    get memoire() { return memoire; }, // (bancs)
-    oublier() { memoire.coupe = true; },
+    get agrandi() { return agrandir.enabled; },
     setBloom(on) { bloom.enabled = on; }, // (mesure de fluidité : bancPerfs.js)
     // Réglages qui suivent l'heure : la nuit, le bloom s'ouvre un peu. Les
     // halos additifs des lampadaires dépassent déjà 1 en HDR : seuil haut,
@@ -318,7 +311,7 @@ export function createPost(renderer, scene, camera) {
       // netteté adaptative poussée, grain et franges divisés par deux,
       // bloom moins large (il noyait les arêtes dans un voile)
       const U = grade.uniforms;
-      U.sharpness.value = arenaOn ? 1.0 : 0.55;
+      nettete();
       U.grain.value = arenaOn ? 0.02 : 0.045;
       U.fringe.value = arenaOn ? 0.0014 : 0.003;
       if (!arenaOn) return;

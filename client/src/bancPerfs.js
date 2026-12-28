@@ -19,8 +19,8 @@ const LIEUX = [ // positions MONDE (vrai Lyon) : la place, une rue encaissée, l
   { nom: 'Rue Saint-Jean', x: -383, z: -376, yaw: -0.283 },
   { nom: 'Esplanade de Fourvière', poi: 'belvedere-fourviere', dx: 0, dz: 0 },
 ];
-// [nom, définition, reconstruite, avec la mémoire des images précédentes]
-const IMAGES = [['pleine définition, étirée', 1, false, false], ['réduite à 60 %, étirée (l’ancienne façon)', 0.6, false, false], ['réduite à 60 %, reconstruite', 0.6, true, false], ['réduite à 60 %, reconstruite avec mémoire', 0.6, true, true]];
+// [nom, définition, reconstruite]
+const IMAGES = [['pleine définition, étirée (l’ancienne façon)', 1, false], ['pleine définition, reconstruite', 1, true], ['réduite à 60 %, étirée (l’ancienne façon)', 0.6, false], ['réduite à 60 %, reconstruite', 0.6, true]];
 export function quantile(a, q) {
   if (!a.length) return NaN;
   const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);

@@ -368,7 +368,7 @@ async function boot() {
   // (render/agrandir.js, palier Élevé) au lieu d'être étirée par le navigateur. `?noagrandi` = l'ancien étirement.
   const SORTIE_BUDGET = IS_TOUCH ? 3.7e6 : 8.3e6;
   let agrandi = !new URLSearchParams(location.search).has('noagrandi');
-  let imageAvant = null; const memoireVoulue = !new URLSearchParams(location.search).has('nomemoire');
+  let imageAvant = null; // (mesure de fluidité)
   function tailleSortie(pr) {
     if (!agrandi) return null;
     const { w, h } = viewSize(), r = Math.min(window.devicePixelRatio, Math.sqrt(SORTIE_BUDGET / Math.max(1, w * h)), pr * 2.2);
@@ -461,7 +461,6 @@ async function boot() {
   // Rendu ciné (palier Élevé) + reflets d'environnement (tous paliers :
   // seuls les matériaux PBR les lisent — armes, carrosseries, vitres)
   const post = createPost(renderer, scene, camera);
-  post.setMemoire(memoireVoulue);
   if (VILLE) post.setAO(false);
   post.setEnabled(quality.preset.postfx);
   const envMap = createEnvMap(renderer, scene);
@@ -1266,7 +1265,7 @@ async function boot() {
     window.__game = { controls, ctx, state, camera, ui, renderer, quality, post };
     // État de la résolution dynamique, lisible par les tests automatisés
     window.__game.perf = {
-      get renderScale() { return renderScale; }, definition(k, ag = agrandi, mem = memoireVoulue) { renderScale = k; agrandi = ag; post.setMemoire(mem); applyRenderScale(); }, // (bancs)
+      get renderScale() { return renderScale; }, definition(k, ag = agrandi) { renderScale = k; agrandi = ag; applyRenderScale(); }, // (bancs)
       get fpsValue() { return fpsValue; },
       get dynCooldown() { return dynCooldown; },
     };
@@ -2347,7 +2346,7 @@ async function boot() {
     reglage: {
       definition: (k) => { bancEchelle ??= renderScale; renderScale = k != null ? bancEchelle * k : bancEchelle; if (k == null) bancEchelle = null; applyRenderScale(); },
       // comparer les façons d'agrandir (null = remettre les réglages du joueur)
-      image: (k, ag, mem) => { imageAvant ??= [renderScale, agrandi, memoireVoulue]; const [a, b, c] = k == null ? imageAvant : [k, ag, mem]; if (k == null) imageAvant = null; renderScale = a; agrandi = b; post.setMemoire(c); applyRenderScale(); },
+      image: (k, ag) => { imageAvant ??= [renderScale, agrandi]; const [a, b] = k == null ? imageAvant : [k, ag]; if (k == null) imageAvant = null; renderScale = a; agrandi = b; applyRenderScale(); },
       figer: (on) => { state.definitionFigee = on; return `définition ×${renderScale.toFixed(1)}, portée ${Math.round(ctx.viewDistance ?? 0)} m, occlusion ${aoOn && post.enabled ? 'oui' : 'non'}, clips ${clips.auto ? 'oui' : 'non'}`; },
     },
   }));
