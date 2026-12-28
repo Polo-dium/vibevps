@@ -186,6 +186,8 @@ export function createGuide(ctx, { getPlayer, notify }) {
     viser(aim[0], aim[1], p, p.regard ?? p.yaw);
   });
 
-  ctx.guide = { go, stop, setGlasses, get active() { return target; }, get aerien() { return bascule.aerien; } };
+  /** le chemin à pied d'un point à un autre (les jumeaux y emmènent) ; null sans rues */
+  function chemin(ax, az, bx, bz) { if (!G && ctx.mapGeo) G = buildGraph(ctx.mapGeo); if (!G?.N) return null; const s = G.nearest(ax, az), t = G.nearest(bx, bz), r = s >= 0 && t >= 0 ? astar(G, s, t) : null; return r && [...r, [bx, bz]]; }
+  ctx.guide = { go, stop, chemin, setGlasses, get active() { return target; }, get aerien() { return bascule.aerien; } };
   return ctx.guide;
 }

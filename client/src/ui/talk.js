@@ -121,6 +121,7 @@ export function createTalk(ctx) {
     niveau = fn;
     vue?.parler(fn);
   }
+  let duo = 0; // suite de répliques à deux voix en cours
   let npc = null, busy = false, source = null, numero = 0, paroles = 0;
   // MODE VOIX (18/12/2026, Polo : « lui parler directement, sans la grosse
   // interface avec tout le texte devant ») : avec le micro natif, on parle au
@@ -188,7 +189,7 @@ export function createTalk(ctx) {
   }
   bar.querySelector('.tv-mic').onclick = () => {
     if (recog) { recog.voulu = true; try { recog.stop(); } catch { /* */ } return; } // fini de parler : envoi
-    stopVoice(); speaking = false; relance = 0;
+    duo++; stopVoice(); speaking = false; relance = 0;
     listenNative();
   };
   bar.querySelector('.tv-texte').onclick = () => setCompact(false);
@@ -263,6 +264,16 @@ export function createTalk(ctx) {
     speaking = true; relance = 0; barState();
     const n = ++paroles;
     try { await dire(text, tts, emotions, fichier); } finally { if (n === paroles) { speaking = false; barState(); } } // (coupée par la suivante : celle-ci parle encore)
+  }
+  // Les jumeaux (world/jumeaux.js) : chacun sa réplique, l'une après l'autre ; leur couper la parole arrête la suite
+  async function direDuo(cur, out) {
+    const moi = ++duo;
+    for (const l of out.duo) {
+      if (npc !== cur || moi !== duo) return;
+      cur.parleur?.(l.qui); cur.timbre = l.qui === 'R' ? 'supporter' : 'guide'; // (R : Rodolphe, S : Solène)
+      flagLine(line('npc', `${l.qui === 'R' ? 'Rodolphe' : 'Solène'} : ${l.texte}`), cur, out.reply); await sayAloud(l.texte, l.tts, l.emotions);
+    }
+    if (npc === cur && moi === duo && voix()) listenNative();
   }
   // Une réplique de quête : texte écrit, voix ENREGISTRÉE (public/voix, en français), mine
   const direEcrite = (l) => sayAloud(l.texte, null, l.mine ? [[0, l.mine]] : undefined, l.voix && `/voix/${l.voix}.mp3`);
@@ -694,6 +705,7 @@ export function createTalk(ctx) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy || !npc) return;
+    duo++;
     // il sait répondre seul (Jean-Mi, world/geek.js) : réplique enregistrée, fiche écrite, bouton ; le modèle de langue
     // ne sert qu'au reste, s'il est là et permis
     if (npc.repondre) {
@@ -727,6 +739,7 @@ export function createTalk(ctx) {
       });
       wait.remove();
       if (npc !== cur) return;
+      if (out.duo) { direDuo(cur, out); return; }
       flagLine(line('npc', out.reply), cur, out.reply);
       ctx.surReponse?.(cur.id, out.reply);
       if (endroit) { if (!barOpen && SR) montrerBarre(); ctx.telephone.montrerLieu(endroit); }

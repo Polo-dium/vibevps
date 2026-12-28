@@ -63,6 +63,7 @@ import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
 import { createGarde } from './world/gardeRoyale.js';
 import { createArtistes } from './world/artistes.js';
+import { createJumeaux } from './world/jumeaux.js';
 import { createQuenelle } from './world/quenelle.js';
 import { installVtt } from './world/vtt.js';
 import { installHillClimb } from './world/choulans.js';
@@ -2421,6 +2422,7 @@ async function boot() {
     // Radios de Vibe Lyon : autoradio, voitures des PNJ, terrasses, Le Sucre
     ctx.radios = createRadiosVille(ctx, { controls, state, env, ville: VILLE, parle: () => talk.isOpen() });
     ctx.updatables.push((dt) => ctx.radios.update(dt));
+    try { createJumeaux(ctx, { controls }); } catch (e) { console.warn('Jumeaux :', e); } // Rodolphe et Solène, qui t'emmènent quelque part
     try { createArtistes(ctx, { parle: () => talk.isOpen() }); } catch (e) { console.warn('Artistes de rue :', e); } // musiciens, statue vivante
     window.addEventListener('lyon:radios', () => ui.toast(ctx.radios.basculerRue() ? '🎶 Musique de la ville : allumée.' : '🎶 Musique de la ville : coupée.'));
   }

@@ -4420,3 +4420,11 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - UN PASSANT MONTRE LE CHEMIN : `lieuDemande` (`shared/telephone.js`) reconnaît « où est la basilique ? », le serveur le dit au modèle (`scene.lieu`), `montrerLieu` ouvre le téléphone bas, fait glisser la carte, pose l'épingle et lance le GPS.
 - Vu des autres : `EQ_TELEPHONE` 1024 (`state.telEq`), geste des passants ; rien sur un humain sculpté (palier Bas).
 - Bancs : `tools/test-telephone.mjs`, `client/banc-telephone.html`.
+
+### Les jumeaux de Bellecour (29/12/2026, idée de Polo)
+
+- `world/jumeaux.js` (`ctx.jumeaux`, POI 👫 `jumeaux`, Lyon seulement, local) : Rodolphe et Solène, FAUX jumeaux, la même écharpe jaune. E → ils se répondent, chacun propose SA sortie, on tranche (panneau `ouvrirChoix`, pile ou face, ou causer) et ils y vont à pied devant nous : allure de qui les suit, attente à plus de 15 m, abandon à plus de 90 m, un mot en arrivant, puis retour à leur place hors du regard. Une sortie de plus = une entrée dans `ACTIVITES` (id d'un POI, qui la propose, sa réclame, l'arrivée), à moins de `LOIN`.
+- Tracé : `ctx.guide.chemin(ax, az, bx, bz)` (rues du GPS, null sans réseau), coins coupés par `tendre` là où ni mur, ni eau, ni chaussée ne gêne.
+- Répliques et mines : `shared/jumeaux-textes.js`, seule source ; voix `client/public/voix/jumeaux/` (lot `jumeaux` de voix.yml, timbres de Kévin et de Lucie). Tests `tools/test-jumeaux.mjs`.
+- CONVERSATION À DEUX : persona `jumeaux` (npcTalk.js, `duo`), une réplique par ligne « R: » / « S: » (`lireDuo`) → la réponse porte `duo: [{ qui, texte, tts, emotions }]`, chacune filtrée et dite par sa voix ; `direDuo` (talk.js) les enchaîne, `parleur(qui)` passe le visage d'un corps à l'autre. Réutilisable pour tout autre duo.
+- Banc : `ctx.jumeaux.pas(dt)` avance leur marche sans rendu.

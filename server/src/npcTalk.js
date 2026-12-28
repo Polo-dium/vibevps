@@ -6,6 +6,7 @@ import { registerLine, prepareLine } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
+import { lireDuo, NOMS as NOMS_DUO } from '../../shared/jumeaux-textes.js';
 import { AUTRES_PRENOMS, PASSANTS, personne } from '../../shared/passants.js';
 import { ficheComplete } from '../../shared/aide-jeu.js';
 import { VENDEURS } from '../../shared/boutiques-textes.js';
@@ -270,6 +271,21 @@ l'autre). Si on te demande ce qu'il y a à faire, conseille un lieu ou un des
 personnages cités plus bas. Tu ne donnes pas de mission et tu n'as rien à vendre.`,
   };
 }
+// LES JUMEAUX DE BELLECOUR (client/src/world/jumeaux.js) : une seule persona pour deux, une réplique par ligne « R: » /
+// « S: », chacune avec sa voix (lireDuo, shared/jumeaux-textes.js).
+PERSONAS.jumeaux = {
+  nom: 'Rodolphe et Solène, les jumeaux', voice: 'guide', passant: true, duo: { R: 'supporter', S: 'guide' },
+  role: `Vous êtes DEUX : Rodolphe et Solène, vingt-deux ans, FAUX jumeaux lyonnais, place Bellecour. On vous
+surnomme le Rhône et la Saône. Rodolphe (R) est rapide, enthousiaste, sûr de lui, et se trompe volontiers.
+Solène (S) est calme, précise, pince-sans-rire, et le corrige avec tendresse. Vous vous coupez la parole, vous
+finissez les phrases l'un de l'autre, vous n'êtes jamais d'accord et vous finissez toujours au même endroit.
+Vous emmenez les gens voir les environs : si on vous le demande, dites-leur de vous choisir une sortie.
+FORMAT OBLIGATOIRE : deux à quatre répliques, UNE PAR LIGNE, chacune commençant par « R: » ou « S: », et les deux
+parlent à chaque fois. Dix-huit mots au plus par réplique. Le crochet d'expression, s'il y en a un, vient juste
+après les deux points. Exemple :
+R: Fourvière ? À pied, dix minutes !
+S: Vingt. Il compte la descente.`,
+};
 // Timbre de voix d'un personnage (null = inconnu)
 export const voixDe = (npc) => (Object.hasOwn(PERSONAS, npc) ? PERSONAS[npc].voice : null);
 
@@ -343,6 +359,13 @@ export async function npcTalk(player, npc, message, scene = {}) {
   }
   let reply = res.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
   let emotions;
+  if (persona.duo) { // chacun sa réplique, son expression, sa voix ; une seule bloquée et tout saute
+    const L = lireDuo(reply).map((l) => { const e = scene.visage ? lireEmotions(l.texte) : { texte: l.texte.replace(/\[[^\]]*\]/g, '') }, f = filterChat(e.texte.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220)); return { qui: l.qui, texte: f.text, emotions: e.emotions, non: f.blocked }; }).filter((l) => l.texte || l.non);
+    const duo = res.stop_reason === 'refusal' || !L.length || L.some((l) => l.non) ? [{ qui: 'S', texte: dodge(scene.lang) }] : L.map(({ non, ...l }) => l), brut = duo.map((l) => `${l.qui}: ${l.texte}`).join('\n');
+    logNpc(player.id, npc, text, brut); msgs.push({ role: 'assistant', content: brut }); convo.msgs = msgs.slice(-MAX_TURNS); convo.t = now; convos.set(key, convo);
+    for (const l of duo) { l.tts = scene.lang === 'en' ? null : registerLine(l.texte, persona.duo[l.qui]); prepareLine(l.tts); }
+    return { reply: duo.map((l) => `${NOMS_DUO[l.qui]} : ${l.texte}`).join(' '), voice: persona.voice, tts: null, duo };
+  }
   if (scene.visage) ({ texte: reply, emotions } = lireEmotions(reply)); // AVANT le filtre, l'affichage et la voix
   reply = reply.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   if (res.stop_reason === 'refusal' || !reply) {
