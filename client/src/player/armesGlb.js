@@ -9,6 +9,8 @@ import { chargerGlb, geometriePlate } from '../render/glb.js';
 const FICHES = {
   // fenetre : fond sombre derrière la culasse, vu quand elle recule [x, y, z, l, h, L] ; cartouche : la première, entre les lèvres
   ak: { pres: '/armes/ak.glb', loin: '/armes/ak-loin.glb', fenetre: [0.0045, 0.021, -0.246, 0.002, 0.026, 0.102], cartouche: [0, -0.0165, -0.232] },
+  // d'un bloc, quel que soit le pivot où l'arme blanche est rangée (melee.js)
+  epee: { pres: '/armes/epee.glb', loin: '/armes/epee-loin.glb', bloc: 'bloc-epee' },
 };
 export const aUnModele = (id) => Boolean(FICHES[id]);
 const promesses = {};
@@ -35,12 +37,13 @@ function reperes(geo) {
 }
 
 export async function habillerArme(modele, id, { loin = false, apres = null } = {}) {
-  const F = FICHES[id]; if (!F) return false; const [M, B] = await Promise.all([charger(loin ? F.loin : F.pres), loin ? null : charger('/armes/balle.glb')]); if (!M) return false;
+  const F = FICHES[id]; if (!F) return false; const [M, B] = await Promise.all([charger(loin ? F.loin : F.pres), loin || F.bloc ? null : charger('/armes/balle.glb')]); if (!M) return false;
+  const hote = F.bloc ? modele.getObjectByName(F.bloc) ?? modele : modele;
   const mag = modele.userData.mag, lev = modele.userData.levier, garde = new Set([mag?.group, lev]);
   // l'ancien corps s'en va ; ce qui n'en fait pas partie (lueur de bouche, manchon de chauffe) reste
-  for (const o of [...modele.children]) if (!garde.has(o) && o !== mag?.neuf && o.isMesh && !o.material.isMeshBasicMaterial) modele.remove(o);
+  for (const o of [...hote.children]) if (!garde.has(o) && o !== mag?.neuf && o.isMesh && !o.material.isMeshBasicMaterial) hote.remove(o);
   if (mag?.neuf) { modele.remove(mag.neuf); mag.neuf = null; }
-  modele.add(maille(M.corps));
+  hote.add(maille(M.corps));
   if (mag) { mag.group.clear(); mag.group.add(maille(M.chargeur)); if (B && F.cartouche) mag.group.add(...cartouche(B, F.cartouche)); Object.assign(mag, reperes(M.chargeur.geo)); }
   if (lev) { lev.clear(); if (M.levier) { lev.add(maille(M.levier)); if (F.fenetre) { const [x, y, z, l, h, L] = F.fenetre, f = new THREE.Mesh(new THREE.BoxGeometry(l, h, L), new THREE.MeshBasicMaterial({ color: 0x060607 })); f.position.set(x, y, z); modele.add(f); } } }
   modele.userData.muzzle = undefined; modele.userData.camoKey = undefined; modele.userData.fichier = loin ? 'loin' : 'pres'; apres?.(modele); return true;

@@ -1605,7 +1605,8 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   await pause('La place Bellecour…', 92);
   if (ctx.belleRot) {
     const bc = belleCtx(ctx);
-    buildLouisXIV(bc, -2 * MAP.k, 6 * MAP.k);
+    const roi = buildLouisXIV(bc, -2 * MAP.k, 6 * MAP.k), [rx, rz] = ctx.belleRot.apply(roi.x, roi.z);
+    ctx.statueRoi = { x: rx, z: rz, yaw: ctx.belleRot.yaw }; // (la garde royale s'y poste)
     buildPlaceBellecour(bc, ctx, BELLE, { greens: data.greens ?? [], gravier: makeGravelTexture() });
   } else buildBellecour(belleCtx(ctx), BELLE);
   // Jetpack sur la place, côté sud-ouest près du jardin (à l'écart du

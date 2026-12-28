@@ -379,6 +379,7 @@ export function buildEpeeModel() {
   k.place(new THREE.SphereGeometry(0.026, 12, 10), brass, 0, 0, 0.115);
   const g = k.bake();
   g.rotation.x = 0.55; // tenue pointe relevée
+  g.name = 'bloc-epee'; // (le modèle de Polo prend sa place : armesGlb.js)
   return g;
 }
 
