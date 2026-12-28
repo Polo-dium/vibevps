@@ -147,7 +147,7 @@ export function creerAnimaux(ctx, o) {
   const image = (dt) => {
     const t0 = performance.now(), p = V.copy(joueur()), ms = Date.now(); dt = Math.min(dt, 0.1);
     if (!branche && monde.playerPos?.()) { branche = true; if (!monde.bruitBetes) { const av = monde.bruit; monde.bruitBetes = true; monde.bruit = (x, z, r, f) => { av?.(x, z, r, f); for (const a of monde.animaux) a.bruit(x, z, r); }; } }
-    const sol = p.y - H(p.x, p.z), dehors = state.tournageSansBetes || monde.inHiFi || monde.inPocket?.(p.x - dx, p.z - dz) || sol > 260 || sol < -12 || (o.dedans && !o.dedans(p)) || (o.pret && !o.pret());
+    const la = (!o.dedans || o.dedans(p)) && (!o.pret || o.pret(p)), sol = la ? p.y - H(p.x, p.z) : 1e9, dehors = !la || state.tournageSansBetes || monde.inHiFi || monde.inPocket?.(p.x - dx, p.z - dz) || sol > 260 || sol < -12;
     R.groupe.visible = !dehors; if (laisse) laisse.visible = !dehors && chiens.length > 0; if (dehors) { px = p.x; pz = p.z; it.b = null; it.x = -1e6; return; }
     const v = Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 1e-3); px = p.x; pz = p.z; if (v < 300) vit = vers(vit, v, dt * 4);
     cases(p, ms); if ((tSem -= dt) <= 0) { tSem = 0.7; semerChats(p, ms); }

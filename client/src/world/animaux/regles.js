@@ -84,7 +84,7 @@ export function emploi(t, b, ms, nuit = false) {
 }
 
 /** distance de fuite d'après ce qu'on fait : à couvert on approche, en courant ou en engin on fait tout détaler */
-export const distanceFuite = (E, { vitesse = 0, accroupi = false, engin = false }) => (E.calme ? (vitesse > 3.2 || engin ? E.fuite : 0) : E.fuite * (engin && E.fuite > 0 ? 1.5 : accroupi ? 0.35 : vitesse > 3.2 ? 1.5 : vitesse < 0.3 ? 0.75 : 1));
+export const distanceFuite = (E, { vitesse = 0, accroupi = false, engin = false }) => (E.calme ? (vitesse > 3.2 || engin ? E.fuite : 0) : E.fuite * (engin && E.fuite > 0 ? 1.5 : accroupi ? (E.doux ? 0.12 : 0.35) : vitesse > 3.2 ? 1.5 : vitesse < 0.3 ? (E.doux ? 0.3 : 0.75) : 1));
 /** un pas dans la direction voulue, en contournant : cap libre le plus proche, ou null */
 export function capLibre(x, z, cap, d, libre) { for (const e of [0, 0.45, -0.45, 0.95, -0.95, 1.5, -1.5, 2.2, -2.2]) { const c = cap + e; if (libre(x - Math.sin(c) * d, z - Math.cos(c) * d)) return c; } return null; }
 /** cadence des pattes (cycles par seconde) pour qu'elles ne glissent pas */

@@ -2,6 +2,7 @@
 (async () => {
   const g = window.__game, ctx = g.ctx, A = ctx.animaux ?? [], sortie = {}, V = (window.__vues = {}), pause = (n) => new Promise((ok) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : ok()); f(); });
   const L = A.find((a) => a.region !== 'ville') ?? A[0]; if (!L) return { erreurs: ctx.erreursDecor, animaux: 0 };
+  if (L.region === 'plaine' && !ctx.ville) { const t = performance.now(); await Promise.race([Promise.all([ctx.couronne?.charger?.(), ctx.autoroute?.charger?.()]), new Promise((r) => setTimeout(r, 240000))]); sortie.pays = [ctx.couronne?.etat, ctx.autoroute?.etat, Math.round(performance.now() - t)]; const a = new URLSearchParams(location.search).get('autour')?.split(',').map(Number); if (a) g.controls.teleport(a[0], ctx.terrainHeight(a[0], a[1]), a[1], 0); }
   let cliche = null; const render = g.post.render; let vite = true; g.post.render = function (...a) { if (vite && !cliche) return; const r = render.apply(this, a); if (cliche) { V[cliche] = g.renderer.domElement.toDataURL('image/jpeg', 0.86); cliche = null; } return r; };
   const D = Date.now; let dec = 0; const t0 = performance.now(); Date.now = () => D() + dec + (performance.now() - t0);
   for (const genre of (new URLSearchParams(location.search).get('genres') ?? 'vaches,moutons,cochons,chevreuils,sangliers,biches,renard,chamois,bouquetins').split(',')) {

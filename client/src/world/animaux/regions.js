@@ -18,7 +18,8 @@ function horsRoute(roads, marge) {
 export const animauxMontagne = (ctx, { H, landAt, season, data }) => essai('montagne', () => {
   const route = data.ville === 'route' || !!data.course, loin = horsRoute(data.roads, 2), v = (x, z) => (landAt(x, z)?.town ?? 0) > 0.2, b = (x, z) => (landAt(x, z)?.forest ?? 0) > 0.4;
   const milieu = (x, z) => { const L = landAt(x, z); if (!L) return null; const alt = H(x, z); return { foret: L.forest, pre: Math.max(0, 1 - L.forest - L.rock - L.town * 2 - L.glacier - L.water), ville: L.town, eau: L.water, vigne: 0, roche: L.rock, glacier: L.glacier > 0.15, neige: ctx.montagne.neigeAt?.(x, z) ?? 0, pente: pente(H, x, z), alt, pres_ville: !!autour(v, x, z, 80), pres_bois: !!autour(b, x, z, 60) }; };
-  const fixes = []; for (const c of data.course?.vaches ?? []) { let g = fixes.find((f) => Math.hypot(f.x - c.x, f.z - c.z) < 60); if (!g) fixes.push((g = { x: c.x, z: c.z, r: 13, betes: [] })); g.betes.push({ nom: 'vache', robe: Math.floor(hache(Math.floor(c.x), Math.floor(c.z)) * 2.4) }); }
+  const fixes = []; for (const c of data.course?.vaches ?? []) { if ((ctx.montagne.neigeAt?.(c.x, c.z) ?? 0) > 0.12) continue; // (l'hiver, à l'étable)
+    let g = fixes.find((f) => Math.hypot(f.x - c.x, f.z - c.z) < 60); if (!g) fixes.push((g = { x: c.x, z: c.z, r: 13, betes: [] })); g.betes.push({ nom: 'vache', robe: Math.floor(hache(Math.floor(c.x), Math.floor(c.z)) * 2.4) }); }
   return creerAnimaux(ctx, { region: 'alpes', H, milieu, saison: season, libre: loin, rues: route ? [] : (data.roads ?? []).filter((r) => !r.s && !r.t && (r.w ?? 0) >= 4), ville: (x, z) => (landAt(x, z)?.town ?? 0) > 0.3, fixes });
 });
 
@@ -48,5 +49,5 @@ export const animauxPays = (ctx) => essai('pays', () => {
     const bois = P ? P.bois : ctx.autoroute.boise?.(x, z, r.s) ?? false; if (P?.bati) return null;
     return { foret: bois ? 1 : 0, pre: bois ? 0 : P ? (P.vert ? 1 : 0) : 1, ville: 0, eau: 0, vigne: 0, roche: 0, neige: NEIGE_U.uNeige.value.x, pente: pente(H, x, z), alt: 168 + H(x, z), pres_ville: !!P && hache(Math.floor(x / 300), Math.floor(z / 300), 8) < 0.3, pres_bois: bois || hache(Math.floor(x / 300), Math.floor(z / 300), 9) < 0.4 };
   };
-  return creerAnimaux(ctx, { region: 'plaine', H, milieu, laisses: false, libre: (x, z) => { const r = route(x, z); return !r || r.d > r.bord + 24; }, dedans: (p) => loinDe(p) > B - 100 && !or(p.x, p.z) && p.y < 3000, pret: () => (C?.etat === 'pret' || !C) || ctx.autoroute?.etat === 'pret' });
+  return creerAnimaux(ctx, { region: 'plaine', H, milieu, laisses: false, libre: (x, z) => { const r = route(x, z); return !r || r.d > r.bord + 24; }, dedans: (p) => loinDe(p) > B - 100 && !or(p.x, p.z) && p.y < 3000, pret: (p) => (C && loinDe(p) < 15800 ? C.etat === 'pret' : ctx.autoroute?.etat === 'pret') });
 });

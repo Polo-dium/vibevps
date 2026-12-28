@@ -30,6 +30,7 @@ test('emploi du temps : commun, borné au pré, plus couché la nuit', () => {
 });
 test('fuite : à couvert on approche, en engin tout détale ; un chat supporte qu’on marche', () => {
   const B = ESPECES.biche; assert.ok(distanceFuite(B, { vitesse: 1, accroupi: true }) < 15 && distanceFuite(B, { vitesse: 5 }) > 50 && distanceFuite(B, { engin: true }) > 50);
+  for (const n of ['mouton', 'vache', 'chevre', 'cochon']) assert.ok(distanceFuite(ESPECES[n], { accroupi: true, vitesse: 1 }) < 1 && distanceFuite(ESPECES[n], { vitesse: 0 }) < 2, `${n} : à portée de caresse`);
   assert.equal(distanceFuite(ESPECES.chat, { vitesse: 1.5 }), 0); assert.ok(distanceFuite(ESPECES.chat, { vitesse: 6 }) > 3); assert.equal(distanceFuite(ESPECES.chien, { engin: true }), 0);
 });
 test('contourner', () => { assert.equal(capLibre(0, 0, 0, 2, () => true), 0); assert.ok(Math.abs(capLibre(0, 0, 0, 2, (x) => Math.abs(x) > 0.5)) > 0.2); assert.equal(capLibre(0, 0, 0, 2, () => false), null); });

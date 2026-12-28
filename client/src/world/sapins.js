@@ -49,7 +49,7 @@ export function geoSapin(meleze) {
     for (const [i, j, l] of [[0, 1, 2], [0, 2, 3]]) tri([q[i], q[j], q[l]], [N[i], N[j], N[l]], [bout, bout, bout], [brun, brun, brun]);
   }
   // cœur sombre : on ne voit pas le jour à travers un épicéa
-  if (!meleze) for (let k = 0; k < 6; k++) { const A = (k / 6) * 6.2832, B = ((k + 1) / 6) * 6.2832, s = [0, T - 0.9, 0], a = [Math.cos(A) * 0.95, 1.7, Math.sin(A) * 0.95], b = [Math.cos(B) * 0.95, 1.7, Math.sin(B) * 0.95], n = (t) => [Math.cos(t), 0.3, Math.sin(t)], c = [0.42, 0.46, 0.44], v = k % 2 ? [[0.62, 0.25], [0.04, 0.03], [0.04, 0.47]] : [[0.62, 0.25], [0.04, 0.47], [0.04, 0.03]]; tri([s, b, a], [n((A + B) / 2), n(B), n(A)], v, [c, c, c]); }
+  if (!meleze) for (let k = 0; k < 6; k++) { const A = (k / 6) * 6.2832, B = ((k + 1) / 6) * 6.2832, s = [0, T - 0.9, 0], a = [Math.cos(A) * 0.95, 1.7, Math.sin(A) * 0.95], b = [Math.cos(B) * 0.95, 1.7, Math.sin(B) * 0.95], n = (t) => [Math.cos(t), 0.3, Math.sin(t)], c = [0.17, 0.23, 0.19], v = [[0.3, 0.44], [0.08 + (k % 3) * 0.12, 0.06], [0.42 + (k % 2) * 0.14, 0.06]]; tri([s, b, a], [n((A + B) / 2), n(B), n(A)], v, [c, c, c]); }
   const etages = meleze ? 13 : 11;
   for (let e = 0; e < etages; e++) {
     const t = e / (etages - 1), y = (meleze ? 2.4 : 1.35) + (T - (meleze ? 3.0 : 1.75)) * t ** 0.94, L = (meleze ? 2.35 : 2.55) * (1 - t) ** 0.82 + 0.32, n = meleze ? 6 : e > 8 ? 5 : 7, tour = r() * 6.28;
@@ -75,7 +75,8 @@ export function creerSapins(ctx, { scene, saison, palier = 'moyen', lum, habille
   enchainer(mat, 'sapin', (sh) => {
     sh.uniforms.uT = T; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { float d = length(position.xz), ph = instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17; transformed.y += sin(uT * 1.5 + ph + position.y * 0.7 + atan(position.z, position.x + 1e-4) * 2.0) * 0.028 * d; transformed.x += sin(uT * 0.8 + ph) * 0.0009 * position.y * position.y; }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); // (le dessous d'une branche n'est pas noir)
+    // une branche contre l'œil s'efface en tramé (on marche au travers)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ float d = length(vViewPosition); if (d < 2.2 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.7, 2.2, d)) discard; }').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); // (le dessous d'une branche n'est pas noir)
   });
   // photos : effacées là où l'arbre détaillé est posé (sans le fondu de Lyon), à l'ombre des versants
   const photos = geos.map((geo, m) => imposteurArbre(ctx.renderer, [{ geo, y: 0, map, test: 0.42, neige: 0 }], { noSeason: true, densite: m ? 1.35 : 1.15, cle: `-alpes${m}`, apres: (sh) => {

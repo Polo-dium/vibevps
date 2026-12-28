@@ -9,7 +9,7 @@ import { EN } from '../i18n.js';
 
 const L = 15, P = 9, T = (fr, en) => (EN ? en : fr); // largeur, profondeur de la terrasse
 const BOIS = [[0.30, 0.19, 0.105], [0.26, 0.16, 0.09], [0.33, 0.215, 0.12]], ROUGE = [0.5, 0.035, 0.03], BLANC = [0.8, 0.78, 0.74], NEIGE = [0.86, 0.89, 0.95], FER = [0.16, 0.17, 0.18], SOMBRE = [0.12, 0.075, 0.045];
-const VOILES = [[0.75, 0.05, 0.04], [0.95, 0.42, 0.03], [0.03, 0.2, 0.55], [0.85, 0.72, 0.08], [0.02, 0.36, 0.32]];
+const VOILES = [[0.75, 0.05, 0.04], [0.95, 0.42, 0.03], [0.03, 0.2, 0.55], [0.95, 0.62, 0.05], [0.02, 0.36, 0.32]];
 const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 /** transats : [u, v] sur la terrasse (v > 0 vers la pente) */
@@ -18,10 +18,12 @@ export const TRANSATS = []; for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k
 /** cherche une place : { x, z, y, yaw } ou null. `libre(x, z)` : ni route ni mur ; `haut` = point regardé */
 export function chercherPlace({ H, libre, mur = () => false, cx, cz, haut, rmin = 20, rmax = 75 }) {
   let best = null; const f0 = Math.atan2(haut[0] - cx, haut[1] - cz);
-  for (let r = rmin; r <= rmax; r += 6) for (let a = 0; a < 20; a++) {
-    const x = cx + Math.sin(a * 0.314) * r, z = cz + Math.cos(a * 0.314) * r, yaw = f0; let lo = 1e9, hi = -1e9, ok = true; const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (let r = rmin; r <= rmax; r += 6) for (let a = 0; a < 20; a++) for (const e0 of [0, 0.6, -0.6, 1.2, -1.2]) {
+    const x = cx + Math.sin(a * 0.314) * r, z = cz + Math.cos(a * 0.314) * r, yaw = f0 + e0; let lo = 1e9, hi = -1e9, ok = true; const c = Math.cos(yaw), s = Math.sin(yaw);
+    if (best && r * 0.12 + Math.abs(e0) * 4 > best.note) continue;
     for (let i = -2; i <= 2 && ok; i++) for (let j = -2; j <= 2; j++) { const u = i * (L / 4 + 0.6), v = j * (P / 4 + 0.8), X = x + u * c + v * s, Z = z - u * s + v * c, y = H(X, Z); lo = Math.min(lo, y); hi = Math.max(hi, y); if (hi - lo > 2.1 || !libre(X, Z)) { ok = false; break; } }
-    if (!ok) continue; let vue = 0; for (let d = 9; d < 80; d += 5) for (const e of [-0.22, 0, 0.22]) if (mur(x + Math.sin(yaw + e) * d, z + Math.cos(yaw + e) * d)) { vue = 14 - d * 0.12; d = 99; break; } // (un immeuble devant les transats : ailleurs si possible)
+    if (!ok) continue; let vue = Math.abs(e0) * 4; // (un immeuble devant les transats : on se tourne un peu, sinon on se pose ailleurs)
+    for (let d = 9; d < 80; d += 5) if ([-0.22, 0, 0.22].some((e) => mur(x + Math.sin(yaw + e) * d, z + Math.cos(yaw + e) * d))) { vue += 14 - d * 0.12; break; }
     const note = (hi - lo) * 10 + r * 0.12 + vue; if (!best || note < best.note) best = { note, x, z, y: hi + 0.16, bas: lo, yaw };
   }
   return best;
@@ -109,6 +111,7 @@ export function buildFrontDeNeige(ctx, { H, data, landAt, season, matiere }) {
     t.value += dt; if (S.assis) { depuis += dt; it.x = S.assis.x; it.z = S.assis.z; if (depuis > 0.5 && ctx.moveIntent?.()) lever(); return; } if ((tic -= dt) > 0) return; tic = 0.25; const p = ctx.playerPos?.(); it.x = bar.x = 1e9; choix = null; if (!p) return;
     for (const q of poses) { if (Math.hypot(q.x - p.x, q.z - p.z) > 14 || Math.abs(p.y - q.y) > 2.5) continue; let d = 1.5; TRANSATS.forEach(([u, v]) => { const [x, z] = q.W(u, v), e = Math.hypot(x - p.x, z - p.z); if (e < d) { d = e; choix = { x: x - Math.sin(q.yaw) * 0.12, y: q.y, z: z - Math.cos(q.yaw) * 0.12, yaw: q.yaw + Math.PI, y0: q.yaw }; it.x = x; it.z = z; it.y = q.y + 0.6; it.label = T('E — S’allonger au soleil', 'E — Lie back in the sun'); } }); const [bx, bz] = q.W(4.0, -2.2); bar.x = bx; bar.z = bz; bar.y = q.y + 1.2; }
   });
-  ctx.pois?.push({ id: 'front-de-neige', nom: T('Le Petit Soleil (terrasse)', 'Le Petit Soleil (terrace)'), emoji: '😎', x: poses[0].x, z: poses[0].z });
+  const vue = poses.reduce((a, b) => (b.note < a.note ? b : a)); // (sur la carte : la mieux placée)
+  ctx.pois?.push({ id: 'front-de-neige', nom: T('Le Petit Soleil (terrasse)', 'Le Petit Soleil (terrace)'), emoji: '😎', x: vue.x, z: vue.z });
   return (ctx.frontDeNeige = S);
 }
