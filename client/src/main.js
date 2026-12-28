@@ -347,6 +347,7 @@ async function boot() {
     const { w, h } = viewSize();
     let budget = preset.postfx === false && preset.shadows === false ? PIXEL_BUDGET_LOW : PIXEL_BUDGET;
     if (arenaDef && preset.postfx !== false) budget *= 1.6;
+    if (!IS_TOUCH) budget *= preset.pixelBudget ?? 1; // palier Ultra : pleine définition jusqu'à la 4K (quality.js)
     const fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.75, Math.min(window.devicePixelRatio, preset.pixelRatio, fit));
   }
@@ -439,6 +440,14 @@ async function boot() {
   const post = createPost(renderer, scene, camera);
   if (VILLE) post.setAO(false);
   post.setEnabled(quality.preset.postfx);
+  // MSAA du palier (Ultra : ×8, quality.js) — seulement tant que l'image fait
+  // moins de ~4,5 Mpx : en 4K, 8 échantillons de couleur et de profondeur
+  // pèseraient plus de 500 Mo, pour des arêtes déjà fines à cette définition.
+  const msaaDe = (preset) => {
+    const { w, h } = viewSize(), k = renderer.getPixelRatio();
+    return preset.msaa && w * h * k * k <= 4.5e6 ? preset.msaa : 4;
+  };
+  post.regler({ samples: msaaDe(quality.preset) });
   const envMap = createEnvMap(renderer, scene);
 
   // Lumières : soleil directionnel + rebond hémisphérique, tous deux pilotés
@@ -473,8 +482,11 @@ async function boot() {
   // Cadre d'ombre autour du joueur (la caméra d'ombre le suit, voir la
   // boucle) : taille de carte et demi-côté par palier (quality.js
   // shadowDist) ; en tactile, Élevé plafonné à 2 048 px et 100 m.
+  // Ultra (8 192 px, 220 m) : si la carte graphique ne sait pas faire de
+  // texture aussi grande, on retombe sur le cadre de l'Élevé (4 096, 150 m).
   const shadowCfg = (preset) => {
     const touchCap = IS_TOUCH && preset.shadowMapSize > 2048;
+    if (!touchCap && preset.shadowMapSize > renderer.capabilities.maxTextureSize) return { size: 4096, d: Math.min(150, preset.shadowDist ?? 58) };
     return { size: touchCap ? 2048 : preset.shadowMapSize, d: touchCap ? 100 : preset.shadowDist ?? 58 };
   };
   let SHADOW_D = 58;
@@ -542,6 +554,8 @@ async function boot() {
   // fps (voir la boucle principale) : une machine qui peine voit moins loin
   // au lieu de ramer, et retrouve sa distance dès qu'elle respire.
   let viewScale = 1;
+  // palier Ultra proposé une fois quand l'Élevé tourne avec de la marge (voir la boucle)
+  let margeTicks = 0, ultraPropose = (() => { try { return localStorage.getItem('lyon_ultra_propose') === '1'; } catch { return true; } })();
   // BRUME DU DÉPART (17/12/2026, chargement) : au palier Élevé, la portée
   // de 2,4 km mettait presque toute la ville au GPU avant la première image
   // (7 s sur une Adreno 840). On arrive dans une brume matinale, portée
@@ -595,10 +609,10 @@ async function boot() {
     aoOn = !VILLE;
     aoCuts = 0;
     post.setAO(aoOn);
-    post.regler({ samples: 4 });
     viewScale = 1;   // …et la portée de vue
     renderer.setPixelRatio(basePixelRatio(preset) * renderScale);
     post.setEnabled(preset.postfx);
+    post.regler({ samples: msaaDe(preset) });
     post.setSize(viewSize().w, viewSize().h);
     renderer.shadowMap.enabled = preset.shadows;
     shadowsEnabled = preset.shadows;
@@ -3104,7 +3118,7 @@ async function boot() {
     if (e.code === 'KeyV') voice.toggleMic();
     if (e.code === 'KeyO') {
       const lvl = quality.cycle();
-      ui.toast(`🖥️ Graphismes : ${quality.label} — ${lvl === 'bas' ? 'ombres coupées, plus fluide' : lvl === 'moyen' ? 'ombres légères' : 'ombres complètes'} (O pour changer)`);
+      ui.toast(`🖥️ Graphismes : ${quality.label} — ${lvl === 'bas' ? 'ombres coupées, plus fluide' : lvl === 'moyen' ? 'ombres légères' : lvl === 'ultra' ? 'tout à fond, pour une vraie carte graphique' : 'ombres complètes'} (O pour changer)`);
     }
     if (e.code === 'KeyX' && state.isAdmin) {
       spray.deleteAimedTag().then((res) => {
@@ -3546,6 +3560,18 @@ async function boot() {
         quality.set(quality.lower());
         ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`);
       }
+      // PALIER ULTRA PROPOSÉ (jamais imposé) : l'Élevé tient ~60 images/s en
+      // pleine définition et pleine portée pendant ~20 s d'affilée → une
+      // bulle, une seule fois par appareil, invite à essayer Ultra.
+      if (quality.palier === 'eleve' && quality.ultraOffert && !ultraPropose && !state.tournage && !state.definitionFigee) {
+        if (!document.hidden && performance.now() > 40000 && fpsValue >= 57 && renderScale >= 1 && viewScale >= 1) margeTicks += 1;
+        else margeTicks = 0;
+        if (margeTicks >= 40) {
+          ultraPropose = true;
+          try { localStorage.setItem('lyon_ultra_propose', '1'); } catch { /* stockage refusé */ }
+          ui.toast('🖥️ Ta machine a de la marge : touche O pour essayer le palier ULTRA (image en pleine définition, ombres plus fines et plus lointaines).');
+        }
+      }
       // Résolution dynamique : si ça rame, on baisse la définition interne
       // par petits crans (jusqu'à 0,6×) ; quand ça respire, on remonte
       // doucement. Invisible sur une machine à l'aise, salvateur ailleurs.
@@ -3631,7 +3657,7 @@ async function boot() {
         diagText =
           `DESSINS ${calls} · TRIANGLES ${tris > 1e6 ? (tris / 1e6).toFixed(2) + ' M' : Math.round(tris / 1000) + ' k'}\n` +
           `AVATARS dessinés ${shown} · animés ${Math.round(avatarStats.animated * 4 / Math.max(1, fpsValue))}/image · PIC ${Math.round(diagPeak)} ms\n` +
-          `IMAGE ${sz.x}×${sz.y} · PALIER ${quality.level.toUpperCase()} · OMBRES ${renderer.shadowMap.enabled ? 'OUI' : 'NON'}\n` +
+          `IMAGE ${sz.x}×${sz.y} · PALIER ${quality.palier.toUpperCase()} · OMBRES ${renderer.shadowMap.enabled ? 'OUI' : 'NON'}\n` +
           `MÉMOIRE ${renderer.info.memory.geometries} géom. · ${renderer.info.memory.textures} textures\n` +
           `GPU ${gpuName}\nPour savoir ce qui coûte : ☰ → Réglages → 📊 Fluidité`;
         avatarStats.animated = 0;

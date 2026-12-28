@@ -161,6 +161,7 @@ export function createTouchControls({
                     <button data-quality="bas">BAS</button>
                     <button data-quality="moyen">MOYEN</button>
                     <button data-quality="eleve">ÉLEVÉ</button>
+                    <button data-quality="ultra" hidden>ULTRA</button>
                   </div>
                 </div>
                 <div class="setting-row setting-fov">
@@ -708,7 +709,8 @@ export function createTouchControls({
     mic.querySelector('span').textContent = micOn ? 'Micro : ACTIF' : 'Micro de proximité';
     mic.classList.toggle('active', micOn);
     for (const btn of root.querySelectorAll('[data-quality]')) {
-      btn.classList.toggle('active', btn.dataset.quality === quality?.level);
+      btn.classList.toggle('active', btn.dataset.quality === (quality?.palier ?? quality?.level));
+      if (btn.dataset.quality === 'ultra') btn.hidden = !quality?.ultraOffert; // Ultra : PC seulement
     }
     // carte du crew (Guerre des quartiers) : bien visible tant qu'on n'en a pas
     const crew = crewInfo?.();

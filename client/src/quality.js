@@ -1,12 +1,24 @@
-// Réglage de qualité graphique : 3 paliers (bas/moyen/élevé). Choisi
+// Réglage de qualité graphique : 4 paliers (bas/moyen/élevé/ultra). Choisi
 // automatiquement au démarrage (aucune API fiable ne donne le niveau du GPU,
 // on se base sur le nombre de coeurs CPU comme indice grossier), ajustable à
 // la volée avec la touche O, mémorisé en localStorage. Chaque palier ne
 // pilote que des réglages de rendu globaux (résolution interne, ombres) :
 // zéro géométrie alternative à maintenir, la ville reste identique à tous
 // les niveaux — seul le coût de calcul par pixel/frame change.
-const LEVELS = ['bas', 'moyen', 'eleve'];
-const LABELS = { bas: 'Bas', moyen: 'Moyen', eleve: 'Élevé' };
+//
+// ULTRA (28/12/2026, Polo : « un mode pour les PC qui ont une vraie carte
+// graphique, où on balance tout ») : même décor et mêmes effets que l'Élevé,
+// sans les économies — image en pleine définition jusqu'à la 4K
+// (`pixelBudget`), ombres en 8 192 sur 220 m (5 cm par texel au lieu de 7,
+// et les immeubles ombrent plus loin), MSAA ×8 (sous 4,5 Mpx), portée de vue jamais rognée
+// (`viewFloor` 1). PC seulement, JAMAIS choisi tout seul : touche O ou
+// Réglages ; main.js le PROPOSE quand l'Élevé tourne avec de la marge.
+// Pour tout le reste du code, Ultra EST l'Élevé : `quality.level` répond
+// 'eleve' (les dizaines de `=== 'eleve'` du décor n'ont pas à connaître ce
+// palier) ; le vrai nom est `quality.palier`, le drapeau `quality.ultra`.
+const LEVELS = ['bas', 'moyen', 'eleve', 'ultra'];
+const LABELS = { bas: 'Bas', moyen: 'Moyen', eleve: 'Élevé', ultra: 'Ultra' };
+const alias = (l) => (l === 'ultra' ? 'eleve' : l);
 
 // mapSize petit sur bas/moyen : la carte d'ombre est le plus gros poste de
 // coût sur les GPU intégrés (Intel UHD et consorts) — bien plus que le
@@ -30,6 +42,11 @@ const PRESETS = {
   bas: { pixelRatio: 1, shadows: false, shadowMapSize: 1024, shadowDist: 58, viewDistance: 420, viewFloor: 0.45, postfx: false },
   moyen: { pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowDist: 58, viewDistance: 850, viewFloor: 0.6, postfx: false },
   eleve: { pixelRatio: 2, shadows: true, shadowMapSize: 4096, shadowDist: 150, viewDistance: 2400, viewFloor: 0.75, postfx: true },
+  // pixelBudget : multiplie le budget de pixels de main.js (3,7 Mpx × 2,25 ≈
+  // 8,3 Mpx : la 4K native) ; msaa : échantillons de la cible HDR (post.js) ;
+  // shadowMapSize 8 192 : main.js retombe sur 4 096 / 150 m si la carte
+  // graphique ne sait pas faire de texture aussi grande.
+  ultra: { pixelRatio: 2, shadows: true, shadowMapSize: 8192, shadowDist: 220, viewDistance: 2400, viewFloor: 1, postfx: true, pixelBudget: 2.25, msaa: 8 },
 };
 
 // Densité de brume qui rend une tuile ~95 % grise à la distance de coupure.
@@ -61,7 +78,7 @@ function weakGpu() {
 
 function autoDetect(isTouch) {
   const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored && PRESETS[stored]) return stored;
+  if (stored && PRESETS[stored]) return stored === 'ultra' && isTouch ? 'eleve' : stored; // Ultra : PC seulement
   const cores = navigator.hardwareConcurrency || 4;
   if (isTouch) return cores <= 4 ? 'bas' : 'moyen';
   // Puce graphique INTÉGRÉE (Intel UHD/HD/Iris des PC de bureau, rendu
@@ -81,10 +98,17 @@ export function createQuality(isTouch) {
   const listeners = [];
   function notify() {
     localStorage.setItem(STORAGE_KEY, level);
-    listeners.forEach((fn) => fn(PRESETS[level], level));
+    listeners.forEach((fn) => fn(PRESETS[level], alias(level)));
   }
+  // paliers offerts à cet appareil (Ultra : PC seulement)
+  const offerts = isTouch ? LEVELS.filter((l) => l !== 'ultra') : LEVELS;
   return {
-    get level() { return level; },
+    // palier VU PAR LE DÉCOR : Ultra y répond 'eleve' (voir en tête)
+    get level() { return alias(level); },
+    // vrai palier ('bas' | 'moyen' | 'eleve' | 'ultra') : affichage, réglages
+    get palier() { return level; },
+    get ultra() { return level === 'ultra'; },
+    get ultraOffert() { return !isTouch; },
     get preset() { return PRESETS[level]; },
     get label() { return LABELS[level]; },
     // vrai si le joueur a choisi lui-même : on ne redescend alors jamais
@@ -93,14 +117,14 @@ export function createQuality(isTouch) {
     lower() { return LEVELS[Math.max(0, LEVELS.indexOf(level) - 1)]; },
     onChange(fn) { listeners.push(fn); },
     set(next) {
-      if (!PRESETS[next] || next === level) return level;
+      if (!offerts.includes(next) || next === level) return level;
       level = next;
       notify();
       return level;
     },
     cycle() {
       localStorage.setItem(MANUAL_KEY, '1');
-      level = LEVELS[(LEVELS.indexOf(level) + 1) % LEVELS.length];
+      level = offerts[(offerts.indexOf(level) + 1) % offerts.length];
       notify();
       return level;
     },

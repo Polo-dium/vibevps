@@ -1465,6 +1465,27 @@ npm start          # serveur de prod (sert client/dist)
     rendu logiciel — `weakGpu`) → Moyen d'office sur PC. Garde de fluidité
     (main.js) : moins de 26 images/s pendant ~8 s → un palier plus bas, sauf
     palier choisi à la main (`lyon_quality_manual`, posé par `cycle()`).
+  - PALIER ULTRA (28/12/2026, Polo : « un mode pour les PC qui ont une vraie
+    carte graphique, où on balance tout » — livré, à valider) : 4e palier de
+    `quality.js`, PC seulement, jamais choisi tout seul (touche O : Bas →
+    Moyen → Élevé → Ultra ; bouton ULTRA des Réglages, caché en tactile).
+    Même décor et mêmes effets que l'Élevé, sans les économies : budget de
+    pixels × 2,25 (`pixelBudget`, ~8,3 Mpx : la 4K native), ombres 8 192 px
+    sur 220 m (5 cm par texel ; repli 4 096 / 150 m si `maxTextureSize` ne
+    suit pas, `shadowCfg`), MSAA ×8 tant que l'image fait moins de 4,5 Mpx
+    (`msaaDe`, main.js), portée de vue jamais rognée (`viewFloor` 1).
+    RÈGLE : pour le décor, Ultra EST l'Élevé — `quality.level` répond
+    'eleve' (aucun des `=== 'eleve'` n'a à connaître ce palier) ; le vrai
+    nom est `quality.palier`, le drapeau `quality.ultra`, `ultraOffert` dit
+    si l'appareil y a droit. Tout NOUVEAU surcoût réservé à l'Ultra se lit
+    dans le préréglage (`quality.preset`), pas par un test du nom. La
+    résolution dynamique et la garde de fluidité restent actives (Ultra →
+    Élevé si ça rame, sauf choix à la main). PROPOSITION : en Élevé, ~60
+    images/s en pleine définition et pleine portée pendant ~20 s → une
+    bulle, une fois par appareil (`lyon_ultra_propose`), invite à essayer
+    Ultra. Le tournage (tournage.js) filme toujours en Élevé puis rend
+    l'Ultra. Essai (rendu logiciel, 960 × 540) : cycle O complet, MSAA 8,
+    ombres 8 192, aucune erreur ; fluidité sur vraie carte NON mesurée.
   - MANIEMENT : `weapon.js` `HANDLING` (dispersion, recul, zoom de visée par
     arme) — visée à l'épaule (clic droit / bouton VISER), dispersion qui
     grossit en rafale / en courant / en l'air et se resserre accroupi ou à
