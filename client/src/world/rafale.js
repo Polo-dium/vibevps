@@ -32,12 +32,25 @@ const VERRE = `bool verre( vec3 p ) {
 }`;
 // gabarit de la coque autour du poste : dos (y) et demi-largeur au rail (x), par z
 const DEHORS = `bool dehors( vec3 p ) { float z = p.z, haut = ${profil([[-1.4, 3.3], [-1.9, 3.44], [-2.45, 3.57], [-2.9, 3.64], [-3.3, 3.66], [-3.6, 3.64], [-3.9, 3.56], [-4.2, 3.42], [-4.6, 3.19], [-5, 2.96]])} - 0.055, w = ${profil([[-1.4, 0.4], [-2, 0.43], [-2.6, 0.465], [-3.4, 0.475], [-3.8, 0.46], [-4.2, 0.42], [-4.6, 0.36], [-4.9, 0.3]])} - 0.02;
-  if ( p.y > haut || z < -4.95 ) return true; float k = clamp( ( p.y - 3.02 ) / max( 0.02, haut - 3.0 ), 0.0, 1.0 ); return abs( p.x ) > w * sqrt( 1.0 - k * k * 0.92 ); }`;
+  if ( p.y > haut || z < -4.33 ) return true; float k = clamp( ( p.y - 3.02 ) / max( 0.02, haut - 3.0 ), 0.0, 1.0 ); return abs( p.x ) > w * sqrt( 1.0 - k * k * 0.92 ); }`;
 /** la même coque, dont on ne garde que les vitres : le verre vu de dehors */
 function verriere(M) {
   const o = M.clone(), uS = { value: M.scale.x }, uT = { value: M.position.clone() }, m = o.material = verreDehors(), f = m.onBeforeCompile; o.renderOrder = 5; o.castShadow = o.receiveShadow = false; o.userData = { noShadow: true };
   m.onBeforeCompile = (sh) => { f(sh); Object.assign(sh.uniforms, { uRafS: uS, uRafT: uT }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRaf; uniform float uRafS; uniform vec3 uRafT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRaf = position * uRafS + uRafT;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRaf; ${VERRE}`).replace('#include <map_fragment>', 'if ( !verre( vRaf ) ) discard;'); };
   m.customProgramCacheKey = () => 'rafale-verre'; return o;
+}
+/** LA CUVE du poste, vue de dehors : sans elle, le regard plongeant passait à travers le fuselage (faces arrière éliminées)
+ *  et tombait sur le sol. Bord au rail (z, demi-largeur, y), parois et fond sombres. Dessinée de dehors seulement. */
+function cuve() {
+  const B = [[-1.5, 0.35, 3.01], [-1.75, 0.395, 3.02], [-2.1, 0.42, 3.02], [-2.7, 0.455, 3.02], [-3.4, 0.465, 3.02], [-3.8, 0.45, 3.0], [-4.2, 0.4, 2.955], [-4.6, 0.32, 2.925], [-4.9, 0.2, 2.9]], pos = [], idx = [];
+  for (const [z, w, y] of B) for (const [kx, dy] of [[-1, 0], [-0.94, -0.3], [-0.7, -0.62], [0.7, -0.62], [0.94, -0.3], [1, 0]]) pos.push(w * kx, y + dy, z);
+  for (let i = 0; i < B.length - 1; i++) for (let k = 0; k < 5; k++) { const a = i * 6 + k; idx.push(a, a + 1, a + 6, a + 1, a + 7, a + 6); }
+  const n = (B.length - 1) * 6; for (const b of [0, n]) for (let k = 1; k < 5; k++) idx.push(b, b + k, b + k + 1); // (fermée aux deux bouts)
+  // casquette au-dessus de la planche de bord, jusqu'au nez : ce qui la dépasse du poste, bâti pour l'œil du pilote, sortait en éclats
+  const C = [[-4.32, 0.36, 2.93, 0.25], [-4.6, 0.29, 2.92, 0.15], [-4.88, 0.17, 2.89, 0.06]], c0 = pos.length / 3; for (const [z, w, y, h] of C) for (let k = 0; k <= 8; k++) { const t = (k / 8) * Math.PI; pos.push(-w * Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.7, y + h * Math.sin(t) ** 0.6, z); }
+  for (let i = 0; i < C.length - 1; i++) for (let k = 0; k < 8; k++) { const a = c0 + i * 9 + k; idx.push(a, a + 9, a + 1, a + 1, a + 9, a + 10); } for (let k = 1; k < 8; k++) idx.push(c0, c0 + k, c0 + k + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x24272b, side: THREE.DoubleSide, defines: { NO_SNOW: '' } })); o.userData = { noShadow: true }; o.castShadow = false; return o;
 }
 
 function matiere(src, dedans, objet) {
@@ -129,7 +142,7 @@ function trappes(mat) {
 export function creerRafale({ repli = null } = {}) {
   const groupe = new THREE.Group(), corps = new THREE.Group(), dedans = { value: 0 }, jambes = [], feu = flammes();
   groupe.add(corps);
-  let pres = null, loin = null, cockpit = null, train = 0, gaz = 0, t = Math.random() * 10, proche = false, bord = false, ouvert = false, vitre = false, homme = null, vitres = null, borne = null, demande = {};
+  let pres = null, loin = null, cockpit = null, train = 0, gaz = 0, t = Math.random() * 10, proche = false, bord = false, ouvert = false, vitre = false, homme = null, vitres = null, fond = null, borne = null, demande = {};
   if (repli) corps.add(repli);
   feu.groupe.visible = false; corps.add(feu.groupe);
   const pneu = new THREE.MeshLambertMaterial({ color: 0x17181a }), gris = new THREE.MeshLambertMaterial({ color: 0x5f656b });
@@ -138,7 +151,7 @@ export function creerRafale({ repli = null } = {}) {
     if (!M) { demande.pres = null; return false; }
     pres = new THREE.Group();
     const piece = (nom) => { const o = M[nom].clone(); o.material = matiere(M[nom].material, dedans, M[nom]); o.castShadow = o.receiveShadow = true; return o; };
-    pres.add(piece('cellule'), trappes(gris), vitres = verriere(M.cellule)); vitres.visible = false;
+    pres.add(piece('cellule'), trappes(gris), vitres = verriere(M.cellule), fond = cuve()); vitres.visible = fond.visible = false;
     const jambe = (o, [x, y, z], sens) => { const j = new THREE.Group(); j.position.set(x, y, z); j.add(o); pres.add(j); jambes.push({ j, y, sens }); };
     const g = piece('trainG'), d = g.clone(); // le droit est le miroir du gauche
     d.scale.x *= -1; d.position.x *= -1;
@@ -196,7 +209,7 @@ export function creerRafale({ repli = null } = {}) {
     if (dedans.value > 1.5 && cockpit?.pret) { if (!borne) { borne = { on: { value: 1 }, inv: { value: new THREE.Matrix4() } }; borner(cockpit.groupe, borne, DEHORS, 'rafale'); } corps.updateWorldMatrix(true, false); borne.inv.value.copy(corps.matrixWorld).invert(); }
   }
   // (appelé dès qu'on pilote, même en vue de poursuite : le cockpit se télécharge d'avance)
-  function maj() { const v = bord || ouvert || vitre; dedans.value = v && pres && cockpit?.pret ? (bord || ouvert ? 1 : 2) : 0; if (vitres) vitres.visible = dedans.value > 1.5; if (cockpit) { cockpit.groupe.visible = v; cockpit.dehors(dedans.value > 1.5); } if (borne) borne.on.value = dedans.value > 1.5 ? 1 : 0; }
+  function maj() { const v = bord || ouvert || vitre; dedans.value = v && pres && cockpit?.pret ? (bord || ouvert ? 1 : 2) : 0; if (vitres) vitres.visible = fond.visible = dedans.value > 1.5; if (cockpit) { cockpit.groupe.visible = v; cockpit.dehors(dedans.value > 1.5); } if (borne) borne.on.value = dedans.value > 1.5 ? 1 : 0; }
   // éjection (ejection.js) : le poste reste ouvert, vu de dehors ; `vide` = siège et verrière partis pour de bon
   function poste(on, vide = false) { if (on || vide) { ouvert = true; if (!vide) cockpit?.siege(true, true); } else { ouvert = false; cockpit?.siege(true, true); } maj(); }
   function setInterieur(on, pilote = on) {
