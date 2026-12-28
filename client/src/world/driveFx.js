@@ -245,6 +245,7 @@ export function createDriveFx(ctx, controls, ui) {
     rig.chargerCabine?.();
     rig.setInterieur?.(!v.thirdPerson); // (hypersportive : coque dehors, habitacle dedans)
     if (!v.thirdPerson) rig.tableau?.(dt, v, ctx);
+    rig.animer?.(dt, v); // (Formule 1 : pilote et volant, vus aussi du dehors)
 
     // glisse : traces, fumée, crissement
     const slipK = THREE.MathUtils.clamp((Math.abs(vR) - 1.8) / 6, 0, 1);

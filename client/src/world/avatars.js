@@ -27,7 +27,7 @@ export const CROWD_PLUS = {
 const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
-const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05']); // (05 : Monsieur Gaspard)
+const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge']); // (05 : Monsieur Gaspard)
 /** un PNJ à nom garde son visage à tous les paliers (hors Bas) */
 export const garderVisage = (name) => { LIGHT.add(name); return name; };
 function pickName(name) {
@@ -66,11 +66,12 @@ const anims = new Map(); // 'f' | 'm' → Promise<AnimationClip[]>
 const halved = new Map();
 function halfTexture(tex) {
   const img = tex?.image;
-  if (!img || (img.width ?? 0) <= 256) return tex ?? null;
+  const T = (img?.width ?? 0) >= 1024 ? 512 : 256; // (pilotes de course : une seule grande image)
+  if (!img || (img.width ?? 0) <= T) return tex ?? null;
   if (halved.has(tex)) return halved.get(tex);
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  c.getContext('2d').drawImage(img, 0, 0, 256, 256);
+  c.width = c.height = T;
+  c.getContext('2d').drawImage(img, 0, 0, T, T);
   const t = new THREE.CanvasTexture(c);
   t.flipY = tex.flipY;
   t.colorSpace = tex.colorSpace;
@@ -103,7 +104,7 @@ export function cullAvatars(camera, maxDist = 130, radius = 1.6) {
     if (!m.parent) { list.splice(i, 1); continue; }
     const e = m.matrixWorld.elements;
     const dx = e[12] - cp.x, dy = e[13] - cp.y, dz = e[14] - cp.z;
-    let on = dx * dx + dy * dy + dz * dz < max2 && !m.parent.userData.crowd; // (horde instanciée)
+    let on = dx * dx + dy * dy + dz * dz < max2 && !m.parent.userData.crowd && !m.parent.userData.cache; // (horde instanciée ; conducteur d'une voiture fermée)
     if (on) {
       _sp.center.set(e[12], e[13] + 0.95, e[14]);
       _sp.radius = radius;
@@ -472,7 +473,7 @@ export async function buildAvatar(name0, { seated = false } = {}) {
       for (const c of ['l', 'r']) {
         const q = m[c];
         if (!q) continue;
-        moi.reachArm(c, q[0], q[1], q[2]);
+        moi.reachArm(c, q[0], q[1], q[2], m.coude);
         if (q.length >= 9) moi.orientHand(c, q[3], q[4], q[5], q[6], q[7], q[8]);
       }
     }
@@ -974,10 +975,10 @@ export async function buildAvatar(name0, { seated = false } = {}) {
     kickShot() { kick = 1; },
     // main posée sur une cible (repère du groupe) : guidon de motoneige
     // (selfBody.js) — à appeler APRÈS animate
-    reachArm(side, x, y, z) {
+    reachArm(side, x, y, z, coude = null) { // (coude : vers où il plie, côté droit)
       if (!canPose || rag.on) return;
       group.getWorldQuaternion(_qg);
-      reach(side === 'l' ? arm.l : arm.r, x, y, z, side === 'l' ? -0.7 : 0.7, -1, 0.35);
+      reach(side === 'l' ? arm.l : arm.r, x, y, z, (coude?.[0] ?? 0.7) * (side === 'l' ? -1 : 1), coude?.[1] ?? -1, coude?.[2] ?? 0.35);
     },
     // MAIN ORIENTÉE sur ce qu'elle tient (repère du groupe) : `f` = sens des
     // doigts (poignet → jointures), `s` = sens auriculaire → index. Le repère

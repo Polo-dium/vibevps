@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { carEye, carSpec, createCarRig, DRIVE_HELP } from './carModels.js';
 import { chargerHyper, hyperLointaine } from './hyperModele.js';
 import { BLEU_GT, chargerGt, gtLointaine } from './gtModele.js';
+import { chargerF1, F1_AZUR, F1_ROUGE, f1Lointaine, f1Nom } from './f1Modele.js';
+import { avatarsEnabled, buildAvatar } from './avatars.js';
 import { roadPose } from './roadPose.js';
 import { detail } from '../render/detail.js';
 
@@ -74,10 +76,10 @@ function exposer(ctx, o) {
       ctx.rangerArme?.();
       car = {
         heading: V.yaw, speed: 0, thirdPerson: true, kind: TYPE,
-        maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: S.progressif, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn,
+        maxSpeed: S.maxSpeed, acceleration: S.accel, progressif: S.progressif, grip: S.grip, driftGrip: S.driftGrip, turn: S.turn, brake: S.brake,
         halfL: hl, halfW: S.W * K / 2, eye: carEye(TYPE), rig: lerig(),
       };
-      rig.group.visible = true;
+      rig.group.visible = true; rig.pilote?.(true);
       if (loin) loin.visible = false;
       anchor.position.set(V.x, V.y, V.z);
       gate.label = 'E — Couper le moteur et sortir';
@@ -90,7 +92,7 @@ function exposer(ctx, o) {
     if (p) { V.x = p.x; V.y = p.y; V.z = p.z; }
     V.yaw = v.heading;
     car = null; timer = 0;
-    rig.setInterieur?.(false);
+    rig.setInterieur?.(false); rig.pilote?.(false);
     ctx.scene.add(rig.group);
     garer();
     gate.label = `E — Prendre ${o.nom}`;
@@ -100,11 +102,26 @@ function exposer(ctx, o) {
   ctx.abortRides?.push(() => { if (car) sortir(false); });
   ctx.pois?.push({ id: o.id, nom: o.nom[0].toUpperCase() + o.nom.slice(1), emoji: o.emoji, x: V.x, z: V.z });
 
+  // LE PILOTE attend debout à côté de sa voiture ; au volant c'est lui qu'on est : il n'est plus dehors
+  let ami = null, amiT = 0;
+  const pilote = (dt, d) => {
+    if (!o.pilote || !avatarsEnabled()) return;
+    if (d < 45 && !ami && age > 7) { ami = { }; buildAvatar(o.pilote).then((a) => { ami.a = a; const g = a.group; g.name = `${o.id}-pilote`; g.userData.noCull = g.userData.noTile = true; ctx.scene.add(g); }).catch(() => {}); }
+    const g = ami?.a?.group; if (!g) return;
+    g.visible = !car && d < 90;
+    if (!g.visible || d > 60) return;
+    amiT += dt;
+    const c = Math.cos(V.yaw), s = Math.sin(V.yaw), X = V.x + c * 1.75 - s * 0.5, Z = V.z - s * 1.75 - c * 0.5;
+    if (ami.x !== X || ami.z !== Z) { ami.x = X; ami.z = Z; g.position.set(X, H(X, Z, V.y), Z); g.userData.baseY = g.position.y; g.rotation.y = V.yaw - 0.5; }
+    g.userData.clip = ['wait', 'look', null][Math.floor(amiT / 11) % 3];
+    ami.a.animate(amiT, 0);
+  };
   let demande = false;
   ctx.updatables.push((dt) => {
     const p = ctx.playerPos?.();
     if (!p) return;
     age += dt;
+    pilote(dt, Math.hypot(V.x - p.x, V.z - p.z, V.y - p.y));
     if (car) {
       if (!rig.group.parent) { ctx.scene.add(rig.group); }
       anchor.position.set(p.x, p.y, p.z); gate.x = p.x; gate.z = p.z; gate.y = undefined;
@@ -125,7 +142,7 @@ function exposer(ctx, o) {
         poser(loin); ctx.scene.add(loin);
       });
     }
-    if (age > 6 && d < 120 && (loin || manque) && !rig) { o.charger(); lerig(); rig.group.visible = false; }
+    if (age > 6 && d < (o.approche ?? 120) && (loin || manque) && !rig) { o.charger(); lerig(); rig.group.visible = false; }
     if (d < 16) rig?.chargerCabine?.();
     const pres = Boolean(rig) && (rig.habillee || manque) && d < PRES;
     if (rig) rig.group.visible = pres;
@@ -144,5 +161,8 @@ export function buildHyper(ctx) {
   const h = ctx.hyper?.place, lieu = (...ids) => ctx.pois?.find((p) => ids.includes(p.id));
   ctx.gts = [h ? gt('gt', h.x - Math.cos(h.yaw) * 4.2, h.z + Math.sin(h.yaw) * 4.2, h.yaw, BLEU_GT) : null];
   for (const [id, l, teinte] of [['gt-partdieu', lieu('place-charles-b-raudier'), 0x16181c], ['gt-croixrousse', lieu('place-de-la-croix-rousse'), 0x1f4a35]]) if (l) ctx.gts.push(gt(id, l.x + 9, l.z + 6, 0.4, teinte));
+  // les deux FORMULE 1 (27/12/2026), chacune avec son pilote
+  const f1 = (id, k, teinte, nom, pil) => (h ? exposer(ctx, { type: 'f1', teinte, x: h.x - Math.cos(h.yaw) * k, z: h.z + Math.sin(h.yaw) * k, yaw: h.yaw, nom, id, emoji: '🏁', pilote: pil, approche: 60, mot: '🏁 Formule 1 : 260 km/h, et des freins à l’avenant', charger: () => { chargerF1(f1Nom(teinte)); chargerF1('pieces'); }, lointaine: () => f1Lointaine(teinte) }) : null);
+  ctx.f1s = [f1('f1-azur', -5.5, F1_AZUR, 'la Formule 1 azur', 'pilote_azur'), f1('f1-rouge', -11, F1_ROUGE, 'la Formule 1 rouge', 'pilote_rouge')];
   return ctx.hyper;
 }
