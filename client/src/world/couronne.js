@@ -71,7 +71,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- matière du sol : photo aérienne (nette jusqu'à 8 km, floue au-delà), grain de près, nuit, fleuves percés
   const PARS = `
-    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; ${AIR_PARS} ${NEIGE_PARS} uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCW;
+    uniform sampler2D uCPres, uCLoin, uCEau, uCBron; uniform vec4 uCBr; ${AIR_PARS} ${NEIGE_PARS} uniform float uCNuit, uCHiver, uCB; uniform vec2 uCDemi; uniform vec4 uCOr, uLy; varying vec3 vCL; flat varying vec3 vCO; vec3 vCW; // (vCW = position monde, recomposée au pixel : interpolée telle quelle, elle tremblait — le sol glissait sous les pieds)
     float cH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + 1.0), f.x), f.y); }
     float cEau(vec2 p) { return texture2D(uCEau, p / (2.0 * uCDemi.y) + 0.5).r * 255.0 - 127.5; } // distance à l'eau (m), négative dedans
@@ -95,9 +95,10 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   const peindre = (mat, { trou = true, nom = '' } = {}) => {
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCW;').replace('#include <project_vertex>', '#include <project_vertex>\nvCW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCL; flat varying vec3 vCO;').replace('#include <project_vertex>', '#include <project_vertex>\nvCL = transformed; vCO = modelMatrix[3].xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uPlat;\n${PARS.replace('float cH(', `${TON}\n    float cH(`)}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+          vCW = vCL + vCO;
           ${trou && !nom ? 'if (uCOr.y > uCOr.x && vCW.x > uCOr.x && vCW.x < uCOr.y && vCW.z > uCOr.z && vCW.z < uCOr.w) discard;' : ''}
           ${nom === 'lyon' ? 'if (distance(vCW.xz, uLy.xy) + uLy.w * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) < uLy.z) discard;' : ''}
           float cSd = cEau(vCW.xz); if (cSd < ${nom === 'lyon' ? '-7.0' : '1.5'}) discard;`) // (dans Lyon la berge des deux cartes diffère de quelques mètres : la photo passe sous l'eau, sinon un filet de ciel)
@@ -109,6 +110,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     mat.customProgramCacheKey = () => `couronne-sol${trou ? 't' : ''}${nom}`; mat.userData.noSeason = true; mat.defines = { ...mat.defines, NO_SNOW: '' };
     return mat;
   };
+  /** sommets autour du centre de la pièce (précision des flottants : voir bron.js) */
+  const recaler = (m) => { const c = m.geometry.boundingSphere.center, o = [c.x, c.y, c.z].map(Math.round); m.geometry.translate(-o[0], -o[1], -o[2]); m.geometry.computeBoundingSphere(); m.position.set(...o); return m; };
   let mSol = null; C.matiere = () => peindre(new THREE.MeshLambertMaterial({ color: 0xffffff }), { trou: false });
 
   // ---------- sol : grille de 102 m, plus une lisière fine le long du bord de Lyon
@@ -133,7 +136,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) { const a = ti + i, b = tj + j; if (a >= N - 1 || b >= N - 1 || (a >= i0 && a < i1 && b >= i0 && b < i1)) continue; const k = j * w + i; idx.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); }
       if (!idx.length) continue;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mSol); m.name = `couronne-sol-${ti / T}-${tj / T}`; file.push(m); C.triangles += idx.length / 3;
+      const m = new THREE.Mesh(g, mSol); recaler(m); m.name = `couronne-sol-${ti / T}-${tj / T}`; file.push(m); C.triangles += idx.length / 3;
     }
     // lisière : quatre côtés, cinq rangs, un sommet tous les ~14 m comme le sol de Lyon
     const M = 2 * Math.round(B / 14), rangs = [-6, 0, 12, 34, 66, K - B];
@@ -143,7 +146,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       for (let q = 0; q < r; q++) { yield; const d = rangs[q], R = B + d; for (let i = 0; i <= M; i++) { const s = (i / M) * 2 - 1, [x, z] = c === 0 ? [s * R, -R] : c === 1 ? [R, s * R] : c === 2 ? [-s * R, R] : [-R, -s * R]; const y = q === r - 1 ? bordGrille(x, z) : d < 0 ? Math.max(solLyon(x, z), WATER_Y + 0.6) - 0.5 : relief(x, z); pos.push(x, y, z); } }
       for (let q = 0; q + 1 < r; q++) for (let i = 0; i < M; i++) { const a = q * (M + 1) + i, b = a + M + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mSol); m.name = `couronne-lisiere-${c}`; file.push(m); C.triangles += idx.length / 3;
+      const m = new THREE.Mesh(g, mSol); recaler(m); m.name = `couronne-lisiere-${c}`; file.push(m); C.triangles += idx.length / 3;
     }
   }
 

@@ -213,6 +213,20 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   ctx.trafficNear = nearPools; ctx.trafficMoving = moving; // (bancs d'essai)
   /** voiture du trafic détruite (missile) : elle ne revient que plus tard, ailleurs */
   ctx.detruireVoiture = (car) => { setCar(car, 0, 0, 0, -60); car.seg = null; car.wait = 9; car.speed = 0; car.y = -60; };
+  // VOITURES QU'ON TAPE (heurts.js) : celles qui roulent ont un obstacle à la demande, autour de ma voiture
+  const autour = [];
+  const boite = (car) => {
+    const S = carSpec(car.type), hl = S.L / 2 + 0.07, hw = S.W / 2, s = Math.abs(Math.sin(car.ry)), k = Math.abs(Math.cos(car.ry)), ex = s * hl + k * hw, ez = k * hl + s * hw, y = car.y ?? 0;
+    const b = (car.box ??= { car: true, obb: [], vit: [0, 0], frole() { car.stun = 2.5; }, prendre: (b) => saisie(car, b) }); b.minX = car.x - ex; b.maxX = car.x + ex; b.minZ = car.z - ez; b.maxZ = car.z + ez; b.minY = y; b.maxY = y + S.roof[2]; b.obb.splice(0, 5, car.x, car.z, car.ry, hl, hw);
+    b.vit[0] = -Math.sin(car.ry) * car.speed; b.vit[1] = -Math.cos(car.ry) * car.speed; return b;
+  };
+  ctx.traficProche = (p, r) => { autour.length = 0; for (const car of moving) if (!car.corps && (car.seg || !car.net) && Math.abs(car.x - p.x) + Math.abs(car.z - p.z) < r * 1.4 && Math.abs((car.y ?? 0) - p.y) < 6) autour.push(boite(car)); return autour; };
+  /** elle quitte la circulation (car.corps), et la reprend plus tard ailleurs */
+  function saisie(car, b) {
+    car.corps = true; car.seg = null; car.speed = 0; car.pitch = car.roll = car.steer = 0; b.vit = null; car.box = null;
+    const bouger = (x, y, z, yaw, pitch, roll) => { car.x = x; car.y = y; car.z = z; car.ry = yaw; car.sp = pitch; car.sr = roll; setCar(car, x, z, yaw, y); }, rendre = () => { ctx.detruireVoiture(car); car.corps = false; car.wait = 1; car.sp = car.sr = 0; };
+    return { type: car.type, paint: car.paint, pitch: car.sp ?? 0, roll: car.sr ?? 0, bouger, poser() {}, cacher() { setCar(car, 0, 0, 0, -60); }, revenir: rendre, reprendre: rendre };
+  }
   let eye = null; // position du joueur, posée à chaque tour
   const _hide = new THREE.Matrix4().makeTranslation(0, -60, 0), _tmp = new THREE.Matrix4(), _tc = new THREE.Color();
   function nearRelease(car) {
@@ -345,6 +359,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       }
     }
     for (const car of moving) {
+      if (car.corps) continue; // percutée : heurts.js la bouge
       if (car.net) {
         if (!p) continue;
         if (!car.seg || Math.hypot(p.x - car.x, p.z - car.z) > (drive ? 240 : 210)) {
@@ -457,6 +472,11 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
       if ((car.attente ?? 0) > 6) continue;
       borne(vitesseSure(av - 5.6, Math.max(0, o.speed * dot)), 'autre');
     }
+    // une voiture accidentée ou poussée sur la chaussée
+    for (const o of ctx.heurts?.obstacles() ?? []) {
+      const dx = o.x - car.x, dz = o.z - car.z, av = dx * fx + dz * fz;
+      if (av > 0.5 && av < 9 + (v * v) / 7 && Math.abs(dx * fz - dz * fx) < 1.9 && Math.abs(o.y - (car.y ?? 0)) < 2) borne(vitesseSure(av - 5.4, 0, 6), 'autre');
+    }
     // le JOUEUR : sa voiture, ou lui à pied
     const J = drive ?? p, dx = J.x - car.x, dz = J.z - car.z;
     const av = dx * fx + dz * fz, co = Math.abs(dx * fz - dz * fx), dy = Math.abs((p.y ?? 0) - (car.y ?? 0));
@@ -487,7 +507,7 @@ export function buildTraffic(ctx, bands, maxHalf = 110, roads = null) {
   // Accrochage avec la voiture du joueur : deux cercles par voiture (avant /
   // arrière), on repousse le joueur (contrôles) et la voiture du trafic pile.
   function bumpPlayer(car, p, drive) {
-    if (drive.char) return; // (chars.js l'écrase)
+    if (drive.char || ctx.heurts) return; // (chars.js l'écrase ; sinon heurts.js, par le contact de la caisse)
     if (Math.abs(p.x - car.x) + Math.abs(p.z - car.z) > 9 || Math.abs((p.y ?? 0) - (car.y ?? 0)) > 1.8) return;
     const ca = [-Math.sin(car.ry), -Math.cos(car.ry)], pa = [-Math.sin(drive.heading), -Math.cos(drive.heading)];
     let best = null;
@@ -554,6 +574,11 @@ function makeBerline(ctx, p, setCar) {
     };
     p.box.car = true;
     p.box.obb = [p.x, p.z, car.heading, hl, hw];
+    p.box.prendre = () => {
+      if (driving) return null; const chez = (p.chez ??= [p.x, p.z, p.y ?? 0, car.heading]); gate.x = gate.z = 1e9;
+      const bouger = (x, y, z, yaw, pitch, roll) => { p.x = x; p.y = y; p.z = z; car.heading = yaw; p.sp = pitch; p.sr = roll; setCar(p, x, z, yaw, y); };
+      return { type: p.type, paint: p.paint, chez, bouger, poser(b) { p.box = b; gate.x = p.x; gate.z = p.z; }, cacher() { setCar(p, 0, 0, 0, -60); }, revenir() { p.sp = p.sr = 0; anchor.position.set(chez[0], chez[2], chez[1]); car.heading = chez[3]; park(); } };
+    };
     ctx.colliders.push(p.box);
     if (car.rig) { ctx.scene.remove(car.rig.group); car.rig = null; }
     setCar(p, p.x, p.z, car.heading, anchor.position.y);
@@ -606,11 +631,17 @@ function buildCabrio(ctx, spot, color) {
   ctx.scene.add(group);
   const S = carSpec('cabrio');
   // garée, elle est solide comme les autres
+  const prendre = () => {
+    if (driving) return null; const c = (chez ??= [group.position.x, group.position.z, group.position.y, car.heading]); gate.x = gate.z = 1e9;
+    const bouger = (x, y, z, yaw, pitch, roll) => { group.position.set(x, y, z); group.rotation.set(pitch, yaw, roll, 'YXZ'); car.heading = yaw; group.updateMatrix(); group.updateMatrixWorld(true); };
+    return { type: 'cabrio', paint: color, chez: c, bouger, poser(b) { box = b; gate.x = group.position.x; gate.z = group.position.z; }, cacher() { group.visible = false; }, revenir() { group.visible = true; bouger(c[0], c[2], c[1], c[3], 0, 0); stop(); } };
+  };
+  let chez = null;
   const solid = () => {
     const s = Math.abs(Math.sin(car.heading)), c = Math.abs(Math.cos(car.heading));
     const hl = S.L / 2 + 0.07, hw = S.W / 2, x = group.position.x, z = group.position.z;
     const b = { minX: x - (hw * c + hl * s), maxX: x + (hw * c + hl * s), minY: group.position.y, maxY: group.position.y + 1.2,
-      minZ: z - (hl * c + hw * s), maxZ: z + (hl * c + hw * s), car: true, obb: [x, z, car.heading, hl, hw] };
+      minZ: z - (hl * c + hw * s), maxZ: z + (hl * c + hw * s), car: true, obb: [x, z, car.heading, hl, hw], prendre };
     ctx.colliders.push(b);
     return b;
   };
