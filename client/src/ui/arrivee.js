@@ -3,6 +3,7 @@
 // la hauteur de la caméra, s'efface sur la VRAIE ville au même cadrage, et on plonge jusqu'à ses pieds. Lieux proposés :
 // Bellecour, son quartier, Bron, le fort, et ceux qu'on a déjà découverts (la ville se mérite). Le point choisi est retenu
 // (`lyon_depart`) et sert aussi de point de retour après une mort en ville (`ctx.pointDepart`).
+import { Vector3 } from 'three';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EN } from '../i18n.js';
@@ -14,6 +15,8 @@ import { creerCiel } from './ciel.js';
 const HAUT = 430, T = (fr, en) => (EN ? en : fr), lisse = (a, b, u) => { const k = Math.max(0, Math.min(1, (u - a) / (b - a))); return k * k * (3 - 2 * k); };
 const PAS_LA = /^(boutique|jetpack|piece|crypte|traboule|caisse|hangar|secret|coco)/; // sous un toit, ou à trouver soi-même
 
+const _o = new Vector3(), _h = new Vector3(0, 1, 0);
+const abrite = (ctx, x, y, z) => (ctx.worldHit?.(_o.set(x, y + 1.9, z), _h, 90) ?? 90) < 89;
 /** un endroit dehors où poser les pieds, au plus près d'un lieu */
 export function solLibre(ctx, x, z, r0 = 0) {
   let repli = null;
@@ -21,6 +24,7 @@ export function solLibre(ctx, x, z, r0 = 0) {
     const a = (i / n) * 6.283 + r, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r, occ = ctx.occAt?.(X, Z) ?? 0; if (occ === 1 || (ctx.waterDistance?.(X, Z) ?? 99) < 3) continue;
     const y = ctx.terrainHeight(X, Z); let pente = 0; for (const [q, w] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) pente = Math.max(pente, Math.abs(ctx.terrainHeight(X + q, Z + w) - y)); if (pente > 0.8) continue;
     if ((ctx.colliders?.nearby?.(X, Z, 2) ?? []).some((b) => b.maxY > y + 0.35 && b.minY < y + 2 && touchesXZ(b, X, Z, 0.9))) continue;
+    if (ctx.refuges?.some((f) => f.dedans?.(X, Z)) || abrite(ctx, X, y, Z)) continue; // (jamais sous un toit : on tomberait à travers)
     const P = { x: X, y, z: Z, ry: r > 1 ? Math.atan2(X - x, Z - z) : 0 }; if (occ === 2) { repli ??= P; continue; } return P; // (chaussée : seulement s'il n'y a rien d'autre)
   }
   return repli ?? { x, y: ctx.terrainHeight(x, z), z, ry: 0 };

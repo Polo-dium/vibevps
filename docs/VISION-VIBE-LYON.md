@@ -234,6 +234,14 @@ La base du Mont Thou est une installation de fiction, située dans une version r
   - _Tout télécharger_ : garder la carte sur l'appareil, et préparer plus de shaders au chargement, pour moins de saccades.
   - _Les tours de couteau vus des autres_, et de vrais modèles pour les couteaux (le papillon en trois pièces).
   - _Le dileur_ : des délires de plus en plus forts avant la forêt des champis ; y retourner après la quête laisse des traces longues (visions, PNJ méfiants), qu'on soigne chez un psy qui raconte les autres plutôt que toi. La prévention passe par l'histoire, jamais par une pancarte ; Polo garde la main sur le ton, et on ne perd jamais ses heures de jeu.
+- **Suite de la soirée du 28/12/2026** :
+  - _Les jumeaux_ : deux personnages qui répondent ensemble et finissent les phrases l'un de l'autre, et t'embarquent dans une activité (clin d'œil aux petits cousins de Polo ; de faux jumeaux).
+  - _Les Lyonnais se défendent_ : tirer sur les gens a des suites. Certains ont une arme cachée et se mettent à couvert ; si tu restes sur place, d'autres arrivent dans ton dos, te font tomber, te prennent ton arme (« péri par la population lyonnaise », ou mieux). Puis la police, de plus en plus armée, l'hélicoptère de police (modèle à venir de Polo), puis les chars. À caler avec la police de quartier.
+  - _Une monnaie_ : elle paie les armes, les instruments, les chargeurs ; on la gagne aux courses (VTT, ski, wingsuit), en missions, en patrouille de nuit ou en avion de chasse (rendez-vous, tour de la zone, retour posé sans casse), de mieux en mieux payées en avançant dans l'histoire. Départ : la kalachnikov et une arme de poing seulement. Décision serveur obligatoire.
+  - _Un Glock_ semi-automatique (modèle à venir de Polo), chargeur long chez l'armurier.
+  - _Métiers_ : taxi (client et chauffeur), ambulance, pompiers avec de vrais feux à éteindre ; missions de gang (reprendre les tags des autres).
+  - _La moissonneuse_ : passer dans les blés en ligne droite, juste pour le plaisir. Pas prioritaire.
+  - _Claude dans le téléphone du jeu_ : on lui parle comme à un habitant, il guide, lance le GPS, appelle le crew. Même mécanique que les PNJ.
 - **Deux clips** : un trailer d'une minute, « la ville qui te parle », et un clip à part « avant / après » de la première carte à aujourd'hui, pour les réseaux et paulboutarin.com.
 
 ## Méthode de décision
