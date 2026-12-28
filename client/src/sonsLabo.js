@@ -204,7 +204,7 @@ const DIV = {
 };
 for (const [n, f] of Object.entries(DIV)) bouton(s, n, f);
 
-s = section('📻 Radios de Vibe Lyon', 'Les 26 morceaux, rangés par station. « Vitres fermées » = ce qu\'on entend d\'une voiture qui passe, « murs » = Le Sucre depuis le quai.');
+s = section('📻 Radios de Vibe Lyon', 'Les morceaux de Polo, rangés par station. « Vitres fermées » = ce qu\'on entend d\'une voiture qui passe, « murs » = Le Sucre depuis le quai.');
 {
   let el = null, filtre = null, enCours = null;
   const jouer = (b, fichier) => {
@@ -224,6 +224,7 @@ s = section('📻 Radios de Vibe Lyon', 'Les 26 morceaux, rangés par station. �
   arrets.push(() => { el?.pause(); enCours?.classList.remove('on'); enCours = null; });
   for (const [nom, hz] of [['🔊 franc', 18000], ['🚗 vitres fermées', 1500], ['🧱 murs', 260]]) bouton(s, nom, () => { coupe = hz; if (filtre) filtre.frequency.value = hz; });
   for (const st of STATIONS) {
+    if (!st.titres.length) continue;
     const d = section(`${st.emoji} ${st.nom} — ${st.genre}`);
     for (const [titre, fichier] of st.titres) bouton(d, titre, (b) => jouer(b, fichier));
   }
