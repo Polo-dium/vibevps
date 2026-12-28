@@ -7,6 +7,8 @@ export const RANGS = 21, RUPT = 1.35;
 const T0 = [0, 0.05, 0.09, 0.13, 0.18, 0.24, 0.32, 0.42, 0.55, 0.74, 1];
 /** rangs du sol en travers, en part de la demi-largeur du ruban */
 export const D = [...T0.slice(1).reverse().map((v) => -v), ...T0];
+/** demi-largeur du terre-plein sur laquelle on passe d'une chaussée à l'autre : elles sont parfois décalées de plusieurs mètres */
+export const marche = (p) => Math.max(0.3, Math.min(1.6, (p.ec - p.ch) / 2 - 1.5));
 /** demi-largeur d'un tube : le gabarit de tunnelDecor.js, plus large à trois voies */
 export const largeTube = (p) => Math.max(5.6, p.ch / 2 + 1.4);
 
@@ -102,7 +104,7 @@ export function creerTrace(T) {
   /** le sol (talus, vallée sous un pont, montagne sur un tunnel) à l'écart d */
   T.sol = (s, d, p = T.a(s, {})) => { const [i, j, t] = T.rangs(s), a = T.solRang(i, d, p); return p.y + (t ? a + (T.solRang(j, d, p) - a) * t : a); };
   /** la chaussée à l'écart d, altitude (les deux chaussées et le terre-plein) */
-  T.chaussee = (d, p) => p.y + p.oy * lis(p.ec / 2 - 1.6, p.ec / 2 + 1.6, -d) * (p.ec > 4 ? 1 : 0);
+  T.chaussee = (d, p) => { if (p.ec <= 4) return p.y; const m = marche(p); return p.y + p.oy * lis(p.ec / 2 - m, p.ec / 2 + m, -d); };
   T.surPlate = (d, p, m = 0) => d <= p.dr + m && d >= -p.ga - m;
   /** dans lequel des deux tubes est-on ? 1 : le nôtre, −1 : l'autre, 0 : aucun */
   T.tube = (d, p) => (Math.abs(d) <= largeTube(p) ? 1 : p.ec > 4 && Math.abs(d + p.ec) <= largeTube(p) ? -1 : 0);

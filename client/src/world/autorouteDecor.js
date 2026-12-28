@@ -3,7 +3,7 @@
 // n'est pas une géométrie : la chaussée le dessine d'après l'écart à l'axe. Repère : celui du morceau (origine O).
 import * as THREE from 'three';
 import { AIR_U, AIR_PARS, airDe, NEIGE_U, NEIGE_PARS } from '../render/air.js';
-import { largeTube, lis } from './autorouteTrace.js';
+import { largeTube } from './autorouteTrace.js';
 import { tunnelDecor } from './tunnelDecor.js';
 
 export const TIRET = 12.8, PAS_TUBE = 12.8; // 1 024 m en tient un nombre entier : le motif ne saute pas d'un morceau à l'autre
@@ -17,9 +17,9 @@ export function matiereChaussee() {
   const m = mCh = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }); m.defines = { NO_SNOW: '' }; m.userData.noSeason = m.userData.air = true;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, AIR_U, NEIGE_U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aV, aW; varying vec4 vV, vW; varying vec3 vP;').replace('#include <project_vertex>', '#include <project_vertex>\nvV = aV; vW = aW; vP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aV, aW; attribute vec2 aM; varying vec2 vMu; varying vec4 vV, vW; varying vec3 vP;').replace('#include <project_vertex>', '#include <project_vertex>\nvV = aV; vW = aW; vMu = aM; vP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vV, vW; varying vec3 vP; ${AIR_PARS} ${NEIGE_PARS} ${BRUIT}
+      varying vec4 vV, vW; varying vec2 vMu; varying vec3 vP; ${AIR_PARS} ${NEIGE_PARS} ${BRUIT}
       float trait(float x, float w, float px) { return clamp((w * 0.5 - abs(x)) / px + 0.5, 0.0, 1.0) * min(1.0, w / px + 0.15); }
       float tiret(float s, float per, float len, float ps) { float f = fract(s / per) * per; return mix(clamp(f / ps + 0.5, 0.0, 1.0) * clamp((len - f) / ps + 0.5, 0.0, 1.0), len / per, smoothstep(0.25, 0.8, ps / per)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -33,7 +33,7 @@ export function matiereChaussee() {
         float tpc = dbl * smoothstep(-h - 0.75, -h - 0.95, x) * (1.0 - vW.x) * (1.0 - vW.y); // terre-plein
         float bord = max(smoothstep(0.0, 0.25, X - vW.z), smoothstep(0.0, 0.25, -X - vW.w)) * (1.0 - vW.x) * (1.0 - vW.y);
         vec3 terre = mix(vec3(0.225, 0.205, 0.170), vec3(0.120, 0.135, 0.062), smoothstep(0.35, 0.65, rN(vec2(X * 1.3, s * 0.4)) + 0.15)) * (0.85 + 0.3 * rN(vec2(X, s) * 6.0));
-        c = mix(c, terre, max(tpc, bord));
+        c = mix(c, terre, max(tpc, bord)); c = mix(c, vec3(0.40, 0.39, 0.365) * (0.85 + 0.25 * rN(vec2(s * 0.7, X * 5.0))), dbl * step(abs(X + 0.5 * ec), vMu.x) * smoothstep(0.5, 0.9, abs(vMu.y)) * (1.0 - vW.x)); // chaussées décalées : mur de béton entre les deux
         // marquage : rive droite 39 / 13, rive gauche continue, voies en traits de 3 m
         float k = clamp(floor((x + h) / lw + 0.5), 1.0, n - 1.0), b = 0.0;
         if (n > 1.5) b = max(b, trait(x + h - k * lw, 0.16, px) * tiret(s, ${TIRET.toFixed(1)}, 3.2, ps));
@@ -85,7 +85,7 @@ export const ACIER = [0.47, 0.49, 0.51], BETON = [0.52, 0.51, 0.48], BETON2 = [0
 /** où passent les barrières, d'après les largeurs du point : droite, gauche, et le terre-plein (une ou deux lignes) */
 export function barrieres(p, tunnel) {
   if (tunnel) { const w = largeTube(p) - 0.35; return p.ec > 4 ? [w, -w, -p.ec + w, -p.ec - w] : [w, -w]; }
-  const L = [p.dr - 0.3, -p.ga + 0.3]; if (p.ec > 4) { if (p.ec - p.ch < 9) L.push(-p.ec / 2); else L.push(-p.ch / 2 - 1.5, -p.ec + p.ch / 2 + 1.5); } return L;
+  const L = [p.dr - 0.3, -p.ga + 0.3]; if (p.ec > 4) { const g = Math.abs(p.oy) > 0.9 ? 1.05 : 1.5; if (p.ec - p.ch < 9 && g === 1.5) L.push(-p.ec / 2); else L.push(-p.ch / 2 - g, -p.ec + p.ch / 2 + g); } return L;
 }
 
 /** volumes d'un kilomètre : glissières, muret central, viaducs, têtes de tunnel. `au(s)` → { P(d, h), p } dans le repère du morceau */
@@ -196,4 +196,4 @@ export function maisons(n) {
   const im = new THREE.InstancedMesh(gMai.clone(), mMai, n); im.geometry.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); return im;
 }
 export const nuitMaisons = (k) => { if (mMai) mMai.userData.uNuitM.value = k; };
-void lis;
+

@@ -23,10 +23,11 @@ export function poserPanneaux(A, { G, mettre, lieu }) {
   // distances : après chaque ville, les trois suivantes, sur un portique une fois sur deux
   V.forEach(([, s], k) => { const at = s + 2600, suite = V.slice(k + 1).filter((v) => v[1] > at + 2500); if (!suite.length || at > T.fin - 4000) return; const C = [suite[0], suite.length > 2 ? suite[1] : null, suite.at(-1)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i); L.push({ s: at, type: k % 2 ? 'bleu' : 'portique', lignes: C.map((v) => [v[0], km(at, v[1])]) }); });
   L.push({ s: 9500, type: 'portique', lignes: [['Ambérieu', km(9500, V[1][1])], ['Genève', km(9500, V[5][1]) + 8], ['Chamonix', km(9500, V.at(-1)[1])]] });
+  L.push({ s: A.fin - 60, type: 'portique', lignes: [['CHAMONIX', '🏔'], ['Arrivée', '🏁']] }); // (la ligne du chrono : chronoChamonix.js)
   for (const [a, b, la, lo, m] of BRUNS) L.push({ s: Math.max(6000, pres(la, lo) - 1600), type: 'brun', a, b, m });
   for (const [s0, s1] of J.tunnels) if (s1 - s0 > 180) L.push({ s: s0 - 260, type: 'plaque', a: 'TUNNEL', b: `${(Math.round((s1 - s0) / 10) * 10).toLocaleString('fr-FR')} m`, m: 'tunnel' });
   for (const [s0, s1, h] of J.ponts) if (s1 - s0 > 260 && h > 14) L.push({ s: s0 - 90, type: 'plaque', a: 'VIADUC', b: `${(Math.round((s1 - s0) / 10) * 10).toLocaleString('fr-FR')} m`, m: 'viaduc' });
-  for (const p of L) { let g = 0; while (g++ < 12 && (T.tunnel(p.s) || T.tunnel(p.s + 40) || T.pont(p.s))) p.s -= 60; } L.sort((a, b) => a.s - b.s); L.length = Math.min(L.length, COLS * RANGS);
+  for (const p of L) { let g = 0; while (g++ < 12 && p.s < A.fin - 100 && (T.tunnel(p.s) || T.tunnel(p.s + 40) || T.pont(p.s))) p.s -= 60; } L.sort((a, b) => a.s - b.s); L.length = Math.min(L.length, COLS * RANGS);
   // ---------- atlas
   const c = document.createElement('canvas'); c.width = LC * COLS; c.height = HC * RANGS; const g = c.getContext('2d'); g.textBaseline = 'middle';
   const texte = (t, x, y, w, px, al = 'left') => { let k = px; g.textAlign = al; do { g.font = `700 ${k}px "Arial Narrow",Arial,sans-serif`; k -= 1; } while (g.measureText(t).width > w && k > 12); g.fillText(t, x, y); };

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { CHAMONIX, lieu, versMonde } from '../../../shared/alpes.js';
 import { masquer, demasquer, suivreMasque } from '../render/autorouteMasque.js';
-import { lireTrace, creerTrace, lis, RUPT, PONT, TUN } from './autorouteTrace.js';
+import { lireTrace, creerTrace, lis, marche, RUPT, PONT, TUN } from './autorouteTrace.js';
 import { barrieres, batirDessus, batirLot, batirTubes, maisons, matiereChaussee, matiereLot, nuitMaisons } from './autorouteDecor.js';
 import { tunnelDecor } from './tunnelDecor.js';
 import { creerArbres } from './autorouteArbres.js';
@@ -14,6 +14,7 @@ import { poserPanneaux } from './autoroutePanneaux.js';
 
 const DEVANT = { bas: 3, moyen: 5, eleve: 8 }, DERRIERE = { bas: 1, moyen: 2, eleve: 2 };
 const ouvrir = async (o) => new Uint8Array(await new Response(new Blob([o]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const VERSION = 1; // des données : +1 quand client/public/autoroute change (les navigateurs les gardent un an)
 const ENTREE = 4448; // m depuis Bellecour
 const W = [0, 0.045, 0.11, 0.2, 0.3, 0.42, 0.57, 0.77, 1]; // colonnes du talus, en part de ce qui reste après l'accotement
 
@@ -31,7 +32,7 @@ export function createAutoroute(ctx, { renderer, scene, camera, controls, qualit
   A.charger = () => (A.promesse ??= (async () => {
     A.etat = 'charge'; const t0 = performance.now();
     try {
-      const lire = async (u, f) => { const r = await fetch(`/autoroute/${u}`); if (!r.ok) throw new Error(`${u} ${r.status}`); return f === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer()); };
+      const lire = async (u, f) => { const r = await fetch(`/autoroute/${u}?v=${VERSION}`); if (!r.ok) throw new Error(`${u} ${r.status}`); return f === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer()); };
       const [J, z] = await Promise.all([lire('index.json', 'json'), lire('trace.bin')]), brut = lireTrace(await ouvrir(z));
       for (let i = 0; i < brut.n; i++) { const [x, zz] = versMonde(R, brut.xz[i * 2], brut.xz[i * 2 + 1]); brut.xz[i * 2] = x; brut.xz[i * 2 + 1] = zz; brut.y[i] += R.ty; }
       T = A.T = creerTrace(brut); A.J = J; bornes(); lire('decor.bin').then((o) => { decor = o; for (const M of morceaux.values()) M.aPlanter = true; }).catch((e) => console.warn('[autoroute]', e));
@@ -105,18 +106,18 @@ export function createAutoroute(ctx, { renderer, scene, camera, controls, qualit
     yield; // sens des faces : à droite de la route et vers le haut
     const gs = new THREE.BufferGeometry(); gs.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gs.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); gs.setAttribute('aRub', new THREE.BufferAttribute(rub, 2)); gs.setIndex(idx); gs.computeBoundingSphere(); gs.boundingSphere.radius += 20;
     M.u = { uFin: { value: ctx.alpes.vide }, uFk: { value: 0 } }; const ms = ctx.alpes.matiere(M.u, true); ms.side = THREE.DoubleSide; M.sol = mettre(M.g, new THREE.Mesh(gs, ms)); M.sol.name = 'autoroute-sol'; M.sol.receiveShadow = true; M.NC = NC; M.rangs = rangs;
-    fetch(`/autoroute/p${String(k).padStart(3, '0')}.webp`).then((r) => { if (!r.ok) throw new Error(`photo ${k} ${r.status}`); return r.blob(); }).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((im) => { if (morceaux.get(k) !== M) { im.close(); return; } textures.push([M, im]); }).catch((e) => { A.erreur = String(e); });
+    fetch(`/autoroute/p${String(k).padStart(3, '0')}.webp?v=${VERSION}`).then((r) => { if (!r.ok) throw new Error(`photo ${k} ${r.status}`); return r.blob(); }).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((im) => { if (morceaux.get(k) !== M) { im.close(); return; } textures.push([M, im]); }).catch((e) => { A.erreur = String(e); });
     yield;
     // --- chaussée
-    const ds = 8, ns = Math.round((M.s1 - M.s0) / ds), P = [], AV = [], AW = [], I = [], NC2 = 6;
+    const ds = 8, ns = Math.round((M.s1 - M.s0) / ds), P = [], AV = [], AW = [], AM = [], I = [], NC2 = 6;
     for (let r = 0; r <= ns; r++) {
-      const s = M.s0 + r * ds, q = au(s), p = q.p, c = [-p.ga - 1, -p.ga, -p.ec / 2 - 1.6, -p.ec / 2 + 1.6, p.dr, p.dr + 1], tun = T.tunnel(Math.min(s + 0.5, M.s1)) || T.tunnel(s - 0.5) ? 1 : 0, pt = T.pont(s) ? 1 : 0;
+      const s = M.s0 + r * ds, q = au(s), p = q.p, mu = marche(p), c = [-p.ga - 1, -p.ga, -p.ec / 2 - mu, -p.ec / 2 + mu, p.dr, p.dr + 1], tun = T.tunnel(Math.min(s + 0.5, M.s1)) || T.tunnel(s - 0.5) ? 1 : 0, pt = T.pont(s) ? 1 : 0;
       if (p.ec < 4) { c[2] = -p.ga * 0.3; c[3] = p.dr * 0.3; }
-      for (let j = 0; j < NC2; j++) { const d = c[j]; P.push(...q.P(d, T.chaussee(d, p) - p.y - ((j === 0 || j === 5) && !pt ? 0.5 : 0))); AV.push(d, s - M.base, p.ec, p.ch); AW.push(tun, pt, p.dr, p.ga); }
+      for (let j = 0; j < NC2; j++) { const d = c[j]; P.push(...q.P(d, T.chaussee(d, p) - p.y - ((j === 0 || j === 5) && !pt ? 0.5 : 0))); AV.push(d, s - M.base, p.ec, p.ch); AW.push(tun, pt, p.dr, p.ga); AM.push(mu, p.oy); }
       if (r < ns) for (let j = 0; j < NC2 - 1; j++) { const u = r * NC2 + j, w = u + NC2; I.push(u, u + 1, w + 1, u, w + 1, w); }
       if ((r & 31) === 31) yield;
     }
-    const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gc.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(P.length / 3 * 4).map((_, i) => (i % 4 === 1 ? 127 : 0)), 4, true)); gc.setAttribute('aV', new THREE.Float32BufferAttribute(AV, 4)); gc.setAttribute('aW', new THREE.Float32BufferAttribute(AW, 4)); gc.setIndex(I); gc.computeBoundingSphere();
+    const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gc.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(P.length / 3 * 4).map((_, i) => (i % 4 === 1 ? 127 : 0)), 4, true)); gc.setAttribute('aV', new THREE.Float32BufferAttribute(AV, 4)); gc.setAttribute('aW', new THREE.Float32BufferAttribute(AW, 4)); gc.setAttribute('aM', new THREE.Float32BufferAttribute(AM, 2)); gc.setIndex(I); gc.computeBoundingSphere();
     const mc = mettre(M.g, new THREE.Mesh(gc, matiereChaussee())); mc.name = 'autoroute-chaussee'; mc.receiveShadow = true; yield;
     // --- volumes
     const L = yield* batirLot(T, M.s0, M.s1, au, (s, d, p) => T.sol(s, d, p)), tubes = yield* batirTubes(T, M.s0, M.s1, au, L); yield* batirDessus(T, A.J, M.s0, M.s1, au, (s, d, p) => T.sol(s, d, p), L); yield;
