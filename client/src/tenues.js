@@ -15,7 +15,7 @@ state.tenue = gagnees.has(lire('lyon_tenue', 'soldat')) ? codeTenue(lire('lyon_t
 export const tenue = () => tenueDe(state.tenue);
 /** `fn(tenue)` à chaque changement */
 export const suivreTenue = (fn) => { suivent.add(fn); };
-export const mainsDeLaTenue = () => porterMains(tenue().avatar);
+export const mainsDeLaTenue = () => porterMains(tenue().mains === null ? null : tenue().avatar);
 
 export function createTenues(ctx, { notify, reward = null }) {
   function porter(id) {
@@ -27,8 +27,9 @@ export function createTenues(ctx, { notify, reward = null }) {
     const t = tenueDe(codeTenue(id)); if (!t.sobre) reward?.();
     notify(`${t.gagne} Change de tenue dans le menu, page Sac (ou touche N).`, 9000); return true;
   }
+  const offrir = (id) => { if (!gagnees.has(id)) { gagnees.add(id); ecrire('lyon_tenues', [...gagnees]); } }; // (friperie : sans annonce)
   function ouvrir() {
-    ouvrirChoix({ titre: 'Ta tenue', texte: TENUES.filter((t) => !gagnees.has(t.id)).map((t) => `🔒 ${t.nom} : ${t.comment}`).join('\n') || 'Tout le monde te voit dans cette tenue.', annuler: 'Fermer',
+    ouvrirChoix({ titre: 'Ta tenue', texte: TENUES.filter((t) => !t.boutique && !gagnees.has(t.id)).map((t) => `🔒 ${t.nom} : ${t.comment}`).concat(TENUES.some((t) => t.boutique && !gagnees.has(t.id)) ? ['👗 D’autres vêtements à la Friperie des Pentes, tout près de la place Bellecour'] : []).join('\n') || 'Tout le monde te voit dans cette tenue.', annuler: 'Fermer',
       options: TENUES.filter((t) => gagnees.has(t.id)).map((t) => ({ label: `${t.emoji} ${t.nom}${t === tenue() ? ' (sur toi)' : ''}`, action: () => { if (porter(t.id)) notify(`Tenue : ${t.nom}.`); } })) });
   }
   window.addEventListener('lyon:tenue', ouvrir);
@@ -46,6 +47,6 @@ export function createTenues(ctx, { notify, reward = null }) {
     if (t >= SILENCE.duree) { t = 0; gagner('poilu'); }
   };
   if (!gagnees.has('poilu')) ctx.updatables.push(tic);
-  ctx.tenues = { porter, gagner, ouvrir, gagnees, tic, get tenue() { return tenue(); } };
+  ctx.tenues = { porter, gagner, offrir, ouvrir, gagnees, tic, get tenue() { return tenue(); } };
   return ctx.tenues;
 }

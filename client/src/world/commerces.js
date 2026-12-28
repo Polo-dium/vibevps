@@ -39,13 +39,14 @@ const CASE = 24;
 
 /** `json` { t, p }, bâtiments { p: [x, z…], monument… }, rues { p } → { murDe, stats, modules } */
 export function placerCommerces(json, batiments, rues) {
-  const murs = new Map(), bat = new Map(), voies = new Map();
+  const murs = new Map(), bat = new Map(), voies = new Map(), aretes = new Map();
   const range = (m, x, z, v) => { const k = Math.floor(x / CASE) * 4096 + Math.floor(z / CASE); const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
   const autour = function* (m, x, z, n = 1) { const i = Math.floor(x / CASE), j = Math.floor(z / CASE); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) yield* m.get((i + a) * 4096 + j + b) ?? []; };
   for (const b of batiments) {
     const p = b.p; let a = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
     for (let i = Math.floor(x0 / CASE); i <= Math.floor(x1 / CASE); i++) for (let j = Math.floor(z0 / CASE); j <= Math.floor(z1 / CASE); j++) { const k = i * 4096 + j, l = bat.get(k); if (l) l.push(p); else bat.set(k, [p]); }
+    for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, n = Math.max(1, Math.ceil(Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]) / CASE)), e = [p[i], p[i + 1], p[j], p[j + 1]]; for (let t = 0; t <= n; t++) range(aretes, p[i] + ((p[j] - p[i]) * t) / n, p[i + 1] + ((p[j + 1] - p[i + 1]) * t) / n, e); }
     if (b.monument || b.resto || b.canut || b.auvent || b.pilotis || b.sousSol) continue;
     const s = a > 0 ? 1 : -1;
     for (let i = 0; i < p.length; i += 2) {
@@ -92,7 +93,13 @@ export function placerCommerces(json, batiments, rues) {
     const mur = { n, pris, mur: m }; table.set(cle(m.x1, m.z1, m.x2, m.z2), mur);
     pris.forEach((sorte, k) => { if (sorte) { const t = ((k + 0.5) / n) * m.l; modules.push({ sorte, x: m.x1 + m.dx * t, z: m.z1 + m.dz * t, nx: m.nx, nz: m.nz, w: m.l / n, mur, k }); } });
   }
-  return { stats, modules, bati, murDe(x1, z1, x2, z2) { // modules dans le sens demandé
+  const trous = new Map(); // murs percés par une boutique (boutiquesPlan.js)
+  return { stats, modules, bati,
+    murs: (x, z) => new Set(autour(aretes, x, z, 1)),
+    percer(a, trou) { const k = cle(...a), l = trous.get(k); if (l) l.push({ a, ...trou }); else trous.set(k, [{ a, ...trou }]); },
+    /** ouvertures de ce mur, dans CE sens, de gauche à droite (null : mur plein) */
+    trousDe(x1, z1, x2, z2) { const l = trous.size ? trous.get(cle(x1, z1, x2, z2)) : null; return l ? l.map((t) => (t.a[0] === x1 && t.a[1] === z1 ? t : { ...t, t0: 1 - t.t1, t1: 1 - t.t0 })).sort((p, q) => p.t0 - q.t0) : null; },
+    murDe(x1, z1, x2, z2) { // modules dans le sens demandé
     const q = table.get(cle(x1, z1, x2, z2)); if (!q) return null;
     return q.mur.x1 === x1 && q.mur.z1 === z1 ? q : { n: q.n, pris: [...q.pris].reverse(), mur: q.mur, inverse: true };
   } };

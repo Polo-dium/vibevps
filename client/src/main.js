@@ -73,6 +73,7 @@ import { buildChars } from './world/chars.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
+import { buildBoutiques } from './world/boutiques.js';
 import { buildSaintPaulPlace } from './world/saintPaul.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
@@ -2029,6 +2030,7 @@ async function boot() {
   if (!ctx.ville) {
     const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
     ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
+    if (ctx.boutiques) buildBoutiques(ctx, { notify: (m, ms) => ui.toast(m, ms) }); // friperie, Wagdo, coutellerie, luthier
     if (!ctx.resto) buildBouchon(ctx, o);
     try { ctx.saintPaulPlace = buildSaintPaulPlace(ctx, o); } catch (e) { console.warn('Saint-Paul :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } // la gare et la maison de 1516
     try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
@@ -2405,6 +2407,8 @@ async function boot() {
   ctx.rideTick = (x, y, z) => controls.teleport(x, y, z);
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
+  ctx.requinquer = () => net.send({ t: 'miam' }); // (un repas du Wagdo)
+  ctx.prendreArme = (id) => weapon.give(id); // (coutellerie)
   ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
   ctx.lookPitch = () => controls.pitch; // caméra qui tourne autour (wingsuit.js)
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)

@@ -612,6 +612,13 @@ export function setupWs(httpServer) {
         if (o.ws.readyState === o.ws.OPEN) o.ws.send(JSON.stringify({ t: 'patr', id, name: me.name, on: msg.on ? 1 : 0 }));
         return;
       }
+      if (msg.t === 'miam') { // un repas du Wagdo (client world/wagdoRepas.js) : +50, une fois toutes les 20 s
+        const now = Date.now();
+        if (now - (me.lastMiamAt ?? 0) < 20000 || me.hp <= 0 || me.downed) return;
+        me.lastMiamAt = now; me.hp = Math.min(100, me.hp + 50);
+        ws.send(JSON.stringify({ t: 'hp', id, hp: me.hp, regen: true }));
+        return;
+      }
       if (msg.t === 'rdv') {
         const now = Date.now();
         if (now - (me.lastRdvAt ?? 0) < 8000) return;

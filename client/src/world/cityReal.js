@@ -78,7 +78,7 @@ import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
 import { RANGS, placerCommerces } from './commerces.js';
-import { choisirBoutiques, decouper, ouvrirMur } from './boutiquesPlan.js';
+import { choisirBoutiques, decouper, morceaux } from './boutiquesPlan.js';
 import { DEVANTURES } from './vitrinesPeintes.js';
 import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
 import { marquerSaintPaul } from './saintPaul.js';
@@ -3313,7 +3313,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const vrais = !releve && ring === pts && full && !nu && !rdc ? ctx.commerces?.murDe(x1, z1, x2, z2) ?? null : null;
       const boutiques = ctx.commerces ? !!vrais : !releve && ring === pts && full && !b.canut && !nu && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
       const entree = vrais?.mur.entree ?? null; // boutique où l'on entre (boutiques.js) : le mur s'ouvre
-      const troue = entree ? ouvrirMur(entree, x1, z1, x2, z2, len) : null;
+      const troue = ctx.commerces?.trousDe(x1, z1, x2, z2) ?? null;
       const px = -(z2 - z1) / len * 0.6, pz = (x2 - x1) / len * 0.6; // 60 cm devant le mur (contour comme cours)
       const P = full && !blind && !rdc && !releve ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
       const wBase = P ? P.haut : releve || wBas;
@@ -3359,12 +3359,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de
       // balles se recalent dessus (main.js `snapToWall`)
-      const mordu = (f) => { // le mur sans l'ouverture d'une boutique
-        if (!troue) return f(x1, z1, x2, z2, yPied, y1);
-        const { t0, t1, y1: yh } = troue, X = (t) => x1 + (x2 - x1) * t, Z = (t) => z1 + (z2 - z1) * t;
-        if (t0 > 0.002) f(x1, z1, X(t0), Z(t0), yPied, y1); if (t1 < 0.998) f(X(t1), Z(t1), x2, z2, yPied, y1);
-        f(X(t0), Z(t0), X(t1), Z(t1), yh, y1);
-      };
+      const mordu = (f) => { for (const [ta, tb, ya, yb] of troue ? morceaux(troue, yPied, y1) : [[0, 1, yPied, y1]]) f(ta ? x1 + (x2 - x1) * ta : x1, ta ? z1 + (z2 - z1) * ta : z1, tb < 1 ? x1 + (x2 - x1) * tb : x2, tb < 1 ? z1 + (z2 - z1) * tb : z2, ya, yb); }; // (sans l'ouverture d'une boutique)
       mordu((...m) => (ctx.wallFlat ??= []).push(...m));
       // Murs extérieurs : supports des plaques de rue (streetsigns.js)
       if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, piedA, cx, cz, piedB]);
@@ -3521,7 +3516,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const [x2, z2] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) continue;
-      if (ctx.boutiques?.length) { const q = ctx.commerces.murDe(x1, z1, x2, z2)?.mur.entree; if (q) { const T = ouvrirMur(q, x1, z1, x2, z2), X = (t) => x1 + (x2 - x1) * t, Z = (t) => z1 + (z2 - z1) * t; if (T.t0 > 0.002) ctx.colliders.pushMur(x1, z1, X(T.t0), Z(T.t0), yMurBas, y1); if (T.t1 < 0.998) ctx.colliders.pushMur(X(T.t1), Z(T.t1), x2, z2, yMurBas, y1); ctx.colliders.pushMur(X(T.t0), Z(T.t0), X(T.t1), Z(T.t1), T.y1, y1); continue; } }
+      const perce = ctx.commerces?.trousDe(x1, z1, x2, z2); // (l'ouverture d'une boutique, boutiquesPlan.js)
+      if (perce) { for (const [ta, tb, ya, yb] of morceaux(perce, yMurBas, y1)) ctx.colliders.pushMur(x1 + (x2 - x1) * ta, z1 + (z2 - z1) * ta, x1 + (x2 - x1) * tb, z1 + (z2 - z1) * tb, ya, yb); continue; }
       ctx.colliders.pushMur(x1, z1, x2, z2, (ctx.tunnelFv?.socles && ctx.tunnelFv.socles.find((s) => s[0] === x1 && s[1] === z1 && s[2] === x2 && s[3] === z2)?.[5]) || yMurBas, y1); // (grid.js : à plat, la boîte se fabrique quand on approche)
     }
 

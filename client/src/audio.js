@@ -509,6 +509,11 @@ export const audio = {
     tone(3150, 0.12, { type: 'sine', gain: 0.04 * vol, at: 0.01, slideTo: 2600 });
   },
   // Lame qui touche : choc mat + acier qui sonne
+  // une bouchée croustillante (world/wagdoRepas.js) : trois craquements brefs
+  croquer() {
+    if (!ctx) return;
+    for (let i = 0; i < 4; i++) setTimeout(() => noise(0.035 + Math.random() * 0.03, { type: 'bandpass', freq: 900 + Math.random() * 2200, gain: 0.16 - i * 0.025 }), i * (38 + Math.random() * 30));
+  },
   bladeHit() {
     if (!ctx) return;
     if (jouer('lame-touche', { vol: 0.7 })) return;

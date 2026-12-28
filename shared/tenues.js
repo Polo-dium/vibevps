@@ -8,6 +8,12 @@ export const TENUES = [
     gagne: '⚜️ Tenue du garde royal gagnée. Les quatre ont abandonné leurs effets.' },
   { id: 'poilu', avatar: 'poilu', emoji: '🎖️', nom: 'Poilu', sobre: true, comment: 'Île du Souvenir, parc de la Tête d’Or : une minute de silence près du soldat, sans arme et sans bouger.',
     gagne: 'Tu peux porter la tenue du poilu.' },
+  // LA FRIPERIE (28/12/2026, world/boutiques.js) : tenues de ville, offertes à la cabine d'essayage. `boutique` : pas de
+  // défi à remplir ; `mains: null` : bras sculptés, dans la manche de la tenue (player/arms.js)
+  ...[['ville_polo', 'male_adult_01', '👕', 'Polo rayé et bermuda'], ['ville_chemise', 'male_adult_02', '👔', 'Chemise bleue, manches retroussées'], ['ville_tweed', 'male_adult_03', '🧥', 'Veste de tweed'],
+    ['ville_blouson', 'male_adult_04', '🎧', 'Blouson et baskets'], ['ville_gilet', 'male_adult_05', '🎣', 'Gilet de baroudeur'], ['ville_survet', 'male_adult_10', '🏃', 'Survêtement rouge'], ['ville_noire', 'male_adult_11', '🖤', 'Chemise noire et jean'],
+    ['ville_tailleur', 'business_female_01', '💼', 'Tailleur noir'], ['ville_chemisier', 'female_adult_01', '👚', 'Chemisier rose et jean'], ['ville_maille', 'female_adult_02', '🧶', 'Pull clair et jupe en jean'], ['ville_tunique', 'female_adult_03', '💜', 'Tunique violette'],
+    ['ville_cuir', 'female_adult_04', '🏍️', 'Cuir et bottes'], ['ville_capuche', 'female_adult_12', '🛹', 'Sweat à capuche']].map(([id, avatar, emoji, nom]) => ({ id, avatar, emoji, nom, boutique: true, mains: null })),
 ];
 export const tenueDe = (code) => TENUES[code] ?? TENUES[0];
 export const codeTenue = (id) => Math.max(0, TENUES.findIndex((t) => t.id === id));

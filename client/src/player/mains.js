@@ -125,7 +125,8 @@ let portee = null, voulue = null; const abonnes = new Set();
 /** fn(scene) tout de suite si les mains sont là, puis à chaque changement de tenue */
 export function suivreMains(fn) { abonnes.add(fn); if (portee) fn(portee); return () => abonnes.delete(fn); }
 export async function porterMains(nom) {
-  voulue = nom; const S = await chargerMains(nom); if (voulue !== nom) return false;
+  voulue = nom; if (nom === null) { portee = null; for (const f of abonnes) f(null); return true; } // (tenue de ville : bras sculptés)
+  const S = await chargerMains(nom); if (voulue !== nom) return false;
   if (!S) { if (!portee) for (const f of abonnes) f(null); return false; } // (repli d'arms.js)
   portee = S; for (const f of abonnes) f(S); return true;
 }
