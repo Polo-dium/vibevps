@@ -168,7 +168,7 @@ function habiller(a) {
   g.updateWorldMatrix(true, true);
   const T = lieu(g, 'Bip01_Head'), og = lieu(g, 'Bip01_LEye') ?? T.clone().add(new THREE.Vector3(-0.032, 0.08, -0.085)), od = lieu(g, 'Bip01_REye') ?? T.clone().add(new THREE.Vector3(0.032, 0.08, -0.085));
   const O = og.clone().add(od).multiplyScalar(0.5), dem = Math.abs(od.x - og.x) / 2, A = new Atelier(), N = 0x1c1d20, G = 0x3a3c40, M = 0x6b5638, zv = O.z - 0.03, oy = O.y - 0.012, oz = O.z + 0.088; // (oy, oz : l'oreille)
-  A.add(new THREE.TorusGeometry(0.094, 0.011, 7, 24, Math.PI * 1.04).rotateZ(-0.06).scale(1, 1.18, 1).translate(O.x, oy + 0.012, oz), N); // arceau
+  A.add(new THREE.TorusGeometry(0.101, 0.011, 7, 26, Math.PI * 1.04).rotateZ(-0.06).scale(1, 1.4, 1).translate(O.x, oy + 0.012, oz), N); // arceau
   for (const s of [-1, 1]) { A.add(new THREE.CylinderGeometry(0.038, 0.042, 0.032, 18).rotateZ(Math.PI / 2).translate(O.x + s * 0.093, oy, oz), G); A.add(new THREE.CylinderGeometry(0.022, 0.022, 0.006, 14).rotateZ(Math.PI / 2).translate(O.x + s * 0.112, oy, oz), 0xc8402e); }
   A.barre([O.x - 0.095, oy - 0.03, oz - 0.02], [O.x - 0.045, O.y - 0.078, zv - 0.012], 0.004, N, 6); A.add(new THREE.SphereGeometry(0.0095, 8, 6).translate(O.x - 0.041, O.y - 0.079, zv - 0.014), N); // micro
   for (const s of [-1, 1]) { A.add(new THREE.TorusGeometry(0.0235, 0.0022, 6, 24).scale(1.05, 0.88, 1).rotateY(-s * 0.12).translate(O.x + s * (dem + 0.001), O.y - 0.003, zv), M); A.barre([O.x + s * (dem + 0.026), O.y + 0.004, zv + 0.004], [O.x + s * 0.08, oy + 0.012, oz - 0.02], 0.0018, M, 5); }
@@ -180,7 +180,12 @@ function habiller(a) {
 function vieillir(g, O) {
   const v = new THREE.Vector3(), lisse = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // densité de barbe à un point du visage, d'après les yeux : menton, mâchoire, moustache, pas les lèvres ni le cou
-  const barbe = (x, y, z) => { const d = O.y - y, ax = Math.abs(x - O.x), av2 = z - O.z; if (d < 0.02 || d > 0.15 || av2 > 0.075) return 0; const levres = Math.min(1, Math.hypot(ax / 0.027, (d - 0.073) / 0.0085)); const bas = lisse(0.05, 0.066, d + Math.max(0, ax - 0.03) * 0.9), favori = lisse(0.05, 0.058, ax) * lisse(0.012, 0.04, d); return Math.max(bas, favori) * lisse(0.8, 1, levres) * (1 - lisse(0.125, 0.145, d)) * (1 - lisse(0.055, 0.075, av2)); };
+  const barbe = (x, y, z) => { // (mètres sous les yeux : base du nez 0,045, bouche 0,060, menton 0,090)
+    const d = O.y - y, ax = Math.abs(x - O.x), av2 = z - O.z; if (d < 0.02 || d > 0.112 || av2 > 0.08) return 0;
+    const haut = ax < 0.03 ? 0.068 : Math.max(0.036, 0.068 - (ax - 0.03) * 0.85), joue = lisse(haut - 0.004, haut + 0.007, d), moustache = lisse(0.046, 0.05, d) * lisse(0.0585, 0.055, d) * lisse(0.034, 0.026, ax), coin = lisse(0.026, 0.031, ax) * lisse(0.043, 0.036, ax) * lisse(0.05, 0.056, d);
+    return Math.max(joue, moustache, coin) * lisse(0.112, 0.098, d) * lisse(0.08, 0.062, av2);
+  };
+  const grain = (k) => { let h = Math.imul(k ^ (k >>> 9), 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
   g.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     const G = o.geometry, uv = G.attributes.uv, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, os = o.skeleton.bones.map((b) => b.name), mats = [].concat(o.material), idx = G.index?.array, n = idx ? idx.length : uv?.count;
@@ -205,7 +210,7 @@ function vieillir(g, O) {
         const i = k * 4, l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255, sat = (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])) / 255;
         const poil = lisse(0.36, 0.24, l) * lisse(0.34, 0.22, sat), gris = 92 + l * 330; // cheveux et sourcils : sombres et sans couleur
         if (poil > 0) { d[i] += (gris - d[i]) * poil; d[i + 1] += (gris * 0.985 - d[i + 1]) * poil; d[i + 2] += (gris * 0.95 - d[i + 2]) * poil; }
-        else if (B[k] > 0.02) { const h = ((Math.imul(k, 2654435761) >>> 0) % 1000) / 1000, t = B[k] * 0.86, q = 128 + h * 62; d[i] += (q - d[i]) * t; d[i + 1] += (q * 0.98 - d[i + 1]) * t; d[i + 2] += (q * 0.94 - d[i + 2]) * t; }
+        else if (B[k] > 0.02) { const h = grain(k), t = B[k] * (0.5 + 0.3 * h), q = 112 + grain(k + 7919) * 70; d[i] += (q - d[i]) * t; d[i + 1] += (q * 0.98 - d[i + 1]) * t; d[i + 2] += (q * 0.94 - d[i + 2]) * t; }
       }
       x2.putImageData(D, 0, 0); const nt = new THREE.CanvasTexture(toileT); for (const k of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'channel', 'anisotropy']) nt[k] = tex[k]; mat.map = nt; if (mat.emissiveMap) mat.emissiveMap = nt;
     }

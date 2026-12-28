@@ -102,7 +102,7 @@ export function creerMur(ctx, rep, { surIdees } = {}) {
       const cw = (W * 0.96) / cols, hy = HH * 0.235, ch = (HH * 0.75) / rangs, r = hasard(77 + i);
       L2.forEach((p, k) => {
         const reste = L2.length - Math.floor(k / cols) * cols, n = Math.min(cols, reste), cx = W / 2 + ((k % cols) - (n - 1) / 2) * cw, cy = hy + Math.floor(k / cols) * ch;
-        const u = Math.min(ch * 0.095, HH * 0.05, cw * 0.1), bas = u * 3.6, zw = cw * 0.92, zh = ch - bas - ch * 0.03, img = tags[k] ?? bomber(p.nom).c, [sx, sy, sw, sh] = utile(img), q = Math.min((zw * 0.94) / sw, zh / sh); // (u : corps du nom)
+        const u = Math.min(ch * 0.115, HH * 0.05, cw * 0.1), bas = u * 3.6, zw = cw * 0.92, zh = ch - bas - ch * 0.03, img = tags[k] ?? bomber(p.nom).c, [sx, sy, sw, sh] = utile(img), q = Math.min((zw * 0.94) / sw, zh / sh); // (u : corps du nom)
         g.save(); g.translate(cx + (r() - 0.5) * cw * 0.04, cy + zh / 2); g.rotate((r() - 0.5) * 0.12);
         g.shadowColor = 'rgba(30,24,16,0.35)'; g.shadowBlur = HH * 0.008; g.drawImage(img, sx, sy, sw, sh, (-sw * q) / 2, (-sh * q) / 2, sw * q, sh * q); g.restore();
         g.textAlign = 'center'; g.fillStyle = '#241f19'; g.font = `700 ${Math.round(u)}px Georgia, serif`; g.fillText(coupe(g, p.nom, zw), cx, cy + zh + u * 0.75);
