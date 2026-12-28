@@ -1191,7 +1191,7 @@ async function boot() {
     onIdees: (kind) => idees.open(kind),
   });
   arcade.syncMachines(state.games);
-  idees.surChange(arcade.peindrePanneaux);
+  idees.surChange((liste) => { arcade.peindrePanneaux(liste); arcade.pionniers?.relire(); });
 
   // (monde hors de Lyon : ni stand de tir, ni pétanque, ni parkour de Bellecour)
   // (sauf le stand de tir de la montée du Mont Verdun : world/standVerdun.js)
@@ -1736,6 +1736,7 @@ async function boot() {
   const spray = createSpray(scene, camera, ctx.taggables, {
     shootables: ctx.shootables,
     onToast: ui.toast,
+    interdit: (x, y, z) => ctx.tagInterdit?.(x, y, z), // salle d'arcade et mur des pionniers
     onModeChange: (on, paintColor) => {
       if (on && state.weaponEquipped) weapon.toggle(false);
       ui.setTagMode(on ? paintColor : null);

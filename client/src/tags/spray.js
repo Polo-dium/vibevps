@@ -19,6 +19,7 @@ export const COLOR_MIN_LEVEL = [1, 1, 1, 1, 2, 3, 4, 5, 6];
 
 export function createSpray(scene, camera, taggables, {
   shootables = [], onToast, onModeChange, onSaved,
+  interdit = () => null, // (x, y, z) → mot de refus : murs réservés (shared/salle-reservee.js)
 }) {
   const raycaster = new THREE.Raycaster();
   raycaster.far = SPRAY_RANGE;
@@ -29,6 +30,7 @@ export function createSpray(scene, camera, taggables, {
   let painting = false; // bouton de peinture maintenu
   let session = null; // graffiti en cours sur un mur
   let saving = false;
+  let refuse = -1e9; // dernier essai sur un mur réservé
 
   // --- Bombe de peinture en vue subjective ---
   const can = buildSprayCan();
@@ -117,7 +119,7 @@ export function createSpray(scene, camera, taggables, {
 
   function addDecal(tag) {
     const id = String(tag.id);
-    if (decals.has(id)) return;
+    if (decals.has(id) || interdit(tag.px, tag.py, tag.pz)) return; // (mur réservé : gardé en base, plus affiché)
     const tex = loader.load(tag.image);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mesh = new THREE.Mesh(
@@ -273,6 +275,14 @@ export function createSpray(scene, camera, taggables, {
       return;
     }
     const hit = hits[0];
+    const refus = interdit(hit.point.x, hit.point.y, hit.point.z);
+    if (refus) { // la bombe reste muette, et on dit pourquoi une fois
+      audio.hissStop();
+      finishSession();
+      if (performance.now() - refuse > 5000) onToast(refus, 4500);
+      refuse = performance.now();
+      return;
+    }
     const normal = hit.face.normal.clone()
       .transformDirection(hit.object.matrixWorld).normalize();
 
@@ -396,6 +406,8 @@ export function createSpray(scene, camera, taggables, {
       return;
     }
     const hit = hits[0];
+    const refus = interdit(hit.point.x, hit.point.y, hit.point.z);
+    if (refus) { onToast(refus, 4500); return; }
     const normal = hit.face.normal.clone()
       .transformDirection(hit.object.matrixWorld).normalize();
     const pos = hit.point.clone().addScaledVector(normal, 0.03 + Math.random() * 0.02);

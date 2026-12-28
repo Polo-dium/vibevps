@@ -50,6 +50,7 @@ jobs:
           if [ $LOT = pnj ]; then git fetch -q origin voix-gone && for k in P N F; do [ -f out/ref_$k.mp3 ] || git show FETCH_HEAD:ref_$k.mp3 > out/ref_$k.mp3; done; fi
           if [ $LOT = repas ]; then git fetch -q origin voix-pnj && ([ -f out/ref_D.mp3 ] || git show FETCH_HEAD:ref_D.mp3 > out/ref_D.mp3); fi
           if [ $LOT = boutiques ]; then git fetch -q origin voix-pnj && for k in O K P M; do [ -f out/ref_$k.mp3 ] || git show FETCH_HEAD:ref_$k.mp3 > out/ref_$k.mp3; done; fi
+          if [ $LOT = geek ]; then git fetch -q origin voix-fort && ([ -f out/ref_A.mp3 ] || git show FETCH_HEAD:ref_A.mp3 > out/ref_A.mp3); fi
           node tools/voix/textes.mjs $LOT > /tmp/textes.json
           python tools/voix/generer.py /tmp/textes.json out
       - name: Publier sur la branche du lot
