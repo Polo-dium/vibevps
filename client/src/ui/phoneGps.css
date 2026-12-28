@@ -17,7 +17,7 @@
 #guide-hud.phone-gps canvas { order:4; display:block; width:100%; height:auto; border-radius:9px; }
 #guide-hud:not(.phone-gps) canvas { display:none; }
 body.gps-tel #prompt:not(.pose) { left:32%; } /* l'invite « E — … » laisse la place au téléphone */
-@media (max-height:500px) { 
+@media (max-height:500px) { #guide-hud.phone-gps canvas { aspect-ratio:300 / 330; object-fit:cover; } }
 /* Aux commandes d'un avion (26/12/2026) : une ligne discrète, au-dessus de #touch-ui (20) pour que la croix réponde */
 #guide-hud.en-avion { top:calc(92px + env(safe-area-inset-top)); left:calc(14px + env(safe-area-inset-left)); transform:none; z-index:30; max-width:min(270px,42vw); font-size:12px; padding:2px 2px 2px 9px; }
 #guide-hud.en-avion button { min-width:40px; min-height:36px; font-size:16px; color:#fff; touch-action:manipulation; }
