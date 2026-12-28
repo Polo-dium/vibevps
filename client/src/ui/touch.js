@@ -1,6 +1,7 @@
 import { tenue } from '../tenues.js';
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
+import { cadrans } from '../world/fort/fleurRegles.js';
 import { fovBordH, fovH, setFovBordH, setFovH } from '../player/fov.js';
 import { afficherChronos } from '../chrono.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
@@ -446,7 +447,8 @@ export function createTouchControls({
       if (f) {
         const rcCamLabels = { sol: 'PILOTE SOL', poursuite: 'POURSUITE', fpv: 'FPV' };
         const cameraMode = isRc ? ` · ${rcCamLabels[controls.vehicle?.camMode ?? 'sol']}` : '';
-        planeInstruments.textContent =
+        const fou = state.cadransFous == null || isRc ? null : cadrans(state.cadransFous, f.altitude, f.speed); // (acte II du fort)
+        planeInstruments.textContent = fou ? `GAZ ${Math.round(f.throttle * 100)}% · ${fou.vit} ${fou.uVit} · ALT ${fou.alt} ${fou.uAlt}` :
           `GAZ ${Math.round(f.throttle * 100)}% · ${Math.round(f.speed * 3.6)} km/h · ALT ${Math.round(f.altitude)} m${f.G == null ? '' : ` · ${f.G.toFixed(1).replace('.', ',')} G`}${f.mach >= 0.8 ? ` · MACH ${f.mach.toFixed(2).replace('.', ',')}` : ''}${f.pc ? ' · PC' : ''}${cameraMode}`;
       }
     }

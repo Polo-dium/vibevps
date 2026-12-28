@@ -94,7 +94,7 @@ export function creerMurEcran(H, half) {
   const fond = document.createElement('canvas'); fond.width = 384; fond.height = 384; const L = half * 0.9;
   { const f = fond.getContext('2d'), im = f.createImageData(384, 384), pas = (2 * L) / 384; for (let j = 0; j < 384; j++) for (let i = 0; i < 384; i++) { const x = -L + i * pas, z = -L + j * pas, h = H(x, z), k = Math.max(0, Math.min(1, 0.55 + (H(x - pas, z - pas) - H(x + pas, z + pas)) / 34)), b = Math.abs((h / 50) % 1 - 0.5) > 0.44 ? 40 : 0, o = (j * 384 + i) * 4; im.data[o] = 6 + k * 34 + b * 0.4; im.data[o + 1] = 30 + k * 84 + b; im.data[o + 2] = 36 + k * 76 + b * 0.9; im.data[o + 3] = 255; } f.putImageData(im, 0, 0); }
   const S = SALLES.commande, mesh = new THREE.Mesh(new THREE.PlaneGeometry(32, 32 * HH / W), new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: true })); mesh.position.set(AX, YB + 4.4, S.z0 + 0.6); mesh.name = 'fort-mur-ecran'; mesh.userData.noShadow = true; mesh.material.color.setScalar(1.5);
-  let depuis = 1;
+  let depuis = 1; const coco = new Image();
   const px = (x, z) => [320 + ((x + L) / (2 * L)) * 384, ((z + L) / (2 * L)) * 384];
   return { mesh, maj(dt, temps, d) { // d : { echos: [[x, z, nom, couleur]], titre, lignes, alerte }
     if ((depuis += dt) < 0.16) return; depuis = 0;
@@ -105,7 +105,13 @@ export function creerMurEcran(H, half) {
     for (const [x, z, nom, col] of d.echos) { const [ex, ey] = px(x, z); if (ex < 324 || ex > 700 || ey < 4 || ey > 380) continue; g.fillStyle = g.strokeStyle = col; if (!nom) { g.fillRect(ex - 1.5, ey - 1.5, 3, 3); continue; } g.fillRect(ex - 3, ey - 3, 6, 6); g.beginPath(); g.arc(ex, ey, 8 + 3 * Math.sin(temps * 6), 0, 7); g.stroke(); g.fillText(nom, ex + 13, ey + 4); }
     g.fillStyle = V; g.font = '800 27px system-ui, sans-serif'; g.fillText(d.titre, 18, 40, 290); g.fillRect(18, 52, 284, 2); g.font = '600 16px ui-monospace, monospace'; d.lignes.slice(0, 13).forEach((l, i) => { g.fillStyle = l.startsWith('!') ? '#ffb44a' : '#a8e8ff'; g.fillText(l.replace(/^!/, ''), 18, 82 + i * 23, 290); });
     g.fillStyle = V; g.font = '800 20px system-ui, sans-serif'; g.fillText('FORT DES GONES', 722, 38); g.font = '700 42px ui-monospace, monospace'; const n = new Date(Date.now()); g.fillText(n.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), 722, 92); g.fillRect(722, 108, 284, 2);
-    g.font = '600 15px ui-monospace, monospace'; (d.salles ?? []).slice(0, 11).forEach(([s, e], i) => { const y = 134 + i * 22; g.fillStyle = e ? '#46f0b0' : '#ff7a50'; g.fillRect(722, y - 10, 10, 10); g.fillStyle = '#a8e8ff'; g.fillText(s, 742, y, 260); }); t.needsUpdate = true;
+    g.font = '600 15px ui-monospace, monospace'; (d.salles ?? []).slice(0, 11).forEach(([s, e], i) => { const y = 134 + i * 22; g.fillStyle = e ? '#46f0b0' : '#ff7a50'; g.fillRect(722, y - 10, 10, 10); g.fillStyle = '#a8e8ff'; g.fillText(s, 742, y, 260); }); 
+    if (d.image) { // Coco, sur tous les écrans du fort (acte II) : l'image tremble comme un signal mal reçu
+      if (!coco.src) coco.src = '/coco.png'; g.fillStyle = 'rgba(4,20,26,.82)'; g.fillRect(320, 0, 384, 384);
+      if (coco.naturalWidth) for (let y = 0; y < 24; y++) { const dx = Math.random() < 0.12 ? (Math.random() - 0.5) * 60 : Math.sin(temps * 3 + y) * 1.5; g.drawImage(coco, 0, (y * coco.height) / 24, coco.width, coco.height / 24, 336 + dx, 16 + y * 14.7, 352, 14.9); }
+      g.font = '700 19px ui-monospace, monospace'; g.fillStyle = '#ffd9a0'; g.fillText('coco.png', 466, 376);
+    }
+    t.needsUpdate = true;
   } };
 }
 

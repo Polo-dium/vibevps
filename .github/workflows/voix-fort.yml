@@ -7,7 +7,7 @@ name: Voix du fort des Gones
 on:
   workflow_dispatch:
   push:
-    branches: [claude/mission-1]
+    branches: [claude/acte-coco]
     paths: [shared/fort-textes.js, .github/workflows/voix-fort.yml]
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { timbre: [A, G, Z, E, K, P, M] }
+      matrix: { timbre: [A, G, Z, E, K, P, M, C, H, R] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,7 +36,7 @@ jobs:
           pip install -q qwen-tts soundfile numpy faster-whisper praat-parselmouth
       - run: |
           mkdir -p out && (git fetch -q origin voix-fort && git archive FETCH_HEAD | tar x -C out || true)
-          case ${{ matrix.timbre }} in K|P|M) git fetch -q origin voix-pnj && git show FETCH_HEAD:ref_${{ matrix.timbre }}.mp3 > out/ref_${{ matrix.timbre }}.mp3;; esac
+          case ${{ matrix.timbre }} in K|P|M) git fetch -q origin voix-pnj && git show FETCH_HEAD:ref_${{ matrix.timbre }}.mp3 > out/ref_${{ matrix.timbre }}.mp3;; C) git fetch -q origin voix-data && git show FETCH_HEAD:ref_C.mp3 > out/ref_C.mp3;; esac
           node tools/voix/textes.mjs fort ${{ matrix.timbre }} > /tmp/textes.json
           python tools/voix/generer.py /tmp/textes.json out
           mkdir envoi && mv out/index.json envoi/index-${{ matrix.timbre }}.json && cp out/ref_${{ matrix.timbre }}.mp3 envoi/

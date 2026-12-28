@@ -7,6 +7,8 @@
 // Regard vers la planche de bord : tout s'efface, on lit les écrans.
 import { mach } from '../player/vol.js';
 import * as THREE from 'three';
+import { state } from '../state.js';
+import { cadrans } from './fort/fleurRegles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detail } from '../render/detail.js';
 
@@ -100,15 +102,16 @@ export function creerViseur({ arme = 'BOMBE', seuil = 0.3 } = {}) {
     g.restore(); g.beginPath(); g.moveTo(X, 48); g.lineTo(X - 7, 58); g.lineTo(X + 7, 58); g.closePath(); g.stroke();
     // vitesse (km/h) à gauche, altitude (m) à droite
     g.font = '700 31px ui-monospace, Menlo, monospace';
-    g.strokeRect(6, Y0 - 64, 88, 42); g.fillText(nb(vitesse * 3.6), 50, Y0 - 41);
-    g.strokeRect(PX - 94, Y0 - 64, 88, 42); g.fillText(nb(alt), PX - 50, Y0 - 41);
+    const fou = state.cadransFous == null ? null : cadrans(state.cadransFous, alt, vitesse); // (acte II du fort : les cadrans mentent, l'avion non)
+    g.strokeRect(6, Y0 - 64, 88, 42); g.fillText(nb(fou ? fou.vit : vitesse * 3.6), 50, Y0 - 41, 84);
+    g.strokeRect(PX - 94, Y0 - 64, 88, 42); g.fillText(nb(fou ? fou.alt : alt), PX - 50, Y0 - 41, 84);
     // charge : encadrée et doublée d'un avertissement quand le voile arrive
     g.font = '700 29px ui-monospace, Menlo, monospace';
     g.fillText(`${G < 0 ? '−' : ''}${Math.abs(G).toFixed(1).replace('.', ',')} G`, 50, Y0 + 34);
     { const M = mach(vitesse, Math.max(0, alt)); if (M >= 0.8) g.fillText(`M ${M.toFixed(2).replace('.', ',')}`, 50, Y0 + 66); } // (vol.js)
     if (alerte) { g.strokeRect(4, Y0 + 14, 94, 40); g.font = '800 34px ui-monospace, Menlo, monospace'; g.fillText('RELÂCHE', X, Y0 - 104); }
     g.font = '700 19px ui-monospace, Menlo, monospace';
-    g.fillText('KM/H', 53, Y0 - 10); g.fillText('M', PX - 53, Y0 - 10);
+    g.fillText(fou ? fou.uVit : 'KM/H', 53, Y0 - 10, 96); g.fillText(fou ? fou.uAlt : 'M', PX - 53, Y0 - 10, 98);
     g.fillText(gaz > 0.9 ? 'PC' : `GAZ ${Math.round(gaz * 100)}`, 62, PY - 104); g.fillText(bombe ? arme : `${arme} ···`, PX - 66, PY - 104);
     // tête tournée : une flèche rappelle où est le nez de l'avion
     if (nez) {

@@ -1321,6 +1321,24 @@ export const audio = {
     return jouer(mouille ? 'passe-mouille' : `passe-${hasard(2)}`, { vol, pan, panFin: -pan, flou: 0.08 });
   },
   cloche(vol = 1, pan = 0, rate = 1, at = 0) { return !!ctx && jouer('cloche', { vol, pan, rate, at, flou: 0 }); },
+  // LA FLEUR DE COUZON : une voix douce plus qu'une cloche (deux sinus qui vibrent, un souffle) ; et la
+  // guitare de Zéphyrin, en cordes pincées (Karplus-Strong, une corde par note gardée en mémoire)
+  fleur(hz, vol = 0.5, d = 0.5) {
+    if (!ctx || vol < 0.005) return;
+    const t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(), vib = ctx.createOscillator(), vg = ctx.createGain();
+    f.type = 'lowpass'; f.frequency.value = hz * 5; vib.frequency.value = 5.4; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(hz * 0.007, t + d * 0.7); vib.connect(vg);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * 0.42, t + 0.05); g.gain.setTargetAtTime(vol * 0.26, t + 0.06, d * 0.4); g.gain.setTargetAtTime(0.0001, t + d, 0.16);
+    for (const [k, a, type] of [[1, 0.75, 'sine'], [2, 0.2, 'sine'], [3, 0.07, 'triangle'], [1.004, 0.3, 'sine']]) { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.value = hz * k; vg.connect(o.frequency); og.gain.value = a; o.connect(og).connect(f); o.start(t); o.stop(t + d + 1); }
+    vib.start(t); vib.stop(t + d + 1); f.connect(g).connect(master);
+  },
+  guitare(notes, vol = 0.5, pas = 0.09) {
+    if (!ctx) return; const cordes = (this._cordes ??= new Map()), sr = ctx.sampleRate;
+    notes.forEach((hz, i) => {
+      let b = cordes.get(hz);
+      if (!b) { b = ctx.createBuffer(1, Math.floor(sr * 2.2), sr); const x = b.getChannelData(0), N = Math.max(2, Math.round(sr / hz)); let p = 0; for (let n = 0; n < N; n++) { p = 0.55 * p + 0.45 * (Math.random() * 2 - 1); x[n] = p; } for (let n = N; n < x.length; n++) x[n] = 0.4982 * (x[n - N] + x[Math.max(0, n - N - 1)]); cordes.set(hz, b); }
+      const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = vol * 0.8; s.connect(g).connect(master); s.start(ctx.currentTime + i * pas);
+    });
+  },
   // métier à tisser : 0 pédale, 1 battant repoussé, 2 navette, 3 battant ramené (bis, tan, claque, pan)
   metier(n, vol = 1, pan = 0) {
     if (!ctx) return;
