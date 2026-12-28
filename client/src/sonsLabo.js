@@ -204,7 +204,7 @@ const DIV = {
 };
 for (const [n, f] of Object.entries(DIV)) bouton(s, n, f);
 
-s = section('📻 Radios de Vibe Lyon', 'Les 26 morceaux, rangés par station. « Vitres fermées » = ce qu\'on entend d\'une voiture qui passe, « murs » = Le Sucre depuis le quai.');
+s = section('📻 Radios de Vibe Lyon', 'Les morceaux de Polo, rangés par station. « Vitres fermées » = ce qu\'on entend d\'une voiture qui passe, « murs » = Le Sucre depuis le quai.');
 {
   let el = null, filtre = null, enCours = null;
   const jouer = (b, fichier) => {

@@ -11,6 +11,7 @@ export const STATIONS = [
   {
     n: 1, id: 'periph', nom: "Périph de nuit", emoji: '🌃', genre: "synthwave",
     titres: [
+      ["Périph de nuit", '01-periph-de-nuit.mp3', 184.9],
       ["Tunnel sous Fourvière", '19-tunnel-sous-fourviere.mp3', 178.2],
       ["Néons mouillés", '20-neons-mouilles.mp3', 177.6],
       ["Plein phare", '21-plein-phare.mp3', 183.6],
@@ -48,6 +49,7 @@ export const STATIONS = [
   {
     n: 6, id: 'garage', nom: "Garage Fourvière", emoji: '🎸', genre: "punk et rock",
     titres: [
+      ["Garage Fourvière", '06-garage-fourviere.mp3', 119.9],
       ["Contrôle technique", '44-controle-technique.mp3', 148.8],
       ["Répète à la cave", '46-repete-a-la-cave.mp3', 153.6],
       ["Ficelle en folie", '48-ficelle-en-folie.mp3', 169.2],
@@ -79,6 +81,7 @@ export const STATIONS = [
   {
     n: 10, id: 'montblanc', nom: "Route du Mont Blanc", emoji: '🏔️', genre: "folk rock",
     titres: [
+      ["Route du Mont Blanc", '10-route-du-mont-blanc.mp3', 194.9],
       ["Mer de Glace", '60-mer-de-glace.mp3', 233.1],
       ["Tempête au col", '62-tempete-au-col.mp3', 182.4],
       ["Le sommet reste pur", '63-le-sommet-reste-pur.mp3', 221.4],
