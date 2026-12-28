@@ -383,7 +383,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     }
     const roll = (v.rig?.sway.rotation.z ?? 0) * 0.6 + (v.slopeRoll ?? 0) * (v.moto ? 0.38 : 1); // (à moto, la tête reste à demi droite)
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(lookPitch - (v.moto ? 0.17 : 0.05) + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip + (v.speed > 0 ? v.camVire = (v.camVire ?? 0) + (THREE.MathUtils.clamp((v.yawRate ?? 0) * 0.12, -0.16, 0.16) * (v.drifting ? 0 : 1) - (v.camVire ?? 0)) * (1 - Math.exp(-5 * dt)) : 0), roll);
+    camera.rotation.set(lookPitch - (v.rig?.plongee ?? (v.moto ? 0.17 : 0.05)) + (v.slopePitch ?? 0), v.heading + lookYaw - v.lookSlip + (v.speed > 0 ? v.camVire = (v.camVire ?? 0) + (THREE.MathUtils.clamp((v.yawRate ?? 0) * 0.12, -0.16, 0.16) * (v.drifting ? 0 : 1) - (v.camVire ?? 0)) * (1 - Math.exp(-5 * dt)) : 0), roll);
     if (v._fov0 == null) v._fov0 = baseFov();
     // champ élargi de 6° (on voit tout le pare-brise) ; plan proche ramené à
     // 3 cm : à 10 cm il coupait le pavillon, et l'on voyait le ciel au-dessus

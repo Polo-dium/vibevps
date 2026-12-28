@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { habiller } from './hyperModele.js';
+import { habillerF1 } from './f1Modele.js';
 import { habillerGt } from './gtModele.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -680,6 +681,14 @@ const SPECS = {
     maxSpeed: 70, accel: 14, progressif: true, grip: 10, driftGrip: 1.2, turn: 2.2,
   },
 };
+// FORMULE 1 (27/12/2026) : modèles de Polo (f1Modele.js) ; cotes de conduite et de repli. Poids plume,
+// appui et freins : elle vire et s'arrête comme rien d'autre ici, ~260 km/h en pointe
+SPECS.f1 = {
+  L: 4.66, W: 1.67, r: 0.32, wf: -1.35, wr: 1.72, gc: 0.06, frontRake: 0.62,
+  nose: 0.4, hood: 0.52, cowl: -0.7, belt: 0.6, deckZ: 1.95, deck: 0.62, tail: 0.62,
+  roof: [-0.05, 0.5, 1.02], wsBase: -0.7, rearGlassBase: [1.1, 0.64], spoiler: true, crown: 0.03, fender: 0.05,
+  maxSpeed: 112, accel: 28, progressif: true, grip: 17, driftGrip: 1.6, turn: 2.45, brake: 34,
+};
 export const CAR_TYPES = Object.keys(SPECS);
 export const carSpec = (type) => SPECS[type] ?? SPECS.berline;
 
@@ -1069,7 +1078,7 @@ export const carEye = (type) => carEyeOf(carSpec(type));
 
 // JANTES (16/12/2026) : un dessin par modèle — [dessin, teinte, étrier]
 const RIM_STYLE = {
-  hyper: ['y', 0x55585d, 0xb3261e], gt: ['cinq', 0x8d8a88, 0xb56a2e],
+  hyper: ['y', 0x55585d, 0xb3261e], gt: ['cinq', 0x8d8a88, 0xb56a2e], f1: ['dix', 0x4a4c50, 0x222428],
   citadine: ['turbine', 0xa9aeb4, 0x3a3c40], berline: ['dix', 0xb7bcc2, 0x3a3c40],
   coupe: ['y', 0xa3a8ae, 0x9a1c18], suv: ['six', 0x666c73, 0x3a3c40],
   utilitaire: ['acier', 0x3a3c40, 0x2a2b2e], sport: ['y', 0x737980, 0xc8261c],
@@ -1699,7 +1708,7 @@ export function createCarRig(type, paint) {
     setBrake(k) { mat.userData.uBrake.value = k; },
     setLights(k) { mat.userData.uLights.value = k; },
   };
-  return type === 'hyper' ? habiller(rig) : type === 'gt' ? habillerGt(rig) : rig;
+  return type === 'hyper' ? habiller(rig) : type === 'gt' ? habillerGt(rig) : type === 'f1' ? habillerF1(rig) : rig;
 }
 
 // UNE voiture en pièces partagée pour la voiture qu'on conduit (berlines

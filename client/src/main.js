@@ -160,6 +160,7 @@ import { MAP_SCALE, MAP_HSCALE } from '../../shared/quartiers.js';
 import { initFov, setFovBordH, updateViewmodelFov } from './player/fov.js';
 import { markSousSol } from './world/charite.js';
 import { markCouverts } from './world/couverts.js';
+import { VMAX_F1 } from './world/f1Modele.js';
 import { VMAX_BOITE } from './player/boite.js';
 
 // brume du départ (voir viewCap dans boot) : portée à l'arrivée au palier
@@ -755,7 +756,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
+      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'f1' ? 'f1' : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -3421,7 +3422,7 @@ async function boot() {
     // Moteur de la décapotable : la hauteur suit la vitesse
     if (state.driving && controls.vehicle?.bike) audio.roueLibre(Math.abs(controls.vehicle.speed ?? 0), (controls.vehicle.throttle ?? 0) > 0.05, dt); // (un vélo n'a pas de moteur)
     else if (state.driving) {
-      const engineTopSpeed = controls.vehicle?.char ? 20 : controls.vehicle?.helico ? 82 : controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
+      const engineTopSpeed = controls.vehicle?.char ? 20 : controls.vehicle?.helico ? 82 : controls.vehicle?.jet ? 386 : controls.vehicle?.plane ? 68 : controls.vehicle?.moto ? 50 : controls.vehicle?.kind === 'f1' ? VMAX_F1 : controls.vehicle?.kind === 'hyper' || controls.vehicle?.kind === 'gt' ? VMAX_BOITE : 38;
       audio.engineUpdate(
         Math.min(1, Math.abs(controls.vehicle?.speed ?? 0) / engineTopSpeed),
         controls.vehicle?.throttle

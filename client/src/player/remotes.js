@@ -496,8 +496,14 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (r.car.visible) {
           r.car.position.copy(g.position);
           r.car.rotation.y = vry;
+          r.car.userData.maj?.(frameDt); // (Formule 1 : son pilote)
         }
       }
+      // CONDUCTEUR (28/12/2026) : il se tenait debout au milieu de sa voiture, la tête par le toit.
+      // Caché dans tout ce qui est fermé (ou qui a son propre pilote), assis au volant du cabriolet
+      const cabrio = vehCode === 1 && carKindOf(b.vt ?? 0) === 'cabrio', cache = (vehCode === 1 && !aMoto && !cabrio) || (vehCode === 2 && jetCode > 0);
+      r.cache = g.userData.cache = cache; if (!r.human.isAvatar) r.human.mesh.visible = !cache && !r.crowd; // (à chaque image : swapIn change le groupe)
+      if (cabrio) { g.userData.sit = true; g.rotation.y = vry; g.position.x += -0.42 * Math.cos(vry) + 0.3 * Math.sin(vry); g.position.z += 0.42 * Math.sin(vry) + 0.3 * Math.cos(vry); g.position.y += 0.3; }
       if (r.char) { // char : chenilles d'après le déplacement, tourelle et canon dans vpx / vrz
         r.char.visible = aChar;
         if (aChar) {
@@ -605,7 +611,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (!r || Boolean(r.crowd) === Boolean(on)) return;
     r.crowd = Boolean(on);
     r.human.group.userData.crowd = r.crowd; // cullAvatars masque le modèle
-    if (!r.human.isAvatar) r.human.mesh.visible = !r.crowd;
+    if (!r.human.isAvatar) r.human.mesh.visible = !r.crowd && !r.cache;
   }
   function zombies() {
     const out = [];

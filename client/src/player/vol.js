@@ -16,9 +16,9 @@ export const visee = (gaz, h) => (gaz <= RAFALE.SEC ? (gaz / RAFALE.SEC) * RAFAL
 /** poussée (m/s²) : franche au décollage, courte près du mur du son */
 export const poussee = (v, gaz) => (gaz > RAFALE.SEC ? 1 : 0.7) * (v < 160 ? 80 : v < 290 ? 80 - ((v - 160) / 130) * 48 : 32);
 
-/** part du manche à tangage et lacet au-delà de 790 km/h : les commandes de vol bornent la charge à ce que le pilote
+/** part du manche à tangage et lacet au-delà de 1 000 km/h (12 G) : les commandes de vol bornent la charge à ce que le pilote
  *  encaisse déjà à cette vitesse (chargeG.js) — on vire plus large, on ne s'évanouit pas au premier virage */
-export const autorite = (v) => (v > 220 ? 220 / v : 1);
+export const autorite = (v) => (v > 280 ? 280 / v : 1);
 
 /** pas de déplacement (m) : à Mach 1 une image fait 6 à 13 m, un immeuble en fait 10 */
 export const pas = (longueur) => borne(Math.ceil(longueur / 2.6), 1, 8);

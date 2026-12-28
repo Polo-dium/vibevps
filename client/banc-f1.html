@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Banc des Formule 1</title><style>html,body{margin:0;background:#000;overflow:hidden}</style></head><body><script type="module">
+// Les deux Formule 1, leurs pilotes au volant (?vide : sans), éclairées comme le jeu de jour. ?palier=eleve
+// window.voir(voiture 0|1, [x, y, z], [vers], champ, { dedans, volant: -1..1 }) — repère de la voiture, avant en −z
+import * as THREE from 'three';
+import { detail } from '/src/render/detail.js';
+const P = new URLSearchParams(location.search); detail.level = P.get('palier') || 'moyen';
+const { createCarRig } = await import('/src/world/carModels.js'), F = await import('/src/world/f1Modele.js');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const S = new THREE.Scene(); S.background = new THREE.Color(0xa6c1e0); S.fog = new THREE.FogExp2(0xdce6ee, 0.006); S.add(new THREE.HemisphereLight(0xaac8f0, 0x766d60, 0.75));
+const sun = new THREE.DirectionalLight(0xffe7bd, 2); sun.position.set(-18, 26, -14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 80 }); S.add(sun);
+if (detail.high) { const e = new THREE.Scene(); e.background = new THREE.Color(0xa6c1e0); e.add(new THREE.HemisphereLight(0xcfe0f5, 0x5a5248, 2)); S.environment = new THREE.PMREMGenerator(r).fromScene(e).texture; }
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x4a4d52 })); sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; S.add(sol);
+const R = [F.F1_AZUR, F.F1_ROUGE].map((t, i) => { const g = createCarRig('f1', t); g.group.position.x = i * 4 - 2; S.add(g.group); return g; });
+await Promise.all(R.map((g) => g.pret));
+if (!P.has('vide')) { R.forEach((g) => g.pilote(true)); await Promise.all(R.map((g) => g._pil)); }
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.03, 300);
+window.voir = async (i, p, v, fov = 40, { dedans = false, volant = 0 } = {}) => {
+  const g = R[i]; g.setInterieur(dedans);
+  for (let k = 0; k < 14; k++) { g.animer(0.08, { steer: volant, speed: 48, vx: 48, vz: 0, throttle: 1 }); g.wheels.forEach((w) => { if (w.front) w.pivot.rotation.y = -volant * 0.55; }); await new Promise((q) => setTimeout(q, 30)); }
+  cam.fov = fov; cam.updateProjectionMatrix(); const X = g.group.position.x; cam.position.set(p[0] + X, p[1], p[2]); cam.lookAt(v[0] + X, v[1], v[2]); S.updateMatrixWorld(true); r.render(S, cam); return r.info.render.triangles;
+};
+window.pret = true;
+</script></body></html>

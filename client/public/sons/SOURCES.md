@@ -41,3 +41,12 @@ Fabriqués par `tools/sons/rafale.py`, tous CC0, freesound.org :
 | `rafale-plein.mp3` | « Idle F-22 Jet Plane » — freesound.org/people/qubodup/sounds/187734/ | qubodup |
 | `rafale-allume.mp3`, `rafale-pc.mp3` | « Eurofighter afterburner woomph » — freesound.org/people/surrey_film/sounds/162242/ | surrey_film |
 | `masque-inspire-0/1/2.mp3`, `masque-expire-0/1/2.mp3` | « Mask breathing 2 » — freesound.org/people/Diramus/sounds/426298/ | Diramus |
+
+## Moteur des Formule 1
+
+Fabriqués par `tools/sons/f1.py` (hauteur aplatie, boucles recousues), tous en Creative Commons 0, licence lue sur la page le 28/12/2026.
+
+| Fichier | Son d'origine | Auteur |
+| --- | --- | --- |
+| `f1-gaz.mp3` (700 Hz) | « MSchFerr.aif » : V10 de 2003 dans la ligne opposée de Suzuka — freesound.org/s/14830/ | (voir la page) |
+| `f1-mi.mp3` (500 Hz), `f1-demarrage.mp3` | « F-1raceCar-IdleAndRaceStartDemo.wav » : V8 de 2012, départ arrêté — freesound.org/s/181187/ | (voir la page) |
