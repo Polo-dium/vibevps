@@ -40,8 +40,8 @@ export function planChoulans(roads, points = choulans.points) {
   };
   return { N, X, Z, ux, uz, D, R, W, sens, boite: [x0 + 24, x1 - 24, z0 + 24, z1 - 24], pres16, pres, surTroncon, siennes, debut: 0,
     dedans: (x, z, m = 0) => { const p = pres16(x, z); return !!p && p.d < W[p.i] + m; },
-    /** de combien abaisser le SOL (maillage seulement) pour qu'il ne perce jamais la chaussée */
-    creux: (x, z) => { const p = pres16(x, z); return p ? 0.24 * borne((W[p.i] + 1.95 - p.d) / 0.7, 0, 1) + 0.16 * borne((W[p.i] + 7.5 - p.d) / 1.5, 0, 1) : 0; } // (et un peu sous la chaussée d'à côté, dont le sol a été raccordé) };
+    /** (et un peu sous la chaussée d'à côté, dont le sol a été raccordé) de combien abaisser le SOL (maillage seulement) pour qu'il ne perce jamais la chaussée */
+    creux: (x, z) => { const p = pres16(x, z); return p ? 0.24 * borne((W[p.i] + 1.95 - p.d) / 0.7, 0, 1) + 0.16 * borne((W[p.i] + 7.5 - p.d) / 1.5, 0, 1) : 0; } };
 }
 
 /** le sol à plat en travers, d'un pied de mur à l'autre (colline.js ne terrasse que l'emprise de Fourvière) : rend la
