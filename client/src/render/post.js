@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { AOPass } from './ao.js';
+import { AgrandirPass, MemoirePass } from './agrandir.js';
 
 // RENDU « CINÉ » (palier Élevé uniquement) : la scène passe par un
 // composeur au lieu d'aller droit à l'écran.
@@ -213,7 +214,9 @@ class ScenePass extends Pass {
     renderer.autoClear = false; // (un seul effacement, comme RenderPass)
     renderer.setRenderTarget(this.target);
     renderer.clear();
+    this.memoire?.trembler(this.target.width, this.target.height); // (agrandir.js)
     renderer.render(this.scene, this.camera);
+    this.memoire?.reposer();
     renderer.autoClear = autoClear;
     if (this.handoff?.enabled) { this.handoff.source = this.target; return; }
     this.copy.material.uniforms.tDiffuse.value = this.target.texture;
@@ -246,7 +249,16 @@ export function createPost(renderer, scene, camera) {
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = clamp( texture2D( tDiffuse, vUv ), 0.0, 9.0 );');
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // image dessinée petite, reconstruite à la définition de l'écran (agrandir.js) ; l'étalonnage
+  // lit alors la grande image et travaille au pixel de l'écran (netteté et grain fins)
+  const agrandir = new AgrandirPass();
+  composer.addPass(agrandir);
+  const memoire = new MemoirePass(camera); memoire.profondeur = () => scenePass.target.depthTexture; scenePass.memoire = memoire;
+  composer.addPass(memoire);
+  let avecMemoire = true;
   const grade = new ShaderPass(GradeShader);
+  const lireGrade = grade.render;
+  grade.render = function (r, w, lu, ...a) { return lireGrade.call(this, r, w, agrandir.enabled ? agrandir.cible : memoire.enabled ? memoire.cible : lu, ...a); };
   composer.addPass(grade);
 
   let enabled = false;
@@ -255,11 +267,19 @@ export function createPost(renderer, scene, camera) {
   const api = {
     get enabled() { return enabled; },
     setEnabled(on) { enabled = on; },
-    setSize(w, h) {
+    /** `sortie` = [largeur, hauteur] du canevas en pixels d'écran, quand elle dépasse celle du rendu.
+     *  Le rapport de pixels du moteur reste celui du RENDU (taille des points, nuages…) ; seul le canevas grandit. */
+    setSize(w, h, sortie = null) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
       const pr = renderer.getPixelRatio();
-      grade.uniforms.texel.value.set(1 / Math.max(1, Math.round(w * pr)), 1 / Math.max(1, Math.round(h * pr)));
+      const g = enabled && sortie && sortie[0] > w * pr * 1.04 ? sortie : null, [W, H] = g ?? [Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr))];
+      agrandir.regler(...(g && !avecMemoire ? g : [])); memoire.regler(...(g && avecMemoire ? g : []));
+      if (g) {
+        const c = renderer.domElement; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+        renderer.setViewport(0, 0, W / pr, H / pr); // (écran entier, dans l'unité du moteur)
+      }
+      grade.uniforms.texel.value.set(1 / W, 1 / H);
     },
     // Occlusion ambiante coupée quand la machine peine (voir la boucle)
     setAO(on) { ao.enabled = on; },
@@ -267,6 +287,11 @@ export function createPost(renderer, scene, camera) {
     // anticrénelage ×2 / ×4, couleur compacte (main.js, bancPerfs.js)
     regler(o) { scenePass.regler(o); },
     get echantillons() { return scenePass.samples; },
+    get reglages() { return grade.uniforms; }, // (bancs)
+    get agrandi() { return agrandir.enabled ? 'simple' : memoire.enabled ? 'mémoire' : null; },
+    /** avec ou sans la mémoire des images précédentes (à faire suivre d'un setSize) */
+    setMemoire(on) { avecMemoire = !!on; },
+    oublier() { memoire.coupe = true; },
     setBloom(on) { bloom.enabled = on; }, // (mesure de fluidité : bancPerfs.js)
     // Réglages qui suivent l'heure : la nuit, le bloom s'ouvre un peu. Les
     // halos additifs des lampadaires dépassent déjà 1 en HDR : seuil haut,

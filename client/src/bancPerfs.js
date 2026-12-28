@@ -19,6 +19,8 @@ const LIEUX = [ // positions MONDE (vrai Lyon) : la place, une rue encaissée, l
   { nom: 'Rue Saint-Jean', x: -383, z: -376, yaw: -0.283 },
   { nom: 'Esplanade de Fourvière', poi: 'belvedere-fourviere', dx: 0, dz: 0 },
 ];
+// [nom, définition, reconstruite, avec la mémoire des images précédentes]
+const IMAGES = [['pleine définition, étirée', 1, false, false], ['réduite à 60 %, étirée (l’ancienne façon)', 0.6, false, false], ['réduite à 60 %, reconstruite', 0.6, true, false], ['réduite à 60 %, reconstruite avec mémoire', 0.6, true, true]];
 export function quantile(a, q) {
   if (!a.length) return NaN;
   const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
@@ -189,10 +191,22 @@ export function ouvrirBancPerfs(o) {
       return { id: c.id, nom: c.nom, ms: gainDe(refs[k], refs[k + 1], dernier ? 0.5 : i % 2 ? 2 / 3 : 1 / 3, releves[i], B.charge) };
     }).sort((a, b) => b.ms - a.ms);
     const bruit = Math.max(...refs.slice(1).map((r, i) => Math.abs(r - refs[i]))) / B.charge;
-    const charge = B.charge;
+    // 4. la même vue, dessinée petite : étirée par le navigateur, ou reconstruite (render/agrandir.js)
+    const charge = B.charge, images = [];
+    if (post.enabled && reglage.image) {
+      try {
+        for (const [nom, ...m] of IMAGES) {
+          dire(`Image : ${nom}`);
+          reglage.image(...m); B.charge = 1; await attendre(500);
+          const reel = moyenneTaillee(await mesurer(900));
+          B.charge = charge; const t = moyenneTaillee(await mesurer(900));
+          images.push({ nom, reel, ms: t / charge, taille: `${renderer.domElement.width}×${renderer.domElement.height}` });
+        }
+      } finally { reglage.image(null); }
+    }
     B.charge = 1;
     const rendu = charge > 1 ? (moyenneTaillee(refs) - (cpu.reduce((s, [n, ms]) => s + (n === 'envoi du rendu' ? 0 : ms), 0))) / charge : null;
-    return { titre, tour, cpu, upd, gains, bruit, charge, seul, rendu, plafond, appels, tris, refs };
+    return { titre, tour, cpu, upd, gains, bruit, charge, images, seul, rendu, plafond, appels, tris, refs };
   }
   function texteDe(m) {
     const image = moyenneTaillee(m.tour), cpu = m.cpu.reduce((s, [, v]) => s + v, 0);
@@ -201,6 +215,7 @@ export function ouvrirBancPerfs(o) {
       `→ ${verdict({ image, cpu, plafond: m.plafond, gains: m.gains })}`,
       `Ce que l’image gagne quand on coupe (à ±${r1(m.bruit)} ms) :`,
       ...m.gains.map((g) => `  ${g.ms > 0 ? '−' : '+'}${r1(Math.abs(g.ms)).padStart(5)} ms  ${g.nom}`),
+      ...(m.images?.length ? ['La même vue, dessinée plus ou moins grande :', ...m.images.map((q) => `  ${String(Math.round(1000 / q.reel)).padStart(3)} i/s · ${r1(q.ms).padStart(5)} ms par rendu · ${q.nom} (${q.taille})`)] : []),
       `Processeur : ${r1(cpu)} ms par image — ${m.cpu.sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${r1(v)}`).join(', ')}`,
       `Dessins ${Math.round(m.appels)}, triangles ${(m.tris / 1e6).toFixed(2)} M, rendu répété ×${m.charge}${m.rendu ? ` (${r1(m.rendu)} ms par rendu)` : ''}`,
       `Animations les plus chères : ${m.upd.map(([ms, i, s]) => `#${i} ${r1(ms)} ms [${s}]`).join(' · ')}`,

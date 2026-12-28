@@ -364,6 +364,16 @@ async function boot() {
     const fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.75, Math.min(window.devicePixelRatio, preset.pixelRatio, fit));
   }
+  // SORTIE : l'image, dessinée à la définition ci-dessus, est reconstruite à celle de l'écran
+  // (render/agrandir.js, palier Élevé) au lieu d'être étirée par le navigateur. `?noagrandi` = l'ancien étirement.
+  const SORTIE_BUDGET = IS_TOUCH ? 3.7e6 : 8.3e6;
+  let agrandi = !new URLSearchParams(location.search).has('noagrandi');
+  let imageAvant = null; const memoireVoulue = !new URLSearchParams(location.search).has('nomemoire');
+  function tailleSortie(pr) {
+    if (!agrandi) return null;
+    const { w, h } = viewSize(), r = Math.min(window.devicePixelRatio, Math.sqrt(SORTIE_BUDGET / Math.max(1, w * h)), pr * 2.2);
+    return r > pr ? [Math.round(w * r), Math.round(h * r)] : null;
+  }
   const ordreProche = (on) => renderer.setOpaqueSort(on ? ordreOpaque : null);
   ordreProche(!new URLSearchParams(location.search).has('ancienordre'));
   renderer.setPixelRatio(basePixelRatio());
@@ -451,6 +461,7 @@ async function boot() {
   // Rendu ciné (palier Élevé) + reflets d'environnement (tous paliers :
   // seuls les matériaux PBR les lisent — armes, carrosseries, vitres)
   const post = createPost(renderer, scene, camera);
+  post.setMemoire(memoireVoulue);
   if (VILLE) post.setAO(false);
   post.setEnabled(quality.preset.postfx);
   const envMap = createEnvMap(renderer, scene);
@@ -545,7 +556,7 @@ async function boot() {
     if (tailleTournage) return appliquerTailleTournage();
     renderer.setPixelRatio(basePixelRatio() * renderScale);
     const { w, h } = viewSize();
-    post.setSize(w, h);
+    post.setSize(w, h, tailleSortie(renderer.getPixelRatio()));
   }
   // Portée de vue du palier + brume assortie. Sur la ville complète, c'est
   // ce réglage qui décide combien de quartiers partent au GPU : la brume est
@@ -615,7 +626,7 @@ async function boot() {
     ctx.partDecor = partDecor(quality.level === 'eleve' ? solK : 1, !!ctx.allureRapide);
     renderer.setPixelRatio(basePixelRatio(preset) * renderScale);
     post.setEnabled(preset.postfx);
-    post.setSize(viewSize().w, viewSize().h);
+    post.setSize(viewSize().w, viewSize().h, tailleSortie(renderer.getPixelRatio()));
     renderer.shadowMap.enabled = preset.shadows;
     shadowsEnabled = preset.shadows;
     sun.castShadow = preset.shadows;
@@ -1255,7 +1266,7 @@ async function boot() {
     window.__game = { controls, ctx, state, camera, ui, renderer, quality, post };
     // État de la résolution dynamique, lisible par les tests automatisés
     window.__game.perf = {
-      get renderScale() { return renderScale; },
+      get renderScale() { return renderScale; }, definition(k, ag = agrandi, mem = memoireVoulue) { renderScale = k; agrandi = ag; post.setMemoire(mem); applyRenderScale(); }, // (bancs)
       get fpsValue() { return fpsValue; },
       get dynCooldown() { return dynCooldown; },
     };
@@ -2335,6 +2346,8 @@ async function boot() {
     controls, renderer, quality, ctx, scene, post, state, gpuName, auto, notify: ui.toast,
     reglage: {
       definition: (k) => { bancEchelle ??= renderScale; renderScale = k != null ? bancEchelle * k : bancEchelle; if (k == null) bancEchelle = null; applyRenderScale(); },
+      // comparer les façons d'agrandir (null = remettre les réglages du joueur)
+      image: (k, ag, mem) => { imageAvant ??= [renderScale, agrandi, memoireVoulue]; const [a, b, c] = k == null ? imageAvant : [k, ag, mem]; if (k == null) imageAvant = null; renderScale = a; agrandi = b; post.setMemoire(c); applyRenderScale(); },
       figer: (on) => { state.definitionFigee = on; return `définition ×${renderScale.toFixed(1)}, portée ${Math.round(ctx.viewDistance ?? 0)} m, occlusion ${aoOn && post.enabled ? 'oui' : 'non'}, clips ${clips.auto ? 'oui' : 'non'}`; },
     },
   }));
@@ -3206,7 +3219,7 @@ async function boot() {
     // pliage/dépliage (Fold), rotation : le budget de pixels se recalcule
     renderer.setPixelRatio(basePixelRatio() * renderScale);
     renderer.setSize(w, h);
-    post.setSize(w, h);
+    post.setSize(w, h, tailleSortie(renderer.getPixelRatio()));
   }
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
