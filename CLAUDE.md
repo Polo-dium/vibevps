@@ -3959,6 +3959,7 @@ Remplace tout ce qui précède sur la décoration de la vraie place (pelouse en 
 
 ### Rafale : charge, voile noir, viseur de casque, vrais sons (24/12/2026, demande de Polo)
 
+- SEUILS du 28/12/2026 (Polo) : rien sous 7,6 G, gris et tunnel vers 9-10, voile noir complet à 12 G tenus ~3 s ; voile rouge plus léger, à partir de −3 G ; les commandes bornent à 12 G (au-delà de 1 000 km/h). Les chiffres ci-dessous datent d'avant.
 - CHARGE : `player/chargeG.js` (PUR, `tools/test-charge.mjs`). G ressentis = pesanteur dans l'axe de l'avion + vitesse × tangage / (9,81 × `ECHELLE` 3,9) : le jeu tourne presque quatre fois plus serré qu'un vrai avion (34 G calculés manche au ventre à 790 km/h), l'échelle ramène à ~9,6 G. Rien sous 5,2 G, gris et tunnel vers 7, `evanoui` 2,6 s après ~3 à 5 s au-delà de 8,6 : `controls.js` lâche alors les commandes (`lucide`). G négatifs : voile rouge, jamais d'évanouissement. `vehicle.pilote` n'existe que pour le Rafale ; vaut dans les deux vues. La tête s'enfonce et tremble (`vehicle.tete`).
 - VOILE : `ui/voileG.js`, deux calques HTML (gris en `mix-blend-mode: saturation`, tunnel en dégradé) sous le HUD, retirés de l'affichage quand ils ne servent pas.
 - VISEUR DE CASQUE : `world/viseur.js`. Panneau accroché à la TÊTE (vitesse, altitude, G, cap du regard, flèche « NEZ » tête tournée) ; horizon, échelle, vecteur vitesse et croix du canon = traits en volume posés sur le vrai monde, coupés aux bords du viseur par le shader : aucun redessin quand la tête bouge. S'efface quand on regarde la planche de bord. Réticule du jeu caché à bord (`body.jet-bord`).
@@ -4219,8 +4220,15 @@ Remplace le nuage et la deuxième page de la section précédente (gardés pour 
 - À BORD ON EST LE PILOTE : c'est l'exception à « jamais les bras de l'avatar à la première personne » — même corps, mêmes gants que dehors ; `sansTete` retire casque, cou et haut du buste (index à part, sommets partagés) et le shader efface ce qui est à moins de 34 cm de l'œil.
 - PILOTES (`avatars/pilote_azur.glb`, `pilote_rouge.glb`, `tools/pilotes/pilote.py`) : modèles en A SANS squelette → avatars du jeu. Le gabarit Rocketbox est amené dans la pose du modèle (articulations relevées à la main, `Pg` / `Hg`), ses poids sont lus au plus près (casque, HANS et doigts à part), puis le modèle est ramené dans la pose de repos : toutes les animations du jeu marchent (`buildAvatar('pilote_azur')`). Un prochain personnage de Polo : mêmes étapes, relever ses articulations. `userData.mains.coude` = vers où plient les coudes.
 - Dehors, chaque pilote attend près de sa voiture (pas au palier Bas) et disparaît quand on prend le volant.
-- CONDUITE : ~260 km/h, 0 à 100 en ~2 s, 100 à 0 en moins de 16 m (`brake` 34) ; moteur du V12 à 1,75 fois la hauteur (`/sons.html`). NON ÉCOUTÉ ici.
+- CONDUITE : ~260 km/h, 0 à 100 en ~2 s, 100 à 0 en moins de 16 m (`brake` 34) ; moteur = un vrai V10 de 2003 (Ferrari F2003-GA à Suzuka, CC0) en haut, un V8 de 2012 en bas (`tools/sons/f1.py`, sept rapports, bouton sur `/sons.html`). NON ÉCOUTÉ ici.
 - Bancs : `client/banc-f1.html` (`window.voir(voiture, œil, visée, champ, { dedans, volant })`), `tools/eval-f1.js`, `tools/test-f1.mjs`. Un « texSubImage2D: Overload resolution failed » au banc = carte graphique logicielle à court de mémoire (contexte perdu), pas un bug du jeu : alléger par `--query=nolidar&notoits…`.
+
+### Rejoindre un joueur en vol, F1 rouge en V8 (28/12/2026, demandes de Polo)
+
+- PATROUILLE À PLUSIEURS : `player/escorte.js` (PUR, `tools/test-escorte.mjs`) = guidage : interception à pleine vitesse, vitesse épousée, place 30 m derrière, 20 m de côté (celui où l'on arrive), relief évité ; s'il file plus vite que nous on met le cap sur lui sans tricher ; s'il vole trop lentement on tourne autour. `world/escorte.js` (`ctx.escorte`) : bouton `#escorte` en vol, touche X, menus → « Rejoindre en vol ». Avions seulement (Rafale, avion à hélice) ; on peut suivre n'importe quel appareil. `vehicle.guide(…)` remplace les commandes dans controls.js ; manche touché plus d'un quart de seconde = main rendue, gaz calés sur la vitesse. Message `patr { id, on }` : l'autre est prévenu ; deux qui se suivent : celui qui reçoit la demande redevient meneur.
+- HORLOGE DE L'EXPÉDITEUR : `tv` (ms, en FIN de ligne de `states`, avions seulement) → `creerHorloge` (remotes.js) : à Mach 1, dater les positions à leur arrivée les faisait sauter de plusieurs mètres. `remotes.enVol()` = position et vitesse des avions.
+- Banc : `banc-ciel.mjs --query=ville=chamonix --eval=tools/eval-escorte.js` (faux joueur, horloge virtuelle).
+- F1 : flanc intérieur des pneus rendu à la roue (on voyait la route à travers) ; fichiers `f1-2-*.glb`. La ROUGE est en V8 (`engineStart('f1v8')`, `f1-v8-*.mp3`, V8 de 2012, CC0), l'azur garde le V10.
 
 ### Personnages de Polo, Louis XIV et sa garde (28/12/2026)
 

@@ -128,12 +128,12 @@ export function setAvatarViewer(fn) { viewer = fn; }
 // transparente : le modelé peint des doigts reste), une fois au chargement.
 const GANT = 'rgba(56, 59, 65, 0.93)';
 const gantes = new Map(); // texture d'origine → copie peinte
-function ganter(scene) {
+function ganter(scene, os = /Hand|Finger/i, teinte = GANT) {
   scene.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     const g = o.geometry, uv = g.attributes.uv, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
     if (!uv || !si || !sw) return;
-    const main = o.skeleton.bones.map((b) => /Hand|Finger/i.test(b.name));
+    const main = o.skeleton.bones.map((b) => os.test(b.name));
     if (!main.some(Boolean)) return;
     const poids = new Float32Array(uv.count);
     for (let i = 0; i < uv.count; i++) {
@@ -168,7 +168,7 @@ function ganter(scene) {
           }
           if (cible !== tex) mat.map = cible;
           x = cible.image.getContext('2d');
-          x.fillStyle = GANT; x.strokeStyle = GANT; x.lineWidth = 2; x.lineJoin = 'round';
+          x.fillStyle = teinte; x.strokeStyle = teinte; x.lineWidth = 2; x.lineJoin = 'round';
           cible.needsUpdate = true;
         }
         const fy = tex.flipY, Y = (v) => (fy ? 1 - v : v) * H;
@@ -199,6 +199,8 @@ function loadModel(name) {
           if (o.material.length === 1) o.material = o.material[0];
         }
       });
+      // Kévin, supporter : l'avatar d'origine est un nageur torse nu → un maillot blanc à manches rouge et bleue
+      if (name === 'sports_male_01') { try { ganter(g.scene, /Spine|Clavicle|Neck/i, 'rgba(240,240,236,0.94)'); ganter(g.scene, /L_UpperArm/i, 'rgba(196,30,42,0.94)'); ganter(g.scene, /R_UpperArm/i, 'rgba(24,62,150,0.94)'); ganter(g.scene, /Pelvis|Thigh/i, 'rgba(22,38,84,0.95)'); } catch { /* tant pis */ } }
       if (PLAYER_CAST.includes(name) && name !== 'soldat') { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));

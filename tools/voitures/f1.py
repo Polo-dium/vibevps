@@ -17,9 +17,10 @@ vers=lambda y0:(lambda v:np.c_[-v[:,2],v[:,1]-y0,v[:,0]]*K)
 roues={}
 for nom,(f,ess,zi) in AUTOS.items():
     y0=SOL[nom]; roues[nom]=[[round(-0.0,3),round((y-y0)*K,4),round(x*K,4),round(r*K,4)] for x,y,r in ess]
-    if nom not in quoi: continue
+    if nom not in quoi and not (nom=='rouge' and 'roues' in quoi): continue
     M=Modele(f'{SRC}/{f}.glb',vers(y0)); X,Y,Z=M.V0[M.F].mean(1).T; c=M.couleurs(); r,g,b=c.T; aZ=abs(Z)
-    roue=[(np.hypot(X-x,Y-y)<R*1.02)&(aZ>zi) for x,y,R in ess]
+    # (le flanc intérieur du pneu commence plus près de la voiture que le moyeu : sans lui on voyait la route à travers)
+    roue=[(np.hypot(X-x,Y-y)<R*1.02)&((aZ>zi)|((aZ>.2095)&(np.hypot(X-x,Y-y)>R*.48))) for x,y,R in ess]
     # l'intérieur raté s'en va : sangles fondues, siège et petit volant fondu
     if nom=='azur': raye=(X>-.29)&(X<.098)&(aZ<.075)&(Y<-.012)&(Y>-.1545)&~((aZ>.062)&(X<-.05))&(((b-r)>40)|((Y>-.147)&(X>-.2)&(aZ<.06)))
     else: raye=(X>-.225)&(X<.118)&(aZ<np.where(X>-.12,.1095,.093))&(Y>-.165)&(Y<np.where(X>.06,.012,np.where(aZ>.0885,-.014,-.004)))
@@ -35,13 +36,14 @@ for nom,(f,ess,zi) in AUTOS.items():
         if nom=='azur': i|=(z<.075)&(x>.03)&(x<.112)&(y<.03)
         q=q.copy(); j=rampe(70,120,r-b)[:,None]*(nom=='azur'); q=q*(1-j+j*np.array([1.,.9,.3])) # (jaune : il pâlissait au soleil du jeu)
         n=np.clip(l*.16+17,14,46); q[i]=np.c_[n,n*1.02,n*1.06][i]; o[i]=(255,205,0); return q,o
-    M.cuire(vu,46000,2048,nom,OUT,pts=8000000,part=.0004,retouche=matieres,ep=.012,cout=2,lisse=12)
-    M.cuire(M.voisins(M.vus(tour,~raye,px=1600),2)&~raye,9000,1024,nom+'_loin',OUT,pts=4000000,part=.002,retouche=matieres,ep=.03)
+    if nom in quoi: M.cuire(vu,46000,2048,nom,OUT,pts=8000000,part=.0004,retouche=matieres,ep=.012,cout=2,lisse=12)
+    if nom in quoi: M.cuire(M.voisins(M.vus(tour,~raye,px=1600),2)&~raye,9000,1024,nom+'_loin',OUT,pts=4000000,part=.002,retouche=matieres,ep=.03)
     if nom=='rouge': # les mêmes roues pour les deux (jantes les mieux venues), à l'échelle de chacune
         for k,n in ((0,'roueAv'),(1,'roueAr')):
             x,y,R=ess[k]; une=M.garder(roue[k]&(Z<0),.001); ct=np.array([0,(y-y0)*K,x*K])
             oeil=[(X_,Y_,ct[2]+Z_) for X_ in(.05,.35,1.7,3.) for Y_ in(.3,.9,1.8) for Z_ in(-1.6,-.5,0,.5,1.6)]
-            M.cuire(M.voisins(M.vus(oeil,une,px=1800),3)&une,8000,1024,n,OUT,pts=2500000,part=.001,centre=ct,ep=.006)
+            def gomme(p,q,mr): return np.repeat(q.mean(1,keepdims=True),3,1),mr # (des taches rouges, reflets de la carrosserie)
+            M.cuire(M.voisins(M.vus(oeil,une,px=1800),3)&une,8000,1024,n,OUT,pts=2500000,part=.001,centre=ct,ep=.006,retouche=gomme)
 if 'baquet' in quoi:
     y0=SOL['azur']; dx,dy=-.155,.008 # pris dans la deuxième voiture, posé dans la coque de la première
     def v2(v): return np.c_[-v[:,2]*.80,v[:,1]+dy-y0,v[:,0]+dx]*K

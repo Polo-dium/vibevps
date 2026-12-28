@@ -12,6 +12,7 @@ import { buildRealCity } from './world/cityReal.js';
 import { buildMontagne } from './world/montagne.js';
 import { createSommets } from './world/sommets.js';
 import { createGuidage } from './world/guidage.js';
+import { createEscorte } from './world/escorte.js';
 import { createMissiles } from './world/missiles.js';
 import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
@@ -757,7 +758,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : ['hyper', 'gt', 'f1'].includes(car.kind) ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : car.kind === 'f1' ? 1.75 : 1); } // (GT : le même moteur, plus grave)
+      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'f1' ? (car.v8 ? 'f1v8' : 'f1') : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -1858,6 +1859,8 @@ async function boot() {
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // missiles guidés, alerte et leurres du Rafale et du Tigre (world/missiles.js)
   try { createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[missiles]', e); }
+  // rejoindre un joueur en vol et le suivre en patrouille (world/escorte.js)
+  try { createEscorte(ctx, { controls, net, ui, audio, remotes, isTouch: IS_TOUCH }); } catch (e) { console.warn('[escorte]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
   try {
     const carnet = createCristaux(ctx, { apiFetch, camera, setXp: (xp) => { ui.setXp(xp); progress.refresh(); }, confetti: (n) => ui.spawnConfetti(n), fanfare: () => audio.reward() });
