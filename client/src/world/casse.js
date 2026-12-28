@@ -144,10 +144,13 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
     return new THREE.InstancedMesh(mergeGeometries(P), new THREE.MeshLambertMaterial({ color: 0x263029 }), NF);
   })();
   const NUL = new THREE.Matrix4().makeScale(0, 0, 0), places = new Map([[planches, { n: NP, k: 0, qui: [] }], [fonte, { n: NF, k: 0, qui: [] }]]);
-  for (const [im, nom] of [[planches, 'planches'], [fonte, 'pieds-de-banc']]) {
-    for (let i = 0; i < im.count; i++) { im.setMatrixAt(i, NUL); if (im === planches) im.setColorAt(i, teinte.setHex(0xffffff)); }
+  const preparer = (im, nom) => {
+    for (let i = 0; i < im.count; i++) { im.setMatrixAt(i, NUL); if (im !== fonte) im.setColorAt(i, teinte.setHex(0xffffff)); }
     im.name = nom; im.frustumCulled = false; im.castShadow = true; im.visible = false; Object.assign(im.userData, { noCull: true, noTile: true }); ctx.scene.add(im);
-  }
+  };
+  preparer(planches, 'planches'); preparer(fonte, 'pieds-de-banc');
+  /** d'autres pièces volantes (roues et tôles d'une voiture qui explose, heurts.js) */
+  const reserver = (im, nom) => { places.set(im, { n: im.count, k: 0, qui: [] }); preparer(im, nom); };
   const MB = new THREE.Matrix4(), QB = new THREE.Quaternion(), QI = new THREE.Quaternion(), EB = new THREE.Euler(), PB = new THREE.Vector3(), SB = new THREE.Vector3();
   // une pièce : [im, demi-dimensions, centre et quaternion dans le monde, échelle, teinte]
   function piece(im, demi, p, q, ech, hex) {
@@ -394,5 +397,5 @@ export function createCasse(ctx, { controls, audio, bas = false }) {
   };
   indexer();
   ctx.updatables.push(image);
-  return ctx.casse = { casser, image, vifs, tombes, chutes, get temps() { return temps; }, planches, toutRemettre() { vifs.length = chutes.length = 0; for (const o of tombes.splice(0)) remettre(o); souches.count = rangSouche = 0; } };
+  return ctx.casse = { gerbe, piece, reserver, casser, image, vifs, tombes, chutes, get temps() { return temps; }, planches, toutRemettre() { vifs.length = chutes.length = 0; for (const o of tombes.splice(0)) remettre(o); souches.count = rangSouche = 0; } };
 }

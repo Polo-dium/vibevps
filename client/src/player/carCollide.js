@@ -5,7 +5,7 @@
 import { impactCar as choc } from './carPhysics.js';
 import { closestOn } from './colShape.js';
 
-export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = choc, casser = null) {
+export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = choc, casser = null, heurter = null) {
     const hl = v.halfL ?? (v.bike ? 0.9 : 2.15), hw = v.halfW ?? (v.bike ? 0.35 : 0.9);
     const r = hw * 0.97;
     const a = Math.max(0, hl - r);
@@ -47,6 +47,10 @@ export function avancerCaisse(v, dt, pos, colliders, guard = null, impactCar = c
           let nx = cx - px, nz = cz - pz;
           const d = Math.hypot(nx, nz), lim = r + extra;
           if (d >= lim) continue;
+          if (b.prendre && heurter) { // voiture (garée, du trafic) : elle part, ou elle me retient (world/heurts.js)
+            const l = d < 1e-4 ? 0 : d, ux = l ? nx / l : -fx, uz = l ? nz / l : -fz, h = heurter(b, v, pos, ux, uz, px, pz, lim - d);
+            if (h) { pos.x += h.dx; pos.z += h.dz; if (h.force > impact) { impact = h.force; voiture = true; } continue; }
+          }
           if (b.casse) { // décor cassable (world/casse.js) : il part, on garde presque tout son élan
             if (b.casse.fait) continue;
             const perte = casser?.(b, v, pos) ?? 0;

@@ -27,7 +27,7 @@ export const CROWD_PLUS = {
 const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
-const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge']); // (05 : Monsieur Gaspard)
+const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge', 'soldat']); // (05 : Monsieur Gaspard)
 /** un PNJ à nom garde son visage à tous les paliers (hors Bas) */
 export const garderVisage = (name) => { LIGHT.add(name); return name; };
 function pickName(name) {
@@ -42,9 +42,10 @@ function pickName(name) {
 // Distribution des avatars des JOUEURS et des bots : des militaires en
 // treillis (Rocketbox « Professions »). Le même pseudo donne toujours le
 // même personnage, chez tout le monde — y compris pour soi (corps à la 1re
-// personne, killcam). Hors palier Élevé, pickName les ramène tous au modèle
-// le plus léger (military_male_02 : 8 000 triangles, 2 textures).
-const PLAYER_CAST = ['military_male_02', 'military_male_04', 'military_female_01', 'military_male_01'];
+// personne, killcam). Hors palier Élevé, pickName ramène les autres au modèle
+// le plus léger (military_male_02 : 8 000 triangles, 2 textures) ; le soldat de
+// Polo (13 000 triangles, 1 texture) reste lui-même.
+const PLAYER_CAST = ['military_male_02', 'soldat', 'military_female_01', 'military_male_01']; // (soldat : modèle de Polo, il a déjà ses gants)
 export function avatarFor(pseudo) {
   let h = 0;
   for (const ch of String(pseudo)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
@@ -127,12 +128,12 @@ export function setAvatarViewer(fn) { viewer = fn; }
 // transparente : le modelé peint des doigts reste), une fois au chargement.
 const GANT = 'rgba(56, 59, 65, 0.93)';
 const gantes = new Map(); // texture d'origine → copie peinte
-function ganter(scene) {
+function ganter(scene, os = /Hand|Finger/i, teinte = GANT) {
   scene.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     const g = o.geometry, uv = g.attributes.uv, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
     if (!uv || !si || !sw) return;
-    const main = o.skeleton.bones.map((b) => /Hand|Finger/i.test(b.name));
+    const main = o.skeleton.bones.map((b) => os.test(b.name));
     if (!main.some(Boolean)) return;
     const poids = new Float32Array(uv.count);
     for (let i = 0; i < uv.count; i++) {
@@ -167,7 +168,7 @@ function ganter(scene) {
           }
           if (cible !== tex) mat.map = cible;
           x = cible.image.getContext('2d');
-          x.fillStyle = GANT; x.strokeStyle = GANT; x.lineWidth = 2; x.lineJoin = 'round';
+          x.fillStyle = teinte; x.strokeStyle = teinte; x.lineWidth = 2; x.lineJoin = 'round';
           cible.needsUpdate = true;
         }
         const fy = tex.flipY, Y = (v) => (fy ? 1 - v : v) * H;
@@ -198,7 +199,15 @@ function loadModel(name) {
           if (o.material.length === 1) o.material = o.material[0];
         }
       });
-      if (PLAYER_CAST.includes(name)) { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
+      // Kévin, supporter : l'avatar d'origine est un nageur torse nu → un maillot blanc à manches rouge et bleue
+      // (les os voisins d'abord ensemble, puis chaque pièce par-dessus : aucune couture de peau nue)
+      if (name === 'sports_male_01') {
+        try {
+          for (const [os, teinte] of [[/Foot|Toe/i, 'rgba(34,34,38,0.96)'], [/Pelvis|Thigh|Spine/i, 'rgba(22,38,84,0.95)'], [/Spine|Clavicle|UpperArm/i, 'rgba(240,240,236,0.95)'],
+            [/L_UpperArm/i, 'rgba(196,30,42,0.95)'], [/R_UpperArm/i, 'rgba(24,62,150,0.95)']]) ganter(g.scene, os, teinte);
+        } catch { /* tant pis */ }
+      }
+      if (PLAYER_CAST.includes(name) && name !== 'soldat') { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));
   }

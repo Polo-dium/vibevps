@@ -1,3 +1,4 @@
+import { AVANT, appuyer, avancer, creerBond, enSuspens, planer, sauter } from './bond.js';
 import { baseFov, bordFov, setLoupe } from './fov.js';
 import * as THREE from 'three';
 import { closestOn, touchesXZ, WALL_R } from './colShape.js';
@@ -38,6 +39,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // réglé lorsque le pouce revient au centre.
   const touchPlane = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
   let wantJump = false;
+  const bond = creerBond(); let sautAvant = false; // sauts enchaînés
   let jumpTouchHeld = false;
   // Mode véhicule : quand il est défini, update() conduit au lieu de marcher
   // ({ heading, speed, onHorn, onCrash } — la position reste `pos`)
@@ -336,12 +338,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // le choc est décentré). Les bordures basses (< 35 cm) ne bloquent pas : la
   // résolution verticale fait monter dessus.
   let crashCd = 0;
+  let heurts = null; // voitures qu'on tape (world/heurts.js)
   let casse = null; // { casser, proches, pousser } (world/casse.js)
   // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
     const guard = waterGuard && !waterGuard(pos.x, pos.z, pos.y) ? (x, z) => waterGuard(x, z, pos.y) : null;
     const allure = Math.hypot(v.vx, v.vz), libres = v.ecraser ? activeColliders.filter((b) => !(b.car && v.ecraser(b))) : activeColliders;
-    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...libres, ...casse.proches(pos)] : libres, guard, undefined, v.char && casse ? (b, w, p) => 0.2 * casse.casser(b, { ...w, vx: w.vx * 2.5, vz: w.vz * 2.5 }, p) : casse?.casser); // (un char couche arbres et mobilier sans presque ralentir)
+    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse || heurts ? [...libres, ...(casse?.proches(pos) ?? []), ...(heurts?.proches(pos) ?? [])] : libres, guard, undefined, v.char && casse ? (b, w, p) => 0.2 * casse.casser(b, { ...w, vx: w.vx * 2.5, vz: w.vz * 2.5 }, p) : casse?.casser, heurts?.heurter); // (un char couche arbres et mobilier sans presque ralentir)
     casse?.pousser(v, pos);
     if (touche) hitWall = true;
     // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec
@@ -928,7 +931,14 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // Accélération horizontale exponentielle (nerveuse mais fluide).
     // En glissade, le cap est verrouillé et l'élan bonus s'éteint tout seul.
     // En l'air, on garde son élan : le saut s'engage, il ne se pilote presque plus
-    const k = 1 - Math.exp(-ACCEL * (onGround ? 1 : 0.3) * dt);
+    // SAUTS ENCHAÎNÉS (bond.js) : pousser de côté courbe le saut sans le freiner ; à l'impact, l'élan attend un
+    // onzième de seconde qu'on ressaute
+    const sautTenu = active && keys.has('Space'); if (active && (wantJump || (sautTenu && !sautAvant))) appuyer(bond); sautAvant = sautTenu;
+    avancer(bond, dt, onGround);
+    const course = MOVE_SPEED * (state.moveScale ?? 1), enVol = !onGround && active && !diving && !downed;
+    const plane = enVol && planer(vel, yaw, strafe, fwd, course, dt);
+    const garde = plane || (enVol && bond.n > 0 && fwd > -0.3) || (onGround && active && slide <= 0 && !crouched && enSuspens(bond) && Math.hypot(vel.x, vel.z) > course * 0.7 && fwd > -0.3 && (fwd || strafe || bond.appui <= AVANT)); // (touches relâchées une image ou deux à l'impact : l'élan reste)
+    const k = garde ? 0 : 1 - Math.exp(-ACCEL * (onGround ? 1 : 0.3) * dt);
     if (slide > 0) {
       slide -= dt;
       // Fin de glissade à 1,0× (jamais sous la vitesse de course) : on se
@@ -942,11 +952,12 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       vel.z += (dz * moveSpeed - vel.z) * k;
     }
 
-    if (active && (keys.has('Space') || wantJump) && onGround && (!crouched || canStandUp()) && !downed) {
+    if (active && (keys.has('Space') || wantJump || (onGround && bond.appui <= AVANT)) && onGround && (!crouched || canStandUp()) && !downed) {
       crouched = false;
       crouchTouch = false;
       bodyH = HEIGHT;
-      vel.y = JUMP_SPEED;
+      const elan = sauter(bond, Math.hypot(vel.x, vel.z), MOVE_SPEED * (state.moveScale ?? 1));
+      vel.y = JUMP_SPEED * (elan?.vy ?? 1); if (elan) { vel.x *= elan.k; vel.z *= elan.k; }
       onGround = false;
       slide = 0;
       tacCharge = TAC_MAX; // le saut recharge le sprint tactique
@@ -1010,7 +1021,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         tacCharge = TAC_MAX;
         landDip = 0.2;
       // Atterrissage d'un vrai saut, ZQSD encore vers l'avant → glissade
-      } else if (!wasGrounded && airTime > 0.22 && fwd > 0.4 &&
+      } else if (!wasGrounded && airTime > 0.22 && fwd > 0.4 && bond.appui > AVANT &&
           Math.hypot(vel.x, vel.z) > 6) {
         slide = SLIDE_TIME;
         slideDir.set(vel.x, 0, vel.z).normalize();
@@ -1167,6 +1178,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     jumpHeld() { return keys.has('Space') || jumpTouchHeld; },
     setJumpHeld(on) { jumpTouchHeld = !!on; },
     setCasse(c) { casse = c; },
+    setHeurts(h) { heurts = h; },
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;

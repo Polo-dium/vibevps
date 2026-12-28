@@ -10,6 +10,7 @@ import { STATIONS } from './radios.js';
 import { TEXTES, VOIX } from '../../shared/coco-textes.js';
 import { TEXTES as TEXTES_PNJ } from '../../shared/pnj-textes.js';
 import { TEXTES as TEXTES_CANUTS } from '../../shared/canuts-textes.js';
+import { TEXTES as TEXTES_GARDE } from '../../shared/garde-textes.js';
 import { TEXTES as TEXTES_CRISTAUX } from '../../shared/cristaux-textes.js';
 import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
@@ -266,6 +267,9 @@ s = section('💎 Les cristaux de Chamonix', 'Burin, four et cristaux : enregist
 ['1er coup', '2e coup', '3e coup'].forEach((n, k) => bouton(s, `burin, ${n}`, () => audio.burin(k)));
 bouton(s, 'burin, à côté', () => audio.burin(1, false)); bouton(s, 'le four s’ouvre', () => audio.fourOuvre()); bouton(s, 'la pointe sort', () => audio.cristal()); bouton(s, 'un éclat repéré', () => audio.eclat());
 for (const [id, [, texte]] of Object.entries(TEXTES_CRISTAUX)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`cristaux/${id}`).then(() => audio.voix(`cristaux/${id}`)); });
+
+s = section('👑 Garde royale de Bellecour', 'Le sergent La Tulipe et le garde La Violette, quand on tire sur Louis XIV.');
+for (const [id, [, texte]] of Object.entries(TEXTES_GARDE)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`garde/${id}`).then(() => audio.voix(`garde/${id}`)); });
 
 s = section('🏆 Interface');
 s = section('🗣️ Bonjours des PNJ', 'Timbres imaginés pour chacun (Qwen3-TTS). Les réponses libres n’ont pas encore ces voix.');

@@ -54,6 +54,7 @@ import { createVoice } from './player/voice.js';
 import { createTouchControls } from './ui/touch.js';
 import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
+import { createGarde } from './world/gardeRoyale.js';
 import { createQuenelle } from './world/quenelle.js';
 import { installVtt } from './world/vtt.js';
 import { installHillClimb } from './world/choulans.js';
@@ -83,6 +84,7 @@ import { limiteGpu, definitionTenable } from './render/definition.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
 import { createCasse } from './world/casse.js';
+import { createHeurts } from './world/heurts.js';
 import { updateInstanceLods, lodEntries, porteeAuSol } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
@@ -1732,11 +1734,12 @@ async function boot() {
       ui.hitmarker();
       navigator.vibrate?.(14);
     },
-    // Coup de la Garde Royale : dégâts validés (bornés) par le serveur
-    onNpcAttack: () => {
-      if (ctx.drivenCar?.()) return; // bien à l'abri dans sa voiture
-      net.send({ t: 'ouch', dmg: 12, by: 'la Garde Royale' });
-    },
+  });
+
+  // La garde royale, au pied de Louis XIV (world/gardeRoyale.js) ; ses coups d'épée sont bornés par le serveur
+  const garde = createGarde(ctx, {
+    onHit: () => { audio.hitmarker(); ui.hitmarker(); navigator.vibrate?.(14); },
+    onCoup: () => net.send({ t: 'ouch', dmg: 12, by: 'la Garde Royale' }),
   });
 
   // Armes à ramasser sur la map, du marteau au bazooka (voir world/loot.js)
@@ -2354,6 +2357,7 @@ async function boot() {
   // Ambiance sonore : vent dans les arbres, trafic qui passe, rumeur, clapot, oiseaux, cloches (ambiance.js)
   {
     createCasse(ctx, { controls, audio, bas: quality.level === 'bas' }); // décor qui casse en voiture
+    createHeurts(ctx, { controls, audio, bas: quality.level === 'bas' }); // voitures qu'on tape, qu'un obus fait sauter
     const ambiance = createAmbiance(ctx, { controls, env, state, ville: VILLE });
     ctx.ambiance = ambiance;
     ctx.updatables.push((dt) => ambiance.update(dt));
@@ -2389,14 +2393,12 @@ async function boot() {
   ctx.rangerArme = () => { if (state.weaponEquipped) weapon.toggle(false); }; // pédalo, manèges calmes
   if (window.__game) Object.assign(window.__game, { weapon, npcs }); // bancs (?debug)
 
-  // Easter egg de la statue : voix royale, clameur… puis VENGEANCE. Les
-  // gones alentour se muent en Garde Royale et chassent le régicide.
+  // Tirer sur le Roi : la foudre (city.js), la clameur, puis la garde royale et ses épées.
   ctx.onRoi = () => {
-    audio.announce('Vive le Roi !');
+    garde?.alerter(24);
     npcs.shout('VIVE LE ROI !');
     navigator.vibrate?.([90, 60, 140]); // le tonnerre gronde (son dans city.js)
-    npcs.enrage(18);
-    ui.toast('⚡ La foudre royale ! La Garde est à tes trousses, cours gone !');
+    ui.toast('⚡ La foudre royale ! La garde a tiré l’épée, cours gone !');
     setTimeout(() => ctx.patrouille?.repondre(), 1700); // l'éclair passé, deux Rafale à fond (world/patrouille.js)
   };
 
@@ -2920,7 +2922,7 @@ async function boot() {
         jetpackGuns.setTrigger(false);
         audio.jetStop();
       }
-      npcs.calm(); // la Garde a eu sa vengeance
+      garde?.vengee(); // la garde a eu sa vengeance
       ui.damageFlash(true);
       navigator.vibrate?.([80, 40, 120]);
       const respawn = () => {
@@ -3412,6 +3414,7 @@ async function boot() {
     voice.update();
     range.update(dt);
     npcs.update(dt);
+    garde?.update(dt);
     banc?.marque('autres joueurs et PNJ');
     if (banc?.upd) {
       for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }

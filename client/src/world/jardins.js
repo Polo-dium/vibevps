@@ -76,7 +76,7 @@ function slab(len, w, y0, y1, cx, cz, ax, az) {
 // Mur de moellons de pierre dorée : pierres irrégulières arrondies, joints
 // de mortier clair, teintes ocre / miel / gris (tuile de 3 m, UV en m / 3)
 let rubbleTex = null;
-function rubbleTexture() {
+export function rubbleTexture() {
   if (rubbleTex) return rubbleTex;
   const S = 256;
   const c = document.createElement('canvas');

@@ -1,0 +1,31 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Banc du sol</title><script type="module">
+import * as THREE from 'three';
+// le revêtement de Bron tel que bâti (triangles de centaines de mètres) : la position monde lue par le
+// pixel contre la vraie (rayon ∩ plan, en double) → écart en mm, et sa variation d'un pas à l'autre. window.mesure(X, Z, m) :
+// false = position monde (avant), 'monde' = sommets recentrés seulement, 'sub' = monde moins un repère, 'somme' = locale +
+// repère au pixel (couronne.js), true = sommets et motif locaux (bron.js, matieres.js { local: true })
+const W = 320, H = 180;
+const r = new THREE.WebGLRenderer(); r.setSize(W, H);
+const J = await (await fetch('/bron/bron.json')).json();
+const paires = (p) => { const o = []; for (let i = 0; i < p.length; i += 2) o.push(new THREE.Vector2(p[i], p[i + 1])); if (o[0].distanceTo(o.at(-1)) < 0.05) o.pop(); return o; };
+function geo() {
+  const pos = []; for (const [p, ...t] of J.piste) { const a = paires(p), T = t.map(paires), F = THREE.ShapeUtils.triangulateShape(a, T), V = [a, ...T].flat(); for (const f of F) for (const k of f) pos.push(V[k].x, 0, V[k].y); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.translate(0, 30.03, 0); return g;
+}
+window.mesure = (X = 8480, Z = 3300, local = false) => {
+  const S = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 vP; uniform vec2 uO; void main(){ gl_FragColor=vec4(vP.xz-uO, 0., 1.); }', uniforms: { uO: { value: new THREE.Vector2(X, Z) } } });
+  const g = geo(), me = new THREE.Mesh(g, m); if (local === 'sub') { m.vertexShader = m.vertexShader.replace('(modelMatrix*vec4(position,1.)).xyz', '(modelMatrix*vec4(position,1.)).xyz-vec3(8487.,0.,3000.)'); m.uniforms.uO.value.set(X - 8487, Z - 3000); } else if (local) { g.translate(-8487, -30, -3000); me.position.set(8487, 30, 3000); if (local !== 'monde') { m.vertexShader = m.vertexShader.replace('(modelMatrix*vec4(position,1.)).xyz', 'position'); if (local === 'somme') m.fragmentShader = m.fragmentShader.replace('vP.xz-uO', '(vP.xz+vec2(8487.,3000.))-uO'); else m.uniforms.uO.value.set(X - 8487, Z - 3000); } } S.add(me); const c = new THREE.PerspectiveCamera(75, W / H, 0.1, 30000), t = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, minFilter: 1003, magFilter: 1003 }); const b = new Float32Array(W * H * 4), v = new THREE.Vector3();
+  let max = 0, s = 0, n = 0, prev = null, dmax = 0, ds = 0, dn = 0;
+  for (let k = 0; k < 24; k++) {
+    c.position.set(X + k * 0.108, 31.65, Z + k * 0.03); c.rotation.set(-0.7, -1.2, 0, 'YXZ'); c.updateMatrixWorld(true); r.setRenderTarget(t); r.setClearColor(0, 0); r.clear(); r.render(S, c); r.readRenderTargetPixels(t, 0, 0, W, H, b);
+    const e = new Float32Array(W * H * 2);
+    for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) { const i = (y * W + x) * 4; if (b[i + 3] < 0.5) { e[i / 2] = NaN; continue; }
+      v.set((x + .5) / W * 2 - 1, (y + .5) / H * 2 - 1, 0.5).unproject(c).sub(c.position); const q = (30.03 - c.position.y) / v.y, wx = c.position.x + v.x * q - X, wz = c.position.z + v.z * q - Z; if (q < 0 || Math.hypot(v.x, v.y, v.z) * q > 8) { e[i / 2] = NaN; continue; }
+      const dx = b[i] - wx, dz = b[i + 1] - wz, d = Math.hypot(dx, dz); e[i / 2] = dx; e[i / 2 + 1] = dz; max = Math.max(max, d); s += d; n++; if (prev && !Number.isNaN(prev[i / 2])) { const f = Math.hypot(dx - prev[i / 2], dz - prev[i / 2 + 1]); dmax = Math.max(dmax, f); ds += f; dn++; } }
+    prev = e;
+  }
+  r.setRenderTarget(null);
+  return { local, triangles: g.attributes.position.count / 3, ecartMoyen_mm: +(s / n * 1000).toFixed(2), ecartMax_mm: +(max * 1000).toFixed(2), glisse_mm_par_image: +(ds / dn * 1000).toFixed(2), glisseMax: +(dmax * 1000).toFixed(2), n };
+};
+window.pret = true;
+</script>

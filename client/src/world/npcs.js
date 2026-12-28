@@ -65,9 +65,6 @@ const PHRASES = [
   'Regarde le cul de la Grande Roue !',
   'Il est pas là, le gnôlu qui tague tout ?',
 ];
-// Running gag : à proximité de la statue de Louis XIV
-const ROI_PHRASES = ['Vive le Roi !', 'Le Roi vous regarde, gone.', 'On s’incline devant le Roi de bronze.'];
-const ROI_SPOT = { x: -2, z: 6, r: 22 };
 const HURT_PHRASES = [
   'Aïe !', 'Hé oh, ça va pas ?!', 'Mais arrête !',
   'Oh le gone, ça va pas la tête ?!', 'Mes pralines !!',
@@ -83,11 +80,8 @@ const CIVIL_COLORS = [0x6b7a8f, 0x8f6b6b, 0x6b8f74, 0x8f836b, 0x726b8f, 0x4f6272
 
 let lastSpeechAt = 0; // anti-cacophonie global
 
-const ANGRY_PHRASES = ['POUR LE ROI !!', 'SUS AU RÉGICIDE !', 'ATTRAPEZ-LE, GONES !', 'LE ROI SERA VENGÉ !'];
-
-export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
+export function createNpcs(ctx, { getPlayerPos, onNpcHit }) {
   const npcs = [];
-  let enrageUntil = 0; // la Garde Royale est en chasse jusqu'à cet instant
 
   function blocked(x, z) {
     const bound = Math.min(ctx.worldBound ?? 130, 200); // les PNJ restent au centre
@@ -151,7 +145,6 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
       talkCd: Math.random() * 12,
       bubbleTimer: 0,
       flashUntil: 0,
-      lungeCd: 0, // cadence d'attaque en mode Garde Royale
     };
 
     // personnage réaliste dès qu'il est chargé (même groupe, mêmes réactions)
@@ -234,20 +227,10 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
       npc.group.userData.mains = npc.umbrella.visible ? UMB_MAIN : null;
     }
 
-    // Fin de la chasse : la Garde redevient de paisibles gones
-    if (enrageUntil > 0 && now >= enrageUntil) {
-      enrageUntil = 0;
-      for (const npc of npcs) {
-        if (npc.mode !== 'walk') continue;
-        npc.human.clearTint();
-        npc.speed = 1.0 + Math.random() * 0.8;
-      }
-    }
-
     frame++;
     for (const npc of npcs) {
       // Veille au loin : à +130 m un piéton qui marche ne se voit plus —
-      // on ne le fait vivre qu'une frame sur 20 (sauf s'il meurt/enrage).
+      // on ne le fait vivre qu'une frame sur 20 (sauf s'il meurt).
       if (npc.mode === 'walk' &&
           npc.group.position.distanceTo(playerPos) > 130 &&
           (frame + npc.group.id) % 20 !== 0) continue;
@@ -297,34 +280,6 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
       }
       if (npc.mode !== 'walk') continue;
 
-      // Garde Royale : les PNJ proches chassent le régicide jusqu'à la mort
-      if (now < enrageUntil) {
-        const g = npc.group.position;
-        const dist = g.distanceTo(playerPos);
-        if (dist < 70) {
-          npc.dir = Math.atan2(playerPos.x - g.x, playerPos.z - g.z);
-          npc.speed = 4.6;
-          npc.human.shirtMat.color.set(0xaa1f1f); // uniformes rouges de rage
-          npc.lungeCd -= dt;
-          if (dist < 1.5 && npc.lungeCd <= 0) {
-            npc.lungeCd = 0.9;
-            onNpcAttack?.();
-            say(npc, ANGRY_PHRASES[Math.floor(Math.random() * ANGRY_PHRASES.length)], { hurt: true });
-          }
-          const dxx = Math.sin(npc.dir) * npc.speed * dt;
-          const dzz = Math.cos(npc.dir) * npc.speed * dt;
-          const nxx = g.x + dxx, nzz = g.z + dzz;
-          if (!blocked(nxx, nzz)) {
-            g.x = nxx;
-            g.z = nzz;
-          }
-          npc.group.rotation.y = npc.dir + Math.PI;
-          npc.animTime += dt * (3 + npc.speed * 2.4);
-          npc.human.animate(npc.animTime, npc.speed);
-          continue;
-        }
-      }
-
       // Errance
       npc.turnTimer -= dt;
       if (npc.turnTimer <= 0) {
@@ -351,10 +306,7 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
       if (npc.talkCd <= 0) {
         const dist = npc.group.position.distanceTo(playerPos);
         if (dist < 6.5) {
-          // Près de la statue, le running gag prend le dessus
-          const dRoi = Math.hypot(npc.group.position.x - ROI_SPOT.x, npc.group.position.z - ROI_SPOT.z);
-          const pool = dRoi < ROI_SPOT.r && Math.random() < 0.4 ? ROI_PHRASES : PHRASES;
-          say(npc, pool[Math.floor(Math.random() * pool.length)]);
+          say(npc, PHRASES[Math.floor(Math.random() * PHRASES.length)]);
           npc.talkCd = 12 + Math.random() * 12;
         } else {
           npc.talkCd = 1 + Math.random();
@@ -363,33 +315,19 @@ export function createNpcs(ctx, { getPlayerPos, onNpcHit, onNpcAttack }) {
     }
   }
 
-  // La Garde Royale se lève : chasse au régicide pendant `seconds` secondes
-  // (ou jusqu'à ce que la mort du joueur y mette fin via calm()).
-  function enrage(seconds = 18) {
-    enrageUntil = performance.now() + seconds * 1000;
-  }
-  function calm() {
-    enrageUntil = 1; // sera remis à zéro (et couleurs restaurées) au prochain update
-  }
-
-  // Clameur collective : les PNJ proches du joueur crient tous le même texte
+  // Clameur : les PNJ proches du joueur affichent tous le même texte (sans voix : celle du Roi, c'est la
+  // garde qui la donne, world/gardeRoyale.js)
   function shout(text, radius = 45) {
     const playerPos = getPlayerPos();
-    let spoken = 0;
     for (const npc of npcs) {
-      if (npc.mode !== 'walk') continue;
-      if (npc.group.position.distanceTo(playerPos) > radius) continue;
+      if (npc.mode !== 'walk' || npc.group.position.distanceTo(playerPos) > radius) continue;
       setBubble(npc.bubble, text);
       npc.bubble.visible = true;
       npc.bubbleTimer = 3.5;
-      if (spoken < 2) {
-        spoken += 1;
-        audio.npcSay(text, {});
-      }
     }
   }
 
-  return { update, shout, enrage, calm, list: npcs };
+  return { update, shout, list: npcs };
 }
 
 function makeBubble() {
