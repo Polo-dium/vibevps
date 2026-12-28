@@ -58,7 +58,7 @@ export function creerCockpitTigre() {
   }
   let te = 9, n = 0; const v = new THREE.Vector3(), prise = { l: [0, 0, 0], r: [0, 0, 0], axe: [1, 0, 0], axeR: [0, 1, 0] };
   return {
-    groupe: g, charge, get pret() { return pret; },
+    groupe: g, charge, get pret() { return pret; }, dehors(on) { viseur.groupe.visible = !on; },
     maj(dt, e) {
       const k = Math.min(1, dt * 9), c = e.cmd ?? {}; uNuit.value = e.nuit ?? 0; manche.rotation.x += ((c.tangage ?? 0) * 0.16 - manche.rotation.x) * k; manche.rotation.z += (-(c.roulis ?? 0) * 0.16 - manche.rotation.z) * k; pas.rotation.x += ((c.collectif ?? 0) * 0.2 - pas.rotation.x) * Math.min(1, dt * 6);
       viseur.maj(dt, e); if ((te += dt) < 0.05) return; te = 0; const i = n++ % 3 ? 0 : 1; (i ? machine : assiette)(E[i].x, e); E[i].t.needsUpdate = true; // (un écran par image, l'assiette deux fois sur trois)

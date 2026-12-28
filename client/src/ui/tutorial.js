@@ -6,7 +6,7 @@ export function createTutorial({ isTouch = false } = {}) {
   let el = null;
   const missions = [
     {
-      title: 'Prends tes marques à Bellecour',
+      title: 'Prends tes marques',
       detail: isTouch ? 'Utilise le joystick gauche pour faire quelques pas.' : 'Avance avec ZQSD ou WASD.',
     },
     {

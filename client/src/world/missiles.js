@@ -149,7 +149,7 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
       if (g && maintenant() > finLeurres) { if (r === 'vise') vises.set('exo', { k: A.vise > 1.4 ? 2 : 1, fin: maintenant() + 300 }); if (r === 'tir') { ajouter(local--, creerMissile(exo.k, A.p, [0, 1, 2].map((i) => moi.p[i] - A.p[i]), A.s), { sorte: 'moi' }, 'exo'); audio.missile?.(0.3); } }
       o.rotation.set(Math.asin(Math.max(-1, Math.min(1, A.d[1]))), Math.atan2(-A.d[0], -A.d[2]), A.roulis);
     }
-    o.position.fromArray(A.p); o.updateMatrix(); o.updateMatrixWorld(true); o.userData.animer(dt, { rotor: 1, alt: 300, vitesse: A.s, gaz: 0.7, tangage: 0, d: o.position.distanceTo(camera.position) });
+    o.position.fromArray(A.p); o.updateMatrix(); o.updateMatrixWorld(true); o.userData.animer(dt, { occupe: true, rotor: 1, alt: 300, vitesse: A.s, gaz: 0.7, tangage: 0, d: o.position.distanceTo(camera.position) });
   }
   function touche(m) { // missile local arrivé
     const c = m.c; finir(m, 'but');

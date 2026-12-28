@@ -79,6 +79,7 @@ export function createTouchControls({
               <div class="menu-group">
                 <h4>VOYAGE INSTANTANÉ</h4>
                 <div class="menu-action-grid">
+                  <button id="tb-v-ciel"><b>🪂</b><span>Où tomber ?</span></button>
                   <button id="tb-v-bellecour"><b>🏙️</b><span>Bellecour</span></button>
                   <button id="tb-v-bron"><b>✈️</b><span>Aérodrome de Bron</span></button>
                   <button id="tb-v-fort"><b>🛡️</b><span>Base du Mont Thou</span></button>
@@ -932,7 +933,7 @@ export function createTouchControls({
     q.set('ville', 'montsdor'); q.delete('arrivee');
     try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
   });
-  for (const id of ['bellecour', 'bron', 'fort']) tap(`#tb-v-${id}`, closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: id })))); // world/voyages.js
+  for (const id of ['ciel', 'bellecour', 'bron', 'fort']) tap(`#tb-v-${id}`, closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: id })))); // world/voyages.js
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));

@@ -28,6 +28,15 @@ export const PASSANTS = {
   male_adult_11: P('patron', 'Philippe', 'cinquante ans, taxi. Tu as un avis sur la circulation, les feux et la meilleure route pour aller partout.'),
   male_adult_12: P('marchand', 'Idriss', 'quarante ans, restaurateur de vieux meubles. Tu crois que chaque objet a une histoire et tu veux connaître celle des gens.'),
 };
+// Le même visage croisé deux fois au même moment (les téléphones n'en chargent que huit) : ce n'est pas la même personne, il
+// lui faut un autre prénom (28/12/2026, Polo : « un groupe de trois où il y avait deux Thomas »). `id~1`, `id~2`.
+const AUTRES = {
+  female_adult_01: ['Élodie', 'Anaïs'], female_adult_02: ['Madame Roche', 'Madame Garin'], female_adult_03: ['Yasmine', 'Clara'], female_adult_04: ['Sonia', 'Justine'], female_adult_05: ['Corinne', 'Valérie'], female_adult_07: ['Sandrine', 'Hélène'], female_adult_08: ['Manon', 'Lucile'], female_adult_09: ['Madame Fayolle', 'Madame Gros'], female_adult_11: ['Fatou', 'Rose'], female_adult_12: ['Noémie', 'Jade'],
+  male_adult_01: ['Théo', 'Bastien'], male_adult_02: ['Guillaume', 'Antoine'], male_adult_03: ['Monsieur Chol', 'Monsieur Berne'], male_adult_04: ['Yanis', 'Samir'], male_adult_05: ['Gérard', 'Robert'], male_adult_06: ['Lucas', 'Enzo'], male_adult_07: ['Stéphane', 'Laurent'], male_adult_08: ['Christophe', 'Pascal'], male_adult_09: ['Ryo', 'Daniel'], male_adult_10: ['Khoa', 'David'], male_adult_11: ['Alain', 'Didier'], male_adult_12: ['Moussa', 'Ibrahim'],
+};
+export const AUTRES_PRENOMS = 2;
+/** l'identifiant de dialogue et le prénom du `k`-ième porteur de ce visage */
+export const personne = (id, k = 0) => { const n = k % (AUTRES_PRENOMS + 1); return n && AUTRES[id] ? { id: `${id}~${n}`, nom: AUTRES[id][n - 1] } : { id, nom: PASSANTS[id].nom }; };
 const NOMS = Object.keys(PASSANTS);
 // Personnage sculpté (palier Bas) : un caractère du même genre, d'après son rang
 export const passantAuRang = (rang, femme) => { const l = NOMS.filter((n) => /female/.test(n) === femme); return l[rang % l.length]; };

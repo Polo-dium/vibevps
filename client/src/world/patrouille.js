@@ -39,7 +39,7 @@ export function createPatrouille(ctx, { camera, notify }) {
       // l'ailier : une largeur d'aile à droite, un peu derrière et dessous
       const c = Math.cos(P[3]), s = Math.sin(P[3]), l = k ? 15 : 0, ar = k ? 15 : 0, tr = Math.sin(V.s * 0.9 + k * 2) * 0.35;
       g.position.set(P[0] + c * l + s * ar, P[1] - (k ? 1.5 : 0) + tr, P[2] - s * l + c * ar); eul.set(P[5] ?? 0.05, P[3], P[4] + tr * 0.03); g.quaternion.setFromEuler(eul);
-      const d = g.position.distanceTo(oeil); g.visible = d < 9000; g.userData.animer(dt, { alt: 300, vitesse: fond ? FOND.v : RONDE.v, gaz: fond ? 1 : 0.62, tangage: 0, d });
+      const d = g.position.distanceTo(oeil); g.visible = d < 9000; g.userData.animer(dt, { occupe: !fond, alt: 300, vitesse: fond ? FOND.v : RONDE.v, gaz: fond ? 1 : 0.62, tangage: 0, d });
       const vap = g.userData.cone; vap.visible = fond && d < 2500; vap.material.uniforms.uT.value = V.s % 100;
     });
     // le son, avec son retard

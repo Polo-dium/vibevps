@@ -204,6 +204,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
           <button type="button" class="ghost" id="keys-boite">✈️ Boîte noire</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
+          <button type="button" class="ghost" data-voyage="ciel">🪂 Où tomber ?</button>
           <button type="button" class="ghost" data-voyage="bellecour">🏙️ Bellecour</button>
           <button type="button" class="ghost" data-voyage="bron">✈️ Aérodrome de Bron</button>
           <button type="button" class="ghost" data-voyage="fort">🛡️ Base du Mont Thou</button>

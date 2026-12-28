@@ -6,7 +6,7 @@ import { registerLine, prepareLine } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
-import { PASSANTS } from '../../shared/passants.js';
+import { AUTRES_PRENOMS, PASSANTS, personne } from '../../shared/passants.js';
 import { VENDEURS } from '../../shared/boutiques-textes.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
@@ -241,10 +241,11 @@ const EN_BOUTIQUE = {
 for (const [id, role] of Object.entries(EN_BOUTIQUE)) PERSONAS[`boutique_${id}`] = { nom: VENDEURS[id].nom, voice: VENDEURS[id].timbre, role };
 
 // LES PASSANTS (shared/passants.js) : tout le monde a une vie. Pas de missions.
-for (const [id, p] of Object.entries(PASSANTS)) {
+for (const [id0, p] of Object.entries(PASSANTS)) for (let k = 0; k <= AUTRES_PRENOMS; k++) {
+  const { id, nom } = personne(id0, k);
   PERSONAS[id] = {
-    nom: p.nom, voice: p.voix, passant: true,
-    role: `Tu es ${p.nom}, simple passant ou passante dans une rue de Lyon : ${p.role}
+    nom, voice: p.voix, passant: true,
+    role: `Tu es ${nom}, simple passant ou passante dans une rue de Lyon : ${p.role}
 Un inconnu vient de t'aborder. Tu es de bonne humeur, curieux des gens, et tu as
 tes petites affaires du jour (invente-les, reste cohérent d'une réplique à
 l'autre). Si on te demande ce qu'il y a à faire, conseille un lieu ou un des

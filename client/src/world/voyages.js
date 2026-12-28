@@ -23,6 +23,8 @@ export function createVoyages(ctx, { controls, depart, jetpackOff }) {
     return false;
   }
   const DEST = {
+    /** la carte vue du ciel : on choisit, on y est jeté (ui/arrivee.js) */
+    async ciel() { if (ctx.ville) { page(null, null); return true; } if (!libre()) return false; return ctx.arrivee?.ouvrir() ?? false; },
     bellecour() {
       if (ctx.ville) { page(null, null); return true; }
       return poser(depart.x, (ctx.terrainHeight?.(depart.x, depart.z) ?? 0) + 0.2, depart.z, depart.ry, T('🏙️ Place Bellecour.', '🏙️ Place Bellecour.'));
@@ -49,7 +51,7 @@ export function createVoyages(ctx, { controls, depart, jetpackOff }) {
     },
   };
   const V = {
-    async aller(id) { if (!DEST[id] || encours) return false; encours = id; try { return await DEST[id](); } finally { encours = null; } },
+    async aller(id) { if (!DEST[id] || encours) return false; if (id === 'ciel') return DEST.ciel(); encours = id; try { return await DEST[id](); } finally { encours = null; } },
     /** le voyage qui mène à un point de la carte trop loin pour y aller à pied */
     vers: (x, z) => (ctx.ville || !ctx.worldBound ? null : Math.hypot(x - PLACES.arrivee[0], z - PLACES.arrivee[1]) < 900 ? 'bron' : ctx.carteContinue?.O?.fort && Math.hypot(x + 2945, z + 9100) < 700 ? 'fort' : null),
     get encours() { return encours; },

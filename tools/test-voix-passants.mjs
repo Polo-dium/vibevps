@@ -44,3 +44,9 @@ test('chaque phrase a son fichier, à jour', () => {
     assert.ok(fs.statSync(new URL(`${id}.mp3`, dossier)).size > 3000, id);
   }
 });
+
+test('le même visage croisé trois fois : trois prénoms, et jamais deux passants homonymes', async () => {
+  const { PASSANTS, personne } = await import('../shared/passants.js'); const noms = [];
+  for (const id of Object.keys(PASSANTS)) for (const k of [0, 1, 2]) noms.push(personne(id, k).nom);
+  assert.equal(new Set(noms).size, noms.length); assert.deepEqual(personne('male_adult_01', 3), personne('male_adult_01', 0));
+});

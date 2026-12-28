@@ -1,0 +1,105 @@
+// OÙ TOMBER ? (28/12/2026, demande de Polo : « soit Bellecour, soit un point clé de son quartier, soit Bron… et qu'on soit
+// jeté sur la map ») : la photo du ciel (ui/ciel.js), des points, on en touche un, on saute. La photo se rapproche jusqu'à
+// la hauteur de la caméra, s'efface sur la VRAIE ville au même cadrage, et on plonge jusqu'à ses pieds. Lieux proposés :
+// Bellecour, son quartier, Bron, le fort, et ceux qu'on a déjà découverts (la ville se mérite). Le point choisi est retenu
+// (`lyon_depart`) et sert aussi de point de retour après une mort en ville (`ctx.pointDepart`).
+import { state } from '../state.js';
+import { audio } from '../audio.js';
+import { EN } from '../i18n.js';
+import { touchesXZ } from '../player/colShape.js';
+import { QUARTIER, quartierAt } from '../../../shared/quartiers.js';
+import { PLACES } from '../../../shared/bron.js';
+import { creerCiel } from './ciel.js';
+
+const HAUT = 430, T = (fr, en) => (EN ? en : fr), lisse = (a, b, u) => { const k = Math.max(0, Math.min(1, (u - a) / (b - a))); return k * k * (3 - 2 * k); };
+const PAS_LA = /^(boutique|jetpack|piece|crypte|traboule|caisse|hangar|secret|coco)/; // sous un toit, ou à trouver soi-même
+
+/** un endroit dehors où poser les pieds, au plus près d'un lieu */
+export function solLibre(ctx, x, z, r0 = 0) {
+  let repli = null;
+  for (let r = r0; r < 75; r += 3) for (let i = 0, n = r ? 14 : 1; i < n; i++) {
+    const a = (i / n) * 6.283 + r, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r, occ = ctx.occAt?.(X, Z) ?? 0; if (occ === 1 || (ctx.waterDistance?.(X, Z) ?? 99) < 3) continue;
+    const y = ctx.terrainHeight(X, Z); let pente = 0; for (const [q, w] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) pente = Math.max(pente, Math.abs(ctx.terrainHeight(X + q, Z + w) - y)); if (pente > 0.8) continue;
+    if ((ctx.colliders?.nearby?.(X, Z, 2) ?? []).some((b) => b.maxY > y + 0.35 && b.minY < y + 2 && touchesXZ(b, X, Z, 0.9))) continue;
+    const P = { x: X, y, z: Z, ry: r > 1 ? Math.atan2(X - x, Z - z) : 0 }; if (occ === 2) { repli ??= P; continue; } return P; // (chaussée : seulement s'il n'y a rien d'autre)
+  }
+  return repli ?? { x, y: ctx.terrainHeight(x, z), z, ry: 0 };
+}
+/** le lieu qui représente un quartier : le plus proche de son centre */
+export function lieuDuQuartier(ctx, id) {
+  const Q = QUARTIER[id]; if (!Q) return null; let mieux = null, md = Infinity;
+  for (const p of ctx.pois ?? []) { if (PAS_LA.test(p.id) || p.secret || quartierAt(p.x, p.z) !== id) continue; const d = Math.hypot(p.x - Q.x, p.z - Q.z); if (d < md) { md = d; mieux = p; } }
+  return mieux && md < 700 ? mieux : { x: Q.x, z: Q.z, nom: Q.nom, emoji: '🏴' };
+}
+
+export function createArrivee(ctx, { controls, camera, depart, voyages, trouves, premier = null }) {
+  let ciel = premier, ouvert = null; const lire = () => { try { return localStorage.getItem('lyon_depart') || 'bellecour'; } catch { return 'bellecour'; } };
+  function points() {
+    const L = [{ id: 'bellecour', nom: 'Bellecour', sous: T('le cœur de la ville', 'the heart of the city'), emoji: '📍', x: depart.x, z: depart.z, grand: true, pose: { x: depart.x, z: depart.z, ry: depart.ry } }];
+    const crew = ctx.myCrew?.(), lieu = crew && lieuDuQuartier(ctx, crew); if (lieu) L.push({ id: 'quartier', nom: QUARTIER[crew].nom, sous: T('ton quartier', 'your neighbourhood'), emoji: '🏴', x: lieu.x, z: lieu.z, grand: true, teinte: QUARTIER[crew].couleur });
+    L.push({ id: 'bron', nom: 'Bron', sous: T('l’aérodrome', 'the airfield'), emoji: '✈️', x: PLACES.arrivee[0], z: PLACES.arrivee[1], grand: true, loin: 'bron' }, { id: 'fort', nom: T('Le fort des Gones', 'Fort des Gones'), sous: 'Mont Thou', emoji: '🛡️', x: -2945, z: -9100, grand: true, loin: 'fort' });
+    const t = trouves?.(); for (const p of ctx.pois ?? []) if (t?.has(p.id) && !PAS_LA.test(p.id) && !p.secret && Math.max(Math.abs(p.x), Math.abs(p.z)) < 3400 && !L.some((q) => !q.loin && Math.hypot(q.x - p.x, q.z - p.z) < 40)) L.push({ id: `poi:${p.id}`, nom: p.nom, sous: T('déjà découvert', 'already found'), emoji: p.emoji ?? '📍', x: p.x, z: p.z });
+    return L;
+  }
+  const sol = (P) => P.sol ??= P.pose ? { ...P.pose, y: ctx.terrainHeight(P.pose.x, P.pose.z) } : solLibre(ctx, P.x, P.z, 5);
+
+  function ouvrir() {
+    if (ouvert) return ouvert.promesse; if (ctx.ville || ctx.inHiFi) return Promise.resolve(false);
+    ciel ??= creerCiel(); if (!ciel) return Promise.resolve(false);
+    const L = points(), el = document.createElement('div'); el.id = 'arrivee'; el.innerHTML = `<div class="ar-points"></div><div class="ar-titre"><b>${T('OÙ TOMBER ?', 'WHERE TO DROP?')}</b><span>${T('Choisis ton point, on te jette dessus.', 'Pick your spot, we throw you in.')}</span></div><div class="ar-bas"><div class="ar-cartes"></div><button class="ar-go"></button></div>`; document.body.append(el);
+    const pts = el.querySelector('.ar-points'), cartes = el.querySelector('.ar-cartes'), go = el.querySelector('.ar-go'), ecoute = new AbortController(), S = { signal: ecoute.signal }; let choisi = null, fini = null, part = false; state.overlayOpen = true; document.exitPointerLock?.();
+    for (const P of L) {
+      P.el = Object.assign(document.createElement('button'), { className: `ar-pt${P.grand ? ' grand' : ''}${P.loin ? ' loin' : ''}`, title: P.nom }); P.el.innerHTML = `<i>${P.emoji}</i><span></span>`; P.el.lastChild.textContent = P.nom; if (P.teinte) P.el.style.setProperty('--c', P.teinte); P.el.onclick = () => (choisi === P ? sauter() : choisir(P)); pts.append(P.el);
+      if (P.grand) { P.carte = document.createElement('button'); P.carte.className = 'ar-carte'; P.carte.innerHTML = `<i>${P.emoji}</i><b></b><span></span>`; P.carte.children[1].textContent = P.nom; P.carte.children[2].textContent = P.sous; if (P.teinte) P.carte.style.setProperty('--c', P.teinte); P.carte.onclick = () => choisir(P); cartes.append(P.carte); }
+    }
+    const placer = () => { const m = 46, W = innerWidth, H = innerHeight; for (const P of L) { let x = ciel.px(P.x), y = ciel.py(P.z); if (P.loin) { const cx = W / 2, cy = H / 2, k = Math.min(1, (W / 2 - m) / Math.max(1, Math.abs(x - cx)), (H / 2 - m - 40) / Math.max(1, Math.abs(y - cy))); x = cx + (x - cx) * k; y = cy + (y - cy) * k; } P.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; } };
+    ciel.suivre(placer); ciel.calmer(); placer();
+    const borner = () => { const v = ciel.vue; v.mpp = Math.max(0.9, Math.min(ciel.couvrir(), v.mpp)); const bx = Math.max(0, ciel.DEMI - (innerWidth / 2) * v.mpp), bz = Math.max(0, ciel.DEMI - (innerHeight / 2) * v.mpp); v.cx = Math.max(-bx, Math.min(bx, v.cx)); v.cz = Math.max(-bz, Math.min(bz, v.cz)); };
+    function choisir(P, d = 750) {
+      if (part) return; choisi?.el.classList.remove('ok'); choisi?.carte?.classList.remove('ok'); choisi = P; P.el.classList.add('ok'); P.carte?.classList.add('ok'); P.carte?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); go.textContent = T(`🪂 SAUTER — ${P.nom}`, `🪂 JUMP — ${P.nom}`); audio.click?.();
+      if (!P.loin) { const s = sol(P); controls.teleport(s.x, s.y + 0.1, s.z, s.ry); } // la ville s'y prépare pendant qu'on regarde
+      const v = ciel.vue, b = { cx: P.x, cz: P.z, mpp: P.loin ? 4.2 : 2.6 }, sauve = { ...v }; Object.assign(v, b); borner(); const but = { ...v }; Object.assign(v, sauve); ciel.vers(but, d);
+    }
+    async function sauter() {
+      if (part || !choisi) return; part = true; const P = choisi; el.classList.add('part'); try { localStorage.setItem('lyon_depart', P.id); } catch { /* navigation privée */ }
+      let dehors = true;
+      if (P.loin) {
+        go.textContent = T('Le paysage se charge…', 'Loading the landscape…'); el.classList.add('attend'); const avant = controls.position.clone(); const ok = await voyages.aller(P.loin); el.classList.remove('attend');
+        if (!ok) { part = false; el.classList.remove('part'); return choisir(L[0]); } dehors = controls.position.distanceTo(avant) > 50 && !ctx.fortDedans?.(controls.position);
+      } else { const s = sol(P); controls.teleport(s.x, s.y + 0.05, s.z, s.ry); ctx.pointDepart = { x: s.x, y: s.y + 0.1, z: s.z, ry: s.ry }; }
+      if (dehors) await plonger(P); else await new Promise((r) => { ciel.el.classList.add('fond'); setTimeout(r, 500); });
+      ecoute.abort(); el.remove(); ciel.oter(); ciel = null; ouvert = null; state.overlayOpen = false; fini(true);
+    }
+    // la photo descend jusqu'à la hauteur de la caméra, se dissout sur la vraie ville, et on tombe
+    function plonger(P) {
+      const C = controls.position.clone(), ry = controls.yaw, tour = ((ry + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI, fov0 = camera.fov, oeil = 1.62, tan = Math.tan((fov0 * Math.PI) / 360); let t = 0, n = 0, tombe = 0; const etat = { h: HAUT }; const corps = ctx.hideSelfBody; ctx.hideSelfBody = true;
+      const mpp = (h) => (2 * h * tan) / innerHeight, vise = { cx: C.x, cz: C.z };
+      return new Promise((ok) => {
+        ctx.cameraLibre = (cam, dt) => {
+          dt = Math.min(dt, 0.05); t += dt; n++; if (t > 1.05 && n > 8) tombe += dt; const u = Math.min(1, Math.max(0, tombe - 0.3) / 2.5), k = u ** 1.35 * (2.35 - 1.35 * u), h = Math.max(oeil, HAUT * (1 - Math.min(1, k)) + oeil); etat.h = h;
+          const p = -Math.PI / 2 * (1 - lisse(0.58, 1, u)); cam.position.set(C.x, C.y + h, C.z); cam.rotation.set(p, tour * lisse(0.12, 0.9, u), 0, 'YXZ'); cam.quaternion.setFromEuler(cam.rotation); cam.fov = fov0 + 15 * Math.sin(Math.PI * Math.min(1, u * 1.08)) * (u < 0.93 ? 1 : (1 - u) / 0.07);
+          audio.wind?.(u > 0 && u < 0.97 ? Math.min(1, u * 2.4) : 0);
+          if (tombe > 0) { Object.assign(ciel.vue, vise, { mpp: mpp(h) }); ciel.poser(); ciel.el.style.opacity = String(1 - lisse(0, 0.42, tombe)); }
+          if (u >= 1) { ctx.cameraLibre = null; ctx.hideSelfBody = corps; audio.wind?.(0); audio.footstep?.(); navigator.vibrate?.(35); ok(); }
+        };
+        if (P.loin) { Object.assign(ciel.vue, vise, { mpp: mpp(HAUT) }); ciel.el.classList.add('nuage'); } else ciel.vers({ ...vise, mpp: mpp(HAUT) }, 1000);
+      });
+    }
+    go.onclick = sauter;
+    // glisser, pincer, molette
+    const D = new Map(); el.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .ar-bas') || part) return; D.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture?.(e.pointerId); ciel.arreter(); }, S);
+    el.addEventListener('pointermove', (e) => { const a = D.get(e.pointerId); if (!a || part) return; const v = ciel.vue; if (D.size === 1) { v.cx -= (e.clientX - a[0]) * v.mpp; v.cz -= (e.clientY - a[1]) * v.mpp; } else { const o = [...D.entries()].find(([i]) => i !== e.pointerId)[1], d0 = Math.hypot(a[0] - o[0], a[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]); zoom(d1 / Math.max(20, d0), (e.clientX + o[0]) / 2, (e.clientY + o[1]) / 2); } a[0] = e.clientX; a[1] = e.clientY; borner(); ciel.poser(); }, S);
+    for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, (e) => D.delete(e.pointerId), S);
+    const zoom = (f, x, y) => { const v = ciel.vue, X = v.cx + (x - innerWidth / 2) * v.mpp, Z = v.cz + (y - innerHeight / 2) * v.mpp; v.mpp = Math.max(0.9, Math.min(ciel.couvrir(), v.mpp / f)); v.cx = X - (x - innerWidth / 2) * v.mpp; v.cz = Z - (y - innerHeight / 2) * v.mpp; };
+    el.addEventListener('wheel', (e) => { e.preventDefault(); if (part) return; ciel.arreter(); zoom(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX, e.clientY); borner(); ciel.poser(); }, { ...S, passive: false });
+    for (const t of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(t, (e) => e.stopPropagation(), S);
+    // clavier et manette
+    const cycle = (d) => { const G = L.filter((q) => q.grand), i = G.indexOf(choisi); choisir(G[(i + d + G.length) % G.length]); };
+    addEventListener('keydown', (e) => { const k = e.code; if (['ArrowLeft', 'KeyA', 'KeyQ'].includes(k)) cycle(-1); else if (['ArrowRight', 'KeyD'].includes(k)) cycle(1); else if (['Enter', 'Space', 'KeyE'].includes(k)) sauter(); else if (/^F\d/.test(k)) return; e.preventDefault(); e.stopImmediatePropagation(); }, { ...S, capture: true });
+    let pad = {}; const manette = setInterval(() => { if (ecoute.signal.aborted) return clearInterval(manette); const g = [...(navigator.getGamepads?.() ?? [])].find(Boolean); if (!g) return; const n = { a: g.buttons[0]?.pressed, g: g.buttons[14]?.pressed || g.axes[0] < -0.6, d: g.buttons[15]?.pressed || g.axes[0] > 0.6 }; if (n.a && !pad.a) sauter(); if (n.g && !pad.g) cycle(-1); if (n.d && !pad.d) cycle(1); pad = n; }, 70);
+    const promesse = new Promise((r) => { fini = r; }); ouvert = { promesse, choisir: (id) => choisir(L.find((p) => p.id === id) ?? L[0]), sauter, L };
+    const der = lire(); choisir(L.find((p) => p.id === der && !p.loin) ?? L[0], 1600); return promesse;
+  }
+  // le crew arrive un instant après le monde : son quartier est relu à l'ouverture
+  return { ouvrir, get ouvert() { return ouvert; }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
+}

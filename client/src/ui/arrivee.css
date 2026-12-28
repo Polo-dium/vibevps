@@ -1,0 +1,45 @@
+/* Lyon vu du ciel et carte d'arrivée (ciel.js, arrivee.js) */
+#ciel { position: fixed; inset: 0; z-index: 33; overflow: hidden; background: #1a2226; pointer-events: none; }
+#ciel::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(6, 10, 14, .62) 100%); }
+#ciel img { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; transition: opacity 1.1s ease; will-change: transform; max-width: none; }
+#ciel.la img { opacity: 1; }
+#ciel.fond { opacity: 0; transition: opacity .45s ease; }
+#ciel.nuage { background: #dfe8ee; } #ciel.nuage img { opacity: 0; transition: none; }
+.ciel-derive { position: absolute; inset: 0; transform-origin: 50% 50%; animation: ciel-derive 90s ease-in-out infinite alternate; }
+@keyframes ciel-derive { from { transform: scale(1.02); } to { transform: scale(1.32) translate(-3%, 2.5%); } }
+/* accueil et chargement posés sur la photo */
+.au-ciel .overlay:has(.home-panel) { background: linear-gradient(180deg, rgba(8, 12, 16, .30), rgba(8, 12, 16, .62)); }
+.au-ciel .loading-screen { background: linear-gradient(180deg, rgba(8, 12, 16, .25), rgba(8, 12, 16, .72)); }
+
+#arrivee { position: fixed; inset: 0; z-index: 34; touch-action: none; user-select: none; color: #fff; font-family: system-ui, sans-serif; cursor: grab; }
+#arrivee:active { cursor: grabbing; }
+.ar-titre { position: absolute; left: max(22px, env(safe-area-inset-left)); top: 18px; pointer-events: none; text-shadow: 0 2px 12px rgba(0, 0, 0, .75); }
+.ar-titre b { display: block; font-size: clamp(24px, 5.4vh, 44px); font-weight: 900; letter-spacing: 1px; line-height: 1; }
+.ar-titre span { display: block; margin-top: 6px; font-size: 14px; opacity: .92; }
+.ar-pt { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; color: #fff; --c: #ffd24a; box-shadow: none; }
+.ar-pt i { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(12, 18, 24, .78); border: 2px solid rgba(255, 255, 255, .75); font-style: normal; font-size: 13px; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.ar-pt.grand i { left: -20px; top: -20px; width: 40px; height: 40px; font-size: 20px; border: 3px solid var(--c); }
+.ar-pt span { display: none; position: absolute; top: 24px; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 700; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+.ar-pt.grand span, .ar-pt.ok span, .ar-pt:hover span { display: block; }
+.ar-pt.ok { z-index: 3; } .ar-pt.ok i { background: var(--c); border-color: #fff; }
+.ar-pt.ok::before { content: ''; position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; border: 3px solid var(--c); animation: ar-pouls 1.5s ease-out infinite; }
+@keyframes ar-pouls { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+.ar-bas { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
+.ar-cartes { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.ar-carte { flex: 0 0 auto; display: grid; grid-template-columns: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 8px 14px 8px 10px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, .18); background: rgba(12, 18, 24, .74); color: #fff; box-shadow: none; --c: #ffd24a; }
+.ar-carte i { grid-row: span 2; font-style: normal; font-size: 22px; } .ar-carte b { font-size: 14px; white-space: nowrap; } .ar-carte span { font-size: 11.5px; opacity: .75; }
+.ar-carte.ok { border-color: var(--c); background: rgba(30, 40, 48, .92); }
+.ar-go { min-width: min(420px, 86vw); min-height: 50px; padding: 12px 26px; border: 0; border-radius: 14px; background: #ffd24a; color: #1c1503; font-size: 18px; font-weight: 900; letter-spacing: .4px; box-shadow: 0 6px 22px rgba(0, 0, 0, .45); }
+.ar-go:active { transform: scale(.98); }
+#arrivee.part > :not(.ar-bas), #arrivee.part .ar-cartes { opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+#arrivee.part:not(.attend) .ar-bas { opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+@media (max-height: 460px) { .ar-titre { top: 12px; } .ar-titre span { font-size: 12.5px; } .ar-carte { padding: 5px 12px 5px 8px; } .ar-go { min-height: 44px; font-size: 16px; } .ar-bas { gap: 7px; bottom: 9px; } }
+.au-ciel .home-visual { display: none; }
+.au-ciel .home-panel { padding-top: 26px; background: rgba(10, 15, 20, .80); border: 1px solid rgba(255, 255, 255, .16); border-radius: 18px; box-shadow: 0 18px 60px rgba(0, 0, 0, .5); }
+.au-ciel .home-title, .au-ciel .loading-title { color: #fff; text-shadow: 0 3px 18px rgba(0, 0, 0, .55); letter-spacing: 1px; }
+.au-ciel .home-title span, .au-ciel .loading-title span { color: #ffd24a; text-shadow: none; }
+.au-ciel .home-meta { color: #ffd24a; }
+.au-ciel #home-play, .au-ciel #name-go { background: #ffd24a; color: #1c1503; border: 0; border-radius: 12px; font-weight: 900; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); text-shadow: none; }
+.au-ciel .loading-track { border-color: rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .35); }
+.au-ciel #loading-progress { background: #ffd24a; box-shadow: none; }
+.au-ciel .loading-tip { color: #dfe8ee; text-shadow: 0 1px 6px #000; }

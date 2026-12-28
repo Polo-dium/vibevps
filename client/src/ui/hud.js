@@ -590,11 +590,10 @@ export function createUi() {
             <div class="home-river"></div>
             <div class="home-player">▲</div>
           </div>
-          <div class="home-title">${villeHome === 'montsdor' ? 'LES MONTS <span>D’OR</span>' : villeHome === 'chamonix' ? 'CHAMONIX <span>VIBE</span>' : villeHome === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'LYON <span>ARCADE</span>'}</div>
-          <p class="sub">Lyon en low-poly, ${window.lyonDesktop ? "en multijoueur" : "direct dans ton navigateur"} : tague Bellecour,
-          pilote un avion, joue aux bornes et défie les gones.</p>
+          <div class="home-title">${villeHome === 'montsdor' ? 'LES MONTS <span>D’OR</span>' : villeHome === 'chamonix' ? 'CHAMONIX <span>VIBE</span>' : villeHome === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'VIBE <span>LYON</span>'}</div>
+          <p class="sub">La vraie ville, à plusieurs, ${window.lyonDesktop ? 'sur ton PC' : 'direct dans ton navigateur'} : tague ton quartier, vole au-dessus des toits, trouve qui parle, et fais-toi un nom.</p>
           <div class="home-features" aria-label="Fonctionnalités du jeu">
-            <span>🏙️ Lyon ouvert</span><span>👥 Multijoueur</span><span>🎨 Graffiti</span><span>🕹️ Mini-jeux</span>
+            <span>🏴 Guerre des quartiers</span><span>✈️ Du vélo au Rafale</span><span>🎙️ Des habitants qui répondent</span><span>🏔️ Jusqu’au Mont Blanc</span>
           </div>
           <p class="home-meta">${window.lyonDesktop ? 'MULTIJOUEUR · LE MÊME LYON QUE SUR PC ET MOBILE' : 'GRATUIT · PC ET MOBILE · AUCUN TÉLÉCHARGEMENT'}</p>
           <div id="home-resume" class="hidden">

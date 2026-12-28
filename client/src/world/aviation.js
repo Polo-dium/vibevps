@@ -853,7 +853,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
       const U = group.userData, G = group.position, oeil = ctx.camera?.position;
       const gaz = driving ? 0.06 + car.throttle * 0.94 : 0, alt = driving ? Math.max(0, G.y - (ctx.terrainHeight?.(G.x, G.z) ?? 0)) : 0;
       if (jet) updateMirageFlame(group.children[0]?.children[0], gaz, dt);
-      if (group.visible) U.animer(dt, { rotor: driving ? car.rotor ?? 0 : ditch ? 0.8 : 0, alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
+      if (group.visible) U.animer(dt, { occupe: driving && !!car.thirdPerson, rotor: driving ? car.rotor ?? 0 : ditch ? 0.8 : 0, alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
       const bord = driving && !car.thirdPerson;
       U.setInterieur(bord, driving);
       if (bord !== classe) document.body.classList.toggle('jet-bord', classe = bord); // (la croix du canon remplace le réticule)

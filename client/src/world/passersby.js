@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EN, tr } from '../i18n.js';
 import { audio } from '../audio.js';
-import { PASSANTS, passantAuRang } from '../../../shared/passants.js';
+import { PASSANTS, passantAuRang, personne } from '../../../shared/passants.js';
 import { PHRASES, tirer } from '../../../shared/passants-textes.js';
 import { donnerVisage, visageDe } from './visages.js';
 import { roadHalf } from './roadfit.js';
@@ -232,6 +232,8 @@ export function createPassersby(ctx, data) {
 
   // --- Ce qu'ils disent -----------------------------------------------------
   const qui = (p) => (p.h.isAvatar ? p.model : passantAuRang(p.rang >> 1, p.fem));
+  // deux fois le même visage dans la rue : deux prénoms (shared/passants.js)
+  const moi = (p) => { let k = 0; const m = qui(p); for (const q of people) { if (q === p) break; if (qui(q) === m) k++; } return personne(m, k); };
   const dites = {}; // jamais deux fois la même phrase d'affilée pour un timbre
   function phrase(p, moment) {
     const voix = PASSANTS[qui(p)].voix, cle = voix + moment;
@@ -276,14 +278,14 @@ export function createPassersby(ctx, data) {
     if (parle) { ctx.finCauserie?.(); relacher(); return; } // E de nouveau : au revoir
     const p = cible;
     if (!p) return;
-    const id = qui(p), c = PASSANTS[id];
+    const id0 = qui(p), { id, nom } = moi(p), c = PASSANTS[id0];
     finirPhrase();
     parle = p;
     for (const q of duoDe(p)) { q.hold = true; q.holdT = 1e9; q.h.group.userData.clip = null; }
     if (p.prop) p.h.setProp?.(null); // il raccroche
-    ctx.visages[id] = p.h.isAvatar ? visages[id] : undefined; // (sculpté : pas de visage articulé)
+    ctx.visages[id] = p.h.isAvatar ? visages[id0] : undefined; // (sculpté : pas de visage articulé)
     const ouvert = ctx.talkTo?.(id, {
-      title: c.nom, emoji: '💬', passant: true, timbre: c.voix, fin: relacher,
+      title: nom, emoji: '💬', passant: true, timbre: c.voix, fin: relacher,
       salut: () => { const { l, fichier } = phrase(p, 'abord'); return { texte: EN ? l[2] : l[1], voix: EN ? null : fichier, mine: l[3] }; },
       fallback: () => tr(phrase(p, 'jour').l[1]),
     });
@@ -336,9 +338,9 @@ export function createPassersby(ctx, data) {
       }
     }
     if (!cible) return;
-    const g = cible.h.group.position, id = qui(cible), c = PASSANTS[id];
+    const g = cible.h.group.position, { id, nom } = moi(cible);
     abord.x = g.x; abord.z = g.z; abord.y = g.y + 1.2; // (sous le visage, qu’on le voie parler)
-    abord.label = parle ? `Dire au revoir à ${c.nom}` : connus.has(id) ? `Parler à ${c.nom}` : /female/.test(id) ? 'Parler à la passante' : 'Parler au passant';
+    abord.label = parle ? `Dire au revoir à ${nom}` : connus.has(id) ? `Parler à ${nom}` : /female/.test(id) ? 'Parler à la passante' : 'Parler au passant';
   }
 
   const look = new THREE.Vector3();

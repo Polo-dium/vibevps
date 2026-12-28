@@ -825,5 +825,5 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     }
   });
 
-  return { toggle, centerOn, select };
+  return { toggle, centerOn, select, get found() { return found; } };
 }

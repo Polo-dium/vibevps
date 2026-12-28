@@ -535,7 +535,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       }
       if (r.helico) {
         r.helico.visible = vehCode === 2 && jetCode === 2;
-        if (r.helico.visible) { r.helico.position.copy(g.position); r.helico.rotation.set(vpx, vry, vrz, 'YXZ'); r.helico.userData.animer(frameDt, { rotor: 1, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
+        if (r.helico.visible) { r.helico.position.copy(g.position); r.helico.rotation.set(vpx, vry, vrz, 'YXZ'); r.helico.userData.animer(frameDt, { occupe: true, rotor: 1, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
       }
       if (r.jet) {
         r.jet.visible = vehCode === 2 && jetCode === 1;
@@ -546,7 +546,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
           const o = getListenerPos?.() ?? g.position, va = frameDt > 0 && r.jetAvant ? g.position.distanceTo(r.jetAvant) / frameDt : 0;
           (r.jetAvant ??= g.position.clone()).copy(g.position);
           r.jetV = (r.jetV ?? va) + (va - (r.jetV ?? va)) * Math.min(1, frameDt * 3);
-          r.jet.userData.animer(frameDt, { alt: Math.max(0, g.position.y - sol(g.position.x, g.position.z)), vitesse: r.jetV, gaz: Math.min(1, 0.1 + r.jetV / 200), tangage: vpx, d: g.position.distanceTo(o) });
+          r.jet.userData.animer(frameDt, { occupe: true, alt: Math.max(0, g.position.y - sol(g.position.x, g.position.z)), vitesse: r.jetV, gaz: Math.min(1, 0.1 + r.jetV / 200), tangage: vpx, d: g.position.distanceTo(o) });
         }
       }
 

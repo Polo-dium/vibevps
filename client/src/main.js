@@ -164,6 +164,8 @@ import { chargerToits } from './world/toitsReels.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
+import { creerCiel } from './ui/ciel.js';
+import { createArrivee } from './ui/arrivee.js';
 import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
 import { createQuartiersWar } from './world/quartiersWar.js';
@@ -197,6 +199,7 @@ async function boot() {
       window.lyonDesktop.showKeyboard({ x: r.left * devicePixelRatio, y: r.top * devicePixelRatio, w: r.width * devicePixelRatio, h: r.height * devicePixelRatio });
     });
   }).catch(() => {});
+  let ciel = creerCiel(); // la photo de Lyon vue du ciel : accueil, chargement, puis carte d'arrivée (ui/arrivee.js)
   const loading = createLoadingScreen();
   // Les deux ressources les plus lourdes partent ensemble pendant que le
   // joueur choisit son pseudo. L'OSM reste optionnel et ne bloque jamais.
@@ -2945,7 +2948,7 @@ async function boot() {
       if (!msg.sp && hifi.active) hifi.exit();
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
-        : ctx.repriseMission?.() ?? ctx.villeSpawn ?? spawnPoint(ctx.map?.k ?? 1);
+        : ctx.repriseMission?.() ?? ctx.villeSpawn ?? ctx.pointDepart ?? spawnPoint(ctx.map?.k ?? 1);
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {
@@ -3874,6 +3877,12 @@ async function boot() {
     for (const id of ['arcade', 'armurier', 'guignol']) { const i = ctx.pois.findIndex((q) => q.id === id); if (i >= 0) ctx.pois.splice(i, 1); }
     for (let i = ctx.pois.length - 1; i >= 0; i--) if (/^jetpack/.test(ctx.pois[i].id)) ctx.pois.splice(i, 1);
     for (const o of scene.children) if (o.isGroup && (o.position.x || o.position.z) && ici(o.position)) o.visible = false;
+  }
+  // OÙ TOMBER ? (28/12/2026) : la carte vue du ciel, on choisit son point, on y est jeté
+  if (!VILLE) {
+    ctx.arrivee = createArrivee(ctx, { controls, camera, depart: spawnPoint(ctx.map?.k ?? 1), voyages: ctx.voyages, trouves: () => poiMap.found, premier: ciel });
+    if (window.__game) window.__game.arrivee = ctx.arrivee;
+    if (ciel) { ciel = null; try { await ctx.arrivee.ouvrir(); } catch (e) { console.warn('Carte d’arrivée :', e); document.getElementById('ciel')?.remove(); document.getElementById('arrivee')?.remove(); document.body.classList.remove('au-ciel'); ctx.cameraLibre = null; state.overlayOpen = false; } }
   }
   if (!VILLE) tutorial.start(); // (« Prends tes marques à Bellecour » : à Lyon seulement)
 

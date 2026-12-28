@@ -5,6 +5,7 @@
 //   creerRafale({ repli }) → groupe ; nez en −z, roues à y = 0, 1 unité = 1 m.
 //   userData : animer(dt, { alt, vitesse, gaz, tangage, d }), setInterieur(on),
 //              tableau(dt, { … }), gunMuzzles, poser({ train, gaz, t }) (banc), pret
+import { borner, piloteAuPoste, profil, verreDehors } from './piloteBord.js';
 import * as THREE from 'three';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
@@ -23,6 +24,22 @@ export const OEIL_RAFALE = { x: 0, y: 3.3, z: -3.42 };
 export const CANONS = [[-0.92, 2.35, -2.9], [0.92, 2.35, -2.9]];
 const lisse = (k) => k * k * (3 - 2 * k);
 
+// VITRES de la verrière, relevées de profil (z, y) : trois panneaux entre deux arceaux ; le reste (montants, rail) est peint
+const VERRE = `bool verre( vec3 p ) {
+  if ( abs( p.x ) > 0.52 || p.z < -4.97 || p.z > -1.3 || p.y < ( p.z > -3.7 ? 3.035 : mix( 3.01, 2.925, clamp( ( -3.8 - p.z ) / 0.96, 0.0, 1.0 ) ) ) ) return false;
+  float k = ( p.y - 3.03 ) / 0.51; // les arceaux penchent
+  return ( p.z < mix( -1.62, -1.12, k ) && p.z > mix( -2.57, -2.41, k ) ) || ( p.z < mix( -2.70, -2.50, k ) && p.z > mix( -3.62, -3.83, k ) ) || p.z < mix( -3.80, -3.97, k );
+}`;
+// gabarit de la coque autour du poste : dos (y) et demi-largeur au rail (x), par z
+const DEHORS = `bool dehors( vec3 p ) { float z = p.z, haut = ${profil([[-1.4, 3.3], [-1.9, 3.44], [-2.45, 3.57], [-2.9, 3.64], [-3.3, 3.66], [-3.6, 3.64], [-3.9, 3.56], [-4.2, 3.42], [-4.6, 3.19], [-5, 2.96]])} - 0.055, w = ${profil([[-1.4, 0.4], [-2, 0.43], [-2.6, 0.465], [-3.4, 0.475], [-3.8, 0.46], [-4.2, 0.42], [-4.6, 0.36], [-4.9, 0.3]])} - 0.02;
+  if ( p.y > haut || z < -4.95 ) return true; float k = clamp( ( p.y - 3.02 ) / max( 0.02, haut - 3.0 ), 0.0, 1.0 ); return abs( p.x ) > w * sqrt( 1.0 - k * k * 0.92 ); }`;
+/** la même coque, dont on ne garde que les vitres : le verre vu de dehors */
+function verriere(M) {
+  const o = M.clone(), uS = { value: M.scale.x }, uT = { value: M.position.clone() }, m = o.material = verreDehors(), f = m.onBeforeCompile; o.renderOrder = 5; o.castShadow = o.receiveShadow = false; o.userData = { noShadow: true };
+  m.onBeforeCompile = (sh) => { f(sh); Object.assign(sh.uniforms, { uRafS: uS, uRafT: uT }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRaf; uniform float uRafS; uniform vec3 uRafT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRaf = position * uRafS + uRafT;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRaf; ${VERRE}`).replace('#include <map_fragment>', 'if ( !verre( vRaf ) ) discard;'); };
+  m.customProgramCacheKey = () => 'rafale-verre'; return o;
+}
+
 function matiere(src, dedans, objet) {
   const std = detail.high, m = std ? src.clone() : new THREE.MeshLambertMaterial({ map: src.map, normalMap: src.normalMap, normalScale: src.normalScale });
   if (std) m.envMapIntensity = 0.85;
@@ -32,9 +49,9 @@ function matiere(src, dedans, objet) {
     Object.assign(sh.uniforms, { uDedans: dedans, uRafS: uS, uRafT: uT });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRaf; uniform float uRafS; uniform vec3 uRafT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRaf = position * uRafS + uRafT;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRaf; uniform float uDedans;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRaf; uniform float uDedans;' + ( cellule ? VERRE : '' ))
       // à bord, la verrière peinte du modèle s'efface : rafaleCockpit.js bâtit l'habitacle
-      .replace('#include <map_fragment>', `${cellule ? 'if ( uDedans > 0.5 && vRaf.y > 2.88 && abs( vRaf.x ) < ( vRaf.z < -2.95 ? 0.8 : 0.58 ) && vRaf.z > ( vRaf.x > 0.3 ? -4.95 : -5.4 ) && vRaf.z < -1.3 ) discard;' : ''}\n#include <map_fragment>`)
+      .replace('#include <map_fragment>', `${cellule ? 'if ( uDedans > 1.5 ) { if ( verre( vRaf ) ) discard; } else if ( uDedans > 0.5 && vRaf.y > 2.88 && abs( vRaf.x ) < ( vRaf.z < -2.95 ? 0.8 : 0.58 ) && vRaf.z > ( vRaf.x > 0.3 ? -4.95 : -5.4 ) && vRaf.z < -1.3 ) discard;' : ''}\n#include <map_fragment>`)
       .replace('#include <opaque_fragment>', `${std ? '' : `
         #ifdef USE_FOG
         { // peinture satinée : un peu du ciel dans le rayon réfléchi
@@ -112,7 +129,7 @@ function trappes(mat) {
 export function creerRafale({ repli = null } = {}) {
   const groupe = new THREE.Group(), corps = new THREE.Group(), dedans = { value: 0 }, jambes = [], feu = flammes();
   groupe.add(corps);
-  let pres = null, loin = null, cockpit = null, train = 0, gaz = 0, t = Math.random() * 10, proche = false, bord = false, ouvert = false, demande = {};
+  let pres = null, loin = null, cockpit = null, train = 0, gaz = 0, t = Math.random() * 10, proche = false, bord = false, ouvert = false, vitre = false, homme = null, vitres = null, borne = null, demande = {};
   if (repli) corps.add(repli);
   feu.groupe.visible = false; corps.add(feu.groupe);
   const pneu = new THREE.MeshLambertMaterial({ color: 0x17181a }), gris = new THREE.MeshLambertMaterial({ color: 0x5f656b });
@@ -121,7 +138,7 @@ export function creerRafale({ repli = null } = {}) {
     if (!M) { demande.pres = null; return false; }
     pres = new THREE.Group();
     const piece = (nom) => { const o = M[nom].clone(); o.material = matiere(M[nom].material, dedans, M[nom]); o.castShadow = o.receiveShadow = true; return o; };
-    pres.add(piece('cellule'), trappes(gris));
+    pres.add(piece('cellule'), trappes(gris), vitres = verriere(M.cellule)); vitres.visible = false;
     const jambe = (o, [x, y, z], sens) => { const j = new THREE.Group(); j.position.set(x, y, z); j.add(o); pres.add(j); jambes.push({ j, y, sens }); };
     const g = piece('trainG'), d = g.clone(); // le droit est le miroir du gauche
     d.scale.x *= -1; d.position.x *= -1;
@@ -156,7 +173,8 @@ export function creerRafale({ repli = null } = {}) {
     feu.maj(gaz, t);
   }
   /** alt : hauteur au-dessus du sol ; vitesse en m/s ; gaz 0..1 ; tangage en rad ; d : distance à l'œil */
-  function animer(dt, { alt = 0, vitesse = 0, gaz: g = 0, tangage = 0, d = 0 }) {
+  function animer(dt, { alt = 0, vitesse = 0, gaz: g = 0, tangage = 0, d = 0, occupe = false }) {
+    vitrer(occupe && d < (vitre ? 130 : 110), dt);
     if (d < 1500) { chargerLoin(); if (d < 260) chargerPres(); }
     const p = d < (proche ? 200 : 180);
     if (p !== proche) { proche = p; voir(); }
@@ -169,8 +187,16 @@ export function creerRafale({ repli = null } = {}) {
     corps.position.y += (lever - corps.position.y) * (1 - Math.exp(-8 * dt));
     poser();
   }
+  // OCCUPÉ, VU DE DEHORS : la verrière peinte s'efface, on voit le poste et le pilote à travers le verre (piloteBord.js)
+  function vitrer(on, dt) {
+    if (on && !cockpit) { cockpit = creerCockpit(OEIL_RAFALE); cockpit.groupe.visible = false; corps.add(cockpit.groupe); }
+    if (on && !homme) { const P = cockpit.prises; homme = piloteAuPoste(corps, OEIL_RAFALE, { l: P.l.map((v, i) => v + [OEIL_RAFALE.x, OEIL_RAFALE.y, OEIL_RAFALE.z][i]), r: P.r.map((v, i) => v + [OEIL_RAFALE.x, OEIL_RAFALE.y, OEIL_RAFALE.z][i]) }); }
+    if (vitre !== on) { vitre = on; maj(); } else if (on && !dedans.value) maj();
+    if (homme) { homme.groupe.visible = vitre && !bord && !ouvert && dedans.value > 0.5; homme.maj(dt); }
+    if (dedans.value > 1.5 && cockpit?.pret) { if (!borne) { borne = { on: { value: 1 }, inv: { value: new THREE.Matrix4() } }; borner(cockpit.groupe, borne, DEHORS, 'rafale'); } corps.updateWorldMatrix(true, false); borne.inv.value.copy(corps.matrixWorld).invert(); }
+  }
   // (appelé dès qu'on pilote, même en vue de poursuite : le cockpit se télécharge d'avance)
-  function maj() { const v = bord || ouvert; dedans.value = v && pres && cockpit?.pret ? 1 : 0; if (cockpit) cockpit.groupe.visible = v; }
+  function maj() { const v = bord || ouvert || vitre; dedans.value = v && pres && cockpit?.pret ? (bord || ouvert ? 1 : 2) : 0; if (vitres) vitres.visible = dedans.value > 1.5; if (cockpit) { cockpit.groupe.visible = v; cockpit.dehors(dedans.value > 1.5); } if (borne) borne.on.value = dedans.value > 1.5 ? 1 : 0; }
   // éjection (ejection.js) : le poste reste ouvert, vu de dehors ; `vide` = siège et verrière partis pour de bon
   function poste(on, vide = false) { if (on || vide) { ouvert = true; if (!vide) cockpit?.siege(true, true); } else { ouvert = false; cockpit?.siege(true, true); } maj(); }
   function setInterieur(on, pilote = on) {

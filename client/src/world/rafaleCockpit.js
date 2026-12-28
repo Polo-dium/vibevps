@@ -231,7 +231,7 @@ export function creerCockpit(oeil) {
 
   // les commandes suivent l'avion : manche d'après sa rotation, manette d'après les gaz
   const avantQ = new THREE.Quaternion(), dq = new THREE.Quaternion(), prise = { l: [0, 0, 0], r: [0, 0, 0], axe: [1, 0, 0], axeR: [0, 1, 0] };
-  let tx = 0, tz = 0, vu = false;
+  let tx = 0, tz = 0, vu = false, hors = false;
   function commandes(dt, { q, gaz }) {
     if (!pret) return;
     if (vu && dt > 1e-4) {
@@ -246,6 +246,8 @@ export function creerCockpit(oeil) {
 
   return {
     groupe, charge, get pret() { return pret; }, pieceSiege: () => siege,
+    /** vu de dehors, à travers la vraie verrière : ni bulle, ni visée */
+    dehors(on) { if (on !== hors) { hors = on; bulle.visible = !on; viseur.groupe.visible = !on; } }, prises: { l: [MANETTE[0] + 0.012, MANETTE[1] + 0.05, MANETTE[2]], r: [MANCHE[0], MANCHE[1] + 0.16, MANCHE[2]] },
     /** éjection : siège et verrière montrés ou partis ; poignée tirée (0 → 1) */
     siege(s, v) { if (s != null) { if (siege) siege.visible = s; poignee.visible = s; if (s) this.poignee(0); } if (v != null) bulle.visible = v; },
     poignee(k) { poignee.position.set(POIGNEE[0], POIGNEE[1] + 0.07 * k, POIGNEE[2] + 0.05 * k); },
