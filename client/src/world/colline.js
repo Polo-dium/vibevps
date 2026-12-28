@@ -77,7 +77,7 @@ export function terrasserRues(roads, H, rect) {
       const [g, d] = road.sw?.[i >> 1] ?? [1, 1];
       for (let q = i ? 1 : 0; q <= k; q++) {
         const x = p[i] + ((p[i + 2] - p[i]) * q) / k, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * q) / k;
-        s.push([x, z, H(x, z), Math.min(roadHalf(road) + Math.max(g, d), 9) + 0.4]);
+        s.push([x, z, H(x, z), Math.max(road.terrasse ?? 0, Math.min(roadHalf(road) + Math.max(g, d), 9) + 0.4)]);
       }
     }
     const M = s.length, y = new Float32Array(M);

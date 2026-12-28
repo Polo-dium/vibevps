@@ -1,5 +1,6 @@
 import { clock, TIME_ID, DRIFT_ID, LIMIT_MS, scoreText } from '../../../shared/choulans.js';
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Axe montant de lyon-osm.json (© contributeurs OpenStreetMap, ODbL).
 // Coordonnées métriques, indépendantes de l'ordre des ways dans le fichier.
@@ -127,56 +128,45 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
     if (saved?.ms>0 && Array.isArray(saved.splits)) best=saved;
   } catch { /* stockage facultatif */ }
 
-  // Les portiques sont visuels uniquement. Trois objets mobiles signalent
-  // la prochaine porte et la trajectoire dans les lacets.
-  const box=new T.BoxGeometry();
-  const color=hex=>new T.MeshBasicMaterial({color:hex});
-  const white=color(0xfffaf0), ink=color(0x102234), gold=color(0xffae29), mint=color(0x4af5ca);
-  function marker(mat,arch=false) {
-    const group=new T.Group();
-    group.userData.repereJeu=true;
-    group.userData.noCull=true;
-    group.visible=false;
-    function bar(x,y,w,h,m) {
-      const mesh=new T.Mesh(box,m);
-      mesh.scale.set(w,h,.24);
-      mesh.position.set(x,y,0);
-      mesh.userData.noShadow=true;
-      group.add(mesh);
-    }
-    for (const sign of [-1,1]) {
-      bar(sign*6.4,arch?2.8:1.35,.24,arch?5.6:2.7,mat);
-      for (const tilt of [-1,1]) {
-        bar(sign*5.95,1.55+tilt*.28,.95,.18,mat);
-        group.children.at(-1).rotation.z=tilt*sign*.7;
-      }
-    }
-    if (arch) {
-      bar(0,5.6,13,.85,ink);
-      for(let j=0;j<20;j++) bar(-6.175+j*.65,5.02,.65,.3,j%2?white:ink);
-      const canvas=document.createElement('canvas');
-      canvas.width=1024; canvas.height=96;
-      const c=canvas.getContext('2d');
-      c.fillStyle='#102234'; c.fillRect(0,0,1024,96);
-      c.fillStyle='#fff9e9'; c.textAlign='center'; c.font='900 72px system-ui';
-      c.fillText(course.name.toUpperCase()+'   /   '+(mat===gold?'DÉPART':'TRION'),512,73);
-      const map=new T.CanvasTexture(canvas);
-      map.colorSpace=T.SRGBColorSpace;
-      const label=new T.Mesh(new T.PlaneGeometry(10,.84),new T.MeshBasicMaterial({map}));
-      label.position.set(0,5.6,.14);
-      group.add(label);
-    }
-    ctx.scene.add(group);
-    return group;
+  // (28/12/2026, Polo : « les drapeaux tout le long, ça fait trop arcade ») plus rien de planté sur la route :
+  // un portique de course en treillis au départ et à l'arrivée, et trois chevrons peints au sol pour la suite du tracé.
+  function portique(titre) {
+    const group=new T.Group(), alu=[]; Object.assign(group.userData,{repereJeu:true,noCull:true}); group.visible=false;
+    const tube=(a,b,r)=>{ const v=new T.Vector3().subVectors(b,a), g=new T.CylinderGeometry(r,r,v.length(),6,1); g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.clone().normalize())); const m=a.clone().add(b).multiplyScalar(.5); g.translate(m.x,m.y,m.z); alu.push(g); };
+    const P=(x,y,z)=>new T.Vector3(x,y,z), c=.17;
+    for(const s of [-1,1]) { const X=s*6.3;
+      for(const [a,b] of [[-c,-c],[c,-c],[-c,c],[c,c]]) tube(P(X+a,-.6,b),P(X+a,5.9,b),.024);
+      for(let y=0,k=0;y<5.6;y+=.5,k++) { const f=k%2?1:-1; tube(P(X-c*f,y,-c),P(X+c*f,y+.5,-c),.012); tube(P(X-c*f,y,c),P(X+c*f,y+.5,c),.012); tube(P(X-c,y,-c*f),P(X-c,y+.5,c*f),.012); tube(P(X+c,y,-c*f),P(X+c,y+.5,c*f),.012); } }
+    for(const y of [4.75,5.85]) for(const z of [-c,c]) tube(P(-6.3,y,z),P(6.3,y,z),.024);
+    for(let x=-6.3,k=0;x<6.2;x+=.55,k++) { const f=k%2; for(const z of [-c,c]) tube(P(x,f?4.75:5.85,z),P(x+.55,f?5.85:4.75,z),.012); }
+    const g=mergeGeometries(alu.map(a=>a.toNonIndexed())); group.add(new T.Mesh(g,new T.MeshLambertMaterial({color:0xaab0b5})));
+    const canvas=document.createElement('canvas'); canvas.width=1024; canvas.height=112; const q=canvas.getContext('2d');
+    q.fillStyle='#f3efe6'; q.fillRect(0,0,1024,112); q.fillStyle='#8d1f24'; q.fillRect(0,0,1024,8); q.fillRect(0,104,1024,8);
+    q.fillStyle='#1d2730'; q.textAlign='center'; q.textBaseline='middle'; q.font='800 58px "Arial Narrow", system-ui, sans-serif'; q.fillText(titre,512,58);
+    const map=new T.CanvasTexture(canvas); map.colorSpace=T.SRGBColorSpace; map.anisotropy=4;
+    for(const s of [1,-1]) { const m=new T.Mesh(new T.PlaneGeometry(9.6,1.05),new T.MeshLambertMaterial({map})); m.position.set(0,5.3,s*(c+.05)); if(s<0) m.rotation.y=Math.PI; group.add(m); }
+    ctx.scene.add(group); return group;
   }
-  function place(group,g) {
+  function chevronAuSol() {
+    const canvas=document.createElement('canvas'); canvas.width=canvas.height=128; const q=canvas.getContext('2d'); q.fillStyle='#f4f1e6'; q.beginPath(); for(const [x,y] of [[14,96],[64,30],[114,96],[114,122],[64,58],[14,122]]) q.lineTo(x,y); q.fill();
+    q.globalCompositeOperation='destination-out'; for(let k=0;k<900;k++) { q.globalAlpha=.5; q.fillRect((k*37)%128,(k*61+(k>>3))%128,1.5,1.5); } // (peinture usée)
+    const map=new T.CanvasTexture(canvas); map.colorSpace=T.SRGBColorSpace;
+    const group=new T.Group(), m=new T.Mesh(new T.PlaneGeometry(2.3,2.6).rotateX(-Math.PI/2),new T.MeshLambertMaterial({map,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
+    m.position.y=.1; group.add(m); Object.assign(group.userData,{repereJeu:true,noCull:true}); m.userData.noShadow=true; group.visible=false; ctx.scene.add(group); return group;
+  }
+  const _pente=new T.Matrix4(), _x=new T.Vector3(), _y=new T.Vector3(), _z=new T.Vector3();
+  function place(group,g,couche=false) {
     group.visible=!!g;
     if (!g) return;
-    group.position.set(g.x,g.y,g.z);
-    group.rotation.y=Math.atan2(-g.dx,-g.dz);
+    const y=ctx.terrainHeight(g.x,g.z); group.position.set(g.x,y,g.z);
+    if (!couche) { group.rotation.y=Math.atan2(-g.dx,-g.dz); return; }
+    // couché sur la pente
+    const h=(a,b)=>ctx.terrainHeight(g.x+g.dx*a-g.dz*b,g.z+g.dz*a+g.dx*b);
+    _z.set(-g.dx,-(h(1.3,0)-h(-1.3,0))/2.6,-g.dz).normalize(); _x.set(-g.dz,(h(0,1)-h(0,-1))/2,g.dx).normalize(); _y.crossVectors(_z,_x).normalize(); _x.crossVectors(_y,_z);
+    group.quaternion.setFromRotationMatrix(_pente.makeBasis(_x,_y,_z));
   }
-  const startArch=marker(gold,true), endArch=marker(mint,true);
-  const guides=[marker(gold),marker(mint),marker(mint)];
+  const startArch=portique('LA CHOULANS  —  DÉPART'), endArch=portique('LA CHOULANS  —  TRION');
+  const guides=[chevronAuSol(),chevronAuSol(),chevronAuSol()];
   const hud=document.createElement('div');
   hud.style.cssText='position:fixed;top:10%;left:50%;transform:translateX(-50%);z-index:15;pointer-events:none;background:#102234ed;color:white;border-bottom:3px solid #ffae29;border-radius:8px;padding:8px 14px;text-align:center;font:700 14px system-ui;font-variant-numeric:tabular-nums;white-space:pre-line;width:max-content;max-width:92vw';
   hud.hidden=true;
@@ -223,7 +213,7 @@ export function installHillClimb(ctx, { vehicle, hidden, notify, audio, confetti
     if (shown!==n) {
       shown=n;
       place(endArch,n && n>=gates.length-6 ? finish : null);
-      guides.forEach((m,i)=>place(m,n && n+i<gates.length-1 ? gates[n+i] : null));
+      guides.forEach((m,i)=>place(m,n && n+i<gates.length-1 ? gates[n+i] : null,true));
       hud.hidden=!n;
     }
     if (event==='abort') { reel?.abort(); reel=null; }
