@@ -1,0 +1,15 @@
+name: Photos de rue libres (relevé)
+on:
+  push:
+    branches: [claude/photos-rue]
+    paths: [tools/panoramax/**, .github/workflows/photos-rue.yml]
+  workflow_dispatch:
+jobs:
+  releve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/panoramax/releve.py
+      - uses: actions/upload-artifact@v4
+        with: { name: releve-photos, path: out }
