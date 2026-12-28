@@ -7,6 +7,8 @@ import { state } from '../state.js';
 import { IS_TOUCH } from './controls.js';
 import { audio } from '../audio.js';
 import { buildWeaponModel } from './weaponModels.js';
+import { majPierre, poserPierre } from '../world/pierre.js';
+import { pierreDe } from '../../../shared/sertissage.js';
 import { createImpacts } from '../render/impacts.js';
 import { CHAMBRE, RECHARGES, TAMBOUR, TUBE, geste, lire, tambour, transforme } from './recharges.js';
 import { POMPE, pompeRecul, roquetteEcart, roquetteVisible, tubeLeve } from './gestes.js';
@@ -332,10 +334,12 @@ export function createWeapon(camera, scene, shootables, {
   // n'alternent qu'entre ces deux-là ; en prendre une autre (roue, sac, ramassage) remplace celle qu'on tient.
   const PAIRE = 'lyon_paire';
   const paire = creerPaire((() => { try { return JSON.parse(localStorage.getItem(PAIRE)); } catch { return null; } })());
+  let sertis = 0; // pierres des lames (shared/sertissage.js)
   const garderPaire = () => { try { localStorage.setItem(PAIRE, JSON.stringify(paire.ids)); } catch { /* plein */ } };
   function modelFor(id) {
     if (!models[id]) {
-      models[id] = pivotize(id, buildWeaponModel(id), GRIPS[id]);
+      models[id] = pivotize(id, poserPierre(buildWeaponModel(id), id), GRIPS[id]);
+      majPierre(models[id], pierreDe(sertis, id));
       holder.add(models[id]);
       models[id].visible = false;
       // le modèle en fichier prend la place de l'arme modelée (armesGlb.js)
@@ -1146,6 +1150,22 @@ export function createWeapon(camera, scene, shootables, {
     muet = true; select(id); muet = false; toggle(false);
   }
   let muet = false;
+  /** l'arme passe dans d'autres mains (le coutelier) : elle quitte l'arsenal jusqu'à `rendre` */
+  let confiee = null;
+  function confier(id) {
+    if (confiee || ownedBackup || !owned.includes(id) || owned.length < 2) return false;
+    const rang = owned.indexOf(id); owned.splice(rang, 1); confiee = { id, rang };
+    if (curId === id) { muet = true; select(owned.find((x) => paire.ids.includes(x)) ?? owned[0], false); muet = false; }
+    toggle(false);
+    return true;
+  }
+  function rendre({ enMain = true } = {}) {
+    if (!confiee) return null;
+    const { id, rang } = confiee, L = ownedBackup ? ownedBackup.owned : owned; confiee = null; // (parti dans l'arène entre-temps)
+    if (!L.includes(id)) L.splice(Math.min(rang, L.length), 0, id);
+    if (enMain && !ownedBackup) { if (curId === id) toggle(true); else select(id); }
+    return id;
+  }
   function equip(id) {
     if (!permises().includes(id)) return false;
     if (id === curId) toggle(true);
@@ -1834,6 +1854,12 @@ export function createWeapon(camera, scene, shootables, {
     get paireIds() { return ownedBackup ? owned.slice(0, 2) : [...paire.ids]; },
     get jeu() { return jeu; },
     cancelReload,
+    confier,
+    rendre,
+    get confiee() { return confiee?.id ?? null; },
+    // pierres serties (entier `st`) : les modèles déjà faits changent tout de suite
+    setPierres(st) { sertis = st | 0; for (const id in models) majPierre(models[id], pierreDe(sertis, id)); },
+    pierreDe: (id) => pierreDe(sertis, id),
     reload,
     give,
     equip,

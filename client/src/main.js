@@ -2424,6 +2424,8 @@ async function boot() {
   ctx.setLook = (y, p) => controls.setLook(y, p);
   ctx.requinquer = () => net.send({ t: 'miam' }); // (un repas du Wagdo)
   ctx.prendreArme = (id) => weapon.give(id); // (coutellerie)
+  ctx.lames = { confier: (id) => weapon.confier(id), rendre: (o) => weapon.rendre(o), inspecter: () => weapon.inspecter(), get miennes() { return weapon.ownedIds; } }; // (sertissage.js)
+  ctx.porterPierres = (st) => weapon.setPierres(st);
   ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
   ctx.lookPitch = () => controls.pitch; // caméra qui tourne autour (wingsuit.js)
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)

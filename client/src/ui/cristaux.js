@@ -24,7 +24,7 @@ const propre = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
 
 export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare }) {
   const M = ctx.cristaux, B = ctx.cristalliere; // (null à Lyon : on y porte ses bijoux, c'est tout)
-  const vide = () => ({ jour: jourDe(Date.now()), faits: [], stock: [0, 0, 0, 0], total: [0, 0, 0, 0], fours: 0, pieces: [], bj: 0, carnet: [], records: [], vitrine: [] });
+  const vide = () => ({ jour: jourDe(Date.now()), faits: [], stock: [0, 0, 0, 0], total: [0, 0, 0, 0], fours: 0, pieces: [], bj: 0, carnet: [], records: [], vitrine: [], st: 0 });
   let etat = vide(), charge = false, S = null; // S : le four en cours d'ouverture
   const notify = (m, ms) => ctx.notify?.(m, ms);
   function recu(r) {
@@ -32,14 +32,16 @@ export function createCristaux(ctx, { apiFetch, setXp, camera, confetti, fanfare
     etat = { ...vide(), ...r }; charge = true;
     if (M && r.jour === M.jour) M.vider(r.faits.filter((i) => i !== S?.f.four)); // (celui qu'on est en train d'ouvrir se vide en partant)
     if (B) { B.etat = etat; B.peindre(etat); }
-    ctx.porterBijoux?.(etat.bj);
+    ctx.porterBijoux?.(etat.bj); ctx.porterPierres?.(etat.st);
     if (r.xp != null) setXp?.(r.xp);
     return r;
   }
   const lire = () => apiFetch('/cristaux').then(recu).catch(() => null);
   const envoyer = (route, corps) => apiFetch(`/cristaux/${route}`, { method: 'POST', body: JSON.stringify(corps) }).then(recu);
   setTimeout(lire, M ? 2500 : 5000);
-  const api = { lire, get etat() { return etat; }, ouvrir, seRegarder };
+  const api = { lire, get etat() { return etat; }, ouvrir, seRegarder,
+    /** le coutelier (world/sertissage.js) : le serveur débite et répond, ou l'erreur est lancée */
+    sertir: (lame, mineral) => envoyer('sertir', { lame, mineral }) };
   ctx.carnetCristaux = api;
   if (!M) return api;
 

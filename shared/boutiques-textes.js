@@ -47,6 +47,57 @@ export const REPLIQUES = {
     ['Prenez-la. Une guitare au mur, c’est une guitare qui s’ennuie.', 'Take it. A guitar on the wall is a bored guitar.', 'tendresse'],
     ['Et si on vous demande un morceau connu, dites que vous improvisez.', 'And if they ask for a famous tune, say you’re improvising.', 'malice'],
   ],
+  // DEMANDES RECONNUES (boutiques-demandes.js) : il répond et montre l'endroit
+  couteaux_voir: [
+    ['Les lames sont au mur, des deux côtés. Et les plus belles, dans la vitrine, juste là.', 'The blades are on the wall, both sides. And the finest ones are in the case, right there.', 'fierte'],
+    ['Regardez la vitrine du milieu. Il y en a une qui vous attend, je le sens.', 'Look at the case in the middle. One of them is waiting for you, I can feel it.', 'malice'],
+  ],
+  couteaux_sertir: [
+    ['Des cristaux ? Posez tout ça au comptoir, on va faire du joli.', 'Crystals? Put them on the counter, we’ll make something lovely.', 'joie'],
+    ['Ah, du cristal de Chamonix ! Venez au comptoir. Une lame, une pierre, et ne me pressez pas.', 'Ah, Chamonix crystal! Come to the counter. One blade, one stone, and don’t rush me.', 'fierte'],
+  ],
+  couteaux_vide: [
+    ['Vos poches sont vides. Les cristaux, ça se cherche là-haut, à Chamonix, dans les fentes de la roche.', 'Your pockets are empty. Crystals are found up there, in Chamonix, in the cracks of the rock.', 'tendresse'],
+    ['Sans pierre, je ne sertis que du vent. Montez à Chamonix, et revenez me voir.', 'With no stone, I can only set thin air. Go up to Chamonix, then come back to me.', 'malice'],
+  ],
+  couteaux_prise: [
+    ['Donnez-moi ça. Je passe derrière, j’en ai pour une minute.', 'Give me that. I’m going to the back, it’ll take a minute.', 'fierte'],
+    ['Belle pierre. Ne touchez à rien, je reviens.', 'Fine stone. Don’t touch anything, I’ll be back.', 'malice'],
+    ['Bien. Si vous entendez un juron, c’est que ça avance.', 'Good. If you hear me swear, it means it’s coming along.', 'malice'],
+  ],
+  couteaux_rendu: [
+    ['Et voilà. Elle ne coupera pas mieux, mais on vous regardera autrement.', 'There you go. It won’t cut any better, but people will look at you differently.', 'fierte'],
+    ['Sertie à la main. Si la pierre tombe, c’est que vous avez tapé trop fort.', 'Set by hand. If the stone falls out, you hit something too hard.', 'malice'],
+    ['Tenez. Faites-la tourner à la lumière, vous m’en direz des nouvelles.', 'Here. Turn it in the light, and tell me what you think.', 'joie'],
+  ],
+  couteaux_adieu: [
+    ['Au revoir. Et rangez-moi ça dans une poche, on n’est pas au cirque.', 'Goodbye. And put that away in a pocket, this isn’t the circus.', 'malice'],
+    ['Bonne route. Une lame, ça s’essuie avant de se ranger.', 'Safe travels. Always wipe a blade before you put it away.', 'tendresse'],
+  ],
+  mode_voir: [
+    ['Tout au fond, l’estrade et le miroir ! Montez, je vous trouve quelque chose.', 'Right at the back, the platform and the mirror! Step up, I’ll find you something.', 'joie'],
+    ['Allez vers le miroir, mon petit. Il ne ment jamais, le pauvre.', 'Go to the mirror, my dear. It never lies, poor thing.', 'malice'],
+  ],
+  mode_adieu: [
+    ['Au revoir mon petit ! Et tenez-vous droit, ça ne coûte rien.', 'Goodbye my dear! And stand up straight, it’s free.', 'tendresse'],
+  ],
+  wagdo_voir: [
+    ['Pour commander, c’est la borne, là ! Moi je n’ai pas encore le droit de toucher à la caisse.', 'To order, use the kiosk, over there! I’m not allowed to touch the till yet.', 'joie'],
+    ['La borne, juste là. Appuyez fort, elle est un peu susceptible.', 'The kiosk, right there. Press hard, it’s a bit touchy.', 'malice'],
+  ],
+  wagdo_adieu: [
+    ['Au revoir, et merci d’avoir choisi Wagdo ! J’ai bien dit la phrase ?', 'Goodbye, and thank you for choosing Wagdo! Did I get the line right?', 'joie'],
+  ],
+  musique_voir: [
+    ['Les guitares sont au mur. Décrochez, elles n’attendent que ça.', 'The guitars are on the wall. Take one down, that’s all they want.', 'joie'],
+    ['Là, au mur. Prenez celle qui vous regarde.', 'There, on the wall. Take the one that’s looking at you.', 'malice'],
+  ],
+  musique_piano: [
+    ['Le piano, là. Doucement sur les graves, le voisin dort.', 'The piano, over there. Easy on the low notes, the neighbour is asleep.', 'malice'],
+  ],
+  musique_adieu: [
+    ['Au revoir ! Et jouez fort, c’est comme ça qu’on se fait des amis.', 'Goodbye! And play loud, that’s how you make friends.', 'joie'],
+  ],
 };
 export const VOIX = Object.fromEntries(['O', 'K', 'P', 'M'].map((k) => [k, PNJ[k]]));
 const cle = (k) => VENDEURS[k.split('_')[0]].voix;

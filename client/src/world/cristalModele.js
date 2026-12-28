@@ -16,7 +16,7 @@ export const uEclat = { value: 0 }; // horloge, posée par world/cristaux.js
 export function matiereCristal() {
   if (mat) return mat;
   mat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, specular: 0xffffff, shininess: 90, emissive: 0x000000 });
-  mat.defines = { NO_SNOW: '' };
+  mat.defines = { NO_SNOW: '' }; mat.userData.sharp = true; // (les camouflages d'armes la laissent telle quelle)
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uEclat = uEclat;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

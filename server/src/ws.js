@@ -12,7 +12,7 @@ import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from '.
 import { creerPoliceQuartier } from './policeQuartier.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
-import { bijouxDe } from './cristaux.js';
+import { bijouxDe, sertisDe } from './cristaux.js';
 import { emValide } from '../../shared/emotes.js';
 import { tnValide } from '../../shared/tenues.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
@@ -114,10 +114,10 @@ export function setupWs(httpServer) {
           lastBombAt: 0,
           lastChatAt: 0,
           lastDamagedAt: 0,
-          so: soieDe(player.id), bj: bijouxDe(player.id),
+          so: soieDe(player.id), bj: bijouxDe(player.id), st: sertisDe(player.id),
         };
         const others = [...players.entries()].map(([oid, o]) => ({
-          id: oid, name: o.name, p: o.p, ry: o.ry, so: o.so || undefined, bj: o.bj || undefined, // ce qu'il porte : foulard (canuts.js), bijoux (cristaux.js)
+          id: oid, name: o.name, p: o.p, ry: o.ry, so: o.so || undefined, bj: o.bj || undefined, st: o.st || undefined, // ce qu'il porte : foulard (canuts.js), bijoux et pierres des lames (cristaux.js)
         }));
         others.push(...arena.roster()); // les bots de l'arène sont des « joueurs »
 
@@ -145,7 +145,7 @@ export function setupWs(httpServer) {
         // de suite l'état complet de chacun (arme, voiture, équipement…)
         const tous = [...players].filter(([oid, o]) => oid !== id && o.txt).map(([, o]) => o.txt);
         if (tous.length) ws.send(`{"t":"states","s":[${tous.join(',')}]}`);
-        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0, so: entry.so || undefined, bj: entry.bj || undefined }, id);
+        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0, so: entry.so || undefined, bj: entry.bj || undefined, st: entry.st || undefined }, id);
         if (friend) {
           const friendEntry = players.get(friend.id);
           if (friendEntry?.ws.readyState === friendEntry.ws.OPEN) {
@@ -815,10 +815,11 @@ export function sendToPlayer(playerId, obj) {
 
 /** ce que porte un joueur a changé : foulard (`m`, canuts.js), bijoux (`bj`, cristaux.js) */
 function annoncerTenue(playerId, k, v) {
-  for (const [id, e] of players) if (e.playerId === playerId) { e[k] = v; broadcast({ t: 'soie', id, m: e.so, bj: e.bj }); }
+  for (const [id, e] of players) if (e.playerId === playerId) { e[k] = v; broadcast({ t: 'soie', id, m: e.so, bj: e.bj, st: e.st }); }
 }
 export const annoncerSoie = (playerId, rang) => annoncerTenue(playerId, 'so', rang);
 export const annoncerBijoux = (playerId, bj) => annoncerTenue(playerId, 'bj', bj);
+export const annoncerSertis = (playerId, st) => annoncerTenue(playerId, 'st', st);
 /** où est ce joueur, d'après ses propres états (Chamonix décalé de 60 km) ; null : hors ligne */
 export function positionDe(playerId) {
   for (const e of players.values()) if (e.playerId === playerId) return e.p;

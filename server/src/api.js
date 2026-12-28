@@ -10,7 +10,7 @@ import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
-import { broadcast, policeRaid, kickPlayer, policeTag, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, positionDe } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, policeTag, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, annoncerSertis, positionDe } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
   report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
@@ -21,7 +21,7 @@ import { bumpDaily, getDailyStatus } from './daily.js';
 import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
 import { goneState, goneAction, questStep, GONE_ITEM, finirUneFois, REMPART_XP } from './quests.js';
 import { etatCanuts, tisser, porter } from './canuts.js';
-import { etatCristaux, recolter, fabriquer, porterBijoux } from './cristaux.js';
+import { etatCristaux, recolter, fabriquer, porterBijoux, sertir } from './cristaux.js';
 import { PIECES } from '../../shared/cristaux.js';
 import { routesComptes, creerFrein } from './comptes.js';
 
@@ -267,6 +267,12 @@ api.post('/cristaux/fabriquer', auth, (req, res) => {
     // la cape et la couronne se fêtent : tout le monde l'apprend
     if (out.fait >= 3) broadcast({ t: 'bijou', p: req.player.name, m: out.fait, nom: PIECES[out.fait].nom });
   }
+  cristaux(res, req, out);
+});
+// une pierre sertie sur une lame, chez le coutelier (shared/sertissage.js)
+api.post('/cristaux/sertir', auth, (req, res) => {
+  const out = sertir(req.player.id, req.body ?? {});
+  if (!out.erreur) annoncerSertis(req.player.id, out.st);
   cristaux(res, req, out);
 });
 api.post('/cristaux/porter', auth, (req, res) => {

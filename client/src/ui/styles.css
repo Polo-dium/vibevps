@@ -2295,6 +2295,8 @@ body.jumelles :is(#touch-actions, #prompt, .pastille, #crosshair, #hud-hp, #hud-
 /* ROUE DES ARMES (28/12/2026, ui/roueArmes.js) : anneau d'autant plus serré qu'on a d'armes */
 #roue-armes { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; touch-action: none; background: radial-gradient(circle at 50% 50%, rgba(8, 10, 14, 0.62), rgba(8, 10, 14, 0.12) 70%); }
 #roue-armes.hidden { display: none; }
+.ra-pierre { position: absolute; right: 12%; bottom: 12%; width: 11px; height: 11px; transform: rotate(45deg); border: 1.5px solid #e3c06a; background: #cfe6f5; box-shadow: 0 0 5px #0009; }
+.ra-pierre.m1 { background: #5b3a26; } .ra-pierre.m2 { background: #ff5f86; } .ra-pierre.m3 { background: #9a856f; border-color: #cfd6de; }
 .ra-anneau { --r: min(230px, 37vh, 40vw); --t: min(76px, calc(var(--r) * 6.283 / var(--n) * 0.93)); position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .ra-anneau button { position: absolute; width: var(--t); height: var(--t); left: calc(var(--x) * var(--r) - var(--t) / 2); top: calc(var(--y) * var(--r) - var(--t) / 2); border-radius: 50%; border: 2px solid rgba(244, 237, 224, 0.26); background: rgba(18, 21, 27, 0.86); padding: 0; cursor: pointer; transition: transform 0.1s, border-color 0.1s, background 0.1s; }
 .ra-anneau button canvas { width: 88%; display: block; margin: 0 auto; }
