@@ -3,7 +3,7 @@
 // la hauteur de la caméra, s'efface sur la VRAIE ville au même cadrage, et on plonge jusqu'à ses pieds. Lieux proposés :
 // Bellecour, son quartier, Bron, le fort, et ceux qu'on a déjà découverts (la ville se mérite). Le point choisi est retenu
 // (`lyon_depart`) et sert aussi de point de retour après une mort en ville (`ctx.pointDepart`).
-import { Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, Vector3 } from 'three';
+import { Color, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, Vector3 } from 'three';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EN } from '../i18n.js';
@@ -15,7 +15,7 @@ import { creerCiel } from './ciel.js';
 const HAUT = 430, T = (fr, en) => (EN ? en : fr), lisse = (a, b, u) => { const k = Math.max(0, Math.min(1, (u - a) / (b - a))); return k * k * (3 - 2 * k); };
 const PAS_LA = /^(boutique|jetpack|piece|crypte|traboule|caisse|hangar|secret|coco)/; // sous un toit, ou à trouver soi-même
 
-const _o = new Vector3(), _h = new Vector3(0, 1, 0), _d = new Vector3();
+const _o = new Vector3(), _h = new Vector3(0, 1, 0), _d = new Vector3(), _nuit = new Color(0x3b4354);
 const abrite = (ctx, x, y, z) => (ctx.worldHit?.(_o.set(x, y + 1.9, z), _h, 90) ?? 90) < 89;
 /** ce qu'on verrait devant soi à cet endroit, en regardant à `ry` (m) */
 const vueLibre = (ctx, P, ry) => ctx.worldHit?.(_o.set(P.x, P.y + 1.6, P.z), _d.set(-Math.sin(ry), 0.04, -Math.cos(ry)).normalize(), 70) ?? 70;
@@ -80,7 +80,8 @@ export function createArrivee(ctx, { controls, camera, scene, depart, voyages, t
     // la ville ne se dessine que jusqu'à sa portée : pendant la chute, la même photo est posée à plat DESSOUS, on ne voit pas le bord
     function tapis() {
       if (!scene || !ciel.img.naturalWidth) return null; const t = new Texture(ciel.img); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
-      const m = new Mesh(new PlaneGeometry(2 * ciel.DEMI, 2 * ciel.DEMI).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: t, color: 0xd8d8d8, fog: false })); m.name = 'tapis-ciel'; m.position.y = -9; m.userData.noCull = true; m.userData.noTile = true; m.frustumCulled = false; scene.add(m);
+      const m = new Mesh(new PlaneGeometry(2 * ciel.DEMI, 2 * ciel.DEMI).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: t, color: 0xd8d8d8, fog: false })); m.material.color.lerp(_nuit, Math.min(1, ctx.env?.night ?? 0)); // (de nuit, la même pénombre que la ville)
+      m.name = 'tapis-ciel'; m.position.y = -9; m.userData.noCull = true; m.userData.noTile = true; m.frustumCulled = false; scene.add(m);
       return () => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); t.dispose(); };
     }
     // la photo descend jusqu'à la hauteur de la caméra, se dissout sur la vraie ville, et on tombe

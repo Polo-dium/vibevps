@@ -209,7 +209,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     // à appeler une fois par image, AVANT le rendu normal
     // presse : quelque chose couvre l'écran (carte d'arrivée) — on prend bien plus de temps par image, personne ne le voit
     step(pos, presse = false) {
-      viser = presse ? 24 : BUDGET_MS;
+      viser = presse ? 14 : BUDGET_MS;
       if (fini) return;
       if (!file) preparer(pos);
       if (!compile) {
@@ -226,7 +226,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
         try {
           // par petits lots (un seul relevé des lumières par lot, voir
           // compilerLot), tant qu'il reste du temps dans les ~4 ms
-          while (compile.q.length && performance.now() - t0 < (presse ? 18 : 4)) {
+          while (compile.q.length && performance.now() - t0 < (presse ? 10 : 4)) {
             compilerLot(renderer, compile.q.splice(0, 48), camera, scene, compile.progs);
           }
         } finally { renderer.setRenderTarget(prev); }
