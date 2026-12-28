@@ -651,6 +651,7 @@ export function createPassersby(ctx, data) {
       }
     }
   });
-  ctx.passersby = { people, scenes, dire, qui, get parle() { return parle; } };
+  // `trottoirs` : les tronçons { a, b, len, n } entre deux distances d'un point (la ronde de police, policeQuartier.js)
+  ctx.passersby = { trottoirs: (x, z, r0, r1) => nearbySegs(x, z, r0, r1), people, scenes, dire, qui, get parle() { return parle; } };
   return { people };
 }

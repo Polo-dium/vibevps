@@ -1544,13 +1544,14 @@ export const audio = {
   cliquet(vol = 0.3, pan = 0) { jouer('cliquet', { vol, pan, flou: 0.12 }); },
   /** Phrase d'un passant, SITUÉE dans la rue (plusieurs à la fois, ne coupe pas la
    *  réplique d'une salle ou d'une quête). → { situer(vol, pan), signal, finie, couper }, ou null. */
-  async parole(nom, vol = 1, pan = 0) {
+  async parole(nom, vol = 1, pan = 0, { tel = false } = {}) { // (tel : entendue à la radio)
     if (!ctx) return null;
     const buf = await Promise.resolve(this.chargerVoix(nom)).catch(() => null);
     if (!buf?.duration) return null;
     const src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
     src.buffer = buf; g.gain.value = vol; p.pan.value = pan;
-    src.connect(g).connect(p).connect(master);
+    if (tel) { const a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter(), m = ctx.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 420; b.type = 'lowpass'; b.frequency.value = 2900; m.type = 'peaking'; m.frequency.value = 1500; m.gain.value = 5; m.Q.value = 0.8; src.connect(a).connect(m).connect(b).connect(g); } else src.connect(g);
+    g.connect(p).connect(master);
     const o = { duree: buf.duration, finie: false,
       situer(v, q) { g.gain.setTargetAtTime(v, ctx.currentTime, 0.06); p.pan.setTargetAtTime(q, ctx.currentTime, 0.06); },
       couper() { g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04); try { src.stop(ctx.currentTime + 0.2); } catch { /* déjà finie */ } } };
@@ -1559,6 +1560,13 @@ export const audio = {
     const t0 = ctx.currentTime;
     o.signal = enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx));
     return o;
+  },
+  /** le déclic et le souffle d'un émetteur radio qu'on ouvre (1) ou qu'on ferme (0,6) */
+  radioClic(k = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuffer; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.9;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * k, t + 0.006); g.gain.exponentialRampToValueAtTime(0.03 * k, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05 + 0.13 * k);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 0.6, 0.3);
   },
   /** Ouverture de la bouche (0 à 1) de la réplique enregistrée en cours, pour world/visage.js. */
   signalVoix() { return this._voix?.signal ?? null; },

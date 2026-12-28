@@ -9,6 +9,7 @@ import { creerLasers } from './laser.js';
 import { creerMissiles } from './missiles.js';
 import { LASER } from '../../shared/guidage.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
+import { creerPoliceQuartier } from './policeQuartier.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
 import { bijouxDe } from './cristaux.js';
@@ -45,6 +46,7 @@ const PING_MS = 25000;
 const players = new Map();
 const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // guidage laser du Rafale (laser.js)
 const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
+const police = creerPoliceQuartier({ players, sendTo: (e, o) => sendTo(e, o), broadcast, broadcastNear, occupe: (id) => Boolean(coco?.has(id)) }); // police de quartier (policeQuartier.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
 let silureRound = -1, silureHp = 0, silureDead = false; // HP partagée du silure
@@ -408,6 +410,7 @@ export function setupWs(httpServer) {
         target.lastDamagedAt = now;
         if (target.hp > 0) {
           broadcast({ t: 'hp', id: msg.target, hp: target.hp, by: id });
+          police.coup(id, me, targetId, target, now); // chez lui : les agents du quartier peuvent venir
         } else {
           target.hp = 100; // respawn
           me.kills += 1;
@@ -612,6 +615,7 @@ export function setupWs(httpServer) {
         if (o.ws.readyState === o.ws.OPEN) o.ws.send(JSON.stringify({ t: 'patr', id, name: me.name, on: msg.on ? 1 : 0 }));
         return;
       }
+      if (msg.t === 'crs') { police.course(id, me, Boolean(msg.on)); return; } // il court (Grand Prix, Choulans, parkour…)
       if (msg.t === 'zik') { // il joue du piano ou de la guitare (client ui/instrument.js) : aux voisins
         const now = Date.now(), i = msg.i === 1 ? 1 : 0, n = Math.floor(Number(msg.n));
         if (!(n >= 0 && n < (i ? 109 : 16))) return;
@@ -683,7 +687,7 @@ export function setupWs(httpServer) {
     });
 
     ws.on('close', () => {
-      if (id) { arena.leave(id); coco.leave(id); }
+      if (id) { police.partir(id); arena.leave(id); coco.leave(id); }
       if (id && players.delete(id)) {
         laser.partir(id);
         // Un avion resté entre les mains d'un joueur qui se déconnecte
@@ -721,6 +725,7 @@ export function setupWs(httpServer) {
       if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt, v: e.veh });
     }
     try { missiles.tick(Date.now()); } catch (err) { console.error('Missiles :', err); }
+    try { police.tick(Date.now()); } catch (err) { console.error('Police de quartier :', err); }
     try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
@@ -799,6 +804,9 @@ function blesserParMissile(id, cibleId, degats, now) {
 // Sanction posée depuis ws.js (silence automatique) : fournie par api.js
 let sanctionHook = null;
 export function setSanctionHook(fn) { sanctionHook = fn; }
+
+/** un tag vient d'être posé (api.js) : la police prévient le crew qui tient le quartier */
+export const policeTag = (playerId, q, x, z) => police.tag(playerId, q, x, z);
 
 // Message à toutes les connexions d'un COMPTE (playerId)
 export function sendToPlayer(playerId, obj) {

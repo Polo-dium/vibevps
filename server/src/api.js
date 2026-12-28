@@ -10,7 +10,7 @@ import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
-import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, positionDe } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, policeTag, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, positionDe } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
   report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
@@ -519,6 +519,7 @@ api.post('/tags', auth, (req, res) => {
   // Guerre des quartiers : le tag pèse pour le crew de son auteur ; XP × 1,5
   // dans un quartier que son crew tient déjà
   const turf = onTagPlaced(id, req.player.id, pos[0], pos[2]);
+  if (!turf.bonus) policeTag(req.player.id, turf.quartier, pos[0], pos[2]);
   const xpGain = turf.bonus ? 22 : 15;
 
   // Progression : +15 XP par tag, et la guerre de tags « ROI DU GRAFF »

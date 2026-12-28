@@ -168,6 +168,7 @@ import { creerCiel } from './ui/ciel.js';
 import { createArrivee } from './ui/arrivee.js';
 import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
+import { createPoliceQuartier } from './world/policeQuartier.js';
 import { createQuartiersWar } from './world/quartiersWar.js';
 import { todayLine } from './world/calendar.js';
 import { startI18n } from './i18n.js';
@@ -3013,6 +3014,7 @@ async function boot() {
   ctx.clips = clips;
   const quartiers = createQuartiersWar(ctx, { net, ui, controls });
   ctx.quartiers = quartiers;
+  try { ctx.policeQuartier = createPoliceQuartier(ctx, { net, remotes, controls, quartiers, getMyId: () => myNetId, tracer: (a, b) => weapon.fx.spawnTracer(a, b) }); } catch (e) { console.warn('[police de quartier]', e); }
   // « Aujourd'hui à Lyon » : fêtes du jour et météo, une fois à l'arrivée
   setTimeout(() => { const l = todayLine(ctx); if (l) ui.toast(l); }, 9000);
   net.on('modo', (msg) => ui.toast(String(msg.text ?? '')));
@@ -3459,6 +3461,7 @@ async function boot() {
     spray.update(dt);
     remotes.update();
     police.update(dt);
+    try { ctx.policeQuartier?.update(dt); } catch (e) { ctx.policeQuartier = null; console.warn('[police de quartier]', e); }
     quartiers.update(dt);
     voice.update();
     range.update(dt);
