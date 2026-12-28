@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: voix
+  group: voix-${{ inputs.lot || 'cibles' }} # (deux lots lancés à la fois ne s'annulent plus)
   cancel-in-progress: true
 
 jobs:
