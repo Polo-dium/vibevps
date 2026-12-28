@@ -30,7 +30,7 @@ export function createGarde(ctx, { onHit = null, onCoup = null } = {}) {
   const c = Math.cos(R.yaw), s = Math.sin(R.yaw), monde = (x, z) => [R.x + c * x + s * z, R.z - s * x + c * z]; // (repère de la place : −z = nord)
   // deux postes devant le Roi (au nord), deux cachettes contre le piédestal
   const gens = [['S', -1.7, -5.1], ['V', 1.7, -5.1], ['S', -0.6, 0], ['V', 0.6, 0]].map(([voix, x, z], i) => ({ i, voix, poste: [x, z], renfort: i > 1, pv: PV, etat: 'faction', v: 0, t: 0, phase: i * 2.1, coup: -1, pause: 0 }));
-  let alerte = 0, calme = 0, parle = null, numero = 0, dernier = -1e9, prochainCri = 0, charge = false, ombre = null;
+  let alerte = 0, calme = 0, parle = null, numero = 0, dernier = -1e9, prochainCri = 0, charge = false, hourra = false;
 
   // --- bulle (une seule : un seul parle à la fois) -------------------------------------------------
   const cv = document.createElement('canvas'); cv.width = 768; cv.height = 176; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
@@ -87,7 +87,7 @@ export function createGarde(ctx, { onHit = null, onCoup = null } = {}) {
 
   /** la chasse au régicide, `duree` secondes au plus */
   function alerter(duree = 24) {
-    const t = performance.now() / 1000; if (!charge) charger(); alerte = t + duree; calme = 0; prochainCri = t + 4.2;
+    const t = performance.now() / 1000; if (!charge) charger(); alerte = t + duree; calme = 0; prochainCri = t + 4.2; hourra = true;
     const p = ctx.playerPos(), a = Math.atan2(R.x - p.x, R.z - p.z);
     for (const G of gens) { if (!G.corps || G.etat === 'tombe') continue; G.etat = 'chasse'; G.pause = 0.5 + G.i * 0.25; G.depart = t + (G.renfort ? 1.5 + G.i * 0.35 : 0.7 + G.i * 0.3); if (G.renfort) { const g = G.corps.group, r = a + (G.i === 2 ? 0.55 : -0.55); g.position.set(R.x + Math.sin(r) * 5.4, 0, R.z + Math.cos(r) * 5.4); g.position.y = sol(g.position.x, g.position.z); g.userData.baseY = g.position.y; G.cache = true; } }
     dire('alerte', null, true);
@@ -127,7 +127,7 @@ export function createGarde(ctx, { onHit = null, onCoup = null } = {}) {
     if (!charge) { if (age > 5 && dR < 95 && !ctx.inHiFi) charger(); return; }
     if (parle) { parle.reste -= dt; const g = parle.G.corps.group; bulle.position.set(g.position.x, g.position.y + 2.02, g.position.z); if (parle.son) parle.son.situer(...situation(parle.G)); bulle.visible = p.distanceTo(g.position) < 45; if (parle.reste <= 0 || parle.son?.finie) taire(); }
     if (alerte && (t > alerte || dR > LAISSE || ctx.inHiFi)) finir('seme');
-    if (alerte && t > prochainCri) { dire('course'); prochainCri = t + 5 + Math.random() * 3; }
+    if (alerte && t > prochainCri) { if (dire(hourra ? 'vive' : 'course')) hourra = false; prochainCri = t + (hourra ? 0.6 : 4.5 + Math.random() * 3); } // (d'abord « Vive le Roi ! »)
     if (!alerte && !parle && dR < 11 && performance.now() - dernier > 26000 && age > 12) dire('repos');
     for (const G of gens) {
       if (!G.corps) continue; const g = G.corps.group, q = g.position, dist = Math.hypot(p.x - q.x, p.z - q.z);
