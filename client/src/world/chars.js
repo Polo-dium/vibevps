@@ -65,12 +65,14 @@ function creerChar(ctx, x0, z0, cap0, sol) { // sol : hauteur de la place, tant 
   }
   const dessous = (x, z, marge = 0) => { const p = ctx.playerPos(), dx = x - p.x, dz = z - p.z, c = Math.cos(car.heading), s = Math.sin(car.heading); return Math.abs(dx * c - dz * s) < GABARIT.W + 0.75 + marge && Math.abs(dx * s + dz * c) < GABARIT.L + 1.5 + marge; };
 
+  const projette = (b) => Boolean(ctx.heurts && b?.prendre && !ctx.heurts.recemment(b) && Math.hypot(car.vx, car.vz) > 7);
+
   // ---------- obus
   const obus = []; let matObus = null, geoObus = null;
   function lancer(p, dir, loin, mien) { geoObus ??= new THREE.CylinderGeometry(0.07, 0.02, 3.2, 6).rotateX(-Math.PI / 2); matObus ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.7, 0.5), toneMapped: false }); const m = new THREE.Mesh(geoObus, matObus); m.position.copy(p); m.quaternion.setFromUnitVectors(AVANT, dir); Object.assign(m.userData, { noShadow: true, noCull: true }); ctx.scene.add(m); obus.push({ m, d: dir.clone(), t: 0, reste: loin, mien }); }
   function eclater(p, mien) {
-    ctx.onRocketExplosion?.(p.clone()); const D = p.distanceTo(ctx.camera.position); if (D < 60) audio.explosion?.(1); else audio.explosionLoin?.(Math.max(0.05, 1 - D / 1500), 0); if (!mien) return;
-    toucher(ctx, p, 7, { obus: true }); for (const a of ctx.trafficMoving ?? []) if (a.seg && Math.hypot(a.x - p.x, a.z - p.z) < 6.5 && Math.abs((a.y ?? 0) - p.y) < 6) { const c = { type: a.type, paint: a.paint, x: a.x, y: a.y, z: a.z, yaw: a.ry }; ctx.detruireVoiture?.(a); crepe(c); } for (const c of ctx.ecraserGarees?.(p.x, p.z, 5) ?? []) crepe(c);
+    const sautees = ctx.heurts?.exploser(p) ?? 0; if (!sautees) ctx.onRocketExplosion?.(p.clone()); else ctx.bruit?.(p.x, p.z, 90); const D = p.distanceTo(ctx.camera.position); if (D < 60) audio.explosion?.(1); else audio.explosionLoin?.(Math.max(0.05, 1 - D / 1500), 0); if (!mien) return;
+    toucher(ctx, p, 7, { obus: true }); if (ctx.heurts) return; for (const a of ctx.trafficMoving ?? []) if (a.seg && Math.hypot(a.x - p.x, a.z - p.z) < 6.5 && Math.abs((a.y ?? 0) - p.y) < 6) { const c = { type: a.type, paint: a.paint, x: a.x, y: a.y, z: a.z, yaw: a.ry }; ctx.detruireVoiture?.(a); crepe(c); } for (const c of ctx.ecraserGarees?.(p.x, p.z, 5) ?? []) crepe(c);
   }
   function tirer() {
     if (!car || charge > 0) { if (car) audio.bipVerrou?.(3); return; } charge = RECHARGE; const dir = U.bouche(p1, d1).clone(), o = p1.clone(); let L = ctx.worldHit?.(o, dir, 1400) ?? 1400; for (const t of proches(o, dir, L)) L = Math.min(L, t);
@@ -86,8 +88,10 @@ function creerChar(ctx, x0, z0, cap0, sol) { // sol : hauteur de la place, tant 
     conduire: stepChar,
     /** regard : libre tout autour, la caisse peut tourner dessous */
     regarder(dx, dy) { const k = this.thirdPerson ? 0.0026 : 0.0009; vue.yaw = tourne(vue.yaw - dx * k); vue.pitch = borne(vue.pitch - dy * k, -0.62, 0.42); },
-    /** voiture garée sous les chenilles : écrasée, elle n'arrête plus */
-    ecraser(b) { const o = b.obb; if (!o || !dessous(o[0], o[1])) return false; const c = ctx.ecraserGaree?.(b); if (c) crepe(c); return !!c; },
+    /** voiture garée sous les chenilles : lancé, il la projette d'abord ; rattrapée ou prise au pas, elle est écrasée et n'arrête plus */
+    ecraser(b) { const o = b.obb; if (!o || b.epave || !dessous(o[0], o[1])) return false; if (projette(b)) return false; const c = ctx.heurts && b.prendre ? ctx.heurts.ecraser(b) : ctx.ecraserGaree?.(b); if (c) crepe(c); return !!c; },
+    /** au contact de la caisse (heurts.js) : prise au pas, ou rattrapée après l'avoir projetée, elle finit en crêpe */
+    broyer(b, coincee = false) { if (b.epave || (!coincee && (!ctx.heurts.rattrapee(b) || projette(b)))) return false; const c = ctx.heurts.ecraser(b); if (c) crepe(c); return !!c; },
     poser(dt, p) {
       const v = car, [a, b] = assiette(p.x, p.z, p.y, v.heading), k = 1 - Math.exp(-6 * dt), acc = dt > 0 ? borne((v.speed - (v._v ?? v.speed)) / dt, -14, 14) : 0; v._v = v.speed; v._acc = (v._acc ?? 0) + (acc - (v._acc ?? 0)) * (1 - Math.exp(-5 * dt));
       v.slopePitch += (a - v.slopePitch) * k; v.slopeRoll += (b - v.slopeRoll) * k; const choc = cadre * cadre * 0.05, dir = U.tourelle;
@@ -123,7 +127,8 @@ function creerChar(ctx, x0, z0, cap0, sol) { // sol : hauteur de la place, tant 
     for (let i = obus.length - 1; i >= 0; i--) { const b = obus[i], L = Math.min(b.reste, V_OBUS * dt); b.m.position.addScaledVector(b.d, L); b.reste -= L; if (b.reste > 0) continue; ctx.scene.remove(b.m); obus.splice(i, 1); const loin = b.m.position.distanceTo(ctx.camera.position); if (loin < 1390 || !b.mien) eclater(b.m.position, b.mien); }
     for (let i = epaves.length - 1; i >= 0; i--) if ((epaves[i].t += dt) > 45) { ctx.scene.remove(epaves[i].m); epaves[i].m.dispose(); epaves.splice(i, 1); }
     if (!car) { if (!posee && (tVise -= dt) < 0) { tVise = 1; poseGare(); } gate.x = V.x; gate.z = V.z; gate.y = V.y + 1.4; return; } gate.x = gp.x; gate.z = gp.z; gate.y = undefined;
-    for (const a of ctx.trafficMoving ?? []) if (a.seg && Math.abs(a.y - gp.y) < 2.5 && dessous(a.x, a.z)) { const c = { type: a.type, paint: a.paint, x: a.x, y: a.y, z: a.z, yaw: a.ry }; ctx.detruireVoiture?.(a); crepe(c); }
+    if (ctx.heurts) { for (const b of ctx.traficProche?.(gp, 9) ?? []) if (dessous(b.obb[0], b.obb[1]) && !projette(b)) { const c = ctx.heurts.ecraser(b); if (c) crepe(c); } }
+    else for (const a of ctx.trafficMoving ?? []) if (a.seg && Math.abs(a.y - gp.y) < 2.5 && dessous(a.x, a.z)) { const c = { type: a.type, paint: a.paint, x: a.x, y: a.y, z: a.z, yaw: a.ry }; ctx.detruireVoiture?.(a); crepe(c); }
     // le rond : là où l'obus tomberait
     U.bouche(p1, d1); const D = distVise; regard.copy(p1).addScaledVector(d1, Math.max(20, D - (car.thirdPerson ? 12 : 0))); ecran(regard, rond); const r = charge / RECHARGE; rond.style.setProperty('--k', `${((1 - r) * 360).toFixed(0)}deg`); rond.classList.toggle('pret', !r); hud.classList.toggle('dedans', !car.thirdPerson); U.canonVisible(car.thirdPerson); tour.style.transform = `rotate(${(-U.tourelle * 57.3).toFixed(1)}deg)`;
     if (bouton) { bouton.classList.toggle('pret', !r); bouton.firstElementChild.textContent = r ? `${charge.toFixed(1).replace('.', ',')} s` : 'prêt'; }

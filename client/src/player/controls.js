@@ -336,12 +336,13 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   // le choc est décentré). Les bordures basses (< 35 cm) ne bloquent pas : la
   // résolution verticale fait monter dessus.
   let crashCd = 0;
+  let heurts = null; // voitures qu'on tape (world/heurts.js)
   let casse = null; // { casser, proches, pousser } (world/casse.js)
   // WALL_R, closestOn : forme réelle des obstacles (colShape.js)
   function moveCar(v, dt) {
     const guard = waterGuard && !waterGuard(pos.x, pos.z, pos.y) ? (x, z) => waterGuard(x, z, pos.y) : null;
     const allure = Math.hypot(v.vx, v.vz), libres = v.ecraser ? activeColliders.filter((b) => !(b.car && v.ecraser(b))) : activeColliders;
-    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse ? [...libres, ...casse.proches(pos)] : libres, guard, undefined, v.char && casse ? (b, w, p) => 0.2 * casse.casser(b, { ...w, vx: w.vx * 2.5, vz: w.vz * 2.5 }, p) : casse?.casser); // (un char couche arbres et mobilier sans presque ralentir)
+    const { impact, touche, voiture } = avancerCaisse(v, dt, pos, casse || heurts ? [...libres, ...(casse?.proches(pos) ?? []), ...(heurts?.proches(pos) ?? [])] : libres, guard, undefined, v.char && casse ? (b, w, p) => 0.2 * casse.casser(b, { ...w, vx: w.vx * 2.5, vz: w.vz * 2.5 }, p) : casse?.casser, heurts?.heurter); // (un char couche arbres et mobilier sans presque ralentir)
     casse?.pousser(v, pos);
     if (touche) hitWall = true;
     // filet : jamais dans le lit du fleuve en voiture — on revient au dernier point sec
@@ -1167,6 +1168,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     jumpHeld() { return keys.has('Space') || jumpTouchHeld; },
     setJumpHeld(on) { jumpTouchHeld = !!on; },
     setCasse(c) { casse = c; },
+    setHeurts(h) { heurts = h; },
     // Entrer/sortir du mode véhicule ({ heading, speed, onHorn, onCrash })
     setVehicle(v) {
       if (vehicle?.plane) vehicle.trigger = false;

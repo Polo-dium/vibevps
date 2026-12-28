@@ -109,7 +109,7 @@ export function withMatiere(mat, name, opts = {}) {
   const mask = opts.mask ?? '1.0';
   const f = (v) => Number(v).toFixed(3);
   const prev = mat.userData.shaderPatch;
-  const key = (mat.userData.shaderPatchKey ?? 'm') + '|mat-' + L.map((l) => l.name).join('+') + (wall ? '|mur' : '');
+  const key = (mat.userData.shaderPatchKey ?? 'm') + '|mat-' + L.map((l) => l.name).join('+') + (wall ? '|mur' : '') + (opts.local ? '|loc' : '');
   const patch = (sh) => {
     prev?.(sh);
     L.forEach((l, i) => {
@@ -138,7 +138,7 @@ export function withMatiere(mat, name, opts = {}) {
   #ifdef USE_INSTANCING
     mwp = instanceMatrix * mwp;
   #endif
-  vMatP = (modelMatrix * mwp).xyz;
+  vMatP = ${opts.local ? 'mwp.xyz' : '(modelMatrix * mwp).xyz'};
   vMatN = mat3(modelMatrix) * objectNormal;
   vMatD = -mvPosition.z;
 }`);

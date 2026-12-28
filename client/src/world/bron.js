@@ -17,11 +17,16 @@ import { EN } from '../i18n.js';
 const T = (fr, en) => (EN ? en : fr);
 const paires = (p) => { const o = []; for (let i = 0; i < p.length; i += 2) o.push([p[i], p[i + 1]]); return o; };
 
+// Repère de l'aérodrome : à 9 km de l'origine, une position monde interpolée dans le shader saute de 1,6 mm en moyenne
+// (jusqu'à 10) d'une image à l'autre, soit plusieurs pixels au ras du sol : le bitume GLISSAIT sous les pieds
+// (client/banc-sol.html). Sommets et motifs partent donc d'ici, la grande translation se fait en double : 0,05 mm.
+const ORI = [8487, Y, 3000];
+
 export function createBron(ctx, { renderer, scene, camera, cible, qualite }) {
   if (!ctx.airport?.bron) return null;
   const C = { etat: 'repos', erreur: null, ms: 0, triangles: 0 }, G = new THREE.Group(); G.name = 'bron'; Object.assign(G.userData, { noCull: true, noTile: true }); scene.add(G); G.visible = false;
   const file = [], vus = new Set(); let attente = false, J = null;
-  const mettre = (o, nom, ombre = false) => { o.name = `bron-${nom}`; Object.assign(o.userData, { noCull: true, noTile: true, noSeason: true }); if (!ombre) o.userData.noShadow = true; o.castShadow = ombre; o.receiveShadow = true; const g = o.geometry; C.triangles += ((g.index?.count ?? g.attributes.position.count) / 3) * (o.count ?? 1); file.push(o); return o; };
+  const mettre = (o, nom, ombre = false) => { if (o.isMesh && !o.isInstancedMesh && !o.position.lengthSq()) { o.geometry.translate(-ORI[0], -ORI[1], -ORI[2]); o.geometry.computeBoundingSphere(); o.position.set(...ORI); } o.name = `bron-${nom}`; Object.assign(o.userData, { noCull: true, noTile: true, noSeason: true }); if (!ombre) o.userData.noShadow = true; o.castShadow = ombre; o.receiveShadow = true; const g = o.geometry; C.triangles += ((g.index?.count ?? g.attributes.position.count) / 3) * (o.count ?? 1); file.push(o); return o; };
   C.loin = (p) => Math.hypot(p.x - PLACES.arrivee[0], p.z - PLACES.arrivee[1]);
   C.borner = (p) => { const q = borner(p.x, p.z); if (!q) return false; p.x = q[0]; p.z = q[1]; return true; };
 
@@ -46,18 +51,18 @@ export function createBron(ctx, { renderer, scene, camera, cible, qualite }) {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), H = ctx.couronne.uniformesPhoto();
     m.userData.shaderPatch = (sh) => {
       Object.assign(sh.uniforms, ctx.couronne.uniformesBron(), H);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBr;').replace('#include <project_vertex>', '#include <project_vertex>\nvBr = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBr;').replace('#include <project_vertex>', '#include <project_vertex>\nvBr = transformed.xz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vBr; uniform sampler2D uCBron; uniform vec4 uCBr; uniform float uCNuit, uCHiver; ${ctx.couronne.glslTon}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           { // bitume : gris un peu bleuté, taches et reprises de la photo, joints des dalles (7,5 m)
-            vec3 b = texture2D(uCBron, (vBr - uCBr.xy) / uCBr.zw).rgb; float l = dot(b, vec3(0.3, 0.6, 0.1));
+            vec3 b = texture2D(uCBron, (vBr - (uCBr.xy - vec2(${ORI[0].toFixed(1)}, ${ORI[2].toFixed(1)}))) / uCBr.zw).rgb; float l = dot(b, vec3(0.3, 0.6, 0.1));
             vec3 c = mix(vec3(0.115, 0.118, 0.122), vec3(l) * vec3(0.96, 0.98, 1.0), 0.62);
             vec2 j = abs(fract(vec2(dot(vBr, vec2(${AXE[0]}, ${AXE[1]})), dot(vBr, vec2(${AXE[1]}, ${-AXE[0]}))) / 7.5) - 0.5) * 7.5; float px = max(length(dFdx(vBr)), length(dFdy(vBr)));
             c *= 1.0 - 0.35 * smoothstep(3.70, 3.735, max(j.x, j.y)) * (1.0 - smoothstep(0.03, 0.14, px));
             diffuseColor.rgb = c * mix(1.0, 0.40, uCNuit);
           }`);
     };
-    m.userData.shaderPatchKey = 'bron-sol'; withMatiere(m, 'asphalte', { size: 3, bump: 0.5, chroma: 0, far: 60 }); if (m.onBeforeCompile !== m.userData.shaderPatch) { m.onBeforeCompile = m.userData.shaderPatch; m.customProgramCacheKey = () => m.userData.shaderPatchKey; }
+    m.userData.shaderPatchKey = 'bron-sol'; withMatiere(m, 'asphalte', { size: 3, bump: 0.5, chroma: 0, far: 60, local: true }); if (m.onBeforeCompile !== m.userData.shaderPatch) { m.onBeforeCompile = m.userData.shaderPatch; m.customProgramCacheKey = () => m.userData.shaderPatchKey; }
     mettre(new THREE.Mesh(plat(J.piste.map(([p, ...t]) => polygone(p, t)), Y + 0.03), m), 'revetement'); yield;
 
     // ---------- piste 16/34 : bords, axe, seuils, zones de toucher ; chiffres

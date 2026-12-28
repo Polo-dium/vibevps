@@ -42,9 +42,18 @@ function exposer(ctx, o) {
   if (!trouve) return null;
 
   const anchor = { position: new THREE.Vector3() };
+  // tapée, ou visée par un obus (heurts.js)
+  let absente = false; const chez = [];
+  const prendre = () => {
+    if (car || absente) return null; if (!chez.length) chez.push(V.x, V.z, V.y, V.yaw); gate.x = gate.z = 1e9;
+    const bouger = (x, y, z, yaw, pitch, roll) => { Object.assign(V, { x, y, z, yaw, pitch, roll }); for (const g of [rig?.group, loin]) if (g) { poser(g); g.updateMatrix(); g.updateMatrixWorld(true); } };
+    return { type: TYPE, paint: o.teinte, pitch: V.pitch, roll: V.roll, chez, bouger, poser(b) { V.box = b; timer = 0; }, modele: () => loin,
+      cacher() { absente = true; V.box = null; if (rig) rig.group.visible = false; if (loin) loin.visible = false; },
+      revenir() { [V.x, V.z, V.y, V.yaw] = chez; absente = false; timer = 0; garer(); } };
+  };
   const boite = () => {
     const s = Math.abs(Math.sin(V.yaw)), c = Math.abs(Math.cos(V.yaw)), ex = s * hl + c * hw, ez = c * hl + s * hw;
-    return { minX: V.x - ex, maxX: V.x + ex, minZ: V.z - ez, maxZ: V.z + ez, minY: V.y, maxY: V.y + S.roof[2] - 0.06, car: true, obb: [V.x, V.z, V.yaw, hl, hw] };
+    return { minX: V.x - ex, maxX: V.x + ex, minZ: V.z - ez, maxZ: V.z + ez, minY: V.y, maxY: V.y + S.roof[2] - 0.06, car: true, obb: [V.x, V.z, V.yaw, hl, hw], prendre };
   };
   let rig = null, loin = null, car = null, timer = 0, age = 0, manque = false;
   const poser = (g) => { g.position.set(V.x, V.y, V.z); g.rotation.set(V.pitch, V.yaw, V.roll, 'YXZ'); };
@@ -71,6 +80,7 @@ function exposer(ctx, o) {
     x: V.x, z: V.z, y: V.y + 0.9, r: 3.4, label: `E — Prendre ${o.nom}`, // (POI et invite d'accord)
     action: () => {
       if (car) { sortir(true); return; }
+      if (absente || V.box?.corps) return;
       if (ctx.isDriving?.()) return;
       ctx.colliders.remove?.(V.box);
       ctx.rangerArme?.();
@@ -112,7 +122,7 @@ function exposer(ctx, o) {
     if (!g.visible || d > 60) return;
     amiT += dt;
     const c = Math.cos(V.yaw), s = Math.sin(V.yaw), X = V.x + c * 1.75 - s * 0.5, Z = V.z - s * 1.75 - c * 0.5;
-    if (ami.x !== X || ami.z !== Z) { ami.x = X; ami.z = Z; g.position.set(X, H(X, Z, V.y), Z); g.userData.baseY = g.position.y; g.rotation.y = V.yaw - 0.5; }
+    if (!V.box?.corps && !absente && (ami.x !== X || ami.z !== Z)) { ami.x = X; ami.z = Z; g.position.set(X, H(X, Z, V.y), Z); g.userData.baseY = g.position.y; g.rotation.y = V.yaw - 0.5; }
     g.userData.clip = ['wait', 'look', null][Math.floor(amiT / 11) % 3];
     ami.a.animate(amiT, 0);
   };
@@ -130,6 +140,7 @@ function exposer(ctx, o) {
     timer -= dt;
     if (timer > 0) return;
     timer = 0.25;
+    if (absente) { gate.x = gate.z = 1e9; return; }
     gate.x = V.x; gate.z = V.z; gate.y = V.y + 0.9;
     const d = Math.hypot(V.x - p.x, V.z - p.z, V.y - p.y);
     // (la version lointaine d'abord : 0,7 Mo, elle tient la place en attendant l'autre)

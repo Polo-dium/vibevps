@@ -3,7 +3,7 @@ import { surCourse } from './routeFermee.js';
 import { roadHalf } from './roadfit.js';
 import { detail } from '../render/detail.js';
 import { carGeometry, carSpec, carEye, makeCarMaterial, takeSharedRig, DRIVE_HELP } from './carModels.js';
-import { lodInstances } from '../render/instlod.js';
+import { deplacerInstance, lodInstances } from '../render/instlod.js';
 import { MAP } from './mapScale.js';
 import { roadPose } from './roadPose.js';
 
@@ -109,13 +109,14 @@ export function createParkedCars(ctx, roads) {
     return false;
   };
   const lists = new Map();
+  let prendre = null; // (posé sur chaque obstacle, world/heurts.js ; donné par driveAnyParked)
   const placed = (ctx.parkedCars = []); // (lu aussi par les contrôles de concordance des voies)
   const carBox = (c) => {
     const S = carSpec(c.type), hl = S.L / 2 + 0.07, hw = S.W / 2;
     const ex = Math.abs(Math.sin(c.yaw)) * hl + Math.abs(Math.cos(c.yaw)) * hw;
     const ez = Math.abs(Math.cos(c.yaw)) * hl + Math.abs(Math.sin(c.yaw)) * hw;
     return { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, minY: c.y, maxY: c.y + (S.roof ? S.roof[2] : 1.35), car: true,
-      obb: [c.x, c.z, c.yaw, hl, hw] }; // forme tournée (moveCar)
+      obb: [c.x, c.z, c.yaw, hl, hw], prendre: (b) => prendre?.(b) ?? null }; // forme tournée (moveCar)
   };
   // sol de la rue (pas un tablier au-dessus, pas une dalle) : solY au niveau de la rue
   const groundAt = (x, z) => {
@@ -188,7 +189,7 @@ export function createParkedCars(ctx, roads) {
     }
   }
   console.log(`🚗 Voitures garées : ${total}`);
-  driveAnyParked(ctx, placed, lods, carBox);
+  prendre = driveAnyParked(ctx, placed, lods, carBox);
   return { total };
 }
 
@@ -223,6 +224,15 @@ function driveAnyParked(ctx, placed, lods, carBox) {
   const retirer = (c) => { unfile(c); ctx.colliders.remove?.(c.box); setRef(c, 0, -60, 0, 0); if (near === c) near = null; return { type: c.type, paint: c.paint, x: c.x, y: c.y, z: c.z, yaw: c.yaw }; };
   ctx.ecraserGaree = (b) => { const c = (grid.get(gk((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2)) ?? []).find((k) => k.box === b); return c ? retirer(c) : null; };
   ctx.ecraserGarees = (x, z, r) => { const l = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of [...(grid.get(gk(x + i * CELL, z + j * CELL)) ?? [])]) if (Math.hypot(c.x - x, c.z - z) < r) l.push(retirer(c)); return l; };
+  // tapée ou visée par un obus (heurts.js) : elle quitte l'index le temps de bouger
+  const poignee = (c) => {
+    unfile(c); if (near === c) { near = null; gate.x = gate.z = 1e9; } c.chez ??= [c.x, c.z, c.y, c.yaw, c.pitch, c.roll];
+    const bouger = (x, y, z, yaw, pitch, roll) => { m4.compose(v.set(x, y, z), q.setFromEuler(eu.set(pitch, yaw, roll, 'YXZ')), one); for (const e of lods.get(c.type)) deplacerInstance(e.im, c.i, m4); };
+    return { type: c.type, paint: c.paint, pitch: c.pitch, roll: c.roll, chez: c.chez, bouger,
+      poser(b, o) { c.x = o.x; c.y = o.y; c.z = o.z; c.yaw = o.yaw; c.pitch = o.pitch; c.roll = o.roll; c.box = b; setRef(c, c.x, c.y, c.z, c.yaw, c.pitch, c.roll); file(c); },
+      cacher() { bouger(0, -60, 0, 0, 0, 0); },
+      revenir() { [c.x, c.z, c.y, c.yaw, c.pitch, c.roll] = c.chez; setRef(c, c.x, c.y, c.z, c.yaw, c.pitch, c.roll); ctx.colliders.push(c.box = carBox(c)); file(c); } };
+  };
   let near = null, cur = null, car = null;
   const anchor = { position: new THREE.Vector3() };
   const gate = {
@@ -298,6 +308,7 @@ function driveAnyParked(ctx, placed, lods, carBox) {
       gate.label = `E — Prendre ${NAME[near.type] ?? 'la voiture'}`;
     } else { gate.x = 1e9; gate.z = 1e9; }
   });
+  return (b) => { const [x, z] = b.obb, c = (grid.get(gk(x, z)) ?? []).find((k) => k.box === b); return c ? poignee(c) : null; };
 }
 
 // Bellecour (place tournée) : pas de stationnement sur la place elle-même
