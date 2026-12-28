@@ -937,7 +937,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     avancer(bond, dt, onGround);
     const course = MOVE_SPEED * (state.moveScale ?? 1), enVol = !onGround && active && !diving && !downed;
     const plane = enVol && planer(vel, yaw, strafe, fwd, course, dt);
-    const garde = plane || (enVol && bond.n > 0 && fwd > -0.3) || (onGround && active && slide <= 0 && !crouched && enSuspens(bond) && Math.hypot(vel.x, vel.z) > course * 0.7 && fwd > -0.3 && (fwd || strafe));
+    const garde = plane || (enVol && bond.n > 0 && fwd > -0.3) || (onGround && active && slide <= 0 && !crouched && enSuspens(bond) && Math.hypot(vel.x, vel.z) > course * 0.7 && fwd > -0.3 && (fwd || strafe || bond.appui <= AVANT)); // (touches relâchées une image ou deux à l'impact : l'élan reste)
     const k = garde ? 0 : 1 - Math.exp(-ACCEL * (onGround ? 1 : 0.3) * dt);
     if (slide > 0) {
       slide -= dt;
