@@ -6,7 +6,7 @@ import sys,os,numpy as np
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from meshy import Modele
 SRC,OUT=sys.argv[1:3]; S=3.0
-M=Modele(SRC,lambda v:np.c_[v[:,2],v[:,1]+.952,-v[:,0]]*S); tout=np.ones(len(M.F),bool)
+M=Modele(SRC,lambda v:np.c_[v[:,2],v[:,1]+.952,-v[:,0]]*S); tout=M.C[:,1]>.12 # (sans la plaque de bronze : le jeu la pose à part, le cheval peut se cabrer)
 def bronze(p,q,mr): # patine : plus brune en creux et en haut, coulures vertes dans les plis bas ; le métal reste mat
     q=q*np.array([1.12,1.08,.98]); o=mr.copy(); o[:,0]=255; o[:,1]=np.clip(o[:,1],95,190); return q,o
 M.cuire(tout,30000,2048,'louis',OUT,pts=8000000,part=.0005,ep=.02,cout=3,retouche=bronze)

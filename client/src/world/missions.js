@@ -233,7 +233,7 @@ const TALKERS = [
       'Ça monte sec, Fourvière ! Heureusement que la ficelle est là.'],
   },
   {
-    id: 'supporter', poi: 'roi', avatar: 'sports_male_01', title: 'Kévin, supporter de l’OL', emoji: '⚽', short: 'Kévin',
+    id: 'supporter', poi: 'roi', loin: 10 /* (hors des chaînes du Roi) */, avatar: 'sports_male_01', title: 'Kévin, supporter de l’OL', emoji: '⚽', short: 'Kévin',
     look: { shirt: 0xf2f2f2, pants: 0x1d3c8f, skin: 0xc68e63, hair: 0x111111, style: 'casquette', fem: false, veste: false, jupe: false, barbe: false },
     lines: ['Allez l’OL, allez allez l’OL !', 'Les Verts ? Connais pas. À Lyon on est rouge et bleu.',
       'Le Groupama Stadium, quand ça chante, ça fait trembler Décines !'],
@@ -259,7 +259,7 @@ export function createTalkers(ctx) {
       if (!poi) continue;
       // Une place libre près du lieu : spirale déterministe (pas de hasard)
       let spot = null;
-      for (let r = 4; r <= 22 && !spot; r += 2) {
+      for (let r = T.loin ?? 4; r <= 22 && !spot; r += 2) {
         for (let k = 0; k < 12; k++) {
           const a = (k / 12) * Math.PI * 2 + r * 0.37;
           const x = poi.x + Math.cos(a) * r, z = poi.z + Math.sin(a) * r;

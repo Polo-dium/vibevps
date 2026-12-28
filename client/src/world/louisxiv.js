@@ -38,13 +38,13 @@ export function statueLouisXIV({ apres = null } = {}) {
   return g;
 }
 
-/** marbre clair veiné, blocs à joints fins (2 m par image) */
+/** marbre clair veiné, raccordé bord à bord (2 m par image) */
 let marbre = null;
 function textureMarbre() {
   if (marbre) return marbre;
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), r = makeRand(1825);
   x.fillStyle = '#d9d4c8'; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 260; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); const cl = r() < 0.5 ? '255,252,244' : '150,146,140'; g.addColorStop(0, `rgba(${cl},0.09)`); g.addColorStop(1, `rgba(${cl},0)`); x.save(); x.translate(r() * S, r() * S); x.scale(20 + r() * 80, 12 + r() * 46); x.fillStyle = g; x.fillRect(-1, -1, 2, 2); x.restore(); }
+  for (let i = 0; i < 260; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); const cl = r() < 0.5 ? '255,252,244' : '150,146,140'; g.addColorStop(0, `rgba(${cl},0.08)`); g.addColorStop(1, `rgba(${cl},0)`); const X = r() * S, Y = r() * S, a = 20 + r() * 80, b = 12 + r() * 46; for (const i of [-S, 0, S]) for (const j of [-S, 0, S]) { if (X + i < -a || X + i > S + a || Y + j < -b || Y + j > S + b) continue; x.save(); x.translate(X + i, Y + j); x.scale(a, b); x.fillStyle = g; x.fillRect(-1, -1, 2, 2); x.restore(); } }
   for (let i = 0; i < 26; i++) { let px = r() * S, py = r() * S, a = r() * 6.28; x.strokeStyle = `rgba(112,108,106,${0.08 + r() * 0.17})`; x.lineWidth = 0.6 + r() * 1.5; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 14; k++) { a += (r() - 0.5) * 0.9; px += Math.cos(a) * 16; py += Math.sin(a) * 16; x.lineTo(px, py); } x.stroke(); }
   marbre = new THREE.CanvasTexture(c); marbre.colorSpace = THREE.SRGBColorSpace; marbre.wrapS = marbre.wrapT = THREE.RepeatWrapping; marbre.anisotropy = 4; return marbre;
 }
@@ -110,6 +110,7 @@ export function piedestalLouisXIV({ bornes = true } = {}) {
     L.push(cadre(1.75, PH).rotateY(s * Math.PI / 2).translate(s * HX, PY, 0));
   }
   const corps = new THREE.Mesh(mergeGeometries(L.map((q) => (q.index ? q.toNonIndexed() : q))), mat); corps.name = 'piedestal-marbre'; corps.castShadow = corps.receiveShadow = true; g.add(corps);
+  const pied = new THREE.Mesh(new THREE.BoxGeometry(4.34, 0.13, 2.0).translate(0, HAUT_PIEDESTAL + 0.065, 0), new THREE.MeshLambertMaterial({ color: 0x4a4a3c })); pied.name = 'louis-xiv-plaque'; pied.castShadow = pied.receiveShadow = true; g.add(pied);
   const nom = new THREE.MeshLambertMaterial({ map: dore('LOUIS XIV'), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, emissive: 0x2a1f08 });
   const noms = new THREE.Mesh(mergeGeometries([0, Math.PI].map((a) => new THREE.PlaneGeometry(3.3, 0.62).translate(0, PY, HZ + 0.006).rotateY(a))), nom); noms.name = 'louis-xiv-nom'; noms.userData.noShadow = true; g.add(noms);
   if (bornes) {

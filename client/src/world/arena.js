@@ -384,12 +384,13 @@ export function buildBellecourArena(ctx, group, OFFSET) {
     }
   }
 
-  // --- Louis XIV, sculpté (world/statue.js), sur son socle -----------------
+  // --- Louis XIV, bronze de Polo (world/louisxiv.js), sur son socle -----------------
   put(box(9.4, 0.5, 7.4, 0xc9c1ae), 0, 0.25, 0);
   put(box(8.6, 0.5, 6.6, 0xd3ccb9), 0, 0.75, 0);
   put(box(7.2, 2.9, 5.2, 0xbdb49e), 0, 2.45, 0);
   put(box(6.6, 0.12, 4.6, 0xa9a08b), 0, 2.45, 0.34);
   put(box(7.9, 0.4, 5.9, 0xd3ccb9), 0, 4.1, 0);
+  put(box(4.34, 0.13, 2.0, 0x4a4a3c), 0, 4.365, 0);
   const king = statueLouisXIV();
   king.position.set(0, 4.3, 0);
   group.add(king);
