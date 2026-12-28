@@ -224,6 +224,7 @@ s = section('📻 Radios de Vibe Lyon', 'Les morceaux de Polo, rangés par stati
   arrets.push(() => { el?.pause(); enCours?.classList.remove('on'); enCours = null; });
   for (const [nom, hz] of [['🔊 franc', 18000], ['🚗 vitres fermées', 1500], ['🧱 murs', 260]]) bouton(s, nom, () => { coupe = hz; if (filtre) filtre.frequency.value = hz; });
   for (const st of STATIONS) {
+    if (!st.titres.length) continue;
     const d = section(`${st.emoji} ${st.nom} — ${st.genre}`);
     for (const [titre, fichier] of st.titres) bouton(d, titre, (b) => jouer(b, fichier));
   }

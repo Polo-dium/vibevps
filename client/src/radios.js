@@ -1,4 +1,4 @@
-// LES RADIOS DE VIBE LYON (22/12/2026) : dix stations, une par style, avec les
+// LES RADIOS DE VIBE LYON (22/12/2026) : neuf stations à l'antenne, une par style, avec les
 // morceaux Suno de Polo (public/radios, 112 kb/s, tous ramenés à -15,5 LUFS).
 // Module PUR (tools/test-radios.mjs). Chaque station tourne en boucle sur
 // `Date.now()` : à un instant donné, tout le monde entend le même titre au
@@ -18,13 +18,8 @@ export const STATIONS = [
       ["Quai désert", '23-quai-desert.mp3', 192.7],
     ],
   },
-  {
-    n: 2, id: 'presquile', nom: "Presqu'île", emoji: '🎤', genre: "rap français",
-    titres: [
-      ["Métro D", '24-metro-d.mp3', 183.5],
-      ["Appel manqué", '26-appel-manque.mp3', 167.6],
-      ["Minuit Bellecour", '28-minuit-bellecour.mp3', 149.6],
-    ],
+  { // retirée des ondes (28/12/2026, demande de Polo : plus de rap). Le rang reste : c'est un code réseau.
+    n: 2, id: 'presquile', nom: "Presqu'île", emoji: '🎤', genre: "hors antenne", titres: [],
   },
   {
     n: 3, id: 'bouchon', nom: "Le Bouchon", emoji: '🎻', genre: "jazz manouche",
@@ -109,11 +104,14 @@ export const STATIONS = [
 export const BLANC = 1.6; // silence entre deux titres (s)
 export const MUS_RADIO = 4; // codes `mus` 1 à 4 : anciennes boucles de l'enceinte
 export const stationDe = (n) => STATIONS[n - 1] ?? null;
+export const enAntenne = (n) => !!stationDe(n)?.titres.length;
+/** la station d'après sur le poste, en sautant celles qui n'émettent plus */
+export function stationApres(n) { do n = (n % STATIONS.length) + 1; while (!enAntenne(n)); return n; }
 
 // Titre en cours d'une station : { titre, file, t (s), joue }
 export function enOnde(n, now = Date.now()) {
   const st = stationDe(n);
-  if (!st) return null;
+  if (!st?.titres.length) return null; // (station retirée : silence, même demandée par un ancien client)
   let tour = 0;
   for (const x of st.titres) tour += x[2] + BLANC;
   // décalage par station : elles ne changent pas toutes de titre ensemble
@@ -132,8 +130,8 @@ export function hachage(a, b = 0) {
 }
 
 // Station par défaut selon le lieu (colonne « Lieu dans le jeu » du tableau)
-const VOITURE_JOUR = [2, 7, 6, 5, 9, 2, 7];
-const VOITURE_NUIT = [1, 1, 2, 6, 1, 5];
+const VOITURE_JOUR = [1, 7, 6, 5, 9, 6, 7];
+const VOITURE_NUIT = [1, 1, 7, 6, 1, 5];
 const BAR_JOUR = [3, 9, 7, 5, 3];
 const BAR_NUIT = [4, 3, 4, 5];
 export function stationVoiture(graine, { nuit = false, montagne = false } = {}) {

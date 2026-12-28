@@ -1,5 +1,5 @@
 import { creerPoste } from '../radioSource.js';
-import { STATIONS, MUS_RADIO, stationDe, stationVoiture, stationBar, hachage, enOnde } from '../radios.js';
+import { STATIONS, MUS_RADIO, stationDe, stationVoiture, stationBar, hachage, enOnde, enAntenne, stationApres } from '../radios.js';
 import { lyonXZ } from './squares.js';
 
 // LES RADIOS DANS LE JEU (22/12/2026, demande de Polo) :
@@ -24,7 +24,7 @@ const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch { /* stocka
 export function createRadiosVille(ctx, { controls, state, env, ville, parle: enTrainDeParler }) {
   const moi = creerPoste(), auto = creerPoste(), lieu = creerPoste();
   // `lyon_radio` : station choisie, '0' = coupée ; `lyon_radio_avant` : celle d'avant la coupure
-  const valide = (v) => (+v >= 1 && +v <= STATIONS.length ? +v : null);
+  const valide = (v) => (enAntenne(+v) ? +v : null);
   let coupee = lire('lyon_radio') === '0', choix = valide(lire('lyon_radio')) ?? valide(lire('lyon_radio_avant')); // null = station de la voiture
   const retenir = () => { ecrire('lyon_radio', coupee ? '0' : String(choix ?? '')); ecrire('lyon_radio_avant', String(choix ?? '')); document.body.classList.toggle('radio-coupee', coupee); };
   document.body.classList.toggle('radio-coupee', coupee);
@@ -75,7 +75,7 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
     const v = enVoiture();
     if (!v) return false;
     if (coupee) return basculer();
-    choix = (maStation % STATIONS.length) + 1;
+    choix = stationApres(maStation);
     return mettre(v, true);
   }
   // Couper / remettre, tout de suite
