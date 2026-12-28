@@ -27,7 +27,7 @@ export const CROWD_PLUS = {
 const isFem = (name) => /female/.test(name);
 // Hors palier Élevé, on s'en tient à 3 femmes + 3 hommes (+ Lucie et
 // Kévin) : un autre nom est ramené au plus proche de ce jeu (même sexe)
-const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'sports_male_01', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge', 'soldat']); // (05 : Monsieur Gaspard)
+const LIGHT = new Set([...CROWD.f.slice(0, 4), ...CROWD.m.slice(0, 4), 'business_female_01', 'male_adult_10', 'military_male_02', 'female_adult_12', 'male_adult_11', 'male_adult_05', 'pilote_azur', 'pilote_rouge', 'soldat']); // (05 : Monsieur Gaspard)
 /** un PNJ à nom garde son visage à tous les paliers (hors Bas) */
 export const garderVisage = (name) => { LIGHT.add(name); return name; };
 function pickName(name) {
@@ -199,14 +199,6 @@ function loadModel(name) {
           if (o.material.length === 1) o.material = o.material[0];
         }
       });
-      // Kévin, supporter : l'avatar d'origine est un nageur torse nu → un maillot blanc à manches rouge et bleue
-      // (les os voisins d'abord ensemble, puis chaque pièce par-dessus : aucune couture de peau nue)
-      if (name === 'sports_male_01') {
-        try {
-          for (const [os, teinte] of [[/Foot|Toe/i, 'rgba(34,34,38,0.96)'], [/Pelvis|Thigh|Spine/i, 'rgba(22,38,84,0.95)'], [/Spine|Clavicle|UpperArm/i, 'rgba(240,240,236,0.95)'],
-            [/L_UpperArm/i, 'rgba(196,30,42,0.95)'], [/R_UpperArm/i, 'rgba(24,62,150,0.95)']]) ganter(g.scene, os, teinte);
-        } catch { /* tant pis */ }
-      }
       if (PLAYER_CAST.includes(name) && name !== 'soldat') { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));

@@ -24,10 +24,10 @@ const HYST = 60; // marge anti-clignotement à la frontière
 // (n draw calls) part plus tôt, en 1/√n : un stand de 46 pièces de 9 m à
 // ~375 m. En avion, c'était ~800 draw calls de petit décor jusqu'à 2 km.
 // Plancher à 150 m.
-const sizeView = (view, r, n = 1) =>
-  Math.min(view, Math.max(150, r * 100 * Math.max(0.35, Math.min(1, Math.sqrt(8 / Math.max(1, n))))));
+const sizeView = (view, r, n = 1, k = 1) =>
+  Math.min(view, Math.max(150 * Math.max(k, 0.6), r * 100 * k * Math.max(0.35, Math.min(1, Math.sqrt(8 / Math.max(1, n))))));
 
-export function createDistanceCuller(scene, playerPos) {
+export function createDistanceCuller(scene, playerPos, part = () => 1) { // (part : render/allure.js)
   const items = [];
   const box = new THREE.Box3();
   const sphere = new THREE.Sphere();
@@ -92,12 +92,12 @@ export function createDistanceCuller(scene, playerPos) {
     }
     const p = playerPos();
     if (!p) return;
-    const view0 = viewDistance ?? 99999;
+    const view0 = viewDistance ?? 99999, k = part() ?? 1;
     for (const it of items) {
       const cx = it.o.matrixWorld.elements[12] + it.ox;
       const cz = it.o.matrixWorld.elements[14] + it.oz;
       const d = Math.hypot(cx - p.x, cz - p.z, ecartHauteur(vol.h, p.y, it.o.matrixWorld.elements[13] + it.oy)) - it.r;
-      const view = sizeView(view0, it.r, it.n);
+      const view = sizeView(view0, it.r, it.n, k);
       if (d > view + HYST) {
         if (it.o.visible) { it.o.visible = false; it.owned = true; }
       } else if (d < view && it.owned) {
@@ -120,7 +120,7 @@ export function createDistanceCuller(scene, playerPos) {
       const cx = it.o.matrixWorld.elements[12] + it.ox;
       const cz = it.o.matrixWorld.elements[14] + it.oz;
       const d = Math.hypot(cx - p.x, cz - p.z) - it.r;
-      const v = sizeView(view, it.r, it.n);
+      const v = sizeView(view, it.r, it.n, part() ?? 1);
       if (d < v) {
         faute++;
         pireEcart = Math.max(pireEcart, v - d);

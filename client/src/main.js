@@ -87,11 +87,13 @@ import { applySeason } from './world/seasons.js';
 import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
 import { createDistanceCuller, createHautVol } from './world/culling.js';
 import { limiteGpu, definitionTenable } from './render/definition.js';
+import { rapide, porteeSuivante, partDecor, PORTEE_MIN_VITE } from './render/allure.js';
+import { creerBascule } from './render/basculePalier.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
 import { createCasse } from './world/casse.js';
 import { createHeurts } from './world/heurts.js';
-import { updateInstanceLods, lodEntries, porteeAuSol } from './render/instlod.js';
+import { updateInstanceLods, lodEntries, porteeAuSol, masquerVides } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
 import { createHiFi } from './world/hifi.js';
@@ -259,6 +261,7 @@ async function boot() {
       // autoroute sous le centre d'échanges de Perrache, voies sous la halle
       // de la gare (couverts.js) — elles perdent `t`
       if (data?.buildings) console.info('🚧 Voies couvertes', JSON.stringify(markCouverts(data)));
+      if (data?.roads) data.tunnelsRoute = data.roads.filter((r) => r.t && r.m); // (celui de Fourvière est bâti : tunnelFourviere.js)
       if (data?.roads) data.roads = data.roads.filter((r) => !r.t);
       chronoMark('carte reçue');
       loading.set(data ? 'La carte du Grand Lyon est arrivée…' : 'Plan B : Lyon procédural…', 62);
@@ -555,6 +558,7 @@ async function boot() {
   // départ, portée complète d'emblée.
   let viewCap = null;
   const VOL_PORTEE = Number(new URLSearchParams(location.search).get('vol')) || 1000, SOL_PORTEE = Number(new URLSearchParams(location.search).get('sol')) || 1700; // (?vol= ?sol= : essais)
+  let solK = IS_TOUCH ? 0.8 : 1; // part de la portée gardée AU SOL au palier Élevé (render/allure.js) : elle ne bougeait jamais, bornée par SOL_PORTEE avant viewScale
   let volK = 1; // part de la portée gardée en avion : resserrée quand c'est le processeur qui peine, la ville légère prend la suite
   let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
@@ -573,7 +577,7 @@ async function boot() {
     // VILLE LÉGÈRE (couronne.js, lyonLoin.js) : au-delà de la portée il y a de nouveau une ville, on peut
     // donc raccourcir la vraie — beaucoup en l'air (on la survole vite et on la voit tout entière)
     const loin = ctx.couronne?.lyon ? ctx.couronne : null;
-    if (loin) view = Math.min(view, loin.enVol ? (preset.viewDistance >= 1500 ? VOL_PORTEE * volK : preset.viewDistance) : preset.viewDistance >= 1500 ? SOL_PORTEE : Infinity);
+    if (loin) view = Math.min(view, loin.enVol ? (preset.viewDistance >= 1500 ? VOL_PORTEE * volK : preset.viewDistance) : preset.viewDistance >= 1500 ? SOL_PORTEE * solK : Infinity);
     const court = preset.viewDistance >= 1500 && (loin || (ctx.couronne && !ctx.couronne.erreur)); // la ville légère est là ou arrive : inutile d'envoyer plus loin au départ
     if (court) view = Math.min(view, SOL_PORTEE);
     ctx.viewDistance = view;
@@ -601,6 +605,7 @@ async function boot() {
     post.setAO(aoOn);
     post.regler({ samples: 4 });
     viewScale = 1;   // …et la portée de vue
+    ctx.partDecor = partDecor(quality.level === 'eleve' ? solK : 1, !!ctx.allureRapide);
     renderer.setPixelRatio(basePixelRatio(preset) * renderScale);
     post.setEnabled(preset.postfx);
     post.setSize(viewSize().w, viewSize().h);
@@ -2100,7 +2105,7 @@ async function boot() {
   // Le monde est bâti : on recense le petit décor pour ne dessiner que
   // celui à portée de vue. C'est de LOIN le premier poste de draw calls
   // (~700 sur ~950 mesurés au centre-ville) — voir world/culling.js.
-  const culler = createDistanceCuller(scene, () => controls.position);
+  const culler = createDistanceCuller(scene, () => controls.position, () => ctx.partDecor);
   const interieurs = createInterieurs(ctx, { scene, camera }); // sous une voûte, la ville cachée ne part plus au GPU
   if (window.__game) window.__game.interieurs = interieurs;
   const retros = createRetros(ctx, { renderer, scene, controls, palier: () => quality.level }); // rétroviseurs de l'hypersportive
@@ -3113,6 +3118,7 @@ async function boot() {
     if (e.code === 'KeyV') voice.toggleMic();
     if (e.code === 'KeyO') {
       const lvl = quality.cycle();
+      bascule.annuler();
       ui.toast(`🖥️ Graphismes : ${quality.label} — ${lvl === 'bas' ? 'ombres coupées, plus fluide' : lvl === 'moyen' ? 'ombres légères' : 'ombres complètes'} (O pour changer)`);
     }
     if (e.code === 'KeyX' && state.isAdmin) {
@@ -3287,6 +3293,8 @@ async function boot() {
     } catch { return '?'; }
   })();
   let prechauffeFond = null, loopStart = 0;
+  const bascule = creerBascule({ renderer, scene, camera, quality, cible: (p) => (p.postfx ? post.sceneTarget?.() ?? null : null), soleil: sun });
+  if (window.__game) window.__game.bascule = bascule;
   // brume du départ (voir viewCap) : la portée suit la préchauffe en fond
   // (part des octets déjà passés, du plus proche au plus loin), sans jamais
   // monter plus vite que BRUME_VITESSE — elle ne redescend jamais
@@ -3496,7 +3504,12 @@ async function boot() {
     // (27/12/2026) avion ou hélicoptère décollé, au ras des toits : une image sur 3 — 24 à 29 ms de calcul relevées sur la tablette
     const vole = controls.vehicle?.plane && !controls.vehicle.remoteControl && !controls.onGround && camera.position.y - Math.max(0, ctx.terrainHeight?.(camera.position.x, camera.position.z) ?? 0) > 11;
     if (++shadowVol > 2) shadowVol = 0;
-    const shadowNow = highUp ? shadowTick === 0 : vole ? shadowVol === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
+    // au volant, à bonne allure : une image sur deux là aussi (~5 ms par image rendues) ; l'ombre de la voiture elle-même,
+    // qui sautillerait d'une image à l'autre, est une ombre de contact posée sous elle (driveFx.js)
+    const auto = controls.vehicle && !controls.vehicle.plane, vAuto = auto ? Math.hypot(controls.vehicle.vx ?? 0, controls.vehicle.vz ?? 0) : 0;
+    const allure = !globalThis.__sansAllure && rapide(ctx.allureRapide, vAuto, !!auto); // (banc : A/B dans la même page)
+    if (allure !== !!ctx.allureRapide) { ctx.allureRapide = allure; ctx.partDecor = quality.level === 'eleve' || allure ? partDecor(quality.level === 'eleve' ? solK : 1, allure) : 1; }
+    const shadowNow = allure && controls.vehicle.rig ? shadowFrame : highUp ? shadowTick === 0 : vole ? shadowVol === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
     renderer.shadowMap.autoUpdate = false;
     if (shadowNow && !banc?.coupes.ombres) {
       renderer.shadowMap.needsUpdate = true;
@@ -3550,10 +3563,16 @@ async function boot() {
       // au bon palier (matériaux et décor allégés compris).
       if (!document.hidden && performance.now() > 25000 && fpsValue < 26) slowTicks += 1;
       else slowTicks = Math.max(0, slowTicks - 2);
-      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage && !state.definitionFigee) {
+      // au palier Élevé, on raccourcit D'ABORD la portée (la ville légère prend la suite)
+      if (quality.level === 'eleve' && ctx.couronne?.lyon && !ctx.couronne.enVol && !ctx.inHiFi && !document.hidden && !state.tournage && !state.definitionFigee && !viewCap) {
+        const k = globalThis.__sansAllure ? 1 : globalThis.__solK ?? porteeSuivante(solK, { cpuMs, fps: fpsValue, vite: ctx.allureRapide });
+        if (Math.abs(k - solK) > 0.005) { solK = k; ctx.partDecor = partDecor(solK, ctx.allureRapide); applyViewDistance(quality.preset); }
+        if (solK > PORTEE_MIN_VITE + 0.1) slowTicks = Math.min(slowTicks, 6);
+      }
+      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage && !state.definitionFigee && !bascule.vers) {
         slowTicks = 0;
-        quality.set(quality.lower());
-        ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`);
+        // les shaders du palier suivant se compilent EN FOND avant de changer (8 s de gel sur la tablette de Polo : 102 d'un coup)
+        bascule.preparer(quality.lower(), () => ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`));
       }
       // Résolution dynamique : si ça rame, on baisse la définition interne
       // par petits crans (jusqu'à 0,6×) ; quand ça respire, on remonte
@@ -3675,6 +3694,8 @@ async function boot() {
     // image tant que tout le décor n'est pas passé une fois au GPU — 2 s
     // après l'arrivée, pas dans l'arène ni en tournage
     if (cityShadows?.ready !== false && performance.now() - loopStart > 1500 && !state.tournage && !document.hidden && !ctx.inHiFi) ctx.carres?.update(); // (l'arène est à 20 km : la ville y reste prête)
+    masquerVides(scene, dt);
+    bascule.image();
     if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > 2000) {
       prechauffeFond.step(controls.position);
     }

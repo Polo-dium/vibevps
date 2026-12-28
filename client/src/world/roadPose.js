@@ -19,3 +19,13 @@ export function roadPose(H, x, z, yaw, out = {}, hl = 1.35, hw = 0.78) {
   out.y = Math.max(0, (yF + yB + yR + yL) / 4) + 0.05 + lift;
   return out;
 }
+
+/** de combien lever la caisse au-dessus de `p.y` pour qu'aucune des quatre roues (ni le milieu) ne passe sous le ruban de
+ *  la rue : sol + 6 cm + surplus de pente. En l'air : 0. */
+export function leveeDe(H, p, yaw, pitch, roll, hl = 1.35, hw = 0.78) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), tp = Math.tan(pitch), tr = Math.tan(roll);
+  let m = -1, lo = Infinity, hi = -Infinity; const R = [];
+  for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) { const h = H(p.x - s * hl * a + c * hw * b, p.z - c * hl * a - s * hw * b); lo = Math.min(lo, h); hi = Math.max(hi, h); R.push(h - p.y - tp * hl * a - tr * hw * b); }
+  for (const r of R) m = Math.max(m, r);
+  return Math.max(0, Math.min(0.5, m + 0.062 + Math.min(0.3, 0.06 * (hi - lo) * 1.6)));
+}

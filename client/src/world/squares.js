@@ -163,6 +163,8 @@ function fountain(ctx, x, z, kind, waterMat, yaw = 0) {
     m.userData.cityPart = 'jet';
     jets.push(m);
   };
+  // chaque jet est un dessin (24 au grand bassin de la République) : au-delà de 110 m on ne les distingue plus
+  let vu = 0; ctx.updatables?.push((dt) => { if ((vu -= dt) > 0) return; vu = 0.4; const p = ctx.playerPos?.(); if (!p) return; const pres = Math.hypot(p.x - x, p.z - z) < 110; for (const m of jets) m.visible = pres; });
   if (kind === 'bartholdi') {
     // La fontaine Bartholdi : grand bassin, rocher, char de la Garonne tiré
     // par quatre chevaux cabrés (stylisés), vasques de plomb

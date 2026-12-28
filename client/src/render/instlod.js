@@ -83,13 +83,18 @@ export function lireInstance(im, i, m4) {
   return m4.fromArray(e ? e.mats : im.instanceMatrix.array, i * 16);
 }
 
-let timer = 0;
+// Le tour des séries est ÉTALÉ (28/12/2026) : toutes d'un coup, c'était 56 ms sur la tablette de Polo en roulant. Chaque
+// image en trie pour ~1,2 ms ; un tour complet au plus tous les 0,35 s. Au chargement (dt ≥ 1) : tout de suite.
+let timer = 0, rang = 0;
 export function updateInstanceLods(dt, p) {
   timer -= dt;
-  if (timer > 0 || !p) return;
-  timer = 0.35;
+  if (!p) return;
+  if (dt >= 1) { dernier = { x: p.x, z: p.z }; for (const e of all) trier(e, p); timer = 0.35; rang = 0; return; }
+  if (rang === 0) { if (timer > 0) return; timer = 0.35; }
   dernier = { x: p.x, z: p.z };
-  for (const e of all) trier(e, p);
+  const fin = performance.now() + 1.2;
+  while (rang < all.length) { trier(all[rang++], p); if ((rang & 3) === 0 && performance.now() > fin) return; }
+  rang = 0;
 }
 function trier(e, p, force = false) {
   if (e.vers) p = e.vers(p);
@@ -144,4 +149,17 @@ function trier(e, p, force = false) {
     }
   }
   if (e.im.frustumCulled && k) e.im.computeBoundingSphere();
+}
+
+// SÉRIES VIDES (28/12/2026) : une InstancedMesh à `count` 0 coûte quand même son dessin à three.js (programme, uniformes,
+// tampons) — une trentaine par image à Bellecour, ombres en plus. On la retire par son masque de calques (sa visibilité
+// appartient à d'autres) et on la rend à l'image même où elle se remplit.
+const suivies = [], caches = new WeakMap(); let relu = 0;
+export function masquerVides(scene, dt) {
+  if ((relu -= dt) <= 0) { relu = 3; suivies.length = 0; scene.traverse((o) => { if (o.isInstancedMesh) suivies.push(o); }); }
+  let n = 0;
+  for (const o of suivies) {
+    if (o.count === 0) { n++; if (o.layers.mask) { caches.set(o, o.layers.mask); o.layers.mask = 0; } } else if (o.layers.mask === 0 && caches.has(o)) { o.layers.mask = caches.get(o); caches.delete(o); }
+  }
+  return n;
 }

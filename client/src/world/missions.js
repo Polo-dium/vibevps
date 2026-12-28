@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mettreEcharpe } from './soie.js';
 import { donnerGestes, donnerVisage } from './visages.js';
 import { EN } from '../i18n.js';
 import { state, apiFetch } from '../state.js';
@@ -233,8 +234,8 @@ const TALKERS = [
       'Ça monte sec, Fourvière ! Heureusement que la ficelle est là.'],
   },
   {
-    id: 'supporter', poi: 'roi', loin: 10 /* (hors des chaînes du Roi) */, avatar: 'sports_male_01', title: 'Kévin, supporter de l’OL', emoji: '⚽', short: 'Kévin',
-    look: { shirt: 0xf2f2f2, pants: 0x1d3c8f, skin: 0xc68e63, hair: 0x111111, style: 'casquette', fem: false, veste: false, jupe: false, barbe: false },
+    id: 'supporter', poi: 'roi', loin: 10 /* (hors des chaînes du Roi) */, avatar: 'male_adult_10', echarpe: true, title: 'Kévin, supporter de l’OL', emoji: '⚽', short: 'Kévin',
+    look: { shirt: 0x8e2430, pants: 0x23252a, skin: 0xd6a57c, hair: 0x111111, style: 'court', fem: false, veste: 0x8e2430, jupe: false, barbe: false },
     lines: ['Allez l’OL, allez allez l’OL !', 'Les Verts ? Connais pas. À Lyon on est rouge et bleu.',
       'Le Groupama Stadium, quand ça chante, ça fait trembler Décines !'],
   },
@@ -299,6 +300,7 @@ export function createTalkers(ctx) {
           a.group.position.copy(h.group.position);
           a.group.userData.baseY = y;
           a.group.rotation.y = n.yaw;
+          if (T.echarpe) mettreEcharpe(a);
           ctx.scene.remove(h.group);
           h.group.remove(bubble);
           a.group.add(bubble);
