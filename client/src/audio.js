@@ -138,7 +138,7 @@ function bruitLong() {
 // chargés à la demande et gardés décodés. `jouer` rend false tant que le
 // fichier n'est pas là (ou a échoué) : l'appelant joue alors l'ancienne synthèse.
 // à augmenter quand une voix est refaite sous le même nom (gardée un an sinon)
-const VERSION_VOIX = '?v=2';
+const VERSION_VOIX = '?v=3';
 const ECH = new Map(); // nom -> AudioBuffer | Promise | null (échec)
 const SANS_ECH = typeof location !== 'undefined' && /[?&]sonssynth/.test(location.search);
 export function echantillon(nom) {
