@@ -129,6 +129,7 @@ export function ouvrirBancPerfs(o) {
     { id: 'chutes', nom: 'pluie ou neige', si: () => !!ctx.scene?.getObjectByName('precipitations')?.visible, faire: calque((m) => m.name === 'precipitations' || m.name === 'impacts-pluie') },
     { id: 'repete', nom: 'décor répété (arbres, voitures, mobilier, balcons…)', faire: calque((m) => m.isInstancedMesh) },
     { id: 'ordre', nom: 'nouvel ordre de dessin (du plus proche au plus loin)', faire: (on) => ctx.ordreProche?.(!on) },
+    { id: 'lots', nom: 'ville envoyée par paquets (un envoi par matériau)', si: () => !!ctx.lotsVivants && !ctx.inHiFi, faire: (on) => ctx.lotsVivants.pause(on) },
     { id: 'gens', nom: 'personnages', faire: calque((m) => m.isSkinnedMesh) },
     { id: 'fixe', nom: 'décor fixe (immeubles, sol, monuments)', faire: calque((m) => !m.isInstancedMesh && !m.isSkinnedMesh && m.renderOrder > -4 && m.name !== 'ciel') },
   ];

@@ -13,7 +13,7 @@ const SORTIE = 320, RETOUR = 150; // au-delà de la portée de vue (m) : s'endor
 const MOTS = { Float32Array: 4, Uint32Array: 4, Int32Array: 4, Uint16Array: 2, Int16Array: 2, Uint8Array: 1, Int8Array: 1 };
 const TYPES = { Float32Array, Uint32Array, Int32Array, Uint16Array, Int16Array, Uint8Array, Int8Array };
 
-export function createCarres(ctx, { scene, renderer, position, portee, photo }) {
+export function createCarres(ctx, { scene, renderer, position, portee, photo, lots = null }) {
   if (ctx.ville || !ctx.worldBound || typeof Worker === 'undefined' || typeof CompressionStream === 'undefined' || /[?&]sanscarres/.test(location.search)) return null;
   let w = null;
   try { w = new Worker(new URL('./carres.worker.js', import.meta.url), { type: 'module' }); } catch { return null; }
@@ -58,7 +58,7 @@ export function createCarres(ctx, { scene, renderer, position, portee, photo }) 
   function reposer({ id, B }) {
     const e = par.get(id), { noms, d } = e.forme;
     const A = B.map((b, i) => new THREE.BufferAttribute(new TYPES[d[i].type](b), d[i].taille, d[i].norm));
-    e.g.dispose(); e.g.setIndex(A[0]); noms.forEach((n, i) => e.g.setAttribute(n, A[i + 1])); monter(e.g);
+    e.g.dispose(); e.g.setIndex(A[0]); noms.forEach((n, i) => e.g.setAttribute(n, A[i + 1])); if (!lots?.poser(e.m)) monter(e.g); // (dans son lot : render/lotsVivants.js)
     e.etat = 0; e.forme = null; if (e.poids) { S.brut -= e.poids.brut; S.serre -= e.poids.serre; e.poids = null; } S.dorment--; S.reveils++; S.pire = Math.max(S.pire, Math.round(performance.now() - e.t0));
   }
   w.onmessage = ({ data }) => {
