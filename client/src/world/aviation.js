@@ -667,7 +667,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
   let ditch = null;
 
   function park() {
-    driving = false;
+    driving = false; rendu();
     car.trigger = false;
     ctx.ejectPlane = null;
     gate.label = INVITE;
@@ -723,6 +723,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     const avant = ctx.recalerAvions; ctx.recalerAvions = () => { avant?.(); if (!driving && !ditch && !remoteHeld) applyRemotePark(group.position.x, group.position.z, group.rotation.y); };
   }
 
+  const rendu = () => { if (ctx.monAppareil?.groupe === group) ctx.monAppareil = null; };
   const gate = {
     x: px, z: pz, r: R_PORTE,
     label: INVITE,
@@ -738,7 +739,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
           ctx.notify?.('🎓 Le Rafale ne se prête pas aux débutants : décolle d’abord un avion à hélice pour obtenir ton brevet de pilote.');
           return;
         }
-        driving = true; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
+        driving = true; if (helico) ctx.monAppareil = { groupe: group, vjet: police ? 3 : 2 }; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
         ctx.colliders.remove?.(box);
         // Éjection d'urgence (avion criblé en dogfight) : main.js appelle
         // ce hook, qui rejoue exactement le saut en plein vol.
@@ -762,7 +763,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
           if (jet && !gate.ejecte && ctx.ejection?.lancer({ car, group, urgence: gate.urgence, sortir: () => { gate.ejecte = true; try { gate.action(); } finally { gate.ejecte = false; } } })) return;
           if (ctx.ejection?.enCours && !gate.ejecte) return; // (déjà en train)
           ctx.stopDrive?.(car, group); // téléporte le joueur À L'ALTITUDE actuelle
-          driving = false;
+          driving = false; rendu();
           car.trigger = false;
           ctx.ejectPlane = null;
           ditch = {
@@ -874,7 +875,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
           U.projecteur(oPhare); if (ctx.camera) { pointer(oPhare, avant2); U.viser(avant2); } dirPhare.lerp(avant2, Math.min(1, dt * 7)).normalize(); audio.engineCabine(bord, 1);
         } else { phareOn = sirene = tir0 = false; } U.gyro = driving && sirene; car.phareCode = driving && (phareOn || sirene) ? codePhare(phareOn, sirene, dirPhare) : 0; if (phareOn || phare.k > 0.01) phare.maj(dt, oPhare, dirPhare, phareOn, ctx.env?.night ?? 0);
       }
-      if (helico && !police && driving && (tourelle += dt) > 0.1) { tourelle = 0; avant2.copy(_avant); ctx.camera && pointer(_cam2.copy(G).setY(G.y + 1), avant2); U.viser(avant2); audio.engineCabine(bord, 1); }
+      if (helico && !police && driving && (tourelle += dt) > 0.1) { tourelle = 0; if (!ctx.equipage?.visee(group)) { avant2.copy(_avant); ctx.camera && pointer(_cam2.copy(G).setY(G.y + 1), avant2); U.viser(avant2); } audio.engineCabine(bord, 1); }
       if (bord) U.tableau(dt, { phare: phareOn, sirene, cmd: car.cmd, rotor: car.rotor, cap: car.heading, tangage: car.pitch, roulis: car.roll, nuit: ctx.env?.night, q: car.orientation ?? group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > (helico ? 420 : 3000), regard: ctx.camera?.quaternion, tete: car.tete, G: car.pilote?.G, alerte: car.pilote?.sang < 0.72 && performance.now() % 500 < 320, pois: ctx.pois, avions: ctx.autresAvions?.() });
       // charge : voile devant les yeux (les deux vues), ouïe et respiration (à bord)
       if (driving && car.pilote) {
@@ -942,7 +943,9 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     gate.z = q.z;
 
     gunCooldown -= dt;
-    if (car.trigger && gunCooldown <= 0 && !police) {
+    if (helico && !police && car.trigger && ctx.equipage?.visee(group)) { // le canon est à son tireur ; au pilote les roquettes et les missiles
+      if (gunCooldown <= 0) { gunCooldown = 4; ctx.notify?.(`🎯 Le canon est à ${ctx.equipage.tireur(group) ?? 'ton tireur'} : à toi les roquettes et les missiles.`, 2600); }
+    } else if (car.trigger && gunCooldown <= 0 && !police) {
       gunCooldown = jet ? 0.075 : 0.09;
       group.updateMatrix(); group.updateMatrixWorld(true); // (matrices figées : render/freeze.js)
       const origins = helico ? group.userData.bouches() : group.userData.gunMuzzles.map((p) => group.localToWorld(p.clone()));
