@@ -1,4 +1,84 @@
 {
+"armes_adieu_0": {
+"h": "33ea8e7ffc3a",
+"n": 0.99,
+"s": 3.33
+},
+"armes_fauche_0": {
+"h": "f149c40478bf",
+"n": 1.0,
+"s": 4.62
+},
+"armes_fauche_1": {
+"h": "060a16de047a",
+"n": 0.95,
+"s": 4.23
+},
+"armes_modifier_0": {
+"h": "14df6396ecc0",
+"n": 1.0,
+"s": 6.49
+},
+"armes_modifier_1": {
+"h": "e2ae0337eaae",
+"n": 0.98,
+"s": 4.82
+},
+"armes_pris_0": {
+"h": "079e93679ed3",
+"n": 1.0,
+"s": 3.84
+},
+"armes_pris_1": {
+"h": "5436dc35bc08",
+"n": 1.0,
+"s": 3.68
+},
+"armes_prise_0": {
+"h": "856fef0f5e37",
+"n": 0.95,
+"s": 3.6
+},
+"armes_prise_1": {
+"h": "50ea8abd6fc3",
+"n": 1.0,
+"s": 3.72
+},
+"armes_rendu_0": {
+"h": "d803af4151e6",
+"n": 1.0,
+"s": 2.12
+},
+"armes_rendu_1": {
+"h": "5634d2dab01a",
+"n": 1.0,
+"s": 2.61
+},
+"armes_salut_0": {
+"h": "3efb9406fa45",
+"n": 1.0,
+"s": 4.47
+},
+"armes_salut_1": {
+"h": "a0670ef97d0a",
+"n": 0.93,
+"s": 5.64
+},
+"armes_salut_2": {
+"h": "5df56293d9e8",
+"n": 1.0,
+"s": 4.16
+},
+"armes_voir_0": {
+"h": "1de406cf6bfe",
+"n": 0.95,
+"s": 4.12
+},
+"armes_voir_1": {
+"h": "4b91c96d809e",
+"n": 1.0,
+"s": 4.39
+},
 "couteaux_adieu_0": {
 "h": "12a0d97e4fdd",
 "n": 1.0,

@@ -1,5 +1,5 @@
 /* L'argent, l'armurerie, les patrouilles (world/argent.js, ui/armurerie.js) */
-#hud-argent { color: #b9f2c4; font: 800 14px ui-monospace, Menlo, monospace; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#hud-argent { position: absolute; left: 0; bottom: calc(100% + 5px); color: #b9f2c4; font: 800 14px ui-monospace, Menlo, monospace; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 #hud-argent.plus { animation: argent-plus 1.6s ease-out; }
 @keyframes argent-plus { 0% { transform: scale(1); } 18% { transform: scale(1.5); color: #ffe08a; } 100% { transform: scale(1); } }
 .arm-panneau { position: fixed; inset: 0; margin: auto; z-index: 60; width: min(860px, 96vw); height: min(600px, 94vh); display: flex; flex-direction: column; box-sizing: border-box; padding: 12px 14px calc(env(safe-area-inset-bottom) + 10px); border-radius: 18px; background: rgba(20, 26, 23, 0.95); border: 2px solid #c9b27a; color: #f1ecdd; font-family: system-ui, sans-serif; }
@@ -13,7 +13,7 @@
 .arm-armes .pas { opacity: 0.62; }
 .arm-page { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; }
 .arm-vue { display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 14px; background: radial-gradient(circle at 50% 42%, #3c4a42, #1d2521); padding: 8px; min-height: 150px; }
-.arm-vue canvas { width: 94%; } .arm-vue h4 { margin: 4px 0 2px; font: 700 20px Georgia, serif; } .arm-vue p { margin: 0; font-size: 14px; color: #cfd8cd; text-align: center; line-height: 1.35; }
+.arm-vue canvas { width: 94%; max-height: 42vh; min-height: 0; flex: 0 1 auto; object-fit: contain; } .arm-vue h4 { margin: 4px 0 2px; font: 700 20px Georgia, serif; } .arm-vue p { margin: 0; font-size: 14px; color: #cfd8cd; text-align: center; line-height: 1.35; }
 .arm-liste { display: flex; flex-direction: column; gap: 8px; }
 .arm-liste > button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 14px; border: 0; border-radius: 13px; background: #2f6b4a; color: #fff; font-size: 16px; font-weight: 700; text-align: left; }
 .arm-liste > button span { flex: 1; } .arm-liste > button b { font: 800 16px ui-monospace, Menlo, monospace; white-space: nowrap; }
@@ -25,3 +25,4 @@
 #patrouille.on { display: flex; } #patrouille i { font-style: normal; font-size: 24px; color: #ffd27a; line-height: 1; } #patrouille div { min-width: 0; } #patrouille span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #patrouille small { display: block; font: 600 12.5px system-ui, sans-serif; color: #bcd3df; white-space: nowrap; } #patrouille u { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: linear-gradient(90deg, #ffd27a var(--k, 0%), rgba(255, 255, 255, 0.18) var(--k, 0%)); }
 #patrouille button { pointer-events: auto; width: 40px; height: 40px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 15px; touch-action: manipulation; }
+body.aircraft-touch-mode #patrouille { left: calc(50% + 38px); top: calc(env(safe-area-inset-top) + 50px); transform: none; max-width: min(calc(50vw - 150px), 420px); }

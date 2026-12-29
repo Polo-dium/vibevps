@@ -5,10 +5,10 @@ import { VOIX as PNJ } from './pnj-textes.js';
 import { prononcer } from './prononciation.js';
 
 export const VENDEURS = {
-  mode: { nom: 'Colette, de la Friperie des Pentes', emoji: '👗', timbre: 'marchande', voix: 'O', avatar: 'female_adult_02' },
+  mode: { nom: 'Colette, de la Friperie des Pentes', emoji: '👗', timbre: 'marchande', voix: 'O', avatar: 'female_adult_02', look: { style: 'long', jupe: false } },
   wagdo: { nom: 'Kevin-Édouard, équipier du Wagdo', emoji: '🍔', timbre: 'supporter', voix: 'K', avatar: 'male_adult_06' },
   couteaux: { nom: 'Monsieur Fillon, coutelier', emoji: '🔪', timbre: 'bouquiniste', voix: 'P', avatar: 'male_adult_03' },
-  armes: { nom: 'Mauricette, armurière', emoji: '🎯', timbre: 'patronne', voix: 'F', avatar: 'female_adult_05' },
+  armes: { nom: 'Mauricette, armurière', emoji: '🎯', timbre: 'patronne', voix: 'F', avatar: 'female_adult_09', look: { shirt: 0x6f6a5c, pants: 0x26262a, hair: 0x8d8379, style: 'chignon', jupe: false } },
   musique: { nom: 'Gratien, luthier', emoji: '🎸', timbre: 'conducteur', voix: 'M', avatar: 'male_adult_05' },
 };
 export const REPLIQUES = {

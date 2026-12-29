@@ -30,9 +30,9 @@ export function createArgent(ctx, { weapon, camera, notify, confetti }) {
     if (state.overlayOpen) return; await lire(); const g = GRADES[A.grade], s = GRADES[A.grade + 1], lyon = !ctx.ville && !!ctx.airport?.bron;
     ouvrirChoix({
       titre: `💶 ${euros(state.argent ?? 0, EN)}`, lecture: true, brut: true,
-      texte: [T(`Grade : ${g.nom} · ${A.vols} patrouille${A.vols > 1 ? 's' : ''}`, `Rank: ${g.en} · ${A.vols} patrol${A.vols > 1 ? 's' : ''}`), s ? T(`Prochain grade : ${s.nom}, au niveau ${s.niveau} et après ${s.vols} patrouilles. La solde monte avec le grade.`, `Next rank: ${s.en}, at level ${s.niveau} after ${s.vols} patrols. Pay goes up with rank.`) : '',
-        T(`Prochain rendez-vous de patrouille : ${heure(prochainRdv(Date.now()))}. À l’heure dite, c’est une fois et demie la solde, et encore plus à plusieurs.`, `Next patrol rendezvous: ${heure(prochainRdv(Date.now()))}. On time pays one and a half times, and more together.`),
-        '', ...A.livre.slice(0, 6).map((l) => `${l.montant > 0 ? '+' : '−'}${euros(Math.abs(l.montant), EN)}  ${T(...(LIBELLE[l.motif.split(':')[0]] ?? ['', '']))}`)].filter((x, i, a) => x || a[i - 1]).join('\n'),
+      texte: [T(`Grade : ${g.nom} · ${A.vols} patrouille${A.vols > 1 ? 's' : ''}`, `Rank: ${g.en} · ${A.vols} patrol${A.vols > 1 ? 's' : ''}`), s ? T(`Prochain grade : ${s.nom}, au niveau ${s.niveau} et après ${s.vols} patrouilles.`, `Next rank: ${s.en}, at level ${s.niveau} after ${s.vols} patrols.`) : '',
+        T(`Prochain rendez-vous de patrouille : ${heure(prochainRdv(Date.now()))}. À l’heure dite : une fois et demie la solde, et plus encore à plusieurs.`, `Next patrol rendezvous: ${heure(prochainRdv(Date.now()))}. On time pays one and a half times, and more together.`),
+        '', ...A.livre.slice(0, 4).map((l) => `${l.montant > 0 ? '+' : '−'}${euros(Math.abs(l.montant), EN)}  ${T(...(LIBELLE[l.motif.split(':')[0]] ?? ['', '']))}`)].filter((x, i, a) => x || a[i - 1]).join('\n'),
       options: [...(M ? [{ label: T('🛬 Abandonner la patrouille', '🛬 Abandon the patrol'), action: abandonner }] : lyon ? Object.entries(TYPES).map(([k, t]) => ({ label: `${t.emoji} ${T(t.nom, t.en)} · ${euros(soldePatrouille(k, A.grade), EN)}`, action: () => proposer(k) })) : []), ...(ctx.boutiquesVille?.armes ? [{ label: T('🎯 Aller à l’armurerie', '🎯 Go to the gunsmith'), action: () => { const b = ctx.boutiquesVille.armes; ctx.guide?.go({ x: b.x, z: b.z, label: T('À la Bonne Mire, armurerie', 'À la Bonne Mire, gunsmith') }); } }] : [])],
       annuler: T('Fermer', 'Close'),
     });
@@ -40,6 +40,7 @@ export function createArgent(ctx, { weapon, camera, notify, confetti }) {
 
   // ---------- une patrouille ----------
   function proposer(type) {
+    if (type === 'chasse' && !state.inventory.includes('brevet-avion')) { notify?.(T('🎓 Pas de Rafale sans brevet : décolle d’abord un avion à hélice, juste à côté. L’hélicoptère de police, lui, est ouvert à tous.', '🎓 No Rafale without a licence: first take off in a propeller plane, right next to it. The police helicopter is open to everyone.'), 7000); return; }
     const t = TYPES[type], n = t.n[A.grade], r = rdvEnCours(Date.now()), solde = soldePatrouille(type, A.grade, { rdv: !!r });
     ouvrirChoix({ titre: `${t.emoji} ${T(t.nom, t.en)}`, lecture: true, brut: true,
       texte: type === 'chasse' ? T(`${n} points à survoler autour de Lyon, puis tu reviens te poser à Bron. En un seul morceau, l’avion.\nSolde : ${euros(solde)}.${r ? '\nTu es pile à l’heure du rendez-vous : une fois et demie la solde.' : `\nProchain rendez-vous à ${heure(prochainRdv(Date.now()))} : une fois et demie la solde.`}`, `Fly over ${n} points around Lyon, then land back in Bron. With the plane in one piece.\nPay: ${euros(solde, true)}.${r ? '\nYou’re right on time for the rendezvous: one and a half times the pay.' : `\nNext rendezvous at ${heure(prochainRdv(Date.now()))}: one and a half times the pay.`}`)

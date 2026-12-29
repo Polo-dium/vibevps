@@ -188,7 +188,7 @@ function creer(ctx, b, notify) {
       // un tableau / une affiche : centre, largeur, hauteur, sur quel mur ('fond', 'g', 'd')
       cadre(marque, mur, c, y, w, hh, bord = 0x2a201a, k = 1.2) { for (const [e, d, m, tt] of [[0.035, 0.02, 'blanc', bord], [0, 0.028, marque, 0xffffff]]) { const a = w / 2 + e, y2 = y - hh / 2 - e, y3 = y + hh / 2 + e; D.quad(mur === 'fond' ? [[c - a, y2, Z + d], [c + a, y2, Z + d], [c + a, y3, Z + d], [c - a, y3, Z + d]] : mur === 'g' ? [[x0 + d, y2, c + a], [x0 + d, y2, c - a], [x0 + d, y3, c - a], [x0 + d, y3, c + a]] : [[x1 - d, y2, c - a], [x1 - d, y2, c + a], [x1 - d, y3, c + a], [x1 - d, y3, c - a]], MARQUES[m], tt, k); } },
       at, visage: () => visageDe(vend?.userData.avatar?.group),
-      vendeur(x, z, yaw, opt = {}) { const g = vend = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar) }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
+      vendeur(x, z, yaw, opt = {}) { const g = vend = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar), ...W.look }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
       parler(x, z, r = 2.1) {
         const boutons = (DEMANDES[b.id] ?? []).filter((d) => d.bouton).map((d) => ({ label: d.bouton[EN ? 1 : 0], run: () => orienter(d) }));
         O.point(x, 1.35, z, r, `E — Parler à ${W.nom.split(',')[0]}`, () => {
