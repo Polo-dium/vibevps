@@ -42,7 +42,7 @@ function corps() { // ogive claire, corps gris, quatre ailettes ; nez en −z, 2
 export function createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch, getMyId }) {
   const N = nuages(scene), vols = new Map(), feux = [], chutes = [], P = () => controls.position; let local = -1;
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
-  const genre = () => { const v = controls.vehicle; return v?.orientation && !v.remoteControl && !ctx.inHiFi && !ctx.ejection?.enCours ? (v.jet ? 'rafale' : v.helico ? 'tigre' : null) : null; };
+  const genre = () => { const v = controls.vehicle; return v?.orientation && !v.remoteControl && !ctx.inHiFi && !ctx.ejection?.enCours ? (v.jet ? 'rafale' : v.helico && !v.police ? 'tigre' : null) : null; };
   const sol = (x, z) => ctx.terrainHeight?.(x, z) ?? 0, haut = () => P().y - sol(P().x, P().z);
 
   // ---------- écran

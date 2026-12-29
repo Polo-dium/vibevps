@@ -190,10 +190,10 @@ export function setupWs(httpServer) {
         const vpx = Number(msg.vpx), vrz = Number(msg.vrz);
         me.vpx = Number.isFinite(vpx) ? vpx : 0;
         me.vrz = Number.isFinite(vrz) ? vrz : 0;
-        me.vjet = me.veh === 2 ? (msg.vjet === 2 ? 2 : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = hélicoptère
+        me.vjet = me.veh === 2 ? (msg.vjet === 2 || msg.vjet === 3 ? msg.vjet : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = Tigre, 3 = hélicoptère de police
         me.tv = me.veh === 2 ? Math.min(999999, Math.max(0, Math.floor(Number(msg.tv) || 0))) : 0; // horloge de l'expéditeur
         me.tn = tnValide(msg.tn); // tenue (shared/tenues.js), optionnel
-        if (me.vjet) me.lastJetAt = Date.now();
+        if (me.vjet === 1 || me.vjet === 2) me.lastJetAt = Date.now();
         missiles.suivre(me, p, Date.now());
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.

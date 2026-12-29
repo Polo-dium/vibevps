@@ -427,7 +427,7 @@ export function createTouchControls({
   function syncPlaneUi() {
     const isPlane = planeMode();
     const isJet = Boolean(controls.vehicle?.jet || controls.vehicle?.helico); // (Tigre : même bouton, des roquettes)
-    const bb = root.querySelector('#tb-bomb'), tb = controls.vehicle?.helico ? 'ROQ.' : 'BOMBE'; if (bb.textContent !== tb) bb.textContent = tb;
+    const bb = root.querySelector('#tb-bomb'), tb = controls.vehicle?.police ? 'PHARE' : controls.vehicle?.helico ? 'ROQ.' : 'BOMBE'; if (bb.textContent !== tb) bb.textContent = tb;
     const isRc = Boolean(controls.vehicle?.rcPlane);
     root.classList.toggle('plane-mode', isPlane);
     // au volant d'une voiture : le bouton CAM bascule poursuite / intérieur

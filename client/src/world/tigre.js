@@ -45,7 +45,7 @@ function vitrage(M) {
 }
 
 // Rotor lancé : les pales s'effacent dans un disque flou, plus dense au moyeu, avec l'ombre des quatre pales qui file
-function disque(R, normale) {
+export function disque(R, normale) {
   const U = { uK: { value: 0 }, uA: { value: 0 }, uC: { value: new THREE.Color(0x23262a) } };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',

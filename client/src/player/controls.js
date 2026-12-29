@@ -1311,7 +1311,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         if (vehicle.plane) {
           s.vpx = Math.round((vehicle.pitch ?? 0) * 1000) / 1000;
           s.vrz = Math.round((vehicle.roll ?? 0) * 1000) / 1000;
-          s.vjet = vehicle.jet ? 1 : vehicle.helico ? 2 : 0; // (2 = hélicoptère)
+          s.vjet = vehicle.jet ? 1 : vehicle.police ? 3 : vehicle.helico ? 2 : 0; // (2 = Tigre, 3 = hélicoptère de police)
           s.tv = Math.round(performance.now()) % 1000000; // (instant de la mesure : vol régulier chez les autres)
         }
       }

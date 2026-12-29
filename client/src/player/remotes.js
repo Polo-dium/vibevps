@@ -5,6 +5,7 @@ import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { creerTigre } from '../world/tigre.js';
+import { creerHelicoPolice } from '../world/helicoPolice.js';
 import { creerLeclerc } from '../world/leclerc.js';
 import { creerRafale } from '../world/rafale.js';
 import { buildVelovModel } from '../world/velov.js';
@@ -30,7 +31,7 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0, neigeSous = null } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, getNuit = null, sol = () => 0, neigeSous = null } = {}) {
   const remotes = new Map();
 
   function spawn(id, name, p, ry, so = 0, bj = 0, bot = false, st = 0) {
@@ -197,7 +198,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.car) scene.remove(r.car);
     if (r.plane) scene.remove(r.plane);
     if (r.jet) scene.remove(r.jet);
-    if (r.helico) scene.remove(r.helico);
+    if (r.helico) scene.remove(r.helico); if (r.police) scene.remove(r.police);
     if (r.char) scene.remove(r.char);
     disposeEquipment(scene, r);
     r.music?.stop();
@@ -406,6 +407,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         scene.add(r.plane); r.plane.userData.garderLoin = true;
       }
       if (vehCode === 2 && jetCode === 2 && !r.helico) { r.helico = creerTigre(); scene.add(r.helico); r.helico.userData.garderLoin = true; }
+      if (vehCode === 2 && jetCode === 3 && !r.police) { r.police = creerHelicoPolice(); scene.add(r.police); r.police.userData.garderLoin = r.police.userData.gyro = true; }
       if (vehCode === 2 && jetCode === 1 && !r.jet) {
         r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
         scene.add(r.jet); r.jet.userData.garderLoin = true;
@@ -539,6 +541,10 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       if (r.helico) {
         r.helico.visible = vehCode === 2 && jetCode === 2;
         if (r.helico.visible) { r.helico.position.copy(g.position); r.helico.rotation.set(vpx, vry, vrz, 'YXZ'); r.helico.userData.animer(frameDt, { occupe: true, rotor: 1, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
+      }
+      if (r.police) {
+        r.police.visible = vehCode === 2 && jetCode === 3;
+        if (r.police.visible) { r.police.position.copy(g.position); r.police.rotation.set(vpx, vry, vrz, 'YXZ'); r.police.userData.animer(frameDt, { occupe: true, rotor: 1, nuit: getNuit?.() ?? 0, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
       }
       if (r.jet) {
         r.jet.visible = vehCode === 2 && jetCode === 1;
@@ -680,7 +686,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     return out;
   }
   const nom = (id) => remotes.get(id)?.name;
-  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
+  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible || r.police?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const vehicules = () => { const l = []; for (const [id, r] of remotes) { const b = r.buffer[r.buffer.length - 1]; if (b?.veh > 0 && !(b.eq & 192)) l.push({ id, name: r.name, pos: r.human.group.position, veh: b.veh, vjet: b.vjet }); } return l; }; // (missiles guidés)
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 

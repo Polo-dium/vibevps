@@ -662,6 +662,16 @@ export const audio = {
     });
     return o;
   },
+  /** un hélicoptère au loin (world/rondePolice.js) : boucle du rotor ; volume, côté, régime, loin 0..1 */
+  rotorLoin() {
+    const o = { maj() {}, fin() { o.fini = true; } }; if (!ctx || SANS_ECH) return o;
+    Promise.resolve(echantillon('helico-dehors')).then((B) => {
+      if (o.fini || !B?.duration) return; const s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), pn = ctx.createStereoPanner(); s.buffer = B; s.loop = true; s.loopStart = 0.3; s.loopEnd = 2.2; lp.type = 'lowpass'; lp.frequency.value = 500; g.gain.value = 0; s.connect(lp).connect(g).connect(pn).connect(master); s.start(0, 0.3);
+      o.maj = (vol, pan, ton, loin) => { const t = ctx.currentTime; g.gain.setTargetAtTime(vol * 0.8, t, 0.12); pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.1); s.playbackRate.setTargetAtTime(1.04 * ton, t, 0.1); lp.frequency.setTargetAtTime(260 + 7500 * (1 - Math.min(1, loin)) ** 4, t, 0.12); };
+      o.fin = () => { if (o.fini) return; o.fini = true; g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => { s.stop(); pn.disconnect(); }, 2000); };
+    });
+    return o;
+  },
   thunder(prox = 0.7) {
     ensure();
     prox = Math.max(0, Math.min(1, Number(prox) || 0));

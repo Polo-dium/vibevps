@@ -46,6 +46,7 @@ import { createPoiMap } from './ui/map.js';
 import { packMapGeo } from './ui/mapGeo.js';
 import { createGuide } from './world/guide.js';
 import { createPatrouille } from './world/patrouille.js';
+import { createRondePolice } from './world/rondePolice.js';
 import { createMissions, createTalkers } from './world/missions.js';
 import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
@@ -1571,6 +1572,7 @@ async function boot() {
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
     sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
+    getNuit: () => env?.night ?? 0,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
     neigeSous: (p) => ctx.neigeSous?.(p) ?? 0,
     getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière
@@ -2467,6 +2469,7 @@ async function boot() {
   };
 
   if (!VILLE) createPatrouille(ctx, { camera, notify: ui.toast });
+  if (!VILLE && ctx.airport?.bron) try { createRondePolice(ctx, { camera, notify: ui.toast }); } catch (e) { console.warn('Hélicoptère de police :', e); }
 
   // Capture d'écran stylée : touche C (desktop) ou bouton 📸 (tactile)
   const capture = createCapture({ renderer, scene, camera, onToast: ui.toast });
