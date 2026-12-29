@@ -156,6 +156,7 @@ import { setWindowClock } from './render/facade.js';
 import { createGore } from './render/gore.js';
 import { createPost } from './render/post.js';
 import { createEnvMap } from './render/envmap.js';
+import { conseilQualite } from './ui/conseilQualite.js';
 import { setAtmosphere, setFogCamera } from './render/atmosphere.js';
 import { createCityShadows, setCityShadowCam } from './render/ombresVille.js';
 const _fogCamPos = new THREE.Vector3();
@@ -3203,9 +3204,9 @@ async function boot() {
     if (e.code === 'F8') { e.preventDefault(); clips.isOpen() ? clips.close() : clips.open(); }
     if (e.code === 'KeyV') voice.toggleMic();
     if (e.code === 'KeyO') {
-      const lvl = quality.cycle();
+      quality.cycle();
       bascule.annuler();
-      ui.toast(`🖥️ Graphismes : ${quality.label} — ${lvl === 'bas' ? 'ombres coupées, plus fluide' : lvl === 'moyen' ? 'ombres légères' : 'ombres complètes'} (O pour changer)`);
+      conseilQualite(quality.label);
     }
     if (e.code === 'KeyX' && state.isAdmin) {
       spray.deleteAimedTag().then((res) => {
