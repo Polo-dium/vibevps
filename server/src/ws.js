@@ -14,6 +14,7 @@ import { creerPoliceQuartier } from './policeQuartier.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
 import { bijouxDe, sertisDe } from './cristaux.js';
+import { createPatrouilles } from './patrouilles.js';
 import { emValide } from '../../shared/emotes.js';
 import { tnValide } from '../../shared/tenues.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
@@ -49,6 +50,7 @@ const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); 
 const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
 const tel = creerTelephone({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // appels entre membres d'un crew (telephone.js)
 const police = creerPoliceQuartier({ players, sendTo: (e, o) => sendTo(e, o), broadcast, broadcastNear, occupe: (id) => Boolean(coco?.has(id)) }); // police de quartier (policeQuartier.js)
+const patrouilles = createPatrouilles({ envoyer: (id, o) => sendToPlayer(id, o) }); // patrouilles payées (patrouilles.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
 let silureRound = -1, silureHp = 0, silureDead = false; // HP partagée du silure
@@ -140,7 +142,7 @@ export function setupWs(httpServer) {
           id: pid, x: s.x, z: s.z, ry: s.ry, heldBy: s.heldBy,
         }));
         ws.send(JSON.stringify({ t: 'hello', id, players: others, friend, planes: planeList }));
-        laser.accueillir(id, entry);
+        laser.accueillir(id, entry); patrouilles.reprendre(player.id);
         // idée réalisée, bug corrigé… pendant son absence (idees.js)
         for (const a of avisEnAttente(player.id)) ws.send(JSON.stringify({ t: 'avis', ...a }));
         // un joueur immobile ne renvoie plus rien : le nouveau venu reçoit tout
@@ -195,6 +197,7 @@ export function setupWs(httpServer) {
         me.tn = tnValide(msg.tn); // tenue (shared/tenues.js), optionnel
         if (me.vjet === 1 || me.vjet === 2) me.lastJetAt = Date.now();
         missiles.suivre(me, p, Date.now());
+        patrouilles.etat(me.playerId, me);
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
         me.cr = msg.cr ? 1 : 0; // accroupi (optionnel)
@@ -824,6 +827,7 @@ function annoncerTenue(playerId, k, v) {
 export const annoncerSoie = (playerId, rang) => annoncerTenue(playerId, 'so', rang);
 export const annoncerBijoux = (playerId, bj) => annoncerTenue(playerId, 'bj', bj);
 export const annoncerSertis = (playerId, st) => annoncerTenue(playerId, 'st', st);
+export { patrouilles };
 /** où est ce joueur, d'après ses propres états (Chamonix décalé de 60 km) ; null : hors ligne */
 export function positionDe(playerId) {
   for (const e of players.values()) if (e.playerId === playerId) return e.p;

@@ -6,6 +6,7 @@ const VOULUES = [
   { id: 'wagdo', sorte: 'wagdo', demi: 4.6, prof: 10.5 },
   { id: 'musique', sorte: 'musique', demi: 4.2, prof: 9.5 },
   { id: 'couteaux', sorte: 'couteaux', demi: 3.7, prof: 8 },
+  { id: 'armes', sorte: 'homme', type: 'armes', demi: 4, prof: 8.5 }, // (vraie armurerie dans OpenStreetMap ; enseigne inventée)
   { id: 'mode', sorte: 'mode', demi: 4.8, prof: 10.5 },
 ];
 const MIN = { demi: 2.9, prof: 6.5 };
@@ -14,7 +15,7 @@ const MIN = { demi: 2.9, prof: 6.5 };
 export function choisirBoutiques(C, H) {
   const out = [];
   for (const V of VOULUES) {
-    const cand = C.modules.filter((m) => m.sorte === V.sorte && m.w >= 4 && Math.hypot(m.x, m.z) < 900).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    const cand = C.modules.filter((m) => m.sorte === V.sorte && (!V.type || m.type === V.type) && m.w >= 4 && Math.hypot(m.x, m.z) < 900).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     if (!cand.length) console.info?.('🛍️ aucun', V.sorte, JSON.stringify(C.modules.filter((m) => m.sorte === V.sorte).slice(0, 4).map((m) => [Math.round(m.x), Math.round(m.z), +m.w.toFixed(1)])));
     for (const m of cand) {
       if (m.mur.entree) continue;

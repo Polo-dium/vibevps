@@ -44,6 +44,7 @@ import { buildBannerPlane, buildAirport } from './world/aviation.js';
 import { createMusicSource, TRACKS, gainForDistance } from './music.js';
 import { createPoiMap } from './ui/map.js';
 import { packMapGeo } from './ui/mapGeo.js';
+import { createArgent } from './world/argent.js';
 import { createGuide } from './world/guide.js';
 import { createPatrouille } from './world/patrouille.js';
 import { createRondePolice } from './world/rondePolice.js';
@@ -2445,7 +2446,8 @@ async function boot() {
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
   ctx.requinquer = () => net.send({ t: 'miam' }); // (un repas du Wagdo)
-  ctx.prendreArme = (id) => weapon.give(id); // (coutellerie)
+  ctx.prendreArme = (id) => weapon.give(id); // (coutellerie, armurerie)
+  ctx.armeEnMain = () => weapon.id;
   ctx.lames = { confier: (id) => weapon.confier(id), rendre: (o) => weapon.rendre(o), inspecter: () => weapon.inspecter(), get miennes() { return weapon.ownedIds; } }; // (sertissage.js)
   ctx.porterPierres = (st) => weapon.setPierres(st);
   ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
@@ -3060,8 +3062,10 @@ async function boot() {
   createTelephone(ctx, {
     camera, controls, carte: poiMap, voice, getPos: (id) => remotes.getPos(id), colorOf: (id) => remotes.colorOf(id), toast: ui.toast, isTouch: IS_TOUCH,
     occupe: () => !!(ctx.inHiFi || ctx.dansCoco || state.mainsPrises || (state.boombox && boomMode === 'held') || ctx.motoneige?.enSelle || ctx.glisse?.batons || walkView || emotes.vue),
-    raccourcis: [{ emoji: '📷', nom: 'Photo', run: () => capture.toggleMode(true) }, { emoji: '🏴', nom: 'Quartiers', run: () => ctx.quartiers?.open() }, ...(VILLE ? [] : [{ emoji: '🪂', nom: 'Où tomber ?', run: () => ctx.arrivee?.ouvrir() }]), { emoji: '🏆', nom: 'Classements', run: () => ui.toggleLeaderboards() }, { emoji: '💡', nom: 'Idées et bugs', run: () => idees.open('idee') }],
+    raccourcis: [{ emoji: '💶', nom: 'Banque', run: () => ctx.argent?.ouvrir() }, { emoji: '📷', nom: 'Photo', run: () => capture.toggleMode(true) }, { emoji: '🏴', nom: 'Quartiers', run: () => ctx.quartiers?.open() }, ...(VILLE ? [] : [{ emoji: '🪂', nom: 'Où tomber ?', run: () => ctx.arrivee?.ouvrir() }]), { emoji: '🏆', nom: 'Classements', run: () => ui.toggleLeaderboards() }, { emoji: '💡', nom: 'Idées et bugs', run: () => idees.open('idee') }],
   });
+
+  createArgent(ctx, { weapon, camera, notify: ui.toast, confetti: ui.spawnConfetti }); // argent, armurerie, patrouilles payées (world/argent.js)
 
   // --- Réseau ---
   // Les autres joueurs doivent voir l'arme qu'on tient : petit entier
