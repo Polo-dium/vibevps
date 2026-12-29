@@ -1,16 +1,19 @@
+import { poserSilhouette } from './silhouettes.js';
 import { tenue } from '../tenues.js';
+import { aLaGuitare } from './instrument.js';
 import { cadre } from '../cadre.js';
 import { state } from '../state.js';
 import { cadrans } from '../world/fort/fleurRegles.js';
 import { fovBordH, fovH, setFovBordH, setFovH } from '../player/fov.js';
 import { afficherChronos } from '../chrono.js';
+import { toutTelecharger } from './telecharger.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 
 // Contrôles tactiles : joystick gauche (déplacement), glisser à droite (regard),
 // boutons d'action. Activé uniquement sur écran tactile.
 export function createTouchControls({
   controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
-  jetpack, jetpackGuns, rcPlane, interact, map, radio, radioAuto, radiosRue, placeBoombox,
+  jetpack, jetpackGuns, rcPlane, interact, map, telephone, radio, radioAuto, radiosRue, placeBoombox,
   admin, report, idees, quartiers, crewInfo, clip, enquete, invite, quality, throwNade, inArena, toggleWalkView, cinema,
 }) {
   const root = document.createElement('div');
@@ -46,6 +49,7 @@ export function createTouchControls({
     </div>
     <div class="touch-top" id="touch-top">
       <button class="tbtn tbtn-small" id="tb-menu">☰</button>
+      <button class="tbtn tbtn-small" id="tb-tel" aria-label="Téléphone : carte, crew, appels">📱</button>
       <div id="touch-menu" class="hidden">
         <div class="touch-menu-shell">
           <header class="touch-menu-head">
@@ -77,6 +81,7 @@ export function createTouchControls({
               <div class="menu-group">
                 <h4>VOYAGE INSTANTANÉ</h4>
                 <div class="menu-action-grid">
+                  <button id="tb-v-ciel"><b>🪂</b><span>Où tomber ?</span></button>
                   <button id="tb-v-bellecour"><b>🏙️</b><span>Bellecour</span></button>
                   <button id="tb-v-bron"><b>✈️</b><span>Aérodrome de Bron</span></button>
                   <button id="tb-v-fort"><b>🛡️</b><span>Base du Mont Thou</span></button>
@@ -189,6 +194,10 @@ export function createTouchControls({
                   <button id="tb-boite">LIRE</button>
                 </div>
                 <div class="setting-row">
+                  <div><b>⬇️ Tout télécharger</b><small>Personnages, voix, musiques pris d’avance : moins d’attente en jeu</small></div>
+                  <button id="tb-tele">CHOISIR</button>
+                </div>
+                <div class="setting-row">
                   <div><b>⏱️ Temps de chargement</b><small>Où passe le temps sur cet appareil (5 derniers)</small></div>
                   <button id="tb-chrono">VOIR</button>
                 </div>
@@ -204,7 +213,7 @@ export function createTouchControls({
     </div>
     <div class="touch-actions" id="touch-actions">
       <button class="tbtn tbtn-nade" id="tb-holster" aria-label="Ranger l'arme">✋</button>
-      <button class="tbtn tbtn-nade" id="tb-swap" aria-label="Arme suivante">🔁</button>
+      <button class="tbtn tbtn-nade" id="tb-swap" aria-label="Armes : touche pour changer, garde appuyé pour la roue"><canvas></canvas></button>
       <button class="tbtn tbtn-nade" id="tb-ping">📍</button>
       <button class="tbtn tbtn-nade" id="tb-smoke">💨</button>
       <button class="tbtn tbtn-nade" id="tb-nade">💣</button>
@@ -418,7 +427,7 @@ export function createTouchControls({
   function syncPlaneUi() {
     const isPlane = planeMode();
     const isJet = Boolean(controls.vehicle?.jet || controls.vehicle?.helico); // (Tigre : même bouton, des roquettes)
-    const bb = root.querySelector('#tb-bomb'), tb = controls.vehicle?.helico ? 'ROQ.' : 'BOMBE'; if (bb.textContent !== tb) bb.textContent = tb;
+    const bb = root.querySelector('#tb-bomb'), tb = controls.vehicle?.police ? 'PHARE' : controls.vehicle?.helico ? 'ROQ.' : 'BOMBE'; if (bb.textContent !== tb) bb.textContent = tb;
     const isRc = Boolean(controls.vehicle?.rcPlane);
     root.classList.toggle('plane-mode', isPlane);
     // au volant d'une voiture : le bouton CAM bascule poursuite / intérieur
@@ -458,6 +467,10 @@ export function createTouchControls({
     // Jetpack : bouton HOLD visible en vol, allumé quand l'altitude est tenue
     // Arme en main : VISER et BAS prennent la place des emotes et du tampon
     root.classList.toggle('armed-mode', Boolean(editing || (state.weaponEquipped && !isPlane && !controls.flying)));
+    // rien en main, rien à commander : pas de bouton TIR (28/12/2026, Polo) — sa place reste vide
+    root.classList.toggle('sans-tir', Boolean(!editing && !state.weaponEquipped && !state.tagMode && !controls.vehicle && !controls.flying && !isPlane && !state.tirAppui && !state.peche && !inArena?.()));
+    root.classList.toggle('swap-mode', Boolean(!state.weaponEquipped && !isPlane && !controls.flying && !controls.vehicle && !state.sansArme && !state.tagMode));
+    poserSilhouette(root.querySelector('#tb-swap canvas'), weapon.autreId ?? weapon.id);
     root.classList.toggle('no-ads', !weapon.canAds);
     root.classList.toggle('arena-mode', Boolean(editing || inArena?.()));
     root.querySelector('#tb-aim')?.classList.toggle('active', weapon.ads > 0.5);
@@ -478,7 +491,7 @@ export function createTouchControls({
   const LAYOUT_KEY = 'lyon_touch_layout';
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
-    use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'],
+    use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'], tel: ['#tb-tel'],
     bas: ['#tb-bas'], nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'], holster: ['#tb-holster'],
   };
   let layout = null;
@@ -645,7 +658,8 @@ export function createTouchControls({
 
   function renderInventory() {
     const specialItems = [
-      { id: 'tenue', emoji: tenue().emoji, title: `Tenue : ${tenue().nom}`, found: true, active: false, hint: 'Soldat, garde royal, poilu', action: 'CHANGER' },
+      { id: 'tenue', emoji: tenue().emoji, title: `Tenue : ${tenue().nom}`, found: true, active: false, hint: 'Soldat, garde royal, poilu, tenues de ville', action: 'CHANGER' },
+      { id: 'guitare', emoji: '🎸', title: 'Guitare', found: aLaGuitare(), active: state.instrument === 'guitare', hint: 'À prendre chez le luthier, au sud de Bellecour', action: state.instrument === 'guitare' ? 'RANGER' : 'JOUER' },
       {
         id: 'jetpack', emoji: '🚀', title: 'Jetpack',
         found: state.hasJetpack, active: controls.flying,
@@ -686,7 +700,7 @@ export function createTouchControls({
     const weapons = weapon.inventory.map((item) => ({
       id: `weapon:${item.id}`, emoji: item.emoji, title: item.nom,
       found: true, active: item.equipped,
-      hint: item.id === 'ak' ? 'Équipement de départ' : 'Ramassée dans la ville',
+      hint: ['ak', 'couteau', 'papillon', 'karambit'].includes(item.id) ? 'Équipement de départ' : 'Ramassée dans la ville',
       action: item.equipped ? 'ÉQUIPÉE' : 'ÉQUIPER',
     }));
     inventoryGrid.innerHTML = [...specialItems, ...weapons].map((item) => `
@@ -751,6 +765,8 @@ export function createTouchControls({
   const closeThen = (fn) => () => { closeMenu(); fn?.(); };
 
   bind('#tb-menu', () => setMenuOpen(true));
+  bind('#tb-tel', () => telephone?.());
+  addEventListener('lyon:menu', (e) => { setMenuOpen(true); if (e.detail && !menu.classList.contains('hidden')) showMenuPage(e.detail); }); // (world/geek.js : « ouvre les réglages »)
   tap('#tb-menu-close', closeMenu);
   menu.addEventListener('touchstart', (e) => {
     if (e.target === menu) { e.preventDefault(); closeMenu(); }
@@ -765,6 +781,7 @@ export function createTouchControls({
     const id = button.dataset.inventoryAction;
     closeMenu();
     if (id === 'tenue') window.dispatchEvent(new Event('lyon:tenue'));
+    else if (id === 'guitare') window.dispatchEvent(new Event('lyon:guitare'));
     else if (id === 'jetpack') jetpack?.();
     else if (id === 'rc-plane') rcPlane?.();
     else if (id === 'radio') radio?.();
@@ -854,7 +871,27 @@ export function createTouchControls({
   }
   // arme suivante, toujours à portée de pouce l'arme en main (17/12/2026,
   // Polo : sans clavier on ne pouvait pas prendre le bazooka de la démolition)
-  bind('#tb-swap', () => weapon.cycle());
+  // BOUTON D'ARMES (28/12/2026, demande de Polo) : mains vides il montre l'arme et la sort ; ensuite, un appui bref
+  // alterne entre les deux armes de la paire, un appui long (ou un doigt qui glisse) ouvre la roue
+  {
+    const b = root.querySelector('#tb-swap'); let doigt = null;
+    b.addEventListener('touchstart', (e) => {
+      e.preventDefault(); if (doigt || root.classList.contains('layout-edit')) return;
+      const t = e.changedTouches[0]; doigt = { id: t.identifier, x: t.clientX, y: t.clientY, attente: setTimeout(() => { if (doigt) doigt.roue = state.roueArmes?.ouvrir(); }, 300) };
+    }, { passive: false });
+    b.addEventListener('touchmove', (e) => {
+      e.preventDefault(); const t = [...e.changedTouches].find((q) => q.identifier === doigt?.id); if (!t) return;
+      const dx = t.clientX - doigt.x, dy = t.clientY - doigt.y;
+      if (!doigt.roue && Math.hypot(dx, dy) > 26) { clearTimeout(doigt.attente); doigt.roue = state.roueArmes?.ouvrir(); }
+      if (doigt.roue) state.roueArmes.viser(dx, dy);
+    }, { passive: false });
+    const fin = (e, annule) => {
+      if (![...e.changedTouches].some((q) => q.identifier === doigt?.id)) return; const d = doigt; doigt = null; clearTimeout(d.attente);
+      if (d.roue) { if (annule) state.roueArmes.fermer(); else state.roueArmes.relacher(); } else if (!annule) weapon.cycle();
+    };
+    b.addEventListener('touchend', (e) => { e.preventDefault(); fin(e, false); }, { passive: false });
+    b.addEventListener('touchcancel', (e) => fin(e, true), { passive: true });
+  }
   // ranger l'arme sans passer par le menu (19/12/2026, demande de Polo)
   bind('#tb-holster', () => { if (state.weaponEquipped) weapon.toggle(false); });
   bind('#tb-nade', () => throwNade?.('f'));
@@ -904,12 +941,13 @@ export function createTouchControls({
     q.set('ville', 'montsdor'); q.delete('arrivee');
     try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
   });
-  for (const id of ['bellecour', 'bron', 'fort']) tap(`#tb-v-${id}`, closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: id })))); // world/voyages.js
+  for (const id of ['ciel', 'bellecour', 'bron', 'fort']) tap(`#tb-v-${id}`, closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: id })))); // world/voyages.js
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));
   tap('#tb-admin', closeThen(() => admin?.()));
   tap('#tb-perfs', closeThen(() => window.dispatchEvent(new Event('lyon:perfs')))); // bancPerfs.js
   tap('#tb-boite', closeThen(() => window.dispatchEvent(new Event('lyon:boite')))); // boiteNoire.js
+  tap('#tb-tele', closeThen(() => toutTelecharger((m) => ui?.toast?.(m, 6000)))); // (ui/telecharger.js)
   tap('#tb-chrono', closeThen(afficherChronos)); // chrono du chargement (chrono.js)
   tap('#tb-idees', closeThen(() => idees?.()));
   tap('#tb-report', closeThen(() => report?.()));

@@ -492,13 +492,19 @@ export const audio = {
   // Coups de mêlée : sifflement de la lame (bruit filtré qui glisse) + tintement
   swingOf(id) {
     if (!ctx) return false;
-    { const R = { epee: 0.9, dagues: 1.35, lance: 0.75, couteau: 1.5, marteau: 0.65, baton: 0.8 }[id]; if (R && jouer('lame', { rate: R, vol: 0.6 })) return true; }
+    { const R = { epee: 0.9, dagues: 1.35, lance: 0.75, couteau: 1.5, papillon: 1.6, karambit: 1.65, marteau: 0.65, baton: 0.8 }[id]; if (R && jouer('lame', { rate: R, vol: 0.6 })) return true; }
     const S = { epee: [0.26, 700, 0.2, 1900], dagues: [0.12, 1500, 0.12, 2900], lance: [0.3, 450, 0.2, 1300] }[id];
     if (!S) return false;
     noise(S[0], { type: 'bandpass', freq: S[1], q: 2.5, gain: S[2] });
     noise(S[0] * 0.6, { type: 'bandpass', freq: S[1] * 2.2, q: 3, gain: S[2] * 0.6, at: S[0] * 0.35 });
     tone(S[3], 0.12, { type: 'triangle', gain: 0.035, at: S[0] * 0.5, slideTo: S[3] * 0.92 });
     return true;
+  },
+  /** un tour de couteau (player/jeuCouteau.js) : souffle léger de la lame, cliquetis des manches du papillon */
+  lameJouee(id) {
+    if (!ctx) return;
+    if (id === 'papillon') { noise(0.03, { type: 'bandpass', freq: 3600 + Math.random() * 900, q: 6, gain: 0.11 }); tone(2500 + Math.random() * 500, 0.05, { type: 'triangle', gain: 0.02 }); }
+    else jouer('lame', { rate: 1.9 + Math.random() * 0.3, vol: 0.09 });
   },
   // Balle qui ricoche sur le bouclier : impact sec + tôle qui vibre
   shieldBlock(vol = 1) {
@@ -509,6 +515,11 @@ export const audio = {
     tone(3150, 0.12, { type: 'sine', gain: 0.04 * vol, at: 0.01, slideTo: 2600 });
   },
   // Lame qui touche : choc mat + acier qui sonne
+  // une bouchée croustillante (world/wagdoRepas.js) : trois craquements brefs
+  croquer() {
+    if (!ctx) return;
+    for (let i = 0; i < 4; i++) setTimeout(() => noise(0.035 + Math.random() * 0.03, { type: 'bandpass', freq: 900 + Math.random() * 2200, gain: 0.16 - i * 0.025 }), i * (38 + Math.random() * 30));
+  },
   bladeHit() {
     if (!ctx) return;
     if (jouer('lame-touche', { vol: 0.7 })) return;
@@ -648,6 +659,16 @@ export const audio = {
       const V = B.map((q, i) => { const s = ctx.createBufferSource(), v = ctx.createGain(); s.buffer = q; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + JET[i ? 'pc' : 'plein'][1]; v.gain.value = i ? 0 : 1; s.connect(v).connect(lp); s.start(0, 0.3); return { s, v }; });
       o.maj = (vol, pan, ton, loin, dt, pc = 0) => { const t = ctx.currentTime; g.gain.setTargetAtTime(vol * 0.9, t, 0.05); pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.08); lp.frequency.setTargetAtTime(350 + 7000 * (1 - loin) ** 3, t, 0.08); for (const { s } of V) s.playbackRate.setTargetAtTime(ton, t, 0.05); V[1].v.gain.setTargetAtTime(pc, t, 0.1); };
       o.fin = () => { if (o.fini) return; o.fini = true; g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); setTimeout(() => { for (const { s } of V) s.stop(); pn.disconnect(); }, 1500); };
+    });
+    return o;
+  },
+  /** un hélicoptère au loin (world/rondePolice.js) : boucle du rotor ; volume, côté, régime, loin 0..1 */
+  rotorLoin() {
+    const o = { maj() {}, fin() { o.fini = true; } }; if (!ctx || SANS_ECH) return o;
+    Promise.resolve(echantillon('helico-dehors')).then((B) => {
+      if (o.fini || !B?.duration) return; const s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), pn = ctx.createStereoPanner(); s.buffer = B; s.loop = true; s.loopStart = 0.3; s.loopEnd = 2.2; lp.type = 'lowpass'; lp.frequency.value = 500; g.gain.value = 0; s.connect(lp).connect(g).connect(pn).connect(master); s.start(0, 0.3);
+      o.maj = (vol, pan, ton, loin) => { const t = ctx.currentTime; g.gain.setTargetAtTime(vol * 0.8, t, 0.12); pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.1); s.playbackRate.setTargetAtTime(1.04 * ton, t, 0.1); lp.frequency.setTargetAtTime(260 + 7500 * (1 - Math.min(1, loin)) ** 4, t, 0.12); };
+      o.fin = () => { if (o.fini) return; o.fini = true; g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => { s.stop(); pn.disconnect(); }, 2000); };
     });
     return o;
   },
@@ -1352,6 +1373,12 @@ export const audio = {
     if (!jouer(`burin-${k % 3}`, { vol: (juste ? 0.85 : 0.5) * vol, rate: juste ? 1 : 0.8, flou: 0.03 })) tone(juste ? 2100 : 700, 0.09, { type: 'triangle', gain: 0.2 * vol });
     if (juste) tone(3400 + k * 260, 0.22, { type: 'sine', gain: 0.03 * vol }); // (l'acier qui chante quand le coup est net)
   },
+  /** l'atelier du coutelier, porte fermée : petits coups de marteau (0), lime (1), pierre qui prend sa place (2) */
+  sertir(k = 0, vol = 1) {
+    if (!ctx) return;
+    if (k === 1) { if (!jouer('choc-frotte', { vol: 0.16 * vol, rate: 1.9, flou: 0.08 })) noise(0.3, { type: 'bandpass', freq: 3200, gain: 0.05 * vol }); return; }
+    if (!jouer(k === 2 ? 'eclat' : `burin-${Math.floor(Math.random() * 3)}`, { vol: (k === 2 ? 0.4 : 0.26) * vol, rate: k === 2 ? 1.2 : 1.55, flou: 0.05 })) tone(k === 2 ? 1900 : 1200, 0.05, { type: 'triangle', gain: 0.08 * vol });
+  },
   fourOuvre(vol = 1) { if (ctx && !jouer('four-ouvre', { vol: 0.9 * vol })) tone(90, 0.6, { type: 'sawtooth', gain: 0.12 * vol }); },
   cristal(vol = 1) { if (ctx && !jouer('cristal', { vol: 0.8 * vol, flou: 0.02 })) [1568, 2093, 2637].forEach((f, i) => tone(f, 0.7, { type: 'sine', gain: 0.05 * vol, at: i * 0.09 })); },
   eclat(vol = 1) { if (ctx && !jouer('eclat', { vol: 0.55 * vol, flou: 0.03 })) tone(2960, 0.5, { type: 'sine', gain: 0.05 * vol }); },
@@ -1528,15 +1555,19 @@ export const audio = {
     this._voix = { src, g, signal: enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx)) };
     return buf.duration;
   },
+  // artistes de la rue (tools/sons/musiciens.py) : la pièce dans le chapeau, un cran de la statue
+  piece(vol = 0.5) { jouer(`piece-${Math.floor(Math.random() * 3)}`, { vol }); },
+  cliquet(vol = 0.3, pan = 0) { jouer('cliquet', { vol, pan, flou: 0.12 }); },
   /** Phrase d'un passant, SITUÉE dans la rue (plusieurs à la fois, ne coupe pas la
    *  réplique d'une salle ou d'une quête). → { situer(vol, pan), signal, finie, couper }, ou null. */
-  async parole(nom, vol = 1, pan = 0) {
+  async parole(nom, vol = 1, pan = 0, { tel = false } = {}) { // (tel : entendue à la radio)
     if (!ctx) return null;
     const buf = await Promise.resolve(this.chargerVoix(nom)).catch(() => null);
     if (!buf?.duration) return null;
     const src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
     src.buffer = buf; g.gain.value = vol; p.pan.value = pan;
-    src.connect(g).connect(p).connect(master);
+    if (tel) { const a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter(), m = ctx.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 420; b.type = 'lowpass'; b.frequency.value = 2900; m.type = 'peaking'; m.frequency.value = 1500; m.gain.value = 5; m.Q.value = 0.8; src.connect(a).connect(m).connect(b).connect(g); } else src.connect(g);
+    g.connect(p).connect(master);
     const o = { duree: buf.duration, finie: false,
       situer(v, q) { g.gain.setTargetAtTime(v, ctx.currentTime, 0.06); p.pan.setTargetAtTime(q, ctx.currentTime, 0.06); },
       couper() { g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04); try { src.stop(ctx.currentTime + 0.2); } catch { /* déjà finie */ } } };
@@ -1545,6 +1576,13 @@ export const audio = {
     const t0 = ctx.currentTime;
     o.signal = enveloppe(buf, () => ctx.currentTime - t0 - retardAudio(ctx));
     return o;
+  },
+  /** le déclic et le souffle d'un émetteur radio qu'on ouvre (1) ou qu'on ferme (0,6) */
+  radioClic(k = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuffer; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.9;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * k, t + 0.006); g.gain.exponentialRampToValueAtTime(0.03 * k, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05 + 0.13 * k);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 0.6, 0.3);
   },
   /** Ouverture de la bouche (0 à 1) de la réplique enregistrée en cours, pour world/visage.js. */
   signalVoix() { return this._voix?.signal ?? null; },

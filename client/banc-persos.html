@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Banc des personnages</title>
+<style>body{margin:0;background:#333}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// BANC DES PERSONNAGES (dev seulement, non construit) : modèles de Polo et leurs variantes (world/variantes.js),
+// côte à côte. `ranger([[avatar, variante], …])` puis `vue('visages' | 'corps' | 'cote' | 'dos', W, H)`.
+import * as THREE from 'three';
+import { detail } from '/src/render/detail.js';
+const q = new URLSearchParams(location.search); detail.level = q.get('palier') ?? 'eleve'; window.THREE = THREE; window.detail = detail;
+const { buildAvatar, garderVisage } = await import('/src/world/avatars.js');
+const V = await import('/src/world/variantes.js').catch((e) => (console.warn(e), null));
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.ACESFilmicToneMapping; window.r = r;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb0c0); window.scene = scene;
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x776a58, 1.6)); const s = new THREE.DirectionalLight(0xfff0dc, 2.6); s.position.set(-1.5, 2, -2.2); scene.add(s);
+const sol = new THREE.Mesh(new THREE.CircleGeometry(14, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8b8378 })); scene.add(sol);
+let gens = window.gens = [];
+window.ranger = async (L, pas = 0.8) => {
+  for (const g of gens) scene.remove(g.group); gens = [];
+  for (const [i, [nom, v]] of L.entries()) { garderVisage(nom); const h = await buildAvatar(nom); h.group.position.x = -(i - (L.length - 1) / 2) * pas; h.nom = nom; scene.add(h.group); if (v != null && V) await V.varier(h, nom, v); h.animate(0, 0); h.group.updateMatrixWorld(true); gens.push(h); }
+  window.gens = gens; return gens.length;
+};
+window.vue = (v = 'visages', W = 1500, H = 420, o = {}) => {
+  r.setSize(W, H, false); r.setScissorTest(true); const n = gens.length, w = W / n, c = new THREE.PerspectiveCamera(v === 'corps' || v === 'dos' ? 26 : 13, w / H, 0.05, 40);
+  gens.forEach((g, i) => { const t = new THREE.Vector3(), x = g.group.position.x, B = g.bone('Bip01_Head'); B ? B.getWorldPosition(t) : t.set(x, 1.6, 0); const d = v === 'corps' ? [0.5, 1.2, -4.6] : v === 'dos' ? [0.5, 1.2, 4.6] : v === 'cote' ? [1.75, t.y + 0.06, -1.0] : [0.45, t.y + 0.06, -1.95];
+    const vise = v === 'corps' || v === 'dos' ? new THREE.Vector3(x, 0.93, 0) : new THREE.Vector3(x, t.y + (o.dy ?? 0.05), t.z); c.position.set(x + d[0], d[1], d[2]); c.lookAt(vise); c.updateMatrixWorld(); r.setViewport(i * w, 0, w, H); r.setScissor(i * w, 0, w, H); for (const h of gens) h.group.visible = h === g; r.render(scene, c); });
+  const d = r.domElement.toDataURL('image/jpeg', 0.92); for (const h of gens) h.group.visible = true; return d;
+};
+window.pret = true;
+</script>

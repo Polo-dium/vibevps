@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Banc du téléphone</title>
+<style>body{margin:0;background:#333;overflow:hidden}canvas{display:block}#p{position:fixed;left:0;top:0;transform-origin:0 0;background:linear-gradient(#17324a,#0c1622);color:#fff;font:600 20px system-ui;box-sizing:border-box;border:2px solid #ffc23d}</style><canvas id="c"></canvas><div id="p">écran</div>
+<script type="module">
+// BANC DU TÉLÉPHONE PLIABLE (dev seulement) : l'objet, les mains, et une page calée sur le verre. window.montrer({ cx, cy, h, pitch, ouv })
+import * as THREE from 'three';
+import { creerPliable } from '/src/player/pliable.js';
+import { porterMains } from '/src/player/mains.js';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9ab0c0); scene.add(new THREE.HemisphereLight(0xffffff, 0x777068, 2.2)); const s = new THREE.DirectionalLight(0xfff0dc, 2.4); s.position.set(-1, 2, 1.4); scene.add(s);
+const cam = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 50); scene.add(cam); await porterMains(new URLSearchParams(location.search).get('qui') ?? 'soldat');
+const T = creerPliable(cam); T.visible = true; const p = document.getElementById('p');
+window.montrer = (q, page = true) => { T.placer(q); const o = q.ouv > 0.5, L = o ? 480 : 240, H = 400; p.style.cssText += `;width:${L}px;height:${H}px;display:${page ? 'block' : 'none'};transform:${T.calage(L, H)}`; r.render(scene, cam); };
+window.pret = true;
+</script>

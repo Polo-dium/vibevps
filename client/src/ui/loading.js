@@ -72,11 +72,7 @@ export function createLoadingScreen() {
       <p id="loading-tip" class="loading-tip">ASTUCE · ${tips[0]}</p>
     </div>` : `
     <div class="loading-card">
-      <div class="loading-kicker">PROCHAINE STATION</div>
-      <div class="loading-title">LYON <span>ARCADE</span></div>
-      <div class="loading-skyline" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-      </div>
+      <div class="loading-title">VIBE <span>LYON</span></div>
       <p id="loading-status">Préparation de Bellecour…</p>
       <div class="loading-track"><div id="loading-progress"></div></div>
       <p id="loading-tip" class="loading-tip">ASTUCE · ${TIPS[0]}</p>

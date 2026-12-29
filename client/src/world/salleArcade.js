@@ -175,9 +175,9 @@ export function decorerSalle(ctx, o) {
     for (let i = 0; i < 7; i++) A.add(new THREE.SphereGeometry(0.025, 6, 4).translate(cx - 1.32 + i * 0.44, 0.76, Z - 0.35), LAITON);
     ctx.colliders?.push({ minX: cx - 1.75, maxX: cx + 1.75, minY: 0, maxY: 0.52, minZ: Z - 1.05, maxZ: Z });
   }
-  // trois postes de jeu contre le mur de façade : bureau, écran, clavier, tour, fauteuil baquet
+  // deux postes de jeu (le troisième a cédé la place au bureau de Jean-Mi : world/geek.js) contre le mur de façade : bureau, écran, clavier, tour, fauteuil baquet
   const ecrans = [];
-  for (const cx of [-12.4, -10.1, -7.8]) {
+  for (const cx of [-12.9, -10.6]) {
     const zb = Z - 0.42, NOIR = 0x1b1c1e, ROUGE = 0xb3282a;
     A.pave(cx - 0.95, cx + 0.95, 0.72, 0.77, zb - 0.4, zb + 0.4, 0x54331d); A.pave(cx - 0.95, cx + 0.95, 0.7, 0.72, zb - 0.41, zb + 0.41, LAITON);
     for (const s of [-1, 1]) A.pave(cx + s * 0.86 - 0.04, cx + s * 0.86 + 0.04, 0, 0.7, zb - 0.34, zb + 0.34, NOIR);

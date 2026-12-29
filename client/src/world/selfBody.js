@@ -1,6 +1,7 @@
 import { state } from '../state.js';
 import { buildAvatar, avatarsEnabled } from './avatars.js';
 import { suivreTenue, tenue } from '../tenues.js';
+import { varianteDe, varier } from './variantes.js';
 import { mettreFoulard } from './soie.js';
 import { mettreBijoux } from './bijoux.js';
 
@@ -20,7 +21,8 @@ export function createSelfBody(ctx, { controls, getName }) {
     if (loading || failed || (body && !refaire)) return;
     loading = true;
     const voulue = tenue().avatar;
-    buildAvatar(voulue).then((av) => {
+    buildAvatar(voulue, { exact: true }).then(async (av) => {
+      await varier(av, voulue, varianteDe(getName?.() ?? '', voulue), { joueur: true }).catch(() => {});
       if (voulue !== tenue().avatar) { again = true; return; } // changé pendant le chargement
       if (body) { ctx.scene.remove(body.group); hidden.length = 0; }
       for (const n of ['Bip01_Neck', 'Bip01_Head', 'Bip01_L_Clavicle', 'Bip01_R_Clavicle']) {
@@ -76,6 +78,7 @@ export function createSelfBody(ctx, { controls, getName }) {
     g.userData.posture = pose?.posture ?? null; // skis, parapente (avatars.js tenirPosture)
     g.userData.emote = pose?.emote ?? 0; // (world/emotes.js)
     g.userData.baseY = pose?.y ?? p.y;
+    const joue = !pose && ctx.guitareEnMain?.corps(body, full, dt); // la guitare dans les bras (guitareTenue.js)
     body.animate(0, pose ? 0 : (controls.onGround ? speed : 0) * 2.6);
     for (const [bone, scale, n] of hidden) {
       // (à bord de la motoneige : la tête reste cachée, les bras qui tiennent le guidon se voient)
@@ -95,7 +98,7 @@ export function createSelfBody(ctx, { controls, getName }) {
       }
     }
     if (pose?.mains?.jambes) { g.updateMatrixWorld(true); body.ecarter?.(pose.mains.jambes); }
-    if (body.gripHand) {
+    if (body.gripHand && !joue) {
       body.gripHand('l', pose?.mains?.l && !pose.mains.ouvertes ? 1 : 0);
       body.gripHand('r', pose?.mains?.r && !pose.mains.ouvertes ? 1 : 0);
     }

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
 import { creerCockpitTigre } from './tigreCockpit.js';
+import { piloteAuPoste, verreDehors } from './piloteBord.js';
 
 const FICHIERS = { pres: '/avions/tigre.glb', loin: '/avions/tigre-loin.glb' }, promesses = {};
 const charger = (f) => (promesses[f] ??= chargerGlb(FICHIERS[f]).catch((e) => { console.warn('🚁 Tigre non chargé :', e?.message); promesses[f] = null; return null; }));
@@ -36,8 +37,15 @@ function matiere(src, dedans, o) {
   m.customProgramCacheKey = () => `tigre|${std}|${cellule}`; return m;
 }
 
+/** la même coque, dont on ne garde que les vitres : le verre vu de dehors */
+function vitrage(M) {
+  const o = M.clone(), uS = { value: M.scale.x }, uT = { value: M.position.clone() }, m = o.material = verreDehors(0xcfe0ea, 0.12, 0.5), f0 = m.onBeforeCompile; o.renderOrder = 5; o.castShadow = o.receiveShadow = false; o.userData = { noShadow: true };
+  m.onBeforeCompile = (sh) => { f0(sh); Object.assign(sh.uniforms, { uTiS: uS, uTiT: uT }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTi; uniform float uTiS; uniform vec3 uTiT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTi = position * uTiS + uTiT;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTi; ${GLSL}`).replace('#include <map_fragment>', 'if (!vitre(vTi)) discard;'); };
+  m.customProgramCacheKey = () => 'tigre-verre'; return o;
+}
+
 // Rotor lancé : les pales s'effacent dans un disque flou, plus dense au moyeu, avec l'ombre des quatre pales qui file
-function disque(R, normale) {
+export function disque(R, normale) {
   const U = { uK: { value: 0 }, uA: { value: 0 }, uC: { value: new THREE.Color(0x23262a) } };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -52,14 +60,18 @@ export function creerTigre() {
   const piece = (M, n) => { const o = M[n].clone(); o.material = matiere(M[n].material, dedans, M[n]); o.castShadow = o.receiveShadow = true; return o; };
   const voir = () => { if (pres) pres.visible = proche || !loin; if (loin) loin.visible = !(pres && proche); for (const k of ['rotor', 'queue', 'canon']) A[k].visible = !!pres && proche; };
   const chargerPres = () => (dem.pres ??= charger('pres').then((M) => {
-    if (!M) { dem.pres = null; return false; } pres = new THREE.Group(); pres.add(piece(M, 'cellule')); groupe.add(pres);
+    if (!M) { dem.pres = null; return false; } pres = new THREE.Group(); pres.add(piece(M, 'cellule'), verre = vitrage(M.cellule)); verre.visible = false; groupe.add(pres);
     for (const k of ['rotor', 'queue']) { const o = piece(M, k); o.material.transparent = true; mats[k] = o.material; A[k].add(o); } tube.add(piece(M, 'canon')); voir(); return true;
   }));
   const chargerLoin = () => (dem.loin ??= charger('loin').then((M) => { if (!M) { dem.loin = null; return false; } loin = new THREE.Group(); loin.add(piece(M, 'cellule')); groupe.add(loin); voir(); return true; }));
-  const v = new THREE.Vector3(), q = new THREE.Quaternion();
+  const v = new THREE.Vector3(), q = new THREE.Quaternion(); let vitre = false, homme = null, verre = null;
+  const poste = () => { if (!planche) { planche = creerCockpitTigre(); planche.groupe.position.set(OEIL_TIGRE.x, OEIL_TIGRE.y, OEIL_TIGRE.z); groupe.add(planche.groupe); } };
+  /** occupé, vu de dehors : les vitres peintes s'effacent (piloteBord.js) */
+  function vitrer(on, dt) { if (on) poste(); if (on && !homme) homme = piloteAuPoste(groupe, OEIL_TIGRE, { l: [-0.28, OEIL_TIGRE.y - 0.78, OEIL_TIGRE.z - 0.2], r: [-0.05, OEIL_TIGRE.y - 0.77, OEIL_TIGRE.z - 0.32] }); vitre = on; if (!bord) { dedans.value = vitre && pres && proche ? 1 : 0; if (planche) { planche.groupe.visible = dedans.value > 0.5; planche.dehors(true); } } if (verre) verre.visible = !bord && dedans.value > 0.5; if (homme) { homme.groupe.visible = vitre && !bord && dedans.value > 0.5; homme.maj(dt); } }
   Object.assign(groupe.userData, {
     /** rotor : régime 0..1 ; d : distance à l'œil */
-    animer(dt, { rotor = 0, d = 0 }) {
+    animer(dt, { rotor = 0, d = 0, occupe = false }) {
+      vitrer(occupe && d < (vitre ? 130 : 110), dt);
       if (d < 1500) { chargerLoin(); if (d < 220) chargerPres(); } const p = d < (proche ? 200 : 180); if (p !== proche) { proche = p; voir(); }
       regime += Math.max(-dt / 6, Math.min(dt / 2.5, rotor - regime)); if (d > 2500) return;
       a = (a + dt * TOURS.rotor * regime * regime) % (Math.PI * 2); b = (b + dt * TOURS.queue * regime * regime) % (Math.PI * 2); A.rotor.rotation.y = a; A.queue.rotation.x = b;
@@ -71,7 +83,7 @@ export function creerTigre() {
     viser(dir) { if (!dir) { but[0] = but[1] = 0; return null; } v.copy(dir).applyQuaternion(q.copy(groupe.quaternion).invert()); but[0] = Math.max(-1.6, Math.min(1.6, Math.atan2(-v.x, -v.z))); but[1] = Math.max(-0.75, Math.min(0.42, Math.asin(Math.max(-1, Math.min(1, v.y / (v.length() || 1)))))); return dir.set(-Math.sin(but[0]) * Math.cos(but[1]), Math.sin(but[1]), -Math.cos(but[0]) * Math.cos(but[1])).applyQuaternion(groupe.quaternion); },
     bouches: () => { groupe.updateMatrix(); groupe.updateMatrixWorld(true); return [tube.localToWorld(new THREE.Vector3(...BOUT))]; },
     gunMuzzles: [new THREE.Vector3(AXES.canon[0], AXES.canon[1], AXES.canon[2] - 1.7)],
-    setInterieur(on) { if (on && !planche) { planche = creerCockpitTigre(); planche.groupe.position.set(OEIL_TIGRE.x, OEIL_TIGRE.y, OEIL_TIGRE.z); groupe.add(planche.groupe); } bord = on; dedans.value = on && pres ? 1 : 0; if (planche) planche.groupe.visible = on; },
+    setInterieur(on) { if (on) { poste(); planche.dehors(false); if (verre) verre.visible = false; } bord = on; dedans.value = (on || (vitre && proche)) && pres ? 1 : 0; if (planche) planche.groupe.visible = on || dedans.value > 0.5; },
     tableau(dt, e) { if (bord) { dedans.value = pres ? 1 : 0; planche.maj(dt, e); } }, mains: () => (bord ? planche.mains() : null),
     charger: () => Promise.all([chargerLoin(), chargerPres()]).then((r) => { proche = true; voir(); return r; }),
   });

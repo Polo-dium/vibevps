@@ -77,6 +77,9 @@ import { buildBouquinistes } from './bouquinistes.js';
 import { buildMarches } from './marches.js';
 import { buildTraboulesReelles } from './traboules.js';
 import { buildCafes } from './cafes.js';
+import { RANGS, placerCommerces } from './commerces.js';
+import { choisirBoutiques, decouper, morceaux } from './boutiquesPlan.js';
+import { DEVANTURES } from './vitrinesPeintes.js';
 import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
 import { marquerSaintPaul } from './saintPaul.js';
 import { HAUT as HAUT_CANUT, frontsCanut, markCanut, solCanut } from './canutAtelier.js';
@@ -1517,6 +1520,12 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   if (full) console.info('🚇 Passages', JSON.stringify(ctx.passages = markPassages(data))); // halles de gare, rues couvertes, porches (passages.js)
   if (full) markBouchon(data); // le Bouchon des Gones, au bas du Chemin Neuf (restoBouchon.js)
   if (full) markCanut(data); // l'atelier de canut de la rue Dumenge (canutAtelier.js)
+  if (full && ctx.commercesJson) { // vrais commerces (commerces.js) et boutiques où l'on entre (boutiques.js)
+    await pause('Les commerces…', 80);
+    ctx.commerces = placerCommerces(ctx.commercesJson, data.buildings, data.roads);
+    ctx.boutiques = choisirBoutiques(ctx.commerces, (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0));
+    console.info('🛍️ Commerces', JSON.stringify(ctx.commerces.stats), ctx.boutiques.map((b) => `${b.id} ${Math.round(b.x)} ${Math.round(b.z)}`).join(' · '));
+  }
   await pause('Les immeubles…', 80);
   await buildOsmBuildings(ctx, data, rand, full);
   buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
@@ -3300,7 +3309,11 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const travees = proj ? 1 : u - u0;
       const releve = ctx.tunnelFv && !b.auvent && !rdc ? relever(ctx.tunnelFv, x1, z1, x2, z2, wBas - 0.5) : 0; // (au-dessus d'une bouche du tunnel de Fourvière)
       if (releve) (ctx.tunnelFv.socles ??= []).push([x1, z1, x2, z2, y0, releve]);
-      const boutiques = !releve && ring === pts && full && !b.canut && !nu && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
+      // VRAIS COMMERCES (commerces.js) : ceux relevés sur CE mur ; sans le fichier, l'ancien tirage
+      const vrais = !releve && ring === pts && full && !nu && !rdc ? ctx.commerces?.murDe(x1, z1, x2, z2) ?? null : null;
+      const boutiques = ctx.commerces ? !!vrais : !releve && ring === pts && full && !b.canut && !nu && h > 7 * KH && len > 4 * K && hash2(bi * 37 + i * 11) % 100 < 48; // devantures, plus bas
+      const entree = vrais?.mur.entree ?? null; // boutique où l'on entre (boutiques.js) : le mur s'ouvre
+      const troue = ctx.commerces?.trousDe(x1, z1, x2, z2) ?? null;
       const px = -(z2 - z1) / len * 0.6, pz = (x2 - x1) / len * 0.6; // 60 cm devant le mur (contour comme cours)
       const P = full && !blind && !rdc && !releve ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
       const wBase = P ? P.haut : releve || wBas;
@@ -3310,6 +3323,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       if (full && !blind && ring === pts && !rdc)
         fenetresQuai(ctx, x1, z1, x2 - x1, z2 - z1, len, cx, cz, wBase, y1 - wBase, u0, u - u0, vTop, wallColor);
       const panneau = (ta, tb, ya, yb, ua, ub, va, vb) => {
+        if (troue && decouper(troue, panneau, ta, tb, ya, yb, ua, ub, va, vb)) return;
         const xa = x1 + (x2 - x1) * ta, za = z1 + (z2 - z1) * ta, xb = tb === 1 ? x2 : x1 + (x2 - x1) * tb, zb = tb === 1 ? z2 : z1 + (z2 - z1) * tb;
         tile.wp.push(xa, ya, za, xb, ya, zb, xb, yb, zb, xa, ya, za, xb, yb, zb, xa, yb, za);
         tile.wuv.push(ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb);
@@ -3317,7 +3331,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
         compte.panneaux++;
       };
       compte.murs++;
-      if (P) panneauxMur(P, travees, y0, y1, u0, u, panneau, boutiques);
+      if (P) panneauxMur(P, travees, y0, y1, u0, u, panneau, boutiques && !vrais?.pris.includes(null));
       else panneau(0, 1, yPied, y1, u0, u, vBot, vTop);
       if (balSide && !blind && ring === pts && balF > 0.35 && len > 0.8) {
         const fh = (y1 - wBase) / vTop;
@@ -3345,7 +3359,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
 
       // Tous les murs, à plat (x1, z1, x2, z2, bas, haut) : les impacts de
       // balles se recalent dessus (main.js `snapToWall`)
-      (ctx.wallFlat ??= []).push(x1, z1, x2, z2, yPied, y1);
+      const mordu = (f) => { for (const [ta, tb, ya, yb] of troue ? morceaux(troue, yPied, y1) : [[0, 1, yPied, y1]]) f(ta ? x1 + (x2 - x1) * ta : x1, ta ? z1 + (z2 - z1) * ta : z1, tb < 1 ? x1 + (x2 - x1) * tb : x2, tb < 1 ? z1 + (z2 - z1) * tb : z2, ya, yb); }; // (sans l'ouverture d'une boutique)
+      mordu((...m) => (ctx.wallFlat ??= []).push(...m));
       // Murs extérieurs : supports des plaques de rue (streetsigns.js)
       if (ring === pts && len > 2.5 * K && h > 5 * KH) (ctx.wallSegs ??= []).push([x1, z1, x2, z2, piedA, cx, cz, piedB]);
 
@@ -3371,9 +3386,11 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // porte, enseigne et store. Le polygonOffset du matériau évite tout
       // scintillement avec le mur existant.
       if (boutiques) {
-        const units = Math.max(1, Math.round(len / (4.5 * Math.sqrt(K)))); // ~6,4 m par boutique à 1:1
+        const units = vrais ? vrais.n : Math.max(1, Math.round(len / (4.5 * Math.sqrt(K)))); // ~6,4 m par boutique à 1:1
         // Un quad par module : chacun son commerce (case de l'atlas)
         for (let k = 0; k < units; k++) {
+          if (vrais && !vrais.pris[k]) continue;
+          const ouvert = !!entree && k === (vrais.inverse ? units - 1 - entree.k : entree.k);
           const ta = k / units, tb = (k + 1) / units;
           const ax = x1 + (x2 - x1) * ta, az = z1 + (z2 - z1) * ta;
           const bx = x1 + (x2 - x1) * tb, bz = z1 + (z2 - z1) * tb;
@@ -3386,11 +3403,11 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
           }
           const ys0 = seuil + 0.08;
           const ys1 = Math.min(seuil + 3.15, y1 - 0.15);
-          shopPos.push(
+          const shop = vrais ? RANGS.indexOf(vrais.pris[k]) : hash2(bi * 131 + i * 17 + k * 7) % 8;
+          if (!ouvert) shopPos.push(
             ax, ys0, az, bx, ys0, bz, bx, ys1, bz,
             ax, ys0, az, bx, ys1, bz, ax, ys1, az
           );
-          const shop = hash2(bi * 131 + i * 17 + k * 7) % SHOPS.length;
           const [u0, u1, v0, v1] = shopCellUv(shop);
           // Café ou bouchon : candidat à une terrasse (voir terraces.js)
           if (SHOPS[shop].terrasse) {
@@ -3401,7 +3418,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
             (ctx.terraceSpots ??= []).push({ x: mx, z: mz, nx, nz });
           }
-          shopUv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+          if (!ouvert) shopUv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
           // pas de porte (world/devantures.js) : chaque commerce, sa normale
           if (full) {
             const mx = (ax + bx) / 2, mz = (az + bz) / 2;
@@ -3409,13 +3426,13 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
             const nl = Math.hypot(nx, nz) || 1;
             nx /= nl; nz /= nl;
             if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
-            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, y: seuil, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind, wall: [x1, z1, x2, z2] });
+            (ctx.shopFronts ??= []).push({ x: mx, z: mz, nx, nz, y: seuil, w: Math.hypot(bx - ax, bz - az), kind: SHOPS[shop].kind, wall: [x1, z1, x2, z2], ouvert });
           }
           // Volumes de la devanture (world/devantures plus bas) : store
           // banne sur ~1 commerce sur 3, enseigne en drapeau sur ~1 sur 5.
           // Choix par hash : aucun rand() consommé
           const hh = hash2(bi * 71 + i * 29 + k * 13);
-          if (hh % 3 === 0 || hh % 5 === 0) {
+          if (!ouvert && (hh % 3 === 0 || hh % 5 === 0)) {
             const mx = (ax + bx) / 2, mz = (az + bz) / 2;
             let nx = -(bz - az), nz = bx - ax;
             const nl = Math.hypot(nx, nz) || 1;
@@ -3499,6 +3516,8 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const [x2, z2] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) continue;
+      const perce = ctx.commerces?.trousDe(x1, z1, x2, z2); // (l'ouverture d'une boutique, boutiquesPlan.js)
+      if (perce) { for (const [ta, tb, ya, yb] of morceaux(perce, yMurBas, y1)) ctx.colliders.pushMur(x1 + (x2 - x1) * ta, z1 + (z2 - z1) * ta, x1 + (x2 - x1) * tb, z1 + (z2 - z1) * tb, ya, yb); continue; }
       ctx.colliders.pushMur(x1, z1, x2, z2, (ctx.tunnelFv?.socles && ctx.tunnelFv.socles.find((s) => s[0] === x1 && s[1] === z1 && s[2] === x2 && s[3] === z2)?.[5]) || yMurBas, y1); // (grid.js : à plat, la boîte se fabrique quand on approche)
     }
 
@@ -3839,7 +3858,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(shopPos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(shopUv, 2));
     geo.computeVertexNormals();
-    const shopTex = makeShopfrontTexture(SHOPS);
+    const shopTex = makeShopfrontTexture(SHOPS, { reduit: ctx.detail === 'bas' });
     const mat = new THREE.MeshLambertMaterial({
       map: shopTex,
       emissive: 0xffffff, emissiveMap: shopTex.userData.emissive, emissiveIntensity: 0,
@@ -5174,6 +5193,7 @@ const SHOPS = [
   { nom: 'FLEURISTE', kind: 'fleurs', band: '#3f5a3a', ink: '#f7e9f0', awn: ['#d86a9a', '#f7eef2'], goods: ['#e04b7a', '#f2c94c', '#ffffff', '#9b59b6', '#5aa05a'] },
   { nom: 'CAFÉ DES GONES', kind: 'cafe', terrasse: true, band: '#1f3242', ink: '#f2cf72', awn: ['#1f5a7a', '#efe5d1'], goods: ['#6b4a2f', '#e8e0d0', '#c0533f', '#d9a35a'] },
   { nom: 'MODE', kind: 'mode', band: '#141414', ink: '#ffffff', awn: ['#141414', '#e9e4dc'], goods: ['#c0c0c8', '#8a2f45', '#2f4a8a', '#e9e4dc'] },
+  ...DEVANTURES, // (rangs = commerces.js RANGS)
 ];
 // Cellule de fenêtre unique, répétée tous les 3 m. Quasi blanche : elle est
 // multipliée par la teinte (vertex color) de chaque bâtiment.

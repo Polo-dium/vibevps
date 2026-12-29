@@ -8,10 +8,12 @@ import { createCoco } from './coco.js';
 import { creerLasers } from './laser.js';
 import { creerMissiles } from './missiles.js';
 import { LASER } from '../../shared/guidage.js';
+import { creerTelephone } from './telephone.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
+import { creerPoliceQuartier } from './policeQuartier.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
-import { bijouxDe } from './cristaux.js';
+import { bijouxDe, sertisDe } from './cristaux.js';
 import { emValide } from '../../shared/emotes.js';
 import { tnValide } from '../../shared/tenues.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
@@ -45,6 +47,8 @@ const PING_MS = 25000;
 const players = new Map();
 const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // guidage laser du Rafale (laser.js)
 const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
+const tel = creerTelephone({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // appels entre membres d'un crew (telephone.js)
+const police = creerPoliceQuartier({ players, sendTo: (e, o) => sendTo(e, o), broadcast, broadcastNear, occupe: (id) => Boolean(coco?.has(id)) }); // police de quartier (policeQuartier.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
 let silureRound = -1, silureHp = 0, silureDead = false; // HP partagée du silure
@@ -112,10 +116,10 @@ export function setupWs(httpServer) {
           lastBombAt: 0,
           lastChatAt: 0,
           lastDamagedAt: 0,
-          so: soieDe(player.id), bj: bijouxDe(player.id),
+          so: soieDe(player.id), bj: bijouxDe(player.id), st: sertisDe(player.id),
         };
         const others = [...players.entries()].map(([oid, o]) => ({
-          id: oid, name: o.name, p: o.p, ry: o.ry, so: o.so || undefined, bj: o.bj || undefined, // ce qu'il porte : foulard (canuts.js), bijoux (cristaux.js)
+          id: oid, name: o.name, p: o.p, ry: o.ry, so: o.so || undefined, bj: o.bj || undefined, st: o.st || undefined, // ce qu'il porte : foulard (canuts.js), bijoux et pierres des lames (cristaux.js)
         }));
         others.push(...arena.roster()); // les bots de l'arène sont des « joueurs »
 
@@ -143,7 +147,7 @@ export function setupWs(httpServer) {
         // de suite l'état complet de chacun (arme, voiture, équipement…)
         const tous = [...players].filter(([oid, o]) => oid !== id && o.txt).map(([, o]) => o.txt);
         if (tous.length) ws.send(`{"t":"states","s":[${tous.join(',')}]}`);
-        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0, so: entry.so || undefined, bj: entry.bj || undefined }, id);
+        broadcast({ t: 'pjoin', id, name: player.name, p: entry.p, ry: 0, so: entry.so || undefined, bj: entry.bj || undefined, st: entry.st || undefined }, id);
         if (friend) {
           const friendEntry = players.get(friend.id);
           if (friendEntry?.ws.readyState === friendEntry.ws.OPEN) {
@@ -173,7 +177,7 @@ export function setupWs(httpServer) {
         // Ce qu'on utilise, vu par les autres (champs optionnels, bornés) :
         // `eq` bits (1 jetpack, 2 parachute, 4 pédalo… 256 wingsuit, 512 parapente : enginCodes.js), `vt` modèle de la
         // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
-        me.eq = Math.min(1023, Math.max(0, Math.floor(Number(msg.eq) || 0)));
+        me.eq = Math.min(2047, Math.max(0, Math.floor(Number(msg.eq) || 0)));
         me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
         me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
@@ -186,10 +190,10 @@ export function setupWs(httpServer) {
         const vpx = Number(msg.vpx), vrz = Number(msg.vrz);
         me.vpx = Number.isFinite(vpx) ? vpx : 0;
         me.vrz = Number.isFinite(vrz) ? vrz : 0;
-        me.vjet = me.veh === 2 ? (msg.vjet === 2 ? 2 : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = hélicoptère
+        me.vjet = me.veh === 2 ? (msg.vjet === 2 || msg.vjet === 3 ? msg.vjet : msg.vjet ? 1 : 0) : 0; // 1 = Rafale, 2 = Tigre, 3 = hélicoptère de police
         me.tv = me.veh === 2 ? Math.min(999999, Math.max(0, Math.floor(Number(msg.tv) || 0))) : 0; // horloge de l'expéditeur
         me.tn = tnValide(msg.tn); // tenue (shared/tenues.js), optionnel
-        if (me.vjet) me.lastJetAt = Date.now();
+        if (me.vjet === 1 || me.vjet === 2) me.lastJetAt = Date.now();
         missiles.suivre(me, p, Date.now());
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
@@ -408,6 +412,7 @@ export function setupWs(httpServer) {
         target.lastDamagedAt = now;
         if (target.hp > 0) {
           broadcast({ t: 'hp', id: msg.target, hp: target.hp, by: id });
+          police.coup(id, me, targetId, target, now); // chez lui : les agents du quartier peuvent venir
         } else {
           target.hp = 100; // respawn
           me.kills += 1;
@@ -612,6 +617,23 @@ export function setupWs(httpServer) {
         if (o.ws.readyState === o.ws.OPEN) o.ws.send(JSON.stringify({ t: 'patr', id, name: me.name, on: msg.on ? 1 : 0 }));
         return;
       }
+      if (msg.t === 'crs') { police.course(id, me, Boolean(msg.on)); return; } // il court (Grand Prix, Choulans, parkour…)
+      if (msg.t === 'zik') { // il joue du piano ou de la guitare (client ui/instrument.js) : aux voisins
+        const now = Date.now(), i = msg.i === 1 ? 1 : 0, n = Math.floor(Number(msg.n));
+        if (!(n >= 0 && n < (i ? 109 : 16))) return;
+        if (now - (me.zikT ?? 0) > 1000) { me.zikT = now; me.zikN = 0; }
+        if (++me.zikN > 24) return;
+        broadcastNear(me.p, 60, { t: 'zik', id, i, n }, id);
+        return;
+      }
+      if (msg.t === 'miam') { // un repas du Wagdo (client world/wagdoRepas.js) : +50, une fois toutes les 20 s
+        const now = Date.now();
+        if (now - (me.lastMiamAt ?? 0) < 20000 || me.hp <= 0 || me.downed) return;
+        me.lastMiamAt = now; me.hp = Math.min(100, me.hp + 50);
+        ws.send(JSON.stringify({ t: 'hp', id, hp: me.hp, regen: true }));
+        return;
+      }
+      if (msg.t === 'tel') { tel.recevoir(id, msg); return; }
       if (msg.t === 'rdv') {
         const now = Date.now();
         if (now - (me.lastRdvAt ?? 0) < 8000) return;
@@ -668,7 +690,7 @@ export function setupWs(httpServer) {
     });
 
     ws.on('close', () => {
-      if (id) { arena.leave(id); coco.leave(id); }
+      if (id) { tel.parti(id); police.partir(id); arena.leave(id); coco.leave(id); }
       if (id && players.delete(id)) {
         laser.partir(id);
         // Un avion resté entre les mains d'un joueur qui se déconnecte
@@ -706,6 +728,8 @@ export function setupWs(httpServer) {
       if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt, v: e.veh });
     }
     try { missiles.tick(Date.now()); } catch (err) { console.error('Missiles :', err); }
+    try { tel.tick(); } catch (err) { console.error('Téléphone :', err); }
+    try { police.tick(Date.now()); } catch (err) { console.error('Police de quartier :', err); }
     try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
     // Arène : simulation des bots au même rythme, états joints au même message
     try {
@@ -785,6 +809,9 @@ function blesserParMissile(id, cibleId, degats, now) {
 let sanctionHook = null;
 export function setSanctionHook(fn) { sanctionHook = fn; }
 
+/** un tag vient d'être posé (api.js) : la police prévient le crew qui tient le quartier */
+export const policeTag = (playerId, q, x, z) => police.tag(playerId, q, x, z);
+
 // Message à toutes les connexions d'un COMPTE (playerId)
 export function sendToPlayer(playerId, obj) {
   for (const e of players.values()) if (e.playerId === playerId) sendTo(e, obj);
@@ -792,10 +819,11 @@ export function sendToPlayer(playerId, obj) {
 
 /** ce que porte un joueur a changé : foulard (`m`, canuts.js), bijoux (`bj`, cristaux.js) */
 function annoncerTenue(playerId, k, v) {
-  for (const [id, e] of players) if (e.playerId === playerId) { e[k] = v; broadcast({ t: 'soie', id, m: e.so, bj: e.bj }); }
+  for (const [id, e] of players) if (e.playerId === playerId) { e[k] = v; broadcast({ t: 'soie', id, m: e.so, bj: e.bj, st: e.st }); }
 }
 export const annoncerSoie = (playerId, rang) => annoncerTenue(playerId, 'so', rang);
 export const annoncerBijoux = (playerId, bj) => annoncerTenue(playerId, 'bj', bj);
+export const annoncerSertis = (playerId, st) => annoncerTenue(playerId, 'st', st);
 /** où est ce joueur, d'après ses propres états (Chamonix décalé de 60 km) ; null : hors ligne */
 export function positionDe(playerId) {
   for (const e of players.values()) if (e.playerId === playerId) return e.p;

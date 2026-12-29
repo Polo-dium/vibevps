@@ -5,6 +5,7 @@ import { buildHuman } from '../world/human.js';
 import { buildAvatar, avatarsEnabled, avatarFor } from '../world/avatars.js';
 import { buildMirageModel, buildPlaneModel } from '../world/aviation.js';
 import { creerTigre } from '../world/tigre.js';
+import { creerHelicoPolice } from '../world/helicoPolice.js';
 import { creerLeclerc } from '../world/leclerc.js';
 import { creerRafale } from '../world/rafale.js';
 import { buildVelovModel } from '../world/velov.js';
@@ -15,10 +16,13 @@ import { EQ_PEDALO, EQ_VTT } from './enginCodes.js';
 import { createMusicSource, gainForDistance } from '../music.js';
 import { buildWeaponModel, WEAPON_IDS, GRIPS } from './weapon.js';
 import { habillerArme } from './armesGlb.js';
+import { majPierre, poserPierre } from '../world/pierre.js';
+import { pierreDe } from '../../../shared/sertissage.js';
 import * as net from '../net.js';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { poseSculpte } from '../world/emotesPose.js';
+import { varianteDe, varier } from '../world/variantes.js';
 import { TENUES, tenueDe } from '../../../shared/tenues.js';
 
 const DELAI_VOL = 0.19; // (avions : l'instant exact est connu, on lisse mieux)
@@ -27,10 +31,10 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, sol = () => 0, neigeSous = null } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, getNuit = null, sol = () => 0, neigeSous = null } = {}) {
   const remotes = new Map();
 
-  function spawn(id, name, p, ry, so = 0, bj = 0, bot = false) {
+  function spawn(id, name, p, ry, so = 0, bj = 0, bot = false, st = 0) {
     if (remotes.has(id)) return;
     const baseColor = hashColor(name);
     const human = buildHuman({
@@ -65,12 +69,13 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     // Personnage réaliste (avatars Rocketbox) : l'humain sculpté tient la
     // place le temps du chargement, puis on l'échange (sauf palier Bas)
     if (avatarsEnabled()) {
-      buildAvatar(bot ? avatarFor(name) : TENUES[0].avatar).then((av) => { if (!remotes.get(id)?.tn) swapIn(id, human, av); }).catch(() => {}); // (les bots gardent leur variété)
+      const nom = bot ? avatarFor(name) : TENUES[0].avatar;
+      visage(buildAvatar(nom), nom, name).then((av) => { if (!remotes.get(id)?.tn) swapIn(id, human, av); }).catch(() => {}); // (les bots gardent leur variété)
     }
 
     remotes.set(id, {
       bot, tn: 0, // tn : tenue (shared/tenues.js)
-      human, name, baseColor, bubble, nameplate, team: -1, so, bj, // so : foulard de soie (shared/canuts.js) ; bj : bijoux de cristal (shared/cristaux.js)
+      human, name, baseColor, bubble, nameplate, team: -1, so, bj, st, // st : pierres serties sur ses lames (shared/sertissage.js) ; so : foulard de soie (shared/canuts.js) ; bj : bijoux de cristal (shared/cristaux.js)
       buffer: [{ t: performance.now() / 1000, p, ry }],
       flashUntil: 0,
       bubbleUntil: 0,
@@ -80,12 +85,15 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (so) mettreFoulard(human, so);
     if (bj) mettreBijoux(human, bj);
   }
+  // chacun son visage, le même chez tous (variantes.js) ; en cas de pépin, le modèle tel quel
+  const visage = async (promesse, nom, pseudo) => { const av = await promesse; await varier(av, nom, varianteDe(pseudo, nom), { joueur: true }).catch(() => {}); return av; };
   function habiller(id, tn) { // il a changé de tenue (shared/tenues.js)
     const r = remotes.get(id); r.tn = tn; if (!avatarsEnabled()) return;
-    buildAvatar(tenueDe(tn).avatar).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
+    visage(buildAvatar(tenueDe(tn).avatar, { exact: true }), tenueDe(tn).avatar, r.name).then((av) => { const q = remotes.get(id); if (q === r && r.tn === tn) swapIn(id, r.human, av); }).catch(() => {});
   }
-  function tenue(id, { m, bj }) { // ce qu'il porte a changé
+  function tenue(id, { m, bj, st }) { // ce qu'il porte a changé
     const r = remotes.get(id);
+    if (r && st != null) { r.st = st; if (r.weapon) majPierre(r.weapon, pierreDe(st, WEAPON_IDS[r.weaponCode - 1])); }
     if (r && bj != null) { r.bj = bj; mettreBijoux(r.human, bj); }
     if (r && m != null) foulard(id, m);
   }
@@ -190,7 +198,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.car) scene.remove(r.car);
     if (r.plane) scene.remove(r.plane);
     if (r.jet) scene.remove(r.jet);
-    if (r.helico) scene.remove(r.helico);
+    if (r.helico) scene.remove(r.helico); if (r.police) scene.remove(r.police);
     if (r.char) scene.remove(r.char);
     disposeEquipment(scene, r);
     r.music?.stop();
@@ -263,9 +271,9 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   });
 
   net.on('hello', (msg) => {
-    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj, pl.bot);
+    for (const pl of msg.players) spawn(pl.id, pl.name, pl.p, pl.ry, pl.so, pl.bj, pl.bot, pl.st);
   });
-  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj, msg.bot));
+  net.on('pjoin', (msg) => spawn(msg.id, msg.name, msg.p, msg.ry, msg.so, msg.bj, msg.bot, msg.st));
   net.on('soie', (msg) => tenue(msg.id, msg)); // une soie, un bijou gagné ou choisi
   net.on('pleave', (msg) => remove(msg.id));
   net.on('hp', (msg) => {
@@ -399,6 +407,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         scene.add(r.plane); r.plane.userData.garderLoin = true;
       }
       if (vehCode === 2 && jetCode === 2 && !r.helico) { r.helico = creerTigre(); scene.add(r.helico); r.helico.userData.garderLoin = true; }
+      if (vehCode === 2 && jetCode === 3 && !r.police) { r.police = creerHelicoPolice(); scene.add(r.police); r.police.userData.garderLoin = r.police.userData.gyro = true; }
       if (vehCode === 2 && jetCode === 1 && !r.jet) {
         r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
         scene.add(r.jet); r.jet.userData.garderLoin = true;
@@ -467,7 +476,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         if (r.weapon) { r.human.armR.remove(r.weapon); r.weapon = null; r.muzzle = null; }
         const wid = WEAPON_IDS[wpnCode - 1];
         if (wid) {
-          r.weapon = buildWeaponModel(wid); habillerArme(r.weapon, wid, { loin: true });
+          r.weapon = poserPierre(buildWeaponModel(wid), wid); majPierre(r.weapon, pierreDe(r.st, wid)); habillerArme(r.weapon, wid, { loin: true });
           if (r.human.isAvatar) {
             r.weapon.position.set(0, 0, 0); // support déjà calé sur la main, pointé devant
             // lance et bouclier : le bouclier (réglé pour la vue subjective,
@@ -531,7 +540,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       }
       if (r.helico) {
         r.helico.visible = vehCode === 2 && jetCode === 2;
-        if (r.helico.visible) { r.helico.position.copy(g.position); r.helico.rotation.set(vpx, vry, vrz, 'YXZ'); r.helico.userData.animer(frameDt, { rotor: 1, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
+        if (r.helico.visible) { r.helico.position.copy(g.position); r.helico.rotation.set(vpx, vry, vrz, 'YXZ'); r.helico.userData.animer(frameDt, { occupe: true, rotor: 1, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
+      }
+      if (r.police) {
+        r.police.visible = vehCode === 2 && jetCode === 3;
+        if (r.police.visible) { r.police.position.copy(g.position); r.police.rotation.set(vpx, vry, vrz, 'YXZ'); r.police.userData.animer(frameDt, { occupe: true, rotor: 1, nuit: getNuit?.() ?? 0, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
       }
       if (r.jet) {
         r.jet.visible = vehCode === 2 && jetCode === 1;
@@ -542,7 +555,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
           const o = getListenerPos?.() ?? g.position, va = frameDt > 0 && r.jetAvant ? g.position.distanceTo(r.jetAvant) / frameDt : 0;
           (r.jetAvant ??= g.position.clone()).copy(g.position);
           r.jetV = (r.jetV ?? va) + (va - (r.jetV ?? va)) * Math.min(1, frameDt * 3);
-          r.jet.userData.animer(frameDt, { alt: Math.max(0, g.position.y - sol(g.position.x, g.position.z)), vitesse: r.jetV, gaz: Math.min(1, 0.1 + r.jetV / 200), tangage: vpx, d: g.position.distanceTo(o) });
+          r.jet.userData.animer(frameDt, { occupe: true, alt: Math.max(0, g.position.y - sol(g.position.x, g.position.z)), vitesse: r.jetV, gaz: Math.min(1, 0.1 + r.jetV / 200), tangage: vpx, d: g.position.distanceTo(o) });
         }
       }
 
@@ -601,7 +614,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.human.setArmed(Boolean(r.weapon) && !dead,
           wk === 'akimbo' || wk === 'dagues' ? 'double'
             : wk === 'lance' ? 'lance'
-              : wk === 'epee' || wk === 'couteau' || wk === 'marteau' || wk === 'baton' ? 'melee' : 'fusil',
+              : ['epee', 'couteau', 'papillon', 'karambit', 'marteau', 'baton'].includes(wk) ? 'melee' : 'fusil',
           GRIPS[wk] ?? null);
         const lp = getListenerPos?.();
         g.userData.far = lp ? g.position.distanceToSquared(lp) > 1600 : false;
@@ -673,7 +686,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     return out;
   }
   const nom = (id) => remotes.get(id)?.name;
-  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
+  const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible || r.police?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const vehicules = () => { const l = []; for (const [id, r] of remotes) { const b = r.buffer[r.buffer.length - 1]; if (b?.veh > 0 && !(b.eq & 192)) l.push({ id, name: r.name, pos: r.human.group.position, veh: b.veh, vjet: b.vjet }); } return l; }; // (missiles guidés)
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 

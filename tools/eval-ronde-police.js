@@ -1,0 +1,13 @@
+// Hélicoptère de police dans la vraie ville : posé à Bron, ronde, alerte de nuit et phare (banc-ciel.mjs --eval=tools/eval-ronde-police.js)
+(async () => {
+  const g = window.__game, c = g.controls, x = g.ctx, att = (ms) => new Promise((r) => setTimeout(r, ms)), out = []; window.__photos = {}; let cam = null; const K = x.camera;
+  const photo = (nom) => new Promise((ok) => { const p = g.post, r = p.render; p.render = (...a) => { const P = K.position.clone(), Q = K.quaternion.clone(); if (cam) { cam(K); K.updateMatrixWorld(true); } r.apply(p, a); p.render = r; window.__photos[nom] = g.renderer.domElement.toDataURL('image/jpeg', 0.92); K.position.copy(P); K.quaternion.copy(Q); ok(); }; });
+  const R = x.rondePolice, G = R.groupe, de = (dx, dy, dz) => { cam = (k) => { k.position.copy(G.position).add({ x: dx, y: dy, z: dz }); k.lookAt(G.position.x, G.position.y + 2, G.position.z); }; };
+  globalThis.__forcePhase = 0.88; const j0 = R.t; R.aller(630); await att(1500); out.push('ronde ' + G.position.toArray().map(Math.round) + ' t ' + Math.round(j0));
+  const z = [40, 40], y = x.terrainHeight(...z); c.teleport(z[0], y + 0.1, z[1]); await att(2500); g.net.inject({ t: 'pol', q: 'bellecour', g: 'tag', qui: ['Kiki'], n: 1, x: z[0], z: z[1] + 25 }); await att(300); out.push('alerte ' + JSON.stringify([x.policeQuartier?.alerte?.x, R.mission]));
+  const t0 = performance.now(); for (let i = 0; i < 260; i++) { await att(400); const d = Math.hypot(G.position.x - z[0], G.position.z - z[1]); if (i % 20 === 0) out.push(`${Math.round((performance.now() - t0) / 1000)} s : à ${Math.round(d)} m, hauteur ${Math.round(G.position.y - y)}, ${JSON.stringify(R.mission)}`); if (d < 70) break; }
+  await att(3000); x.setLook?.(Math.atan2(c.position.x - G.position.x, c.position.z - G.position.z), 0.55); await att(800); await photo('nuit1'); de(20, 5, 14); for (let i = 0; i < 12; i++) { await photo('nuit2'); if (G.children.some((o) => o.isSprite && o.visible && o.material.opacity > 0.4 && o.scale.x > 3)) break; } cam = (k) => { k.position.set(z[0] + 26, y + 30, z[1] + 66); k.lookAt(z[0], y, z[1] + 25); }; await photo('nuit3'); out.push('phare ' + R.phare.k.toFixed(2) + ' ' + R.phare.but.toArray().map((v) => v.toFixed(1)));
+  globalThis.__forcePhase = 0.3; c.teleport(8350, x.terrainHeight(8350, 3440) + 0.1, 3440); R.aller(20); for (let i = 0; i < 60 && !(G.userData.police.ouverte && G.userData.police.poste); i++) await att(500); await att(4000); out.push('bron ' + JSON.stringify(G.userData.police));
+  de(-9, 4, 8); await photo('bron1'); de(9, 3.4, 6); await photo('bron2'); cam = (k) => { k.position.set(8350, 40 + x.terrainHeight(8350, 3440), 3450); k.lookAt(8410, x.terrainHeight(8350, 3440), 3510); }; await photo('bron3');
+  return out.join('\n');
+})()

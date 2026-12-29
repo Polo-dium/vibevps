@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Banc : vitrines</title><body style="margin:0;background:#333"><script type="module">
+import { makeShopfrontTexture } from '/src/world/vitrines.js';
+import { DEVANTURES } from '/src/world/vitrinesPeintes.js';
+import { paintAtlas } from '/src/world/enseignes.js';
+const S = [...Array(8)].map(() => DEVANTURES[0]).concat(DEVANTURES), t = makeShopfrontTexture(S); document.body.append(t.image, paintAtlas().image); window.pret = 1;
+</script>

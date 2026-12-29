@@ -9,13 +9,13 @@ import { lodInstances } from '../render/instlod.js';
 //  - CAROTTE rouge des tabacs (losange, « TABAC » vertical) ;
 //  - plaque ronde à pictogramme pour les autres commerces (baguette et épi,
 //    livre ouvert, cochon du bouchon, fleur, tasse fumante, ciseaux).
-// Un atlas canvas (8 cases, index = rang dans SHOPS), lu dans le bon sens
+// Un atlas canvas (32 cases, index = rang dans SHOPS, commerces.js RANGS), lu dans le bon sens
 // des deux côtés ; la nuit, l'image s'allume. 4 InstancedMesh.
 
-const CELL = 128, COLS = 4, ROWS = 2;
+const CELL = 128, COLS = 8, ROWS = 4;
 const Y0 = 3.45; // centre de l'enseigne au-dessus du pied du mur
 
-function paintAtlas() {
+export function paintAtlas() {
   const c = document.createElement('canvas');
   c.width = CELL * COLS; c.height = CELL * ROWS;
   const g = c.getContext('2d');
@@ -135,6 +135,14 @@ function paintAtlas() {
     }
     label('MODE', 106, '#e9e4dc', 12);
   });
+  // 8 à 31 (28/12/2026) : le symbole du métier et son nom
+  [['👔', 'TAILLEUR', '#e6e0d2', '#1d2a3a'], ['👞', 'CHAUSSEUR', '#efe3cf', '#4a2f22'], ['💍', 'BIJOUX', '#10231f', '#e3c777'], ['👓', 'OPTIQUE', '#eef3f6', '#1c5f86'],
+    ['💈', 'COIFFEUR', '#f3e6ec', '#8f4d6b'], ['🌸', 'PARFUMS', '#f3eaf4', '#7a5486'], ['🛋️', 'MAISON', '#f2eee0', '#51604f'], ['🎨', 'GALERIE', '#ffffff', '#2a2a2a'],
+    ['🍫', 'CHOCOLAT', '#f0dfc6', '#3a1f16'], ['🍷', 'VINS', '#efe2c8', '#4a1424'], ['🍎', 'ÉPICERIE', '#f4f0dc', '#2f6b3a'], ['🪙', 'BANQUE', '#e6ebf0', '#1c3a5c'],
+    ['🛎️', 'HÔTEL', '#f2e6c8', '#6b1f2a'], ['🎸', 'MUSIQUE', '#f0e4cc', '#20242c'], ['💿', 'DISQUES', '#2a1f4a', '#8af0e0'], ['🔪', 'COUTEAUX', '#e4e4de', '#262a2c'],
+    ['🍔', 'WAGDO', '#f7d766', '#8f1f22'], ['🥪', 'SNACK', '#fdf0d4', '#c0531f'], ['🍕', 'PIZZA', '#f6efe0', '#1f5a38'], ['🍜', 'CANTINE', '#fbe8c0', '#7a1f1f'],
+    ['🧸', 'JOUETS', '#fff3d6', '#d8443c'], ['🚲', 'SPORT', '#eaf4f4', '#14505a'], ['📋', 'AGENCE', '#eceff1', '#4a5560'], ['🍺', 'BAR', '#16302a', '#f2cf72'],
+  ].forEach(([e, t, fond, encre], k) => cell(8 + k, () => { disc(fond, encre); g.font = '46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = encre; g.fillText(e, 64, 56); label(t, 95, encre, t.length > 8 ? 11 : 13); }));
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -236,7 +244,7 @@ export function buildEnseignes(ctx, flags, nightU) {
       .replace('#include <color_vertex>', `#include <color_vertex>
 // case de l'atlas dans la couleur d'instance (lodInstances la déplace avec
 // la matrice ; un attribut à part resterait dans l'ancien ordre)
-vCell = floor(instanceColor.r * 8.0 + 0.5);
+vCell = floor(instanceColor.r * 32.0 + 0.5);
 vColor = vec3(1.0);
 vMapUv = vec2((mod(vCell, ${COLS}.0) + clamp(uv.x, 0.01, 0.99)) / ${COLS}.0, 1.0 - (floor(vCell / ${COLS}.0) + 1.0 - clamp(uv.y, 0.01, 0.99)) / ${ROWS}.0);`);
     sh.fragmentShader = sh.fragmentShader
@@ -250,7 +258,7 @@ vMapUv = vec2((mod(vCell, ${COLS}.0) + clamp(uv.x, 0.01, 0.99)) / ${COLS}.0, 1.0
   totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * k;
 }`);
   };
-  mat.customProgramCacheKey = () => 'enseignes-v3';
+  mat.customProgramCacheKey = () => 'enseignes-v4';
   const geos = signGeometries();
   const groups = { plaque: [], croix: [], carotte: [] };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
@@ -272,7 +280,7 @@ vMapUv = vec2((mod(vCell, ${COLS}.0) + clamp(uv.x, 0.01, 0.99)) / ${COLS}.0, 1.0
     const geo = geos[kind];
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     const c = new THREE.Color();
-    list.forEach(([mm, shop], j) => { im.setMatrixAt(j, mm); im.setColorAt(j, c.setRGB(shop / 8, 0, 0, THREE.LinearSRGBColorSpace)); });
+    list.forEach(([mm, shop], j) => { im.setMatrixAt(j, mm); im.setColorAt(j, c.setRGB(shop / 32, 0, 0, THREE.LinearSRGBColorSpace)); });
     im.name = 'enseignes-' + kind;
     im.castShadow = true;
     ctx.scene.add(im);

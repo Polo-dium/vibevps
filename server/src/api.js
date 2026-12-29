@@ -10,7 +10,7 @@ import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
-import { broadcast, policeRaid, kickPlayer, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, positionDe } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, policeTag, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, annoncerSertis, positionDe } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
   report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
@@ -19,9 +19,11 @@ import {
 setSanctionHook((playerId, kind, hours, reason) => sanction(playerId, kind, hours, reason));
 import { bumpDaily, getDailyStatus } from './daily.js';
 import { lister as listerIdees, proposer as proposerIdee, voter as voterIdee, decider as deciderIdee, avisVu } from './idees.js';
+import { imageDuTag, pionniers } from './pionniers.js';
+import { reserveMonde, REFUS } from '../../shared/salle-reservee.js';
 import { goneState, goneAction, questStep, GONE_ITEM, finirUneFois, REMPART_XP } from './quests.js';
 import { etatCanuts, tisser, porter } from './canuts.js';
-import { etatCristaux, recolter, fabriquer, porterBijoux } from './cristaux.js';
+import { etatCristaux, recolter, fabriquer, porterBijoux, sertir } from './cristaux.js';
 import { PIECES } from '../../shared/cristaux.js';
 import { routesComptes, creerFrein } from './comptes.js';
 
@@ -269,6 +271,12 @@ api.post('/cristaux/fabriquer', auth, (req, res) => {
   }
   cristaux(res, req, out);
 });
+// une pierre sertie sur une lame, chez le coutelier (shared/sertissage.js)
+api.post('/cristaux/sertir', auth, (req, res) => {
+  const out = sertir(req.player.id, req.body ?? {});
+  if (!out.erreur) annoncerSertis(req.player.id, out.st);
+  cristaux(res, req, out);
+});
 api.post('/cristaux/porter', auth, (req, res) => {
   const out = porterBijoux(req.player.id, req.body?.bj);
   if (out) annoncerBijoux(req.player.id, out.bj);
@@ -501,6 +509,8 @@ api.post('/tags', auth, (req, res) => {
   ) {
     return res.status(400).json({ error: 'Placement de tag invalide.' });
   }
+  const chasseGardee = reserveMonde(...pos); // salle d'arcade et mur des pionniers
+  if (chasseGardee) return res.status(403).json({ error: REFUS[chasseGardee] });
 
   rate.last = now0; rate.n++;
   tagRate.set(req.player.id, rate);
@@ -519,6 +529,7 @@ api.post('/tags', auth, (req, res) => {
   // Guerre des quartiers : le tag pèse pour le crew de son auteur ; XP × 1,5
   // dans un quartier que son crew tient déjà
   const turf = onTagPlaced(id, req.player.id, pos[0], pos[2]);
+  if (!turf.bonus) policeTag(req.player.id, turf.quartier, pos[0], pos[2]);
   const xpGain = turf.bonus ? 22 : 15;
 
   // Progression : +15 XP par tag, et la guerre de tags « ROI DU GRAFF »
@@ -580,6 +591,9 @@ api.post('/idees/:id/statut', auth, adminOnly, essai((req) => {
   if (notice) sendToPlayer(playerId, { t: 'avis', ...notice });
   broadcast({ t: 'idees' });
 }));
+// le mur des pionniers (pionniers.js) : la liste, puis les tags un par un
+api.get('/pionniers', auth, essai(() => ({ liste: pionniers() })));
+api.get('/pionniers/tag/:id', auth, essai((req) => ({ image: imageDuTag(req.params.id) })));
 api.post('/me/avis/:id', auth, essai((req) => avisVu(req.player.id, req.params.id)));
 
 // --- Défis quotidiens ------------------------------------------------------
@@ -656,7 +670,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   const scene = req.body?.scene ?? {};
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
-      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, table: scene.table, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
+      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, table: scene.table, appareil: scene.appareil, lieu: scene.lieu, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
       micro: req.body?.micro === true, autres: req.body?.autres, // phrase dite au micro (shared/micro.js)
     });
     res.json(out);

@@ -109,6 +109,9 @@ export function publicState() {
   return { o: owners, s: scores, m: members, k: king };
 }
 
+/** le crew qui tient ce quartier (null : personne) */
+export const proprietaire = (q) => owners[q] ?? null;
+
 export function crewOf(playerId) {
   return st.player.get(playerId)?.crew ?? null;
 }

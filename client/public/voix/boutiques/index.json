@@ -1,0 +1,222 @@
+{
+"couteaux_adieu_0": {
+"h": "12a0d97e4fdd",
+"n": 1.0,
+"s": 4.44
+},
+"couteaux_adieu_1": {
+"h": "a905f0662a33",
+"n": 0.95,
+"s": 3.7
+},
+"couteaux_pris_0": {
+"h": "ae1ac818f89c",
+"n": 0.93,
+"s": 2.82
+},
+"couteaux_pris_1": {
+"h": "c51ef5c4949c",
+"n": 1.0,
+"s": 4.3
+},
+"couteaux_prise_0": {
+"h": "c8a1edb55a0d",
+"n": 1.0,
+"s": 4.1
+},
+"couteaux_prise_1": {
+"h": "fe32f4741782",
+"n": 1.0,
+"s": 3.56
+},
+"couteaux_prise_2": {
+"h": "efdb86984873",
+"n": 1.0,
+"s": 3.11
+},
+"couteaux_rendu_0": {
+"h": "8ea15ac0613b",
+"n": 1.0,
+"s": 4.05
+},
+"couteaux_rendu_1": {
+"h": "e769000a3392",
+"n": 0.96,
+"s": 4.56
+},
+"couteaux_rendu_2": {
+"h": "0e37a4001434",
+"n": 0.98,
+"s": 4.19
+},
+"couteaux_salut_0": {
+"h": "86c6d50f71cc",
+"n": 1.0,
+"s": 4.64
+},
+"couteaux_salut_1": {
+"h": "dedacd9a66b5",
+"n": 0.99,
+"s": 8.5
+},
+"couteaux_sertir_0": {
+"h": "afcbe680b986",
+"n": 1.0,
+"s": 4.28
+},
+"couteaux_sertir_1": {
+"h": "98a9a0305316",
+"n": 1.0,
+"s": 5.91
+},
+"couteaux_vide_0": {
+"h": "c8cce48ad071",
+"n": 1.0,
+"s": 5.71
+},
+"couteaux_vide_1": {
+"h": "384e75749662",
+"n": 0.98,
+"s": 5.56
+},
+"couteaux_voir_0": {
+"h": "460c463e2d31",
+"n": 1.0,
+"s": 6.34
+},
+"couteaux_voir_1": {
+"h": "0c868bebbb0c",
+"n": 1.0,
+"s": 4.32
+},
+"mode_adieu_0": {
+"h": "11598407a41c",
+"n": 1.0,
+"s": 2.78
+},
+"mode_porte_0": {
+"h": "f9b8d8393ac9",
+"n": 1.0,
+"s": 1.88
+},
+"mode_porte_1": {
+"h": "641926688c28",
+"n": 1.0,
+"s": 3.28
+},
+"mode_porte_2": {
+"h": "4d41a5943a59",
+"n": 0.99,
+"s": 3.01
+},
+"mode_salut_0": {
+"h": "06927472561b",
+"n": 1.0,
+"s": 3.8
+},
+"mode_salut_1": {
+"h": "3ed3510a2194",
+"n": 1.0,
+"s": 4.32
+},
+"mode_salut_2": {
+"h": "98d95c12b648",
+"n": 1.0,
+"s": 3.84
+},
+"mode_voir_0": {
+"h": "c7ca358de4cf",
+"n": 1.0,
+"s": 4.88
+},
+"mode_voir_1": {
+"h": "6316a35fbb43",
+"n": 0.95,
+"s": 3.2
+},
+"musique_adieu_0": {
+"h": "b90ef330725c",
+"n": 0.98,
+"s": 4.31
+},
+"musique_piano_0": {
+"h": "6da462a9b0b4",
+"n": 1.0,
+"s": 3.48
+},
+"musique_pris_0": {
+"h": "8e27ab10dd15",
+"n": 1.0,
+"s": 3.49
+},
+"musique_pris_1": {
+"h": "4aea28dae356",
+"n": 1.0,
+"s": 3.39
+},
+"musique_salut_0": {
+"h": "8a7ea04bef67",
+"n": 0.98,
+"s": 4.7
+},
+"musique_salut_1": {
+"h": "fad1578f1514",
+"n": 1.0,
+"s": 3.63
+},
+"musique_voir_0": {
+"h": "e929f94a2111",
+"n": 0.98,
+"s": 3.22
+},
+"musique_voir_1": {
+"h": "81cf15dbcd3e",
+"n": 1.0,
+"s": 3.27
+},
+"wagdo_adieu_0": {
+"h": "94f39a13c412",
+"n": 0.97,
+"s": 3.28
+},
+"wagdo_pret_0": {
+"h": "59b38daeaea3",
+"n": 1.0,
+"s": 3.72
+},
+"wagdo_pret_1": {
+"h": "d04e7d9a2106",
+"n": 1.0,
+"s": 3.91
+},
+"wagdo_pret_2": {
+"h": "6ac214df79c5",
+"n": 1.0,
+"s": 4.04
+},
+"wagdo_salut_0": {
+"h": "016c7fa6262a",
+"n": 0.99,
+"s": 4.6
+},
+"wagdo_salut_1": {
+"h": "1d4f8c99e0a6",
+"n": 0.96,
+"s": 5.13
+},
+"wagdo_salut_2": {
+"h": "b5032085b9b7",
+"n": 1.0,
+"s": 3.04
+},
+"wagdo_voir_0": {
+"h": "38bcf2d90256",
+"n": 1.0,
+"s": 4.94
+},
+"wagdo_voir_1": {
+"h": "049106fe5a74",
+"n": 1.0,
+"s": 3.39
+}
+}

@@ -42,7 +42,7 @@ function corps() { // ogive claire, corps gris, quatre ailettes ; nez en −z, 2
 export function createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch, getMyId }) {
   const N = nuages(scene), vols = new Map(), feux = [], chutes = [], P = () => controls.position; let local = -1;
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
-  const genre = () => { const v = controls.vehicle; return v?.orientation && !v.remoteControl && !ctx.inHiFi && !ctx.ejection?.enCours ? (v.jet ? 'rafale' : v.helico ? 'tigre' : null) : null; };
+  const genre = () => { const v = controls.vehicle; return v?.orientation && !v.remoteControl && !ctx.inHiFi && !ctx.ejection?.enCours ? (v.jet ? 'rafale' : v.helico && !v.police ? 'tigre' : null) : null; };
   const sol = (x, z) => ctx.terrainHeight?.(x, z) ?? 0, haut = () => P().y - sol(P().x, P().z);
 
   // ---------- écran
@@ -149,7 +149,7 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
       if (g && maintenant() > finLeurres) { if (r === 'vise') vises.set('exo', { k: A.vise > 1.4 ? 2 : 1, fin: maintenant() + 300 }); if (r === 'tir') { ajouter(local--, creerMissile(exo.k, A.p, [0, 1, 2].map((i) => moi.p[i] - A.p[i]), A.s), { sorte: 'moi' }, 'exo'); audio.missile?.(0.3); } }
       o.rotation.set(Math.asin(Math.max(-1, Math.min(1, A.d[1]))), Math.atan2(-A.d[0], -A.d[2]), A.roulis);
     }
-    o.position.fromArray(A.p); o.updateMatrix(); o.updateMatrixWorld(true); o.userData.animer(dt, { rotor: 1, alt: 300, vitesse: A.s, gaz: 0.7, tangage: 0, d: o.position.distanceTo(camera.position) });
+    o.position.fromArray(A.p); o.updateMatrix(); o.updateMatrixWorld(true); o.userData.animer(dt, { occupe: true, rotor: 1, alt: 300, vitesse: A.s, gaz: 0.7, tangage: 0, d: o.position.distanceTo(camera.position) });
   }
   function touche(m) { // missile local arrivé
     const c = m.c; finir(m, 'but');

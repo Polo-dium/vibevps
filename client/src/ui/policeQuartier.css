@@ -1,0 +1,10 @@
+/* Alerte de la police de quartier (world/policeQuartier.js) */
+#pol-alerte { position: fixed; top: 128px; left: 50%; transform: translate(-50%, -14px); opacity: 0; pointer-events: none; z-index: 31; display: flex; align-items: center; gap: 12px;
+  max-width: min(92vw, 560px); padding: 7px 8px 7px 14px; border-radius: 14px; background: rgba(9, 16, 34, 0.88); border: 1px solid rgba(96, 148, 255, 0.55); color: #eaf1ff; font: 600 14px/1.25 system-ui, sans-serif; transition: opacity .3s, transform .3s; }
+#pol-alerte.on { opacity: 1; transform: translate(-50%, 0); }
+#pol-alerte small { display: block; font-weight: 500; font-size: 12px; color: #a9bfe8; }
+#pol-alerte button { flex: none; border: 0; border-radius: 10px; padding: 9px 12px; background: #2f66e0; color: #fff; font: 700 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+#pol-alerte.on button { pointer-events: auto; }
+#pol-alerte.on ~ #qz-banner, #pol-alerte:not(.on) button { pointer-events: none; }
+body.aircraft-touch-mode #pol-alerte { top: 74px; }
+@media (max-height: 460px) { #pol-alerte { top: 76px; padding: 5px 6px 5px 12px; } }

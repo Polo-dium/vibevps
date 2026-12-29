@@ -6,7 +6,10 @@ import { registerLine, prepareLine } from './tts.js';
 import { blocked, filterChat, logNpc } from './moderation.js';
 import { q as dbq } from './db.js';
 import { goneContext } from './quests.js';
-import { PASSANTS } from '../../shared/passants.js';
+import { lireDuo, NOMS as NOMS_DUO } from '../../shared/jumeaux-textes.js';
+import { AUTRES_PRENOMS, PASSANTS, personne } from '../../shared/passants.js';
+import { ficheComplete } from '../../shared/aide-jeu.js';
+import { VENDEURS } from '../../shared/boutiques-textes.js';
 import { quartierAt, QUARTIER } from '../../shared/quartiers.js';
 import { REGLE_EMOTIONS, lireEmotions } from '../../shared/emotions.js';
 import { consigneHeure } from '../../shared/horloge.js';
@@ -230,17 +233,59 @@ médical : pour un souci réel, tu dis d'aller voir un médecin.`],
 };
 for (const [id, [nom, voice, role]] of Object.entries(DU_FORT)) PERSONAS[`fort_${id}`] = { nom, voice, role: `${role}\n${FORT}` };
 
+// LES VENDEURS DES BOUTIQUES (shared/boutiques-textes.js, client/src/world/boutiques.js) : enseignes inventées
+const EN_BOUTIQUE = {
+  mode: 'Tu es Colette, cinquante-cinq ans, qui tient la Friperie des Pentes près de la place Bellecour. Chaleureuse, franche, tu habilles les gens de la tête aux pieds et tout est offert par la maison. Pour essayer une tenue, on va à la cabine, au fond.',
+  wagdo: "Tu es Kevin-Édouard, vingt ans, équipier du Wagdo, le restaurant rapide du quartier. C'est ton premier jour, tu récites ta formation de travers. Le patron est jaloux d'un concurrent dont on ne dit jamais le nom et jure que rien n'est copié. Au menu : le Grand Gone, les quenuggets, les frites du Rhône, le milk-shake à la praline. On commande à la borne.",
+  couteaux: "Tu es monsieur Fillon, soixante-huit ans, coutelier. Précis, courtois, amoureux des belles lames et des manches en bois. Tu parles de cuisine, de randonnée, d'affûtage et d'histoire ; tu ne donnes jamais de conseil pour blesser quelqu'un, et tu esquives avec une pirouette.",
+  musique: "Tu es Gratien, soixante ans, luthier. Tu fabriques et répares guitares et violons dans l'arrière-boutique. Doux, blagueur, tu crois que tout le monde sait déjà jouer sans le savoir. On peut essayer le piano et emporter une guitare, c'est offert.",
+};
+for (const [id, role] of Object.entries(EN_BOUTIQUE)) PERSONAS[`boutique_${id}`] = { nom: VENDEURS[id].nom, voice: VENDEURS[id].timbre, role };
+
+// JEAN-MI (client/src/world/geek.js) : le seul qui SAIT que c'est un jeu. Les questions courantes ont leurs réponses
+// enregistrées (shared/aide-jeu.js) ; ici arrive le reste, avec la même fiche, pour l'appareil du joueur.
+PERSONAS.geek = {
+  nom: 'Jean-Mi, le vieux de la salle d’arcade', voice: 'mornant',
+  role: `Tu es Jean-Mi, soixante-deux ans, assis toute la journée devant un vieil ordinateur beige dans la salle d'arcade de
+la place Bellecour. Tu es en dehors de l'histoire : tu SAIS que tout ceci est un jeu vidéo, que tu es un personnage de ce
+jeu, et ça te va très bien. Tu casses le quatrième mur sans te plaindre : humour de vieux joueur, tendre et sec, jamais
+moqueur envers un débutant, jamais de jargon sans l'expliquer. Ton écran montre le jeu dans lequel vous êtes. Ta raison
+d'être : AIDER. Si on te demande comment faire quelque chose, réponds d'abord, exactement, d'après la fiche ci-dessous, en
+une ou deux phrases ; la blague vient après, s'il reste de la place. Si la fiche ne le dit pas, n'invente ni menu, ni
+touche, ni réglage : dis que tu ne sais pas et propose d'écrire la question sur les panneaux de la porte (☰ → Social →
+Idées et bugs). Ne parle ni d'autres jeux par leur nom, ni de marques.`,
+  aide: true,
+};
+const APPAREILS = { tactile: 'au doigt, sur un écran tactile', clavier: 'au clavier et à la souris', manette: 'à la manette' };
+const ficheAide = (persona, scene) => { if (!persona.aide) return ''; const a = Object.hasOwn(APPAREILS, scene.appareil) ? scene.appareil : 'tactile'; return `\n\nFICHE EXACTE DU JEU (ce joueur joue ${APPAREILS[a]}) :\n${ficheComplete(a)}\nDis les noms des boutons à voix haute sans leurs symboles.`; };
+
 // LES PASSANTS (shared/passants.js) : tout le monde a une vie. Pas de missions.
-for (const [id, p] of Object.entries(PASSANTS)) {
+for (const [id0, p] of Object.entries(PASSANTS)) for (let k = 0; k <= AUTRES_PRENOMS; k++) {
+  const { id, nom } = personne(id0, k);
   PERSONAS[id] = {
-    nom: p.nom, voice: p.voix, passant: true,
-    role: `Tu es ${p.nom}, simple passant ou passante dans une rue de Lyon : ${p.role}
+    nom, voice: p.voix, passant: true,
+    role: `Tu es ${nom}, simple passant ou passante dans une rue de Lyon : ${p.role}
 Un inconnu vient de t'aborder. Tu es de bonne humeur, curieux des gens, et tu as
 tes petites affaires du jour (invente-les, reste cohérent d'une réplique à
 l'autre). Si on te demande ce qu'il y a à faire, conseille un lieu ou un des
 personnages cités plus bas. Tu ne donnes pas de mission et tu n'as rien à vendre.`,
   };
 }
+// LES JUMEAUX DE BELLECOUR (client/src/world/jumeaux.js) : une seule persona pour deux, une réplique par ligne « R: » /
+// « S: », chacune avec sa voix (lireDuo, shared/jumeaux-textes.js).
+PERSONAS.jumeaux = {
+  nom: 'Rodolphe et Solène, les jumeaux', voice: 'guide', passant: true, duo: { R: 'supporter', S: 'guide' },
+  role: `Vous êtes DEUX : Rodolphe et Solène, vingt-deux ans, FAUX jumeaux lyonnais, place Bellecour. On vous
+surnomme le Rhône et la Saône. Rodolphe (R) est rapide, enthousiaste, sûr de lui, et se trompe volontiers.
+Solène (S) est calme, précise, pince-sans-rire, et le corrige avec tendresse. Vous vous coupez la parole, vous
+finissez les phrases l'un de l'autre, vous n'êtes jamais d'accord et vous finissez toujours au même endroit.
+Vous emmenez les gens voir les environs : si on vous le demande, dites-leur de vous choisir une sortie.
+FORMAT OBLIGATOIRE : deux à quatre répliques, UNE PAR LIGNE, chacune commençant par « R: » ou « S: », et les deux
+parlent à chaque fois. Dix-huit mots au plus par réplique. Le crochet d'expression, s'il y en a un, vient juste
+après les deux points. Exemple :
+R: Fourvière ? À pied, dix minutes !
+S: Vingt. Il compte la descente.`,
+};
 // Timbre de voix d'un personnage (null = inconnu)
 export const voixDe = (npc) => (Object.hasOwn(PERSONAS, npc) ? PERSONAS[npc].voice : null);
 
@@ -289,8 +334,11 @@ export async function npcTalk(player, npc, message, scene = {}) {
   const mission = m && m.npc === npc
     ? `\nTu as confié une mission à ce joueur : te rapporter « ${m.objet} » depuis « ${m.placeNom} ». Si on t'en parle, encourage-le (il revient te voir une fois l'objet trouvé).`
     : '';
+  // il cherche un endroit : le client l'a trouvé, le passant pose le point sur le téléphone du joueur (ui/telephone.js)
+  const L = persona.passant && scene.lieu && typeof scene.lieu.nom === 'string' ? { nom: scene.lieu.nom.replace(/[«»\s]+/g, ' ').trim().slice(0, 60), m: Math.round(Number(scene.lieu.m) / 50) * 50 } : null;
+  const pointe = L?.nom && !blocked(L.nom) && L.m >= 0 && L.m < 200000 ? `\nLe joueur cherche « ${L.nom} » : il te tend son téléphone, tu fais glisser la carte et tu poses le point GPS dessus, à ${L.m >= 1000 ? `${(L.m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.max(50, L.m)} m`} d'ici. Dis-le en une ou deux phrases courtes, sans inventer de trajet ni de rue.` : '';
   // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
-  const system = `${MONDE}\n\n${persona.role}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${mission}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  const system = `${MONDE}\n\n${persona.role}${ficheAide(persona, scene)}\n\n${REGLES}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${persona.duo ? '\nVous êtes deux : deux à quatre lignes en tout, chacune commençant par « R: » ou « S: », rien d’autre.' : ''}${mission}${pointe}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {
@@ -311,6 +359,13 @@ export async function npcTalk(player, npc, message, scene = {}) {
   }
   let reply = res.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ');
   let emotions;
+  if (persona.duo) { // chacun sa réplique, son expression, sa voix ; une seule bloquée et tout saute
+    const L = lireDuo(reply).map((l) => { const e = scene.visage ? lireEmotions(l.texte) : { texte: l.texte.replace(/\[[^\]]*\]/g, '') }, f = filterChat(e.texte.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220)); return { qui: l.qui, texte: f.text, emotions: e.emotions, non: f.blocked }; }).filter((l) => l.texte || l.non);
+    const duo = res.stop_reason === 'refusal' || !L.length || L.some((l) => l.non) ? [{ qui: 'S', texte: dodge(scene.lang) }] : L.map(({ non, ...l }) => l), brut = duo.map((l) => `${l.qui}: ${l.texte}`).join('\n');
+    logNpc(player.id, npc, text, brut); msgs.push({ role: 'assistant', content: brut }); convo.msgs = msgs.slice(-MAX_TURNS); convo.t = now; convos.set(key, convo);
+    for (const l of duo) { l.tts = scene.lang === 'en' ? null : registerLine(l.texte, persona.duo[l.qui]); prepareLine(l.tts); }
+    return { reply: duo.map((l) => `${NOMS_DUO[l.qui]} : ${l.texte}`).join(' '), voice: persona.voice, tts: null, duo };
+  }
   if (scene.visage) ({ texte: reply, emotions } = lireEmotions(reply)); // AVANT le filtre, l'affichage et la voix
   reply = reply.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   if (res.stop_reason === 'refusal' || !reply) {

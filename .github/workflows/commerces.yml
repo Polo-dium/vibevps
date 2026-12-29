@@ -1,0 +1,33 @@
+# Relève type et position des commerces de Lyon (tools/fetch-commerces.mjs), Overpass n'étant joignable que d'ici.
+# Publié sur `commerces-data` (historique écrasé), à recopier dans client/public/.
+name: Commerces de Lyon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/boutiques-bellecour]
+    paths: [tools/fetch-commerces.mjs, .github/workflows/commerces.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  commerces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/fetch-commerces.mjs
+      - name: Publier sur la branche commerces-data
+        run: |
+          mkdir sortie && cp client/public/commerces-v1.json sortie/ && cd sortie
+          git init -q
+          git checkout -q -b commerces-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Commerces ($(date -u +%F))"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" commerces-data

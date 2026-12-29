@@ -10,7 +10,7 @@ import { makeVttModel, mainsPilote, PEDALES, PILOTE_Z } from './vttModele.js';
 import { SELLE, TEINTES, R as R_MOTO, mainsAuGuidon, makeMotoModel } from './motoModele.js';
 import { makeParapente, mainsFreins, OEIL } from './parapente.js';
 import { sellette } from './postures.js';
-import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, EQ_WINGSUIT, EQ_PARAPENTE, CAR_KINDS } from '../player/enginCodes.js';
+import { EQ_JETPACK, EQ_PARACHUTE, EQ_PEDALO, EQ_ASSIS, EQ_CANNE, EQ_MOTONEIGE, EQ_VTT, EQ_WINGSUIT, EQ_PARAPENTE, EQ_TELEPHONE, CAR_KINDS } from '../player/enginCodes.js';
 
 // ÉQUIPEMENT VISIBLE DES AUTRES (16/12/2026, Polo : « que tout le monde voie
 // tout ce qu'on utilise, que ce soit homogène ») — le jetpack se voyait pas
@@ -167,6 +167,9 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) 
       });
     }
   }
+  // téléphone en main (ui/telephone.js) : le geste des passants
+  const tel = Boolean(eq & EQ_TELEPHONE); if ((tel !== !!r.tel || (tel && r.telDe !== r.human)) && r.human?.setProp) { r.tel = tel; r.telDe = r.human; // (l'avatar remplace l'humain sculpté en route)
+    r.human.setProp(tel ? 'phone' : null); if (tel) g.userData.clip = 'sms'; else if (g.userData.clip === 'sms') g.userData.clip = null; }
   // canne à pêche : tenue de la main droite, scion vers l'avant et le haut
   if (eq & EQ_CANNE && !r.canne) { r.canne = makeCanneModel(); scene.add(r.canne); }
   if (r.canne) {
@@ -307,7 +310,7 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) 
     } else if (r.aileOn) { r.aileOn = false; g.rotation.set(0, vry, 0, 'XYZ'); }
   }
   g.userData.sit = pedalo || assis || moto || route; // avatars.js : clip `sit`
-  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : para ? mainsFreins(r.para.userData.mains) : null; // avatars.js : mains au guidon
+  g.userData.mains = route ? r.routeMains : moto && r.motoMains ? r.motoMains : vtt ? r.vttMains : aile && r.aileM ? r.aileM.MAINS : para ? mainsFreins(r.para.userData.mains) : g.userData.guitare ?? null; // avatars.js : mains au guidon
 }
 
 export function disposeEquipment(scene, r) {

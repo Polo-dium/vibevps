@@ -124,6 +124,7 @@ export function createRadiosVille(ctx, { controls, state, env, ville, parle: enT
         vol: (d) => (surLeToit ? NIVEAU.sucre : NIVEAU.sucre * 1.3 * Math.max(0, 1 - d / R_SUCRE) ** 1.5),
       };
     }
+    if (ctx.musiqueVive) return null; // (des musiciens jouent tout près : les terrasses se taisent, world/musiciens.js)
     if (p.y - Math.max(0, ctx.terrainHeight?.(p.x, p.z) ?? 0) > 14) return null;
     let best = null, bd = R_TERRASSE;
     for (const s of ctx.terraces?.kept ?? []) {

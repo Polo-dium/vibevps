@@ -12,6 +12,7 @@ import { TEXTES as TEXTES_PNJ } from '../../shared/pnj-textes.js';
 import { TEXTES as TEXTES_CANUTS } from '../../shared/canuts-textes.js';
 import { TEXTES as TEXTES_GARDE } from '../../shared/garde-textes.js';
 import { TEXTES as TEXTES_CRISTAUX } from '../../shared/cristaux-textes.js';
+import { DE, POLICE } from '../../shared/police-textes.js';
 import { TEXTES as TEXTES_GONE, VOIX as VOIX_GONE } from '../../shared/gone-textes.js';
 
 const app = document.getElementById('app');
@@ -117,6 +118,20 @@ const st = document.createElement('p'); st.id = 'stats'; app.append(st);
 s = section('🐦 Sons ponctuels de l\'ambiance', 'Lance d\'abord « Ambiance » une fois (ils passent par son bus).');
 for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () => { if (!amb) semer(); F.on = true; amb.update(1); amb.test[k](); });
 
+// --- MUSICIENS DE RUE : chaque instrument seul, ou l'orchestre (tools/sons/musiciens.py)
+s = section('🎸 Artistes de la rue', 'Musique écrite pour le jeu. Chaque instrument a sa piste ; lancés ensemble, ils jouent ensemble.');
+{
+  const joues = new Map(), lancer = (n) => { const el = new Audio(`/sons/musique-${n}.mp3`), autre = [...joues].find(([k]) => k.startsWith('valse') && n.startsWith('valse'))?.[1]; el.volume = 0.7; if (autre) el.currentTime = autre.currentTime; joues.set(n, el); el.play().catch(() => {}); }, couper = (n) => { joues.get(n)?.pause(); joues.delete(n); };
+  for (const [nom, n] of [['Quai du soir (guitare seule)', 'quai-guitare'], ['Valse : accordéon', 'valse-accordeon'], ['Valse : guitare', 'valse-guitare'], ['Valse : contrebasse', 'valse-contrebasse']]) bascule(s, nom, () => lancer(n), () => couper(n));
+  bouton(s, 'Une pièce', () => audio.piece()); bouton(s, 'La statue (un cran)', () => audio.cliquet(0.5));
+}
+
+// --- POLICE DE QUARTIER (shared/police-textes.js)
+s = section('👮 Police de quartier', 'En face, ou à la radio : l’annonce de la patrouille puis ce qu’elle voit.');
+{
+  const suite = async (noms, tel) => { if (tel) audio.radioClic(); for (const n of noms) { const o = await audio.parole(`police/${n}`, 0.9, 0, { tel }); if (o) await new Promise((r) => setTimeout(r, o.duree * 1000 + 60)); } if (tel) audio.radioClic(0.6); };
+  for (const [m, L] of Object.entries(POLICE)) L.forEach(([, fr], i) => bouton(s, `${m} ${i + 1} · ${fr.slice(0, 34)}…`, () => (m.startsWith('radio') ? suite([`ici_${Object.keys(DE)[Math.floor(Math.random() * 20)]}`, `${m}_${i}`], true) : suite([`${m}_${i}`]))));
+}
 // --- MOTEURS (boucles)
 s = section('🚗 Moteurs', 'Démarre un moteur puis joue avec régime et gaz.');
 let moteur = null; const M = { k: 0.2, gaz: 0.5 };
@@ -164,7 +179,8 @@ for (const id of ARMES) bouton(s, id, () => audio.shotOf(id));
 s = section('🔫 Tirs entendus de loin', 'Le même tir à volume réduit (autre joueur à ~60 m).');
 for (const id of ['ak', 'mp5', 'm4', 'famas', 'pompe', 'sniper']) bouton(s, id, () => audio.shotOf(id, 0.3));
 s = section('🗡️ Armes blanches et maniement');
-for (const id of ['couteau', 'epee', 'dagues', 'lance', 'marteau', 'baton']) bouton(s, 'coup ' + id, () => audio.swingOf(id));
+for (const id of ['couteau', 'papillon', 'karambit', 'epee', 'dagues', 'lance', 'marteau', 'baton']) bouton(s, 'coup ' + id, () => audio.swingOf(id));
+for (const id of ['couteau', 'papillon', 'karambit']) bouton(s, 'jeu ' + id, () => audio.lameJouee(id));
 const UNS = {
   'lame au but': () => audio.bladeHit(), 'bouclier': () => audio.shieldBlock(), 'rechargement': () => audio.reload(), 'pompe actionnée': () => audio.pompe(), 'AK : chargeur chassé': () => audio.geste('ak-sort'), 'AK : chargeur calé': () => audio.geste('ak-entre'), 'AK : levier d’armement': () => audio.geste('ak-culasse'), 'chargeur qui sort': () => audio.geste('sort'), 'chargeur qui entre': () => audio.geste('entre'), 'culasse qui claque': () => audio.geste('culasse'), 'culasse tirée': () => audio.geste('culasse-ar'), 'cartouche au tube': () => audio.geste('cartouche'), 'pompe en arrière': () => audio.geste('pompe-recule'), 'pompe en avant': () => audio.geste('pompe-avance'), 'roquette enfilée': () => audio.rechargeRoquette(),
   'chargeur au sol': () => audio.magDrop(), 'cartouche': () => audio.roundIn(), 'tir (ancien)': () => audio.gunshot(), 'pompe (ancien)': () => audio.shotgun(),
@@ -269,6 +285,7 @@ for (const [id, [, texte]] of Object.entries(TEXTES_CANUTS)) bouton(s, texte.len
 
 // --- LES CRISTAUX DE CHAMONIX
 s = section('💎 Les cristaux de Chamonix', 'Burin, four et cristaux : enregistrements CC0. Puis les répliques de Séraphine (timbre de Josette).');
+['coutelier : petit marteau', 'coutelier : lime', 'coutelier : la pierre se cale'].forEach((n, k) => bouton(s, n, () => audio.sertir(k)));
 ['1er coup', '2e coup', '3e coup'].forEach((n, k) => bouton(s, `burin, ${n}`, () => audio.burin(k)));
 bouton(s, 'burin, à côté', () => audio.burin(1, false)); bouton(s, 'le four s’ouvre', () => audio.fourOuvre()); bouton(s, 'la pointe sort', () => audio.cristal()); bouton(s, 'un éclat repéré', () => audio.eclat());
 for (const [id, [, texte]] of Object.entries(TEXTES_CRISTAUX)) bouton(s, texte.length > 46 ? `${texte.slice(0, 44)}…` : texte, () => { debloquer(); audio.chargerVoix(`cristaux/${id}`).then(() => audio.voix(`cristaux/${id}`)); });

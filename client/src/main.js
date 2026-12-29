@@ -46,20 +46,25 @@ import { createPoiMap } from './ui/map.js';
 import { packMapGeo } from './ui/mapGeo.js';
 import { createGuide } from './world/guide.js';
 import { createPatrouille } from './world/patrouille.js';
+import { createRondePolice } from './world/rondePolice.js';
 import { createMissions, createTalkers } from './world/missions.js';
 import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
 import { createArms } from './player/arms.js';
+import { createRoueArmes } from './ui/roueArmes.js';
 import { ouvrirCompte } from './ui/compte.js';
 import { createTenues, mainsDeLaTenue, tenue } from './tenues.js';
 import { createRemotePlayers } from './player/remotes.js';
 import { createVoice } from './player/voice.js';
+import { createTelephone } from './ui/telephone.js';
 import { createTouchControls } from './ui/touch.js';
 import { ARCADE, RANGE, spawnPoint } from './world/layout.js';
 import { createNpcs } from './world/npcs.js';
 import { createGarde } from './world/gardeRoyale.js';
+import { createArtistes } from './world/artistes.js';
+import { createJumeaux } from './world/jumeaux.js';
 import { createQuenelle } from './world/quenelle.js';
 import { installVtt } from './world/vtt.js';
 import { installHillClimb } from './world/choulans.js';
@@ -73,6 +78,9 @@ import { buildChars } from './world/chars.js';
 import { createPetanque } from './world/petanque.js';
 import { buildBouchon } from './world/bouchon.js';
 import { buildRestoBouchon } from './world/restoBouchon.js';
+import { buildBoutiques } from './world/boutiques.js';
+import { createInstrument } from './ui/instrument.js';
+import { createGuitareTenue } from './world/guitareTenue.js';
 import { buildSaintPaulPlace } from './world/saintPaul.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
@@ -159,8 +167,11 @@ import { chargerToits } from './world/toitsReels.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
+import { creerCiel } from './ui/ciel.js';
+import { createArrivee } from './ui/arrivee.js';
 import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
+import { createPoliceQuartier } from './world/policeQuartier.js';
 import { createQuartiersWar } from './world/quartiersWar.js';
 import { todayLine } from './world/calendar.js';
 import { startI18n } from './i18n.js';
@@ -192,6 +203,7 @@ async function boot() {
       window.lyonDesktop.showKeyboard({ x: r.left * devicePixelRatio, y: r.top * devicePixelRatio, w: r.width * devicePixelRatio, h: r.height * devicePixelRatio });
     });
   }).catch(() => {});
+  let ciel = creerCiel(); // la photo de Lyon vue du ciel : accueil, chargement, puis carte d'arrivée (ui/arrivee.js)
   const loading = createLoadingScreen();
   // Les deux ressources les plus lourdes partent ensemble pendant que le
   // joueur choisit son pseudo. L'OSM reste optionnel et ne bloque jamais.
@@ -213,6 +225,8 @@ async function boot() {
   const lidarPromise = chargerArbresLidar();
   // vrais toits et hauteurs de façade (Métropole de Lyon, world/toitsReels.js)
   const toitsPromise = chargerToits();
+  // vrais commerces : type et place, sans les noms (world/commerces.js) ; `?nocommerces` = l'ancien tirage
+  const commercesPromise = /[?&]nocommerces\b/.test(location.search) ? null : fetch('/commerces-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
   // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
@@ -356,6 +370,16 @@ async function boot() {
     if (arenaDef && preset.postfx !== false) budget *= 1.6;
     const fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.75, Math.min(window.devicePixelRatio, preset.pixelRatio, fit));
+  }
+  // SORTIE : l'image, dessinée à la définition ci-dessus, est reconstruite à celle de l'écran
+  // (render/agrandir.js, palier Élevé) au lieu d'être étirée par le navigateur. `?noagrandi` = l'ancien étirement.
+  const SORTIE_BUDGET = IS_TOUCH ? 3.7e6 : 8.3e6;
+  let agrandi = !new URLSearchParams(location.search).has('noagrandi');
+  let imageAvant = null; // (mesure de fluidité)
+  function tailleSortie(pr) {
+    if (!agrandi) return null;
+    const { w, h } = viewSize(), r = Math.min(window.devicePixelRatio, Math.sqrt(SORTIE_BUDGET / Math.max(1, w * h)), pr * 2.2);
+    return r > pr ? [Math.round(w * r), Math.round(h * r)] : null;
   }
   const ordreProche = (on) => renderer.setOpaqueSort(on ? ordreOpaque : null);
   ordreProche(!new URLSearchParams(location.search).has('ancienordre'));
@@ -538,7 +562,7 @@ async function boot() {
     if (tailleTournage) return appliquerTailleTournage();
     renderer.setPixelRatio(basePixelRatio() * renderScale);
     const { w, h } = viewSize();
-    post.setSize(w, h);
+    post.setSize(w, h, tailleSortie(renderer.getPixelRatio()));
   }
   // Portée de vue du palier + brume assortie. Sur la ville complète, c'est
   // ce réglage qui décide combien de quartiers partent au GPU : la brume est
@@ -608,7 +632,7 @@ async function boot() {
     ctx.partDecor = partDecor(quality.level === 'eleve' ? solK : 1, !!ctx.allureRapide);
     renderer.setPixelRatio(basePixelRatio(preset) * renderScale);
     post.setEnabled(preset.postfx);
-    post.setSize(viewSize().w, viewSize().h);
+    post.setSize(viewSize().w, viewSize().h, tailleSortie(renderer.getPixelRatio()));
     renderer.shadowMap.enabled = preset.shadows;
     shadowsEnabled = preset.shadows;
     sun.castShadow = preset.shadows;
@@ -845,9 +869,10 @@ async function boot() {
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     ctx.arbresLidar = await lidarPromise;
     ctx.toitsReels = await toitsPromise;
+    ctx.commercesJson = await commercesPromise;
     await buildRealCity(ctx, osmData);
     ctx.arbresLidar = null; // copiés dans les instances : la mémoire est rendue
-    ctx.toitsReels = null;
+    ctx.toitsReels = ctx.commercesJson = null; if (ctx.commerces) ctx.commerces = { stats: ctx.commerces.stats };
     if (new URLSearchParams(location.search).has('debug')) window.__osm = osmData; // bancs : drapeaux posés sur les données
     // carte (touche M) : emprises, rues, parcs… rangés à plat une fois
     try { ctx.mapGeo = packMapGeo(osmData, ctx); } catch (e) { console.warn('[carte]', e); }
@@ -1179,7 +1204,7 @@ async function boot() {
     onIdees: (kind) => idees.open(kind),
   });
   arcade.syncMachines(state.games);
-  idees.surChange(arcade.peindrePanneaux);
+  idees.surChange((liste) => { arcade.peindrePanneaux(liste); arcade.pionniers?.relire(); });
 
   // (monde hors de Lyon : ni stand de tir, ni pétanque, ni parkour de Bellecour)
   // (sauf le stand de tir de la montée du Mont Verdun : world/standVerdun.js)
@@ -1247,7 +1272,7 @@ async function boot() {
     window.__game = { controls, ctx, state, camera, ui, renderer, quality, post };
     // État de la résolution dynamique, lisible par les tests automatisés
     window.__game.perf = {
-      get renderScale() { return renderScale; },
+      get renderScale() { return renderScale; }, definition(k, ag = agrandi) { renderScale = k; agrandi = ag; applyRenderScale(); }, // (bancs)
       get fpsValue() { return fpsValue; },
       get dynCooldown() { return dynCooldown; },
     };
@@ -1486,7 +1511,7 @@ async function boot() {
     onRocketExplosion: (point) => ctx.onRocketExplosion?.(point),
     onRocketFired: (a, b) => ctx.onRocketFired?.(a, b), // (démolition : world/demolition.js)
     getGroundY: () => controls.position.y,
-    onWeaponChange: (spec) => ui.toast(`${spec.emoji} ${spec.nom} en main ! (2 pour changer d'arme)`),
+    onWeaponChange: (spec) => ui.toast(`${spec.emoji} ${spec.nom}`, 1500),
     // Les tirs s'arrêtent sur les murs et le sol (boîtes de collision) :
     // marche de rayon grossière, appelée une fois par coup tiré
     worldHit: worldHitDistance,
@@ -1532,6 +1557,9 @@ async function boot() {
   for (const item of state.inventory) {
     if (item.startsWith('weapon:')) weapon.give(item.slice(7), { equip: false });
   }
+  weapon.restaurer(); // ses deux armes de la dernière fois (player/paire.js)
+  // roue des armes : appui long sur le bouton d'armes, 2 maintenu, Y maintenu (ui/roueArmes.js)
+  const roueArmes = createRoueArmes({ weapon, libre: () => !state.overlayOpen && !state.chatOpen && !state.photoMode && !state.sansArme && !controls.flying && !(controls.vehicle && !state.weaponEquipped) });
   if (window.__game) { // hooks de debug (?debug)
     window.__game.lodEntries = lodEntries; // empreinte du monde (bancs)
     window.__game.weapon = weapon;
@@ -1544,6 +1572,7 @@ async function boot() {
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
     sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
+    getNuit: () => env?.night ?? 0,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
     neigeSous: (p) => ctx.neigeSous?.(p) ?? 0,
     getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière
@@ -1721,6 +1750,7 @@ async function boot() {
   const spray = createSpray(scene, camera, ctx.taggables, {
     shootables: ctx.shootables,
     onToast: ui.toast,
+    interdit: (x, y, z) => ctx.tagInterdit?.(x, y, z), // salle d'arcade et mur des pionniers
     onModeChange: (on, paintColor) => {
       if (on && state.weaponEquipped) weapon.toggle(false);
       ui.setTagMode(on ? paintColor : null);
@@ -1750,6 +1780,9 @@ async function boot() {
   });
 
   // La garde royale, au pied de Louis XIV (world/gardeRoyale.js) ; ses coups d'épée sont bornés par le serveur
+  createGuitareTenue(ctx, { remotes, camera });
+  createInstrument(ctx, { net, remotes, camera, notify: ui.toast }); // piano du luthier, guitare partout
+  addEventListener('lyon:sansguitare', () => ui.toast('🎸 Il te faut d’abord une guitare : le luthier « Aux Six Cordes » en offre, tout près de Bellecour.', 6000));
   createTenues(ctx, { notify: ui.toast, reward: () => audio.reward() });
   window.addEventListener('lyon:compte', () => ouvrirCompte(ui.toast));
   const garde = createGarde(ctx, {
@@ -1836,6 +1869,7 @@ async function boot() {
   const rdv = createRdv(ctx, { send: (m) => net.send(m), notify: ui.toast, myName: () => state.auth?.name });
   net.on('rdv', (msg) => rdv.receive(msg, remotes.colorOf(msg.id)));
 
+  ctx.ouvrirCarte = () => poiMap.toggle();
   const poiMap = createPoiMap(ctx, {
     getPlayer: () => ({ x: controls.position.x, z: controls.position.z, yaw: controls.yaw }),
     getOthers: () => remotes.list(),
@@ -2026,6 +2060,7 @@ async function boot() {
   if (!ctx.ville) {
     const o = { notify: ui.toast, speak: (t, v) => audio.speak(t, v) };
     ctx.resto = buildRestoBouchon(ctx, o); // au bas du Chemin Neuf
+    if (ctx.boutiques) buildBoutiques(ctx, { notify: (m, ms) => ui.toast(m, ms) }); // friperie, Wagdo, coutellerie, luthier
     if (!ctx.resto) buildBouchon(ctx, o);
     try { ctx.saintPaulPlace = buildSaintPaulPlace(ctx, o); } catch (e) { console.warn('Saint-Paul :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } // la gare et la maison de 1516
     try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
@@ -2261,6 +2296,9 @@ async function boot() {
   });
   // Commandes : touches reconfigurables (menu N) et manette
   const bindings = createBindings({ toast: ui.toast });
+  // l'aide de la salle d'arcade (world/geek.js) nomme les touches du joueur et ouvre les vrais menus
+  ctx.nomTouche = (code) => bindings.label(bindings.keyOf(code));
+  ctx.ouvrirCommandes = (page = 'settings') => (IS_TOUCH && !state.gamepadActive ? dispatchEvent(new CustomEvent('lyon:menu', { detail: page })) : bindings.toggle(true));
   const gamepad = createGamepad({ controls, weapon, bindings });
   ctx.openBindings = () => bindings.toggle(true);
   const killcam = createKillcam(ctx, { camera, remotes, controls, net, fx: weapon.fx, getName: () => state.auth?.name ?? '' });
@@ -2320,6 +2358,8 @@ async function boot() {
     controls, renderer, quality, ctx, scene, post, state, gpuName, auto, notify: ui.toast,
     reglage: {
       definition: (k) => { bancEchelle ??= renderScale; renderScale = k != null ? bancEchelle * k : bancEchelle; if (k == null) bancEchelle = null; applyRenderScale(); },
+      // comparer les façons d'agrandir (null = remettre les réglages du joueur)
+      image: (k, ag) => { imageAvant ??= [renderScale, agrandi]; const [a, b] = k == null ? imageAvant : [k, ag]; if (k == null) imageAvant = null; renderScale = a; agrandi = b; applyRenderScale(); },
       figer: (on) => { state.definitionFigee = on; return `définition ×${renderScale.toFixed(1)}, portée ${Math.round(ctx.viewDistance ?? 0)} m, occlusion ${aoOn && post.enabled ? 'oui' : 'non'}, clips ${clips.auto ? 'oui' : 'non'}`; },
     },
   }));
@@ -2384,6 +2424,8 @@ async function boot() {
     // Radios de Vibe Lyon : autoradio, voitures des PNJ, terrasses, Le Sucre
     ctx.radios = createRadiosVille(ctx, { controls, state, env, ville: VILLE, parle: () => talk.isOpen() });
     ctx.updatables.push((dt) => ctx.radios.update(dt));
+    try { createJumeaux(ctx, { controls }); } catch (e) { console.warn('Jumeaux :', e); } // Rodolphe et Solène, qui t'emmènent quelque part
+    try { createArtistes(ctx, { parle: () => talk.isOpen() }); } catch (e) { console.warn('Artistes de rue :', e); } // musiciens, statue vivante
     window.addEventListener('lyon:radios', () => ui.toast(ctx.radios.basculerRue() ? '🎶 Musique de la ville : allumée.' : '🎶 Musique de la ville : coupée.'));
   }
 
@@ -2402,6 +2444,10 @@ async function boot() {
   ctx.rideTick = (x, y, z) => controls.teleport(x, y, z);
   ctx.rideFollow = (fn) => controls.setRideFollow(fn);
   ctx.setLook = (y, p) => controls.setLook(y, p);
+  ctx.requinquer = () => net.send({ t: 'miam' }); // (un repas du Wagdo)
+  ctx.prendreArme = (id) => weapon.give(id); // (coutellerie)
+  ctx.lames = { confier: (id) => weapon.confier(id), rendre: (o) => weapon.rendre(o), inspecter: () => weapon.inspecter(), get miennes() { return weapon.ownedIds; } }; // (sertissage.js)
+  ctx.porterPierres = (st) => weapon.setPierres(st);
   ctx.lookYaw = () => controls.yaw; // ski, parapente (glisse.js)
   ctx.lookPitch = () => controls.pitch; // caméra qui tourne autour (wingsuit.js)
   ctx.turnLook = (d) => controls.setLook(controls.yaw + d); // le regard suit ce qui nous porte (pédalo)
@@ -2423,6 +2469,7 @@ async function boot() {
   };
 
   if (!VILLE) createPatrouille(ctx, { camera, notify: ui.toast });
+  if (!VILLE && ctx.airport?.bron) try { createRondePolice(ctx, { camera, notify: ui.toast }); } catch (e) { console.warn('Hélicoptère de police :', e); }
 
   // Capture d'écran stylée : touche C (desktop) ou bouton 📸 (tactile)
   const capture = createCapture({ renderer, scene, camera, onToast: ui.toast });
@@ -2927,7 +2974,7 @@ async function boot() {
       if (!msg.sp && hifi.active) hifi.exit();
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
-        : ctx.repriseMission?.() ?? ctx.villeSpawn ?? spawnPoint(ctx.map?.k ?? 1);
+        : ctx.repriseMission?.() ?? ctx.villeSpawn ?? ctx.pointDepart ?? spawnPoint(ctx.map?.k ?? 1);
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {
@@ -2992,6 +3039,7 @@ async function boot() {
   ctx.clips = clips;
   const quartiers = createQuartiersWar(ctx, { net, ui, controls });
   ctx.quartiers = quartiers;
+  try { ctx.policeQuartier = createPoliceQuartier(ctx, { net, remotes, controls, quartiers, getMyId: () => myNetId, tracer: (a, b) => weapon.fx.spawnTracer(a, b) }); } catch (e) { console.warn('[police de quartier]', e); }
   // « Aujourd'hui à Lyon » : fêtes du jour et météo, une fois à l'arrivée
   setTimeout(() => { const l = todayLine(ctx); if (l) ui.toast(l); }, 9000);
   net.on('modo', (msg) => ui.toast(String(msg.text ?? '')));
@@ -3004,6 +3052,15 @@ async function boot() {
     getRemotePos: (id) => remotes.getPos(id),
     onToast: ui.toast,
     onState: (on) => ui.setMicState?.(on),
+  });
+
+  if (window.__game) window.__game.voice = voice;
+  // le téléphone pliable : carte, GPS, crew et appels (ui/telephone.js)
+  ctx.monId = () => myNetId;
+  createTelephone(ctx, {
+    camera, controls, carte: poiMap, voice, getPos: (id) => remotes.getPos(id), colorOf: (id) => remotes.colorOf(id), toast: ui.toast, isTouch: IS_TOUCH,
+    occupe: () => !!(ctx.inHiFi || ctx.dansCoco || state.mainsPrises || (state.boombox && boomMode === 'held') || ctx.motoneige?.enSelle || ctx.glisse?.batons || walkView || emotes.vue),
+    raccourcis: [{ emoji: '📷', nom: 'Photo', run: () => capture.toggleMode(true) }, { emoji: '🏴', nom: 'Quartiers', run: () => ctx.quartiers?.open() }, ...(VILLE ? [] : [{ emoji: '🪂', nom: 'Où tomber ?', run: () => ctx.arrivee?.ouvrir() }]), { emoji: '🏆', nom: 'Classements', run: () => ui.toggleLeaderboards() }, { emoji: '💡', nom: 'Idées et bugs', run: () => idees.open('idee') }],
   });
 
   // --- Réseau ---
@@ -3139,7 +3196,7 @@ async function boot() {
       jetpackGuns,
       rcPlane: () => toggleRcPlane(),
       interact: () => tryInteract(),
-      map: () => poiMap.toggle(),
+      map: () => poiMap.toggle(), telephone: () => ctx.telephone?.basculer(),
       radio: () => { if (state.boombox || !ctx.radios?.suivante()) cycleBoombox(); },
       radioAuto: (bas) => radioTouche(bas),
       radiosRue: () => ctx.radios,
@@ -3188,7 +3245,7 @@ async function boot() {
     // pliage/dépliage (Fold), rotation : le budget de pixels se recalcule
     renderer.setPixelRatio(basePixelRatio() * renderScale);
     renderer.setSize(w, h);
-    post.setSize(w, h);
+    post.setSize(w, h, tailleSortie(renderer.getPixelRatio()));
   }
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
@@ -3346,6 +3403,10 @@ async function boot() {
     // wingsuit, parapente, chute, parachute : les deux mains sont prises, ni arme ni bombe (et les boutons s'effacent)
     const prises = state.mainsPrises = !!(ctx.wingsuit?.vole || ctx.glisse?.etat?.mode === 'vol' || (controls.skydiving && !controls.onGround) || ctx.ejection?.enCours);
     if (prises && state.weaponEquipped) weapon.toggle(false);
+    // assis dans un train ou une cabine : on peut jouer avec son couteau (jeuCouteau.js), rien d'autre
+    state.trajetCalme = Boolean(ctx.terRide || ctx.trainVoyage || (ctx.remontees?.ride?.l && ctx.hideSelfBody));
+    state.sansArme = prises || Boolean(ctx.hideSelfBody && !state.trajetCalme) || Boolean(ctx.motoneige?.enSelle && !state.weaponEquipped) || (state.boombox && boomMode === 'held');
+    roueArmes.update();
     if (prises && state.tagMode) spray.setMode(false);
     if (prises !== mainsAvant) { mainsAvant = prises; document.body.classList.toggle('mains-prises', prises); document.body.classList.toggle('voile-saut', prises && !ctx.wingsuit?.vole && ctx.glisse?.etat?.mode !== 'vol'); }
     // Une radio allumée est réellement tenue : aucun raccourci ne peut faire
@@ -3383,7 +3444,7 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && !ctx.hideSelfBody && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.telephone?.en3d && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)
@@ -3402,6 +3463,7 @@ async function boot() {
     arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
     // (en avion, les prises sont posées par aviation.js, plus bas dans l'image : lues ici, elles avaient une image de
     //  retard — 3 m à 700 km/h, et les mains disparaissaient en vol)
+    ctx.guitareEnMain?.vue(walkView && selfBody.ready, dt);
     const mainsTard = !!controls.vehicle?.plane && !rcSolView;
     if (!mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     jetpackGuns.update(dt);
@@ -3433,6 +3495,7 @@ async function boot() {
     spray.update(dt);
     remotes.update();
     police.update(dt);
+    try { ctx.policeQuartier?.update(dt); } catch (e) { ctx.policeQuartier = null; console.warn('[police de quartier]', e); }
     quartiers.update(dt);
     voice.update();
     range.update(dt);
@@ -3441,7 +3504,8 @@ async function boot() {
     banc?.marque('autres joueurs et PNJ');
     if (banc?.upd) {
       for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }
-    } else banc.animer(dt);
+    } else if (banc.animer) banc.animer(dt);
+    else for (const u of ctx.updatables) u(dt); // (la mesure de fluidité, hors de son tour : elle plantait la boucle depuis l'arrivée de la boîte noire)
     if (mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     banc?.marque('animations du monde');
 
@@ -3696,8 +3760,8 @@ async function boot() {
     if (cityShadows?.ready !== false && performance.now() - loopStart > 1500 && !state.tournage && !document.hidden && !ctx.inHiFi) ctx.carres?.update(); // (l'arène est à 20 km : la ville y reste prête)
     masquerVides(scene, dt);
     bascule.image();
-    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > 2000) {
-      prechauffeFond.step(controls.position);
+    if (prechauffeFond && !prechauffeFond.fini && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > (ctx.arrivee?.enChoix ? 300 : 2000)) {
+      prechauffeFond.step(controls.position, !!ctx.arrivee?.enChoix); // (carte d'arrivée ouverte : on ne voit pas la ville, on se dépêche)
     }
     if (viewCap) leverBrume();
     ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
@@ -3710,7 +3774,7 @@ async function boot() {
     interieurs.avant();
     try {
       for (let i = (banc?.charge ?? 1) - 1; i > 0; i--) { const o = renderer.shadowMap.needsUpdate; post.render(); renderer.shadowMap.needsUpdate = o; } // (rendus répétés de la mesure)
-      post.render();
+      if (!ctx.arrivee?.couvre()) post.render();
     } finally {
       interieurs.apres();
       chase.end(); // les entrées entre deux images repartent des yeux
@@ -3851,6 +3915,12 @@ async function boot() {
     for (const id of ['arcade', 'armurier', 'guignol']) { const i = ctx.pois.findIndex((q) => q.id === id); if (i >= 0) ctx.pois.splice(i, 1); }
     for (let i = ctx.pois.length - 1; i >= 0; i--) if (/^jetpack/.test(ctx.pois[i].id)) ctx.pois.splice(i, 1);
     for (const o of scene.children) if (o.isGroup && (o.position.x || o.position.z) && ici(o.position)) o.visible = false;
+  }
+  // OÙ TOMBER ? (28/12/2026) : la carte vue du ciel, on choisit son point, on y est jeté
+  if (!VILLE) {
+    ctx.arrivee = createArrivee(ctx, { controls, camera, scene, depart: spawnPoint(ctx.map?.k ?? 1), voyages: ctx.voyages, trouves: () => poiMap.found, premier: ciel });
+    if (window.__game) window.__game.arrivee = ctx.arrivee;
+    if (ciel) { ciel = null; try { await ctx.arrivee.ouvrir(); } catch (e) { console.warn('Carte d’arrivée :', e); document.getElementById('ciel')?.remove(); document.getElementById('arrivee')?.remove(); document.body.classList.remove('au-ciel'); ctx.cameraLibre = null; state.overlayOpen = false; } }
   }
   if (!VILLE) tutorial.start(); // (« Prends tes marques à Bellecour » : à Lyon seulement)
 

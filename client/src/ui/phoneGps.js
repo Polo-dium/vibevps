@@ -30,12 +30,11 @@ export function createGpsProgress(storage, getAccount) {
   return { snapshot, record, setGlasses };
 }
 
-// Taille de la carte : plein écran d'abord (demande de Polo, 17/12/2026),
-// puis le dernier choix du joueur.
+// La carte : dans le téléphone pliable (28/12/2026, ui/telephone.js), ou en plein écran si le joueur l'a choisi.
 const TAILLE = 'lyon_carte_taille';
 export function mapSize(storage) {
   return {
-    get() { try { return storage.getItem(TAILLE) === 'telephone'; } catch { return false; } },
+    get() { try { return storage.getItem(TAILLE) !== 'plein'; } catch { return true; } },
     set(small) { try { storage.setItem(TAILLE, small ? 'telephone' : 'plein'); } catch { /* plein */ } },
   };
 }
@@ -48,7 +47,7 @@ export function activityCategory(poi) {
   const nom = String(poi.nom ?? '').toLowerCase();
   if (/^(grand-prix|course|race|route-depart|valange|choulans|drift|sarra-)/.test(id) || /\b(course|grand prix|drift|valange cup)\b/.test(nom)) return 'Courses';
   if (/^(arcade|petanque|parkour|peche|stand|guignol|theatre|roue|concert|embarcadere|avion-rc|motoneiges|atelier-canuts)/.test(id)) return 'Loisirs';
-  if (/^(cafe-|bouchon$|marche-|peniches|sucre$)/.test(id)) return 'Sorties';
+  if (/^(cafe-|boutique-|bouchon$|marche-|peniches|sucre$)/.test(id)) return 'Sorties';
   if (/^(autoroute-|aeroport|ficelle|velov-|motos$|gare-|train-|remontee-)/.test(id)) return 'Mobilité';
   return null;
 }

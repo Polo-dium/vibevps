@@ -52,7 +52,7 @@ test('jamais de valeur invalide, même à l’arrêt et avec des images très lo
 test('réseau : le bit de la wingsuit est libre, le bit 256 passe dans la ligne d’état', () => {
   const bits = Object.entries(codes).filter(([k]) => k.startsWith('EQ_')).map(([, v]) => v);
   assert.equal(new Set(bits).size, bits.length);
-  assert.ok(bits.every((b) => (b & (b - 1)) === 0 && b <= 512));
+  assert.ok(bits.every((b) => (b & (b - 1)) === 0 && b <= 1024));
   const l = JSON.parse(ligneEtat(7, { p: [1, 2, 3], ry: 0, m: 0, eq: codes.EQ_WINGSUIT, vpx: -0.2, vrz: 0.4 }));
   assert.equal(l[16], 256); assert.equal(l[9], -0.2); assert.equal(l[10], 0.4);
 });

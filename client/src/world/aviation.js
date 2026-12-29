@@ -9,6 +9,8 @@ import { MAP } from './mapScale.js';
 import { sentinelle } from './sentinelles.js';
 import { creerRafale, OEIL_RAFALE } from './rafale.js';
 import { creerTigre, OEIL_TIGRE, PANIERS } from './tigre.js';
+import { creerHelicoPolice, VUE_POLICE } from './helicoPolice.js';
+import { creerPhare } from './phareAerien.js';
 import { TIGRE } from '../player/volHelico.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { creerSouffle, majSouffle } from '../player/chargeG.js';
@@ -330,9 +332,10 @@ function buildBron(ctx) {
   { // un pilote de chasse au pied de son avion, un soldat qui garde l'aérodrome (modèles de Polo, world/sentinelles.js)
     const [x, z] = PLACES.mirage, c = Math.cos(CAP.est), s = Math.sin(CAP.est), a = (avant, cote) => ({ x: x - s * avant + c * cote, y: Y_BRON, z: z - c * avant - s * cote });
     sentinelle(ctx, { nom: 'pilote-de-chasse', avatar: 'aviateur', ...a(5.6, -3.4), cap: CAP.est + 2.5, look: { shirt: 0x4a5540, pants: 0x4a5540, hair: 0x2a2320, style: 'casquette', veste: false } });
-    sentinelle(ctx, { nom: 'soldat-de-garde', avatar: 'soldat', ...a(-9.5, 6.5), cap: CAP.est + 3.0, clips: [null, 'look', 'wait'], look: { shirt: 0x56603f, pants: 0x56603f, hair: 0x2a2320, style: 'casquette', veste: false } });
+    sentinelle(ctx, { nom: 'soldat-de-garde', avatar: 'soldat', ...a(-9.5, 6.5), cap: CAP.est + 3.0, variante: 6, clips: [null, 'look', 'wait'], look: { shirt: 0x56603f, pants: 0x56603f, hair: 0x2a2320, style: 'casquette', veste: false } });
   }
   makeFlyablePlane(ctx, ...PLACES.tigre, CAP.est, 0x4c5a44, { id: 'tigre', helico: true, sol: Y_BRON });
+  makeFlyablePlane(ctx, ...PLACES.police, CAP.est, 0x2458a8, { id: 'police', helico: true, police: true, sol: Y_BRON });
   makeRemoteControlPlane(ctx, ...PLACES.rc, CAP.est, Y_BRON);
 }
 
@@ -622,10 +625,10 @@ function makeRemoteControlPlane(ctx, px, pz, ry, sol = null) {
 // `sol` : hauteur du parking quand il est SOUS le relief (hangar du fort) ; `libre` : pas de brevet
 // demandé ; `plafond` ; `label` ; `pilote(car, groupe, dt)` : appelé à chaque image de vol (aide au
 // décollage). → { groupe, car, auVol(), ramener() }
-export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null, discret = false } = {}) {
-  const group = helico ? creerTigre() : jet ? creerRafale({ repli: buildMirageModel(color) }) : buildPlaneModel(color);
+export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico = false, police = false, id, sol = null, libre = false, plafond = null, label = null, pilote = null, discret = false } = {}) {
+  const group = police ? creerHelicoPolice() : helico ? creerTigre() : jet ? creerRafale({ repli: buildMirageModel(color) }) : buildPlaneModel(color);
   const boite = helico ? heliBox : jet ? jetBox : planeBox, R_PORTE = jet || helico ? 6 : 4.2;
-  const gy = sol ?? ctx.terrainHeight?.(px, pz) ?? 0, INVITE = label ?? (helico ? 'E — Piloter le Tigre' : jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion");
+  const gy = sol ?? ctx.terrainHeight?.(px, pz) ?? 0, INVITE = label ?? (police ? 'E — Piloter l’hélicoptère de police' : helico ? 'E — Piloter le Tigre' : jet ? 'E — Piloter le Rafale' : "E — Piloter l'avion");
   const solEn = (x, z) => (sol != null && Math.hypot(x - px, z - pz) < 12 ? sol : ctx.terrainHeight?.(x, z) ?? 0);
   group.position.set(px, gy, pz);
   group.rotation.y = ry;
@@ -637,7 +640,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
   const car = {
     heading: ry, speed: 0,
     pitch: 0, roll: 0, throttle: 0,
-    plane: true, jet, helico, thirdPerson: true,
+    plane: true, jet, helico, police, thirdPerson: true,
     onFigure: helico ? (n) => { audio?.ping?.(); ctx.notify?.(`🚁 ${n} !`, 2200); } : undefined,
     camBack: helico ? 19 : jet ? 23 : 13, camUp: helico ? 7.2 : jet ? 6.8 : 5.2, camVise: helico ? 4.9 : jet ? 2.3 : 1.1,
     sortie: jet || helico ? { cote: -2.6, avant: 4.2 } : undefined, // au pied du cockpit, à gauche
@@ -647,7 +650,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     // L'œil reste DANS la verrière (faces arrière éliminées → vue dégagée)
     // et sous l'aile haute du coucou pour la garder visible en plafond.
     // Rafale : siège sous la verrière (world/rafaleCockpit.js, visée tête haute).
-    cockpit: helico ? OEIL_TIGRE : jet ? OEIL_RAFALE : { x: 0, y: 1.74, z: -0.5 },
+    cockpit: police ? VUE_POLICE : helico ? OEIL_TIGRE : jet ? OEIL_RAFALE : { x: 0, y: 1.74, z: -0.5 },
     maxSpeed: jet ? RAFALE.sol : 68, // (Rafale : la vraie, selon l'altitude — player/vol.js)
     acceleration: jet ? 1.05 : 0.72,
     ceiling: plafond ?? (helico ? TIGRE.plafond : jet ? RAFALE.plafond : HELICE.plafond),
@@ -745,7 +748,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
         // Les autres joueurs doivent le voir disparaître (je l'emmène) et ne
         // plus pouvoir le prendre tant que je l'ai.
         if (id) ctx.onPlaneTake?.(id);
-        if (!discret || car.dejaDit) ctx.notify?.(helico ? `🚁 Tigre : attends que le rotor prenne ses tours. ${'ontouchstart' in window ? 'Gauche : monter, descendre, pivoter · droite : pencher pour avancer ou virer' : 'Z/S : monter, descendre · Q/D : pivoter · flèches : pencher pour avancer ou virer'}. Manche TIRÉ À FOND : salto arrière, looping si tu files · à fond de côté : tonneau. Lâche tout : il se redresse, s’arrête et tient sa place. TIR : le canon suit ton regard · ${'ontouchstart' in window ? 'ROQ.' : 'K'} : roquettes · H/CAM : à bord.` : jet
+        if (!discret || car.dejaDit) ctx.notify?.(police ? `🚁 Police : attends que le rotor prenne ses tours. ${'ontouchstart' in window ? 'Gauche : monter, descendre, pivoter · droite : pencher pour avancer ou virer' : 'Z/S : monter, descendre · Q/D : pivoter · flèches : pencher pour avancer ou virer'}. ${'ontouchstart' in window ? 'PHARE' : 'K'} : projecteur, il suit ton regard · TIR : sirène et gyrophares · H/CAM : à bord.` : helico ? `🚁 Tigre : attends que le rotor prenne ses tours. ${'ontouchstart' in window ? 'Gauche : monter, descendre, pivoter · droite : pencher pour avancer ou virer' : 'Z/S : monter, descendre · Q/D : pivoter · flèches : pencher pour avancer ou virer'}. Manche TIRÉ À FOND : salto arrière, looping si tu files · à fond de côté : tonneau. Lâche tout : il se redresse, s’arrête et tient sa place. TIR : le canon suit ton regard · ${'ontouchstart' in window ? 'ROQ.' : 'K'} : roquettes · H/CAM : à bord.` : jet
           ? `✈️ Rafale : gaz au-delà de 85 % = postcombustion, tu passes le mur du son · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {
@@ -786,6 +789,8 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
 
   // roquettes du Tigre : une par panier, tour à tour, là où pointe la caméra
   const roquettes = []; let panier = 0, tourelle = 0;
+  // hélicoptère de police : projecteur et sirène à la place des armes
+  const phare = police ? creerPhare(ctx) : null, dirPhare = new THREE.Vector3(0, -0.6, -0.8), oPhare = new THREE.Vector3(); let phareOn = false, sirene = false, tSirene = 0, tir0 = false;
   function tirerRoquette() {
     const now = performance.now(); if (now - lastBombAt < 420) return; lastBombAt = now; group.updateMatrix(); group.updateMatrixWorld(true);
     const o = group.localToWorld(new THREE.Vector3(...PANIERS[panier = 1 - panier])), d = pointer(o, _v), m = new THREE.Mesh(geoRoquette(), matRoquette); m.position.copy(o); m.quaternion.setFromUnitVectors(_avant, d); ctx.scene.add(m);
@@ -797,6 +802,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     return out.multiplyScalar(D).add(_cam).sub(o).normalize();
   }
   car.dropBomb = () => {
+    if (police) { if (driving && performance.now() - lastBombAt > 250) { lastBombAt = performance.now(); phareOn = !phareOn; audio.click?.(); } return; }
     if (driving && helico) return tirerRoquette();
     if (!driving || !jet) return;
     const now = performance.now();
@@ -853,7 +859,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
       const U = group.userData, G = group.position, oeil = ctx.camera?.position;
       const gaz = driving ? 0.06 + car.throttle * 0.94 : 0, alt = driving ? Math.max(0, G.y - (ctx.terrainHeight?.(G.x, G.z) ?? 0)) : 0;
       if (jet) updateMirageFlame(group.children[0]?.children[0], gaz, dt);
-      if (group.visible) U.animer(dt, { rotor: driving ? car.rotor ?? 0 : ditch ? 0.8 : 0, alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
+      if (group.visible) U.animer(dt, { occupe: driving && !!car.thirdPerson, rotor: driving ? car.rotor ?? 0 : ditch ? 0.8 : 0, alt, vitesse: driving ? car.speed : 0, gaz, tangage: driving ? car.pitch ?? 0 : 0, nuit: ctx.env?.night ?? 0, d: driving ? 0 : oeil ? Math.hypot(oeil.x - G.x, oeil.y - G.y, oeil.z - G.z) : 1e9 });
       const bord = driving && !car.thirdPerson;
       U.setInterieur(bord, driving);
       if (bord !== classe) document.body.classList.toggle('jet-bord', classe = bord); // (la croix du canon remplace le réticule)
@@ -861,8 +867,14 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
         if (dt > 1e-4) vraie.lerp(_v.copy(G).sub(avant).divideScalar(dt), 1 - Math.exp(-8 * dt));
         avant.copy(G);
       }
-      if (helico && driving && (tourelle += dt) > 0.1) { tourelle = 0; avant2.copy(_avant); ctx.camera && pointer(_cam2.copy(G).setY(G.y + 1), avant2); U.viser(avant2); audio.engineCabine(bord, 1); }
-      if (bord) U.tableau(dt, { cmd: car.cmd, rotor: car.rotor, cap: car.heading, tangage: car.pitch, roulis: car.roll, nuit: ctx.env?.night, q: car.orientation ?? group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > (helico ? 420 : 3000), regard: ctx.camera?.quaternion, tete: car.tete, G: car.pilote?.G, alerte: car.pilote?.sang < 0.72 && performance.now() % 500 < 320, pois: ctx.pois, avions: ctx.autresAvions?.() });
+      if (police) {
+        if (driving) {
+          if (car.trigger && !tir0) { sirene = !sirene; tSirene = 0; } tir0 = !!car.trigger; if (sirene && (tSirene -= dt) <= 0) { tSirene = 3.6; audio.siren(bord ? 0.55 : 0.9, 3.6); }
+          U.projecteur(oPhare); if (ctx.camera) { pointer(oPhare, avant2); U.viser(avant2); } dirPhare.lerp(avant2, Math.min(1, dt * 7)).normalize(); audio.engineCabine(bord, 1);
+        } else { phareOn = sirene = tir0 = false; } U.gyro = driving && sirene; if (phareOn || phare.k > 0.01) phare.maj(dt, oPhare, dirPhare, phareOn, ctx.env?.night ?? 0);
+      }
+      if (helico && !police && driving && (tourelle += dt) > 0.1) { tourelle = 0; avant2.copy(_avant); ctx.camera && pointer(_cam2.copy(G).setY(G.y + 1), avant2); U.viser(avant2); audio.engineCabine(bord, 1); }
+      if (bord) U.tableau(dt, { phare: phareOn, sirene, cmd: car.cmd, rotor: car.rotor, cap: car.heading, tangage: car.pitch, roulis: car.roll, nuit: ctx.env?.night, q: car.orientation ?? group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > (helico ? 420 : 3000), regard: ctx.camera?.quaternion, tete: car.tete, G: car.pilote?.G, alerte: car.pilote?.sang < 0.72 && performance.now() % 500 < 320, pois: ctx.pois, avions: ctx.autresAvions?.() });
       // charge : voile devant les yeux (les deux vues), ouïe et respiration (à bord)
       if (driving && car.pilote) {
         voileG(car.pilote); voilait = true;
@@ -929,7 +941,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     gate.z = q.z;
 
     gunCooldown -= dt;
-    if (car.trigger && gunCooldown <= 0) {
+    if (car.trigger && gunCooldown <= 0 && !police) {
       gunCooldown = jet ? 0.075 : 0.09;
       group.updateMatrix(); group.updateMatrixWorld(true); // (matrices figées : render/freeze.js)
       const origins = helico ? group.userData.bouches() : group.userData.gunMuzzles.map((p) => group.localToWorld(p.clone()));

@@ -1,6 +1,7 @@
 import { state } from '../state.js';
 import { EN, setLang } from '../i18n.js';
 import { afficherChronos } from '../chrono.js';
+import { toutTelecharger } from './telecharger.js';
 import { fovBordH, fovH, setFovBordH, setFovH, fovDefaultH, FOV_BORD_MAX, FOV_MIN, FOV_MAX } from '../player/fov.js';
 
 // COMMANDES RECONFIGURABLES (clavier) + réglages de la manette.
@@ -20,7 +21,7 @@ export const ACTIONS = [
     ['AltLeft', 'Glissade'],
   ]],
   ['Combat', [
-    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'Arme 2 (arène) / arme suivante (ville)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
+    ['Digit1', 'Arme 1 (arène) / sortir-ranger (ville)'], ['Digit2', 'L\'autre arme · maintenu : roue des armes (relâchée au centre : inspecter)'], ['KeyR', 'Recharger / missile guidé (Rafale, Tigre)'], ['KeyI', 'Inspecter l\'arme'],
     ['KeyQ', 'Équipement mortel (arène) / bouteille (nuit des zombies)'], ['KeyZ', 'Équipement tactique (arène) / jumelles'], ['KeyK', 'Classe d\'armes (arène) / klaxon (voiture) / skis (montagne)'],
     ['KeyH', 'Vue à pied 1re / 3e personne · caméra (véhicule) · marquer (arène)'],
     ['KeyX', 'Construire (zombies) / wingsuit (montagne) / rejoindre un joueur en vol'], ['KeyY', 'Singe à cymbales (zombies) / parapente (montagne)'],
@@ -29,7 +30,7 @@ export const ACTIONS = [
   ['Ville', [
     ['KeyE', 'Interagir'], ['KeyM', 'Carte'], ['KeyJ', 'Jetpack'], ['KeyB', 'Enceinte / station de radio (voiture)'],
     ['KeyF', 'Bombe de peinture / leurres (Rafale, Tigre)'], ['KeyG', 'Poser son tag'], ['KeyT', 'Éditeur de tags'],
-    ['KeyC', 'Mode photo'], ['Digit3', 'Roue des emotes'], ['Digit4', 'Refaire la dernière emote'], ['Digit5', 'Doigt d’honneur'],
+    ['KeyC', 'Mode photo'], ['Digit3', 'Roue des emotes'], ['Digit4', 'Refaire la dernière emote'], ['Digit5', 'Doigt d’honneur'], ['Digit6', 'Aller voir l’alerte de la police de quartier'], ['Digit7', 'Téléphone : lever / baisser (maintenu : ranger) · répondre'], ['Digit8', 'Refuser un appel'],
   ]],
   ['Divers', [
     ['Enter', 'Chat'], ['KeyV', 'Micro'], ['KeyL', 'Classements'], ['KeyO', 'Graphismes'],
@@ -198,11 +199,14 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-idees">💡 Idées et bugs</button>
           <button type="button" class="ghost" id="keys-compte">👤 Mon compte</button>
           <button type="button" class="ghost" id="keys-tenue">🪖 Tenue</button>
+          <button type="button" class="ghost" id="keys-guitare">🎸 Guitare</button>
           <button type="button" class="ghost" id="keys-radios">🎶 Musique de la ville</button>
           <button type="button" class="ghost" id="keys-cinema">🎥 Caméra cinéma (F9)</button>
           <button type="button" class="ghost" id="keys-perfs">📊 Fluidité</button>
           <button type="button" class="ghost" id="keys-boite">✈️ Boîte noire</button>
+          <button type="button" class="ghost" id="keys-tele">⬇️ Tout télécharger</button>
           <button type="button" class="ghost" id="keys-chrono">⏱️ Chargement</button>
+          <button type="button" class="ghost" data-voyage="ciel">🪂 Où tomber ?</button>
           <button type="button" class="ghost" data-voyage="bellecour">🏙️ Bellecour</button>
           <button type="button" class="ghost" data-voyage="bron">✈️ Aérodrome de Bron</button>
           <button type="button" class="ghost" data-voyage="fort">🛡️ Base du Mont Thou</button>
@@ -225,11 +229,13 @@ export function createBindings({ toast } = {}) {
     overlay.querySelector('#keys-close').onclick = () => toggle(false);
     overlay.querySelector('#keys-idees').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:idees')); };
     overlay.querySelector('#keys-compte').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:compte')); };
+    overlay.querySelector('#keys-guitare').onclick = () => { toggle(false); window.dispatchEvent(new Event(localStorage.getItem('lyon_guitare') === '1' ? 'lyon:guitare' : 'lyon:sansguitare')); };
     overlay.querySelector('#keys-tenue').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:tenue')); };
     overlay.querySelector('#keys-radios').onclick = () => { window.dispatchEvent(new Event('lyon:radios')); };
     overlay.querySelector('#keys-cinema').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:cinema')); };
     overlay.querySelector('#keys-perfs').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:perfs')); };
     overlay.querySelector('#keys-boite').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:boite')); };
+    overlay.querySelector('#keys-tele').onclick = () => { toggle(false); toutTelecharger((m) => toast?.(m, 6000)); };
     overlay.querySelector('#keys-chrono').onclick = () => { toggle(false); afficherChronos(); };
     // voyage Lyon ↔ Chamonix (monde de montagne, world/montagne.js)
     overlay.querySelector('#keys-escorte').onclick = () => { toggle(false); window.dispatchEvent(new Event('lyon:escorte')); };
