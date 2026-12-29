@@ -22,13 +22,16 @@ const LOOK = {
   costaud: () => ({ nom: M[0], exact: false, k: 1.12, sculpte: { shirt: 0x7a2f2a, pants: 0x24272f, skin: 0xd8a27a, hair: 0x15110e, fem: false, barbe: true } }),
   police: (i) => ({ nom: i % 2 ? 'police_female_q1' : 'police_male_q1', exact: true, qui: i % 2 ? 'T' : 'M', sculpte: { shirt: 0x26345c, veste: 0x26345c, pants: 0x1c2542, skin: i % 2 ? 0xe0b592 : 0xb98660, hair: 0x1a1512, style: 'casquette', fem: i % 2 === 1, jupe: false } }),
   gendarme: () => ({ nom: 'soldat', varie: true, exact: true, sculpte: { shirt: 0x2f3b34, veste: 0x2f3b34, pants: 0x2a322d, skin: 0xd0a37c, hair: 0x1a1512, style: 'casquette', fem: false, jupe: false } }),
+  // la garde du fort (fort/alerte.js)
+  fantassin: () => ({ nom: 'soldat', varie: true, exact: true, sculpte: { shirt: 0x4a5238, veste: 0x4a5238, pants: 0x3f4630, skin: 0xc99a72, hair: 0x1a1512, style: 'casquette', fem: false, jupe: false } }),
 };
 const _q = new THREE.Vector3();
 
-export function creerTerrain(ctx) {
+/** `dans(x, z)` : on ne marche que là (un souterrain, dont le vide autour n'a pas de murs) ; `passe(c)` : cet obstacle s'ouvre devant eux (une porte) */
+export function creerTerrain(ctx, { dans = null, passe = null } = {}) {
   const T = {
     sol: (x, z, y) => { ctx.solY = y; const h = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0); ctx.solY = undefined; return h; },
-    mur: (x, z, y, r = 0.32) => { for (const c of ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 1) : []) if (!c.poly && c.maxY > y + 0.45 && c.minY < y + 1.6 && touchesXZ(c, x, z, r)) return true; return Boolean(ctx.waterMask?.isWater(x, z)); },
+    mur: (x, z, y, r = 0.32) => { for (const c of ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 1) : []) if (!c.poly && c.maxY > y + 0.45 && c.minY < y + 1.6 && !passe?.(c) && touchesXZ(c, x, z, r)) return true; return dans ? !dans(x, z) : Boolean(ctx.waterMask?.isWater(x, z)); },
   };
   // champs de flux vers un but (rues, passages) : cases de 2 m mises en cache, un calcul par image au plus
   // (un mur est une ligne : la case est prise dès qu'elle passe à moins d'un mètre du centre, sinon la rue « fuyait » à
@@ -49,13 +52,13 @@ export function creerTerrain(ctx) {
 }
 
 let numero = 0, soldats = 0;
-export function creerHomme(ctx, T, role, { onTouche }) {
+export function creerHomme(ctx, T, role, { onTouche, parent = ctx.scene }) {
   const no = numero++, L = LOOK[role](no), H = { role, no, qui: L.qui ?? 'M', h: null, v: 0, ph: Math.random() * 9, cote: no % 2 ? 1 : -1, arme: null, vise: false, eclat: 0, cap: 0, t: 0, etat: 'libre', vivant: false };
   let armes = {}, rag = false;
   const enlever = (h) => { for (const m of h.hitMeshes) { const i = ctx.shootables.indexOf(m); if (i >= 0) ctx.shootables.splice(i, 1); } };
   function poser(h) {
-    const g = h.group, o = H.h; if (o) { g.position.copy(o.group.position); g.rotation.copy(o.group.rotation); g.visible = o.group.visible; enlever(o); ctx.scene.remove(o.group); } else g.visible = false;
-    g.name = `riposte-${role}`; g.userData.noTile = g.userData.noCull = true; g.scale.setScalar(L.k ?? 0.96 + (no * 37 % 9) * 0.01); ctx.scene.add(g); H.h = h;
+    const g = h.group, o = H.h; if (o) { g.position.copy(o.group.position); g.rotation.copy(o.group.rotation); g.visible = o.group.visible; enlever(o); parent.remove(o.group); } else g.visible = false;
+    g.name = `riposte-${role}`; g.userData.noTile = g.userData.noCull = true; g.scale.setScalar(L.k ?? 0.96 + (no * 37 % 9) * 0.01); parent.add(g); H.h = h;
     for (const m of h.hitMeshes) { m.userData.onHit = (hit) => { if (H.vivant) onTouche(H, hit); }; ctx.shootables.push(m); }
     h.hitMeshes[0].userData.aimPoint = (out) => (H.vivant && g.visible ? out.copy(g.position).setY(g.position.y + (g.userData.crouch ? 0.85 : 1.2)) : null);
     if (H.arme) { const a = H.arme; armes = {}; H.arme = null; H.armer(a); }
@@ -96,6 +99,6 @@ export function creerHomme(ctx, T, role, { onTouche }) {
     H.ph += dt * (H.v ? 3 + H.v * 0.9 : 1); (av && H.arme && !H.geste && (!poing || H.vise) ? h.animateArmed : h.animate)(H.ph, av ? H.v * 2.6 : H.v); if (!av && H.canon && h.armR) h.armR.rotation.x = H.vise ? 1.45 : 0.6;
     H.apres?.(dt); if (H.canon) { const f = H.canon.userData.feu.material; f.opacity = f.opacity > 0.03 ? f.opacity * 0.55 : 0; } H.v = 0;
   };
-  H.retirer = () => { H.fini = true; H.cacher(); enlever(H.h); ctx.scene.remove(H.h.group); };
+  H.retirer = () => { H.fini = true; H.cacher(); enlever(H.h); parent.remove(H.h.group); };
   return H;
 }

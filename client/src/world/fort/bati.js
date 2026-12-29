@@ -7,6 +7,7 @@ import { decGLSL } from '../decale.js';
 import * as THREE from 'three';
 
 export const M = { beton: 0, cire: 1, roche: 2, tole: 3, lueur: 4, uni: 5, carreau: 6, grille: 7, bois: 8, voyant: 9 };
+export const TOUR = '4.4'; // vitesse des gyrophares (rad/s), murs et faisceaux (effets.js)
 export const K = 4; // plage des couleurs cuites (0 à 4), rangées sur 16 bits
 
 const GRIS = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); GRIS.needsUpdate = true;
@@ -24,7 +25,9 @@ export function chargerTextures(aniso = 4) {
 
 const PARS = `
   varying vec3 vP, vNf; varying vec2 vQ; varying vec3 vCuit; varying vec2 vFx;
-  uniform float uT, uAl, uJus, uMot; uniform sampler2D uTexB, uTexR; uniform vec3 uOeil, uLum, uLc, uMur; uniform vec4 uLt, uLs, uBo; uniform float uPl;
+  uniform float uT, uAl, uJus, uMot; uniform sampler2D uTexB, uTexR; uniform vec3 uOeil, uLum, uLc, uMur; uniform vec4 uLt, uLs, uBo, uGy; uniform float uPl;
+  // GYROPHARES : deux taches rouges opposées qui font le tour de la salle (uGy : centre, pas en x et en z), alerte pleine seulement
+  float fGyro(vec3 p) { if (uAl < 0.55) return 0.0; vec2 d = p.xz - uGy.xy; d -= uGy.zw * floor(d / uGy.zw + 0.5); float a = atan(d.y, d.x) - uT * ${TOUR}, r = length(d), R = min(26.0, 0.5 * min(uGy.z, uGy.w)); return pow(abs(cos(a)), 22.0) * smoothstep(0.6, 3.0, r) * (1.0 - smoothstep(0.4 * R, R, r)) * smoothstep(0.55, 1.0, uAl); }
   float fH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float fN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fH(i), fH(i + vec2(1, 0)), f.x), mix(fH(i + vec2(0, 1)), fH(i + vec2(1, 1)), f.x), f.y); }
   // ce que voit un rayon réfléchi : les plafonniers, sinon plafond et murs sombres
@@ -80,7 +83,7 @@ const CORPS = `
       float v = fN(q * vec2(1.3, 22.0)), l = fH(vec2(floor(q.y / 0.14), 3.0)); c *= 0.72 + 0.32 * v + 0.18 * l;
       c *= 1.0 - 0.4 * pres * (1.0 - smoothstep(0.002, 0.006 + px, min(fract(q.y / 0.14), 1.0 - fract(q.y / 0.14)) * 0.14)); g = 0.22; flou = 0.4;
     } else { em = c * (0.72 + 0.28 * step(0.3, fract(uT * (0.25 + vFx.y * 1.7) + vFx.y * 13.0))); c = vec3(0.0); } // VOYANTS : clignotent chacun à leur rythme
-    c *= uLum * mix(vec3(1.0), vec3(0.95, 0.16, 0.10) * (0.35 + 0.85 * uJus), uAl);
+    vec3 cB = c; c *= uLum * mix(vec3(1.0), vec3(0.95, 0.16, 0.10) * (0.35 + 0.85 * uJus), uAl); c += (cB + 0.02) * vec3(3.4, 0.30, 0.16) * fGyro(vP);
     if (g > 0.0) {
       vec3 v = normalize(vP - uOeil), n = normalize(vNf); if (dot(v, n) > 0.0) n = -n;
       n = normalize(n + vec3(gN.x, 0.0, gN.y) * moyen);
@@ -94,7 +97,7 @@ const CORPS = `
 export function matiereFort(reglage = {}) {
   const U = {
     ...COMMUN, uAl: { value: 0 }, uJus: { value: 1 }, uLum: { value: new THREE.Color(1, 1, 1) }, uMot: { value: 0 },
-    uLt: { value: new THREE.Vector4(0, 0, 6, 6) }, uLs: { value: new THREE.Vector4(0.12, 1.5, 0, 0) }, uBo: { value: new THREE.Vector4(-1e4, -1e4, 1e4, 1e4) },
+    uLt: { value: new THREE.Vector4(0, 0, 6, 6) }, uLs: { value: new THREE.Vector4(0.12, 1.5, 0, 0) }, uBo: { value: new THREE.Vector4(-1e4, -1e4, 1e4, 1e4) }, uGy: { value: new THREE.Vector4(-195, -262, 1e4, 1e4) },
     uPl: { value: 1e4 }, uLc: { value: new THREE.Color(3, 3, 3) }, uMur: { value: new THREE.Color(0.10, 0.10, 0.11) },
   };
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
@@ -126,7 +129,7 @@ export function matiereObjet(salle, tex) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 cuit; varying vec3 vP, vNf, vCuit; varying vec2 vQ, vFx;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvP = (modelMatrix * vec4(transformed, 1.0)).xyz' + decGLSL() + '; vNf = mat3(modelMatrix) * normal; vCuit = cuit; vQ = vFx = vec2(0.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', `{
-      vec4 t = texture2D(map, vMapUv); vec3 alb = t.rgb, c = alb * vCuit * ${K.toFixed(1)} * uLum * mix(vec3(1.0), vec3(0.95, 0.16, 0.10) * (0.35 + 0.85 * uJus), uAl);
+      vec4 t = texture2D(map, vMapUv); vec3 alb = t.rgb, c = alb * vCuit * ${K.toFixed(1)} * uLum * mix(vec3(1.0), vec3(0.95, 0.16, 0.10) * (0.35 + 0.85 * uJus), uAl) + alb * vCuit * ${K.toFixed(1)} * vec3(3.4, 0.30, 0.16) * fGyro(vP);
       float met = step(0.5, t.a), poli = met > 0.5 ? (t.a - 0.52) / 0.46 : t.a / 0.46, flou = 0.10 + 0.9 * (1.0 - clamp(poli, 0.0, 1.0));
       vec3 v = normalize(vP - uOeil), n = normalize(vNf); if (dot(v, n) > 0.0) n = -n;
       float f = pow(1.0 - max(0.0, -dot(v, n)), 5.0); vec3 k = mix(vec3(0.04) + 0.6 * f * poli, alb * 1.3 + 0.10 + 0.5 * f, met), r = reflect(v, n);

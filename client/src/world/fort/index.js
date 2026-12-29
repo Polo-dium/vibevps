@@ -18,6 +18,7 @@ import { state } from '../../state.js';
 import { nomDuLieu } from './textes.js';
 import { peuplerFort } from './gens.js';
 import { creerHistoire } from './histoire.js';
+import { creerAlerte } from './alerte.js';
 import { garerRafale, vehiculesDuFort } from './rafaleFort.js';
 
 const { YA, YB, YR, AX, CZ, SALLES, PORTES, LIEUX } = P;
@@ -45,13 +46,15 @@ export function buildFort(ctx, H) {
   const base = (x, z) => natif(x, z);
 
   // ---------- salles, à la demande
+  // centre du balayage des gyrophares, et pas où il se répète dans une salle longue (bati.js)
+  const foyer = (id) => { const L = Object.values(SALLES).filter((s) => pieceDe(s) === id && s.id !== 'versHangar' && s.id !== 'versCommande'), s = L.length ? L : [SALLES.versHangar], a = Math.min(...s.map((q) => q.x0)), b = Math.max(...s.map((q) => q.x1)), c = Math.min(...s.map((q) => q.z0)), d = Math.max(...s.map((q) => q.z1)), pas = (l) => (l > 44 ? l / Math.round(l / 28) : 1e4); const px = pas(b - a), pz = pas(d - c); return [px > 1e3 ? (a + b) / 2 : a + px / 2, pz > 1e3 ? (c + d) / 2 : c + pz / 2, px, pz]; };
   const faire = (id) => {
     if (fort.pieces[id]) return fort.pieces[id];
     const t = performance.now(); let r;
     E.debut();
     if (id === 'cage') { const mat = matiereFort({ mur: [0.1, 0.09, 0.08] }); r = { mesh: FX.creerCage(mat), mat }; } else r = PIECES[id](ctx, O, E);
     r.g = new THREE.Group(); r.g.name = `fort-${id}`; r.g.visible = false; for (const m of [r.mesh, r.enseignes, r.secours]) if (m) r.g.add(m);
-    r.ms = performance.now() - t; r.tri = r.mesh.geometry.index.count / 3; r.lum = [1, 1, 1]; r.vise = [1, 1, 1]; G.add(r.g);
+    r.ms = performance.now() - t; r.tri = r.mesh.geometry.index.count / 3; r.lum = [1, 1, 1]; r.vise = [1, 1, 1]; G.add(r.g); r.mat.userData.U.uGy?.value.set(...foyer(id));
     fort.pieces[id] = r; meubler[id]?.(r); meublerObjets(ctx, id, r, O); emettre('piece', id);
     return r;
   };
@@ -60,7 +63,7 @@ export function buildFort(ctx, H) {
   const PASSE = 0.02;
   for (const [id, d] of Object.entries(PORTES)) {
     const vue = FX.creerPorte(d, E), hx = d.axe === 'x' ? 0.35 : d.l / 2, hz = d.axe === 'x' ? d.l / 2 : 0.35;
-    const col = { minX: d.x - hx, maxX: d.x + hx, minZ: d.z - hz, maxZ: d.z + hz, minY: d.y - 0.5, maxY: d.y + d.h, noClimb: true };
+    const col = { minX: d.x - hx, maxX: d.x + hx, minZ: d.z - hz, maxZ: d.z + hz, minY: d.y - 0.5, maxY: d.y + d.h, noClimb: true, porte: id };
     G.add(vue.g); vue.poser(0);
     fort.portes[id] = { ...d, id, vue, col, pleine: false, k: 0, force: null, dehorsLoin: true,
       genre: d.genre, ouvrir() { this.force = true; }, fermer() { this.force = false; }, libre() { this.force = null; } };
@@ -69,6 +72,7 @@ export function buildFort(ctx, H) {
   let refus = 0;
   const veut = (p, q, dt) => { // faut-il qu'elle soit ouverte ?
     if (p.niveau) return Math.abs(e.monte - (p.niveau === 'haut' ? YA : YB)) < 0.02 && monte.v === 0;
+    if (fort.rouge?.passe(p)) return true; // (la garde passe : alerte.js)
     if (p.force !== null) return p.force;
     if (!q || Math.abs(q.y - p.y) > 9) return false;
     const u = p.axe === 'x' ? q.x - p.x : q.z - p.z, v = p.axe === 'x' ? q.z - p.z : q.x - p.x, roule = ctx.drivenCar?.() || state.driving, portee = p.genre === 'vitree' ? 3.6 : p.genre === 'roche' ? (roule ? 260 : 26) : roule ? 26 : 11;
@@ -111,7 +115,9 @@ export function buildFort(ctx, H) {
     piste: ({ g }) => { balises = FX.creerBalises(); g.add(balises.m); },
     boule: ({ g }) => { antenne = FX.creerAntenne(); g.add(antenne.g); },
   };
-  { const y = YB; gyros = FX.creerGyros([[-290.5, YA + 5.6, CZ - 5.4], [-318, YA + 5.6, CZ], [-275, y + 6.9, CZ - 3], [-215, y + 6.9, CZ + 3], [AX - 14, y + 9.9, CZ - 11], [AX + 14, y + 9.9, CZ + 11], [AX + 13, y + 9.9, CZ - 12], [AX - 5.6, y + 7, -243], [AX - 7, y + 8.3, -205.6], [AX + 7, y + 8.3, -205.6], [AX - 10.4, y + 11, -130.8], [AX + 10.4, y + 11, -130.8], [-114, y + 4.4, CZ - 2.6], [-218, y + 8.6, -300], [-172, y + 8.6, -300], [AX - 8.6, y + 8, 60], [AX + 8.6, y + 8, 60], [AX - 8.6, y + 8, -40], [AX + 8.6, y + 8, -40]]); G.add(gyros.m); gyros.m.visible = false; }
+  { const y = YB; gyros = FX.creerGyros([[-290.5, YA + 5.6, CZ - 5.4], [-318, YA + 5.6, CZ], [-275, y + 6.9, CZ - 3], [-215, y + 6.9, CZ + 3], [AX - 14, y + 9.9, CZ - 11], [AX + 14, y + 9.9, CZ + 11], [AX + 13, y + 9.9, CZ - 12], [AX - 5.6, y + 7, -243], [AX - 7, y + 8.3, -205.6], [AX + 7, y + 8.3, -205.6], [AX - 10.4, y + 11, -130.8], [AX + 10.4, y + 11, -130.8], [-114, y + 4.4, CZ - 2.6], [-218, y + 8.6, -300], [-172, y + 8.6, -300], [AX - 8.6, y + 8, 60], [AX + 8.6, y + 8, 60], [AX - 8.6, y + 8, -40], [AX + 8.6, y + 8, -40],
+    [-329, YA + 5.7, CZ + 4], [-352, YA + 5.7, CZ - 4.4], [-245, y + 6.9, CZ + 4.6], [-150, y + 4.3, CZ + 2.8], [-155, y + 4.9, -278], [-157, y + 4.3, -249], [-126, y + 4.9, -278], [-127, y + 3.9, -249], [-107, y + 5.9, CZ + 4]]);
+    G.add(gyros.m, gyros.f); gyros.m.visible = gyros.f.visible = false; }
 
   // ---------- interactions : ascenseurs, caillou, vue
   const quand = (f) => () => { const q = pos(); return !!q && f(q); };
@@ -184,7 +190,7 @@ export function buildFort(ctx, H) {
     const cote = (p) => vues.size && [...vues].some((id) => (VOISINS[id] ?? []).some(([, k]) => k === p.id) || (p.id === 'portail' && id === 'haut') || (p.id === 'sas' && id === 'haut') || (p.id === 'piste' && id === 'piste'));
     for (const p of Object.values(fort.portes)) if (p.vue) { p.vue.g.visible = (p.k < 0.995 || p.genre === 'vitree') && (cote(p) || (!ici && loin < 220 && (p.id === 'portail' || p.id === 'piste'))); const U = p.vue.mat.userData.U; U.uAl.value = fort.alerteK; }
     plateau.visible = vues.has('puits'); cabine.visible = vues.has('cage') || vues.has('place') || (q.y > YR - 12 && Math.hypot(q.x - AX, q.z - CZ) < 60);
-    fort.alerteK = (fort.alerteK ?? 0) + (fort.alerte - (fort.alerteK ?? 0)) * (1 - Math.exp(-dt * 3)); gyros.m.visible = fort.alerteK > 0.02 && vues.size > 0; gyros.U.uK.value = fort.alerteK; gyros.U.uT.value = temps % 100; gyros.U.uE.value = (ctx.camera ? innerHeight / (2 * Math.tan((ctx.camera.fov * Math.PI) / 360)) : 700);
+    fort.alerteK = (fort.alerteK ?? 0) + (fort.alerte - (fort.alerteK ?? 0)) * (1 - Math.exp(-dt * 3)); gyros.m.visible = fort.alerteK > 0.02 && vues.size > 0; gyros.f.visible = fort.alerteK > 0.5 && vues.size > 0; gyros.U.uK.value = fort.alerteK; gyros.U.uT.value = temps % 1000; gyros.U.uE.value = (ctx.camera ? innerHeight / (2 * Math.tan((ctx.camera.fov * Math.PI) / 360)) : 700);
     for (const m of [plateau, cabine.children[0]]) if (m) m.material.userData.U.uAl.value = fort.alerteK;
     // ce qui tourne
     if (antenne && vues.has('boule')) { antenne.tour.rotation.y = -(Date.now() % 10000) / 10000 * Math.PI * 2 * (fort.antenneArret ? 0 : 1) + (fort.antenneCap ?? 0); }
@@ -197,7 +203,7 @@ export function buildFort(ctx, H) {
     const L = ctx.lieuClos, A = AMB[ici] ?? [1, 0.95, 0.86, 1.25], pres = ici === 'haut' ? Math.max(0, Math.min(1, (q.x - P.PORTAIL.x) / 14)) : ici === 'piste' ? Math.max(0, Math.min(1, (P.BOUCHE.z - q.z) / 26)) : 1, k = fort.dedans && !(state.driving && !ctx.drivenCar?.() && q.z > P.BOUCHE.z) ? pres : 0;
     L.k += (k - L.k) * (1 - Math.exp(-dt * 6)); if (k > 0) { const a = 1 - Math.exp(-dt * 4), r = fort.alerteK, n = fort.pieces[ici]?.lum ?? [1, 1, 1]; L.hemi.lerp(CT.setRGB(A[0] * n[0], A[1] * (1 - 0.7 * r) * n[1], A[2] * (1 - 0.75 * r) * n[2]), a); L.cle.copy(L.hemi); L.i += (A[3] * 1.2 - L.i) * a; L.cleI = L.i * 0.95; }
     const o = OUV[ici]; ouverture = o && (!o.porte || fort.portes[o.porte].k > PASSE) ? o : null; if (ici === 'hangar' && fort.portes.piste.k > PASSE) ouverture = OUV.piste;
-    sons.maj(dt, { dedans: fort.dedans, vaste: ici === 'place' || ici === 'hangar' || ici === 'piste' ? 1 : 0, moteur: Math.min(1, Math.max(Math.abs(vM) / 4.2 * (Math.abs(q.x + 284) < 20 ? 1 : 0.2), Math.abs(vV) / 11 * (Math.hypot(q.x - AX, q.z - CZ) < 12 ? 0.7 : 0))) * (fort.dedans ? 1 : 0), alerte: fort.sirene ? 1 : 0, temps });
+    sons.maj(dt, { dedans: fort.dedans, vaste: ici === 'place' || ici === 'hangar' || ici === 'piste' ? 1 : 0, moteur: Math.min(1, Math.max(Math.abs(vM) / 4.2 * (Math.abs(q.x + 284) < 20 ? 1 : 0.2), Math.abs(vV) / 11 * (Math.hypot(q.x - AX, q.z - CZ) < 12 ? 0.7 : 0))) * (fort.dedans ? 1 : 0), alerte: fort.sirene ? 1 : 0, rouge: fort.rouge?.sirene && fort.sirene ? 1 : 0, temps });
     // nom de la salle, une fois en y entrant
     if (s && !s.dehors && s.nom !== vuAvant && fort.dedans && (texte -= dt) <= 0 && s.id !== 'versCommande') { vuAvant = s.nom; texte = 2.5; nomDuLieu(s.nom); } if (!s) vuAvant = null;
   });
@@ -220,6 +226,7 @@ export function buildFort(ctx, H) {
   ctx.fort = fort;
   fort.gens = peuplerFort(ctx, fort);
   fort.histoire = creerHistoire(ctx, fort, fort.gens);
+  fort.rouge = creerAlerte(ctx, fort, fort.gens);
   fort.rafale = null; fort.sur('piece', (id) => { if (id === 'hangar') { fort.rafale = garerRafale(ctx, fort); vehiculesDuFort(ctx, fort, O); } });
   return fort;
 }

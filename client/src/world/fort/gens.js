@@ -37,21 +37,21 @@ const FIGURANTS = [
 export function peuplerFort(ctx, fort) {
   const gens = {}, muets = new Set(), pos = () => ctx.playerPos?.();
   const poser = (g, look, corps, [x, y, z, cap], seated) => {
-    const h = buildHuman({ ...look, seated }).group; h.position.set(x, y, z); h.rotation.y = cap; h.userData.baseY = y; g.add(h);
-    const o = { g: h, av: null, get groupe() { return h.userData.avatar?.group ?? h; } };
+    const B = buildHuman({ ...look, seated }), h = B.group; h.position.set(x, y, z); h.rotation.y = cap; h.userData.baseY = y; g.add(h);
+    const o = { g: h, av: null, get corps() { return this.av ?? B; }, get groupe() { return h.userData.avatar?.group ?? h; } };
     swapForAvatar(ctx, h, garderVisage(corps), { seated, pret: (a) => { o.av = a; a.group.traverse((m) => { m.userData.noShadow = true; }); if (corps === 'soldat') varier(a, corps, 2).catch(() => {}); } });
     return o;
   };
-  const rondes = [];
+  const rondes = [], soldats = []; // (soldats : ceux qu'on peut toucher, alerte.js)
   const arriver = (piece) => {
     const g = fort.pieces[piece].g;
     for (const [id, P] of Object.entries(POSTES)) if (P.piece === piece) {
       const o = poser(g, P.look, P.corps, P.p); gens[id] = Object.assign(o, { id, P, cap: P.p[3] });
       const m = makeLabelSprite('❗', 0.55); m.position.set(P.p[0], P.p[1] + 2.15, P.p[2]); m.userData.repereJeu = true; m.visible = false; g.add(m); o.bulle = m; if (signes[id]) signaler(id, signes[id]);
       donnerVisage(ctx, `fort_${id}`, () => o.av?.group ?? null);
-      ctx.interactables.push({ x: P.p[0], z: P.p[2], y: P.p[1] + 1.45, y0: P.p[1] - 1.2, y1: P.p[1] + 2.4, r: 3.2, when: () => !muets.has(id), get label() { return parle?.qui === id ? 'E — …' : `E — ${INVITES[id]}`; }, action: () => { const autre = parle && parle.qui !== id && !fort.histoire?.enScene(); if (parle && !autre) return passer(); if (autre) passer(); setTimeout(() => fort.emettre('parler', id), autre ? 220 : 0); } });
+      ctx.interactables.push({ x: P.p[0], z: P.p[2], y: P.p[1] + 1.45, y0: P.p[1] - 1.2, y1: P.p[1] + 2.4, r: 3.2, when: () => !muets.has(id) && !fort.rouge?.actif, get label() { return parle?.qui === id ? 'E — …' : `E — ${INVITES[id]}`; }, action: () => { const autre = parle && parle.qui !== id && !fort.histoire?.enScene(); if (parle && !autre) return passer(); if (autre) passer(); setTimeout(() => fort.emettre('parler', id), autre ? 220 : 0); } });
     }
-    for (const [p, corps, x, y, z, cap, posture] of FIGURANTS) if (p === piece) { const o = poser(g, TENUE, corps, [x, y, z, cap], posture === 'assis'); if (posture === 'ronde') rondes.push(Object.assign(o, { x0: -270, x1: -218, s: 1, pause: 0 })); }
+    for (const [p, corps, x, y, z, cap, posture] of FIGURANTS) if (p === piece) { const o = Object.assign(poser(g, { ...TENUE, fem: /female/.test(corps), jupe: false }, corps, [x, y, z, cap], posture === 'assis'), { piece, posture, ou: [x, y, z, cap], hors: false }); soldats.push(o); if (posture === 'ronde') rondes.push(Object.assign(o, { x0: -270, x1: -218, s: 1, pause: 0 })); }
   };
   for (const p of Object.keys(fort.pieces)) arriver(p);
   fort.sur('piece', arriver);
@@ -98,10 +98,10 @@ export function peuplerFort(ctx, fort) {
       if (o.bulle?.visible) o.bulle.position.y = y + 2.15 + 0.05 * Math.sin(performance.now() / 380);
     }
     for (const o of rondes) { // le factionnaire de la galerie
-      const G = o.groupe; if (o.pause > 0) { o.pause -= dt; G.userData.allure = 0; continue; }
+      const G = o.groupe; if (o.hors || fort.rouge?.actif) { G.userData.allure = 0; continue; } if (o.pause > 0) { o.pause -= dt; G.userData.allure = 0; continue; }
       if (Math.hypot(q.x - G.position.x, q.z - G.position.z) < 1.8 && Math.abs(q.y - G.position.y) < 2) { G.userData.allure = 0; continue; } // (il te laisse passer)
       const vx = 1.15 * o.s; G.position.x += vx * dt; G.rotation.y = o.s > 0 ? -E : E; G.userData.allure = 1.15 * 2.6; if ((o.s > 0 && G.position.x > o.x1) || (o.s < 0 && G.position.x < o.x0)) { o.s = -o.s; o.pause = 4; }
     }
   });
-  return { gens, muets, dire, jouer, causer, signaler, passer, occupe: () => !!parle, POSTES, FIGURANTS };
+  return { gens, soldats, muets, dire, jouer, causer, signaler, passer, occupe: () => !!parle, POSTES, FIGURANTS };
 }
