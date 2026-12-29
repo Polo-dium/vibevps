@@ -225,7 +225,7 @@ export function updateEquipment(scene, r, g, eq, vry, nowSec, vpx = 0, vrz = 0) 
   }
   // assis dans un TER : la voiture est déjà là (horaire commun), on ne fait
   // qu'asseoir le joueur face à son cap
-  const assis = Boolean(eq & EQ_ASSIS);
+  const assis = Boolean(eq & EQ_ASSIS) || r.bord === 'assis'; // (à bord d'un hélicoptère : posé par equipage.js)
   if (assis) {
     g.rotation.y = vry;
     if (!r.human?.isAvatar) g.position.y -= 0.3;

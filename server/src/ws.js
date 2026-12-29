@@ -14,6 +14,7 @@ import { creerPoliceQuartier } from './policeQuartier.js';
 import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
 import { bijouxDe, sertisDe } from './cristaux.js';
+import { creerEquipages } from './equipages.js';
 import { createPatrouilles } from './patrouilles.js';
 import { geValide } from '../../shared/gestes-reseau.js';
 import { emValide } from '../../shared/emotes.js';
@@ -51,6 +52,7 @@ const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); 
 const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
 const tel = creerTelephone({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // appels entre membres d'un crew (telephone.js)
 const police = creerPoliceQuartier({ players, sendTo: (e, o) => sendTo(e, o), broadcast, broadcastNear, occupe: (id) => Boolean(coco?.has(id)) }); // police de quartier (policeQuartier.js)
+const equipages = creerEquipages({ players, broadcast, sendTo: (e, o) => sendTo(e, o) }); // tireur, copilote, passagers des hélicoptères (equipages.js)
 const patrouilles = createPatrouilles({ envoyer: (id, o) => sendToPlayer(id, o) }); // patrouilles payées (patrouilles.js)
 let wss = null;
 let quenelleClaimedRound = -1; // un seul gagnant par tour de Quenelle dorée
@@ -143,7 +145,7 @@ export function setupWs(httpServer) {
           id: pid, x: s.x, z: s.z, ry: s.ry, heldBy: s.heldBy,
         }));
         ws.send(JSON.stringify({ t: 'hello', id, players: others, friend, planes: planeList }));
-        laser.accueillir(id, entry); patrouilles.reprendre(player.id);
+        laser.accueillir(id, entry); equipages.accueillir(entry); patrouilles.reprendre(player.id);
         // idée réalisée, bug corrigé… pendant son absence (idees.js)
         for (const a of avisEnAttente(player.id)) ws.send(JSON.stringify({ t: 'avis', ...a }));
         // un joueur immobile ne renvoie plus rien : le nouveau venu reçoit tout
@@ -182,7 +184,7 @@ export function setupWs(httpServer) {
         // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
         me.eq = Math.min(2047, Math.max(0, Math.floor(Number(msg.eq) || 0)));
         me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
-        me.vc = me.veh === 1 || (me.veh === 2 && msg.vjet === 3) ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
+        me.vc = me.veh === 1 || (me.veh === 2 && msg.vjet === 3) || (!me.veh && me.bord?.role === 'copilote') ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
         // La quatrième piste est le vrai enregistrement de Clair de Lune.
         me.mus = Math.min(14, Math.max(0, Math.floor(Number(msg.mus) || 0))) // 1-4 boucles, 5-14 radios;
@@ -197,6 +199,7 @@ export function setupWs(httpServer) {
         me.tv = me.veh === 2 ? Math.min(999999, Math.max(0, Math.floor(Number(msg.tv) || 0))) : 0; // horloge de l'expéditeur
         me.tn = tnValide(msg.tn); // tenue (shared/tenues.js), optionnel
         if (me.vjet === 1 || me.vjet === 2) me.lastJetAt = Date.now();
+        equipages.suivre(id, me);
         missiles.suivre(me, p, Date.now());
         patrouilles.etat(me.playerId, me);
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
@@ -213,6 +216,7 @@ export function setupWs(httpServer) {
         return;
       }
 
+      if (msg.t === 'bord') { equipages.recevoir(id, me, msg); return; }
       if (msg.t === 'coco') { coco.handle(id, msg); return; }
       if (coco.has(id) && ['hit', 'shot', 'bomb', 'ouch', 'laser', 'largue', 'mlock', 'mtir'].includes(msg.t)) return; // aucun combat dans le local
       // Trajectoire de balle, relayée aux autres pour les traceurs
@@ -222,9 +226,9 @@ export function setupWs(httpServer) {
         const a = Array.isArray(msg.a) ? msg.a.map(Number) : null;
         const b = Array.isArray(msg.b) ? msg.b.map(Number) : null;
         if (!a || !b || a.length !== 3 || b.length !== 3) return;
-        if ([...a, ...b].some((v) => !Number.isFinite(v) || Math.abs(v) > 2000)) return;
+        if ([...a, ...b].some((v) => !Number.isFinite(v) || Math.abs(v) > 400000)) return; // (Bron est à 9 km, Chamonix décalé de 60 : à 2 000, ces tirs ne partaient pas)
         me.lastShotAt = now;
-        const aircraft = me.veh === 2 && msg.aircraft ? 1 : 0;
+        const aircraft = (me.veh === 2 || me.bord?.role === 'tireur') && msg.aircraft ? 1 : 0;
         // `s` : tir silencieux (silencieux monté : pas de point rouge au radar)
         // relayé aux joueurs à moins de 300 m (traceurs, sons : 120 m)
         const obus = msg.o && me.veh === 1 && me.vt === 10; // char (CAR_KINDS) : l'obus se voit et s'entend de loin
@@ -368,7 +372,7 @@ export function setupWs(httpServer) {
           return;
         }
         const target = players.get(targetId);
-        if (!target || target === me) return;
+        if (!target || target === me || equipages.ensemble(id, targetId)) return;
         if ((target.eq & 192) === 192) return; // en course de VTT (EQ_VTT | EQ_COURSE) : intouchable jusqu'à l'arrivée
         // Dans l'arène : pas de tir ami, arme imposée par le mode, bouclier d'apparition
         if (!arena.allowHit(id, targetId, now)) return;
@@ -697,7 +701,7 @@ export function setupWs(httpServer) {
     ws.on('close', () => {
       if (id) { tel.parti(id); police.partir(id); arena.leave(id); coco.leave(id); }
       if (id && players.delete(id)) {
-        laser.partir(id);
+        laser.partir(id); equipages.partir(id);
         // Un avion resté entre les mains d'un joueur qui se déconnecte
         // redevient libre — sans position connue (il était en vol), les
         // autres clients le font réapparaître à son parking d'origine.
@@ -774,7 +778,7 @@ function sendStatesByZone(lignes, farTurn) {
   if (!wss) return;
   for (const [, e] of players) {
     if (e.ws.readyState !== e.ws.OPEN || e.ws.bufferedAmount > RETARD_MAX) continue;
-    const m = messageZone(lignes, e.p[0], e.p[2], farTurn, e.veh === 2);
+    const m = messageZone(lignes, e.p[0], e.p[2], farTurn, e.veh === 2 || Boolean(e.bord));
     if (m) e.ws.send(m);
   }
 }

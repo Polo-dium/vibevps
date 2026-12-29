@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>À essayer — Vibe Lyon</title>
+<style>
+  #vue3d { position: sticky; top: 58px; z-index: 2; background: #12141a; }
+  * { box-sizing: border-box; } body { margin: 0; background: #12141a; color: #e8e6e0; font: 17px/1.45 system-ui, sans-serif; padding: 14px 16px 90px; }
+  h1 { font-size: 22px; margin: 0 0 10px; } h3 { font-size: 18px; margin: 0 0 4px; } p { color: #a9a7a0; margin: 2px 0 10px; font-size: 15px; }
+  nav { display: flex; gap: 8px; overflow-x: auto; position: sticky; top: 0; background: #12141a; padding: 8px 0; z-index: 3; }
+  button { font: 600 16px system-ui; padding: 12px 16px; border-radius: 12px; border: 1px solid #3a4256; background: #1d212b; color: inherit; touch-action: manipulation; }
+  button.on { background: #ffd24a; color: #201a08; border-color: #ffd24a; } nav button { flex: 0 0 auto; }
+  .carte { background: #181b24; border: 1px solid #2b3142; border-radius: 14px; padding: 14px; margin: 12px 0; } .rang { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  #vue { position: relative; width: 100%; aspect-ratio: 16/9; max-height: 46vh; border-radius: 14px; overflow: hidden; background: #26364c; touch-action: none; } #vue canvas { width: 100% !important; height: 100% !important; display: block; }
+  label { display: grid; grid-template-columns: 130px 1fr 54px; gap: 10px; align-items: center; margin: 8px 0; font-size: 15px; } input[type=range] { width: 100%; height: 34px; accent-color: #ffd24a; } textarea { width: 100%; min-height: 54px; background: #0f1117; color: inherit; border: 1px solid #333a4a; border-radius: 10px; padding: 10px; font: inherit; }
+  #pied { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #0d0f14ee; display: flex; gap: 10px; align-items: center; } #pied span { color: #a9a7a0; font-size: 14px; }
+  .cache { display: none !important; } a { color: #ffd24a; }
+</style>
+</head>
+<body>
+<h1>🧪 À essayer</h1>
+<nav id="onglets"></nav>
+<div id="vue3d" class="cache"><div id="vue"></div></div>
+<main id="app"></main>
+<div id="pied"><button id="copier">Copier mes réponses</button><span id="etat"></span></div>
+<script type="module" src="./src/essais.js"></script>
+</body>
+</html>
