@@ -805,6 +805,7 @@ export function createArms(camera) {
           if (arm === left && rl >= 0 && weaponHolder.userData.reloadKind === 'roquette') { hautBras[-1].visible = true; tenir(arm, cote, mainRoquette(grip, rl), host, null, 1); }
           else tenir(arm, cote, grip, host, pv, pv ? 1 : Math.max(rl >= 0 ? 0.32 * Math.sin(Math.PI * rl) ** 2 : 0, 0.6 * (weaponHolder.userData.bascule ?? 0)));
           if (jeu && arm === right) jeu.apres(pv, rightParts);
+          if (grip.cam) { bobTime += dt * (isMoving ? 4.5 : 0.8); arm.position.y += Math.abs(Math.cos(bobTime)) * (isMoving ? 0.012 : 0.003); } // garde : elle respire, suit la course
           continue;
         }
         const porte = arm === left && grip.fut != null && !pv; // (la main gauche porte le garde-main : porter())
