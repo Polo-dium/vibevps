@@ -590,6 +590,7 @@ export function createArms(camera) {
   const PLI_MAX = 1.45; // flexion maximale du poignet (rad)
   const _tX = new THREE.Vector3(), _tY = new THREE.Vector3(), _tZ = new THREE.Vector3(), _tD = new THREE.Vector3(), _tP = new THREE.Vector3(), _tV = new THREE.Vector3();
   const _tM = new THREE.Matrix4(), _tQ = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
+  const _qI = new THREE.Quaternion();
   const poseTenue = { 1: null, [-1]: null };
   const tourMain = { 1: null, [-1]: null }; // angle de la main autour du manche
   function lacherTenue(side) {
@@ -629,7 +630,7 @@ export function createArms(camera) {
     // biais ; pendant le coup, la main suit l'avant-bras, pas la lame
     if (t.fixe) tourMain[side] = null; // la main garde son orientation, liée au pivot
     else if (t.sabre) {
-      const w = Math.min(1, Math.acos(Math.min(1, Math.abs(pv.quaternion.w))) * 2 / 0.7);
+      const w = Math.min(1, pv.quaternion.angleTo(pv.userData.repos ?? _qI) / 0.7); // (écart à la pose de repos)
       if (w > 0) {
         _tQ.slerp(_qa.setFromUnitVectors(_Z, _tV.copy(_tD).negate()).multiply(_qr.setFromEuler(_er.set(0, 0, grip.rot[2]))), w);
         _tX.set(1, 0, 0).applyQuaternion(_tQ); _tZ.set(0, 0, 1).applyQuaternion(_tQ);
@@ -651,7 +652,7 @@ export function createArms(camera) {
       _tP.sub(_tV.copy(C).sub(POIGNET).applyQuaternion(_tQ));
     }
     _tX.set(1, 0, 0).applyQuaternion(_tQ); _tZ.set(0, 0, 1).applyQuaternion(_tQ);
-    const pli = _tD.angleTo(_tZ);
+    const pli = _tD.angleTo(_tZ); if (globalThis.__mainsLog) globalThis.__pli = [side, +pli.toFixed(2)];
     if (pli > PLI_MAX) _tD.lerpVectors(_tZ, _tD, PLI_MAX / pli).normalize();
     // l'avant-bras suit le roulis de la main par la plus courte rotation (projeter
     // l'axe du pouce le retournait d'un coup quand le manche passait dans l'axe du bras)

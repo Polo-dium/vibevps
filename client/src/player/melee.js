@@ -69,10 +69,17 @@ ATTACKS.karambit = [
 // Pose de repos du pivot (défaut : la lame droit devant). Marteau et bâton se
 // tiennent dressés devant l'épaule droite, le manche dans le prolongement du
 // poing : couchés vers l'avant, il fallait deux mains pour y croire.
-const REPOS = {
+export const REPOS = {
   marteau: K([-0.03, 0.0, -0.1], [1.36, 0.16, -0.12]),
   baton: K([-0.05, 0.0, -0.08], [1.32, 0.24, -0.05]),
-  karambit: K([-0.05, 0.035, -0.02], [-0.12, 0.42, 0.12]),
+  karambit: K([-0.05, 0.035, -0.02], [-0.87, 0.75, -0.4]),
+  // (29/12/2026, Polo : « la main qui tient le couteau est cassée vers l'intérieur ») lame droit devant, le poignet devait
+  // se plier à angle droit. Dressée, le poing reste dans le prolongement de l'avant-bras : pli de 0,1 à 0,3 rad (1,2 avant).
+  couteau: K([-0.02, 0.02, -0.02], [1.0, 0.45, 0.05]),
+  papillon: K([-0.02, 0.02, -0.02], [1.0, 0.45, 0.05]),
+  dagues: K([0, 0, 0], [0.64, 0.35, 0.14]),
+  epee: K([0, 0, 0], [0.56, 0.05, 0.23]),
+  lance: K([0, 0, 0], [0.05, 0.32, 1.55]),
 };
 
 // Pivots (repère du porte-arme) : le poing qui tient la lame — doivent
@@ -261,8 +268,10 @@ export function createMeleeAnimator(camera = null) {
         trails?.[s].step(dt, false, null);
         if (!pv) continue;
         pv.position.copy(pv.userData.home);
-        pv.position.x += rest.p[0]; pv.position.y += rest.p[1]; pv.position.z += rest.p[2];
-        pv.quaternion.setFromEuler(tmpE.set(rest.r[0], rest.r[1], rest.r[2], 'YXZ'));
+        const g = s === 'L' ? -1 : 1; // (main gauche : en miroir, comme les coups)
+        pv.position.x += g * rest.p[0]; pv.position.y += rest.p[1]; pv.position.z += rest.p[2];
+        pv.quaternion.setFromEuler(tmpE.set(rest.r[0], g * rest.r[1], g * rest.r[2], 'YXZ'));
+        (pv.userData.repos ??= new THREE.Quaternion()).copy(pv.quaternion); // (arms.js : la prise est exacte à cette pose)
         continue;
       }
       poseOf(h.atk, h.t, s === 'L', pose, rest);

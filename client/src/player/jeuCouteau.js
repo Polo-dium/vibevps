@@ -63,11 +63,18 @@ export function poseTour(id, nom, u) {
 // où la lame tourne sur l'index, dans le repère du modèle ; le manche ROULE sur le doigt (écart), l'anneau l'enfile
 export const CENTRE = { couteau: [0, -0.027 - 0.019, -0.066], papillon: [0, -0.02, -0.066], karambit: ANNEAU };
 
+// La pose sur laquelle les tours sont écrits : la lame droit devant (karambit : tournée vers l'intérieur). Au repos la lame est
+// dressée (REPOS, melee.js) : un tour sur l'index l'amène à son socle et l'y rend ; les autres (lancer, claquements) partent de
+// la lame dressée, sinon le poignet se casse.
+const SOCLE = { karambit: [-0.12, 0.42, 0.12] };
+export const versSocle = (id, nom, u) => (id === 'karambit' || nom === 'index' ? fenetre(0, 0.15, 0.85, 1, u) : 0);
+export function socle(id, out) { const s = SOCLE[id] ?? [0, 0, 0]; for (let j = 0; j < 3; j++) out[j] = s[j]; return out; }
+
 export function createJeu({ son } = {}) {
   let cur = null, u = 0, K = 0, repos = 0, attente = 2.6, id = null, dernier = '', P = null, coupe = false, prec = 0, n = 0;
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();
   const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _u = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _c = new THREE.Vector3(), _pos = new THREE.Vector3(), _x = new THREE.Vector3();
-  const etat = { prise: null, apres };
+  const etat = { prise: null, apres }, _so = [0, 0, 0];
   function rester(L) { // la lame telle qu'elle a été rangée dans son pivot (melee.js)
     L.userData.home ??= { p: L.position.clone(), q: L.quaternion.clone() }; return L.userData.home;
   }
@@ -91,6 +98,7 @@ export function createJeu({ son } = {}) {
     if (!cur) { plier(L, 0, 0); P = null; etat.prise = null; return null; }
     P = poseTour(id, cur, u);
     plier(L, P.theta * K, P.psi * K);
+    pv.quaternion.slerp(_q.setFromEuler(_e.set(...socle(id, _so), 'YXZ')), versSocle(id, cur, u) * K);
     pv.position.x += P.p[0] * K; pv.position.y += P.p[1] * K; pv.position.z += P.p[2] * K;
     pv.quaternion.multiply(_q.setFromEuler(_e.set(P.r[0] * K, P.r[1] * K, P.r[2] * K, 'YXZ')));
     const { sabre, ...t } = prise.tient, k = P.main ? P.main[1] * K : 0;
