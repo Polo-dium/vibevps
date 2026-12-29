@@ -4485,3 +4485,10 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - PIÈGE revu : un commentaire `//` glissé au milieu d'une longue ligne avale tout ce qui suit. En milieu de ligne, toujours `/* … */`.
 - `/essais.html` (`src/essais.js`) : ce que Polo doit juger en vrai, par onglets (Voix, Sons, 3D, Couleurs), ses avis copiés d'un bouton. Ajouter une carte dans `ESSAIS` à chaque question de goût, la retirer une fois tranchée ; sons d'essai dans `public/voix/essais`.
 - Bancs : `client/banc-helicos.html` (`vue(appareil, œil, but, { place, passagers })`), tests `tools/test-equipage.mjs`.
+
+### Sauvegarde de la base (29/12/2026, demande de Polo)
+
+- Tout ce que possèdent les joueurs est dans `server/data/vibevps.db` (SQLite). `server/src/sauvegardeBase.js` en fait une copie par jour pendant que le jeu tourne (fil à part : copie cohérente, contrôlée, compressée) dans `server/data/sauvegardes/` ; garde 14 jours, puis une copie par semaine pendant 8 semaines (tri PUR : `shared/sauvegardeBase.js`). `BASE_SAUVEGARDE=0` coupe. À ne pas confondre avec `shared/sauvegarde.js` (progression d'un joueur dans son navigateur).
+- REMETTRE UNE COPIE : arrêter le jeu, `node tools/restaurer-base.mjs` (liste), puis le même avec le nom de la copie. L'ancienne base est mise de côté.
+- LIMITE : les copies sont sur le MÊME serveur. Elles couvrent une erreur ou une base abîmée, pas la perte du serveur. Elles contiennent les clés de connexion des joueurs : ne jamais les servir ni les verser dans le dépôt (public).
+- Tests : `tools/test-sauvegarde-base.mjs`.
