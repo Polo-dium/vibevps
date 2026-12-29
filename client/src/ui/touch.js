@@ -6,6 +6,7 @@ import { state } from '../state.js';
 import { cadrans } from '../world/fort/fleurRegles.js';
 import { fovBordH, fovH, setFovBordH, setFovH } from '../player/fov.js';
 import { afficherChronos } from '../chrono.js';
+import { placeLibre } from './places.js';
 import { toutTelecharger } from './telecharger.js';
 import { PAINT_COLORS, COLOR_MIN_LEVEL } from '../tags/spray.js';
 
@@ -68,6 +69,7 @@ export function createTouchControls({
                 <h4>EXPLORER</h4>
                 <div class="menu-action-grid">
                   <button id="tb-map"><b>🗺️</b><span>Carte</span></button>
+                  <button id="tb-telephone"><b>📱</b><span>Téléphone</span></button>
                   <button id="tb-walk-view"><b>📷</b><span>Vue à pied</span></button>
                   <button id="tb-cinema"><b>🎥</b><span>Caméra cinéma</span></button>
                   <button id="tb-photo"><b>📸</b><span>Photo</span></button>
@@ -517,10 +519,23 @@ export function createTouchControls({
         el.classList.toggle('sel', editing && selected === slot);
       }
     }
+    if (layout && !editing) degager();
     // BAS jamais déplacé alors que SAUT l'a été : il se range à sa gauche au lieu de passer dessous
     if (layout?.jump && !layout.bas) {
       const b = root.querySelector('#tb-bas'), J = layout.jump, d = (J[3] ?? 72) * J[2], x = J[0] * window.innerWidth, y = J[1] * window.innerHeight, X = window.innerWidth - 190 - 27, Y = window.innerHeight - 14 - 27;
       if (Math.hypot(x - X, y - Y) < d / 2 + 31) Object.assign(b.style, { position: 'fixed', right: 'auto', bottom: 'auto', left: `${Math.round(Math.max(8, x - d / 2 - 62))}px`, top: `${Math.round(Math.min(window.innerHeight - 62, y + d / 2 - 54))}px` });
+    }
+  }
+  // UN BOUTON ARRIVÉ APRÈS LA DISPOSITION DU JOUEUR (📱, 🔁, ✋…) garde sa place d'origine, où un bouton déplacé peut le
+  // recouvrir (29/12/2026, Polo : le téléphone était sous ☰, impossible à ouvrir) : il glisse à côté, à la place libre la plus proche
+  function degager() {
+    const nus = Object.entries(SLOTS).filter(([k]) => k !== 'bas' && !layout[k]), W = window.innerWidth, H = window.innerHeight; if (!nus.length) return;
+    const boite = (e) => { const r = e.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width } : null; };
+    const poses = Object.keys(SLOTS).filter((k) => layout[k]).map((k) => ({ x: layout[k][0] * W, y: layout[k][1] * H, d: (layout[k][3] ?? 72) * layout[k][2] }));
+    for (const [, sels] of nus) for (const s of sels) {
+      const e = root.querySelector(s), b = e && boite(e); if (!b) continue;
+      const q = placeLibre(b, poses, W, H); poses.push({ ...b, ...q });
+      if (q.x !== b.x || q.y !== b.y) Object.assign(e.style, { position: 'fixed', right: 'auto', bottom: 'auto', zIndex: 23, left: `${Math.round(q.x - b.d / 2)}px`, top: `${Math.round(q.y - b.d / 2)}px` });
     }
   }
   const slotOf = (el) => Object.keys(SLOTS).find((s) => SLOTS[s].some((sel) => el?.closest?.(sel)));
@@ -607,6 +622,8 @@ export function createTouchControls({
   root.addEventListener('touchend', editEnd, { capture: true });
   root.addEventListener('touchcancel', editEnd, { capture: true });
   window.addEventListener('resize', () => applyLayout());
+  new MutationObserver(() => { if (layout && !editing && root.className !== vuClasse) { vuClasse = root.className; applyLayout(); } }).observe(root, { attributes: true, attributeFilter: ['class'] }); // (🔁 et ✋ apparaissent avec l'arme)
+  let vuClasse = '';
   applyLayout();
 
   // Boutons
@@ -954,6 +971,7 @@ export function createTouchControls({
   tap('#tb-report', closeThen(() => report?.()));
   tap('#tb-qz', closeThen(() => quartiers?.()));
   tap('#tb-crew', closeThen(() => quartiers?.()));
+  tap('#tb-telephone', closeThen(() => telephone?.()));
   tap('#tb-banque', closeThen(() => dispatchEvent(new Event('lyon:banque'))));
   tap('#tb-enquete', closeThen(() => enquete?.()));
   tap('#tb-cristaux', closeThen(() => window.dispatchEvent(new Event('lyon:cristaux')))); // carnet (ui/cristaux.js)

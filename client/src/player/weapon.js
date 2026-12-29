@@ -165,6 +165,9 @@ const ADS_SCALE = 2;
 // alors un point de l'AXE de la poignée ; `ref` = repère du trajet de la main
 // gauche au rechargement par cartouches. Contrôle : tools/banc-mains.mjs.
 // `fut` : hauteur du dessous du garde-main — la main gauche le porte dans la paume, doigts en travers (arms.js)
+// Main libre d'une arme à une main : poing FERMÉ en garde, porté par la caméra (il ne suit pas les coups), l'avant-bras
+// vient de l'épaule gauche. Sans `tient`, la main gardait la pose d'un garde-main et pendait en crochet dans le vide.
+const GARDE = { pos: [-0.23, -0.24, -0.45], rot: [0.55, -0.25, 1.4], cam: true, tient: { axe: [0.9, 0.35, 0.12], dos: [-0.3, 0.5, 0.8], pose: 'manche:0.012:0', doigts: 'fist' } };
 export const GRIPS = {
   ak: {
     r: { pos: [0, -0.083, -0.064], rot: [0.62, 0.42, -1.5], tient: { axe: [0, 0.95, -0.36], dos: [0.8, 0, 0.6], pose: 'poignee' } },
@@ -194,11 +197,11 @@ export const GRIPS = {
   // garde, comme à l'épée
   marteau: {
     r: { pos: [-0.05, 0, -0.13], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche:0.0185:0.3' } },
-    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+    l: GARDE,
   },
   baton: {
     r: { pos: [0, -0.03, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], dos: [1, -0.25, 0], pose: 'manche:0.0185:0.3' } },
-    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+    l: GARDE,
   },
   // Couteau : poing droit sur le manche, main gauche en garde devant
   // Armes à une main : la gauche reste en GARDE sur la caméra (`cam`,
@@ -206,16 +209,16 @@ export const GRIPS = {
   // (melee.js) : seule la main qui frappe bouge.
   couteau: {
     r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0165:0.5' } },
-    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+    l: GARDE,
   },
   papillon: {
     r: { pos: [0, 0, -0.012], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0145:0.5' } },
-    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+    l: GARDE,
   },
   // lame vers le petit doigt : le pouce regarde le joueur, l'index est dans l'anneau
   karambit: {
     r: { pos: [0, 0.002, 0.017], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, 1], fixe: true, dos: [1, 0, 0], pose: 'manche:0.0135:0' } },
-    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+    l: GARDE,
   },
   dagues: {
     r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
@@ -223,11 +226,11 @@ export const GRIPS = {
   },
   epee: {
     r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.021:0.5' } },
-    l: { pos: [-0.21, -0.3, -0.5], rot: [0.55, -0.25, 1.4], cam: true },
+    l: GARDE,
   },
   lance: {
     r: { pos: [0.1, 0.02, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0145:0.5' } },
-    l: { pos: [-0.4, -0.25, -0.31], rot: [0.5, -0.2, 1.5] }, // le poing dans l'énarme, derrière le bouclier
+    l: { pos: [-0.385, -0.25, -0.325], rot: [0.9, -0.3, 0], tient: { axe: [0.94, 0, -0.34], dos: [0.3, 0.45, 0.84], pose: 'manche:0.014:0' } }, // le poing dans l'énarme, derrière le bouclier
   },
   // Akimbo : chaque main sur SON pistolet
   akimbo: {
