@@ -4543,3 +4543,12 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - Navigateur d'Android sans capture de souris : `sourisLibre` (controls.js), le regard suit le curseur et continue au bord de l'écran ; `state.pointerLocked` est vrai dans les deux cas.
 - Les textes d'aide choisis à la création (`isTouch` passé en paramètre : missiles, courses, tutoriel) gardent le mode du chargement.
 - Bancs : `node tools/banc-souris.mjs [--sanscapture]` ; tests `tools/test-entree.mjs`. PAS essayé sur un vrai DeX.
+
+### La ville envoyée par paquets (29/12/2026, relevé de la tablette : 21 ms par image à soumettre ~1 200 dessins un par un)
+
+- `render/lotsVivants.js` (`ctx.lotsVivants`, `?sanslots` coupe) : paliers Bas, Élevé et au-dessus (Moyen a les siens, tileBatches.js), ville de Lyon seulement. Les carrés de ville d'un même matériau partagent UN grand tampon ; à chaque rendu, les originaux s'effacent, les visibles partent en trois envois au plus (du plus proche au plus loin). Un carré qui s'endort (carres.js) rend sa place, un carré qui revient en reprend une (`render/plages.js`, PUR). Même image, mêmes shaders : rien à recompiler.
+- Un nouveau maillage découpé par tiles.js ou marqué `cityTile` y entre tout seul s'il est indexé, opaque, sans crochet `onBeforeRender` ni matériau d'ombre à lui. Matrice FIGÉE : un carré qui bouge n'a rien à y faire.
+- PIÈGES : un tampon d'indices doit être lié une PREMIÈRE fois comme tampon d'indices (né en COPY_WRITE, il est refusé ensuite et la ville disparaît) ; carte graphique perdue puis rendue = nos tampons sont à refaire (fait, `webglcontextrestored`).
+- Mesuré au palier Élevé (machine sans carte graphique, ordres non exécutés) : dessins par image Bellecour 690 → ~525, rue Saint-Jean 874 → ~600, Fourvière 937 → ~575 ; calcul de l'envoi −10 à −20 %. PAS mesuré sur la tablette : la mesure de fluidité a une ligne « ville envoyée par paquets ».
+- CE QUI RESTE : ~250 matériaux DIFFÉRENTS à l'écran, chacun règle ses uniformes (~la moitié du temps restant). Trier autrement n'y change presque rien (essayé : −10 % au mieux, au prix de l'ordre proche → loin). Le prochain gain = moins de matériaux par monument, gare et passerelle.
+- Bancs : `node tools/banc-dessins.mjs [--ab] [--profil]` (qui fait les dessins, temps d'envoi avec / sans) ; `node tools/banc-lots.mjs [--palier=eleve --rayon=700] [--nuit] [--perte]` (image avec / sans, pixel à pixel : à passer après tout changement ici). Tests : `tools/test-lots-vivants.mjs`.

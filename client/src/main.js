@@ -129,6 +129,7 @@ import { avatarStats, setAvatarViewer, cullAvatars } from './world/avatars.js';
 import { createBlobShadows } from './render/blobs.js';
 import { batchCityTiles } from './render/tileBatches.js';
 import { createCarres } from './render/carres.js';
+import { createLotsVivants } from './render/lotsVivants.js';
 import { chronoMark, suivreDemarrage } from './chrono.js';
 import { createPrechauffeFond, compilerObjets, objetsProches } from './render/prechauffe.js';
 import { tileBigMeshes, cullTiles, revealTiles } from './render/tiles.js';
@@ -3342,11 +3343,13 @@ async function boot() {
     post.shock(_shk.x * 0.5 + 0.5, _shk.y * 0.5 + 0.5, 1 - d / 45);
   };
   batchCityTiles(ctx, renderer, quality);
-  let carresHaut = false;
+  let carresHaut = false; const porteeCarres = () => ((carresHaut = !!ctx.couronne?.enVol && controls.position.y > (carresHaut ? 700 : 950)) ? ctx.viewDistance : ctx.porteeVisee) ?? 2400; // (haut dans le ciel, la vraie ville n'est dessinée que de près)
+  // un seul envoi par matériau au lieu d'un par carré (hors palier Moyen, qui a ses lots à lui)
+  if (!VILLE && ctx.worldBound) try { ctx.lotsVivants = createLotsVivants(ctx, { scene, renderer, position: () => controls.position, portee: porteeCarres, actif: () => !ctx.inHiFi }); } catch (e) { console.warn('[lots vivants]', e); }
   // la ville par carrés : ce qui est loin quitte la mémoire (render/carres.js) — après les lots du palier Moyen
   try {
     ctx.carres = createCarres(ctx, {
-      scene, renderer, position: () => controls.position, portee: () => ((carresHaut = !!ctx.couronne?.enVol && controls.position.y > (carresHaut ? 700 : 950)) ? ctx.viewDistance : ctx.porteeVisee) ?? 2400, // (haut dans le ciel, la vraie ville n'est dessinée que de près)
+      scene, renderer, lots: ctx.lotsVivants, position: () => controls.position, portee: porteeCarres,
       photo: (m) => (m ? !!ctx.buildingTileMeshes?.has(m) || m.userData.tileOf === ctx.terrainMesh : quality.preset.viewDistance < 1500),
     });
   } catch (e) { console.warn('[carrés]', e); }
