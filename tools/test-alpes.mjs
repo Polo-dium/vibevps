@@ -39,3 +39,9 @@ test('bord du relief de Chamonix : le dernier rang prolonge le pays', async () =
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = i * 10 + j * 3 + (i === 0 || j === 0 || i === n - 1 || j === n - 1 ? 400 : 0);
   reparerBord({ n, h }); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) assert.ok(Math.abs(h[j * n + i] - (i * 10 + j * 3)) < 1e-3);
 });
+
+test('retour des Alpes par les nuages : l’avion a continué tout droit, jamais jusqu’aux toits', async () => {
+  const { avancer } = await import('../client/src/ui/vueNuages.js'), e = { p: [46000, 3000, 0], v: 390, cap: Math.PI / 2, date: 1000 };
+  const a = avancer(e, 26000); assert.ok(Math.abs(a[0] - (46000 - 25 * 390)) < 1 && a[1] === 3000, String(a));
+  assert.ok(Math.hypot(avancer(e, 500000)[0], 0) >= 15000); assert.ok(Math.abs(avancer(e, 1000)[0] - 46000) < 1e-6, 'rien encore');
+});

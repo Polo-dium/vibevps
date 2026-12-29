@@ -16,7 +16,8 @@ const ville = arg('ville', ''); await page.goto(`${arg('url', 'http://127.0.0.1:
 await page.fill('input[placeholder="Ton pseudo"]', `Vues${Date.now() % 1e6}`); await page.click('#name-go', { noWaitAfter: true, timeout: 200000 });
 await page.waitForFunction((v) => (v ? window.__game?.ctx?.montagne : window.__game?.ctx?.carres), ville, { timeout: 500000 }); dit('monde prêt'); await page.waitForTimeout(6000);
 if (arg('perte', '')) dit('carte graphique tuée puis rendue, toiles effacées :', await page.evaluate(async () => { const g = window.__game, x = g.renderer.getContext().getExtension('WEBGL_lose_context'), att = (ms) => new Promise((r) => setTimeout(r, ms)); await att(5000); x.loseContext(); await att(800); let n = 0; for (const w of globalThis.__toiles) { const c = w.deref(); if (c && !c.canvas.isConnected) { const m = c.getTransform(); c.resetTransform(); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(m); n++; } } x.restoreContext(); await att(20000); return n; }));
-if (arg('eval', '')) dit('eval', JSON.stringify(await page.evaluate(fs.readFileSync(arg('eval', ''), 'utf8')))?.slice(0, 3000));
+if (arg('eval', '')) dit('eval', JSON.stringify(await page.evaluate(fs.readFileSync(arg('eval', ''), 'utf8')))?.slice(0, 9000));
+for (const [k, v] of Object.entries(await page.evaluate(() => window.__photos ?? {}))) fs.writeFileSync(`${out}/${k}.jpg`, Buffer.from(v.split(',')[1], 'base64')); // (photos prises par le script)
 let i = 0; for (const vue of arg('vues', '0,0,0,-0.2').split(';')) {
   const r = await page.evaluate(async ([[X, Z, cap, tang = 0, haut = 0], mesure]) => {
     const g = window.__game, c = g.controls, R = g.renderer, H = g.ctx.terrainHeight, att = (ms) => new Promise((q) => setTimeout(q, ms));

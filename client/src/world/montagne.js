@@ -1165,7 +1165,8 @@ ${NEIGE_PARS(detail.level !== 'bas')}`)
     const hs = p.y - H(p.x, p.z); if (hs > 1500) { if (pres1.n || loin2.n) { for (const im of [...nearT, ...farT]) im.count = 0; treeAt.set(1e9, 1e9); } sapins.image(0, 0, 0, null, false); return; } // (survolé très haut : la forêt peinte suffit)
     const d = Math.hypot(p.x - treeAt.x, p.z - treeAt.y), v = ctx.alpes?.enVol ? ctx.vitesseMonde : null; // (à Mach 1 on plante devant soi)
     if (d > (hs > 250 || v ? 220 : 60) + (v ? Math.hypot(v.x, v.z) * 1.2 : 0)) { treeAt.set(p.x, p.z); plantAround(p.x + (v?.x ?? 0) * 1.2, p.z + (v?.z ?? 0) * 1.2); }
-    const ms = d > 1500 ? 60 : 2.2; pres1.avancer(ms); loin2.avancer(ms); sapins.image(1 / 60, p.x, p.z, () => pres1.autour(p.x, p.z, sapins.rayon), hs < 260); ctx.montagne.arbres = [pres1.n, loin2.n, sapins.ims[0].count, sapins.ims[1].count]; // (arrivée, téléportation : presque tout de suite)
+    // (les sapins détaillés, à moins de 60 m de l'œil : à 300 km/h ou de plus haut, leurs photos suffisent — un cinquième de l'image en Rafale)
+    const ms = d > 1500 ? 60 : 2.2; pres1.avancer(ms); loin2.avancer(ms); sapins.image(1 / 60, p.x, p.z, () => pres1.autour(p.x, p.z, sapins.rayon), hs < 130 && !(v && Math.hypot(v.x, v.z) > 70)); ctx.montagne.arbres = [pres1.n, loin2.n, sapins.ims[0].count, sapins.ims[1].count]; // (arrivée, téléportation : presque tout de suite)
   });
 
   // ---------- portée : chalets et routes cachés au loin ; nuit

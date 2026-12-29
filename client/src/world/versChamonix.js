@@ -13,6 +13,7 @@ import { etapeVol, lieu, passer, prochain, versLyon, versMonde, MONT } from '../
 import { makeFlyablePlane } from './aviation.js';
 import { PAR_LA_ROUTE } from './autoroutePassage.js';
 import { EN } from '../i18n.js';
+import { avancer } from '../ui/vueNuages.js';
 
 const T = (fr, en) => (EN ? en : fr), CLE = 'lyon_alpes';
 /** [nom, latitude, longitude, altitude, sommet ?] */
@@ -56,22 +57,24 @@ export function createVersChamonix(ctx, { controls, camera }) {
     if (!cadre.enAttente) { // (la page vient de changer : on attend les Alpes derrière le nuage)
       net(); let e = null; try { e = JSON.parse(sessionStorage.getItem(CLE)); sessionStorage.removeItem(CLE); } catch { /* arrivée au sol */ }
       let fait = !e || Date.now() - e.date > 600000; if (!fait) { poserNuage(); voile = vise = 1; nuage.style.opacity = 1; }
-      ctx.updatables.push(() => { if (!fait && !['repos', 'charge'].includes(ctx.alpes.etat)) { fait = true; arriver(e); } });
+      ctx.updatables.push(() => { if (!fait && !['repos', 'charge'].includes(ctx.alpes.etat)) { fait = true; if (monde === 'lyon') e.p = avancer(e); arriver(e); } });
     }
   }
 
   // ---------- passage
-  const double = cadre.enCadre && (navigator.deviceMemory ?? 8) > 4; let t = 0, px = 0, pz = 0, vx = 0, vz = 0, oubli = 0, dit = parCiel, cible = null;
+  const double = cadre.enCadre && (navigator.deviceMemory ?? 8) > 4; // (tactile : Lyon ne se construit plus derrière le vol — deux mondes ne tiennent pas dans une tablette, l'avion restait figé plus d'une minute)
+  const lyonSeul = matchMedia('(pointer: coarse)').matches && !new URLSearchParams(location.search).has('deuxmondes'); let t = 0, px = 0, pz = 0, vx = 0, vz = 0, oubli = 0, dit = parCiel, cible = null;
   cadre.sur('pret', (m) => { if (V.demande && (m.search ?? '') === adresse(V.demande)) V.pret = true; });
   const oublier = () => { V.demande = null; V.pret = false; oubli = 0; cadre.annuler(); };
   ctx.updatables.push((dt) => {
     if (nuage && voile !== vise) { voile += Math.sign(vise - voile) * Math.min(Math.abs(vise - voile), dt * (vise ? 2 : 0.8)); nuage.style.opacity = voile.toFixed(3); }
-    if (V.passe === 1 && voile >= 1) { V.passe = 2; const e = releve(cible); try { sessionStorage.setItem(CLE, JSON.stringify(e)); sessionStorage.setItem('lyon_voyage', '1'); } catch { /* arrivée au sol */ } location.search = adresse(cible); return; }
+    if (V.passe === 1 && voile >= 1) { V.passe = 2; const e = releve(cible); try { sessionStorage.setItem(CLE, JSON.stringify(e)); sessionStorage.setItem('lyon_voyage', '1'); } catch { /* arrivée au sol */ } location.search = adresse(cible) + (cadre.enCadre ? '&cadre=1' : ''); return; }
     const v = avion(); if (V.passe || (t += dt) < 0.25) return; const pas = t; t = 0; if (!v || ctx.alpes.etat !== 'pret' || state.tournage) { if (V.demande && !v && (oubli += pas) > 25) oublier(); return; }
     const p = controls.position, [lx, lz] = versLyon(R, p.x, p.z), dx = (lx - px) / pas, dz = (lz - pz) / pas; px = lx; pz = lz; if (Math.hypot(dx, dz) < 900) { vx += (dx - vx) * 0.4; vz += (dz - vz) * 0.4; }
     if (monde === 'lyon' && !dit && p.y > 900) { dit = true; ctx.notify?.(T('🏔️ Les Alpes sont au bout du nez : cap à l’est, Chamonix est à 158 km, cinq minutes plein gaz.', '🏔️ The Alps are open: head east, Chamonix is 158 km away, five minutes at full throttle.'), 8000); }
     if (!double) { if (etapeVol(monde, lx, lz, vx) === 2) { cible = monde === 'chamonix' ? 'lyon' : 'chamonix'; poserNuage(); V.passe = 1; vise = 1; } return; }
     const s = prochain(monde, lx, lz, vx, vz); if (!s) { if (V.demande && (oubli += pas) > 30) oublier(); return; } oubli = 0;
+    if (s.vers === 'lyon' && lyonSeul) { if (V.demande) oublier(); if (Math.hypot(lx, lz) < 46000 && vx < -20) { cible = 'lyon'; poserNuage(); V.passe = 1; vise = 1; } return; }
     if (V.demande !== s.vers) { V.demande = s.vers; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } ctx.alpes.alleger?.(); cadre.precharger(adresse(s.vers)); if (s.vers === 'lyon') ctx.notify?.(T('🏙️ Lyon se prépare au bout de la plaine. Quelques à-coups, c’est normal.', '🏙️ Lyon is getting ready beyond the plain. A few hitches are normal.'), 6000); }
     if (s.passer && V.pret) { V.passe = 3; cadre.passer(releve(s.vers)); }
   });

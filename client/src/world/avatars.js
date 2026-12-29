@@ -103,6 +103,8 @@ export function cullAvatars(camera, maxDist = 130, radius = 1.6) {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i];
     if (!m.parent) { list.splice(i, 1); continue; }
+    // (le pilote dans son avion, à la première personne : l'appareil vient de bouger, sa place d'il y a une image est à dix mètres)
+    if (m.parent.userData.aBord) { m.visible = true; m.parent.updateWorldMatrix(true, false); m.parent.updateMatrixWorld(true); drawn++; continue; }
     const e = m.matrixWorld.elements;
     const dx = e[12] - cp.x, dy = e[13] - cp.y, dz = e[14] - cp.z;
     let on = dx * dx + dy * dy + dz * dz < max2 && !m.parent.userData.crowd && !m.parent.userData.cache; // (horde instanciée ; conducteur d'une voiture fermée)

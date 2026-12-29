@@ -1,3 +1,4 @@
+import { volEnCours, vueNuages } from './vueNuages.js';
 import { initialiserRaccord, vueTunnel } from '../world/raccordAlpes.js';
 
 // Écran persistant pendant les téléchargements et la construction de la ville.
@@ -77,15 +78,16 @@ export function createLoadingScreen() {
       <div class="loading-track"><div id="loading-progress"></div></div>
       <p id="loading-tip" class="loading-tip">ASTUCE · ${TIPS[0]}</p>
     </div>`;
-  const trajet = initialiserRaccord();
+  const vol = volEnCours(), trajet = initialiserRaccord();
   const carte = overlay.querySelector('.loading-card');
   let tunnel;
+  const nuages = vol ? vueNuages(overlay, vol) : null; if (nuages) carte.style.display = 'none';
   if (trajet) {
     carte.style.display = 'none';
     tunnel = vueTunnel(overlay, trajet.ville);
   }
   function afficherCarte() {
-    tunnel?.remove();
+    tunnel?.remove(); nuages?.remove();
     carte.style.removeProperty('display');
   }
   // En cas de chargement lent, rendre la progression à nouveau visible.
@@ -105,7 +107,7 @@ export function createLoadingScreen() {
   function set(message, percent) {
     status.textContent = message;
     currentPercent = Math.max(currentPercent, Math.min(100, percent));
-    progress.style.width = `${Math.max(4, currentPercent)}%`;
+    progress.style.width = `${Math.max(4, currentPercent)}%`; nuages?.avance(currentPercent);
   }
 
   function done() {
@@ -113,7 +115,7 @@ export function createLoadingScreen() {
     clearInterval(tipTimer);
     set(MONTAGNE ? (OR ? 'Bienvenue dans les Monts d’Or !' : VILLE === 'route' ? 'En voiture !' : 'Bienvenue à Chamonix !') : 'Bienvenue à Lyon !', 100);
     overlay.classList.add('is-done');
-    setTimeout(() => overlay.remove(), 420);
+    setTimeout(() => { overlay.remove(); nuages?.remove(); }, 420);
   }
 
   function fail(message, retry = () => location.reload()) {
