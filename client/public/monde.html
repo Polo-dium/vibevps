@@ -7,11 +7,18 @@
 <title>Lyon Arcade</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #vol { position: fixed; inset: 0; z-index: 10; opacity: 0; pointer-events: none; touch-action: none; }
+  #vol canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #vol p { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 7px 14px 9px; border-radius: 10px; background: rgba(8, 18, 28, .55); color: #dff3ff; font: 600 13px/1.5 ui-monospace, Menlo, monospace; text-align: center; white-space: nowrap; pointer-events: none; }
+  #vol p u { display: block; height: 2px; margin-top: 5px; background: rgba(255, 255, 255, .18); text-decoration: none; }
+  #vol p s { display: block; height: 100%; background: #7fe3a8; transform-origin: 0 0; transform: scaleX(.02); transition: transform .5s; text-decoration: none; }
   iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 </style>
 </head>
 <body>
 <script>
+// à augmenter à chaque changement de cette page, avec CADRE_ATTENDU de client/src/cadre.js (une page gardée en cache se remplace alors toute seule)
+window.CADRE = 2;
 // CADRE : tient le monde visible et précharge le suivant dans une iframe
 // cachée (voir client/src/cadre.js). Aucune logique de jeu ici.
 (() => {
@@ -73,6 +80,44 @@
       dire(ancien, { t: 'mourir' }); setTimeout(() => { ancien.src = 'about:blank'; setTimeout(() => ancien.remove(), 1500); }, 250);
     }));
   }
+})();
+// LE VOL À PART (client/src/vol/) : pendant que Lyon se construit dans son iframe, l'avion vole ici, dessiné par un worker sur un canevas
+// que personne d'autre ne touche. etat : repos → charge → pret → vu → repos (ou « echec » : le jeu passe alors par les nuages).
+(() => {
+  const V = window.vol = { possible: !!(window.OffscreenCanvas && HTMLCanvasElement.prototype.transferControlToOffscreen && window.Worker), etat: 'repos', avion: null, avance: 0, erreur: null, surMort: null };
+  let boite, W, mourant = null, texte, barre, son = [], fondu = 0, bouge = null, chien = 0;
+  const dire = V.dire = (m) => { try { (W || mourant)?.postMessage(m); } catch { /* parti */ } };
+  const taille = () => ({ w: innerWidth, h: innerHeight });
+  const mort = (e) => { if (V.etat === 'repos') return; const vu = V.etat === 'vu', f = V.surMort; V.fermer(0); V.etat = 'echec'; V.erreur = String(e).slice(0, 300); if (vu && f) try { f(); } catch { /* page partie */ } };
+  const jouer = (nom, vol) => { const a = new Audio('/sons/' + nom + '.mp3'); a.loop = true; a.volume = 0; a.vise = vol; son.push(a); a.play().catch(() => {}); };
+  const monter = (k) => { clearInterval(fondu); const t0 = performance.now(), d = son.map((a) => a.volume); fondu = setInterval(() => { const u = Math.min(1, (performance.now() - t0) / 600); son.forEach((a, i) => { a.volume = d[i] + (a.vise * k - d[i]) * u; }); if (u >= 1) { clearInterval(fondu); if (!k) { son.forEach((a) => a.pause()); son = []; } } }, 40); };
+  V.ouvrir = (url, init) => {
+    V.fermer(0); V.erreur = null; V.avion = null; V.avance = 0;
+    try {
+      boite = document.createElement('div'); boite.id = 'vol'; const c = document.createElement('canvas'); boite.innerHTML = '<p><span>PILOTE AUTOMATIQUE</span><u><s></s></u></p>'; boite.prepend(c); texte = boite.querySelector('span'); barre = boite.querySelector('s'); document.body.append(boite);
+      V.etat = 'charge'; const o = c.transferControlToOffscreen(); W = new Worker(new URL(url, location.origin), { type: 'module' }); const moi = W;
+      W.onmessage = ({ data: m }) => { if (W !== moi) return; chien = performance.now(); if (m.t === 'etat') { V.avion = m; if (V.etat === 'vu') ecrire(); } else if (m.t === 'pret') { if (V.etat === 'charge') V.etat = 'pret'; V.ms = m.ms; } else if (m.t === 'erreur') mort(m.e); else if (m.t === 'note') (V.notes ??= []).push(m.e); };
+      W.onerror = (e) => { if (W === moi) mort(e.message || 'worker'); };
+      dire2(o, init); V.base = { pr: init.pr, sortie: init.sortie };
+    } catch (e) { mort(e); }
+  };
+  const dire2 = (o, init) => W.postMessage({ ...init, t: 'init', canvas: o }, [o]);
+  let dernier = 0;
+  const ecrire = () => { const t = performance.now(), a = V.avion; if (t - dernier < 300) return; dernier = t; texte.textContent = `PILOTE AUTOMATIQUE · ${Math.round(a.v * 3.6)} km/h · Lyon à ${Math.round(Math.hypot(a.p[0], a.p[2]) / 1000)} km`; barre.style.transform = `scaleX(${Math.max(0.02, Math.min(1, V.avance / 100)).toFixed(3)})`; };
+  V.montrer = (s) => { if (V.etat !== 'pret') return; V.etat = 'vu'; dire({ t: 'vu' }); boite.style.transition = `opacity ${s}s`; boite.style.opacity = 1; boite.style.pointerEvents = 'auto'; const bord = V.avion && !V.avion.tp; jouer(bord ? 'rafale-bord' : 'rafale-plein', bord ? 0.42 : 0.3); monter(1); };
+  V.liberer = () => dire({ t: 'libre' });
+  V.attacher = (etat) => dire({ t: 'attacher', etat });
+  V.fermer = (s) => {
+    const b = boite, w = W; boite = W = null; if (w) mourant = w; V.etat = 'repos'; V.surMort = null; bouge = null; if (son.length) monter(0); if (!b) return;
+    b.style.pointerEvents = 'none'; b.style.transition = `opacity ${s}s`; b.style.opacity = 0; setTimeout(() => { try { w.postMessage({ t: 'fermer' }); } catch { /* parti */ } b.remove(); setTimeout(() => { w.terminate(); if (mourant === w) mourant = null; }, 400); }, s * 1000 + 60);
+  };
+  // on tourne la tête (ou autour de l'avion) ; un worker muet depuis dix secondes ne reviendra pas
+  addEventListener('pointerdown', (e) => { if (V.etat === 'vu') bouge = [e.pointerId, e.clientX, e.clientY]; });
+  addEventListener('pointermove', (e) => { if (!bouge || bouge[0] !== e.pointerId) return; dire({ t: 'regard', dx: e.clientX - bouge[1], dy: e.clientY - bouge[2] }); bouge = [e.pointerId, e.clientX, e.clientY]; });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { bouge = null; });
+  addEventListener('resize', () => { if (W && V.base) dire({ t: 'taille', ...taille(), ...V.base, sortie: null }); });
+  setInterval(() => { if (V.etat === 'vu' && !document.hidden && performance.now() - chien > 10000) mort('muet'); }, 2000);
+  document.addEventListener('visibilitychange', () => { chien = performance.now(); son.forEach((a) => (document.hidden ? a.pause() : a.play().catch(() => {}))); });
 })();
 </script>
 </body>

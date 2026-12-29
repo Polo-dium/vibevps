@@ -1,4 +1,5 @@
 import { volEnCours, vueNuages } from './vueNuages.js';
+import { enCours } from '../vol/passage.js';
 import { initialiserRaccord, vueTunnel } from '../world/raccordAlpes.js';
 
 // Écran persistant pendant les téléchargements et la construction de la ville.
@@ -81,7 +82,9 @@ export function createLoadingScreen() {
   const vol = volEnCours(), trajet = initialiserRaccord();
   const carte = overlay.querySelector('.loading-card');
   let tunnel;
-  const nuages = vol ? vueNuages(overlay, vol) : null; if (nuages) carte.style.display = 'none';
+  // le vol continue devant (vol/passage.js) : rien à montrer dessous ; s'il s'arrête, on finit dans les nuages
+  let part = vol && enCours(), nuages = vol && !part ? vueNuages(overlay, vol) : null; if (vol) carte.style.display = 'none';
+  if (part) part.surMort = () => { part = null; nuages = vueNuages(overlay, volEnCours() ?? vol); };
   if (trajet) {
     carte.style.display = 'none';
     tunnel = vueTunnel(overlay, trajet.ville);
@@ -107,7 +110,7 @@ export function createLoadingScreen() {
   function set(message, percent) {
     status.textContent = message;
     currentPercent = Math.max(currentPercent, Math.min(100, percent));
-    progress.style.width = `${Math.max(4, currentPercent)}%`; nuages?.avance(currentPercent);
+    progress.style.width = `${Math.max(4, currentPercent)}%`; nuages?.avance(currentPercent); if (part) part.avance = currentPercent;
   }
 
   function done() {

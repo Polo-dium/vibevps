@@ -18,3 +18,4 @@ test('le rapport regroupe par engin, liste les pires et signale une page morte',
   assert.equal(resumer({}).length, 1);
 });
 test('seuil : trois images à 60 i/s, plus haut quand le jeu est lent', () => { assert.equal(seuilFige(16), 70); assert.ok(seuilFige(50) > 120); });
+test('le vol à part laisse son relevé', () => { const L = resumer({ tranches: [{ h: '1', e: 'a', m: 'b', s: 10, n: 300, f: 0, p: 30, j: 8, x: 40 }], vols: [{ h: '21:00:00', s: 40, n: 2000, pire: 210, lentes: 3, perdu: 0.4 }] }).join('\n'); assert.match(L, /40 s, 50 i\/s, pire image 210 ms, 3 au-delà/); });

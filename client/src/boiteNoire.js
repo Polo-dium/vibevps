@@ -51,6 +51,7 @@ export function resumer(D) {
     L.push('', 'Passages lents (10 s sous 30 images par seconde) :');
     for (const t of lents) { const d = t.d, u = [d.gpu != null && `carte graphique ${r0(d.gpu)} ms`, `calculs ${r0(t.j)} ms`, `${d.ap} dessins`, d.tri != null && `${virg(d.tri / 1e6)} M triangles`, d.sh > 0 && `+${d.sh} shaders`, d.ge > 0 && `+${d.ge} géométries`, d.te > 0 && `+${d.te} textures`, d.def && `définition ×${virg(d.def, 2)}`, d.tas && `tas ${d.tas} Mo`, d.sv && `page suivante : ${d.sv}`, d.c && `surtout : ${d.c}`].filter(Boolean); L.push(`  ${t.h} ${r0(t.n / t.s)} i/s · ${t.e}, ${t.m} (${t.x0 ?? '?'} ; ${t.z}) ${t.v} km/h à ${t.a} m → ${u.join(', ')}`); }
   }
+  if (D.vols?.length) L.push('', 'Vol à part pendant que Lyon se construit :', ...D.vols.map((v) => `  ${v.h} · ${r0(v.s)} s, ${r0(v.n / Math.max(0.1, v.s))} i/s, pire image ${r0(v.pire)} ms, ${v.lentes} au-delà de 70 ms (${virg(v.perdu)} s)${v.erreur ? ` | arrêté : ${v.erreur}` : ''}`));
   if (D.coupures?.length) L.push('', '⚠️ Page arrêtée sans prévenir (mémoire ?) :', ...D.coupures.map((c) => `  ${c.h} · ${c.e}, ${c.m} (${c.x} ; ${c.z})${c.tas ? `, tas ${c.tas} Mo` : ''}`));
   L.push('', 'Déroulé (10 s par case, images par seconde ; * = image figée) :');
   let avant = ''; for (const t of T) { const k = `${t.e} · ${t.m}`; if (k !== avant) { L.push(`  ${t.h} ${k} : `); avant = k; } L[L.length - 1] += `${r0(t.n / t.s)}${'*'.repeat(Math.min(3, t.f))} `; }
@@ -112,11 +113,12 @@ export function createBoiteNoire({ ctx, controls, renderer, quality, state, gpu,
     deb = der = t; parts = {}; gros = []; B.js = 0; demander();
   };
   B.entrer = () => { Object.assign(D, lire(CLE, D)); deb = 0; t0 = 0; }; // (page chargée cachée : le trajet a continué sans elle)
+  B.vol = (v) => { D.vols = [...(D.vols ?? []), { h: heure(), ...v }].slice(-5); }; // (vol/passage.js)
   B.ranger = ranger; B.donnees = D;
   B.texte = () => {
     const b = renderer.domElement; return [`Boîte noire Lyon Arcade — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, `Appareil : ${gpu?.()} · ${navigator.hardwareConcurrency ?? '?'} cœurs · ${navigator.deviceMemory ?? '?'} Go · palier ${quality.label} · image ${b.width}×${b.height} · définition ×${virg(definition?.() ?? 1, 2)}${performance.memory ? ` · tas ${r0(performance.memory.usedJSHeapSize / 1e6)} Mo` : ''}`, ...resumer(D)].join('\n');
   };
-  B.effacer = () => { D.tranches = []; D.figees = []; D.coupures = []; ranger(); };
+  B.effacer = () => { D.tranches = []; D.figees = []; D.coupures = []; D.vols = []; ranger(); };
   B.ouvrir = () => {
     document.getElementById('boite-noire')?.remove(); ranger(); state.overlayOpen = true;
     const el = document.createElement('div'); el.id = 'boite-noire'; el.dataset.noi18n = '';

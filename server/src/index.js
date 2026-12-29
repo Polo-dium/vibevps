@@ -144,7 +144,7 @@ if (fs.existsSync(distDir)) {
   // déploiement (symptôme : « c'est toujours pareil » malgré les mises à jour).
   app.use(express.static(distDir, {
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('index.html')) {
+      if (filePath.endsWith('.html')) { // (toutes les pages : le cadre monde.html est resté un an en cache chez tout le monde du 19 au 29/12/2026)
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       } else if (filePath.includes(`${path.sep}clips${path.sep}`)) {
         clipHeaders(res); // remplaçables sur le serveur (fetch-clip.mjs)
@@ -160,7 +160,7 @@ if (fs.existsSync(distDir)) {
   // Repli sur client/public : permet de déposer des fichiers (ex. panoramas
   // /pano/*.jpg) directement sur le VPS, servis sans rebuild.
   app.use(express.static(path.join(__dirname, '..', '..', 'client', 'public'), {
-    setHeaders: (res) => res.setHeader('Cache-Control', 'public, max-age=86400'),
+    setHeaders: (res, f) => res.setHeader('Cache-Control', f.endsWith('.html') ? 'no-cache, must-revalidate' : 'public, max-age=86400'),
   }));
   app.get(/^\/(?!api|ws).*/, (req, res) => {
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');

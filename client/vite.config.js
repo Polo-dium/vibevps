@@ -25,6 +25,7 @@ export default defineConfig({
       '/ws': { target: 'ws://localhost:3000', ws: true },
     },
   },
+  worker: { format: 'es' }, // (vol/vol.worker.js charge des modules à la demande)
   build: {
     chunkSizeWarningLimit: 1500,
     rollupOptions: {

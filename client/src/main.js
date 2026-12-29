@@ -156,7 +156,8 @@ import { setWindowClock } from './render/facade.js';
 import { createGore } from './render/gore.js';
 import { createPost } from './render/post.js';
 import { createEnvMap } from './render/envmap.js';
-import { setAtmosphere, setFogCamera } from './render/atmosphere.js';
+import { creerAstres } from './world/astres.js';
+import { setAtmosphere, setFogCamera, snowState } from './render/atmosphere.js';
 import { createCityShadows, setCityShadowCam } from './render/ombresVille.js';
 const _fogCamPos = new THREE.Vector3();
 import { enhanceScene } from './render/enhance.js';
@@ -461,10 +462,10 @@ async function boot() {
   const DAY_SHARE = 0.8;
   // phase 0..1 → position du soleil. La demi-orbite visible est parcourue
   // sur 80 % du temps, la demi-orbite sous l'horizon sur les 20 % restants.
-  function envPhase() {
+  function envPhase(date = Date.now()) {
     if (globalThis.__forcePhase != null) return globalThis.__forcePhase; // (débogage)
     if (state.phaseImposee != null) return state.phaseImposee; // (une mission a son heure, world/fort/rempart.js)
-    const raw = (Date.now() % DAY_CYCLE_MS) / DAY_CYCLE_MS;
+    const raw = (date % DAY_CYCLE_MS) / DAY_CYCLE_MS;
     return raw < DAY_SHARE
       ? (raw / DAY_SHARE) * 0.5
       : 0.5 + ((raw - DAY_SHARE) / (1 - DAY_SHARE)) * 0.5;
@@ -654,49 +655,8 @@ async function boot() {
     applyViewDistance(preset);
   });
 
-  // Soleil et lune visibles dans le ciel (même direction que la lumière)
-  // depthWrite false + renderOrder négatif : les astres se dessinent après le
-  // dôme mais AVANT le panorama des Alpes (renderOrder -5), qui se fond donc
-  // par-dessus — soleil et lune se lèvent DERRIÈRE les montagnes.
-  // (`transparent` : dessinés après le ciel, lui-même dernier des opaques — sky.js)
-  const sunMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(24, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, depthWrite: false, transparent: true })
-  );
-  // au FOND de l'image, comme le ciel : leur sphère, à quelques kilomètres, passait devant les sommets plus lointains
-  const auFond = (m) => { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\ngl_Position.z = gl_Position.w * 0.999999;'); }; m.customProgramCacheKey = () => 'astre-au-fond'; };
-  auFond(sunMesh.material);
-  sunMesh.renderOrder = -8;
-  sunMesh.position.set(-360, 520, 200);
-  scene.add(sunMesh);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeHaloTexture(),
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-  }));
-  auFond(halo.material);
-  halo.renderOrder = -7;
-  halo.scale.set(220, 220, 1);
-  halo.position.copy(sunMesh.position);
-  scene.add(halo);
-  const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(16, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0xf2f5ff, fog: false, depthWrite: false, transparent: true })
-  );
-  auFond(moonMesh.material);
-  moonMesh.renderOrder = -8;
-  moonMesh.visible = false;
-  scene.add(moonMesh);
-  const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeHaloTexture(), color: 0xbfd2ff,
-    transparent: true, opacity: 0.42,
-    depthWrite: false, fog: false,
-  }));
-  auFond(moonHalo.material);
-  moonHalo.renderOrder = -7;
-  moonHalo.visible = false;
-  scene.add(moonHalo);
+  // Soleil et lune visibles dans le ciel (même direction que la lumière) : world/astres.js
+  const astres = creerAstres(scene);
 
   // --- Construction du monde ---
   let radioHintShown = false; // indice « radio de bord », une fois par session
@@ -1139,38 +1099,21 @@ async function boot() {
     post.setArena(ctx.inHiFi ? 1 : 0);
     if (Boolean(ctx.inHiFi) !== arenaDef) { arenaDef = Boolean(ctx.inHiFi); applyRenderScale(); }
 
-    // Astres visibles : orbite centrée sur Lyon et assez large pour que les
-    // levers/couchers aient lieu AU-DELÀ des limites jouables. Avant, les
-    // astres restaient à 620 m du joueur et pouvaient donc surgir au milieu
-    // du Grand Lyon quand on se déplaçait sur la carte.
-    const astroRadius = Math.max(900, (ctx.worldBound ?? 500) * 1.55);
-    // L'éloignement ne doit pas réduire leur taille apparente : on compense
-    // proportionnellement la taille des sphères et de leurs halos.
-    const astroScale = astroRadius / 620;
-    // Les astres sont accrochés au JOUEUR (pas à l'origine) : leur direction
-    // apparente est la même partout sur la carte, et coïncide exactement
-    // avec le disque du dôme de ciel (qui suit lui aussi le joueur) — sinon
-    // la parallaxe faisait voir DEUX soleils loin de Bellecour.
-    // (depuis la CAMÉRA : en avion ou vue de dos elle n'est pas au joueur)
-    const eye = camera.position;
-    sunMesh.position.copy(eye).addScaledVector(env.sunDir, astroRadius);
-    sunMesh.scale.setScalar(astroScale);
-    sunMesh.visible = elev > -0.12 && !ctx.inHiFi;
-    halo.position.copy(sunMesh.position);
-    halo.scale.setScalar(220 * astroScale);
-    // (ciel couvert ou dans la couche : plus de disque à travers les nuages)
-    const net = 1 - Math.min(1, Math.max(env.overcast ?? 0, env.storm ?? 0) * 1.25);
-    sunMesh.material.opacity = net; if (net < 0.02) sunMesh.visible = false;
-    halo.material.opacity = Math.max(0, Math.min(1, elev * 3 + 0.25)) * (0.25 + 0.75 * net);
-    halo.visible = sunMesh.visible;
-    moonMesh.position.copy(eye).addScaledVector(env.sunDir, -astroRadius);
-    moonMesh.scale.setScalar(astroScale * 1.5);
-    moonMesh.visible = elev < 0.1 && !ctx.inHiFi;
-    moonHalo.position.copy(moonMesh.position);
-    moonHalo.scale.setScalar(120 * astroScale);
-    moonHalo.material.opacity = THREE.MathUtils.clamp(-elev * 2 + 0.25, 0.18, 0.48);
-    moonHalo.visible = moonMesh.visible;
+    // Astres visibles : orbite assez large pour que levers et couchers aient lieu AU-DELÀ des limites jouables, accrochée
+    // à la caméra (en avion ou vue de dos elle n'est pas au joueur)
+    astres.placer(camera.position, env, elev, Math.max(900, (ctx.worldBound ?? 500) * 1.55), !!ctx.inHiFi);
   }
+
+  ctx.vueVol = () => { const { w, h } = viewSize(), pr = renderer.getPixelRatio(); return { w, h, pr, sortie: tailleSortie(pr), palier: quality.level, postfx: !!quality.preset.postfx, fov: camera.fov }; };
+  // L'ambiance à une date donnée, en nombres (vol/passage.js) : le vol à part continue sans la page, le soleil doit continuer aussi
+  ctx.ambianceA = (date) => {
+    const f = globalThis.__forcePhase, c = (x) => [x.r, x.g, x.b], v = (x) => [x.x, x.y, x.z], u = sky.uniforms, B = ctx.cielBrut ?? {};
+    globalThis.__forcePhase = f ?? envPhase(date); updateEnvironment(); const phase = globalThis.__forcePhase;
+    const o = { date, haut: c(u.topColor.value), mid: c(u.midColor.value), hor: c(u.horizonColor.value), teinte: c(u.sunTint.value), etoiles: [u.starAmount.value], lune: v(u.moonDir.value), sun: v(env.sunDir), cle: v(_lightDir),
+      hemi: c(hemi.color), sol: c(hemi.groundColor), soleil: c(sun.color), rebond: c(fill.color), i: [hemi.intensity, sun.intensity, fill.intensity], brume: c(scene.fog.color), fond: c(scene.background), dens: [scene.fog.density ?? 0.000025],
+      e: [env.daylight, env.night, env.dusk, env.overcast ?? 0, env.storm ?? 0, B.overcast ?? 0, B.storm ?? 0, renderer.toneMappingExposure, Math.sin(phase * Math.PI * 2)], neige: [snowState.x, snowState.y] };
+    globalThis.__forcePhase = f; updateEnvironment(); return o;
+  };
 
   // --- Progression : XP, niveaux, succès ---
   const progress = createProgress({
@@ -3984,21 +3927,6 @@ boot().catch((err) => {
 });
 
 // Halo lumineux autour du soleil (dégradé radial)
-function makeHaloTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const g = canvas.getContext('2d');
-  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-  grad.addColorStop(0, 'rgba(255, 248, 220, 0.9)');
-  grad.addColorStop(0.25, 'rgba(255, 240, 190, 0.45)');
-  grad.addColorStop(0.6, 'rgba(255, 235, 170, 0.12)');
-  grad.addColorStop(1, 'rgba(255, 235, 170, 0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(canvas);
-}
-
 // Enceinte portable tenue d'une main sur le bord gauche de la vue.
 function buildBoomboxModel() {
   const g = new THREE.Group();

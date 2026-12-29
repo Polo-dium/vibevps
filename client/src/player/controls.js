@@ -1174,6 +1174,8 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // double appui : la caméra revient derrière l'avion (ou la tête droit devant)
     recentrerVue,
     get orbite() { return orbite; },
+    /** à bord d'un avion : où regarde la tête [lacet, tangage] (vol/passage.js) */
+    get tete() { return [lookYaw, lookPitch]; }, set tete(t) { [lookYaw, lookPitch] = t; },
     togglePlaneCamera() {
       if (!vehicle?.plane) return null;
       lookYaw = 0;
