@@ -4456,3 +4456,12 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - `world/riposteBagarre.js` : la caméra tombe (`ctx.rideFollow`, `ctx.auTapis` range l'arme), coups de poing, puis crosse avec SA propre arme ; E ou le bouton martelé dégage. Un seul adversaire, visage tiré au sort à chaque fois.
 - `world/riposteMoyens.js` : voitures, chars et leur trajet par les vraies rues (petit graphe de 330 m), hélicoptère. Un char verrouille 1,5 s et tire là où l'on ÉTAIT ; seules les explosions l'arrêtent.
 - Banc : `tools/banc-ciel.mjs --eval=tools/eval-riposte.js --query="avatars=1&etapes=1,b,2,3,4,5,r,c,m&nuit=1"` ; `ctx.riposte.niveau(n)`, `.costaud()`, `.etat`. Au palier Bas il n'y a presque pas de voitures garées : ils s'abritent aux angles. NON ÉCOUTÉ ici.
+
+### Claude dans le téléphone (29/12/2026, demande de Polo)
+
+- Application 💬 Claude du téléphone (`ui/claudeTel.js`) : c'est le panneau des dialogues (`ui/talk.js`) POSÉ DANS LA PAGE du téléphone (`hote()`, classe `dans-tel`) — même micro, mêmes voix, même case des 16 ans, même ⚑. `memoire` : la conversation reste écrite d'une ouverture à l'autre. 🗣️ Voix : le téléphone se range, on parle en marchant (`enBarre` / `enPage`). Jamais de micro ouvert sans page ni barre à l'écran.
+- DEMANDE CLAIRE = geste immédiat, sans modèle de langue : `ordre(texte, pois, attente)` de `shared/claude-tel.js` (PUR) — GPS vers un lieu, couper le GPS, crew, banque, photo, quartiers, activités, classements, parachute. Nouveau geste = une entrée dans `GESTES` + son action dans `faire` (telephone.js).
+- LE RESTE part au serveur : persona `claude` (npcTalk.js, `telephone: true`), avec ses propres `regles` (pas de folklore : il dit qu'il est Claude, une IA), la fiche exacte du jeu, les lieux de la carte du plus proche au plus loin (`lireLieux`, jamais un secret), l'argent, le GPS en cours. Il peut PROPOSER un geste par `{{gps:Nom}}` ou `{{banque}}` : retiré avant l'affichage et la voix (`lireGeste`), refusé si le lieu n'est pas dans la liste, montré en bouton ; « oui » au micro le lance. Il ne fait jamais rien tout seul.
+- Sans IA ou moins de 16 ans : les gestes marchent, les questions sur le jeu ont la fiche de l'aide. Voix : timbre `guide` (celui de Lucie).
+- « Bellecour » tout court = la statue du roi (`lieuCite`, aussi pour les passants).
+- Tests : `tools/test-claude-tel.mjs`. Banc sans clé : `ANTHROPIC_BASE_URL` vers un petit serveur qui imite l'API.

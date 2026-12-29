@@ -42,7 +42,7 @@ export function createTalk(ctx) {
     voixBtn.classList.toggle('hidden', !(SR && available));
     if (SR || sttOn) input.placeholder = idleHint();
   }).catch(() => {});
-  const idleHint = () => (SR
+  const idleHint = () => (npc?.hote ? (SR || sttOn ? 'Écris, ou touche 🎤' : 'Écris à Claude') : SR
     ? (handsFree ? 'Parle, je t’écoute… (🎤 pour couper la voix)' : 'Dis-lui quelque chose… (Entrée, ou 🎤 / Tab pour parler)')
     : 'Dis-lui quelque chose… (Entrée, ou 🎤 / Tab pour parler)');
 
@@ -153,16 +153,17 @@ export function createTalk(ctx) {
     tvSub.textContent = text;
   }
   function setCompact(on) {
+    if (npc?.hote) { if (on) montrerBarre(); else montrerPanneau(); return; } // (le choix fait pour les habitants ne bouge pas)
     compact = on;
     try { localStorage.setItem('lyon_talk_compact', on ? '1' : '0'); } catch { /* */ }
     if (!npc) return;
     if (on) montrerBarre(); else montrerPanneau();
   }
-  function montrerBarre() {
+  function montrerBarre(guide = false) {
     barOpen = true;
     el.classList.add('hidden');
     input.blur();
-    state.overlayOpen = false;
+    if (npc.hote) npc.enBarre(guide); else state.overlayOpen = false; // (le téléphone se range, la causerie continue en marchant)
     tvQui.textContent = `${npc.emoji ?? '💬'} ${npc.title}`;
     bar.classList.remove('hidden');
     if (vue?.visible()) vue.montrer(bar);
@@ -172,16 +173,23 @@ export function createTalk(ctx) {
     veille = setInterval(() => { // on s'éloigne (ou un autre panneau s'ouvre) : fin
       const q = ctx.playerPos?.();
       if (!barOpen) { clearInterval(veille); return; }
+      if (npc?.hote) return;
       if (state.overlayOpen || (q && depart && Math.hypot(q.x - depart[0], q.z - depart[1]) > 7)) close();
     }, 300);
     barState();
     if (!recog && !busy && !speaking) setTimeout(() => { if (barOpen && !recog && !busy && !speaking) listenNative(); }, 250);
   }
+  // CLAUDE DANS LE TÉLÉPHONE (ui/claudeTel.js) : le même panneau, posé dans la page du téléphone (`hote()`), qui gère lui-même
+  // l'écran et la souris ; la conversation reste écrite d'une ouverture à l'autre (`memoire`)
+  const journaux = {};
+  new ResizeObserver(() => { if (npc?.hote) log.scrollTop = log.scrollHeight; }).observe(log); // (le téléphone change de taille)
+  function loger() { const h = npc?.hote?.() ?? document.body; if (el.parentElement !== h) h.append(el); el.classList.toggle('dans-tel', h !== document.body); log.scrollTop = log.scrollHeight; }
   function montrerPanneau() {
     barOpen = false;
     clearInterval(veille);
     bar.classList.add('hidden');
     el.classList.remove('hidden');
+    if (npc?.hote) { loger(); npc.enPage(); micState(); return; }
     if (vue?.visible()) vue.montrer(el);
     state.overlayOpen = true;
     document.exitPointerLock?.();
@@ -199,10 +207,12 @@ export function createTalk(ctx) {
     if (e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); bar.querySelector('.tv-mic').onclick(); }
     else if (e.code === 'Escape') close();
   }, true);
-  const gate = el.querySelector('.talk-gate');
+  const gate = el.querySelector('.talk-gate'), GATE = gate.querySelector('p').innerHTML;
   let ageNo = false;
   try { ageNo = localStorage.getItem('lyon_age16') === '0'; } catch { /* */ }
+  let enSuspens = null;
   function showGate(on) {
+    if (on) gate.querySelector('p').innerHTML = npc?.hote ? '🤖 Claude est une <b>intelligence artificielle</b> d’Anthropic : ce n’est pas un humain, et il peut se tromper.' : GATE;
     gate.classList.toggle('hidden', !on);
     form.classList.toggle('hidden', on);
   }
@@ -212,7 +222,8 @@ export function createTalk(ctx) {
       state.age16 = true;
       try { localStorage.setItem('lyon_age16', '1'); } catch { /* */ }
       showGate(false);
-      setTimeout(() => input.focus(), 30);
+      if (npc?.hote && enSuspens) { input.value = enSuspens; enSuspens = null; log.lastChild?.remove(); log.lastChild?.remove(); form.requestSubmit(); return; } // (la question qui a fait venir la case)
+      if (!npc?.hote) setTimeout(() => input.focus(), 30);
     } catch (err) { line('sys', err.message); }
   };
   el.querySelector('.talk-gate-no').onclick = () => {
@@ -629,9 +640,9 @@ export function createTalk(ctx) {
     line('npc', r.texte);
     if (r.fiche) {
       const d = line('sys fiche', r.fiche); d.dataset.noi18n = '';
-      if (r.action) { const b = document.createElement('button'); b.textContent = r.action.label; b.onclick = () => { close(); setTimeout(r.action.run, 30); }; d.append(b); log.scrollTop = log.scrollHeight; }
+      if (r.action) { const b = document.createElement('button'); b.textContent = r.action.label; b.onclick = () => { if (!cur.hote) close(); setTimeout(r.action.run, 30); }; d.append(b); log.scrollTop = log.scrollHeight; }
     }
-    direEcrite(r).then(() => {
+    (r.muet ? Promise.resolve() : direEcrite(r)).then(() => {
       if (npc !== cur) return;
       if (barOpen && r.action?.doux) { close(); setTimeout(r.action.run, 30); } else if (voix() && !busy && !speaking) listenNative();
     });
@@ -644,6 +655,8 @@ export function createTalk(ctx) {
     who.textContent = `${opts.emoji ?? '💬'} ${opts.title}`;
     el.querySelector('.talk-ai').classList.toggle('hidden', !available && !!opts.autonome); // (ses réponses à lui sont écrites)
     log.innerHTML = '';
+    const suite = opts.memoire && journaux[id]; if (suite) log.append(...suite);
+    loger();
     if (!opts.passant) ctx.missions?.noteNpc(id);
     if (available && !EN) apiFetch('/npc/open', { method: 'POST', body: JSON.stringify({ npc: id }) }).catch(() => {}); // réveille la voix
     const back = ctx.missions?.handIn(id);
@@ -652,11 +665,11 @@ export function createTalk(ctx) {
     acts.classList.add('hidden');
     if (back) giveBack(npc, back);
     else if (beat) showBeat(npc, beat);
-    if (!back && !beat) for (const d of opts.demandes ?? []) { // les mêmes demandes, au bouton
-      const btn = document.createElement('button'); btn.textContent = d.label; btn.onclick = () => { if (d.reponse) { if (!busy) repondre(d.reponse(), d.label); } else { close(); d.run(); } };
+    if (!back && !beat && !suite) for (const d of opts.demandes ?? []) { // les mêmes demandes, au bouton
+      const btn = document.createElement('button'); btn.textContent = d.label; btn.onclick = () => { if (d.dire) { if (!busy) { input.value = d.dire; form.requestSubmit(); } } else if (d.reponse) { if (!busy) repondre(d.reponse(), d.label); } else { close(); d.run(); } };
       acts.append(btn); acts.classList.remove('hidden');
     }
-    const salut = !back && !beat && (available || opts.autonome) ? (opts.salut ? opts.salut() : bonjour(id)) : null;
+    const salut = !back && !beat && !suite && (available || opts.autonome) ? (opts.salut ? opts.salut() : bonjour(id)) : null;
     if (salut) {
       line('npc', salut.texte);
       const cur = npc;
@@ -669,6 +682,11 @@ export function createTalk(ctx) {
     if (!opts.autonome && (!available || (ageNo && !state.age16))) { form.classList.add('hidden'); gate.classList.add('hidden'); }
     // MODE VOIX : conversation libre seulement (une remise de mission ou une
     // étape de quête à boutons se lit dans le panneau)
+    if (opts.hote) { // (dans le téléphone : rien ne s'écoute tant qu'on ne touche pas 🎤)
+      el.classList.remove('hidden'); micState(); log.scrollTop = log.scrollHeight;
+      if (handsFree && state.age16) setTimeout(listenNative, 250); else if (state.overlayOpen && !TACTILE) setTimeout(() => input.focus(), 30);
+      return;
+    }
     if (compact && SR && (opts.autonome || (available && state.age16)) && !back && !beat) {
       montrerBarre();
       if (salut) sousTitre('npc', salut.texte);
@@ -694,11 +712,13 @@ export function createTalk(ctx) {
     input.value = '';
     input.blur();
     cacherVisage();
-    const fin = npc.fin;
+    const fin = npc.fin, enTel = !!npc.hote;
+    if (npc.memoire) journaux[npc.id] = [...log.childNodes].filter((d) => !d.classList.contains('wait'));
     npc = null;
+    if (enTel) { document.body.append(el); el.classList.remove('dans-tel'); }
     fin?.(); // (un passant reprend sa route)
     if (barOpen) { barOpen = false; clearInterval(veille); bar.classList.add('hidden'); tvSub.textContent = ''; } // (overlayOpen n'était pas à nous)
-    else state.overlayOpen = false;
+    else if (!enTel) state.overlayOpen = false;
   }
 
   form.addEventListener('submit', async (e) => {
@@ -706,13 +726,14 @@ export function createTalk(ctx) {
     const text = input.value.trim();
     if (!text || busy || !npc) return;
     duo++;
+    if (npc.hote) { acts.classList.add('hidden'); const geste = npc.demande(text); if (geste) { input.value = ''; oral = null; line('me', text); close(); geste(); return; } }
     // il sait répondre seul (Jean-Mi, world/geek.js) : réplique enregistrée, fiche écrite, bouton ; le modèle de langue
     // ne sert qu'au reste, s'il est là et permis
     if (npc.repondre) {
       const r = npc.repondre(text), libre = available && state.age16;
       if (r || !libre) {
         input.value = ''; oral = null; repondre(r ?? npc.joker(), text);
-        if (!r && available && !ageNo && !barOpen) showGate(true); // (pour causer librement)
+        if ((!r || r.libre) && available && !ageNo && !barOpen) { enSuspens = text; showGate(true); } // (pour causer librement)
         return;
       }
     }
@@ -726,7 +747,7 @@ export function createTalk(ctx) {
     ctx.surParole?.(npc.id, text); // (« un rouge ! », world/repas.js)
     const wait = line('npc wait', '…');
     busy = true; barState();
-    const cur = npc, endroit = cur.passant ? ctx.telephone?.lieuDemande(text) : null; // (il le montrera sur ton téléphone)
+    const cur = npc, endroit = cur.lieu ? cur.lieu(text) : cur.passant ? ctx.telephone?.lieuDemande(text) : null; // (il le montrera sur ton téléphone)
     try {
       const out = await apiFetch('/npc/talk', {
         method: 'POST',
@@ -734,15 +755,17 @@ export function createTalk(ctx) {
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
           ...(dit ? { micro: true, autres: dit.autres } : {}),
-          scene: { ...(endroit ? { lieu: { nom: endroit.nom, m: Math.round(endroit.m) } } : {}), ...(cur.appareil ? { appareil: cur.appareil() } : {}), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
+          scene: { ...(endroit ? { lieu: { nom: endroit.nom, m: Math.round(endroit.m) } } : {}), ...(cur.appareil ? { appareil: cur.appareil() } : {}), ...cur.scene?.(), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
         }),
       });
       wait.remove();
       if (npc !== cur) return;
       if (out.duo) { direDuo(cur, out); return; }
-      flagLine(line('npc', out.reply), cur, out.reply);
+      const bulle = line('npc', out.reply); flagLine(bulle, cur, out.reply);
+      const g = out.geste && cur.proposer?.(out.geste); // (un geste du téléphone : un bouton, ou « oui » à la voix)
+      if (g) { const b = document.createElement('button'); b.className = 'talk-geste'; b.textContent = g.label; b.onclick = () => { b.disabled = true; g.run(); }; bulle.append(b); log.scrollTop = log.scrollHeight; }
       ctx.surReponse?.(cur.id, out.reply);
-      if (endroit) { if (!barOpen && SR) montrerBarre(); ctx.telephone.montrerLieu(endroit); }
+      if (endroit) { if (!barOpen && SR && (!cur.hote || handsFree)) montrerBarre(true); ctx.telephone.montrerLieu(endroit); }
       sayAloud(out.reply, out.tts, out.emotions).then(() => {
         if (voix() && npc === cur) listenNative(); // à toi de répondre
       });
@@ -771,15 +794,18 @@ export function createTalk(ctx) {
   const voixBtn = el.querySelector('.talk-voix');
   voixBtn.addEventListener('click', () => { if (npc && !busy && (npc.autonome || (state.age16 && available))) { acts.classList.add('hidden'); setCompact(true); } });
 
+  ctx.iaPnj = () => available;
   ctx.causerie = () => !!npc;
+  ctx.causeAvec = () => (npc ? { id: npc.id, barre: barOpen, occupe: busy || speaking, ecoute: !!recog || !!rec } : null);
+  ctx.enPageTalk = () => montrerPanneau();
   ctx.finCauserie = close;
   ctx.pnjParle = () => speaking; // qui l'anime gesticule pendant sa réplique
   // `salut()` → son bonjour, `fin()` à la fermeture, `timbre` (voix de repli),
   // `passant` : ni mission, ni place retenue (world/passersby.js)
   // ctx.talkTo('patron', { title, emoji, greet, fallback }) → true si ouvert
   ctx.talkTo = (id, opts) => {
-    if (npc && barOpen) { const meme = npc.id === id; close(); if (meme) return true; } // E de nouveau : au revoir
-    if (!state.auth || state.overlayOpen) return false;
+    if (npc && (barOpen || npc.hote)) { const meme = npc.id === id; close(); if (meme && !opts.hote) return true; } // E de nouveau : au revoir
+    if (!state.auth || (state.overlayOpen && !opts.hote)) return false;
     // sans IA, le panneau ne s'ouvre que pour rendre une mission ou jouer
     // une étape de quête à répliques fixes
     const m = ctx.missions?.current();

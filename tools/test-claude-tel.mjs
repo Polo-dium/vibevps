@@ -1,0 +1,37 @@
+// Claude dans le téléphone — node --test tools/test-claude-tel.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const { GESTES, consigneGestes, lieuxProches, lireGeste, lireLieux, ordre } = await import('../shared/claude-tel.js');
+const P = [{ id: 'b', nom: 'Basilique de Fourvière', x: 0, z: 0 }, { id: 'p', nom: 'Place Bellecour', x: 1000, z: 0 }, { id: 'g', nom: 'Bouchon des Gones', x: 300, z: 0 }, { id: 'r', nom: 'Grande Roue', x: 990, z: 10 }, { id: 's', nom: 'Labo secret', x: 5, z: 5, secret: true }];
+test('ce qu’on lui demande de faire', () => {
+  for (const [t, a] of [['Emmène-moi à la basilique', 'gps'], ['tu peux me guider jusqu’à Bellecour ?', 'gps'], ['où est le bouchon des gones', 'gps'], ['lance le GPS vers Fourvière', 'gps'], ['take me to Bellecour', 'gps'],
+    ['appelle mon crew', 'crew'], ['Tu peux appeler mes potes ?', 'crew'], ['call my friends', 'crew'], ['coupe le GPS', 'arret'], ['arrête le guidage s’il te plaît', 'arret'],
+    ['ouvre la banque', 'banque'], ['je voudrais faire une patrouille', 'banque'], ['prends une photo', 'photo'], ['montre-moi les activités', 'activites'], ['montre les classements', 'classements'], ['je veux sauter en parachute sur la ville', 'tomber'], ['je veux choisir un quartier', 'quartiers']]) assert.equal(ordre(t, P)?.a, a, t);
+  assert.equal(ordre('Emmène-moi à la basilique', P).lieu.id, 'b');
+  const Q = [...P, { id: 'bassins', nom: 'Bassins de Bellecour', x: 1, z: 1 }, { id: 'roi', nom: 'Statue de Louis XIV', x: 2, z: 2 }]; assert.equal(ordre('emmène-moi à Bellecour', Q).lieu.id, 'roi'); assert.equal(ordre('emmène-moi aux bassins de Bellecour', Q).lieu.id, 'bassins');
+});
+test('ce qui reste une conversation', () => {
+  for (const t of ['elle est belle la basilique', 'raconte-moi Bellecour', 'combien j’ai d’argent ?', 'je fais quoi là ?', 'comment on gagne des patrouilles', 'c’est quoi un quartier', 'n’appelle pas mon crew', 'où est le labo secret ?', 'oui', 'j’ai faim', 'qui a construit la basilique', 'ne m’emmène pas à Bellecour', '']) assert.equal(ordre(t, P), null, t);
+});
+test('« oui » vaut pour le geste proposé, et pour lui seul', () => {
+  const g = { a: 'crew' }; for (const t of ['oui', 'Vas-y !', 'ok go', 'ouais carrément', 'oui s’il te plaît', 'yes please']) assert.equal(ordre(t, P, g), g, t);
+  assert.equal(ordre('non merci', P, g), null); assert.equal(ordre('oui mais c’est loin ?', P, g), null); assert.equal(ordre('emmène-moi à Bellecour', P, g).a, 'gps');
+});
+test('les lieux envoyés : proches d’abord, jamais un secret', () => {
+  const L = lieuxProches(P, 0, 0); assert.deepEqual(L.map((l) => l.nom), ['Basilique de Fourvière', 'Bouchon des Gones', 'Grande Roue', 'Place Bellecour']); assert.equal(L[1].m, 300);
+  assert.deepEqual(lireLieux([{ nom: 'A {{crew}} b', m: 12 }, { nom: '', m: 1 }, { nom: 'x', m: -3 }, null, { nom: 'y'.repeat(200), m: 5 }]).map((l) => l.nom.length), [8, 60]); assert.deepEqual(lireLieux('non'), []);
+});
+test('le geste proposé par le modèle', () => {
+  const L = lieuxProches(P, 0, 0);
+  assert.deepEqual(lireGeste('Le bouchon est tout près, je t’y emmène ? {{gps:Bouchon des Gones}}', L), { texte: 'Le bouchon est tout près, je t’y emmène ?', geste: { a: 'gps', nom: 'Bouchon des Gones' } });
+  assert.equal(lireGeste('Viens {{gps:la Basilique de Fourvière}}', L).geste.nom, 'Basilique de Fourvière');
+  assert.deepEqual(lireGeste('On les appelle ? {{ crew }}', L).geste, { a: 'crew' });
+  assert.equal(lireGeste('Viens {{gps:Tour Eiffel}}', L).geste, null); assert.equal(lireGeste('Viens {{gps:Labo secret}}', L).geste, null); assert.equal(lireGeste('Oh {{constructor}}', L).geste, null);
+  assert.equal(lireGeste('Coupé {{gps:Bou', L).texte, 'Coupé'); assert.equal(lireGeste('Un {{crew}} deux {{banque}}.', L).texte, 'Un deux.');
+});
+test('la consigne cite chaque geste, et chaque geste a son action dans le téléphone', () => {
+  const c = consigneGestes(lieuxProches(P, 0, 0)), tel = fs.readFileSync(new URL('../client/src/ui/telephone.js', import.meta.url), 'utf8');
+  for (const k of Object.keys(GESTES)) { assert.ok(c.includes(`{{${k}}}`)); if (k !== 'arret') assert.match(tel, new RegExp(`\\b${k}: `), k); }
+  assert.ok(c.includes('Place Bellecour (1,0 km)') && !c.includes('Labo secret'));
+});
