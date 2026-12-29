@@ -1301,6 +1301,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (crouched && !vehicle && !flying) s.cr = 1; // accroupi (champ optionnel)
       // emote (world/emotes.js) : le corps garde le cap du début, seul le regard tourne
       if (state.emote && !vehicle) { s.em = state.emote.em; s.ry = Math.round(state.emote.yaw * 1000) / 1000; }
+      if (state.gesteArme && !vehicle) s.ge = state.gesteArme; // recharge, coup, tour de couteau (weapon.js)
       if (Math.abs(lean) > 0.05) s.ln = Math.round(lean * 10); // penché (champ optionnel)
       if (state.tenue) s.tn = state.tenue; // tenue portée (shared/tenues.js)
       if (state.perkBits) s.pk = state.perkBits; // atouts visibles des autres (arène)
@@ -1313,6 +1314,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           s.vpx = Math.round((vehicle.pitch ?? 0) * 1000) / 1000;
           s.vrz = Math.round((vehicle.roll ?? 0) * 1000) / 1000;
           s.vjet = vehicle.jet ? 1 : vehicle.police ? 3 : vehicle.helico ? 2 : 0; // (2 = Tigre, 3 = hélicoptère de police)
+          if (vehicle.police && vehicle.phareCode) s.vc = vehicle.phareCode; // projecteur et sirène (shared/gestes-reseau.js)
           s.tv = Math.round(performance.now()) % 1000000; // (instant de la mesure : vol régulier chez les autres)
         }
       }

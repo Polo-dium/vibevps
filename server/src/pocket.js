@@ -28,6 +28,7 @@ export const VOIX_POCKET = {
   patron: ['javert', 1], patronne: ['fantine', 0.96], marchand: ['charles', 1.14], marchande: ['cosette', 1.05], bouquiniste: ['charles', 0.96],
   guide: ['estelle', 1], guignol: ['javert', 1.2], conducteur: ['charles', 1.04], supporter: ['javert', 1.12],
   mornant: ['javert', 0.96], brindas: ['javert', 0.92], zita: ['cosette', 1.08],
+  claude: ['estelle', 0.96], // (en attendant son timbre à lui : timbres.js)
 };
 export const NOMS_VOIX = [...new Set(Object.values(VOIX_POCKET).map((v) => v[0]))];
 

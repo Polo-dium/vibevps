@@ -61,17 +61,17 @@ export function poseTour(id, nom, u) {
 }
 
 // où la lame tourne sur l'index, dans le repère du modèle ; le manche ROULE sur le doigt (écart), l'anneau l'enfile
-const CENTRE = { couteau: [0, -0.027 - 0.019, -0.066], papillon: [0, -0.02, -0.066], karambit: ANNEAU };
+export const CENTRE = { couteau: [0, -0.027 - 0.019, -0.066], papillon: [0, -0.02, -0.066], karambit: ANNEAU };
 
 export function createJeu({ son } = {}) {
-  let cur = null, u = 0, K = 0, repos = 0, attente = 2.6, id = null, dernier = '', P = null, coupe = false, prec = 0;
+  let cur = null, u = 0, K = 0, repos = 0, attente = 2.6, id = null, dernier = '', P = null, coupe = false, prec = 0, n = 0;
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();
   const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _u = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _c = new THREE.Vector3(), _pos = new THREE.Vector3(), _x = new THREE.Vector3();
   const etat = { prise: null, apres };
   function rester(L) { // la lame telle qu'elle a été rangée dans son pivot (melee.js)
     L.userData.home ??= { p: L.position.clone(), q: L.quaternion.clone() }; return L.userData.home;
   }
-  function start(nom, pose = id) { if (!TOURS[pose]?.[nom]) return false; id = pose; cur = nom; u = prec = 0; coupe = false; K = 1; return true; }
+  function start(nom, pose = id) { if (!TOURS[pose]?.[nom]) return false; id = pose; cur = nom; n++; u = prec = 0; coupe = false; K = 1; return true; }
   function tirer() { const l = Object.keys(TOURS[id]).filter((n) => !TOURS[id][n].hors && n !== dernier); dernier = l[Math.floor(Math.random() * l.length)]; return start(dernier); }
   /** à chaque image, après la pose de melee.js. `calme` : rien d'autre en cours ; `prise` : GRIPS[id].r */
   function update(dt, arme, pv, prise, calme) {
@@ -124,5 +124,5 @@ export function createJeu({ son } = {}) {
       _q.multiply(H.q); L.position.lerp(_pos, k); L.quaternion.slerp(_q, k);
     }
   }
-  return { update, start, tirer, get actif() { return Boolean(cur); }, get tour() { return cur; } };
+  return { update, start, tirer, get actif() { return Boolean(cur); }, get tour() { return cur; }, get numero() { return n; } };
 }

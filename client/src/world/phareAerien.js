@@ -21,6 +21,7 @@ export function creerPhare(ctx, { portee = 420, ouverture = 0.1, nom = 'phare-po
       let L = Math.min(portee, ctx.worldHit?.(a.copy(o).addScaledVector(d, 2.5), d, portee) ?? portee) + 2.5, mur = L < portee;
       if (d.y < -0.02) for (let s = 4, p = 0; s < L; p = s, s += Math.max(3, s * 0.05)) if (o.y + d.y * s <= H(o.x + d.x * s, o.z + d.z * s)) { let u = p, v = s; for (let i = 0; i < 9; i++) { const m = (u + v) / 2; if (o.y + d.y * m <= H(o.x + d.x * m, o.z + d.z * m)) v = m; else u = m; } L = v; mur = false; break; }
       but.copy(o).addScaledVector(d, L); const h = H(but.x, but.z), R = Math.max(0.8, L * ouverture), pose = L < portee + 2;
+      if (mur && but.y - h < 0.6) mur = false; // (touché au ras du sol : elle se couche au lieu de se dresser)
       if (!mur) n.set(H(but.x - 1.5, but.z) - H(but.x + 1.5, but.z), 3, H(but.x, but.z - 1.5) - H(but.x, but.z + 1.5)).normalize(); else n.copy(d).negate().setY(but.y - h > 0.6 ? 0 : 1).normalize();
       tache.visible = pose; tache.position.copy(but).addScaledVector(n, 0.12); tache.quaternion.setFromUnitVectors(_z, n); const biais = Math.min(2.6, 1 / Math.max(0.36, Math.abs(n.dot(d))));
       // tache étirée dans le sens du faisceau

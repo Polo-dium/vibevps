@@ -9,6 +9,7 @@ import { EN } from '../i18n.js';
 import { IS_TOUCH } from '../player/controls.js';
 import { state } from '../state.js';
 import { GESTES, lieuxProches, ordre } from '../../../shared/claude-tel.js';
+import { PHRASES } from '../../../shared/claude-textes.js';
 import { SUJETS, fiche, sujet } from '../../../shared/aide-jeu.js';
 
 const E = EN ? 1 : 0, T = (fr, en) => (EN ? en : fr);
@@ -17,6 +18,8 @@ const EXEMPLES = [['🧭 Emmène-moi à Bellecour', '🧭 Take me to Bellecour']
 /** tel : { page(), poser(mode), montrer(appli), mode(), appli() } ; faire : { banque(), photo(), … } (un geste absent n'est pas proposé) */
 export function createClaudeTel(ctx, { tel, faire, position }) {
   let propose = null, parti = 0; const ia = () => !!ctx.iaPnj?.() && !!state.age16;
+  // ses phrases toutes faites, dites avec SA voix (public/voix/claude) ; jamais deux fois la même d'affilée
+  const vus = {}, phrase = (k) => { const v = PHRASES[k], i = vus[k] = ((vus[k] ?? Math.floor(Math.random() * v.length)) + 1) % v.length; return { texte: v[i][E], voix: EN ? null : `claude/${k}_${i}`, muet: EN }; };
   const appareil = () => (state.gamepadActive ? 'manette' : IS_TOUCH ? 'tactile' : 'clavier');
   const enLieu = (p) => ({ id: p.id, nom: p.nom, x: p.x, z: p.z, label: `${p.emoji ?? '📍'} ${p.nom}`, m: Math.hypot(p.x - position().x, p.z - position().z) });
   const possible = (o) => !!o && (o.a === 'gps' || o.a === 'arret' || !!faire[o.a]);
@@ -29,21 +32,21 @@ export function createClaudeTel(ctx, { tel, faire, position }) {
   }
   // sans modèle de langue : un lieu, ou la fiche de l'aide
   function repondre(texte) {
-    const o = lire(texte); if (o?.a === 'arret') { const la = !!ctx.guide?.active; executer(o); return { texte: la ? T('C’est coupé.', 'It’s off.') : T('Il n’y a aucun guidage en cours.', 'No guidance is running.'), muet: true }; }
+    const o = lire(texte); if (o?.a === 'arret') { const la = !!ctx.guide?.active; executer(o); return phrase(la ? 'arret' : 'rien'); }
     if (ia()) return null; // (le GPS part aussi, et c'est lui qui le dit : `lieu` ci-dessous)
-    if (o?.a === 'gps') { setTimeout(() => executer(o), 500); return { texte: T(`C’est parti pour ${o.lieu.nom}.`, `Off to ${o.lieu.nom}.`), muet: true }; }
+    if (o?.a === 'gps') { setTimeout(() => executer(o), 500); return phrase('parti'); }
     const s = sujet(texte), f = s && SUJETS[s].aide && fiche(s, { appareil: appareil(), en: EN, touche: (c) => ctx.nomTouche?.(c) ?? c.replace(/^(?:Key|Digit)/, '') });
-    return f ? { texte: T('Voilà ce que j’ai là-dessus :', 'Here’s what I have on that:'), fiche: f, muet: true, libre: true } : null;
+    return f ? { ...phrase('fiche'), fiche: f, libre: true } : null;
   }
-  const joker = () => ({ texte: T('Là, tout de suite, je peux te guider quelque part, appeler ton crew ou t’expliquer le jeu.', 'Right now I can guide you somewhere, call your crew or explain the game.'), muet: true });
+  const joker = () => phrase('joker');
 
   const options = {
-    title: 'Claude', emoji: '💬', passant: true, autonome: true, memoire: true, timbre: 'guide', appareil,
+    title: 'Claude', emoji: '💬', passant: true, autonome: true, memoire: true, timbre: 'claude', appareil,
     hote: () => tel.page(),
     enBarre: (guide) => { parti = 0; if (guide) return; // (la carte arrive : ui/telephone.js, montrerLieu)
       tel.poser(ctx.guide?.active ? 'petit' : 'range'); },
     enPage: () => { tel.montrer('claude'); if (tel.mode() !== 'haut' && tel.mode() !== 'bas') tel.poser('bas'); },
-    salut: () => ({ texte: T('Salut, c’est Claude. Dis-moi où tu veux aller, demande-moi quoi faire, ou pose-moi une question sur le jeu ou sur Lyon.', 'Hi, it’s Claude. Tell me where you want to go, ask me what to do, or ask me about the game or Lyon.') }),
+    salut: () => phrase('salut'),
     repondre, joker,
     // un geste sans réponse à attendre : la conversation se ferme, le téléphone fait
     demande: (t) => { const o = lire(t); return o && faire[o.a] ? () => executer(o) : null; },

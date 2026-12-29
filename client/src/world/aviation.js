@@ -11,6 +11,7 @@ import { creerRafale, OEIL_RAFALE } from './rafale.js';
 import { creerTigre, OEIL_TIGRE, PANIERS } from './tigre.js';
 import { creerHelicoPolice, VUE_POLICE } from './helicoPolice.js';
 import { creerPhare } from './phareAerien.js';
+import { codePhare } from '../../../shared/gestes-reseau.js';
 import { TIGRE } from '../player/volHelico.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { creerSouffle, majSouffle } from '../player/chargeG.js';
@@ -871,7 +872,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
         if (driving) {
           if (car.trigger && !tir0) { sirene = !sirene; tSirene = 0; } tir0 = !!car.trigger; if (sirene && (tSirene -= dt) <= 0) { tSirene = 3.6; audio.siren(bord ? 0.55 : 0.9, 3.6); }
           U.projecteur(oPhare); if (ctx.camera) { pointer(oPhare, avant2); U.viser(avant2); } dirPhare.lerp(avant2, Math.min(1, dt * 7)).normalize(); audio.engineCabine(bord, 1);
-        } else { phareOn = sirene = tir0 = false; } U.gyro = driving && sirene; if (phareOn || phare.k > 0.01) phare.maj(dt, oPhare, dirPhare, phareOn, ctx.env?.night ?? 0);
+        } else { phareOn = sirene = tir0 = false; } U.gyro = driving && sirene; car.phareCode = driving && (phareOn || sirene) ? codePhare(phareOn, sirene, dirPhare) : 0; if (phareOn || phare.k > 0.01) phare.maj(dt, oPhare, dirPhare, phareOn, ctx.env?.night ?? 0);
       }
       if (helico && !police && driving && (tourelle += dt) > 0.1) { tourelle = 0; avant2.copy(_avant); ctx.camera && pointer(_cam2.copy(G).setY(G.y + 1), avant2); U.viser(avant2); audio.engineCabine(bord, 1); }
       if (bord) U.tableau(dt, { phare: phareOn, sirene, cmd: car.cmd, rotor: car.rotor, cap: car.heading, tangage: car.pitch, roulis: car.roll, nuit: ctx.env?.night, q: car.orientation ?? group.quaternion, p: G, vitesse: car.speed, alt, gaz: car.throttle, vel: vraie, tir: car.trigger, bombe: performance.now() - lastBombAt > (helico ? 420 : 3000), regard: ctx.camera?.quaternion, tete: car.tete, G: car.pilote?.G, alerte: car.pilote?.sang < 0.72 && performance.now() % 500 < 320, pois: ctx.pois, avions: ctx.autresAvions?.() });

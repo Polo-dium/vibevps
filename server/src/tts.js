@@ -42,6 +42,7 @@ export const VOICES = {
   mornant: { model: 'fr_FR-tom-medium', lengthScale: 1.08 },
   brindas: { model: 'fr_FR-gilles-low', lengthScale: 1.1 },
   zita: { model: 'fr_FR-siwis-medium', lengthScale: 0.88 },
+  claude: { model: 'fr_FR-siwis-medium', lengthScale: 1.02 },
 };
 export const VOICE_MODELS = [...new Set(Object.values(VOICES).map((v) => v.model))];
 

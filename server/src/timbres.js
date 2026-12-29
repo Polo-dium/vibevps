@@ -11,7 +11,8 @@ import { createHash } from 'node:crypto';
 const COMMIT = 'a45e19bc2a9f563fed2ad2b89e5a2aef6535491e';
 // Le fort des Gones (24/12/2026, branche `voix-fort-clones`) : trois timbres de plus.
 const COMMIT_FORT = '501e0cc4aaf51ac1bc311744fa0dd0080f5cc4e4', DU_FORT = new Set(['mornant', 'brindas', 'zita']);
-const source = (v) => process.env.TIMBRES_SOURCE || `https://raw.githubusercontent.com/Polo-dium/vibevps/${DU_FORT.has(v) ? COMMIT_FORT : COMMIT}`;
+const COMMIT_CLAUDE = '837144eae2586bee64557c86e2267ba075c8ea35'; // Claude dans le téléphone (29/12/2026, branche `voix-clones-claude`)
+const source = (v) => process.env.TIMBRES_SOURCE || `https://raw.githubusercontent.com/Polo-dium/vibevps/${v === 'claude' ? COMMIT_CLAUDE : DU_FORT.has(v) ? COMMIT_FORT : COMMIT}`;
 export const EMPREINTES = {
   patron: '688b63535bc6e41ed6715aca15ab339d86b1cdaf023bb68934796edadf338743',
   patronne: 'a9152bec5f32cdcce4782ba7f88476127bbdbc53d8d5411f935305e424ec46a4',
@@ -25,6 +26,7 @@ export const EMPREINTES = {
   mornant: '7648079e0fd0f06daaf79b99b7b65d0757d7b8518239173bdee7a9214e0ee97c',
   brindas: '12fc3df4cb4fd2b51ca61ee7144646427116eb3244472f27e0fe7364cfa4d5ea',
   zita: 'bf3ae36b0ffcfbc9f96cca13831ac785910b7012a2cd6eec7ffafce5f29ee831',
+  claude: 'df41b423140a93d0fc025efc104a91322f65c43d85a3517443006bca8fd62077',
 };
 
 export function creerTimbres(dossier) {

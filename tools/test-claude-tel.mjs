@@ -35,3 +35,9 @@ test('la consigne cite chaque geste, et chaque geste a son action dans le télé
   for (const k of Object.keys(GESTES)) { assert.ok(c.includes(`{{${k}}}`)); if (k !== 'arret') assert.match(tel, new RegExp(`\\b${k}: `), k); }
   assert.ok(c.includes('Place Bellecour (1,0 km)') && !c.includes('Labo secret'));
 });
+test('ses phrases ont leur voix, à jour, et son timbre existe des deux côtés', async () => {
+  const { TEXTES, PHRASES } = await import('../shared/claude-textes.js'), { createHash } = await import('node:crypto'), { VOIX_POCKET } = await import('../server/src/pocket.js'), { VOICES } = await import('../server/src/tts.js'), { EMPREINTES } = await import('../server/src/timbres.js');
+  const d = new URL('../client/public/voix/claude/', import.meta.url), index = JSON.parse(fs.readFileSync(new URL('index.json', d)));
+  for (const [id, [, t]] of Object.entries(TEXTES)) { assert.equal(index[id]?.h, createHash('sha1').update(t).digest('hex').slice(0, 12), `voix à régénérer : ${id}`); assert.ok(fs.statSync(new URL(`${id}.mp3`, d)).size > 4000, id); }
+  for (const v of Object.values(PHRASES).flat()) assert.ok(v[0] && v[1]); assert.ok(VOIX_POCKET.claude && VOICES.claude && EMPREINTES.claude);
+});

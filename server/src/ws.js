@@ -15,6 +15,7 @@ import { ligneEtat, texteLigne, messageZone } from './etats.js';
 import { soieDe } from './canuts.js';
 import { bijouxDe, sertisDe } from './cristaux.js';
 import { createPatrouilles } from './patrouilles.js';
+import { geValide } from '../../shared/gestes-reseau.js';
 import { emValide } from '../../shared/emotes.js';
 import { tnValide } from '../../shared/tenues.js';
 import { banOf, clientIp, ipHash, rememberIp, filterChat, noteChat, muteOf } from './moderation.js';
@@ -181,7 +182,7 @@ export function setupWs(httpServer) {
         // voiture, `vc` sa teinte — voir client/src/player/enginCodes.js
         me.eq = Math.min(2047, Math.max(0, Math.floor(Number(msg.eq) || 0)));
         me.vt = me.veh === 1 ? Math.min(15, Math.max(0, Math.floor(Number(msg.vt) || 0))) : 0;
-        me.vc = me.veh === 1 ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
+        me.vc = me.veh === 1 || (me.veh === 2 && msg.vjet === 3) ? Math.min(0xffffff, Math.max(0, Math.floor(Number(msg.vc) || 0))) : 0;
         // Enceinte portable : morceau 1..4, 0 = coupée (optionnel, borné).
         // La quatrième piste est le vrai enregistrement de Clair de Lune.
         me.mus = Math.min(14, Math.max(0, Math.floor(Number(msg.mus) || 0))) // 1-4 boucles, 5-14 radios;
@@ -201,6 +202,7 @@ export function setupWs(httpServer) {
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
         me.cr = msg.cr ? 1 : 0; // accroupi (optionnel)
+        me.ge = me.veh ? 0 : geValide(msg.ge); // geste des mains (shared/gestes-reseau.js), optionnel
         me.em = emValide(msg.em); // emote en cours (shared/emotes.js), optionnel
         // atouts visibles des autres (bits : 1 = pied léger, 2 = fantôme) et
         // penché (−1..1 → −10..10), champs optionnels

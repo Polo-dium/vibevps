@@ -16,6 +16,7 @@ import { POMPE, pompeRecul, roquetteEcart, roquetteVisible, tubeLeve } from './g
 import { createBarrelHeat, muzzleOf } from './barrelHeat.js';
 import { aUnModele, balle, habillerArme } from './armesGlb.js';
 import { JOUABLES, createJeu } from './jeuCouteau.js';
+import { COUP, INSPECTE, RECHARGE, TOUR, TOURS_RESEAU, codeGeste } from '../../../shared/gestes-reseau.js';
 import { creerPaire } from './paire.js';
 
 const RELOAD_TIME = 1.6;
@@ -1073,7 +1074,7 @@ export function createWeapon(camera, scene, shootables, {
     }
     RL.prec = -1;
     detenteLachee = false;
-    reloadTotal = reloading;
+    reloadTotal = reloading; geRl++;
     interlude.start(curId);
   }
 
@@ -1334,7 +1335,21 @@ export function createWeapon(camera, scene, shootables, {
     }
   }
 
+  // CE QUE LES AUTRES VOIENT DE NOS MAINS (shared/gestes-reseau.js) : un code tant que le geste dure
+  let geCle = '', geN = 0, geRl = 0;
+  function diffuser() {
+    let cle = '', genre = 0, d = 0; const ak = spec.akimbo && (akimboRl[1] > 0 || akimboRl['-1'] > 0);
+    if (state.weaponEquipped) {
+      if (reloading > 0) { cle = `r${geRl}`; genre = RECHARGE; d = reloadTotal * 10; }
+      else if (ak) { cle = 'a'; genre = RECHARGE; d = Math.max(akimboRlT[1], akimboRlT['-1']) * 10; }
+      else if (spec.melee && meleeAnim.busy) { const c = meleeAnim.coup; cle = `c${c.n}`; genre = COUP; d = c.rang; }
+      else if (jeu.actif && TOURS_RESEAU[curId]) { cle = `t${jeu.numero}`; genre = TOUR; d = TOURS_RESEAU[curId].indexOf(jeu.tour); if (d < 0) cle = ''; }
+      else if (inspectT > 0) { cle = 'i'; genre = INSPECTE; d = INSPECT * 10; }
+    }
+    if (cle !== geCle) { geCle = cle; if (cle) geN = (geN + 1) & 3; state.gesteArme = cle ? codeGeste(genre, d, geN) : 0; }
+  }
   function update(dt, isMoving, move = null) {
+    diffuser();
     if (move) Object.assign(moveState, move);
     if (spec.akimbo && state.weaponEquipped) {
       triggerDown = mouse2 || ext.r;
