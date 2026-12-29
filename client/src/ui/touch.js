@@ -1,3 +1,4 @@
+import { conseilQualite } from './conseilQualite.js';
 import { poserSilhouette } from './silhouettes.js';
 import { tenue } from '../tenues.js';
 import { aLaGuitare } from './instrument.js';
@@ -985,7 +986,7 @@ export function createTouchControls({
       e.preventDefault();
       quality?.set(button.dataset.quality);
       renderSettings();
-      ui.toast(`🖥️ Qualité d’image : ${quality?.label}`);
+      if (quality) conseilQualite(quality.label);
     });
   }
   tap('#tb-fs', () => {
