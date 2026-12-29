@@ -39,7 +39,7 @@ export function createPoliceQuartier(ctx, { net, remotes, controls, quartiers, g
     const poser = (h) => {
       if (a.h) { h.group.position.copy(a.h.group.position); h.group.rotation.copy(a.h.group.rotation); h.group.visible = a.h.group.visible; for (const m of a.h.hitMeshes) { const i = ctx.shootables.indexOf(m); if (i >= 0) ctx.shootables.splice(i, 1); } ctx.scene.remove(a.h.group); } else h.group.visible = false;
       h.group.name = `police-${qui}`; h.group.userData.noTile = h.group.userData.noCull = true; ctx.scene.add(h.group); a.h = h;
-      for (const m of h.hitMeshes) { m.userData.onHit = () => { const t = performance.now(); h.clearTint?.(); if (t - a.touche < 9000) return; a.touche = t; dire('touche', { a }); }; ctx.shootables.push(m); }
+      for (const m of h.hitMeshes) { m.userData.onHit = () => { const t = performance.now(); h.clearTint?.(); ctx.riposte?.delit('agent'); if (t - a.touche < 9000) return; a.touche = t; dire('touche', { a }); }; ctx.shootables.push(m); }
     };
     poser(buildHuman({ shirt: 0x26345c, pants: 0x1c2542, skin: qui === 'M' ? 0xb98660 : 0xe0b592, hair: qui === 'M' ? 0x1a1512 : 0xb08a4e, style: 'casquette', fem: qui === 'T', veste: 0x26345c, jupe: false, barbe: qui === 'M' }));
     a.charger = () => { if (a.pret || !avatarsEnabled()) return; a.pret = true; buildAvatar(MODELES[qui], { exact: true }).then(poser).catch((e) => console.warn('[police]', e?.message ?? e)); };

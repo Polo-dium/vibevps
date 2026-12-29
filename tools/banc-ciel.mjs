@@ -6,7 +6,7 @@ const arg = (n, d) => { const a = process.argv.find((v) => v === `--${n}` || v.s
 const URL = arg('url', 'http://127.0.0.1:3000'), OUT = arg('out', '/tmp/ciel'), t0 = Date.now(); fs.mkdirSync(OUT, { recursive: true }); const dit = (...a) => console.log(`${Math.round((Date.now() - t0) / 1000)} s`, ...a);
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=4096'] });
 const page = await b.newPage({ viewport: { width: 1000, height: 740 }, hasTouch: !!arg('tactile', '') });
-page.on('pageerror', (e) => dit('ERREUR', e.message)); page.on('console', (m) => { if (/alpes|error|THREE|warn/i.test(m.text()) && !/GPU stall|resource/.test(m.text())) dit(m.text().slice(0, 1200)); });
+page.on('pageerror', (e) => dit('ERREUR', e.message)); page.on('console', (m) => { if (/alpes|error|THREE|warn|riposte/i.test(m.text()) && !/GPU stall|resource|toNonIndexed/.test(m.text())) dit(m.text().slice(0, 1200)); });
 await page.addInitScript((p) => { for (const [k, v] of Object.entries({ lyon_quality: p, lyon_quality_manual: '1', lyon_lang: 'fr', lyon_tuto_done: '1' })) localStorage.setItem(k, v); globalThis.__forcePhase = 0.22; }, arg('palier', 'bas'));
 await page.goto(`${URL}/?nocadre&debug&meteo=${arg('meteo', 'clair')}&noclips&${arg('query', '')}`); await page.fill('input[placeholder="Ton pseudo"]', `Ciel${Date.now() % 1e6}`); await page.click('#name-go', { noWaitAfter: true, timeout: 100000 });
 await page.waitForFunction(() => window.__game?.ctx?.voyages, null, { timeout: 300000 }); await page.waitForTimeout(2500); dit('monde prêt');

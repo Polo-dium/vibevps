@@ -241,17 +241,19 @@ export function createUi() {
   // Écran de mort : voile rouge sombre + nom du tueur, disparaît tout seul
   const deathEl = hud.querySelector('#deathscreen');
   let deathTimer = null;
-  function deathScreen(byName, cause) {
+  function deathScreen(byName, cause, riposte = null) { // riposte : { titre, sous } (world/riposte.js)
     deathEl.querySelector('#death-title').textContent = cause === 'curiosite'
       ? '💀 Victime de ta curiosité — la prochaine fois : TAP RACK !'
-      : `💀 Abattu par ${byName}`;
+      : riposte ? riposte.titre : `💀 Abattu par ${byName}`;
+    deathEl.classList.toggle('riposte', !!riposte);
+    if (riposte) { const s = document.createElement('small'); s.textContent = riposte.sous; deathEl.querySelector('#death-title').append(s); }
     deathEl.classList.remove('hidden');
     deathEl.style.opacity = '1';
     clearTimeout(deathTimer);
     deathTimer = setTimeout(() => {
       deathEl.style.opacity = '0';
       setTimeout(() => deathEl.classList.add('hidden'), 450);
-    }, 1600);
+    }, riposte ? 3600 : 1600);
   }
 
   function killBanner(text) {
