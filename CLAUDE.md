@@ -4490,7 +4490,7 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 
 - Tout ce que possèdent les joueurs est dans `server/data/vibevps.db` (SQLite). `server/src/sauvegardeBase.js` en fait une copie par jour pendant que le jeu tourne (fil à part : copie cohérente, contrôlée, compressée) dans `server/data/sauvegardes/` ; garde 14 jours, puis une copie par semaine pendant 8 semaines (tri PUR : `shared/sauvegardeBase.js`). `BASE_SAUVEGARDE=0` coupe. À ne pas confondre avec `shared/sauvegarde.js` (progression d'un joueur dans son navigateur).
 - REMETTRE UNE COPIE : arrêter le jeu, `node tools/restaurer-base.mjs` (liste), puis le même avec le nom de la copie. L'ancienne base est mise de côté.
-- LIMITE : les copies sont sur le MÊME serveur. Elles couvrent une erreur ou une base abîmée, pas la perte du serveur. Elles contiennent les clés de connexion des joueurs : ne jamais les servir ni les verser dans le dépôt (public).
+- LIMITE : ces copies sont sur le MÊME serveur (hors du serveur : « Copies chiffrées de la base sur le Drive »). Elles couvrent une erreur ou une base abîmée, pas la perte du serveur. Elles contiennent les clés de connexion des joueurs : ne jamais les servir ni les verser dans le dépôt (public).
 - Tests : `tools/test-sauvegarde-base.mjs`.
 
 ### L'alerte rouge du fort (29/12/2026, demande de Polo)
@@ -4502,3 +4502,10 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - GYROPHARES : `fGyro` (bati.js) fait tourner deux taches rouges sur les murs, même phase que les faisceaux de `creerGyros` (`TOUR`) ; `uGy` = centre de la salle et pas de répétition (`foyer`, index.js). Seulement alerte pleine (> 0,55) : la veilleuse de l'acte I reste calme. Sirène `hurle` (effets.js) en plus de la corne. NON ÉCOUTÉ ici.
 - `ctx.combat` { controls, weapon, net, ui } (main.js) : pour tout ennemi bâti hors de main.js. Sous la carte de Lyon, le fort parle en repère décalé : positions de tir et traçantes en repère MONDE (`ctx.dehors`), point touché ramené par `ctx.ici`.
 - Banc : `node tools/banc-alerte.mjs [--lyon] [--palier=moyen] [--quoi=tir,vagues,cache,sortie,histoire,mort]` (vraies balles, vagues, fin, histoire intacte, mort).
+
+### Copies chiffrées de la base sur le Drive de Polo (29/12/2026, « prépare, je ferai la manip »)
+
+- `server/src/copiesDrive.js` : après la copie du jour (sauvegardeBase.js), la même part sur Google Drive, CHIFFRÉE. INACTIF tant que `node tools/copies-drive.mjs relier` n'a pas été fait sur le serveur (`server/data/copies-drive.json`, lu à chaque passage : pas de redémarrage). Mode d'emploi pour Polo : `docs/COPIES-DRIVE.md`.
+- `server/src/coffre.js` : X25519 + AES-256-GCM. Le serveur n'a que la clé publique : il ferme, il ne rouvre pas. La clé qui ouvre vient de la PHRASE DE SECOURS, montrée une seule fois, jamais écrite sur le serveur. Ne changer ni le format `VLB1`, ni `SEL`, ni les réglages de scrypt : les anciennes copies deviendraient illisibles.
+- Droit `drive.file` seulement (l'outil ne voit que ses fichiers). Le ménage (mêmes règles que sur le serveur, `aGarder`) ne passe qu'APRÈS contrôle de l'empreinte reçue par Drive. En panne trois jours : avis aux administrateurs en entrant dans le jeu.
+- Tests : `tools/test-copies-drive.mjs` (faux Google, `FAUX_GOOGLE`). Le vrai Drive n'a PAS été essayé d'ici.
