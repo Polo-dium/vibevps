@@ -15,6 +15,7 @@ import { batirPavillon } from './pavillon.js';
 import { buildSaintExupery } from './statue.js';
 import { tickFontaines, panache } from './fontaines.js';
 import { currentSeason } from './seasons.js';
+import { solVecu } from './bellecourSol.js';
 import { PLAN, versPlace } from '../../../shared/bellecour.js';
 
 // teinte du sable (valeurs linéaires) : la gorrhe est rose et poudreuse, le stabilisé du jeu sortait orange vif
@@ -44,9 +45,9 @@ export function buildPlaceBellecour(ctx, realCtx, B, { greens = [], gravier }) {
   // (décalage CONSTANT : avec un facteur de pente, le sol passait devant tout ce qui est posé à plat)
   const cale = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -60 };
   const W = 0.32; // bordure de granit
-  poser(uvMetres(plan(E.u0, E.u1, E.v0, E.v1, 0.03), 6.4), withMatiere(new THREE.MeshLambertMaterial({ map: gravier, color: GORRHE, ...cale }), 'sol', { size: 3.5, bump: 0.55, mix: 0.8, chroma: 0.2 }), 'gorrhe-bellecour');
+  poser(uvMetres(plan(E.u0, E.u1, E.v0, E.v1, 0.03), 6.4), withMatiere(solVecu(new THREE.MeshLambertMaterial({ map: gravier, color: GORRHE, ...cale }), { gorrhe: true }), 'sol', { size: 3.5, bump: 0.55, mix: 0.8, chroma: 0.2 }), 'gorrhe-bellecour');
   const clair = [[B.minX, B.maxX, B.minZ, E.v0 - W], [B.minX, B.maxX, E.v1 + W, B.maxZ], [B.minX, E.u0 - W, E.v0 - W, E.v1 + W], [E.u1 + W, B.maxX, E.v0 - W, E.v1 + W]];
-  poser(uvMetres(mergeGeometries(clair.map((q) => plan(...q, 0.03))), 5), withMatiere(new THREE.MeshLambertMaterial({ color: 0xb3a78c, ...cale }), 'sol', { size: 3, bump: 0.5, mix: 0.85, chroma: 0.15 }), 'promenade-bellecour');
+  poser(uvMetres(mergeGeometries(clair.map((q) => plan(...q, 0.03))), 5), withMatiere(solVecu(new THREE.MeshLambertMaterial({ color: 0xb3a78c, ...cale }), {}), 'sol', { size: 3, bump: 0.5, mix: 0.85, chroma: 0.15 }), 'promenade-bellecour');
   const bord = [[E.u0 - W, E.u1 + W, E.v0 - W, E.v0], [E.u0 - W, E.u1 + W, E.v1, E.v1 + W], [E.u0 - W, E.u0, E.v0, E.v1], [E.u1, E.u1 + W, E.v0, E.v1]];
   poser(mergeGeometries(bord.map((q) => plan(...q, 0.034))), new THREE.MeshLambertMaterial({ color: 0x9b978e, ...cale }), 'bordure-bellecour');
 

@@ -10,6 +10,8 @@ import { dampFloor, rainAmount } from '../world/weather.js';
 const wet = { value: 0 };
 // RONDS DE PLUIE dans les flaques (07/12/2026) : heure et force de l'averse
 const rippleT = { value: 0 }, rippleRain = { value: 0 };
+/** uniformes partagés de la pluie au sol (bellecourSol.js) */
+export const PLUIE_U = { roadWet: wet, roadTime: rippleT, roadRain: rippleRain };
 export const roadWetness = () => wet.value; // (gerbes d'eau des impacts : impacts.js)
 
 // Séchage : monte en ~30 s sous la pluie, sèche en ~4 min

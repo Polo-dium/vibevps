@@ -14,5 +14,7 @@ Scans Poly Haven, licence CC0 (https://polyhaven.com/license), 1K, couleur
 | pierre_*   | sandstone_cracks   |
 | moellons_* | medieval_blocks_02 |
 | ecorce_*   | bark_platanus (relief seul) |
+| neige_n    | snow_field_aerial (R, G = pentes centrées et étirées ; B = nuance) |
+| neigefoulee_n | snow_01 (même rangement : traces de pas du bourg) |
 
 Repli maison (même nom de fichier) : `python3 tools/matieres/gen.py`.
