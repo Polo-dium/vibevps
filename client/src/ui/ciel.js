@@ -25,6 +25,10 @@ export function creerCiel() {
     /** la lente dérive s'arrête en douceur */
     calmer() { const m = getComputedStyle(derive).transform; derive.style.animation = 'none'; derive.style.transform = m; void derive.offsetWidth; derive.style.transition = 'transform 1s ease'; derive.style.transform = 'none'; },
     vers(b, ms = 700) { const a = { ...V }, t0 = performance.now(), moi = ++anim; return new Promise((ok) => { const pas = () => { if (moi !== anim) return ok(false); const u = Math.min(1, (performance.now() - t0) / ms), k = u * u * (3 - 2 * u); V.mpp = a.mpp * (b.mpp / a.mpp) ** k; const kk = Math.abs(b.mpp / a.mpp - 1) < 0.02 ? k : (V.mpp - a.mpp) / (b.mpp - a.mpp); V.cx = a.cx + (b.cx - a.cx) * kk; V.cz = a.cz + (b.cz - a.cz) * kk; poser(); if (u < 1) requestAnimationFrame(pas); else ok(true); }; pas(); }); },
+    /** même mouvement, tenu par le navigateur (transition CSS) : il continue même quand le jeu fige une image */
+    glisser(b, ms, courbe = 'ease-in-out') { anim++; Object.assign(V, b); img.style.transition = `transform ${ms}ms ${courbe}`; void img.offsetWidth; poser(); return new Promise((r) => setTimeout(r, ms)); },
+    /** la photo reste exactement où elle en est, puis on la pose à la main */
+    tenir() { anim++; img.style.transition = 'none'; },
     arreter() { anim++; },
     oter() { anim++; removeEventListener('resize', poser); el.remove(); document.body.classList.remove('au-ciel'); img.src = ''; },
   };

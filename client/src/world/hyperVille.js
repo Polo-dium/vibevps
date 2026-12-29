@@ -116,10 +116,10 @@ function exposer(ctx, o) {
   let ami = null, amiT = 0;
   const pilote = (dt, d) => {
     if (!o.pilote || !avatarsEnabled()) return;
-    if (d < 45 && !ami && age > 7) { ami = { }; buildAvatar(o.pilote).then((a) => { ami.a = a; const g = a.group; g.name = `${o.id}-pilote`; g.userData.noCull = g.userData.noTile = true; ctx.scene.add(g); }).catch(() => {}); }
+    if (d < 45 && !ami && age > 7 && !ctx.arrivee?.enChute) { ami = { }; buildAvatar(o.pilote).then((a) => { ami.a = a; const g = a.group; g.name = `${o.id}-pilote`; g.userData.noCull = g.userData.noTile = true; ctx.scene.add(g); }).catch(() => {}); }
     const g = ami?.a?.group; if (!g) return;
     g.visible = !car && d < 90;
-    if (!g.visible || d > 60) return;
+    if (!g.visible || d > 60 || (!ami.x && ctx.arrivee?.enChute)) return; // (sa première pose coûte cher : pas pendant la chute)
     amiT += dt;
     const c = Math.cos(V.yaw), s = Math.sin(V.yaw), X = V.x + c * 1.75 - s * 0.5, Z = V.z - s * 1.75 - c * 0.5;
     if (!V.box?.corps && !absente && (ami.x !== X || ami.z !== Z)) { ami.x = X; ami.z = Z; g.position.set(X, H(X, Z, V.y), Z); g.userData.baseY = g.position.y; g.rotation.y = V.yaw - 0.5; }
@@ -139,7 +139,8 @@ function exposer(ctx, o) {
     }
     timer -= dt;
     if (timer > 0) return;
-    timer = 0.25;
+    timer = 0.25; if (ctx.arrivee?.enChute) return; // (une voiture qui apparaît = des shaders à compiler : pas en pleine chute)
+    if (ctx.arrivee?.enChoix && age > 1) age = Math.max(age, 8); // (derrière la carte d'arrivée : tout de suite)
     if (absente) { gate.x = gate.z = 1e9; return; }
     gate.x = V.x; gate.z = V.z; gate.y = V.y + 0.9;
     const d = Math.hypot(V.x - p.x, V.z - p.z, V.y - p.y);

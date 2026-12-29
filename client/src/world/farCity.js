@@ -230,9 +230,9 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       if (i >= liste.length) return Promise.resolve();
       const prevRT = renderer.getRenderTarget();
       renderer.setRenderTarget(rts[1 - front], 0);
-      try { compilerLot(renderer, liste.slice(i, i + 300), cams[0], scene, progs); }
+      try { compilerLot(renderer, liste.slice(i, i + 80), cams[0], scene, progs); }
       finally { renderer.setRenderTarget(prevRT); }
-      return new Promise((ok) => setTimeout(ok, 0)).then(() => lot(i + 300));
+      return new Promise((ok) => setTimeout(ok, 0)).then(() => lot(i + 80));
     };
     // sans KHR_parallel_shader_compile, isReady() ne sait pas répondre :
     // rien à attendre (la photo compilera au premier dessin, comme avant)
@@ -298,6 +298,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       }
       return;
     }
+    if (ctx.arrivee?.enChute || ctx.arrivee?.lourd) return; // (on tombe, ou les alentours partent encore à la carte graphique : la photo attendra)
     if (!job) {
       if (!pret) {
         if (!prechauffe) {
@@ -314,7 +315,7 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       return;
     }
     // un quart de face par image ; ni ciel (+Y) ni sol (−Y) : vides
-    if (job.parts !== PARTS && job.n++ % 3) return;
+    if (job.parts !== PARTS && job.n++ % 3 && !ctx.arrivee?.enChoix) return;
     shootFace(rts[1 - front], FACES[job.face], job.p, job.near, job.part, job.parts);
     if (++job.part === job.parts) { job.part = 0; job.face++; }
     if (job.face === FACES.length) {
@@ -354,6 +355,8 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
       if (!enabled && was) { U.uOn.value = 0; lastP = null; job = null; fading = -1; }
     },
     get enabled() { return enabled; },
+    /** la première photo du lieu est en route (carte d'arrivée : on l'attend derrière l'image) */
+    get enCours() { return !!job || (!!prechauffe && !pret); },
     get pret() { return pret; }, // variantes de shader compilées (bancs)
     stats,
     sphere,

@@ -3,7 +3,7 @@
 // la hauteur de la caméra, s'efface sur la VRAIE ville au même cadrage, et on plonge jusqu'à ses pieds. Lieux proposés :
 // Bellecour, son quartier, Bron, le fort, et ceux qu'on a déjà découverts (la ville se mérite). Le point choisi est retenu
 // (`lyon_depart`) et sert aussi de point de retour après une mort en ville (`ctx.pointDepart`).
-import { Color, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, Vector3 } from 'three';
+import { Color, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture, Vector3 } from 'three';
 import { state } from '../state.js';
 import { audio } from '../audio.js';
 import { EN } from '../i18n.js';
@@ -39,8 +39,9 @@ export function lieuDuQuartier(ctx, id) {
   return mieux && md < 700 ? mieux : { x: Q.x, z: Q.z, nom: Q.nom, emoji: '🏴' };
 }
 
-export function createArrivee(ctx, { controls, camera, scene, depart, voyages, trouves, premier = null }) {
+export function createArrivee(ctx, { controls, camera, scene, depart, voyages, trouves, premier = null, renderer = null, prechauffe = null, lointain = null }) {
   let ciel = premier, ouvert = null, passe = 0; const lire = () => { try { return localStorage.getItem('lyon_depart') || 'bellecour'; } catch { return 'bellecour'; } };
+  const lourd = () => { const f = prechauffe?.(); return !!f && !f.fini && !f.prochePret; }; // les alentours ne sont pas encore à la carte graphique : aucun vrai rendu derrière la photo, tout passe par petites tranches
   function points() {
     const L = [{ id: 'bellecour', nom: 'Bellecour', sous: T('le cœur de la ville', 'the heart of the city'), emoji: '📍', x: depart.x, z: depart.z, grand: true, pose: { x: depart.x, z: depart.z, ry: depart.ry } }];
     const crew = ctx.myCrew?.(), lieu = crew && lieuDuQuartier(ctx, crew); if (lieu) L.push({ id: 'quartier', nom: QUARTIER[crew].nom, sous: T('ton quartier', 'your neighbourhood'), emoji: '🏴', x: lieu.x, z: lieu.z, grand: true, teinte: QUARTIER[crew].couleur });
@@ -64,7 +65,7 @@ export function createArrivee(ctx, { controls, camera, scene, depart, voyages, t
     const borner = () => { const v = ciel.vue; v.mpp = Math.max(0.9, Math.min(ciel.couvrir(), v.mpp)); const bx = Math.max(0, ciel.DEMI - (innerWidth / 2) * v.mpp), bz = Math.max(0, ciel.DEMI - (innerHeight / 2) * v.mpp); v.cx = Math.max(-bx, Math.min(bx, v.cx)); v.cz = Math.max(-bz, Math.min(bz, v.cz)); };
     function choisir(P, d = 750) {
       if (part) return; choisi?.el.classList.remove('ok'); choisi?.carte?.classList.remove('ok'); choisi = P; P.el.classList.add('ok'); P.carte?.classList.add('ok'); P.carte?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); go.textContent = T(`🪂 SAUTER — ${P.nom}`, `🪂 JUMP — ${P.nom}`); audio.click?.();
-      if (!P.loin) { const s = sol(P); controls.teleport(s.x, s.y + 0.1, s.z, s.ry); } // la ville s'y prépare pendant qu'on regarde
+      if (!P.loin) { const s = sol(P); controls.teleport(s.x, s.y + 0.1, s.z, s.ry); prechauffe?.()?.viser(s); } // la ville s'y prépare pendant qu'on regarde
       const v = ciel.vue, b = { cx: P.x, cz: P.z, mpp: P.loin ? 4.2 : 2.6 }, sauve = { ...v }; Object.assign(v, b); borner(); const but = { ...v }; Object.assign(v, sauve); ciel.vers(but, d);
     }
     async function sauter() {
@@ -74,30 +75,44 @@ export function createArrivee(ctx, { controls, camera, scene, depart, voyages, t
         go.textContent = T('Le paysage se charge…', 'Loading the landscape…'); el.classList.add('attend'); const avant = controls.position.clone(); const ok = await voyages.aller(P.loin); el.classList.remove('attend');
         if (!ok) { part = false; el.classList.remove('part'); return choisir(L[0]); } dehors = controls.position.distanceTo(avant) > 50 && !ctx.fortDedans?.(controls.position);
       } else { const s = sol(P); controls.teleport(s.x, s.y + 0.05, s.z, s.ry); ctx.pointDepart = { x: s.x, y: s.y + 0.1, z: s.z, ry: s.ry }; }
-      if (dehors) await plonger(P); else await new Promise((r) => { ciel.el.classList.add('fond'); setTimeout(r, 500); });
+      if (dehors) { const o = await preparer(P); await plonger(P, o); } else await new Promise((r) => { ciel.el.classList.add('fond'); setTimeout(r, 500); });
       ecoute.abort(); el.remove(); ciel.oter(); ciel = null; ouvert = null; state.overlayOpen = false; fini(true);
     }
+    // AVANT DE LÂCHER (29/12/2026, Polo : « des freezes jusqu'au saut ») : derrière la photo qui descend toute seule (ciel.glisser),
+    // on attend que les alentours soient à la carte graphique, puis on RÉPÈTE la chute : la vue d'en haut, et les quatre côtés
+    // au sol. Ce qui devait figer une image le fait là, où personne ne le voit. Six secondes au plus.
+    async function preparer(P) {
+      const C = controls.position.clone(), tan = Math.tan((camera.fov * Math.PI) / 360), but = { cx: C.x, cz: C.z, mpp: (2 * HAUT * tan) / innerHeight }, t0 = performance.now(), pf = prechauffe?.(), image = () => new Promise((r) => requestAnimationFrame(() => r()));
+      if (!P.loin) { ciel.glisser({ ...but, mpp: but.mpp + (ciel.vue.mpp - but.mpp) * 0.3 }, 9000, 'cubic-bezier(.12,.75,.3,1)'); pf?.viser(C); } else ciel.el.classList.add('nuage');
+      ouvert.etat = 'attente'; if (lourd()) await new Promise((r) => setTimeout(r, 60));
+      const dire = setTimeout(() => { if (ouvert?.etat === 'attente') { go.textContent = T('On ouvre la trappe…', 'Opening the hatch…'); el.classList.add('attend'); } }, 1100);
+      const oterTapis = P.loin ? null : await tapis(); for (let i = 0; performance.now() - t0 < 6000 && (i < 3 || (!P.loin && (lourd() || lointain?.()?.enCours))); i++) await image();
+      ouvert.etat = 'repetition'; const corps = ctx.hideSelfBody; let k = 0;
+      await new Promise((ok) => { ctx.cameraLibre = (cam) => { const i = k++; if (i < 2) { cam.position.set(C.x, C.y + HAUT, C.z); cam.rotation.set(-Math.PI / 2, 0, 0, 'YXZ'); } else { cam.position.set(C.x, C.y + (i < 6 ? 1.62 : 90), C.z); cam.rotation.set(i < 6 ? 0 : -0.75, controls.yaw + ((i - 2) * Math.PI) / 2, 0, 'YXZ'); } cam.quaternion.setFromEuler(cam.rotation); if (k > 9) ok(); }; });
+      ctx.cameraLibre = null; ctx.hideSelfBody = corps; clearTimeout(dire); el.classList.remove('attend'); ouvert.etat = 'chute'; return oterTapis;
+    }
     // la ville ne se dessine que jusqu'à sa portée : pendant la chute, la même photo est posée à plat DESSOUS, on ne voit pas le bord
-    function tapis() {
-      if (!scene || !ciel.img.naturalWidth) return null; const t = new Texture(ciel.img); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
+    async function tapis() {
+      if (!scene || !ciel.img.naturalWidth) return null; let source = ciel.img; try { source = await createImageBitmap(ciel.img, { imageOrientation: 'flipY' }); } catch { /* l'image elle-même */ } // (décodée hors du fil du jeu)
+      if (!ouvert) return null; const t = new Texture(source); t.flipY = source === ciel.img; t.colorSpace = SRGBColorSpace; t.generateMipmaps = false; t.minFilter = LinearFilter; t.needsUpdate = true; renderer?.initTexture(t);
       const m = new Mesh(new PlaneGeometry(2 * ciel.DEMI, 2 * ciel.DEMI).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: t, color: 0xd8d8d8, fog: false })); m.material.color.lerp(_nuit, Math.min(1, ctx.env?.night ?? 0)); // (de nuit, la même pénombre que la ville)
       m.name = 'tapis-ciel'; m.position.y = -9; m.userData.noCull = true; m.userData.noTile = true; m.frustumCulled = false; scene.add(m);
-      return () => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); t.dispose(); };
+      return () => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); t.dispose(); source.close?.(); };
     }
     // la photo descend jusqu'à la hauteur de la caméra, se dissout sur la vraie ville, et on tombe
-    function plonger(P) {
-      const C = controls.position.clone(), ry = controls.yaw, tour = ((ry + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI, fov0 = camera.fov, oeil = 1.62, tan = Math.tan((fov0 * Math.PI) / 360); let t = 0, n = 0, tombe = 0, oterTapis = P.loin ? null : tapis(); const etat = { h: HAUT }; const corps = ctx.hideSelfBody; ctx.hideSelfBody = true;
+    function plonger(P, oterTapis) {
+      const C = controls.position.clone(), ry = controls.yaw, tour = ((ry + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI, fov0 = camera.fov, oeil = 1.62, tan = Math.tan((fov0 * Math.PI) / 360); let t = 0, n = 0, tombe = 0;  const etat = { h: HAUT }; const corps = ctx.hideSelfBody; ctx.hideSelfBody = true;
       const mpp = (h) => (2 * h * tan) / innerHeight, vise = { cx: C.x, cz: C.z };
       return new Promise((ok) => {
         ctx.cameraLibre = (cam, dt) => {
-          dt = Math.min(dt, 0.05); t += dt; n++; if (t > 1.05 && n > 8) tombe += dt; const u = Math.min(1, Math.max(0, tombe - 0.3) / 2.5), k = u ** 1.35 * (2.35 - 1.35 * u), h = Math.max(oeil, HAUT * (1 - Math.min(1, k)) + oeil); etat.h = h;
+          dt = Math.min(dt, 0.05); t += dt; n++; if (t > 0.8 && n > 5) tombe += dt; const u = Math.min(1, Math.max(0, tombe - 0.3) / 2.5), k = u ** 1.35 * (2.35 - 1.35 * u), h = Math.max(oeil, HAUT * (1 - Math.min(1, k)) + oeil); etat.h = h;
           const p = -Math.PI / 2 * (1 - lisse(0.58, 1, u)); cam.position.set(C.x, C.y + h, C.z); cam.rotation.set(p, tour * lisse(0.12, 0.9, u), 0, 'YXZ'); cam.quaternion.setFromEuler(cam.rotation); cam.fov = fov0 + 15 * Math.sin(Math.PI * Math.min(1, u * 1.08)) * (u < 0.93 ? 1 : (1 - u) / 0.07);
           audio.wind?.(u > 0 && u < 0.97 ? Math.min(1, u * 2.4) : 0);
-          if (tombe > 0) { Object.assign(ciel.vue, vise, { mpp: mpp(h) }); ciel.poser(); ciel.el.style.opacity = String(1 - lisse(0, 0.42, tombe)); }
+          if (tombe > 0) { ciel.tenir(); Object.assign(ciel.vue, vise, { mpp: mpp(h) }); ciel.poser(); ciel.el.style.opacity = String(1 - lisse(0, 0.42, tombe)); }
           if (u > 0.52 && oterTapis) { oterTapis(); oterTapis = null; }
           if (u >= 1) { ctx.cameraLibre = null; ctx.hideSelfBody = corps; audio.wind?.(0); audio.footstep?.(); navigator.vibrate?.(35); ok(); }
         };
-        if (P.loin) { Object.assign(ciel.vue, vise, { mpp: mpp(HAUT) }); ciel.el.classList.add('nuage'); } else ciel.vers({ ...vise, mpp: mpp(HAUT) }, 1000);
+        if (P.loin) { Object.assign(ciel.vue, vise, { mpp: mpp(HAUT) }); ciel.el.classList.add('nuage'); } else ciel.glisser({ ...vise, mpp: mpp(HAUT) }, 780);
       });
     }
     go.onclick = sauter;
@@ -116,5 +131,5 @@ export function createArrivee(ctx, { controls, camera, scene, depart, voyages, t
     const der = lire(); choisir(L.find((p) => p.id === der && !p.loin) ?? L[0], 1600); return promesse;
   }
   // le crew arrive un instant après le monde : son quartier est relu à l'ouverture
-  return { ouvrir, get ouvert() { return ouvert; }, /** la photo cache la ville : une image sur cinq suffit derrière, la carte reste vive et la ville se prépare plus vite */ couvre: () => !!ouvert && !ouvert.part && ciel.el.classList.contains('la') && ++passe % 5 !== 0, get enChoix() { return !!ouvert && !ouvert.part; }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
+  return { ouvrir, get ouvert() { return ouvert; }, /** la photo cache la ville : une image sur cinq suffit derrière, la carte reste vive et la ville se prépare plus vite */ couvre: () => !!ouvert && (ouvert.etat === 'attente' || !ouvert.part) && ciel.el.classList.contains('la') && (++passe % 5 !== 0 || (passe < 1500 && lourd())), /** la chute : rien d'autre ne se prépare pendant ce temps */ get enChute() { return !!ouvert && (ouvert.etat === 'chute' || ouvert.etat === 'repetition'); }, get lourd() { return !!ouvert && ouvert.etat !== 'chute' && ouvert.etat !== 'repetition' && lourd(); }, get enChoix() { return !!ouvert && (!ouvert.part || ouvert.etat === 'attente'); }, solLibre: (x, z, r) => solLibre(ctx, x, z, r) };
 }
