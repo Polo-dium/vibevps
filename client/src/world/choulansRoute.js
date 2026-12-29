@@ -166,7 +166,8 @@ function murCentral(ctx, P, H, M, gba) {
 // ---------- murs
 export function prevoirMurs(ctx, P, H, y0, autreRue, max = 6) { // (max : hauteur ; grandsAxes.js)
   const F = ctx.wallFlat ?? [], G = new Map(), cle = (a, b) => a * 8192 + b; // façades du voisinage, par cases de 12 m
-  for (let k = 0; k + 5 < F.length; k += 6) { const [a, b, c, d] = [F[k], F[k + 1], F[k + 2], F[k + 3]], n = Math.ceil(Math.hypot(c - a, d - b) / 6) || 1; for (let t = 0; t <= n; t++) { const x = a + ((c - a) * t) / n, z = b + ((d - b) * t) / n; if (!P.pres16(x, z)) continue; const q = cle(Math.floor(x / 12), Math.floor(z / 12)); let l = G.get(q); if (!l) G.set(q, l = []); if (l.at(-1) !== k) l.push(k); } }
+  const B = P.boite, E = 26; // (hors de portée de l'axe : toute la ville est dans la liste)
+  for (let k = 0; k + 5 < F.length; k += 6) { if ((F[k] < B[0] - E && F[k + 2] < B[0] - E) || (F[k] > B[1] + E && F[k + 2] > B[1] + E) || (F[k + 1] < B[2] - E && F[k + 3] < B[2] - E) || (F[k + 1] > B[3] + E && F[k + 3] > B[3] + E)) continue; const [a, b, c, d] = [F[k], F[k + 1], F[k + 2], F[k + 3]], n = Math.ceil(Math.hypot(c - a, d - b) / 6) || 1; for (let t = 0; t <= n; t++) { const x = a + ((c - a) * t) / n, z = b + ((d - b) * t) / n; if (!P.pres16(x, z)) continue; const q = cle(Math.floor(x / 12), Math.floor(z / 12)); let l = G.get(q); if (!l) G.set(q, l = []); if (l.at(-1) !== k) l.push(k); } }
   const facade = (x, z) => { let m = 1e9; for (let a = Math.floor(x / 12) - 1; a <= Math.floor(x / 12) + 1; a++) for (let b = Math.floor(z / 12) - 1; b <= Math.floor(z / 12) + 1; b++) for (const k of G.get(cle(a, b)) ?? []) { const ex = F[k + 2] - F[k], ez = F[k + 3] - F[k + 1], t = borne(((x - F[k]) * ex + (z - F[k + 1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); m = Math.min(m, Math.hypot(x - F[k] - ex * t, z - F[k + 1] - ez * t)); } return m; };
   const sortie = [];
   for (const s of [-1, 1]) {
@@ -187,9 +188,16 @@ export function prevoirMurs(ctx, P, H, y0, autreRue, max = 6) { // (max : hauteu
   }
   return sortie;
 }
-export function murs(ctx, P, H, y0, M, nom = 'choulans') {
+export function poserMurs(ctx, { V, C, T }, nom) {
+  const maille = (A, mat, nom) => { if (!A.p.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3)); if (A.u) g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = nom; ctx.scene.add(m); return m; };
+  const pierre = swapMap(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.6, 0.85, 1.7), map: rubbleTexture(), vertexColors: true }), 'moellons', { color: new THREE.Color().setRGB(0.8, 1.3, 2.2) }); // (pierre grise et beige, pas la dorée des jardins)
+  maille(V, pierre, `${nom}-murs`); maille(C, new THREE.MeshLambertMaterial({ color: 0xc9c2b2, vertexColors: true }), `${nom}-couvertines`); maille(T, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), `${nom}-talus`);
+}
+export const sacDeMurs = () => ({ V: { p: [], u: [], c: [] }, C: { p: [], c: [] }, T: { p: [], c: [] } });
+/** `sac` : plusieurs rues versent leurs murs au même endroit, à poser d'un coup par `poserMurs` */
+export function murs(ctx, P, H, y0, M, nom = 'choulans', sac = null) {
   const cle = (a, b) => a * 8192 + b;
-  const V = { p: [], u: [], c: [] }, C = { p: [], c: [] }, T = { p: [], c: [] }, zones = []; let n = 0; const long = { mur: 0, parapet: 0, muret: 0 };
+  const { V, C, T } = sac ?? sacDeMurs(), zones = []; let n = 0; const long = { mur: 0, parapet: 0, muret: 0 };
   const EPAIS = 0.5;
   for (const [k0, s] of [[0, -1], [1, 1]]) {
     const { off, sorte: S2, haut: L2 } = M[k0];
@@ -232,9 +240,7 @@ export function murs(ctx, P, H, y0, M, nom = 'choulans') {
       for (let i = 0; i + 1 < pts.length; i += 2) { const A = pts[i], B = pts[Math.min(pts.length - 1, i + 2)], m = 0.25, seg = [A.x + A.nx * m, A.z + A.nz * m, B.x + B.nx * m, B.z + B.nz * m]; n++; ctx.colliders.push({ minX: Math.min(seg[0], seg[2]) - 0.3, maxX: Math.max(seg[0], seg[2]) + 0.3, minZ: Math.min(seg[1], seg[3]) - 0.3, maxZ: Math.max(seg[1], seg[3]) + 0.3, minY: Math.min(A.pied, B.pied), maxY: Math.min(A.top, B.top) + 0.12, seg }); }
     }
   }
-  const maille = (A, mat, nom) => { if (!A.p.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3)); if (A.u) g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = nom; ctx.scene.add(m); return m; };
-  const pierre = swapMap(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.6, 0.85, 1.7), map: rubbleTexture(), vertexColors: true }), 'moellons', { color: new THREE.Color().setRGB(0.8, 1.3, 2.2) }); // (pierre grise et beige, pas la dorée des jardins)
-  maille(V, pierre, `${nom}-murs`); maille(C, new THREE.MeshLambertMaterial({ color: 0xc9c2b2, vertexColors: true }), `${nom}-couvertines`); maille(T, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), `${nom}-talus`);
+  if (!sac) poserMurs(ctx, { V, C, T }, nom);
   // ni haie, ni arbre, ni clôture de jardin sur la chaussée ou contre les murs
   const Z = new Map(); for (let k = 0; k < zones.length; k += 2) { const q = cle(Math.floor(zones[k] / 6), Math.floor(zones[k + 1] / 6)); let l = Z.get(q); if (!l) Z.set(q, l = []); l.push(zones[k], zones[k + 1]); }
   const presMur = (x, z) => { for (let a = Math.floor(x / 6) - 1; a <= Math.floor(x / 6) + 1; a++) for (let b = Math.floor(z / 6) - 1; b <= Math.floor(z / 6) + 1; b++) { const l = Z.get(cle(a, b)); if (l) for (let k = 0; k < l.length; k += 2) if ((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < 12) return true; } return false; };
