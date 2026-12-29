@@ -4474,3 +4474,10 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - CHEZ CELUI QUI REGARDE : `world/gestesDistants.js` joue le mouvement (mêmes poses que `melee.js` et `jeuCouteau.js`) et rend à l'avatar un décalage et une rotation de l'arme, plus la place de la main gauche (`gesteArme`, `poseArmed`). Chargeur masqué pendant qu'il est à la ceinture ; tours de couteau à moins de 30 m. Les armes blanches sont tenues par le manche, doigts fermés, dressées comme à la 1re personne. Au palier Bas (humains sculptés) : le bras bouge, sans détail. Les bots n'envoient pas de geste.
 - PROJECTEUR ET SIRÈNE de l'hélicoptère de police : dans `vc` (libre en vol), `codePhare` / `lirePhare` ; remotes.js crée le faisceau (`phareAerien.js`) chez chacun. Une tache touchée au ras du sol se couche (elle se dressait comme un mur).
 - Bancs : `client/banc-gestes-distants.html` (`planche(arme, code, instants)`), tests `tools/test-gestes-reseau.mjs`.
+
+### Sauvegarde de la base (29/12/2026, demande de Polo)
+
+- Tout ce que possèdent les joueurs est dans `server/data/vibevps.db` (SQLite). `server/src/sauvegardeBase.js` en fait une copie par jour pendant que le jeu tourne (fil à part : copie cohérente, contrôlée, compressée) dans `server/data/sauvegardes/` ; garde 14 jours, puis une copie par semaine pendant 8 semaines (tri PUR : `shared/sauvegardeBase.js`). `BASE_SAUVEGARDE=0` coupe. À ne pas confondre avec `shared/sauvegarde.js` (progression d'un joueur dans son navigateur).
+- REMETTRE UNE COPIE : arrêter le jeu, `node tools/restaurer-base.mjs` (liste), puis le même avec le nom de la copie. L'ancienne base est mise de côté.
+- LIMITE : les copies sont sur le MÊME serveur. Elles couvrent une erreur ou une base abîmée, pas la perte du serveur. Elles contiennent les clés de connexion des joueurs : ne jamais les servir ni les verser dans le dépôt (public).
+- Tests : `tools/test-sauvegarde-base.mjs`.

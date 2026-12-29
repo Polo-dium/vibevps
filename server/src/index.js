@@ -11,6 +11,7 @@ import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
 import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES, startAlpesAutoUpdate } from './osmUpdate.js';
 import { creerAlpes } from './alpes.js';
+import { demarrerSauvegardes } from './sauvegardeBase.js';
 import { envoyerGz } from './fichiersGz.js';
 import { startVoixAutoInstall, ttsAvailable } from './tts.js';
 import { startWhisperAutoInstall, sttAvailable } from './stt.js';
@@ -42,6 +43,7 @@ app.get('/og-image.png', (req, res) => {
 
 const distDir = path.join(__dirname, '..', '..', 'client', 'dist');
 const publicOsm = path.join(__dirname, '..', '..', 'client', 'public', 'lyon-osm.json');
+demarrerSauvegardes(); // une copie de la base par jour (sauvegardeBase.js)
 startOsmAutoUpdate(publicOsm); // dernière carte publiée par la GitHub Action
 const dataToits = path.join(__dirname, '..', 'data', 'toits.bin');
 startToitsAutoUpdate(dataToits); // vrais toits refaits pour cette carte (action toits.yml)
