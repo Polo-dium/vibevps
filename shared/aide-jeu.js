@@ -61,6 +61,7 @@ export const ficheComplete = (appareil) => Object.keys(SUJETS).filter((k) => SUJ
 /** un lieu de la carte cité dans la question (« où est la basilique ? ») ; pois = [{ id, nom, x, z }] */
 export function lieuCite(texte, pois = []) {
   const t = ` ${aplatir(texte)} `; let mieux = null, score = 0;
+  if (/ bellecour /.test(t) && !/ (?:bassins?|fontaines?|chamonix|course) /.test(t)) { const roi = pois.find((p) => p.id === 'roi'); if (roi) return roi; } // (« Bellecour » tout court : le milieu de la place)
   for (const p of pois) {
     const mots = aplatir(p.nom).split(' ').filter((m) => m.length > 3 && !VIDES.has(m)), n = mots.filter((m) => t.includes(` ${m} `)).reduce((s, m) => s + m.length, 0), k = mots.length ? n / mots.join('').length : 0;
     if (n >= 5 && n + k * 4 > score) { score = n + k * 4; mieux = p; }

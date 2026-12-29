@@ -689,7 +689,7 @@ api.post('/npc/talk', auth, async (req, res) => {
   const scene = req.body?.scene ?? {};
   try {
     const out = await npcTalk(req.player, String(req.body?.npc ?? ''), req.body?.message, {
-      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, table: scene.table, appareil: scene.appareil, lieu: scene.lieu, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
+      nuit: scene.nuit === true, pluie: scene.pluie === true, x: scene.x, z: scene.z, table: scene.table, appareil: scene.appareil, lieu: scene.lieu, lieux: scene.lieux, argent: scene.argent, gps: scene.gps, lang: req.body?.lang === 'en' ? 'en' : 'fr', visage: req.body?.visage === true,
       micro: req.body?.micro === true, autres: req.body?.autres, // phrase dite au micro (shared/micro.js)
     });
     res.json(out);

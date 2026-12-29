@@ -241,7 +241,7 @@ La base du Mont Thou est une installation de fiction, située dans une version r
   - _Un Glock_ semi-automatique (modèle à venir de Polo), chargeur long chez l'armurier.
   - _Métiers_ : taxi (client et chauffeur), ambulance, pompiers avec de vrais feux à éteindre ; missions de gang (reprendre les tags des autres).
   - _La moissonneuse_ : passer dans les blés en ligne droite, juste pour le plaisir. Pas prioritaire.
-  - _Claude dans le téléphone du jeu_ : on lui parle comme à un habitant, il guide, lance le GPS, appelle le crew. Même mécanique que les PNJ.
+  - _Claude dans le téléphone du jeu_ : on lui parle comme à un habitant, il guide, lance le GPS, appelle le crew. Même mécanique que les PNJ. **Fait le 29/12/2026** (à essayer sur la tablette).
 - **Deux clips** : un trailer d'une minute, « la ville qui te parle », et un clip à part « avant / après » de la première carte à aujourd'hui, pour les réseaux et paulboutarin.com.
 
 ## Méthode de décision

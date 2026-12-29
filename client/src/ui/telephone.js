@@ -4,6 +4,7 @@
 //   verre. Mains prises (arme, volant, vol, arène) : la même page, à plat sur l'écran, sans l'objet.
 // Applications : la carte (ui/map.js, déplacée ici), le crew (qui est en ligne, où, l'appeler), des raccourcis. Appels :
 // sonnerie par le serveur (server/src/telephone.js), voix par player/voice.js, « Rejoindre » = GPS vers quelqu'un qui bouge.
+import { createClaudeTel } from './claudeTel.js';
 import './telephone.css';
 import * as net from '../net.js';
 import { state } from '../state.js';
@@ -13,26 +14,26 @@ import { EQ_TELEPHONE } from '../player/enginCodes.js';
 import { QUARTIER, quartierAt } from '../../../shared/quartiers.js';
 import { duree, lieuDemande, memeMonde, metres } from '../../../shared/telephone.js';
 
-const SILENCE = 'lyon_tel_silence', APPLIS = { accueil: 'Accueil', carte: 'Carte', crew: 'Mon crew' };
+const SILENCE = 'lyon_tel_silence', APPLIS = { accueil: 'Accueil', carte: 'Carte', crew: 'Mon crew', claude: 'Claude' };
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function createTelephone(ctx, { camera, controls, carte, voice, getPos, colorOf, toast, raccourcis = [], occupe = () => false, isTouch = false }) {
   const tel = creerPliable(camera); let mode = 'range', appli = 'accueil', appel = null, entrant = null, en3d = false, membres = null, plat = false;
   const grand = el(`<div id="tel" class="tel hidden"><header><button data-a="accueil" aria-label="Accueil">⌂</button><time data-noi18n></time><b class="tel-titre"></b><button class="tel-pose" aria-label="Baisser ou lever le téléphone"></button><button data-a="fermer" aria-label="Ranger le téléphone">✕</button></header>
-    <section class="tel-appel hidden"></section><main><div class="tel-app" data-app="accueil"><div class="tel-grille"></div></div><div class="tel-app" data-app="carte"></div><div class="tel-app" data-app="crew"></div></main></div>`);
+    <section class="tel-appel hidden"></section><main><div class="tel-app" data-app="accueil"><div class="tel-grille"></div></div><div class="tel-app" data-app="carte"></div><div class="tel-app" data-app="crew"></div><div class="tel-app" data-app="claude"></div></main></div>`);
   const mini = el('<div id="tel-mini" class="tel hidden"><header><time data-noi18n></time><button data-a="ouvrir" aria-label="Ouvrir en grand">⤢</button><button data-a="fermer" aria-label="Ranger le téléphone">✕</button></header><section class="tel-appel hidden"></section><main class="tel-gps"></main></div>');
   document.body.append(grand, mini);
   const $ = (q, r = grand) => r.querySelector(q), page = (a) => $(`.tel-app[data-app="${a}"]`), silencieux = () => { try { return localStorage.getItem(SILENCE) === '1'; } catch { return false; } };
 
   // ---------- accueil ----------
-  const icones = [{ emoji: '🗺️', nom: 'Carte', run: () => montrer('carte') }, { emoji: '📞', nom: 'Mon crew', run: () => montrer('crew') }, { emoji: '🎟️', nom: 'Activités', run: () => { montrer('carte'); carte.activites(); } }, ...raccourcis.map((r) => ({ ...r, run: () => { poser('range'); setTimeout(r.run, 60); } }))];
+  const icones = [{ emoji: '💬', nom: 'Claude', run: () => montrer('claude') }, { emoji: '🗺️', nom: 'Carte', run: () => montrer('carte') }, { emoji: '📞', nom: 'Mon crew', run: () => montrer('crew') }, { emoji: '🎟️', nom: 'Activités', run: () => { montrer('carte'); carte.activites(); } }, ...raccourcis.map((r) => ({ ...r, run: () => { poser('range'); setTimeout(r.run, 60); } }))];
   for (const i of icones) { const b = el(`<button><i>${i.emoji}</i><span></span></button>`); b.lastChild.textContent = i.nom; b.onclick = i.run; $('.tel-grille').append(b); }
 
   // ---------- pages ----------
   function montrer(a) {
     if (a !== 'carte') carte.ouvrir(false); appli = a; for (const p of grand.querySelectorAll('.tel-app')) p.classList.toggle('on', p.dataset.app === a);
-    $('.tel-titre').textContent = APPLIS[a]; if (a === 'carte') carte.ouvrir(true, page('carte')); if (a === 'crew') { demander(); crew(); }
+    $('.tel-titre').textContent = APPLIS[a]; if (a === 'carte') carte.ouvrir(true, page('carte')); if (a === 'crew') { demander(); crew(); } if (a === 'claude') claude.page();
   }
   // ---------- tenue ----------
   const aGps = () => !!mini.querySelector('#guide-hud'), utile = () => aGps() || appel || entrant;
@@ -144,6 +145,11 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
   }, true);
   addEventListener('keyup', (e) => { if (e.code !== 'Digit7' || !tenu) return; clearTimeout(tenu); tenu = 0; poser(mode === 'haut' ? 'bas' : 'haut'); }, true);
 
+  // Claude (ui/claudeTel.js) : sa page, et ce qu'il sait ouvrir d'ici
+  const ouvrirApp = (nom) => { const x = raccourcis.find((q) => q.nom === nom); return x && (() => { poser('range'); setTimeout(x.run, 60); }); };
+  const faire = Object.fromEntries(Object.entries({ banque: ouvrirApp('Banque'), photo: ouvrirApp('Photo'), quartiers: ouvrirApp('Quartiers'), tomber: ouvrirApp('Où tomber ?'), classements: ouvrirApp('Classements'), activites: () => { if (mode !== 'haut') poser('haut'); montrer('carte'); carte.activites(); }, crew: () => { if (mode === 'range') { appli = 'crew'; poser('bas'); } else montrer('crew'); appeler('crew'); } }).filter(([, f]) => f));
+  const claude = createClaudeTel(ctx, { faire, position: () => controls.position, tel: { page: () => page('claude'), poser, montrer, mode: () => mode, appli: () => appli } });
+
   let t1 = 0;
   ctx.updatables.push((dt) => {
     if (mode === 'range' && !entrant && P.cy > innerHeight * 1.3) { if (tel.visible) { tel.visible = false; en3d = false; grand.classList.add('hidden'); mini.classList.add('hidden'); } if (state.telEq) state.telEq = 0; return; }
@@ -168,7 +174,7 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
     /** un passant montre un endroit sur ton téléphone : il s'ouvre bas, la carte glisse, l'épingle tombe, le GPS part */
     lieuDemande: (texte) => { const p = lieuDemande(texte, ctx.pois ?? []); return p && { id: p.id, nom: p.nom, x: p.x, z: p.z, label: `${p.emoji ?? '📍'} ${p.nom}`, m: Math.hypot(p.x - controls.position.x, p.z - controls.position.z) }; },
     async montrerLieu(L) {
-      if (mode !== 'haut') { appli = 'carte'; if (mode === 'bas') montrer('carte'); else poser('bas'); } await new Promise((r) => setTimeout(r, 700)); if (!carte.open) return;
+      if (mode !== 'haut') { appli = 'carte'; if (mode === 'bas') montrer('carte'); else poser('bas'); } else if (appli === 'claude') { montrer('carte'); poser('bas'); } await new Promise((r) => setTimeout(r, 700)); if (!carte.open) return;
       if (!await carte.voler({ x: L.x, z: L.z, label: L.label, gpsId: `poi:${L.id}` })) return; await new Promise((r) => setTimeout(r, 1500)); if (mode === 'range' || !carte.open || ctx.voyages?.vers(L.x, L.z)) return;
       ctx.guide?.go({ x: L.x, z: L.z, label: L.nom, phone: true }); toast(`🧭 Guidage : ${L.label}`); poser('petit');
     },
