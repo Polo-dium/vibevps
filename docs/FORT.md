@@ -19,6 +19,7 @@ au centre l'ascenseur de verre, jusqu'à la boule radar.
 | `appeler('monte' \| 'verre', y)` | envoie un ascenseur (`YA`, `YB`, `YR` de plan.js) |
 | `lumiere('commande', [r, g, b])` / `lumiere('commande', null)` | éclairage d'une salle (1 = normal, 0 = noir) |
 | `alarme(true, { sirene })` / `alarme(false)` | lumière rouge, gyrophares, sirène |
+| `rouge` | l’alerte rouge quand on tire sur la garde (`alerte.js`) : ne part jamais pendant une scène ou une mission ; `rouge.actif`, `rouge.finir()` |
 | `ecran.titre`, `ecran.lignes`, `echos` | mur-écran ; un écho = `[x, z, nom, couleur]` en coordonnées du monde |
 | `aller('hangar')` | place le joueur à un repère |
 | `sur(événement, f)` | `salle`, `parler`, `refus`, `ascenseur`, `porte`, `caillou`, `alarme`, `longue-vue`, `piece`, `histoire` |

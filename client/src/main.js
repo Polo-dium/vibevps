@@ -2983,7 +2983,7 @@ async function boot() {
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
         : ctx.repriseMission?.() ?? ctx.villeSpawn ?? ctx.pointDepart ?? spawnPoint(ctx.map?.k ?? 1);
-      const riposte = ctx.riposte?.mort(msg.byName); // (avant : la bagarre sait encore qui frappait)
+      const riposte = ctx.riposte?.mort(msg.byName) ?? ctx.fort?.rouge?.mort(msg.byName); // (avant : la bagarre sait encore qui frappait)
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {
@@ -3049,6 +3049,7 @@ async function boot() {
   const quartiers = createQuartiersWar(ctx, { net, ui, controls });
   ctx.quartiers = quartiers;
   try { ctx.policeQuartier = createPoliceQuartier(ctx, { net, remotes, controls, quartiers, getMyId: () => myNetId, tracer: (a, b) => weapon.fx.spawnTracer(a, b) }); } catch (e) { console.warn('[police de quartier]', e); }
+  ctx.combat = { controls, weapon, net, ui }; // (la garde du fort : world/fort/alerte.js)
   // tirer sur les passants réveille la ville (world/riposte.js)
   try { createRiposte(ctx, { controls, weapon, net, ui }); } catch (e) { console.warn('[riposte]', e); }
   // « Aujourd'hui à Lyon » : fêtes du jour et météo, une fois à l'arrivée

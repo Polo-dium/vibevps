@@ -1,0 +1,9 @@
+/* L'alerte rouge du fort (world/fort/alerte.js) */
+#alerte-hud { position: fixed; top: 170px; left: 50%; transform: translate(-50%, -10px); z-index: 30; display: flex; gap: 10px; align-items: center; padding: 6px 14px; border-radius: 12px; background: rgba(40, 4, 6, 0.62); box-shadow: 0 0 0 1px rgba(255, 90, 70, 0.55); color: #ffe9e4; font: 600 14px/1.2 system-ui, sans-serif; opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; white-space: nowrap; }
+#alerte-hud.on { opacity: 1; transform: translate(-50%, 0); }
+#alerte-hud b { letter-spacing: 0.08em; }
+#alerte-hud span { opacity: 0.85; font-weight: 500; }
+#alerte-hud i { width: 12px; height: 12px; border-radius: 50%; background: #ff3b26; box-shadow: 0 0 10px 2px rgba(255, 60, 40, 0.8); animation: alerte-bat 0.75s ease-in-out infinite alternate; }
+#alerte-hud.cherche i { animation-duration: 0.3s; }
+@keyframes alerte-bat { from { opacity: 0.25; } to { opacity: 1; } }
+@media (max-height: 460px) { #alerte-hud { top: 104px; padding: 4px 10px; font-size: 12px; } }

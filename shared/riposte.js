@@ -87,7 +87,7 @@ export const TIR = {
 };
 /** probabilité qu'une balle porte : distance, course du joueur, accroupi, au volant */
 export function chance(arme, d, { vitesse = 0, accroupi = false, auVolant = false } = {}) {
-  const T = TIR[arme]; if (!T || d > T.portee) return 0;
+  const T = typeof arme === 'string' ? TIR[arme] : arme; if (!T || d > T.portee) return 0; // (ou une arme décrite : fort/alerteRegles.js)
   let p = T.juste * (1 - 0.75 * (d / T.portee)); p *= 1 - 0.55 * Math.min(1, vitesse / 7); if (accroupi) p *= 0.75; if (auVolant) p *= 0.5; return Math.max(0.02, p);
 }
 
