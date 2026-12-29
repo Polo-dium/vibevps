@@ -393,6 +393,16 @@ async function boot() {
   renderer.shadowMap.enabled = SHADOWS;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.querySelector('#app').appendChild(renderer.domElement);
+  { // CARTE GRAPHIQUE PERDUE PUIS RENDUE (Android la tue quand l'onglet passe derrière une autre appli) : three renvoie géométries et textures,
+    // toiles.js a gardé les images peintes ; restent les images CALCULÉES une seule fois par la carte graphique, à refaire (ciel des reflets,
+    // ombres de ville, photo du lointain). Un voile couvre les premières images, le temps que tout reparte. Banc : banc-vues.mjs --perte.
+    let voile = null; const lever = () => { voile?.remove(); voile = null; };
+    renderer.domElement.addEventListener('webglcontextlost', () => { if (voile) return; voile = document.createElement('div'); voile.style.cssText = 'position:fixed;inset:0;z-index:55;display:grid;place-items:center;background:#0a0e16;color:#e8f1ff;font:600 18px/1.5 system-ui,sans-serif;text-align:center;pointer-events:none'; voile.textContent = 'Le jeu était en pause : je remets la ville en place…'; document.body.appendChild(voile); });
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      for (const f of [() => envMap.oublier(), () => ctx.cityShadows?.oublier(), () => farCity?.oublier(), () => window.dispatchEvent(new Event('lyon:gpu-rendu'))]) try { f(); } catch { /* (pendant le chargement : pas encore là) */ }
+      let n = 0; const t0 = performance.now(), suivre = () => { if (++n > 12 || performance.now() - t0 > 15000) lever(); else requestAnimationFrame(suivre); }; requestAnimationFrame(suivre);
+    });
+  }
 
   const scene = new THREE.Scene();
   const skyColor = 0xdce6ee; // couleur de l'horizon (raccord avec le dôme)
@@ -3466,7 +3476,8 @@ async function boot() {
     // sur la radiocommande — on pilote depuis le corps du joueur.
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
-    arms.setVisible((!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.telephone?.en3d && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    // (à bord du Rafale, c'est le corps du pilote qui tient les commandes : world/piloteBord.js)
+    arms.setVisible(!(ctx.armsHold?.corps && controls.vehicle?.plane) && (!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.telephone?.en3d && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)

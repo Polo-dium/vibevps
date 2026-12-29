@@ -104,7 +104,7 @@ export function createEjection(ctx, { scene, camera, controls, audio, ui }) {
       const tire = lisse(TEMPS.poignee, TEMPS.tire, t); g.userData.poignee?.(tire);
       if (E.dedans) { // les mains vont des commandes à la poignée
         g.updateMatrix(); g.updateMatrixWorld(true); const k = lisse(0, TEMPS.poignee, t), M = ctx.armsHold ?? g.userData.mains?.(); if (M) { const P = (E.prises ??= { l: [...M.l], r: [...M.r], axe: [1, 0, 0], axeR: [1, 0, 0] });
-          for (const [c, x] of [['l', -0.034], ['r', 0.034]]) { local(g, POIGNEE[0] + x, POIGNEE[1] + 0.055 + 0.07 * tire, POIGNEE[2] + 0.05 * tire, v1); P[c] = v2.fromArray(M[c]).lerp(v1, k).toArray(); } v1.set(1, 0, 0).transformDirection(g.matrixWorld).toArray(P.axe); P.axeR = P.axe; ctx.armsHold = P; }
+          for (const [c, x] of [['l', -0.034], ['r', 0.034]]) { local(g, POIGNEE[0] + x, POIGNEE[1] + 0.055 + 0.07 * tire, POIGNEE[2] + 0.05 * tire, v1); P[c] = v2.fromArray(M[c]).lerp(v1, k).toArray(); } v1.set(1, 0, 0).transformDirection(g.matrixWorld).toArray(P.axe); P.axeR = P.axe; P.corps = !!g.userData.corps?.(); if (P.corps) g.userData.tenir(P); ctx.armsHold = P; }
       }
       if (passe(TEMPS.tire)) { audio?.crash?.({ k: 2.5 }); if (E.dedans) E.car.regard = { yaw: 0, pitch: 0.30 }; }
       if (passe(TEMPS.verriere)) { O.phase = 'verriere'; detacherVerriere(); }

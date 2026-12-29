@@ -203,9 +203,9 @@ export function creerRafale({ repli = null } = {}) {
   // OCCUPÉ, VU DE DEHORS : la verrière peinte s'efface, on voit le poste et le pilote à travers le verre (piloteBord.js)
   function vitrer(on, dt) {
     if (on && !cockpit) { cockpit = creerCockpit(OEIL_RAFALE); cockpit.groupe.visible = false; corps.add(cockpit.groupe); }
-    if (on && !homme) { const P = cockpit.prises; homme = piloteAuPoste(corps, OEIL_RAFALE, { l: P.l.map((v, i) => v + [OEIL_RAFALE.x, OEIL_RAFALE.y, OEIL_RAFALE.z][i]), r: P.r.map((v, i) => v + [OEIL_RAFALE.x, OEIL_RAFALE.y, OEIL_RAFALE.z][i]) }); }
+    if ((on || bord) && !homme && cockpit) { const P = cockpit.prises; homme = piloteAuPoste(corps, OEIL_RAFALE, { l: P.l.map((v, i) => v + [OEIL_RAFALE.x, OEIL_RAFALE.y, OEIL_RAFALE.z][i]), r: P.r.map((v, i) => v + [OEIL_RAFALE.x, OEIL_RAFALE.y, OEIL_RAFALE.z][i]) }, { bord: { prise: 0.7, l: [OEIL_RAFALE.x - 0.39, OEIL_RAFALE.y - 0.585, OEIL_RAFALE.z - 0.37, 0.05, -0.35, -1, 1, 0, 0], r: [OEIL_RAFALE.x + 0.44, OEIL_RAFALE.y - 0.585, OEIL_RAFALE.z - 0.40, -0.6, -0.12, -0.8, 0, 1, 0], hanche: [0, -0.67, 0.07], dos: -0.2, taille: 1.06, pieds: { l: [-0.12, -0.82, -0.74], r: [0.12, -0.82, -0.74] } } }); }
     if (vitre !== on) { vitre = on; maj(); } else if (on && !dedans.value) maj();
-    if (homme) { homme.groupe.visible = vitre && !bord && !ouvert && dedans.value > 0.5; homme.maj(dt); }
+    if (homme) { homme.aBord(bord); if (bord && cockpit?.pret) homme.ecart = cockpit.ecarts(); homme.groupe.visible = (vitre || bord) && !ouvert && dedans.value > 0.5; homme.maj(dt); }
     if (dedans.value > 1.5 && cockpit?.pret) { if (!borne) { borne = { on: { value: 1 }, inv: { value: new THREE.Matrix4() } }; borner(cockpit.groupe, borne, DEHORS, 'rafale'); } corps.updateWorldMatrix(true, false); borne.inv.value.copy(corps.matrixWorld).invert(); }
   }
   // (appelé dès qu'on pilote, même en vue de poursuite : le cockpit se télécharge d'avance)
@@ -219,7 +219,7 @@ export function creerRafale({ repli = null } = {}) {
   }
   Object.assign(groupe.userData, {
     animer, poser, setInterieur, gunMuzzles: CANONS.map((p) => new THREE.Vector3(...p)),
-    poste, siege: () => cockpit?.pieceSiege() ?? null, verriere: (on) => cockpit?.siege(undefined, on), siegeVisible: (on) => cockpit?.siege(on), poignee: (k) => cockpit?.poignee(k),
+    homme: () => homme, corps: () => bord && !!homme?.corps, tenir: (P) => homme?.tenir(P), poste, siege: () => cockpit?.pieceSiege() ?? null, verriere: (on) => cockpit?.siege(undefined, on), siegeVisible: (on) => cockpit?.siege(on), poignee: (k) => cockpit?.poignee(k),
     tableau: (dt, e) => { if (bord) { dedans.value = pres && cockpit?.pret ? 1 : 0; cockpit?.maj(dt, e); } },
     mains: () => (bord ? cockpit?.mains() ?? null : null), chargerBord: () => { setInterieur(bord, true); return cockpit.charge; },
     charger: () => Promise.all([chargerLoin(), chargerPres()]).then((r) => { proche = true; voir(); return r; }),

@@ -52,6 +52,8 @@ export function createEnvMap(renderer, scene) {
   let lastAt = 0;
   const u = skyMat.uniforms;
   return {
+    /** carte graphique perdue puis rendue : le mini-ciel est à refaire */
+    oublier() { lastKey = ''; lastAt = 0; rt = null; },
     // top/horizon : couleurs courantes du dôme ; daylight ∈ [0,1]
     update(top, horizon, sunDir, daylight) {
       // Régénérer coûte une allocation GPU + 6 rendus + flou : seulement

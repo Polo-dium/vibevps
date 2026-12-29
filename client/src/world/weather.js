@@ -1,3 +1,4 @@
+import { loupeDe } from '../player/fov.js';
 import * as THREE from 'three';
 import { ARENA_FOG } from './arenaNeon.js';
 import { currentSeason } from './seasons.js';
@@ -203,7 +204,7 @@ export function createWeather(ctx, { audio, camera, renderer, palier, habitacle 
     }
     if (amount <= 0.01 || abri) return chutes.couper();
     camera.getWorldDirection(_fwd); renderer?.getDrawingBufferSize(taille); const pieds = ctx.playerPos?.() ?? camera.position, v = habitacle?.(), H = ctx.cityShadows?.hauteurs;
-    chutes.maj(dt, { palier: palier?.() ?? 'moyen', k: amount, neige: snow, jour: ctx.inHiFi ? 0.35 : day, pieds, avant: _fwd, vitesse: ctx.vitesseMonde, habitacle: v ?? 0, cone: ctx.inHiFi ? 0.78 : 0.25,
+    chutes.maj(dt, { palier: palier?.() ?? 'moyen', k: amount, neige: snow, jour: ctx.inHiFi ? 0.35 : day, pieds, avant: _fwd, vitesse: ctx.vitesseMonde, habitacle: v ?? 0, loupe: v ? loupeDe() : 1, cone: ctx.inHiFi ? 0.78 : 0.25,
       carte: ctx.inHiFi ? null : H, hauteur: taille.y || innerHeight, sol, impacts: ctx.inHiFi || pieds.y - (ctx.terrainHeight?.(pieds.x, pieds.z) ?? 0) < 45 });
   });
 }

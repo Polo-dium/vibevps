@@ -886,7 +886,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
         if (s) audio.masque(s);
       } else if (voilait) { voileG(null); voilait = false; }
       // les deux mains du pilote, sur le manche et la manette
-      if (bord) { const p = ctx.playerPos?.(); if (p && car.orientation) { G.set(p.x, p.y, p.z); group.quaternion.copy(car.orientation); group.updateMatrix(); } ctx.armsHold = U.mains(); tenu = true; } else if (tenu) { ctx.armsHold = null; tenu = false; } // (l'avion d'abord : ses mains avaient une image de retard)
+      if (bord) { const p = ctx.playerPos?.(); if (p && car.orientation) { G.set(p.x, p.y, p.z); group.quaternion.copy(car.orientation); group.updateMatrix(); } ctx.armsHold = U.mains(); if (ctx.armsHold) ctx.armsHold.corps = !!U.corps?.(); tenu = true; } else if (tenu) { ctx.armsHold = null; tenu = false; } // (l'avion d'abord : ses mains avaient une image de retard)
     }
     if (ditch) {
       // Balistique simple : l'avion garde son élan, pique sous la gravité,

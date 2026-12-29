@@ -15,9 +15,9 @@ const QUAD = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribu
 
 const VERT = /* glsl */ `
   attribute vec4 a; attribute float b;
-  uniform vec3 uCam, uModP, uModL, uVit, uVent; uniform float uT, uChute, uK, uPx, uDedans, uNeige, uCone;
+  uniform vec3 uCam, uModP, uModL, uVit, uVent; uniform float uT, uChute, uK, uPx, uDedans, uLoupe, uNeige, uCone;
   uniform sampler2D uTH; uniform vec4 uCarte; uniform vec3 uAv, uB;
-  varying float vA; varying vec2 vQ; varying float vF;
+  varying float vA; varying vec2 vQ; varying float vF; varying vec3 vR;
   void main() {
     bool loin = b > 0.42; float B = loin ? uB.y : uB.x; vec3 m = loin ? uModL : uModP;
     float k = 0.8 + 0.05 * floor(a.w * 9.0), H = uB.z; // (vitesses par paliers : la chute reste périodique)
@@ -44,12 +44,17 @@ const VERT = /* glsl */ `
       vF = smoothstep(2.6, 0.7, d); vQ = vec2(position.x, s);
     }
     if (uNeige > 0.5) vA = min(1.0, vA * 1.7);
-    if (d < uDedans) vA = 0.0; // ni pluie ni neige dans l'habitacle
-    gl_Position = vA < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0);
+    // HABITACLE : à Mach 1 un flocon s'étire sur plus de cinq mètres, né dehors il traversait la cabine — c'est chaque PIXEL trop
+    // près de l'œil qui s'efface, le reste passe derrière la planche de bord. En altitude celle-ci est dessinée à la loupe
+    // (player/fov.js : N fois plus grande et plus loin) : la neige aussi, sinon elle repassait devant.
+    vR = w - uCam;
+    if (d < uDedans) vA = 0.0;
+    gl_Position = vA < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(uCam + vR * uLoupe, 1.0);
   }`;
 const FRAG = /* glsl */ `
-  uniform vec3 uC; uniform float uNeige; varying float vA; varying vec2 vQ; varying float vF;
+  uniform vec3 uC; uniform float uNeige, uDedans; varying float vA; varying vec2 vQ; varying float vF; varying vec3 vR;
   void main() {
+    if (dot(vR, vR) < uDedans * uDedans) discard;
     float a;
     if (uNeige < 0.5) a = (1.0 - vQ.x * vQ.x) * smoothstep(0.0, 0.25, vQ.y) * (1.0 - smoothstep(0.7, 1.0, vQ.y)) * 0.62;
     else { float r = length(vQ), g = atan(vQ.y, vQ.x); r *= 1.0 + 0.16 * sin(g * 3.0 + vA * 20.0) + 0.08 * sin(g * 7.0); a = mix(1.0 - smoothstep(0.35, 1.0, r), 0.55 * (1.0 - r) , vF); }
@@ -97,7 +102,7 @@ export function creerPrecipitations(scene) {
   const g = QUAD(); g.setAttribute('a', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('b', new THREE.InstancedBufferAttribute(B, 1)); g.instanceCount = 0;
   const vide = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); vide.needsUpdate = true;
   const U = { uCam: { value: new THREE.Vector3() }, uModP: { value: new THREE.Vector3() }, uModL: { value: new THREE.Vector3() }, uVit: { value: new THREE.Vector3(0, -30, 0) }, uVent: { value: new THREE.Vector3() }, uAv: { value: new THREE.Vector3(0, 0, -1) }, uB: { value: new THREE.Vector3(...BOITES.pluie) },
-    uT: { value: 0 }, uChute: { value: 0 }, uK: { value: 0 }, uPx: { value: 0.0015 }, uDedans: { value: 0 }, uNeige: { value: 0 }, uCone: { value: 0 }, uTH: { value: vide }, uCarte: { value: new THREE.Vector4() }, uC: { value: new THREE.Color() } };
+    uT: { value: 0 }, uChute: { value: 0 }, uK: { value: 0 }, uPx: { value: 0.0015 }, uDedans: { value: 0 }, uLoupe: { value: 1 }, uNeige: { value: 0 }, uCone: { value: 0 }, uTH: { value: vide }, uCarte: { value: new THREE.Vector4() }, uC: { value: new THREE.Color() } };
   const opts = { transparent: true, depthWrite: false, side: THREE.DoubleSide }, voile = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, ...opts }));
   // impacts : deux quads par instance (z = 0 anneau, z = 1 couronne)
   const N = 720, I = new Float32Array(N * 4).fill(-1e6), J = new Float32Array(N * 4).fill(1), gi = new THREE.InstancedBufferGeometry(), P = []; for (const z of [0, 1]) P.push(-1, -1, z, 1, -1, z, -1, 1, z, 1, 1, z); gi.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gi.setIndex([0, 2, 1, 1, 2, 3, 4, 5, 6, 6, 5, 7]);
@@ -115,7 +120,7 @@ export function creerPrecipitations(scene) {
       const D = DENSITE[o.palier] ?? DENSITE.moyen, b0 = o.neige ? BOITES.neige : BOITES.pluie, K = 2 * b0[0] * b0[1]; U.uB.value.fromArray(b0); T = (T + dt) % 3600; hauteurPx = o.hauteur;
       const v0 = o.neige ? 1.25 : 26, wx = o.neige ? 0.9 + 0.5 * Math.sin(T * 0.13) : 2.4, wz = o.neige ? 0.4 * Math.cos(T * 0.11) : 0.8;
       chute = (chute + v0 * dt) % (b0[2] * 20); ventX = (ventX + wx * dt) % K; ventZ = (ventZ + wz * dt) % K; const c = o.vitesse ?? rien;
-      vit.set(wx - c.x, -v0 - c.y, wz - c.z); U.uVit.value.lerp(vit, 1 - Math.exp(-12 * dt)); U.uVent.value.set(ventX, 0, ventZ); U.uChute.value = chute; U.uT.value = T; U.uNeige.value = o.neige ? 1 : 0; U.uK.value = Math.min(1, 0.25 + 0.75 * o.k); U.uDedans.value = o.habitacle ?? 0; U.uCone.value = o.cone ?? 0;
+      vit.set(wx - c.x, -v0 - c.y, wz - c.z); U.uVit.value.lerp(vit, 1 - Math.exp(-12 * dt)); U.uVent.value.set(ventX, 0, ventZ); U.uChute.value = chute; U.uT.value = T; U.uNeige.value = o.neige ? 1 : 0; U.uK.value = Math.min(1, 0.25 + 0.75 * o.k); U.uDedans.value = o.habitacle ?? 0; U.uLoupe.value = o.loupe ?? 1; U.uCone.value = o.cone ?? 0;
       if (o.carte) { U.uTH.value = o.carte.tex; U.uCarte.value.set(o.carte.bound, 1 / (2 * o.carte.bound), o.carte.base ?? 0, 1); } else U.uCarte.value.w = 0;
       const j = o.jour; if (o.neige) U.uC.value.setRGB(0.10 + 0.86 * j, 0.115 + 0.86 * j, 0.15 + 0.85 * j); else U.uC.value.setRGB(0.16 + 0.50 * j, 0.19 + 0.55 * j, 0.24 + 0.60 * j);
       g.instanceCount = Math.round((o.neige ? D.neige : D.pluie) * Math.min(1, 0.2 + o.k)); voile.visible = o.k > 0.01; UI.uT.value = T; UI.uC.value.copy(U.uC.value).multiplyScalar(1.25);

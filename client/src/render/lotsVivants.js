@@ -101,6 +101,7 @@ export function createLotsVivants(ctx, { scene, renderer, position, portee, acti
   function suite(L, B) {
     const n = B.n; S.dessins++; S.plages += n; if (n < 2) return; const { D, N } = B; let tri = 0;
     for (let i = 1; i < n; i++) { O4[i] = D[i] * 4; tri += N[i]; }
+    if (gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING) !== L.ib) { S.sautes = (S.sautes ?? 0) + 1; return; } // (three n'a pas dessiné la première plage : carte graphique tout juste rendue)
     if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, N, 1, gl.UNSIGNED_INT, O4, 1, n - 1); else for (let i = 1; i < n; i++) gl.drawElements(gl.TRIANGLES, N[i], gl.UNSIGNED_INT, O4[i]);
     renderer.info.render.triangles += tri / 3;
   }
@@ -108,7 +109,7 @@ export function createLotsVivants(ctx, { scene, renderer, position, portee, acti
   // ---------- avant chaque rendu de la scène : les originaux s'effacent, leurs paquets prennent la place
   const caches = [], avant = scene.onBeforeRender, apres = scene.onAfterRender, parD = (a, b) => a.d - b.d; let dedans = false, pause = false;
   scene.onBeforeRender = function (r, s, cam, ...q) {
-    avant.call(this, r, s, cam, ...q); if (pause || dedans || scene.overrideMaterial || !actif()) return; dedans = true; while (retard.length) poser(retard.pop());
+    avant.call(this, r, s, cam, ...q); if (pause || dedans || scene.overrideMaterial || !actif() || gl.isContextLost()) return; dedans = true; while (retard.length) poser(retard.pop());
     _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _f.setFromProjectionMatrix(_pv); _c.setFromMatrixPosition(cam.matrixWorld);
     for (const L of lots) {
       let un = false; for (const B of L.bandes) { B.liste.length = 0; if (B.m.material !== L.t0.material) B.m.material = L.t0.material; } // (changement de palier : enhance.js échange les matériaux)

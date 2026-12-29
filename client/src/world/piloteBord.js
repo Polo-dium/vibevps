@@ -4,11 +4,24 @@ import * as THREE from 'three';
 import { avatarsEnabled, buildAvatar } from './avatars.js';
 
 /** `oeil` : l'œil du pilote ; `mains` : { l, r } dans le repère de l'appareil → { groupe, maj(dt) } (chargé en fond) */
-export function piloteAuPoste(parent, oeil, mains, { recul = 0.13, bas = 1.3 } = {}) {
-  const O = { groupe: new THREE.Group(), pret: false, maj() {} }; O.groupe.visible = false; O.groupe.position.set(oeil.x, oeil.y - bas, oeil.z + recul); parent.add(O.groupe);
+export function piloteAuPoste(parent, oeil, mains, { recul = 0.13, bas = 1.3, bord = null } = {}) {
+  const O = { groupe: new THREE.Group(), pret: false, maj() {}, aBord() {}, tenir() {}, ecart: null, get corps() { return this.pret && this.groupe.visible; } }; O.groupe.visible = false; O.groupe.position.set(oeil.x, oeil.y - bas, oeil.z + recul); parent.add(O.groupe);
   if (avatarsEnabled()) buildAvatar('aviateur', { seated: true, exact: true }).then((a) => {
-    const g = a.group, m = (p) => [p[0] - oeil.x, p[1] - oeil.y + bas, p[2] - oeil.z - recul]; g.userData.sit = true; g.userData.mains = { l: m(mains.l), r: m(mains.r), coude: [0.5, -1, 0.2] }; g.userData.garderLoin = true;
-    g.traverse((o) => Object.assign(o.userData, { noShadow: true, noCull: true })); O.groupe.add(g); O.pret = true; O.maj = (dt) => { if (O.groupe.visible) a.animate(dt, 0); };
+    const g = a.group, m = (p) => [p[0] - oeil.x, p[1] - oeil.y + bas, p[2] - oeil.z - recul]; g.userData.sit = true; g.userData.mains = { l: m(mains.l), r: m(mains.r), coude: [0.5, -1, 0.2] }; const dehors = g.userData.mains; g.userData.garderLoin = true;
+    g.traverse((o) => Object.assign(o.userData, { noShadow: true, noCull: true })); O.groupe.add(g); O.pret = true; O.maj = (dt) => { if (!O.groupe.visible) return; const M = g.userData.mains; if (dedans && base) for (const c of ['l', 'r']) for (let i = 0; i < 3; i++) M[c][i] = base[c][i] + (tenu ? tenu[c][i] - base[c][i] : (O.ecart?.[c][i] ?? 0) / g.scale.x); tenu = null; a.animate(dt, 0); };
+    /** éjection : les deux mains là (monde), pour la prochaine image */
+    let base = null, tenu = null; O.tenir = (P) => { if (!dedans || !base) return; tenu = {}; for (const c of ['l', 'r']) tenu[c] = g.worldToLocal(v.fromArray(P[c])).toArray(); };
+    // À BORD, À LA PREMIÈRE PERSONNE (29/12/2026, Polo : « il faut le corps du pilote en première personne ») : le même homme, sans
+    // sa tête (on est dedans), les mains sur les commandes ; les bras de la vue subjective s'effacent (`armsHold.corps`, main.js).
+    const caches = ['Bip01_Head'].map((n) => a.bone(n)).filter(Boolean).map((b) => [b, b.scale.clone()]), B = bord ?? {};
+    let dedans = false; g.traverse((o) => { o.frustumCulled = false; });
+    const apres0 = g.userData.apres; g.userData.apres = (...q) => { apres0?.(...q); if (dedans) for (const [b] of caches) b.scale.setScalar(1e-4); };
+    // `bord` = { hanche, pieds: { l, r } chevilles, genou, pointe, dos }, depuis l'œil : le bassin calé sur le siège, les pieds au palonnier
+    const h = B.hanche ?? [0, -0.64, 0.05], v = new THREE.Vector3(), posture = B.pieds ? { bas: 0, recul: 0, dos: B.dos ?? -0.22, tete: 0, pieds: { l: [0, 0, 0], r: [0, 0, 0] }, genou: B.genou ?? [0.12, 1, -0.5], pointe: B.pointe ?? [0, 0.25, -1] } : null;
+    const place = [oeil.x, oeil.y - bas, oeil.z + recul]; let cale = false;
+    const caler = () => { const k = g.scale.x, os = a.bone('Bip01_L_Thigh'), od = a.bone('Bip01_R_Thigh'); if (!os || !od) return; g.updateMatrixWorld(true); const p = O.groupe.worldToLocal(os.getWorldPosition(v)).clone().add(O.groupe.worldToLocal(od.getWorldPosition(v))).multiplyScalar(0.5); O.groupe.position.set(oeil.x + h[0] - p.x, oeil.y + h[1] - p.y, oeil.z + h[2] - p.z);
+      if (posture) for (const c of ['l', 'r']) posture.pieds[c] = [B.pieds[c][0] - h[0] + p.x, B.pieds[c][1] - h[1] + p.y, B.pieds[c][2] - h[2] + p.z].map((q) => q / k); { const d = O.groupe.position; g.userData.mains = { ...dehors, prise: B.prise ?? 0.6, l: (B.l ?? mains.l).map((q, i) => (i < 3 ? (q - d.getComponent(i)) / k : q)), r: (B.r ?? mains.r).map((q, i) => (i < 3 ? (q - d.getComponent(i)) / k : q)) }; base = { l: [...g.userData.mains.l], r: [...g.userData.mains.r] }; } cale = true; };
+    O.aBord = (on) => { if (on === dedans) { if (on && !cale) caler(); return; } dedans = on; g.scale.setScalar(on ? B.taille ?? 1 : 1); cale = false; base = null; g.userData.mains = dehors; g.userData.posture = on ? posture : null; if (!on) { O.groupe.position.set(...place); for (const [b, s] of caches) b.scale.copy(s); } };
   }).catch(() => {});
   return O;
 }

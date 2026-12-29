@@ -67,7 +67,7 @@ export function createCapture({ renderer, scene, camera, onToast }) {
       const canvas = document.createElement('canvas');
       canvas.width = src.width;
       canvas.height = src.height;
-      const g = canvas.getContext('2d');
+      const g = canvas.getContext('2d', { willReadFrequently: false });
       g.drawImage(src, 0, 0);
 
       // Bandeau dégradé en bas

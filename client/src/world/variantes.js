@@ -187,7 +187,7 @@ async function peindre(nom, C, tex, V) {
   }
   const t = new THREE.DataTexture(D, W, H); // (même sens que l'image d'origine : les octets partent tels quels)
   t.flipY = fy; t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = tex.anisotropy; t.channel = tex.channel; t.needsUpdate = true;
-  t.onUpdate = () => { t.image = { data: null, width: W, height: H }; t.onUpdate = null; }; // (la copie en mémoire est rendue)
+  // (la copie reste en mémoire : après une perte de la carte graphique, elle est renvoyée — client/src/toiles.js)
   return t;
 }
 

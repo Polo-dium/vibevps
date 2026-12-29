@@ -113,6 +113,9 @@ export function updateViewmodelFov() {
   });
 }
 
+/** loupe du moment (precipitations.js : la neige doit passer derrière l'habitacle agrandi) */
+export const loupeDe = () => loupe;
+
 /** En vol à bord : le plan proche recule à 1 m pour que des montagnes à 100 km ne papillotent plus ; l'habitacle, à 30 cm
  *  de l'œil, est agrandi `n` fois autour de l'œil le temps du dessin — projeté, c'est exactement la même image. */
 export function setLoupe(n, groupe, aBord = false) {

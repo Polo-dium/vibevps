@@ -404,6 +404,8 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
       P.w = k;
       if (near) { NEAR.x = near.x; NEAR.y = near.z; NEAR.z = near.r; NEAR.w = near.keep; } else { NEAR.z = 0; NEAR.w = 1; }
     },
+    /** carte graphique perdue puis rendue : hauteurs et ombres sont à refaire (les carrés endormis manquent à la carte des hauteurs) */
+    oublier() { ready = false; firstSweep = true; sweep = band = 0; },
     // tout refaire d'un coup (bancs : heure imposée) ; heights = reprendre aussi la carte des hauteurs
     refresh(d, heights = false) {
       const tout = heights || !ready;
