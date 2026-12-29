@@ -323,6 +323,26 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     }
   });
 
+  // les deux états qui encadrent l'instant affiché, et où l'on en est entre eux
+  const cadreE = { a: null, b: null, alpha: 1 };
+  function encadrer(buf, now) {
+    let a = buf[0], b = buf[buf.length - 1];
+    const vole = b.veh === 2, renderTime = now - (vole ? DELAI_VOL : INTERP_DELAY);
+    for (let i = buf.length - 1; i >= 0; i--) if (buf[i].t <= renderTime) { a = buf[i]; b = buf[Math.min(i + 1, buf.length - 1)]; break; }
+    const span = b.t - a.t; cadreE.a = a; cadreE.b = b;
+    cadreE.alpha = span > 0 ? Math.min(vole && span < 0.4 ? 2.5 : 1, (renderTime - a.t) / span) : 1; // (en vol, on prolonge un peu plutôt que de s'arrêter net)
+    return cadreE;
+  }
+  /** pose de l'hélicoptère d'un joueur MAINTENANT (world/equipage.js : la caméra du passager est posée avant `update`, qui
+   *  reprendra le même instant — sinon l'habitacle a une image de retard sur l'œil). null : il n'est pas aux commandes */
+  function poseAppareil(id, P) {
+    const r = remotes.get(id); if (!r?.buffer.length || r.buffer.at(-1).veh !== 2) return null;
+    r.tFige = performance.now() / 1000; const { a, b, alpha } = encadrer(r.buffer, r.tFige), t = (x, y) => x + Math.atan2(Math.sin(y - x), Math.cos(y - x)) * alpha;
+    P.p.set(a.p[0] + (b.p[0] - a.p[0]) * alpha, a.p[1] + (b.p[1] - a.p[1]) * alpha, a.p[2] + (b.p[2] - a.p[2]) * alpha); P.cap = t(a.vry ?? 0, b.vry ?? 0);
+    P.q.setFromEuler(_eA.set(t(a.vpx ?? 0, b.vpx ?? 0), P.cap, t(a.vrz ?? 0, b.vrz ?? 0), 'YXZ')); return P;
+  }
+  const _eA = new THREE.Euler();
+
   let lastFrame = performance.now() / 1000;
 
   function update() {
@@ -365,19 +385,8 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         r.bubble.visible = false;
         r.bubbleUntil = 0;
       }
-      const buf = r.buffer;
-      if (buf.length === 0) continue;
-      let a = buf[0], b = buf[buf.length - 1];
-      const vole = b.veh === 2, renderTime = nowSec - (vole ? DELAI_VOL : INTERP_DELAY);
-      for (let i = buf.length - 1; i >= 0; i--) {
-        if (buf[i].t <= renderTime) {
-          a = buf[i];
-          b = buf[Math.min(i + 1, buf.length - 1)];
-          break;
-        }
-      }
-      const span = b.t - a.t;
-      const alpha = span > 0 ? Math.min(vole && span < 0.4 ? 2.5 : 1, (renderTime - a.t) / span) : 1; // (en vol, on prolonge un peu plutôt que de s'arrêter net)
+      if (r.buffer.length === 0) continue;
+      const { a, b, alpha } = encadrer(r.buffer, r.tFige ?? nowSec); r.tFige = null; // (tFige : son passager vient de lire sa pose, la même image)
       const g = r.human.group;
       g.position.set(
         a.p[0] + (b.p[0] - a.p[0]) * alpha,
@@ -396,7 +405,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       const veh = vehCode > 0;
       const aMoto = vehCode === 1 && carKindOf(b.vt ?? 0) === 'moto', aChar = vehCode === 1 && carKindOf(b.vt ?? 0) === 'char';
       if (aChar && !r.char) { r.char = creerLeclerc(); scene.add(r.char); Object.assign(r.char.userData, { garderLoin: true, noCull: true }); }
-      r.inVehicle = veh && vehCode !== 3 && !aMoto; // à vélo, on reste une cible
+      r.inVehicle = (veh && vehCode !== 3 && !aMoto) || r.bord === 'assis'; // à vélo, on reste une cible
       // le VRAI modèle et la vraie teinte (champs `vt` / `vc` ; anciens
       // clients : cabriolet à la couleur du joueur)
       if (vehCode === 1) {
@@ -467,7 +476,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         g.rotation.set(0, r.deadRy, 0);
       }
       // Accroupi : vraie posture pour les avatars, silhouette tassée sinon
-      const crouching = !veh && !dead && Boolean((b.cr ?? 0) || (eqBits & EQ_VTT)); // (VTT : debout sur les pédales, genoux fléchis)
+      const crouching = !veh && !dead && Boolean((b.cr ?? 0) || (eqBits & EQ_VTT) || r.bord === 'porte'); // (VTT : debout sur les pédales, genoux fléchis)
       g.userData.crouch = crouching;
       // taille propre (zombies de l'arène : Gros Bouchon, boss — setSize)
       const sz = r.size ?? ONE3;
@@ -594,7 +603,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       // BRUITS DE PAS spatialisés : un pas toutes les ~1,6 m en course,
       // 1,2 m en marche ; muets accroupi, en véhicule, mort, ou avec l'atout
       // « pied léger ». Audibles à 34 m en course, 16 m en marche.
-      if (!veh && !dead && !crouching && !(r.perks & 1) && speed > 1.2 && speed < 11) {
+      if (!veh && !dead && !crouching && !r.bord && !(r.perks & 1) && speed > 1.2 && speed < 11) {
         r.stepAcc = (r.stepAcc ?? 0) + speed * frameDt;
         const run = speed > 4.2;
         if (r.stepAcc > (run ? 1.6 : 1.2)) {
@@ -632,7 +641,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         const lp = getListenerPos?.();
         const d2 = lp ? g.position.distanceToSquared(lp) : 0; g.userData.far = d2 > 1600;
         r.human.gesteArme(r.weapon && !dead ? poserGeste(r, wk, r.weapon, GRIPS[wk] ?? null, frameDt, d2 < 900) : null);
-        r.human.animate(r.animTime, veh || dead ? 0 : speed * 2.6);
+        r.human.animate(r.animTime, veh || dead || r.bord ? 0 : speed * 2.6);
       } else {
         r.human.animate(r.animTime, veh ? 0 : speed);
         poseSculpte(r.human, em);
@@ -707,7 +716,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { gesteDe: (id) => remotes.get(id)?.geste ?? null, update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom };
+  return { brut: (id) => remotes.get(id) ?? null, poseAppareil, gesteDe: (id) => remotes.get(id)?.geste ?? null, update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom };
 }
 
 const ONE3 = [1, 1, 1];

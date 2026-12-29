@@ -471,7 +471,7 @@ export function createTouchControls({
     // Arme en main : VISER et BAS prennent la place des emotes et du tampon
     root.classList.toggle('armed-mode', Boolean(editing || (state.weaponEquipped && !isPlane && !controls.flying)));
     // rien en main, rien à commander : pas de bouton TIR (28/12/2026, Polo) — sa place reste vide
-    root.classList.toggle('sans-tir', Boolean(!editing && !state.weaponEquipped && !state.tagMode && !controls.vehicle && !controls.flying && !isPlane && !state.tirAppui && !state.peche && !inArena?.()));
+    root.classList.toggle('sans-tir', Boolean(!editing && !state.weaponEquipped && !state.tagMode && !controls.vehicle && !controls.flying && !isPlane && !state.tirAppui && !state.tirTenu && !state.peche && !inArena?.()));
     root.classList.toggle('swap-mode', Boolean(!state.weaponEquipped && !isPlane && !controls.flying && !controls.vehicle && !state.sansArme && !state.tagMode));
     poserSilhouette(root.querySelector('#tb-swap canvas'), weapon.autreId ?? weapon.id);
     root.classList.toggle('no-ads', !weapon.canAds);
@@ -1024,6 +1024,8 @@ export function createTouchControls({
       spray.setPaint(true);
     } else if (controls.flying) {
       jetpackGuns?.setTrigger(true);
+    } else if (state.tirTenu) {
+      state.tirTenu(true); // (canon du Tigre : world/equipage.js)
     } else if (state.tirAppui) {
       state.tirAppui(); // (poste de tir d'une mission : world/fort/interception.js)
     } else if (state.peche) {

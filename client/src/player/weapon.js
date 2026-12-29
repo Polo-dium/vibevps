@@ -1911,6 +1911,7 @@ export function createWeapon(camera, scene, shootables, {
     cycle,
     // side 'r' (défaut) = détente principale, 'l' = pistolet gauche akimbo
     setTrigger(down, side = 'r') {
+      if (state.tirTenu) { ext.r = ext.l = false; state.tirTenu(Boolean(down)); return; } // (canon du Tigre : world/equipage.js)
       if (state.tirAppui) { if (down && !ext.r) state.tirAppui(); ext.r = Boolean(down); return; } // (poste de tir d'une mission)
       if (side === 'l') ext.l = Boolean(down);
       else ext.r = Boolean(down);
