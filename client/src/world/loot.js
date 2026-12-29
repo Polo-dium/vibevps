@@ -14,7 +14,7 @@ const RESPAWN_S = 75;
 const PICKUP_R = 1.7;
 // Rareté : marteau et pompe courants, akimbo et minigun rares, bazooka et
 // sniper très rares
-const POOL = ['marteau', 'pompe', 'marteau', 'minigun', 'pompe', 'akimbo', 'marteau', 'sniper', 'pompe', 'bazooka'];
+const POOL = ['marteau', 'pompe', 'marteau', 'minigun', 'pompe', 'pompe', 'marteau', 'sniper', 'pompe', 'bazooka']; // (les deux pistolets automatiques s'achètent : shared/argent.js)
 
 export function buildLoot(ctx, { onPickup }) {
   const rand = makeRand(7777);

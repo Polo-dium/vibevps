@@ -10,7 +10,7 @@ import { sttAvailable, transcribe, validWav } from './stt.js';
 import express from 'express';
 import { dictionary as i18nDict, translate as i18nTranslate } from './i18n.js';
 import { publicState as quartiersState, setCrew, crewOf, onTagPlaced, onTagRemoved } from './territory.js';
-import { broadcast, policeRaid, kickPlayer, policeTag, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, annoncerSertis, positionDe } from './ws.js';
+import { broadcast, policeRaid, kickPlayer, policeTag, sendToPlayer, setSanctionHook, annoncerSoie, annoncerBijoux, annoncerSertis, positionDe, patrouilles } from './ws.js';
 import {
   badName, banOf, clientIp, ipHash, checkTagImage, recordTagRefusal, motifLabel, noTagOf,
   report, adminListing, adminDecide, adminSanction, setAge16, trimPlayerTags, sanction,
@@ -24,6 +24,8 @@ import { reserveMonde, REFUS } from '../../shared/salle-reservee.js';
 import { goneState, goneAction, questStep, GONE_ITEM, finirUneFois, REMPART_XP } from './quests.js';
 import { etatCanuts, tisser, porter } from './canuts.js';
 import { etatCristaux, recolter, fabriquer, porterBijoux, sertir } from './cristaux.js';
+import { acheter, etatArgent, payerCourse, payerMission, recordAvant } from './argent.js';
+import { CATALOGUE } from '../../shared/argent.js';
 import { PIECES } from '../../shared/cristaux.js';
 import { routesComptes, creerFrein } from './comptes.js';
 
@@ -41,10 +43,11 @@ const INVENTORY_ITEMS = new Set([
   // École de pilotage : brevets délivrés côté client (progression douce,
   // pas d'enjeu compétitif), conservés avec le compte.
   'brevet-rc', 'brevet-avion',
+  ...CATALOGUE.map((a) => a.id), // armes et accessoires de l'armurier
   GONE_ITEM, // carte dédicacée de Guignol (quête « Le Gone de trop »)
 ]);
 // Objets de quête : versés par le serveur seulement, jamais par /me/inventory
-const QUEST_ITEMS = new Set([GONE_ITEM]);
+const QUEST_ITEMS = new Set([GONE_ITEM, 'weapon:akimbo', ...CATALOGUE.map((a) => a.id)]); // (achetés chez l'armurier : argent.js)
 const ARSENAL_ITEMS = [
   'weapon:marteau', 'weapon:pompe', 'weapon:minigun', 'weapon:bazooka', 'radio',
 ];
@@ -235,6 +238,21 @@ api.post('/quests/arsenal', auth, (req, res) => {
     xp: player.xp,
     xpGain,
   });
+});
+
+// Le porte-monnaie, l'armurier et les patrouilles (argent.js, patrouilles.js) : le client ne dit jamais un montant
+api.get('/argent', auth, (req, res) => res.json(etatArgent(req.player.id)));
+api.post('/argent/acheter', auth, (req, res) => {
+  const out = acheter(req.player.id, String(req.body?.id ?? ''), playerInventory(q.playerById.get(req.player.id)), (inv) => q.setInventory.run(JSON.stringify(inv), req.player.id));
+  if (out.erreur) return res.status(409).json({ error: out.erreur });
+  res.json({ ...out, inventory: playerInventory(q.playerById.get(req.player.id)) });
+});
+api.post('/patrouille', auth, (req, res) => {
+  if (req.body?.stop) return res.json({ ok: patrouilles.abandonner(req.player.id) });
+  if (!positionDe(req.player.id)) return res.status(409).json({ error: 'Tu n’es pas en ligne.' });
+  const out = patrouilles.commencer(req.player.id, String(req.body?.type ?? ''), q.playerProgress.get(req.player.id)?.xp ?? 0);
+  if (out.erreur) return res.status(409).json({ error: out.erreur });
+  res.json(out);
 });
 
 // L'atelier des canuts (canuts.js) : mètres de soie tissés et foulard porté
@@ -431,6 +449,7 @@ api.post('/scores', auth, (req, res) => {
     if (!Number.isFinite(acc) || acc < 0 || acc > 100) acc = null;
   }
 
+  const avant = recordAvant(req.player.id, game.id);
   q.addScore.run(req.player.id, game.id, s, acc, Date.now());
   // XP proportionnelle au score, bornée pour rester saine
   const xpGain = Math.max(2, Math.min(80, Math.floor(s / 100)));
@@ -439,7 +458,7 @@ api.post('/scores', auth, (req, res) => {
   broadcast({ t: 'leaderboard', gameId: game.id, rows: leaderboard });
   const daily = bumpDaily(req.player.id, 'arcade');
   res.json({
-    ok: true, leaderboard, xpGain, daily,
+    ok: true, leaderboard, xpGain, daily, argent: payerCourse(req.player.id, game.id, s, avant) ?? undefined,
     xp: q.playerProgress.get(req.player.id).xp,
   });
 });
@@ -701,7 +720,7 @@ api.post('/npc/quest/done', auth, (req, res) => {
   try {
     const out = npcQuestDone(req.player, String(req.body?.npc ?? ''));
     q.addXp.run(MISSION_XP, req.player.id);
-    res.json({ ...out, xpGain: MISSION_XP, xp: q.playerProgress.get(req.player.id).xp });
+    res.json({ ...out, argent: payerMission(req.player.id), xpGain: MISSION_XP, xp: q.playerProgress.get(req.player.id).xp });
   } catch (err) {
     res.status(err.status ?? 500).json({ error: err.message });
   }

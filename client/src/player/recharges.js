@@ -114,6 +114,17 @@ const SNIPER_POSE = [
   [0.73, -0.64, 0.28, 0.13, -0.1, 0.125, -0.01, 'v'], [0.85, -0.66, 0.28, 0.16, -0.1, 0.11, -0.01],
 ];
 
+// ---- PISTOLET : le chargeur vide tombe tout seul, l'arme se couche vers l'œil, le plein remonte dans la poignée d'un
+// coup de paume ; à sec, la culasse est restée ouverte et repart en avant toute seule (l'arrêtoir, sous le pouce)
+const POING = {
+  neuf: [[0.14, -0.12, -0.26, 0.09, 0.05, 0], [0.34, -0.016, -0.125, 0.012, 0, 0], [0.47, 0, 0, 0, 0, 0, 'v']],
+  vu: 0.14, cale: 0.47, saut: { t: 0.09, v: [-0.05, -1.7, 0.25], tour: [1.2, 0.5, 1.5] },
+};
+const POING_POSE = [
+  [0, ...ZERO], [0.12, -0.42, 0.24, 0.3, -0.07, 0.085, 0.05], [0.36, -0.45, 0.26, 0.32, -0.07, 0.08, 0.05],
+  [0.5, -0.38, 0.22, 0.2, -0.07, 0.112, 0.045, 'v'], [0.58, -0.4, 0.22, 0.24, -0.065, 0.09, 0.04],
+];
+
 // ---- DOUBLES PISTOLETS : chacun se recharge seul. Le tambour vide est jeté, le
 // pistolet plonge sous l'écran (`bas`), le plein s'enclenche hors champ (`plein`),
 // il remonte couché, tambour vers l'œil (`montre`), et se redresse. p = 0 → 1.
@@ -181,6 +192,20 @@ export const RECHARGES = {
       duree: 1.05, ...M16, pose: [...M16_POSE, [0.66, -0.7, 0.27, 0.12, -0.1, 0.1, -0.01], [1.03, ...ZERO]],
       main: [[0, 'prise'], [0.2, 'neuf', 0, 0, 0, FLANC], [0.6, 'neuf', 0, 0, 0, FLANC], [1.0, 'prise']],
       sons: [[0.15, 'sort', 0.6], [0.34, 'entre', 0.8, 1.1]],
+    },
+  },
+  pistolet: {
+    vide: {
+      duree: 1.15, ...POING, course: 0.036, poignee: [0, 0.03, -0.21],
+      levier: [[0, 1], [0.64, 1], [0.69, 0, 'v']],
+      pose: [...POING_POSE, [0.64, -0.3, 0.18, 0.2, -0.05, 0.07, 0.03], [0.7, -0.24, 0.14, 0.08, -0.04, 0.055, 0.0, 'v'], [1.12, ...ZERO]],
+      main: [[0, 'prise'], [0.14, 'neuf', 0, 0, 0, FLANC], [0.5, 'neuf', 0, 0, 0, FLANC], [0.62, 'neuf', 0, -0.01, 0.01, FLANC], [1.08, 'prise']],
+      sons: [[0.08, 'sort', 0.5, 1.35], [0.45, 'entre', 0.75, 1.3], [0.67, 'culasse', 0.85, 1.3]],
+    },
+    entame: {
+      duree: 0.85, ...POING, pose: [...POING_POSE, [0.83, ...ZERO]],
+      main: [[0, 'prise'], [0.14, 'neuf', 0, 0, 0, FLANC], [0.52, 'neuf', 0, 0, 0, FLANC], [0.8, 'prise']],
+      sons: [[0.08, 'sort', 0.5, 1.35], [0.45, 'entre', 0.75, 1.3]],
     },
   },
   mp5: {

@@ -6,6 +6,7 @@ import { viewmodelK } from './fov.js';
 import { state } from '../state.js';
 import { IS_TOUCH } from './controls.js';
 import { audio } from '../audio.js';
+import { RECUL_CULASSE, rallongeChargeur } from './pistolet.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { majPierre, poserPierre } from '../world/pierre.js';
 import { pierreDe } from '../../../shared/sertissage.js';
@@ -96,6 +97,8 @@ export const WEAPONS = {
   kar98k: { nom: 'Kar98k', emoji: '🎯', fire: 0.95, mag: 5, reload: 1.65, range: 300, dmg: 55, headKill: true },
   kar98ks: { nom: 'Kar98k à lunette', emoji: '🔭', fire: 0.95, mag: 5, reload: 0.5, roundReload: 0.5, range: 380, dmg: 55,
     headKill: true, sniper: true, scope: [2.5, 6] },
+  // PISTOLET DE DÉPART (pistolet.js) : un coup par pression ; chargeur long, tir automatique et silencieux s'achètent
+  pistolet: { nom: 'Pistolet', emoji: '🔫', fire: 0.13, mag: 17, magPlus: 33 / 17, reload: 1.15, range: 70, dmg: 24, semi: true },
   epee: { nom: 'Épée', emoji: '🗡️', fire: 0.5, mag: 0, reload: 0, range: 4.9, dmg: 55, melee: true },
   dagues: { nom: 'Doubles dagues', emoji: '🔪🔪', fire: 0.2, mag: 0, reload: 0, range: 3.7, dmg: 30, melee: true, dual: true },
   // Lance et bouclier : longue allonge ; tenu en main, le bouclier réduit
@@ -120,6 +123,7 @@ const HANDLING = {
   bazooka: { spread: 0.0, kick: 0.06, ads: 1.3, adsT: 0.35, so: 0.3, mob: 0.85 },
   akimbo: { spread: 0.022, kick: 0.006, so: 0.1, mob: 1.04, rh: 0.9, drift: 0, fall: [12, 35, 0.6] },
   sniper: { spread: 0.0, kick: 0.07, so: 0.3, mob: 0.88 },
+  pistolet: { spread: 0.009, kick: 0.013, ads: 1.25, adsT: 0.15, so: 0.09, mob: 1.05, rh: 0.4, drift: 0.05, fall: [16, 45, 0.55] },
   mp5: { spread: 0.016, kick: 0.0062, ads: 1.25, adsT: 0.19, so: 0.11, mob: 1.05, rh: 0.7, drift: -0.18, fall: [14, 38, 0.6] },
   m16: { spread: 0.007, kick: 0.0105, ads: 1.5, adsT: 0.28, so: 0.2, mob: 0.95, rh: 0.3, drift: 0.1, fall: [45, 100, 0.8] },
   m4: { spread: 0.01, kick: 0.0085, ads: 1.4, adsT: 0.24, so: 0.17, mob: 0.98, rh: 0.4, drift: -0.22, fall: [32, 75, 0.72] },
@@ -142,6 +146,7 @@ export const SIGHTS = {
   m16: [0.07, 0.091, 0.682, 0.091, 0.09],
   m4: [0.09, 0.073, 0.2, 0.073, 0.22],     // axe du point rouge
   mp5: [0.045, 0.072, 0.5, 0.072, 0.11],
+  pistolet: [0.207, 0.0545, 0.385, 0.0545, 0.44],
   famas: [-0.04, 0.118, 0.31, 0.118, 0.15],
   kar98k: [0.261, 0.048, 0.75, 0.032, 0.30],
 };
@@ -232,6 +237,12 @@ export const GRIPS = {
   },
 };
 
+// PISTOLET, tenu à deux mains : la gauche enveloppe la droite, un peu plus bas et devant
+GRIPS.pistolet = {
+  r: { pos: [0, -0.052, -0.217], rot: [0.34, 0.12, -1.5], tient: { axe: [0, 0.98, -0.2], dos: [0.94, 0, 0.34], pose: 'poignee' } },
+  l: { pos: [-0.012, -0.068, -0.238], rot: [0.5, -0.5, 1.5], tient: { axe: [0, 0.98, -0.2], dos: [-0.8, 0, -0.6], pose: 'manche:0.026:0' } },
+};
+
 // Mapping id ↔ petit entier pour la synchro réseau (voir netState() dans
 // main.js et remotes.js) : indice+1, 0 réservé à « pas d'arme en main ».
 // Ordre figé — ne jamais réordonner (casserait la compat avec les clients
@@ -241,7 +252,7 @@ export const GRIPS = {
 const RELOAD_KIND = { kar98ks: 'top', bazooka: 'roquette' };
 
 export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akimbo', 'baton', 'sniper', 'couteau',
-  'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks', 'papillon', 'karambit'];
+  'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks', 'papillon', 'karambit', 'pistolet'];
 // PRISES DE L'ARSENAL DE L'ARÈNE, relevées sur chaque modèle (weaponModels2.js) :
 // main droite au milieu de la poignée pistolet (paume contre le flanc droit),
 // main gauche SOUS le garde-main — ou sur la poignée avant du M4, sous le
@@ -271,7 +282,7 @@ export const ATTACHMENTS = {
 };
 // armes qui acceptent les accessoires (fusils d'assaut, mitraillette, pompe)
 export const GUNSMITH_IDS = ['ak', 'm4', 'm16', 'famas', 'mp5', 'pompe', 'kar98k', 'akimbo'];
-const SILENCEABLE = new Set(['ak', 'm4', 'm16', 'famas', 'mp5']);
+const SILENCEABLE = new Set(['ak', 'm4', 'm16', 'famas', 'mp5', 'pistolet']);
 export const CAMOS = {
   kaki: { nom: 'Kaki Croix-Rousse', color: 0x8f9a6a },
   gnafron: { nom: 'Rouge Gnafron', color: 0xc24a3a },
@@ -281,6 +292,7 @@ export const CAMOS = {
   gratine: { nom: 'Gratiné', color: 0xc8742e, emissive: 0xff5a14, menu: false },
 };
 let KIT = { perk: null, att: {}, camo: {} };
+let ACHATS = {}; // accessoires achetés chez l'armurier (shared/argent.js `accessoires`) : en ville, pas dans l'arène
 
 // REFLET QUI COURT SUR L'OR (07/12/2026) : un éclat chaud balaie l'arme
 // de la crosse vers la bouche toutes les ~5 s (terme émissif ajouté au
@@ -329,7 +341,8 @@ export function createWeapon(camera, scene, shootables, {
   let jeuK = 0; // l'arme se rapproche du centre le temps d'un tour
   let curId = 'ak';
   let spec = WEAPONS.ak;
-  const owned = ['ak', 'couteau', 'papillon', 'karambit']; // (les trois couteaux sont dans la poche de tout le monde)
+  let ownedBackup = null; // l'arsenal du joueur, le temps d'une classe imposée (setLoadout)
+  const owned = ['ak', 'pistolet', 'couteau', 'papillon', 'karambit']; // (les trois couteaux sont dans la poche de tout le monde)
   // LA PAIRE (28/12/2026, Polo : « que deux armes en main, mais celles qu'on veut ») : le bouton d'armes et la touche 2
   // n'alternent qu'entre ces deux-là ; en prendre une autre (roue, sac, ramassage) remplace celle qu'on tient.
   const PAIRE = 'lyon_paire';
@@ -354,7 +367,7 @@ export function createWeapon(camera, scene, shootables, {
   let ZPERK = { reload: 1, fire: 1 };
   let ZPAP = new Set(); // armes gratinées (four des zombies)
   const camoKeyOf = (id) => (ZPAP.has(id) ? 'gratine' : KIT.camo?.[id] ?? null);
-  const attOf = (id) => (GUNSMITH_IDS.includes(id) ? KIT.att?.[id] ?? {} : {});
+  const attOf = (id) => ({ ...(GUNSMITH_IDS.includes(id) ? KIT.att?.[id] : null), ...(ownedBackup ? null : ACHATS[id]) });
   function effSpec(id) {
     const base = WEAPONS[id];
     const a = attOf(id);
@@ -366,6 +379,7 @@ export function createWeapon(camera, scene, shootables, {
       out.reload = base.reload * 1.12;
     }
     if (a.silencieux && SILENCEABLE.has(id)) out.range = base.range * 0.9;
+    if (a.auto && base.semi) { out.semi = false; out.fire = 0.06; }
     if (KIT.perk === 'mains') {
       out.reload = out.reload * 0.7;
       if (out.roundReload) out.roundReload *= 0.7;
@@ -400,7 +414,11 @@ export function createWeapon(camera, scene, shootables, {
       silMesh.position.set(FLASH_HOME.x, FLASH_HOME.y, FLASH_HOME.z - 0.06);
       holder.add(silMesh);
     }
-    if (id === curId) silMesh.visible = sil();
+    if (id === curId) { silMesh.visible = sil(); if (sil()) { const mz = muzzleInHolder(); if (mz) silMesh.position.set(mz.x, mz.y, mz.z - 0.07); else silMesh.position.set(FLASH_HOME.x, FLASH_HOME.y, FLASH_HOME.z - 0.06); } }
+    if (id === 'pistolet') { // le chargeur long dépasse de la poignée
+      const g = m.userData.mag?.group, long = Boolean(attOf(id).chargeur); if (g && long && !m.userData.rallonge) { const x = m.userData.rallonge = rallongeChargeur(); for (const c of [...x.children]) { c.userData.rallonge = true; g.add(c); } m.userData.mag.neuf?.removeFromParent(); m.userData.mag.neuf = null; }
+      if (g) for (const c of g.children) if (c.userData.rallonge) c.visible = long;
+    }
     const camo = CAMOS[camoKeyOf(id)] ?? null;
     if ((m.userData.camoKey ?? null) === camoKeyOf(id)) return;
     m.userData.camoKey = camoKeyOf(id);
@@ -676,6 +694,7 @@ export function createWeapon(camera, scene, shootables, {
   const _mzh = new THREE.Vector3();
   flash.position.copy(FLASH_HOME);
   holder.add(flash);
+  let culT = 0, semiTire = false, semiTenu = 0; // pistolet : culasse, détente à relâcher entre deux balles
   let akimboSide = 1; // double pistolets : dernier canon parti (1 = droit)
   let triggerLeftDown = false; // détente du pistolet GAUCHE (akimbo)
   const akimboAmmo = { 1: 50, '-1': 50 }; // un tambour de 50 sous CHAQUE pistolet
@@ -823,7 +842,7 @@ export function createWeapon(camera, scene, shootables, {
   const shellRouge = new THREE.MeshLambertMaterial({ color: 0xa32a22 }); // cartouche de chasse
   // FENÊTRE D'ÉJECTION [x, y, z] et taille de la douille, par arme (repère du
   // porte-arme). Double pistolets : la culasse du pistolet qui vient de tirer.
-  const EJECTION = { ak: [[0.02, 0.022, -0.24], 1], akimbo: [[0.018, 0.034, -0.27], 0.55], pompe: [[0.028, 0.014, -0.1], 1.25], mp5: [[0.03, 0, -0.2], 0.6] };
+  const EJECTION = { ak: [[0.02, 0.022, -0.24], 1], akimbo: [[0.018, 0.034, -0.27], 0.55], pompe: [[0.028, 0.014, -0.1], 1.25], mp5: [[0.03, 0, -0.2], 0.6], pistolet: [[0.018, 0.042, -0.265], 0.55] };
   const _ej = new THREE.Vector3(), _ejv = new THREE.Vector3();
 
   function spawnShell() {
@@ -1128,7 +1147,6 @@ export function createWeapon(camera, scene, shootables, {
 
   // ARSENAL IMPOSÉ (modes « snipers » / « couteaux » de l'arène) : la liste
   // remplace l'inventaire le temps de la manche, null le rend tel quel.
-  let ownedBackup = null;
   function setLoadout(ids) {
     if (ids?.length) {
       if (!ownedBackup) ownedBackup = { owned: [...owned], cur: curId };
@@ -1248,6 +1266,7 @@ export function createWeapon(camera, scene, shootables, {
     if (spec.rocket) audio.rocket();
     else if (spec.pellets) audio.shotgun();
     else if (!audio.shotOf?.(curId, sil() ? 0.38 : 1)) audio.gunshot();
+    if (curId === 'pistolet') culT = 1; // la culasse recule et revient
     if (curId === 'kar98k' || curId === 'kar98ks') boltT = 1; // manœuvre du verrou après chaque coup
     if (curId === 'pompe') { // la douille sort quand on ramène la pompe ; dernier coup : en fin de rechargement
       pompeDouille = true;
@@ -1591,9 +1610,13 @@ export function createWeapon(camera, scene, shootables, {
         }
       }
     } else {
-      const canShoot = freeToAct &&
+      // semi-automatique : une balle par pression ; au doigt, la garder posée retire tranquillement
+      if (!triggerDown) semiTenu = 0; else if (spec.semi) semiTenu += dt;
+      const semiOk = !spec.semi || !semiTire || (IS_TOUCH && !state.gamepadActive && semiTenu > 0.3);
+      if (!triggerDown) semiTire = false;
+      const canShoot = freeToAct && semiOk &&
         triggerDown && cooldown <= 0 && gunDown < 0.12 && reloading <= 0 && (spec.melee || ammo > 0);
-      if (canShoot) shoot();
+      if (canShoot) { shoot(); semiTire = true; semiTenu = 0; }
     }
 
     // Animation : balancement de course + recul (+ moulinet de marteau)
@@ -1669,6 +1692,8 @@ export function createWeapon(camera, scene, shootables, {
       const lev = models[curId]?.userData.levier;
       if (lev && !RL.sc) lev.position.z = 0.075 * b; // la culasse suit
     }
+    if (culT > 0) culT = Math.max(0, culT - dt / 0.085);
+    if (curId === 'pistolet' && !RL.sc) { const lev = models.pistolet?.userData.levier; if (lev) lev.position.z = RECUL_CULASSE * (ammo <= 0 && culT < 0.6 ? 1 : Math.sin(Math.min(1, culT) * Math.PI)); }
     let reloadPitch = 0;
     // POMPE : ramenée puis repoussée par la main gauche (gestes.js)
     const fut = models[curId]?.userData.pompe;
@@ -1840,7 +1865,7 @@ export function createWeapon(camera, scene, shootables, {
     if (mz && !sil()) flash.position.set(mz.x, mz.y, mz.z - 0.03);
     else {
       flash.position.copy(FLASH_HOME);
-      if (sil()) flash.position.z -= 0.17; // bouche du silencieux
+      if (sil()) { if (mz) flash.position.set(mz.x, mz.y, mz.z - 0.17); else flash.position.z -= 0.17; } // bouche du silencieux
     }
   }
 
@@ -1921,6 +1946,11 @@ export function createWeapon(camera, scene, shootables, {
       refillAkimbo();
       for (const id of Object.keys(models)) dressModel(id);
       onAmmoChange(ammo, reloading > 0, spec);
+    },
+    /** accessoires achetés : { arme: { chargeur, optique, poignee, silencieux, auto } } */
+    setAchats(o) {
+      ACHATS = o ?? {}; const plein = ammo === spec.mag; spec = effSpec(curId); ammo = plein ? spec.mag : Math.min(ammo, spec.mag); refillAkimbo();
+      for (const id of Object.keys(models)) dressModel(id); onAmmoChange(ammo, reloading > 0, spec);
     },
     // armes gratinées au four des zombies (liste d'ids)
     setZUpgrades(ids) {

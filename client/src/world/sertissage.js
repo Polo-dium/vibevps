@@ -15,7 +15,7 @@ import { majPierre, poserPierre } from './pierre.js';
 const VITESSE = 1.65, TRAVAIL = 2.7, PERLES = ['⚪', '🟤', '🌸', '🌀'];
 const T = (f, e) => (EN ? e : f);
 /** `poste` = [x, z] du vendeur, `porte` = { x, z, feuille (groupe qui pivote), lueur (matière de la lucarne) } */
-export function creerSertissage(K, vendeur, { poste, porte, comptoir }) {
+export function creerSertissage(K, vendeur, { poste, porte, comptoir, rattrape }) { // (rattrape : phrase si l'on sort avant la fin ; l'armurière)
   const { ctx, THREE, O, salle } = K; let etapes = [], paquet = null, ouvre = 0, bruit = 0;
   const corps = () => vendeur.userData.avatar?.group ?? vendeur, carnet = () => ctx.carnetCristaux;
   const cap0 = vendeur.rotation.y;
@@ -45,7 +45,7 @@ export function creerSertissage(K, vendeur, { poste, porte, comptoir }) {
   function rendre(ici) { // l'arme revient, où que l'on soit
     if (!O.confiee) return; const id = O.confiee.id; O.confiee = null;
     if (ici) { ctx.lames.rendre(); setTimeout(() => { if (state.weaponEquipped) ctx.lames.inspecter(); }, 900); return; }
-    ctx.lames.rendre({ enMain: false });
+    ctx.lames.rendre({ enMain: false }); if (rattrape) { K.notify?.(rattrape(id), 6000); return; }
     const l = LAMES[rangLame(id)]; K.notify?.(T(`🔪 Monsieur Fillon t’a rattrapé : ${l.nom.toLowerCase()} est dans ta poche, la pierre en place.`, `🔪 Mr Fillon caught up with you: ${l.en.toLowerCase()} is back in your pocket, stone in place.`), 7000);
   }
   function remettre() { const g = corps(); etapes = []; porter(null); g.visible = true; g.userData.allure = 0; g.position.x = poste[0]; g.position.z = poste[1]; g.rotation.y = cap0; ouvre = 0; O.occupe = false; }

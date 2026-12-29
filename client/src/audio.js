@@ -177,7 +177,7 @@ const hasard = (n) => Math.floor(Math.random() * n);
 // tir de chaque arme : [échantillon, hauteur, volume]
 const TIRS = {
   ak: ['tir-ak', 1, 0.8], m16: ['tir-fusil', 0.94, 0.8], m4: ['tir-fusil', 1, 0.8], famas: ['tir-fusil', 1.09, 0.75],
-  mp5: ['tir-smg', 1, 0.7], akimbo: ['tir-pistolet', 1, 0.75], pompe: ['tir-pompe', 1, 0.9], sniper: ['tir-sniper', 0.92, 0.95],
+  mp5: ['tir-smg', 1, 0.7], akimbo: ['tir-pistolet', 1, 0.75], pistolet: ['tir-pistolet', 0.94, 0.85], pompe: ['tir-pompe', 1, 0.9], sniper: ['tir-sniper', 0.92, 0.95],
   kar98k: ['tir-kar', 1, 0.95], kar98ks: ['tir-kar', 1, 0.95], minigun: ['tir-ak', 1.18, 0.6], bazooka: ['roquette', 1, 0.9],
 };
 // à charger dès que le son est débloqué : ce qui doit répondre au premier coup
@@ -1556,6 +1556,7 @@ export const audio = {
     return buf.duration;
   },
   // artistes de la rue (tools/sons/musiciens.py) : la pièce dans le chapeau, un cran de la statue
+  argent() { for (let i = 0; i < 4; i++) jouer(`piece-${i % 3}`, { vol: 0.5, at: i * 0.09, rate: 1 + i * 0.06 }); }, // paie, prime (world/argent.js)
   piece(vol = 0.5) { jouer(`piece-${Math.floor(Math.random() * 3)}`, { vol }); },
   cliquet(vol = 0.3, pan = 0) { jouer('cliquet', { vol, pan, flou: 0.12 }); },
   /** Phrase d'un passant, SITUÉE dans la rue (plusieurs à la fois, ne coupe pas la

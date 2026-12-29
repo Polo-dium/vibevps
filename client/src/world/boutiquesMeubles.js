@@ -6,6 +6,12 @@ import { ouvrirEssayage } from '../ui/essayage.js';
 import { tablier } from './restoBouchon.js';
 import { creerSertissage } from './sertissage.js';
 import { geoPierre } from './pierre.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bakeByMaterial } from './arenaFob.js';
+import { buildWeaponModel } from '../player/weaponModels.js';
+import { CATALOGUE, euros } from '../../../shared/argent.js';
+import { ouvrirArmurerie } from '../ui/armurerie.js';
+import { EN } from '../i18n.js';
 import { bellePiece, matiereCristal } from './cristalModele.js';
 
 const cyl = (r, h, n = 14, r2 = r) => new THREE.CylinderGeometry(r2, r, h, n);
@@ -19,6 +25,19 @@ function comptoir(K, xa, xb, za, zb, h, teinte, dessus, marque) {
   K.D.boite(xa, xb, 0, h, za, zb, teinte, { marque: marque && K.MARQUES[marque], sans: 'B' }); K.D.boite(xa - 0.04, xb + 0.04, h, h + 0.05, za - 0.04, zb + 0.06, dessus); K.D.boite(xa + 0.02, xb - 0.02, 0, 0.1, zb, zb + 0.012, 0x1c1814); K.bloc(xa, xb, za, zb, h + 0.05);
 }
 function caisse(K, x, y, z, ry = 0) { const F = mat(x, y, z, ry); K.D.boite(-0.17, 0.17, 0, 0.1, -0.17, 0.17, 0x2b2d31, { F }); K.D.boite(-0.15, 0.15, 0.12, 0.34, -0.02, 0.0, 0x1b1c20, { F: F.clone().multiply(mat(0, 0, 0, 0, 0, 0.25)) }); K.D.boite(-0.13, 0.13, 0.14, 0.32, -0.025, -0.021, 0x9fd4e8, { F: F.clone().multiply(mat(0, 0, 0, 0, 0, 0.25)), k: 1.5 }); }
+
+// l'arrière-boutique (coutelier, armurière) : la porte de bois à lucarne au fond de la salle, et derrière, un bout d'atelier
+function arriereBoutique(K, nom) {
+  const { D, Z, MARQUES } = K;
+    const [pa, pc, ph] = K.at, W = K.atelier(null, MARQUES.blanc), P = K.atelier(null, MARQUES.blanc), E = [0x8a6a4a, 0x5a4636];
+    W.boite(pa - 0.35, pc + 1.0, -0.02, 0, Z - 1.35, Z - 0.1, 0x6a5540, { marque: MARQUES.bois, k: 0.6 }); W.boite(pa - 0.35, pc + 1.0, 0, 2.4, Z - 1.4, Z - 1.35, E[0], { marque: MARQUES.bois, k: 0.85 }); W.boite(pa - 0.4, pa - 0.35, 0, 2.4, Z - 1.35, Z - 0.04, E[0], { k: 0.6 }); W.boite(pc + 0.95, pc + 1.0, 0, 2.4, Z - 1.35, Z - 0.04, E[0], { k: 0.6 }); W.boite(pa - 0.35, pc + 1.0, 2.4, 2.45, Z - 1.4, Z - 0.04, E[1], { k: 0.45 });
+    W.boite(pa - 0.3, pc + 0.2, 0.82, 0.88, Z - 1.35, Z - 0.98, 0x9a6a42, { marque: MARQUES.bois }); W.boite(pa - 0.05, pa + 0.12, 0.88, 1.0, Z - 1.25, Z - 1.1, 0x4a5058); for (let i = 0; i < 6; i++) W.boite(pa - 0.15 + i * 0.17, pa - 0.12 + i * 0.17, 1.35, 1.6 + (i % 3) * 0.05, Z - 1.35, Z - 1.33, [0xb8bec6, 0x7a2a24, 0xc98a3c][i % 3]); W.geo(cyl(0.11, 0.1, 16, 0.04), 0xe8c890, mat((pa + pc) / 2, 2.1, Z - 0.8));
+    for (const [a, b, y2, y3] of [[pa - 0.09, pa, 0, ph + 0.09], [pc, pc + 0.09, 0, ph + 0.09], [pa, pc, ph, ph + 0.09]]) D.boite(a, b, y2, y3, Z - 0.1, Z + 0.035, 0x5a3a24, { marque: MARQUES.bois });
+    { const l = pc - pa - 0.02; for (const [a, b, y2, y3, d] of [[0, l, 0.02, 1.25, 0.04], [0, 0.17, 1.25, 1.75, 0.04], [l - 0.17, l, 1.25, 1.75, 0.04], [0, l, 1.75, ph - 0.01, 0.04], [0.12, l - 0.12, 0.2, 1.08, 0.055]]) P.boite(a, b, y2, y3, -d / 2, d / 2, d > 0.05 ? 0x7a5234 : 0x6b4428, { marque: MARQUES.bois }); P.geo(new THREE.SphereGeometry(0.03, 10, 8), 0xd8b45a, mat(l - 0.08, 1.0, 0.055)); }
+    const feuille = new THREE.Group(), lueur = new THREE.MeshBasicMaterial({ color: 0xffffff }), verre = new THREE.Mesh(new THREE.PlaneGeometry(pc - pa - 0.35, 0.5), lueur); { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), q = g.createRadialGradient(16, 12, 2, 16, 16, 24); q.addColorStop(0, '#ffe2a8'); q.addColorStop(1, '#8a5a28'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); lueur.map = new THREE.CanvasTexture(c); lueur.map.colorSpace = THREE.SRGBColorSpace; lueur.side = THREE.DoubleSide; lueur.defines = { NO_SNOW: '' }; }
+    verre.position.set((pc - pa - 0.02) / 2, 1.5, 0); feuille.position.set(pa + 0.01, 0, Z - 0.03); feuille.add(K.mesh(P.fin(), K.mats.dedans, `${nom}-porte`), verre); K.salle.add(feuille, K.mesh(W.fin(), K.mats.dedans, `${nom}-atelier`));
+  return { x: (pa + pc) / 2, z: Z, feuille, lueur };
+}
 
 export const MEUBLES = {
   // ================================================================ LA FRIPERIE
@@ -110,21 +129,52 @@ export const MEUBLES = {
     D.boite(x0 + 1.6, x1 - 0.3, 0.86, 0.92, Z, Z + 0.55, 0x8a5c38, { marque: MARQUES.bois }); D.boite(x0 + 1.65, x1 - 0.35, 0, 0.86, Z, Z + 0.5, 0x4a3220); bloc(x0 + 1.6, x1, Z, Z + 0.55, 0.95); for (let i = 0; i < 9; i++) { const x = x0 + 1.85 + i * 0.32; if (x > x1 - 0.5) break; if (i % 3 === 1) D.boite(x - 0.06, x + 0.06, 0.92, 0.95 + r() * 0.05, Z + 0.15, Z + 0.4, MANCHES[i % 6]); else D.geo(cyl(0.05, 0.13, 12), 0x9a8a6a, mat(x, 0.985, Z + 0.22)), [0, 1, 2].forEach((k) => D.geo(cyl(0.008, 0.2, 6), [0x7a2a24, 0xc98a3c, 0x2f4a6b][k], mat(x + k * 0.025 - 0.025, 1.1, Z + 0.22, 0, (k - 1) * 0.15))); }
     for (let e = 0; e < 2; e++) { D.boite(x0 + 1.6, x1 - 0.3, 1.5 + e * 0.5, 1.53 + e * 0.5, Z, Z + 0.24, 0x8a5c38); for (let i = 0; i < 10; i++) { const x = x0 + 1.8 + i * 0.36; if (x > x1 - 0.5) break; D.boite(x - 0.13, x + 0.13, 1.53 + e * 0.5, 1.59 + e * 0.5 + (i % 3) * 0.035, Z + 0.04, Z + 0.2, [0x2c3a34, 0x5a2a24, 0xc9b88a, 0x23303f][(i + e) % 4]); } }
     const vx = (x0 + x1) / 2 + 0.5, vz = zc - 1.0, sx = vx - 1.25, vend = K.vendeur(vx, vz, Math.PI); K.parler(vx + 0.35, zc + 0.5, 1.5);
-    // l'arrière-boutique : une porte de bois à lucarne, et derrière, un bout d'atelier
-    const [pa, pc, ph] = K.at, W = K.atelier(null, MARQUES.blanc), P = K.atelier(null, MARQUES.blanc), E = [0x8a6a4a, 0x5a4636];
-    W.boite(pa - 0.35, pc + 1.0, -0.02, 0, Z - 1.35, Z - 0.1, 0x6a5540, { marque: MARQUES.bois, k: 0.6 }); W.boite(pa - 0.35, pc + 1.0, 0, 2.4, Z - 1.4, Z - 1.35, E[0], { marque: MARQUES.bois, k: 0.85 }); W.boite(pa - 0.4, pa - 0.35, 0, 2.4, Z - 1.35, Z - 0.04, E[0], { k: 0.6 }); W.boite(pc + 0.95, pc + 1.0, 0, 2.4, Z - 1.35, Z - 0.04, E[0], { k: 0.6 }); W.boite(pa - 0.35, pc + 1.0, 2.4, 2.45, Z - 1.4, Z - 0.04, E[1], { k: 0.45 });
-    W.boite(pa - 0.3, pc + 0.2, 0.82, 0.88, Z - 1.35, Z - 0.98, 0x9a6a42, { marque: MARQUES.bois }); W.boite(pa - 0.05, pa + 0.12, 0.88, 1.0, Z - 1.25, Z - 1.1, 0x4a5058); for (let i = 0; i < 6; i++) W.boite(pa - 0.15 + i * 0.17, pa - 0.12 + i * 0.17, 1.35, 1.6 + (i % 3) * 0.05, Z - 1.35, Z - 1.33, [0xb8bec6, 0x7a2a24, 0xc98a3c][i % 3]); W.geo(cyl(0.11, 0.1, 16, 0.04), 0xe8c890, mat((pa + pc) / 2, 2.1, Z - 0.8));
-    for (const [a, b, y2, y3] of [[pa - 0.09, pa, 0, ph + 0.09], [pc, pc + 0.09, 0, ph + 0.09], [pa, pc, ph, ph + 0.09]]) D.boite(a, b, y2, y3, Z - 0.1, Z + 0.035, 0x5a3a24, { marque: MARQUES.bois });
-    { const l = pc - pa - 0.02; for (const [a, b, y2, y3, d] of [[0, l, 0.02, 1.25, 0.04], [0, 0.17, 1.25, 1.75, 0.04], [l - 0.17, l, 1.25, 1.75, 0.04], [0, l, 1.75, ph - 0.01, 0.04], [0.12, l - 0.12, 0.2, 1.08, 0.055]]) P.boite(a, b, y2, y3, -d / 2, d / 2, d > 0.05 ? 0x7a5234 : 0x6b4428, { marque: MARQUES.bois }); P.geo(new THREE.SphereGeometry(0.03, 10, 8), 0xd8b45a, mat(l - 0.08, 1.0, 0.055)); }
-    const feuille = new THREE.Group(), lueur = new THREE.MeshBasicMaterial({ color: 0xffffff }), verre = new THREE.Mesh(new THREE.PlaneGeometry(pc - pa - 0.35, 0.5), lueur); { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), q = g.createRadialGradient(16, 12, 2, 16, 16, 24); q.addColorStop(0, '#ffe2a8'); q.addColorStop(1, '#8a5a28'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); lueur.map = new THREE.CanvasTexture(c); lueur.map.colorSpace = THREE.SRGBColorSpace; lueur.side = THREE.DoubleSide; lueur.defines = { NO_SNOW: '' }; }
-    verre.position.set((pc - pa - 0.02) / 2, 1.5, 0); feuille.position.set(pa + 0.01, 0, Z - 0.03); feuille.add(K.mesh(P.fin(), K.mats.dedans, 'coutellerie-porte'), verre); K.salle.add(feuille, K.mesh(W.fin(), K.mats.dedans, 'coutellerie-atelier'));
+    const arriere = arriereBoutique(K, 'coutellerie');
     // le plateau de velours du sertisseur, sur le comptoir : les quatre cristaux, et leur taille
     D.boite(sx - 0.24, sx + 0.24, 1.01, 1.03, zc - 0.44, zc - 0.12, 0x6b4226, { marque: MARQUES.bois }); D.quad([[sx - 0.22, 1.031, zc - 0.14], [sx + 0.22, 1.031, zc - 0.14], [sx + 0.22, 1.031, zc - 0.42], [sx - 0.22, 1.031, zc - 0.42]], MARQUES.feutre, 0xffffff, 1.3);
     for (let i = 0; i < 4; i++) { const b = K.mesh(bellePiece(i), matiereCristal(), 'plateau-cristal'), g = K.mesh(geoPierre(i), matiereCristal(), 'plateau-pierre'); b.position.set(sx - 0.16 + i * 0.107, 1.03, zc - 0.35); b.scale.setScalar(i === 3 ? 0.07 : 0.085); g.position.set(sx - 0.16 + i * 0.107, 1.032, zc - 0.2); g.rotation.x = -Math.PI / 2; g.scale.setScalar(0.021); K.salle.add(b, g); }
-    const serti = creerSertissage(K, vend, { poste: [vx, vz], porte: { x: (pa + pc) / 2, z: Z, feuille, lueur }, comptoir: [sx + 0.3] }); K.O.sertir = serti.ouvrir; K.O.serti = serti;
+    const serti = creerSertissage(K, vend, { poste: [vx, vz], porte: arriere, comptoir: [sx + 0.3] }); K.O.sertir = serti.ouvrir; K.O.serti = serti;
     K.O.lieux.mur = [0, 1.35, -3.2]; K.O.lieux.comptoir = [sx, 1.35, zc - 0.28];
     K.O.point(sx, 1.15, zc + 0.45, 1.25, 'E — Faire sertir un cristal', () => serti.ouvrir());
     K.O.point(0, 1.0, -3.2, 1.9, 'E — Choisir une lame', () => { const A = [{ id: 'couteau', nom: '🔪 Le couteau droit' }, { id: 'papillon', nom: '🦋 Le couteau papillon' }, { id: 'karambit', nom: '🪝 Le karambit' }, { id: 'dagues', nom: '⚔️ Les deux dagues' }, { id: 'epee', nom: '🗡️ L’épée' }]; ouvrirChoix({ titre: '🔪 Quelle lame ?', texte: 'C’est la maison qui offre. Une fois en main, garde les mains libres trois secondes : tu joues avec.', annuler: 'Je regarde seulement', options: A.map((a) => ({ label: a.nom, action: () => { K.ctx.prendreArme?.(a.id); K.dire('pris'); } })) }); });
+    return (dt) => serti.animer(dt);
+  },
+
+  // ================================================================ L'ARMURERIE (29/12/2026)
+  armes(K) {
+    const { D, Ve, x0, x1, Z, bloc, MARQUES, ctx } = K, zc = Z + 2.1;
+    // les armes au mur, sur deux panneaux de bois : du moins cher en bas au plus cher en haut, étiquette dessous
+    const A = [{ arme: 'pistolet', prix: 0, nom: 'Le pistolet', en: 'The pistol' }, { arme: 'ak', prix: 0, nom: 'La kalachnikov', en: 'The Kalashnikov' }, ...CATALOGUE.filter((a) => a.arme)].sort((a, b) => a.prix - b.prix);
+    const lg = Math.min(-Z - 3.5, 5.2), z0 = -1.1, h0 = 1.0, dh = 0.335, cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d'); g.fillStyle = '#efe6cf'; g.fillRect(0, 0, 1024, 512);
+    const etiq = [], racines = [];
+    for (const [mur, X] of [['g', x0 + 0.03], ['d', x1 - 0.03]]) { const s = mur === 'g' ? 1 : -1; D.boite(Math.min(X, X + s * 0.05), Math.max(X, X + s * 0.05), 0.72, 2.62, z0 - lg, z0, 0xe0c49c, { marque: MARQUES.bois, k: 1.25 }); for (const y of [0.7, 2.62]) D.boite(Math.min(X, X + s * 0.08), Math.max(X, X + s * 0.08), y, y + 0.05, z0 - lg - 0.03, z0 + 0.03, 0x2e2620); }
+    A.forEach((a, i) => { // en alternance d'un mur à l'autre
+      const s = i % 2 ? -1 : 1, r = Math.floor(i / 2), X = (s > 0 ? x0 : x1) + s * 0.11, y = h0 + r * dh, z = z0 - lg * (r % 2 ? 0.7 : 0.29);
+      const m = buildWeaponModel(a.arme), src = m.userData.sides?.[1] ?? m, G = new THREE.Group(), I = new THREE.Group(); if (src !== m) src.removeFromParent();
+      const bb = new THREE.Box3().setFromObject(src), c = bb.getCenter(new THREE.Vector3()); I.position.sub(c); I.add(src); G.add(I); G.scale.setScalar(a.arme === 'pistolet' || a.arme === 'akimbo' ? 1.5 : 1.28); G.position.set(X, y + 0.06, z); racines.push(G);
+      for (const e of [-0.13, 0.13]) D.boite(X - s * 0.075, X + s * 0.01, y - 0.0, y + 0.02, z + e - 0.008, z + e + 0.008, 0x1c1a18);
+      const u = (i % 4) * 256, v = Math.floor(i / 4) * 128; g.fillStyle = '#efe6cf'; g.fillRect(u + 4, v + 4, 248, 120); g.strokeStyle = '#7a5a34'; g.lineWidth = 5; g.strokeRect(u + 8, v + 8, 240, 112); g.textAlign = 'center'; g.fillStyle = '#2a2018'; g.font = '700 27px Georgia, serif'; g.fillText(EN ? a.en : a.nom, u + 128, v + 48, 224); g.fillStyle = a.prix ? '#8f2a22' : '#3a6a3a'; g.font = '700 40px Georgia, serif'; g.fillText(a.prix ? euros(a.prix, EN) : EN ? 'yours' : 'à toi', u + 128, v + 96, 224);
+      const w = 0.17, h = 0.085, yy = y - 0.05, xx = (s > 0 ? x0 : x1) + s * 0.088, zz = z + lg * 0.2 * (r % 2 ? 1 : -1), q = new THREE.PlaneGeometry(w * 2, h * 2), uv = q.attributes.uv; for (let n = 0; n < 4; n++) uv.setXY(n, (u + 6 + uv.getX(n) * 244) / 1024, 1 - (v + 6 + (1 - uv.getY(n)) * 116) / 512); q.rotateY(s * Math.PI / 2); q.scale(1, 0.95, 0.95); q.translate(xx, yy + 0.02, zz); etiq.push(q);
+    });
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    K.salle.add(K.mesh(mergeGeometries(etiq), new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d2c4 }), 'armurerie-prix'));
+    for (const m of bakeByMaterial(racines)) { const c = m.material.clone(); if (c.emissive) c.emissive.copy(c.color).multiplyScalar(0.42); c.defines = { ...c.defines, NO_SNOW: '' }; K.salle.add(K.mesh(m.geometry, c, 'armurerie-armes')); }
+    // présentoir du milieu : feutre, silencieux, chargeurs, optiques, sous verre
+    const vit = (xa, xb, za, zb) => { D.boite(xa, xb, 0, 0.78, za, zb, 0xa9b498, { marque: MARQUES.bois }); D.quad([[xa + 0.03, 0.805, zb - 0.03], [xb - 0.03, 0.805, zb - 0.03], [xb - 0.03, 0.805, za + 0.03], [xa + 0.03, 0.805, za + 0.03]], MARQUES.feutre, 0xffffff, 1.3); const H = 1.02; for (const [a, b] of [[xa, za], [xb, za], [xa, zb], [xb, zb]]) D.boite(a - 0.012, a + 0.012, 0.78, H, b - 0.012, b + 0.012, 0xb8ab8c); for (const [a, b, c, d] of [[xa, xa, za, zb], [xb, xb, za, zb], [xa, xb, za, za], [xa, xb, zb, zb]]) Ve.quad([[a, 0.78, c], [b, 0.78, d], [b, H, d], [a, H, c]], MARQUES.blanc); Ve.quad([[xa, H, zb], [xb, H, zb], [xb, H, za], [xa, H, za]], MARQUES.blanc); bloc(xa, xb, za, zb, H); };
+    vit(-0.42, 0.42, -4.3, -1.9);
+    for (let i = 0; i < 6; i++) { const z = -2.15 - i * 0.36; D.geo(cyl(0.021, 0.17, 14).rotateZ(Math.PI / 2), [0x24262a, 0x5a5e64][i % 2], mat(-0.22, 0.83, z)); D.geo(forme([[-0.02, -0.09], [0.02, -0.09], [0.035, 0.09], [-0.005, 0.09]], 0.022, 0.002).rotateX(-Math.PI / 2), [0x2a2c30, 0x6a4a2a, 0x3a3d43][i % 3], mat(0.02, 0.81, z, 0.2)); D.boite(0.17, 0.25, 0.81, 0.845, z - 0.045, z + 0.045, 0x202226); D.geo(cyl(0.019, 0.05, 14).rotateX(Math.PI / 2), 0x2c2f34, mat(0.21, 0.868, z)); D.geo(new THREE.CircleGeometry(0.012, 12).toNonIndexed(), 0xc4302a, mat(0.21, 0.868, z + 0.0255)); }
+    // comptoir, caisse, coffre-fort, affiche ; la porte de l'atelier au fond à gauche
+    comptoir(K, x0 + 1.2, x1, zc - 0.6, zc, 0.96, 0xb9c4a8, 0xa87a4e, 'bois'); caisse(K, x1 - 0.6, 1.01, zc - 0.32, Math.PI);
+    D.boite(x1 - 1.0, x1 - 0.25, 0, 1.25, Z + 0.05, Z + 0.65, 0x3a444a); D.boite(x1 - 0.95, x1 - 0.3, 0.06, 1.19, Z + 0.65, Z + 0.68, 0x4a565e); D.geo(cyl(0.075, 0.05, 20).rotateX(Math.PI / 2), 0xb9bec2, mat(x1 - 0.62, 0.72, Z + 0.7)); for (let k = 0; k < 3; k++) D.geo(cyl(0.009, 0.24, 6).rotateZ((k * Math.PI) / 3), 0xb9bec2, mat(x1 - 0.62, 0.72, Z + 0.735)); bloc(x1 - 1.0, x1 - 0.25, Z, Z + 0.7, 1.25);
+    K.cadre('aff_armes', 'fond', (x0 + x1) / 2 + 0.35, 1.85, 0.62, 0.93);
+    const vx = (x0 + x1) / 2 + 0.35, vz = zc - 1.0, sx = vx - 0.95, vend = K.vendeur(vx, vz, Math.PI); K.parler(vx + 0.35, zc + 0.5, 1.4);
+    D.boite(sx - 0.3, sx + 0.3, 1.01, 1.018, zc - 0.46, zc - 0.1, 0x26352c); for (let i = 0; i < 4; i++) D.geo(cyl(0.008, 0.13 + (i % 2) * 0.04, 8).rotateZ(Math.PI / 2), [0xc98a3c, 0x8a2a24][i % 2], mat(sx - 0.12 + (i % 2) * 0.05, 1.028, zc - 0.4 + i * 0.03, 0.05 * i));
+    const serti = creerSertissage(K, vend, { poste: [vx, vz], porte: arriereBoutique(K, 'armurerie'), comptoir: [sx + 0.25], rattrape: () => (EN ? '🎯 Mauricette caught up with you: your weapon is back in your bag, fitted.' : '🎯 Mauricette t’a rattrapé : ton arme est dans ton sac, montée.') });
+    K.O.serti = serti; K.O.lieux.mur = [x0 + 0.5, 1.5, z0 - lg * 0.5]; K.O.lieux.comptoir = [sx, 1.35, zc - 0.28];
+    // la vitrine à l'écran (ui/armurerie.js) : le serveur encaisse, puis l'arme arrive, ou part se faire monter
+    K.O.vitrine = (sur) => ouvrirArmurerie(ctx, { sur, dire: K.dire, notify: K.notify, monter: (a) => serti.confier(a) });
+    K.O.point(sx, 1.15, zc + 0.45, 1.2, 'E — Améliorer une arme', () => K.O.vitrine('pistolet'));
+    for (const s of [-1, 1]) K.O.point((s < 0 ? x0 : x1) - s * 0.75, 1.4, z0 - lg * 0.45, 1.5, 'E — Choisir une arme', () => K.O.vitrine(null));
     return (dt) => serti.animer(dt);
   },
 

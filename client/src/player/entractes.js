@@ -5,6 +5,7 @@ export const gags = {
   pompe: ['🦆', 'COIN COIN', 3],
   minigun: ['🌀', 'Essorage 1 200 tours', 6],
   bazooka: ['🚀', 'Prochain arrêt… la Lune', 1],
+  pistolet: ['🧤', 'Il en manque un…', 4],
   akimbo: ['🧦🧦', 'Enfin une paire !', 4],
   sniper: ['🐦', 'Pigeon photobomb', 2],
   mp5: ['🪩', 'Macarena express', 5],

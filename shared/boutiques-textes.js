@@ -5,9 +5,10 @@ import { VOIX as PNJ } from './pnj-textes.js';
 import { prononcer } from './prononciation.js';
 
 export const VENDEURS = {
-  mode: { nom: 'Colette, de la Friperie des Pentes', emoji: '👗', timbre: 'marchande', voix: 'O', avatar: 'female_adult_02' },
+  mode: { nom: 'Colette, de la Friperie des Pentes', emoji: '👗', timbre: 'marchande', voix: 'O', avatar: 'female_adult_02', look: { style: 'long', jupe: false } },
   wagdo: { nom: 'Kevin-Édouard, équipier du Wagdo', emoji: '🍔', timbre: 'supporter', voix: 'K', avatar: 'male_adult_06' },
   couteaux: { nom: 'Monsieur Fillon, coutelier', emoji: '🔪', timbre: 'bouquiniste', voix: 'P', avatar: 'male_adult_03' },
+  armes: { nom: 'Mauricette, armurière', emoji: '🎯', timbre: 'patronne', voix: 'F', avatar: 'female_adult_09', look: { shirt: 0x6f6a5c, pants: 0x26262a, hair: 0x8d8379, style: 'chignon', jupe: false } },
   musique: { nom: 'Gratien, luthier', emoji: '🎸', timbre: 'conducteur', voix: 'M', avatar: 'male_adult_05' },
 };
 export const REPLIQUES = {
@@ -95,10 +96,43 @@ export const REPLIQUES = {
   musique_piano: [
     ['Le piano, là. Doucement sur les graves, le voisin dort.', 'The piano, over there. Easy on the low notes, the neighbour is asleep.', 'malice'],
   ],
+  // L'ARMURERIE (29/12/2026) : elle vend, et monte les accessoires dans son arrière-boutique
+  armes_salut: [
+    ['Bonjour ! On regarde, on demande, on paie. Dans cet ordre-là.', 'Hello! You look, you ask, you pay. In that order.', 'malice'],
+    ['Entrez, entrez. Trente ans de tir sportif, et pas une vitre cassée. Enfin, une.', 'Come in, come in. Thirty years of sport shooting and not one broken window. Well, one.', 'fierte'],
+    ['Ah, un client ! Le doigt loin de la détente, et tout ira bien entre nous.', 'Ah, a customer! Keep your finger off the trigger and we’ll get along fine.', 'joie'],
+  ],
+  armes_voir: [
+    ['Tout est au mur. Les prix sont affichés, inutile de faire les yeux doux.', 'It’s all on the wall. Prices are marked, no use making eyes at me.', 'malice'],
+    ['Regardez le mur, là. Plus c’est haut, plus c’est cher, c’est comme les appartements.', 'Look at the wall, there. The higher up, the dearer, just like flats.', 'joie'],
+  ],
+  armes_modifier: [
+    ['Un chargeur plus long, un silencieux, un point rouge ? Posez l’arme au comptoir, je m’en occupe.', 'A longer magazine, a silencer, a red dot? Put it on the counter, I’ll take care of it.', 'fierte'],
+    ['Au comptoir ! Je monte ça moi-même, à l’arrière. Personne ne touche à mon établi.', 'Over to the counter! I fit it myself, in the back. Nobody touches my workbench.', 'malice'],
+  ],
+  armes_pris: [
+    ['Bon choix. Elle est réglée, huilée, et elle ne vous veut que du bien.', 'Good choice. She’s tuned, oiled, and she means you no harm.', 'fierte'],
+    ['Vendu ! Et je ne fais pas les échanges. Ni les excuses.', 'Sold! And I don’t do exchanges. Or apologies.', 'malice'],
+  ],
+  armes_fauche: [
+    ['Il manque des sous, mon petit. Allez donc gagner une course, je ne bouge pas d’ici.', 'You’re short of money, my dear. Go and win a race, I’m not going anywhere.', 'tendresse'],
+    ['La maison ne fait pas crédit. À Bron, ils paient bien les patrouilles, il paraît.', 'We don’t do credit here. I hear they pay well for patrols out at Bron.', 'malice'],
+  ],
+  armes_prise: [
+    ['Donnez. Deux minutes, le temps de la démonter et de la remonter.', 'Hand it over. Two minutes, just enough to take it apart and put it back together.', 'fierte'],
+    ['Je vous l’emprunte. Ne touchez à rien, je compte les cartouches.', 'I’ll borrow this. Don’t touch anything, I count the cartridges.', 'malice'],
+  ],
+  armes_rendu: [
+    ['Et voilà. Elle tombe bien en main, non ?', 'There you go. Sits nicely in the hand, doesn’t it?', 'joie'],
+    ['C’est monté, c’est serré, ça ne bougera plus.', 'Fitted, tightened, and it’s not going anywhere.', 'fierte'],
+  ],
+  armes_adieu: [
+    ['Au revoir ! Et si on vous demande, vous l’avez trouvée par terre.', 'Goodbye! And if anyone asks, you found it on the ground.', 'malice'],
+  ],
   musique_adieu: [
     ['Au revoir ! Et jouez fort, c’est comme ça qu’on se fait des amis.', 'Goodbye! And play loud, that’s how you make friends.', 'joie'],
   ],
 };
-export const VOIX = Object.fromEntries(['O', 'K', 'P', 'M'].map((k) => [k, PNJ[k]]));
+export const VOIX = Object.fromEntries(['O', 'K', 'P', 'M', 'F'].map((k) => [k, PNJ[k]]));
 const cle = (k) => VENDEURS[k.split('_')[0]].voix;
 export const TEXTES = Object.fromEntries(Object.entries(REPLIQUES).flatMap(([k, l]) => l.map(([fr], i) => [`${k}_${i}`, [cle(k), prononcer(fr)]])));
