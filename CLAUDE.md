@@ -4475,6 +4475,24 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - PROJECTEUR ET SIRÈNE de l'hélicoptère de police : dans `vc` (libre en vol), `codePhare` / `lirePhare` ; remotes.js crée le faisceau (`phareAerien.js`) chez chacun. Une tache touchée au ras du sol se couche (elle se dressait comme un mur).
 - Bancs : `client/banc-gestes-distants.html` (`planche(arme, code, instants)`), tests `tools/test-gestes-reseau.mjs`.
 
+### Équipages des hélicoptères, page des essais (29/12/2026, demandes de Polo)
+
+- PLACES : `shared/equipage.js` (PUR ; le rang d'un siège est un code réseau, ajouter en FIN). Tigre : un TIREUR, derrière le pilote comme en vrai. Police : un COPILOTE (deuxième projecteur) et deux passagers AUX PORTES, à genoux dans la soute, qui vont d'une porte à l'autre et tirent avec leur arme. Le serveur seul attribue (`server/src/equipages.js` : `bord` → `equip { h, l }`) ; pilote descendu, éjecté ou déconnecté = tout le monde dehors, en chute libre s'il volait. On ne se blesse pas entre soi (serveur et client).
+- CLIENT : `world/equipage.js` (`ctx.equipage`). On monte près d'un appareil lent ou posé (E, place devant laquelle on se tient). La caméra du passager est posée AVANT l'appareil dans la boucle : `remotes.poseAppareil` fige l'instant, `remotes.update` le reprend (écart de l'œil mesuré : 0). Les passagers des autres sont posés par `apres(dt)`, une fois tous les appareils à leur place. Rien de plus sur le réseau : `ry`, `vpx`, `vrz`, `vc` de l'état habituel (`state.bord`).
+- TIREUR : viseur stabilisé sous le nez, × 1 / 3 / 8, ou son poste (H, VUE). Quand il est là, le canon et la tourelle sont à lui (`ctx.equipage.visee(groupe)`), au pilote les roquettes et les missiles. `state.tirTenu(on)` = détente tenue (souris, tactile, manette).
+- `setPlace` des modèles : 'soute' (police : coque vue de l'intérieur retirée, `world/souteHelico.js` à la place), 'copilote', 'tireur' (Tigre : second poste). `userData.passagers` > 0 = portes ouvertes en vol.
+- TIRS LOINTAINS : le serveur jetait tout tir au-delà de 2 000 m du centre (Bron, Chamonix, bords de Lyon) : limite à 400 km.
+- PIÈGE revu : un commentaire `//` glissé au milieu d'une longue ligne avale tout ce qui suit. En milieu de ligne, toujours `/* … */`.
+- `/essais.html` (`src/essais.js`) : ce que Polo doit juger en vrai, par onglets (Voix, Sons, 3D, Couleurs), ses avis copiés d'un bouton. Ajouter une carte dans `ESSAIS` à chaque question de goût, la retirer une fois tranchée ; sons d'essai dans `public/voix/essais`.
+- Bancs : `client/banc-helicos.html` (`vue(appareil, œil, but, { place, passagers })`), tests `tools/test-equipage.mjs`.
+
+### Sauvegarde de la base (29/12/2026, demande de Polo)
+
+- Tout ce que possèdent les joueurs est dans `server/data/vibevps.db` (SQLite). `server/src/sauvegardeBase.js` en fait une copie par jour pendant que le jeu tourne (fil à part : copie cohérente, contrôlée, compressée) dans `server/data/sauvegardes/` ; garde 14 jours, puis une copie par semaine pendant 8 semaines (tri PUR : `shared/sauvegardeBase.js`). `BASE_SAUVEGARDE=0` coupe. À ne pas confondre avec `shared/sauvegarde.js` (progression d'un joueur dans son navigateur).
+- REMETTRE UNE COPIE : arrêter le jeu, `node tools/restaurer-base.mjs` (liste), puis le même avec le nom de la copie. L'ancienne base est mise de côté.
+- LIMITE : les copies sont sur le MÊME serveur. Elles couvrent une erreur ou une base abîmée, pas la perte du serveur. Elles contiennent les clés de connexion des joueurs : ne jamais les servir ni les verser dans le dépôt (public).
+- Tests : `tools/test-sauvegarde-base.mjs`.
+
 ### L'alerte rouge du fort (29/12/2026, demande de Polo)
 
 - On abat un militaire du fort (ou deux balles portent) → lumières rouges, gyrophares qui balaient toutes les salles, sirène, mur-écran « ALERTE ROUGE », et la garde sort en armes par vagues (Bas 5 à la fois et 14 en tout, Moyen 7 / 20, Élevé 10 / 26). Avant, personne n'était touchable dans la base et la riposte de Lyon n'y va pas. Règles, points d'arrivée et textes PURS : `world/fort/alerteRegles.js` (`tools/test-alerte-fort.mjs`) ; le jeu : `world/fort/alerte.js` → `ctx.fort.rouge` (`lancer()`, `finir()`, `actif`, `etat`). Local au joueur ; dégâts en `ouch` par la même « bourse » que la riposte.

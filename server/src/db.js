@@ -11,6 +11,7 @@ import { collineFourviere, reliefVille } from '../../shared/fourviere.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.LYON_DATA || path.join(__dirname, '..', 'data'); // (LYON_DATA : base à part, tests)
 fs.mkdirSync(dataDir, { recursive: true });
+export const dossierDonnees = dataDir;
 
 export const db = new Database(path.join(dataDir, 'vibevps.db'));
 db.pragma('journal_mode = WAL');

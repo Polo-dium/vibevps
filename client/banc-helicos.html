@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Banc des hélicoptères</title>
+<style>body{margin:0;background:#9fc3e6}</style>
+<!-- Banc : window.vue(appareil 'police'|'tigre', [œil], [but], { bord, occupe, portes }) → image (data URL) ; repère de l'appareil -->
+<script type="module">
+import * as THREE from 'three';
+import { creerHelicoPolice } from '/src/world/helicoPolice.js';
+import { creerTigre } from '/src/world/tigre.js';
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), S = new THREE.Scene(), C = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 3000); R.setSize(1120, 630); document.body.append(R.domElement);
+R.toneMapping = THREE.ACESFilmicToneMapping; S.background = new THREE.Color(0x9fc3e6); S.add(new THREE.HemisphereLight(0xcfe2ff, 0x766d60, 1.6)); const L = new THREE.DirectionalLight(0xfff2dd, 2.4); L.position.set(40, 60, 20); S.add(L);
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000, 1, 1), new THREE.MeshLambertMaterial({ color: 0x6f8a55 })); sol.rotation.x = -Math.PI / 2; sol.position.y = -40; S.add(sol); const G = new THREE.GridHelper(3000, 100, 0x445533, 0x556644); G.position.y = -39.8; S.add(G);
+const H = { police: creerHelicoPolice(), tigre: creerTigre() }; for (const h of Object.values(H)) { h.visible = false; S.add(h); } window.H = H; window.THREE = THREE; window.S = S; window.C = C;
+window.pret = Promise.all(Object.values(H).map((h) => h.userData.charger()));
+window.vue = async (n, o, b, { bord = false, occupe = true, fov = 75, avant = null, tours = 30, ...e } = {}) => { for (const k in H) { H[k].visible = k === n; H[k].userData.setPlace(null); } const h = H[n], U = h.userData; U.passagers = e.passagers ?? 0; if (e.place) U.setPlace(e.place); else U.setInterieur(bord, bord); for (let i = 0; i < tours; i++) { U.animer(0.05, { occupe, rotor: occupe ? 1 : 0, d: 3, ...e }); if (i % 10 === 9) await new Promise((r) => setTimeout(r, 150)); } avant?.(U, h); C.fov = fov; C.updateProjectionMatrix(); C.position.set(...o); C.lookAt(...b); S.updateMatrixWorld(true); R.render(S, C); return R.domElement.toDataURL('image/jpeg', 0.9); };
+</script>

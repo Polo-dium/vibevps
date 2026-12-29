@@ -40,6 +40,7 @@ import { buildRange } from './world/range.js';
 import { buildLoot } from './world/loot.js';
 import { buildRadioPickup } from './world/radioPickup.js';
 import { buildWeaponQuest } from './world/weaponQuest.js';
+import { createEquipage } from './world/equipage.js';
 import { buildBannerPlane, buildAirport } from './world/aviation.js';
 import { createMusicSource, TRACKS, gainForDistance } from './music.js';
 import { createPoiMap } from './ui/map.js';
@@ -1571,6 +1572,7 @@ async function boot() {
   let lastHit = { id: null, headshot: false, at: 0 }; // pour le son d'élimination
   const gore = createGore(scene, { groundAt: (x, z) => ctx.terrainHeight?.(x, z) ?? 0 });
   ctx.updatables.push((dt) => gore.update(dt));
+  let equipage = null; // places à bord des hélicoptères (world/equipage.js)
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
     sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
@@ -1584,6 +1586,7 @@ async function boot() {
       audio.hitmarker(headshot);
       ui.hitmarker(headshot);
       navigator.vibrate?.(headshot ? 30 : 18);
+      if (equipage?.ensemble(id)) return; // (même hélicoptère : on ne se blesse pas entre soi)
       // Les mitrailleuses de bord ne dépendent jamais de l'arme rangée du
       // personnage. Le Rafale frappe un peu plus fort que le coucou.
       let dmg = hit?.jetpack ? 9
@@ -1643,6 +1646,8 @@ async function boot() {
   // Avions partagés : quand je prends/repose un avion de l'aérodrome, les
   // autres joueurs doivent le voir disparaître/réapparaître au bon endroit
   // et pouvoir le prendre à leur tour (voir world/aviation.js).
+  equipage = createEquipage(ctx, { net, remotes, controls, state, audio, camera, touch: IS_TOUCH, moi: () => myNetId });
+  if (window.__game) window.__game.equipage = equipage;
   ctx.onPlaneTake = (id) => net.send({ t: 'planeTake', id });
   ctx.onPlanePark = (id, x, z, ry) => net.send({ t: 'planePark', id, x, z, ry });
   // Explosion spécifique des bombes : onde de choc au sol, colonne chaude
@@ -3516,6 +3521,7 @@ async function boot() {
       for (const u of ctx.updatables) { const t = performance.now(); u(dt); banc.upd.set(u, (banc.upd.get(u) ?? 0) + performance.now() - t); }
     } else if (banc.animer) banc.animer(dt);
     else for (const u of ctx.updatables) u(dt); // (la mesure de fluidité, hors de son tour : elle plantait la boucle depuis l'arrivée de la boîte noire)
+    equipage.apres(dt); // passagers des hélicoptères, une fois les appareils posés
     if (mainsTard) { arms.setHold(ctx.armsHold); arms.update(dt, armMode, controls.isMoving(), weapon.holder); }
     banc?.marque('animations du monde');
 

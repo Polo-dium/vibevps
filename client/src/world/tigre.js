@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { detail } from '../render/detail.js';
 import { chargerGlb } from '../render/glb.js';
 import { creerCockpitTigre } from './tigreCockpit.js';
+import { SIEGES } from '../../../shared/equipage.js';
 import { piloteAuPoste, verreDehors } from './piloteBord.js';
 
 const FICHIERS = { pres: '/avions/tigre.glb', loin: '/avions/tigre-loin.glb' }, promesses = {};
@@ -15,7 +16,7 @@ const charger = (f) => (promesses[f] ??= chargerGlb(FICHIERS[f]).catch((e) => { 
 // relevé sur le modèle (tigre.py : axes.json)
 export const AXES = { rotor: [0, 3.718, 0], queue: [0.579, 3.126, 6.994], canon: [0, 0.987, -4.467] }, BOUT = [0, 0.156, -1.70], REPOS = 0.262; // bout du canon depuis son axe ; il est modélisé relevé de 15°
 export const OEIL_TIGRE = { x: 0, y: 2.17, z: -2.80 }, PANIERS = [[-1.64, 1.28, -0.9], [1.64, 1.28, -0.9]];
-const R_ROTOR = 6.5, R_QUEUE = 1.33, TOURS = { rotor: 33.7, queue: 83 }; // rad/s
+const ARRIERE = SIEGES[2][0].oeil, R_ROTOR = 6.5, R_QUEUE = 1.33, TOURS = { rotor: 33.7, queue: 83 }; // rad/s
 
 // vitres, en mètres : polygones convexes vus de côté (z, y), panneaux du toit et pare-brise (z0, z1)
 const K = 7.42, cote = (P) => P.map(([x, y]) => [(x + 0.135) * K, (y + 0.301) * K]);
@@ -64,10 +65,10 @@ export function creerTigre() {
     for (const k of ['rotor', 'queue']) { const o = piece(M, k); o.material.transparent = true; mats[k] = o.material; A[k].add(o); } tube.add(piece(M, 'canon')); voir(); return true;
   }));
   const chargerLoin = () => (dem.loin ??= charger('loin').then((M) => { if (!M) { dem.loin = null; return false; } loin = new THREE.Group(); loin.add(piece(M, 'cellule')); groupe.add(loin); voir(); return true; }));
-  const v = new THREE.Vector3(), q = new THREE.Quaternion(); let vitre = false, homme = null, verre = null;
+  const v = new THREE.Vector3(), q = new THREE.Quaternion(); let tireur = false, arriere = null, vitre = false, homme = null, verre = null;
   const poste = () => { if (!planche) { planche = creerCockpitTigre(); planche.groupe.position.set(OEIL_TIGRE.x, OEIL_TIGRE.y, OEIL_TIGRE.z); groupe.add(planche.groupe); } };
   /** occupé, vu de dehors : les vitres peintes s'effacent (piloteBord.js) */
-  function vitrer(on, dt) { if (on) poste(); if (on && !homme) homme = piloteAuPoste(groupe, OEIL_TIGRE, { l: [-0.28, OEIL_TIGRE.y - 0.78, OEIL_TIGRE.z - 0.2], r: [-0.05, OEIL_TIGRE.y - 0.77, OEIL_TIGRE.z - 0.32] }); vitre = on; if (!bord) { dedans.value = vitre && pres && proche ? 1 : 0; if (planche) { planche.groupe.visible = dedans.value > 0.5; planche.dehors(true); } } if (verre) verre.visible = !bord && dedans.value > 0.5; if (homme) { homme.groupe.visible = vitre && !bord && dedans.value > 0.5; homme.maj(dt); } }
+  function vitrer(on, dt) { if (on) poste(); if (on && !homme) homme = piloteAuPoste(groupe, OEIL_TIGRE, { l: [-0.28, OEIL_TIGRE.y - 0.78, OEIL_TIGRE.z - 0.2], r: [-0.05, OEIL_TIGRE.y - 0.77, OEIL_TIGRE.z - 0.32] }); vitre = on; if (!bord) { dedans.value = vitre && pres && proche ? 1 : 0; if (planche) { planche.groupe.visible = dedans.value > 0.5; planche.dehors(true); } } if (verre) verre.visible = !bord && dedans.value > 0.5; if (homme) { homme.groupe.visible = vitre && (!bord || tireur) && dedans.value > 0.5; homme.maj(dt); } }
   Object.assign(groupe.userData, {
     /** rotor : régime 0..1 ; d : distance à l'œil */
     animer(dt, { rotor = 0, d = 0, occupe = false }) {
@@ -84,7 +85,12 @@ export function creerTigre() {
     bouches: () => { groupe.updateMatrix(); groupe.updateMatrixWorld(true); return [tube.localToWorld(new THREE.Vector3(...BOUT))]; },
     gunMuzzles: [new THREE.Vector3(AXES.canon[0], AXES.canon[1], AXES.canon[2] - 1.7)],
     setInterieur(on) { if (on) { poste(); planche.dehors(false); if (verre) verre.visible = false; } bord = on; dedans.value = (on || (vitre && proche)) && pres ? 1 : 0; if (planche) planche.groupe.visible = on || dedans.value > 0.5; },
-    tableau(dt, e) { if (bord) { dedans.value = pres ? 1 : 0; planche.maj(dt, e); } }, mains: () => (bord ? planche.mains() : null),
+    /** le tireur chez lui : 'tireur' (poste arrière, le pilote devant lui) | null (son viseur est une caméra sous le nez) */
+    setPlace(p) {
+      if (!!p === tireur) return; tireur = !!p; groupe.userData.setInterieur(tireur); if (tireur) planche.dehors(true);
+      if (tireur && !arriere) { arriere = creerCockpitTigre(); arriere.groupe.position.set(...ARRIERE); arriere.dehors(true); groupe.add(arriere.groupe); } if (arriere) arriere.groupe.visible = tireur;
+    },
+    tableau(dt, e) { if (tireur) { dedans.value = pres ? 1 : 0; arriere.maj(dt, e); return; } if (bord) { dedans.value = pres ? 1 : 0; planche.maj(dt, e); } }, mains: () => (bord && !tireur ? planche.mains() : null),
     charger: () => Promise.all([chargerLoin(), chargerPres()]).then((r) => { proche = true; voir(); return r; }),
   });
   Object.defineProperty(groupe.userData, 'tigre', { get: () => ({ pres: !!pres, loin: !!loin, proche, regime, bord }) }); return groupe;

@@ -1301,6 +1301,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
       if (crouched && !vehicle && !flying) s.cr = 1; // accroupi (champ optionnel)
       // emote (world/emotes.js) : le corps garde le cap du début, seul le regard tourne
       if (state.emote && !vehicle) { s.em = state.emote.em; s.ry = Math.round(state.emote.yaw * 1000) / 1000; }
+      if (state.bord && !vehicle) { s.vpx = Math.round(state.bord[0] * 1000) / 1000; s.vrz = Math.round(state.bord[1] * 1000) / 1000; if (state.bord[2]) s.vc = state.bord[2]; } // à bord d'un hélicoptère (world/equipage.js)
       if (state.gesteArme && !vehicle) s.ge = state.gesteArme; // recharge, coup, tour de couteau (weapon.js)
       if (Math.abs(lean) > 0.05) s.ln = Math.round(lean * 10); // penché (champ optionnel)
       if (state.tenue) s.tn = state.tenue; // tenue portée (shared/tenues.js)
