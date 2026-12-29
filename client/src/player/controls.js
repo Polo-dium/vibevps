@@ -1127,6 +1127,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     get onLadder() { return Boolean(onLadder); },
     // fn() → position des pieds à chaque image (null pour descendre)
     setRideFollow(fn) { rideFollow = fn; },
+    get porte() { return Boolean(rideFollow); }, // (banc, manège, train, bagarre)
     setPedals(gas, brake) {
       pedals.gas = gas;
       pedals.brake = brake;

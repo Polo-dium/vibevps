@@ -143,7 +143,7 @@ export function createPassersby(ctx, data) {
         if (parle) for (const q of p.scene ? p.scene.members : [p]) if (q === parle) ctx.finCauserie?.(); // la causette s'arrête là
         // tout le groupe détale
         for (const q of p.scene ? p.scene.members : [p]) { q.flee = 6; q.speed = 4.2; }
-        dire(p, 'fuite');
+        dire(p, 'fuite'); ctx.riposte?.delit('passant');
       };
       ctx.shootables.push(m);
     }
@@ -652,6 +652,6 @@ export function createPassersby(ctx, data) {
     }
   });
   // `trottoirs` : les tronçons { a, b, len, n } entre deux distances d'un point (la ronde de police, policeQuartier.js)
-  ctx.passersby = { trottoirs: (x, z, r0, r1) => nearbySegs(x, z, r0, r1), people, scenes, dire, qui, get parle() { return parle; } };
+  ctx.passersby = { trottoirs: (x, z, r0, r1) => nearbySegs(x, z, r0, r1), people, scenes, dire, qui, recycler: (p) => { p.seg = null; if (!p.scene) p.h.group.visible = false; }, get parle() { return parle; } };
   return { people };
 }

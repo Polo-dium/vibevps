@@ -171,6 +171,7 @@ import { creerCiel } from './ui/ciel.js';
 import { createArrivee } from './ui/arrivee.js';
 import { createReport } from './ui/report.js';
 import { createPolice } from './world/police.js';
+import { createRiposte } from './world/riposte.js';
 import { createPoliceQuartier } from './world/policeQuartier.js';
 import { createQuartiersWar } from './world/quartiersWar.js';
 import { todayLine } from './world/calendar.js';
@@ -2975,6 +2976,7 @@ async function boot() {
       const sp = msg.sp
         ? { x: msg.sp.p[0], y: msg.sp.p[1], z: msg.sp.p[2], ry: msg.sp.ry }
         : ctx.repriseMission?.() ?? ctx.villeSpawn ?? ctx.pointDepart ?? spawnPoint(ctx.map?.k ?? 1);
+      const riposte = ctx.riposte?.mort(msg.byName); // (avant : la bagarre sait encore qui frappait)
       for (const abort of ctx.abortRides) abort();
       // Mort au volant : on coupe le moteur, la voiture reste sur place
       if (state.driving) {
@@ -3001,7 +3003,7 @@ async function boot() {
       if (ctx.frappe?.impactee()) respawn(); // emporté par la frappe : on la regarde, pas de rejeu
       else if (!(msg.sp && msg.by && killcam.start(msg.by, msg.byName, respawn))) {
         respawn();
-        ui.deathScreen(msg.byName, msg.cause);
+        ui.deathScreen(msg.byName, msg.cause, riposte);
       }
     } else if (msg.by === myNetId) {
       const now = Date.now();
@@ -3040,6 +3042,8 @@ async function boot() {
   const quartiers = createQuartiersWar(ctx, { net, ui, controls });
   ctx.quartiers = quartiers;
   try { ctx.policeQuartier = createPoliceQuartier(ctx, { net, remotes, controls, quartiers, getMyId: () => myNetId, tracer: (a, b) => weapon.fx.spawnTracer(a, b) }); } catch (e) { console.warn('[police de quartier]', e); }
+  // tirer sur les passants réveille la ville (world/riposte.js)
+  try { createRiposte(ctx, { controls, weapon, net, ui }); } catch (e) { console.warn('[riposte]', e); }
   // « Aujourd'hui à Lyon » : fêtes du jour et météo, une fois à l'arrivée
   setTimeout(() => { const l = todayLine(ctx); if (l) ui.toast(l); }, 9000);
   net.on('modo', (msg) => ui.toast(String(msg.text ?? '')));
@@ -3405,7 +3409,7 @@ async function boot() {
     if (prises && state.weaponEquipped) weapon.toggle(false);
     // assis dans un train ou une cabine : on peut jouer avec son couteau (jeuCouteau.js), rien d'autre
     state.trajetCalme = Boolean(ctx.terRide || ctx.trainVoyage || (ctx.remontees?.ride?.l && ctx.hideSelfBody));
-    state.sansArme = prises || Boolean(ctx.hideSelfBody && !state.trajetCalme) || Boolean(ctx.motoneige?.enSelle && !state.weaponEquipped) || (state.boombox && boomMode === 'held');
+    state.sansArme = prises || ctx.auTapis || Boolean(ctx.hideSelfBody && !state.trajetCalme) || Boolean(ctx.motoneige?.enSelle && !state.weaponEquipped) || (state.boombox && boomMode === 'held');
     roueArmes.update();
     if (prises && state.tagMode) spray.setMode(false);
     if (prises !== mainsAvant) { mainsAvant = prises; document.body.classList.toggle('mains-prises', prises); document.body.classList.toggle('voile-saut', prises && !ctx.wingsuit?.vole && ctx.glisse?.etat?.mode !== 'vol'); }
@@ -3496,6 +3500,7 @@ async function boot() {
     remotes.update();
     police.update(dt);
     try { ctx.policeQuartier?.update(dt); } catch (e) { ctx.policeQuartier = null; console.warn('[police de quartier]', e); }
+    try { ctx.riposte?.update(dt); } catch (e) { console.warn('[riposte]', e?.stack ?? e); try { ctx.riposte.calmer(); } catch { /* rien */ } ctx.riposte = null; }
     quartiers.update(dt);
     voice.update();
     range.update(dt);

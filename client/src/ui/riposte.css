@@ -1,0 +1,25 @@
+/* La riposte lyonnaise (world/riposte.js) : niveau de recherche, bagarre au sol */
+#riposte-hud { position: fixed; top: 170px; left: 50%; transform: translate(-50%, -10px); z-index: 30; display: flex; gap: 5px; align-items: center; padding: 5px 10px; border-radius: 12px; background: rgba(8, 12, 24, 0.5); opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; }
+#riposte-hud.on { opacity: 1; transform: translate(-50%, 0); }
+#riposte-hud svg { width: 24px; height: 20px; fill: none; stroke: rgba(210, 222, 245, 0.42); stroke-width: 1.4; stroke-linejoin: round; }
+#riposte-hud svg.plein { fill: #5b8cff; stroke: #e4ecff; filter: drop-shadow(0 0 5px rgba(80, 130, 255, 0.75)); }
+#riposte-hud.cherche svg.plein { animation: riposte-bat 0.9s steps(2, jump-none) infinite; }
+@keyframes riposte-bat { 0% { opacity: 1; } 100% { opacity: 0.28; } }
+#riposte-hud i { position: absolute; left: 10px; right: 10px; bottom: 1px; height: 2px; border-radius: 2px; background: rgba(120, 230, 170, 0.9); transform-origin: left; transform: scaleX(0); }
+body.aircraft-touch-mode #riposte-hud { top: 40px; }
+@media (max-height: 460px) { #riposte-hud { top: 104px; padding: 3px 8px; } #riposte-hud svg { width: 20px; height: 16px; } }
+
+/* la vue qui se ferme : --k de 0 (ouverte) à 1 (noir) */
+#riposte-voile { --k: 0; position: fixed; inset: 0; z-index: 28; pointer-events: none; display: none; background: radial-gradient(ellipse calc(112% - 100% * var(--k)) calc(92% - 90% * var(--k)) at 50% 50%, transparent 38%, rgba(14, 2, 4, calc(0.35 + 0.65 * var(--k))) 78%, #050102 100%); }
+#riposte-voile.on { display: block; }
+#riposte-voile::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: var(--choc, 0); }
+#riposte-lutte { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 45; display: none; border: 0; padding: 12px 22px 14px; border-radius: 18px; background: rgba(12, 14, 24, 0.82); color: #fff; font: 700 17px/1.2 system-ui, sans-serif; text-align: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
+#riposte-lutte.on { display: block; animation: riposte-tape 0.24s ease-in-out infinite alternate; }
+#riposte-lutte b { display: inline-block; min-width: 1.5em; padding: 2px 7px; margin-right: 8px; border-radius: 7px; background: #ffcf4a; color: #221a00; }
+#riposte-lutte span { display: block; height: 9px; margin-top: 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+#riposte-lutte span i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff9d3c, #ffe26a); transform-origin: left; transform: scaleX(0); }
+@keyframes riposte-tape { from { scale: 1; } to { scale: 1.05; } }
+@media (pointer: coarse) { #riposte-lutte { bottom: 16%; padding: 20px 34px 22px; font-size: 20px; } }
+
+#deathscreen.riposte #death-title { letter-spacing: 0.01em; }
+#deathscreen.riposte #death-title small { display: block; margin-top: 10px; font-size: 0.45em; font-weight: 500; opacity: 0.82; }
