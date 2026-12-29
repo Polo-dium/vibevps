@@ -209,28 +209,28 @@ export const GRIPS = {
   // repère caméra) — elle ne suit pas les coups. `on` = pivot de la lame
   // (melee.js) : seule la main qui frappe bouge.
   couteau: {
-    r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0165:0.5' } },
+    r: { pos: [0, -0.027, -0.03], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, 0.3, 0], pose: 'manche:0.0165:0.8' } },
     l: GARDE,
   },
   papillon: {
-    r: { pos: [0, 0, -0.012], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0145:0.5' } },
+    r: { pos: [0, 0, -0.012], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, 0.3, 0], pose: 'manche:0.0145:0.8' } },
     l: GARDE,
   },
   // lame vers le petit doigt : le pouce regarde le joueur, l'index est dans l'anneau
   karambit: {
-    r: { pos: [0, 0.002, 0.017], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, 1], fixe: true, dos: [1, 0, 0], pose: 'manche:0.0135:0' } },
+    r: { pos: [0, 0.002, 0.017], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, 1], fixe: true, dos: [1, -0.2, 0.12], pose: 'manche:0.0135:0' } },
     l: GARDE,
   },
   dagues: {
-    r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
-    l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: true, dos: [-1, -0.5, 0], pose: 'manche:0.0135:0.5' } },
+    r: { pos: [0.159, -0.024, -0.149], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0.12, 0.34, -0.933], sabre: true, dos: [1, 0.15, -0.07], pose: 'manche:0.0135:0.8' } },
+    l: { pos: [-0.159, -0.024, -0.149], rot: [0.5, -0.3, 1.5], on: 'L', tient: { axe: [-0.12, 0.34, -0.933], sabre: true, dos: [-1, 0.15, -0.07], pose: 'manche:0.0135:0.8' } },
   },
   epee: {
-    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.021:0.5' } },
+    r: { pos: [0, 0.008, -0.013], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0.523, -0.853], sabre: true, dos: [1, 0.1, 0], pose: 'manche:0.021:0.8' } },
     l: GARDE,
   },
   lance: {
-    r: { pos: [0.1, 0.02, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, -0.5, 0], pose: 'manche:0.0145:0.5' } },
+    r: { pos: [0.1, 0.02, -0.05], rot: [0.5, 0.3, -1.5], on: 'R', tient: { axe: [0, 0, -1], sabre: true, dos: [1, 0.92, 0.12], pose: 'manche:0.0145:0.9' } },
     l: { pos: [-0.385, -0.25, -0.325], rot: [0.9, -0.3, 0], tient: { axe: [0.94, 0, -0.34], dos: [0.3, 0.45, 0.84], pose: 'manche:0.014:0' } }, // le poing dans l'énarme, derrière le bouclier
   },
   // Akimbo : chaque main sur SON pistolet

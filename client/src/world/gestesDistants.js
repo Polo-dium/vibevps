@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { COUP, INSPECTE, RECHARGE, TOUR, TOURS_RESEAU, lireGeste } from '../../../shared/gestes-reseau.js';
 export * as RESEAU from '../../../shared/gestes-reseau.js'; // (banc)
 import { dureeCoup, poseCoup } from '../player/melee.js';
-import { TOURS, CENTRE, poseTour } from '../player/jeuCouteau.js';
+import { CENTRE, TOURS, poseTour, socle, versSocle } from '../player/jeuCouteau.js';
 
 const borne = (x) => Math.max(0, Math.min(1, x)), rampe = (a, b, u) => { const k = borne((u - a) / (b - a)); return k * k * (3 - 2 * k); };
 const fenetre = (a, b, c, d, u) => rampe(a, b, u) * (1 - rampe(c, d, u));
@@ -21,7 +21,7 @@ export function recevoirGeste(r, code) {
   if (!code) { if (r.geste && r.geste.genre !== COUP) r.geste.fin = true; return; } // (un coup va au bout ; le reste s'arrête en douceur)
   const G = lireGeste(code); r.geste = { ...G, t: 0, k: 1, fin: false };
 }
-const M = { p: [0, 0, 0], r: [0, 0, 0], g: null, lame: false, libre: 0 }, C = { p: [0, 0, 0], r: [0, 0, 0] }, lieuG = { arme: [0, 0, 0], corps: 0, k: 0 };
+const _so = [0, 0, 0], M = { p: [0, 0, 0], r: [0, 0, 0], g: null, lame: false, libre: 0 }, C = { p: [0, 0, 0], r: [0, 0, 0] }, lieuG = { arme: [0, 0, 0], corps: 0, k: 0 };
 const _q = new THREE.Quaternion(), _x = new THREE.Vector3(1, 0, 0), _c = new THREE.Vector3();
 
 /** à chaque image, avant d'animer l'avatar : `id` arme en main, `modele` son objet. Rend la pose à passer à `gesteArme`, ou null */
@@ -38,6 +38,7 @@ export function poserGeste(r, id, modele, prises, dt, pres) {
   }
   if (lame) { // la lame, dressée ou couchée comme chez son porteur, coup compris
     const c = G && actif && G.genre === COUP; poseCoup(id, c ? G.detail : null, c ? Math.min(0.999, G.t / dureeCoup(id, G.detail)) : 1, C);
+    const nT = r.geste?.genre === TOUR && actif && pres ? TOURS_RESEAU[id]?.[r.geste.detail] : null, v = nT ? versSocle(id, nT, r.geste.t / (TOURS[id]?.[nT]?.d ?? 1)) * r.geste.k : 0; if (v > 0) { socle(id, _so); for (let j = 0; j < 3; j++) C.r[j] += (_so[j] - C.r[j]) * v; } // (un tour part de la lame droit devant)
     const a = !c ? 0.5 : id === 'lance' ? 0.7 : 1.35; for (let j = 0; j < 3; j++) { M.p[j] += C.p[j] * a; M.r[j] += C.r[j]; } M.lame = true;
     if (id === 'lance') { // la lance seule s'en va : le bouclier reste devant lui
       const o = modele?.children[0]; if (o) { const H = o.userData.chezLui ??= { p: o.position.clone(), q: o.quaternion.clone() }; o.position.set(H.p.x + M.p[0], H.p.y + M.p[1], H.p.z + M.p[2]); o.quaternion.copy(H.q); }

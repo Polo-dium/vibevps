@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { phrases } from '../../shared/phrases.js';
 import { prononcer } from '../../shared/prononciation.js';
-import { signature, pocketPret, pocketDire, pocketInstalle, pocketReveiller, startPocketAutoInstall } from './pocket.js';
+import { signature, pocketAttendre, pocketPret, pocketDire, pocketInstalle, pocketReveiller, startPocketAutoInstall } from './pocket.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..', '..');
@@ -104,6 +104,7 @@ export function ttsFile(id) {
 }
 
 async function fabriquer(id, { text, voice }, file) {
+  if (!pocketPret()) { pocketReveiller(voice); await pocketAttendre(); }
   if (pocketPret()) {
     const f = { cadence: 24000, bouts: [], suivre: new Set() };
     flux.set(id, f);
@@ -125,7 +126,7 @@ async function fabriquer(id, { text, voice }, file) {
       flux.delete(id);
       for (const s of f.suivre) s(null);
     }
-  } else pocketReveiller(voice);
+  }
   const v = VOICES[voice];
   if (!v || !fs.existsSync(PIPER_BIN) || !fs.existsSync(modelPath(v.model))) throw new Error('aucune voix prête');
   return runPiper(text, v, file);

@@ -1,4 +1,5 @@
-Voix des répliques écrites, générées par `tools/voix/generer.py` avec Qwen3-TTS
+Dossiers `claude`, `pnj` et `passants` : dits par Pocket TTS (Kyutai, modèle CC BY 4.0) avec les timbres clonés du jeu
+(`tools/voix/direct.mjs`). Les autres : voix des répliques écrites, générées par `tools/voix/generer.py` avec Qwen3-TTS
 (Apache 2.0, https://github.com/QwenLM/Qwen3-TTS) à partir de
 `shared/coco-textes.js`. Timbres inventés d'après une description, aucune voix
 de personne réelle.

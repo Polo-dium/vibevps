@@ -23,7 +23,7 @@ export function createClaudeTel(ctx, { tel, faire, position }) {
   const appareil = () => (state.gamepadActive ? 'manette' : IS_TOUCH ? 'tactile' : 'clavier');
   const enLieu = (p) => ({ id: p.id, nom: p.nom, x: p.x, z: p.z, label: `${p.emoji ?? '📍'} ${p.nom}`, m: Math.hypot(p.x - position().x, p.z - position().z) });
   const possible = (o) => !!o && (o.a === 'gps' || o.a === 'arret' || !!faire[o.a]);
-  const lire = (texte) => { const o = ordre(texte, ctx.pois ?? [], propose); return possible(o) ? o : null; };
+  const lire = (texte) => { const o = ordre(texte, ctx.pois ?? [], propose, !ia()); return possible(o) ? o : null; };
   function executer(o) {
     propose = null;
     if (o.a === 'gps') ctx.telephone.montrerLieu(enLieu(o.lieu));
@@ -33,8 +33,8 @@ export function createClaudeTel(ctx, { tel, faire, position }) {
   // sans modèle de langue : un lieu, ou la fiche de l'aide
   function repondre(texte) {
     const o = lire(texte); if (o?.a === 'arret') { const la = !!ctx.guide?.active; executer(o); return phrase(la ? 'arret' : 'rien'); }
-    if (ia()) return null; // (le GPS part aussi, et c'est lui qui le dit : `lieu` ci-dessous)
-    if (o?.a === 'gps') { setTimeout(() => executer(o), 500); return phrase('parti'); }
+    if (o?.a === 'gps') { setTimeout(() => executer(o), 500); return phrase('parti'); } // (un ordre clair : une phrase toute faite, qui dit ce qui se passe)
+    if (ia()) return null;
     const s = sujet(texte), f = s && SUJETS[s].aide && fiche(s, { appareil: appareil(), en: EN, touche: (c) => ctx.nomTouche?.(c) ?? c.replace(/^(?:Key|Digit)/, '') });
     return f ? { ...phrase('fiche'), fiche: f, libre: true } : null;
   }
@@ -50,7 +50,7 @@ export function createClaudeTel(ctx, { tel, faire, position }) {
     repondre, joker,
     // un geste sans réponse à attendre : la conversation se ferme, le téléphone fait
     demande: (t) => { const o = lire(t); return o && faire[o.a] ? () => executer(o) : null; },
-    lieu: (t) => { const o = lire(t); propose = null; return o?.a === 'gps' ? enLieu(o.lieu) : null; },
+    lieu: () => { propose = null; return null; }, // (le reste est une conversation : jamais de GPS dans le dos du joueur)
     scene: () => { const p = position(); return { lieux: lieuxProches(ctx.pois, p.x, p.z), ...(state.auth && Number.isFinite(state.argent) ? { argent: state.argent } : {}), ...(ctx.guide?.active?.label ? { gps: ctx.guide.active.label } : {}) }; },
     proposer: (g) => {
       const lieu = g.a === 'gps' ? (ctx.pois ?? []).find((p) => p.nom === g.nom && !p.secret) : null, o = g.a === 'gps' ? lieu && { a: 'gps', lieu } : { a: g.a };

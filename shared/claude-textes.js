@@ -1,6 +1,6 @@
 // LA VOIX DE CLAUDE DANS LE TÉLÉPHONE (29/12/2026, demande de Polo : « lui faire une voix à lui »). Ses phrases toutes
 // faites : affichées (français, anglais) et dites en français (client/public/voix/claude/<cle>_<rang>.mp3 ;
-// .github/workflows/voix.yml, lot `claude`). Ses réponses libres prennent le même timbre, cloné (`CLONES`, clones.yml,
+// .github/workflows/voix-direct.yml). Ses réponses libres prennent le même timbre, cloné (`CLONES`, clones.yml,
 // lot `claude` → server/src/timbres.js). Aucun mot qui s'accorde avec un genre : la voix n'est ni d'homme ni de femme.
 import { prononcer } from './prononciation.js';
 

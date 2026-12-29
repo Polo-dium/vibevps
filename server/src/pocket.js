@@ -42,6 +42,13 @@ let proc = null, pret = false, repos = null, echecs = 0, dernier = 0;
 const VOIX_PRETES = path.join(DIR, 'voix.txt'); // voix déjà téléchargées et essayées
 export const pocketInstalle = () => fs.existsSync(path.join(DIR, 'pret')) && fs.existsSync(BIN);
 export const pocketPret = () => pret;
+// Il se réveille : on l'attend un peu plutôt que de laisser une AUTRE voix dire la première phrase (Polo, 29/12/2026 : « les voix
+// doivent être les mêmes »). false s'il ne vient pas (pas installé, mémoire courte, en panne).
+export async function pocketAttendre(ms = 9000) {
+  const fin = Date.now() + ms;
+  while (!pret && proc && Date.now() < fin) await new Promise((r) => setTimeout(r, 60));
+  return pret;
+}
 
 function memoireLibre() {
   try { return Number(/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1]) * 1024; } catch { return os.freemem(); }

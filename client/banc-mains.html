@@ -10,7 +10,7 @@ import { buildWeaponModel } from '/src/player/weaponModels.js';
 import { habillerArme } from '/src/player/armesGlb.js';
 import { GRIPS } from '/src/player/weapon.js';
 import { POMPE, roquetteEcart, roquetteVisible, tubeLeve } from '/src/player/gestes.js';
-import { pivotize, createMeleeAnimator } from '/src/player/melee.js';
+import { REPOS, pivotize, createMeleeAnimator } from '/src/player/melee.js';
 const W = 1200, H = 900, r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
 r.setSize(W, H, false); r.setScissorTest(true); r.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa6b0);
@@ -61,5 +61,7 @@ window.sauts = async (id, coup) => {
   }
   return m.map(Math.round);
 };
-window.pret = true;
+Object.assign(window, { REPOS, GRIPS });
+// (réglage d'une prise sans dessiner : rend où pointe la lame, repère de l'œil ; le pli du poignet arrive dans __pli)
+window.outils = { M: { pose(id) { const v = new THREE.Vector3(), o = new THREE.Vector3(); anim.update(0, holder.userData.pivots, id); arms.update(0.016, 'weapon', false, holder); const pv = holder.userData.pivots.R; pv.updateWorldMatrix(true, false); cam.worldToLocal(pv.localToWorld(v.copy(pv.userData.tip))); cam.worldToLocal(pv.localToWorld(o.set(0, 0, 0))); return v.sub(o).toArray(); } } }; window.pret = true;
 </script>

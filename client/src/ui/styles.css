@@ -2170,6 +2170,7 @@ body.jumelles #vise-sommet { z-index: 61 !important; }
 /* MODE VOIX des PNJ (talk.js) : petite barre en bas, le jeu continue */
 #talk-voix { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; width: min(560px, 62vw); padding: 8px 12px 9px; border-radius: 14px; background: rgba(8, 12, 22, 0.72); border: 1px solid rgba(0, 255, 213, 0.35); color: #e8f6ff; font-size: 14px; backdrop-filter: blur(6px); display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; pointer-events: auto; }
 #talk-voix.hidden { display: none; }
+body.tel-petit #talk-voix { bottom: auto; top: max(84px, calc(env(safe-area-inset-top) + 84px)); } /* le GPS occupe le bas : la conversation monte */
 #talk-voix .tv-etat { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #talk-voix .tv-qui { font-weight: 700; white-space: nowrap; }
 #talk-voix .tv-quoi { opacity: 0.75; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

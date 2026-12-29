@@ -43,7 +43,7 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
     if (m !== 'haut' && m !== 'bas' && carte.open) carte.ouvrir(false);
     if (avant === 'haut') state.overlayOpen = false; if (m === 'haut') { state.overlayOpen = true; document.exitPointerLock?.(); }
     $('.tel-pose').textContent = m === 'haut' ? '▾' : '▴'; if (avant === 'range') Object.assign(P, { ...cible(), cy: innerHeight * 1.35, ouv: 0 }); audio.footstepTel?.(); taille = '';
-    document.body.classList.toggle('tel-ouvert', m === 'haut' || m === 'bas'); document.body.classList.toggle('tel-haut', m === 'haut');
+    document.body.classList.toggle('tel-ouvert', m === 'haut' || m === 'bas'); document.body.classList.toggle('tel-haut', m === 'haut'); document.body.classList.toggle('tel-petit', m === 'petit');
   }
   // ---------- place à l'écran : entre le joystick et les boutons ----------
   const P = { cx: 0, cy: 0, h: 100, pitch: 0, yaw: 0, ouv: 0 }; let B = null, tB = 0, taille = '', basse = null;
@@ -70,7 +70,7 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
     plat = !libre; const k = 1 - Math.exp(-dt * 11); for (const c of ['cx', 'cy', 'h', 'pitch', 'yaw']) P[c] += (C[c] - P[c]) * k; P.ouv += Math.sign(C.ouv - P.ouv) * Math.min(Math.abs(C.ouv - P.ouv), dt * 3.4);
     const dehors = mode === 'range' && P.cy > innerHeight * 1.2; en3d = libre && !dehors; tel.visible = en3d; state.telEq = mode !== 'range' && !v && !controls.flying ? EQ_TELEPHONE : 0;
     const ouvert = P.ouv > 0.5, pret = mode !== 'range' && (ouvert ? P.ouv > 0.985 && C.ouv === 1 : P.ouv < 0.015 && C.ouv === 0), D = ouvert ? grand : mini; if (en3d) { tel.placer(P); tel.allumer(pret ? 0 : 1); }
-    grand.classList.toggle('hidden', !(pret && ouvert)); mini.classList.toggle('hidden', !(pret && !ouvert)); if (!pret) return;
+    grand.classList.toggle('hidden', !(pret && ouvert)); mini.classList.toggle('hidden', !(pret && !ouvert) || (mode === 'petit' && state.overlayOpen)); if (!pret) return; // (un panneau ouvert : il passe derrière)
     // page : à l'échelle de l'écran levé ; plus petite (donc écrite plus gros) quand il est tenu bas
     const h = Math.round(mode === 'bas' ? Math.max(210, C.h * 0.8) : mode === 'haut' ? C.h * 0.955 : Math.max(196, C.h * 0.94)), l = Math.round(h * (ouvert ? PROPORTION.ouvert : PROPORTION.ferme)), t = `${mode}${l}x${h}`;
     if (t !== taille) { taille = t; D.style.width = `${l}px`; D.style.height = `${h}px`; if (carte.open) carte.resize(); }

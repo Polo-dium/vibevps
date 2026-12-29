@@ -21,16 +21,24 @@ export const GESTES = {
 };
 // une vraie demande de trajet ; « elle est belle la basilique » n'en est pas une
 const ALLER = /\b(?:gps|emmene[rsz]?|amene[rsz]?|guide[rsz]?|conduis|conduire|direction|chemin|itineraire|route pour|trajet|aller|allons|rejoindre|rendre|je vais|on va|vas y|ou (?:est|se trouve|sont|c est)|c est ou|trouve[rsz]?|cherche[rsz]?|perdue?|localise[rsz]?|take me|guide me|go to|get to|way to|where is|where s|find|lead me|navigate|directions?)\b/;
+// ORDRE CLAIR (29/12/2026, Polo : « Claude m'a lancé le GPS alors qu'il proposait de voir la liste des lieux ») : le GPS ne part sans
+// demander que si la phrase n'est QUE cela, un verbe de trajet et un lieu. « Où est… », « une course vers la Croix-Rousse » : le
+// modèle répond, et le trajet reste un bouton.
+const ORDRE = /\b(?:gps|emmene[rsz]?|amene[rsz]?|guide[rsz]?|conduis|conduire|direction|itineraire|route pour|trajet|je (?:veux|voudrais|vais|dois|peux) aller|allons|on va|vas? (?:a|au|aux|vers)|take me|guide me|go to|get to|lead me|navigate|directions? to)\b/;
+const POLI = new Set('salut bonjour claude alors donc bien stil plait merci peux pourrais veux voudrais aimerais faut dois vais aller allons allez vers jusqu jusqua chez dans avec pour moi nous maintenant tout suite direct directement lance lancer mets mettre active activer gps guide guider guides emmene emmener emmenes amene amener conduis conduire direction itineraire route trajet chemin please could would like want take lead navigate directions there the cote grand grande petit petite place quartier'.split(' '));
+const seulement = (texte, lieu) => { const nom = new Set(aplatir(lieu.nom).split(' ')); return !/\?\s*$/.test(texte.trim()) || /\b(?:peux|pourrais|can|could)\b/.test(aplatir(texte)) ? aplatir(texte).split(' ').every((m) => m.length < 4 || POLI.has(m) || nom.has(m)) || (lieu.id === 'roi' && /bellecour/.test(aplatir(texte)) && aplatir(texte).split(' ').every((m) => m.length < 4 || POLI.has(m) || m === 'bellecour')) : false; };
+const FRANC = /\b(?:oui|ouais|ok|okay|d accord|vas y|allez|go|yes|yeah|yep|sure|carrement|bien sur|volontiers|c est parti|on y va|emmene moi|je veux bien|avec plaisir|let s go|do it)\b/; // (« merci », « super » tout seuls ne sont pas un oui)
 const OUI = /^(?:(?:ah|bah|ben|eh|ouais|oui|ok|okay|d accord|vas y|allez|go|yes|yeah|yep|sure|carrement|bien sur|volontiers|parfait|super|merci|s il te plait|stp|please|c est parti|on y va|emmene moi|je veux bien|avec plaisir|let s go|do it)\s*)+$/;
 const faits = Object.fromEntries(Object.entries(GESTES).map(([k, g]) => [k, new RegExp(g.mots)]));
 
-/** ce que le joueur demande de faire : { a: 'gps', lieu } | { a } | null ; `attente` = le geste proposé juste avant (« oui ») */
-export function ordre(texte, pois = [], attente = null) {
+/** ce que le joueur demande de faire : { a: 'gps', lieu } | { a } | null ; `attente` = le geste proposé juste avant (« oui ») ;
+ *  `large` : personne d'autre pour répondre (sans modèle de langue), « où est la basilique » vaut une demande */
+export function ordre(texte, pois = [], attente = null, large = false) {
   const t = aplatir(texte); if (!t || t.length > 160) return null;
-  if (attente && OUI.test(t)) return attente;
+  if (attente && OUI.test(t) && FRANC.test(t)) return attente;
   if (NON.test(t)) return null;
   if (faits.arret.test(t)) return { a: 'arret' };
-  const lieu = ALLER.test(t) && lieuCite(texte, pois.filter((p) => !p.secret)); if (lieu) return { a: 'gps', lieu };
+  const lieu = ALLER.test(t) && lieuCite(texte, pois.filter((p) => !p.secret)); if (lieu && (large || (ORDRE.test(t) && seulement(texte, lieu)))) return { a: 'gps', lieu };
   for (const k of Object.keys(GESTES)) if (faits[k].test(t)) return { a: k };
   return null;
 }
@@ -54,10 +62,12 @@ export function lireGeste(brut, lieux = []) {
     if (k === 'gps') { const q = nu(nom), l = q && lieux.find((p) => nu(p.nom) === q); if (l) geste = { a: 'gps', nom: l.nom }; } else if (Object.hasOwn(GESTES, k)) geste = { a: k };
     return ' ';
   }).replace(/\{\{.*$/s, ' ').replace(/[{}]/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim(); // (accolades jamais refermées : coupées)
+  // il parle d'une liste et propose un trajet dont il n'a rien dit : c'est la liste qu'il propose
+  if (geste?.a === 'gps' && /\b(?:activites?|liste|activities|list)\b/.test(aplatir(texte)) && !nu(geste.nom).split(' ').some((m) => m.length > 3 && ` ${aplatir(texte)} `.includes(` ${m} `))) geste = { a: 'activites' };
   return { texte, geste };
 }
 /** ce que le modèle sait de ses gestes et des lieux */
-export const consigneGestes = (lieux) => `TES GESTES : quand c'est utile, tu peux PROPOSER un seul geste, en ajoutant tout à la fin, après ta phrase, l'une de ces étiquettes, telle quelle. Le joueur ne la voit pas : il voit un bouton, ou il te répond oui. Demande-lui donc si tu y vas (« je t'y emmène ? »), ne dis pas que c'est fait.
+export const consigneGestes = (lieux) => `TES GESTES : quand c'est utile, tu peux PROPOSER un seul geste, en ajoutant tout à la fin, après ta phrase, l'une de ces étiquettes, telle quelle. Le joueur ne la voit pas : il voit un bouton, ou il te répond oui. Demande-lui donc si tu y vas (« je t'y emmène ? »), ne dis pas que c'est fait. L'étiquette doit être EXACTEMENT ce que tu viens de proposer : si tu cites un lieu, ce lieu ; si tu parles de la liste, {{activites}}.
 - {{gps:Nom exact}} : le guider jusqu'à un lieu, SEULEMENT un nom recopié de la liste ci-dessous
 ${Object.entries(GESTES).map(([k, g]) => `- {{${k}}} : ${g.aide}`).join('\n')}
 LIEUX DE SA CARTE, du plus proche au plus loin : ${lieux.length ? lieux.map((p) => `${p.nom} (${p.m >= 1000 ? `${(p.m / 1000).toFixed(1).replace('.', ',')} km` : `${p.m} m`})`).join(' ; ') : 'aucun'}.`;
