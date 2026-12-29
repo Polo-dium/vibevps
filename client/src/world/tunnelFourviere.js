@@ -123,6 +123,19 @@ export function relever(P, x1, z1, x2, z2, pied) {
   return m;
 }
 
+/** PARAPET (29/12/2026) entre la rue qui passe par-dessus et le vide des deux bouches : points [x, z, dehors x, dehors z, y] tous les
+ *  mètres, au bord du palier, d'un flanc à l'autre, tant qu'il y a du vide devant. `H` : le sol vu de la rue */
+export function bordHaut(P, H, S = MORD + 1.5) {
+  const T = P.tubes.map((t) => { const i = Math.round(-t.D[0] / PAS); return { t, ux: t.ux[i], uz: t.uz[i], at: (s, d) => { const f = borne((s - t.D[0]) / PAS, 0, t.N - 1.001), k = f | 0, g = f - k; return [t.X[k] + (t.X[k + 1] - t.X[k]) * g - t.uz[k] * d, t.Z[k] + (t.Z[k + 1] - t.Z[k]) * g + t.ux[k] * d]; } }; });
+  const A = T[0], dx = -A.uz, dz = A.ux; T.sort((a, b) => a.at(S, 0)[0] * dx + a.at(S, 0)[1] * dz - b.at(S, 0)[0] * dx - b.at(S, 0)[1] * dz); // (du tube de gauche à celui de droite, en allant vers l'ouest)
+  const ec = T.length > 1 ? Math.hypot(T[1].at(S, 0)[0] - T[0].at(S, 0)[0], T[1].at(S, 0)[1] - T[0].at(S, 0)[1]) / 2 : 0, L = [];
+  const vide = (e, d) => { const a = e.at(S, d), b = e.at(MORD - 4, d); return H(...a) - H(...b) > 0.7; }, point = (e, d) => { const [x, z] = e.at(S, d); return [x, z, -e.ux, -e.uz, H(x, z)]; };
+  T.forEach((e, n) => { const g = n ? -ec + 1 : -17, h = n < T.length - 1 ? ec - 1 : 17; for (let d = g; d <= h; d++) if (Math.abs(d) < PLAT || vide(e, d)) L.push(point(e, d)); });
+  for (const k of [2, 3]) for (let tour = 0; tour < 2; tour++) { const B = L.map((q) => q[k]); L.forEach((q, i) => { if (i && i + 1 < L.length) q[k] = (B[i - 1] + B[i] + B[i + 1]) / 3; }); }
+  { const Y = L.map((q) => q[4]); L.forEach((q, i) => { let m = 0, c = 0; for (let j = Math.max(0, i - 3); j <= Math.min(L.length - 1, i + 3); j++) { m += Y[j]; c++; } q[4] = Math.max(m / c, Y[i] - 0.15); }); }
+  return L;
+}
+
 /** le tout : maillages, murs, panneaux, sol. `socles` : bas des murs relevés [x1, z1, x2, z2, bas, haut] */
 export function batirTunnel(ctx, P, socles = []) {
   const { prof, perim, PT, mVoute, mSol, mBeton, mNoir } = tunnelDecor(), G = new THREE.Group(); G.name = 'tunnel-fourviere'; Object.assign(G.userData, { noCull: true, noTile: true, dansInterieur: true }); ctx.scene.add(G);
@@ -158,6 +171,14 @@ export function batirTunnel(ctx, P, socles = []) {
       const f = poser(new THREE.Mesh(new THREE.PlaneGeometry(2 * TUN_HW + 1, TUN_CLE + 1.5), mNoir), 'fourviere-noir'), g = at(s - sens * 150, 0, TUN_CLE / 2); f.position.set(...g); { const j = borne(Math.round((s - sens * 150 - t.D[0]) / PAS), 0, t.N - 1); f.rotation.y = Math.atan2(t.ux[j], t.uz[j]); } bouches.at(-1).noir = f;
     }
   });
+  // le mur de tête entre la rue du dessus et les bouches : parapet, couronnement qui déborde, parement jusqu'en bas
+  const haut = P.bord ?? [], TETE = 3.2, EP = 0.45, GC = 1.05; for (let i = 0; i + 1 < haut.length; i++) {
+    const [a, b] = [haut[i], haut[i + 1]]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 4) continue; const q = (p, m, y) => [p[0] + p[2] * m, y, p[1] + p[3] * m], bas = (p) => { const e = P.pres(p[0] + p[2] * TETE, p[1] + p[3] * TETE, {}); return e && Math.abs(e.d) < TUN_HW + COQUE - 0.2 ? P.y(e.t, Math.max(0, e.s)) + HAUT - 0.25 : (e ? P.y(e.t, Math.max(0, e.s)) : a[4] - 8) - 0.6; };
+    quad(beton, q(a, 0, a[4] - 0.4), q(b, 0, b[4] - 0.4), q(b, 0, b[4] + GC), q(a, 0, a[4] + GC)); quad(beton, q(a, 0, a[4] + GC), q(b, 0, b[4] + GC), q(b, EP, b[4] + GC), q(a, EP, a[4] + GC)); quad(beton, q(b, EP, b[4] - 0.3), q(a, EP, a[4] - 0.3), q(a, EP, a[4] + GC), q(b, EP, b[4] + GC));
+    quad(beton, q(a, EP, a[4] + 0.12), q(b, EP, b[4] + 0.12), q(b, TETE, b[4] + 0.05), q(a, TETE, a[4] + 0.05)); quad(beton, q(b, TETE, bas(b)), q(a, TETE, bas(a)), q(a, TETE, a[4] + 0.05), q(b, TETE, b[4] + 0.05));
+    for (const [p, fin] of [[a, !i], [b, i + 2 === haut.length]]) if (fin) { quad(beton, q(p, 0, p[4] - 0.4), q(p, EP, p[4] - 0.4), q(p, EP, p[4] + GC), q(p, 0, p[4] + GC)); quad(beton, q(p, 0, bas(p)), q(p, TETE, bas(p)), q(p, TETE, p[4] + 0.05), q(p, 0, p[4] + 0.05)); }
+    const A = q(a, EP / 2, 0), B = q(b, EP / 2, 0); ctx.colliders.push({ minX: Math.min(A[0], B[0]) - 0.3, maxX: Math.max(A[0], B[0]) + 0.3, minZ: Math.min(A[2], B[2]) - 0.3, maxZ: Math.max(A[2], B[2]) + 0.3, minY: Math.min(a[4], b[4]) - 0.4, maxY: Math.max(a[4], b[4]) + GC, seg: [A[0], A[2], B[0], B[2]] });
+  }
   // sous un immeuble relevé : un socle de béton, percé là où passent les tubes
   for (const [x1, z1, x2, z2, bas, haut] of socles) {
     const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.ceil(L / 0.6)); let deb = -1; for (let k = 0; k <= n; k++) {
@@ -202,5 +223,5 @@ export function batirTunnel(ctx, P, socles = []) {
   ctx.updatables.push(bouge);
   (ctx.interieurs ??= []).push({ nom: 'tunnel-fourviere', get b() { const t = dedans; return t && bouches.filter((e) => e.t === t).map((e) => [Math.abs(e.s - F.s), e]).sort((a, c) => a[0] - c[0])[0]; },
     dedans: (p) => { const q = sous(p.x, p.z, p.y); return !!q && q.s > 6 && q.s < q.t.L - 6; }, get porte() { const e = this.b; return e && e[0] < 330 ? e[1].p : null; }, get nx() { return this.b?.[1].nx ?? 0; }, get nz() { return this.b?.[1].nz ?? 0; }, demi: TUN_HW, h: TUN_CLE });
-  return { longueur: P.tubes.map((t) => Math.round(t.L)), coque: P.tubes.map((t) => t.nu.map(Math.round)), socles: socles.length, triangles: Math.round((beton.length + blanc.length) / 9), pente: P.tubes.map((t) => +Math.max(...t.Y.map((y, i) => (i ? Math.abs(y - t.Y[i - 1]) / PAS : 0))).toFixed(3)) };
+  return { parapet: haut.length, longueur: P.tubes.map((t) => Math.round(t.L)), coque: P.tubes.map((t) => t.nu.map(Math.round)), socles: socles.length, triangles: Math.round((beton.length + blanc.length) / 9), pente: P.tubes.map((t) => +Math.max(...t.Y.map((y, i) => (i ? Math.abs(y - t.Y[i - 1]) / PAS : 0))).toFixed(3)) };
 }

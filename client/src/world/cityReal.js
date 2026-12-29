@@ -59,7 +59,7 @@ import { buildEsplanade } from './esplanade.js';
 import { buildCityGlow } from './nappe.js';
 import { planFicelles, buildFicelles } from './funicular.js';
 import { planPiste } from './pisteVtt.js';
-import { batirTunnel, creuser, degager, planTunnel, poserSol, relever } from './tunnelFourviere.js';
+import { batirTunnel, bordHaut, creuser, degager, planTunnel, poserSol, relever } from './tunnelFourviere.js';
 import { aplanirChoulans, planChoulans, refaireChoulans } from './choulansRoute.js';
 import { planAxes, mursAxes, garderGlissieres } from './grandsAxes.js';
 import { planFourviere, terrasserRues, affinerSol, normalesFines } from './colline.js';
@@ -1417,7 +1417,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     // GRANDS AXES PENCHÉS EN TRAVERS (grandsAxes.js) : hors de Fourvière, déjà terrassée, et de La Choulans
     if (full && ctx.fourviere && !/[?&]axespenches/.test(location.search)) try {
       const tA = performance.now(), F = ctx.fourviere.rect, base = ctx.terrainHeight, dedans = (x, z) => x > F.x0 - 20 && x < F.x1 + 20 && z > F.z0 - 20 && z < F.z1 + 20;
-      const A = planAxes(data.roads ?? [], base, { passe: (x, z) => !!mask?.isWater(x, z), exclu: (r) => { for (let i = 0; i < r.p.length; i += 2) if (dedans(r.p[i], r.p[i + 1]) || ctx.choulansPlan?.dedans(r.p[i], r.p[i + 1], 6) || TF?.pres(r.p[i], r.p[i + 1])) return true; return false; } });
+      const A = planAxes(data.roads ?? [], base, { classe: /[?&]ruespenchees/.test(location.search) ? 7 : 5.5, escaliers: data.steps ?? [], passe: (x, z) => !!mask?.isWater(x, z), exclu: (r) => { let n = 0; for (let i = 0; i < r.p.length; i += 2) { if (ctx.choulansPlan?.dedans(r.p[i], r.p[i + 1], 6) || TF?.pres(r.p[i], r.p[i + 1])) return true; if (dedans(r.p[i], r.p[i + 1])) n++; } return n > (r.w >= 7 ? 0 : r.p.length * 0.4); } }); // (une petite rue qui ne fait que mordre sur Fourvière en est)
       if (A) { A.ms = Math.round(performance.now() - tA); ctx.grandsAxes = A; ctx.terrainHeight = (x, z) => A.hauteur(x, z, base); }
     } catch (e) { console.warn('grands axes :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); }
     // tunnel de Fourvière : bouches creusées dans la colline (tunnelFourviere.js)
@@ -1798,7 +1798,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // le temps de la construction, avec sa mémo de clés texte — inutile ensuite
   delete ctx.__partyTest;
   // le tunnel de Fourvière, en dernier : son sol ne vaut que pour qui roule dedans (tunnelFourviere.js)
-  if (ctx.tunnelFv) { try { console.info('🚘 Tunnel de Fourvière', JSON.stringify(ctx.tunnelFv.stats = batirTunnel(ctx, ctx.tunnelFv, ctx.tunnelFv.socles))); } catch (e) { console.warn('tunnel :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } }
+  if (ctx.tunnelFv) { try { console.info('🚘 Tunnel de Fourvière', JSON.stringify(ctx.tunnelFv.stats = ((ctx.tunnelFv.bord = bordHaut(ctx.tunnelFv, ctx.terrainHeight)), batirTunnel)(ctx, ctx.tunnelFv, ctx.tunnelFv.socles))); } catch (e) { console.warn('tunnel :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } }
 }
 
 // Champ d'urbanisation CONTINU. L'ancienne grille booléenne de 48 m peignait
@@ -4235,8 +4235,8 @@ export function buildOsmRoads(ctx, data, full = false) {
             const va = uvAcc / 9, vb = (uvAcc + wl) / 9, uw = (hi - lo) / 8.7;
             walkUv.push(0, va, uw, vb, 0, vb, 0, va, uw, va, uw, vb);
           }
-        } else if (full && surCourse((x1 + x2) / 2, (z1 + z2) / 2, 30)) {
-          // La Choulans : un trottoir par côté, jamais sur la chaussée d'une autre rue
+        } else if (full && (surCourse((x1 + x2) / 2, (z1 + z2) / 2, 30) || ctx.grandsAxes?.pres((x1 + x2) / 2, (z1 + z2) / 2))) {
+          // La Choulans, et autour des rues remises à plat (grandsAxes.js) : un trottoir par côté, jamais sur la chaussée d'une autre rue
           // (en pente, le surplus de drape le faisait ressortir en dalles sur la route)
           const nc = Math.max(1, Math.ceil(wl / 2.5)), mix = (A, B, t) => A.map((v, k) => v + (B[k] - v) * t);
           for (const [lo, hi] of [[-(half + swR), 0.3 - half], [half - 0.3, half + swL]]) {
@@ -4340,7 +4340,7 @@ export function buildOsmRoads(ctx, data, full = false) {
       }
       // Passage piéton à l'entrée de la rue, juste après un carrefour
       // (et juste avant le suivant), sur les rues assez larges
-      if (road.w >= 5.5 && len > 9) {
+      if (road.w >= 5.5 && len > 9 && !road.m) { // (jamais sur une voie rapide)
         const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
         const off = half + 1.5; // dégage le carrefour lui-même
         // u en travers de la chaussée (une bande blanche tous les 1,1 m)
