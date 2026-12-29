@@ -62,8 +62,10 @@ export function createVersChamonix(ctx, { controls, camera }) {
   }
 
   // ---------- passage
-  const double = cadre.enCadre && (navigator.deviceMemory ?? 8) > 4; // (tactile : Lyon ne se construit plus derrière le vol — deux mondes ne tiennent pas dans une tablette, l'avion restait figé plus d'une minute)
-  const lyonSeul = matchMedia('(pointer: coarse)').matches && !new URLSearchParams(location.search).has('deuxmondes'); let t = 0, px = 0, pz = 0, vx = 0, vz = 0, oubli = 0, dit = parCiel, cible = null;
+  // LE MONDE SUIVANT DANS SON PROPRE PROCESSUS (monde.html) : on garde tout, manches, missiles, siège, pendant qu'il se construit. Si le
+  // navigateur ne sait pas l'isoler, un appareil tactile finit le retour vers Lyon dans les nuages (deux mondes sur un seul fil le figeaient).
+  const double = cadre.enCadre && (navigator.deviceMemory ?? 8) > 4, P0 = new URLSearchParams(location.search), tactile = (matchMedia('(pointer: coarse)').matches || P0.has('tactile')) && !P0.has('deuxmondes'); let isole = P0.has('nuages') ? false : null;
+  cadre.sur('isole', (m) => { isole = !!m.ok; V.isole = isole; }); let t = 0, px = 0, pz = 0, vx = 0, vz = 0, oubli = 0, dit = parCiel, cible = null;
   cadre.sur('pret', (m) => { if (V.demande && (m.search ?? '') === adresse(V.demande)) V.pret = true; });
   const oublier = () => { V.demande = null; V.pret = false; oubli = 0; cadre.annuler(); };
   ctx.updatables.push((dt) => {
@@ -74,9 +76,10 @@ export function createVersChamonix(ctx, { controls, camera }) {
     if (monde === 'lyon' && !dit && p.y > 900) { dit = true; ctx.notify?.(T('🏔️ Les Alpes sont au bout du nez : cap à l’est, Chamonix est à 158 km, cinq minutes plein gaz.', '🏔️ The Alps are open: head east, Chamonix is 158 km away, five minutes at full throttle.'), 8000); }
     if (!double) { if (etapeVol(monde, lx, lz, vx) === 2) { cible = monde === 'chamonix' ? 'lyon' : 'chamonix'; poserNuage(); V.passe = 1; vise = 1; } return; }
     const s = prochain(monde, lx, lz, vx, vz); if (!s) { if (V.demande && (oubli += pas) > 30) oublier(); return; } oubli = 0;
-    if (s.vers === 'lyon' && lyonSeul) { if (V.demande) oublier(); if (Math.hypot(lx, lz) < 46000 && vx < -20) { cible = 'lyon'; poserNuage(); V.passe = 1; vise = 1; } return; }
-    if (V.demande !== s.vers) { V.demande = s.vers; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } ctx.alpes.alleger?.(); cadre.precharger(adresse(s.vers)); if (s.vers === 'lyon') ctx.notify?.(T('🏙️ Lyon se prépare au bout de la plaine. Quelques à-coups, c’est normal.', '🏙️ Lyon is getting ready beyond the plain. A few hitches are normal.'), 6000); }
-    if (s.passer && V.pret) { V.passe = 3; cadre.passer(releve(s.vers)); }
+    if (s.vers === 'lyon' && tactile && isole === false) { if (V.demande) oublier(); if (Math.hypot(lx, lz) < 46000 && vx < -20) { cible = 'lyon'; poserNuage(); V.passe = 1; vise = 1; } return; }
+    if (V.demande !== s.vers) { V.demande = s.vers; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } ctx.alpes.alleger?.(); cadre.precharger(adresse(s.vers)); if (s.vers === 'lyon') ctx.notify?.(T('🏙️ Lyon se prépare au bout de la plaine.', '🏙️ Lyon is getting ready beyond the plain.'), 5000); }
+    if (s.passer && V.pret && (!tactile || s.vers !== 'lyon' || Math.hypot(lx, lz) < 60000)) { // (le ciel, léger, jusqu'à 60 km de la ville)
+      V.passe = 3; cadre.passer(releve(s.vers)); }
   });
   // page « ciel » ouverte telle quelle (rechargement) : on y est forcément en vol ; posé dans la montagne, on sait comment rentrer
   if (monde === 'ciel') {
