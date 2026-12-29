@@ -82,6 +82,29 @@ export const MELEE_IDS = new Set(Object.keys(ATTACKS));
 const ease = (t) => t * t * (3 - 2 * t);
 const strike = (t) => 1 - Math.pow(1 - t, 3); // départ sec, arrivée amortie
 
+const REST = K([0, 0, 0], [0, 0, 0]);
+// Pose du pivot à l'instant t (0 → 1) d'une attaque
+function poseOf(atk, t, mirror, out, rest) {
+  const P = out.p, R = out.r;
+  let a, b, k;
+  if (t < 0.32) { a = rest; b = atk.wind; k = ease(t / 0.32); }
+  else if (t < 0.6) { a = atk.wind; b = atk.end; k = strike((t - 0.32) / 0.28); }
+  else { a = atk.end; b = rest; k = ease((t - 0.6) / 0.4); }
+  for (let j = 0; j < 3; j++) {
+    P[j] = a.p[j] + (b.p[j] - a.p[j]) * k;
+    R[j] = a.r[j] + (b.r[j] - a.r[j]) * k;
+  }
+  if (mirror) { P[0] = -P[0]; R[1] = -R[1]; R[2] = -R[2]; }
+  return out;
+}
+/** les mêmes coups, vus chez un autre joueur (world/gestesDistants.js) ; t ≥ 1 ou rang null = pose de repos */
+export function poseCoup(id, rang, t, out) {
+  const atk = rang == null ? null : ATTACKS[id]?.[rang & 31], rest = REPOS[id] ?? REST;
+  if (!atk || t >= 1) { for (let j = 0; j < 3; j++) { out.p[j] = rest.p[j]; out.r[j] = rest.r[j]; } return out; }
+  return poseOf(atk, t, rang >= 32, out, rest);
+}
+export const dureeCoup = (id, rang) => ATTACKS[id]?.[rang & 31]?.dur ?? 0.3;
+
 // Range la lame dans un pivot posé sur la prise `grip` (repère du modèle,
 // = repère du porte-arme). `parts` : enfants à déplacer (défaut : tous).
 function wrap(model, at, parts) {
@@ -198,7 +221,7 @@ function makeTrail(camera, color) {
 export function createMeleeAnimator(camera = null) {
   const trails = camera ? { R: makeTrail(camera, 0xcfe6ff), L: makeTrail(camera, 0xcfe6ff) } : null;
   const hands = { R: { t: 1, atk: null, last: -1, at: -10 }, L: { t: 1, atk: null, last: -1, at: -10 } };
-  let side = 'L';
+  let side = 'L', dernier = 0, n = 0;
   globalThis.__meleeHands = hands; globalThis.__meleeAtk = ATTACKS; // ?debug
   const tmpE = new THREE.Euler();
   const tmpQ = new THREE.Quaternion();
@@ -215,27 +238,13 @@ export function createMeleeAnimator(camera = null) {
     if (now - h.at < 0.75 && h.last >= 0) i = (h.last + 1 + (Math.random() < 0.3 ? 1 : 0)) % list.length;
     else { do i = Math.floor(Math.random() * list.length); while (list.length > 1 && i === h.last); }
     h.last = i;
+    dernier = i + (side === 'L' ? 32 : 0); n++;
     h.at = now;
     h.atk = list[i];
     h.t = 0;
     return side;
   }
 
-  // Pose du pivot `p` à l'instant t (0 → 1) de l'attaque
-  function poseOf(atk, t, mirror, out, rest) {
-    const P = out.p, R = out.r;
-    let a, b, k;
-    if (t < 0.32) { a = rest; b = atk.wind; k = ease(t / 0.32); }
-    else if (t < 0.6) { a = atk.wind; b = atk.end; k = strike((t - 0.32) / 0.28); }
-    else { a = atk.end; b = rest; k = ease((t - 0.6) / 0.4); }
-    for (let j = 0; j < 3; j++) {
-      P[j] = a.p[j] + (b.p[j] - a.p[j]) * k;
-      R[j] = a.r[j] + (b.r[j] - a.r[j]) * k;
-    }
-    if (mirror) { P[0] = -P[0]; R[1] = -R[1]; R[2] = -R[2]; }
-    return out;
-  }
-  const REST = K([0, 0, 0], [0, 0, 0]);
   const pose = { p: [0, 0, 0], r: [0, 0, 0] };
 
   // Applique les gestes en cours aux pivots du modèle ; renvoie l'élan du
@@ -267,5 +276,5 @@ export function createMeleeAnimator(camera = null) {
     return lunge;
   }
 
-  return { attack, update, repos: (id) => REPOS[id] ?? REST, get busy() { return hands.R.t < 1 || hands.L.t < 1; } };
+  return { attack, update, repos: (id) => REPOS[id] ?? REST, get busy() { return hands.R.t < 1 || hands.L.t < 1; }, get coup() { return { n, rang: dernier }; } };
 }

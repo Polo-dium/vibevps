@@ -1,3 +1,6 @@
+import { poserGeste, recevoirGeste } from '../world/gestesDistants.js';
+import { COUP, lirePhare } from '../../../shared/gestes-reseau.js';
+import { creerPhare } from '../world/phareAerien.js';
 import { creerHorloge } from './escorte.js';
 import * as THREE from 'three';
 import { hashColor, makeGlowSprite } from '../world/utils.js';
@@ -31,7 +34,8 @@ const INTERP_DELAY = 0.12; // secondes de retard de rendu pour interpoler
 const PANTS = [0x39404e, 0x4e4439, 0x2e3a4e, 0x44394e];
 
 
-export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, getNuit = null, sol = () => 0, neigeSous = null } = {}) {
+export function createRemotePlayers(scene, shootables, { onHitRemote, getListenerPos, getListenerYaw, gore = null, getNuit = null, sol = () => 0, neigeSous = null, monde = null } = {}) {
+  const phareDir = { x: 0, y: 0, z: 0 }, _pd = new THREE.Vector3(), _po = new THREE.Vector3(), ctxPhare = () => monde?.() ?? { scene };
   const remotes = new Map();
 
   function spawn(id, name, p, ry, so = 0, bj = 0, bot = false, st = 0) {
@@ -199,6 +203,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
     if (r.plane) scene.remove(r.plane);
     if (r.jet) scene.remove(r.jet);
     if (r.helico) scene.remove(r.helico); if (r.police) scene.remove(r.police);
+    if (r.phare) for (const o of r.phare.objets) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
     if (r.char) scene.remove(r.char);
     disposeEquipment(scene, r);
     r.music?.stop();
@@ -301,10 +306,11 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv, tn] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv, tn, ge] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
       if (!r.bot && (tn ?? 0) !== r.tn) habiller(id, tn ?? 0);
+      recevoirGeste(r, ge ?? 0); // (recharge, coup, tour de couteau)
       r.perks = pk ?? 0; // 1 = pied léger, 2 = fantôme (arène)
       if (veh !== 2 || !tv) r.horloge = null;
       r.buffer.push({
@@ -407,7 +413,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         scene.add(r.plane); r.plane.userData.garderLoin = true;
       }
       if (vehCode === 2 && jetCode === 2 && !r.helico) { r.helico = creerTigre(); scene.add(r.helico); r.helico.userData.garderLoin = true; }
-      if (vehCode === 2 && jetCode === 3 && !r.police) { r.police = creerHelicoPolice(); scene.add(r.police); r.police.userData.garderLoin = r.police.userData.gyro = true; }
+      if (vehCode === 2 && jetCode === 3 && !r.police) { r.police = creerHelicoPolice(); scene.add(r.police); r.police.userData.garderLoin = true; }
       if (vehCode === 2 && jetCode === 1 && !r.jet) {
         r.jet = creerRafale({ repli: buildMirageModel(r.baseColor.clone().multiplyScalar(0.85).getHex()) });
         scene.add(r.jet); r.jet.userData.garderLoin = true;
@@ -545,6 +551,13 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       if (r.police) {
         r.police.visible = vehCode === 2 && jetCode === 3;
         if (r.police.visible) { r.police.position.copy(g.position); r.police.rotation.set(vpx, vry, vrz, 'YXZ'); r.police.userData.animer(frameDt, { occupe: true, rotor: 1, nuit: getNuit?.() ?? 0, d: g.position.distanceTo(getListenerPos?.() ?? g.position) }); }
+        // son projecteur et sa sirène (champ `vc`) : le faisceau part de la machine et touche le sol chez nous
+        const F = lirePhare(r.police.visible ? b.vc ?? 0 : 0, phareDir); r.police.userData.gyro = F.sirene;
+        if (F.on || r.phare?.k > 0.01) {
+          r.phare ??= creerPhare(ctxPhare(), { nom: 'phare-joueur' }); r.phareD ??= new THREE.Vector3(F.d.x, F.d.y, F.d.z); r.phareD.lerp(_pd.set(F.d.x, F.d.y, F.d.z), Math.min(1, frameDt * 9)).normalize();
+          if (F.on) r.police.userData.viser?.(_pd.copy(r.phareD)); r.police.userData.projecteur?.(_po); r.phare.maj(frameDt, _po, r.phareD, F.on, getNuit?.() ?? 0);
+        }
+        if (F.sirene) { if ((r.sirT = (r.sirT ?? 0) - frameDt) <= 0) { r.sirT = 3.6; const o = getListenerPos?.(), v = o ? 1 - r.police.position.distanceTo(o) / 900 : 0; if (v > 0) audio.siren?.(0.7 * v * v, 3.6); } } else r.sirT = 0;
       }
       if (r.jet) {
         r.jet.visible = vehCode === 2 && jetCode === 1;
@@ -617,11 +630,13 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
               : ['epee', 'couteau', 'papillon', 'karambit', 'marteau', 'baton'].includes(wk) ? 'melee' : 'fusil',
           GRIPS[wk] ?? null);
         const lp = getListenerPos?.();
-        g.userData.far = lp ? g.position.distanceToSquared(lp) > 1600 : false;
+        const d2 = lp ? g.position.distanceToSquared(lp) : 0; g.userData.far = d2 > 1600;
+        r.human.gesteArme(r.weapon && !dead ? poserGeste(r, wk, r.weapon, GRIPS[wk] ?? null, frameDt, d2 < 900) : null);
         r.human.animate(r.animTime, veh || dead ? 0 : speed * 2.6);
       } else {
         r.human.animate(r.animTime, veh ? 0 : speed);
         poseSculpte(r.human, em);
+        if (r.geste && r.weapon && !dead) { const G = r.geste; poserGeste(r, WEAPON_IDS[r.weaponCode - 1], null, null, frameDt, false); if (r.geste) r.human.armR.rotation.x += (G.genre === COUP ? 1.5 : 0.35) * Math.sin(Math.PI * Math.min(1, G.t / (G.genre === COUP ? 0.32 : 1.2))); }
       }
     }
   }
@@ -692,7 +707,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom };
+  return { gesteDe: (id) => remotes.get(id)?.geste ?? null, update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom };
 }
 
 const ONE3 = [1, 1, 1];

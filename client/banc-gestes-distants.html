@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Banc des gestes vus des autres</title><style>body{margin:0}</style><canvas id="c"></canvas>
+<script type="module">
+// BANC (dev, non construit) : un avatar armé, un geste figé à plusieurs instants. planche(arme, code, [u…], cote) → image
+import * as THREE from 'three';
+import { detail } from '/src/render/detail.js'; detail.level = 'moyen';
+const { buildAvatar } = await import('/src/world/avatars.js'); const { buildWeaponModel } = await import('/src/player/weaponModels.js'); const { habillerArme } = await import('/src/player/armesGlb.js'); const { GRIPS } = await import('/src/player/weapon.js');
+const { poserGeste, recevoirGeste, RESEAU: R } = await import('/src/world/gestesDistants.js'); const { dureeCoup } = await import('/src/player/melee.js'); const { TOURS } = await import('/src/player/jeuCouteau.js'); window.R = R;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb0c0);
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x776a58, 1.7)); const s = new THREE.DirectionalLight(0xfff0dc, 2.4); s.position.set(-1.5, 2, -2.2); scene.add(s);
+const h = await buildAvatar('military_male_02'); scene.add(h.group); let arme = null, id0 = null;
+const famille = (wk) => (wk === 'pistolet' ? 'poing' : wk === 'akimbo' || wk === 'dagues' ? 'double' : wk === 'lance' ? 'lance' : ['epee', 'couteau', 'papillon', 'karambit', 'marteau', 'baton'].includes(wk) ? 'melee' : 'fusil');
+window.planche = async (id, code, U, d = [1.5, 1.5, -2.7], fov = 34) => {
+  if (id !== id0) { if (arme) h.armR.remove(arme); arme = buildWeaponModel(id); await habillerArme(arme, id, { loin: true }); if (id === 'lance') arme.children[1]?.position.set(-0.36, 0.2, -0.2); h.armR.add(arme); id0 = id; }
+  h.setArmed(true, famille(id), GRIPS[id]); const w = 300, H = 380; r.setSize(w * U.length, H, false); r.setScissorTest(true); const cam = new THREE.PerspectiveCamera(fov, w / H, 0.05, 30); cam.position.set(...d); cam.lookAt(0, 1.2, -0.2);
+  for (const [i, u] of U.entries()) { const q = {}; const G = R.lireGeste(code); if (code) recevoirGeste(q, code); const D = G.genre === R.COUP ? dureeCoup(id, G.detail) : G.genre === R.TOUR ? TOURS[id][R.TOURS_RESEAU[id][G.detail]].d : G.detail / 10;
+    h.gesteArme(poserGeste(q, id, arme, GRIPS[id], code ? u * D : 0, true)); h.animateArmed(0.4, 0); h.gesteArme(poserGeste(q, id, arme, GRIPS[id], 0, true)); h.animateArmed(0.4, 0); scene.updateMatrixWorld(true); r.setViewport(i * w, 0, w, H); r.setScissor(i * w, 0, w, H); r.render(scene, cam); poserGeste({ tourMis: true, magCache: true }, id, arme, GRIPS[id], 0, true); }
+  return r.domElement.toDataURL('image/png');
+};
+window.pret = true;
+</script>

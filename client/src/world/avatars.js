@@ -615,9 +615,14 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
       aimWorld(RAG_BONES[i], RAG_BONES[j], P[j * 3] - P[i * 3], P[j * 3 + 1] - P[i * 3 + 1], P[j * 3 + 2] - P[i * 3 + 2]);
     }
   }
+  // GESTE en cours (world/gestesDistants.js) : { p décalage, r rotation de l'arme, g main gauche, lame } ou null
+  let geste = null, gesteMis = false, doigtsMis = 0; const _ge = new THREE.Euler(0, 0, 0, 'YXZ'), _gq = new THREE.Quaternion(), _gv = new THREE.Vector3(), _gw = new THREE.Vector3();
+  const surArme = (x, y, z) => _gv.set(x, y, z).applyQuaternion(_gq).add(armR.position); // point de l'arme → repère du groupe
   function poseArmed() {
     if (!armed || !canPose || rag.on) return;
     group.getWorldQuaternion(_qg);
+    const serre = geste?.lame && armKind === 'melee' ? 1 - 0.7 * (geste.libre ?? 0) : 0; if (serre || doigtsMis) moi?.gripHand('r', (doigtsMis = serre) * 1.35); // (l'animation rouvre les doigts à chaque image)
+    const M = geste; if (M || gesteMis) { _ge.set(M?.r[0] ?? 0, M?.r[1] ?? 0, M?.r[2] ?? 0); armR.quaternion.copy(_gq.setFromEuler(_ge)); gesteMis = !!M; } else _gq.identity();
     // (repère du groupe : -z = devant, +x = à droite du personnage)
     // + secousse de recul à chaque coup (kick, retombe en ~0,15 s)
     const k = kick;
@@ -636,11 +641,21 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
       // les deux armes du modèle sont à ±16 cm : support au milieu des mains
       const r = hand(arm.r[2]).clone(), l = hand(arm.l[2]);
       armR.position.set((r.x + l.x) / 2, (r.y + l.y) / 2 + 0.05, (r.z + l.z) / 2 + 0.1);
+      if (M) { armR.position.x += M.p[0]; armR.position.y += M.p[1]; armR.position.z += M.p[2]; for (const [ch, s] of [[arm.r, 1], [arm.l, -1]]) { surArme(0.16 * s, -0.05, -0.1); reach(ch, _gv.x, _gv.y, _gv.z, 0.6 * s, -1, 0.2); } }
       return;
     }
     if (armKind === 'poing') { // pistolet tenu à deux mains, bras tendus devant la poitrine
       const ep = hand(arm.r[0]); armR.position.set(ep.x - 0.17, ep.y - 0.05 + k * 0.05, ep.z - 0.24 + k * 0.05); const o = armR.position, g = armGrips?.r?.pos ?? [0, -0.052, -0.217];
-      reach(arm.r, o.x + 0.02, o.y + g[1] - 0.02, o.z + g[2] + 0.07, 0.7, -1, 0.2); reach(arm.l, o.x - 0.045, o.y + g[1] - 0.045, o.z + g[2] + 0.05, -0.7, -1, 0.2);
+      if (M) { o.x += M.p[0]; o.y += M.p[1]; o.z += M.p[2]; }
+      surArme(0.02, g[1] - 0.02, g[2] + 0.07); reach(arm.r, _gv.x, _gv.y, _gv.z, 0.7, -1, 0.2);
+      gauche(M, -0.045, g[1] - 0.045, g[2] + 0.05, -0.7, -1, 0.2);
+      return;
+    }
+    if (armKind === 'melee' && M?.lame) { // la main va où va le poing chez celui qui frappe ; le manche passe dans la paume
+      const ep = hand(arm.r[0]).clone(), gp = armGrips?.r?.pos ?? [0, 0, -0.03];
+      reach(arm.r, ep.x + 0.06 + M.p[0], ep.y - 0.2 + M.p[1] + k * 0.05, ep.z - 0.36 + M.p[2], 0.8, -1, 0.3);
+      const r = hand(arm.r[2]).clone(), c = hand(arm.r[1]).clone(); _gw.copy(r).sub(c).normalize().multiplyScalar(0.075).add(r); // (paume : au bout de l'avant-bras)
+      armR.position.copy(_gw).sub(_gv.set(gp[0], gp[1], gp[2]).applyQuaternion(_gq));
       return;
     }
     if (armKind === 'melee') {
@@ -657,6 +672,7 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
       aimBone(arm.l[1], arm.l[2], 0.55, 0.3, -0.78);
       const r = hand(arm.r[2]);
       armR.position.set(r.x - 0.1, r.y, r.z);
+      if (M) { reach(arm.r, r.x + M.p[0], r.y + M.p[1], r.z + M.p[2], 0.6, -1, 0.3); }
       return;
     }
     // FUSIL ÉPAULÉ : l'arme est posée d'abord (crosse au creux de l'épaule
@@ -668,9 +684,16 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
     armR.position.set(ep.x - 0.07, ep.y - 0.05, ep.z - 0.1 + k * 0.035);
     const o = armR.position;
     // (le poignet arrive derrière et sous la prise : la paume l'enveloppe)
-    reach(arm.r, o.x + gr.r.pos[0] + 0.015, o.y + gr.r.pos[1] - 0.035, o.z + gr.r.pos[2] + 0.06, 0.55, -1, 0.25);
+    if (M) { o.x += M.p[0]; o.y += M.p[1]; o.z += M.p[2]; }
+    surArme(gr.r.pos[0] + 0.015, gr.r.pos[1] - 0.035, gr.r.pos[2] + 0.06); reach(arm.r, _gv.x, _gv.y, _gv.z, 0.55, -1, 0.25);
     // (main gauche : jamais plus de 40 cm devant la poignée, sinon le bras est tendu comme un piquet)
-    reach(arm.l, o.x + gr.l.pos[0] + 0.01, o.y + gr.l.pos[1] + 0.04, o.z + Math.max(gr.l.pos[2], gr.r.pos[2] - 0.31) + 0.04, -0.6, -1, 0.1);
+    gauche(M, gr.l.pos[0] + 0.01, gr.l.pos[1] + 0.04, Math.max(gr.l.pos[2], gr.r.pos[2] - 0.31) + 0.04, -0.6, -1, 0.1);
+  }
+  // main gauche : sur sa prise (x, y, z, repère de l'arme), ou là où le geste l'emmène (chargeur, ceinture)
+  function gauche(M, x, y, z, px, py, pz) {
+    surArme(x, y, z); const g = M?.g;
+    if (g) { _gw.copy(_gv); surArme(g.arme[0], g.arme[1] - 0.02, g.arme[2] + 0.05); const h = armR.position; _gv.x += (h.x - 0.2 - _gv.x) * g.corps; _gv.y += (h.y - 0.42 - _gv.y) * g.corps; _gv.z += (h.z + 0.02 - _gv.z) * g.corps; _gv.lerp(_gw, 1 - g.k); }
+    reach(arm.l, _gv.x, _gv.y, _gv.z, px, py, pz);
   }
   const FUSIL_GRIPS = { r: { pos: [0.032, -0.095, -0.075] }, l: { pos: [0, -0.085, -0.46] } };
   // Bras à deux os amené sur une cible (repère du groupe) : le coude part du
@@ -954,6 +977,7 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
     ragdollStop() { rag.on = false; },
     // hauteur monde de la poitrine (sang, cris)
     chestY() { return rag.ok ? RAG_BONES[1].getWorldPosition(_a).y : group.position.y + 1.3; },
+    gesteArme(M) { geste = M; },
     setArmed(on, kind = 'fusil', grips = null) { armed = Boolean(on); armKind = kind; armGrips = grips; },
     // BRASSARD D'ÉQUIPE : un anneau de couleur franche autour de chaque bras
     // (null = retiré). Posé sur l'os du bras, orienté le long du segment

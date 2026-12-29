@@ -1574,7 +1574,7 @@ async function boot() {
   const remotes = createRemotePlayers(scene, ctx.shootables, {
     gore,
     sol: (x, z) => ctx.terrainHeight?.(x, z) ?? 0,
-    getNuit: () => env?.night ?? 0,
+    getNuit: () => env?.night ?? 0, monde: () => ctx,
     getListenerPos: () => controls.position, // enceintes des autres joueurs
     neigeSous: (p) => ctx.neigeSous?.(p) ?? 0,
     getListenerYaw: () => controls.yaw, // pas des autres : gauche / droite, devant / derrière

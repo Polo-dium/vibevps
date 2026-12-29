@@ -14,7 +14,7 @@ import { enveloppe, rythme, retardAudio } from '../voixSignal.js';
 import { recevoirFlux } from '../voixFlux.js';
 
 // Repli speechSynthesis : une hauteur de voix par PNJ
-const PITCH = { marchande: 1.15, patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0 };
+const PITCH = { marchande: 1.15, patron: 0.6, patronne: 1.25, marchand: 0.9, bouquiniste: 0.7, guide: 1.2, guignol: 1.1, conducteur: 0.75, supporter: 1.0, claude: 0.95 };
 
 // Reconnaissance vocale NATIVE (Chrome Android/PC, Safari) : texte en direct,
 // rien à envoyer au serveur. Sinon repli whisper.cpp (/api/stt).
@@ -684,7 +684,8 @@ export function createTalk(ctx) {
     // étape de quête à boutons se lit dans le panneau)
     if (opts.hote) { // (dans le téléphone : rien ne s'écoute tant qu'on ne touche pas 🎤)
       el.classList.remove('hidden'); micState(); log.scrollTop = log.scrollHeight;
-      if (handsFree && state.age16) setTimeout(listenNative, 250); else if (state.overlayOpen && !TACTILE) setTimeout(() => input.focus(), 30);
+      if (handsFree && state.age16) { if (!salut) setTimeout(listenNative, 250); } // (sinon, quand il a fini son bonjour)
+      else if (state.overlayOpen && !TACTILE) setTimeout(() => input.focus(), 30);
       return;
     }
     if (compact && SR && (opts.autonome || (available && state.age16)) && !back && !beat) {

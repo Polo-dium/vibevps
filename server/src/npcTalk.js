@@ -262,7 +262,7 @@ Idées et bugs). Ne parle ni d'autres jeux par leur nom, ni de marques.`,
 // CLAUDE DANS LE TÉLÉPHONE (client/src/ui/claudeTel.js, shared/claude-tel.js) : pas un personnage. Il se présente pour ce
 // qu'il est, aide à jouer, et peut proposer un geste du téléphone.
 PERSONAS.claude = {
-  nom: 'Claude', voice: 'guide', passant: true, aide: true, telephone: true,
+  nom: 'Claude', voice: 'claude', passant: true, aide: true, telephone: true,
   role: `Tu es Claude, l'assistant IA d'Anthropic, installé dans le téléphone du joueur de « Vibe Lyon » (aussi appelé Lyon
 Arcade), un jeu en ligne qui se passe dans un Lyon à l'échelle réelle. Tu n'es pas un personnage : si on te demande qui tu
 es, dis-le simplement. Tu as le ton d'un ami qui connaît bien la ville et le jeu : chaleureux, direct, un peu d'humour,
