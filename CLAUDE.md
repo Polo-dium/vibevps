@@ -2239,7 +2239,7 @@ npm start          # serveur de prod (sert client/dist)
     à chaque appel (relevé des lumières) : `compilerLot` (prechauffe.js)
     présente un lot de feuilles comme une scène — 8× moins de temps de JS,
     utilisé par la préchauffe, la préchauffe en fond et celle de la ville
-    lointaine (désormais par lots de 300, une tâche chacun : au palier Élevé
+    lointaine (désormais par lots de 80, une tâche chacun : au palier Élevé
     les reflets des fleuves la lançaient d'un bloc juste après l'arrivée).
     `farCity.setEnabled` ne remet plus la photo à zéro si l'état ne change
     pas. Chrono : temps passé onglet caché non compté (signalé), ce que
@@ -4525,3 +4525,12 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - TROTTOIRS près d'une rue mise à plat : une bande PAR CÔTÉ, jamais sur la chaussée d'une autre rue (même traitement que La Choulans) — d'un seul tenant, le talus les soulevait par-dessus la route.
 - PARAPET DU TUNNEL (`bordHaut`, tunnelFourviere.js, PUR) : mur de tête continu entre la descente de Choulans et les deux bouches (garde-corps d'un mètre, couronnement, parement jusqu'en bas) ; avant, le bord du sol pendait et l'on tombait sur l'autoroute. Plus de passage piéton sur une voie rapide (`road.m`).
 - Bancs (banc-ciel.mjs) : `tools/eval-rues-penchees.js` (combien, où, vues ; attendre ~11 s après une téléportation que le carré se réveille), `tools/eval-obstacles-rues.js` (murs en travers d'un axe ; à comparer avec `?ruespenchees`).
+
+### Arrivée sans à-coups (29/12/2026, Polo : « lent, des freezes entre le menu de chargement et quand on drop »)
+
+- CAUSES mesurées (Élevé) : toute la ville était compilée ET attendue avant le premier envoi à la carte graphique, donc un joueur qui choisit vite recevait le décor pendant sa chute ; la vue à 430 m n'avait jamais été dessinée ; la photo posée sous la ville partait à la première image de la chute ; la première photo des reflets et une voiture qui apparaît tombaient au milieu.
+- DEUX TOURS (`render/prechauffe.js` : `viser(pos, r)`, `prochePret`) : 700 m autour du point choisi (compilé, attendu, envoyé), puis le reste, repris 1,5 s après l'atterrissage. Objets par tranche ajustés au temps, comme les octets.
+- `ui/arrivee.js`, étapes `ouvert.etat` : `attente` (6 s au plus, « On ouvre la trappe… ») → `repetition` (dix vrais rendus cachés : d'en haut, quatre côtés au sol, quatre à 90 m) → `chute`. Pendant ce temps la photo descend par une transition CSS (`ciel.glisser`) : elle continue même quand une image se fige. Tant que les alentours ne sont pas prêts, AUCUN rendu n'est fait derrière la photo (`lourd`).
+- `ctx.arrivee.enChute` : rien de coûteux ne doit commencer (préchauffe, ville lointaine, voitures exposées). Tout nouvel objet qui se charge à l'approche doit le regarder.
+- Mesuré (Élevé, saut 4 s après l'ouverture ; calcul et envois, dessins neutralisés), pire image avant → après : carte 791 → 101 ms, chute 501 → 79 ms, premières secondes au sol 139 → 67 ms. PAS mesuré sur un vrai appareil. Le temps de CHARGEMENT n'a pas changé.
+- Banc : `node tools/banc-arrivee.mjs --muet [--palier=] [--choix=4] [--lieu=bron] [--vues=dossier]` (relevé par étape ; `--muet` : sans exécuter les dessins).

@@ -108,10 +108,16 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
   const vus = new WeakSet(); // géométries déjà dessinées une fois
   let file = null; // enfants de la scène à préparer, du plus proche au plus loin
   let compile = null; // compilation en fond (avant les tranches) : { q, progs, att, ok }
+  const compiles = new WeakSet(); // feuilles déjà compilées
+  // L'ARRIVÉE D'ABORD (29/12/2026, Polo : « des freezes entre le menu et le saut ») : tout était compilé, puis attendu, avant le
+  // premier envoi ; qui sautait vite recevait la ville pendant sa chute. Désormais deux tours : ce qu'il y a AUTOUR du point
+  // choisi (compilé, attendu, envoyé), puis le reste.
+  let but = null, reste = null; // but : { x, z, r } ; reste : enfants plus lointains, mis de côté le temps du 1er tour
+  const distances = new Map();
   let fini = false;
   const stats = { tranches: 0, objets: 0, mo: 0, ms: 0, debut: performance.now(), fin: 0 };
   let total = 0, fait = 0; // octets de la file (avancement, pour la brume du départ)
-  let viser = BUDGET_MS, budget = 1.5e6; // octets par tranche, ajusté au temps mesuré
+  let viser = BUDGET_MS, budget = 1.5e6, combien = 16; // octets et objets par tranche, ajustés au temps mesuré
 
   // lumières (et groupes qui en portent) et caméra : jamais masquées, les
   // variantes de shader dépendent du nombre de lumières
@@ -127,28 +133,30 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     }
     const enfants = scene.children.filter((o) => !garde(o) && !loin?.(o) && feuilles(o, []).length); // (loin : carrés qui vont s'endormir, carres.js)
     const sph = new THREE.Sphere(), p = new THREE.Vector3();
-    const dist = new Map();
+    const dist = distances; dist.clear();
     for (const o of enfants) {
-      const g = o.geometry;
+      const g = o.geometry; if (o.isInstancedMesh || o.isBatchedMesh) { dist.set(o, 0); continue; } // (recopiés autour du joueur : partout chez eux)
       if (g?.attributes?.position && !o.isInstancedMesh && !o.isBatchedMesh) {
         if (!g.boundingSphere) g.computeBoundingSphere();
         sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
         dist.set(o, Math.max(0, sph.center.distanceTo(pos) - sph.radius));
       } else {
         o.getWorldPosition(p);
-        dist.set(o, p.distanceTo(pos));
+        dist.set(o, p.x || p.z ? p.distanceTo(pos) : 0); // (groupe posé à l'origine : ses pièces sont en coordonnées de la ville, peut-être ici)
       }
     }
     file = enfants.sort((a, b) => dist.get(a) - dist.get(b));
-    total = 0;
+    total = fait = 0;
     for (const o of file) total += octets(o, vus);
+    reste = null;
+    if (but) { reste = file.filter((o) => dist.get(o) > but.r); file = file.filter((o) => dist.get(o) <= but.r); }
   }
 
   function tranche() {
     // prochaine tranche : objets pas encore vus, jusqu'au budget d'octets
     const lot = [];
     let n = 0;
-    while (file.length && (n < budget || !lot.length) && lot.length < 40) {
+    while (file.length && (n < budget || !lot.length) && lot.length < combien) {
       const o = file.shift();
       const b = octets(o, vus);
       if (!b) continue;
@@ -197,6 +205,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     fait += n;
     if (ms > (stats.pire?.ms ?? 0)) stats.pire = { ms: Math.round(ms), objets: lot.length, mo: Math.round(n / 1e5) / 10, nom: lot[0].name || lot[0].userData?.tileOf?.name || lot[0].type };
     // budget suivant : viser BUDGET_MS par image
+    combien = Math.min(40, Math.max(6, Math.round(combien * Math.min(1.5, Math.max(0.5, viser / Math.max(0.5, ms)))))); // (beaucoup de petits objets à textures coûtent plus que leurs octets)
     budget = Math.min(16e6, Math.max(2e5, budget * Math.min(2, Math.max(0.4, viser / Math.max(0.5, ms)))));
     return true;
   }
@@ -206,6 +215,13 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     get fini() { return fini; },
     // part des octets déjà passés (0 → 1), du plus proche au plus loin
     get avancement() { return fini ? 1 : total > 0 ? Math.min(1, fait / total) : 0; },
+    /** on va arriver là : ce qui est à moins de `r` mètres passe devant tout le reste */
+    viser(pos, r = 700) {
+      if (fini || (but && Math.hypot(but.x - pos.x, but.z - pos.z) < 60)) return;
+      but = { x: pos.x, z: pos.z, r }; if (file) { preparer(pos); compile = null; }
+    },
+    /** tout ce qui entoure le point visé est à la carte graphique */
+    get prochePret() { return fini || (!!but && !!file && reste === null); },
     // à appeler une fois par image, AVANT le rendu normal
     // presse : quelque chose couvre l'écran (carte d'arrivée) — on prend bien plus de temps par image, personne ne le voit
     step(pos, presse = false) {
@@ -216,7 +232,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
         // d'abord compiler tout le reste (le pilote compile en parallèle),
         // par paquets de ~4 ms par image, puis attendre qu'il ait fini
         compile = { q: [], progs: new Set(), att: null };
-        for (const o of file) feuilles(o, compile.q);
+        for (const o of file) feuilles(o, compile.q); compile.q = compile.q.filter((m) => !compiles.has(m));
         return;
       }
       if (compile.q.length) {
@@ -227,15 +243,17 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
           // par petits lots (un seul relevé des lumières par lot, voir
           // compilerLot), tant qu'il reste du temps dans les ~4 ms
           while (compile.q.length && performance.now() - t0 < (presse ? 10 : 4)) {
-            compilerLot(renderer, compile.q.splice(0, 48), camera, scene, compile.progs);
+            const lot = compile.q.splice(0, presse ? 32 : 48); compilerLot(renderer, lot, camera, scene, compile.progs); for (const m of lot) compiles.add(m);
           }
         } finally { renderer.setRenderTarget(prev); }
         stats.ms += performance.now() - t0;
         return;
       }
-      if (!compile.att) { compile.att = attendrePrets(renderer, compile.progs, 60000).then(() => { compile.ok = true; }); return; }
+      if (!compile.att) { const moi = compile; compile.att = attendrePrets(renderer, compile.progs, reste ? 12000 : 60000).then(() => { moi.ok = true; }); return; }
       if (!compile.ok) return;
-      if (!tranche()) { fini = true; stats.fin = performance.now(); console.info('🔥 Préchauffe en fond', JSON.stringify(stats)); }
+      if (tranche()) return;
+      if (reste) { file = reste; reste = null; compile = null; return; } // (deuxième tour : le reste de la ville)
+      { fini = true; stats.fin = performance.now(); console.info('🔥 Préchauffe en fond', JSON.stringify(stats)); }
     },
   };
 }
