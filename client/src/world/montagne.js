@@ -23,6 +23,8 @@
 // Aucun module lyonnais : main.js appelle buildMontagne à la place de
 // buildRealCity (?ville=chamonix).
 import { decodeGrid, reparerBord } from './orGrille.js';
+import { NEIGE_U, NEIGE_PARS, SOLEIL_NEIGE, JOUR, chargerNeige, rueEnneigee } from './neigeSol.js';
+import { detail } from '../render/detail.js';
 import { voilerAir } from '../render/air.js';
 import * as THREE from 'three';
 import { currentSeason } from './seasons.js';
@@ -130,7 +132,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uSnow = snow;
     sh.uniforms.uSnowLine = LIGNE; // (limite de la neige de la saison : rien dessous)
-    Object.assign(sh.uniforms, lum.U);
+    Object.assign(sh.uniforms, lum.U); sh.uniforms.uJourN = JOUR;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vUp;\nvarying vec3 vMW;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normal.y;')
@@ -141,7 +143,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
         #endif
         vMW = (modelMatrix * mw).xyz; }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow, uSnowLine;\nfloat mSnow = 0.0;\nvec2 mLumV;\nfloat mShop = 0.0;\nfloat mFlat = 0.0;\nfloat mDark = 0.0;\nfloat mGlass = 0.0;${LUM_PARS}`)
+      .replace('#include <common>', `#include <common>\nvarying float vUp;\nvarying vec3 vMW;\nuniform float uSnow, uSnowLine, uJourN;\nfloat mSnow = 0.0;\nvec2 mLumV;\nfloat mShop = 0.0;\nfloat mFlat = 0.0;\nfloat mDark = 0.0;\nfloat mGlass = 0.0;${LUM_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         mLumV = mLum(vMW);
         mSnow = uSnow * smoothstep(uSnowLine - 150.0, uSnowLine + 250.0, vMW.y);
@@ -223,7 +225,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
       // de la texture de fenêtre là où le shader a repeint, vitrines lisses
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (mFlat > 0.5) normal = nonPerturbedNormal;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(0.9, 0.42, mGlass), mFlat);')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}${SOLEIL_NEIGE('smoothstep(0.45, 0.85, vUp) * mSnow')}`);
     // chaque fenêtre a sa lampe : ~55 % allumées, teinte un peu variée (elles l'étaient toutes, à l'identique)
     if (opt.planks) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       #ifdef USE_MAP
@@ -235,7 +237,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
       #endif
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'montagne-neige4' + (opt.planks ? '-b' : '');
+  mat.customProgramCacheKey = () => 'montagne-neige5' + (opt.planks ? '-b' : '');
   // palier Élevé : enhance.js remplace un Lambert texturé (les chalets) par une
   // copie PBR et ne reprend QUE `userData.shaderPatch` — sans lui la copie
   // perdait neige des toits, ombres des versants, bardage, boutiques et fenêtres
@@ -243,7 +245,7 @@ function snowPatch(mat, snow, lum, opt = {}) {
   // dont la normale tirée des dérivées dessinait des rangées de tirets sur les rues du bourg)
   mat.defines = { ...(mat.defines ?? {}), NO_SNOW: '' };
   mat.userData.shaderPatch = mat.onBeforeCompile;
-  mat.userData.shaderPatchKey = 'montagne-neige4' + (opt.planks ? '-b' : '');
+  mat.userData.shaderPatchKey = 'montagne-neige5' + (opt.planks ? '-b' : '');
   return mat;
 }
 
@@ -370,7 +372,7 @@ export async function buildMontagne(ctx, data) {
 
   // ---------- matériau du sol
   const U = {
-    ...lum.U, uCamW: { value: new THREE.Vector3() }, uGlowK: { value: 0 }, uDayK: { value: 1 },
+    ...lum.U, ...NEIGE_U, uJourN: JOUR, uCamW: { value: new THREE.Vector3() }, uGlowK: { value: 0 }, uDayK: { value: 1 },
     uLandA: { value: tA }, uLandB: { value: tB }, uHalf: { value: half },
     uSnowLine: { value: snowLine }, uSnow: snowU,
     // TÊTES DE TUNNEL (route des Alpes) : boîtes où le sol n'est pas dessiné
@@ -394,14 +396,14 @@ export async function buildMontagne(ctx, data) {
   // suivre à Chamonix ») : [pré sombre, pré clair, alpage sombre, alpage clair,
   // forêt vue de loin, sous-bois], valeurs linéaires ; l'hiver est inchangé
   const T = {
-    hiver: ['0.30, 0.38, 0.18', '0.42, 0.45, 0.24', '0.42, 0.40, 0.30', '0.52, 0.49, 0.38', '0.028, 0.062, 0.04', '0.028, 0.062, 0.04'],
+    hiver: ['0.185, 0.160, 0.105', '0.285, 0.245, 0.165', '0.235, 0.205, 0.150', '0.335, 0.295, 0.225', '0.028, 0.062, 0.04', '0.028, 0.062, 0.04'],
     printemps: ['0.12, 0.225, 0.05', '0.22, 0.32, 0.085', '0.25, 0.25, 0.12', '0.36, 0.33, 0.19', '0.040, 0.085, 0.034', '0.10, 0.115, 0.045'],
     ete: ['0.105, 0.19, 0.045', '0.20, 0.275, 0.08', '0.20, 0.235, 0.09', '0.31, 0.30, 0.155', '0.032, 0.070, 0.030', '0.085, 0.10, 0.04'],
     automne: ['0.21, 0.20, 0.07', '0.33, 0.27, 0.11', '0.265, 0.175, 0.07', '0.36, 0.262, 0.125', '0.036, 0.066, 0.032', '0.15, 0.10, 0.045'],
   }[season];
   const enHiver = season === 'hiver';
   const troue = data.ville === 'chamonix'; // (l'autoroute a son propre sol : autoroute.js)
-  groundMat.customProgramCacheKey = () => 'montagne-sol12-' + data.ville + '-' + season;
+  groundMat.customProgramCacheKey = () => 'montagne-sol13-' + data.ville + '-' + season;
   // la neige du sol est peinte ici (altitude, pente) : pas la neige au sol
   // globale (atmosphere.js), dont la normale tirée des dérivées dessinait
   // des rangées de tirets sombres sur les facettes du relief, qui
@@ -424,13 +426,7 @@ export async function buildMontagne(ctx, data) {
         uniform vec3 uCamW; uniform float uGlowK, uDayK;
         vec2 mLumV; float mSnowK = 0.0, mPisteK = 0.0, mCorK = 0.0, mDist = 0.0, mFin = 1.0; vec2 mCor = vec2(1.0, 0.0); vec3 mExtra = vec3(0.0);
         ${LUM_PARS}
-        // surface de la neige de près (m) : sastrugi étirés par le vent d'ouest,
-        // velours côtelé des pistes damées (stries de 30 cm dans la ligne de pente)
-        float mSurf(vec2 p) {
-          float s = mN(p * vec2(0.3, 1.2)) * 0.07 + mN(p * vec2(1.3, 3.7) + 7.0) * 0.025;
-          s *= 1.0 - mPisteK * 0.85;
-          return s + sin(dot(p, mCor) * 21.0) * 0.011 * mCorK;
-        }`)
+${NEIGE_PARS(detail.level !== 'bas')}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${true ? `${troue ? 'if (sousAutoroute(vMW.xz)) discard;' : ''}
         for (int i = 0; i < 4; i++) {
@@ -498,40 +494,41 @@ export async function buildMontagne(ctx, data) {
           col = mix(col, vec3(0.30, 0.30, 0.31), road); // chaussée déneigée
           // NEIGE : sous la limite de saison, retenue par les pentes douces ;
           // sur les parois elle ne tient que dans les couloirs (bruit)
-          float hold = smoothstep(0.62, 0.86, up + (n2 - 0.5) * 0.18);
+          ${enHiver ? `// (l'hiver, une pente de 45° garde sa neige : l'herbe n'y perce que par plaques nettes, aux ruptures)
+          float hold = smoothstep(0.57, 0.67, up + (n2 - 0.5) * 0.22 + (mix(0.5, mN(vMW.xz * 0.9 + 3.0), 1.0 - smoothstep(1.0, 4.0, mPx)) - 0.5) * 0.10);` : 'float hold = smoothstep(0.62, 0.86, up + (n2 - 0.5) * 0.18);'}
           float snow = snowA * hold * uSnow * (1.0 - road) * (1.0 - town * (0.12 + 0.1 * n2));
           snow = max(snow, smoothstep(3300.0, 3800.0, alt) * smoothstep(0.55, 0.75, up + (n2 - 0.5) * 0.2)); // neiges éternelles
           // forêt enneigée : les épicéas restent sombres, un voile seulement
           snow *= 1.0 - forest * 0.92;
           // pistes damées : toujours enneigées l'hiver (neige de culture), plus lisses
           snow = max(snow, piste * smoothstep(1800.0, 600.0, uSnowLine) * smoothstep(0.35, 0.7, up));
-          vec3 snowC = mix(vec3(0.70, 0.76, 0.86), vec3(0.85, 0.865, 0.89), up * 0.7 + n2 * 0.3);
-          snowC = mix(snowC, vec3(0.87, 0.885, 0.91), piste * 0.5);
+          // RELIEF DE LA NEIGE (neigeSol.js) : pentes pour la lumière, creux bleutés et crêtes claires pour la couleur
+          float cang = floor(atan(vMN.z, vMN.x) / 0.7854 + 0.5) * 0.7854; mCor = vec2(-sin(cang), cos(cang)); // (stries dans la ligne de pente, ramenée à 4 directions : phase stable)
+          float foule = town * (1.0 - piste) * smoothstep(700.0, 300.0, length(vMW.xz));
+          if (snow > 0.02 && forest < 0.9) neigeRelief(vMW.xz, mPx, smoothstep(1500.0, 2700.0, alt), piste, foule, mCor);
+          vec3 snowC = mix(vec3(0.62, 0.67, 0.75), vec3(0.72, 0.745, 0.78), up * 0.7 + n2 * 0.3);
+          snowC *= mix(vec3(0.72, 0.82, 0.96), vec3(1.14, 1.11, 1.07), smoothstep(0.10, 0.90, mCreux));
+          snowC = mix(snowC, snowC * vec3(0.90, 0.88, 0.86), foule); // neige piétinée, un peu salie
           // alpenglow : au lever et au coucher, les hautes neiges rosissent
           float glow = uGlowK * smoothstep(1400.0, 3200.0, alt);
           snowC = mix(snowC, vec3(1.0, 0.58, 0.44), glow * 0.7);
           col = mix(col, snowC, clamp(snow, 0.0, 1.0));
           col = mix(col, mix(snowC, forestC, forest), (1.0 - inMap) * smoothstep(9.0, 26.0, mPx) * snowA * uSnow); // (horizon : ni prés ni terre sous la neige, seulement elle et les bois)
           // glaciers : blanc bleuté, crevasses en travers de la pente, séracs sur les ruptures
-          float cre = smoothstep(0.70, 0.78, mN(vMW.xz * vec2(0.06, 0.25) + n1 * 2.0));
-          vec3 ice = mix(vec3(0.74, 0.82, 0.90), vec3(0.36, 0.52, 0.66), cre * (0.4 + 0.6 * smoothstep(0.95, 0.7, up)));
-          col = mix(col, ice, A.g * (0.55 + 0.45 * hold));
+          if (A.g > 0.02) {
+            vec2 cr = crevasse(vMW, vMN, mPx) * smoothstep(0.35, 0.75, A.g) * (1.0 - piste);
+            float vive = smoothstep(0.93, 0.80, up) * (0.35 + 0.65 * n2); // glace vive des ruptures de pente
+            vec3 ice = mix(snowC, vec3(0.46, 0.62, 0.74) * (0.75 + 0.5 * mCreux), vive * 0.8);
+            col = mix(col, ice, A.g * (0.55 + 0.45 * hold));
+            col = mix(col, vec3(0.035, 0.115, 0.19), cr.x * 0.92); col = mix(col, vec3(0.90, 0.93, 0.96), cr.y * 0.55);
+          }
           col = mix(col, vec3(0.20, 0.27, 0.28), B.b); // eau (le ruban d'eau passe dessus de près)
           diffuseColor.rgb = col;
           mLumV = mLum(vMW);
           mSnowK = clamp(snow, 0.0, 1.0) * (1.0 - A.g * 0.5) * (1.0 - B.b) * (1.0 - forest);
           mPisteK = piste;
-          // EMPREINTE DU PIXEL au sol (m) : en vue rasante un pixel couvre plusieurs
-          // mètres en profondeur — stries, sastrugi et cristaux s'y repliaient en
-          // rangées de tirets sombres (les « bandes noires » de Polo, 18/12/2026).
-          // Tout le détail fin s'efface dès qu'il passe sous le pixel.
-          { vec2 fpx = dFdx(vMW.xz), fpy = dFdy(vMW.xz); mFin = 1.0 - smoothstep(0.05, 0.2, max(length(fpx), length(fpy))); }
-          mCorK = piste * clamp(snow, 0.0, 1.0) * (1.0 - smoothstep(12.0, 38.0, mDist)) * mFin;
-          // stries dans la ligne de pente, ramenée à 4 directions (phase stable)
-          float cang = floor(atan(vMN.z, vMN.x) / 0.7854 + 0.5) * 0.7854;
-          mCor = vec2(-sin(cang), cos(cang));
-          col *= 1.0 + sin(dot(vMW.xz, mCor) * 21.0) * 0.045 * mCorK;
-          diffuseColor.rgb = col;
+          // EMPREINTE DU PIXEL au sol (m) : tout le détail fin s'efface dès qu'il passe sous le pixel (les « bandes noires » de Polo, 18/12/2026)
+          mFin = 1.0 - smoothstep(0.05, 0.2, mPx);
           // cristaux qui scintillent au soleil (de près, selon l'angle de vue)
           vec3 Vw = normalize(uCamW - vMW);
           // cases d'environ 3 pixels quelle que soit la distance (puissances de 2 :
@@ -548,16 +545,13 @@ export async function buildMontagne(ctx, data) {
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
-          float fN = mSnowK * (1.0 - smoothstep(25.0, 90.0, mDist)) * mFin;
-          if (fN > 0.02) {
-            vec2 p = vMW.xz; float e = 0.07;
-            float s0 = mSurf(p), sx = mSurf(p + vec2(e, 0.0)), sz = mSurf(p + vec2(0.0, e));
-            vec3 nW = normalize(vMN + vec3(s0 - sx, 0.0, s0 - sz) * (fN / e));
+          if (mSnowK > 0.02) { // (pentes déjà fondues selon la taille du pixel)
+            vec3 nW = normalize(vMN / max(vMN.y, 0.25) - vec3(mPente.x, 0.0, mPente.y) * mSnowK);
             normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
           }
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mExtra;')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${LUM_LIGHTS}${SOLEIL_NEIGE('mSnowK * (1.0 - uGlowK * 0.7)')}`);
   };
 
   // ---------- carreaux de terrain
@@ -1035,7 +1029,7 @@ export async function buildMontagne(ctx, data) {
   if (data.ville === 'chamonix') { // la vieille chaussée s'efface sous la vraie autoroute
     const avantR = rMat.onBeforeCompile; rMat.onBeforeCompile = (sh, r) => { avantR.call(rMat, sh, r); Object.assign(sh.uniforms, MASQ_U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMq;').replace('#include <project_vertex>', '#include <project_vertex>\nvMq = (modelMatrix * vec4(transformed, 1.0)).xz;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vMq; ${MASQ_PARS}`).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (sousAutoroute(vMq)) discard;'); }; rMat.userData.shaderPatch = rMat.onBeforeCompile;
   }
-  rMat.customProgramCacheKey = () => 'montagne-route2-' + data.ville;
+  rMat.customProgramCacheKey = () => 'montagne-route3-' + data.ville; if (hiver && data.ville !== 'route') rueEnneigee(rMat);
   const rMeshes = [];
   for (const B of rBuckets.values()) {
     const g = new THREE.BufferGeometry();
@@ -1186,7 +1180,7 @@ export async function buildMontagne(ctx, data) {
     // lumière du massif : œil, alpenglow, ombre des versants refaite par tranches
     U.uCamW.value.copy(p);
     const sd = ctx.env?.sunDir;
-    U.uDayK.value = sd ? Math.min(1, Math.max(0, sd.y * 8)) : 1;
+    chargerNeige(); JOUR.value = U.uDayK.value = sd ? Math.min(1, Math.max(0, sd.y * 8)) : 1;
     U.uGlowK.value = sd ? Math.min(1, Math.max(0, 1 - Math.abs(sd.y - 0.1) / 0.3)) * U.uDayK.value : 0;
     lum.update(sunNow(), ctx.alpes?.enVol ? 1.2 : 2.5);
   });

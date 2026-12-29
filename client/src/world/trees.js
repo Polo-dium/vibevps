@@ -206,13 +206,18 @@ export function bareTrunkGeometry() {
   if (bareTrunkGeo) return bareTrunkGeo;
   // le fût va jusqu'à la FOURCHE de la couronne nue (instance à 3,6 s,
   // fourche à −0,2 × 0,95 s → 2,2 au-dessus du centre du tronc)
-  const trunk = new THREE.CylinderGeometry(0.135, 0.32, 3.25, 8);
-  trunk.translate(0, 0.625, 0);
-  // collet évasé en douceur (pas un socle de colonne)
-  const flare = new THREE.CylinderGeometry(0.32, 0.44, 0.4, 8, 1, true);
-  flare.translate(0, -1.0, 0);
-  bareTrunkGeo = mergeGeometries([trunk, flare].map((g) => g.toNonIndexed()));
-  bareTrunkGeo.computeVertexNormals();
+  // (29/12/2026) fût LISSE à 12 pans, conicité vivante, empattements au pied : les normales étaient calculées à plat (sommets non partagés)
+  const C = 12, R = [[-1.2, 0.47, 0.20], [-1.02, 0.39, 0.15], [-0.72, 0.325, 0.08], [0, 0.275, 0.05], [1.1, 0.205, 0.045], [2.25, 0.135, 0]];
+  const pos = [], uv = [], ix = [];
+  R.forEach(([y, r, c], j) => { for (let i = 0; i <= C; i++) {
+    const a = ((i % C) / C) * Math.PI * 2, k = r * (1 + c * (Math.cos(a * 4 + 0.7) * 0.7 + Math.cos(a * 3 + 2.1 + y * 0.6) * 0.5));
+    pos.push(Math.sin(a) * k, y, Math.cos(a) * k); uv.push(i / C, (y + 1.2) / 3.45);
+    if (i < C && j + 1 < R.length) { const p = j * (C + 1) + i, q = p + C + 1; ix.push(p, p + 1, q + 1, p, q + 1, q); }
+  } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
+  const n = g.attributes.normal; // couture : la première et la dernière colonne ont la même normale
+  for (let j = 0; j < R.length; j++) { const p = j * (C + 1), q = p + C, v = new THREE.Vector3(n.getX(p) + n.getX(q), n.getY(p) + n.getY(q), n.getZ(p) + n.getZ(q)).normalize(); n.setXYZ(p, v.x, v.y, v.z); n.setXYZ(q, v.x, v.y, v.z); }
+  bareTrunkGeo = g.toNonIndexed(); // (l'imposteur et les instances attendent des sommets à plat)
   return bareTrunkGeo;
 }
 
@@ -668,24 +673,20 @@ export function bareCrownMaterial() {
 let barkTex = null;
 export function planeBarkTexture() {
   if (barkTex) return barkTex;
-  const cv = document.createElement('canvas');
-  cv.width = 64; cv.height = 128;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#958f78';
-  g.fillRect(0, 0, 64, 128);
-  let seed = 4242;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const tones = ['#afa88d', '#a09a7e', '#868068', '#b8b298', '#7c7762', '#9b9578'];
-  for (let i = 0; i < 70; i++) {
-    g.fillStyle = tones[(rnd() * tones.length) | 0];
-    const x = rnd() * 64, y = rnd() * 128, w = 6 + rnd() * 14, h = 8 + rnd() * 20;
-    g.beginPath();
-    g.ellipse(x, y, w / 2, h / 2, rnd() * 0.6 - 0.3, 0, Math.PI * 2);
-    g.fill();
-    // raccord horizontal (texture enroulée autour du tronc)
-    if (x < 12) { g.beginPath(); g.ellipse(x + 64, y, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
-    if (x > 52) { g.beginPath(); g.ellipse(x - 64, y, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
+  // (29/12/2026) PLAQUES : l'écorce du platane tombe par écailles — bord franc, fine ombre dessous, le bois neuf crème ou vert d'eau
+  const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.fillStyle = '#928c75'; g.fillRect(0, 0, W, H);
+  let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const tones = ['#aca58a', '#9f997d', '#878169', '#b7b196', '#7d7863', '#9a9477', '#c1bca4', '#8c8b70'];
+  for (let i = 0; i < 230; i++) {
+    const x = rnd() * W, y = rnd() * H, w = 7 + rnd() * rnd() * 34, h = w * (1.1 + rnd() * 1.3), a = rnd() * 0.7 - 0.35, n = 7 + ((rnd() * 5) | 0), R = Array.from({ length: n }, () => 0.68 + rnd() * 0.42), ton = tones[(rnd() * tones.length) | 0];
+    for (const ox of [0, x < 60 ? W : x > W - 60 ? -W : null]) for (const oy of [0, y < 90 ? H : y > H - 90 ? -H : null]) {
+      if (ox == null || oy == null) continue;
+      const trace = (dx, dy, e) => { g.beginPath(); for (let k = 0; k <= n; k++) { const t = (k / n) * 6.28319, r = R[k % n], px = Math.cos(t) * w * 0.5 * r * e, py = Math.sin(t) * h * 0.5 * r * e, X = x + ox + dx + px * Math.cos(a) - py * Math.sin(a), Y = y + oy + dy + px * Math.sin(a) + py * Math.cos(a); k ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.closePath(); g.fill(); };
+      g.fillStyle = 'rgba(58,52,40,0.42)'; trace(1, 1.6, 1.05); g.fillStyle = ton; trace(0, 0, 1);
+    }
   }
+  for (let i = 0; i < 2600; i++) { const v = rnd(); g.fillStyle = v < 0.5 ? 'rgba(70,64,48,0.20)' : 'rgba(214,208,186,0.18)'; g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 1.6, 1 + rnd() * 4); }
   barkTex = new THREE.CanvasTexture(cv);
   barkTex.colorSpace = THREE.SRGBColorSpace;
   barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping;
