@@ -72,7 +72,7 @@ function chapeau() {
 export function poserStatue(ctx, S, { dire, parle = () => false } = {}) {
   const racine = new THREE.Group(); racine.name = 'statue-vivante'; racine.userData.noTile = racine.userData.noCull = true; racine.visible = false; ctx.scene.add(racine); const boite = caisse(); boite.position.set(S.x, S.y, S.z); boite.rotation.y = S.cap; racine.add(boite);
   const cs = Math.cos(S.cap), sn = Math.sin(S.cap), devant = (d) => V(S.x - sn * d, 0, S.z - cs * d), ch = chapeau(), poseCh = devant(1.0); poseCh.y = ctx.terrainHeight?.(poseCh.x, poseCh.z) ?? S.y; ch.position.copy(poseCh); racine.add(ch);
-  let h = null, demande = false, visage = null, pieces = 0, attente = 0, seq = null, u = 0, pose = POSES.roi, etat = 'pose', absent = 0, dernier = -1e9, cran = 0, prevCran = 0, v = 0, cote = 1, crie = 0, base = null, present = true, tour = 0; const fwd = V(), ici = V(S.x, S.y + H, S.z);
+  let h = null, demande = false, visage = null, pieces = 0, attente = 0, seq = null, u = 0, pose = POSES.roi, etat = 'pose', absent = 0, cran = 0, prevCran = 0, v = 0, cote = 1, crie = 0, base = null, present = true, tour = 0; const fwd = V(), ici = V(S.x, S.y + H, S.z);
   ctx.pois?.push({ id: 'statue-vivante', nom: 'Fernand, la statue vivante', emoji: '🗿', x: S.x, z: S.z });
   ctx.interactables?.push({ x: poseCh.x, y: poseCh.y + 0.25, z: poseCh.z, r: 2.7, label: 'E — Donner une pièce', when: () => racine.visible && h && etat === 'pose' && !parle(), action: donner });
   if (ctx.colliders) { const k = 0.44; ctx.colliders.push({ minX: S.x - 0.6, maxX: S.x + 0.6, minY: S.y, maxY: S.y + H, minZ: S.z - 0.6, maxZ: S.z + 0.6, obb: [S.x, S.z, S.cap, k, 0.42] }); }
@@ -80,9 +80,9 @@ export function poserStatue(ctx, S, { dire, parle = () => false } = {}) {
   // --- os penchés par rapport à la pose de repos relevée une fois
   const os = {}, q1 = new THREE.Quaternion(), qg = new THREE.Quaternion(), qp = new THREE.Quaternion(), ax = V();
   const tourner = (nom, x, y, z, a) => { const b = (os[nom] ??= h.bone(nom)); if (!b) return; b.parent.updateWorldMatrix(true, false); h.group.getWorldQuaternion(qg); ax.set(x, y, z).applyQuaternion(qg); q1.setFromAxisAngle(ax, a); b.getWorldQuaternion(qg).premultiply(q1); b.parent.getWorldQuaternion(qp).invert(); b.quaternion.copy(qp.multiply(qg)); };
-  function figer(P) { // sans `animate` : pas un souffle
+  function figer(P, statue = false) { // sans `animate` : pas un souffle ; `statue` : ni regard, ni paupières (retour de Polo : « il doit pas bouger du tout quand on est à côté »)
     for (const [b, q, p] of base) { b.quaternion.copy(q); b.position.copy(p); } if (P.buste) { tourner('Bip01_Spine', 1, 0, 0, -P.buste * 0.6); tourner('Bip01_Spine1', 1, 0, 0, -P.buste * 0.6); } tourner('Bip01_Head', 0, 1, 0, P.tete[0]); tourner('Bip01_Head', 1, 0, 0, P.tete[1]);
-    h.group.updateMatrixWorld(true); for (const c of ['r', 'l']) { const m = P[c]; h.reachArm(c, m[0], m[1], m[2], [1, -0.35, 0.3]); h.orientHand(c, ...m.slice(3)); h.gripHand(c, 0.22); } h.group.userData.apres?.();
+    h.group.updateMatrixWorld(true); for (const c of ['r', 'l']) { const m = P[c]; h.reachArm(c, m[0], m[1], m[2], [1, -0.35, 0.3]); h.orientHand(c, ...m.slice(3)); h.gripHand(c, 0.22); } if (!statue) h.group.userData.apres?.();
   }
   const cap = (a) => { h.group.rotation.set(0, S.cap + a, 0); };
   const marche = (k, n = 9) => { cran = Math.floor(k * n); if (cran !== prevCran && k > 0 && k < 1) { prevCran = cran; audio.cliquet(0.22 * proche()); } return sm(Math.floor(k * n) / n + Math.min(1, (k * n % 1) * 3) / n); }; // par crans
@@ -110,7 +110,7 @@ export function poserStatue(ctx, S, { dire, parle = () => false } = {}) {
   }
   async function installer() {
     demande = true; garderVisage('garde_royal'); try { const a = await buildAvatar('garde_royal'); const C = relever('garde_royal', a.model); bronzer(a, C); a.group.name = 'fernand'; a.group.userData.noTile = a.group.userData.noCull = true; racine.add(a.group); a.group.position.copy(ici); a.group.userData.baseY = ici.y; a.group.rotation.y = S.cap; a.animate(0, 0); await new Promise((r) => setTimeout(r, 60)); a.animate(0, 0); base = []; a.model.traverse((b) => { if (b.isBone) base.push([b, b.quaternion.clone(), b.position.clone()]); }); h = a;
-      for (const m of a.hitMeshes) { m.userData.onHit = () => { if (etat === 'pose' && performance.now() - dernier > 2500) { dernier = performance.now(); mines('colere'); dire('tir', a.group); setTimeout(() => mines('neutre'), 3000); } }; ctx.shootables?.push(m); } visageDe(a.group).then((w) => { visage = w; w?.regarder(() => (etat === 'pose' && ctx.playerPos().distanceTo(ici) < 6 ? ctx.camera?.position : null)); }).catch(() => {}); figer(POSES.roi); } catch (e) { console.warn('Statue vivante indisponible :', e?.message ?? e); }
+      for (const m of a.hitMeshes) { m.userData.onHit = () => {}; /* du bronze : la balle n'y fait rien, et il ne bronche pas */ ctx.shootables?.push(m); } visageDe(a.group).then((w) => { visage = w; w?.regarder(null); }).catch(() => {}); figer(POSES.roi); } catch (e) { console.warn('Statue vivante indisponible :', e?.message ?? e); }
   }
   ctx.updatables?.push((dt0) => {
     const p = ctx.playerPos?.(); if (!p || !avatarsEnabled()) return; const dt = Math.min(0.1, dt0), d = Math.hypot(p.x - S.x, p.z - S.z, p.y - S.y);
@@ -121,7 +121,7 @@ export function poserStatue(ctx, S, { dire, parle = () => false } = {}) {
     if (etat === 'fuite') { u += dt; fuir(dt); if (crie < 2 && u > 1.8 + crie * 3.2) dire('course', h.group, crie++); const e = h.group.position.distanceTo(p); ctx.camera?.getWorldDirection(fwd); const cache = (h.group.position.x - p.x) * fwd.x + (h.group.position.z - p.z) * fwd.z < 0; if (u > 5 && (e > 75 || (e > 25 && cache) || u > 40)) { etat = 'absent'; absent = ABSENCE; ch.visible = h.group.visible = false; crie = 0; } return; }
     if (etat === 'annonce') { u += dt; figer({ ...POSES.compte, tete: [0.15 * Math.sin(u * 3), 0.1], buste: 0 }); ch.position.copy(h.group.localToWorld(V(0, 1.02, -0.42))); if (u > 3.9) { const k = Math.min(1, (u - 3.9) / 0.5), b = devant(-1.3 * k), y = ctx.terrainHeight?.(b.x, b.z) ?? S.y; h.group.position.set(b.x, S.y + H + (y - S.y - H) * k + 1.4 * k * (1 - k), b.z); if (k >= 1) { etat = 'fuite'; u = v = 0; crie = 0; audio.stepAt?.(0.5, 0); } } return; }
     if (d > 60) return;
-    if (!seq) { if (attente > 0) { attente--; seq = SUITES[pieces]; u = 0; prevCran = -1; const l = ARTISTES.piece[pieces]; mines(l[3]); dire('piece', h.group, pieces); pieces++; } else { if (d < 16) figer(pose); if (d < 7 && performance.now() - dernier > (crie === 1 ? 0 : 32000)) { dernier = performance.now(); dire(crie === 1 ? 'retour' : 'repos', h.group); crie = 0; } return; } }
+    if (!seq) { if (attente > 0) { attente--; seq = SUITES[pieces]; u = 0; prevCran = -1; const l = ARTISTES.piece[pieces]; mines(l[3]); pieces++; /* (il joue en silence : sa voix, c'est pour le départ) */ } else { if (d < 16) figer(pose, true); crie = 0; return; } }
     u += dt; if (seq(u, dt)) finir();
   });
   return { racine, get corps() { return h; }, get etat() { return { etat, pieces, attente, u, seq: !!seq, absent }; }, donner, S, POSES, figer, SUITES, chapeau: ch };

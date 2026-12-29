@@ -343,6 +343,8 @@ export function createFarCity(ctx, { renderer, scene, revealTiles }) {
     try { compilerLot(renderer, feuilles, cams[0], scene, progs); } finally { renderer.setRenderTarget(avant); }
   };
   return {
+    /** carte graphique perdue puis rendue : la photo est à reprendre */
+    oublier() { U.uOn.value = 0; lastP = null; job = null; fading = -1; },
     // reflets des fleuves au palier Élevé (sans ville en rendu plat)
     setReflectHigh(v) { reflectHigh = !!v; },
     setEnabled(v) {

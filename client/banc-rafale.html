@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 const Q = new URLSearchParams(location.search);
 const { detail } = await import('/src/render/detail.js');
-detail.level = Q.get('palier') || 'moyen';
+detail.level = Q.get('palier') || 'moyen'; await import('/src/render/atmosphere.js'); // (la brume du jeu : l'avatar du pilote la lit)
 const { creerRafale } = await import('/src/world/rafale.js');
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1200, 700); r.shadowMap.enabled = true;
 r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
@@ -23,13 +23,15 @@ window.vue = (p, q2, o = {}) => {
   const q = g.quaternion.setFromEuler(new THREE.Euler(o.tang ?? 0, o.cap ?? 0, o.roul ?? 0, 'YXZ'));
   g.userData.setInterieur(!!o.bord);
   if (o.bord) {
+    g.userData.animer(0.05, { occupe: false, alt: o.alt ?? 420, vitesse: 180, gaz, tangage: 0, d: 0 }); g.position.y = y; g.quaternion.copy(q);
     g.updateMatrixWorld(true);
-    cam.near = 0.03; cam.fov = fov; cam.updateProjectionMatrix(); cam.position.copy(g.localToWorld(new THREE.Vector3(...p))); cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(q2[1] ?? 0, q2[0] ?? 0, 0, 'YXZ')));
+    cam.near = 0.1; cam.fov = fov; cam.updateProjectionMatrix(); cam.position.copy(g.localToWorld(new THREE.Vector3(...p))); cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(q2[1] ?? 0, q2[0] ?? 0, 0, 'YXZ')));
     g.userData.tableau(1, { regard: cam.quaternion, G: o.G ?? 1, alerte: o.G > 7, tir: o.tir, q, p: { x: 0, z: 0 }, vitesse: o.v ?? 180, alt: o.alt ?? 420, gaz, vel: new THREE.Vector3(0.02, -0.03, -1).applyQuaternion(q).multiplyScalar(180), bombe: true, pois: [{ x: 900, z: -1200, emoji: '⛪', nom: 'Basilique' }, { x: -700, z: 300, emoji: '🎡', nom: 'Grande roue' }, { x: 200, z: 1700, emoji: '🏟️', nom: 'Stade' }], avions: [{ x: -500, z: -900 }] });
     r.render(s, cam); return r.domElement.toDataURL('image/jpeg', 0.9);
   } cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...p); cam.lookAt(...q2); r.render(s, cam);
   return r.domElement.toDataURL('image/jpeg', 0.88);
 };
 window.infos = () => ({ tri: r.info.render.triangles, appels: r.info.render.calls });
+for (let i = 0; i < 60 && !g.userData.homme?.()?.pret; i++) { g.userData.setInterieur(true); g.userData.animer(0.05, { alt: 420, vitesse: 180, gaz: 0.5, d: 0 }); await new Promise((r) => setTimeout(r, 200)); }
 window.pret = true;
 </script></body></html>

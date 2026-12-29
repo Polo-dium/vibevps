@@ -87,7 +87,7 @@ export function createClips({ renderer, ui, quality, isTouch }) {
     if (!wanted && !highlights.active) { stop(); return; }
     off = document.createElement('canvas');
     off.width = W; off.height = H;
-    g = off.getContext('2d', { alpha: false });
+    g = off.getContext('2d', { alpha: false, willReadFrequently: false });
     t0 = performance.now();
     frameN = 0;
     if (wanted) startAudio();

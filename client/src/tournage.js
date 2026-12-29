@@ -209,7 +209,7 @@ const TRAITS = {
   C: [0.6, [[0.6, 0.16], [0.36, 0], [0.1, 0.14], [0, 0.5], [0.1, 0.86], [0.36, 1], [0.6, 0.84]]],
 };
 function peindreTag(c, part) { // `part` de 0 à 1 : la peinture avance trait après trait
-  const g = c.getContext('2d'), W = c.width, H = c.height;
+  const g = c.getContext('2d', { willReadFrequently: false }), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
   const mots = [['VIVE', '#2f6bff'], ['LA', '#f6f6f2'], ['FRANCE', '#ff3247']];
   const esp = 0.24, blanc = 0.62;
@@ -433,7 +433,7 @@ function coupe(colliders, a, b) {
 function creerLunette(camera) {
   const c = document.createElement('canvas');
   c.width = c.height = 1024;
-  const g = c.getContext('2d'), r = 0.47 * 1024 / Math.max(1, camera.aspect); // rond calé sur la hauteur de l'image
+  const g = c.getContext('2d', { willReadFrequently: false }), r = 0.47 * 1024 / Math.max(1, camera.aspect); // rond calé sur la hauteur de l'image
   g.fillStyle = '#000';
   g.fillRect(0, 0, 1024, 1024);
   g.globalCompositeOperation = 'destination-out';

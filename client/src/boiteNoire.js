@@ -45,6 +45,12 @@ export function resumer(D) {
       L.push(`  ${f.h} ${r0(f.ms)} ms · ${f.e}, ${f.m} (${f.x} ; ${f.z}) ${f.v} km/h à ${f.a} m → ${causeDe(f)}${parts.length ? ` | ${parts.join(', ')}` : ''}${env.length ? ` | ${env.join(', ')}` : ''}${f.upd?.length ? ` | ${f.upd.map(([n, v]) => `${n} ${r0(v)}`).join(', ')}` : ''}${f.scripts?.length ? ` | ${f.scripts.join(', ')}` : ''}${f.evts?.length ? ` | ${f.evts.join(', ')}` : ''}`);
     }
   }
+  // passages lents : ce qui se passait pendant CETTE tranche-là (les images figées les plus anciennes finissent effacées)
+  const lents = T.filter((t) => t.d && t.n / t.s < 30).sort((a, b) => a.n / a.s - b.n / b.s).slice(0, 14);
+  if (lents.length) {
+    L.push('', 'Passages lents (10 s sous 30 images par seconde) :');
+    for (const t of lents) { const d = t.d, u = [d.gpu != null && `carte graphique ${r0(d.gpu)} ms`, `calculs ${r0(t.j)} ms`, `${d.ap} dessins`, d.tri != null && `${virg(d.tri / 1e6)} M triangles`, d.sh > 0 && `+${d.sh} shaders`, d.ge > 0 && `+${d.ge} géométries`, d.te > 0 && `+${d.te} textures`, d.def && `définition ×${virg(d.def, 2)}`, d.tas && `tas ${d.tas} Mo`, d.sv && `page suivante : ${d.sv}`, d.c && `surtout : ${d.c}`].filter(Boolean); L.push(`  ${t.h} ${r0(t.n / t.s)} i/s · ${t.e}, ${t.m} (${t.x0 ?? '?'} ; ${t.z}) ${t.v} km/h à ${t.a} m → ${u.join(', ')}`); }
+  }
   if (D.coupures?.length) L.push('', '⚠️ Page arrêtée sans prévenir (mémoire ?) :', ...D.coupures.map((c) => `  ${c.h} · ${c.e}, ${c.m} (${c.x} ; ${c.z})${c.tas ? `, tas ${c.tas} Mo` : ''}`));
   L.push('', 'Déroulé (10 s par case, images par seconde ; * = image figée) :');
   let avant = ''; for (const t of T) { const k = `${t.e} · ${t.m}`; if (k !== avant) { L.push(`  ${t.h} ${k} : `); avant = k; } L[L.length - 1] += `${r0(t.n / t.s)}${'*'.repeat(Math.min(3, t.f))} `; }
@@ -66,33 +72,44 @@ export function createBoiteNoire({ ctx, controls, renderer, quality, state, gpu,
   addEventListener('pagehide', () => { ranger(); ecrire(VIE, { fini: 1, t: Date.now() }); });
   const sondes = () => ({ alpes: ctx.alpes?.etat, 'carreaux des Alpes': ctx.alpes?.stats ? ctx.alpes.prets : 0, 'pays de Lyon': ctx.couronne?.etat, 'Monts d’Or': ctx.orDansLyon?.etat, définition: definition?.(), palier: quality.label, 'page suivante': suivante?.() ?? null });
   function ranger() { if (enAttente?.()) return; D.tranches = D.tranches.slice(-GARDE); D.figees = D.figees.slice(-120); ecrire(CLE, D); }
+  // temps passé par la carte graphique, une image sur vingt (l'extension manque sur certains navigateurs : la ligne n'y est pas)
+  const gl = renderer.getContext?.(), chrono = gl?.getExtension?.('EXT_disjoint_timer_query_webgl2'); let question = null, posee = false, tics = 0, gpus = [], sommes = [0, 0, 0], ap = 0, tri = 0, causes = {};
+  let nap = 0, ntri = 0; const compter = info.update; if (compter) info.update = (n, mode, inst) => { nap++; if (mode === 4) ntri += (n / 3) * inst; compter(n, mode, inst); };
+  const demander = () => { if (!chrono || question || ++tics % 20 || gl.isContextLost()) return; question = gl.createQuery(); if (!question) return; gl.beginQuery(chrono.TIME_ELAPSED_EXT, question); posee = true; };
+  const repondre = () => { if (posee) { gl.endQuery(chrono.TIME_ELAPSED_EXT); posee = false; return; } if (!question) return; if (gl.isContextLost()) { question = null; return; } if (!gl.getQueryParameter(question, gl.QUERY_RESULT_AVAILABLE)) return; if (!gl.getParameter(chrono.GPU_DISJOINT_EXT)) gpus.push(gl.getQueryParameter(question, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(question); question = null; };
   const noms = new WeakMap(); // animation → étape de construction où elle est née + sa place
   const nommer = (f) => noms.get(f) ?? (noms.set(f, `#${ctx.updatables.indexOf(f)} ${f.nomBoite ?? ''}[${String(f).replace(/\s+/g, ' ').slice(0, 46)}]`), noms.get(f));
   B.animer = (dt) => { for (const f of ctx.updatables) { const a = performance.now(); f(dt); const d = performance.now() - a; if (d > 3) gros.push([f, d]); } };
   B.marque = (nom) => {
-    const t = performance.now(); if (nom) { parts[nom] = (parts[nom] ?? 0) + t - der; der = t; if (nom === 'envoi du rendu') B.js = t - deb; return; }
+    const t = performance.now(); if (nom) { parts[nom] = (parts[nom] ?? 0) + t - der; der = t; if (nom === 'envoi du rendu') { B.js = t - deb; repondre(); } return; }
     // nouvelle image : celle d'avant est finie
     if (deb && !cache && !enAttente?.()) {
       const ms = t - deb, js = B.js ?? 0; dts.push(ms); jss.push(js);
+      repondre(); ap = Math.max(ap, nap); tri = Math.max(tri, ntri); nap = ntri = 0;
       const P = info.programs?.length ?? 0, G = info.memory.geometries, X = info.memory.textures;
       const S = sondes(); if (dejaVu) for (const k in S) if (S[k] !== dejaVu[k]) evts.push([t, `${k} : ${S[k] ?? 'non'}`]); dejaVu = S; while (evts.length && t - evts[0][0] > 1500) evts.shift();
       if (ms > seuilFige(med) && t > 12000) {
         nf++; const m = performance.memory ? performance.memory.usedJSHeapSize / 1e6 : 0;
         const f = { ...ou(), ms, js, fin: t, parts, upd: gros.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q, v]) => [nommer(q), v]), gpu: [P - gp[0], G - gp[1], X - gp[2]], evts: evts.map((e) => e[1]).slice(-4), page: page > ms * 0.5 && js < ms * 0.4 ? r0(page) : 0, tas: tas ? r0(m - tas) : 0 };
+        const c0 = causeDe(f); causes[c0] = (causes[c0] ?? 0) + ms;
         // la tâche longue d'une autre page n'est connue qu'après coup
         page = 0; setTimeout(() => { if (page > f.ms * 0.4 && f.js < f.ms * 0.5) f.page = r0(page); }, 120);
         D.figees.push(f); if (D.figees.length > 150) { const s = [...D.figees].sort((a, b) => b.ms - a.ms).slice(0, 110); D.figees = D.figees.filter((q) => s.includes(q)); }
       }
+      for (const [i, v] of [P, G, X].entries()) if (v > gp[i]) sommes[i] += v - gp[i];
       gp = [P, G, X]; if (dts.length % 30 === 0) tas = performance.memory ? performance.memory.usedJSHeapSize / 1e6 : 0;
       if (t - t0 > TRANCHE && dts.length) {
         const s = [...dts].sort((a, b) => a - b); med = s[s.length >> 1];
-        if (t0) D.tranches.push({ ...ou(), s: (t - t0) / 1000, n: dts.length, p: s[Math.floor(s.length * 0.95)], x: s.at(-1), j: jss.reduce((a, b) => a + b, 0) / jss.length, f: nf });
+        const lent = (dts.length / (t - t0)) * 1000 < 30, tg = [...gpus].sort((a, b) => a - b); // (le détail n'est gardé que pour les passages lents)
+        const d = lent ? { ap, tri: tri || null, gpu: tg.length ? tg[tg.length >> 1] : null, sh: sommes[0], ge: sommes[1], te: sommes[2], tas: performance.memory ? r0(performance.memory.usedJSHeapSize / 1e6) : 0, def: definition?.(), sv: suivante?.() ?? null, c: Object.entries(causes).sort((a, b) => b[1] - a[1])[0]?.[0] } : undefined, O = ou();
+        gpus = []; sommes = [0, 0, 0]; ap = tri = 0; causes = {};
+        if (t0) D.tranches.push({ ...O, x0: O.x, d, s: (t - t0) / 1000, n: dts.length, p: s[Math.floor(s.length * 0.95)], x: s.at(-1), j: jss.reduce((a, b) => a + b, 0) / jss.length, f: nf });
         dts = []; jss = []; nf = 0; t0 = t; if (D.tranches.length > GARDE + 10) D.tranches.splice(0, 10);
         if (t - sauve > 15000) { sauve = t; ranger(); ecrire(VIE, { ...ou(), t: Date.now(), tas: r0(tas) }); }
       }
       t0 ||= t;
     } else if (cache && !document.hidden) { cache = false; t0 = t; dts = []; jss = []; }
-    deb = der = t; parts = {}; gros = []; B.js = 0;
+    deb = der = t; parts = {}; gros = []; B.js = 0; demander();
   };
   B.entrer = () => { Object.assign(D, lire(CLE, D)); deb = 0; t0 = 0; }; // (page chargée cachée : le trajet a continué sans elle)
   B.ranger = ranger; B.donnees = D;

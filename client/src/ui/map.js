@@ -365,6 +365,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
 
   // --- Couche fixe ------------------------------------------------------------------
   const base = document.createElement('canvas');
+  window.addEventListener('lyon:gpu-rendu', () => { baseView = null; if (open) renderBase(); });
   let baseView = null, baseCost = 0, baseTimer = 0, fallbackBld = null;
   function changed(now) {
     if (!open) return;
@@ -460,7 +461,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   };
   function renderBase() {
     const t0 = performance.now();
-    const g = base.getContext('2d');
+    const g = base.getContext('2d', { willReadFrequently: false }); // (redessiné sans cesse ; perdu avec la carte graphique : `lyon:gpu-rendu`)
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#18202a';
     g.fillRect(0, 0, W, H);
