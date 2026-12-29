@@ -98,7 +98,6 @@ import { bakeSmallDecor, rotatedCtx } from './world/utils.js';
 import { createDistanceCuller, createHautVol } from './world/culling.js';
 import { limiteGpu, definitionTenable } from './render/definition.js';
 import { rapide, porteeSuivante, partDecor, PORTEE_MIN_VITE } from './render/allure.js';
-import { creerBascule } from './render/basculePalier.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
 import { createCasse } from './world/casse.js';
@@ -550,6 +549,8 @@ async function boot() {
   // shadowsEnabled (contrairement à SHADOWS, figée au démarrage) suit l'état
   // courant : c'est elle que lit la boucle jour/nuit plus bas.
   let shadowsEnabled = SHADOWS;
+  // ce avec quoi les shaders de la ville ont été compilés : un palier plus bas garde les mêmes (setLeger, ombres sorties du cadre)
+  let ombresBaties = SHADOWS, cineBati = quality.preset.postfx, ombresVues = SHADOWS, ombresAvant = false;
   // Résolution dynamique : facteur appliqué PAR-DESSUS le palier qualité
   // (on repart de la définition que l'appareil tenait la dernière fois)
   const CLE_DEF = 'lyon_definition';
@@ -642,15 +643,14 @@ async function boot() {
     aoOn = !VILLE;
     aoCuts = 0;
     post.setAO(aoOn);
-    post.regler({ samples: 4 });
+    post.regler({ samples: preset.postfx ? 4 : 2 });
     viewScale = 1;   // …et la portée de vue
     ctx.partDecor = partDecor(quality.level === 'eleve' ? solK : 1, !!ctx.allureRapide);
     renderer.setPixelRatio(basePixelRatio(preset) * renderScale);
-    post.setEnabled(preset.postfx);
+    cineBati ||= preset.postfx; post.setEnabled(cineBati); post.setLeger(!preset.postfx);
     post.setSize(viewSize().w, viewSize().h, tailleSortie(renderer.getPixelRatio()));
-    renderer.shadowMap.enabled = preset.shadows;
+    ombresBaties ||= preset.shadows; renderer.shadowMap.enabled = sun.castShadow = ombresBaties;
     shadowsEnabled = preset.shadows;
-    sun.castShadow = preset.shadows;
     if (preset.shadows) applyShadowFrame(preset);
     applyViewDistance(preset);
   });
@@ -1114,7 +1114,10 @@ async function boot() {
     } else if (scene.fog.isFog && scene.fog.far === 170) {
       scene.fog.near = 130; scene.fog.far = 540;
     }
-    if (shadowsEnabled) sun.castShadow = daylight > 0.04 || Boolean(ctx.inHiFi);
+    // (NE PAS toucher à sun.castShadow en jeu : le nombre d'ombres fait partie de chaque shader. Coupé à la nuit tombée, il refaisait compiler
+    // toute la ville d'un coup, 7 s d'image figée relevées sur la tablette, une fois par soir. La nuit, on ne redessine plus la carte d'ombre et
+    // on sort sa projection du cadre : même image, mêmes shaders, rien à lire.)
+    ombresVues = shadowsEnabled && (daylight > 0.04 || Boolean(ctx.inHiFi));
     fill.intensity = FILL_MAX * daylight + 0.1 * env.night;
     fill.color.copy(hemi.color).lerp(sun.color, 0.25);
 
@@ -3205,7 +3208,6 @@ async function boot() {
     if (e.code === 'KeyV') voice.toggleMic();
     if (e.code === 'KeyO') {
       quality.cycle();
-      bascule.annuler();
       conseilQualite(quality.label);
     }
     if (e.code === 'KeyX' && state.isAdmin) {
@@ -3382,8 +3384,6 @@ async function boot() {
     } catch { return '?'; }
   })();
   let prechauffeFond = null, loopStart = 0, finChute = 0;
-  const bascule = creerBascule({ renderer, scene, camera, quality, cible: (p) => (p.postfx ? post.sceneTarget?.() ?? null : null), soleil: sun });
-  if (window.__game) window.__game.bascule = bascule;
   // brume du départ (voir viewCap) : la portée suit la préchauffe en fond
   // (part des octets déjà passés, du plus proche au plus loin), sans jamais
   // monter plus vite que BRUME_VITESSE — elle ne redescend jamais
@@ -3611,7 +3611,8 @@ async function boot() {
     if (allure !== !!ctx.allureRapide) { ctx.allureRapide = allure; ctx.partDecor = quality.level === 'eleve' || allure ? partDecor(quality.level === 'eleve' ? solK : 1, allure) : 1; }
     const shadowNow = allure && controls.vehicle.rig ? shadowFrame : highUp ? shadowTick === 0 : vole ? shadowVol === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
     renderer.shadowMap.autoUpdate = false;
-    if (shadowNow && !banc?.coupes.ombres) {
+    if (!ombresVues) sun.shadow.matrix.set(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1); // (hors du cadre : getShadow rend « au soleil »)
+    if ((shadowNow || !ombresAvant) && ombresVues && !banc?.coupes.ombres) {
       renderer.shadowMap.needsUpdate = true;
       // centre CALÉ SUR LA GRILLE DES TEXELS dans le repère de la lumière :
       // en marchant, les bords d'ombre ne grésillent plus (le cadre avance
@@ -3631,7 +3632,7 @@ async function boot() {
     if (cityShadows) {
       _csDir.copy(sun.position).sub(sun.target.position).normalize();
       _csNear.x = sun.target.position.x; _csNear.z = sun.target.position.z;
-      _csNear.r = shadowsEnabled && sun.castShadow ? SHADOW_D : 0;
+      _csNear.r = ombresVues ? SHADOW_D : 0; ombresAvant = ombresVues;
       // lumière du ciel : rues encaissées, cours et pieds de murs moins éclairés (plus doux la nuit : les lampadaires font le reste)
       cityShadows.update(_csDir, ctx.inHiFi ? 0 : 1, controls.position, _csNear, ctx.inHiFi || NO_AO_VILLE ? 0 : 0.5 - 0.22 * env.night);
     }
@@ -3669,10 +3670,10 @@ async function boot() {
         if (Math.abs(k - solK) > 0.005) { solK = k; ctx.partDecor = partDecor(solK, ctx.allureRapide); applyViewDistance(quality.preset); }
         if (solK > PORTEE_MIN_VITE + 0.1) slowTicks = Math.min(slowTicks, 6);
       }
-      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage && !state.definitionFigee && !bascule.vers) {
+      if (slowTicks >= 16 && quality.level !== 'bas' && !quality.manual && !state.tournage && !state.definitionFigee) {
         slowTicks = 0;
-        // les shaders du palier suivant se compilent EN FOND avant de changer (8 s de gel sur la tablette de Polo : 102 d'un coup)
-        bascule.preparer(quality.lower(), () => ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`));
+        quality.set(quality.lower()); // (mêmes shaders : rien à recompiler, voir ombresBaties et post.setLeger)
+        ui.toast(`🖥️ Ça ramait : graphismes passés en ${quality.label} (touche O pour choisir toi-même).`);
       }
       // Résolution dynamique : si ça rame, on baisse la définition interne
       // par petits crans (jusqu'à 0,6×) ; quand ça respire, on remonte
@@ -3759,7 +3760,7 @@ async function boot() {
         diagText =
           `DESSINS ${calls} · TRIANGLES ${tris > 1e6 ? (tris / 1e6).toFixed(2) + ' M' : Math.round(tris / 1000) + ' k'}\n` +
           `AVATARS dessinés ${shown} · animés ${Math.round(avatarStats.animated * 4 / Math.max(1, fpsValue))}/image · PIC ${Math.round(diagPeak)} ms\n` +
-          `IMAGE ${sz.x}×${sz.y} · PALIER ${quality.level.toUpperCase()} · OMBRES ${renderer.shadowMap.enabled ? 'OUI' : 'NON'}\n` +
+          `IMAGE ${sz.x}×${sz.y} · PALIER ${quality.level.toUpperCase()} · OMBRES ${shadowsEnabled ? 'OUI' : 'NON'}\n` +
           `MÉMOIRE ${renderer.info.memory.geometries} géom. · ${renderer.info.memory.textures} textures\n` +
           `GPU ${gpuName}\nPour savoir ce qui coûte : ☰ → Réglages → 📊 Fluidité`;
         avatarStats.animated = 0;
@@ -3795,7 +3796,6 @@ async function boot() {
     // après l'arrivée, pas dans l'arène ni en tournage
     if (cityShadows?.ready !== false && performance.now() - loopStart > 1500 && !state.tournage && !document.hidden && !ctx.inHiFi) ctx.carres?.update(); // (l'arène est à 20 km : la ville y reste prête)
     masquerVides(scene, dt);
-    bascule.image();
     if (ctx.arrivee?.enChute) finChute = performance.now();
     if (prechauffeFond && !prechauffeFond.fini && !ctx.arrivee?.enChute && (!finChute || performance.now() - finChute > 1500) && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > (ctx.arrivee?.enChoix ? 300 : 2000)) {
       prechauffeFond.step(controls.position, !!ctx.arrivee?.enChoix); // (carte d'arrivée ouverte : on ne voit pas la ville, on se dépêche)

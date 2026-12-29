@@ -86,7 +86,7 @@ export function createQuality(isTouch) {
   return {
     get level() { return level; },
     get preset() { return PRESETS[level]; },
-    presetDe: (n) => PRESETS[n], // (render/basculePalier.js prépare le suivant)
+    presetDe: (n) => PRESETS[n], // (réglages d’un palier sans y passer)
     get label() { return LABELS[level]; },
     // vrai si le joueur a choisi lui-même : on ne redescend alors jamais
     // le palier à sa place (voir la garde de fluidité dans main.js)

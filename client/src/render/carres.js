@@ -66,10 +66,12 @@ export function createCarres(ctx, { scene, renderer, position, portee, photo, lo
     else if (data.t === 'dort') { S.brut += data.brut; S.serre += data.serre; const e = par.get(data.id); e.poids = data; if (e.etat === 1) e.etat = 2; }
     else if (data.t === 'erreur') { S.echec = data.m; console.warn('[carrés]', data.m); }
   };
-  w.onerror = (e) => { S.echec = e.message ?? 'worker'; mort = true; };
+  w.onerror = (e) => { S.echec = e.message ?? 'worker'; mort = true; O.pret = Infinity; };
   let mort = false, horloge = 0, image = 0, urgent = false, ox = null, oz = 0, vit = 0;
 
   const O = {
+    /** jusqu'à quelle distance (m) la vraie ville est réveillée autour du joueur : au-delà, couronne.js garde la ville légère au lieu d'un trou */
+    pret: Infinity,
     stats: () => ({ ...S, brut: Math.round(S.brut / 1e6), serre: Math.round(S.serre / 1e6), attente: O.attente() }),
     /** carrés demandés et pas encore posés */
     attente: () => { let n = pretes.length; for (const e of L) if (e.etat === 3) n++; else if (e.etat && e.d < portee()) n++; return n; },
@@ -83,14 +85,15 @@ export function createCarres(ctx, { scene, renderer, position, portee, photo, lo
       const p = position(), P = portee(), garder = photo(null);
       if (ox != null) vit += (Math.min(600, Math.hypot(p.x - ox, p.z - oz) / ds) - vit) * 0.4; ox = p.x; oz = p.z;
       const avance = Math.min(700, vit * 2); // (en avion on réveille plus tôt)
-      urgent = false; const venir = [], t1 = performance.now();
+      urgent = false; const venir = [], t1 = performance.now(); let pret = Infinity;
       for (const e of L) {
         e.d = Math.hypot(e.x - p.x, e.z - p.z) - e.r;
+        if (e.etat && e.d < pret) pret = e.d;
         if (e.etat > 1 && e.d < 350) urgent = true; // (téléporté : ce qui est tout près passe avant la fluidité)
         if (e.etat === 2 && (e.d < P + RETOUR + avance || (garder && e.photo))) venir.push(e);
         else if (e.etat === 0 && e.d > P + SORTIE + avance && !(garder && e.photo) && performance.now() - t1 < 3) endormir(e);
       }
-      venir.sort((a, b) => a.d - b.d); for (const e of venir.slice(0, 120)) reveiller(e);
+      O.pret = pret; venir.sort((a, b) => a.d - b.d); for (const e of venir.slice(0, 120)) reveiller(e);
     },
   };
   return O;
