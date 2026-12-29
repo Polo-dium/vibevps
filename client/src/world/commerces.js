@@ -66,7 +66,7 @@ export function placerCommerces(json, batiments, rues) {
     if ([0.2, 0.5, 0.8].filter((t) => bati(m.x1 + m.dx * m.l * t + m.nx * 1.2, m.z1 + m.dz * m.l * t + m.nz * 1.2)).length > 1) r = 0; // mitoyen
     else { let d = 1e9; for (const [a, b] of autour(voies, x, z, 1)) { const n = (a - x) * m.nx + (b - z) * m.nz; if (n > 0.5) d = Math.min(d, Math.hypot(Math.max(0, Math.abs((a - x) * m.dx + (b - z) * m.dz) - m.l / 2), n)); } r = d < 14 ? 2 : d < 26 ? 1 : 0.5; }
     return (m.rue = r); };
-  const S = json.t.map(sorteDe), touches = new Set(), stats = { total: json.p.length / 3, poses: 0, loin: 0, pleins: 0 };
+  const S = json.t.map(sorteDe), TYPE = json.t.map((t) => (/=weapons\b/.test(t) ? 'armes' : null)), touches = new Set(), stats = { total: json.p.length / 3, poses: 0, loin: 0, pleins: 0 };
   for (let i = 0; i < json.p.length; i += 3) {
     const sorte = S[json.p[i + 2]]; if (!sorte) continue;
     const x = json.p[i] / 10, z = json.p[i + 1] / 10; let best = null, bs = 26;
@@ -80,7 +80,7 @@ export function placerCommerces(json, batiments, rues) {
     }
     if (!best) { stats.loin++; continue; }
     if (best.m.liste.length + 1 > best.m.l / MODULE_MIN) { stats.pleins++; continue; }
-    best.m.liste.push({ sorte, t: best.t, i: i / 3 }); touches.add(best.m); stats.poses++;
+    best.m.liste.push({ sorte, type: TYPE[json.p[i + 2]], t: best.t, i: i / 3 }); touches.add(best.m); stats.poses++;
   }
   const table = new Map(), modules = [];
   for (const m of touches) {
@@ -88,10 +88,10 @@ export function placerCommerces(json, batiments, rues) {
     m.liste.sort((a, b) => a.t - b.t || a.i - b.i);
     m.liste.forEach((c, r) => { // chacun à sa place, dans l'ordre de la rue
       let k = Math.max(r, Math.min(n - (m.liste.length - r), Math.floor((c.t / m.l) * n))); while (pris[k]) k++;
-      if (k >= n) { k = n - 1; while (pris[k]) k--; } pris[k] = c.sorte;
+      if (k >= n) { k = n - 1; while (pris[k]) k--; } pris[k] = c.sorte; if (c.type) (m.types ??= {})[k] = c.type;
     });
     const mur = { n, pris, mur: m }; table.set(cle(m.x1, m.z1, m.x2, m.z2), mur);
-    pris.forEach((sorte, k) => { if (sorte) { const t = ((k + 0.5) / n) * m.l; modules.push({ sorte, x: m.x1 + m.dx * t, z: m.z1 + m.dz * t, nx: m.nx, nz: m.nz, w: m.l / n, mur, k }); } });
+    pris.forEach((sorte, k) => { if (sorte) { const t = ((k + 0.5) / n) * m.l; modules.push({ sorte, type: m.types?.[k], x: m.x1 + m.dx * t, z: m.z1 + m.dz * t, nx: m.nx, nz: m.nz, w: m.l / n, mur, k }); } });
   }
   const trous = new Map(); // murs percés par une boutique (boutiquesPlan.js)
   return { stats, modules, bati,

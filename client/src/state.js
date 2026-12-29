@@ -31,5 +31,6 @@ export async function apiFetch(path, options = {}) {
   const res = await fetch(`/api${path}`, { ...options, headers });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error ?? `Erreur ${res.status}`), { status: res.status, corps: body });
+  if (body.argent?.gain) dispatchEvent(new CustomEvent('lyon:argent', { detail: body.argent })); // course ou mission payée (world/argent.js)
   return body;
 }

@@ -213,6 +213,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-exercice">⚔️ Exercice aérien</button>
           <button type="button" class="ghost" id="keys-escorte">🤝 Rejoindre en vol</button>
           <button type="button" class="ghost" id="keys-ville">${/[?&]ville=/.test(location.search) ? '🏙️ Retour à Lyon' : '🏔️ Aller à Chamonix'}</button>
+          <button type="button" class="ghost" id="keys-banque">💶 Banque et patrouilles</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
           ${/[?&]ville=chamonix/.test(location.search) ? '<button type="button" class="ghost" id="keys-cristaux">💎 Carnet des cristaux</button>' : ''}
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-course">🏁 Course Lyon → Mont Blanc</button><button type="button" class="ghost" id="keys-montsdor">🍇 Course de côte des Monts d’Or</button>'}
@@ -246,6 +247,7 @@ export function createBindings({ toast } = {}) {
       try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     };
     overlay.querySelectorAll('[data-voyage]').forEach((b) => { b.onclick = () => { toggle(false); dispatchEvent(new CustomEvent('lyon:voyage', { detail: b.dataset.voyage })); }; }); // world/voyages.js
+    overlay.querySelector('#keys-banque')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:banque')); });
     overlay.querySelector('#keys-enquete')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:enquete')); });
     overlay.querySelector('#keys-cristaux')?.addEventListener('click', () => { toggle(false); dispatchEvent(new Event('lyon:cristaux')); });
     overlay.querySelector('#keys-course')?.addEventListener('click', () => {

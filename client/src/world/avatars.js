@@ -638,6 +638,11 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
       armR.position.set((r.x + l.x) / 2, (r.y + l.y) / 2 + 0.05, (r.z + l.z) / 2 + 0.1);
       return;
     }
+    if (armKind === 'poing') { // pistolet tenu à deux mains, bras tendus devant la poitrine
+      const ep = hand(arm.r[0]); armR.position.set(ep.x - 0.17, ep.y - 0.05 + k * 0.05, ep.z - 0.24 + k * 0.05); const o = armR.position, g = armGrips?.r?.pos ?? [0, -0.052, -0.217];
+      reach(arm.r, o.x + 0.02, o.y + g[1] - 0.02, o.z + g[2] + 0.07, 0.7, -1, 0.2); reach(arm.l, o.x - 0.045, o.y + g[1] - 0.045, o.z + g[2] + 0.05, -0.7, -1, 0.2);
+      return;
+    }
     if (armKind === 'melee') {
       aimBone(arm.r[0], arm.r[1], 0.22, -0.7, -0.68);
       aimBone(arm.r[1], arm.r[2], -0.12, 0.25 + k * 0.5, -0.96);

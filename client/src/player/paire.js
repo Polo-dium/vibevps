@@ -2,7 +2,7 @@
 // dans la place qu'on tient — sauf si l'autre est encore vide.
 export function creerPaire(garde) {
   const ids = Array.isArray(garde) ? [...new Set(garde.filter((x) => typeof x === 'string'))].slice(0, 2) : [];
-  if (!ids.length) ids.push('ak', 'couteau');
+  if (!ids.length) ids.push('ak', 'pistolet');
   let main = 0;
   return {
     ids,

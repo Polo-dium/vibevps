@@ -24,7 +24,7 @@
   }
   if (etapes.includes('1')) {
     R.delit('passant'); await avancer(1); E('une balle'); R.delit('passant'); await avancer(0.5); E('deux'); for (let i = 0; i < 8; i++) { await avancer(2); E(`  +${2 * (i + 1)} s, dégâts ${recu}`); }
-    await attendre(() => R.hommes.some((H) => H.etat === 'tire' && H.vise), 12); const H = R.hommes.find((h) => h.vise) ?? R.hommes.find((h) => h.vivant); if (H) { vers(H.h.group.position); await photo('n1-vue'); devant(H); await photo('n1-gone'); haut(); await photo('n1-haut'); cam = null; }
+    for (let i = 0; i < 400 && !R.hommes.some((H) => H.role === 'gone' && H.etat === 'tire' && H.vise && H.balles > 0); i++) await avancer(0.1); const H = R.hommes.find((h) => h.role === 'gone' && h.etat === 'tire' && h.vise) ?? R.hommes.find((h) => h.vivant); if (H) { vers(H.h.group.position); await photo('n1-vue'); devant(H); await photo('n1-gone'); haut(); await photo('n1-haut'); cam = null; }
     const A = R.hommes.find((h) => h.etat === 'abri'); if (A) { devant(A, 4, 2); await photo('n1-abri'); cam = null; }
   }
   if (etapes.includes('b')) {

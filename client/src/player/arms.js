@@ -795,7 +795,9 @@ export function createArms(camera) {
         const host = grip.cam ? camera : pv ?? weaponHolder;
         if (arm.parent !== host) host.add(arm);
         const cote = arm === right ? 1 : -1;
-        if (grip.tient) {
+        // main gauche sur la poignée d'un pistolet : elle la quitte pour aller chercher le chargeur, ou pour courir / tenir un guidon
+        const quitte = arm === left && !pv && !grip.cam && grip.tient && weaponHolder.userData.reloadKind !== 'roquette' && ((weaponHolder.userData.oneHand ?? 0) > 0.02 || weaponHolder.userData.geste || suivi.k > 0.01);
+        if (grip.tient && !quitte) {
           const rl = weaponHolder.userData.reload ?? -1;
           if (arm === left) heldRound.visible = false;
           if (pv) hautBras[cote].visible = pv.position.z < pv.userData.home.z - 0.12;

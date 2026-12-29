@@ -10,13 +10,11 @@ import { buildHuman } from './human.js';
 import { makeGlowSprite } from './utils.js';
 import { varier } from './variantes.js';
 
-/** L'ARME DE POING DES PNJ : la seule fonction à changer quand le modèle de Polo arrivera. Rend un groupe, canon vers −z,
- *  poignée à l'origine. En attendant : un des doubles pistolets du jeu, sans son gros tambour. */
-export function armeDePoing() {
-  const m = buildWeaponModel('akimbo'), p = m.userData.sides?.[1] ?? m, g = new THREE.Group(); p.removeFromParent(); if (p.userData.mag) p.userData.mag.group.visible = false; p.position.set(-0.16, 0, 0); g.add(p); return g;
-}
-export const SON_POING = 'akimbo';
-const longue = (id) => { const g = new THREE.Group(), m = buildWeaponModel(id); habillerArme(m, id, { loin: true }); m.position.set(0, 0, 0); g.add(m); return g; };
+/** L'ARME DE POING DES PNJ : le pistolet du jeu (player/pistolet.js). Quand le Glock de Polo le remplacera (armesGlb.js),
+ *  ils l'auront aussi ; pour leur en donner un autre, changer ces deux lignes. */
+export const POING = 'pistolet', SON_POING = 'pistolet';
+const arme = (id) => { const g = new THREE.Group(), m = buildWeaponModel(id); habillerArme(m, id, { loin: true }); m.position.set(0, 0, 0); g.add(m); return g; };
+export const armeDePoing = () => arme(POING);
 
 const M = CROWD.m, F = CROWD.f, TEINTES = [0x2f6fb5, 0x7b3a34, 0x4d6a3c, 0x2b2b30, 0x8a6a2e];
 const LOOK = {
@@ -25,7 +23,6 @@ const LOOK = {
   police: (i) => ({ nom: i % 2 ? 'police_female_q1' : 'police_male_q1', exact: true, qui: i % 2 ? 'T' : 'M', sculpte: { shirt: 0x26345c, veste: 0x26345c, pants: 0x1c2542, skin: i % 2 ? 0xe0b592 : 0xb98660, hair: 0x1a1512, style: 'casquette', fem: i % 2 === 1, jupe: false } }),
   gendarme: () => ({ nom: 'soldat', varie: true, exact: true, sculpte: { shirt: 0x2f3b34, veste: 0x2f3b34, pants: 0x2a322d, skin: 0xd0a37c, hair: 0x1a1512, style: 'casquette', fem: false, jupe: false } }),
 };
-const MAINS = { r: [0.045, 1.345, -0.47, 0, 0.12, -1, 0, 1, 0.12], l: [-0.03, 1.33, -0.48, 0.25, 0.12, -1, 0, 1, 0.12], prise: 0.9 };
 const _q = new THREE.Vector3();
 
 export function creerTerrain(ctx) {
@@ -64,10 +61,10 @@ export function creerHomme(ctx, T, role, { onTouche }) {
     if (H.arme) { const a = H.arme; armes = {}; H.arme = null; H.armer(a); }
   }
   H.armer = (id) => {
-    if (H.arme === id) return; for (const k in armes) armes[k].visible = false; H.arme = id; H.canon = null; if (!id) { H.h.setArmed?.(false); return; }
-    const a = (armes[id] ??= (() => { const g = id === 'poing' ? armeDePoing() : longue(id), f = makeGlowSprite(0xfff0b0, 0.6, 0); f.position.set(0, 0.03, id === 'poing' ? -0.5 : -0.85); f.userData.noShadow = true; g.add(f); g.userData.feu = f; g.traverse((o) => { o.userData.noCull = true; }); return g; })());
+    if (H.arme === id) return; for (const k in armes) armes[k].visible = false; H.arme = id; H.canon = null; H.pose = null; if (!id) { H.h.setArmed?.(false); return; }
+    const a = (armes[id] ??= (() => { const g = id === 'poing' ? armeDePoing() : arme(id), f = makeGlowSprite(0xfff0b0, 0.6, 0); f.position.set(0, 0.03, id === 'poing' ? -0.42 : -0.85); f.userData.noShadow = true; g.add(f); g.userData.feu = f; g.traverse((o) => { o.userData.noCull = true; }); return g; })());
     a.visible = true; H.canon = a;
-    if (!H.h.isAvatar) { a.position.set(0.02, -0.5, -0.06); a.rotation.set(-1.4, 0, 0); H.h.armR.add(a); } else if (id === 'poing') { a.position.set(0.02, 1.42, -0.3); a.rotation.set(0, 0, 0); H.h.group.add(a); H.h.setArmed(false); } else { a.position.set(0, 0, 0); H.h.armR.add(a); H.h.setArmed(true, 'fusil', GRIPS[id]); }
+    if (!H.h.isAvatar) { a.position.set(0.02, -0.5, -0.06); a.rotation.set(-1.4, 0, 0); H.h.armR.add(a); } else { a.position.set(0, 0, 0); H.h.armR.add(a); H.h.setArmed(id !== 'poing', id === 'poing' ? 'poing' : 'fusil', GRIPS[id === 'poing' ? POING : id]); }
   };
   if (avatarsEnabled()) { poser(buildHuman(L.sculpte)); buildAvatar(L.nom, { exact: L.exact }).then((h) => { if (!H.fini && !H.nom) { poser(h); if (L.varie) varier(h, L.nom, soldats++ % 8).catch(() => {}); } H.pret = true; }).catch((e) => console.warn('[riposte]', e?.message ?? e)); } else { poser(buildHuman(L.sculpte)); H.pret = true; }
 
@@ -95,8 +92,8 @@ export function creerHomme(ctx, T, role, { onTouche }) {
     const h = H.h, g = h.group; if (!g.visible) return; H.t += dt; if (H.eclat) { H.eclat = Math.max(0, H.eclat - dt * 6); h.setHitFx?.(H.eclat); }
     if (H.etat === 'tombe') { if (rag && H.t < 3) h.ragdollStep(Math.min(0.1, dt), T.sol(g.position.x, g.position.z, g.position.y)); else if (!rag && H.t < 0.5) g.rotation.x = -Math.PI * H.t; if (H.t > 9) H.cacher(); return; }
     const cam = ctx.camera; g.userData.baseY = g.position.y; g.userData.far = cam ? g.position.distanceToSquared(cam.position) > 1600 : false; const poing = H.arme === 'poing', av = h.isAvatar;
-    if (av && !H.geste) { g.userData.mains = poing && H.vise ? MAINS : null; if (poing && H.canon) H.canon.visible = H.vise; }
-    H.ph += dt * (H.v ? 3 + H.v * 0.9 : 1); (av && H.arme && !poing && !H.geste ? h.animateArmed : h.animate)(H.ph, av ? H.v * 2.6 : H.v); if (!av && H.canon && h.armR) h.armR.rotation.x = H.vise ? 1.45 : 0.6;
+    if (av && !H.geste && poing) { if (H.canon.visible !== H.vise) H.canon.visible = H.vise; if (H.pose !== H.vise) H.h.setArmed(H.pose = H.vise, 'poing', GRIPS[POING]); } // (rangé tant qu'il ne vise pas : c'est l'arme cachée)
+    H.ph += dt * (H.v ? 3 + H.v * 0.9 : 1); (av && H.arme && !H.geste && (!poing || H.vise) ? h.animateArmed : h.animate)(H.ph, av ? H.v * 2.6 : H.v); if (!av && H.canon && h.armR) h.armR.rotation.x = H.vise ? 1.45 : 0.6;
     H.apres?.(dt); if (H.canon) { const f = H.canon.userData.feu.material; f.opacity = f.opacity > 0.03 ? f.opacity * 0.55 : 0; } H.v = 0;
   };
   H.retirer = () => { H.fini = true; H.cacher(); enlever(H.h); ctx.scene.remove(H.h.group); };

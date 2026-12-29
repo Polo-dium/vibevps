@@ -26,10 +26,11 @@ const STYLES = {
   mode: { bois: 0x3a3040, filet: 0xf3d7b2, porte: 0, sol: 'parquet', mur: 'enduit', teinteMur: 0xffffff },
   wagdo: { bois: 0x8f1f22, filet: 0xffc93a, porte: 1, sol: 'damier', mur: 'metro', teinteMur: 0xffffff },
   couteaux: { bois: 0x2c3436, filet: 0xb89a5a, porte: -1, sol: 'parquet', mur: 'bois', teinteMur: 0xd8c4a8, atelier: [0.75, 0.9, 2.05] },
+  armes: { bois: 0x26302a, filet: 0xc9b27a, porte: 1, sol: 'parquet', mur: 'brique', teinteMur: 0xd8d2c6, atelier: [0.75, 0.9, 2.05] },
   // (atelier : porte d'arrière-boutique dans le mur du fond — milieu depuis la gauche, largeur, hauteur)
   musique: { bois: 0x1f3a34, filet: 0xf0c878, porte: 1, sol: 'parquet', mur: 'brique', teinteMur: 0xffffff },
 };
-const NOMS = { mode: ['La Friperie des Pentes', '👗'], wagdo: ['Wagdo', '🍔'], couteaux: ['À la Fine Lame, coutellerie', '🔪'], musique: ['Aux Six Cordes, luthier', '🎸'] };
+const NOMS = { mode: ['La Friperie des Pentes', '👗'], wagdo: ['Wagdo', '🍔'], couteaux: ['À la Fine Lame, coutellerie', '🔪'], musique: ['Aux Six Cordes, luthier', '🎸'], armes: ['À la Bonne Mire, armurerie', '🎯'] };
 
 let mats = null;
 function matieres(ctx) {
@@ -134,6 +135,7 @@ function creer(ctx, b, notify) {
   let vend = null, geste = null;
   const corps = () => vend?.userData.avatar?.group ?? vend;
   function orienter(d) {
+    if (b.id === 'armes' && O.vitrine && !O.occupe && (d.id === 'voir' || d.id === 'modifier')) { dire(d.dire); if (d.vers) montrer(O.lieux[d.vers]); setTimeout(() => { if (ctx.boutiqueIci === O && !O.occupe) O.vitrine(d.id === 'modifier' ? 'pistolet' : null); }, 1400); return; }
     if (d.id === 'cristaux' && O.sertir) { if (!O.occupe) O.sertir(); return; } // (il parle lui-même : world/sertissage.js)
     dire(d.dire); const l = d.vers && O.lieux[d.vers]; if (l) montrer(l);
   }
@@ -186,7 +188,7 @@ function creer(ctx, b, notify) {
       // un tableau / une affiche : centre, largeur, hauteur, sur quel mur ('fond', 'g', 'd')
       cadre(marque, mur, c, y, w, hh, bord = 0x2a201a, k = 1.2) { for (const [e, d, m, tt] of [[0.035, 0.02, 'blanc', bord], [0, 0.028, marque, 0xffffff]]) { const a = w / 2 + e, y2 = y - hh / 2 - e, y3 = y + hh / 2 + e; D.quad(mur === 'fond' ? [[c - a, y2, Z + d], [c + a, y2, Z + d], [c + a, y3, Z + d], [c - a, y3, Z + d]] : mur === 'g' ? [[x0 + d, y2, c + a], [x0 + d, y2, c - a], [x0 + d, y3, c - a], [x0 + d, y3, c + a]] : [[x1 - d, y2, c - a], [x1 - d, y2, c + a], [x1 - d, y3, c + a], [x1 - d, y3, c - a]], MARQUES[m], tt, k); } },
       at, visage: () => visageDe(vend?.userData.avatar?.group),
-      vendeur(x, z, yaw, opt = {}) { const g = vend = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar) }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
+      vendeur(x, z, yaw, opt = {}) { const g = vend = poser({ shirt: 0x7a5a48, pants: 0x2b2b30, fem: /^fe/.test(W.avatar), ...W.look }, W.avatar, x, z, yaw, opt); const id = `boutique_${b.id}`; donnerVisage(ctx, id, () => g.userData.avatar?.group); return g; },
       parler(x, z, r = 2.1) {
         const boutons = (DEMANDES[b.id] ?? []).filter((d) => d.bouton).map((d) => ({ label: d.bouton[EN ? 1 : 0], run: () => orienter(d) }));
         O.point(x, 1.35, z, r, `E — Parler à ${W.nom.split(',')[0]}`, () => {

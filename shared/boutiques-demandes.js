@@ -28,8 +28,11 @@ export const DEMANDES = {
     { id: 'voir', mots: [...voir('guitares?|instruments?|guitars?'), String.raw`\b(?:jouer|gratter|play)\b.*\b(?:guitares?|guitars?|musique|music)\b`], dire: 'voir', vers: 'guitare', bouton: ['🎸 Prendre une guitare', '🎸 Take a guitar'] },
     adieu,
   ],
-  // L'ARMURIER (à venir) : { voir → 'mur' (armes à feu), modifier → 'comptoir' (chargeur, optique, silencieux) }, et il
-  // part dans son arrière-boutique avec l'arme, comme Fillon (world/sertissage.js, `confier`).
+  armes: [ // chargeur, silencieux… avant « armes » : c'est le comptoir
+    { id: 'modifier', mots: [String.raw`\b(?:chargeurs?|silencieux|optiques?|viseurs?|point rouge|accessoires?|poignees?|automatiques?|full auto|modif\w*|amelior\w*|magazines?|silencers?|red dot|sights?|grips?|upgrade|attachments?)\b`], dire: 'modifier', vers: 'comptoir', bouton: ['🔧 Améliorer une arme', '🔧 Upgrade a weapon'] },
+    { id: 'voir', mots: voir('armes?|fusils?|pistolets?|flingues?|mitraillettes?|carabines?|prix|weapons?|guns?|rifles?|pistols?|prices?'), dire: 'voir', vers: 'mur', bouton: ['🔫 Voir les armes', '🔫 See the guns'] },
+    adieu,
+  ],
 };
 export const aplatir = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const faits = new Map();
