@@ -81,15 +81,23 @@ export function createArrivee(ctx, { controls, camera, scene, depart, voyages, t
     // AVANT DE LÂCHER (29/12/2026, Polo : « des freezes jusqu'au saut ») : derrière la photo qui descend toute seule (ciel.glisser),
     // on attend que les alentours soient à la carte graphique, puis on RÉPÈTE la chute : la vue d'en haut, et les quatre côtés
     // au sol. Ce qui devait figer une image le fait là, où personne ne le voit. Six secondes au plus.
+    // LE COMPTE À REBOURS (Polo : « faire comprendre que c'est bien enregistré qu'on va être droppé ») : 3 dès l'appui. Il suit la
+    // préparation : un peu plus d'une demi-seconde par chiffre si tout est prêt, deux secondes au plus sinon.
+    function rebours() {
+      const c = Object.assign(document.createElement('div'), { className: 'ar-compte' }); let n = 4, der = 0; el.append(c);
+      const mettre = (t) => { c.innerHTML = `<b data-noi18n>${t}</b>`; audio.bip?.(n ? 0 : 1); navigator.vibrate?.(n ? 18 : 45); };
+      const pas = (pret) => { const t = performance.now(); if (n > 1 && t - der > (n === 4 ? 0 : pret ? 560 : 2000)) { der = t; mettre(--n); } }; pas(true);
+      return { pas, get reste() { return n > 1 || performance.now() - der < 350; }, partir() { n = 0; mettre(T('SAUT !', 'JUMP!')); c.classList.add('go'); } };
+    }
     async function preparer(P) {
       const C = controls.position.clone(), tan = Math.tan((camera.fov * Math.PI) / 360), but = { cx: C.x, cz: C.z, mpp: (2 * HAUT * tan) / innerHeight }, t0 = performance.now(), pf = prechauffe?.(), image = () => new Promise((r) => requestAnimationFrame(() => r()));
       if (!P.loin) { ciel.glisser({ ...but, mpp: but.mpp + (ciel.vue.mpp - but.mpp) * 0.3 }, 9000, 'cubic-bezier(.12,.75,.3,1)'); pf?.viser(C); } else ciel.el.classList.add('nuage');
       ouvert.etat = 'attente'; if (lourd()) await new Promise((r) => setTimeout(r, 60));
-      const dire = setTimeout(() => { if (ouvert?.etat === 'attente') { go.textContent = T('On ouvre la trappe…', 'Opening the hatch…'); el.classList.add('attend'); } }, 1100);
-      const oterTapis = P.loin ? null : await tapis(); for (let i = 0; performance.now() - t0 < 6000 && (i < 3 || (!P.loin && (lourd() || lointain?.()?.enCours))); i++) await image();
+      const compte = rebours(), pasPret = () => performance.now() - t0 < 6000 && !P.loin && (lourd() || lointain?.()?.enCours);
+      const oterTapis = P.loin ? null : await tapis(); for (let i = 0, p; (p = pasPret()) || i < 3 || compte.reste; i++) { compte.pas(!p); await image(); }
       ouvert.etat = 'repetition'; const corps = ctx.hideSelfBody; let k = 0;
       await new Promise((ok) => { ctx.cameraLibre = (cam) => { const i = k++; if (i < 2) { cam.position.set(C.x, C.y + HAUT, C.z); cam.rotation.set(-Math.PI / 2, 0, 0, 'YXZ'); } else { cam.position.set(C.x, C.y + (i < 6 ? 1.62 : 90), C.z); cam.rotation.set(i < 6 ? 0 : -0.75, controls.yaw + ((i - 2) * Math.PI) / 2, 0, 'YXZ'); } cam.quaternion.setFromEuler(cam.rotation); if (k > 9) ok(); }; });
-      ctx.cameraLibre = null; ctx.hideSelfBody = corps; clearTimeout(dire); el.classList.remove('attend'); ouvert.etat = 'chute'; return oterTapis;
+      ctx.cameraLibre = null; ctx.hideSelfBody = corps; compte.partir(); ouvert.etat = 'chute'; return oterTapis;
     }
     // la ville ne se dessine que jusqu'à sa portée : pendant la chute, la même photo est posée à plat DESSOUS, on ne voit pas le bord
     async function tapis() {

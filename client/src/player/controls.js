@@ -21,7 +21,8 @@ const HALF_W = 0.35; // demi-largeur du joueur
 const HEIGHT = 1.75;
 const STEP_UP = 0.55; // hauteur de marche franchissable automatiquement
 
-export const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+import { IS_TOUCH, MOBILE, TACTILE } from './entree.js';
+export { IS_TOUCH, MOBILE, TACTILE };
 
 export function createControls(camera, domElement, colliders, terrain = null) {
   const sp = spawnPoint();
@@ -132,17 +133,32 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   let rideFollow = null; // () => {x, y, z} pendant un trajet (setRideFollow)
   try { bobOn = localStorage.getItem('lyon_bob') !== '0'; } catch { /* stockage indisponible */ }
 
-  if (!IS_TOUCH) {
-    domElement.addEventListener('click', () => {
-      if (!state.overlayOpen && !state.pointerLocked) {
-        domElement.requestPointerLock();
-      }
-    });
+  // SOURIS LIBRE : certains navigateurs d'Android (Samsung Internet) ne savent pas capturer la souris. Le regard suit alors le
+  // curseur, et continue de tourner quand il touche un bord ; Échap ou un panneau rend le curseur.
+  let libre = false, cx = 0, cy = 0;
+  const sourisLibre = (on) => { if (libre === on) return; libre = on; state.pointerLocked = on || document.pointerLockElement === domElement; document.body.classList.toggle('souris-libre', on); };
+  const repli = () => { if (MOBILE && !IS_TOUCH && !state.overlayOpen && document.pointerLockElement !== domElement) sourisLibre(true); };
+  if (TACTILE) {
+    const rendre = document.exitPointerLock; document.exitPointerLock = function () { sourisLibre(false); return rendre?.call(document); };
+    document.addEventListener('pointerlockerror', repli);
+    addEventListener('keydown', (e) => { if (e.code === 'Escape') sourisLibre(false); }, true);
   }
+  function borderLook(dt) { // appelé à chaque image
+    if (!libre) return; if (state.overlayOpen || state.chatOpen || IS_TOUCH) { sourisLibre(false); return; }
+    const m = Math.min(innerWidth, innerHeight) * 0.07, k = (v, max) => (v < m ? v / m - 1 : v > max - m ? 1 - (max - v) / m : 0);
+    const x = k(cx, innerWidth), y = k(cy, innerHeight); if (x || y) addLook(x * 900 * dt, y * 420 * dt);
+  }
+  domElement.addEventListener('click', (e) => {
+    if (IS_TOUCH || state.overlayOpen || state.pointerLocked) return; cx = e.clientX; cy = e.clientY;
+    if (!domElement.requestPointerLock) return repli();
+    try { domElement.requestPointerLock()?.catch?.(repli); } catch { repli(); } if (MOBILE) setTimeout(repli, 600);
+  });
   document.addEventListener('pointerlockchange', () => {
-    state.pointerLocked = document.pointerLockElement === domElement;
+    if (document.pointerLockElement === domElement) sourisLibre(false);
+    state.pointerLocked = libre || document.pointerLockElement === domElement;
   });
   document.addEventListener('mousemove', (e) => {
+    if (libre) { const dx = e.clientX - cx, dy = e.clientY - cy; cx = e.clientX; cy = e.clientY; addLook(dx, dy); return; }
     if (!state.pointerLocked) return;
     addLook(e.movementX, e.movementY);
   });
@@ -456,6 +472,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
   }
 
   function update(dt) {
+    borderLook(dt);
     // Transporté (ficelle…) : la position vient du véhicule À CET INSTANT,
     // ni gravité, ni collisions, ni lissage de l'œil — sinon la caméra
     // traînait une image derrière la cabine et tressautait
