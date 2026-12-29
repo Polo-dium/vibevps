@@ -12,21 +12,26 @@
 </head>
 <body>
 <script>
+// à augmenter à chaque changement de cette page, avec CADRE_ATTENDU de client/src/cadre.js (une page gardée en cache se remplace alors toute seule)
+window.CADRE = 2;
 // CADRE : tient le monde visible et précharge le suivant dans une iframe
 // cachée (voir client/src/cadre.js). Aucune logique de jeu ici.
+// DEUX PROCESSUS (29/12/2026, Polo : « il faut vraiment une solution où on puisse voler partout ») : un monde sur deux est demandé avec
+// `iso=1`, que le serveur sert avec l'en-tête Document-Isolation-Policy : le navigateur le met dans un processus à lui, avec son fil et sa
+// mémoire. Le monde visible et celui qui se construit sont toujours de part et d'autre : construire Lyon ne fige plus l'avion.
 (() => {
   const ICI = location.origin;
-  const adresse = (search, mode) => {
+  const adresse = (search, mode, iso) => {
     const q = new URLSearchParams(search);
-    q.set('cadre', mode);
+    q.set('cadre', mode); if (iso) q.set('iso', '1'); else q.delete('iso');
     return '/?' + q.toString();
   };
-  const creer = (search, mode, z) => {
+  const creer = (search, mode, z, iso = false, session = '') => {
     const f = document.createElement('iframe');
-    f.allow = 'fullscreen; microphone; gamepad; autoplay; clipboard-write; xr-spatial-tracking';
+    f.name = session; f.allow = 'fullscreen; microphone; gamepad; autoplay; clipboard-write; xr-spatial-tracking';
     f.setAttribute('allowfullscreen', '');
     f.style.zIndex = z;
-    f.src = adresse(search, mode);
+    f.src = adresse(search, mode, iso);
     document.body.appendChild(f);
     return f;
   };
@@ -42,15 +47,19 @@
       if (echange) return;
       if (suivant) suivant.remove(); // (un autre monde était en préparation : on a fait demi-tour)
       pret = false;
-      suivant = creer(String(m.search || ''), 'attente', 1);
+      suivant = creer(String(m.search || ''), 'attente', 1, !visible.isole, String(m.session || '')); // (de l'autre côté)
       suivant.dataset.search = String(m.search || '');
+    } else if (m.t === 'isole' && deSuivant) {
+      suivant.isole = !!m.isole; dire(visible, { t: 'isole', ok: suivant.isole !== !!visible.isole, search: suivant.dataset.search });
+    } else if (m.t === 'plein' && deVisible) {
+      const d = document, e = d.documentElement; try { (m.on ? (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e) : (d.exitFullscreen || d.webkitExitFullscreen)?.call(d))?.catch?.(() => {}); } catch { /* refusé */ }
     } else if (m.t === 'annuler' && deVisible && suivant && !echange) {
       suivant.remove(); suivant = null; pret = false;
     } else if (m.t === 'pret' && deSuivant) {
       pret = true;
       dire(visible, { t: 'pret', search: suivant.dataset.search });
     } else if (m.t === 'ici' && deVisible && !echange) {
-      visible.dataset.search = String(m.search || '');
+      visible.dataset.search = String(m.search || ''); visible.isole = !!m.isole; ecran();
       try { history.replaceState(null, '', location.pathname + visible.dataset.search); } catch { /* rien */ }
     } else if (m.t === 'passer' && deVisible && suivant && pret && !echange) {
       echange = setTimeout(() => finir(), 1500); // (au pire : on échange quand même)
@@ -59,12 +68,14 @@
       finir();
     }
   });
+  const ecran = () => dire(visible, { t: 'plein', on: !!(document.fullscreenElement || document.webkitFullscreenElement) });
+  for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, ecran);
   function finir() {
     clearTimeout(echange); echange = null;
     const ancien = visible;
     visible = suivant; suivant = null; pret = false;
     visible.style.zIndex = 3;
-    visible.contentWindow?.focus();
+    visible.focus(); visible.contentWindow?.focus(); ecran();
     try { history.replaceState(null, '', location.pathname + visible.dataset.search); } catch { /* rien */ }
     // l'ancien monde part une image plus tard (le nouveau est déjà dessus)
     requestAnimationFrame(() => requestAnimationFrame(() => {

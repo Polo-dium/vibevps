@@ -16,7 +16,7 @@ const listeDesFichiers = () => {
 };
 
 export default defineConfig({
-  plugins: [listeDesFichiers()],
+  plugins: [listeDesFichiers(), { name: 'monde-isole', configureServer: (s) => { s.middlewares.use((q, r, suite) => { if (/[?&]iso=1/.test(q.url)) r.setHeader('Document-Isolation-Policy', 'isolate-and-credentialless'); suite(); }); } }], // (comme server/src/index.js)
   server: {
     port: 5173,
     proxy: {
