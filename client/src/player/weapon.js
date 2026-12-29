@@ -1083,6 +1083,7 @@ export function createWeapon(camera, scene, shootables, {
   function toggle(force) {
     setAiming(false); // ranger/sortir l'arme désarme toujours la lunette
     const was = state.weaponEquipped;
+    if (!was && state.driving) return; // au volant, au guidon, aux commandes : l'arme reste rangée (elle flottait devant la voiture)
     if (!was && (force ?? true) && state.trajetCalme && !JOUABLES.has(curId)) {
       const l = permises(), id = paire.ids.find((x) => l.includes(x)) ?? l[0]; if (!id) return;
       select(id, false); return;

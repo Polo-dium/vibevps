@@ -52,7 +52,7 @@ import { createRondePolice } from './world/rondePolice.js';
 import { createMissions, createTalkers } from './world/missions.js';
 import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
-import { createControls, IS_TOUCH } from './player/controls.js';
+import { createControls, IS_TOUCH, MOBILE, TACTILE } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
 import { createArms } from './player/arms.js';
 import { createRoueArmes } from './ui/roueArmes.js';
@@ -333,12 +333,12 @@ async function boot() {
   // ajustables à la volée (touche O) — voir quality.js. Les ombres restent
   // le plus gros poste de coût sur un GPU intégré, bien plus que le nombre
   // de triangles de la ville (identique à tous les paliers).
-  const quality = createQuality(IS_TOUCH);
+  const quality = createQuality(MOBILE);
   const SHADOWS = quality.preset.shadows;
   detail.level = quality.level; // finesse du décor (render/detail.js)
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: !IS_TOUCH && quality.level !== 'bas', powerPreference: 'high-performance',
+    antialias: !MOBILE && quality.level !== 'bas', powerPreference: 'high-performance',
   });
   // (relire le journal de chaque programme force le pilote à finir sa compilation sur-le-champ : à-coups au passage d'un monde à l'autre)
   renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
@@ -355,13 +355,13 @@ async function boot() {
   // Les écrans denses (Fold, tablettes, 4K) dépassaient 4 à 8 millions de
   // pixels par image pour une différence invisible à cette distance ; le
   // téléphone chauffait et bridait le GPU. Mobile : ~2,1 Mpx, PC : ~3,7 Mpx.
-  const PIXEL_BUDGET = IS_TOUCH ? 2.1e6 : 3.7e6;
+  const PIXEL_BUDGET = MOBILE ? 2.1e6 : 3.7e6;
   // Palier Bas sur PC (07/12/2026, Polo : 36-40 images/s, viser 50-60) : ces
   // machines (puces intégrées) sont limitées par le nombre de PIXELS à
   // ombrer, pas par la géométrie (arène en Bas : ~40 draw calls, 60 k
   // triangles). Budget ramené à ~1,5 Mpx : 1080p rendu en ~1620×910 puis
   // étiré par le navigateur — à peine plus doux, ~25 % de pixels en moins.
-  const PIXEL_BUDGET_LOW = IS_TOUCH ? 1.6e6 : 1.5e6;
+  const PIXEL_BUDGET_LOW = MOBILE ? 1.6e6 : 1.5e6;
   // ARÈNE AU PALIER ÉLEVÉ (17/12/2026, Polo : « plus sharp ») : le décor y
   // est minuscule (~150 appels) — la tablette rendait 2,1 Mpx étirés sur
   // un écran de 5,6 : flou. Budget × 1,6 dans l'arène (la résolution
@@ -376,7 +376,7 @@ async function boot() {
   }
   // SORTIE : l'image, dessinée à la définition ci-dessus, est reconstruite à celle de l'écran
   // (render/agrandir.js, palier Élevé) au lieu d'être étirée par le navigateur. `?noagrandi` = l'ancien étirement.
-  const SORTIE_BUDGET = IS_TOUCH ? 3.7e6 : 8.3e6;
+  const SORTIE_BUDGET = MOBILE ? 3.7e6 : 8.3e6;
   let agrandi = !new URLSearchParams(location.search).has('noagrandi');
   let imageAvant = null; // (mesure de fluidité)
   function tailleSortie(pr) {
@@ -461,12 +461,12 @@ async function boot() {
   const env = { daylight: 1, night: 0, dusk: 0, sunDir: new THREE.Vector3(0, 1, 0) };
 
   const camera = new THREE.PerspectiveCamera(
-    IS_TOUCH ? 82 : 75, v0.w / v0.h, 0.1, 1000
+    MOBILE ? 82 : 75, v0.w / v0.h, 0.1, 1000
   );
   scene.add(camera); // nécessaire pour l'arme en vue subjective
   // champ de vision réglable (player/fov.js) : la voiture et l'avion gèrent
   // le leur, le réglage s'applique à la descente
-  initFov(camera, IS_TOUCH ? 82 : 75, { applicable: () => !state.driving });
+  initFov(camera, MOBILE ? 82 : 75, { applicable: () => !state.driving });
 
   // Rendu ciné (palier Élevé) + reflets d'environnement (tous paliers :
   // seuls les matériaux PBR les lisent — armes, carrosseries, vitres)
@@ -508,7 +508,7 @@ async function boot() {
   // boucle) : taille de carte et demi-côté par palier (quality.js
   // shadowDist) ; en tactile, Élevé plafonné à 2 048 px et 100 m.
   const shadowCfg = (preset) => {
-    const touchCap = IS_TOUCH && preset.shadowMapSize > 2048;
+    const touchCap = MOBILE && preset.shadowMapSize > 2048;
     return { size: touchCap ? 2048 : preset.shadowMapSize, d: touchCap ? 100 : preset.shadowDist ?? 58 };
   };
   let SHADOW_D = 58;
@@ -543,7 +543,7 @@ async function boot() {
   const CLE_DEF = 'lyon_definition';
   const definitionApprise = () => { try { const v = JSON.parse(localStorage.getItem(CLE_DEF))?.[quality.level]; return v >= 0.6 && v <= 1 ? v : 1; } catch { return 1; } };
   const retenirDefinition = () => { try { localStorage.setItem(CLE_DEF, JSON.stringify({ ...JSON.parse(localStorage.getItem(CLE_DEF) ?? '{}'), [quality.level]: Math.round(renderScale * 100) / 100 })); } catch { /* privé */ } };
-  let renderScale = IS_TOUCH ? definitionApprise() : 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
+  let renderScale = MOBILE ? definitionApprise() : 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
   let aoOn = !VILLE; // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
   let aoCuts = 0;
@@ -585,7 +585,7 @@ async function boot() {
   // départ, portée complète d'emblée.
   let viewCap = null;
   const VOL_PORTEE = Number(new URLSearchParams(location.search).get('vol')) || 1000, SOL_PORTEE = Number(new URLSearchParams(location.search).get('sol')) || 1700; // (?vol= ?sol= : essais)
-  let solK = IS_TOUCH ? 0.8 : 1; // part de la portée gardée AU SOL au palier Élevé (render/allure.js) : elle ne bougeait jamais, bornée par SOL_PORTEE avant viewScale
+  let solK = MOBILE ? 0.8 : 1; // part de la portée gardée AU SOL au palier Élevé (render/allure.js) : elle ne bougeait jamais, bornée par SOL_PORTEE avant viewScale
   let volK = 1; // part de la portée gardée en avion : resserrée quand c'est le processeur qui peine, la ville légère prend la suite
   let farCity = null; // ville lointaine en rendu plat (Moyen / Bas), créée une fois le monde bâti
   function applyViewDistance(preset) {
@@ -626,7 +626,7 @@ async function boot() {
   }
 
   quality.onChange((preset) => {
-    renderScale = IS_TOUCH ? definitionApprise() : 1; // changer de palier : celle que l'appareil tenait à ce palier
+    renderScale = MOBILE ? definitionApprise() : 1; // changer de palier : celle que l'appareil tenait à ce palier
     aoOn = !VILLE;
     aoCuts = 0;
     post.setAO(aoOn);
@@ -689,6 +689,7 @@ async function boot() {
 
   // --- Construction du monde ---
   let radioHintShown = false; // indice « radio de bord », une fois par session
+  let armeAuVolant = false, rangeeA = -1e9; // l’arme était en main en montant dans le véhicule ; instant où on l'a fait ranger
   const ctx = {
     scene,
     renderer, // rendus annexes (gros plan de l'écran du concert)
@@ -783,7 +784,9 @@ async function boot() {
       if (!car.remoteControl) {
         controls.teleport(group.position.x, group.position.y, group.position.z);
       }
-      if (car.plane && state.weaponEquipped) weapon.toggle(false);
+      armeAuVolant = state.weaponEquipped || performance.now() - rangeeA < 400; // (rendue en descendant)
+      if (state.weaponEquipped) weapon.toggle(false);
+      if (state.tagMode) spray.setMode(false);
       // Radio de bord : la musique de l'enceinte joue aussi en vol et à vélo
       // (les voitures ont leur autoradio : world/radiosVille.js)
       if ((car.plane || car.bike) && state.hasRadio && !state.boombox && !radioHintShown) {
@@ -803,6 +806,7 @@ async function boot() {
     stopDrive: (car, group) => {
       controls.setVehicle(null);
       state.driving = false;
+      if (armeAuVolant && !car.plane) weapon.toggle(true); armeAuVolant = false;
       audio.engineStop();
       if (!car.remoteControl) {
         // On descend côté conducteur ; avec une radiocommande, le joueur n'a
@@ -2188,7 +2192,7 @@ async function boot() {
     cityShadows = createCityShadows(ctx, {
       renderer, scene,
       // cases de 1,7 m ; 3,4 m sur téléphone au palier Bas (mémoire : 16 Mo au lieu de 64)
-      size: quality.level === 'bas' && IS_TOUCH ? 2048 : 4096,
+      size: quality.level === 'bas' && MOBILE ? 2048 : 4096,
       reach: Math.min(quality.preset.viewDistance, 1500) + 120,
       sweepRows: quality.level === 'bas' ? 2 : quality.level === 'moyen' ? 4 : 8,
       reveal: [() => ctx.revealBuildingTiles?.(0, 1), () => revealTiles()],
@@ -2464,7 +2468,7 @@ async function boot() {
   ctx.jumpHeld = () => !state.overlayOpen && controls.jumpHeld(); // saut chargé à ski (glisse.js)
   ctx.degainer = () => { if (!state.weaponEquipped) weapon.toggle(true); };
   ctx.kick = (p, y) => controls.kick(p, y);
-  ctx.rangerArme = () => { if (state.weaponEquipped) weapon.toggle(false); }; // pédalo, manèges calmes
+  ctx.rangerArme = () => { if (state.weaponEquipped) { rangeeA = performance.now(); weapon.toggle(false); } }; // pédalo, manèges calmes
   if (window.__game) Object.assign(window.__game, { weapon, npcs }); // bancs (?debug)
 
   // Tirer sur le Roi : la foudre (city.js), la clameur, puis la garde royale et ses épées.
@@ -2561,9 +2565,9 @@ async function boot() {
     },
   };
 
-  if (!IS_TOUCH) {
+  {
     window.addEventListener('mousedown', (e) => {
-      if (e.button === 0 && controls.flying && !controls.vehicle) jetpackGuns.setTrigger(true);
+      if (!IS_TOUCH && e.button === 0 && controls.flying && !controls.vehicle) jetpackGuns.setTrigger(true);
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) jetpackGuns.setTrigger(false);
@@ -3044,7 +3048,7 @@ async function boot() {
   ctx.report = report;
   ctx.police = police;
   // Clips des dernières secondes (F8, menu ☰ → 🎬) : clips.js
-  const clips = createClips({ renderer, ui, quality, isTouch: IS_TOUCH });
+  const clips = createClips({ renderer, ui, quality, isTouch: MOBILE });
   ctx.clips = clips;
   const quartiers = createQuartiersWar(ctx, { net, ui, controls });
   ctx.quartiers = quartiers;
@@ -3200,7 +3204,7 @@ async function boot() {
   });
 
   // --- Contrôles tactiles (mobile) ---
-  if (IS_TOUCH) {
+  if (TACTILE) { // (écran tactile, même si une souris est branchée : player/entree.js)
     createTouchControls({
       controls, weapon, spray, tagEditor, ui, voice, capture, emotes,
       throwNade: (k) => ctx.throwNade?.(k),
@@ -3412,8 +3416,9 @@ async function boot() {
     controls.update(dt);
     // Les outils tenus en main ne peuvent pas réapparaître via un raccourci
     // pendant le vol : les mains restent exclusivement sur les manettes.
-    if (controls.flying && state.weaponEquipped) weapon.toggle(false);
-    if (controls.flying && state.tagMode) spray.setMode(false);
+    // (de même dans un véhicule, quelle que soit la façon dont l'arme a été sortie)
+    if ((controls.flying || state.driving) && state.weaponEquipped) weapon.toggle(false);
+    if ((controls.flying || state.driving) && state.tagMode) spray.setMode(false);
     // wingsuit, parapente, chute, parachute : les deux mains sont prises, ni arme ni bombe (et les boutons s'effacent)
     const prises = state.mainsPrises = !!(ctx.wingsuit?.vole || ctx.glisse?.etat?.mode === 'vol' || (controls.skydiving && !controls.onGround) || ctx.ejection?.enCours);
     if (prises && state.weaponEquipped) weapon.toggle(false);
@@ -3673,7 +3678,7 @@ async function boot() {
           aoCuts += 1;
           post.setAO(false);
           dynCooldown = 4;
-        } else if (fpsValue < slowFps && IS_TOUCH && post.enabled && post.echantillons > 2) {
+        } else if (fpsValue < slowFps && MOBILE && post.enabled && post.echantillons > 2) {
           // écran dense : ×2 au lieu de ×4 ne se voit pas, et soulage la mémoire de la puce
           post.regler({ samples: 2 });
           dynCooldown = 4;
@@ -3705,13 +3710,13 @@ async function boot() {
             // Changer la définition réalloue canvas + tampons du composeur
             // (un à-coup visible sur tablette) : jamais plus d'une fois
             // toutes les ~10 s (~3 s sur PC au palier Bas).
-            dynCooldown = low && !IS_TOUCH ? 6 : 20;
+            dynCooldown = low && !MOBILE ? 6 : 20;
           }
         } else if (fpsValue > 56) {
           // On rend d'abord la netteté, puis la distance de vue
           if (renderScale < 1) {
             // Remontée par crans plus larges et plus rares (même raison)
-            renderScale = Math.min(1, renderScale + (IS_TOUCH ? 0.06 : 0.1));
+            renderScale = Math.min(1, renderScale + (MOBILE ? 0.06 : 0.1));
             applyRenderScale();
             retenirDefinition();
             dynCooldown = 30;

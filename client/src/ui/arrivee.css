@@ -43,3 +43,9 @@
 .au-ciel .loading-track { border-color: rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .35); }
 .au-ciel #loading-progress { background: #ffd24a; box-shadow: none; }
 .au-ciel .loading-tip { color: #dfe8ee; text-shadow: 0 1px 6px #000; }
+/* compte à rebours du saut : animé par le navigateur, il bat même si le jeu fige une image */
+#arrivee.part > .ar-compte { position: absolute; inset: 0; display: grid; place-items: center; opacity: 1; transition: none; }
+.ar-compte b { grid-area: 1 / 1; min-width: 1.5em; height: 1.5em; line-height: 1.5em; text-align: center; border-radius: 50%; font-size: clamp(76px, 24vh, 150px); font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; background: rgba(8, 12, 22, .5); box-shadow: 0 0 0 5px #ffd24a; animation: ar-bat .42s cubic-bezier(.2, 1.5, .4, 1); }
+.ar-compte.go b { padding: 0 .35em; border-radius: .3em; background: none; box-shadow: none; text-shadow: 0 4px 24px rgba(0, 0, 0, .75); animation: ar-file .8s ease-in both; }
+@keyframes ar-bat { from { transform: scale(1.7); opacity: 0; } }
+@keyframes ar-file { 0% { transform: scale(.8); opacity: 1; } 55% { opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
