@@ -1,5 +1,6 @@
 import { passe } from '../render/freeze.js';
 import * as THREE from 'three';
+import { osProches } from '../render/ossature.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { detail } from '../render/detail.js';
 import { emoteDe } from '../../../shared/emotes.js';
@@ -339,6 +340,7 @@ export async function buildAvatar(name0, { seated = false, exact = false } = {})
     const k = 0.5 / Math.max(1e-6, m.matrixWorld.getMaxScaleOnAxis());
     m.boundingBox.expandByScalar(k);
     m.boundingSphere = m.boundingBox.getBoundingSphere(new THREE.Sphere());
+    osProches(m); // (au-dessus des Alpes, les vêtements tremblaient)
   }
   const to = (a, fade = 0.35) => {
     if (!a || a === cur) return;

@@ -8,6 +8,7 @@ import { BED_Y } from './city.js';
 import { lisse } from './hauteur.js';
 import { AIR_U, AIR_PARS, airDe } from '../render/air.js';
 import { creerNuages, DESSOUS, DESSUS } from './nuagesVol.js';
+import { loupeDe } from '../player/fov.js';
 
 export const NUAGES = 2100, REGION = 65536; // altitude du milieu de la couche ; demi-côté de la photo (m)
 
@@ -84,6 +85,6 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
   /** la petite image des nuages, juste avant le rendu (main.js) ; elle rapetisse quand l'appareil peine */
   ctx.nuages = { get visible() { return mer.visible; }, V, U, M, rendre(palier, dt) {
     if (!mer.visible) return; if (dt < 0.2) lent += (dt - lent) * 0.03; const f = lent > 1 / 44 ? 1.5 : lent < 1 / 54 ? 1 : freine; if (f !== freine && performance.now() - (S.change ?? 0) > 4000) { freine = f; S.change = performance.now(); }
-    M.rendre(renderer, camera, palier, freine); } };
+    M.rendre(renderer, camera, palier, freine, loupeDe() > 1); } };
   return Object.assign(S, { mer });
 }

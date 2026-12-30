@@ -212,6 +212,7 @@ class ScenePass extends Pass {
   render(renderer, writeBuffer, readBuffer) {
     const autoClear = renderer.autoClear;
     renderer.autoClear = false; // (un seul effacement, comme RenderPass)
+    this.target.resolveDepthBuffer = !!this.handoff?.enabled; // (sans occlusion, personne ne lit la profondeur : inutile de la rassembler)
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(this.scene, this.camera);

@@ -30,6 +30,25 @@ def boucle(x, duree, nom, fx=0.7, kbps=112):
     o = ecrire(nom, np.concatenate([b[-P:], b, b[:P]]), kbps)
     print(f'  {nom} : boucle {n / SR:.2f} s, {o // 1024} Ko')
 
+def constant(x, duree, nom, kbps=112, graine=30):
+    """GRONDEMENT TENU (30/12/2026, Polo : « tiré d'un avion qu'on voit passer… remis en boucle, une répétition du même son »).
+    La prise vient d'un passage : le timbre montait de 390 à 1 200 Hz puis retombait, toutes les 4 s. 1) on rend le timbre le même
+    d'un bout à l'autre (enveloppe spectrale lissée ramenée à sa moyenne) ; 2) on retisse une longue boucle avec des morceaux
+    pris au hasard dans la prise, en fondus : le grain et les claquements restent, plus rien ne revient à heure fixe."""
+    N = 2048; _, _, X = S.stft(x, SR, nperseg=N, noverlap=N * 3 // 4); A = np.log(np.abs(X) + 1e-7)
+    B = np.zeros_like(A); m = A.shape[0]
+    for i in range(m): w = max(2, i // 6); B[i] = A[max(0, i - w):i + w + 1].mean(0)   # tiers d'octave
+    t = 31; noyau = np.hanning(t) / np.hanning(t).sum(); B = np.apply_along_axis(lambda l: np.convolve(np.pad(l, t // 2, mode='reflect'), noyau, 'valid'), 1, B)
+    X *= np.exp(np.clip(B.mean(1, keepdims=True) - B, -2.6, 2.6)); x = egal(S.istft(X, SR, nperseg=N, noverlap=N * 3 // 4)[1], 0.15, 0.9)
+    r = np.random.default_rng(graine); n, P, g = int(duree * SR), int(PAD * SR), int(0.42 * SR); pas = g // 2; k = round(n / pas); b = np.zeros(k * pas); f = np.sin(np.linspace(0, np.pi, g, endpoint=False)); avant = -1e9
+    for i in range(k):
+        while True:
+            a = int(r.integers(0, len(x) - g))
+            if abs(a - avant) > 0.5 * SR: break
+        avant = a; b[(np.arange(g) + i * pas) % len(b)] += x[a:a + g] * f
+    b = egal(np.tile(b, 3), 0.2, 0.8)[len(b):2 * len(b)]; b = b / np.sqrt((b ** 2).mean()) * 0.17; b = np.tanh(b / 0.8) * 0.8
+    print(f'  {nom} : boucle {len(b) / SR:.3f} s, {ecrire(nom, np.concatenate([b[-P:], b, b[:P]]), kbps) // 1024} Ko')
+
 def unique(x, nom, deb=0.02, fin=0.6, crete=0.8, kbps=96):
     x = x / np.abs(x).max() * crete; a, b = int(deb * SR), int(fin * SR)
     x[:a] *= np.linspace(0, 1, a); x[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
@@ -54,7 +73,7 @@ if __name__ == '__main__':
     # postcombustion (Eurofighter) : l'allumage, puis le grondement tenu
     x = prendre(162242, 7.6, 14.2)
     unique(x[int(0.4 * SR):int(5.6 * SR)].copy(), 'rafale-allume', 0.12, 2.2)
-    boucle(egal(x[int(1.2 * SR):], 0.6, 0.9), 4.2, 'rafale-pc', 0.6)
+    constant(x[int(1.2 * SR):], 12.6, 'rafale-pc-tenu')
     # respiration dans un masque, une prise par geste
     x = prendre(426298, 0, 62); fond = np.concatenate([x[int(a * SR):int(b * SR)] for a, b in ((6.55, 7.2), (13.4, 14.4), (17.1, 17.9))])
     x = nettoyer(x, fond)

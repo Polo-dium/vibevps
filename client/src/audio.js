@@ -43,7 +43,7 @@ function chargerHyperSon(quoi) {
     .then((b) => ctx.decodeAudioData(b)))).catch(() => { hyperBufs[quoi] = null; return null; }));
 }
 // Rafale : quatre boucles enregistrées [fichier, durée] (tools/sons/rafale.py, CC0)
-const JET = { bord: ['rafale-bord', 8], ralenti: ['rafale-ralenti', 6], plein: ['rafale-plein', 7], pc: ['rafale-pc', 4.2] };
+const JET = { bord: ['rafale-bord', 8], ralenti: ['rafale-ralenti', 6], plein: ['rafale-plein', 7], pc: ['rafale-pc-tenu', 12.6] };
 const MASQUE = { inspire: ['masque-inspire-0', 'masque-inspire-1', 'masque-inspire-2'], expire: ['masque-expire-0', 'masque-expire-1', 'masque-expire-2'] };
 let noiseBuffer = null;
 let frVoice = null, enVoice = null;
