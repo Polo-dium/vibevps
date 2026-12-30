@@ -28,7 +28,7 @@ La grande serre du parc de la Tête d’Or reste un lieu de promenade accessible
 
 Montrer la graine à la botaniste déclenche sa réaction. « Attends… Où est-ce que tu as trouvé ça ? Viens, il faut que je te montre quelque chose. » Elle seule déverrouille une trappe donnant sur un escalier de service. Le joueur peut encore choisir de rester dans la serre.
 
-- La quête de la graine se joue seul ou à plusieurs dans le monde parallèle. Chacun récupère sa propre graine sans épuiser la récompense des autres. Taille maximale du groupe à décider.
+- La quête de la graine se joue seul ou à plusieurs dans le monde parallèle. Chacun récupère sa propre graine sans épuiser la récompense des autres. De 1 à 4 joueurs par instance, dans la forêt comme dans la réserve. Le serveur réserve les places à la confirmation. Même muni d’une graine, un cinquième joueur ne peut pas rejoindre une instance pleine. Lui proposer une autre instance, sans lui retirer sa graine.
 - À la serre, les porteurs qui se présentent ensemble et confirment la même descente rejoignent la même instance. Un porteur seul peut partir immédiatement. Aucun joueur sans graine ne bloque le départ des autres.
 - La botaniste tient la porte. Si quelqu’un essaie de suivre sans graine, elle lui barre le passage. « Non, non, ne rentre pas ! C’est trop important. Ramène-moi ta propre graine et je te laisserai descendre. » La visite continue pour lui, même si ses amis sont descendus.
 - Le serveur vérifie pour chaque entrant la proximité, la graine personnelle et l’étape de quête au passage. Ni le groupe ni la porte ouverte ne suffisent. Garder une barrière individuelle, sans téléportation de zone. Deux groupes indépendants ne partagent pas leur réserve.
@@ -41,6 +41,8 @@ Montrer la graine à la botaniste déclenche sa réaction. « Attends… Où est
 4. Piste de raccord au Mont-Blanc — la botaniste reconnaît sur le matériel abandonné la référence d’un envoi alpin. Elle donne une piste vers l’échantillon du chapitre suivant. L’identité du commanditaire et la récupération du bac restent ouvertes.
 
 ### Vérifications à prévoir en jeu
+
+- Dans chaque zone privée, faire arriver deux joueurs simultanément pour la quatrième place. Un seul entre. Vérifier que le cinquième conserve sa progression et que la serre publique reste accessible.
 
 - A montre la graine, B sans graine le talonne et interagit au même instant. Seul A descend. B peut poursuivre sa visite. Refaire en groupe, hors groupe et avec une connexion lente.
 - A et B ont chacun une graine et descendent ensemble. Vérifier la scène commune et les deux remises individuelles. C sans graine reste dehors. Refaire en solo et avec deux groupes séparés. Aucun son d’assaut, dégât ou éclat de verre dans la serre publique.
