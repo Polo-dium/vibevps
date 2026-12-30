@@ -14,6 +14,38 @@ Enquête autour du fort fictif du Mont Toux, avec détour par Couzon et une séq
 ## 3 — Lyon parallèle
 Transition scénarisée vers une variante étrange de Lyon, liée à la plante. Réutiliser les lieux reconnaissables, modifier lumière, ambiance sonore et quelques repères. Le joueur collecte des indices pour revenir et comprendre que le remède est possible. Éviter de dupliquer toute la carte en mémoire ; tester une zone limitée et restaurer l'état normal au retour. Aucun effet persistant hors mission sans choix explicite.
 
+## 3 bis — La graine de la Tête d’Or
+
+Conception du 30 décembre 2026. La carte de la forêt reste à essayer par Polo. Ce passage décrit la mission envisagée, sans valider le prototype.
+
+### Du lac à la serre publique
+
+Dans la forêt parallèle, la grotte monte derrière la cascade. Une pointe de roche triangulaire traverse le rideau d’eau en hauteur. Laisser au joueur le temps de découvrir le lac et la liberté d’y plonger, avec éclaboussures et remontée à la surface. Le joueur rapporte une graine à Lyon. L’endroit exact où il la trouve reste ouvert.
+
+La grande serre du parc de la Tête d’Or reste un lieu de promenade accessible à tous, même après la campagne. Prévoir des allées entre les collections, des points de vue sous la verrière et des botanistes disponibles pour parler des plantes visibles, de la conservation des espèces menacées et du travail de recherche. Appuyer les réponses de visite sur des fiches vérifiées. Séparer ces faits du sous-sol et de l’herbier de la quête, entièrement fictifs.
+
+### Une porte pour une seule personne
+
+Montrer la graine à la botaniste déclenche sa réaction. « Attends… Où est-ce que tu as trouvé ça ? Viens, il faut que je te montre quelque chose. » Elle seule déverrouille une trappe donnant sur un escalier de service. Le joueur peut encore choisir de rester dans la serre.
+
+- Seul le porteur entre, même en groupe. Le serveur vérifie la proximité, la graine et l’étape de quête au moment du passage. Une invitation de groupe ne donne aucun droit d’entrée.
+- Proposition pour les curieux qui suivent le porteur de près — de leur côté la trappe reste fermée et solide. En interagissant, ils entendent « Désolée, c’est la réserve. La visite continue par ici. » Aucun indice sur la graine. La botaniste reste disponible pour eux.
+- Réserver l’ouverture et l’accompagnement au porteur. Masquer la transition derrière un massif de feuillage au tournant de l’escalier. Ne jamais ouvrir de collision globale ni téléporter les joueurs présents dans un rayon. Deux porteurs déclenchant la scène séparément ont chacun leur instance.
+
+### Dans la réserve
+
+1. La botaniste sort une planche d’herbier datée de 1870. Même graine dessinée dans la marge, même plante. La légende indique les Monts d’Or. Quelqu’un aurait-il déjà fait le voyage ?
+2. Le joueur plante la graine dans un bac amovible. Une pousse réagit au motif sonore de « La fleur qui chante ». La botaniste soupçonne un lien avec le remède. Sauvegarder la plantation avant la suite, sans attente nocturne.
+3. Variante à arbitrer — pendant le dialogue, une équipe descend en rappel par un puits de lumière vitré propre au sous-sol. Elle emporte le bac entier. Le joueur peut mettre la botaniste à l’abri et relever un indice sur les assaillants. Si le vol est imposé, annoncer clairement cet objectif de secours et éviter une fausse mission de défense.
+4. Piste de raccord au Mont-Blanc — la botaniste reconnaît sur le matériel abandonné la référence d’un envoi alpin. Elle donne une piste vers l’échantillon du chapitre suivant. L’identité du commanditaire et la récupération du bac restent ouvertes.
+
+### Vérifications à prévoir en jeu
+
+- A montre la graine, B sans graine le talonne et interagit au même instant. Seul A descend. B peut poursuivre sa visite. Refaire en groupe, hors groupe et avec une connexion lente.
+- Deux porteurs simultanés ne partagent ni objets ni progression. Aucun son d’assaut, dégât ou éclat de verre dans la serre publique.
+- Avant plantation, une sortie conserve la graine. Après plantation, reprendre la scène sauvegardée via la botaniste avec le même personnage, sans exiger une deuxième graine ni en recréer une. Après le vol, reprendre sur l’indice suivant.
+- Au retour, retrouver le parc partagé, les commandes et les dialogues de visite. Nettoyer les entités privées. Vérifier que la visite reste jouable sans avoir rencontré Coco.
+
 ## 4 — Opération Mont-Blanc
 Un échantillon de vaccin fictif doit être récupéré dans les Alpes. Une opératrice radio militaire compétente, à l'humour sec, guide le joueur avec une reconnaissance aérienne ou un drone narratif. Dialogue proposé : « Le vaccin est intact. Ton sens de l'orientation, en revanche, reste à confirmer. »
 Séquences : arrivée à Chamonix, accès au point de récupération, récupération, poursuite scénarisée, extraction. Proposer des itinéraires alternatifs selon les véhicules et capacités disponibles : ski, motoneige, wingsuit. Aucun trajet obligatoire ne doit dépendre d'un équipement non débloqué. Checkpoints tous les 2–3 minutes environ, reprise sans refaire toute la mission. La radio donne des indications utiles et réagit aux échecs sans spammer.
