@@ -9,6 +9,7 @@ import { rainAmount } from '../world/weather.js';
 import { emotionA } from '../../../shared/emotions.js';
 import { phrases } from '../../../shared/phrases.js';
 import { BONJOURS } from '../../../shared/pnj-textes.js';
+import { lieuxProches, ordre } from '../../../shared/claude-tel.js';
 import { recoller, choisir, corriger, finie } from '../../../shared/micro.js';
 import { enveloppe, rythme, retardAudio } from '../voixSignal.js';
 import { recevoirFlux } from '../voixFlux.js';
@@ -722,6 +723,9 @@ export function createTalk(ctx) {
     else if (!enTel) state.overlayOpen = false;
   }
 
+  // un personnage qui ne bouge pas peut montrer le chemin d'un vrai lieu sur le téléphone (shared/promesses.js)
+  let chemin = null; const lieuxAutour = () => { const p = ctx.playerPos?.(); return p && ctx.telephone && !ctx.ville ? { lieux: lieuxProches(ctx.pois, p.x, p.z, 24) } : {}; };
+  const cheminPropose = (g) => { const q = g.a === 'gps' && (ctx.pois ?? []).find((o) => o.nom === g.nom && !o.secret); if (!q) return null; const p = ctx.playerPos(); chemin = { label: EN ? `🧭 Show me the way: ${q.nom}` : `🧭 Me montrer le chemin : ${q.nom}`, run: () => { chemin = null; ctx.telephone.montrerLieu({ id: q.id, nom: q.nom, x: q.x, z: q.z, label: `${q.emoji ?? '📍'} ${q.nom}`, m: Math.hypot(q.x - p.x, q.z - p.z) }); } }; return chemin; };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -739,7 +743,7 @@ export function createTalk(ctx) {
       }
     }
     // « vous avez des armes ? » : reconnu sans modèle de langue, le vendeur répond et montre (shared/boutiques-demandes.js)
-    const vise = npc.demande?.(text);
+    const vise = npc.demande?.(text) ?? (chemin && !npc.proposer && ordre(text, [], { a: 'oui' })?.a === 'oui' ? chemin.run : null); chemin = null;
     if (vise) { input.value = ''; close(); vise(); return; }
     const dit = oral?.texte === text ? oral : null; // (dite au micro : le modèle le sait, avec les autres écoutes)
     oral = null;
@@ -756,14 +760,14 @@ export function createTalk(ctx) {
           npc: cur.id, message: text, lang: EN ? 'en' : 'fr',
           visage: aVisage(cur) && !gnm(cur), // jeu de scène demandé au modèle
           ...(dit ? { micro: true, autres: dit.autres } : {}),
-          scene: { ...(endroit ? { lieu: { nom: endroit.nom, m: Math.round(endroit.m) } } : {}), ...(cur.appareil ? { appareil: cur.appareil() } : {}), ...cur.scene?.(), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
+          scene: { ...(endroit ? { lieu: { nom: endroit.nom, m: Math.round(endroit.m) } } : {}), ...(cur.appareil ? { appareil: cur.appareil() } : {}), ...(cur.scene ? cur.scene() : lieuxAutour()), nuit: (ctx.env?.daylight ?? 1) < 0.35, pluie: rainAmount() > 0.3, x: ctx.playerPos?.()?.x, z: ctx.playerPos?.()?.z, ...(cur.id === 'patron' && ctx.sceneRepas?.() ? { table: ctx.sceneRepas() } : {}) },
         }),
       });
       wait.remove();
       if (npc !== cur) return;
       if (out.duo) { direDuo(cur, out); return; }
       const bulle = line('npc', out.reply); flagLine(bulle, cur, out.reply);
-      const g = out.geste && cur.proposer?.(out.geste); // (un geste du téléphone : un bouton, ou « oui » à la voix)
+      const g = out.geste && (cur.proposer ?? cheminPropose)(out.geste); // (un geste du téléphone : un bouton, ou « oui » à la voix)
       if (g) { const b = document.createElement('button'); b.className = 'talk-geste'; b.textContent = g.label; b.onclick = () => { b.disabled = true; g.run(); }; bulle.append(b); log.scrollTop = log.scrollHeight; }
       ctx.surReponse?.(cur.id, out.reply);
       if (endroit) { if (!barOpen && SR && (!cur.hote || handsFree)) montrerBarre(true); ctx.telephone.montrerLieu(endroit); }

@@ -8,7 +8,7 @@ import { audio } from '../audio.js';
 import { EN, tr } from '../i18n.js';
 import { state } from '../state.js';
 import { ACTIVITES, NOMS, SCENES, arrivee, pitch, scene } from '../../../shared/jumeaux-textes.js';
-import { touchesXZ } from '../player/colShape.js';
+import { createMarche, tourner } from './marche.js';
 import { fermerChoix, ouvrirChoix } from '../ui/choix.js';
 import { solLibre } from '../ui/arrivee.js';
 import { avatarsEnabled, buildAvatar } from './avatars.js';
@@ -18,7 +18,6 @@ import { visageDe } from './visages.js';
 
 const MODELES = { R: 'male_adult_10', S: 'female_adult_08' }, JAUNE = 0xf0b42a, LOIN = 620, T = (fr, en) => (EN ? en : fr);
 const fwd = new THREE.Vector3(), oeil = new THREE.Vector3();
-const tourner = (g, x, z, dt, k = 6) => { const e = Math.atan2(g.position.x - x, g.position.z - z) - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(e), Math.cos(e)) * Math.min(1, dt * k); };
 
 /** la même écharpe pour les deux, accrochée au cou */
 function echarpe(h, pente) {
@@ -29,36 +28,12 @@ function echarpe(h, pente) {
 }
 
 export function createJumeaux(ctx, { controls }) {
-  const sol = (x, z, y) => { ctx.solY = y; const h = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0); ctx.solY = undefined; return h; };
-  const mur = (x, z, y) => { for (const c of ctx.colliders.nearby?.(x, z, 1) ?? []) if (c.maxY > y + 0.45 && c.minY < y + 1.6 && touchesXZ(c, x, z, 0.32)) return true; return Boolean(ctx.waterMask?.isWater(x, z)); };
   // --- deux corps ------------------------------------------------------------------------------
   const D = ['R', 'S'].map((qui) => ({ qui, h: null, ph: Math.random() * 9, v: 0, cote: qui === 'R' ? 1 : -1 })), [R, S] = D, de = { R, S };
   const mettre = (d, h) => { if (d.h) { h.group.position.copy(d.h.group.position); h.group.rotation.copy(d.h.group.rotation); h.group.visible = d.h.group.visible; ctx.scene.remove(d.h.group); } h.group.name = `jumeau-${d.qui}`; h.group.userData.noTile = h.group.userData.noCull = true; ctx.scene.add(h.group); d.h = h; };
   mettre(R, buildHuman({ shirt: JAUNE, pants: 0x2b3444, skin: 0xd9a67c, hair: 0x2a1d14, style: 'court', fem: false, barbe: false, veste: false })); mettre(S, buildHuman({ shirt: JAUNE, pants: 0x3a4a66, skin: 0xe0b592, hair: 0x4a2f1c, style: 'long', fem: true, jupe: false, veste: false })); for (const d of D) d.h.group.visible = false;
   let charge = false; const charger = () => { if (charge || !avatarsEnabled()) return; charge = true; for (const d of D) buildAvatar(MODELES[d.qui], { exact: true }).then((h) => { echarpe(h, d.qui === 'S' ? 0.4 : 0.24); mettre(d, h); }).catch((e) => console.warn('[jumeaux]', e?.message ?? e)); };
-  function aller(d, x, z, vit, dt) { // un pas, en contournant ce qui gêne ; rend la distance qui reste
-    const p = d.h.group.position, dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); if (l < 0.05 || vit <= 0) return l; const pas = Math.min(l, vit * dt), cap = Math.atan2(dx, dz);
-    for (const e of d.cote > 0 ? [0, 0.6, 1.2, 1.8, -0.6, -1.2] : [0, -0.6, -1.2, -1.8, 0.6, 1.2]) { const s = Math.sin(cap + e), c = Math.cos(cap + e); if (mur(p.x + s * (pas + 0.25), p.z + c * (pas + 0.25), p.y)) continue; if (e) d.cote = Math.sign(e); tourner(d.h.group, p.x + s, p.z + c, dt, 9); p.x += s * pas; p.z += c * pas; d.v = vit; break; }
-    p.y += (sol(p.x, p.z, p.y) - p.y) * Math.min(1, dt * 12); return l;
-  }
-  // à découvert d'un point à l'autre : ni bâtiment, ni eau, ni chaussée au milieu (une place se traverse, une rue se
-  // longe). Un tronc, un poteau : `aller` les contourne.
-  const degage = (ax, az, bx, bz) => { const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.8); let y = sol(ax, az, milieu().y), gene = 0; for (let i = 1; i < n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; if (ctx.waterMask?.isWater(x, z) || ctx.greenOnRoad?.(x, z)) return false; gene = mur(x, z, y) ? gene + 1 : 0; if (gene > 1) return false; const h = sol(x, z, y); if (Math.abs(h - y) > 0.7) return false; y = h; } return true; };
-  /** de près (< 230 m) : A* sur une grille de 1,5 m, calculée au fur et à mesure ; traverser une rue coûte cher, la suivre encore plus */
-  function parLaPlace(ax, az, bx, bz) {
-    const C = 1.5, M = 45, x0 = Math.min(ax, bx) - M, z0 = Math.min(az, bz) - M, W = Math.ceil((Math.abs(ax - bx) + 2 * M) / C), H = Math.ceil((Math.abs(az - bz) + 2 * M) / C), N = W * H;
-    const g = new Float32Array(N).fill(Infinity), de0 = new Int32Array(N).fill(-1), cout = new Float32Array(N), clos = new Uint8Array(N), X = (n) => x0 + (n % W + 0.5) * C, Z = (n) => z0 + (Math.floor(n / W) + 0.5) * C, y = sol(ax, az, milieu().y);
-    const prix = (n) => (cout[n] ||= mur(X(n), Z(n), sol(X(n), Z(n), y)) ? Infinity : ctx.greenOnRoad?.(X(n), Z(n)) ? 5 : 1), but0 = Math.floor((bz - z0) / C) * W + Math.floor((bx - x0) / C), dep = Math.floor((az - z0) / C) * W + Math.floor((ax - x0) / C), h = (n) => Math.hypot(X(n) - bx, Z(n) - bz) / C;
-    const T0 = [[h(dep), dep]], pousser = (f, n) => { let i = T0.push([f, n]) - 1; while (i) { const p = (i - 1) >> 1; if (T0[p][0] <= T0[i][0]) break; [T0[p], T0[i]] = [T0[i], T0[p]]; i = p; } }; g[dep] = 0;
-    const tirer = () => { const r = T0[0], l = T0.pop(); if (T0.length) { T0[0] = l; for (let i = 0; ;) { let m = i; for (const k of [2 * i + 1, 2 * i + 2]) if (k < T0.length && T0[k][0] < T0[m][0]) m = k; if (m === i) break; [T0[m], T0[i]] = [T0[i], T0[m]]; i = m; } } return r[1]; };
-    while (T0.length) {
-      const n = tirer(); if (clos[n]) continue; clos[n] = 1; if (n === but0 || h(n) < 2) { const L = [[bx, bz]]; for (let k = n; k >= 0; k = de0[k]) L.push([X(k), Z(k)]); return L.reverse(); }
-      const cx = n % W, cz = (n / W) | 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const u = cx + a, v = cz + b; if ((!a && !b) || u < 0 || v < 0 || u >= W || v >= H) continue; const m = v * W + u, p = prix(m); if (clos[m] || p === Infinity || (a && b && (prix(cz * W + u) === Infinity || prix(v * W + cx) === Infinity))) continue; const q = g[n] + p * (a && b ? 1.414 : 1); if (q < g[m]) { g[m] = q; de0[m] = n; pousser(q + h(m), m); } }
-    }
-    return null;
-  }
-  /** le tracé, coins coupés partout où la vue est libre */
-  function tendre(P) { const L = [P[0]]; for (let i = 0; i < P.length - 1;) { let j = i + 1; for (let k = Math.min(P.length - 1, i + 60); k > j; k--) if (Math.hypot(P[k][0] - P[i][0], P[k][1] - P[i][1]) < 90 && degage(...P[i], ...P[k])) { j = k; break; } L.push(P[j]); i = j; } return L; }
+  const { sol, mur, aller, tracer } = createMarche(ctx, () => milieu().y);
   // --- la parole : une scène, réplique après réplique --------------------------------------------
   let en = null, no = 0; const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const situation = (g) => { const cam = ctx.camera; cam.getWorldDirection(fwd); oeil.setFromMatrixPosition(cam.matrixWorld); const dx = g.position.x - oeil.x, dz = g.position.z - oeil.z, d = Math.hypot(dx, dz) || 1, n = Math.hypot(fwd.x, fwd.z) || 1; return [Math.min(1, 6 / d) * Math.max(0, 1 - d / 45), (0.75 * (dz * fwd.x - dx * fwd.z)) / (d * n)]; };
@@ -110,7 +85,7 @@ export function createJumeaux(ctx, { controls }) {
   // --- la balade -------------------------------------------------------------------------------------
   async function partir(s, m) {
     const q = solLibre(ctx, s.x, s.z, 4), c = milieu(); but = { ...s, tx: q.x, tz: q.z }; faites = [...faites, s.id].slice(-4);
-    const droit = Math.hypot(q.x - c.x, q.z - c.z), P = (droit < 230 && parLaPlace(c.x, c.z, q.x, q.z)) || ctx.guide?.chemin?.(c.x, c.z, q.x, q.z) || [[q.x, q.z]]; route = tendre([[c.x, c.z], ...P]); idx = 0; pause = 0; silence = 6; perdu = bloque = 0; await jouer(auHasard(m)); etat = 'route';
+    route = tracer(c.x, c.z, q.x, q.z); idx = 0; pause = 0; silence = 6; perdu = bloque = 0; await jouer(auHasard(m)); etat = 'route';
   }
   function rentrer() { etat = 'rentre'; fin = 0; }
   function marcher(dt, p) {

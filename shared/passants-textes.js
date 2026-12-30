@@ -6,7 +6,8 @@
 import { VOIX as PNJ } from './pnj-textes.js';
 import { prononcer } from './prononciation.js';
 
-// Moment : jour, nuit, pluie, fuite (on l'a touché), abord (tu viens lui parler)
+// Moment : jour, nuit, pluie, fuite (on l'a touché), abord (tu viens lui parler) ; traboule (seulement s'il y en a une à côté) ;
+// quand il t'emmène à pied : route, attends (tu traînes), arrive, laisse (tu ne suis plus)
 export const PHRASES = {
   patron: [
     ['jour', 'Midi passé et toujours pas à table, c’est pas sérieux.'],
@@ -21,6 +22,10 @@ export const PHRASES = {
     ['abord', 'Oui ? C’est pour moi ?', 'Yes? You want me?', 'surprise'],
     ['abord', 'Je t’écoute, dis-moi tout.', 'I’m listening, tell me everything.', 'joie'],
     ['abord', 'Tu cherches ton chemin, toi.', 'You’re looking for your way, aren’t you.', 'malice'],
+    ['route', 'C’est par là. Suis-moi, je connais un raccourci… enfin, je crois.', 'This way. Follow me, I know a shortcut… I think.'],
+    ['attends', 'Eh, tu traînes ! On va rater l’apéro.', 'Hey, you’re dawdling! We’ll miss the aperitif.'],
+    ['arrive', 'Et voilà, on y est. Tu me remercieras plus tard.', 'Here we are. You can thank me later.'],
+    ['laisse', 'Bon, tu as changé d’avis. À la prochaine !', 'Well, you’ve changed your mind. See you!'],
   ],
   patronne: [
     ['jour', 'Mon Dieu, mes bugnes sont au four !'],
@@ -35,6 +40,10 @@ export const PHRASES = {
     ['abord', 'Oui, mon petit ? Qu’est-ce qui t’arrive ?', 'Yes, my dear? What’s the matter?', 'tendresse'],
     ['abord', 'Ah, enfin quelqu’un de poli.', 'Ah, somebody polite at last.', 'joie'],
     ['abord', 'Vite alors, on m’attend !', 'Quickly then, I’m expected!', 'malice'],
+    ['route', 'Allez, suis-moi, mon petit, c’est tout droit.', 'Come along, my dear, it’s straight ahead.'],
+    ['attends', 'Je t’attends, mais dépêche-toi un peu !', 'I’m waiting, but do hurry up a bit!'],
+    ['arrive', 'Voilà, c’est ici. Fais bien attention à toi.', 'There, this is it. Do take care of yourself.'],
+    ['laisse', 'Bon, je ne vais pas t’attendre toute la journée !', 'Well, I won’t wait for you all day!'],
   ],
   bouquiniste: [
     ['jour', 'De mon temps, on prenait celui de regarder.'],
@@ -49,10 +58,14 @@ export const PHRASES = {
     ['abord', 'Plaît-il ?', 'I beg your pardon?', 'surprise'],
     ['abord', 'Bonjour. Je vous en prie, j’ai tout mon temps.', 'Good day. Please, I have all the time in the world.', 'tendresse'],
     ['abord', 'Ah, un peu de conversation ! Volontiers.', 'Ah, a little conversation! Gladly.', 'joie'],
+    ['route', 'Suivez-moi, c’est à deux pas.', 'Follow me, it’s just round the corner.'],
+    ['attends', 'Prenez votre temps, je vous attends.', 'Take your time, I’ll wait for you.'],
+    ['arrive', 'Nous y voilà. Regardez bien, ça en vaut la peine.', 'Here we are. Have a good look, it’s worth it.'],
+    ['laisse', 'Vous avez trouvé mieux, sans doute. Au revoir !', 'You’ve found something better, no doubt. Goodbye!'],
   ],
   guide: [
     ['jour', 'Attends, deux secondes, je prends une photo.'],
-    ['jour', 'On dit qu’il y a un passage secret juste derrière.'],
+    ['traboule', 'On dit qu’il y a un passage secret juste derrière.'],
     ['jour', 'Je suis en retard, je suis en retard !'],
     ['jour', 'On se retrouve sous la queue du cheval, comme d’habitude ?'],
     ['nuit', 'Oh, regarde, toutes les fenêtres s’allument !'],
@@ -63,6 +76,10 @@ export const PHRASES = {
     ['abord', 'Salut ! On se connaît ?', 'Hi! Do we know each other?', 'surprise'],
     ['abord', 'Oui, bien sûr, qu’est-ce qu’il y a ?', 'Yes, of course, what is it?', 'joie'],
     ['abord', 'Ça tombe bien, j’avais envie de parler.', 'Good timing, I felt like talking.', 'joie'],
+    ['route', 'Suis-moi, c’est par ici !', 'Follow me, it’s this way!'],
+    ['attends', 'Tu viens ? Je t’attends !', 'Coming? I’m waiting for you!'],
+    ['arrive', 'Et voilà, c’est là ! C’est chouette, non ?', 'And here it is! Nice, isn’t it?'],
+    ['laisse', 'Tant pis, on ira une autre fois !', 'Never mind, some other time!'],
   ],
   conducteur: [
     ['jour', 'Il paraît que ça mord, du côté de la passerelle.'],
@@ -77,6 +94,10 @@ export const PHRASES = {
     ['abord', 'Mouais. C’est à quel sujet ?', 'Hmm. What’s this about?', 'neutre'],
     ['abord', 'Tiens, on me parle, à moi.', 'Well, somebody’s talking to me.', 'surprise'],
     ['abord', 'Vas-y, je t’écoute. J’ai rien d’autre à faire.', 'Go on, I’m listening. I’ve nothing else to do.', 'malice'],
+    ['route', 'Bon, c’est par là. Suis-moi.', 'Right, it’s that way. Follow me.'],
+    ['attends', 'Alors, ça vient ? J’ai pas toute la journée.', 'Well, are you coming? I haven’t got all day.'],
+    ['arrive', 'Voilà. C’est là. Débrouille-toi, maintenant.', 'There. This is it. You’re on your own now.'],
+    ['laisse', 'Il a disparu. Évidemment.', 'Gone. Of course.'],
   ],
   supporter: [
     ['jour', 'Attends, t’as vu la voiture qui vient de passer ?'],
@@ -91,6 +112,10 @@ export const PHRASES = {
     ['abord', 'Ouais, salut ! Ça va ?', 'Yeah, hi! You all right?', 'joie'],
     ['abord', 'Hein ? Pardon, j’écoutais de la musique.', 'Huh? Sorry, I was listening to music.', 'surprise'],
     ['abord', 'Vas-y, dis-moi, je suis en pause.', 'Go ahead, tell me, I’m on a break.', 'joie'],
+    ['route', 'Allez, suis-moi, c’est pas loin !', 'Come on, follow me, it’s not far!'],
+    ['attends', 'Oh, tu dors ou quoi ? Allez, on avance !', 'Hey, are you asleep? Come on, keep moving!'],
+    ['arrive', 'Et voilà, on y est ! Trop facile.', 'There we go! Too easy.'],
+    ['laisse', 'Bon, bah, je t’ai perdu. Salut !', 'Right, I’ve lost you. Bye!'],
   ],
   marchand: [
     ['jour', 'Les quenelles, c’est sauce Nantua, et puis c’est tout !'],
@@ -105,6 +130,10 @@ export const PHRASES = {
     ['abord', 'Bonjour bonjour ! Qu’est-ce que je peux faire pour toi ?', 'Hello, hello! What can I do for you?', 'joie'],
     ['abord', 'Ah, un curieux ! J’aime ça.', 'Ah, somebody curious! I like that.', 'malice'],
     ['abord', 'Oui ? Parle un peu plus fort, avec ce bruit !', 'Yes? Speak up a little, with all this noise!', 'surprise'],
+    ['route', 'Par ici, par ici, suivez le guide !', 'This way, this way, follow the guide!'],
+    ['attends', 'Eh bien, on traîne ? Allez, un petit effort !', 'Dawdling, are we? Come on, one more push!'],
+    ['arrive', 'Et voilà le travail ! C’est ici.', 'Job done! This is the place.'],
+    ['laisse', 'Plus personne derrière moi. Tant pis, j’y retourne.', 'Nobody behind me. Oh well, I’m going back.'],
   ],
   marchande: [
     ['jour', 'Et ne me dis pas que c’est loin, c’est à deux ponts !'],
@@ -119,6 +148,10 @@ export const PHRASES = {
     ['abord', 'Oui, qu’est-ce qu’il te faut ?', 'Yes, what do you need?', 'neutre'],
     ['abord', 'Toi, tu as quelque chose à me demander.', 'You’ve got something to ask me.', 'malice'],
     ['abord', 'Bonjour ! Marche avec moi, on discute. Ou plutôt non, on s’arrête.', 'Hello! Walk with me, we’ll chat. Actually no, let’s stop.', 'joie'],
+    ['route', 'Allez, marche avec moi, c’est par là.', 'Come on, walk with me, it’s this way.'],
+    ['attends', 'Je t’attends au coin, prends ton temps.', 'I’ll wait at the corner, take your time.'],
+    ['arrive', 'Voilà, c’est là. Bonne visite !', 'There, this is it. Enjoy your visit!'],
+    ['laisse', 'Bon, tu m’as semée. Bonne journée quand même !', 'Well, you’ve lost me. Have a good day anyway!'],
   ],
 };
 
