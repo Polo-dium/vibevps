@@ -42,14 +42,14 @@ export function resumer(D) {
     for (const f of [...F].sort((a, b) => b.ms - a.ms).slice(0, 14)) {
       const parts = Object.entries(f.parts ?? {}).filter((p) => p[1] > 4).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => `${n} ${r0(v)}`);
       const g = f.gpu ?? [0, 0, 0], env = [g[0] > 0 && `+${g[0]} shaders`, g[1] > 0 && `+${g[1]} géométries`, g[2] > 0 && `+${g[2]} textures`].filter(Boolean);
-      L.push(`  ${f.h} ${r0(f.ms)} ms · ${f.e}, ${f.m} (${f.x} ; ${f.z}) ${f.v} km/h à ${f.a} m → ${causeDe(f)}${parts.length ? ` | ${parts.join(', ')}` : ''}${env.length ? ` | ${env.join(', ')}` : ''}${f.upd?.length ? ` | ${f.upd.map(([n, v]) => `${n} ${r0(v)}`).join(', ')}` : ''}${f.scripts?.length ? ` | ${f.scripts.join(', ')}` : ''}${f.evts?.length ? ` | ${f.evts.join(', ')}` : ''}`);
+      L.push(`  ${f.h} ${r0(f.ms)} ms · ${f.e}, ${f.m} (${f.x} ; ${f.z}) ${f.v} km/h à ${f.a} m → ${causeDe(f)}${parts.length ? ` | ${parts.join(', ')}` : ''}${env.length ? ` | ${env.join(', ')}` : ''}${f.upd?.length ? ` | ${f.upd.map(([n, v]) => `${n} ${r0(v)}`).join(', ')}` : ''}${f.scripts?.length ? ` | ${f.scripts.join(', ')}` : ''}${f.evts?.length ? ` | ${f.evts.join(', ')}` : ''}${f.dr ? ` | derrière : ${f.dr}` : ''}`);
     }
   }
   // passages lents : ce qui se passait pendant CETTE tranche-là (les images figées les plus anciennes finissent effacées)
   const lents = T.filter((t) => t.d && t.n / t.s < 30).sort((a, b) => a.n / a.s - b.n / b.s).slice(0, 14);
   if (lents.length) {
     L.push('', 'Passages lents (10 s sous 30 images par seconde) :');
-    for (const t of lents) { const d = t.d, u = [d.gpu != null && `carte graphique ${r0(d.gpu)} ms`, `calculs ${r0(t.j)} ms`, `${d.ap} dessins`, d.tri != null && `${virg(d.tri / 1e6)} M triangles`, d.sh > 0 && `+${d.sh} shaders`, d.ge > 0 && `+${d.ge} géométries`, d.te > 0 && `+${d.te} textures`, d.def && `définition ×${virg(d.def, 2)}`, d.tas && `tas ${d.tas} Mo`, d.sv && `page suivante : ${d.sv}`, d.c && `surtout : ${d.c}`].filter(Boolean); L.push(`  ${t.h} ${r0(t.n / t.s)} i/s · ${t.e}, ${t.m} (${t.x0 ?? '?'} ; ${t.z}) ${t.v} km/h à ${t.a} m → ${u.join(', ')}`); }
+    for (const t of lents) { const d = t.d, u = [d.gpu != null && `carte graphique ${r0(d.gpu)} ms`, `calculs ${r0(t.j)} ms`, `${d.ap} dessins`, d.tri != null && `${virg(d.tri / 1e6)} M triangles`, d.sh > 0 && `+${d.sh} shaders`, d.ge > 0 && `+${d.ge} géométries`, d.te > 0 && `+${d.te} textures`, d.def && `définition ×${virg(d.def, 2)}`, d.tas && `tas ${d.tas} Mo`, d.sv && `page suivante : ${d.sv}`, d.dr && `derrière : ${d.dr}`, d.c && `surtout : ${d.c}`].filter(Boolean); L.push(`  ${t.h} ${r0(t.n / t.s)} i/s · ${t.e}, ${t.m} (${t.x0 ?? '?'} ; ${t.z}) ${t.v} km/h à ${t.a} m → ${u.join(', ')}`); }
   }
   if (D.coupures?.length) L.push('', '⚠️ Page arrêtée sans prévenir (mémoire ?) :', ...D.coupures.map((c) => `  ${c.h} · ${c.e}, ${c.m} (${c.x} ; ${c.z})${c.tas ? `, tas ${c.tas} Mo` : ''}`));
   L.push('', 'Déroulé (10 s par case, images par seconde ; * = image figée) :');
@@ -68,6 +68,8 @@ export function createBoiteNoire({ ctx, controls, renderer, quality, state, gpu,
   // ce que le navigateur sait des longues tâches, page cachée comprise
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.attribution?.[0]?.containerType === 'iframe' || e.name === 'same-origin-descendant' || e.name === 'same-origin-ancestor' || e.name === 'same-origin') page = Math.max(page, e.duration); }).observe({ type: 'longtask' }); } catch { /* absent */ }
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (e.duration < 90) continue; const s = [...(e.scripts ?? [])].sort((a, b) => b.duration - a.duration).filter((q) => q.duration > 25).slice(0, 2).map((q) => `${(q.sourceURL ?? '').split('/').pop().split('?')[0] || q.invokerType}:${q.sourceCharPosition ?? ''} ${r0(q.duration)}${q.windowAttribution && q.windowAttribution !== 'self' ? ' (autre page)' : ''}`); const f = D.figees.at(-1); if (f && s.length && Math.abs(f.fin - (e.startTime + e.duration)) < 400) f.scripts = s; } }).observe({ type: 'long-animation-frame' }); } catch { /* absent */ }
+  // CE QUE FAIT LA PAGE CACHÉE : elle le dit à chaque étape (cadre.js ; elle vit parfois dans un autre processus) ; noté sur chaque image figée du monde visible
+  let derriere = null; try { new BroadcastChannel('lyon-attente').onmessage = (m) => { derriere = m.data || null; }; } catch { /* absent */ }
   document.addEventListener('visibilitychange', () => { cache = true; });
   addEventListener('pagehide', () => { ranger(); ecrire(VIE, { fini: 1, t: Date.now() }); });
   const sondes = () => ({ alpes: ctx.alpes?.etat, 'carreaux des Alpes': ctx.alpes?.stats ? ctx.alpes.prets : 0, 'pays de Lyon': ctx.couronne?.etat, 'Monts d’Or': ctx.orDansLyon?.etat, définition: definition?.(), palier: quality.label, 'monde suivant isolé': ctx.versChamonix?.isole, 'page suivante': suivante?.() ?? null });
@@ -90,7 +92,7 @@ export function createBoiteNoire({ ctx, controls, renderer, quality, state, gpu,
       const S = sondes(); if (dejaVu) for (const k in S) if (S[k] !== dejaVu[k]) evts.push([t, `${k} : ${S[k] ?? 'non'}`]); dejaVu = S; while (evts.length && t - evts[0][0] > 1500) evts.shift();
       if (ms > seuilFige(med) && t > 12000) {
         nf++; const m = performance.memory ? performance.memory.usedJSHeapSize / 1e6 : 0;
-        const f = { ...ou(), ms, js, fin: t, parts, upd: gros.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q, v]) => [nommer(q), v]), gpu: [P - gp[0], G - gp[1], X - gp[2]], evts: evts.map((e) => e[1]).slice(-4), page: page > ms * 0.5 && js < ms * 0.4 ? r0(page) : 0, tas: tas ? r0(m - tas) : 0 };
+        const f = { ...ou(), ms, js, fin: t, parts, upd: gros.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q, v]) => [nommer(q), v]), gpu: [P - gp[0], G - gp[1], X - gp[2]], evts: evts.map((e) => e[1]).slice(-4), dr: derriere, page: page > ms * 0.5 && js < ms * 0.4 ? r0(page) : 0, tas: tas ? r0(m - tas) : 0 };
         const c0 = causeDe(f); causes[c0] = (causes[c0] ?? 0) + ms;
         // la tâche longue d'une autre page n'est connue qu'après coup
         page = 0; setTimeout(() => { if (page > f.ms * 0.4 && f.js < f.ms * 0.5) f.page = r0(page); }, 120);
@@ -101,7 +103,7 @@ export function createBoiteNoire({ ctx, controls, renderer, quality, state, gpu,
       if (t - t0 > TRANCHE && dts.length) {
         const s = [...dts].sort((a, b) => a - b); med = s[s.length >> 1];
         const lent = (dts.length / (t - t0)) * 1000 < 30, tg = [...gpus].sort((a, b) => a - b); // (le détail n'est gardé que pour les passages lents)
-        const d = lent ? { ap, tri: tri || null, gpu: tg.length ? tg[tg.length >> 1] : null, sh: sommes[0], ge: sommes[1], te: sommes[2], tas: performance.memory ? r0(performance.memory.usedJSHeapSize / 1e6) : 0, def: definition?.(), sv: suivante?.() ?? null, c: Object.entries(causes).sort((a, b) => b[1] - a[1])[0]?.[0] } : undefined, O = ou();
+        const d = lent ? { ap, tri: tri || null, gpu: tg.length ? tg[tg.length >> 1] : null, sh: sommes[0], ge: sommes[1], te: sommes[2], tas: performance.memory ? r0(performance.memory.usedJSHeapSize / 1e6) : 0, def: definition?.(), sv: suivante?.() ?? null, dr: derriere, c: Object.entries(causes).sort((a, b) => b[1] - a[1])[0]?.[0] } : undefined, O = ou();
         gpus = []; sommes = [0, 0, 0]; ap = tri = 0; causes = {};
         if (t0) D.tranches.push({ ...O, x0: O.x, d, s: (t - t0) / 1000, n: dts.length, p: s[Math.floor(s.length * 0.95)], x: s.at(-1), j: jss.reduce((a, b) => a + b, 0) / jss.length, f: nf });
         dts = []; jss = []; nf = 0; t0 = t; if (D.tranches.length > GARDE + 10) D.tranches.splice(0, 10);

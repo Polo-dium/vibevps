@@ -31,6 +31,9 @@ export function createVersChamonix(ctx, { controls, camera }) {
   const avion = () => { const v = controls.vehicle; return v?.plane && !v.remoteControl ? v : null; };
 
   // page chargée cachée : les Alpes d'abord, sinon l'échange se verrait
+  // Cachée, la page attend LÀ OÙ ELLE SERA VUE : en l'air, à l'est, face à Lyon (ou face aux montagnes). Au milieu de la ville, elle envoyait à la
+  // carte graphique tout un quartier que l'avion ne verrait pas.
+  if (parCiel && cadre.enAttente) { const A = monde === 'lyon' ? [42000, 6000, 3200, 1.5] : null; if (A) ctx.updatables.push(() => { if (cadre.entre) return; controls.position.set(A[0], A[1], A[2]); controls.vitesse?.set(0, 0, 0); controls.setLook(A[3], 0); }); }
   if (parCiel) { ctx.alpes.charger(); if (monde === 'lyon' && ctx.couronne && cadre.enAttente) ctx.alpes.charger().then(() => ctx.couronne.prevenir()); // (le pays autour de Lyon : ses fichiers seulement. Le bâtir ici, deux mondes en mémoire, faisait tuer la page)
     const chaud = V.chaud = cadre.enAttente ? chaufferEngin() : null; ctx.attendrePret = () => ['repos', 'charge'].includes(ctx.alpes.etat) || (chaud && !chaud.fini); }
   /** L'ENGIN AUSSI (30/12/2026, boîte noire : 0,8 s figée en arrivant, l'avion découvrait ses textures devant le joueur) : le même modèle est

@@ -57,7 +57,7 @@ export async function compilerObjets(renderer, objs, camera, scene, maxMs = 3000
     for (let i = 0; i < objs.length; i += 6) {
       const prev = renderer.getRenderTarget(); renderer.setRenderTarget(cible);
       try { compilerLot(renderer, objs.slice(i, i + 6), camera, scene, progs); } finally { renderer.setRenderTarget(prev); }
-      await attendrePrets(renderer, progs, 1500); progs.clear(); await souffler();
+      const t0 = performance.now(); await attendrePrets(renderer, progs, 1500); progs.clear(); await souffler(); await new Promise((ok) => { setTimeout(ok, Math.min(250, 12 + (performance.now() - t0) * 0.7)); }); // (puis le tour de l'autre page)
     }
     return;
   }
