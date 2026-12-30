@@ -5,7 +5,7 @@ import { PASSANTS, passantAuRang, personne } from '../../../shared/passants.js';
 import { PHRASES, tirer } from '../../../shared/passants-textes.js';
 import { ordre, lieuxProches } from '../../../shared/claude-tel.js';
 import { A_PIED } from '../../../shared/promesses.js';
-import { solLibre } from '../ui/arrivee.js';
+import { solLibre } from './solLibre.js';
 import { createMarche, tourner } from './marche.js';
 import { donnerVisage, visageDe } from './visages.js';
 import { roadHalf } from './roadfit.js';
@@ -310,10 +310,10 @@ export function createPassersby(ctx, data) {
   const loin = (q) => { const m = ctx.playerPos(); return Math.hypot(q.x - m.x, q.z - m.z); };
   const troupeDe = (p) => (p.scene ? p.scene.members : duoDe(p));
   const peutMarcher = (p) => !!p.h.group.visible && !ctx.isDriving?.() && !ctx.ville;
+  const montrer = (q) => ctx.telephone?.montrerLieu({ id: q.id, nom: q.nom, x: q.x, z: q.z, label: `${q.emoji ?? '📍'} ${q.nom}`, m: loin(q) });
   function gestes(p, nom) {
     let attente = null;
-    const montrer = (q) => ctx.telephone?.montrerLieu({ id: q.id, nom: q.nom, x: q.x, z: q.z, label: `${q.emoji ?? '📍'} ${q.nom}`, m: loin(q) });
-    const faire = (g) => { attente = null; if (g.a === 'gps') montrer(g.lieu); else { ctx.finCauserie?.(); emmener(p, g.lieu); } };
+    const faire = (g) => { attente = null; if (g.a === 'gps') montrer(g.lieu); else { ctx.finCauserie?.(); if (!emmener(p, g.lieu)) montrer(g.lieu); } }; // (pas de vrai chemin à pied : le téléphone)
     return {
       scene: () => { const m = ctx.playerPos(); return { lieux: lieuxProches(ctx.pois, m.x, m.z, 24), marche: peutMarcher(p) }; },
       proposer: (g) => {
@@ -328,14 +328,18 @@ export function createPassersby(ctx, data) {
       },
     };
   }
+  /** il part devant ; faux s'il n'y a pas de vrai chemin (un passage muré dans le jeu) */
   function emmener(p, lieu) {
     if (mene) finirMenee(true);
-    const c = p.h.group.position, q = solLibre(ctx, lieu.x, lieu.z, 3), troupe = troupeDe(p).filter((m) => m.h.group.visible && !m.fled);
+    const c = p.h.group.position, but = solLibre(ctx, lieu.x, lieu.z, 3), pres = (x, z) => Math.hypot(x - lieu.x, z - lieu.z) <= 30; // (« on y est » à cinquante mètres, non)
+    const essais = []; if (pres(but.x, but.z)) essais.push(() => marche.tracer(c.x, c.z, but.x, but.z));
+    essais.push(() => { const r = ctx.guide?.chemin?.(c.x, c.z, lieu.x, lieu.z)?.slice(0, -1); return r?.length && pres(...r.at(-1)) ? marche.tracer(c.x, c.z, ...r.at(-1)) : null; }, () => { const r = ctx.guide?.chemin?.(c.x, c.z, lieu.x, lieu.z)?.slice(0, -1); return r?.length && pres(...r.at(-1)) ? [[c.x, c.z], ...r] : null; }); // (jusqu'à la rue la plus proche)
+    let route0 = null; for (const f of essais) { const r = f(); if (r && marche.faisable(r, c.y)) { route0 = r; break; } } if (!route0) return false;
+    const troupe = troupeDe(p).filter((m) => m.h.group.visible && !m.fled);
     if (parle === p) relacher();
-    mene = { p, troupe, lieu, route: null, idx: 0, pause: 0, perdu: 0, bloque: 0, fin: 0, dit: 6, la: false, jx: null, jz: 0, vj: 0 };
-    mene.route = marche.tracer(c.x, c.z, q.x, q.z);
+    mene = { p, troupe, lieu, route: route0, idx: 0, pause: 0, perdu: 0, sans: 0, bloque: 0, fin: 0, dit: 6, la: false, jx: null, jz: 0, vj: 0 };
     troupe.forEach((m, i) => { m.hold = false; m.cote = i % 2 ? -1 : 1; m.h.setProp?.(null); m.h.talk?.(false); m.h.group.userData.clip = null; if (m.scene) m.scene.life = 1e9; });
-    dire(p, 'route');
+    dire(p, 'route'); return true;
   }
   /** la promenade est finie : ils reprennent leur vie là où ils sont */
   function finirMenee(muet) {
@@ -356,6 +360,8 @@ export function createPassersby(ctx, data) {
     const [tx, tz] = R[M.idx], d = Math.hypot(tx - p.x, tz - p.z) || 1, nx = -(tz - p.z) / d, nz = (tx - p.x) / d, v = Math.max(1.9, Math.min(4.6, M.vj * 0.98)) * (dj < 4 ? 1.12 : 1), x0 = p.x, z0 = p.z;
     M.troupe.forEach((m, i) => { m.h.group.userData.clip = null; const k = m === M.p ? 0 : i % 2 ? 0.9 : -0.9; marche.aller(m, tx + nx * k, tz + nz * k, v, dt); });
     if (M.idx === R.length - 1 && d < 2.6) { M.la = true; poser(0); dire(M.p, 'arrive'); return; }
+    // piétine sans approcher (un obstacle arrivé depuis) : il montre la fin du chemin sur le téléphone
+    const cle = M.idx * 1e4 - d; if (cle > (M.cle ?? -1e9) + 0.3) { M.cle = cle; M.sans = 0; } else if ((M.sans += dt) > 7) { const l = M.lieu; finirMenee(true); montrer(l); return; }
     M.bloque = Math.hypot(p.x - x0, p.z - z0) < v * dt * 0.3 ? M.bloque + dt : Math.max(0, M.bloque - dt);
     if (M.bloque > 2.5) { M.bloque = 0; if (M.idx < R.length - 1) M.idx++; const [x, z] = R[M.idx]; if (!marche.mur(x, z, p.y)) M.troupe.forEach((m, i) => m.h.group.position.set(x + i * 0.6, marche.sol(x, z, p.y), z)); }
     poser(v);

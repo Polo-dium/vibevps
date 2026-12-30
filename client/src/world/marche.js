@@ -34,5 +34,16 @@ export function createMarche(ctx, hauteur) {
   function tendre(P) { const L = [P[0]]; for (let i = 0; i < P.length - 1;) { let j = i + 1; for (let k = Math.min(P.length - 1, i + 60); k > j; k--) if (Math.hypot(P[k][0] - P[i][0], P[k][1] - P[i][1]) < 90 && degage(...P[i], ...P[k])) { j = k; break; } L.push(P[j]); i = j; } return L; }
   /** tracé [[x, z], …] : par la place si c'est tout près, sinon par les rues du guidage */
   const tracer = (ax, az, bx, bz) => { const P = (Math.hypot(bx - ax, bz - az) < 230 && parLaPlace(ax, az, bx, bz)) || ctx.guide?.chemin?.(ax, az, bx, bz) || [[bx, bz]]; return tendre([[ax, az], ...P]); };
-  return { sol, mur, aller, tracer };
+  /** ce tracé se marche-t-il vraiment ? Joué d'avance, sans personne, au même pas (le graphe des rues passe parfois sous un
+   *  immeuble muré). Rend le tracé débarrassé des points inutiles, ou null. */
+  function faisable(R, y) {
+    const position = { x: R[0][0], y, z: R[0][1] }, d = { h: { group: { position, rotation: { y: 0 } } }, cote: 1, v: 0 }; let i = 0, mieux = 1e9, sans = 0, long = 0; const L = R.reduce((s, q, k) => (k ? s + Math.hypot(q[0] - R[k - 1][0], q[1] - R[k - 1][1]) : 0), 0);
+    for (let n = 0; n < 9000; n++) {
+      while (i < R.length - 1 && Math.hypot(R[i][0] - position.x, R[i][1] - position.z) < 2.2) { i++; mieux = 1e9; sans = 0; }
+      const l = Math.hypot(R[i][0] - position.x, R[i][1] - position.z); if (i === R.length - 1 && l < 2.6) return true; if (l < mieux - 0.05) { mieux = l; sans = 0; } else if (++sans > 60) return false; // (neuf mètres de détour sans approcher : coincé)
+      aller(d, R[i][0], R[i][1], 3, 0.05); long += 0.15; if (long > L * 1.8 + 30) return false;
+    }
+    return false;
+  }
+  return { sol, mur, aller, tracer, faisable };
 }
