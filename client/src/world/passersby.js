@@ -3,6 +3,10 @@ import { EN, tr } from '../i18n.js';
 import { audio } from '../audio.js';
 import { PASSANTS, passantAuRang, personne } from '../../../shared/passants.js';
 import { PHRASES, tirer } from '../../../shared/passants-textes.js';
+import { ordre, lieuxProches } from '../../../shared/claude-tel.js';
+import { A_PIED } from '../../../shared/promesses.js';
+import { solLibre } from '../ui/arrivee.js';
+import { createMarche, tourner } from './marche.js';
 import { donnerVisage, visageDe } from './visages.js';
 import { roadHalf } from './roadfit.js';
 import { buildHuman } from './human.js';
@@ -38,6 +42,10 @@ import { CROWD, CROWD_PLUS, preloadAvatars, buildAvatar, avatarsEnabled } from '
 // on peut aborder N'IMPORTE LEQUEL (E) : il s'arrête, se tourne, et la causette
 // passe par ui/talk.js comme avec un PNJ (micro, IA, même voix que ses petites
 // phrases). Qui il est : shared/passants.js, d'après son avatar.
+//
+// ILS TIENNENT PAROLE (30/12/2026, Polo : « un PNJ m'a proposé d'aller voir les secrets des traboules, mais ça menait à
+// rien ») : un passant qui propose un endroit y va VRAIMENT, à pied devant toi (moins de 450 m), ou pose le chemin sur
+// ton téléphone ; jamais un lieu qui n'existe pas (shared/promesses.js). Il attend si on traîne, dit son mot en arrivant.
 //
 // Trottoirs : les rues OSM décalées de part et d'autre (demi-largeur +
 // 1,2 m), découpées en tronçons rangés dans une grille de 40 m.
@@ -276,6 +284,7 @@ export function createPassersby(ctx, data) {
   ctx.interactables?.push(abord);
   function aborder() {
     if (parle) { ctx.finCauserie?.(); relacher(); return; } // E de nouveau : au revoir
+    if (cible && mene?.troupe.includes(cible)) { finirMenee(); return; } // (il t'emmenait : il te lâche)
     const p = cible;
     if (!p) return;
     const id0 = qui(p), { id, nom } = moi(p), c = PASSANTS[id0];
@@ -285,7 +294,7 @@ export function createPassersby(ctx, data) {
     if (p.prop) p.h.setProp?.(null); // il raccroche
     ctx.visages[id] = p.h.isAvatar ? visages[id0] : undefined; // (sculpté : pas de visage articulé)
     const ouvert = ctx.talkTo?.(id, {
-      title: nom, emoji: '💬', passant: true, timbre: c.voix, fin: relacher,
+      title: nom, emoji: '💬', passant: true, timbre: c.voix, fin: relacher, ...gestes(p, nom),
       salut: () => { const { l, fichier } = phrase(p, 'abord'); return { texte: EN ? l[2] : l[1], voix: EN ? null : fichier, mine: l[3] }; },
       fallback: () => tr(phrase(p, 'jour').l[1]),
     });
@@ -293,6 +302,63 @@ export function createPassersby(ctx, data) {
     // pas de causette possible (IA coupée, moins de 16 ans) : une phrase, et il repart
     dire(p, Math.random() < 0.5 ? 'abord' : 'jour');
     for (const q of duoDe(p)) q.holdT = 5;
+  }
+  // --- Il tient parole : à pied devant toi, ou sur ton téléphone -------------
+  let mene = null; // { p, troupe, route, idx, but, pause, perdu, bloque, fin, dit, la }
+  const marche = createMarche(ctx, () => mene?.p.h.group.position.y ?? ctx.playerPos()?.y ?? 0);
+  const lieuNomme = (nom) => (ctx.pois ?? []).find((q) => q.nom === nom && !q.secret);
+  const loin = (q) => { const m = ctx.playerPos(); return Math.hypot(q.x - m.x, q.z - m.z); };
+  const troupeDe = (p) => (p.scene ? p.scene.members : duoDe(p));
+  const peutMarcher = (p) => !!p.h.group.visible && !ctx.isDriving?.() && !ctx.ville;
+  function gestes(p, nom) {
+    let attente = null;
+    const montrer = (q) => ctx.telephone?.montrerLieu({ id: q.id, nom: q.nom, x: q.x, z: q.z, label: `${q.emoji ?? '📍'} ${q.nom}`, m: loin(q) });
+    const faire = (g) => { attente = null; if (g.a === 'gps') montrer(g.lieu); else { ctx.finCauserie?.(); emmener(p, g.lieu); } };
+    return {
+      scene: () => { const m = ctx.playerPos(); return { lieux: lieuxProches(ctx.pois, m.x, m.z, 24), marche: peutMarcher(p) }; },
+      proposer: (g) => {
+        const lieu = lieuNomme(g.nom); if (!lieu) return null; attente = { a: g.a, lieu };
+        return { label: g.a === 'emmene' ? (EN ? `🚶 Follow ${nom}: ${lieu.nom}` : `🚶 Suivre ${nom} : ${lieu.nom}`) : EN ? `🧭 Show me the way: ${lieu.nom}` : `🧭 Me montrer le chemin : ${lieu.nom}`, run: () => faire({ a: g.a, lieu }) };
+      },
+      // « oui », ou « emmène-moi à la Tour Rose » : reconnu sans modèle de langue
+      demande: (t) => {
+        const a = attente, o = ordre(t, ctx.pois ?? [], a && { a: 'oui' }); attente = null; if (o?.a === 'oui') return () => faire(a);
+        if (o?.a === 'gps' && /emm[eè]n|am[eè]n|accompagn|suis|suivre|take me|lead|walk/i.test(t) && peutMarcher(p) && loin(o.lieu) <= A_PIED) return () => faire({ a: 'emmene', lieu: o.lieu });
+        return null;
+      },
+    };
+  }
+  function emmener(p, lieu) {
+    if (mene) finirMenee(true);
+    const c = p.h.group.position, q = solLibre(ctx, lieu.x, lieu.z, 3), troupe = troupeDe(p).filter((m) => m.h.group.visible && !m.fled);
+    if (parle === p) relacher();
+    mene = { p, troupe, lieu, route: null, idx: 0, pause: 0, perdu: 0, bloque: 0, fin: 0, dit: 6, la: false, jx: null, jz: 0, vj: 0 };
+    mene.route = marche.tracer(c.x, c.z, q.x, q.z);
+    troupe.forEach((m, i) => { m.hold = false; m.cote = i % 2 ? -1 : 1; m.h.setProp?.(null); m.h.talk?.(false); m.h.group.userData.clip = null; if (m.scene) m.scene.life = 1e9; });
+    dire(p, 'route');
+  }
+  /** la promenade est finie : ils reprennent leur vie là où ils sont */
+  function finirMenee(muet) {
+    const M = mene; if (!M) return; if (!muet && !M.la) dire(M.p, 'laisse'); mene = null;
+    for (const m of M.troupe) { m.h.group.userData.clip = null; if (m.scene) { const sc = m.scene, g = M.p.h.group.position; sc.life = 9; sc.x = g.x; sc.z = g.z; m.yaw = m.h.group.rotation.y; sc.yaw = M.p.h.group.rotation.y; sc.now = 'look'; m.prop = false; } else m.seg = null; }
+  }
+  function mener(dt, player) {
+    const M = mene, g = M.p.h.group, dj = Math.hypot(player.x - g.position.x, player.z - g.position.z);
+    if (M.jx != null && dt > 0) M.vj += (Math.min(8, Math.hypot(player.x - M.jx, player.z - M.jz) / dt) - M.vj) * Math.min(1, dt * 3); M.jx = player.x; M.jz = player.z;
+    const poser = (v) => { for (const m of M.troupe) { const q = m.h.group; q.visible = true; q.userData.baseY = q.position.y; q.userData.far = dj > 40; m.phase += dt * (v ? 1.6 + v * 1.6 : 1); m.h.animate(m.phase, v * 2.6); } };
+    if (M.troupe.some((m) => m.flee > 0 || m.fled) || ctx.inHiFi || dj > 160) { finirMenee(true); return; }
+    if (M.la) { for (const m of M.troupe) { tourner(m.h.group, player.x, player.z, dt, 4); m.h.group.userData.clip = 'look'; } poser(0); if ((M.fin += dt) > 7 && (dj > 9 || M.fin > 25)) finirMenee(true); return; }
+    if (dj > 60) { if ((M.perdu += dt) > 8) { finirMenee(); return; } } else M.perdu = 0;
+    M.pause = Math.max(0, M.pause - dt); M.dit -= dt;
+    if (dj > (M.pause ? 5 : 13)) { if (!M.pause && M.dit < 0) { M.dit = 14; dire(M.p, 'attends'); } M.pause = Math.max(M.pause, 0.5); }
+    if (M.pause > 0) { for (const m of M.troupe) { tourner(m.h.group, player.x, player.z, dt); m.h.group.userData.clip = 'wait'; } poser(0); return; }
+    const R = M.route, p = g.position; while (M.idx < R.length - 1 && Math.hypot(R[M.idx][0] - p.x, R[M.idx][1] - p.z) < 2.2) M.idx++;
+    const [tx, tz] = R[M.idx], d = Math.hypot(tx - p.x, tz - p.z) || 1, nx = -(tz - p.z) / d, nz = (tx - p.x) / d, v = Math.max(1.9, Math.min(4.6, M.vj * 0.98)) * (dj < 4 ? 1.12 : 1), x0 = p.x, z0 = p.z;
+    M.troupe.forEach((m, i) => { m.h.group.userData.clip = null; const k = m === M.p ? 0 : i % 2 ? 0.9 : -0.9; marche.aller(m, tx + nx * k, tz + nz * k, v, dt); });
+    if (M.idx === R.length - 1 && d < 2.6) { M.la = true; poser(0); dire(M.p, 'arrive'); return; }
+    M.bloque = Math.hypot(p.x - x0, p.z - z0) < v * dt * 0.3 ? M.bloque + dt : Math.max(0, M.bloque - dt);
+    if (M.bloque > 2.5) { M.bloque = 0; if (M.idx < R.length - 1) M.idx++; const [x, z] = R[M.idx]; if (!marche.mur(x, z, p.y)) M.troupe.forEach((m, i) => m.h.group.position.set(x + i * 0.6, marche.sol(x, z, p.y), z)); }
+    poser(v);
   }
   function relacher() {
     const p = parle;
@@ -340,7 +406,7 @@ export function createPassersby(ctx, data) {
     if (!cible) return;
     const g = cible.h.group.position, { id, nom } = moi(cible);
     abord.x = g.x; abord.z = g.z; abord.y = g.y + 1.2; // (sous le visage, qu’on le voie parler)
-    abord.label = parle ? `Dire au revoir à ${nom}` : connus.has(id) ? `Parler à ${nom}` : /female/.test(id) ? 'Parler à la passante' : 'Parler au passant';
+    abord.label = mene?.troupe.includes(cible) ? `Laisser ${nom}` : parle ? `Dire au revoir à ${nom}` : connus.has(id) ? `Parler à ${nom}` : /female/.test(id) ? 'Parler à la passante' : 'Parler au passant';
   }
 
   const look = new THREE.Vector3();
@@ -445,6 +511,7 @@ export function createPassersby(ctx, data) {
   }
   function updateScenes(dt, player, camDir, first) {
     for (const sc of scenes) {
+      if (mene?.troupe.some((m) => m.scene === sc)) continue; // (ils marchent devant le joueur)
       const dx = sc.x - player.x, dz = sc.z - player.z, dist = Math.hypot(dx, dz);
       const tenu = sc.members.some((m) => m.hold);
       if (!tenu) sc.life -= dt;
@@ -560,10 +627,12 @@ export function createPassersby(ctx, data) {
     if (cam) cam.getWorldDirection(fwd);
     esquiver();
     viser(player);
+    if (mene) mener(Math.min(dt, 0.1), player);
     if (segs.length) updateScenes(dt, player, fwd, !started);
     for (const p of people) {
       // membre d'une scène : géré par elle, sauf s'il s'enfuit
       if (p.scene && !p.fled) continue;
+      if (mene?.troupe.includes(p)) continue;
       if (p.hold) { tenir(p, dt, player); continue; }
       // duo : le second marche à côté du premier
       if (p.buddy) {
@@ -647,11 +716,12 @@ export function createPassersby(ctx, data) {
       }
       if (best) {
         dernier = best;
-        dire(best, rainAmount() > 0.3 && Math.random() < 0.6 ? 'pluie' : (ctx.env?.daylight ?? 1) < 0.35 ? 'nuit' : 'jour');
+        const passage = qui(best) && PASSANTS[qui(best)].voix === 'guide' && (ctx.pois ?? []).some((q) => /^traboule-/.test(q.id) && loin(q) < 160); // (« un passage secret juste derrière » : seulement s'il y en a un)
+        dire(best, passage && Math.random() < 0.6 ? 'traboule' : rainAmount() > 0.3 && Math.random() < 0.6 ? 'pluie' : (ctx.env?.daylight ?? 1) < 0.35 ? 'nuit' : 'jour');
       }
     }
   });
   // `trottoirs` : les tronçons { a, b, len, n } entre deux distances d'un point (la ronde de police, policeQuartier.js)
-  ctx.passersby = { trottoirs: (x, z, r0, r1) => nearbySegs(x, z, r0, r1), people, scenes, dire, qui, recycler: (p) => { p.seg = null; if (!p.scene) p.h.group.visible = false; }, get parle() { return parle; } };
+  ctx.passersby = { trottoirs: (x, z, r0, r1) => nearbySegs(x, z, r0, r1), people, scenes, dire, qui, recycler: (p) => { p.seg = null; if (!p.scene) p.h.group.visible = false; }, get parle() { return parle; }, emmener, get mene() { return mene; } };
   return { people };
 }

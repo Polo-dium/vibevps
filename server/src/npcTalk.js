@@ -16,6 +16,7 @@ import { consigneHeure } from '../../shared/horloge.js';
 import { consigneTable } from '../../shared/repas-regles.js';
 import { consigneMicro, phraseMicro } from '../../shared/micro.js';
 import { consigneGestes, lireGeste, lireLieux } from '../../shared/claude-tel.js';
+import { consigneVrai, lireVrai, tenir } from '../../shared/promesses.js';
 
 // Phrases de repli quand l'entrée ou la sortie est bloquée par le filtre
 const DODGE = [
@@ -365,9 +366,9 @@ export async function npcTalk(player, npc, message, scene = {}) {
   // il cherche un endroit : le client l'a trouvé, le passant pose le point sur le téléphone du joueur (ui/telephone.js)
   const L = persona.passant && scene.lieu && typeof scene.lieu.nom === 'string' ? { nom: scene.lieu.nom.replace(/[«»\s]+/g, ' ').trim().slice(0, 60), m: Math.round(Number(scene.lieu.m) / 50) * 50 } : null;
   const pointe = L?.nom && !blocked(L.nom) && L.m >= 0 && L.m < 200000 ? persona.telephone ? `\nIl t'a demandé « ${L.nom} » : c'est FAIT, le GPS vient de démarrer vers ce lieu. Dis-le en une phrase, avec un mot sur l'endroit si tu le connais. Pas d'étiquette de geste cette fois.` : `\nLe joueur cherche « ${L.nom} » : il te tend son téléphone, tu fais glisser la carte et tu poses le point GPS dessus, à ${L.m >= 1000 ? `${(L.m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.max(50, L.m)} m`} d'ici. Dis-le en une ou deux phrases courtes, sans inventer de trajet ni de rue.` : '';
-  const lieux = persona.telephone ? lireLieux(scene.lieux).filter((p) => !blocked(p.nom)) : [];
+  const lieux = lireLieux(scene.lieux).filter((p) => !blocked(p.nom)).slice(0, persona.telephone ? undefined : 24), marche = !!persona.passant && !persona.telephone && !persona.duo && scene.marche === true;
   // (ce qui ne bouge pas d'abord ; l'heure change chaque minute)
-  const system = `${persona.telephone ? '' : `${MONDE}\n\n`}${persona.role}${ficheAide(persona, scene)}\n\n${persona.regles ?? REGLES}${ficheTel(persona, scene, lieux)}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${persona.duo ? '\nVous êtes deux : deux à quatre lignes en tout, chacune commençant par « R: » ou « S: », rien d’autre.' : ''}${mission}${pointe}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
+  const system = `${persona.telephone ? '' : `${MONDE}\n\n`}${persona.role}${ficheAide(persona, scene)}\n\n${persona.regles ?? REGLES}${ficheTel(persona, scene, lieux)}${persona.telephone || persona.duo ? '' : `\n\n${consigneVrai(L ? [] : lieux, marche)}`}\n\nEn ce moment, ${moment}. Le joueur qui te parle s'appelle ${player.name}.${persona.duo ? '\nVous êtes deux : deux à quatre lignes en tout, chacune commençant par « R: » ou « S: », rien d’autre.' : ''}${mission}${pointe}${goneContext(player.id, npc)}${npc === 'patron' ? consigneTable(scene.table) : ''}\n\n${consigneHeure(now, scene.lang)}${scene.micro ? `\n\n${consigneMicro()}` : ''}${scene.lang === 'en' ? EN_RULE : ''}${scene.visage ? `\n\n${REGLE_EMOTIONS}` : ''}`;
 
   let res;
   try {
@@ -397,6 +398,7 @@ export async function npcTalk(player, npc, message, scene = {}) {
   }
   if (scene.visage) ({ texte: reply, emotions } = lireEmotions(reply)); // AVANT le filtre, l'affichage et la voix
   let geste = null; if (persona.telephone) ({ texte: reply, geste } = lireGeste(reply, L ? [] : lieux)); // (un geste proposé, jamais lu à voix haute)
+  else ({ texte: reply, geste } = tenir(lireVrai(reply, L ? [] : lieux, marche), L ? [] : lieux, marche, scene.lang === 'en')); // (jamais une promesse en l'air : shared/promesses.js)
   reply = reply.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   if (res.stop_reason === 'refusal' || !reply) {
     reply = persona.telephone ? dodge(scene.lang, true) : scene.lang === 'en'

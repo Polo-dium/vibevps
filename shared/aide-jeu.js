@@ -66,6 +66,8 @@ export function lieuCite(texte, pois = []) {
     const mots = aplatir(p.nom).split(' ').filter((m) => m.length > 3 && !VIDES.has(m)), n = mots.filter((m) => t.includes(` ${m} `)).reduce((s, m) => s + m.length, 0), k = mots.length ? n / mots.join('').length : 0;
     if (n >= 5 && n + k * 4 > score) { score = n + k * 4; mieux = p; }
   }
-  return mieux;
+  // (« la Tour Rose » : aucun mot fort, mais deux mots du nom à la suite)
+  return mieux ?? pois.find((p) => { const m = aplatir(p.nom).split(' ').filter(Boolean); return m.some((a, i) => i + 1 < m.length && a.length > 2 && m[i + 1].length > 3 && !OUTILS.has(a) && !(VIDES.has(a) && VIDES.has(m[i + 1])) && t.includes(` ${a} ${m[i + 1]} `)); }) ?? null;
 }
+const OUTILS = new Set(['les', 'des', 'aux', 'une', 'sur', 'the', 'avec', 'dans', 'pour', 'sous', 'par']);
 const VIDES = new Set(['place', 'salle', 'pont', 'quai', 'rue', 'mur', 'lyon', 'tour', 'parc', 'gare', 'avec', 'dans', 'pour', 'sous', 'grand', 'grande', 'petit', 'jeux', 'coin']);
