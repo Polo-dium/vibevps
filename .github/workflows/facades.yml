@@ -1,0 +1,24 @@
+# Vraies couleurs des façades de Lyon : photomaillage 3D 2023 de la Métropole (3D Tiles, photos aériennes à 5,5 cm) → tools/facades/.
+# Résultat sur la branche `facades-data`, recopié dans client/public/ après contrôle. Licence Ouverte 2.0, « Métropole de Lyon ».
+name: Façades de Lyon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/passants-voitures-ville]
+    paths: [tools/facades/**, .github/workflows/facades.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  facades:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sonde
+        run: python3 tools/facades/sonde.py
