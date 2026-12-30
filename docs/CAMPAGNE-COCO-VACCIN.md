@@ -24,25 +24,26 @@ Dans la forêt parallèle, la grotte monte derrière la cascade. Une pointe de r
 
 La grande serre du parc de la Tête d’Or reste un lieu de promenade accessible à tous, même après la campagne. Prévoir des allées entre les collections, des points de vue sous la verrière et des botanistes disponibles pour parler des plantes visibles, de la conservation des espèces menacées et du travail de recherche. Appuyer les réponses de visite sur des fiches vérifiées. Séparer ces faits du sous-sol et de l’herbier de la quête, entièrement fictifs.
 
-### Une porte pour une seule personne
+### Une graine par personne, en solo ou en coop
 
 Montrer la graine à la botaniste déclenche sa réaction. « Attends… Où est-ce que tu as trouvé ça ? Viens, il faut que je te montre quelque chose. » Elle seule déverrouille une trappe donnant sur un escalier de service. Le joueur peut encore choisir de rester dans la serre.
 
-- Seul le porteur entre, même en groupe. Le serveur vérifie la proximité, la graine et l’étape de quête au moment du passage. Une invitation de groupe ne donne aucun droit d’entrée.
-- Proposition pour les curieux qui suivent le porteur de près — de leur côté la trappe reste fermée et solide. En interagissant, ils entendent « Désolée, c’est la réserve. La visite continue par ici. » Aucun indice sur la graine. La botaniste reste disponible pour eux.
-- Réserver l’ouverture et l’accompagnement au porteur. Masquer la transition derrière un massif de feuillage au tournant de l’escalier. Ne jamais ouvrir de collision globale ni téléporter les joueurs présents dans un rayon. Deux porteurs déclenchant la scène séparément ont chacun leur instance.
+- La quête de la graine se joue seul ou à plusieurs dans le monde parallèle. Chacun récupère sa propre graine sans épuiser la récompense des autres. Taille maximale du groupe à décider.
+- À la serre, les porteurs qui se présentent ensemble et confirment la même descente rejoignent la même instance. Un porteur seul peut partir immédiatement. Aucun joueur sans graine ne bloque le départ des autres.
+- La botaniste tient la porte. Si quelqu’un essaie de suivre sans graine, elle lui barre le passage. « Non, non, ne rentre pas ! C’est trop important. Ramène-moi ta propre graine et je te laisserai descendre. » La visite continue pour lui, même si ses amis sont descendus.
+- Le serveur vérifie pour chaque entrant la proximité, la graine personnelle et l’étape de quête au passage. Ni le groupe ni la porte ouverte ne suffisent. Garder une barrière individuelle, sans téléportation de zone. Deux groupes indépendants ne partagent pas leur réserve.
 
 ### Dans la réserve
 
 1. La botaniste sort une planche d’herbier datée de 1870. Même graine dessinée dans la marge, même plante. La légende indique les Monts d’Or. Quelqu’un aurait-il déjà fait le voyage ?
-2. Le joueur plante la graine dans un bac amovible. Une pousse réagit au motif sonore de « La fleur qui chante ». La botaniste soupçonne un lien avec le remède. Sauvegarder la plantation avant la suite, sans attente nocturne.
-3. Variante à arbitrer — pendant le dialogue, une équipe descend en rappel par un puits de lumière vitré propre au sous-sol. Elle emporte le bac entier. Le joueur peut mettre la botaniste à l’abri et relever un indice sur les assaillants. Si le vol est imposé, annoncer clairement cet objectif de secours et éviter une fausse mission de défense.
+2. La botaniste recueille et plante la graine de chaque participant. La disposition des plantations reste à définir. Enregistrer une seule remise par joueur et par quête. Une pousse réagit au motif sonore de « La fleur qui chante ». La botaniste soupçonne un lien avec le remède. Sauvegarder la plantation avant la suite, sans attente nocturne.
+3. Variante à arbitrer — pendant le dialogue, une équipe descend en rappel par un puits de lumière vitré propre au sous-sol. Elle emporte les plantations. Le joueur peut mettre la botaniste à l’abri et relever un indice sur les assaillants. Si le vol est imposé, annoncer clairement cet objectif de secours et éviter une fausse mission de défense.
 4. Piste de raccord au Mont-Blanc — la botaniste reconnaît sur le matériel abandonné la référence d’un envoi alpin. Elle donne une piste vers l’échantillon du chapitre suivant. L’identité du commanditaire et la récupération du bac restent ouvertes.
 
 ### Vérifications à prévoir en jeu
 
 - A montre la graine, B sans graine le talonne et interagit au même instant. Seul A descend. B peut poursuivre sa visite. Refaire en groupe, hors groupe et avec une connexion lente.
-- Deux porteurs simultanés ne partagent ni objets ni progression. Aucun son d’assaut, dégât ou éclat de verre dans la serre publique.
+- A et B ont chacun une graine et descendent ensemble. Vérifier la scène commune et les deux remises individuelles. C sans graine reste dehors. Refaire en solo et avec deux groupes séparés. Aucun son d’assaut, dégât ou éclat de verre dans la serre publique.
 - Avant plantation, une sortie conserve la graine. Après plantation, reprendre la scène sauvegardée via la botaniste avec le même personnage, sans exiger une deuxième graine ni en recréer une. Après le vol, reprendre sur l’indice suivant.
 - Au retour, retrouver le parc partagé, les commandes et les dialogues de visite. Nettoyer les entités privées. Vérifier que la visite reste jouable sans avoir rencontré Coco.
 
