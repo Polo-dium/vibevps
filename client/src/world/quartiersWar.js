@@ -96,7 +96,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
       g.fillRect(sx(x), sz(z), w, w);
     }
   });
-  (ctx.mapOverlays ??= []).push((g, sx, sz) => {
+  (ctx.mapOverlays ??= []).push((g, sx, sz, view, pris = []) => {
     if (ctx.ville) return;
     g.textAlign = 'center';
     for (const q of QUARTIERS) {
@@ -106,6 +106,7 @@ export function createQuartiersWar(ctx, { net, ui, controls }) {
       g.fillStyle = 'rgba(8,12,18,0.75)';
       const label = `${qs.k && owner === qs.k ? '👑 ' : ''}${q.nom}`;
       const tw = g.measureText(label).width + 10;
+      if (pris.some((r) => X - tw / 2 < r[2] && X + tw / 2 > r[0] && Z - 9 < r[3] && Z + 5 > r[1])) continue; // (le nom d'un grand lieu est écrit là)
       g.fillRect(X - tw / 2, Z - 9, tw, 14);
       g.fillStyle = owner ? QUARTIER[owner].couleur : '#9aa6b8';
       g.fillText(label, X, Z + 2);

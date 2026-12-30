@@ -47,6 +47,7 @@ const CSS = `#cinema-ui{position:fixed;inset:0;z-index:40;pointer-events:none;di
 #cinema-ui div{position:absolute;top:calc(7.5vh + 10px);right:calc(12px + env(safe-area-inset-right));display:flex;gap:8px;opacity:.85;transition:opacity .6s}#cinema-ui.calme div{opacity:.16}
 #cinema-ui button{pointer-events:auto;min-width:46px;height:42px;padding:0 12px;border-radius:21px;border:1px solid #fff5;background:#0009;color:#fff;font:600 14px system-ui}
 body.cinema:not(.cinema-panneau)>div:not(#app):not(#cinema-ui):not(#touch-ui),body.cinema:not(.cinema-panneau) #hud{opacity:0!important}
+body.cinema:not(.cinema-panneau)>button{opacity:.13!important}
 body.cinema:not(.cinema-panneau) #touch-ui{opacity:.13;transition:opacity .5s}body.cinema:not(.cinema-panneau) #touch-ui:active{opacity:.4}`;
 
 export function createCinema(ctx, { controls, ui, corps, audio = {} }) {

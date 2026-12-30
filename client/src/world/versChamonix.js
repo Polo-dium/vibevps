@@ -31,8 +31,8 @@ export function createVersChamonix(ctx, { controls, camera }) {
   const avion = () => { const v = controls.vehicle; return v?.plane && !v.remoteControl ? v : null; };
 
   // page chargée cachée : les Alpes d'abord, sinon l'échange se verrait
-  if (parCiel) { ctx.alpes.charger(); if (monde === 'lyon' && ctx.couronne && cadre.enAttente) ctx.alpes.charger().then(() => ctx.couronne.charger()); const t00 = performance.now(); // (le pays autour de Lyon aussi, avant l'échange)
-    const chaud = V.chaud = cadre.enAttente ? chaufferEngin() : null; ctx.attendrePret = () => ['repos', 'charge'].includes(ctx.alpes.etat) || (chaud && !chaud.fini) || (monde === 'lyon' && cadre.enAttente && ['repos', 'charge'].includes(ctx.couronne?.etat) && performance.now() - t00 < 150000); }
+  if (parCiel) { ctx.alpes.charger(); if (monde === 'lyon' && ctx.couronne && cadre.enAttente) ctx.alpes.charger().then(() => ctx.couronne.prevenir()); // (le pays autour de Lyon : ses fichiers seulement. Le bâtir ici, deux mondes en mémoire, faisait tuer la page)
+    const chaud = V.chaud = cadre.enAttente ? chaufferEngin() : null; ctx.attendrePret = () => ['repos', 'charge'].includes(ctx.alpes.etat) || (chaud && !chaud.fini); }
   /** L'ENGIN AUSSI (30/12/2026, boîte noire : 0,8 s figée en arrivant, l'avion découvrait ses textures devant le joueur) : le même modèle est
    *  chargé et dessiné ici, derrière la page qu'on voit encore ; ses programmes et ses images servent ensuite au vrai. */
   function chaufferEngin() {

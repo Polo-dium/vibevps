@@ -623,7 +623,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     }
     // noms des quartiers (de loin seulement)
     if (alpes.relief || mpp > 9) alpes.noms(g, sx, sz, W, H, mpp);
-    if (mpp > 0.9 && mpp < 14) for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view);
+    if (mpp > 0.9 && mpp < 14) { const pris = alpes.placesGrands(g, sx, sz, W, mpp); for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view, pris); }
     baseView = { cx: v.cx, cz: v.cz, mpp };
     baseCost = performance.now() - t0;
     ctx.mapCost = baseCost; // (bancs)

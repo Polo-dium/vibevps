@@ -386,6 +386,8 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     for (const nom of ['campagne-collines', 'banlieue-3d']) { const o = scene.getObjectByName(nom); if (o) { o.visible = false; o.removeFromParent(); o.geometry.dispose(); o.dispose?.(); } }
     if (ctx.banlieueBord) { ctx.banlieueBord.uCouPhoto.value = U.uCPres.value; ctx.banlieueBord.uCouK.value = 1; ctx.banlieueBord.uCouHiver.value = U.uCHiver.value; ctx.banlieueBord.uCouTrou.value = L1 - 80; }
   };
+  /** monde caché : on fait venir les fichiers dans le cache du navigateur, on ne bâtit rien (deux mondes en mémoire) ; bâti dès qu'on est arrivé */
+  C.prevenir = () => { C.presse = true; (async () => { for (const f of ['couronne.json', 'bati.bin', 'sol-pres.webp', 'sol-loin.webp', 'eau.png', 'bois.png']) await fetch(`/couronne/${f}`).then((r) => r.blob()).catch(() => {}); })(); };
   C.charger = () => (C.promesse ??= (async () => {
     C.etat = 'charge'; const t0 = performance.now(), q = qualite?.();
     const px = Math.min(renderer.capabilities.maxTextureSize, q === 'bas' ? 1024 : q === 'moyen' ? 2048 : 3072);
@@ -437,7 +439,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   const v2 = new THREE.Vector2();
   ctx.updatables.push((dt) => {
     const p = controls.position; depuis += dt;
-    if (C.etat === 'repos') { if (depuis > 6 && !cadre.enAttente && !cadre.pause && !ctx.inHiFi && !ctx.dansCoco && !(ctx.prechauffeEnCours?.())) C.charger(); return; }
+    if (C.etat === 'repos') { if (depuis > (C.presse ? 1.5 : 6) && !cadre.enAttente && !cadre.pause && !ctx.inHiFi && !ctx.dansCoco && !(ctx.prechauffeEnCours?.())) C.charger(); return; }
     poser(); if (globalThis.__orBudget) for (let k = 0; k < 8; k++) poser();
     cache = !!(ctx.inHiFi || ctx.dansCoco || (ctx.sousVoute || ctx.dansTunnel?.(p.x, p.z)) && !ctx.tunnelFv?.presOuest?.()); // (à la sortie ouest de Fourvière, on revoit déjà le pays)
     if (G.visible === cache) G.visible = !cache;

@@ -8,7 +8,7 @@ import { WATER_Y } from './city.js';
 
 const C3 = (r, g, b) => new THREE.Color(r, g, b);
 /** ce que le souffle soulève : terre et herbe sèche, ville (peu), neige, eau */
-const GENRES = { terre: { coul: C3(0.52, 0.42, 0.30), op: 0.85 }, ville: { coul: C3(0.50, 0.47, 0.43), op: 0.46 }, neige: { coul: C3(0.93, 0.96, 1.0), op: 0.85, grain: 1 }, eau: { coul: C3(0.80, 0.87, 0.90), op: 0.40, grain: 0.5 } };
+const GENRES = { terre: { coul: C3(0.78, 0.66, 0.49), op: 0.85 }, ville: { coul: C3(0.70, 0.66, 0.60), op: 0.46 }, neige: { coul: C3(0.93, 0.96, 1.0), op: 0.85, grain: 1 }, eau: { coul: C3(0.80, 0.87, 0.90), op: 0.40, grain: 0.5 } };
 export function createSouffleRotor(ctx, { scene, camera, controls, remotes }) {
   if (new URLSearchParams(location.search).has('nosouffle')) return null;
   /** hauteur de l'eau, ou null */

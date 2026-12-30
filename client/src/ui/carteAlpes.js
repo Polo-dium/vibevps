@@ -35,6 +35,8 @@ export function creerCarteAlpes(ctx) {
   C.grands = () => { const a = A(); return !a || ctx.montagne ? [] : (C.g ??= GRANDS.map(([nom, im, lat, lon]) => { const [x, z] = versMonde(a.repere, ...lieu(lat, lon)); return { nom, im, x, z }; })); };
   /** à cette échelle, les grands lieux prennent la place du mot « Lyon » */
   const pres = (mpp) => mpp < 60 && C.grands().length > 0;
+  /** boîte prise par le nom d'un grand lieu (les noms de quartiers, écrits dessous, lui laissent la place) */
+  C.placesGrands = (g, sx, sz, W, mpp) => { if (mpp < 3.5 || !pres(mpp)) return []; g.font = '700 12px system-ui, sans-serif'; return C.grands().map((p) => { const a = sx(p.x), b = sz(p.z), w = g.measureText(p.nom).width; return a + 20 + w < W ? [a - 13, b - 12, a + 18 + w, b + 12] : [a - 18 - w, b - 12, a + 13, b + 12]; }); };
   C.nomsGrands = (g, sx, sz, W, H, mpp, pris = []) => {
     if (!pres(mpp)) return; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const p of C.grands()) {

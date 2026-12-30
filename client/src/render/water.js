@@ -163,10 +163,10 @@ export function riverWaterMaterial() {
         vec2 slope = n1.xy * 0.12 * (1.0 - smoothstep(0.35, 1.4, wFp))
                    + n2.xy * 0.085 * (1.0 - smoothstep(0.08, 0.35, wFp));
         // SOUFFLE DU ROTOR (ventRotor.js) : cercles serrés qui filent vers l'extérieur sous un hélicoptère
-        wRot = 0.0; for (int i = 0; i < 2; i++) { vec4 R = uRotor[i]; if (R.w > 0.0) { vec2 d = p - R.xz; float r = length(d); if (r < 34.0) {
-          float k = R.w * smoothstep(1.0, 5.0, r) * (1.0 - smoothstep(13.0, 34.0, r)), g = n2.x * 5.0 + n1.y * 3.0, f = r - uRotorT * 8.0; vec2 u = d / max(r, 0.3); // (le motif file avec le rayon : pas de décalage selon la direction, qui se déchirerait avec le temps)
-          float e1 = texture2D(waveMap, u * 0.62 + vec2(f * 0.043, f * 0.017)).x, e2 = texture2D(waveMap, u * 1.9 + vec2(f * 1.3 * 0.11, 0.4 - f * 1.3 * 0.05)).y;
-          wRot = max(wRot, k * (0.12 + 0.88 * smoothstep(0.50, 0.78, e1 * 0.55 + e2 * 0.55 + 0.05 * sin(r * 1.6 - uRotorT * 12.0))));
+        wRot = 0.0; for (int i = 0; i < 2; i++) { vec4 R = uRotor[i]; if (R.w > 0.0) { vec2 d = p - R.xz; float r = length(d); if (r < 27.0) {
+          float k = R.w * smoothstep(1.0, 5.0, r) * (1.0 - smoothstep(9.0, 27.0, r)), g = n2.x * 5.0 + n1.y * 3.0, f = r - uRotorT * 8.0; vec2 u = d / max(r, 0.3); // (le motif file avec le rayon : pas de décalage selon la direction, qui se déchirerait avec le temps)
+          float e1 = texture2D(waveMap, u * 1.1 + vec2(f * 0.062, f * 0.025)).x, e2 = texture2D(waveMap, u * 3.4 + vec2(f * 1.3 * 0.17, 0.4 - f * 1.3 * 0.08)).y;
+          wRot = max(wRot, k * (0.15 + 0.85 * smoothstep(0.44, 0.92, e1 * 0.55 + e2 * 0.55 + 0.05 * sin(r * 1.6 - uRotorT * 12.0))));
           slope += d / max(r, 0.3) * k * (0.34 * sin(r * 2.3 - uRotorT * 15.0 + g) + 0.16 * sin(r * 5.1 - uRotorT * 27.0 - g)) * (1.0 - smoothstep(0.3, 1.1, wFp)); } } }
         vec3 wn = normalize(vec3(slope.x, 1.0, slope.y));
         wWaterN = wn;
@@ -266,7 +266,7 @@ export function riverWaterMaterial() {
           foam *= 1.0 - smoothstep(40.0, 170.0, wDist);
           reflectedLight.indirectDiffuse += vec3(0.85, 0.9, 0.88) * foam * (1.0 - 0.75 * waterNight);
         }
-        reflectedLight.indirectDiffuse += vec3(0.80, 0.86, 0.87) * wRot * 0.34 * (1.0 - 0.75 * waterNight); // embruns au ras de l'eau
+        reflectedLight.indirectDiffuse += vec3(0.80, 0.86, 0.87) * wRot * 0.2 * (1.0 - 0.75 * waterNight); // embruns au ras de l'eau
         // Contenir les éclats du ciel pour garder lisibles les feux des rives.
         reflectedLight.indirectSpecular *= 1.0 - 0.56 * waterNight;
         reflectedLight.directSpecular *= 1.0 - 0.66 * waterNight;
