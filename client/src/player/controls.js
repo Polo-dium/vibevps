@@ -780,6 +780,10 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           (v.tete ??= new THREE.Vector3()).set(Math.sin(t * 61) * k, -Math.max(-0.02, Math.min(0.03, G * 0.0036)) + Math.sin(t * 83 + 1) * k, Math.max(0, G) * 0.0016);
           seatOffset.add(v.tete);
         }
+        // LE CASQUE SE DÉPLACE (30/12/2026, demande de Polo) : en regardant de côté, on se penche vers la verrière — plus de vue dehors, moins
+        // d'épaule et de bras. Rien face à la route (la visée tête haute reste dans l'axe) ; par-dessus l'épaule, on se penche à fond.
+        { const [cote, avance] = v.pencher ?? [0.2, 0.05], a = Math.abs(lookYaw), q = Math.min(1, Math.max(0, (a - 0.22) / 1.1)), s = q * q * (3 - 2 * q), r = Math.min(1, Math.max(0, (a - 1.4) / 0.9)), k = 1 - Math.exp(-8 * dt), P = (v.buste ??= new THREE.Vector3());
+          if (v.regard) P.multiplyScalar(1 - k); else { const c = typeof cote === 'number' ? cote : cote[lookYaw > 0 ? 0 : 1]; P.x += (-Math.sign(lookYaw) * c * s - P.x) * k; P.y += (0.015 * s + 0.05 * r - P.y) * k; P.z += (-avance * s - 0.1 * r - P.z) * k; } seatOffset.add(P); }
         if (v.regard) { const k = 1 - Math.exp(-9 * dt); lookYaw += (v.regard.yaw - lookYaw) * k; lookPitch += (v.regard.pitch - lookPitch) * k; } // (éjection : les yeux vont à la poignée)
         seatOffset.applyQuaternion(v.orientation);
         camera.position.copy(viewPos).add(seatOffset);

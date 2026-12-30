@@ -652,6 +652,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     // et sous l'aile haute du coucou pour la garder visible en plafond.
     // Rafale : siège sous la verrière (world/rafaleCockpit.js, visée tête haute).
     cockpit: police ? VUE_POLICE : helico ? OEIL_TIGRE : jet ? OEIL_RAFALE : { x: 0, y: 1.74, z: -0.5 },
+    pencher: police ? [[0.1, 0.2], 0.05] : helico ? [0.2, 0.05] : jet ? [0.2, 0.05] : [0.12, 0.03], // la tête, en regardant de côté [m vers la vitre (à gauche, à droite), m vers l'avant]
     maxSpeed: jet ? RAFALE.sol : 68, // (Rafale : la vraie, selon l'altitude — player/vol.js)
     acceleration: jet ? 1.05 : 0.72,
     ceiling: plafond ?? (helico ? TIGRE.plafond : jet ? RAFALE.plafond : HELICE.plafond),

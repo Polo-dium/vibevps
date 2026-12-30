@@ -1924,7 +1924,7 @@ async function boot() {
   try { createVoyage(ctx, { camera, controls, weapon, notify: ui.toast, isTouch: IS_TOUCH }); } catch (e) { console.warn('[voyage]', e); }
   // Lyon ↔ Monts d'Or en volant : même endroit de la vraie carte, sans écran (world/parLesAirs.js)
   try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
-  try { ctx.alpes = createAlpes(ctx, { renderer, scene, camera, controls, qualite: () => quality.level }); } catch (e) { console.warn('[alpes]', e); }
+  try { ctx.alpes = createAlpes(ctx, { renderer, scene, camera, controls, qualite: () => quality.level, cible: () => post?.sceneTarget?.() ?? null }); } catch (e) { console.warn('[alpes]', e); }
   createEjection(ctx, { scene, camera, controls, audio, ui }); // siège éjectable du Rafale
   createCinema(ctx, { controls, ui, corps: () => selfBody.load() }); // caméra cinéma (F9)
   if (ctx.couronne || ctx.alpes) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
@@ -3383,7 +3383,7 @@ async function boot() {
       return raw.replace(/^ANGLE \(|\)$/g, '').split(',').slice(0, 2).join(' ').slice(0, 44);
     } catch { return '?'; }
   })();
-  let prechauffeFond = null, loopStart = 0, finChute = 0;
+  let prechauffeFond = null, loopStart = 0, finChute = 0, vuesCachees = 0;
   // brume du départ (voir viewCap) : la portée suit la préchauffe en fond
   // (part des octets déjà passés, du plus proche au plus loin), sans jamais
   // monter plus vite que BRUME_VITESSE — elle ne redescend jamais
@@ -3801,9 +3801,11 @@ async function boot() {
       prechauffeFond.step(controls.position, !!ctx.arrivee?.enChoix); // (carte d'arrivée ouverte : on ne voit pas la ville, on se dépêche)
     }
     if (viewCap) leverBrume();
-    ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
-    if (!state.tournage) retros.render(); // (avant la brume : l'œil y est reposé juste après)
-    ctx.nuages?.rendre(quality.level, dt); // (world/nuagesVol.js)
+    // CACHÉE DERRIÈRE UN VOL (30/12/2026) : ces images-là, personne ne les voit et la carte graphique est celle du monde visible — une sur huit suffit
+    const dessine = !cadre.enAttente || cadre.entre || vuesCachees++ % 8 === 0;
+    if (dessine) ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
+    if (!state.tournage && dessine) retros.render(); // (avant la brume : l'œil y est reposé juste après)
+    if (dessine) ctx.nuages?.rendre(quality.level, dt); // (world/nuagesVol.js)
     setFogCamera(camera.getWorldPosition(_fogCamPos)); // brume en hauteur (atmosphere.js)
     setCityShadowCam(_fogCamPos);
     updateViewmodelFov(); // l'arme garde sa taille quel que soit le champ
@@ -3811,7 +3813,7 @@ async function boot() {
     interieurs.avant();
     try {
       for (let i = (banc?.charge ?? 1) - 1; i > 0; i--) { const o = renderer.shadowMap.needsUpdate; post.render(); renderer.shadowMap.needsUpdate = o; } // (rendus répétés de la mesure)
-      if (!ctx.arrivee?.couvre()) post.render();
+      if (dessine && !ctx.arrivee?.couvre()) post.render();
     } finally {
       interieurs.apres();
       chase.end(); // les entrées entre deux images repartent des yeux
@@ -3886,7 +3888,7 @@ async function boot() {
       } else {
         const proches = objetsProches(scene, camera.position, Math.max(250, ctx.viewDistance ?? 600));
         feuillesArmes(warm, proches);
-        await compilerObjets(renderer, proches, camera, scene, 30000, post.sceneTarget?.() ?? null);
+        await compilerObjets(renderer, proches, camera, scene, 30000, post.sceneTarget?.() ?? null, cadre.enAttente ? yieldTask : null);
       }
       (window.__etapes ??= []).push(['Rendu de préchauffage', Math.round(performance.now())]);
       await yieldTask();
@@ -3911,6 +3913,7 @@ async function boot() {
     scene.remove(warm);
   }
   if (renderScale < 1) applyRenderScale();
+  if (VILLE === 'ciel') { const a = scene.getObjectByName('salle-arcade'); if (a) a.visible = false; } // (à Bellecour, 100 km derrière l'horizon)
   (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);
   loop();
   if (cadre.enAttente) {
@@ -3921,10 +3924,13 @@ async function boot() {
       if (++vues < 45 || (ctx.attendrePret?.() && vues < 2400)) { requestAnimationFrame(attendre); return; }
       cadre.pause = true;
       cadre.pret();
+      // on a encore des minutes de vol : le reste de la ville part à la carte graphique d'ici là, une petite tranche dix fois par seconde
+      // (il partait après l'échange, sous les yeux du joueur : +375 shaders, +2 576 géométries, deux images de 0,7 s). Pas derrière un gros monde (mémoire).
+      if (/[?&]arrivee=alpes/.test(location.search)) (function suite() { if (cadre.entre || prechauffeFond?.fini !== false || prechauffeFond.stats.mo > 150) return; /* (le reste après l'échange, quand l'autre page a rendu sa mémoire) */ try { prechauffeFond.step(controls.position); } catch (e) { console.warn('[préchauffe cachée]', e); return; } setTimeout(suite, 100); })();
     };
     requestAnimationFrame(attendre);
     cadre.sur('entrer', (m) => {
-      cadre.entre = true; boite.entrer();
+      cadre.entre = true; boite.entrer(); finChute = performance.now(); // (la préchauffe laisse passer l'arrivée)
       cadre.pause = false;
       clock.getDelta();
       // (cette page est désormais LE monde visible : un rechargement ne doit pas repartir cachée)

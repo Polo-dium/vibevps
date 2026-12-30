@@ -140,7 +140,8 @@ const ATTENTE = new URLSearchParams(location.search).get('cadre') === 'attente';
 export function yieldTask() {
   // chargé caché derrière le monde où l'on roule (cadre.js) : chaque pause
   // laisse à celui-ci le temps de dessiner une image
-  if (ATTENTE) return new Promise((r) => setTimeout(r, 14));
+  // (et davantage après un gros morceau : la moitié du temps passé à travailler, 60 ms au plus — on a trois minutes de vol devant soi)
+  if (ATTENTE) { const t = performance.now(), pause = Math.min(60, Math.max(14, (t - lastBreath) * 0.5)); return new Promise((r) => setTimeout(() => { lastBreath = performance.now(); r(); }, pause)); }
   const now = performance.now();
   if (now - lastBreath > 200) {
     lastBreath = now;

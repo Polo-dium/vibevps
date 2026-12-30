@@ -35,6 +35,13 @@ function feuilles(o, out) {
   return out;
 }
 
+// Un seul objet par variante de shader : même matériau et même forme d'objet donnent le même programme. Sur Lyon, ~7 000 feuilles → ~1 500.
+const genre = (m) => { const g = m.geometry, a = g?.attributes ?? {}; return (m.isInstancedMesh ? 1 : 0) | (m.instanceColor ? 2 : 0) | (m.isSkinnedMesh ? 4 : 0) | (m.isBatchedMesh ? 8 : 0) | (m.receiveShadow ? 16 : 0) | (a.uv1 ? 32 : 0) | (a.tangent ? 64 : 0) | (a.color?.itemSize === 4 ? 128 : 0) | (g?.morphAttributes?.position ? 256 : 0) | (m.isPoints ? 512 : 0) | (m.isLine ? 1024 : 0) | (m.isSprite ? 2048 : 0) | (m.isBatchedMesh && m._colorsTexture ? 4096 : 0); };
+const cleDe = (m) => `${Array.isArray(m.material) ? m.material.map((x) => x.uuid).join() : m.material.uuid}|${genre(m)}`;
+export function variantes(objs, vues = new Set()) {
+  return objs.filter((m) => { const k = cleDe(m); if (vues.has(k)) return false; vues.add(k); return true; });
+}
+
 // Compile (en parallèle chez le pilote) les objets donnés et attend qu'ils
 // soient prêts sans bloquer l'onglet. `objs` : objets de la scène.
 // Sans KHR_parallel_shader_compile, rien à attendre : le premier dessin
@@ -42,8 +49,18 @@ function feuilles(o, out) {
 // `cible` : la cible où la scène est vraiment rendue (null = l'écran). Au
 // palier Élevé c'est la cible HDR du composeur : sortie linéaire sans ton,
 // une AUTRE variante que l'écran — compiler sans elle ne servait à rien.
-export function compilerObjets(renderer, objs, camera, scene, maxMs = 30000, cible = null) {
-  const progs = new Set();
+// `souffler` : page cachée derrière un vol — par petits paquets, chacun fini avant le suivant : la carte graphique est la MÊME pour les deux
+// pages, et des centaines de shaders d'un bloc arrêtaient les images du monde visible (boîte noire du 30/12/2026).
+export async function compilerObjets(renderer, objs, camera, scene, maxMs = 30000, cible = null, souffler = null) {
+  const progs = new Set(); objs = variantes(objs);
+  if (souffler) {
+    for (let i = 0; i < objs.length; i += 6) {
+      const prev = renderer.getRenderTarget(); renderer.setRenderTarget(cible);
+      try { compilerLot(renderer, objs.slice(i, i + 6), camera, scene, progs); } finally { renderer.setRenderTarget(prev); }
+      await attendrePrets(renderer, progs, 1500); progs.clear(); await souffler();
+    }
+    return;
+  }
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(cible);
   try {
@@ -108,7 +125,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
   const vus = new WeakSet(); // géométries déjà dessinées une fois
   let file = null; // enfants de la scène à préparer, du plus proche au plus loin
   let compile = null; // compilation en fond (avant les tranches) : { q, progs, att, ok }
-  const compiles = new WeakSet(); // feuilles déjà compilées
+  const compiles = new Set(); // variantes déjà compilées
   // L'ARRIVÉE D'ABORD (29/12/2026, Polo : « des freezes entre le menu et le saut ») : tout était compilé, puis attendu, avant le
   // premier envoi ; qui sautait vite recevait la ville pendant sa chute. Désormais deux tours : ce qu'il y a AUTOUR du point
   // choisi (compilé, attendu, envoyé), puis le reste.
@@ -232,7 +249,7 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
         // d'abord compiler tout le reste (le pilote compile en parallèle),
         // par paquets de ~4 ms par image, puis attendre qu'il ait fini
         compile = { q: [], progs: new Set(), att: null };
-        for (const o of file) feuilles(o, compile.q); compile.q = compile.q.filter((m) => !compiles.has(m));
+        for (const o of file) feuilles(o, compile.q); compile.q = variantes(compile.q, new Set(compiles));
         return;
       }
       if (compile.q.length) {
@@ -242,9 +259,9 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
         try {
           // par petits lots (un seul relevé des lumières par lot, voir
           // compilerLot), tant qu'il reste du temps dans les ~4 ms
-          while (compile.q.length && performance.now() - t0 < (presse ? 10 : 4)) {
-            const lot = compile.q.splice(0, presse ? 32 : 48); compilerLot(renderer, lot, camera, scene, compile.progs); for (const m of lot) compiles.add(m);
-          }
+          // (et pas plus de quelques programmes NEUFS par image : la carte graphique les fabrique entre deux images, au prix de celles-ci)
+          const n0 = renderer.info.programs.length, trop = presse ? 24 : 3;
+          while (compile.q.length && performance.now() - t0 < (presse ? 10 : 4) && renderer.info.programs.length - n0 < trop) { const lot = compile.q.splice(0, presse ? 24 : 6); compilerLot(renderer, lot, camera, scene, compile.progs); for (const m of lot) compiles.add(cleDe(m)); }
         } finally { renderer.setRenderTarget(prev); }
         stats.ms += performance.now() - t0;
         return;

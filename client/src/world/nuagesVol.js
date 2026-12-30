@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { cuire } from './nuagesBruit.js';
 
 export const DESSOUS = 1870, DESSUS = 2560; // la couche (altitude au-dessus de Lyon, m)
-const PRES = 75;
+const PRES = 75, PRES_BORD = 260; // à bord, l'avion est dessiné dix fois plus grand et plus loin (player/fov.js, loupe) : son nez et ses ailes dépassaient 75 m
 const R = { eleve: [3, 40], moyen: [3.6, 32], bas: [5, 22] }; // réduction de l'image, pas du regard
 
 const DENSITE = /* glsl */`
@@ -69,17 +69,20 @@ export function creerNuages() {
         al *= 1.0 - smoothstep(uMax * 0.72, uMax * 0.98, dist / max(1.0 - tr, 0.004));
         float f = al / max(1.0 - tr, 0.004); sortie = vec4(lum * f, dist * f * 0.001, amb * f, al);
       }` });
-  const V = { tN: { value: cible.texture }, uPx: { value: new THREE.Vector2(1, 1) }, uCam: U.uCam, uTan: U.uTan, uA: { value: 0 }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) }, uVoile: { value: 21000 } };
+  const V = { tN: { value: cible.texture }, uPx: { value: new THREE.Vector2(1, 1) }, uCam: U.uCam, uTan: U.uTan, uA: { value: 0 }, uLum: { value: new THREE.Color(1, 1, 1) }, uOmbre: { value: new THREE.Color(0.6, 0.66, 0.78) }, uLoin: { value: new THREE.Color(0.8, 0.85, 0.9) }, uVoile: { value: 21000 }, uPres: { value: PRES } };
   const voile = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: V, transparent: true, depthWrite: false, fog: false,
-    vertexShader: 'out vec2 vN; void main() { vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    // LA PROFONDEUR DU TRIANGLE compte aussi (30/12/2026, Polo : « l'avion disparaissait et réapparaissait avec les nuages ») : posé à 0, il
+    // passait à ~6 m de l'œil, donc DEVANT l'avion, pour toute puce qui trie avant d'avoir calculé gl_FragDepth. Il est désormais à la distance
+    // la plus proche qu'un nuage puisse prendre : l'avion reste devant quoi qu'il arrive.
+    vertexShader: 'out vec2 vN; uniform vec2 uTan; uniform float uPres; void main() { vN = position.xy; float z = uPres / length(vec3(uTan, 1.0)); gl_Position = vec4(position.xy, clamp((projectionMatrix[2][2] * -z + projectionMatrix[3][2]) / z, -1.0, 1.0), 1.0); }',
     fragmentShader: /* glsl */`precision highp float; in vec2 vN; layout(location = 0) out highp vec4 pc_fragColor;
       #define gl_FragColor pc_fragColor
-      uniform sampler2D tN; uniform vec2 uPx, uTan; uniform mat4 uCam, projectionMatrix; uniform vec3 uLum, uOmbre, uLoin; uniform float uA, uVoile;
+      uniform sampler2D tN; uniform vec2 uPx, uTan; uniform mat4 uCam, projectionMatrix; uniform vec3 uLum, uOmbre, uLoin; uniform float uA, uVoile, uPres;
       void main() {
         // (cinq lectures : le grain du semis de la petite image se fond)
         vec2 u = vN * 0.5 + 0.5; vec4 s = texture(tN, u) * 0.28 + (texture(tN, u + uPx * vec2(0.9, 0.35)) + texture(tN, u + uPx * vec2(-0.35, 0.9)) + texture(tN, u + uPx * vec2(-0.9, -0.35)) + texture(tN, u + uPx * vec2(0.35, -0.9))) * 0.18;
         if (s.a < 0.004) discard;
-        vec3 v = s.rgb / s.a; float dist = v.y * 1000.0, z = max(${PRES.toFixed(1)}, dist) / length(vec3(vN * uTan, 1.0));
+        vec3 v = s.rgb / s.a; float dist = v.y * 1000.0, z = max(uPres, dist) / length(vec3(vN * uTan, 1.0));
         gl_FragDepth = clamp(0.5 * (projectionMatrix[2][2] * -z + projectionMatrix[3][2]) / z + 0.5, 0.0, 1.0);
         vec3 c = uOmbre * (0.08 + 0.64 * v.z) + uLum * v.x * 0.80;
         c = mix(c, uLoin, 1.0 - exp(-dist * dist / (2.0 * uVoile * uVoile)));
@@ -102,8 +105,8 @@ export function creerNuages() {
     },
     get pret() { return four === true; },
     /** la petite image, juste avant le vrai rendu de la scène */
-    rendre(renderer, cam, palier = 'eleve', freine = 1) {
-      if (!voile.visible) return; let [red, pas] = R[palier] ?? R.moyen; red *= freine; renderer.getDrawingBufferSize(taille); const w = Math.max(2, Math.ceil(taille.x / red)), h = Math.max(2, Math.ceil(taille.y / red));
+    rendre(renderer, cam, palier = 'eleve', freine = 1, aBord = false) {
+      if (!voile.visible) return; V.uPres.value = aBord ? PRES_BORD : PRES; let [red, pas] = R[palier] ?? R.moyen; red *= freine; renderer.getDrawingBufferSize(taille); const w = Math.max(2, Math.ceil(taille.x / red)), h = Math.max(2, Math.ceil(taille.y / red));
       if (cible.width !== w || cible.height !== h) cible.setSize(w, h); if (marche.defines.NP !== pas) { marche.defines.NP = pas; marche.needsUpdate = true; }
       cam.updateMatrixWorld(); U.uCam.value.copy(cam.matrixWorld); U.uOeil.value.setFromMatrixPosition(cam.matrixWorld); const P = cam.projectionMatrix.elements; U.uTan.value.set(1 / P[0], 1 / P[5]); V.uPx.value.set(1 / w, 1 / h);
       const rt = renderer.getRenderTarget(), sm = renderer.shadowMap, a = sm.autoUpdate, n = sm.needsUpdate, al = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(noir); sm.autoUpdate = false; sm.needsUpdate = false; renderer.autoClear = false;
