@@ -6,5 +6,5 @@
 #pol-alerte button { flex: none; border: 0; border-radius: 10px; padding: 9px 12px; background: #2f66e0; color: #fff; font: 700 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
 #pol-alerte.on button { pointer-events: auto; }
 #pol-alerte.on ~ #qz-banner, #pol-alerte:not(.on) button { pointer-events: none; }
-body.aircraft-touch-mode #pol-alerte { top: 74px; }
+body.aircraft-touch-mode #pol-alerte { top: 108px; }
 @media (max-height: 460px) { #pol-alerte { top: 76px; padding: 5px 6px 5px 12px; } }

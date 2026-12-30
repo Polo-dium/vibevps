@@ -25,4 +25,4 @@
 #patrouille.on { display: flex; } #patrouille i { font-style: normal; font-size: 24px; color: #ffd27a; line-height: 1; } #patrouille div { min-width: 0; } #patrouille span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #patrouille small { display: block; font: 600 12.5px system-ui, sans-serif; color: #bcd3df; white-space: nowrap; } #patrouille u { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: linear-gradient(90deg, #ffd27a var(--k, 0%), rgba(255, 255, 255, 0.18) var(--k, 0%)); }
 #patrouille button { pointer-events: auto; width: 40px; height: 40px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 15px; touch-action: manipulation; }
-body.aircraft-touch-mode #patrouille { left: calc(50% + 38px); top: calc(env(safe-area-inset-top) + 50px); transform: none; max-width: min(calc(50vw - 150px), 420px); }
+body.aircraft-touch-mode #patrouille { left: calc(50% + 38px); top: calc(env(safe-area-inset-top) + 82px); transform: none; max-width: min(calc(50vw - 150px), 420px); }

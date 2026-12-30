@@ -46,6 +46,7 @@ import { createMusicSource, TRACKS, gainForDistance } from './music.js';
 import { createPoiMap } from './ui/map.js';
 import { packMapGeo } from './ui/mapGeo.js';
 import { createArgent } from './world/argent.js';
+import { createCaps } from './world/caps.js';
 import { createGuide } from './world/guide.js';
 import { createPatrouille } from './world/patrouille.js';
 import { createRondePolice } from './world/rondePolice.js';
@@ -1903,16 +1904,15 @@ async function boot() {
     onPing: (x, z, o) => rdv.mine(x, z, o),
   });
   const guideVue = new THREE.Vector3();
-  createGuide(ctx, {
-    getPlayer: () => {
+  const joueurGuide = () => {
       const p = controls.position, v = controls.vehicle;
       // en vol (jetpack, avion, parachute) : le guidage passe au cap direct
       const vol = controls.flying || controls.skydiving || controls.parachuteOpen || !!(v?.plane && !v.remoteControl);
       const d = vol ? camera.getWorldDirection(guideVue) : null;
       return { x: p.x, z: p.z, yaw: controls.yaw, vol, avion: !!v?.plane, pieds: p.y, regard: d ? Math.atan2(-d.x, -d.z) : controls.yaw };
-    },
-    notify: ui.toast,
-  });
+  };
+  createGuide(ctx, { getPlayer: joueurGuide, notify: ui.toast });
+  ctx.caps = createCaps(ctx, { camera, getPlayer: joueurGuide }); // Lyon, Chamonix et la destination sur la boussole
   // Lyon ↔ Chamonix : gares, viser le Mont Blanc, jumelles (world/voyage.js)
   ctx.voyages = createVoyages(ctx, {
     controls, depart: spawnPoint(ctx.map?.k ?? 1),
@@ -3780,7 +3780,7 @@ async function boot() {
     selfBody.update(dt, follow || !!ctx.cinema?.on);
     blobs?.update();
     killcam.update(); // après controls/remotes : rejoue la scène si besoin
-    ui.setCompass(camera.rotation.y);
+    ui.setCompass(camera.rotation.y, ctx.caps?.liste());
     if (!VILLE) tutorial.update(controls.position, ARCADE);
     banc?.marque('lumière et interface');
     freezer.update(); // après toutes les animations de la frame, avant le rendu
