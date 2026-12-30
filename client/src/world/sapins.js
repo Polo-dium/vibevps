@@ -5,6 +5,7 @@
 // (arbresLoin.js, deux triangles) jusqu'à la limite de la forêt, à la lumière du massif ; `U` = [x, z, rayon] où
 // l'arbre détaillé remplace la photo. Quatre appels de dessin pour toute la forêt, moins de triangles que les cônes.
 import * as THREE from 'three';
+import { ROTOR, ROTOR_PARS, ROTOR_PLIE } from '../render/ventRotor.js';
 import { imposteurArbre, FONDU1 } from './arbresLoin.js';
 import { LUM_PARS, LUM_LIGHTS } from './montLumiere.js';
 
@@ -73,8 +74,8 @@ export function creerSapins(ctx, { scene, saison, palier = 'moyen', lum, habille
   const hiver = saison === 'hiver', map = rameaux(hiver, saison), T = { value: 0 }, cap = palier === 'eleve' ? 420 : palier === 'bas' ? 90 : 260, rayon = PRES[palier] ?? 56, U = { value: new THREE.Vector3(1e9, 1e9, rayon) }, geos = [geoSapin(false), geoSapin(true)];
   const mat = habiller(new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide })); mat.userData.noSeason = true; mat.defines = { ...mat.defines, NO_SNOW: '' };
   enchainer(mat, 'sapin', (sh) => {
-    sh.uniforms.uT = T; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float d = length(position.xz), ph = instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17; transformed.y += sin(uT * 1.5 + ph + position.y * 0.7 + atan(position.z, position.x + 1e-4) * 2.0) * 0.028 * d; transformed.x += sin(uT * 0.8 + ph) * 0.0009 * position.y * position.y; }`);
+    sh.uniforms.uT = T; Object.assign(sh.uniforms, ROTOR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;' + ROTOR_PARS).replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float d = length(position.xz), ph = instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17; transformed.y += sin(uT * 1.5 + ph + position.y * 0.7 + atan(position.z, position.x + 1e-4) * 2.0) * 0.028 * d; transformed.x += sin(uT * 0.8 + ph) * 0.0009 * position.y * position.y; }` + ROTOR_PLIE(0.55, 'clamp(length(position.xz) * 0.35 + position.y * 0.03, 0.0, 1.0)'));
     // une branche contre l'œil s'efface en tramé (on marche au travers)
     sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ float d = length(vViewPosition); if (d < 2.2 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.7, 2.2, d)) discard; }').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); // (le dessous d'une branche n'est pas noir)
   });

@@ -739,7 +739,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
           ctx.notify?.('🎓 Le Rafale ne se prête pas aux débutants : décolle d’abord un avion à hélice pour obtenir ton brevet de pilote.');
           return;
         }
-        driving = true; if (helico) ctx.monAppareil = { groupe: group, vjet: police ? 3 : 2 }; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
+        driving = true; car.groupe = group; if (helico) ctx.monAppareil = { groupe: group, vjet: police ? 3 : 2 }; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
         ctx.colliders.remove?.(box);
         // Éjection d'urgence (avion criblé en dogfight) : main.js appelle
         // ce hook, qui rejoue exactement le saut en plein vol.
@@ -771,11 +771,13 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
               .applyQuaternion(group.quaternion)
               .multiplyScalar(Math.max(8, car.speed)),
           };
+          ditch.D = ctx.degats?.quitter(group, police ? 3 : helico ? 2 : jet ? 1 : 0, ditch.vel); // (les autres le voient tomber, en feu s'il est abattu)
           gate.r = 0; // borne injoignable le temps du crash
         } else {
           // Au sol : l'avion se gare simplement là où on le laisse.
           park();
           ctx.stopDrive?.(car, group);
+          if (ctx.appareilAbattu) { applyRemotePark(); if (id) ctx.onPlanePark?.(id, px, pz, ry); } // (détruit au sol : un neuf à sa place)
         }
       }
     },
@@ -800,7 +802,8 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
   }
   // direction du tir : ce que vise le milieu de l'écran (la caméra n'est pas dans l'axe de l'arme)
   function pointer(o, out) {
-    const cam = ctx.camera; if (!cam) return out.copy(_avant).applyQuaternion(group.quaternion); cam.getWorldDirection(out); const D = Math.min(700, ctx.worldHit?.(_cam.copy(cam.position).addScaledVector(out, car.thirdPerson ? 26 : 9), out, 700) ?? 700);
+    const cam = ctx.camera; if (!cam) return out.copy(_avant).applyQuaternion(group.quaternion); cam.getWorldDirection(out); const vu = ctx.degats?.aimant(cam.position, out, 900, 0.085) || 0; if (vu) return out.multiplyScalar(vu).add(cam.position).sub(o).normalize(); // (la caméra est 7 m plus haut : sans cela, à 70 m, on tirait par-dessus un appareil pourtant au milieu de l'écran)
+    const D = Math.min(700, ctx.worldHit?.(_cam.copy(cam.position).addScaledVector(out, car.thirdPerson ? 26 : 9), out, 700) ?? 700);
     return out.multiplyScalar(D).add(_cam).sub(o).normalize();
   }
   car.dropBomb = () => {
@@ -847,9 +850,9 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
       }
     }
     for (let i = roquettes.length - 1; i >= 0; i--) {
-      const R = roquettes[i], p = R.m.position; R.t += dt; R.v += (330 - R.v) * Math.min(1, dt * 2.6); R.d.y -= 0.012 * dt; R.d.normalize(); const L = R.v * dt, mur = ctx.worldHit?.(p, R.d, L + 1) ?? Infinity, g0 = ctx.terrainHeight?.(p.x, p.z) ?? 0;
+      const R = roquettes[i], p = R.m.position; R.t += dt; R.v += (330 - R.v) * Math.min(1, dt * 2.6); R.d.y -= 0.012 * dt; R.d.normalize(); const L = R.v * dt, mur0 = ctx.worldHit?.(p, R.d, L + 1) ?? Infinity, air = ctx.degats?.rayon(p, R.d, Math.min(L + 1, mur0)), mur = air ? Math.max(0, air.d - 0.3) : mur0, g0 = ctx.terrainHeight?.(p.x, p.z) ?? 0; /* (un appareil l'arrête aussi) */
       p.addScaledVector(R.d, Math.min(L, mur)); R.m.material.color.setHex(0xffffff);
-      if (mur <= L + 1 || p.y <= g0 + 0.2 || R.t > 6) { ctx.scene.remove(R.m); roquettes.splice(i, 1); if (R.t <= 6) { p.y = Math.max(p.y, g0 + 0.3); ctx.onRocketExplosion?.(p.clone()); audio.explosion?.(0.7); toucher(ctx, p); } }
+      if (mur <= L + 1 || p.y <= g0 + 0.2 || R.t > 6) { ctx.scene.remove(R.m); roquettes.splice(i, 1); if (R.t <= 6) { p.y = Math.max(p.y, g0 + 0.3); ctx.onRocketExplosion?.(p.clone()); audio.explosion?.(0.7); toucher(ctx, p, 5, { roquette: true }); } }
     }
     // Hélice : ralenti au sol, plein régime en vol
     if (group.userData.prop) {
@@ -891,9 +894,12 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
     if (ditch) {
       // Balistique simple : l'avion garde son élan, pique sous la gravité,
       // et le nez suit doucement la trajectoire de chute.
-      ditch.vel.y -= 9.81 * dt;
-      group.position.addScaledVector(ditch.vel, dt);
-      group.rotateX(-Math.min(0.25 * dt, 0.02)); // rotation.x négative = nez qui pique
+      if (ditch.D) ctx.degats.chute(ditch.D, group, dt); // (shared/coque.js : la même chute que chez les autres)
+      else {
+        ditch.vel.y -= 9.81 * dt;
+        group.position.addScaledVector(ditch.vel, dt);
+        group.rotateX(-Math.min(0.25 * dt, 0.02)); // rotation.x négative = nez qui pique
+      }
       const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;
       if (group.position.y <= groundHere + 0.4) {
         // Impact : même champignon (et même rayon létal serveur) que la
@@ -901,6 +907,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
         ctx.onPlaneBomb?.(new THREE.Vector3(
           group.position.x, groundHere + 0.3, group.position.z
         ));
+        ctx.degats?.colonne([group.position.x, groundHere + 1, group.position.z]);
         ditch = null; group.userData.poste?.(false);
         car.heading = ry;
         group.position.set(px, gy, pz);
@@ -949,7 +956,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
       gunCooldown = jet ? 0.075 : 0.09;
       group.updateMatrix(); group.updateMatrixWorld(true); // (matrices figées : render/freeze.js)
       const origins = helico ? group.userData.bouches() : group.userData.gunMuzzles.map((p) => group.localToWorld(p.clone()));
-      if (helico) group.userData.viser(pointer(origins[0], gunDirection)) ?? 0; else gunDirection.set(0, 0, -1).applyQuaternion(group.quaternion).normalize();
+      if (helico) group.userData.viser(pointer(origins[0], gunDirection)); else { gunDirection.set(0, 0, -1).applyQuaternion(group.quaternion).normalize(); ctx.degats?.aimant(origins[0], gunDirection, 900, 0.045); }
       ctx.onPlaneVolley?.(origins, gunDirection, car);
     }
   });
@@ -963,7 +970,7 @@ function geoRoquette() { // corps sombre et flamme derrière
   return (_geoR = mergeGeometries([peindre(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 8).rotateX(Math.PI / 2), [0.12, 0.13, 0.12]), peindre(new THREE.ConeGeometry(0.13, 2.6, 8).rotateX(Math.PI / 2).translate(0, 0, 1.9), [3, 1.5, 0.45])]));
 }
 /** souffle d'une roquette : ce qui se tient à moins de 5 m est touché */
-export function toucher(ctx, p, R = 5, plus = null) { const w = new THREE.Vector3(), vus = new Set(); for (const o of ctx.shootables ?? []) { if (!o.userData?.onHit || vus.size > 6 || o.getWorldPosition(w).distanceTo(p) > R || vus.has(o.userData.onHit)) continue; vus.add(o.userData.onHit); o.userData.onHit({ object: o, point: w.clone(), distance: 0, aircraft: true, jet: true, ...plus }); } }
+export function toucher(ctx, p, R = 5, plus = null) { const w = new THREE.Vector3(), vus = new Set(); for (const o of ctx.shootables ?? []) { if (!o.userData?.onHit || vus.size > 6 || (o.userData.distance?.(p) ?? o.getWorldPosition(w).distanceTo(p)) > R || vus.has(o.userData.onHit)) continue; vus.add(o.userData.onHit); o.userData.onHit({ object: o, point: o.getWorldPosition(w).clone(), distance: 0, aircraft: true, jet: true, ...plus }); } }
 const _tour = new THREE.Quaternion(), _haut = new THREE.Vector3(0, 1, 0);
 // LE MUR DU SON : un disque de vapeur se forme autour des ailes en approchant de Mach 1, claque et se dissout derrière
 function murDuSon(group) {

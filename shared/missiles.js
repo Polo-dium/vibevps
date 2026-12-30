@@ -9,7 +9,7 @@ export const GENRES = {
   tigre: { portee: 2600, cone: 0.15, verrou: 1.9, stock: 4, recharge: 9, v: 430, vire: 1.25, duree: 9 },
 };
 export const LEURRES = { charges: 2, recharge: 16, duree: 3.2, pres: 70, loin: 2600 }; // un missile à moins de `pres` ne se laisse plus tromper
-export const TOUCHE = 9, DEGATS = { avion: 70, sol: 100 }; // avion touché : le pilote s'éjecte (≤ 35 points de vie)
+export const TOUCHE = 9, DEGATS = 100; // véhicule au sol touché (un appareil : shared/coque.js)
 export const genreDe = (vjet) => (vjet === 1 ? 'rafale' : vjet === 2 ? 'tigre' : null);
 
 const lon = (a) => Math.hypot(a[0], a[1], a[2]), borne = (v, a, b) => Math.max(a, Math.min(b, v));

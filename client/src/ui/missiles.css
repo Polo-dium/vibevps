@@ -27,6 +27,15 @@ body.arme-guidee .mis-bt { display: block; }
 @keyframes mis-pouls { 50% { box-shadow: 0 0 0 7px rgba(255, 80, 60, .55); } }
 .mis-bt:active { filter: brightness(1.5); }
 @media (max-height: 500px) { #bt-missile, #bt-leurre { bottom: calc(230px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 11px; } }
+/* coque de l'appareil touché (world/degats.js) */
+#coque { position: fixed; left: calc(168px + env(safe-area-inset-left)); top: calc(74px + env(safe-area-inset-top)); z-index: 24; display: none; width: 132px; box-sizing: border-box; padding: 6px 12px 8px; border-radius: 6px; background: rgba(5, 10, 22, .66); color: #ffd76a; font: 700 13px ui-monospace, Menlo, monospace; text-align: center; pointer-events: none; }
+#coque.e0, #coque.e1, #coque.e2, #coque.e3 { display: block; }
+#coque.e0 { color: #bfe6c9; }
+#coque.e2, #coque.e3 { color: #ff6a52; background: rgba(60, 6, 2, .74); }
+#coque i { display: block; height: 5px; margin-top: 5px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+#coque u { display: block; height: 100%; background: currentColor; }
+#coque span { display: block; margin-top: 4px; font-size: 12px; color: #fff; }
+#coque span:empty { display: none; }
 /* caméra cinéma : on range tout */
-body.cinema :is(#mis-cible, #mis-soute, .mis-bt) { display: none !important; }
+body.cinema :is(#mis-cible, #coque, #mis-soute, .mis-bt) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { #mis-alerte.n3, #bt-leurre.danger { animation: none; } }

@@ -7,6 +7,7 @@
 // local : un appareil du même genre qui te cherche, te verrouille et tire ; touché, on ne perd rien. Règles : shared/missiles.js.
 import * as THREE from 'three';
 import { GENRES, LEURRES, avancerMissile, cadence, creerAdversaire, creerMissile, creerReserve, pasAdversaire, pointChaud, reste, trompe } from '../../../shared/missiles.js';
+import { PEINE, creerCoque, frapper, part, vieillir } from '../../../shared/coque.js';
 import { EN } from '../i18n.js';
 import { state } from '../state.js';
 import { creerRafale } from './rafale.js';
@@ -16,21 +17,23 @@ import '../ui/missiles.css';
 const T = (fr, en) => (EN ? en : fr), AV = new THREE.Vector3(0, 0, -1), alea = Math.random;
 const dit = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1).replace('.', EN ? '.' : ',')} km` : `${Math.round(d / 10) * 10} m`);
 
+const ZERO = [0, 0, 0];
 // ---------- fumée et feux : deux nuages de points, quel que soit le nombre de missiles
 function nuages(scene) {
   const N = 1100, F = 72, U = { uT: { value: 0 }, uH: { value: 700 }, uJour: { value: 1 } };
   const g = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), vie = new Float32Array(N * 4).fill(-99); // né à, durée, taille, teinte
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aVie', new THREE.BufferAttribute(vie, 4));
+  const elan = new Float32Array(N * 3), derive = new Float32Array(N * 4); g.setAttribute('aElan', new THREE.BufferAttribute(elan, 3)); g.setAttribute('aDerive', new THREE.BufferAttribute(derive, 4)); // poussée du rotor, qui retombe ; puis dérive, qui s'installe ; w : opacité
   const fumee = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: 'attribute vec4 aVie; uniform float uT, uH; varying float vK, vC; void main() { float a = (uT - aVie.x) / aVie.y; vK = a; vC = aVie.w; vec4 v = modelViewMatrix * vec4(position + vec3(0.0, a * 2.0, 0.0), 1.0); gl_Position = projectionMatrix * v; float r = aVie.z * (0.6 + 2.6 * sqrt(clamp(a, 0.0, 1.0))); gl_PointSize = (a < 0.0 || a > 1.0) ? 0.0 : clamp(uH * projectionMatrix[1][1] * r / max(0.1, -v.z), 1.5, 220.0); if (a < 0.0 || a > 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
-    fragmentShader: 'uniform float uJour; varying float vK, vC; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard; vec3 c = mix(vec3(0.10), vec3(0.86, 0.87, 0.90), vC) * (0.25 + 0.75 * uJour) * (0.9 - 0.25 * p.y * -1.0); gl_FragColor = vec4(c, 0.55 * (1.0 - d) * (1.0 - vK) * smoothstep(0.0, 0.03, vK));\n#include <colorspace_fragment>\n}' }));
+    vertexShader: 'attribute vec4 aVie, aDerive; attribute vec3 aElan; uniform float uT, uH; varying float vK, vC, vO; void main() { float a = (uT - aVie.x) / aVie.y; vK = a; vC = aVie.w; vO = aDerive.w; float s = max(0.0, uT - aVie.x); vec4 v = modelViewMatrix * vec4(position + vec3(0.0, a * 2.0, 0.0) + aElan * (1.0 - exp(-2.2 * s)) / 2.2 + aDerive.xyz * (s - (1.0 - exp(-1.6 * s)) / 1.6), 1.0); gl_Position = projectionMatrix * v; float r = aVie.z * (0.6 + 2.6 * sqrt(clamp(a, 0.0, 1.0))); gl_PointSize = (a < 0.0 || a > 1.0) ? 0.0 : clamp(uH * projectionMatrix[1][1] * r / max(0.1, -v.z), 1.5, 220.0); if (a < 0.0 || a > 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
+    fragmentShader: 'uniform float uJour; varying float vK, vC, vO; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard; vec3 c = mix(vec3(0.022), vec3(0.86, 0.87, 0.90), vC) * (0.25 + 0.75 * uJour) * (0.9 - 0.25 * p.y * -1.0); gl_FragColor = vec4(c, vO * (1.0 - d) * (1.0 - vK) * smoothstep(0.0, 0.03, vK));\n#include <colorspace_fragment>\n}' }));
   const gf = new THREE.BufferGeometry(), pf = new Float32Array(F * 3), tf = new Float32Array(F * 2); gf.setAttribute('position', new THREE.BufferAttribute(pf, 3)); gf.setAttribute('aF', new THREE.BufferAttribute(tf, 2));
   const feux = new THREE.Points(gf, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'attribute vec2 aF; uniform float uH; varying float vI; void main() { vI = aF.y; vec4 v = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uH * projectionMatrix[1][1] * aF.x / max(0.1, -v.z), 7.0, 260.0); }',
     fragmentShader: 'varying float vI; void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard; float c = 1.0 - smoothstep(0.0, 0.22, r), h = pow(1.0 - r, 2.6); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * c * 1.6 * vI + vec3(1.0, 0.55, 0.18) * h * vI, 1.0);\n#include <colorspace_fragment>\n}' }));
   for (const o of [fumee, feux]) { o.frustumCulled = false; o.visible = false; Object.assign(o.userData, { noCull: true, noTile: true, noShadow: true }); scene.add(o); } fumee.renderOrder = 5; feux.renderOrder = 6; fumee.name = 'missiles-fumee'; feux.name = 'missiles-feux';
   let i = 0, dernier = -99, t = 0;
-  return { U, bouffee(x, y, z, taille, duree, teinte = 1) { pos.set([x, y, z], i * 3); vie.set([t, duree, taille, teinte], i * 4); i = (i + 1) % N; dernier = Math.max(dernier, t + duree); g.attributes.position.needsUpdate = g.attributes.aVie.needsUpdate = true; fumee.visible = true; },
+  return { U, bouffee(x, y, z, taille, duree, teinte = 1, pousse = null, suite = null, opacite = 0.55) { elan.set(pousse ?? ZERO, i * 3); derive.set(suite ?? ZERO, i * 4); derive[i * 4 + 3] = opacite; g.attributes.aElan.needsUpdate = g.attributes.aDerive.needsUpdate = true; pos.set([x, y, z], i * 3); vie.set([t, duree, taille, teinte], i * 4); i = (i + 1) % N; dernier = Math.max(dernier, t + duree); g.attributes.position.needsUpdate = g.attributes.aVie.needsUpdate = true; fumee.visible = true; },
     maj(dt, L, haut, jour) { t += dt; U.uT.value = t; U.uH.value = haut; U.uJour.value = jour; if (t > dernier) fumee.visible = false; const n = Math.min(F, L.length); for (let k = 0; k < n; k++) { pf.set(L[k].p, k * 3); tf[k * 2] = L[k].r; tf[k * 2 + 1] = L[k].i; } gf.setDrawRange(0, n); feux.visible = n > 0; if (n) gf.attributes.position.needsUpdate = gf.attributes.aF.needsUpdate = true; } };
 }
 let geoM = null, matM = null;
@@ -131,13 +134,27 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
   // ---------- exercice : l'adversaire
   let exo = null;
   const appareil = (k) => (exo.modeles[k] ??= (() => { const o = k === 'tigre' ? creerTigre() : creerRafale(); o.rotation.order = 'YXZ'; Object.assign(o.userData, { noCull: true, noTile: true, garderLoin: true }); o.name = 'adversaire'; scene.add(o); return o; })());
-  function arriver() { const cap = controls.vehicle.heading + (alea() - 0.5) * 1.2, D = g === 'tigre' ? 1100 : 2800, x = P().x - Math.sin(cap) * D, z = P().z - Math.cos(cap) * D; exo.k = g; exo.A = creerAdversaire(g, [x, Math.max(sol(x, z) + (g === 'tigre' ? 90 : 320), P().y + 60), z], cap + Math.PI); exo.chute = null; exo.alarme = 0; ui.toast(T('⚔️ Adversaire en approche, droit devant !', '⚔️ Opponent incoming, dead ahead!'), 3500); }
+  function arriver() { const cap = controls.vehicle.heading + (alea() - 0.5) * 1.2, D = g === 'tigre' ? 1100 : 2800, x = P().x - Math.sin(cap) * D, z = P().z - Math.cos(cap) * D; exo.k = g; exo.A = creerAdversaire(g, [x, Math.max(sol(x, z) + (g === 'tigre' ? 90 : 320), P().y + 60), z], cap + Math.PI); exo.A.coque = creerCoque(g === 'tigre' ? 2 : 1); exo.chute = null; exo.alarme = 0; ui.toast(T('⚔️ Adversaire en approche, droit devant !', '⚔️ Opponent incoming, dead ahead!'), 3500); }
   function exercice(on = !exo) {
     if (!on) { if (exo) { for (const o of Object.values(exo.modeles)) scene.remove(o); ui.toast(T(`⚔️ Exercice terminé : toi ${exo.pour}, lui ${exo.contre}.`, `⚔️ Exercise over: you ${exo.pour}, them ${exo.contre}.`), 5000); } exo = null; if (cible?.sorte === 'exo') lacher(); vises.delete('exo'); for (const m of [...vols.values()]) if (m.par === 'exo') finir(m, 'fin'); return; }
     if (ctx.ville && !genre()) { ui.toast(T('⚔️ L’exercice se joue aux commandes du Rafale ou du Tigre.', '⚔️ Fly the Rafale or the Tigre first.'), 4000); return; }
     exo = { pour: 0, contre: 0, A: null, chute: null, modeles: {}, t: 3 }; ui.toast(genre() ? T('⚔️ Exercice aérien : un adversaire arrive. Touché, tu ne perds rien.', '⚔️ Air combat exercise: an opponent is coming. Getting hit costs you nothing.') : T('⚔️ Exercice prêt : prends le Rafale ou le Tigre à Bron et décolle, l’adversaire t’attend en l’air.', '⚔️ Exercise ready: take the Rafale or the Tigre at Bron, your opponent waits in the air.'), 6000);
   }
+  /** l'adversaire est touché (canon, roquette, missile) : sa coque est locale */
+  function blesserExo(arme) {
+    const A = exo?.A; if (!A || exo.chute) return; const w = frapper(A.coque, PEINE[arme]); if (w === 3) return abattreExo();
+    if (w > 0) ui.toast(w === 2 ? T('🔥 Il est en feu !', '🔥 They’re on fire!') : T(`💨 Il fume : ${Math.ceil(part(A.coque) * 100)} %`, `💨 Smoking: ${Math.ceil(part(A.coque) * 100)}%`), 1800);
+  }
+  function abattreExo() { exo.pour++; exo.chute = { t: 0, r: exo.A.roulis, f: 0 }; boum(exo.A.p, v1.fromArray(exo.A.p).distanceTo(camera.position), 0.8); audio.kill?.(false); ui.toast(T(`💥 ABATTU ! Toi ${exo.pour}, lui ${exo.contre}.`, `💥 SHOT DOWN! You ${exo.pour}, them ${exo.contre}.`), 4000); if (cible?.sorte === 'exo') lacher(); }
+  function subirExo(arme) { if (!ctx.degats?.exercice(arme)) return; exo.contre++; ui.toast(T(`💢 ABATTU ! En vrai tu t’éjectais. Toi ${exo.pour}, lui ${exo.contre}.`, `💢 SHOT DOWN! For real you’d be ejecting. You ${exo.pour}, them ${exo.contre}.`), 4500); }
+  /** son canon : de courtes rafales quand tu passes devant son nez */
+  function canonExo(A, dt) {
+    const d = [0, 1, 2].map((i) => moi.p[i] - A.p[i]), D = Math.hypot(...d), t = exo.k === 'tigre', dans = g && D < (t ? 420 : 700) && (d[0] * A.d[0] + d[1] * A.d[1] + d[2] * A.d[2]) / D > (t ? 0.75 : 0.985);
+    exo.rafale = (exo.rafale ?? 0) - dt; if (exo.rafale < -2.6) exo.rafale = dans ? 1 : -2.6; if (exo.rafale <= 0 || !dans || (exo.coup = (exo.coup ?? 0) - dt) > 0) return; exo.coup = 0.1;
+    const au = alea() < (t ? 0.3 : 0.4), e = au ? 1 : 7, b = moi.p.map((x) => x + (alea() - 0.5) * e); ctx.traceur?.([...A.p], b); if (D < 900) audio.shotOf?.('minigun', 0.5 * (1 - D / 900)); if (au) subirExo('canon');
+  }
   function jouerExo(dt) {
+    if (cibleExo) cibleExo.inactif = !exo?.A || !!exo.chute;
     if (!exo) return; if (!g || haut() < 12) { exo.dehors = (exo.dehors ?? 0) + dt; if (exo.A && exo.dehors > 25) { for (const o of Object.values(exo.modeles)) o.visible = false; exo.A = null; exo.t = 3; } if (!exo.A) return; } else exo.dehors = 0;
     if (!exo.A || (exo.k !== g && g)) { for (const o of Object.values(exo.modeles)) o.visible = false; if ((exo.t -= dt) <= 0) { exo.t = 7; arriver(); } return; }
     const A = exo.A, o = appareil(exo.k); o.visible = true;
@@ -148,16 +165,19 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
       if (danger && s < 2.4 && danger.des == null) { danger.des = alea(); if (danger.des < 0.45 && A.charges.prendre(maintenant())) { salve(() => ({ p: A.p, v: A.v }), null); audio.leurres?.(0.4); if (trompe(danger, A.p)) danger.leurre = pointChaud(A.p, A.v); prise = 0; ui.toast(T('🎆 Il a lâché ses leurres !', '🎆 They dropped flares!'), 2000); } }
       if (g && maintenant() > finLeurres) { if (r === 'vise') vises.set('exo', { k: A.vise > 1.4 ? 2 : 1, fin: maintenant() + 300 }); if (r === 'tir') { ajouter(local--, creerMissile(exo.k, A.p, [0, 1, 2].map((i) => moi.p[i] - A.p[i]), A.s), { sorte: 'moi' }, 'exo'); audio.missile?.(0.3); } }
       o.rotation.set(Math.asin(Math.max(-1, Math.min(1, A.d[1]))), Math.atan2(-A.d[0], -A.d[2]), A.roulis);
+      canonExo(A, dt); if (vieillir(A.coque, dt, false) === 3) abattreExo();
     }
-    o.position.fromArray(A.p); o.updateMatrix(); o.updateMatrixWorld(true); o.userData.animer(dt, { occupe: true, rotor: 1, alt: 300, vitesse: A.s, gaz: 0.7, tangage: 0, d: o.position.distanceTo(camera.position) });
+    o.position.fromArray(A.p); o.updateMatrix(); o.updateMatrixWorld(true);
+    if (ctx.degats) { if (!cibleExo) { cibleExo = new ctx.degats.CibleAir(1, (h) => { audio.hitmarker?.(false); ui.hitmarker?.(false); blesserExo(h?.roquette ? 'roquette' : 'canon'); }); ctx.shootables.push(cibleExo); } cibleExo.vjet = A.coque.vjet; cibleExo.poser(o); cibleExo.inactif = !!exo.chute; const e = exo.chute ? 3 : A.coque.e; if (e) ctx.degats.bruler(exo.s ??= {}, A.coque.vjet, e, o, dt); else exo.s = {}; }
+     o.userData.animer(dt, { occupe: true, rotor: 1, alt: 300, vitesse: A.s, gaz: 0.7, tangage: 0, d: o.position.distanceTo(camera.position) });
   }
   function touche(m) { // missile local arrivé
     const c = m.c; finir(m, 'but');
-    if (c.sorte === 'exo' && exo?.A) { exo.pour++; exo.chute = { t: 0, r: exo.A.roulis, f: 0 }; audio.kill?.(false); ui.toast(T(`💥 COUP AU BUT ! Toi ${exo.pour}, lui ${exo.contre}.`, `💥 HIT! You ${exo.pour}, them ${exo.contre}.`), 4000); if (cible?.sorte === 'exo') lacher(); }
-    else if (c.sorte === 'moi' && exo) { exo.contre++; ui.damageFlash?.(); ctx.kick?.(0.05, 0.03); navigator.vibrate?.([80, 40, 140]); ui.toast(T(`💢 TOUCHÉ ! En vrai tu t’éjectais. Toi ${exo.pour}, lui ${exo.contre}.`, `💢 HIT! For real you’d be ejecting. You ${exo.pour}, them ${exo.contre}.`), 4500); }
+    if (c.sorte === 'exo' && exo?.A) blesserExo('missile');
+    else if (c.sorte === 'moi' && exo) subirExo('missile');
     else if (c.sorte === 'auto') { ctx.detruireVoiture?.(c.o); fumerolles.push({ p: [...m.p], t: 0, f: 0 }); ui.toast(T('💥 Voiture détruite !', '💥 Car destroyed!'), 2500); if (mienne(c, cible)) lacher(); }
   }
-  const fumerolles = [];
+  const fumerolles = [], lueurs = []; let cibleExo = null; // lueurs : feux des appareils touchés (world/degats.js)
 
   // ---------- chaque image
   function maj(dt) {
@@ -194,6 +214,7 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
     for (let i = feux.length - 1; i >= 0; i--) { const f = feux[i]; f.t += dt; if (f.t > 3.4) { feux.splice(i, 1); continue; } const k = Math.exp(-0.9 * dt); f.v[0] *= k; f.v[2] *= k; f.v[1] = f.v[1] * k - 7 * dt; for (let j = 0; j < 3; j++) f.p[j] += f.v[j] * dt; if ((f.f += dt) > 0.07) { f.f = 0; N.bouffee(...f.p, 0.9, 2.2); } L.push({ p: f.p, r: 2.6, i: Math.min(1, (3.4 - f.t) * 1.5) * (0.85 + 0.15 * alea()) }); }
     for (let i = eclairs.length - 1; i >= 0; i--) { const e = eclairs[i]; e.t += dt; if (e.t > e.d) { eclairs.splice(i, 1); continue; } L.push({ p: e.p, r: e.r * (0.5 + e.t / e.d), i: 1 - e.t / e.d }); }
     for (let i = fumerolles.length - 1; i >= 0; i--) { const f = fumerolles[i]; f.t += dt; if (f.t > 9) { fumerolles.splice(i, 1); continue; } if ((f.f += dt) > 0.14) { f.f = 0; N.bouffee(f.p[0] + alea() - 0.5, f.p[1] + alea() * 1.5, f.p[2] + alea() - 0.5, 1.7, 3.2, 0.1); } }
+    L.push(...lueurs); lueurs.length = 0;
     N.maj(dt, L, renderer.domElement.height * 0.5, 1 - 0.75 * (ctx.env?.night ?? 0));
     avertir(dt, now); if (g) reserves(now);
   }
@@ -221,5 +242,5 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
   addEventListener('keydown', (e) => { if (!genre() || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA/.test(document.activeElement?.tagName ?? '')) return; const f = e.code === 'KeyR' ? tirer : e.code === 'KeyF' || e.code === 'KeyQ' ? leurrer : null; if (!f) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) f(); }, true);
   addEventListener('lyon:exercice', () => exercice());
   ctx.updatables.push(maj);
-  return (ctx.missiles = { tirer, leurrer, exercice, vols, feux, get cible() { return cible; }, get prise() { return prise; }, get exo() { return exo; }, get alerte() { return etatA; }, etat: () => ({ g, stock: stock?.n, charges: charges?.n }) });
+  return (ctx.missiles = { fumer: N.bouffee, lueurs, boum, blesserExo, subirExo, get cibleExo() { return cibleExo; }, tirer, leurrer, exercice, vols, feux, get cible() { return cible; }, get prise() { return prise; }, get exo() { return exo; }, get alerte() { return etatA; }, etat: () => ({ g, stock: stock?.n, charges: charges?.n }) });
 }

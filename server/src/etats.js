@@ -24,6 +24,7 @@ export function ligneEtat(id, e) {
     e.tv ?? 0, // horloge de l'expéditeur, en avion (player/escorte.js)
     e.tn ?? 0, // tenue (shared/tenues.js)
     e.ge ?? 0, // geste des mains : recharge, coup, tour de couteau (shared/gestes-reseau.js)
+    e.et ?? 0, // appareil : 1 il fume, 2 il brûle, 3 perdu (shared/coque.js)
   ];
   return texteLigne(l);
 }
