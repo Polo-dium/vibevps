@@ -2347,3 +2347,7 @@ body.jumelles :is(#touch-actions, #prompt, .pastille, #crosshair, #hud-hp, #hud-
 /* une souris sur un appareil tactile (DeX, PC à écran tactile : player/entree.js) : le menu et le téléphone restent, le reste s'efface */
 body.souris #touch-ui > :not(.touch-top) { display: none !important; }
 body.souris-libre canvas { cursor: none; }
+
+/* 🎥 à côté du téléphone, seulement aux commandes (30/12/2026) ; caché sans perdre sa place : touch.js en a besoin pour le ranger */
+#tb-cine { visibility: hidden; pointer-events: none; }
+#touch-ui:is(.plane-mode, .car-mode, .layout-edit) #tb-cine { visibility: visible; pointer-events: auto; }

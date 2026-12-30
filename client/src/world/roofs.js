@@ -64,19 +64,21 @@ export function insetPolygon(pts, d) {
 // toits de Lyon) et rangs de 32 cm dont le bas repose sur le rang du dessous
 // (ressaut de 2,8 cm). TUILE_GLSL (shader, de près) et tuileShade (JS, image
 // cuite pour le loin) DOIVENT rester identiques.
-const RP = 0.4, RL = 0.32, RA = 0.065, RB = 0.028, RJ = 0.006;
+// (30/12/2026, Polo : « les tuiles, de près, ça devient des carrés ») : le dessus était presque plat. Vrai couvert en demi-rond,
+// plus large et plus haut au pied qu'en tête, posé sur un courant creux.
+const RP = 0.4, RL = 0.32, RA = 0.082, RB = 0.017, RJ = 0.007, RC = 0.012;
 const fract = (x) => x - Math.floor(x);
 const hash2 = (a, b) => fract(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453);
 function tuileH(x, y) {
-  const w = 0.5 + 0.5 * Math.cos(6.2831853 * fract(x / RP));
+  const t = fract(y / RL), s = Math.abs(fract(x / RP + 0.5) - 0.5) * 2, c = 0.74 - 0.06 * t, q = s / c;
   const j = hash2(Math.floor(x / RP + 0.5) % 5, Math.floor(y / RL) % 5);
-  return RA * w * (2 - w) + RB * (1 - fract(y / RL)) + RJ * j;
+  return q < 1 ? RC + (RA * (1 - 0.05 * t) + RJ * j) * Math.sqrt(1 - q * q) + RB * (1 - t) * Math.sqrt(1 - q * q) : RC * Math.min(1, (q - 1) / 0.5) ** 2 + RC * (1 - Math.min(1, (q - 1) * 6));
 }
 function tuileShade(x, y) {
   const e = 0.004;
   const h = tuileH(x, y);
   const dx = (tuileH(x + e, y) - tuileH(x - e, y)) / (2 * e);
-  const dy = -RB / RL;
+  const dy = -RB / RL * (h > RC * 1.2 ? 1 : 0.2);
   let nx = -dx, ny = -dy, nz = 1;
   const nl = Math.hypot(nx, ny, nz);
   nx /= nl; ny /= nl; nz /= nl;
@@ -88,8 +90,8 @@ function tuileShade(x, y) {
 }
 function tuileAlbedo(cx, cy, h, t) {
   const j = hash2(cx, cy), j2 = hash2(cy + 7, cx + 3);
-  const ao = (0.6 + 0.4 * Math.min(1, h / 0.1)) * (1 - 0.4 * Math.max(0, Math.min(1, (t - 0.8) / 0.2)));
-  const b = 0.62 * (0.9 + 0.2 * j) * ao;
+  const ao = (0.42 + 0.58 * Math.min(1, h / 0.075)) * (1 - 0.35 * Math.max(0, Math.min(1, (t - 0.8) / 0.2)));
+  const b = 0.66 * (0.84 + 0.3 * j) * ao;
   return [b * (1 + 0.1 * (j2 - 0.5)), b, b * (1 - 0.14 * (j2 - 0.5))];
 }
 
@@ -100,8 +102,9 @@ const TUILE_GLSL = /* glsl */ `
 float tuileHash(vec2 c) { return fract(sin(c.x * 12.9898 + c.y * 78.233) * 43758.5453); }
 vec2 tuileCell(vec2 m) { return mod(floor(vec2(m.x / ${RP} + 0.5, m.y / ${RL})), 5.0); }
 float tuileH(vec2 m) {
-  float w = 0.5 + 0.5 * cos(6.2831853 * fract(m.x / ${RP}));
-  return ${RA} * w * (2.0 - w) + ${RB} * (1.0 - fract(m.y / ${RL})) + ${RJ} * tuileHash(tuileCell(m));
+  float t = fract(m.y / ${RL}), s = abs(fract(m.x / ${RP} + 0.5) - 0.5) * 2.0, q = s / (0.74 - 0.06 * t);
+  if (q < 1.0) return ${RC} + (${RA} * (1.0 - 0.05 * t) + ${RJ} * tuileHash(tuileCell(m)) + ${RB} * (1.0 - t)) * sqrt(1.0 - q * q);
+  float a = min(1.0, (q - 1.0) / 0.5); return ${RC} * a * a + ${RC} * (1.0 - min(1.0, (q - 1.0) * 6.0));
 }
 `;
 
@@ -214,41 +217,40 @@ export function makeRoofSlopeMaterial(pbr, relief = true) {
               vec3 Vt = vec3(dot(Vv, Tv), dot(Vv, Bv), max(dot(Vv, Nv), 0.18));
               // la surface géométrique = le haut des couverts ; on descend
               // le long du rayon jusqu'à rencontrer la tuile
-              const float RH = ${RA + RB + RJ};
-              // pas adaptés à l'incidence : 8 de face, 32 en rasant
-              int steps = int(mix(32.0, 8.0, Vt.z));
-              vec2 dm = -Vt.xy / Vt.z * (RH / float(steps));
-              float dz = RH / float(steps);
-              vec2 p = m;
-              float z = 0.0;
-              for (int i = 0; i < 32; i++) {
-                if (i >= steps || z >= RH - tuileH(p)) break;
-                p += dm; z += dz;
+              const float RH = ${RA + RB + RJ + RC};
+              // pas adaptés à l'incidence : 10 de face, 32 en rasant
+              int steps = int(mix(32.0, 10.0, Vt.z));
+              vec2 dm = -Vt.xy / Vt.z * (RH / float(steps)); float dz = RH / float(steps);
+              // LE RESSAUT D'UN RANG EST UNE MARCHE (30/12/2026 : un point sur deux passait à travers, le bord des tuiles
+              // sortait moucheté de noir) : chaque fois que le rayon change de rang, les deux côtés de la marche sont relevés
+              vec2 a = m, p = m; float za = 0.0, z = 0.0, bord = 0.0, sy = dm.y > 0.0 ? 1.0 : -1.0; bool vu = false;
+              for (int i = 0; i < 34; i++) {
+                if (i > steps) break;
+                vec2 b = a + dm; float zb = za + dz, ra = floor(a.y / ${RL}), rb = floor(b.y / ${RL});
+                if (ra != rb) {
+                  float yb = max(ra, rb) * ${RL}, k = clamp((yb - a.y) / dm.y, 0.0, 1.0), zc = za + dz * k; vec2 c = vec2(a.x + dm.x * k, yb);
+                  if (zc >= RH - tuileH(c - vec2(0.0, sy * 1e-4))) { p = c - vec2(0.0, sy * 1e-4); z = zc; vu = true; }
+                  else if (zc >= RH - tuileH(c + vec2(0.0, sy * 1e-4))) { p = c + vec2(0.0, sy * 1e-4); z = zc; bord = 1.0; break; } // la tranche de la tuile
+                  else { a = c + vec2(0.0, sy * 1e-4); za = zc; }
+                  if (vu) break;
+                }
+                if (zb >= RH - tuileH(b)) { p = b; z = zb; vu = true; break; }
+                a = b; za = zb; p = b; z = zb;
               }
-              // affinage par dichotomie entre les deux derniers pas : le
-              // ressaut des rangs est une marche (l'interpolation linéaire
-              // y dessinait des dents de scie)
-              vec2 st = -dm;
-              float sz = -dz;
-              for (int i = 0; i < 5; i++) {
-                st *= 0.5; sz *= 0.5;
-                p += st; z += sz;
-                if (z >= RH - tuileH(p)) { st = -abs(st) * sign(dm); sz = -abs(sz); }
-                else { st = abs(st) * sign(dm); sz = abs(sz); }
+              if (vu) { // dichotomie entre le dernier point dehors et le premier dedans, sur le même rang
+                vec2 b = p; float zb = z; for (int i = 0; i < 5; i++) { p = (a + b) * 0.5; z = (za + zb) * 0.5; if (z >= RH - tuileH(p)) { b = p; zb = z; } else { a = p; za = z; } }
+                p = b; z = zb;
               }
-              float h = tuileH(p);
-              // normale analytique : courbure du couvert + pente du rang
-              float sx = fract(p.x / ${RP});
-              float w = 0.5 + 0.5 * cos(6.2831853 * sx);
-              float dhx = ${RA} * (2.0 - 2.0 * w) * (-3.14159265 * sin(6.2831853 * sx) / ${RP});
-              vec3 nt = normalize(vec3(-dhx, ${RB / RL}, 1.0));
+              float h = tuileH(p), t = fract(p.y / ${RL});
+              // normale : courbure relevée de part et d'autre, pente du rang ; la tranche regarde vers l'égout
+              float dhx = clamp((tuileH(p + vec2(0.006, 0.0)) - tuileH(p - vec2(0.006, 0.0))) / 0.012, -3.0, 3.0);
+              vec3 nt = bord > 0.5 ? normalize(vec3(-dhx * 0.5, -0.45, 1.0)) : normalize(vec3(-dhx, h > ${RC * 1.2} ? ${RB / RL} : 0.0, 1.0));
               tuileN = normalize(Tv * nt.x + Bv * nt.y + Nv * nt.z);
               // couleur de la tuile (mêmes formules que tuileAlbedo)
               vec2 cell = tuileCell(p);
               float j = tuileHash(cell), j2 = tuileHash(vec2(cell.y + 7.0, cell.x + 3.0));
-              float t = fract(p.y / ${RL});
-              float ao = (0.6 + 0.4 * min(1.0, h / 0.1)) * (1.0 - 0.4 * clamp((t - 0.8) / 0.2, 0.0, 1.0));
-              float br = 0.62 * (0.9 + 0.2 * j) * ao;
+              float ao = (0.42 + 0.58 * min(1.0, h / 0.075)) * (1.0 - 0.35 * clamp((t - 0.8) / 0.2, 0.0, 1.0)); if (bord > 0.5) ao = 0.40;
+              float br = 0.66 * (0.84 + 0.3 * j) * ao;
               vec3 alb = vec3(br * (1.0 + 0.1 * (j2 - 0.5)), br, br * (1.0 - 0.14 * (j2 - 0.5)));
               sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, alb, tuileK);
             }

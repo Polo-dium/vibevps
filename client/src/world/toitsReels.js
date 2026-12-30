@@ -99,13 +99,13 @@ export function lireToits(buf) {
 // (tile.sp / suv / sc / sa : même matériau que les pans de roofs.js, atlas
 // des tuiles ou du zinc), + pignons et marches le long des murs mitoyens
 // (tile.wp : mur aveugle de la façade). Retourne { yTop } (faîtage).
-export function toitReel(tile, rec, rings, y1, { roofColor, wallColor, zinc }) {
+export function toitReel(tile, rec, rings, y1, { roofColor, wallColor, zinc, aretes = null }) {
   const { x, z, y, fi, fo } = rec;
   let yTop = y1;
   for (let k = 0; k < y.length; k++) yTop = Math.max(yTop, y1 + y[k]);
   const atlas = zinc ? 2 / 3 : 1 / 3;
   const top = roofColor.clone().multiplyScalar(zinc ? 0.82 : 0.92);
-  const v2 = [];
+  const v2 = [], bords = aretes && !zinc ? new Map() : null; // bords : arête partagée → pan déjà vu (tuiles faîtières, faitages.js)
   for (let nf = 0; nf + 1 < fo.length; nf++) {
     const f = fi.subarray(fo[nf], fo[nf + 1]);
     if (f.length < 3) continue;
@@ -125,6 +125,12 @@ export function toitReel(tile, rec, rings, y1, { roofColor, wallColor, zinc }) {
       if (gy < 0) { gx = -gx; gy = -gy; gz = -gz; }
     }
     const plat = gy > 0.995;
+    if (bords) for (let i = 0; i < f.length; i++) {
+      const a = f[i], b = f[(i + 1) % f.length], k = a < b ? a * 65536 + b : b * 65536 + a, v = bords.get(k); if (!v) { bords.set(k, [gx, gy, gz, plat]); continue; }
+      if (v[3] && plat) continue; let mx = 0, my = 0, mz = 0; for (const q of f) { mx += x[q]; my += y[q]; mz += z[q]; } mx = mx / f.length - x[a]; my = my / f.length - y[a]; mz = mz / f.length - z[a];
+      if (v[0] * mx + v[1] * my + v[2] * mz > -0.05 || v[0] * gx + v[1] * gy + v[2] * gz > 0.985 || Math.hypot(x[a] - x[b], z[a] - z[b]) < 0.6) continue; // (creux : une noue, pas d'arête ; ou presque à plat)
+      aretes.push(x[a], y1 + y[a], z[a], x[b], y1 + y[b], z[b], roofColor.r * 0.62, roofColor.g * 0.6, roofColor.b * 0.58);
+    }
     // tuiles : rangs le long de la gouttière (perpendiculaires à la pente)
     let ex = 1, ez = 0;
     const gh = Math.hypot(gx, gz);

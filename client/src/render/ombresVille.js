@@ -208,7 +208,7 @@ const erodeMat = new THREE.ShaderMaterial({
 // du joueur (portée de vue + marge). Hors fenêtre, un balayage lent (quelques
 // lignes par image) garde le reste de la ville à peu près à l'heure : c'est
 // ce que voient la photo de la ville lointaine et les vols.
-export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 600, sweepRows = 4, reveal = [], trees = null, liberer = null }) {
+export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 600, sweepRows = 4, reveal = [], trees = null, liberer = null, lent = null }) {
   const gl = renderer.getContext();
   const ok = renderer.capabilities.isWebGL2 !== false &&
     (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
@@ -241,8 +241,24 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
   cam.updateMatrixWorld(true);
   const clear = new THREE.Color();
   const stats = { calls: 0, tris: 0, ms: 0 };
-  function shootHeights() {
-    const t0 = performance.now();
+  // LA CARTE DES HAUTEURS, D'UN COUP (derrière l'écran de chargement) OU PAR TRANCHES (30/12/2026, boîte noire : 6,5 s figées en vol quand
+  // Lyon se construisait caché : toute la ville partait à la carte graphique dans la même image). `N` passages ; entre deux, tout est remis en place.
+  function* releverHauteurs(N) {
+    const t0 = performance.now(), rtRaw = new THREE.WebGLRenderTarget(size, size, { ...opts, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    stats.calls = stats.tris = 0; let fini = false;
+    try {
+      for (let k = 0; k < N; k++) { N = passage(rtRaw, k, N); yield; }
+      terminer(rtRaw, t0); fini = true;
+    } finally { if (!fini) rtRaw.dispose(); }
+  }
+  /** état du rendu gardé, `f` appelé, état rendu */
+  function aPart(f) {
+    const prevRT = renderer.getRenderTarget(), prevA = renderer.getClearAlpha(), prevAuto = renderer.autoClear, prevSh = renderer.shadowMap.autoUpdate, prevNeed = renderer.shadowMap.needsUpdate, bg = scene.background, om = scene.overrideMaterial;
+    renderer.getClearColor(clear); const c0 = clear.clone(); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; scene.background = null; scene.overrideMaterial = heightMat; renderer.setClearColor(0x000000, 1);
+    f();
+    renderer.setRenderTarget(prevRT); renderer.setClearColor(c0, prevA); renderer.autoClear = prevAuto; scene.overrideMaterial = om; scene.background = bg; renderer.shadowMap.autoUpdate = prevSh; renderer.shadowMap.needsUpdate = prevNeed;
+  }
+  function passage(rtRaw, k, N) {
     const undo = reveal.map((f) => f?.());
     const hidden = [];
     scene.traverseVisible((o) => {
@@ -254,30 +270,18 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
       if (skip) hidden.push(o);
     });
     for (const o of hidden) o.visible = false;
-    const prevRT = renderer.getRenderTarget(), prevA = renderer.getClearAlpha(), prevAuto = renderer.autoClear;
-    const prevSh = renderer.shadowMap.autoUpdate, prevNeed = renderer.shadowMap.needsUpdate;
-    const bg = scene.background, om = scene.overrideMaterial;
-    renderer.getClearColor(clear);
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = false;
-    scene.background = null;
-    scene.overrideMaterial = heightMat;
-    const rtRaw = new THREE.WebGLRenderTarget(size, size, { ...opts, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    // CARRÉ PAR CARRÉ (27/12/2026) : ce qui est loin du joueur est rendu à la mémoire aussitôt (`liberer`, render/carres.js)
+    const carres = liberer ? scene.children.filter((o) => o.visible && (o.userData.tileOf || o.userData.cityTile)) : []; if (!carres.length) N = 1;
+    const autres = N > 1 && k ? scene.children.filter((o) => o.visible && !o.isLight && !o.userData.tileOf && !o.userData.cityTile) : [], rang = (o) => (o.userData.rangHauteur ??= numero++) % N;
+    for (const o of autres) o.visible = false; if (N > 1) for (const o of carres) o.visible = rang(o) === k;
+    aPart(() => { renderer.setRenderTarget(rtRaw); renderer.autoClear = k === 0; renderer.render(scene, cam); stats.calls += renderer.info.render.calls; stats.tris += renderer.info.render.triangles; });
+    for (const o of carres) { if (o.visible && liberer(o)) { o.geometry.dispose(); stats.liberes = (stats.liberes ?? 0) + 1; } o.visible = true; }
+    for (const o of autres) o.visible = true; for (const o of hidden) o.visible = true; for (const u of undo.reverse()) u?.();
+    return N;
+  }
+  let numero = 0, gen = null, tPasse = 0;
+  function terminer(rtRaw, t0) { aPart(() => {
     renderer.setRenderTarget(rtRaw);
-    renderer.setClearColor(0x000000, 1);
-    // CARRÉ PAR CARRÉ (27/12/2026) : cette seule vue envoyait TOUTE la ville à la carte graphique d'un coup (~500 Mo).
-    // En six passages dans la même image ; ce qui est loin du joueur est rendu aussitôt (`liberer`, render/carres.js)
-    const carres = liberer ? scene.children.filter((o) => o.visible && (o.userData.tileOf || o.userData.cityTile)) : [], N = carres.length ? 6 : 1;
-    const autres = N > 1 ? scene.children.filter((o) => o.visible && !o.isLight && !o.userData.tileOf && !o.userData.cityTile) : [];
-    stats.calls = stats.tris = 0;
-    for (let k = 0; k < N; k++) {
-      carres.forEach((o, i) => { o.visible = i % N === k; }); if (k === 1) for (const o of autres) o.visible = false;
-      renderer.autoClear = k === 0;
-      renderer.render(scene, cam);
-      stats.calls += renderer.info.render.calls; stats.tris += renderer.info.render.triangles;
-      carres.forEach((o, i) => { if (i % N === k && liberer(o)) { o.geometry.dispose(); stats.liberes = (stats.liberes ?? 0) + 1; } });
-    }
-    for (const o of autres) o.visible = true; for (const o of carres) o.visible = true;
     // HOUPPIERS : les arbres sont des instances (hors du rendu ci-dessus) —
     // un disque au bas de la couronne par arbre feuillu (`trees` : x, z,
     // hauteur, rayon), par-dessus la ville (la profondeur garde le plus haut)
@@ -310,15 +314,7 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     renderer.render(quadScene, quadCam);
     quad.material = bakeMat;
     rtRaw.dispose();
-    renderer.setRenderTarget(prevRT);
-    renderer.setClearColor(clear, prevA);
-    renderer.autoClear = prevAuto;
-    scene.overrideMaterial = om;
-    scene.background = bg;
-    renderer.shadowMap.autoUpdate = prevSh;
-    renderer.shadowMap.needsUpdate = prevNeed;
-    for (const o of hidden) o.visible = true;
-    for (const u of undo.reverse()) u?.();
+    });
     stats.ms = Math.round(performance.now() - t0);
   }
 
@@ -374,7 +370,9 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
       if (!enabled) { P.w = 0; AO.x = 0; return; }
       AO.x = ao;
       if (!ready) {
-        shootHeights();
+        if (lent?.()) { // (page cachée derrière une autre, ou en vol : un passage toutes les 90 ms)
+          gen ??= releverHauteurs(28); const t = performance.now(); if (t - tPasse < 90) return; tPasse = t; if (!gen.next().done) return; gen = null;
+        } else { if (gen) { while (!gen.next().done); gen = null; } else for (const _ of releverHauteurs(6)); }
         setDir(d);
         startWindow(pos);
         bake(wu, wv, wu + 2 * half, wv + 2 * half, true);
@@ -405,11 +403,11 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
       if (near) { NEAR.x = near.x; NEAR.y = near.z; NEAR.z = near.r; NEAR.w = near.keep; } else { NEAR.z = 0; NEAR.w = 1; }
     },
     /** carte graphique perdue puis rendue : hauteurs et ombres sont à refaire (les carrés endormis manquent à la carte des hauteurs) */
-    oublier() { ready = false; firstSweep = true; sweep = band = 0; },
+    oublier() { ready = false; gen?.return(); gen = null; firstSweep = true; sweep = band = 0; },
     // tout refaire d'un coup (bancs : heure imposée) ; heights = reprendre aussi la carte des hauteurs
     refresh(d, heights = false) {
       const tout = heights || !ready;
-      if (tout) shootHeights();
+      if (tout) { gen?.return(); gen = null; for (const _ of releverHauteurs(6)); }
       setDir(d ?? dir);
       bake(0, 0, size, size, tout);
       MAP.value = rtS.texture;

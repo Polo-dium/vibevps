@@ -1,6 +1,6 @@
 // Vol rapide et haut (player/vol.js, world/hauteur.js, world/culling.js) — node --test tools/test-vol.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
-import * as V from '../client/src/player/vol.js'; import { indigo, meteoEnBas } from '../client/src/world/hauteur.js';
+import * as V from '../client/src/player/vol.js'; import { indigo, meteoEnBas, cielDuMoment } from '../client/src/world/hauteur.js';
 import { chargeG } from '../client/src/player/chargeG.js';
 const monter = (h, gaz, s) => { let v = 0; for (let t = 0; t < s; t += 1 / 60) { const c = V.visee(gaz, h); v += c > v ? Math.min((c - v) * (1 - Math.exp(-1.05 / 60)), V.poussee(v, gaz) / 60) : (c - v) * (1 - Math.exp(-0.42 / 60)); } return v; };
 test('vitesse maximale : 1 390 km/h en bas, 1 912 en haut', () => { assert.ok(Math.abs(V.pointe(0) * 3.6 - 1390) < 3); assert.ok(Math.abs(V.pointe(12000) * 3.6 - 1912) < 3); assert.ok(V.mach(V.pointe(0), 0) > 1.1 && V.mach(V.pointe(11000), 11000) > 1.75); });
@@ -45,4 +45,9 @@ test('au-dessus de 620 m de Lyon, plus rien de la vraie ville', async () => {
 
 test('la foudre de Louis XIV est reliée : une copie du contexte lit onRoi sur le vrai', async () => {
   const fs = await import('node:fs'); for (const f of ['utils.js', 'cityReal.js']) { const s = fs.readFileSync(new URL(`../client/src/world/${f}`, import.meta.url), 'utf8'); for (const m of s.matchAll(/^ {4}\.\.\.ctx,\n(.*\n)?(.*\n)?(.*\n)?/gm)) assert.match(m[0], /get onRoi/, f); }
+});
+
+test('ciel de beau temps : un moment sur deux sans nuage, jamais de saut, le même pour tous', () => {
+  const t0 = 1.8e12, L = 540000; let vide = 0, n = 0; for (let i = 0; i < 4000; i++) { n++; if (cielDuMoment(t0 + i * L + L * 0.6) === 0) vide++; } assert.ok(Math.abs(vide / n - 0.5) < 0.04, `${vide / n}`);
+  let a = cielDuMoment(t0); for (let s = 1; s < 7200; s++) { const b = cielDuMoment(t0 + s * 1000); assert.ok(Math.abs(b - a) < 0.01 && b >= 0 && b <= 0.34); a = b; }
 });

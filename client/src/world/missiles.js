@@ -12,6 +12,7 @@ import { EN } from '../i18n.js';
 import { state } from '../state.js';
 import { creerRafale } from './rafale.js';
 import { creerTigre } from './tigre.js';
+import { creerTrainees } from '../render/trainees.js';
 import '../ui/missiles.css';
 
 const T = (fr, en) => (EN ? en : fr), AV = new THREE.Vector3(0, 0, -1), alea = Math.random;
@@ -43,7 +44,7 @@ function corps() { // ogive claire, corps gris, quatre ailettes ; nez en −z, 2
 }
 
 export function createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch, getMyId }) {
-  const N = nuages(scene), vols = new Map(), feux = [], chutes = [], P = () => controls.position; let local = -1;
+  const N = nuages(scene), R = creerTrainees(scene), vols = new Map(), feux = [], chutes = [], P = () => controls.position; let local = -1;
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
   const genre = () => { const v = controls.vehicle; return v?.orientation && !v.remoteControl && !ctx.inHiFi && !ctx.ejection?.enCours ? (v.jet ? 'rafale' : v.helico && !v.police ? 'tigre' : null) : null; };
   const sol = (x, z) => ctx.terrainHeight?.(x, z) ?? 0, haut = () => P().y - sol(P().x, P().z);
@@ -188,7 +189,7 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
     if (controls.vehicle || vols.size) for (const r of remotes.vehicules()) { let s = suivis.get(r.id); if (!s) suivis.set(r.id, s = {}); s.v = vitesse(s, r.pos.toArray(), dt); } else if (suivis.size) suivis.clear();
     camera.updateMatrixWorld(); jouerExo(dt);
     const enAir = g && haut() > 5;
-    if (enAir && !explique) { explique = true; ui.toast(isTouch ? T('🚀 Missiles guidés : garde un véhicule près du milieu jusqu’à « VERROUILLÉ », puis MISSILE. Si ça bipe, c’est toi la cible : LEURRES ! Pour t’entraîner : ☰ → Jouer → Exercice aérien.', '🚀 Guided missiles: keep a vehicle near the centre until “LOCKED”, then MISSILE. If it beeps, you’re the target: FLARES! To practise: ☰ → Play → Air combat exercise.') : T('🚀 Missiles guidés : garde un véhicule près du milieu jusqu’à « VERROUILLÉ », puis R. Si ça bipe, c’est toi la cible : F pour les leurres ! Pour t’entraîner : menu N → Exercice aérien.', '🚀 Guided missiles: keep a vehicle near the centre until “LOCKED”, then R. If it beeps, you’re the target: F for flares! To practise: menu N → Air combat exercise.'), 9000); }
+    if (enAir && !explique) { explique = true; let deja = false; try { deja = !!sessionStorage.getItem('lyon_dit_missiles'); sessionStorage.setItem('lyon_dit_missiles', '1'); } catch { /* privé */ } if (!deja) ui.toast(isTouch ? T('🚀 Missiles guidés : garde un véhicule près du milieu jusqu’à « VERROUILLÉ », puis MISSILE. Si ça bipe, c’est toi la cible : LEURRES ! Pour t’entraîner : ☰ → Jouer → Exercice aérien.', '🚀 Guided missiles: keep a vehicle near the centre until “LOCKED”, then MISSILE. If it beeps, you’re the target: FLARES! To practise: ☰ → Play → Air combat exercise.') : T('🚀 Missiles guidés : garde un véhicule près du milieu jusqu’à « VERROUILLÉ », puis R. Si ça bipe, c’est toi la cible : F pour les leurres ! Pour t’entraîner : menu N → Exercice aérien.', '🚀 Guided missiles: keep a vehicle near the centre until “LOCKED”, then R. If it beeps, you’re the target: F for flares! To practise: menu N → Air combat exercise.'), 9000); }
     // verrouillage
     if (enAir) {
       if ((tCible -= dt) <= 0) { tCible = 0.1; const b = chercher(); if (!mienne(b?.c, cible)) { lacher(); if (b && !cachee(b.p)) cible = b.c; } else if (b) { cible = b.c; cache = cachee(b.p) ? cache + 0.1 : 0; if (cache > 0.6) lacher(); } }
@@ -210,8 +211,9 @@ export function createMissiles(ctx, { scene, camera, renderer, controls, net, au
       if (m.local) { if (w === 'but') touche(m); else if (w || mur) finir(m, w ?? 'mur'); } else if (mur && m.par === 'moi' && !m.dit) { m.dit = true; net.send({ t: 'mmur', i: m.i }); } else if (m.t > 14) finir(m, 'perdu');
     }
     // leurres
-    for (let i = salves.length - 1; i >= 0; i--) { const s = salves[i]; s.t -= dt; while (s.t <= 0 && s.n < 5) { s.t += 0.11; s.n++; const e = s.qui(), l = Math.hypot(e.v[0], e.v[2]) || 1, rx = l > 5 ? -e.v[2] / l : 1, rz = l > 5 ? e.v[0] / l : 0; for (const c of [-1, 1]) feux.push({ p: [e.p[0] + rx * c, e.p[1] - 1, e.p[2] + rz * c], v: [e.v[0] * 0.55 + rx * c * (24 + s.n * 2), e.v[1] * 0.5 - 7 + s.n, e.v[2] * 0.55 + rz * c * (24 + s.n * 2)], t: 0, f: 0 }); } if (s.n >= 5) salves.splice(i, 1); }
-    for (let i = feux.length - 1; i >= 0; i--) { const f = feux[i]; f.t += dt; if (f.t > 3.4) { feux.splice(i, 1); continue; } const k = Math.exp(-0.9 * dt); f.v[0] *= k; f.v[2] *= k; f.v[1] = f.v[1] * k - 7 * dt; for (let j = 0; j < 3; j++) f.p[j] += f.v[j] * dt; if ((f.f += dt) > 0.07) { f.f = 0; N.bouffee(...f.p, 0.9, 2.2); } L.push({ p: f.p, r: 2.6, i: Math.min(1, (3.4 - f.t) * 1.5) * (0.85 + 0.15 * alea()) }); }
+    for (let i = salves.length - 1; i >= 0; i--) { const s = salves[i]; s.t -= dt; while (s.t <= 0 && s.n < 5) { s.t += 0.11; s.n++; const e = s.qui(), l = Math.hypot(e.v[0], e.v[2]) || 1, rx = l > 5 ? -e.v[2] / l : 1, rz = l > 5 ? e.v[0] / l : 0; for (const c of [-1, 1]) feux.push({ p: [e.p[0] + rx * c, e.p[1] - 1, e.p[2] + rz * c], v: [e.v[0] * 0.55 + rx * c * (24 + s.n * 2), e.v[1] * 0.5 - 7 + s.n, e.v[2] * 0.55 + rz * c * (24 + s.n * 2)], t: 0, r: R.ouvrir([e.p[0] + rx * c, e.p[1] - 1, e.p[2] + rz * c]) }); } if (s.n >= 5) salves.splice(i, 1); }
+    for (let i = feux.length - 1; i >= 0; i--) { const f = feux[i]; f.t += dt; if (f.t > 3.4) { feux.splice(i, 1); continue; } const k = Math.exp(-0.9 * dt); f.v[0] *= k; f.v[2] *= k; f.v[1] = f.v[1] * k - 7 * dt; for (let j = 0; j < 3; j++) f.p[j] += f.v[j] * dt; R.suivre(f.r, f.p); const b = Math.min(1, (3.4 - f.t) * 1.5), s = 0.7 + 0.3 * alea(); L.push({ p: f.p, r: 3.4 * s, i: b * s }, { p: f.p, r: 1.1, i: b * 1.5 }); }
+    R.maj(dt, 1 - 0.8 * (ctx.env?.night ?? 0));
     for (let i = eclairs.length - 1; i >= 0; i--) { const e = eclairs[i]; e.t += dt; if (e.t > e.d) { eclairs.splice(i, 1); continue; } L.push({ p: e.p, r: e.r * (0.5 + e.t / e.d), i: 1 - e.t / e.d }); }
     for (let i = fumerolles.length - 1; i >= 0; i--) { const f = fumerolles[i]; f.t += dt; if (f.t > 9) { fumerolles.splice(i, 1); continue; } if ((f.f += dt) > 0.14) { f.f = 0; N.bouffee(f.p[0] + alea() - 0.5, f.p[1] + alea() * 1.5, f.p[2] + alea() - 0.5, 1.7, 3.2, 0.1); } }
     L.push(...lueurs); lueurs.length = 0;

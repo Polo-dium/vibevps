@@ -6,6 +6,7 @@
 //   ctx.couronne = { etat, charger(), sol(x, z), matiere(), cacher(region), refaire(), stats() }
 import * as THREE from 'three';
 import { creerSouffle, derouler } from './decale.js';
+import { creerArbresPres } from './arbresPres.js';
 import { compilerLot, attendrePrets } from '../render/prechauffe.js';
 import { riverWaterMaterial } from '../render/water.js';
 import { BED_Y, WATER_Y } from './city.js';
@@ -300,21 +301,24 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
 
   // ---------- bois : les mêmes arbres que les collines de Lyon, autour de l'œil
   let bois = null, arbres = [], plante = null, px0 = 1e9, pz0 = 1e9;
-  let verts = null, maisons = null;
+  let eaux = null, verts = null, maisons = null, pres = null, semis = new Float32Array(0), ux = 1e9, uz = 1e9;
   /** ce qu'il y a là : { bois, vert, bati (une maison à moins de ~65 m), eau } (animaux/regions.js) */
   C.pays = (x, z) => {
     if (!bois || !verts || !BD) return null; const i = Math.floor(((x + L1) / (2 * L1)) * 1024), j = Math.floor(((z + L1) / (2 * L1)) * 1024); if (i < 0 || j < 0 || i > 1023 || j > 1023) return null;
     if (!maisons) { maisons = new Uint8Array(512 * 512); const k = 512 / (2 * L1); for (let n = 0; n < BD.n; n++) { const a = Math.floor((BD.P[n * 2] / 2 + L1) * k), b = Math.floor((BD.P[n * 2 + 1] / 2 + L1) * k); if (a >= 0 && b >= 0 && a < 512 && b < 512) maisons[b * 512 + a] = 1; } }
     const a = i >> 1, b = j >> 1; return { bois: auBois(x, z), vert: verts[j * 1024 + i] === 1, bati: maisons[b * 512 + a] === 1 };
   };
+  /** hauteur de l'eau là, ou null (souffle des rotors) */
+  C.eau = (x, z) => { if (!eaux) return null; const i = Math.floor(((x + L1) / (2 * L1)) * 1024), j = Math.floor(((z + L1) / (2 * L1)) * 1024); return i >= 0 && j >= 0 && i < 1024 && j < 1024 && eaux[j * 1024 + i] < 126 ? eauY(x, z) : null; };
   const auBois = (x, z) => { const i = Math.floor((x + 8192) / 8), j = Math.floor((z + 8192) / 8); return i >= 0 && j >= 0 && i < 2048 && j < 2048 && bois[j * 2048 + i] > 90; };
   function preparerBois() {
     const F = ctx.photosArbres; if (!F || !bois) return; const cap = Math.round(9000 * poids);
     arbres = [F.feuillu, F.persistant].map((q, e) => { const im = new THREE.InstancedMesh(q.geo, q.mat, e ? cap >> 1 : cap); im.name = `couronne-bois-${e}`; im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(im.instanceMatrix.count * 3), 3); file.push(im); return im; });
+    pres = creerArbresPres((im) => file.push(im), Math.round(1300 * poids)); // (leurs vrais troncs et houppiers, à moins de 165 m)
   }
   function* planter(cx, cz) {
     const n = [0, 0], m = new THREE.Matrix4(), PASB = 11.5, R = Math.round(2300 * poids / PASB), ci = Math.round(cx / PASB), cj = Math.round(cz / PASB), tmp = arbres.map((im) => ({ M: new Float32Array(im.instanceMatrix.array.length), K: new Float32Array(im.instanceColor.array.length) }));
-    const O = U.uCCar.value; let vu = 0;
+    const O = U.uCCar.value, S9 = []; let vu = 0;
     for (let r = 0; r <= R; r++) for (let q = r ? 8 * r : 1; q-- > 0;) { // du plus près au plus loin, par anneaux carrés
       if (!(++vu & 1023)) yield;
       const c = r ? Math.floor(q / (2 * r)) : 0, s = r ? (q % (2 * r)) - r : 0, i = ci + (c === 0 ? s : c === 1 ? r : c === 2 ? -s : -r), j = cj + (c === 0 ? -r : c === 1 ? s : c === 2 ? r : -s), h1 = hach(i, j), h2 = hach(i + 977, j - 311);
@@ -322,8 +326,9 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       const h3 = hach(i - 71, j + 53), e = h3 < 0.16 ? 1 : 0, im = arbres[e]; if (n[e] >= im.instanceMatrix.count) continue;
       const k = 1.25 + h1 * 0.75, y = baseDe(x, z) - 0.4; m.makeScale(k * (e ? 0.85 : 1.15), k, k * (e ? 0.85 : 1.15)); m.setPosition(x, y, z); m.toArray(tmp[e].M, n[e] * 16);
       const T = e ? [0.15, 0.235, 0.125] : U.uCHiver.value > 0.6 ? [0.96, 0.94, 0.82] : U.uCHiver.value > 0.3 ? [1.5, 1.0, 0.5] : [0.36, 0.48, 0.24], v = 0.8 + 0.4 * h2; tmp[e].K.set(T.map((a) => a * v), n[e] * 3); n[e]++;
+      if (Math.hypot(x - cx, z - cz) < 520) S9.push(x, y, z, k, k * (e ? 0.85 : 1.15), e, T[0] * v, T[1] * v, T[2] * v); // (la photo est refaite tous les 260 m)
     }
-    arbres.forEach((im, e) => { im.instanceMatrix.array.set(tmp[e].M); im.instanceColor.array.set(tmp[e].K); im.count = n[e]; im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true; }); C.arbres = n[0] + n[1];
+    arbres.forEach((im, e) => { im.instanceMatrix.array.set(tmp[e].M); im.instanceColor.array.set(tmp[e].K); im.count = n[e]; im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true; }); C.arbres = n[0] + n[1]; semis = new Float32Array(S9); ux = 1e9;
   }
 
   // ---------- routes : rubans posés sur le sol (chaussée vraie, ligne d'axe de près), par carreaux de 2 km
@@ -390,7 +395,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     const tex = (im, srgb, mip = true, fmt = THREE.RGBAFormat) => { const t = new THREE.Texture(im); t.format = fmt; t.flipY = false; t.premultiplyAlpha = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.anisotropy = mip ? 4 : 1; t.needsUpdate = true; return t; };
     U.uCPres.value = tex(pres, true); U.uCLoin.value = tex(loin, true); U.uCEau.value = tex(eau, false, false, THREE.RedFormat); U.uCHiver.value = currentSeason() === 'hiver' ? 1 : currentSeason() === 'automne' ? 0.5 : 0;
     { const c = document.createElement('canvas'); c.width = c.height = 2048; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bo, 0, 0); bois = new Uint8Array(2048 * 2048); for (let j = 0; j < 2048; j += 128) { const s = g.getImageData(0, j, 2048, 128).data; for (let i = 0; i < 2048 * 128; i++) bois[j * 2048 + i] = s[i * 4]; const w = souffle(); if (w) await w; } c.width = c.height = 1; }
-    { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(loin, 0, 0, 1024, 1024); const s = g.getImageData(0, 0, 1024, 1024).data; verts = new Uint8Array(1024 * 1024); for (let i = 0; i < verts.length; i++) { const r = s[i * 4], v = s[i * 4 + 1], b = s[i * 4 + 2]; verts[i] = v > b + 5 && v > r - 14 && v > 62 && v < 150 ? 1 : 0; } c.width = c.height = 1; await souffle(); } // (prés et champs verts de la photo : animaux/)
+    { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(loin, 0, 0, 1024, 1024); const s = g.getImageData(0, 0, 1024, 1024).data; verts = new Uint8Array(1024 * 1024); for (let i = 0; i < verts.length; i++) { const r = s[i * 4], v = s[i * 4 + 1], b = s[i * 4 + 2]; verts[i] = v > b + 5 && v > r - 14 && v > 62 && v < 150 ? 1 : 0; } g.drawImage(eau, 0, 0, 1024, 1024); const e = g.getImageData(0, 0, 1024, 1024).data; eaux = new Uint8Array(1024 * 1024); for (let i = 0; i < eaux.length; i++) eaux[i] = e[i * 4]; c.width = c.height = 1; await souffle(); } // (prés et champs verts de la photo : animaux/)
     for (const t of [U.uCPres.value, U.uCLoin.value, U.uCEau.value]) { renderer.initTexture(t); await new Promise((r) => setTimeout(r, 30)); } souffle.repartir();
     await derouler(batirSol(), souffle); await derouler(batirEau(), souffle); file.push('anciens'); preparerBois();
     await derouler(batirLyon(), souffle); await derouler(batirBati(tampon), souffle); await derouler(batirRoutes(), souffle); await derouler(batirLampes(), souffle); D.routes = null;
@@ -436,7 +441,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     poser(); if (globalThis.__orBudget) for (let k = 0; k < 8; k++) poser();
     cache = !!(ctx.inHiFi || ctx.dansCoco || (ctx.sousVoute || ctx.dansTunnel?.(p.x, p.z)) && !ctx.tunnelFv?.presOuest?.()); // (à la sortie ouest de Fourvière, on revoit déjà le pays)
     if (G.visible === cache) G.visible = !cache;
-    U.uCNuit.value = lisse(0.25, 0.75, ctx.env?.night ?? 0); if (C.points) { C.points.visible = U.uCNuit.value > 0.02; renderer.getDrawingBufferSize(v2); C.uS.value = v2.y / 2 / Math.tan((camera.fov * Math.PI) / 360); }
+    U.uCNuit.value = lisse(0.42, 0.86, ctx.env?.night ?? 0); if (C.points) { C.points.visible = U.uCNuit.value > 0.02; renderer.getDrawingBufferSize(v2); C.uS.value = v2.y / 2 / Math.tan((camera.fov * Math.PI) / 360); }
     // la photo aérienne sous Lyon : vue de l'extérieur ou de très haut seulement (dedans, elle cacherait celle de farCity.js)
     if (C.dessous) {
       C.dessous.visible = dehors(p.x, p.z) > 250 || p.y > 1100;
@@ -445,6 +450,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
     }
     if (C.lyon && (tH -= dt) <= 0) { tH = 0.2; const h = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0) + (dehors(p.x, p.z) > 12000 ? 3000 : 0), av = controls.vehicle?.plane && !controls.vehicle.remoteControl, v = !ctx.inHiFi && h > (av ? (C.enVol ? 4 : 9) : C.enVol ? 60 : 110); /* (aux commandes, dès qu'on a quitté le sol : au ras des toits, la vraie ville restait dessinée jusqu'à 1 700 m) */ vol.h = v ? hauteurComptee(h) : 0; if (v !== C.enVol) { C.enVol = v; ctx.refairePortee?.(); } }
     if (C.lyon && C.clair < 1) { C.clair = Math.min(1, C.clair + dt / 4); ctx.refairePortee?.(); } // (la brume se lève en quatre secondes, pas d'un coup)
+    if (pres && (semis.length || pres.n)) { const D = Math.hypot(p.x - ux, p.z - uz), haut = p.y - (ctx.terrainHeight(p.x, p.z) ?? 0) > 260; if (D > 12) { ux = p.x; uz = p.z; if (!haut || pres.n) pres.maj(semis, p.x, p.z, haut); } } // (volume et photo se relaient entre 124 et 150 m)
     if ((t += dt) < (C.enVol ? 0.2 : 0.4)) return; t = 0; trierTuiles(p.x, p.y, p.z);
     if (arbres.length && !plan && Math.hypot(p.x - px0, p.z - pz0) > 260 && Math.max(Math.abs(p.x), Math.abs(p.z)) > B - 2200) { px0 = p.x; pz0 = p.z; plan = derouler(planter(p.x, p.z), souffle).catch((e) => console.error(e)).then(() => { plan = null; }); }
   });

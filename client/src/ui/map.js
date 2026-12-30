@@ -225,7 +225,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       if (!found.has(poi.id)) continue;
       if (Math.hypot(sx(poi.x) - px, sz(poi.z) - py) < 16) { select({ x: poi.x, z: poi.z, label: `${poi.emoji} ${tr(poi.nom)}` }); return; }
     }
-    const l = alpes.sous(px, py, sx, sz, v.mpp); if (l) { select({ x: l.x, z: l.z, label: `${l.mont ? '⛰️' : '🏘️'} ${l.nom}` }); return; }
+    const l = alpes.sous(px, py, sx, sz, v.mpp); if (l) { select({ x: l.x, z: l.z, label: `${l.im ?? (l.mont ? '⛰️' : '🏘️')} ${l.nom}` }); return; }
     const x = wx(px), z = wz(py);
     select({ x, z, label: streetNear(x, z) ?? 'Point choisi' });
   }
@@ -482,7 +482,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     const mpp = v.mpp;
     // au-delà de la ville : les Alpes, vues du ciel ; de très loin, rien d'autre
     const b0 = B(), deborde = !!alpes.etendue() && (!ctx.mapGeo || v.cx - (W / 2) * mpp < -b0 || v.cx + (W / 2) * mpp > b0 || v.cz - (H / 2) * mpp < -b0 || v.cz + (H / 2) * mpp > b0);
-    if (deborde && alpes.demander(() => changed(true))) alpes.dessinerPhoto(g, sx, sz);
+    if (deborde && alpes.demander(() => changed(true))) { alpes.dessinerPhoto(g, sx, sz); alpes.dessinerPays(g, sx, sz, mpp, () => changed(true)); }
     const tresLoin = deborde && (mpp > LARGE || ctx.ville === 'ciel');
     if (tresLoin) {
       const T = ctx.autoroute?.T; if (T) { g.strokeStyle = '#e9a04c'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); const s = Math.max(1, Math.round((mpp * 3) / T.pas)); for (let i = 0; i < T.n; i += s) { const a = sx(T.xz[i * 2]), b = sz(T.xz[i * 2 + 1]); i ? g.lineTo(a, b) : g.moveTo(a, b); } g.stroke(); }
@@ -747,6 +747,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       placed.push([px - 10, pz - 10, px + 10, pz + 10]);
       shown.push([poi, px, pz]);
     }
+    if (v.mpp >= 3.5) { alpes.nomsGrands(g, sx, sz, W, H, v.mpp, placed); g.textAlign = 'center'; }
     if (v.mpp < 3.5) {
       g.font = '600 10px system-ui, sans-serif';
       g.lineWidth = 3; g.strokeStyle = 'rgba(10, 16, 22, 0.9)'; g.fillStyle = '#ffe3a3';

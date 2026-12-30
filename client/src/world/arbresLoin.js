@@ -225,6 +225,9 @@ export function imposteurArbre(renderer, pieces, { color = null, noSeason = fals
       .replace('#include <fog_fragment>', `
         float nA = texture2D( map, vAt + vec2( 0.0, 0.5 ) ).r * fogSnow.x;
         vec3 nC = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) ) * 2.6, 0.0, 1.0 ) );
+        #ifndef TONE_MAPPING
+        nC *= pow( fogSnow.y, 1.2 );
+        #endif
         gl_FragColor.rgb = mix( gl_FragColor.rgb, nC, nA );
         #include <fog_fragment>`);
     apres?.(sh); // (retouches d'un autre monde : sapins.js)

@@ -31,7 +31,7 @@ import { createEjection } from './world/ejection.js';
 import { createCinema } from './world/cinema.js';
 import { createBron } from './world/bron.js';
 import { createVoyages } from './world/voyages.js';
-import { indigo, meteoEnBas } from './world/hauteur.js';
+import { indigo, meteoEnBas, cielDuMoment } from './world/hauteur.js';
 import { completerEaux } from './world/eauxBord.js';
 import { ColliderGrid } from './world/grid.js';
 import { buildArcade } from './world/arcade.js';
@@ -105,7 +105,7 @@ import { createInterieurs } from './render/interieurs.js';
 import { createRetros } from './render/retros.js';
 import { createCasse } from './world/casse.js';
 import { createHeurts } from './world/heurts.js';
-import { updateInstanceLods, lodEntries, porteeAuSol, masquerVides } from './render/instlod.js';
+import { updateInstanceLods, lodEntries, porteeAuSol, masquerVides, vol } from './render/instlod.js';
 import { createFreezer } from './render/freeze.js';
 import { createKoth } from './world/koth.js';
 import { createHiFi } from './world/hifi.js';
@@ -816,7 +816,7 @@ async function boot() {
       };
       controls.setVehicle(car);
       state.driving = true;
-      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'f1' ? (car.v8 ? 'f1v8' : 'f1') : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car'); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
+      if (!car.bike) { audio.engineStart(car.char ? 'char' : car.helico ? 'helico' : car.jet ? 'jet' : car.plane ? 'prop' : car.kind === 'f1' ? (car.v8 ? 'f1v8' : 'f1') : car.kind === 'hyper' || car.kind === 'gt' ? 'hyper' : 'car', car.reprise ?? null); audio.engineTon?.(car.moto ? 1.38 : car.kind === 'gt' ? 0.8 : 1); } // (GT : le même moteur, plus grave)
     },
     stopDrive: (car, group) => {
       controls.setVehicle(null);
@@ -942,7 +942,7 @@ async function boot() {
 
   // en montagne le ciel enveloppe l'horizon des Alpes (45 km)
   const sky = buildSky(scene, ctx.ville ? 70000 : ctx.worldBound ? ctx.worldBound * 1.7 : 470);
-  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0), ctx.auDessus ?? 0, ctx.cumulusPeints ?? 1));
+  ctx.updatables.push((dt) => sky.update(dt, env.daylight, ctx.playerPos(), Math.max(env.overcast ?? 0, env.storm ?? 0), ctx.auDessus ?? 0, ctx.cumulusPeints ?? 1, Math.min(1, cielDuMoment() / 0.33)));
 
   // Interpolation de toute l'ambiance (ciel, brume, lumières, soleil/lune)
   // selon la phase du cycle. Appelée à chaque frame : uniquement des lerps.
@@ -1930,7 +1930,7 @@ async function boot() {
   try { ctx.couronne = createCouronne(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[couronne]', e); }
   try { ctx.alpes = createAlpes(ctx, { renderer, scene, camera, controls, qualite: () => quality.level, cible: () => post?.sceneTarget?.() ?? null }); } catch (e) { console.warn('[alpes]', e); }
   createEjection(ctx, { scene, camera, controls, audio, ui }); // siège éjectable du Rafale
-  createCinema(ctx, { controls, ui, corps: () => selfBody.load() }); // caméra cinéma (F9)
+  createCinema(ctx, { controls, ui, corps: () => selfBody.load(), audio }); // caméra cinéma (F9)
   if (ctx.couronne || ctx.alpes) try { ctx.hauteCiel = createHauteCiel(ctx, { scene, camera, renderer }); } catch (e) { console.warn('[haute altitude]', e); }
   if (ctx.couronne) try { ctx.bron = createBron(ctx, { renderer, scene, camera, cible: () => post.sceneTarget?.() ?? null, qualite: () => quality.level }); } catch (e) { console.warn('[bron]', e); }
   try { ctx.carteContinue = createOrDansLyon(ctx, { renderer, scene, camera, controls, cible: () => post.sceneTarget?.() ?? null }); } catch (e) { console.warn('[carte continue]', e); }
@@ -1945,7 +1945,7 @@ async function boot() {
   try { createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[missiles]', e); }
   // appareils touchés : volumes de tir, fumée, feu, épaves, jauge du pilote (world/degats.js)
   try { createDegats(ctx, { scene, camera, controls, net, audio, ui, remotes, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[dégâts]', e); }
-  try { createSouffleRotor(ctx, { camera, controls, remotes }); } catch (e) { console.warn('[souffle]', e); } // herbe couchée et poussière sous les hélicoptères
+  try { createSouffleRotor(ctx, { scene, camera, controls, remotes }); } catch (e) { console.warn('[souffle]', e); } // herbe couchée et poussière sous les hélicoptères
   // rejoindre un joueur en vol et le suivre en patrouille (world/escorte.js)
   try { createEscorte(ctx, { controls, net, ui, audio, remotes, isTouch: IS_TOUCH }); } catch (e) { console.warn('[escorte]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
@@ -2218,7 +2218,7 @@ async function boot() {
       reach: Math.min(quality.preset.viewDistance, 1500) + 120,
       sweepRows: quality.level === 'bas' ? 2 : quality.level === 'moyen' ? 4 : 8,
       reveal: [() => ctx.revealBuildingTiles?.(0, 1), () => revealTiles()],
-      liberer: (m) => ctx.carres?.loin(m) ?? false,
+      liberer: (m) => ctx.carres?.loin(m) ?? false, lent: () => cadre.enAttente || vol.h > 0,
       trees: () => ctx.arbresOmbre, // houppiers feuillus (cityReal.js)
     });
     ctx.cityShadows = cityShadows;
@@ -3920,7 +3920,7 @@ async function boot() {
     // puis on prévient le cadre et la boucle s'arrête jusqu'à l'échange
     let vues = 0;
     const attendre = () => {
-      if (++vues < 45 || (ctx.attendrePret?.() && vues < 2400)) { requestAnimationFrame(attendre); return; }
+      if (++vues < 45 || (ctx.attendrePret?.() && vues < 9000)) { requestAnimationFrame(attendre); return; }
       cadre.pause = true;
       cadre.pret();
       // on a encore des minutes de vol : le reste de la ville part à la carte graphique d'ici là, une petite tranche dix fois par seconde

@@ -1,6 +1,7 @@
 import { AIR_U, AIR_PARS, airDe } from './air.js';
 import * as THREE from 'three';
 import { makeRand } from '../world/layout.js';
+import { ROTOR } from './ventRotor.js';
 
 // EAU DES FLEUVES (Rhône, Saône) : un seul matériau PBR partagé.
 //  - teinte de rivière (vert-gris profond), quasi lisse : le ciel
@@ -112,7 +113,7 @@ export function riverWaterMaterial() {
     shader.uniforms.shoreInfo = shoreInfo;
     shader.uniforms.uRefl = refl.tex;
     shader.uniforms.uReflP = refl.p;
-    shader.uniforms.uReflOn = refl.on;
+    shader.uniforms.uReflOn = refl.on; Object.assign(shader.uniforms, ROTOR);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -128,7 +129,7 @@ export function riverWaterMaterial() {
         uniform samplerCube uRefl;
         uniform vec3 uReflP;
         uniform float uReflOn;
-        vec3 wWaterN = vec3(0.0, 1.0, 0.0);
+        vec3 wWaterN = vec3(0.0, 1.0, 0.0); float wRot = 0.0; uniform vec4 uRotor[2]; uniform float uRotorT;
         // distance normalisée à la rive (0 = berge/pile, 1 = ≥ 16 m)
         float shoreD(vec2 p) {
           return texture2D(shoreMap, (p + shoreInfo.x) / shoreInfo.y).r;
@@ -136,7 +137,7 @@ export function riverWaterMaterial() {
         // EAU DORMANTE (16/12/2026) : 1 sur les plans d'eau qui ne touchent
         // pas le bord de la carte (lac de la Tête d'Or), 0 sur les fleuves
         float stillW(vec2 p) {
-          return shoreInfo.z > 0.5 ? texture2D(shoreMap, (p + shoreInfo.x) / shoreInfo.y).g : 0.0;
+          return shoreInfo.z > 0.5 && max(abs(p.x), abs(p.y)) < shoreInfo.x - 8.0 ? texture2D(shoreMap, (p + shoreInfo.x) / shoreInfo.y).g : 0.0;
         }`)
       // Rugosité qui monte avec la distance (anti-scintillement)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -161,6 +162,12 @@ export function riverWaterMaterial() {
         float wFp = max(length(dFdx(vWaterPos.xz)), length(dFdy(vWaterPos.xz)));
         vec2 slope = n1.xy * 0.12 * (1.0 - smoothstep(0.35, 1.4, wFp))
                    + n2.xy * 0.085 * (1.0 - smoothstep(0.08, 0.35, wFp));
+        // SOUFFLE DU ROTOR (ventRotor.js) : cercles serrés qui filent vers l'extérieur sous un hélicoptère
+        wRot = 0.0; for (int i = 0; i < 2; i++) { vec4 R = uRotor[i]; if (R.w > 0.0) { vec2 d = p - R.xz; float r = length(d); if (r < 34.0) {
+          float k = R.w * smoothstep(1.0, 5.0, r) * (1.0 - smoothstep(13.0, 34.0, r)), g = n2.x * 5.0 + n1.y * 3.0, f = r - uRotorT * 8.0; vec2 u = d / max(r, 0.3); // (le motif file avec le rayon : pas de décalage selon la direction, qui se déchirerait avec le temps)
+          float e1 = texture2D(waveMap, u * 0.62 + vec2(f * 0.043, f * 0.017)).x, e2 = texture2D(waveMap, u * 1.9 + vec2(f * 1.3 * 0.11, 0.4 - f * 1.3 * 0.05)).y;
+          wRot = max(wRot, k * (0.12 + 0.88 * smoothstep(0.50, 0.78, e1 * 0.55 + e2 * 0.55 + 0.05 * sin(r * 1.6 - uRotorT * 12.0))));
+          slope += d / max(r, 0.3) * k * (0.34 * sin(r * 2.3 - uRotorT * 15.0 + g) + 0.16 * sin(r * 5.1 - uRotorT * 27.0 - g)) * (1.0 - smoothstep(0.3, 1.1, wFp)); } } }
         vec3 wn = normalize(vec3(slope.x, 1.0, slope.y));
         wWaterN = wn;
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
@@ -249,12 +256,17 @@ export function riverWaterMaterial() {
           trail *= smoothstep(0.12, 0.4, d0 - wake);
           // (27/12/2026 : le motif lisait la composante « vers le haut » de la carte, toujours proche de 1 — l'écume
           // sortait en aplat blanc de 10 m devant chaque avancée de quai, bien visible d'hélicoptère)
-          float n = texture2D(waveMap, p * vec2(0.31, 0.15) - waveTime * vec2(0.0, 0.09)).y;
-          float m = texture2D(waveMap, p * 0.07 + waveTime * vec2(0.01, -0.03)).x;
-          float foam = max(edge, trail) * smoothstep(0.55, 0.74, n * 0.62 + m * 0.5) * 0.7;
-          foam *= 1.0 - smoothstep(60.0, 260.0, wDist);
+          // (30/12/2026, Polo : « les motifs sur l'eau » : hors de Lyon la carte des rives n'existe pas, sa lecture bloquée au bord disait « rive »
+          // partout — l'écume couvrait le Rhône d'un motif de tissu. Rien hors de la carte ; et le grain se lit tordu, à deux échelles tournées)
+          float wDans = 1.0 - smoothstep(shoreInfo.x - 60.0, shoreInfo.x - 8.0, max(abs(p.x), abs(p.y)));
+          vec2 pt = p + (texture2D(waveMap, p * 0.013 - waveTime * vec2(0.0, 0.006)).xy - 0.5) * 9.0;
+          float n = texture2D(waveMap, pt * vec2(0.23, 0.11) - waveTime * vec2(0.0, 0.07)).y;
+          float m = texture2D(waveMap, vec2(pt.x * 0.8 - pt.y * 0.6, pt.x * 0.6 + pt.y * 0.8) * 0.083 + waveTime * vec2(0.01, -0.03)).x;
+          float foam = max(edge, trail) * smoothstep(0.52, 0.80, n * 0.58 + m * 0.52) * 0.6 * wDans;
+          foam *= 1.0 - smoothstep(40.0, 170.0, wDist);
           reflectedLight.indirectDiffuse += vec3(0.85, 0.9, 0.88) * foam * (1.0 - 0.75 * waterNight);
         }
+        reflectedLight.indirectDiffuse += vec3(0.80, 0.86, 0.87) * wRot * 0.34 * (1.0 - 0.75 * waterNight); // embruns au ras de l'eau
         // Contenir les éclats du ciel pour garder lisibles les feux des rives.
         reflectedLight.indirectSpecular *= 1.0 - 0.56 * waterNight;
         reflectedLight.directSpecular *= 1.0 - 0.66 * waterNight;

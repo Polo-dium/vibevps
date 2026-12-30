@@ -103,6 +103,7 @@ import { buildTerRide } from './terRide.js';
 import { buildAbribusMorris } from './abribus.js';
 import { buildRegards } from './regards.js';
 import { balconSeeds, buildBalcons, partyTest } from './balcons.js';
+import { buildFaitages } from './faitages.js';
 import { buildRotondes } from './rotondes.js';
 import { buildFenetres } from './fenetres.js';
 import { buildEnseignes } from './enseignes.js';
@@ -1527,6 +1528,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     console.info('🛍️ Commerces', JSON.stringify(ctx.commerces.stats), ctx.boutiques.map((b) => `${b.id} ${Math.round(b.x)} ${Math.round(b.z)}`).join(' · '));
   }
   await pause('Les immeubles…', 80);
+  ctx.aretesToits = full && ctx.detail !== 'bas' ? [] : null;
   await buildOsmBuildings(ctx, data, rand, full);
   buildVerrieres(ctx); // sous-face vitrée des halles de gare (halles.js)
   // dalle du centre d'échanges de Perrache sur l'autoroute (dalle.js) — après
@@ -1540,6 +1542,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   await pause('Balcons, corniches et jardinières…', 83);
   if (full && !/[?&]nobalcons/.test(location.search)) buildBalcons(ctx); // balcons filants en volume (balcons.js)
   else ctx.balcons = ctx.corniches = null;
+  buildFaitages(ctx, ctx.aretesToits); ctx.aretesToits = null; // tuiles faîtières (faitages.js)
   if (full && !/[?&]nofenetres/.test(location.search)) buildFenetres(ctx); // jardinières, descentes d'eau (fenetres.js)
   // hautes fenêtres d'ateliers de canuts, éclairées tard, et leur bistanclaque (canutsVille.js)
   if (full) { try { ctx.ateliersCanuts = buildAteliersEclaires(ctx, { onRoad: makeRoadTest(data.roads ?? [], 0) }); } catch (e) { console.warn('ateliers :', e); } }
@@ -3481,7 +3484,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       toitsStats.pentes++;
     }
     const roof = reel
-      ? toitReel(tile, tr, rings, y1, { roofColor, wallColor, zinc: roofKind === 'zinc' })
+      ? toitReel(tile, tr, rings, y1, { roofColor, wallColor, zinc: roofKind === 'zinc', aretes: ctx.aretesToits })
       : holes.length
       ? flatRoofWithHoles(tile, pts, holes, y1, roofColor)
       : addRoof(tile, pts.map(([x, z]) => [x, z]), y1, {

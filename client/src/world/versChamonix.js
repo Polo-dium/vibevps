@@ -19,6 +19,8 @@ import { EN } from '../i18n.js';
 import { REPERES } from '../../../shared/reperesAlpes.js';
 import { avancer } from '../ui/vueNuages.js';
 
+/** vrai la première fois de la visite, tous mondes confondus (chaque page repart de zéro) */
+const premiereFois = (k) => { try { if (sessionStorage.getItem(`lyon_dit_${k}`)) return false; sessionStorage.setItem(`lyon_dit_${k}`, '1'); } catch { /* privé */ } return true; };
 const T = (fr, en) => (EN ? en : fr), CLE = 'lyon_alpes', ENGIN = 'lyon_engin', NOMS_EN = EN ? { Cervin: 'Matterhorn', Genève: 'Geneva', 'Lac du Bourget': 'Lake Bourget', 'Lac Léman': 'Lake Geneva' } : {};
 
 export function createVersChamonix(ctx, { controls, camera }) {
@@ -29,7 +31,8 @@ export function createVersChamonix(ctx, { controls, camera }) {
   const avion = () => { const v = controls.vehicle; return v?.plane && !v.remoteControl ? v : null; };
 
   // page chargée cachée : les Alpes d'abord, sinon l'échange se verrait
-  if (parCiel) { ctx.alpes.charger(); const chaud = V.chaud = cadre.enAttente ? chaufferEngin() : null; ctx.attendrePret = () => ['repos', 'charge'].includes(ctx.alpes.etat) || (chaud && !chaud.fini); }
+  if (parCiel) { ctx.alpes.charger(); if (monde === 'lyon' && ctx.couronne && cadre.enAttente) ctx.alpes.charger().then(() => ctx.couronne.charger()); const t00 = performance.now(); // (le pays autour de Lyon aussi, avant l'échange)
+    const chaud = V.chaud = cadre.enAttente ? chaufferEngin() : null; ctx.attendrePret = () => ['repos', 'charge'].includes(ctx.alpes.etat) || (chaud && !chaud.fini) || (monde === 'lyon' && cadre.enAttente && ['repos', 'charge'].includes(ctx.couronne?.etat) && performance.now() - t00 < 150000); }
   /** L'ENGIN AUSSI (30/12/2026, boîte noire : 0,8 s figée en arrivant, l'avion découvrait ses textures devant le joueur) : le même modèle est
    *  chargé et dessiné ici, derrière la page qu'on voit encore ; ses programmes et ses images servent ensuite au vrai. */
   function chaufferEngin() {
@@ -56,12 +59,13 @@ export function createVersChamonix(ctx, { controls, camera }) {
   function arriver(e) {
     if (!Array.isArray(e?.p)) return; const [x, , z] = e.p, y = Math.max(e.p[1], (ctx.terrainHeight?.(x, z) ?? 0) + 60);
     ctx.alpes.charger(); const F = makeFlyablePlane(ctx, x, z, e.cap ?? 0, e.jet === false ? 0xd8432f : 0xb8c5d2, { jet: e.jet !== false && !e.hel, helico: !!e.hel, police: !!e.pol, libre: true, discret: true });
+    F.car.reprise = e.g ?? 0.8; F.groupe.userData.poser?.({ train: 1, gaz: 0.06 + (e.g ?? 0.8) * 0.94 }); // (il volait : moteur lancé, train rentré, mur du son passé)
     F.groupe.position.set(x, y, z); controls.teleport(x, y, z); F.piloter(); controls.teleport(x, y, z); const v = controls.vehicle; if (!v) return;
     if (e.hel) { v.rotor = 1; const c = e.cap ?? 0; controls.vitesse.set(-Math.sin(c) * (e.v ?? 0), 0, -Math.cos(c) * (e.v ?? 0)); }
     ctx.caps?.reprendre(e.but); v.speed = e.v ?? 250; v.throttle = e.g ?? 0.8; v.thirdPerson = e.tp !== false;
     if (e.o) { v.orientation = new THREE.Quaternion().fromArray(e.o); const r = new THREE.Euler().setFromQuaternion(v.orientation, 'YXZ'); v.heading = r.y; v.pitch = r.x; v.roll = r.z; }
     if (nuage || voile) { voile = 1; vise = 0; }
-    if (monde !== 'ciel') setTimeout(() => ctx.notify?.(monde === 'chamonix' ? T('🏔️ Chamonix droit devant ! Saute quand tu veux (E) : ESPACE ouvre le parachute, puis K pour chausser les skis.', '🏔️ Chamonix ahead! Jump any time (E): SPACE opens the parachute, then K for skis.') : T('🏙️ Cap sur Lyon : le Rhône te ramène à la maison.', '🏙️ Heading for Lyon: follow the Rhône home.'), 9000), 1500);
+    if (monde !== 'ciel' && premiereFois(`cap-${monde}`)) setTimeout(() => ctx.notify?.(monde === 'chamonix' ? T('🏔️ Chamonix droit devant ! Saute quand tu veux (E) : ESPACE ouvre le parachute, puis K pour chausser les skis.', '🏔️ Chamonix ahead! Jump any time (E): SPACE opens the parachute, then K for skis.') : T('🏙️ Cap sur Lyon : le Rhône te ramène à la maison.', '🏙️ Heading for Lyon: follow the Rhône home.'), 9000), 1500);
   }
   const avant = ctx.entreeCadre; ctx.entreeCadre = (e) => (estPorte(e) ? arriver(e) : avant?.(e));
   if (parCiel) {
@@ -85,13 +89,13 @@ export function createVersChamonix(ctx, { controls, camera }) {
     if (V.passe === 1 && voile >= 1) { V.passe = 2; const e = releve(cible); try { sessionStorage.setItem(CLE, JSON.stringify(e)); sessionStorage.setItem('lyon_voyage', '1'); } catch { /* arrivée au sol */ } location.search = adresse(cible) + (cadre.enCadre ? '&cadre=1' : ''); return; }
     const v = avion(); if (V.passe || (t += dt) < 0.25) return; const pas = t; t = 0; if (!v || ctx.alpes.etat !== 'pret' || state.tournage) { if (V.demande && !v && (oubli += pas) > 25) oublier(); return; }
     const p = controls.position, [lx, lz] = versLyon(R, p.x, p.z), dx = (lx - px) / pas, dz = (lz - pz) / pas; px = lx; pz = lz; if (Math.hypot(dx, dz) < 900) { vx += (dx - vx) * 0.4; vz += (dz - vz) * 0.4; }
-    if (monde === 'lyon' && !dit && p.y > 900) { dit = true; ctx.notify?.(T('🏔️ Les Alpes sont au bout du nez : cap à l’est, Chamonix est à 158 km, cinq minutes plein gaz.', '🏔️ The Alps are open: head east, Chamonix is 158 km away, five minutes at full throttle.'), 8000); }
+    if (monde === 'lyon' && !dit && p.y > 900) { dit = true; if (premiereFois('alpes')) ctx.notify?.(T('🏔️ Les Alpes sont au bout du nez : cap à l’est, Chamonix est à 158 km, cinq minutes plein gaz.', '🏔️ The Alps are open: head east, Chamonix is 158 km away, five minutes at full throttle.'), 8000); }
     if (!double) { if (etapeVol(monde, lx, lz, vx) === 2) { cible = monde === 'chamonix' ? 'lyon' : 'chamonix'; poserNuage(); V.passe = 1; vise = 1; } return; }
     const s = prochain(monde, lx, lz, vx, vz);
     if (s && V.demande && s.vers !== V.demande) { if ((hesite += pas) < 8) return; } else hesite = 0; // (un looping ou un demi-tour jetait le monde presque prêt et relançait l'autre, puis l'inverse)
     if (!s) { if (V.demande && (oubli += pas) > 30) oublier(); return; } oubli = 0;
     if (s.vers === 'lyon' && tactile && isole === false) { if (V.demande) oublier(); if (Math.hypot(lx, lz) < 46000 && vx < -20) { cible = 'lyon'; poserNuage(); V.passe = 1; vise = 1; } return; }
-    if (V.demande !== s.vers) { V.demande = s.vers; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } ctx.alpes.alleger?.(); try { sessionStorage.setItem(ENGIN, v.police ? 'pol' : v.helico ? 'hel' : v.jet ? 'jet' : 'avion'); } catch { /* privé */ } cadre.precharger(adresse(s.vers)); if (s.vers === 'lyon') ctx.notify?.(T('🏙️ Lyon se prépare au bout de la plaine.', '🏙️ Lyon is getting ready beyond the plain.'), 5000); }
+    if (V.demande !== s.vers) { V.demande = s.vers; V.pret = false; try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } ctx.alpes.alleger?.(); try { sessionStorage.setItem(ENGIN, v.police ? 'pol' : v.helico ? 'hel' : v.jet ? 'jet' : 'avion'); } catch { /* privé */ } cadre.precharger(adresse(s.vers)); if (s.vers === 'lyon' && premiereFois('prepare-lyon')) ctx.notify?.(T('🏙️ Lyon se prépare au bout de la plaine.', '🏙️ Lyon is getting ready beyond the plain.'), 5000); }
     if (s.passer && V.pret && (!tactile || s.vers !== 'lyon' || Math.hypot(lx, lz) < 60000)) { // (le ciel, léger, jusqu'à 60 km de la ville)
       V.passe = 3; cadre.passer(releve(s.vers)); }
   });

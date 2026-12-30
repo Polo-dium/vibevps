@@ -50,6 +50,7 @@ export function createTouchControls({
       <button class="tbtn car-pedal" id="tb-gas">GAZ</button>
     </div>
     <div class="touch-top" id="touch-top">
+      <button class="tbtn tbtn-small" id="tb-cine" aria-label="Caméra cinéma">🎥</button>
       <button class="tbtn tbtn-small" id="tb-menu">☰</button>
       <button class="tbtn tbtn-small" id="tb-tel" aria-label="Téléphone : carte, crew, appels">📱</button>
       <div id="touch-menu" class="hidden">
@@ -495,7 +496,7 @@ export function createTouchControls({
   const LAYOUT_KEY = 'lyon_touch_layout';
   const SLOTS = {
     aim: ['#tb-aim', '#tb-emote'], crouch: ['#tb-crouch', '#tb-stamp'], spray: ['#tb-spray'],
-    use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'], tel: ['#tb-tel'],
+    use: ['#tb-use'], jump: ['#tb-jump'], fire: ['#tb-fire'], menu: ['#tb-menu'], tel: ['#tb-tel'], cine: ['#tb-cine'],
     bas: ['#tb-bas'], nade: ['#tb-nade'], smoke: ['#tb-smoke'], ping: ['#tb-ping'], swap: ['#tb-swap'], holster: ['#tb-holster'],
   };
   let layout = null;
@@ -785,6 +786,7 @@ export function createTouchControls({
 
   bind('#tb-menu', () => setMenuOpen(true));
   bind('#tb-tel', () => telephone?.());
+  bind('#tb-cine', () => window.dispatchEvent(new Event('lyon:cinema'))); // (aux commandes : à côté du téléphone, 30/12/2026)
   addEventListener('lyon:menu', (e) => { setMenuOpen(true); if (e.detail && !menu.classList.contains('hidden')) showMenuPage(e.detail); }); // (world/geek.js : « ouvre les réglages »)
   tap('#tb-menu-close', closeMenu);
   menu.addEventListener('touchstart', (e) => {

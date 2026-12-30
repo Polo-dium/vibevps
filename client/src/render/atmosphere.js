@@ -140,6 +140,9 @@ C.fog_fragment = C.fog_fragment.replace('#ifdef USE_FOG', `#ifdef USE_FOG
 		#endif
 		float sL = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
 		vec3 sCol = vec3( 0.9, 0.94, 1.0 ) * fogSnow.y * mix( 0.6, 1.0, clamp( sL * 2.6, 0.0, 1.0 ) );
+		#ifndef TONE_MAPPING
+		sCol *= pow( fogSnow.y, 1.2 ); // (cible HDR, linéaire : le soir et la nuit, la neige semblait éclairée toute seule, 30/12/2026)
+		#endif
 		#ifdef AIR_VOILE
 		sCol = mix( sCol, uAirTon, airK( vAirP ) ); // (la neige se voile avec la distance comme le reste : render/air.js)
 		#endif

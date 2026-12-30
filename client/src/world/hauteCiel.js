@@ -5,7 +5,7 @@
 //   ctx.auDessus = 0 (sous les nuages) → 1 (au-dessus) : main.js, sky.js et weather.js lui rendent le beau temps.
 import * as THREE from 'three';
 import { BED_Y } from './city.js';
-import { lisse } from './hauteur.js';
+import { lisse, cielDuMoment } from './hauteur.js';
 import { AIR_U, AIR_PARS, airDe } from '../render/air.js';
 import { creerNuages, DESSOUS, DESSUS } from './nuagesVol.js';
 import { loupeDe } from '../player/fov.js';
@@ -59,15 +59,16 @@ export function createHauteCiel(ctx, { scene, camera, renderer }) {
     S.k = actif ? lisse(NUAGES - 60, NUAGES + 420, y) : 0; ctx.auDessus = S.k;
     // dans la couche (le nuage lui-même fait le blanc, dehors : rien dans la cabine)
     S.dans = actif && couv > 0.35 ? Math.max(0, 1 - Math.abs(y - (DESSOUS + DESSUS) / 2) / ((DESSUS - DESSOUS) / 2 + 40)) * Math.min(1, (couv - 0.35) * 3) : 0;
-    const a = actif ? lisse(260, 700, y) : 0; if (actif && y > 120) M.cuire(renderer); // (cuits par tranches en montant)
-    mer.visible = a > 0.01 && M.pret; ctx.cumulusPeints = mer.visible ? 1 - a : 1;
+    const nu = cielDuMoment(), a = actif && nu * (1 - couv) + 0.78 * couv > 0.015 ? lisse(260, 700, y) : 0; if (actif && y > 120) M.cuire(renderer); // (cuits par tranches en montant)
+    mer.visible = a > 0.01 && M.pret; ctx.cumulusPeints = (mer.visible ? 1 - a : 1) * Math.max(Math.min(1, nu / 0.2), couv);
     if (ctx.horizon) ctx.horizon.userData.voile = Math.max(S.dans, lisse(5000, 9000, y));
     if (scene.fog) V.uLoin.value.copy(scene.fog.color);
     { const A = AIR_U; A.uNuit.value = 1 - 0.93 * S.k * Math.min(1, couv * 1.2); A.uAirHaut.value = actif ? Math.max(lisse(900, 3000, y), al ? (ctx.ville === 'ciel' ? 1 : lisse(13000, 21000, loinDeLyon())) : 0) : ctx.ville && al ? 1 : 0; A.uAirOeil.value.copy(camera.position); if (scene.fog) A.uAirTon.value.copy(scene.fog.color).lerp(ctx.cielHorizon ?? scene.fog.color, Math.min(1, A.uAirHaut.value * 2));
       ctx.fogAltitude = al && !ctx.ville ? 1 - 0.96 * Math.min(1, A.uAirHaut.value * 1.6) : 1; // (la brume du jeu laisse la place à l'air : sinon le pays de Lyon porte les deux, et les Alpes une seule)
       if (ctx.horizon) ctx.horizon.userData.haut = A.uAirHaut.value; }
     if (mer.visible) {
-      const jour = ctx.env?.daylight ?? 1, s = ctx.env?.sunDir; U.uT.value = (Date.now() / 1000) % 86400; V.uA.value = a; U.uCouv.value = Math.min(0.78, 0.33 + couv * 0.45);
+      const jour = ctx.env?.daylight ?? 1, s = ctx.env?.sunDir; U.uT.value = (Date.now() / 1000) % 86400; V.uA.value = a; U.uCouv.value = (nu * 1.9 - 0.3) * (1 - couv) + 0.78 * couv; // (sous zéro, les nuages rétrécissent jusqu'à disparaître)
+     
       if (s) U.uSoleil.value.copy(s).setY(Math.max(0.12, Math.abs(s.y))).normalize();
       V.uLum.value.set(0xfff6ea).lerp(c0.set(ctx.cielTeinte ?? 0xffe0b0), 0.35).multiplyScalar(0.16 + 0.84 * jour); V.uOmbre.value.setRGB(0.50, 0.58, 0.74).multiplyScalar(0.12 + 0.88 * jour);
       U.uY0.value = DESSOUS + DY; U.uY1.value = DESSUS + DY; U.uMax.value = al ? 165000 : 62000; V.uVoile.value = al ? 42000 : 24000; { const r = ctx.alpes?.repere; if (r) U.uDec.value.set(-r.tx, -r.tz); } // (les mêmes nuages au-dessus de la même montagne, d'une page à l'autre)
