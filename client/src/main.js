@@ -171,6 +171,7 @@ import { createSousBois } from './world/sousbois.js';
 import { createRayons } from './world/rayons.js';
 import { chargerArbresLidar } from './world/arbresLidar.js';
 import { chargerToits } from './world/toitsReels.js';
+import { chargerImmeubles, marquerImmeubles } from './world/immeubles.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
@@ -232,7 +233,7 @@ async function boot() {
   // arbres réels (LiDAR 2023 de la Métropole, world/arbresLidar.js), en parallèle
   const lidarPromise = chargerArbresLidar();
   // vrais toits et hauteurs de façade (Métropole de Lyon, world/toitsReels.js)
-  const toitsPromise = chargerToits();
+  const toitsPromise = chargerToits(), immeublesPromise = chargerImmeubles(); // (étages, murs et années : world/immeubles.js)
   // vrais commerces : type et place, sans les noms (world/commerces.js) ; `?nocommerces` = l'ancien tirage
   const commercesPromise = /[?&]nocommerces\b/.test(location.search) ? null : fetch('/commerces-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
@@ -896,6 +897,7 @@ async function boot() {
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     ctx.arbresLidar = await lidarPromise;
     ctx.toitsReels = await toitsPromise;
+    ctx.immeublesReels = marquerImmeubles(osmData.buildings, await immeublesPromise);
     ctx.commercesJson = await commercesPromise;
     await buildRealCity(ctx, osmData);
     ctx.arbresLidar = null; // copiés dans les instances : la mémoire est rendue
@@ -922,6 +924,7 @@ async function boot() {
       : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
       (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : '') +
       (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : '') +
+      (ctx.immeublesReels ? ' · étages et années des immeubles : IGN' : '') +
       (ctx.couronne ? ' · pays autour : IGN' : ''));
     // nouveau monde : l'annoncer une fois par appareil
     try {

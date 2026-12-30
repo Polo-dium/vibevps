@@ -1,12 +1,16 @@
 # Étages, matière des murs et année des immeubles de Lyon : BD TOPO de l'IGN → tools/batiments/batiments.py. Résultat sur la branche
-# `batiments-data` (historique écrasé), recopié dans client/public/immeubles.bin après contrôle. Licence Ouverte 2.0, « IGN ».
+# `batiments-data` (historique écrasé), recopié dans client/public/immeubles-v1.bin après contrôle (le VPS relit aussi la branche). Licence Ouverte 2.0, « IGN ».
 name: Immeubles de Lyon
 
 on:
   workflow_dispatch:
   push:
-    branches: [claude/passants-voitures-ville]
+    branches: [claude/3d-arcade-map-vps-5v3opg]
     paths: [tools/batiments/**, .github/workflows/batiments.yml]
+  # carte OSM régénérée : les clés des immeubles changent
+  workflow_run:
+    workflows: ["Données OSM de Lyon"]
+    types: [completed]
 
 permissions:
   contents: write

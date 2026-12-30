@@ -9,7 +9,7 @@ import { api } from './api.js';
 import { setupWs } from './ws.js';
 import { aiAvailable } from './ai.js';
 import { getOgImage } from './ogImage.js';
-import { startOsmAutoUpdate, startToitsAutoUpdate, startVillesAutoUpdate, VILLES, startAlpesAutoUpdate } from './osmUpdate.js';
+import { startOsmAutoUpdate, startToitsAutoUpdate, startImmeublesAutoUpdate, startVillesAutoUpdate, VILLES, startAlpesAutoUpdate } from './osmUpdate.js';
 import { creerAlpes } from './alpes.js';
 import { demarrerSauvegardes } from './sauvegardeBase.js';
 import { envoyerGz } from './fichiersGz.js';
@@ -49,6 +49,8 @@ demarrerSauvegardes(); // une copie de la base par jour (sauvegardeBase.js)
 startOsmAutoUpdate(publicOsm); // dernière carte publiée par la GitHub Action
 const dataToits = path.join(__dirname, '..', 'data', 'toits.bin');
 startToitsAutoUpdate(dataToits); // vrais toits refaits pour cette carte (action toits.yml)
+const dataImmeubles = path.join(__dirname, '..', 'data', 'immeubles.bin');
+startImmeublesAutoUpdate(dataImmeubles); // étages, murs, années (action batiments.yml)
 const dataVilles = path.join(__dirname, '..', 'data', 'villes');
 startVillesAutoUpdate(dataVilles); // mondes hors de Lyon (action villes.yml)
 
@@ -100,8 +102,8 @@ app.get('/lyon-osm.json', async (req, res) => {
 
 // Vrais toits : la version récupérée de la branche toits-data (accordée à la
 // dernière carte OSM) passe avant celle du dépôt
-app.get('/toits.bin', async (req, res) => {
-  const file = [dataToits, path.join(__dirname, '..', '..', 'client', 'public', 'toits.bin'), path.join(distDir, 'toits.bin')]
+for (const [nom, data] of [['toits.bin', dataToits], ['immeubles-v1.bin', dataImmeubles]]) app.get(`/${nom}`, async (req, res) => {
+  const file = [data, path.join(__dirname, '..', '..', 'client', 'public', nom), path.join(distDir, nom)]
     .find((f) => fs.existsSync(f));
   res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
   if (file && await envoyerGz(req, res, file, 'application/octet-stream')) return;

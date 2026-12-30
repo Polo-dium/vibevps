@@ -41,6 +41,67 @@ if (vMapUv.x < -0.05) {
   diffuseColor.rgb = diffuse * vColor.rgb * textureGrad(map, vec2(0.04, vMapUv.y), facadeDx, facadeDy).rgb;
   facadeFlat = 1.0;
   facadeEmi = 0.0;
+} else if (vMapUv.x > 4500.0 && vMapUv.x < 7000.0) {
+  // --- RÉSIDENCE D'APRÈS-GUERRE (30/12/2026, world/immeubles.js ; u décalé de 5120, 5632 ou 6144 selon l'époque) : enduit ou panneaux de
+  // béton, fenêtres larges à volets roulants, travées de loggias à garde-corps, hall vitré. Tirages : cellule et teinte, les mêmes chez tous.
+  float ep = floor((vMapUv.x - 5120.0) / 512.0 + 0.001); // 0 : 1946-75, 1 : 1976-99, 2 : depuis 2000
+  vec2 wc = vec2(floor(vMapUv.x) - 5120.0 - ep * 512.0, floor(vMapUv.y)), f = fract(vMapUv);
+  vec3 c8 = floor(vColor.rgb * 255.0 + 0.5);
+  float bs = mod(dot(c8, vec3(3.0, 7.0, 17.0)), 101.0);
+  float hb = fract(bs * 0.137 + 0.21), hb2 = fract(bs * 0.391 + 0.63);
+  vec2 wm = mod(wc, 89.0);
+  float hw = fract(sin(dot(wm, vec2(12.71, 31.17)) + bs) * 4375.8545), hw2 = fract(sin(dot(wm, vec2(26.95, 18.33)) + bs * 1.7) * 2463.4634);
+  bool rdc = wc.y == 0.0;
+  float px = max(fwidth(vMapUv.x), fwidth(vMapUv.y));
+  vec3 mur = diffuse * vColor.rgb * (0.96 + 0.05 * hw);
+  float pas = 3.0 + floor(hb * 3.0); // une travée de loggias toutes les 3 à 5
+  bool loggia = !rdc && wc.y > 0.0 && mod(wc.x + floor(hb2 * 5.0), pas) < (ep == 2.0 ? 2.0 : 1.0);
+  vec3 col = mur;
+  // nez de dalle (années 60) ou joint creux entre étages
+  float nez = 1.0 - smoothstep(0.05, 0.05 + px, f.y);
+  col = ep < 0.5 ? mix(col, mur * 1.12 + 0.03, nez * 0.8) : col * (1.0 - 0.18 * (1.0 - smoothstep(0.012, 0.012 + px, f.y)));
+  if (ep < 0.5) col *= 1.0 - 0.14 * (1.0 - smoothstep(0.008, 0.008 + px, min(f.x, 1.0 - f.x))); // joint de panneau
+  facadeFlat = 1.0; facadeEmi = 0.0;
+  // ouverture de la travée : [gauche, droite, bas, haut]
+  vec4 o = loggia ? vec4(0.03, 0.97, 0.06, 0.92) : ep > 1.5 ? vec4(0.24, 0.76, 0.1, 0.86) : vec4(0.17, 0.83, 0.34, 0.85);
+  bool hall = rdc && mod(wc.x + floor(hb * 7.0), 7.0) < 1.0;
+  if (rdc) o = hall ? vec4(0.06, 0.94, 0.0, 0.82) : vec4(0.2, 0.8, 0.42, 0.82);
+  if (wc.y < 0.0) o = vec4(2.0);
+  float e = min(min(f.x - o.x, o.y - f.x), min(f.y - o.z, o.w - f.y));
+  if (e > 0.0) {
+    vec2 h = f + facadeOff * (loggia ? 1.6 : 0.5); // la loggia est profonde, la fenêtre presque à fleur
+    vec3 Vv = normalize(-vViewPosition); float fres = pow(1.0 - abs(dot(Vv, normalize(vNormal))), 4.0);
+    float larg = o.y - o.x, x = (h.x - o.x) / larg, y = (h.y - o.z) / (o.w - o.z);
+    vec3 vitre = mix(vec3(0.13, 0.16, 0.18), vec3(0.6, 0.68, 0.78), 0.3 + 0.55 * fres) * mix(0.75, 1.15, clamp(y, 0.0, 1.0)) * (0.88 + 0.24 * hw);
+    if (!rdc && hw2 > 0.45) vitre = mix(vitre, vec3(0.72, 0.7, 0.66), 0.42 * smoothstep(0.55, 0.5, abs(fract(x * 2.0) - 0.5) * 2.0)); // voilages
+    float nb = hall ? 4.0 : loggia ? 3.0 : 2.0, m = abs(fract(clamp(x, 0.0, 1.0) * nb) - 0.5) * 2.0;
+    float cadre = max(smoothstep(0.9 - px * 3.0, 0.93, m), 1.0 - smoothstep(0.014, 0.014 + px, e));
+    vec3 pvc = hb2 < 0.72 ? vec3(0.8) : hb2 < 0.88 ? vec3(0.16, 0.15, 0.15) : vec3(0.3, 0.2, 0.13);
+    col = mix(vitre, pvc, cadre); facadeGlass = 1.0 - cadre;
+    // la nuit : mêmes heures que les immeubles anciens
+    float nn = clamp((facadeWin.x - 0.5) * 2.0, 0.0, 1.0), occ = hall ? 1.0 : mix(0.58, 0.12, smoothstep(0.15, 0.55, nn)) + 0.1 * smoothstep(0.75, 0.97, nn);
+    float hl = fract(sin(dot(wm, vec2(41.3, 7.71)) + bs * 2.3) * 4375.8545), hc = fract(sin(dot(wm, vec2(5.17, 63.9)) + bs) * 2463.4634);
+    if (hl < occ) { facadeEmi = 1.0; facadeWinLight = (hc < 0.5 ? vec3(1.0, 0.68, 0.38) : hc < 0.9 ? vec3(1.0, 0.82, 0.6) : vec3(0.6, 0.75, 1.0)) * (0.32 + 0.5 * hc) * mix(0.4, 1.1, smoothstep(0.1, 0.95, y)) * (1.0 - cadre); }
+    if (loggia) {
+      // fond et joues de la loggia à l'ombre, garde-corps plein, vitré ou à barreaux
+      float bord = max(1.0 - smoothstep(0.0, 0.02, min(h.x - o.x - 0.02, o.y - 0.02 - h.x)), smoothstep(0.86, 0.9, h.y)); col = mix(col * 0.62, mur * 0.45, bord); facadeWinLight *= 1.0 - bord; facadeGlass *= 1.0 - bord;
+      if (f.y < 0.38) {
+        float g = hb < 0.5 ? 1.0 : 0.0; vec3 gc = ep < 0.5 ? (hb2 < 0.3 ? vec3(0.62, 0.36, 0.2) : hb2 < 0.5 ? vec3(0.36, 0.44, 0.5) : mur * 1.06) : ep < 1.5 ? mur * 0.93 : vec3(0.34, 0.36, 0.37);
+        float bar = 1.0 - smoothstep(0.16, 0.16 + px * 14.0, abs(fract(f.x * 14.0) - 0.5) * 2.0 - 0.1); bar = mix(bar, 0.35, smoothstep(0.02, 0.06, px));
+        float plein = max(max(g, bar * 0.92), max(1.0 - smoothstep(0.012, 0.012 + px, abs(f.y - 0.365)), 1.0 - smoothstep(0.1, 0.1 + px, f.y)));
+        col = mix(col, g > 0.5 ? gc * (0.94 + 0.08 * f.y) : vec3(0.2, 0.21, 0.22), plein); facadeWinLight *= 1.0 - plein; facadeGlass *= 1.0 - plein;
+      }
+    } else if (!hall && wc.y >= 0.0) {
+      // VOLET ROULANT : coffre, puis lames plus ou moins baissées
+      float bas = hw < 0.5 ? 0.93 : hw < 0.72 ? 0.66 : hw < 0.86 ? 0.35 : -0.1; if (rdc && hw > 0.35) bas = min(bas, 0.3);
+      if (y > bas) { float lame = mix(0.88 + 0.12 * step(0.25, fract(y * 17.0)), 0.95, smoothstep(0.004, 0.02, px)); col = (hb2 < 0.6 ? vec3(0.72, 0.71, 0.68) : vec3(0.6, 0.53, 0.42)) * lame * (y > 0.93 ? 0.82 : 1.0); facadeWinLight *= 0.05; facadeGlass = 0.0; }
+      col *= mix(0.55, 1.0, smoothstep(0.0, 0.05, o.w - h.y)); // ombre du linteau
+    }
+  } else if (!loggia && !hall && wc.y >= 0.0 && f.x > o.x - 0.02 && f.x < o.y + 0.02 && abs(f.y - o.z + 0.018) < 0.018) col = mur * 1.12; // appui
+  else if (rdc && ep < 0.5) col = mur * 0.9; // soubassement
+  // coulures sous les appuis et salissure du haut des murs, légères
+  col *= 1.0 - 0.07 * smoothstep(0.6, 1.0, fract(sin(floor(vMapUv.x * 6.0) * 12.9 + bs) * 437.5)) * step(f.y, o.z);
+  diffuseColor.rgb = col;
 } else if (vMapUv.x > 2000.0 && vMapUv.x < 4000.0) {
   // --- IMMEUBLE MODERNE (u décalé de 2048, 11/12/2026) : mur-rideau,
   // bandeaux vitrés filants ou baies carrées dans un bardage à joints ;
