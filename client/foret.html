@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>La Saône suspendue • Vibe Lyon</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:#081021;color:#fff4db;font:14px system-ui;overflow:hidden}canvas{display:block}
+header,footer,button,#plan,#pad{position:fixed;z-index:1}
+header{left:4vw;top:5vh;text-shadow:0 2px 6px black;pointer-events:none}
+small{font:bold 10px system-ui;letter-spacing:3px;color:#90ffe4}
+h1{font:normal clamp(22px,3.8vw,52px) Georgia;margin:6px 0}
+#but{max-width:57vw;font-size:clamp(12px,1.3vw,16px)}
+#plan{right:3vw;top:3vh;width:min(30vw,190px);pointer-events:none}
+footer{bottom:4vh;left:50%;transform:translateX(-50%);background:#051322cc;padding:10px 16px;border-radius:22px;text-align:center;width:max-content;max-width:90vw;pointer-events:none}
+button{right:3vw;bottom:4vh;color:inherit;border:1px solid #fff6;padding:10px 15px;border-radius:24px;background:#071527ad}
+#pad{display:none;left:7vw;bottom:9vh;width:104px;height:104px;border-radius:100%;border:1px solid #aff9;background:#1235}
+i{display:block;margin:32px;width:38px;height:38px;border-radius:100%;background:#cfffffc9}
+@media(pointer:coarse),(max-width:700px){#pad{display:block}h1{max-width:57vw}footer{bottom:1vh;font-size:11px;max-width:62vw}button{bottom:12vh}}
+</style>
+<header><small>VIBE LYON　 /　COUZON</small><h1>La Saône suspendue</h1><div id="but">Éveil de la forêt…</div></header>
+<canvas id="plan" width="400" height="400"></canvas>
+<div id="pad"><i></i></div><button id="retour">Au seuil ↺</button>
+<footer id="aide">ZQSD ou flèches · Glisse pour regarder · Maj pour courir</footer>
+<script type="module">
+import * as T from 'three';
+const el=id=>document.getElementById(id);
+const {sin,cos,hypot,PI}=Math, tour=2*PI;
+let graine=19931021;
+function hasard(){graine=(Math.imul(graine,1664525)+1013904223)>>>0;return graine/4294967296}
+const scene=new T.Scene(), vue=new T.PerspectiveCamera(73,1,.08,600);
+let rendu;
+try{rendu=new T.WebGLRenderer({antialias:true})}catch(e){el('but').textContent='Ouvre ce fichier dans un navigateur compatible WebGL 2.';throw e}
+document.body.appendChild(rendu.domElement);
+function taille(){
+  rendu.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2300000/(innerWidth*innerHeight))));
+  rendu.setSize(innerWidth,innerHeight);
+  vue.aspect=innerWidth/innerHeight;vue.updateProjectionMatrix();
+}
+onresize=taille;taille();
+scene.fog=new T.FogExp2(0x335382,.016);
+scene.add(new T.HemisphereLight(0xb7dcff,0x684379,1.65));
+const soleil=new T.DirectionalLight(0xffce97,2.1);
+soleil.position.set(45,34,-65);scene.add(soleil);
+// L'horizon se déplace avec l'œil. Deux couronnes traversent le disque noir.
+const ciel=new T.Mesh(new T.SphereGeometry(410,48,32),new T.ShaderMaterial({
+ side:T.BackSide,depthWrite:false,
+ vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec3 v;void main(){
+ vec3 d=normalize(v);float h=max(d.y,0.);
+ vec3 c=mix(vec3(.11,.2,.39),vec3(.008,.003,.045),smoothstep(.0,.69,h));
+ vec2 p=vec2(d.x,d.y-.28);p=mat2(.97,-.243,.243,.97)*p;
+ float r=length(p);float a=abs(r-.157);
+ float b=abs(length(p*vec2(1.,6.))-.27);
+ float s=fract(sin(dot(floor(d*630.),vec3(7.23,31.71,81.79)))*43758.);
+ c+=smoothstep(.997,1.,s)*h*2.;
+ if(d.z<0.){
+ c+=vec3(.83,.27,.12)*(.008/(a+.006)+.09/(b*8.+.13));
+ c=mix(vec3(.001,.002,.013),c,smoothstep(.147,.157,r));
+ c+=vec3(1.,.61,.26)*exp(-abs(p.y)*320.)*exp(-abs(p.x)*4.);
+ }
+ gl_FragColor=vec4(c,1.);
+ #include <colorspace_fragment>
+ }`
+}));scene.add(ciel);
+const V=T.Vector3, haut=new V(0,1,0), lots=new Map(), murs=[];
+const roche=new T.DodecahedronGeometry(1), bois=new T.CylinderGeometry(.67,1,1,8),
+ feuille=new T.OctahedronGeometry(1), chapeau=new T.SphereGeometry(1,10,5,0,tour,0,PI/2),
+ cube=new T.BoxGeometry(), axe=new T.Object3D();
+function poser(forme,x,y,z,l,h,p,c,brille=false,q=null){
+ const cle=forme.id+'-'+brille;
+ if(!lots.has(cle))lots.set(cle,{forme,brille,items:[]});
+ axe.position.set(x,y,z);axe.scale.set(l,h,p);
+ if(q)axe.quaternion.copy(q);else axe.rotation.set(0,hasard()*tour,0);
+ axe.updateMatrix();lots.get(cle).items.push([axe.matrix.clone(),new T.Color(c)]);
+}
+function tige(a,b,r,c,lumiere=false,forme=bois){
+ const m=a.clone().lerp(b,.5),d=b.clone().sub(a);
+ poser(forme,m.x,m.y,m.z,r,d.length()*1.04,r,c,lumiere,new T.Quaternion().setFromUnitVectors(haut,d.normalize()));
+}
+const sites=[[-34,11,'Les arches de Zéphyrin'],[0,-39,'Le puits des heures'],[34,11,'Le verger inversé']];
+const boucle=[[0,46],[-13,33],[-31,27],[-34,11],[-28,-9],[-36,-23],[-15,-30],[0,-39],[22,-31],[29,-12],[34,11],[22,29],[0,46]];
+const troncons=boucle.slice(1).map((b,i)=>[boucle[i],b]).concat([[[0,46],[0,-39]]]);
+function distance(x,z){
+ let min=200;
+ for(const [[a,b],[c,d]] of troncons){
+  const u=c-a,v=d-b,k=Math.max(0,Math.min(1,((x-a)*u+(z-b)*v)/(u*u+v*v)));
+  min=Math.min(min,hypot(x-a-k*u,z-b-k*v));
+ }return min;
+}
+function sol(x,z){return 1.4*sin(.096*x)*cos(.083*z)+.8*sin(z*.13)+Math.max(0,hypot(x,z)-53)*.48}
+const terre=new T.PlaneGeometry(200,200,200,200).rotateX(-PI/2), pos=terre.attributes.position,teintes=[];
+for(let i=0;i<pos.count;i++){
+ const x=pos.getX(i),z=pos.getZ(i);
+ pos.setY(i,sol(x,z));
+ teintes.push(...new T.Color(0x183143).lerp(new T.Color(0x866969),1-T.MathUtils.smoothstep(distance(x,z)+hasard()*.65,1.6,3.5)).multiplyScalar(.64+.36*hasard()).toArray());
+}
+terre.setAttribute('color',new T.Float32BufferAttribute(teintes,3));terre.computeVertexNormals();
+scene.add(new T.Mesh(terre,new T.MeshLambertMaterial({vertexColors:true,flatShading:true})));
+const feux=[];
+function lueur(x,y,z,c,r){feux.push([x,y,z,c,r])}
+function arbre(x,z,h){
+ const y=sol(x,z),r=h*.066,base=new V(x,y-.8,z),coude=new V(x+r,y+h*.45,z-r);
+ murs.push([x,z,r+.42]);
+ tige(base,coude,r,0x35243d);
+ for(let j=0;j<6;j++){
+  const a=j*2.4+x,u=cos(a),v=sin(a),p=x+u*r*2.4,q=z+v*r*2.4;
+  tige(new V(x,y+r*2,z),new V(p,sol(p,q)-.4,q),r*.5,0x432940);
+  const bout=new V(x+u*h*.28,y+h*(.62+hasard()*.38),z+v*h*.28);
+  tige(coude,bout,r*.61,0x35273e);
+  poser(roche,...bout.toArray(),h*.21,h*.091,h*.19,[0x0d5258,0x12354c,0x493666][j%3]);
+  if(j%2)continue;
+  for(let k=0;k<4;k++){
+   const f=bout.clone().add(new V(hasard()*4-2,0,hasard()*4-2)),g=f.clone();
+   g.y-=h*(.16+hasard()*.35);
+   tige(f,g,.045,0x299eab,true);
+   poser(feuille,...g.toArray(),.12,.54,.12,0x81ffea,true);
+  }
+ }
+}
+for(let i=0;i<450;i++){
+ const x=hasard()*152-76,z=hasard()*152-76;
+ if(distance(x,z)<6||Math.abs(x)<11||murs.some(([a,b])=>hypot(a-x,b-z)<6))continue;
+ arbre(x,z,Math.min(10+hasard()*23,Math.abs(x)*1.32));
+}
+for(let i=0;i<2350;i++){
+ const x=hasard()*130-65,z=hasard()*130-65,y=sol(x,z),d=distance(x,z);
+ if(d<2.1)continue;
+ if(i%6===0){
+ const h=.25+hasard()**3*1.65,c=i%12?0x42ffde:0xff87cb;
+ for(let j=0;j<3;j++){
+ const u=x+j*.39,v=z+sin(j)*.7,w=sol(u,v),b=h/(1+j*.67);
+ poser(bois,u,w+b*.4,v,b*.098,b,b*.098,0xada5da);
+ poser(chapeau,u,w+b*.86,v,b*.55,b*.43,b*.55,c,true);
+ }
+ lueur(x,y+h,z,c,h*3);
+ }else if(i%5===0)poser(roche,x,y-.22,z,1,.35+hasard(),.85,0x253d56);
+ else for(let j=0;j<5;j++)tige(new V(x,y-.08,z),new V(x+cos(j*2.4)*.68,y+hasard(),z+sin(j*2.4)*.68),.105,j%2?0x178b81:0x287082,false,feuille);
+}
+// Aqueduc de pierre dorée, interrompu au-dessus de la voie centrale.
+function arche(x,z,r){
+ const y=sol(x,z);
+ for(const s of [-1,1]){
+ poser(bois,x+s*r,y+1,z,.85,5,.85,0x977363);
+ murs.push([x+s*r,z,1.1]);
+ }
+ for(let i=0;i<17;i++){
+ const a=PI*(i+.5)/17;
+ poser(cube,x+r*cos(a),y+3+r*sin(a),z,1.1,r*.18,1.45,0xc39976,false,new T.Quaternion().setFromAxisAngle(new V(0,0,1),a));
+ }
+}
+arche(0,36,4.6);arche(-34,16,4);arche(-33,6,4);arche(-31,-3,4);
+for(let i=0;i<26;i++){
+ const x=34+sin(i*11)*8,z=11+cos(i*7)*9,y=7+hasard()*14;
+ poser(roche,x,y,z,1.8,1.1,1.8,0x52365d);
+ tige(new V(x,y,z),new V(x,y-4,z),.4,0x473452);
+ poser(roche,x,y-4,z,1.6,.9,1.6,0xc36cb5);
+}
+for(let i=0;i<68;i++){
+ const a=i*tour/68;
+ poser(roche,5*cos(a),sol(0,-39)+6+5*sin(a),-43,.24,.31,.25,0xffbb60,true);
+}
+// Deux fleuves de particules flottent au-dessus du sentier.
+for(let j=0;j<2;j++){
+ const points=[];
+ for(let i=0;i<=100;i++){
+ const z=44-i*.93;points.push(new V(4*sin(z*.14+j*.6),5+j+.9*cos(z*.16),z));
+ }
+ const courbe=new T.CatmullRomCurve3(points);
+ scene.add(new T.Mesh(new T.TubeGeometry(courbe,160,.04,5,false),new T.MeshBasicMaterial({color:j?0xffbe76:0x62fff8})));
+ for(let i=0;i<1100;i++){
+ const p=courbe.getPoint(hasard());
+ poser(feuille,p.x+hasard()*2-1,p.y+hasard()-.5,p.z,.033,.033,.12,j?0xffc073:0x60fff2,true);
+ }
+}
+for(const {forme,brille,items} of lots.values()){
+ const mesh=new T.InstancedMesh(forme,brille?new T.MeshBasicMaterial():new T.MeshLambertMaterial({flatShading:true}),items.length);
+ items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)});
+ scene.add(mesh);
+}
+lots.clear();
+const halo=document.createElement('canvas');halo.width=halo.height=64;
+const ctx=halo.getContext('2d'),grad=ctx.createRadialGradient(32,32,0,32,32,32);
+grad.addColorStop(0,'#ffffffaa');grad.addColorStop(.32,'#ffffff30');grad.addColorStop(1,'#ffffff00');
+ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
+const texture=new T.CanvasTexture(halo);texture.colorSpace=T.SRGBColorSpace;
+const brume=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),feux.length);
+feux.forEach((f,i)=>brume.setColorAt(i,new T.Color(f[3])));scene.add(brume);
+const balises=sites.map(([x,z])=>{
+ const m=new T.Mesh(feuille,new T.MeshBasicMaterial({color:0xffcb70}));
+ m.position.set(x,sol(x,z)+2,z);m.scale.set(.55,1,.55);scene.add(m);return m;
+});
+let petale=false;
+try{petale=localStorage.getItem('lyon_fleur_couzon')==='1'}catch{}
+const touches=new Set(),pris=new Set(),pad=el('pad');
+let angle=0,inclinaison=.17,x=0,z=46,dx=0,dz=0,doigt=null,regard=null,px,py;
+function retour(){x=0;z=46;angle=0;inclinaison=.17}
+el('retour').onclick=retour;
+onkeydown=e=>touches.add(e.key.toLowerCase());
+onkeyup=e=>touches.delete(e.key.toLowerCase());
+function relache(){doigt=null;dx=dz=0;pad.firstElementChild.style.transform=''}
+onblur=()=>{touches.clear();relache();regard=null};
+pad.onpointerdown=e=>{doigt=e.pointerId;pad.setPointerCapture(doigt);pad.onpointermove(e)};
+pad.onpointermove=e=>{
+ if(e.pointerId!==doigt)return;
+ const b=pad.getBoundingClientRect(),u=e.clientX-b.left-52,v=e.clientY-b.top-52,n=Math.max(36,hypot(u,v));
+ dx=u/n;dz=v/n;pad.firstElementChild.style.transform='translate('+dx*35+'px,'+dz*35+'px)';
+};
+pad.onlostpointercapture=relache;
+if(getComputedStyle(pad).display!=='none')el('aide').textContent='Pouce gauche pour marcher · Glisse à droite pour regarder';
+rendu.domElement.onpointerdown=e=>{regard=e.pointerId;px=e.clientX;py=e.clientY;rendu.domElement.setPointerCapture(regard)};
+rendu.domElement.onlostpointercapture=()=>regard=null;
+rendu.domElement.onpointermove=e=>{
+ if(e.pointerId!==regard)return;
+ angle-=(e.clientX-px)*.005;inclinaison=T.MathUtils.clamp(inclinaison-(e.clientY-py)*.005,-1.35,1.35);
+ px=e.clientX;py=e.clientY;
+};
+const carte=el('plan').getContext('2d');
+function plan(){
+ carte.clearRect(0,0,400,400);carte.save();carte.translate(200,200);carte.scale(3.2,3.2);
+ function point(a,b,r,c){carte.fillStyle=c;carte.beginPath();carte.arc(a,b,r,0,tour);carte.fill()}
+ point(0,0,60,'#051228ba');carte.strokeStyle='#92eee5aa';carte.lineWidth=1.2;
+ for(const [a,b] of troncons){carte.beginPath();carte.moveTo(...a);carte.lineTo(...b);carte.stroke()}
+ sites.forEach(([a,b],i)=>point(a,b,3.6,pris.has(i)?'#72ffe5':'#ffd281'));
+ point(0,46,3,'#fc97d3');carte.translate(x,z);carte.rotate(-angle);carte.fillStyle='white';
+ carte.beginPath();carte.moveTo(0,-5);carte.lineTo(3.6,4);carte.lineTo(0,2);carte.lineTo(-3.6,4);carte.fill();carte.restore();
+}
+const touche=(...n)=>Number(n.some(k=>touches.has(k)));
+let avant=performance.now(),message='',fin=0;
+function anime(ms){
+ const dt=Math.min(.06,(ms-avant)/1000),t=ms*.001;avant=ms;
+ angle+=dt*1.9*(touche('arrowleft')-touche('arrowright'));
+ const u=dx+touche('d')-touche('q','a'),v=dz+touche('s','arrowdown')-touche('z','w','arrowup');
+ const pas=dt*(touche('shift')?10:5.8)/Math.max(1,hypot(u,v));
+ x+=(u*cos(angle)+v*sin(angle))*pas;z+=(v*cos(angle)-u*sin(angle))*pas;
+ for(const [a,b,r] of murs){
+ const d=hypot(a-x,b-z);
+ if(d<r&&d>0){x=a+(x-a)*r/d;z=b+(z-b)*r/d}
+ }
+ const k=Math.max(1,hypot(x,z)/57);x/=k;z/=k;
+ vue.position.set(x,sol(x,z)+1.72,z);vue.rotation.set(inclinaison,angle,0,'YXZ');ciel.position.copy(vue.position);
+ feux.forEach(([a,b,c,,r],i)=>{
+ axe.position.set(a,b,c);axe.quaternion.copy(vue.quaternion);axe.scale.setScalar(r*(1+.1*sin(t+i)));
+ axe.updateMatrix();brume.setMatrixAt(i,axe.matrix);
+ });brume.instanceMatrix.needsUpdate=true;
+ sites.forEach(([a,b,nom],i)=>{
+ const m=balises[i];m.rotation.y=t;m.position.y=sol(a,b)+2+.23*sin(t*2+i);
+ if(!pris.has(i)&&hypot(x-a,z-b)<3){
+ pris.add(i);m.material.color.setHex(0x66ffe0);message=nom+' • '+pris.size+'/3';fin=t+3;
+ }
+ });
+ const fini=pris.size===3,chezSoi=hypot(x,z-46)<3;
+ el('but').textContent=t<fin?message:fini?(chezSoi?'De retour à Couzon. Ta montre a reculé de sept minutes.':'Rejoins le seuil rose au sud.'):(petale?'Le pétale de Zéphyrin vibre. ':'')+'Approche les trois éclats dorés · '+pris.size+'/3';
+ if(petale&&!fini){
+ const proches=sites.map(([a,b],i)=>pris.has(i)?Infinity:hypot(x-a,z-b));
+ el('but').textContent+=' · '+Math.round(Math.min(...proches))+' m';
+ }
+ plan();rendu.render(scene,vue);
+}
+rendu.setAnimationLoop(anime);
+</script></html>
