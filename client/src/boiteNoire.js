@@ -111,7 +111,7 @@ export function createBoiteNoire({ ctx, controls, renderer, quality, state, gpu,
     } else if (cache && !document.hidden) { cache = false; t0 = t; dts = []; jss = []; }
     deb = der = t; parts = {}; gros = []; B.js = 0; demander();
   };
-  B.entrer = () => { Object.assign(D, lire(CLE, D)); deb = 0; t0 = 0; }; // (page chargée cachée : le trajet a continué sans elle)
+  B.entrer = () => { Object.assign(D, lire(CLE, D)); deb = 0; t0 = 0; gp = [renderer?.info.programs?.length ?? 0, renderer?.info.memory.geometries ?? 0, renderer?.info.memory.textures ?? 0]; }; // (page chargée cachée : le trajet a continué sans elle)
   B.ranger = ranger; B.donnees = D;
   B.texte = () => {
     const b = renderer.domElement; return [`Boîte noire Lyon Arcade — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, `Appareil : ${gpu?.()} · ${navigator.hardwareConcurrency ?? '?'} cœurs · ${navigator.deviceMemory ?? '?'} Go · palier ${quality.label} · image ${b.width}×${b.height} · définition ×${virg(definition?.() ?? 1, 2)}${performance.memory ? ` · tas ${r0(performance.memory.usedJSHeapSize / 1e6)} Mo` : ''}`, ...resumer(D)].join('\n');

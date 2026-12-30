@@ -98,7 +98,7 @@ export function buildCityGlow(ctx, roads) {
   ctx.scene.add(points);
   const size = new THREE.Vector2();
   ctx.updatables.push(() => {
-    const night = Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.25) / 0.5));
+    const night = Math.max(0, Math.min(1, ((ctx.env?.night ?? 0) - 0.42) / 0.44));
     U.uNight.value = night;
     points.visible = night > 0.01 && !ctx.inHiFi && !ctx.inPocket?.(ctx.camera?.position.x ?? 0, ctx.camera?.position.z ?? 0);
     const cam = ctx.camera, r = ctx.renderer;

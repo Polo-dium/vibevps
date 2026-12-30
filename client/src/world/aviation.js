@@ -755,7 +755,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
           ? `✈️ Rafale : gaz au-delà de 85 % = postcombustion, tu passes le mur du son · double TIR · BOMBE · H/CAM : cockpit ou poursuite · ${'ontouchstart' in window ? 'glisse en haut de l’écran : tourner la caméra, double appui : la remettre' : 'souris : tourner la caméra, clic droit : la remettre'}. Tire le manche vers toi pour monter !`
           : '🛩️ Gauche : gaz/lacet · droite : tangage/roulis · double TIR · H/CAM : vue cockpit ou poursuite. Tire le manche vers toi après 60 km/h !');
       } else {
-        const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;
+        car.reprise = null; const groundHere = ctx.terrainHeight?.(group.position.x, group.position.z) ?? 0;
         if (group.position.y > groundHere + 5) {
           // Saut en plein vol : le pilote part en chute libre (voir
           // controls.startSkydive côté main.js) et l'avion, livré à
@@ -943,7 +943,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
       if (performance.now() - bordDit > 20000) { bordDit = performance.now(); ctx.notify?.('🧭 Tu sors du pays de Lyon : fais demi-tour, ou l’avion le fera pour toi.'); }
       if (r > BORD.tourne && car.orientation) { let e = Math.atan2(q.x, q.z) - car.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); car.orientation.premultiply(_tour.setFromAxisAngle(_haut, Math.sign(e) * Math.min(Math.abs(e), 0.55 * dt))); }
     }
-    mur?.maj(dt, mach(car.speed, Math.max(0, q.y)), car.thirdPerson, ctx);
+    mur?.maj(dt, mach(car.speed, Math.max(0, q.y)), car.thirdPerson, ctx, car.reprise != null);
     group.position.set(q.x, q.y, q.z);
     if (car.orientation) group.quaternion.copy(car.orientation);
     else group.rotation.set(car.pitch ?? 0, car.heading, car.roll ?? 0, 'YXZ');
@@ -980,8 +980,9 @@ function murDuSon(group) {
     vertexShader: 'varying vec3 vP, vN, vV; void main() { vP = position; vec4 v = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-v.xyz); gl_Position = projectionMatrix * v; }',
     fragmentShader: 'varying vec3 vP, vN, vV; uniform float uK, uT; void main() { float z = clamp((vP.z + 1.85) / 6.5, 0.0, 1.0), a = atan(vP.y - 1.6, vP.x), f = 0.75 + 0.25 * sin(a * 9.0 + uT * 23.0) * sin(a * 5.0 - uT * 31.0); float bord = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(vec3(0.95, 0.97, 1.0), uK * f * smoothstep(0.0, 0.25, z) * (1.0 - smoothstep(0.45, 1.0, z)) * (0.35 + 0.65 * bord)); }' }));
   m.name = 'mur-du-son'; m.visible = false; m.renderOrder = 6; Object.assign(m.userData, { noShadow: true, noCull: true }); group.add(m);
-  let sup = false, t = 9;
-  return { maj(dt, M, dehors, ctx) {
+  let sup = null, t = 9;
+  return { maj(dt, M, dehors, ctx, repris) {
+    sup ??= repris && M >= 1; // (déjà supersonique dans le monde d'avant : le mur est passé)
     if (!sup && M >= 1) { sup = true; t = 0; audio.mur?.(!dehors); ctx.notify?.('💥 MACH 1 — tu passes le mur du son.'); } else if (sup && M < 0.96) sup = false;
     t += dt; const k = Math.max(0, 1 - Math.abs(M - 0.985) / 0.05) * (sup ? Math.exp(-t * 1.6) : 1) + (t < 0.5 ? 1 - t * 2 : 0);
     U.uK.value = Math.min(1, k); U.uT.value = performance.now() / 1000 % 100; m.visible = dehors && k > 0.02;

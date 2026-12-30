@@ -268,7 +268,7 @@ export function buildSky(scene, radius = 470) {
   // pos : le dôme suit le joueur (horizontalement) pour que son disque
   // solaire coïncide toujours avec le soleil 3D, sans parallaxe.
   // overcast ∈ [0,1] : ciel couvert lyonnais — nuages gris, plus opaques
-  function update(dt, daylight = 1, pos = null, overcast = 0, haut = 0, peints = 1) { // peints : 0 en vol, les nuages en volume prennent la place (nuagesVol.js) ; haut : 1 au-dessus des nuages (hauteCiel.js)
+  function update(dt, daylight = 1, pos = null, overcast = 0, haut = 0, peints = 1, garni = 1) { // peints : 0 en vol, les nuages en volume prennent la place (nuagesVol.js) ; haut : 1 au-dessus des nuages (hauteCiel.js)
     // (en l'air le dôme monte avec l'œil : à 6 km on en sortait)
     if (pos) dome.position.set(pos.x, GRAND ? Math.max(0, (pos.y ?? 0) - 160) : 0, pos.z);
     const t = Date.now() / 1000;
@@ -286,7 +286,7 @@ export function buildSky(scene, radius = 470) {
     for (const im of packs) im.instanceMatrix.needsUpdate = true;
     uniforms.cloudTime.value = (Date.now() / 1000) % 86400;
     // voile léger par beau temps, plafond presque plein par temps gris
-    uniforms.cloudCover.value = (0.32 + 0.52 * overcast) * (1 - haut);
+    uniforms.cloudCover.value = (0.06 + 0.26 * garni + 0.52 * overcast) * (1 - haut);
     // les cumulus peints s'effacent sous le plafond gris (couche du dôme)
     cloudU.uFade.value = (0.2 + 0.8 * daylight) * (1 - 0.8 * overcast) * peints; for (const im of packs) im.visible = peints > 0.01;
     cloudU.uBright.value = (0.28 + 0.72 * daylight) * (1 - 0.55 * overcast);

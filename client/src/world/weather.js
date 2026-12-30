@@ -179,7 +179,7 @@ export function createWeather(ctx, { audio, camera, renderer, palier, habitacle 
     const day = ctx.env?.daylight ?? 1;
     // à couvert (basilique, traboules, crypte) : ni neige au sol, ni pluie
     const abri = ctx.sousVoute || ctx.inPocket?.(camera.position.x, camera.position.z);
-    setSnowCover(ctx.inHiFi || abri ? 0 : snowCover(now), 0.22 + 0.78 * day);
+    setSnowCover(ctx.inHiFi || abri ? 0 : snowCover(now), (0.22 + 0.78 * day) * (1 - 0.26 * Math.max(ctx.env?.overcast ?? 0, ctx.env?.storm ?? 0)));
     audio?.rain?.(snow ? 0 : amount); // la neige tombe en silence
 
     // La pluie épaissit la brume PAR-DESSUS la densité du palier de qualité.

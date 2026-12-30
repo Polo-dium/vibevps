@@ -25,7 +25,11 @@ export const airDe = (pos) => `{ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirTo
 export const NEIGE_U = { uNeige: { value: snowState } };
 export const NEIGE_PARS = `uniform vec2 uNeige;
   float neigeBois(vec3 p) { return mix(0.42, 1.0, smoothstep(0.015, 0.075, dot(p, vec3(0.3, 0.6, 0.1)))); }
-  vec3 neigeVue(vec3 c, float up, float m) { float k = smoothstep(0.34, 0.82, up) * uNeige.x * m, l = dot(c, vec3(0.299, 0.587, 0.114)); return mix(c, vec3(0.9, 0.94, 1.0) * uNeige.y * mix(0.6, 1.0, clamp(l * 2.6, 0.0, 1.0)), k); }`;
+  vec3 neigeVue(vec3 c, float up, float m) { float k = smoothstep(0.34, 0.82, up) * uNeige.x * m, l = dot(c, vec3(0.299, 0.587, 0.114)), j = uNeige.y;
+    #ifndef TONE_MAPPING
+    j = pow(j, 2.2);
+    #endif
+    return mix(c, vec3(0.9, 0.94, 1.0) * j * mix(0.6, 1.0, clamp(l * 2.6, 0.0, 1.0)), k); }`;
 /** même voile sur un matériau quelconque qui ne le porte pas (Monts d'Or…), AVANT sa première compilation */
 export function voilerAir(mat) {
   if (!mat || mat.userData.air || !(mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshBasicMaterial || mat.isMeshPhongMaterial)) return mat;

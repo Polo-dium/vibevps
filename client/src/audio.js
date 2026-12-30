@@ -851,7 +851,8 @@ export const audio = {
   // Moteurs persistants. Le Rafale mélange souffle large, corps grave,
   // sifflement discret et petits craquements de postcombustion.
   _engine: null,
-  engineStart(kind = 'car') {
+  /** `repris` : gaz 0..1 d'un moteur qui tournait déjà dans le monde d'avant (pas de mise en route : on aurait cru repartir du parking) */
+  engineStart(kind = 'car', repris = null) {
     if (ctx) for (const l of [CHOCS, CASSES]) Object.values(l).flat().forEach(([n]) => echantillon(n)); // les chocs prêts avant le premier mur
     ensure();
     const f1 = kind === 'f1' || kind === 'f1v8' ? kind : ''; if (f1) kind = 'hyper'; // même boîte à sept rapports, autres enregistrements
@@ -913,7 +914,7 @@ export const audio = {
       Promise.all([...Object.values(JET).map(([n]) => echantillon(n)), echantillon('rafale-demarre')]).then((bufs) => {
         if (this._engine !== E || bufs.some((b) => !b)) return;
         const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.3;
-        const out = ctx.createGain(); out.gain.value = 0.0001; lp.connect(out).connect(master);
+        const out = ctx.createGain(); out.gain.value = 0.0001; E.pan = ctx.createStereoPanner(); lp.connect(out).connect(E.pan).connect(master);
         const lpB = ctx.createBiquadFilter(); lpB.type = 'lowpass'; lpB.frequency.value = 5000; lpB.Q.value = 0.3; lpB.connect(master);
         E.jet = {};
         E.auto = Object.entries(JET).map(([nom, [, duree]], i) => {
@@ -923,6 +924,7 @@ export const audio = {
         });
         E.autoLp = lp; E.autoOut = out; E.lpB = lpB;
         // mise en route, puis le ralenti prend le relais
+        if (repris !== null) { E.n = 0.2 + 0.8 * repris; E.allume = repris > 0.9; return; }
         const d = ctx.createBufferSource(), dg = ctx.createGain(); d.buffer = bufs[4]; dg.gain.value = 0.8;
         d.connect(dg).connect(lp); d.start(); E.extra = [d]; E.eveil = ctx.currentTime + 4;
       });
@@ -933,8 +935,8 @@ export const audio = {
       const bat = ctx.createGain(); bat.gain.value = 0.5; const osc = ctx.createOscillator(), prof = ctx.createGain(); osc.type = 'sawtooth'; osc.frequency.value = 4; prof.gain.value = -0.5; osc.connect(prof).connect(bat.gain);
       const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, ctx.currentTime); src.connect(filter).connect(bat).connect(g).connect(master);
       const osc2 = ctx.createOscillator(), whineGain = ctx.createGain(); osc2.type = 'triangle'; osc2.frequency.value = 220; whineGain.gain.value = 0.0001; osc2.connect(whineGain).connect(master); src.start(); osc.start(); osc2.start();
-      const E = this._engine = { kind, src, filter, g, osc, osc2, whineGain, bord: 0, conscience: 1, n: 0, tH: ctx.currentTime };
-      jouer('helico-demarre', { vol: 0.35 });
+      const E = this._engine = { kind, src, filter, g, osc, osc2, whineGain, bord: 0, conscience: 1, n: repris === null ? 0 : 1, tH: ctx.currentTime };
+      if (repris === null) jouer('helico-demarre', { vol: 0.35 });
       Promise.all(['helico-dehors', 'helico-bord'].map((n) => echantillon(n))).then((bufs) => {
         if (this._engine !== E || bufs.some((b) => !b)) return; const out = ctx.createGain(); out.gain.value = 1; out.connect(master); E.autoOut = out; E.hel = {};
         E.auto = [['dehors', 1.9], ['bord', 9]].map(([nom, duree], i) => { const s = ctx.createBufferSource(); s.buffer = bufs[i]; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + duree; const v = ctx.createGain(); v.gain.value = 0; s.connect(v).connect(out); s.start(0, 0.3); return (E.hel[nom] = { s, g: v }); });
@@ -1069,6 +1071,8 @@ export const audio = {
   // Rafale à bord (verrière fermée : le moteur est derrière, étouffé) ou vu du dehors ;
   // `conscience` 1 → 0 : l'ouïe part avec la vue quand le sang quitte la tête
   engineCabine(bord, conscience = 1) { if (this._engine) { this._engine.bord = bord ? 1 : 0; this._engine.conscience = conscience; } },
+  /** entendu de loin, d'une caméra posée (world/cinema.js) : { vol, ton, lp, pan }, null = de près */
+  engineLoin(o) { if (this._engine) this._engine.loin = o; },
   _rafale(k, gaz) {
     const E = this._engine, t = ctx.currentTime, J = E.jet, dt = Math.min(0.1, t - (E.tJet ?? t)); E.tJet = t;
     // les turbines mettent du temps à monter
@@ -1083,6 +1087,7 @@ export const audio = {
     E.autoLp.frequency.setTargetAtTime((E.bord ? 420 + n * 700 : 2600 + n * 7000) * ouie, t, 0.12);
     E.lpB.frequency.setTargetAtTime(500 + 5500 * Math.max(0, E.conscience) ** 1.5, t, 0.12);
     E.autoOut.gain.setTargetAtTime((E.bord ? 0.16 + n * 0.2 : 0.2 + n * 0.32) * ouie, t, 0.12);
+    const L = E.loin; E.pan?.pan.setTargetAtTime(L?.pan ?? 0, t, 0.06); if (L) { E.autoOut.gain.setTargetAtTime((0.35 + n * 0.75) * L.vol, t, 0.035); E.autoLp.frequency.setTargetAtTime(L.lp, t, 0.06); for (const v of Object.values(J)) v.s.playbackRate.setTargetAtTime((0.8 + n * 0.28) * L.ton, t, 0.07); }
     // la synthèse se tait
     for (const g of [E.g, E.bodyGain, E.whineGain, E.rumbleGain]) g.gain.setTargetAtTime(0, t, 0.2);
   },
@@ -1126,6 +1131,7 @@ export const audio = {
       const E = this._engine, t = ctx.currentTime, c = Math.max(0, Math.min(1, Number(throttle) || 0)); E.n = Math.min(1, E.n + Math.min(0.1, t - E.tH) / 3.2); E.tH = t; const n = E.n, dehors = E.bord ? 0.3 : 1;
       E.osc.frequency.setTargetAtTime(3 + 18.5 * n, t, 0.1); E.filter.frequency.setTargetAtTime(180 + 160 * c + 120 * k, t, 0.1); E.g.gain.setTargetAtTime(n * (0.05 + 0.075 * c) * (E.bord ? 0.75 : 1), t, 0.1); E.osc2.frequency.setTargetAtTime(180 + 720 * n, t, 0.3); E.whineGain.gain.setTargetAtTime(0.0035 * n, t, 0.2);
       if (E.hel) for (const [nom, v] of [['dehors', dehors * n * n * (0.42 + 0.34 * c)], ['bord', (E.bord ? 1 : 0) * n * (0.42 + 0.2 * c + 0.15 * k)]]) { E.hel[nom].g.gain.setTargetAtTime(v, t, 0.12); E.hel[nom].s.playbackRate.setTargetAtTime(0.55 + 0.42 * n + 0.05 * c, t, 0.15); }
+      if (E.autoOut) { const L = E.loin; E.autoOut.gain.setTargetAtTime(L ? L.vol * 1.5 : 1, t, 0.06); if (L) { E.g.gain.setTargetAtTime(0.03 * L.vol, t, 0.06); E.hel.dehors.s.playbackRate.setTargetAtTime((0.55 + 0.42 * n) * L.ton, t, 0.08); } }
       return;
     }
     if (this._engine.kind === 'char') { // k = vitesse, throttle = gaz (ou pivot)

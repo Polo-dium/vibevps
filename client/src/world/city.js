@@ -939,7 +939,7 @@ export function buildTraboules(ctx, PAIRS) {
   }
 
   ctx.updatables.push(() => {
-    const op = Math.max(0, (ctx.env?.night ?? 0) * 1.2 - 0.2) * 0.6;
+    const op = Math.max(0, (ctx.env?.night ?? 0) * 1.6 - 0.6) * 0.6;
     for (const m of glowMats) m.opacity = op;
   });
 }
@@ -1752,7 +1752,7 @@ function buildBuildings(ctx, rand) {
   // Les néons s'embrasent à la nuit tombée (et restent ternes le jour)
   ctx.updatables.push(() => {
     const night = ctx.env?.night ?? 0;
-    const on = Math.max(0, night * 1.2 - 0.2);
+    const on = Math.max(0, night * 1.6 - 0.6);
     const v = 0.3 + 0.7 * on;
     for (const m of neonMats) m.color.setScalar(v);
     for (const m of neonGlows) m.opacity = on * 0.5;
@@ -2739,7 +2739,7 @@ export function buildLamps(ctx, spots, { furniture = true } = {}) {
 
   ctx.updatables.push(() => {
     bulbMat.color.lerpColors(bulbDay, bulbNight, Math.min(1, Math.max(0, (ctx.env?.night ?? 0) * 1.6 - 0.3)));
-    haloMat.opacity = Math.max(0, (ctx.env?.night ?? 0) * 1.2 - 0.2) * 0.6;
+    haloMat.opacity = Math.max(0, (ctx.env?.night ?? 0) * 1.6 - 0.6) * 0.6;
     halos.visible = haloMat.opacity > 0.01;
     poolWet.value = roadWetness();
     const oeil = ctx.playerPos?.();

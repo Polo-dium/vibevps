@@ -58,7 +58,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite, c
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           vec2 aL = (vAw.xz - uRep.zw) / uRep.xy; // repère de Lyon
           ${ruban || plein ? '' : `if (sousAutoroute(vAw.xz)) discard;
-          if (uTrou > 0.5 && max(abs(aL.x), abs(aL.y)) < ${(TROU - 20).toFixed(1)}) discard;
+          if (uTrou > 0.5 && max(abs(aL.x), abs(aL.y)) < uTrou) discard;
           if (uTrouC > 0.5 && max(abs(vAw.x), abs(vAw.z)) < uTrouC) discard;`}
           ${fin || plein ? '' : '{ const float E = 420.0; if (min(min(aM(aL + vec2(E, E)), aM(aL + vec2(-E, E))), min(aM(aL + vec2(E, -E)), aM(aL - vec2(E, E)))) > 0.5) discard; }'}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -180,7 +180,7 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite, c
   /** quels morceaux sont troués ? (rectangles x0, z0, x1, z1 dans le repère de Lyon) */
   const loinDe = (b, m) => Math.max(Math.max(b[0], -b[2], b[1], -b[3]), 0) > m; // le carré ±m autour de l'origine ne le touche pas
   const troue = (b) => {
-    if (U.uTrou.value > 0.5 && !loinDe(b, TROU)) return true; const w = [b[0] * R.sx + R.tx, b[1] * R.sz + R.tz, b[2] * R.sx + R.tx, b[3] * R.sz + R.tz];
+    if (U.uTrou.value > 0.5 && !loinDe(b, U.uTrou.value)) return true; const w = [b[0] * R.sx + R.tx, b[1] * R.sz + R.tz, b[2] * R.sx + R.tx, b[3] * R.sz + R.tz];
     if (U.uTrouC.value > 0.5 && !loinDe(w, U.uTrouC.value)) return true;
     const a = MASQ_U.uAutoR.value, l = 1 / a.z; return a.w > 0.5 && w[2] > a.x && w[0] < a.x + l && w[3] > a.y && w[1] < a.y + l;
   };
@@ -260,9 +260,11 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite, c
     S.enVol = !ailleurs && (avion || !!controls.skydiving);
     if (S.etat === 'repos' && ((S.enVol && p.y - R.ty > (aLyon ? 330 : 0)) || ctx.autoroute?.sur)) S.charger();
     // à Lyon : en l'air, ou posé quelque part dans les Alpes ; à Chamonix : dès qu'on y est arrivé en volant, et jusqu'à la fin
-    const h = p.y + (aLyon ? 0 : 1e6), on = S.etat === 'pret' && !ailleurs && (ciel || h > 250 || loin); S.montre = on; if (G.visible !== on) G.visible = on;
+    const h = p.y + (aLyon ? 0 : 1e6), sansPays = aLyon && !ciel && !loin && !!ctx.couronne && ctx.couronne.etat !== 'pret' && ctx.couronne.etat !== 'echec', on = S.etat === 'pret' && !ailleurs && (ciel || (h > 250 && !(sansPays && AIR_U.uAirHaut.value < 0.34)) || loin); // (tant que le pays de Lyon charge, le relief de loin le remplaçait — et passait PAR-DESSUS la ville, tout blanc, seuls les toits et les lumières dépassaient : capture de Polo, 30/12/2026)
+    S.montre = on; if (G.visible !== on) G.visible = on;
     eloigner(on ? Math.max(Math.abs(p.x), Math.abs(p.z)) : 0); if (!on) return;
-    { const k = aLyon && ctx.couronne?.etat === 'pret' && !caches.pays ? 1 : 0; if (k !== U.uTrou.value) { U.uTrou.value = k; choisir(); } } U.uCNuit.value = lisse(0.25, 0.75, ctx.env?.night ?? 0); U.uCHiver.value = saison === 'hiver' ? 1 : saison === 'automne' ? 0.5 : 0;
+    { const k = !aLyon || caches.pays ? 0 : ctx.couronne?.etat === 'pret' ? TROU - 20 : ciel ? 0 : ctx.worldBound - 30; // (le trou : le pays de Lyon, ou la seule ville en attendant)
+      if (k !== U.uTrou.value) { U.uTrou.value = k; choisir(); } } U.uCNuit.value = lisse(0.42, 0.86, ctx.env?.night ?? 0); U.uCHiver.value = saison === 'hiver' ? 1 : saison === 'automne' ? 0.5 : 0;
     if (!pose && aPoser.length) { const [P, i, j, B, im, cle] = aPoser.shift(); if (P.cle === cle) pose = [remplir(P, i, j, B, im), P, cle]; else im.close?.(); }
     if (pose) { const t0 = performance.now(); do { if (pose[1].cle !== pose[2] || pose[0].next().done) { pose = null; break; } } while (performance.now() - t0 < 2.5); }
     for (const P of places) if (P.pret && P.U.uFk.value < 1) P.U.uFk.value = Math.min(1, P.U.uFk.value + dt * 1.6);

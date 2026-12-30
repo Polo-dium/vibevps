@@ -8,6 +8,13 @@ import { REPERES } from '../../../shared/reperesAlpes.js';
 
 export const LARGE = 26; // mètres par pixel au-delà desquels on ne lit plus une ville : photo et grands noms seulement
 export const CREDIT = 'photo et relief : IGN ; Sentinel-2 cloudless par EOX, données Copernicus modifiées';
+/** LES GRANDS LIEUX, lisibles de loin (30/12/2026, Polo : « il faut les points d'intérêt principaux sur la carte ») : [nom, image, lat, lon],
+ *  du plus important au moins important — les premiers gagnent la place */
+export const GRANDS = [
+  ['Bellecour', '🏇', 45.7578, 4.8320], ['Fourvière', '⛪', 45.7623, 4.8226], ['Part-Dieu', '🚉', 45.7606, 4.8596], ['Aérodrome de Bron', '🛩️', 45.7294, 4.9389], ['Confluence', '🏛️', 45.7327, 4.8183], ['Tête d’Or', '🦢', 45.7772, 4.8553],
+  ['Base du Mont Thou', '📡', 45.8339, 4.8078], ['Perrache', '🚉', 45.7489, 4.8258], ['Croix-Rousse', '🧵', 45.7745, 4.8316], ['Vieux Lyon', '🏰', 45.7607, 4.8273], ['Gerland', '🎶', 45.7306, 4.8248], ['Villeurbanne', '🏘️', 45.7710, 4.8800], ['Falaises de Couzon', '🧗', 45.8447, 4.8258],
+  ['Aiguille du Midi', '🚡', 45.8786, 6.8874], ['Chamonix', '🏔️', 45.9237, 6.8694], ['Mer de Glace', '🧊', 45.9317, 6.9175], ['Le Brévent', '🪂', 45.9337, 6.8377], ['Les Houches', '⛷️', 45.8906, 6.7986], ['Argentière', '⛷️', 45.9839, 6.9283],
+];
 const km = (d) => (d >= 9950 ? `${Math.round(d / 1000)} km` : d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
 export { km };
 
@@ -25,6 +32,26 @@ export function creerCarteAlpes(ctx) {
   /** rectangle couvert, dans le repère du monde, ou null (carte de la ville seule) */
   C.etendue = () => { const a = A(); if (!a) return null; const [x0, z0] = versMonde(a.repere, X0, Z0), [x1, z1] = versMonde(a.repere, X1, Z1); return { x0, z0, x1, z1 }; };
   C.lieux = () => { const a = A(); return (C.l ??= !a ? [] : REPERES.map(([nom, lat, lon, alt, mont]) => { const [x, z] = versMonde(a.repere, ...lieu(lat, lon)); return { nom, x, z, alt, mont: !!mont }; })); };
+  C.grands = () => { const a = A(); return !a || ctx.montagne ? [] : (C.g ??= GRANDS.map(([nom, im, lat, lon]) => { const [x, z] = versMonde(a.repere, ...lieu(lat, lon)); return { nom, im, x, z }; })); };
+  /** à cette échelle, les grands lieux prennent la place du mot « Lyon » */
+  const pres = (mpp) => mpp < 60 && C.grands().length > 0;
+  /** boîte prise par le nom d'un grand lieu (les noms de quartiers, écrits dessous, lui laissent la place) */
+  C.placesGrands = (g, sx, sz, W, mpp) => { if (mpp < 3.5 || !pres(mpp)) return []; g.font = '700 12px system-ui, sans-serif'; return C.grands().map((p) => { const a = sx(p.x), b = sz(p.z), w = g.measureText(p.nom).width; return a + 20 + w < W ? [a - 13, b - 12, a + 18 + w, b + 12] : [a - 18 - w, b - 12, a + 13, b + 12]; }); };
+  C.nomsGrands = (g, sx, sz, W, H, mpp, pris = []) => {
+    if (!pres(mpp)) return; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (const p of C.grands()) {
+      const a = sx(p.x), b = sz(p.z); if (a < 8 || b < 8 || a > W - 8 || b > H - 8) continue; g.font = '700 12px system-ui, sans-serif'; const w = g.measureText(p.nom).width, dr = a + 20 + w < W, r = dr ? [a - 13, b - 12, a + 18 + w, b + 12] : [a - 18 - w, b - 12, a + 13, b + 12];
+      if (pris.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue; pris.push(r); p.vu = mpp;
+      g.fillStyle = 'rgba(10,16,22,0.88)'; g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 11.5, 0, 7); g.fill(); g.stroke(); g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '13px system-ui, sans-serif'; g.fillText(p.im, a, b + 0.5);
+      g.font = '700 12px system-ui, sans-serif'; g.textAlign = dr ? 'left' : 'right'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(8,14,20,0.92)'; g.fillStyle = '#ffe9b8'; g.strokeText(p.nom, a + (dr ? 16 : -16), b); g.fillText(p.nom, a + (dr ? 16 : -16), b);
+    }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+  };
+  /** Lyon et son pays, photo à 5 m par pixel (celle de world/couronne.js, déjà dans le cache du navigateur) : celle des Alpes est à 32 m, tout était flou */
+  C.dessinerPays = (g, sx, sz, mpp, quand) => {
+    const a = A(); if (!a || ctx.montagne || mpp > 90) return; if (!C.pays) { C.pays = new Image(); C.pays.onload = () => { C.paysPret = true; quand(); }; C.pays.src = '/couronne/sol-pres.webp'; } if (!C.paysPret) return;
+    const [x, z] = versMonde(a.repere, -8192, -8192), q = 16384 / mpp; g.save(); if ('filter' in g) g.filter = 'brightness(1.12) saturate(0.95) contrast(0.95)'; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(C.pays, sx(x), sz(z), q, q); g.restore();
+  };
   /** sommets et villages du massif où l'on est */
   C.locaux = () => { const d = ctx.montagne?.data; if (!d || ctx.ville === 'montsdor') return [];
     const RANG = { town: 9000, village: 8000, hamlet: 1500 }; // (les bourgs d'abord, puis les sommets par altitude, puis les hameaux)
@@ -61,6 +88,7 @@ export function creerCarteAlpes(ctx) {
     const loin = mpp > LARGE || !ctx.montagne, L = loin ? C.lieux() : C.locaux(), pris = []; if (!L.length || (loin && mpp < 14 && ctx.mapGeo)) return;
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; let n = 0;
     for (const p of L) {
+      if (loin && pres(mpp) && (p.nom === 'Lyon' || p.nom === 'Chamonix')) continue;
       const a = sx(p.x), b = sz(p.z); if (a < -40 || b < 0 || a > W || b > H) continue; const gros = p.nom === 'Lyon'; g.font = `${gros ? 700 : 600} ${gros ? 15 : 12}px system-ui, sans-serif`;
       const w = g.measureText(p.nom).width, r = [a - 7, b - 9, a + 11 + w, b + (p.alt && p.mont ? 20 : 9)]; if (pris.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue; pris.push(r);
       const col = p.mont ? '#ffffff' : '#ffd98a'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(8,14,20,0.9)'; g.fillStyle = col; g.beginPath(); if (p.mont) { g.moveTo(a, b - 6); g.lineTo(a + 6, b + 5); g.lineTo(a - 6, b + 5); g.closePath(); } else g.arc(a, b, gros ? 6 : 4, 0, 7); g.stroke(); g.fill();
@@ -69,6 +97,6 @@ export function creerCarteAlpes(ctx) {
     }
     g.textBaseline = 'alphabetic';
   };
-  C.sous = (px, py, sx, sz, mpp) => (mpp > LARGE || !ctx.montagne ? C.lieux() : C.locaux()).find((p) => Math.hypot(sx(p.x) - px, sz(p.z) - py) < 18) ?? null;
+  C.sous = (px, py, sx, sz, mpp) => (mpp > 3.5 && pres(mpp) ? C.grands().find((p) => Math.hypot(sx(p.x) - px, sz(p.z) - py) < 17) : null) ?? (mpp > LARGE || !ctx.montagne ? C.lieux() : C.locaux()).find((p) => Math.hypot(sx(p.x) - px, sz(p.z) - py) < 18) ?? null;
   return C;
 }
