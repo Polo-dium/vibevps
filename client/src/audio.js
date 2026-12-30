@@ -393,6 +393,8 @@ export const audio = {
     if (k === 3) return tone(190, 0.16, { type: 'square', gain: 0.05 });
     tone(k ? 1180 : 740, k ? 0.13 : 0.06, { type: 'square', gain: k ? 0.022 : 0.026 });
   },
+  // appareil en feu : deux notes qui descendent (world/degats.js)
+  alarmeFeu() { ensure(); tone(860, 0.16, { type: 'square', gain: 0.045 }); tone(640, 0.22, { type: 'square', gain: 0.045, at: 0.17 }); },
   // l'avertisseur de la cible : 1 on te vise, 2 verrouillé, 3 missile (d'autant plus aigu et fort qu'il est près, s secondes)
   alerteMissile(k = 1, s = 9) {
     ensure();

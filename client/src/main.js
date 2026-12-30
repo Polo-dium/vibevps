@@ -14,6 +14,8 @@ import { createSommets } from './world/sommets.js';
 import { createGuidage } from './world/guidage.js';
 import { createEscorte } from './world/escorte.js';
 import { createMissiles } from './world/missiles.js';
+import { createDegats } from './world/degats.js';
+import { createSouffleRotor } from './world/souffleRotor.js';
 import { createVoyage } from './world/voyage.js';
 import { createParLesAirs } from './world/parLesAirs.js';
 import { createOrDansLyon } from './world/orDansLyon.js';
@@ -1620,7 +1622,9 @@ async function boot() {
       if (headshot && weapon.headKill && !hit?.aircraft && !hit?.jetpack) dmg = 100;
       // m: 1 = coup de lame (le bouclier n'en arrête que 60 %, mais toutes les balles)
       const melee = weapon.spec?.melee && !hit?.aircraft && !hit?.jetpack;
-      net.send(melee ? { t: 'hit', target: id, dmg, m: 1 } : { t: 'hit', target: id, dmg });
+      // roquette ou obus au but : l'appareil visé ne l'encaisse pas comme une balle (server/src/coques.js)
+      const lourd = hit?.roquette || hit?.obus || (weapon.spec?.rocket && !hit?.aircraft && !hit?.jetpack);
+      net.send(melee ? { t: 'hit', target: id, dmg, m: 1 } : lourd ? { t: 'hit', target: id, dmg, r: 1 } : { t: 'hit', target: id, dmg });
     },
   });
   ctx.netSend = (m) => net.send(m); ctx.autresJoueurs = () => remotes.ids().map((id) => remotes.getPos(id)).filter(Boolean);
@@ -1629,7 +1633,7 @@ async function boot() {
   const planeRaycaster = new THREE.Raycaster();
   ctx.onPlaneVolley = (origins, direction, aircraft) => {
     if (state.overlayOpen || state.photoMode || state.sanctuary) return;
-    const range = aircraft.helico ? 700 : aircraft.jet ? 520 : 280;
+    const range = aircraft.helico ? 700 : aircraft.jet ? 900 : 400;
     const hitObjects = new Set();
     let relayEnd = null;
     for (const origin of origins) {
@@ -1939,6 +1943,9 @@ async function boot() {
   if (!VILLE) try { createGuidage(ctx, { camera, controls, net, notify: ui.toast, audio, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[guidage]', e); }
   // missiles guidés, alerte et leurres du Rafale et du Tigre (world/missiles.js)
   try { createMissiles(ctx, { scene, camera, renderer, controls, net, audio, ui, remotes, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[missiles]', e); }
+  // appareils touchés : volumes de tir, fumée, feu, épaves, jauge du pilote (world/degats.js)
+  try { createDegats(ctx, { scene, camera, controls, net, audio, ui, remotes, isTouch: IS_TOUCH, getMyId: () => myNetId }); } catch (e) { console.warn('[dégâts]', e); }
+  try { createSouffleRotor(ctx, { camera, controls, remotes }); } catch (e) { console.warn('[souffle]', e); } // herbe couchée et poussière sous les hélicoptères
   // rejoindre un joueur en vol et le suivre en patrouille (world/escorte.js)
   try { createEscorte(ctx, { controls, net, ui, audio, remotes, isTouch: IS_TOUCH }); } catch (e) { console.warn('[escorte]', e); }
   // cristaux de Chamonix : fours, carnet, bijoux portés (à Lyon : on les porte, c'est tout)
@@ -2483,6 +2490,7 @@ async function boot() {
   ctx.jumpHeld = () => !state.overlayOpen && controls.jumpHeld(); // saut chargé à ski (glisse.js)
   ctx.degainer = () => { if (!state.weaponEquipped) weapon.toggle(true); };
   ctx.kick = (p, y) => controls.kick(p, y);
+  ctx.traceur = (a, b) => weapon.fx.spawnTracer(a, b, true); // (canon de l'adversaire d'exercice)
   ctx.rangerArme = () => { if (state.weaponEquipped) { rangeeA = performance.now(); weapon.toggle(false); } }; // pédalo, manèges calmes
   if (window.__game) Object.assign(window.__game, { weapon, npcs }); // bancs (?debug)
 
@@ -2976,15 +2984,6 @@ async function boot() {
         const from = msg.by != null ? remotes.getPos(msg.by) : null;
         if (from) ui.contact(from.x - controls.position.x, from.z - controls.position.z, camera.rotation.y);
         navigator.vibrate?.(45);
-        // Dogfight : avion criblé sous 35 HP → éjection d'urgence, l'avion
-        // part en balistique et explose, la voile s'ouvre toute seule.
-        if (msg.hp <= 35 && controls.vehicle?.plane &&
-            !controls.vehicle.remoteControl && ctx.ejectPlane) {
-          ctx.ejectPlane(true);
-          controls.openParachute();
-          ui.toast(msg.mis ? '💥 Touché par un missile ! Éjection d’urgence — voile déployée.' : '💥 Avion criblé ! Éjection d’urgence — voile déployée.');
-          audio.crash();
-        }
       }
     }
   });

@@ -14,6 +14,7 @@
 // FONDU : entre FONDU0 et FONDU1 mètres, les pixels passent de l'un à l'autre
 // en tramé (`fonduProche` sur l'arbre en volume) — plus de saut.
 import * as THREE from 'three';
+import { ROTOR, ROTOR_PARS, ROTOR_PLIE } from '../render/ventRotor.js';
 import { NEIGE_NU } from './trees.js';
 
 const S = 128, SUR = 4; // côté d'une vue, suréchantillonnage de la photo
@@ -35,6 +36,7 @@ export function fonduProche(mat, cle) {
         #ifdef USE_INSTANCING
         { vec3 oeil = - ( vec4( viewMatrix[ 3 ].xyz, 0.0 ) * viewMatrix ).xyz; vLoin = distance( oeil.xz, instanceMatrix[ 3 ].xz + modelMatrix[ 3 ].xz ); }
         #endif`);
+    if (cle !== 'tronc') { Object.assign(sh.uniforms, ROTOR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + ROTOR_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>' + ROTOR_PLIE(0.6, 'clamp(0.35 + 0.35 * length(position), 0.0, 1.0)')); } // (houppiers secoués par un hélicoptère)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLoin;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ROTOR, ROTOR_PARS, ROTOR_PLIE } from '../render/ventRotor.js';
 
 // HERBE DE PRÈS (14/12/2026, « l'effet waouh en se déplaçant ») : de vrais
 // brins en relief sur les pelouses, autour du joueur seulement — touffes de
@@ -148,12 +149,12 @@ export function buildGrass(ctx, scene, { detail = 'moyen', lawnMeshes = [], skip
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.userData.noSeason = true;
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, ROTOR);
     // double face SANS retourner la normale des faces arrière (elle
     // pointerait vers le sol : brins noirs)
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime, uR;\nuniform vec3 uCam;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime, uR;\nuniform vec3 uCam;' + ROTOR_PARS)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   vec3 ip = instanceMatrix[3].xyz;
@@ -164,7 +165,7 @@ export function buildGrass(ctx, scene, { detail = 'moyen', lawnMeshes = [], skip
   // vent : rafales qui parcourent le gazon, la pointe seule bouge
   float w = sin(uTime * 1.9 + ip.x * 0.35 + ip.z * 0.22) * 0.6 + sin(uTime * 3.1 + ip.x * 1.3 - ip.z * 0.9) * 0.4;
   transformed.xz += vec2(0.8, 0.5) * w * 0.22 * hh * hh;
-}`);
+}` + ROTOR_PLIE(0.13, 'clamp(hh, 0.0, 1.0)').replace('#ifdef USE_INSTANCING', '#ifdef USE_INSTANCING\nfloat hh = position.y;'));
   };
   mat.customProgramCacheKey = () => 'herbe-pres';
   const geo = tuftGeometry();

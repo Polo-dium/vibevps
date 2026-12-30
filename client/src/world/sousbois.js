@@ -18,6 +18,7 @@
 // avec un lobe bosselé au loin (clumpFarGeometry). Tout se rétrécit au bord
 // du champ (plus de « pop »).
 import * as THREE from 'three';
+import { ROTOR, ROTOR_PARS, ROTOR_PLIE } from '../render/ventRotor.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { currentSeason } from './seasons.js';
 import { presTrace } from './tracesVtt.js';
@@ -84,9 +85,9 @@ export function bushMaterial(U = null, key = 'buisson') {
   const u = U ?? { uCam: CAM, uR: { value: 0 } };
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, ROTOR);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uCam;\nuniform float uR;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uCam;\nuniform float uR;' + ROTOR_PARS)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
 {
@@ -97,7 +98,7 @@ export function bushMaterial(U = null, key = 'buisson') {
   if (uR > 0.0) sk *= 1.0 - smoothstep(uR * 0.72, uR, dc);
   transformed *= sk;
 }
-#endif`);
+#endif` + ROTOR_PLIE(0.32, 'clamp(position.y, 0.0, 1.0)'));
   };
   m.customProgramCacheKey = () => key + (m.map ? '-cartes' : '-lobes');
   return m;

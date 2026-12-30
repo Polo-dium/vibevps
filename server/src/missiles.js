@@ -54,7 +54,7 @@ export function creerMissiles({ players, sendTo, blesser }) {
         if (now < (e.leurreFin ?? 0) && trompe(m, e.p)) devier(m, e);
         const v = vit(e), age = Math.min(0.35, (now - (e.mt || now)) / 1000), c = { p: e.p.map((x, i) => x + v[i] * age), v };
         let w = null; const n = Math.max(1, Math.ceil(dt / 0.034)); for (let k = 0; k < n && !w; k++) { w = avancerMissile(m, c, dt / n); for (let i = 0; i < 3; i++) { c.p[i] += v[i] * dt / n; if (m.leurre) m.leurre.p[i] += m.leurre.v[i] * dt / n; } }
-        if (!w) continue; fin(m, w); if (w === 'but') blesser(m.by, m.c, e.veh === 2 ? DEGATS.avion : DEGATS.sol, now);
+        if (!w) continue; fin(m, w); if (w === 'but') blesser(m.by, m.c, DEGATS, now);
       }
       if (tour % 3 === 0 && vols.size) for (const e of players.values()) {
         const l = []; for (const m of vols.values()) if (Math.abs(e.p[0] - m.p[0]) < VU && Math.abs(e.p[2] - m.p[2]) < VU) l.push([m.i, ...m.p.map(C), ...m.d.map(D3), C(m.s)]);

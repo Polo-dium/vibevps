@@ -4209,10 +4209,20 @@ Remplace le nuage et la deuxième page de la section précédente (gardés pour 
 ### Missiles guidés, alerte et leurres (27/12/2026, demande de Polo : « un peu à la Battlefield »)
 
 - Rafale et Tigre l'un contre l'autre, et contre tout véhicule : `shared/missiles.js` (PUR : vol du missile, réserves, cadence des bips, adversaire d'exercice), `server/src/missiles.js` (le serveur fait voler et juge ; messages en tête du fichier), `client/src/world/missiles.js` + `ui/missiles.css` (`ctx.missiles`). R / bouton MISSILE, F ou A / bouton LEURRES, pris en capture seulement aux commandes. Quatre missiles (un de plus toutes les 9 s), deux salves de leurres (16 s chacune).
-- Avion touché : 70 points, donc éjection (≤ 35) ; voiture : 100. Sorti de son appareil, on n'est plus une cible. Un mur ou une colline arrête le missile : c'est le TIREUR qui le voit et le dit (`mmur`), le serveur n'a pas la carte. Voitures du trafic : locales (`ctx.detruireVoiture`).
+- Appareil touché : sa coque encaisse (« Dégâts des avions et des hélicoptères » ci-dessous) ; voiture : 100. Sorti de son appareil, on n'est plus une cible. Un mur ou une colline arrête le missile : c'est le TIREUR qui le voit et le dit (`mmur`), le serveur n'a pas la carte. Voitures du trafic : locales (`ctx.detruireVoiture`).
 - Un avion est diffusé à plein débit jusqu'à 5 km (`AIR`, etats.js), et un pilote reçoit ainsi les véhicules ; les piétons restent à 220 m.
 - EXERCICE AÉRIEN (menu ☰ → Jouer, menu N) : adversaire LOCAL du même genre, il vise, tire, lâche ses leurres ; touché, on ne perd rien. C'est le seul moyen d'essayer tout seul.
 - Bancs : `tools/test-missiles.mjs` ; `node tools/banc-missiles.mjs [--appareil=tigre] [--tactile]` (exercice, puis duel avec un faux joueur du serveur). Sons sur `/sons.html`, NON ÉCOUTÉS ici.
+
+### Dégâts des avions et des hélicoptères, souffle du rotor (30/12/2026, demandes de Polo)
+
+- RÈGLES : `shared/coque.js` (PUR) ; juge : `server/src/coques.js`. Aux commandes, TOUT ce qu'on reçoit va à la coque de l'appareil, jamais au pilote : canon 7 points, roquette ou bazooka 55, missile 100, balle à pied un dixième de ses dégâts. Coques : hélice 60, Rafale et police 100, Tigre 150 (il encaisse un missile, en feu, pas deux). Étages : 1 il fume (≤ 66 %), 2 il brûle (≤ 35 % : commandes molles `v.mal`, il se consume en ~16 s), 3 perdu → éjection chez son pilote, victoire au tireur (`mabat`). Posé et arrêté (`ps` des états) : réparé en 10 s.
+- RÉSEAU : `et` (étage) en FIN de ligne d'état ; `coque { id, k, e, by }` au pilote et au tireur ; `epave { g, v, f }` quand un appareil est quitté en l'air : chacun fait tomber celui qu'il VOIT (`remotes.detacher`, `pasEpave`).
+- CLIENT `world/degats.js` (`ctx.degats`) : `CibleAir` = volume de tir sans maillage (des boîtes, `raycast` maison) rangé dans `ctx.shootables` : canons, armes à pied et tireurs le touchent sans rien savoir. `aimant()` : aide à la visée du canon au doigt et à la manette ; le tir du Tigre CONVERGE sur l'appareil visé (la caméra est 7 m plus haut que l'arme). Flammes = sprites enfants de l'appareil, fumée = nuage de missiles.js. Jauge `#coque`.
+- EXERCICE AÉRIEN : même système, en local ; l'adversaire tire aussi au canon, on ne perd rien.
+- FUMÉE D'UN HÉLICOPTÈRE : plaquée vers le bas par le rotor puis emportée derrière (`bouffee(…, pousse, suite, opacite)`).
+- SOUFFLE DU ROTOR : `render/ventRotor.js` (uniformes PARTAGÉS, deux hélicoptères au plus) + `world/souffleRotor.js` (`ctx.souffleRotor`, `?nosouffle`) : herbe, prés, buissons, sapins et houppiers proches se couchent vers l'extérieur sous une trentaine de mètres, couronne de poussière ou de neige sous une quinzaine. Nouveau feuillage : `ROTOR` dans ses uniformes, `ROTOR_PARS`, `ROTOR_PLIE(mètres, hauteur 0..1)`.
+- Tests : `tools/test-coque.mjs`. Alarme sur `/sons.html`, NON ÉCOUTÉE.
 
 ### Modèles de Polo : AK, cockpit du Tigre, char Leclerc (27/12/2026)
 

@@ -62,7 +62,7 @@ test('serveur : on ne vise que les véhicules, depuis un avion armé, à portée
 
 test('serveur : tir, corrections, coup au but ; une voiture prend tout', () => {
   const s = salle(); assert.ok(s.M.tirer('raf', s.P('raf'), { c: 'tig', d: [0, 0, -1] }, 1e6)); assert.equal(s.recus.tig[0].t, 'mis'); assert.equal(s.recus.loin.length, 0);
-  let t = voler(s, 1e6, 8); assert.deepEqual(s.coups, [['raf', 'tig', 70]]); assert.ok(s.recus.raf.some((m) => m.t === 'mup')); assert.equal(s.recus.raf.at(-1).w, 'but'); assert.equal(s.M.vols.size, 0);
+  let t = voler(s, 1e6, 8); assert.deepEqual(s.coups, [['raf', 'tig', 100]]); assert.ok(s.recus.raf.some((m) => m.t === 'mup')); assert.equal(s.recus.raf.at(-1).w, 'but'); assert.equal(s.M.vols.size, 0);
   assert.ok(s.M.tirer('tig', s.P('tig'), { c: 'auto', d: [0.4, -0.6, 0.6] }, t)); voler(s, t, 8); assert.deepEqual(s.coups[1], ['tig', 'auto', 100]);
 });
 

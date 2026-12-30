@@ -7,6 +7,7 @@
 //   (les troupeaux : world/animaux)
 // Rien l'hiver. Palier Bas : champ plus court.
 import * as THREE from 'three';
+import { ROTOR, ROTOR_PARS, ROTOR_PLIE } from '../render/ventRotor.js';
 
 const hash = (x, z, s = 0) => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 974634777)) | 0;
@@ -31,12 +32,12 @@ export function buildPrairie(ctx, { H, landAt, season, normalAt }) {
     m.userData.noSeason = true;
     m.customProgramCacheKey = () => 'prairie1';
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCam; uniform float uR, uT;')
+      Object.assign(sh.uniforms, U, ROTOR);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCam; uniform float uR, uT;' + ROTOR_PARS)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           { vec3 o = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
             transformed *= 1.0 - smoothstep(uR * 0.62, uR * 0.97, distance(o.xz, uCam.xz));
-            transformed.x += position.y * position.y * 0.5 * sin(uT * 1.7 + o.x * 0.31 + o.z * 0.23) * 0.35; }`);
+            transformed.x += position.y * position.y * 0.5 * sin(uT * 1.7 + o.x * 0.31 + o.z * 0.23) * 0.35; }` + ROTOR_PLIE(0.16, 'clamp(position.y * 2.5, 0.0, 1.0)'));
       // (éclairées comme le pré dessous : pas de face noire)
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     };

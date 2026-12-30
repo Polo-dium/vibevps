@@ -306,7 +306,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   net.on('chat', (msg) => showChat(msg.id, msg.text));
   net.on('states', (msg) => {
     const now = performance.now() / 1000;
-    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv, tn, ge] of msg.s) {
+    for (const [id, x, y, z, ry, , veh, vry, mus, vpx, vrz, vjet, wpn, cr, pk, ln, eq, vt, vc, em, tv, tn, ge, et] of msg.s) {
       const r = remotes.get(id);
       if (!r) continue;
       if (!r.bot && (tn ?? 0) !== r.tn) habiller(id, tn ?? 0);
@@ -316,7 +316,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
       r.buffer.push({
         t: veh === 2 && tv ? (r.horloge ??= creerHorloge())(tv, now) : now, p: [x, y, z], ry,
         veh: veh ?? 0, vry: vry ?? 0, mus: mus ?? 0,
-        vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, wpn: wpn ?? 0, cr: cr ?? 0, ln: ln ?? 0,
+        vpx: vpx ?? 0, vrz: vrz ?? 0, vjet: vjet ?? 0, et: et ?? 0, wpn: wpn ?? 0, cr: cr ?? 0, ln: ln ?? 0,
         eq: eq ?? 0, vt: vt ?? 0, vc: vc ?? 0, em: em ?? 0,
       });
       if (r.buffer.length > 30) r.buffer.shift();
@@ -400,7 +400,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
 
       // Véhicule visible quand le joueur conduit : sa voiture (1), son avion
       // ou son Rafale (2), son Vélo'v (3)
-      const vehCode = b.veh ?? a.veh ?? 0;
+      let vehCode = b.veh ?? a.veh ?? 0; if (vehCode === 2 && (r.sansAppareil ?? 0) > nowSec) vehCode = 0; // (l'épave tombe déjà : world/degats.js)
       const jetCode = b.vjet ?? a.vjet ?? 0;
       const veh = vehCode > 0;
       const aMoto = vehCode === 1 && carKindOf(b.vt ?? 0) === 'moto', aChar = vehCode === 1 && carKindOf(b.vt ?? 0) === 'char';
@@ -712,11 +712,16 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
   const nom = (id) => remotes.get(id)?.name;
   const avions = () => [...remotes.values()].filter((r) => (r.jet?.visible || r.plane?.visible || r.helico?.visible || r.police?.visible)).map((r) => r.human.group.position); // (radar du Rafale)
   const vehicules = () => { const l = []; for (const [id, r] of remotes) { const b = r.buffer[r.buffer.length - 1]; if (b?.veh > 0 && !(b.eq & 192)) l.push({ id, name: r.name, pos: r.human.group.position, veh: b.veh, vjet: b.vjet }); } return l; }; // (missiles guidés)
+  /** les appareils affichés des autres : l'objet, son genre et son étage de dégâts (world/degats.js) */
+  const montre = (r) => [r.plane, r.jet, r.helico, r.police].find((o) => o?.visible) ?? null;
+  const appareils = () => { const l = []; for (const [id, r] of remotes) { const b = r.buffer.at(-1); if (b?.veh !== 2) continue; const o = montre(r); if (o) l.push({ id, nom: r.name, o, vjet: b.vjet, et: b.et ?? 0, r }); } return l; };
+  /** l'appareil que ce joueur vient de quitter en l'air devient une épave : il n'est plus à lui */
+  function detacher(id) { const r = remotes.get(id), o = r && montre(r); if (!o) return null; for (const k of ['plane', 'jet', 'helico', 'police']) if (r[k] === o) r[k] = null; r.sansAppareil = performance.now() / 1000 + 1.5; return o; }
   const colorOf = (id) => remotes.get(id)?.baseColor.getHex();
 
   const ids = () => [...remotes.keys()]; // (mode tournage)
   const keepDown = (id, sec) => { const r = remotes.get(id); if (r) r.deadUntil = performance.now() / 1000 + sec; }; // (mode tournage : le corps reste au sol)
-  return { brut: (id) => remotes.get(id) ?? null, poseAppareil, gesteDe: (id) => remotes.get(id)?.geste ?? null, update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom };
+  return { brut: (id) => remotes.get(id) ?? null, poseAppareil, gesteDe: (id) => remotes.get(id)?.geste ?? null, update, count, showChat, getPos, nearest, list, colorOf, setTeam, resetTeams, getGroup, getHuman, weaponIdOf, perksOf, isFoe, setZombie, isZombie, setSize, setCrowd, zombies, fall, ids, keepDown, avions, vehicules, enVol, nom, appareils, detacher, toucherAppareil: (id, hit) => onHitRemote?.(id, hit, false) };
 }
 
 const ONE3 = [1, 1, 1];

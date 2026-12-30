@@ -7,6 +7,7 @@ import { createArena } from './arena.js';
 import { createCoco } from './coco.js';
 import { creerLasers } from './laser.js';
 import { creerMissiles } from './missiles.js';
+import { creerCoques } from './coques.js';
 import { LASER } from '../../shared/guidage.js';
 import { creerTelephone } from './telephone.js';
 import { initTerritory, tagHitsToBreak, onTagRemoved, homeTurf, crewOf } from './territory.js';
@@ -50,6 +51,7 @@ const PING_MS = 25000;
 const players = new Map();
 const laser = creerLasers({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // guidage laser du Rafale (laser.js)
 const missiles = creerMissiles({ players, sendTo: (e, o) => sendTo(e, o), blesser: blesserParMissile }); // missiles guidés et leurres (missiles.js)
+const coques = creerCoques({ players, sendTo: (e, o) => { if (e) sendTo(e, o); }, pres: (p, r, o, sauf) => broadcastNear(p, r, o, sauf), crediter: appareilPerdu }); // avions et hélicoptères touchés (coques.js)
 const tel = creerTelephone({ players, crewOf, sendTo: (e, o) => sendTo(e, o) }); // appels entre membres d'un crew (telephone.js)
 const police = creerPoliceQuartier({ players, sendTo: (e, o) => sendTo(e, o), broadcast, broadcastNear, occupe: (id) => Boolean(coco?.has(id)) }); // police de quartier (policeQuartier.js)
 const equipages = creerEquipages({ players, broadcast, sendTo: (e, o) => sendTo(e, o) }); // tireur, copilote, passagers des hélicoptères (equipages.js)
@@ -200,7 +202,7 @@ export function setupWs(httpServer) {
         me.tn = tnValide(msg.tn); // tenue (shared/tenues.js), optionnel
         if (me.vjet === 1 || me.vjet === 2) me.lastJetAt = Date.now();
         equipages.suivre(id, me);
-        missiles.suivre(me, p, Date.now());
+        missiles.suivre(me, p, Date.now()); coques.suivre(me, msg);
         patrouilles.etat(me.playerId, me);
         // Arme tenue en main (optionnel, borné) : les autres la voient sur
         // l'avatar. 0 = rien en main. Voir WEAPON_IDS côté client.
@@ -268,6 +270,7 @@ export function setupWs(httpServer) {
       if (msg.t === 'mtir') { missiles.tirer(id, me, msg); return; }
       if (msg.t === 'mleurre') { missiles.leurrer(id, me); return; }
       if (msg.t === 'mmur') { missiles.mur(id, msg); return; }
+      if (msg.t === 'epave') { coques.epave(id, me, msg); return; }
       // Bombe du Mirage : le client transmet uniquement le point d'impact,
       // puis le serveur applique lui-même le rayon létal exact de 50 m à
       // tous les joueurs. Une bombe déjà lâchée reste valide si le pilote
@@ -390,6 +393,9 @@ export function setupWs(httpServer) {
           target.duelWith = null;
           return;
         }
+
+        // Aux commandes d'un avion ou d'un hélicoptère, c'est l'appareil qui encaisse (coques.js)
+        if (coques.tirer(id, me, targetId, target, msg, now)) return;
 
         // dmg optionnel selon l'arme (marteau → bazooka), borné : combiné à
         // la cadence max, un client trafiqué ne fait pas mieux qu'un bazooka.
@@ -737,6 +743,7 @@ export function setupWs(httpServer) {
       if (frais || farTurn) lignes.push({ x: e.p[0], z: e.p[2], frais, txt, v: e.veh });
     }
     try { missiles.tick(Date.now()); } catch (err) { console.error('Missiles :', err); }
+    try { if (tickN % 15 === 0) coques.tick((TICK_MS * 15) / 1000); } catch (err) { console.error('Coques :', err); }
     try { tel.tick(); } catch (err) { console.error('Téléphone :', err); }
     try { police.tick(Date.now()); } catch (err) { console.error('Police de quartier :', err); }
     try { coco.tick(Date.now()); } catch (err) { console.error('coco.png :', err); }
@@ -797,22 +804,25 @@ function sendTo(entry, obj) {
   if (entry?.ws.readyState === entry.ws.OPEN) entry.ws.send(JSON.stringify(obj));
 }
 
-/** un missile a touché : même barème et mêmes messages qu'une balle (avion à 35 points ou moins : son pilote s'éjecte) */
+/** un missile a touché : l'appareil encaisse (coques.js), un véhicule au sol comme sous une balle */
 function blesserParMissile(id, cibleId, degats, now) {
   const me = players.get(id), target = players.get(cibleId); if (!target) return;
+  if (target.veh === 2) { coques.missile(id, cibleId, now); return; }
   target.hp -= degats; target.lastDamagedAt = now; const mort = target.hp <= 0;
   if (mort) target.hp = 100; else broadcast({ t: 'hp', id: cibleId, hp: target.hp, by: id, mis: 1 });
-  if (me) {
-    me.kills += 1;
-    try {
-      q.addScore.run(me.playerId, 'pvp', me.kills, null, now); q.addXp.run(50, me.playerId); q.bumpKills.run(me.playerId);
-      broadcast({ t: 'leaderboard', gameId: 'pvp', rows: q.leaderboard.all('pvp') });
-      const daily = bumpDaily(me.playerId, 'kill'); if (daily) sendTo(me, { t: 'daily', ...daily });
-    } catch (err) { console.error('Score de missile non enregistré :', err); }
-  }
-  if (mort) broadcast({ t: 'death', id: cibleId, by: me ? id : null, byName: me?.name ?? 'un missile', victimName: target.name, kills: me?.kills ?? 0 });
-  else broadcast({ t: 'mabat', id: cibleId, by: id, byName: me?.name ?? '?', victimName: target.name });
+  compter(id, now); if (mort) broadcast({ t: 'death', id: cibleId, by: me ? id : null, byName: me?.name ?? 'un missile', victimName: target.name, kills: me?.kills ?? 0 });
 }
+/** une victoire de plus : score, XP, défi du jour */
+function compter(id, now) {
+  const me = players.get(id); if (!me) return; me.kills += 1;
+  try {
+    q.addScore.run(me.playerId, 'pvp', me.kills, null, now); q.addXp.run(50, me.playerId); q.bumpKills.run(me.playerId);
+    broadcast({ t: 'leaderboard', gameId: 'pvp', rows: q.leaderboard.all('pvp') });
+    const daily = bumpDaily(me.playerId, 'kill'); if (daily) sendTo(me, { t: 'daily', ...daily });
+  } catch (err) { console.error('Score non enregistré :', err); }
+}
+/** appareil perdu : son pilote s'éjecte (il ne meurt pas), le tireur marque */
+function appareilPerdu(par, id) { if (!par) return; compter(par, Date.now()); broadcast({ t: 'mabat', id, by: par, byName: players.get(par)?.name ?? '?', victimName: players.get(id)?.name ?? '?' }); }
 
 // Sanction posée depuis ws.js (silence automatique) : fournie par api.js
 let sanctionHook = null;

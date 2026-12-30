@@ -527,15 +527,17 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         // et tonneaux complets au lieu d'une simple montée artificielle.
         const clampInput = (n) => THREE.MathUtils.clamp(n, -1, 1);
         const lucide = active && !(v.pilote?.evanoui > 0); // (voile noir : les mains lâchent tout, chargeG.js)
+        const mal = v.mal ?? 0, tMal = mal && performance.now() / 1000; // appareil touché (world/degats.js) : commandes molles, il se dandine
         const throttleCmd = lucide ? clampInput(fwd + touchPlane.throttle) : 0;
         const yawCmd = lucide ? clampInput(strafe + touchPlane.yaw) : 0;
         const pitchKeys = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
         const rollKeys = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
-        const pitchCmd = lucide ? clampInput(pitchKeys + touchPlane.pitch) : 0;
-        const rollCmd = lucide ? clampInput(rollKeys + touchPlane.roll) : 0;
+        const pitchCmd = (lucide ? clampInput(pitchKeys + touchPlane.pitch) : 0) * (1 - 0.35 * mal) + (mal && mal * 0.13 * Math.sin(tMal * 2.3));
+        const rollCmd = (lucide ? clampInput(rollKeys + touchPlane.roll) : 0) * (1 - 0.35 * mal) + (mal && mal * 0.17 * Math.sin(tMal * 1.7 + 1));
+        v.auSol = craftPos.y - gLevel < 0.35 && craftVel.length() < 2; // (posé et arrêté : il se répare)
 
         if (v.helico) { // hélicoptère : player/volHelico.js
-          v.cmd = { collectif: throttleCmd, lacet: yawCmd, tangage: pitchCmd, roulis: rollCmd };
+          v.cmd = { collectif: throttleCmd * (1 - 0.4 * mal) - 0.1 * mal, lacet: yawCmd, tangage: pitchCmd, roulis: rollCmd };
           if (!v.q || Math.abs(v.orientation.x * v.q[0] + v.orientation.y * v.q[1] + v.orientation.z * v.q[2] + v.orientation.w * v.q[3]) < 1 - 1e-10) { v.q = v.orientation.lengthSq() > 0.5 ? v.orientation.toArray() : null; v.cap = undefined; } // (posé ailleurs : départ, autre monde)
           const enAir = craftPos.y - gLevel > 0.16; planeDesired.set(0, 2.3, 0).applyQuaternion(v.orientation);
           pasHelico(v, craftVel, v.cmd, dt, craftPos.y - gLevel);
@@ -556,7 +558,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
         } else {
         v.throttle = THREE.MathUtils.clamp((v.throttle ?? 0) + throttleCmd * 0.48 * dt, 0, 1);
         const hSol = craftPos.y - gLevel, maxSpeed = v.jet ? VOL.pointe(hSol) : v.maxSpeed ?? 68;
-        const targetSpeed = v.jet ? VOL.visee(v.throttle, hSol) : v.throttle * maxSpeed;
+        const targetSpeed = (v.jet ? VOL.visee(v.throttle, hSol) : v.throttle * maxSpeed) * (1 - 0.3 * mal);
         const speedResponse = targetSpeed > v.speed ? (v.acceleration ?? 0.72) : 0.42;
         let gain = (targetSpeed - v.speed) * (1 - Math.exp(-speedResponse * dt));
         if (v.jet && gain > 0) gain = Math.min(gain, VOL.poussee(v.speed, v.throttle) * dt);
@@ -1333,6 +1335,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
           s.vrz = Math.round((vehicle.roll ?? 0) * 1000) / 1000;
           s.vjet = vehicle.jet ? 1 : vehicle.police ? 3 : vehicle.helico ? 2 : 0; // (2 = Tigre, 3 = hélicoptère de police)
           if (vehicle.police && vehicle.phareCode) s.vc = vehicle.phareCode; // projecteur et sirène (shared/gestes-reseau.js)
+          if (vehicle.auSol) s.ps = 1; // posé et arrêté (server/src/coques.js)
           s.tv = Math.round(performance.now()) % 1000000; // (instant de la mesure : vol régulier chez les autres)
         }
       }
