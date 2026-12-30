@@ -6,7 +6,7 @@
 #riposte-hud.cherche svg.plein { animation: riposte-bat 0.9s steps(2, jump-none) infinite; }
 @keyframes riposte-bat { 0% { opacity: 1; } 100% { opacity: 0.28; } }
 #riposte-hud i { position: absolute; left: 10px; right: 10px; bottom: 1px; height: 2px; border-radius: 2px; background: rgba(120, 230, 170, 0.9); transform-origin: left; transform: scaleX(0); }
-body.aircraft-touch-mode #riposte-hud { top: 40px; }
+body.aircraft-touch-mode #riposte-hud { top: 76px; }
 @media (max-height: 460px) { #riposte-hud { top: 104px; padding: 3px 8px; } #riposte-hud svg { width: 20px; height: 16px; } }
 
 /* la vue qui se ferme : --k de 0 (ouverte) à 1 (noir) */

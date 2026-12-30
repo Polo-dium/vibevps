@@ -37,7 +37,7 @@ const CSS = `
 .coco-griffe { position: absolute; left: 50%; top: 46%; width: min(62vw, 90vh); height: min(62vw, 90vh); transform: translate(-50%, -50%); opacity: 0; } .coco-griffe.on { animation: coco-griffe 0.75s ease-out; }
 @keyframes coco-griffe { 0% { opacity: 0; clip-path: inset(0 0 100% 0); } 14% { opacity: 1; clip-path: inset(0 0 0 0); } 45% { opacity: 0.9; } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
 .coco-noir { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.4s; } .coco-noir.on { opacity: 1; }
-body.coco-on :is(#hud-quest, #hud-compass, #help, #crosshair, #hud-info, #hud-hp, #hud-xp, #hud-daily, #intro-mission, #hud-ammo, #survie-hud) { visibility: hidden !important; }
+body.coco-on :is(#hud-quest, #hud-compass, #compass-caps, #help, #crosshair, #hud-info, #hud-hp, #hud-xp, #hud-daily, #intro-mission, #hud-ammo, #survie-hud) { visibility: hidden !important; }
 body.coco-on #toasts { display: none; }
 body.coco-negatif canvas { filter: invert(1) hue-rotate(35deg); }
 body.coco-on :is(#tb-fire, #tb-aim, #tb-spray, #tb-stamp, #tb-emote, #tb-hold, #tb-nade, #tb-smoke, #tb-ping, #tb-swap, #tb-holster, #tb-crouch, #tb-bas) { visibility: hidden; }

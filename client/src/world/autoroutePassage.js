@@ -24,13 +24,13 @@ export function createPassage(ctx, { controls }) {
   const sensDe = (v) => ((v.vx ?? 0) * A.ici.tx + (v.vz ?? 0) * A.ici.tz >= 0 ? 1 : -1);
   function releve() {
     const v = machine(); if (!v || !A.sur) return null; const p = A.ici;
-    return { porte: PORTE, s: A.s, d: A.d, vF: (v.vx ?? 0) * p.tx + (v.vz ?? 0) * p.tz, vL: -(v.vx ?? 0) * p.tz + (v.vz ?? 0) * p.tx, dh: v.heading - Math.atan2(-p.tx, -p.tz), type: v.kind, teinte: teinteDe(v), tp: v.thirdPerson !== false, chrono: ctx.chronoChamonix?.transmettre?.() ?? null, date: Date.now() };
+    return { porte: PORTE, s: A.s, d: A.d, vF: (v.vx ?? 0) * p.tx + (v.vz ?? 0) * p.tz, vL: -(v.vx ?? 0) * p.tz + (v.vz ?? 0) * p.tx, dh: v.heading - Math.atan2(-p.tx, -p.tz), type: v.kind, teinte: teinteDe(v), tp: v.thirdPerson !== false, chrono: ctx.chronoChamonix?.transmettre?.() ?? null, but: ctx.caps?.emporter() ?? null, date: Date.now() };
   }
   function poser(e) {
     const vF = e.vF ?? 0, av = Math.min(0.4, Math.max(0, (Date.now() - (e.date ?? Date.now())) / 1000)), s = Math.max(A.debut + 5, Math.min(A.fin - 5, e.s + vF * av)); A.immediat(s, vF < 0 ? -1 : 1);
     const q = A.point(s, e.d ?? 0, 1), p = q.p, vL = e.vL ?? 0;
     A.sousTerre = A.T.tunnel(s); A.sur = true; A.ici = p; // (dans un tunnel : posé sur la chaussée, pas sur la montagne)
-    const car = V.entrer({ type: e.type ?? 'coupe', teinte: e.teinte, tp: e.tp }, { x: q.x, y: q.y, z: q.z, yaw: q.cap + (e.dh ?? 0), vx: p.tx * vF - p.tz * vL, vz: p.tz * vF + p.tx * vL, vF: Math.abs(vF) }); if (car && Math.abs(vF) > 15) car.longue = 1; if (e.chrono) ctx.chronoChamonix?.reprendre?.(e.chrono); return car;
+    const car = V.entrer({ type: e.type ?? 'coupe', teinte: e.teinte, tp: e.tp }, { x: q.x, y: q.y, z: q.z, yaw: q.cap + (e.dh ?? 0), vx: p.tx * vF - p.tz * vL, vz: p.tz * vF + p.tx * vL, vF: Math.abs(vF) }); if (car && Math.abs(vF) > 15) car.longue = 1; if (e.chrono) ctx.chronoChamonix?.reprendre?.(e.chrono); ctx.caps?.reprendre(e.but); return car;
   }
   S.poser = poser; S.releve = releve;
   /** départ direct sur la route : { type, teinte, s, d, vF } */
