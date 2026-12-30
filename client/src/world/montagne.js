@@ -56,6 +56,7 @@ const LOD_D = [4200, 11000]; // au-delà : finesse suivante
 const SKIRT = 60;
 
 // ------------------------------------------------------------ relief
+import { packMapGeo } from '../ui/mapGeo.js';
 export { decodeGrid } from './orGrille.js';
 // interpolation à deux triangles par maille (même découpe que les carreaux)
 export function sampler(G) {
@@ -1232,6 +1233,12 @@ ${NEIGE_PARS(detail.level !== 'bas')}`)
   try { if (data.ville === 'chamonix') buildCristaux(ctx, { H, patch: (m) => snowPatch(m, { value: 0 }, lum), neige: (y) => (y > Math.max(snowLine, 1) || hiver ? 1 : 0) }); } catch (e) { console.warn('[cristaux]', e); }
   try { if (data.ville === 'chamonix') buildCristalliere(ctx, { H, patch: (m) => snowPatch(m, snowU, lum), hiver }); } catch (e) { console.warn('[cristallière]', e); }
   try { buildFumees(ctx, fumees, hiver); } catch (e) { console.warn('[fumees]', e); }
+  // la carte (touche M) et le guidage par les rues et les sentiers : « tout noir » jusqu'au 30/12/2026 (les Monts d'Or posent la leur)
+  if (data.ville !== 'montsdor') try {
+    const SOL = { forest: 'w', scrub: 'w', glacier: 'glacier' };
+    ctx.mapGeo = packMapGeo({ buildings: data.buildings, roads: data.roads.filter((r) => !r.s), paths: data.roads.filter((r) => r.s && !r.t), rails: data.rails, aerialways: data.aerialways, pistes: data.pistes, rivers: data.rivers, bound: half,
+      greens: [...(data.land ?? []).filter((l) => SOL[l.k]).map((l) => ({ k: SOL[l.k], p: l.p })), ...(data.water ?? []).map((w) => ({ k: 'eau', p: w.p }))] }, ctx);
+  } catch (e) { console.warn('[carte]', e); }
   ctx.montagne.stats = { remontees: ctx.remontees?.lines.length ?? 0, chalets: nB, routes: (data.roads ?? []).length, sommets: shown.length, carreaux: tiles.length };
   console.info('🏔️ Montagne', JSON.stringify(ctx.montagne.stats));
   // départ : le centre du bourg, posé sur le relief

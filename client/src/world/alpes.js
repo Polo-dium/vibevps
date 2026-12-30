@@ -84,6 +84,8 @@ export function createAlpes(ctx, { renderer, scene, camera, controls, qualite })
   /** le relief fin est-il arrivé ici (repère du monde) ? */
   S.fin = (x, z) => { const [lx, lz] = versLyon(R, x, z); return !!carreaux.get(Math.floor((lz - Z0) / TUILE) * NX + Math.floor((lx - X0) / TUILE))?.pret; };
   S.matiere = matiere; S.vide = vide;
+  /** pour la carte (ui/carteAlpes.js) : la photo d'ensemble et ses hauteurs */
+  S.carte = () => ({ im: U.uLoin.value.image, H, nx: NLX, nz: NLZ, pas: PAS_LOIN });
 
   // ---------- hauteurs (repère du monde courant)
   const carreaux = new Map(); // « i,j » → place

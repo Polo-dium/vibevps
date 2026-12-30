@@ -6,6 +6,7 @@ import { QUARTIERS } from '../../../shared/quartiers.js';
 import { ROAD_M, streetIndex } from './mapGeo.js';
 import { createGpsProgress, listActivities, mapSize, GPS_NOTICE, GPS_UNLOCK } from './phoneGps.js';
 import './phoneGps.css';
+import { creerCarteAlpes, LARGE, CREDIT, km } from './carteAlpes.js';
 
 // CARTE DE LYON (touche M) — refaite le 17/12/2026 (Polo : « comme un Google
 // Maps ») : plein écran, on la DÉPLACE au doigt / à la souris et on ZOOME
@@ -40,12 +41,13 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   overlay.className = 'hidden';
   overlay.innerHTML = `
     <div id="map-frame">
-      <div id="map-title"><b>🗺️ ${{ montsdor: 'MONTS D’OR', chamonix: 'CHAMONIX', route: 'ROUTE DES ALPES' }[ctx.ville] ?? 'LYON'}</b> <span id="map-count"></span>
+      <div id="map-title"><b>🗺️ ${{ montsdor: 'MONTS D’OR', chamonix: 'CHAMONIX', route: 'ROUTE DES ALPES', ciel: 'LES ALPES' }[ctx.ville] ?? 'LYON'}</b> <span id="map-count"></span>
         <div id="map-search"><input id="map-q" type="search" placeholder="Rechercher un lieu, une rue, un quartier…" autocomplete="off"><div id="map-res" class="hidden"></div></div>
         <span id="map-zoom-btns"><button id="map-me" title="Recentrer sur moi">◎</button><button id="map-qz" title="Guerre des quartiers">🏴</button><button id="map-zo">−</button><button id="map-zi">+</button><button id="map-x" title="Fermer (M)">✕</button></span>
       </div>
       <div id="phone-nav"><button id="phone-size">Agrandir</button><button id="phone-act" aria-expanded="false">Activités</button><button id="phone-glasses"></button></div>
       <div id="map-wrap"><canvas id="map-canvas"></canvas><section id="phone-activities" class="hidden" aria-label="Activités"></section>
+        <button id="map-lyon" class="hidden">🦁 Cap sur Lyon</button>
         <div id="map-sel" class="hidden"><span id="map-sel-t"></span><button id="map-go">🧭 Guider</button><button id="map-rdv">📍 RDV</button><button id="map-sel-x">✕</button></div>
       </div>
       <div id="map-hint">Glisse pour te déplacer · pince ou molette pour zoomer · touche un endroit pour le guidage ou un rendez-vous · M ou Échap pour fermer</div>
@@ -114,12 +116,16 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   const B = () => (ctx.mapGeo?.bound ?? ctx.worldBound ?? 140) + 10;
   let W = 600, H = 400, dpr = 1;
   const v = { cx: 0, cz: 0, mpp: 2 };
-  const maxMpp = () => (2 * B()) / Math.min(W, H) * 1.05;
+  const alpes = creerCarteAlpes(ctx); // (au-delà de la ville : photo aérienne et grands noms)
+  const bords = () => alpes.etendue() ?? { x0: -B(), z0: -B(), x1: B(), z1: B() };
+  const maxMpp = () => { const e = bords(); return Math.max((e.x1 - e.x0) / W, (e.z1 - e.z0) / H) * 1.05; };
+  const loinDeTout = (p) => ctx.ville === 'ciel' || (!!alpes.etendue() && Math.max(Math.abs(p.x), Math.abs(p.z)) > B() * 1.15);
   function clampView() {
     v.mpp = Math.max(0.12, Math.min(maxMpp(), v.mpp));
-    const b = B();
-    v.cx = Math.max(-b, Math.min(b, v.cx));
-    v.cz = Math.max(-b, Math.min(b, v.cz));
+    const e = bords();
+    const borner = (c, a, b, d) => (b - a < 2 * d ? (a + b) / 2 : Math.max(a + d, Math.min(b - d, c))), large = !!alpes.etendue(); // (la grande carte ne montre pas de vide au-delà de ses bords)
+    v.cx = borner(v.cx, e.x0, e.x1, large ? (W / 2) * v.mpp : 0);
+    v.cz = borner(v.cz, e.z0, e.z1, large ? (H / 2) * v.mpp : 0);
   }
   const sx = (x) => W / 2 + (x - v.cx) / v.mpp;
   const sz = (z) => H / 2 + (z - v.cz) / v.mpp;
@@ -194,7 +200,9 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   frameEl.querySelector('#map-zi').addEventListener('click', () => zoomAt(1.6));
   frameEl.querySelector('#map-zo').addEventListener('click', () => zoomAt(1 / 1.6));
   frameEl.querySelector('#map-x').addEventListener('click', () => toggle(false));
-  frameEl.querySelector('#map-me').addEventListener('click', () => { const p = getPlayer(); if (p) centerOn(p.x, p.z, Math.min(v.mpp, 1.2)); });
+  frameEl.querySelector('#map-me').addEventListener('click', () => { const p = getPlayer(); if (p) centerOn(p.x, p.z, loinDeTout(p) ? Math.min(v.mpp, 60) : Math.min(v.mpp, 1.2)); });
+  const lyonBtn = overlay.querySelector('#map-lyon');
+  lyonBtn.addEventListener('click', () => { const l = alpes.lieux().find((q) => q.nom === 'Lyon'); if (!l) return; ctx.guide?.go({ x: l.x, z: l.z, label: 'Lyon', phone: true, glasses: gps.snapshot().glasses }); onToast?.('🧭 Cap sur Lyon : suis le repère doré de la boussole'); toggle(false); });
   frameEl.querySelector('#map-qz').addEventListener('click', () => { toggle(false); ctx.quartiers?.open(); });
 
   // --- Sélection : lieu touché ou trouvé ------------------------------------------
@@ -205,7 +213,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     if (s) {
       const p = getPlayer();
       const d = p ? Math.hypot(s.x - p.x, s.z - p.z) : 0;
-      selT.textContent = `${s.label}${s.r ? ' (à peu près)' : ''} · ${d > 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`}`;
+      selT.textContent = `${s.label}${s.r ? ' (à peu près)' : ''} · ${km(d)}`;
       frameEl.querySelector('#map-go').textContent = ctx.voyages?.vers(s.x, s.z) ? '⚡ Y aller' : '🧭 Guider'; // (trop loin à pied : voyages.js)
       rdvBtn.textContent = ctx.myCrew?.() ? '📍 RDV crew' : '📍 RDV';
     }
@@ -217,6 +225,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       if (!found.has(poi.id)) continue;
       if (Math.hypot(sx(poi.x) - px, sz(poi.z) - py) < 16) { select({ x: poi.x, z: poi.z, label: `${poi.emoji} ${tr(poi.nom)}` }); return; }
     }
+    const l = alpes.sous(px, py, sx, sz, v.mpp); if (l) { select({ x: l.x, z: l.z, label: `${l.mont ? '⛰️' : '🏘️'} ${l.nom}` }); return; }
     const x = wx(px), z = wz(py);
     select({ x, z, label: streetNear(x, z) ?? 'Point choisi' });
   }
@@ -262,6 +271,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       const sc = score(q2.nom);
       if (sc) out.push({ sc: sc + 0.3, label: `🏘️ ${q2.nom}`, gpsId: 'quartier:'+q2.nom, kind: 'quartier', x: q2.x, z: q2.z, mpp: 2.2 });
     }
+    for (const l of [...alpes.locaux(), ...alpes.lieux()]) { const sc = score(l.nom); if (sc) out.push({ sc: sc + 0.4, label: `${l.mont ? '⛰️' : '🏘️'} ${l.nom}`, kind: l.mont ? `${Math.round(l.alt)} m` : 'ville', x: l.x, z: l.z, mpp: Math.hypot(l.x, l.z) > B() ? 60 : 4 }); }
     const KIND = { rue: '🛣️', pont: '🌉', 'montée': '🪜', tram: '🚋' };
     for (const s of streets) {
       const sc = score(s.nom);
@@ -327,17 +337,20 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     overlay.classList.toggle('hidden', !open || !!hote);
     if (!hote) state.overlayOpen = open;
     if (open) {
+      { const p = getPlayer(), l = alpes.lieux().find((q) => q.nom === 'Lyon'); lyonBtn.classList.toggle('hidden', !(p && l && Math.hypot(p.x - l.x, p.z - l.z) > 9000)); }
       refreshPhone();
       showActivities(false);
       if (!hote) document.exitPointerLock?.();
       resize();
       const p = getPlayer();
       // à l'ouverture : centrée sur soi, le quartier autour (≈ 1,3 km)
-      if (p && !sel) { v.cx = p.x; v.cz = p.z; v.mpp = (hote ? 900 : 1300) / Math.min(W, H); clampView(); cadrer = !!hote && !wrap.clientWidth; } // (téléphone encore plié : cadrée quand la page a sa taille)
+      if (p && !sel) { v.cx = p.x; v.cz = p.z; v.mpp = largeur(p) / Math.min(W, H); clampView(); cadrer = !!hote && !wrap.clientWidth; } // (téléphone encore plié : cadrée quand la page a sa taille)
       changed(true);
       loop();
     } else { resEl.classList.add('hidden'); hote = null; }
   }
+  /** ce qu'on voit à l'ouverture (m) : le quartier, la vallée, ou le pays entier quand on est en l'air au milieu des Alpes */
+  const largeur = (p) => (p && loinDeTout(p) ? 70000 : ctx.montagne && ctx.ville !== 'montsdor' ? 4000 : hote ? 900 : 1300);
   /** la carte glisse toute seule jusqu'à un endroit (un passant le montre sur ton téléphone) et y pose l'épingle */
   function voler(s, ms = 1900) {
     const a = { ...v }, moi = ++vol, t0 = performance.now(), loin = Math.max(v.mpp, Math.hypot(s.x - v.cx, s.z - v.cz) / Math.min(W, H) * 1.3); select(null);
@@ -434,7 +447,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   let prepIt = null;
   function prepare(deadline) {
     if (!ctx.mapGeo && !ctx.waterMask) return false;
-    prepIt ??= (function* () { yield* waterSteps(prep); if (ctx.mapGeo) yield* overviewSteps(prep); })();
+    prepIt ??= (function* () { yield* alpes.cuireRelief(); yield* waterSteps(prep); if (ctx.mapGeo) yield* overviewSteps(prep); })();
     const end = performance.now() + deadline;
     while (performance.now() < end) {
       if (prepIt.next().done) { prepIt = 'fini'; return true; }
@@ -467,18 +480,30 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     g.fillRect(0, 0, W, H);
     const G = ctx.mapGeo;
     const mpp = v.mpp;
+    // au-delà de la ville : les Alpes, vues du ciel ; de très loin, rien d'autre
+    const b0 = B(), deborde = !!alpes.etendue() && (!ctx.mapGeo || v.cx - (W / 2) * mpp < -b0 || v.cx + (W / 2) * mpp > b0 || v.cz - (H / 2) * mpp < -b0 || v.cz + (H / 2) * mpp > b0);
+    if (deborde && alpes.demander(() => changed(true))) alpes.dessinerPhoto(g, sx, sz);
+    const tresLoin = deborde && (mpp > LARGE || ctx.ville === 'ciel');
+    if (tresLoin) {
+      const T = ctx.autoroute?.T; if (T) { g.strokeStyle = '#e9a04c'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); const s = Math.max(1, Math.round((mpp * 3) / T.pas)); for (let i = 0; i < T.n; i += s) { const a = sx(T.xz[i * 2]), b = sz(T.xz[i * 2 + 1]); i ? g.lineTo(a, b) : g.moveTo(a, b); } g.stroke(); }
+      alpes.noms(g, sx, sz, W, H, mpp); baseView = { cx: v.cx, cz: v.cz, mpp }; baseCost = performance.now() - t0; ctx.mapCost = baseCost; return;
+    }
+    if (deborde) { g.fillStyle = '#18202a'; g.fillRect(sx(-b0), sz(-b0), (2 * b0) / mpp, (2 * b0) / mpp); }
+    if (ctx.montagne && G && !alpes.relief && prepIt !== 'fini') while (!alpes.relief && !prepare(40)) { /* carte ouverte tout de suite : on finit le relief */ }
+    if (alpes.relief) { const o = alpes.relief; g.imageSmoothingEnabled = true; g.drawImage(o.c, sx(-o.b), sz(-o.b), (2 * o.b) / mpp, (2 * o.b) / mpp); }
     // territoires (guerre des quartiers) sous tout le reste
     const view = { size: Math.min(W, H), cx0: v.cx, cz0: v.cz, half: (Math.min(W, H) / 2) * mpp, W, H, mpp };
     for (const f of ctx.mapUnderlays ?? []) f(g, sx, sz, view);
     if (G) {
       // espaces verts
-      const GC = ['#1f3a29', '#1b3423', '#24412f', '#263328', '#2a3a26', '#2b3d30'];
-      for (let k = 0; k < 6; k++) {
-        g.fillStyle = GC[k];
+      const GC = ['#1f3a29', '#1b3423', '#24412f', '#263328', '#2a3a26', '#2b3d30', '#8fb4c8', '#2a6ea6'];
+      for (let k = 0; k < 8; k++) {
+        g.fillStyle = GC[k]; g.globalAlpha = alpes.relief && k < 7 ? 0.42 : 1;
         g.beginPath();
         for (let i = 0; i < G.greens.n; i++) if (G.greens.k[i] === k && inView(G.greens, i)) pathOf(g, G.greens, i, true);
         g.fill();
       }
+      g.globalAlpha = 1;
     }
     // eau (masque du jeu : la même que dans le monde)
     if (G?.plazas) {
@@ -518,9 +543,15 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
         g.lineWidth = Math.max(0.8, 2.2 / mpp);
         g.setLineDash(mpp < 0.6 ? [] : [3, 2]);
         g.beginPath();
-        for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] >= 2 && inView(G.lines, i)) pathOf(g, G.lines, i);
+        for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] >= 2 && G.lines.k[i] < 4 && inView(G.lines, i)) pathOf(g, G.lines, i);
         g.stroke();
         g.setLineDash([]);
+      }
+      // montagne : torrents, pistes de ski, remontées
+      if (alpes.relief) for (const [k, col, l, tirets] of [[6, '#3f86bd', 4, []], [5, 'rgba(120, 190, 255, 0.55)', 14, []], [4, '#ffcf5e', 2, [7, 4]]]) {
+        g.strokeStyle = col; g.lineWidth = Math.max(k === 4 ? 1.6 : 1, l / mpp); g.setLineDash(tirets); g.beginPath();
+        for (let i = 0; i < G.lines.n; i++) if (G.lines.k[i] === k && inView(G.lines, i)) pathOf(g, G.lines, i);
+        g.stroke(); g.setLineDash([]);
       }
       // rues, par classe (les petites d'abord), voies rapides et ponts au-dessus
       const classes = [[3, '#323c49', 2.2], [4.5, '#3c4757', 1.4], [5.5, '#4b5768', 0.9], [7, '#63707f', 0.6], [8, '#7b8797', 0.45]];
@@ -591,7 +622,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       }
     }
     // noms des quartiers (de loin seulement)
-    if (mpp > 0.9) for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view);
+    if (alpes.relief || mpp > 9) alpes.noms(g, sx, sz, W, H, mpp);
+    if (mpp > 0.9 && mpp < 14) for (const f of ctx.mapOverlays ?? []) f(g, sx, sz, view);
     baseView = { cx: v.cx, cz: v.cz, mpp };
     baseCost = performance.now() - t0;
     ctx.mapCost = baseCost; // (bancs)
@@ -705,7 +737,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const poi of ctx.pois ?? []) {
       if (!found.has(poi.id)) continue;
-      n++;
+      n++; if (v.mpp > LARGE) continue; // (de très loin : un tas d'images illisible)
       const px = sx(poi.x), pz = sz(poi.z);
       if (px < -12 || pz < -12 || px > W + 12 || pz > H + 12) continue;
       g.fillStyle = 'rgba(10, 16, 22, 0.8)';
@@ -735,7 +767,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       }
       g.textAlign = 'center';
     }
-    countEl.textContent = `${n} / ${(ctx.pois ?? []).length} lieux découverts`;
+    countEl.textContent = !(ctx.pois ?? []).length ? '' : `${n} / ${(ctx.pois ?? []).length} lieux découverts`;
 
     // repères (mission, rendez-vous, destination du guidage…)
     for (const m of ctx.mapMarks ?? []) {
@@ -785,8 +817,8 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
       g.restore();
     }
     // échelle
-    const target = 100 * v.mpp, steps = [10, 20, 50, 100, 200, 500, 1000, 2000];
-    const m = steps.find((s) => s >= target) ?? 2000, px = m / v.mpp;
+    const target = 100 * v.mpp, steps = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
+    const m = steps.find((s) => s >= target) ?? 50000, px = m / v.mpp;
     g.fillStyle = 'rgba(10,16,22,0.7)'; g.fillRect(10, H - 28, px + 16, 20);
     g.strokeStyle = '#dfe9f3'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(18, H - 14); g.lineTo(18 + px, H - 14); g.stroke();
@@ -794,7 +826,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     g.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, 22, H - 18);
     // crédits des données (OSM : ODbL ; arbres : LiDAR 2023, Licence Ouverte)
     g.font = '500 9px system-ui, sans-serif'; g.textAlign = 'right'; g.fillStyle = 'rgba(223,233,243,0.75)';
-    g.fillText(`© OpenStreetMap${ctx.fort ? ' · fort : objets NVIDIA SimReady, CC BY 4.0' : ''}${ctx.arbresLidarStats ? ' · arbres : LiDAR Métropole de Lyon — CRAIG' : ''}${ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : ''}${ctx.couronne ? ' · pays autour : IGN' : ''}`, W - 10, H - 10);
+    g.fillText(`${ctx.ville === 'ciel' ? CREDIT : '© OpenStreetMap'}${alpes.photo && ctx.ville !== 'ciel' ? ` · ${CREDIT}` : ''}${ctx.fort ? ' · fort : objets NVIDIA SimReady, CC BY 4.0' : ''}${ctx.arbresLidarStats ? ' · arbres : LiDAR Métropole de Lyon — CRAIG' : ''}${ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : ''}${ctx.couronne ? ' · pays autour : IGN' : ''}`, W - 10, H - 10);
     g.textAlign = 'center';
   }
   let rafOn = false, lastDraw = 0;
@@ -825,5 +857,5 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     }
   });
 
-  return { toggle, ouvrir, voler, resize: () => { if (!open) return; resize(); if (cadrer) { cadrer = false; v.mpp = 900 / Math.min(W, H); clampView(); } changed(true); }, activites: () => showActivities(true), centerOn, select, get open() { return open; }, get found() { return found; } };
+  return { toggle, ouvrir, voler, resize: () => { if (!open) return; resize(); if (cadrer) { cadrer = false; const p = getPlayer(); v.mpp = largeur(p) / Math.min(W, H); if (p) { v.cx = p.x; v.cz = p.z; } clampView(); } changed(true); }, activites: () => showActivities(true), centerOn, select, get open() { return open; }, get found() { return found; } };
 }

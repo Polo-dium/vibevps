@@ -24,7 +24,7 @@ export function createUi() {
     <div id="hud-range" class="hidden"></div>
     <div id="hud-ammo" class="hidden"></div>
     <div id="toasts"></div>
-    <div id="hud-compass"><div id="compass-strip"></div><i></i><span id="compass-deg">000</span></div>
+    <div id="hud-compass"><div id="compass-strip"></div><i></i><span id="compass-deg">000</span></div><div id="compass-caps"></div>
     <div id="hud-contact" class="hidden"><div id="contact-arc"></div><div id="contact-label"></div></div>
     <div id="hud-hp"><span class="hp-label">VITAL</span><span id="hp-num">100</span><div id="hp-bar"><i></i></div></div>
     <div id="hud-xp">
@@ -333,9 +333,24 @@ export function createUi() {
     }
     stripEl.innerHTML = html;
   }
+  // repères au loin (world/caps.js) : sous le ruban, bornés au bord du côté où tourner
+  const capsEl = hud.querySelector('#compass-caps'), CAPS = new Map(); let demi = 0, nCaps = 0;
+  function setCaps(L) {
+    if (!L?.length && !nCaps) return; nCaps = L?.length ?? 0; if (!demi || nCaps && !(performance.now() % 40 | 0)) demi = capsEl.clientWidth / 2;
+    const pris = []; for (const [cle, o] of CAPS) o.la = false;
+    for (const c of L ?? []) {
+      let o = CAPS.get(c.cle); if (!o) { const e = document.createElement('div'); e.className = `cap cap-${c.cle}`; e.dataset.noi18n = ''; capsEl.append(e); CAPS.set(c.cle, o = { e, txt: '', x: null, r: 0 }); }
+      o.la = true; const d = (c.rel * 180) / Math.PI * PX_DEG, bord = demi * 0.72, x = Math.max(-bord, Math.min(bord, d)), t = `${d < -bord ? '◀ ' : d <= bord ? '▲ ' : ''}${c.nom} ${c.txt}${d > bord ? ' ▶' : ''}`;
+      if (t !== o.txt) { o.e.textContent = o.txt = t; o.w = t.length * 6.2 + 10; } let r = 0; while (pris.some((q) => q[2] === r && Math.abs(q[0] - x) < (q[1] + o.w) / 2)) r++; pris.push([x, o.w, r]);
+      if (o.x == null || Math.abs(o.x - x) > 0.4 || o.r !== r) { o.x = x; o.r = r; o.e.style.transform = `translate(${x.toFixed(1)}px,${r * 15}px) translateX(-50%)`; }
+    }
+    for (const [cle, o] of CAPS) if (!o.la) { o.e.remove(); CAPS.delete(cle); }
+  }
+  window.addEventListener('resize', () => { demi = 0; });
   let lastHeading = -999;
   // yaw : rotation de la caméra (0 = regard vers -z = nord, positif = gauche)
-  function setCompass(yaw) {
+  function setCompass(yaw, caps) {
+    setCaps(caps);
     const heading = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
     if (Math.abs(heading - lastHeading) < 0.5) return;
     lastHeading = heading;

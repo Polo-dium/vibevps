@@ -13,7 +13,7 @@ import { creerMiniGps } from '../ui/miniGps.js';
 // distance à vol d'oiseau (guideVol.js), les rues reprennent une fois posé.
 // Local, rien sur le réseau.
 
-const ARRIVE = 18;
+const ARRIVE = 18, LOINTAIN = 15000; // (un but à plus de 15 km : on y est à 2 km près, pas besoin de se poser dessus)
 
 export function createGuide(ctx, { getPlayer, notify }) {
   let G = null, target = null, route = null, lastRoute = 0, idx = 0, phone = false, glasses = false;
@@ -90,7 +90,8 @@ export function createGuide(ctx, { getPlayer, notify }) {
     if (bascule.aerien) { ctx.guideRoute = route = [[p.x, p.z], [target.x, target.z]]; idx = 0; return; }
     if (!G && ctx.mapGeo) G = buildGraph(ctx.mapGeo);
     route = null;
-    if (G?.N) {
+    const b = ctx.mapGeo?.bound ?? 0, ville = (q) => Math.max(Math.abs(q.x), Math.abs(q.z)) < b * 1.2; // (hors de la carte des rues : tout droit)
+    if (G?.N && ville(p) && ville(target)) {
       const s = G.nearest(p.x, p.z), t = G.nearest(target.x, target.z);
       if (s >= 0 && t >= 0) {
         const r = astar(G, s, t);
@@ -105,7 +106,8 @@ export function createGuide(ctx, { getPlayer, notify }) {
     phone = t.phone === true;
     glasses = t.glasses === true;
     hud.classList.toggle('phone-gps', phone && !glasses);
-    target = { x: t.x, z: t.z, label: t.label ?? 'Destination', passage: t.passage, suivre: t.suivre };
+    target = { x: t.x, z: t.z, label: t.label ?? 'Destination', passage: t.passage, suivre: t.suivre, rayon: 0 };
+    { const p = getPlayer(); if (p && Math.hypot(t.x - p.x, t.z - p.z) > LOINTAIN) target.rayon = 2000; }
     const y = Math.max(0, ctx.terrainHeight?.(t.x, t.z) ?? 0);
     solBut = y;
     beam.position.set(t.x, y + 45, t.z);
@@ -157,7 +159,7 @@ export function createGuide(ctx, { getPlayer, notify }) {
     const q = target.suivre?.(); if (q && Math.hypot(q.x - target.x, q.z - target.z) > 12) { target.x = mark.x = q.x; target.z = mark.z = q.z; solBut = Math.max(0, ctx.terrainHeight?.(q.x, q.z) ?? 0); beam.position.set(q.x, solBut + 45, q.z); if (performance.now() - lastRoute > 2500) { plan(); return; } }
     const dy = (p.pieds ?? 0) - solBut;
     const dT = Math.hypot(target.x - p.x, target.z - p.z);
-    if (!target.passage && arrive(dT, dy, bascule.aerien, ARRIVE)) { stop(target.suivre ? `🤝 Tu as rejoint ${target.label} !` : `🏁 Tu es arrivé : ${target.label}`); return; }
+    if (!target.passage && (target.rayon ? dT < target.rayon : arrive(dT, dy, bascule.aerien, ARRIVE))) { stop(target.suivre ? `🤝 Tu as rejoint ${target.label} !` : `🏁 Tu es arrivé : ${target.label}`); return; }
     if (bascule.aerien) {
       // la flèche se lit sur l'image : cap de la caméra (en avion, on regarde ailleurs)
       route[0] = [p.x, p.z];

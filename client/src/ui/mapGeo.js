@@ -46,15 +46,18 @@ export function packMapGeo(data, ctx) {
     f: Uint8Array.from(roads.src, (r) => (r.m ? 1 : 0) | (r.b ? 2 : 0) | (r.o ? 4 : 0)),
     names: roads.src.map((r) => r.n ?? r.nomPlaque ?? null),
   };
-  const KG = { g: 0, w: 1, p: 2, c: 3, a: 4, j: 5 };
+  const KG = { g: 0, w: 1, p: 2, c: 3, a: 4, j: 5, glacier: 6, eau: 7 };
   const greens = packLines(data.greens ?? [], (g) => flat(g.p));
   geo.greens = { n: greens.n, xy: greens.xy, st: greens.st, box: greens.box, k: Uint8Array.from(greens.src, (g) => KG[g.k] ?? 0) };
-  // traits : 0 rail, 1 tram, 2 allée de parc, 3 escalier
+  // traits : 0 rail, 1 tram, 2 allée de parc, 3 escalier, 4 remontée mécanique, 5 piste de ski, 6 torrent
   const lines = [];
   for (const r of data.rails ?? []) if (!r.t) lines.push([0, r.p]);
   for (const t of data.trams ?? []) if (!t.t) lines.push([1, t.p]);
   for (const a of data.paths ?? []) lines.push([2, a.p]);
   for (const s of data.steps ?? []) lines.push([3, s.p, s.n]);
+  for (const a of data.aerialways ?? []) lines.push([4, a.p, a.n]);
+  for (const p of data.pistes ?? []) if (p.k === 'downhill' || p.k === 'sled') lines.push([5, p.p, p.n]);
+  for (const r of data.rivers ?? []) lines.push([6, r.p]);
   const L = packLines(lines, (l) => flat(l[1]));
   geo.lines = { n: L.n, xy: L.xy, st: L.st, box: L.box, k: Uint8Array.from(L.src, (l) => l[0]), names: L.src.map((l) => l[2] ?? null) };
   // ponts nommés (étiquettes le long du tablier)
