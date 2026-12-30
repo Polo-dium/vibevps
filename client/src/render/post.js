@@ -256,14 +256,19 @@ export function createPost(renderer, scene, camera) {
   grade.render = function (r, w, lu, ...a) { return lireGrade.call(this, r, w, agrandir.enabled ? agrandir.cible : lu, ...a); };
   composer.addPass(grade);
 
-  let enabled = false;
+  let enabled = false, leger = false, aoVoulue = true, haloVoulu = true;
+  const doser = () => { ao.enabled = aoVoulue && !leger; bloom.enabled = haloVoulu && !leger; };
   let arenaOn = false;
   let shockAt = -1e9;
   // (image reconstruite : un peu plus d'accentuation, elle se fait au pixel de l'écran)
   const nettete = () => { grade.uniforms.sharpness.value = arenaOn ? 1.0 : agrandir.enabled ? 0.7 : 0.55; };
   const api = {
-    get enabled() { return enabled; },
+    /** rendu ciné complet */
+    get enabled() { return enabled && !leger; },
     setEnabled(on) { enabled = on; },
+    /** LÉGER (30/12/2026) : ni occlusion ni halo, mais la scène reste dessinée dans la MÊME cible. Quitter la cible pour l'écran demande une
+     *  autre variante de chaque shader : descendre d'un palier en refaisait compiler 240 (6 images/s pendant 20 s en vol, boîte noire de Polo). */
+    setLeger(on) { leger = on; doser(); },
     /** `sortie` = [largeur, hauteur] du canevas en pixels d'écran, quand elle dépasse celle du rendu.
      *  Le rapport de pixels du moteur reste celui du RENDU (taille des points, nuages…) ; seul le canevas grandit. */
     setSize(w, h, sortie = null) {
@@ -279,14 +284,14 @@ export function createPost(renderer, scene, camera) {
       grade.uniforms.texel.value.set(1 / W, 1 / H);
     },
     // Occlusion ambiante coupée quand la machine peine (voir la boucle)
-    setAO(on) { ao.enabled = on; },
+    setAO(on) { aoVoulue = on; doser(); },
     get ao() { return ao.enabled; },
     // anticrénelage ×2 / ×4, couleur compacte (main.js, bancPerfs.js)
     regler(o) { scenePass.regler(o); },
     get echantillons() { return scenePass.samples; },
     get reglages() { return grade.uniforms; }, // (bancs)
     get agrandi() { return agrandir.enabled; },
-    setBloom(on) { bloom.enabled = on; }, // (mesure de fluidité : bancPerfs.js)
+    setBloom(on) { haloVoulu = on; doser(); }, // (mesure de fluidité : bancPerfs.js)
     // Réglages qui suivent l'heure : la nuit, le bloom s'ouvre un peu. Les
     // halos additifs des lampadaires dépassent déjà 1 en HDR : seuil haut,
     // sinon toute la place baigne dans un brouillard lumineux.

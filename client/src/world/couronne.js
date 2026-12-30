@@ -415,12 +415,15 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
   let lampes = null; const dirL = new THREE.Vector3();
   let t = 0, depuis = 0, cache = false, plan = null, tH = 0;
   /** en l'air (avion, jetpack haut, parachute) : plus de 110 m au-dessus du sol, jusqu'à 60 m en redescendant */
-  C.enVol = false; C.lyon = false; C.clair = 0;
+  C.enVol = false; C.lyon = false; C.clair = 0; let reveille = Infinity, tReveil = 0;
   /** la vraie ville s'arrête à `r` mètres de l'œil, la légère prend la suite (appelé à chaque image) */
   function couper(p) {
     const on = C.lyon && !cache && !ctx.villePhoto?.(); if (GL.visible !== on) GL.visible = on; C.lyonVisible = on; if (!on) return false;
     // (en montant, le cercle se referme : au-dessus de la portée, plus rien de la vraie ville, 26/12/2026)
-    const r = vol.h > 0 ? Math.max(0, porteeAuSol(ctx.viewDistance ?? 800) - 90) : Math.max(200, (ctx.viewDistance ?? 800) - 90), W = Math.min(160, r * 0.14), rc = r > 1 ? r - W / 2 : -1;
+    // jamais plus loin que ce qui est RÉVEILLÉ (render/carres.js) : à Mach 1 puis en sautant de l'avion, la vraie ville revenait carré par
+    // carré alors que la légère s'effaçait déjà, un anneau vide de 300 m (capture de Polo, 30/12/2026)
+    const t = performance.now(), pret = (ctx.carres?.pret ?? Infinity) - 30; reveille = pret < reveille ? pret : Math.min(pret, Math.max(0, reveille) + Math.min(0.1, (t - tReveil) / 1000) * 900); tReveil = t;
+    const r = vol.h > 0 ? Math.max(0, Math.min(porteeAuSol(ctx.viewDistance ?? 800) - 90, reveille)) : Math.max(200, Math.min((ctx.viewDistance ?? 800) - 90, reveille)), W = Math.min(160, r * 0.14), rc = r > 1 ? r - W / 2 : -1;
     U.uLy.value.set(p.x, p.z, rc, W); setFarCut(p, r > 1 ? -rc : -0.01, ctx.camera?.position ?? camera.position, W);
     if (carnet.sale) { carnet.sale = false; U.uLyM.value.needsUpdate = true; }
     for (const s of sols) s.m.visible = Math.hypot(s.x - p.x, s.z - p.z) + s.r > r - W; return true;
