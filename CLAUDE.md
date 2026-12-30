@@ -4613,3 +4613,7 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - LA TÊTE SE PENCHE : à bord, regarder de côté déplace l'œil vers la vitre (20 cm au plus, `car.pencher` dans aviation.js, calcul dans controls.js), rien face à la route.
 - GRONDEMENT DU RAFALE DEHORS : la boucle de postcombustion venait d'un avion qui PASSE (timbre de 390 à 1 200 Hz et retour, toutes les 4 s). `rafale.py` `constant()` égalise le timbre puis retisse 12,6 s avec des morceaux pris au hasard : `rafale-pc-tenu.mp3`, timbre stable à ±60 Hz. À utiliser pour toute boucle tirée d'un passage. NON ÉCOUTÉ ici.
 - Bancs : `node tools/banc-isole.mjs` relève aussi ce que la page cachée a déjà envoyé avant et après l'échange (relevé : +375 shaders après l'échange sur la tablette de Polo ; ici 385 prêts avant). `--rayon=200 --taille=200x110` : au-delà, 8 Go ne suffisent pas en rendu logiciel. VÉRIFIER que l'ancien serveur Vite est bien mort avant un banc (`pgrep -f vite.js`) : il sert l'ancien code sans rien dire.
+
+### La Saône suspendue (30/12/2026, prototype à valider)
+- En développement Vite, ouvrir /foret.html. Page autonome sans connexion au serveur de jeu, sans ajout au build principal. Au départ du seuil rose, approcher les trois éclats puis revenir au sud. La touche Maj accélère. Sur écran tactile, marcher au pouce gauche et orienter la vue à droite.
+- Lit lyon_fleur_couzon sur la même origine pour afficher la distance à l’éclat le plus proche. Aucun changement de sauvegarde. La transition depuis le bivouac reste à raccorder.
