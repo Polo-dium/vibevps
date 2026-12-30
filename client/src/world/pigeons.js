@@ -121,7 +121,7 @@ export function createPigeons(ctx, spots = pigeonSpots(ctx)) {
   let pickTimer = 0;
   ctx.updatables.push((dt) => {
     const p = ctx.playerPos?.();
-    if (!p) return;
+    if (!p || ctx.tunnelFv?.dedans()) return;
     // Les coins les plus proches reçoivent les volées (on ne déplace une
     // volée que si elle est loin du joueur : pas d'apparition sous les yeux)
     pickTimer -= dt;

@@ -112,6 +112,7 @@ import { buildDevantures } from './devantures.js';
 import { ARBRE_H, ARBRE_R } from './arbresLidar.js';
 import { presTrace } from './tracesVtt.js';
 import { cleBatiment, toitReel, hauteurToit, toitsPraticables, couleurPhoto } from './toitsReels.js';
+import { RESIDENCE_U, TEINTES_RESIDENCE, hauteurEtage, residence } from './immeubles.js';
 import { touchesXZ } from '../player/colShape.js';
 
 // Construit le vrai Lyon à partir des empreintes OpenStreetMap
@@ -147,7 +148,8 @@ const MODERN_TINTS = ['#e8e7e2', '#dcdcd8', '#c4c7c6', '#a9adae', '#8a8f91', '#6
 const MODERN_ACCENTS = ['#d9772e', '#86b04b', '#3f6f9f', '#c4473a', '#e0b23a'];
 // Toits-terrasses : gravier, membrane, végétalisés (gris, pas des tuiles)
 const FLAT_TINTS = ['#8e8b85', '#9b978f', '#7f7d79', '#a39e94', '#878c8f', '#93918a', '#77796f'];
-const RIVE_GAUCHE_TINTS = ['#ece7dc', '#e4dfd4', '#dad5cb', '#efe9dd', '#d2ccc0', '#e8e1d2', '#c08a72', '#e1dbcf'];
+const RIVE_GAUCHE_TINTS = ['#ece7dc', '#e4dfd4', '#dad5cb', '#efe9dd', '#d2ccc0', '#e8e1d2', '#dfcdb6', '#e1dbcf']; // (une façade sur huit y était rouge brique : la brique va aux immeubles en brique)
+const BRIQUES = ['#c4a08c', '#cba892', '#bd9a86'];
 
 // Zones fixées par buildRealCity, consommées par reservedRects()
 let HILL_RECT = null;
@@ -3004,6 +3006,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
   const [pdX0, pdZ0] = lyonXZ(45.7652, 4.8502, sc0), [pdX1, pdZ1] = lyonXZ(45.7568, 4.8628, sc0);
   const confZ = lyonXZ(45.7418, 4.82, sc0)[1];
   const oldCoreZ = lyonXZ(45.7492, 4.83, sc0)[1]; // Presqu'île au nord de Perrache
+  const presquIleAncienne = (x, z) => z < oldCoreZ && x > (saone?.cx ? saone.cx(z) : -500 * K) && x < (rhoneBand?.cx ? rhoneBand.cx(z) : 300 * K);
   const modernOf = (b, x, z, h, fa) => {
     if (!full) return false;
     const xs = saone?.cx ? saone.cx(z) : -500 * K, xr = rhoneBand?.cx ? rhoneBand.cx(z) : 300 * K;
@@ -3011,7 +3014,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     const realH = h / RH, realA = fa / (RM * RM);
     // Vieux Lyon (secteur sauvegardé) : une date récente y est une
     // restauration, pas un mur-rideau (verre bleu rue Saint-Jean, 15/12/2026)
-    if ((b.y >= 1955 && !inVieuxLyon(x, z)) || realH > 45) return true;
+    if (((b.y || (b.us === 1 ? 0 : b.an)) >= 1955 && !inVieuxLyon(x, z)) || realH > 45) return true;
     if (between && z > confZ) return realA > 120;                // la Confluence
     if (x > pdX0 && x < pdX1 && z > pdZ0 && z < pdZ1 && (realA > 500 || realH > 22)) return true; // Part-Dieu
     const oldCore = (between && z < oldCoreZ) || inVieuxLyon(x, z) || (ctx.terrainHeight?.(x, z) ?? 0) > 5 * KH;
@@ -3162,8 +3165,13 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
     // (16/12/2026 — c'étaient de longues boîtes d'enduit aveugles, jusque sur
     // la grande île du lac)
     if (b.parc) { if (!tr) h = Math.min(h, 4.8 * RH); wallColor.set(PARC_TINTS[hash2(bi * 29 + 3) % PARC_TINTS.length]); }
-    const modern = !b.parc && !nearBelle && modernOf(b, cx, cz, h, Math.abs(area));
-    if (modern) {
+    // RÉSIDENCE D'APRÈS-GUERRE (immeubles.js) : loggias, volets roulants, enduit ; sinon l'ancien classement
+    const resid = full && !b.parc && !nearBelle && !b.auvent ? residence(b, h / RH, inVieuxLyon(cx, cz), presquIleAncienne(cx, cz)) : 0;
+    const modern = resid > 0 || (!b.parc && !nearBelle && modernOf(b, cx, cz, h, Math.abs(area)));
+    const EM = full ? hauteurEtage(b, h) : FLOOR_M; // hauteur d'étage visée
+    if (resid) { ctx.residences = (ctx.residences ?? 0) + 1; const T = TEINTES_RESIDENCE[resid]; wallColor.set(T[hash2(bi * 19 + 7) % T.length]); }
+    else if (!modern && b.mur === 4 && !b.parc && !nearBelle) wallColor.set(BRIQUES[hash2(bi * 19 + 7) % BRIQUES.length]);
+    else if (modern) {
       ctx.modernCount++;
       const hm = hash2(bi * 19 + 7);
       wallColor.set(hm % 100 < 12 ? MODERN_ACCENTS[hm % MODERN_ACCENTS.length] : MODERN_TINTS[hm % MODERN_TINTS.length]);
@@ -3208,7 +3216,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const yT = y1 + ROT_TAMBOUR; // le tambour dépasse la corniche d'un étage
       const N = 18, circ = 2 * Math.PI * R;
       const cells = Math.max(3, Math.round(circ / FLOOR_M));
-      const vTop = Math.max(1, Math.round((yT - wB) / FLOOR_M));
+      const vTop = Math.max(1, Math.round((yT - wB) / EM));
       const vBot = -(wB - y0) / ((yT - wB) / vTop);
       const u0 = 12288 + (hash2(bi * 41 + 9) % 64); // façade classique, grille continue sur le tour
       for (let k = 0; k < N; k++) {
@@ -3232,14 +3240,14 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
           });
         }
       }
-      (ctx.rotondes ??= []).push({ x: rx, z: rz, R, bx: rotonde.bx, bz: rotonde.bz, yBase: wB, y1, yT, floors: Math.round((y1 - wB) / FLOOR_M), tint: wallColor.getHex() });
+      (ctx.rotondes ??= []).push({ x: rx, z: rz, R, bx: rotonde.bx, bz: rotonde.bz, yBase: wB, y1, yT, floors: Math.round((y1 - wB) / EM), tint: wallColor.getHex() });
     }
     // BOUCHON DES GONES : rez-de-chaussée bâti à part (restoBouchon.js), étages comptés depuis son sol
     const solResto = b.resto ? solBouchon(ctx.terrainHeight) : 0;
-    const etageR = b.resto ? (y1 - solResto) / Math.max(1, Math.round((y1 - solResto) / FLOOR_M)) : 0;
+    const etageR = b.resto ? (y1 - solResto) / Math.max(1, Math.round((y1 - solResto) / EM)) : 0;
     if (b.resto) ctx.bouchonResto = { pts, sol: solResto, haut: solResto + etageR };
     // ATELIER DE CANUT : même principe, sous un plafond de 4 m (canutAtelier.js)
-    const solC = b.canut ? solCanut(ctx.terrainHeight) : 0, nC = b.canut ? Math.max(1, Math.round((y1 - solC - HAUT_CANUT) / FLOOR_M)) : 0;
+    const solC = b.canut ? solCanut(ctx.terrainHeight) : 0, nC = b.canut ? Math.max(1, Math.round((y1 - solC - HAUT_CANUT) / EM)) : 0;
     if (b.canut) ctx.canutRdc = { pts, sol: solC, haut: solC + HAUT_CANUT, teinte: wallColor.getHex() };
     const rdc = b.resto || b.canut; // rez-de-chaussée bâti ailleurs
     const solRdc = b.resto ? solResto : solC + HAUT_CANUT - (nC && (y1 - solC - HAUT_CANUT) / nC);
@@ -3257,7 +3265,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const nu = !!b.nu && ring === pts && Math.hypot((x1 + x2 - b.nu[0] - b.nu[2]) / 2, (z1 + z2 - b.nu[1] - b.nu[3]) / 2) < 0.4; // façade posée devant (saintPaul.js)
       if (nu) ctx.saintPaul.maison.haut = y1;
       if (b.auvent || b.pilotis) {
-        const vT = b.auvent ? -0.6 : 1 + Math.max(1, Math.round((y1 - yMurBas) / FLOOR_M));
+        const vT = b.auvent ? -0.6 : 1 + Math.max(1, Math.round((y1 - yMurBas) / EM));
         const [ua, ub] = b.auvent ? [-0.9, -0.6] : [0, Math.max(1, Math.round(len / FLOOR_M))];
         tile.wp.push(
           x1, yMurBas, z1, x2, yMurBas, z2, x2, y1, z2,
@@ -3296,7 +3304,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       // pilastre (< 0,9 m) restent en pierre pleine.
       const proj = !modern && !small && len < 2.2 * K && len >= 0.9 * K && ring.length > 16;
       const blind = !proj && (len < (modern ? 1.6 : 2.2) * K || small || nu);
-      let u0 = blind ? -0.9 : modern ? 2048 : 0;
+      let u0 = blind ? -0.9 : resid ? RESIDENCE_U[resid] : modern ? 2048 : 0;
       let u = blind ? -0.6 : u0 + Math.max(1, Math.round(len / FLOOR_M));
       if (proj) {
         const ax = (x2 - x1) / len, az = (z2 - z1) / len;
@@ -3318,9 +3326,9 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       const entree = vrais?.mur.entree ?? null; // boutique où l'on entre (boutiques.js) : le mur s'ouvre
       const troue = ctx.commerces?.trousDe(x1, z1, x2, z2) ?? null;
       const px = -(z2 - z1) / len * 0.6, pz = (x2 - x1) / len * 0.6; // 60 cm devant le mur (contour comme cours)
-      const P = full && !blind && !rdc && !releve ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, FLOOR_M) : null;
+      const P = full && !blind && !rdc && !releve ? profilMur((t) => solDevant(x1 + (x2 - x1) * t + px, z1 + (z2 - z1) * t + pz), travees, y1, EM) : null;
       const wBase = P ? P.haut : releve || wBas;
-      const vTop = P ? P.vTop : b.canut ? nC + 1 : (releve ? 1 : 0) + Math.max(1, Math.round((y1 - wBase) / FLOOR_M));
+      const vTop = P ? P.vTop : b.canut ? nC + 1 : (releve ? 1 : 0) + Math.max(1, Math.round((y1 - wBase) / EM));
       const vBot = rdc || releve ? 1 : -(wBase - y0) / ((y1 - wBase) / vTop), yPied = rdc ? yMurBas : releve || y0;
       const piedA = P && !P.plat ? P.g[0] : wBase, piedB = P && !P.plat ? P.g[travees - 1] : wBase;
       if (full && !blind && ring === pts && !rdc)
@@ -3460,7 +3468,7 @@ export async function buildOsmBuildings(ctx, data, tirage, full = false) {
       (!vieuxLyon && [4, 5].includes(hash2(bi * 7 + 3) % ROOF_TINTS.length));
     // Toit réel en pente (squelette de l'îlot, world/toitsReels.js) : ni
     // halle, ni rotonde (sa mansarde à dôme), ni immeuble moderne
-    const reel = !!(tr && tr.pente && !modern && !b.auvent && !rotonde);
+    const reel = !!(tr && tr.pente && (!modern || resid) && !b.auvent && !rotonde);
     // couleur relevée sur l'orthophoto 2023 : elle dit aussi zinc / ardoise
     // (gris ou bleuté peu saturé) ou tuiles (terre cuite)
     const photo = tr?.rgb && !b.auvent ? couleurPhoto(tr.rgb) : null;

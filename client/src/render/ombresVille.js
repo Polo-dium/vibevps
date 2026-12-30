@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { vol } from './instlod.js';
+import { creerCadence } from './cadence.js';
 
 // OMBRES DE VILLE (21/12/2026, demande de Polo : « rendu AAAA en restant
 // jouable sur petites machines ») : les ombres du soleil à l'échelle de TOUTE
@@ -279,7 +280,7 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     for (const o of autres) o.visible = true; for (const o of hidden) o.visible = true; for (const u of undo.reverse()) u?.();
     return N;
   }
-  let numero = 0, gen = null, tPasse = 0;
+  let numero = 0, gen = null; const cadence = creerCadence(renderer, { repos: 1, repit: 60 });
   function terminer(rtRaw, t0) { aPart(() => {
     renderer.setRenderTarget(rtRaw);
     // HOUPPIERS : les arbres sont des instances (hors du rendu ci-dessus) —
@@ -370,8 +371,8 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
       if (!enabled) { P.w = 0; AO.x = 0; return; }
       AO.x = ao;
       if (!ready) {
-        if (lent?.()) { // (page cachée derrière une autre, ou en vol : un passage toutes les 90 ms)
-          gen ??= releverHauteurs(28); const t = performance.now(); if (t - tPasse < 90) return; tPasse = t; if (!gen.next().done) return; gen = null;
+        if (lent?.()) { // (page cachée derrière une autre, ou en vol : un passage à la fois, le suivant quand la carte graphique a fini et s'est reposée)
+          gen ??= releverHauteurs(28); if (!cadence.libre()) return; if (!gen.next().done) { cadence.pose(); return; } gen = null;
         } else { if (gen) { while (!gen.next().done); gen = null; } else for (const _ of releverHauteurs(6)); }
         setDir(d);
         startWindow(pos);

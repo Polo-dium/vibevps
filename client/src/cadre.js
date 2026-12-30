@@ -51,6 +51,8 @@ if (dansCadre && q.get('cadre') !== 'attente') {
   const a = new URLSearchParams(location.search); a.delete('cadre');
   post({ t: 'ici', search: a.toString() ? `?${a}` : '', isole: ISOLE });
 } else if (dansCadre) post({ t: 'isole', isole: ISOLE });
+// (la page cachée dit où elle en est ; la boîte noire du monde visible le note sur chaque image figée)
+if (cadre.enAttente) try { const ch = new BroadcastChannel('lyon-attente'); let dit = null; const h = setInterval(() => { const e = cadre.entre ? '' : cadre.etape?.() ?? (window.__etapes?.at(-1)?.[0] ?? 'début').replace(/…/g, ''); if (e !== dit) ch.postMessage(dit = e); if (cadre.entre) { clearInterval(h); ch.close(); } }, 250); } catch { /* absent */ }
 cadre.sur('plein', (m) => { plein = !!m.on; });
 
 // UN VIEUX CADRE (29/12/2026) : le serveur servait monde.html « pour un an » ; les appareils venus entre le 19 et le 29 gardaient leur

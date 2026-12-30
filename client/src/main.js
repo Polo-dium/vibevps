@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { state, apiFetch } from './state.js';
 import * as net from './net.js';
 import { createBoiteNoire } from './boiteNoire.js';
+import { creerCadence } from './render/cadence.js';
 import { cadre } from './cadre.js';
 import { buildCity } from './world/city.js';
 import { makeParachuteModel } from './world/equipement.js';
@@ -170,6 +171,7 @@ import { createSousBois } from './world/sousbois.js';
 import { createRayons } from './world/rayons.js';
 import { chargerArbresLidar } from './world/arbresLidar.js';
 import { chargerToits } from './world/toitsReels.js';
+import { chargerImmeubles, marquerImmeubles } from './world/immeubles.js';
 const _grassPos = new THREE.Vector3();
 import { createLoadingScreen, nextPaint, yieldTask } from './ui/loading.js';
 import { createTutorial } from './ui/tutorial.js';
@@ -231,7 +233,7 @@ async function boot() {
   // arbres réels (LiDAR 2023 de la Métropole, world/arbresLidar.js), en parallèle
   const lidarPromise = chargerArbresLidar();
   // vrais toits et hauteurs de façade (Métropole de Lyon, world/toitsReels.js)
-  const toitsPromise = chargerToits();
+  const toitsPromise = chargerToits(), immeublesPromise = chargerImmeubles(); // (étages, murs et années : world/immeubles.js)
   // vrais commerces : type et place, sans les noms (world/commerces.js) ; `?nocommerces` = l'ancien tirage
   const commercesPromise = /[?&]nocommerces\b/.test(location.search) ? null : fetch('/commerces-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
@@ -557,12 +559,16 @@ async function boot() {
   // Résolution dynamique : facteur appliqué PAR-DESSUS le palier qualité
   // (on repart de la définition que l'appareil tenait la dernière fois)
   const CLE_DEF = 'lyon_definition';
-  const definitionApprise = () => { try { const v = JSON.parse(localStorage.getItem(CLE_DEF))?.[quality.level]; return v >= 0.6 && v <= 1 ? v : 1; } catch { return 1; } };
-  const retenirDefinition = () => { try { localStorage.setItem(CLE_DEF, JSON.stringify({ ...JSON.parse(localStorage.getItem(CLE_DEF) ?? '{}'), [quality.level]: Math.round(renderScale * 100) / 100 })); } catch { /* privé */ } };
+  // (par MONDE aussi, depuis le 30/12/2026 : le ciel des Alpes, léger, remontait la définition à 1 et Lyon repartait de là, à 29 images par seconde)
+  const cleDef = () => quality.level + (VILLE ? `-${VILLE}` : '');
+  const definitionApprise = () => { try { const v = JSON.parse(localStorage.getItem(CLE_DEF))?.[cleDef()]; return v >= 0.6 && v <= 1 ? v : 1; } catch { return 1; } };
+  const retenirDefinition = () => { try { localStorage.setItem(CLE_DEF, JSON.stringify({ ...JSON.parse(localStorage.getItem(CLE_DEF) ?? '{}'), [cleDef()]: Math.round(renderScale * 100) / 100 })); } catch { /* privé */ } };
   let renderScale = MOBILE ? definitionApprise() : 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
-  let aoOn = !VILLE; // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
+  let aoOn = !VILLE && !(MOBILE && renderScale < 0.85); // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
   let aoCuts = 0;
+  // l'appareil a déjà montré, dans ce monde, que l'image pleine était trop lourde : on ne refait pas tout l'apprentissage (une minute à 25 images par seconde)
+  if (!aoOn && !VILLE) { post.setAO(false); if (post.echantillons > 2) post.regler({ samples: 2 }); }
   // MODE TOURNAGE seulement : image de taille FIXE (1920 × 1080…) pendant
   // les prises image par image, quel que soit l'écran (tournage.js)
   let tailleTournage = null;
@@ -891,6 +897,7 @@ async function boot() {
     (window.__etapes ??= []).push(['début de la ville', Math.round(performance.now())]);
     ctx.arbresLidar = await lidarPromise;
     ctx.toitsReels = await toitsPromise;
+    ctx.immeublesReels = marquerImmeubles(osmData.buildings, await immeublesPromise);
     ctx.commercesJson = await commercesPromise;
     await buildRealCity(ctx, osmData);
     ctx.arbresLidar = null; // copiés dans les instances : la mémoire est rendue
@@ -917,6 +924,7 @@ async function boot() {
       : 'Vrai centre de Lyon chargé — données © OpenStreetMap') +
       (ctx.arbresLidarStats ? ' · arbres réels : LiDAR Métropole de Lyon — CRAIG' : '') +
       (ctx.toitsStats?.trouves ? ' · toits : Métropole de Lyon' + (ctx.toitsStats.couleurs ? ', couleurs IGN' : '') : '') +
+      (ctx.immeublesReels ? ' · étages et années des immeubles : IGN' : '') +
       (ctx.couronne ? ' · pays autour : IGN' : ''));
     // nouveau monde : l'annoncer une fois par appareil
     try {
@@ -3382,7 +3390,12 @@ async function boot() {
       return raw.replace(/^ANGLE \(|\)$/g, '').split(',').slice(0, 2).join(' ').slice(0, 44);
     } catch { return '?'; }
   })();
-  let prechauffeFond = null, loopStart = 0, finChute = 0, vuesCachees = 0;
+  let prechauffeFond = null, loopStart = 0, finChute = 0, vuesCachees = 0, dessinees = 0, tourPrechauffe = 0;
+  // PAGE CACHÉE : un lot à la fois pour la carte graphique, que le monde visible occupe déjà (render/cadence.js). Arrivée par le ciel :
+  // la ville se prépare depuis son centre, mais l'œil est là où l'avion sera (versChamonix.js)
+  const cadence = cadre.enAttente ? creerCadence(renderer) : null, parLeCiel = /[?&]arrivee=alpes/.test(location.search), CENTRE = new THREE.Vector3();
+  if (cadence && window.__game) window.__game.cadence = cadence;
+  cadre.etape = () => (cadre.pause ? 'prête' : loopStart ? (cityShadows?.ready === false ? 'carte des hauteurs' : 'premières images') : null); // (boîte noire du monde visible)
   // brume du départ (voir viewCap) : la portée suit la préchauffe en fond
   // (part des octets déjà passés, du plus proche au plus loin), sans jamais
   // monter plus vite que BRUME_VITESSE — elle ne redescend jamais
@@ -3797,11 +3810,12 @@ async function boot() {
     masquerVides(scene, dt);
     if (ctx.arrivee?.enChute) finChute = performance.now();
     if (prechauffeFond && !prechauffeFond.fini && !ctx.arrivee?.enChute && (!finChute || performance.now() - finChute > 1500) && !ctx.inHiFi && !state.tournage && !state.definitionFigee && performance.now() - loopStart > (ctx.arrivee?.enChoix ? 300 : 2000)) {
-      prechauffeFond.step(controls.position, !!ctx.arrivee?.enChoix); // (carte d'arrivée ouverte : on ne voit pas la ville, on se dépêche)
+      if (!cadre.enAttente || cadre.entre) { if (ctx.arrivee?.enChoix || fpsValue >= 40 || ++tourPrechauffe % 3 === 0) prechauffeFond.step(controls.position, !!ctx.arrivee?.enChoix); } /* (l'image peine : un tour sur trois) */ else if (prechauffeFond.stats.mo < 150 && cadence.libre()) { if (!parLeCiel) prechauffeFond.viser(controls.position, 450); prechauffeFond.step(parLeCiel ? CENTRE : controls.position); cadence.pose(); } // (carte d'arrivée ouverte : on ne voit pas la ville, on se dépêche)
     }
     if (viewCap) leverBrume();
     // CACHÉE DERRIÈRE UN VOL (30/12/2026) : ces images-là, personne ne les voit et la carte graphique est celle du monde visible — une sur huit suffit
-    const dessine = !cadre.enAttente || cadre.entre || vuesCachees++ % 8 === 0;
+    // (et seulement quand elle a fini le lot d'avant ; au sol, quand ce qui entoure l'arrivée est passé par petites tranches)
+    const cachee = cadre.enAttente && !cadre.entre, dessine = !cachee || (vuesCachees++ % 8 === 0 && (parLeCiel || !prechauffeFond || prechauffeFond.prochePret || prechauffeFond.stats.mo >= 150 || performance.now() - loopStart > 40000) && cadence.libre());
     if (dessine) ctx.floorMirror?.render(); // flaques-miroirs de l'arène (render/mirror.js)
     if (!state.tournage && dessine) retros.render(); // (avant la brume : l'œil y est reposé juste après)
     if (dessine) ctx.nuages?.rendre(quality.level, dt); // (world/nuagesVol.js)
@@ -3818,6 +3832,7 @@ async function boot() {
       chase.end(); // les entrées entre deux images repartent des yeux
       if (libre) { libre.fin?.(); for (const c of _portes) c.visible = true; camera.position.copy(_oeilP); camera.quaternion.copy(_oeilQ); [camera.fov, camera.near, camera.zoom] = _oeilF; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
     }
+    if (cachee && dessine) { dessinees++; cadence.pose(); }
     banc?.marque('envoi du rendu');
     ctx.chronoChamonix?.apresRendu(renderer.domElement); // (photo d'un beau passage)
     clips.capture(); // image tout juste rendue → encodeur (clips.js)
@@ -3895,7 +3910,8 @@ async function boot() {
       // (culling normal hors `complet` : seul ce qu'on voit part au GPU).
       // Sans ombres ni rendu ciné (palier Bas) elle n'apporte rien et coûtait
       // un bloc de ~5 s en rendu logiciel (toute la ville dessinée d'un coup)
-      if (quality.preset.shadows || quality.preset.postfx) {
+      // Page cachée : jamais d'un bloc (~7 s de carte graphique pendant lesquelles le monde visible était figé), voir `cadence`.
+      if (!cadre.enAttente && (quality.preset.shadows || quality.preset.postfx)) {
         // ce que le rendu de préchauffage ajoute (chrono.js : où passent ses secondes)
         const i0 = renderer.info, p0 = i0.programs.length, g0 = i0.memory.geometries, x0 = i0.memory.textures;
         post.render();
@@ -3920,12 +3936,12 @@ async function boot() {
     // puis on prévient le cadre et la boucle s'arrête jusqu'à l'échange
     let vues = 0;
     const attendre = () => {
-      if (++vues < 45 || (ctx.attendrePret?.() && vues < 9000)) { requestAnimationFrame(attendre); return; }
+      if (++vues < 45 || ((dessinees < 4 || ctx.attendrePret?.() || cityShadows?.ready === false) && vues < 9000 && performance.now() - loopStart < 150000)) { requestAnimationFrame(attendre); return; }
       cadre.pause = true;
       cadre.pret();
       // on a encore des minutes de vol : le reste de la ville part à la carte graphique d'ici là, une petite tranche dix fois par seconde
       // (il partait après l'échange, sous les yeux du joueur : +375 shaders, +2 576 géométries, deux images de 0,7 s). Pas derrière un gros monde (mémoire).
-      if (/[?&]arrivee=alpes/.test(location.search)) (function suite() { if (cadre.entre || prechauffeFond?.fini !== false || prechauffeFond.stats.mo > 150) return; /* (le reste après l'échange, quand l'autre page a rendu sa mémoire) */ try { prechauffeFond.step(controls.position); } catch (e) { console.warn('[préchauffe cachée]', e); return; } setTimeout(suite, 100); })();
+      if (/[?&]arrivee=alpes/.test(location.search)) (function suite() { if (cadre.entre || prechauffeFond?.fini !== false || prechauffeFond.stats.mo > 150) return; if (!cadence.libre()) { setTimeout(suite, 40); return; } /* (le reste après l'échange, quand l'autre page a rendu sa mémoire) */ try { prechauffeFond.step(CENTRE); cadence.pose(); } catch (e) { console.warn('[préchauffe cachée]', e); return; } setTimeout(suite, 40); })();
     };
     requestAnimationFrame(attendre);
     cadre.sur('entrer', (m) => {

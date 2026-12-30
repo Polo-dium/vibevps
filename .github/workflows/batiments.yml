@@ -1,0 +1,42 @@
+# Étages, matière des murs et année des immeubles de Lyon : BD TOPO de l'IGN → tools/batiments/batiments.py. Résultat sur la branche
+# `batiments-data` (historique écrasé), recopié dans client/public/immeubles-v1.bin après contrôle (le VPS relit aussi la branche). Licence Ouverte 2.0, « IGN ».
+name: Immeubles de Lyon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/3d-arcade-map-vps-5v3opg]
+    paths: [tools/batiments/**, .github/workflows/batiments.yml]
+  # carte OSM régénérée : les clés des immeubles changent
+  workflow_run:
+    workflows: ["Données OSM de Lyon"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  immeubles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy shapely
+      - name: Emprises des bâtiments (branche osm-data)
+        run: |
+          git fetch -q origin osm-data
+          git show FETCH_HEAD:lyon-osm.json > /tmp/lyon-osm.json
+      - run: python3 tools/batiments/batiments.py out --osm /tmp/lyon-osm.json
+      - name: Publier sur la branche batiments-data
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out && rm -f bdtopo.json
+          git init -q && git checkout -q -b batiments-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Immeubles de Lyon ($(date -u +%F))"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" batiments-data

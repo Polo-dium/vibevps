@@ -98,7 +98,7 @@ export function createCyclistes(ctx, data) {
   let started = false, prevYaw = new Map();
   ctx.updatables.push((dt) => {
     const p = ctx.playerPos?.();
-    if (!p) return;
+    if (!p || (started && ctx.tunnelFv?.dedans())) return;
     if (ctx.camera) ctx.camera.getWorldDirection(fwd);
     for (const r of riders) {
       if (!started || !r.seg) { respawn(r, p, !started); continue; }
@@ -118,7 +118,7 @@ export function createCyclistes(ctx, data) {
       const x = s.a[0] + (s.b[0] - s.a[0]) * r.t - dz * s.lane;
       const z = s.a[1] + (s.b[1] - s.a[1]) * r.t + dx * s.lane;
       if (Math.hypot(x - p.x, z - p.z) > DROP) { respawn(r, p, false); continue; }
-      ctx.solY = r.yPrev; // sous un tablier, on reste en bas (passagesSup.js)
+      ctx.solY = r.yPrev ?? -1e9; // (niveau de la rue) sous un tablier, on reste en bas (passagesSup.js)
       const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
       ctx.solY = undefined;
       r.yPrev = y;

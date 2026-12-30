@@ -61,12 +61,14 @@ export function createPassersby(ctx, data) {
   const segs = [];
   const grid = new Map();
   const key = (cx, cz) => cx * 100003 + cz;
+  // Le sol DE LA RUE : sans cela, joueur dans le tunnel de Fourvière, le sol rendu est celui du tube et les passants de la colline y descendaient
+  const rue = (x, z, y = -1e9) => { ctx.solY = y; const h = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0); ctx.solY = undefined; return h; };
   const blocked = (x, z) => {
     if (ctx.waterMask?.isWater(x, z) || ctx.theatre?.covers(x, z)) return true;
     for (const b of ctx.colliders.nearby ? ctx.colliders.nearby(x, z, 1) : []) {
       // tout obstacle de plus de 35 cm (bassins de fontaine, bancs, bornes)
       if (x > b.minX - 0.4 && x < b.maxX + 0.4 && z > b.minZ - 0.4 && z < b.maxZ + 0.4 &&
-        b.maxY - b.minY > 0.35 && b.maxY > (ctx.terrainHeight?.(x, z) ?? 0) + 0.35) return true;
+        b.maxY - b.minY > 0.35 && b.maxY > rue(x, z) + 0.35) return true;
     }
     return false;
   };
@@ -486,7 +488,7 @@ export function createPassersby(ctx, data) {
     sc.life = 45 + Math.random() * 55;
     sc.turn = 0; sc.laugh = 0; sc.wave = 0; sc.waved = false;
     const n = sc.members.length, a0 = Math.random() * Math.PI * 2, r = n === 1 ? 0 : n === 2 ? 0.5 : 0.64;
-    const y = Math.max(0, ctx.terrainHeight?.(sc.x, sc.z) ?? 0);
+    const y = rue(sc.x, sc.z);
     sc.members.forEach((m, i) => {
       const g = m.h.group, a = a0 + (i / n) * Math.PI * 2;
       g.position.set(sc.x + Math.cos(a) * r, y, sc.z + Math.sin(a) * r);
@@ -626,7 +628,7 @@ export function createPassersby(ctx, data) {
   let started = false;
   ctx.updatables.push((dt) => {
     const player = ctx.playerPos?.();
-    if (!player) return;
+    if (!player || (started && !parle && !mene && ctx.tunnelFv?.dedans())) return; // (sous la colline, la rue continue sans nous)
     if (!segs.length) { if (started) return; buildSegs(); }
     const cam = ctx.camera;
     fwd.set(0, 0, -1);
@@ -686,9 +688,7 @@ export function createPassersby(ctx, data) {
       // pas encore réaliste : on l'échange dès qu'il est loin (invisible à l'œil)
       if (!p.h.isAvatar && avatarNames.length && Math.abs(x - player.x) + Math.abs(z - player.z) > 45) upgrade(p);
       const g = p.h.group;
-      ctx.solY = p.yPrev; // sous un tablier, on reste en bas (passagesSup.js)
-      const y = Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
-      ctx.solY = undefined;
+      const y = rue(x, z, p.yPrev); // sous un tablier, on reste en bas (passagesSup.js)
       p.yPrev = y;
       g.userData.baseY = y;
       g.position.set(x + s.n[0] * p.lat, y, z + s.n[1] * p.lat);

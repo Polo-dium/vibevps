@@ -76,7 +76,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     return inTown;
   };
   const isInvasionNight = () =>
-    (globalThis.__invasion ?? (Math.floor(Date.now() / DAY_MS) % 3 === 1 && (ctx.env?.night ?? 0) > 0.35)) && enVille();
+    (globalThis.__invasion ?? (Math.floor(Date.now() / DAY_MS) % 3 === 1 && (ctx.env?.night ?? 0) > 0.35)) && enVille() && !ctx.tunnelFv?.dedans(); // (pas dans le tunnel)
 
   // --- Obstacles : murs, voitures garées, mobilier de plus de 1 m ----------------
   const ground = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);
