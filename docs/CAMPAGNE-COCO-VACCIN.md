@@ -11,6 +11,20 @@ Checkpoint : rencontre terminée et indice enregistré.
 ## 2 — Monts d'Or
 Enquête autour du fort fictif du Mont Toux, avec détour par Couzon et une séquence d'escalade. Découverte d'une expérience botanique fictive et de son lien avec les zombies. Prévoir une voie d'approche alternative si le joueur n'aime pas l'escalade. Les lieux militaires et procédures sont fictifs. Checkpoint après chaque étape de 2–3 minutes.
 
+### Fil de dialogue proposé — de la traboule au laboratoire
+
+À jouer dans cet ordre. Prévoir la rencontre en ville avant le briefing sur écran. Pour les joueurs déjà avancés, conserver les étapes acquises de [La fleur qui chante](FORT.md).
+
+1. Dans une traboule du Vieux Lyon, Coco accoste le joueur. « Eh gros, tu cherches pas du tosma ? » S’il consomme les champignons fictifs, une vision lui montre le bloc de Couzon, le feu, la guitare de Zéphyrin et la fleur qui chante. S’il refuse ou garde les champignons, Coco raconte sa propre vision. Dans tous les cas, même piste vers Couzon, sans avantage ni consommation obligatoire. Préserver la découverte de la forêt pour plus tard.
+2. Le bloc reste en monde ouvert, sans limite de quatre pour l’ascension. Après les trois airs, Zéphyrin remet un pétale à chacun au sommet. « Ce pétale, il calme les morts. Mais pour les ramener, faudra demander aux savants du fort. Et si tu croises ce petit con de Coco, dis-lui qu’il me doit toujours cinquante balles. »
+3. Objectif affiché — Rapporter le pétale au laboratoire du fort. Garder le retour avec Zita. Placer Coco sur le chemin du labo, sans annoncer les retrouvailles.
+   - Joueur — « Mais qu’est-ce que tu fous là, toi ? »
+   - Coco — « Moi ? Rien. Je viens absolument pas livrer le fort. »
+   - Le joueur lui montre le pétale. Coco — « Attends… T’as trouvé ça ? Viens, faut qu’on voie le colonel. »
+   - Coco entre sans frapper. Le colonel — « Ah, Coco ! T’as pensé à ma commande ? »
+   - Coco — « Pas maintenant, mon colonel, on a du monde. »
+4. Le colonel reconnaît le pétale et se tait. La scène reprend au laboratoire avec la remise du pétale. Coco révèle ensuite l’entrée de la forêt. Vérifier la progression enregistrée au labo pour le passage en forêt afin de ne pas exiger une seconde fois le pétale remis. La limite de quatre commence à ce passage.
+
 ## 3 — Lyon parallèle
 Transition scénarisée vers une variante étrange de Lyon, liée à la plante. Réutiliser les lieux reconnaissables, modifier lumière, ambiance sonore et quelques repères. Le joueur collecte des indices pour revenir et comprendre que le remède est possible. Éviter de dupliquer toute la carte en mémoire ; tester une zone limitée et restaurer l'état normal au retour. Aucun effet persistant hors mission sans choix explicite.
 
