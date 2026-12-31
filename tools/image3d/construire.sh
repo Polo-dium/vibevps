@@ -4,7 +4,7 @@
 set -euxo pipefail
 export TORCH_CUDA_ARCH_LIST='8.6;8.9' FORCE_CUDA=1 BUILD_TARGET=cuda MAX_JOBS=4 CMAKE_BUILD_PARALLEL_LEVEL=4
 export NATTEN_CUDA_ARCH='8.6;8.9' NATTEN_WITH_CUDA=1 NATTEN_N_WORKERS=4
-apt-get update -q && apt-get install -y -q git ninja-build g++ libjpeg-dev > /dev/null
+apt-get update -q && apt-get install -y -q git ninja-build g++ curl libjpeg-dev > /dev/null
 pip install -q 'setuptools>=77' wheel ninja
 mkdir -p /src /out && cd /src
 prendre() { git clone -q https://github.com/$1.git && git -C ${1#*/} checkout -q $2 && git -C ${1#*/} submodule update -q --init --recursive; } # versions figées
