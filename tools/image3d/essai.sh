@@ -7,6 +7,11 @@ pip install -q --no-cache-dir --no-deps /out/*.whl
 pip list 2>/dev/null | grep -i -E "torch|natten|cumesh|flex|voxel|transformers|moge|utils3d|triton|pillow|numpy" || true
 python /outils/test_uv.py
 cd Pixal3D && ATTN_BACKEND=sdpa SPARSE_ATTN_BACKEND=sdpa python - <<'P'
+import triton.runtime as tr
+class Pilote:  # ici, pas de carte : triton veut un pilote dès l'import
+    def get_benchmarker(self): return None
+    def __getattr__(self, n): return lambda *a, **k: None
+tr.driver.set_active(Pilote())
 import torch, cumesh, flex_gemm, o_voxel, natten, trimesh
 print('cartes compilées', torch.cuda.get_arch_list(), 'cuda', torch.version.cuda)
 import inference
@@ -29,4 +34,19 @@ for r in ['TencentARC/Pixal3D', 'camenduru/dinov3-vitl16-pretrain-lvd1689m', 'Ru
 import urllib.request
 try: print(urllib.request.urlopen('https://huggingface.co/TencentARC/Pixal3D/raw/main/pipeline.json').read().decode()[:4000])
 except Exception as e: print(e)
+P
+
+# Détourage des premières pièces, pour de vrai (il tourne sans carte graphique) : ce que verra le modèle 3D
+mkdir -p /pieces/detourees
+python - <<'P'
+import glob, torch, time
+from PIL import Image
+from torchvision import transforms
+from transformers import AutoModelForImageSegmentation
+m = AutoModelForImageSegmentation.from_pretrained('ZhengPeng7/BiRefNet', trust_remote_code=True).float().eval()
+t = transforms.Compose([transforms.Resize((1024, 1024)), transforms.ToTensor(), transforms.Normalize([.485, .456, .406], [.229, .224, .225])])
+for f in sorted(glob.glob('/pieces/*.jpg')):
+    im = Image.open(f).convert('RGB'); d = time.time()
+    with torch.no_grad(): p = m(t(im)[None])[-1].sigmoid()[0, 0]
+    im.putalpha(transforms.ToPILImage()(p).resize(im.size)); im.save('/pieces/detourees/' + f.split('/')[-1][:-3] + 'png'); print(f, round(time.time() - d), 's')
 P
