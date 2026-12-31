@@ -42,6 +42,8 @@ export function reprise(e) {
 }
 /** LIBÉRÉ DES ZOMBIES : la quête finie, l'invasion de Lyon n'existe plus pour ce joueur (elle était dans sa tête) */
 export const gueri = (s) => lire(s).libre === 1;
+/** LE PISTIL-POP GARDÉ À LYON : cueilli dans la forêt (ou quête finie), il reste dans la poche du joueur */
+export const aFleur = (s) => { const q = lire(s); return q.arme >= 2 || q.libre === 1; };
 /** étape gardée au passage d'une partie à l'autre : on ne reprend pas au milieu de la fuite, ni sans arme dans la grotte */
 export const gardee = (e) => (e === E.PASSE || e === E.GRAINE ? E.GRAINE : e);
 /** le Veilleur du pacte n'est pas dans la grotte : il attend dehors, puis à la Source */

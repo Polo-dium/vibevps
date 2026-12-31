@@ -504,7 +504,7 @@ export function createUi() {
     }
     ammoEl.classList.remove('hidden');
     const nom = spec ? `<div class="ammo-name">${spec.emoji ?? ''} ${escapeHtml(String(spec.nom ?? ''))}</div>` : '';
-    if (spec?.melee) {
+    if (spec?.melee || spec?.fleur) {
       ammoEl.innerHTML = nom;
       return;
     }
