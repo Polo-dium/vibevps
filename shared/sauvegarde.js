@@ -33,7 +33,7 @@ export const REGLES = [
   [/^lyon_(wk|zrec|descentes)$/, plusHaut], [/^lyon_grimpe$/, plusBas],
   [/^lyon_vtt_vue$/, recent], [/^lyon_vtt_[\w-]+$/, record('ms', -1)], [/^lyon_hill_v1_[\w-]+$/, record('ms', -1)],
   [/^lyon_(route_alpes|cote_verdun)(_moto)?$/, record('best', -1)], [/^lyon_bellecour_chamonix(_f1|_moto)?$/, record('best', -1)], [/^lyon_wingsuit$/, record('pts', 1)],
-  [/^lyon_fort$/, avancee('acte', 'etape', 'r', 'c')], [/^lyon_peche$/, peche], [/^vibevps_gps_v1:[\w%.-]+$/, gps],
+  [/^lyon_foret$/, avancee('n', 'e')], [/^lyon_fort$/, avancee('acte', 'etape', 'r', 'c')], [/^lyon_peche$/, peche], [/^vibevps_gps_v1:[\w%.-]+$/, gps],
   [/^lyon_contrats$/, duJour('day', (A, B) => ({ ...A, p: listeMax(A.p, B.p) }))],
   [/^lyon_reperes$/, duJour('jour', (A, B) => ({ ...A, l: [...new Set([...(A.l ?? []), ...(B.l ?? [])])].slice(0, 600) }))],
   [/^lyon_rouge$/, duJour('j', (A, B) => ({ ...A, n: Math.max(nb(A.n), nb(B.n)) }))],

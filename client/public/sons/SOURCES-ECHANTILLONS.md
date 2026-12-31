@@ -43,6 +43,19 @@ Tous en Creative Commons 0 (domaine public), pris sur freesound.org, licence vé
 | `explosion-0` | Explosion_01.wav by tommccann — https://freesound.org/people/tommccann/sounds/235968/ | coup, 4.50 s |
 | `explosion-1` | Explode001 by mitchelk — https://freesound.org/people/mitchelk/sounds/136765/ | coup, 3.60 s |
 | `feuilles` | Leaves Rustling in Wind - Zoom H6.wav by lunchmoney — https://freesound.org/people/lunchmoney/sounds/378725/ | boucle, 8.60 s |
+| `foret-brasse` | G54-26-Person Swimming.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/438845/ | pas, 3 pas |
+| `foret-chute` | Small Waterfall at the Mill by willstepp — https://freesound.org/people/willstepp/sounds/188295/ | boucle, 9.60 s |
+| `foret-douce` | Cute Creature Sing by szegvari — https://freesound.org/people/szegvari/sounds/546761/ | coup, 3.60 s |
+| `foret-galop` | R13-32-Horse in Tall Grass.wav by craigsmith — https://freesound.org/people/craigsmith/sounds/479704/ | boucle, 4.60 s |
+| `foret-gouttes` | Dripping water by Electroviolence — https://freesound.org/people/Electroviolence/sounds/234554/ | boucle, 14.60 s |
+| `foret-grogne-0` | Deep Monster Growl by uagadugu — https://freesound.org/people/uagadugu/sounds/222523/ | coup, 4.20 s |
+| `foret-grogne-1` | Deep Growl by mburgess1 — https://freesound.org/people/mburgess1/sounds/368255/ | coup, 3.60 s |
+| `foret-insecte` | Insect by NoisyRedFox — https://freesound.org/people/NoisyRedFox/sounds/760564/ | coup, 0.29 s |
+| `foret-plongeon` | splash body dive into water pool.flac by kyles — https://freesound.org/people/kyles/sounds/637823/ | coup, 3.20 s |
+| `foret-rugit` | Monster Roar 2.wav by quadraslayer — https://freesound.org/people/quadraslayer/sounds/398908/ | coup, 4.50 s |
+| `foret-sous-eau` | Underwater Ambience by Fission9 — https://freesound.org/people/Fission9/sounds/504641/ | boucle, 12.60 s |
+| `foret-torrent` | Stream, Running Water | Aviemore Scotland by BurghRecords — https://freesound.org/people/BurghRecords/sounds/415151/ | boucle, 11.60 s |
+| `foret-visqueux` | Slime Death by qubodup — https://freesound.org/people/qubodup/sounds/751340/ | coup, 0.29 s |
 | `four-ouvre` | Rock destroy by Bertsz — https://freesound.org/people/Bertsz/sounds/524312/ | coup, 2.40 s |
 | `helico-bord` | Helicopter interior of a Robinson by geoffvt — https://freesound.org/people/geoffvt/sounds/862786/ | boucle, 9.60 s |
 | `helico-dehors` | UH‑60 Black Hawk Helicopter Hover Loop 1 by qubodup — https://freesound.org/people/qubodup/sounds/854493/ | boucle, 2.50 s |

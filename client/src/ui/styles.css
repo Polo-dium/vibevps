@@ -2351,3 +2351,6 @@ body.souris-libre canvas { cursor: none; }
 /* 🎥 à côté du téléphone, seulement aux commandes (30/12/2026) ; caché sans perdre sa place : touch.js en a besoin pour le ranger */
 #tb-cine { visibility: hidden; pointer-events: none; }
 #touch-ui:is(.plane-mode, .car-mode, .layout-edit) #tb-cine { visibility: visible; pointer-events: auto; }
+
+/* le val des Veilleurs (world/foret) : ni bombe, ni cadres, ni jumelles ; en selle, ni accroupi */
+body.foret #tb-spray, body.foret.foret-monte #tb-bas, body.foret .quest-items, body.foret #tb-binoc { display: none !important; }

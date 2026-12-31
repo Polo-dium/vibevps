@@ -216,7 +216,7 @@ export function createBindings({ toast } = {}) {
           <button type="button" class="ghost" id="keys-banque">💶 Banque et patrouilles</button>
           ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-enquete">🃏 Enquête en cours</button>'}
           ${/[?&]ville=chamonix/.test(location.search) ? '<button type="button" class="ghost" id="keys-cristaux">💎 Carnet des cristaux</button>' : ''}
-          ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-course">🏁 Course Lyon → Mont Blanc</button><button type="button" class="ghost" id="keys-montsdor">🍇 Course de côte des Monts d’Or</button>'}
+          ${/[?&]ville=/.test(location.search) ? '' : '<button type="button" class="ghost" id="keys-course">🏁 Course Lyon → Mont Blanc</button><button type="button" class="ghost" id="keys-montsdor">🍇 Course de côte des Monts d’Or</button><button type="button" class="ghost" id="keys-foret">🌳 Forêt des Veilleurs</button>'}
           <button type="button" class="ghost lang-toggle" id="keys-lang" data-noi18n title="${EN ? 'Passer en français' : 'Switch to English'}">${EN ? '🇫🇷 Français' : '🇬🇧 English'}</button>
           ${window.lyonDesktop ? `<button type="button" class="ghost" id="keys-full">⛶ Plein écran (F11)</button>
           <button type="button" class="ghost" id="keys-quit">🚪 Quitter le jeu</button>` : ''}
@@ -260,6 +260,7 @@ export function createBindings({ toast } = {}) {
       q.set('ville', 'montsdor'); q.delete('arrivee');
       try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
     });
+    overlay.querySelector('#keys-foret')?.addEventListener('click', () => { toggle(false); dispatchEvent(new CustomEvent('lyon:voyage', { detail: 'foret' })); });
     // version de bureau (Steam) : plein écran et sortie du jeu
     overlay.querySelector('#keys-lang')?.addEventListener('click', () => setLang(EN ? 'fr' : 'en'));
     overlay.querySelector('#keys-full')?.addEventListener('click', () => window.lyonDesktop?.toggleFullscreen());
