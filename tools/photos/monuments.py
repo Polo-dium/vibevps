@@ -13,7 +13,8 @@ UA = {'User-Agent': 'VibeLyon/1.0 (https://github.com/Polo-dium/vibevps) referen
 SUJETS = {
     'saint-jean': {
         'cat': ['Cathédrale Saint-Jean-Baptiste de Lyon'],
-        'mots': ['cathédrale Saint-Jean Lyon façade', 'cathédrale Saint-Jean Lyon portail', 'Lyon cathedral facade', 'Primatiale Saint-Jean Lyon'],
+        'chercher': ['cathédrale Saint-Jean Lyon', 'Lyon Cathedral', 'primatiale Saint-Jean Lyon', 'Saint-Jean-Baptiste Lyon façade'], 'garder': r'(cath|primat).*lyon|lyon.*(cath|primat)',
+        'mots': ['cathédrale Saint-Jean Lyon façade', 'cathédrale Saint-Jean Lyon portail', 'Lyon cathedral facade', 'Primatiale Saint-Jean Lyon', 'cathédrale Saint-Jean Lyon incategory:CC-Zero', 'Lyon Saint-Jean facade incategory:CC-BY-2.0', 'Lyon Saint-Jean cathédrale incategory:CC-BY-4.0', 'Lyon Saint-Jean cathédrale incategory:CC-BY-3.0', 'cathédrale Saint-Jean Lyon 19th century photograph'],
     },
     'fourviere': {
         'cat': ['Basilique Notre-Dame de Fourvière'],
@@ -53,7 +54,12 @@ def main(sortie):
     sortie = Path(sortie); tout = {}
     for nom, s in SUJETS.items():
         titres = []
-        for c in s['cat']: titres += categorie(c)
+        cats = list(s['cat'])
+        for m in s.get('chercher', []):  # le nom exact des catégories se demande à Commons
+            r = api(action='query', list='search', srsearch=m, srnamespace=14, srlimit=30)
+            cats += [x['title'].split(':', 1)[1] for x in r.get('query', {}).get('search', [])]
+        cats = [c for c in dict.fromkeys(cats) if re.search(s.get('garder', '.'), c, re.I)]; print(nom, 'catégories :', cats)
+        for c in cats: titres += categorie(c, 2)
         for m in s['mots']:
             r = api(action='query', list='search', srsearch=m, srnamespace=6, srlimit=200)
             titres += [x['title'] for x in r.get('query', {}).get('search', [])]
@@ -81,6 +87,13 @@ def main(sortie):
             for j, c in enumerate(cases[k:k + 48]): pl.paste(c, (240 * (j % 8), 260 * (j // 8)))
             pl.save(sortie / f'planche-{nom}-{k // 48}.jpg', quality=85)
         tout[nom] = L
+    ch = sortie / 'choisies'; ch.mkdir(exist_ok=True); refs = []
+    for i, t in enumerate(json.loads((Path(__file__).parent / 'choix.json').read_text())):
+        x = next((x for L in tout.values() for x in L if x['titre'] == t), None); b = x and lire(x['url']); time.sleep(1)
+        if not b: print('absente', t); continue
+        Image.MAX_IMAGE_PIXELS = None; im = Image.open(io.BytesIO(b)).convert('RGB'); im.thumbnail((3000, 3000)); f = f'{i:02d}.jpg'
+        im.save(ch / f, quality=92); refs.append({'fichier': f, **{k: x[k] for k in ('titre', 'auteur', 'licence', 'page')}})
+    (ch / 'sources.json').write_text(json.dumps(refs, ensure_ascii=False, indent=1))
     (sortie / 'photos.json').write_text(json.dumps(tout, ensure_ascii=False, indent=1))
 
 main(sys.argv[1])
