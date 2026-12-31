@@ -71,14 +71,14 @@ function geometrie() {
   // — corniche aux palmettes, sous la loggia
   G.push(moulure(-9.98, 9.98, [[0.02, -1.62], [0.16, -1.58], [0.2, -1.12], [0.3, -1.08], [0.34, -0.95], [0.62, -0.38], [0.72, -0.34], [0.74, -0.06], [0.5, -0.04]]));
   // — loggia : appui, socles, piles d'angle, linteau à consoles
-  G.push(pave(-8.3, 8.3, -0.05, 0.32, -0.3, 0.3), pave(-9.98, -8.25, -0.05, 4.1, -2.6, 0.25), pave(8.25, 9.98, -0.05, 4.1, -2.6, 0.25));
+  G.push(pave(-8.6, 8.65, -0.05, 0.32, -0.3, 0.3), pave(-9.98, -8.55, -0.05, 4.1, -2.6, 0.25), pave(8.62, 9.98, -0.05, 4.1, -2.6, 0.25));
   for (const x of ANGES) G.push(pave(x - 0.42, x + 0.42, -0.04, 0.62, -0.5, 0.5));
   {
-    const bas = 3.72, haut = 4.32, pts = [[-9.98, 5], [-9.98, 4.08], [-8.25, 4.08]], K = 6;
+    const bas = 3.72, haut = 4.32, pts = [[-9.98, 5], [-9.98, 4.08], [-8.55, 4.08]], K = 6;
     const arc = (x0, y0, x1, y1) => { for (let i = 1; i <= K; i++) { const a = (i / K) * (Math.PI / 2); pts.push(y1 > y0 ? [x1 + (x0 - x1) * Math.cos(a), y0 + (y1 - y0) * Math.sin(a)] : [x0 + (x1 - x0) * Math.sin(a), y1 + (y0 - y1) * Math.cos(a)]); } };
-    arc(-8.25, 4.08, -7.95, haut);
+    arc(-8.55, 4.08, -8.0, haut);
     for (const x of ANGES) { pts.push([x - 0.68, haut]); arc(x - 0.68, haut, x - 0.34, bas); pts.push([x + 0.34, bas]); arc(x + 0.34, bas, x + 0.68, haut); }
-    pts.push([7.95, haut]); arc(7.95, haut, 8.25, 4.08); pts.push([9.98, 4.08], [9.98, 5]);
+    pts.push([8.0, haut]); arc(8.0, haut, 8.62, 4.08); pts.push([9.98, 4.08], [9.98, 5]);
     G.push(plaque(forme(pts), -0.75, 0.25));
   }
   // — entablement : filet, gorge d'acanthes, corniche

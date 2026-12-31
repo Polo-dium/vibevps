@@ -4678,3 +4678,11 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - SORTIE PAR LA CASCADE : le ciel est tourné une fois sous terre (`decor.ciel.userData.tourner`) pour que le trou noir soit en face, et rien n'est posé dans ce cône (`face`, `muet` : les tirages restent consommés).
 - FLUIDITÉ : redessiner l'ombre coûtait la moitié d'une image au palier Élevé → cadre de 54 m, une image sur quatre ; pas de copie PBR en forêt (`enhanceScene`).
 - NUIT EN VILLE : exposition, ciel et lune relevés ; liseré pâle sur tous les zombies de l'invasion. COUTEAU : la prise s'inverse en l'air, main ouverte (`retour` + `h`).
+
+### Fourvière : façade d'après photos libres (31/12/2026, demande de Polo)
+
+- `world/facadeFourviere.js` : porche à trois arcs, loggia des huit anges, frise, fronton ; l'image (`photo/fourviere-facade-v1.webp`, 1 px = 1 cm) vient de trois photos du DOMAINE PUBLIC redressées (`tools/monuments/fourviere/`, `docs/refs/fourviere/SOURCES.md`). Cotes : tout se compte depuis le pied des anges (`B` = 20,4 m du parvis). Une plaque ou une moulure prend l'image par ses coordonnées X, Y ; les tranches prennent la pierre nue (`NU`). `beffroi` = haut des quatre tours.
+- MÊME RECETTE pour un autre monument : photos CC0 / domaine public (Wikimedia, `tools/photos/monuments.py`), une dizaine de repères régulièrement espacés par photo, caméra retrouvée, image à plat, puis découpe en couches. Saint-Jean a de quoi faire (photos 57, 58, 65, 73 de la planche 1).
+- LICENCES : jamais CC BY-SA ni NC dans le jeu. MoGe-2 (profondeur, normales) a des poids NON COMMERCIAUX : ne pas s'en servir.
+- Statues à passer en 3D sur le GPU loué : `docs/refs/fourviere/{vierge,saint-michel,ange,lion}.png`, fond déjà enlevé. En attendant, les anges sont une silhouette gonflée (`poserAnges`).
+- Lieux : `fvparvis`, et (−802, −500, 14 m au-dessus du sol, lacet −1,62).
