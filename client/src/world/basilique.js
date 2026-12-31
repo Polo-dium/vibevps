@@ -5,6 +5,7 @@ import { detail } from '../render/detail.js';
 import { state } from '../state.js';
 import { crypteDehors, crypteDedans } from './crypte.js';
 import { buildNef } from './nef.js';
+import { facadeFourviere, beffroi } from './facadeFourviere.js';
 
 // BASILIQUE NOTRE-DAME DE FOURVIÈRE (Pierre Bossan, 1872-1896), à l'échelle
 // RÉELLE (11/12/2026) : 86 m de long, 35 m de large, quatre tours
@@ -25,8 +26,7 @@ import { buildNef } from './nef.js';
 const ST = 0xf3efe5;   // pierre blanche (Villebois)
 const ST2 = 0xe2dac8;  // moulures, socles, un ton dessous
 const LEAD = 0x5d6772; // plomb / ardoise
-const GRAN = 0xc4918a; // granit rose du portique
-const DARK = 0x2b2c34; // baies profondes
+const const DARK = 0x2b2c34; // baies profondes
 const MARBLE = 0xe8e2d5;
 const MOSAIC = 0x2c3a68; // voûtes à fond bleu
 
@@ -164,70 +164,32 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
   // toit de plomb de la nef, derrière le parapet
   k.add('slate', roofGeo(UA - UW, 2 * NO - 1.4, 7.5, 0), { u: (UW + UA) / 2, y: H, color: LEAD });
 
-  // ---- portique de la façade ouest
-  k.box('stone', -45, UW, 0, 1.2, -10.8, 10.8, ST2, { collide: true });
-  for (let i = 0; i < 4; i++) {
-    const top = 1.2 - 0.24 * (i + 1);
-    if (top > 0.01) k.box('stone', -45 - 0.45 * (i + 1), -45 - 0.45 * i, -0.6, top, -10.8, 10.8, ST2, { collide: true });
-  }
-  for (const v of [-7.5, -2.5, 2.5, 7.5]) {
-    k.add('plain', new THREE.CylinderGeometry(0.7, 0.8, 10.2, 18), { u: -43.2, y: 1.7 + 5.1, v, color: GRAN });
-    k.box('stone', -44.2, -42.2, 1.2, 1.7, v - 1, v + 1, ST);
-    k.box('stone', -44.3, -42.1, 11.9, 12.6, v - 1.05, v + 1.05, ST);
-    k.add('gold', new THREE.TorusGeometry(0.78, 0.09, 6, 18), { u: -43.2, y: 11.85, v, rx: Math.PI / 2 });
-    k.solid(-44, -42.4, 1.2, 12.6, v - 0.8, v + 0.8);
-  }
-  // entablement, fronton à tympan sculpté, acrotères
-  k.box('stone', -44.6, UW, 12.6, 14.2, -10.6, 10.6, ST);
-  k.box('stone', -44.95, UW, 14.2, 14.65, -10.95, 10.95, ST2);
-  k.add('stone', gableGeo(21.9, 4.6, 1.3), { u: -44.3, y: 14.65, ry: -Math.PI / 2, color: ST });
-  k.add('stone', gableGeo(18.4, 3.5, 0.3), { u: -45.0, y: 15.0, ry: -Math.PI / 2, color: 0xd3c8b4 });
-  k.add('slate', new THREE.BoxGeometry(8, 0.4, 21.4), { u: -40.3, y: 14.85, color: LEAD });
-  // statues allégées (vues de loin) : ~1 000 à 1 700 triangles chacune
-  const muse = museGeometry(0.1), museMid = museGeometry(0.075);
-  // le vœu des échevins : figures du tympan
-  for (const v of [-5.6, -2.8, 0, 2.8, 5.6]) {
-    const sc = v === 0 ? 1.45 : 1.15 - Math.abs(v) * 0.05;
-    k.add('stone', muse.clone().scale(sc, sc, sc), { u: -45.1, y: 15.0, v, ry: -Math.PI / 2, color: 0xeee6d6 });
-  }
-  for (const [v, y] of [[0, 19.2], [-10.6, 14.65], [10.6, 14.65]]) {
-    k.add('stone', muse.clone().scale(1.7, 1.7, 1.7), { u: -44.3, y, v, ry: -Math.PI / 2, color: 0xf1eadc });
-  }
-
-  // ---- loggia des anges cariatides, au-dessus du portique
-  k.add('plain', new THREE.PlaneGeometry(19, 6.4), { u: UW - 0.04, y: 19.6, ry: -Math.PI / 2, color: 0x7d7468 });
-  k.box('stone', UW - 1.3, UW, 16.0, 16.5, -9.8, 9.8, ST2);
-  k.box('stone', UW - 1.3, UW, 22.8, 23.9, -10.2, 10.2, ST2);
-  for (let i = 0; i < 8; i++) {
-    const v = -8.4 + i * 2.4;
-    k.add('stone', museMid.clone().scale(3.2, 3.2, 3.2), { u: UW - 0.65, y: 16.5, v, ry: -Math.PI / 2, color: 0xf6f1e6 });
-  }
-  // grand pignon à oculus, croix dorée
-  k.box('stone', UW - 0.6, UW, 23.9, 30, -10.6, 10.6, ST);
-  k.add('stone', gableGeo(21.6, 7.6, 1.6), { u: UW - 0.2, y: 30, ry: -Math.PI / 2, color: ST });
-  k.box('stone', UW - 1.0, UW, 29.6, 30.2, -11, 11, ST2);
-  const oc = new THREE.CircleGeometry(2.1, 28);
-  { const uv = oc.attributes.uv.array; for (let i = 0; i < uv.length; i += 2) uv[i] *= 0.5; }
-  k.add('glass', oc, { u: UW - 1.05, y: 33.2, ry: -Math.PI / 2, keepUV: true });
-  k.add('stone', new THREE.TorusGeometry(2.3, 0.32, 8, 28), { u: UW - 1.0, y: 33.2, ry: -Math.PI / 2, color: ST2 });
-  k.add('gold', new THREE.BoxGeometry(0.3, 3.2, 0.3), { u: UW - 0.2, y: 39.2 });
-  k.add('gold', new THREE.BoxGeometry(0.3, 0.3, 1.8), { u: UW - 0.2, y: 39.9 });
+  // ---- façade ouest : porche à trois arcs, loggia des anges, fronton (world/facadeFourviere.js)
+  const fac = facadeFourviere(ctx, k, { UW, ST, ST2, LEAD });
+  // les huit anges de la loggia, dos au fond (statues allégées, vues de loin)
+  const museMid = museGeometry(0.075);
+  for (const v of fac.ANGES) k.add('stone', museMid.clone().scale(1.62, 1.62, 1.62), { u: fac.UF - 0.02, y: fac.B + 0.62, v, ry: -Math.PI / 2, color: 0xf6f1e6 });
 
   // grande porte : voussures, vantaux de bronze entrouverts
   for (let r = 0; r < 3; r++) {
-    k.add('stone', frameGeo(6.4 + r * 0.9, 9.6 + r * 0.45, 0.45, 0.35), { u: UW - 0.05 - r * 0.3, y: 0, ry: -Math.PI / 2, color: r % 2 ? ST2 : ST });
+    k.add('stone', frameGeo(6.4 + r * 0.9, 11 + r * 0.45, 0.45, 0.35), { u: UW - 0.05 - r * 0.3, y: 0, ry: -Math.PI / 2, color: r % 2 ? ST2 : ST });
   }
   for (const s of [-1, 1]) {
-    k.add('plain', new THREE.BoxGeometry(0.22, 8.4, 3.0), { u: UWI + 1.0, y: 4.2, v: s * 2.2, ry: s * 0.6, color: 0x4a3a26 });
+    k.add('plain', new THREE.BoxGeometry(0.22, 5.3, 3.0), { u: UWI + 1.0, y: 2.65, v: s * 2.2, ry: s * 0.6, color: 0x4a3a26 });
   }
 
   // ---- les quatre tours
   const tower = (tu, tv) => {
     const ap = TR * Math.cos(Math.PI / 8);
-    k.add('stone', oct(TR * 0.97, TR, TH), { u: tu, y: TH / 2, v: tv, color: ST });
+    k.add('stone', oct(TR * 0.985, TR, 29), { u: tu, y: 14.5, v: tv, color: ST });
     k.solid(tu - ap, tu + ap, 0, TH, tv - ap, tv + ap);
     k.add('stone', oct(TR + 0.5, TR + 0.65, 3), { u: tu, y: 1.5, v: tv, color: ST2 });
-    for (const y of [12, 24.5, 34]) k.add('stone', oct(TR + 0.3, TR + 0.3, 0.6), { u: tu, y, v: tv, color: ST2 });
+    k.add('stone', oct(TR + 0.55, TR + 0.35, 1.1), { u: tu, y: 6.6, v: tv, color: ST2 }); // bandeau du soubassement
+    k.add('stone', oct(TR + 0.15, TR + 0.5, 5.4), { u: tu, y: 3.4, v: tv, color: ST });
+    // oculi cerclés de pierre, trois par pan de coupe
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2, d = ap - 0.04; for (const y of [10.5, 17.5, 24.5]) { const o = { u: tu + Math.sin(a) * d, y, v: tv + Math.cos(a) * d, ry: a };
+      k.add('stone', new THREE.TorusGeometry(0.62, 0.17, 6, 18), { ...o, color: ST2 }); k.add('plain', new THREE.CircleGeometry(0.56, 16), { ...o, u: o.u + Math.sin(a) * 0.06, v: o.v + Math.cos(a) * 0.06, color: DARK }); } }
+    beffroi(k, tu, tv, { TR, TH, oct, ST, ST2, DARK, LEAD, frame: frameGeo, baie: roundShape });
     // couronnement : encorbellement, parapet, merlons, terrasse
     k.add('stone', oct(TR + 0.85, TR + 0.05, 1.6), { u: tu, y: TH + 0.8, v: tv, color: ST2 });
     k.add('stone', oct(TR + 0.85, TR + 0.85, 2.2), { u: tu, y: TH + 2.7, v: tv, color: ST });
@@ -251,25 +213,6 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
         minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
       }
       ctx.colliders.push({ minX, maxX, minZ, maxZ, minY: k.o[1] + TH * k.kh, maxY: k.o[1] + (TH + 3.95) * k.kh, poly: pts });
-    }
-    // arêtes en pilastres
-    for (let i = 0; i < 8; i++) {
-      const a = Math.PI / 8 + (i * Math.PI) / 4;
-      k.add('stone', new THREE.BoxGeometry(0.75, TH - 3, 0.75), {
-        u: tu + Math.sin(a) * (TR - 0.05), y: 1.5 + (TH - 3) / 2, v: tv + Math.cos(a) * (TR - 0.05), ry: a, color: ST2,
-      });
-    }
-    // baies : une haute fenêtre par face, puis des baies géminées
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const sx = Math.sin(a), sz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
-      const fu = tu + sx * (ap + 0.04), fv = tv + sz * (ap + 0.04);
-      k.add('plain', new THREE.ShapeGeometry(roundShape(1.3, 6.2), 8), { u: fu, y: 26.2, v: fv, ry: a, color: DARK });
-      k.add('stone', frameGeo(1.3, 6.2, 0.3, 0.25), { u: fu - sx * 0.04, y: 26.2, v: fv - sz * 0.04, ry: a, color: ST2 });
-      for (const d of [-0.62, 0.62]) {
-        k.add('plain', new THREE.ShapeGeometry(roundShape(0.85, 3.4), 8), { u: fu + tx * d, y: 36.2, v: fv + tz * d, ry: a, color: DARK });
-      }
-      k.add('plain', new THREE.ShapeGeometry(roundShape(0.9, 2.2), 8), { u: fu, y: 14.5, v: fv, ry: a, color: 0x8f877a });
     }
   };
   tower(-35.4, -15); tower(-35.4, 15); tower(24.6, -15); tower(24.6, 15);
