@@ -1,0 +1,24 @@
+name: Relief d'une façade
+on:
+  push:
+    branches: [claude/image3d-relief]
+permissions:
+  contents: write
+jobs:
+  relief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Installer
+        run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          B=https://raw.githubusercontent.com/${{ github.repository }}/144d3f114fdb8dab813c440c4c8c3a06fe9f64dc
+          curl -fsSLO $B/moge-3.0.0-py3-none-any.whl; curl -fsSLO $B/utils3d_moge-1.7-py3-none-any.whl
+          pip install -q --no-deps *.whl; pip install -q pillow scipy trimesh opencv-python-headless huggingface-hub timm einops matplotlib plyfile tqdm click
+      - run: python tools/relief/relief.py tools/relief/facade.png /tmp/relief
+      - run: |
+          cd /tmp/relief; git init -q -b image3d-relief; git add -A; git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Relief"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" image3d-relief
