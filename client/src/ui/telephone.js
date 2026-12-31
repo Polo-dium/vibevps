@@ -46,7 +46,7 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
     document.body.classList.toggle('tel-ouvert', m === 'haut' || m === 'bas'); document.body.classList.toggle('tel-haut', m === 'haut'); document.body.classList.toggle('tel-petit', m === 'petit');
   }
   // ---------- place à l'écran : entre le joystick et les boutons ----------
-  const P = { cx: 0, cy: 0, h: 100, pitch: 0, yaw: 0, ouv: 0 }; let B = null, tB = 0, taille = '', basse = null;
+  const P = { cx: 0, cy: 1e4, h: 100, pitch: 0, yaw: 0, ouv: 0 }; let B = null, tB = 0, taille = '', basse = null;
   function bande() { // bord droit libre (les boutons tactiles), relevé une fois par seconde
     const W = innerWidth, H = innerHeight; let d = W - 12, g = isTouch ? W * 0.24 : 12;
     for (const b of document.querySelectorAll('#touch-ui button, .car-pedals button, .moto-btn, .vtt-btn')) { const r = b.getBoundingClientRect(); if (r.width && r.left > W * 0.42 && r.bottom > H * 0.45 && r.top < H - 8) d = Math.min(d, r.left); }
@@ -76,7 +76,7 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
   }
   function image(dt) {
     if ((tB -= dt) < 0) { tB = 1; B = bande(); G = null; } const v = controls.vehicle, C = cible(), libre = !occupe() && !v && !controls.flying && !state.weaponEquipped && !state.tagMode && !ctx.hideSelfBody && !ctx.armsHold;
-    if (en3d && state.weaponEquipped && mode !== 'petit') { poser('petit'); return; } // une arme sort : il se range
+    if (en3d && state.weaponEquipped && mode !== 'petit' && mode !== 'range') { poser('petit'); return; } // une arme sort : il se range
     plat = !libre; const k = 1 - Math.exp(-dt * 11); for (const c of ['cx', 'cy', 'h', 'pitch', 'yaw']) P[c] += (C[c] - P[c]) * k; P.ouv += Math.sign(C.ouv - P.ouv) * Math.min(Math.abs(C.ouv - P.ouv), dt * 3.4);
     const dehors = mode === 'range' && P.cy > innerHeight * 1.2; en3d = libre && !dehors; tel.visible = en3d; state.telEq = mode !== 'range' && !v && !controls.flying ? EQ_TELEPHONE : 0;
     const ouvert = P.ouv > 0.5, pret = mode !== 'range' && (ouvert ? P.ouv > 0.985 && C.ouv === 1 : P.ouv < 0.015 && C.ouv === 0), D = ouvert ? grand : mini; if (en3d) { tel.placer(P); tel.allumer(pret ? 0 : 1); }

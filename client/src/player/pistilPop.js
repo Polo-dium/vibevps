@@ -13,19 +13,19 @@ function morceau(couleur, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
 }
 /** fleur ouverte, face à +y, pied en 0 (posée sur les murs, le sol, les têtes) */
 export function fleurOuverte() {
-  const L = [morceau(0x4f9a4a, 0, 0.03, 0, 0.028, 0.035, 0.028)];
-  for (const [n, r, y, inc, l] of [[8, 0.085, 0.05, 0.28, 0.062], [6, 0.05, 0.072, 0.72, 0.046]]) for (let k = 0; k < n; k++) {
+  const L = [morceau(0x4f9a4a, 0, 0.028, 0, 0.03, 0.04, 0.03)];
+  for (const [n, r, y, inc, l] of [[8, 0.07, 0.062, 0.5, 0.066], [6, 0.04, 0.088, 0.95, 0.05]]) for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2 + (n === 6 ? 0.3 : 0);
-    L.push(morceau(0xffffff, Math.sin(a) * r, y, Math.cos(a) * r, 0.032, 0.0075, l, -inc, a, 0));
+    L.push(morceau(0xffffff, Math.sin(a) * r, y, Math.cos(a) * r, 0.036, 0.0085, l, -inc, a, 0));
   }
-  L.push(morceau(0xffc22e, 0, 0.082, 0, 0.03, 0.02, 0.03)); return mergeGeometries(L);
+  L.push(morceau(0xffc22e, 0, 0.078, 0, 0.034, 0.024, 0.034)); return mergeGeometries(L);
 }
 let geo = null, mat = null;
 export function buildPistilModel() {
   if (!geo) {
     const L = [], z0 = -0.217, Z = (z) => z0 - z; // z = distance devant le poing
     // manche : bois tors à deux nœuds, dans l'axe de la prise du pistolet
-    for (const [y, z, r] of [[-0.098, 0.018, 0.0155], [-0.078, 0.012, 0.0142], [-0.055, 0.006, 0.0138], [-0.032, 0, 0.0146], [-0.012, -0.004, 0.0165]]) L.push(morceau(y === -0.055 ? 0x5a3a24 : 0x4d3020, 0, y, Z(-z), r, 0.0175, r * 1.12, 0.2));
+    for (let i = 0; i <= 12; i++) { const t = i / 12, noeud = Math.exp(-(((t - 0.3) / 0.09) ** 2)) + Math.exp(-(((t - 0.72) / 0.08) ** 2)); L.push(morceau(i % 3 ? 0x54341f : 0x472b1a, 0.0012 * Math.sin(i * 1.3), -0.102 + 0.098 * t, Z(-0.019 + 0.023 * t), 0.0128 + 0.0022 * noeud, 0.0125, 0.0148 + 0.0024 * noeud, 0.2)); }
     // bulbe vert côtelé, deux feuilles, vessie de pollen sur le dessus
     L.push(morceau(0x3fa661, 0, 0.022, Z(0.058), 0.027, 0.0255, 0.082)); for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; L.push(morceau(k % 2 ? 0x57c67c : 0x2f8a4e, Math.cos(a) * 0.0205, 0.022 + Math.sin(a) * 0.0195, Z(0.058), 0.0075, 0.0075, 0.074)); }
     L.push(morceau(0xd8ff4a, 0, 0.05, Z(0.03), 0.0195, 0.0185, 0.0235)); L.push(morceau(0x82cd56, 0.03, 0.008, Z(0.012), 0.022, 0.0035, 0.013, 0.2, 0.5, -0.5)); L.push(morceau(0x82cd56, -0.03, 0.008, Z(0.012), 0.022, 0.0035, 0.013, 0.2, -0.5, 0.5));

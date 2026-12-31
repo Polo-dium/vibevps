@@ -54,7 +54,7 @@ export function createPistil(ctx, { audio, surfaceAt, position }) {
       for (const f of fleurs) {
         if (f.o) { _v.copy(f.p); f.o.localToWorld(_v); _n.copy(Y); } else { _v.copy(f.p); _n.copy(f.n); }
         const k = f.k * rebond(Math.min(1, f.t / 0.38)) * Math.min(1, (f.vie - f.t) / 1.2);
-        _q.setFromUnitVectors(Y, _n).multiply(_q2.setFromAxisAngle(Y, f.tour)); im.setMatrixAt(n, _m.compose(_v, _q, _s.setScalar(Math.max(0.001, k * 1.5)))); im.setColorAt(n++, _c.set(f.teinte));
+        _q.setFromUnitVectors(Y, _n).multiply(_q2.setFromAxisAngle(Y, f.tour)); im.setMatrixAt(n, _m.compose(_v, _q, _s.setScalar(Math.max(0.001, k * 1.9)))); im.setColorAt(n++, _c.set(f.teinte));
       }
       im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
     }
