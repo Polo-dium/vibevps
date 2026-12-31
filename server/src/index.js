@@ -166,6 +166,8 @@ if (fs.existsSync(distDir)) {
   app.use(express.static(path.join(__dirname, '..', '..', 'client', 'public'), {
     setHeaders: (res, f) => res.setHeader('Cache-Control', f.endsWith('.html') ? 'no-cache, must-revalidate' : 'public, max-age=86400'),
   }));
+  // un morceau de code absent est ABSENT : lui répondre la page d'accueil faisait passer l'erreur pour un fichier abîmé
+  app.get(/^\/assets\//, (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.status(404).type('text/plain').send('absent'); });
   app.get(/^\/(?!api|ws).*/, (req, res) => {
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     res.sendFile(path.join(distDir, 'index.html'));
