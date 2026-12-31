@@ -10,9 +10,8 @@ import { facadeFourviere, beffroi } from './facadeFourviere.js';
 // BASILIQUE NOTRE-DAME DE FOURVIÈRE (Pierre Bossan, 1872-1896), à l'échelle
 // RÉELLE (11/12/2026) : 86 m de long, 35 m de large, quatre tours
 // octogonales de 48 m à terrasse crénelée — « l'éléphant renversé ».
-//   - façade OUEST sur la place de Fourvière : portique de quatre colonnes
-//     de granit rose sous un fronton sculpté, loggia des anges cariatides,
-//     grand pignon à oculus ;
+//   - façade OUEST sur la place de Fourvière, d'après photos : trois arcs sur
+//     colonnes, loggia des huit anges, fronton (world/facadeFourviere.js) ;
 //   - flancs : contreforts, grandes verrières en plein cintre, arcatures
 //     aveugles, corniche et parapet ; toit de plomb à deux pans ;
 //   - chevet EST tourné vers la ville : abside en hémicycle couronnée de
@@ -165,10 +164,8 @@ export function buildBasilique(ctx, bx, bz, by, ax = 1, az = 0, pied = null) {
   k.add('slate', roofGeo(UA - UW, 2 * NO - 1.4, 7.5, 0), { u: (UW + UA) / 2, y: H, color: LEAD });
 
   // ---- façade ouest : porche à trois arcs, loggia des anges, fronton (world/facadeFourviere.js)
-  const fac = facadeFourviere(ctx, k, { UW, ST, ST2, LEAD });
-  // les huit anges de la loggia, dos au fond (statues allégées, vues de loin)
-  const museMid = museGeometry(0.075);
-  for (const v of fac.ANGES) k.add('stone', museMid.clone().scale(1.62, 1.62, 1.62), { u: fac.UF - 0.02, y: fac.B + 0.62, v, ry: -Math.PI / 2, color: 0xf6f1e6 });
+  facadeFourviere(ctx, k, { UW, ST, ST2, LEAD });
+  const museMid = museGeometry(0.075); // la Vierge du clocher, vue de loin
 
   // grande porte : voussures, vantaux de bronze entrouverts
   for (let r = 0; r < 3; r++) {

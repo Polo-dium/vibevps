@@ -94,6 +94,26 @@ function geometrie() {
   const g = mergeGeometries(G); return g;
 }
 
+/** les huit anges cariatides, en ronde-bosse gonflée depuis la silhouette de la photo (attend le vrai modèle 3D) */
+function poserAnges(ctx, k, { ANGES, alaNuit }) {
+  new THREE.TextureLoader().load('/photo/fourviere-ange-v1.webp', (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const NX = 28, NY = 56, c = document.createElement('canvas'); c.width = NX + 1; c.height = NY + 1;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, NX + 1, NY + 1); const A = x.getImageData(0, 0, NX + 1, NY + 1).data;
+    const plein = (i, j) => i >= 0 && j >= 0 && i <= NX && j <= NY && A[(j * (NX + 1) + i) * 4 + 3] > 120, H = 3.16, W = H * t.image.width / t.image.height, pas = W / NX;
+    const g = new THREE.PlaneGeometry(W, H, NX, NY), p = g.attributes.position;
+    for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { // épaisseur = distance au bord, arrondie
+      let d = 5.5; for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) if (!plein(i + a, Math.min(NY, Math.max(0, j + b)))) d = Math.min(d, Math.hypot(a, b));
+      const e = Math.min(1, d / 5.5); p.setZ(j * (NX + 1) + i, plein(i, j) ? 0.46 * Math.sqrt(e * (2 - e)) : 0);
+    }
+    g.computeVertexNormals(); p.needsUpdate = true;
+    const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color(1.25, 1.22, 1.16), emissive: 0xffd9a8, emissiveMap: t, emissiveIntensity: 0 });
+    const geos = ANGES.map((v) => g.clone().rotateY(-Math.PI / 2).translate(UF + 0.12, B + 0.6 + H / 2, v));
+    const o = new THREE.Mesh(mergeGeometries(geos).applyMatrix4(k.basis), m); o.name = 'fourviere-anges'; o.castShadow = o.receiveShadow = true; o.userData.noCull = o.userData.noTile = true;
+    ctx.scene.add(o); alaNuit.push(m);
+  });
+}
+
 /** porche, loggia et fronton : ce qui n'est pas dans l'image (sol, colonnes, fonds) va dans le Kit `k` */
 export function facadeFourviere(ctx, k, { UW, ST, ST2, LEAD }) {
   // sol du porche, colonnes de granit gris-bleu et chapiteaux évasés
@@ -134,8 +154,8 @@ export function facadeFourviere(ctx, k, { UW, ST, ST2, LEAD }) {
     m.map = t; m.emissive = new THREE.Color(0xffd9a8); m.emissiveMap = t; m.emissiveIntensity = 0; m.needsUpdate = true; mesh.visible = true;
   }, undefined, () => { mesh.visible = true; }); // sans l'image : pierre unie, jamais un trou
   charger('/photo/fourviere-facade-v1.webp', mat, M); charger('/photo/fourviere-portail-v1.webp', mp, T);
-  ctx.updatables?.push(() => { const e = Math.max(0, (ctx.env?.night ?? 0) - 0.2) * 0.42; mat.emissiveIntensity = e; mp.emissiveIntensity = e; });
-  return { UF, ANGES, B };
+  const alaNuit = [mat, mp]; poserAnges(ctx, k, { ANGES, alaNuit });
+  ctx.updatables?.push(() => { const e = Math.max(0, (ctx.env?.night ?? 0) - 0.2) * 0.42; for (const m of alaNuit) m.emissiveIntensity = e; });
 }
 
 /** beffroi : octogone à colonnes d'angle, grandes baies à abat-son, mâchicoulis, couronne ajourée, croix de métal */
