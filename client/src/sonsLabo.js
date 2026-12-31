@@ -3,6 +3,7 @@
 // (arbres autour, voitures qui passent, eau, vitesse, nuit) — le vrai code,
 // sans la carte.
 import { creerPilote, majPilote, creerSouffle, majSouffle } from './player/chargeG.js';
+import { creerSons } from './world/foret/sons.js';
 import { audio, getAudioGraph, echantillon } from './audio.js';
 import { createAmbiance, ventAt } from './ambiance.js';
 import { setRoadWetness } from './render/road.js';
@@ -119,6 +120,9 @@ s = section('🐦 Sons ponctuels de l\'ambiance', 'Lance d\'abord « Ambiance »
 for (const k of ['oiseau', 'corneille', 'chouette', 'cloche']) bouton(s, k, () => { if (!amb) semer(); F.on = true; amb.update(1); amb.test[k](); });
 
 // --- MUSICIENS DE RUE : chaque instrument seul, ou l'orchestre (tools/sons/musiciens.py)
+s = section('🌳 Le val des Veilleurs', 'Forêt fantastique et nage : bêtes, eau, et les cinq boucles (torrent, chute, grotte, sous l’eau, galop).');
+for (const [n, nom] of [['grogne-0', 'Veilleur : il baisse les cornes'], ['grogne-1', 'Veilleur : souffle'], ['rugit', 'Veilleur : charge'], ['douce', 'Oreille-de-lune'], ['insecte', 'Araignée'], ['visqueux', 'Plante, Pistil-Pop'], ['plongeon', 'Plongeon'], ['brasse-0', 'Brasse 1'], ['brasse-1', 'Brasse 2'], ['brasse-2', 'Brasse 3']]) bouton(s, nom, () => { if (!audio.joue(`foret-${n}`, { vol: 0.8 })) setTimeout(() => audio.joue(`foret-${n}`, { vol: 0.8 }), 500); });
+{ let S = null; const B = {}; for (const n of ['torrent', 'chute', 'gouttes', 'sous-eau', 'galop', 'repit']) bascule(s, n === 'repit' ? 'musique du val' : n, () => { S ??= creerSons(); B[n] = 1; S.regler(B); }, () => { B[n] = 0; S?.regler(B); }); setInterval(() => S?.maj(0.1, false), 100); }
 s = section('🎸 Artistes de la rue', 'Musique écrite pour le jeu. Chaque instrument a sa piste ; lancés ensemble, ils jouent ensemble.');
 {
   const joues = new Map(), lancer = (n) => { const el = new Audio(`/sons/musique-${n}.mp3`), autre = [...joues].find(([k]) => k.startsWith('valse') && n.startsWith('valse'))?.[1]; el.volume = 0.7; if (autre) el.currentTime = autre.currentTime; joues.set(n, el); el.play().catch(() => {}); }, couper = (n) => { joues.get(n)?.pause(); joues.delete(n); };

@@ -41,7 +41,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   overlay.className = 'hidden';
   overlay.innerHTML = `
     <div id="map-frame">
-      <div id="map-title"><b>🗺️ ${{ montsdor: 'MONTS D’OR', chamonix: 'CHAMONIX', route: 'ROUTE DES ALPES', ciel: 'LES ALPES' }[ctx.ville] ?? 'LYON'}</b> <span id="map-count"></span>
+      <div id="map-title"><b>🗺️ ${{ montsdor: 'MONTS D’OR', chamonix: 'CHAMONIX', route: 'ROUTE DES ALPES', ciel: 'LES ALPES', foret: 'LE VAL' }[ctx.ville] ?? 'LYON'}</b> <span id="map-count"></span>
         <div id="map-search"><input id="map-q" type="search" placeholder="Rechercher un lieu, une rue, un quartier…" autocomplete="off"><div id="map-res" class="hidden"></div></div>
         <span id="map-zoom-btns"><button id="map-me" title="Recentrer sur moi">◎</button><button id="map-qz" title="Guerre des quartiers">🏴</button><button id="map-zo">−</button><button id="map-zi">+</button><button id="map-x" title="Fermer (M)">✕</button></span>
       </div>
@@ -326,6 +326,7 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
   let open = false, hote = null, vol = 0, cadrer = false; // hote : la page du téléphone pliable (ui/telephone.js) ; null : plein écran
   ctx.closeMap = () => toggle(false);
   function toggle(force) {
+    if (ctx.pasDeCarte && !open) { ctx.notify?.(ctx.pasDeCarte, 3500); return; } // (le val des Veilleurs)
     const T = ctx.telephone; if (T && (hote || (taille.get() && !open))) return T.carte(force);
     ouvrir(force ?? !open);
   }

@@ -240,11 +240,12 @@ async function boot() {
   // AUTRES VILLES (18/12/2026) : ?ville=chamonix charge un monde de montagne
   // (tools/fetch-ville.mjs, branche villes-data) à la place de Lyon
   // ?ville=route : la course Lyon → Mont Blanc, monde GÉNÉRÉ (world/routeAlpesGen.js)
-  const VILLE = ['chamonix', 'route', 'montsdor', 'ciel'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
+  const VILLE = ['chamonix', 'route', 'montsdor', 'ciel', 'foret'].includes(new URLSearchParams(location.search).get('ville')) ? new URLSearchParams(location.search).get('ville') : null;
   // positions envoyées par un joueur d'un autre monde, décalées (net.js) : on
   // ne voit que les joueurs du même monde
-  const VILLE_OFFSET = VILLE === 'ciel' ? 600000 : VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
-  const villePromise = VILLE === 'ciel' ? Promise.resolve({ ville: 'ciel', relief: 1, nom: 'Alpes' }) : VILLE === 'route'
+  // (la forêt se joue seul : chacun son val, personne ne voit celui des autres)
+  const VILLE_OFFSET = VILLE === 'foret' ? 700000 + Math.floor(Math.random() * 900) * 2000 : VILLE === 'ciel' ? 600000 : VILLE === 'route' ? 120000 : VILLE === 'montsdor' ? 180000 : 60000;
+  const villePromise = VILLE === 'foret' ? Promise.resolve({ ville: 'foret', relief: 1, nom: 'le val des Veilleurs' }) : VILLE === 'ciel' ? Promise.resolve({ ville: 'ciel', relief: 1, nom: 'Alpes' }) : VILLE === 'route'
     ? new Promise((resolve, reject) => {
         // (worker : ~1,2 s de calcul qui ne figent plus la page — ni celle qui
         // roule dans le tunnel pendant que celle-ci se charge cachée, cadre.js)
@@ -294,6 +295,8 @@ async function boot() {
     .catch(() => null);
 
   const ui = createUi();
+  // le val des Veilleurs : les nouvelles de Lyon n'y arrivent pas
+  if (VILLE === 'foret') { const dire = ui.toast; ui.toast = (m, d) => (/Quenelle|quartiers|à Lyon|Graphismes|crew|patrouille|Radio/i.test(String(m)) ? undefined : dire(m, d)); document.body.classList.add('foret'); }
   chronoMark('pseudo demandé');
   await ui.ensureAuth();
   chronoMark('pseudo validé');
@@ -321,7 +324,7 @@ async function boot() {
   const inviteFriend = new URLSearchParams(location.search).get('ami');
 
   // État partagé du monde
-  loading.set(VILLE === 'montsdor' ? 'Les pilotes arrivent…' : VILLE ? 'Les autres skieurs arrivent…' : 'Chargement de Bellecour…', 68);
+  loading.set(VILLE === 'foret' ? 'Quelque chose bouge entre les troncs…' : VILLE === 'montsdor' ? 'Les pilotes arrivent…' : VILLE ? 'Les autres skieurs arrivent…' : 'Chargement de Bellecour…', 68);
   let worldState;
   try {
     const result = await worldStatePromise;
@@ -488,7 +491,7 @@ async function boot() {
   // Rendu ciné (palier Élevé) + reflets d'environnement (tous paliers :
   // seuls les matériaux PBR les lisent — armes, carrosseries, vitres)
   const post = createPost(renderer, scene, camera);
-  if (VILLE) post.setAO(false);
+  if (VILLE && VILLE !== 'foret') post.setAO(false);
   post.setEnabled(quality.preset.postfx);
   const envMap = createEnvMap(renderer, scene);
 
@@ -566,10 +569,10 @@ async function boot() {
   const retenirDefinition = () => { try { localStorage.setItem(CLE_DEF, JSON.stringify({ ...JSON.parse(localStorage.getItem(CLE_DEF) ?? '{}'), [cleDef()]: Math.round(renderScale * 100) / 100 })); } catch { /* privé */ } };
   let renderScale = MOBILE ? definitionApprise() : 1, bancEchelle = null; // (bancEchelle : mesure de fluidité)
   // Occlusion ambiante du rendu ciné (render/ao.js), rognée en premier
-  let aoOn = !VILLE && !(MOBILE && renderScale < 0.85); // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
+  let aoOn = (!VILLE || VILLE === 'foret') && !(MOBILE && renderScale < 0.85); // (montagne : coupée — sur la neige, sa profondeur dessinait des bandes horizontales)
   let aoCuts = 0;
   // l'appareil a déjà montré, dans ce monde, que l'image pleine était trop lourde : on ne refait pas tout l'apprentissage (une minute à 25 images par seconde)
-  if (!aoOn && !VILLE) { post.setAO(false); if (post.echantillons > 2) post.regler({ samples: 2 }); }
+  if (!aoOn && (!VILLE || VILLE === 'foret')) { post.setAO(false); if (post.echantillons > 2) post.regler({ samples: 2 }); }
   // MODE TOURNAGE seulement : image de taille FIXE (1920 × 1080…) pendant
   // les prises image par image, quel que soit l'écran (tournage.js)
   let tailleTournage = null;
@@ -650,7 +653,7 @@ async function boot() {
 
   quality.onChange((preset) => {
     renderScale = MOBILE ? definitionApprise() : 1; // changer de palier : celle que l'appareil tenait à ce palier
-    aoOn = !VILLE;
+    aoOn = !VILLE || VILLE === 'foret';
     aoCuts = 0;
     post.setAO(aoOn);
     post.regler({ samples: preset.postfx ? 4 : 2 });
@@ -857,7 +860,7 @@ async function boot() {
 
   // Vrai Lyon (données OpenStreetMap) si le fichier a été généré sur le
   // serveur avec tools/fetch-osm.mjs, sinon ville procédurale.
-  loading.set(VILLE === 'route' ? 'On sculpte les montagnes…' : VILLE === 'montsdor' ? 'On taille la pierre dorée…' : VILLE ? 'Le massif du Mont Blanc sort de la brume…' : 'Construction des quais et des rues…', 74);
+  loading.set(VILLE === 'foret' ? 'La forêt te laisse entrer…' : VILLE === 'route' ? 'On sculpte les montagnes…' : VILLE === 'montsdor' ? 'On taille la pierre dorée…' : VILLE ? 'Le massif du Mont Blanc sort de la brume…' : 'Construction des quais et des rues…', 74);
   await nextPaint();
   const osmData = await osmPromise;
   const villeData = VILLE ? await villePromise : null;
@@ -866,7 +869,8 @@ async function boot() {
     ctx.detail = quality.level;
     ctx.camera = camera;
     ctx.buildPause = async (label, pct) => { (window.__etapes ??= []).push([label, Math.round(performance.now())]); loading.set(label, pct); await yieldTask(); };
-    if (VILLE === 'ciel') buildCielSeul(ctx);
+    if (VILLE === 'foret') await (await import('./world/foret/index.js')).buildForet(ctx);
+    else if (VILLE === 'ciel') buildCielSeul(ctx);
     else if (VILLE === 'montsdor') await (await import('./world/montsdor.js')).buildMontsDor(ctx, villeData);
     else await buildMontagne(ctx, villeData);
     if (villeData.course) {
@@ -876,11 +880,11 @@ async function boot() {
     }
     ctx.buildPause = null;
     // l'horizon des Alpes est à ~45 km
-    camera.far = 90000;
+    camera.far = VILLE === 'foret' ? 520 : 90000;
     camera.updateProjectionMatrix();
     net.setWorldOffset(VILLE_OFFSET);
     applyViewDistance(quality.preset);
-    ui.toast(VILLE === 'ciel' ? '🏔️ Au-dessus des Alpes — relief et photo : IGN ; Sentinel-2 cloudless par EOX, données Copernicus modifiées 2016-2017' : VILLE === 'montsdor'
+    if (VILLE !== 'foret') ui.toast(VILLE === 'ciel' ? '🏔️ Au-dessus des Alpes — relief et photo : IGN ; Sentinel-2 cloudless par EOX, données Copernicus modifiées 2016-2017' : VILLE === 'montsdor'
       ? '🍇 Les Monts d’Or ! Course de côte de Limonest : E pour prendre ta machine, franchis la ligne, le chrono part. Relief IGN, cartes © OpenStreetMap'
       : villeData.course
       ? '🏁 Course Lyon → Mont Blanc ! Prends ta machine (E ; voiture ou moto au panneau), franchis la ligne : le chrono part. ↩ / Retour arrière = reprendre au départ.'
@@ -1146,6 +1150,7 @@ async function boot() {
       sun.intensity *= 1 - k; fill.intensity += (L.cleI - fill.intensity) * k; fill.color.lerp(L.cle, k);
       renderer.toneMappingExposure += (L.expo - renderer.toneMappingExposure) * k;
     }
+    ctx.ambianceMonde?.({ hemi, sun, fill, lightDir: _lightDir, renderer, env, dome: u }); // (la forêt des Veilleurs a sa lumière à elle)
     envMap.update(u.topColor.value, u.horizonColor.value, _lightDir, ctx.inHiFi ? 0.15 : daylight);
     // Halo du soleil dans la brume, plus marqué au ras de l'horizon (aube,
     // crépuscule) où l'on regarde à travers le plus d'air
@@ -1175,13 +1180,13 @@ async function boot() {
     halo.position.copy(sunMesh.position);
     halo.scale.setScalar(220 * astroScale);
     // (ciel couvert ou dans la couche : plus de disque à travers les nuages)
-    const net = 1 - Math.min(1, Math.max(env.overcast ?? 0, env.storm ?? 0) * 1.25);
+    const net = ctx.ambianceMonde ? 0 : 1 - Math.min(1, Math.max(env.overcast ?? 0, env.storm ?? 0) * 1.25);
     sunMesh.material.opacity = net; if (net < 0.02) sunMesh.visible = false;
     halo.material.opacity = Math.max(0, Math.min(1, elev * 3 + 0.25)) * (0.25 + 0.75 * net);
     halo.visible = sunMesh.visible;
     moonMesh.position.copy(eye).addScaledVector(env.sunDir, -astroRadius);
     moonMesh.scale.setScalar(astroScale * 1.5);
-    moonMesh.visible = elev < 0.1 && !ctx.inHiFi;
+    moonMesh.visible = elev < 0.1 && !ctx.inHiFi && !ctx.ambianceMonde;
     moonHalo.position.copy(moonMesh.position);
     moonHalo.scale.setScalar(120 * astroScale);
     moonHalo.material.opacity = THREE.MathUtils.clamp(-elev * 2 + 0.25, 0.18, 0.48);
@@ -2406,7 +2411,7 @@ async function boot() {
     },
   }));
   // BOÎTE NOIRE : enregistre toute seule, engins compris (boiteNoire.js)
-  const boite = ctx.boite = createBoiteNoire({ ctx, controls, renderer, quality, state, gpu: () => gpuName, definition: () => renderScale, monde: ({ chamonix: 'Chamonix', ciel: 'les Alpes', route: 'route des Alpes', montsdor: 'Monts d’Or' })[VILLE] ?? 'Lyon', enAttente: () => cadre.enAttente && (cadre.pause || !cadre.entre), suivante: () => cadre.suivante }); cadre.avantPasser = boite.ranger;
+  const boite = ctx.boite = createBoiteNoire({ ctx, controls, renderer, quality, state, gpu: () => gpuName, definition: () => renderScale, monde: ({ chamonix: 'Chamonix', ciel: 'les Alpes', route: 'route des Alpes', montsdor: 'Monts d’Or', foret: 'forêt des Veilleurs' })[VILLE] ?? 'Lyon', enAttente: () => cadre.enAttente && (cadre.pause || !cadre.entre), suivante: () => cadre.suivante }); cadre.avantPasser = boite.ranger;
   ctx.clipsActifs = () => clips.auto;
   window.addEventListener('lyon:perfs', () => ctx.mesurerFluidite());
   if (/^perfs/.test(new URLSearchParams(location.search).get('banc') ?? '')) setTimeout(() => ctx.mesurerFluidite(), 8000);
@@ -2734,6 +2739,7 @@ async function boot() {
   });
   const jetParticles = []; // { mesh, vel, life, maxLife }
   function toggleJetpack() {
+    if (VILLE === 'foret') { ui.toast('🌳 Ici, on marche, on nage ou on monte un Veilleur.'); return; }
     if (!state.hasJetpack) {
       ui.toast('🚀 Va chercher le jetpack à la pointe de la Confluence !');
       return;
@@ -2907,6 +2913,7 @@ async function boot() {
     if (killcam.active) return; // pendant le rejeu, seuls les tirs d'alors s'affichent
     weapon.fx.spawnTracer(msg.a, msg.b, Boolean(msg.aircraft));
     weapon.fx.spawnImpact(msg.b);
+    if (ctx.nuitDesAutres && msg.a && !msg.aircraft && !ctx.tirDansLeVide && Math.hypot(msg.a[0] - controls.position.x, msg.a[2] - controls.position.z) < 160) { ctx.tirDansLeVide = true; ui.toast('Là-bas, quelqu’un tire sur quelque chose que tu ne vois plus.', 7000); } // (libéré des zombies : invasion.js)
     if (msg.a && !msg.aircraft) ctx.bruit?.(msg.a[0], msg.a[2], msg.s ? 14 : 45);
     // On ENTEND les tirs des autres (avec la voix de leur arme), atténués
     // par la distance — au plus un son toutes les 70 ms
@@ -3453,7 +3460,7 @@ async function boot() {
     if (prises && state.weaponEquipped) weapon.toggle(false);
     // assis dans un train ou une cabine : on peut jouer avec son couteau (jeuCouteau.js), rien d'autre
     state.trajetCalme = Boolean(ctx.terRide || ctx.trainVoyage || (ctx.remontees?.ride?.l && ctx.hideSelfBody));
-    state.sansArme = prises || ctx.auTapis || Boolean(ctx.hideSelfBody && !state.trajetCalme) || Boolean(ctx.motoneige?.enSelle && !state.weaponEquipped) || (state.boombox && boomMode === 'held');
+    state.sansArme = prises || ctx.sansArmes || ctx.nage?.actif || ctx.auTapis || Boolean(ctx.hideSelfBody && !state.trajetCalme) || Boolean(ctx.motoneige?.enSelle && !state.weaponEquipped) || (state.boombox && boomMode === 'held');
     roueArmes.update();
     if (prises && state.tagMode) spray.setMode(false);
     if (prises !== mainsAvant) { mainsAvant = prises; document.body.classList.toggle('mains-prises', prises); document.body.classList.toggle('voile-saut', prises && !ctx.wingsuit?.vole && ctx.glisse?.etat?.mode !== 'vol'); }
@@ -3493,7 +3500,7 @@ async function boot() {
     const rcSolView = Boolean(controls.vehicle?.remoteControl &&
       (controls.vehicle.camMode ?? 'sol') === 'sol');
     // (à bord du Rafale, c'est le corps du pilote qui tient les commandes : world/piloteBord.js)
-    arms.setVisible(!(ctx.armsHold?.corps && controls.vehicle?.plane) && (!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.telephone?.en3d && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
+    arms.setVisible(!(ctx.armsHold?.corps && controls.vehicle?.plane) && (!controls.vehicle || rcSolView || ((controls.vehicle.moto || controls.vehicle.plane) && ctx.armsHold)) && (!ctx.hideSelfBody || (state.trajetCalme && state.weaponEquipped)) && !(ctx.motoneige?.enSelle && !state.weaponEquipped && !ctx.armsHold) && !ctx.wingsuit?.vole && !ctx.glisse?.batons && !ctx.foretMains && !ctx.nageMains && !ctx.telephone?.en3d && !ctx.miroir && !(ctx.vtt?.etat && !ctx.armsHold)); // pédalo : on voit ses jambes, pas ses mains
     // Pas de réticule en vue « pilote au sol » (rien à viser) ni dans la
     // lunette du sniper (elle a son propre point fin de 3 px).
     ui.showCrosshair(!rcSolView && !weapon.aiming && !weapon.sightsUp); // (visée aux organes : pas de réticule)
@@ -3509,7 +3516,7 @@ async function boot() {
         : state.weaponEquipped && !(ctx.armsHold && controls.vehicle?.plane) ? 'weapon' // (Rafale : les mains sur les commandes)
           : (state.boombox && boomMode === 'held') ? 'boombox' : 'idle';
     // bras lisibles la nuit et dans l'arène (lumière d'appoint, arms.js)
-    arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
+    arms.setFill(ctx.inHiFi ? 0.2 : VILLE === 'foret' ? 0.3 + 3 * (ctx.foret?.U.aura.value.w ?? 0) : 0.04 + 0.18 * env.night);
     // (en avion, les prises sont posées par aviation.js, plus bas dans l'image : lues ici, elles avaient une image de
     //  retard — 3 m à 700 km/h, et les mains disparaissaient en vol)
     ctx.guitareEnMain?.vue(walkView && selfBody.ready, dt);
@@ -3581,7 +3588,7 @@ async function boot() {
     updateJetParticles(dt);
 
     // Tombé dans le fleuve : petit message (la vraie nage viendra plus tard)
-    if (controls.position.y < -1.2 && !state.driving && infoTimer <= 0 && !wetToastAt &&
+    if (controls.position.y < -1.2 && !ctx.nage && !state.driving && infoTimer <= 0 && !wetToastAt &&
         !ctx.inPocket?.(controls.position.x, controls.position.z)) {
       wetToastAt = Date.now();
       ui.toast('🌊 Glagla ! Rejoins un escalier de quai pour remonter.');
@@ -3755,7 +3762,7 @@ async function boot() {
             viewScale = Math.min(1, viewScale + 0.06);
             applyViewDistance(quality.preset);
             dynCooldown = 6;
-          } else if (!aoOn && aoCuts < 2 && post.enabled && !VILLE) {
+          } else if (!aoOn && aoCuts < 2 && post.enabled && (!VILLE || VILLE === 'foret')) {
             aoOn = true;
             post.setAO(true);
             dynCooldown = 30;
@@ -3858,7 +3865,7 @@ async function boot() {
   // arme ramassée ou le premier joueur armé croisé gelait l'image.
   {
     const warm = new THREE.Group();
-    for (const id of VILLE === 'ciel' ? [] : WEAPON_IDS) { // (la page du ciel n'est qu'un passage en avion)
+    for (const id of VILLE === 'ciel' || VILLE === 'foret' ? [] : WEAPON_IDS) { // (la page du ciel n'est qu'un passage en avion)
       if (cadre.enAttente) await souffler();
       const m = buildWeaponModel(id);
       m.traverse((o) => { o.frustumCulled = false; });
@@ -3931,7 +3938,7 @@ async function boot() {
     scene.remove(warm);
   }
   if (renderScale < 1) applyRenderScale();
-  if (VILLE === 'ciel') { const a = scene.getObjectByName('salle-arcade'); if (a) a.visible = false; } // (à Bellecour, 100 km derrière l'horizon)
+  if (VILLE === 'ciel' || VILLE === 'foret') { const a = scene.getObjectByName('salle-arcade'); if (a) a.visible = false; } // (à Bellecour, 100 km derrière l'horizon)
   (window.__etapes ??= []).push(['Première image', Math.round(performance.now())]);
   loop();
   if (cadre.enAttente) {
@@ -3970,8 +3977,8 @@ async function boot() {
   loading.done();
   // MONTS D'OR : la salle d'arcade, Momo et le castelet de Bellecour tomberaient en pleine forêt (et leurs
   // invites avec) — le reste du monde garde ses bornes à Lyon
-  if (VILLE === 'montsdor') {
-    const ici = (o) => Math.hypot(o.x, o.z) < 150, vider = (L) => { for (let i = L.length - 1; i >= 0; i--) if (ici(L[i])) L.splice(i, 1); };
+  if (VILLE === 'montsdor' || VILLE === 'foret') {
+    const ici = (o) => Math.hypot(o.x, o.z) < (VILLE === 'foret' ? 1200 : 150), vider = (L) => { for (let i = L.length - 1; i >= 0; i--) if (ici(L[i])) L.splice(i, 1); };
     vider(ctx.interactables);
     for (const id of ['arcade', 'armurier', 'guignol']) { const i = ctx.pois.findIndex((q) => q.id === id); if (i >= 0) ctx.pois.splice(i, 1); }
     for (let i = ctx.pois.length - 1; i >= 0; i--) if (/^jetpack/.test(ctx.pois[i].id)) ctx.pois.splice(i, 1);

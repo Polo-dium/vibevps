@@ -93,7 +93,7 @@ export function createTouchControls({
                   <button id="tb-exercice"><b>⚔️</b><span>Exercice aérien</span></button>
                   <button id="tb-escorte"><b>🤝</b><span>Rejoindre en vol</span></button>
                   <button id="tb-ville"><b>${/[?&]ville=/.test(location.search) ? '🏙️' : '🏔️'}</b><span>${/[?&]ville=/.test(location.search) ? 'Retour à Lyon' : 'Chamonix'}</span></button>
-                  ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button><button id="tb-montsdor"><b>🍇</b><span>Monts d’Or</span></button>'}
+                  ${/[?&]ville=/.test(location.search) ? '' : '<button id="tb-course"><b>🏁</b><span>Course Mont Blanc</span></button><button id="tb-montsdor"><b>🍇</b><span>Monts d’Or</span></button><button id="tb-foret"><b>🌳</b><span>Forêt des Veilleurs</span></button>'}
                 </div>
               </div>
               <div class="menu-group">
@@ -962,6 +962,7 @@ export function createTouchControls({
     q.set('ville', 'montsdor'); q.delete('arrivee');
     try { sessionStorage.setItem('lyon_voyage', '1'); } catch { /* rien */ } location.search = q.toString();
   });
+  tap('#tb-foret', closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: 'foret' })))); // world/foret
   for (const id of ['ciel', 'bellecour', 'bron', 'fort']) tap(`#tb-v-${id}`, closeThen(() => window.dispatchEvent(new CustomEvent('lyon:voyage', { detail: id })))); // world/voyages.js
   tap('#tb-photo', closeThen(() => capture?.toggleMode())); // mode photo : zoom + 📸
   tap('#tb-lb', closeThen(() => ui.toggleLeaderboards()));

@@ -404,6 +404,8 @@ export const audio = {
     tone(1500 + 900 * u, 0.055, { type: 'square', gain: 0.06 + 0.055 * u }); tone(750 + 450 * u, 0.055, { type: 'sawtooth', gain: 0.03 + 0.04 * u });
   },
   // départ d'un missile : claquement du rail, moteur-fusée qui s'éloigne
+  /** un échantillon de public/sons, tel quel (forêt, nage) : false s'il n'est pas encore là */
+  joue(nom, o) { ensure(); return jouer(nom, o); },
   missile(vol = 1) { ensure(); jouer('roquette', { vol, rate: 0.82 }); noise(1.5, { type: 'lowpass', freq: 700, gain: 0.3 * vol, at: 0.04 }); tone(130, 1.1, { type: 'sawtooth', gain: 0.07 * vol, slideTo: 48 }); },
   // salve de leurres : cinq coups sourds et leur feu qui crépite
   leurres(vol = 1) { ensure(); for (let i = 0; i < 5; i++) { tone(150, 0.09, { type: 'square', gain: 0.09 * vol, slideTo: 60, at: i * 0.11 }); noise(0.34, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.13 * vol, at: i * 0.11 }); } },

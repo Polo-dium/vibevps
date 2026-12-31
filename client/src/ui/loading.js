@@ -13,8 +13,15 @@ const TIPS = [
 // astuces de montagne — sinon on croyait être revenu sur Lyon (Polo, 18/12/2026)
 const VILLE = new URLSearchParams(location.search).get('ville');
 const OR = VILLE === 'montsdor'; // les Monts d'Or : mêmes cartes, autres mots
-const MONTAGNE = VILLE === 'chamonix' || VILLE === 'route' || VILLE === 'ciel' || OR;
-const TIPS_MONTAGNE = OR ? [
+const FORET = VILLE === 'foret'; // le val des Veilleurs
+const MONTAGNE = FORET || VILLE === 'chamonix' || VILLE === 'route' || VILLE === 'ciel' || OR;
+const TIPS_MONTAGNE = FORET ? [
+  'Un Veilleur qui charge ne juge qu’une chose : est-ce que tu bouges ?',
+  'Dans l’eau, le regard mène : vise le fond et avance pour plonger',
+  'Les Oreilles-de-lune soignent. Approche-toi doucement',
+  'Les colonnes de lumière verte portent jusqu’aux jardins suspendus',
+  'La forêt n’est sur aucune carte',
+] : OR ? [
   'E pour prendre ta machine · franchis la ligne : le chrono part',
   'Retour arrière (ou ↩) : reprendre au départ',
   'Le panneau près de la grille : choisir une voiture ou une moto',
@@ -57,6 +64,14 @@ const MONTS_DOR_SVG = `<svg viewBox="0 0 520 120" preserveAspectRatio="none" ari
   <path d="M250 120 Q300 108 268 98 Q236 90 286 84 Q330 78 304 68" stroke="#fff" stroke-width=".7" stroke-dasharray="5 4" fill="none"/>
 </svg>`;
 
+const FORET_SVG = `<svg viewBox="0 0 520 120" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="ld-fo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06131c"/><stop offset="1" stop-color="#2f6f78"/></linearGradient></defs>
+  <rect width="520" height="120" fill="url(#ld-fo)"/><circle cx="262" cy="34" r="15" fill="#02060a"/><ellipse cx="262" cy="34" rx="44" ry="5" fill="none" stroke="#ffb066" stroke-width="3"/>
+  <path d="M0 120 V64 Q20 30 46 66 Q62 20 92 60 Q120 38 140 78 Q176 52 196 92 L330 92 Q352 44 384 74 Q404 24 436 58 Q470 32 488 62 Q506 44 520 60 V120 Z" fill="#123036"/>
+  <path d="M0 120 Q130 90 262 104 Q400 88 520 108 V120 Z" fill="#8defff" opacity=".35"/>
+  <g fill="#ff9a2e"><circle cx="112" cy="82" r="2"/><circle cx="120" cy="82" r="2"/><circle cx="404" cy="80" r="2"/><circle cx="412" cy="80" r="2"/></g>
+</svg>`;
+
 export function createLoadingScreen() {
   const overlay = document.createElement('div');
   overlay.className = 'loading-screen' + (MONTAGNE ? ' montagne' : '');
@@ -65,10 +80,10 @@ export function createLoadingScreen() {
   const tips = MONTAGNE ? TIPS_MONTAGNE : TIPS;
   overlay.innerHTML = MONTAGNE ? `
     <div class="loading-card">
-      <div class="loading-kicker">${OR ? 'AU-DESSUS DE LYON · PIERRE DORÉE ET VIRAGES' : VILLE === 'route' ? 'LYON → MONT BLANC · LA ROUTE DES ALPES' : 'AU PIED DU MONT BLANC'}</div>
-      <div class="loading-title">${OR ? 'LES MONTS <span>D’OR</span>' : VILLE === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'CHAMONIX <span>VIBE</span>'}</div>
-      <div class="loading-mont">${OR ? MONTS_DOR_SVG : MONT_BLANC_SVG}</div>
-      <p id="loading-status">${OR ? 'On chauffe les pneus…' : VILLE === 'route' ? 'On trace la route…' : 'On chausse les skis…'}</p>
+      <div class="loading-kicker">${FORET ? 'COUZON · DERRIÈRE LA FLEUR DE ZÉPHYRIN' : OR ? 'AU-DESSUS DE LYON · PIERRE DORÉE ET VIRAGES' : VILLE === 'route' ? 'LYON → MONT BLANC · LA ROUTE DES ALPES' : 'AU PIED DU MONT BLANC'}</div>
+      <div class="loading-title">${FORET ? 'LE VAL DES <span>VEILLEURS</span>' : OR ? 'LES MONTS <span>D’OR</span>' : VILLE === 'route' ? 'ROUTE DES <span>ALPES</span>' : 'CHAMONIX <span>VIBE</span>'}</div>
+      <div class="loading-mont">${FORET ? FORET_SVG : OR ? MONTS_DOR_SVG : MONT_BLANC_SVG}</div>
+      <p id="loading-status">${FORET ? 'On écarte les fougères…' : OR ? 'On chauffe les pneus…' : VILLE === 'route' ? 'On trace la route…' : 'On chausse les skis…'}</p>
       <div class="loading-track"><div id="loading-progress"></div></div>
       <p id="loading-tip" class="loading-tip">ASTUCE · ${tips[0]}</p>
     </div>` : `
@@ -113,7 +128,7 @@ export function createLoadingScreen() {
   function done() {
     clearTimeout(secours);
     clearInterval(tipTimer);
-    set(MONTAGNE ? (OR ? 'Bienvenue dans les Monts d’Or !' : VILLE === 'route' ? 'En voiture !' : 'Bienvenue à Chamonix !') : 'Bienvenue à Lyon !', 100);
+    set(MONTAGNE ? (FORET ? 'Marche doucement.' : OR ? 'Bienvenue dans les Monts d’Or !' : VILLE === 'route' ? 'En voiture !' : 'Bienvenue à Chamonix !') : 'Bienvenue à Lyon !', 100);
     overlay.classList.add('is-done');
     setTimeout(() => { overlay.remove(); nuages?.remove(); }, 420);
   }

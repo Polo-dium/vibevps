@@ -120,14 +120,16 @@ export function buildBivouac(ctx, H, { x: X, z: Z }) {
 
   let chant = 0, note = 0, noteD = 1; const api = ctx.bivouacCouzon = { centre: { x: X, z: Z }, fleur: { x: FX, y: FY + 0.95, z: FZ }, mission: null, chanter(d = 3.5) { chant = d / 3.5; }, note(c, d) { const q = new THREE.Color(c); U.uNote.value.set(q.r, q.g, q.b, 0.9); note = noteD = d; } }; // (acte II du fort : fort/fleur.js)
   const cueillie = () => { try { return localStorage.getItem('lyon_fleur_couzon') === '1'; } catch { return false; } };
+  // la fleur ouvre le val des Veilleurs (world/foret)
+  const entrer = () => ouvrirChoix({ titre: '🌸 La fleur de Zéphyrin', texte: 'Le pétale chauffe dans ta poche. Derrière le parfum, il y a une forêt.', options: [{ label: 'Entrer dans le val des Veilleurs', action: () => (ctx.monde ?? ctx).voyages?.aller('foret') }], annuler: 'Rester à Couzon' });
   ctx.fleurCouzon = cueillie();
   ctx.interactables.push(
-    { x: FX, z: FZ, r: 2, y: FY + 0.95, y0: FY - 3, y1: FY + 4, get label() { return api.mission?.label() ?? (cueillie() ? 'E — Écouter la fleur' : 'E — Cueillir un pétale'); }, action: () => {
+    { x: FX, z: FZ, r: 2, y: FY + 0.95, y0: FY - 3, y1: FY + 4, get label() { return api.mission?.label() ?? (cueillie() ? 'E — Respirer la fleur' : 'E — Cueillir un pétale'); }, action: () => {
       if (api.mission?.action()) return;
       chant = 1; [0, 0.22, 0.46, 0.8].forEach((t, i) => audio.cloche?.(0.10, 0, [2.0, 2.52, 3.0, 4.0][i], t));
-      if (cueillie()) { ctx.notify?.('Elle fredonne. On dirait un air de guitare.'); return; }
+      if (cueillie()) { entrer(); return; }
       try { localStorage.setItem('lyon_fleur_couzon', '1'); } catch { /* stockage indisponible */ }
-      ctx.fleurCouzon = true; ctx.notify?.('🌸 Un pétale de la fleur de Zéphyrin. Il est tiède, et il change de couleur. Garde-le : la forêt te reconnaîtra.', 9000);
+      ctx.fleurCouzon = true; ctx.notify?.('🌸 Un pétale de la fleur de Zéphyrin. Il est tiède, et il change de couleur. Garde-le : la forêt te reconnaîtra. Respire la fleur pour y entrer.', 9000);
     } },
     { x: X + bx, z: Z + bz, r: 1.8, y: yBo + 0.2, y0: yBo - 3, y1: yBo + 4, label: 'E — Ouvrir la boîte à biscuits', action: () => ouvrirChoix({ titre: '📓 Un carnet, au fond de la boîte', texte: CARNET, lecture: true, options: [{ label: 'Remettre le carnet', action: () => {} }], annuler: 'Échap — Fermer' }) },
   );

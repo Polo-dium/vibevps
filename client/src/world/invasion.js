@@ -1,3 +1,4 @@
+import { gueri } from '../../../shared/foret-quete.js';
 import { vol } from '../render/instlod.js'; // (300 m au-dessus d'eux : ils attendront)
 import * as THREE from 'three';
 import { buildHuman } from './human.js';
@@ -75,8 +76,13 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     }
     return inTown;
   };
-  const isInvasionNight = () =>
-    (globalThis.__invasion ?? (Math.floor(Date.now() / DAY_MS) % 3 === 1 && (ctx.env?.night ?? 0) > 0.35)) && enVille() && !ctx.tunnelFv?.dedans(); // (pas dans le tunnel)
+  // LIBÉRÉ (31/12/2026, idée de Polo) : qui a fini la quête de la forêt ne voit plus les zombies — ils étaient dans sa
+  // tête. Les autres joueurs, eux, continuent de se battre, et on les voit tirer dans le vide (`ctx.nuitDesAutres`).
+  const libre = (() => { try { return gueri(localStorage.getItem('lyon_foret')); } catch { return false; } })(); let ditNuit = false;
+  const nuitZombie = () => (globalThis.__invasion ?? (Math.floor(Date.now() / DAY_MS) % 3 === 1 && (ctx.env?.night ?? 0) > 0.35)) && enVille() && !ctx.tunnelFv?.dedans();
+  const isInvasionNight = () => {
+    const n = nuitZombie(); if (!libre) return n; ctx.nuitDesAutres = n; if (!n) ditNuit = false; else if (!ditNuit) { ditNuit = true; notify('🌙 Nuit calme. Les autres voient encore des zombies. Pas toi.', 8000); } return false;
+  };
 
   // --- Obstacles : murs, voitures garées, mobilier de plus de 1 m ----------------
   const ground = (x, z) => Math.max(0, ctx.terrainHeight?.(x, z) ?? 0);

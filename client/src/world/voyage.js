@@ -208,7 +208,7 @@ function departCourse(ctx, H) {
 export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch }) {
   const ville = ctx.ville;
   const H = (x, z) => ctx.terrainHeight?.(x, z) ?? 0;
-  let arrivee = new URLSearchParams(location.search).get('arrivee'); const parLeCiel = arrivee === 'alpes'; if (arrivee === 'bron' || arrivee === 'fort' || parLeCiel) arrivee = null; // (voyages.js)
+  let arrivee = new URLSearchParams(location.search).get('arrivee'); const parLeCiel = arrivee === 'alpes'; if (arrivee === 'bron' || arrivee === 'fort' || arrivee === 'couzon' || parLeCiel) arrivee = null; // (voyages.js)
   const quais = (ctx.quaisInfo ?? []).map((q) => {
     let x = 0, z = 0;
     for (const [a, b] of q.pts) { x += a; z += b; }
@@ -333,7 +333,7 @@ export function createVoyage(ctx, { camera, controls, weapon, notify, isTouch })
   });
   // en montagne, les jumelles ont leur bouton à l'écran (Polo ne les trouvait
   // pas dans le menu) : sous le bouton ☰
-  if (ville) {
+  if (ville && ville !== 'foret') {
     const b = document.createElement('button');
     b.id = 'bt-jumelles';
     b.textContent = '🔭';

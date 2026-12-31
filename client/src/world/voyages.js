@@ -37,6 +37,15 @@ export function createVoyages(ctx, { controls, depart, jetpackOff }) {
       if (!pret) { ctx.notify?.(T('✈️ Bron n’a pas pu se charger. Réessaie dans un moment.', '✈️ Bron could not load. Try again in a moment.')); return false; }
       const [x, z] = PLACES.arrivee; return poser(x, Y + 0.1, z, CAP.est, T('✈️ Aérodrome de Lyon-Bron. Les avions sont devant toi, le Rafale tout à droite. Retour : la navette, derrière toi.', '✈️ Lyon-Bron airfield. The planes are in front of you, the Rafale far right. Way back: the shuttle behind you.'));
     },
+    /** le val des Veilleurs (world/foret) : une page à lui */
+    foret() { page('foret', null); return true; },
+    /** retour du val : au pied de la fleur de Zéphyrin, sur le bloc de Couzon */
+    async couzon() {
+      if (ctx.ville) { page(null, 'couzon'); return true; } const K = ctx.carteContinue; if (!K || K.etat === 'echec') return false; K.charger();
+      const avant = globalThis.__orBudget; globalThis.__orBudget = Math.max(avant ?? 0, 9); // (on l'attend : des tranches deux fois plus longues)
+      const B = await patienter(() => (K.etat === 'echec' ? null : K.etat === 'pret' && K.O?.bivouacCouzon), 240, T('🌸 Le bivouac de Couzon revient, tu peux continuer à jouer.', '🌸 Couzon is coming back, keep playing.')); globalThis.__orBudget = avant;
+      if (!B || !libre()) return false; const f = B.fleur; K.O.teleport(f.x + 1.1, f.y + 0.4, f.z + 0.8, 0.9); ctx.setLook?.(0.9, -0.1); ctx.notify?.(T('🌸 Le bivouac de Couzon. La fleur te reconnaît.', '🌸 Couzon. The flower knows you.'), 6000); return true;
+    },
     async fort() {
       const O = ctx.ville === 'montsdor' ? ctx : ctx.carteContinue?.O ?? null, K = ctx.carteContinue;
       if (ctx.ville === 'montsdor' ? !ctx.fort : !K || K.etat === 'echec') { page('montsdor', 'fort'); return true; } // (appareil à peu de mémoire : l'autre page)
@@ -59,7 +68,7 @@ export function createVoyages(ctx, { controls, depart, jetpackOff }) {
   addEventListener('lyon:voyage', (e) => { state.overlayOpen = false; V.aller(e.detail); });
   // arrivée d'une autre page (?arrivee=bron|fort)
   const a = new URLSearchParams(location.search).get('arrivee');
-  if (a === 'bron' || a === 'fort') {
+  if (a === 'bron' || a === 'fort' || a === 'couzon') {
     const q = new URLSearchParams(location.search); q.delete('arrivee'); history.replaceState(null, '', `${location.pathname}${q.toString() ? `?${q}` : ''}${location.hash}`);
     let fait = false, t = 0; ctx.updatables.push((dt) => { if (!fait && (t += dt) > 1) { fait = true; V.aller(a); } });
   }
