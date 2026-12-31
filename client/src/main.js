@@ -2913,6 +2913,7 @@ async function boot() {
     if (killcam.active) return; // pendant le rejeu, seuls les tirs d'alors s'affichent
     weapon.fx.spawnTracer(msg.a, msg.b, Boolean(msg.aircraft));
     weapon.fx.spawnImpact(msg.b);
+    if (ctx.nuitDesAutres && msg.a && !msg.aircraft && !ctx.tirDansLeVide && Math.hypot(msg.a[0] - controls.position.x, msg.a[2] - controls.position.z) < 160) { ctx.tirDansLeVide = true; ui.toast('Là-bas, quelqu’un tire sur quelque chose que tu ne vois plus.', 7000); } // (libéré des zombies : invasion.js)
     if (msg.a && !msg.aircraft) ctx.bruit?.(msg.a[0], msg.a[2], msg.s ? 14 : 45);
     // On ENTEND les tirs des autres (avec la voix de leur arme), atténués
     // par la distance — au plus un son toutes les 70 ms
@@ -3515,7 +3516,7 @@ async function boot() {
         : state.weaponEquipped && !(ctx.armsHold && controls.vehicle?.plane) ? 'weapon' // (Rafale : les mains sur les commandes)
           : (state.boombox && boomMode === 'held') ? 'boombox' : 'idle';
     // bras lisibles la nuit et dans l'arène (lumière d'appoint, arms.js)
-    arms.setFill(ctx.inHiFi ? 0.2 : 0.04 + 0.18 * env.night);
+    arms.setFill(ctx.inHiFi ? 0.2 : VILLE === 'foret' ? 0.3 + 3 * (ctx.foret?.U.aura.value.w ?? 0) : 0.04 + 0.18 * env.night);
     // (en avion, les prises sont posées par aviation.js, plus bas dans l'image : lues ici, elles avaient une image de
     //  retard — 3 m à 700 km/h, et les mains disparaissaient en vol)
     ctx.guitareEnMain?.vue(walkView && selfBody.ready, dt);

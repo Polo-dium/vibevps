@@ -12,6 +12,10 @@ import { ouvrirChoix } from '../../ui/choix.js';
 import { suivreMains, brasTenant } from '../../player/mains.js';
 import { surface } from './ciel.js';
 import { creerChant } from './chant.js';
+import { withFill } from '../../player/arms.js';
+import { creerAraignees } from './araignee.js';
+import { geoQuartz, tailler } from './quartz.js';
+import { creerMarcheurs } from './marcheurs.js';
 
 const { E } = Q, { sin, cos, hypot, atan2, min, max, abs, PI } = Math, tactile = matchMedia('(pointer: coarse)').matches, CLE = 'lyon_foret';
 const borne = (a, b, x) => min(b, max(a, x)), versAngle = (a, b, k) => a + atan2(sin(b - a), cos(b - a)) * k;
@@ -154,39 +158,39 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const cloison = (g, ax, az, bx, bz) => { const c = { minX: min(ax, bx) + O.x - 0.4, maxX: max(ax, bx) + O.x + 0.4, minZ: min(az, bz) + O.z - 0.4, maxZ: max(az, bz) + O.z + 0.4, minY: -3, maxY: 11, seg: [ax + O.x, az + O.z, bx + O.x, bz + O.z], noClimb: true }; ctx.colliders.push(c); g.userData.c = c; };
   const epines = ronce(B.x, B.z - 1.6, 4.4, 0, 8, 3.4, 0x367142, 0); cloison(epines, B.x - 5, B.z - 1.6, B.x + 5, B.z - 1.6);
   const R = P.RACINES, rx = 0.6, rz = 4.6, racines = ronce(R.x, R.z, rx, rz, 8, 6.4, 0x4a3a2c, 0x8dfff0); cloison(racines, R.x - rx, R.z - rz, R.x + rx, R.z + rz);
-  const ronces = ronce(-115.8, -133, 0, 6, 11, 6); cloison(ronces, -115.8, -139.5, -115.8, -126.5); const rideau = ronce(-124.5, -133, 0, 5, 8, 6.6, 0x345752, 0); cloison(rideau, -124.5, -138.5, -124.5, -127.5);
+  const verrou = ronce(-88.6, -126.6, 2, -4.6, 9, 6.2, 0x33283f, 0xff8f6b); cloison(verrou, -86.4, -131.6, -90.8, -121.6); const ronces = ronce(-115.8, -133, 0, 6, 11, 6); cloison(ronces, -115.8, -139.5, -115.8, -126.5); const rideau = ronce(-124.5, -133, 0, 5, 8, 6.6, 0x345752, 0); cloison(rideau, -124.5, -138.5, -124.5, -127.5);
   const ouvrir = (g, dt, on) => { if (!on || g.userData.parti) return; if (g.userData.c) { ctx.colliders.remove?.(g.userData.c) ?? retirer(g.userData.c); g.userData.c = null; sons.coup('visqueux', 0.4, 0, 0, 0.4); } g.position.y -= dt * 3.2; if (g.position.y < g.userData.y0 - 7.5) { g.userData.parti = true; g.visible = false; } };
   const retirer = (c) => { const i = ctx.colliders.indexOf?.(c); if (i >= 0) ctx.colliders.splice(i, 1); else { c.maxY = -99; c.minY = -100; } };
   // l'outil, dans la main du joueur : petit, il ne mange plus l'écran
-  const outil = new THREE.Group(); outil.visible = false; ctx.camera.add(outil); const main = new THREE.Group(), arme = groupe(outil), baton = groupe(outil); outil.add(main);
-  suivreMains((s) => { if (!s) return; main.clear(); try { main.add(brasTenant(s, true, 0.017, new THREE.Vector3(0.12, -0.42, 1)).groupe); } catch (e) { console.warn('[forêt] main', e); } main.rotation.z = -PI / 2; main.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); });
-  piece(baton, 0x6e4526, 0, 0.1, 0, 0.019, 0.3, 0.02); piece(baton, 0x82cd56, 0.03, 0.33, 0, 0.05, 0.02, 0.022).rotation.z = 0.64; baton.rotation.x = -0.5;
-  piece(arme, 0x885230, 0, -0.01, 0, 0.018, 0.07, 0.022); piece(arme, 0x4bba70, 0, 0.062, -0.05, 0.036, 0.034, 0.098); piece(arme, 0xc9ff38, 0, 0.088, 0.012, 0.03, 0.03, 0.03, betes.boule, true); for (let k = 0; k < 8; k++) piece(arme, k % 2 ? 0xff7454 : 0xffbb39, 0.04 * sin(k * PI / 4), 0.068 + 0.04 * cos(k * PI / 4), -0.128, 0.018, 0.036, 0.015).rotation.z = -k * PI / 4; piece(arme, 0x622048, 0, 0.068, -0.134, 0.026, 0.026, 0.03);
+  const outil = new THREE.Group(); outil.visible = false; ctx.camera.add(outil); const main = new THREE.Group(), arme = groupe(outil), baton = groupe(outil); outil.add(main); const poing = new THREE.Group(), penche = groupe(outil); penche.add(poing); penche.rotation.x = -0.32; /* deux prises, poignet dans l'axe de l'avant-bras (31/12/2026, Polo : « mets-le plus droit ») */
+  suivreMains((s) => { if (!s) return; main.clear(); try { main.add(brasTenant(s, true, 0.017, new THREE.Vector3(0.2, 0.05, 1), withFill).groupe); poing.clear(); poing.add(brasTenant(s, true, 0.017, new THREE.Vector3(0.5, 0.05, 1), withFill).groupe); } catch (e) { console.warn('[forêt] main', e); } main.rotation.z = poing.rotation.z = -PI / 2; for (const m of [main, poing]) m.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); });
+  piece(baton, 0x6e4526, 0, 0.1, 0, 0.019, 0.3, 0.02); piece(baton, 0x82cd56, 0.03, 0.33, 0, 0.05, 0.02, 0.022).rotation.z = 0.64; baton.rotation.x = -0.32;
+  piece(arme, 0x4d3020, 0, -0.004, 0.002, 0.0155, 0.062, 0.0165); piece(arme, 0x4bba70, 0, 0.062, -0.05, 0.036, 0.034, 0.098); piece(arme, 0xc9ff38, 0, 0.088, 0.012, 0.03, 0.03, 0.03, betes.boule, true); for (let k = 0; k < 8; k++) piece(arme, k % 2 ? 0xff7454 : 0xffbb39, 0.04 * sin(k * PI / 4), 0.068 + 0.04 * cos(k * PI / 4), -0.128, 0.018, 0.036, 0.015).rotation.z = -k * PI / 4; piece(arme, 0x622048, 0, 0.068, -0.134, 0.026, 0.026, 0.03);
   outil.traverse((o) => { o.userData.noCull = true; o.frustumCulled = false; if (o.isMesh) o.castShadow = false; });
   const graine = groupe(outil, -0.32, 0.03, -0.1); piece(graine, 0xffdb73, 0, 0, 0, 0.032, 0.05, 0.032, betes.boule, true); graine.visible = false;
   const boules = [0, 1, 2, 3].map(() => { const o = piece(G, 0xd4ff47, 0, 0, 0, 0.11, 0.11, 0.11, betes.boule, true); o.visible = false; o.userData.noCull = true; return { o, k: 1 }; }), acide = piece(G, 0xbaff28, 0, 0, 0, 0.26, 0.26, 0.26, betes.boule, true); acide.visible = false; acide.userData.noCull = true;
+  const marcheurs = creerMarcheurs({ G, dit, sons, bouge: () => bouge, fini: () => { dit('Ils n’étaient que dans ta tête.', 4.5); etapeMuette(E.GARDIEN); } });
   const chant = creerChant({ G, O, decor, betes, ctx, dit, sons, etat: () => q.e, joueur: () => ({ x, z, monte: M.on }), fini: () => etape(E.ENTRER) });
   let cycle = 0, jet = null, coup = -9, pret = 0; const pres = () => hypot(x - B.x, z - B.z), combat = () => q.arme < 2 && pres() < 10 && z > B.z - 1 && abs(q.e - E.ENTRER) < 1;
 
   // ---------- ARAIGNÉES (modèle de GPT)
-  const araignees = P.ARAIGNEES.map(([ax, az]) => {
-    const g = groupe(G, ax, P.sol(ax, az) + 0.42, az), w = []; piece(g, 0x23152c, 0, 0.14, -0.38, 0.46, 0.39, 0.55); piece(g, 0x392136, 0, 0, 0.16, 0.33, 0.29, 0.34);
-    for (const d of [-1, 1]) { for (let j = 0; j < 3; j++) piece(g, 0xff9832, d * (0.07 + j * 0.075), 0.06 + j * 0.04, 0.48 - 0.04 * j, 0.047, 0.05, 0.044, betes.boule, true); piece(g, 0xe3cca5, d * 0.136, -0.17, 0.411, 0.052, 0.15, 0.058, betes.pointe).rotation.x = PI; for (let j = 0; j < 4; j++) { const f = groupe(g, d * 0.19, 0, 0.19 - j * 0.16), k = 0.56 - 0.36 * j; w.push(f); fuseau(f, 0x2d1a31, [[0, 0, 0], [d * 0.44, 0.33, k * 0.6], [d * 0.63, 0.35, k], [d * 0.87, -0.43, 1.35 * k]], [0.071, 0.063, 0.048, 0.009]); } }
-    betes.regrouper(g, 'araignee'); g.traverse((o) => { o.userData.noCull = true; }); return { g, w, x: ax, z: az, y: g.position.y, vie: true, mord: 0, mort: 0, dedans: P.sousVoute(ax, az) };
-  });
+  const troupe = creerAraignees(G, P.ARAIGNEES.length, decor.eclairer, ctx.detail === 'eleve');
+  const araignees = P.ARAIGNEES.map(([ax, az]) => { const g = new THREE.Object3D(); g.position.set(ax, P.sol(ax, az) + 0.42, az); return { g, pas: ax, amp: 0, x: ax, z: az, y: g.position.y, vie: true, mord: 0, mort: 0, dedans: P.sousVoute(ax, az) }; });
   function ramper(dt) {
+    if (q.e > E.CRISTAUX) { for (const b of araignees) if (b.vie) { b.vie = false; b.mort = 0.7; } } /* les cristaux allumés, elles filent : place aux marcheurs */
     for (const b of araignees) {
       if (b.mort > 0) { b.mort -= dt; b.g.rotation.x += dt * 7; b.g.position.y += (b.mort - 0.35) * dt * 6; b.g.scale.setScalar(max(0.01, b.mort / 0.7)); if (b.mort <= 0) b.g.visible = false; continue; }
       if (!b.vie) continue; const d = hypot(x - b.x, z - b.z); b.g.visible = d < 46 && !ctx.nage?.dessous; if (!b.g.visible) continue;
       const chasse = q.arme >= 2 && d < 10 && P.sousVoute(x, z) === b.dedans && !dansAntre() && t >= repos && !M.on && !ctx.nage?.actif;
       if (chasse && !b.vu) { b.vu = true; sons.coup('insecte', 0.9, d, pan(b), 0.7); }
       if (chasse && d > 1.25) { const v = 2.5 * dt / d, p = { x: b.x + (x - b.x) * v, z: b.z + (z - b.z) * v }; separer(p, 0.3); if (!b.dedans || P.grotteD(p.x, p.z).d < -0.6) { b.x = p.x; b.z = p.z; } if ((b.bruit = (b.bruit ?? 0) - dt) < 0) { b.bruit = 0.5 + Math.random() * 0.5; sons.coup('insecte', 0.45, d, pan(b), 0.8 + Math.random() * 0.4); } }
-      b.y = P.sol(b.x, b.z) + 0.45; b.g.position.set(b.x, b.y + 0.03 * sin(t * 12), b.z); b.g.rotation.y = atan2(x - b.x, z - b.z); b.w.forEach((f, j) => { f.rotation.y = (chasse ? 0.3 : 0.06) * sin((chasse ? 15 : 3) * t + j * PI + Math.floor(j / 4) * PI); });
+      b.y = P.sol(b.x, b.z) + 0.45; b.g.position.set(b.x, b.y + 0.03 * sin(t * 12), b.z); b.g.rotation.y = atan2(x - b.x, z - b.z); b.amp += ((chasse && d > 1.25 ? 1 : 0.08) - b.amp) * min(1, dt * 8); b.pas += dt * (chasse ? 15 : 2.2);
       if (chasse && d < 1.55 && t > b.mord) { b.mord = t + 1.8; blesser(9, 'une araignée du val'); sons.coup('visqueux', 0.7, 0, pan(b)); }
     }
+    let vues = 0; for (const [i, b] of araignees.entries()) { if (b.g.visible) vues++; troupe.poser(i, b.g, b.pas, b.amp); } troupe.fini(vues);
   }
   // ---------- LES TROIS CRISTAUX : éteints, ils pulsent ; touchés, ils éclairent la salle
-  const cristaux = P.CRISTAUX.map(([a, b, h], i) => { const g = groupe(G, a, P.sol(a, b) + h, b), m = new THREE.Mesh(new THREE.OctahedronGeometry(), new THREE.MeshBasicMaterial({ color: 0x3b7f8c })); m.scale.set(0.42, 1.05, 0.42); g.add(m); const l = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: decor.halo, color: 0x5fdcff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(l); tigeA(a, b, h); g.traverse((o) => { o.userData.noCull = true; }); return { g, m, l, i, x: a, z: b, y: P.sol(a, b) + h, on: !!(q.cri & (1 << i)) || q.e > E.CRISTAUX, eclat: 0 }; });
+  const quartz = geoQuartz(true), cristaux = P.CRISTAUX.map(([a, b, h], i) => { const g = groupe(G, a, P.sol(a, b) + h, b), m = new THREE.Mesh(quartz, tailler(new THREE.MeshBasicMaterial({ color: 0x3b7f8c }))); m.scale.set(0.95, 1.05, 0.95); g.add(m); const l = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: decor.halo, color: 0x5fdcff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(l); tigeA(a, b, h); g.traverse((o) => { o.userData.noCull = true; }); return { g, m, l, i, x: a, z: b, y: P.sol(a, b) + h, on: !!(q.cri & (1 << i)) || q.e > E.CRISTAUX, eclat: 0 }; });
   function tigeA(a, b, h) { const s = P.sol(a, b); fuseau(G, 0x4a5566, [[a, s - 0.4, b], [a + 0.15, s + h * 0.4, b - 0.1], [a, s + h - 0.8, b]], [0.62, 0.34, 0.12]).userData.noCull = true; }
   const lotus = groupe(G, P.GRAINE.x, P.sol(P.GRAINE.x, P.GRAINE.z) + 1.35, P.GRAINE.z); for (let k = -6; k <= 6; k++) { const p = groupe(lotus); p.rotation.y = k * 2.4; piece(p, k % 2 ? 0x54fcd3 : 0x88befc, 0, -0.3, 0.57, 0.21, 0.15, 0.58, betes.boule, true).rotation.x = -0.48; } piece(lotus, 0xffdb73, 0, 0.26, 0, 0.29, 0.47, 0.29, betes.boule, true); { const l = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: decor.halo, color: 0xffcf6a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); lotus.add(l); lotus.userData.halo = l; } lotus.traverse((o) => { o.userData.noCull = true; });
 
@@ -204,13 +208,14 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
     for (const b of araignees) if (b.vie && b.g.visible) essai(b.x, b.y, b.z, 0.75, () => { b.vie = false; b.mort = 0.7; sons.coup('visqueux', 0.9, 0, pan(b), 0.7); });
     for (const c of cristaux) if (!c.on && q.e >= E.ENTRER) essai(c.x, c.y, c.z, 0.95, () => allumer(c));
     if (dansAntre() && !gardien.lie && q.e === E.GARDIEN) { tire = true; if (gardien.racine.visible) essai(gardien.x, gardien.y + 1.4, gardien.z, 1.6, () => { dit('« Ton attaque ne me blesse pas. Pourquoi la lever contre moi ? »', 3); if (gardien.etat === 'face') changer(gardien, 'recul', 1.4); }); }
+    if (q.e === E.MARCHEURS && x < -62) marcheurs.tirer();
     for (const b of faune) if (!b.douce && !b.lie && b.racine.visible) essai(b.x, b.y + 1.4, b.z, 1.4, () => { if (b.etat === 'face') changer(b, 'recul', 1.4); });
     const s = boules.find((k) => k.k >= 1) ?? boules[0]; outil.getWorldPosition(_c); s.a = [_c.x - O.x, _c.y, _c.z - O.z]; s.b = but ?? [_o.x + _v.x * 26, _o.y + _v.y * 26, _o.z + _v.z * 26]; s.k = 0; s.d = max(0.06, (but ? bd : 26) / 42); s.f = but ? br : null; s.o.visible = true;
     sons.coup('visqueux', 0.55, 0, 0.1, 1.5); audio.plouf?.(0.12); navigator.vibrate?.(12);
   }
   let touches = 0;
   function cueillir() { q.arme = 2; garder(); audio.reward?.(); dit('Pistil-Pop ! Vise les araignées et tire.', 4); fleur.visible = false; navigator.vibrate?.(40); }
-  function allumer(c) { if (c.on) return; c.on = true; c.eclat = 1; q.cri |= 1 << c.i; garder(); objectif(); audio.joue?.('cristal', { vol: 0.9, rate: 0.8 + 0.2 * Q.bits(q.cri) }); navigator.vibrate?.(40); if (q.cri === 7 && q.e <= E.CRISTAUX) { if (q.e < E.CRISTAUX) q.e = E.CRISTAUX; etape(E.GARDIEN); } else dit(`Cristal ${Q.bits(q.cri)}/3`, 1.6); }
+  function allumer(c) { if (c.on) return; c.on = true; c.eclat = 1; q.cri |= 1 << c.i; garder(); objectif(); audio.joue?.('cristal', { vol: 0.9, rate: 0.8 + 0.2 * Q.bits(q.cri) }); navigator.vibrate?.(40); if (q.cri === 7 && q.e <= E.CRISTAUX) { if (q.e < E.CRISTAUX) q.e = E.CRISTAUX; etape(E.MARCHEURS); marcheurs.preparer(); } else dit(`Cristal ${Q.bits(q.cri)}/3`, 1.6); }
   state.tirAppui = frapper; if (!tactile) addEventListener('mousedown', (e) => { if (e.button === 0 && state.pointerLocked && state.tirAppui === frapper) frapper(); });
 
   function plante(dt) {
@@ -233,10 +238,10 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const mur = surface(new THREE.CylinderGeometry(1, 1, 60, bas() ? 48 : 90, 1, true), 'float f=fb(vec2(st.x*46.,st.y*5.-t*.35)+vec2(t*.2,0.)); float g=fb(vec2(st.x*90.-t*.5,st.y*11.-t*.8)); float a=smoothstep(.98,.45,st.y+.5*(f-.5))*(.8+.2*g); gl_FragColor=vec4(mix(vec3(.05,.12,.17),vec3(.62,.86,.88),f*.8+g*.25)*(.45+.55*st.y+.3*g),a);', U, { transparent: true, depthWrite: false }); mur.visible = false; mur.renderOrder = 3; mur.userData.noCull = true; G.add(mur);
   function bas() { return ctx.detail === 'bas'; } let fuite = null;
   function debutFuite() { fuite = { R: Q.BRUME.depart, t: 0, pris: 0 }; mur.visible = true; placerPromis(); sons.coup('rugit', 0.7, 0, 0, 0.45); dit('« La forêt reprend ce qu’on lui prend. Monte ! »', 4.5, true); }
-  function finFuite() { fuite = null; mur.visible = false; ctx.brumeVal = 0; setTimeout(() => { if (q.e !== E.RENDRE) return; descendre(); finale(); }, 1900); }
+  function finFuite() { marcheurs.cacher(); fuite = null; mur.visible = false; ctx.brumeVal = 0; setTimeout(() => { if (q.e !== E.RENDRE) return; descendre(); finale(); }, 1900); }
   function fuir(dt) {
     const f = fuite; f.t += dt; const d = hypot(x - Q.BRUME.x, z - Q.BRUME.z); f.R = Q.avancerBrume(f.R, dt, d, f.t); mur.position.set(Q.BRUME.x, 22, Q.BRUME.z); mur.scale.set(f.R, 1, f.R);
-    const marge = d - f.R; ctx.brumeVal = borne(0, 1, 1 - (marge + 2) / 26); f.pris = marge < 0 ? f.pris + dt : max(0, f.pris - dt); if (f.pris > 1.6) { f.pris = -99; revenir('La brume t’a rattrapé. Encore une fois !'); }
+    marcheurs.poursuite(dt, x, z, f.R, Q.BRUME); const marge = d - f.R; ctx.brumeVal = borne(0, 1, 1 - (marge + 2) / 26); f.pris = marge < 0 ? f.pris + dt : max(0, f.pris - dt); if (f.pris > 1.6) { f.pris = -99; revenir('La brume t’a rattrapé. Encore une fois !'); }
     if (marge < 18 && f.t > Q.BRUME.sursis + 1 && !ctx.nage?.actif && (f.cri ?? 0) < f.t) { f.cri = f.t + 7; sons.coup('grogne-0', 0.7, 6, borne(-1, 1, sin(atan2(Q.BRUME.x - x, Q.BRUME.z - z) + PI - cap)), 0.6); dit('Plus vite !', 1.2); }
   }
   function revenir(mot) {
@@ -249,12 +254,12 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const iVeil = I({ x: loin, z: loin, r: 5.6, y: 0, label: '', when: () => !!iVeil.quoi, action: () => { const k = iVeil.quoi; if (k === 'pacte') { invoque = face; changer(face, 'sort', 2.4); dit(face === gardien ? '« Par la sève et le courant, je jure de veiller avec toi. »' : '« Que la rivière se souvienne de nos deux noms. »', 2.6); audio.cloche?.(0.12, 0, 2.4); } else if (k === 'monter') monter(); else if (k === 'descendre') descendre(); } });
   const iSiffle = I({ x: loin, z: loin, r: 3, label: 'E — Siffler ton Veilleur', when: () => !!iSiffle.ok, action: () => { iSiffle.ok = false; promis.x = x + sin(cap) * 7; promis.z = z + cos(cap) * 7; separer(promis, 0.8); if (P.sol(promis.x, promis.z) < -0.4) { promis.x = x; promis.z = z + 4; } promis.y = P.sol(promis.x, promis.z); sons.coup('grogne-1', 0.6, 4, 0, 1.2); } });
   const iFleur = I({ x: B.x + O.x, z: B.z + O.z, r: 4.6, y: by + 1.2, get label() { return q.arme === 1 ? 'E — Cueillir la fleur' : 'E — Frapper avec le bâton'; }, when: () => q.arme < 2 && !M.on && q.e >= E.ENTRER, action: frapper });
-  const iSeuil = I({ x: P.SEUIL.x + O.x, z: P.SEUIL.z + O.z, r: 5, y: P.sol(P.SEUIL.x, P.SEUIL.z) + 1.4, get label() { return q.e === E.RENDRE ? 'E — Emporter la graine à Lyon' : 'E — Repartir à Lyon'; }, when: () => !M.on && !fuite, action: () => (q.e === E.RENDRE ? finale() : ouvrirChoix({ titre: '🌳 L’arbre aux lanternes', texte: 'Il mène au bivouac de Couzon, au bord de la Saône.', options: [{ label: 'Repartir à Lyon', action: quitter }, ...(q.e === E.FINIE ? [{ label: 'Refaire la quête', action: () => { q = { ...Q.neuve(), ecl: q.ecl, plu: q.plu, n: q.n }; garder(); location.reload(); } }] : [])], annuler: 'Rester dans la forêt' })) });
+  const iSeuil = I({ x: P.SEUIL.x + O.x, z: P.SEUIL.z + O.z, r: 5, y: P.sol(P.SEUIL.x, P.SEUIL.z) + 1.4, get label() { return q.e === E.RENDRE ? 'E — Emporter la graine à Lyon' : 'E — Repartir à Lyon'; }, when: () => !M.on && !fuite, action: () => (q.e === E.RENDRE ? finale() : ouvrirChoix({ titre: '🌳 L’arbre aux lanternes', texte: 'Il mène au bivouac de Couzon, au bord de la Saône.', options: [{ label: 'Repartir à Lyon', action: quitter }, ...(q.e === E.FINIE ? [{ label: 'Refaire la quête (les zombies reviennent jusqu’à la fin)', action: () => { q = { ...Q.neuve(), ecl: q.ecl, plu: q.plu, n: q.n, r: q.r + 1 }; garder(); location.reload(); } }] : [])], annuler: 'Rester dans la forêt' })) });
   const iSouffle = plumes.map((s) => I({ x: s.px + O.x, z: s.pz + O.z, r: 2.4, y: s.y0 + 1.1, label: 'E — Te laisser porter par le souffle', when: () => !souffle && !M.on && !ctx.nage?.actif && y < s.h - 3, action: () => { souffle = { ...s, k: 0 }; ctx.rideFollow?.(porter); audio.castWhoosh?.(); } }));
   void iFleur; void iSeuil; void iSouffle;
   function finale() {
-    const premiere = !q.n; q.n++; q.graine = 1; q.e = E.FINIE; garder(); objectif(); ctx.gagnerSucces?.('graine'); audio.reward?.(); ctx.confettis?.(60);
-    ouvrirChoix({ titre: '🌱 La dernière graine de la Saône', lecture: true, texte: `Elle est tiède, comme le pétale de Couzon.\nLe Veilleur t’a dit : « Il y a une serre, à la Tête d’Or, où l’on savait encore la planter. »${premiere ? '' : '\nTu connais le chemin, maintenant.'}\n${Q.bits(q.ecl) === 3 ? 'Ta montre a reculé de sept minutes.' : `Il reste ${3 - Q.bits(q.ecl)} éclat${3 - Q.bits(q.ecl) > 1 ? 's' : ''} dans le val.`}`, options: [{ label: 'Repartir à Lyon', action: quitter }], annuler: 'Rester explorer' });
+    const premiere = !q.n; q.n++; q.graine = 1; q.libre = 1; q.e = E.FINIE; garder(); objectif(); ctx.gagnerSucces?.('graine'); audio.reward?.(); ctx.confettis?.(60);
+    ouvrirChoix({ titre: '🌱 La dernière graine de la Saône', lecture: true, texte: `Elle est tiède, comme le pétale de Couzon.\nLe Veilleur t’a dit : « Il y a une serre, à la Tête d’Or, où l’on savait encore la planter. »\n\nEt les zombies de Lyon ? Ils étaient dans ta tête. La nuit, tu ne les verras plus. Les autres joueurs, si : tu les verras tirer dans le vide.\n${premiere ? '' : '\nTu connais le chemin, maintenant.'}\n${Q.bits(q.ecl) === 3 ? 'Ta montre a reculé de sept minutes.' : `Il reste ${3 - Q.bits(q.ecl)} éclat${3 - Q.bits(q.ecl) > 1 ? 's' : ''} dans le val.`}`, options: [{ label: 'Repartir à Lyon', action: quitter }], annuler: 'Rester explorer' });
   }
 
   // ---------- chaque image
@@ -269,13 +274,13 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   function maj(dt, px, py, pz, yaw) {
     if (premier) { premier = false; objectif(); placerPromis(); if (q.e >= E.FUIR && q.e < E.RENDRE) debutFuite(); dit(q.e ? 'Le val t’attendait.' : 'Le val des Veilleurs', 3.5); if (!q.e) setTimeout(() => dit(tactile ? 'Une petite bête te regarde. Suis-la.' : 'Une petite bête te regarde. Suis-la.', 5), 4200); }
     t += dt; x = px; y = py; z = pz; cap = yaw; if (t > finDit) sous.style.opacity = 0; const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 }; bouge = hypot(ax.fwd, ax.strafe) > 0.14 || !!ctx.jumpHeld?.();
-    if (Q.parPosition(q.e, x, z)) { if (q.e === E.ENTRER && q.arme < 2) { /* la plante d'abord */ } else if (q.e === E.PASSE) { if (!ctx.nage?.dessous) etape(E.FUIR); } else etape(q.e === E.ENTRER && q.cri === 7 ? E.GARDIEN : q.e + 1); }
+    if (Q.parPosition(q.e, x, z)) { if (q.e === E.ENTRER && q.arme < 2) { /* la plante d'abord */ } else if (q.e === E.PASSE) { if (!ctx.nage?.dessous) etape(E.FUIR); } else etape(q.e === E.ENTRER && q.cri === 7 ? E.MARCHEURS : q.e + 1); }
     if (q.e === E.PLONGER && ctx.nage?.actif && hypot(x - P.LAC.x, z - P.LAC.z) < P.LAC.rx + 2) etape(E.PASSE);
     if (M.on) chevaucher(dt); if (souffle && (souffle.k += dt / 3.2) >= 1) { const s = souffle; souffle = null; ctx.rideFollow?.(null); ctx.rideTick?.(s.a + 1.2 + O.x, s.h + 0.1, s.b + O.z); }
     for (const b of faune) if (!(M.on && b === promis)) rencontre(b, dt); veillerAntre(dt); if (abs(x) < 80 && z > 90 && z < 215) betes.volRaies(t, 0, 160);
     if (invoque) { const b = invoque, u = 1 - max(0, b.chrono) / 2.4; if (b === gardien) { /* (son chrono avance dans veillerAntre) */ } pacte.visible = true; pacte.position.set(b.x, b.y, b.z); pacte.rotation.y = t * 3; anneaux.forEach((d, p) => { d.position.y = ((u + p / 3) % 1) * 3.2; d.scale.setScalar(1.74 + 0.28 * sin(u * 9 + p)); }); if (b.chrono <= 0) sceller(b); }
     chant.maj(dt, t); lucioles(dt); if (q.e < E.ENTRER && pres() < 7 && (dort ?? -99) < t) { dort = t + 12; dit('La fleur dort, gueule fermée. On dirait qu’elle attend un air.', 4); }
-    plante(dt); ramper(dt); ouvrir(racines, dt, q.e >= E.GARDIEN); ouvrir(ronces, dt, gardien.lie); ouvrir(rideau, dt, q.e >= E.PLONGER);
+    plante(dt); ramper(dt); ouvrir(racines, dt, q.e >= E.MARCHEURS); ouvrir(verrou, dt, q.e >= E.GARDIEN); if (q.e === E.MARCHEURS) marcheurs.scene(dt, t, x, z); ouvrir(ronces, dt, gardien.lie); ouvrir(rideau, dt, q.e >= E.PLONGER);
     // cristaux, graine
     const nAll = cristaux.filter((c) => c.on).length; U.eveil.value += (nAll / 3 * (1 + 0.05 * sin(t * 2)) - U.eveil.value) * min(1, dt * 1.6);
     for (const c of cristaux) { c.eclat = max(0, c.eclat - dt * 0.8); c.g.visible = hypot(c.x - x, c.z - z) < 60; c.m.rotation.y = t * 0.5 + c.i; c.l.quaternion.copy(ctx.camera.quaternion); c.m.material.color.setHex(c.on ? 0xb8fff4 : 0x3b7f8c).multiplyScalar(c.on ? 1 : 0.7 + 0.5 * sin(t * 3 + c.i)); c.l.material.opacity = (c.on ? 0.75 : 0.22 + 0.14 * sin(t * 3 + c.i)) + c.eclat; c.l.scale.setScalar(c.on ? 1.5 + c.eclat * 2 : 0.8); }
@@ -290,7 +295,7 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
     if (promis.lie && !M.on && !iVeil.quoi && dp > 34 && !P.sousVoute(x, z) && z > -90 && !ctx.nage?.actif && !fuite && y < P.sol(x, z) + 1) { if (!iSiffle.ok && (iSiffle.t = (iSiffle.t ?? 0) + dt) > 3) iSiffle.ok = true; } else { iSiffle.ok = false; iSiffle.t = 0; } iSiffle.x = x + O.x; iSiffle.z = z + O.z;
     // projectiles, outil
     for (const s of boules) if (s.k < 1) { s.k = min(1, s.k + dt / s.d); s.o.position.set(...s.a.map((v, i) => v + (s.b[i] - v) * s.k)); if (s.k === 1) { s.o.visible = false; s.f?.(); s.f = null; } }
-    const tient = !M.on && !ctx.nage?.actif && !souffle && (q.arme >= 2 || (q.e === E.ENTRER && pres() < 22) || (q.e === E.CHANTER && chant.pres())); outil.visible = tient && !state.overlayOpen; state.tirAppui = tient ? frapper : null; ctx.foretMains = tient || M.on; ctx.sansArmes = true; arme.visible = q.arme >= 2; baton.visible = !arme.visible; graine.visible = false;
+    const tient = !M.on && !ctx.nage?.actif && !souffle && (q.arme >= 2 || (q.e === E.ENTRER && pres() < 22) || (q.e === E.CHANTER && chant.pres())); outil.visible = tient && !state.overlayOpen; state.tirAppui = tient ? frapper : null; ctx.foretMains = tient || M.on; ctx.sansArmes = true; arme.visible = q.arme >= 2; baton.visible = penche.visible = !arme.visible; main.visible = arme.visible; graine.visible = false;
     if (outil.visible) { const k = max(0, sin(min(1, (t - coup) / 0.3) * PI)), as = ctx.camera.aspect ?? 1.8, m = hypot(ax.fwd, ax.strafe); outil.position.set(min(0.27, 0.15 * as) + 0.006 * cos(t * 5) * m, -0.265 + 0.006 * abs(sin(t * 5)) * m - (q.arme < 2 ? 0.02 : 0), -0.52 + 0.04 * k * (q.arme >= 2 ? 1 : -2)); outil.rotation.set((q.arme >= 2 ? 0.22 : -1.15) * k, 0.06, 0); }
     // plongeon, sons
     if ((ondes -= dt) < 0) ondes = 0; const dedans = P.sousVoute(x, z), riv = z > P.fenteZ(x) ? abs(x - P.riviere(z)) : abs(P.fenteD(x, z)) + 4; let ch = 0; for (const c of decor.cascades) ch = max(ch, 1 - hypot(c[0] - x, c[1] - y, c[2] - z) / (26 + c[3] * 2.4));
@@ -300,9 +305,9 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const _q = new THREE.Quaternion(), _haut = new THREE.Vector3(0, 1, 0);
   function sceller(b) {
     invoque = null; pacte.visible = false; b.lie = true; b.irisDe(0x6afeff); changer(b, 'ami'); audio.reward?.(); navigator.vibrate?.(50);
-    if (b === gardien) { dit('« Je garde la dernière graine de la Saône. Va, je te la confie. »', 5.5); etapeMuette(E.GRAINE); }
+    if (b === gardien) { dit('« Je garde la dernière graine de la Saône. Va, je te la confie. »', 5.5); setTimeout(() => dit('« Les marcheurs de ta ville, c’est toi qui les portes. Laisse-les ici. »', 6), 6200); etapeMuette(E.GRAINE); }
     else if (b === promis) { dit('« Monte. Je connais le bord du monde. »', 4.5); etapeMuette(E.BONDIR); } else { dit('Le pacte est scellé. Il veille sur toi.', 4); repos = t + 1; ctx.requinquer?.(); }
   }
   const etapeMuette = (e) => { if (e <= q.e) return; q.e = e; tEtape = t; garder(); objectif(); audio.reward?.(); };
-  return { maj, frapper, etape, monter, descendre, revenir, monture: M, promis, gardien, faune, cristaux, araignees, allumer, chant, get q() { return q; }, get t() { return t; }, get fuite() { return fuite; }, reprise: () => Q.reprise(q.e), dit };
+  return { maj, frapper, etape, monter, descendre, revenir, monture: M, promis, gardien, faune, cristaux, araignees, allumer, chant, marcheurs, get q() { return q; }, get t() { return t; }, get fuite() { return fuite; }, reprise: () => Q.reprise(q.e), dit };
 }

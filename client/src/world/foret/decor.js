@@ -2,6 +2,7 @@
 // D'après le prototype V12 (PR #163). Tout ce qui se répète est rangé par SECTEURS de 56 m : un maillage instancié
 // par modèle et par secteur, masqué par distance ; la vallée peut grandir sans coûter plus cher à l'image.
 // Repère : local au val (P.sol…) ; le groupe est posé par index.js.
+import { geoQuartz, tailler } from './quartz.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from '../../../../shared/foret-plan.js';
@@ -63,12 +64,13 @@ export function creerDecor(U, { palier, pause }) {
     bois: modele('bois', new THREE.CylinderGeometry(0.76, 1, 1, bas ? 6 : 9, 1, true), { map: ecorce, ombre: true }),
     couronne: modele('couronne', new THREE.IcosahedronGeometry(1, 1), { map: mousse, ombre: true }),
     trait: modele('trait', new THREE.CylinderGeometry(0.65, 1, 1, 5, 1, true), { portee: PRES * 1.6 }),
-    gemme: modele('gemme', new THREE.OctahedronGeometry(), { clair: true, portee: PRES * 1.6 }),
+    gemme: modele('gemme', geoQuartz(), { clair: true, portee: PRES * 1.6 }),
     ombrelle: modele('ombrelle', new THREE.SphereGeometry(1, 10, 5, 0, TAU, 0, PI / 2), { clair: true, map: peauChapeau, portee: PRES * 1.6 }),
     bouquet: modele('bouquet', new THREE.PlaneGeometry(), { map: feuillage, decoupe: true, cle: 'd' }),
     fougere: modele('fougere', new THREE.PlaneGeometry(), { map: fronde, decoupe: true, portee: PRES * 1.15, cle: 'd' }),
     touffe: modele('touffe', new THREE.PlaneGeometry(), { map: herbes, decoupe: true, portee: PRES, cle: 'd' }),
   };
+  tailler(M.gemme.mat);
   const axe = new THREE.Object3D();
   function pose(l, x, y, z, a, b, c, col, q) { axe.position.set(x, y, z); axe.scale.set(a, b, c); if (q) axe.quaternion.copy(q); else axe.rotation.set(0, hasard() * TAU, 0); axe.updateMatrix(); l.items.push(axe.matrix.clone(), col); }
   const _q = new THREE.Quaternion(), _d = new V(), _e = new THREE.Euler();
@@ -207,7 +209,7 @@ export function creerDecor(U, { palier, pause }) {
 
   // ---------- LA GROTTE : cristaux toujours allumés (lueurA), cristaux à réveiller (lueurB), concrétions
   const cristauxA = []; // [x, y, z, couleur]
-  const grappe = (x, z, col, k = 1) => { const y = sol(x, z); for (let j = -1; j <= 1; j++) { const h = (j ? 0.48 : 1) * 1.15 * k; pose(M.gemme, x + j * 0.34 * k, y + h * 0.45, z + 0.25 * j, 0.18 * k, h * 0.66, 0.2 * k, col); } feu(x, y + 0.62 * k, z, col, 2.5 * k); if (z < -106 || P.passeD(x, z).d < 1) cristauxA.push([x, y + 0.8, z, new C(col)]); };
+  const grappe = (x, z, col, k = 1) => { const y = sol(x, z); for (let j = 0; j < 6; j++) { const a = j * 2.4 + x, e = j ? 0.2 + 0.05 * j : 0, h = (j ? 0.66 - 0.07 * j : 1) * 1.15 * k, inc = j ? 0.34 + 0.05 * j : 0.05; _d.set(cos(a) * sin(inc), cos(inc), sin(a) * sin(inc)); pose(M.gemme, x + cos(a) * e * k + _d.x * h * 0.5, y + h * 0.5 * _d.y - 0.06, z + sin(a) * e * k + _d.z * h * 0.5, 0.15 * k * (j ? 0.75 : 1.15), h * 0.62, 0.15 * k * (j ? 0.75 : 1.15), col, _q.setFromUnitVectors(HAUT, _d)); } feu(x, y + 0.62 * k, z, col, 2.5 * k); if (z < -106 || P.passeD(x, z).d < 1) cristauxA.push([x, y + 0.8, z, new C(col)]); };
   for (const [x, z, k] of [[-13, -90, 0.7], [-27, -91, 0.6], [-16, -98, 0.8], [-24, -104, 1], [-17, -112, 1], [-30, -121, 1.1], [-15.5, -127, 1], [-24, -132, 0.9], [-36, -128, 0.8]]) grappe(x, z, 0x66ffe2, k);
   for (const [x, z, k] of [[-69, -124, 0.9], [-75, -125.5, 0.7], [-88, -121, 1], [-92, -143, 1.1], [-107, -119.5, 1], [-111, -144, 1.2], [-101, -146, 0.8]]) grappe(x, z, 0xb07bff, k);
   for (const [x, z, k] of [[-126, -129, 0.9], [-131, -136.5, 0.9]]) grappe(x, z, 0xffcf8a, k);

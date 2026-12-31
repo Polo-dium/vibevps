@@ -38,3 +38,7 @@ test('toute clé gardée par le jeu est classée : au joueur, ou à l’appareil
   voir(new URL('../client/src', import.meta.url).pathname);
   assert.deepEqual([...vus].filter((k) => !APPAREIL.has(k) && !regleDe(k)), []); assert.ok(!duJoueur('vibevps_auth'));
 });
+test('la forêt : la quête la plus avancée gagne, mais une quête refaite l’emporte sur l’ancienne', () => {
+  const R = (a, b) => un('lyon_foret', a, b), fini = JSON.stringify({ e: 13, libre: 1, n: 1, r: 0 }), debut = JSON.stringify({ e: 3, n: 0, r: 0 }), refaite = JSON.stringify({ e: 0, n: 1, r: 1 });
+  assert.equal(R(debut, fini), fini); assert.equal(R(fini, debut), fini); assert.equal(R(fini, refaite), refaite); assert.equal(R(refaite, fini), refaite);
+});

@@ -50,4 +50,15 @@ test('la brume laisse une chance, mais pas de repos', () => {
   let R = Q.BRUME.depart; for (let t = 0; t < 60; t += 0.05) { const d = 20 + Math.min(1, t / 9) * 200; R = Q.avancerBrume(R, 0.05, d, t); if (t < Q.BRUME.sursis) assert.equal(R, Q.BRUME.depart); } assert.ok(R > 150);
   assert.ok(Q.galop(0) > Q.BRUME.vitesse * 1.5); assert.ok(Q.galop(7) > Q.galop(0));
 });
+test('libéré des zombies : seulement quand la quête est finie, et ils reviennent si on la refait', () => {
+  assert.equal(Q.gueri(null), false); assert.equal(Q.gueri(JSON.stringify({ ...Q.neuve(), e: E.PLONGER })), false); assert.equal(Q.gueri(JSON.stringify({ ...Q.neuve(), e: E.FINIE, libre: 1 })), true); assert.equal(Q.gueri(JSON.stringify({ ...Q.neuve(), r: 1 })), false);
+});
 test('les lucioles mènent toujours quelque part', () => { for (const e of [E.BONDIR, E.CHANTER, E.ENTRER, E.PLONGER, E.PASSE, E.FUIR, E.RENDRE]) { const c = Q.cap(e, -40, -60); assert.ok(c && c.every(Number.isFinite), `étape ${e}`); } assert.equal(Q.cap(E.FINIE, 0, 0), null); });
+
+test('araignées et cristaux : géométries saines (ni NaN, ni normale nulle), taille tenue', async () => {
+  const { modeleAraignee } = await import('../client/src/world/foret/araignee.js'), { geoQuartz } = await import('../client/src/world/foret/quartz.js');
+  for (const [g, n] of [[modeleAraignee(false), 5200], [modeleAraignee(true), 6600], [geoQuartz(), 40], [geoQuartz(true), 240]]) {
+    const p = g.attributes.position.array, q = g.attributes.normal.array; assert.ok(p.length / 9 <= n, `${p.length / 9} triangles`); assert.ok(p.every(Number.isFinite));
+    for (let i = 0; i < q.length; i += 3) assert.ok(Math.hypot(q[i], q[i + 1], q[i + 2]) > 0.5);
+  }
+});

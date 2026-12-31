@@ -2,7 +2,7 @@
 // où l'on revient quand on tombe, ce qu'on garde. Le jeu (client/src/world/foret/jeu.js) ne fait que l'appliquer.
 import { DEPART, SEUIL, CLAIRIERE, LAC, PASSE, fenteZ, FENTE, PLANTE, ANTRE, SOURCE, JARDINS } from './foret-plan.js';
 
-export const E = { SUIVRE: 0, PARLER: 1, BONDIR: 2, CHANTER: 3, ENTRER: 4, CRISTAUX: 5, GARDIEN: 6, GRAINE: 7, PLONGER: 8, PASSE: 9, FUIR: 10, RENDRE: 11, FINIE: 12 };
+export const E = { SUIVRE: 0, PARLER: 1, BONDIR: 2, CHANTER: 3, ENTRER: 4, CRISTAUX: 5, MARCHEURS: 6, GARDIEN: 7, GRAINE: 8, PLONGER: 9, PASSE: 10, FUIR: 11, RENDRE: 12, FINIE: 13 };
 export const ACTES = [
   ['La forêt', E.SUIVRE], ['La Fente', E.BONDIR], ['Le cercle qui chante', E.CHANTER], ['La grotte des Échos', E.ENTRER], ['Sous l’eau', E.PLONGER], ['Le retour', E.FUIR],
 ];
@@ -14,6 +14,7 @@ export const TEXTES = [
   ['Trouve le cercle qui chante', 'Quatre pierres levées, à l’est. Écoute leur air, puis rejoue-le.'],
   ['Trouve la grotte des Échos', 'Suis les lucioles, à l’ouest. Une plante aux crocs garde l’entrée : esquive son jet, puis frappe.'],
   ['Réveille les trois cristaux', 'Lève les yeux et tire dessus : la salle s’éclaire, les racines s’écartent.'],
+  ['Avance dans le boyau', 'Le passage continue vers l’ouest. Quelque chose y râle.'],
   ['Tiens-toi devant le gardien', 'Ne tire pas. Ne bouge pas. Attends qu’il te parle.'],
   ['Prends la graine', 'Elle brille au fond de l’antre.'],
   ['Traverse la cascade et plonge', 'Au bout de la langue de pierre, le lac.'],
@@ -22,7 +23,7 @@ export const TEXTES = [
   ['Emporte la graine à Lyon', 'Franchis l’arbre aux lanternes.'],
   ['La forêt te connaît', 'Reviens quand tu veux. Les éclats et les jardins t’attendent encore.'],
 ];
-export const neuve = () => ({ v: 1, e: 0, ecl: 0, plu: 0, arme: 0, cri: 0, graine: 0, n: 0 });
+export const neuve = () => ({ v: 1, e: 0, ecl: 0, plu: 0, arme: 0, cri: 0, graine: 0, n: 0, r: 0, libre: 0 });
 export const lire = (s) => { try { const q = JSON.parse(s); return q?.v === 1 ? { ...neuve(), ...q, e: Math.min(E.FINIE, Math.max(0, q.e | 0)) } : neuve(); } catch { return neuve(); } };
 export const bits = (n) => ((n & 1) + ((n >> 1) & 1) + ((n >> 2) & 1));
 
@@ -33,11 +34,14 @@ export function reprise(e) {
   if (e === E.CHANTER) return { x: -20, z: 8, cap: -0.8 };
   if (e === E.ENTRER) return { x: -24, z: -68, cap: 0 };
   if (e === E.CRISTAUX) return { x: PLANTE.x, z: -112, cap: 0 };
+  if (e === E.MARCHEURS) return { x: -50, z: -135, cap: Math.PI / 2 };
   if (e <= E.PLONGER) return { x: -78, z: -122.5, cap: Math.PI / 2 };
   if (e === E.PASSE) return { x: -137, z: -133, cap: Math.PI / 2 };
   if (e === E.FUIR) return { x: SOURCE.x + 20, z: SOURCE.z + 2, cap: Math.PI };
   return { x: DEPART.x, z: DEPART.z, cap: Math.PI };
 }
+/** LIBÉRÉ DES ZOMBIES : la quête finie, l'invasion de Lyon n'existe plus pour ce joueur (elle était dans sa tête) */
+export const gueri = (s) => lire(s).libre === 1;
 /** étape gardée au passage d'une partie à l'autre : on ne reprend pas au milieu de la fuite, ni sans arme dans la grotte */
 export const gardee = (e) => (e === E.PASSE || e === E.GRAINE ? E.GRAINE : e);
 /** le Veilleur du pacte n'est pas dans la grotte : il attend dehors, puis à la Source */
