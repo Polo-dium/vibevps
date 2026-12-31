@@ -91,7 +91,7 @@ function geometrie() {
 /** porche, loggia et fronton : ce qui n'est pas dans l'image (sol, colonnes, fonds) va dans le Kit `k` */
 export function facadeFourviere(ctx, k, { UW, ST, ST2, LEAD }) {
   // sol du porche, colonnes de granit gris-bleu et chapiteaux évasés
-  const GR = 0x737a86, SP = B + YB; // naissance des arcs
+  const GR = 0x8b919b, SP = B + YB; // naissance des arcs
   k.box('paving', UF - 1.6, UW, -0.5, 0.05, -10, 10, 0xd9d2c2);
   const colonne = (u, v) => {
     k.box('stone', u - 0.85, u + 0.85, 0, 1.35, v - 0.85, v + 0.85, ST2);
@@ -113,11 +113,11 @@ export function facadeFourviere(ctx, k, { UW, ST, ST2, LEAD }) {
   k.add('slate', new THREE.ExtrudeGeometry(s, { depth: 9, bevelEnabled: false }), { u: UF + 0.85, y: B + 7.5, ry: Math.PI / 2, color: LEAD });
   k.solid(UF, UW, SP + 3, B + 0.02, -10, 10); k.solid(UF, UW, B + 4.4, B + 12, -10, 10);
 
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xd9d4ca });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.27, 1.2) }) /* les creux de la photo assombrissent déjà */;
   const M = new THREE.Mesh(geometrie().applyMatrix4(k.basis), mat);
   M.name = 'fourviere-facade'; M.castShadow = M.receiveShadow = true; M.userData.noCull = M.userData.noTile = true; M.visible = false;
   // le relief sculpté du portail, au-dessus de la porte
-  const mp = new THREE.MeshLambertMaterial({ color: 0xcfc8bb });
+  const mp = new THREE.MeshLambertMaterial({ color: new THREE.Color(1.15, 1.12, 1.06) });
   const pg = new THREE.BoxGeometry(0.4, 5.4, 6.4).translate(UW + 0.1, 5.4 + 2.7, 0), uv = pg.attributes.uv; // face −u : l'image
   for (let i = 0; i < uv.count; i++) if (((i / 4) | 0) !== 1) uv.setXY(i, 0.02, 0.98);
   const T = new THREE.Mesh(pg.applyMatrix4(k.basis), mp); T.name = 'fourviere-portail'; T.receiveShadow = true; T.userData.noCull = T.userData.noTile = true; T.visible = false;
