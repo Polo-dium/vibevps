@@ -1273,15 +1273,17 @@ export function carWheelGeometry(type) {
 // lights : 'global' (trafic : phares la nuit), 'off' (voitures garées :
 // éteintes), 'own' (voiture en pièces : allumée par driveFx quand on roule)
 const matCache = new Map();
-export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', roll = false } = {}) {
+// `vitres` (voiture conduite, 31/12/2026) : 1 = tout sauf les vitres, 2 = les vitres seules, transparentes : on voit qui est au volant
+export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', roll = false, vitres = 0, de = null } = {}) {
   const high = detail.high;
   const key = `${high}|${lights}|${roll}`;
   if (!own && matCache.has(key)) return matCache.get(key);
   const m = high
     ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.9 })
     : new THREE.MeshLambertMaterial({ vertexColors: true });
-  const uBrake = { value: 0 };
-  const uLights = lights === 'global' ? carLights : { value: 0 };
+  const uBrake = de?.userData.uBrake ?? { value: 0 };
+  if (vitres === 2) { m.transparent = true; m.depthWrite = false; }
+  const uLights = de?.userData.uLights ?? (lights === 'global' ? carLights : { value: 0 });
   m.userData.uBrake = uBrake;
   m.userData.uLights = uLights;
   if (high) m.defines = { CAR_PBR: '' };
@@ -1744,6 +1746,8 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', 
           }
         }
         #endif`);
+    if (vitres) sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif ( abs( vCarFx - 4.0 ) ${vitres === 1 ? '<' : '>='} 0.5 ) discard;`)
+      .replace('#include <opaque_fragment>', vitres === 1 ? '#include <opaque_fragment>' : '#include <opaque_fragment>\n{ float fV = 1.0 - abs( dot( normalize( vViewPosition ), normalize( vNormal ) ) ); gl_FragColor.a = clamp( 0.3 + 0.7 * fV * fV * fV, 0.0, 0.95 ); }');
     if (high) {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -1764,7 +1768,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', 
           }`);
     }
   };
-  m.customProgramCacheKey = () => `carfx18${high ? 'H' : 'L'}`;
+  m.customProgramCacheKey = () => `carfx18${high ? 'H' : 'L'}${vitres || ''}`;
   if (!own) matCache.set(key, m);
   return m;
 }
@@ -1775,7 +1779,7 @@ export function makeCarMaterial({ own = false, lights = own ? 'own' : 'global', 
 // Un InstancedMesh d'UNE instance porte la teinte comme les autres voitures.
 export function createCarRig(type, paint) {
   const S = carSpec(type);
-  const mat = makeCarMaterial({ own: true });
+  const mat = makeCarMaterial({ own: true, vitres: S.open ? 0 : 1 });
   mat.defines = { ...(mat.defines ?? {}), NO_SNOW: '' }; // on roule : la neige ne tient pas (ni sur les sièges)
   const group = new THREE.Group();
   const sway = new THREE.Group(); // suspension
@@ -1787,6 +1791,10 @@ export function createCarRig(type, paint) {
   body.receiveShadow = true;
   body.frustumCulled = false;
   sway.add(body);
+  if (!S.open) { // les vitres à part, par-dessus : on voit l'habitacle et le conducteur (conducteur.js)
+    const vm = makeCarMaterial({ own: true, vitres: 2, de: mat }); vm.defines = { ...(vm.defines ?? {}), NO_SNOW: '' };
+    const V = new THREE.InstancedMesh(body.geometry, vm, 1); V.setMatrixAt(0, new THREE.Matrix4()); V.setColorAt(0, new THREE.Color(paint)); V.frustumCulled = false; V.renderOrder = 2; V.name = 'vitres'; body.add(V);
+  }
   const wheelGeo = carWheelGeometry(type);
   const wheels = wheelSlots(type).map(([x, y, z], i) => {
     const pivot = new THREE.Group(); // braquage (y)

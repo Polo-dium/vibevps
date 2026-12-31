@@ -172,6 +172,7 @@ export function createDriveFx(ctx, controls, ui) {
       wasDriving.rig?.setBrake(0);
       wasDriving.rig?.setLights(0);
       wasDriving.rig?.setInterieur?.(false);
+      wasDriving.rig?.pilote?.(false);
       beam.visible = false;
       for (let i = 0; i < 4; i++) lever(i);
     }
@@ -263,6 +264,7 @@ export function createDriveFx(ctx, controls, ui) {
     rig.chargerCabine?.();
     rig.setInterieur?.(!v.thirdPerson); // (hypersportive : coque dehors, habitacle dedans)
     if (!v.thirdPerson) rig.tableau?.(dt, v, ctx);
+    if (rig.pilote && (!rig._aBord || rig._tenue !== ctx.tenues?.tenue)) { rig._tenue = ctx.tenues?.tenue; rig.pilote(true, rig._tenue && rig._tenue.id !== 'soldat' ? rig._tenue.avatar : null); } // (toujours quelqu'un au volant, d'où que vienne la voiture)
     rig.animer?.(dt, v); // (Formule 1 : pilote et volant, vus aussi du dehors)
 
     // glisse : traces, fumée, crissement

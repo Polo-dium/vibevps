@@ -51,13 +51,25 @@ export function variantes(objs, vues = new Set()) {
 // une AUTRE variante que l'écran — compiler sans elle ne servait à rien.
 // `souffler` : page cachée derrière un vol — par petits paquets, chacun fini avant le suivant : la carte graphique est la MÊME pour les deux
 // pages, et des centaines de shaders d'un bloc arrêtaient les images du monde visible (boîte noire du 30/12/2026).
-export async function compilerObjets(renderer, objs, camera, scene, maxMs = 30000, cible = null, souffler = null) {
+const pause = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+const nomDe = (o) => o.name || o.material?.name || o.userData?.tileOf?.name || (Array.isArray(o.material) ? o.material[0] : o.material)?.type || o.type;
+/** attend que la carte graphique ait vraiment fini ces programmes (la page cachée est dans son processus : seule elle patiente) */
+async function programmesFinis(renderer, progs) {
+  const gl = renderer.getContext(); if (gl.isContextLost()) return; gl.flush();
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) await attendrePrets(renderer, progs, 15000); else for (const p of progs) if (p.program) gl.getProgramParameter(p.program, gl.LINK_STATUS);
+  const f = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!f) return; gl.flush();
+  for (const t0 = performance.now(); performance.now() - t0 < 15000 && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED;) await pause(8); gl.deleteSync(f);
+}
+export async function compilerObjets(renderer, objs, camera, scene, maxMs = 30000, cible = null, souffler = null, suivi = null) {
   const progs = new Set(); objs = variantes(objs);
   if (souffler) {
-    for (let i = 0; i < objs.length; i += 6) {
-      const prev = renderer.getRenderTarget(); renderer.setRenderTarget(cible);
-      try { compilerLot(renderer, objs.slice(i, i + 6), camera, scene, progs); } finally { renderer.setRenderTarget(prev); }
-      const t0 = performance.now(); await attendrePrets(renderer, progs, 1500); progs.clear(); await souffler(); await new Promise((ok) => { setTimeout(ok, Math.min(250, 12 + (performance.now() - t0) * 0.7)); }); // (puis le tour de l'autre page)
+    // UN programme à la fois, FINI avant le suivant (31/12/2026, boîte noire de Polo : encore 10,3 s figées). Six à la fois, et sans l'extension
+    // KHR_parallel_shader_compile on n'attendait rien du tout : tout s'empilait chez la carte graphique, que le vol partage.
+    for (let i = 0; i < objs.length; i++) {
+      const n0 = renderer.info.programs.length, t0 = performance.now(), prev = renderer.getRenderTarget(); renderer.setRenderTarget(cible);
+      try { compilerLot(renderer, [objs[i]], camera, scene, progs); } finally { renderer.setRenderTarget(prev); }
+      if (renderer.info.programs.length > n0) { await programmesFinis(renderer, progs); const ms = performance.now() - t0; suivi?.(i + 1, objs.length, ms, nomDe(objs[i])); await pause(Math.min(1200, 34 + ms * 1.5)); } // (puis le tour de l'autre page)
+      progs.clear(); await souffler();
     }
     return;
   }
@@ -241,8 +253,9 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
     get prochePret() { return fini || (!!but && !!file && reste === null); },
     // à appeler une fois par image, AVANT le rendu normal
     // presse : quelque chose couvre l'écran (carte d'arrivée) — on prend bien plus de temps par image, personne ne le voit
-    step(pos, presse = false) {
-      viser = presse ? 14 : BUDGET_MS;
+    /** `doux` : page cachée derrière un vol — un seul programme neuf ou une petite tranche par appel (l'appelant attend la carte graphique entre deux) */
+    step(pos, presse = false, doux = false) {
+      viser = presse ? 14 : doux ? 2.5 : BUDGET_MS; if (doux) { combien = Math.min(combien, 4); budget = Math.min(budget, 1.2e6); }
       if (fini) return;
       if (!file) preparer(pos);
       if (!compile) {
@@ -260,8 +273,8 @@ export function createPrechauffeFond({ renderer, scene, camera, cible, loin = nu
           // par petits lots (un seul relevé des lumières par lot, voir
           // compilerLot), tant qu'il reste du temps dans les ~4 ms
           // (et pas plus de quelques programmes NEUFS par image : la carte graphique les fabrique entre deux images, au prix de celles-ci)
-          const n0 = renderer.info.programs.length, trop = presse ? 24 : 3;
-          while (compile.q.length && performance.now() - t0 < (presse ? 10 : 4) && renderer.info.programs.length - n0 < trop) { const lot = compile.q.splice(0, presse ? 24 : 6); compilerLot(renderer, lot, camera, scene, compile.progs); for (const m of lot) compiles.add(cleDe(m)); }
+          const n0 = renderer.info.programs.length, trop = presse ? 24 : doux ? 1 : 3;
+          while (compile.q.length && performance.now() - t0 < (presse ? 10 : 4) && renderer.info.programs.length - n0 < trop) { const lot = compile.q.splice(0, presse ? 24 : doux ? 1 : 6); compilerLot(renderer, lot, camera, scene, compile.progs); for (const m of lot) compiles.add(cleDe(m)); }
         } finally { renderer.setRenderTarget(prev); }
         stats.ms += performance.now() - t0;
         return;

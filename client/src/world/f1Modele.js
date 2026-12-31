@@ -146,8 +146,8 @@ function sansMains(mesh) {
   return manchots.get(src);
 }
 /** pilote assis dans le repère de la caisse → { groupe, maj(dt, angle du volant), tete(visible) } ou null ; `gants` : vraies mains (sa propre voiture) */
-export async function piloteAssis(nom, gants = false) {
-  const a = await buildAvatar(PILOTE_F1[nom]).catch(() => null);
+export async function piloteAssis(nom, gants = false, avatar = null) { // `avatar` : la tenue du joueur, à la place de la combinaison
+  const a = await buildAvatar(avatar ?? PILOTE_F1[nom], { exact: !!avatar }).catch(() => null);
   if (!a) return null;
   const P = gants ? await paireDeGants(nom === 'rouge' ? 'rouge' : 'bleu', PRISE_VOLANT[nom === 'rouge' ? 'rouge' : 'bleu']) : null;
   const g = a.group, plein = P ? sansMains(a.mesh) : a.mesh.geometry; g.scale.setScalar(ECH);
@@ -189,7 +189,6 @@ export function habillerF1(rig) {
   const b0 = rig.setBrake;
   rig.setBrake = (k) => { b0(k); if (feu) feu.material.color.setHex(k ? 0xff2418 : 0x3a0806); };
   rig.setPaint = () => {}; // (la livrée est dans l'image)
-  rig.setInterieur = (on) => { dedans = on; pilote?.tete(!on); };
   rig.habillee = false;
   rig.glaces = () => false;
   // appelé à chaque image de conduite, dedans comme dehors (driveFx.js)
@@ -201,10 +200,13 @@ export function habillerF1(rig) {
     if ((t += dt) > 0.05) { t = 0; ec.peindre({ kmh: Math.round(Math.hypot(v.vx ?? 0, v.vz ?? 0) * 3.6), regime, tr: 4000 + regime * 14500, rapport: vF < -0.4 ? 'R' : Math.abs(vF) < 0.4 && gaz < 0.05 ? 'N' : String(b.rapport) }); }
   };
   /** le pilote monte (true) ou descend (false) */
-  rig.pilote = (on) => {
-    if (on && !pilote && !rig._pil) rig._pil = piloteAssis(nom, true).then((p) => { pilote = p; if (!p) return; p.groupe.visible = rig._aBord; p.tete(!dedans); rig.sway.add(p.groupe); });
-    rig._aBord = on; if (pilote) pilote.groupe.visible = on;
-  };
+  // (31/12/2026) `avatar` : ce que porte le joueur (null : la combinaison de l'écurie, avec le soldat d'office) ; à bord, les gants et les manches de
+  // la combinaison restent : le reste de l'homme ne se voit pas, et ces bras-là ont été taillés pour ce volant
+  const hommes = new Map(); let habit = null;
+  const montrer = () => { for (const [k, p] of hommes) if (p?.groupe) { const la = !!rig._aBord && k === (dedans || !hommes.get(habit)?.groupe ? '' : habit); p.groupe.visible = la; if (la) { pilote = p; p.tete(!dedans); } } };
+  const appeler = (k) => { if (hommes.has(k)) return; hommes.set(k, 0); piloteAssis(nom, k === '', k || null).then((p) => { hommes.set(k, p ?? 1); if (p) rig.sway.add(p.groupe); montrer(); }); };
+  rig.setInterieur = (on) => { if (on === dedans) return; dedans = on; montrer(); };
+  rig.pilote = (on, avatar = habit) => { rig._aBord = on; habit = avatar || ''; if (on) { appeler(''); if (habit) appeler(habit); } montrer(); };
   rig.pret = Promise.all([chargerF1(nom), chargerF1('pieces', 3)]).then(([M, P]) => {
     if (!M?.caisse || !P?.volant) return false;
     if (nom === 'rouge') ebarber(M.caisse);

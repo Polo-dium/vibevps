@@ -273,14 +273,14 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
     for (const o of hidden) o.visible = false;
     // CARRÉ PAR CARRÉ (27/12/2026) : ce qui est loin du joueur est rendu à la mémoire aussitôt (`liberer`, render/carres.js)
     const carres = liberer ? scene.children.filter((o) => o.visible && (o.userData.tileOf || o.userData.cityTile)) : []; if (!carres.length) N = 1;
-    const autres = N > 1 && k ? scene.children.filter((o) => o.visible && !o.isLight && !o.userData.tileOf && !o.userData.cityTile) : [], rang = (o) => (o.userData.rangHauteur ??= numero++) % N;
-    for (const o of autres) o.visible = false; if (N > 1) for (const o of carres) o.visible = rang(o) === k;
+    const autres = N > 1 ? scene.children.filter((o) => o.visible && !o.isLight && !o.userData.tileOf && !o.userData.cityTile) : [], rang = (o) => (o.userData.rangHauteur ??= numero++) % N;
+    for (const o of autres) o.visible = rang(o) === k; if (N > 1) for (const o of carres) o.visible = rang(o) === k;
     aPart(() => { renderer.setRenderTarget(rtRaw); renderer.autoClear = k === 0; renderer.render(scene, cam); stats.calls += renderer.info.render.calls; stats.tris += renderer.info.render.triangles; });
     for (const o of carres) { if (o.visible && liberer(o)) { o.geometry.dispose(); stats.liberes = (stats.liberes ?? 0) + 1; } o.visible = true; }
     for (const o of autres) o.visible = true; for (const o of hidden) o.visible = true; for (const u of undo.reverse()) u?.();
     return N;
   }
-  let numero = 0, gen = null; const cadence = creerCadence(renderer, { repos: 1, repit: 60 });
+  let numero = 0, gen = null, fenetre = false; const cadence = creerCadence(renderer, { repos: 1, repit: 60 });
   function terminer(rtRaw, t0) { aPart(() => {
     renderer.setRenderTarget(rtRaw);
     // HOUPPIERS : les arbres sont des instances (hors du rendu ci-dessus) —
@@ -372,11 +372,13 @@ export function createCityShadows(ctx, { renderer, scene, size = 4096, reach = 6
       AO.x = ao;
       if (!ready) {
         if (lent?.()) { // (page cachée derrière une autre, ou en vol : un passage à la fois, le suivant quand la carte graphique a fini et s'est reposée)
-          gen ??= releverHauteurs(28); if (!cadence.libre()) return; if (!gen.next().done) { cadence.pose(); return; } gen = null;
+          // (31/12/2026 : le premier passage portait tout ce qui n'est pas un carré, et la première cuisson partait d'un bloc : 3,4 s figées)
+          gen ??= (function* () { yield* releverHauteurs(64); setDir(d); startWindow(pos); const h = Math.ceil((2 * half) / 32); for (let b = 0; b < 32; b++) { bake(wu, wv + b * h, wu + 2 * half, wv + (b + 1) * h, true); yield; } fenetre = true; })();
+          if (!cadence.libre()) return; if (!gen.next().done) { cadence.pose(); return; } gen = null;
         } else { if (gen) { while (!gen.next().done); gen = null; } else for (const _ of releverHauteurs(6)); }
         setDir(d);
-        startWindow(pos);
-        bake(wu, wv, wu + 2 * half, wv + 2 * half, true);
+        if (!fenetre) { startWindow(pos); bake(wu, wv, wu + 2 * half, wv + 2 * half, true); }
+        fenetre = false;
         MAP.value = rtS.texture;
         ready = true;
       } else if (k > 0.01 && vol.h < 700) { // (d'avion, plus haut, la vraie ville n'est plus dessinée)

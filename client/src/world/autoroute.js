@@ -15,7 +15,7 @@ import { poserPanneaux } from './autoroutePanneaux.js';
 const DEVANT = { bas: 3, moyen: 5, eleve: 8 }, DERRIERE = { bas: 1, moyen: 2, eleve: 2 };
 const ouvrir = async (o) => new Uint8Array(await new Response(new Blob([o]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 const VERSION = 1; // des données : +1 quand client/public/autoroute change (les navigateurs les gardent un an)
-const ENTREE = 4448; // m depuis Bellecour
+const ENTREE = 4448, ENTREE_XZ = [2367, -3067]; // m depuis Bellecour ; où c'est en ville (entreeAutoroute.js)
 const W = [0, 0.045, 0.11, 0.2, 0.3, 0.42, 0.57, 0.77, 1]; // colonnes du talus, en part de ce qui reste après l'accotement
 
 export function createAutoroute(ctx, { renderer, scene, camera, controls, qualite }) {
@@ -146,9 +146,12 @@ export function createAutoroute(ctx, { renderer, scene, camera, controls, qualit
   }
 
   // ---------- chaque image
-  const arbres = creerArbres(ctx, { G, mettre, renderer, palier }), etalons = { bas: 1.2, moyen: 2.5, eleve: 3 }; let chantier = null, tri = 0, Q = {}; A.arbres = arbres;
+  const arbres = creerArbres(ctx, { G, mettre, renderer, palier }), etalons = { bas: 1.2, moyen: 2.5, eleve: 3 }; let chantier = null, tri = 0, guet = 3, Q = {}; A.arbres = arbres;
   ctx.updatables.push((dt) => {
     const pj = controls.position, ailleurs = ctx.inHiFi || ctx.dansCoco || ctx.inPocket?.(pj.x, pj.z);
+    // À LYON, EN APPROCHANT (31/12/2026, Polo, en F1 : « on continue, mais on peut pas ») : seule la course contre la montre la demandait ;
+    // qui venait en balade roulait sur la route du décor et butait sur le bord de la carte
+    if (A.etat === 'repos' && monde === 'lyon' && !ailleurs && (guet -= dt) <= 0) { guet = 0.5; const g = ctx.guide?.active; if (Math.hypot(pj.x - ENTREE_XZ[0], pj.z - ENTREE_XZ[1]) < 2400 || (g && Math.hypot(g.x - ENTREE_XZ[0], g.z - ENTREE_XZ[1]) < 700)) A.charger(); }
     if (A.etat !== 'pret') return; const o = ailleurs ? null : projeter(pj.x, pj.z, Q), sur = !!o && o.s >= A.debut - 30 && Math.abs(o.d) < o.p.de + 5;
     A.sur = sur; A.proche = sur || (!ailleurs && !!o); if (o) { A.s = o.s; A.d = o.d; A.ici = o.p; }
     if (sur) { const c = T.chaussee(o.d, o.p); A.sousTerre = T.tunnel(o.s) && pj.y < c + 6.4 && T.tube(o.d, o.p) !== 0; } else A.sousTerre = false;

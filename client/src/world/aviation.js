@@ -740,7 +740,7 @@ export function makeFlyablePlane(ctx, px, pz, ry, color, { jet = false, helico =
           ctx.notify?.('🎓 Le Rafale ne se prête pas aux débutants : décolle d’abord un avion à hélice pour obtenir ton brevet de pilote.');
           return;
         }
-        driving = true; car.groupe = group; if (helico) ctx.monAppareil = { groupe: group, vjet: police ? 3 : 2 }; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
+        driving = true; car.groupe = group; group.userData.mien = true; if (helico) ctx.monAppareil = { groupe: group, vjet: police ? 3 : 2 }; if (sol != null) { gate.y0 = -1e9; gate.y1 = 1e9; }
         ctx.colliders.remove?.(box);
         // Éjection d'urgence (avion criblé en dogfight) : main.js appelle
         // ce hook, qui rejoue exactement le saut en plein vol.

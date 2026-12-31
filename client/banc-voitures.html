@@ -72,7 +72,13 @@ CAR_TYPES.forEach((t, i) => {
     if (NUIT) rig.setLights(1);
     scene.add(rig.group);
     rig.setInterieur?.(P.has('dedans'));
-    if (rig.pret) { (window.rigs ??= {})[t] = rig; window.attente = Promise.all([window.attente, rig.pret.then(() => rig.chargerCabine())]); } // (modèles venus d'un fichier)
+    if (P.get('conducteur')) { // ?conducteur=garde_royal : ce personnage au volant (world/conducteur.js, f1Modele.js)
+      const A = P.get('conducteur'), ms = (n) => new Promise((ok) => setTimeout(ok, n)); (window.gens ??= []).push((async () => {
+        if (t === 'f1') { await rig.pret; rig.pilote(true, A === 'combinaison' ? null : A); for (let k = 0; k < 80; k++) { rig.animer(0.03, { speed: 0, steer: 0.2 }); await ms(50); } return; }
+        const { asseoirConducteur } = await import('/src/world/conducteur.js'); if (rig.pret) await rig.pret; const C = await asseoirConducteur(rig.sway, rig.oeil ?? carEye(t), A, { volant: rig.volant }); for (let k = 0; k < 4; k++) C.maj(0.03, 0.2);
+      })().catch((e) => { throw e; })); window.attente = Promise.all([window.attente, window.gens.at(-1)]);
+    }
+    if (rig.pret) { (window.rigs ??= {})[t] = rig; window.attente = Promise.all([window.attente, rig.pret.then(() => rig.chargerCabine?.())]); } // (modèles venus d'un fichier)
     return;
   }
   const im = new THREE.InstancedMesh(geoOf(t), mat, 1);
