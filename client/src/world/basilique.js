@@ -26,7 +26,7 @@ import { facadeFourviere, beffroi } from './facadeFourviere.js';
 const ST = 0xf3efe5;   // pierre blanche (Villebois)
 const ST2 = 0xe2dac8;  // moulures, socles, un ton dessous
 const LEAD = 0x5d6772; // plomb / ardoise
-const const DARK = 0x2b2c34; // baies profondes
+const DARK = 0x2b2c34; // baies profondes
 const MARBLE = 0xe8e2d5;
 const MOSAIC = 0x2c3a68; // voûtes à fond bleu
 
