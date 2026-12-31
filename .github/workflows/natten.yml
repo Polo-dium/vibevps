@@ -1,0 +1,27 @@
+# L'extension la plus longue à compiler du moteur image vers 3D, seule, pour une génération de cartes (un code 8.6 tourne
+# aussi sur les cartes 8.9). Publiée sur la branche `image3d-natten`.
+name: Moteur 3D, extension longue
+on:
+  push:
+    branches: [claude/image-3d-natten]
+permissions:
+  contents: write
+jobs:
+  natten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Place sur le disque
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost; mkdir -p out; nproc
+      - name: Compiler
+        run: |
+          docker run --rm -v $PWD/out:/out pytorch/pytorch:2.6.0-cuda12.4-cudnn9-devel bash -euxc "
+            export TORCH_CUDA_ARCH_LIST=8.6 NATTEN_CUDA_ARCH=8.6 NATTEN_WITH_CUDA=1 NATTEN_N_WORKERS=4 CMAKE_BUILD_PARALLEL_LEVEL=4 MAX_JOBS=4
+            apt-get update -q; apt-get install -y -q git ninja-build g++ > /dev/null
+            pip install -q 'setuptools>=77' wheel ninja
+            pip wheel -v --no-build-isolation --no-deps -w /out natten==0.21.0"
+      - name: Publier
+        run: |
+          sudo chown -R $USER out; cd out; sha256sum *.whl > SHA256SUMS; git init -q -b image3d-natten; git add -A
+          git -c user.name=moteur -c user.email=moteur@users.noreply.github.com commit -qm "natten 0.21.0"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" image3d-natten
