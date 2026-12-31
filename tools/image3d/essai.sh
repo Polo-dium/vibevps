@@ -16,6 +16,9 @@ tr.driver.set_active(Pilote())
 import torch
 torch.cuda.get_device_name = lambda *a: 'NVIDIA GeForce RTX 4090'
 torch.cuda.is_available = lambda: True
+from types import SimpleNamespace as N
+torch.cuda.get_device_capability = lambda *a: (8, 9); torch.cuda.current_device = lambda: 0; torch.cuda.device_count = lambda: 1
+torch.cuda.get_device_properties = lambda *a: N(name='NVIDIA GeForce RTX 4090', major=8, minor=9, total_memory=24 << 30, multi_processor_count=128)
 import cumesh, flex_gemm, o_voxel, natten, trimesh
 print('cartes compilées', torch.cuda.get_arch_list(), 'cuda', torch.version.cuda)
 import inference
