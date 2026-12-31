@@ -1,6 +1,6 @@
 # Fourvière : photos libres (Wikimedia Commons)
 
-Domaine public ou CC0 seulement (le jeu sera vendu). Trouvées par `tools/photos/monuments.py` (branche `claude/photos-monuments`).
+Domaine public ou CC0 seulement (le jeu sera vendu). Trouvées par `tools/photos/monuments.py`.
 
 - Façade, haut (`11.jpg`) : Vassil, Public domain, <https://commons.wikimedia.org/wiki/File:ND_de_Fourvi%C3%A8re_Lyon_250709_07.jpg>
 - Façade, arcs du sud (`8.jpg`) : Vassil, Public domain, <https://commons.wikimedia.org/wiki/File:ND_de_Fourvi%C3%A8re_Lyon_250709_08.jpg>
