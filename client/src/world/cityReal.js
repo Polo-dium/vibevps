@@ -82,6 +82,7 @@ import { choisirBoutiques, decouper, morceaux } from './boutiquesPlan.js';
 import { DEVANTURES } from './vitrinesPeintes.js';
 import { frontsBouchon, markBouchon, solBouchon } from './restoBouchon.js';
 import { marquerSaintPaul } from './saintPaul.js';
+import { planFoy } from './maisonSteFoy.js';
 import { HAUT as HAUT_CANUT, frontsCanut, markCanut, solCanut } from './canutAtelier.js';
 import { buildAteliersEclaires } from './canutsVille.js';
 import { createParkedCars } from './parked.js';
@@ -1451,6 +1452,7 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
     ctx.terrainMeshHeight = (x, z) => theatre.meshGround(x, z, ctx.terrainHeight(x, z));
     ctx.theatre = theatre;
     EXTRA_RECTS.push(theatre.rect);
+    ctx.foy = full ? planFoy() : null; // la maison de la Grande Rue, à Sainte-Foy (maisonSteFoy.js)
     ctx.saintPaul = full ? marquerSaintPaul(data) : null; // gare et maison de 1516 (saintPaul.js) : le sol passe sous le hall
     ctx.solNaturelSP = ctx.terrainHeight;
     await pause('Le relief des collines…', 75);
@@ -4909,6 +4911,7 @@ export function buildGreenery(ctx, data, rand, full = false) {
       let x = L.x[i], z = L.z[i];
       const h = L.h[i];
       if (h < 4) { non('petit'); continue; }
+      if (ctx.foy?.sansArbre(x, z)) { non('maison'); continue; } // (Sainte-Foy : ces cimes sont des toits, le jardin est planté à la main)
       if (dessine(x, z)) { non('dessine'); continue; }
       if (mouille(x, z)) { non('eau'); continue; }
       const surB = surPlace(x, z);

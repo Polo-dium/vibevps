@@ -115,7 +115,7 @@ function planGare(G) {
 
 // ---------------------------------------------------------------- lumière de nuit
 // lampes : [x, y, z (monde), portée, r, g, b, x, y, z (visée) ou rien] ; terme émissif, éteint le jour
-function eclairer(mat, lampes, U, cle) {
+export function eclairer(mat, lampes, U, cle) {
   const n = lampes.length, P = lampes.map((l) => new THREE.Vector4(l[0], l[1], l[2], l[3])), C = lampes.map((l) => new THREE.Vector3(l[4], l[5], l[6]));
   const D = lampes.map((l) => { if (l.length < 10) return new THREE.Vector4(0, 0, 0, -2); const d = new THREE.Vector3(l[7] - l[0], l[8] - l[1], l[9] - l[2]).normalize(); return new THREE.Vector4(d.x, d.y, d.z, l[10] ?? 0.6); });
   const prev = mat.userData.shaderPatch;

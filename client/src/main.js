@@ -89,6 +89,7 @@ import { buildBoutiques } from './world/boutiques.js';
 import { createInstrument } from './ui/instrument.js';
 import { createGuitareTenue } from './world/guitareTenue.js';
 import { buildSaintPaulPlace } from './world/saintPaul.js';
+import { buildMaisonSteFoy } from './world/maisonSteFoy.js';
 import { buildAtelierCanut } from './world/canutAtelier.js';
 import { createTissage } from './ui/tissage.js';
 import { createCristaux } from './ui/cristaux.js';
@@ -2118,6 +2119,7 @@ async function boot() {
     if (ctx.boutiques) buildBoutiques(ctx, { notify: (m, ms) => ui.toast(m, ms) }); // friperie, Wagdo, coutellerie, luthier
     if (!ctx.resto) buildBouchon(ctx, o);
     try { ctx.saintPaulPlace = buildSaintPaulPlace(ctx, o); } catch (e) { console.warn('Saint-Paul :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } // la gare et la maison de 1516
+    try { ctx.maisonFoy = buildMaisonSteFoy(ctx); } catch (e) { console.warn('Sainte-Foy :', e); (ctx.erreursDecor ??= []).push(String(e?.stack ?? e)); } // la maison de la Grande Rue et son jardin
     try { // rue Dumenge ; puis le jeu du métier (ui/tissage.js)
       ctx.canut = buildAtelierCanut(ctx, o);
       createTissage(ctx, { apiFetch, notify: ui.toast, setXp: (xp) => { ui.setXp(xp); progress.refresh(); } });
@@ -2158,8 +2160,8 @@ async function boot() {
     const lawnMeshes = [], skipMeshes = [];
     scene.traverse((o) => {
       if (!o.isMesh) return;
-      if (o.name === 'pelouse-bellecour' || o.name === 'places-pelouses') lawnMeshes.push(o);
-      else if (o.name === 'allee-bellecour') skipMeshes.push(o);
+      if (o.name === 'pelouse-bellecour' || o.name === 'places-pelouses' || o.name === 'pelouse-foy') lawnMeshes.push(o);
+      else if (o.name === 'allee-bellecour' || o.name === 'allee-foy') skipMeshes.push(o);
     });
     const grass = buildGrass(ctx, scene, { detail: quality.level, lawnMeshes, skipMeshes });
     if (grass) {
