@@ -1,3 +1,5 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { garder, reessayer } from '../render/reessai.js';
 import { passe } from '../render/freeze.js';
 import * as THREE from 'three';
 import { osProches } from '../render/ossature.js';
@@ -59,7 +61,8 @@ export function avatarFor(pseudo) {
 }
 
 let loaderP = null;
-const getLoader = () => (loaderP ??= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader()));
+const getLoader = () => (loaderP ??= Promise.resolve(new GLTFLoader())); // (dans le paquet principal : un morceau de code à part pouvait manquer pendant une mise à jour)
+const lire = (url) => reessayer(() => getLoader().then((l) => l.loadAsync(url)));
 const models = new Map(); // nom → Promise<{ scene }>
 const anims = new Map(); // 'f' | 'm' → Promise<AnimationClip[]>
 
@@ -184,8 +187,7 @@ function ganter(scene, os = /Hand|Finger/i, teinte = GANT) {
 }
 
 function loadModel(name) {
-  if (!models.has(name)) {
-    models.set(name, getLoader().then((l) => l.loadAsync(`/avatars/${name}.glb`)).then((g) => {
+  garder(models, name, () => lire(`/avatars/${name}.glb`).then((g) => {
       // Matériaux plus légers hors palier Élevé (Lambert, comme le décor)
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
@@ -205,15 +207,11 @@ function loadModel(name) {
       if (PLAYER_CAST.includes(name) && name !== 'soldat') { try { ganter(g.scene); } catch { /* mains nues : sans gravité */ } }
       return g;
     }));
-  }
   return models.get(name);
 }
 
 function loadAnims(sex) {
-  if (!anims.has(sex)) {
-    anims.set(sex, getLoader().then((l) => l.loadAsync(`/avatars/anim_${sex}.glb`)).then((g) => g.animations));
-  }
-  return anims.get(sex);
+  return garder(anims, sex, () => lire(`/avatars/anim_${sex}.glb`).then((g) => g.animations));
 }
 
 // VIE DES RUES (21/12/2026) : clips en plus (téléphone, SMS, écoute, rire,
@@ -224,7 +222,7 @@ function loadAnims(sex) {
 const vie = new Map(), viePret = {};
 function loadVie(sex) {
   if (!vie.has(sex)) {
-    vie.set(sex, getLoader().then((l) => l.loadAsync(`/avatars/vie_${sex}.glb`)).then((g) => {
+    vie.set(sex, lire(`/avatars/vie_${sex}.glb`).then((g) => {
       const m = {};
       for (const c of g.animations) m[c.name] = c;
       viePret[sex] = m;
@@ -238,7 +236,7 @@ function loadVie(sex) {
 const emo = new Map(), emoPret = {};
 function loadEmo(sex) {
   if (!emo.has(sex)) {
-    emo.set(sex, getLoader().then((l) => l.loadAsync(`/avatars/emo_${sex}.glb`)).then((g) => {
+    emo.set(sex, lire(`/avatars/emo_${sex}.glb`).then((g) => {
       emoPret[sex] = Object.fromEntries(g.animations.map((c) => [c.name, c]));
     }).catch((err) => { console.warn('Emotes indisponibles :', err?.message ?? err); emoPret[sex] = {}; }));
   }

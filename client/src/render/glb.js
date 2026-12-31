@@ -1,11 +1,13 @@
 // Modèles venus d'un fichier (voitures, avions) : lecteur chargé à la demande, une fois,
 // et réparation des sommets que l'allègement a laissés sans normale.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { reessayer } from './reessai.js';
 
 let chargeur = null;
-const outil = () => (chargeur ??= Promise.all([
-  import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js'),
-]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)));
+const outil = () => (chargeur ??= Promise.resolve(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)));
+const lire = (url) => reessayer(async () => (await outil()).loadAsync(url)); // (un fichier raté pendant une mise à jour est redemandé)
 
 // quelques sommets du modèle allégé ont une normale ou une tangente NULLE :
 // normalisée par la carte graphique, elle donne un pixel invalide que le bloom
@@ -33,13 +35,13 @@ export function reparer(geo) {
 
 /** fichier → scène du modèle (os compris) */
 export async function chargerScene(url) {
-  const g = await (await outil()).loadAsync(url);
+  const g = await lire(url);
   g.scene.traverse((o) => { if (o.isMesh) reparer(o.geometry); });
   return g.scene;
 }
 /** fichier → { nom : maillage } */
 export async function chargerGlb(url) {
-  const g = await (await outil()).loadAsync(url), m = {};
+  const g = await lire(url), m = {};
   g.scene.traverse((o) => { if (o.isMesh) { reparer(o.geometry); m[o.name] = o; } });
   return m;
 }

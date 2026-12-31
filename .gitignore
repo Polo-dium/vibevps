@@ -1,5 +1,7 @@
 node_modules/
 client/dist/
+client/dist-neuf/
+client/dist-vieux/
 server/data/
 .env
 *.log
