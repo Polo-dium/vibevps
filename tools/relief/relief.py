@@ -7,7 +7,7 @@ src, out = Path(sys.argv[1]), Path(sys.argv[2]); out.mkdir(parents=True, exist_o
 from huggingface_hub import HfApi
 def modele():
     a = HfApi()
-    for r in ('Ruicheng/moge-2-vitl-normal', 'Ruicheng/moge-2-vitb-normal', 'Ruicheng/moge-2-vitl'):
+    for r in ('microsoft/moge-2-vitl-normal', 'Ruicheng/moge-2-vitl-normal', 'Ruicheng/moge-2-vitb-normal', 'Ruicheng/moge-2-vitl'):
         try:
             c = [x.commit_id for x in a.list_repo_commits(r)]; print(r, [(f.rfilename, f.size) for f in a.model_info(r, files_metadata=True).siblings], len(c), 'versions')
         except Exception as e: print(r, e); continue
