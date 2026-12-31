@@ -10,7 +10,7 @@ import { ANNEAU } from './couteaux.js';
 //   main   [geste, dose] : de la prise vers 'ouverte' ou 'index' (mains.js)
 //   index  dose : la lame quitte la paume et tourne autour de l'index ; phi = angle
 //   vol    dose : elle est en l'air ; h = hauteur (m), phi = angle
-//   retour angle autour de la paume (prise inversée)
+//   retour prise inversée : angle du manche autour de la paume, fait en l'air (h)
 //   theta, psi  papillon : lame et second manche (couteaux.js)
 const TAU = Math.PI * 2;
 const borne = (x) => Math.max(0, Math.min(1, x));
@@ -38,7 +38,7 @@ export const TOURS = {
   couteau: {
     index: { d: 1.9, sons: [0.2, 0.36, 0.52, 0.68], f(u, P) { const e = fenetre(0, 0.17, 0.83, 1, u); P.r[0] = 1.3 * e; P.r[1] = 0.12 * e; P.p[0] = -0.03 * e; P.p[1] = 0.03 * e + 0.008 * Math.sin(u * TAU * 3) * e; P.main = ['index', fenetre(0.07, 0.19, 0.8, 0.92, u)]; P.index = fenetre(0.1, 0.22, 0.78, 0.9, u); P.phi = -TAU * 3 * elan(0.14, 0.88, u); } },
     lance: { d: 1.35, sons: [0.28, 0.5], f: lancer(2) },
-    inverse: { d: 2.1, sons: [0.14, 0.72], f(u, P) { const e = fenetre(0, 0.2, 0.8, 1, u); P.r[0] = 0.7 * e; P.r[2] = -0.5 * e; P.p[1] = 0.03 * e; P.main = ['ouverte', 0.85 * (fenetre(0.1, 0.2, 0.3, 0.4, u) + fenetre(0.62, 0.7, 0.8, 0.9, u))]; P.retour = Math.PI * (elan(0.14, 0.38, u) + elan(0.64, 0.88, u)); P.p[2] = -0.05 * fenetre(0.42, 0.48, 0.5, 0.58, u); } },
+    inverse: { d: 2.1, sons: [0.14, 0.72], f(u, P) { const e = fenetre(0, 0.2, 0.8, 1, u); P.r[0] = 0.7 * e; P.r[2] = -0.5 * e; P.p[1] = 0.03 * e; P.main = ['ouverte', fenetre(0.12, 0.17, 0.32, 0.38, u) + fenetre(0.62, 0.67, 0.82, 0.88, u)]; const a = borne((u - 0.15) / 0.23), b = borne((u - 0.65) / 0.23); P.h = 0.21 * 4 * (a * (1 - a) + b * (1 - b)); P.retour = Math.PI * (elan(0.17, 0.36, u) - elan(0.67, 0.86, u)); P.p[1] -= 0.04 * (fenetre(0.07, 0.13, 0.14, 0.2, u) + fenetre(0.35, 0.39, 0.4, 0.47, u) + fenetre(0.57, 0.63, 0.64, 0.7, u) + fenetre(0.85, 0.89, 0.9, 0.97, u)); } },
   },
   papillon: {
     ouvre: { d: 0.75, hors: true, sons: [0.3, 0.72], f(u, P) { poignet(P, u, 0.8); claque(0.05, 0.75, -1, u, P); if (u < 0.05) P.psi = P.theta = Math.PI; } },
@@ -113,8 +113,9 @@ export function createJeu({ son } = {}) {
     if (!P) return;
     const L = pv.userData.lame, H = L.userData.home;
     pv.updateWorldMatrix(true, false); _inv.copy(pv.matrixWorld).invert();
-    if (P.retour) { // autour de la paume : la lame passe du pouce au petit doigt
-      _q.setFromAxisAngle(_d.set(0.45, 0.89, 0).normalize(), P.retour * K); L.position.applyQuaternion(_q); L.quaternion.premultiply(_q);
+    if (P.retour) { // la prise s'inverse EN L'AIR, main ouverte (31/12/2026, Polo : « le manche traverse complètement la main ») : lancé d'un demi-tour, rattrapé pointe vers soi
+      _q.setFromAxisAngle(_d.set(1, 0, 0), P.retour * K); L.position.applyQuaternion(_q); L.quaternion.premultiply(_q);
+      _q2.copy(pv.getWorldQuaternion(_q2)).invert(); _y.set(0, P.h, 0).applyQuaternion(_q2); L.position.addScaledVector(_y, K);
     }
     if (P.vol) { // en l'air : elle tourne autour de son milieu, au-dessus de la main
       _q.setFromAxisAngle(_x.set(1, 0, 0), P.phi); _c.set(0, 0, -0.075); L.position.sub(_c).applyQuaternion(_q).add(_c); L.quaternion.premultiply(_q);

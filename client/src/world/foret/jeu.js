@@ -29,6 +29,9 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   // ---------- sous-titres (film) et objectif
   const css = document.createElement('style');
   css.textContent = `#foret-dit{position:fixed;left:50%;bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));transform:translateX(-50%);max-width:min(620px,74vw);text-align:center;font:600 17px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 14px #000;pointer-events:none;z-index:22;opacity:0;transition:opacity .35s}
+#foret-cap{position:fixed;left:50%;top:max(58px,calc(env(safe-area-inset-top) + 52px));transform:translateX(-50%);display:flex;align-items:center;gap:7px;padding:3px 11px 3px 8px;border-radius:14px;background:rgba(6,18,20,.42);color:#ffe3a1;font:700 14px/1.3 system-ui,sans-serif;pointer-events:none;z-index:21;opacity:0;transition:opacity .3s}#foret-cap i{font-style:normal;font-size:15px;line-height:1;display:inline-block}
+#foret-air{position:fixed;left:50%;bottom:max(46px,calc(env(safe-area-inset-bottom) + 40px));transform:translateX(-50%);display:none;gap:9px;pointer-events:none;z-index:21}#foret-air.v{display:flex}#foret-air i{width:46px;height:46px;border-radius:12px;border:2px solid #ffffff40;background:#04100ecc;color:#ffffff70;font:700 22px/44px system-ui,sans-serif;text-align:center;font-style:normal;display:flex;align-items:center;justify-content:center}#foret-air i img{width:40px;height:40px;filter:drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 1px var(--c))}#foret-air i.l{border-color:#ffe3a1;box-shadow:0 0 12px #ffe3a1aa}#foret-air i.ok{border-color:#7dffb0;background:#0d3a24cc}
+#foret-coince{position:fixed;left:50%;top:max(96px,calc(env(safe-area-inset-top) + 90px));transform:translateX(-50%);display:none;padding:9px 16px;border:0;border-radius:18px;background:#ffe3a1;color:#1a1a12;font:700 14px system-ui,sans-serif;z-index:23}
 #foret-dit.v{color:#ffd9a0;font-style:italic}#foret-voile{position:fixed;inset:0;background:#dfeef0;opacity:0;pointer-events:none;z-index:30;transition:opacity .5s}`;
   document.head.append(css); const sous = document.createElement('div'); sous.id = 'foret-dit'; const voile = document.createElement('div'); voile.id = 'foret-voile'; document.body.append(sous, voile);
   let finDit = 0; const dit = (s, d = 3.4, voix = s.startsWith('«')) => { sous.textContent = s; sous.className = voix ? 'v' : ''; sous.style.opacity = 1; finDit = t + d; };
@@ -51,7 +54,15 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const faune = []; const bete = (x0, z0, douce) => { const p = { x: x0, z: z0 }; separer(p, 1.4); const b = betes.creer(p.x, p.z, douce); faune.push(b); return b; };
   const guide = bete(...P.OREILLES[0], true); for (const o of P.OREILLES.slice(1)) bete(...o, true);
   const promis = bete(...P.VEILLEURS[0], false); for (const v of P.VEILLEURS.slice(1)) bete(...v, false);
-  const gardien = betes.creer(P.ANTRE.x, P.ANTRE.z, false); gardien.irisDe(0xff1717); const chair = []; gardien.racine.traverse((m) => { if (m.isMesh && !m.parent.userData.oeil) chair.push(m); }); gardien.racine.scale.setScalar(1.3);
+  const gardien = betes.creer(P.ANTRE.x, P.ANTRE.z, false); gardien.irisDe(0xfff3c4); const chair = []; gardien.racine.traverse((m) => { if (m.isMesh && !m.parent.userData.oeil) chair.push(m); }); gardien.racine.scale.setScalar(1.85);
+  // (31/12/2026, Polo : « les yeux apparaissent, et vu qu'on l'a déjà [monté], ça casse la surprise ») : ce n'est plus la même
+  // bête en rouge. Un ancêtre blanc comme l'os, énorme, des cristaux plein l'échine ; et avant lui, le noir ouvre des yeux PARTOUT.
+  { const os = new Map(); for (const m of chair) { if (m === gardien.ombre || m.material.isMeshBasicMaterial) continue; let k = os.get(m.material); if (!k) { k = m.material.clone(); const o = m.material, p = o.userData.shaderPatch ?? o.onBeforeCompile; k.onBeforeCompile = (sh, r) => { p?.(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ float gr = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(0.16, 0.15, 0.2), vec3(0.86, 0.83, 0.74), smoothstep(0.005, 0.16, gr)); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.34, 0.33, 0.4);'); }; k.userData = { ...o.userData, shaderPatch: k.onBeforeCompile, shaderPatchKey: `${o.userData.shaderPatchKey ?? ''}|os` }; k.customProgramCacheKey = () => `${o.customProgramCacheKey?.() ?? ''}|os`; os.set(m.material, k); } m.material = k; }
+    const g = geoQuartz(true), mq = tailler(new THREE.MeshBasicMaterial({ color: 0xffd98a })); for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(g, mq), u = i / 6 * 2 - 1, k = 0.34 + 0.3 * (1 - u * u); c.position.set(0.16 * sin(i * 2.4), 0.5 + 0.12 * (1 - u * u), -u * 0.72 - 0.12); c.scale.set(k * 0.7, k, k * 0.7); c.rotation.set(-0.35 - u * 0.4, i, 0.3 * sin(i * 2.4)); c.userData.noCull = true; gardien.corps.add(c); chair.push(c); } }
+  // les yeux du noir : des paires de points ouvertes une à une sur les parois, et refermées d'un coup
+  const regards = (() => { const N = 26, p = new Float32Array(N * 6), k = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const a = i * 2.4, r = 10.6 + 1.6 * sin(i * 5.1), X = -101 + r * cos(a), Z = -132 + r * sin(a), h = P.sol(-101, -132) + 1.1 + 4.2 * ((i * 0.618) % 1), e = 0.13 + 0.09 * ((i * 0.37) % 1); for (const s of [0, 1]) { p.set([X - sin(a) * e * (s * 2 - 1), h, Z + cos(a) * e * (s * 2 - 1)], (i * 2 + s) * 3); k[i * 2 + s] = i / N; } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('rang', new THREE.BufferAttribute(k, 1));
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { k: { value: 0 }, map: { value: decor.etincelle } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float rang; uniform float k; varying float f; void main(){ vec4 q=modelViewMatrix*vec4(position,1.); f=smoothstep(rang*.72,rang*.72+.05,k)*(1.-smoothstep(.93,.96,k)); gl_PointSize=f*clamp(125./-q.z,3.,18.); gl_Position=projectionMatrix*q; }', fragmentShader: 'uniform sampler2D map; varying float f; void main(){ gl_FragColor=vec4(vec3(1.,.9,.62)*texture2D(map,gl_PointCoord).a*f*1.5,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); m.frustumCulled = false; m.renderOrder = 5; m.visible = false; m.userData.noCull = m.userData.noTile = true; G.add(m); return m; })();
   if (q.e > E.PARLER) { promis.lie = true; promis.irisDe(0x6afeff); } if (q.e > E.GARDIEN) { gardien.lie = true; gardien.irisDe(0x6afeff); }
   function placerPromis() { if (!promis.lie || M.on) return; const a = Q.attend(q.e); if (hypot(promis.x - x, promis.z - z) > 24 || q.e >= E.PASSE) { promis.x = a.x; promis.z = a.z; separer(promis, 0.8); } promis.y = P.sol(promis.x, promis.z); promis.etat = 'ami'; }
   const changer = (b, e, d = 0) => { b.etat = e; b.chrono = d; };
@@ -78,8 +89,8 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
       } else if (b.etat === 'face' && (bouge || b.chrono < 0 || d > 5.6)) { changer(b, 'recul', 1.5); dit('Il reprend son élan.', 1.8); } else if (b.etat === 'recul') { v = -5; if (b.chrono < 0) changer(b, 'veille', 1.4); }
     } else if (!b.lie && b !== invoque) changer(b, 'veille');
     if (b.lie && !b.douce && d < 3.6) v = -4; // (il se recule : on ne se retrouve pas dans ses côtes)
-    b.x += dx * v * dt; b.z += dz * v * dt; if (v) separer(b, b.douce ? 0.2 : 0.6);
-    b.y = max(-0.12, P.sol(b.x, b.z)); if (d < 40) b.cap = versAngle(b.cap, atan2(dx, dz), min(1, dt * 6)); betes.poser(b, t, dt, v);
+    b.vm = (b.vm ?? 0) + (v - (b.vm ?? 0)) * min(1, dt * 7); if (abs(b.vm) < 0.05) b.vm = 0; v = b.vm; b.x += dx * v * dt; b.z += dz * v * dt; if (v) separer(b, b.douce ? 0.2 : 0.6);
+    b.y += (max(-0.12, P.sol(b.x, b.z)) - b.y) * min(1, dt * 10); if (d < 40) b.cap = versAngle(b.cap, atan2(dx, dz), min(1, dt * 6)); betes.poser(b, t, dt, v);
   }
   // le guide : il court devant, se retourne, attend
   const CHEMIN = [[-2, 194], [-5, 180], [-7, 166], [-8.6, 152], [-10.5, 141], [-15, 126], [-25, 112]]; let pas = 0;
@@ -89,15 +100,15 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
     if (v) { b.x += (c[0] - b.x) / e * v * dt; b.z += (c[1] - b.z) / e * v * dt; separer(b, 0.3); } b.y = max(0, P.sol(b.x, b.z)); b.cap = versAngle(b.cap, but, min(1, dt * 7)); betes.poser(b, t, dt, v);
     if ((b.cri = (b.cri ?? 3) - dt) < 0) { b.cri = 6 + Math.random() * 5; sons.coup('douce', 0.5, d, pan(b), 1.05); }
   }
-  // ---------- LE GARDIEN DE L'ANTRE : deux yeux, puis quatre, puis six ; il ne juge que l'immobilité
+  // ---------- LE GARDIEN DE L'ANTRE : des yeux partout dans le noir, puis plus rien, puis LUI ; il ne juge que l'immobilité
   let eveil = 0, echecs = 0, tire = false; const dansAntre = () => hypot(x + 101, z + 132) < 13.5 && y < 6;
   function veillerAntre(dt) {
     const b = gardien; if (b.lie) { b.racine.visible = hypot(x + 101, z + 132) < 40; b.x += (-101 - b.x) * dt; b.z += (-122.5 - b.z) * dt; b.y = P.sol(b.x, b.z); b.cap = versAngle(b.cap, atan2(x - b.x, z - b.z), dt * 2); chair.forEach((m) => { m.visible = true; }); if (b.racine.visible) betes.poser(b, t, dt, 0); return; }
-    if (q.e < E.GARDIEN || !dansAntre() || t < repos) { eveil = 0; tire = false; b.racine.visible = false; b.x = P.ANTRE.x; b.z = P.ANTRE.z; changer(b, 'veille'); return; }
-    b.racine.visible = true; const avant = eveil; eveil += dt; chair.forEach((m) => { m.visible = eveil > 2.4; }); b.yeux.forEach((m, j) => { m.visible = eveil > 0.4 + 0.66 * Math.floor(j / 2); });
+    if (q.e < E.GARDIEN || !dansAntre() || t < repos) { eveil = 0; tire = false; b.racine.visible = regards.visible = false; b.x = P.ANTRE.x; b.z = P.ANTRE.z; changer(b, 'veille'); return; }
+    b.racine.visible = true; const avant = eveil; eveil += dt; const NOIR = 3.1; regards.visible = eveil < NOIR; regards.material.uniforms.k.value = eveil / NOIR; b.racine.visible = eveil > NOIR + 0.35; chair.forEach((m) => { m.visible = true; }); if (avant < NOIR + 0.35 && eveil >= NOIR + 0.35) { sons.coup('rugit', 1, 0, pan(b), 0.62); audio.thud?.(); navigator.vibrate?.([60, 40, 120]); }
     if (avant < 0.4 && eveil >= 0.4) sons.coup('grogne-0', 0.8, 0, pan(b), 0.7);
     const d = dist(b) || 0.01, dx = (x - b.x) / d, dz = (z - b.z) / d; let v = 0; b.cap = atan2(dx, dz); b.chrono -= dt;
-    if (b.etat === 'veille' && eveil > 2.6 && b.chrono <= 0) { changer(b, 'alerte', 3); dit(echecs > 1 ? 'Lâche les commandes. Ne tire pas.' : '« Tu es venu voler mon trésor ? »', 3); }
+    if (b.etat === 'veille' && eveil > 4.4 && b.chrono <= 0) { changer(b, 'alerte', 3); dit(echecs > 1 ? 'Lâche les commandes. Ne tire pas.' : '« Tu es venu voler mon trésor ? »', 3); }
     else if (b.etat === 'alerte' && b.chrono <= 0) { changer(b, 'charge', 3.4); b.fuite = false; sons.coup('rugit', 1, 0, pan(b), 0.85); }
     else if (b.etat === 'charge') {
       if (bouge) b.fuite = true;
@@ -105,44 +116,54 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
       else { changer(b, 'face', 12); dit('« Tu restes… Alors, que viens-tu chercher ? »', 9); sons.coup('grogne-1', 0.6, 0, 0, 0.75); }
     } else if (b.etat === 'face' && (bouge || b.chrono <= 0)) changer(b, 'recul', 1.8);
     else if (b.etat === 'recul') { b.x += (P.ANTRE.x - b.x) * dt * 3; b.z += (P.ANTRE.z - b.z) * dt * 3; if (b.chrono <= 0) changer(b, 'veille', 0.7); }
-    b.x += dx * v * dt; b.z += dz * v * dt; b.y = P.sol(b.x, b.z); betes.poser(b, t, dt, v);
+    b.vm = (b.vm ?? 0) + (v - (b.vm ?? 0)) * min(1, dt * 8); v = b.vm; b.x += dx * v * dt; b.z += dz * v * dt; b.y = P.sol(b.x, b.z); betes.poser(b, t, dt, v);
   }
 
   // ---------- LA MONTURE : on dirige au regard, SAUT = le bond
   const M = { on: false, x: 0, y: 0, z: 0, v: 0, vy: 0, air: false, cap: 0, eye: 0, pousse: 1 };
   function monter() {
     if (M.on || ctx.nage?.actif) return; const b = promis; Object.assign(M, { on: true, x: b.x, y: b.y, z: b.z, v: 0, vy: 0, air: false, cap: b.cap + PI, eye: 1.62, tSaut: 1 }); b.racine.visible = true;
-    ctx.rangerArme?.(); ctx.setLook?.(M.cap, -0.06); ctx.rideFollow?.(suivreMonture); if (tactile) document.body.classList.add('foret-monte');
+    ctx.rangerArme?.(); ctx.setLook?.(M.cap, -0.06); ctx.rideFollow?.(suivreMonture); ctx.sansCorps = true; if (tactile) document.body.classList.add('foret-monte'); M.yo = b.y;
     dit(tactile ? 'Dirige au regard. SAUT : le bond.' : 'Dirige au regard, Z pour galoper. ESPACE : le bond.', 4); sons.coup('grogne-1', 0.5, 0, 0, 1.1);
   }
   const _oeil = { x: 0, y: 0, z: 0, eye: 0.4, pitch: 0, roll: 0 };
-  function suivreMonture() { // (au même instant que la caméra : la bête ne traîne jamais derrière l'œil)
-    const b = promis; b.x = M.x; b.y = M.y; b.z = M.z; b.cap = M.cap + PI; b.enVol = M.air; b.tangage = M.air ? borne(-0.3, 0.34, -M.vy * 0.024) : 0;
+  function suivreMonture(dt) { // (au même instant que la caméra : la bête ne traîne jamais derrière l'œil)
+    if (dt > 0 && M.on) chevaucher(min(dt, 0.05)); // sa physique se joue ICI, avec le dt de CETTE image : jouée après la caméra, elle saccadait dès que les images n'avaient pas la même durée
+    const b = promis; b.x = M.x; b.y = M.yo; b.z = M.z; b.cap = M.cap + PI; b.enVol = M.air; b.tangage = M.air ? borne(-0.3, 0.34, -M.vy * 0.024) : 0;
     b.racine.position.set(b.x, b.y, b.z); b.racine.rotation.y = b.cap;
-    const h = 3.62 + (M.air ? 0 : 0.055 * abs(sin(b.phase)) * borne(0, 1, M.v / 8)), c = M.cap; _oeil.x = M.x + sin(c) * 0.95 + O.x; _oeil.z = M.z + cos(c) * 0.95 + O.z; _oeil.y = M.y + h - 0.4; _oeil.roll = M.roulis ?? 0; return _oeil;
+    const h = 3.62 + (M.air ? 0 : 0.04 * sin(b.phase * 2) * borne(0, 1, M.v / 8)), c = M.cap; _oeil.x = M.x + sin(c) * 0.95 + O.x; _oeil.z = M.z + cos(c) * 0.95 + O.z; _oeil.y = M.yo + h - 0.4; _oeil.roll = M.roulis ?? 0; return _oeil;
   }
   function descendre(jete = false) {
-    if (!M.on) return; M.on = false; ctx.rideFollow?.(null); document.body.classList.remove('foret-monte'); const b = promis; changer(b, 'ami'); b.enVol = false; b.tangage = 0;
+    if (!M.on) return; M.on = false; ctx.rideFollow?.(null); ctx.sansCorps = false; document.body.classList.remove('foret-monte'); const b = promis; changer(b, 'ami'); b.enVol = false; b.tangage = 0;
     const X = jete ? M.x : M.x + cos(M.cap) * 3.3, Z = jete ? M.z : M.z - sin(M.cap) * 3.3; (ctx.rideTick ?? ctx.teleport)?.(X + O.x, jete ? M.y + 0.6 : P.sol(X, Z) + 0.05, Z + O.z);
   }
-  ctx.abortRides?.push(() => { if (M.on) { M.on = false; ctx.rideFollow?.(null); document.body.classList.remove('foret-monte'); promis.enVol = false; } });
+  ctx.abortRides?.push(() => { if (M.on) { M.on = false; ctx.rideFollow?.(null); ctx.sansCorps = false; document.body.classList.remove('foret-monte'); promis.enVol = false; } });
   let sautAvant = false;
+  // LE BOND (31/12/2026, Polo : « j'ai appuyé sur sauter, il a pas sauté par-dessus ») : appuyé trop tôt, l'appel est
+  // GARDÉ et part au bord ; l'élan est calé sur la largeur à franchir. Il suffit donc d'appuyer en arrivant.
+  const devant = (d) => P.fenteD(M.x - sin(M.cap) * d, M.z - cos(M.cap) * d), bordDevant = () => { for (let d = 0; d <= Q.APPEL; d += 0.5) if (devant(d) < 0.4) return d; return null; };
+  function bondir() {
+    M.appel = 0; M.air = true; M.vy = Q.BOND; M.elan = 1.16; M.volV = 0; const D = Q.largeur(devant); if (D) M.volV = max(M.v * 1.16, Q.elan(D, M.y - P.sol(M.x - sin(M.cap) * D, M.z - cos(M.cap) * D)));
+    sons.coup('grogne-1', 0.7, 0, 0, 1.25); navigator.vibrate?.(25);
+  }
   function chevaucher(dt) {
     const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 }, l = ctx.lookYaw?.() ?? 0, n = min(1, hypot(ax.fwd, ax.strafe)), saut = !!ctx.jumpHeld?.(), VG = Q.galop(q.plu) * (q.e === E.FUIR ? 1.06 : 1);
     if (!M.air) {
       const veut = n > 0.12 ? l + atan2(-ax.strafe, ax.fwd) : l; if (n > 0.12 || M.v < 0.5) { const c0 = M.cap; M.cap = versAngle(M.cap, veut, 1 - Math.exp(-dt * (M.v > 3 ? 3.4 : 5))); M.roulis = (M.roulis ?? 0) + (borne(-0.07, 0.07, atan2(sin(M.cap - c0), cos(M.cap - c0)) / dt * 0.035) - (M.roulis ?? 0)) * min(1, dt * 5); }
       M.v += ((n > 0.12 ? VG * n : 0) - M.v) * (1 - Math.exp(-dt * (n > 0.12 ? 1.5 : 3)));
-      if (saut && !sautAvant) { M.air = true; M.vy = Q.BOND; M.elan = 1.16; sons.coup('grogne-1', 0.7, 0, 0, 1.25); navigator.vibrate?.(25); }
-    } else M.vy -= Q.GRAVITE * dt;
-    sautAvant = saut; const v = M.v * (M.air ? M.elan ?? 1 : 1), nx = M.x - sin(M.cap) * v * dt, nz = M.z - cos(M.cap) * v * dt, p = { x: nx, z: nz, haut: M.y }; separer(p, 1.05);
+      const bord = (saut && !sautAvant) || M.appel ? bordDevant() : null;
+      if (M.appel && (bord === null || t - M.appel > 2.5)) M.appel = 0; if (saut && !sautAvant) { if (bord !== null && bord > 2) M.appel = t; else bondir(); }
+      if (M.appel && !M.air) { M.v += (VG - M.v) * min(1, dt * 4); if (bord !== null && bord <= max(1.6, M.v * dt * 1.5)) bondir(); }
+    } else { if (saut && !sautAvant && M.vy < 0 && M.elan === 1 && t - (M.chute ?? -9) < 0.4) bondir(); M.vy -= Q.GRAVITE * dt; }
+    sautAvant = saut; const v = M.air && M.volV ? M.volV : M.v * (M.air ? M.elan ?? 1 : 1), nx = M.x - sin(M.cap) * v * dt, nz = M.z - cos(M.cap) * v * dt, p = { x: nx, z: nz, haut: M.y }; separer(p, 1.05);
     const g0 = P.sol(M.x, M.z); let g = P.sol(p.x, p.z);
     const interdit = P.grotteD(p.x, p.z).d < 1.5 || (P.passeD(p.x, p.z).d < 0.5 && g < -1) || (!M.air && g - g0 > 1.25 * max(0.02, hypot(p.x - M.x, p.z - M.z))) || (M.air && g > M.y + 1.6);
     if (interdit) { M.v *= Math.exp(-dt * 9); g = g0; } else { if (hypot(p.x - nx, p.z - nz) > 0.05) M.v *= Math.exp(-dt * 5); M.x = p.x; M.z = p.z; }
-    if (M.air) { M.y += M.vy * dt; if (M.y <= g && M.vy < 0) { if (g < -0.55) return tomber(); M.y = g; if (M.vy < -9) { audio.thud?.(); navigator.vibrate?.(35); } M.air = false; M.vy = 0; } }
-    else if (g < -1.1) return tomber(); else { if (g < M.y - 0.9) { M.air = true; M.vy = -1; M.elan = 1; } else M.y += (g - M.y) * min(1, dt * 14); }
-    promis.phase -= dt * (M.v > 1 ? 2.4 : 0); betes.poser(promis, t, dt, M.air ? 0.01 : M.v > 0.6 ? M.v : 0, true); suivreMonture();
+    if (M.air) { M.y += M.vy * dt; if (M.y <= g && M.vy < 0) { if (g < -0.55) { M.chu = true; return; } M.y = g; if (M.vy < -9) { audio.thud?.(); navigator.vibrate?.(35); } M.air = false; M.vy = 0; M.volV = 0; } }
+    else if (g < -1.1) { M.chu = true; return; } else { if (g < M.y - 0.9) { M.air = true; M.vy = -1; M.elan = 1; M.volV = 0; M.chute = t; } else M.y += (g - M.y) * min(1, dt * 14); }
+    M.yo = M.air ? M.y : (M.yo ?? M.y) + (M.y - (M.yo ?? M.y)) * min(1, dt * 9); betes.poser(promis, t, dt, M.air ? 0.01 : M.v > 0.6 ? M.v : 0, true); /* (le relief lissé : plus de coups de cahot) */
     // au bord de la Fente : le conseil arrive à temps
-    if (!M.air) { const f = P.fenteD(M.x - sin(M.cap) * 9, M.z - cos(M.cap) * 9); if (f < 1 && M.v > 7 && (M.averti ?? 0) < t) { M.averti = t + 6; dit('SAUTE !', 1.1); } }
+    if (!M.air) { const f = min(devant(9), devant(13)); if (f < 1 && !M.appel && M.v > 7 && (M.averti ?? 0) < t) { M.averti = t + 6; dit('SAUTE !', 1.1); } }
   }
   function tomber() { // dans l'eau : il rejoint la rive sans nous, on nage jusqu'à une grève
     const sud = M.z > P.fenteZ(M.x), gx = P.GREVES.reduce((a, b) => (abs(b - M.x) < abs(a - M.x) ? b : a)); descendre(true); promis.x = sud || q.e < E.CHANTER ? gx : M.x; promis.z = P.fenteZ(promis.x) + 30; separer(promis, 0.8); promis.y = P.sol(promis.x, promis.z);
@@ -159,6 +180,7 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const epines = ronce(B.x, B.z - 1.6, 4.4, 0, 8, 3.4, 0x367142, 0); cloison(epines, B.x - 5, B.z - 1.6, B.x + 5, B.z - 1.6);
   const R = P.RACINES, rx = 0.6, rz = 4.6, racines = ronce(R.x, R.z, rx, rz, 8, 6.4, 0x4a3a2c, 0x8dfff0); cloison(racines, R.x - rx, R.z - rz, R.x + rx, R.z + rz);
   const verrou = ronce(-88.6, -126.6, 2, -4.6, 9, 6.2, 0x33283f, 0xff8f6b); cloison(verrou, -86.4, -131.6, -90.8, -121.6); const ronces = ronce(-115.8, -133, 0, 6, 11, 6); cloison(ronces, -115.8, -139.5, -115.8, -126.5); const rideau = ronce(-124.5, -133, 0, 5, 8, 6.6, 0x345752, 0); cloison(rideau, -124.5, -138.5, -124.5, -127.5);
+  const grille = ronce(-154.4, -68.6, 5.4, -1.8, 9, 5, 0x2f4a4a, 0x7dfff0); grille.position.y = -4.1; grille.userData.y0 = -4.1; // la passe noyée, fermée jusqu'à la plongée
   const ouvrir = (g, dt, on) => { if (!on || g.userData.parti) return; if (g.userData.c) { ctx.colliders.remove?.(g.userData.c) ?? retirer(g.userData.c); g.userData.c = null; sons.coup('visqueux', 0.4, 0, 0, 0.4); } g.position.y -= dt * 3.2; if (g.position.y < g.userData.y0 - 7.5) { g.userData.parti = true; g.visible = false; } };
   const retirer = (c) => { const i = ctx.colliders.indexOf?.(c); if (i >= 0) ctx.colliders.splice(i, 1); else { c.maxY = -99; c.minY = -100; } };
   // l'outil, dans la main du joueur : petit, il ne mange plus l'écran
@@ -170,7 +192,7 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   const graine = groupe(outil, -0.32, 0.03, -0.1); piece(graine, 0xffdb73, 0, 0, 0, 0.032, 0.05, 0.032, betes.boule, true); graine.visible = false;
   const boules = [0, 1, 2, 3].map(() => { const o = piece(G, 0xd4ff47, 0, 0, 0, 0.11, 0.11, 0.11, betes.boule, true); o.visible = false; o.userData.noCull = true; return { o, k: 1 }; }), acide = piece(G, 0xbaff28, 0, 0, 0, 0.26, 0.26, 0.26, betes.boule, true); acide.visible = false; acide.userData.noCull = true;
   const marcheurs = creerMarcheurs({ G, dit, sons, bouge: () => bouge, fini: () => { dit('Ils n’étaient que dans ta tête.', 4.5); etapeMuette(E.GARDIEN); } });
-  const chant = creerChant({ G, O, decor, betes, ctx, dit, sons, etat: () => q.e, joueur: () => ({ x, z, monte: M.on }), fini: () => etape(E.ENTRER) });
+  const chant = creerChant({ G, O, decor, betes, ctx, dit, sons, etat: () => q.e, joueur: () => ({ x, z, cap, monte: M.on }), fini: () => etape(E.ENTRER) });
   let cycle = 0, jet = null, coup = -9, pret = 0; const pres = () => hypot(x - B.x, z - B.z), combat = () => q.arme < 2 && pres() < 10 && z > B.z - 1 && abs(q.e - E.ENTRER) < 1;
 
   // ---------- ARAIGNÉES (modèle de GPT)
@@ -263,24 +285,47 @@ export function creerJeu(ctx, { O, decor, betes, sons, U, scene, quitter }) {
   }
 
   // ---------- chaque image
-  // ---------- LES LUCIOLES : elles filent vers la suite quand on hésite (ni flèche, ni carte)
-  let dort = null; const NL = 22, pl = new Float32Array(NL * 3), gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.BufferAttribute(pl, 3)); const ml = new THREE.PointsMaterial({ size: 0.34, map: decor.halo, color: 0xffe08a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), lu = new THREE.Points(gl, ml); lu.frustumCulled = false; lu.userData.noCull = lu.userData.noTile = true; G.add(lu);
-  function lucioles(dt) {
-    const c = Q.cap(q.e, x, z), hesite = t - tEtape > (q.e === E.ENTRER || q.e === E.CHANTER || q.e >= E.PASSE ? 2 : 14), d = c ? hypot(c[0] - x, c[1] - z) : 0, on = c && hesite && d > 7 && !(P.sousVoute(x, z) && q.e !== E.PLONGER); ml.opacity += ((on ? 0.95 : 0) - ml.opacity) * min(1, dt * 2); lu.visible = ml.opacity > 0.02; if (!lu.visible || !c) return;
-    const ux = (c[0] - x) / (d || 1), uz = (c[1] - z) / (d || 1), nage = ctx.nage?.actif, L = min(d, M.on ? 34 : 17), s0 = M.on ? 7 : 2.5;
-    for (let i = 0; i < NL; i++) { const u = (i / NL + t * 0.16) % 1, s = s0 + (L - s0) * u, w = 0.9 * sin(i * 2.4 + t * 1.3) * (0.4 + u), X = x + ux * s - uz * w, Z = z + uz * s + ux * w; pl[i * 3] = X; pl[i * 3 + 1] = nage && ctx.nage.dessous ? min(ctx.nage.etat.y + 0.4 * sin(i * 1.7 + t), P.sol(X, Z) + 2.2) : max(0.3, P.sol(X, Z)) + (M.on ? 2.6 : 1.25) + 0.4 * sin(i * 1.7 + t * 1.6); pl[i * 3 + 2] = Z; } gl.attributes.position.needsUpdate = true;
+  // ---------- OÙ ALLER (31/12/2026, Polo : « les lucioles qui suivent, c'est bizarre », « je vois pas où elle est, la
+  // faille ») : une flèche et une distance sous la boussole, plus de lucioles accrochées au joueur. Dans la passe noyée,
+  // une file de bulles POSÉE sur le chemin.
+  const fleche = document.createElement('div'); fleche.id = 'foret-cap'; fleche.innerHTML = '<i>▲</i><b></b>'; document.body.append(fleche); let tCap = 0;
+  const visee = () => {
+    if (q.e === E.SUIVRE) return [faune[0].x, faune[0].z]; if (q.e === E.PARLER || (!M.on && (q.e === E.BONDIR || q.e === E.FUIR))) return [promis.x, promis.z];
+    if (q.e === E.CRISTAUX) { const l = cristaux.filter((c) => !c.on).sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z))[0]; return l ? [l.x, l.z] : null; }
+    if (q.e === E.MARCHEURS) return [-78, -122]; if (q.e === E.GARDIEN) return [gardien.x, gardien.z]; if (q.e === E.GRAINE) return [P.GRAINE.x, P.GRAINE.z]; if (q.e === E.RENDRE) return [P.SEUIL.x, P.SEUIL.z]; return Q.cap(q.e, x, z);
+  };
+  // une colonne de lumière sur le cercle qui chante : on le voit de l'autre bout du plateau
+  const phare = surface(new THREE.CylinderGeometry(1.5, 3, 74, 18, 1, true), 'float d=distance(oeil,v); float e=pow(abs(dot(normalize(cross(dFdx(v),dFdy(v))),normalize(oeil-v))),1.5); float b=.6+.4*n(vec2(st.x*18.,st.y*5.-t*.35)); gl_FragColor=vec4(vec3(.42,.95,.86)*b*pow(1.-st.y,1.4)*.34*smoothstep(7.,22.,d)*e,1.);', U, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  phare.position.set(P.CLAIRIERE.x, P.sol(P.CLAIRIERE.x, P.CLAIRIERE.z) + 36, P.CLAIRIERE.z); phare.renderOrder = 4; phare.userData.noCull = phare.userData.noTile = true; G.add(phare);
+  // COINCÉ ? : on garde la trace des derniers endroits sûrs ; si l'on pousse sans avancer, un bouton y ramène
+  let cielTourne = -1; const coince = document.createElement('button'); coince.id = 'foret-coince'; coince.textContent = '↺ Coincé ?'; document.body.append(coince); const traces = []; let bloque = 0, px0 = 0, pz0 = 0, tBloque = 0;
+  coince.onclick = (e) => { e.stopPropagation(); const r = traces.length > 2 ? traces.splice(-3)[0] : null; coince.style.display = 'none'; bloque = 0; if (!r) return revenir('Te revoilà sur le chemin.'); if (M.on) Object.assign(M, { x: r[0], y: r[1], yo: r[1], z: r[2], v: 0, vy: 0, air: false }); else { if (ctx.nage?.actif) ctx.nage.sortir(false); (ctx.rideTick ?? ctx.teleport)?.(r[0] + O.x, r[1] + 0.1, r[2] + O.z); } };
+  function tracer(dt) {
+    { const k = q.e > E.ENTRER ? 1 : 0; if (k !== cielTourne && (cielTourne < 0 || !decor.ciel.visible || P.sousVoute(x, z) || k === 0)) { cielTourne = k; decor.ciel.userData.tourner(k ? -PI / 2 : 0, k ? 0.2 : 0); } }
+    phare.visible = q.e === E.CHANTER; if ((tBloque -= dt) > 0) return; tBloque = 0.5; const s = P.sol(x, z), pente = hypot(P.sol(x + 0.8, z) - s, P.sol(x, z + 0.8) - s) / 0.8, bougeait = hypot(x - px0, z - pz0); px0 = x; pz0 = z;
+    if (s > 0.2 && pente < 0.7 && !(M.on && M.air) && abs((M.on ? M.y : y) - s) < 0.6 && (!traces.length || hypot(traces.at(-1)[0] - x, traces.at(-1)[2] - z) > 5)) { traces.push([x, s, z]); if (traces.length > 14) traces.shift(); }
+    bloque = bouge && bougeait < 0.35 && !state.overlayOpen ? bloque + 0.5 : max(0, bloque - 1); if (bloque >= 3.5) coince.style.display = 'block'; else if (bloque === 0 && bougeait > 1) coince.style.display = 'none';
   }
+  function guider(dt) {
+    tracer(dt);
+    if ((tCap -= dt) > 0) return; tCap = 0.1; let b = visee(), air = false; if (ctx.nage?.dessous && P.plafond(x, z) < 50 && (ctx.nage.air < 0.55 || q.e !== E.PASSE)) { b = [[-168, -119], [P.BULLES.x, P.BULLES.z], [P.SOURCE.x, P.SOURCE.z]].sort((m, n) => hypot(m[0] - x, m[1] - z) - hypot(n[0] - x, n[1] - z))[0]; air = true; } const d = b ? hypot(b[0] - x, b[1] - z) : 0; if (b && P.sousVoute(x, z)) b = Q.relais(x, z, b);
+    const on = b && (air || d > 4) && !state.overlayOpen; fleche.style.opacity = on ? 1 : 0; if (!on) return;
+    fleche.firstChild.style.transform = `rotate(${(-(atan2(-(b[0] - x), -(b[1] - z)) - (ctx.lookYaw?.() ?? cap)) * 57.2958).toFixed(0)}deg)`; fleche.lastChild.textContent = air ? 'de l’air' : `${Math.round(d)} m`;
+  }
+  const chemin = [...P.PASSE.map(([a, b, , f, v]) => new THREE.Vector3(a, (f + v) / 2, b)), new THREE.Vector3(P.SOURCE.x, -1, P.SOURCE.z)], fil = new THREE.CatmullRomCurve3([new THREE.Vector3(P.LAC.x, -3.5, P.LAC.z), ...chemin]), NL = 54, gl = new THREE.BufferGeometry().setFromPoints(fil.getSpacedPoints(NL - 1));
+  const ml = new THREE.PointsMaterial({ size: 0.13, map: decor.etincelle, color: 0xa8fbff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), lu = new THREE.Points(gl, ml); lu.frustumCulled = false; lu.userData.noCull = lu.userData.noTile = true; G.add(lu);
+  function lucioles(dt) { guider(dt); ml.opacity += (((q.e === E.PLONGER || q.e === E.PASSE) && ctx.nage?.dessous ? 0.9 : 0) - ml.opacity) * min(1, dt * 2); lu.visible = ml.opacity > 0.02; lu.position.y = 0.06 * sin(t * 1.7); }
   let premier = true, galopT = 0, ondes = 0;
   function maj(dt, px, py, pz, yaw) {
     if (premier) { premier = false; objectif(); placerPromis(); if (q.e >= E.FUIR && q.e < E.RENDRE) debutFuite(); dit(q.e ? 'Le val t’attendait.' : 'Le val des Veilleurs', 3.5); if (!q.e) setTimeout(() => dit(tactile ? 'Une petite bête te regarde. Suis-la.' : 'Une petite bête te regarde. Suis-la.', 5), 4200); }
     t += dt; x = px; y = py; z = pz; cap = yaw; if (t > finDit) sous.style.opacity = 0; const ax = ctx.moveAxes?.() ?? { fwd: 0, strafe: 0 }; bouge = hypot(ax.fwd, ax.strafe) > 0.14 || !!ctx.jumpHeld?.();
     if (Q.parPosition(q.e, x, z)) { if (q.e === E.ENTRER && q.arme < 2) { /* la plante d'abord */ } else if (q.e === E.PASSE) { if (!ctx.nage?.dessous) etape(E.FUIR); } else etape(q.e === E.ENTRER && q.cri === 7 ? E.MARCHEURS : q.e + 1); }
     if (q.e === E.PLONGER && ctx.nage?.actif && hypot(x - P.LAC.x, z - P.LAC.z) < P.LAC.rx + 2) etape(E.PASSE);
-    if (M.on) chevaucher(dt); if (souffle && (souffle.k += dt / 3.2) >= 1) { const s = souffle; souffle = null; ctx.rideFollow?.(null); ctx.rideTick?.(s.a + 1.2 + O.x, s.h + 0.1, s.b + O.z); }
+    if (M.chu) { M.chu = false; tomber(); } if (souffle && (souffle.k += dt / 3.2) >= 1) { const s = souffle; souffle = null; ctx.rideFollow?.(null); ctx.rideTick?.(s.a + 1.2 + O.x, s.h + 0.1, s.b + O.z); }
     for (const b of faune) if (!(M.on && b === promis)) rencontre(b, dt); veillerAntre(dt); if (abs(x) < 80 && z > 90 && z < 215) betes.volRaies(t, 0, 160);
     if (invoque) { const b = invoque, u = 1 - max(0, b.chrono) / 2.4; if (b === gardien) { /* (son chrono avance dans veillerAntre) */ } pacte.visible = true; pacte.position.set(b.x, b.y, b.z); pacte.rotation.y = t * 3; anneaux.forEach((d, p) => { d.position.y = ((u + p / 3) % 1) * 3.2; d.scale.setScalar(1.74 + 0.28 * sin(u * 9 + p)); }); if (b.chrono <= 0) sceller(b); }
     chant.maj(dt, t); lucioles(dt); if (q.e < E.ENTRER && pres() < 7 && (dort ?? -99) < t) { dort = t + 12; dit('La fleur dort, gueule fermée. On dirait qu’elle attend un air.', 4); }
-    plante(dt); ramper(dt); ouvrir(racines, dt, q.e >= E.MARCHEURS); ouvrir(verrou, dt, q.e >= E.GARDIEN); if (q.e === E.MARCHEURS) marcheurs.scene(dt, t, x, z); ouvrir(ronces, dt, gardien.lie); ouvrir(rideau, dt, q.e >= E.PLONGER);
+    plante(dt); ramper(dt); ouvrir(racines, dt, q.e >= E.MARCHEURS); ouvrir(verrou, dt, q.e >= E.GARDIEN); if (q.e === E.MARCHEURS) marcheurs.scene(dt, t, x, z); ouvrir(grille, dt, q.e >= E.PLONGER); ouvrir(ronces, dt, gardien.lie); ouvrir(rideau, dt, q.e >= E.PLONGER);
     // cristaux, graine
     const nAll = cristaux.filter((c) => c.on).length; U.eveil.value += (nAll / 3 * (1 + 0.05 * sin(t * 2)) - U.eveil.value) * min(1, dt * 1.6);
     for (const c of cristaux) { c.eclat = max(0, c.eclat - dt * 0.8); c.g.visible = hypot(c.x - x, c.z - z) < 60; c.m.rotation.y = t * 0.5 + c.i; c.l.quaternion.copy(ctx.camera.quaternion); c.m.material.color.setHex(c.on ? 0xb8fff4 : 0x3b7f8c).multiplyScalar(c.on ? 1 : 0.7 + 0.5 * sin(t * 3 + c.i)); c.l.material.opacity = (c.on ? 0.75 : 0.22 + 0.14 * sin(t * 3 + c.i)) + c.eclat; c.l.scale.setScalar(c.on ? 1.5 + c.eclat * 2 : 0.8); }

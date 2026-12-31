@@ -4666,3 +4666,15 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - `npm run build` = `tools/compiler.mjs` : compile dans `client/dist-neuf`, garde le code des versions des 7 derniers jours, échange les dossiers par renommage. Échec de compilation = l'ancienne version reste servie. `/assets/<absent>` répond 404 (avant : la page d'accueil).
 - `render/reessai.js` : `reessayer(fn)` (5 reprises en ~75 s), `garder(carte, clé, fn)` (un échec définitif est oublié). Tout chargement de modèle passe par `lire` d'avatars.js ou de glb.js ; `GLTFLoader` et le décodeur sont dans le paquet principal, ne pas les remettre en `import()`.
 - Banc : page servie par le serveur du jeu, réponses `/avatars|GLTFLoader/` remplacées par du HTML pendant 45 s : avant, rien ne revient ; après, tout revient seul.
+
+### Retours de Polo dans la forêt, nuit en ville, couteau (31/12/2026)
+
+- EAU DE LA FORÊT : rides en bruit de GRADIENT (`nd`, foret/ciel.js) — le bruit de valeur étiré dessinait des rectangles. Lyon garde la sienne.
+- NAGE (`player/nagePas.js` `chercherBerge`, `world/nage.js`) : on se hisse tout seul en poussant contre une rive (ou SAUT), `M.berge(x, z)` = hauteur franchissable, `M.ouvert(x, z)` = eau où l'on peut aller (la passe noyée reste fermée jusqu'à la plongée). `ctx.sansCorps` : son propre corps est caché en nageant et sur le Veilleur.
+- VEILLEUR : sa physique se joue dans `suivreMonture(dt)` (l'instant de la caméra) ; `rideFollow` reçoit `dt`. LE BOND : appuyé jusqu'à `APPEL` 18 m trop tôt, il part au bord, avec l'élan qu'il faut (`elan`, `largeur`).
+- OÙ ALLER : flèche et distance `#foret-cap`, plus de lucioles accrochées au joueur ; sous l'eau, la flèche montre l'air. « Coincé ? » (`#foret-coince`) ramène sur la trace des derniers endroits sûrs.
+- CERCLE QUI CHANTE, jouable SANS SON : colonne de lumière, rayon sur la pierre qui chante, suite écrite à l'écran (`#foret-air`, elle y reste après une erreur), pierres sonnées de loin en les regardant (18 m, dedans ou dehors).
+- GARDIEN : un ancêtre blanc à cristaux, plus la même bête en rouge ; avant lui, des yeux s'ouvrent partout puis s'éteignent (`regards`).
+- SORTIE PAR LA CASCADE : le ciel est tourné une fois sous terre (`decor.ciel.userData.tourner`) pour que le trou noir soit en face, et rien n'est posé dans ce cône (`face`, `muet` : les tirages restent consommés).
+- FLUIDITÉ : redessiner l'ombre coûtait la moitié d'une image au palier Élevé → cadre de 54 m, une image sur quatre ; pas de copie PBR en forêt (`enhanceScene`).
+- NUIT EN VILLE : exposition, ciel et lune relevés ; liseré pâle sur tous les zombies de l'invasion. COUTEAU : la prise s'inverse en l'air, main ouverte (`retour` + `h`).
