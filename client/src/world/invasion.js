@@ -254,7 +254,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
         g.remove(zb.human.group);
         g.add(av.group);
         av.setZombie?.(true);
-        if (zb.kind === 'boss' || name.includes('Gnafron')) av.setRim?.(0xff7a2e, 0.9);
+        if (zb.kind === 'boss' || name.includes('Gnafron')) av.setRim?.(0xff7a2e, 0.9); else av.setRim?.(0xa8ffcf, 0.55); // (un liseré pâle : on les voit venir de loin, la nuit)
         zb.human = av;
         arm(zb);
         if (shot) shoot(zb);

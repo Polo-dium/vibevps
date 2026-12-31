@@ -46,7 +46,11 @@ export async function buildForet(ctx) {
   ctx.updatables.push((dt) => {
     if (!ctx.rideFollow || !ctx.playerPos) return;
     if (!jeu) {
-      createNage(ctx, { eau: (X, Z) => P.eau(...L(X, Z)), sol: (X, Z) => P.sol(...L(X, Z)), plafond: (X, Z) => P.plafond(...L(X, Z)) }, { peutNager: () => !jeu?.monture.on });
+      createNage(ctx, { eau: (X, Z) => P.eau(...L(X, Z)), sol: (X, Z) => P.sol(...L(X, Z)), plafond: (X, Z) => P.plafond(...L(X, Z)),
+        // la Fente se remonte par les racines ; vers le nord, pas avant d'avoir fait le bond
+        berge: (X, Z) => { const [a, b] = L(X, Z); return P.fenteD(a, b) < 9 ? (b < P.fenteZ(a) && (jeu?.q.e ?? 0) <= 2 ? 0 : 11) : 3; },
+        ouvert: (X, Z) => { const [a, b] = L(X, Z); return (jeu?.q.e ?? 0) >= 9 || !(P.passeD(a, b).d < 0.6 && b < -67.5 && b > -116); }, // (la passe noyée reste fermée jusqu'à la plongée)
+        libre: (X, Z) => { const [a, b] = L(X, Z); return !decor.murs.some(([u, v, r]) => Math.hypot(u - a, v - b) < r + 0.4); } }, { peutNager: () => !jeu?.monture.on });
       sons = creerSons(); jeu = creerJeu(ctx, { O, decor, betes: creerBetes(decor.groupe, decor), sons, U, scene, quitter }); ctx.foret = { O, decor, jeu, U, P };
       ctx.nage.surPlonge((X, Z, choc) => { if (choc > 2) { decor.impact.value.set(X, Z, U.t.value); gerbe(X, Z, choc); } }); ctx.nageBulles = (X, Y, Z) => bulle(X, Y, Z);
       decor.palmeEnroulee = () => sons.coup('visqueux', 0.18, 0, 0, 2); const r = jeu.reprise(); ctx.teleport(r.x + O.x, P.sol(r.x, r.z) + 0.1, r.z + O.z, r.cap); ctx.setLook?.(r.cap, 0.04);

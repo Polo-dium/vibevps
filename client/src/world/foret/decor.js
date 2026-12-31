@@ -44,6 +44,7 @@ export function creerDecor(U, { palier, pause }) {
   const ecorce = texture(512, (g, n) => { g.fillStyle = '#b9b1a3'; g.fillRect(0, 0, n, n); for (let i = 0; i < 2700; i++) { const a = hasard() * n, b = hasard() * n - 95; g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo(a + hasard() * 12, b + 50, a + sin(a) * 6, b + hasard() * 190); g.lineWidth = hasard() * 4; g.strokeStyle = i % 3 ? '#1a121331' : '#fff3ce52'; g.stroke(); } });
   const mousse = texture(512, (g, n) => { g.fillStyle = '#b8bfb3'; g.fillRect(0, 0, n, n); for (let i = 0; i < 38000; i++) { const r = i < 2400 ? 9 : 2; g.fillStyle = i % 2 ? '#ffffff33' : '#1a252644'; g.fillRect(hasard() * n, hasard() * n, r, r); } });
   const halo = texture(64, (g) => { const h = g.createRadialGradient(32, 32, 0, 32, 32, 32); h.addColorStop(0, '#fff'); h.addColorStop(0.24, '#ffffff70'); h.addColorStop(1, '#ffffff00'); g.fillStyle = h; g.fillRect(0, 0, 64, 64); });
+  const etincelle = texture(64, (g) => { const h = g.createRadialGradient(32, 32, 0, 32, 32, 32); h.addColorStop(0, '#fff'); h.addColorStop(0.3, '#fff'); h.addColorStop(0.42, '#ffffff66'); h.addColorStop(0.7, '#ffffff14'); h.addColorStop(1, '#ffffff00'); g.fillStyle = h; g.fillRect(0, 0, 64, 64); }); // un point net, à peine nimbé (lucioles, pollen)
   const feuillage = texture(256, (g) => { for (let j = 0; j < 390; j++) { const a = TAU * hasard(), r = 116 * Math.sqrt(hasard()), x = 128 + r * cos(a), y = 128 + r * sin(a) * 0.89; g.fillStyle = ['#7b9079', '#d0dca4', '#9bb380', '#e5edb6'][j % 4]; g.beginPath(); g.ellipse(x, y, 5 + hasard() * 8, 3 + hasard() * 3, a, 0, TAU); g.fill(); } });
   const fronde = texture(256, (g) => { g.strokeStyle = '#efeeb9'; g.lineWidth = 3; g.beginPath(); g.moveTo(128, 256); g.lineTo(128, 0); g.stroke(); for (let j = 0; j < 21; j++) for (const s of [-1, 1]) { const y = 248 - j * 11, r = s * (19 + 92 * sin(PI * (j + 5) / 26)); g.fillStyle = j % 2 ? '#b1ce8a' : '#e0eab8'; g.beginPath(); g.moveTo(128, y); g.quadraticCurveTo(128 + r * 0.43, y - 26, 128 + r, y - 45); g.quadraticCurveTo(128 + r * 0.51, y - 7, 128, y + 3); g.fill(); } });
   const herbes = texture(128, (g) => { for (let j = 0; j < 52; j++) { const u = hasard() * 128, h = hasard() * 93 + 20; g.fillStyle = ['#bdd889', '#94b670', '#536f4b'][j % 3]; g.beginPath(); g.moveTo(u, 128); g.quadraticCurveTo(u, 128 - h * 0.65, u + sin(j) * 23, 128 - h); g.lineTo(u + 5, 128); g.fill(); } });
@@ -72,15 +73,17 @@ export function creerDecor(U, { palier, pause }) {
   };
   tailler(M.gemme.mat);
   const axe = new THREE.Object3D();
-  function pose(l, x, y, z, a, b, c, col, q) { axe.position.set(x, y, z); axe.scale.set(a, b, c); if (q) axe.quaternion.copy(q); else axe.rotation.set(0, hasard() * TAU, 0); axe.updateMatrix(); l.items.push(axe.matrix.clone(), col); }
+  // la vue depuis la sortie de la cascade reste dégagée jusqu'au ciel (ce qui y tomberait est tiré au sort mais pas posé)
+  let muet = false; const face = (x, z) => x < P.PONTON.x1 - 20 && abs(z - P.PONTON.z) < 10 + (P.PONTON.x1 - x) * 0.62;
+  function pose(l, x, y, z, a, b, c, col, q) { axe.position.set(x, y, z); axe.scale.set(a, b, c); if (q) axe.quaternion.copy(q); else axe.rotation.set(0, hasard() * TAU, 0); axe.updateMatrix(); if (!muet) l.items.push(axe.matrix.clone(), col); }
   const _q = new THREE.Quaternion(), _d = new V(), _e = new THREE.Euler();
   function tige(l, a, b, r, c) { _d.subVectors(b, a); const n = _d.length(); pose(l, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, r, n * 1.08, r, c, _q.setFromUnitVectors(HAUT, _d.divideScalar(n || 1))); }
   function courbe(l, points, r, c, n = 8) { const L = new THREE.CatmullRomCurve3(points).getPoints(n); for (let j = 0; j < n; j++) tige(l, L[j], L[j + 1], r * (1 - 0.67 * j / n), c); }
   const rot = (a, b, c) => _q.setFromEuler(_e.set(a, b, c, 'YXZ'));
-  const lueurs = []; const feu = (x, y, z, c, r) => lueurs.push(x, y, z, c, r);
+  const lueurs = []; const feu = (x, y, z, c, r) => { if (!muet) lueurs.push(x, y, z, c, r); };
   const sol = P.sol, murs = []; // [x, z, rayon, bas, haut] : troncs et rochers
   const ombres = [];
-  const obstacle = (x, z, r, h = 14) => { murs.push([x, z, r, sol(x, z) - 2, sol(x, z) + h]); ombres.push([x, z, r * 2.4]); };
+  const obstacle = (x, z, r, h = 14) => { if (muet) return; murs.push([x, z, r, sol(x, z) - 2, sol(x, z) + h]); ombres.push([x, z, r * 2.4]); };
   const sitesLibres = [...P.ECLATS, P.SEUIL, P.DEPART, P.PLANTE, ...[...P.VEILLEURS, ...P.OREILLES].map(([x, z]) => ({ x, z }))];
   const libre = (x, z, r) => sitesLibres.every((s) => hypot(s.x - x, s.z - z) > r + 3) && P.fenteD(x, z) > r + 1.5 && P.grotteD(x, z).d > r + 3.4 && P.passeD(x, z).d > r + 3
     && hypot(x - P.LAC.x, z - P.LAC.z) > P.LAC.rx + r + 2 && hypot(x - P.SOURCE.x, z - P.SOURCE.z) > P.SOURCE.r + r + 3 && hypot(x + 20, z + 88) > 13 + r
@@ -96,12 +99,12 @@ export function creerDecor(U, { palier, pause }) {
       pose(M.couronne, u, y + k * 0.99 - 1, v, r * 0.63, r * 0.29, r * 0.69, 0x437151);
     }
   }
-  for (let i = 0; i < 96; i++) { const a = i * 2.4 % TAU + i * 0.002; falaise(288 * cos(a), 288 * sin(a), 15 + hasard() * 18, 24 + hasard() * 62, false); }
+  for (let i = 0; i < 96; i++) { const a = i * 2.4 % TAU + i * 0.002; const r = 15 + hasard() * 18, h = 24 + hasard() * 62; falaise(288 * cos(a), 288 * sin(a), r, face(288 * cos(a), 288 * sin(a)) ? 6 + h * 0.12 : h, false); }
   for (const p of [[-25, 156, 9, 24], [-16, 152, 7, 18], [20, 151, 9, 22], [32, 161, 10, 36], [-161, 101, 8, 24], [-139, 110, 7, 16], [26, -201, 5, 31], [43, -200, 5, 26], [158, -48, 9, 20], [170, -44, 7, 18]]) falaise(...p);
   for (const q of P.PIERRES) murs.push([q.x, q.z, 0.75, sol(q.x, q.z) - 1, sol(q.x, q.z) + 4]);
   // les deux portes de la grotte : la falaise qui l'ouvre
   for (const p of [[-31.5, -100, 6, 13], [-8.5, -100, 6, 14], [-39, -96, 5, 9], [-1.5, -96, 5, 8]]) falaise(...p);
-  for (let i = 0; i < 150; i++) { const x = hasard() * 460 - 230, z = hasard() * 460 - 230, r = 4 + hasard() * 6; if (hypot(x, z) < 232 && libre(x, z, r + 2) && !(z > 125 && abs(x) < 34)) falaise(x, z, r, 7 + hasard() * 17); }
+  for (let i = 0; i < 150; i++) { const x = hasard() * 460 - 230, z = hasard() * 460 - 230, r = 4 + hasard() * 6; if (hypot(x, z) < 232 && libre(x, z, r + 2) && !(z > 125 && abs(x) < 34)) { muet = face(x, z); falaise(x, z, r, 7 + hasard() * 17); muet = false; } }
   // l'arche au-dessus du torrent
   for (let j = 0; j <= 32; j++) {
     const a = PI * j / 32, x = 1 + 18 * cos(a), y = 3 + 17 * sin(a), z = 153 + sin(a * 4);
@@ -113,9 +116,12 @@ export function creerDecor(U, { palier, pause }) {
   // ---------- eau : une nappe à 0, vue seulement où le sol est dessous ; rond d'impact du plongeon
   const impact = { value: new V(0, 0, -100) };
   const eau = surface(new THREE.PlaneGeometry(540, 540, bas ? 120 : 230, bas ? 120 : 230).rotateX(-PI / 2), `
-    vec2 p=v.xz; float f=fb(p*vec2(.66,1.8)-vec2(.2,.8)*t); float b=n(p*vec2(2.,6.)+vec2(f*3.,t*1.6));
+    vec2 p=v.xz; float px=length(fwidth(p)); // rides : bruit de GRADIENT à octaves tournées, pente exacte (l'ancien bruit étiré dessinait des rectangles)
+    mat2 T=mat2(.8,.6,-.6,.8); vec2 q=T*p; vec3 o1=nd(p*.52+vec2(.1,-.42)*t), o2=nd(q*1.27+vec2(-.3,-.55)*t+o1.yz*.35), o3=nd(T*q*2.9+vec2(.5,-.9)*t);
+    float w2=1.-smoothstep(.25,.7,px), w3=1.-smoothstep(.09,.3,px); vec2 pente=o1.yz*.10+(o2.yz*T)*.11*w2+(o3.yz*T*T)*.075*w3;
+    float f=.5+.75*o1.x+.3*o2.x*w2, b=.5+.7*o2.x*w2+.45*o3.x*w3;
     vec3 vu=normalize(oeil-v); float dessous=step(oeil.y,v.y);
-    vec3 N=normalize(vec3(.12*cos(p.x*2.+t)+.19*(b-.5),1.,.28*(f-.5)+.22*(b-.5)));
+    vec3 N=normalize(vec3(-pente.x,1.,-pente.y));
     vec3 R=reflect(-vu,N); float rim=pow(1.-clamp(abs(dot(N,vu)),0.,1.),3.);
     vec3 ciel=mix(vec3(.02,.12,.15),vec3(.24,.5,.6),smoothstep(.05,.46,R.y+.33*f));
     vec3 c=mix(vec3(.005,.09,.115)+vec3(.015,.17,.16)*f,ciel,.14+.7*rim);
@@ -147,10 +153,12 @@ export function creerDecor(U, { palier, pause }) {
     cascades.push([x, y + 2, z, w]);
   }
   const cascades = [];
-  falaise(1, 135, 10, 18); cascade(0, 148, 0, 16, 6); cascade(6, 147, 0, 13, 2.5);
+  // (31/12/2026, Polo : « c'est tout petit et pas du tout impressionnant ») : plus hautes, plus larges, un nuage d'embruns au pied
+  const embruns = (x, y, z, w, n, ax = 1, az = 0) => { for (let j = 0; j < n; j++) { const a = (hasard() - 0.5) * w * 1.3, b = 1 + hasard() * 4; feu(x + a * ax + b * (az ? -1 : 0), y + 0.6 + hasard() * 3.2, z + a * az + b * (az ? 0 : 1), 0x5f8f98, 5 + hasard() * 5); } };
+  falaise(1, 135, 10, 27); falaise(14, 139, 7, 22); cascade(1, 148, 0, 25, 9); cascade(8.5, 147, 0, 19, 4); cascade(-4.6, 147.4, 0, 17, 2.4); embruns(2, 0, 149, 13, 12); // (à l'ouest, x < −6, le sentier passe : rien n'y touche)
   cascade(155, -39, sol(155, -39), 16, 4); cascade(163, -38, sol(163, -38), 13, 3);
-  { const x = P.riviere(52), z = P.fenteZ(x) - P.FENTE.demi + 1.5; cascade(x, z, 0, 6.6, 11); } // le plateau se vide dans la Fente
-  cascade(P.PONTON.x0 - 4, P.PONTON.z, 0, 15.6, 11, -PI / 2); // le rideau devant la sortie de la grotte
+  { const x = P.riviere(52), z = P.fenteZ(x) - P.FENTE.demi + 1.5; cascade(x, z, 0, 6.8, 20); embruns(x, 0, z, 20, 10); for (const s of [-1, 1]) { falaise(x + s * 14, z - 3, 5, 12, false); pose(M.pierre, x + s * 11.4, 5, z - 0.6, 2.6, 4.4, 2.4, 0x59606a); } } // le plateau se vide dans la Fente
+  cascade(P.PONTON.x0 - 4, P.PONTON.z, 0, 21, 17, -PI / 2); embruns(P.PONTON.x0 - 5, 0, P.PONTON.z, 17, 12, 0, 1); // le rideau devant la sortie de la grotte
 
   // ---------- plantes
   function plante(x, z, r, c) { const y = sol(x, z); for (let j = 0; j < 6; j++) { const a = j * 2.4 + x, b = 0.45 + hasard() * 0.82, h = r * (0.62 + hasard() * 0.53); pose(M.fougere, x + sin(a) * sin(b) * h * 0.47, y + 0.47 * h * cos(b), z + cos(a) * sin(b) * h * 0.47, h * 0.62, h, 1, c, rot(b, a, 0)); } }
@@ -184,7 +192,7 @@ export function creerDecor(U, { palier, pause }) {
     if (hypot(x, z) > 248 || !libre(x, z, 4.6) || (z > 138 && z < 215 && abs(x) < 17)) continue;
     // une allée naturelle vers le nord : on sent où passer sans tracer de route
     const allee = x + 12 * sin(z * 0.03 + 1) + (z < 40 ? 14 : 24); if (z < 132 && z > -84 && abs(allee) < 6.5) continue;
-    arbre(x, z, h, plantes++ % 3 === 0);
+    muet = face(x, z); arbre(x, z, h, plantes++ % 3 === 0); muet = false;
   }
   const dehors = (x, z) => P.grotteD(x, z).d > 2.5 && P.passeD(x, z).d > 1.8 && !P.ponton(x, z);
   const nP = bas ? 7000 : 13500;
@@ -274,8 +282,14 @@ export function creerDecor(U, { palier, pause }) {
     const m = new THREE.Mesh(g, matRoche); m.name = 'voute-foret'; m.castShadow = false; m.receiveShadow = false; m.userData.noCull = m.userData.noTile = true; groupe.add(m); return m;
   }
   const iFin = P.GROTTE.length;
-  const voute = tube(P.GROTTE.slice(0, iFin).map((g, i) => (i === 0 ? [g[0], g[1] - 5, g[2]] : g)), (x, z, w) => P.voute({ y: sol(x, z), d: -w }, w), 0.62);
+  const voute = tube(P.GROTTE.slice(0, iFin).map((g, i) => (i === 0 ? [g[0], g[1] - 5, g[2]] : g)), (x, z, w) => P.voute({ y: sol(x, z), d: -w }, w), 0.42);
   const voutePasse = tube(P.PASSE.slice(0, -1).map((q) => [q[0], q[1], q[2] + 0.4]), (x, z) => (hypot(x - P.BULLES.x, z - P.BULLES.z) < 3.4 ? 1.95 : P.passeD(x, z).haut + 0.35), 0.75);
+  // les bouches des boyaux : une couronne de roche, sinon la voûte se voyait par la tranche, mince comme une feuille
+  const bouche = (x, z, w, h, y0, cap, r = 1.5, n = 13) => { for (let k = 0; k < 2; k++) for (let j = 0; j <= n; j++) { const a = PI * j / n, e = w + 0.9 + k * r * 0.85, u = cos(a) * e, d = (k ? 0.9 : -0.2) + (hasard() - 0.5) * 0.7; pose(M.pierre, x + u * cos(cap) + d * sin(cap), y0 - 0.8 + (h + 1.1 + k * r * 0.8) * Math.pow(sin(a), 0.62), z - u * sin(cap) + d * cos(cap), r * (0.8 + 0.5 * hasard()), r * (0.8 + 0.5 * hasard()), r * (0.9 + 0.5 * hasard()), j % 2 ? 0x7d8a99 : 0x66737f); } };
+  { const [a, b, w, f, v] = P.PASSE[0]; bouche(a, b + 0.6, w, v - f, f, 0, 1.7); const [c, d, w2, f2, v2] = P.PASSE[P.PASSE.length - 1]; bouche(c, d + 0.4, w2, v2 - f2, f2, PI + 0.35, 1.6); }
+  // l'entrée de la grotte des Échos : une arche haute, ses grands cristaux, ses lianes
+  { const x = -20, z = -95.5; bouche(x, z + 1.5, 7.4, 11.5, 1.6, 0, 2.6, 15); for (const s of [-1, 1]) { falaise(x + s * 14.5, z + 1, 6, 20, false); grappe(x + s * 8.2, z + 4, 0x66ffe2, 2.6); grappe(x + s * 10.6, z + 6.2, 0x8dc8ff, 1.7); }
+    for (let j = 0; j < 9; j++) { const u = x - 6 + j * 1.5, h = 3 + 3 * hasard(); courbe(M.trait, [new V(u, 13.4 - abs(j - 4) * 0.5, z + 2.4), new V(u + 0.3, 13 - h * 0.5, z + 2.9), new V(u, 13 - h, z + 2.6)], 0.07, 0x2c5a48, 6); feu(u, 12.8 - h, z + 2.6, 0x7dffd8, 0.8); } }
   { // couvercle
     const pas = 2.2, x0 = -186, x1 = 6, z0 = -166, z1 = -62, nx = Math.ceil((x1 - x0) / pas), nz = Math.ceil((z1 - z0) / pas), pos = [], col = [], uv = [], id = new Int32Array((nx + 1) * (nz + 1)).fill(-1), idx = [];
     const couvre = (x, z) => { const g = P.grotteD(x, z), p = P.passeD(x, z); return (g.d < 3.6 && z < -103.5 && x > -138.5) || (p.d < 3.2 && z > -112 && z < -72); };
@@ -287,7 +301,15 @@ export function creerDecor(U, { palier, pause }) {
     for (let i = 0; i < 260; i++) { const x = x0 + hasard() * (x1 - x0), z = z0 + hasard() * (z1 - z0); if (!couvre(x, z)) continue; const y = hautC(x, z); if (i % 3) pose(M.couronne, x, y, z, 1.8 + hasard() * 2, 0.8, 1.8 + hasard() * 2, 0x35614a); else pose(M.pierre, x, y, z, 1.4 + hasard() * 1.6, 1.2 + hasard(), 1.4 + hasard() * 1.6, 0x545a62); }
   }
   // le ponton de pierre
-  { const { x0, x1, z, y } = P.PONTON, h = (x0 - x1) * 0.34 + 0.35, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x0 + 1.5, y, z - h, x0 + 1.5, y, z + h, x1, y, z, x0 + 1.5, y - 5, z - h * 0.8, x0 + 1.5, y - 5, z + h * 0.8, x1, y - 0.6, z], 3)); g.setIndex([0, 1, 2, 0, 2, 5, 0, 5, 3, 1, 4, 5, 1, 5, 2, 3, 5, 4]); const f = g.toNonIndexed(); f.computeVertexNormals(); const m = new THREE.Mesh(f, eclairer(new THREE.MeshLambertMaterial({ color: 0x778784, side: THREE.DoubleSide }), 'pont')); m.castShadow = m.receiveShadow = true; m.name = 'ponton-foret'; groupe.add(m); }
+  { // (31/12/2026, Polo : « la pierre, c'est juste un triangle uni ») : une proue de roche moussue, bosselée, bordée de blocs
+    const { x0, x1, z, y } = P.PONTON, demi = (u) => (u - x1) * 0.34 + 0.35, N = 22, K = 10, pos = [], uv = [], col = [], idx = [], c = new C(), gris = new C(0x9aa29c), vert = new C(0x5d8a5c);
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= K; j++) { const u = x0 + 1.5 - (x0 + 1.5 - x1) * i / N, w = (j / K * 2 - 1), e = demi(u), bord = Math.pow(abs(w), 6), r = 0.05 * sin(u * 3.1 + w * 4) + 0.04 * sin(u * 7.3 - w * 9); pos.push(u, y + 0.03 + r - bord * 0.28, z + w * e * (1 + 0.06 * sin(u * 4.7))); uv.push(u / 2.6, w * e / 2.6); c.copy(gris).lerp(vert, max(0, min(1, 0.45 + 0.6 * sin(u * 1.3 + w * 3.1)))).multiplyScalar(0.75 + 0.4 * hasard()); col.push(c.r, c.g, c.b); if (i && j) { const q = i * (K + 1) + j; idx.push(q - K - 2, q - 1, q, q - K - 2, q, q - K - 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, eclairer(new THREE.MeshLambertMaterial({ map: mousse, vertexColors: true, side: THREE.DoubleSide }), 'pont')); m.receiveShadow = true; m.name = 'ponton-foret'; m.userData.noCull = m.userData.noTile = true; groupe.add(m);
+    for (let i = 0; i < 20; i++) { const u = x1 + 0.6 + (x0 - x1) * Math.floor(i / 2) / 9.5, s = i % 2 ? 1 : -1, e = demi(u), r = 0.55 + 0.05 * (u - x1) + 0.3 * hasard(); pose(M.pierre, u, y - r * 1.02, z + s * e * 0.86, r * 1.25, r * 1.1, r, i % 3 ? 0x6a7077 : 0x565d66); if (i % 3 === 0) pose(M.fougere, u, y + 0.28, z + s * e * 0.92, 0.7, 0.8, 1, 0x74b78c, rot(0, i, 0.2 * s)); }
+    for (let i = 0; i < 9; i++) { const u = x1 + 2 + i * 1.35, k = (u - x1) / (x0 - x1); pose(M.pierre, u, y - 1.7 - 2.6 * k, z + sin(i * 2.4) * demi(u) * 0.4, 1.3 + k * 1.5, 1.3 + 2.6 * k, demi(u) * 0.95, 0x4f565f); }
+    for (let i = 0; i < 10; i++) champi(x0 - 0.6 - hasard() * 4, y - 0.1, z + (i % 2 ? 1 : -1) * (2.2 + hasard() * 1.2), 0.2 + hasard() * 0.25, i % 3 ? 0x54f0ef : 0xd599ff);
+  }
 
   // ---------- JARDINS SUSPENDUS
   const jardins = P.JARDINS.map(([a, b, y]) => {
@@ -322,9 +344,9 @@ export function creerDecor(U, { palier, pause }) {
     m.frustumCulled = false; m.renderOrder = 4; m.name = 'halos-foret'; m.userData.noCull = m.userData.noTile = true; groupe.add(m); return n;
   })();
   // pollen : une boîte de grains qui suit l'œil, repliée dans le shader
-  { const N = bas ? 260 : 700, p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = hasard() * 44; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { t: U.t, oeil: U.oeil, map: { value: halo }, sousEau: U.sousEau }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'uniform float t, sousEau; uniform vec3 oeil; varying float f; void main(){ vec3 q=position+vec3(.56*cos(t*.7+position.z),.7*sin(t*.5+position.x)+t*mix(.05,.5,sousEau),.63*sin(t*.6+position.y)); vec3 w=mod(q-oeil,44.)-22.; w.y=mod(q.y-oeil.y,22.)-9.; vec4 p=viewMatrix*vec4(oeil+w,1.); float d=-p.z; f=smoothstep(22.,8.,d)*smoothstep(.4,2.,d); gl_PointSize=f>0.?clamp(90./d,1.5,14.):0.; gl_Position=projectionMatrix*p; }',
+  { const N = bas ? 160 : 380, p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = hasard() * 44; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { t: U.t, oeil: U.oeil, map: { value: etincelle }, sousEau: U.sousEau }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'uniform float t, sousEau; uniform vec3 oeil; varying float f; void main(){ vec3 q=position+vec3(.56*cos(t*.7+position.z),.7*sin(t*.5+position.x)+t*mix(.05,.5,sousEau),.63*sin(t*.6+position.y)); vec3 w=mod(q-oeil,44.)-22.; w.y=mod(q.y-oeil.y,22.)-9.; vec4 p=viewMatrix*vec4(oeil+w,1.); float d=-p.z; f=smoothstep(22.,8.,d)*smoothstep(.4,2.,d)*(1.-sousEau)*smoothstep(.05,.5,oeil.y+w.y); gl_PointSize=f>0.?clamp(42./d,1.2,5.5):0.; gl_Position=projectionMatrix*p; }',
       fragmentShader: 'uniform sampler2D map; uniform float sousEau; varying float f; void main(){ gl_FragColor=vec4(mix(vec3(1.,.86,.5),vec3(.6,.95,1.),sousEau)*texture2D(map,gl_PointCoord).a*f*.55,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
     m.frustumCulled = false; m.renderOrder = 4; m.name = 'pollen-foret'; m.userData.noCull = m.userData.noTile = true; groupe.add(m); }
   // rais de lumière obliques entre les troncs
@@ -364,7 +386,7 @@ export function creerDecor(U, { palier, pause }) {
     }
   }
   const api = {
-    groupe, murs, jardins, cascades, impact, halo, eclairer, ciel, palmeEnroulee: null, maj,
+    groupe, murs, jardins, cascades, impact, halo, etincelle, eclairer, ciel, palmeEnroulee: null, maj,
     async finir() { await relief(); ranger(); await pause('Les bêtes se réveillent…', 92); api.stats = { secteurs: secteurs.length, carreaux: carreaux.length, halos: nuees, arbres: plantes, instances: secteurs.reduce((n, s) => n + s.im.count, 0) }; },
   };
   return api;

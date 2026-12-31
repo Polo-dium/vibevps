@@ -477,7 +477,7 @@ export function createControls(camera, domElement, colliders, terrain = null) {
     // ni gravité, ni collisions, ni lissage de l'œil — sinon la caméra
     // traînait une image derrière la cabine et tressautait
     if (rideFollow && !vehicle) {
-      const p = rideFollow();
+      const p = rideFollow(dt);
       if (p) {
         pos.set(p.x, p.y, p.z);
         vel.set(0, 0, 0);

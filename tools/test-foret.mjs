@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from '../shared/foret-plan.js';
 import * as Q from '../shared/foret-quete.js';
-import { AIR, pasNage } from '../client/src/player/nagePas.js';
+import { AIR, chercherBerge, pasNage } from '../client/src/player/nagePas.js';
 
 const { E } = Q, M = { eau: P.eau, sol: P.sol, plafond: P.plafond };
 test('chaque étape a son texte, et la sauvegarde se relit quoi qu’on y trouve', () => {
@@ -61,4 +61,21 @@ test('araignées et cristaux : géométries saines (ni NaN, ni normale nulle), t
     const p = g.attributes.position.array, q = g.attributes.normal.array; assert.ok(p.length / 9 <= n, `${p.length / 9} triangles`); assert.ok(p.every(Number.isFinite));
     for (let i = 0; i < q.length; i += 3) assert.ok(Math.hypot(q[i], q[i + 1], q[i + 2]) > 0.5);
   }
+});
+
+test('le bond : appuyé jusqu’à 18 m trop tôt, au trot ou de biais, on retombe toujours de l’autre côté', () => {
+  for (const x of [-120, -60, -30, 0, 40, 90, 140]) for (const biais of [-0.6, -0.3, 0, 0.3, 0.6]) for (const nord of [true, false]) {
+    const cap = (nord ? 0 : Math.PI) + biais, sx = -Math.sin(cap), sz = -Math.cos(cap); let z = P.fenteZ(x) + (nord ? 1 : -1) * 13, X = x; for (let i = 0; i < 60 && P.fenteD(X, z) > 1; i++) { X += sx * 0.4; z += sz * 0.4; }
+    const D = Q.largeur((d) => P.fenteD(X + sx * d, z + sz * d)); assert.ok(D && D < 46, `x ${x} biais ${biais} : ${D}`); const y0 = P.sol(X, z), v = Math.max(15 * 1.16, Q.elan(D, y0 - P.sol(X + sx * D, z + sz * D)));
+    let y = y0, vy = Q.BOND, a = X, b = z; for (let t = 0; t < 4; t += 1 / 60) { vy -= Q.GRAVITE / 60; y += vy / 60; a += sx * v / 60; b += sz * v / 60; if (vy < 0 && y <= P.sol(a, b)) break; } assert.ok(P.sol(a, b) > -0.55 && P.fenteD(a, b) > 0, `x ${x} biais ${biais} nord ${nord} : tombe à ${P.sol(a, b).toFixed(1)}`);
+  }
+});
+test('se hisser : de n’importe où dans la rivière, le lac et la Fente, une berge est à portée en nageant droit devant', () => {
+  const N = { ...M, berge: (x, z) => (P.fenteD(x, z) < 9 ? 11 : 3) }; let n = 0, rate = [];
+  for (let x = -200; x < 200; x += 9) for (let z = -200; z < 220; z += 9) {
+    const e = P.eau(x, z); if (e == null || e - P.sol(x, z) < 1.3 || P.plafond(x, z) < 50) continue; n++; let ok = 0;
+    for (let k = 0; k < 8 && !ok; k++) { const cap = k * Math.PI / 4, S = { x, y: e + 0.1, z, vx: 0, vy: 0, vz: 0, air: AIR }; for (let i = 0; i < 900; i++) { const ax = S.x, az = S.z; pasNage(S, { fwd: 1, lat: 0, haut: false, cap, tangage: 0 }, 1 / 30, N); if (Math.hypot(S.x - ax, S.z - az) < 0.03 && i > 20) break; const pied = P.eau(S.x, S.z) - P.sol(S.x, S.z) < 1.08; if (pied) { ok = 1; break; } } if (!ok && chercherBerge(S, cap, N)) ok = 1; }
+    if (!ok) rate.push([x, z]);
+  }
+  assert.ok(n > 60); assert.deepEqual(rate, []);
 });

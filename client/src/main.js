@@ -76,7 +76,7 @@ import { installVtt } from './world/vtt.js';
 import { installHillClimb } from './world/choulans.js';
 import { createRace } from './world/race.js';
 import { createAirRace } from './world/airrace.js';
-import { createWeather, rainAmount, snowAmount, snowCover, overcastAmount } from './world/weather.js';
+import { createWeather, setMeteoImposee, rainAmount, snowAmount, snowCover, overcastAmount } from './world/weather.js';
 import { buildVelovStations } from './world/velov.js';
 import { buildMotos } from './world/motos.js';
 import { buildHyper } from './world/hyperVille.js';
@@ -295,8 +295,8 @@ async function boot() {
     .catch(() => null);
 
   const ui = createUi();
-  // le val des Veilleurs : les nouvelles de Lyon n'y arrivent pas
-  if (VILLE === 'foret') { const dire = ui.toast; ui.toast = (m, d) => (/Quenelle|quartiers|à Lyon|Graphismes|crew|patrouille|Radio/i.test(String(m)) ? undefined : dire(m, d)); document.body.classList.add('foret'); }
+  // le val des Veilleurs : les nouvelles de Lyon n'y arrivent pas, sa neige non plus
+  if (VILLE === 'foret') { if (!new URLSearchParams(location.search).get('meteo')) setMeteoImposee('clair'); const dire = ui.toast; ui.toast = (m, d) => (/Quenelle|quartiers|à Lyon|Graphismes|crew|patrouille|Radio/i.test(String(m)) ? undefined : dire(m, d)); document.body.classList.add('foret'); }
   chronoMark('pseudo demandé');
   await ui.ensureAuth();
   chronoMark('pseudo validé');
@@ -529,6 +529,7 @@ async function boot() {
   // shadowDist) ; en tactile, Élevé plafonné à 2 048 px et 100 m.
   const shadowCfg = (preset) => {
     const touchCap = MOBILE && preset.shadowMapSize > 2048;
+    if (VILLE === 'foret') return { size: Math.min(2048, preset.shadowMapSize), d: Math.min(preset.shadowDist ?? 58, 54) }; // (sous les arbres, on ne voit pas une ombre à 100 m)
     return { size: touchCap ? 2048 : preset.shadowMapSize, d: touchCap ? 100 : preset.shadowDist ?? 58 };
   };
   let SHADOW_D = 58;
@@ -977,7 +978,7 @@ async function boot() {
     state.night = env.night; // lu par les avatars distants (lueur nocturne)
     // Œil qui s'habitue au noir : exposition relevée la nuit (lisibilité
     // des rues et des silhouettes, le ciel reste sombre grâce à l'ACES).
-    renderer.toneMappingExposure = 1.12 + 0.38 * env.night;
+    renderer.toneMappingExposure = 1.12 + 0.6 * env.night; // (31/12/2026, Polo : « la nuit est trop sombre, surtout à Bellecour » — 0,38 avant)
     // x positif = EST dans la projection OSM de Lyon. À l'aube (ang = 0),
     // le soleil apparaît donc côté Rhône/Alpes ; au crépuscule x devient
     // négatif, côté Saône/Fourvière. La lune, placée à l'opposé plus bas,
@@ -1047,7 +1048,7 @@ async function boot() {
     // Le jour, l'ambiance monte jusqu'à HEMI_DAY (voir plus haut).
     // La nuit, un rebond de ciel nettement plus fort : les façades et les
     // joueurs se détachent au lieu de se fondre dans un aplat bleu nuit.
-    hemi.intensity = THREE.MathUtils.lerp(HEMI_MAX * 0.8 + 0.35, HEMI_DAY, daylight);
+    hemi.intensity = THREE.MathUtils.lerp(HEMI_MAX * 0.8 + 0.6, HEMI_DAY, daylight);
     // ÉCLAIRS d'orage : calés sur Date.now() (mêmes éclairs chez tous). Une
     // tranche de 14 s sur trois environ en porte un : deux pulsations
     // rapprochées qui blanchissent le ciel et la lumière ambiante, puis le
@@ -1078,7 +1079,7 @@ async function boot() {
         scene.background.copy(scene.fog.color);
       }
     }
-    sun.intensity = SUN_MAX * daylight + 0.65 * env.night; // clair de lune la nuit
+    sun.intensity = SUN_MAX * daylight + 1.05 * env.night; // clair de lune la nuit
     sun.color.copy(ENV_DAY.sun).lerp(DUSK_TINT, dusk * 0.7)
       .lerp(ENV_NIGHT.sun, env.night);
     if (sk > 0.001) {
@@ -1134,7 +1135,7 @@ async function boot() {
     // toute la ville d'un coup, 7 s d'image figée relevées sur la tablette, une fois par soir. La nuit, on ne redessine plus la carte d'ombre et
     // on sort sa projection du cadre : même image, mêmes shaders, rien à lire.)
     ombresVues = shadowsEnabled && (daylight > 0.04 || Boolean(ctx.inHiFi));
-    fill.intensity = FILL_MAX * daylight + 0.1 * env.night;
+    fill.intensity = FILL_MAX * daylight + 0.22 * env.night;
     fill.color.copy(hemi.color).lerp(sun.color, 0.25);
 
     // La lumière vient du soleil le jour, de la lune la nuit. La lune suit
@@ -2136,7 +2137,7 @@ async function boot() {
   // Relief + rugosité dérivés des textures du décor (pavés, crépi, vitres
   // qui reflètent le ciel) — voir render/enhance.js. Palier Élevé seulement :
   // sur tablette, ces 3 textures de plus par pixel coûtaient trop cher.
-  if (quality.level === 'eleve') enhanceScene(scene, renderer.capabilities.getMaxAnisotropy());
+  if (quality.level === 'eleve' && VILLE !== 'foret') /* (la forêt garde ses matières simples : même rendu, pixels bien moins chers) */ enhanceScene(scene, renderer.capabilities.getMaxAnisotropy());
 
   loading.set('Les derniers pavés…', 97);
   (window.__etapes ??= []).push(['Herbe et tuiles', Math.round(performance.now())]);
@@ -3631,7 +3632,8 @@ async function boot() {
     const auto = controls.vehicle && !controls.vehicle.plane, vAuto = auto ? Math.hypot(controls.vehicle.vx ?? 0, controls.vehicle.vz ?? 0) : 0;
     const allure = !globalThis.__sansAllure && rapide(ctx.allureRapide, vAuto, !!auto); // (banc : A/B dans la même page)
     if (allure !== !!ctx.allureRapide) { ctx.allureRapide = allure; ctx.partDecor = quality.level === 'eleve' || allure ? partDecor(quality.level === 'eleve' ? solK : 1, allure) : 1; }
-    const shadowNow = allure && controls.vehicle.rig ? shadowFrame : highUp ? shadowTick === 0 : vole ? shadowVol === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
+    // forêt (31/12/2026, 40 i/s sur la tablette de Polo) : soleil fixe, décor immobile, et redessiner l'ombre coûte la moitié d'une image → une sur quatre, même au galop
+    const shadowNow = VILLE === 'foret' ? shadowTick === 0 : allure && controls.vehicle.rig ? shadowFrame : highUp ? shadowTick === 0 : vole ? shadowVol === 0 : shadowFrame || speed > 12 || !!controls.vehicle || state.flying;
     renderer.shadowMap.autoUpdate = false;
     if (!ombresVues) sun.shadow.matrix.set(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1); // (hors du cadre : getShadow rend « au soleil »)
     if ((shadowNow || !ombresAvant) && ombresVues && !banc?.coupes.ombres) {

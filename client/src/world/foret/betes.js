@@ -368,10 +368,11 @@ export function creerBetes(parent, { eclairer, halo }) {
   /** pose d'une image : t secondes, v vitesse (m/s) ; `selle` = quelqu'un la monte */
   function poser(b, t, dt, v, selle = false) {
     const { racine, corps, tete, queue, pattes, yeux, oreilles, douce } = b, joie = douce && b.etat === 'accueil', charge = b.etat === 'charge';
-    b.phase += dt * (v ? 8 + Math.abs(v) * 0.62 : 1.7); const k = b.phase, vol = !!b.enVol;
+    // l'allure est LISSÉE : ni départ ni arrêt d'un coup, l'amplitude et la cadence suivent la vitesse
+    b.allure = (b.allure ?? 0) + (Math.abs(v) - (b.allure ?? 0)) * Math.min(1, dt * 6); const A = b.allure, amp = Math.min(1, A / (douce ? 2.5 : 5)); b.phase += dt * (1.7 + amp * (douce ? 7 : 5) + A * 0.55); const k = b.phase, vol = !!b.enVol;
     racine.position.set(b.x, b.y, b.z); racine.rotation.y = b.cap;
-    corps.position.y = douce ? 1.32 + 0.108 * sin(3 * t) + (joie ? 0.11 * Math.max(0, sin(7 * t)) : 0) : 1.04 + (v && !vol ? 0.062 * Math.abs(sin(k)) : 0.026 * sin(k));
-    corps.rotation.x = (b.tangage ?? 0); b.ombre.visible = !vol;
+    corps.position.y = douce ? 0.95 + 0.035 * amp * sin(2 * k) + 0.018 * (1 - amp) * sin(3 * t) + (joie ? 0.16 * Math.max(0, sin(7 * t)) : 0) : 1.04 + (vol ? 0.026 * sin(k) : 0.05 * amp * sin(2 * k) + 0.026 * (1 - amp) * sin(k));
+    corps.rotation.x = (b.tangage ?? 0) + (vol ? 0 : (douce ? 0.05 : 0.045) * amp * sin(k + 0.6)); b.ombre.visible = !vol;
     if (douce) {
       tete.rotation.z = joie ? 0.25 * sin(t * 2.6) : 0.04 * sin(k); tete.rotation.x = (joie ? -0.19 : 0.02) + 0.05 * cos(k);
       oreilles.forEach((o, j) => { o.rotation.z = (j ? 1 : -1) * (-0.32 + 0.115 * sin(k + j) + (joie ? 0.14 * cos(t * 10 + j) : 0)); });
@@ -382,7 +383,7 @@ export function creerBetes(parent, { eclairer, halo }) {
     }
     queue.rotation.y = douce ? 0.33 * sin(t * (joie ? 3.5 : 1.9) + b.depart[0]) : 0.45 * sin(t * 5);
     yeux.forEach((o, i) => { o.scale.y = (t + b.depart[0] + 900 + Math.floor(i / 2) * 0.37) % 4 < 0.12 ? 0.09 : 1; });
-    pattes.forEach((p, j) => { p.rotation.x = douce ? 0.47 + 0.135 * sin(k + j) : vol ? (j % 2 ? -0.7 : 0.8) : v ? sin(k) * (j === 1 || j === 2 ? -0.58 : 0.58) : 0; });
+    pattes.forEach((p, j) => { const g = amp * (douce ? 0.62 : 0.56) * sin(k + [0, 2.7, 0.45, 3.15][j]) + (douce ? 0.03 * (1 - amp) * sin(t * 2 + j) : 0); p.rotation.x += ((vol ? (j % 2 ? -0.7 : 0.8) : g) - p.rotation.x) * Math.min(1, dt * 22); });
   }
   // raies qui tournent au-dessus du torrent
   const raies = []; const voile = new THREE.BufferGeometry(); voile.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.54, 1.86, 0.18, -0.56, 0.74, -0.08, -0.42, 0, 0, 0.54, 0.74, -0.08, -0.42, 0, 0, -0.52], 3)); voile.computeVertexNormals();

@@ -6,6 +6,10 @@ export const BRUIT = `
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+vec2 h2(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.xx+a.yz)*a.zy)*2.-1.;}
+vec3 nd(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.),du=30.*f*f*(f*(f-2.)+1.);vec2 ga=h2(i),gb=h2(i+vec2(1,0)),gc=h2(i+vec2(0,1)),gd=h2(i+1.);
+ float va=dot(ga,f),vb=dot(gb,f-vec2(1,0)),vc=dot(gc,f-vec2(0,1)),vd=dot(gd,f-1.),k=va-vb-vc+vd;
+ return vec3(va+u.x*(vb-va)+u.y*(vc-va)+u.x*u.y*k,ga+u.x*(gb-ga)+u.y*(gc-ga)+u.x*u.y*(ga-gb-gc+gd)+du*(u.yx*k+vec2(vb,vc)-va));}
 float fb(vec2 p){return .54*n(p)+.26*n(p*2.15)+.13*n(p*4.2)+.07*n(p*8.6);}
 `;
 /** une surface peinte par son shader : `v` = position monde, `st` = uv, `t` = secondes, `oeil` = la caméra */
@@ -18,7 +22,7 @@ export function surface(geo, fragment, U, { vertex = '', uniforms = {}, declare 
 }
 
 const CIEL = `
- vec3 d=normalize(v-oeil);
+ vec3 d0=normalize(v-oeil), d=tourne*d0; // (tourne : à la sortie de la grotte, le trou noir est en face)
  vec3 c=vec3(.00012,.00023,.00054);
  vec3 grid=d*161.;
  vec3 cell=floor(grid);
@@ -88,11 +92,13 @@ const CIEL = `
  }
  float lune=length(d-normalize(vec3(-.64,.52,-1.)));
  c+=vec3(.9,.8,.7)*(1.-smoothstep(.024,.026,lune))*smoothstep(-.50,-.475,d.x);
- c=mix(c,brume.rgb,smoothstep(.34,.05,d.y)); // l'horizon se noie dans la brume du val
+ c=mix(c,brume.rgb,smoothstep(.34,.05,d0.y)); // l'horizon se noie dans la brume du val
  gl_FragColor=vec4(c,1.);
 `;
 export function creerCiel(U) {
-  const m = surface(new THREE.SphereGeometry(460, 48, 32), CIEL, U, { depthWrite: false });
+  const m = surface(new THREE.SphereGeometry(460, 48, 32), CIEL, U, { depthWrite: false, uniforms: { tourne: { value: new THREE.Matrix3() } }, declare: 'uniform mat3 tourne;' });
+  /** le ciel tourné de `a` (rad) vers l'ouest et relevé de `h` : personne ne le voit bouger, on est sous terre */
+  m.userData.tourner = (a, h = 0) => m.material.uniforms.tourne.value.setFromMatrix4(new THREE.Matrix4().makeRotationX(h).multiply(new THREE.Matrix4().makeRotationY(a)));
   m.name = 'ciel-foret'; m.renderOrder = 1000; m.frustumCulled = false; m.userData.noCull = m.userData.noTile = true;
   return m;
 }
