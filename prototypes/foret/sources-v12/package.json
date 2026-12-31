@@ -1,0 +1,16 @@
+{
+  "name": "veilleurs-v12",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node construire.mjs",
+    "dev": "node construire.mjs --suivre",
+    "test": "node construire.mjs --tester"
+  },
+  "dependencies": {
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
