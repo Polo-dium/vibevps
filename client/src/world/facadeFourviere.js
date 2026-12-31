@@ -11,10 +11,11 @@ export const B = 20.4;            // pied des anges
 const XW = 10.4, YH = 15.2, YB = -6.5; // cadre de l'image
 const UF = -39.3;                 // nu de la façade
 const ARC = [-6.02, 0, 6.02], YC = -5.92, R1 = 2.17, R2 = 3.08, R3 = 3.72; // arcs : centres, ouverture, archivolte
+const NU = [(-6 + XW) / (2 * XW), (14.4 - YB) / (YH - YB)]; // pierre nue de l'image (à la place du ciel)
 const ANGES = [-7, -5, -3, -1, 1, 3, 5, 7];
 
 /** pose X, Y (image) sur la façade ; la saillie va vers la place (−u) */
-function habiller(g, u, teinte = 1) {
+function habiller(g, u, teinte = 1, garde = false) {
   const s = g.index ? g.toNonIndexed() : g, p = s.attributes.position, n = p.count, P = new Float32Array(n * 3), U = new Float32Array(n * 2), C = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const X = p.getX(i), Y = p.getY(i), z = p.getZ(i);
@@ -24,7 +25,11 @@ function habiller(g, u, teinte = 1) {
   }
   const o = new THREE.BufferGeometry();
   o.setAttribute('position', new THREE.BufferAttribute(P, 3)); o.setAttribute('uv', new THREE.BufferAttribute(U, 2)); o.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  o.computeVertexNormals(); return o;
+  o.computeVertexNormals();
+  // tranches (dessous, côtés, intrados) : l'image s'y étirerait en traînées — elles prennent la pierre nue du coin de l'image
+  const nn = o.attributes.normal;
+  for (let i = 0; i < n; i++) if (Math.abs(nn.getX(i)) < 0.3 && !(garde && Math.abs(nn.getZ(i)) < 0.5)) { U[i * 2] = NU[0]; U[i * 2 + 1] = NU[1]; const h = Math.min(1, Math.max(0, (UF + 0.2 - P[i * 3]) / -3)); C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = teinte * (1 - 0.35 * h); }
+  return o;
 }
 const forme = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath(); return s; };
 /** plaque : de la saillie `s0` (fond) à `s1` (devant) */
@@ -41,15 +46,16 @@ function moulure(x0, x1, pr, t = 1) {
   }
   const [sb, yb] = pr[0], [st, yt] = pr[pr.length - 1];
   q([x0, yb, 0], [x1, yb, 0], [x1, yb, sb], [x0, yb, sb]); q([x0, yt, st], [x1, yt, st], [x1, yt, 0], [x0, yt, 0]);
-  const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.push(habiller(b, UF, t)); return g[0];
+  const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.push(habiller(b, UF, t, true)); return g[0];
 }
 
 function geometrie() {
   const G = [];
   // — le mur des trois arcs, épais comme le porche : l'intrados fait la voûte
   {
-    const s = forme([[-9.98, YB], [9.98, YB], [9.98, -0.05], [-9.98, -0.05]]);
-    for (const c of ARC) { const h = new THREE.Path(); h.moveTo(c - R1, YB + 0.001); h.lineTo(c - R1, YC); h.absarc(c, YC, R1, Math.PI, 0, true); h.lineTo(c + R1, YB + 0.001); h.closePath(); s.holes.push(h); }
+    const pts = [[-9.98, YB]], N = 26; // les ouvertures sont des échancrures du bord : rien ne ferme le dessous
+    for (const c of ARC) { pts.push([c - R1, YB]); for (let i = 0; i <= N; i++) { const a = Math.PI - (Math.PI * i) / N; pts.push([c + Math.cos(a) * R1, YC + Math.sin(a) * R1]); } pts.push([c + R1, YB]); }
+    pts.push([9.98, YB], [9.98, -0.05], [-9.98, -0.05]); const s = forme(pts);
     G.push(plaque(s, -3.2, 0));
     // archivoltes : la grande frise de feuilles, puis l'ourlet, en saillie l'une sur l'autre
     for (const [ra, rb, sa] of [[R1 + 0.13, R2, 0.1], [R2, R3, 0.3]]) for (const c of ARC) {
