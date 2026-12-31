@@ -98,18 +98,18 @@ function geometrie() {
 function poserAnges(ctx, k, { ANGES, alaNuit }) {
   new THREE.TextureLoader().load('/photo/fourviere-ange-v1.webp', (t) => {
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    const NX = 28, NY = 56, c = document.createElement('canvas'); c.width = NX + 1; c.height = NY + 1;
+    const NX = 22, NY = 44, c = document.createElement('canvas'); c.width = NX + 1; c.height = NY + 1;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, NX + 1, NY + 1); const A = x.getImageData(0, 0, NX + 1, NY + 1).data;
     const plein = (i, j) => i >= 0 && j >= 0 && i <= NX && j <= NY && A[(j * (NX + 1) + i) * 4 + 3] > 120, H = 3.16, W = H * t.image.width / t.image.height, pas = W / NX;
     const g = new THREE.PlaneGeometry(W, H, NX, NY), p = g.attributes.position;
     for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { // épaisseur = distance au bord, arrondie
-      let d = 5.5; for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) if (!plein(i + a, Math.min(NY, Math.max(0, j + b)))) d = Math.min(d, Math.hypot(a, b));
-      const e = Math.min(1, d / 5.5); p.setZ(j * (NX + 1) + i, plein(i, j) ? 0.46 * Math.sqrt(e * (2 - e)) : 0);
+      let d = 4.5; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (!plein(i + a, Math.min(NY, Math.max(0, j + b)))) d = Math.min(d, Math.hypot(a, b));
+      const e = Math.min(1, d / 4.5); p.setZ(j * (NX + 1) + i, plein(i, j) ? 0.46 * Math.sqrt(e * (2 - e)) : 0);
     }
     g.computeVertexNormals(); p.needsUpdate = true;
     const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color(1.25, 1.22, 1.16), emissive: 0xffd9a8, emissiveMap: t, emissiveIntensity: 0 });
     const geos = ANGES.map((v) => g.clone().rotateY(-Math.PI / 2).translate(UF + 0.12, B + 0.6 + H / 2, v));
-    const o = new THREE.Mesh(mergeGeometries(geos).applyMatrix4(k.basis), m); o.name = 'fourviere-anges'; o.castShadow = o.receiveShadow = true; o.userData.noCull = o.userData.noTile = true;
+    const o = new THREE.Mesh(mergeGeometries(geos).applyMatrix4(k.basis), m); o.name = 'fourviere-anges'; o.castShadow = o.receiveShadow = true; o.userData.noTile = true; /* masqués de très loin */
     ctx.scene.add(o); alaNuit.push(m);
   });
 }
