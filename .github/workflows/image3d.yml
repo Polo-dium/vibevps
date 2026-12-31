@@ -37,8 +37,3 @@ jobs:
           rm -rf .git
       - name: Essai dans l'image d'exécution
         run: docker run --rm -v $PWD/out:/out:ro -v $PWD/tools/image3d:/outils:ro -v $PWD/tools/image3d/pieces:/pieces pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime bash /outils/essai.sh
-      - name: Publier les pièces détourées
-        env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
-        run: |
-          sudo chown -R $USER tools/image3d/pieces; cd tools/image3d/pieces/detourees; ls -la; git init -q -b image3d-pieces; git add -A; git -c user.name=moteur -c user.email=moteur@users.noreply.github.com commit -qm 'Pièces détourées'
-          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" image3d-pieces
