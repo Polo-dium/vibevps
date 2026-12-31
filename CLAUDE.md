@@ -4692,3 +4692,12 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - Le pistolet-fleur cueilli dans la forêt reste dans la roue des armes de Lyon (`aFleur` de `shared/foret-quete.js` lit `lyon_foret`, `weapon.give('pistil')` dans main.js). `player/pistilPop.js` = modèle, `world/pistil.js` = graine, fleurs (60 instances, 26 s) et pétales : 2 draw calls.
 - Aucun dégât, aucun délit. Une cible réagit par `mesh.userData.fleur()` : un passant s'arrête et rit, un zombie s'arrête 2,6 s et éternue (jamais le Grand Gnafron). Les autres joueurs voient les fleurs (message `shot` habituel + arme en main).
 
+
+### La maison de la Grande Rue, à Sainte-Foy-lès-Lyon (31/12/2026, demande de Polo)
+
+- `world/maisonSteFoy.js` : première vraie maison posée HORS de la carte détaillée, là où la ville n'est faite que des pavés de `couronne.js`. Maison d'angle (30 bis), ses deux voisines, la maison grise d'en face du portail, mur à chaperon plongeant, portail, allée et jardin clos. ~11 000 triangles, une dizaine de dessins, `ctx.maisonFoy` { Y0, sol(u, v), monde(u, v) }.
+- MÊME RECETTE pour une autre adresse : un plan PUR en repère de rue (`planFoy` : `sansPave` ôte les pavés de la couronne par leur centre, `sansArbre` écarte les arbres du LiDAR — hors de la carte détaillée, les TOITS y sont pris pour des arbres), lu par cityReal.js AVANT les arbres ; puis le bâti dans main.js. Les obstacles portent `couronne: true`, sinon les pavés voisins disparaissent.
+- `Atelier` / `face` / `mur(F, y0, y1, baies)` : murs percés, encadrements, volets, tableaux ; une baie = une case de l'atlas. Ne jamais donner deux premiers coins confondus à `quad` (normale nulle = face noire) : passer par `tri`.
+- Sol refait (allée qui monte, jardin en terrasse 1,7 m au-dessus de la rue) visible du joueur seulement (`ctx.solY`) : les rubans de route de la couronne gardent le terrain nu.
+- Travées, hauteurs et angles relevés À L'ŒIL sur des vues de rue ; aucune image reprise. Imaginés : perron, façade du jardin, enseigne de la boutique. Aucun nom, aucun point sur la carte : c'est chez des gens.
+- Reste : les immeubles d'en face et la suite de la rue sont toujours des pavés. Tests : `tools/test-maison-ste-foy.mjs`.

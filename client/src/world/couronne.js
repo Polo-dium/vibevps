@@ -252,7 +252,7 @@ export function createCouronne(ctx, { renderer, scene, camera, controls, cible, 
       const iP = new Int16Array(l.length * 2), iY = new Float32Array(l.length), iD = new Uint8Array(l.length * 4), iC = new Uint8Array(l.length * 4), seuil = [0, 0]; let m = 0, hMax = 0;
       for (let q = 0; q < l.length; q++) {
         if (!(q & 63)) yield; const i = l[q], o = 8 + i * 12, x = P[i * 2] / 2, z = P[i * 2 + 1] / 2, a = O[o + 4], b = O[o + 5] / 2, an = (O[o + 6] / 256) * Math.PI, h = O[o + 7] / 2, d = dehors(x, z);
-        if (surPiste(x, z) || ctx.tunnelFv?.bouche(x, z) || ctx.tunnelFv && d < 0 && surBouche(x, z, Math.max(a, b) / 2) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
+        if (surPiste(x, z) || ctx.foy?.sansPave(x, z) || ctx.tunnelFv?.bouche(x, z) || ctx.tunnelFv && d < 0 && surBouche(x, z, Math.max(a, b) / 2) || d < 0 && (eau?.isWater(x, z) || pris(x, z, Math.max(a, b) / 2))) continue;
         const c = Math.cos(an), s = Math.sin(an); let y = 1e9; for (const [u, v] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) y = Math.min(y, baseDe(x + u * a * c - v * b * s, z + u * a * s + v * b * c));
         iP[m * 2] = P[i * 2]; iP[m * 2 + 1] = P[i * 2 + 1]; iY[m] = y; iD.set(O.subarray(o + 4, o + 8), m * 4); iC.set(O.subarray(o + 8, o + 12), m * 4); m++; hMax = Math.max(hMax, y + h);
         const vol = a * b * h; if (vol > 900) seuil[0] = m; if (vol > 5000) seuil[1] = m;
