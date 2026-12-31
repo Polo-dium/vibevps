@@ -1,0 +1,73 @@
+<!doctype html><!--The MIT License
+
+Copyright © 2010-2024 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+-->
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>La Saône suspendue • Le val des Veilleurs</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none}
+body{margin:0;background:#081823;color:#fff4db;font:14px system-ui;overflow:hidden;text-shadow:0 2px 6px #00161d,0 1px 3px #001}
+canvas{display:block}
+header,footer,button,#pad,#note,#titre{position:fixed;z-index:1}
+header{left:4vw;top:5vh;pointer-events:none}
+small{font:bold 10px system-ui;letter-spacing:3px;color:#b8ffe6}
+#titre{top:max(17vh,84px);left:4vw;font:clamp(23px,3vw,44px) Georgia;animation:efface 7s forwards;pointer-events:none}
+@keyframes efface{70%{opacity:1}100%{opacity:0}}
+#vie{height:4px;width:125px;background:#0119;margin:9px 0}
+#sante{height:100%;background:#83ffd0;transition:width .3s}
+#note,footer{left:50%;transform:translateX(-50%);pointer-events:none;text-align:center;width:max-content}
+#note{bottom:22%;max-width:70vw;font:clamp(16px,2vw,24px) Georgia}
+footer{bottom:3vh;max-width:90vw;font-size:13px}
+button{color:inherit;border:1px solid #fff6;padding:10px 15px;border-radius:24px;background:#071527ad;cursor:pointer}
+#aide{top:4vh;right:4vw}
+#action{right:7vw;bottom:15vh;background:#153e41eb;border-color:#96ffd9;font-size:16px}
+#pad{display:none;left:7vw;bottom:9vh;width:104px;height:104px;border-radius:100%;border:1px solid #aff9;background:#1235}
+i{display:block;margin:32px;width:38px;height:38px;border-radius:100%;background:#cfffffc9}
+dialog{background:#0b2430f5;border:1px solid #aacdc6;border-radius:18px;color:inherit;width:min(440px,90vw);padding:24px;line-height:1.55}
+dialog button{position:static}dialog::backdrop{background:#0015}
+@media(pointer:coarse),(max-width:700px){#pad{display:block}footer{font-size:11px}#note{bottom:36%;max-width:68vw}#action{max-width:50vw}}
+#pouvoirs{position:fixed;right:4vw;top:calc(4vh + 47px);display:grid;gap:6px;z-index:2}
+#pouvoirs button{position:static;font-size:13px;padding:8px 11px}
+#meteo{font:12px system-ui;color:#b1f5e0;margin-top:3px}
+#titre{top:max(22vh,111px)}
+#but{font-size:13px}
+#note{max-width:48vw}
+dialog{touch-action:pan-y;max-height:85vh;overflow:auto}
+dialog *{touch-action:pan-y}
+@media(max-height:500px){#note{bottom:22%;font-size:15px;max-width:42vw}#titre{font-size:18px}}
+</style>
+<header><small>COUZON　 /　IV</small><div id="vie"><div id="sante"></div></div><div id="but">Éveil de la forêt…</div><div id="meteo"></div></header>
+<div id="pouvoirs"><button id="bloom">Bâton</button><button id="saut" hidden>Bond</button><button id="braise">Étincelle</button><button id="faille" hidden>Accorder</button></div>
+<audio id="musique" preload="auto" src="data:audio/mpeg;base64,__AUDIO__"></audio>
+<div id="titre">La Saône suspendue</div><div id="pad"><i></i></div>
+<button id="aide">Carnet</button><button id="action" hidden></button>
+<div id="note"></div><footer id="conseil"></footer>
+<dialog id="carnet"><small>CARNET DE ZÉPHYRIN</small>
+<p>« J’ai entendu trois pierres chanter. Une à l’ouest, dans la gorge aux fleurs mauves. Une au nord, entre les dents de la montagne. La dernière à l’est, derrière les chutes jumelles. »</p>
+<p>À gauche du seuil, des cristaux turquoise poussent jusque sous la roche. Au détour de la galerie, ils changent de couleur.</p><p>Le seuil est au sud, près du grand arbre aux lanternes. La planète indique le nord, légèrement à l’est.</p>
+<p>Les Oreilles-de-lune planent jusqu’à toi pour te soigner. Les trois têtes du Veilleur partagent un seul pacte. À la grotte, esquive le jet vert. Frappe deux fois quand la plante baisse la tête. Récupère sa fleur et fixe-la au bâton. Utilise le bouton à droite ou G pour ces gestes et pour tirer sur les araignées devant toi. Le gardien, lui, écoute chacun de tes pas. Tu peux ensuite monter, descendre et le rappeler.</p>
+<p>Marche au joystick ou avec ZQSD / WASD. Glisse pour regarder. Flèches gauche et droite pour tourner, Maj pour courir et E pour agir.</p>
+<p>Sur le dos du Veilleur, utilise Bond (espace). Compense la dérive du vent et pose-toi sur les trois jardins au-dessus du torrent pour gagner de la vitesse.</p>
+<p>Étincelle (F) vise à cinq pas. Les spores des fougères indiquent le vent avant un bond. La brise pousse les flammes, l’eau les arrête. Bondir dans l’air brûlant porte plus haut. Les bêtes fuient le feu. Après une charge réussie ou un choc, la vallée s’apaise.</p>
+<p>« Entre les violettes et les dents du ciel, j’ai vu deux croissants se rejoindre. »</p>
+<button id="qualite">Rendu HD</button><button id="son">Couper la musique</button>
+<button id="fermer">Reprendre</button> <button id="retour">Retour au seuil</button></dialog>
+<script type="module">/*__JEU__*/</script></html>
