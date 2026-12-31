@@ -52,6 +52,12 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
     for (const b of document.querySelectorAll('#touch-ui button, .car-pedals button, .moto-btn, .vtt-btn')) { const r = b.getBoundingClientRect(); if (r.width && r.left > W * 0.42 && r.bottom > H * 0.45 && r.top < H - 8) d = Math.min(d, r.left); }
     return { g, d: d - 10 };
   }
+  /** la colonne libre à gauche de l'écran : sous les infos (et l'encart de quête), au-dessus des jauges et du joystick */
+  let G = null; function gauche() {
+    const R = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height && r.left < innerWidth * 0.3), H = innerHeight;
+    const haut = Math.max(8, ...R('#hud-info, #hud-quest').map((r) => r.bottom)), bas = Math.min(H * 0.8, ...R('#hud-xp, #hud-hp, #hud-argent, .touch-stick, #touch-stick').map((r) => r.top).filter((t) => t > haut + 60));
+    return { x: Math.max(12, ...R('#hud-info').map((r) => r.left)), a: haut + 8, b: bas - 8 };
+  }
   function cible() {
     const W = innerWidth, H = innerHeight, RO = (2 * TEL.l) / TEL.h, RF = TEL.l / TEL.h; B ??= bande();
     if (mode === 'haut') { const h = Math.min(H * 0.96, (W * 0.94) / RO); return { cx: W / 2, cy: H / 2, h, pitch: 0, yaw: 0, ouv: 1 }; }
@@ -61,11 +67,15 @@ export function createTelephone(ctx, { camera, controls, carte, voice, getPos, c
       for (let i = 0; i < 14; i++) { const m = tel.mesurer(q), k = Math.min((B.d - B.g) / (m.d - m.g), (H * 0.52) / (m.bas - m.haut)); q.h *= k ** 0.5; q.cy += (H - 5 - m.bas) * 0.5; const w = (m.d - m.g) * k; q.cx += (Math.max(B.g + w / 2, Math.min(B.d - w / 2, W / 2)) - (m.d + m.g) / 2) * 0.5; } // (amorti : la taille dépend aussi de la hauteur)
       basse = { cle, q }; return q;
     }
+    // AU VOLANT (31/12/2026, Polo : « le téléphone restait devant la F1, très embêtant ») : en haut à gauche, entre les infos et les jauges, jamais sur la route
+    if (mode === 'petit' && controls.vehicle) {
+      G ??= gauche(); const h = Math.max(120, Math.min(232, H * 0.42, G.b - G.a)), l = h * RF; return { cx: G.x + l / 2, cy: G.a + h / 2, h, pitch: 0, yaw: 0, ouv: 0 };
+    }
     const h = Math.min(262, H * 0.56), l = h * RF, x = Math.min(W * 0.62 - l / 2, B.d - l - 4), bas = x > W * 0.36;
     return { cx: bas ? x + l / 2 : W * 0.5, cy: mode === 'range' ? H * 1.4 : bas ? H - h / 2 - 8 : 76 + h / 2, h, pitch: -0.14, yaw: 0.06, ouv: 0 };
   }
   function image(dt) {
-    if ((tB -= dt) < 0) { tB = 1; B = bande(); } const v = controls.vehicle, C = cible(), libre = !occupe() && !v && !controls.flying && !state.weaponEquipped && !state.tagMode && !ctx.hideSelfBody && !ctx.armsHold;
+    if ((tB -= dt) < 0) { tB = 1; B = bande(); G = null; } const v = controls.vehicle, C = cible(), libre = !occupe() && !v && !controls.flying && !state.weaponEquipped && !state.tagMode && !ctx.hideSelfBody && !ctx.armsHold;
     if (en3d && state.weaponEquipped && mode !== 'petit') { poser('petit'); return; } // une arme sort : il se range
     plat = !libre; const k = 1 - Math.exp(-dt * 11); for (const c of ['cx', 'cy', 'h', 'pitch', 'yaw']) P[c] += (C[c] - P[c]) * k; P.ouv += Math.sign(C.ouv - P.ouv) * Math.min(Math.abs(C.ouv - P.ouv), dt * 3.4);
     const dehors = mode === 'range' && P.cy > innerHeight * 1.2; en3d = libre && !dehors; tel.visible = en3d; state.telEq = mode !== 'range' && !v && !controls.flying ? EQ_TELEPHONE : 0;

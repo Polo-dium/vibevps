@@ -472,6 +472,13 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     const bx = P.box, h2 = (W / 2) * v.mpp + m, v2 = (H / 2) * v.mpp + m;
     return !(bx[i * 4 + 2] < v.cx - h2 || bx[i * 4] > v.cx + h2 || bx[i * 4 + 3] < v.cz - v2 || bx[i * 4 + 1] > v.cz + v2);
   };
+  /** ce que la carte des rues couvre VRAIMENT (31/12/2026, Polo : « la carte est noire » près de l'autoroute) : le monde est un carré, le relevé des rues
+   *  un rectangle plus petit ; autour, la photo aérienne au lieu d'un aplat noir */
+  let empr = null; function emprise() {
+    if (empr) return empr; const P = ctx.mapGeo?.bld, b = B(); if (!P?.n || ctx.ville) return (empr = { x0: -b, z0: -b, x1: b, z1: b });
+    const q = (k, f) => { const L = new Float32Array(P.n); for (let i = 0; i < P.n; i++) L[i] = P.box[i * 4 + k]; L.sort(); return L[Math.floor(f * (P.n - 1))]; };
+    return (empr = { x0: Math.max(-b, q(0, 0.002) - 40), z0: Math.max(-b, q(1, 0.002) - 40), x1: Math.min(b, q(2, 0.998) + 40), z1: Math.min(b, q(3, 0.998) + 40) });
+  }
   function renderBase() {
     const t0 = performance.now();
     const g = base.getContext('2d', { willReadFrequently: false }); // (redessiné sans cesse ; perdu avec la carte graphique : `lyon:gpu-rendu`)
@@ -481,14 +488,14 @@ export function createPoiMap(ctx, { getPlayer, getOthers, onToast, onPing }) {
     const G = ctx.mapGeo;
     const mpp = v.mpp;
     // au-delà de la ville : les Alpes, vues du ciel ; de très loin, rien d'autre
-    const b0 = B(), deborde = !!alpes.etendue() && (!ctx.mapGeo || v.cx - (W / 2) * mpp < -b0 || v.cx + (W / 2) * mpp > b0 || v.cz - (H / 2) * mpp < -b0 || v.cz + (H / 2) * mpp > b0);
+    const E = emprise(), deborde = !!alpes.etendue() && (!ctx.mapGeo || v.cx - (W / 2) * mpp < E.x0 || v.cx + (W / 2) * mpp > E.x1 || v.cz - (H / 2) * mpp < E.z0 || v.cz + (H / 2) * mpp > E.z1);
     if (deborde && alpes.demander(() => changed(true))) { alpes.dessinerPhoto(g, sx, sz); alpes.dessinerPays(g, sx, sz, mpp, () => changed(true)); }
     const tresLoin = deborde && (mpp > LARGE || ctx.ville === 'ciel');
     if (tresLoin) {
       const T = ctx.autoroute?.T; if (T) { g.strokeStyle = '#e9a04c'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); const s = Math.max(1, Math.round((mpp * 3) / T.pas)); for (let i = 0; i < T.n; i += s) { const a = sx(T.xz[i * 2]), b = sz(T.xz[i * 2 + 1]); i ? g.lineTo(a, b) : g.moveTo(a, b); } g.stroke(); }
       alpes.noms(g, sx, sz, W, H, mpp); baseView = { cx: v.cx, cz: v.cz, mpp }; baseCost = performance.now() - t0; ctx.mapCost = baseCost; return;
     }
-    if (deborde) { g.fillStyle = '#18202a'; g.fillRect(sx(-b0), sz(-b0), (2 * b0) / mpp, (2 * b0) / mpp); }
+    if (deborde) { g.fillStyle = '#18202a'; g.fillRect(sx(E.x0), sz(E.z0), (E.x1 - E.x0) / mpp, (E.z1 - E.z0) / mpp); }
     if (ctx.montagne && G && !alpes.relief && prepIt !== 'fini') while (!alpes.relief && !prepare(40)) { /* carte ouverte tout de suite : on finit le relief */ }
     if (alpes.relief) { const o = alpes.relief; g.imageSmoothingEnabled = true; g.drawImage(o.c, sx(-o.b), sz(-o.b), (2 * o.b) / mpp, (2 * o.b) / mpp); }
     // territoires (guerre des quartiers) sous tout le reste

@@ -1791,7 +1791,9 @@ x0: BELLE_X0, cx: bcx0, cz: bcz0, // pivot de la rotation (≠ centre du rectang
   // Nappe de lumière lointaine des rues, la nuit (world/nappe.js)
   if (full) buildCityGlow(ctx, data.roads);
 
-  for (const [x, z, w, d] of [
+  // Vraie ville : le bord est tenu par farCity.js (40 m avant), qui sait laisser passer l'autoroute, Bron et les Monts d'Or. Un second mur plein,
+  // ici, arrêtait net la voiture 40 m plus loin (31/12/2026, Polo : « on continue, mais on peut pas ») et les avions en rase-mottes.
+  if (!full) for (const [x, z, w, d] of [
     [(WEST + EAST) / 2, -bound - 2, EAST - WEST + 8, 4],
     [(WEST + EAST) / 2, bound + 2, EAST - WEST + 8, 4],
     [WEST, 0, 4, bound * 2 + 20],

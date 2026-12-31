@@ -54,22 +54,31 @@ export function createLotsVivants(ctx, { scene, renderer, position, portee, acti
   // (la première liaison d'un tampon fixe son genre, sommets ou indices : un tampon né en COPY_WRITE est refusé ensuite comme tampon d'indices)
   function neuf(octets, indices = false) {
     const b = gl.createBuffer(), vao = indices ? gl.getParameter(gl.VERTEX_ARRAY_BINDING) : null, cible = indices ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER; if (vao) gl.bindVertexArray(null);
-    gl.bindBuffer(cible, b); gl.bufferData(cible, octets, gl.STATIC_DRAW); gl.bindBuffer(cible, null); if (vao) gl.bindVertexArray(vao); S.mo += octets / 1e6; return b;
+    while (gl.getError()); gl.bindBuffer(cible, b); gl.bufferData(cible, globalThis.__lotPlein ? 2 ** 40 : octets, gl.STATIC_DRAW); const rate = gl.getError(); gl.bindBuffer(cible, null); if (vao) gl.bindVertexArray(vao);
+    if (rate) { gl.deleteBuffer(b); S.refus = (S.refus ?? 0) + 1; return null; } S.mo += octets / 1e6; return b;
   }
   const jeter = (b, octets) => { if (b) { gl.deleteBuffer(b); S.mo -= octets / 1e6; } };
   function brancher(L) { // (nouveaux attributs : three refait son montage)
     for (const a of L.attrs) { const A = new THREE.GLBufferAttribute(a.tampon, a.type, a.taille, a.octets, L.sommets.taille); A.normalized = a.norm; L.geo.setAttribute(a.nom, A); }
     L.geo.index = new THREE.GLBufferAttribute(L.ib, gl.UNSIGNED_INT, 1, 4, L.indices.taille);
   }
+  // MÉMOIRE REFUSÉE (31/12/2026, capture de Polo : corniches et toits en l'air, plus un mur dans toute la ville) : un tampon qui grandit demande
+  // l'ancien ET le nouveau à la fois ; refusé, le tampon restait vide et TOUT ce qu'il portait disparaissait, sans un mot. Désormais un paquet
+  // refusé se dissout : ses carrés se dessinent un par un, comme avant les paquets ; il retente sa chance plus tard, d'abord en rendant l'ancien.
+  function dissoudre(L) {
+    for (const a of L.attrs) { if (a.tampon) { gl.deleteBuffer(a.tampon); if (L.sommets) S.mo -= (L.sommets.taille * a.taille * a.octets) / 1e6; a.tampon = null; } L.geo.deleteAttribute(a.nom); }
+    if (L.ib) { gl.deleteBuffer(L.ib); if (L.indices) S.mo -= (L.indices.taille * 4) / 1e6; } L.ib = null; L.geo.index = null; L.sommets = L.indices = null;
+    for (const e of L.tuiles) { if (e.v >= 0) S.poses--; e.v = -1; } L.solo = performance.now() + 60000 * 2 ** Math.min(3, L.refus = (L.refus ?? 0) + 1); S.dissous = (S.dissous ?? 0) + 1; console.warn('[lots vivants] mémoire refusée, paquet dissous :', L.bandes[0].m.name); ctx.boite?.noter?.(`mémoire graphique refusée, paquet « ${L.bandes[0].m.name} » dessiné carré par carré`);
+  }
   /** place pour nv sommets et ni indices ; ce qui est déjà là est recopié d'un tampon à l'autre sans repasser par le processeur */
   function agrandir(L, nv, ni) {
     const av = L.sommets?.taille ?? 0, ai = L.indices?.taille ?? 0; if (av) S.agrandis++;
     if (nv > av) {
-      for (const a of L.attrs) { const pas = a.taille * a.octets, b = neuf(nv * pas); if (a.tampon) { gl.bindBuffer(ATT, b); gl.bindBuffer(gl.COPY_READ_BUFFER, a.tampon); gl.copyBufferSubData(gl.COPY_READ_BUFFER, ATT, 0, 0, av * pas); gl.bindBuffer(gl.COPY_READ_BUFFER, null); jeter(a.tampon, av * pas); } a.tampon = b; }
+      for (const a of L.attrs) { const pas = a.taille * a.octets, b = neuf(nv * pas); if (!b) return false; if (a.tampon) { gl.bindBuffer(ATT, b); gl.bindBuffer(gl.COPY_READ_BUFFER, a.tampon); gl.copyBufferSubData(gl.COPY_READ_BUFFER, ATT, 0, 0, av * pas); gl.bindBuffer(gl.COPY_READ_BUFFER, null); jeter(a.tampon, av * pas); } a.tampon = b; }
       if (L.sommets) L.sommets.agrandir(nv); else L.sommets = createPlages(nv);
     }
-    if (ni > ai) { const b = neuf(ni * 4, true); if (L.ib) { gl.bindBuffer(ATT, b); gl.bindBuffer(gl.COPY_READ_BUFFER, L.ib); gl.copyBufferSubData(gl.COPY_READ_BUFFER, ATT, 0, 0, ai * 4); gl.bindBuffer(gl.COPY_READ_BUFFER, null); jeter(L.ib, ai * 4); } L.ib = b; if (L.indices) L.indices.agrandir(ni); else L.indices = createPlages(ni); }
-    gl.bindBuffer(ATT, null); brancher(L);
+    if (ni > ai) { const b = neuf(ni * 4, true); if (!b) return false; if (L.ib) { gl.bindBuffer(ATT, b); gl.bindBuffer(gl.COPY_READ_BUFFER, L.ib); gl.copyBufferSubData(gl.COPY_READ_BUFFER, ATT, 0, 0, ai * 4); gl.bindBuffer(gl.COPY_READ_BUFFER, null); jeter(L.ib, ai * 4); } L.ib = b; if (L.indices) L.indices.agrandir(ni); else L.indices = createPlages(ni); }
+    gl.bindBuffer(ATT, null); brancher(L); return true;
   }
   let tampon = new Uint32Array(65536);
   function indices(L, e) {
@@ -78,14 +87,14 @@ export function createLotsVivants(ctx, { scene, renderer, position, portee, acti
   }
   /** le carré prend sa plage ; false s'il n'a plus de sommets (il dort) */
   function poser(e) {
-    if (e.v >= 0) return true; const { L, o } = e, g = o.geometry, pos = g.attributes.position; if (!pos?.array || !g.index?.array) return false;
+    if (e.v >= 0) return true; if (e.L.solo) return false; const { L, o } = e, g = o.geometry, pos = g.attributes.position; if (!pos?.array || !g.index?.array) return false;
     const t = performance.now(), nv = pos.count, ni = g.index.count; g.dispose(); // (ses tampons à lui, s'il en avait)
     if (!L.sommets) { // d'emblée la place de tout ce qui est à portée, plus un quart
       const p = position(), P = portee() + 340; let sv = 0, si = 0, mv = 0, mi = 0; for (const q of L.tuiles) { const a = q.o.geometry.attributes.position, x = q.o.geometry.index; if (!a || !x) continue; mv = Math.max(mv, a.count); mi = Math.max(mi, x.count); if (Math.hypot(q.x - p.x, q.z - p.z) - q.r < P) { sv += a.count; si += x.count; } }
-      agrandir(L, Math.ceil(Math.max(sv * 1.25, mv * 2, nv)), Math.ceil(Math.max(si * 1.25, mi * 2, ni)));
+      if (!agrandir(L, Math.ceil(Math.max(sv * 1.25, mv * 2, nv)), Math.ceil(Math.max(si * 1.25, mi * 2, ni)))) { dissoudre(L); return false; }
     }
-    let v = L.sommets.prendre(nv); if (v < 0) { agrandir(L, Math.ceil(L.sommets.taille * 1.35 + nv), 0); v = L.sommets.prendre(nv); }
-    let i = L.indices.prendre(ni); if (i < 0) { agrandir(L, 0, Math.ceil(L.indices.taille * 1.35 + ni)); i = L.indices.prendre(ni); }
+    let v = L.sommets.prendre(nv); if (v < 0) { if (!agrandir(L, Math.ceil(L.sommets.taille * 1.35 + nv), 0)) { dissoudre(L); return false; } v = L.sommets.prendre(nv); }
+    let i = L.indices.prendre(ni); if (i < 0) { if (!agrandir(L, 0, Math.ceil(L.indices.taille * 1.35 + ni))) { dissoudre(L); return false; } i = L.indices.prendre(ni); }
     e.v = v; e.nv = nv; e.i = i; e.ni = ni;
     for (const a of L.attrs) { const src = g.attributes[a.nom].array; gl.bindBuffer(ATT, a.tampon); gl.bufferSubData(ATT, v * a.taille * a.octets, src, 0, nv * a.taille); }
     indices(L, e); gl.bindBuffer(ATT, null); S.poses++; S.pire = Math.max(S.pire, Math.round(performance.now() - t)); return true;
@@ -112,14 +121,17 @@ export function createLotsVivants(ctx, { scene, renderer, position, portee, acti
     avant.call(this, r, s, cam, ...q); if (pause || dedans || scene.overrideMaterial || !actif() || gl.isContextLost()) return; dedans = true; while (retard.length) poser(retard.pop());
     _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _f.setFromProjectionMatrix(_pv); _c.setFromMatrixPosition(cam.matrixWorld);
     for (const L of lots) {
+      if (L.solo) { if (performance.now() < L.solo) continue; L.solo = 0; }
       let un = false; for (const B of L.bandes) { B.liste.length = 0; if (B.m.material !== L.t0.material) B.m.material = L.t0.material; } // (changement de palier : enhance.js échange les matériaux)
       for (const e of L.tuiles) {
         const o = e.o; e.vu = false; if (!o.visible) continue; let la = true; for (const p of e.P) if (!p.visible) { la = false; break; } if (!la || !o.geometry.index) continue; // (endormi : rien à dessiner)
         o.visible = false; caches.push(o); e.vu = un = true;
         const dx = e.x - _c.x, dy = e.y - _c.y, dz = e.z - _c.z; e.d = Math.sqrt(dx * dx + dy * dy + dz * dz) - e.r;
         if (o.frustumCulled) { _sph.center.set(e.x, e.y, e.z); _sph.radius = e.r; if (!_f.intersectsSphere(_sph)) continue; }
+        if (L.solo) { o.visible = true; caches.pop(); e.vu = false; continue; }
         if (poser(e)) L.bandes[e.d < BANDES[0] ? 0 : e.d < BANDES[1] ? 1 : 2].liste.push(e);
       }
+      if (L.solo) { for (const B of L.bandes) { B.liste.length = 0; B.m.visible = false; } for (const e of L.tuiles) if (e.vu) { e.vu = false; e.o.visible = true; } continue; } // (dissous à l'instant : ses carrés se dessinent eux-mêmes)
       for (const B of L.bandes) {
         const l = B.liste; if (l.length > 1) l.sort(parD); B.m.visible = l.length > 0 || (un && B.m.castShadow);
         if (B.m.visible) { const e = l[0] ?? L.tuiles[0]; B.m.boundingSphere.center.copy(e.o.geometry.boundingSphere.center); }

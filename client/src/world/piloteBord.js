@@ -1,14 +1,20 @@
 // LE PILOTE VU DE DEHORS (28/12/2026, Polo : « les vitres très opaques… bien voir le pilote ») : l'aviateur assis au poste,
 // mains sur les commandes, et la bulle de verre vue de l'extérieur. Rafale et Tigre ; montré seulement de près, et occupé.
 import * as THREE from 'three';
-import { avatarsEnabled, buildAvatar } from './avatars.js';
+import { buildAvatar } from './avatars.js';
+import { tenue } from '../tenues.js';
 
 /** `oeil` : l'œil du pilote ; `mains` : { l, r } dans le repère de l'appareil → { groupe, maj(dt) } (chargé en fond) */
 export function piloteAuPoste(parent, oeil, mains, { recul = 0.13, bas = 1.3, bord = null } = {}) {
-  const O = { groupe: new THREE.Group(), pret: false, maj() {}, aBord() {}, tenir() {}, ecart: null, get corps() { return this.pret && this.groupe.visible && !!this.cale?.(); } }; O.groupe.visible = false; O.groupe.position.set(oeil.x, oeil.y - bas, oeil.z + recul); parent.add(O.groupe);
-  if (avatarsEnabled()) buildAvatar('aviateur', { seated: true, exact: true }).then((a) => {
+  const O = { groupe: new THREE.Group(), pret: false, nom: null, maj(dt) { suivre(); this.vivre?.(dt); }, aBord(on) { suivre(); this.monter?.(on); }, tenir() {}, ecart: null, get corps() { return this.pret && this.groupe.visible && !!this.cale?.(); } };
+  // SON PERSONNAGE (31/12/2026, Polo : « quel que soit le perso qu'on choisit ») : aux commandes de SON appareil (`userData.mien`, aviation.js), l'homme
+  // qu'on voit porte sa tenue ; le soldat d'office garde la combinaison de vol, comme les autres pilotes. À tous les paliers : on ne pilote qu'un appareil.
+  let voulu = null; const place0 = [oeil.x, oeil.y - bas, oeil.z + recul];
+  function suivre() { const T = parent.userData.mien || parent.parent?.userData.mien ? tenue() : null, n = T && T.id !== 'soldat' ? T.avatar : 'aviateur'; if (n !== voulu) charger(voulu = n); } O.groupe.visible = false; O.groupe.position.set(oeil.x, oeil.y - bas, oeil.z + recul); parent.add(O.groupe);
+  const charger = (nom) => buildAvatar(nom, { seated: true, exact: true }).then((a) => {
+    if (nom !== voulu) return; O.groupe.children.slice().forEach((c) => c.removeFromParent()); O.groupe.position.set(...place0); O.nom = nom;
     const g = a.group, m = (p) => [p[0] - oeil.x, p[1] - oeil.y + bas, p[2] - oeil.z - recul]; g.userData.sit = true; g.userData.mains = { l: m(mains.l), r: m(mains.r), coude: [0.5, -1, 0.2] }; const dehors = g.userData.mains; g.userData.garderLoin = true;
-    g.traverse((o) => Object.assign(o.userData, { noShadow: true, noCull: true })); O.groupe.add(g); O.pret = true; O.maj = (dt) => { if (!O.groupe.visible) { g.userData.aBord = false; return; } g.userData.aBord = dedans; const M = g.userData.mains; if (dedans && base) for (const c of ['l', 'r']) for (let i = 0; i < 3; i++) M[c][i] = base[c][i] + (tenu ? tenu[c][i] - base[c][i] : (O.ecart?.[c][i] ?? 0) / g.scale.x); tenu = null; a.animate(dt, 0); g.visible = !dedans || !!base; };
+    g.traverse((o) => Object.assign(o.userData, { noShadow: true, noCull: true })); O.groupe.add(g); O.pret = true; O.vivre = (dt) => { if (!O.groupe.visible) { g.userData.aBord = false; return; } g.userData.aBord = dedans; const M = g.userData.mains; if (dedans && base) for (const c of ['l', 'r']) for (let i = 0; i < 3; i++) M[c][i] = base[c][i] + (tenu ? tenu[c][i] - base[c][i] : (O.ecart?.[c][i] ?? 0) / g.scale.x); tenu = null; a.animate(dt, 0); g.visible = !dedans || !!base; };
     /** éjection : les deux mains là (monde), pour la prochaine image */
     let base = null, tenu = null; O.cale = () => !dedans || !!base; O.tenir = (P) => { if (!dedans || !base) return; tenu = {}; for (const c of ['l', 'r']) tenu[c] = g.worldToLocal(v.fromArray(P[c])).toArray(); };
     // À BORD, À LA PREMIÈRE PERSONNE (29/12/2026, Polo : « il faut le corps du pilote en première personne ») : le même homme, sans
@@ -21,8 +27,8 @@ export function piloteAuPoste(parent, oeil, mains, { recul = 0.13, bas = 1.3, bo
     const place = [oeil.x, oeil.y - bas, oeil.z + recul]; let cale = false;
     const caler = () => { const k = g.scale.x, os = a.bone('Bip01_L_Thigh'), od = a.bone('Bip01_R_Thigh'); if (!os || !od) return; g.updateMatrixWorld(true); const p = O.groupe.worldToLocal(os.getWorldPosition(v)).clone().add(O.groupe.worldToLocal(od.getWorldPosition(v))).multiplyScalar(0.5); O.groupe.position.set(oeil.x + h[0] - p.x, oeil.y + h[1] - p.y, oeil.z + h[2] - p.z);
       if (posture) for (const c of ['l', 'r']) posture.pieds[c] = [B.pieds[c][0] - h[0] + p.x, B.pieds[c][1] - h[1] + p.y, B.pieds[c][2] - h[2] + p.z].map((q) => q / k); { const d = O.groupe.position; g.userData.mains = { ...dehors, prise: B.prise ?? 0.6, l: (B.l ?? mains.l).map((q, i) => (i < 3 ? (q - d.getComponent(i)) / k : q)), r: (B.r ?? mains.r).map((q, i) => (i < 3 ? (q - d.getComponent(i)) / k : q)) }; base = { l: [...g.userData.mains.l], r: [...g.userData.mains.r] }; } cale = true; };
-    O.aBord = (on) => { if (on === dedans) { if (on && !cale) caler(); return; } dedans = g.userData.aBord = on; g.scale.setScalar(on ? B.taille ?? 1 : 1); cale = false; base = null; g.userData.mains = dehors; g.userData.posture = on ? posture : null; if (!on) { O.groupe.position.set(...place); for (const [b, s] of caches) b.scale.copy(s); } };
-  }).catch(() => {});
+    O.monter = (on) => { if (on === dedans) { if (on && !cale) caler(); return; } dedans = g.userData.aBord = on; g.scale.setScalar(on ? B.taille ?? 1 : 1); cale = false; base = null; g.userData.mains = dehors; g.userData.posture = on ? posture : null; if (!on) { O.groupe.position.set(...place); for (const [b, s] of caches) b.scale.copy(s); } };
+  }).catch((e) => { console.warn('[pilote]', nom, e?.message); setTimeout(() => { if (nom === voulu && !O.pret) voulu = null; }, 6000); }); // (réseau coupé : on redemande)
   return O;
 }
 /** verre vu de l'extérieur : clair de face, le ciel dedans en rasant, une ligne de soleil sur le dessus */
