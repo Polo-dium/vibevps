@@ -634,7 +634,7 @@ export function createRemotePlayers(scene, shootables, { onHitRemote, getListene
         // famille de pose d'après l'arme tenue (avatars.js `poseArmed`)
         const wk = WEAPON_IDS[(r.weaponCode ?? 0) - 1];
         r.human.setArmed(Boolean(r.weapon) && !dead,
-          wk === 'pistolet' ? 'poing' : wk === 'akimbo' || wk === 'dagues' ? 'double'
+          wk === 'pistolet' || wk === 'pistil' ? 'poing' : wk === 'akimbo' || wk === 'dagues' ? 'double'
             : wk === 'lance' ? 'lance'
               : ['epee', 'couteau', 'papillon', 'karambit', 'marteau', 'baton'].includes(wk) ? 'melee' : 'fusil',
           GRIPS[wk] ?? null);

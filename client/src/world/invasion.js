@@ -263,7 +263,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     return zb;
   }
   function arm(zb) {
-    for (const m of zb.human.hitMeshes) { m.userData.onHit = zb.onHit; m.userData.aimPoint = null; }
+    for (const m of zb.human.hitMeshes) { m.userData.fleur = () => { if (zb.active && !zb.dead && zb.kind !== 'boss') zb.fleurT = 2.6; }; m.userData.onHit = zb.onHit; m.userData.aimPoint = null; }
     zb.human.hitMeshes[0].userData.aimPoint = zb.aimPoint; // aide à la visée (player/weapon.js)
   }
   function shoot(zb) { ctx.shootables.push(...zb.human.hitMeshes); }
@@ -306,7 +306,7 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
     zb.g.scale.set(...K.scale);
     zb.g.visible = true;
     zb.active = true;
-    zb.dead = 0; zb.fly = null; zb.stuck = 0; zb.attackIn = 1; zb.hitFx = 0; zb.bestD = 1e9; zb.progT = 0; zb.vis = 0; zb.franchit = null;
+    zb.fleurT = 0; zb.g.rotation.x = 0; zb.dead = 0; zb.fly = null; zb.stuck = 0; zb.attackIn = 1; zb.hitFx = 0; zb.bestD = 1e9; zb.progT = 0; zb.vis = 0; zb.franchit = null;
     // il sort sur une vague odeur : il sait à peu près dans quel coin tu es
     zb.esprit = nouvelEsprit();
     {
@@ -597,6 +597,9 @@ export function createInvasion(ctx, { notify, setBanner, onAttack, onEnd, onBoss
           bannerKills();
           continue;
         }
+      }
+      if (zb.fleurT > 0) { // Pistil-Pop : il s'arrête et éternue des pétales (world/pistil.js)
+        zb.fleurT -= dt; zb.t += dt; zb.g.rotation.x = 0.16 * Math.max(0, Math.sin(zb.fleurT * 7)); zb.human.animate(zb.t, 0); if (zb.fleurT <= 0) zb.g.rotation.x = 0; continue;
       }
       const dx = p.x - zb.g.position.x, dz = p.z - zb.g.position.z;
       const dist = Math.hypot(dx, dz);

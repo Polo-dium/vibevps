@@ -4686,3 +4686,9 @@ Remplace, dans ce qui précède : les mains et manches sculptées d'arms.js (ell
 - LICENCES : jamais CC BY-SA ni NC dans le jeu. MoGe-2 (profondeur, normales) a des poids NON COMMERCIAUX : ne pas s'en servir.
 - Statues à passer en 3D sur le GPU loué : `docs/refs/fourviere/{vierge,saint-michel,ange,lion}.png`, fond déjà enlevé. En attendant, les anges sont une silhouette gonflée (`poserAnges`).
 - Lieux : `fvparvis`, et (−802, −500, 14 m au-dessus du sol, lacet −1,62).
+
+### Le Pistil-Pop à Lyon (31/12/2026, Polo : « en pistolet de blague »)
+
+- Le pistolet-fleur cueilli dans la forêt reste dans la roue des armes de Lyon (`aFleur` de `shared/foret-quete.js` lit `lyon_foret`, `weapon.give('pistil')` dans main.js). `player/pistilPop.js` = modèle, `world/pistil.js` = graine, fleurs (60 instances, 26 s) et pétales : 2 draw calls.
+- Aucun dégât, aucun délit. Une cible réagit par `mesh.userData.fleur()` : un passant s'arrête et rit, un zombie s'arrête 2,6 s et éternue (jamais le Grand Gnafron). Les autres joueurs voient les fleurs (message `shot` habituel + arme en main).
+

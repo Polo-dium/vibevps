@@ -155,8 +155,17 @@ export function createPassersby(ctx, data) {
         for (const q of p.scene ? p.scene.members : [p]) { q.flee = 6; q.speed = 4.2; }
         dire(p, 'fuite'); ctx.riposte?.delit('passant');
       };
+      m.userData.fleur = () => fleurir(p);
       ctx.shootables.push(m);
     }
+  }
+  // une fleur du Pistil-Pop (world/pistil.js) : il s'arrête, il rit, il repart
+  const MERCIS = ['Oh ! Une fleur !', 'Ça chatouille !', 'Atchoum !', 'C’est pour moi ?', 'Elle sent drôlement bon !', 'Ah ben ça, c’est gentil !'];
+  let merci = 0;
+  function fleurir(p) {
+    if (p.flee > 0 || p === parle || mene?.troupe.includes(p)) return;
+    const sc = p.scene && !p.fled ? p.scene : null; if (sc?.kind === 'groupe') sc.laugh = 3; else if (sc) { sc.wave = 2.4; p.h.group.userData.clip = 'wave'; } else p.rire = 3.2;
+    if (!parle) { finirPhrase(); say(p, MERCIS[merci++ % MERCIS.length]); }
   }
   // Avatars réalistes (avatars.js) : chargés en fond, chaque passant sculpté
   // est remplacé par l'un d'eux à sa prochaine réapparition (hors champ)
@@ -642,6 +651,10 @@ export function createPassersby(ctx, data) {
       if (p.scene && !p.fled) continue;
       if (mene?.troupe.includes(p)) continue;
       if (p.hold) { tenir(p, dt, player); continue; }
+      if (p.rire > 0 && !p.scene && p.h.group.visible) { // une fleur : arrêté, il rit (et son duo l'attend)
+        p.rire -= dt; const gr = p.h.group; gr.userData.clip = 'laugh'; tourner(gr, player.x, player.z, dt, 4); p.phase += dt * 3; p.h.animate(p.phase, 0);
+        if (p.rire <= 0) gr.userData.clip = p.stroll ? 'stroll' : null; continue;
+      }
       // duo : le second marche à côté du premier
       if (p.buddy) {
         const L = p.buddy, g = p.h.group;

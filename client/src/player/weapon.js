@@ -99,6 +99,8 @@ export const WEAPONS = {
   kar98ks: { nom: 'Kar98k à lunette', emoji: '🔭', fire: 0.95, mag: 5, reload: 0.5, roundReload: 0.5, range: 380, dmg: 55,
     headKill: true, sniper: true, scope: [2.5, 6] },
   // PISTOLET DE DÉPART (pistolet.js) : un coup par pression ; chargeur long, tir automatique et silencieux s'achètent
+  // PISTIL-POP (31/12/2026) : le pistolet de blague gagné dans la forêt (pistilPop.js, world/pistil.js) — il fait des fleurs, jamais de mal
+  pistil: { nom: 'Pistil-Pop', emoji: '🌸', fire: 0.34, mag: 1, reload: 1, range: 45, dmg: 0, semi: true, fleur: true },
   pistolet: { nom: 'Pistolet', emoji: '🔫', fire: 0.13, mag: 17, magPlus: 33 / 17, reload: 1.15, range: 70, dmg: 24, semi: true },
   epee: { nom: 'Épée', emoji: '🗡️', fire: 0.5, mag: 0, reload: 0, range: 4.9, dmg: 55, melee: true },
   dagues: { nom: 'Doubles dagues', emoji: '🔪🔪', fire: 0.2, mag: 0, reload: 0, range: 3.7, dmg: 30, melee: true, dual: true },
@@ -124,6 +126,7 @@ const HANDLING = {
   bazooka: { spread: 0.0, kick: 0.06, ads: 1.3, adsT: 0.35, so: 0.3, mob: 0.85 },
   akimbo: { spread: 0.022, kick: 0.006, so: 0.1, mob: 1.04, rh: 0.9, drift: 0, fall: [12, 35, 0.6] },
   sniper: { spread: 0.0, kick: 0.07, so: 0.3, mob: 0.88 },
+  pistil: { spread: 0.012, kick: 0.01, ads: 1.12, adsT: 0.15, so: 0.09, mob: 1.05, rh: 0.3, drift: 0.05, fall: [45, 46, 1] },
   pistolet: { spread: 0.009, kick: 0.013, ads: 1.25, adsT: 0.15, so: 0.09, mob: 1.05, rh: 0.4, drift: 0.05, fall: [16, 45, 0.55] },
   mp5: { spread: 0.016, kick: 0.0062, ads: 1.25, adsT: 0.19, so: 0.11, mob: 1.05, rh: 0.7, drift: -0.18, fall: [14, 38, 0.6] },
   m16: { spread: 0.007, kick: 0.0105, ads: 1.5, adsT: 0.28, so: 0.2, mob: 0.95, rh: 0.3, drift: 0.1, fall: [45, 100, 0.8] },
@@ -247,6 +250,8 @@ GRIPS.pistolet = {
   l: { pos: [-0.012, -0.068, -0.238], rot: [0.5, -0.5, 1.5], tient: { axe: [0, 0.98, -0.2], dos: [-0.8, 0, -0.6], pose: 'manche:0.026:0' } },
 };
 
+GRIPS.pistil = GRIPS.pistolet; // (même poignée, même tenue à deux mains)
+
 // Mapping id ↔ petit entier pour la synchro réseau (voir netState() dans
 // main.js et remotes.js) : indice+1, 0 réservé à « pas d'arme en main ».
 // Ordre figé — ne jamais réordonner (casserait la compat avec les clients
@@ -256,7 +261,7 @@ GRIPS.pistolet = {
 const RELOAD_KIND = { kar98ks: 'top', bazooka: 'roquette' };
 
 export const WEAPON_IDS = ['ak', 'marteau', 'pompe', 'minigun', 'bazooka', 'akimbo', 'baton', 'sniper', 'couteau',
-  'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks', 'papillon', 'karambit', 'pistolet'];
+  'mp5', 'm16', 'm4', 'famas', 'kar98k', 'epee', 'dagues', 'lance', 'kar98ks', 'papillon', 'karambit', 'pistolet', 'pistil'];
 // PRISES DE L'ARSENAL DE L'ARÈNE, relevées sur chaque modèle (weaponModels2.js) :
 // main droite au milieu de la poignée pistolet (paume contre le flanc droit),
 // main gauche SOUS le garde-main — ou sur la poignée avant du M4, sous le
@@ -326,7 +331,7 @@ function goldSheen(mat, orig) {
 
 export function createWeapon(camera, scene, shootables, {
   onAmmoChange, onShot, onRocketExplosion, onRocketFired, getGroundY, onWeaponChange, worldHit,
-  onScope, onKick, surfaceAt, onBullet, onGagDeath, interludeRandom, interludeJam,
+  onScope, onKick, surfaceAt, onBullet, onFleur, onGagDeath, interludeRandom, interludeJam,
 }) {
   // Doubles pistolets : le HUD reçoit en plus l'état de CHAQUE arme
   // (4e argument { l, r, rl, rr, mag } — rl / rr = en rechargement)
@@ -600,7 +605,7 @@ export function createWeapon(camera, scene, shootables, {
   let gfT = 0;
   const _gfd = new THREE.Vector3();
   function groundFlash(muzzle) {
-    if (spec.melee || sil()) return;
+    if (spec.melee || spec.fleur || sil()) return;
     camera.getWorldDirection(_gfd);
     _gfd.y = 0;
     _gfd.normalize();
@@ -615,7 +620,7 @@ export function createWeapon(camera, scene, shootables, {
   // retombe seul ; le bout du canon rougit puis fume quand on lâche
   const heatFx = createBarrelHeat(scene);
   let barrelT = 0;
-  const heats = (id) => !WEAPONS[id]?.melee && !WEAPONS[id]?.akimbo && !WEAPONS[id]?.dual && !WEAPONS[id]?.rocket;
+  const heats = (id) => !WEAPONS[id]?.melee && !WEAPONS[id]?.fleur && !WEAPONS[id]?.akimbo && !WEAPONS[id]?.dual && !WEAPONS[id]?.rocket;
   heatFx.attach(models.ak); // (l'AK de départ n'appelle pas select())
 
   const raycaster = new THREE.Raycaster();
@@ -1262,10 +1267,10 @@ export function createWeapon(camera, scene, shootables, {
       akimboAmmo[akimboSide] -= 1;
       ammo = akimboAmmo[1] + akimboAmmo['-1'];
       if (akimboAmmo[akimboSide] <= 0) akimboReload(akimboSide);
-    } else {
+    } else if (!spec.fleur) { // (la fleur ne se vide jamais)
       ammo -= 1;
     }
-    flash.material.opacity = 1;
+    flash.material.opacity = spec.fleur ? 0 : 1;
     flash.rotation.z = Math.random() * Math.PI * 2;
     flash.scale.setScalar((0.75 + Math.random() * 0.5) * (spec.pellets || spec.sniper || spec.headKill ? 1.5 : 1) * (1 - 0.3 * ads) * (sil() ? 0.35 : 1));
     if (spec.rocket) audio.rocket();
@@ -1276,7 +1281,7 @@ export function createWeapon(camera, scene, shootables, {
     if (curId === 'pompe') { // la douille sort quand on ramène la pompe ; dernier coup : en fin de rechargement
       pompeDouille = true;
       if (ammo > 0) { pompeT = 0; pompeSon = false; }
-    } else if (!spec.rocket) spawnShell();
+    } else if (!spec.rocket && !spec.fleur) spawnShell();
     onAmmoChange(ammo, false, spec);
 
     // --- Tir(s) : 1 rayon, ou une gerbe de plombs pour le fusil à pompe ---
@@ -1306,6 +1311,7 @@ export function createWeapon(camera, scene, shootables, {
       if (hits.length > 0 && hits[0].distance <= wallD) {
         const hit = hits[0];
         end = hit.point.clone();
+        if (spec.fleur) { mainEnd = end; onFleur?.(muzzle.toArray(), end.toArray(), hit.object); break; } // ni dégât ni délit
         if (!hitObjects.has(hit.object)) {
           hitObjects.add(hit.object);
           if (spec.rocket) rocketImpact = () => hit.object.userData.onHit?.(hit);
@@ -1314,17 +1320,18 @@ export function createWeapon(camera, scene, shootables, {
         if (k < 3 && !spec.rocket) spawnImpact(hit.point);
       } else if (wallD <= spec.range) {
         end = raycaster.ray.at(wallD, new THREE.Vector3());
-        if (k < 3 && !spec.rocket) spawnImpact(end);
+        if (k < 3 && !spec.rocket && !spec.fleur) spawnImpact(end);
       } else {
         end = raycaster.ray.at(spec.range, new THREE.Vector3());
       }
+      if (spec.fleur) { mainEnd = end; onFleur?.(muzzle.toArray(), end.toArray(), null); break; }
       // (arène : la balle croise-t-elle un fût explosif avant de s'arrêter ?)
       onBullet?.(raycaster.ray.origin, raycaster.ray.direction, raycaster.ray.origin.distanceTo(end));
       if (k === 0) mainEnd = end;
       if (spec.rocket) { fireRocket(muzzle, end, rocketImpact); onRocketFired?.(muzzle.toArray(), end.toArray()); }
       else spawnTracer(muzzle.toArray(), end.toArray());
     }
-    onShot?.(muzzle.toArray(), mainEnd.toArray(), sil());
+    onShot?.(muzzle.toArray(), mainEnd.toArray(), sil() || Boolean(spec.fleur));
     heat = Math.min(1, heat + (spec.fire < 0.2 ? 0.2 : 0.5));
     barrelT = Math.min(1, barrelT + (spec.fire < 0.06 ? 0.018 : spec.fire < 0.2 ? 0.03 : 0.1));
 

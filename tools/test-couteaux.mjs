@@ -17,7 +17,7 @@ test('paire gardée : illisible ou d’un autre compte, rien ne casse', () => {
 });
 test('les codes d’armes ne bougent pas : les nouvelles arrivent EN FIN', () => {
   const s = readFileSync(new URL('../client/src/player/weapon.js', import.meta.url), 'utf8'), l = [...s.slice(s.indexOf('export const WEAPON_IDS')).split('];')[0].matchAll(/'(\w+)'/g)].map((m) => m[1]);
-  assert.equal(l.indexOf('kar98ks'), 17); assert.deepEqual(l.slice(18), ['papillon', 'karambit', 'pistolet']);
+  assert.equal(l.indexOf('kar98ks'), 17); assert.deepEqual(l.slice(18), ['papillon', 'karambit', 'pistolet', 'pistil']);
 });
 test('tours de couteau : ils partent de la prise et y reviennent, sans saut', async () => {
   const { TOURS, poseTour } = await import('../client/src/player/jeuCouteau.js');

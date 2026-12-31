@@ -58,6 +58,7 @@ import { createGoneQuest } from './world/goneQuest.js';
 import { createRdv } from './world/rdv.js';
 import { createControls, IS_TOUCH, MOBILE, TACTILE } from './player/controls.js';
 import { createWeapon, WEAPON_IDS, buildWeaponModel } from './player/weapon.js';
+import { createPistil } from './world/pistil.js';
 import { createArms } from './player/arms.js';
 import { createRoueArmes } from './ui/roueArmes.js';
 import { ouvrirCompte } from './ui/compte.js';
@@ -1548,6 +1549,7 @@ async function boot() {
       // la détonation fait s'envoler les pigeons du coin
       ctx.scareBirds?.(a[0] ?? a.x, a[2] ?? a.z, 30);
     },
+    onFleur: (a, b, objet) => ctx.pistil?.tirer(a, b, objet), // (Pistil-Pop : world/pistil.js)
     onRocketExplosion: (point) => ctx.onRocketExplosion?.(point),
     onRocketFired: (a, b) => ctx.onRocketFired?.(a, b), // (démolition : world/demolition.js)
     getGroundY: () => controls.position.y,
@@ -1596,6 +1598,11 @@ async function boot() {
   // l'inventaire sans être automatiquement sorties au démarrage.
   for (const item of state.inventory) {
     if (item.startsWith('weapon:')) weapon.give(item.slice(7), { equip: false });
+  }
+  ctx.pistil = createPistil(ctx, { audio, surfaceAt, position: () => controls.position }); ctx.updatables.push((dt) => ctx.pistil.update(dt));
+  if (ctx.pistil.gagne()) {
+    weapon.give('pistil', { equip: false });
+    try { if (VILLE !== 'foret' && !localStorage.getItem('lyon_pistil_vu')) { localStorage.setItem('lyon_pistil_vu', '1'); setTimeout(() => ui.toast('🌸 Tu as gardé le Pistil-Pop de la forêt : il est dans la roue des armes', 7000), 9000); } } catch { /* navigation privée */ }
   }
   weapon.restaurer(); // ses deux armes de la dernière fois (player/paire.js)
   // roue des armes : appui long sur le bouton d'armes, 2 maintenu, Y maintenu (ui/roueArmes.js)
@@ -2912,6 +2919,7 @@ async function boot() {
     if (msg.melee) return; // coup de couteau d'un bot : pas de traceur
     if (msg.o) { ctx.obusDesAutres?.(msg.a, msg.b); return; } // obus de char
     if (killcam.active) return; // pendant le rejeu, seuls les tirs d'alors s'affichent
+    if (!msg.aircraft && msg.a && remotes.weaponIdOf(msg.id) === 'pistil') { ctx.pistil?.tirer(msg.a, msg.b); return; } // une fleur, pas une balle
     weapon.fx.spawnTracer(msg.a, msg.b, Boolean(msg.aircraft));
     weapon.fx.spawnImpact(msg.b);
     if (ctx.nuitDesAutres && msg.a && !msg.aircraft && !ctx.tirDansLeVide && Math.hypot(msg.a[0] - controls.position.x, msg.a[2] - controls.position.z) < 160) { ctx.tirDansLeVide = true; ui.toast('Là-bas, quelqu’un tire sur quelque chose que tu ne vois plus.', 7000); } // (libéré des zombies : invasion.js)
