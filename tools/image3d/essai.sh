@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Dans l'image d'exécution (celle du GPU loué) : tout s'installe et s'importe, sans carte graphique ni poids.
 set -euxo pipefail
-apt-get update -q && apt-get install -y -q git > /dev/null
 cd /tmp && tar xzf /out/pixal3d.tar.gz
-time pip install -q --no-cache-dir -r /outils/exigences.txt /out/*.whl
+time pip install -q --no-cache-dir -r /outils/exigences.txt
+pip install -q --no-cache-dir --no-deps /out/*.whl
 pip list 2>/dev/null | grep -i -E "torch|natten|cumesh|flex|voxel|transformers|moge|utils3d|triton|pillow|numpy" || true
 python /outils/test_uv.py
 cd Pixal3D && ATTN_BACKEND=sdpa SPARSE_ATTN_BACKEND=sdpa python - <<'P'
@@ -14,6 +14,7 @@ from pixal3d.pipelines import Pixal3DImageTo3DPipeline
 from pixal3d.trainers.flow_matching.mixins.image_conditioned_proj import DinoV3ProjFeatureExtractor
 from moge.model.v2 import MoGeModel
 import sys; sys.path.insert(0, '/tmp/NAF')
+m = torch.hub.load('/tmp/NAF', 'naf', source='local', pretrained=False); print(m.load_state_dict(torch.load('/tmp/NAF/naf_release.pth', map_location='cpu')))
 print('IMPORTS OK')
 P
 python - <<'P'
